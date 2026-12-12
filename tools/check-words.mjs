@@ -36,7 +36,7 @@ export const FORBIDDEN = [
       { pattern: '白組' },
       { pattern: 'ゆく年くる年' },
       { pattern: 'ミュージックステーション' },
-      { pattern: 'Mステ' },
+      { pattern: 'Mステ(?!ージ)' },
       { pattern: '\\bCDTV\\b' },
       { pattern: '日本レコード大賞' },
       { pattern: 'レコード大賞' },
@@ -99,7 +99,7 @@ export const FORBIDDEN = [
       { pattern: 'Mr\\.? ?Children' },
       { pattern: 'ミスターチルドレン' },
       { pattern: '\\bSMAP\\b' },
-      { pattern: 'AKB ?48' },
+      { pattern: '\\bAKB ?48' },
       { pattern: '乃木坂46' },
       { pattern: '櫻坂46' },
       { pattern: '欅坂46' },
@@ -107,9 +107,9 @@ export const FORBIDDEN = [
       { pattern: 'モーニング娘' },
       { pattern: 'YOASOBI' },
       { pattern: '髭男dism' },
-      { pattern: 'King ?Gnu' },
+      { pattern: '\\bKing ?Gnu' },
       { pattern: 'あいみょん' },
-      { pattern: 'X ?JAPAN' },
+      { pattern: '\\bX ?JAPAN' },
       { pattern: '\\bBTS\\b' },
       { pattern: 'ビートルズ' },
       { pattern: 'マイケル・?ジャクソン' },
@@ -139,11 +139,11 @@ export const FORBIDDEN = [
     group: '既存の音楽・アイドル育成・リズムゲームの作品名',
     words: [
       { pattern: 'アイドルマスター' },
-      { pattern: 'アイマス' },
+      { pattern: 'アイマス(?![ァ-ヶー])' },
       { pattern: 'ラブライブ' },
       { pattern: 'プロジェクトセカイ' },
       { pattern: 'プロセカ' },
-      { pattern: 'バンドリ' },
+      { pattern: 'バンドリ(?![ァ-ヶー])|バンドリガール' },
       { pattern: 'BanG ?Dream' },
       { pattern: '太鼓の達人' },
       { pattern: 'beatmania' },
@@ -182,7 +182,7 @@ export const HIDDEN = {
     '自律神経失調症',
     '白血病',
     '癌',
-    '[胃肺乳喉咽]頭?がん',
+    '[胃肺乳喉咽]頭?がん(?!ば)',
     '脳梗塞',
     '心筋梗塞',
     'くも膜下出血',
@@ -228,6 +228,8 @@ export const EXAMPLES = {
     'テレビ', '放送局', '歌手', '歌謡祭', '紅葉', '紅茶', '日本', '東京', '朝日', '川の流れ', '世界', '一つだけ',
     'ベストテン', 'レコード', 'ヒット', 'ゴールド', 'ディスク', 'トップ', 'ミュージック', 'ステーション', 'ライブ', 'マスター', 'リズム', 'ダンス',
     'ワウワウ', 'abc', 'btsp', 'ひばり', 'さゆり',
+    // 作品名・グループ名の頭や途中に当たりやすい日常語（T-003 の差し戻しで見張りに足した）
+    'バンドリーダー', 'バンドリング', 'バンドリハーサル', 'バンドリーグ', 'アイマスク', 'アイマスカラ', 'max japan', 'Mステージ', 'viking gnu', 'bakb 48',
     // テンプレートの見本のゲームで使う言葉（src/engine/config.js と画面。見本の画面が残る M2 まで消さない）
     'ドパ級', '伸びなし', '特大', '通常', '接待', 'パワー', 'スピード', 'スタミナ',
     '名鑑', 'クリア', 'スピン', 'スロット', '総合',
@@ -245,9 +247,9 @@ export const EXAMPLES = {
     // 実在の曲名
     '川の流れのように', '世界に一つだけの花', '恋するフォーチュンクッキー', '津軽海峡・冬景色', '天城越え', '残酷な天使のテーゼ',
     // 既存の音楽・アイドル育成・リズムゲームの作品名
-    'アイドルマスター', 'ラブライブ', 'プロジェクトセカイ', 'バンドリ', '太鼓の達人', 'beatmania', 'DanceDanceRevolution', 'アイカツ',
+    'アイドルマスター', 'ラブライブ', 'プロジェクトセカイ', 'バンドリ', 'バンドリ!', 'バンドリ ガールズ', 'バンドリガールズバンドパーティ', 'アイマス', 'アイマスのライブ', 'X JAPAN', 'XJAPAN', 'Mステ', '太鼓の達人', 'beatmania', 'DanceDanceRevolution', 'アイカツ',
   ],
   // 画面に出さない語
   hiddenBanned: ['適応障害', 'うつ病', '白血病', '喉頭がん', '覚醒剤', '逮捕', '不倫', '飲酒運転'],
-  hiddenAllowed: ['体調不良', '喉の不調', '週刊誌の報道', '事務所とのトラブル'],
+  hiddenAllowed: ['体調不良', '喉の不調', '週刊誌の報道', '事務所とのトラブル', '喉がんばる'],
 };
