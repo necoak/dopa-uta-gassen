@@ -19,7 +19,7 @@
 // 不変条件の正は docs/game-design.md の「バランス設計」の節。ここに目標を独自に足さない。
 // どの policy の行で測るかは docs/api.md 9.5節の表のとおり。
 //
-// このファイルは import もできる（tests/engine/sim-invariants.test.js が判定の分かれ目を確かめる）。
+// このファイルは import もできる（tests/engine/sim-invariants.test.mjs が判定の分かれ目を確かめる）。
 // 直接 node で動かしたときだけ、測って表を出す。
 
 import { readFileSync } from 'node:fs';

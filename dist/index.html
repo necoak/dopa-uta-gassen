@@ -102,9 +102,185 @@ const modes = [
 { key: 'easy', label: '接待', hugeMultiplier: 3.0, note: '特大以上が3倍出る' },
 ];
 
+
+
+
+
+
+
+
+
+
+
+
+const teams = [
+{ key: 'shu', label: '朱組' },
+{ key: 'gin', label: '銀組' },
+];
+
+
+
+
+const seasons = [
+{ key: 'spring', label: '春' },
+{ key: 'summer', label: '夏' },
+{ key: 'autumn', label: '秋' },
+];
+
+
+
+
+const generations = [
+{ key: 'g10', label: '10代' },
+{ key: 'g20', label: '20代' },
+{ key: 'g30', label: '30代' },
+{ key: 'g40', label: '40代' },
+{ key: 'g50', label: '50代' },
+{ key: 'g60', label: '60代' },
+{ key: 'g70', label: '70代' },
+];
+
+
+
+
+
+const stages = [
+{ key: 'rookie', label: '初出場', minAppearances: 0 },
+{ key: 'regular', label: '常連', minAppearances: 1 },
+{ key: 'legend', label: '大御所', minAppearances: 6 },
+];
+
+
+
+
+
+const genres = [
+{ key: 'enka', label: '演歌' },
+{ key: 'idol', label: 'アイドル' },
+{ key: 'band', label: 'バンド' },
+{ key: 'pop', label: 'ソロのポップス' },
+{ key: 'ssw', label: 'シンガーソングライター' },
+{ key: 'veteran', label: '大御所' },
+{ key: 'netNew', label: 'ネットで話題の新人' },
+];
+
+
+
+
+const trouble = {
+
+
+
+levels: [
+{ key: 'none', label: 'なし', prob: 0.85 },
+{ key: 'light', label: '軽いトラブル', prob: 0.12 },
+{ key: 'heavy', label: '重いトラブル（降板）', prob: 0.03 },
+],
+
+kinds: [
+{ key: 'tabloid', label: '週刊誌の報道', prob: 0.25 },
+{ key: 'agency', label: '事務所とのトラブル', prob: 0.25 },
+{ key: 'health', label: '体調不良', prob: 0.25 },
+{ key: 'throat', label: '喉の不調', prob: 0.25 },
+],
+
+lightBuzzDelta: [0, 5],
+};
+
+
+
+
+
+
+const grades = [
+{ key: 'flop', label: '失敗', prob: 0.1 },
+{ key: 'normal', label: '普通', prob: 0.45 },
+{ key: 'good', label: '好演', prob: 0.3 },
+{ key: 'great', label: '名演', prob: 0.14 },
+{ key: 'legend', label: '伝説の名演', prob: 0.01 },
+];
+
+
+
+
+
+const seasonRoles = [
+{ key: 'hit', label: '新曲のヒット', prob: 0.4 },
+{ key: 'breakout', label: '新人のブレイク', prob: 0.3 },
+{ key: 'buzz', label: '話題作りの成功', prob: 0.3 },
+];
+
+
+
+
+const cast = {
+perTeam: 6,
+budget: 100,
+};
+
+
+
+
+const year = {
+seasonSpins: 3,
+};
+
+
+
+
+const producer = {
+missLimit: 2,
+targetStart: 30.0,
+targetStep: 0.5,
+retireMinYears: 5,
+retireNeedsBest: true,
+};
+
+
+const verdicts = [
+{ key: 'continue', label: '続投' },
+{ key: 'warned', label: '目標に届かず（あと1年）' },
+{ key: 'fired', label: '更迭' },
+];
+
+
+const endings = [
+{ key: 'fired', label: '更迭' },
+{ key: 'retired', label: '勇退' },
+];
+
+
+const rating = {
+decimals: 1,
+};
+
+
+
+
+
+
+const timing = {
+spin: 4,
+autoCast: 2,
+confirmCast: 3,
+drawTrouble: 4,
+shrink: 3,
+startShow: 3,
+perform: 8,
+result: 5,
+};
+
+
+
+
+const sim = {
+yearCap: 50,
+};
+
 Dopa.config = {
 version,
 storage,
+
 abilities,
 abilityKeys,
 ranks,
@@ -112,6 +288,23 @@ player,
 reel,
 game,
 modes,
+
+teams,
+seasons,
+generations,
+stages,
+genres,
+trouble,
+grades,
+seasonRoles,
+cast,
+year,
+producer,
+verdicts,
+endings,
+rating,
+timing,
+sim,
 };
 })(typeof globalThis !== 'undefined' ? globalThis : this);
 //# sourceURL=src/engine/config.js
