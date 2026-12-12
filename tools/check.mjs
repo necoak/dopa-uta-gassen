@@ -457,7 +457,7 @@ function main() {
     }
   }
 
-  console.log('ドパ歌合戦 静的チェック');
+  console.log('ドパ歌 静的チェック');
   printTable(['検査', '対象', '結果', '詳細'], rows);
   for (const d of details) {
     console.log('');

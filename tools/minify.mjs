@@ -1,4 +1,4 @@
-// ドパ歌合戦のビルドで使う「小さくする変換」（tools/build.mjs から呼ぶ。tests/build/minify.test.js で確かめる）。
+// ドパ歌のビルドで使う「小さくする変換」（tools/build.mjs から呼ぶ。tests/build/minify.test.js で確かめる）。
 // Node.js の標準機能だけを使う。変換できないときは MinifyError を投げる（build.mjs がビルド失敗として止める）。
 //
 // - CSS: コメントを消し、空白をまとめ、{ } ; , の前後と : のあとの空白を消す。文字列の中は変えない
