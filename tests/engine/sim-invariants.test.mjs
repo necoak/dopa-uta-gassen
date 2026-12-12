@@ -1,0 +1,179 @@
+// tools/sim.mjs の不変条件の判定（T-006・宿題 H-002。docs/api.md 9.5節「tools/sim.mjs の出力の約束」、D-007）。
+// 分かれ目：入口（Dopa.sim.playRun）がない → 未測定／入口があって値が欠ける → 不合格／全部そろって目標の中 → 合格。
+// 偽のエンジンを evaluate に渡して確かめる。最後に、本物のエンジンで node tools/sim.mjs を動かして出力と終了コードを見る。
+
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { createRequire } from 'node:module';
+import { join } from 'node:path';
+import { readFileSync } from 'node:fs';
+
+const require = createRequire(import.meta.url);
+const { loadEngine, ROOT } = require('../helpers/engine.js');
+const sim = await import(new URL('../../tools/sim.mjs', import.meta.url).href);
+
+const IDS = ['I1', 'I2', 'I3', 'I4', 'I5'];
+
+// 目標の中に入る stats（policy ごと）
+function goodStats() {
+  return {
+    balanced: { n: 10, dropoutYearRate: 0.3, decidedAtLastRate: 0.35, avgRatingMean: 40, survive5Rate: 0.4, yearSecondsMax: 240, unfinished: 0 },
+    popular: { n: 10, dropoutYearRate: 0.3, decidedAtLastRate: 0.2, avgRatingMean: 35, survive5Rate: 0.25, yearSecondsMax: 250, unfinished: 0 },
+  };
+}
+
+// 入口のある偽のエンジン。many に渡された引数を記録し、stats は policy ごとに決めた値を返す
+function fakeEngine(byPolicy) {
+  const calls = [];
+  return {
+    calls,
+    Dopa: {
+      sim: {
+        playRun: () => ({}),
+        many: (options) => {
+          calls.push(options);
+          return [{ policy: options.policy }];
+        },
+        stats: (rows) => byPolicy[rows[0].policy],
+      },
+    },
+  };
+}
+
+const verdicts = (ev) => Object.fromEntries(ev.results.map((r) => [r.id, r.verdict]));
+
+test('不変条件の番号は企画書「バランス設計」の表と同じ I1〜I5 で、目標の言葉もそろう', () => {
+  const design = readFileSync(join(ROOT, 'docs', 'game-design.md'), 'utf8');
+  const start = design.search(/\n## (?:\d+\. )?バランス設計\n/);
+  const end = design.indexOf('\n## ', start + 1);
+  const rows = [...design.slice(start, end).matchAll(/^\| (I\d+) \| [^|]+ \| ([^|]+) \|$/gm)].map((m) => [m[1], m[2].trim()]);
+  assert.deepEqual(rows.map((r) => r[0]), IDS);
+  assert.deepEqual(sim.INVARIANTS.map((i) => i.id), IDS);
+  // sim の目標は企画書の目標の言葉で始まる（5分以内 → 5分以内（300秒）など、補いは後ろに足すだけ）
+  for (const [id, target] of rows) {
+    const inv = sim.INVARIANTS.find((i) => i.id === id);
+    assert.ok(inv.target.startsWith(target.replace(/（.*$/, '')), `${id} の目標が企画書（${target}）と違う：${inv.target}`);
+  }
+});
+
+test('入口（Dopa.sim.playRun）がない → I1〜I5 はすべて未測定、理由つき、最後の行は「結果: 0/5 合格（未測定 5：I1〜I5）」、終了コード3', () => {
+  for (const Dopa of [loadEngine(), {}, { sim: {} }, { sim: { many: () => [], stats: () => goodStats().balanced } }]) {
+    const ev = sim.evaluate(Dopa, { n: 10 });
+    assert.deepEqual(ev.results.map((r) => r.id), IDS);
+    for (const r of ev.results) {
+      assert.equal(r.verdict, '未測定', r.id);
+      assert.match(r.actual, /Dopa\.sim\.playRun がない/, `${r.id} の表に理由がない`);
+      assert.match(r.actual, /M1 で作る/);
+    }
+    const s = sim.summarize(ev.results);
+    assert.equal(s.line, '結果: 0/5 合格（未測定 5：I1〜I5）');
+    assert.equal(s.exitCode, 3);
+  }
+});
+
+test('入口があって全部の値が目標の中 → I1〜I5 すべて合格、終了コード0、未測定の括弧は付かない', () => {
+  const { Dopa, calls } = fakeEngine(goodStats());
+  const ev = sim.evaluate(Dopa, { n: 10 });
+  assert.deepEqual(verdicts(ev), { I1: '合格', I2: '合格', I3: '合格', I4: '合格', I5: '合格' });
+  const s = sim.summarize(ev.results);
+  assert.equal(s.line, '結果: 5/5 合格');
+  assert.equal(s.exitCode, 0);
+  // 測るのは通常モードで、policy は balanced と popular の2つ。同じシードの並びで比べる
+  assert.deepEqual(calls.map((c) => [c.mode, c.policy, c.n, c.seedFrom]), [
+    ['normal', 'balanced', 10, 1],
+    ['normal', 'popular', 10, 1],
+  ]);
+});
+
+test('入口があって値が欠ける → その不変条件は不合格（未測定にしない）。欠けた値の名前を表に出す', () => {
+  const cases = [
+    ['I1', (s) => delete s.balanced.dropoutYearRate, /balanced の stats\.dropoutYearRate がない/],
+    ['I2', (s) => (s.balanced.decidedAtLastRate = undefined), /balanced の stats\.decidedAtLastRate がない/],
+    ['I3', (s) => delete s.popular.avgRatingMean, /popular の stats\.avgRatingMean がない/],
+    ['I4', (s) => (s.balanced.survive5Rate = NaN), /balanced の stats\.survive5Rate がない/],
+    ['I5', (s) => (s.popular.yearSecondsMax = '240'), /popular の stats\.yearSecondsMax がない/],
+  ];
+  for (const [id, breakIt, message] of cases) {
+    const stats = goodStats();
+    breakIt(stats);
+    const ev = sim.evaluate(fakeEngine(stats).Dopa, { n: 10 });
+    const want = Object.fromEntries(IDS.map((x) => [x, x === id ? '不合格' : '合格']));
+    assert.deepEqual(verdicts(ev), want, `${id} を欠けさせたとき`);
+    assert.match(ev.results.find((r) => r.id === id).actual, message);
+    const s = sim.summarize(ev.results);
+    assert.equal(s.line, '結果: 4/5 合格');
+    assert.equal(s.exitCode, 1);
+  }
+  // stats が古い見本の形（I1〜I5 の値が1つもない）でも、全部不合格で、未測定にはならない
+  const old = { clearRate: 0.3, totalMean: 100, spinsMin: 10, spinsMax: 10, unfinished: 0 };
+  const ev = sim.evaluate(fakeEngine({ balanced: old, popular: old }).Dopa, { n: 10 });
+  assert.deepEqual(verdicts(ev), Object.fromEntries(IDS.map((x) => [x, '不合格'])));
+  assert.deepEqual(sim.summarize(ev.results), { line: '結果: 0/5 合格', exitCode: 1, passed: 0, failed: 5, unmeasured: [] });
+});
+
+test('入口があって測る途中で例外が出る → 全部不合格（未測定にしない）、理由を出す', () => {
+  const Dopa = { sim: { playRun: () => ({}), many: () => { throw new Error('壊れた'); }, stats: () => ({}) } };
+  const ev = sim.evaluate(Dopa, { n: 10 });
+  assert.deepEqual(verdicts(ev), Object.fromEntries(IDS.map((x) => [x, '不合格'])));
+  assert.match(ev.error, /壊れた/);
+  const out = sim.render(ev, { n: 10, only: null, elapsed: '0.0' });
+  assert.equal(out.exitCode, 1);
+  assert.match(out.text, /不合格の理由: .*壊れた/);
+  assert.equal(out.text.trimEnd().split('\n').pop(), '結果: 0/5 合格');
+});
+
+test('目標の境目：範囲の端は合格、外は不合格', () => {
+  const one = (id, edit) => {
+    const stats = goodStats();
+    edit(stats);
+    return verdicts(sim.evaluate(fakeEngine(stats).Dopa, { n: 10 }))[id];
+  };
+  // I1 20〜40%
+  assert.equal(one('I1', (s) => (s.balanced.dropoutYearRate = 0.2)), '合格');
+  assert.equal(one('I1', (s) => (s.balanced.dropoutYearRate = 0.4)), '合格');
+  assert.equal(one('I1', (s) => (s.balanced.dropoutYearRate = 0.19)), '不合格');
+  assert.equal(one('I1', (s) => (s.balanced.dropoutYearRate = 0.41)), '不合格');
+  // I1 は balanced の行で測る（popular の値は見ない）
+  assert.equal(one('I1', (s) => (s.popular.dropoutYearRate = 0.9)), '合格');
+  // I2 30%以上（balanced）
+  assert.equal(one('I2', (s) => (s.balanced.decidedAtLastRate = 0.3)), '合格');
+  assert.equal(one('I2', (s) => (s.balanced.decidedAtLastRate = 0.29)), '不合格');
+  // I3 balanced の平均視聴率が popular より高い（同じなら不合格）
+  assert.equal(one('I3', (s) => (s.popular.avgRatingMean = 40)), '不合格');
+  assert.equal(one('I3', (s) => (s.popular.avgRatingMean = 41)), '不合格');
+  assert.equal(one('I3', (s) => (s.popular.avgRatingMean = 39.9)), '合格');
+  // I4 30〜50%（balanced）
+  assert.equal(one('I4', (s) => (s.balanced.survive5Rate = 0.3)), '合格');
+  assert.equal(one('I4', (s) => (s.balanced.survive5Rate = 0.5)), '合格');
+  assert.equal(one('I4', (s) => (s.balanced.survive5Rate = 0.29)), '不合格');
+  assert.equal(one('I4', (s) => (s.balanced.survive5Rate = 0.51)), '不合格');
+  // I5 300秒以内。2つの policy の大きいほうで測る
+  assert.equal(one('I5', (s) => (s.balanced.yearSecondsMax = 300)), '合格');
+  assert.equal(one('I5', (s) => (s.popular.yearSecondsMax = 300.5)), '不合格');
+  assert.equal(one('I5', (s) => (s.balanced.yearSecondsMax = 301)), '不合格');
+});
+
+test('最後の行の未測定の番号の書き方（続きは〜、飛びは、）と終了コードの優先（不合格があれば1）', () => {
+  assert.equal(sim.formatIds(['I1', 'I2', 'I3', 'I4', 'I5']), 'I1〜I5');
+  assert.equal(sim.formatIds(['I2', 'I4']), 'I2、I4');
+  assert.equal(sim.formatIds(['I1', 'I2', 'I4']), 'I1、I2、I4');
+  assert.equal(sim.formatIds(['I5', 'I1', 'I2', 'I3']), 'I1〜I3、I5');
+  const r = (id, verdict) => ({ id, verdict });
+  assert.deepEqual(sim.summarize([r('I1', '合格'), r('I2', '未測定'), r('I3', '未測定')]).line, '結果: 1/3 合格（未測定 2：I2、I3）');
+  assert.equal(sim.summarize([r('I1', '合格'), r('I2', '未測定')]).exitCode, 3);
+  assert.equal(sim.summarize([r('I1', '不合格'), r('I2', '未測定')]).exitCode, 1);
+});
+
+test('node tools/sim.mjs（いまのエンジン）：未測定 5、最後の行と終了コード3、理由が表に出る。--only でも最後の行は全部で数える', () => {
+  for (const args of [['--quick'], ['--quick', '--only', 'I2']]) {
+    const r = spawnSync(process.execPath, [join(ROOT, 'tools', 'sim.mjs'), ...args], { encoding: 'utf8' });
+    assert.equal(r.status, 3, `終了コードが3でない（${r.status}）\n${r.stderr}`);
+    const lines = r.stdout.trimEnd().split('\n');
+    assert.equal(lines[lines.length - 1], '結果: 0/5 合格（未測定 5：I1〜I5）');
+    assert.match(r.stdout, /未測定の理由: エンジンに Dopa\.sim\.playRun がない/);
+    const tableRows = lines.filter((l) => /^\| I\d+ /.test(l));
+    assert.deepEqual(tableRows.map((l) => l.match(/^\| (I\d+)/)[1]), args.includes('--only') ? ['I2'] : IDS);
+    for (const l of tableRows) assert.match(l, /Dopa\.sim\.playRun がない.*\| 未測定 \|$/);
+  }
+});
