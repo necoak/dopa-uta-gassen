@@ -1,0 +1,15 @@
+{
+  "template": "necoak/dopa-template",
+  "version": "1.0.0",
+  "game": {
+    "name": "ドパ歌合戦",
+    "slug": "dopa-uta-gassen",
+    "key": "dopautagassen",
+    "tagline": "ドーパミン歌合戦"
+  },
+  "createdFrom": {
+    "template": "necoak/dopa-template",
+    "version": "1.0.0",
+    "date": "2026-12-12"
+  }
+}
