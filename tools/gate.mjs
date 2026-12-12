@@ -11,8 +11,10 @@
 //
 // 画面のゲート：e2e の準備ができていれば npm run e2e（基準画像との比較まで）、できていなければ
 // node tools/shot.mjs（自己テストとスクリーンショットだけ。比較はしない）に切り替え、表に「e2e は回せない」と出す。
-// 終了コード：全部合格なら 0、1つでも不合格なら 1、引数の間違いは 2。「回せない」「選ばなかった」は不合格にしないが、
+// 終了コード：全部合格なら 0、1つでも不合格なら 1、引数の間違いは 2。「回せない」「選ばなかった」「未測定」は不合格にしないが、
 // 表と最後の行に必ず出す（見ていないものを合格と読まないため）。
+// バランス：tools/sim.mjs の終了コードが 0 なら「合格」、1 なら「不合格」、3 なら「未測定」（docs/api.md 9.5節。D-007・T-007）。
+// 未測定は合格の件数に数えず、「回していないもの」に `バランス：I1〜I5 は未測定（理由）` と出す。--json では results[].verdict が 'unmeasured' になる。
 // 「注意」も不合格にはしないが必ず出す：skip・todo のテスト（確かめていない・差し戻し中）と、コミットされていない基準画像
 // （e2e は基準画像のない画面を見つけると、その回の画像を書き足して不合格にし、次の回からは合格にする。
 //   書き足された画像は、テストエージェントと qa が見るまで「確かめた」ことにならない）。
@@ -60,6 +62,7 @@ if (unknown.length) {
 
 const TAIL_LINES = 40; // 不合格のときに出す出力の末尾の行数
 const NOT_READY = 3; // tools/e2e.mjs の「準備が足りない」
+const SIM_UNMEASURED = 3; // tools/sim.mjs の「不合格はないが、測れていない不変条件がある」
 
 // 出力はいつも受け取る（表の「中身」と git の結果を読むため）。--verbose のときは、終わるたびに全部出す
 function run(cmd, args, { echo = false } = {}) {
@@ -135,7 +138,15 @@ const gates = {
   },
   sim() {
     const r = node('tools/sim.mjs');
-    return { name: 'バランス', cmd: 'node tools/sim.mjs', ...r, detail: `不変条件 ${lastLine(r.out, /^結果:/).replace(/^結果:\s*/, '')}` };
+    const g = { name: 'バランス', cmd: 'node tools/sim.mjs', ...r, detail: `不変条件 ${lastLine(r.out, /^結果:/).replace(/^結果:\s*/, '')}` };
+    if (r.status === SIM_UNMEASURED) {
+      // 番号は「結果:」の行の（未測定 n：I1〜I5）から、理由は「未測定の理由: …」の行から読む。読めなくても、未測定とは必ず出す
+      const ids = pick(lastLine(r.out, /^結果:/), /未測定 \d+：([^）)]+)/) || '番号は出力から読めなかった';
+      const why = pick(lastLine(r.out, /^未測定の理由:/), /^未測定の理由:\s*(.+)$/) || '理由は出力から読めなかった';
+      g.unmeasured = true;
+      g.notRun = [`バランス：${ids} は未測定（${why}）`];
+    }
+    return g;
   },
 };
 
@@ -148,10 +159,12 @@ for (const key of ALL) {
   if (!wanted.includes(key)) continue;
   process.stderr.write(`[gate] ${key} …\n`);
   const g = gates[key]();
-  results.push({ key, name: g.name, cmd: g.cmd, ok: g.status === 0, status: g.status, seconds: g.seconds, detail: g.detail });
+  // verdict：'pass'（合格）／ 'fail'（不合格）／ 'unmeasured'（未測定。合格ではない）。ok は 'pass' のときだけ true
+  const verdict = g.unmeasured ? 'unmeasured' : g.status === 0 ? 'pass' : 'fail';
+  results.push({ key, name: g.name, cmd: g.cmd, ok: verdict === 'pass', verdict, status: g.status, seconds: g.seconds, detail: g.detail });
   if (g.notRun) notRun.push(...g.notRun);
   if (g.notes) notes.push(...g.notes);
-  if (g.status !== 0 && !verbose) {
+  if (verdict === 'fail' && !verbose) {
     console.log(`\n---- ${g.name}（${g.cmd}）の出力の末尾 ----`);
     console.log(g.out.trimEnd().split('\n').slice(-TAIL_LINES).join('\n'));
     console.log('----');
@@ -171,18 +184,25 @@ console.log('| ゲート | コマンド | 判定 | 中身 | 秒 |');
 console.log('| --- | --- | --- | --- | --- |');
 // 中身に | があると表が崩れる（e2e の「Tests 1 failed | 19 passed」）ので、／に替える
 const cell = (text) => String(text || '').replace(/\s*\|\s*/g, '／');
-for (const r of results) console.log(`| ${r.name} | \`${r.cmd}\` | ${r.ok ? '合格' : '**不合格**'} | ${cell(r.detail)} | ${r.seconds.toFixed(1)} |`);
+for (const r of results) console.log(`| ${r.name} | \`${r.cmd}\` | ${r.verdict === 'pass' ? '合格' : r.verdict === 'unmeasured' ? '未測定' : '**不合格**'} | ${cell(r.detail)} | ${r.seconds.toFixed(1)} |`);
 for (const n of notRun) console.log(`\n回していないもの：${n}`);
 for (const n of notes) console.log(`\n注意：${n}`);
 
-const failed = results.filter((r) => !r.ok);
+const failed = results.filter((r) => r.verdict === 'fail');
+const unmeasured = results.filter((r) => r.verdict === 'unmeasured');
+const passed = results.filter((r) => r.verdict === 'pass');
 const asides = [notRun.length ? `回していないものが ${notRun.length}件` : '', notes.length ? `注意が ${notes.length}件` : ''].filter(Boolean).join('、');
-const verdict = failed.length ? `不合格 ${failed.length}件（${failed.map((r) => r.name).join('、')}）` : `回した ${results.length}件はすべて合格${asides ? `（${asides}ある）` : ''}`;
-console.log(`\n結果: ${verdict}`);
+// 未測定は合格に数えない（「回した n件はすべて合格」と書かない）
+const summary = failed.length
+  ? `不合格 ${failed.length}件（${failed.map((r) => r.name).join('、')}）${unmeasured.length ? `、未測定 ${unmeasured.length}件` : ''}`
+  : unmeasured.length
+    ? `回した ${results.length}件のうち合格 ${passed.length}件、未測定 ${unmeasured.length}件（${unmeasured.map((r) => r.name).join('、')}。合格ではない）${asides ? `（${asides}ある）` : ''}`
+    : `回した ${results.length}件はすべて合格${asides ? `（${asides}ある）` : ''}`;
+console.log(`\n結果: ${summary}`);
 
 if (jsonPath) {
   const p = join(root, jsonPath);
   mkdirSync(dirname(p), { recursive: true });
-  writeFileSync(p, `${JSON.stringify({ head: rev, dirty, results, notRun, notes, ok: failed.length === 0 }, null, 1)}\n`);
+  writeFileSync(p, `${JSON.stringify({ head: rev, dirty, results, notRun, notes, ok: failed.length === 0, allPass: failed.length === 0 && unmeasured.length === 0 }, null, 1)}\n`);
 }
 process.exit(failed.length ? 1 : 0);
