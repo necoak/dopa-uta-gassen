@@ -203,9 +203,11 @@ test('1年：仮の素通りは proceed で閉じ（eventClosed → fed）、yea
   assert.equal(end.singers.length, resultStep.before.singers.length + (debut ? debut.singerIds.length : 0));
 });
 
+// T-117（D-024）で視聴率に世代の取りこぼしの係数が掛かり、シード 21 は actions の先頭（おまかせの打診）で進めると2年目で更迭になる。
+// 3年目まで続投するシード 24 に替えた（見ていること＝毎年同じ順で開くことは同じ）
 test('何年も：毎年、8つの予定のイベントが同じ順で開く（3年）', () => {
   const perYear = {};
-  run(U.create({ seed: 21 }), {
+  run(U.create({ seed: 24 }), {
     untilYear: 3,
     onStep: (before, a, r) => {
       for (const e of r.events) if (isScheduled(e)) (perYear[before.year] = perYear[before.year] || []).push(e.key);

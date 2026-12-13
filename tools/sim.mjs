@@ -12,7 +12,7 @@
 //   - 入口があるのに値が欠けて測れない不変条件は、不合格
 //
 // 終了コード: 0 全部合格 / 1 1つでも不合格 / 2 道具の失敗 / 3 不合格はないが未測定がある
-// 最後の行は「結果: 合格数/全体 合格」。未測定があれば「（未測定 n：I1〜I5）」を後ろに足す（tools/gate.mjs が読む）。
+// 最後の行は「結果: 合格数/全体 合格」。未測定があれば「（未測定 n：I1〜I7）」を後ろに足す（tools/gate.mjs が読む）。
 //
 // エンジンは src/engine/order.json の順に vm で読み込む（tests/helpers/engine.js と同じ作り）。
 // ブラウザの `?sim` と同じ src/engine/sim.js を使う（docs/dev-plan.md 8節）。
@@ -20,7 +20,7 @@
 // 不変条件の正は docs/game-design.md の「バランス設計」の節。ここに目標を独自に足さない。
 // 目標の数は下の GOALS に置き、tests/engine/sim-goals.test.mjs が企画書の表の数と照らす（宿題 H-003 の (3)）。
 // どの policy の行で測るかは docs/api.md 9.5節の表のとおり。
-// 表の下に「参考」（ケチ進行の年の割合など。不変条件ではない）を出す。最後の「結果:」の行の数には入れない（docs/api.md 9.5節）。
+// 表の下に「参考」（前借りの年の割合・他局の年ごとのばらつきなど。不変条件ではない）を出す。最後の「結果:」の行の数には入れない（docs/api.md 9.5節）。
 //
 // このファイルは import もできる（tests/engine/sim-invariants.test.mjs が判定の分かれ目を確かめる）。
 // 直接 node で動かしたときだけ、測って表を出す。
@@ -49,16 +49,18 @@ export const UNMEASURED_REASON = 'エンジンに Dopa.sim.playRun がない（d
 // ---------------------------------------------------------------------------
 // 不変条件の目標の数（企画書12節「バランス設計」の表の「目標」の列と同じ数。宿題 H-003 の (3)）。
 //   min：その値以上（含む）、max：その値以下（含む）、above：その値より大きい（同じは不合格）
-//   率は 0〜1（企画書の % ÷ 100）、I5 は秒（企画書の分 × 60）、I3 は平均視聴率の差（ポイント）
+//   率は 0〜1（企画書の % ÷ 100）、I5 は秒（企画書の分 × 60）、I3 は平均視聴率の差（ポイント。balanced − popular）
 // tests/engine/sim-goals.test.mjs が、企画書の表から読んだ数とこの数が同じこと、判定（ok）の境目がこの数であることを見る。
 // 企画書の目標を変えたら、ここも同じ数に直す（直さなければ、そのテストが落ちる）
 // ---------------------------------------------------------------------------
 export const GOALS = {
   I1: { min: 0.2, max: 0.4 }, // 20〜40%
   I2: { min: 0.3 }, // 30%以上
-  I3: { above: 0 }, // 前者が高い（差の大きさは M1 で決める。決まるまでは差が0より大きい）
+  I3: { min: 1.0 }, // 前者が1.0ポイント以上高い（D-024）
   I4: { min: 0.3, max: 0.5 }, // 30〜50%
   I5: { max: 300 }, // 5分以内
+  I6: { min: 0.1, max: 0.3 }, // 10〜30%（D-025）
+  I7: { min: 0.2, max: 0.4 }, // 20〜40%（D-025）
 };
 
 // 値が目標の中か（GOALS の形）
@@ -107,9 +109,9 @@ export const INVARIANTS = [
   },
   {
     id: 'I3',
-    // 差の大きさは M1 で決める（企画書 I3）。決まるまでは「前者が高い」＝差が0より大きい
+    // 差の大きさは D-024 で決めた（balanced − popular が 1.0 ポイント以上）
     label: '世代のバランスを取る AI の平均視聴率が、人気の上から取る AI より高い',
-    target: '前者が高い（差の大きさは M1 で決める）',
+    target: '前者が1.0ポイント以上高い',
     measure(byPolicy) {
       const a = field(byPolicy, 'balanced', 'avgRatingMean');
       const b = field(byPolicy, 'popular', 'avgRatingMean');
@@ -142,6 +144,28 @@ export const INVARIANTS = [
       return { value: worst, actual: '最長 ' + worst.toFixed(1) + '秒' };
     },
     ok: (v) => within(GOALS.I5, v),
+  },
+  {
+    id: 'I6',
+    // 予算がほどほどに厳しい（D-025）。balanced の行（docs/api.md 9.5節）
+    label: '世代のバランスを取る AI で、ケチ進行が起きる年の割合',
+    target: '10〜30%',
+    measure(byPolicy) {
+      const f = field(byPolicy, 'balanced', 'cutYearRate');
+      return f.ok ? { value: f.value, actual: pct(f.value) } : { missing: f.missing };
+    },
+    ok: (v) => within(GOALS.I6, v),
+  },
+  {
+    id: 'I7',
+    // 予算がほどほどに余る（D-025）。演出の発注を開いたときの残りで演出を全部買える年。balanced の行（docs/api.md 9.5節）
+    label: '世代のバランスを取る AI で、演出を全部買える残りがある年の割合',
+    target: '20〜40%',
+    measure(byPolicy) {
+      const f = field(byPolicy, 'balanced', 'richYearRate');
+      return f.ok ? { value: f.value, actual: pct(f.value) } : { missing: f.missing };
+    },
+    ok: (v) => within(GOALS.I7, v),
   },
 ];
 
@@ -313,13 +337,16 @@ function table(rows, headers) {
   return [line(headers), sep].concat(rows.map((r) => line(r))).join('\n');
 }
 
-// 参考（不変条件ではない。Q6 の案の材料。docs/api.md 9.5節の stats の「参考」）。最後の「結果:」の行には入れない
+// 参考（不変条件ではない。docs/api.md 9.5節の stats の「参考」）。最後の「結果:」の行には入れない。
+// ケチ進行の年（cutYearRate）と潤沢な年（richYearRate）は T-117 から不変条件 I6・I7 なので、ここから外した（policy ごとの表に出す）
 export const REFERENCE = [
-  ['cutYearRate', 'ケチ進行が起きた年', pct],
-  ['richYearRate', '予算が潤沢な年（演出の前の残りで演出を全部買える）', pct],
-  ['borrowYearRate', '前借りした年', pct],
+  ['borrowYearRate', '前借りした年（目安 5% 以下）', pct],
   ['metRate', '目標に届いた年', pct],
   ['rivalWinRate', '他局トップに勝った年', pct],
+  ['rivalTopMean', '他局トップの平均（年ごとの平均）', (x) => x.toFixed(2)],
+  ['rivalTopSd', '他局トップの平均の年ごとのばらつき（標準偏差）', (x) => x.toFixed(2)],
+  ['rivalTopMin', '他局トップの平均の最小', (x) => x.toFixed(1)],
+  ['rivalTopMax', '他局トップの平均の最大', (x) => x.toFixed(1)],
   ['rankDist', '最終評価 S/A/B/C/D', (d) => ['S', 'A', 'B', 'C', 'D'].map((k) => (isNum(d && d[k]) ? (d[k] * 100).toFixed(0) : '?')).join('/') + '%'],
   ['boomYearRate', 'スポンサーの好調が起きた年', pct],
   ['scandalYearRate', 'スポンサーの不祥事が起きた年', pct],
@@ -372,9 +399,9 @@ export function render(evaluation, options) {
       table(
         POLICIES.map((p) => {
           const s = evaluation.byPolicy[p] || {};
-          return [POLICY_LABEL[p] + '（' + p + '）', v(s.n, String), v(s.dropoutYearRate, pct), v(s.decidedAtLastRate, pct), v(s.avgRatingMean, (x) => x.toFixed(2)), v(s.survive5Rate, pct), v(s.yearSecondsMax, (x) => x.toFixed(1)), v(s.unfinished, String)];
+          return [POLICY_LABEL[p] + '（' + p + '）', v(s.n, String), v(s.dropoutYearRate, pct), v(s.decidedAtLastRate, pct), v(s.avgRatingMean, (x) => x.toFixed(2)), v(s.survive5Rate, pct), v(s.yearSecondsMax, (x) => x.toFixed(1)), v(s.cutYearRate, pct), v(s.richYearRate, pct), v(s.unfinished, String)];
         }),
-        ['policy', 'n', '降板の年', '最後で決着', '平均視聴率', '5年続投', '1年の最長秒', '打ち切り'],
+        ['policy', 'n', '降板の年', '最後で決着', '平均視聴率', '5年続投', '1年の最長秒', 'ケチ進行の年', '潤沢な年', '打ち切り'],
       ),
     );
     out.push('');

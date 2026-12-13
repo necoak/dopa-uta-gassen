@@ -14,6 +14,12 @@ const U = Dopa.uta;
 const S = Dopa.sim;
 const config = structuredClone(Dopa.config);
 const plain = (v) => JSON.parse(JSON.stringify(v));
+// state の一部を書き換えた複製（JSON の素の値なので、深く写してから書き換える）
+const patched = (s, fn) => {
+  const x = plain(s);
+  fn(x);
+  return x;
+};
 const POLICIES = ['balanced', 'popular'];
 
 // docs/api.md 9.5節の yearRow の項目
@@ -373,6 +379,59 @@ test('打診：balanced は届く世代の足りないところを埋める（�
   }
   assert.ok(diffAuto > 0, 'balanced の顔ぶれがおまかせと同じ');
   assert.ok(diffPopular > 0, 'balanced の顔ぶれが popular と同じ');
+});
+
+// 宿題 H-017 (1)（T-117）：届く世代の足りないところを埋める点（fill）を外すと落ちるテスト。
+// 打診の途中（何人か決まったところ）で、決まった出場者が若い世代にだけ届くように書き換え、候補の届き方を2通りにして比べる。
+// 候補がみな同じ届き方なら、balanced は歌手の重み（config.sim.balanced.offerWeights）のいちばん大きい X を選ぶ。
+// 重みが X より小さい Y だけを「足りない上の世代に強く届く」ようにすると、Y を選ぶ（点が届き方の埋まり具合 × 重みなので）
+test('打診：balanced は世代が偏った状況で、足りない世代に強く届く歌手を選ぶ（人気と歌唱力が少し低くても）', () => {
+  const young = [1, 1, 1, 0.03, 0.03, 0.03, 0.03];
+  const old = [0.03, 0.03, 0.03, 1, 1, 1, 1];
+  const w = config.sim.balanced.offerWeights;
+  const weight = (x) => x.popularity * w.popularity + x.skill * w.skill + x.buzz * w.buzz;
+  const fillOf = (reach, cover) => reach.reduce((a, r, g) => a + r / (1 + cover[g]), 0);
+  let tested = 0;
+  for (let seed = 1; seed <= 12 && tested < 3; seed += 1) {
+    const st = stateAt(seed, 'balanced', 'offer');
+    if (!st) continue;
+    // 4人以上決まったところまで balanced で進める
+    let s = st;
+    for (let i = 0; i < 200 && s.phase === 'offer' && s.cast.length < 4; i += 1) s = U.apply(s, S.decide(s, 'balanced')).state;
+    if (s.phase !== 'offer' || U.view(s).offer.canProceed) continue;
+    const castIds = s.cast.map((c) => c.id);
+    const setReach = (x, ids, reach) => {
+      for (const y of x.singers) if (ids.includes(y.id)) y.reach = reach.slice();
+    };
+    const cands = U.view(s).offer.rows.filter((r) => (r.state === 'free' || r.state === 'held') && U.actions(s).some((a) => a.type === 'offer' && a.singerId === r.singerId && a.fee === 'standard'));
+    const candIds = cands.map((r) => r.singerId);
+    // 決まった出場者も候補も若い世代にだけ届く → 届き方が同じなので重みで決まる
+    const same = patched(s, (x) => {
+      setReach(x, castIds, young);
+      setReach(x, candIds, young);
+    });
+    const pickX = S.decide(same, 'balanced');
+    assert.equal(pickX.type, 'offer');
+    const byId = Object.fromEntries(same.singers.map((y) => [y.id, y]));
+    const rowOf = (id) => cands.find((r) => r.singerId === id);
+    const X = byId[pickX.singerId];
+    const xRow = rowOf(X.id);
+    // Y：断られる目安が上限以下で、額が X 以下、重みが X より小さい中で重みのいちばん大きい歌手
+    const ys = cands
+      .filter((r) => r.singerId !== X.id && r.refusal.standard.p <= config.sim.refuseLimit && r.refusal.standard.amount <= xRow.refusal.standard.amount && weight(byId[r.singerId]) < weight(X))
+      .sort((a, b) => weight(byId[b.singerId]) - weight(byId[a.singerId]));
+    if (!ys.length) continue;
+    const Y = byId[ys[0].singerId];
+    const cover = young.map((v) => v * castIds.length);
+    const ratio = fillOf(old, cover) / fillOf(young, cover);
+    if (!(weight(X) / weight(Y) < ratio)) continue;
+    // Y だけを、足りない上の世代に強く届くようにする
+    const skewed = patched(same, (x) => setReach(x, [Y.id], old));
+    const pick = S.decide(skewed, 'balanced');
+    assert.deepEqual(plain(pick), { type: 'offer', singerId: Y.id, fee: 'standard' }, `seed ${seed}：足りない世代に届く ${Y.id} を選ぶ（重みのいちばん大きい ${X.id} ではなく）`);
+    tested += 1;
+  }
+  assert.ok(tested >= 2, `確かめた場面が少ない（${tested}）`);
 });
 
 test('演出の発注：balanced は残りが予備費を割らない範囲で選び、popular は買えるものを残さない（高い順）', () => {

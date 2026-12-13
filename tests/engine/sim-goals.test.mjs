@@ -1,4 +1,4 @@
-// 不変条件の目標の数が、企画書の表と数値まで同じか（宿題 H-003 の (3)。T-112 の完了条件 5）。
+// 不変条件の目標の数が、企画書の表と数値まで同じか（宿題 H-003 の (3)。T-112 の完了条件 5。T-117 で I3 の境目と I6・I7）。
 // 企画書12節「バランス設計」の表の「目標」の列を読み、数にして、tools/sim.mjs の GOALS と比べる。
 // あわせて、sim.mjs の判定（INVARIANTS[].ok）の境目が GOALS の数であること（端は合格、すぐ外は不合格）と、
 // I4 の「5年以上」の年数が config.sim.surviveYears（Dopa.sim.stats の survive5Rate が数える年数）と同じことを見る。
@@ -34,8 +34,7 @@ function parseTarget(text) {
   if (m) return { max: fix(Number(m[1]) / 100) };
   m = text.match(/^(\d+(?:\.\d+)?)分以内$/);
   if (m) return { max: fix(Number(m[1]) * 60) };
-  // I3：差の大きさが決まるまでは「前者が高い」＝差が0より大きい
-  if (/^前者が高い（差の大きさは M1 で決める）$/.test(text)) return { above: 0 };
+  // I3：前者が N ポイント以上高い（D-024。差＝balanced − popular の平均視聴率）
   m = text.match(/^前者が(\d+(?:\.\d+)?)ポイント以上高い$/);
   if (m) return { min: fix(Number(m[1])) };
   return null;
@@ -43,7 +42,7 @@ function parseTarget(text) {
 
 test('企画書の不変条件の表の目標の数と、tools/sim.mjs の GOALS（判定の境目）が同じ', () => {
   const rows = designRows();
-  assert.deepEqual(rows.map((r) => r.id), ['I1', 'I2', 'I3', 'I4', 'I5']);
+  assert.deepEqual(rows.map((r) => r.id), ['I1', 'I2', 'I3', 'I4', 'I5', 'I6', 'I7']);
   assert.deepEqual(Object.keys(sim.GOALS), rows.map((r) => r.id), 'GOALS の番号が企画書の表と違う');
   for (const r of rows) {
     const want = parseTarget(r.target);

@@ -4,6 +4,7 @@
 // 数値は config の仮の値なので、値そのものより決まり（向き・差の出どころ）を見る。出来を1つに決めた別のエンジン（loadEngine で読み直して
 // config を書き換えたもの）と、本番の直前の state（JSON の素の値）を少し書き換えたもので、視聴率の動きを1つずつ確かめる。
 // 共通の完了条件 C6（純粋）・C7（actions は断られない）も、phase order・show についてここで見る。
+// いちばん下に、T-117（D-024・D-026）の視聴率の式の変更のテストを置く（世代の取りこぼしの係数、年ごとの他局、stats の他局のばらつき）。
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -25,6 +26,9 @@ const RIVAL_KEYS = ['r1', 'r2', 'r3']; // docs/api.md 3節（他局 r1〜r3）
 const NEED = config.cast.perTeam * 2;
 const hhmm = (m) => `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`;
 const near = (a, b, eps = 1e-6) => Math.abs(a - b) < eps;
+// T-117（D-024）：自局の数字には世代の取りこぼしの係数（0〜1。出場者の reach で決まる）が掛かる。
+// 下の「全部の点に value が乗る」形のテストは、乗る分を（value × その本番の係数）で見る（係数が 1 の本番では今までと同じ）
+const sf = (s) => Dopa.show.shortfallFactor(s);
 
 function engineWith(patch) {
   const D = loadEngine();
@@ -482,26 +486,31 @@ test('出来の抽選：実際に出る出来の割合が gradeProbs の近く�
 // 完了条件4・5・6：視聴率のしくみ（企画書4節）と他局
 // ---------------------------------------------------------------------------
 
-test('他局の数字は組み方や出来で変わらない：違う顔ぶれ・違う曲順・違う出来でも、同じ時刻なら同じ数字（config の時間帯ごとの数字の直線）', () => {
+// T-117（D-026）で、他局の数字に年の強さ（Dopa.show.rivalYear(シード, 年)）が足されるようになった。
+// 同じ年の中で組み方や出来で変わらないことはそのまま見る。比べる相手を「config の数字」から「config の数字 ＋ その年の強さ」に、
+// 同じ時刻の数字が同じことを「シードをまたいで」から「同じシード・同じ年の中で」に直した（年とシードで強さが変わるのは D-026 の仕様）
+test('他局の数字は組み方や出来で変わらない：違う顔ぶれ・違う曲順・違う出来でも、同じシード・同じ年の同じ時刻なら同じ数字（config の時間帯ごとの数字の直線 ＋ その年の強さ）', () => {
   const seen = {};
   const runs = [];
   for (const seed of [24, 25]) {
     const s = toPhase('show', seed);
-    runs.push(runShow(U, s));
-    runs.push(runShow(FORCED.legend.uta, s));
-    runs.push(runShow(FORCED.flop.uta, patched(s, (x) => x.order.reverse())));
+    const strength = Dopa.show.rivalYear(s.seed, s.year);
+    runs.push({ seed, strength, run: runShow(U, s) });
+    runs.push({ seed, strength, run: runShow(FORCED.legend.uta, s) });
+    runs.push({ seed, strength, run: runShow(FORCED.flop.uta, patched(s, (x) => x.order.reverse())) });
   }
-  for (const r of runs) {
+  for (const { seed, strength, run: r } of runs) {
     for (const e of r.performed) {
       for (const p of e.curve) {
-        const rv = plain(Dopa.show.rivalAt(p.minute));
+        const rv = plain(Dopa.show.rivalAt(p.minute, strength));
         assert.deepEqual({ r1: p.r1, r2: p.r2, r3: p.r3 }, rv);
-        if (seen[p.minute]) assert.deepEqual(seen[p.minute], rv);
-        seen[p.minute] = rv;
+        const key = seed + ':' + p.minute;
+        if (seen[key]) assert.deepEqual(seen[key], rv);
+        seen[key] = rv;
       }
     }
   }
-  assert.equal(Object.keys(seen).length, (END - START) / config.show.curveStep);
+  assert.equal(Object.keys(seen).length, 2 * ((END - START) / config.show.curveStep));
   // config の点の上ではその数字、あいだは直線
   for (const r of config.show.rivals) {
     for (const p of r.points) assert.equal(Dopa.show.rivalAt(p.at)[r.key], p.value);
@@ -511,9 +520,10 @@ test('他局の数字は組み方や出来で変わらない：違う顔ぶれ�
     assert.ok(near(Dopa.show.rivalAt(mid)[r.key], Math.round(((a.value + b.value) / 2) * 10) / 10, 0.051));
   }
   // 自局の平均は出来で変わるが、他局の平均は変わらない
-  const avgs = runs.slice(0, 3).map((r) => r.ended.avgRating);
+  const avgs = runs.slice(0, 3).map((x) => x.run.ended.avgRating);
   assert.ok(avgs[1] > avgs[0] || avgs[1] > avgs[2]);
-  assert.deepEqual(plain(runs[0].ended.rivalAvg), plain(runs[1].ended.rivalAvg));
+  assert.deepEqual(plain(runs[0].run.ended.rivalAvg), plain(runs[1].run.ended.rivalAvg));
+  assert.deepEqual(plain(runs[0].run.ended.rivalAvg), plain(runs[2].run.ended.rivalAvg));
 });
 
 test('同じ顔ぶれで出来がよいほど視聴率が上がる（出来を1つに決めたエンジンで本番を通す。平均も、1組ずつの点も）', () => {
@@ -553,7 +563,7 @@ test('接戦ボーナス：後半ほど、得点差が小さいほど大きい�
   assert.ok(close.closeBonus > mid.closeBonus && mid.closeBonus > 0);
   assert.ok(near(close.closeBonus, Math.round(range * config.show.close.per * 10) / 10), '最後の組は 進み 1');
   close.curve.forEach((p, k) => {
-    assert.ok(near(p.us - far.curve[k].us, close.closeBonus, 0.11), `${p.minute}`);
+    assert.ok(near(p.us - far.curve[k].us, close.closeBonus * sf(late), 0.11), `${p.minute}`);
     assert.ok(p.us > mid.curve[k].us);
   });
   // 前半の組は、同じ差でもボーナスが小さい
@@ -618,7 +628,7 @@ test('目玉：前の組が名演・伝説の名演なら、次の組のはじ�
     const e = after(g);
     e.curve.forEach((p, k) => {
       const d = p.us - base.curve[k].us;
-      if (inside(p)) assert.ok(near(d, boost, 0.11), `${g} ${p.minute}：${d} と ${boost}`);
+      if (inside(p)) assert.ok(near(d, boost * sf(st), 0.11), `${g} ${p.minute}：${d} と ${boost}`);
       else assert.ok(near(d, 0, 1e-9), `${g} ${p.minute}：目玉の時間のあとは乗らない`);
     });
   }
@@ -680,7 +690,7 @@ test('急な話の上乗せは、急な話の時刻（at から length 分）の
         if (inWindow) {
           inAct = true;
           hit += 1;
-          assert.ok(near(q.us - p.us, g.boost, 0.11), `${p.minute}：${q.us} − ${p.us}`);
+          assert.ok(near(q.us - p.us, g.boost * sf(s), 0.11), `${p.minute}：${q.us} − ${p.us}`);
         } else assert.equal(q.us, p.us, `${p.minute}`);
       });
       assert.equal(b[i].guestBoost, inAct ? g.boost : 0);
@@ -707,7 +717,7 @@ test('演出：オーケストラは演歌・歌謡曲の組の時間だけ、�
         if (o.effect.target === 'ootori') hits = i === n - 1;
         e.curve.forEach((p, k) => {
           const d = p.us - none[i].curve[k].us;
-          if (hits) assert.ok(near(d, o.effect.value, 0.11), `${id} ${i} ${singer.genre} ${d}`);
+          if (hits) assert.ok(near(d, o.effect.value * sf(s), 0.11), `${id} ${i} ${singer.genre} ${d}`);
           else assert.equal(d, 0, `${id} ${i} ${singer.genre}`);
         });
       });
@@ -728,8 +738,8 @@ test('セットの使い回しで少し下がる（全部の点が ratingLoss �
   const boost = (id) => config.plan.hosts.find((h) => h.id === id).boost;
   base.forEach((e, i) =>
     e.curve.forEach((p, k) => {
-      assert.ok(near(p.us - reuse[i].curve[k].us, config.cut.reuseSet.ratingLoss, 0.11));
-      assert.ok(near(big[i].curve[k].us - ana[i].curve[k].us, boost('big') - boost('ana'), 0.11));
+      assert.ok(near(p.us - reuse[i].curve[k].us, config.cut.reuseSet.ratingLoss * sf(s), 0.11));
+      assert.ok(near(big[i].curve[k].us - ana[i].curve[k].us, (boost('big') - boost('ana')) * sf(s), 0.11));
     }),
   );
   assert.ok(config.cut.reuseSet.ratingLoss > 0 && config.cut.reuseSet.ratingLoss <= 2, '少し');
@@ -739,7 +749,7 @@ test('セットの使い回しで少し下がる（全部の点が ratingLoss �
   const w = Object.entries(theme.effect.generations).reduce((a, [g, v]) => a + v * config.show.generationWeights[g], 0);
   const t1 = runShow(FORCED.normal.uta, patched(s, (x) => (x.choices.theme = theme.id))).performed;
   const t0 = runShow(FORCED.normal.uta, patched(s, (x) => (x.choices.theme = null))).performed;
-  t1.forEach((e, i) => e.curve.forEach((p, k) => assert.ok(near(p.us - t0[i].curve[k].us, w, 0.11))));
+  t1.forEach((e, i) => e.curve.forEach((p, k) => assert.ok(near(p.us - t0[i].curve[k].us, w * sf(s), 0.11))));
 });
 
 test('歌手が届く世代の数字が上がる：同じ時間・同じ出来で、歌手の届く世代を替えると、その世代の数字（genTotals）が上がる。人気が高いほど上がる', () => {
@@ -798,7 +808,7 @@ test('同じ世代に強い歌手を続けると、ほかの世代が離れる�
   });
   const maxed = performOnce(FORCED.normal.uta, veryTired);
   const w = ['g10', 'g20', 'g30', 'g40', 'g50'].reduce((sum, g) => sum + config.show.generationWeights[g], 0);
-  maxed.curve.forEach((p, k) => assert.ok(near(a.curve[k].us - p.us, f.cap * w, 0.11), `${p.minute}`));
+  maxed.curve.forEach((p, k) => assert.ok(near(a.curve[k].us - p.us, f.cap * w * sf(st), 0.11), `${p.minute}`));
 });
 
 test('後半ほど見ている人が多い：同じ歌手・同じ出来でも、後ろの時間ほど数字が高い（lateGain と土台の上がり）', () => {
@@ -964,4 +974,290 @@ test('C7：order・show で出せない操作は rejected（例外を投げな�
   }
   // perform は show でないときは断られる
   assert.equal(U.apply(order, { type: 'perform' }).events[0].type, 'rejected');
+});
+
+// ===========================================================================
+// T-117：視聴率の式の変更（D-024 世代の取りこぼし・D-026 年ごとに強さの変わる他局。企画書4節、docs/api.md 9.5節の「視聴率の式の変更」）。
+// 期待する決まりは docs/backlog.md の T-117 の完了条件 1〜6・10 から写す。数値は config の仮の値なので、決まり（向き・何で決まるか）を見る
+// ===========================================================================
+
+const GENS = config.generations.length;
+
+// 出来を「普通」に決め、勝手に起きるものを止めたエンジン。shortfall の strength・floor だけを替えられる
+function normalEngine(strength, floor) {
+  return engineWith((c) => {
+    quiet(c);
+    for (const g of c.grades) g.prob = g.key === 'normal' ? 1 : 0;
+    for (const t of c.plan.themes) t.effect.grade = null;
+    if (strength !== undefined) c.show.shortfall.strength = strength;
+    if (floor !== undefined) c.show.shortfall.floor = floor;
+  });
+}
+
+// 全世代に届く組み方の山の真ん中の並び（12組なら、どの世代にも2人ずつ真ん中が来る。端の世代は隣の山の分が少ないので先に置く）
+const SPREAD = [0, 6, 1, 5, 2, 4, 3, 0, 6, 1, 5, 2];
+// 届く世代の山（真ん中 center、それ以外は少しだけ）
+const hill = (center) => Array.from({ length: GENS }, (_, g) => (g === center ? 1 : Math.abs(g - center) === 1 ? 0.5 : 0.03));
+
+// 本番に出る歌手の reach を、i 番目の歌手に reachOf(i) を入れて書き換える
+const withReach = (s, reachOf) =>
+  patched(s, (x) => {
+    x.order.forEach((id, i) => {
+      x.singers.find((y) => y.id === id).reach = reachOf(i);
+    });
+  });
+
+// ---------------------------------------------------------------------------
+// 世代の取りこぼし（完了条件1〜3）
+// ---------------------------------------------------------------------------
+
+test('取りこぼし (a)：同じ顔ぶれ（人数・人気が同じ）で出来を同じにすると、2つ以上の世代に届かない組み方のほうが平均視聴率が低い。係数をかけなければ逆に高い組み方でも', () => {
+  const E = normalEngine();
+  const E0 = normalEngine(0);
+  for (const seed of [41, 42, 43]) {
+    const s = toPhase('show', seed);
+    const n = s.order.length;
+    // 全世代に届く：山の真ん中を 10代〜70代にばらす（端の世代にも2人ずつ）
+    const spread = withReach(s, (i) => hill(SPREAD[i % SPREAD.length]));
+    // 若い3世代（10代〜30代）に届かない：みな 40代〜70代（見ている人の多い世代）にだけ強く届く
+    const narrow = withReach(s, () => [0.03, 0.03, 0.03, 1, 1, 1, 1]);
+    const cover = Dopa.show.coverage(narrow);
+    assert.ok([0, 1, 2].every((g) => cover[g] < config.show.shortfall.need), '10代〜30代に届いていない');
+    assert.equal(Dopa.show.shortfallFactor(spread), 1, '全世代に届けば係数は 1');
+    assert.ok(Dopa.show.shortfallFactor(narrow) < 1);
+    const a = runShow(E.uta, spread).ended.avgRating;
+    const b = runShow(E.uta, narrow).ended.avgRating;
+    assert.ok(b < a, `seed ${seed}：取りこぼしのある組み方 ${b} < 全世代に届く組み方 ${a}`);
+    // 係数をかけない（strength 0）と、見ている人の多い世代に寄せたほうが高い。差は係数から出ている
+    const a0 = runShow(E0.uta, spread).ended.avgRating;
+    const b0 = runShow(E0.uta, narrow).ended.avgRating;
+    assert.ok(b0 > a0, `seed ${seed}：係数なしなら ${b0} > ${a0}`);
+    assert.equal(a, a0, '全世代に届く組み方は係数の強さで変わらない');
+    assert.equal(n, narrow.order.length);
+  }
+});
+
+test('取りこぼし (b)：届かない世代が1つ増えるごとに係数が下がる（下限 floor まで）。全世代に届けば 1', () => {
+  const s = toPhase('show', 44);
+  const full = () => Array.from({ length: GENS }, () => 1);
+  for (const [strength, floor] of [[config.show.shortfall.strength, config.show.shortfall.floor], [0.1, 0]]) {
+    const E = normalEngine(strength, floor);
+    let prev = E.show.shortfallFactor(withReach(s, full));
+    assert.equal(prev, 1);
+    for (let k = 1; k <= GENS; k += 1) {
+      // 10代から k 世代に、だれも届かない
+      const x = withReach(s, () => full().map((v, g) => (g < k ? 0 : v)));
+      const f = E.show.shortfallFactor(x);
+      const want = Math.max(floor, 1 - strength * k);
+      assert.ok(Math.abs(f - want) < 1e-9, `strength ${strength}：${k} 世代で ${f}（${want}）`);
+      if (want > floor) assert.ok(f < prev, `${k} 世代で下がる`);
+      else assert.ok(f <= prev && f === floor);
+      prev = f;
+    }
+  }
+  // 薄く届く世代は、足りない分に比例して下がる（need の半分なら、届かない世代の半分）
+  const need = config.show.shortfall.need;
+  const n = s.order.length;
+  const half = withReach(s, () => full().map((v, g) => (g === 0 ? need / 2 / n : v)));
+  const none = withReach(s, () => full().map((v, g) => (g === 0 ? 0 : v)));
+  const E = normalEngine(0.1, 0);
+  assert.ok(Math.abs(1 - E.show.shortfallFactor(half) - (1 - E.show.shortfallFactor(none)) / 2) < 1e-9);
+});
+
+test('取りこぼし (c)：strength を 0 にすると係数は 1（T-112 の式のまま）。係数は自局の数字だけに掛かり、世代ごとの数字・他局・出来の抽選は変わらない', () => {
+  const E0 = normalEngine(0);
+  const E = normalEngine(0.2, 0.5);
+  const s = withReach(toPhase('show', 45), (i) => hill(3 + (i % 4)));
+  assert.equal(E0.show.shortfallFactor(s), 1);
+  const f = E.show.shortfallFactor(s);
+  assert.ok(f < 1 && f > 0.5, `係数 ${f}`);
+  const x0 = runShow(E0.uta, s);
+  const x = runShow(E.uta, s);
+  // 世代ごとの数字（genTotals）と他局と出来は同じ。乱数の進み方も同じ
+  assert.deepEqual(plain(x.state.show.genTotals), plain(x0.state.show.genTotals));
+  assert.deepEqual(plain(x.ended.rivalAvg), plain(x0.ended.rivalAvg));
+  assert.deepEqual(plain(x.performed.map((e) => e.grade)), plain(x0.performed.map((e) => e.grade)));
+  assert.equal(x.state.rng, x0.state.rng);
+  // 自局の数字は、どの点でも（係数なしの数字 × 係数）を clamp に収めたもの（0.1 の丸めの分だけずれてよい）
+  const [lo, hi] = config.show.clamp;
+  x.performed.forEach((e, i) => {
+    e.curve.forEach((p, k) => {
+      const base = x0.performed[i].curve[k];
+      assert.equal(p.minute, base.minute);
+      for (const r of RIVAL_KEYS) assert.equal(p[r], base[r]);
+      const want = Math.min(hi, Math.max(lo, base.us * f));
+      assert.ok(Math.abs(p.us - want) <= 0.051 * f + 0.051, `${p.minute}：${p.us} と ${want}`);
+    });
+  });
+  // strength 0 では、自局の数字は世代ごとの数字を重みで足したもの（T-112 の式）：点の合計が genTotals の重みつきの合計と合う
+  const w = config.show.generationWeights;
+  const sumUs = x0.state.show.curve.reduce((a, p) => a + p.us, 0);
+  const sumGen = Object.keys(w).reduce((a, g) => a + w[g] * x0.state.show.genTotals[g], 0);
+  assert.ok(Math.abs(sumUs - sumGen) <= 0.051 * x0.state.show.curve.length, `${sumUs} と ${sumGen}`);
+  // 係数をかけたほうは、その合計の係数倍
+  const sumUsF = x.state.show.curve.reduce((a, p) => a + p.us, 0);
+  assert.ok(Math.abs(sumUsF - sumGen * f) <= 0.051 * x.state.show.curve.length, `${sumUsF} と ${sumGen * f}`);
+});
+
+test('取りこぼし (d)：降板した歌手は数えず、代役は数える（トラブルで枠を詰める・代役を立てると、届き方がその歌手の reach の分だけ動く）', () => {
+  let seen = 0;
+  for (let seed = 1; seed <= 60 && seen < 3; seed += 1) {
+    let s = U.create({ seed });
+    for (let i = 0; i < 5000 && s.phase !== 'trouble' && s.phase !== 'show'; i += 1) s = U.apply(s, U.actions(s)[0]).state;
+    if (s.phase !== 'trouble') continue;
+    seen += 1;
+    const out = s.singers.find((x) => x.id === s.trouble.singerId);
+    const before = Dopa.show.coverage(s);
+    const ids = (st) => (Array.isArray(st.order) && st.order.length ? st.order : st.cast.map((c) => c.id));
+    assert.ok(ids(s).includes(out.id), '降板する歌手はまだ出場者');
+    // 枠を詰める：その歌手の分だけ減る
+    const shrunk = U.apply(s, { type: 'shrink' }).state;
+    assert.ok(!ids(shrunk).includes(out.id));
+    const afterShrink = Dopa.show.coverage(shrunk);
+    afterShrink.forEach((v, g) => assert.ok(Math.abs(v - (before[g] - out.reach[g])) < 1e-9, `seed ${seed} 詰める ${g}`));
+    // 代役：降板した歌手の分が減り、代役の分が増える
+    const sub = U.actions(s).find((a) => a.type === 'substitute');
+    if (sub) {
+      const subbed = U.apply(s, sub).state;
+      const inn = subbed.singers.find((x) => x.id === sub.singerId);
+      assert.ok(ids(subbed).includes(inn.id) && !ids(subbed).includes(out.id));
+      const afterSub = Dopa.show.coverage(subbed);
+      afterSub.forEach((v, g) => assert.ok(Math.abs(v - (before[g] - out.reach[g] + inn.reach[g])) < 1e-9, `seed ${seed} 代役 ${g}`));
+    }
+  }
+  assert.ok(seen >= 1, 'トラブルの場面が見つからない');
+  // 本番の係数は、本番に出る曲順の歌手から決まる（曲順から外した歌手は数えない）
+  const s = toPhase('show', 46);
+  const gone = s.order[0];
+  const less = patched(s, (x) => {
+    x.order = x.order.slice(1);
+    x.cast = x.cast.filter((c) => c.id !== gone);
+  });
+  const r = s.singers.find((x) => x.id === gone).reach;
+  Dopa.show.coverage(less).forEach((v, g) => assert.ok(Math.abs(v - (Dopa.show.coverage(s)[g] - r[g])) < 1e-9));
+});
+
+// ---------------------------------------------------------------------------
+// 年ごとに強さの変わる他局（完了条件4〜6）
+// ---------------------------------------------------------------------------
+
+// AI で進め、年ごとの他局の数字（curve の r1〜r3 と showEnded.rivalAvg）を集める
+function rivalsByYear(seed, policy, maxYear) {
+  const out = {};
+  let s = U.create({ seed });
+  for (let i = 0; i < 40000 && s.phase !== 'ending' && !(s.phase === 'result' && s.year >= maxYear); i += 1) {
+    const year = s.year;
+    const r = U.apply(s, Dopa.sim.decide(s, policy));
+    for (const e of r.events) {
+      if (e.type === 'performed') (out[year] = out[year] || { curve: [], avg: null }).curve.push(...plain(e.curve).map((p) => [p.minute, p.r1, p.r2, p.r3]));
+      if (e.type === 'showEnded') out[year].avg = plain(e.rivalAvg);
+    }
+    s = r.state;
+  }
+  return out;
+}
+
+test('他局 (a)：同じシードなら、違う操作の並び（balanced と popular）でも、同じ年の他局の数字（curve の r1〜r3・rivalAvg）が同じ', () => {
+  for (const seed of [3, 7]) {
+    const a = rivalsByYear(seed, 'balanced', 2);
+    const b = rivalsByYear(seed, 'popular', 2);
+    const years = Object.keys(a).filter((y) => b[y]);
+    assert.ok(years.length >= 1);
+    for (const y of years) {
+      assert.deepEqual(a[y].curve, b[y].curve, `seed ${seed} の ${y} 年目`);
+      assert.deepEqual(a[y].avg, b[y].avg);
+    }
+  }
+});
+
+// 本番の直前の state の年だけを替えて本番を通し、他局トップの平均を返す（他局の数字はシードと年だけで決まるので、ほかは同じでよい）
+function rivalTopAt(s, year, E = QUIET.uta) {
+  const ended = runShow(E, patched(s, (x) => (x.year = year))).ended;
+  return Math.max(...RIVAL_KEYS.map((k) => ended.rivalAvg[k]));
+}
+
+test('他局 (b)(c)：同じシードの中で年によって他局トップの平均が違い（20年で違う値が複数）、違うシードでは違う並びになる', () => {
+  const s = toPhase('show', 47);
+  const tops = [];
+  for (let y = 1; y <= 20; y += 1) tops.push(rivalTopAt(s, y));
+  assert.ok(new Set(tops).size >= 3, `20年の他局トップの平均 ${tops}`);
+  // 年の強さは Dopa.show.rivalYear(シード, 年)。本番の他局の数字は、その強さを足した config の数字
+  const strength = Dopa.show.rivalYear(s.seed, 5);
+  const one = runShow(QUIET.uta, patched(s, (x) => (x.year = 5)));
+  for (const e of one.performed) for (const p of e.curve) assert.deepEqual({ r1: p.r1, r2: p.r2, r3: p.r3 }, plain(Dopa.show.rivalAt(p.minute, strength)));
+  // 違うシードでは、年ごとの強さの並びが違う
+  const seq = (seed) => JSON.stringify(Array.from({ length: 20 }, (_, i) => Dopa.show.rivalYear(seed, i + 1)));
+  const seqs = [1, 2, 3, 4, 5, 47].map(seq);
+  assert.equal(new Set(seqs).size, seqs.length, 'シードごとに違う並び');
+  // 違うシードの同じ顔ぶれ・同じ年の本番でも、他局の数字が違う（シードだけを替える）
+  const other = patched(s, (x) => (x.seed = x.seed + 1));
+  const tops2 = [];
+  for (let y = 1; y <= 20; y += 1) tops2.push(rivalTopAt(other, y));
+  assert.notDeepEqual(tops2, tops);
+});
+
+test('他局 (d)：同じシード・同じ年なら何度でも同じ。state を JSON で往復しても同じ。本筋の乱数（state.rng）を替えても、出場者・曲順を替えても他局の数字は変わらない', () => {
+  const s = toPhase('show', 48);
+  const a = runShow(QUIET.uta, s);
+  const b = runShow(QUIET.uta, s);
+  const c = runShow(QUIET.uta, JSON.parse(JSON.stringify(s)));
+  const rivals = (x) => x.performed.flatMap((e) => e.curve.map((p) => [p.minute, p.r1, p.r2, p.r3]));
+  assert.deepEqual(rivals(b), rivals(a));
+  assert.deepEqual(rivals(c), rivals(a));
+  assert.deepEqual(plain(c.ended.rivalAvg), plain(a.ended.rivalAvg));
+  assert.deepEqual(Dopa.show.rivalYear(s.seed, s.year), Dopa.show.rivalYear(s.seed, s.year));
+  // 乱数の状態・曲順・出場者の reach を替えても、他局の数字は同じ（自局は変わってよい）
+  const other = patched(s, (x) => {
+    x.rng = (x.rng + 12345) >>> 0;
+    x.order.reverse();
+    for (const y of x.singers) y.reach = y.reach.map((v) => 1 - v);
+  });
+  const d = runShow(QUIET.uta, other);
+  assert.deepEqual(rivals(d), rivals(a));
+  // 他局の数字を作っても、本筋の乱数は出来の1回ぶんしか進まない
+  const r = QUIET.uta.apply(s, { type: 'perform' });
+  const rng = Dopa.rng.create(s.rng);
+  rng.next();
+  assert.equal(r.state.rng, rng.save());
+});
+
+test('他局 (e)：rivalAt は、年の強さを渡せば時刻だけで決まる（config の数字 ＋ その局の強さ。0 を下回らない）。強さを省くと config の数字のまま。年の強さは config の lift ＋ levels の shift', () => {
+  const st = Dopa.show.rivalYear(9, 3);
+  assert.deepEqual(Object.keys(st), RIVAL_KEYS);
+  const shifts = config.show.rivalYear.levels.map((l) => Math.round((config.show.rivalYear.lift + l.shift) * 10) / 10);
+  for (const k of RIVAL_KEYS) assert.ok(shifts.includes(st[k]), `${k} の強さ ${st[k]} が lift ＋ shift のどれか`);
+  const start = config.show.start;
+  for (let m = start; m < config.show.end; m += 7) {
+    const base = plain(Dopa.show.rivalAt(m));
+    const withSt = plain(Dopa.show.rivalAt(m, st));
+    for (const k of RIVAL_KEYS) assert.ok(Math.abs(withSt[k] - Math.max(0, base[k] + st[k])) <= 0.051, `${m} ${k}`);
+    assert.deepEqual(plain(Dopa.show.rivalAt(m, st)), withSt, '同じ時刻・同じ強さなら同じ');
+    assert.deepEqual(plain(Dopa.show.rivalAt(m, { r1: 0, r2: 0, r3: 0 })), base);
+  }
+  // 0 を下回らない
+  assert.deepEqual(plain(Dopa.show.rivalAt(start, { r1: -100, r2: -100, r3: -100 })), { r1: 0, r2: 0, r3: 0 });
+  // 20年 × 多くのシードで、どの局にも強い年・弱い年が出る（どの局が強いかも年で変わる）
+  const seenLevels = Object.fromEntries(RIVAL_KEYS.map((k) => [k, new Set()]));
+  for (let seed = 1; seed <= 10; seed += 1) for (let y = 1; y <= 20; y += 1) {
+    const x = Dopa.show.rivalYear(seed, y);
+    for (const k of RIVAL_KEYS) seenLevels[k].add(x[k]);
+  }
+  for (const k of RIVAL_KEYS) assert.equal(seenLevels[k].size, shifts.length, k);
+});
+
+test('stats の参考：他局トップの平均の年ごとのばらつき（rivalTopMean・rivalTopSd・rivalTopMin・rivalTopMax）', () => {
+  const y = (year, rivalTop) => ({ year, dropout: false, decidedAtLast: false, avgRating: 30, target: 30, met: true, rivalTop, rivalDiff: 30 - rivalTop, rank: 'B', seconds: 100,
+    cut: false, cutCount: 0, borrowed: false, budgetTotal: 10, leftAtStage: 0, leftAtEnd: 0, offers: 10, declines: 0, boom: false, scandal: false, guestOffered: false, guestInvited: false, heavyTroubles: 0 });
+  const rows = [
+    { seed: 1, mode: 'normal', policy: 'balanced', years: 2, ended: 'fired', yearRows: [y(1, 20), y(2, 24)] },
+    { seed: 2, mode: 'normal', policy: 'balanced', years: 2, ended: 'fired', yearRows: [y(1, 28), y(2, 24)] },
+  ];
+  const s = Dopa.sim.stats(rows);
+  assert.equal(s.rivalTopMean, 24);
+  assert.ok(Math.abs(s.rivalTopSd - Math.sqrt(8)) < 1e-9);
+  assert.equal(s.rivalTopMin, 20);
+  assert.equal(s.rivalTopMax, 28);
+  // 毎年同じなら 0
+  const flat = Dopa.sim.stats([{ seed: 1, mode: 'normal', policy: 'balanced', years: 2, ended: 'fired', yearRows: [y(1, 22), y(2, 22)] }]);
+  assert.equal(flat.rivalTopSd, 0);
 });

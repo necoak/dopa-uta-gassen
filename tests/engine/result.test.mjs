@@ -642,13 +642,28 @@ test('mergeBest：在任年数と最高視聴率を、それぞれ大きいほ�
 // T-109 は result までの乱数の順を変えない
 const RNG_AT_43A2F5F = { 7: { rng: 845473462, avg: 30.8 }, 8: { rng: 149696596, avg: 29.9 }, 9: { rng: 2045203607, avg: 31.1 } };
 
+// T-117（D-024）から、自局の視聴率に世代の取りこぼしの係数（0〜1）が掛かる。乱数の順（state.rng）は今の config のエンジンで同じことを見る。
+// 平均視聴率は、取りこぼしの強さを 0 にしたエンジン（T-112 までの式）で T-108 と同じこと、今の config では（その値 × 係数）以下であることを見る
+const NO_SHORTFALL = engineWith((c) => {
+  c.show.shortfall.strength = 0;
+});
+
 test('乱数の順：1年目の result までは T-108（43a2f5f）と同じ。結果の判定・nextYear・retire・toEnding・finish は乱数を引かない', () => {
   for (const [seed, want] of Object.entries(RNG_AT_43A2F5F)) {
     let s = U.create({ seed: Number(seed) });
     for (let i = 0; i < 6000 && s.phase !== 'result'; i += 1) s = U.apply(s, U.actions(s)[0]).state;
     assert.equal(s.phase, 'result');
     assert.equal(s.rng, want.rng, `seed ${seed}`);
-    assert.equal(s.judged.avgRating, want.avg, `seed ${seed}`);
+    // 取りこぼしの強さ 0（T-112 までの式）なら、平均視聴率も T-108 と同じ
+    const E0 = NO_SHORTFALL.uta;
+    let s0 = E0.create({ seed: Number(seed) });
+    for (let i = 0; i < 6000 && s0.phase !== 'result'; i += 1) s0 = E0.apply(s0, E0.actions(s0)[0]).state;
+    assert.equal(s0.phase, 'result');
+    assert.equal(s0.rng, want.rng, `seed ${seed}（強さ 0）`);
+    assert.equal(s0.judged.avgRating, want.avg, `seed ${seed}（強さ 0）`);
+    // 今の config では、係数の分だけ低いか同じ（顔ぶれ・曲順・出来は同じ）
+    const f = Dopa.show.shortfallFactor(s);
+    assert.ok(s.judged.avgRating <= want.avg + 1e-9 && Math.abs(s.judged.avgRating - want.avg * f) <= 0.15, `seed ${seed}：${s.judged.avgRating} と ${want.avg} × ${f}`);
   }
 });
 

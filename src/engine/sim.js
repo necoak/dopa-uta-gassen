@@ -437,6 +437,8 @@
     const richLeft = Dopa.config.stage.options.reduce((a, o) => a + o.cost, 0);
     const t = { years: 0, dropout: 0, decided: 0, rating: 0, firstRating: 0, firstCount: 0, cut: 0, rich: 0, borrow: 0, met: 0, rivalWin: 0 };
     const u = { boom: 0, scandal: 0, guest: 0, guestInvited: 0, offers: 0, declines: 0, seconds: 0, leftAtStage: 0, leftCount: 0, heavy: 0 };
+    // 他局トップの平均（yearRow.rivalTop）の年ごとのばらつき（T-117。D-026 で他局の強さが年ごとに変わる）
+    const rv = { sum: 0, sq: 0, min: Infinity, max: -Infinity };
     let secondsMax = 0;
     let survive = 0;
     let unfinished = 0;
@@ -463,6 +465,10 @@
         if (y.borrowed) t.borrow += 1;
         if (y.met) t.met += 1;
         if (y.rivalDiff > 0) t.rivalWin += 1;
+        rv.sum += y.rivalTop;
+        rv.sq += y.rivalTop * y.rivalTop;
+        if (y.rivalTop < rv.min) rv.min = y.rivalTop;
+        if (y.rivalTop > rv.max) rv.max = y.rivalTop;
         if (rankCount[y.rank] !== undefined) rankCount[y.rank] += 1;
         if (y.boom) u.boom += 1;
         if (y.scandal) u.scandal += 1;
@@ -478,6 +484,7 @@
     const per = (x, d) => (d ? x / d : 0);
     const rankDist = {};
     for (const k of ranks) rankDist[k] = per(rankCount[k], t.years);
+    const rivalTopMean = per(rv.sum, t.years);
     return {
       n,
       years: t.years,
@@ -487,9 +494,10 @@
       survive5Rate: per(survive, n),
       yearSecondsMax: secondsMax,
       unfinished,
-      // 参考（不変条件ではない。Q6 の案の材料）
+      // 予算まわり（D-025。T-117 から不変条件 I6・I7。balanced の行で測る。tools/sim.mjs）
       cutYearRate: per(t.cut, t.years),
       richYearRate: per(t.rich, t.years),
+      // 参考（不変条件ではない。前借りは目安 5% 以下＝D-025）
       borrowYearRate: per(t.borrow, t.years),
       metRate: per(t.met, t.years),
       rivalWinRate: per(t.rivalWin, t.years),
@@ -505,6 +513,12 @@
       guestInviteRate: per(u.guestInvited, t.years),
       leftAtStageMean: per(u.leftAtStage, u.leftCount),
       heavyPerYear: per(u.heavy, t.years),
+      // 参考（T-117。D-026）：他局トップの平均（yearRow.rivalTop）の、すべての年の平均・標準偏差（母標準偏差）・最小・最大。
+      // 年 Y の他局はシードと年だけで決まるので、標準偏差は「年ごと（とシードごと）の他局の強さのばらつき」。年がなければ 0
+      rivalTopMean,
+      rivalTopSd: t.years ? Math.sqrt(Math.max(0, per(rv.sq, t.years) - rivalTopMean * rivalTopMean)) : 0,
+      rivalTopMin: t.years ? rv.min : 0,
+      rivalTopMax: t.years ? rv.max : 0,
     };
   };
 

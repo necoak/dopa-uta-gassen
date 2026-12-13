@@ -20,6 +20,8 @@
 // 乱数を引く順：
 //   曲順の発表に入るとき・swap・proceed・本番に入るとき：乱数を引かない
 //   perform：weighted を1回（出来。gradeProbs の確率で）。審査の得点・視聴率・他局の数字は出来から決まる（乱数を引かない）
+//   年ごとの他局の強さ（rivalYear。T-117）は、state.rng ではなく、シードと年から作った別の乱数の流れで決める（state.rng の進み方は変わらない）
+//   世代の取りこぼしの係数（shortfallFactor。T-117）は、本番に出る出場者の reach から決まる（乱数を引かない）
 
 (function (global) {
   const Dopa = (global.Dopa = global.Dopa || {});
@@ -189,8 +191,24 @@
   // 視聴率（企画書4節。config.show の頭の注の式）
   // ---------------------------------------------------------------------------
 
-  // 他局の数字（{ r1, r2, r3 }）。時刻だけで決まる（組み方や出来では変わらない）
-  show.rivalAt = function (minute) {
+  // 年ごとの他局の強さ（企画書4節「裏番組の強さは年ごとに変わる」、D-026。T-117。config.show.rivalYear の頭の注の式）。
+  // { r1, r2, r3 }：その年、その局の数字に全部の時刻で足す分（%ポイント）。
+  // そのプレイのシード（state.seed）と年だけで決まる：本筋の乱数（state.rng）は引かず、シードと年から作った別の乱数の流れを使う
+  // （乱数の引く順を変えない。プレイヤーの操作・出場者・曲順・出来では変わらない）
+  show.rivalYear = function (seed, year) {
+    const ry = cfg().rivalYear;
+    const rng = Dopa.rng.create(Dopa.rng.toSeed(ry.stream + ':' + (Number(seed) >>> 0) + ':' + year));
+    const out = {};
+    for (const r of cfg().rivals) {
+      const level = rng.weighted(ry.levels, (l) => l.rate);
+      out[r.key] = r1(ry.lift + level.shift);
+    }
+    return out;
+  };
+
+  // 他局の数字（{ r1, r2, r3 }）。時刻と、その年の強さ（show.rivalYear の戻り。省くと config の数字のまま）だけで決まる
+  // （組み方や出来では変わらない）。0 を下回らない
+  show.rivalAt = function (minute, strength) {
     const out = {};
     for (const r of cfg().rivals) {
       const pts = r.points;
@@ -206,12 +224,38 @@
           }
         }
       }
+      if (strength) v = Math.max(0, v + (strength[r.key] || 0));
       out[r.key] = r1(v);
     }
     return out;
   };
 
-  // 本番の効き目のうち、組によらないもの（司会・演出・テーマ・急な話・使い回し）
+  // 世代ごとの届き方（[数]。generations の並び）：本番に出る出場者（曲順。曲順がまだなければ出場者）の reach[g] の合計。
+  // 降板した歌手は出場者と曲順から外れているので数えず、代役は入っているので数える
+  show.coverage = function (state) {
+    const ids = Array.isArray(state.order) && state.order.length ? state.order : (state.cast || []).map((c) => c.id);
+    const out = genKeys().map(() => 0);
+    for (const id of ids) {
+      const s = singerOf(state, id);
+      if (!s) continue;
+      out.forEach((v, k) => {
+        out[k] = v + (s.reach[k] || 0);
+      });
+    }
+    return out;
+  };
+
+  // 世代の取りこぼしの係数（企画書4節「世代の取りこぼし」、D-024。T-117。config.show.shortfall の頭の注の式）。
+  // 0〜1。全世代に届いていれば 1（下げない）。自局の数字に掛ける（他局にはかけない）。乱数を引かない
+  show.shortfallFactor = function (state) {
+    const sf = cfg().shortfall;
+    if (!sf || !(sf.strength > 0)) return 1;
+    let lack = 0;
+    for (const v of show.coverage(state)) lack += Math.max(0, sf.need - v) / sf.need;
+    return Math.max(sf.floor, 1 - sf.strength * lack);
+  };
+
+  // 本番の効き目のうち、組によらないもの（司会・演出・テーマ・急な話・使い回し・世代の取りこぼし）
   function effects(state) {
     const config = Dopa.config;
     const ch = state.choices || { stage: [] };
@@ -228,6 +272,7 @@
       themeGens,
       stages,
       guest: guest && state.guest ? { at: state.guest.at, length: state.guest.length, boost: guest.boost } : null,
+      shortfall: show.shortfallFactor(state),
     };
   }
 
@@ -277,6 +322,8 @@
       gens[g] = v;
       us += (c.generationWeights[g] || 0) * v;
     });
+    // 世代の取りこぼし：自局の数字（世代ごとの数字を重みで足したもの）に掛ける。世代ごとの数字（gens）にはかけない
+    us *= eff.shortfall;
     return { us: Dopa.util.clamp(us, c.clamp[0], c.clamp[1]), gens };
   }
 
@@ -393,9 +440,10 @@
     const ratingBefore = sh.rating;
     const curve = [];
     let guestBoost = 0;
+    const strength = show.rivalYear(state.seed, state.year);
     for (const m of minutesOf(t0, t1)) {
       const p = pointAt(eff, m, act);
-      const rv = show.rivalAt(m);
+      const rv = show.rivalAt(m, strength);
       const point = { minute: m, us: r1(p.us) };
       for (const r of c.rivals) point[r.key] = rv[r.key];
       curve.push(point);

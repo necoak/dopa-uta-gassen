@@ -979,7 +979,18 @@ highlight: { grades: ['great', 'legend'], minutes: 6, rate: 0.4 },
 fatigue: { strongAt: 0.5, grace: 2, per: 0.8, cap: 6 },
 
 
+
+
+
+
+
+
+
+shortfall: { need: 2.0, strength: 0.9, floor: 0.5 },
+
+
 close: { range: 8, per: 0.8 },
+
 
 
 rivals: [
@@ -1028,6 +1039,20 @@ points: [
 ],
 },
 ],
+
+
+
+
+
+rivalYear: {
+stream: 'rivals',
+lift: 10,
+levels: [
+{ key: 'weak', rate: 0.3, shift: -3 },
+{ key: 'normal', rate: 0.5, shift: 0 },
+{ key: 'strong', rate: 0.2, shift: 5 },
+],
+},
 
 
 
@@ -2814,6 +2839,8 @@ Dopa.trouble = trouble;
 
 
 
+
+
 (function (global) {
 const Dopa = (global.Dopa = global.Dopa || {});
 
@@ -2983,7 +3010,23 @@ return Math.max.apply(null, Dopa.config.grades.map((k) => pts[k.key] || 0));
 
 
 
-show.rivalAt = function (minute) {
+
+
+
+show.rivalYear = function (seed, year) {
+const ry = cfg().rivalYear;
+const rng = Dopa.rng.create(Dopa.rng.toSeed(ry.stream + ':' + (Number(seed) >>> 0) + ':' + year));
+const out = {};
+for (const r of cfg().rivals) {
+const level = rng.weighted(ry.levels, (l) => l.rate);
+out[r.key] = r1(ry.lift + level.shift);
+}
+return out;
+};
+
+
+
+show.rivalAt = function (minute, strength) {
 const out = {};
 for (const r of cfg().rivals) {
 const pts = r.points;
@@ -2999,9 +3042,35 @@ break;
 }
 }
 }
+if (strength) v = Math.max(0, v + (strength[r.key] || 0));
 out[r.key] = r1(v);
 }
 return out;
+};
+
+
+
+show.coverage = function (state) {
+const ids = Array.isArray(state.order) && state.order.length ? state.order : (state.cast || []).map((c) => c.id);
+const out = genKeys().map(() => 0);
+for (const id of ids) {
+const s = singerOf(state, id);
+if (!s) continue;
+out.forEach((v, k) => {
+out[k] = v + (s.reach[k] || 0);
+});
+}
+return out;
+};
+
+
+
+show.shortfallFactor = function (state) {
+const sf = cfg().shortfall;
+if (!sf || !(sf.strength > 0)) return 1;
+let lack = 0;
+for (const v of show.coverage(state)) lack += Math.max(0, sf.need - v) / sf.need;
+return Math.max(sf.floor, 1 - sf.strength * lack);
 };
 
 
@@ -3021,6 +3090,7 @@ flat,
 themeGens,
 stages,
 guest: guest && state.guest ? { at: state.guest.at, length: state.guest.length, boost: guest.boost } : null,
+shortfall: show.shortfallFactor(state),
 };
 }
 
@@ -3070,6 +3140,8 @@ v = Dopa.util.clamp(v, 0, 100);
 gens[g] = v;
 us += (c.generationWeights[g] || 0) * v;
 });
+
+us *= eff.shortfall;
 return { us: Dopa.util.clamp(us, c.clamp[0], c.clamp[1]), gens };
 }
 
@@ -3186,9 +3258,10 @@ const act = { singer, value: c.grade.value[grade] || 0, t0, t1, i, n, closeBonus
 const ratingBefore = sh.rating;
 const curve = [];
 let guestBoost = 0;
+const strength = show.rivalYear(state.seed, state.year);
 for (const m of minutesOf(t0, t1)) {
 const p = pointAt(eff, m, act);
-const rv = show.rivalAt(m);
+const rv = show.rivalAt(m, strength);
 const point = { minute: m, us: r1(p.us) };
 for (const r of c.rivals) point[r.key] = rv[r.key];
 curve.push(point);
@@ -5566,6 +5639,8 @@ for (const k of ranks) rankCount[k] = 0;
 const richLeft = Dopa.config.stage.options.reduce((a, o) => a + o.cost, 0);
 const t = { years: 0, dropout: 0, decided: 0, rating: 0, firstRating: 0, firstCount: 0, cut: 0, rich: 0, borrow: 0, met: 0, rivalWin: 0 };
 const u = { boom: 0, scandal: 0, guest: 0, guestInvited: 0, offers: 0, declines: 0, seconds: 0, leftAtStage: 0, leftCount: 0, heavy: 0 };
+
+const rv = { sum: 0, sq: 0, min: Infinity, max: -Infinity };
 let secondsMax = 0;
 let survive = 0;
 let unfinished = 0;
@@ -5592,6 +5667,10 @@ u.leftCount += 1;
 if (y.borrowed) t.borrow += 1;
 if (y.met) t.met += 1;
 if (y.rivalDiff > 0) t.rivalWin += 1;
+rv.sum += y.rivalTop;
+rv.sq += y.rivalTop * y.rivalTop;
+if (y.rivalTop < rv.min) rv.min = y.rivalTop;
+if (y.rivalTop > rv.max) rv.max = y.rivalTop;
 if (rankCount[y.rank] !== undefined) rankCount[y.rank] += 1;
 if (y.boom) u.boom += 1;
 if (y.scandal) u.scandal += 1;
@@ -5607,6 +5686,7 @@ if (y.seconds > secondsMax) secondsMax = y.seconds;
 const per = (x, d) => (d ? x / d : 0);
 const rankDist = {};
 for (const k of ranks) rankDist[k] = per(rankCount[k], t.years);
+const rivalTopMean = per(rv.sum, t.years);
 return {
 n,
 years: t.years,
@@ -5619,6 +5699,7 @@ unfinished,
 
 cutYearRate: per(t.cut, t.years),
 richYearRate: per(t.rich, t.years),
+
 borrowYearRate: per(t.borrow, t.years),
 metRate: per(t.met, t.years),
 rivalWinRate: per(t.rivalWin, t.years),
@@ -5634,6 +5715,12 @@ yearSecondsMean: per(u.seconds, t.years),
 guestInviteRate: per(u.guestInvited, t.years),
 leftAtStageMean: per(u.leftAtStage, u.leftCount),
 heavyPerYear: per(u.heavy, t.years),
+
+
+rivalTopMean,
+rivalTopSd: t.years ? Math.sqrt(Math.max(0, per(rv.sq, t.years) - rivalTopMean * rivalTopMean)) : 0,
+rivalTopMin: t.years ? rv.min : 0,
+rivalTopMax: t.years ? rv.max : 0,
 };
 };
 
