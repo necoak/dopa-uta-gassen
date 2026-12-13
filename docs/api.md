@@ -2,6 +2,8 @@
 
 持ち主：PM（変えるときは PM の承認が要る。`CLAUDE.md`）。
 
+更新：2026-12-13（回57。T-119：M1 の実装（T-104〜T-113）に追いついていなかった約束を書き足した。宿題 H-009 の (1)〜(6)(8)(9)、H-010 の (1)、H-011 の (1)、H-012 の (2)(3)、H-013 の (2)、H-014 の (1)、H-015 の (1)、H-017 の (2)、H-018・H-019 の api.md に関わる分。2節に部品の名前空間 `Dopa.casting`・`Dopa.trouble`・`Dopa.result`・`Dopa.growth` と部品の細部、3節の下に「若い世代」の仮の読み方、3.1節に T-104〜T-112 の config のキー、3.2節（新）に state の内部、4節〜9.5節にそれぞれの細部（「T-119 で足した」と印を付けた段落と行）。どれも足しただけで、消した約束・意味を変えた約束はない。T-113 で動かした値は config の値で、この文書は値を書かない（「値は config を見る」））
+
 更新：2026-12-13（回44。T-117 の実装（`src/engine/show.js`・`config.js`・`sim.js`、`tools/sim.mjs`）に合わせて書き足した：2節に `Dopa.show` の行と T-117 の部品 `rivalYear`・`rivalAt`・`coverage`・`shortfallFactor`、3.1節に `show.shortfall`・`show.rivalYear`、7節に取りこぼしの係数がかかる数・かからない数、9.5節に stats の参考の4つ（`rivalTopMean`・`rivalTopSd`・`rivalTopMin`・`rivalTopMax`）と `tools/sim.mjs` の出力の変わったところ。どれも足しただけで、意味を変えた約束はない。`Dopa.show` の T-108 の分の細部は T-119（宿題 H-013 の (2)））
 
 更新：2026-12-13（宿題 H-005：T-101〜T-103 の実装に追いついていなかった約束を書き足した。2節にエンジンの中の名前空間 `Dopa.singers`・`Dopa.calendar`・`Dopa.money` と `Dopa.uta.yearSeconds`、3節に「config のキー」の列と 3.1節「config のキー（表のほか）」（日付は `{ month, day }`、`periodStarts.week` は config に残す）と相性の種類、6節 `eventClosed.next` の `result` と `show` を閉じたときの並び、7節 `next.daysUntil`（エンジンへは T-104 で足す）・`singer.ranks`・`period`・`budget.lines` の符号、9.5節の秒数の材料 `state.counts`。どれも名前と形を書き足しただけで、意味を変えた約束はない）
@@ -53,7 +55,11 @@
 | `Dopa.singers` | `singers.js`（T-102） | 歌手の生成（顔ぶれ `createRoster`・名前 `drawName`・相性 `makeRelations`）、出場回数から格 `tierOf`、数値からランク `rankOf`、`reachLabel`、7節の `singer` の形にする `view` | dev-engine | 残る（`Dopa.uta` から `Dopa.engine` に入れ替わるのは入口だけで、部品の名前空間はそのまま） |
 | `Dopa.calendar` | `calendar.js`（T-103） | 暦（通し番号の day と `{ month, day }` の行き来 `dayIndex`・`dateOf`、日付の文 `dateLabel`・`weekLabel`）、進み方 `periodOf`、1歩の行き先 `stepTarget`、予定のイベントの日 `eventOn`、月の帯、履歴の行と view の形 `feedItem`・`feedView`、何も起きなかった日の抽選 `rollAmbient` | dev-engine | 残る |
 | `Dopa.money` | `money.js`（T-103） | 予算の合計・使ったお金・残りの計算（4.4節の式）、予算会議のスロット `spinBudget` と当たりやすさ `oddsFor`、7節の `budget` の形にする `view` | dev-engine | 残る |
-| `Dopa.show` | `show.js`（T-108。`order.json` では `trouble.js` の後、`result.js` の前） | 曲順・本番・視聴率・他局・審査。T-117 で、年ごとの他局の強さ `rivalYear`、他局の数字 `rivalAt` の2つ目の引数、世代ごとの届き方 `coverage`、世代の取りこぼしの係数 `shortfallFactor` を足した（下の「`Dopa.show` の視聴率と他局の部品」）。T-108 の分の細部（config、state の内部、`performed` の数え方など）は T-119 で書き足す（宿題 H-013 の (2)） | dev-engine | 残る |
+| `Dopa.show` | `show.js`（T-108。`order.json` では `trouble.js` の後、`result.js` の前） | 曲順・本番・視聴率・他局・審査。T-117 で、年ごとの他局の強さ `rivalYear`、他局の数字 `rivalAt` の2つ目の引数、世代ごとの届き方 `coverage`、世代の取りこぼしの係数 `shortfallFactor` を足した（下の「`Dopa.show` の視聴率と他局の部品」）。T-108 の分の細部（config、state の内部、`performed` の数え方など）は T-119 で書き足す（宿題 H-013 の (2)）→ T-119 で書き足した（下の「M1 の部品の細部」の `Dopa.show`、3.1節の `show`、3.2節の `order`・`show`、5節・6節の T-119 の段落） | dev-engine | 残る |
+| `Dopa.casting` | `casting.js`（T-105。`order.json` では `money.js` の後、`trouble.js` の前） | 歌手の打診（断られる確率の目安 `refusal`、保留 `holdChance`、返事 `answerOf`、おまかせの選び方 `autoPick`、頼める歌手 `available`）と、出場歌手の発表（最初の組み分け `splitTeams`、話題性の動き `announceBuzz`、注目度 `attention`、組ごとの歌手 `teams`、他局の反応 `rivalReaction`、見込み `outlook`）。T-119 で足した（宿題 H-010 の (1)） | dev-engine | 残る |
+| `Dopa.trouble` | `trouble.js`（T-107。`casting.js` の後、`show.js` の前） | 勝手に起きるトラブル（起きやすさ `risk`、その日の確率 `dayChance`、起きうる期間 `inPeriod`、抽選 `rollLight`・`rollHeavy`）と降板の手当て（代役の候補 `candidates`、手当て `resolve`、曲順から外す・替える `dropFromOrder`）。T-119 で足した（宿題 H-012 の (2)） | dev-engine | 残る |
+| `Dopa.result` | `result.js`（T-109。`show.js` の後、`growth.js` の前） | 結果の判定（`judge`。最終評価 `rankOf`、次の年の目標 `nextTarget`、スポンサーの条件 `conditionMet`・`sponsorChecks`、翌年の予算の減り `budgetPenalty`、世代の平均視聴率 `genRating`）、年ごとの記録 `historyRow`、`yearJudged` の中身 `event`、7節の `result`・`ending` の形 `view`・`endingView`、終わりの結果カードの数 `summary`。T-119 で足した（宿題 H-014 の (1)） | dev-engine | 残る |
+| `Dopa.growth` | `growth.js`（T-110。`result.js` の後、`uta.js` の前） | 年をまたぐ育ち（`nextYear`：出場回数・数値の動き・引退・相性の入れかわり・デビュー・相性を足す・次の年のほのめかし）、数値の目安 `anchorOf`、引退のほのめかしの確率 `hintChance`。T-119 で足した（宿題 H-015 の (1)） | dev-engine | 残る |
 
 - これらは**エンジンの中の部品**で、UI からは呼ばない（画面が要る数と言葉は、すべて view に入れる。7節）。テスト（`tests/engine/`・`tests/flow/`）と `Dopa.sim` は呼んでよい
 - 関数の名前と引数は dev-engine が変えてよい（UI との約束ではない）。名前空間を足す・名前を変えるときは、dev-engine が報告に書き、PM がこの表を直す
@@ -61,6 +67,12 @@
 - `Dopa.sim.playRun`・`many`・`stats`・`decide`（9.5節）は M1 で `Dopa.uta` を使って作る。見本の `Dopa.sim.playOne`・`many`・`stats` と形が重なるところは、M1 のあいだ引数で分ける（`many`・`stats` は `policy` があればドパ歌の形、なければ見本の形。暫定）
 - 見本のファイル（`engine.js`・`slot.js`・`save.js`・`sim.js`）は、足すだけにして見本の関数を消さない。消すのは差し替えの回（`docs/backlog.md` の「見本のゲームの片付けの計画」）
 - 名前を `Dopa.uta` 以外にするときは、dev-engine が報告に書き、PM がこの表を直す
+- **M1 の終わりのファイル（T-119。2026-12-13 に PM が足した）**：上の「ファイルの分け方（案）」のうち、実際に作ったのは `singers.js`・`calendar.js`・`money.js`・`casting.js`・`trouble.js`・`show.js`・`result.js`・`growth.js`・`uta.js`。案の `producer.js` の中身は `result.js`（結果・評価・続投）と `growth.js`（年をまたぐ育ち）に、`ai.js` の中身（9.5節の2つの AI）は見本の `sim.js` の下半分（`Dopa.sim.decide`）に入った。`src/engine/order.json` の並び：`config.js` → `util.js` → `rng.js` → `slot.js` → `singers.js` → `calendar.js` → `money.js` → `casting.js` → `trouble.js` → `show.js` → `result.js` → `growth.js` → `uta.js` → `engine.js` → `save.js` → `sim.js`
+- **部品に足した小さな入口（T-119。宿題 H-012 の (2)、H-015 の (1)、H-017 の (2)）**：
+    - `Dopa.money.withoutLine(m, key, id)`：使ったお金の行（key と id が同じ最初の1行）を外した money を返す（降板した歌手の出演料を戻すとき。T-107）
+    - `Dopa.rng.SEED_SPACE`：シードの取りうる数（2^32）。`rng.int(SEED_SPACE)` で別の乱数の流れの種を1つ引く（歌手の名前の流れ。T-110）
+    - `Dopa.singers.feeOf(rng, popularity, buzz, tier)`（ギャラの相場。± spread の乱数を1つ引く。生まれのときと年をまたいで引き直すとき）、`stabilityAnchor(buzz, tier)`（安定度の生まれの式の、ぶれを除いた目安。年をまたいで戻る先）、`fitsReason(needs, x, y)`（相性の理由の条件 `needs` に2人が合うか）、`makeRelations(rng, list, existing, counts)` の4つ目の引数 `counts`（足す組の数 `{ like, dislike }`。省けば `config.singer.relations` の `like`・`dislike`。年をまたいで足りない分だけ足すときに渡す。T-110）
+    - `Dopa.sim.policies`：`['balanced', 'popular']`（9.5節の2つの AI の名前。T-112）
 
 **`Dopa.show` の視聴率と他局の部品（T-117。D-024・D-026。2026-12-13 回44 に PM が足した）**
 
@@ -89,6 +101,29 @@ Dopa.show.shortfallFactor(state) -> 数（floor 〜 1）
 
 - 係数がかかるもの・かからないものは 7節の注（「世代の取りこぼしの係数がかかる数」）
 
+**M1 の部品の細部（T-119。2026-12-13 に PM が足した。宿題 H-012 の (2)、H-013 の (2)、H-014 の (1)、H-015 の (1)）**
+
+どれもエンジンの中の部品（UI は呼ばない）。名前と引数は dev-engine が変えてよい（上の注）。ここに書くのは、テストと `Dopa.sim` が頼っている決まり。
+
+```js
+// Dopa.show（T-108）
+Dopa.show.times(n) -> [分 × n]          // 出る時刻（0時からの分）。config.show の start〜end を n で等分（i 番目は start + round(i × (end − start) ÷ n)）
+Dopa.show.initialOrder(state) -> [singerId]   // 最初の曲順（5節の T-119 の段落）
+Dopa.show.toriIndex(n) / ootoriIndex(n) // トリ・大トリの位置。いつも最後の2組（n − 2・n − 1。1組ならトリは null）
+Dopa.show.gradeProbs(state, singer)     // 出来の確率（grades の並び、合計1。3.1節の show.grade の式。乱数を引かない）
+Dopa.show.maxPoints()                   // 審査の得点の最高（6節 decidedAtLast の「出来の最高の得点」）
+Dopa.show.start(state) / perform(state, rng)   // 本番に入るとき・1組が歌うとき（6節の showStarted・performed・showEnded の中身を返す）
+Dopa.show.expectedAvg(state) / outlook(state)  // 曲順の見込み（出来を期待値にし、接戦ボーナスと目玉は入れない。取りこぼしの係数は入れる）
+// Dopa.trouble（T-107）：risk・dayChance・inPeriod・rollLight・rollHeavy・candidates・resolve・dropFromOrder（4.3節・5節の T-119 の段落）
+// Dopa.result（T-109）：judge・rankOf・nextTarget・conditionMet・genRating（6節・7節の T-119 の段落）
+Dopa.result.genRating(state, g) -> 数    // 世代 g の平均視聴率 ＝ state.show.genTotals[g] ÷ state.show.curve.length（本番の点がなければ 0）。
+                                         // スポンサーの条件 genRating は、条件の世代のこの値を平均し、rating.decimals で丸めてから value と比べる
+// Dopa.growth（T-110）：nextYear(state, rng) -> { farewell: [singerId], debuted: [singerId] }（4節の T-119 の段落）、anchorOf(singer, field)、hintChance(singer)
+```
+
+- `Dopa.trouble.dropFromOrder(state, fromId, toId)`：`state.order` が配列のときだけ働く。`toId` が null なら `fromId` の枠を消し、そうでなければ同じ位置を `toId` に替える（要素は歌手の id の文字列。`singerId` を持つオブジェクトも扱える）。降板の手当て（`resolve`）と、ケチ進行の「歌手を安い歌手に替える」（`Dopa.money.applyCut`）が呼ぶ
+- 枠が消えたときの時刻は、残りの数で割り直す（`times`）。トリ・大トリはいつも最後の2組。出場者は最少で `cast.perTeam` × 2 − `trouble.heavy.maxPerYear` 組
+
 ## 3. エンジンの入口
 
 ```js
@@ -105,6 +140,7 @@ Dopa.engine.actions(state) -> [action] // いま出せる操作（UI はこれ�
 - `view` と `actions` は乱数を引かない（見込みや断られる確率の目安を出しただけで、結果が変わってはいけない）
 - `create` が返す状態は、1年目の **4月1日の年の進行**（phase `year`、`day` 0、まだ1歩も進めていない）。タイトルの画面はエンジンの局面ではない（UI だけのもの）
 - `create` はイベントを返さない（state だけ）
+- **受け付ける操作の決め方（T-119。宿題 H-009 の (9)）**：`apply` は、`actions(state)` が出した操作のどれかと、その操作のキー（`type` と引数）がすべて同じ値なら受け付ける。渡した操作に余分なキーが付いていても断らない（例 `{ type: 'advance', x: 1 }` も受け付ける）。UI は `actions()` が出したオブジェクトをそのまま渡す
 
 ### create の options
 
@@ -152,6 +188,8 @@ Dopa.engine.actions(state) -> [action] // いま出せる操作（UI はこれ�
 
 企画会議のテーマ・司会、スポンサー、演出、他局の裏番組、急な話の出演者は、どれも `config` に `id`・名前（架空）・数値を持つ表として置き、view に名前を入れる。見本の id（テーマ `tear`・`heisei`・`next`、司会 `big`・`pop`・`ana`、スポンサー `s1`〜`s4` と代わりの `s5`、演出 `led`・`orch`・`fire`・`drone`、他局 `r1`〜`r3`）を暫定で使う。名前は企画書「権利」のとおり架空にし、`node tools/check.mjs` の禁止語に当たらないこと。
 
+**企画書の「若い世代」「若い歌手」の仮の読み方（T-119。宿題 H-009 の (8)。PO の仮決め。企画書 0.3 で書く）**：スポンサーの条件などの「若い世代」は 10代〜20代（`g10`・`g20`）、演出のドローンが効く「若い歌手」はジャンル `y20`・`now`（J-POP 2020年代・今年）。config ではスポンサー `s1` の条件の `generations`、演出 `drone` の `effect.genres` に入っている
+
 表の「config のキー」は、`Dopa.config` の下の名前（T-101 で dev-engine が付けた）。どれも `[{ key, label, … }]` の配列で、並びは「キー」の列のとおり（`trouble.kinds` だけは重さごとに `light`・`heavy` の2つの配列に分ける）。テストは、期待するキーとラベルをこの表から写す（config から読まない）。
 
 ### 3.1 config のキー（表のほか。T-101〜T-103）
@@ -177,9 +215,60 @@ Dopa.engine.actions(state) -> [action] // いま出せる操作（UI はこれ�
 | `show.shortfall` | `{ need, strength, floor }`（数） | 世代の取りこぼし（D-024、企画書4節。T-117）。世代 g の届き方 ＝ `Dopa.show.coverage(state)[g]`（曲順の歌手、曲順がなければ出場者の `reach[g]` の合計。降板した歌手は外れ、代役は入る）。**係数 ＝ max(`floor`, 1 − `strength` × Σ_g max(0, `need` − 届き方_g) ÷ `need`)**（Σ は7世代）。全世代の届き方が `need` 以上なら 1（下げない）。世代の重み（`generationWeights`）はかけない（どの世代を取りこぼしても同じだけ下がる）。`strength` を 0 にすると係数はいつも 1（T-112 までの式と同じ視聴率）。値は仮（T-113 から合わせる） |
 | `show.rivalYear` | `{ stream, lift, levels: [{ key, rate, shift }] }` | 年ごとの他局の強さ（D-026、企画書4節。T-117）。`stream` は別の乱数の流れの名前（シードと年の前に付ける文字。数値ではない）、`lift` は他局を全体に強くする分（%ポイント）、`levels` は局ごと・年ごとに `rate` の重みで1つ引く表（`key` は `weak`・`normal`・`strong`。画面に出す言葉ではない）、`shift` はその年に足す分（%ポイント。負は弱い年）。その年に局の数字へ全部の時刻で足す分 ＝ `lift` ＋ 引いた `shift`（足したあと 0 を下回らない）。本番の他局の数字 ＝ `config.show.rivals` の時刻の数字 ＋ この分（`Dopa.show.rivalAt`・`rivalYear`。2節）。値は仮（T-113 から合わせる） |
 | `cast.perTeam`・`producer`・`rating.decimals`・`timing`・`sim.yearCap`・`storage` | （T-004・T-101 から） | 各組の数（6）、プロデューサーの評価の数値、視聴率の丸めの桁、秒数（9.5節）、sim の打ち切りの年数、保存のキー（8節） |
+| **（ここから T-119 で足した行。T-102〜T-112 で dev-engine が置いたキー）** | | |
+| `singer` の中の名前（T-102。宿題 H-009 の (2)、H-015 の (1)） | `relations.{ like, dislike, maxPerSinger, seniorGap, peerGap, nearGenreGap, longCareer, tries, kinds, reasons }`、`fee.{ base, perPopularity, popularityFrom, perBuzz, buzzFrom, tierRate, spread, range, decimals }`、`stability.{ base, perBuzz, buzzMid, spread }`、`reach.{ centerJitter, widthRate, peak, floor, decimals, labelRatio }` | 相性：`like`・`dislike` は1つの顔ぶれで作る組の数、`maxPerSinger` は1人が持てる相性の数、`tries` は組を探す回数の上限（見つからなければその組は作らない）。理由の文 `reasons.like`・`reasons.dislike` は `[{ text, needs }]` で、**`needs` は条件のキーの配列**（`senior`＝出場回数の差が `seniorGap` 以上、`peer`＝差が `peerGap` 以下、`sameGenre`＝同じジャンル、`nearGenre`＝ジャンルの並びの離れが `nearGenreGap` 以下、`longCareer`＝2人とも出場回数が `longCareer` 以上。全部に合う2人にだけ付く。空の配列はだれでも。T-110）。`fee` はギャラの相場の式（`Dopa.singers.feeOf`）、`stability` は安定度の生まれの式、`reach` は届く世代の山の形 |
+| `plan`（T-104。宿題 H-009 の (1)） | `{ themes: [{ id, name, effectTexts: [文], effect: { generations, grade, buzz } }], hosts: [{ id, name, cost, boost, memo, anchor }], blockers: { theme, host } }` | 企画会議。`effectTexts` は view の `plan.themes[].effects`。`effect.generations` は世代ごとに足す数字（%ポイント）、`effect.grade`・`effect.buzz` は `{ genres, tiers, value }`（そのジャンルか格の歌手の出来の上振れ・発表の話題性。使わなければ null）。`hosts[].cost` はギャラ、`boost` は全体の視聴率の上乗せ、`anchor` はケチ進行の「局アナに替える」の替える先（true の司会）。`blockers` は view の `plan.blockers` の文 |
+| `sponsor`（T-104・T-109。宿題 H-009 の (1)、H-014 の (1)） | `{ max, missPenaltyRate, options: [{ id, name, industry, add, spare, condition: { text, key, value, generations?, genres? } }] }` | スポンサー営業。`add` は協賛（億円）。`spare` が true のものは不祥事のときの代わりのスポンサー（営業の画面に出さない）。`condition.key` は `genRating`（`generations` の世代の平均視聴率が value 以上）・`avgRating`・`rookieCount`・`genreCount`（`genres` のジャンルの出場者が value 組以上）・`none`。`missPenaltyRate`：条件を落としたスポンサーごとに 協賛 × この割合 を翌年の予算会議の額から引く |
+| `stage`（T-104。宿題 H-009 の (1)） | `{ options: [{ id, name, cost, effectText, effect: { target, genres, value } }] }` | 演出の発注。`effectText` は view の `stage.options[].effect`。`effect.target` は `all`（全体）・`genres`（`genres` のジャンルの歌手が歌う時間）・`ootori`（大トリの時間）、`value` は足す視聴率（%ポイント） |
+| `money.lineLabels` の T-104〜T-106 の行（宿題 H-009 の (1)、H-010 の (1)、H-011 の (1)） | `sponsor`・`host`・`stage`・`singer`・`boom`・`scandal`・`guest`・`guestPenalty`・`reuseSet`・`borrow`（`{name}` を埋める文） | 7節 `budget.lines` の見出し。`guestPenalty` は違約金の行の見出しで、行の key は `guest`（7節の T-119 の段落） |
+| `feedTexts` の T-104〜T-108 の文（宿題 H-009 の (1)、H-010 の (1)、H-011 の (1)、H-013 の (2)） | `plan`・`sponsor`・`sponsorNone`・`stage`・`stageNone`・`listSeparator`・`offer`・`announce`・`newsBoom`・`newsScandal`・`newsScandalFound`・`guestInvited`・`guestPassed`・`guestMissed`・`cut`・`order`・`show`・`winners: { shu, gin, draw }` | 履歴と `eventClosed.summary` の文のひな形。`listSeparator` は名前を並べる区切り。`guestMissed` は急な話が来たが残りが足りないときの履歴の行（画面は開かない）。`winners` は `show` の `{winner}` と view の `result.winnerLabel` の言い方。`closed` の `plan`・`sponsor`・`offer`・`announce` はそれぞれのタスクで消えた（いまは `stage` だけが残り、素通りのイベントがないので使われない） |
+| `offer`（T-105。宿題 H-010 の (1)） | `{ fees, answers, refusal: { buzz: { from, per, min, max }, fee: { low, standard, high }, relation: { like, dislike }, range, decimals }, hold, holdLimit, texts: { buzz, fee: { low, high }, relation, lastResort, pLabel, need } }` | 断られる確率 ＝ 勢いの分（（話題性 − from）× per を [min, max] に収める）＋ 提示の分（`fee`）＋ 相性の分（承諾した歌手の中の相性の相手1人ごとに `relation`）を足して `range` に収め、`decimals` で丸める。`hold` は保留の確率、`holdLimit` は1人の歌手が1年に保留にできる回数。`texts` は view の理由の文・`pLabel`・`blockers` |
+| `announce`・`outlooks`（T-105。宿題 H-010 の (1)） | `announce = { buzz: { all, rookie }, rivalReactions: [{ minBuzz, text }], outlook: { weights: { popularity, buzz }, levels: [{ key, min }] } }`、`outlooks = [{ key, label }]` | 発表で出場者の話題性に足す分（`all`、初出場は `rookie` も）、他局の反応の文（注目度が `minBuzz` 以上の上から最初の文）、発表の見込みの点の式（人気の平均 × `weights.popularity` ＋ 注目度 × `weights.buzz`。`levels` の上から最初に min 以上のもの）。`outlooks` は見込みのキーとラベル（発表と曲順の両方で使う） |
+| `news`・`guest`（T-106。宿題 H-011 の (1)） | `news = { boom: { prob, add }, scandal: { prob }, search: { prob }, headlines: { boom, scandal } }`、`guest = { prob, options: [{ id, name, what, cost, at, length, boost }], penalty, timeLabel }` | `prob` は1日に起きる確率（`search.prob` は代わりのスポンサーが見つかる確率）、`boom.add` は追加の協賛。`guest.options[].at` は本番で出る時刻（0時からの分）、`length` は出る長さ（分）、`boost` はその時間の視聴率の上乗せ。`penalty` はケチ進行でとりやめたときの違約金、`timeLabel` は view の `guest.atLabel` の形（`{h}:{mm}`） |
+| `cut` の中身（T-106。宿題 H-011 の (1)） | `{ kinds, reuseSet: { gain, ratingLoss }, singerOptions, loss: { host, stage: { all, genres, ootori }, guest, reuseSet, singer }, texts }` | ケチ進行。`reuseSet.gain` は浮くお金、`ratingLoss` は使い回しで下がる視聴率。`singerOptions` は「歌手を安い歌手に替える」を出す人数（ギャラの高い順）。`loss` は失うものの大きさ（点）の重み（5節の T-119 の段落）。`texts` は view の `cut.options[].label`・`loss` と `cut.done` の文 |
+| `trouble` の T-107 の値（宿題 H-012 の (2)、H-009 の (2)） | `lightBuzzDelta`、`light: { prob }`、`heavy: { base, stability: { mid, per }, buzz: { mid, per }, min, max, dayCap, maxPerYear }`、`substitute: { candidates, fee }`、`refundDropped`、`texts: { tabloid, tabloidBuzz, agency, shrink, substitute }` | 軽いトラブルの1日の確率と、週刊誌の報道で話題性が上がる幅（両端を含む）。重いトラブルの1人の1日の起きやすさ risk ＝ `base` ＋（`stability.mid` − 安定度）× `stability.per` ＋（話題性 − `buzz.mid`）× `buzz.per` を [`min`, `max`] に収める。その日の確率は出場者の risk の合計を `dayCap` で頭打ち。1年に `maxPerYear` 回まで。代役は `candidates` 人まで、ギャラは提示 `fee`（`offer.fees` のキー）の額。`refundDropped`：降板した歌手の出演料が戻るか（D-023・D-027 で true） |
+| `show`（T-108・T-117。宿題 H-013 の (2)） | `{ start, end, curveStep, clamp, generationWeights, base: { start, rise }, singer: { reachBase, popularityMid, popularityPer, buzzMid, buzzPer, lateGain }, grade: { skillMid, skillPer, tilt, value, points, flat, reach, decay }, highlight: { grades, minutes, rate }, fatigue: { strongAt, grace, per, cap }, shortfall, close: { range, per }, rivals: [{ key, name, points: [{ at, value }] }], rivalYear, outlook: { high, even }, texts: { extras: { host, stage, guest, reuseSet } } }` | 本番と視聴率（式は `src/engine/config.js` の `show` の注。ここは名前の約束）。`start`・`end` は放送の時間（0時からの分）、`curveStep` は点の間隔（分）、`clamp` は自局の数字を収める幅。`grade.points` は審査の得点（Q4 の案 A：出来から決める）、`grade.value` は出来が視聴率に足す分。`close` は接戦ボーナス、`highlight` は目玉、`fatigue` は同じ世代に強い歌手が続くと離れる分。`rivals` は他局の時刻ごとの数字（あいだは直線）。`outlook` は曲順の見込みの境目（期待値の平均 − 目標）。`texts.extras` は view の `show.extras` の文 |
+| `producer` の T-109 の値（宿題 H-014 の (1)） | `targetFollow`・`targetRiseMax`・`targetMissRise`・`rankBorders: { S, A, B, C }`・`missRankCap`・`legendGrade`（と T-004 からの `missLimit`・`targetStart`・`targetStep`・`retireMinYears`・`retireNeedsBest`） | 次の年の目標：届いた年は 今年の目標 ＋ （`targetStep` ＋（平均視聴率 − 目標）× `targetFollow` を `targetStep` 以上 `targetRiseMax` 以下に収めたもの）、届かなかった年は ＋ `targetMissRise`（`rating.decimals` で丸める）。`rankBorders` は最終評価の境目（他局トップとの差。S から見て差がその値以上の最初のもの、どれにも届かなければ D。決め方は下の注）。`missRankCap`：目標に届かなければこの評価より上にしない。`legendGrade`：終わりの結果カードの「伝説の名演の数」に数える出来。**`retireNeedsBest`**：true なら、勇退にはその年の平均視聴率が**前の年までの在任中の最高以上**であることが要る（同じでもよい） |
+| `growth`（T-110。宿題 H-015 の (1)） | `{ roster: { min, max }, drift: { popularity, skill, buzz: { rate, shift, noise }, stability: { rate }, veteranNoise }, farewell: { hint: { rookie, regular, veteran }, perAppearance, lowPopularity: { below, add }, max, maxPerYear, followThrough }, debut: { count, genreBase, deficit }, relations: { fade } }` | 年をまたぐ育ち（式は config の `growth` の注）。`roster` は顔ぶれの人数の幅、`drift` は数値の目安への戻りとぶれ、`farewell` は引退のほのめかしの確率と1年の人数の上限と本当に引退する確率、`debut` はデビューの人数の幅とジャンルの重み、`relations.fade` は残った相性が1つずつ消える確率 |
+| `sim` の T-112 の値（宿題 H-017 の (2)） | `yearStepCap`・`surviveYears`・`reserve`・`refuseLimit`・`balanced: { theme, sponsors, offerWeights: { popularity, skill, buzz }, teamStrength: { popularity, skill }, orderKey: { popularity, skill } }` | `yearStepCap`：1年に apply する回数の上限（無限ループの歯止め。超えたら `ended: 'cap'`）。`surviveYears`：I4 の「5年」（在任年数がこれ以上のプレイを数える）。`reserve`・`refuseLimit`・`balanced` は 9.5節の2つの AI の決め方の値（9.5節の T-119 の段落） |
 
 - **`calendar.periodStarts.week` は config に残す**（2026-12-13、PM。宿題 H-005）。エンジンは発表の翌日から計算しない。出場歌手の発表の日（`eventDates.announce`）を動かすときは、`periodStarts.week` も発表の翌日に合わせて動かす（D-014 のとおり、週ごとは発表の翌日から）。食い違えば `tests/engine/config.test.js` が落ちる（「週ごとの始まりが発表の翌日」を見ている）。理由：いまの実装とテストのままで済み、M1 の途中でエンジンを触らずに済む。月ごとの1歩が発表の日を越えないこと（4.2節）は、エンジンが `eventDates.announce` から数える
 - 日付の形は `{ month, day }`、通し番号の day はエンジンが数える（3節「暦」）
+- **値は config を見る（T-119）**：この小節は名前と形の約束で、値を書かない。T-113（調整1）で動かした値（`budgetMeeting.amounts`・`jackpotFrom`、`news` の確率、スポンサー `s5` の `add`、急な話 `slugger` の `cost`、`trouble.heavy.base`、`show.shortfall.strength`、`show.rivalYear.lift`、`producer.targetStart`、`producer.rankBorders`）も、キーは変わっていない。上の `show.shortfall`・`show.rivalYear` の行の「値は仮（T-113 から合わせる）」の、合わせた値と測った結果は `src/engine/config.js` の注にある
+- **最終評価の境目（`producer.rankBorders`）の決め方（T-119。D-028・D-030・D-031、宿題 H-018 の (1)・H-019 の (1)）**：`balanced` の AI で目標に届いた年の「他局トップとの差」（`rivalDiff`）の分位に置き、0.5 刻みに丸める（S は約 85% 点、A は約 70% 点、B は約 40% 点、C は約 17% 点）。他局の強さ・目標・予算会議の額を動かしたら、同じ決め方で測り直す（測った値は config の `producer.rankBorders` の注）。合っているかの物差しは D-028 の「1つに偏りすぎない」＝ **`node tools/sim.mjs` の全部の年で、`balanced`・`popular` のどちらも S〜D のどれも 50% 以下**（D-030。参考の表の「最終評価 S/A/B/C/D」）。C と D は予算会議の当たりやすさ（`budgetMeeting.byRank`）が同じなので、C の境目だけを動かしても I1〜I7 は変わらない
+
+### 3.2 state の内部（T-119。2026-12-13 に PM が足した。宿題 H-009 の (6)、H-010 の (1)、H-011 の (1)、H-012 の (2)、H-013 の (2)、H-014 の (1)、H-015 の (1)）
+
+state は JSON にできる素の値だけ（1節）。下は **UI との約束ではない**（UI は state を読まず、view だけを読む。7節）。テスト（`tests/engine/`・`tests/flow/`）、`Dopa.sim` の測る読み取り（`playRun` の `yearRow`。AI の判断には使わない）、`Dopa.save`（M3 の `toRun`）が読む。形は dev-engine が変えてよい（変えたら報告に書き、PM がここを直す）。正は `src/engine/uta.js` の頭の注。
+
+| キー | 形 | いつまで | 中身 |
+| --- | --- | --- | --- |
+| `choices` | `{ theme, host, sponsors: [id], stage: [id] }` | 年ごと | 今年決まったもの（`proceed` で決まる。ケチ進行で変わる。`sponsors` は不祥事で撤退したものが外れ、見つかった代わりが入る） |
+| `draft` | `{ theme, host }` か `{ sponsors: [id] }` か `{ stage: [id] }` か null | そのイベントのあいだ | 企画会議・スポンサー営業・演出の発注で選んでいる途中のもの |
+| `cast` | `[{ id, fee, feeKey, team }]` | 年ごと | 今年の出場者（承諾した順。`fee` は提示した額、`team` は発表の前は null。降板で外れ、代役とケチ進行の入れ替えで替わる） |
+| `offers` | `{ declined: [id], holds: { id: 回数 }, last: { singerId, answer } \| null }` | 年ごと | 今年の打診の記録 |
+| `happened` | `{ boom, scandal, guest, heavy }` | 年ごと | 今年もう起きた勝手に起きるもの（`boom`・`scandal`・`guest` は1年に1回までの印、`heavy` は今年の重いトラブルの回数） |
+| `news` | `{ kind, sponsorId, delta, searched, found, replacementId }` か null | phase `news` のあいだ | スポンサーのニュース |
+| `guestOffer` | `{ id }` か null | phase `guest` のあいだ | 急な話の出演者 |
+| `guest` | `{ id, at, length }` か null | 年ごと | 呼んだ急な話（本番の時刻と長さ。ケチ進行でとりやめると null） |
+| `reuseSet` | 真偽 | 年ごと | ケチ進行でセットを去年の使い回しにしたか |
+| `borrow` | 億円 | 年ごと | 今年の前借りの合計（D-019。`nextYear` で翌年の `budgetPenalty` に移してから 0 に戻る） |
+| `cutting` | `{ done: [文], gain }` か null | phase `cut` のあいだ | このケチ進行でやったことと戻ったお金の合計 |
+| `cuts`・`cutTimes` | `[文]`・数 | 年ごと | 今年のケチ進行でやったことの全部（7節 `result.cuts`）と、ケチ進行の画面に入った回数（7節 `ending.cutCount` の材料） |
+| `trouble` | `{ singerId, team, kind }` か null | phase `trouble` のあいだ | いま開いている降板（`team` は発表の前は null） |
+| `dropouts` | `[{ singerId, kind, day, choice, subId }]` | 年ごと | 今年の降板（手当てを決めた順。`choice` は `shrink`・`substitute`、`subId` は代役か null） |
+| `dropoutYears` | `[year]` | 年をまたぐ | 降板が起きた年（企画書 I1。9.5節 `yearRow.dropout`） |
+| `order` | `[singerId]` か null | 年ごと | 曲順（出る順の歌手の id の配列。曲順の発表に入るときに作る。組は `cast` の `team`、時刻は曲順の数から毎回決める） |
+| `show` | `{ index, total, scores: { shu, gin }, curve: [{ minute, us, r1, r2, r3 }], results: [{ singerId, team, grade, score }], runs: { <世代>: 数 }, lastGrade, rating, genTotals: { <世代>: 数 }, ended: { winner, decidedAtLast, avgRating, rivalAvg } \| null }` か null | 年ごと | 本番の進み（本番に入るときに作る）。`index` は次に歌う組の番号、`total` は本番に入ったときの出場者の数、`runs` は世代ごとに続けて届いていない組の数、`lastGrade` は前の組の出来、`genTotals` は世代ごとの数字を点ごとに足したもの（世代の平均視聴率 ＝ `genTotals[g]` ÷ `curve.length`。スポンサーの条件 `genRating` の判定が使う） |
+| `judged` | 6節 `yearJudged` の中身に `rivalAvg`・`winner`・`scores`・`decidedAtLast`・`missStreak`・`nextTarget`・`nextBudgetPenalty`・`legends`・`cutTimes` を足したもの、か null | phase `result` のあいだ | 今年の結果の判定（本番を閉じたときに作り、`nextYear` が読んでから空になる） |
+| `history` | `[{ year, avgRating, target, met, rivalDiff, rank, winner, legends, cutTimes }]` | 年をまたぐ | 年ごとの結果（終わりの結果カードと、勇退の条件の「在任中の最高」が読む） |
+| `lastYear` | `{ avgRating, rivalDiff, rank }` か null | 年をまたぐ | 去年の結果（予算会議の当たりやすさ。`nextYear` で `judged` から作る。1年目は null） |
+| `ending`・`finished` | `{ reason }` か null・真偽 | 年をまたぐ | `retire`・`toEnding` のあと `ending`、`finish` のあと `finished` が true |
+| `farewellHints`・`farewells` | `[singerId]`・`[{ id, name, year }]` | 年をまたぐ | 今年、引退のほのめかしが立っている歌手（7節 `singer.farewellHint`）と、引退した歌手（`year` は最後に顔ぶれにいた年。名前をデビューの歌手に使い回さないために残す） |
+| `counts` | 9.5節「秒数の数え方」 | 年ごと | 1年の秒数の材料（`spins.search` は代わりのスポンサー探しの回数） |
+
+- 「年ごと」は `nextYear` のあとの年の始めに空にする（`startYear`）もの、「年をまたぐ」は残すもの
+- お金の費用は `proceed` のときに計上する（企画会議の司会・スポンサーの協賛・演出の代金）。打診の出演料は承諾のとき、急な話の出演料は呼んだとき（4.4節の T-119 の段落）。`choices`・`draft` は state の内部で、画面は view の `plan`・`sponsor`・`stage` を読む（宿題 H-009 の (6)）
 
 ## 4. 局面（phase）
 
@@ -203,6 +292,20 @@ phase の名前と画面の id（`listScreens()`）は同じにする（タイ�
 | `show` | `show`（本番：1組ずつの出来、分ごとの視聴率を他局と並べたグラフ、組の得点） | `perform`（UI が自動で呼ぶ。出場者の数だけ）→ 全員のあと `proceed` | `result` |
 | `result` | `result`（結果：目標・他局との差・最終評価、組の勝ち負け、お金の使いみち、ケチ進行の記録、続投・更迭・勇退） | 続投・目標に届かず：`nextYear`。勇退を選べる年：`nextYear`・`retire`（D-008・D-016）。更迭：`toEnding` | `year`（次の年の4月1日）か `ending` |
 | `ending` | `ending`（終わりの結果カード） | `finish`（1回だけ） | — （UI がタイトルへ戻る） |
+
+**結果・終わり・年をまたぐときの細部（T-119。宿題 H-014 の (1)、H-015 の (1)）**
+
+- `result` の `actions()` の並び：更迭（`verdict` が `fired`）なら `[toEnding]` だけ。それ以外は `[nextYear]`、勇退を選べる年（`canRetire`）は `[nextYear, retire]`（取り返せない選択なので `retire` を先頭にしない）
+- `finish` のあとも phase は `ending` のままで、`actions()` は空（`[]`）。UI はタイトルへ戻る
+- **`nextYear` のときに起きること（T-110。`Dopa.growth.nextYear`）**：次の年の目標・去年の結果（`lastYear`）・前の年の差し引き（`budgetPenalty` ＝ それまでの分 ＋ `judged.nextBudgetPenalty`）を入れたあと、年をまたぐ育ちを行い、年ごとのものを空にする（3.2節）。育ちの順と、乱数を引く順：
+    1. 出場回数：今年の本番で歌った歌手（`state.show.results`。降板した歌手は歌っていないので数えない）の出場回数を 1 足す（格はここで変わりうる）。乱数を引かない
+    2. 数値の動き：顔ぶれの並びの順に、歌手ごとに between（人気のぶれ）→ between（歌唱力のぶれ）→ between（話題性のぶれ）→ float（ギャラの spread）。安定度は目安へ戻す（ぶれなし）、ギャラの相場は引き直す
+    3. 引退：ほのめかし（`farewellHints`）が立っていた歌手ごとに chance(`followThrough`)（1 以上なら引かない）。引退した歌手の相性も消える
+    4. 相性の入れかわり：残った相性ごとに chance(`relations.fade`)（0 以下なら引かない）
+    5. デビュー：between（人数）→ 1人以上なら int(`SEED_SPACE`)（名前の流れの種）→ 1人ごとに weighted（ジャンル）→ 歌手の生成（`Dopa.singers.createSinger` の順）。名前は別の流れで引く
+    6. 相性を足す：仲よし・不仲の数が `config.singer.relations` の `like`・`dislike` に足りない分を `Dopa.singers.makeRelations` で足す（その順）
+    7. 次の年のほのめかし：5 でデビューした歌手を除く歌手ごとに chance（確率は `hintChance`）。`maxPerYear` 人に届いたあとも、残りの歌手のぶん引く
+- 1年目の顔ぶれにはほのめかしを立てない（`create` は乱数の順を変えないため）ので、**最初の引退は3年目の始め**（2年目の `nextYear` のあと）
 
 ### 4.1 進め方とタップの数
 
@@ -234,6 +337,7 @@ phase の名前と画面の id（`listScreens()`）は同じにする（タイ�
 - 12月31日（本番の日）に着くと `show` に入る
 - 履歴は state に持つ（1年ぶん。年が変わったら空にする）。view には新しい順に渡し、月の見出しの行（種類 `month`）を入れる。予算が動いた行には増減（`delta`）を付ける（企画書2節）
 - 予定のイベントは、毎年かならず開く（`budget`・`plan`・`sponsor`・`offer`・`stage`・`announce`・`order`・`show`）
+- **上限・下限で数値が動かないとき（T-119。宿題 H-015 の (1)。T-110 で宿題 H-008 の (1) を直した）**：(4) の勢い・人気の上下で、歌手の数値が `config.singer.statRange` の上限・下限で止まって動かなかったとき（「勢い 99→99」）は、履歴の行も `momentum` イベントも出さない。乱数は動いたときと同じだけ引いたあとなので、乱数の順は変わらない
 
 ### 4.3 勝手に起きるもの（D-013・D-017）
 
@@ -252,6 +356,19 @@ phase の名前と画面の id（`listScreens()`）は同じにする（タイ�
 - 同じ日に2つ以上は開かない（1日に画面が切りかわるのは1つまで。抽選の順は上の表の順。暫定）
 - **出場歌手の発表の前（打診を閉じたあと〜11月の発表の日）の降板**：組はまだない（D-020）ので、`eventOpened.detail.team` と view の `trouble.team` は null。降板した歌手は出場者から外す（組み分けと曲順はまだ作られていないので、外すのは出場者からだけ）。代役は組なしの出場者として入り、発表の最初の組み分けでほかの出場者と同じに扱う。詰めたときは出場者が1人減り、最初の組み分けは残りの人数で作る（両組の差は1まで）。発表のあと〜曲順の前の降板は、その歌手の組から外し、代役はその組に入る。曲順のあとの降板は5節のとおり（暫定）
 
+**抽選の細部（T-119。2026-12-13 に PM が足した。宿題 H-011 の (1)、H-012 の (2)(3)、H-010 の (1)）**
+
+- 1日の抽選の順と乱数（`uta.js` の `rollRandom`。起きうる期間のものだけ引く。1つ起きたら、その日はそこで終わる）：
+    1. 好調：スポンサー営業を閉じたあと、契約したスポンサーがいて、今年まだなら chance(`news.boom.prob`)。起きたら pick（どのスポンサーか）
+    2. 不祥事：スポンサー営業を閉じたあと、代わりでないスポンサーがいて、今年まだなら chance(`news.scandal.prob`)。撤退するのは協賛のいちばん大きいスポンサー（同じなら config の並び。乱数なし）
+    3. 急な話：演出の発注を閉じたあと、曲順の発表の日より前で、今年まだなら chance(`guest.prob`)。起きたら pick（`guest.options` のどれか）。残りが出演料に足りなければ履歴の行（`feedTexts.guestMissed`）だけで、その日は 4 以降も勢い・人気の上下も引かない（その年はもう起きない）
+    4. 軽いトラブル：歌手の打診を閉じた翌日〜12月30日（本番の前日）で、出場者がいれば chance(`trouble.light.prob`)。起きたら pick（出場者の誰か）→ weighted（中身）→ 週刊誌の報道なら between（`lightBuzzDelta`）。履歴の行だけ（種類 `trouble`）で、その日は勢い・人気の上下を引かない
+    5. 重いトラブル：4 と同じ期間で、今年 `trouble.heavy.maxPerYear` 回より少なければ chance(その日の確率)。その日の確率は出場者の risk（3.1節の `trouble` の式）の合計を `dayCap` で頭打ち。起きたら weighted（誰に。risk の重み）→ weighted（中身）。画面 `trouble`。本番の前日（12月30日）にも開く（D-013）
+- `chance` は確率が 0 以下か 1 以上なら乱数を引かない。`pick` は候補が1つでも1つ引く。打診を閉じた翌日からは、4（と 5）の乱数を毎日引く
+- 重いトラブルが起きたら、その年を `dropoutYears` に入れる（9.5節 `yearRow.dropout`）
+- **週刊誌の報道で話題性が動いても、`momentum` イベントは出さない**（履歴の行だけ。宿題 H-012 の (3)：PM が決めてよいとされたもので、いまの実装のまま書く。`momentum` は勢い・人気の上下（4.2節の (4)）だけが出す）
+- **出場歌手の発表に入るときの話題性の動き（T-105。宿題 H-010 の (1)）**：`announce` に入るとき、出場者それぞれの話題性に `announce.buzz.all`（初出場は `rookie` も）と、企画会議のテーマの `effect.buzz`（そのジャンルか格の歌手）を足し、`statRange` に収める。乱数を引かない。履歴の行も `momentum` イベントも出さない（画面の `announce.buzz`（注目度）に出る）
+
 ### 4.4 予算とケチ進行
 
 - 予算の合計 ＝ 予算会議の額 ＋ スポンサーの協賛 ＋ 好調の追加 − 不祥事の撤退 ＋ その他の増減（代わりのスポンサー、セットの使い回しで浮いたお金、前借りなど）
@@ -260,6 +377,31 @@ phase の名前と画面の id（`listScreens()`）は同じにする（タイ�
 - **イベントを閉じたとき（`proceed`・`passGuest`・`inviteGuest`・`shrink`・`substitute`）に残りが0を割っていたら、`year` ではなく `cut` に入る**（企画書2節「ケチ進行」）。`cut` は残りが0以上に戻るまで `proceed` を出さない
 - 打診と代役は、予算を超えても出せる（企画書3節。あとでケチ進行になる）。司会・演出・急な話は、残りで払えるものしか選べない（企画書2節「残りの予算で買えるものだけ」。司会は予算会議のあとなので、払えない司会は選べない。暫定）
 - ケチ進行の削り方は、そのとき削れるものだけを view に並べる（`id` はエンジンが付ける文字列）。並びは**失うものの小さい順**（暫定。式は dev-engine が決める）。ほかに削る手がないときだけ `borrow`（不足分を局から前借りし、翌年の予算会議の額から引く）を出す（D-019）。どんな状態でも、`cut` には少なくとも1つ削り方がある
+
+**お金が動く時刻と細部（T-119。2026-12-13 に PM が足した。宿題 H-009 の (3)(6)、H-010 の (1)、H-011 の (1)、H-012 の (2)）**
+
+| もの | お金が動くとき | 行（7節 `budget.lines` の key） |
+| --- | --- | --- |
+| 予算会議の額・前の年の差し引き | 予算会議の `proceed` | `meeting`・`penalty`（−） |
+| 司会のギャラ | 企画会議の `proceed`（選んでいるあいだは動かない） | `host`（使ったお金） |
+| スポンサーの協賛 | スポンサー営業の `proceed` | `sponsor`（＋。1社1行） |
+| 歌手の出演料（提示した額） | 打診で**承諾したとき**（その場で使ったお金に入る。履歴の行は打診を閉じるときの1行だけ） | `singer`（使ったお金。1人1行） |
+| 演出の代金 | 演出の発注の `proceed` | `stage`（使ったお金。1つ1行） |
+| 好調の追加・不祥事の撤退・代わりのスポンサー | ニュースの `proceed`（`searchSponsor` はお金を動かさない。`sponsorSearched.delta` は見つかった代わりの協賛の額で、入るのは `proceed` のとき） | `boom`（＋）・`scandal`（−）・`sponsor`（＋） |
+| 急な話の出演料 | `inviteGuest`（`passGuest` は動かさない） | `guest`（使ったお金） |
+| ケチ進行 | `cut` を1つ実行したとき（そのたび。`proceed` は動かさない） | 下の「ケチ進行の削り方」 |
+| 降板した歌手の出演料の戻りと代役のギャラ | `shrink`・`substitute`（D-023・D-027：`trouble.refundDropped` が true なら、降板した歌手の `singer` の行を外す＝戻る） | 外れる `singer`、代役の `singer`（使ったお金） |
+
+- **払える司会が1つもないとき**（前の年の差し引きで予算会議のあとの残りが司会のギャラより少ないとき）は、いちばん安い司会だけ選べる（`canPick` が true）。選ぶと残りが0を割り、企画会議の `proceed` のあとケチ進行に入る（先へ進めなくならないため。宿題 H-009 の (3)。上の「司会は、払えない司会は選べない」の、払える司会がないときの手当て）
+- **ケチ進行の削り方**（`Dopa.money.cutOptions`。乱数を引かない）：
+    - `host`：司会を `plan.hosts` の `anchor` の司会に替える。戻るお金はギャラの差。失うもの（点）＝ 司会の `boost` の差 × `cut.loss.host`
+    - `singer`：ギャラの高い出場者 `cut.singerOptions` 人を、頼める歌手のうち相場どおりの額の安い順の歌手と1人ずつ組にする（戻るお金が正の組だけ）。替わりの歌手は断らない。点 ＝ 人気の差（下がる分だけ）× `cut.loss.singer`。曲順があれば同じ位置に入る
+    - `stage`：選んだ演出を1つとりやめる。戻るお金は代金。点 ＝ `effect.value` × `cut.loss.stage[effect.target]`
+    - `guest`：呼んだ急な話をとりやめる。戻るお金は 出演料 − `guest.penalty`（違約金。行は key `guest`、見出し `lineLabels.guestPenalty`）。点 ＝ 急な話の `boost` × `cut.loss.guest`
+    - `reuseSet`：セットを去年の使い回しにする（1年に1回）。合計に `cut.reuseSet.gain` を足す（key `reuseSet`）。本番の全部の時刻で、世代ごとの数字から `cut.reuseSet.ratingLoss` を引く。点 ＝ `ratingLoss` × `cut.loss.reuseSet`
+    - `borrow`：ほかの削り方が1つもないときだけ。足りない分をちょうど前借りする（key `borrow`。残りはちょうど 0 になる）。点 0。翌年の予算会議の額から引く（`nextYear` で `budgetPenalty` に入る）
+    - 並び：点の小さい順 → 同じなら戻るお金の大きい順 → 同じなら `cut.kinds` の並び → 同じなら `id` の文字の順
+- 降板の手当ての `eventClosed.delta` ＝ 戻った出演料（`refundDropped` が true のとき）− 代役のギャラ（詰めたときは 0）。0 なら履歴の行の `delta` は null（6節の T-119 の段落）
 
 ## 5. 操作（action）
 
@@ -298,6 +440,36 @@ phase の名前と画面の id（`listScreens()`）は同じにする（タイ�
 - 代役の候補は、出場していない・断っていない歌手（暫定：ギャラの安い順に `config` の人数まで。代役は断らない）。代役は降板した歌手の組と曲順の位置に入る（組・曲順がまだないときは 4.3節の「出場歌手の発表の前の降板」）。詰めたときは、その枠がなくなる（組の数が揃わなくなってよい）
 - 選ぶ操作（`pickTheme`・`pickHost`・`toggleSponsor`・`toggleStage`・`swapTeam`・`swap`）は、何度でも出せる。決まるのは `proceed` のとき（`swapTeam`・`swap` はその場で入れ替わる）
 
+**操作の細部（T-119。2026-12-13 に PM が足した。宿題 H-009 の (6)、H-010 の (1)、H-011 の (1)、H-012 の (2)、H-013 の (2)、H-014 の (1)、H-018 の (2)）**
+
+- **`actions(state)[0]` は、いちばん先へ進む操作**（UI の主ボタン・見本づくり・テストの「先頭で進める」が頼る）。phase ごと：
+
+| phase | `actions()` の並び（先頭が `[0]`） |
+| --- | --- |
+| `year` | `[advance]` |
+| `budget` | 回す前は `[spinBudget]`、回したあとは `[proceed]` |
+| `plan` | 両方選んでいれば `proceed` → テーマの `pickTheme`（config の並び）→ 選べる司会の `pickHost`。選び終わっていなければ、まだ選んでいないほうから（テーマを選んでいなければ `pickTheme` が先、選んでいれば `pickHost` が先） |
+| `sponsor`・`stage` | `proceed` → 選べるものの `toggleSponsor`・`toggleStage`（config の並び。選んでいるもの（外せる）も入る） |
+| `news` | `proceed` → 不祥事で、まだ探しておらず代わりのスポンサーが残っていれば `searchSponsor` |
+| `offer` | そろうまでは `autoOffer` → 頼める歌手（人気の高い順。出場が決まった・断った歌手を除く。保留の歌手は入る）ごとに `offer` の提示3つ（`offer.fees` の並び）。**そろったあとは `[proceed]` だけ**（打診はもうできない） |
+| `guest` | `passGuest` → 残りで払えるなら `inviteGuest` |
+| `cut` | 残りが0を割っているあいだは削り方の `cut`（4.4節の並び。先頭は点が最小の削り方）。0以上に戻ったら `[proceed]` だけ |
+| `announce` | `proceed` → `swapTeam`（朱組の a と銀組の b の全部の組。どちらも人気の高い順） |
+| `trouble` | `shrink` → 代役の候補ごとに `substitute`（候補の並び）。候補がいなければ `[shrink]` だけ |
+| `order` | `proceed` → `swap`（a < b の位置の組だけ。a の小さい順、同じ a なら b の小さい順） |
+| `show` | 全員が歌うまでは `[perform]`、全員のあとは `[proceed]` |
+| `result` | 4節の T-119 の段落 |
+| `ending` | `finish` の前は `[finish]`、あとは `[]` |
+
+- **打診の手当て（T-105。宿題 H-010 の (1)。上の「足りなくなりうるときの手当て」の、dev-engine が決めた中身）**：頼める歌手（出場が決まっていない・断っていない・今年降板していない歌手）の数が、残りの枠の数と同じになったら、その歌手たちは断らず保留にもしない（断られる確率 0。理由の行に `offer.texts.lastResort` の文が足され、その `delta` は手当ての前の確率の負の数）。お断りは「頼める歌手 > 残りの枠」のときしか起きないので、どんな打診の並びでも出場者は `perTeam` × 2 そろう
+- **保留は1人の歌手に1年 `offer.holdLimit` 回まで**。使い切った歌手の返事は承諾かお断りだけ（おまかせが必ず終わるように）。返事の抽選：乱数が 断られる確率 p 未満ならお断り、p 以上 p ＋ 保留の確率 未満なら保留、それ以外は承諾
+- **おまかせ（`autoOffer`）の選び方の中身（T-105）**：頼める歌手のうち、相場どおりの額が残りに収まる歌手の中で、人気 ÷ ギャラの高い順（同じなら人気の高い順、顔ぶれの並び）。収まる歌手がいなければ、相場どおりの額のいちばん安い歌手（予算を超えてよい）。提示はいつも相場どおり。**届く世代は見ない**（宿題 H-018 の (2)：おまかせで組むと世代の取りこぼしの係数が下がりやすい。直すかは PO がユーザーに確かめる。`balanced` と同じにしない決まりは残る）
+- **代役の候補（T-107。宿題 H-012 の (2)）**：出場していない・断っていない・**今年降板していない**歌手のうち、`trouble.substitute.fee` の提示の額の安い順（同じなら人気の高い順、顔ぶれの並び）に `trouble.substitute.candidates` 人まで。代役のギャラはその提示の額。今年降板した歌手は、その年はもう出ない（打診・代役の候補・ケチ進行の替わりの歌手のどれにもならない）
+- **ケチ進行の `id` の形（T-106。宿題 H-011 の (1)）**：`host`、`singer:<替える歌手の id>:<替わりの歌手の id>`、`stage:<演出の id>`、`guest`、`reuseSet`、`borrow`。並びは 4.4節の T-119 の段落
+- **最初の曲順の作り方（T-108。宿題 H-013 の (2)。上の暫定の中身）**：組ごとに人気の低い順（同じなら顔ぶれの並び）に並べ、残りの多い組から先に出す。残りが同じなら、直前に出た組でないほう（最初の1組だけは、次の歌手の人気が低い組。それも同じなら config の組の並び）。組の数がそろっていれば必ず交互、1組の差でも交互（多い組が最初と最後）、2組以上の差では多い組が先に続けて出る。本番に入るときに曲順が出場者と食い違っていれば作り直す
+- **`swap` は a < b の組だけ**を `actions()` に出す（`{ type: 'swap', a: 3, b: 1 }` は断られる）
+- **勇退の条件（T-109。宿題 H-014 の (1)）**：`canRetire` ＝ 更迭でない かつ 在任 `producer.retireMinYears` 年以上（今年が何年目か）かつ（`retireNeedsBest` が true なら）今年の平均視聴率が前の年までの在任中の最高以上（同じでもよい。1年目は前の年がないので満たす）
+
 ## 6. イベント（events）
 
 | type | いつ | 主な中身 |
@@ -335,6 +507,23 @@ phase の名前と画面の id（`listScreens()`）は同じにする（タイ�
     - `show` の `proceed`：`eventClosed`（`key: 'show'`、`next: 'result'`）→ `fed` → `yearJudged`（`yearJudged` が出るのは T-109 から。T-108 までは `eventClosed` → `fed` だけで、`result` は素通り。暫定。T-109 で並びを変えるときは dev-engine が報告に書く）
     - `nextYear`：`yearStarted` → 新人がいれば `debuted`
 - `feedItem = { day, dateLabel, kind, text, delta }`（`kind` は3節「履歴の種類」、`text` はエンジンが config の文のひな形から作る、`delta` は予算の増減で、なければ null）
+
+**イベントの細部（T-119。2026-12-13 に PM が足した。宿題 H-011 の (1)、H-012 の (2)、H-013 の (2)、H-014 の (1)、H-015 の (1)）**
+
+- `eventOpened.detail`：`news` は `{ kind, sponsorId, delta }`（`delta` は好調なら＋の追加の協賛、不祥事なら−の撤退の額）、`trouble` は `{ singerId, team, kind }`、`cut` は `{ need }`、**`guest` は null**（中身は view の `guest` に出る）、予定のイベントは null
+- 履歴の種類（`feedItem.kind`）：降板の手当ての行と軽いトラブルの行は `trouble`。お金が動いたイベントを閉じた行は `money`（司会・スポンサー・打診・演出・ニュース・急な話を呼んだとき・ケチ進行・予算会議）、動かなかった行は `event`（スポンサーなし・演出なし・発表・曲順・本番・急な話の見送り）
+- 降板の手当て（`shrink`・`substitute`）の `eventClosed.delta` は 4.4節の T-119 の段落（戻った出演料 − 代役のギャラ）。履歴の行の `delta` は、0 のとき null
+- `showStarted.extras` の形：**`[{ kind, id }]`**（`kind` は `host`・`stage`・`guest`・`reuseSet`、`id` はその id で `reuseSet` は null。並びは 司会 → 選んだ演出（`config.stage.options` の並び）→ 呼んだ急な話 → 使い回し）。画面に出す文は view の `show.extras`
+- `performed` の数え方（T-108）：
+    - 出来（`grade`）の抽選は1組1回（weighted。確率は 3.1節 `show.grade` の式）。審査の得点（`score`）は `show.grade.points[grade]`（Q4 の案 A）。ほかは乱数を引かない
+    - `closeBonus` ＝ max(0, `show.close.range` − この組が歌ったあとの朱組と銀組の得点差）× `show.close.per` ×（0 から数えたこの組の番号 ＋ 1）÷ 出場者の数（後半ほど重い。`rating.decimals` で丸める）
+    - `guestBoost`：この組の時間の点のどれかが急な話の時間（`at` から `length` 分）に重なれば、その急な話の `boost`。重ならなければ 0
+    - `curve` はこの組の時間の点（放送の始まりから `show.curveStep` 分ごとの格子のうち、この組の時刻から次の組の時刻の前まで）。`ratingAfter` はその最後の点の `us`（点がなければ `ratingBefore` のまま）
+    - `scores` はこの組の得点を足したあと。`showEnded.avgRating` は本番の全部の点の `us` の平均、`rivalAvg` は局ごとの平均（どちらも `rating.decimals` で丸める）
+- `yearJudged`（T-109 から出る。上の並びの「T-108 までは」の段落は T-108 までの記録）：`show` の `proceed` で `eventClosed` → `fed` → `yearJudged` の順に出る。`rivalTop` は他局の平均（`rivalAvg`）のいちばん高いもの、`rivalDiff` ＝ `avgRating` − `rivalTop`（丸める）、`met` は `avgRating` が今年の目標以上、`rank` は 3.1節の `producer.rankBorders`（目標に届かなければ `missRankCap` より上にしない）、`verdict` は 届けば `continue`、届かなければ続けて下回った年数 ＋ 1 が `producer.missLimit` 以上で `fired`、そうでなければ `warned`、`sponsorChecks` は結果のときの今年のスポンサー（`choices.sponsors` の並び。撤退したものは外れ、見つかった代わりは入る）
+- `yearStarted.farewell`（T-110 から）：その `nextYear` で引退した歌手（前の年に引退のほのめかしが立っていた歌手だけ。最初は3年目の始め。4節の T-119 の段落）。`budgetPenalty` は今年の予算会議で引く額（前の年までの分の合計）
+- `debuted`（T-110 から）：`yearStarted` の後に出る（新人がいなければ出さない）
+- `gameOver`：`years` は在任年数（終わった年が何年目か）、`bestRating` は在任中の年ごとの平均視聴率のいちばん高いもの（`rating.decimals` で丸める）
 
 ## 7. view（画面が読む形）
 
@@ -413,6 +602,17 @@ singer = {
 - 画面に出す数は、すべて view に入れる（UI で足し算や判定をしない。演出の発注の「選んだあとの残り」も `restAfter` で渡す）。足りなければ dev-ui が「エンジンに足してほしいもの」として報告し、PM がこの節に足す
 - その phase でないときの各イベントの項目は null
 
+**view の細部（T-119。2026-12-13 に PM が足した。宿題 H-009 の (4)(5)、H-010 の (1)、H-011 の (1)、H-012 の (2)、H-014 の (1)、H-015 の (1)）**
+
+- **`budget.lines` の key**：同じ key の行が重なってよい（スポンサー2社なら `sponsor` が2行、出場者は `singer` が1人1行）。見出し（`label`）は `config.money.lineLabels` の `{name}` を埋めた文。合計の増減の行は `penalty`（−）・`sponsor`（＋。代わりのスポンサーも）・`boom`（＋）・`scandal`（−）・`reuseSet`（＋）・`borrow`（＋）、使ったお金の行（負の数で）は `host`・`singer`・`stage`・`guest`（急な話の出演料と、とりやめたときの違約金。違約金の行も key は `guest`）。降板で `singer` の行が外れ（`trouble.refundDropped` が true のとき）、代役の `singer` の行が加わる。ケチ進行で司会・歌手を替えると、元の行が外れて替わった行が後ろに加わる
+- **`canPick`**：`plan.hosts[].canPick` は残りで払えるか（払える司会がなければ、いちばん安い司会だけ true。4.4節の T-119 の段落）。`sponsor.options[].canPick`・`stage.options[].canPick` は「その `toggleSponsor`・`toggleStage` を受け付けるか」で、**選んでいるもの（外せる）も true**。スポンサーは選んだ数が `sponsor.max` より少なければ選んでいないものも true、演出は代金が `restAfter`（選んだあとの残り）以下なら true
+- **`offer.rows`**：顔ぶれの全員（view の `singers` と同じ人気の高い順）の行で、出場が決まった歌手（`state` が `cast`）・断った歌手（`declined`）の行にも `refusal` が入る（`refusal.<fee>` は3つの提示ごと）
+- **`announce`**：`teams.shu`・`teams.gin` は組ごとに人気の高い順。`buzz` は注目度（出場者の話題性の平均。整数）、`rookieCount` は初出場の出場者の数、`rivalReaction` は文字列（`announce.rivalReactions` の文）。`outlook` は人気と注目度の**仮の物差し**（3.1節の `announce`。視聴率の式を使わない。曲順の `order.outlook` は視聴率の式。発表の見込みを視聴率の式に替えるかは PO が決める＝宿題 H-013 の (3)）
+- **`trouble.candidates`**：5節の T-119 の段落の代役の候補（`fee` はその提示の額）
+- **`result` の細部（T-109）**：`spending` は使ったお金の行（`budget.lines` の使ったお金の行と同じく**負の数**）。`leftAtEnd` は結果のときの残り（`budget.left`）。`cuts` は今年のケチ進行でやったことの文の全部（やった順）。`verdictNote` は `config.verdictNotes` にある判定（`warned` の「あと1年」）だけ文で、ほかは **null**。`missStreak` は今年の結果を入れたあとの続けて下回った年数で、**更迭の年は 2**（今年の未達を含む）。`nextTarget` は次の年の目標（3.1節の `producer` の式）。`nextBudgetPenalty` は翌年の予算会議で引く額（条件を落としたスポンサーの 協賛 × `sponsor.missPenaltyRate` の合計 ＋ 今年の前借り `borrow`）
+- **`ending` の数（T-109。年ごとの記録 `history` から）**：`years` は在任年数（終わった年が何年目か）、`bestRating` は年ごとの平均視聴率のいちばん高いもの、`rivalWins` は他局トップとの差（`rivalDiff`）が 0 より大きかった年の数、`legendCount` は本番の出来が `producer.legendGrade`（伝説の名演）だった組の数の合計、`cutCount` は**ケチ進行の画面に入った回数**の合計（削った回数ではない）、`teamRecord` は年ごとの勝った組の数（`shu`・`gin`・引き分け `draw`）
+- **`singer.farewellHint`（T-110）**：今年、引退のほのめかしが立っている（次の `nextYear` で引退する。`growth.farewell.followThrough` が 1 なら必ず）。**`singer.appearances`** は本番の前までの出場回数で、`nextYear` のときに今年の本番で歌った歌手だけ ＋1（降板した歌手は足さない）
+
 ## 8. 保存
 
 キーは `dopautagassen.v1`（`config.storage.key`）。中身は1つの JSON。
@@ -437,6 +637,9 @@ Dopa.save.parse(string) -> { best, run, broken }      // 壊れていても例�
 - `?seed=`・`?screen=`・`?preset=`・`?selftest` で開いたときは保存しない
 - D-004（作るのは M3）：遊んでいる途中のプレイは**年の始めにだけ**保存する（`create` のすぐあとと、`nextYear` のあと。どちらも 4月1日の `year`、`day` 0）。途中の抽選（打診の返事、勝手に起きるもの、本番）をやり直すための読み直しはできない。プレイが終わったら（`finish`）`run` を消す。タイトルの画面に「続きから」を出す
 - M1 では `toBest`・`mergeBest` だけを足す（見本の `toRecord`・`serialize`・`parse` は差し替えの回まで残す）
+- **`toBest`・`mergeBest` の細部（T-109 で作った。T-119 で足した。宿題 H-014 の (1)）**：
+    - `toBest(state)` は、ドパ歌の state（`game` が `'uta'`）で phase が `ending` のときだけ `Best` を返し、それ以外は null。数は 7節 `ending` と同じ（`years`・`bestRating`・`rivalWins`・`legendCount`）、`mode` は state の `mode`
+    - `mergeBest(prev, best)`：`years`・`bestRating`・`rivalWins`・`legendCount` の**4つそれぞれ**大きいほうを残す（上の「在任年数と最高視聴率を大きいほうで」に、他局に勝った年の数と伝説の名演の数も同じ扱いで足した）。`mode` は今回（`best`）のもの（今回に `mode` がなければ前のもの）。片方が読めない（null か、4つの数のどれかが有限の数でない）ときは、もう片方を写して返す。両方読めなければ null。渡したものは書き換えない
 - 古い形・壊れた保存データを読んでも止まらないことは、M3 で `tests/e2e/` のテストにする
 
 ## 9. 画面の約束（tools/shot.mjs と e2e と品質ゲートが読む）
@@ -548,6 +751,19 @@ Dopa.sim.stats(rows) -> { n, dropoutYearRate, decidedAtLastRate, avgRatingMean, 
 
 前借り（`borrowYearRate`。ケチ進行の `borrow` を使った年の割合）は不変条件にせず、参考の目安 5% 以下として表の下に出す（D-025）。
 
+**stats と playRun の細部（T-112。T-119 で足した。宿題 H-017 の (2)、H-012 の (2)）**
+
+- `Dopa.sim.stats` が返す参考の値のうち、上の形に書いていなかったもの：`years`（渡した rows のすべての年の数）、`yearsMean`（在任年数の平均）、`firstYearRatingMean`（1年目の平均視聴率の平均）、`yearSecondsMean`（1年の秒数の平均）、`guestInviteRate`（急な話を呼んだ年の割合）、`leftAtStageMean`（演出の発注を開いたときの残りの平均。億円）、`heavyPerYear`（1年あたりの重いトラブルの回数）
+- 率の分母：年の率（`dropoutYearRate`・`cutYearRate`・`richYearRate`・`borrowYearRate`・`metRate`・`rivalWinRate`・`rankDist`・`boomYearRate` など）は年の数、プレイの率（`survive5Rate`）はプレイの数、`declineRate` は打診の回数（断られた数 ÷ 打診の回数）
+- 定義：
+    - `survive5Rate`：在任年数（`RunSummary.years` ＝ `yearRows` の数。**更迭の年を含む**）が `config.sim.surviveYears`（5）以上のプレイの割合（「5年目に更迭」は在任5年に数える）
+    - `avgRatingMean`：年ごとの平均視聴率（`yearRow.avgRating`）の、すべての年の平均（プレイごとの平均の平均ではない）
+    - `richYearRate`：`yearRow.leftAtStage`（演出の発注を開いたときの残り）が `config.stage.options` の代金の合計以上だった年の割合（I7）
+    - `rivalWinRate`：`rivalDiff` が 0 より大きかった年の割合
+    - `unfinished`：`ended` が `'cap'` のプレイの数。`cap` になるのは、`config.sim.yearCap` 年に届いたとき、1年の apply が `config.sim.yearStepCap` 回に届いたとき、`decide` が操作を返さなかったとき、**`apply` が操作を断ったとき**（`rejected`）
+- `yearRow.dropout` は `state.dropoutYears` にその年があるか（重いトラブルが起きた年。4.3節）。`yearRow` は `result` の phase で（`nextYear`・`toEnding` の前に）作る。`playRun` は `mode` を省くと `'normal'`
+- `Dopa.sim.decide` は `actions(state)` が返したオブジェクトそのものを返す（操作が1つしかないときは view を作らずにそれを返す）
+
 **視聴率の式の変更（D-024・D-026。T-117。2026-12-13 に PM が足した）**：イベントと view の形は変えない（値が変わるだけ）。
 
 - 世代の取りこぼし（D-024、企画書4節）：本番に出る出場者（降板した歌手は除き、代役は入れる）が届かない世代が多いほど、自局の視聴率に1以下の係数を掛ける。他局にはかけない。乱数を引かない。届かないの決め方・係数の式・config のキーは dev-engine が決め、PM が T-119 で 3.1節に足す
@@ -577,6 +793,15 @@ Dopa.sim.stats(rows) -> { n, dropoutYearRate, decidedAtLastRate, avgRatingMean, 
 | 結果 | 続投なら `nextYear`。勇退はしない（I4 は続投できる割合を測るため）。更迭なら `toEnding` | 同じ |
 
 - `balanced` と `autoOffer`（おまかせ）を同じ選び方にしない（5節）
+- **上の表と実装の違い・表に書いていない細部（T-112 で dev-engine が決めた。T-119 で足した。宿題 H-017 の (2)。どれも view に数が出ていないための読み替え）**：
+    - 司会の「視聴率に効く」と演出の「効き目」は、view に数がない（`memo`・`effect` は文）ので、ギャラ・代金の高さで読む（大物・高いほど効く）
+    - `balanced` のテーマは `config.sim.balanced.theme`（いまは `heisei`）。スポンサーの「条件を満たせそう」は view に文でしか出ないので、`config.sim.balanced.sponsors`（いまは `s1`・`s3`・`s4`）に決め打ちし、その中で協賛の大きい順に2社
+    - 予備費 ＝ view の `budget.total` × `config.sim.reserve`
+    - `balanced` の打診の点 ＝ 届く世代の埋まり具合 × 歌手の重み。埋まり具合 ＝ Σ 世代 g の（歌手の `reach[g]` ÷（1 ＋ すでに決まった出場者の `reach[g]` の合計））（足りない世代ほど高い）、歌手の重み ＝ 人気 × `offerWeights.popularity` ＋ 歌唱力 × `offerWeights.skill` ＋ 話題性 × `offerWeights.buzz`。断られる目安（`refusal.standard.p`）が `config.sim.refuseLimit` を超える歌手は後回し
+    - `balanced` の組み分け：組の強さ ＝ 出場者の（人気 × `teamStrength.popularity` ＋ 歌唱力 × `teamStrength.skill`）の合計。差が小さくなるように入れ替える
+    - `balanced` の曲順：組が交互・同じ世代（いちばん強く届く世代）が続かないのを先に守り、組の中では点（人気 × `orderKey.popularity` ＋ 歌唱力 × `orderKey.skill`）の低い順に前から
+    - `balanced` の代役の「残りが0以上」は、降板した歌手の出演料が戻る分（view に出ない）を入れずに、view の `budget.left` − 代役のギャラで見る
+    - 2つの AI の値（`config.sim` の `reserve`・`refuseLimit`・`balanced`）は物差しなので、調整の回（T-113〜T-115）では動かさない
 
 ### 秒数の数え方（企画書 I5。暫定）
 
@@ -585,7 +810,7 @@ Dopa.sim.stats(rows) -> { n, dropoutYearRate, decidedAtLastRate, avgRatingMean, 
 - **材料は `state.counts`**（T-103）：`{ steps: { month, week, day }, opened, spins: { budget, offer, search }, show, performs }`。`steps` は `advance` の歩みの回数をその歩みの進み方ごとに、`opened` は `eventOpened` を出した回数（予定のイベント・勝手に起きたもの・ケチ進行）、`spins` はスロットの回数（予算会議・打診の返事・代わりのスポンサー探し）、`show` は本番に入ったら 1、`performs` は `perform` の回数。年が変わる（`nextYear`）と0に戻る
 - **`Dopa.uta.yearSeconds(state)`** が、上の式のとおりに `state.counts` と `config.timing` から1年の秒数を足して返す（乱数を引かない。`show` が 1 の年は `timing.showOpen` と `timing.result` を足し、`performs` × `timing.perform` を足す）。差し替えの回で入口と一緒に `Dopa.engine` に移る
 - sim（`playRun` の `yearRow.seconds`）は、年ごとに **`result` の phase で、`nextYear`（または `retire`・`toEnding`）の前に** `yearSeconds` を読む（`nextYear` のあとでは `counts` が空になっている）
-- 数え始めるタスク：T-103 で `steps`・`opened`・`spins.budget`・`show` を数えている。`spins.offer` は T-105（打診の返事）、`spins.search` は T-106（代わりのスポンサー探し）、`performs` は T-108（本番）で数え始める。それまでは0のままで、`yearSeconds` はその分を足さない
+- 数え始めるタスク：T-103 で `steps`・`opened`・`spins.budget`・`show` を数えている。`spins.offer` は T-105（打診の返事）、`spins.search` は T-106（代わりのスポンサー探し）、`performs` は T-108（本番）で数え始める。それまでは0のままで、`yearSeconds` はその分を足さない（T-119：M1 の終わりには、どれも数えている。`spins.offer` は打診1回（おまかせの中の1回ずつも）ごと、`performs` は `perform` 1回ごと。宿題 H-013 の (2)）
 - `config.timing` の値は M1 では見本の秒数を仮に使う（見本：月 1.1秒、週 0.8秒、日 0.65秒、イベントの知らせ 1秒、本番の1組 4.2秒）。M4 の演出で本物の長さに合わせる
 
 `tools/sim.mjs`（とゲームで足すブラウザの `?sim`）が同じこのコードを使う（`docs/dev-plan.md` 8節）。
@@ -608,6 +833,10 @@ Dopa.sim.stats(rows) -> { n, dropoutYearRate, decidedAtLastRate, avgRatingMean, 
     - 不変条件は **I1〜I7**（表は7行）。最後の行は `結果: n/7 合格`、未測定の番号は `（未測定 n：I1〜I7）` の形
     - 不変条件の表の下の **policy ごとの表**の列：policy、n、降板の年、最後で決着、平均視聴率、5年続投、1年の最長秒、**ケチ進行の年**（`cutYearRate`）、**潤沢な年**（`richYearRate`）、打ち切り（太字の2つを T-117 で足した）
     - **参考の表**から `cutYearRate`・`richYearRate` を外した（I6・I7 になったので、不変条件の表と policy ごとの表に出る）。前借りの行は「前借りした年（目安 5% 以下）」（`borrowYearRate`。D-025。参考なので最後の行の数に入れない）。他局の4つ（`rivalTopMean`「他局トップの平均（年ごとの平均）」、`rivalTopSd`「他局トップの平均の年ごとのばらつき（標準偏差）」、`rivalTopMin`「他局トップの平均の最小」、`rivalTopMax`「他局トップの平均の最大」）を足した。上の「測り方の決まり」の参考の例の `cutYearRate` は、T-117 からは参考ではなく I6
+- **出力と引数の細部（T-112・T-117。T-119 で足した。宿題 H-017 の (2)）**：
+    - 引数：`--n N`（policy ごとの人数。既定は 4000＝`RECOMMENDED_N`）、`--quick`（300人で形だけ見る）、`--only I1,I3`（出す不変条件を絞る。測るのは全部で、最後の行も全部で数える）、`--workers N`（並べて回すスレッドの数。既定は CPU の数で 4 まで、1 なら並べない。**結果はスレッドの数によらず同じ**）。調整の途中は `--n 1000`、報告と qa の確かめは既定の 4000人（`docs/backlog.md` の T-113〜T-115 の完了条件5）
+    - 出す順：見出しの行（policy ごとの人数と秒数）→ 人数が 4000人 未満なら「率は当てにならない」の注意の行 → 不変条件の表（I1〜I7）→ policy ごとの表（上の列）→ 参考の表（`balanced`・`popular` の2列。前借りした年・目標に届いた年・他局トップに勝った年・他局の4つ・最終評価 S/A/B/C/D・スポンサーの好調・不祥事・急な話が来た年・呼んだ年・1年あたりの降板の回数・打診が断られた割合・演出の前の残りの平均・在任年数の平均・1年目の平均視聴率・1年の秒数の平均）→ `未測定の理由:`・`不合格の理由:` の行（あれば）→ `結果:` の行
+    - 不変条件の目標の数は `tools/sim.mjs` の `GOALS` に置き、`tests/engine/sim-goals.test.mjs` が企画書12節の表の数と照らす（上の「測り方の決まり」の宿題 H-003 の (3) のやり方）
 
 ## 10. 変えるとき
 
