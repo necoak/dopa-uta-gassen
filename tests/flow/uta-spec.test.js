@@ -1,0 +1,1172 @@
+'use strict';
+// 企画書 0.2 から書いたテスト（持ち主：qa。T-111。docs/backlog.md「T-111 の完了条件」2）。ドパ歌のもの。
+//
+// ここは `docs/game-design.md`（0.2）と、そこが引く決定（D-010〜D-016・D-021）の文章だけから期待値を書く。
+// 実装（src/engine/）の中身には合わせない。数字は企画書から写す（config から読まない。config と企画書が食い違ったら、ここが落ちて知らせる）。
+// config や state の中身を読むのは、企画書に数がない（Q3・Q6・Q7 で M1 が決めるもの）ところと、テストの足場（目標を低くして長く続ける）だけで、そこに注を付けた。
+// 画面に出す言葉と phase・操作・イベントの名前は docs/api.md のキー（企画書の言葉と対応する）。
+// テスト名の先頭は企画書の節（「2節」「D-015」など）。
+// 乱数はテスト側のシード付き。エンジンは Dopa.uta（なければ Dopa.engine）。
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const D = require('./uta-driver.js');
+
+const { Dopa, E } = D.load();
+
+// ---------------------------------------------------------------------------
+// 企画書から写した数字と言葉
+// ---------------------------------------------------------------------------
+const PER_TEAM = 6; // 13節：各組6組
+const CAST = PER_TEAM * 2;
+const MAX_SPONSORS = 2; // 2節：スポンサー営業は2社まで
+const TEAM_LABELS = ['朱組', '銀組']; // D-003
+const GENRES = ['enka', 'kayo', 'y90', 'y00', 'y10', 'y20', 'now']; // 3節のジャンル7つ（docs/api.md 3節のキー）
+const SCHEDULED = D.SCHEDULED; // 2節「1年の流れ」の順：予算会議・企画会議・スポンサー営業・歌手の打診・演出の発注・出場歌手の発表・曲順の発表・本番
+const RANK_ORDER = ['D', 'C', 'B', 'A', 'S']; // 6節：最終評価 S〜D（右ほどよい）
+const rankIdx = (r) => RANK_ORDER.indexOf(r);
+const DEC24 = D.dayIndexOf(12, 24);
+const DEC25 = D.dayIndexOf(12, 25);
+const DEC30 = D.dayIndexOf(12, 30);
+const DEC31 = D.dayIndexOf(12, 31);
+
+// 通し番号 → { month, dayOfMonth }
+function dateOf(day) {
+  let d = day;
+  for (let m = 4; m <= 12; m += 1) {
+    if (d < D.MONTH_DAYS[m]) return { month: m, dayOfMonth: d + 1 };
+    d -= D.MONTH_DAYS[m];
+  }
+  throw new Error('日付の外 ' + day);
+}
+const monthEnds = (() => {
+  const out = [];
+  let n = 0;
+  for (let m = 4; m <= 12; m += 1) { n += D.MONTH_DAYS[m]; out.push(n - 1); }
+  return out;
+})();
+
+// ---------------------------------------------------------------------------
+// 道具
+// ---------------------------------------------------------------------------
+const first = (state, actions) => actions[0];
+
+// いちばん先へ進める操作（actions の先頭）だけで、phase が目的に着くまで進める。降板は shrink（先頭）で済ませる
+function reach(state, phase, chooser) {
+  let s = state;
+  for (let n = 0; s.phase !== phase; n += 1) {
+    if (n > 20000) throw new Error(`${phase} に着かない（今 ${s.phase}）`);
+    const acts = E.actions(s);
+    if (!acts.length) throw new Error(`操作がなくなった（${s.phase}）で ${phase} に着かない`);
+    const a = (chooser || first)(s, acts);
+    const r = E.apply(s, a);
+    assert.ok(!r.events.some((e) => e.type === 'rejected'), `reach：${a.type} が断られた（${s.phase}）`);
+    s = r.state;
+  }
+  return s;
+}
+
+const isRejected = (r) => r.events.length === 1 && r.events[0].type === 'rejected';
+const types = (acts) => Array.from(acts, (a) => a.type);
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const rowOf = (view, id) => view.offer.rows.find((r) => r.singerId === id);
+
+// 降板は代役を立てる（立てられなければ詰める）。出場者を12組に保つ
+function substituteFirst(state, acts) {
+  if (state.phase === 'trouble') return acts.find((a) => a.type === 'substitute') || acts[0];
+  return acts[0];
+}
+
+// 歌手を1人、ギャラの提示 fee で打診する
+function offerTo(state, singerId, fee) {
+  return E.apply(state, { type: 'offer', singerId, fee });
+}
+const answerOf = (r) => r.events.find((e) => e.type === 'offered').answer;
+
+// 打診の画面で、そろうまで1人ずつ打診する（高い提示。ギャラの高い順）。そろったらそこで止める
+function castOneByOne(state, fee, onEach) {
+  let s = state;
+  for (let n = 0; n < 500; n += 1) {
+    const acts = E.actions(s);
+    if (acts.some((a) => a.type === 'proceed')) return s;
+    const cand = acts.filter((a) => a.type === 'offer' && a.fee === fee);
+    if (!cand.length) throw new Error('打診できる歌手がいなくなった');
+    const v = E.view(s);
+    const fee2 = (id) => v.singers.find((x) => x.id === id).fee;
+    cand.sort((x, y) => fee2(y.singerId) - fee2(x.singerId));
+    const r = E.apply(s, cand[0]);
+    assert.ok(!isRejected(r), '打診が断られた');
+    if (onEach) onEach(r, s);
+    s = r.state;
+  }
+  throw new Error('そろわない');
+}
+
+// ---------------------------------------------------------------------------
+// 多数回の通しプレイから、年ごとの記録を集める（読み取りだけ。何を見るかは各テストが決める）
+// ---------------------------------------------------------------------------
+function collect(seeds, opts) {
+  const o = opts || {};
+  const Eng = o.engine || E;
+  const runs = [];
+  for (const seed of seeds) {
+    const run = { seed, years: [], ending: null, endView: null };
+    let Y = null;
+    let cast = new Set();
+    let contracted = new Set();
+    let offerClosed = false;
+    const newYear = (n) => {
+      Y = {
+        year: n, opened: [], advances: [], troubles: [], guests: [], news: [], lightBeforeOfferClosed: 0, performed: [], showEnded: null,
+        judged: null, result: null, resultActions: null, cutEntered: 0, offered: [], shrinkBeforeAnnounce: 0, announceTeams: null, cutLeaveLeft: [],
+        targetAtYear: null,
+      };
+      run.years.push(Y);
+      cast = new Set();
+      contracted = new Set();
+      offerClosed = false;
+    };
+    newYear(1);
+    const playOut = D.playOne(Eng, {
+      seed,
+      yearCap: o.yearCap,
+      weights: o.weights,
+      chooser: o.chooser,
+      onStep({ before, action, result }) {
+        const after = result.state;
+        for (const e of result.events) {
+          if (e.type === 'advanced') Y.advances.push({ from: e.from, to: e.to, period: e.period, phaseAfter: after.phase });
+          else if (e.type === 'eventOpened') {
+            Y.opened.push({ key: e.key, day: e.day, random: !!e.random });
+            if (e.key === 'cut') Y.cutEntered += 1;
+            if (e.key === 'trouble') {
+              const v = Eng.view(after);
+              const castV = v.singers.filter((x) => x.cast);
+              const t = v.trouble;
+              Y.troubles.push({ day: e.day, singerId: e.detail.singerId, kind: e.detail.kind, team: e.detail.team, wasCast: cast.has(e.detail.singerId), offerClosed, castStab: castV.map((x) => x.stability), stab: (v.singers.find((x) => x.id === e.detail.singerId) || {}).stability, view: t });
+            }
+            if (e.key === 'guest') {
+              const v = Eng.view(after);
+              Y.guests.push({ day: e.day, cost: v.guest.cost, left: v.budget.left, canInvite: v.guest.canInvite });
+            }
+            if (e.key === 'news') {
+              const v = Eng.view(after);
+              Y.news.push({ day: e.day, kind: v.news.kind, delta: v.news.delta, sponsorId: v.news.sponsorId, contracted: Array.from(contracted), canSearch: v.news.canSearch });
+            }
+          } else if (e.type === 'selected' && e.what === 'sponsor') {
+            if (contracted.has(e.value)) contracted.delete(e.value); else contracted.add(e.value);
+          } else if (e.type === 'sponsorSearched' && e.found) contracted.add(e.sponsorId);
+          else if (e.type === 'offered') {
+            Y.offered.push({ singerId: e.singerId, answer: e.answer, fee: e.fee });
+            if (e.answer === 'accept') cast.add(e.singerId);
+          } else if (e.type === 'troubleResolved') {
+            cast.delete(e.singerId);
+            if (e.subId) cast.add(e.subId);
+            if (e.choice === 'shrink' && !Y.opened.some((x) => x.key === 'announce')) Y.shrinkBeforeAnnounce += 1;
+          } else if (e.type === 'cutDone' && e.kind === 'singer') {
+            // ケチ進行の「歌手を安い歌手に替える」：id は 'singer:替える歌手:替わる歌手'（docs/api.md 4.4節のとおり id はエンジンが付ける文字列。ここだけ形を読む）
+            const parts = String(e.id).split(':');
+            if (parts.length === 3) { cast.delete(parts[1]); cast.add(parts[2]); }
+          } else if (e.type === 'eventClosed' && e.key === 'offer') offerClosed = true;
+          else if (e.type === 'fed') {
+            for (const it of e.items) if (it.kind === 'trouble' && !offerClosed) Y.lightBeforeOfferClosed += 1;
+          } else if (e.type === 'performed') Y.performed.push({ singerId: e.singerId, team: e.team, grade: e.grade });
+          else if (e.type === 'showEnded') Y.showEnded = e;
+          else if (e.type === 'yearJudged') Y.judged = e;
+          else if (e.type === 'gameOver') run.gameOver = e;
+        }
+        if (before.phase === 'cut' && after.phase !== 'cut') Y.cutLeaveLeft.push(Eng.view(after).budget.left);
+        if (after.phase === 'announce' && before.phase !== 'announce') Y.announceTeams = Eng.view(after).announce.teams;
+        if (after.phase === 'result' && before.phase !== 'result') {
+          Y.result = Eng.view(after).result;
+          Y.resultActions = types(Eng.actions(after));
+          Y.targetAtYear = Eng.view(after).target;
+        }
+        if (action.type === 'nextYear') newYear(after.year);
+      },
+    });
+    run.ending = playOut.state;
+    run.chosen = playOut.chosen;
+    run.endView = Eng.view(playOut.state).ending;
+    runs.push(run);
+  }
+  return runs;
+}
+
+// 通常の config の通しプレイ（ランダムな操作。重みは uta-driver.js のとおり）。いくつかのテストが使い回す
+let normalRuns = null;
+function getNormalRuns() {
+  if (!normalRuns) normalRuns = collect(Array.from({ length: 220 }, (_, i) => 31000 + i));
+  return normalRuns;
+}
+
+// 長く続けた通しプレイ。1年目の目標を低くする（足場。企画書の数値ではない）。勇退は年の上限（12年）を超えてから選ぶ（それまでは選ばない）
+let longRuns = null;
+function getLongRuns() {
+  if (!longRuns) {
+    const { Dopa: LD, E: LE } = D.load();
+    LD.config.producer.targetStart = 10; // 平均視聴率が目標を下回らず、更迭されずに続く足場
+    longRuns = collect(Array.from({ length: 24 }, (_, i) => 41000 + i), { engine: LE, yearCap: 12, weights: { retire: 0 } });
+  }
+  return longRuns;
+}
+
+// ---------------------------------------------------------------------------
+// 2節 1年の流れ・時間の進み方（D-014）
+// ---------------------------------------------------------------------------
+
+test('2節 1年の流れ：予定のイベントは毎年、予算会議→企画会議→スポンサー営業→歌手の打診→演出の発注→出場歌手の発表→曲順の発表→本番の順に1回ずつ開き、そのあとが結果', () => {
+  const runs = getNormalRuns();
+  let years = 0;
+  for (const run of runs) {
+    for (const Y of run.years) {
+      if (!Y.result) continue; // 結果まで行った年だけ
+      years += 1;
+      const sched = Y.opened.filter((x) => SCHEDULED.includes(x.key) && !x.random);
+      assert.deepEqual(sched.map((x) => x.key), SCHEDULED, `seed ${run.seed}・${Y.year}年目：予定のイベントの順`);
+      // 日付は企画書2節の表の時期：予算会議は4月上旬、企画会議は5月、スポンサー営業は6月、歌手の打診は9月、演出の発注は10月、出場歌手の発表は11月下旬、曲順の発表は12月下旬、本番は大晦日
+      const dates = Object.fromEntries(sched.map((x) => [x.key, dateOf(x.day)]));
+      assert.equal(dates.budget.month, 4);
+      assert.ok(dates.budget.dayOfMonth <= 10, `予算会議は4月上旬（${dates.budget.dayOfMonth}日）`);
+      assert.equal(dates.plan.month, 5);
+      assert.equal(dates.sponsor.month, 6);
+      assert.equal(dates.offer.month, 9);
+      assert.equal(dates.stage.month, 10);
+      assert.equal(dates.announce.month, 11);
+      assert.ok(dates.announce.dayOfMonth >= 20, `出場歌手の発表は11月下旬（${dates.announce.dayOfMonth}日。20日は中旬との境目なので含める）`);
+      assert.equal(dates.order.month, 12);
+      assert.ok(dates.order.dayOfMonth >= 21 && dates.order.dayOfMonth <= 24, `曲順の発表は12月下旬で、最終週（25日〜）の前（${dates.order.dayOfMonth}日）`);
+      assert.deepEqual(dates.show, { month: 12, dayOfMonth: 31 }, '本番は大晦日');
+      assert.ok(Y.result && Y.judged, '本番のあとに結果（1月1日）');
+    }
+  }
+  assert.ok(years >= 400, `見た年が ${years}`);
+});
+
+test('2節 1年の流れ：4月1日の年の進行から始まり、本番（perform）のあとが結果、結果から次の年の4月1日へ戻る', () => {
+  const s0 = E.create({ seed: 8 });
+  assert.equal(s0.phase, 'year');
+  const v0 = E.view(s0);
+  assert.equal(v0.date.label, '4月1日');
+  assert.equal(v0.year, 1);
+  assert.equal(v0.budget.decided, false, '予算会議の前は予算が決まっていない');
+  // 本番まで進めて結果を見て、次の年へ
+  let s = reach(s0, 'show', substituteFirst);
+  assert.equal(E.view(s).date.label, '12月31日');
+  s = reach(s, 'result', substituteFirst);
+  assert.equal(s.phase, 'result');
+  const view = E.view(s);
+  if (view.result.verdict !== 'fired') {
+    const r = E.apply(s, { type: 'nextYear' });
+    assert.equal(r.state.phase, 'year');
+    assert.equal(E.view(r.state).date.label, '4月1日');
+    assert.equal(E.view(r.state).year, 2);
+    assert.equal(E.view(r.state).feed.length, 0, '次の年の履歴は空から');
+  }
+});
+
+test('D-014 時間の進み方：4月〜出場歌手の発表までは月ごと、発表〜12月24日は週ごと、12月25日〜31日は日ごと（月ごと→週ごと→日ごとの順で戻らない）', () => {
+  const runs = getNormalRuns();
+  let steps = 0;
+  const seen = { month: 0, week: 0, day: 0 };
+  for (const run of runs) {
+    for (const Y of run.years) {
+      const ann = Y.opened.find((x) => x.key === 'announce');
+      if (!ann) continue;
+      const order = [];
+      for (const st of Y.advances) {
+        steps += 1;
+        seen[st.period] += 1;
+        if (order[order.length - 1] !== st.period) order.push(st.period);
+        const len = st.to - st.from;
+        assert.ok(len >= 1, `歩みが1日未満 ${JSON.stringify(st)}`);
+        if (st.period === 'month') {
+          assert.ok(st.from < ann.day && st.to <= ann.day, `月ごとの歩みが出場歌手の発表を越えた ${JSON.stringify(st)}（発表 ${ann.day}）`);
+          // 月ごと：その月の終わりまで進む。途中で止まるのはイベントが開いたとき
+          assert.ok(monthEnds.includes(st.to) || st.phaseAfter !== 'year', `月ごとの歩みが月末でもイベントでもないところで止まった ${JSON.stringify(st)}`);
+        } else if (st.period === 'week') {
+          assert.ok(st.from >= ann.day, `週ごとが発表より前から始まった ${JSON.stringify(st)}`);
+          assert.ok(st.to <= DEC24, `週ごとの歩みが12月24日を越えた ${JSON.stringify(st)}`);
+          assert.ok(len <= 7, `週ごとの歩みが7日より長い ${JSON.stringify(st)}`);
+        } else if (st.period === 'day') {
+          assert.equal(len, 1, `日ごとの歩みが1日でない ${JSON.stringify(st)}`);
+          assert.ok(st.to >= DEC25 && st.to <= DEC31, `日ごとは12月25日〜31日 ${JSON.stringify(st)}`);
+        } else assert.fail('知らない進み方 ' + st.period);
+        // 逆から：発表より前に終わる歩みは月ごと、12月25日以降に着く歩みは日ごと
+        if (st.to <= ann.day) assert.equal(st.period, 'month');
+        if (st.to >= DEC25) assert.equal(st.period, 'day');
+        if (st.from >= ann.day && st.to <= DEC24) assert.equal(st.period, 'week');
+      }
+      assert.deepEqual(order, ['month', 'week', 'day'], `進み方の並び ${order}`);
+    }
+  }
+  assert.ok(steps > 3000 && seen.month > 500 && seen.week > 500 && seen.day > 500, `歩み ${steps}：${JSON.stringify(seen)}`);
+});
+
+test('2節 履歴：新しいものから流れ、月の見出しが入り、予算が動いた行には増減が付く', () => {
+  let checkedMoney = 0;
+  let checkedMonth = 0;
+  for (let seed = 1; seed <= 12; seed += 1) {
+    let s = E.create({ seed });
+    for (let n = 0; n < 4000 && s.phase !== 'show'; n += 1) {
+      const acts = E.actions(s);
+      s = E.apply(s, substituteFirst(s, acts)).state;
+      if (n % 15 !== 0) continue;
+      const feed = E.view(s).feed;
+      // 月の見出しごとの塊の中は新しい順（日付が減っていく）。見出しは塊の先頭
+      let prev = Infinity;
+      for (const it of feed) {
+        if (it.kind === 'month') { prev = Infinity; checkedMonth += 1; continue; }
+        assert.ok(it.day <= prev, `seed ${seed}：履歴が新しい順でない（${it.day} の次に ${prev}）`);
+        prev = it.day;
+        if (it.kind === 'money') { assert.equal(typeof it.delta, 'number', '予算が動いた行に増減がない'); assert.ok(it.delta !== 0); checkedMoney += 1; }
+      }
+      if (feed.length) assert.equal(feed[0].kind, 'month', '先頭は月の見出し');
+    }
+  }
+  assert.ok(checkedMonth > 30, `月の見出し ${checkedMonth}`);
+  assert.ok(checkedMoney > 5, `お金の行 ${checkedMoney}`);
+});
+
+// ---------------------------------------------------------------------------
+// 2節 予算会議・スポンサー・企画
+// ---------------------------------------------------------------------------
+
+test('2節 予算会議：スロットは1年に1回で、回すと今年の予算が決まる（回す前は決まっていない）', () => {
+  let s = reach(E.create({ seed: 4 }), 'budget');
+  assert.deepEqual(types(E.actions(s)), ['spinBudget']);
+  assert.equal(E.view(s).budget.decided, false);
+  const r = E.apply(s, { type: 'spinBudget' });
+  const spun = r.events.find((e) => e.type === 'budgetSpun');
+  assert.ok(spun && spun.amount > 0, '予算のスロットで今年の額が出る');
+  s = r.state;
+  assert.equal(E.view(s).budgetMeeting.spun, true);
+  assert.equal(E.view(s).budgetMeeting.amount, spun.amount);
+  assert.ok(isRejected(E.apply(s, { type: 'spinBudget' })), '1年に1回しか回せない');
+  assert.deepEqual(types(E.actions(s)), ['proceed']);
+  s = E.apply(s, { type: 'proceed' }).state;
+  assert.equal(E.view(s).budget.decided, true, '予算会議のあとは今年の予算が決まっている');
+  assert.ok(E.view(s).budget.total > 0);
+});
+
+test('2節 スポンサー営業：2社まで（3社目は選べない）。0社でも先へ進める', () => {
+  for (const seed of [1, 2, 3, 4, 5, 6]) {
+    let s = reach(E.create({ seed }), 'sponsor');
+    const v = E.view(s).sponsor;
+    assert.equal(v.max, MAX_SPONSORS);
+    assert.ok(v.options.length >= 3, '3社目を試すだけの候補がある');
+    // 0社で進める
+    assert.ok(E.actions(s).some((a) => a.type === 'proceed'), '0社でも進める');
+    const ids = v.options.map((o) => o.id);
+    s = E.apply(s, { type: 'toggleSponsor', sponsor: ids[0] }).state;
+    s = E.apply(s, { type: 'toggleSponsor', sponsor: ids[1] }).state;
+    const v2 = E.view(s).sponsor;
+    assert.equal(v2.options.filter((o) => o.picked).length, 2);
+    for (const id of ids.slice(2)) {
+      assert.ok(!E.actions(s).some((a) => a.type === 'toggleSponsor' && a.sponsor === id), '3社目が actions に出ている');
+      const r = E.apply(s, { type: 'toggleSponsor', sponsor: id });
+      assert.ok(isRejected(r), '3社目が選べた');
+      assert.ok(same(r.state, s), '断られたのに state が変わった');
+    }
+    assert.equal(E.view(s).sponsor.options.filter((o) => o.picked).length, MAX_SPONSORS);
+    // 外せば別の社を選べる
+    s = E.apply(s, { type: 'toggleSponsor', sponsor: ids[0] }).state;
+    s = E.apply(s, { type: 'toggleSponsor', sponsor: ids[2] }).state;
+    assert.equal(E.view(s).sponsor.options.filter((o) => o.picked).length, MAX_SPONSORS);
+    // 契約した社の分だけ予算が増える（スポンサーの協賛）
+    const before = E.view(reach(E.create({ seed }), 'sponsor')).budget.total;
+    const done = E.apply(s, { type: 'proceed' }).state;
+    assert.ok(E.view(done).budget.total > before, `スポンサーで予算が増える（${before} → ${E.view(done).budget.total}）`);
+  }
+});
+
+test('2節 企画会議：テーマと司会の両方を選ぶまで先へ進めない（司会は大物ほどギャラが高い）', () => {
+  const s = reach(E.create({ seed: 9 }), 'plan');
+  assert.ok(!types(E.actions(s)).includes('proceed'), '何も選ばずに proceed が出ている');
+  assert.ok(isRejected(E.apply(s, { type: 'proceed' })));
+  const v = E.view(s).plan;
+  assert.ok(v.canProceed === false && v.blockers.length > 0, '進めない理由が言葉で出る');
+  let t = E.apply(s, { type: 'pickTheme', theme: v.themes[0].id }).state;
+  assert.ok(!types(E.actions(t)).includes('proceed'), 'テーマだけで進める');
+  const host = E.view(t).plan.hosts.find((h) => h.canPick);
+  t = E.apply(t, { type: 'pickHost', host: host.id }).state;
+  assert.ok(types(E.actions(t)).includes('proceed'));
+  // 大物ほどギャラが高い：高い司会ほどギャラが大きい（コストの並びが名前順でなく、最大と最小に差がある）
+  const costs = v.hosts.map((h) => h.cost);
+  assert.ok(Math.max(...costs) > Math.min(...costs));
+});
+
+// ---------------------------------------------------------------------------
+// 3節 歌手の打診とお断り（D-012）
+// ---------------------------------------------------------------------------
+
+test('3節 打診とお断り：断られた歌手は、その年はもう頼めない（次の年は頼める）。保留の歌手はもう一度頼める', () => {
+  let declined = 0;
+  let held = 0;
+  let nextYearChecked = 0;
+  for (let seed = 1; seed <= 40; seed += 1) {
+    const s0 = reach(E.create({ seed }), 'offer');
+    const v0 = E.view(s0);
+    // 勢いの高い歌手に相場より安い提示：断られやすい
+    const order = v0.singers.slice().sort((a, b) => b.buzz - a.buzz).map((x) => x.id);
+    let s = s0;
+    let declinedId = null;
+    for (const id of order) {
+      const r = offerTo(s, id, 'low');
+      assert.ok(!isRejected(r));
+      const ans = answerOf(r);
+      s = r.state;
+      if (ans === 'decline') {
+        declined += 1;
+        declinedId = id;
+        // その年はもう頼めない
+        assert.ok(!E.actions(s).some((a) => a.type === 'offer' && a.singerId === id), 'お断りの歌手が actions に出ている');
+        for (const fee of ['low', 'standard', 'high']) {
+          const bad = offerTo(s, id, fee);
+          assert.ok(isRejected(bad), `お断りの歌手に ${fee} で打診できた`);
+          assert.ok(same(bad.state, s));
+        }
+        assert.equal(rowOf(E.view(s), id).state, 'declined');
+        break;
+      }
+      if (ans === 'hold') {
+        held += 1;
+        // 保留：もう一度頼める
+        assert.ok(E.actions(s).some((a) => a.type === 'offer' && a.singerId === id), '保留の歌手に頼み直せない');
+        assert.ok(!isRejected(offerTo(s, id, 'high')), '保留の歌手に頼み直せなかった');
+        assert.equal(rowOf(E.view(s), id).state, 'held');
+        break;
+      }
+    }
+    if (declinedId && nextYearChecked < 12) {
+      // 次の年の打診では、また頼める（その年だけ）
+      let t = s;
+      let guard = 0;
+      while (t.phase !== 'result' && guard++ < 5000) t = E.apply(t, substituteFirst(t, E.actions(t))).state;
+      if (t.phase === 'result' && E.view(t).result.verdict !== 'fired') {
+        t = E.apply(t, { type: 'nextYear' }).state;
+        t = reach(t, 'offer', substituteFirst);
+        const row = rowOf(E.view(t), declinedId);
+        if (row) {
+          assert.ok(row.state === 'free' || row.state === 'cast', `次の年に ${declinedId} が ${row.state}`);
+          assert.ok(row.state !== 'declined', '次の年も断られたままになっている');
+          nextYearChecked += 1;
+        }
+      }
+    }
+  }
+  assert.ok(declined >= 20 && held >= 5, `お断り ${declined}、保留 ${held}`);
+  assert.ok(nextYearChecked >= 5, `次の年を見られた ${nextYearChecked}`);
+});
+
+test('3節 打診とお断り：断られる確率の目安が打診の前に出る（安く頼むほど・勢いがあるほど断られやすい。上乗せするほど受けやすい）', () => {
+  let strictLowHigh = 0;
+  let pairs = 0;
+  const xs = [];
+  const ys = [];
+  for (let seed = 1; seed <= 40; seed += 1) {
+    const v = E.view(reach(E.create({ seed }), 'offer'));
+    for (const row of v.offer.rows) {
+      const lo = row.refusal.low.p;
+      const st = row.refusal.standard.p;
+      const hi = row.refusal.high.p;
+      for (const p of [lo, st, hi]) assert.ok(p >= 0 && p <= 1, `確率 ${p}`);
+      assert.ok(lo >= st && st >= hi, `相場より安く ${lo}・相場どおり ${st}・上乗せ ${hi} の順に断られやすい`);
+      if (lo > hi) strictLowHigh += 1;
+      pairs += 1;
+      assert.ok(/%/.test(row.refusal.standard.pLabel), '確率の目安が言葉（%）で出る');
+      assert.ok(row.refusal.standard.reasons.length >= 1, '理由が付く');
+      // 上乗せは提示額が大きい
+      assert.ok(row.refusal.high.amount >= row.refusal.standard.amount && row.refusal.standard.amount >= row.refusal.low.amount);
+      xs.push(v.singers.find((x) => x.id === row.singerId).buzz);
+      ys.push(st);
+    }
+  }
+  assert.ok(strictLowHigh / pairs > 0.9, '提示で確率が動く');
+  // 勢い（話題性）と確率の相関は正
+  const mean = (a) => a.reduce((p, c) => p + c, 0) / a.length;
+  const mx = mean(xs);
+  const my = mean(ys);
+  let sxy = 0;
+  let sxx = 0;
+  let syy = 0;
+  for (let i = 0; i < xs.length; i += 1) { sxy += (xs[i] - mx) * (ys[i] - my); sxx += (xs[i] - mx) ** 2; syy += (ys[i] - my) ** 2; }
+  const corr = sxy / Math.sqrt(sxx * syy);
+  assert.ok(corr > 0.3, `勢いと断られる確率の相関 ${corr}`);
+});
+
+test('3節 打診とお断り：すでに出る歌手に不仲の相手がいると断られやすくなり、仲よしがいると受けやすくなる（相性）', () => {
+  let dislike = { up: 0, same: 0, down: 0 };
+  let like = { up: 0, same: 0, down: 0 };
+  for (let seed = 1; seed <= 60; seed += 1) {
+    const s0 = reach(E.create({ seed }), 'offer');
+    const v0 = E.view(s0);
+    for (const x of v0.singers) {
+      for (const rel of x.relations) {
+        const y = rel.singerId;
+        if (!rowOf(v0, x.id) || !rowOf(v0, y)) continue;
+        const p0 = rowOf(v0, x.id).refusal.standard.p;
+        // y を高い提示で打診して、出ることが決まった（承諾）あとの x の確率
+        const r = offerTo(s0, y, 'high');
+        if (answerOf(r) !== 'accept') continue;
+        const row = rowOf(E.view(r.state), x.id);
+        if (!row || row.state === 'cast') continue;
+        const p1 = row.refusal.standard.p;
+        const bucket = rel.kind === 'dislike' ? dislike : like;
+        if (p1 > p0 + 1e-9) bucket.up += 1; else if (p1 < p0 - 1e-9) bucket.down += 1; else bucket.same += 1;
+      }
+    }
+  }
+  assert.ok(dislike.up + dislike.same + dislike.down >= 30 && like.up + like.same + like.down >= 30, `見た組 不仲 ${JSON.stringify(dislike)}、仲よし ${JSON.stringify(like)}`);
+  assert.equal(dislike.down, 0, `不仲の相手が出るのに、確率が下がった ${JSON.stringify(dislike)}`);
+  assert.ok(dislike.up > dislike.same, `不仲で確率が上がる ${JSON.stringify(dislike)}`);
+  assert.equal(like.up, 0, `仲よしの相手が出るのに、確率が上がった ${JSON.stringify(like)}`);
+  assert.ok(like.down > like.same, `仲よしで確率が下がる ${JSON.stringify(like)}`);
+});
+
+test('3節 打診：出場者は各組6組、合計12組そろうまで先へ進めない。おまかせは1回の操作で12組そろえる', () => {
+  for (let seed = 1; seed <= 12; seed += 1) {
+    let s = reach(E.create({ seed }), 'offer');
+    assert.equal(E.view(s).offer.need, CAST);
+    assert.ok(!types(E.actions(s)).includes('proceed'));
+    assert.ok(isRejected(E.apply(s, { type: 'proceed' })));
+    let accepted = 0;
+    s = castOneByOne(s, 'high', (r) => { if (answerOf(r) === 'accept') accepted += 1; });
+    assert.equal(accepted, CAST, `承諾が ${accepted}`);
+    assert.equal(E.view(s).offer.count, CAST);
+    assert.equal(E.view(s).singers.filter((x) => x.cast).length, CAST);
+    assert.ok(types(E.actions(s)).includes('proceed'));
+  }
+  let withinBudget = 0;
+  for (let seed = 1; seed <= 30; seed += 1) {
+    const s = reach(E.create({ seed }), 'offer');
+    const r = E.apply(s, { type: 'autoOffer' });
+    assert.ok(!isRejected(r));
+    assert.equal(E.view(r.state).offer.count, CAST, '1回のおまかせでそろわない');
+    assert.ok(types(E.actions(r.state)).includes('proceed'));
+    if (E.view(r.state).budget.left >= 0) withinBudget += 1;
+  }
+  assert.ok(withinBudget >= 15, `おまかせで予算の中に収まった ${withinBudget}/30（予算の中で残りの枠を埋められる、が企画書3節）`);
+});
+
+test('3節 打診：予算を超えても打診はできる。そのあとはケチ進行になる（2節）', () => {
+  let overCases = 0;
+  for (let seed = 1; seed <= 40; seed += 1) {
+    let s = reach(E.create({ seed }), 'offer');
+    let sawOver = false;
+    s = castOneByOne(s, 'high', (r) => {
+      const left = E.view(r.state).budget.left;
+      // 予算を超える打診（打診のあとに残りが0を割る）が断られずに通る
+      if (left < 0) sawOver = true;
+      assert.ok(!isRejected(r));
+    });
+    if (!sawOver) continue;
+    overCases += 1;
+    assert.ok(E.view(s).budget.left < 0);
+    assert.ok(types(E.actions(s)).includes('proceed'), '予算を超えていても打診を閉じられる');
+    const closed = E.apply(s, { type: 'proceed' });
+    assert.equal(closed.state.phase, 'cut', '予算を超えたのでケチ進行になる');
+  }
+  assert.ok(overCases >= 10, `予算を超えた例 ${overCases}/40`);
+});
+
+// ---------------------------------------------------------------------------
+// 2節 ケチ進行
+// ---------------------------------------------------------------------------
+
+test('2節 ケチ進行：予算の残りが0以上に戻るまで先へ進めない（proceed が出ず、断られる）。削り方は必ず1つはあり、削ると残りが増える', () => {
+  let cases = 0;
+  let sawProceedAtEnd = 0;
+  for (let seed = 1; seed <= 40; seed += 1) {
+    let s = castOneByOne(reach(E.create({ seed }), 'offer'), 'high');
+    s = E.apply(s, { type: 'proceed' }).state;
+    if (s.phase !== 'cut') continue;
+    cases += 1;
+    let guard = 0;
+    for (;;) {
+      const v = E.view(s);
+      assert.equal(s.phase, 'cut');
+      if (v.budget.left >= 0) {
+        assert.ok(types(E.actions(s)).includes('proceed'), '0以上に戻ったのに proceed が出ない');
+        assert.equal(v.cut.canProceed, true);
+        const out = E.apply(s, { type: 'proceed' });
+        assert.equal(out.state.phase, 'year', 'ケチ進行のあとは元の年の進行へ');
+        assert.ok(E.view(out.state).budget.left >= 0);
+        sawProceedAtEnd += 1;
+        break;
+      }
+      assert.equal(v.cut.canProceed, false);
+      assert.ok(!types(E.actions(s)).includes('proceed'), '0を割っているのに proceed が出ている');
+      const bad = E.apply(s, { type: 'proceed' });
+      assert.ok(isRejected(bad), '0を割っているのに先へ進めた');
+      assert.ok(same(bad.state, s));
+      const cuts = E.actions(s).filter((a) => a.type === 'cut');
+      assert.ok(cuts.length >= 1, '削り方が1つもない（詰まる）');
+      // 削り方は view に並ぶ（失うものが言葉で出る）
+      assert.ok(v.cut.options.length >= 1 && v.cut.options.every((o) => o.label && o.loss !== undefined));
+      const r = E.apply(s, cuts[0]);
+      assert.ok(!isRejected(r));
+      const gain = r.events.find((e) => e.type === 'cutDone');
+      assert.ok(gain && gain.left > v.budget.left, `削ると残りが増える（${v.budget.left} → ${gain && gain.left}）`);
+      s = r.state;
+      assert.ok(++guard < 40, '削り続けても抜けられない');
+    }
+  }
+  assert.ok(cases >= 10 && sawProceedAtEnd === cases, `ケチ進行の例 ${cases}`);
+});
+
+test('2節 ケチ進行：予算が0を割ったら、どのイベントのあとでも年の進行には戻れない（年の進行の残りは常に0以上）', () => {
+  const runs = getNormalRuns();
+  let entered = 0;
+  for (const run of runs) for (const Y of run.years) { entered += Y.cutEntered; for (const left of Y.cutLeaveLeft) assert.ok(left >= -1e-9, `seed ${run.seed}：ケチ進行を抜けたときの残り ${left}`); }
+  assert.ok(entered >= 30, `ケチ進行に入った ${entered}`);
+});
+
+// ---------------------------------------------------------------------------
+// D-013 トラブル
+// ---------------------------------------------------------------------------
+
+test('D-013 トラブル：歌手のトラブル（軽いものも重いものも）は、出場が決まったあと（打診を閉じたあと）にだけ起き、出場が決まった歌手に起きる。本番の前日までありうる', () => {
+  const runs = getNormalRuns();
+  let heavy = 0;
+  let beforeAnnounce = 0;
+  let lastWeek = 0;
+  let wasNotCast = 0;
+  for (const run of runs) {
+    for (const Y of run.years) {
+      assert.equal(Y.lightBeforeOfferClosed, 0, `seed ${run.seed}：打診を閉じる前にトラブルの履歴が流れた`);
+      const annDay = (Y.opened.find((x) => x.key === 'announce') || {}).day;
+      for (const t of Y.troubles) {
+        heavy += 1;
+        assert.ok(t.offerClosed, `seed ${run.seed}・${Y.year}年目：打診を閉じる前に降板が起きた（day ${t.day}）`);
+        if (!t.wasCast) wasNotCast += 1;
+        assert.ok(t.day <= DEC30, `本番の前日（12月30日）より後に降板（day ${t.day}）`);
+        assert.equal(t.view.singerId, t.singerId);
+        if (annDay !== undefined && t.day < annDay) { beforeAnnounce += 1; assert.equal(t.team, null, '組み分けの前の降板に組がある'); }
+        if (t.day >= DEC25) lastWeek += 1;
+      }
+    }
+  }
+  assert.equal(wasNotCast, 0, '出場が決まっていない歌手の降板');
+  assert.ok(heavy >= 100, `降板 ${heavy}`);
+  assert.ok(beforeAnnounce >= 10, `出場歌手の発表より前の降板 ${beforeAnnounce}`);
+  assert.ok(lastWeek >= 3, `12月最終週の降板 ${lastWeek}（本番の前日もありうる）`);
+});
+
+test('2節 勝手に起きるもの：安定度が低い歌手ほど降板しやすい（降板した歌手の安定度の平均は、出場者の平均より低い）', () => {
+  const runs = getNormalRuns();
+  let sumT = 0;
+  let nT = 0;
+  let sumC = 0;
+  let nC = 0;
+  for (const run of runs) {
+    for (const Y of run.years) {
+      for (const t of Y.troubles) {
+        if (typeof t.stab !== 'number') continue;
+        sumT += t.stab;
+        nT += 1;
+        for (const v of t.castStab) { sumC += v; nC += 1; }
+      }
+    }
+  }
+  assert.ok(nT >= 100);
+  assert.ok(sumT / nT < sumC / nC - 2, `降板した歌手の安定度 ${(sumT / nT).toFixed(1)}、出場者の平均 ${(sumC / nC).toFixed(1)}`);
+});
+
+test('2節 降板の手当て：枠を詰めるか代役を立てるか選ぶ。代役は出場していない歌手で、詰めると出場者が1人減る', () => {
+  let subs = 0;
+  let shrinks = 0;
+  for (let seed = 1; seed <= 200 && subs + shrinks < 24; seed += 1) {
+    let s;
+    try { s = reach(E.create({ seed }), 'trouble', (st, acts) => (st.phase === 'offer' ? acts.find((a) => a.type === 'autoOffer') || acts[0] : acts[0])); } catch (e) { continue; } // 降板が起きずに終わる遊びもある
+    const v = E.view(s);
+    const acts = E.actions(s);
+    assert.ok(types(acts).includes('shrink'), '枠を詰める操作がある');
+    assert.ok(!types(acts).includes('proceed'), '降板の画面は手当てを決めるまで進めない');
+    const castBefore = E.view(s).singers.filter((x) => x.cast).map((x) => x.id);
+    const sub = acts.find((a) => a.type === 'substitute');
+    if (seed % 2 === 0 && sub) {
+      const r = E.apply(s, sub);
+      subs += 1;
+      const castAfter = E.view(r.state).singers.filter((x) => x.cast).map((x) => x.id);
+      assert.ok(!castBefore.includes(sub.singerId), '代役はもう出ている歌手');
+      assert.ok(castAfter.includes(sub.singerId));
+      assert.ok(!castAfter.includes(v.trouble.singerId), '降板した歌手がまだ出場者にいる');
+      assert.equal(castAfter.length, castBefore.length, '代役を立てても人数が変わる');
+    } else {
+      const r = E.apply(s, { type: 'shrink' });
+      shrinks += 1;
+      const castAfter = E.view(r.state).singers.filter((x) => x.cast).map((x) => x.id);
+      assert.equal(castAfter.length, castBefore.length - 1, '枠を詰めても人数が減らない');
+      assert.ok(!castAfter.includes(v.trouble.singerId));
+    }
+  }
+  assert.ok(subs >= 5 && shrinks >= 5, `代役 ${subs}、詰める ${shrinks}`);
+});
+
+// ---------------------------------------------------------------------------
+// 2節 出場歌手の発表・13節
+// ---------------------------------------------------------------------------
+
+test('13節 出場歌手の発表：各組6組の組み分け（朱組・銀組）。降板で枠を詰めたときだけ減る。同じ歌手が両方の組に入らない', () => {
+  let exact = 0;
+  for (const run of getNormalRuns()) {
+    for (const Y of run.years) {
+      if (!Y.announceTeams) continue;
+      const shu = Array.from(Y.announceTeams.shu);
+      const gin = Array.from(Y.announceTeams.gin);
+      const total = shu.length + gin.length;
+      assert.equal(total, CAST - Y.shrinkBeforeAnnounce, `seed ${run.seed}：発表の人数 ${total}（発表の前に詰めたのは ${Y.shrinkBeforeAnnounce}）`);
+      assert.ok(shu.length <= PER_TEAM && gin.length <= PER_TEAM);
+      assert.ok(Math.abs(shu.length - gin.length) <= 1);
+      assert.equal(new Set(shu.concat(gin)).size, total, '同じ歌手が2回出ている');
+      if (Y.shrinkBeforeAnnounce === 0) { assert.equal(shu.length, PER_TEAM); assert.equal(gin.length, PER_TEAM); exact += 1; }
+    }
+  }
+  assert.ok(exact >= 300, `6組ずつで発表された年 ${exact}`);
+  // 代役を立てれば、いつも6組ずつ
+  for (let seed = 1; seed <= 25; seed += 1) {
+    const s = reach(E.create({ seed }), 'announce', substituteFirst);
+    const v = E.view(s);
+    assert.equal(v.announce.teams.shu.length, PER_TEAM);
+    assert.equal(v.announce.teams.gin.length, PER_TEAM);
+    assert.deepEqual(Array.from(v.teams, (t) => t.label), TEAM_LABELS);
+    // 入れ替えても各組の数は変わらない
+    const a = v.announce.teams.shu[0];
+    const b = v.announce.teams.gin[0];
+    const r = E.apply(s, { type: 'swapTeam', a, b });
+    assert.ok(!isRejected(r));
+    const v2 = E.view(r.state);
+    assert.equal(v2.announce.teams.shu.length, PER_TEAM);
+    assert.ok(v2.announce.teams.shu.includes(b) && v2.announce.teams.gin.includes(a));
+  }
+});
+
+test('2節 曲順の発表：出場者全員が1回ずつ並び、最後の2組がトリと大トリ', () => {
+  for (let seed = 1; seed <= 15; seed += 1) {
+    const s = reach(E.create({ seed }), 'order', substituteFirst);
+    const o = E.view(s).order;
+    assert.equal(o.slots.length, CAST);
+    assert.equal(new Set(o.slots.map((x) => x.singerId)).size, CAST);
+    assert.equal(o.ootoriIndex, CAST - 1, '大トリは最後');
+    assert.equal(o.toriIndex, CAST - 2, 'トリは最後の1つ前');
+    // 入れ替えると、その位置の歌手が入れ替わる
+    const a = o.slots[0].singerId;
+    const b = o.slots[5].singerId;
+    const r = E.apply(s, { type: 'swap', a: 0, b: 5 });
+    assert.ok(!isRejected(r));
+    const o2 = E.view(r.state).order;
+    assert.equal(o2.slots[0].singerId, b);
+    assert.equal(o2.slots[5].singerId, a);
+  }
+});
+
+// ---------------------------------------------------------------------------
+// 2節 勝手に起きるもの：スポンサーのニュースと急な話
+// ---------------------------------------------------------------------------
+
+test('2節 勝手に起きるもの：スポンサーのニュースは契約したスポンサーにだけ起き、好調は予算が増え、不祥事は減る。代わりの探しは1回だけ', () => {
+  let boom = 0;
+  let scandal = 0;
+  for (const run of getNormalRuns()) {
+    for (const Y of run.years) {
+      for (const n of Y.news) {
+        assert.ok(n.contracted.length >= 1, `seed ${run.seed}：スポンサーと契約していないのにニュース`);
+        assert.ok(n.contracted.includes(n.sponsorId), `契約していないスポンサーのニュース ${n.sponsorId}（契約 ${n.contracted}）`);
+        assert.ok(n.day > D.dayIndexOf(6, 1), '営業の前にニュース');
+        if (n.kind === 'boom') { boom += 1; assert.ok(n.delta > 0, '好調で予算が増えない'); }
+        else if (n.kind === 'scandal') { scandal += 1; assert.ok(n.delta < 0, '不祥事で予算が減らない'); }
+        else assert.fail('知らないニュース ' + n.kind);
+      }
+      assert.ok(Y.news.filter((n) => n.kind === 'boom').length <= 1 && Y.news.filter((n) => n.kind === 'scandal').length <= 1, '同じニュースが1年に2回');
+    }
+  }
+  assert.ok(boom >= 20 && scandal >= 20, `好調 ${boom}、不祥事 ${scandal}`);
+  // 代わりのスポンサー探しは1回だけ
+  let searched = 0;
+  for (let seed = 1; seed <= 400 && searched < 8; seed += 1) {
+    let s = E.create({ seed });
+    let guard = 0;
+    let found = null;
+    const sponsorPick = (st, acts) => {
+      if (st.phase === 'sponsor') return acts.find((a) => a.type === 'toggleSponsor') || acts[0];
+      if (st.phase === 'news') return acts.find((a) => a.type === 'searchSponsor') ? acts.find((a) => a.type === 'searchSponsor') : acts[0];
+      return acts[0];
+    };
+    // スポンサーを1社選ぶまで進める（actions の先頭ではなく、sponsor では toggleSponsor を選ぶ）
+    while (s.phase !== 'result' && guard++ < 5000) {
+      const acts = E.actions(s);
+      let a = sponsorPick(s, acts);
+      if (s.phase === 'sponsor' && E.view(s).sponsor.options.some((o) => o.picked)) a = acts.find((x) => x.type === 'proceed');
+      if (s.phase === 'news' && E.view(s).news.kind === 'scandal' && E.view(s).news.canSearch) { found = s; break; }
+      s = E.apply(s, a).state;
+    }
+    if (!found) continue;
+    searched += 1;
+    const r = E.apply(found, { type: 'searchSponsor' });
+    assert.ok(!isRejected(r));
+    assert.ok(r.events.some((e) => e.type === 'sponsorSearched'));
+    assert.ok(!E.actions(r.state).some((a) => a.type === 'searchSponsor'), '2回目の探しが出ている');
+    assert.ok(isRejected(E.apply(r.state, { type: 'searchSponsor' })), '代わり探しを2回できた');
+    assert.equal(E.view(r.state).news.canSearch, false);
+  }
+  assert.ok(searched >= 3, `代わり探しを試せた ${searched}`);
+});
+
+test('2節・D-021 急な話：予算に余裕があるときだけ画面が出る（出演料が残り以下）。演出の発注の翌日から曲順の発表の前まで、1年に1回まで', () => {
+  let guests = 0;
+  for (const run of getNormalRuns()) {
+    for (const Y of run.years) {
+      assert.ok(Y.guests.length <= 1, '急な話が1年に2回');
+      const stageDay = (Y.opened.find((x) => x.key === 'stage') || {}).day;
+      const orderDay = (Y.opened.find((x) => x.key === 'order') || {}).day;
+      for (const g of Y.guests) {
+        guests += 1;
+        assert.ok(g.cost <= g.left + 1e-9, `余裕がないのに急な話の画面（出演料 ${g.cost}、残り ${g.left}）`);
+        assert.ok(stageDay !== undefined && g.day > stageDay, `演出の発注より前に急な話（${g.day} ≤ ${stageDay}）`);
+        assert.ok(orderDay !== undefined ? g.day < orderDay : true, '曲順の発表より後に急な話');
+      }
+    }
+  }
+  assert.ok(guests >= 30, `急な話の画面 ${guests}`);
+  // 呼ぶと出演料がかかり、見送ると何もかからない
+  let tried = 0;
+  for (let seed = 1; seed <= 300 && tried < 5; seed += 1) {
+    let s = E.create({ seed });
+    let guard = 0;
+    while (s.phase !== 'guest' && s.phase !== 'ending' && guard++ < 6000) {
+      if (s.phase === 'result') { if (E.view(s).result.verdict === 'fired') break; s = E.apply(s, { type: 'nextYear' }).state; continue; }
+      s = E.apply(s, substituteFirst(s, E.actions(s))).state;
+    }
+    if (s.phase !== 'guest') continue;
+    tried += 1;
+    const left0 = E.view(s).budget.left;
+    const pass = E.apply(s, { type: 'passGuest' });
+    assert.equal(E.view(pass.state).budget.left, left0, '見送ったのに予算が動いた');
+    if (E.actions(s).some((a) => a.type === 'inviteGuest')) {
+      const inv = E.apply(s, { type: 'inviteGuest' });
+      assert.ok(Math.abs(E.view(inv.state).budget.left - (left0 - E.view(s).guest.cost)) < 1e-9, '呼んだのに出演料の分だけ残りが減らない');
+    }
+  }
+  assert.ok(tried >= 2);
+});
+
+// ---------------------------------------------------------------------------
+// D-015 本番
+// ---------------------------------------------------------------------------
+
+test('D-015 本番：自動で進む。perform を繰り返すだけで1組ずつ歌い、全員のあとに終わる（途中で選ぶことがない）。他局と並べた分ごとの視聴率が出る', () => {
+  for (let seed = 1; seed <= 20; seed += 1) {
+    let s = reach(E.create({ seed }), 'show', substituteFirst);
+    const total = E.view(s).show.total;
+    assert.equal(total, CAST - (E.view(s).singers.filter((x) => x.cast).length === CAST ? 0 : CAST - E.view(s).singers.filter((x) => x.cast).length));
+    const seen = new Set();
+    const teamCount = { shu: 0, gin: 0 };
+    for (let i = 0; i < total; i += 1) {
+      assert.deepEqual(types(E.actions(s)), ['perform'], `${i}組目のあとの操作は perform だけ`);
+      assert.ok(isRejected(E.apply(s, { type: 'proceed' })), '本番の途中で proceed できた');
+      const r = E.apply(s, { type: 'perform' });
+      const p = r.events.find((e) => e.type === 'performed');
+      assert.ok(p, 'performed が出ない');
+      assert.equal(p.index, i, '曲順どおりに1組ずつ');
+      assert.ok(!seen.has(p.singerId), '同じ歌手が2回歌った');
+      seen.add(p.singerId);
+      teamCount[p.team] += 1;
+      assert.ok(['flop', 'normal', 'good', 'great', 'legend'].includes(p.grade), `出来 ${p.grade}`);
+      assert.ok(Array.isArray(p.curve) && p.curve.length > 0, '分ごとの視聴率がない');
+      for (const pt of p.curve) for (const k of ['us', 'r1', 'r2', 'r3']) assert.ok(Number.isFinite(pt[k]), `視聴率 ${k}=${pt[k]}`);
+      if (i < total - 1) assert.ok(!r.events.some((e) => e.type === 'showEnded'));
+      else {
+        const end = r.events.find((e) => e.type === 'showEnded');
+        assert.ok(end, '最後の1組のあとに終わりのイベントが出ない');
+        assert.ok(['shu', 'gin', 'draw'].includes(end.winner));
+        assert.ok(Number.isFinite(end.avgRating));
+      }
+      s = r.state;
+    }
+    assert.equal(seen.size, total);
+    assert.equal(teamCount.shu + teamCount.gin, total);
+    assert.ok(Math.abs(teamCount.shu - teamCount.gin) <= 1);
+    assert.deepEqual(types(E.actions(s)), ['proceed'], '全員が歌ったあとは結果へ進む操作だけ');
+    const v = E.view(s).show;
+    assert.ok(v.rivals.length >= 1, '他局がグラフに並ぶ');
+    assert.ok(v.curve.length > 0);
+    assert.ok(isRejected(E.apply(s, { type: 'perform' })), '全員のあとに perform できた');
+    assert.equal(E.apply(s, { type: 'proceed' }).state.phase, 'result');
+  }
+});
+
+// ---------------------------------------------------------------------------
+// 6節 評価と終わり方
+// ---------------------------------------------------------------------------
+
+test('6節 評価：目標視聴率に届いたか（met）と他局のいちばん高い番組との差（rivalDiff）の両方で見る。目標に届かない年の最終評価は、他局に大差をつけても C 以下', () => {
+  let missYears = 0;
+  let missBeatRival = 0;
+  let bigMiss = 0;
+  const metYears = [];
+  for (const run of getNormalRuns()) {
+    for (const Y of run.years) {
+      const r = Y.result;
+      if (!r) continue;
+      // 目標（%）と平均視聴率の大小で met が決まる
+      if (r.avgRating > r.target) assert.equal(r.met, true, `seed ${run.seed}：平均 ${r.avgRating} が目標 ${r.target} を上回るのに届いていない`);
+      if (r.avgRating < r.target) assert.equal(r.met, false, `seed ${run.seed}：平均 ${r.avgRating} が目標 ${r.target} に届かないのに届いた`);
+      // 他局との差 ＝ 平均視聴率 − 他局のいちばん高い番組（0.1 の丸め）
+      const top = Math.max(...r.rivals.map((x) => x.avg));
+      assert.ok(Math.abs(r.rivalTop - top) < 0.051, `他局トップ ${r.rivalTop} と 他局の平均の最大 ${top}`);
+      assert.ok(Math.abs(r.rivalDiff - (r.avgRating - top)) < 0.101, `差 ${r.rivalDiff} ≠ ${r.avgRating} − ${top}`);
+      assert.ok(RANK_ORDER.includes(r.rank));
+      if (!r.met) {
+        missYears += 1;
+        assert.ok(rankIdx(r.rank) <= rankIdx('C'), `seed ${run.seed}・${Y.year}年目：目標に届かないのに最終評価 ${r.rank}（他局との差 ${r.rivalDiff}）`);
+        if (r.rivalDiff > 0) missBeatRival += 1;
+        if (r.rivalDiff >= 10) bigMiss += 1;
+      } else metYears.push({ rank: r.rank, diff: r.rivalDiff });
+    }
+  }
+  assert.ok(missYears >= 200 && missBeatRival >= 100, `届かなかった年 ${missYears}、そのうち他局には勝った年 ${missBeatRival}`);
+  assert.ok(bigMiss >= 5, `届かなかったのに他局に10ポイント以上の差をつけた年 ${bigMiss}`);
+  // 届いた年は、他局との差が大きいほど評価が高い（差が大きいのに評価が低くならない）
+  assert.ok(metYears.length >= 100);
+  for (let i = 0; i < metYears.length; i += 1) {
+    for (let j = 0; j < metYears.length; j += 1) {
+      if (metYears[i].diff > metYears[j].diff) assert.ok(rankIdx(metYears[i].rank) >= rankIdx(metYears[j].rank), `差 ${metYears[i].diff}（${metYears[i].rank}）が 差 ${metYears[j].diff}（${metYears[j].rank}）より低い評価`);
+    }
+  }
+  assert.ok(new Set(metYears.map((x) => x.rank)).size >= 3, '届いた年は評価が分かれる');
+});
+
+test('6節 続投・更迭：目標を2年続けて下回ると更迭（ゲームが終わる）。1年だけなら続けられ、届けばその数え直し', () => {
+  let fired = 0;
+  let warnedThenMet = 0;
+  let missMetMiss = 0;
+  let consecutiveFired = 0;
+  for (const run of getNormalRuns()) {
+    let prevMiss = false;
+    for (let i = 0; i < run.years.length; i += 1) {
+      const Y = run.years[i];
+      const r = Y.result;
+      if (!r) continue;
+      const last = i === run.years.length - 1;
+      if (r.met) {
+        assert.equal(r.verdict, 'continue', `届いた年は続投（seed ${run.seed}）`);
+        assert.equal(r.missStreak, 0);
+        assert.ok(Y.resultActions.includes('nextYear'));
+        assert.ok(!Y.resultActions.includes('toEnding'));
+        prevMiss = false;
+      } else if (prevMiss) {
+        // 2年続けて下回った
+        assert.equal(r.verdict, 'fired', `seed ${run.seed}・${Y.year}年目：2年続けて下回ったのに ${r.verdict}`);
+        assert.deepEqual(Y.resultActions, ['toEnding'], '更迭では続けられない');
+        assert.equal(run.endView.reason, 'fired');
+        assert.ok(last, '更迭のあとも続いている');
+        fired += 1;
+        consecutiveFired += 1;
+        prevMiss = true;
+      } else {
+        // 1年だけ下回った：続けられる
+        assert.equal(r.verdict, 'warned', `seed ${run.seed}・${Y.year}年目：1年だけ下回ったのに ${r.verdict}`);
+        assert.equal(r.missStreak, 1);
+        assert.ok(Y.resultActions.includes('nextYear'), '1年だけなら続けられる');
+        assert.ok(!Y.resultActions.includes('toEnding'));
+        // このあとの年の様子
+        const next = run.years[i + 1];
+        if (next && next.result) {
+          if (next.result.met) { warnedThenMet += 1; if (run.years[i + 2] && run.years[i + 2].result && !run.years[i + 2].result.met) { missMetMiss += 1; assert.equal(run.years[i + 2].result.verdict, 'warned', '届いたあとの1回の未達は、また警告から'); } }
+        }
+        prevMiss = true;
+      }
+    }
+  }
+  assert.ok(fired >= 100 && consecutiveFired === fired, `更迭 ${fired}`);
+  assert.ok(warnedThenMet >= 20, `未達→達成 ${warnedThenMet}`);
+  assert.ok(missMetMiss >= 5, `未達→達成→未達 ${missMetMiss}`);
+});
+
+test('6節 目標：目標視聴率は前の年の結果に応じて少しずつ上がる（下がらない）', () => {
+  let rises = 0;
+  for (const run of getNormalRuns()) {
+    for (let i = 1; i < run.years.length; i += 1) {
+      const a = run.years[i - 1].result;
+      const b = run.years[i].result;
+      if (!a || !b) continue;
+      assert.ok(b.target >= a.target - 1e-9, `seed ${run.seed}：目標が下がった ${a.target} → ${b.target}`);
+      if (b.target > a.target + 1e-9) rises += 1;
+      assert.ok(b.target - a.target < 5, `目標の上がり方が「少しずつ」でない ${a.target} → ${b.target}`);
+      if (a.met) assert.ok(Math.abs(a.nextTarget - b.target) < 1e-9, '結果の画面の来年の目標と、次の年の目標が違う');
+    }
+  }
+  assert.ok(rises >= 30, `上がった年 ${rises}`);
+});
+
+test('D-016・6節 勇退：在任が長く、最高視聴率を出した年だけ選べる。勇退でもゲームが終わる（終わりの結果カード → finish）', () => {
+  const runs = getLongRuns();
+  let offered = 0;
+  let retired = 0;
+  let mustOffer = 0;
+  for (const run of runs) {
+    const avgs = [];
+    for (const Y of run.years) {
+      const r = Y.result;
+      if (!r) continue;
+      const bestSoFar = avgs.length ? Math.max(...avgs) : -Infinity;
+      const canRetire = Y.resultActions.includes('retire');
+      assert.equal(canRetire, r.canRetire, 'view の canRetire と actions の retire が食い違う');
+      if (canRetire) {
+        offered += 1;
+        assert.ok(Y.year >= 2, '1年目から勇退を選べる（在任が長くない）');
+        assert.ok(r.verdict !== 'fired', '更迭の年に勇退を選べる');
+        assert.ok(r.avgRating >= bestSoFar - 1e-9, `最高視聴率でない年に勇退を選べる（${r.avgRating} < ${bestSoFar}）`);
+        assert.ok(Y.resultActions.includes('nextYear'), '勇退を選べる年も続けられる');
+      }
+      if (Y.year === 1) assert.ok(!canRetire);
+      // 10年以上続いた年で、その年が在任中の最高なら、勇退を選べる（在任が長く、最高視聴率を出した年）
+      if (Y.year >= 10 && r.verdict !== 'fired' && r.avgRating > bestSoFar + 1e-9) { mustOffer += 1; assert.ok(canRetire, `${Y.year}年続いて最高視聴率の年（${r.avgRating} > ${bestSoFar}）に勇退を選べない`); }
+      avgs.push(r.avgRating);
+    }
+    if (run.endView.reason === 'retired') {
+      retired += 1;
+      assert.equal(run.gameOver.reason, 'retired');
+      assert.equal(run.ending.phase, 'ending');
+      assert.equal(run.ending.finished, true, 'finish のあとは終わり');
+      assert.ok(run.endView.reasonLabel.length > 0);
+      assert.equal(run.endView.years, run.years.length);
+      assert.equal(E.actions(run.ending).length, 0);
+      assert.ok(Dopa.save.toBest(run.ending), '勇退でも最高記録が残る');
+    }
+  }
+  assert.ok(offered >= 10 && retired >= 10, `勇退を選べた年 ${offered}、勇退で終わった ${retired}`);
+  assert.ok(mustOffer >= 3, `10年以上続いて最高視聴率の年 ${mustOffer}`);
+  // 勇退した直後の操作：結果の画面から retire → ending（finish だけ）。更迭でない年に限る
+  const run = runs.find((r) => r.endView.reason === 'retired');
+  const retireAction = run.chosen[run.chosen.length - 2];
+  assert.equal(retireAction.type, 'retire');
+  assert.equal(run.chosen[run.chosen.length - 1].type, 'finish');
+});
+
+test('6節 終わりの結果カード：在任年数・最高視聴率・他局に勝った年の数・伝説の名演の数・組の勝敗の記録・ケチ進行の回数が、毎年の結果と合う', () => {
+  const runs = getNormalRuns().concat(getLongRuns());
+  for (const run of runs) {
+    const card = run.endView;
+    const done = run.years.filter((Y) => Y.judged);
+    assert.equal(card.years, done.length, `seed ${run.seed}：在任年数`);
+    const best = Math.max(...done.map((Y) => Y.judged.avgRating));
+    assert.ok(Math.abs(card.bestRating - best) < 0.051, `seed ${run.seed}：最高視聴率 ${card.bestRating} ≠ ${best}`);
+    assert.equal(card.rivalWins, done.filter((Y) => Y.judged.rivalDiff > 0).length, `seed ${run.seed}：他局に勝った年の数`);
+    assert.equal(card.legendCount, done.reduce((n, Y) => n + Y.performed.filter((p) => p.grade === 'legend').length, 0), `seed ${run.seed}：伝説の名演の数`);
+    const rec = { shu: 0, gin: 0, draw: 0 };
+    for (const Y of done) rec[Y.showEnded.winner] += 1;
+    assert.deepEqual(plainRecord(card.teamRecord), rec, `seed ${run.seed}：組の勝敗`);
+    assert.equal(card.cutCount, done.reduce((n, Y) => n + Y.cutEntered, 0), `seed ${run.seed}：ケチ進行の回数`);
+  }
+});
+function plainRecord(r) { return { shu: r.shu, gin: r.gin, draw: r.draw }; }
+
+// ---------------------------------------------------------------------------
+// 3節 歌手の数値・育ち・保存
+// ---------------------------------------------------------------------------
+
+test('3節 歌手：人気・歌唱力・話題性（勢い）・届く世代（10代〜70代）・ギャラの相場・安定度・相性が見え、ジャンルは7つ（演歌・歌謡曲・J-POP 90年代〜今年）。旬の人ほど安定度が低い傾向', () => {
+  const genres = new Set();
+  const xs = [];
+  const ys = [];
+  let like = 0;
+  let dislike = 0;
+  for (let seed = 1; seed <= 150; seed += 1) {
+    const v = E.view(E.create({ seed }));
+    assert.ok(v.singers.length >= CAST, `歌手が ${v.singers.length} 組（12組そろえられる数）`);
+    assert.equal(v.generations.length, 7);
+    assert.deepEqual(Array.from(v.generations, (g) => g.label), ['10代', '20代', '30代', '40代', '50代', '60代', '70代']);
+    for (const s of v.singers) {
+      for (const k of ['name', 'genre', 'popularity', 'skill', 'buzz', 'stability', 'fee', 'reach', 'relations']) assert.ok(s[k] !== undefined, `歌手に ${k} がない`);
+      assert.equal(s.reach.length, 7);
+      assert.ok(typeof s.name === 'string' && s.name.length > 0);
+      genres.add(s.genre);
+      xs.push(s.buzz);
+      ys.push(s.stability);
+      for (const r of s.relations) { if (r.kind === 'like') like += 1; else if (r.kind === 'dislike') dislike += 1; else assert.fail('相性の種類 ' + r.kind); }
+      if (s.appearances === 0) assert.equal(s.tier, 'rookie', '出場0回は初出場');
+      else assert.notEqual(s.tier, 'rookie');
+    }
+  }
+  assert.deepEqual(Array.from(genres).sort(), GENRES.slice().sort());
+  assert.ok(like > 50 && dislike > 50, `仲よし ${like}、不仲 ${dislike}`);
+  const mean = (a) => a.reduce((p, c) => p + c, 0) / a.length;
+  const mx = mean(xs);
+  const my = mean(ys);
+  let sxy = 0;
+  let sxx = 0;
+  let syy = 0;
+  for (let i = 0; i < xs.length; i += 1) { sxy += (xs[i] - mx) * (ys[i] - my); sxx += (xs[i] - mx) ** 2; syy += (ys[i] - my) ** 2; }
+  assert.ok(sxy / Math.sqrt(sxx * syy) < -0.1, `旬（勢い）と安定度の相関 ${sxy / Math.sqrt(sxx * syy)}`);
+});
+
+test('3節 歌手は年をまたいで育つ：出場した歌手は出場回数が1回増え、初出場→常連→大御所と格が上がる。プレイの途中で新しい歌手がデビューする', () => {
+  const tierRank = { rookie: 0, regular: 1, veteran: 2 };
+  let grew = 0;
+  let debuts = 0;
+  let tierUp = 0;
+  for (let seed = 1; seed <= 25; seed += 1) {
+    const { Dopa: LD, E: LE } = D.load();
+    LD.config.producer.targetStart = 18; // 更迭されずに何年も続ける足場
+    let s = LE.create({ seed });
+    const names0 = new Set(LE.view(s).singers.map((x) => x.name));
+    for (let year = 1; year <= 8; year += 1) {
+      s = reach2(LE, s, 'result');
+      const before = LE.view(s).singers;
+      const cast = new Set(before.filter((x) => x.cast).map((x) => x.id));
+      const byId = new Map(before.map((x) => [x.id, x]));
+      const r = LE.apply(s, { type: 'nextYear' });
+      assert.ok(!isRejected(r));
+      s = r.state;
+      const after = LE.view(s).singers;
+      const afterById = new Map(after.map((x) => [x.id, x]));
+      for (const id of cast) {
+        const a = afterById.get(id);
+        if (!a) continue; // 引退
+        assert.ok(a.appearances >= byId.get(id).appearances + 1, `${a.name}：出場したのに出場回数が増えない`);
+        assert.ok(tierRank[a.tier] >= tierRank[byId.get(id).tier], '格が下がった');
+        if (tierRank[a.tier] > tierRank[byId.get(id).tier]) tierUp += 1;
+        grew += 1;
+      }
+      for (const [id, b] of byId) {
+        if (cast.has(id)) continue;
+        const a = afterById.get(id);
+        if (a) assert.equal(a.appearances, b.appearances, `${a.name}：出場していないのに出場回数が変わった`);
+      }
+      for (const x of after) if (!names0.has(x.name)) { debuts += 1; names0.add(x.name); assert.equal(x.appearances, 0, '新人は出場0回'); assert.equal(x.tier, 'rookie'); }
+      const evs = r.events.filter((e) => e.type === 'yearStarted');
+      assert.equal(evs.length, 1);
+      assert.ok(after.length >= CAST, `歌手が ${after.length} 組に減った（12組そろえられない）`);
+    }
+  }
+  assert.ok(grew > 500, `出場して育った歌手 ${grew}`);
+  assert.ok(debuts >= 20, `デビュー ${debuts}`);
+  assert.ok(tierUp >= 20, `格が上がった ${tierUp}`);
+});
+function reach2(Eng, state, phase) {
+  let s = state;
+  for (let n = 0; s.phase !== phase; n += 1) {
+    if (n > 20000) throw new Error('着かない');
+    const acts = Eng.actions(s);
+    const a = s.phase === 'trouble' ? acts.find((x) => x.type === 'substitute') || acts[0] : acts[0];
+    s = Eng.apply(s, a).state;
+  }
+  return s;
+}
+
+test('9節 保存：キーは dopautagassen.v1。終わったプレイの記録（在任年数・最高視聴率）だけを toBest で取り出せ、途中の state からは取れない', () => {
+  assert.equal(Dopa.config.storage.key, 'dopautagassen.v1');
+  const s = E.create({ seed: 5 });
+  assert.equal(Dopa.save.toBest(s), null, '途中の state から記録が取れる');
+  const run = getNormalRuns()[0];
+  const best = Dopa.save.toBest(run.ending);
+  assert.ok(best);
+  assert.equal(best.years, run.endView.years);
+  assert.equal(best.bestRating, run.endView.bestRating);
+  // 古い最高記録と合わせると、在任年数も最高視聴率も大きいほうが残る
+  const merged = Dopa.save.mergeBest({ years: 99, bestRating: 1, rivalWins: 0, legendCount: 0, mode: 'normal' }, best);
+  assert.equal(merged.years, 99);
+  assert.equal(merged.bestRating, Math.max(1, best.bestRating));
+});

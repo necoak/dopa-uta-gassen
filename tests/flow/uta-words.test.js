@@ -1,0 +1,103 @@
+'use strict';
+// 抽選で作る言葉の禁止語テスト（持ち主：qa。T-111。docs/backlog.md「T-111 の完了条件」3、企画書10節「権利」）。
+// 歌手の名前（多数のシード、何年も回してデビューした歌手を含む）、相性の理由、履歴の文、イベントの見出しなど、
+// ゲームが抽選で組み立てて画面に出す文字列が、tools/check-words.mjs の禁止語（FORBIDDEN）と画面に出さない語（HIDDEN）に当たらないことを確かめる。
+// 当て方は tools/check.mjs と同じ：NFKC に正規化した1行に、FORBIDDEN は大文字小文字を区別せず、HIDDEN はそのまま当てる。
+// （src/ に書いた固定の文は tools/check.mjs が見る。ここは、組み合わせて作った文と、生成した名前の全部を見る）
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const path = require('node:path');
+const { pathToFileURL } = require('node:url');
+const D = require('./uta-driver.js');
+
+const WORDS_URL = pathToFileURL(path.join(__dirname, '..', '..', 'tools', 'check-words.mjs')).href;
+
+let detector = null;
+async function getDetector() {
+  if (detector) return detector;
+  const { FORBIDDEN, HIDDEN, EXAMPLES } = await import(WORDS_URL);
+  const forbidden = FORBIDDEN.flatMap((g) => g.words.map((w) => ({ group: g.group, re: new RegExp(w.pattern, 'iu') })));
+  const hidden = HIDDEN.words.length ? new RegExp(HIDDEN.words.join('|'), 'u') : null;
+  detector = {
+    EXAMPLES,
+    scan(text) {
+      const out = [];
+      for (const line of String(text).split('\n')) {
+        const n = line.normalize('NFKC');
+        for (const f of forbidden) { const m = f.re.exec(n); if (m) out.push(`「${m[0]}」（${f.group}）：${line}`); }
+        if (hidden) { const m = hidden.exec(n); if (m) out.push(`「${m[0]}」（画面に出さない語）：${line}`); }
+      }
+      return out;
+    },
+  };
+  return detector;
+}
+
+test('検出器の確かめ：見本の禁止語は当たり、見本の許す言葉は当たらない（このテストの当て方が tools/check.mjs と同じ向きに効く）', async () => {
+  const det = await getDetector();
+  for (const w of det.EXAMPLES.banned) assert.ok(det.scan(w).length > 0, `禁止語が当たらない：${w}`);
+  for (const w of det.EXAMPLES.hiddenBanned) assert.ok(det.scan(w).length > 0, `画面に出さない語が当たらない：${w}`);
+  for (const w of det.EXAMPLES.allowed.concat(det.EXAMPLES.hiddenAllowed)) assert.deepEqual(det.scan(w), [], `当たってはいけない：${w}`);
+});
+
+test('歌手の名前・経歴・相性の理由：多数のシードで作った顔ぶれが、禁止語にも画面に出さない語にも当たらない', async () => {
+  const det = await getDetector();
+  const { E } = D.load();
+  const names = new Set();
+  const bad = [];
+  for (let seed = 1; seed <= 600; seed += 1) {
+    const v = E.view(E.create({ seed }));
+    for (const s of v.singers) {
+      names.add(s.name);
+      for (const text of [s.name, s.genreLabel, s.tierLabel, s.reachLabel].concat(s.relations.map((r) => r.label))) {
+        for (const hit of det.scan(text)) bad.push(`seed ${seed}：${hit}`);
+      }
+    }
+  }
+  assert.deepEqual(bad.slice(0, 10), []);
+  assert.ok(names.size > 1000, `名前の種類 ${names.size}（抽選で十分に散っている）`);
+});
+
+test('デビューした歌手の名前と、何年も続けた遊びの履歴・見出し・画面の文字列：禁止語にも画面に出さない語にも当たらない', async () => {
+  const det = await getDetector();
+  const bad = [];
+  const seen = new Set();
+  let debuted = 0;
+  let feedLines = 0;
+  let strings = 0;
+  for (let seed = 1; seed <= 30; seed += 1) {
+    const { Dopa, E } = D.load();
+    Dopa.config.producer.targetStart = 12; // 更迭されずに何年も続ける足場（言葉を多く出すため）
+    const names0 = new Set(E.view(E.create({ seed })).singers.map((s) => s.name));
+    const out = D.playOne(E, {
+      seed,
+      yearCap: 10,
+      weights: { retire: 0 },
+      onStep({ before, result }) {
+        const after = result.state;
+        for (const e of result.events) {
+          if (e.type === 'debuted') debuted += e.singerIds.length;
+          if (e.type === 'fed') for (const it of e.items) { feedLines += 1; for (const hit of det.scan(it.text)) bad.push(`seed ${seed}：履歴「${it.text}」${hit}`); }
+          if (e.type === 'eventClosed' && e.summary) for (const hit of det.scan(e.summary)) bad.push(`seed ${seed}：まとめ「${e.summary}」${hit}`);
+        }
+        // 局面が変わったときの view の文字列を全部（画面に出す言葉。ラベル・見出し・理由・名前）
+        if (after.phase !== before.phase || after.phase === 'ending') {
+          const v = E.view(after);
+          for (const text of D.collectStrings(v, [])) {
+            if (seen.has(text)) continue;
+            seen.add(text);
+            strings += 1;
+            for (const hit of det.scan(text)) bad.push(`seed ${seed}：${after.phase} の画面の文字列 ${hit}`);
+          }
+          for (const s of v.singers) if (!names0.has(s.name)) { names0.add(s.name); for (const hit of det.scan(s.name)) bad.push(`seed ${seed}：デビューの名前 ${hit}`); }
+        }
+      },
+    });
+    assert.equal(out.state.phase, 'ending');
+  }
+  assert.deepEqual(bad.slice(0, 10), []);
+  assert.ok(debuted >= 100, `デビューした歌手 ${debuted}`);
+  assert.ok(feedLines >= 1000, `見た履歴の行 ${feedLines}`);
+  assert.ok(strings >= 800, `見た文字列の種類 ${strings}`);
+});
