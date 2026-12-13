@@ -9,12 +9,11 @@
 // 演出の発注（stage：toggleStage → proceed）、view の next.daysUntil。
 // T-105 で足したもの：歌手の打診（offer：offer・autoOffer → proceed。お断りの確率と組み分けの決まりは casting.js）、
 // 出場歌手の発表（announce：入るときに最初の組み分けと話題性の動き → swapTeam → proceed）、view の singers[].cast・team。
+// T-106 で足したもの：勝手に起きるもの（rollRandom）のうちスポンサーのニュース（news：proceed、不祥事は searchSponsor も）と
+// 急な話（guest：inviteGuest・passGuest。D-021）、ケチ進行（cut：cut・proceed。closeEvent で残りが0を割っていたら入る。削り方は money.js）。
 // まだ中身のないイベント（order・show）は proceed だけで閉じる「仮の素通り」。
 // show の素通りのあとは result の素通り（nextYear だけ）で、次の年の 4月1日に戻る。各タスク（T-104〜T-109）で中身を入れる。
-// 勝手に起きるもの（スポンサーのニュース・急な話・トラブル）は T-106・T-107 で rollRandom に入れる（いまは何も起こさない）。
-// ケチ進行（cut）は T-106 で closeEvent に入れる。T-104 の時点では、司会と演出は残りで払えるものしか選べないので、残りは0を割らない
-// （例外：企画会議で払える司会が1つもないとき、いちばん安い司会だけ選べて0を割る。前の年の差し引きが入る T-109 までは起きない）。
-// 打診は予算を超えても出せる（企画書3節）ので、T-105 からは打診を閉じたときに残りが0を割ることがある。そのときも、T-106 までは year に戻る。
+// トラブル（勝手に起きるもの）は T-107 で rollRandom に足す。
 //
 // state の形（JSON にできる素の値だけ）：
 //   { v, game: 'uta', seed, rng, mode,
@@ -24,10 +23,19 @@
 //     event: { key, day, random } | null,                        // いま開いているイベント
 //     meeting: { spun, amount, jackpot } | null,                 // 予算会議のスロット（phase budget のあいだ）
 //     draft: { theme, host } | { sponsors: [id] } | { stage: [id] } | null,  // 企画会議・スポンサー営業・演出の発注で選んでいる途中のもの（そのイベントのあいだ）
-//     choices: { theme, host, sponsors: [id], stage: [id] },     // 今年決まったもの（proceed で決まる。T-106 のケチ進行・T-108 の本番・T-109 の判定が読む）
+//     choices: { theme, host, sponsors: [id], stage: [id] },     // 今年決まったもの（proceed で決まる。ケチ進行で変わる。T-108 の本番・T-109 の判定が読む）
+//                                                                // sponsors は不祥事で撤退したスポンサーを外し、見つかった代わりのスポンサーを足す（T-106）
 //     cast: [{ id, fee, feeKey, team }],                          // 今年の出場者（承諾した順。fee は提示した額。team は発表の前は null。T-105、casting.js）
 //     offers: { declined: [id], holds: { id: 回数 }, last: { singerId, answer } | null },  // 今年の打診の記録（T-105）
 //     money: money.js の形, budgetPenalty, lastYear: { avgRating, rivalDiff, rank } | null,
+//     happened: { boom, scandal, guest },                         // 今年もう起きた勝手に起きるもの（どれも1年に1回まで。T-106）
+//     news: { kind, sponsorId, delta, searched, found, replacementId } | null,  // スポンサーのニュース（phase news のあいだ。T-106）
+//     guestOffer: { id } | null,                                  // 急な話の出演者（phase guest のあいだ。T-106）
+//     guest: { id, at, length } | null,                           // 呼んだ急な話（本番の時刻 at（0時からの分）と長さ length（分）。T-108 が使う。ケチ進行でとりやめると null）
+//     reuseSet,                                                   // ケチ進行でセットを去年の使い回しにしたか（T-108 が使う）
+//     borrow,                                                     // 今年の前借りの合計（億円。D-019。翌年の予算会議の額から引く。引くのは T-109）
+//     cutting: { done: [文], gain } | null,                       // ケチ進行（phase cut のあいだ）。done はこのケチ進行でやったこと
+//     cuts: [文],                                                 // 今年のケチ進行でやったことの全部（結果の画面の記録。T-109）
 //     feed: [feedItem],                                          // 今年の履歴（古い順。月の見出しは持たず、view で入れる）
 //     counts }                                                   // 今年の秒数の材料（企画書 I5。下の yearSeconds）
 //   counts = { steps: { month, week, day }, opened, spins: { budget, offer, search }, show, performs }
@@ -37,7 +45,16 @@
 // 乱数を引く順（変えると、同じシードの結果が全部変わる。docs/api.md 1節）：
 //   create：singers.createRoster（singers.js の順）。Dopa.singers.fromSeed(seed) と同じ顔ぶれになる
 //   advance：1日ごとに (1) 日ごとの予定の履歴（乱数なし）→ (2) 予定のイベントの日なら開いて止まる（乱数なし）
-//            → (3) 勝手に起きるものの抽選（T-106・T-107 で足す。いまは引かない）→ (4) 何も起きなければ calendar.rollAmbient の順
+//            → (3) 勝手に起きるものの抽選（rollRandom。下の順。T-107 でトラブルを後ろに足す）→ (4) 何も起きなければ calendar.rollAmbient の順
+//   rollRandom（1日ごと。docs/api.md 4.3節の表の順。起きうる期間のものだけ引く。1つ起きたら、その日はそこで終わる）：
+//     (a) 好調：スポンサー営業を閉じたあと、契約したスポンサーがいて、今年まだなら chance(news.boom.prob)。起きたら pick（どのスポンサーか）
+//     (b) 不祥事：スポンサー営業を閉じたあと、代わりでないスポンサーがいて、今年まだなら chance(news.scandal.prob)（撤退するのは協賛のいちばん大きいスポンサー。乱数なし）
+//     (c) 急な話：演出の発注を閉じたあと、曲順の発表の日より前で、今年まだなら chance(guest.prob)。起きたら pick（guest.options のどれか）。
+//         残りが出演料に足りなければ、履歴の行だけ（その日は (4) も引かない）
+//     スポンサー営業より前と、スポンサーなしの年の演出の発注より前は、T-105 までと同じ（乱数を引かない）。
+//     chance は rng.chance の決まりどおり、確率が 0 以下か 1 以上なら乱数を引かない。pick は候補が1つでも1つ引く
+//   searchSponsor：chance(news.search.prob) を1回
+//   inviteGuest・passGuest・cut・ケチ進行に入るとき：乱数を引かない
 //   spinBudget：money.spinBudget の順
 //   offer：next を1回（返事の抽選。casting.answerOf）。autoOffer：打診1回ごとに next を1回（そろうまで）
 //   announce に入るとき：乱数を引かない（組み分け・話題性の動きは決まった式）。swapTeam・proceed も引かない
@@ -71,6 +88,14 @@
     state.money = Dopa.money.empty();
     state.cast = [];
     state.offers = { declined: [], holds: {}, last: null };
+    state.happened = { boom: false, scandal: false, guest: false };
+    state.news = null;
+    state.guestOffer = null;
+    state.guest = null;
+    state.reuseSet = false;
+    state.borrow = 0;
+    state.cutting = null;
+    state.cuts = [];
     state.feed = [];
     state.counts = emptyCounts();
   }
@@ -161,6 +186,41 @@
     return out;
   }
 
+  // スポンサーのニュースの操作。先頭は proceed（代わりを探さずに進む）。不祥事で、まだ探していなければ searchSponsor も
+  function newsActions(state) {
+    const out = [{ type: 'proceed' }];
+    if (canSearch(state)) out.push({ type: 'searchSponsor' });
+    return out;
+  }
+
+  // 代わりのスポンサー（config の spare のうち、まだ契約していないもの。なければ null）
+  function spareSponsor(state) {
+    return Dopa.config.sponsor.options.find((x) => x.spare && !state.choices.sponsors.includes(x.id)) || null;
+  }
+
+  function canSearch(state) {
+    const n = state.news;
+    return !!(n && n.kind === 'scandal' && !n.searched && spareSponsor(state));
+  }
+
+  // 急な話の操作。先頭は passGuest（お金を使わずに閉じる）。inviteGuest は残りで払えるときだけ（docs/api.md 4.4節）
+  function guestActions(state) {
+    const out = [{ type: 'passGuest' }];
+    if (canInvite(state)) out.push({ type: 'inviteGuest' });
+    return out;
+  }
+
+  function canInvite(state) {
+    const g = state.guestOffer ? Dopa.money.guestOption(state.guestOffer.id) : null;
+    return !!(g && g.cost <= Dopa.money.left(state.money));
+  }
+
+  // ケチ進行の操作。残りが0を割っているあいだは削り方（失うものの小さい順。先頭がいちばん失うものの小さい削り方）、0以上に戻ったら proceed だけ
+  function cutActions(state) {
+    if (Dopa.money.left(state.money) >= 0) return [{ type: 'proceed' }];
+    return Dopa.money.cutOptions(state).map((o) => ({ type: 'cut', id: o.id }));
+  }
+
   uta.actions = function (state) {
     const p = state.phase;
     if (p === 'year') return [{ type: 'advance' }];
@@ -170,6 +230,9 @@
     if (p === 'stage') return stageActions(state);
     if (p === 'offer') return offerActions(state);
     if (p === 'announce') return announceActions(state);
+    if (p === 'news') return newsActions(state);
+    if (p === 'guest') return guestActions(state);
+    if (p === 'cut') return cutActions(state);
     if (PASS_THROUGH.includes(p)) return [{ type: 'proceed' }];
     if (p === 'result') return [{ type: 'nextYear' }];
     return [];
@@ -188,6 +251,7 @@
     if (key === 'plan') state.draft = { theme: null, host: null };
     if (key === 'sponsor') state.draft = { sponsors: [] };
     if (key === 'stage') state.draft = { stage: [] };
+    if (key === 'cut') state.cutting = { done: [], gain: 0 };
     events.push({ type: 'eventOpened', key, day: state.day, random: !!random, detail: detail === undefined ? null : detail });
     if (key === 'announce') {
       // 最初の組み分け（人気の高い順に交互）と、発表で動く話題性（docs/api.md 5節・6節：eventOpened → slotsOpened）
@@ -202,25 +266,63 @@
     }
   }
 
-  // イベントを閉じる（docs/api.md 6節の並び：その操作のイベント → eventClosed → fed）。
-  // 残りが0を割っていたら cut に入る口（docs/api.md 4.4節）は T-106 でここに入れる
+  // イベントを閉じる（docs/api.md 6節の並び：その操作のイベント → eventClosed → fed → 残りが0を割っていれば eventOpened（cut））。
+  // 残りが0を割っていたら、year ではなく cut に入る（docs/api.md 4.4節。show を閉じたときは result で、cut には入らない）。
+  // cut は予定のイベントでも勝手に起きるものでもないので、done には入れない
   function closeEvent(state, events, opts) {
     const key = state.event.key;
-    if (!state.event.random && !state.done.includes(key)) state.done.push(key);
+    if (!state.event.random && key !== 'cut' && !state.done.includes(key)) state.done.push(key);
     state.event = null;
     state.draft = null;
     const delta = opts.delta === undefined || opts.delta === null ? null : opts.delta;
     const item = Dopa.calendar.feedItem(state.day, opts.kind || 'event', opts.summary, delta);
     state.feed.push(item);
-    const next = key === 'show' ? 'result' : 'year';
+    const left = Dopa.money.left(state.money);
+    const next = key === 'show' ? 'result' : left < 0 ? 'cut' : 'year';
     state.phase = next;
     events.push({ type: 'eventClosed', key, next, summary: opts.summary, delta: delta === null ? 0 : delta });
     events.push({ type: 'fed', items: [Object.assign({}, item)] });
+    if (next === 'cut') openEvent(state, events, 'cut', false, { need: Dopa.money.round(-left) });
   }
 
-  // 勝手に起きるものの抽選（docs/api.md 4.3節）。画面が切りかわるものが出たら { key, detail } を返す。
-  // T-106（スポンサーのニュース・急な話）・T-107（トラブル）で足す。いまは何も起こさず、乱数も引かない
-  function rollRandom(/* state, rng, day */) {
+  // 勝手に起きるものの抽選（docs/api.md 4.3節。乱数を引く順は頭の注の rollRandom）。
+  // 画面が切りかわるものが出たら { key, detail }、履歴の行だけのもの（急な話の見送り）なら { item }、何も起きなければ null を返す。
+  // 起きたものは state.happened に印を付ける（1年に1回まで）。T-107 でトラブルを後ろに足す
+  function rollRandom(state, rng, day) {
+    const config = Dopa.config;
+    const m = Dopa.money;
+    const h = state.happened;
+    const sponsors = state.choices.sponsors;
+    const afterSponsor = state.done.includes('sponsor') && sponsors.length > 0;
+    // (a) スポンサーの好調
+    if (afterSponsor && !h.boom && rng.chance(config.news.boom.prob)) {
+      h.boom = true;
+      const id = rng.pick(sponsors);
+      const delta = m.round(config.news.boom.add);
+      state.news = { kind: 'boom', sponsorId: id, delta, searched: false, found: null, replacementId: null };
+      return { key: 'news', detail: { kind: 'boom', sponsorId: id, delta } };
+    }
+    // (b) スポンサーの不祥事（代わりのスポンサーを除いて、協賛のいちばん大きいスポンサー。同じなら config の並び）
+    const regular = config.sponsor.options.filter((x) => !x.spare && sponsors.includes(x.id));
+    if (afterSponsor && regular.length && !h.scandal && rng.chance(config.news.scandal.prob)) {
+      h.scandal = true;
+      const sp = regular.reduce((best, x) => (x.add > best.add ? x : best), regular[0]);
+      const delta = -m.round(sp.add);
+      state.news = { kind: 'scandal', sponsorId: sp.id, delta, searched: false, found: null, replacementId: null };
+      return { key: 'news', detail: { kind: 'scandal', sponsorId: sp.id, delta } };
+    }
+    // (c) 急な話（演出の発注を閉じた翌日〜曲順の発表の前の日。D-021）
+    const orderDay = Dopa.calendar.dayIndex(config.calendar.eventDates.order);
+    if (!h.guest && state.done.includes('stage') && day < orderDay && rng.chance(config.guest.prob)) {
+      h.guest = true;
+      const g = rng.pick(config.guest.options);
+      if (m.left(state.money) >= g.cost) {
+        state.guestOffer = { id: g.id };
+        return { key: 'guest', detail: null };
+      }
+      const text = Dopa.calendar.fill(config.feedTexts.guestMissed, { what: g.what, name: g.name });
+      return { item: Dopa.calendar.feedItem(day, 'event', text) };
+    }
     return null;
   }
 
@@ -246,6 +348,10 @@
       }
       // (3) 勝手に起きるもの
       const random = rollRandom(state, rng, day);
+      if (random && random.item) {
+        items.push(random.item);
+        continue;
+      }
       if (random) {
         opened = { key: random.key, random: true, detail: random.detail };
         break;
@@ -440,6 +546,93 @@
     closeEvent(state, events, { kind: 'event', summary });
   }
 
+  // ---------------------------------------------------------------------------
+  // スポンサーのニュース・急な話・ケチ進行（docs/api.md 4.3節・4.4節・5節・6節、企画書2節「勝手に起きるもの」「ケチ進行」。T-106）。
+  // お金が動くのは閉じるとき（ニュースの proceed、inviteGuest）と、削り方を1つ実行したとき（cut）
+  // ---------------------------------------------------------------------------
+
+  // 代わりのスポンサー探し（1回だけ。スロット1回）。見つかったかは閉じるときにお金に入る
+  function doSearchSponsor(state, events) {
+    const rng = Dopa.rng.create(state.rng);
+    const found = rng.chance(Dopa.config.news.search.prob);
+    state.rng = rng.save();
+    const spare = spareSponsor(state);
+    state.counts.spins.search += 1;
+    state.news.searched = true;
+    state.news.found = found;
+    state.news.replacementId = found ? spare.id : null;
+    events.push({ type: 'sponsorSearched', found, sponsorId: found ? spare.id : null, delta: found ? Dopa.money.round(spare.add) : 0 });
+  }
+
+  // ニュースを閉じる。好調：追加の協賛を合計に足す。不祥事：撤退したスポンサーの協賛を合計から引き（行 scandal）、
+  // 今年のスポンサーから外す。代わりが見つかっていれば、その協賛を足して今年のスポンサーに入れる
+  function closeNews(state, events) {
+    const m = Dopa.money;
+    const config = Dopa.config;
+    const fill = Dopa.calendar.fill;
+    const labels = config.money.lineLabels;
+    const n = state.news;
+    const sp = m.sponsor(n.sponsorId);
+    let summary;
+    let delta = n.delta;
+    if (n.kind === 'boom') {
+      state.money = m.withLines(state.money, [{ key: 'boom', id: sp.id, label: fill(labels.boom, { name: sp.name }), value: n.delta }], []);
+      summary = fill(config.feedTexts.newsBoom, { name: sp.name });
+    } else {
+      const adjust = [{ key: 'scandal', id: sp.id, label: fill(labels.scandal, { name: sp.name }), value: n.delta }];
+      state.choices.sponsors = state.choices.sponsors.filter((x) => x !== sp.id);
+      const rep = n.found ? m.sponsor(n.replacementId) : null;
+      if (rep) {
+        adjust.push({ key: 'sponsor', id: rep.id, label: fill(labels.sponsor, { name: rep.name }), value: rep.add });
+        state.choices.sponsors = state.choices.sponsors.concat([rep.id]);
+        delta = m.round(delta + rep.add);
+        summary = fill(config.feedTexts.newsScandalFound, { name: sp.name, replacement: rep.name });
+      } else {
+        summary = fill(config.feedTexts.newsScandal, { name: sp.name });
+      }
+      state.money = m.withLines(state.money, adjust, []);
+    }
+    state.news = null;
+    closeEvent(state, events, { kind: 'money', summary, delta });
+  }
+
+  // 急な話を呼ぶ・見送る（どちらもイベントを閉じる）。呼んだら出演料が使ったお金に入り、時刻と長さを state.guest に残す（T-108）
+  function closeGuest(state, events, invited) {
+    const m = Dopa.money;
+    const config = Dopa.config;
+    const fill = Dopa.calendar.fill;
+    const g = m.guestOption(state.guestOffer.id);
+    state.guestOffer = null;
+    const cost = invited ? m.round(g.cost) : 0;
+    if (invited) {
+      state.guest = { id: g.id, at: g.at, length: g.length };
+      state.money = m.withLines(state.money, [], [{ key: 'guest', id: g.id, label: fill(config.money.lineLabels.guest, { name: g.name }), value: g.cost }]);
+    }
+    events.push({ type: 'guestDecided', invited, cost });
+    const summary = fill(invited ? config.feedTexts.guestInvited : config.feedTexts.guestPassed, { what: g.what, name: g.name });
+    closeEvent(state, events, invited ? { kind: 'money', summary, delta: -cost } : { kind: 'event', summary });
+  }
+
+  // 削り方を1つ実行する（cutDone）
+  function doCut(state, events, action) {
+    const m = Dopa.money;
+    const opt = m.cutOptions(state).find((o) => o.id === action.id);
+    m.applyCut(state, opt);
+    state.cutting.done.push(opt.label);
+    state.cutting.gain = m.round(state.cutting.gain + opt.gain);
+    state.cuts.push(opt.label);
+    events.push({ type: 'cutDone', id: opt.id, kind: opt.kind, gain: opt.gain, left: m.left(state.money) });
+  }
+
+  // ケチ進行を閉じる（残りが0以上のときだけ）。履歴の行は1つ（やったことを並べ、増減は戻ったお金の合計）
+  function closeCut(state, events) {
+    const config = Dopa.config;
+    const c = state.cutting;
+    state.cutting = null;
+    const summary = Dopa.calendar.fill(config.feedTexts.cut, { list: names(c.done) });
+    closeEvent(state, events, { kind: 'money', summary, delta: c.gain });
+  }
+
   function doNextYear(state, events) {
     state.year += 1;
     // 去年の結果（予算会議の当たりやすさに使う）。本物は T-109（結果の判定）が state.judged に入れる。それまでは null のまま
@@ -473,6 +666,12 @@
       doAutoOffer(state, events);
     } else if (type === 'swapTeam') {
       doSwapTeam(state, events, action);
+    } else if (type === 'searchSponsor') {
+      doSearchSponsor(state, events);
+    } else if (type === 'inviteGuest' || type === 'passGuest') {
+      closeGuest(state, events, type === 'inviteGuest');
+    } else if (type === 'cut') {
+      doCut(state, events, action);
     } else if (type === 'proceed') {
       if (state.phase === 'budget') closeBudget(state, events);
       else if (state.phase === 'plan') closePlan(state, events);
@@ -480,6 +679,8 @@
       else if (state.phase === 'stage') closeStage(state, events);
       else if (state.phase === 'offer') closeOffer(state, events);
       else if (state.phase === 'announce') closeAnnounce(state, events);
+      else if (state.phase === 'news') closeNews(state, events);
+      else if (state.phase === 'cut') closeCut(state, events);
       else closeEvent(state, events, { kind: 'event', summary: Dopa.config.feedTexts.closed[state.phase] });
     } else if (type === 'nextYear') {
       doNextYear(state, events);
@@ -611,6 +812,54 @@
     };
   }
 
+  function newsView(state) {
+    if (state.phase !== 'news' || !state.news) return null;
+    const config = Dopa.config;
+    const n = state.news;
+    const sp = Dopa.money.sponsor(n.sponsorId);
+    const rep = n.found ? Dopa.money.sponsor(n.replacementId) : null;
+    return {
+      kind: n.kind,
+      kindLabel: labelOf(config.newsKinds, n.kind),
+      sponsorId: sp.id,
+      sponsorName: sp.name,
+      headline: Dopa.calendar.fill(config.news.headlines[n.kind], { name: sp.name }),
+      delta: n.delta,
+      canSearch: canSearch(state),
+      searched: n.searched,
+      found: n.found,
+      replacement: rep ? { id: rep.id, name: rep.name, add: rep.add } : null,
+    };
+  }
+
+  function guestView(state) {
+    if (state.phase !== 'guest' || !state.guestOffer) return null;
+    const m = Dopa.money;
+    const g = m.guestOption(state.guestOffer.id);
+    return {
+      name: g.name,
+      what: g.what,
+      cost: g.cost,
+      at: g.at,
+      atLabel: m.timeLabel(g.at),
+      leftAfter: m.round(m.left(state.money) - g.cost),
+      canInvite: canInvite(state),
+    };
+  }
+
+  function cutView(state) {
+    if (state.phase !== 'cut' || !state.cutting) return null;
+    const m = Dopa.money;
+    const left = m.left(state.money);
+    return {
+      left,
+      need: left < 0 ? m.round(-left) : 0,
+      options: m.cutOptions(state).map((o) => ({ id: o.id, kind: o.kind, label: o.label, gain: o.gain, loss: o.loss })),
+      done: state.cutting.done.slice(),
+      canProceed: left >= 0,
+    };
+  }
+
   // 顔ぶれの人気の高い順（docs/api.md 7節。暫定）。同じなら顔ぶれの並び
   function byPopularity(state) {
     const index = {};
@@ -667,13 +916,13 @@
       budgetMeeting: budgetMeetingView(state),
       plan: planView(state),
       sponsor: sponsorView(state),
-      news: null, // T-106
+      news: newsView(state),
       offer: offerView(state),
       stage: stageView(state),
-      // ここから下は T-106〜T-109 で中身を入れる（いまはどの phase でも null）
-      guest: null,
-      cut: null,
+      guest: guestView(state),
+      cut: cutView(state),
       announce: announceView(state),
+      // ここから下は T-107〜T-109 で中身を入れる（いまはどの phase でも null）
       trouble: null,
       order: null,
       show: null,

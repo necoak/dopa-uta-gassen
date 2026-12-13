@@ -349,6 +349,11 @@ test('予算：合計 ＝ 予算会議の額 − 前の年の差し引き ＋ �
     const patchPenalty = seed % 5 === 0 ? 0.5 : 0;
     const picked = { host: null, sponsors: [], stage: [] };
     let castSpent = 0; // 打診で承諾した歌手の提示した額（offered の amount。docs/api.md 4.4節）
+    // T-106：スポンサーのニュース（好調 ＋・不祥事 −・代わり ＋）、急な話の出演料、ケチ進行の削り方も 4.4節の式に入る。
+    // 合計の増減は eventClosed（news）の delta と cutDone（reuseSet・borrow）の gain、使ったお金は guestDecided の cost と
+    // cutDone（host・singer・stage・guest）の gain（使ったお金が gain だけ減る）から、イベントを読んで足す
+    let newsAdj = 0;
+    let otherSpent = 0;
     const rand = lcg(seed);
     let s = until(U.create({ seed }), 'budget');
     s = U.apply(s, { type: 'spinBudget' }).state;
@@ -362,30 +367,39 @@ test('予算：合計 ＝ 予算会議の額 − 前の年の差し引き ＋ �
       if (a.type === 'proceed' && s.phase === 'sponsor') picked.sponsors = s.draft.sponsors.slice();
       if (a.type === 'proceed' && s.phase === 'stage') picked.stage = s.draft.stage.slice();
       const res = U.apply(s, a);
-      for (const e of res.events) if (e.type === 'offered' && e.answer === 'accept') castSpent += e.amount;
+      for (const e of res.events) {
+        if (e.type === 'offered' && e.answer === 'accept') castSpent += e.amount;
+        if (e.type === 'eventClosed' && e.key === 'news') newsAdj += e.delta;
+        if (e.type === 'guestDecided') otherSpent += e.cost;
+        if (e.type === 'cutDone') {
+          if (e.kind === 'reuseSet' || e.kind === 'borrow') newsAdj += e.gain;
+          else otherSpent -= e.gain;
+        }
+      }
       s = res.state;
       const v = U.view(s).budget;
       if (!v.decided) continue;
       const done = s.done;
-      const total = r1(amount - penalty + (done.includes('sponsor') ? picked.sponsors.reduce((x, id) => x + sponsorOf(id).add, 0) : 0));
-      const spent = r1((done.includes('plan') ? hostOf(picked.host).cost : 0) + castSpent + (done.includes('stage') ? picked.stage.reduce((x, id) => x + stageOf(id).cost, 0) : 0));
+      const total = r1(amount - penalty + newsAdj + (done.includes('sponsor') ? picked.sponsors.reduce((x, id) => x + sponsorOf(id).add, 0) : 0));
+      const spent = r1((done.includes('plan') ? hostOf(picked.host).cost : 0) + castSpent + otherSpent + (done.includes('stage') ? picked.stage.reduce((x, id) => x + stageOf(id).cost, 0) : 0));
       assert.equal(v.total, total, `seed ${seed} total`);
       assert.equal(v.spent, spent, `seed ${seed} spent`);
       assert.equal(v.left, r1(total - spent), `seed ${seed} left`);
       // lines：予算会議の額 → 合計の増減（＋も−も）→ 使ったお金（負の数）。足すと残り
       const keys = v.lines.map((x) => x.key);
       assert.equal(keys[0], 'meeting');
-      const SPEND = ['host', 'singer', 'stage'];
+      const SPEND = ['host', 'singer', 'stage', 'guest']; // guest は T-106（出演料と違約金）
       const firstSpend = keys.findIndex((k) => SPEND.includes(k));
       if (firstSpend >= 0) assert.ok(keys.slice(firstSpend).every((k) => SPEND.includes(k)), keys.join(','));
       for (const x of v.lines) {
         if (SPEND.includes(x.key)) assert.ok(x.value < 0);
-        if (x.key === 'sponsor' || x.key === 'meeting') assert.ok(x.value > 0);
-        if (x.key === 'penalty') assert.ok(x.value < 0);
+        if (['sponsor', 'meeting', 'boom', 'reuseSet', 'borrow'].includes(x.key)) assert.ok(x.value > 0, x.key);
+        if (x.key === 'penalty' || x.key === 'scandal') assert.ok(x.value < 0, x.key);
       }
       // + 0：小数の足し算が −0 に丸まることがある（出演料の行が増えて起きるようになった）ので、0 にそろえて比べる
       assert.equal(r1(v.lines.reduce((a2, x) => a2 + x.value, 0)) + 0, v.left + 0, `seed ${seed} lines の合計`);
-      assert.equal(r1(v.lines.filter((x) => x.value < 0 && x.key !== 'penalty').reduce((a2, x) => a2 - x.value, 0)), v.spent);
+      // 負の行のうち、合計の増減（前の年の差し引き・不祥事の撤退（T-106））でないものが使ったお金
+      assert.equal(r1(v.lines.filter((x) => x.value < 0 && x.key !== 'penalty' && x.key !== 'scandal').reduce((a2, x) => a2 - x.value, 0)) + 0, v.spent + 0);
     }
     assert.equal(s.phase, 'show');
   }

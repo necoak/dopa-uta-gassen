@@ -17,6 +17,10 @@ const plain = (v) => JSON.parse(JSON.stringify(v));
 
 const LAST = 274; // docs/api.md 3節「暦」
 const EVENT_ORDER = ['budget', 'plan', 'sponsor', 'offer', 'stage', 'announce', 'order', 'show']; // docs/api.md 3節・4.2節
+const RANDOM_KEYS = ['news', 'guest', 'trouble']; // docs/api.md 3節「勝手に起きるイベント」
+// T-106 から、素通り（先頭の操作）の年にも、勝手に起きるもの（急な話）とケチ進行（打診を閉じて残りが0を割ったとき）の画面が開く。
+// 予定のイベントの決まりを見るテストは、予定のイベント（random が false で、key が cut でないもの）だけを取り出して見る
+const isScheduled = (e) => e.type === 'eventOpened' && !e.random && e.key !== 'cut';
 const FEED_KINDS = ['month', 'world', 'singer', 'money', 'event', 'trouble']; // docs/api.md 3節
 const d = (month, day) => C.dayIndex({ month, day });
 const dateOfKey = (key) => C.dayIndex(config.calendar.eventDates[key]);
@@ -97,8 +101,15 @@ test('1年：素通りだけで進めると、8つの予定のイベントがこ
   for (const seed of [1, 2, 3, 77, 'x']) {
     const { all } = playYear(seed);
     const opened = [];
-    for (const step of all) for (const e of step.events) if (e.type === 'eventOpened') opened.push(e);
+    const others = [];
+    for (const step of all) for (const e of step.events) if (isScheduled(e)) opened.push(e);
+    else if (e.type === 'eventOpened') others.push(e);
     assert.deepEqual(opened.map((e) => e.key), EVENT_ORDER, `seed ${seed}`);
+    // 予定のほかに開くのは、勝手に起きるもの（random true）と、ケチ進行（random false、detail { need }）だけ
+    for (const e of others) {
+      if (e.key === 'cut') assert.ok(e.random === false && e.detail.need > 0, JSON.stringify(e));
+      else assert.ok(e.random === true && RANDOM_KEYS.includes(e.key), JSON.stringify(e));
+    }
     for (const e of opened) {
       assert.equal(e.day, dateOfKey(e.key), `${e.key} の日`);
       assert.equal(e.random, false);
@@ -130,8 +141,13 @@ test('1年：イベントが開いたら、その phase に入って止まる（
       // offer：開いたときは誰も決まっていないので、おまかせと、全員 × 提示の3つ。announce：決めて先へと、朱組 × 銀組の入れ替え
       offer: ['autoOffer', ...Array(step.after.singers.length * config.offer.fees.length).fill('offer')],
       announce: ['proceed', ...Array(config.cast.perTeam * config.cast.perTeam).fill('swapTeam')],
+      // T-106：ニュースは proceed（不祥事は searchSponsor も）、急な話は見送る・呼ぶ（開くのは払えるときだけ）、ケチ進行は削り方だけ
+      news: open.detail && open.detail.kind === 'scandal' ? ['proceed', 'searchSponsor'] : ['proceed'],
+      guest: ['passGuest', 'inviteGuest'],
     }[open.key];
-    if (open.key === 'stage') {
+    if (open.key === 'cut') {
+      assert.ok(acts.length >= 1 && acts.every((t) => t === 'cut'), acts.join(','));
+    } else if (open.key === 'stage') {
       assert.equal(acts[0], 'proceed');
       assert.ok(acts.slice(1).every((t) => t === 'toggleStage'));
     } else assert.deepEqual(acts, want || ['proceed'], open.key);
@@ -180,7 +196,7 @@ test('何年も：毎年、8つの予定のイベントが同じ順で開く（3
   run(U.create({ seed: 21 }), {
     untilYear: 3,
     onStep: (before, a, r) => {
-      for (const e of r.events) if (e.type === 'eventOpened') (perYear[before.year] = perYear[before.year] || []).push(e.key);
+      for (const e of r.events) if (isScheduled(e)) (perYear[before.year] = perYear[before.year] || []).push(e.key);
     },
   });
   for (const y of [1, 2, 3]) assert.deepEqual(perYear[y], EVENT_ORDER, `${y}年目`);
@@ -405,8 +421,8 @@ test('履歴：予定のイベントの日には、勢い・人気の上下と�
 
 test('view：共通の項目（date・period・daysLeft・months・next・hot・feed・budget）と、その phase でない項目は null', () => {
   const { all } = playYear(17);
-  const nulls = ['news', 'guest', 'cut', 'trouble', 'order', 'show', 'result', 'ending'];
-  const own = ['plan', 'sponsor', 'stage', 'offer', 'announce']; // T-104・T-105：その phase のときだけ入る
+  const nulls = ['trouble', 'order', 'show', 'result', 'ending'];
+  const own = ['plan', 'sponsor', 'stage', 'offer', 'announce', 'news', 'guest', 'cut']; // T-104〜T-106：その phase のときだけ入る
   for (const step of all) {
     const s = step.after;
     const v = U.view(s);
@@ -478,28 +494,33 @@ test('I5 の数：歩みの回数（進み方ごと）・開いたイベント�
     const atResult = all.find((s) => s.after.phase === 'result').after;
     const want = { month: 0, week: 0, day: 0 };
     let opened = 0;
+    let scheduled = 0;
     let spins = 0;
     let offerSpins = 0; // 打診の返事のスロット（T-105 から数える。docs/api.md 9.5節）
+    let searchSpins = 0; // 代わりのスポンサー探しのスロット（T-106 から数える）
     for (const step of all) {
       if (step.before.year !== 1) continue;
       for (const e of step.events) {
         if (e.type === 'advanced') want[e.period] += 1;
         if (e.type === 'eventOpened') opened += 1;
+        if (isScheduled(e)) scheduled += 1;
         if (e.type === 'budgetSpun') spins += 1;
         if (e.type === 'offered') offerSpins += 1;
+        if (e.type === 'sponsorSearched') searchSpins += 1;
       }
     }
     const c = atResult.counts;
     assert.deepEqual(plain(c.steps), want);
-    assert.equal(c.opened, opened);
-    assert.equal(c.opened, EVENT_ORDER.length, '素通りの年は予定の8つ');
+    assert.equal(c.opened, opened, '開いた数は、勝手に起きたものとケチ進行も入れる（T-106）');
+    assert.equal(scheduled, EVENT_ORDER.length, '予定のイベントは8つ');
+    assert.equal(c.spins.search, searchSpins);
     assert.equal(c.spins.budget, spins);
     assert.equal(c.spins.budget, 1);
     assert.equal(c.show, 1);
     assert.equal(c.spins.offer, offerSpins);
     assert.ok(offerSpins >= config.cast.perTeam * 2, '出場者の数だけは打診した');
     const t = config.timing;
-    const sec = want.month * t.month + want.week * t.week + want.day * t.day + opened * t.eventFlash + spins * t.budgetSpin + offerSpins * t.offerSpin + t.showOpen + t.result;
+    const sec = want.month * t.month + want.week * t.week + want.day * t.day + opened * t.eventFlash + spins * t.budgetSpin + offerSpins * t.offerSpin + searchSpins * t.searchSpin + t.showOpen + t.result;
     assert.ok(Math.abs(U.yearSeconds(atResult) - sec) < 1e-9, `${U.yearSeconds(atResult)} ${sec}`);
     assert.ok(U.yearSeconds(atResult) < 300, '素通りの年は5分より短い');
   }

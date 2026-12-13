@@ -1,14 +1,14 @@
 'use strict';
 // 予算（企画書2節「1年の流れ」の予算会議・企画会議・スポンサー営業・演出の発注・「ケチ進行」、5節「スロットの役」、
-// docs/api.md 4.4節・7節の budget・budgetMeeting・plan・sponsor・stage。T-103・T-104）。Dopa.money。
+// docs/api.md 4.4節・7節の budget・budgetMeeting・plan・sponsor・stage・guest・cut。T-103・T-104・T-106）。Dopa.money。
 // 純粋な関数：DOM、localStorage、Date.now()、Math.random() に触らない。乱数は呼んだ側の Dopa.rng を使う。
-// 数値と文はすべて config（budgetMeeting・money）から読む。
+// 数値と文はすべて config（budgetMeeting・money・plan・sponsor・stage・guest・cut）から読む。
 //
 // state.money の形（JSON にできる素の値だけ）：
 //   { decided, meeting, adjust: [{ key, label, value }], spend: [{ key, label, value }] }
 //   decided：予算会議を閉じたか。meeting：予算会議の額（億円）。
-//   adjust：予算会議の額のほかの増減（＋も−も。スポンサーの協賛（T-104）・好調・不祥事・前の年の差し引きなど）。
-//   spend：使ったお金（正の数。司会・演出（T-104）・出場者・急な話）。
+//   adjust：予算会議の額のほかの増減（＋も−も。スポンサーの協賛（T-104）・好調・不祥事・代わりのスポンサー・使い回し・前借り（T-106）・前の年の差し引きなど）。
+//   spend：使ったお金（正の数。司会・演出（T-104）・出場者（T-105）・急な話の出演料と違約金（T-106））。
 //   adjust・spend の行は { key, label, value } で、司会・スポンサー・演出の行は id も持つ（view の lines には出さない）。
 //   合計 ＝ meeting ＋ adjust の合計、使ったお金 ＝ spend の合計、残り ＝ 合計 − 使ったお金（docs/api.md 4.4節）
 //
@@ -135,6 +135,204 @@
       const on = picked.includes(option.id);
       return { option, picked: on, canPick: on || option.cost <= rest };
     });
+  };
+
+  // ---------------------------------------------------------------------------
+  // 急な話（企画書2節「勝手に起きるもの」、D-021、docs/api.md 7節 guest。T-106）。乱数を引かない
+  // ---------------------------------------------------------------------------
+
+  money.guestOption = (id) => byId(Dopa.config.guest.options, id);
+
+  // 本番の時刻（0時からの分）→「21:30」の形
+  money.timeLabel = function (minutes) {
+    const h = Math.floor(minutes / 60);
+    const mm = minutes - h * 60;
+    return Dopa.calendar.fill(Dopa.config.guest.timeLabel, { h, mm: (mm < 10 ? '0' : '') + mm });
+  };
+
+  // 金額の行を探して外す（key と id が同じ最初の1行）。新しい配列を返す
+  function withoutLine(lines, key, id) {
+    const i = lines.findIndex((x) => x.key === key && x.id === id);
+    if (i < 0) return lines.slice();
+    return lines.slice(0, i).concat(lines.slice(i + 1));
+  }
+
+  // ---------------------------------------------------------------------------
+  // ケチ進行（企画書2節「ケチ進行」、D-019、docs/api.md 4.4節・7節 cut。T-106）。乱数を引かない。
+  // 削り方の決まりと並びの式は config.cut の頭の注。削り方は、残りが0を割っているあいだだけ出す（0以上に戻ったら proceed だけ）。
+  // どの削り方も、使ったお金を減らすか合計を増やすので、残りは必ず増える。host・stage・guest・reuseSet は1回きり、
+  // singer は出場者のギャラの合計が必ず下がる（0.1億円より細かくならない）ので、削り方はいつか尽き、そのとき borrow が出る。
+  // borrow は足りない分をちょうど前借りするので、そのあと残りは 0 になり、必ず抜けられる
+  // ---------------------------------------------------------------------------
+
+  function cutKindIndex(kind) {
+    return Dopa.config.cut.kinds.findIndex((k) => k.key === kind);
+  }
+
+  function anchorHost() {
+    return Dopa.config.plan.hosts.find((h) => h.anchor) || null;
+  }
+
+  // 「歌手を安い歌手に替える」の組（ギャラの高い出場者 singerOptions 人 × 安い歌手。見本の cutOptions）
+  function singerPairs(state) {
+    const K = Dopa.casting;
+    const c = Dopa.config.cut;
+    const index = {};
+    state.singers.forEach((s, i) => {
+      index[s.id] = i;
+    });
+    const castList = state.cast
+      .map((x) => ({ x, s: state.singers.find((y) => y.id === x.id) }))
+      .filter((p) => p.s)
+      .sort((a, b) => b.x.fee - a.x.fee || index[a.s.id] - index[b.s.id])
+      .slice(0, c.singerOptions);
+    const free = K.available(state)
+      .map((s) => ({ s, amount: K.amountOf(s, 'standard') }))
+      .sort((a, b) => a.amount - b.amount || b.s.popularity - a.s.popularity || index[a.s.id] - index[b.s.id]);
+    const out = [];
+    castList.forEach((p, k) => {
+      const sub = free[k];
+      if (!sub) return;
+      const gain = round(p.x.fee - sub.amount);
+      if (gain <= 0) return;
+      out.push({ from: p, to: sub, gain });
+    });
+    return out;
+  }
+
+  // そのとき削れるもの（並べたあと）。[{ id, kind, label, gain, loss, score, ref }]。
+  // label・loss は画面に出す文、score は並びに使う失うものの大きさ（点）、ref は削るときに使う中身（view には出さない）
+  money.cutOptions = function (state) {
+    const config = Dopa.config;
+    const c = config.cut;
+    const fill = Dopa.calendar.fill;
+    const left = money.left(state.money);
+    if (left >= 0) return [];
+    const out = [];
+    // 司会を局アナに替える
+    const anchor = anchorHost();
+    const host = state.choices.host ? money.host(state.choices.host) : null;
+    if (host && anchor && host.id !== anchor.id) {
+      const gain = round(host.cost - anchor.cost);
+      const boost = round(host.boost - anchor.boost);
+      if (gain > 0) {
+        out.push({
+          id: 'host',
+          kind: 'host',
+          label: fill(c.texts.host, { from: host.name, to: anchor.name }),
+          gain,
+          loss: fill(c.texts.hostLoss, { boost }),
+          score: Math.max(0, boost) * c.loss.host,
+          ref: { from: host.id, to: anchor.id },
+        });
+      }
+    }
+    // 歌手を安い歌手に替える
+    for (const p of singerPairs(state)) {
+      const drop = Math.max(0, p.from.s.popularity - p.to.s.popularity);
+      out.push({
+        id: 'singer:' + p.from.s.id + ':' + p.to.s.id,
+        kind: 'singer',
+        label: fill(c.texts.singer, { from: p.from.s.name, to: p.to.s.name }),
+        gain: p.gain,
+        loss: fill(c.texts.singerLoss, { fromPop: p.from.s.popularity, toPop: p.to.s.popularity }),
+        score: drop * c.loss.singer,
+        ref: { from: p.from.s.id, to: p.to.s.id, amount: p.to.amount },
+      });
+    }
+    // 演出をとりやめる
+    for (const id of state.choices.stage) {
+      const o = money.stageOption(id);
+      if (!o) continue;
+      out.push({
+        id: 'stage:' + o.id,
+        kind: 'stage',
+        label: fill(c.texts.stage, { name: o.name }),
+        gain: round(o.cost),
+        loss: fill(c.texts.stageLoss, { effect: o.effectText }),
+        score: o.effect.value * (c.loss.stage[o.effect.target] === undefined ? 1 : c.loss.stage[o.effect.target]),
+        ref: { id: o.id },
+      });
+    }
+    // 急な話をとりやめる（違約金を引く）
+    if (state.guest) {
+      const g = money.guestOption(state.guest.id);
+      const gain = g ? round(g.cost - config.guest.penalty) : 0;
+      if (g && gain > 0) {
+        out.push({
+          id: 'guest',
+          kind: 'guest',
+          label: fill(c.texts.guest, { name: g.name, penalty: round(config.guest.penalty) }),
+          gain,
+          loss: c.texts.guestLoss,
+          score: g.boost * c.loss.guest,
+          ref: { id: g.id },
+        });
+      }
+    }
+    // セットを去年の使い回しにする
+    if (!state.reuseSet) {
+      out.push({
+        id: 'reuseSet',
+        kind: 'reuseSet',
+        label: c.texts.reuseSet,
+        gain: round(c.reuseSet.gain),
+        loss: c.texts.reuseSetLoss,
+        score: c.reuseSet.ratingLoss * c.loss.reuseSet,
+        ref: null,
+      });
+    }
+    // 局から前借りする（ほかに削る手がないときだけ。D-019）
+    if (!out.length) {
+      const amount = round(-left);
+      out.push({
+        id: 'borrow',
+        kind: 'borrow',
+        label: fill(c.texts.borrow, { amount }),
+        gain: amount,
+        loss: fill(c.texts.borrowLoss, { amount }),
+        score: 0,
+        ref: { amount },
+      });
+    }
+    return out.sort((a, b) => a.score - b.score || b.gain - a.gain || cutKindIndex(a.kind) - cutKindIndex(b.kind) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  };
+
+  // 削り方を1つ実行する（state を書き換える。呼んだ側は複製した state を渡す）。opt は cutOptions の1つ
+  money.applyCut = function (state, opt) {
+    const labels = Dopa.config.money.lineLabels;
+    const fill = Dopa.calendar.fill;
+    const m = state.money;
+    let adjust = m.adjust.slice();
+    let spend = m.spend.slice();
+    if (opt.kind === 'host') {
+      const to = money.host(opt.ref.to);
+      spend = withoutLine(spend, 'host', opt.ref.from);
+      spend.push({ key: 'host', id: to.id, label: fill(labels.host, { name: to.name }), value: round(to.cost) });
+      state.choices.host = to.id;
+    } else if (opt.kind === 'singer') {
+      const sub = state.singers.find((s) => s.id === opt.ref.to);
+      const i = state.cast.findIndex((x) => x.id === opt.ref.from);
+      const team = state.cast[i].team;
+      state.cast[i] = { id: sub.id, fee: opt.ref.amount, feeKey: 'standard', team };
+      spend = withoutLine(spend, 'singer', opt.ref.from);
+      spend.push({ key: 'singer', id: sub.id, label: fill(labels.singer, { name: sub.name }), value: round(opt.ref.amount) });
+    } else if (opt.kind === 'stage') {
+      spend = withoutLine(spend, 'stage', opt.ref.id);
+      state.choices.stage = state.choices.stage.filter((x) => x !== opt.ref.id);
+    } else if (opt.kind === 'guest') {
+      const g = money.guestOption(opt.ref.id);
+      spend = withoutLine(spend, 'guest', g.id);
+      spend.push({ key: 'guest', id: g.id, label: fill(labels.guestPenalty, { name: g.name }), value: round(Dopa.config.guest.penalty) });
+      state.guest = null;
+    } else if (opt.kind === 'reuseSet') {
+      adjust.push({ key: 'reuseSet', label: labels.reuseSet, value: round(opt.gain) });
+      state.reuseSet = true;
+    } else if (opt.kind === 'borrow') {
+      adjust.push({ key: 'borrow', label: labels.borrow, value: round(opt.ref.amount) });
+      state.borrow = round((state.borrow || 0) + opt.ref.amount);
+    }
+    state.money = { decided: m.decided, meeting: m.meeting, adjust, spend };
   };
 
   // view の budget（docs/api.md 7節）。lastDelta は履歴でいちばん新しい、予算が動いた行の増減（なければ null）。

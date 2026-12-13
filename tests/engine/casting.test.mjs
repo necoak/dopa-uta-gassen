@@ -437,7 +437,10 @@ test('proceed：出場者がそろったら eventClosed（delta は −出演料
   assert.equal(v0.canProceed, false);
   assert.deepEqual(plain(v0.blockers), [config.offer.texts.need.replace('{n}', String(NEED - s.cast.length))]);
   s = U.apply(s, { type: 'autoOffer' }).state;
+  // T-106：残りが0を割ったまま閉じると cut に入る（下の完了条件5のテスト）。ここは0を割らないときの閉じ方を見るので、予算会議の額を足して残りを0以上にする
+  if (U.view(s).budget.left < 0) s = Object.assign({}, s, { money: Object.assign({}, s.money, { meeting: r1(s.money.meeting - U.view(s).budget.left) }) });
   const left = U.view(s).budget.left;
+  assert.ok(left >= 0);
   const r = U.apply(s, { type: 'proceed' });
   assert.deepEqual(plain(r.events.map((e) => e.type)), ['eventClosed', 'fed']);
   const sum = r1(s.cast.reduce((a, c) => a + c.fee, 0));
@@ -456,10 +459,10 @@ test('proceed：出場者がそろったら eventClosed（delta は −出演料
 });
 
 // ---------------------------------------------------------------------------
-// 完了条件5：予算を超えても打診できる。0を割ったまま閉じたら、T-106 までは year に戻る
+// 完了条件5：予算を超えても打診できる。0を割ったまま閉じたら cut に入る（T-105 では year に戻っていた。T-106 の完了条件6で cut に直した）
 // ---------------------------------------------------------------------------
 
-test('予算を超えても打診できる。残りが0を割ったまま閉じたら year に戻る（ケチ進行は T-106 で cut に変える）', () => {
+test('予算を超えても打診できる。残りが0を割ったまま閉じたら cut に入る（T-106）', () => {
   let s = toOffer(15);
   s = Object.assign({}, s, { money: Object.assign({}, s.money, { meeting: r1(s.money.meeting - U.view(s).budget.left + 0.5) }) });
   assert.equal(U.view(s).budget.left, 0.5);
@@ -473,10 +476,20 @@ test('予算を超えても打診できる。残りが0を割ったまま閉じ�
     s = r.state;
   }
   s = U.apply(s, { type: 'autoOffer' }).state;
-  assert.ok(U.view(s).budget.left < 0);
+  const left = U.view(s).budget.left;
+  assert.ok(left < 0);
   const r = U.apply(s, { type: 'proceed' });
-  assert.equal(r.events[0].next, 'year');
-  assert.equal(r.state.phase, 'year');
+  // docs/api.md 6節：eventClosed（next cut）→ fed → eventOpened（key cut、detail { need }）
+  assert.deepEqual(plain(r.events.map((e) => e.type)), ['eventClosed', 'fed', 'eventOpened']);
+  assert.equal(r.events[0].key, 'offer');
+  assert.equal(r.events[0].next, 'cut');
+  assert.equal(r.events[2].key, 'cut');
+  assert.equal(r.events[2].random, false);
+  assert.deepEqual(plain(r.events[2].detail), { need: r1(-left) });
+  assert.equal(r.state.phase, 'cut');
+  assert.ok(r.state.done.includes('offer'), '打診は閉じている');
+  assert.equal(U.view(r.state).cut.need, r1(-left));
+  assert.ok(!U.actions(r.state).some((a) => a.type === 'proceed'), '0を割っているあいだは proceed が出ない');
 });
 
 // ---------------------------------------------------------------------------
