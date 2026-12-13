@@ -456,7 +456,107 @@ decimals: 1,
 lineLabels: {
 meeting: '予算会議',
 penalty: '前の年の差し引き',
+
+sponsor: '協賛（{name}）',
+host: '司会（{name}）',
+stage: '演出（{name}）',
 },
+};
+
+
+
+
+
+
+const plan = {
+
+
+
+
+
+themes: [
+{
+id: 'tear',
+name: '涙と感動の名曲',
+effectTexts: ['50代以上 ＋', '演歌・歌謡曲の出来 ＋'],
+effect: {
+generations: { g50: 1.0, g60: 1.0, g70: 1.0 },
+grade: { genres: ['enka', 'kayo'], tiers: null, value: 0.05 },
+buzz: null,
+},
+},
+{
+id: 'heisei',
+name: '平成リバイバル',
+effectTexts: ['30代〜40代 ＋', '90年代・2000年代の話題性 ＋'],
+effect: {
+generations: { g30: 1.0, g40: 1.0 },
+grade: null,
+buzz: { genres: ['y90', 'y00'], tiers: null, value: 5 },
+},
+},
+{
+id: 'next',
+name: '次世代ブレイク',
+effectTexts: ['10代〜20代 ＋', '初出場の話題性 ＋＋'],
+effect: {
+generations: { g10: 1.0, g20: 1.0 },
+grade: null,
+buzz: { genres: null, tiers: ['rookie'], value: 10 },
+},
+},
+],
+
+
+hosts: [
+{ id: 'big', name: '大物司会者 天野まさる', cost: 2.0, boost: 1.5, memo: '全体の視聴率 ＋1.5。ギャラが高い', anchor: false },
+{ id: 'pop', name: '人気アナ 早瀬あかり', cost: 0.8, boost: 0.7, memo: '全体の視聴率 ＋0.7', anchor: false },
+{ id: 'ana', name: '局アナ（若手）', cost: 0.2, boost: 0, memo: '安い。視聴率の上乗せはない', anchor: true },
+],
+
+blockers: {
+theme: 'テーマを選んでいない',
+host: '司会を選んでいない',
+},
+};
+
+
+
+
+
+
+
+
+
+
+
+
+
+const sponsor = {
+max: 2,
+options: [
+{ id: 's1', name: 'ミナト飲料', industry: '飲料', add: 3, spare: false, condition: { text: '10代〜20代の視聴率 15% 以上', key: 'genRating', generations: ['g10', 'g20'], value: 15 } },
+{ id: 's2', name: 'ひかり自動車', industry: '自動車', add: 4, spare: false, condition: { text: '平均視聴率 30% 以上', key: 'avgRating', value: 30 } },
+{ id: 's3', name: 'あさなぎ化粧品', industry: '化粧品', add: 2, spare: false, condition: { text: '初出場を2組以上', key: 'rookieCount', value: 2 } },
+{ id: 's4', name: 'こがね食品', industry: '食品', add: 3, spare: false, condition: { text: '演歌・歌謡曲を3組以上', key: 'genreCount', genres: ['enka', 'kayo'], value: 3 } },
+{ id: 's5', name: 'しおさい保険', industry: '保険', add: 2, spare: true, condition: { text: 'なし（急ぎの代わり）', key: 'none', value: 0 } },
+],
+};
+
+
+
+
+
+
+
+
+const stage = {
+options: [
+{ id: 'led', name: '豪華なLEDセット', cost: 1.5, effectText: '全体の視聴率 ＋1.5', effect: { target: 'all', genres: null, value: 1.5 } },
+{ id: 'orch', name: 'フルオーケストラ', cost: 1.2, effectText: '演歌・歌謡曲の数字 ＋2', effect: { target: 'genres', genres: ['enka', 'kayo'], value: 2 } },
+{ id: 'fire', name: '年越しの花火', cost: 1.0, effectText: '大トリの数字 ＋3', effect: { target: 'ootori', genres: null, value: 3 } },
+{ id: 'drone', name: 'ドローンの演出', cost: 0.8, effectText: '若い歌手の数字 ＋1.2', effect: { target: 'genres', genres: ['y20', 'now'], value: 1.2 } },
+],
 };
 
 
@@ -466,9 +566,14 @@ penalty: '前の年の差し引き',
 const feedTexts = {
 budgetDecided: '今年の予算 {amount}億円が下りた',
 budgetDecidedPenalty: '今年の予算 {amount}億円が下りた（前の年の差し引き {penalty}億円）',
+
+plan: '企画「{theme}」・司会は{host}',
+sponsor: '{names}と契約（協賛 {amount}億円）',
+sponsorNone: 'スポンサーなしで進む',
+stage: '演出：{names}（{amount}億円）',
+stageNone: '演出は最低限で',
+listSeparator: '・',
 closed: {
-plan: '企画会議を終えた',
-sponsor: 'スポンサー営業を終えた',
 offer: '歌手の打診を終えた',
 stage: '演出の発注を終えた',
 announce: '出場歌手を発表した',
@@ -659,6 +764,9 @@ feedKinds,
 calendar,
 budgetMeeting,
 money,
+plan,
+sponsor,
+stage,
 feedTexts,
 yearView,
 trouble,
@@ -1463,6 +1571,8 @@ Dopa.calendar = calendar;
 
 
 
+
+
 (function (global) {
 const Dopa = (global.Dopa = global.Dopa || {});
 
@@ -1514,6 +1624,76 @@ money.decide = function (m, amount, penalty) {
 const out = { decided: true, meeting: amount, adjust: m.adjust.slice(), spend: m.spend.slice() };
 if (penalty > 0) out.adjust.push({ key: 'penalty', label: Dopa.config.money.lineLabels.penalty, value: -round(penalty) });
 return out;
+};
+
+
+
+money.withLines = function (m, adjust, spend) {
+return {
+decided: m.decided,
+meeting: m.meeting,
+adjust: m.adjust.concat((adjust || []).map((x) => Object.assign({}, x, { value: round(x.value) }))),
+spend: m.spend.concat((spend || []).map((x) => Object.assign({}, x, { value: round(x.value) }))),
+};
+};
+
+
+
+
+
+
+
+
+
+function byId(list, id) {
+return list.find((x) => x.id === id) || null;
+}
+money.theme = (id) => byId(Dopa.config.plan.themes, id);
+money.host = (id) => byId(Dopa.config.plan.hosts, id);
+money.sponsor = (id) => byId(Dopa.config.sponsor.options, id);
+money.stageOption = (id) => byId(Dopa.config.stage.options, id);
+
+
+money.hostChoices = function (m) {
+const left = money.left(m);
+const hosts = Dopa.config.plan.hosts;
+const payable = hosts.map((h) => h.cost <= left);
+if (payable.some(Boolean)) return hosts.map((host, i) => ({ host, canPick: payable[i] }));
+const cheapest = Math.min(...hosts.map((h) => h.cost));
+return hosts.map((host) => ({ host, canPick: host.cost === cheapest }));
+};
+
+
+money.sponsorChoices = function (picked) {
+const max = Dopa.config.sponsor.max;
+return Dopa.config.sponsor.options
+.filter((x) => !x.spare)
+.map((sponsor) => {
+const on = picked.includes(sponsor.id);
+return { sponsor, picked: on, canPick: on || picked.length < max };
+});
+};
+
+
+money.sponsorAdd = function (picked) {
+return round(picked.reduce((a, id) => a + money.sponsor(id).add, 0));
+};
+
+
+money.stageCost = function (picked) {
+return round(picked.reduce((a, id) => a + money.stageOption(id).cost, 0));
+};
+money.restAfter = function (m, picked) {
+return round(money.left(m) - money.stageCost(picked));
+};
+
+
+money.stageChoices = function (m, picked) {
+const rest = money.restAfter(m, picked);
+return Dopa.config.stage.options.map((option) => {
+const on = picked.includes(option.id);
+return { option, picked: on, canPick: on || option.cost <= rest };
+});
 };
 
 
@@ -1580,13 +1760,18 @@ Dopa.money = money;
 
 
 
+
+
+
+
+
 (function (global) {
 const Dopa = (global.Dopa = global.Dopa || {});
 
 const uta = {};
 
 
-const PASS_THROUGH = ['plan', 'sponsor', 'offer', 'stage', 'announce', 'order', 'show'];
+const PASS_THROUGH = ['offer', 'announce', 'order', 'show'];
 
 function modeOf() {
 
@@ -1604,6 +1789,8 @@ state.day = 0;
 state.done = [];
 state.event = null;
 state.meeting = null;
+state.draft = null;
+state.choices = { theme: null, host: null, sponsors: [], stage: [] };
 state.money = Dopa.money.empty();
 state.feed = [];
 state.counts = emptyCounts();
@@ -1635,10 +1822,51 @@ startYear(state);
 return state;
 };
 
+
+function planBlockers(draft) {
+const texts = Dopa.config.plan.blockers;
+const out = [];
+if (!draft.theme) out.push(texts.theme);
+if (!draft.host) out.push(texts.host);
+return out;
+}
+
+
+
+function planActions(state) {
+const draft = state.draft;
+const themes = Dopa.config.plan.themes.map((t) => ({ type: 'pickTheme', theme: t.id }));
+const hosts = Dopa.money
+.hostChoices(state.money)
+.filter((x) => x.canPick)
+.map((x) => ({ type: 'pickHost', host: x.host.id }));
+if (!planBlockers(draft).length) return [{ type: 'proceed' }].concat(themes, hosts);
+return draft.theme ? hosts.concat(themes) : themes.concat(hosts);
+}
+
+function sponsorActions(state) {
+const toggles = Dopa.money
+.sponsorChoices(state.draft.sponsors)
+.filter((x) => x.canPick)
+.map((x) => ({ type: 'toggleSponsor', sponsor: x.sponsor.id }));
+return [{ type: 'proceed' }].concat(toggles);
+}
+
+function stageActions(state) {
+const toggles = Dopa.money
+.stageChoices(state.money, state.draft.stage)
+.filter((x) => x.canPick)
+.map((x) => ({ type: 'toggleStage', stage: x.option.id }));
+return [{ type: 'proceed' }].concat(toggles);
+}
+
 uta.actions = function (state) {
 const p = state.phase;
 if (p === 'year') return [{ type: 'advance' }];
 if (p === 'budget') return state.meeting && state.meeting.spun ? [{ type: 'proceed' }] : [{ type: 'spinBudget' }];
+if (p === 'plan') return planActions(state);
+if (p === 'sponsor') return sponsorActions(state);
+if (p === 'stage') return stageActions(state);
 if (PASS_THROUGH.includes(p)) return [{ type: 'proceed' }];
 if (p === 'result') return [{ type: 'nextYear' }];
 return [];
@@ -1654,6 +1882,9 @@ state.phase = key;
 state.event = { key, day: state.day, random: !!random };
 state.counts.opened += 1;
 if (key === 'budget') state.meeting = { spun: false, amount: null, jackpot: false };
+if (key === 'plan') state.draft = { theme: null, host: null };
+if (key === 'sponsor') state.draft = { sponsors: [] };
+if (key === 'stage') state.draft = { stage: [] };
 events.push({ type: 'eventOpened', key, day: state.day, random: !!random, detail: detail === undefined ? null : detail });
 if (key === 'show') {
 state.counts.show = 1;
@@ -1668,6 +1899,7 @@ function closeEvent(state, events, opts) {
 const key = state.event.key;
 if (!state.event.random && !state.done.includes(key)) state.done.push(key);
 state.event = null;
+state.draft = null;
 const delta = opts.delta === undefined || opts.delta === null ? null : opts.delta;
 const item = Dopa.calendar.feedItem(state.day, opts.kind || 'event', opts.summary, delta);
 state.feed.push(item);
@@ -1744,6 +1976,92 @@ const summary = Dopa.calendar.fill(penalty > 0 ? texts.budgetDecidedPenalty : te
 closeEvent(state, events, { kind: 'money', summary, delta: m.round(amount - penalty) });
 }
 
+
+
+
+
+
+function names(list) {
+return list.join(Dopa.config.feedTexts.listSeparator);
+}
+
+function doPick(state, events, action) {
+const draft = state.draft;
+let what;
+let value;
+if (action.type === 'pickTheme') {
+what = 'theme';
+value = action.theme;
+draft.theme = value;
+} else if (action.type === 'pickHost') {
+what = 'host';
+value = action.host;
+draft.host = value;
+} else if (action.type === 'toggleSponsor') {
+what = 'sponsor';
+value = action.sponsor;
+draft.sponsors = draft.sponsors.includes(value) ? draft.sponsors.filter((x) => x !== value) : draft.sponsors.concat([value]);
+} else {
+what = 'stage';
+value = action.stage;
+draft.stage = draft.stage.includes(value) ? draft.stage.filter((x) => x !== value) : draft.stage.concat([value]);
+}
+events.push({ type: 'selected', what, value });
+}
+
+function closePlan(state, events) {
+const m = Dopa.money;
+const labels = Dopa.config.money.lineLabels;
+const theme = m.theme(state.draft.theme);
+const host = m.host(state.draft.host);
+state.choices.theme = theme.id;
+state.choices.host = host.id;
+state.money = m.withLines(state.money, [], [{ key: 'host', id: host.id, label: Dopa.calendar.fill(labels.host, { name: host.name }), value: host.cost }]);
+const summary = Dopa.calendar.fill(Dopa.config.feedTexts.plan, { theme: theme.name, host: host.name });
+closeEvent(state, events, { kind: 'money', summary, delta: -m.round(host.cost) });
+}
+
+function closeSponsor(state, events) {
+const m = Dopa.money;
+const texts = Dopa.config.feedTexts;
+const labels = Dopa.config.money.lineLabels;
+
+const picked = Dopa.config.sponsor.options.filter((x) => state.draft.sponsors.includes(x.id));
+state.choices.sponsors = picked.map((x) => x.id);
+if (!picked.length) {
+closeEvent(state, events, { kind: 'event', summary: texts.sponsorNone });
+return;
+}
+state.money = m.withLines(
+state.money,
+picked.map((x) => ({ key: 'sponsor', id: x.id, label: Dopa.calendar.fill(labels.sponsor, { name: x.name }), value: x.add })),
+[],
+);
+const amount = m.sponsorAdd(state.choices.sponsors);
+const summary = Dopa.calendar.fill(texts.sponsor, { names: names(picked.map((x) => x.name)), amount });
+closeEvent(state, events, { kind: 'money', summary, delta: amount });
+}
+
+function closeStage(state, events) {
+const m = Dopa.money;
+const texts = Dopa.config.feedTexts;
+const labels = Dopa.config.money.lineLabels;
+const picked = Dopa.config.stage.options.filter((x) => state.draft.stage.includes(x.id));
+state.choices.stage = picked.map((x) => x.id);
+if (!picked.length) {
+closeEvent(state, events, { kind: 'event', summary: texts.stageNone });
+return;
+}
+state.money = m.withLines(
+state.money,
+[],
+picked.map((x) => ({ key: 'stage', id: x.id, label: Dopa.calendar.fill(labels.stage, { name: x.name }), value: x.cost })),
+);
+const amount = m.stageCost(state.choices.stage);
+const summary = Dopa.calendar.fill(texts.stage, { names: names(picked.map((x) => x.name)), amount });
+closeEvent(state, events, { kind: 'money', summary, delta: -amount });
+}
+
 function doNextYear(state, events) {
 state.year += 1;
 
@@ -1755,9 +2073,11 @@ events.push({ type: 'yearStarted', year: state.year, target: state.target, budge
 }
 
 uta.apply = function (input, action) {
-const type = action && action.type;
 if (!input || typeof input !== 'object') return reject(input, 'state がない');
-const allowed = uta.actions(input).some((a) => a.type === type);
+if (!action || typeof action !== 'object') return reject(input, '操作がない');
+const type = action.type;
+
+const allowed = uta.actions(input).some((a) => Object.keys(a).every((k) => a[k] === action[k]));
 if (!allowed) return reject(input, 'いまは出せない操作: ' + type);
 
 const state = Dopa.util.clone(input);
@@ -1767,8 +2087,13 @@ if (type === 'advance') {
 doAdvance(state, events);
 } else if (type === 'spinBudget') {
 doSpinBudget(state, events);
+} else if (type === 'pickTheme' || type === 'pickHost' || type === 'toggleSponsor' || type === 'toggleStage') {
+doPick(state, events, action);
 } else if (type === 'proceed') {
 if (state.phase === 'budget') closeBudget(state, events);
+else if (state.phase === 'plan') closePlan(state, events);
+else if (state.phase === 'sponsor') closeSponsor(state, events);
+else if (state.phase === 'stage') closeStage(state, events);
 else closeEvent(state, events, { kind: 'event', summary: Dopa.config.feedTexts.closed[state.phase] });
 } else if (type === 'nextYear') {
 doNextYear(state, events);
@@ -1794,7 +2119,7 @@ const cal = Dopa.calendar;
 const openKey = state.event ? state.event.key : null;
 for (const e of cal.eventDays()) {
 if (state.done.includes(e.key) || e.key === openKey || e.day < state.day) continue;
-return { key: e.key, label: e.label, day: e.day, dateLabel: cal.dateLabel(e.day) };
+return { key: e.key, label: e.label, day: e.day, dateLabel: cal.dateLabel(e.day), daysUntil: e.day - state.day };
 }
 return null;
 }
@@ -1808,6 +2133,59 @@ amount: state.meeting.amount,
 jackpot: !!state.meeting.jackpot,
 lastYear: state.lastYear ? Object.assign({}, state.lastYear) : null,
 odds: { key: odds.key, label: odds.label },
+};
+}
+
+function planView(state) {
+if (state.phase !== 'plan' || !state.draft) return null;
+const draft = state.draft;
+const blockers = planBlockers(draft);
+return {
+themes: Dopa.config.plan.themes.map((t) => ({ id: t.id, name: t.name, effects: t.effectTexts.slice(), picked: draft.theme === t.id })),
+hosts: Dopa.money.hostChoices(state.money).map((x) => ({
+id: x.host.id,
+name: x.host.name,
+cost: x.host.cost,
+memo: x.host.memo,
+picked: draft.host === x.host.id,
+canPick: x.canPick,
+})),
+canProceed: blockers.length === 0,
+blockers,
+};
+}
+
+function sponsorView(state) {
+if (state.phase !== 'sponsor' || !state.draft) return null;
+const picked = state.draft.sponsors;
+return {
+max: Dopa.config.sponsor.max,
+options: Dopa.money.sponsorChoices(picked).map((x) => ({
+id: x.sponsor.id,
+name: x.sponsor.name,
+industry: x.sponsor.industry,
+add: x.sponsor.add,
+condition: x.sponsor.condition.text,
+picked: x.picked,
+canPick: x.canPick,
+})),
+addTotal: Dopa.money.sponsorAdd(picked),
+};
+}
+
+function stageView(state) {
+if (state.phase !== 'stage' || !state.draft) return null;
+const picked = state.draft.stage;
+return {
+options: Dopa.money.stageChoices(state.money, picked).map((x) => ({
+id: x.option.id,
+name: x.option.name,
+cost: x.option.cost,
+effect: x.option.effectText,
+picked: x.picked,
+canPick: x.canPick,
+})),
+restAfter: Dopa.money.restAfter(state.money, picked),
 };
 }
 
@@ -1853,12 +2231,12 @@ feed: cal.feedView(state.feed),
 budget: Dopa.money.view(state.money, state.feed),
 
 budgetMeeting: budgetMeetingView(state),
+plan: planView(state),
+sponsor: sponsorView(state),
 
-plan: null,
-sponsor: null,
 news: null,
 offer: null,
-stage: null,
+stage: stageView(state),
 guest: null,
 cut: null,
 announce: null,

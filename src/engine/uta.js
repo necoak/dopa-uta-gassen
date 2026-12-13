@@ -5,10 +5,13 @@
 // view・actions は乱数を引かない。数値と文はすべて config。
 //
 // T-103 で作ったもの：create、year の advance（4.2節）、予算会議（budget：spinBudget → proceed）、履歴、勢い・人気の上下。
-// まだ中身のないイベント（plan・sponsor・offer・stage・announce・order・show）は proceed だけで閉じる「仮の素通り」。
+// T-104 で足したもの：企画会議（plan：pickTheme・pickHost → proceed）、スポンサー営業（sponsor：toggleSponsor → proceed）、
+// 演出の発注（stage：toggleStage → proceed）、view の next.daysUntil。
+// まだ中身のないイベント（offer・announce・order・show）は proceed だけで閉じる「仮の素通り」。
 // show の素通りのあとは result の素通り（nextYear だけ）で、次の年の 4月1日に戻る。各タスク（T-104〜T-109）で中身を入れる。
 // 勝手に起きるもの（スポンサーのニュース・急な話・トラブル）は T-106・T-107 で rollRandom に入れる（いまは何も起こさない）。
-// ケチ進行（cut）は T-106 で closeEvent に入れる（いまは予算を使うものがないので、残りは0を割らない）。
+// ケチ進行（cut）は T-106 で closeEvent に入れる。T-104 の時点では、司会と演出は残りで払えるものしか選べないので、残りは0を割らない
+// （例外：企画会議で払える司会が1つもないとき、いちばん安い司会だけ選べて0を割る。前の年の差し引きが入る T-109 までは起きない）。
 //
 // state の形（JSON にできる素の値だけ）：
 //   { v, game: 'uta', seed, rng, mode,
@@ -17,6 +20,8 @@
 //     done: [予定のイベントのキー],                              // 今年閉じた予定のイベント
 //     event: { key, day, random } | null,                        // いま開いているイベント
 //     meeting: { spun, amount, jackpot } | null,                 // 予算会議のスロット（phase budget のあいだ）
+//     draft: { theme, host } | { sponsors: [id] } | { stage: [id] } | null,  // 企画会議・スポンサー営業・演出の発注で選んでいる途中のもの（そのイベントのあいだ）
+//     choices: { theme, host, sponsors: [id], stage: [id] },     // 今年決まったもの（proceed で決まる。T-106 のケチ進行・T-108 の本番・T-109 の判定が読む）
 //     money: money.js の形, budgetPenalty, lastYear: { avgRating, rivalDiff, rank } | null,
 //     feed: [feedItem],                                          // 今年の履歴（古い順。月の見出しは持たず、view で入れる）
 //     counts }                                                   // 今年の秒数の材料（企画書 I5。下の yearSeconds）
@@ -36,7 +41,7 @@
   const uta = {};
 
   // 中身をまだ作っていない予定のイベント（proceed だけで閉じる仮の素通り。各タスクで外していく）
-  const PASS_THROUGH = ['plan', 'sponsor', 'offer', 'stage', 'announce', 'order', 'show'];
+  const PASS_THROUGH = ['offer', 'announce', 'order', 'show'];
 
   function modeOf() {
     // MVP は通常だけ（D-011）。ドパ歌のモードの表は差し替えの回で置く（docs/decisions.md「M1 で決めること」）ので、見本の表の normal を使う
@@ -54,6 +59,8 @@
     state.done = [];
     state.event = null;
     state.meeting = null;
+    state.draft = null;
+    state.choices = { theme: null, host: null, sponsors: [], stage: [] };
     state.money = Dopa.money.empty();
     state.feed = [];
     state.counts = emptyCounts();
@@ -85,10 +92,51 @@
     return state;
   };
 
+  // 企画会議の proceed が出せない理由（docs/api.md 5節：view の blockers に言葉で入れる）
+  function planBlockers(draft) {
+    const texts = Dopa.config.plan.blockers;
+    const out = [];
+    if (!draft.theme) out.push(texts.theme);
+    if (!draft.host) out.push(texts.host);
+    return out;
+  }
+
+  // 企画会議・スポンサー営業・演出の発注の操作。先頭は、いちばん先へ進む操作（決めて先へが出せればそれ、
+  // 出せなければまだ選んでいないほうの選ぶ操作）。どの並びでも、出した操作はすべて断られない
+  function planActions(state) {
+    const draft = state.draft;
+    const themes = Dopa.config.plan.themes.map((t) => ({ type: 'pickTheme', theme: t.id }));
+    const hosts = Dopa.money
+      .hostChoices(state.money)
+      .filter((x) => x.canPick)
+      .map((x) => ({ type: 'pickHost', host: x.host.id }));
+    if (!planBlockers(draft).length) return [{ type: 'proceed' }].concat(themes, hosts);
+    return draft.theme ? hosts.concat(themes) : themes.concat(hosts);
+  }
+
+  function sponsorActions(state) {
+    const toggles = Dopa.money
+      .sponsorChoices(state.draft.sponsors)
+      .filter((x) => x.canPick)
+      .map((x) => ({ type: 'toggleSponsor', sponsor: x.sponsor.id }));
+    return [{ type: 'proceed' }].concat(toggles);
+  }
+
+  function stageActions(state) {
+    const toggles = Dopa.money
+      .stageChoices(state.money, state.draft.stage)
+      .filter((x) => x.canPick)
+      .map((x) => ({ type: 'toggleStage', stage: x.option.id }));
+    return [{ type: 'proceed' }].concat(toggles);
+  }
+
   uta.actions = function (state) {
     const p = state.phase;
     if (p === 'year') return [{ type: 'advance' }];
     if (p === 'budget') return state.meeting && state.meeting.spun ? [{ type: 'proceed' }] : [{ type: 'spinBudget' }];
+    if (p === 'plan') return planActions(state);
+    if (p === 'sponsor') return sponsorActions(state);
+    if (p === 'stage') return stageActions(state);
     if (PASS_THROUGH.includes(p)) return [{ type: 'proceed' }];
     if (p === 'result') return [{ type: 'nextYear' }];
     return [];
@@ -104,6 +152,9 @@
     state.event = { key, day: state.day, random: !!random };
     state.counts.opened += 1;
     if (key === 'budget') state.meeting = { spun: false, amount: null, jackpot: false };
+    if (key === 'plan') state.draft = { theme: null, host: null };
+    if (key === 'sponsor') state.draft = { sponsors: [] };
+    if (key === 'stage') state.draft = { stage: [] };
     events.push({ type: 'eventOpened', key, day: state.day, random: !!random, detail: detail === undefined ? null : detail });
     if (key === 'show') {
       state.counts.show = 1;
@@ -118,6 +169,7 @@
     const key = state.event.key;
     if (!state.event.random && !state.done.includes(key)) state.done.push(key);
     state.event = null;
+    state.draft = null;
     const delta = opts.delta === undefined || opts.delta === null ? null : opts.delta;
     const item = Dopa.calendar.feedItem(state.day, opts.kind || 'event', opts.summary, delta);
     state.feed.push(item);
@@ -194,6 +246,92 @@
     closeEvent(state, events, { kind: 'money', summary, delta: m.round(amount - penalty) });
   }
 
+  // ---------------------------------------------------------------------------
+  // 企画会議・スポンサー営業・演出の発注（docs/api.md 4.4節・5節・6節。T-104）。乱数を引かない。
+  // 選ぶ操作は何度でも出せて、決まるのは proceed のとき（お金の行が増えるのも proceed のとき）
+  // ---------------------------------------------------------------------------
+
+  function names(list) {
+    return list.join(Dopa.config.feedTexts.listSeparator);
+  }
+
+  function doPick(state, events, action) {
+    const draft = state.draft;
+    let what;
+    let value;
+    if (action.type === 'pickTheme') {
+      what = 'theme';
+      value = action.theme;
+      draft.theme = value;
+    } else if (action.type === 'pickHost') {
+      what = 'host';
+      value = action.host;
+      draft.host = value;
+    } else if (action.type === 'toggleSponsor') {
+      what = 'sponsor';
+      value = action.sponsor;
+      draft.sponsors = draft.sponsors.includes(value) ? draft.sponsors.filter((x) => x !== value) : draft.sponsors.concat([value]);
+    } else {
+      what = 'stage';
+      value = action.stage;
+      draft.stage = draft.stage.includes(value) ? draft.stage.filter((x) => x !== value) : draft.stage.concat([value]);
+    }
+    events.push({ type: 'selected', what, value });
+  }
+
+  function closePlan(state, events) {
+    const m = Dopa.money;
+    const labels = Dopa.config.money.lineLabels;
+    const theme = m.theme(state.draft.theme);
+    const host = m.host(state.draft.host);
+    state.choices.theme = theme.id;
+    state.choices.host = host.id;
+    state.money = m.withLines(state.money, [], [{ key: 'host', id: host.id, label: Dopa.calendar.fill(labels.host, { name: host.name }), value: host.cost }]);
+    const summary = Dopa.calendar.fill(Dopa.config.feedTexts.plan, { theme: theme.name, host: host.name });
+    closeEvent(state, events, { kind: 'money', summary, delta: -m.round(host.cost) });
+  }
+
+  function closeSponsor(state, events) {
+    const m = Dopa.money;
+    const texts = Dopa.config.feedTexts;
+    const labels = Dopa.config.money.lineLabels;
+    // 並びは config の並び（選んだ順によらない）
+    const picked = Dopa.config.sponsor.options.filter((x) => state.draft.sponsors.includes(x.id));
+    state.choices.sponsors = picked.map((x) => x.id);
+    if (!picked.length) {
+      closeEvent(state, events, { kind: 'event', summary: texts.sponsorNone });
+      return;
+    }
+    state.money = m.withLines(
+      state.money,
+      picked.map((x) => ({ key: 'sponsor', id: x.id, label: Dopa.calendar.fill(labels.sponsor, { name: x.name }), value: x.add })),
+      [],
+    );
+    const amount = m.sponsorAdd(state.choices.sponsors);
+    const summary = Dopa.calendar.fill(texts.sponsor, { names: names(picked.map((x) => x.name)), amount });
+    closeEvent(state, events, { kind: 'money', summary, delta: amount });
+  }
+
+  function closeStage(state, events) {
+    const m = Dopa.money;
+    const texts = Dopa.config.feedTexts;
+    const labels = Dopa.config.money.lineLabels;
+    const picked = Dopa.config.stage.options.filter((x) => state.draft.stage.includes(x.id));
+    state.choices.stage = picked.map((x) => x.id);
+    if (!picked.length) {
+      closeEvent(state, events, { kind: 'event', summary: texts.stageNone });
+      return;
+    }
+    state.money = m.withLines(
+      state.money,
+      [],
+      picked.map((x) => ({ key: 'stage', id: x.id, label: Dopa.calendar.fill(labels.stage, { name: x.name }), value: x.cost })),
+    );
+    const amount = m.stageCost(state.choices.stage);
+    const summary = Dopa.calendar.fill(texts.stage, { names: names(picked.map((x) => x.name)), amount });
+    closeEvent(state, events, { kind: 'money', summary, delta: -amount });
+  }
+
   function doNextYear(state, events) {
     state.year += 1;
     // 去年の結果（予算会議の当たりやすさに使う）。本物は T-109（結果の判定）が state.judged に入れる。それまでは null のまま
@@ -205,9 +343,11 @@
   }
 
   uta.apply = function (input, action) {
-    const type = action && action.type;
     if (!input || typeof input !== 'object') return reject(input, 'state がない');
-    const allowed = uta.actions(input).some((a) => a.type === type);
+    if (!action || typeof action !== 'object') return reject(input, '操作がない');
+    const type = action.type;
+    // actions() が出した操作と、type と引数がすべて同じものだけ受け付ける（選べない司会・スポンサー・演出は断る）
+    const allowed = uta.actions(input).some((a) => Object.keys(a).every((k) => a[k] === action[k]));
     if (!allowed) return reject(input, 'いまは出せない操作: ' + type);
 
     const state = Dopa.util.clone(input);
@@ -217,8 +357,13 @@
       doAdvance(state, events);
     } else if (type === 'spinBudget') {
       doSpinBudget(state, events);
+    } else if (type === 'pickTheme' || type === 'pickHost' || type === 'toggleSponsor' || type === 'toggleStage') {
+      doPick(state, events, action);
     } else if (type === 'proceed') {
       if (state.phase === 'budget') closeBudget(state, events);
+      else if (state.phase === 'plan') closePlan(state, events);
+      else if (state.phase === 'sponsor') closeSponsor(state, events);
+      else if (state.phase === 'stage') closeStage(state, events);
       else closeEvent(state, events, { kind: 'event', summary: Dopa.config.feedTexts.closed[state.phase] });
     } else if (type === 'nextYear') {
       doNextYear(state, events);
@@ -244,7 +389,7 @@
     const openKey = state.event ? state.event.key : null;
     for (const e of cal.eventDays()) {
       if (state.done.includes(e.key) || e.key === openKey || e.day < state.day) continue;
-      return { key: e.key, label: e.label, day: e.day, dateLabel: cal.dateLabel(e.day) };
+      return { key: e.key, label: e.label, day: e.day, dateLabel: cal.dateLabel(e.day), daysUntil: e.day - state.day };
     }
     return null;
   }
@@ -258,6 +403,59 @@
       jackpot: !!state.meeting.jackpot,
       lastYear: state.lastYear ? Object.assign({}, state.lastYear) : null,
       odds: { key: odds.key, label: odds.label },
+    };
+  }
+
+  function planView(state) {
+    if (state.phase !== 'plan' || !state.draft) return null;
+    const draft = state.draft;
+    const blockers = planBlockers(draft);
+    return {
+      themes: Dopa.config.plan.themes.map((t) => ({ id: t.id, name: t.name, effects: t.effectTexts.slice(), picked: draft.theme === t.id })),
+      hosts: Dopa.money.hostChoices(state.money).map((x) => ({
+        id: x.host.id,
+        name: x.host.name,
+        cost: x.host.cost,
+        memo: x.host.memo,
+        picked: draft.host === x.host.id,
+        canPick: x.canPick,
+      })),
+      canProceed: blockers.length === 0,
+      blockers,
+    };
+  }
+
+  function sponsorView(state) {
+    if (state.phase !== 'sponsor' || !state.draft) return null;
+    const picked = state.draft.sponsors;
+    return {
+      max: Dopa.config.sponsor.max,
+      options: Dopa.money.sponsorChoices(picked).map((x) => ({
+        id: x.sponsor.id,
+        name: x.sponsor.name,
+        industry: x.sponsor.industry,
+        add: x.sponsor.add,
+        condition: x.sponsor.condition.text,
+        picked: x.picked,
+        canPick: x.canPick,
+      })),
+      addTotal: Dopa.money.sponsorAdd(picked),
+    };
+  }
+
+  function stageView(state) {
+    if (state.phase !== 'stage' || !state.draft) return null;
+    const picked = state.draft.stage;
+    return {
+      options: Dopa.money.stageChoices(state.money, picked).map((x) => ({
+        id: x.option.id,
+        name: x.option.name,
+        cost: x.option.cost,
+        effect: x.option.effectText,
+        picked: x.picked,
+        canPick: x.canPick,
+      })),
+      restAfter: Dopa.money.restAfter(state.money, picked),
     };
   }
 
@@ -303,12 +501,12 @@
       budget: Dopa.money.view(state.money, state.feed),
 
       budgetMeeting: budgetMeetingView(state),
-      // ここから下は T-104〜T-109 で中身を入れる（いまはどの phase でも null）
-      plan: null,
-      sponsor: null,
+      plan: planView(state),
+      sponsor: sponsorView(state),
+      // ここから下は T-105〜T-109 で中身を入れる（いまはどの phase でも null）
       news: null,
       offer: null,
-      stage: null,
+      stage: stageView(state),
       guest: null,
       cut: null,
       announce: null,

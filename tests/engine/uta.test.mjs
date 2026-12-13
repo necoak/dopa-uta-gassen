@@ -113,7 +113,7 @@ test('1年：素通りだけで進めると、8つの予定のイベントがこ
   }
 });
 
-test('1年：イベントが開いたら、その phase に入って止まる（advance は出せず、proceed か spinBudget だけ）', () => {
+test('1年：イベントが開いたら、その phase に入って止まる（advance は出せず、そのイベントの操作だけ。plan・sponsor・stage は T-104）', () => {
   const { all } = playYear(9);
   for (const step of all) {
     const open = step.events.find((e) => e.type === 'eventOpened');
@@ -121,7 +121,17 @@ test('1年：イベントが開いたら、その phase に入って止まる（
     assert.equal(step.after.phase, open.key);
     assert.equal(step.after.day, open.day, '開いた日で止まる（残りの日は進めない）');
     const acts = plain(U.actions(step.after).map((a) => a.type));
-    assert.deepEqual(acts, open.key === 'budget' ? ['spinBudget'] : ['proceed']);
+    // docs/api.md 4節の「出せる操作」。plan は選ぶ前なので proceed は出ない（テーマ3つ・払える司会）。sponsor・stage は proceed と選ぶ操作
+    const hostCount = config.plan.hosts.filter((h) => h.cost <= U.view(step.after).budget.left).length;
+    const want = {
+      budget: ['spinBudget'],
+      plan: [...config.plan.themes.map(() => 'pickTheme'), ...Array(hostCount).fill('pickHost')],
+      sponsor: ['proceed', ...config.sponsor.options.filter((x) => !x.spare).map(() => 'toggleSponsor')],
+    }[open.key];
+    if (open.key === 'stage') {
+      assert.equal(acts[0], 'proceed');
+      assert.ok(acts.slice(1).every((t) => t === 'toggleStage'));
+    } else assert.deepEqual(acts, want || ['proceed'], open.key);
     const r = U.apply(step.after, { type: 'advance' });
     assert.equal(r.events[0].type, 'rejected');
     assert.equal(r.state, step.after);
@@ -388,13 +398,15 @@ test('履歴：予定のイベントの日には、勢い・人気の上下と�
 
 test('view：共通の項目（date・period・daysLeft・months・next・hot・feed・budget）と、その phase でない項目は null', () => {
   const { all } = playYear(17);
-  const nulls = ['plan', 'sponsor', 'news', 'offer', 'stage', 'guest', 'cut', 'announce', 'trouble', 'order', 'show', 'result', 'ending'];
+  const nulls = ['news', 'offer', 'guest', 'cut', 'announce', 'trouble', 'order', 'show', 'result', 'ending'];
+  const own = ['plan', 'sponsor', 'stage']; // T-104：その phase のときだけ入る
   for (const step of all) {
     const s = step.after;
     const v = U.view(s);
     for (const k of ['phase', 'version', 'mode', 'modeLabel', 'year', 'target', 'missStreak', 'teams', 'generations', 'singers',
       'date', 'period', 'daysLeft', 'months', 'next', 'hot', 'feed', 'budget', 'budgetMeeting']) assert.ok(k in v, k);
     for (const k of nulls) assert.equal(v[k], null, k);
+    for (const k of own) assert.equal(v[k] === null, s.phase !== k, k);
     if (s.phase !== 'budget') assert.equal(v.budgetMeeting, null);
     const t = C.dateOf(s.day);
     assert.deepEqual(plain(v.date), { day: s.day, month: t.month, dayOfMonth: t.dayOfMonth, label: C.dateLabel(s.day), weekLabel: C.weekLabel(s.day) });
@@ -406,7 +418,7 @@ test('view：共通の項目（date・period・daysLeft・months・next・hot・
     if (s.phase === 'result') assert.equal(v.next, null);
     else {
       const want = C.eventDays().find((e) => !s.done.includes(e.key) && e.key !== s.phase && e.day >= s.day);
-      if (want) assert.deepEqual(plain(v.next), { key: want.key, label: want.label, day: want.day, dateLabel: C.dateLabel(want.day) });
+      if (want) assert.deepEqual(plain(v.next), { key: want.key, label: want.label, day: want.day, dateLabel: C.dateLabel(want.day), daysUntil: want.day - s.day });
       else assert.equal(v.next, null);
     }
     // hot：勢いのある順に config の人数

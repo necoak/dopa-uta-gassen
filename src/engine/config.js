@@ -435,7 +435,107 @@
     lineLabels: {
       meeting: '予算会議',
       penalty: '前の年の差し引き', // スポンサーの条件を落とした分と前借りの分（D-019。翌年の予算会議の額から引く。T-109）
+      // T-104 で足した行の見出し（{name} は司会・スポンサー・演出の名前）。sponsor は合計の増減（＋）、host・stage は使ったお金（−で見せる）
+      sponsor: '協賛（{name}）',
+      host: '司会（{name}）',
+      stage: '演出（{name}）',
     },
+  };
+
+  // =========================================================================
+  // 企画会議（企画書2節「1年の流れ」：番組のテーマ（強くなる世代とジャンルが変わる）と、司会（大物ほど視聴率に効くがギャラが高い）。
+  // 企画書4節「司会・演出・急な話の効き目」。T-104）。id・名前・数値は見本 docs/mock/screen-flow.html の THEMES・HOSTS（名前は架空）。
+  // 効き目の数値（effect・boost）は T-108（視聴率）が使う。数値はすべて仮（M1 で決める）
+  // =========================================================================
+  const plan = {
+    // テーマ。effectTexts は画面に出す効き目の文（view の plan.themes[].effects）。effect は T-108 が使う数値：
+    //   generations：その世代の見ている人の割合に足す（%ポイント）
+    //   grade：そのジャンル（genres）か格（tiers）の歌手の出来の上振れ（本番の出来のスロットで、よい出来に寄せる割合）
+    //   buzz：そのジャンル（genres）か格（tiers）の歌手の話題性に足す（出場歌手の発表のとき）
+    //   使わない欄は null
+    themes: [
+      {
+        id: 'tear',
+        name: '涙と感動の名曲',
+        effectTexts: ['50代以上 ＋', '演歌・歌謡曲の出来 ＋'],
+        effect: {
+          generations: { g50: 1.0, g60: 1.0, g70: 1.0 }, // 仮（M1 で決める）
+          grade: { genres: ['enka', 'kayo'], tiers: null, value: 0.05 }, // 仮（M1 で決める）
+          buzz: null,
+        },
+      },
+      {
+        id: 'heisei',
+        name: '平成リバイバル',
+        effectTexts: ['30代〜40代 ＋', '90年代・2000年代の話題性 ＋'],
+        effect: {
+          generations: { g30: 1.0, g40: 1.0 }, // 仮（M1 で決める）
+          grade: null,
+          buzz: { genres: ['y90', 'y00'], tiers: null, value: 5 }, // 仮（M1 で決める）
+        },
+      },
+      {
+        id: 'next',
+        name: '次世代ブレイク',
+        effectTexts: ['10代〜20代 ＋', '初出場の話題性 ＋＋'],
+        effect: {
+          generations: { g10: 1.0, g20: 1.0 }, // 仮（M1 で決める）
+          grade: null,
+          buzz: { genres: null, tiers: ['rookie'], value: 10 }, // 仮（M1 で決める。見本の「＋＋」なので heisei の倍）
+        },
+      },
+    ],
+    // 司会。cost はギャラ（億円。使ったお金に入る）、boost は全体の視聴率の上乗せ（%ポイント。T-108）、memo は画面に出す説明。
+    // anchor：ケチ進行の「司会を局アナに替える」で替える先（T-106）。払える司会がないときは、いちばん安い司会だけ選べる（T-104）
+    hosts: [
+      { id: 'big', name: '大物司会者 天野まさる', cost: 2.0, boost: 1.5, memo: '全体の視聴率 ＋1.5。ギャラが高い', anchor: false }, // 仮（見本の値）
+      { id: 'pop', name: '人気アナ 早瀬あかり', cost: 0.8, boost: 0.7, memo: '全体の視聴率 ＋0.7', anchor: false }, // 仮（見本の値）
+      { id: 'ana', name: '局アナ（若手）', cost: 0.2, boost: 0, memo: '安い。視聴率の上乗せはない', anchor: true }, // 仮（見本の値）
+    ],
+    // proceed が出せない理由（view の plan.blockers）
+    blockers: {
+      theme: 'テーマを選んでいない',
+      host: '司会を選んでいない',
+    },
+  };
+
+  // =========================================================================
+  // スポンサー営業（企画書2節「1年の流れ」：2社まで。予算が増えるかわりに条件がつく。条件を落とすと翌年の予算が減る。T-104）。
+  // id・名前・数値は見本の SPONSORS（会社名は架空）。add は協賛（億円。予算の合計に入る）、industry は業種。
+  // condition：text は画面に出す文、key と value（と、key によって generations・genres）は条件の判定に使う（判定は T-109）：
+  //   genRating   … generations の世代の平均視聴率（%）が value 以上
+  //   avgRating   … 平均視聴率（%）が value 以上
+  //   rookieCount … 初出場（格 rookie）の出場者が value 組以上
+  //   genreCount  … genres のジャンルの出場者が value 組以上
+  //   none        … 条件なし（いつも満たす）
+  // spare：不祥事のときの代わりのスポンサー（searchSponsor。T-106）。スポンサー営業の画面には出さない。
+  // 条件を落としたときに翌年の予算会議の額から引く分は T-109 で足す。数値はすべて仮（M1 で決める）
+  // =========================================================================
+  const sponsor = {
+    max: 2, // 企画書2節「2社まで」
+    options: [
+      { id: 's1', name: 'ミナト飲料', industry: '飲料', add: 3, spare: false, condition: { text: '10代〜20代の視聴率 15% 以上', key: 'genRating', generations: ['g10', 'g20'], value: 15 } }, // 仮（見本の値。見本の文「若い世代」を世代で書いた）
+      { id: 's2', name: 'ひかり自動車', industry: '自動車', add: 4, spare: false, condition: { text: '平均視聴率 30% 以上', key: 'avgRating', value: 30 } }, // 仮（見本の値）
+      { id: 's3', name: 'あさなぎ化粧品', industry: '化粧品', add: 2, spare: false, condition: { text: '初出場を2組以上', key: 'rookieCount', value: 2 } }, // 仮（見本の値）
+      { id: 's4', name: 'こがね食品', industry: '食品', add: 3, spare: false, condition: { text: '演歌・歌謡曲を3組以上', key: 'genreCount', genres: ['enka', 'kayo'], value: 3 } }, // 仮（見本の値）
+      { id: 's5', name: 'しおさい保険', industry: '保険', add: 2, spare: true, condition: { text: 'なし（急ぎの代わり）', key: 'none', value: 0 } }, // 仮（見本の値）
+    ],
+  };
+
+  // =========================================================================
+  // 演出の発注（企画書2節「1年の流れ」：豪華なセット、オーケストラ、花火、ドローンなど。残りの予算で買えるものだけ選べる。
+  // 企画書4節「演出はジャンルや時間帯ごとに効く（オーケストラは演歌・歌謡曲、花火は大トリ、など）」。T-104）。
+  // id・名前・数値は見本の STAGE_OPTS。cost は代金（億円。使ったお金に入る）、effectText は画面に出す効き目の文（view の stage.options[].effect）。
+  // effect は T-108 が使う数値：target が 'all'（全体）・'genres'（genres のジャンルの歌手が歌う時間）・'ootori'（大トリの時間）、
+  // value はその数字に足す視聴率（%ポイント）。数値はすべて仮（M1 で決める）
+  // =========================================================================
+  const stage = {
+    options: [
+      { id: 'led', name: '豪華なLEDセット', cost: 1.5, effectText: '全体の視聴率 ＋1.5', effect: { target: 'all', genres: null, value: 1.5 } }, // 仮（見本の値）
+      { id: 'orch', name: 'フルオーケストラ', cost: 1.2, effectText: '演歌・歌謡曲の数字 ＋2', effect: { target: 'genres', genres: ['enka', 'kayo'], value: 2 } }, // 仮（見本の値）
+      { id: 'fire', name: '年越しの花火', cost: 1.0, effectText: '大トリの数字 ＋3', effect: { target: 'ootori', genres: null, value: 3 } }, // 仮（見本の値）
+      { id: 'drone', name: 'ドローンの演出', cost: 0.8, effectText: '若い歌手の数字 ＋1.2', effect: { target: 'genres', genres: ['y20', 'now'], value: 1.2 } }, // 仮（見本の値。「若い歌手」を J-POP 2020年代・今年とした）
+    ],
   };
 
   // =========================================================================
@@ -445,9 +545,14 @@
   const feedTexts = {
     budgetDecided: '今年の予算 {amount}億円が下りた',
     budgetDecidedPenalty: '今年の予算 {amount}億円が下りた（前の年の差し引き {penalty}億円）',
+    // 企画会議・スポンサー営業・演出の発注を閉じたときの文（T-104。見本の文）。{theme}・{host}・{names} は名前、{amount} は億円
+    plan: '企画「{theme}」・司会は{host}',
+    sponsor: '{names}と契約（協賛 {amount}億円）',
+    sponsorNone: 'スポンサーなしで進む',
+    stage: '演出：{names}（{amount}億円）',
+    stageNone: '演出は最低限で',
+    listSeparator: '・', // 名前を並べるときの区切り
     closed: {
-      plan: '企画会議を終えた',
-      sponsor: 'スポンサー営業を終えた',
       offer: '歌手の打診を終えた',
       stage: '演出の発注を終えた',
       announce: '出場歌手を発表した',
@@ -638,6 +743,9 @@
     calendar,
     budgetMeeting,
     money,
+    plan,
+    sponsor,
+    stage,
     feedTexts,
     yearView,
     trouble,
