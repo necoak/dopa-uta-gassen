@@ -781,6 +781,8 @@ test('C6・C7：news・guest・cut で、出せる操作はどれも断られず
         const acts = E.actions(s);
         let a = s.phase === 'year' ? acts[0] : acts[Math.floor(rand() * acts.length)];
         if (s.phase === 'sponsor' && rand() < 0.6) a = acts[acts.length - 1];
+        // 宿題 H-012 (1)：残りが0を割っているケチ進行で proceed が出たら、すぐ落とす（先へ進めない決まり。壊れていると止まらずに遅くなるだけなので、先に見る）
+        if (s.phase === 'cut' && E.view(s).budget.left < 0) assert.ok(!acts.some((x) => x.type === 'proceed'), `seed ${seed}：残りが0を割ったケチ進行で proceed が出た`);
         const json = JSON.stringify(s);
         const r = E.apply(s, a);
         if (['news', 'guest', 'cut'].includes(s.phase)) {

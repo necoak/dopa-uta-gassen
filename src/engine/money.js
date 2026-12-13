@@ -320,6 +320,8 @@
       const i = state.cast.findIndex((x) => x.id === opt.ref.from);
       const team = state.cast[i].team;
       state.cast[i] = { id: sub.id, fee: opt.ref.amount, feeKey: 'standard', team };
+      // 曲順が決まっていれば、替えた歌手は同じ位置に入る（T-108。宿題 H-012 (5)）
+      Dopa.trouble.dropFromOrder(state, opt.ref.from, sub.id);
       spend = withoutLine(spend, 'singer', opt.ref.from);
       spend.push({ key: 'singer', id: sub.id, label: fill(labels.singer, { name: sub.name }), value: round(opt.ref.amount) });
     } else if (opt.kind === 'stage') {

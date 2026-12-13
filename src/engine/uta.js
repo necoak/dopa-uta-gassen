@@ -13,8 +13,9 @@
 // 急な話（guest：inviteGuest・passGuest。D-021）、ケチ進行（cut：cut・proceed。closeEvent で残りが0を割っていたら入る。削り方は money.js）。
 // T-107 で足したもの：勝手に起きるもの（rollRandom）のうち歌手のトラブル（軽いものは履歴だけ、重いものは画面 trouble：shrink・substitute。
 // 起きやすさ・代役の候補・手当ては trouble.js）。降板した歌手は出場者から外し、今年の降板（dropouts）と降板が起きた年（dropoutYears）に残す。
-// まだ中身のないイベント（order・show）は proceed だけで閉じる「仮の素通り」。
-// show の素通りのあとは result の素通り（nextYear だけ）で、次の年の 4月1日に戻る。各タスク（T-104〜T-109）で中身を入れる。
+// T-108 で足したもの：曲順の発表（order：入るときに最初の曲順 → swap → proceed）、本番（show：入るときに showStarted、
+// perform を出場者の数だけ → 最後に showEnded → proceed で result）。曲順・出来・視聴率・他局・審査の決まりは show.js。
+// result はまだ中身がない「仮の素通り」（nextYear だけ）で、次の年の 4月1日に戻る（T-109 で中身を入れる）。
 //
 // state の形（JSON にできる素の値だけ）：
 //   { v, game: 'uta', seed, rng, mode,
@@ -37,7 +38,9 @@
 //     news: { kind, sponsorId, delta, searched, found, replacementId } | null,  // スポンサーのニュース（phase news のあいだ。T-106）
 //     guestOffer: { id } | null,                                  // 急な話の出演者（phase guest のあいだ。T-106）
 //     guest: { id, at, length } | null,                           // 呼んだ急な話（本番の時刻 at（0時からの分）と長さ length（分）。T-108 が使う。ケチ進行でとりやめると null）
-//     reuseSet,                                                   // ケチ進行でセットを去年の使い回しにしたか（T-108 が使う）
+//     reuseSet,                                                   // ケチ進行でセットを去年の使い回しにしたか（T-108 の視聴率が使う）
+//     order: [singerId] | null,                                   // 曲順（出る順の歌手の id。曲順の発表に入るときに作る。T-108、show.js の頭の注）
+//     show: show.js の形 | null,                                  // 本番の進み（本番に入るときに作る。T-108。結果の判定（T-109）が読む）
 //     borrow,                                                     // 今年の前借りの合計（億円。D-019。翌年の予算会議の額から引く。引くのは T-109）
 //     cutting: { done: [文], gain } | null,                       // ケチ進行（phase cut のあいだ）。done はこのケチ進行でやったこと
 //     cuts: [文],                                                 // 今年のケチ進行でやったことの全部（結果の画面の記録。T-109）
@@ -68,14 +71,17 @@
 //   spinBudget：money.spinBudget の順
 //   offer：next を1回（返事の抽選。casting.answerOf）。autoOffer：打診1回ごとに next を1回（そろうまで）
 //   announce に入るとき：乱数を引かない（組み分け・話題性の動きは決まった式）。swapTeam・proceed も引かない
+//   order に入るとき・swap・proceed、show に入るとき：乱数を引かない（T-108。曲順は決まった式）
+//   perform：weighted を1回（出来。show.js の gradeProbs）。審査の得点・視聴率・他局の数字は乱数を引かない（T-108）
+//   T-108 で足した乱数は perform の1回だけで、曲順の発表より前の乱数の順は T-107 と同じ
 
 (function (global) {
   const Dopa = (global.Dopa = global.Dopa || {});
 
   const uta = {};
 
-  // 中身をまだ作っていない予定のイベント（proceed だけで閉じる仮の素通り。各タスクで外していく）
-  const PASS_THROUGH = ['order', 'show'];
+  // 中身をまだ作っていない予定のイベント（proceed だけで閉じる仮の素通り。T-108 で order・show を外して空になった）
+  const PASS_THROUGH = [];
 
   function modeOf() {
     // MVP は通常だけ（D-011）。ドパ歌のモードの表は差し替えの回で置く（docs/decisions.md「M1 で決めること」）ので、見本の表の normal を使う
@@ -105,6 +111,8 @@
     state.guestOffer = null;
     state.guest = null;
     state.reuseSet = false;
+    state.order = null;
+    state.show = null;
     state.borrow = 0;
     state.cutting = null;
     state.cuts = [];
@@ -241,6 +249,18 @@
     return out;
   }
 
+  // 曲順の発表の操作。先頭は proceed（エンジンの曲順のまま進む）、続けて a < b の位置の入れ替え
+  function orderActions(state) {
+    return [{ type: 'proceed' }].concat(Dopa.show.swapActions(state));
+  }
+
+  // 本番の操作。全員が歌うまでは perform だけ、全員のあとは proceed だけ
+  function showActions(state) {
+    const sh = state.show;
+    if (sh && sh.index < sh.total) return [{ type: 'perform' }];
+    return [{ type: 'proceed' }];
+  }
+
   uta.actions = function (state) {
     const p = state.phase;
     if (p === 'year') return [{ type: 'advance' }];
@@ -254,6 +274,8 @@
     if (p === 'guest') return guestActions(state);
     if (p === 'cut') return cutActions(state);
     if (p === 'trouble') return troubleActions(state);
+    if (p === 'order') return orderActions(state);
+    if (p === 'show') return showActions(state);
     if (PASS_THROUGH.includes(p)) return [{ type: 'proceed' }];
     if (p === 'result') return [{ type: 'nextYear' }];
     return [];
@@ -280,10 +302,16 @@
       Dopa.casting.announceBuzz(state);
       events.push({ type: 'slotsOpened', teams: Dopa.casting.teams(state) });
     }
+    if (key === 'order') {
+      // 最初の曲順（人気の低い順で組が交互。docs/api.md 5節・6節：eventOpened → slotsOpened）
+      state.order = Dopa.show.initialOrder(state);
+      events.push({ type: 'slotsOpened', slots: Dopa.show.slots(state) });
+    }
     if (key === 'show') {
       state.counts.show = 1;
-      // 曲順と本番の中身は T-108。いまは空で知らせる
-      events.push({ type: 'showStarted', slots: [], extras: [] });
+      // 本番の始まり（曲順の枠と、司会・演出・急な話・使い回しのキー。show.js）
+      const started = Dopa.show.start(state);
+      events.push({ type: 'showStarted', slots: started.slots, extras: started.extras });
     }
   }
 
@@ -670,6 +698,46 @@
     closeEvent(state, events, { kind: 'trouble', summary: res.summary, delta: res.delta === 0 ? null : res.delta });
   }
 
+  // ---------------------------------------------------------------------------
+  // 曲順の発表・本番（docs/api.md 4節・5節・6節、企画書2節・4節・5節。T-108）。決まりは show.js
+  // ---------------------------------------------------------------------------
+
+  // 曲順の a 番目と b 番目を入れ替える（その場で入れ替わる。selected { what: 'order', value: [a, b] }）
+  function doSwap(state, events, action) {
+    const o = state.order;
+    const t = o[action.a];
+    o[action.a] = o[action.b];
+    o[action.b] = t;
+    events.push({ type: 'selected', what: 'order', value: [action.a, action.b] });
+  }
+
+  function closeOrder(state, events) {
+    const n = state.order.length;
+    const nameAt = (i) => {
+      const s = i === null ? null : state.singers.find((x) => x.id === state.order[i]);
+      return s ? s.name : '';
+    };
+    const summary = Dopa.calendar.fill(Dopa.config.feedTexts.order, { tori: nameAt(Dopa.show.toriIndex(n)), ootori: nameAt(Dopa.show.ootoriIndex(n)) });
+    closeEvent(state, events, { kind: 'event', summary });
+  }
+
+  // 次の1組が歌う（出来のスロット1回）。performed、最後の組なら続けて showEnded
+  function doPerform(state, events) {
+    const rng = Dopa.rng.create(state.rng);
+    const res = Dopa.show.perform(state, rng);
+    state.rng = rng.save();
+    state.counts.performs += 1;
+    events.push(Object.assign({ type: 'performed' }, res.performed));
+    if (res.ended) events.push(Object.assign({ type: 'showEnded' }, res.ended));
+  }
+
+  function closeShow(state, events) {
+    const texts = Dopa.config.feedTexts;
+    const ended = state.show.ended;
+    const summary = Dopa.calendar.fill(texts.show, { avg: ended.avgRating, winner: texts.winners[ended.winner] });
+    closeEvent(state, events, { kind: 'event', summary });
+  }
+
   function doNextYear(state, events) {
     state.year += 1;
     // 去年の結果（予算会議の当たりやすさに使う）。本物は T-109（結果の判定）が state.judged に入れる。それまでは null のまま
@@ -709,6 +777,10 @@
       closeGuest(state, events, type === 'inviteGuest');
     } else if (type === 'cut') {
       doCut(state, events, action);
+    } else if (type === 'swap') {
+      doSwap(state, events, action);
+    } else if (type === 'perform') {
+      doPerform(state, events);
     } else if (type === 'shrink' || type === 'substitute') {
       closeTrouble(state, events, type === 'substitute' ? action.singerId : null);
     } else if (type === 'proceed') {
@@ -720,6 +792,8 @@
       else if (state.phase === 'announce') closeAnnounce(state, events);
       else if (state.phase === 'news') closeNews(state, events);
       else if (state.phase === 'cut') closeCut(state, events);
+      else if (state.phase === 'order') closeOrder(state, events);
+      else if (state.phase === 'show') closeShow(state, events);
       else closeEvent(state, events, { kind: 'event', summary: Dopa.config.feedTexts.closed[state.phase] });
     } else if (type === 'nextYear') {
       doNextYear(state, events);
@@ -974,9 +1048,9 @@
       cut: cutView(state),
       announce: announceView(state),
       trouble: troubleView(state),
-      // ここから下は T-108〜T-109 で中身を入れる（いまはどの phase でも null）
-      order: null,
-      show: null,
+      order: state.phase === 'order' && state.order ? Dopa.show.orderView(state) : null,
+      show: state.phase === 'show' && state.show ? Dopa.show.showView(state) : null,
+      // ここから下は T-109 で中身を入れる（いまはどの phase でも null）
       result: null,
       ending: null,
     };

@@ -638,10 +638,12 @@ guestInvited: '{what}の{name}を中継で呼ぶ',
 guestPassed: '{what}の{name}の話は見送った',
 guestMissed: '{what}の{name}の中継出演の話が来たが、予算が足りず見送った',
 cut: 'ケチ進行：{list}',
+
+order: '曲順を発表した（トリは{tori}、大トリは{ootori}）',
+show: '本番が終わった（平均視聴率 {avg}%・{winner}）',
+winners: { shu: '朱組の勝ち', gin: '銀組の勝ち', draw: '引き分け' },
 closed: {
 stage: '演出の発注を終えた',
-order: '曲順を発表した',
-show: '本番が終わった',
 },
 };
 
@@ -869,6 +871,117 @@ const grades = [
 
 
 
+
+
+
+const show = {
+
+start: 19 * 60 + 15,
+end: 23 * 60 + 45,
+curveStep: 3,
+clamp: [5, 55],
+
+
+generationWeights: { g10: 0.1, g20: 0.11, g30: 0.13, g40: 0.15, g50: 0.16, g60: 0.17, g70: 0.18 },
+
+base: { start: 18, rise: 10 },
+
+
+
+singer: { reachBase: 7, popularityMid: 50, popularityPer: 0.22, buzzMid: 50, buzzPer: 0.05, lateGain: 0.5 },
+
+
+
+
+
+
+
+grade: {
+skillMid: 55,
+skillPer: 20,
+tilt: { flop: -1.0, normal: -0.3, good: 0.2, great: 0.6, legend: 0.9 },
+value: { flop: -3, normal: 0, good: 2.5, great: 5, legend: 9 },
+points: { flop: 0, normal: 2, good: 4, great: 7, legend: 12 },
+flat: 0.5,
+reach: 1.0,
+decay: 0.4,
+},
+
+
+highlight: { grades: ['great', 'legend'], minutes: 6, rate: 0.4 },
+
+
+fatigue: { strongAt: 0.5, grace: 2, per: 0.8, cap: 6 },
+
+
+close: { range: 8, per: 0.8 },
+
+
+rivals: [
+{
+key: 'r1',
+name: 'あおぞら放送「笑って年越し」',
+points: [
+{ at: 19 * 60 + 15, value: 14 },
+{ at: 19 * 60 + 45, value: 16.1 },
+{ at: 20 * 60 + 15, value: 17.9 },
+{ at: 20 * 60 + 45, value: 19.3 },
+{ at: 21 * 60 + 15, value: 19.9 },
+{ at: 21 * 60 + 45, value: 19.9 },
+{ at: 22 * 60 + 15, value: 19.1 },
+{ at: 22 * 60 + 45, value: 17.6 },
+{ at: 22 * 60 + 50, value: 21.4 },
+{ at: 23 * 60 + 15, value: 19.8 },
+{ at: 23 * 60 + 45, value: 17.7 },
+],
+},
+{
+key: 'r2',
+name: 'みなと8ch「格闘の祭典」',
+points: [
+{ at: 19 * 60 + 15, value: 11 },
+{ at: 19 * 60 + 45, value: 12.7 },
+{ at: 20 * 60 + 15, value: 12.8 },
+{ at: 20 * 60 + 45, value: 11.3 },
+{ at: 21 * 60 + 15, value: 9.5 },
+{ at: 21 * 60 + 20, value: 19.5 },
+{ at: 21 * 60 + 45, value: 18.1 },
+{ at: 22 * 60 + 0, value: 18.9 },
+{ at: 22 * 60 + 5, value: 10 },
+{ at: 22 * 60 + 15, value: 10.4 },
+{ at: 22 * 60 + 45, value: 12.3 },
+{ at: 23 * 60 + 15, value: 13 },
+{ at: 23 * 60 + 45, value: 11.8 },
+],
+},
+{
+key: 'r3',
+name: 'つばさテレビ「ドラマ一挙」',
+points: [
+{ at: 19 * 60 + 15, value: 7 },
+{ at: 23 * 60 + 45, value: 10 },
+],
+},
+],
+
+
+
+
+outlook: { high: -1.0, even: -2.5 },
+
+texts: {
+extras: {
+host: '司会：{name}',
+stage: '{name}',
+guest: '{what}の{name}が中継で出演',
+reuseSet: 'セットは去年の使い回し',
+},
+},
+};
+
+
+
+
 const cast = {
 perTeam: 6,
 };
@@ -980,6 +1093,7 @@ announce,
 outlooks,
 cut,
 grades,
+show,
 cast,
 producer,
 finalRanks,
@@ -2086,6 +2200,8 @@ const sub = state.singers.find((s) => s.id === opt.ref.to);
 const i = state.cast.findIndex((x) => x.id === opt.ref.from);
 const team = state.cast[i].team;
 state.cast[i] = { id: sub.id, fee: opt.ref.amount, feeKey: 'standard', team };
+
+Dopa.trouble.dropFromOrder(state, opt.ref.from, sub.id);
 spend = withoutLine(spend, 'singer', opt.ref.from);
 spend.push({ key: 'singer', id: sub.id, label: fill(labels.singer, { name: sub.name }), value: round(opt.ref.amount) });
 } else if (opt.kind === 'stage') {
@@ -2382,6 +2498,8 @@ Dopa.casting = casting;
 
 
 
+
+
 (function (global) {
 const Dopa = (global.Dopa = global.Dopa || {});
 
@@ -2529,8 +2647,541 @@ Dopa.trouble = trouble;
 //# sourceURL=src/engine/trouble.js
 </script>
 <script>
+/* ---- src/engine/show.js ---- */
+'use strict';
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+(function (global) {
+const Dopa = (global.Dopa = global.Dopa || {});
+
+const show = {};
+
+function cfg() {
+return Dopa.config.show;
+}
+
+function r1(v) {
+return Dopa.util.round(v, Dopa.config.rating.decimals);
+}
+
+function singerOf(state, id) {
+return state.singers.find((s) => s.id === id) || null;
+}
+
+function teamOf(state, id) {
+const c = state.cast.find((x) => x.id === id);
+return c ? c.team : null;
+}
+
+function genKeys() {
+return Dopa.config.generations.map((g) => g.key);
+}
+
+
+
+
+
+
+show.times = function (n) {
+const c = cfg();
+const step = (c.end - c.start) / Math.max(1, n);
+const out = [];
+for (let i = 0; i < n; i += 1) out.push(c.start + Math.round(i * step));
+return out;
+};
+
+
+
+
+
+show.initialOrder = function (state) {
+const index = {};
+state.singers.forEach((s, i) => {
+index[s.id] = i;
+});
+const keys = Dopa.config.teams.map((t) => t.key);
+const lists = {};
+for (const k of keys) lists[k] = [];
+for (const c of state.cast) {
+const s = singerOf(state, c.id);
+if (s && lists[c.team]) lists[c.team].push(s);
+}
+for (const k of keys) lists[k].sort((a, b) => a.popularity - b.popularity || index[a.id] - index[b.id]);
+const out = [];
+const pos = {};
+for (const k of keys) pos[k] = 0;
+let last = null;
+for (;;) {
+let pick = null;
+for (const k of keys) {
+const left = lists[k].length - pos[k];
+if (left <= 0) continue;
+if (pick === null) {
+pick = k;
+continue;
+}
+const pickLeft = lists[pick].length - pos[pick];
+if (left > pickLeft) pick = k;
+else if (left === pickLeft) {
+if (last !== null) {
+if (pick === last) pick = k;
+} else if (lists[k][pos[k]].popularity < lists[pick][pos[pick]].popularity) pick = k;
+}
+}
+if (pick === null) break;
+out.push(lists[pick][pos[pick]].id);
+pos[pick] += 1;
+last = pick;
+}
+return out;
+};
+
+
+show.ensureOrder = function (state) {
+const ids = state.cast.map((c) => c.id);
+const ok = Array.isArray(state.order) && state.order.length === ids.length && state.order.every((id) => ids.includes(id));
+if (!ok) state.order = show.initialOrder(state);
+};
+
+
+show.slots = function (state) {
+const order = state.order || [];
+const times = show.times(order.length);
+return order.map((id, i) => ({ singerId: id, team: teamOf(state, id), time: times[i] }));
+};
+
+
+show.toriIndex = function (n) {
+return n >= 2 ? n - 2 : null;
+};
+show.ootoriIndex = function (n) {
+return n >= 1 ? n - 1 : null;
+};
+
+
+show.swapActions = function (state) {
+const n = (state.order || []).length;
+const out = [];
+for (let a = 0; a < n; a += 1) for (let b = a + 1; b < n; b += 1) out.push({ type: 'swap', a, b });
+return out;
+};
+
+
+
+
+
+function matches(target, singer) {
+if (!target) return false;
+if (target.genres && target.genres.includes(singer.genre)) return true;
+if (target.tiers && target.tiers.includes(Dopa.singers.tierOf(singer.appearances))) return true;
+return false;
+}
+
+function themeOf(state) {
+return state.choices && state.choices.theme ? Dopa.money.theme(state.choices.theme) : null;
+}
+
+
+show.gradeProbs = function (state, singer) {
+const g = cfg().grade;
+const x = (singer.skill - g.skillMid) / g.skillPer;
+let probs = Dopa.config.grades.map((k) => ({ key: k.key, label: k.label, prob: k.prob * Math.exp((g.tilt[k.key] || 0) * x) }));
+const sum = probs.reduce((a, p) => a + p.prob, 0);
+probs = probs.map((p) => Object.assign(p, { prob: p.prob / sum }));
+const theme = themeOf(state);
+const tg = theme && theme.effect ? theme.effect.grade : null;
+if (tg && matches(tg, singer)) {
+
+const moved = probs.map((p) => p.prob);
+for (let i = 0; i < probs.length - 1; i += 1) {
+const m = probs[i].prob * tg.value;
+moved[i] -= m;
+moved[i + 1] += m;
+}
+probs = probs.map((p, i) => Object.assign(p, { prob: moved[i] }));
+}
+return probs;
+};
+
+
+function expectedValue(state, singer) {
+const v = cfg().grade.value;
+return show.gradeProbs(state, singer).reduce((a, p) => a + p.prob * (v[p.key] || 0), 0);
+}
+
+
+show.maxPoints = function () {
+const pts = cfg().grade.points;
+return Math.max.apply(null, Dopa.config.grades.map((k) => pts[k.key] || 0));
+};
+
+
+
+
+
+
+show.rivalAt = function (minute) {
+const out = {};
+for (const r of cfg().rivals) {
+const pts = r.points;
+let v = pts[pts.length - 1].value;
+if (minute <= pts[0].at) v = pts[0].value;
+else {
+for (let i = 1; i < pts.length; i += 1) {
+if (minute <= pts[i].at) {
+const a = pts[i - 1];
+const b = pts[i];
+v = a.value + ((b.value - a.value) * (minute - a.at)) / (b.at - a.at);
+break;
+}
+}
+}
+out[r.key] = r1(v);
+}
+return out;
+};
+
+
+function effects(state) {
+const config = Dopa.config;
+const ch = state.choices || { stage: [] };
+const host = ch.host ? Dopa.money.host(ch.host) : null;
+const theme = themeOf(state);
+const stages = (ch.stage || []).map((id) => Dopa.money.stageOption(id)).filter(Boolean);
+const guest = state.guest ? Dopa.money.guestOption(state.guest.id) : null;
+let flat = host ? host.boost : 0;
+for (const o of stages) if (o.effect.target === 'all') flat += o.effect.value;
+if (state.reuseSet) flat -= config.cut.reuseSet.ratingLoss;
+const themeGens = theme && theme.effect && theme.effect.generations ? theme.effect.generations : {};
+return {
+flat,
+themeGens,
+stages,
+guest: guest && state.guest ? { at: state.guest.at, length: state.guest.length, boost: guest.boost } : null,
+};
+}
+
+
+function stageFor(eff, singer, i, n) {
+let v = 0;
+for (const o of eff.stages) {
+if (o.effect.target === 'genres' && singer && o.effect.genres && o.effect.genres.includes(singer.genre)) v += o.effect.value;
+if (o.effect.target === 'ootori' && i === n - 1) v += o.effect.value;
+}
+return v;
+}
+
+function guestAt(eff, minute) {
+return eff.guest && minute >= eff.guest.at && minute < eff.guest.at + eff.guest.length ? eff.guest.boost : 0;
+}
+
+
+function pointAt(eff, minute, act) {
+const c = cfg();
+const prog = Dopa.util.clamp((minute - c.start) / (c.end - c.start), 0, 1);
+const scale = 1 + c.singer.lateGain * prog;
+const keys = genKeys();
+const gens = {};
+let us = 0;
+let common = c.base.start + c.base.rise * prog + eff.flat + guestAt(eff, minute);
+let appeal = 0;
+let perf = 0;
+if (act) {
+const s = act.singer;
+common += act.closeBonus + stageFor(eff, s, act.i, act.n);
+if (act.highlight && minute < act.t0 + c.highlight.minutes) common += act.highlight;
+appeal = c.singer.reachBase + (s.popularity - c.singer.popularityMid) * c.singer.popularityPer + (s.buzz - c.singer.buzzMid) * c.singer.buzzPer;
+const frac = act.t1 > act.t0 ? (minute - act.t0) / (act.t1 - act.t0) : 0;
+perf = act.value * (1 - c.grade.decay * frac);
+}
+keys.forEach((g, k) => {
+let v = common + (eff.themeGens[g] || 0);
+if (act) {
+const reach = act.singer.reach[k] || 0;
+v += scale * reach * appeal;
+v += scale * perf * (c.grade.flat + reach * c.grade.reach);
+const run = act.runs[g] || 0;
+v -= Math.min(c.fatigue.cap, c.fatigue.per * Math.max(0, run - c.fatigue.grace));
+}
+v = Dopa.util.clamp(v, 0, 100);
+gens[g] = v;
+us += (c.generationWeights[g] || 0) * v;
+});
+return { us: Dopa.util.clamp(us, c.clamp[0], c.clamp[1]), gens };
+}
+
+
+function nextRuns(runs, singer) {
+const c = cfg();
+const out = {};
+genKeys().forEach((g, k) => {
+out[g] = (singer.reach[k] || 0) < c.fatigue.strongAt ? (runs[g] || 0) + 1 : 0;
+});
+return out;
+}
+
+
+function minutesOf(t0, t1) {
+const c = cfg();
+const out = [];
+let k = Math.ceil((t0 - c.start) / c.curveStep);
+for (let m = c.start + k * c.curveStep; m < t1; m = c.start + ++k * c.curveStep) out.push(m);
+return out;
+}
+
+function closeBonusOf(scores, i, n) {
+const c = cfg().close;
+const keys = Dopa.config.teams.map((t) => t.key);
+const diff = Math.abs((scores[keys[0]] || 0) - (scores[keys[1]] || 0));
+return r1(Math.max(0, c.range - diff) * c.per * ((i + 1) / n));
+}
+
+
+function openingRating(state) {
+return r1(pointAt(effects(state), cfg().start, null).us);
+}
+
+
+
+
+
+
+show.start = function (state) {
+show.ensureOrder(state);
+const runs = {};
+const genTotals = {};
+for (const g of genKeys()) {
+runs[g] = 0;
+genTotals[g] = 0;
+}
+const scores = {};
+for (const t of Dopa.config.teams) scores[t.key] = 0;
+state.show = {
+index: 0,
+total: state.order.length,
+scores,
+curve: [],
+results: [],
+runs,
+lastGrade: null,
+rating: openingRating(state),
+genTotals,
+ended: null,
+};
+return { slots: show.slots(state), extras: show.extraKeys(state) };
+};
+
+
+show.extraKeys = function (state) {
+const ch = state.choices || { stage: [] };
+const out = [];
+if (ch.host) out.push({ kind: 'host', id: ch.host });
+for (const id of ch.stage || []) out.push({ kind: 'stage', id });
+if (state.guest) out.push({ kind: 'guest', id: state.guest.id });
+if (state.reuseSet) out.push({ kind: 'reuseSet', id: null });
+return out;
+};
+
+
+show.extraTexts = function (state) {
+const t = cfg().texts.extras;
+const fill = Dopa.calendar.fill;
+return show.extraKeys(state).map((x) => {
+if (x.kind === 'host') return fill(t.host, { name: Dopa.money.host(x.id).name });
+if (x.kind === 'stage') return fill(t.stage, { name: Dopa.money.stageOption(x.id).name });
+if (x.kind === 'guest') {
+const g = Dopa.money.guestOption(x.id);
+return fill(t.guest, { name: g.name, what: g.what });
+}
+return t.reuseSet;
+});
+};
+
+
+
+show.perform = function (state, rng) {
+const c = cfg();
+const sh = state.show;
+const n = sh.total;
+const i = sh.index;
+const id = state.order[i];
+const singer = singerOf(state, id);
+const team = teamOf(state, id);
+const grade = rng.weighted(show.gradeProbs(state, singer), (p) => p.prob).key;
+const score = c.grade.points[grade] || 0;
+const keys = Dopa.config.teams.map((t) => t.key);
+const before = Object.assign({}, sh.scores);
+sh.scores[team] = (sh.scores[team] || 0) + score;
+const times = show.times(n);
+const t0 = times[i];
+const t1 = i + 1 < n ? times[i + 1] : c.end;
+const closeBonus = closeBonusOf(sh.scores, i, n);
+const eff = effects(state);
+const runs = nextRuns(sh.runs, singer);
+const highlight = sh.lastGrade && c.highlight.grades.includes(sh.lastGrade) ? (c.grade.value[sh.lastGrade] || 0) * c.highlight.rate : 0;
+const act = { singer, value: c.grade.value[grade] || 0, t0, t1, i, n, closeBonus, highlight, runs };
+const ratingBefore = sh.rating;
+const curve = [];
+let guestBoost = 0;
+for (const m of minutesOf(t0, t1)) {
+const p = pointAt(eff, m, act);
+const rv = show.rivalAt(m);
+const point = { minute: m, us: r1(p.us) };
+for (const r of c.rivals) point[r.key] = rv[r.key];
+curve.push(point);
+for (const g of Object.keys(p.gens)) sh.genTotals[g] = (sh.genTotals[g] || 0) + p.gens[g];
+if (guestAt(eff, m) > 0) guestBoost = guestAt(eff, m);
+}
+for (const p of curve) sh.curve.push(Object.assign({}, p));
+sh.runs = runs;
+sh.lastGrade = grade;
+if (curve.length) sh.rating = curve[curve.length - 1].us;
+sh.results.push({ singerId: id, team, grade, score });
+sh.index = i + 1;
+const performed = {
+index: i,
+singerId: id,
+team,
+grade,
+score,
+scores: Object.assign({}, sh.scores),
+ratingBefore,
+ratingAfter: sh.rating,
+curve,
+closeBonus,
+guestBoost,
+};
+let ended = null;
+if (sh.index >= n) {
+
+const other = keys.find((k) => k !== team);
+const gap = (before[other] || 0) - (before[team] || 0);
+const decidedAtLast = gap >= 0 && gap <= show.maxPoints();
+const a = sh.scores[keys[0]];
+const b = sh.scores[keys[1]];
+const winner = a === b ? 'draw' : a > b ? keys[0] : keys[1];
+ended = { scores: Object.assign({}, sh.scores), winner, decidedAtLast, avgRating: show.avgRating(state), rivalAvg: show.rivalAvg(state) };
+sh.ended = { winner, decidedAtLast, avgRating: ended.avgRating, rivalAvg: Object.assign({}, ended.rivalAvg) };
+}
+return { performed, ended };
+};
+
+
+show.avgRating = function (state) {
+const curve = state.show ? state.show.curve : [];
+if (!curve.length) return 0;
+return r1(curve.reduce((a, p) => a + p.us, 0) / curve.length);
+};
+
+
+show.rivalAvg = function (state) {
+const curve = state.show ? state.show.curve : [];
+const out = {};
+for (const r of cfg().rivals) out[r.key] = curve.length ? r1(curve.reduce((a, p) => a + p[r.key], 0) / curve.length) : 0;
+return out;
+};
+
+
+show.expectedAvg = function (state) {
+const c = cfg();
+const order = state.order || [];
+const n = order.length;
+if (!n) return 0;
+const times = show.times(n);
+const eff = effects(state);
+let runs = {};
+let sum = 0;
+let count = 0;
+order.forEach((id, i) => {
+const singer = singerOf(state, id);
+if (!singer) return;
+runs = nextRuns(runs, singer);
+const act = { singer, value: expectedValue(state, singer), t0: times[i], t1: i + 1 < n ? times[i + 1] : c.end, i, n, closeBonus: 0, highlight: 0, runs };
+for (const m of minutesOf(act.t0, act.t1)) {
+sum += pointAt(eff, m, act).us;
+count += 1;
+}
+});
+return count ? sum / count : 0;
+};
+
+
+show.outlook = function (state) {
+const o = cfg().outlook;
+const diff = show.expectedAvg(state) - state.target;
+const key = diff >= o.high ? 'high' : diff >= o.even ? 'even' : 'low';
+const item = Dopa.util.find(Dopa.config.outlooks, key);
+return { key, label: item ? item.label : '' };
+};
+
+
+show.orderView = function (state) {
+const n = (state.order || []).length;
+const tl = Dopa.money.timeLabel;
+const g = state.guest;
+return {
+slots: show.slots(state).map((x) => ({ singerId: x.singerId, team: x.team, time: x.time, timeLabel: tl(x.time) })),
+toriIndex: show.toriIndex(n),
+ootoriIndex: show.ootoriIndex(n),
+guestAt: g ? { time: g.at, timeLabel: tl(g.at) } : null,
+outlook: show.outlook(state),
+};
+};
+
+
+show.showView = function (state) {
+const sh = state.show;
+const tl = Dopa.money.timeLabel;
+return {
+index: sh.index,
+total: sh.total,
+slots: show.slots(state).map((x, i) => {
+const res = sh.results[i] || null;
+const g = res ? Dopa.util.find(Dopa.config.grades, res.grade) : null;
+return { singerId: x.singerId, team: x.team, timeLabel: tl(x.time), grade: res ? res.grade : null, gradeLabel: g ? g.label : null, score: res ? res.score : null };
+}),
+scores: Object.assign({}, sh.scores),
+curve: sh.curve.map((p) => Object.assign({}, p)),
+rating: sh.rating,
+rivals: cfg().rivals.map((r) => ({ key: r.key, name: r.name })),
+extras: show.extraTexts(state),
+done: sh.index >= sh.total,
+};
+};
+
+Dopa.show = show;
+})(typeof globalThis !== 'undefined' ? globalThis : this);
+//# sourceURL=src/engine/show.js
+</script>
+<script>
 /* ---- src/engine/uta.js ---- */
 'use strict';
+
+
+
+
+
+
 
 
 
@@ -2607,7 +3258,7 @@ const Dopa = (global.Dopa = global.Dopa || {});
 const uta = {};
 
 
-const PASS_THROUGH = ['order', 'show'];
+const PASS_THROUGH = [];
 
 function modeOf() {
 
@@ -2637,6 +3288,8 @@ state.news = null;
 state.guestOffer = null;
 state.guest = null;
 state.reuseSet = false;
+state.order = null;
+state.show = null;
 state.borrow = 0;
 state.cutting = null;
 state.cuts = [];
@@ -2773,6 +3426,18 @@ for (const c of Dopa.trouble.candidates(state)) out.push({ type: 'substitute', s
 return out;
 }
 
+
+function orderActions(state) {
+return [{ type: 'proceed' }].concat(Dopa.show.swapActions(state));
+}
+
+
+function showActions(state) {
+const sh = state.show;
+if (sh && sh.index < sh.total) return [{ type: 'perform' }];
+return [{ type: 'proceed' }];
+}
+
 uta.actions = function (state) {
 const p = state.phase;
 if (p === 'year') return [{ type: 'advance' }];
@@ -2786,6 +3451,8 @@ if (p === 'news') return newsActions(state);
 if (p === 'guest') return guestActions(state);
 if (p === 'cut') return cutActions(state);
 if (p === 'trouble') return troubleActions(state);
+if (p === 'order') return orderActions(state);
+if (p === 'show') return showActions(state);
 if (PASS_THROUGH.includes(p)) return [{ type: 'proceed' }];
 if (p === 'result') return [{ type: 'nextYear' }];
 return [];
@@ -2812,10 +3479,16 @@ Dopa.casting.splitTeams(state);
 Dopa.casting.announceBuzz(state);
 events.push({ type: 'slotsOpened', teams: Dopa.casting.teams(state) });
 }
+if (key === 'order') {
+
+state.order = Dopa.show.initialOrder(state);
+events.push({ type: 'slotsOpened', slots: Dopa.show.slots(state) });
+}
 if (key === 'show') {
 state.counts.show = 1;
 
-events.push({ type: 'showStarted', slots: [], extras: [] });
+const started = Dopa.show.start(state);
+events.push({ type: 'showStarted', slots: started.slots, extras: started.extras });
 }
 }
 
@@ -3202,6 +3875,46 @@ events.push({ type: 'troubleResolved', singerId, choice: subId === null ? 'shrin
 closeEvent(state, events, { kind: 'trouble', summary: res.summary, delta: res.delta === 0 ? null : res.delta });
 }
 
+
+
+
+
+
+function doSwap(state, events, action) {
+const o = state.order;
+const t = o[action.a];
+o[action.a] = o[action.b];
+o[action.b] = t;
+events.push({ type: 'selected', what: 'order', value: [action.a, action.b] });
+}
+
+function closeOrder(state, events) {
+const n = state.order.length;
+const nameAt = (i) => {
+const s = i === null ? null : state.singers.find((x) => x.id === state.order[i]);
+return s ? s.name : '';
+};
+const summary = Dopa.calendar.fill(Dopa.config.feedTexts.order, { tori: nameAt(Dopa.show.toriIndex(n)), ootori: nameAt(Dopa.show.ootoriIndex(n)) });
+closeEvent(state, events, { kind: 'event', summary });
+}
+
+
+function doPerform(state, events) {
+const rng = Dopa.rng.create(state.rng);
+const res = Dopa.show.perform(state, rng);
+state.rng = rng.save();
+state.counts.performs += 1;
+events.push(Object.assign({ type: 'performed' }, res.performed));
+if (res.ended) events.push(Object.assign({ type: 'showEnded' }, res.ended));
+}
+
+function closeShow(state, events) {
+const texts = Dopa.config.feedTexts;
+const ended = state.show.ended;
+const summary = Dopa.calendar.fill(texts.show, { avg: ended.avgRating, winner: texts.winners[ended.winner] });
+closeEvent(state, events, { kind: 'event', summary });
+}
+
 function doNextYear(state, events) {
 state.year += 1;
 
@@ -3241,6 +3954,10 @@ doSearchSponsor(state, events);
 closeGuest(state, events, type === 'inviteGuest');
 } else if (type === 'cut') {
 doCut(state, events, action);
+} else if (type === 'swap') {
+doSwap(state, events, action);
+} else if (type === 'perform') {
+doPerform(state, events);
 } else if (type === 'shrink' || type === 'substitute') {
 closeTrouble(state, events, type === 'substitute' ? action.singerId : null);
 } else if (type === 'proceed') {
@@ -3252,6 +3969,8 @@ else if (state.phase === 'offer') closeOffer(state, events);
 else if (state.phase === 'announce') closeAnnounce(state, events);
 else if (state.phase === 'news') closeNews(state, events);
 else if (state.phase === 'cut') closeCut(state, events);
+else if (state.phase === 'order') closeOrder(state, events);
+else if (state.phase === 'show') closeShow(state, events);
 else closeEvent(state, events, { kind: 'event', summary: Dopa.config.feedTexts.closed[state.phase] });
 } else if (type === 'nextYear') {
 doNextYear(state, events);
@@ -3506,9 +4225,9 @@ guest: guestView(state),
 cut: cutView(state),
 announce: announceView(state),
 trouble: troubleView(state),
+order: state.phase === 'order' && state.order ? Dopa.show.orderView(state) : null,
+show: state.phase === 'show' && state.show ? Dopa.show.showView(state) : null,
 
-order: null,
-show: null,
 result: null,
 ending: null,
 };

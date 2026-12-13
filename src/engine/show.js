@@ -1,0 +1,523 @@
+'use strict';
+// 曲順・本番・視聴率・他局・審査（企画書2節「1年の流れ」の曲順の発表・大晦日 本番、4節「視聴率のしくみ」、5節「スロットの役」の本番の出来、
+// docs/api.md 4節・5節・6節・7節の order・show・performed・showEnded。T-108）。Dopa.show。
+// 純粋な関数：DOM、localStorage、Date.now()、Math.random() に触らない。乱数は呼んだ側（uta.js の perform）の Dopa.rng を使う。
+// 数値と文はすべて config（show・grades・plan・stage・guest・cut.reuseSet・teams・generations・feedTexts）から読む。
+//
+// state に入れる形（uta.js が持つ。JSON にできる素の値だけ）：
+//   order = [singerId] | null     曲順（出る順の歌手の id。曲順の発表に入るときに作り、年が変わると null）。
+//                                 組は state.cast の team、時刻は曲順の数から毎回決める（times）。降板（trouble.dropFromOrder）や
+//                                 ケチ進行の歌手の入れ替えで枠が消えたり替わったりしても、時刻は残りの数で割り直し、
+//                                 トリ・大トリはいつも最後の2組（docs/api.md 5節。出場者は最少で perTeam × 2 − trouble.heavy.maxPerYear 組）
+//   show  = { index, total, scores: { shu, gin }, curve: [{ minute, us, r1, r2, r3 }],
+//             results: [{ singerId, team, grade, score }], runs: { <世代>: 数 }, lastGrade, rating,
+//             genTotals: { <世代>: 数 }, ended: { winner, decidedAtLast, avgRating, rivalAvg } | null } | null
+//     index：次に歌う組の番号（＝歌った組の数）。total：本番に入ったときの出場者の数。curve：分ごとの視聴率（config.show.curveStep 分ごと）。
+//     runs：世代ごとに、続けて届いていない組の数（企画書4節「同じ世代に強い歌手を続けると、ほかの世代が離れる」）。
+//     lastGrade：前の組の出来（目玉の押し上げ）。rating：いまの自局の数字。
+//     genTotals：世代ごとの数字を curve の点ごとに足したもの（世代の平均視聴率 ＝ genTotals[g] ÷ curve.length。スポンサーの条件 genRating の判定に T-109 が使う）
+//
+// 乱数を引く順：
+//   曲順の発表に入るとき・swap・proceed・本番に入るとき：乱数を引かない
+//   perform：weighted を1回（出来。gradeProbs の確率で）。審査の得点・視聴率・他局の数字は出来から決まる（乱数を引かない）
+
+(function (global) {
+  const Dopa = (global.Dopa = global.Dopa || {});
+
+  const show = {};
+
+  function cfg() {
+    return Dopa.config.show;
+  }
+
+  function r1(v) {
+    return Dopa.util.round(v, Dopa.config.rating.decimals);
+  }
+
+  function singerOf(state, id) {
+    return state.singers.find((s) => s.id === id) || null;
+  }
+
+  function teamOf(state, id) {
+    const c = state.cast.find((x) => x.id === id);
+    return c ? c.team : null;
+  }
+
+  function genKeys() {
+    return Dopa.config.generations.map((g) => g.key);
+  }
+
+  // ---------------------------------------------------------------------------
+  // 曲順（docs/api.md 5節・7節 order）
+  // ---------------------------------------------------------------------------
+
+  // 出る時刻（0時からの分）。19:15〜23:45 を出場者の数で等分する（見本 slotTimes）
+  show.times = function (n) {
+    const c = cfg();
+    const step = (c.end - c.start) / Math.max(1, n);
+    const out = [];
+    for (let i = 0; i < n; i += 1) out.push(c.start + Math.round(i * step));
+    return out;
+  };
+
+  // 最初の曲順（docs/api.md 5節の暫定：人気の低い順に並べ、組が交互になるようにする）。
+  // 組ごとに人気の低い順（同じなら顔ぶれの並び）に並べ、残りの多い組から先に出す。残りが同じ数なら、直前に出た組でないほう
+  // （最初の1組だけは、次の歌手の人気が低い組。それも同じなら config の組の並び）。
+  // 組の数がそろっていれば必ず交互になり、1組の差でも交互（多い組が最初と最後）。2組以上の差では、多い組が先に続けて出る
+  show.initialOrder = function (state) {
+    const index = {};
+    state.singers.forEach((s, i) => {
+      index[s.id] = i;
+    });
+    const keys = Dopa.config.teams.map((t) => t.key);
+    const lists = {};
+    for (const k of keys) lists[k] = [];
+    for (const c of state.cast) {
+      const s = singerOf(state, c.id);
+      if (s && lists[c.team]) lists[c.team].push(s);
+    }
+    for (const k of keys) lists[k].sort((a, b) => a.popularity - b.popularity || index[a.id] - index[b.id]);
+    const out = [];
+    const pos = {};
+    for (const k of keys) pos[k] = 0;
+    let last = null;
+    for (;;) {
+      let pick = null;
+      for (const k of keys) {
+        const left = lists[k].length - pos[k];
+        if (left <= 0) continue;
+        if (pick === null) {
+          pick = k;
+          continue;
+        }
+        const pickLeft = lists[pick].length - pos[pick];
+        if (left > pickLeft) pick = k;
+        else if (left === pickLeft) {
+          if (last !== null) {
+            if (pick === last) pick = k;
+          } else if (lists[k][pos[k]].popularity < lists[pick][pos[pick]].popularity) pick = k;
+        }
+      }
+      if (pick === null) break;
+      out.push(lists[pick][pos[pick]].id);
+      pos[pick] += 1;
+      last = pick;
+    }
+    return out;
+  };
+
+  // 曲順が出場者と食い違っていれば（曲順の発表の前など）作り直す。state を書き換える（呼んだ側は複製した state を渡す）
+  show.ensureOrder = function (state) {
+    const ids = state.cast.map((c) => c.id);
+    const ok = Array.isArray(state.order) && state.order.length === ids.length && state.order.every((id) => ids.includes(id));
+    if (!ok) state.order = show.initialOrder(state);
+  };
+
+  // 曲順の枠（[{ singerId, team, time }]）
+  show.slots = function (state) {
+    const order = state.order || [];
+    const times = show.times(order.length);
+    return order.map((id, i) => ({ singerId: id, team: teamOf(state, id), time: times[i] }));
+  };
+
+  // トリ・大トリの位置（最後の2組。1組しかいなければトリは null）
+  show.toriIndex = function (n) {
+    return n >= 2 ? n - 2 : null;
+  };
+  show.ootoriIndex = function (n) {
+    return n >= 1 ? n - 1 : null;
+  };
+
+  // 曲順の発表の操作の swap（a < b の組すべて。a・b は 0 から数える位置）
+  show.swapActions = function (state) {
+    const n = (state.order || []).length;
+    const out = [];
+    for (let a = 0; a < n; a += 1) for (let b = a + 1; b < n; b += 1) out.push({ type: 'swap', a, b });
+    return out;
+  };
+
+  // ---------------------------------------------------------------------------
+  // 本番の出来（企画書5節。config.show.grade の頭の注の式）
+  // ---------------------------------------------------------------------------
+
+  function matches(target, singer) {
+    if (!target) return false;
+    if (target.genres && target.genres.includes(singer.genre)) return true;
+    if (target.tiers && target.tiers.includes(Dopa.singers.tierOf(singer.appearances))) return true;
+    return false;
+  }
+
+  function themeOf(state) {
+    return state.choices && state.choices.theme ? Dopa.money.theme(state.choices.theme) : null;
+  }
+
+  // 出来の確率（[{ key, label, prob }]。grades の並び、合計1）。乱数を引かない
+  show.gradeProbs = function (state, singer) {
+    const g = cfg().grade;
+    const x = (singer.skill - g.skillMid) / g.skillPer;
+    let probs = Dopa.config.grades.map((k) => ({ key: k.key, label: k.label, prob: k.prob * Math.exp((g.tilt[k.key] || 0) * x) }));
+    const sum = probs.reduce((a, p) => a + p.prob, 0);
+    probs = probs.map((p) => Object.assign(p, { prob: p.prob / sum }));
+    const theme = themeOf(state);
+    const tg = theme && theme.effect ? theme.effect.grade : null;
+    if (tg && matches(tg, singer)) {
+      // 失敗〜名演の確率を value の割合だけ1つ上の出来へ寄せる
+      const moved = probs.map((p) => p.prob);
+      for (let i = 0; i < probs.length - 1; i += 1) {
+        const m = probs[i].prob * tg.value;
+        moved[i] -= m;
+        moved[i + 1] += m;
+      }
+      probs = probs.map((p, i) => Object.assign(p, { prob: moved[i] }));
+    }
+    return probs;
+  };
+
+  // 出来の value の期待値（見込みに使う）
+  function expectedValue(state, singer) {
+    const v = cfg().grade.value;
+    return show.gradeProbs(state, singer).reduce((a, p) => a + p.prob * (v[p.key] || 0), 0);
+  }
+
+  // 審査の得点の最高（docs/api.md 6節の decidedAtLast の「出来の最高の得点」）
+  show.maxPoints = function () {
+    const pts = cfg().grade.points;
+    return Math.max.apply(null, Dopa.config.grades.map((k) => pts[k.key] || 0));
+  };
+
+  // ---------------------------------------------------------------------------
+  // 視聴率（企画書4節。config.show の頭の注の式）
+  // ---------------------------------------------------------------------------
+
+  // 他局の数字（{ r1, r2, r3 }）。時刻だけで決まる（組み方や出来では変わらない）
+  show.rivalAt = function (minute) {
+    const out = {};
+    for (const r of cfg().rivals) {
+      const pts = r.points;
+      let v = pts[pts.length - 1].value;
+      if (minute <= pts[0].at) v = pts[0].value;
+      else {
+        for (let i = 1; i < pts.length; i += 1) {
+          if (minute <= pts[i].at) {
+            const a = pts[i - 1];
+            const b = pts[i];
+            v = a.value + ((b.value - a.value) * (minute - a.at)) / (b.at - a.at);
+            break;
+          }
+        }
+      }
+      out[r.key] = r1(v);
+    }
+    return out;
+  };
+
+  // 本番の効き目のうち、組によらないもの（司会・演出・テーマ・急な話・使い回し）
+  function effects(state) {
+    const config = Dopa.config;
+    const ch = state.choices || { stage: [] };
+    const host = ch.host ? Dopa.money.host(ch.host) : null;
+    const theme = themeOf(state);
+    const stages = (ch.stage || []).map((id) => Dopa.money.stageOption(id)).filter(Boolean);
+    const guest = state.guest ? Dopa.money.guestOption(state.guest.id) : null;
+    let flat = host ? host.boost : 0;
+    for (const o of stages) if (o.effect.target === 'all') flat += o.effect.value;
+    if (state.reuseSet) flat -= config.cut.reuseSet.ratingLoss;
+    const themeGens = theme && theme.effect && theme.effect.generations ? theme.effect.generations : {};
+    return {
+      flat,
+      themeGens,
+      stages,
+      guest: guest && state.guest ? { at: state.guest.at, length: state.guest.length, boost: guest.boost } : null,
+    };
+  }
+
+  // 1つの組の時間の、その組だけに効く演出（ジャンルの演出と、大トリの演出）
+  function stageFor(eff, singer, i, n) {
+    let v = 0;
+    for (const o of eff.stages) {
+      if (o.effect.target === 'genres' && singer && o.effect.genres && o.effect.genres.includes(singer.genre)) v += o.effect.value;
+      if (o.effect.target === 'ootori' && i === n - 1) v += o.effect.value;
+    }
+    return v;
+  }
+
+  function guestAt(eff, minute) {
+    return eff.guest && minute >= eff.guest.at && minute < eff.guest.at + eff.guest.length ? eff.guest.boost : 0;
+  }
+
+  // 1つの点の世代ごとの数字と自局の数字。act は { singer, value, t0, t1, i, n, closeBonus, highlight, runs } か null（歌の前）
+  function pointAt(eff, minute, act) {
+    const c = cfg();
+    const prog = Dopa.util.clamp((minute - c.start) / (c.end - c.start), 0, 1);
+    const scale = 1 + c.singer.lateGain * prog;
+    const keys = genKeys();
+    const gens = {};
+    let us = 0;
+    let common = c.base.start + c.base.rise * prog + eff.flat + guestAt(eff, minute);
+    let appeal = 0;
+    let perf = 0;
+    if (act) {
+      const s = act.singer;
+      common += act.closeBonus + stageFor(eff, s, act.i, act.n);
+      if (act.highlight && minute < act.t0 + c.highlight.minutes) common += act.highlight;
+      appeal = c.singer.reachBase + (s.popularity - c.singer.popularityMid) * c.singer.popularityPer + (s.buzz - c.singer.buzzMid) * c.singer.buzzPer;
+      const frac = act.t1 > act.t0 ? (minute - act.t0) / (act.t1 - act.t0) : 0;
+      perf = act.value * (1 - c.grade.decay * frac);
+    }
+    keys.forEach((g, k) => {
+      let v = common + (eff.themeGens[g] || 0);
+      if (act) {
+        const reach = act.singer.reach[k] || 0;
+        v += scale * reach * appeal;
+        v += scale * perf * (c.grade.flat + reach * c.grade.reach);
+        const run = act.runs[g] || 0;
+        v -= Math.min(c.fatigue.cap, c.fatigue.per * Math.max(0, run - c.fatigue.grace));
+      }
+      v = Dopa.util.clamp(v, 0, 100);
+      gens[g] = v;
+      us += (c.generationWeights[g] || 0) * v;
+    });
+    return { us: Dopa.util.clamp(us, c.clamp[0], c.clamp[1]), gens };
+  }
+
+  // 世代ごとの「続けて届いていない組の数」を、この組のあとに進める
+  function nextRuns(runs, singer) {
+    const c = cfg();
+    const out = {};
+    genKeys().forEach((g, k) => {
+      out[g] = (singer.reach[k] || 0) < c.fatigue.strongAt ? (runs[g] || 0) + 1 : 0;
+    });
+    return out;
+  }
+
+  // 1つの組の時間の点（放送の始まりから curveStep 分ごとの格子のうち、[t0, t1) に入るもの）
+  function minutesOf(t0, t1) {
+    const c = cfg();
+    const out = [];
+    let k = Math.ceil((t0 - c.start) / c.curveStep);
+    for (let m = c.start + k * c.curveStep; m < t1; m = c.start + ++k * c.curveStep) out.push(m);
+    return out;
+  }
+
+  function closeBonusOf(scores, i, n) {
+    const c = cfg().close;
+    const keys = Dopa.config.teams.map((t) => t.key);
+    const diff = Math.abs((scores[keys[0]] || 0) - (scores[keys[1]] || 0));
+    return r1(Math.max(0, c.range - diff) * c.per * ((i + 1) / n));
+  }
+
+  // 歌の前の自局の数字（放送開始の点）
+  function openingRating(state) {
+    return r1(pointAt(effects(state), cfg().start, null).us);
+  }
+
+  // ---------------------------------------------------------------------------
+  // 本番（docs/api.md 4節・5節・6節）
+  // ---------------------------------------------------------------------------
+
+  // 本番に入るとき：曲順をそろえ、state.show を作る。showStarted の中身 { slots, extras } を返す
+  show.start = function (state) {
+    show.ensureOrder(state);
+    const runs = {};
+    const genTotals = {};
+    for (const g of genKeys()) {
+      runs[g] = 0;
+      genTotals[g] = 0;
+    }
+    const scores = {};
+    for (const t of Dopa.config.teams) scores[t.key] = 0;
+    state.show = {
+      index: 0,
+      total: state.order.length,
+      scores,
+      curve: [],
+      results: [],
+      runs,
+      lastGrade: null,
+      rating: openingRating(state),
+      genTotals,
+      ended: null,
+    };
+    return { slots: show.slots(state), extras: show.extraKeys(state) };
+  };
+
+  // 本番の効き目のキー（showStarted.extras。[{ kind, id }]。kind は host・stage・guest・reuseSet、id は reuseSet では null）
+  show.extraKeys = function (state) {
+    const ch = state.choices || { stage: [] };
+    const out = [];
+    if (ch.host) out.push({ kind: 'host', id: ch.host });
+    for (const id of ch.stage || []) out.push({ kind: 'stage', id });
+    if (state.guest) out.push({ kind: 'guest', id: state.guest.id });
+    if (state.reuseSet) out.push({ kind: 'reuseSet', id: null });
+    return out;
+  };
+
+  // 本番の効き目の文（view の show.extras）
+  show.extraTexts = function (state) {
+    const t = cfg().texts.extras;
+    const fill = Dopa.calendar.fill;
+    return show.extraKeys(state).map((x) => {
+      if (x.kind === 'host') return fill(t.host, { name: Dopa.money.host(x.id).name });
+      if (x.kind === 'stage') return fill(t.stage, { name: Dopa.money.stageOption(x.id).name });
+      if (x.kind === 'guest') {
+        const g = Dopa.money.guestOption(x.id);
+        return fill(t.guest, { name: g.name, what: g.what });
+      }
+      return t.reuseSet;
+    });
+  };
+
+  // 次の1組が歌う（state を書き換える。呼んだ側は複製した state を渡す）。rng は Dopa.rng。
+  // 戻り：{ performed, ended }（ended は最後の組のときだけ。docs/api.md 6節の performed・showEnded の中身）
+  show.perform = function (state, rng) {
+    const c = cfg();
+    const sh = state.show;
+    const n = sh.total;
+    const i = sh.index;
+    const id = state.order[i];
+    const singer = singerOf(state, id);
+    const team = teamOf(state, id);
+    const grade = rng.weighted(show.gradeProbs(state, singer), (p) => p.prob).key;
+    const score = c.grade.points[grade] || 0;
+    const keys = Dopa.config.teams.map((t) => t.key);
+    const before = Object.assign({}, sh.scores);
+    sh.scores[team] = (sh.scores[team] || 0) + score;
+    const times = show.times(n);
+    const t0 = times[i];
+    const t1 = i + 1 < n ? times[i + 1] : c.end;
+    const closeBonus = closeBonusOf(sh.scores, i, n);
+    const eff = effects(state);
+    const runs = nextRuns(sh.runs, singer);
+    const highlight = sh.lastGrade && c.highlight.grades.includes(sh.lastGrade) ? (c.grade.value[sh.lastGrade] || 0) * c.highlight.rate : 0;
+    const act = { singer, value: c.grade.value[grade] || 0, t0, t1, i, n, closeBonus, highlight, runs };
+    const ratingBefore = sh.rating;
+    const curve = [];
+    let guestBoost = 0;
+    for (const m of minutesOf(t0, t1)) {
+      const p = pointAt(eff, m, act);
+      const rv = show.rivalAt(m);
+      const point = { minute: m, us: r1(p.us) };
+      for (const r of c.rivals) point[r.key] = rv[r.key];
+      curve.push(point);
+      for (const g of Object.keys(p.gens)) sh.genTotals[g] = (sh.genTotals[g] || 0) + p.gens[g];
+      if (guestAt(eff, m) > 0) guestBoost = guestAt(eff, m);
+    }
+    for (const p of curve) sh.curve.push(Object.assign({}, p));
+    sh.runs = runs;
+    sh.lastGrade = grade;
+    if (curve.length) sh.rating = curve[curve.length - 1].us;
+    sh.results.push({ singerId: id, team, grade, score });
+    sh.index = i + 1;
+    const performed = {
+      index: i,
+      singerId: id,
+      team,
+      grade,
+      score,
+      scores: Object.assign({}, sh.scores),
+      ratingBefore,
+      ratingAfter: sh.rating,
+      curve,
+      closeBonus,
+      guestBoost,
+    };
+    let ended = null;
+    if (sh.index >= n) {
+      // decidedAtLast（docs/api.md 6節の注）：最後の組が歌う前、その組の組が負けているか同点で、差が出来の最高の得点以下
+      const other = keys.find((k) => k !== team);
+      const gap = (before[other] || 0) - (before[team] || 0);
+      const decidedAtLast = gap >= 0 && gap <= show.maxPoints();
+      const a = sh.scores[keys[0]];
+      const b = sh.scores[keys[1]];
+      const winner = a === b ? 'draw' : a > b ? keys[0] : keys[1];
+      ended = { scores: Object.assign({}, sh.scores), winner, decidedAtLast, avgRating: show.avgRating(state), rivalAvg: show.rivalAvg(state) };
+      sh.ended = { winner, decidedAtLast, avgRating: ended.avgRating, rivalAvg: Object.assign({}, ended.rivalAvg) };
+    }
+    return { performed, ended };
+  };
+
+  // 自局の平均視聴率（curve の点の平均）
+  show.avgRating = function (state) {
+    const curve = state.show ? state.show.curve : [];
+    if (!curve.length) return 0;
+    return r1(curve.reduce((a, p) => a + p.us, 0) / curve.length);
+  };
+
+  // 他局の平均（{ r1, r2, r3 }）
+  show.rivalAvg = function (state) {
+    const curve = state.show ? state.show.curve : [];
+    const out = {};
+    for (const r of cfg().rivals) out[r.key] = curve.length ? r1(curve.reduce((a, p) => a + p[r.key], 0) / curve.length) : 0;
+    return out;
+  };
+
+  // 見込みのための平均視聴率（出来を期待値にし、接戦ボーナスと目玉は入れない。乱数を引かない）
+  show.expectedAvg = function (state) {
+    const c = cfg();
+    const order = state.order || [];
+    const n = order.length;
+    if (!n) return 0;
+    const times = show.times(n);
+    const eff = effects(state);
+    let runs = {};
+    let sum = 0;
+    let count = 0;
+    order.forEach((id, i) => {
+      const singer = singerOf(state, id);
+      if (!singer) return;
+      runs = nextRuns(runs, singer);
+      const act = { singer, value: expectedValue(state, singer), t0: times[i], t1: i + 1 < n ? times[i + 1] : c.end, i, n, closeBonus: 0, highlight: 0, runs };
+      for (const m of minutesOf(act.t0, act.t1)) {
+        sum += pointAt(eff, m, act).us;
+        count += 1;
+      }
+    });
+    return count ? sum / count : 0;
+  };
+
+  // 曲順の発表の見込み（{ key, label }。乱数を引かない）
+  show.outlook = function (state) {
+    const o = cfg().outlook;
+    const diff = show.expectedAvg(state) - state.target;
+    const key = diff >= o.high ? 'high' : diff >= o.even ? 'even' : 'low';
+    const item = Dopa.util.find(Dopa.config.outlooks, key);
+    return { key, label: item ? item.label : '' };
+  };
+
+  // view の order（docs/api.md 7節）
+  show.orderView = function (state) {
+    const n = (state.order || []).length;
+    const tl = Dopa.money.timeLabel;
+    const g = state.guest;
+    return {
+      slots: show.slots(state).map((x) => ({ singerId: x.singerId, team: x.team, time: x.time, timeLabel: tl(x.time) })),
+      toriIndex: show.toriIndex(n),
+      ootoriIndex: show.ootoriIndex(n),
+      guestAt: g ? { time: g.at, timeLabel: tl(g.at) } : null,
+      outlook: show.outlook(state),
+    };
+  };
+
+  // view の show（docs/api.md 7節）
+  show.showView = function (state) {
+    const sh = state.show;
+    const tl = Dopa.money.timeLabel;
+    return {
+      index: sh.index,
+      total: sh.total,
+      slots: show.slots(state).map((x, i) => {
+        const res = sh.results[i] || null;
+        const g = res ? Dopa.util.find(Dopa.config.grades, res.grade) : null;
+        return { singerId: x.singerId, team: x.team, timeLabel: tl(x.time), grade: res ? res.grade : null, gradeLabel: g ? g.label : null, score: res ? res.score : null };
+      }),
+      scores: Object.assign({}, sh.scores),
+      curve: sh.curve.map((p) => Object.assign({}, p)),
+      rating: sh.rating,
+      rivals: cfg().rivals.map((r) => ({ key: r.key, name: r.name })),
+      extras: show.extraTexts(state),
+      done: sh.index >= sh.total,
+    };
+  };
+
+  Dopa.show = show;
+})(typeof globalThis !== 'undefined' ? globalThis : this);

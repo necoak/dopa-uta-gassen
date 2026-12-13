@@ -147,6 +147,9 @@ test('1年：イベントが開いたら、その phase に入って止まる（
       guest: ['passGuest', 'inviteGuest'],
       // T-107：降板は詰める（先頭）と、代役の候補ごとの substitute（docs/api.md 4節）
       trouble: ['shrink', ...Array(open.key === 'trouble' ? U.view(step.after).trouble.candidates.length : 0).fill('substitute')],
+      // T-108：曲順の発表は決めて先へと、a < b の位置の入れ替え（n(n−1)/2 通り）。本番は perform だけ（全員のあとに proceed）
+      order: ['proceed', ...Array(open.key === 'order' ? (step.after.order.length * (step.after.order.length - 1)) / 2 : 0).fill('swap')],
+      show: ['perform'],
     }[open.key];
     if (open.key === 'cut') {
       assert.ok(acts.length >= 1 && acts.every((t) => t === 'cut'), acts.join(','));
@@ -424,8 +427,8 @@ test('履歴：予定のイベントの日には、勢い・人気の上下と�
 
 test('view：共通の項目（date・period・daysLeft・months・next・hot・feed・budget）と、その phase でない項目は null', () => {
   const { all } = playYear(17);
-  const nulls = ['trouble', 'order', 'show', 'result', 'ending'];
-  const own = ['plan', 'sponsor', 'stage', 'offer', 'announce', 'news', 'guest', 'cut']; // T-104〜T-106：その phase のときだけ入る
+  const nulls = ['result', 'ending'];
+  const own = ['plan', 'sponsor', 'stage', 'offer', 'announce', 'news', 'guest', 'cut', 'trouble', 'order', 'show']; // T-104〜T-108：その phase のときだけ入る
   for (const step of all) {
     const s = step.after;
     const v = U.view(s);
@@ -501,6 +504,7 @@ test('I5 の数：歩みの回数（進み方ごと）・開いたイベント�
     let spins = 0;
     let offerSpins = 0; // 打診の返事のスロット（T-105 から数える。docs/api.md 9.5節）
     let searchSpins = 0; // 代わりのスポンサー探しのスロット（T-106 から数える）
+    let performs = 0; // 本番の1組（T-108 から数える）
     for (const step of all) {
       if (step.before.year !== 1) continue;
       for (const e of step.events) {
@@ -510,6 +514,7 @@ test('I5 の数：歩みの回数（進み方ごと）・開いたイベント�
         if (e.type === 'budgetSpun') spins += 1;
         if (e.type === 'offered') offerSpins += 1;
         if (e.type === 'sponsorSearched') searchSpins += 1;
+        if (e.type === 'performed') performs += 1;
       }
     }
     const c = atResult.counts;
@@ -522,8 +527,10 @@ test('I5 の数：歩みの回数（進み方ごと）・開いたイベント�
     assert.equal(c.show, 1);
     assert.equal(c.spins.offer, offerSpins);
     assert.ok(offerSpins >= config.cast.perTeam * 2, '出場者の数だけは打診した');
+    assert.equal(c.performs, performs);
+    assert.equal(performs, atResult.order.length, '本番の perform は出場者の数だけ');
     const t = config.timing;
-    const sec = want.month * t.month + want.week * t.week + want.day * t.day + opened * t.eventFlash + spins * t.budgetSpin + offerSpins * t.offerSpin + searchSpins * t.searchSpin + t.showOpen + t.result;
+    const sec = want.month * t.month + want.week * t.week + want.day * t.day + opened * t.eventFlash + spins * t.budgetSpin + offerSpins * t.offerSpin + searchSpins * t.searchSpin + t.showOpen + performs * t.perform + t.result;
     assert.ok(Math.abs(U.yearSeconds(atResult) - sec) < 1e-9, `${U.yearSeconds(atResult)} ${sec}`);
     assert.ok(U.yearSeconds(atResult) < 300, '素通りの年は5分より短い');
   }

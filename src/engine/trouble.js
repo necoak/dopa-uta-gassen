@@ -17,7 +17,9 @@
 //   shrink・substitute：乱数を引かない
 //
 // 曲順（T-108）が state.order にあれば、降板した歌手の枠を消す（shrink）か、代役に替える（substitute）。
-// state.order の形は T-108 で決まるので、ここでは「配列で、要素は歌手の id の文字列か、singerId を持つオブジェクト」として扱う（dropFromOrder）
+// state.order の形は T-108 で「出る順の歌手の id の文字列の配列」に決まった（show.js の頭の注）。dropFromOrder は singerId を持つオブジェクトも扱える。
+// 枠が消えたときの時刻は、残りの数で割り直す（show.times）。トリ・大トリはいつも最後の2組。
+// ケチ進行の「歌手を安い歌手に替える」（money.applyCut）も、曲順があれば dropFromOrder で同じ位置に入れる
 
 (function (global) {
   const Dopa = (global.Dopa = global.Dopa || {});

@@ -185,6 +185,23 @@ test('期間（確率を1にしたエンジン）：重いトラブルは打診�
   }
 });
 
+test('宿題 H-012 (1)：重いトラブルは12月30日（本番の前の日）にも開く（D-013）', () => {
+  for (const seed of [21, 22, 23]) {
+    // トラブルの起きないエンジンで12月29日まで進め、そこから毎日必ず起きるエンジンで1歩（日ごと）進める
+    let s = play(QUIET.uta, QUIET.uta.create({ seed }), { stop: (x) => x.phase === 'year' && x.day === SHOW_DAY - 2 });
+    assert.equal(s.day, SHOW_DAY - 2);
+    const { op } = openTrouble(HEAVY1, s);
+    assert.equal(op.day, SHOW_DAY - 1);
+    assert.deepEqual(C.dateOf(op.day).month, 12);
+    assert.equal(C.dateOf(op.day).dayOfMonth, 30);
+    // 12月31日（本番の日）には起きない：12月30日から1歩進めると本番に入る
+    s = play(QUIET.uta, s, { stop: (x) => x.phase === 'year' && x.day === SHOW_DAY - 1 });
+    const r = HEAVY1.uta.apply(s, { type: 'advance' });
+    assert.equal(r.state.phase, 'show');
+    assert.ok(!r.events.some((e) => e.type === 'eventOpened' && e.key === 'trouble'));
+  }
+});
+
 test('軽いトラブル：画面は開かず、履歴（kind trouble）だけ。週刊誌の報道は話題性が lightBuzzDelta の幅で上がることもある。事務所とのトラブルは数値を動かさない。その日はほかに何も流れない', () => {
   const E = engineWith((c) => {
     noNews(c);
@@ -441,9 +458,10 @@ for (const period of PERIODS) {
   for (const choice of ['shrink', 'substitute']) {
     test(`3つの時期：${period.name}の降板（${choice}）。降板した歌手は組・曲順・本番に出てこず、代役は出る`, () => {
       for (const seed of [11, 12, 13]) {
-        let s0 = after(period.key, seed);
-        // 曲順の形は T-108 で決まる。曲順のあとの時期は、曲順（state.order）があるものとして、降板の手当てがそれを直すことを見る
-        if (period.key === 'order') s0 = Object.assign({}, s0, { order: s0.cast.map((c, i) => ({ singerId: c.id, team: c.team, time: i })) });
+        const s0 = after(period.key, seed);
+        // 曲順のあとの時期は、曲順の発表で作った本物の曲順（state.order：出る順の歌手の id。T-108）を、降板の手当てが直すことを見る（宿題 H-012 (5)）
+        if (period.key === 'order') assert.ok(Array.isArray(s0.order) && s0.order.length === NEED, '曲順の発表で曲順ができている');
+        else assert.equal(s0.order, null, '曲順の発表の前は曲順がない');
         const beforeTeams = period.teamNull ? null : plain(Dopa.casting.teams(s0));
         const { op, s } = openTrouble(HEAVY1, s0);
         const outId = op.detail.singerId;
@@ -471,10 +489,12 @@ for (const period of PERIODS) {
           if (subId) assert.ok(teamsNow[out.team].includes(subId));
         }
         if (period.key === 'order') {
-          const ids = x.order.map((o) => o.singerId);
+          const ids = plain(x.order);
           assert.ok(!ids.includes(outId), '曲順から消える');
           assert.equal(ids.length, s0.order.length - (choice === 'shrink' ? 1 : 0));
-          if (subId) assert.equal(ids.indexOf(subId), s0.order.findIndex((o) => o.singerId === outId), '代役は曲順の同じ位置');
+          if (subId) assert.equal(ids.indexOf(subId), s0.order.indexOf(outId), '代役は曲順の同じ位置');
+          // ほかの歌手の並びはそのまま（詰めたら、その枠だけが消える）
+          assert.deepEqual(ids.filter((id) => id !== subId), plain(s0.order).filter((id) => id !== outId));
         }
         // 発表まで進めて組み分けを見る（発表の前の降板）。そのあと本番まで進める
         let annTeams = null;
@@ -486,6 +506,20 @@ for (const period of PERIODS) {
           },
         });
         assert.equal(end.phase, 'show', '本番まで進める');
+        // 本番の枠：出場者がちょうど1回ずつ。時刻は残りの数で 19:15〜23:45 を割り直し、トリ・大トリは最後の2組（T-108。宿題 H-012 (5)）
+        const n = NEED - (choice === 'shrink' ? 1 : 0);
+        assert.equal(end.order.length, n);
+        assert.deepEqual(plain(end.order).slice().sort(), plain(castIds(end)).slice().sort());
+        const slots = Dopa.show.slots(end);
+        assert.deepEqual(plain(slots.map((x) => x.time)), Array.from({ length: n }, (_, i) => 19 * 60 + 15 + Math.round((i * 270) / n)));
+        assert.equal(Dopa.show.toriIndex(n), n - 2);
+        assert.equal(Dopa.show.ootoriIndex(n), n - 1);
+        assert.equal(end.show.total, n);
+        if (period.key !== 'order') {
+          // 曲順の発表の前の降板なら、最初の曲順は残りの出場者で作る（組の数の差が1以内なら交互）
+          const teams = plain(end.order).map((id) => end.cast.find((c) => c.id === id).team);
+          for (let i = 1; i < teams.length; i += 1) assert.notEqual(teams[i], teams[i - 1]);
+        }
         if (period.teamNull) {
           // 最初の組み分けは残りの出場者で作る（両組の差は1まで）
           const all = annTeams.shu.concat(annTeams.gin);
