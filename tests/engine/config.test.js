@@ -38,31 +38,50 @@ test('モードの最初は通常', () => {
 });
 
 // ===========================================================================
-// ドパ歌の節（T-004）。期待するキーとラベルは docs/api.md 3節「名前の約束」の表から写す
+// ドパ歌の節（T-101 で企画書 0.2 に組み直した）。期待するキーとラベルは docs/api.md 3節「名前の約束」の表から写す
 // （config から読まない。config と api.md が食い違ったら、ここが落ちて知らせる）。
 // ===========================================================================
 
-// docs/api.md 3節の表の並び。ジャンルは「企画書の例。M1 で増減してよい」なので、増減したらここも直す
+// docs/api.md 3節の表の並び。ジャンルと勢い・人気の上下は「M1 で増減してよい」なので、増減したらここも直す
 const NAMES = {
   teams: [['shu', '朱組'], ['gin', '銀組']],
-  seasons: [['spring', '春'], ['summer', '夏'], ['autumn', '秋']],
   generations: [['g10', '10代'], ['g20', '20代'], ['g30', '30代'], ['g40', '40代'], ['g50', '50代'], ['g60', '60代'], ['g70', '70代']],
-  stages: [['rookie', '初出場'], ['regular', '常連'], ['legend', '大御所']],
+  tiers: [['rookie', '初出場'], ['regular', '常連'], ['veteran', '大御所']],
   genres: [
-    ['enka', '演歌'], ['idol', 'アイドル'], ['band', 'バンド'], ['pop', 'ソロのポップス'],
-    ['ssw', 'シンガーソングライター'], ['veteran', '大御所'], ['netNew', 'ネットで話題の新人'],
+    ['enka', '演歌'], ['kayo', '歌謡曲'], ['y90', 'J-POP 90年代'], ['y00', 'J-POP 2000年代'],
+    ['y10', 'J-POP 2010年代'], ['y20', 'J-POP 2020年代'], ['now', 'J-POP 今年'],
   ],
-  troubleLevels: [['none', 'なし'], ['light', '軽いトラブル'], ['heavy', '重いトラブル（降板）']],
-  troubleKinds: [['tabloid', '週刊誌の報道'], ['agency', '事務所とのトラブル'], ['health', '体調不良'], ['throat', '喉の不調']],
+  periods: [['month', '月ごとに進む'], ['week', '週ごとに進む'], ['day', '日ごとに進む']],
+  events: [
+    ['budget', '予算会議'], ['plan', '企画会議'], ['sponsor', 'スポンサー営業'], ['offer', '歌手の打診'],
+    ['stage', '演出の発注'], ['announce', '出場歌手の発表'], ['order', '曲順の発表'], ['show', '大晦日 本番'],
+  ],
+  randomEvents: [['news', 'スポンサーのニュース'], ['guest', '急な話'], ['trouble', 'トラブル']],
+  newsKinds: [['boom', '好調'], ['scandal', '不祥事']],
+  momentumKinds: [['hit', '新曲のヒット'], ['drama', 'ドラマの主題歌'], ['slump', 'ツアーの不調'], ['duet', '共演で話題']],
+  feedKinds: [
+    ['month', '月の見出し'], ['world', '他局・世の中の動き'], ['singer', '歌手の勢い・人気'],
+    ['money', 'お金の動き'], ['event', 'イベント'], ['trouble', 'トラブル'],
+  ],
+  'trouble.levels': [['light', '軽いトラブル'], ['heavy', '降板']],
+  'trouble.kinds.light': [['tabloid', '週刊誌の報道'], ['agency', '事務所とのトラブル']],
+  'trouble.kinds.heavy': [['health', '体調不良'], ['throat', '喉の不調']],
+  'trouble.remedies': [['shrink', '枠を詰める'], ['substitute', '代役を立てる']],
+  'offer.fees': [['low', '相場より安く'], ['standard', '相場どおり'], ['high', '上乗せ']],
+  'offer.answers': [['accept', '承諾'], ['hold', '保留'], ['decline', 'お断り']],
+  'cut.kinds': [
+    ['host', '司会を局アナに替える'], ['singer', '歌手を安い歌手に替える'], ['stage', '演出をとりやめる'],
+    ['guest', '急な話をとりやめる'], ['reuseSet', 'セットを去年の使い回しにする'], ['borrow', '局から前借りする'],
+  ],
   grades: [['flop', '失敗'], ['normal', '普通'], ['good', '好演'], ['great', '名演'], ['legend', '伝説の名演']],
-  verdicts: [['continue', '続投'], ['warned', '目標に届かず（あと1年）'], ['fired', '更迭']],
+  finalRanks: [['S', 'S'], ['A', 'A'], ['B', 'B'], ['C', 'C'], ['D', 'D']],
+  verdicts: [['continue', '続投'], ['warned', '目標に届かず'], ['fired', '更迭']],
   endings: [['fired', '更迭'], ['retired', '勇退']],
 };
 
+// 'trouble.kinds.light' のような道筋で config の中を引く
 function listOf(name) {
-  if (name === 'troubleLevels') return config.trouble.levels;
-  if (name === 'troubleKinds') return config.trouble.kinds;
-  return config[name];
+  return name.split('.').reduce((obj, k) => (obj == null ? undefined : obj[k]), config);
 }
 
 for (const [name, expected] of Object.entries(NAMES)) {
@@ -71,31 +90,31 @@ for (const [name, expected] of Object.entries(NAMES)) {
     assert.ok(Array.isArray(list), `${name} が配列でない`);
     assert.deepEqual(list.map((x) => [x.key, x.label]), expected);
   });
-
-  test(`ドパ歌：${name} のキーが重ならず、ラベルが空でない`, () => {
-    const list = listOf(name);
-    assert.equal(new Set(list.map((x) => x.key)).size, list.length);
-    for (const x of list) assert.ok(typeof x.label === 'string' && x.label.length > 0, x.key);
-  });
 }
 
-test('ドパ歌：組は2つ、季節は3つ、世代は7つ', () => {
-  assert.equal(config.teams.length, 2);
-  assert.equal(config.seasons.length, 3);
-  assert.equal(config.generations.length, 7);
+test('ドパ歌：0.2 で不要になったものは config にない（docs/decisions.md「0.2 で不要になったもの」）', () => {
+  for (const key of ['seasons', 'seasonRoles', 'year', 'stages']) assert.equal(config[key], undefined, key);
+  assert.equal(config.cast.budget, undefined, 'cast.budget');
+  assert.ok(!config.trouble.levels.some((x) => x.key === 'none'), 'trouble.levels の none');
+  for (const x of config.trouble.levels) assert.equal(x.prob, undefined, `trouble.levels.${x.key} の12月の確率`);
+  for (const key of ['spin', 'autoCast', 'confirmCast', 'drawTrouble', 'shrink', 'startShow']) {
+    assert.equal(config.timing[key], undefined, `timing.${key}`);
+  }
 });
 
-test('ドパ歌：季節のスピンの役はキーが重ならず、ラベルがある', () => {
-  assert.ok(config.seasonRoles.length > 0);
-  assert.equal(new Set(config.seasonRoles.map((r) => r.key)).size, config.seasonRoles.length);
-  for (const r of config.seasonRoles) assert.ok(typeof r.label === 'string' && r.label.length > 0, r.key);
+test('ドパ歌：続投の判定の説明（verdictNotes）は判定のキーにだけ置き、目標に届かずに「あと1年」', () => {
+  const keys = new Set(['continue', 'warned', 'fired']);
+  for (const [k, v] of Object.entries(config.verdictNotes)) {
+    assert.ok(keys.has(k), `verdictNotes.${k} は判定のキーでない`);
+    assert.ok(typeof v === 'string' && v.length > 0, `verdictNotes.${k}`);
+  }
+  assert.equal(config.verdictNotes.warned, 'あと1年');
 });
 
 test('ドパ歌：確率を置いたところは、どれも 0〜1 で合計1', () => {
   const lists = {
-    seasonRoles: config.seasonRoles,
-    'trouble.levels': config.trouble.levels,
-    'trouble.kinds': config.trouble.kinds,
+    'trouble.kinds.light': config.trouble.kinds.light,
+    'trouble.kinds.heavy': config.trouble.kinds.heavy,
     grades: config.grades,
   };
   for (const [name, list] of Object.entries(lists)) {
@@ -105,11 +124,18 @@ test('ドパ歌：確率を置いたところは、どれも 0〜1 で合計1', 
   }
 });
 
+test('ドパ歌：ギャラの提示の倍率は、安く < 相場どおり（1）< 上乗せ', () => {
+  const rate = Object.fromEntries(config.offer.fees.map((f) => [f.key, f.rate]));
+  assert.ok(rate.low > 0 && rate.low < 1, `low ${rate.low}`);
+  assert.equal(rate.standard, 1);
+  assert.ok(rate.high > 1, `high ${rate.high}`);
+});
+
 test('ドパ歌：歌手の格は初出場が出場0回から始まり、境目の出場回数が増える順', () => {
-  assert.equal(config.stages[0].minAppearances, 0);
-  for (let i = 1; i < config.stages.length; i += 1) {
-    assert.ok(Number.isInteger(config.stages[i].minAppearances));
-    assert.ok(config.stages[i].minAppearances > config.stages[i - 1].minAppearances, config.stages[i].key);
+  assert.equal(config.tiers[0].minAppearances, 0);
+  for (let i = 1; i < config.tiers.length; i += 1) {
+    assert.ok(Number.isInteger(config.tiers[i].minAppearances));
+    assert.ok(config.tiers[i].minAppearances > config.tiers[i - 1].minAppearances, config.tiers[i].key);
   }
 });
 
@@ -118,14 +144,72 @@ test('ドパ歌：軽いトラブルの話題性の幅は min ≤ max', () => {
   assert.ok(Number.isFinite(lo) && Number.isFinite(hi) && lo <= hi);
 });
 
-test('ドパ歌：出場者は各組6組（企画書「MVPのスコープ」）で、予算は正の数', () => {
+test('ドパ歌：出場者は各組6組（企画書「MVPのスコープ」）', () => {
   assert.equal(config.cast.perTeam, 6);
-  assert.ok(config.cast.budget > 0);
 });
 
-test('ドパ歌：1年のスピンは3回で、季節の数と同じ', () => {
-  assert.equal(config.year.seasonSpins, 3);
-  assert.equal(config.year.seasonSpins, config.seasons.length);
+// ---------------------------------------------------------------------------
+// 暦（docs/api.md 3節「暦」）。月の長さは暦どおり、day は4月1日を0、12月31日が274
+// ---------------------------------------------------------------------------
+
+const MONTH_DAYS = [[4, 30], [5, 31], [6, 30], [7, 31], [8, 31], [9, 30], [10, 31], [11, 30], [12, 31]];
+
+// { month, day } を、4月1日を0とする通し番号にする（テストの側で数える。config の months は使わない）
+function dayIndex({ month, day }) {
+  let n = 0;
+  for (const [m, len] of MONTH_DAYS) {
+    if (m === month) {
+      assert.ok(Number.isInteger(day) && day >= 1 && day <= len, `${month}月${day}日 はない`);
+      return n + day - 1;
+    }
+    n += len;
+  }
+  assert.fail(`${month}月 は4月〜12月の中にない`);
+  return -1;
+}
+
+test('ドパ歌：暦は4月〜12月で、月の長さは暦どおり（12月31日が day 274）', () => {
+  assert.deepEqual(config.calendar.months.map((m) => [m.month, m.days]), MONTH_DAYS);
+  for (const m of config.calendar.months) assert.equal(m.label, `${m.month}月`);
+  const total = config.calendar.months.reduce((a, m) => a + m.days, 0);
+  assert.equal(total - 1, 274);
+  assert.equal(dayIndex({ month: 12, day: 31 }), 274);
+});
+
+test('ドパ歌：予定のイベントの日は events と同じ8つで、同じ並び、日付の昇順', () => {
+  const keys = ['budget', 'plan', 'sponsor', 'offer', 'stage', 'announce', 'order', 'show'];
+  assert.deepEqual(Object.keys(config.calendar.eventDates), keys);
+  const days = keys.map((k) => dayIndex(config.calendar.eventDates[k]));
+  for (let i = 1; i < days.length; i += 1) assert.ok(days[i] > days[i - 1], `${keys[i]} が ${keys[i - 1]} より前か同じ日`);
+  assert.ok(days[0] >= 0);
+});
+
+test('ドパ歌：本番は12月31日、曲順の発表は12月24日以前', () => {
+  assert.deepEqual(config.calendar.eventDates.show, { month: 12, day: 31 });
+  assert.ok(dayIndex(config.calendar.eventDates.order) <= dayIndex({ month: 12, day: 24 }));
+});
+
+test('ドパ歌：週ごとは出場歌手の発表の翌日から、日ごとは12月25日から（D-014）', () => {
+  const { week, day } = config.calendar.periodStarts;
+  assert.equal(dayIndex(week), dayIndex(config.calendar.eventDates.announce) + 1);
+  assert.deepEqual(day, { month: 12, day: 25 });
+  assert.ok(dayIndex(week) < dayIndex(day));
+});
+
+test('ドパ歌：12月25日〜31日に、1日1つずつ日ごとの文がある', () => {
+  const notes = config.calendar.dailyNotes;
+  assert.deepEqual(notes.map((n) => [n.month, n.day]), [25, 26, 27, 28, 29, 30, 31].map((d) => [12, d]));
+  for (const n of notes) assert.ok(typeof n.text === 'string' && n.text.length > 0, `${n.month}月${n.day}日`);
+});
+
+// ---------------------------------------------------------------------------
+// 秒数（docs/api.md 9.5節「秒数の数え方」）
+// ---------------------------------------------------------------------------
+
+test('ドパ歌：秒数は docs/api.md 9.5節「秒数の数え方」のキーで、どれも正の数', () => {
+  const keys = ['month', 'week', 'day', 'eventFlash', 'budgetSpin', 'offerSpin', 'searchSpin', 'showOpen', 'perform', 'result'];
+  assert.deepEqual(Object.keys(config.timing), keys);
+  for (const k of keys) assert.ok(Number.isFinite(config.timing[k]) && config.timing[k] > 0, `${k}=${config.timing[k]}`);
 });
 
 test('ドパ歌：プロデューサーは2年続けて下回ると更迭。目標と勇退の条件は数で置かれている', () => {
@@ -138,18 +222,13 @@ test('ドパ歌：プロデューサーは2年続けて下回ると更迭。目�
   assert.ok(Number.isInteger(config.rating.decimals) && config.rating.decimals >= 0);
 });
 
-test('ドパ歌：演出の秒数は docs/api.md 4.1節の止まる操作ごとに正の数で置かれている', () => {
-  const ops = ['spin', 'autoCast', 'confirmCast', 'drawTrouble', 'shrink', 'startShow', 'perform', 'result'];
-  assert.deepEqual(Object.keys(config.timing), ops);
-  for (const op of ops) assert.ok(config.timing[op] > 0, `${op}=${config.timing[op]}`);
-});
-
 test('ドパ歌：sim の打ち切りの年数は1以上の整数', () => {
   assert.ok(Number.isInteger(config.sim.yearCap) && config.sim.yearCap >= 1);
 });
 
-test('ドパ歌の節を足しても、見本のゲームの値は残っている（M1・M2 まで見本が動く）', () => {
+test('ドパ歌の節を組み直しても、見本のゲームの値は残っている（M2 の差し替えの回まで見本が動く）', () => {
   for (const key of ['abilities', 'abilityKeys', 'ranks', 'player', 'reel', 'game', 'modes']) {
     assert.ok(config[key] !== undefined, `${key} がない`);
   }
+  assert.equal(config.version, '0.1');
 });

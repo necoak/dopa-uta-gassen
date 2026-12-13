@@ -162,7 +162,7 @@ M1 の終わりのゲートの形（T-116 で確かめる）：
 | # | タスク | 担当 | 状態 | 完了条件 |
 | --- | --- | --- | --- | --- |
 | T-100 | `docs/api.md` の3節〜9.5節を企画書 0.2 に書き直し、M1 の計画を作る（この節と `docs/decisions.md`） | pm | 完了 | 下の「T-100 の完了条件」 |
-| T-101 | `config.js` を 0.2 の名前・暦・秒数に組み直す（**小さい最初のタスク**） | dev-engine | 未着手 | 「T-101 の完了条件」 |
+| T-101 | `config.js` を 0.2 の名前・暦・秒数に組み直す（**小さい最初のタスク**） | dev-engine | 完了 | 「T-101 の完了条件」 |
 | T-102 | 歌手の生成（名前・数値・届く世代・相性）。Q3 の案 | dev-engine | 未着手 | 「T-102 の完了条件」 |
 | T-103 | 入口（`Dopa.uta`）と暦：年の進行（`advance`）、履歴、勢い・人気の上下、予定のイベントの素通り、予算会議 | dev-engine | 未着手 | 「T-103 の完了条件」 |
 | T-104 | 企画会議・スポンサー営業・演出の発注（予算の使いみち） | dev-engine | 未着手 | 「T-104 の完了条件」 |
@@ -478,3 +478,5 @@ M1 の計画で拾ったもの：宿題 H-003 の (3)（T-112）、`docs/decisio
 | H-002 | 企画書の不変条件を I1〜I5 にしたので、`tools/sim.mjs` の不変条件の節（いまは見本のゲームの I1〜I3）を書き直す（dev-engine）。それまで `tests/static/guards.test.js` の「不変条件の表は…tools/sim.mjs と番号がそろい」が不合格になる。テストは緩めない。→ M0 の T-006（sim.mjs）と T-007（gate.mjs の未測定の扱い）で片付ける | 済み（T-006・T-007） |
 | H-003 | T-006 の残り（M1 の始めに拾う）：(1) `docs/api.md` 9.5節に、sim は通常モード（'normal'）で測ること、最後の行の前に「未測定の理由:」「不合格の理由:」の行を出すことを足す（pm）→ **済み**（回16 で pm が 9.5節に足した。T-004 のコミット）。(2) `tools/sim.mjs` の冒頭コメントのファイル名 `sim-invariants.test.js` を `.mjs` に直す（dev-engine）→ **済み**（T-004 で dev-engine が直し、回15 の qa が確かめた）。(3) 不変条件の目標の数値が sim.mjs に直書きで、企画書との一致は目標の言葉しか見ていない。config に出すか、数値まで照らすテストを足す（dev-engine）→ 残り。M1 の T-112（`Dopa.sim.playRun` と I1〜I5。完了条件 5）で拾う | 2026-12-12 | (1)(2) 済み、(3) 未着手 |
 | H-004 | T-003 の残り（qa の軽い指摘。M2 で画面の文言が入るときに見直す）：(1) 画面に出さない語が「大腸がん」「肝臓がん」「子宮がん」「覚せい剤」「躁うつ病」などに当たらない。(2) `バンドリ`・`アイマス` は日常語を外すため後ろにカタカナが続く言い方（例「アイマスライブ」）を取りこぼす（PO の判断で今の割り切りのまま）。(3) `日テレ` が「朝日テレビ」に当たる（qa） | 2026-12-12 | 未着手 |
+| H-005 | T-101 の残り（qa の指摘）：`docs/api.md` 3節の表に「config のキー」の列を足す。dev-engine が T-101 で付けた名前（`periods`・`events`・`randomEvents`・`newsKinds`・`momentumKinds`・`feedKinds`・`finalRanks`・`verdictNotes`・`calendar.{months, eventDates, periodStarts, dailyNotes}`・`trouble.{kinds.light, kinds.heavy, remedies}`・`offer.{fees, answers}`・`cut.kinds`）と、`calendar` の日付が `{month, day}` の形で通し番号はエンジンが数えること。`periodStarts.week` を発表の翌日から計算して config の重複を消すかも決める（T-103）。PM、T-102 の前が望ましい | 2026-12-13 | 未着手 |
+| H-006 | 割り当て表の前書きと CLAUDE.md で、実装の担当のゲートの付け方（`--quick --shot` か `--shot` だけか）の書き方をそろえる（dev-engine の指摘。CLAUDE.md は `--shot` 必須、`--quick` は書いていない）。PM が前書きを直す | 2026-12-13 | 未着手 |

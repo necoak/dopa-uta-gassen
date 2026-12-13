@@ -113,18 +113,10 @@ const modes = [
 
 
 
+
 const teams = [
 { key: 'shu', label: '朱組' },
 { key: 'gin', label: '銀組' },
-];
-
-
-
-
-const seasons = [
-{ key: 'spring', label: '春' },
-{ key: 'summer', label: '夏' },
-{ key: 'autumn', label: '秋' },
 ];
 
 
@@ -144,10 +136,11 @@ const generations = [
 
 
 
-const stages = [
+
+const tiers = [
 { key: 'rookie', label: '初出場', minAppearances: 0 },
 { key: 'regular', label: '常連', minAppearances: 1 },
-{ key: 'legend', label: '大御所', minAppearances: 6 },
+{ key: 'veteran', label: '大御所', minAppearances: 6 },
 ];
 
 
@@ -156,13 +149,115 @@ const stages = [
 
 const genres = [
 { key: 'enka', label: '演歌' },
-{ key: 'idol', label: 'アイドル' },
-{ key: 'band', label: 'バンド' },
-{ key: 'pop', label: 'ソロのポップス' },
-{ key: 'ssw', label: 'シンガーソングライター' },
-{ key: 'veteran', label: '大御所' },
-{ key: 'netNew', label: 'ネットで話題の新人' },
+{ key: 'kayo', label: '歌謡曲' },
+{ key: 'y90', label: 'J-POP 90年代' },
+{ key: 'y00', label: 'J-POP 2000年代' },
+{ key: 'y10', label: 'J-POP 2010年代' },
+{ key: 'y20', label: 'J-POP 2020年代' },
+{ key: 'now', label: 'J-POP 今年' },
 ];
+
+
+
+
+const periods = [
+{ key: 'month', label: '月ごとに進む' },
+{ key: 'week', label: '週ごとに進む' },
+{ key: 'day', label: '日ごとに進む' },
+];
+
+
+
+
+
+const events = [
+{ key: 'budget', label: '予算会議' },
+{ key: 'plan', label: '企画会議' },
+{ key: 'sponsor', label: 'スポンサー営業' },
+{ key: 'offer', label: '歌手の打診' },
+{ key: 'stage', label: '演出の発注' },
+{ key: 'announce', label: '出場歌手の発表' },
+{ key: 'order', label: '曲順の発表' },
+{ key: 'show', label: '大晦日 本番' },
+];
+
+
+const randomEvents = [
+{ key: 'news', label: 'スポンサーのニュース' },
+{ key: 'guest', label: '急な話' },
+{ key: 'trouble', label: 'トラブル' },
+];
+
+
+const newsKinds = [
+{ key: 'boom', label: '好調' },
+{ key: 'scandal', label: '不祥事' },
+];
+
+
+
+const momentumKinds = [
+{ key: 'hit', label: '新曲のヒット' },
+{ key: 'drama', label: 'ドラマの主題歌' },
+{ key: 'slump', label: 'ツアーの不調' },
+{ key: 'duet', label: '共演で話題' },
+];
+
+
+const feedKinds = [
+{ key: 'month', label: '月の見出し' },
+{ key: 'world', label: '他局・世の中の動き' },
+{ key: 'singer', label: '歌手の勢い・人気' },
+{ key: 'money', label: 'お金の動き' },
+{ key: 'event', label: 'イベント' },
+{ key: 'trouble', label: 'トラブル' },
+];
+
+
+
+
+
+
+const calendar = {
+
+months: [
+{ month: 4, days: 30, label: '4月' },
+{ month: 5, days: 31, label: '5月' },
+{ month: 6, days: 30, label: '6月' },
+{ month: 7, days: 31, label: '7月' },
+{ month: 8, days: 31, label: '8月' },
+{ month: 9, days: 30, label: '9月' },
+{ month: 10, days: 31, label: '10月' },
+{ month: 11, days: 30, label: '11月' },
+{ month: 12, days: 31, label: '12月' },
+],
+
+eventDates: {
+budget: { month: 4, day: 3 },
+plan: { month: 5, day: 12 },
+sponsor: { month: 6, day: 2 },
+offer: { month: 9, day: 5 },
+stage: { month: 10, day: 18 },
+announce: { month: 11, day: 20 },
+order: { month: 12, day: 24 },
+show: { month: 12, day: 31 },
+},
+
+periodStarts: {
+week: { month: 11, day: 21 },
+day: { month: 12, day: 25 },
+},
+
+dailyNotes: [
+{ month: 12, day: 25, text: 'リハーサル初日。スタジオに出場者がそろい始める' },
+{ month: 12, day: 26, text: '衣装合わせ。朱組と銀組の衣装が決まる' },
+{ month: 12, day: 27, text: '音合わせ。バンドとオーケストラの練習' },
+{ month: 12, day: 28, text: 'カメラリハーサル' },
+{ month: 12, day: 29, text: '通しリハーサル。進行表の秒数を詰める' },
+{ month: 12, day: 30, text: 'ゲネプロ。本番と同じ流れで最後の確認' },
+{ month: 12, day: 31, text: '大晦日。会場に観客が入り始める' },
+],
+};
 
 
 
@@ -170,21 +265,61 @@ const genres = [
 const trouble = {
 
 
-
 levels: [
-{ key: 'none', label: 'なし', prob: 0.85 },
-{ key: 'light', label: '軽いトラブル', prob: 0.12 },
-{ key: 'heavy', label: '重いトラブル（降板）', prob: 0.03 },
+{ key: 'light', label: '軽いトラブル' },
+{ key: 'heavy', label: '降板' },
 ],
 
-kinds: [
-{ key: 'tabloid', label: '週刊誌の報道', prob: 0.25 },
-{ key: 'agency', label: '事務所とのトラブル', prob: 0.25 },
-{ key: 'health', label: '体調不良', prob: 0.25 },
-{ key: 'throat', label: '喉の不調', prob: 0.25 },
+
+kinds: {
+light: [
+{ key: 'tabloid', label: '週刊誌の報道', prob: 0.5 },
+{ key: 'agency', label: '事務所とのトラブル', prob: 0.5 },
 ],
+heavy: [
+{ key: 'health', label: '体調不良', prob: 0.5 },
+{ key: 'throat', label: '喉の不調', prob: 0.5 },
+],
+},
 
 lightBuzzDelta: [0, 5],
+
+remedies: [
+{ key: 'shrink', label: '枠を詰める' },
+{ key: 'substitute', label: '代役を立てる' },
+],
+};
+
+
+
+
+const offer = {
+
+fees: [
+{ key: 'low', label: '相場より安く', rate: 0.8 },
+{ key: 'standard', label: '相場どおり', rate: 1.0 },
+{ key: 'high', label: '上乗せ', rate: 1.3 },
+],
+
+answers: [
+{ key: 'accept', label: '承諾' },
+{ key: 'hold', label: '保留' },
+{ key: 'decline', label: 'お断り' },
+],
+};
+
+
+
+
+const cut = {
+kinds: [
+{ key: 'host', label: '司会を局アナに替える' },
+{ key: 'singer', label: '歌手を安い歌手に替える' },
+{ key: 'stage', label: '演出をとりやめる' },
+{ key: 'guest', label: '急な話をとりやめる' },
+{ key: 'reuseSet', label: 'セットを去年の使い回しにする' },
+{ key: 'borrow', label: '局から前借りする' },
+],
 };
 
 
@@ -203,26 +338,8 @@ const grades = [
 
 
 
-
-const seasonRoles = [
-{ key: 'hit', label: '新曲のヒット', prob: 0.4 },
-{ key: 'breakout', label: '新人のブレイク', prob: 0.3 },
-{ key: 'buzz', label: '話題作りの成功', prob: 0.3 },
-];
-
-
-
-
 const cast = {
 perTeam: 6,
-budget: 100,
-};
-
-
-
-
-const year = {
-seasonSpins: 3,
 };
 
 
@@ -237,11 +354,23 @@ retireNeedsBest: true,
 };
 
 
+const finalRanks = [
+{ key: 'S', label: 'S' },
+{ key: 'A', label: 'A' },
+{ key: 'B', label: 'B' },
+{ key: 'C', label: 'C' },
+{ key: 'D', label: 'D' },
+];
+
+
 const verdicts = [
 { key: 'continue', label: '続投' },
-{ key: 'warned', label: '目標に届かず（あと1年）' },
+{ key: 'warned', label: '目標に届かず' },
 { key: 'fired', label: '更迭' },
 ];
+const verdictNotes = {
+warned: 'あと1年',
+};
 
 
 const endings = [
@@ -260,13 +389,15 @@ decimals: 1,
 
 
 const timing = {
-spin: 4,
-autoCast: 2,
-confirmCast: 3,
-drawTrouble: 4,
-shrink: 3,
-startShow: 3,
-perform: 8,
+month: 1.1,
+week: 0.8,
+day: 0.65,
+eventFlash: 1.0,
+budgetSpin: 1.0,
+offerSpin: 0.7,
+searchSpin: 0.8,
+showOpen: 1.8,
+perform: 4.2,
 result: 5,
 };
 
@@ -290,17 +421,25 @@ game,
 modes,
 
 teams,
-seasons,
 generations,
-stages,
+tiers,
 genres,
+periods,
+events,
+randomEvents,
+newsKinds,
+momentumKinds,
+feedKinds,
+calendar,
 trouble,
+offer,
+cut,
 grades,
-seasonRoles,
 cast,
-year,
 producer,
+finalRanks,
 verdicts,
+verdictNotes,
 endings,
 rating,
 timing,
