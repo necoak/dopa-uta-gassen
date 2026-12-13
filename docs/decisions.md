@@ -130,4 +130,5 @@ P-06〜P-08 は、PM が 2026-12-13 に T-100（M1 の計画）で足し、PO �
     - 6節：`decidedAtLast` の式
     - 7節：顔ぶれ（`singers`）の並び（人気の高い順）、`outlook` の3段
     - 9.5節：2つの AI の決め方、測る policy の行、秒数の数え方、測り方の決まり
+    - 宿題 H-005 の書き足し（2026-12-13、PM。T-101〜T-103 の実装に合わせて名前と形を足しただけ。意味を変えた約束はない）：`calendar.periodStarts.week` は config に残す（エンジンは発表の翌日から計算しない。発表の日を動かすときは一緒に動かし、`tests/engine/config.test.js` が食い違いを見張る。PO が計算にしたければ、T-110 など暦を触る回で dev-engine のタスクにする）。7節 `next.daysUntil` は T-104 でエンジンに足す。`Dopa.singers`・`Dopa.calendar`・`Dopa.money` はエンジンの中の部品で、差し替えの回のあとも残り、UI からは呼ばない（`docs/api.md` 2節）
 - M2・M3 で決めるもの（M1 では決めない）：`docs/api.md` 9節の画面と見本の表、`offer` の一覧の縦の送り方（M2 の T-203）、保存の形 `format: 2` と `toRun`・`resume`（M3）

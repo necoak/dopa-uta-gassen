@@ -143,6 +143,8 @@ e2e が回せるセッションに変わったら：M0 には画面を変える�
 
 ## M1 エンジン（計画 2026-12-13）
 
+更新：2026-12-13（PM。宿題 H-005・H-006：`docs/api.md` を T-101〜T-103 の実装に追いつかせ（2節・3節・3.1節・6節・7節・9.5節。名前と形の書き足しだけ）、T-104 の完了条件に7（`next.daysUntil`）を足し、割り当て表の前書きのゲートの付け方を `CLAUDE.md` に合わせた）
+
 更新：2026-12-13（PM。企画書 0.2（D-010〜D-018）に合わせて M1 の計画を作った。`docs/api.md` の3節〜9.5節を書き直し、`docs/decisions.md` の「未決事項と現案」に P-06〜P-08 を足した（PO が同じ日に D-019〜D-021 で決めた）。同じ日、T-100 の差し戻し（完了条件7）を直し、`docs/decisions.md` の「未決事項と現案」と「M1 で決めること」の節を戻した）
 
 M1 のゴール：企画書 0.2 の規則を全部、仮の名前空間 `Dopa.uta` のエンジンにする（D-009。`docs/api.md` 3節〜8節）。`Dopa.sim.playRun` と2つの AI を作り、`node tools/sim.mjs` で I1〜I5 を**全部測る**（未測定を0にする）。調整は3回まで（`docs/dev-plan.md` 5節）。見本のゲームのエンジン（`Dopa.engine`）と画面は、M1 のあいだ動き続ける（差し替えは M2 の最初の回）。
@@ -248,7 +250,8 @@ M1 の終わりのゲートの形（T-116 で確かめる）：
 4. `budget` の view（`total`・`spent`・`left`・`lines`）が `docs/api.md` 4.4節の式どおり（テストで、選んだものの値を足して確かめる）
 5. 閉じたとき `eventClosed`（`summary`・`delta`）と `fed`。履歴にお金の行が増減つきで出る
 6. テーマ・司会・演出の効き目の値は config に置く（使うのは T-108）
-7. C1〜C9
+7. view の `next` に `daysUntil`（次の予定のイベントまで あと何日。`next.day − date.day`。`docs/api.md` 7節。宿題 H-005）を足す。テスト：1年目の4月1日（day 0）で予算会議まで 2、どの日でも `next.day − date.day` と同じ、`next` が null のとき（`result`）は `next` ごと null のまま
+8. C1〜C9
 
 ### T-105 の完了条件（打診とお断り・出場歌手の発表。実装は dev-engine、検証は qa）
 
@@ -360,7 +363,7 @@ M1 の終わりのゲートの形（T-116 で確かめる）：
 
 - 場所はリポジトリ `dopa-uta-gassen`。最初に `git rev-parse --show-toplevel` で確かめる
 - M1 は画面を変えない。**どの回も「見た目を変える画面：なし」**。e2e の回はない。画面のゲートは `tools/shot.mjs`（e2e が回せるセッションでも、M1 では e2e を回さなくてよい。回して基準画像が変わったら、それは不具合）
-- 実装の担当（dev-engine）は `node tools/gate.mjs --shot`（`--quick` を付けない。規則と数値に触るので、バランスも回る）。qa は `node tools/gate.mjs`
+- ゲートの付け方（`CLAUDE.md`「成果物とコマンド」に合わせる。宿題 H-006）：実装の担当（dev-engine・dev-ui）は**必ず `--shot` を付ける**（付けないと e2e が回り、基準画像のない画面の画像を書き足す）。M1 の dev-engine のタスクはどれも規則と数値に触るので、報告に貼る最後のゲートは `node tools/gate.mjs --shot`（`--quick` を付けない。バランスも回る。T-112 より前は「未測定」）。作業の途中で速く回すときは `node tools/gate.mjs --quick --shot`（バランスを省く）を使ってよいが、それは報告の表にしない。`--quick` を付けてよいのは「バランスを省く」ときだけで（`CLAUDE.md`）、`--shot` を外す理由にはならない。qa は `node tools/gate.mjs`（これまでどおり）。`.claude/agents/dev-engine.md` の「ふだんは `--quick --shot`、規則や数値に触るタスクは `--shot`」と同じ読み方で、M1 は全部が後者
 - バランスの行は、T-112 より前は「未測定」（D-007）。T-112 からは、そのタスクの完了条件に書いたとおり
 - 実装のタスクの指示には、そのタスクの完了条件と、上の「共通の完了条件 C1〜C9」を写す。読むもの：`CLAUDE.md`、`docs/api.md`（1節〜8節と 9.5節。とくにそのタスクの phase）、`docs/game-design.md`（0.2）の該当の節、`docs/decisions.md`（D-009〜D-022、「未決事項と現案」（P-06〜P-08 は D-019〜D-021 で決定済み）、「M1 で決めること」）、`docs/mock/screen-flow.html` の `<script>`（手ざわりと仮の数値の参考。規則の正は企画書）、前のタスクの報告の要点
 - **実装の報告に「api.md に足してほしいもの」があったら、その実装の回と検証の回のあいだに pm を起動して `docs/api.md` に足す**（足すだけ。消す・意味を変えるならシニアPMへの相談を PO に頼む）。検証の qa はその api.md を読む。足した api.md はそのタスクのコミットに入れる
@@ -382,9 +385,9 @@ M1 の終わりのゲートの形（T-116 で確かめる）：
 | 9 | T-103 | dev-engine | — | 回8 | なし | 読むもの：`docs/api.md` 3節〜4.3節・6節・7節、`docs/game-design.md` 2節、見本の暦と `tickStep`・`daily`・`AMBIENT`・予算会議の画面。触ってよい：`src/engine/`、`tests/engine/`（変えるファイルは10個まで） |
 | 10 | T-103 の検証 | qa | — | 回9 | なし | 「T-103 の完了条件」と C1〜C9。素通りで1年を進め、イベントの順と日付、進み方の切りかわり、履歴の形を自分で node で回して見る |
 | 11 | T-103 のコミットと記録 | PO（または pm） | — | 回10 が合格 | — | 入れるもの：変えた `src/engine/`・`tests/engine/`、`dist/index.html`、`docs/qa/log.md`（pm の回があれば `docs/api.md` も） |
-| 12 | T-104 | dev-engine | — | 回11 | なし | 読むもの：`docs/api.md` 4節・4.4節・5節〜7節（`plan`・`sponsor`・`stage`）、`docs/game-design.md` 2節・4節、見本の `THEMES`・`HOSTS`・`SPONSORS`・`STAGE_OPTS`。触ってよい：`src/engine/`、`tests/engine/` |
-| 13 | T-104 の検証 | qa | — | 回12 | なし | 「T-104 の完了条件」と C1〜C9。予算の式を、選んだものの値から自分で足して確かめる。会社名・番組名が架空か |
-| 14 | T-104 のコミットと記録 | PO（または pm） | — | 回13 が合格 | — | 入れるもの：同上 |
+| 12 | T-104 | dev-engine | — | 回11 | なし | 読むもの：`docs/api.md` 3.1節（足した config のキーは報告に書く）・4節・4.4節・5節〜7節（`plan`・`sponsor`・`stage`、7節の `next.daysUntil` と `budget.lines`）、`docs/game-design.md` 2節・4節、見本の `THEMES`・`HOSTS`・`SPONSORS`・`STAGE_OPTS`。触ってよい：`src/engine/`、`tests/engine/` |
+| 13 | T-104 の検証 | qa | — | 回12 | なし | 「T-104 の完了条件」と C1〜C9。予算の式を、選んだものの値から自分で足して確かめる。会社名・番組名が架空か。**宿題 H-005・H-006 の検証を兼ねる**：`git diff docs/api.md` の書き足し（2節の名前空間の表、3節の「config のキー」の列と 3.1節、6節、7節、9.5節の `state.counts`）を `src/engine/` の実装と1つずつ突き合わせ、意味を変えた約束がないこと（足しただけか）を見る。割り当て表の前書きのゲートの付け方が `CLAUDE.md` と食い違わないこと。記録の行に H-005・H-006 の合否も書く |
+| 14 | T-104 のコミットと記録 | PO（または pm） | — | 回13 が合格 | — | 入れるもの：同上と、`docs/api.md`・`docs/backlog.md`・`docs/decisions.md`（宿題 H-005・H-006 の書き足し。`next.daysUntil` を T-104 で実装するので、同じコミットに入れる）。H-005・H-006 を「済み」にする |
 | 15 | T-105 | dev-engine | — | 回14 | なし | 読むもの：`docs/api.md` 4節・5節（打診・組み分け）・6節・7節（`offer`・`announce`）、`docs/game-design.md` 3節「打診とお断り」、見本の `refuseChance`・`offerSheet`・`autoCast`・発表の画面、`docs/decisions.md` の D-020（P-07）。触ってよい：`src/engine/`、`tests/engine/` |
 | 16 | T-105 の検証 | qa | — | 回15 | なし | 「T-105 の完了条件」と C1〜C9。断られた割合が目安の確率に近いことを、自分でシードを変えて回して見る。`autoOffer` が 9.5節の `balanced` と違う選び方であること |
 | 17 | T-105 のコミットと記録 | PO（または pm） | — | 回16 が合格 | — | 入れるもの：同上 |
@@ -478,7 +481,7 @@ M1 の計画で拾ったもの：宿題 H-003 の (3)（T-112）、`docs/decisio
 | H-002 | 企画書の不変条件を I1〜I5 にしたので、`tools/sim.mjs` の不変条件の節（いまは見本のゲームの I1〜I3）を書き直す（dev-engine）。それまで `tests/static/guards.test.js` の「不変条件の表は…tools/sim.mjs と番号がそろい」が不合格になる。テストは緩めない。→ M0 の T-006（sim.mjs）と T-007（gate.mjs の未測定の扱い）で片付ける | 済み（T-006・T-007） |
 | H-003 | T-006 の残り（M1 の始めに拾う）：(1) `docs/api.md` 9.5節に、sim は通常モード（'normal'）で測ること、最後の行の前に「未測定の理由:」「不合格の理由:」の行を出すことを足す（pm）→ **済み**（回16 で pm が 9.5節に足した。T-004 のコミット）。(2) `tools/sim.mjs` の冒頭コメントのファイル名 `sim-invariants.test.js` を `.mjs` に直す（dev-engine）→ **済み**（T-004 で dev-engine が直し、回15 の qa が確かめた）。(3) 不変条件の目標の数値が sim.mjs に直書きで、企画書との一致は目標の言葉しか見ていない。config に出すか、数値まで照らすテストを足す（dev-engine）→ 残り。M1 の T-112（`Dopa.sim.playRun` と I1〜I5。完了条件 5）で拾う | 2026-12-12 | (1)(2) 済み、(3) 未着手 |
 | H-004 | T-003 の残り（qa の軽い指摘。M2 で画面の文言が入るときに見直す）：(1) 画面に出さない語が「大腸がん」「肝臓がん」「子宮がん」「覚せい剤」「躁うつ病」などに当たらない。(2) `バンドリ`・`アイマス` は日常語を外すため後ろにカタカナが続く言い方（例「アイマスライブ」）を取りこぼす（PO の判断で今の割り切りのまま）。(3) `日テレ` が「朝日テレビ」に当たる（qa） | 2026-12-12 | 未着手 |
-| H-005 | T-101 の残り（qa の指摘）：`docs/api.md` 3節の表に「config のキー」の列を足す。dev-engine が T-101 で付けた名前（`periods`・`events`・`randomEvents`・`newsKinds`・`momentumKinds`・`feedKinds`・`finalRanks`・`verdictNotes`・`calendar.{months, eventDates, periodStarts, dailyNotes}`・`trouble.{kinds.light, kinds.heavy, remedies}`・`offer.{fees, answers}`・`cut.kinds`）と、`calendar` の日付が `{month, day}` の形で通し番号はエンジンが数えること。`periodStarts.week` を発表の翌日から計算して config の重複を消すかも決める（T-103）。PM、T-102 の前が望ましい 追記（T-102・T-103 の qa）：名前空間 `Dopa.singers`・`Dopa.calendar`・`Dopa.money` を2節に。config の `singer`・`names`・`ambient`・`momentumKinds` の field/delta/weight/text・`calendar.labels`・`calendar.weekDays`・`budgetMeeting`・`money`・`feedTexts`・`yearView`。相性の種類 `like`・`dislike`（`config.singer.relations.kinds`）。7節 `singer.ranks` は `showRanks` のとき4つ。7節 `next` に「あと何日」（例 `daysUntil`。UI が引き算しないため。エンジンにも足す）。6節 `eventClosed.next` に `result`（show を閉じたとき）。9.5節に `state.counts` と `Dopa.uta.yearSeconds(state)`（sim は result の phase で nextYear の前に読む） | 2026-12-13 | 未着手 |
-| H-006 | 割り当て表の前書きと CLAUDE.md で、実装の担当のゲートの付け方（`--quick --shot` か `--shot` だけか）の書き方をそろえる（dev-engine の指摘。CLAUDE.md は `--shot` 必須、`--quick` は書いていない）。PM が前書きを直す | 2026-12-13 | 未着手 |
+| H-005 | T-101 の残り（qa の指摘）：`docs/api.md` 3節の表に「config のキー」の列を足す。dev-engine が T-101 で付けた名前（`periods`・`events`・`randomEvents`・`newsKinds`・`momentumKinds`・`feedKinds`・`finalRanks`・`verdictNotes`・`calendar.{months, eventDates, periodStarts, dailyNotes}`・`trouble.{kinds.light, kinds.heavy, remedies}`・`offer.{fees, answers}`・`cut.kinds`）と、`calendar` の日付が `{month, day}` の形で通し番号はエンジンが数えること。`periodStarts.week` を発表の翌日から計算して config の重複を消すかも決める（T-103）。PM、T-102 の前が望ましい 追記（T-102・T-103 の qa）：名前空間 `Dopa.singers`・`Dopa.calendar`・`Dopa.money` を2節に。config の `singer`・`names`・`ambient`・`momentumKinds` の field/delta/weight/text・`calendar.labels`・`calendar.weekDays`・`budgetMeeting`・`money`・`feedTexts`・`yearView`。相性の種類 `like`・`dislike`（`config.singer.relations.kinds`）。7節 `singer.ranks` は `showRanks` のとき4つ。7節 `next` に「あと何日」（例 `daysUntil`。UI が引き算しないため。エンジンにも足す）。6節 `eventClosed.next` に `result`（show を閉じたとき）。9.5節に `state.counts` と `Dopa.uta.yearSeconds(state)`（sim は result の phase で nextYear の前に読む） → **2026-12-13 に pm が `docs/api.md` に書き足した**（2節：エンジンの中の名前空間の表と `Dopa.uta.yearSeconds`。3節：「config のキー」の列、相性の種類の行、3.1節「config のキー（表のほか）」、`periodStarts.week` は config に残すと決めた。6節：`eventClosed.next` の `result`、`show` の `proceed` の並び（`yearJudged` は T-109 から）、予定のイベントの `eventOpened.detail` は null。7節：`next.daysUntil`（エンジンへは T-104 で足す。T-104 の完了条件7）、`singer.ranks`、`period` は次の1歩の進み方、`budget.lines` の並びと符号。9.5節：`state.counts`、`yearSeconds`、sim は `result` の phase で `nextYear` の前に読む、`offer`・`search`・`performs` は T-105・T-106・T-108 で数え始める）。検証は T-104 の検証の qa が api.md と実装を突き合わせるときに兼ねてよい | 2026-12-13 | QA待ち |
+| H-006 | 割り当て表の前書きと CLAUDE.md で、実装の担当のゲートの付け方（`--quick --shot` か `--shot` だけか）の書き方をそろえる（dev-engine の指摘。CLAUDE.md は `--shot` 必須、`--quick` は書いていない）。PM が前書きを直す → **2026-12-13 に pm が M1 の割り当て表の前書きを直した**（実装の担当は必ず `--shot`。M1 の dev-engine は報告の表を `node tools/gate.mjs --shot`、途中で速く回すときだけ `--quick --shot`。qa は `node tools/gate.mjs`。CLAUDE.md・`.claude/agents/dev-engine.md` と食い違わない）。M0 の節の「`--quick --shot`」は M0 の記録なので直していない | 2026-12-13 | QA待ち |
 | H-007 | T-102 の残り（qa の指摘。差し戻しにしなかったもの）：(1) テストを足す（dev-engine）：`config.singer.ranks` の min が降順で8段が切れ目なく並ぶこと、`view` が歌手の `reach` の配列を共有しないこと。`createRoster` の `rng.int(4294967296)` の直書き（C5）を rng.js の定数か config に。(2) 名前の部品の入れ替えを考える（dev-engine）：姓「月城」「葉月」、「小春日和」、名「ユズハ」は実在に近い。相性の理由の文が組み合わせと噛み合わないことがある（演歌と J-POP が「師匠と弟子」、出場0回どうしが「昔から不仲」）。(3) 禁止語に「硝子の少年」（実在の曲名）、余裕があれば実在の歌手・グループ名を足す（qa。EXAMPLES の allowed も見直す）。(1)(2) は T-110（年をまたぐ育ち）か、歌手の生成をまた触る回で拾う | 2026-12-13 | 未着手 |
 | H-008 | T-103 の残り（qa の気づき。直さなくてよいが、T-110・T-113 で見る）：(1) 勢い・人気が上限・下限で止まっても「勢い 99→99」の履歴と `momentum` が出る（約2%）。動かないときは流さないか。(2) 勢い・人気の平均が1年に約 +1 ずつ上がる（下がる種類が slump だけ）。(3) 予定のイベントを開いたときは履歴に行を足さない（見本は足す。画面の M2 で決める） | 2026-12-13 | 未着手 |

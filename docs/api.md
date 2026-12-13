@@ -2,6 +2,8 @@
 
 持ち主：PM（変えるときは PM の承認が要る。`CLAUDE.md`）。
 
+更新：2026-12-13（宿題 H-005：T-101〜T-103 の実装に追いついていなかった約束を書き足した。2節にエンジンの中の名前空間 `Dopa.singers`・`Dopa.calendar`・`Dopa.money` と `Dopa.uta.yearSeconds`、3節に「config のキー」の列と 3.1節「config のキー（表のほか）」（日付は `{ month, day }`、`periodStarts.week` は config に残す）と相性の種類、6節 `eventClosed.next` の `result` と `show` を閉じたときの並び、7節 `next.daysUntil`（エンジンへは T-104 で足す）・`singer.ranks`・`period`・`budget.lines` の符号、9.5節の秒数の材料 `state.counts`。どれも名前と形を書き足しただけで、意味を変えた約束はない）
+
 更新：2026-12-13（M1 の計画。企画書 0.2（D-010〜D-018）に合わせて、3節〜9.5節を書き直した。季節のスピン・12月のトラブル・1組1タップの本番・8画面（D-005）の約束は消し、年の進行（月日の自動進行）とイベントの画面の約束にした。どれも M1 の実装の前で、`Dopa.uta` はまだない。2026-12-12 の版（M0 の T-002、回16）の中身は git の履歴にある。T-100 の差し戻しの直しで、歌手の格を `tier`（config は `tiers`）にし、`swapTeam` のイベントを `teamsSwapped` だけにし、出場歌手の発表の前の降板の扱いを足し、P-06〜P-08 を D-019〜D-021 に合わせた）
 
 **いまの `src/` は、まだテンプレートの見本のゲーム（能力3つ・10スピン）です。** 見本のゲームが従っている約束は、いちばん下の「付録：見本のゲームの約束」に残しました。3節〜8節と 9.5節のドパ歌の約束は、M1（エンジン。仮の名前空間 `Dopa.uta`、D-009）と M2（画面）で実装し、M2 の最初の差し替えの回で付録を消します。
@@ -38,10 +40,21 @@
 
 | 名前 | 中身 | 持ち主 | いつまで |
 | --- | --- | --- | --- |
-| `Dopa.uta` | ドパ歌のエンジン（3節の入口4つ。`create`・`apply`・`view`・`actions`） | dev-engine | M1 のあいだ。M2 の最初の画面タスク（差し替えの回）で `Dopa.engine` に入れ替え、`Dopa.uta` は消す |
+| `Dopa.uta` | ドパ歌のエンジン（3節の入口4つ。`create`・`apply`・`view`・`actions`）と、1年の秒数 `yearSeconds(state)`（9.5節「秒数の数え方」。T-103） | dev-engine | M1 のあいだ。M2 の最初の画面タスク（差し替えの回）で `Dopa.engine` に入れ替え、`Dopa.uta` は消す（`yearSeconds` も入口と一緒に移る） |
 
 - M1 のあいだ `Dopa.engine` は見本のゲームのエンジンのまま（見本の UI が動き続け、画面のゲートが赤くならないように）。3節〜8節の約束は、M1 では `Dopa.uta` が従う
-- ファイルの分け方（案。dev-engine が変えてよい。変えたら報告に書く）：`singers.js`（歌手の生成・名前・相性・育ち）、`calendar.js`（暦・進み方・予定のイベント・勝手に起きるものの抽選・履歴）、`money.js`（予算・企画・スポンサー・演出・急な話・ケチ進行）、`casting.js`（打診・お断り・組み分け・トラブル）、`show.js`（曲順・本番・視聴率・他局・審査）、`producer.js`（結果・評価・続投・年をまたぐ）、`uta.js`（入口4つ）、`ai.js`（9.5節の2つの AI）。どれも `src/engine/order.json` に足す（ビルドで dist に入るが、M1 の画面は呼ばない）
+
+**ドパ歌のエンジンの中の名前空間（T-102・T-103 で足した。`Dopa.uta` が使う部品）**
+
+| 名前 | ファイル | 中身 | 持ち主 | 差し替えの回のあと |
+| --- | --- | --- | --- | --- |
+| `Dopa.singers` | `singers.js`（T-102） | 歌手の生成（顔ぶれ `createRoster`・名前 `drawName`・相性 `makeRelations`）、出場回数から格 `tierOf`、数値からランク `rankOf`、`reachLabel`、7節の `singer` の形にする `view` | dev-engine | 残る（`Dopa.uta` から `Dopa.engine` に入れ替わるのは入口だけで、部品の名前空間はそのまま） |
+| `Dopa.calendar` | `calendar.js`（T-103） | 暦（通し番号の day と `{ month, day }` の行き来 `dayIndex`・`dateOf`、日付の文 `dateLabel`・`weekLabel`）、進み方 `periodOf`、1歩の行き先 `stepTarget`、予定のイベントの日 `eventOn`、月の帯、履歴の行と view の形 `feedItem`・`feedView`、何も起きなかった日の抽選 `rollAmbient` | dev-engine | 残る |
+| `Dopa.money` | `money.js`（T-103） | 予算の合計・使ったお金・残りの計算（4.4節の式）、予算会議のスロット `spinBudget` と当たりやすさ `oddsFor`、7節の `budget` の形にする `view` | dev-engine | 残る |
+
+- これらは**エンジンの中の部品**で、UI からは呼ばない（画面が要る数と言葉は、すべて view に入れる。7節）。テスト（`tests/engine/`・`tests/flow/`）と `Dopa.sim` は呼んでよい
+- 関数の名前と引数は dev-engine が変えてよい（UI との約束ではない）。名前空間を足す・名前を変えるときは、dev-engine が報告に書き、PM がこの表を直す
+- ファイルの分け方（案。dev-engine が変えてよい。変えたら報告に書く。T-103 までに作ったのは `singers.js`・`calendar.js`・`money.js`・`uta.js`）：`singers.js`（歌手の生成・名前・相性・育ち）、`calendar.js`（暦・進み方・予定のイベント・勝手に起きるものの抽選・履歴）、`money.js`（予算・企画・スポンサー・演出・急な話・ケチ進行）、`casting.js`（打診・お断り・組み分け・トラブル）、`show.js`（曲順・本番・視聴率・他局・審査）、`producer.js`（結果・評価・続投・年をまたぐ）、`uta.js`（入口4つ）、`ai.js`（9.5節の2つの AI）。どれも `src/engine/order.json` に足す（ビルドで dist に入るが、M1 の画面は呼ばない）
 - `Dopa.sim.playRun`・`many`・`stats`・`decide`（9.5節）は M1 で `Dopa.uta` を使って作る。見本の `Dopa.sim.playOne`・`many`・`stats` と形が重なるところは、M1 のあいだ引数で分ける（`many`・`stats` は `policy` があればドパ歌の形、なければ見本の形。暫定）
 - 見本のファイル（`engine.js`・`slot.js`・`save.js`・`sim.js`）は、足すだけにして見本の関数を消さない。消すのは差し替えの回（`docs/backlog.md` の「見本のゲームの片付けの計画」）
 - 名前を `Dopa.uta` 以外にするときは、dev-engine が報告に書き、PM がこの表を直す
@@ -76,36 +89,65 @@ Dopa.engine.actions(state) -> [action] // いま出せる操作（UI はこれ�
 
 - `day` は、その年の 4月1日を 0 とする通し番号。12月31日は 274（4月〜12月の日数の合計 − 1）。結果（1月1日）は phase `result` で表し、`day` は 274 のまま
 - 月の長さ、予定のイベントの日、進み方の切りかわる日は `config.calendar` に置く（暫定の値は見本のもの。企画書 Q7）
+- config には日付を `{ month, day }`（`day` はその月の何日。通し番号の `day` と取り違えない）で置き、通し番号はエンジン（`Dopa.calendar.dayIndex`）が `calendar.months` の月の長さから数える。config に通し番号を書かない（3.1節）
 - 進み方（`period`。D-014）：出場歌手の発表の日まで `month`、その翌日から 12月24日まで `week`、12月25日から `day`
 
 ### 名前の約束（キー）
 
 画面に出す言葉は、すべて `config` のラベルから view に入れる。UI はキーで分岐し、ラベルを自分で持たない。
 
-| もの | キー（並びもこの順） | ラベル（企画書。暫定） |
-| --- | --- | --- |
-| 組 | `shu`、`gin` | 朱組、銀組（D-003） |
-| 届く世代 | `g10`、`g20`、`g30`、`g40`、`g50`、`g60`、`g70` | 10代〜70代 |
-| 歌手の格 | `rookie`、`regular`、`veteran` | 初出場、常連、大御所（出場回数の境目は config。0.2 で「大御所」のジャンルがなくなったので、本番の出来の `legend` と重ならないよう、格のキーを `veteran` にした。view では `singer.tier`・`tierLabel`、config では `tiers` と呼ぶ（演出の発注の `stage` と重ねない。`rank` は最終評価と Q3 の `ranks` に使う）。暫定） |
-| ジャンル | `enka`、`kayo`、`y90`、`y00`、`y10`、`y20`、`now` | 演歌、歌謡曲、J-POP 90年代、J-POP 2000年代、J-POP 2010年代、J-POP 2020年代、J-POP 今年（企画書3節。見本のキー） |
-| 進み方 | `month`、`week`、`day` | 月ごとに進む、週ごとに進む、日ごとに進む（D-014） |
-| 予定のイベント | `budget`、`plan`、`sponsor`、`offer`、`stage`、`announce`、`order`、`show` | 予算会議、企画会議、スポンサー営業、歌手の打診、演出の発注、出場歌手の発表、曲順の発表、大晦日 本番（企画書2節「1年の流れ」。並びは日付の順） |
-| 勝手に起きるイベント | `news`、`guest`、`trouble` | スポンサーのニュース、急な話、トラブル（画面が切りかわるもの。企画書2節「勝手に起きるもの」） |
-| スポンサーのニュースの種類 | `boom`、`scandal` | 好調、不祥事 |
-| 勢い・人気の上下（履歴だけ。D-017） | `hit`、`drama`、`slump`、`duet` | 新曲のヒット、ドラマの主題歌、ツアーの不調、共演で話題（暫定。M1 で増減してよい。増減したら報告に書く） |
-| 履歴の種類 | `month`、`world`、`singer`、`money`、`event`、`trouble` | 月の見出し、他局・世の中の動き、歌手の勢い・人気、お金の動き、イベント、トラブル |
-| トラブルの重さ | `light`、`heavy` | 軽いトラブル、降板（軽いものは履歴だけ、重いものは画面が切りかわる。企画書2節。12月の抽選の `none` は 0.2 で不要） |
-| トラブルの中身 | 軽い：`tabloid`、`agency`／重い：`health`、`throat` | 週刊誌の報道、事務所とのトラブル／体調不良、喉の不調（企画書「権利」：ここまでのぼかした言い方にとどめる） |
-| 降板の手当て | `shrink`、`substitute` | 枠を詰める、代役を立てる |
-| ギャラの提示 | `low`、`standard`、`high` | 相場より安く、相場どおり、上乗せ（企画書3節。倍率は config。見本は 0.8・1.0・1.3） |
-| 打診の返事 | `accept`、`hold`、`decline` | 承諾、保留、お断り |
-| ケチ進行の削り方 | `host`、`singer`、`stage`、`guest`、`reuseSet`、`borrow` | 司会を局アナに替える、歌手を安い歌手に替える、演出をとりやめる、急な話をとりやめる、セットを去年の使い回しにする、局から前借りする（`borrow` は、ほかに削る手がないときだけ出る。不足分を翌年の予算会議の額から引く。D-019） |
-| 本番の出来 | `flop`、`normal`、`good`、`great`、`legend` | 失敗、普通、好演、名演、伝説の名演 |
-| 最終評価 | `S`、`A`、`B`、`C`、`D` | S〜D（D-010。他局トップとの差が芯で、目標に届かなければ C 以下。境目は config） |
-| 続投の判定 | `continue`、`warned`、`fired` | 続投、目標に届かず、更迭（ラベルのかっこ書き「（あと1年）」は説明の別のキー `verdictNotes` に分ける。暫定） |
-| 終わり方 | `fired`、`retired` | 更迭、勇退（プロデューサーのこと。歌手の引退は `farewell` と呼んで重ねない。暫定） |
+| もの | キー（並びもこの順） | ラベル（企画書。暫定） | config のキー |
+| --- | --- | --- | --- |
+| 組 | `shu`、`gin` | 朱組、銀組（D-003） | `teams` |
+| 届く世代 | `g10`、`g20`、`g30`、`g40`、`g50`、`g60`、`g70` | 10代〜70代 | `generations` |
+| 歌手の格 | `rookie`、`regular`、`veteran` | 初出場、常連、大御所（出場回数の境目は config。0.2 で「大御所」のジャンルがなくなったので、本番の出来の `legend` と重ならないよう、格のキーを `veteran` にした。view では `singer.tier`・`tierLabel`、config では `tiers` と呼ぶ（演出の発注の `stage` と重ねない。`rank` は最終評価と Q3 の `ranks` に使う）。暫定） | `tiers`（出場回数の境目 `minAppearances`） |
+| ジャンル | `enka`、`kayo`、`y90`、`y00`、`y10`、`y20`、`now` | 演歌、歌謡曲、J-POP 90年代、J-POP 2000年代、J-POP 2010年代、J-POP 2020年代、J-POP 今年（企画書3節。見本のキー） | `genres` |
+| 相性の種類 | `like`、`dislike` | 仲よし、不仲（企画書3節。理由の文は架空で、`config.singer.relations.reasons` に置く。7節の `singer.relations[].kind`） | `singer.relations.kinds` |
+| 進み方 | `month`、`week`、`day` | 月ごとに進む、週ごとに進む、日ごとに進む（D-014） | `periods`（切りかわる日は `calendar.periodStarts`。3.1節） |
+| 予定のイベント | `budget`、`plan`、`sponsor`、`offer`、`stage`、`announce`、`order`、`show` | 予算会議、企画会議、スポンサー営業、歌手の打診、演出の発注、出場歌手の発表、曲順の発表、大晦日 本番（企画書2節「1年の流れ」。並びは日付の順） | `events`（日付は `calendar.eventDates`。3.1節） |
+| 勝手に起きるイベント | `news`、`guest`、`trouble` | スポンサーのニュース、急な話、トラブル（画面が切りかわるもの。企画書2節「勝手に起きるもの」） | `randomEvents` |
+| スポンサーのニュースの種類 | `boom`、`scandal` | 好調、不祥事 | `newsKinds` |
+| 勢い・人気の上下（履歴だけ。D-017） | `hit`、`drama`、`slump`、`duet` | 新曲のヒット、ドラマの主題歌、ツアーの不調、共演で話題（暫定。M1 で増減してよい。増減したら報告に書く） | `momentumKinds`（`field`・`delta`・`weight`・`text`。3.1節） |
+| 履歴の種類 | `month`、`world`、`singer`、`money`、`event`、`trouble` | 月の見出し、他局・世の中の動き、歌手の勢い・人気、お金の動き、イベント、トラブル | `feedKinds` |
+| トラブルの重さ | `light`、`heavy` | 軽いトラブル、降板（軽いものは履歴だけ、重いものは画面が切りかわる。企画書2節。12月の抽選の `none` は 0.2 で不要） | `trouble.levels` |
+| トラブルの中身 | 軽い：`tabloid`、`agency`／重い：`health`、`throat` | 週刊誌の報道、事務所とのトラブル／体調不良、喉の不調（企画書「権利」：ここまでのぼかした言い方にとどめる） | `trouble.kinds.light`・`trouble.kinds.heavy`（重さごとに分けた2つの表。重さが決まったあとに引く確率 `prob`） |
+| 降板の手当て | `shrink`、`substitute` | 枠を詰める、代役を立てる | `trouble.remedies` |
+| ギャラの提示 | `low`、`standard`、`high` | 相場より安く、相場どおり、上乗せ（企画書3節。倍率は config。見本は 0.8・1.0・1.3） | `offer.fees`（倍率 `rate`） |
+| 打診の返事 | `accept`、`hold`、`decline` | 承諾、保留、お断り | `offer.answers` |
+| ケチ進行の削り方 | `host`、`singer`、`stage`、`guest`、`reuseSet`、`borrow` | 司会を局アナに替える、歌手を安い歌手に替える、演出をとりやめる、急な話をとりやめる、セットを去年の使い回しにする、局から前借りする（`borrow` は、ほかに削る手がないときだけ出る。不足分を翌年の予算会議の額から引く。D-019） | `cut.kinds` |
+| 本番の出来 | `flop`、`normal`、`good`、`great`、`legend` | 失敗、普通、好演、名演、伝説の名演 | `grades`（中くらいの歌手の確率 `prob`） |
+| 最終評価 | `S`、`A`、`B`、`C`、`D` | S〜D（D-010。他局トップとの差が芯で、目標に届かなければ C 以下。境目は config） | `finalRanks` |
+| 続投の判定 | `continue`、`warned`、`fired` | 続投、目標に届かず、更迭（ラベルのかっこ書き「（あと1年）」は説明の別のキー `verdictNotes` に分ける。暫定） | `verdicts`（かっこ書きの説明は `verdictNotes`。説明のある判定だけキーを置く） |
+| 終わり方 | `fired`、`retired` | 更迭、勇退（プロデューサーのこと。歌手の引退は `farewell` と呼んで重ねない。暫定） | `endings` |
 
 企画会議のテーマ・司会、スポンサー、演出、他局の裏番組、急な話の出演者は、どれも `config` に `id`・名前（架空）・数値を持つ表として置き、view に名前を入れる。見本の id（テーマ `tear`・`heisei`・`next`、司会 `big`・`pop`・`ana`、スポンサー `s1`〜`s4` と代わりの `s5`、演出 `led`・`orch`・`fire`・`drone`、他局 `r1`〜`r3`）を暫定で使う。名前は企画書「権利」のとおり架空にし、`node tools/check.mjs` の禁止語に当たらないこと。
+
+表の「config のキー」は、`Dopa.config` の下の名前（T-101 で dev-engine が付けた）。どれも `[{ key, label, … }]` の配列で、並びは「キー」の列のとおり（`trouble.kinds` だけは重さごとに `light`・`heavy` の2つの配列に分ける）。テストは、期待するキーとラベルをこの表から写す（config から読まない）。
+
+### 3.1 config のキー（表のほか。T-101〜T-103）
+
+画面の言葉の表（上の表）のほかに、T-101〜T-103 で dev-engine が置いた config のキー。数値の中身は仮で、ここは**名前と形**の約束（値を動かすのは dev-engine。キーの名前を変えるときは報告に書き、PM がここを直す）。T-104 からのタスクで足したキーは、dev-engine が報告に書き、PM がこの小節に足す。
+
+| config のキー | 形 | 中身 |
+| --- | --- | --- |
+| `calendar.months` | `[{ month, days, label }]`（4月〜12月の9つ） | 月の長さと月の帯のラベル。通し番号の day はこの長さから数える |
+| `calendar.eventDates` | `{ <予定のイベントのキー>: { month, day } }`（`events` と同じ8つ、日付の順） | 予定のイベントの日（Q7。仮は見本の日） |
+| `calendar.periodStarts` | `{ week: { month, day }, day: { month, day } }` | 週ごと・日ごとが始まる日（D-014）。月ごとは4月1日から。下の注 |
+| `calendar.dailyNotes` | `[{ month, day, text }]` | 12月25日〜31日の日ごとの予定の履歴の文（架空） |
+| `calendar.labels` | `{ date, week }`（ひな形。`{m}` 月、`{d}` 日、`{w}` 第何週） | 7節の `date.label`（「7月20日」）・`date.weekLabel`（「11月 第4週」） |
+| `calendar.weekDays` | 数（7） | 週ごとの1歩の日数と、第何週の数え方（4.2節） |
+| `singer` | `idPrefix`・`roster.perGenre`・`statRange`・`base`・`genres.<ジャンル>`（`buzz`・`appearances`・`reachCenter`・`reachWidth`・`solo`・`namePool`）・`appearanceSkew`・`tierMods`・`stability`・`fee`・`reach`・`showRanks`・`ranks`・`relations` | 歌手の生成（T-102。企画書3節）。`statRange` は4つの数値の幅で、年の途中で上下したあとも、この中に収める。`ranks` は `[{ rank, min }]`（S〜G の8段、上から見て最初に min 以上のもの。Q3 の案。見本のゲームの `config.ranks` とは別）。`relations` は組の数（`like`・`dislike`）、1人の上限、理由の条件、`kinds`（上の表）、理由の文 `reasons.like`・`reasons.dislike`（`[{ text, needs }]`） |
+| `names` | `space`・`maxTries`・`solo.<classic・modern>.{family, given}`・`group.{head, tail, patterns}` | 歌手の名前の部品（架空。企画書3節・10節） |
+| `momentumKinds` の項目 | `{ key, label, field, delta, weight, text }` | `field` は動かす数値（`buzz`・`popularity`）、`delta` は動く幅 `[下, 上]`（負は下がる）、`weight` は何も起きなかった日にどれを引くかの重み、`text` は履歴の文のひな形（`{name}`・`{field}`・`{before}`・`{after}`） |
+| `ambient` | `{ prob, worldWeight, fieldLabels: { buzz, popularity }, world: [文] }` | 何も起きなかった日の抽選（4.2節の (4)）。`prob` はその日に何か流れる確率、`worldWeight` は他局・世の中の動きの重み（`momentumKinds` の `weight` と並べて引く）、`world` は他局・世の中の動きの文（架空） |
+| `feedTexts` | `{ budgetDecided, budgetDecidedPenalty, closed: { <予定のイベントのキー>: 文 } }` | 履歴と `eventClosed.summary` の文のひな形（`{amount}`・`{penalty}` は億円）。`closed` は中身をまだ作っていないイベントの仮の素通りの文で、各タスクで中身を入れたら、そのタスクの文に替える |
+| `yearView` | `{ hotCount }` | 7節の `hot` の人数 |
+| `budgetMeeting` | `{ amounts: [億円], jackpotFrom, odds: [{ key, label, weights }], firstYear, byRank: { S〜D: odds のキー } }` | 予算会議のスロット（T-103。企画書2節・5節）。当たりやすさは去年の最終評価で決め、1年目は `firstYear`。7節の `budgetMeeting.odds` は `odds` の `key`・`label` |
+| `money` | `{ decimals, lineLabels: { meeting, penalty } }` | お金の丸めの桁と、7節の `budget.lines` の見出し（`meeting` 予算会議の額、`penalty` 前の年の差し引き。T-104 からの行の見出しも、ここに足す） |
+| `cast.perTeam`・`producer`・`rating.decimals`・`timing`・`sim.yearCap`・`storage` | （T-004・T-101 から） | 各組の数（6）、プロデューサーの評価の数値、視聴率の丸めの桁、秒数（9.5節）、sim の打ち切りの年数、保存のキー（8節） |
+
+- **`calendar.periodStarts.week` は config に残す**（2026-12-13、PM。宿題 H-005）。エンジンは発表の翌日から計算しない。出場歌手の発表の日（`eventDates.announce`）を動かすときは、`periodStarts.week` も発表の翌日に合わせて動かす（D-014 のとおり、週ごとは発表の翌日から）。食い違えば `tests/engine/config.test.js` が落ちる（「週ごとの始まりが発表の翌日」を見ている）。理由：いまの実装とテストのままで済み、M1 の途中でエンジンを触らずに済む。月ごとの1歩が発表の日を越えないこと（4.2節）は、エンジンが `eventDates.announce` から数える
+- 日付の形は `{ month, day }`、通し番号の day はエンジンが数える（3節「暦」）
 
 ## 4. 局面（phase）
 
@@ -231,7 +273,7 @@ phase の名前と画面の id（`listScreens()`）は同じにする（タイ�
 | `advanced` | `advance` | `from`、`to`（進めた day）、`period`（`month`・`week`・`day`） |
 | `fed` | `advance`（その歩みで履歴に足した行があれば）・イベントを閉じたとき | `items: [feedItem]`（足した順） |
 | `momentum` | `advance`（勢い・人気の上下が起きた歌手ごとに1つ） | `singerId`、`kind`（`hit` など）、`field`（`buzz`・`popularity`）、`before`、`after` |
-| `eventOpened` | `advance`（予定のイベントの日、勝手に起きたとき）・ケチ進行に入るとき | `key`（phase の名前）、`day`、`random`（勝手に起きたものなら true）、`detail`（`news` なら `{ kind, sponsorId, delta }`、`trouble` なら `{ singerId, team, kind }`（`team` は出場歌手の発表の前なら null。4.3節）、`cut` なら `{ need }`） |
+| `eventOpened` | `advance`（予定のイベントの日、勝手に起きたとき）・ケチ進行に入るとき | `key`（phase の名前）、`day`、`random`（勝手に起きたものなら true）、`detail`（`news` なら `{ kind, sponsorId, delta }`、`trouble` なら `{ singerId, team, kind }`（`team` は出場歌手の発表の前なら null。4.3節）、`cut` なら `{ need }`。予定のイベントは null） |
 | `budgetSpun` | `spinBudget` | `amount`、`jackpot`（大当たりの役なら true） |
 | `selected` | 選ぶ操作（`pickTheme`・`pickHost`・`toggleSponsor`・`toggleStage`・`swap`。`swapTeam` は出さない） | `what`（`theme`・`host`・`sponsor`・`stage`・`order`）、`value`（`order` は入れ替えた2つの位置 `[a, b]`、ほかは id） |
 | `sponsorSearched` | `searchSponsor` | `found`、`sponsorId`（見つかったとき）、`delta` |
@@ -240,7 +282,7 @@ phase の名前と画面の id（`listScreens()`）は同じにする（タイ�
 | `guestDecided` | `inviteGuest`・`passGuest` | `invited`、`cost` |
 | `teamsSwapped` | `swapTeam`（`swapTeam` が出すのはこれだけ。`selected` は出さない） | `a`、`b` |
 | `troubleResolved` | `shrink`・`substitute` | `singerId`（降板した歌手）、`choice`（`shrink`・`substitute`）、`subId`（代役。詰めたら null） |
-| `eventClosed` | イベントを閉じたとき（`proceed`・`inviteGuest`・`passGuest`・`shrink`・`substitute`） | `key`、`next`（`year` か `cut`）、`summary`（履歴に流す一文。`fed` にも同じ行が入る）、`delta`（予算の増減。なければ0） |
+| `eventClosed` | イベントを閉じたとき（`proceed`・`inviteGuest`・`passGuest`・`shrink`・`substitute`） | `key`、`next`（`year` か `cut`。`show` を閉じたときは `result`（`cut` には入らない））、`summary`（履歴に流す一文。`fed` にも同じ行が入る）、`delta`（予算の増減。なければ0） |
 | `slotsOpened` | `announce` に入るとき（最初の組み分け）・`order` に入るとき（最初の曲順） | `teams: { shu, gin }` または `slots: [{ singerId, team, time }]` |
 | `showStarted` | 12月31日に着いて `show` に入るとき | `slots`、`extras`（司会・演出・急な話・使い回しのキー） |
 | `performed` | `perform` | `index`、`singerId`、`team`、`grade`、`score`（審査の得点）、`scores: { shu, gin }`（この組のあと）、`ratingBefore`、`ratingAfter`、`curve: [{ minute, us, r1, r2, r3 }]`（この組の時間の分ごとの視聴率。他局も並べる）、`closeBonus`（接戦ボーナス。なければ0）、`guestBoost`（急な話の上乗せ。なければ0） |
@@ -258,6 +300,7 @@ phase の名前と画面の id（`listScreens()`）は同じにする（タイ�
     - イベントを閉じる操作：その操作のイベント（`offered`・`troubleResolved` など）→ `eventClosed` → `fed` → 残りが0を割っていれば `eventOpened`（`key: 'cut'`）
     - 最初の組み分け・曲順：`advance` の `eventOpened` → `slotsOpened`
     - 最後の `perform`：`performed` → `showEnded`
+    - `show` の `proceed`：`eventClosed`（`key: 'show'`、`next: 'result'`）→ `fed` → `yearJudged`（`yearJudged` が出るのは T-109 から。T-108 までは `eventClosed` → `fed` だけで、`result` は素通り。暫定。T-109 で並びを変えるときは dev-engine が報告に書く）
     - `nextYear`：`yearStarted` → 新人がいれば `debuted`
 - `feedItem = { day, dateLabel, kind, text, delta }`（`kind` は3節「履歴の種類」、`text` はエンジンが config の文のひな形から作る、`delta` は予算の増減で、なければ null）
 
@@ -274,13 +317,16 @@ phase の名前と画面の id（`listScreens()`）は同じにする（タイ�
   singers: [singer],    // 今年の歌手の顔ぶれ（引退した人は入らない）。並びはエンジンが決める（暫定：人気の高い順）
 
   date: { day, month, dayOfMonth, label, weekLabel },   // label は「7月20日」、weekLabel は「11月 第4週」の形
-  period: { key, label },                // 進み方（month・week・day）
+  period: { key, label },                // 進み方（month・week・day）。次の1歩の進み方（day + 1 の日の進み方。T-103）なので、発表の日の画面では week、12月24日の画面では day
   daysLeft,                              // 大晦日まで あと何日
   months: [{ month, label, state }],     // 月の帯。state は 'done'・'now'・'later'
-  next: { key, label, day, dateLabel } | null,   // 次の予定のイベント（勝手に起きるものは入れない）
+  next: { key, label, day, dateLabel, daysUntil } | null,   // 次の予定のイベント（勝手に起きるものは入れない。いま開いているもの・閉じたものは除く）。
+                                         // daysUntil はそのイベントまで あと何日（next.day − date.day。UI が引き算しないため。エンジンへは T-104 で足す）
   hot: [singerId],                       // 勢いのある歌手（config の人数）
   feed: [feedItem],                      // 履歴（新しい順。月の見出しを含む）
   budget: { decided, total, spent, left, lastDelta, lines: [{ key, label, value }] },  // lines は合計と使ったお金の内訳
+                                         // lines の並び：予算会議の額（key 'meeting'）→ 合計の増減（＋も−も。'penalty' など）→ 使ったお金（負の数で）。
+                                         // 予算会議の前（decided が false）は空。見出しは config.money.lineLabels。lastDelta は履歴でいちばん新しい、予算が動いた行の delta（なければ null）
 
   budgetMeeting: { spun, amount, jackpot, lastYear: { avgRating, rivalDiff, rank } | null, odds: { key, label } } | null,  // phase budget
   plan:     { themes: [{ id, name, effects: [文], picked }], hosts: [{ id, name, cost, memo, picked, canPick }],
@@ -314,7 +360,8 @@ phase の名前と画面の id（`listScreens()`）は同じにする（タイ�
 singer = {
   id, name, genre, genreLabel, tier, tierLabel, appearances,   // tier は歌手の格（rookie・regular・veteran。3節）
   popularity, skill, buzz, stability, fee,      // 人気・歌唱力・話題性（勢い）・安定度・ギャラの相場（幅と見せ方は Q3、M1）
-  ranks: { popularity, skill, buzz, stability } | null,  // ランクで見せるなら（Q3）。見せないなら null
+  ranks: { popularity, skill, buzz, stability } | null,  // ランクで見せるなら（Q3）。見せないなら null。
+                                                // config.singer.showRanks が true のとき4つとも入る（値は config.singer.ranks の rank の文字。S〜G の8段）。false なら null
   reach: [数 × 7],                              // 届く世代（g10〜g70 の強さ。0〜1）
   reachLabel,                                   // 「60代〜70代」の形
   relations: [{ singerId, kind, label }],       // 相性。kind は 'like'・'dislike'、label は理由（「師匠と弟子」など。架空）
@@ -482,6 +529,10 @@ Dopa.sim.stats(rows) -> { n, dropoutYearRate, decidedAtLastRate, avgRatingMean, 
 
 - 1年の秒数 ＝ `advance` の歩みの回数 × その歩みの進み方の秒数（`config.timing.month`・`week`・`day`）＋ イベントが開いた回数 × `timing.eventFlash` ＋ スロットの回数 × スロットの秒数（`timing.budgetSpin`・`offerSpin`・`searchSpin`）＋ `timing.showOpen` ＋ 出場者の数 × `timing.perform` ＋ `timing.result`
 - イベントの画面で考える時間は入れない（企画書 I5）。終わりの画面の `finish` は1プレイに1回なので、1年の秒数に入れない
+- **材料は `state.counts`**（T-103）：`{ steps: { month, week, day }, opened, spins: { budget, offer, search }, show, performs }`。`steps` は `advance` の歩みの回数をその歩みの進み方ごとに、`opened` は `eventOpened` を出した回数（予定のイベント・勝手に起きたもの・ケチ進行）、`spins` はスロットの回数（予算会議・打診の返事・代わりのスポンサー探し）、`show` は本番に入ったら 1、`performs` は `perform` の回数。年が変わる（`nextYear`）と0に戻る
+- **`Dopa.uta.yearSeconds(state)`** が、上の式のとおりに `state.counts` と `config.timing` から1年の秒数を足して返す（乱数を引かない。`show` が 1 の年は `timing.showOpen` と `timing.result` を足し、`performs` × `timing.perform` を足す）。差し替えの回で入口と一緒に `Dopa.engine` に移る
+- sim（`playRun` の `yearRow.seconds`）は、年ごとに **`result` の phase で、`nextYear`（または `retire`・`toEnding`）の前に** `yearSeconds` を読む（`nextYear` のあとでは `counts` が空になっている）
+- 数え始めるタスク：T-103 で `steps`・`opened`・`spins.budget`・`show` を数えている。`spins.offer` は T-105（打診の返事）、`spins.search` は T-106（代わりのスポンサー探し）、`performs` は T-108（本番）で数え始める。それまでは0のままで、`yearSeconds` はその分を足さない
 - `config.timing` の値は M1 では見本の秒数を仮に使う（見本：月 1.1秒、週 0.8秒、日 0.65秒、イベントの知らせ 1秒、本番の1組 4.2秒）。M4 の演出で本物の長さに合わせる
 
 `tools/sim.mjs`（とゲームで足すブラウザの `?sim`）が同じこのコードを使う（`docs/dev-plan.md` 8節）。
