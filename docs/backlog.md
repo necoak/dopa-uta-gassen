@@ -143,11 +143,13 @@ e2e が回せるセッションに変わったら：M0 には画面を変える�
 
 ## M1 エンジン（計画 2026-12-13）
 
+更新：2026-12-13（PM。T-112 の実測と qa の調べ、ユーザーの決定 D-024〜D-027 を受けて、M1 の終わり（回39から）を組み直した。式を変えるタスク T-117（世代の取りこぼし・年ごとの他局・I3 の境目と I6・I7）、テストの歩数上限と時間の T-118（qa（実装））、`docs/api.md` の宿題をまとめて片付ける T-119（pm）を足し、T-113〜T-115 の完了条件を I1〜I7 と他局の強さ・調整の順・測り方に合わせて直し、T-116 の完了条件を I1〜I7 に直した。`docs/api.md` 9.5節に I3 の境目と I6・I7 の測る行を足した（T-117 のコミットに入れる）。`docs/decisions.md` に P-09（他局の強さの目安）・P-10（通しプレイの回数）を足した）
+
 更新：2026-12-13（PM。宿題 H-005・H-006：`docs/api.md` を T-101〜T-103 の実装に追いつかせ（2節・3節・3.1節・6節・7節・9.5節。名前と形の書き足しだけ）、T-104 の完了条件に7（`next.daysUntil`）を足し、割り当て表の前書きのゲートの付け方を `CLAUDE.md` に合わせた）
 
 更新：2026-12-13（PM。企画書 0.2（D-010〜D-018）に合わせて M1 の計画を作った。`docs/api.md` の3節〜9.5節を書き直し、`docs/decisions.md` の「未決事項と現案」に P-06〜P-08 を足した（PO が同じ日に D-019〜D-021 で決めた）。同じ日、T-100 の差し戻し（完了条件7）を直し、`docs/decisions.md` の「未決事項と現案」と「M1 で決めること」の節を戻した）
 
-M1 のゴール：企画書 0.2 の規則を全部、仮の名前空間 `Dopa.uta` のエンジンにする（D-009。`docs/api.md` 3節〜8節）。`Dopa.sim.playRun` と2つの AI を作り、`node tools/sim.mjs` で I1〜I5 を**全部測る**（未測定を0にする）。調整は3回まで（`docs/dev-plan.md` 5節）。見本のゲームのエンジン（`Dopa.engine`）と画面は、M1 のあいだ動き続ける（差し替えは M2 の最初の回）。
+M1 のゴール：企画書 0.2 の規則を全部、仮の名前空間 `Dopa.uta` のエンジンにする（D-009。`docs/api.md` 3節〜8節）。`Dopa.sim.playRun` と2つの AI を作り、`node tools/sim.mjs` で I1〜I5 を**全部測る**（未測定を0にする。2026-12-13 の D-025 で I6・I7 が加わったので、M1 の終わりには I1〜I7）。調整は3回まで（`docs/dev-plan.md` 5節。ユーザーの決定 D-024・D-026 による式の変更（T-117）は調整の回に数えない）。見本のゲームのエンジン（`Dopa.engine`）と画面は、M1 のあいだ動き続ける（差し替えは M2 の最初の回）。
 
 `docs/dev-plan.md` 4節の M1 の完了条件：単体テストが通る。`sim.mjs` が企画書「バランス設計」の不変条件をすべて測れる。
 
@@ -157,7 +159,7 @@ M1 の終わりのゲートの形（T-116 で確かめる）：
 | --- | --- |
 | ビルド・単体と通しテスト・静的チェック | 合格（skip・todo なし）。見本のゲームのテストも合格のまま |
 | 画面 | `tools/shot.mjs` で合格（M1 は画面を変えない。e2e が回せないセッションなら「回していないもの」に出る） |
-| バランス | I1〜I5 が全部測れている（未測定0）。調整3回のあとで外れが残れば、シニアPMに相談して PO が決めたことが `docs/decisions.md` にある |
+| バランス | I1〜I7 が全部測れている（未測定0。I6・I7 は D-025 で T-117 から）。調整3回のあとで外れが残れば、シニアPMに相談して PO が決めたことが `docs/decisions.md` にある |
 
 ### タスク
 
@@ -176,12 +178,15 @@ M1 の終わりのゲートの形（T-116 で確かめる）：
 | T-110 | 年をまたぐ育ち（格・引退・デビュー・相性） | dev-engine | 完了 | 「T-110 の完了条件」 |
 | T-111 | ドパ歌の通しプレイと企画書から書いたテスト（`tests/flow/`）、名前の禁止語 | qa（実装） | 完了 | 「T-111 の完了条件」 |
 | T-112 | `Dopa.sim` の2つの AI と `playRun`、I1〜I5 を全部測る。Q6・I3 の案 | dev-engine | 完了 | 「T-112 の完了条件」 |
+| T-118 | テストの歩数上限を下げて詰まりを早く落とす・通しプレイの時間（宿題 H-016 の (1)(2)） | qa（実装） | 未着手 | 「T-118 の完了条件」 |
+| T-117 | 視聴率の式：世代の取りこぼし（D-024）と年ごとに強さの変わる他局（D-026）。`tools/sim.mjs` の I3 の境目と I6・I7（D-025） | dev-engine | 未着手 | 「T-117 の完了条件」 |
 | T-113 | 調整の1回目（config の値だけ） | dev-engine | 未着手 | 「T-113〜T-115 の完了条件」 |
 | T-114 | 調整の2回目 | dev-engine | 未着手 | 同上 |
 | T-115 | 調整の3回目 | dev-engine | 未着手 | 同上 |
+| T-119 | `docs/api.md` を M1 の実装に追いつかせる（宿題 H-009〜H-015・H-017 の api.md の分と、T-117 の式と config） | pm | 未着手 | 「T-119 の完了条件」 |
 | T-116 | M1 の検証 | qa | 未着手 | 「T-116 の完了条件」 |
 
-並びは割り当て表の順。T-113〜T-115 は、前の回で I1〜I5 が全部合格したら飛ばす。T-111 で不具合が見つかったら、PO が PM に頼んで直しのタスク（dev-engine）を足す。
+並びは割り当て表の順（T-118 → T-117 → T-113〜T-115 → T-119 → T-116）。T-113〜T-115 は、前の回で I1〜I7 が全部合格し、他局の強さが目安（P-09）の中なら飛ばす（2026-12-13 までは「I1〜I5 が全部合格したら」）。T-117 は D-024・D-026（ユーザーの決定）による式の変更で、調整の回（config の値だけ）に数えない。T-111 で不具合が見つかったら、PO が PM に頼んで直しのタスク（dev-engine）を足す。
 
 ### M1 の全部の実装タスクに共通の完了条件（C1〜C9。dev-engine のタスクで qa が毎回見る）
 
@@ -338,23 +343,93 @@ M1 の終わりのゲートの形（T-116 で確かめる）：
 9. `node tools/gate.mjs --shot`（dev-engine）／`node tools/gate.mjs`（qa）で、バランスの行は「不合格」でもよい（T-113 からの調整で直す）。qa は、その行が「測った結果の不合格」（未測定でも「測れない」でもない）であることを確かめる。ほかの行は合格
 10. C1〜C9
 
-### T-113〜T-115 の完了条件（調整。実装は dev-engine、検証は qa）
+### M1 の終わりの組み直し（2026-12-13。T-112 のあと）
 
-1. 動かしたのは `src/engine/config.js` の値だけ（規則の形・式を変えない。変えたいときは変えずに報告し、PO が決める。`docs/dev-plan.md` 5節）
-2. 報告に、調整の前と後の I1〜I5 の実測と、動かした値の一覧（前 → 後）と理由。1プレイの長さ（I4・I5）に関わる値を先に合わせる
-3. `node tools/sim.mjs` を `--quick` なしで回した結果を貼る。合格した不変条件が、前の回より減っていない（減ったら理由）
-4. 3回目（T-115）が終わっても外れが残ったら、PO にシニアPMへの相談を頼む（`docs/dev-plan.md` 6節）。PO が企画書の目標か規則を変える判断をするまで、外れはそのまま記録する
-5. Q6 を PO が決めて、企画書の不変条件の表に I6 からを足したときは、その次の調整の回で `tools/sim.mjs` にも足す（`tests/static/guards.test.js` が、企画書と sim.mjs の番号がそろうことを見る。PO が表を直すコミットと sim.mjs を足すコミットのあいだはテストが落ちるので、PO は表の直しをその調整の回のコミットに入れる）
-6. 単体テストが値に依存して落ちたら、テストの期待（企画書から来たもの）を緩めずに理由を報告する
-7. C1〜C9
+T-112 の実測（`balanced` 4000人）：I1 23.6%（合格）、I2 60.8%（合格）、I3 balanced 33.40／popular 33.66（差 −0.26、不合格）、I4 98.5%（不合格）、I5 115.8秒（合格）。参考：ケチ進行の年 3.6%、潤沢な年 72.5%、他局トップに勝つ年（`rivalWinRate`）100%。qa の調べ：(1) 世代のバランスの得がいまの式ではほとんど効かず、config の値だけでは I3 に届かない見込み（差の大半は予備費を残す分の見送り）。(2) 他局の曲線が毎年同じで、自局が毎年必ず勝つ。(3) 予算が余りすぎ。
+
+ユーザーの決定（`docs/decisions.md`）：**D-024** 視聴率の式を変えてでも世代のバランスを得にする（I3 は balanced が popular より 1.0 ポイント以上高い）。**D-025** 予算は「ほどほど」（I6：balanced でケチ進行の年 10〜30%、I7：演出を全部買える残りがある年 20〜40%。前借りは参考で目安 5% 以下）。**D-026** 他局を強くし、年ごとに強さを変える（負ける年もある）。**D-027** 打診の相性は承諾した歌手だけ、降板した歌手の出演料は戻る（いまの実装のまま。タスクは要らない）。PO は企画書4節・14節を 6be0b3c で直した。
+
+そこで、元の T-113〜T-115（config の値だけ）の前に、式を変えるタスク T-117 を置く。D-024・D-026 はユーザーの決定なので、`docs/dev-plan.md` 5節の「規則の形を変えるときは PO の判断が要る」を満たしている（dev-engine はこのタスクでは式を変えてよい）。I3 の目標に config で届かせるのは T-113 からの調整。
+
+### T-118 の完了条件（テストの歩数上限と通しプレイの時間。宿題 H-016 の (1)(2)。実装は qa、検証は別に起動した qa）
+
+1. `tests/flow/uta-spec.test.js` の `collect`・`reach`（と、同じ形の歩数の上限があればそれも）の上限を、いまの 20000 から、通常の1回（平均約200歩）の数十倍（例 3000）に下げる。決めた数と理由をコメントに書く。詰まる種類の壊れ方で、ゲートが約5分止まらず数秒で落ちるようにするため（上限を下げるのは厳しくする向き）
+2. **PO が P-10 を (a) に決めたときだけ**：`tests/flow/uta-play.test.js` の通常の回数を 1000 → 500 にする（`UTA_PLAY_RUNS=2000` で企画書どおりの 2000 回が回せるのはそのまま）。P-10 が決まっていない、または (b) なら、回数は変えない（回数を減らすのはテストを緩める向きなので、PO の判断が要る。`CLAUDE.md`「検証の決まり」）
+3. 報告に、変える前と後の `node --test tests/` の所要時間（全体と、`uta-play`・`uta-spec` のファイルごと）
+4. ほかのテストを外す・飛ばす・弱める変更がない。変えたのは qa の持ち場の `tests/flow/` だけ
+5. `node tools/gate.mjs --quick` が、ビルド・テスト・静的チェック・画面（shot）が合格（バランスはこのタスクで触らない）
+6. 実装の回なので、`docs/qa/log.md` に合格を書かない
+
+### T-117 の完了条件（視聴率の式：世代の取りこぼしと年ごとの他局。I3 の境目と I6・I7。実装は dev-engine、検証は qa）
+
+**世代の取りこぼし（D-024、企画書4節）**
+
+1. 本番の自局の視聴率に、出場者が届かない世代の多さで下がる**掛け算の係数**を入れる。数えるのは本番に出る歌手（降板した歌手は除き、代役は入れる）。「届かない」の決め方（例：出場者の `reach[世代]` の最大か合計が config のしきい値より下の世代）と、係数の式（例：1 − 強さ × 届かない世代の数、または足りない量に比例。下限を置く）は dev-engine が決め、式を config のコメントと報告に書く。世代の見ている人の割合（`show.generationWeights`）で重みをつけるかも dev-engine が決めて書く。数値はすべて config（C5）。他局の数字にはかけない
+2. 係数は乱数を引かない（本番に入るときか曲順が決まったときに出場者から決まる。`state.rng` の進み方は式の変更の前と同じ）
+3. テスト（`tests/engine/`）：(a) 同じ人数・人気の合計がほぼ同じで、全世代に届く出場者と、2つ以上の世代に届かない出場者を作り、出来を同じに固定すると、後者の `avgRating` が低い。(b) 届かない世代が1つ増えるごとに係数が下がる（単調）。全世代に届けば係数は 1（下げない）。(c) 強さを 0 にすると、T-112 の式と同じ視聴率になる（係数を外せる）。(d) 降板した歌手は数えず、代役は数える
+
+**年ごとに強さの変わる他局（D-026、企画書4節）**
+
+4. 他局を全体に強くし、裏番組の強さを年ごとに変える（強い年・ふつうの年・弱い年の表から引く、幅の中の値にする、どの局が強いかも年で変わる、など。形は dev-engine が決めて報告に書く。数値はすべて config）
+5. **年 Y の他局の数字は、そのプレイのシード（`state.seed`）と年 Y だけで決まる**。プレイヤーの操作・出場者・曲順・出来で変わらない。本筋の乱数（`state.rng`）を引かない（引くと、乱数の順を見張るテストと、I1 などの値が式と関係なく動くため。`.claude/agents/dev-engine.md`「乱数の引く順を変えない」）。シードと年から値を作るやり方（別の乱数の流れなど）は dev-engine が決める。同じ年の中で「組み方や出来で変わらない」（T-108 の完了条件5）はそのまま
+6. テスト（`tests/engine/`）：(a) 同じシードで違う操作の並び（例：`balanced` と `popular` の AI で同じシード）を回しても、同じ年の他局の数字（`performed.curve` の `r1`〜`r3`、`showEnded.rivalAvg`）が同じ。(b) 同じシードの中で、年によって他局トップの平均が違う（20年回して、違う値が複数ある）。(c) 違うシードで違う並びになる。(d) 同じシードなら何度回しても同じ。state を JSON で往復しても同じ（C6）。(e) 他局の数字を出す関数（いまの `Dopa.show.rivalAt`）は、年の強さを渡せば今までどおり時刻だけで決まる。T-108 のテストのうち「毎年同じ曲線」を前提にしたものを直したら、どれをなぜ直したかを報告に一覧にする（D-026 で仕様が変わった分だけ。ほかの期待は緩めない）
+
+**`tools/sim.mjs`（D-024・D-025）と、企画書の表**
+
+7. `GOALS` と `INVARIANTS` を、PO が直した企画書12節の表に合わせる：I3 は `{ min: 1.0 }`（前者が1.0ポイント以上高い。差＝balanced − popular の `avgRatingMean`）、**I6** は `balanced` の行の `cutYearRate` が `{ min: 0.1, max: 0.3 }`、**I7** は `balanced` の行の `richYearRate` が `{ min: 0.2, max: 0.4 }`。値が欠ければ「不合格（測れない）」。最後の行は `結果: n/7 合格`。前借り（`borrowYearRate`）は参考のまま（表の下の「参考」に「目安 5% 以下」と並べて出してよい。最後の行の数に入れない）。`cutYearRate`・`richYearRate` は参考の表から外してよい
+8. `tests/engine/sim-goals.test.mjs`：番号の並びを I1〜I7 にし、企画書の表の目標の数と `GOALS` が同じこと、判定の境目（端は合格、すぐ外は不合格）を I6・I7 にも。`tests/engine/sim-invariants.test.mjs`：番号の一覧を I1〜I7 にし、I6・I7 の値が欠けたら不合格、境目、`formatIds`、本物のエンジンで「未測定0、7つとも判定が出る」
+9. **企画書12節の表の直しは PO が書き、このタスクのコミットに入れる**（`tests/static/guards.test.js` と `sim-goals.test.mjs` が、表と `sim.mjs` の番号・数を照らすため、別々のコミットにするとあいだでテストが落ちる）。PO は T-117 の起動の前に、作業ツリーで表を直しておく（割り当て表の回42）。そのため、T-117 を始めたときは `guards.test.js`・`sim-goals.test.mjs` が落ちている（表に I6・I7 があり、`sim.mjs` にない）。T-117 で `sim.mjs` に足して合格に戻す。dev-engine は企画書を書き換えない。表の行の言い方が `sim-goals.test.mjs` の読み方（`10〜30%`、`20〜40%`、`前者が1.0ポイント以上高い`）に当たらなければ、書き換えずに PO に戻す
+10. `Dopa.sim.stats` の参考に、他局の年ごとのばらつきが分かる値（例：他局トップの平均の年ごとの最小・最大か標準偏差）を足す。名前は dev-engine が決めて報告の「api.md に足してほしいもの」に書く
+
+**測って示すこと（config の値はこのタスクでは仮でよい。合わせるのは T-113 から）**
+
+11. 初期値で `node tools/sim.mjs` を回した結果（最後は既定の 4000人、途中は `--n 1000` でよい）：`balanced` の `rivalWinRate` が 100% 未満（負ける年がある）で 0% より大きく、10 のばらつきの値が 0 でない
+12. **I3 に config の値だけで届くことを示す**：取りこぼしの強さを、0・初期値・強め の3つ以上にして `node tools/sim.mjs --n 1000` で I3 の差を測り、差が強さとともに大きくなり、どれか1つで +1.0 以上に届く（その値でほかの不変条件が外れてもよい。I1〜I7 がどう動いたかを表にする）。測り方（config を一時的に替えて回して戻す、など）とコマンドを報告に書き、戻したことを `git diff` で確かめる。qa が少なくとも1点を再現できるように書く
+13. T-112 の値（I1 23.6%、I2 60.8%、I4 98.5%、I5 115.8秒）から、ほかの不変条件がどう動いたかを報告に書く。I1・I2・I4・I5 が外れても、このタスクの差し戻しの理由にしない（T-113 からの調整で合わせる）
+
+**そのほか**
+
+14. 宿題 H-017 の (1)：`balanced` の打診が「届く世代の足りないところを埋める」ことを確かめるテストを足す（世代が偏った状況で、足りない世代に強く届く歌手が選ばれる。fill の点を 1 に替える壊し方で落ちる）
+15. 2つの AI の決め方（`docs/api.md` 9.5節の表）は変えない。変えたくなったら変えずに報告する。イベントと view の形は変えない（値が年ごとに変わるだけ）。足したい項目は報告の「api.md に足してほしいもの」に書く（C8）
+16. テストの時間：足したテストは合わせて約10秒以内。報告に、変える前と後の `node --test tests/` の所要時間
+17. `node tools/gate.mjs --shot`（dev-engine）／`node tools/gate.mjs`（qa）で、バランスの行は「不合格」でもよい。qa はそれが「測った結果の不合格」（未測定でも「測れない」でもない）で、表に I1〜I7 の7行が出ていることを確かめる。ほかの行は合格
+18. 変えるファイルは10個まで（案：`src/engine/show.js`、`src/engine/config.js`、`src/engine/sim.js`、`tools/sim.mjs`、`tests/engine/` に3〜4つ。ほかに PO の `docs/game-design.md` と pm の `docs/api.md`）。長くなって途中で止めるときは、報告の要点を「途中」にして、できたところとできていないところを書く（PO が `T-117（途中）` で退避し、残りを PM が分け直す）
+19. C1〜C9
+
+### T-113〜T-115 の完了条件（調整。実装は dev-engine、検証は qa。2026-12-13 に D-024〜D-026 と T-117 に合わせて直した）
+
+1. 動かしたのは `src/engine/config.js` の値だけ（規則の形・式を変えない。変えたいときは変えずに報告し、PO が決める。`docs/dev-plan.md` 5節）。T-117 で式に入れた取りこぼしの強さと他局の強さは config の値なので、動かしてよい。**2つの AI の決め方の値（`config.sim` の `reserve`・`refuseLimit`・`offerWeights` など）は動かさない**（物差しを動かして合格させることになるため。動かしたいときは理由を報告し、PO が決める）
+2. 目標：企画書12節の不変条件 **I1〜I7**（T-117 のあと。I3 は「前者が1.0ポイント以上高い」、I6 はケチ進行の年 10〜30%、I7 は演出を全部買える年 20〜40%）。あわせて、**他局の強さ**（D-026）を目安（`docs/decisions.md` の P-09。PO が決めたもの。決まるまでは PM の現案「`balanced` で他局トップに勝つ年 70〜90%、最終評価 S〜D の分かれ方が1つに偏りすぎない」）に、**前借り**（`borrowYearRate`）を参考の目安 5% 以下に入れる。他局の目安と前借りは不変条件ではない（結果の行の数に入れない）が、外れたら報告に書く
+3. **合わせる順**（1回の調整でいくつ動かしてもよいが、報告はこの順に書き、前に合わせたものを崩さない）：
+    1. **I4・I5（1プレイの長さ）と他局の強さ**。I4 は目標の上がり方（`producer.targetStart`・`targetStep`・`targetFollow`・`targetRiseMax`・`targetMissRise`）から（T-112 の qa の調べ：I4 98.5% は目標が約 33.6 で止まり、AI の平均が約 33.4 のため）。他局の強さはここで一緒に合わせる（最終評価と、翌年の予算会議の当たりやすさに効き、予算＝I6・I7 に響くため）
+    2. **Q6：I6・I7**（予算会議の額、協賛、司会・演出・歌手のギャラ、勝手に起きるもののお金）。前借りは目安 5% 以下
+    3. **I1**（重いトラブルの起きやすさ）
+    4. **I3**（取りこぼしの強さ。強めると全体の視聴率が下がって I4 に響くので、目標の上がり方も見直す）
+4. 候補に入れる値（T-112 の dev-engine の案。採るかは測って決め、報告に前 → 後）：スポンサーの好調 `news.boom.prob` 0.003 → 約 0.002、不祥事 `news.scandal.prob` 0.002 → 約 0.0015、急な話の出演料 `guest.options` の `slugger` の `cost` 2.5 → 約 1.5、重いトラブルの土台 `trouble.heavy.base` 0.0003 → 約 0.0004
+5. **測り方**：全部の sim は 1 policy 4000人で約278秒（gate 全体で約7分）。調整の途中は `node tools/sim.mjs --n 1000`（約72秒。判定の形は同じ）を使う。報告に貼る最後の結果と、qa の確かめは既定の 4000人（`--n` なし）。`--n 1000` で目標の端にあるものは、4000人で外れることがあるので、端から少し内側を狙う
+6. 報告に、調整の前と後の I1〜I7 と参考（`rivalWinRate`・他局のばらつき・`rankDist`・`borrowYearRate`・`metRate`・勝手に起きるものの年の割合）、動かした値の一覧（前 → 後）と理由。`node tools/sim.mjs` を `--n` なしで回した出力を貼る
+7. 合格した不変条件が、前の回より減っていない（減ったら理由）
+8. 3回目（T-115）が終わっても外れが残ったら、PO にシニアPMへの相談を頼む（`docs/dev-plan.md` 6節）。PO が企画書の目標か規則を変える判断をするまで、外れはそのまま記録する
+9. 単体テストが値に依存して落ちたら、テストの期待（企画書から来たもの）を緩めずに理由を報告する
+10. C1〜C9
+
+元の完了条件 5（Q6 で I6 からを足すときは調整の回で `sim.mjs` にも足す）は、T-117 で足すことにしたので消した。
+
+### T-119 の完了条件（`docs/api.md` を M1 の実装に追いつかせる。書くのは pm、検証は T-116 の qa が兼ねる）
+
+1. 宿題の `docs/api.md` の分を書き足す：H-009 の (1)〜(9)、H-010 の (1)、H-011 の (1)、H-012 の (2)、H-013 の (2)、H-014 の (1)、H-015 の (1)、H-017 の (2)。あわせて、T-117 の式（取りこぼしの係数、年ごとの他局）と足した config キー・stats の参考の値、T-117・T-113〜T-115 の報告の「api.md に足してほしいもの」で残っているもの
+2. **足すだけ**。いまの約束を消す・意味を変えるところが要るなら書かずに一覧にし、PO にシニアPMへの相談を頼む。PM が決めてよいと宿題に書いたもの（H-012 の (3)：週刊誌の報道で話題性が動いたときに `momentum` イベントを出すか）は、いまの実装（履歴だけ）のまま書く
+3. 書き足しごとに、どの宿題のどの番号から来たかが分かる（宿題の表の各行の状態に「T-119 で api.md の何節」と書く）
+4. M2 の画面で決めるもの（H-008 の (3)、H-010 の (3)、H-011 の (2)(4)、H-012 の (4)、H-015 の (2)）は api.md の約束にせず、「M2 以降」の節の M2 の計画の材料に写す
+5. `src/`・`tests/`・`tools/` は変えない。検証は T-116 の qa が完了条件3（api.md と実装の突き合わせ）で兼ね、`git diff docs/api.md` が書き足しだけであることも見る
 
 ### T-116 の完了条件（M1 の検証。qa）
 
-1. `node tools/gate.mjs`（`--quick` なし）：ビルド・単体と通しテスト・静的チェック・画面（shot）が合格。バランスは I1〜I5 が全部測れている（未測定0）。外れが残っていれば、シニアPMへの相談と PO の決定が `docs/decisions.md` にある。e2e が回せなければ「回していないもの」に出る
-2. M1 のタスク（T-100〜T-112 と、行った調整の回）すべてに、`docs/qa/log.md` の合格の行がある
-3. `docs/api.md` 3節〜8節と 9.5節の約束を、`Dopa.uta` の実装とテストに突き合わせる（phase ごとの操作、イベントの種類と中身、view の項目）。食い違いは一覧にする（差し戻すか、api.md を直すかを PO が決める）
+1. `node tools/gate.mjs`（`--quick` なし）：ビルド・単体と通しテスト・静的チェック・画面（shot）が合格。バランスは I1〜I7 が全部測れている（未測定0。I6・I7 は D-025 で T-117 から）。外れが残っていれば、シニアPMへの相談と PO の決定が `docs/decisions.md` にある。e2e が回せなければ「回していないもの」に出る
+2. M1 のタスク（T-100〜T-112、T-117、T-118 と、行った調整の回）すべてに、`docs/qa/log.md` の合格の行がある
+3. `docs/api.md` 3節〜8節と 9.5節の約束を、`Dopa.uta` の実装とテストに突き合わせる（phase ごとの操作、イベントの種類と中身、view の項目）。食い違いは一覧にする（差し戻すか、api.md を直すかを PO が決める）。**T-119 の検証を兼ねる**：`git diff docs/api.md`（T-119 の書き足し）が足しただけで、宿題の表の各行に書いた番号の中身が api.md に入り、実装と合うこと。記録の行に T-119 の合否も書く
 4. 通しプレイのテスト（T-111）が合格。`node tools/shot.mjs --sizes 320x568` でも撮り、見本のゲームの画面が M0 の終わりと同じ
-5. `docs/decisions.md` の「M1 で決めること」のうち、dev-engine の案が出たもの（Q3・Q4・Q6・I3）に、PO の決定（D-番号）か、決まっていない旨がある
+5. `docs/decisions.md` の「M1 で決めること」のうち、dev-engine の案が出たもの（Q3・Q4・Q6・I3）に、PO の決定（D-番号）か、決まっていない旨がある（I3 は D-024、Q6 は D-025 で決定済み。勝手に起きるものの確率は調整の回の値）。「未決事項と現案」の P-09（他局の強さの目安）・P-10（通しプレイの回数）に PO の決定がある
 6. M2 の差し替えの回に渡すこと（見本のゲームの片付けの計画との食い違い、`Dopa.uta` から `Dopa.engine` への入れ替えで気をつけること）を記録に書く
 
 ### 割り当て表（M1）
@@ -411,20 +486,52 @@ M1 の終わりのゲートの形（T-116 で確かめる）：
 | 35 | T-111 のコミットと記録 | PO（または pm） | — | 回34 が合格 | — | 入れるもの：`tests/flow/` の変更、`docs/qa/log.md`。不具合が見つかっていたら、PO が PM に直しのタスクを頼む |
 | 36 | T-112 | dev-engine | — | 回35 | なし | 読むもの：`docs/api.md` 9.5節（全部）、`tools/sim.mjs`、`tests/engine/sim-invariants.test.mjs`、`docs/game-design.md` 12節、宿題 H-003 の (3)。触ってよい：`src/engine/`（`sim.js` は足すだけ）、`tests/engine/`、`tools/sim.mjs`。報告に Q6・I3・勝手に起きるものの確率の案 |
 | 37 | T-112 の検証 | qa | — | 回36 | なし | 「T-112 の完了条件」と C1〜C9。`node tools/sim.mjs` を自分で回し、未測定0・測れない0を見る。2つの AI が 9.5節の表のとおりかをコードで読む。バランスの行の不合格が「測った結果」であること |
-| 38 | T-112 のコミットと記録 | PO（または pm） | — | 回37 が合格 | — | 入れるもの：変えた `src/engine/`・`tests/engine/`・`tools/sim.mjs`、`dist/index.html`、`docs/qa/log.md`。宿題 H-003 を「済み」にする。**PO はここで Q6・I3 の差の大きさを決める**（企画書の表に足すなら、T-113〜T-115 の完了条件 5 のとおり、足すのは次の調整の回のコミットで）。I1〜I5 が全部合格なら回39〜47 を飛ばす |
-| 39 | T-113（調整1） | dev-engine | — | 回38 | なし | 読むもの：回36 の報告（実測と案）、`docs/game-design.md` 12節、「T-113〜T-115 の完了条件」、`docs/dev-plan.md` 5節「バランス検証の進め方」。触ってよい：`src/engine/config.js`（と、Q6 で不変条件が増えたときの `tools/sim.mjs`・`tests/engine/`） |
-| 40 | T-113 の検証 | qa | — | 回39 | なし | 「T-113〜T-115 の完了条件」と C1〜C9。`git diff` で、config の値のほかに規則が変わっていないこと。`node tools/sim.mjs` を自分で回す |
-| 41 | T-113 のコミットと記録 | PO（または pm） | — | 回40 が合格 | — | 入れるもの：`src/engine/config.js`（と変えたもの）、`dist/index.html`、`docs/qa/log.md`。全部合格なら回42〜47 を飛ばす |
-| 42 | T-114（調整2） | dev-engine | — | 回41 | なし | 回39 と同じ。前の回の報告を渡す |
-| 43 | T-114 の検証 | qa | — | 回42 | なし | 回40 と同じ |
-| 44 | T-114 のコミットと記録 | PO（または pm） | — | 回43 が合格 | — | 回41 と同じ |
-| 45 | T-115（調整3） | dev-engine | — | 回44 | なし | 回39 と同じ |
-| 46 | T-115 の検証 | qa | — | 回45 | なし | 回40 と同じ |
-| 47 | T-115 のコミットと記録 | PO（または pm） | — | 回46 が合格 | — | 回41 と同じ。外れが残ったら回48 へ |
-| 48 | 外れが残ったときの相談 | senior-pm（PO が起動） | — | 回47 | — | 渡すもの：3回の調整の報告、`node tools/sim.mjs` の出力、企画書 12節。PO が決めたことを pm が `docs/decisions.md` に書く（外れがなければ飛ばす） |
-| 49 | T-116（M1 の検証） | qa | — | 回47（か回48） | なし | 「T-116 の完了条件」を1つずつ。`node tools/gate.mjs`（全部）と `node tools/shot.mjs --sizes 320x568`。`npm run e2e -- --check` の出力を記録に書く |
-| 50 | T-116 の記録とコミット | pm | — | 回49 が合格 | — | `docs/backlog.md` の M1 を完了に、`docs/decisions.md` を直してコミット。M2 の計画の材料（T-116 の記録の 6）を「M2 以降」の節に写す |
-| 51 | M1 の状況のまとめ | pmo | — | 回50 | — | `docs/status.md` に、M1 の結果、ゲートの表、I1〜I5 の実測、決まったこと（Q3・Q4・Q6・I3、D-019〜D-021＝P-06〜P-08）、次は M2 の計画（pm） |
+| 38 | T-112 のコミットと記録 | PO（または pm） | — | 回37 が合格 | — | 入れるもの：変えた `src/engine/`・`tests/engine/`・`tools/sim.mjs`、`dist/index.html`、`docs/qa/log.md`。宿題 H-003 を「済み」にする。**PO はここで Q6・I3 の差の大きさを決める**（企画書の表に足すなら、T-113〜T-115 の完了条件 5 のとおり、足すのは次の調整の回のコミットで）。I1〜I5 が全部合格なら回39〜47 を飛ばす（済み。ユーザーが D-024〜D-027 で決め、回39 からは下の「回39 からの組み直し」に置き換えた） |
+
+#### 回39 からの組み直し（2026-12-13。T-112 のあと、D-024〜D-027）
+
+回1〜38 は上の表のとおり（済み）。元の回39〜51（T-113〜T-115 の調整 → 相談 → T-116 → PMO）は、下の回39〜60 に置き換えた。上の「全部の回に共通のこと」はそのまま使い、次を足す（PO が指示文に写す）：
+
+- T-118 を T-117 の前に置いた（小さく、ほかと持ち場が重ならない。歩数の上限を下げると、式を変える T-117 とその後の調整で詰まりが出たときに、ゲートが約5分止まらずに数秒で落ちる。P-10 が (a) ならテストの時間も短くなる）。T-118 と T-117 は入れ替えてもよい（ファイルが重ならない）
+- **回42 で PO が企画書12節の表を作業ツリーで直してから、回43（T-117）を起動する**。表の直しは回46 の T-117 のコミットに入れる（`tests/static/guards.test.js`・`tests/engine/sim-goals.test.mjs` が表と `tools/sim.mjs` を照らすため。H-003 の (3)）
+- 作業ツリーには、PM が 2026-12-13 に書いた `docs/api.md` 9.5節の書き足し（I3 の境目、I6・I7 の測る行、T-117 で形が変わらないこと）が置いてある。これは T-117 のコミット（回46）に入れる。回41 の T-118 のコミットには入れない（`docs/backlog.md`・`docs/decisions.md` のこの組み直しは、PO が回39 の前に計画のコミットとして入れてよい）
+- バランスの sim は、全部で約278秒（1 policy 4000人。gate 全体で約7分）。T-117 と調整の途中は `node tools/sim.mjs --n 1000`（約72秒）、報告の最後と qa は既定の 4000人
+- 調整の回（T-113〜T-115）では `config.sim`（2つの AI の値）を動かさない（「T-113〜T-115 の完了条件」1）
+
+| 回 | タスク | 担当 | 並行 | 依存 | 見た目を変える画面 | 指示の要点 |
+| --- | --- | --- | --- | --- | --- | --- |
+| 39 | T-118 | qa（実装） | — | 回38。P-10 の PO の決定（決まっていなければ回数は変えない） | なし | 読むもの：「T-118 の完了条件」、宿題 H-016、`tests/flow/uta-spec.test.js`・`uta-play.test.js`。触ってよい：`tests/flow/`。P-10 の決定を指示に書く（(a) なら通常の回数を 500 に。(b) か未決なら変えない）。これは実装の回なので `docs/qa/log.md` に合格を書かない |
+| 40 | T-118 の検証 | qa（回39 とは別の起動） | — | 回39 | なし | 「T-118 の完了条件」を1つずつ。実装した qa の報告を信じず、自分で回して読む。エンジンを一時的に詰まる形に壊し（例：ある phase で状態を進める操作が出ない）、`uta-spec` が数秒で落ちることを確かめて戻す（`git status --short`）。回数を減らしたときは、T-111 の検証の壊し方（スポンサーを3社選べるようにする）が 500 回でも落ちることを確かめる。`node tools/gate.mjs` |
+| 41 | T-118 のコミットと記録 | PO（または pm） | — | 回40 が合格 | — | 入れるもの：`tests/flow/` の変更、`docs/qa/log.md`、`docs/backlog.md`（T-118 の状態、H-016 の (1)(2)）。`docs/api.md` は入れない（回46） |
+| 42 | 企画書12節の表の直し（コミットしない） | PO | — | 回41 | — | I3 の目標を「前者が1.0ポイント以上高い」に替え、I6・I7 の行を足す（下の「PO が書く表の行の案」）。表の下の「予算まわり…の目標は M1 で案を出し、PO が決めてから表に足す（Q6）」の文も直す。作業ツリーに置いたまま回43 へ（ここから T-117 まで `guards.test.js`・`sim-goals.test.mjs` が落ちる） |
+| 43 | T-117 | dev-engine | — | 回42 | なし | 読むもの：「T-117 の完了条件」と C1〜C9、`docs/game-design.md` 4節・12節（回42 の直しのあと）、`docs/decisions.md` の D-024〜D-026、`docs/api.md` 6節（`performed`・`showEnded`）・7節（`show`・`result`）・9.5節（2026-12-13 の書き足し）、`src/engine/show.js`・`sim.js`、`tools/sim.mjs`、`tests/engine/sim-goals.test.mjs`・`sim-invariants.test.mjs`、宿題 H-013 の (4)・H-017 の (1)(3)、回36 の報告の要点（T-112 の実測）。触ってよい：`src/engine/`、`tests/engine/`、`tools/sim.mjs`。企画書は書き換えない。始めたときに guards・sim-goals が落ちているのは回42 のため。式を変えてよいのは D-024・D-026 の2つだけ（ユーザーの決定） |
+| 44 | api.md の書き足し（回43 の報告に「api.md に足してほしいもの」があったときだけ） | pm | — | 回43 | — | 足すだけ（9.5節の stats の参考の値、3.1節の config キー）。なければ飛ばす。量が多ければ T-119（回57）に回してよい（検証の qa が読む 9.5節の測る行は、PM が 2026-12-13 に書いてある） |
+| 45 | T-117 の検証 | qa | — | 回43（か回44） | なし | 「T-117 の完了条件」と C1〜C9。`node tools/gate.mjs`（バランスの表に I1〜I7 の7行が出て、不合格なら「測った結果」）。同じシードで `balanced` と `popular` を回し、同じ年の他局の数字が同じこと・年で違うことを自分で node で見る。取りこぼしの強さを1点変えて `node tools/sim.mjs --n 1000` を回し、報告の I3 の差を再現して戻す（`git status --short`）。企画書12節の表と `GOALS` の数が同じこと。他局の値の作り方が `state.rng` を引かないことをコードで読む |
+| 46 | T-117 のコミットと記録 | PO（または pm） | — | 回45 が合格 | — | 入れるもの：変えた `src/engine/`・`tests/engine/`・`tools/sim.mjs`、`dist/index.html`、`docs/game-design.md`（回42 の表の直し）、`docs/api.md`（PM の 2026-12-13 の 9.5節の書き足しと回44）、`docs/qa/log.md`、`docs/backlog.md`（T-117 の状態、H-017 の (1)）。**PO はここで P-09（他局の強さの目安）を決める**（現案でよければそう決める。決まらなければ現案のまま調整に入る）。I1〜I7 が全部合格で他局が目安の中なら回47〜56 を飛ばして回57 へ |
+| 47 | T-113（調整1） | dev-engine | — | 回46 | なし | 読むもの：回43 の報告（実測と、I3 に届く強さ）、回36 の報告（勝手に起きるものの確率の案）、`docs/game-design.md` 12節、`docs/decisions.md` の D-024〜D-026・P-09、「T-113〜T-115 の完了条件」、`docs/dev-plan.md` 5節「バランス検証の進め方」。触ってよい：`src/engine/config.js` の値だけ（`config.sim` の AI の値は除く）。合わせる順は完了条件3（I4・I5 と他局 → I6・I7 → I1 → I3）。途中は `--n 1000`、報告は 4000人 |
+| 48 | T-113 の検証 | qa | — | 回47 | なし | 「T-113〜T-115 の完了条件」と C1〜C9。`git diff` で、config の値のほかに変わっていないこと、`config.sim` の AI の値が動いていないこと。`node tools/sim.mjs`（4000人）を自分で回し、報告の数と比べる。`node tools/gate.mjs` |
+| 49 | T-113 のコミットと記録 | PO（または pm） | — | 回48 が合格 | — | 入れるもの：`src/engine/config.js`、`dist/index.html`、`docs/qa/log.md`、`docs/backlog.md`（T-113 の状態）。I1〜I7 が全部合格で他局が目安の中なら回50〜56 を飛ばして回57 へ |
+| 50 | T-114（調整2） | dev-engine | — | 回49 | なし | 回47 と同じ。前の回（回47）の報告と qa の指摘を渡す |
+| 51 | T-114 の検証 | qa | — | 回50 | なし | 回48 と同じ |
+| 52 | T-114 のコミットと記録 | PO（または pm） | — | 回51 が合格 | — | 回49 と同じ（全部合格なら回53〜56 を飛ばす） |
+| 53 | T-115（調整3） | dev-engine | — | 回52 | なし | 回47 と同じ。前の2回の報告を渡す |
+| 54 | T-115 の検証 | qa | — | 回53 | なし | 回48 と同じ |
+| 55 | T-115 のコミットと記録 | PO（または pm） | — | 回54 が合格 | — | 回49 と同じ。外れが残ったら回56 へ |
+| 56 | 外れが残ったときの相談 | senior-pm（PO が起動） | — | 回55 | — | 渡すもの：T-117 と3回の調整の報告、`node tools/sim.mjs` の出力、企画書12節、D-024〜D-026・P-09。PO が決めたことを pm が `docs/decisions.md` に書く（回57 と同じ起動でよい）。外れがなければ飛ばす |
+| 57 | T-119（api.md の宿題） | pm | — | 最後に済んだ調整のコミット（回46・49・52・55 のどれか。回56 があればそのあと） | — | 読むもの：「T-119 の完了条件」、宿題 H-009〜H-017、`docs/api.md`、`src/engine/`（読むだけ）、T-117・T-113〜T-115 の報告の「api.md に足してほしいもの」。書いてよい：`docs/api.md`、`docs/backlog.md`（宿題の行の状態と M2 の材料）、`docs/decisions.md`（回56 の決定）。コミットしない（回59） |
+| 58 | T-116（M1 の検証。T-119 の検証を兼ねる） | qa | — | 回57 | なし | 「T-116 の完了条件」を1つずつ（3 で T-119 の api.md を実装と突き合わせ、`git diff docs/api.md` が書き足しだけか見る）。`node tools/gate.mjs`（全部）と `node tools/shot.mjs --sizes 320x568`。`npm run e2e -- --check` の出力を記録に書く |
+| 59 | T-119 と T-116 の記録とコミット | pm | — | 回58 が合格 | — | 2つのコミット：`T-119: api.md を M1 の実装に追いつかせる`（`docs/api.md`、`docs/backlog.md` の宿題の行）と `T-116: M1 の検証`（`docs/qa/log.md`、`docs/backlog.md` の M1 を完了に、`docs/decisions.md`）。M2 の計画の材料（T-116 の記録の 6）を「M2 以降」の節に写す |
+| 60 | M1 の状況のまとめ | pmo | — | 回59 | — | `docs/status.md` に、M1 の結果、ゲートの表、I1〜I7 の実測と参考（他局に勝つ年、前借り）、決まったこと（Q3・Q4・Q6＝D-025・I3＝D-024、D-026・D-027、P-09・P-10、D-019〜D-021＝P-06〜P-08）、次は M2 の計画（pm） |
+
+**PO が書く表の行の案**（回42。企画書12節。`tests/engine/sim-goals.test.mjs` の読み方に当たる言い方。条件の文は PO が直してよいが、目標の列はこの形にする）：
+
+```
+| I3 | 「世代のバランスを取って組む」AI と「人気の上から順に取る」AI で、平均視聴率に差が出る（判断に腕が出る） | 前者が1.0ポイント以上高い |
+| I6 | 予算がほどほどに厳しい：世代のバランスを取って組む AI で、ケチ進行が起きる年の割合（D-025） | 10〜30% |
+| I7 | 予算がほどほどに余る：世代のバランスを取って組む AI で、演出の発注を開いたときに演出を全部買える残りがある年の割合（D-025） | 20〜40% |
+```
+
+表の下の文の案：「予算まわりの目標（I6・I7）は D-025 で決めた。局からの前借り（ケチ進行の `borrow`）が起きる年は参考で、目安 5% 以下（不変条件にしない）。」
 
 e2e が回せるセッションに変わっても、M1 の割り当て表は同じ（M1 は画面を変えない）。宿題 H-001 は M2 の差し替えの回で扱う。
 
@@ -485,12 +592,12 @@ M1 の計画で拾ったもの：宿題 H-003 の (3)（T-112）、`docs/decisio
 | H-006 | 割り当て表の前書きと CLAUDE.md で、実装の担当のゲートの付け方（`--quick --shot` か `--shot` だけか）の書き方をそろえる（dev-engine の指摘。CLAUDE.md は `--shot` 必須、`--quick` は書いていない）。PM が前書きを直す → **2026-12-13 に pm が M1 の割り当て表の前書きを直した**（実装の担当は必ず `--shot`。M1 の dev-engine は報告の表を `node tools/gate.mjs --shot`、途中で速く回すときだけ `--quick --shot`。qa は `node tools/gate.mjs`。CLAUDE.md・`.claude/agents/dev-engine.md` と食い違わない）。M0 の節の「`--quick --shot`」は M0 の記録なので直していない | 2026-12-13 | 完了（T-104 の qa が検証） |
 | H-007 | T-102 の残り（qa の指摘。差し戻しにしなかったもの）：(1) テストを足す（dev-engine）：`config.singer.ranks` の min が降順で8段が切れ目なく並ぶこと、`view` が歌手の `reach` の配列を共有しないこと。`createRoster` の `rng.int(4294967296)` の直書き（C5）を rng.js の定数か config に。(2) 名前の部品の入れ替えを考える（dev-engine）：姓「月城」「葉月」、「小春日和」、名「ユズハ」は実在に近い。相性の理由の文が組み合わせと噛み合わないことがある（演歌と J-POP が「師匠と弟子」、出場0回どうしが「昔から不仲」）。(3) 禁止語に「硝子の少年」（実在の曲名）、余裕があれば実在の歌手・グループ名を足す（qa。EXAMPLES の allowed も見直す）。(1)(2) は T-110（年をまたぐ育ち）か、歌手の生成をまた触る回で拾う | 2026-12-13 | 未着手（(1)(2) は T-110 で済み、qa 合格。(3) は qa の宿題のまま） |
 | H-008 | T-103 の残り（qa の気づき。直さなくてよいが、T-110・T-113 で見る）：(1) 勢い・人気が上限・下限で止まっても「勢い 99→99」の履歴と `momentum` が出る（約2%）。動かないときは流さないか。(2) 勢い・人気の平均が1年に約 +1 ずつ上がる（下がる種類が slump だけ）。(3) 予定のイベントを開いたときは履歴に行を足さない（見本は足す。画面の M2 で決める） | 2026-12-13 | 未着手（(1)(2) は T-110 で済み、qa 合格。(3) は M2） |
-| H-009 | T-104 の残り（qa と dev-engine の指摘。差し戻しにしなかったもの。PM が `docs/api.md` に書き足す）：(1) 3.1節に T-104 の config キー（`plan`・`sponsor`・`stage`、`money.lineLabels` の sponsor・host・stage、`feedTexts` の plan・sponsor・sponsorNone・stage・stageNone・listSeparator。`closed.plan`・`closed.sponsor` は消えた）。(2) 3.1節に既存の中身（`singer.relations` の maxPerSinger・seniorGap・peerGap・tries、`trouble.lightBuzzDelta`、`singer.fee`・`stability`・`reach` の中の名前）。(3) 4.4節：払える司会が1つもないときは、いちばん安い司会だけ選べる（残りが0を割る）。(4) 7節 `budget.lines`：key が重なってよい（スポンサー2社なら sponsor が2行）、見出しは lineLabels の {name} を埋めた文。(5) 7節 `canPick`：sponsor・stage では「その toggle を受け付けるか」（選んでいるものも true）。(6) 5節か9.5節：`actions(state)[0]` はいちばん先へ進む操作。費用は proceed のときに計上。`state.choices`・`state.draft` は state の内部。(7) H-006 の行の「CLAUDE.md は `--quick` を書いていない」は、いまは当てはまらない。(8) 「若い世代」は仮に10代〜20代（g10・g20）、ドローンが効く「若い歌手」は仮に y20・now（PO の仮決め。企画書 0.3 で書く）。(9) 軽い指摘：apply は余分なキーの付いた操作も受ける | 2026-12-13 | 未着手 |
-| H-010 | T-105 の残り（qa と dev-engine の指摘。差し戻しにしなかったもの）：(1) PM が `docs/api.md` に書き足す：2節に `Dopa.casting`、state の内部として `state.cast`（id・fee・feeKey・team）と `state.offers`（declined・holds・last）。5節に手当て（頼める歌手＝残りの枠なら p=0 で保留もなし、lastResort の文）と holdLimit（1人1年1回）、出演料は承諾のときに計上し履歴の行は打診を閉じるときの1行だけ、そろったあとの actions は proceed だけ。7節に出場済み・断った歌手の行にも refusal があること、`rivalReaction`（文字列）と `outlook`（仮の物差し。T-108 で視聴率の式に替える）、`teams` は人気の高い順。4.3節に発表に入るときの話題性（momentum イベントは出さない）。3.1節に config キー（`offer.refusal`・`hold`・`holdLimit`・`texts`、`announce`、`outlooks`、`feedTexts.offer`・`announce`、`money.lineLabels.singer`。`feedTexts.closed.offer`・`announce` は消えた）。(2) dev-engine がテストを足す：announce に入る前後と swapTeam・proceed で `state.rng` が変わらないこと（qa の壊し方で落ちなかった）。(3) 打診の view に予算を超えた分（`overBy`）を足す案（M2 の UI 用）。(4) 相性に保留中の歌手を入れるか（いまは承諾した歌手だけ。PO がユーザーに確認する）。(5) バランス：おまかせで打診を閉じると約2割の年で演出の前の残りが負になる（T-106 のケチ進行・T-112 で見る） | 2026-12-13 | 未着手（(2) は T-106 で済み、qa 合格） |
-| H-011 | T-106 の残り（qa と dev-engine の指摘。差し戻しにしなかったもの）：(1) PM が `docs/api.md` に書き足す：3.1節に config キー（`news`・`guest`・`cut` の reuseSet・singerOptions・loss・texts、`money.lineLabels` の boom・scandal・guest・guestPenalty・reuseSet・borrow、`feedTexts` の newsBoom・newsScandal・newsScandalFound・guestInvited・guestPassed・guestMissed・cut）。state の内部（happened・news・guestOffer・guest{id, at, length}・reuseSet・borrow・cutting・cuts、`counts.spins.search`）。4.4節・6節にお金が動く時刻（ニュースは proceed、急な話は呼んだとき、cut は削ったとき。sponsorSearched はお金を動かさない）。7節 `budget.lines` の key（boom・reuseSet・borrow は＋、scandal は合計の−、guest は使ったお金。違約金も key guest）。6節で guest の detail は null。5節・7節に cut の id の形（host、singer:<id>:<id>、stage:<id>、guest、reuseSet、borrow）と並びの点・同点の決まり、phase ごとの actions[0]（news は proceed、guest は passGuest、cut は点が最小の削り方）。(2) M2 の UI 用の案：`cut.options[]` に lossScore と leftAfter、guest は払えるときだけ開く前提の一文。(3) dev-engine がテストを強くする：events.test.mjs の「乱数の順」にシードごとの `state.rng` の固定値を足す（確率に関係なく毎日引く壊し方を落とせない）。cut のループに上限を付ける（残りが負で proceed が出る壊し方で止まらず落ちるように）。(4) 不祥事を閉じて0を割ると同じ日に news → cut と画面が2つ続く（違反ではない。M2 の UI で見せ方を決める）。(5) T-109 への申し送り：`state.borrow` は startYear で0に戻るので、nextYear の前に budgetPenalty へ移す。結果の「ケチ進行の記録」は `state.cuts` から作る。(6) バランス：おまかせで約2割の年が cut、borrow は予算を小さくしないとほぼ出ない（T-112 で見る） | 2026-12-13 | 未着手（(3) は T-107 で済み、qa 合格） |
-| H-012 | T-107 の残り（qa と dev-engine の指摘。差し戻しにしなかったもの）：(1) dev-engine がテストを足す：12月30日（本番の前日）にも重いトラブルが開くこと（期間の終わりを1日早めた壊し方が通った。D-013）。C6・C7 で最初の cut の actions が proceed だけならすぐ落とす検査（いまは遅いだけで止まる）。casting.test の swapTeam に、降板がない年は組の数が perTeam のまま、の確認を戻す。(2) PM が `docs/api.md` に書き足す：2節に `Dopa.trouble`（trouble.js、casting の後・uta の前）と `Dopa.money.withoutLine`、`casting.available` は今年降板した歌手を除く。3.1節に config（`trouble.light.prob`、`trouble.heavy` の base・stability・buzz・min・max・dayCap・maxPerYear、`trouble.substitute` の candidates・fee、`trouble.refundDropped`（D-023）、`trouble.texts`）。state の内部（trouble・dropouts（年ごと）・dropoutYears（年をまたぐ）・happened.heavy）。4.3節に抽選の順（急な話の後に軽いトラブル→重いトラブル、起きたらその日は終わり、日の確率は risk の合計を dayCap で頭打ち、打診を閉じた翌日〜12月30日、shrink・substitute は乱数を引かない）。5節に代役の候補の除外と並び、actions[0] は shrink、候補なしなら shrink だけ。4.4節・6節に出演料の戻り（eventClosed.delta ＝ 戻り − 代役のギャラ）。履歴の kind `trouble`。7節で `budget.lines` の singer の行が降板で外れ代役で加わる。9.5節で `yearRow.dropout` は `state.dropoutYears` から決める。(3) 週刊誌の報道で話題性が動いたときに momentum イベントを出すか（いまは履歴だけ。PM が決める）。(4) M2 の UI 用の案：trouble の見本に候補0人（nosub）、view の trouble に代役のギャラのあとの残り、詰めたあとの組の数。(5) T-108 への申し送り：`state.order` の形を決めたら `dropFromOrder`（配列、要素は id か singerId を持つオブジェクトを仮定）を合わせ、曲順のあとの降板のテストを本物の曲順で足し直す。`applyCut` で歌手を替えるときも曲順があれば `dropFromOrder` を呼ぶ。枠が消えたときの時刻の割り直しとトリ・大トリの取り方（最少10組）を決める。(6) バランス：降板のある年は約29%（I1 の目標 20〜40%）、重いトラブルは平均0.33回/年（T-112 で `balanced` の AI で測り直す） | 2026-12-13 | 未着手（(5) は T-108 で済み。(1) は3つのうち2つが済み、swapTeam の perTeam の確認は実行されないので H-013 (1) に回す） |
-| H-013 | T-108 の残り（qa と dev-engine の指摘。差し戻しにしなかったもの）：(1) dev-engine がテストを直す・足す：casting.test の swapTeam の「降板がない年は perTeam のまま」がシード26（発表の前に降板2件）では実行されないので、降板のないシードにする。接戦ボーナスの「後半ほど」の重み `(i+1)/n`、目玉（highlight）、lateGain を外しても落ちないので、それぞれを確かめるテストを足す（同じ得点差で前後を比べるなど）。(2) PM が `docs/api.md` に書き足す：2節に `Dopa.show`（show.js、trouble の後・uta の前。UI は呼ばない）。3.1節に `show` の config（start・end・curveStep・clamp・generationWeights・base・singer・grade・highlight・fatigue・close・rivals・outlook・texts.extras）と `feedTexts.order`・`show`・`winners`。state の内部（`state.order` は歌手 id の配列か null、`state.show` の形。T-109 はスポンサーの条件 genRating に `genTotals[g] ÷ curve.length` を使う）。6節に `showStarted.extras` の形（[{kind, id}]）と `performed` の数え方（closeBonus は組のあとの差に (i+1)/n の重み、guestBoost は窓に重なれば boost、出来の抽選は1組1回、ほかは乱数を引かない）。5節に swap の規則（a<b だけ）と最初の曲順の規則。9.5節の performs は T-108 から数える。(3) PO が決めること（M1 のバランス調整で、ユーザーに確かめる）：発表の見込み（`announce.outlook`）を視聴率の式（expectedAvg）に替えるか。`decidedAtLast` の定義（いまは 53〜61% の年が true）。他局の曲線が毎年同じでよいか。最終評価の S・A の境目（自局約29.9%、他局トップ18.6%）。Q4（審査の得点）は案A（出来から決める）で仮に実装。(4) I3 の懸念：世代のバランスの得が小さい（疲れを0にしても平均+0.53、曲順を逆にしても0.2）。T-112 の sim で `balanced` と `popular` の差を測って判断する | 2026-12-13 | 未着手（(1) は T-109 で済み、qa 合格） |
-| H-014 | T-109 の残り（qa と dev-engine の指摘。差し戻しにしなかったもの）：(1) PM が `docs/api.md` に書き足す：2節に `Dopa.result`（result.js、show の後・uta の前）。3.1節に config（`producer` の targetFollow・targetRiseMax・targetMissRise・rankBorders・missRankCap・legendGrade、`sponsor.missPenaltyRate`。`retireNeedsBest` は「前の年までの最高と同じでもよい」）。state の内部（judged は result のあいだだけ、history は年をまたぐ、ending・finished・cutTimes、lastYear は nextYear で judged から作る）。4節・5節に finish のあとも phase は ending のままで actions が空、result の actions の並び（fired は [toEnding]、それ以外は [nextYear(, retire)]、retire は先頭にしない）。6節に gameOver.bestRating、yearJudged の並びを現在形に、yearStarted.farewell は T-110 まで []。7節に result の細部（spending は負、leftAtEnd、cuts、verdictNote は null がありうる、missStreak は更迭の年に 2 になる＝今年の未達を含む）と ending の rivalWins・cutCount・teamRecord の数え方。8節に mergeBest の規則（4項目それぞれ大きいほう、mode は今回、片方が不正ならもう片方、両方 null なら null）と toBest は ending のときだけ。勇退の条件の式（更迭でない、在任 retireMinYears 年以上、今年の平均が前の年までの最高以上）。(2) テストの穴：見本の save の出力の形（format の値・余分なキー）を見るテストがない（見本のことなので M2 の切りかえのときに見る）。plan.test の randomRun は actions が空になると黙って止まる（ending の後だけ）。(3) PO が決めること（M1 のバランス調整でユーザーに確かめる）：他局の曲線が毎年同じで、最終評価は自局の平均だけで決まってよいか。目標は届いた年だけ上がる（更迭まで平均約3.9年）でよいか。前借りが翌年へ持ち越されうるので上限を置くか。スポンサー s1・s3 の条件がほぼ毎回満たされる（厳しくするか）。勇退は 3.3% の年にしか出ない（D-008 の意図に合うか）。最高記録の項目（rivalWins・legendCount も残す） | 2026-12-13 | 未着手 |
-| H-015 | T-110 の残り（qa と dev-engine の指摘。差し戻しにしなかったもの）：(1) PM が `docs/api.md` に書き足す：2節に `Dopa.growth`（growth.js、result の後・uta の前。nextYear・anchorOf・hintChance）、`Dopa.rng.SEED_SPACE`、`Dopa.singers` の feeOf・stabilityAnchor・fitsReason と makeRelations の4つ目の引数 counts。3.1節に `growth` の roster・drift・farewell・debut・relations.fade、`singer.relations` の nearGenreGap・longCareer、`reasons[].needs` は条件キーの配列（senior・peer・sameGenre・nearGenre・longCareer。空は誰でも）。state の内部 farewellHints・farewells（年をまたぐ）。4節に nextYear の乱数の順（数値の動き→引退→相性の入れかわり→デビュー→相性を足す→ほのめかし。T-109 の「引かない」を直す）。4.2節に上下限で動かないときは履歴も momentum も出さない。6節に引退は本当に起きる（ほのめかしの歌手だけ、最初は3年目）、debuted は yearStarted の後。7節に farewellHint の意味、出場回数は歌った歌手だけ +1。(2) 引退・デビューは履歴に行を出さずイベントだけ（M2 で決める）。(3) PO が決めること（M1 のバランス調整でユーザーに確かめる）：歌手に年齢がない（世代の近さはジャンルで代用）。「今年」ジャンルの歌手がずっと「今年」のまま（デビューは新しいジャンルに寄り、now が約22%）。初出場の割合が5年目以降は約16%で、スポンサー s3 が厳しくなる。最初の引退は3年目。ギャラは毎年 ±10% で引き直す。人気の平均は10年で +1.4（格が上がるため。T-112 で見る）。(4) テストの弱いところ：uta.test「何年も（seed 21）」は乱数の順が変わるとほかの壊し方でも落ちる（合否には関わらない） | 2026-12-13 | 未着手 |
-| H-016 | T-111 の残り（検証の qa の指摘。差し戻しにしなかったもの）：(1) qa が直す：uta-spec の `collect`・`reach` の歩数上限（いま 20000）を通常の1回（平均約200歩）の数十倍（例 3000）に下げ、詰まる種類の壊れ方でゲートが約5分止まらずに数秒で落ちるようにする。(2) テストの時間が長い（単体・通しテストで約115秒、うち uta-play 約45秒）。uta-play の通常の回数を 1000 → 500 にする案（壊し方の検出は回数に頼っていなかった。2000 回は `UTA_PLAY_RUNS=2000`）。(3) テストが読む内部の形：ケチ進行の id `singer:a:b`、config の `producer.targetStart`・`singer.statRange`。M2 の切りかえや config の整理で変わったら直す。(4) PO が決めること（企画書のあいまいな点。バランス調整のときにユーザーに確かめる）：11月20日を「下旬」に数えるか、勇退の「在任が長く」の年数、「大差」の大きさ、各組6組と枠を詰める降板の関係、「出場が決まった」の意味、目標が「少しずつ」上がる幅、ケチ進行の回数の数え方。(5) 気づき：目標に届かなかった年も、すべて他局トップには勝っている（他局の数字が低め。T-112 以降で見る） | 2026-12-13 | 未着手 |
-| H-017 | T-112 の残り（qa と dev-engine の指摘。差し戻しにしなかったもの）：(1) dev-engine がテストを足す：balanced の打診が「届く世代の足りないところを埋める」点（fill）を 1 に替えても落ちない。世代が偏った状況で、足りない世代に強く届く歌手が選ばれることを確かめる。(2) PM が `docs/api.md` 9.5節・3.1節に書き足す：stats の参考の項目（years・yearsMean・firstYearRatingMean・yearSecondsMean・guestInviteRate・leftAtStageMean・heavyPerYear）と `Dopa.sim.policies`、config.sim（yearStepCap・surviveYears・reserve・refuseLimit・balanced の theme・sponsors・offerWeights・teamStrength・orderKey）、定義（survive5Rate は更迭の年を含む在任年数、avgRatingMean は年ごとの平均、richYearRate、cap は歩数の上限と apply の拒否でも）、sim.mjs の出力（policy ごとの表・参考の表・不合格の理由の行・`--workers`・`--n`・`--only`・`--quick`）、2つの AI の表との違い（司会・演出の効き目は額で読む、スポンサーは s1・s3・s4、代役は戻りを入れない、打診の点の式、組の強さ、テーマ heisei）。view に足す案：`plan.hosts[].boost`、`stage.options[]` の効き目の数、`trouble.candidates[].leftAfter`。(3) qa の調べ：I3 の差 −0.26 の大半は予備費を残す分の見送りで、世代のバランスの効果は 0 に近い（D-024 で式を変える）。I4 98.5% は目標が 33.6 で止まり AI の平均が約 33.4 のため（targetStart・targetRiseMax から合わせる）。「5年目に更迭＝在任5年」の解釈はテストで固定。(4) 時間：テスト約143秒、バランス約278秒（gate 全体 約7分）。調整の途中は `--n 1000`（約72秒、判定は同じ）、報告と qa は 4000 人 | 2026-12-13 | 未着手 |
+| H-009 | T-104 の残り（qa と dev-engine の指摘。差し戻しにしなかったもの。PM が `docs/api.md` に書き足す）：(1) 3.1節に T-104 の config キー（`plan`・`sponsor`・`stage`、`money.lineLabels` の sponsor・host・stage、`feedTexts` の plan・sponsor・sponsorNone・stage・stageNone・listSeparator。`closed.plan`・`closed.sponsor` は消えた）。(2) 3.1節に既存の中身（`singer.relations` の maxPerSinger・seniorGap・peerGap・tries、`trouble.lightBuzzDelta`、`singer.fee`・`stability`・`reach` の中の名前）。(3) 4.4節：払える司会が1つもないときは、いちばん安い司会だけ選べる（残りが0を割る）。(4) 7節 `budget.lines`：key が重なってよい（スポンサー2社なら sponsor が2行）、見出しは lineLabels の {name} を埋めた文。(5) 7節 `canPick`：sponsor・stage では「その toggle を受け付けるか」（選んでいるものも true）。(6) 5節か9.5節：`actions(state)[0]` はいちばん先へ進む操作。費用は proceed のときに計上。`state.choices`・`state.draft` は state の内部。(7) H-006 の行の「CLAUDE.md は `--quick` を書いていない」は、いまは当てはまらない。(8) 「若い世代」は仮に10代〜20代（g10・g20）、ドローンが効く「若い歌手」は仮に y20・now（PO の仮決め。企画書 0.3 で書く）。(9) 軽い指摘：apply は余分なキーの付いた操作も受ける | 2026-12-13 | 未着手 （2026-12-13：api.md の分は T-119） |
+| H-010 | T-105 の残り（qa と dev-engine の指摘。差し戻しにしなかったもの）：(1) PM が `docs/api.md` に書き足す：2節に `Dopa.casting`、state の内部として `state.cast`（id・fee・feeKey・team）と `state.offers`（declined・holds・last）。5節に手当て（頼める歌手＝残りの枠なら p=0 で保留もなし、lastResort の文）と holdLimit（1人1年1回）、出演料は承諾のときに計上し履歴の行は打診を閉じるときの1行だけ、そろったあとの actions は proceed だけ。7節に出場済み・断った歌手の行にも refusal があること、`rivalReaction`（文字列）と `outlook`（仮の物差し。T-108 で視聴率の式に替える）、`teams` は人気の高い順。4.3節に発表に入るときの話題性（momentum イベントは出さない）。3.1節に config キー（`offer.refusal`・`hold`・`holdLimit`・`texts`、`announce`、`outlooks`、`feedTexts.offer`・`announce`、`money.lineLabels.singer`。`feedTexts.closed.offer`・`announce` は消えた）。(2) dev-engine がテストを足す：announce に入る前後と swapTeam・proceed で `state.rng` が変わらないこと（qa の壊し方で落ちなかった）。(3) 打診の view に予算を超えた分（`overBy`）を足す案（M2 の UI 用）。(4) 相性に保留中の歌手を入れるか（いまは承諾した歌手だけ。PO がユーザーに確認する）。(5) バランス：おまかせで打診を閉じると約2割の年で演出の前の残りが負になる（T-106 のケチ進行・T-112 で見る） | 2026-12-13 | 未着手（(2) は T-106 で済み、qa 合格） （2026-12-13：(1) は T-119、(3) は M2 の材料、(4) は D-027 で決定＝承諾した歌手だけ） |
+| H-011 | T-106 の残り（qa と dev-engine の指摘。差し戻しにしなかったもの）：(1) PM が `docs/api.md` に書き足す：3.1節に config キー（`news`・`guest`・`cut` の reuseSet・singerOptions・loss・texts、`money.lineLabels` の boom・scandal・guest・guestPenalty・reuseSet・borrow、`feedTexts` の newsBoom・newsScandal・newsScandalFound・guestInvited・guestPassed・guestMissed・cut）。state の内部（happened・news・guestOffer・guest{id, at, length}・reuseSet・borrow・cutting・cuts、`counts.spins.search`）。4.4節・6節にお金が動く時刻（ニュースは proceed、急な話は呼んだとき、cut は削ったとき。sponsorSearched はお金を動かさない）。7節 `budget.lines` の key（boom・reuseSet・borrow は＋、scandal は合計の−、guest は使ったお金。違約金も key guest）。6節で guest の detail は null。5節・7節に cut の id の形（host、singer:<id>:<id>、stage:<id>、guest、reuseSet、borrow）と並びの点・同点の決まり、phase ごとの actions[0]（news は proceed、guest は passGuest、cut は点が最小の削り方）。(2) M2 の UI 用の案：`cut.options[]` に lossScore と leftAfter、guest は払えるときだけ開く前提の一文。(3) dev-engine がテストを強くする：events.test.mjs の「乱数の順」にシードごとの `state.rng` の固定値を足す（確率に関係なく毎日引く壊し方を落とせない）。cut のループに上限を付ける（残りが負で proceed が出る壊し方で止まらず落ちるように）。(4) 不祥事を閉じて0を割ると同じ日に news → cut と画面が2つ続く（違反ではない。M2 の UI で見せ方を決める）。(5) T-109 への申し送り：`state.borrow` は startYear で0に戻るので、nextYear の前に budgetPenalty へ移す。結果の「ケチ進行の記録」は `state.cuts` から作る。(6) バランス：おまかせで約2割の年が cut、borrow は予算を小さくしないとほぼ出ない（T-112 で見る） | 2026-12-13 | 未着手（(3) は T-107 で済み、qa 合格） （2026-12-13：(1) は T-119、(2)(4) は M2 の材料） |
+| H-012 | T-107 の残り（qa と dev-engine の指摘。差し戻しにしなかったもの）：(1) dev-engine がテストを足す：12月30日（本番の前日）にも重いトラブルが開くこと（期間の終わりを1日早めた壊し方が通った。D-013）。C6・C7 で最初の cut の actions が proceed だけならすぐ落とす検査（いまは遅いだけで止まる）。casting.test の swapTeam に、降板がない年は組の数が perTeam のまま、の確認を戻す。(2) PM が `docs/api.md` に書き足す：2節に `Dopa.trouble`（trouble.js、casting の後・uta の前）と `Dopa.money.withoutLine`、`casting.available` は今年降板した歌手を除く。3.1節に config（`trouble.light.prob`、`trouble.heavy` の base・stability・buzz・min・max・dayCap・maxPerYear、`trouble.substitute` の candidates・fee、`trouble.refundDropped`（D-023）、`trouble.texts`）。state の内部（trouble・dropouts（年ごと）・dropoutYears（年をまたぐ）・happened.heavy）。4.3節に抽選の順（急な話の後に軽いトラブル→重いトラブル、起きたらその日は終わり、日の確率は risk の合計を dayCap で頭打ち、打診を閉じた翌日〜12月30日、shrink・substitute は乱数を引かない）。5節に代役の候補の除外と並び、actions[0] は shrink、候補なしなら shrink だけ。4.4節・6節に出演料の戻り（eventClosed.delta ＝ 戻り − 代役のギャラ）。履歴の kind `trouble`。7節で `budget.lines` の singer の行が降板で外れ代役で加わる。9.5節で `yearRow.dropout` は `state.dropoutYears` から決める。(3) 週刊誌の報道で話題性が動いたときに momentum イベントを出すか（いまは履歴だけ。PM が決める）。(4) M2 の UI 用の案：trouble の見本に候補0人（nosub）、view の trouble に代役のギャラのあとの残り、詰めたあとの組の数。(5) T-108 への申し送り：`state.order` の形を決めたら `dropFromOrder`（配列、要素は id か singerId を持つオブジェクトを仮定）を合わせ、曲順のあとの降板のテストを本物の曲順で足し直す。`applyCut` で歌手を替えるときも曲順があれば `dropFromOrder` を呼ぶ。枠が消えたときの時刻の割り直しとトリ・大トリの取り方（最少10組）を決める。(6) バランス：降板のある年は約29%（I1 の目標 20〜40%）、重いトラブルは平均0.33回/年（T-112 で `balanced` の AI で測り直す） | 2026-12-13 | 未着手（(5) は T-108 で済み。(1) は3つのうち2つが済み、swapTeam の perTeam の確認は実行されないので H-013 (1) に回す） （2026-12-13：(2)(3) は T-119、(4) は M2 の材料） |
+| H-013 | T-108 の残り（qa と dev-engine の指摘。差し戻しにしなかったもの）：(1) dev-engine がテストを直す・足す：casting.test の swapTeam の「降板がない年は perTeam のまま」がシード26（発表の前に降板2件）では実行されないので、降板のないシードにする。接戦ボーナスの「後半ほど」の重み `(i+1)/n`、目玉（highlight）、lateGain を外しても落ちないので、それぞれを確かめるテストを足す（同じ得点差で前後を比べるなど）。(2) PM が `docs/api.md` に書き足す：2節に `Dopa.show`（show.js、trouble の後・uta の前。UI は呼ばない）。3.1節に `show` の config（start・end・curveStep・clamp・generationWeights・base・singer・grade・highlight・fatigue・close・rivals・outlook・texts.extras）と `feedTexts.order`・`show`・`winners`。state の内部（`state.order` は歌手 id の配列か null、`state.show` の形。T-109 はスポンサーの条件 genRating に `genTotals[g] ÷ curve.length` を使う）。6節に `showStarted.extras` の形（[{kind, id}]）と `performed` の数え方（closeBonus は組のあとの差に (i+1)/n の重み、guestBoost は窓に重なれば boost、出来の抽選は1組1回、ほかは乱数を引かない）。5節に swap の規則（a<b だけ）と最初の曲順の規則。9.5節の performs は T-108 から数える。(3) PO が決めること（M1 のバランス調整で、ユーザーに確かめる）：発表の見込み（`announce.outlook`）を視聴率の式（expectedAvg）に替えるか。`decidedAtLast` の定義（いまは 53〜61% の年が true）。他局の曲線が毎年同じでよいか。最終評価の S・A の境目（自局約29.9%、他局トップ18.6%）。Q4（審査の得点）は案A（出来から決める）で仮に実装。(4) I3 の懸念：世代のバランスの得が小さい（疲れを0にしても平均+0.53、曲順を逆にしても0.2）。T-112 の sim で `balanced` と `popular` の差を測って判断する | 2026-12-13 | 未着手（(1) は T-109 で済み、qa 合格） （2026-12-13：(2) は T-119。(3) の「他局の曲線が毎年同じでよいか」は D-026 で決定（T-117）、(4) は D-024 で決定（T-117）） |
+| H-014 | T-109 の残り（qa と dev-engine の指摘。差し戻しにしなかったもの）：(1) PM が `docs/api.md` に書き足す：2節に `Dopa.result`（result.js、show の後・uta の前）。3.1節に config（`producer` の targetFollow・targetRiseMax・targetMissRise・rankBorders・missRankCap・legendGrade、`sponsor.missPenaltyRate`。`retireNeedsBest` は「前の年までの最高と同じでもよい」）。state の内部（judged は result のあいだだけ、history は年をまたぐ、ending・finished・cutTimes、lastYear は nextYear で judged から作る）。4節・5節に finish のあとも phase は ending のままで actions が空、result の actions の並び（fired は [toEnding]、それ以外は [nextYear(, retire)]、retire は先頭にしない）。6節に gameOver.bestRating、yearJudged の並びを現在形に、yearStarted.farewell は T-110 まで []。7節に result の細部（spending は負、leftAtEnd、cuts、verdictNote は null がありうる、missStreak は更迭の年に 2 になる＝今年の未達を含む）と ending の rivalWins・cutCount・teamRecord の数え方。8節に mergeBest の規則（4項目それぞれ大きいほう、mode は今回、片方が不正ならもう片方、両方 null なら null）と toBest は ending のときだけ。勇退の条件の式（更迭でない、在任 retireMinYears 年以上、今年の平均が前の年までの最高以上）。(2) テストの穴：見本の save の出力の形（format の値・余分なキー）を見るテストがない（見本のことなので M2 の切りかえのときに見る）。plan.test の randomRun は actions が空になると黙って止まる（ending の後だけ）。(3) PO が決めること（M1 のバランス調整でユーザーに確かめる）：他局の曲線が毎年同じで、最終評価は自局の平均だけで決まってよいか。目標は届いた年だけ上がる（更迭まで平均約3.9年）でよいか。前借りが翌年へ持ち越されうるので上限を置くか。スポンサー s1・s3 の条件がほぼ毎回満たされる（厳しくするか）。勇退は 3.3% の年にしか出ない（D-008 の意図に合うか）。最高記録の項目（rivalWins・legendCount も残す） | 2026-12-13 | 未着手 （2026-12-13：(1) は T-119。(3) の「他局の曲線が毎年同じ」は D-026 で決定（T-117）、ほかは M1 の調整のあとで PO がユーザーに確かめる） |
+| H-015 | T-110 の残り（qa と dev-engine の指摘。差し戻しにしなかったもの）：(1) PM が `docs/api.md` に書き足す：2節に `Dopa.growth`（growth.js、result の後・uta の前。nextYear・anchorOf・hintChance）、`Dopa.rng.SEED_SPACE`、`Dopa.singers` の feeOf・stabilityAnchor・fitsReason と makeRelations の4つ目の引数 counts。3.1節に `growth` の roster・drift・farewell・debut・relations.fade、`singer.relations` の nearGenreGap・longCareer、`reasons[].needs` は条件キーの配列（senior・peer・sameGenre・nearGenre・longCareer。空は誰でも）。state の内部 farewellHints・farewells（年をまたぐ）。4節に nextYear の乱数の順（数値の動き→引退→相性の入れかわり→デビュー→相性を足す→ほのめかし。T-109 の「引かない」を直す）。4.2節に上下限で動かないときは履歴も momentum も出さない。6節に引退は本当に起きる（ほのめかしの歌手だけ、最初は3年目）、debuted は yearStarted の後。7節に farewellHint の意味、出場回数は歌った歌手だけ +1。(2) 引退・デビューは履歴に行を出さずイベントだけ（M2 で決める）。(3) PO が決めること（M1 のバランス調整でユーザーに確かめる）：歌手に年齢がない（世代の近さはジャンルで代用）。「今年」ジャンルの歌手がずっと「今年」のまま（デビューは新しいジャンルに寄り、now が約22%）。初出場の割合が5年目以降は約16%で、スポンサー s3 が厳しくなる。最初の引退は3年目。ギャラは毎年 ±10% で引き直す。人気の平均は10年で +1.4（格が上がるため。T-112 で見る）。(4) テストの弱いところ：uta.test「何年も（seed 21）」は乱数の順が変わるとほかの壊し方でも落ちる（合否には関わらない） | 2026-12-13 | 未着手 （2026-12-13：(1) は T-119、(2) は M2 の材料） |
+| H-016 | T-111 の残り（検証の qa の指摘。差し戻しにしなかったもの）：(1) qa が直す：uta-spec の `collect`・`reach` の歩数上限（いま 20000）を通常の1回（平均約200歩）の数十倍（例 3000）に下げ、詰まる種類の壊れ方でゲートが約5分止まらずに数秒で落ちるようにする。(2) テストの時間が長い（単体・通しテストで約115秒、うち uta-play 約45秒）。uta-play の通常の回数を 1000 → 500 にする案（壊し方の検出は回数に頼っていなかった。2000 回は `UTA_PLAY_RUNS=2000`）。(3) テストが読む内部の形：ケチ進行の id `singer:a:b`、config の `producer.targetStart`・`singer.statRange`。M2 の切りかえや config の整理で変わったら直す。(4) PO が決めること（企画書のあいまいな点。バランス調整のときにユーザーに確かめる）：11月20日を「下旬」に数えるか、勇退の「在任が長く」の年数、「大差」の大きさ、各組6組と枠を詰める降板の関係、「出場が決まった」の意味、目標が「少しずつ」上がる幅、ケチ進行の回数の数え方。(5) 気づき：目標に届かなかった年も、すべて他局トップには勝っている（他局の数字が低め。T-112 以降で見る） | 2026-12-13 | 未着手 （2026-12-13：(1)(2) は T-118（(2) の回数は P-10 の決定しだい）。(5) は D-026（T-117）） |
+| H-017 | T-112 の残り（qa と dev-engine の指摘。差し戻しにしなかったもの）：(1) dev-engine がテストを足す：balanced の打診が「届く世代の足りないところを埋める」点（fill）を 1 に替えても落ちない。世代が偏った状況で、足りない世代に強く届く歌手が選ばれることを確かめる。(2) PM が `docs/api.md` 9.5節・3.1節に書き足す：stats の参考の項目（years・yearsMean・firstYearRatingMean・yearSecondsMean・guestInviteRate・leftAtStageMean・heavyPerYear）と `Dopa.sim.policies`、config.sim（yearStepCap・surviveYears・reserve・refuseLimit・balanced の theme・sponsors・offerWeights・teamStrength・orderKey）、定義（survive5Rate は更迭の年を含む在任年数、avgRatingMean は年ごとの平均、richYearRate、cap は歩数の上限と apply の拒否でも）、sim.mjs の出力（policy ごとの表・参考の表・不合格の理由の行・`--workers`・`--n`・`--only`・`--quick`）、2つの AI の表との違い（司会・演出の効き目は額で読む、スポンサーは s1・s3・s4、代役は戻りを入れない、打診の点の式、組の強さ、テーマ heisei）。view に足す案：`plan.hosts[].boost`、`stage.options[]` の効き目の数、`trouble.candidates[].leftAfter`。(3) qa の調べ：I3 の差 −0.26 の大半は予備費を残す分の見送りで、世代のバランスの効果は 0 に近い（D-024 で式を変える）。I4 98.5% は目標が 33.6 で止まり AI の平均が約 33.4 のため（targetStart・targetRiseMax から合わせる）。「5年目に更迭＝在任5年」の解釈はテストで固定。(4) 時間：テスト約143秒、バランス約278秒（gate 全体 約7分）。調整の途中は `--n 1000`（約72秒、判定は同じ）、報告と qa は 4000 人 | 2026-12-13 | 未着手 （2026-12-13：(1) は T-117、(2) は T-119、(3) は D-024（T-117）、(4) は T-113〜T-115 の完了条件5） |

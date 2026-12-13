@@ -490,6 +490,7 @@ Dopa.sim.stats(rows) -> { n, dropoutYearRate, decidedAtLastRate, avgRatingMean, 
                           cutYearRate, richYearRate, borrowYearRate, metRate, rivalWinRate, rankDist,
                           boomYearRate, scandalYearRate, guestYearRate, declineRate }
 //   dropoutYearRate → I1、decidedAtLastRate → I2、avgRatingMean（policy 2つの差）→ I3、survive5Rate → I4、yearSecondsMax → I5
+//   T-117 から（D-025）：cutYearRate → I6、richYearRate → I7（どちらも balanced の行。不変条件になる）。borrowYearRate は参考のまま（目安 5% 以下）
 ```
 
 どの policy の行で測るか（暫定。M1 で変えるときは dev-engine が報告に書き、PM がここを直す）：
@@ -498,9 +499,19 @@ Dopa.sim.stats(rows) -> { n, dropoutYearRate, decidedAtLastRate, avgRatingMean, 
 | --- | --- | --- |
 | I1 | `balanced` の行の `dropoutYearRate` | 降板は安定度と勢いで決まり、組み方で大きくは変わらない。ふつうに遊ぶ人に近い `balanced` を正にする |
 | I2 | `balanced` の行の `decidedAtLastRate` | 企画書が「世代のバランスを取って組む AI」と名指ししている |
-| I3 | `balanced` と `popular` の行の `avgRatingMean` の差 | 企画書のとおり（`balanced` が高い）。差の大きさは M1 で dev-engine が案を出し、PO が決める |
+| I3 | `balanced` と `popular` の行の `avgRatingMean` の差 | 企画書のとおり（`balanced` が高い）。差の大きさは M1 で dev-engine が案を出し、PO が決める。→ **D-024** で決定：差（balanced − popular）が 1.0 ポイント以上（`tools/sim.mjs` の境目は T-117 から） |
 | I4 | `balanced` の行の `survive5Rate` | 目標の 30〜50% は、うまく組む人が続投できる割合として読む |
 | I5 | `balanced` と `popular` の両方の行の `yearSecondsMax` の大きいほう | どちらで遊んでも5分以内でなければならない（上限の条件なので、悪いほうで測る） |
+| I6 | `balanced` の行の `cutYearRate`（その年にケチ進行が起きた年の割合） | D-025（予算は「ほどほど」）。10〜30%。T-117 から。ふつうに遊ぶ人に近い `balanced` を正にする（`popular` は予算を見ないので、ケチ進行がいつも多い） |
+| I7 | `balanced` の行の `richYearRate`（演出の発注を開いたときの残り `leftAtStage` が、演出を全部買える額＝`config.stage.options` の代金の合計以上だった年の割合） | D-025。20〜40%。T-117 から |
+
+前借り（`borrowYearRate`。ケチ進行の `borrow` を使った年の割合）は不変条件にせず、参考の目安 5% 以下として表の下に出す（D-025）。
+
+**視聴率の式の変更（D-024・D-026。T-117。2026-12-13 に PM が足した）**：イベントと view の形は変えない（値が変わるだけ）。
+
+- 世代の取りこぼし（D-024、企画書4節）：本番に出る出場者（降板した歌手は除き、代役は入れる）が届かない世代が多いほど、自局の視聴率に1以下の係数を掛ける。他局にはかけない。乱数を引かない。届かないの決め方・係数の式・config のキーは dev-engine が決め、PM が T-119 で 3.1節に足す
+- 年ごとの他局（D-026、企画書4節）：他局は全体に強くし、裏番組の強さを年ごとに変える。**年 Y の他局の数字（`performed.curve` の `r1`〜`r3`、`showEnded.rivalAvg`、`result.rivals`・`rivalTop`）は、そのプレイの `seed` と年 Y だけで決まり**、プレイヤーの操作・出場者・曲順・出来で変わらない。本筋の乱数（`state.rng`）を引かない（乱数の引く順を変えない）。作り方と config のキーは dev-engine が決め、PM が T-119 で足す
+- `Dopa.sim.stats` の参考に、他局の年ごとのばらつきが分かる値を足す（名前は T-117 で dev-engine が決める）
 
 ### 2つの AI の決め方（暫定。dev-engine が作りながら変えてよい。変えたら報告に書き、PM がここを直す）
 
