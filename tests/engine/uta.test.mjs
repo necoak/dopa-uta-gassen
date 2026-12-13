@@ -205,9 +205,10 @@ test('1年：仮の素通りは proceed で閉じ（eventClosed → fed）、yea
 
 // T-117（D-024）で視聴率に世代の取りこぼしの係数が掛かり、シード 21 は actions の先頭（おまかせの打診）で進めると2年目で更迭になる。
 // 3年目まで続投するシード 24 に替えた（見ていること＝毎年同じ順で開くことは同じ）
+// T-113（調整1。H-019 の (4)）で予算・目標・他局の値を動かし、シード 24 は2年目の終わりに更迭になる。3年目まで続投するシード 27 に替えた
 test('何年も：毎年、8つの予定のイベントが同じ順で開く（3年）', () => {
   const perYear = {};
-  run(U.create({ seed: 24 }), {
+  run(U.create({ seed: 27 }), {
     untilYear: 3,
     onStep: (before, a, r) => {
       for (const e of r.events) if (isScheduled(e)) (perYear[before.year] = perYear[before.year] || []).push(e.key);
@@ -216,8 +217,10 @@ test('何年も：毎年、8つの予定のイベントが同じ順で開く（3
   for (const y of [1, 2, 3]) assert.deepEqual(perYear[y], EVENT_ORDER, `${y}年目`);
 });
 
+// T-113（調整1。H-019 の (4)）で値を動かし（乱数の使われ方が変わり）、シード 13 は1年目の月ごとの期間に急な話が来て止まる
+// （月ごとの歩みが1つ増える）。月ごとの期間に勝手に起きるもので止まらないシード 14 に替えた（見ていること＝歩みの区切りと数は同じ）
 test('歩み：月ごとは4月〜出場歌手の発表の日、週ごとは発表の翌日〜12月24日、日ごとは12月25日〜31日。月ごとの1歩は月をまたがない', () => {
-  const { all, end } = playYear(13);
+  const { all, end } = playYear(14);
   const count = { month: 0, week: 0, day: 0 };
   for (const step of all) {
     const adv = step.events.find((e) => e.type === 'advanced');
@@ -250,7 +253,7 @@ test('歩み：月ごとは4月〜出場歌手の発表の日、週ごとは発�
   assert.equal(count.month, monthsTouched + eventsMidMonth, '月ごとの歩みの数');
   assert.equal(count.day, LAST - DEC24, '日ごとの歩みの数（12月25日〜31日）');
   assert.equal(count.week, Math.ceil((DEC24 - ANNOUNCE) / 7), '週ごとの歩みの数');
-  assert.deepEqual(plain(end.counts), plain(U.create({ seed: 13 }).counts), '次の年で数は0に戻る');
+  assert.deepEqual(plain(end.counts), plain(U.create({ seed: 14 }).counts), '次の年で数は0に戻る');
 });
 
 // ---------------------------------------------------------------------------

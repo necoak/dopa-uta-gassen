@@ -334,6 +334,9 @@ test('勇退：在任 retireMinYears 年以上で、在任中の最高視聴率�
   assert.equal(E.view(r.state).ending.years, Y);
 });
 
+// T-113（調整1。H-019 の (4)）で予算などを動かし、平均視聴率が下がった（このシードの年の平均 約25%）。目標を 28 で頭打ちにしても多くのシードが
+// 早く更迭になり、10シードで 41年、retire が出る年は 0 になった（seen > 0 が満たせない）。長く続ける足場の目標の頭打ちを 28 → 25 に下げた
+// （10シードで 114年、retire が出る年は 8。判定の中身＝retire が出る年の条件は同じ）
 test('勇退：何年も回して、retire が出るのは「在任 retireMinYears 年以上・更迭でない・在任中の最高視聴率」の年とちょうど同じ', () => {
   const E = QUIET.uta;
   let seen = 0;
@@ -343,7 +346,7 @@ test('勇退：何年も回して、retire が出るのは「在任 retireMinYea
     for (let y = 0; y < 14; y += 1) {
       const done = toShowDone(E, s);
       const prevBest = Math.max(-Infinity, ...done.history.map((h) => h.avgRating));
-      const r = proceedShow(E, patched(done, (x) => (x.target = Math.min(x.target, 28)))); // 長く続くように目標を下げる
+      const r = proceedShow(E, patched(done, (x) => (x.target = Math.min(x.target, 25)))); // 長く続くように目標を下げる
       const e = r.events[2];
       const want = e.verdict !== 'fired' && done.year >= P.retireMinYears && (!P.retireNeedsBest || e.avgRating >= prevBest);
       const acts = plain(E.actions(r.state));
@@ -643,8 +646,28 @@ test('mergeBest：在任年数と最高視聴率を、それぞれ大きいほ�
 const RNG_AT_43A2F5F = { 7: { rng: 845473462, avg: 30.8 }, 8: { rng: 149696596, avg: 29.9 }, 9: { rng: 2045203607, avg: 31.1 } };
 
 // T-117（D-024）から、自局の視聴率に世代の取りこぼしの係数（0〜1）が掛かる。乱数の順（state.rng）は今の config のエンジンで同じことを見る。
-// 平均視聴率は、取りこぼしの強さを 0 にしたエンジン（T-112 までの式）で T-108 と同じこと、今の config では（その値 × 係数）以下であることを見る
+// 平均視聴率は、取りこぼしの強さを 0 にしたエンジン（T-112 までの式）に T-108 のころの値を入れて T-108 と同じこと、
+// 今の config では、今の値で強さ 0 にしたエンジンの平均 × 係数以下であることを見る。
+// T-113（調整1。H-019 の (4)）で予算会議の額などを動かしたので、強さ 0 のエンジンに T-108 のころの値（T-113 で動かす前）を戻す。
+// 予算の額（シード 8 は買えるものが変わる）と重いトラブルの起きやすさ（シード 9 は降板が変わる）が平均を動かす。
+// 勝手に起きるもののお金・確率と急な話の出演料は、このシードの1年目の平均を動かさないが、T-108 のころの値にそろえておく
+// （乱数を引く回数は確率によらないので、state.rng はどの値でも同じ）
+function t108Values(c) {
+  c.budgetMeeting.amounts = [6, 7, 8, 9, 10];
+  c.budgetMeeting.jackpotFrom = 10;
+  c.sponsor.options.find((o) => o.id === 's5').add = 2;
+  c.news.boom.prob = 0.003;
+  c.news.scandal.prob = 0.002;
+  c.news.search.prob = 0.55;
+  c.guest.options.find((o) => o.id === 'slugger').cost = 2.5;
+  c.trouble.heavy.base = 0.0003;
+}
 const NO_SHORTFALL = engineWith((c) => {
+  c.show.shortfall.strength = 0;
+  t108Values(c);
+});
+// 今の値のまま、取りこぼしの強さだけを 0 にしたエンジン（今の config で顔ぶれ・曲順・出来が同じときの、係数を掛ける前の平均）
+const NO_SHORTFALL_NOW = engineWith((c) => {
   c.show.shortfall.strength = 0;
 });
 
@@ -661,9 +684,15 @@ test('乱数の順：1年目の result までは T-108（43a2f5f）と同じ。�
     assert.equal(s0.phase, 'result');
     assert.equal(s0.rng, want.rng, `seed ${seed}（強さ 0）`);
     assert.equal(s0.judged.avgRating, want.avg, `seed ${seed}（強さ 0）`);
-    // 今の config では、係数の分だけ低いか同じ（顔ぶれ・曲順・出来は同じ）
+    // 今の config では、今の値で強さ 0 にしたエンジンより係数の分だけ低いか同じ（顔ぶれ・曲順・出来は同じ）
+    const En = NO_SHORTFALL_NOW.uta;
+    let sn = En.create({ seed: Number(seed) });
+    for (let i = 0; i < 6000 && sn.phase !== 'result'; i += 1) sn = En.apply(sn, En.actions(sn)[0]).state;
+    assert.equal(sn.phase, 'result');
+    assert.equal(sn.rng, want.rng, `seed ${seed}（今の値で強さ 0）`);
+    const base = sn.judged.avgRating;
     const f = Dopa.show.shortfallFactor(s);
-    assert.ok(s.judged.avgRating <= want.avg + 1e-9 && Math.abs(s.judged.avgRating - want.avg * f) <= 0.15, `seed ${seed}：${s.judged.avgRating} と ${want.avg} × ${f}`);
+    assert.ok(s.judged.avgRating <= base + 1e-9 && Math.abs(s.judged.avgRating - base * f) <= 0.15, `seed ${seed}：${s.judged.avgRating} と ${base} × ${f}`);
   }
 });
 
