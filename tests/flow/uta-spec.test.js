@@ -918,7 +918,6 @@ test('D-015 本番：自動で進む。perform を繰り返すだけで1組ず�
 test('6節 評価：目標視聴率に届いたか（met）と他局のいちばん高い番組との差（rivalDiff）の両方で見る。目標に届かない年の最終評価は、他局に大差をつけても C 以下', () => {
   let missYears = 0;
   let missBeatRival = 0;
-  let bigMiss = 0;
   const metYears = [];
   for (const run of getNormalRuns()) {
     for (const Y of run.years) {
@@ -936,12 +935,32 @@ test('6節 評価：目標視聴率に届いたか（met）と他局のいちば
         missYears += 1;
         assert.ok(rankIdx(r.rank) <= rankIdx('C'), `seed ${run.seed}・${Y.year}年目：目標に届かないのに最終評価 ${r.rank}（他局との差 ${r.rivalDiff}）`);
         if (r.rivalDiff > 0) missBeatRival += 1;
-        if (r.rivalDiff >= 10) bigMiss += 1;
       } else metYears.push({ rank: r.rank, diff: r.rivalDiff });
     }
   }
   assert.ok(missYears >= 200 && missBeatRival >= 100, `届かなかった年 ${missYears}、そのうち他局には勝った年 ${missBeatRival}`);
-  assert.ok(bigMiss >= 5, `届かなかったのに他局に10ポイント以上の差をつけた年 ${bigMiss}`);
+  // 「他局に大差（10 ポイント以上）をつけたのに目標に届かない」年は、他局が強い通常の config ではふつうの遊びでほぼ起きない（D-026）。
+  // なので、その場面を足場で決まった形に作る：別に読み込んだ config で、他局の強さの底上げ（show.rivalYear.lift）を 0 にし、1年目の目標を高くする
+  // （確実に届かず、更迭の2年目まで続く）。そこで「届かず・大差」の年が十分にあることを確かめたうえで、その年の最終評価が C 以下かを見る。
+  const { Dopa: LD, E: LE } = D.load();
+  LD.config.show.rivalYear.lift = 0;
+  LD.config.producer.targetStart = 40;
+  let bigMiss = 0;
+  let scenarioYears = 0;
+  for (const run of collect(Array.from({ length: 40 }, (_, i) => 31000 + i), { engine: LE })) {
+    for (const Y of run.years) {
+      const r = Y.result;
+      if (!r) continue;
+      scenarioYears += 1;
+      assert.equal(r.met, false, `足場：目標 ${r.target} に平均 ${r.avgRating} で届いてしまった（目標を上げる足場が効いていない）`);
+      if (r.rivalDiff >= 10) {
+        bigMiss += 1;
+        assert.ok(rankIdx(r.rank) <= rankIdx('C'), `seed ${run.seed}・${Y.year}年目：目標に届かないのに、他局に ${r.rivalDiff} ポイントの大差で最終評価 ${r.rank}`);
+      }
+    }
+  }
+  assert.ok(scenarioYears >= 60, `足場の年 ${scenarioYears}`);
+  assert.ok(bigMiss >= 20, `届かなかったのに他局に10ポイント以上の差をつけた年 ${bigMiss}（足場の年 ${scenarioYears}）`);
   // 届いた年は、他局との差が大きいほど評価が高い（差が大きいのに評価が低くならない）
   assert.ok(metYears.length >= 100);
   for (let i = 0; i < metYears.length; i += 1) {
@@ -1124,7 +1143,7 @@ test('3節 歌手は年をまたいで育つ：出場した歌手は出場回数
   let tierUp = 0;
   for (let seed = 1; seed <= 25; seed += 1) {
     const { Dopa: LD, E: LE } = D.load();
-    LD.config.producer.targetStart = 18; // 更迭されずに何年も続ける足場
+    LD.config.producer.targetStart = 10; // 更迭されずに何年も続ける足場（T-117：他局が強くなり、世代の取りこぼしの係数もかかるので、目標を十分に低くする）
     let s = LE.create({ seed });
     const names0 = new Set(LE.view(s).singers.map((x) => x.name));
     for (let year = 1; year <= 8; year += 1) {
