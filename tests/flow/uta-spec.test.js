@@ -961,14 +961,28 @@ test('6節 評価：目標視聴率に届いたか（met）と他局のいちば
   }
   assert.ok(scenarioYears >= 60, `足場の年 ${scenarioYears}`);
   assert.ok(bigMiss >= 20, `届かなかったのに他局に10ポイント以上の差をつけた年 ${bigMiss}（足場の年 ${scenarioYears}）`);
-  // 届いた年は、他局との差が大きいほど評価が高い（差が大きいのに評価が低くならない）
-  assert.ok(metYears.length >= 100);
-  for (let i = 0; i < metYears.length; i += 1) {
-    for (let j = 0; j < metYears.length; j += 1) {
-      if (metYears[i].diff > metYears[j].diff) assert.ok(rankIdx(metYears[i].rank) >= rankIdx(metYears[j].rank), `差 ${metYears[i].diff}（${metYears[i].rank}）が 差 ${metYears[j].diff}（${metYears[j].rank}）より低い評価`);
+  // 届いた年は、他局との差が大きいほど評価が高い（差が大きいのに評価が低くならない）。
+  // 通常の config のふつうの（ランダムな）遊びでは、届いた年が少ない（D-024 の取りこぼしの係数と強い他局で、届きにくい）。
+  // 年数の足場として、長く続けた通しプレイ（getLongRuns：1年目の目標だけを低くした別の config。境目 rankBorders と、届かない年の上限 missRankCap は通常のまま）の
+  // 届いた年を使う。足場だけで 100 年以上そろうことを確かめ（数は下げない）、足場だけでも、通常の通しプレイの届いた年と合わせても、単調性と「分かれる」を見る。
+  const checkMet = (list, label) => {
+    assert.ok(list.length >= 100, `${label}：届いた年 ${list.length}`);
+    for (let i = 0; i < list.length; i += 1) {
+      for (let j = 0; j < list.length; j += 1) {
+        if (list[i].diff > list[j].diff) assert.ok(rankIdx(list[i].rank) >= rankIdx(list[j].rank), `${label}：差 ${list[i].diff}（${list[i].rank}）が 差 ${list[j].diff}（${list[j].rank}）より低い評価`);
+      }
+    }
+    assert.ok(new Set(list.map((x) => x.rank)).size >= 3, `${label}：届いた年は評価が分かれる`);
+  };
+  const scaffoldMet = [];
+  for (const run of getLongRuns()) {
+    for (const Y of run.years) {
+      const r = Y.result;
+      if (r && r.met) scaffoldMet.push({ rank: r.rank, diff: r.rivalDiff });
     }
   }
-  assert.ok(new Set(metYears.map((x) => x.rank)).size >= 3, '届いた年は評価が分かれる');
+  checkMet(scaffoldMet, '足場（目標を低くした通しプレイ）');
+  checkMet(metYears.concat(scaffoldMet), '通常の通しプレイ＋足場');
 });
 
 test('6節 続投・更迭：目標を2年続けて下回ると更迭（ゲームが終わる）。1年だけなら続けられ、届けばその数え直し', () => {
