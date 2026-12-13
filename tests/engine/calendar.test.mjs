@@ -180,11 +180,13 @@ test('勢い・人気の上下：動くのは config の field だけで、幅�
 });
 
 test('勢い・人気の上下：1日に流れる割合は config の確率に近い', () => {
-  const singers = structuredClone(Dopa.singers.fromSeed(3).singers);
+  // H-008 (1) で、上限・下限で止まった日は流さなくなった。同じ配列を 20000 日動かし続けると話題性が上限に張りついて
+  // 止まる日が増えるので、毎日生成したときの数値から始める（見ているのは「その日に何か流れるか」の確率）
+  const fresh = Dopa.singers.fromSeed(3).singers;
   const rng = Dopa.rng.create(1234);
   const n = 20000;
   let hit = 0;
-  for (let i = 0; i < n; i += 1) if (C.rollAmbient(rng, singers, 50).item) hit += 1;
+  for (let i = 0; i < n; i += 1) if (C.rollAmbient(rng, structuredClone(fresh), 50).item) hit += 1;
   assert.ok(Math.abs(hit / n - config.ambient.prob) < 0.015, `${hit / n}`);
 });
 
@@ -256,4 +258,43 @@ test('予算の式：予算会議の前は合計も使ったお金も0、決ま�
   const feed = [C.feedItem(2, 'money', 'a', 8), C.feedItem(40, 'event', 'b'), C.feedItem(41, 'money', 'c', -0.7), C.feedItem(42, 'world', 'd')];
   assert.equal(M.view(m3, feed).lastDelta, -0.7, 'いちばん新しい、予算が動いた行');
   assert.deepEqual(plain(M.view(m3, feed).lines.map((x) => [x.key, x.value])), [['meeting', 8], ['s1', 1.2], ['host', -0.7], ['cast', -3.1]]);
+});
+
+test('H-008 (1)：勢い・人気が上限・下限で止まって動かないときは、履歴の行も momentum も出さない（乱数は動いたときと同じだけ引く）', () => {
+  const roster = Dopa.singers.fromSeed(5);
+  const hit = config.momentumKinds.find((k) => k.delta[0] > 0 && k.field === 'buzz');
+  const slump = config.momentumKinds.find((k) => k.delta[1] < 0 && k.field === 'buzz');
+  const max = config.singer.statRange.buzz[1];
+  const min = config.singer.statRange.buzz[0];
+  let stuck = 0;
+  let moved = 0;
+  for (let seed = 1; seed <= 4000; seed += 1) {
+    // みんなを上限（または下限）に寄せて回すと、上がる種類（下がる種類）は必ず止まる
+    const singers = structuredClone(roster.singers).map((s, i) => Object.assign(s, { buzz: i % 2 ? max : min }));
+    const before = structuredClone(singers);
+    const rng = Dopa.rng.create(seed);
+    const r = C.rollAmbient(rng, singers, 100);
+    // 同じシードで、端に寄せていない歌手で回したときと、引いた乱数の数（あとの rng）が同じ
+    const free = structuredClone(roster.singers).map((s) => Object.assign(s, { buzz: 50 }));
+    const rng2 = Dopa.rng.create(seed);
+    const r2 = C.rollAmbient(rng2, free, 100);
+    assert.equal(rng.save(), rng2.save(), `seed ${seed}：乱数の数`);
+    if (r2.momentum && r2.momentum.field === 'buzz') {
+      const s = before.find((x) => x.id === r2.momentum.singerId);
+      const k = config.momentumKinds.find((x) => x.key === r2.momentum.kind);
+      const blocked = (k.delta[0] > 0 && s.buzz === max) || (k.delta[1] < 0 && s.buzz === min);
+      if (blocked) {
+        stuck += 1;
+        assert.equal(r.item, null, `seed ${seed}：止まったら履歴の行なし`);
+        assert.equal(r.momentum, null, `seed ${seed}：止まったら momentum なし`);
+        assert.deepEqual(singers, before);
+      } else {
+        moved += 1;
+        assert.ok(r.momentum && r.momentum.before !== r.momentum.after);
+      }
+    }
+    if (r.momentum) assert.notEqual(r.momentum.before, r.momentum.after, 'momentum は必ず動いた値');
+  }
+  assert.ok(hit && slump);
+  assert.ok(stuck > 50 && moved > 50, `止まった ${stuck}・動いた ${moved}`);
 });

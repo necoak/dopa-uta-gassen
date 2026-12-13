@@ -240,12 +240,19 @@ ranks: [
 
 
 
+
+
+
+
+
 relations: {
 like: 4,
 dislike: 4,
 maxPerSinger: 2,
 seniorGap: 3,
 peerGap: 1,
+nearGenreGap: 1,
+longCareer: 3,
 tries: 200,
 kinds: [
 { key: 'like', label: '仲よし' },
@@ -254,22 +261,76 @@ kinds: [
 
 reasons: {
 like: [
-{ text: '師匠と弟子', needs: 'senior' },
-{ text: '同じ事務所の先輩と後輩', needs: 'senior' },
-{ text: '同じオーディションの出身', needs: 'peer' },
-{ text: '同じジャンルで励まし合う仲', needs: 'sameGenre' },
-{ text: 'ネットの共演で仲よし', needs: null },
-{ text: 'デュエット曲を出した仲', needs: null },
+{ text: '師匠と弟子', needs: ['senior', 'nearGenre'] },
+{ text: '同じ事務所の先輩と後輩', needs: ['senior'] },
+{ text: '同じオーディションの出身', needs: ['peer', 'nearGenre'] },
+{ text: '同じジャンルで励まし合う仲', needs: ['sameGenre'] },
+{ text: 'ネットの共演で仲よし', needs: [] },
+{ text: 'デュエット曲を出した仲', needs: [] },
 ],
 dislike: [
-{ text: '同じ年にデビューしたライバル', needs: 'peer' },
-{ text: '同じジャンルの人気を二分する', needs: 'sameGenre' },
-{ text: '昔から不仲のうわさ', needs: null },
-{ text: '同じドラマの主題歌を争った', needs: null },
-{ text: '音楽番組の楽屋でもめたうわさ', needs: null },
+{ text: '同じ年にデビューしたライバル', needs: ['peer', 'nearGenre'] },
+{ text: '同じジャンルの人気を二分する', needs: ['sameGenre'] },
+{ text: '昔から不仲のうわさ', needs: ['longCareer'] },
+{ text: '同じドラマの主題歌を争った', needs: [] },
+{ text: '音楽番組の楽屋でもめたうわさ', needs: [] },
 ],
 },
 },
+};
+
+
+
+
+
+
+const growth = {
+
+
+
+roster: { min: 20, max: 28 },
+
+
+
+
+
+
+
+
+drift: {
+popularity: { rate: 0.3, shift: -2, noise: 3 },
+skill: { rate: 0.15, shift: 0, noise: 2 },
+buzz: { rate: 0.35, shift: -6, noise: 5 },
+stability: { rate: 0.3 },
+veteranNoise: 0.4,
+},
+
+
+
+
+
+farewell: {
+hint: { rookie: 0.03, regular: 0.06, veteran: 0.12 },
+perAppearance: 0.005,
+lowPopularity: { below: 40, add: 0.08 },
+max: 0.4,
+maxPerYear: 4,
+followThrough: 1,
+},
+
+
+
+
+debut: {
+count: [1, 3],
+genreBase: { enka: 0.2, kayo: 0.2, y90: 0.2, y00: 0.2, y10: 0.5, y20: 1, now: 2 },
+deficit: 3,
+},
+
+
+
+
+relations: { fade: 0.15 },
 };
 
 
@@ -288,9 +349,10 @@ family: ['朝霧', '夕凪', '港', '夜汽車', '白浜', '波止場', '汐見'
 given: ['ちどり', '雪絵', '小夜子', '千鶴', '菊乃', 'あやめ', '美鈴', '小雪', '椿', '琴音', 'ルミ子', '紗代', '鉄平', '源次', '銀次', '辰也', '清吾', '京介', '宗一郎', '隼人'],
 },
 
+
 modern: {
-family: ['渚', '白瀬', '水無瀬', '朝比奈', '七瀬', '柊', '風見野', '夏凪', '葉月', '月城', '宵野', '春風', '夕星', '小春日和', '鈴鳴', '空見', '凪野', '紅葉坂'],
-given: ['トワ', 'つむぎ', 'レイ', '悠', 'みゆ', 'こはく', 'リオ', 'ナギ', 'ひなた', 'ソラ', 'ユズハ', 'かのん', 'ミオ', 'アオイ', 'ハル', 'コノハ', 'しずく', 'イチカ', '陽向'],
+family: ['渚', '白瀬', '水無瀬', '朝比奈', '七瀬', '柊', '風見野', '夏凪', '星灯', '綿雲', '宵野', '春風', '夕星', '花綴', '鈴鳴', '空見', '凪野', '紅葉坂'],
+given: ['トワ', 'つむぎ', 'レイ', '悠', 'みゆ', 'こはく', 'リオ', 'ナギ', 'ひなた', 'ソラ', 'ルカナ', 'かのん', 'ミオ', 'アオイ', 'ハル', 'コノハ', 'しずく', 'イチカ', '陽向'],
 },
 },
 group: {
@@ -1089,6 +1151,7 @@ generations,
 tiers,
 genres,
 singer,
+growth,
 names,
 periods,
 events,
@@ -1328,7 +1391,10 @@ return a >>> 0;
 return rng;
 }
 
-Dopa.rng = { create, toSeed };
+
+const SEED_SPACE = 4294967296;
+
+Dopa.rng = { create, toSeed, SEED_SPACE };
 })(typeof globalThis !== 'undefined' ? globalThis : this);
 //# sourceURL=src/engine/rng.js
 </script>
@@ -1520,6 +1586,21 @@ return out;
 }
 
 
+singers.feeOf = function (rng, popularity, buzz, tier) {
+const f = cfg().fee;
+const feeBase = f.base + f.perPopularity * (popularity - f.popularityFrom) + f.perBuzz * (buzz - f.buzzFrom);
+const feeRaw = feeBase * f.tierRate[tier] * (1 + rng.float(-f.spread, f.spread));
+return Dopa.util.round(clampRange(feeRaw, f.range), f.decimals);
+};
+
+
+singers.stabilityAnchor = function (buzz, tier) {
+const c = cfg();
+const st = c.stability;
+return st.base + st.perBuzz * (buzz - st.buzzMid) + c.tierMods[tier].stability;
+};
+
+
 singers.createSinger = function (rng, opts) {
 const c = cfg();
 const g = c.genres[opts.genre];
@@ -1541,10 +1622,7 @@ const st = c.stability;
 const stabilityRaw = st.base + st.perBuzz * (buzz - st.buzzMid) + mod.stability + rng.float(-st.spread, st.spread);
 const stability = clampRange(Math.round(stabilityRaw), range.stability);
 
-const f = c.fee;
-const feeBase = f.base + f.perPopularity * (popularity - f.popularityFrom) + f.perBuzz * (buzz - f.buzzFrom);
-const feeRaw = feeBase * f.tierRate[tier] * (1 + rng.float(-f.spread, f.spread));
-const fee = Dopa.util.round(clampRange(feeRaw, f.range), f.decimals);
+const fee = singers.feeOf(rng, popularity, buzz, tier);
 
 const reach = makeReach(rng, g);
 
@@ -1574,19 +1652,34 @@ function pairKey(a, b) {
 return a < b ? `${a}|${b}` : `${b}|${a}`;
 }
 
-function fits(needs, x, y) {
+function genreIndex(key) {
+return Dopa.config.genres.findIndex((g) => g.key === key);
+}
+
+
+function fitsOne(need, x, y) {
 const r = cfg().relations;
-if (!needs) return true;
 const gap = Math.abs(x.appearances - y.appearances);
-if (needs === 'senior') return gap >= r.seniorGap;
-if (needs === 'peer') return gap <= r.peerGap;
-if (needs === 'sameGenre') return x.genre === y.genre;
+if (need === 'senior') return gap >= r.seniorGap;
+if (need === 'peer') return gap <= r.peerGap;
+if (need === 'sameGenre') return x.genre === y.genre;
+if (need === 'nearGenre') return Math.abs(genreIndex(x.genre) - genreIndex(y.genre)) <= r.nearGenreGap;
+if (need === 'longCareer') return Math.min(x.appearances, y.appearances) >= r.longCareer;
 return false;
 }
 
 
-singers.makeRelations = function (rng, list, existing) {
+singers.fitsReason = function (needs, x, y) {
+if (!needs) return true;
+const list = Array.isArray(needs) ? needs : [needs];
+return list.every((need) => fitsOne(need, x, y));
+};
+
+
+
+singers.makeRelations = function (rng, list, existing, counts) {
 const r = cfg().relations;
+const want = counts || { like: r.like, dislike: r.dislike };
 const out = (existing || []).slice();
 const index = {};
 list.forEach((s, i) => {
@@ -1601,14 +1694,14 @@ count[rel.b] = (count[rel.b] || 0) + 1;
 }
 if (list.length < 2) return out;
 for (const kind of ['like', 'dislike']) {
-for (let made = 0; made < r[kind]; made += 1) {
+for (let made = 0; made < (want[kind] || 0); made += 1) {
 for (let t = 0; t < r.tries; t += 1) {
 const x = list[rng.int(list.length)];
 const y = list[rng.int(list.length)];
 if (x.id === y.id) continue;
 if (taken[pairKey(x.id, y.id)]) continue;
 if ((count[x.id] || 0) >= r.maxPerSinger || (count[y.id] || 0) >= r.maxPerSinger) continue;
-const reasons = r.reasons[kind].filter((reason) => fits(reason.needs, x, y));
+const reasons = r.reasons[kind].filter((reason) => singers.fitsReason(reason.needs, x, y));
 if (!reasons.length) continue;
 const reason = rng.pick(reasons);
 const [a, b] = index[x.id] < index[y.id] ? [x, y] : [y, x];
@@ -1650,7 +1743,7 @@ return null;
 
 singers.createRoster = function (rng) {
 const c = cfg();
-const nameRng = Dopa.rng.create(rng.int(4294967296));
+const nameRng = Dopa.rng.create(rng.int(Dopa.rng.SEED_SPACE));
 const slots = [];
 for (const g of Dopa.config.genres) {
 const n = c.roster.perGenre[g.key] || 0;
@@ -1726,6 +1819,7 @@ Dopa.singers = singers;
 <script>
 /* ---- src/engine/calendar.js ---- */
 'use strict';
+
 
 
 
@@ -1884,6 +1978,9 @@ const s = rng.pick(singers);
 const range = config.singer.statRange[k.field];
 const before = s[k.field];
 const after = Dopa.util.clamp(before + rng.between(k.delta[0], k.delta[1]), range[0], range[1]);
+
+
+if (after === before) return { item: null, momentum: null };
 s[k.field] = after;
 const text = calendar.fill(k.text, { name: s.name, field: amb.fieldLabels[k.field], before, after });
 return {
@@ -3453,8 +3550,193 @@ Dopa.result = result;
 //# sourceURL=src/engine/result.js
 </script>
 <script>
+/* ---- src/engine/growth.js ---- */
+'use strict';
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+(function (global) {
+const Dopa = (global.Dopa = global.Dopa || {});
+
+const growth = {};
+
+function cfg() {
+return Dopa.config.growth;
+}
+
+function mid(range) {
+return (range[0] + range[1]) / 2;
+}
+
+function clampStat(value, field) {
+const range = Dopa.config.singer.statRange[field];
+return Dopa.util.clamp(Math.round(value), range[0], range[1]);
+}
+
+
+growth.anchorOf = function (singer, field) {
+const c = Dopa.config.singer;
+const d = cfg().drift[field];
+const tier = Dopa.singers.tierOf(singer.appearances);
+const born = field === 'buzz' ? mid(c.genres[singer.genre].buzz) : mid(c.base[field]);
+return born + c.tierMods[tier][field] + d.shift;
+};
+
+
+growth.hintChance = function (singer) {
+const f = cfg().farewell;
+const tier = Dopa.singers.tierOf(singer.appearances);
+let p = (f.hint[tier] || 0) + f.perAppearance * singer.appearances;
+if (singer.popularity < f.lowPopularity.below) p += f.lowPopularity.add;
+return Dopa.util.clamp(p, 0, f.max);
+};
+
+
+function drift(rng, s) {
+const d = cfg().drift;
+const tier = Dopa.singers.tierOf(s.appearances);
+const veteran = tier === 'veteran';
+const noiseOf = (field, steady) => {
+const n = d[field].noise;
+const v = rng.between(-n, n);
+return steady && veteran ? v * d.veteranNoise : v;
+};
+const pn = noiseOf('popularity', true);
+const sn = noiseOf('skill', true);
+const bn = noiseOf('buzz', false);
+s.popularity = clampStat(s.popularity + d.popularity.rate * (growth.anchorOf(s, 'popularity') - s.popularity) + pn, 'popularity');
+s.skill = clampStat(s.skill + d.skill.rate * (growth.anchorOf(s, 'skill') - s.skill) + sn, 'skill');
+s.buzz = clampStat(s.buzz + d.buzz.rate * (growth.anchorOf(s, 'buzz') - s.buzz) + bn, 'buzz');
+s.stability = clampStat(s.stability + d.stability.rate * (Dopa.singers.stabilityAnchor(s.buzz, tier) - s.stability), 'stability');
+s.fee = Dopa.singers.feeOf(rng, s.popularity, s.buzz, tier);
+}
+
+
+function debutCount(rng, size) {
+const g = cfg();
+const n = rng.between(g.debut.count[0], g.debut.count[1]);
+return Math.max(0, Math.min(Math.max(n, g.roster.min - size), g.roster.max - size));
+}
+
+
+function genreWeights(count) {
+const g = cfg().debut;
+const per = Dopa.config.singer.roster.perGenre;
+return Dopa.config.genres.map((x) => ({
+key: x.key,
+weight: (g.genreBase[x.key] || 0) + g.deficit * Math.max(0, (per[x.key] || 0) - (count[x.key] || 0)),
+}));
+}
+
+
+
+
+growth.nextYear = function (state, rng) {
+const g = cfg();
+const S = Dopa.singers;
+const lastYear = state.year - 1;
+
+
+const performed = {};
+for (const r of (state.show && state.show.results) || []) performed[r.singerId] = true;
+for (const s of state.singers) if (performed[s.id]) s.appearances += 1;
+
+
+for (const s of state.singers) drift(rng, s);
+
+
+const hinted = state.farewellHints || [];
+const leaving = {};
+for (const s of state.singers) {
+if (hinted.includes(s.id) && rng.chance(g.farewell.followThrough)) leaving[s.id] = true;
+}
+const farewell = state.singers.filter((s) => leaving[s.id]).map((s) => s.id);
+state.farewells = (state.farewells || []).concat(state.singers.filter((s) => leaving[s.id]).map((s) => ({ id: s.id, name: s.name, year: lastYear })));
+state.singers = state.singers.filter((s) => !leaving[s.id]);
+let relations = (state.relations || []).filter((rel) => !leaving[rel.a] && !leaving[rel.b]);
+
+
+relations = relations.filter(() => !rng.chance(g.relations.fade));
+
+
+const debuted = [];
+const n = debutCount(rng, state.singers.length);
+if (n > 0) {
+const nameRng = Dopa.rng.create(rng.int(Dopa.rng.SEED_SPACE));
+const taken = {};
+for (const s of state.singers) taken[s.name] = true;
+for (const f of state.farewells) taken[f.name] = true;
+const count = {};
+for (const s of state.singers) count[s.genre] = (count[s.genre] || 0) + 1;
+for (let i = 0; i < n; i += 1) {
+const genre = rng.weighted(genreWeights(count), (x) => x.weight).key;
+const s = S.createSinger(rng, { id: S.idOf(state.nextSingerId), genre, appearances: 0 });
+s.name = S.drawName(nameRng, genre, taken);
+taken[s.name] = true;
+count[genre] = (count[genre] || 0) + 1;
+state.nextSingerId += 1;
+state.singers.push(s);
+debuted.push(s.id);
+}
+}
+
+
+const r = Dopa.config.singer.relations;
+const have = { like: 0, dislike: 0 };
+for (const rel of relations) have[rel.kind] = (have[rel.kind] || 0) + 1;
+state.relations = S.makeRelations(rng, state.singers, relations, {
+like: Math.max(0, r.like - have.like),
+dislike: Math.max(0, r.dislike - have.dislike),
+});
+
+
+const hints = [];
+for (const s of state.singers) {
+if (debuted.includes(s.id)) continue;
+if (rng.chance(growth.hintChance(s)) && hints.length < g.farewell.maxPerYear) hints.push(s.id);
+}
+state.farewellHints = hints;
+
+return { farewell, debuted };
+};
+
+Dopa.growth = growth;
+})(typeof globalThis !== 'undefined' ? globalThis : this);
+//# sourceURL=src/engine/growth.js
+</script>
+<script>
 /* ---- src/engine/uta.js ---- */
 'use strict';
+
+
+
+
 
 
 
@@ -3609,6 +3891,8 @@ nextSingerId: roster.nextId,
 budgetPenalty: 0,
 lastYear: null,
 dropoutYears: [],
+farewellHints: [],
+farewells: [],
 history: [],
 ending: null,
 finished: false,
@@ -4238,9 +4522,13 @@ state.year += 1;
 state.lastYear = { avgRating: j.avgRating, rivalDiff: j.rivalDiff, rank: j.rank };
 state.target = j.nextTarget;
 state.budgetPenalty = Dopa.money.round((state.budgetPenalty || 0) + j.nextBudgetPenalty);
-startYear(state);
 
-events.push({ type: 'yearStarted', year: state.year, target: state.target, budgetPenalty: state.budgetPenalty, farewell: [] });
+const rng = Dopa.rng.create(state.rng);
+const grown = Dopa.growth.nextYear(state, rng);
+state.rng = rng.save();
+startYear(state);
+events.push({ type: 'yearStarted', year: state.year, target: state.target, budgetPenalty: state.budgetPenalty, farewell: grown.farewell });
+if (grown.debuted.length) events.push({ type: 'debuted', singerIds: grown.debuted });
 }
 
 
@@ -4524,6 +4812,7 @@ index[s.id] = i;
 });
 const castOf = {};
 for (const c of state.cast) castOf[c.id] = c;
+const hints = state.farewellHints || [];
 const hot = state.singers
 .slice()
 .sort((a, b) => b.buzz - a.buzz || index[a.id] - index[b.id])
@@ -4541,7 +4830,7 @@ missStreak: state.missStreak,
 teams: config.teams.map((x) => ({ key: x.key, label: x.label })),
 generations: config.generations.map((x) => ({ key: x.key, label: x.label })),
 singers: byPopularity(state).map((s) =>
-Dopa.singers.view(s, state.relations, { cast: !!castOf[s.id], team: castOf[s.id] ? castOf[s.id].team : null, farewellHint: false }),
+Dopa.singers.view(s, state.relations, { cast: !!castOf[s.id], team: castOf[s.id] ? castOf[s.id].team : null, farewellHint: hints.includes(s.id) }),
 ),
 
 date: { day: state.day, month: t.month, dayOfMonth: t.dayOfMonth, label: cal.dateLabel(state.day), weekLabel: cal.weekLabel(state.day) },

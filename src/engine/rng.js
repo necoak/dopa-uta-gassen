@@ -96,5 +96,8 @@
     return rng;
   }
 
-  Dopa.rng = { create, toSeed };
+  // シードの取りうる数（32bit の整数の数）。rng.int(SEED_SPACE) で、別の乱数の流れの種を1つ引く（singers.js の名前の流れなど。宿題 H-007 (1)）
+  const SEED_SPACE = 4294967296;
+
+  Dopa.rng = { create, toSeed, SEED_SPACE };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

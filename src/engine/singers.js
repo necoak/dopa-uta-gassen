@@ -140,6 +140,21 @@
     return out;
   }
 
+  // ギャラの相場（config.singer.fee の式）。± spread の乱数を1つ引く（生まれのときと、年をまたいで引き直すとき。T-110）
+  singers.feeOf = function (rng, popularity, buzz, tier) {
+    const f = cfg().fee;
+    const feeBase = f.base + f.perPopularity * (popularity - f.popularityFrom) + f.perBuzz * (buzz - f.buzzFrom);
+    const feeRaw = feeBase * f.tierRate[tier] * (1 + rng.float(-f.spread, f.spread));
+    return Dopa.util.round(clampRange(feeRaw, f.range), f.decimals);
+  };
+
+  // 安定度の生まれの式の、ぶれを除いた目安（config.singer.stability。旬の人ほど低い。年をまたいで戻る先。T-110）
+  singers.stabilityAnchor = function (buzz, tier) {
+    const c = cfg();
+    const st = c.stability;
+    return st.base + st.perBuzz * (buzz - st.buzzMid) + c.tierMods[tier].stability;
+  };
+
   // 歌手を1人作る。opts: { id, genre, name, appearances }（appearances を渡さなければジャンルの幅から引く。デビューは 0 を渡す）
   singers.createSinger = function (rng, opts) {
     const c = cfg();
@@ -162,10 +177,7 @@
     const stabilityRaw = st.base + st.perBuzz * (buzz - st.buzzMid) + mod.stability + rng.float(-st.spread, st.spread);
     const stability = clampRange(Math.round(stabilityRaw), range.stability);
 
-    const f = c.fee;
-    const feeBase = f.base + f.perPopularity * (popularity - f.popularityFrom) + f.perBuzz * (buzz - f.buzzFrom);
-    const feeRaw = feeBase * f.tierRate[tier] * (1 + rng.float(-f.spread, f.spread));
-    const fee = Dopa.util.round(clampRange(feeRaw, f.range), f.decimals);
+    const fee = singers.feeOf(rng, popularity, buzz, tier);
 
     const reach = makeReach(rng, g);
 
@@ -195,19 +207,34 @@
     return a < b ? `${a}|${b}` : `${b}|${a}`;
   }
 
-  function fits(needs, x, y) {
+  function genreIndex(key) {
+    return Dopa.config.genres.findIndex((g) => g.key === key);
+  }
+
+  // 理由の条件のキー1つに、2人が合うか（config.singer.relations の頭の注）
+  function fitsOne(need, x, y) {
     const r = cfg().relations;
-    if (!needs) return true;
     const gap = Math.abs(x.appearances - y.appearances);
-    if (needs === 'senior') return gap >= r.seniorGap;
-    if (needs === 'peer') return gap <= r.peerGap;
-    if (needs === 'sameGenre') return x.genre === y.genre;
+    if (need === 'senior') return gap >= r.seniorGap;
+    if (need === 'peer') return gap <= r.peerGap;
+    if (need === 'sameGenre') return x.genre === y.genre;
+    if (need === 'nearGenre') return Math.abs(genreIndex(x.genre) - genreIndex(y.genre)) <= r.nearGenreGap;
+    if (need === 'longCareer') return Math.min(x.appearances, y.appearances) >= r.longCareer;
     return false;
   }
 
-  // 顔ぶれ（list）に相性を足す。existing（いまある相性）は残し、足した後の全部を返す（新しい配列）
-  singers.makeRelations = function (rng, list, existing) {
+  // 理由の条件（キーの配列。全部に合えば true。空か null ならだれでも）
+  singers.fitsReason = function (needs, x, y) {
+    if (!needs) return true;
+    const list = Array.isArray(needs) ? needs : [needs];
+    return list.every((need) => fitsOne(need, x, y));
+  };
+
+  // 顔ぶれ（list）に相性を足す。existing（いまある相性）は残し、足した後の全部を返す（新しい配列）。
+  // counts：足す組の数 { like, dislike }（省けば config の like・dislike。年をまたいで足りない分だけ足すとき（T-110）に渡す）
+  singers.makeRelations = function (rng, list, existing, counts) {
     const r = cfg().relations;
+    const want = counts || { like: r.like, dislike: r.dislike };
     const out = (existing || []).slice();
     const index = {};
     list.forEach((s, i) => {
@@ -222,14 +249,14 @@
     }
     if (list.length < 2) return out;
     for (const kind of ['like', 'dislike']) {
-      for (let made = 0; made < r[kind]; made += 1) {
+      for (let made = 0; made < (want[kind] || 0); made += 1) {
         for (let t = 0; t < r.tries; t += 1) {
           const x = list[rng.int(list.length)];
           const y = list[rng.int(list.length)];
           if (x.id === y.id) continue;
           if (taken[pairKey(x.id, y.id)]) continue;
           if ((count[x.id] || 0) >= r.maxPerSinger || (count[y.id] || 0) >= r.maxPerSinger) continue;
-          const reasons = r.reasons[kind].filter((reason) => fits(reason.needs, x, y));
+          const reasons = r.reasons[kind].filter((reason) => singers.fitsReason(reason.needs, x, y));
           if (!reasons.length) continue;
           const reason = rng.pick(reasons);
           const [a, b] = index[x.id] < index[y.id] ? [x, y] : [y, x];
@@ -271,7 +298,7 @@
   // 戻り：{ singers: [singer], relations: [relation], nextId }（nextId は次にデビューする歌手の番号）
   singers.createRoster = function (rng) {
     const c = cfg();
-    const nameRng = Dopa.rng.create(rng.int(4294967296));
+    const nameRng = Dopa.rng.create(rng.int(Dopa.rng.SEED_SPACE));
     const slots = [];
     for (const g of Dopa.config.genres) {
       const n = c.roster.perGenre[g.key] || 0;

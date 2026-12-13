@@ -381,7 +381,9 @@ test('nextYear：年が1つ進み、目標が nextTarget に上がり、yearStar
     const res = proceedShow(E, done1(seed)).state;
     const v = E.view(res).result;
     const r = E.apply(res, { type: 'nextYear' });
-    assert.deepEqual(plain(r.events.map((e) => e.type)), ['yearStarted']);
+    // T-110：新人がいれば yearStarted に続けて debuted（docs/api.md 6節の並び）。1年目の顔ぶれには引退のほのめかしがないので、2年目の始めの引退は空
+    const debut = r.events.find((e) => e.type === 'debuted');
+    assert.deepEqual(plain(r.events.map((e) => e.type)), debut ? ['yearStarted', 'debuted'] : ['yearStarted']);
     assert.deepEqual(plain(r.events[0]), { type: 'yearStarted', year: 2, target: v.nextTarget, budgetPenalty: v.nextBudgetPenalty, farewell: [] });
     assert.equal(v.nextTarget, Dopa.result.nextTarget(v.target, v.avgRating, v.met));
     const s = r.state;
@@ -390,7 +392,13 @@ test('nextYear：年が1つ進み、目標が nextTarget に上がり、yearStar
     assert.ok(s.target >= res.target, '目標は下がらない');
     assert.equal(s.phase, 'year');
     assert.equal(s.day, 0);
-    assert.equal(s.rng, res.rng, '乱数を引かない');
+    // T-109 までは nextYear は乱数を引かなかった。T-110 から、年をまたぐ育ち（growth.nextYear）の分だけ引く（それ以外では引かない）
+    const g = structuredClone(plain(res));
+    g.year += 1;
+    const grow = QUIET.rng.create(res.rng);
+    QUIET.growth.nextYear(g, grow);
+    assert.equal(s.rng, grow.save(), '乱数は growth.nextYear の分だけ');
+    assert.deepEqual(plain(s.singers), plain(g.singers));
     assert.equal(s.judged, null);
     assert.equal(s.history.length, 1);
     assert.deepEqual(plain(s.lastYear), { avgRating: v.avgRating, rivalDiff: v.rivalDiff, rank: v.rank });
@@ -674,7 +682,8 @@ test('C6・C7：result・ending で、出せる操作はどれも断られず、
       const r = E.apply(st, a);
       assert.equal(JSON.stringify(st), json, '渡した state を書き換えない');
       assert.ok(!r.events.some((e) => e.type === 'rejected'), `${st.phase} ${JSON.stringify(a)}`);
-      assert.equal(r.state.rng, st.rng, '乱数を引かない');
+      // T-110：nextYear だけは年をまたぐ育ち（growth.nextYear）の乱数を引く（retire・toEnding・finish は引かない）
+      if (a.type !== 'nextYear') assert.equal(r.state.rng, st.rng, '乱数を引かない');
       assert.deepEqual(plain(E.apply(JSON.parse(json), a)), plain(r), '同じ操作なら同じ結果');
       assert.deepEqual(JSON.parse(JSON.stringify(r.state)), plain(r.state));
     }

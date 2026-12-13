@@ -168,6 +168,36 @@ test('歌手：ランク（Q3 の案）は G〜S で、数値の大きいほど�
 // 完了条件2：届く世代はジャンルの傾向に沿う
 // ---------------------------------------------------------------------------
 
+test('H-007 (1)：config.singer.ranks は S〜G の8段が切れ目なく並び、min は上から降順、いちばん下は数値の幅の下限以下', () => {
+  assert.deepEqual(c.ranks.map((r) => r.rank), ['S', 'A', 'B', 'C', 'D', 'E', 'F', 'G']);
+  for (let i = 1; i < c.ranks.length; i += 1) assert.ok(c.ranks[i].min < c.ranks[i - 1].min, `${c.ranks[i - 1].rank} > ${c.ranks[i].rank}`);
+  const lowest = c.ranks[c.ranks.length - 1].min;
+  for (const k of ['popularity', 'skill', 'buzz', 'stability']) assert.ok(lowest <= c.statRange[k][0], `${k} の下限にもランクがある`);
+  // 幅の中のどの値にも、ちょうど1つのランク（上から見て最初に min 以上）が付く
+  for (let v = 0; v <= 100; v += 1) {
+    const want = c.ranks.find((r) => v >= r.min).rank;
+    assert.equal(S.rankOf(v), want, `値 ${v}`);
+  }
+});
+
+test('H-007 (1)：view の reach は歌手の reach の写しで、配列を共有しない（view を書き換えても歌手は変わらない）', () => {
+  const r = rosters[1];
+  const s = r.singers[0];
+  const before = plain(s.reach);
+  const v1 = S.view(s, r.relations);
+  const v2 = S.view(s, r.relations);
+  assert.notEqual(v1.reach, s.reach, '歌手の配列そのものではない');
+  assert.notEqual(v1.reach, v2.reach, 'view ごとに別の配列');
+  v1.reach[0] = 99;
+  v1.reach.push(5);
+  assert.deepEqual(plain(s.reach), before);
+  assert.deepEqual(plain(v2.reach), before);
+});
+
+test('H-007 (1)：名前の流れの種は Dopa.rng.SEED_SPACE（32bit の整数の数）から引く', () => {
+  assert.equal(Dopa.rng.SEED_SPACE, 2 ** 32);
+});
+
 test('歌手：届く世代の重心は、演歌 > 歌謡曲 > 90年代 > 2000年代 > 2010年代 > 2020年代 > 今年（企画書3節）', () => {
   const acc = {};
   for (const r of rosters) {
@@ -370,7 +400,19 @@ test('歌手：相性の数は config のとおり（仲よし・不仲）で、
   assert.ok(full / rosters.length > 0.95, `数がそろった顔ぶれ ${full}/${rosters.length}`);
 });
 
-test('歌手：相性の理由は config の文で、理由の条件（先輩と後輩・同期・同じジャンル）に合う2人にだけ付く', () => {
+// 宿題 H-007 (2)：理由の needs は条件のキーの配列（全部に合う2人にだけ付く）。条件の意味は config.singer.relations の頭の注から写す
+const GENRE_INDEX = Object.fromEntries(GENRE_KEYS.map((k, i) => [k, i]));
+function needHolds(need, a, b) {
+  const gap = Math.abs(a.appearances - b.appearances);
+  if (need === 'senior') return gap >= c.relations.seniorGap;
+  if (need === 'peer') return gap <= c.relations.peerGap;
+  if (need === 'sameGenre') return a.genre === b.genre;
+  if (need === 'nearGenre') return Math.abs(GENRE_INDEX[a.genre] - GENRE_INDEX[b.genre]) <= c.relations.nearGenreGap;
+  if (need === 'longCareer') return Math.min(a.appearances, b.appearances) >= c.relations.longCareer;
+  throw new Error(`知らない条件：${need}`);
+}
+
+test('歌手：相性の理由は config の文で、理由の条件（先輩と後輩・同期・同じジャンル・近いジャンル・長い経歴）に全部合う2人にだけ付く', () => {
   const byText = {};
   for (const kind of ['like', 'dislike']) for (const reason of c.relations.reasons[kind]) byText[`${kind}|${reason.text}`] = reason;
   const used = new Set();
@@ -382,13 +424,39 @@ test('歌手：相性の理由は config の文で、理由の条件（先輩と
       used.add(`${rel.kind}|${rel.reason}`);
       const a = of[rel.a];
       const b = of[rel.b];
-      const gap = Math.abs(a.appearances - b.appearances);
-      if (reason.needs === 'senior') assert.ok(gap >= c.relations.seniorGap, rel.reason);
-      if (reason.needs === 'peer') assert.ok(gap <= c.relations.peerGap, rel.reason);
-      if (reason.needs === 'sameGenre') assert.equal(a.genre, b.genre, rel.reason);
+      assert.ok(Array.isArray(reason.needs), `needs は配列：${rel.reason}`);
+      for (const need of reason.needs) assert.ok(needHolds(need, a, b), `${rel.reason}（${need}）：${a.genre}・${a.appearances}回 と ${b.genre}・${b.appearances}回`);
     }
   }
   assert.equal(used.size, Object.keys(byText).length, 'どの理由も使われる');
+});
+
+test('H-007 (2)：「師匠と弟子」「同じ年にデビューしたライバル」は離れたジャンル（演歌と J-POP など）に付かず、「昔から不仲」は出場の少ない2人に付かない', () => {
+  const find = (kind, text) => c.relations.reasons[kind].find((x) => x.text === text);
+  assert.ok(find('like', '師匠と弟子').needs.includes('nearGenre'));
+  assert.ok(find('dislike', '同じ年にデビューしたライバル').needs.includes('nearGenre'));
+  assert.ok(find('dislike', '昔から不仲のうわさ').needs.includes('longCareer'));
+  assert.ok(c.relations.longCareer >= 1, '出場0回どうしは「昔から」にならない');
+  // 直接の例：演歌の大御所と J-POP 今年の新人には「師匠と弟子」が付かない。出場0回どうしに「昔から不仲」が付かない
+  const enka = { genre: 'enka', appearances: 12 };
+  const now = { genre: 'now', appearances: 0 };
+  assert.equal(S.fitsReason(find('like', '師匠と弟子').needs, enka, now), false);
+  assert.equal(S.fitsReason(find('like', '師匠と弟子').needs, enka, { genre: 'kayo', appearances: 2 }), true);
+  assert.equal(S.fitsReason(find('dislike', '昔から不仲のうわさ').needs, { genre: 'y10', appearances: 0 }, { genre: 'y10', appearances: 0 }), false);
+  // 多数のシードで、演歌と J-POP（2000年代より新しい）の組に「師匠と弟子」がなく、出場0回の人に「昔から不仲」がない
+  for (const r of rosters) {
+    const of = Object.fromEntries(r.singers.map((s) => [s.id, s]));
+    for (const rel of r.relations) {
+      const a = of[rel.a];
+      const b = of[rel.b];
+      if (rel.reason === '師匠と弟子') assert.ok(Math.abs(GENRE_INDEX[a.genre] - GENRE_INDEX[b.genre]) <= 1, `${a.genre} と ${b.genre}`);
+      if (rel.reason === '昔から不仲のうわさ') assert.ok(a.appearances > 0 && b.appearances > 0);
+    }
+  }
+});
+
+test('H-007 (2)：どちらの種類にも、だれにでも付く理由がある（理由がなくて2人を引き直すことがない＝乱数の順が理由の条件で変わらない）', () => {
+  for (const kind of ['like', 'dislike']) assert.ok(c.relations.reasons[kind].some((x) => x.needs.length === 0), kind);
 });
 
 test('歌手：相性の view の kind は like・dislike で、kinds にラベルがある', () => {

@@ -18,6 +18,8 @@
 // T-109 で足したもの：結果（show の proceed で yearJudged → result：nextYear・retire・toEnding）と終わり（ending：finish）。
 // 評価・続投・勇退・スポンサーの条件・翌年の予算の減り・目標の上がり方・終わりの結果カードの決まりは result.js。
 // nextYear は次の年の目標・前の年の差し引き（budgetPenalty。条件を落とした分と前借り）・去年の結果（予算会議の当たりやすさ）を入れてから年を空にする。
+// T-110 で足したもの：nextYear の年をまたぐ育ち（出場回数と格・数値の動き・引退と引退のほのめかし・デビュー・相性の入れかわり。決まりは growth.js）。
+// yearStarted.farewell に引退した歌手、新人がいれば続けて debuted。view の singers[].farewellHint
 //
 // state の形（JSON にできる素の値だけ）：
 //   { v, game: 'uta', seed, rng, mode,
@@ -37,6 +39,7 @@
 //     trouble: { singerId, team, kind } | null,                   // いま開いている降板（phase trouble のあいだ。team は発表の前は null。T-107、trouble.js）
 //     dropouts: [{ singerId, kind, day, choice, subId }],         // 今年の降板（手当てを決めた順。choice は shrink・substitute、subId は代役か null。T-107）
 //     dropoutYears: [year],                                       // 降板が起きた年（年をまたいで残す。企画書 I1。T-107）
+//     farewellHints: [singerId], farewells: [{ id, name, year }], // 引退のほのめかしと、引退した歌手（年をまたいで残す。T-110、growth.js の頭の注）
 //     news: { kind, sponsorId, delta, searched, found, replacementId } | null,  // スポンサーのニュース（phase news のあいだ。T-106）
 //     guestOffer: { id } | null,                                  // 急な話の出演者（phase guest のあいだ。T-106）
 //     guest: { id, at, length } | null,                           // 呼んだ急な話（本番の時刻 at（0時からの分）と長さ length（分）。T-108 が使う。ケチ進行でとりやめると null）
@@ -80,7 +83,8 @@
 //   order に入るとき・swap・proceed、show に入るとき：乱数を引かない（T-108。曲順は決まった式）
 //   perform：weighted を1回（出来。show.js の gradeProbs）。審査の得点・視聴率・他局の数字は乱数を引かない（T-108）
 //   T-108 で足した乱数は perform の1回だけで、曲順の発表より前の乱数の順は T-107 と同じ
-//   show の proceed（結果の判定）・nextYear・retire・toEnding・finish：乱数を引かない（T-109）。
+//   show の proceed（結果の判定）・retire・toEnding・finish：乱数を引かない（T-109）。
+//   nextYear：growth.nextYear の順（T-110。growth.js の頭の注。T-109 までは乱数を引かなかった。1年目の結果までの乱数の順は変わらない）
 //   T-109 で変わったのは、2年目からの予算会議の当たりやすさ（去年の最終評価で決まる。spinBudget の引く回数は同じ1回）と、
 //   前の年の差し引きで予算会議のあとにケチ進行が開きうること。1年目の結果までの乱数の順は T-108 と同じ
 
@@ -153,6 +157,8 @@
       budgetPenalty: 0,
       lastYear: null,
       dropoutYears: [],
+      farewellHints: [],
+      farewells: [],
       history: [],
       ending: null,
       finished: false,
@@ -782,9 +788,13 @@
     state.lastYear = { avgRating: j.avgRating, rivalDiff: j.rivalDiff, rank: j.rank };
     state.target = j.nextTarget;
     state.budgetPenalty = Dopa.money.round((state.budgetPenalty || 0) + j.nextBudgetPenalty);
+    // 年をまたぐ育ち（T-110。growth.js）：出場回数・数値の動き・引退・デビュー・相性・次の年のほのめかし。今年の本番の記録（state.show）を読むので startYear の前
+    const rng = Dopa.rng.create(state.rng);
+    const grown = Dopa.growth.nextYear(state, rng);
+    state.rng = rng.save();
     startYear(state);
-    // 引退・デビューは T-110
-    events.push({ type: 'yearStarted', year: state.year, target: state.target, budgetPenalty: state.budgetPenalty, farewell: [] });
+    events.push({ type: 'yearStarted', year: state.year, target: state.target, budgetPenalty: state.budgetPenalty, farewell: grown.farewell });
+    if (grown.debuted.length) events.push({ type: 'debuted', singerIds: grown.debuted });
   }
 
   // 終わり（retire：勇退、toEnding：更迭）。gameOver → phase ending（docs/api.md 6節）
@@ -1068,6 +1078,7 @@
     });
     const castOf = {};
     for (const c of state.cast) castOf[c.id] = c;
+    const hints = state.farewellHints || [];
     const hot = state.singers
       .slice()
       .sort((a, b) => b.buzz - a.buzz || index[a.id] - index[b.id])
@@ -1085,7 +1096,7 @@
       teams: config.teams.map((x) => ({ key: x.key, label: x.label })),
       generations: config.generations.map((x) => ({ key: x.key, label: x.label })),
       singers: byPopularity(state).map((s) =>
-        Dopa.singers.view(s, state.relations, { cast: !!castOf[s.id], team: castOf[s.id] ? castOf[s.id].team : null, farewellHint: false }),
+        Dopa.singers.view(s, state.relations, { cast: !!castOf[s.id], team: castOf[s.id] ? castOf[s.id].team : null, farewellHint: hints.includes(s.id) }),
       ),
 
       date: { day: state.day, month: t.month, dayOfMonth: t.dayOfMonth, label: cal.dateLabel(state.day), weekLabel: cal.weekLabel(state.day) },

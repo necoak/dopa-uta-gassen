@@ -181,7 +181,9 @@ test('1年：仮の素通りは proceed で閉じ（eventClosed → fed）、yea
   }
   const resultStep = all.find((s) => s.before.phase === 'result');
   assert.deepEqual(plain(U.actions(resultStep.before)), [{ type: 'nextYear' }]);
-  assert.deepEqual(plain(resultStep.events.map((e) => e.type)), ['yearStarted']);
+  // T-110：新人がいれば yearStarted に続けて debuted（docs/api.md 6節の並び）
+  const debut = resultStep.events.find((e) => e.type === 'debuted');
+  assert.deepEqual(plain(resultStep.events.map((e) => e.type)), debut ? ['yearStarted', 'debuted'] : ['yearStarted']);
   const ys = resultStep.events[0];
   assert.equal(ys.year, 2);
   assert.equal(ys.target, end.target);
@@ -195,7 +197,10 @@ test('1年：仮の素通りは proceed で閉じ（eventClosed → fed）、yea
   assert.equal(v.budget.decided, false, '予算は未定');
   assert.equal(v.budget.total, 0);
   assert.equal(v.next.key, 'budget');
-  assert.deepEqual(plain(end.singers), plain(resultStep.before.singers), '顔ぶれは年をまたいで残る（育ちは T-110）');
+  // 顔ぶれは年をまたいで残る（T-110 から、出場回数・数値は育ち、新人が加わる。2年目の始めは引退がない（1年目にほのめかしがない）ので、去年の全員がいる）
+  const ids = end.singers.map((x) => x.id);
+  for (const x of resultStep.before.singers) assert.ok(ids.includes(x.id), `${x.id} が残る`);
+  assert.equal(end.singers.length, resultStep.before.singers.length + (debut ? debut.singerIds.length : 0));
 });
 
 test('何年も：毎年、8つの予定のイベントが同じ順で開く（3年）', () => {
@@ -373,9 +378,11 @@ test('履歴：勢い・人気の上下は momentum のイベントで歌手の�
     const values = Object.fromEntries(start.singers.map((s) => [s.id, plain(s)]));
     let momentumCount = 0;
     let worldCount = 0;
-    const end = run(start, {
+    let atResult = null;
+    run(start, {
       untilYear: 1,
       onStep: (before, a, r) => {
+        if (r.state.phase === 'result' && !atResult) atResult = r.state;
         const types = r.events.map((e) => e.type);
         // 並び：advanced → momentum（あれば）→ fed（あれば）→ eventOpened
         const order = ['advanced', 'momentum', 'fed', 'eventOpened', 'slotsOpened', 'showStarted'];
@@ -404,7 +411,8 @@ test('履歴：勢い・人気の上下は momentum のイベントで歌手の�
         assert.equal(singerLines.length, r.events.filter((e) => e.type === 'momentum').length, '歌手の行1つに momentum 1つ');
       },
     });
-    for (const s of end.singers) assert.deepEqual(plain(s), values[s.id], `${s.id} は momentum のとおりにだけ動く`);
+    // 1年のうち（結果まで）を見る。nextYear の年をまたぐ育ち（T-110）は result.test・growth.test で見る
+    for (const s of atResult.singers) assert.deepEqual(plain(s), values[s.id], `${s.id} は momentum のとおりにだけ動く`);
     assert.ok(momentumCount > 0 && worldCount > 0, `seed ${seed}: ${momentumCount} ${worldCount}`);
   }
 });

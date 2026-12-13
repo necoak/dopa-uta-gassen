@@ -7,6 +7,7 @@
 // 何も起きなかった日の抽選（rollAmbient）で乱数を引く順（変えると、同じシードの年の進行が全部変わる。docs/api.md 1節）：
 //   (1) その日に何か流れるか（chance(ambient.prob)） (2) 流れるなら、どれか（weighted：momentumKinds の weight と ambient.worldWeight）
 //   (3) 勢い・人気の上下なら、歌手（pick）→ 動く幅（between） ／ 他局・世の中の動きなら、文（pick）
+//   上限・下限で止まって数値が動かなかったときは、(3) まで引いたうえで何も流さない（宿題 H-008 (1)。T-110）
 
 (function (global) {
   const Dopa = (global.Dopa = global.Dopa || {});
@@ -157,6 +158,9 @@
     const range = config.singer.statRange[k.field];
     const before = s[k.field];
     const after = Dopa.util.clamp(before + rng.between(k.delta[0], k.delta[1]), range[0], range[1]);
+    // 上限・下限で止まって動かなかったとき（「勢い 99→99」）は、履歴の行も momentum も出さない（宿題 H-008 (1)）。
+    // 乱数は動いたときと同じだけ引いたあとなので、乱数の順は変わらない
+    if (after === before) return { item: null, momentum: null };
     s[k.field] = after;
     const text = calendar.fill(k.text, { name: s.name, field: amb.fieldLabels[k.field], before, after });
     return {
