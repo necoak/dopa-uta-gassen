@@ -679,6 +679,46 @@ remedies: [
 { key: 'shrink', label: '枠を詰める' },
 { key: 'substitute', label: '代役を立てる' },
 ],
+
+
+
+
+light: {
+prob: 0.02,
+},
+
+
+
+
+
+heavy: {
+base: 0.0003,
+stability: { mid: 50, per: 0.00001 },
+buzz: { mid: 50, per: 0.000005 },
+min: 0.00003,
+max: 0.0015,
+dayCap: 0.05,
+maxPerYear: 2,
+},
+
+
+substitute: {
+candidates: 3,
+fee: 'standard',
+},
+
+
+
+refundDropped: true,
+
+
+texts: {
+tabloid: '{name}に週刊誌の報道',
+tabloidBuzz: '{name}に週刊誌の報道。騒がれたぶん注目される（勢い {before}→{after}）',
+agency: '{name}に事務所とのトラブルの報道',
+shrink: '{name}が{kind}で降板。枠を詰めた',
+substitute: '{name}が{kind}で降板。代役は{sub}（{amount}億円）',
+},
 };
 
 
@@ -1884,6 +1924,11 @@ return lines.slice(0, i).concat(lines.slice(i + 1));
 }
 
 
+money.withoutLine = function (m, key, id) {
+return { decided: m.decided, meeting: m.meeting, adjust: m.adjust.slice(), spend: withoutLine(m.spend, key, id) };
+};
+
+
 
 
 
@@ -2143,8 +2188,10 @@ return 'free';
 };
 
 
+
 casting.available = function (state) {
-return state.singers.filter((s) => !casting.isCast(state, s.id) && !state.offers.declined.includes(s.id));
+const dropped = (state.dropouts || []).map((d) => d.singerId);
+return state.singers.filter((s) => !casting.isCast(state, s.id) && !state.offers.declined.includes(s.id) && !dropped.includes(s.id));
 };
 
 
@@ -2313,8 +2360,187 @@ Dopa.casting = casting;
 //# sourceURL=src/engine/casting.js
 </script>
 <script>
+/* ---- src/engine/trouble.js ---- */
+'use strict';
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+(function (global) {
+const Dopa = (global.Dopa = global.Dopa || {});
+
+const trouble = {};
+
+function cfg() {
+return Dopa.config.trouble;
+}
+
+
+trouble.risk = function (singer) {
+const h = cfg().heavy;
+const v = h.base + (h.stability.mid - singer.stability) * h.stability.per + (singer.buzz - h.buzz.mid) * h.buzz.per;
+return Dopa.util.clamp(v, h.min, h.max);
+};
+
+
+trouble.castSingers = function (state) {
+return state.cast.map((c) => state.singers.find((s) => s.id === c.id)).filter(Boolean);
+};
+
+
+trouble.dayChance = function (state) {
+const sum = trouble.castSingers(state).reduce((a, s) => a + trouble.risk(s), 0);
+return Math.min(cfg().heavy.dayCap, sum);
+};
+
+
+trouble.droppedIds = function (state) {
+return (state.dropouts || []).map((d) => d.singerId);
+};
+
+
+trouble.inPeriod = function (state, day) {
+const showDay = Dopa.calendar.dayIndex(Dopa.config.calendar.eventDates.show);
+return state.done.includes('offer') && day < showDay && state.cast.length > 0;
+};
+
+
+trouble.rollLight = function (state, rng, day) {
+const c = cfg();
+if (!rng.chance(c.light.prob)) return null;
+const id = rng.pick(state.cast.map((x) => x.id));
+const s = state.singers.find((x) => x.id === id);
+const kind = rng.weighted(c.kinds.light);
+const fill = Dopa.calendar.fill;
+let text;
+if (kind.key === 'tabloid') {
+const range = Dopa.config.singer.statRange.buzz;
+const before = s.buzz;
+const after = Dopa.util.clamp(before + rng.between(c.lightBuzzDelta[0], c.lightBuzzDelta[1]), range[0], range[1]);
+s.buzz = after;
+text = after !== before ? fill(c.texts.tabloidBuzz, { name: s.name, before, after }) : fill(c.texts.tabloid, { name: s.name });
+} else {
+text = fill(c.texts[kind.key], { name: s.name });
+}
+return { item: Dopa.calendar.feedItem(day, 'trouble', text) };
+};
+
+
+trouble.rollHeavy = function (state, rng) {
+const c = cfg();
+if ((state.happened.heavy || 0) >= c.heavy.maxPerYear) return null;
+if (!rng.chance(trouble.dayChance(state))) return null;
+const s = rng.weighted(trouble.castSingers(state), (x) => trouble.risk(x));
+const kind = rng.weighted(c.kinds.heavy);
+const entry = state.cast.find((x) => x.id === s.id);
+const team = entry.team || null;
+state.happened.heavy = (state.happened.heavy || 0) + 1;
+state.trouble = { singerId: s.id, team, kind: kind.key };
+if (!state.dropoutYears.includes(state.year)) state.dropoutYears.push(state.year);
+return { key: 'trouble', detail: { singerId: s.id, team, kind: kind.key } };
+};
+
+
+
+trouble.candidates = function (state) {
+const K = Dopa.casting;
+const sub = cfg().substitute;
+const index = {};
+state.singers.forEach((s, i) => {
+index[s.id] = i;
+});
+return K.available(state)
+.map((s) => ({ singer: s, fee: K.amountOf(s, sub.fee) }))
+.sort((a, b) => a.fee - b.fee || b.singer.popularity - a.singer.popularity || index[a.singer.id] - index[b.singer.id])
+.slice(0, sub.candidates);
+};
+
+
+trouble.dropFromOrder = function (state, fromId, toId) {
+if (!Array.isArray(state.order)) return;
+const idOf = (x) => (typeof x === 'string' ? x : x && x.singerId);
+if (toId === null) {
+state.order = state.order.filter((x) => idOf(x) !== fromId);
+return;
+}
+state.order = state.order.map((x) => {
+if (idOf(x) !== fromId) return x;
+return typeof x === 'string' ? toId : Object.assign({}, x, { singerId: toId });
+});
+};
+
+
+
+trouble.resolve = function (state, subId) {
+const c = cfg();
+const m = Dopa.money;
+const fill = Dopa.calendar.fill;
+const labels = Dopa.config.money.lineLabels;
+const t = state.trouble;
+const out = state.singers.find((s) => s.id === t.singerId);
+const kindLabel = (Dopa.util.find(c.kinds.heavy, t.kind) || { label: '' }).label;
+const i = state.cast.findIndex((x) => x.id === t.singerId);
+const entry = state.cast[i];
+let delta = 0;
+let money = state.money;
+if (c.refundDropped) {
+money = m.withoutLine(money, 'singer', entry.id);
+delta = m.round(delta + entry.fee);
+}
+let summary;
+if (subId === null) {
+state.cast.splice(i, 1);
+trouble.dropFromOrder(state, entry.id, null);
+summary = fill(c.texts.shrink, { name: out.name, kind: kindLabel });
+} else {
+const sub = state.singers.find((s) => s.id === subId);
+const amount = Dopa.casting.amountOf(sub, c.substitute.fee);
+
+state.cast[i] = { id: sub.id, fee: amount, feeKey: c.substitute.fee, team: entry.team };
+trouble.dropFromOrder(state, entry.id, sub.id);
+money = m.withLines(money, [], [{ key: 'singer', id: sub.id, label: fill(labels.singer, { name: sub.name }), value: amount }]);
+delta = m.round(delta - amount);
+summary = fill(c.texts.substitute, { name: out.name, kind: kindLabel, sub: sub.name, amount });
+}
+state.money = money;
+state.dropouts.push({ singerId: t.singerId, kind: t.kind, day: state.day, choice: subId === null ? 'shrink' : 'substitute', subId });
+state.trouble = null;
+return { summary, delta };
+};
+
+Dopa.trouble = trouble;
+})(typeof globalThis !== 'undefined' ? globalThis : this);
+//# sourceURL=src/engine/trouble.js
+</script>
+<script>
 /* ---- src/engine/uta.js ---- */
 'use strict';
+
+
+
+
+
+
+
+
+
+
 
 
 
@@ -2404,7 +2630,9 @@ state.choices = { theme: null, host: null, sponsors: [], stage: [] };
 state.money = Dopa.money.empty();
 state.cast = [];
 state.offers = { declined: [], holds: {}, last: null };
-state.happened = { boom: false, scandal: false, guest: false };
+state.happened = { boom: false, scandal: false, guest: false, heavy: 0 };
+state.trouble = null;
+state.dropouts = [];
 state.news = null;
 state.guestOffer = null;
 state.guest = null;
@@ -2437,6 +2665,7 @@ relations: roster.relations,
 nextSingerId: roster.nextId,
 budgetPenalty: 0,
 lastYear: null,
+dropoutYears: [],
 };
 startYear(state);
 return state;
@@ -2537,6 +2766,13 @@ if (Dopa.money.left(state.money) >= 0) return [{ type: 'proceed' }];
 return Dopa.money.cutOptions(state).map((o) => ({ type: 'cut', id: o.id }));
 }
 
+
+function troubleActions(state) {
+const out = [{ type: 'shrink' }];
+for (const c of Dopa.trouble.candidates(state)) out.push({ type: 'substitute', singerId: c.singer.id });
+return out;
+}
+
 uta.actions = function (state) {
 const p = state.phase;
 if (p === 'year') return [{ type: 'advance' }];
@@ -2549,6 +2785,7 @@ if (p === 'announce') return announceActions(state);
 if (p === 'news') return newsActions(state);
 if (p === 'guest') return guestActions(state);
 if (p === 'cut') return cutActions(state);
+if (p === 'trouble') return troubleActions(state);
 if (PASS_THROUGH.includes(p)) return [{ type: 'proceed' }];
 if (p === 'result') return [{ type: 'nextYear' }];
 return [];
@@ -2638,6 +2875,14 @@ return { key: 'guest', detail: null };
 }
 const text = Dopa.calendar.fill(config.feedTexts.guestMissed, { what: g.what, name: g.name });
 return { item: Dopa.calendar.feedItem(day, 'event', text) };
+}
+
+const T = Dopa.trouble;
+if (T.inPeriod(state, day)) {
+const light = T.rollLight(state, rng, day);
+if (light) return light;
+const heavy = T.rollHeavy(state, rng);
+if (heavy) return heavy;
 }
 return null;
 }
@@ -2949,6 +3194,14 @@ const summary = Dopa.calendar.fill(config.feedTexts.cut, { list: names(c.done) }
 closeEvent(state, events, { kind: 'money', summary, delta: c.gain });
 }
 
+
+function closeTrouble(state, events, subId) {
+const singerId = state.trouble.singerId;
+const res = Dopa.trouble.resolve(state, subId);
+events.push({ type: 'troubleResolved', singerId, choice: subId === null ? 'shrink' : 'substitute', subId });
+closeEvent(state, events, { kind: 'trouble', summary: res.summary, delta: res.delta === 0 ? null : res.delta });
+}
+
 function doNextYear(state, events) {
 state.year += 1;
 
@@ -2988,6 +3241,8 @@ doSearchSponsor(state, events);
 closeGuest(state, events, type === 'inviteGuest');
 } else if (type === 'cut') {
 doCut(state, events, action);
+} else if (type === 'shrink' || type === 'substitute') {
+closeTrouble(state, events, type === 'substitute' ? action.singerId : null);
 } else if (type === 'proceed') {
 if (state.phase === 'budget') closeBudget(state, events);
 else if (state.phase === 'plan') closePlan(state, events);
@@ -3176,6 +3431,18 @@ canProceed: left >= 0,
 };
 }
 
+function troubleView(state) {
+if (state.phase !== 'trouble' || !state.trouble) return null;
+const t = state.trouble;
+return {
+singerId: t.singerId,
+team: t.team,
+kind: t.kind,
+kindLabel: labelOf(Dopa.config.trouble.kinds.heavy, t.kind),
+candidates: Dopa.trouble.candidates(state).map((c) => ({ singerId: c.singer.id, fee: c.fee })),
+};
+}
+
 
 function byPopularity(state) {
 const index = {};
@@ -3238,8 +3505,8 @@ stage: stageView(state),
 guest: guestView(state),
 cut: cutView(state),
 announce: announceView(state),
+trouble: troubleView(state),
 
-trouble: null,
 order: null,
 show: null,
 result: null,

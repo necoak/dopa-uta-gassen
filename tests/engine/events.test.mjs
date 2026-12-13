@@ -37,6 +37,13 @@ function engineWith(patch) {
   return D;
 }
 
+// T-107：トラブル（打診を閉じた翌日から毎日の抽選）を起こさない。確率を0にするので乱数も引かない（rng.chance の決まり）。
+// このファイルのニュース・急な話・ケチ進行を見るエンジンは、トラブルの抽選と画面が混ざらないように、これを足す（トラブルは trouble.test.mjs）
+function noTrouble(c) {
+  c.trouble.light.prob = 0;
+  c.trouble.heavy.dayCap = 0;
+}
+
 // テストの中だけで使う、決まった並びの乱数（エンジンの乱数とは別）
 function lcg(seed) {
   let x = seed >>> 0 || 1;
@@ -167,6 +174,7 @@ test('抽選の期間（確率を1にしたエンジン）：好調は契約の�
     c.news.boom.prob = 1;
     c.news.scandal.prob = 0;
     c.guest.prob = 1;
+    noTrouble(c);
   }).uta;
   for (const seed of [1, 2, 3]) {
     const withS = yearLog(E, seed, withSponsors(1));
@@ -179,20 +187,45 @@ test('抽選の期間（確率を1にしたエンジン）：好調は契約の�
   }
 });
 
-test('乱数の順：起きうる期間の前は乱数を引かない（スポンサーなしの年は演出の発注まで、確率を0にしたエンジンと同じ state）', () => {
+// 宿題 H-011 (3)：コミット 98b0ba9（T-105。勝手に起きる抽選がまだなかった）のエンジンで、同じシード・同じ操作（actions の先頭、
+// スポンサーは withSponsors(2)）で止めた点の state.rng。98b0ba9 の src/engine を git show で取り出して回した値（2026-12-13、T-107）。
+// 抽選の期間の前に乱数を引かないなら、いまのエンジンでもこの値と同じになる。確率に関係なく毎日引く壊し方（確率0でも引く）は、
+// 確率を0にしたエンジンとの比べだけでは落ちないので、この固定の値で落とす。
+//   offer：打診を閉じたあとの year（本物の config のエンジン。トラブルの抽選は打診を閉じた翌日から）
+//   stage：演出の発注を閉じたあとの year（トラブルだけ確率0にしたエンジン。スポンサーなしの年は急な話・ニュースの期間の前）
+//   sponsor：スポンサー営業（2社）を閉じたあとの year（本物の config のエンジン）
+const RNG_AT_98B0BA9 = {
+  4: { offer: 1018813653, stage: 2906744363, sponsor: 2993414460 },
+  5: { offer: 514860378, stage: 3602521231, sponsor: 3625250131 },
+  6: { offer: 323036788, stage: 2338849892, sponsor: 4193144605 },
+};
+
+test('乱数の順：起きうる期間の前は乱数を引かない（確率を0にしたエンジンと同じ state。止めた点の state.rng が 98b0ba9 の固定の値と同じ）', () => {
+  // Z：勝手に起きるものをすべて確率0（乱数を引かない）。T0：トラブルだけ確率0（T-107 のトラブルの抽選は打診を閉じた翌日から）
   const Z = engineWith((c) => {
     c.news.boom.prob = 0;
     c.news.scandal.prob = 0;
     c.guest.prob = 0;
+    noTrouble(c);
   }).uta;
+  const T0 = engineWith(noTrouble).uta;
+  const stopOffer = (s) => s.done.includes('offer') && s.phase === 'year';
+  const stopStage = (s) => s.done.includes('stage') && s.phase === 'year';
+  const stopS = (s) => s.done.includes('sponsor') && s.phase === 'year';
   for (const seed of [4, 5, 6]) {
-    const stopAt = (s) => s.done.includes('stage') && s.phase === 'year';
-    const a = play(U, U.create({ seed }), { stop: stopAt });
-    const b = play(Z, Z.create({ seed }), { stop: stopAt });
-    assert.deepEqual(plain(a), plain(b), `seed ${seed}`);
+    const want = RNG_AT_98B0BA9[seed];
+    // 打診を閉じるまでは、本物の config のエンジンも乱数を引かない（スポンサーなしの年）
+    const a = play(U, U.create({ seed }), { stop: stopOffer });
+    assert.deepEqual(plain(a), plain(play(Z, Z.create({ seed }), { stop: stopOffer })), `seed ${seed} offer`);
+    assert.equal(a.rng, want.offer, `seed ${seed} offer の state.rng`);
+    // スポンサーなしの年は、演出の発注を閉じるまでニュース・急な話の乱数を引かない（T-106。トラブルの抽選は止めて比べる）
+    const b = play(T0, T0.create({ seed }), { stop: stopStage });
+    assert.deepEqual(plain(b), plain(play(Z, Z.create({ seed }), { stop: stopStage })), `seed ${seed} stage`);
+    assert.equal(b.rng, want.stage, `seed ${seed} stage の state.rng`);
     // スポンサーと契約した年も、スポンサー営業を閉じるまでは同じ
-    const stopS = (s) => s.done.includes('sponsor') && s.phase === 'year';
-    assert.deepEqual(plain(play(U, U.create({ seed }), { stop: stopS, policy: withSponsors(2) })), plain(play(Z, Z.create({ seed }), { stop: stopS, policy: withSponsors(2) })));
+    const c = play(U, U.create({ seed }), { stop: stopS, policy: withSponsors(2) });
+    assert.deepEqual(plain(c), plain(play(Z, Z.create({ seed }), { stop: stopS, policy: withSponsors(2) })));
+    assert.equal(c.rng, want.sponsor, `seed ${seed} sponsor の state.rng`);
   }
 });
 
@@ -204,11 +237,13 @@ const BOOM = engineWith((c) => {
   c.news.boom.prob = 1;
   c.news.scandal.prob = 0;
   c.guest.prob = 0;
+  noTrouble(c);
 });
 const SCANDAL = engineWith((c) => {
   c.news.boom.prob = 0;
   c.news.scandal.prob = 1;
   c.guest.prob = 0;
+  noTrouble(c);
 });
 
 function toNews(D, seed, n = 2) {
@@ -334,6 +369,7 @@ test('不祥事：代わりのスポンサーだけと契約している年は�
     c.news.boom.prob = 1;
     c.news.scandal.prob = 1;
     c.guest.prob = 0;
+    noTrouble(c);
   }).uta;
   for (const seed of [1, 2, 3]) {
     let s = play(both, both.create({ seed }), { stop: (x) => x.done.includes('sponsor') && x.phase === 'year' });
@@ -356,6 +392,7 @@ const GUESTY = engineWith((c) => {
   c.news.boom.prob = 0;
   c.news.scandal.prob = 0;
   c.guest.prob = 1;
+  noTrouble(c);
 });
 
 // 演出の発注を閉じたあとの年の進行（急な話の前の日）まで進め、残りを left にする
@@ -484,6 +521,7 @@ const PLAIN_ENGINE = engineWith((c) => {
   c.news.boom.prob = 0;
   c.news.scandal.prob = 0;
   c.guest.prob = 0;
+  noTrouble(c);
 });
 
 test('cut：view.cut の形（left・need・options・done・canProceed）。options は削れるものだけ、失うものの小さい順。actions は削り方（先頭がいちばん失うものの小さいもの）で、proceed は出ない', () => {
@@ -614,7 +652,9 @@ test('cut の proceed：残りが0以上のときだけ。eventClosed（key cut�
   const day = s.day;
   const labels = [];
   let gain = 0;
-  while (E.view(s).budget.left < 0) {
+  // 宿題 H-011 (3)：回数の上限を付ける（残りが負のまま proceed が出る・削り方が尽きる壊し方で、止まらずに落ちるように）
+  for (let i = 0; E.view(s).budget.left < 0; i += 1) {
+    assert.ok(i < 200, 'ケチ進行から抜けられない');
     const o = E.view(s).cut.options[0];
     labels.push(o.label);
     gain = r1(gain + o.gain);
@@ -732,7 +772,9 @@ test('C6・C7：news・guest・cut で、出せる操作はどれも断られず
   const engines = [U, BOOM.uta, SCANDAL.uta, GUESTY.uta];
   const counts = { news: 0, guest: 0, cut: 0 };
   for (const E of engines) {
-    for (let seed = 1; seed <= 12; seed += 1) {
+    // T-107：トラブルの抽選が打診を閉じた翌日から入り、本物の config のエンジンの急な話の起き方が変わった（シード 1〜12 では 0 回になった）。
+    // 急な話の画面を5回より多く通る（このテストが guest を見ている）ように、シードを 24 まで回す
+    for (let seed = 1; seed <= 24; seed += 1) {
       const rand = lcg(seed * 101 + 5);
       let s = E.create({ seed });
       for (let i = 0; i < 4000 && s.year === 1; i += 1) {

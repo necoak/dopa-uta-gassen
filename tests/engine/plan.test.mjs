@@ -371,6 +371,8 @@ test('予算：合計 ＝ 予算会議の額 − 前の年の差し引き ＋ �
         if (e.type === 'offered' && e.answer === 'accept') castSpent += e.amount;
         if (e.type === 'eventClosed' && e.key === 'news') newsAdj += e.delta;
         if (e.type === 'guestDecided') otherSpent += e.cost;
+        // T-107：降板の手当て（代役のギャラ、降板した歌手の出演料の戻り）は eventClosed（trouble）の delta だけ使ったお金が減る
+        if (e.type === 'eventClosed' && e.key === 'trouble') otherSpent -= e.delta;
         if (e.type === 'cutDone') {
           if (e.kind === 'reuseSet' || e.kind === 'borrow') newsAdj += e.gain;
           else otherSpent -= e.gain;

@@ -140,10 +140,13 @@ test('1年：イベントが開いたら、その phase に入って止まる（
       sponsor: ['proceed', ...config.sponsor.options.filter((x) => !x.spare).map(() => 'toggleSponsor')],
       // offer：開いたときは誰も決まっていないので、おまかせと、全員 × 提示の3つ。announce：決めて先へと、朱組 × 銀組の入れ替え
       offer: ['autoOffer', ...Array(step.after.singers.length * config.offer.fees.length).fill('offer')],
-      announce: ['proceed', ...Array(config.cast.perTeam * config.cast.perTeam).fill('swapTeam')],
+      // T-107：発表の前に降板して枠を詰めると、組の数がそろわないことがある（docs/api.md 4.3節）ので、朱組の数 × 銀組の数
+      announce: ['proceed', ...Array(open.key === 'announce' ? U.view(step.after).announce.teams.shu.length * U.view(step.after).announce.teams.gin.length : 0).fill('swapTeam')],
       // T-106：ニュースは proceed（不祥事は searchSponsor も）、急な話は見送る・呼ぶ（開くのは払えるときだけ）、ケチ進行は削り方だけ
       news: open.detail && open.detail.kind === 'scandal' ? ['proceed', 'searchSponsor'] : ['proceed'],
       guest: ['passGuest', 'inviteGuest'],
+      // T-107：降板は詰める（先頭）と、代役の候補ごとの substitute（docs/api.md 4節）
+      trouble: ['shrink', ...Array(open.key === 'trouble' ? U.view(step.after).trouble.candidates.length : 0).fill('substitute')],
     }[open.key];
     if (open.key === 'cut') {
       assert.ok(acts.length >= 1 && acts.every((t) => t === 'cut'), acts.join(','));

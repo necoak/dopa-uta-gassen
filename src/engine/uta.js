@@ -11,9 +11,10 @@
 // 出場歌手の発表（announce：入るときに最初の組み分けと話題性の動き → swapTeam → proceed）、view の singers[].cast・team。
 // T-106 で足したもの：勝手に起きるもの（rollRandom）のうちスポンサーのニュース（news：proceed、不祥事は searchSponsor も）と
 // 急な話（guest：inviteGuest・passGuest。D-021）、ケチ進行（cut：cut・proceed。closeEvent で残りが0を割っていたら入る。削り方は money.js）。
+// T-107 で足したもの：勝手に起きるもの（rollRandom）のうち歌手のトラブル（軽いものは履歴だけ、重いものは画面 trouble：shrink・substitute。
+// 起きやすさ・代役の候補・手当ては trouble.js）。降板した歌手は出場者から外し、今年の降板（dropouts）と降板が起きた年（dropoutYears）に残す。
 // まだ中身のないイベント（order・show）は proceed だけで閉じる「仮の素通り」。
 // show の素通りのあとは result の素通り（nextYear だけ）で、次の年の 4月1日に戻る。各タスク（T-104〜T-109）で中身を入れる。
-// トラブル（勝手に起きるもの）は T-107 で rollRandom に足す。
 //
 // state の形（JSON にできる素の値だけ）：
 //   { v, game: 'uta', seed, rng, mode,
@@ -28,7 +29,11 @@
 //     cast: [{ id, fee, feeKey, team }],                          // 今年の出場者（承諾した順。fee は提示した額。team は発表の前は null。T-105、casting.js）
 //     offers: { declined: [id], holds: { id: 回数 }, last: { singerId, answer } | null },  // 今年の打診の記録（T-105）
 //     money: money.js の形, budgetPenalty, lastYear: { avgRating, rivalDiff, rank } | null,
-//     happened: { boom, scandal, guest },                         // 今年もう起きた勝手に起きるもの（どれも1年に1回まで。T-106）
+//     happened: { boom, scandal, guest, heavy },                  // 今年もう起きた勝手に起きるもの（boom・scandal・guest は1年に1回まで。T-106）。
+//                                                                // heavy は今年の重いトラブルの回数（config.trouble.heavy.maxPerYear まで。T-107）
+//     trouble: { singerId, team, kind } | null,                   // いま開いている降板（phase trouble のあいだ。team は発表の前は null。T-107、trouble.js）
+//     dropouts: [{ singerId, kind, day, choice, subId }],         // 今年の降板（手当てを決めた順。choice は shrink・substitute、subId は代役か null。T-107）
+//     dropoutYears: [year],                                       // 降板が起きた年（年をまたいで残す。企画書 I1。T-107）
 //     news: { kind, sponsorId, delta, searched, found, replacementId } | null,  // スポンサーのニュース（phase news のあいだ。T-106）
 //     guestOffer: { id } | null,                                  // 急な話の出演者（phase guest のあいだ。T-106）
 //     guest: { id, at, length } | null,                           // 呼んだ急な話（本番の時刻 at（0時からの分）と長さ length（分）。T-108 が使う。ケチ進行でとりやめると null）
@@ -45,16 +50,21 @@
 // 乱数を引く順（変えると、同じシードの結果が全部変わる。docs/api.md 1節）：
 //   create：singers.createRoster（singers.js の順）。Dopa.singers.fromSeed(seed) と同じ顔ぶれになる
 //   advance：1日ごとに (1) 日ごとの予定の履歴（乱数なし）→ (2) 予定のイベントの日なら開いて止まる（乱数なし）
-//            → (3) 勝手に起きるものの抽選（rollRandom。下の順。T-107 でトラブルを後ろに足す）→ (4) 何も起きなければ calendar.rollAmbient の順
+//            → (3) 勝手に起きるものの抽選（rollRandom。下の順）→ (4) 何も起きなければ calendar.rollAmbient の順
 //   rollRandom（1日ごと。docs/api.md 4.3節の表の順。起きうる期間のものだけ引く。1つ起きたら、その日はそこで終わる）：
 //     (a) 好調：スポンサー営業を閉じたあと、契約したスポンサーがいて、今年まだなら chance(news.boom.prob)。起きたら pick（どのスポンサーか）
 //     (b) 不祥事：スポンサー営業を閉じたあと、代わりでないスポンサーがいて、今年まだなら chance(news.scandal.prob)（撤退するのは協賛のいちばん大きいスポンサー。乱数なし）
 //     (c) 急な話：演出の発注を閉じたあと、曲順の発表の日より前で、今年まだなら chance(guest.prob)。起きたら pick（guest.options のどれか）。
 //         残りが出演料に足りなければ、履歴の行だけ（その日は (4) も引かない）
+//     (d) 軽いトラブル（T-107）：打診を閉じたあと、本番の前の日まで（出場者がいれば）chance(trouble.light.prob)。
+//         起きたら pick（出場者の誰か）→ weighted（中身）→ 週刊誌の報道なら between（話題性の動く幅）。履歴の行だけ（その日は (4) も引かない）
+//     (e) 重いトラブル（T-107）：(d) と同じ期間で、今年 trouble.heavy.maxPerYear 回より少なければ chance(trouble.dayChance)。
+//         起きたら weighted（誰に。trouble.risk の重み）→ weighted（中身）。画面 trouble
 //     スポンサー営業より前と、スポンサーなしの年の演出の発注より前は、T-105 までと同じ（乱数を引かない）。
+//     T-107 で、打診を閉じた翌日からは (d)（と (e)）の乱数を毎日引くようになった。打診を閉じるまでの乱数の順は T-106 と同じ。
 //     chance は rng.chance の決まりどおり、確率が 0 以下か 1 以上なら乱数を引かない。pick は候補が1つでも1つ引く
 //   searchSponsor：chance(news.search.prob) を1回
-//   inviteGuest・passGuest・cut・ケチ進行に入るとき：乱数を引かない
+//   inviteGuest・passGuest・cut・ケチ進行に入るとき・shrink・substitute：乱数を引かない
 //   spinBudget：money.spinBudget の順
 //   offer：next を1回（返事の抽選。casting.answerOf）。autoOffer：打診1回ごとに next を1回（そろうまで）
 //   announce に入るとき：乱数を引かない（組み分け・話題性の動きは決まった式）。swapTeam・proceed も引かない
@@ -88,7 +98,9 @@
     state.money = Dopa.money.empty();
     state.cast = [];
     state.offers = { declined: [], holds: {}, last: null };
-    state.happened = { boom: false, scandal: false, guest: false };
+    state.happened = { boom: false, scandal: false, guest: false, heavy: 0 };
+    state.trouble = null;
+    state.dropouts = [];
     state.news = null;
     state.guestOffer = null;
     state.guest = null;
@@ -121,6 +133,7 @@
       nextSingerId: roster.nextId,
       budgetPenalty: 0,
       lastYear: null,
+      dropoutYears: [],
     };
     startYear(state);
     return state;
@@ -221,6 +234,13 @@
     return Dopa.money.cutOptions(state).map((o) => ({ type: 'cut', id: o.id }));
   }
 
+  // 降板の手当ての操作。先頭は shrink（代役のギャラを払わずに閉じる）、続けて代役の候補（ギャラの安い順）。候補がいなければ shrink だけ
+  function troubleActions(state) {
+    const out = [{ type: 'shrink' }];
+    for (const c of Dopa.trouble.candidates(state)) out.push({ type: 'substitute', singerId: c.singer.id });
+    return out;
+  }
+
   uta.actions = function (state) {
     const p = state.phase;
     if (p === 'year') return [{ type: 'advance' }];
@@ -233,6 +253,7 @@
     if (p === 'news') return newsActions(state);
     if (p === 'guest') return guestActions(state);
     if (p === 'cut') return cutActions(state);
+    if (p === 'trouble') return troubleActions(state);
     if (PASS_THROUGH.includes(p)) return [{ type: 'proceed' }];
     if (p === 'result') return [{ type: 'nextYear' }];
     return [];
@@ -322,6 +343,14 @@
       }
       const text = Dopa.calendar.fill(config.feedTexts.guestMissed, { what: g.what, name: g.name });
       return { item: Dopa.calendar.feedItem(day, 'event', text) };
+    }
+    // (d) 軽いトラブル・(e) 重いトラブル（打診を閉じた翌日〜12月30日。T-107、trouble.js）
+    const T = Dopa.trouble;
+    if (T.inPeriod(state, day)) {
+      const light = T.rollLight(state, rng, day);
+      if (light) return light;
+      const heavy = T.rollHeavy(state, rng);
+      if (heavy) return heavy;
     }
     return null;
   }
@@ -633,6 +662,14 @@
     closeEvent(state, events, { kind: 'money', summary, delta: c.gain });
   }
 
+  // 降板の手当て（shrink・substitute。どちらもイベントを閉じる）。troubleResolved → eventClosed → fed（→ 残りが0を割っていれば cut）
+  function closeTrouble(state, events, subId) {
+    const singerId = state.trouble.singerId;
+    const res = Dopa.trouble.resolve(state, subId);
+    events.push({ type: 'troubleResolved', singerId, choice: subId === null ? 'shrink' : 'substitute', subId });
+    closeEvent(state, events, { kind: 'trouble', summary: res.summary, delta: res.delta === 0 ? null : res.delta });
+  }
+
   function doNextYear(state, events) {
     state.year += 1;
     // 去年の結果（予算会議の当たりやすさに使う）。本物は T-109（結果の判定）が state.judged に入れる。それまでは null のまま
@@ -672,6 +709,8 @@
       closeGuest(state, events, type === 'inviteGuest');
     } else if (type === 'cut') {
       doCut(state, events, action);
+    } else if (type === 'shrink' || type === 'substitute') {
+      closeTrouble(state, events, type === 'substitute' ? action.singerId : null);
     } else if (type === 'proceed') {
       if (state.phase === 'budget') closeBudget(state, events);
       else if (state.phase === 'plan') closePlan(state, events);
@@ -860,6 +899,18 @@
     };
   }
 
+  function troubleView(state) {
+    if (state.phase !== 'trouble' || !state.trouble) return null;
+    const t = state.trouble;
+    return {
+      singerId: t.singerId,
+      team: t.team,
+      kind: t.kind,
+      kindLabel: labelOf(Dopa.config.trouble.kinds.heavy, t.kind),
+      candidates: Dopa.trouble.candidates(state).map((c) => ({ singerId: c.singer.id, fee: c.fee })),
+    };
+  }
+
   // 顔ぶれの人気の高い順（docs/api.md 7節。暫定）。同じなら顔ぶれの並び
   function byPopularity(state) {
     const index = {};
@@ -922,8 +973,8 @@
       guest: guestView(state),
       cut: cutView(state),
       announce: announceView(state),
-      // ここから下は T-107〜T-109 で中身を入れる（いまはどの phase でも null）
-      trouble: null,
+      trouble: troubleView(state),
+      // ここから下は T-108〜T-109 で中身を入れる（いまはどの phase でも null）
       order: null,
       show: null,
       result: null,

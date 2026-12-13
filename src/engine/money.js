@@ -157,6 +157,11 @@
     return lines.slice(0, i).concat(lines.slice(i + 1));
   }
 
+  // 使ったお金の行（key と id が同じ最初の1行）を外した money（新しいオブジェクト。T-107：降板した歌手の出演料を返してもらうとき）
+  money.withoutLine = function (m, key, id) {
+    return { decided: m.decided, meeting: m.meeting, adjust: m.adjust.slice(), spend: withoutLine(m.spend, key, id) };
+  };
+
   // ---------------------------------------------------------------------------
   // ケチ進行（企画書2節「ケチ進行」、D-019、docs/api.md 4.4節・7節 cut。T-106）。乱数を引かない。
   // 削り方の決まりと並びの式は config.cut の頭の注。削り方は、残りが0を割っているあいだだけ出す（0以上に戻ったら proceed だけ）。

@@ -47,9 +47,11 @@
     return 'free';
   };
 
-  // 頼める歌手（出場が決まっていない・断っていない歌手。顔ぶれの並び）
+  // 頼める歌手（出場が決まっていない・断っていない歌手。顔ぶれの並び）。
+  // T-107：今年降板した歌手（state.dropouts）も入れない（その年はもう出ない。代役の候補・ケチ進行の替わりの歌手にもならない）
   casting.available = function (state) {
-    return state.singers.filter((s) => !casting.isCast(state, s.id) && !state.offers.declined.includes(s.id));
+    const dropped = (state.dropouts || []).map((d) => d.singerId);
+    return state.singers.filter((s) => !casting.isCast(state, s.id) && !state.offers.declined.includes(s.id) && !dropped.includes(s.id));
   };
 
   // 頼める歌手の数 − 残りの枠の数（0 なら、頼める歌手はみんな要る）
