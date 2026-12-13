@@ -15,7 +15,9 @@
 // 起きやすさ・代役の候補・手当ては trouble.js）。降板した歌手は出場者から外し、今年の降板（dropouts）と降板が起きた年（dropoutYears）に残す。
 // T-108 で足したもの：曲順の発表（order：入るときに最初の曲順 → swap → proceed）、本番（show：入るときに showStarted、
 // perform を出場者の数だけ → 最後に showEnded → proceed で result）。曲順・出来・視聴率・他局・審査の決まりは show.js。
-// result はまだ中身がない「仮の素通り」（nextYear だけ）で、次の年の 4月1日に戻る（T-109 で中身を入れる）。
+// T-109 で足したもの：結果（show の proceed で yearJudged → result：nextYear・retire・toEnding）と終わり（ending：finish）。
+// 評価・続投・勇退・スポンサーの条件・翌年の予算の減り・目標の上がり方・終わりの結果カードの決まりは result.js。
+// nextYear は次の年の目標・前の年の差し引き（budgetPenalty。条件を落とした分と前借り）・去年の結果（予算会議の当たりやすさ）を入れてから年を空にする。
 //
 // state の形（JSON にできる素の値だけ）：
 //   { v, game: 'uta', seed, rng, mode,
@@ -44,6 +46,10 @@
 //     borrow,                                                     // 今年の前借りの合計（億円。D-019。翌年の予算会議の額から引く。引くのは T-109）
 //     cutting: { done: [文], gain } | null,                       // ケチ進行（phase cut のあいだ）。done はこのケチ進行でやったこと
 //     cuts: [文],                                                 // 今年のケチ進行でやったことの全部（結果の画面の記録。T-109）
+//     cutTimes,                                                   // 今年ケチ進行の画面に入った回数（終わりの結果カードの「ケチ進行の回数」。T-109）
+//     judged: result.js の形 | null,                              // 今年の結果の判定（本番を閉じたときに作り、result のあいだ残す。T-109）
+//     history: [result.js の形],                                  // 年ごとの結果（年をまたいで残す。T-109）
+//     ending: { reason } | null, finished,                        // 終わり（retire・toEnding で ending、finish で finished が true。T-109）
 //     feed: [feedItem],                                          // 今年の履歴（古い順。月の見出しは持たず、view で入れる）
 //     counts }                                                   // 今年の秒数の材料（企画書 I5。下の yearSeconds）
 //   counts = { steps: { month, week, day }, opened, spins: { budget, offer, search }, show, performs }
@@ -74,6 +80,9 @@
 //   order に入るとき・swap・proceed、show に入るとき：乱数を引かない（T-108。曲順は決まった式）
 //   perform：weighted を1回（出来。show.js の gradeProbs）。審査の得点・視聴率・他局の数字は乱数を引かない（T-108）
 //   T-108 で足した乱数は perform の1回だけで、曲順の発表より前の乱数の順は T-107 と同じ
+//   show の proceed（結果の判定）・nextYear・retire・toEnding・finish：乱数を引かない（T-109）。
+//   T-109 で変わったのは、2年目からの予算会議の当たりやすさ（去年の最終評価で決まる。spinBudget の引く回数は同じ1回）と、
+//   前の年の差し引きで予算会議のあとにケチ進行が開きうること。1年目の結果までの乱数の順は T-108 と同じ
 
 (function (global) {
   const Dopa = (global.Dopa = global.Dopa || {});
@@ -116,6 +125,8 @@
     state.borrow = 0;
     state.cutting = null;
     state.cuts = [];
+    state.cutTimes = 0;
+    state.judged = null;
     state.feed = [];
     state.counts = emptyCounts();
   }
@@ -142,6 +153,9 @@
       budgetPenalty: 0,
       lastYear: null,
       dropoutYears: [],
+      history: [],
+      ending: null,
+      finished: false,
     };
     startYear(state);
     return state;
@@ -261,6 +275,16 @@
     return [{ type: 'proceed' }];
   }
 
+  // 結果の操作（docs/api.md 4節・5節）。先頭は、いちばん先へ進む操作：更迭なら toEnding だけ、そうでなければ nextYear。
+  // 勇退を選べる年（canRetire）は続けて retire（取り返せない選択なので先頭にしない）
+  function resultActions(state) {
+    const j = state.judged;
+    if (j && j.verdict === 'fired') return [{ type: 'toEnding' }];
+    const out = [{ type: 'nextYear' }];
+    if (j && j.canRetire) out.push({ type: 'retire' });
+    return out;
+  }
+
   uta.actions = function (state) {
     const p = state.phase;
     if (p === 'year') return [{ type: 'advance' }];
@@ -277,7 +301,8 @@
     if (p === 'order') return orderActions(state);
     if (p === 'show') return showActions(state);
     if (PASS_THROUGH.includes(p)) return [{ type: 'proceed' }];
-    if (p === 'result') return [{ type: 'nextYear' }];
+    if (p === 'result') return resultActions(state);
+    if (p === 'ending') return state.finished ? [] : [{ type: 'finish' }];
     return [];
   };
 
@@ -294,7 +319,10 @@
     if (key === 'plan') state.draft = { theme: null, host: null };
     if (key === 'sponsor') state.draft = { sponsors: [] };
     if (key === 'stage') state.draft = { stage: [] };
-    if (key === 'cut') state.cutting = { done: [], gain: 0 };
+    if (key === 'cut') {
+      state.cutting = { done: [], gain: 0 };
+      state.cutTimes = (state.cutTimes || 0) + 1;
+    }
     events.push({ type: 'eventOpened', key, day: state.day, random: !!random, detail: detail === undefined ? null : detail });
     if (key === 'announce') {
       // 最初の組み分け（人気の高い順に交互）と、発表で動く話題性（docs/api.md 5節・6節：eventOpened → slotsOpened）
@@ -731,21 +759,46 @@
     if (res.ended) events.push(Object.assign({ type: 'showEnded' }, res.ended));
   }
 
+  // 本番を閉じる：eventClosed（next result）→ fed → yearJudged（docs/api.md 6節の並び。T-109）。
+  // 判定（result.js）を state.judged に残し、続けて下回った年数を進め、年ごとの結果の記録に足す
   function closeShow(state, events) {
     const texts = Dopa.config.feedTexts;
     const ended = state.show.ended;
     const summary = Dopa.calendar.fill(texts.show, { avg: ended.avgRating, winner: texts.winners[ended.winner] });
     closeEvent(state, events, { kind: 'event', summary });
+    const R = Dopa.result;
+    const judged = R.judge(state);
+    state.judged = judged;
+    state.missStreak = judged.missStreak;
+    state.history = (state.history || []).concat([R.historyRow(state.year, judged)]);
+    events.push(Object.assign({ type: 'yearJudged' }, R.event(judged)));
   }
 
+  // 次の年へ（続投・目標に届かず）。去年の結果（予算会議の当たりやすさ）・次の年の目標・前の年の差し引き（スポンサーの条件を落とした分と
+  // 前借りの分。state.borrow は startYear で 0 に戻るので、その前に移す。宿題 H-011 (5)）を入れてから、年ごとのものを空にする
   function doNextYear(state, events) {
+    const j = state.judged;
     state.year += 1;
-    // 去年の結果（予算会議の当たりやすさに使う）。本物は T-109（結果の判定）が state.judged に入れる。それまでは null のまま
-    state.lastYear = state.judged ? { avgRating: state.judged.avgRating, rivalDiff: state.judged.rivalDiff, rank: state.judged.rank } : null;
-    delete state.judged;
+    state.lastYear = { avgRating: j.avgRating, rivalDiff: j.rivalDiff, rank: j.rank };
+    state.target = j.nextTarget;
+    state.budgetPenalty = Dopa.money.round((state.budgetPenalty || 0) + j.nextBudgetPenalty);
     startYear(state);
-    // 目標の上がり方・引退・デビューは T-109・T-110
+    // 引退・デビューは T-110
     events.push({ type: 'yearStarted', year: state.year, target: state.target, budgetPenalty: state.budgetPenalty, farewell: [] });
+  }
+
+  // 終わり（retire：勇退、toEnding：更迭）。gameOver → phase ending（docs/api.md 6節）
+  function doGameOver(state, events, reason) {
+    state.ending = { reason };
+    state.phase = 'ending';
+    const s = Dopa.result.summary(state);
+    events.push({ type: 'gameOver', reason, years: s.years, bestRating: s.bestRating });
+  }
+
+  // 結果カードを閉じる（1回だけ）。そのあと actions は空
+  function doFinish(state, events) {
+    state.finished = true;
+    events.push({ type: 'finished' });
   }
 
   uta.apply = function (input, action) {
@@ -797,6 +850,12 @@
       else closeEvent(state, events, { kind: 'event', summary: Dopa.config.feedTexts.closed[state.phase] });
     } else if (type === 'nextYear') {
       doNextYear(state, events);
+    } else if (type === 'retire') {
+      doGameOver(state, events, 'retired');
+    } else if (type === 'toEnding') {
+      doGameOver(state, events, 'fired');
+    } else if (type === 'finish') {
+      doFinish(state, events);
     } else {
       return reject(input, '知らない操作: ' + type);
     }
@@ -814,7 +873,7 @@
 
   // 次の予定のイベント（勝手に起きるものは入れない）。いま開いているもの・閉じたものは除く
   function nextEvent(state) {
-    if (state.phase === 'result') return null;
+    if (state.phase === 'result' || state.phase === 'ending') return null;
     const cal = Dopa.calendar;
     const openKey = state.event ? state.event.key : null;
     for (const e of cal.eventDays()) {
@@ -1050,9 +1109,9 @@
       trouble: troubleView(state),
       order: state.phase === 'order' && state.order ? Dopa.show.orderView(state) : null,
       show: state.phase === 'show' && state.show ? Dopa.show.showView(state) : null,
-      // ここから下は T-109 で中身を入れる（いまはどの phase でも null）
-      result: null,
-      ending: null,
+      // 結果と終わりの結果カード（T-109。result.js）
+      result: state.phase === 'result' && state.judged ? Dopa.result.view(state) : null,
+      ending: state.phase === 'ending' && state.ending ? Dopa.result.endingView(state) : null,
     };
   };
 

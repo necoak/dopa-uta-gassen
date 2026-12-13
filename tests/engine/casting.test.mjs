@@ -584,7 +584,9 @@ test('announce：view（teams・buzz・rookieCount・rivalReaction・outlook）�
 });
 
 test('swapTeam：朱組の a と銀組の b を入れ替える。出すイベントは teamsSwapped だけ（selected は出さない）。各組の数は変わらない', () => {
-  const { s } = toAnnounce(26);
+  // 宿題 H-013 (1)：発表の前に降板がないシード（シード26は降板2件で、perTeam の確認が実行されなかった）
+  const { s } = toAnnounce(25);
+  assert.equal(s.dropouts.length, 0, 'このシードは発表の前に降板がない');
   const v = U.view(s).announce;
   const acts = plain(U.actions(s));
   assert.deepEqual(acts[0], { type: 'proceed' });
@@ -600,11 +602,11 @@ test('swapTeam：朱組の a と銀組の b を入れ替える。出すイベン
   // 各組の数は入れ替えの前と同じ（T-107：発表の前に降板して枠を詰めた年は、組の数が perTeam とそろわないことがあるので、入れ替えの前の数と比べる）
   assert.equal(t.shu.length, v.teams.shu.length);
   assert.equal(t.gin.length, v.teams.gin.length);
-  // 宿題 H-012 (1)：発表の前に降板がない年なら、組の数は perTeam のまま
-  if (!s.dropouts.length) {
-    assert.equal(t.shu.length, config.cast.perTeam);
-    assert.equal(t.gin.length, config.cast.perTeam);
-  }
+  // 宿題 H-012 (1)・H-013 (1)：発表の前に降板がない年なら、組の数は perTeam のまま（入れ替えの前も後も）
+  assert.equal(v.teams.shu.length, config.cast.perTeam);
+  assert.equal(v.teams.gin.length, config.cast.perTeam);
+  assert.equal(t.shu.length, config.cast.perTeam);
+  assert.equal(t.gin.length, config.cast.perTeam);
   assert.equal(r.state.rng, s.rng, '乱数を引かない');
   // 向きが逆（a が銀組）、同じ組どうし、出場者でない歌手は断られる（例外を投げない）
   for (const bad of [{ type: 'swapTeam', a: b, b: a }, { type: 'swapTeam', a: v.teams.shu[0], b: v.teams.shu[1] }, { type: 'swapTeam', a, b: 'nobody' }]) {

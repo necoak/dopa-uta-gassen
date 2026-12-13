@@ -169,7 +169,8 @@ test('1年：仮の素通りは proceed で閉じ（eventClosed → fed）、yea
     if (step.action.type !== 'proceed') continue;
     const key = step.before.phase;
     const types = plain(step.events.map((e) => e.type));
-    assert.deepEqual(types, ['eventClosed', 'fed'], key);
+    // T-109 から、show を閉じたときだけ最後に yearJudged が続く（docs/api.md 6節の並び）
+    assert.deepEqual(types, key === 'show' ? ['eventClosed', 'fed', 'yearJudged'] : ['eventClosed', 'fed'], key);
     const closed = step.events[0];
     assert.equal(closed.key, key);
     assert.equal(closed.next, key === 'show' ? 'result' : 'year');
@@ -427,8 +428,8 @@ test('履歴：予定のイベントの日には、勢い・人気の上下と�
 
 test('view：共通の項目（date・period・daysLeft・months・next・hot・feed・budget）と、その phase でない項目は null', () => {
   const { all } = playYear(17);
-  const nulls = ['result', 'ending'];
-  const own = ['plan', 'sponsor', 'stage', 'offer', 'announce', 'news', 'guest', 'cut', 'trouble', 'order', 'show']; // T-104〜T-108：その phase のときだけ入る
+  const nulls = ['ending']; // 1年目は終わりにならない（T-109）
+  const own = ['plan', 'sponsor', 'stage', 'offer', 'announce', 'news', 'guest', 'cut', 'trouble', 'order', 'show', 'result']; // T-104〜T-109：その phase のときだけ入る
   for (const step of all) {
     const s = step.after;
     const v = U.view(s);

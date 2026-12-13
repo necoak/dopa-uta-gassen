@@ -70,6 +70,8 @@ function randomRun(seed, { untilYear = 1, steps = 3000, onStep } = {}) {
   let s = U.create({ seed });
   for (let i = 0; i < steps && s.year <= untilYear; i += 1) {
     const acts = U.actions(s);
+    // T-109 から、更迭で終わり（finish のあと actions は空）になることがある
+    if (!acts.length) break;
     // 選ぶ画面では、ときどき先へ進む（先頭は先へ進む操作）。そうでなければ乱数で選ぶ
     const a = PHASES.includes(s.phase) && rand() < 0.3 ? acts[0] : acts[Math.floor(rand() * acts.length)];
     const r = U.apply(s, a);

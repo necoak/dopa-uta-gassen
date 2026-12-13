@@ -544,6 +544,9 @@ host: '司会を選んでいない',
 
 const sponsor = {
 max: 2,
+
+
+missPenaltyRate: 0.5,
 options: [
 { id: 's1', name: 'ミナト飲料', industry: '飲料', add: 3, spare: false, condition: { text: '10代〜20代の視聴率 15% 以上', key: 'genRating', generations: ['g10', 'g20'], value: 15 } },
 { id: 's2', name: 'ひかり自動車', industry: '自動車', add: 4, spare: false, condition: { text: '平均視聴率 30% 以上', key: 'avgRating', value: 30 } },
@@ -995,6 +998,23 @@ targetStart: 30.0,
 targetStep: 0.5,
 retireMinYears: 5,
 retireNeedsBest: true,
+
+
+
+
+
+
+targetFollow: 0.2,
+targetRiseMax: 1.0,
+targetMissRise: 0,
+
+
+
+
+
+rankBorders: { S: 13.5, A: 12.5, B: 11.5, C: 10.5 },
+missRankCap: 'C',
+legendGrade: 'legend',
 };
 
 
@@ -3174,8 +3194,276 @@ Dopa.show = show;
 //# sourceURL=src/engine/show.js
 </script>
 <script>
+/* ---- src/engine/result.js ---- */
+'use strict';
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+(function (global) {
+const Dopa = (global.Dopa = global.Dopa || {});
+
+const result = {};
+
+function r1(v) {
+return Dopa.util.round(v, Dopa.config.rating.decimals);
+}
+
+function rankIndex(key) {
+return Dopa.config.finalRanks.findIndex((x) => x.key === key);
+}
+
+
+result.rankOf = function (diff, met) {
+const p = Dopa.config.producer;
+const ranks = Dopa.config.finalRanks;
+let key = ranks[ranks.length - 1].key;
+for (const r of ranks) {
+const min = p.rankBorders[r.key];
+if (min !== undefined && diff >= min) {
+key = r.key;
+break;
+}
+}
+if (!met && rankIndex(key) < rankIndex(p.missRankCap)) key = p.missRankCap;
+return key;
+};
+
+
+result.nextTarget = function (target, avgRating, met) {
+const p = Dopa.config.producer;
+const rise = met ? Dopa.util.clamp(p.targetStep + (avgRating - target) * p.targetFollow, p.targetStep, p.targetRiseMax) : p.targetMissRise;
+return r1(target + rise);
+};
+
+
+result.genRating = function (state, g) {
+const sh = state.show;
+if (!sh || !sh.curve.length) return 0;
+return (sh.genTotals[g] || 0) / sh.curve.length;
+};
+
+
+function castSingers(state) {
+return state.cast.map((c) => state.singers.find((s) => s.id === c.id)).filter(Boolean);
+}
+
+
+result.conditionMet = function (state, condition) {
+const c = condition || { key: 'none' };
+if (c.key === 'none') return true;
+if (c.key === 'avgRating') return state.show.ended.avgRating >= c.value;
+if (c.key === 'genRating') {
+const gens = c.generations || [];
+if (!gens.length) return true;
+const avg = gens.reduce((a, g) => a + result.genRating(state, g), 0) / gens.length;
+return r1(avg) >= c.value;
+}
+if (c.key === 'rookieCount') return Dopa.casting.rookieCount(state) >= c.value;
+if (c.key === 'genreCount') {
+const genres = c.genres || [];
+return castSingers(state).filter((s) => genres.includes(s.genre)).length >= c.value;
+}
+return true;
+};
+
+result.sponsorChecks = function (state) {
+return state.choices.sponsors.map((id) => {
+const sp = Dopa.money.sponsor(id);
+return { sponsorId: id, met: sp ? result.conditionMet(state, sp.condition) : true };
+});
+};
+
+
+result.budgetPenalty = function (state, checks) {
+const rate = Dopa.config.sponsor.missPenaltyRate;
+const m = Dopa.money;
+let sum = 0;
+for (const x of checks) {
+if (x.met) continue;
+const sp = m.sponsor(x.sponsorId);
+if (sp) sum += m.round(sp.add * rate);
+}
+return m.round(sum + (state.borrow || 0));
+};
+
+
+result.judge = function (state) {
+const p = Dopa.config.producer;
+const ended = state.show.ended;
+const avgRating = ended.avgRating;
+const target = state.target;
+const met = avgRating >= target;
+const rivalAvg = Object.assign({}, ended.rivalAvg);
+const rivalTop = Math.max.apply(null, Object.keys(rivalAvg).map((k) => rivalAvg[k]));
+const rivalDiff = r1(avgRating - rivalTop);
+const rank = result.rankOf(rivalDiff, met);
+const missStreak = met ? 0 : (state.missStreak || 0) + 1;
+const verdict = met ? 'continue' : missStreak >= p.missLimit ? 'fired' : 'warned';
+const history = state.history || [];
+const prevBest = history.reduce((a, h) => Math.max(a, h.avgRating), -Infinity);
+const isBest = avgRating >= prevBest;
+const canRetire = verdict !== 'fired' && state.year >= p.retireMinYears && (!p.retireNeedsBest || isBest);
+const sponsorChecks = result.sponsorChecks(state);
+const legends = state.show.results.filter((x) => x.grade === p.legendGrade).length;
+return {
+avgRating,
+target,
+met,
+rivalAvg,
+rivalTop,
+rivalDiff,
+rank,
+winner: ended.winner,
+scores: Object.assign({}, state.show.scores),
+decidedAtLast: !!ended.decidedAtLast,
+verdict,
+missStreak,
+canRetire,
+nextTarget: result.nextTarget(target, avgRating, met),
+sponsorChecks,
+nextBudgetPenalty: result.budgetPenalty(state, sponsorChecks),
+legends,
+cutTimes: state.cutTimes || 0,
+};
+};
+
+
+result.historyRow = function (year, j) {
+return { year, avgRating: j.avgRating, target: j.target, met: j.met, rivalDiff: j.rivalDiff, rank: j.rank, winner: j.winner, legends: j.legends, cutTimes: j.cutTimes };
+};
+
+
+result.event = function (j) {
+return {
+avgRating: j.avgRating,
+target: j.target,
+met: j.met,
+rivalTop: j.rivalTop,
+rivalDiff: j.rivalDiff,
+rank: j.rank,
+verdict: j.verdict,
+canRetire: j.canRetire,
+sponsorChecks: j.sponsorChecks.map((x) => ({ sponsorId: x.sponsorId, met: x.met })),
+};
+};
+
+function labelOf(list, key) {
+const item = Dopa.util.find(list, key);
+return item ? item.label : '';
+}
+
+
+result.view = function (state) {
+const config = Dopa.config;
+const j = state.judged;
+const m = Dopa.money;
+const budget = m.view(state.money, state.feed);
+return {
+avgRating: j.avgRating,
+target: j.target,
+met: j.met,
+rivals: config.show.rivals.map((r) => ({ key: r.key, name: r.name, avg: j.rivalAvg[r.key] })),
+rivalTop: j.rivalTop,
+rivalDiff: j.rivalDiff,
+rank: j.rank,
+winner: j.winner,
+winnerLabel: config.feedTexts.winners[j.winner] || '',
+scores: Object.assign({}, j.scores),
+decidedAtLast: j.decidedAtLast,
+verdict: j.verdict,
+verdictLabel: labelOf(config.verdicts, j.verdict),
+verdictNote: config.verdictNotes[j.verdict] || null,
+missStreak: j.missStreak,
+canRetire: j.canRetire,
+nextTarget: j.nextTarget,
+
+spending: state.money.decided ? state.money.spend.map((x) => ({ key: x.key, label: x.label, value: -m.round(x.value) })) : [],
+leftAtEnd: budget.left,
+cuts: (state.cuts || []).slice(),
+sponsorChecks: j.sponsorChecks.map((x) => {
+const sp = m.sponsor(x.sponsorId);
+return { sponsorId: x.sponsorId, name: sp ? sp.name : '', met: x.met };
+}),
+nextBudgetPenalty: j.nextBudgetPenalty,
+};
+};
+
+
+result.summary = function (state) {
+const history = state.history || [];
+const record = {};
+for (const t of Dopa.config.teams) record[t.key] = 0;
+record.draw = 0;
+let best = 0;
+let rivalWins = 0;
+let legendCount = 0;
+let cutCount = 0;
+for (const h of history) {
+if (h.avgRating > best) best = h.avgRating;
+if (h.rivalDiff > 0) rivalWins += 1;
+legendCount += h.legends || 0;
+cutCount += h.cutTimes || 0;
+if (record[h.winner] !== undefined) record[h.winner] += 1;
+}
+return { years: state.year, bestRating: r1(best), rivalWins, legendCount, cutCount, teamRecord: record };
+};
+
+
+result.endingView = function (state) {
+const reason = state.ending.reason;
+const s = result.summary(state);
+return {
+reason,
+reasonLabel: labelOf(Dopa.config.endings, reason),
+years: s.years,
+bestRating: s.bestRating,
+rivalWins: s.rivalWins,
+legendCount: s.legendCount,
+cutCount: s.cutCount,
+teamRecord: Object.assign({}, s.teamRecord),
+};
+};
+
+Dopa.result = result;
+})(typeof globalThis !== 'undefined' ? globalThis : this);
+//# sourceURL=src/engine/result.js
+</script>
+<script>
 /* ---- src/engine/uta.js ---- */
 'use strict';
+
+
+
+
+
+
+
+
+
 
 
 
@@ -3293,6 +3581,8 @@ state.show = null;
 state.borrow = 0;
 state.cutting = null;
 state.cuts = [];
+state.cutTimes = 0;
+state.judged = null;
 state.feed = [];
 state.counts = emptyCounts();
 }
@@ -3319,6 +3609,9 @@ nextSingerId: roster.nextId,
 budgetPenalty: 0,
 lastYear: null,
 dropoutYears: [],
+history: [],
+ending: null,
+finished: false,
 };
 startYear(state);
 return state;
@@ -3438,6 +3731,16 @@ if (sh && sh.index < sh.total) return [{ type: 'perform' }];
 return [{ type: 'proceed' }];
 }
 
+
+
+function resultActions(state) {
+const j = state.judged;
+if (j && j.verdict === 'fired') return [{ type: 'toEnding' }];
+const out = [{ type: 'nextYear' }];
+if (j && j.canRetire) out.push({ type: 'retire' });
+return out;
+}
+
 uta.actions = function (state) {
 const p = state.phase;
 if (p === 'year') return [{ type: 'advance' }];
@@ -3454,7 +3757,8 @@ if (p === 'trouble') return troubleActions(state);
 if (p === 'order') return orderActions(state);
 if (p === 'show') return showActions(state);
 if (PASS_THROUGH.includes(p)) return [{ type: 'proceed' }];
-if (p === 'result') return [{ type: 'nextYear' }];
+if (p === 'result') return resultActions(state);
+if (p === 'ending') return state.finished ? [] : [{ type: 'finish' }];
 return [];
 };
 
@@ -3471,7 +3775,10 @@ if (key === 'budget') state.meeting = { spun: false, amount: null, jackpot: fals
 if (key === 'plan') state.draft = { theme: null, host: null };
 if (key === 'sponsor') state.draft = { sponsors: [] };
 if (key === 'stage') state.draft = { stage: [] };
-if (key === 'cut') state.cutting = { done: [], gain: 0 };
+if (key === 'cut') {
+state.cutting = { done: [], gain: 0 };
+state.cutTimes = (state.cutTimes || 0) + 1;
+}
 events.push({ type: 'eventOpened', key, day: state.day, random: !!random, detail: detail === undefined ? null : detail });
 if (key === 'announce') {
 
@@ -3908,21 +4215,46 @@ events.push(Object.assign({ type: 'performed' }, res.performed));
 if (res.ended) events.push(Object.assign({ type: 'showEnded' }, res.ended));
 }
 
+
+
 function closeShow(state, events) {
 const texts = Dopa.config.feedTexts;
 const ended = state.show.ended;
 const summary = Dopa.calendar.fill(texts.show, { avg: ended.avgRating, winner: texts.winners[ended.winner] });
 closeEvent(state, events, { kind: 'event', summary });
+const R = Dopa.result;
+const judged = R.judge(state);
+state.judged = judged;
+state.missStreak = judged.missStreak;
+state.history = (state.history || []).concat([R.historyRow(state.year, judged)]);
+events.push(Object.assign({ type: 'yearJudged' }, R.event(judged)));
 }
 
-function doNextYear(state, events) {
-state.year += 1;
 
-state.lastYear = state.judged ? { avgRating: state.judged.avgRating, rivalDiff: state.judged.rivalDiff, rank: state.judged.rank } : null;
-delete state.judged;
+
+function doNextYear(state, events) {
+const j = state.judged;
+state.year += 1;
+state.lastYear = { avgRating: j.avgRating, rivalDiff: j.rivalDiff, rank: j.rank };
+state.target = j.nextTarget;
+state.budgetPenalty = Dopa.money.round((state.budgetPenalty || 0) + j.nextBudgetPenalty);
 startYear(state);
 
 events.push({ type: 'yearStarted', year: state.year, target: state.target, budgetPenalty: state.budgetPenalty, farewell: [] });
+}
+
+
+function doGameOver(state, events, reason) {
+state.ending = { reason };
+state.phase = 'ending';
+const s = Dopa.result.summary(state);
+events.push({ type: 'gameOver', reason, years: s.years, bestRating: s.bestRating });
+}
+
+
+function doFinish(state, events) {
+state.finished = true;
+events.push({ type: 'finished' });
 }
 
 uta.apply = function (input, action) {
@@ -3974,6 +4306,12 @@ else if (state.phase === 'show') closeShow(state, events);
 else closeEvent(state, events, { kind: 'event', summary: Dopa.config.feedTexts.closed[state.phase] });
 } else if (type === 'nextYear') {
 doNextYear(state, events);
+} else if (type === 'retire') {
+doGameOver(state, events, 'retired');
+} else if (type === 'toEnding') {
+doGameOver(state, events, 'fired');
+} else if (type === 'finish') {
+doFinish(state, events);
 } else {
 return reject(input, '知らない操作: ' + type);
 }
@@ -3991,7 +4329,7 @@ return item ? item.label : '';
 
 
 function nextEvent(state) {
-if (state.phase === 'result') return null;
+if (state.phase === 'result' || state.phase === 'ending') return null;
 const cal = Dopa.calendar;
 const openKey = state.event ? state.event.key : null;
 for (const e of cal.eventDays()) {
@@ -4228,8 +4566,8 @@ trouble: troubleView(state),
 order: state.phase === 'order' && state.order ? Dopa.show.orderView(state) : null,
 show: state.phase === 'show' && state.show ? Dopa.show.showView(state) : null,
 
-result: null,
-ending: null,
+result: state.phase === 'result' && state.judged ? Dopa.result.view(state) : null,
+ending: state.phase === 'ending' && state.ending ? Dopa.result.endingView(state) : null,
 };
 };
 
@@ -4433,6 +4771,39 @@ return { records: [], broken: true };
 if (!data || data.format !== FORMAT || !Array.isArray(data.records)) return { records: [], broken: true };
 const records = data.records.filter((r) => r && typeof r.id === 'string' && typeof r.name === 'string' && typeof r.total === 'number');
 return { records, broken: records.length !== data.records.length };
+};
+
+
+
+
+
+
+
+const BEST_NUMBERS = ['years', 'bestRating', 'rivalWins', 'legendCount'];
+
+function isBest(b) {
+return !!b && typeof b === 'object' && BEST_NUMBERS.every((k) => typeof b[k] === 'number' && Number.isFinite(b[k]));
+}
+
+
+save.toBest = function (state) {
+if (!state || state.game !== 'uta' || state.phase !== 'ending' || !state.ending || !Dopa.result) return null;
+const s = Dopa.result.summary(state);
+return { years: s.years, bestRating: s.bestRating, rivalWins: s.rivalWins, legendCount: s.legendCount, mode: state.mode };
+};
+
+
+
+
+save.mergeBest = function (prev, best) {
+const a = isBest(prev) ? prev : null;
+const b = isBest(best) ? best : null;
+if (!a && !b) return null;
+if (!a) return Object.assign({}, b);
+if (!b) return Object.assign({}, a);
+const out = { mode: b.mode !== undefined ? b.mode : a.mode };
+for (const k of BEST_NUMBERS) out[k] = Math.max(a[k], b[k]);
+return { years: out.years, bestRating: out.bestRating, rivalWins: out.rivalWins, legendCount: out.legendCount, mode: out.mode };
 };
 
 Dopa.save = save;

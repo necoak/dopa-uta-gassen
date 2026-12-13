@@ -375,11 +375,13 @@ test('perform：出場者の数だけ。performed の中身（docs/api.md 6節�
     assert.equal(v.curve.length, allCurve.length);
     assert.equal(v.rating, last.ratingAfter);
     const r = U.apply(done, { type: 'proceed' });
-    assert.deepEqual(plain(r.events.map((e) => e.type)), ['eventClosed', 'fed']);
+    // T-109 から、show の proceed は eventClosed → fed → yearJudged（docs/api.md 6節の並び）
+    assert.deepEqual(plain(r.events.map((e) => e.type)), ['eventClosed', 'fed', 'yearJudged']);
     assert.equal(r.events[0].key, 'show');
     assert.equal(r.events[0].next, 'result');
     assert.equal(r.events[0].summary, config.feedTexts.show.replace('{avg}', String(ended.avgRating)).replace('{winner}', config.feedTexts.winners[ended.winner]));
     assert.equal(r.state.phase, 'result');
+    // 1年目は更迭も勇退もない（T-109：更迭は2年続けて下回ったとき、勇退は在任 producer.retireMinYears 年から）
     assert.deepEqual(plain(U.actions(r.state)), [{ type: 'nextYear' }]);
     // 本番の記録は結果の判定（T-109）のために result のあいだ残る。次の年で空になる
     assert.ok(r.state.show && r.state.show.ended);
@@ -563,6 +565,101 @@ test('接戦ボーナス：後半ほど、得点差が小さいほど大きい�
     y.show.scores[other] = config.show.grade.points.normal;
   }));
   assert.ok(early.closeBonus < sameGapLate.closeBonus, `${early.closeBonus} < ${sameGapLate.closeBonus}`);
+});
+
+// 宿題 H-013 (1)：接戦ボーナスの「後半ほど」の重み (i+1)/n を外すと落ちるテスト。この組のあとの得点差が同じ（0）で、組の番号だけを変えて比べる
+test('接戦ボーナスの後半の重み：この組のあとの得点差が同じなら、ボーナスは range × per ×（組の番号 ＋ 1）÷ 出場者の数（前の組ほど小さい）', () => {
+  const s = toPhase('show', 29);
+  const n = s.show.total;
+  const pts = config.show.grade.points.normal;
+  const { range, per } = config.show.close;
+  const bonusAt = (i) => {
+    let st = s;
+    for (let k = 0; k < i; k += 1) st = FORCED.normal.uta.apply(st, { type: 'perform' }).state;
+    const team = teamOf(st, st.order[i]);
+    const other = team === 'shu' ? 'gin' : 'shu';
+    // この組が歌ったあとに同点になる得点にしておく
+    const e = performOnce(FORCED.normal.uta, patched(st, (y) => {
+      y.show.scores[team] = 20;
+      y.show.scores[other] = 20 + pts;
+    }));
+    assert.equal(e.scores.shu, e.scores.gin, '歌ったあとは同点');
+    return e.closeBonus;
+  };
+  const first = bonusAt(0);
+  const mid = bonusAt(Math.floor(n / 2));
+  const last = bonusAt(n - 1);
+  assert.ok(near(first, Math.round(range * per * (1 / n) * 10) / 10), `最初の組 ${first}`);
+  assert.ok(near(mid, Math.round(range * per * ((Math.floor(n / 2) + 1) / n) * 10) / 10), `真ん中の組 ${mid}`);
+  assert.ok(near(last, Math.round(range * per * 10) / 10), `最後の組 ${last}`);
+  assert.ok(first < mid && mid < last, `${first} < ${mid} < ${last}`);
+});
+
+// 宿題 H-013 (1)：目玉（highlight）を外すと落ちるテスト。前の組の出来だけを変えて、次の組のはじめ minutes 分の点を比べる
+test('目玉：前の組が名演・伝説の名演なら、次の組のはじめ highlight.minutes 分だけ、その出来の value × rate が全部の点に乗る。そのあとの点と、ほかの出来のあとは乗らない', () => {
+  const s = toPhase('show', 31);
+  let st = s;
+  for (let k = 0; k < 3; k += 1) st = FORCED.normal.uta.apply(st, { type: 'perform' }).state;
+  const i = st.show.index;
+  const n = st.show.total;
+  const t0 = times(n)[i];
+  const h = config.show.highlight;
+  const after = (grade) => performOnce(FORCED.normal.uta, patched(st, (y) => {
+    y.show.lastGrade = grade;
+    y.show.scores = { shu: 1000, gin: 0 }; // 接戦ボーナスを0にする
+  }));
+  const base = after('normal');
+  assert.equal(base.closeBonus, 0);
+  const inside = (p) => p.minute < t0 + h.minutes;
+  assert.ok(base.curve.some(inside) && base.curve.some((p) => !inside(p)), '目玉の時間とそのあとの点がある');
+  for (const g of h.grades) {
+    const boost = config.show.grade.value[g] * h.rate;
+    assert.ok(boost > 0, g);
+    const e = after(g);
+    e.curve.forEach((p, k) => {
+      const d = p.us - base.curve[k].us;
+      if (inside(p)) assert.ok(near(d, boost, 0.11), `${g} ${p.minute}：${d} と ${boost}`);
+      else assert.ok(near(d, 0, 1e-9), `${g} ${p.minute}：目玉の時間のあとは乗らない`);
+    });
+  }
+  // 目玉でない出来（好演）のあとは乗らない
+  const good = after('good');
+  assert.ok(!h.grades.includes('good'));
+  good.curve.forEach((p, k) => assert.ok(near(p.us, base.curve[k].us, 1e-9), `${p.minute}`));
+});
+
+// 宿題 H-013 (1)：lateGain を外すと落ちるテスト。土台の上がり（base.rise）と出来の弱まり（grade.decay）を0にしたエンジンで、
+// 同じ歌手を最初と最後の枠で歌わせる。lateGain を0にしたエンジンでは全部の点が同じになることも確かめる（差の出どころが lateGain だけ）
+test('lateGain：土台の上がりを0にしても、同じ歌手・同じ出来なら後ろの枠ほど数字が高い（lateGain を0にすると同じ）', () => {
+  const flatEngine = (lateGain) => engineWith((c) => {
+    quiet(c);
+    for (const g of c.grades) g.prob = g.key === 'normal' ? 1 : 0;
+    for (const t of c.plan.themes) t.effect.grade = null;
+    c.show.base.rise = 0;
+    c.show.grade.decay = 0;
+    if (lateGain !== undefined) c.show.singer.lateGain = lateGain;
+  }).uta;
+  const s = toPhase('show', 38);
+  const st = patched(s, (x) => (x.show.scores.shu = 1000));
+  const lateOf = (x0) => patched(x0, (x) => {
+    const n = x.order.length;
+    const t = x.order[0];
+    x.order[0] = x.order[n - 1];
+    x.order[n - 1] = t;
+    x.show.index = n - 1;
+  });
+  const E = flatEngine();
+  assert.ok(config.show.singer.lateGain > 0);
+  const first = performOnce(E, st);
+  const last = performOnce(E, lateOf(st));
+  assert.equal(last.singerId, first.singerId);
+  assert.ok(Math.min(...last.curve.map((p) => p.us)) > Math.max(...first.curve.map((p) => p.us)), '後ろの枠ほど高い');
+  // lateGain を0にすると、最初の枠と最後の枠の点はどれも同じ
+  const Z = flatEngine(0);
+  const zf = performOnce(Z, st);
+  const zl = performOnce(Z, lateOf(st));
+  const v0 = zf.curve[0].us;
+  for (const p of zf.curve.concat(zl.curve)) assert.ok(near(p.us, v0, 1e-9), `${p.minute}：${p.us} と ${v0}`);
 });
 
 test('急な話の上乗せは、急な話の時刻（at から length 分）の点にだけ乗る。その組の performed.guestBoost に出る', () => {
