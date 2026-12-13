@@ -349,7 +349,7 @@ export const REFERENCE = [
   ['rivalTopMax', '他局トップの平均の最大', (x) => x.toFixed(1)],
   ['rankDist', '最終評価 S/A/B/C/D', (d) => ['S', 'A', 'B', 'C', 'D'].map((k) => (isNum(d && d[k]) ? (d[k] * 100).toFixed(0) : '?')).join('/') + '%'],
   ['boomYearRate', 'スポンサーの好調が起きた年', pct],
-  ['scandalYearRate', 'スポンサーの不祥事が起きた年', pct],
+  ['scandalYearRate', 'スポンサーの不祥事が起きた年（目安 2〜3割）', pct],
   ['guestYearRate', '急な話が来た年', pct],
   ['guestInviteRate', '急な話を呼んだ年', pct],
   ['heavyPerYear', '降板の回数（1年あたり）', (x) => x.toFixed(2)],

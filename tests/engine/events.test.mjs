@@ -200,6 +200,13 @@ const RNG_AT_98B0BA9 = {
   6: { offer: 323036788, stage: 2338849892, sponsor: 4193144605 },
 };
 
+// T-120（D-034）でおまかせ（actions の先頭）が世代も見るようになり、選ぶ歌手（断られる回数＝乱数を引く回数）が変わった。
+// 98b0ba9 と同じ操作にするため、ここのエンジンはどれもおまかせの世代の分を 0（T-105 の選び方。T-120 の完了条件4 (d) で同じと確かめている）にする。
+// 見ていること（起きうる期間の前は乱数を引かない・固定の値と同じ）は同じ
+function t105Auto(c) {
+  c.offer.auto.generationPicks = 0;
+}
+
 test('乱数の順：起きうる期間の前は乱数を引かない（確率を0にしたエンジンと同じ state。止めた点の state.rng が 98b0ba9 の固定の値と同じ）', () => {
   // Z：勝手に起きるものをすべて確率0（乱数を引かない）。T0：トラブルだけ確率0（T-107 のトラブルの抽選は打診を閉じた翌日から）
   const Z = engineWith((c) => {
@@ -207,8 +214,14 @@ test('乱数の順：起きうる期間の前は乱数を引かない（確率�
     c.news.scandal.prob = 0;
     c.guest.prob = 0;
     noTrouble(c);
+    t105Auto(c);
   }).uta;
-  const T0 = engineWith(noTrouble).uta;
+  const T0 = engineWith((c) => {
+    noTrouble(c);
+    t105Auto(c);
+  }).uta;
+  // 本物の config のエンジン（おまかせの世代の分だけ 0）
+  const U = engineWith(t105Auto).uta;
   const stopOffer = (s) => s.done.includes('offer') && s.phase === 'year';
   const stopStage = (s) => s.done.includes('stage') && s.phase === 'year';
   const stopS = (s) => s.done.includes('sponsor') && s.phase === 'year';

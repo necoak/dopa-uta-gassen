@@ -317,7 +317,7 @@ for (const kind of ['dislike', 'like']) {
 // 完了条件3：autoOffer（おまかせ）
 // ---------------------------------------------------------------------------
 
-// おまかせの選び方（docs/api.md 5節の暫定）を view の数だけで写したもの：残りに収まる相場どおりの額の中で 人気 ÷ ギャラ の高い順、
+// おまかせのふつうの決め方（docs/api.md 5節の T-105 の中身）を view の数だけで写したもの：残りに収まる相場どおりの額の中で 人気 ÷ ギャラ の高い順、
 // 収まらなければいちばん安い歌手。同じなら人気の高い順、顔ぶれの並び
 function autoPickFrom(s) {
   const v = U.view(s);
@@ -329,7 +329,104 @@ function autoPickFrom(s) {
   return free.sort((a, b) => a.amount - b.amount || b.popularity - a.popularity || index[a.id] - index[b.id])[0].id;
 }
 
-test('autoOffer：1回で残りの枠を埋める（返事の抽選はある）。相場どおりで、選び方は 5節の暫定のとおり。同じ打診を1つずつ出したのと同じ結果', () => {
+// T-120（D-034）：おまかせは世代も少し見る（docs/api.md 5節「おまかせの選び方（D-034。T-120 から）」と、T-120 の報告で変えた暫定の式）。
+// 届いていない世代 ＝ 出場者の reach[g] の合計が show.shortfall.need に満たない世代（あるときだけ世代の分の決め方を使う）。
+// 世代の分がねらう世代 ＝ いまの出場者に、ふつうの決め方（人気 ÷ ギャラ）で残りの枠 − 1 人を埋めた見込み（みな承諾、残りに収まるあいだ）でも need に満たない世代。
+// 足りない量の減り ＝ Σ_g min(reach[g], need − いまの届き方_g)（g はねらう世代）。
+// 承諾した「世代の分」の歌手が offer.auto.generationPicks 人になるまで、残りに収まる歌手のうち減りのいちばん大きい歌手（同じなら人気 ÷ ギャラの並び。減りがみな 0 なら選ばない）。
+// 下の写しは state の数（出場者の reach と view の額）だけで作り、エンジンの casting.lacking・outlookCoverage・shortfallCut を使わない
+const PICKS = config.offer.auto.generationPicks;
+const COV_NEED = config.show.shortfall.need;
+// generationPicks を 0 にしたエンジン（T-105 の選び方。(d) で外せることを見る）
+const G0 = (() => {
+  const D = loadEngine();
+  D.config.offer.auto.generationPicks = 0;
+  return D.uta;
+})();
+
+function coverageOf(s) {
+  const out = config.generations.map(() => 0);
+  for (const c of s.cast) {
+    const x = singerOf(s, c.id);
+    out.forEach((v, g) => {
+      out[g] = v + (x.reach[g] || 0);
+    });
+  }
+  return out;
+}
+const belowNeed = (cov) => cov.map((v, g) => (v < COV_NEED ? g : -1)).filter((g) => g >= 0);
+const lackingOf = (s) => belowNeed(coverageOf(s));
+// 頼める歌手（state.singers のオブジェクトに、相場どおりの額 amount を添えて。顔ぶれの並び）
+function freeOf(s) {
+  const v = U.view(s);
+  const rows = Object.fromEntries(v.offer.rows.map((r) => [r.singerId, r]));
+  return s.singers.filter((x) => rows[x.id] && (rows[x.id].state === 'free' || rows[x.id].state === 'held')).map((x) => ({ x, amount: rows[x.id].refusal.standard.amount }));
+}
+const valueOrder = (s) => {
+  const index = Object.fromEntries(s.singers.map((x, i) => [x.id, i]));
+  return (a, b) => b.popularity / b.fee - a.popularity / a.fee || b.popularity - a.popularity || index[a.id] - index[b.id];
+};
+// 見込みの届き方：いまの届き方に、人気 ÷ ギャラの順で残りの枠 − 1 人（残りに収まるあいだ）を足す
+function outlookOf(s) {
+  const cov = coverageOf(s);
+  let left = U.view(s).budget.left;
+  let slots = NEED - s.cast.length - 1;
+  const order = valueOrder(s);
+  for (const { x, amount } of freeOf(s).sort((a, b) => order(a.x, b.x))) {
+    if (slots <= 0) break;
+    if (amount > left) continue;
+    left -= amount;
+    slots -= 1;
+    cov.forEach((v, g) => {
+      cov[g] = v + (x.reach[g] || 0);
+    });
+  }
+  return cov;
+}
+function cutOf(s, x) {
+  const cov = coverageOf(s);
+  let cut = 0;
+  for (const g of belowNeed(outlookOf(s))) cut += Math.min(x.reach[g] || 0, COV_NEED - cov[g]);
+  return cut;
+}
+// 残りに収まる頼める歌手（state.singers のオブジェクト）
+function fitsOf(s) {
+  const left = U.view(s).budget.left;
+  return freeOf(s).filter((y) => y.amount <= left).map((y) => y.x);
+}
+// 世代の分の決め方で選ぶ歌手の id（選べない＝届いていない世代がない・収まる歌手がいない・減りがみな 0 なら null）
+function genPickFrom(s) {
+  if (!lackingOf(s).length) return null;
+  const order = valueOrder(s);
+  const list = fitsOf(s).map((x) => ({ x, cut: cutOf(s, x) }));
+  if (!list.length) return null;
+  list.sort((a, b) => b.cut - a.cut || order(a.x, b.x));
+  return list[0].cut > 0 ? list[0].x.id : null;
+}
+
+// おまかせの events を、写しの選び方で1つずつの offer（相場どおり）に写す。picks は世代の分の人数。
+// 返すのは、写した最後の state と、世代の分で選んだ打診の数・承諾の数
+function replayAuto(s, events, picks) {
+  let t = s;
+  let genAccepted = 0;
+  let genOffers = 0;
+  for (const e of events) {
+    const gen = genAccepted < picks ? genPickFrom(t) : null;
+    assert.equal(e.singerId, gen || autoPickFrom(t), gen ? '世代の分の決め方' : 'ふつうの決め方');
+    const one = U.apply(t, { type: 'offer', singerId: e.singerId, fee: 'standard' });
+    assert.deepEqual(plain(one.events), [plain(e)]);
+    t = one.state;
+    if (gen) {
+      genOffers += 1;
+      if (e.answer === 'accept') genAccepted += 1;
+    }
+  }
+  return { t, genAccepted, genOffers };
+}
+
+test('autoOffer：1回で残りの枠を埋める（返事の抽選はある）。相場どおりで、選び方は 5節（T-120）のとおり。同じ打診を1つずつ出したのと同じ結果', () => {
+  assert.ok(PICKS >= 1, 'このテストは世代の分が1人以上のとき');
+  let differs = 0;
   for (let seed = 1; seed <= 40; seed += 1) {
     let s = toOffer(seed);
     // 途中から：何人か手で打診してから、おまかせ
@@ -341,11 +438,123 @@ test('autoOffer：1回で残りの枠を埋める（返事の抽選はある）�
     assert.equal(r.state.phase, 'offer', 'おまかせのあとも offer のまま（proceed は別）');
     assert.deepEqual(plain(U.actions(r.state)), [{ type: 'proceed' }], 'そろったら proceed だけ（もう打診できない）');
     assert.equal(r.state.counts.spins.offer, s.counts.spins.offer + r.events.length);
-    // 1つずつ写す：毎回、選び方のとおりの歌手で、同じ乱数を引く
+    // (e) 1つずつ写す：毎回、選び方のとおりの歌手で、同じ乱数を引く
+    const { t, genAccepted } = replayAuto(s, r.events, PICKS);
+    assert.deepEqual(plain(t), plain(r.state));
+    assert.ok(genAccepted <= PICKS);
+    if (r.events[0].singerId !== autoPickFrom(s)) differs += 1;
+  }
+  assert.ok(differs > 0, '世代の分の歌手が、T-105 の選び方の歌手といつも同じ（世代を見ていない）');
+});
+
+test('autoOffer（D-034 (a)）：届いていない世代があれば（見込みでも届かない世代があれば）、承諾した世代の分の歌手が少なくとも1人いて、その歌手は選んだときの「足りない量の減り」が残りに収まる候補の中で最大', () => {
+  let checked = 0;
+  let covered = 0;
+  for (let seed = 1; seed <= 60; seed += 1) {
+    const s = toOffer(seed);
+    assert.ok(lackingOf(s).length > 0, '打診を開いたときは、まだ誰も決まっていないので届いていない世代がある');
+    if (!genPickFrom(s)) {
+      // おまかせのふつうの決め方で埋めた見込みで全世代に届く（世代の分は要らない）
+      assert.equal(belowNeed(outlookOf(s)).length, 0);
+      covered += 1;
+      continue;
+    }
+    const r = U.apply(s, { type: 'autoOffer' });
+    // 世代の分の承諾がまだ0人のあいだは、世代の分の決め方で選べるかぎり、どの打診も減りが最大の歌手
+    let t = s;
+    let first = null;
+    for (const e of r.events) {
+      if (!genPickFrom(t)) break;
+      const fits = fitsOf(t);
+      assert.ok(fits.some((x) => x.id === e.singerId), `seed ${seed}：残りに収まる歌手から選ぶ`);
+      const best = Math.max(...fits.map((x) => cutOf(t, x)));
+      const cut = cutOf(t, singerOf(t, e.singerId));
+      assert.ok(best > 0);
+      assert.equal(cut, best, `seed ${seed}：減り ${cut}（最大 ${best}）`);
+      t = U.apply(t, { type: 'offer', singerId: e.singerId, fee: 'standard' }).state;
+      if (e.answer === 'accept') {
+        first = e.singerId;
+        break;
+      }
+    }
+    if (!first) continue; // 断られたあと、見込みで全世代に届くようになった（世代の分は要らなくなった）
+    assert.ok(r.state.cast.some((c) => c.id === first), `seed ${seed}：世代の分の歌手が出場者にいる`);
+    // その歌手は、ねらう世代に届く
+    assert.ok(belowNeed(outlookOf(s)).some((g) => singerOf(s, first).reach[g] > 0));
+    checked += 1;
+  }
+  assert.ok(checked >= 20, `確かめたシード ${checked}（見込みで全世代に届いたシード ${covered}）`);
+});
+
+test('autoOffer（D-034 (b)）：押したときに届いていない世代がなければ、T-105 の選び方と同じ歌手・同じ返事（generationPicks 0 のエンジンと同じ events と state）', () => {
+  for (let seed = 1; seed <= 10; seed += 1) {
+    const s0 = toOffer(seed);
+    // 歌手を2人、全世代に強く届くようにして承諾させる（届き方が全世代 need 以上）
+    const x = plain(s0);
+    const ids = U.view(s0).singers.slice(-2).map((y) => y.id);
+    for (const y of x.singers) if (ids.includes(y.id)) y.reach = y.reach.map(() => 1);
+    let s = x;
+    for (const id of ids) s = offerWith(s, id, 'standard', 'accept').state;
+    assert.equal(lackingOf(s).length, 0, '届いていない世代がない');
+    const a = U.apply(s, { type: 'autoOffer' });
+    const b = G0.apply(s, { type: 'autoOffer' });
+    assert.deepEqual(plain(a.events), plain(b.events), `seed ${seed}`);
+    assert.deepEqual(plain(a.state), plain(b.state));
+    let t = s;
+    for (const e of a.events) {
+      assert.equal(e.singerId, autoPickFrom(t));
+      t = U.apply(t, { type: 'offer', singerId: e.singerId, fee: 'standard' }).state;
+    }
+  }
+});
+
+test('autoOffer（D-034 (c)）：世代の分の歌手に断られた・保留されたとき、次の打診も世代の分の決め方で選ぶ（承諾が generationPicks 人になるまで）', () => {
+  const seen = { decline: 0, hold: 0 };
+  for (let seed = 1; seed <= 20; seed += 1) {
+    const s0 = toOffer(seed);
+    for (const answer of ['decline', 'hold']) {
+      // 最初の打診（世代の分）の返事が answer になる乱数の状態を探す
+      let s = null;
+      let r = null;
+      for (let k = 1; k < 3000; k += 1) {
+        const x = U.apply(withRng(s0, k), { type: 'autoOffer' });
+        if (x.events[0].answer === answer) {
+          s = withRng(s0, k);
+          r = x;
+          break;
+        }
+      }
+      if (!r) continue;
+      const g1 = genPickFrom(s0);
+      if (!g1) break; // 見込みで全世代に届く（世代の分は要らない）
+      assert.equal(r.events[0].singerId, g1);
+      const after1 = U.apply(s, { type: 'offer', singerId: r.events[0].singerId, fee: 'standard' }).state;
+      assert.ok(lackingOf(after1).length > 0);
+      const g2 = genPickFrom(after1);
+      if (g2) {
+        // 届いていない世代を数え直して、また世代の分の決め方で選ぶ
+        seen[answer] += 1;
+        assert.equal(r.events[1].singerId, g2, `seed ${seed}（${answer} のあと）：世代の分の決め方`);
+      }
+      // 承諾が generationPicks 人になったら、そのあとはふつうの決め方（全体を写して確かめる）
+      const { t, genAccepted } = replayAuto(s, r.events, PICKS);
+      assert.deepEqual(plain(t), plain(r.state));
+      assert.ok(genAccepted <= PICKS);
+    }
+  }
+  assert.ok(seen.decline >= 5 && seen.hold >= 5, JSON.stringify(seen));
+});
+
+test('autoOffer（D-034 (d)）：generationPicks を 0 にすると T-105 の選び方（人気 ÷ ギャラ）と同じ。同じ打診を1つずつ出したのと同じ events と state', () => {
+  for (let seed = 1; seed <= 40; seed += 1) {
+    let s = toOffer(seed);
+    if (seed % 2 === 0) s = U.apply(s, { type: 'offer', singerId: U.view(s).singers[0].id, fee: 'low' }).state;
+    const r = G0.apply(s, { type: 'autoOffer' });
+    assert.equal(r.state.cast.length, NEED, `seed ${seed}`);
     let t = s;
     for (const e of r.events) {
       assert.equal(e.singerId, autoPickFrom(t), `seed ${seed}`);
-      const one = U.apply(t, { type: 'offer', singerId: e.singerId, fee: 'standard' });
+      const one = G0.apply(t, { type: 'offer', singerId: e.singerId, fee: 'standard' });
       assert.deepEqual(plain(one.events), [plain(e)]);
       t = one.state;
     }
@@ -353,14 +562,85 @@ test('autoOffer：1回で残りの枠を埋める（返事の抽選はある）�
   }
 });
 
-test('autoOffer：届く世代を見ない（9.5節の balanced とは違う選び方）。届く世代を入れかえても、選ぶ歌手と返事は同じ', () => {
-  for (const seed of [2, 4, 6]) {
-    const s = toOffer(seed);
-    const flipped = Object.assign({}, s, { singers: s.singers.map((x) => Object.assign({}, x, { reach: x.reach.slice().reverse() })) });
-    const a = U.apply(s, { type: 'autoOffer' }).events;
-    const b = U.apply(flipped, { type: 'autoOffer' }).events;
-    assert.deepEqual(plain(a), plain(b));
+// D-034 で仕様が変わった（T-105〜T-119 の「届く世代を見ない（届く世代を入れかえても同じ）」の置き換え）。
+// 出場者が若い世代にだけ届くようにし、上の世代に届く候補を1人だけ置く。その候補を世代の分に選び、届く世代を別の候補と入れかえると、選ぶ歌手も入れかわる。
+// T-105 の選び方（generationPicks 0）は届く世代を入れかえても同じ歌手（世代を見るのは世代の分だけ。balanced と同じにしない）
+test('autoOffer（D-034 (g)）：届く世代を見る。足りない世代に届く歌手を世代の分に選び、届く世代を入れかえると世代の分の歌手が入れかわる。世代の分のあとは人気 ÷ ギャラ', () => {
+  const young = [1, 1, 1, 0, 0, 0, 0];
+  const old = [0, 0, 0, 1, 1, 1, 1];
+  const weak = [1, 1, 1, 0.05, 0.05, 0.05, 0.05];
+  let tested = 0;
+  for (let seed = 1; seed <= 12; seed += 1) {
+    const s0 = toOffer(seed);
+    const order = U.view(s0).singers.map((y) => y.id);
+    const base = plain(s0);
+    for (const y of base.singers) y.reach = weak.slice();
+    // 人気の高い2人を若い世代にだけ届くようにして承諾させる
+    const castIds = order.slice(0, 2);
+    for (const y of base.singers) if (castIds.includes(y.id)) y.reach = young.slice();
+    let s = base;
+    for (const id of castIds) s = offerWith(s, id, 'standard', 'accept').state;
+    assert.deepEqual(lackingOf(s), [3, 4, 5, 6]);
+    // 残りに収まる候補のうち、人気 ÷ ギャラの低いほうから2人（T-105 の選び方ではいちばんにならない）
+    const normal = autoPickFrom(s);
+    const fits = fitsOf(s)
+      .filter((y) => y.id !== normal)
+      .sort((a, b) => a.popularity / a.fee - b.popularity / b.fee);
+    if (fits.length < 2) continue;
+    const [y1, y2] = fits;
+    const make = (oldId) => {
+      const x = plain(s);
+      for (const y of x.singers) if (y.id === oldId) y.reach = old.slice();
+      return x;
+    };
+    const a = make(y1.id);
+    const b = make(y2.id);
+    const ra = U.apply(a, { type: 'autoOffer' });
+    const rb = U.apply(b, { type: 'autoOffer' });
+    assert.equal(ra.events[0].singerId, y1.id, `seed ${seed}：上の世代に届く歌手を世代の分に選ぶ`);
+    assert.equal(rb.events[0].singerId, y2.id, `seed ${seed}：届く世代を入れかえると、世代の分の歌手が入れかわる`);
+    // 世代を見ない T-105 の選び方は、どちらでも同じ歌手
+    assert.equal(G0.apply(a, { type: 'autoOffer' }).events[0].singerId, normal);
+    assert.equal(G0.apply(b, { type: 'autoOffer' }).events[0].singerId, normal);
+    // 全体も写しのとおり（世代の分の承諾が generationPicks 人になったら、あとは人気 ÷ ギャラ）
+    assert.deepEqual(plain(replayAuto(a, ra.events, PICKS).t), plain(ra.state));
+    assert.deepEqual(plain(replayAuto(b, rb.events, PICKS).t), plain(rb.state));
+    tested += 1;
   }
+  assert.ok(tested >= 5, `確かめたシード ${tested}`);
+});
+
+// 企画書3節「おまかせで予算の中に収まる」：世代の分も、残りに収まる歌手から選ぶ（減りがいちばん大きくても、収まらなければ選ばない）
+test('autoOffer（D-034）：世代の分も残りに収まる歌手から選ぶ。減りの最大の歌手が残りに収まらなければ、収まる中で減りの最大の歌手', () => {
+  const young = [1, 1, 1, 0, 0, 0, 0];
+  const old = [0, 0, 0, 1, 1, 1, 1];
+  const half = [0, 0, 0, 0.5, 0.5, 0.5, 0.5];
+  const weak = [1, 1, 1, 0.05, 0.05, 0.05, 0.05];
+  let tested = 0;
+  for (let seed = 1; seed <= 12; seed += 1) {
+    const base = plain(toOffer(seed));
+    for (const y of base.singers) y.reach = weak.slice();
+    const castIds = U.view(base).singers.slice(0, 2).map((y) => y.id);
+    for (const y of base.singers) if (castIds.includes(y.id)) y.reach = young.slice();
+    let s = base;
+    for (const id of castIds) s = offerWith(s, id, 'standard', 'accept').state;
+    const byAmount = freeOf(s).filter((y) => y.amount <= U.view(s).budget.left).sort((a, b) => b.amount - a.amount);
+    const dear = byAmount[0];
+    const cheap = byAmount.find((y) => y.amount < dear.amount);
+    if (!cheap) continue;
+    const x = plain(s);
+    for (const y of x.singers) if (y.id === dear.x.id) y.reach = old.slice();
+    for (const y of x.singers) if (y.id === cheap.x.id) y.reach = half.slice();
+    assert.equal(U.apply(x, { type: 'autoOffer' }).events[0].singerId, dear.x.id, `seed ${seed}：収まるなら減りの最大の歌手`);
+    // 残りを、高い歌手には足りず安い歌手には足りる額にする
+    const left = U.view(x).budget.left;
+    const tight = plain(x);
+    tight.money.meeting = r1(tight.money.meeting - left + cheap.amount);
+    assert.ok(U.view(tight).budget.left < dear.amount && U.view(tight).budget.left >= cheap.amount);
+    assert.equal(U.apply(tight, { type: 'autoOffer' }).events[0].singerId, cheap.x.id, `seed ${seed}：残りに収まる中で減りの最大の歌手`);
+    tested += 1;
+  }
+  assert.ok(tested >= 5, `確かめたシード ${tested}`);
 });
 
 test('autoOffer：残りの予算に収まる歌手がいなければ、いちばん安い歌手で埋める（予算を超えてよい）', () => {
@@ -517,8 +797,17 @@ test('D-020：打診から発表の前まで、出場者の組は null（view �
   }
 });
 
+// T-120（D-034）でおまかせの選び方が変わり、シード 18 は発表の前に出場者が降板する（11組で組み分けになる）。
+// 各組 perTeam 組を見るテストなので、発表の前に降板のないシードを 16 から順に4つ使う（見ていること＝最初の組み分けの決まりは同じ）
+const NO_DROP_SEEDS = (() => {
+  const out = [];
+  for (let seed = 16; out.length < 4 && seed < 60; seed += 1) if (!(toAnnounce(seed).s.dropouts || []).length) out.push(seed);
+  return out;
+})();
+
 test('announce：入るときに最初の組み分け（人気の高い順に朱組・銀組と交互）。eventOpened → slotsOpened { teams }', () => {
-  for (const seed of [16, 17, 18, 19]) {
+  assert.equal(NO_DROP_SEEDS.length, 4);
+  for (const seed of NO_DROP_SEEDS) {
     const { s, all } = toAnnounce(seed);
     const last = all[all.length - 1];
     assert.deepEqual(plain(last.events.map((e) => e.type)).slice(-2), ['eventOpened', 'slotsOpened']);

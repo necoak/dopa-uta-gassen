@@ -661,6 +661,12 @@ function t108Values(c) {
   c.news.search.prob = 0.55;
   c.guest.options.find((o) => o.id === 'slugger').cost = 2.5;
   c.trouble.heavy.base = 0.0003;
+  t105Auto(c);
+}
+// T-120（D-034）でおまかせ（actions の先頭）が世代も見るようになり、選ぶ歌手（断られる回数＝乱数を引く回数、顔ぶれ）が変わった。
+// T-108 と同じ操作にするため、ここのエンジンはどれもおまかせの世代の分を 0（T-105 の選び方。T-120 の完了条件4 (d) で同じと確かめている）にする
+function t105Auto(c) {
+  c.offer.auto.generationPicks = 0;
 }
 const NO_SHORTFALL = engineWith((c) => {
   c.show.shortfall.strength = 0;
@@ -669,10 +675,14 @@ const NO_SHORTFALL = engineWith((c) => {
 // 今の値のまま、取りこぼしの強さだけを 0 にしたエンジン（今の config で顔ぶれ・曲順・出来が同じときの、係数を掛ける前の平均）
 const NO_SHORTFALL_NOW = engineWith((c) => {
   c.show.shortfall.strength = 0;
+  t105Auto(c);
 });
+// 今の値のまま、おまかせの世代の分だけ 0 にしたエンジン
+const NOW_T105_AUTO = engineWith(t105Auto);
 
 test('乱数の順：1年目の result までは T-108（43a2f5f）と同じ。結果の判定・nextYear・retire・toEnding・finish は乱数を引かない', () => {
   for (const [seed, want] of Object.entries(RNG_AT_43A2F5F)) {
+    const U = NOW_T105_AUTO.uta;
     let s = U.create({ seed: Number(seed) });
     for (let i = 0; i < 6000 && s.phase !== 'result'; i += 1) s = U.apply(s, U.actions(s)[0]).state;
     assert.equal(s.phase, 'result');

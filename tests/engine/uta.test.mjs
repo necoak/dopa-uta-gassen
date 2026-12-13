@@ -206,14 +206,21 @@ test('1年：仮の素通りは proceed で閉じ（eventClosed → fed）、yea
 // T-117（D-024）で視聴率に世代の取りこぼしの係数が掛かり、シード 21 は actions の先頭（おまかせの打診）で進めると2年目で更迭になる。
 // 3年目まで続投するシード 24 に替えた（見ていること＝毎年同じ順で開くことは同じ）
 // T-113（調整1。H-019 の (4)）で予算・目標・他局の値を動かし、シード 24 は2年目の終わりに更迭になる。3年目まで続投するシード 27 に替えた
+// T-120（D-034）でおまかせ（actions の先頭）の選び方が変わり、シード 27 は3年目の前に更迭になる。値や選び方が変わるたびに替えなくて済むよう、
+// 27 から順に、3年目の本番まで続投する最初のシードを使う（見ていること＝毎年同じ順で開くことは同じ。3年分そろわないシードは数えない）
 test('何年も：毎年、8つの予定のイベントが同じ順で開く（3年）', () => {
-  const perYear = {};
-  run(U.create({ seed: 27 }), {
-    untilYear: 3,
-    onStep: (before, a, r) => {
-      for (const e of r.events) if (isScheduled(e)) (perYear[before.year] = perYear[before.year] || []).push(e.key);
-    },
-  });
+  let perYear = null;
+  for (let seed = 27; seed < 80 && !perYear; seed += 1) {
+    const got = {};
+    run(U.create({ seed }), {
+      untilYear: 3,
+      onStep: (before, a, r) => {
+        for (const e of r.events) if (isScheduled(e)) (got[before.year] = got[before.year] || []).push(e.key);
+      },
+    });
+    if (got[3] && got[3].includes('show')) perYear = got;
+  }
+  assert.ok(perYear, '3年目の本番まで続投するシードがない');
   for (const y of [1, 2, 3]) assert.deepEqual(perYear[y], EVENT_ORDER, `${y}年目`);
 });
 

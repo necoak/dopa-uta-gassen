@@ -804,6 +804,13 @@
     hold: 0.08,
     // 1人の歌手が保留にできる回数（1年に）。これを使い切った歌手の返事は、承諾かお断りだけ（おまかせが必ず終わるように。T-105 で dev-engine が決めた）
     holdLimit: 1,
+    // おまかせ（autoOffer）の選び方（企画書5節「おまかせは人気とギャラを見て選び、届いていない世代があれば少なくとも1組は入れる」、D-034。T-120）。
+    //   generationPicks：おまかせを押したときに届いていない世代（出場者の届き方 Dopa.show.coverage が show.shortfall.need に満たない世代）があれば、
+    //   そのおまかせの中で、承諾した「世代の分」の歌手がこの人数になるまで、足りない量の減りがいちばん大きい歌手を選ぶ（docs/api.md 5節）。
+    //   ねらう世代は、いまの出場者にふつうの決め方で残りの枠 − 1 人を足した見込みでも need に満たない世代（casting.outlookLacking。T-120 で暫定の式を変えた）。
+    //   残りの打診は人気 ÷ ギャラ（T-105 のまま）。0 にすると T-105 の選び方と同じ。
+    //   自分で世代を考えて組む（sim の balanced）ほうが上手に組める差を残すため、世代を見るのはこの人数だけ。仮（M1 で決める）
+    auto: { generationPicks: 1 },
     // 画面に出す言葉（view の offer.rows[].refusal.<fee>.reasons[].text と pLabel、offer.blockers）
     texts: {
       buzz: '勢い {buzz}（勢いがあるほど忙しい）', // {buzz} は話題性

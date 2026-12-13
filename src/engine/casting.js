@@ -108,23 +108,108 @@
     return 'accept';
   };
 
-  // おまかせ（autoOffer）が次に打診する歌手（docs/api.md 5節の暫定。9.5節の balanced（届く世代の足りないところを埋める）とは違う選び方）：
-  // 頼める歌手のうち、相場どおりの額が残りの予算に収まる歌手の中で、人気 ÷ ギャラの高い順（同じなら人気の高い順、顔ぶれの並び）。
-  // 収まる歌手がいなければ、いちばん安い歌手（同じなら人気の高い順、顔ぶれの並び。予算を超えてよい）。頼める歌手がいなければ null
+  // 届いていない世代（generations の並びの番号の配列）：出場者（承諾した歌手）の届き方 Dopa.show.coverage が
+  // show.shortfall.need に満たない世代（世代の取りこぼしの係数と同じ物差し。docs/api.md 5節の T-120 の段落）
+  casting.lacking = function (state) {
+    return below(Dopa.show.coverage(state));
+  };
+
+  function below(cov) {
+    const need = Dopa.config.show.shortfall.need;
+    const out = [];
+    cov.forEach((v, g) => {
+      if (v < need) out.push(g);
+    });
+    return out;
+  }
+
+  // 見込みの届き方（[数]。generations の並び）：いまの出場者の届き方に、ふつうの決め方（人気 ÷ ギャラの高い順）で
+  // 残りの枠 − 1 人（いま選ぶ1人の分を除く）を埋めたときの歌手（みな承諾したとして。残りの予算に収まる歌手だけを、収まるあいだ）の reach を足したもの。
+  // おまかせの世代の分が「おまかせのままだと届かない世代」をねらうための物差し（T-120。docs/api.md 5節の暫定の式を変えたところ）。乱数を引かない
+  casting.outlookCoverage = function (state) {
+    const cov = Dopa.show.coverage(state).slice();
+    let left = Dopa.money.left(state.money);
+    let slots = casting.need() - state.cast.length - 1;
+    const pool = casting.available(state).slice().sort(byValue(indexOf(state)));
+    for (const s of pool) {
+      if (slots <= 0) break;
+      const amount = casting.amountOf(s, 'standard');
+      if (amount > left) continue;
+      left -= amount;
+      slots -= 1;
+      cov.forEach((v, g) => {
+        cov[g] = v + (s.reach[g] || 0);
+      });
+    }
+    return cov;
+  };
+
+  // 世代の分がねらう世代：見込みの届き方（outlookCoverage）が need に満たない世代
+  casting.outlookLacking = function (state) {
+    return below(casting.outlookCoverage(state));
+  };
+
+  // 足りない量の減り：Σ_g min(reach[g], need − 届き方_g)。g は世代の分がねらう世代（outlookLacking）、届き方はいまの出場者の届き方
+  casting.shortfallCut = function (state, singer) {
+    return cutOf(singer, casting.outlookLacking(state), Dopa.show.coverage(state));
+  };
+
+  function cutOf(singer, targets, cov) {
+    const need = Dopa.config.show.shortfall.need;
+    let cut = 0;
+    for (const g of targets) cut += Math.min(singer.reach[g] || 0, need - cov[g]);
+    return cut;
+  }
+
+  // おまかせ（autoOffer）が次に打診する歌手（docs/api.md 5節。9.5節の balanced（全員を届く世代の埋まり具合 × 重みで選ぶ）とは違う選び方）。
+  // ふつうの決め方（T-105）：頼める歌手のうち、相場どおりの額が残りの予算に収まる歌手の中で、人気 ÷ ギャラの高い順（同じなら人気の高い順、顔ぶれの並び）。
+  // 収まる歌手がいなければ、いちばん安い歌手（同じなら人気の高い順、顔ぶれの並び。予算を超えてよい）。頼める歌手がいなければ null。
+  // 世代の分の決め方は下の generationPick（どちらで選ぶかは uta.js の doAutoOffer が決める）。乱数を引かない
   casting.autoPick = function (state) {
     const list = casting.available(state);
     if (!list.length) return null;
     const left = Dopa.money.left(state.money);
+    const index = indexOf(state);
+    const fits = list.filter((s) => casting.amountOf(s, 'standard') <= left);
+    if (fits.length) return fits.slice().sort(byValue(index))[0];
+    return list.slice().sort((a, b) => casting.amountOf(a, 'standard') - casting.amountOf(b, 'standard') || b.popularity - a.popularity || index[a.id] - index[b.id])[0];
+  };
+
+  // 世代の分の決め方で選ぶ歌手（D-034・T-120）：いまの出場者で届いていない世代（lacking）があるとき、残りに収まる頼める歌手のうち、
+  // 足りない量の減り（shortfallCut）がいちばん大きい歌手（同じならふつうの決め方の並び）。
+  // 選べないとき（届いていない世代がない、残りに収まる歌手がいない、見込みでは届かない世代がない、減りがみな 0）は null（ふつうの決め方で選ぶ）
+  casting.generationPick = function (state) {
+    if (!casting.lacking(state).length) return null;
+    const left = Dopa.money.left(state.money);
+    const fits = casting.available(state).filter((s) => casting.amountOf(s, 'standard') <= left);
+    if (!fits.length) return null;
+    const value = byValue(indexOf(state));
+    const targets = casting.outlookLacking(state);
+    const cov = Dopa.show.coverage(state);
+    let best = null;
+    let bestCut = 0;
+    for (const s of fits) {
+      const cut = cutOf(s, targets, cov);
+      if (cut > bestCut || (best && cut === bestCut && value(s, best) < 0)) {
+        best = s;
+        bestCut = cut;
+      }
+    }
+    return best;
+  };
+
+  function indexOf(state) {
     const index = {};
     state.singers.forEach((s, i) => {
       index[s.id] = i;
     });
-    const fits = list.filter((s) => casting.amountOf(s, 'standard') <= left);
-    if (fits.length) {
-      return fits.slice().sort((a, b) => b.popularity / b.fee - a.popularity / a.fee || b.popularity - a.popularity || index[a.id] - index[b.id])[0];
-    }
-    return list.slice().sort((a, b) => casting.amountOf(a, 'standard') - casting.amountOf(b, 'standard') || b.popularity - a.popularity || index[a.id] - index[b.id])[0];
-  };
+    return index;
+  }
+
+  // 人気 ÷ ギャラの高い順（同じなら人気の高い順、顔ぶれの並び）
+  function byValue(index) {
+    return (a, b) => b.popularity / b.fee - a.popularity / a.fee || b.popularity - a.popularity || index[a.id] - index[b.id];
+  }
 
   // ---------------------------------------------------------------------------
   // 出場歌手の発表（組み分け・話題性・注目度・他局の反応・見込み）

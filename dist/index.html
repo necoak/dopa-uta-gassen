@@ -826,6 +826,13 @@ hold: 0.08,
 
 holdLimit: 1,
 
+
+
+
+
+
+auto: { generationPicks: 1 },
+
 texts: {
 buzz: '勢い {buzz}（勢いがあるほど忙しい）',
 fee: { low: 'ギャラが相場より安い', high: 'ギャラを上乗せした' },
@@ -2556,21 +2563,106 @@ return 'accept';
 
 
 
+casting.lacking = function (state) {
+return below(Dopa.show.coverage(state));
+};
+
+function below(cov) {
+const need = Dopa.config.show.shortfall.need;
+const out = [];
+cov.forEach((v, g) => {
+if (v < need) out.push(g);
+});
+return out;
+}
+
+
+
+
+casting.outlookCoverage = function (state) {
+const cov = Dopa.show.coverage(state).slice();
+let left = Dopa.money.left(state.money);
+let slots = casting.need() - state.cast.length - 1;
+const pool = casting.available(state).slice().sort(byValue(indexOf(state)));
+for (const s of pool) {
+if (slots <= 0) break;
+const amount = casting.amountOf(s, 'standard');
+if (amount > left) continue;
+left -= amount;
+slots -= 1;
+cov.forEach((v, g) => {
+cov[g] = v + (s.reach[g] || 0);
+});
+}
+return cov;
+};
+
+
+casting.outlookLacking = function (state) {
+return below(casting.outlookCoverage(state));
+};
+
+
+casting.shortfallCut = function (state, singer) {
+return cutOf(singer, casting.outlookLacking(state), Dopa.show.coverage(state));
+};
+
+function cutOf(singer, targets, cov) {
+const need = Dopa.config.show.shortfall.need;
+let cut = 0;
+for (const g of targets) cut += Math.min(singer.reach[g] || 0, need - cov[g]);
+return cut;
+}
+
+
+
+
 
 casting.autoPick = function (state) {
 const list = casting.available(state);
 if (!list.length) return null;
 const left = Dopa.money.left(state.money);
+const index = indexOf(state);
+const fits = list.filter((s) => casting.amountOf(s, 'standard') <= left);
+if (fits.length) return fits.slice().sort(byValue(index))[0];
+return list.slice().sort((a, b) => casting.amountOf(a, 'standard') - casting.amountOf(b, 'standard') || b.popularity - a.popularity || index[a.id] - index[b.id])[0];
+};
+
+
+
+
+casting.generationPick = function (state) {
+if (!casting.lacking(state).length) return null;
+const left = Dopa.money.left(state.money);
+const fits = casting.available(state).filter((s) => casting.amountOf(s, 'standard') <= left);
+if (!fits.length) return null;
+const value = byValue(indexOf(state));
+const targets = casting.outlookLacking(state);
+const cov = Dopa.show.coverage(state);
+let best = null;
+let bestCut = 0;
+for (const s of fits) {
+const cut = cutOf(s, targets, cov);
+if (cut > bestCut || (best && cut === bestCut && value(s, best) < 0)) {
+best = s;
+bestCut = cut;
+}
+}
+return best;
+};
+
+function indexOf(state) {
 const index = {};
 state.singers.forEach((s, i) => {
 index[s.id] = i;
 });
-const fits = list.filter((s) => casting.amountOf(s, 'standard') <= left);
-if (fits.length) {
-return fits.slice().sort((a, b) => b.popularity / b.fee - a.popularity / a.fee || b.popularity - a.popularity || index[a.id] - index[b.id])[0];
+return index;
 }
-return list.slice().sort((a, b) => casting.amountOf(a, 'standard') - casting.amountOf(b, 'standard') || b.popularity - a.popularity || index[a.id] - index[b.id])[0];
-};
+
+
+function byValue(index) {
+return (a, b) => b.popularity / b.fee - a.popularity / a.fee || b.popularity - a.popularity || index[a.id] - index[b.id];
+}
 
 
 
@@ -4459,13 +4551,20 @@ state.rng = rng.save();
 
 
 
+
+
+
 function doAutoOffer(state, events) {
 const K = Dopa.casting;
 const rng = Dopa.rng.create(state.rng);
+const picks = Dopa.config.offer.auto.generationPicks;
+let genAccepted = 0;
 while (state.cast.length < K.need()) {
-const singer = K.autoPick(state);
+const gen = genAccepted < picks ? K.generationPick(state) : null;
+const singer = gen || K.autoPick(state);
 if (!singer) break;
 offerOnce(state, events, rng, singer, 'standard');
+if (gen && state.offers.last.answer === 'accept') genAccepted += 1;
 }
 state.rng = rng.save();
 }

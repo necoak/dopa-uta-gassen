@@ -603,14 +603,21 @@
   }
 
   // おまかせ：そろうまで打診を続ける（返事の抽選はある。docs/api.md 4.1節）。頼める歌手は残りの枠より少なくならず、
-  // 保留は1人に holdLimit 回までなので、必ずそろう（casting.js の頭の注）
+  // 保留は1人に holdLimit 回までなので、必ずそろう（casting.js の頭の注）。
+  // T-120（D-034）：届いていない世代があるあいだ、承諾した「世代の分」の歌手が config.offer.auto.generationPicks 人になるまでは、
+  // 世代の分の決め方（casting.generationPick。選べなければふつうの決め方）で選ぶ。断られた・保留のときは数え直して、また世代の分の決め方で選ぶ。
+  // 選び方のために乱数を引かない（打診1回で1つ）
   function doAutoOffer(state, events) {
     const K = Dopa.casting;
     const rng = Dopa.rng.create(state.rng);
+    const picks = Dopa.config.offer.auto.generationPicks;
+    let genAccepted = 0;
     while (state.cast.length < K.need()) {
-      const singer = K.autoPick(state);
+      const gen = genAccepted < picks ? K.generationPick(state) : null;
+      const singer = gen || K.autoPick(state);
       if (!singer) break;
       offerOnce(state, events, rng, singer, 'standard');
+      if (gen && state.offers.last.answer === 'accept') genAccepted += 1;
     }
     state.rng = rng.save();
   }
