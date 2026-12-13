@@ -1111,6 +1111,32 @@
   // =========================================================================
   const sim = {
     yearCap: 50, // 1プレイをこの年数で打ち切る（無限ループの歯止め。ended: 'cap'）。仮（M1 で決める）
+    // ---- T-112 で足したもの（docs/api.md 9.5節。src/engine/sim.js の playRun・decide・stats が読む） ----
+    // 1年のうちに apply する回数の上限（無限ループの歯止め。ゲームの数値ではない。ふつうの1年は約50〜150回）。超えたら ended: 'cap'
+    yearStepCap: 5000,
+    // 企画書12節 I4「5年以上続投できるプレイの割合」の「5年」。在任年数（RunSummary.years）がこれ以上のプレイを数える。
+    // tests/engine/sim-goals.test.mjs が企画書の表の数と照らす
+    surviveYears: 5,
+    // 2つの AI（docs/api.md 9.5節「2つの AI の決め方」）。どちらも view に出ている数だけを見る（src/engine/sim.js の頭の注）
+    // 予備費：balanced が残しておく額の、予算の合計（view の budget.total）に対する割合。仮（M1 で決める）
+    reserve: 0.1,
+    // balanced が後回しにする、断られる目安（view の offer.rows[].refusal.standard.p）の上限。仮（M1 で決める）
+    refuseLimit: 0.4,
+    balanced: {
+      // 企画会議のテーマ（届く世代が偏らないもの。決め打ち）。plan.themes の id。仮（M1 で決める）
+      theme: 'heisei',
+      // 条件を満たせそうだと読むスポンサー（view には条件が文でしか出ないので決め打ち）。この中で協賛の大きい順に選ぶ。
+      // s2（平均視聴率 30% 以上）は目標と同じ高さで五分五分なので外した。仮（M1 で決める）
+      sponsors: ['s1', 's3', 's4'],
+      // 打診で選ぶ歌手の点 ＝ 届く世代の埋まり具合 × 歌手の重み。
+      //   埋まり具合 ＝ Σ 世代 g の（歌手の reach[g] ÷（1 ＋ すでに決まった出場者の reach[g] の合計））（足りない世代ほど点が高い）
+      //   歌手の重み ＝ 人気 × popularity ＋ 歌唱力 × skill ＋ 話題性 × buzz。仮（M1 で決める）
+      offerWeights: { popularity: 1, skill: 1, buzz: 0 },
+      // 出場歌手の発表：組の強さ ＝ 出場者の（人気 × popularity ＋ 歌唱力 × skill）の合計。差が小さくなるように入れ替える。仮
+      teamStrength: { popularity: 0.5, skill: 1 },
+      // 曲順の発表：この点の低い順に前から並べる（歌唱力の高い歌手を後ろへ）。組が交互・同じ世代が続かないのを先に守る。仮
+      orderKey: { popularity: 0, skill: 1 },
+    },
   };
 
   Dopa.config = {

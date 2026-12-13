@@ -5,6 +5,7 @@
 //   node tools/sim.mjs --n 4000        policy ごとの人数
 //   node tools/sim.mjs --quick         少ない人数で素早く見る（形の確認用）
 //   node tools/sim.mjs --only I1,I3    見たい不変条件だけ出す（測るのは全部。最後の行も全部で数える）
+//   node tools/sim.mjs --workers 4     並べて回すスレッドの数（既定は CPU の数、4 まで。1 なら並べない。結果はスレッドの数によらず同じ）
 //
 // 判定は「合格」「不合格」「未測定」の3つ（docs/api.md 9.5節「tools/sim.mjs の出力の約束」、D-007）。
 //   - 未測定にしてよいのは、エンジンに測る入口（Dopa.sim.playRun）がまだないときだけ（理由も出す）
@@ -17,20 +18,25 @@
 // ブラウザの `?sim` と同じ src/engine/sim.js を使う（docs/dev-plan.md 8節）。
 //
 // 不変条件の正は docs/game-design.md の「バランス設計」の節。ここに目標を独自に足さない。
+// 目標の数は下の GOALS に置き、tests/engine/sim-goals.test.mjs が企画書の表の数と照らす（宿題 H-003 の (3)）。
 // どの policy の行で測るかは docs/api.md 9.5節の表のとおり。
+// 表の下に「参考」（ケチ進行の年の割合など。不変条件ではない）を出す。最後の「結果:」の行の数には入れない（docs/api.md 9.5節）。
 //
 // このファイルは import もできる（tests/engine/sim-invariants.test.mjs が判定の分かれ目を確かめる）。
 // 直接 node で動かしたときだけ、測って表を出す。
 
 import { readFileSync } from 'node:fs';
+import { availableParallelism } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
+import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const ENGINE_DIR = join(ROOT, 'src', 'engine');
 export const RECOMMENDED_N = 4000;
 const QUICK_N = 300;
+const MAX_WORKERS = 4; // 既定で並べるスレッドの数の上限（道具の数。ゲームの数値ではない）
 
 // 測るときのモード（企画書 I4「通常モードで」。MVP は通常だけ＝docs/api.md 3節）
 export const MODE = 'normal';
@@ -41,9 +47,33 @@ const POLICY_LABEL = { balanced: '世代のバランスを取る', popular: '人
 export const UNMEASURED_REASON = 'エンジンに Dopa.sim.playRun がない（docs/api.md 9.5節。M1 で作る）';
 
 // ---------------------------------------------------------------------------
+// 不変条件の目標の数（企画書12節「バランス設計」の表の「目標」の列と同じ数。宿題 H-003 の (3)）。
+//   min：その値以上（含む）、max：その値以下（含む）、above：その値より大きい（同じは不合格）
+//   率は 0〜1（企画書の % ÷ 100）、I5 は秒（企画書の分 × 60）、I3 は平均視聴率の差（ポイント）
+// tests/engine/sim-goals.test.mjs が、企画書の表から読んだ数とこの数が同じこと、判定（ok）の境目がこの数であることを見る。
+// 企画書の目標を変えたら、ここも同じ数に直す（直さなければ、そのテストが落ちる）
+// ---------------------------------------------------------------------------
+export const GOALS = {
+  I1: { min: 0.2, max: 0.4 }, // 20〜40%
+  I2: { min: 0.3 }, // 30%以上
+  I3: { above: 0 }, // 前者が高い（差の大きさは M1 で決める。決まるまでは差が0より大きい）
+  I4: { min: 0.3, max: 0.5 }, // 30〜50%
+  I5: { max: 300 }, // 5分以内
+};
+
+// 値が目標の中か（GOALS の形）
+export function within(goal, v) {
+  if (!isNum(v)) return false;
+  if (goal.min !== undefined && v < goal.min) return false;
+  if (goal.max !== undefined && v > goal.max) return false;
+  if (goal.above !== undefined && !(v > goal.above)) return false;
+  return true;
+}
+
+// ---------------------------------------------------------------------------
 // 不変条件（企画書「バランス設計」の表と同じ番号・同じ目標）
 //   measure(byPolicy) は { value, actual } か { missing: '欠けている値の説明' } を返す
-//   ok(value) が目標の中かどうか
+//   ok(value) が目標の中かどうか（GOALS の数で決める）
 // ---------------------------------------------------------------------------
 const pct = (v) => (v * 100).toFixed(1) + '%';
 const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
@@ -63,7 +93,7 @@ export const INVARIANTS = [
       const f = field(byPolicy, 'balanced', 'dropoutYearRate');
       return f.ok ? { value: f.value, actual: pct(f.value) } : { missing: f.missing };
     },
-    ok: (v) => v >= 0.2 && v <= 0.4,
+    ok: (v) => within(GOALS.I1, v),
   },
   {
     id: 'I2',
@@ -73,7 +103,7 @@ export const INVARIANTS = [
       const f = field(byPolicy, 'balanced', 'decidedAtLastRate');
       return f.ok ? { value: f.value, actual: pct(f.value) } : { missing: f.missing };
     },
-    ok: (v) => v >= 0.3,
+    ok: (v) => within(GOALS.I2, v),
   },
   {
     id: 'I3',
@@ -87,7 +117,7 @@ export const INVARIANTS = [
       const gap = a.value - b.value;
       return { value: gap, actual: 'バランス ' + a.value.toFixed(2) + ' / 人気順 ' + b.value.toFixed(2) + ' / 差 ' + gap.toFixed(2) };
     },
-    ok: (v) => v > 0,
+    ok: (v) => within(GOALS.I3, v),
   },
   {
     id: 'I4',
@@ -97,7 +127,7 @@ export const INVARIANTS = [
       const f = field(byPolicy, 'balanced', 'survive5Rate');
       return f.ok ? { value: f.value, actual: pct(f.value) } : { missing: f.missing };
     },
-    ok: (v) => v >= 0.3 && v <= 0.5,
+    ok: (v) => within(GOALS.I4, v),
   },
   {
     id: 'I5',
@@ -111,7 +141,7 @@ export const INVARIANTS = [
       const worst = Math.max(a.value, b.value);
       return { value: worst, actual: '最長 ' + worst.toFixed(1) + '秒' };
     },
-    ok: (v) => v <= 300,
+    ok: (v) => within(GOALS.I5, v),
   },
 ];
 
@@ -140,28 +170,103 @@ export function judge(byPolicy) {
   });
 }
 
+// 本物のエンジンを、シードの範囲ごとに別のスレッド（worker_threads）で回す。シードの並び（1〜n）は measureStats と同じで、
+// 各プレイはほかのプレイとかかわりがないので、結果（行の並びと stats）はスレッドの数によらず measureStats と同じになる。
+// 行（RunSummary）をシードの順につなぎ、このスレッドの Dopa.sim.stats でまとめる
+export function splitSeeds(n, parts) {
+  const out = [];
+  const k = Math.max(1, Math.min(parts, n));
+  let from = 1;
+  for (let i = 0; i < k; i += 1) {
+    const size = Math.floor(n / k) + (i < n % k ? 1 : 0);
+    out.push({ seedFrom: from, n: size });
+    from += size;
+  }
+  return out;
+}
+
+function runChunk(chunk) {
+  return new Promise((resolveChunk, reject) => {
+    const w = new Worker(new URL(import.meta.url), { workerData: { simChunk: chunk } });
+    let done = false;
+    w.once('message', (rows) => {
+      done = true;
+      resolveChunk(rows);
+    });
+    w.once('error', reject);
+    w.once('exit', (code) => {
+      if (!done) reject(new Error('sim のスレッドが結果を返さずに終わった（終了コード ' + code + '）'));
+    });
+  });
+}
+
+export async function measureStatsParallel(Dopa, n, workers) {
+  const tasks = [];
+  for (const policy of POLICIES) for (const c of splitSeeds(n, workers)) tasks.push({ policy, mode: MODE, seedFrom: c.seedFrom, n: c.n });
+  const results = new Array(tasks.length);
+  let next = 0;
+  async function lane() {
+    while (next < tasks.length) {
+      const i = next;
+      next += 1;
+      results[i] = await runChunk(tasks[i]);
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(workers, tasks.length) }, lane));
+  const byPolicy = {};
+  for (const policy of POLICIES) {
+    const rows = [];
+    tasks.forEach((t, i) => {
+      if (t.policy === policy) for (const r of results[i]) rows.push(r);
+    });
+    byPolicy[policy] = Dopa.sim.stats(rows);
+  }
+  return byPolicy;
+}
+
+function unmeasured() {
+  return {
+    results: INVARIANTS.map((inv) => ({ id: inv.id, label: inv.label, target: inv.target, verdict: '未測定', actual: UNMEASURED_REASON })),
+    byPolicy: null,
+    reason: UNMEASURED_REASON,
+    error: null,
+  };
+}
+
+// 入口があるのに測れない（例外が出る）ときは、全部を不合格にする（未測定にしない）
+function failedAll(e) {
+  const why = '測る途中で例外：' + (e && e.message ? e.message : String(e));
+  return {
+    results: INVARIANTS.map((inv) => ({ id: inv.id, label: inv.label, target: inv.target, verdict: '不合格', actual: why })),
+    byPolicy: null,
+    reason: null,
+    error: why,
+  };
+}
+
 export function evaluate(Dopa, options) {
   const n = (options && options.n) || RECOMMENDED_N;
-  if (!hasRunEntry(Dopa)) {
-    return {
-      results: INVARIANTS.map((inv) => ({ id: inv.id, label: inv.label, target: inv.target, verdict: '未測定', actual: UNMEASURED_REASON })),
-      byPolicy: null,
-      reason: UNMEASURED_REASON,
-      error: null,
-    };
-  }
-  // 入口があるのに測れない（例外が出る）ときは、全部を不合格にする（未測定にしない）
+  if (!hasRunEntry(Dopa)) return unmeasured();
   let byPolicy;
   try {
     byPolicy = measureStats(Dopa, n);
   } catch (e) {
-    const why = '測る途中で例外：' + (e && e.message ? e.message : String(e));
-    return {
-      results: INVARIANTS.map((inv) => ({ id: inv.id, label: inv.label, target: inv.target, verdict: '不合格', actual: why })),
-      byPolicy: null,
-      reason: null,
-      error: why,
-    };
+    return failedAll(e);
+  }
+  return { results: judge(byPolicy), byPolicy, reason: null, error: null };
+}
+
+// 本物のエンジンをスレッドに分けて測る（直接動かしたときに使う）。workers が 1 以下なら evaluate と同じ（このスレッドで回す）
+export async function evaluateParallel(Dopa, options) {
+  const n = (options && options.n) || RECOMMENDED_N;
+  const workers = (options && options.workers) || 1;
+  if (workers <= 1) return evaluate(Dopa, { n });
+  if (!hasRunEntry(Dopa)) return unmeasured();
+  let byPolicy;
+  try {
+    byPolicy = await measureStatsParallel(Dopa, n, workers);
+  } catch (e) {
+    return failedAll(e);
   }
   return { results: judge(byPolicy), byPolicy, reason: null, error: null };
 }
@@ -208,6 +313,45 @@ function table(rows, headers) {
   return [line(headers), sep].concat(rows.map((r) => line(r))).join('\n');
 }
 
+// 参考（不変条件ではない。Q6 の案の材料。docs/api.md 9.5節の stats の「参考」）。最後の「結果:」の行には入れない
+export const REFERENCE = [
+  ['cutYearRate', 'ケチ進行が起きた年', pct],
+  ['richYearRate', '予算が潤沢な年（演出の前の残りで演出を全部買える）', pct],
+  ['borrowYearRate', '前借りした年', pct],
+  ['metRate', '目標に届いた年', pct],
+  ['rivalWinRate', '他局トップに勝った年', pct],
+  ['rankDist', '最終評価 S/A/B/C/D', (d) => ['S', 'A', 'B', 'C', 'D'].map((k) => (isNum(d && d[k]) ? (d[k] * 100).toFixed(0) : '?')).join('/') + '%'],
+  ['boomYearRate', 'スポンサーの好調が起きた年', pct],
+  ['scandalYearRate', 'スポンサーの不祥事が起きた年', pct],
+  ['guestYearRate', '急な話が来た年', pct],
+  ['guestInviteRate', '急な話を呼んだ年', pct],
+  ['heavyPerYear', '降板の回数（1年あたり）', (x) => x.toFixed(2)],
+  ['declineRate', '打診が断られた割合', pct],
+  ['leftAtStageMean', '演出の前の残り（平均・億円）', (x) => x.toFixed(2)],
+  ['yearsMean', '在任年数（平均）', (x) => x.toFixed(2)],
+  ['firstYearRatingMean', '1年目の平均視聴率', (x) => x.toFixed(2)],
+  ['yearSecondsMean', '1年の秒数（平均）', (x) => x.toFixed(1)],
+];
+
+export function renderReference(byPolicy) {
+  const out = [];
+  out.push('## 参考（不変条件ではない。最後の「結果:」の行に入れない）');
+  out.push('');
+  const cell = (s, key, f) => {
+    const x = s ? s[key] : undefined;
+    if (key === 'rankDist') return x && typeof x === 'object' ? f(x) : 'なし';
+    return isNum(x) ? f(x) : 'なし';
+  };
+  out.push(
+    table(
+      REFERENCE.map(([key, label, f]) => [label + '（' + key + '）'].concat(POLICIES.map((p) => cell(byPolicy[p], key, f)))),
+      ['項目'].concat(POLICIES),
+    ),
+  );
+  out.push('');
+  return out.join('\n');
+}
+
 export function render(evaluation, options) {
   const n = options.n;
   const out = [];
@@ -235,8 +379,14 @@ export function render(evaluation, options) {
     );
     out.push('');
   }
+  if (evaluation.byPolicy) out.push(renderReference(evaluation.byPolicy));
   if (evaluation.reason) out.push('未測定の理由: ' + evaluation.reason);
   if (evaluation.error) out.push('不合格の理由: ' + evaluation.error);
+  else {
+    // 測った結果の不合格（目標の外、または値が欠けて測れない）。docs/api.md 9.5節：不合格があれば最後の行の前に理由の行
+    const failed = evaluation.results.filter((r) => r.verdict === '不合格');
+    if (failed.length) out.push('不合格の理由: ' + failed.map((r) => r.id + ' は目標（' + r.target + '）に入らない（' + r.actual + '）').join('、'));
+  }
   const s = summarize(evaluation.results);
   out.push(s.line);
   return { text: out.join('\n') + '\n', exitCode: s.exitCode };
@@ -259,7 +409,7 @@ export function loadEngine() {
 }
 
 function parseArgs(argv) {
-  const out = { n: RECOMMENDED_N, only: null, quick: false, help: false };
+  const out = { n: RECOMMENDED_N, only: null, quick: false, help: false, workers: Math.max(1, Math.min(MAX_WORKERS, availableParallelism())) };
   for (let i = 0; i < argv.length; i += 1) {
     const a = argv[i];
     if (a === '--quick') out.quick = true;
@@ -267,6 +417,8 @@ function parseArgs(argv) {
     else if (a.startsWith('--n=')) out.n = Number(a.slice(4));
     else if (a === '--only') out.only = String(argv[(i += 1)]).split(',').map((s) => s.trim().toUpperCase());
     else if (a.startsWith('--only=')) out.only = a.slice(7).split(',').map((s) => s.trim().toUpperCase());
+    else if (a === '--workers') out.workers = Number(argv[(i += 1)]);
+    else if (a.startsWith('--workers=')) out.workers = Number(a.slice(10));
     else if (a === '--help' || a === '-h') out.help = true;
     else {
       process.stderr.write('知らない引数: ' + a + '\n');
@@ -278,13 +430,17 @@ function parseArgs(argv) {
     process.stderr.write('--n は10以上の数にしてください\n');
     process.exit(2);
   }
+  if (!Number.isInteger(out.workers) || out.workers < 1) {
+    process.stderr.write('--workers は1以上の整数にしてください\n');
+    process.exit(2);
+  }
   return out;
 }
 
-function main() {
+async function main() {
   const opts = parseArgs(process.argv.slice(2));
   if (opts.help) {
-    process.stdout.write('使い方: node tools/sim.mjs [--n N] [--quick] [--only I1,I2]\n');
+    process.stdout.write('使い方: node tools/sim.mjs [--n N] [--quick] [--only I1,I2] [--workers N]\n');
     process.exit(0);
   }
   let Dopa;
@@ -295,11 +451,19 @@ function main() {
     process.exit(2);
   }
   const started = Date.now();
-  const evaluation = evaluate(Dopa, { n: opts.n });
+  const evaluation = await evaluateParallel(Dopa, { n: opts.n, workers: opts.workers });
   const elapsed = ((Date.now() - started) / 1000).toFixed(1);
   const { text, exitCode } = render(evaluation, { n: opts.n, only: opts.only, elapsed });
   process.stdout.write(text);
   process.exit(exitCode);
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main();
+// 並べて回すスレッド（measureStatsParallel が作る）：受け取ったシードの範囲を回し、行を返す
+function chunkMain() {
+  const { policy, mode, seedFrom, n } = workerData.simChunk;
+  const Dopa = loadEngine();
+  parentPort.postMessage(Dopa.sim.many({ n, mode, policy, seedFrom }));
+}
+
+if (!isMainThread && workerData && workerData.simChunk) chunkMain();
+else if (isMainThread && process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main();

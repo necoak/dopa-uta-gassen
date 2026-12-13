@@ -1,0 +1,529 @@
+// ドパ歌のバランス検証の入口（Dopa.sim.decide・playRun・many・stats）と2つの AI（docs/api.md 9.5節。T-112）。
+// 期待する決まりは docs/api.md 9.5節（RunSummary・yearRow の形、秒数の数え方、2つの AI の決め方の表）から写す。
+// AI は view に出ている数だけを見る（state の中を覗かない）ことを、state を見張りつきの Proxy にして確かめる。
+
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+
+const require = createRequire(import.meta.url);
+const { loadEngine } = require('../helpers/engine.js');
+
+const Dopa = loadEngine();
+const U = Dopa.uta;
+const S = Dopa.sim;
+const config = structuredClone(Dopa.config);
+const plain = (v) => JSON.parse(JSON.stringify(v));
+const POLICIES = ['balanced', 'popular'];
+
+// docs/api.md 9.5節の yearRow の項目
+const YEAR_ROW_KEYS = [
+  'year', 'dropout', 'decidedAtLast', 'avgRating', 'target', 'met', 'rivalTop', 'rivalDiff', 'rank', 'seconds',
+  'cut', 'cutCount', 'borrowed', 'budgetTotal', 'leftAtStage', 'leftAtEnd',
+  'offers', 'declines', 'boom', 'scandal', 'guestOffered', 'guestInvited', 'heavyTroubles',
+];
+// docs/api.md 9.5節の stats の項目（不変条件の5つと参考）
+const STATS_KEYS = [
+  'n', 'dropoutYearRate', 'decidedAtLastRate', 'avgRatingMean', 'survive5Rate', 'yearSecondsMax', 'unfinished',
+  'cutYearRate', 'richYearRate', 'borrowYearRate', 'metRate', 'rivalWinRate', 'rankDist',
+  'boomYearRate', 'scandalYearRate', 'guestYearRate', 'declineRate',
+];
+
+// AI で進める。onStep(state, action) を apply の前に呼ぶ（true を返したら止める）。maxYear の結果まで、または終わりまで
+function drive(seed, policy, { maxYear = 2, onStep, E = U, sim = S } = {}) {
+  let state = E.create({ seed });
+  for (let i = 0; i < 20000; i += 1) {
+    if (state.phase === 'ending') return state;
+    if (state.phase === 'result' && state.year >= maxYear) return state;
+    const action = sim.decide(state, policy);
+    if (onStep && onStep(state, action)) return state;
+    state = E.apply(state, action).state;
+  }
+  throw new Error('drive が終わらない');
+}
+
+// policy の AI で進めて、phase のときの state を集める（見つかった数が want になったら止める）
+function statesAt(policy, phase, { want = 3, seeds = 40, maxYear = 2 } = {}) {
+  const out = [];
+  for (let seed = 1; seed <= seeds && out.length < want; seed += 1) {
+    drive(seed, policy, {
+      maxYear,
+      onStep: (state) => {
+        if (state.phase === phase) {
+          out.push(state);
+          return true;
+        }
+        return false;
+      },
+    });
+  }
+  return out;
+}
+
+// seed のプレイを policy の AI で進めて、最初に phase になった state（なければ null）
+function stateAt(seed, policy, phase, maxYear = 1) {
+  let found = null;
+  drive(seed, policy, {
+    maxYear,
+    onStep: (state) => {
+      if (state.phase === phase) found = state;
+      return !!found;
+    },
+  });
+  return found;
+}
+
+// その phase のあいだ AI で進め、[{ state, action }] と、phase を抜けたあとの state を返す
+function runPhase(state, policy) {
+  const phase = state.phase;
+  const steps = [];
+  let s = state;
+  for (let i = 0; i < 500 && s.phase === phase; i += 1) {
+    const action = S.decide(s, policy);
+    steps.push({ state: s, action });
+    s = U.apply(s, action).state;
+  }
+  assert.notEqual(s.phase, phase, `${phase} が AI で終わらない`);
+  return { steps, after: s };
+}
+
+test('decide はいつも actions(state) の1つ（返すのは actions が返したオブジェクトと同じ中身）を返し、apply が断らない（2つの AI、何年も）', () => {
+  for (const policy of POLICIES) {
+    for (let seed = 1; seed <= 6; seed += 1) {
+      let steps = 0;
+      drive(seed, policy, {
+        maxYear: 3,
+        onStep: (state, action) => {
+          const acts = U.actions(state);
+          assert.ok(acts.some((a) => JSON.stringify(a) === JSON.stringify(action)), `${policy} seed ${seed} ${state.phase}：actions にない操作 ${JSON.stringify(action)}`);
+          const res = U.apply(state, action);
+          assert.ok(!res.events.some((e) => e.type === 'rejected'), `${policy} seed ${seed}：断られた ${JSON.stringify(action)}`);
+          steps += 1;
+          return false;
+        },
+      });
+      assert.ok(steps > 0);
+    }
+  }
+});
+
+test('decide は純粋：state を書き換えず、何度呼んでも同じ操作を返し、乱数を引かない', () => {
+  for (const policy of POLICIES) {
+    drive(3, policy, {
+      maxYear: 2,
+      onStep: (state, action) => {
+        const before = JSON.stringify(state);
+        const again = S.decide(state, policy);
+        assert.equal(JSON.stringify(state), before, `${state.phase}：decide が state を書き換えた`);
+        assert.deepEqual(plain(again), plain(action), `${state.phase}：2回目の decide が違う操作を返した`);
+        return false;
+      },
+    });
+  }
+});
+
+test('AI は view と actions に出ているものだけを見る（state の中を直に読むのは phase だけ）', () => {
+  // decide に渡す state を見張りつきの Proxy にする。view・actions には中身を渡し、それ以外で phase のほかを読んだら落とす
+  const E = loadEngine();
+  const raw = new WeakMap();
+  const orig = E.uta;
+  const unwrap = (s) => (raw.has(s) ? raw.get(s) : s);
+  E.uta = Object.assign({}, orig, { view: (s) => orig.view(unwrap(s)), actions: (s) => orig.actions(unwrap(s)) });
+  const watch = (state) => {
+    const p = new Proxy(state, {
+      get(target, key) {
+        if (typeof key === 'symbol' || key === 'phase') return target[key];
+        throw new Error('decide が state.' + String(key) + ' を直に読んだ');
+      },
+    });
+    raw.set(p, state);
+    return p;
+  };
+  for (const policy of POLICIES) {
+    for (let seed = 1; seed <= 4; seed += 1) {
+      let state = orig.create({ seed });
+      for (let i = 0; i < 20000 && !(state.phase === 'result' && state.year >= 2) && state.phase !== 'ending'; i += 1) {
+        const action = E.sim.decide(watch(state), policy);
+        assert.deepEqual(plain(action), plain(S.decide(state, policy)));
+        state = orig.apply(state, action).state;
+      }
+    }
+  }
+});
+
+test('playRun は必ず終わる（ended は fired か cap）。years は年の行の数で、行は1年目から順に並ぶ', () => {
+  for (const policy of POLICIES) {
+    for (let seed = 1; seed <= 4; seed += 1) {
+      const r = S.playRun({ seed, mode: 'normal', policy });
+      assert.ok(r.ended === 'fired' || r.ended === 'cap', `ended が ${r.ended}`);
+      assert.equal(r.seed, seed);
+      assert.equal(r.mode, 'normal');
+      assert.equal(r.policy, policy);
+      assert.equal(r.years, r.yearRows.length);
+      assert.ok(r.years >= 1);
+      assert.deepEqual(plain(r.yearRows.map((y) => y.year)), Array.from({ length: r.years }, (_, i) => i + 1));
+      if (r.ended === 'fired') {
+        // 更迭の年は目標に届いていない（2年続けて下回った）
+        assert.equal(r.yearRows[r.years - 1].met, false);
+        if (r.years >= 2) assert.equal(r.yearRows[r.years - 2].met, false);
+      }
+    }
+  }
+});
+
+test('playRun の打ち切り：config.sim.yearCap 年で cap、1年の apply の回数が config.sim.yearStepCap を超えても cap（無限ループの歯止め）', () => {
+  const E = loadEngine();
+  E.config.sim.yearCap = 2;
+  for (let seed = 1; seed <= 3; seed += 1) {
+    const r = E.sim.playRun({ seed, mode: 'normal', policy: 'balanced' });
+    if (r.ended === 'cap') assert.equal(r.years, 2);
+    else assert.ok(r.years <= 2);
+  }
+  const E2 = loadEngine();
+  E2.config.sim.yearStepCap = 3;
+  const r2 = E2.sim.playRun({ seed: 1, mode: 'normal', policy: 'popular' });
+  assert.equal(r2.ended, 'cap');
+  assert.equal(r2.years, 0);
+});
+
+test('同じシードと policy なら同じ RunSummary（JSON にできる素の値だけ）', () => {
+  for (const policy of POLICIES) {
+    const a = S.playRun({ seed: 11, mode: 'normal', policy });
+    const b = loadEngine().sim.playRun({ seed: 11, mode: 'normal', policy });
+    assert.deepEqual(plain(a), plain(b));
+    assert.deepEqual(plain(a), JSON.parse(JSON.stringify(a)));
+  }
+  // many はシード seedFrom から n 人分を順に回す
+  const rows = S.many({ n: 3, mode: 'normal', policy: 'popular', seedFrom: 5 });
+  assert.deepEqual(plain(rows.map((r) => r.seed)), [5, 6, 7]);
+  assert.deepEqual(plain(rows[1]), plain(S.playRun({ seed: 6, mode: 'normal', policy: 'popular' })));
+});
+
+test('yearRow の項目は docs/api.md 9.5節のとおりで、値は result の phase（nextYear の前）の state・view から作る（秒数は yearSeconds）', () => {
+  for (const policy of POLICIES) {
+    const seed = 2;
+    const want = [];
+    let leftAtStage = null;
+    let state = U.create({ seed });
+    for (let i = 0; i < 40000 && state.phase !== 'ending'; i += 1) {
+      if (state.phase === 'result') {
+        const v = U.view(state);
+        want.push({
+          year: state.year,
+          dropout: state.dropoutYears.includes(state.year),
+          decidedAtLast: v.result.decidedAtLast,
+          avgRating: v.result.avgRating,
+          target: v.result.target,
+          met: v.result.met,
+          rivalTop: v.result.rivalTop,
+          rivalDiff: v.result.rivalDiff,
+          rank: v.result.rank,
+          seconds: U.yearSeconds(state),
+          leftAtEnd: v.result.leftAtEnd,
+          budgetTotal: v.budget.total,
+          leftAtStage,
+          cutCount: state.cutTimes,
+        });
+        leftAtStage = null;
+        if (state.year >= config.sim.yearCap) break;
+      }
+      const res = U.apply(state, S.decide(state, policy));
+      for (const e of res.events) if (e.type === 'eventOpened' && e.key === 'stage') leftAtStage = U.view(res.state).budget.left;
+      state = res.state;
+    }
+    const r = S.playRun({ seed, mode: 'normal', policy });
+    assert.equal(r.yearRows.length, want.length);
+    r.yearRows.forEach((row, i) => {
+      assert.deepEqual(Object.keys(row).sort(), YEAR_ROW_KEYS.slice().sort());
+      for (const k of Object.keys(want[i])) assert.deepEqual(row[k], want[i][k], `${policy} ${i + 1}年目の ${k}`);
+      assert.equal(row.cut, row.cutCount > 0);
+      assert.ok(row.seconds > 0);
+    });
+  }
+});
+
+test('stats（ドパ歌の形）：率の分母（年・プレイ・打診）、5年続投は在任 config.sim.surviveYears 年以上、潤沢は演出を全部買える残り、打ち切りは cap', () => {
+  const allStage = config.stage.options.reduce((a, o) => a + o.cost, 0);
+  const y = (o) =>
+    Object.assign(
+      { year: 1, dropout: false, decidedAtLast: false, avgRating: 30, target: 30, met: true, rivalTop: 18, rivalDiff: 12, rank: 'B', seconds: 100,
+        cut: false, cutCount: 0, borrowed: false, budgetTotal: 10, leftAtStage: 0, leftAtEnd: 0, offers: 10, declines: 0,
+        boom: false, scandal: false, guestOffered: false, guestInvited: false, heavyTroubles: 0 },
+      o,
+    );
+  const sy = config.sim.surviveYears;
+  const long = Array.from({ length: sy }, (_, i) => y({ year: i + 1, avgRating: 32 }));
+  const rows = [
+    { seed: 1, mode: 'normal', policy: 'balanced', years: sy, ended: 'fired', yearRows: long },
+    { seed: 2, mode: 'normal', policy: 'balanced', years: 2, ended: 'cap', yearRows: [
+      y({ dropout: true, decidedAtLast: true, avgRating: 20, met: false, rivalDiff: -1, rank: 'D', seconds: 250, cut: true, cutCount: 2, borrowed: true, leftAtStage: allStage, offers: 15, declines: 3, boom: true, scandal: true, guestOffered: true, guestInvited: true, heavyTroubles: 2 }),
+      y({ year: 2, avgRating: 26, seconds: 120, leftAtStage: allStage - 0.1 }),
+    ] },
+  ];
+  const s = S.stats(rows);
+  for (const k of STATS_KEYS) assert.ok(k in s, `stats に ${k} がない`);
+  const years = sy + 2;
+  assert.equal(s.n, 2);
+  assert.equal(s.dropoutYearRate, 1 / years);
+  assert.equal(s.decidedAtLastRate, 1 / years);
+  assert.equal(s.avgRatingMean, (32 * sy + 20 + 26) / years);
+  assert.equal(s.survive5Rate, 1 / 2);
+  assert.equal(s.yearSecondsMax, 250);
+  assert.equal(s.unfinished, 1);
+  assert.equal(s.cutYearRate, 1 / years);
+  assert.equal(s.richYearRate, 1 / years);
+  assert.equal(s.borrowYearRate, 1 / years);
+  assert.equal(s.metRate, (years - 1) / years);
+  assert.equal(s.rivalWinRate, (years - 1) / years);
+  assert.equal(s.rankDist.D, 1 / years);
+  assert.equal(s.rankDist.B, (years - 1) / years);
+  assert.equal(s.boomYearRate, 1 / years);
+  assert.equal(s.scandalYearRate, 1 / years);
+  assert.equal(s.guestYearRate, 1 / years);
+  assert.equal(s.declineRate, 3 / (10 * (years - 1) + 15));
+  // 在任 surviveYears − 1 年のプレイは数えない
+  const short = S.stats([{ seed: 1, mode: 'normal', policy: 'balanced', years: sy - 1, ended: 'fired', yearRows: long.slice(0, sy - 1) }]);
+  assert.equal(short.survive5Rate, 0);
+});
+
+test('見本の many・stats（policy なし）は見本の形のまま', () => {
+  const rows = S.many({ n: 3, mode: 'normal', seedFrom: 1 });
+  assert.deepEqual(plain(rows.map((r) => r.seed)), [1, 2, 3]);
+  assert.deepEqual(plain(rows[0]), plain(S.playOne({ seed: 1, mode: 'normal' })));
+  assert.deepEqual(Object.keys(S.stats(rows)).sort(), ['clearRate', 'n', 'spinsMax', 'spinsMin', 'totalMean', 'unfinished']);
+  assert.deepEqual(Object.keys(S.stats([])).sort(), ['clearRate', 'n', 'spinsMax', 'spinsMin', 'totalMean', 'unfinished']);
+});
+
+// ---------------------------------------------------------------------------
+// 2つの AI の決め方（docs/api.md 9.5節の表）
+// ---------------------------------------------------------------------------
+
+test('結果：続投なら nextYear（勇退を選べる年も勇退しない）、更迭なら toEnding', () => {
+  const [state] = statesAt('balanced', 'result', { want: 1 });
+  const canRetire = structuredClone(state);
+  canRetire.judged.canRetire = true; // 勇退を選べる年にする（テストの下ごしらえ）
+  assert.ok(U.actions(canRetire).some((a) => a.type === 'retire'));
+  for (const policy of POLICIES) assert.deepEqual(plain(S.decide(canRetire, policy)), { type: 'nextYear' });
+  const fired = structuredClone(state);
+  fired.judged.verdict = 'fired';
+  for (const policy of POLICIES) assert.deepEqual(plain(S.decide(fired, policy)), { type: 'toEnding' });
+});
+
+test('企画会議：balanced はテーマ config.sim.balanced.theme・司会は予備費を残して払える中でいちばん高い。popular はテーマが最初・司会は払える中でいちばん高い', () => {
+  for (const policy of POLICIES) {
+    for (const state of statesAt(policy, 'plan', { want: 4 })) {
+      const v = U.view(state);
+      const room = v.budget.left - v.budget.total * config.sim.reserve;
+      const pickable = v.plan.hosts.filter((h) => h.canPick);
+      const fits = policy === 'balanced' ? pickable.filter((h) => h.cost <= room) : pickable;
+      const wantHost = fits.length ? fits.reduce((a, h) => (h.cost > a.cost ? h : a)) : pickable.reduce((a, h) => (h.cost < a.cost ? h : a));
+      const { after } = runPhase(state, policy);
+      assert.equal(after.choices.theme, policy === 'balanced' ? config.sim.balanced.theme : config.plan.themes[0].id);
+      assert.equal(after.choices.host, wantHost.id);
+    }
+  }
+});
+
+test('スポンサー営業：popular は協賛の大きい2社、balanced は config.sim.balanced.sponsors の中で協賛の大きい2社', () => {
+  for (const policy of POLICIES) {
+    const [state] = statesAt(policy, 'sponsor', { want: 1 });
+    const pool = config.sponsor.options.filter((o) => !o.spare && (policy === 'popular' || config.sim.balanced.sponsors.includes(o.id)));
+    const want = pool
+      .map((o, i) => ({ o, i }))
+      .sort((a, b) => b.o.add - a.o.add || a.i - b.i)
+      .slice(0, config.sponsor.max)
+      .map((x) => x.o.id)
+      .sort();
+    const { after } = runPhase(state, policy);
+    assert.deepEqual(plain(after.choices.sponsors.slice().sort()), want);
+  }
+});
+
+test('打診：どちらも1人ずつ相場どおりで打診し、おまかせ（autoOffer）を使わない。popular は頼める中でいちばん人気の高い歌手', () => {
+  for (const policy of POLICIES) {
+    for (const state of statesAt(policy, 'offer', { want: 2 })) {
+      const { steps } = runPhase(state, policy);
+      for (const { state: s, action } of steps) {
+        if (action.type === 'proceed') continue;
+        assert.equal(action.type, 'offer');
+        assert.equal(action.fee, 'standard');
+        const v = U.view(s);
+        const row = v.offer.rows.find((r) => r.singerId === action.singerId);
+        assert.ok(row.state === 'free' || row.state === 'held');
+        if (policy === 'popular') {
+          const pop = (id) => v.singers.find((x) => x.id === id).popularity;
+          const best = Math.max(...v.offer.rows.filter((r) => r.state === 'free' || r.state === 'held').map((r) => pop(r.singerId)));
+          assert.equal(pop(action.singerId), best);
+        }
+      }
+    }
+  }
+});
+
+test('打診：balanced は届く世代の足りないところを埋める（おまかせとも popular とも違う顔ぶれになる）', () => {
+  let diffAuto = 0;
+  let diffPopular = 0;
+  for (let seed = 1; seed <= 6; seed += 1) {
+    const b = stateAt(seed, 'balanced', 'offer');
+    const balanced = runPhase(b, 'balanced').after.cast.map((c) => c.id).sort();
+    const auto = U.apply(b, { type: 'autoOffer' }).state.cast.map((c) => c.id).sort();
+    const popular = runPhase(b, 'popular').after.cast.map((c) => c.id).sort();
+    if (JSON.stringify(balanced) !== JSON.stringify(auto)) diffAuto += 1;
+    if (JSON.stringify(balanced) !== JSON.stringify(popular)) diffPopular += 1;
+  }
+  assert.ok(diffAuto > 0, 'balanced の顔ぶれがおまかせと同じ');
+  assert.ok(diffPopular > 0, 'balanced の顔ぶれが popular と同じ');
+});
+
+test('演出の発注：balanced は残りが予備費を割らない範囲で選び、popular は買えるものを残さない（高い順）', () => {
+  for (const policy of POLICIES) {
+    for (const state of statesAt(policy, 'stage', { want: 4 })) {
+      const reserve = U.view(state).budget.total * config.sim.reserve;
+      const { steps } = runPhase(state, policy);
+      const last = steps[steps.length - 1];
+      assert.equal(last.action.type, 'proceed');
+      const v = U.view(last.state);
+      const left = v.stage.options.filter((o) => !o.picked && o.canPick);
+      if (policy === 'popular') assert.equal(left.length, 0, '買える演出が残っている');
+      else {
+        const picked = v.stage.options.filter((o) => o.picked);
+        if (picked.length) assert.ok(v.stage.restAfter >= reserve - 1e-9, `予備費を割った（残り ${v.stage.restAfter}、予備費 ${reserve}）`);
+        for (const o of left) assert.ok(o.cost > v.stage.restAfter - reserve + 1e-9, '予備費を残して買える演出が残っている');
+      }
+      // 選ぶ順は代金の高い順
+      const costs = steps.filter((x) => x.action.type === 'toggleStage').map((x) => config.stage.options.find((o) => o.id === x.action.stage).cost);
+      assert.deepEqual(costs, costs.slice().sort((a, b) => b - a));
+    }
+  }
+});
+
+test('出場歌手の発表：balanced は組の強さの差が小さくなる入れ替えだけをし、最後はどの1回の入れ替えでも差が縮まない。popular はそのまま進む', () => {
+  const w = config.sim.balanced.teamStrength;
+  for (const state of statesAt('balanced', 'announce', { want: 3 })) {
+    const { steps } = runPhase(state, 'balanced');
+    const diffOf = (s) => {
+      const v = U.view(s);
+      const str = (id) => {
+        const x = v.singers.find((q) => q.id === id);
+        return x.popularity * w.popularity + x.skill * w.skill;
+      };
+      const t = v.announce.teams;
+      return { d: t.shu.reduce((a, id) => a + str(id), 0) - t.gin.reduce((a, id) => a + str(id), 0), t, str };
+    };
+    let prev = Infinity;
+    for (const { state: s, action } of steps) {
+      const { d, t, str } = diffOf(s);
+      assert.ok(Math.abs(d) < prev + 1e-9);
+      prev = Math.abs(d);
+      if (action.type === 'proceed') {
+        for (const a of t.shu) for (const b of t.gin) assert.ok(Math.abs(d - 2 * (str(a) - str(b))) >= Math.abs(d) - 1e-9);
+      } else assert.equal(action.type, 'swapTeam');
+    }
+  }
+  for (const state of statesAt('popular', 'announce', { want: 1 })) assert.deepEqual(plain(S.decide(state, 'popular')), { type: 'proceed' });
+});
+
+test('曲順の発表：balanced は組が交互で、各組の中の並びは同じ世代が続くのを避けるとき以外は歌唱力の低い順。popular はそのまま進む', () => {
+  for (const state of statesAt('balanced', 'order', { want: 3 })) {
+    const { steps, after } = runPhase(state, 'balanced');
+    assert.ok(steps.length <= state.order.length + 1, '入れ替えが多すぎる');
+    const v = U.view(steps[steps.length - 1].state);
+    const teams = v.order.slots.map((x) => x.team);
+    const counts = {};
+    for (const t of teams) counts[t] = (counts[t] || 0) + 1;
+    if (Object.keys(counts).length === 2 && Math.abs(Object.values(counts)[0] - Object.values(counts)[1]) <= 1) {
+      for (let i = 1; i < teams.length; i += 1) assert.notEqual(teams[i], teams[i - 1], '組が交互でない');
+    }
+    // 各組の中では点（config.sim.balanced.orderKey）の低い順。ただし、その人がすぐ前の歌手といちばん強く届く世代が同じなら、同じでない人を先に
+    const w = config.sim.balanced.orderKey;
+    const sv = (id) => v.singers.find((x) => x.id === id);
+    const key = (id) => sv(id).popularity * w.popularity + sv(id).skill * w.skill;
+    const gen = (id) => sv(id).reach.indexOf(Math.max(...sv(id).reach));
+    const rest = {};
+    for (const x of v.order.slots) (rest[x.team] = rest[x.team] || []).push(x.singerId);
+    for (const t of Object.keys(rest)) rest[t].sort((a, b) => key(a) - key(b));
+    let prevGen = null;
+    for (const x of v.order.slots) {
+      const list = rest[x.team];
+      const lowest = list[0];
+      if (prevGen === null || gen(lowest) !== prevGen) assert.equal(key(x.singerId), key(lowest), '組の中で点の低い順でない');
+      else if (list.some((id) => gen(id) !== prevGen)) assert.notEqual(gen(x.singerId), prevGen, '同じ世代が続いた（避けられたのに）');
+      list.splice(list.indexOf(x.singerId), 1);
+      prevGen = gen(x.singerId);
+    }
+    assert.notEqual(after.phase, 'order');
+  }
+  for (const state of statesAt('popular', 'order', { want: 1 })) assert.deepEqual(plain(S.decide(state, 'popular')), { type: 'proceed' });
+});
+
+test('ケチ進行：どちらも並びの先頭（失うものの小さい順）から削り、残りが0以上に戻ったら進む', () => {
+  let seen = 0;
+  for (const policy of POLICIES) {
+    for (const state of statesAt(policy, 'cut', { want: 2, seeds: 60 })) {
+      const { steps } = runPhase(state, policy);
+      for (const { state: s, action } of steps) {
+        const v = U.view(s);
+        if (v.cut.canProceed) assert.deepEqual(plain(action), { type: 'proceed' });
+        else assert.deepEqual(plain(action), { type: 'cut', id: v.cut.options[0].id });
+        seen += 1;
+      }
+    }
+  }
+  assert.ok(seen > 0, 'ケチ進行が1回も起きなかった');
+});
+
+test('急な話：popular は払えるなら呼ぶ、balanced は呼んだあとも予備費が残るときだけ呼ぶ', () => {
+  let seen = 0;
+  for (const policy of POLICIES) {
+    for (const state of statesAt(policy, 'guest', { want: 3, seeds: 30 })) {
+      const v = U.view(state);
+      const reserve = v.budget.total * config.sim.reserve;
+      const invite = v.guest.canInvite && (policy === 'popular' || v.guest.leftAfter >= reserve - 1e-9);
+      assert.deepEqual(plain(S.decide(state, policy)), { type: invite ? 'inviteGuest' : 'passGuest' });
+      seen += 1;
+    }
+  }
+  assert.ok(seen > 0);
+});
+
+test('スポンサーのニュース：不祥事で代わりを探せるなら探し、探したら（好調なら）進む', () => {
+  let seen = 0;
+  for (const policy of POLICIES) {
+    for (const state of statesAt(policy, 'news', { want: 4, seeds: 30 })) {
+      const v = U.view(state);
+      assert.deepEqual(plain(S.decide(state, policy)), { type: v.news.canSearch ? 'searchSponsor' : 'proceed' });
+      seen += 1;
+    }
+  }
+  assert.ok(seen > 0);
+});
+
+test('トラブル：popular はいちばん人気の高い候補を代役に、balanced は残りで払える候補のうち届く世代の近い人（払えなければ詰める）', () => {
+  let seen = 0;
+  for (const policy of POLICIES) {
+    for (const state of statesAt(policy, 'trouble', { want: 3, seeds: 40 })) {
+      const v = U.view(state);
+      const action = S.decide(state, policy);
+      const cands = v.trouble.candidates;
+      const sv = (id) => v.singers.find((x) => x.id === id);
+      if (!cands.length) assert.deepEqual(plain(action), { type: 'shrink' });
+      else if (policy === 'popular') {
+        const best = Math.max(...cands.map((c) => sv(c.singerId).popularity));
+        assert.equal(action.type, 'substitute');
+        assert.equal(sv(action.singerId).popularity, best);
+      } else {
+        const ok = cands.filter((c) => v.budget.left - c.fee >= -1e-9);
+        if (!ok.length) assert.deepEqual(plain(action), { type: 'shrink' });
+        else {
+          const out = sv(v.trouble.singerId);
+          const dist = (c) => sv(c.singerId).reach.reduce((a, r, g) => a + Math.abs(r - out.reach[g]), 0);
+          const best = Math.min(...ok.map(dist));
+          assert.equal(action.type, 'substitute');
+          assert.equal(dist(ok.find((c) => c.singerId === action.singerId)), best);
+        }
+      }
+      seen += 1;
+    }
+  }
+  assert.ok(seen > 0);
+});

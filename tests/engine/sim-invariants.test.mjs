@@ -1,6 +1,7 @@
 // tools/sim.mjs の不変条件の判定（T-006・宿題 H-002。docs/api.md 9.5節「tools/sim.mjs の出力の約束」、D-007）。
 // 分かれ目：入口（Dopa.sim.playRun）がない → 未測定／入口があって値が欠ける → 不合格／全部そろって目標の中 → 合格。
-// 偽のエンジンを evaluate に渡して確かめる。最後に、本物のエンジンで node tools/sim.mjs を動かして出力と終了コードを見る。
+// 偽のエンジンを evaluate に渡して確かめる。最後に、本物のエンジンで node tools/sim.mjs を動かして出力と終了コードを見る
+// （T-112 から本物のエンジンに入口があるので、未測定0・5つとも判定が出ることを見る）。
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -57,8 +58,15 @@ test('不変条件の番号は企画書「バランス設計」の表と同じ I
   }
 });
 
+// 本物のエンジンから入口（playRun）だけを外したもの
+function realWithoutEntry() {
+  const Dopa = loadEngine();
+  delete Dopa.sim.playRun;
+  return Dopa;
+}
+
 test('入口（Dopa.sim.playRun）がない → I1〜I5 はすべて未測定、理由つき、最後の行は「結果: 0/5 合格（未測定 5：I1〜I5）」、終了コード3', () => {
-  for (const Dopa of [loadEngine(), {}, { sim: {} }, { sim: { many: () => [], stats: () => goodStats().balanced } }]) {
+  for (const Dopa of [realWithoutEntry(), {}, { sim: {} }, { sim: { many: () => [], stats: () => goodStats().balanced } }]) {
     const ev = sim.evaluate(Dopa, { n: 10 });
     assert.deepEqual(ev.results.map((r) => r.id), IDS);
     for (const r of ev.results) {
@@ -165,15 +173,60 @@ test('最後の行の未測定の番号の書き方（続きは〜、飛びは�
   assert.equal(sim.summarize([r('I1', '不合格'), r('I2', '未測定')]).exitCode, 1);
 });
 
-test('node tools/sim.mjs（いまのエンジン）：未測定 5、最後の行と終了コード3、理由が表に出る。--only でも最後の行は全部で数える', () => {
-  for (const args of [['--quick'], ['--quick', '--only', 'I2']]) {
+test('参考の値（cutYearRate など）は表の下に「参考」として出て、最後の「結果:」の行の数と終了コードに入らない', () => {
+  const stats = goodStats();
+  // 参考の値がどんな値でも、I1〜I5 が目標の中なら 5/5 合格
+  for (const p of ['balanced', 'popular']) Object.assign(stats[p], { cutYearRate: 0.99, richYearRate: 0, borrowYearRate: 0.9, rankDist: { S: 0, A: 0, B: 0, C: 0, D: 1 } });
+  const ev = sim.evaluate(fakeEngine(stats).Dopa, { n: 10 });
+  const out = sim.render(ev, { n: 10, only: null, elapsed: '0.0' });
+  assert.equal(out.exitCode, 0);
+  const lines = out.text.trimEnd().split('\n');
+  assert.equal(lines[lines.length - 1], '結果: 5/5 合格');
+  const ref = lines.findIndex((l) => l.startsWith('## 参考'));
+  assert.ok(ref > 0, '参考の見出しがない');
+  assert.ok(lines.findIndex((l) => /^\| I1 /.test(l)) < ref, '参考は不変条件の表の下');
+  assert.match(out.text, /ケチ進行が起きた年（cutYearRate）\s*\| 99\.0%/);
+  assert.match(out.text, /予算が潤沢な年.*（richYearRate）\s*\| 0\.0%/);
+  // 参考の行は不変条件の表の行（| I数字 |）にならない
+  assert.equal(lines.filter((l) => /^\| I\d+ /.test(l)).length, 5);
+});
+
+test('シードの分け方：1〜n を切れ目なく分ける（スレッドに分けても同じシードを回す）', () => {
+  assert.deepEqual(sim.splitSeeds(10, 3), [{ seedFrom: 1, n: 4 }, { seedFrom: 5, n: 3 }, { seedFrom: 8, n: 3 }]);
+  assert.deepEqual(sim.splitSeeds(2, 4), [{ seedFrom: 1, n: 1 }, { seedFrom: 2, n: 1 }]);
+  assert.deepEqual(sim.splitSeeds(5, 1), [{ seedFrom: 1, n: 5 }]);
+});
+
+test('本物のエンジン：スレッドに分けて測った stats は、1つのスレッドで測った stats と同じ', async () => {
+  const Dopa = loadEngine();
+  const one = sim.measureStats(Dopa, 6);
+  const many = await sim.measureStatsParallel(Dopa, 6, 3);
+  assert.deepEqual(JSON.parse(JSON.stringify(many)), JSON.parse(JSON.stringify(one)));
+  assert.equal(one.balanced.n, 6);
+  assert.equal(one.popular.n, 6);
+});
+
+test('node tools/sim.mjs（本物のエンジン）：未測定0・測れない0、I1〜I5 の5つとも合格か不合格の判定が出る。最後の行は合格の数で、終了コードは 0 か 1。--only でも最後の行は全部で数える', () => {
+  for (const args of [['--n', '10'], ['--n', '10', '--only', 'I2']]) {
     const r = spawnSync(process.execPath, [join(ROOT, 'tools', 'sim.mjs'), ...args], { encoding: 'utf8' });
-    assert.equal(r.status, 3, `終了コードが3でない（${r.status}）\n${r.stderr}`);
+    assert.ok(r.status === 0 || r.status === 1, `終了コードが 0 か 1 でない（${r.status}）\n${r.stdout}\n${r.stderr}`);
     const lines = r.stdout.trimEnd().split('\n');
-    assert.equal(lines[lines.length - 1], '結果: 0/5 合格（未測定 5：I1〜I5）');
-    assert.match(r.stdout, /未測定の理由: エンジンに Dopa\.sim\.playRun がない/);
+    const last = lines[lines.length - 1];
+    assert.match(last, /^結果: [0-5]\/5 合格$/, `最後の行に未測定の括弧が付いている、または形が違う：${last}`);
+    assert.doesNotMatch(r.stdout, /未測定/);
+    assert.doesNotMatch(r.stdout, /測れない/);
+    assert.doesNotMatch(r.stdout, /測る途中で例外/);
     const tableRows = lines.filter((l) => /^\| I\d+ /.test(l));
     assert.deepEqual(tableRows.map((l) => l.match(/^\| (I\d+)/)[1]), args.includes('--only') ? ['I2'] : IDS);
-    for (const l of tableRows) assert.match(l, /Dopa\.sim\.playRun がない.*\| 未測定 \|$/);
+    for (const l of tableRows) assert.match(l, /\| (合格|不合格) +\|$/);
+    if (!args.includes('--only')) {
+      const passed = tableRows.filter((l) => /\| 合格 +\|$/.test(l)).length;
+      assert.equal(last, `結果: ${passed}/5 合格`);
+      assert.equal(r.status, passed === 5 ? 0 : 1);
+      if (passed < 5) assert.match(r.stdout, /^不合格の理由: /m);
+    }
+    // 参考は表の下で、最後の行より前
+    const ref = lines.findIndex((l) => l.startsWith('## 参考'));
+    assert.ok(ref > 0 && ref < lines.length - 1, '参考の見出しがない');
   }
 });
