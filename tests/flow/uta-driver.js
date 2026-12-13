@@ -1,0 +1,106 @@
+'use strict';
+// ドパ歌の通しテストの道具（持ち主：qa。T-111）。テストではない（名前が `.test.js` で終わらないので、`tests/index.js` は読まない）。
+// uta-play.test.js と uta-spec.test.js と uta-words.test.js が使う。
+//
+// - エンジンは Dopa.uta、なければ Dopa.engine（M2 の差し替えの回のあとも同じテストが使えるように。docs/backlog.md T-111）
+// - 乱数はテスト側のシード付き（mulberry32）。エンジンの乱数には触らない
+// - 操作は actions(state) から選ぶ（エンジンの中身は見ない）。画面の phase の名前と操作の type の名前は docs/api.md 4節・5節
+
+const { loadEngine } = require('../helpers/engine.js');
+
+function load() {
+  const Dopa = loadEngine();
+  const E = Dopa.uta || Dopa.engine;
+  if (!E || typeof E.create !== 'function' || typeof E.actions !== 'function') throw new Error('ドパ歌のエンジン（Dopa.uta か Dopa.engine）がありません');
+  return { Dopa, E };
+}
+
+// シード付きの乱数（0以上1未満）
+function mulberry32(seed) {
+  let a = seed | 0;
+  return function () {
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+// 先へ進める操作（選び直しを続けて終わらないのを避けるため、重みを大きくする）。
+// ほかの操作（選ぶ操作・打診・削り方・入れ替え）は重み 1。retire は取り返せない選択なので、先へ進む操作より小さい重み
+const FORWARD = ['advance', 'spinBudget', 'proceed', 'nextYear', 'toEnding', 'finish', 'perform'];
+const DEFAULT_WEIGHTS = { forward: 10, retire: 3, other: 1 };
+
+function weightOf(action, weights) {
+  if (FORWARD.includes(action.type)) return weights.forward;
+  if (action.type === 'retire') return weights.retire;
+  return weights.other;
+}
+
+// actions から重み付きで1つ選ぶ（rnd は 0以上1未満を返す関数）
+function pickAction(actions, rnd, weights) {
+  const w = weights || DEFAULT_WEIGHTS;
+  let total = 0;
+  for (const a of actions) total += weightOf(a, w);
+  let x = rnd() * total;
+  for (const a of actions) {
+    x -= weightOf(a, w);
+    if (x < 0) return a;
+  }
+  return actions[actions.length - 1];
+}
+
+// 日付（月・日）から 4月1日を 0 とする通し番号（カレンダーの事実。4月〜12月）
+const MONTH_DAYS = { 4: 30, 5: 31, 6: 30, 7: 31, 8: 31, 9: 30, 10: 31, 11: 30, 12: 31 };
+function dayIndexOf(month, dayOfMonth) {
+  let n = 0;
+  for (let m = 4; m < month; m += 1) n += MONTH_DAYS[m];
+  return n + dayOfMonth - 1;
+}
+
+// view の date → 通し番号
+function viewDay(view) {
+  return dayIndexOf(view.date.month, view.date.dayOfMonth);
+}
+
+// 予定のイベントの phase（企画書2節「1年の流れ」の順。docs/api.md 3節）
+const SCHEDULED = ['budget', 'plan', 'sponsor', 'offer', 'stage', 'announce', 'order', 'show'];
+
+// 1回の遊びを、フックを呼びながら ending の終わり（finish のあと）まで進める。
+// opts: { seed, rnd, weights, maxSteps, yearCap（これを超えたら retire の重みを大きくする）, onStep(ctx) }
+// onStep は apply の前（before: state, view は読んだときだけ）と後（after: result）で呼ぶ
+function playOne(E, opts) {
+  const rnd = opts.rnd || mulberry32(opts.seed * 7 + 1);
+  const weights = Object.assign({}, DEFAULT_WEIGHTS, opts.weights || {});
+  const maxSteps = opts.maxSteps || 20000;
+  let state = E.create({ seed: opts.seed });
+  let steps = 0;
+  const chosen = [];
+  for (;;) {
+    const actions = E.actions(state);
+    if (!actions.length) break;
+    steps += 1;
+    if (steps > maxSteps) throw new Error(`終わらない（seed ${opts.seed}、${maxSteps} 歩、phase ${state.phase}）`);
+    const w = opts.yearCap && state.year > opts.yearCap ? Object.assign({}, weights, { retire: 1000 }) : weights;
+    const action = opts.chooser ? opts.chooser(state, actions, rnd) : pickAction(actions, rnd, w);
+    chosen.push(action);
+    const before = state;
+    const result = E.apply(state, action);
+    if (opts.onStep) opts.onStep({ before, action, result, actions, steps });
+    state = result.state;
+  }
+  return { state, steps, chosen };
+}
+
+// 文字列を、ネストした値の中から全部集める
+function collectStrings(value, out) {
+  if (typeof value === 'string') out.push(value);
+  else if (Array.isArray(value)) for (const v of value) collectStrings(v, out);
+  else if (value && typeof value === 'object') for (const k of Object.keys(value)) collectStrings(value[k], out);
+  return out;
+}
+
+// vm の中で作られた値を、このテストの世界の素の値に写す（deepStrictEqual のため）
+const plain = (v) => JSON.parse(JSON.stringify(v));
+
+module.exports = { load, mulberry32, pickAction, DEFAULT_WEIGHTS, FORWARD, SCHEDULED, MONTH_DAYS, dayIndexOf, viewDay, playOne, collectStrings, plain };
