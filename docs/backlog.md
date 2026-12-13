@@ -143,7 +143,7 @@ e2e が回せるセッションに変わったら：M0 には画面を変える�
 
 ## M1 エンジン（計画 2026-12-13）
 
-更新：2026-12-13（PM。企画書 0.2（D-010〜D-018）に合わせて M1 の計画を作った。`docs/api.md` の3節〜9.5節を書き直し、`docs/decisions.md` の「未決事項と現案」に P-06〜P-08 を足した）
+更新：2026-12-13（PM。企画書 0.2（D-010〜D-018）に合わせて M1 の計画を作った。`docs/api.md` の3節〜9.5節を書き直し、`docs/decisions.md` の「未決事項と現案」に P-06〜P-08 を足した（PO が同じ日に D-019〜D-021 で決めた）。同じ日、T-100 の差し戻し（完了条件7）を直し、`docs/decisions.md` の「未決事項と現案」と「M1 で決めること」の節を戻した）
 
 M1 のゴール：企画書 0.2 の規則を全部、仮の名前空間 `Dopa.uta` のエンジンにする（D-009。`docs/api.md` 3節〜8節）。`Dopa.sim.playRun` と2つの AI を作り、`node tools/sim.mjs` で I1〜I5 を**全部測る**（未測定を0にする）。調整は3回まで（`docs/dev-plan.md` 5節）。見本のゲームのエンジン（`Dopa.engine`）と画面は、M1 のあいだ動き続ける（差し替えは M2 の最初の回）。
 
@@ -161,7 +161,7 @@ M1 の終わりのゲートの形（T-116 で確かめる）：
 
 | # | タスク | 担当 | 状態 | 完了条件 |
 | --- | --- | --- | --- | --- |
-| T-100 | `docs/api.md` の3節〜9.5節を企画書 0.2 に書き直し、M1 の計画を作る（この節と `docs/decisions.md`） | pm | QA待ち | 下の「T-100 の完了条件」 |
+| T-100 | `docs/api.md` の3節〜9.5節を企画書 0.2 に書き直し、M1 の計画を作る（この節と `docs/decisions.md`） | pm | 完了 | 下の「T-100 の完了条件」 |
 | T-101 | `config.js` を 0.2 の名前・暦・秒数に組み直す（**小さい最初のタスク**） | dev-engine | 未着手 | 「T-101 の完了条件」 |
 | T-102 | 歌手の生成（名前・数値・届く世代・相性）。Q3 の案 | dev-engine | 未着手 | 「T-102 の完了条件」 |
 | T-103 | 入口（`Dopa.uta`）と暦：年の進行（`advance`）、履歴、勢い・人気の上下、予定のイベントの素通り、予算会議 | dev-engine | 未着手 | 「T-103 の完了条件」 |
@@ -208,10 +208,10 @@ M1 の終わりのゲートの形（T-116 で確かめる）：
 
 ### T-101 の完了条件（config の組み直し。実装は dev-engine、検証は qa）
 
-1. `src/engine/config.js` のドパ歌の節を、`docs/api.md` 3節「名前の約束」の表どおりのキー・ラベル・並びにする：組、世代、歌手の格（`rookie`・`regular`・`veteran`）、ジャンル7つ（`enka`〜`now`）、進み方、予定のイベント8つ、勝手に起きるイベント3つ、ニュースの種類、勢い・人気の上下、履歴の種類、トラブルの重さ（`light`・`heavy`）と中身（軽い・重いに分けて）、降板の手当て、ギャラの提示（倍率は仮に 0.8・1.0・1.3）、打診の返事、ケチ進行の削り方、本番の出来、最終評価 S〜D、続投の判定（`warned` のラベルは「目標に届かず」、説明は `verdictNotes`）、終わり方
+1. `src/engine/config.js` のドパ歌の節を、`docs/api.md` 3節「名前の約束」の表どおりのキー・ラベル・並びにする：組、世代、歌手の格（`rookie`・`regular`・`veteran`。config のキーは `tiers`）、ジャンル7つ（`enka`〜`now`）、進み方、予定のイベント8つ、勝手に起きるイベント3つ、ニュースの種類、勢い・人気の上下、履歴の種類、トラブルの重さ（`light`・`heavy`）と中身（軽い・重いに分けて）、降板の手当て、ギャラの提示（倍率は仮に 0.8・1.0・1.3）、打診の返事、ケチ進行の削り方、本番の出来、最終評価 S〜D、続投の判定（`warned` のラベルは「目標に届かず」、説明は `verdictNotes`）、終わり方
 2. `config.calendar`：4月〜12月の月の長さ、予定のイベントの日（仮に見本の日：4月3日、5月12日、6月2日、9月5日、10月18日、11月20日、12月24日、12月31日）、週ごとが始まる日（出場歌手の発表の翌日）と日ごとが始まる日（12月25日）、12月25日〜31日の日ごとの文（見本の文。架空）。day の数え方は `docs/api.md` 3節「暦」
 3. `config.timing`：`docs/api.md` 9.5節「秒数の数え方」のキー（`month`・`week`・`day`・`eventFlash`・`budgetSpin`・`offerSpin`・`searchSpin`・`showOpen`・`perform`・`result`）。値は仮（見本の秒数）
-4. 0.2 で不要になったもの（`seasons`・`seasonRoles`・`year`、`timing` の古いキー、`trouble.levels` の `none` と12月の確率、`cast.budget`）を config から消す（`docs/decisions.md`「M1 で決めること」の「0.2 で不要になったもの」）。`cast.perTeam` 6 は残す
+4. 0.2 で不要になったもの（`seasons`・`seasonRoles`・`year`、`timing` の古いキー（`spin`・`autoCast`・`confirmCast`・`drawTrouble`・`shrink`・`startShow`）、`trouble.levels` の `none` と12月の確率、`cast.budget`）を config から消し、`genres` を 0.2 のキーに、`stages` を `tiers` に、格の `legend` を `veteran` に替える（`docs/decisions.md`「M1 で決めること」の「0.2 で不要になったもの」の表）。`cast.perTeam` 6 は残す
 5. 見本の節（`abilities`・`ranks`・`player`・`reel`・`game`・`modes`）は残す。`version` は `'0.1'` のまま（見本のタイトルに出るので、0.2 にするのは M2 の差し替えの回）
 6. `tests/engine/config.test.js` を合わせる：期待するキーとラベルは `docs/api.md` 3節の表から写す（config から読まない）。日付は昇順で4月1日〜12月31日の中、週ごとの始まりが出場歌手の発表の翌日、日ごとの始まりが12月25日、本番が12月31日、`timing` のキーが9.5節どおりで正の数、確率を置いたところは合計1
 7. 変えたのは `src/engine/config.js` と `tests/engine/config.test.js` だけ（と `dist/`）。C1〜C9
@@ -258,7 +258,7 @@ M1 の終わりのゲートの形（T-116 で確かめる）：
 4. `proceed` は出場者が `perTeam` × 2 そろったとき。どんな打診の並びでもそろえられる（テスト：ランダムな打診を多数回）
 5. 予算を超えても打診できる。残りが0を割ったまま閉じたとき、ケチ進行は T-106 で作るので、このタスクでは `year` に戻ってよい（T-106 で `cut` に変える）
 6. `announce`：入るときにエンジンが最初の組み分けを作る（暫定：人気の高い順に交互。`slotsOpened`）。`swapTeam`（朱組の a と銀組の b）。`proceed`。view の `announce`（`teams`・`buzz`・`rookieCount`・`rivalReaction`・`outlook`）。発表で話題性が動く（企画書2節。大きさは仮）。`outlook` は乱数を引かない
-7. P-07 が (a) のとき（打診では組を決めない）の形。PO が (b) にしたら、PM がこの完了条件を直してから起動する
+7. D-020 のとおり、打診では組を決めない（承諾した歌手の `team` は発表まで null。打診の画面のそろった数は合計 `perTeam` × 2 で見る）。組み分けは発表の最初の分け方と `swapTeam` だけで決まる。`swapTeam` が出すイベントは `teamsSwapped` だけ（`selected` は出さない。`docs/api.md` 6節）
 8. C1〜C9
 
 ### T-106 の完了条件（スポンサーのニュース・急な話・ケチ進行。実装は dev-engine、検証は qa）
@@ -267,16 +267,16 @@ M1 の終わりのゲートの形（T-116 で確かめる）：
 2. `news`：好調 → `proceed` で協賛が増える。不祥事 → 協賛のいちばん大きいスポンサー（代わりのスポンサーを除く）が撤退して予算が減る。`searchSponsor`（1回だけ。見つかる確率は config。見つかれば代わりのスポンサーが入る）、`proceed`
 3. `guest`：`inviteGuest`（残りで払えるときだけ）／`passGuest`。急な話の時刻と長さを state に残す（使うのは T-108）
 4. ケチ進行：イベントを閉じたときに残りが0を割っていたら `cut`（`eventClosed.next` が `cut`、`eventOpened` の `key` が `cut`）。削り方（`host`・`singer`・`stage`・`guest`（違約金）・`reuseSet`・`borrow`）を、そのとき削れるものだけ、失うものの小さい順に並べる（`docs/api.md` 4.4節）。`cut` {`id`}。`proceed` は残りが0以上のときだけ。抜けたら `year`
-5. どんな状態でも `cut` に削り方が1つ以上あり、必ず抜けられる（テスト：ランダムな操作で多数回）。`borrow` は P-06 の決定に合わせる（翌年の予算会議の額から引く分を state に残す。引くのは T-109）
+5. どんな状態でも `cut` に削り方が1つ以上あり、必ず抜けられる（テスト：ランダムな操作で多数回）。`borrow` は D-019 のとおり、ほかに削る手がないときだけ出る（不足分を局から前借りし、翌年の予算会議の額から引く分を state に残す。引くのは T-109）
 6. T-105 の「0を割っても `year` に戻る」テストを、`cut` に入る形に直す
-7. 急な話は P-08 の決定に合わせる（PO が (b) にしたら、PM がこの完了条件を直してから起動する）
+7. 急な話は D-021 のとおり、予定の日に置かず勝手に起きる（演出の発注の翌日〜曲順の発表の前、1年に1回まで。残りが出演料以上なら画面 `guest`、足りなければ履歴に「見送った」だけ。テスト：多数のシードで、起きた日がこの期間の中で、1年に2回以上起きない）
 8. C1〜C9
 
 ### T-107 の完了条件（勝手に起きるトラブル。実装は dev-engine、検証は qa）
 
 1. 打診を閉じたあと、12月30日まで、毎日の抽選（`docs/api.md` 4.3節）。軽いトラブル（`tabloid`・`agency`）は履歴だけ（週刊誌の報道は話題性が上がることもある。幅は config）。重いトラブル（`health`・`throat`）は画面 `trouble`（`eventOpened` の `detail`）
 2. 重いトラブルは、安定度が低いほど、勢いがあるほど起きやすい（多数のシードでテスト）。1年の回数の上限は config
-3. `trouble`：`shrink`（枠を詰める。組の数がそろわなくなってよい。曲順が決まっていればその枠が消える）、`substitute` {`singerId`}（候補は出場していない・断っていない歌手。暫定：ギャラの安い順に config の人数、代役は断らない。降板した歌手の組と曲順の位置に入る。ギャラが使ったお金に入る）。候補がいなければ `shrink` だけ
+3. `trouble`：`shrink`（枠を詰める。組の数がそろわなくなってよい。曲順が決まっていればその枠が消える）、`substitute` {`singerId`}（候補は出場していない・断っていない歌手。暫定：ギャラの安い順に config の人数、代役は断らない。降板した歌手の組と曲順の位置に入る。ギャラが使ったお金に入る）。候補がいなければ `shrink` だけ。**出場歌手の発表の前の降板**は `docs/api.md` 4.3節のとおり（`trouble.team` と `eventOpened.detail.team` は null、降板した歌手は出場者から外し、代役は組なしの出場者として入り、発表の最初の組み分けは残りの出場者で作る。詰めたときは両組の差が1まで）。発表のあと〜曲順の前は、組から外して代役はその組へ（テスト：発表の前・発表と曲順のあいだ・曲順のあとの3つの時期で降板を起こし、`shrink`・`substitute` のどちらでも、降板した歌手が組・曲順・本番に出てこず、代役が出る）
 4. 代役で残りが0を割ったら `cut`
 5. 降板した歌手は、その年の本番に出ない。降板が起きた年を記録する（I1 のため）
 6. 出場者が減っても本番まで進める。最少で何組まで減りうるかを報告に書く
@@ -362,17 +362,17 @@ M1 の終わりのゲートの形（T-116 で確かめる）：
 - M1 は画面を変えない。**どの回も「見た目を変える画面：なし」**。e2e の回はない。画面のゲートは `tools/shot.mjs`（e2e が回せるセッションでも、M1 では e2e を回さなくてよい。回して基準画像が変わったら、それは不具合）
 - 実装の担当（dev-engine）は `node tools/gate.mjs --shot`（`--quick` を付けない。規則と数値に触るので、バランスも回る）。qa は `node tools/gate.mjs`
 - バランスの行は、T-112 より前は「未測定」（D-007）。T-112 からは、そのタスクの完了条件に書いたとおり
-- 実装のタスクの指示には、そのタスクの完了条件と、上の「共通の完了条件 C1〜C9」を写す。読むもの：`CLAUDE.md`、`docs/api.md`（1節〜8節と 9.5節。とくにそのタスクの phase）、`docs/game-design.md`（0.2）の該当の節、`docs/decisions.md`（D-009〜D-018、「未決事項と現案」「M1 で決めること」）、`docs/mock/screen-flow.html` の `<script>`（手ざわりと仮の数値の参考。規則の正は企画書）、前のタスクの報告の要点
+- 実装のタスクの指示には、そのタスクの完了条件と、上の「共通の完了条件 C1〜C9」を写す。読むもの：`CLAUDE.md`、`docs/api.md`（1節〜8節と 9.5節。とくにそのタスクの phase）、`docs/game-design.md`（0.2）の該当の節、`docs/decisions.md`（D-009〜D-022、「未決事項と現案」（P-06〜P-08 は D-019〜D-021 で決定済み）、「M1 で決めること」）、`docs/mock/screen-flow.html` の `<script>`（手ざわりと仮の数値の参考。規則の正は企画書）、前のタスクの報告の要点
 - **実装の報告に「api.md に足してほしいもの」があったら、その実装の回と検証の回のあいだに pm を起動して `docs/api.md` に足す**（足すだけ。消す・意味を変えるならシニアPMへの相談を PO に頼む）。検証の qa はその api.md を読む。足した api.md はそのタスクのコミットに入れる
 - 検証の回のあいだは、ほかの誰にも作業ツリーを書かせない。M1 には並行の回はない（実装の担当はみなビルドする）
 - 「qa（実装）」の回と、その検証の qa は、**別の起動**にする。検証の qa には「実装した qa の報告を信じず、自分で回して読む」と書く
-- PO の判断が要るもの（P-06〜P-08、Q3・Q4・Q6・I3）は、コミットの回で決める（現案のままでよければそう決める）。決めたら PO が `docs/decisions.md` に D-番号で書くか、pm に記録を頼む
+- PO の判断が要るもの（Q3・Q4・Q6・I3）は、コミットの回で決める（現案のままでよければそう決める）。P-06〜P-08 は D-019〜D-021 で決まった（どれも (a)）。決めたら PO が `docs/decisions.md` に D-番号で書くか、pm に記録を頼む
 - 宿題 H-001（title の基準画像）は M1 では扱わない（M2 の差し替えの回の基準画像に含める）
 
 | 回 | タスク | 担当 | 並行 | 依存 | 見た目を変える画面 | 指示の要点 |
 | --- | --- | --- | --- | --- | --- | --- |
 | 1 | T-100 の検証 | qa | — | — | なし | 読むもの：`docs/api.md`（全部）、`docs/game-design.md`（0.2。全部）、`docs/decisions.md`、`docs/mock/screen-flow.html` の `<script>`、この節の「T-100 の完了条件」。`node tools/gate.mjs --quick`。`git diff --stat` で、変わったのが `docs/api.md`・`docs/backlog.md`・`docs/decisions.md` だけであること |
-| 2 | T-100 のコミットと記録 | PO（または pm） | — | 回1 が合格 | — | 入れるもの：`docs/api.md`、`docs/backlog.md`、`docs/decisions.md`、`docs/qa/log.md`。**PO はここで P-06〜P-08 を決める**（現案のままでよければそう書く。(b) を選んだら、PM に T-105・T-106 の完了条件と api.md の直しを頼む） |
+| 2 | T-100 のコミットと記録 | PO（または pm） | — | 回1 が合格 | — | 入れるもの：`docs/api.md`、`docs/backlog.md`、`docs/decisions.md`、`docs/qa/log.md`。P-06〜P-08 は D-019〜D-021 で決まっている（どれも (a)。T-105・T-106・T-107 の完了条件と api.md はそれに合わせてある）。T-100 の状態を「完了」にする |
 | 3 | T-101 | dev-engine | — | 回2 | なし | 小さい最初のタスク（計画 → 実装 → 検証 → コミットが1回通ることを確かめる）。読むもの：`docs/api.md` 3節・9.5節「秒数の数え方」、`src/engine/config.js`、`tests/engine/config.test.js`、`docs/decisions.md`「M1 で決めること」の「0.2 で不要になったもの」。触ってよい：`src/engine/config.js`、`tests/engine/config.test.js` |
 | 4 | T-101 の検証 | qa | — | 回3 | なし | 「T-101 の完了条件」と C1〜C9。config のキーとラベルを `docs/api.md` 3節の表と1つずつ突き合わせる。日付を見本（`docs/mock/screen-flow.html` の `EVENTS`）と突き合わせる。shot の画像が前と同じこと |
 | 5 | T-101 のコミットと記録 | PO（または pm） | — | 回4 が合格 | — | 入れるもの：`src/engine/config.js`、`tests/engine/config.test.js`、`dist/index.html`（変わっていれば）、`docs/qa/log.md`、`docs/backlog.md`（T-101 の状態） |
@@ -385,10 +385,10 @@ M1 の終わりのゲートの形（T-116 で確かめる）：
 | 12 | T-104 | dev-engine | — | 回11 | なし | 読むもの：`docs/api.md` 4節・4.4節・5節〜7節（`plan`・`sponsor`・`stage`）、`docs/game-design.md` 2節・4節、見本の `THEMES`・`HOSTS`・`SPONSORS`・`STAGE_OPTS`。触ってよい：`src/engine/`、`tests/engine/` |
 | 13 | T-104 の検証 | qa | — | 回12 | なし | 「T-104 の完了条件」と C1〜C9。予算の式を、選んだものの値から自分で足して確かめる。会社名・番組名が架空か |
 | 14 | T-104 のコミットと記録 | PO（または pm） | — | 回13 が合格 | — | 入れるもの：同上 |
-| 15 | T-105 | dev-engine | — | 回14（P-07 が決まっていること） | なし | 読むもの：`docs/api.md` 4節・5節（打診・組み分け）・6節・7節（`offer`・`announce`）、`docs/game-design.md` 3節「打診とお断り」、見本の `refuseChance`・`offerSheet`・`autoCast`・発表の画面、`docs/decisions.md` の P-07 の決定。触ってよい：`src/engine/`、`tests/engine/` |
+| 15 | T-105 | dev-engine | — | 回14 | なし | 読むもの：`docs/api.md` 4節・5節（打診・組み分け）・6節・7節（`offer`・`announce`）、`docs/game-design.md` 3節「打診とお断り」、見本の `refuseChance`・`offerSheet`・`autoCast`・発表の画面、`docs/decisions.md` の D-020（P-07）。触ってよい：`src/engine/`、`tests/engine/` |
 | 16 | T-105 の検証 | qa | — | 回15 | なし | 「T-105 の完了条件」と C1〜C9。断られた割合が目安の確率に近いことを、自分でシードを変えて回して見る。`autoOffer` が 9.5節の `balanced` と違う選び方であること |
 | 17 | T-105 のコミットと記録 | PO（または pm） | — | 回16 が合格 | — | 入れるもの：同上 |
-| 18 | T-106 | dev-engine | — | 回17（P-06・P-08 が決まっていること） | なし | 読むもの：`docs/api.md` 4.3節・4.4節・5節〜7節（`news`・`guest`・`cut`）、`docs/game-design.md` 2節「勝手に起きるもの」「ケチ進行」、見本の `rollRandom`・`applyBoom`・`applyScandal`・`cutOptions`・急な話の画面、P-06・P-08 の決定。触ってよい：`src/engine/`、`tests/engine/` |
+| 18 | T-106 | dev-engine | — | 回17 | なし | 読むもの：`docs/api.md` 4.3節・4.4節・5節〜7節（`news`・`guest`・`cut`）、`docs/game-design.md` 2節「勝手に起きるもの」「ケチ進行」、見本の `rollRandom`・`applyBoom`・`applyScandal`・`cutOptions`・急な話の画面、`docs/decisions.md` の D-019（P-06）・D-021（P-08）。触ってよい：`src/engine/`、`tests/engine/` |
 | 19 | T-106 の検証 | qa | — | 回18 | なし | 「T-106 の完了条件」と C1〜C9。ランダムな操作で `cut` に入り、必ず抜けることを自分でも回す。削り方の並びが失うものの小さい順か |
 | 20 | T-106 のコミットと記録 | PO（または pm） | — | 回19 が合格 | — | 入れるもの：同上 |
 | 21 | T-107 | dev-engine | — | 回20 | なし | 読むもの：`docs/api.md` 4.3節・5節・6節・7節（`trouble`）、`docs/game-design.md` 2節・5節・10節、見本のトラブルの画面と `applyTrouble`。触ってよい：`src/engine/`、`tests/engine/` |
@@ -421,7 +421,7 @@ M1 の終わりのゲートの形（T-116 で確かめる）：
 | 48 | 外れが残ったときの相談 | senior-pm（PO が起動） | — | 回47 | — | 渡すもの：3回の調整の報告、`node tools/sim.mjs` の出力、企画書 12節。PO が決めたことを pm が `docs/decisions.md` に書く（外れがなければ飛ばす） |
 | 49 | T-116（M1 の検証） | qa | — | 回47（か回48） | なし | 「T-116 の完了条件」を1つずつ。`node tools/gate.mjs`（全部）と `node tools/shot.mjs --sizes 320x568`。`npm run e2e -- --check` の出力を記録に書く |
 | 50 | T-116 の記録とコミット | pm | — | 回49 が合格 | — | `docs/backlog.md` の M1 を完了に、`docs/decisions.md` を直してコミット。M2 の計画の材料（T-116 の記録の 6）を「M2 以降」の節に写す |
-| 51 | M1 の状況のまとめ | pmo | — | 回50 | — | `docs/status.md` に、M1 の結果、ゲートの表、I1〜I5 の実測、決まったこと（Q3・Q4・Q6・P-06〜P-08）、次は M2 の計画（pm） |
+| 51 | M1 の状況のまとめ | pmo | — | 回50 | — | `docs/status.md` に、M1 の結果、ゲートの表、I1〜I5 の実測、決まったこと（Q3・Q4・Q6・I3、D-019〜D-021＝P-06〜P-08）、次は M2 の計画（pm） |
 
 e2e が回せるセッションに変わっても、M1 の割り当て表は同じ（M1 は画面を変えない）。宿題 H-001 は M2 の差し替えの回で扱う。
 

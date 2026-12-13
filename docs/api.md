@@ -2,7 +2,7 @@
 
 持ち主：PM（変えるときは PM の承認が要る。`CLAUDE.md`）。
 
-更新：2026-12-13（M1 の計画。企画書 0.2（D-010〜D-018）に合わせて、3節〜9.5節を書き直した。季節のスピン・12月のトラブル・1組1タップの本番・8画面（D-005）の約束は消し、年の進行（月日の自動進行）とイベントの画面の約束にした。どれも M1 の実装の前で、`Dopa.uta` はまだない。2026-12-12 の版（M0 の T-002、回16）の中身は git の履歴にある）
+更新：2026-12-13（M1 の計画。企画書 0.2（D-010〜D-018）に合わせて、3節〜9.5節を書き直した。季節のスピン・12月のトラブル・1組1タップの本番・8画面（D-005）の約束は消し、年の進行（月日の自動進行）とイベントの画面の約束にした。どれも M1 の実装の前で、`Dopa.uta` はまだない。2026-12-12 の版（M0 の T-002、回16）の中身は git の履歴にある。T-100 の差し戻しの直しで、歌手の格を `tier`（config は `tiers`）にし、`swapTeam` のイベントを `teamsSwapped` だけにし、出場歌手の発表の前の降板の扱いを足し、P-06〜P-08 を D-019〜D-021 に合わせた）
 
 **いまの `src/` は、まだテンプレートの見本のゲーム（能力3つ・10スピン）です。** 見本のゲームが従っている約束は、いちばん下の「付録：見本のゲームの約束」に残しました。3節〜8節と 9.5節のドパ歌の約束は、M1（エンジン。仮の名前空間 `Dopa.uta`、D-009）と M2（画面）で実装し、M2 の最初の差し替えの回で付録を消します。
 
@@ -86,7 +86,7 @@ Dopa.engine.actions(state) -> [action] // いま出せる操作（UI はこれ�
 | --- | --- | --- |
 | 組 | `shu`、`gin` | 朱組、銀組（D-003） |
 | 届く世代 | `g10`、`g20`、`g30`、`g40`、`g50`、`g60`、`g70` | 10代〜70代 |
-| 歌手の格 | `rookie`、`regular`、`veteran` | 初出場、常連、大御所（出場回数の境目は config。0.2 で「大御所」のジャンルがなくなったので、本番の出来の `legend` と重ならないよう、格のキーを `veteran` にした。暫定） |
+| 歌手の格 | `rookie`、`regular`、`veteran` | 初出場、常連、大御所（出場回数の境目は config。0.2 で「大御所」のジャンルがなくなったので、本番の出来の `legend` と重ならないよう、格のキーを `veteran` にした。view では `singer.tier`・`tierLabel`、config では `tiers` と呼ぶ（演出の発注の `stage` と重ねない。`rank` は最終評価と Q3 の `ranks` に使う）。暫定） |
 | ジャンル | `enka`、`kayo`、`y90`、`y00`、`y10`、`y20`、`now` | 演歌、歌謡曲、J-POP 90年代、J-POP 2000年代、J-POP 2010年代、J-POP 2020年代、J-POP 今年（企画書3節。見本のキー） |
 | 進み方 | `month`、`week`、`day` | 月ごとに進む、週ごとに進む、日ごとに進む（D-014） |
 | 予定のイベント | `budget`、`plan`、`sponsor`、`offer`、`stage`、`announce`、`order`、`show` | 予算会議、企画会議、スポンサー営業、歌手の打診、演出の発注、出場歌手の発表、曲順の発表、大晦日 本番（企画書2節「1年の流れ」。並びは日付の順） |
@@ -99,7 +99,7 @@ Dopa.engine.actions(state) -> [action] // いま出せる操作（UI はこれ�
 | 降板の手当て | `shrink`、`substitute` | 枠を詰める、代役を立てる |
 | ギャラの提示 | `low`、`standard`、`high` | 相場より安く、相場どおり、上乗せ（企画書3節。倍率は config。見本は 0.8・1.0・1.3） |
 | 打診の返事 | `accept`、`hold`、`decline` | 承諾、保留、お断り |
-| ケチ進行の削り方 | `host`、`singer`、`stage`、`guest`、`reuseSet`、`borrow` | 司会を局アナに替える、歌手を安い歌手に替える、演出をとりやめる、急な話をとりやめる、セットを去年の使い回しにする、局から前借りする（`borrow` は暫定。ほかに削る手がないときだけ出る。`docs/decisions.md` の P-06） |
+| ケチ進行の削り方 | `host`、`singer`、`stage`、`guest`、`reuseSet`、`borrow` | 司会を局アナに替える、歌手を安い歌手に替える、演出をとりやめる、急な話をとりやめる、セットを去年の使い回しにする、局から前借りする（`borrow` は、ほかに削る手がないときだけ出る。不足分を翌年の予算会議の額から引く。D-019） |
 | 本番の出来 | `flop`、`normal`、`good`、`great`、`legend` | 失敗、普通、好演、名演、伝説の名演 |
 | 最終評価 | `S`、`A`、`B`、`C`、`D` | S〜D（D-010。他局トップとの差が芯で、目標に届かなければ C 以下。境目は config） |
 | 続投の判定 | `continue`、`warned`、`fired` | 続投、目標に届かず、更迭（ラベルのかっこ書き「（あと1年）」は説明の別のキー `verdictNotes` に分ける。暫定） |
@@ -169,13 +169,14 @@ phase の名前と画面の id（`listScreens()`）は同じにする（タイ�
 | --- | --- | --- |
 | スポンサーの好調（`news`・`boom`） | スポンサーと契約したあと。1年に1回まで | 画面 `news`。追加の協賛で予算が増える |
 | スポンサーの不祥事（`news`・`scandal`） | スポンサーと契約したあと（代わりのスポンサーを除く）。1年に1回まで | 画面 `news`。協賛のいちばん大きいスポンサーが撤退し、予算が減る。代わり探しのスロットを1回回せる（`searchSponsor`） |
-| 急な話（`guest`） | 演出の発注の翌日〜曲順の発表の前。1年に1回まで（`docs/decisions.md` の P-08） | 予算の残りが出演料以上なら画面 `guest`。足りなければ、履歴に「見送った」と流れるだけ（企画書2節） |
+| 急な話（`guest`） | 演出の発注の翌日〜曲順の発表の前。1年に1回まで（D-021。予定の日には置かない） | 予算の残りが出演料以上なら画面 `guest`。足りなければ、履歴に「見送った」と流れるだけ（企画書2節） |
 | 軽いトラブル（`light`） | 打診を閉じたあと（出場者が決まったあと）。出場者の誰か | 履歴だけ。週刊誌の報道は話題性が上がることもある |
 | 重いトラブル（`heavy`、降板） | 打診を閉じたあと、12月30日まで（本番の前日もありうる。D-013）。1年の回数の上限は config | 画面 `trouble`。安定度が低いほど、勢いがあるほど起きやすい（式は M1。企画書5節） |
 | 勢い・人気の上下（`hit`・`drama`・`slump`・`duet`） | 1年じゅう。出場者に限らない | 履歴だけ。歌手の `buzz`・`popularity` が上下する（D-017） |
 | 他局・世の中の動き | 1年じゅう | 履歴だけ（数値は動かさない。暫定） |
 
 - 同じ日に2つ以上は開かない（1日に画面が切りかわるのは1つまで。抽選の順は上の表の順。暫定）
+- **出場歌手の発表の前（打診を閉じたあと〜11月の発表の日）の降板**：組はまだない（D-020）ので、`eventOpened.detail.team` と view の `trouble.team` は null。降板した歌手は出場者から外す（組み分けと曲順はまだ作られていないので、外すのは出場者からだけ）。代役は組なしの出場者として入り、発表の最初の組み分けでほかの出場者と同じに扱う。詰めたときは出場者が1人減り、最初の組み分けは残りの人数で作る（両組の差は1まで）。発表のあと〜曲順の前の降板は、その歌手の組から外し、代役はその組に入る。曲順のあとの降板は5節のとおり（暫定）
 
 ### 4.4 予算とケチ進行
 
@@ -184,7 +185,7 @@ phase の名前と画面の id（`listScreens()`）は同じにする（タイ�
 - 残り ＝ 合計 − 使ったお金。予算会議の前は合計も使ったお金も0（view の `budget.decided` が false）
 - **イベントを閉じたとき（`proceed`・`passGuest`・`inviteGuest`・`shrink`・`substitute`）に残りが0を割っていたら、`year` ではなく `cut` に入る**（企画書2節「ケチ進行」）。`cut` は残りが0以上に戻るまで `proceed` を出さない
 - 打診と代役は、予算を超えても出せる（企画書3節。あとでケチ進行になる）。司会・演出・急な話は、残りで払えるものしか選べない（企画書2節「残りの予算で買えるものだけ」。司会は予算会議のあとなので、払えない司会は選べない。暫定）
-- ケチ進行の削り方は、そのとき削れるものだけを view に並べる（`id` はエンジンが付ける文字列）。並びは**失うものの小さい順**（暫定。式は dev-engine が決める）。ほかに削る手がないときだけ `borrow`（不足分を局から前借りし、翌年の予算会議の額から引く）を出す（暫定。P-06）。どんな状態でも、`cut` には少なくとも1つ削り方がある
+- ケチ進行の削り方は、そのとき削れるものだけを view に並べる（`id` はエンジンが付ける文字列）。並びは**失うものの小さい順**（暫定。式は dev-engine が決める）。ほかに削る手がないときだけ `borrow`（不足分を局から前借りし、翌年の予算会議の額から引く）を出す（D-019）。どんな状態でも、`cut` には少なくとも1つ削り方がある
 
 ## 5. 操作（action）
 
@@ -215,12 +216,12 @@ phase の名前と画面の id（`listScreens()`）は同じにする（タイ�
 
 - `proceed` が出せない理由（司会を選んでいない、出場者がそろっていない、予算が0を割っているなど）は、`actions()` に出さないうえで、view の各イベントの `blockers` に言葉で入れる（UI はそれを出す）
 - 打診の返事は、承諾・保留（もう一度頼める）・お断り（その年はもう頼めない）。断られる確率は、勢い・ギャラの提示・相性（すでに出ることが決まった歌手と、不仲・仲よし）で動く（D-012。式は M1、暫定は見本の形：勢いの分 ＋ 提示の分 ＋ 相性の分を足して上下を切る）。保留の確率は config
-- 打診では組を決めない（組み分けは出場歌手の発表で決める。企画書2節。P-07）。打診の画面では、そろった数を合計（`perTeam` × 2）で見せる
+- 打診では組を決めない（組み分けは出場歌手の発表で決める。企画書2節。D-020）。打診の画面では、そろった数を合計（`perTeam` × 2）で見せる
 - `autoOffer`（おまかせ）の選び方は M1 で決める。**sim の `balanced` の AI と同じにしない**（おまかせが最善だと、企画書 I3「判断に腕が出る」が成り立たない）。暫定：残りの予算の中で、人気をギャラで割った値の高い順に相場どおりで打診し、断られたら次へ。予算の中で埋まらなければ、いちばん安い歌手で埋める（予算を超えてもよい）
 - どんな打診の並びでも、出場者が `perTeam` × 2 そろえられること（歌手の数が足りなくならないこと）。足りなくなりうるときの手当ては dev-engine が決めて報告する
 - 最初の組み分けは、`announce` に入るときにエンジンが作る（暫定：人気の高い順に、朱組・銀組と交互に入れる）
 - 最初の曲順は、`order` に入るときにエンジンが作る（暫定：人気の低い順に並べ、組が交互になるようにする）
-- 代役の候補は、出場していない・断っていない歌手（暫定：ギャラの安い順に `config` の人数まで。代役は断らない）。代役は降板した歌手の組と曲順の位置に入る。詰めたときは、その枠がなくなる（組の数が揃わなくなってよい）
+- 代役の候補は、出場していない・断っていない歌手（暫定：ギャラの安い順に `config` の人数まで。代役は断らない）。代役は降板した歌手の組と曲順の位置に入る（組・曲順がまだないときは 4.3節の「出場歌手の発表の前の降板」）。詰めたときは、その枠がなくなる（組の数が揃わなくなってよい）
 - 選ぶ操作（`pickTheme`・`pickHost`・`toggleSponsor`・`toggleStage`・`swapTeam`・`swap`）は、何度でも出せる。決まるのは `proceed` のとき（`swapTeam`・`swap` はその場で入れ替わる）
 
 ## 6. イベント（events）
@@ -230,14 +231,14 @@ phase の名前と画面の id（`listScreens()`）は同じにする（タイ�
 | `advanced` | `advance` | `from`、`to`（進めた day）、`period`（`month`・`week`・`day`） |
 | `fed` | `advance`（その歩みで履歴に足した行があれば）・イベントを閉じたとき | `items: [feedItem]`（足した順） |
 | `momentum` | `advance`（勢い・人気の上下が起きた歌手ごとに1つ） | `singerId`、`kind`（`hit` など）、`field`（`buzz`・`popularity`）、`before`、`after` |
-| `eventOpened` | `advance`（予定のイベントの日、勝手に起きたとき）・ケチ進行に入るとき | `key`（phase の名前）、`day`、`random`（勝手に起きたものなら true）、`detail`（`news` なら `{ kind, sponsorId, delta }`、`trouble` なら `{ singerId, team, kind }`、`cut` なら `{ need }`） |
+| `eventOpened` | `advance`（予定のイベントの日、勝手に起きたとき）・ケチ進行に入るとき | `key`（phase の名前）、`day`、`random`（勝手に起きたものなら true）、`detail`（`news` なら `{ kind, sponsorId, delta }`、`trouble` なら `{ singerId, team, kind }`（`team` は出場歌手の発表の前なら null。4.3節）、`cut` なら `{ need }`） |
 | `budgetSpun` | `spinBudget` | `amount`、`jackpot`（大当たりの役なら true） |
-| `selected` | 選ぶ操作 | `what`（`theme`・`host`・`sponsor`・`stage`・`team`・`order`）、`value` |
+| `selected` | 選ぶ操作（`pickTheme`・`pickHost`・`toggleSponsor`・`toggleStage`・`swap`。`swapTeam` は出さない） | `what`（`theme`・`host`・`sponsor`・`stage`・`order`）、`value`（`order` は入れ替えた2つの位置 `[a, b]`、ほかは id） |
 | `sponsorSearched` | `searchSponsor` | `found`、`sponsorId`（見つかったとき）、`delta` |
 | `offered` | `offer`・`autoOffer`（打診1回ごとに1つ） | `singerId`、`fee`（提示のキー）、`amount`（提示した額）、`p`（そのときの断られる確率）、`answer`（`accept`・`hold`・`decline`） |
 | `cutDone` | `cut` | `id`、`kind`、`gain`、`left`（削ったあとの残り） |
 | `guestDecided` | `inviteGuest`・`passGuest` | `invited`、`cost` |
-| `teamsSwapped` | `swapTeam` | `a`、`b` |
+| `teamsSwapped` | `swapTeam`（`swapTeam` が出すのはこれだけ。`selected` は出さない） | `a`、`b` |
 | `troubleResolved` | `shrink`・`substitute` | `singerId`（降板した歌手）、`choice`（`shrink`・`substitute`）、`subId`（代役。詰めたら null） |
 | `eventClosed` | イベントを閉じたとき（`proceed`・`inviteGuest`・`passGuest`・`shrink`・`substitute`） | `key`、`next`（`year` か `cut`）、`summary`（履歴に流す一文。`fed` にも同じ行が入る）、`delta`（予算の増減。なければ0） |
 | `slotsOpened` | `announce` に入るとき（最初の組み分け）・`order` に入るとき（最初の曲順） | `teams: { shu, gin }` または `slots: [{ singerId, team, time }]` |
@@ -295,7 +296,7 @@ phase の名前と画面の id（`listScreens()`）は同じにする（タイ�
   guest:    { name, what, cost, at, atLabel, leftAfter, canInvite } | null,        // phase guest
   cut:      { left, need, options: [{ id, kind, label, gain, loss }], done: [文], canProceed } | null,  // phase cut
   announce: { teams: { shu: [singerId], gin: [singerId] }, buzz, rookieCount, rivalReaction, outlook } | null,  // phase announce
-  trouble:  { singerId, team, kind, kindLabel, candidates: [{ singerId, fee }] } | null,  // phase trouble
+  trouble:  { singerId, team, kind, kindLabel, candidates: [{ singerId, fee }] } | null,  // phase trouble。team は出場歌手の発表の前なら null（4.3節）
   order:    { slots: [{ singerId, team, time, timeLabel }], toriIndex, ootoriIndex,
               guestAt: { time, timeLabel } | null, outlook } | null,                // phase order
   show:     { index, total, slots: [{ singerId, team, timeLabel, grade, gradeLabel, score } | 未出演は grade null],
@@ -311,7 +312,7 @@ phase の名前と画面の id（`listScreens()`）は同じにする（タイ�
 }
 
 singer = {
-  id, name, genre, genreLabel, stage, stageLabel, appearances,
+  id, name, genre, genreLabel, tier, tierLabel, appearances,   // tier は歌手の格（rookie・regular・veteran。3節）
   popularity, skill, buzz, stability, fee,      // 人気・歌唱力・話題性（勢い）・安定度・ギャラの相場（幅と見せ方は Q3、M1）
   ranks: { popularity, skill, buzz, stability } | null,  // ランクで見せるなら（Q3）。見せないなら null
   reach: [数 × 7],                              // 届く世代（g10〜g70 の強さ。0〜1）
