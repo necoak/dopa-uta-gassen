@@ -73,6 +73,7 @@ test('デビューした歌手の名前と、何年も続けた遊びの履歴�
     const out = D.playOne(E, {
       seed,
       yearCap: 10,
+      maxSteps: D.STEP_CAP_LONG, // 長く続ける回（実測の最長 2175 歩）。理由は uta-driver.js
       weights: { retire: 0 },
       onStep({ before, result }) {
         const after = result.state;

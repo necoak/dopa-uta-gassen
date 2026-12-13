@@ -67,12 +67,20 @@ function viewDay(view) {
 const SCHEDULED = ['budget', 'plan', 'sponsor', 'offer', 'stage', 'announce', 'order', 'show'];
 
 // 1回の遊びを、フックを呼びながら ending の終わり（finish のあと）まで進める。
+// 1回の遊びの歩数の上限（T-118・H-016 (1)）。詰まる種類の壊れ方（ケチ進行で proceed が出続ける、進める操作が出ない、など）で
+// ゲートが数分止まらず、数秒で落ちるようにするための値。上限に当たったら例外を投げる。
+//   通常の1回：平均約 220 歩、実測の最長 555 歩（uta-spec の 220 回、uta-play の 1000 回）→ 3000（平均の約 14 倍、最長の約 5 倍）
+//   長く続ける回（目標を低くして 9〜12 年）：平均 1000〜1500 歩、実測の最長 2175 歩 → 8000（最長の約 3.7 倍）
+// 通常の回で上限に近づいたら、詰まりではなくエンジンの回の長さが変わったということなので、値を見直す（緩める前に原因を見る）
+const STEP_CAP = 3000;
+const STEP_CAP_LONG = 8000;
+
 // opts: { seed, rnd, weights, maxSteps, yearCap（これを超えたら retire の重みを大きくする）, onStep(ctx) }
 // onStep は apply の前（before: state, view は読んだときだけ）と後（after: result）で呼ぶ
 function playOne(E, opts) {
   const rnd = opts.rnd || mulberry32(opts.seed * 7 + 1);
   const weights = Object.assign({}, DEFAULT_WEIGHTS, opts.weights || {});
-  const maxSteps = opts.maxSteps || 20000;
+  const maxSteps = opts.maxSteps || STEP_CAP;
   let state = E.create({ seed: opts.seed });
   let steps = 0;
   const chosen = [];
@@ -103,4 +111,4 @@ function collectStrings(value, out) {
 // vm の中で作られた値を、このテストの世界の素の値に写す（deepStrictEqual のため）
 const plain = (v) => JSON.parse(JSON.stringify(v));
 
-module.exports = { load, mulberry32, pickAction, DEFAULT_WEIGHTS, FORWARD, SCHEDULED, MONTH_DAYS, dayIndexOf, viewDay, playOne, collectStrings, plain };
+module.exports = { STEP_CAP, STEP_CAP_LONG, load, mulberry32, pickAction, DEFAULT_WEIGHTS, FORWARD, SCHEDULED, MONTH_DAYS, dayIndexOf, viewDay, playOne, collectStrings, plain };

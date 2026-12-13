@@ -23,13 +23,15 @@ function makeRunner(low) {
   const stats = { ranks: { S: 0, A: 0, B: 0, C: 0, D: 0 }, maxYear: 0, missCapViol: 0, meetingChecked: 0, years: 0, missYears: 0, fired: 0, warned: 0, retireAppeared: 0, retireTaken: 0, borrowYears: 0, spPen: 0, endings: 0, penLines: 0 };
 const rankIdx = (k)=>C.finalRanks.findIndex(x=>x.key===k);
 function rankExp(diff, met){ let k='D'; for(const r of ['S','A','B','C']){ if(diff>=P.rankBorders[r]){k=r;break;} } if(!met && rankIdx(k)<rankIdx('C')) k='C'; return k; }
+// 1回の歩数の上限（T-118）。実測の最長 841 歩（目標を低くして12年）→ 8000（約 10 倍）。超えたら 'step limit' で失敗する。理由は uta-driver.js の STEP_CAP
+const STEP_CAP = 8000;
 function run(seed, maxYears){
   const rnd = mulberry(seed*7+1);
   let s = U.create({seed});
   let prev = null; // expectations carried to next year
   let missStreakExp = 0, history = [];
   let steps=0;
-  while (steps++ < 200000) {
+  while (steps++ < STEP_CAP) {
     const acts = U.actions(s);
     if (!acts.length) { if (!(s.phase==='ending' && s.finished)) F('no actions but not finished', {seed, phase:s.phase}); return; }
     // meeting check
@@ -198,7 +200,7 @@ test('目標との境目：平均視聴率がちょうど目標と同じなら�
   const Dopa = loadEngine();
   const U = Dopa.uta;
   let s = U.create({ seed: 5 });
-  for (let i = 0; i < 6000 && !(s.phase === 'show' && s.show && s.show.index >= s.show.total); i += 1) s = U.apply(s, U.actions(s)[0]).state;
+  for (let i = 0; i < 1500 && !(s.phase === 'show' && s.show && s.show.index >= s.show.total); i += 1) s = U.apply(s, U.actions(s)[0]).state;
   assert.equal(s.phase, 'show');
   const avg = s.show.ended.avgRating;
   const at = (target) => {

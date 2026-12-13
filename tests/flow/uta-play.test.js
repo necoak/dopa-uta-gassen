@@ -30,7 +30,8 @@ const RUNS_NORMAL = Number(process.env.UTA_PLAY_RUNS) || 1000;
 const RUNS_LONG = 30;
 const LONG_YEAR_CAP = 9;
 const LOW_TARGET = 18; // 長く続けるためだけに、1年目の目標を低くする（企画書の数値ではない。更迭されずに5年以上続けるための足場）
-const MAX_STEPS = 30000;
+const MAX_STEPS = D.STEP_CAP; // 通常の1回の上限。理由と実測は uta-driver.js の STEP_CAP
+const MAX_STEPS_LONG = D.STEP_CAP_LONG; // 長く続ける回（年の上限 LONG_YEAR_CAP）
 const MAX_CUT_STREAK = 60; // 1回のケチ進行で削れる回数の上限（削り方は有限）。これを超えたら抜けられていない
 const SNAP_EVERY = 25;
 
@@ -93,7 +94,7 @@ function makeChecker(Dopa, E) {
       return D.playOne(E, {
         seed: sd,
         yearCap: oo.yearCap,
-        maxSteps: MAX_STEPS,
+        maxSteps: oo.yearCap ? MAX_STEPS_LONG : MAX_STEPS,
         onStep(ctx) {
           const { before, action, result, steps } = ctx;
           const ctxName = () => `seed ${seed}・${steps}歩目・${before.phase}→${result.state.phase}・${action.type}`;

@@ -51,11 +51,15 @@ const monthEnds = (() => {
 // ---------------------------------------------------------------------------
 const first = (state, actions) => actions[0];
 
+// reach の歩数の上限（T-118・H-016 (1)）。年の初めから目的の phase までは実測の最長 256 歩（最長 reach2 は 56 歩）→ 3000（約 12 倍）。
+// 詰まる壊れ方（proceed が出続ける、進める操作が出ない）で、20000 歩を何回も回して約5分止まらず、数秒で落ちるように。理由の全体は uta-driver.js の STEP_CAP
+const REACH_CAP = D.STEP_CAP;
+
 // いちばん先へ進める操作（actions の先頭）だけで、phase が目的に着くまで進める。降板は shrink（先頭）で済ませる
 function reach(state, phase, chooser) {
   let s = state;
   for (let n = 0; s.phase !== phase; n += 1) {
-    if (n > 20000) throw new Error(`${phase} に着かない（今 ${s.phase}）`);
+    if (n > REACH_CAP) throw Object.assign(new Error(`${phase} に着かない（今 ${s.phase}。${REACH_CAP} 歩で打ち切り）`), { stuck: true }); // stuck は、呼ぶ側が握りつぶさず詰まりとして落とすための印
     const acts = E.actions(s);
     if (!acts.length) throw new Error(`操作がなくなった（${s.phase}）で ${phase} に着かない`);
     const a = (chooser || first)(s, acts);
@@ -132,6 +136,7 @@ function collect(seeds, opts) {
       yearCap: o.yearCap,
       weights: o.weights,
       chooser: o.chooser,
+      maxSteps: o.maxSteps, // 通常は D.STEP_CAP（3000）。長く続ける回だけ D.STEP_CAP_LONG（8000）
       onStep({ before, action, result }) {
         const after = result.state;
         for (const e of result.events) {
@@ -194,19 +199,29 @@ function collect(seeds, opts) {
 }
 
 // 通常の config の通しプレイ（ランダムな操作。重みは uta-driver.js のとおり）。いくつかのテストが使い回す
+// 詰まって collect が例外を投げたら、その例外を覚えて、あとのテストにも同じ例外をすぐ投げる（T-118。
+// 覚えないと、collect を使う十数個のテストが毎回上限（歩数）まで回し直し、詰まったときの失敗が遅くなる）
 let normalRuns = null;
+let normalFail = null;
 function getNormalRuns() {
-  if (!normalRuns) normalRuns = collect(Array.from({ length: 220 }, (_, i) => 31000 + i));
+  if (normalFail) throw normalFail;
+  if (!normalRuns) {
+    try { normalRuns = collect(Array.from({ length: 220 }, (_, i) => 31000 + i)); } catch (e) { normalFail = e; throw e; }
+  }
   return normalRuns;
 }
 
 // 長く続けた通しプレイ。1年目の目標を低くする（足場。企画書の数値ではない）。勇退は年の上限（12年）を超えてから選ぶ（それまでは選ばない）
 let longRuns = null;
+let longFail = null;
 function getLongRuns() {
+  if (longFail) throw longFail;
   if (!longRuns) {
     const { Dopa: LD, E: LE } = D.load();
     LD.config.producer.targetStart = 10; // 平均視聴率が目標を下回らず、更迭されずに続く足場
-    longRuns = collect(Array.from({ length: 24 }, (_, i) => 41000 + i), { engine: LE, yearCap: 12, weights: { retire: 0 } });
+    try {
+      longRuns = collect(Array.from({ length: 24 }, (_, i) => 41000 + i), { engine: LE, yearCap: 12, maxSteps: D.STEP_CAP_LONG, weights: { retire: 0 } });
+    } catch (e) { longFail = e; throw e; }
   }
   return longRuns;
 }
@@ -308,7 +323,7 @@ test('2節 履歴：新しいものから流れ、月の見出しが入り、予
   let checkedMonth = 0;
   for (let seed = 1; seed <= 12; seed += 1) {
     let s = E.create({ seed });
-    for (let n = 0; n < 4000 && s.phase !== 'show'; n += 1) {
+    for (let n = 0; n < 1500 && s.phase !== 'show'; n += 1) {
       const acts = E.actions(s);
       s = E.apply(s, substituteFirst(s, acts)).state;
       if (n % 15 !== 0) continue;
@@ -442,7 +457,7 @@ test('3節 打診とお断り：断られた歌手は、その年はもう頼め
       // 次の年の打診では、また頼める（その年だけ）
       let t = s;
       let guard = 0;
-      while (t.phase !== 'result' && guard++ < 5000) t = E.apply(t, substituteFirst(t, E.actions(t))).state;
+      while (t.phase !== 'result' && guard++ < 1500) t = E.apply(t, substituteFirst(t, E.actions(t))).state;
       if (t.phase === 'result' && E.view(t).result.verdict !== 'fired') {
         t = E.apply(t, { type: 'nextYear' }).state;
         t = reach(t, 'offer', substituteFirst);
@@ -678,7 +693,7 @@ test('2節 降板の手当て：枠を詰めるか代役を立てるか選ぶ。
   let shrinks = 0;
   for (let seed = 1; seed <= 200 && subs + shrinks < 24; seed += 1) {
     let s;
-    try { s = reach(E.create({ seed }), 'trouble', (st, acts) => (st.phase === 'offer' ? acts.find((a) => a.type === 'autoOffer') || acts[0] : acts[0])); } catch (e) { continue; } // 降板が起きずに終わる遊びもある
+    try { s = reach(E.create({ seed }), 'trouble', (st, acts) => (st.phase === 'offer' ? acts.find((a) => a.type === 'autoOffer') || acts[0] : acts[0])); } catch (e) { if (e.stuck) throw e; continue; } // 降板が起きずに終わる遊びもある（操作がなくなる）。歩数の上限に当たった詰まりは握りつぶさず落とす
     const v = E.view(s);
     const acts = E.actions(s);
     assert.ok(types(acts).includes('shrink'), '枠を詰める操作がある');
@@ -794,7 +809,7 @@ test('2節 勝手に起きるもの：スポンサーのニュースは契約し
       return acts[0];
     };
     // スポンサーを1社選ぶまで進める（actions の先頭ではなく、sponsor では toggleSponsor を選ぶ）
-    while (s.phase !== 'result' && guard++ < 5000) {
+    while (s.phase !== 'result' && guard++ < 1500) {
       const acts = E.actions(s);
       let a = sponsorPick(s, acts);
       if (s.phase === 'sponsor' && E.view(s).sponsor.options.some((o) => o.picked)) a = acts.find((x) => x.type === 'proceed');
@@ -834,7 +849,7 @@ test('2節・D-021 急な話：予算に余裕があるときだけ画面が出�
   for (let seed = 1; seed <= 300 && tried < 5; seed += 1) {
     let s = E.create({ seed });
     let guard = 0;
-    while (s.phase !== 'guest' && s.phase !== 'ending' && guard++ < 6000) {
+    while (s.phase !== 'guest' && s.phase !== 'ending' && guard++ < 3000) {
       if (s.phase === 'result') { if (E.view(s).result.verdict === 'fired') break; s = E.apply(s, { type: 'nextYear' }).state; continue; }
       s = E.apply(s, substituteFirst(s, E.actions(s))).state;
     }
@@ -1148,7 +1163,7 @@ test('3節 歌手は年をまたいで育つ：出場した歌手は出場回数
 function reach2(Eng, state, phase) {
   let s = state;
   for (let n = 0; s.phase !== phase; n += 1) {
-    if (n > 20000) throw new Error('着かない');
+    if (n > REACH_CAP) throw new Error('着かない');
     const acts = Eng.actions(s);
     const a = s.phase === 'trouble' ? acts.find((x) => x.type === 'substitute') || acts[0] : acts[0];
     s = Eng.apply(s, a).state;
