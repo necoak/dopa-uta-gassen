@@ -2,11 +2,11 @@
 
 持ち主：PM（変えるときは PM の承認が要る。`CLAUDE.md`）。
 
-更新：2026-12-12（M0 の T-002。3節〜8節と 9.5節をドパ歌の約束に書き直した。QA の差し戻しを受け、6節のイベントの出どころ、`shrunk`、4.1節のタップの数、決まった D-004〜D-008 の書き方を直した。回16（T-004 のあと）：2節に M1 の仮の名前空間、9.5節に測るモード・理由の行・`yearCap`・`timing` を足した。どれも暫定）
+更新：2026-12-13（M1 の計画。企画書 0.2（D-010〜D-018）に合わせて、3節〜9.5節を書き直した。季節のスピン・12月のトラブル・1組1タップの本番・8画面（D-005）の約束は消し、年の進行（月日の自動進行）とイベントの画面の約束にした。どれも M1 の実装の前で、`Dopa.uta` はまだない。2026-12-12 の版（M0 の T-002、回16）の中身は git の履歴にある）
 
-**いまの `src/` は、まだテンプレートの見本のゲーム（能力3つ・10スピン）です。** 見本のゲームが従っている約束は、いちばん下の「付録：見本のゲームの約束」に残しました。3節〜8節と 9.5節のドパ歌の約束は、M1（エンジン）と M2（画面）で実装し、そのタスクで付録を消します。
+**いまの `src/` は、まだテンプレートの見本のゲーム（能力3つ・10スピン）です。** 見本のゲームが従っている約束は、いちばん下の「付録：見本のゲームの約束」に残しました。3節〜8節と 9.5節のドパ歌の約束は、M1（エンジン。仮の名前空間 `Dopa.uta`、D-009）と M2（画面）で実装し、M2 の最初の差し替えの回で付録を消します。
 
-「**暫定**」と書いたところは、M1（エンジン）・M2（画面）・M3（保存）で担当が値や形を詰めるところです（M1 で決めることの一覧は `docs/decisions.md` の「M1 で決めること」）。PO の決定が要ったもの（P-01〜P-05）は D-004〜D-008 で決まり、この文書はその中身で書いています。暫定の中身を変えるときも、足すだけなら PM が書き、消す・意味を変えるときは 10節の手順によります。
+「**暫定**」と書いたところは、M1（エンジン）・M2（画面）・M3（保存）で担当が値や形を詰めるところです（一覧は `docs/decisions.md` の「M1 で決めること」と「未決事項と現案」）。暫定の中身を変えるときも、足すだけなら PM が書き、消す・意味を変えるときは 10節の手順によります。**数値・確率・名前は、見本（`docs/mock/screen-flow.html`）も企画書も仮**です。この文書は形（キー、操作、イベント、view の項目）を決め、数値は `src/engine/config.js` に置きます。
 
 ## 1. 原則
 
@@ -15,6 +15,7 @@
 - UIは**ゲームのルールを持たない**。状態とイベントを描くだけ。確率の計算や判定をUI側でやり直さない
 - 状態は JSON にできる素の値だけ（関数・クラス・`undefined`・循環参照を入れない）
 - 数値はすべて `src/engine/config.js`（`Dopa.config`）から読む
+- **月日の自動進行のタイミング（何秒ごとに進めるか、止める・早送り）は UI が持つ。** エンジンは「1歩進める」操作（`advance`）を受け取るだけで、時刻を知らない（D-014）。本番の自動進行も同じ（`perform`。D-015）
 
 ## 2. 名前空間
 
@@ -28,20 +29,21 @@
 | `Dopa.slot` | スロットの役の抽選 | dev-engine |
 | `Dopa.engine` | 状態と操作 | dev-engine |
 | `Dopa.save` | 保存の形（文字列にする／読む） | dev-engine |
-| `Dopa.sim` | 多数回の自動プレイ（`?sim` と `tools/sim.mjs` が使う） | dev-engine |
+| `Dopa.sim` | 多数回の自動プレイと、2つのプロデューサーの AI（`?sim` と `tools/sim.mjs` が使う） | dev-engine |
 | `Dopa.ui` | 画面 | dev-ui |
 
 エンジンの中で名前空間を足す（例：歌手の名前の抽選を `Dopa.names` に分ける）ときは、dev-engine が報告に書き、PM がこの表に行を足す。
 
-**M1 のあいだだけ使う仮の名前空間（暫定。T-004 の dev-engine の案。PO が M1 の計画の前に決める。`docs/decisions.md` の「M1 で決めること」）**
+**M1 のあいだだけ使う仮の名前空間（D-009）**
 
 | 名前 | 中身 | 持ち主 | いつまで |
 | --- | --- | --- | --- |
-| `Dopa.uta`（案） | ドパ歌のエンジン（3節の入口4つ。`create`・`apply`・`view`・`actions`） | dev-engine | M1 のあいだ。M2 の最初の画面タスク（差し替えの回）で `Dopa.engine` に入れ替え、`Dopa.uta` は消す |
+| `Dopa.uta` | ドパ歌のエンジン（3節の入口4つ。`create`・`apply`・`view`・`actions`） | dev-engine | M1 のあいだ。M2 の最初の画面タスク（差し替えの回）で `Dopa.engine` に入れ替え、`Dopa.uta` は消す |
 
 - M1 のあいだ `Dopa.engine` は見本のゲームのエンジンのまま（見本の UI が動き続け、画面のゲートが赤くならないように）。3節〜8節の約束は、M1 では `Dopa.uta` が従う
-- `Dopa.sim.playRun`・`many`・`stats`（9.5節）は M1 で `Dopa.uta` を使って作る。見本の `Dopa.sim.playOne` などと形が重なるところは、M1 のあいだ別名か引数で分ける
-- 差し替えの回では、dev-engine の `Dopa.engine` の入れ替えと、dev-ui の `app.js` の作り替え（`title`・`season`）を1回のコミットにする（`docs/backlog.md` の「見本のゲームの片付けの計画」）
+- ファイルの分け方（案。dev-engine が変えてよい。変えたら報告に書く）：`singers.js`（歌手の生成・名前・相性・育ち）、`calendar.js`（暦・進み方・予定のイベント・勝手に起きるものの抽選・履歴）、`money.js`（予算・企画・スポンサー・演出・急な話・ケチ進行）、`casting.js`（打診・お断り・組み分け・トラブル）、`show.js`（曲順・本番・視聴率・他局・審査）、`producer.js`（結果・評価・続投・年をまたぐ）、`uta.js`（入口4つ）、`ai.js`（9.5節の2つの AI）。どれも `src/engine/order.json` に足す（ビルドで dist に入るが、M1 の画面は呼ばない）
+- `Dopa.sim.playRun`・`many`・`stats`・`decide`（9.5節）は M1 で `Dopa.uta` を使って作る。見本の `Dopa.sim.playOne`・`many`・`stats` と形が重なるところは、M1 のあいだ引数で分ける（`many`・`stats` は `policy` があればドパ歌の形、なければ見本の形。暫定）
+- 見本のファイル（`engine.js`・`slot.js`・`save.js`・`sim.js`）は、足すだけにして見本の関数を消さない。消すのは差し替えの回（`docs/backlog.md` の「見本のゲームの片付けの計画」）
 - 名前を `Dopa.uta` 以外にするときは、dev-engine が報告に書き、PM がこの表を直す
 
 ## 3. エンジンの入口
@@ -53,9 +55,13 @@ Dopa.engine.view(state) -> view        // 画面が読むための、平らに�
 Dopa.engine.actions(state) -> [action] // いま出せる操作（UI はこれでボタンを出す）
 ```
 
+（M1 では `Dopa.uta.create` などで同じ形。以下 `Dopa.engine` と書くところは、M1 では `Dopa.uta` と読む）
+
 - `apply` は渡された `state` を**書き換えない**。新しい `state` を返す
-- 出せない操作を渡したら `{ state, events: [{ type: 'rejected', reason }] }` を返す（例外は投げない）
-- `create` が返す状態は、1年目の春のスピンの前（phase `season`、`step` 0）。タイトルの画面はエンジンの局面ではない（UI だけのもの）
+- 出せない操作を渡したら `{ state, events: [{ type: 'rejected', reason }] }` を返す（例外は投げない）。`actions()` が出した操作は、必ず断られない
+- `view` と `actions` は乱数を引かない（見込みや断られる確率の目安を出しただけで、結果が変わってはいけない）
+- `create` が返す状態は、1年目の **4月1日の年の進行**（phase `year`、`day` 0、まだ1歩も進めていない）。タイトルの画面はエンジンの局面ではない（UI だけのもの）
+- `create` はイベントを返さない（state だけ）
 
 ### create の options
 
@@ -64,108 +70,195 @@ Dopa.engine.actions(state) -> [action] // いま出せる操作（UI はこれ�
 | `seed` | 整数か文字列。UI は起動時に作る（`?seed=` があればそれ） |
 | `mode` | `'normal'`（MVP は通常だけ。接待・超接待は MVP の後に `'easy'`・`'veryEasy'` を足す） |
 
-歌手の顔ぶれ（名前・経歴・数値）は、`create` がシードから作る（企画書「歌手」）。
+歌手の顔ぶれ（名前・経歴・数値・相性）は、`create` がシードから作る（企画書3節）。
+
+### 暦（day の数え方）
+
+- `day` は、その年の 4月1日を 0 とする通し番号。12月31日は 274（4月〜12月の日数の合計 − 1）。結果（1月1日）は phase `result` で表し、`day` は 274 のまま
+- 月の長さ、予定のイベントの日、進み方の切りかわる日は `config.calendar` に置く（暫定の値は見本のもの。企画書 Q7）
+- 進み方（`period`。D-014）：出場歌手の発表の日まで `month`、その翌日から 12月24日まで `week`、12月25日から `day`
 
 ### 名前の約束（キー）
 
 画面に出す言葉は、すべて `config` のラベルから view に入れる。UI はキーで分岐し、ラベルを自分で持たない。
 
-| もの | キー（並びもこの順） | ラベル（企画書） |
+| もの | キー（並びもこの順） | ラベル（企画書。暫定） |
 | --- | --- | --- |
 | 組 | `shu`、`gin` | 朱組、銀組（D-003） |
-| 季節のスピン | `spring`、`summer`、`autumn` | 春、夏、秋 |
 | 届く世代 | `g10`、`g20`、`g30`、`g40`、`g50`、`g60`、`g70` | 10代〜70代 |
-| 歌手の格 | `rookie`、`regular`、`legend` | 初出場、常連、大御所（出場回数の境目は M1 で config に置く） |
-| ジャンル | `enka`、`idol`、`band`、`pop`、`ssw`、`veteran`、`netNew` | 演歌、アイドル、バンド、ソロのポップス、シンガーソングライター、大御所、ネットで話題の新人（企画書の例。M1 で増減してよい） |
-| トラブルの重さ | `none`、`light`、`heavy` | なし、軽いトラブル、重いトラブル（降板） |
-| トラブルの中身 | `tabloid`、`agency`、`health`、`throat` | 週刊誌の報道、事務所とのトラブル、体調不良、喉の不調（企画書「権利」：ここまでのぼかした言い方にとどめる） |
+| 歌手の格 | `rookie`、`regular`、`veteran` | 初出場、常連、大御所（出場回数の境目は config。0.2 で「大御所」のジャンルがなくなったので、本番の出来の `legend` と重ならないよう、格のキーを `veteran` にした。暫定） |
+| ジャンル | `enka`、`kayo`、`y90`、`y00`、`y10`、`y20`、`now` | 演歌、歌謡曲、J-POP 90年代、J-POP 2000年代、J-POP 2010年代、J-POP 2020年代、J-POP 今年（企画書3節。見本のキー） |
+| 進み方 | `month`、`week`、`day` | 月ごとに進む、週ごとに進む、日ごとに進む（D-014） |
+| 予定のイベント | `budget`、`plan`、`sponsor`、`offer`、`stage`、`announce`、`order`、`show` | 予算会議、企画会議、スポンサー営業、歌手の打診、演出の発注、出場歌手の発表、曲順の発表、大晦日 本番（企画書2節「1年の流れ」。並びは日付の順） |
+| 勝手に起きるイベント | `news`、`guest`、`trouble` | スポンサーのニュース、急な話、トラブル（画面が切りかわるもの。企画書2節「勝手に起きるもの」） |
+| スポンサーのニュースの種類 | `boom`、`scandal` | 好調、不祥事 |
+| 勢い・人気の上下（履歴だけ。D-017） | `hit`、`drama`、`slump`、`duet` | 新曲のヒット、ドラマの主題歌、ツアーの不調、共演で話題（暫定。M1 で増減してよい。増減したら報告に書く） |
+| 履歴の種類 | `month`、`world`、`singer`、`money`、`event`、`trouble` | 月の見出し、他局・世の中の動き、歌手の勢い・人気、お金の動き、イベント、トラブル |
+| トラブルの重さ | `light`、`heavy` | 軽いトラブル、降板（軽いものは履歴だけ、重いものは画面が切りかわる。企画書2節。12月の抽選の `none` は 0.2 で不要） |
+| トラブルの中身 | 軽い：`tabloid`、`agency`／重い：`health`、`throat` | 週刊誌の報道、事務所とのトラブル／体調不良、喉の不調（企画書「権利」：ここまでのぼかした言い方にとどめる） |
+| 降板の手当て | `shrink`、`substitute` | 枠を詰める、代役を立てる |
+| ギャラの提示 | `low`、`standard`、`high` | 相場より安く、相場どおり、上乗せ（企画書3節。倍率は config。見本は 0.8・1.0・1.3） |
+| 打診の返事 | `accept`、`hold`、`decline` | 承諾、保留、お断り |
+| ケチ進行の削り方 | `host`、`singer`、`stage`、`guest`、`reuseSet`、`borrow` | 司会を局アナに替える、歌手を安い歌手に替える、演出をとりやめる、急な話をとりやめる、セットを去年の使い回しにする、局から前借りする（`borrow` は暫定。ほかに削る手がないときだけ出る。`docs/decisions.md` の P-06） |
 | 本番の出来 | `flop`、`normal`、`good`、`great`、`legend` | 失敗、普通、好演、名演、伝説の名演 |
-| 季節のスピンの役 | M1 で決める（例：`hit` 新曲のヒット、`breakout` 新人のブレイク、`buzz` 話題作りの成功） | 企画書「スロットの役」 |
-| 続投の判定 | `continue`、`warned`、`fired` | 続投、目標に届かず（あと1年）、更迭 |
-| 終わり方 | `fired`、`retired` | 更迭、勇退 |
+| 最終評価 | `S`、`A`、`B`、`C`、`D` | S〜D（D-010。他局トップとの差が芯で、目標に届かなければ C 以下。境目は config） |
+| 続投の判定 | `continue`、`warned`、`fired` | 続投、目標に届かず、更迭（ラベルのかっこ書き「（あと1年）」は説明の別のキー `verdictNotes` に分ける。暫定） |
+| 終わり方 | `fired`、`retired` | 更迭、勇退（プロデューサーのこと。歌手の引退は `farewell` と呼んで重ねない。暫定） |
+
+企画会議のテーマ・司会、スポンサー、演出、他局の裏番組、急な話の出演者は、どれも `config` に `id`・名前（架空）・数値を持つ表として置き、view に名前を入れる。見本の id（テーマ `tear`・`heisei`・`next`、司会 `big`・`pop`・`ana`、スポンサー `s1`〜`s4` と代わりの `s5`、演出 `led`・`orch`・`fire`・`drone`、他局 `r1`〜`r3`）を暫定で使う。名前は企画書「権利」のとおり架空にし、`node tools/check.mjs` の禁止語に当たらないこと。
 
 ## 4. 局面（phase）
 
-| phase | 画面（`listScreens()` の id） | 出せる操作 | 次の phase |
+phase の名前と画面の id（`listScreens()`）は同じにする（タイトルだけは phase がない）。画面の一覧は企画書11節「画面一覧」（D-018）。
+
+| phase | 画面 | 出せる操作 | 次の phase |
 | --- | --- | --- | --- |
-| （なし） | `title` | — （UI が `create` を呼ぶ。続きからは `Dopa.save.resume`。D-004、作るのは M3） | `season` |
-| `season` | `season`（毎年の画面：歌手の一覧と春・夏・秋のスピン） | `spin`（3回） | 3回目のあと `casting` |
-| `casting` | `casting`（出場者の発表：組み分けと予算） | `assign`、`autoCast`、`confirmCast` | `trouble` |
-| `trouble` | `trouble`（12月のトラブル。毎年出る。D-005） | 抽選の前：`drawTrouble`。降板が出たあと：`shrink` | 降板がなければ `drawTrouble` のあとすぐ `order`。降板があれば `shrink` のあと `order` |
-| `order` | `order`（曲順：出る順番、トリと大トリ） | `swap`、`startShow` | `show` |
-| `show` | `show`（本番：1組ずつの出来、分ごとの視聴率のグラフ、組の得点） | `perform`（出場者の数だけ） | 最後の1組のあと `result` |
-| `result` | `result`（結果と続投の判定） | 続投・あと1年：`nextYear`。勇退を選べる年：`nextYear`・`retire`（D-008。選べる条件の数値は M1 で config に置く）。更迭：`toEnding` | `season`（次の年）か `ending` |
+| （なし） | `title`（タイトル） | — （UI が `create` を呼ぶ。続きからは `Dopa.save.resume`。D-004、作るのは M3） | `year` |
+| `year` | `year`（年の進行：日付、予算の残りと増減、月の帯、次の予定、勢いのある歌手、履歴） | `advance` | その歩みの途中でイベントが起きたら、そのイベントの phase。12月31日に着いたら `show` |
+| `budget` | `budget`（予算会議：予算のスロット） | `spinBudget`（1回だけ）→ `proceed` | `year` |
+| `plan` | `plan`（企画会議：テーマと司会） | `pickTheme`、`pickHost`、`proceed`（両方を選んだあと） | `year`（予算が0を割れば `cut`） |
+| `sponsor` | `sponsor`（スポンサー営業：2社まで） | `toggleSponsor`、`proceed`（0社でもよい） | `year` |
+| `news` | `news`（スポンサーのニュース：好調・不祥事） | 好調：`proceed`。不祥事：`searchSponsor`（撤退があったときに1回だけ）、`proceed` | `year`（予算が0を割れば `cut`） |
+| `offer` | `offer`（歌手の打診：一覧、ギャラの提示と断られる確率の目安、返事のスロット） | `offer`、`autoOffer`、`proceed`（出場者が `config.cast.perTeam` × 2 そろったら） | `year`（予算が0を割れば `cut`） |
+| `stage` | `stage`（演出の発注：予算で買えるものだけ） | `toggleStage`、`proceed` | `year` |
+| `guest` | `guest`（急な話：呼ぶか見送るか） | `inviteGuest`、`passGuest`（どちらもイベントを閉じる） | `year` |
+| `cut` | `cut`（ケチ進行：削り方の一覧） | `cut`、`proceed`（予算の残りが0以上のときだけ） | `year`（`cut` に入る前に閉じたイベントの続きから） |
+| `announce` | `announce`（出場歌手の発表：組み分け、注目度、他局の反応） | `swapTeam`、`proceed` | `year` |
+| `trouble` | `trouble`（降板の知らせと手当て） | `shrink`、`substitute`（どちらもイベントを閉じる） | `year`（代役で予算が0を割れば `cut`） |
+| `order` | `order`（曲順の発表：出る順番、トリと大トリ） | `swap`、`proceed` | `year` |
+| `show` | `show`（本番：1組ずつの出来、分ごとの視聴率を他局と並べたグラフ、組の得点） | `perform`（UI が自動で呼ぶ。出場者の数だけ）→ 全員のあと `proceed` | `result` |
+| `result` | `result`（結果：目標・他局との差・最終評価、組の勝ち負け、お金の使いみち、ケチ進行の記録、続投・更迭・勇退） | 続投・目標に届かず：`nextYear`。勇退を選べる年：`nextYear`・`retire`（D-008・D-016）。更迭：`toEnding` | `year`（次の年の4月1日）か `ending` |
 | `ending` | `ending`（終わりの結果カード） | `finish`（1回だけ） | — （UI がタイトルへ戻る） |
 
-画面の数と止まりどころ（企画書 V2「1期＝1タップ」との釣り合い、未決事項 Q5）は 4.1節（D-005 で決まった）。
-
-### 4.1 1年の画面とタップの数（D-005）
+### 4.1 進め方とタップの数
 
 | 画面 | 止まる理由（V2） | 最少のタップ |
 | --- | --- | --- |
-| `season` | 1期＝1タップ（春・夏・秋のスピン） | 3 |
-| `casting` | 選択が要る（誰を呼ぶか、どちらの組か） | 2（`autoCast` → `confirmCast`。最初は誰も選ばれていないので、`confirmCast` だけの1タップでは進めない。手で選ぶ・選び直すとそのぶん増える） |
-| `trouble` | 1期＝1タップ（12月のスピン）。**毎年出る**（D-005）。降板は大事な知らせなので、もう1回止まる（`shrink`） | 1（降板があれば2） |
-| `order` | 選択が要る（曲順）。エンジンが最初の曲順を作っておくので、そのまま本番へ進める | 1 |
-| `show` | 1期＝1タップ（1組ずつ出来のスロット） | 出場者の数（MVP は12。降板の人数ぶん減る） |
-| `result` | 大事な知らせ（勝敗、続投か更迭か） | 1 |
+| `year` | 止まらない（自動で進む。止める・早送りは UI だけの操作で、エンジンには届かない） | 0 |
+| `budget` | スロット（1期＝1タップ）と大事な知らせ（今年の予算） | 2（`spinBudget` → `proceed`） |
+| `plan` | 選択が要る | 3（`pickTheme` → `pickHost` → `proceed`） |
+| `sponsor` | 選択が要る | 1（選ばずに `proceed`） |
+| `news` | 大事な知らせ（予算が動く） | 1（不祥事で代わりを探すと2） |
+| `offer` | 選択が要る（誰に、いくらで） | 2（`autoOffer` → `proceed`。おまかせの中で断られても、そろうまで続ける） |
+| `stage` | 選択が要る | 1（選ばずに `proceed`） |
+| `guest` | 選択が要る（勝手に起きたときだけ） | 1 |
+| `cut` | 選択が要る（予算が0を割ったときだけ） | 削った回数 ＋ 1 |
+| `announce` | 大事な知らせ（顔ぶれと組み分け）。エンジンが最初の組み分けを作るので、そのまま進める | 1 |
+| `trouble` | 大事な知らせ（降板。勝手に起きたときだけ） | 1 |
+| `order` | 選択が要る。エンジンが最初の曲順を作るので、そのまま進める | 1 |
+| `show` | 止まらない（自動で進む。D-015）。最後に結果へ進むボタンだけ | 1 |
+| `result` | 大事な知らせ（評価、続投か更迭か） | 1 |
 
-- 降板のない年の最少は **20タップ**（おまかせで組み、曲順を変えないとき。内訳は上の表の最少：3＋2＋1＋1＋12＋1）。降板が出ると `trouble` が1増え（`shrink`。何人でも1回）、`show` が降板の人数ぶん減る（1人なら20、2人なら19）。企画書 I5（1年が5分以内、押し続けの場合）は、この数と演出の秒数（`config` に置く）から sim が測る
-- 12月の `trouble` の画面（抽選の1タップ）は**毎年出る**（D-005）。出さないのは、何もなかった年（出場者全員の `level` が `none`）の**抽選のあとの知らせ**で、そのときは `drawTrouble` のあとすぐ `order` に進む（何も起きない知らせを出さない、V3）。軽いトラブルだけの年も `drawTrouble` のあとすぐ `order` に進み、その知らせは `order` の画面の上に出す（view の `trouble.results`）。降板が出た年だけ、`trouble` の画面にとどまって降板の知らせと `shrink` を出す
-- 作らない画面（MVP）：モード選択（MVP は通常だけなので作らない。`title` にも出さない）、番組作り（番組の色。組の名前は朱組・銀組で決まっている）。どちらも MVP の後に足す（D-006）
+- 何も起きない年（勝手に起きるイベントの画面がなく、ケチ進行もない年）の最少は **13タップ**（2＋3＋1＋2＋1＋1＋1＋1＋1。内訳は上の表の `budget`・`plan`・`sponsor`・`offer`・`stage`・`announce`・`order`・`show`・`result` の順。`year` は0）。1年の長さ（企画書 I5）は、タップの数ではなく、自動の進行と演出の秒数（`config.timing`）の合計で sim が測る（9.5節）
+- 作らない画面（MVP）：モード選択と番組の色（D-011。モードは通常だけ）。`title` にもモードを出さない
+
+### 4.2 年の進行（`advance`）の決まり
+
+- `advance` は**1歩**進める。1歩の大きさは、そのときの進み方で決まる：`month` なら**その月の終わりまで**（出場歌手の発表の日を越えない）、`week` なら**7日**（12月24日を越えない）、`day` なら**1日**
+- 1日進めるごとに、その日のことを順に行う：(1) 予定の履歴（12月25日〜のリハーサルなど、`config.calendar` の日ごとの文）、(2) 予定のイベントの日なら、そのイベントを開いて止まる、(3) そうでなければ勝手に起きるものの抽選（4.3節）。画面が切りかわるものが出たら、そこで止まる、(4) 何も起きなければ、勢い・人気の上下と世の中の動きの抽選（履歴だけ）
+- 歩みの途中でイベントが開いたら、残りの日は進めない（次の `advance` が続きから進める）
+- 12月31日（本番の日）に着くと `show` に入る
+- 履歴は state に持つ（1年ぶん。年が変わったら空にする）。view には新しい順に渡し、月の見出しの行（種類 `month`）を入れる。予算が動いた行には増減（`delta`）を付ける（企画書2節）
+- 予定のイベントは、毎年かならず開く（`budget`・`plan`・`sponsor`・`offer`・`stage`・`announce`・`order`・`show`）
+
+### 4.3 勝手に起きるもの（D-013・D-017）
+
+毎日の裏側で抽選する（画面のスロットは出さない。企画書5節）。確率と回数の上限は `config` に置く（Q6。暫定）。
+
+| できごと | 起きうる期間（暫定） | 起きたとき |
+| --- | --- | --- |
+| スポンサーの好調（`news`・`boom`） | スポンサーと契約したあと。1年に1回まで | 画面 `news`。追加の協賛で予算が増える |
+| スポンサーの不祥事（`news`・`scandal`） | スポンサーと契約したあと（代わりのスポンサーを除く）。1年に1回まで | 画面 `news`。協賛のいちばん大きいスポンサーが撤退し、予算が減る。代わり探しのスロットを1回回せる（`searchSponsor`） |
+| 急な話（`guest`） | 演出の発注の翌日〜曲順の発表の前。1年に1回まで（`docs/decisions.md` の P-08） | 予算の残りが出演料以上なら画面 `guest`。足りなければ、履歴に「見送った」と流れるだけ（企画書2節） |
+| 軽いトラブル（`light`） | 打診を閉じたあと（出場者が決まったあと）。出場者の誰か | 履歴だけ。週刊誌の報道は話題性が上がることもある |
+| 重いトラブル（`heavy`、降板） | 打診を閉じたあと、12月30日まで（本番の前日もありうる。D-013）。1年の回数の上限は config | 画面 `trouble`。安定度が低いほど、勢いがあるほど起きやすい（式は M1。企画書5節） |
+| 勢い・人気の上下（`hit`・`drama`・`slump`・`duet`） | 1年じゅう。出場者に限らない | 履歴だけ。歌手の `buzz`・`popularity` が上下する（D-017） |
+| 他局・世の中の動き | 1年じゅう | 履歴だけ（数値は動かさない。暫定） |
+
+- 同じ日に2つ以上は開かない（1日に画面が切りかわるのは1つまで。抽選の順は上の表の順。暫定）
+
+### 4.4 予算とケチ進行
+
+- 予算の合計 ＝ 予算会議の額 ＋ スポンサーの協賛 ＋ 好調の追加 − 不祥事の撤退 ＋ その他の増減（代わりのスポンサー、セットの使い回しで浮いたお金、前借りなど）
+- 使ったお金 ＝ 司会のギャラ ＋ 出場者のギャラ（提示した額）＋ 演出の代金 ＋ 急な話の出演料（違約金を含む）
+- 残り ＝ 合計 − 使ったお金。予算会議の前は合計も使ったお金も0（view の `budget.decided` が false）
+- **イベントを閉じたとき（`proceed`・`passGuest`・`inviteGuest`・`shrink`・`substitute`）に残りが0を割っていたら、`year` ではなく `cut` に入る**（企画書2節「ケチ進行」）。`cut` は残りが0以上に戻るまで `proceed` を出さない
+- 打診と代役は、予算を超えても出せる（企画書3節。あとでケチ進行になる）。司会・演出・急な話は、残りで払えるものしか選べない（企画書2節「残りの予算で買えるものだけ」。司会は予算会議のあとなので、払えない司会は選べない。暫定）
+- ケチ進行の削り方は、そのとき削れるものだけを view に並べる（`id` はエンジンが付ける文字列）。並びは**失うものの小さい順**（暫定。式は dev-engine が決める）。ほかに削る手がないときだけ `borrow`（不足分を局から前借りし、翌年の予算会議の額から引く）を出す（暫定。P-06）。どんな状態でも、`cut` には少なくとも1つ削り方がある
 
 ## 5. 操作（action）
 
 ```js
-{ type: 'spin' }                                  // season：季節のスピンを1回
-{ type: 'assign', singerId, team }                // casting：team は 'shu' / 'gin' / null（外す）
-{ type: 'autoCast' }                              // casting：おまかせで両方の組を埋める
-{ type: 'confirmCast' }                           // casting：出場者を確定する（両方の組がそろい、予算の中のときだけ）
-{ type: 'drawTrouble' }                           // trouble：12月のトラブルの抽選（スピン1回）
-{ type: 'shrink' }                                // trouble：降板の枠を詰める（MVP。控えの代役は MVP の後に 'replace'）。降板が何人でも、1回で全員ぶんを詰める
+{ type: 'advance' }                               // year：1歩進める（4.2節）
+{ type: 'spinBudget' }                            // budget：予算のスロット（1年に1回）
+{ type: 'pickTheme', theme }                      // plan：テーマを選ぶ（選び直してよい）
+{ type: 'pickHost', host }                        // plan：司会を選ぶ（残りで払えるものだけ。選び直してよい）
+{ type: 'toggleSponsor', sponsor }                // sponsor：選ぶ／外す（2社まで）
+{ type: 'searchSponsor' }                         // news（不祥事）：代わりのスポンサー探しのスロット（1回だけ）
+{ type: 'offer', singerId, fee }                  // offer：打診する。fee は 'low' / 'standard' / 'high'。返事のスロット1回
+{ type: 'autoOffer' }                             // offer：おまかせで残りの枠を埋める（返事の抽選はある）
+{ type: 'toggleStage', stage }                    // stage：選ぶ／外す（残りで買えるものだけ選べる）
+{ type: 'inviteGuest' }                           // guest：呼ぶ（イベントを閉じる）
+{ type: 'passGuest' }                             // guest：見送る（イベントを閉じる）
+{ type: 'cut', id }                               // cut：削り方を1つ実行する（id は view.cut.options の id）
+{ type: 'swapTeam', a, b }                        // announce：朱組の歌手 a と銀組の歌手 b を入れ替える（各組の数は変わらない）
+{ type: 'shrink' }                                // trouble：降板の枠を詰める（イベントを閉じる）
+{ type: 'substitute', singerId }                  // trouble：代役を立てる（view.trouble.candidates の1人。イベントを閉じる）
 { type: 'swap', a, b }                            // order：曲順の a 番目と b 番目を入れ替える（0 から数える）
-{ type: 'startShow' }                             // order：本番を始める
-{ type: 'perform' }                               // show：次の1組が歌う（出来のスロット）
-{ type: 'nextYear' }                              // result：次の年へ（続投・あと1年）
+{ type: 'perform' }                               // show：次の1組が歌う（出来のスロット）。UI が自動で呼ぶ
+{ type: 'proceed' }                               // イベントの画面の「決めて先へ」。出せるときだけ actions() に出る
+{ type: 'nextYear' }                              // result：次の年へ（続投・目標に届かず）
 { type: 'retire' }                                // result：勇退する（取り返せない選択。UI は data-confirm の2回押し）
 { type: 'toEnding' }                              // result：更迭のとき、結果カードへ
 { type: 'finish' }                                // ending：結果カードを閉じる
 ```
 
-- `autoCast` の選び方は M1 で決める。**sim の「世代のバランスを取る」AI と同じにしない**（おまかせが最善だと、企画書 I3「判断に腕が出る」が成り立たない）。暫定：人気の上から、予算の中で交互に組へ入れる
-- `confirmCast` が出せない理由（人数が足りない、予算を超えた）は、`actions()` に出さないうえで、view の `casting.blockers` に言葉で入れる（UI はそれを出す）
-- 最初の曲順は、`trouble` から `order` に入るときにエンジンが作る（暫定：人気の低い順に並べ、組が交互になるようにする。M1 で決める）
+- `proceed` が出せない理由（司会を選んでいない、出場者がそろっていない、予算が0を割っているなど）は、`actions()` に出さないうえで、view の各イベントの `blockers` に言葉で入れる（UI はそれを出す）
+- 打診の返事は、承諾・保留（もう一度頼める）・お断り（その年はもう頼めない）。断られる確率は、勢い・ギャラの提示・相性（すでに出ることが決まった歌手と、不仲・仲よし）で動く（D-012。式は M1、暫定は見本の形：勢いの分 ＋ 提示の分 ＋ 相性の分を足して上下を切る）。保留の確率は config
+- 打診では組を決めない（組み分けは出場歌手の発表で決める。企画書2節。P-07）。打診の画面では、そろった数を合計（`perTeam` × 2）で見せる
+- `autoOffer`（おまかせ）の選び方は M1 で決める。**sim の `balanced` の AI と同じにしない**（おまかせが最善だと、企画書 I3「判断に腕が出る」が成り立たない）。暫定：残りの予算の中で、人気をギャラで割った値の高い順に相場どおりで打診し、断られたら次へ。予算の中で埋まらなければ、いちばん安い歌手で埋める（予算を超えてもよい）
+- どんな打診の並びでも、出場者が `perTeam` × 2 そろえられること（歌手の数が足りなくならないこと）。足りなくなりうるときの手当ては dev-engine が決めて報告する
+- 最初の組み分けは、`announce` に入るときにエンジンが作る（暫定：人気の高い順に、朱組・銀組と交互に入れる）
+- 最初の曲順は、`order` に入るときにエンジンが作る（暫定：人気の低い順に並べ、組が交互になるようにする）
+- 代役の候補は、出場していない・断っていない歌手（暫定：ギャラの安い順に `config` の人数まで。代役は断らない）。代役は降板した歌手の組と曲順の位置に入る。詰めたときは、その枠がなくなる（組の数が揃わなくなってよい）
+- 選ぶ操作（`pickTheme`・`pickHost`・`toggleSponsor`・`toggleStage`・`swapTeam`・`swap`）は、何度でも出せる。決まるのは `proceed` のとき（`swapTeam`・`swap` はその場で入れ替わる）
 
 ## 6. イベント（events）
 
 | type | いつ | 主な中身 |
 | --- | --- | --- |
-| `seasonSpun` | `spin` | `season`、`step`（1〜3）、`role`（季節のスピンの役のキー）、`changes: [{ singerId, field, before, after }]`（`field` は `popularity`・`skill`・`buzz`・`stability`）、`retireHints: [singerId]` |
-| `debuted` | `nextYear`（新しい年に新人がデビューしたとき。いなければ出さない） | `singerIds` |
-| `castingOpened` | 3回目の `spin` | `budget` |
-| `assigned` | `assign`（1つ）・`autoCast`（入れた歌手ごとに1つずつ） | `singerId`、`team`（外したら null）、`spent` |
-| `castConfirmed` | `confirmCast` | `teams: { shu: [singerId], gin: [singerId] }`、`spent`、`budget` |
-| `troubleDrawn` | `drawTrouble` | `results: [{ singerId, team, level, kind, buzzDelta }]`（出場者全員ぶん。`level` が `none` なら `kind` は null） |
-| `dropout` | `drawTrouble`（重いトラブルが出たとき。降板した歌手ごとに1つずつ） | `singerId`、`team`、`kind` |
-| `shrunk` | `shrink` | `singerIds`（詰めた降板者の全員）、`total`（詰めたあとの出場者の数）、`perTeam: { shu, gin }`（詰めたあとの組ごとの数） |
-| `orderOpened` | `drawTrouble`（降板が出なかったとき）・`shrink`。どちらも `order` に入るときに、最初の曲順を入れて出す | `slots: [{ singerId, team }]` |
-| `swapped` | `swap` | `a`、`b` |
-| `showStarted` | `startShow` | `slots` |
-| `performed` | `perform` | `index`、`singerId`、`team`、`grade`、`score`（審査の得点）、`scores: { shu, gin }`（この組のあと）、`ratingBefore`、`ratingAfter`、`curve: [数]`（この組の時間の分ごとの視聴率）、`closeBonus`（接戦ボーナス。なければ0）、`hallOfFame`（伝説の名演で殿堂に入るなら true。殿堂は MVP の後なので MVP では false） |
-| `showEnded` | 最後の `perform` | `scores`、`winner`（`shu`・`gin`・`draw`）、`decidedAtLast`（最後の1組で勝敗が決まったか。企画書 I2）、`avgRating` |
-| `yearJudged` | 最後の `perform` | `avgRating`、`target`、`met`、`verdict`（`continue`・`warned`・`fired`）、`canRetire` |
-| `yearStarted` | `nextYear` | `year`、`target`、`retired: [singerId]`（引退した歌手） |
+| `advanced` | `advance` | `from`、`to`（進めた day）、`period`（`month`・`week`・`day`） |
+| `fed` | `advance`（その歩みで履歴に足した行があれば）・イベントを閉じたとき | `items: [feedItem]`（足した順） |
+| `momentum` | `advance`（勢い・人気の上下が起きた歌手ごとに1つ） | `singerId`、`kind`（`hit` など）、`field`（`buzz`・`popularity`）、`before`、`after` |
+| `eventOpened` | `advance`（予定のイベントの日、勝手に起きたとき）・ケチ進行に入るとき | `key`（phase の名前）、`day`、`random`（勝手に起きたものなら true）、`detail`（`news` なら `{ kind, sponsorId, delta }`、`trouble` なら `{ singerId, team, kind }`、`cut` なら `{ need }`） |
+| `budgetSpun` | `spinBudget` | `amount`、`jackpot`（大当たりの役なら true） |
+| `selected` | 選ぶ操作 | `what`（`theme`・`host`・`sponsor`・`stage`・`team`・`order`）、`value` |
+| `sponsorSearched` | `searchSponsor` | `found`、`sponsorId`（見つかったとき）、`delta` |
+| `offered` | `offer`・`autoOffer`（打診1回ごとに1つ） | `singerId`、`fee`（提示のキー）、`amount`（提示した額）、`p`（そのときの断られる確率）、`answer`（`accept`・`hold`・`decline`） |
+| `cutDone` | `cut` | `id`、`kind`、`gain`、`left`（削ったあとの残り） |
+| `guestDecided` | `inviteGuest`・`passGuest` | `invited`、`cost` |
+| `teamsSwapped` | `swapTeam` | `a`、`b` |
+| `troubleResolved` | `shrink`・`substitute` | `singerId`（降板した歌手）、`choice`（`shrink`・`substitute`）、`subId`（代役。詰めたら null） |
+| `eventClosed` | イベントを閉じたとき（`proceed`・`inviteGuest`・`passGuest`・`shrink`・`substitute`） | `key`、`next`（`year` か `cut`）、`summary`（履歴に流す一文。`fed` にも同じ行が入る）、`delta`（予算の増減。なければ0） |
+| `slotsOpened` | `announce` に入るとき（最初の組み分け）・`order` に入るとき（最初の曲順） | `teams: { shu, gin }` または `slots: [{ singerId, team, time }]` |
+| `showStarted` | 12月31日に着いて `show` に入るとき | `slots`、`extras`（司会・演出・急な話・使い回しのキー） |
+| `performed` | `perform` | `index`、`singerId`、`team`、`grade`、`score`（審査の得点）、`scores: { shu, gin }`（この組のあと）、`ratingBefore`、`ratingAfter`、`curve: [{ minute, us, r1, r2, r3 }]`（この組の時間の分ごとの視聴率。他局も並べる）、`closeBonus`（接戦ボーナス。なければ0）、`guestBoost`（急な話の上乗せ。なければ0） |
+| `showEnded` | 最後の `perform` | `scores`、`winner`（`shu`・`gin`・`draw`）、`decidedAtLast`（企画書 I2。下の注）、`avgRating`、`rivalAvg: { r1, r2, r3 }` |
+| `yearJudged` | `show` の `proceed` | `avgRating`、`target`、`met`、`rivalTop`、`rivalDiff`、`rank`（`S`〜`D`）、`verdict`、`canRetire`、`sponsorChecks: [{ sponsorId, met }]` |
+| `yearStarted` | `nextYear` | `year`、`target`、`budgetPenalty`（スポンサーの条件を落とした分と前借りの分。翌年の予算会議で引く）、`farewell: [singerId]`（引退した歌手） |
+| `debuted` | `nextYear`（新しい歌手がデビューしたとき。いなければ出さない） | `singerIds` |
 | `gameOver` | `retire`・`toEnding` | `reason`（`fired`・`retired`）、`years`、`bestRating` |
 | `finished` | `finish` | — |
 | `rejected` | 出せない操作 | `reason` |
 
-- `create` は state だけを返し、イベントを返さない（3節）。1年目の歌手の顔ぶれ（初年の新人も含む）は `create` の state に入り、`debuted` は出さない。`debuted` を出すのは、2年目からの `nextYear` で新人が加わったときだけ。MVP では `spin` で新人はデビューしない（季節のスピンの役「新人のブレイク」は、すでにいる新人の数値が上がるもの）
+- `decidedAtLast`：最後の1組が歌う前の時点で、その1組の出来しだいで勝ちの組が変わりえた（最後の組の組が負けているか同点で、差が出来の最高の得点以下）なら true（暫定。式を変えるときは dev-engine が報告に書く）
 - 1回の操作で複数のイベントが出るときの並び（UI はこの順に描く）：
-    - 3回目の `spin`：`seasonSpun` → `castingOpened`
-    - `drawTrouble`：`troubleDrawn` → 降板があれば `dropout`（降板者ごと）、なければ `orderOpened`
-    - `shrink`：`shrunk` → `orderOpened`
-    - 最後の `perform`：`performed` → `showEnded` → `yearJudged`
+    - `advance`：`advanced` → `momentum`（あれば）→ `fed`（あれば）→ `eventOpened`（イベントが開いたら）。12月31日に着いたら最後に `showStarted`
+    - イベントを閉じる操作：その操作のイベント（`offered`・`troubleResolved` など）→ `eventClosed` → `fed` → 残りが0を割っていれば `eventOpened`（`key: 'cut'`）
+    - 最初の組み分け・曲順：`advance` の `eventOpened` → `slotsOpened`
+    - 最後の `perform`：`performed` → `showEnded`
     - `nextYear`：`yearStarted` → 新人がいれば `debuted`
+- `feedItem = { day, dateLabel, kind, text, delta }`（`kind` は3節「履歴の種類」、`text` はエンジンが config の文のひな形から作る、`delta` は予算の増減で、なければ null）
 
 ## 7. view（画面が読む形）
 
@@ -173,63 +266,93 @@ Dopa.engine.actions(state) -> [action] // いま出せる操作（UI はこれ�
 {
   phase, version, mode, modeLabel,
   year,                 // 何年目（1〜）
-  target,               // 今年の視聴率の目標（%。小数1桁で見せる数）
+  target,               // 今年の視聴率の目標（%）
   missStreak,           // 目標を続けて下回った年数（0・1。2で更迭）
-  teams: [{ key, label }],               // [{ key: 'shu', label: '朱組' }, { key: 'gin', label: '銀組' }]
+  teams: [{ key, label }],               // 朱組・銀組
   generations: [{ key, label }],         // g10〜g70
   singers: [singer],    // 今年の歌手の顔ぶれ（引退した人は入らない）。並びはエンジンが決める（暫定：人気の高い順）
 
-  season:  { step, steps, next: { key, label } | null } | null,          // phase season のとき
-  casting: { perTeam, budget, spent, teams: { shu: [singerId], gin: [singerId] },
-             canConfirm, blockers: [文], outlook } | null,                // phase casting のとき
-  trouble: { drawn, results: [{ singerId, team, level, levelLabel, kind, kindLabel, buzzDelta }],
-             dropouts: [singerId] } | null,                              // phase trouble と order（12月の知らせ）のとき
-  order:   { slots: [{ singerId, team }], toriIndex, ootoriIndex, outlook } | null,  // phase order のとき
-  show:    { index, total, slots: [{ singerId, team, grade, gradeLabel, score } | 未出演は grade null],
-             scores: { shu, gin }, curve: [数], rating, closeness } | null,  // phase show のとき
-  result:  { winner, winnerLabel, scores, decidedAtLast, avgRating, target, met,
-             verdict, verdictLabel, missStreak, canRetire, nextTarget } | null,  // phase result のとき
-  ending:  { reason, reasonLabel, years, bestRating, legendCount,
-             teamRecord: { shu, gin, draw } } | null                       // phase ending のとき
+  date: { day, month, dayOfMonth, label, weekLabel },   // label は「7月20日」、weekLabel は「11月 第4週」の形
+  period: { key, label },                // 進み方（month・week・day）
+  daysLeft,                              // 大晦日まで あと何日
+  months: [{ month, label, state }],     // 月の帯。state は 'done'・'now'・'later'
+  next: { key, label, day, dateLabel } | null,   // 次の予定のイベント（勝手に起きるものは入れない）
+  hot: [singerId],                       // 勢いのある歌手（config の人数）
+  feed: [feedItem],                      // 履歴（新しい順。月の見出しを含む）
+  budget: { decided, total, spent, left, lastDelta, lines: [{ key, label, value }] },  // lines は合計と使ったお金の内訳
+
+  budgetMeeting: { spun, amount, jackpot, lastYear: { avgRating, rivalDiff, rank } | null, odds: { key, label } } | null,  // phase budget
+  plan:     { themes: [{ id, name, effects: [文], picked }], hosts: [{ id, name, cost, memo, picked, canPick }],
+              canProceed, blockers: [文] } | null,                                   // phase plan
+  sponsor:  { max, options: [{ id, name, industry, add, condition, picked, canPick }], addTotal } | null,  // phase sponsor
+  news:     { kind, kindLabel, sponsorId, sponsorName, headline, delta,
+              canSearch, searched, found, replacement: { id, name, add } | null } | null,  // phase news
+  offer:    { need, count, fees: [{ key, label, rate }], last: { singerId, answer, answerLabel } | null,
+              rows: [{ singerId, state, refusal: { low, standard, high } }],   // state は 'free'・'cast'・'declined'・'held'
+              canProceed, blockers: [文] } | null,                                   // phase offer
+              // refusal.<fee> = { amount, p, pLabel, reasons: [{ text, delta }] }（U9。乱数を引かない）
+  stage:    { options: [{ id, name, cost, effect, picked, canPick }], restAfter } | null,  // phase stage
+  guest:    { name, what, cost, at, atLabel, leftAfter, canInvite } | null,        // phase guest
+  cut:      { left, need, options: [{ id, kind, label, gain, loss }], done: [文], canProceed } | null,  // phase cut
+  announce: { teams: { shu: [singerId], gin: [singerId] }, buzz, rookieCount, rivalReaction, outlook } | null,  // phase announce
+  trouble:  { singerId, team, kind, kindLabel, candidates: [{ singerId, fee }] } | null,  // phase trouble
+  order:    { slots: [{ singerId, team, time, timeLabel }], toriIndex, ootoriIndex,
+              guestAt: { time, timeLabel } | null, outlook } | null,                // phase order
+  show:     { index, total, slots: [{ singerId, team, timeLabel, grade, gradeLabel, score } | 未出演は grade null],
+              scores: { shu, gin }, curve: [{ minute, us, r1, r2, r3 }], rating,
+              rivals: [{ key, name }], extras: [文], done } | null,                 // phase show
+  result:   { avgRating, target, met, rivals: [{ key, name, avg }], rivalTop, rivalDiff, rank,
+              winner, winnerLabel, scores, decidedAtLast,
+              verdict, verdictLabel, verdictNote, missStreak, canRetire, nextTarget,
+              spending: [{ key, label, value }], leftAtEnd, cuts: [文],
+              sponsorChecks: [{ sponsorId, name, met }], nextBudgetPenalty } | null,  // phase result
+  ending:   { reason, reasonLabel, years, bestRating, rivalWins, legendCount, cutCount,
+              teamRecord: { shu, gin, draw } } | null                               // phase ending
 }
 
 singer = {
   id, name, genre, genreLabel, stage, stageLabel, appearances,
-  popularity, skill, buzz, stability, fee,      // 人気・歌唱力・話題性・安定度・ギャラ（幅と見せ方は Q3、M1）
+  popularity, skill, buzz, stability, fee,      // 人気・歌唱力・話題性（勢い）・安定度・ギャラの相場（幅と見せ方は Q3、M1）
   ranks: { popularity, skill, buzz, stability } | null,  // ランクで見せるなら（Q3）。見せないなら null
   reach: [数 × 7],                              // 届く世代（g10〜g70 の強さ。0〜1）
-  retireHint,                                   // 今年が最後かもしれない（大御所の引退のほのめかし）
-  team                                          // 出場が決まった組（'shu' / 'gin' / null）
+  reachLabel,                                   // 「60代〜70代」の形
+  relations: [{ singerId, kind, label }],       // 相性。kind は 'like'・'dislike'、label は理由（「師匠と弟子」など。架空）
+  farewellHint,                                 // 今年が最後かもしれない（引退のほのめかし）
+  cast,                                         // 今年の出場者か
+  team                                          // 出場が決まった組（'shu' / 'gin' / null。組み分けの前は null）
 }
 ```
 
-- `outlook`（目標に届く見込み）は、企画書 U9「ゴールまでの距離を確率の目安で言う」のためのもの。`{ key, label }`（暫定：`low` 厳しい・`even` 五分五分・`high` 届きそう）。出し方は M1 で dev-engine が決める。**本番の乱数を引かない**（見込みを出しただけで結果が変わってはいけない）
-- 視聴率は % の数（例 `38.4`）。丸めて見せる桁は `config` に置く
-- 画面に出す数は、すべて view に入れる（UI で足し算や判定をしない）。足りなければ dev-ui が「エンジンに足してほしいもの」として報告し、PM がこの節に足す
+- 見込み（`outlook`）は、企画書 U9「ゴールまでの距離を確率の目安で言う」のためのもの。`{ key, label }`（暫定：`low` 厳しい・`even` 五分五分・`high` 届きそう）。出し方は M1 で dev-engine が決める。**乱数を引かない**
+- 予算会議の当たりやすさ（`budgetMeeting.odds`）も U9 のため（去年の結果で当たりやすさが変わる。企画書2節）
+- 視聴率は % の数（例 `38.4`）、お金は億円の数（例 `2.5`）。丸めて見せる桁は `config` に置く
+- 画面に出す数は、すべて view に入れる（UI で足し算や判定をしない。演出の発注の「選んだあとの残り」も `restAfter` で渡す）。足りなければ dev-ui が「エンジンに足してほしいもの」として報告し、PM がこの節に足す
+- その phase でないときの各イベントの項目は null
 
 ## 8. 保存
 
 キーは `dopautagassen.v1`（`config.storage.key`）。中身は1つの JSON。
 
 ```js
-{ format: 1, best: Best | null, run: Run | null }
+{ format: 2, best: Best | null, run: Run | null }   // 見本の形（format 1、records）から変える。読めない版は broken
 
-Best = { years, bestRating, legendCount, mode }   // 最高記録（企画書「保存」：在任年数・最高視聴率）
-Run  = state そのもの（年の始めの state）         // D-004（年の始めにだけ保存）。作るのは M3
+Best = { years, bestRating, rivalWins, legendCount, mode }   // 最高記録（企画書9節：在任年数・最高視聴率）
+Run  = state そのもの（年の始めの state）                   // D-004（年の始めにだけ保存）。作るのは M3
 ```
 
 ```js
-Dopa.save.toBest(state) -> Best | null                // ending のときだけ。それ以外は null
-Dopa.save.mergeBest(prev, best) -> Best               // 在任年数と最高視聴率を、それぞれ大きいほうで残す
-Dopa.save.toRun(state) -> Run | null                  // D-004、作るのは M3。年の始め（phase season、step 0）のときだけ。それ以外は null
+Dopa.save.toBest(state) -> Best | null                // ending のときだけ。それ以外は null（M1）
+Dopa.save.mergeBest(prev, best) -> Best               // 在任年数と最高視聴率を、それぞれ大きいほうで残す（M1）
+Dopa.save.toRun(state) -> Run | null                  // D-004、作るのは M3。年の始め（phase year、day 0、まだ進めていない）のときだけ。それ以外は null
 Dopa.save.resume(run) -> state | null                 // D-004、作るのは M3。読めなければ null
-Dopa.save.serialize({ best, run }) -> string
+Dopa.save.serialize({ best, run }) -> string          // 差し替えの回（M2 の最初）で見本の形から変える
 Dopa.save.parse(string) -> { best, run, broken }      // 壊れていても例外を投げない。読めた分を返し、broken で知らせる
 ```
 
 - 読み書きは UI 側（`src/ui/storage.js`）で必ず try/catch に包む。使えなくても遊べる（`CLAUDE.md`）
 - `?seed=`・`?screen=`・`?preset=`・`?selftest` で開いたときは保存しない
-- D-004（作るのは M3）：遊んでいる途中のプレイは**年の始めにだけ**保存する（`nextYear` のあと、と `create` のすぐあと）。途中の年の抽選（トラブル・本番）をやり直すための読み直しはできない。プレイが終わったら（`finish`）`run` を消す。タイトルの画面に「続きから」を出す
+- D-004（作るのは M3）：遊んでいる途中のプレイは**年の始めにだけ**保存する（`create` のすぐあとと、`nextYear` のあと。どちらも 4月1日の `year`、`day` 0）。途中の抽選（打診の返事、勝手に起きるもの、本番）をやり直すための読み直しはできない。プレイが終わったら（`finish`）`run` を消す。タイトルの画面に「続きから」を出す
+- M1 では `toBest`・`mergeBest` だけを足す（見本の `toRecord`・`serialize`・`parse` は差し替えの回まで残す）
 - 古い形・壊れた保存データを読んでも止まらないことは、M3 で `tests/e2e/` のテストにする
 
 ## 9. 画面の約束（tools/shot.mjs と e2e と品質ゲートが読む）
@@ -248,18 +371,28 @@ Dopa.save.parse(string) -> { best, run, broken }      // 壊れていても例�
 
 ### ドパ歌の画面と見本（暫定。M2 の各タスクで PM が完了条件に写す）
 
+「（なし）」は、見本を付けない `?screen=X` で開いたときの状態（その画面のいちばんふつうの状態）。見本は、エンジンを決まったシードと決まった操作（9.5節の `Dopa.sim.decide` を使ってよい）で進めて作る。
+
 | 画面 | 見本 | 見ておくこと |
 | --- | --- | --- |
 | `title` | （なし）、`returning`、`resume` | 最高記録なし／最高記録あり／続きからあり（`resume` は D-004 であるもの。作るのは M3 で、M2 の `title` のタスクでは足さない） |
-| `season` | （なし）、`autumn`、`veteran` | 1年目の春の前／秋のスピンの直前（2回ぶんの変化が出ている）／何年も続けたあと（大御所と引退のほのめかしが多く、文字がいちばん多い） |
-| `casting` | （なし）、`full`、`over` | 誰も選んでいない／両方の組がそろって予算ぎりぎり（確定できる）／予算を超えて確定できない（理由が出る） |
-| `trouble` | （なし）、`dropout` | 抽選の前／降板が出た（2組。大事な知らせ。MVP の選択は `shrink` だけ） |
-| `order` | （なし）、`after-dropout` | 最初の曲順／降板で11組になり、12月の知らせが出ている（「軽いトラブルの知らせだけが出る」見本を足すかは M2 の `order` のタスクで決める） |
-| `show` | （なし）、`mid`、`ootori` | 1組目の前／6組目のあと（グラフの途中）／大トリの直前で接戦 |
-| `result` | （なし）、`warned`、`fired`、`retire` | 続投／目標に届かず（あと1年）／更迭／勇退を選べる |
+| `year` | （なし）、`july`、`week`、`daily` | 1年目の4月1日（予算未定、履歴は1行）／7月20日ごろ（月ごと、履歴が流れて予算の増減がある）／12月上旬（週ごと、出場者が決まり勢いのある歌手が出る）／12月28日（日ごと、履歴がいちばん長い） |
+| `budget` | （なし）、`spun` | 回す前（去年の結果と当たりやすさ）／回したあと（大当たり） |
+| `plan` | （なし）、`picked` | 選ぶ前（決めて先へが押せない理由が出る）／テーマと司会を選んだ |
+| `sponsor` | （なし）、`two` | 選ぶ前／2社選んで、ほかが選べない |
+| `news` | （なし）、`scandal`、`found` | 好調（予算が増える）／不祥事（代わり探しの前。残りが0を割りそうな注意）／代わりが見つかった |
+| `offer` | （なし）、`sheet`、`over`、`full` | 9月の打診の始め（誰も決まっていない）／ギャラの提示と断られる理由がいちばん多い1人の詳細／予算を超えた（注意が出る）／12組そろった（決めて先へが押せる） |
+| `stage` | （なし）、`poor` | 予算に余裕がある／予算が少なく、買えないものが多い |
+| `guest` | （なし） | 急な話（呼んだあとの残りが出る） |
+| `cut` | （なし）、`done` | 削り方がいちばん多い（司会・歌手・演出・中継・使い回し）／0以上に戻った（決めて先へが押せる） |
+| `announce` | （なし） | 12組の組み分けと注目度、他局の反応 |
+| `trouble` | （なし）、`nosub` | 降板の知らせと代役の候補／代役の候補がいない（詰めるだけ） |
+| `order` | （なし）、`after-dropout` | 最初の曲順（12組）／降板で11組になり、急な話の時刻が出ている |
+| `show` | （なし）、`mid`、`ootori`、`done` | 放送開始の前／6組目のあと（グラフの途中）／大トリの直前で接戦／全員のあと（結果へ進む） |
+| `result` | （なし）、`warned`、`fired`、`retire` | 続投／目標に届かず（あと1年）／更迭／勇退を選べる（記録の文字がいちばん多い） |
 | `ending` | （なし）、`retired` | 更迭で終わり／長く続けて勇退（記録の文字がいちばん多い） |
 
-プレイ中の画面（`season`・`casting`・`trouble`・`order`・`show`）は、高さ560でも1画面に収める（`tests/e2e/support.mjs` の `SHORT_SCREENS` に足す。足すのはテストエージェント）。
+プレイ中の画面（`title`・`result`・`ending` 以外）は、高さ560でも1画面に収める（`tests/e2e/support.mjs` の `SHORT_SCREENS` に足す。足すのはテストエージェント）。歌手の一覧のように縦に長くなる画面（`offer`）の扱い（一覧の枠の中だけを縦に送るか）は、M2 のそのタスクで PM が完了条件に書く（暫定）。
 
 ### 画面側の目印（自己テストが読む）
 
@@ -272,7 +405,7 @@ Dopa.save.parse(string) -> { best, run, broken }      // 壊れていても例�
 | `data-allow-overflow` / `data-allow-scroll` | はみ出し／縦に1画面の検査から外す（意図したものだけ） |
 | CSS の `--tap-min`・`--fs-min` | タップする場所の最小（44px）と、文字の最小（12px。企画書 U6） |
 
-見本（`listPresets()`）は、開くたびに同じ見た目になるようにする（乱数を固定し、時刻や終わらないアニメーションを入れない）。e2e が基準画像と許容0画素で比べる（S-01）。
+見本（`listPresets()`）は、開くたびに同じ見た目になるようにする（乱数を固定し、時刻や終わらないアニメーションを入れない。年の進行と本番の自動の進行は、見本では止めておく）。e2e が基準画像と許容0画素で比べる（S-01）。
 
 ### URL の引数
 
@@ -282,22 +415,32 @@ Dopa.save.parse(string) -> { best, run, broken }      // 壊れていても例�
 | `?preset=名前` | その画面の見本 |
 | `?seed=N` | 乱数のシードを固定する（このとき保存しない） |
 | `?selftest` | 画面内の自己テストを走らせる |
-| `?sim` | 同じエンジンで数万人分を回し、結果を出す（ドパ歌では M1 か M5 で足す） |
+| `?sim` | 同じエンジンで数万人分を回し、結果を出す（ドパ歌では M5 で足すか決める） |
 | `?name=long` | 名前を、いちばん長い見本にする（ドパ歌では歌手の名前。名前の折れの確認） |
 
 ## 9.5 バランス検証の入口
 
-ドパ歌の入口（暫定。M1 で dev-engine が作る。名前と中身を変えるときは報告に書く）：
+ドパ歌の入口（M1 で dev-engine が作る。名前と中身を変えるときは報告に書く）：
 
 ```js
+Dopa.sim.decide(state, policy) -> action
+//   その state で、policy の AI が選ぶ次の操作（actions(state) の1つ）。純粋な関数（乱数を引かない）。
+//   playRun が使い、M2 の画面の見本づくりと、まだ画面のないイベントの仮の進め方（差し替えの回）でも使う
 Dopa.sim.playRun({ seed, mode, policy }) -> RunSummary
 //   policy：'balanced'（世代のバランスを取って組む）／ 'popular'（人気の上から順に取る）。企画書「バランス設計」
-//   RunSummary = { seed, mode, policy, years, ended: 'fired' | 'retired' | 'cap',
-//                  yearRows: [{ year, dropout, decidedAtLast, avgRating, met, seconds }] }
-//   seconds は、その年を押し続けで遊んだときの演出の秒数の合計（config の演出の秒数から。企画書 I5）
-//   cap は無限ループの歯止め（config に置く年数で打ち切った）
+//   RunSummary = { seed, mode, policy, years, ended: 'fired' | 'retired' | 'cap', yearRows: [yearRow] }
+//   yearRow = { year, dropout, decidedAtLast, avgRating, target, met, rivalTop, rivalDiff, rank, seconds,
+//               cut, cutCount, borrowed, budgetTotal, leftAtStage, leftAtEnd,
+//               offers, declines, boom, scandal, guestOffered, guestInvited, heavyTroubles }
+//   dropout：その年に出場者の誰かが降板した（重いトラブルが1回以上。企画書 I1）
+//   seconds：その年を、考える時間なしで遊んだときの自動の進行と演出の秒数の合計（企画書 I5。下の「秒数の数え方」）
+//   cut：その年にケチ進行が起きた。leftAtStage：演出の発注を開いたときの残り（予算が潤沢かの物差し。Q6）
+//   cap は無限ループの歯止め（config.sim.yearCap の年数で打ち切った）
 Dopa.sim.many({ n, mode, policy, seedFrom }) -> [RunSummary]
-Dopa.sim.stats(rows) -> { n, dropoutYearRate, decidedAtLastRate, avgRatingMean, survive5Rate, yearSecondsMax, unfinished }
+Dopa.sim.stats(rows) -> { n, dropoutYearRate, decidedAtLastRate, avgRatingMean, survive5Rate, yearSecondsMax, unfinished,
+                          // 参考（不変条件ではない。Q6 の案の材料）
+                          cutYearRate, richYearRate, borrowYearRate, metRate, rivalWinRate, rankDist,
+                          boomYearRate, scandalYearRate, guestYearRate, declineRate }
 //   dropoutYearRate → I1、decidedAtLastRate → I2、avgRatingMean（policy 2つの差）→ I3、survive5Rate → I4、yearSecondsMax → I5
 ```
 
@@ -305,25 +448,55 @@ Dopa.sim.stats(rows) -> { n, dropoutYearRate, decidedAtLastRate, avgRatingMean, 
 
 | # | 測る行 | 理由 |
 | --- | --- | --- |
-| I1 | `balanced` の行の `dropoutYearRate` | 降板は安定度で決まり、組み方で大きくは変わらない。ふつうに遊ぶ人に近い `balanced` を正にする |
+| I1 | `balanced` の行の `dropoutYearRate` | 降板は安定度と勢いで決まり、組み方で大きくは変わらない。ふつうに遊ぶ人に近い `balanced` を正にする |
 | I2 | `balanced` の行の `decidedAtLastRate` | 企画書が「世代のバランスを取って組む AI」と名指ししている |
-| I3 | `balanced` と `popular` の行の `avgRatingMean` の差 | 企画書のとおり（`balanced` が高い） |
+| I3 | `balanced` と `popular` の行の `avgRatingMean` の差 | 企画書のとおり（`balanced` が高い）。差の大きさは M1 で dev-engine が案を出し、PO が決める |
 | I4 | `balanced` の行の `survive5Rate` | 目標の 30〜50% は、うまく組む人が続投できる割合として読む |
 | I5 | `balanced` と `popular` の両方の行の `yearSecondsMax` の大きいほう | どちらで遊んでも5分以内でなければならない（上限の条件なので、悪いほうで測る） |
 
+### 2つの AI の決め方（暫定。dev-engine が作りながら変えてよい。変えたら報告に書き、PM がここを直す）
+
+どちらの AI も、`actions(state)` の中から選び、view に出ている数（断られる確率の目安、残り、`canPick` など）だけを見る（state の中の、プレイヤーに見えない値を覗かない）。
+
+| 場面 | `balanced`（世代のバランスを取る） | `popular`（人気の上から取る） |
+| --- | --- | --- |
+| 予算の使い方（全体） | 予備費（`config.sim.reserve`。予算の合計に対する割合）を残すように使う | 予算を気にせず、いちばんよいものを取る（ケチ進行で削る） |
+| 予算会議 | 回す | 回す |
+| 企画会議 | テーマは届く世代が偏らないもの（`config.sim` に決め打ち）。司会は予備費を残して払える中で、いちばん視聴率に効くもの | テーマは最初のもの。司会は払える中でいちばん大物 |
+| スポンサー営業 | 条件を満たせそうな（`condition` が出場者の作り方と合う）中で、協賛の大きい2社 | 協賛の大きい2社 |
+| スポンサーのニュース | 不祥事なら代わりを探す | 不祥事なら代わりを探す |
+| 歌手の打診 | 届く世代の足りないところを埋める順に、予備費を残せる範囲で、ギャラは相場どおり。断られる目安が `config.sim.refuseLimit` を超える歌手は後回し | 人気の高い順に、相場どおりで打診（予算を見ない） |
+| 演出の発注 | 残りが予備費を割らない範囲で、効き目の大きい順 | 買えるものを高い順に |
+| 急な話 | 呼んだあとも予備費が残るときだけ呼ぶ | 払えるなら呼ぶ |
+| ケチ進行 | 並びの先頭（失うものの小さい順）から削る | 並びの先頭から削る |
+| 出場歌手の発表 | 2つの組の強さ（人気と歌唱力の見込み）の差が小さくなるように入れ替える | エンジンの最初の組み分けのまま |
+| トラブル | 代役を立てても残りが0以上なら代役（候補のうち届く世代が近い人）、そうでなければ詰める | いちばん人気の高い候補を代役に立てる |
+| 曲順の発表 | 組が交互、同じ世代が続かない、歌唱力の高い歌手を後ろへ | エンジンの最初の曲順のまま |
+| 本番 | `perform` を続け、最後に `proceed` | 同じ |
+| 結果 | 続投なら `nextYear`。勇退はしない（I4 は続投できる割合を測るため）。更迭なら `toEnding` | 同じ |
+
+- `balanced` と `autoOffer`（おまかせ）を同じ選び方にしない（5節）
+
+### 秒数の数え方（企画書 I5。暫定）
+
+- 1年の秒数 ＝ `advance` の歩みの回数 × その歩みの進み方の秒数（`config.timing.month`・`week`・`day`）＋ イベントが開いた回数 × `timing.eventFlash` ＋ スロットの回数 × スロットの秒数（`timing.budgetSpin`・`offerSpin`・`searchSpin`）＋ `timing.showOpen` ＋ 出場者の数 × `timing.perform` ＋ `timing.result`
+- イベントの画面で考える時間は入れない（企画書 I5）。終わりの画面の `finish` は1プレイに1回なので、1年の秒数に入れない
+- `config.timing` の値は M1 では見本の秒数を仮に使う（見本：月 1.1秒、週 0.8秒、日 0.65秒、イベントの知らせ 1秒、本番の1組 4.2秒）。M4 の演出で本物の長さに合わせる
+
 `tools/sim.mjs`（とゲームで足すブラウザの `?sim`）が同じこのコードを使う（`docs/dev-plan.md` 8節）。
 
-測り方の決まり（暫定。回16 で足した。M1 で変えるときは dev-engine が報告に書き、PM がここを直す）：
+測り方の決まり（暫定。M1 で変えるときは dev-engine が報告に書き、PM がここを直す）：
 
-- `tools/sim.mjs` は通常モード（`mode: 'normal'`）で測る。理由：MVP のモードは通常だけ（D-006）で、企画書の不変条件は通常モードで遊ぶ人の体験を言っている。モードを足したとき（接待モードなど、MVP の後）に、そのモードでも測るかを決める
+- `tools/sim.mjs` は通常モード（`mode: 'normal'`）で測る。理由：MVP のモードは通常だけ（D-011）で、企画書の不変条件は通常モードで遊ぶ人の体験を言っている
 - RunSummary の `ended: 'cap'` で打ち切る年数は `config.sim.yearCap`（T-004 で仮に 50）
-- `yearRows` の `seconds` の元は `config.timing`。キーは 4.1節の止まる操作ごとに `spin`・`autoCast`・`confirmCast`・`drawTrouble`・`shrink`・`startShow`・`perform`・`result`（T-004 で仮の値。M4 の演出で本物の長さに合わせる）。その年に起きた操作の回数 × 秒数の合計とする。終わりの画面の `finish` は1プレイに1回なので、1年の秒数に入れない
+- 不変条件の目標の数値（I1 の 20〜40% など）は、`tools/sim.mjs` に直書きせず、企画書の表と数値まで照らせる形にする（宿題 H-003 の (3)。やり方は dev-engine が決める）
+- 参考の値（`cutYearRate` など）は、表の下に「参考」として出してよい。最後の「結果:」の行の数には入れない
 
 ### tools/sim.mjs の出力の約束（D-007。T-006・T-007）
 
 - 不変条件ごとに、判定は「合格」「不合格」「未測定」の3つ。**「未測定」にしてよいのは、エンジンに上の入口（`Dopa.sim.playRun`）がまだないときだけ**（理由も出す）。入口があるのに測れない不変条件は「不合格」にする
 - 最後の行は `結果: 合格数/全体 合格`。未測定があれば、その後ろに `（未測定 n：I1〜I5）` のように番号を足す
-- 最後の行の前に、未測定があれば `未測定の理由: …`、不合格があれば `不合格の理由: …` の行を出す（いまの `tools/sim.mjs` のとおり。宿題 H-003 の (1)）
+- 最後の行の前に、未測定があれば `未測定の理由: …`、不合格があれば `不合格の理由: …` の行を出す
 - 終了コード：0 全部合格／1 1つでも不合格／2 道具の失敗／3 不合格はないが未測定がある
 - `tools/gate.mjs` は、終了コード3を「合格」と書かず、「回していないもの」に未測定の番号と理由を出す（T-007）
 
@@ -331,7 +504,9 @@ Dopa.sim.stats(rows) -> { n, dropoutYearRate, decidedAtLastRate, avgRatingMean, 
 
 この約束を変えるときは、PM の承認が要ります（`CLAUDE.md`）。足すだけなら PM が書きます。消す・意味を変えるときは、PO がシニアPMに相談して決めます（`docs/dev-plan.md` 6節）。変えたら、この文書と `docs/decisions.md` の両方を直してから、エンジンとUIの担当に伝えます。
 
-## 付録：見本のゲームの約束（いまの `src/` が従うもの。M1・M2 で置き換えたら消す）
+2026-12-13 の書き直し（3節〜9.5節）は、企画書 0.2（D-010〜D-018）に合わせるための PO の依頼によるもの。消した約束（季節のスピン、12月のトラブルの抽選、`casting`・`trouble`・`season` の画面、1組1タップの本番、4.1節の20タップ）は、どれもエンジンに実装される前だった（`config.js` の名前の骨組みだけ。M1 の T-101 で直す）。
+
+## 付録：見本のゲームの約束（いまの `src/` が従うもの。M2 の最初の差し替えの回で消す）
 
 テンプレートの見本のゲーム（能力3つ・10スピンで総合を目標まで上げる）の約束です。`tests/engine/engine.test.js` などがこれを確かめています。
 
