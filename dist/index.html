@@ -339,12 +339,34 @@ const newsKinds = [
 
 
 
+
+
+
 const momentumKinds = [
-{ key: 'hit', label: '新曲のヒット' },
-{ key: 'drama', label: 'ドラマの主題歌' },
-{ key: 'slump', label: 'ツアーの不調' },
-{ key: 'duet', label: '共演で話題' },
+{ key: 'hit', label: '新曲のヒット', field: 'buzz', delta: [4, 8], weight: 1, text: '{name} の新曲がネットで話題（{field} {before}→{after}）' },
+{ key: 'drama', label: 'ドラマの主題歌', field: 'popularity', delta: [2, 5], weight: 1, text: '{name} がドラマの主題歌に決まった（{field} {before}→{after}）' },
+{ key: 'slump', label: 'ツアーの不調', field: 'buzz', delta: [-7, -3], weight: 1, text: '{name} のツアーの客入りが今ひとつ（{field} {before}→{after}）' },
+{ key: 'duet', label: '共演で話題', field: 'buzz', delta: [2, 4], weight: 1, text: '{name} が音楽番組の共演で話題（{field} {before}→{after}）' },
 ];
+
+
+
+
+const ambient = {
+prob: 0.16,
+worldWeight: 2,
+fieldLabels: { buzz: '勢い', popularity: '人気' },
+world: [
+'他局が年末特番の出演者を少しずつ発表',
+'他局が年越し番組の目玉を予告',
+'他局の年末特番の宣伝が増えてきた',
+'街では昭和歌謡が静かなブーム',
+'夏フェスで2010年代の曲が大合唱',
+'短い動画で90年代の曲がはやっている',
+'若い世代のテレビ離れが話題に',
+'局の上半期の決算は「まずまず」',
+],
+};
 
 
 const feedKinds = [
@@ -400,6 +422,64 @@ dailyNotes: [
 { month: 12, day: 30, text: 'ゲネプロ。本番と同じ流れで最後の確認' },
 { month: 12, day: 31, text: '大晦日。会場に観客が入り始める' },
 ],
+
+labels: {
+date: '{m}月{d}日',
+week: '{m}月 第{w}週',
+},
+weekDays: 7,
+};
+
+
+
+
+
+
+
+const budgetMeeting = {
+amounts: [6, 7, 8, 9, 10],
+jackpotFrom: 10,
+odds: [
+{ key: 'low', label: '当たりにくい', weights: [3, 3, 2, 1, 0.5] },
+{ key: 'even', label: 'ふつう', weights: [1, 1, 1, 1, 1] },
+{ key: 'high', label: '当たりやすい', weights: [0.5, 1, 2, 3, 3] },
+],
+firstYear: 'even',
+byRank: { S: 'high', A: 'high', B: 'even', C: 'low', D: 'low' },
+};
+
+
+
+
+const money = {
+decimals: 1,
+lineLabels: {
+meeting: '予算会議',
+penalty: '前の年の差し引き',
+},
+};
+
+
+
+
+
+const feedTexts = {
+budgetDecided: '今年の予算 {amount}億円が下りた',
+budgetDecidedPenalty: '今年の予算 {amount}億円が下りた（前の年の差し引き {penalty}億円）',
+closed: {
+plan: '企画会議を終えた',
+sponsor: 'スポンサー営業を終えた',
+offer: '歌手の打診を終えた',
+stage: '演出の発注を終えた',
+announce: '出場歌手を発表した',
+order: '曲順を発表した',
+show: '本番が終わった',
+},
+};
+
+
+const yearView = {
+hotCount: 3,
 };
 
 
@@ -574,8 +654,13 @@ events,
 randomEvents,
 newsKinds,
 momentumKinds,
+ambient,
 feedKinds,
 calendar,
+budgetMeeting,
+money,
+feedTexts,
+yearView,
 trouble,
 offer,
 cut,
@@ -1188,6 +1273,622 @@ team: x.team || null,
 Dopa.singers = singers;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
 //# sourceURL=src/engine/singers.js
+</script>
+<script>
+/* ---- src/engine/calendar.js ---- */
+'use strict';
+
+
+
+
+
+
+
+
+
+(function (global) {
+const Dopa = (global.Dopa = global.Dopa || {});
+
+const calendar = {};
+
+function cal() {
+return Dopa.config.calendar;
+}
+
+
+calendar.fill = function (template, vars) {
+return String(template).replace(/\{(\w+)\}/g, (all, key) => (vars && vars[key] !== undefined ? String(vars[key]) : all));
+};
+
+
+calendar.monthStarts = function () {
+const out = [];
+let at = 0;
+for (const m of cal().months) {
+out.push(at);
+at += m.days;
+}
+return out;
+};
+
+
+calendar.lastDay = function () {
+return cal().months.reduce((a, m) => a + m.days, 0) - 1;
+};
+
+
+calendar.dayIndex = function (date) {
+const months = cal().months;
+const starts = calendar.monthStarts();
+for (let i = 0; i < months.length; i += 1) if (months[i].month === date.month) return starts[i] + date.day - 1;
+return -1;
+};
+
+
+calendar.dateOf = function (day) {
+const months = cal().months;
+const starts = calendar.monthStarts();
+let i = months.length - 1;
+while (i > 0 && starts[i] > day) i -= 1;
+return { month: months[i].month, dayOfMonth: day - starts[i] + 1, monthIndex: i };
+};
+
+
+calendar.dateLabel = function (day) {
+const t = calendar.dateOf(day);
+return calendar.fill(cal().labels.date, { m: t.month, d: t.dayOfMonth });
+};
+
+
+calendar.weekLabel = function (day) {
+const t = calendar.dateOf(day);
+return calendar.fill(cal().labels.week, { m: t.month, w: Math.ceil(t.dayOfMonth / cal().weekDays) });
+};
+
+
+calendar.eventDays = function () {
+return Dopa.config.events.map((e) => ({ key: e.key, label: e.label, day: calendar.dayIndex(cal().eventDates[e.key]) }));
+};
+
+
+calendar.eventOn = function (day) {
+for (const e of calendar.eventDays()) if (e.day === day) return e.key;
+return null;
+};
+
+
+calendar.dailyNoteOn = function (day) {
+for (const n of cal().dailyNotes) if (calendar.dayIndex(n) === day) return n.text;
+return null;
+};
+
+
+calendar.periodOf = function (day) {
+const starts = cal().periodStarts;
+if (day < calendar.dayIndex(starts.week)) return 'month';
+if (day < calendar.dayIndex(starts.day)) return 'week';
+return 'day';
+};
+
+
+
+
+calendar.stepTarget = function (day) {
+const last = calendar.lastDay();
+const next = day + 1;
+const period = calendar.periodOf(next);
+let target = next;
+if (period === 'month') {
+const t = calendar.dateOf(next);
+const end = calendar.monthStarts()[t.monthIndex] + cal().months[t.monthIndex].days - 1;
+target = Math.min(end, calendar.dayIndex(cal().eventDates.announce));
+} else if (period === 'week') {
+target = Math.min(day + cal().weekDays, calendar.dayIndex(cal().periodStarts.day) - 1);
+}
+return { period, target: Math.min(Math.max(target, next), last) };
+};
+
+
+calendar.monthsStrip = function (day) {
+const now = calendar.dateOf(day).monthIndex;
+return cal().months.map((m, i) => ({ month: m.month, label: m.label, state: i < now ? 'done' : i === now ? 'now' : 'later' }));
+};
+
+
+calendar.feedItem = function (day, kind, text, delta) {
+return { day, dateLabel: calendar.dateLabel(day), kind, text, delta: delta === undefined || delta === null ? null : delta };
+};
+
+
+
+calendar.feedView = function (feed) {
+const out = [];
+let lastMonth = null;
+for (let i = feed.length - 1; i >= 0; i -= 1) {
+const item = feed[i];
+const t = calendar.dateOf(item.day);
+if (t.monthIndex !== lastMonth) {
+const m = cal().months[t.monthIndex];
+const first = calendar.monthStarts()[t.monthIndex];
+out.push({ day: first, dateLabel: m.label, kind: 'month', text: m.label, delta: null });
+lastMonth = t.monthIndex;
+}
+out.push(Object.assign({}, item));
+}
+return out;
+};
+
+
+
+
+calendar.rollAmbient = function (rng, singers, day) {
+const config = Dopa.config;
+const amb = config.ambient;
+if (!rng.chance(amb.prob)) return { item: null, momentum: null };
+const choices = config.momentumKinds.map((k) => ({ key: k.key, weight: k.weight, kind: k })).concat([{ key: 'world', weight: amb.worldWeight, kind: null }]);
+const picked = rng.weighted(choices, (c) => c.weight);
+if (!picked.kind || !singers.length) {
+return { item: calendar.feedItem(day, 'world', rng.pick(amb.world)), momentum: null };
+}
+const k = picked.kind;
+const s = rng.pick(singers);
+const range = config.singer.statRange[k.field];
+const before = s[k.field];
+const after = Dopa.util.clamp(before + rng.between(k.delta[0], k.delta[1]), range[0], range[1]);
+s[k.field] = after;
+const text = calendar.fill(k.text, { name: s.name, field: amb.fieldLabels[k.field], before, after });
+return {
+item: calendar.feedItem(day, 'singer', text),
+momentum: { singerId: s.id, kind: k.key, field: k.field, before, after },
+};
+};
+
+Dopa.calendar = calendar;
+})(typeof globalThis !== 'undefined' ? globalThis : this);
+//# sourceURL=src/engine/calendar.js
+</script>
+<script>
+/* ---- src/engine/money.js ---- */
+'use strict';
+
+
+
+
+
+
+
+
+
+
+
+
+
+(function (global) {
+const Dopa = (global.Dopa = global.Dopa || {});
+
+const money = {};
+
+function round(v) {
+return Dopa.util.round(v, Dopa.config.money.decimals);
+}
+money.round = round;
+
+money.empty = function () {
+return { decided: false, meeting: 0, adjust: [], spend: [] };
+};
+
+money.total = function (m) {
+if (!m.decided) return 0;
+return round(m.adjust.reduce((a, x) => a + x.value, m.meeting));
+};
+
+money.spent = function (m) {
+if (!m.decided) return 0;
+return round(m.spend.reduce((a, x) => a + x.value, 0));
+};
+
+money.left = function (m) {
+return round(money.total(m) - money.spent(m));
+};
+
+
+
+money.oddsFor = function (lastYear) {
+const b = Dopa.config.budgetMeeting;
+let key = b.firstYear;
+if (lastYear && b.byRank[lastYear.rank]) key = b.byRank[lastYear.rank];
+return Dopa.util.find(b.odds, key) || Dopa.util.find(b.odds, b.firstYear);
+};
+
+
+money.spinBudget = function (rng, lastYear) {
+const b = Dopa.config.budgetMeeting;
+const odds = money.oddsFor(lastYear);
+const rows = b.amounts.map((amount, i) => ({ amount, weight: odds.weights[i] }));
+const picked = rng.weighted(rows, (r) => r.weight);
+return { amount: picked.amount, jackpot: picked.amount >= b.jackpotFrom };
+};
+
+
+money.decide = function (m, amount, penalty) {
+const out = { decided: true, meeting: amount, adjust: m.adjust.slice(), spend: m.spend.slice() };
+if (penalty > 0) out.adjust.push({ key: 'penalty', label: Dopa.config.money.lineLabels.penalty, value: -round(penalty) });
+return out;
+};
+
+
+
+money.view = function (m, feed) {
+let lastDelta = null;
+for (let i = feed.length - 1; i >= 0; i -= 1) {
+if (feed[i].delta !== null && feed[i].delta !== undefined) {
+lastDelta = feed[i].delta;
+break;
+}
+}
+const lines = [];
+if (m.decided) {
+lines.push({ key: 'meeting', label: Dopa.config.money.lineLabels.meeting, value: round(m.meeting) });
+for (const x of m.adjust) lines.push({ key: x.key, label: x.label, value: round(x.value) });
+for (const x of m.spend) lines.push({ key: x.key, label: x.label, value: -round(x.value) });
+}
+return {
+decided: !!m.decided,
+total: money.total(m),
+spent: money.spent(m),
+left: money.left(m),
+lastDelta,
+lines,
+};
+};
+
+Dopa.money = money;
+})(typeof globalThis !== 'undefined' ? globalThis : this);
+//# sourceURL=src/engine/money.js
+</script>
+<script>
+/* ---- src/engine/uta.js ---- */
+'use strict';
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+(function (global) {
+const Dopa = (global.Dopa = global.Dopa || {});
+
+const uta = {};
+
+
+const PASS_THROUGH = ['plan', 'sponsor', 'offer', 'stage', 'announce', 'order', 'show'];
+
+function modeOf() {
+
+return Dopa.util.find(Dopa.config.modes, 'normal') || Dopa.config.modes[0];
+}
+
+function emptyCounts() {
+return { steps: { month: 0, week: 0, day: 0 }, opened: 0, spins: { budget: 0, offer: 0, search: 0 }, show: 0, performs: 0 };
+}
+
+
+function startYear(state) {
+state.phase = 'year';
+state.day = 0;
+state.done = [];
+state.event = null;
+state.meeting = null;
+state.money = Dopa.money.empty();
+state.feed = [];
+state.counts = emptyCounts();
+}
+
+
+uta.create = function (options) {
+const opts = options || {};
+const config = Dopa.config;
+const seed = Dopa.rng.toSeed(opts.seed === undefined ? 1 : opts.seed);
+const rng = Dopa.rng.create(seed);
+const roster = Dopa.singers.createRoster(rng);
+const state = {
+v: 1,
+game: 'uta',
+seed,
+rng: rng.save(),
+mode: modeOf().key,
+year: 1,
+target: config.producer.targetStart,
+missStreak: 0,
+singers: roster.singers,
+relations: roster.relations,
+nextSingerId: roster.nextId,
+budgetPenalty: 0,
+lastYear: null,
+};
+startYear(state);
+return state;
+};
+
+uta.actions = function (state) {
+const p = state.phase;
+if (p === 'year') return [{ type: 'advance' }];
+if (p === 'budget') return state.meeting && state.meeting.spun ? [{ type: 'proceed' }] : [{ type: 'spinBudget' }];
+if (PASS_THROUGH.includes(p)) return [{ type: 'proceed' }];
+if (p === 'result') return [{ type: 'nextYear' }];
+return [];
+};
+
+function reject(state, reason) {
+return { state, events: [{ type: 'rejected', reason }] };
+}
+
+
+function openEvent(state, events, key, random, detail) {
+state.phase = key;
+state.event = { key, day: state.day, random: !!random };
+state.counts.opened += 1;
+if (key === 'budget') state.meeting = { spun: false, amount: null, jackpot: false };
+events.push({ type: 'eventOpened', key, day: state.day, random: !!random, detail: detail === undefined ? null : detail });
+if (key === 'show') {
+state.counts.show = 1;
+
+events.push({ type: 'showStarted', slots: [], extras: [] });
+}
+}
+
+
+
+function closeEvent(state, events, opts) {
+const key = state.event.key;
+if (!state.event.random && !state.done.includes(key)) state.done.push(key);
+state.event = null;
+const delta = opts.delta === undefined || opts.delta === null ? null : opts.delta;
+const item = Dopa.calendar.feedItem(state.day, opts.kind || 'event', opts.summary, delta);
+state.feed.push(item);
+const next = key === 'show' ? 'result' : 'year';
+state.phase = next;
+events.push({ type: 'eventClosed', key, next, summary: opts.summary, delta: delta === null ? 0 : delta });
+events.push({ type: 'fed', items: [Object.assign({}, item)] });
+}
+
+
+
+function rollRandom( ) {
+return null;
+}
+
+function doAdvance(state, events) {
+const cal = Dopa.calendar;
+const rng = Dopa.rng.create(state.rng);
+const from = state.day;
+const step = cal.stepTarget(from);
+const items = [];
+const momentum = [];
+let opened = null;
+while (state.day < step.target) {
+state.day += 1;
+const day = state.day;
+
+const note = cal.dailyNoteOn(day);
+if (note) items.push(cal.feedItem(day, 'event', note));
+
+const key = cal.eventOn(day);
+if (key && !state.done.includes(key)) {
+opened = { key, random: false, detail: null };
+break;
+}
+
+const random = rollRandom(state, rng, day);
+if (random) {
+opened = { key: random.key, random: true, detail: random.detail };
+break;
+}
+
+const amb = cal.rollAmbient(rng, state.singers, day);
+if (amb.item) items.push(amb.item);
+if (amb.momentum) momentum.push(amb.momentum);
+}
+state.rng = rng.save();
+state.counts.steps[step.period] += 1;
+for (const item of items) state.feed.push(item);
+events.push({ type: 'advanced', from, to: state.day, period: step.period });
+for (const m of momentum) events.push(Object.assign({ type: 'momentum' }, m));
+if (items.length) events.push({ type: 'fed', items: items.map((x) => Object.assign({}, x)) });
+if (opened) openEvent(state, events, opened.key, opened.random, opened.detail);
+}
+
+function doSpinBudget(state, events) {
+const rng = Dopa.rng.create(state.rng);
+const res = Dopa.money.spinBudget(rng, state.lastYear);
+state.rng = rng.save();
+state.meeting = { spun: true, amount: res.amount, jackpot: res.jackpot };
+state.counts.spins.budget += 1;
+events.push({ type: 'budgetSpun', amount: res.amount, jackpot: res.jackpot });
+}
+
+function closeBudget(state, events) {
+const m = Dopa.money;
+const amount = state.meeting.amount;
+const penalty = m.round(state.budgetPenalty || 0);
+state.money = m.decide(state.money, amount, penalty);
+state.budgetPenalty = 0;
+state.meeting = null;
+const texts = Dopa.config.feedTexts;
+const summary = Dopa.calendar.fill(penalty > 0 ? texts.budgetDecidedPenalty : texts.budgetDecided, { amount, penalty });
+closeEvent(state, events, { kind: 'money', summary, delta: m.round(amount - penalty) });
+}
+
+function doNextYear(state, events) {
+state.year += 1;
+
+state.lastYear = state.judged ? { avgRating: state.judged.avgRating, rivalDiff: state.judged.rivalDiff, rank: state.judged.rank } : null;
+delete state.judged;
+startYear(state);
+
+events.push({ type: 'yearStarted', year: state.year, target: state.target, budgetPenalty: state.budgetPenalty, farewell: [] });
+}
+
+uta.apply = function (input, action) {
+const type = action && action.type;
+if (!input || typeof input !== 'object') return reject(input, 'state がない');
+const allowed = uta.actions(input).some((a) => a.type === type);
+if (!allowed) return reject(input, 'いまは出せない操作: ' + type);
+
+const state = Dopa.util.clone(input);
+const events = [];
+
+if (type === 'advance') {
+doAdvance(state, events);
+} else if (type === 'spinBudget') {
+doSpinBudget(state, events);
+} else if (type === 'proceed') {
+if (state.phase === 'budget') closeBudget(state, events);
+else closeEvent(state, events, { kind: 'event', summary: Dopa.config.feedTexts.closed[state.phase] });
+} else if (type === 'nextYear') {
+doNextYear(state, events);
+} else {
+return reject(input, '知らない操作: ' + type);
+}
+return { state, events };
+};
+
+
+
+
+
+function labelOf(list, key) {
+const item = Dopa.util.find(list, key);
+return item ? item.label : '';
+}
+
+
+function nextEvent(state) {
+if (state.phase === 'result') return null;
+const cal = Dopa.calendar;
+const openKey = state.event ? state.event.key : null;
+for (const e of cal.eventDays()) {
+if (state.done.includes(e.key) || e.key === openKey || e.day < state.day) continue;
+return { key: e.key, label: e.label, day: e.day, dateLabel: cal.dateLabel(e.day) };
+}
+return null;
+}
+
+function budgetMeetingView(state) {
+if (state.phase !== 'budget' || !state.meeting) return null;
+const odds = Dopa.money.oddsFor(state.lastYear);
+return {
+spun: !!state.meeting.spun,
+amount: state.meeting.amount,
+jackpot: !!state.meeting.jackpot,
+lastYear: state.lastYear ? Object.assign({}, state.lastYear) : null,
+odds: { key: odds.key, label: odds.label },
+};
+}
+
+uta.view = function (state) {
+const config = Dopa.config;
+const cal = Dopa.calendar;
+const mode = modeOf();
+const last = cal.lastDay();
+const t = cal.dateOf(state.day);
+const periodKey = cal.periodOf(Math.min(state.day + 1, last));
+
+
+const index = {};
+state.singers.forEach((s, i) => {
+index[s.id] = i;
+});
+const byPopularity = state.singers.slice().sort((a, b) => b.popularity - a.popularity || index[a.id] - index[b.id]);
+const hot = state.singers
+.slice()
+.sort((a, b) => b.buzz - a.buzz || index[a.id] - index[b.id])
+.slice(0, config.yearView.hotCount)
+.map((s) => s.id);
+
+return {
+phase: state.phase,
+version: config.version,
+mode: mode.key,
+modeLabel: mode.label,
+year: state.year,
+target: state.target,
+missStreak: state.missStreak,
+teams: config.teams.map((x) => ({ key: x.key, label: x.label })),
+generations: config.generations.map((x) => ({ key: x.key, label: x.label })),
+singers: byPopularity.map((s) => Dopa.singers.view(s, state.relations, { cast: false, team: null, farewellHint: false })),
+
+date: { day: state.day, month: t.month, dayOfMonth: t.dayOfMonth, label: cal.dateLabel(state.day), weekLabel: cal.weekLabel(state.day) },
+period: { key: periodKey, label: labelOf(config.periods, periodKey) },
+daysLeft: last - state.day,
+months: cal.monthsStrip(state.day),
+next: nextEvent(state),
+hot,
+feed: cal.feedView(state.feed),
+budget: Dopa.money.view(state.money, state.feed),
+
+budgetMeeting: budgetMeetingView(state),
+
+plan: null,
+sponsor: null,
+news: null,
+offer: null,
+stage: null,
+guest: null,
+cut: null,
+announce: null,
+trouble: null,
+order: null,
+show: null,
+result: null,
+ending: null,
+};
+};
+
+
+
+
+
+
+uta.yearSeconds = function (state) {
+const t = Dopa.config.timing;
+const c = state.counts;
+let sec = c.steps.month * t.month + c.steps.week * t.week + c.steps.day * t.day;
+sec += c.opened * t.eventFlash;
+sec += c.spins.budget * t.budgetSpin + c.spins.offer * t.offerSpin + c.spins.search * t.searchSpin;
+if (c.show) sec += t.showOpen + t.result;
+sec += c.performs * t.perform;
+return sec;
+};
+
+Dopa.uta = uta;
+})(typeof globalThis !== 'undefined' ? globalThis : this);
+//# sourceURL=src/engine/uta.js
 </script>
 <script>
 /* ---- src/engine/engine.js ---- */

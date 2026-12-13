@@ -1,0 +1,169 @@
+'use strict';
+// 暦と年の進行の裏側（企画書2節「時間の進み方」「1年の流れ」、docs/api.md 3節「暦」・4.2節・4.3節、D-014・D-017。T-103）。Dopa.calendar。
+// day は、その年の 4月1日を 0 とする通し番号（12月31日は 274）。日付は config.calendar に { month, day } で置き、通し番号はここで数える。
+// 純粋な関数：DOM、localStorage、Date.now()、Math.random() に触らない。乱数は呼んだ側の Dopa.rng を使う。
+// 数値と文はすべて config（calendar・events・periods・ambient・momentumKinds・singer.statRange）から読む。
+//
+// 何も起きなかった日の抽選（rollAmbient）で乱数を引く順（変えると、同じシードの年の進行が全部変わる。docs/api.md 1節）：
+//   (1) その日に何か流れるか（chance(ambient.prob)） (2) 流れるなら、どれか（weighted：momentumKinds の weight と ambient.worldWeight）
+//   (3) 勢い・人気の上下なら、歌手（pick）→ 動く幅（between） ／ 他局・世の中の動きなら、文（pick）
+
+(function (global) {
+  const Dopa = (global.Dopa = global.Dopa || {});
+
+  const calendar = {};
+
+  function cal() {
+    return Dopa.config.calendar;
+  }
+
+  // ひな形の {name} などを埋める
+  calendar.fill = function (template, vars) {
+    return String(template).replace(/\{(\w+)\}/g, (all, key) => (vars && vars[key] !== undefined ? String(vars[key]) : all));
+  };
+
+  // 各月の 1日の通し番号（config.calendar.months の並び）
+  calendar.monthStarts = function () {
+    const out = [];
+    let at = 0;
+    for (const m of cal().months) {
+      out.push(at);
+      at += m.days;
+    }
+    return out;
+  };
+
+  // 12月31日（本番の日）の通し番号
+  calendar.lastDay = function () {
+    return cal().months.reduce((a, m) => a + m.days, 0) - 1;
+  };
+
+  // { month, day } → 通し番号（その月がなければ -1）
+  calendar.dayIndex = function (date) {
+    const months = cal().months;
+    const starts = calendar.monthStarts();
+    for (let i = 0; i < months.length; i += 1) if (months[i].month === date.month) return starts[i] + date.day - 1;
+    return -1;
+  };
+
+  // 通し番号 → { month, dayOfMonth, monthIndex }
+  calendar.dateOf = function (day) {
+    const months = cal().months;
+    const starts = calendar.monthStarts();
+    let i = months.length - 1;
+    while (i > 0 && starts[i] > day) i -= 1;
+    return { month: months[i].month, dayOfMonth: day - starts[i] + 1, monthIndex: i };
+  };
+
+  // 「7月20日」の形
+  calendar.dateLabel = function (day) {
+    const t = calendar.dateOf(day);
+    return calendar.fill(cal().labels.date, { m: t.month, d: t.dayOfMonth });
+  };
+
+  // 「11月 第4週」の形
+  calendar.weekLabel = function (day) {
+    const t = calendar.dateOf(day);
+    return calendar.fill(cal().labels.week, { m: t.month, w: Math.ceil(t.dayOfMonth / cal().weekDays) });
+  };
+
+  // 予定のイベントの日（config.events の並び＝日付の順）：[{ key, label, day }]
+  calendar.eventDays = function () {
+    return Dopa.config.events.map((e) => ({ key: e.key, label: e.label, day: calendar.dayIndex(cal().eventDates[e.key]) }));
+  };
+
+  // その日の予定のイベントのキー（なければ null）
+  calendar.eventOn = function (day) {
+    for (const e of calendar.eventDays()) if (e.day === day) return e.key;
+    return null;
+  };
+
+  // その日の日ごとの予定の履歴の文（なければ null）
+  calendar.dailyNoteOn = function (day) {
+    for (const n of cal().dailyNotes) if (calendar.dayIndex(n) === day) return n.text;
+    return null;
+  };
+
+  // その日を進める進み方（D-014）：出場歌手の発表の日まで month、その翌日から 12月24日まで week、12月25日から day
+  calendar.periodOf = function (day) {
+    const starts = cal().periodStarts;
+    if (day < calendar.dayIndex(starts.week)) return 'month';
+    if (day < calendar.dayIndex(starts.day)) return 'week';
+    return 'day';
+  };
+
+  // day から1歩進めたときの行き先（docs/api.md 4.2節）。歩みの進み方は、次の日（day + 1）の進み方。
+  //   month：その月の終わりまで（出場歌手の発表の日を越えない） week：7日（日ごとが始まる前の日＝12月24日を越えない） day：1日
+  // 途中でイベントが開いたら、そこで止まる（止めるのは呼んだ側）
+  calendar.stepTarget = function (day) {
+    const last = calendar.lastDay();
+    const next = day + 1;
+    const period = calendar.periodOf(next);
+    let target = next;
+    if (period === 'month') {
+      const t = calendar.dateOf(next);
+      const end = calendar.monthStarts()[t.monthIndex] + cal().months[t.monthIndex].days - 1;
+      target = Math.min(end, calendar.dayIndex(cal().eventDates.announce));
+    } else if (period === 'week') {
+      target = Math.min(day + cal().weekDays, calendar.dayIndex(cal().periodStarts.day) - 1);
+    }
+    return { period, target: Math.min(Math.max(target, next), last) };
+  };
+
+  // 月の帯（docs/api.md 7節 months）：[{ month, label, state }]。state は 'done'・'now'・'later'
+  calendar.monthsStrip = function (day) {
+    const now = calendar.dateOf(day).monthIndex;
+    return cal().months.map((m, i) => ({ month: m.month, label: m.label, state: i < now ? 'done' : i === now ? 'now' : 'later' }));
+  };
+
+  // 履歴の1行（docs/api.md 6節 feedItem）
+  calendar.feedItem = function (day, kind, text, delta) {
+    return { day, dateLabel: calendar.dateLabel(day), kind, text, delta: delta === undefined || delta === null ? null : delta };
+  };
+
+  // 履歴（古い順に state に持つ）→ view の形（新しい順。各月の行のかたまりの上に月の見出し（kind 'month'）を入れる）。
+  // 月の見出しは state に持たず、ここで作る（行のない月には見出しも出さない）
+  calendar.feedView = function (feed) {
+    const out = [];
+    let lastMonth = null;
+    for (let i = feed.length - 1; i >= 0; i -= 1) {
+      const item = feed[i];
+      const t = calendar.dateOf(item.day);
+      if (t.monthIndex !== lastMonth) {
+        const m = cal().months[t.monthIndex];
+        const first = calendar.monthStarts()[t.monthIndex];
+        out.push({ day: first, dateLabel: m.label, kind: 'month', text: m.label, delta: null });
+        lastMonth = t.monthIndex;
+      }
+      out.push(Object.assign({}, item));
+    }
+    return out;
+  };
+
+  // 何も起きなかった日の抽選（docs/api.md 4.2節の (4)）。勢い・人気の上下（歌手の数値を動かす。D-017）か、他局・世の中の動き（数値は動かさない）。
+  // singers は state の歌手の配列（ここで数値を書き換えるので、呼んだ側は複製した state を渡す）。
+  // 戻り：{ item: feedItem | null, momentum: { singerId, kind, field, before, after } | null }
+  calendar.rollAmbient = function (rng, singers, day) {
+    const config = Dopa.config;
+    const amb = config.ambient;
+    if (!rng.chance(amb.prob)) return { item: null, momentum: null };
+    const choices = config.momentumKinds.map((k) => ({ key: k.key, weight: k.weight, kind: k })).concat([{ key: 'world', weight: amb.worldWeight, kind: null }]);
+    const picked = rng.weighted(choices, (c) => c.weight);
+    if (!picked.kind || !singers.length) {
+      return { item: calendar.feedItem(day, 'world', rng.pick(amb.world)), momentum: null };
+    }
+    const k = picked.kind;
+    const s = rng.pick(singers);
+    const range = config.singer.statRange[k.field];
+    const before = s[k.field];
+    const after = Dopa.util.clamp(before + rng.between(k.delta[0], k.delta[1]), range[0], range[1]);
+    s[k.field] = after;
+    const text = calendar.fill(k.text, { name: s.name, field: amb.fieldLabels[k.field], before, after });
+    return {
+      item: calendar.feedItem(day, 'singer', text),
+      momentum: { singerId: s.id, kind: k.key, field: k.field, before, after },
+    };
+  };
+
+  Dopa.calendar = calendar;
+})(typeof globalThis !== 'undefined' ? globalThis : this);

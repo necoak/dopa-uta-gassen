@@ -316,14 +316,36 @@
     { key: 'scandal', label: '不祥事' },
   ];
 
-  // 勢い・人気の上下（企画書2節「勝手に起きるもの」の最後の行、D-017。履歴だけ）。
-  // 上下の向きと大きさ・確率は T-103 で足す（docs/api.md 3節：M1 で増減してよい）
+  // 勢い・人気の上下（企画書2節「勝手に起きるもの」の最後の行、D-017。履歴だけ）。docs/api.md 3節：M1 で増減してよい。
+  // T-103 で足した値：field は動かす数値（buzz＝話題性（勢い）、popularity＝人気）、delta は動く幅（両端を含む。負は下がる）、
+  // weight はどれが起きるかの重み（ambient.worldWeight と並べて引く）、text は履歴の文のひな形
+  // （{name} 歌手の名前、{field} 数値の名前（ambient.fieldLabels）、{before}・{after} 動く前と後）。
+  // 動いたあとは config.singer.statRange の中に収める。数値はすべて仮（見本の AMBIENT の +6・+4・−5・+3 を幅にした。M1 で決める）
   const momentumKinds = [
-    { key: 'hit', label: '新曲のヒット' },
-    { key: 'drama', label: 'ドラマの主題歌' },
-    { key: 'slump', label: 'ツアーの不調' },
-    { key: 'duet', label: '共演で話題' },
+    { key: 'hit', label: '新曲のヒット', field: 'buzz', delta: [4, 8], weight: 1, text: '{name} の新曲がネットで話題（{field} {before}→{after}）' },
+    { key: 'drama', label: 'ドラマの主題歌', field: 'popularity', delta: [2, 5], weight: 1, text: '{name} がドラマの主題歌に決まった（{field} {before}→{after}）' },
+    { key: 'slump', label: 'ツアーの不調', field: 'buzz', delta: [-7, -3], weight: 1, text: '{name} のツアーの客入りが今ひとつ（{field} {before}→{after}）' },
+    { key: 'duet', label: '共演で話題', field: 'buzz', delta: [2, 4], weight: 1, text: '{name} が音楽番組の共演で話題（{field} {before}→{after}）' },
   ];
+
+  // 年の進行の裏側で、何も起きなかった日に流れるもの（企画書2節「時間の進み方」の履歴の例、docs/api.md 4.2節の (4)。T-103）。
+  // 1日ごとに prob の確率で1つ流れ、そのとき 勢い・人気の上下（momentumKinds の weight）か、他局・世の中の動き（worldWeight）を重みで引く。
+  // 他局・世の中の動きは数値を動かさない（docs/api.md 4.3節。暫定）。文は架空（企画書10節）。数値は仮（見本の 16%・6つのうち2つが世の中。M1 で決める）
+  const ambient = {
+    prob: 0.16,
+    worldWeight: 2,
+    fieldLabels: { buzz: '勢い', popularity: '人気' },
+    world: [
+      '他局が年末特番の出演者を少しずつ発表',
+      '他局が年越し番組の目玉を予告',
+      '他局の年末特番の宣伝が増えてきた',
+      '街では昭和歌謡が静かなブーム',
+      '夏フェスで2010年代の曲が大合唱',
+      '短い動画で90年代の曲がはやっている',
+      '若い世代のテレビ離れが話題に',
+      '局の上半期の決算は「まずまず」',
+    ],
+  };
 
   // 履歴の種類（企画書2節：履歴は新しい順に流し、月の見出しを付ける。docs/api.md 6節の feedItem.kind）
   const feedKinds = [
@@ -379,6 +401,64 @@
       { month: 12, day: 30, text: 'ゲネプロ。本番と同じ流れで最後の確認' },
       { month: 12, day: 31, text: '大晦日。会場に観客が入り始める' },
     ],
+    // 日付の見せ方（docs/api.md 7節の date.label「7月20日」、date.weekLabel「11月 第4週」）。{m} 月、{d} 日、{w} その月の第何週（日を7で割って切り上げ）
+    labels: {
+      date: '{m}月{d}日',
+      week: '{m}月 第{w}週',
+    },
+    weekDays: 7, // 1週の日数（週ごとの1歩の日数と、第何週の数え方。docs/api.md 4.2節「week なら7日」）
+  };
+
+  // =========================================================================
+  // 予算会議（企画書2節「1年の流れ」：スロットで今年の予算が決まる。去年の結果がよいほど当たりやすい。5節「スロットの役」。T-103）。
+  // amounts の中から、当たりやすさ（odds）の重みで1つ引く。jackpotFrom 以上が大当たりの役。
+  // 当たりやすさは去年の最終評価（S〜D）で決め、1年目（去年なし）は firstYear。
+  // 数値はすべて仮（見本の 6〜10億円・10億円で大当たり。重みは M1 で決める）
+  // =========================================================================
+  const budgetMeeting = {
+    amounts: [6, 7, 8, 9, 10], // 億円
+    jackpotFrom: 10, // これ以上なら大当たり（見本：10億円で「大当たり！」）
+    odds: [
+      { key: 'low', label: '当たりにくい', weights: [3, 3, 2, 1, 0.5] }, // 仮（M1 で決める）
+      { key: 'even', label: 'ふつう', weights: [1, 1, 1, 1, 1] }, // 仮（見本は 6〜10 が同じ確率）
+      { key: 'high', label: '当たりやすい', weights: [0.5, 1, 2, 3, 3] }, // 仮（M1 で決める）
+    ],
+    firstYear: 'even', // 1年目（去年の結果がない）
+    byRank: { S: 'high', A: 'high', B: 'even', C: 'low', D: 'low' }, // 去年の最終評価 → 当たりやすさ。仮（M1 で決める）
+  };
+
+  // =========================================================================
+  // お金の見せ方と内訳（docs/api.md 4.4節・7節の budget。T-103）。お金は億円の数。lines の key と見出し
+  // =========================================================================
+  const money = {
+    decimals: 1, // 0.1億円 刻みで丸める（見本の「8.0億」）
+    lineLabels: {
+      meeting: '予算会議',
+      penalty: '前の年の差し引き', // スポンサーの条件を落とした分と前借りの分（D-019。翌年の予算会議の額から引く。T-109）
+    },
+  };
+
+  // =========================================================================
+  // 履歴の文のひな形（docs/api.md 6節 eventClosed.summary・feedItem.text。T-103）。{amount}・{penalty} は億円の数。
+  // closed は、中身をまだ作っていないイベントの仮の素通り（T-103）で閉じたときの文。各タスクで中身を入れたら、そのタスクの文に替える
+  // =========================================================================
+  const feedTexts = {
+    budgetDecided: '今年の予算 {amount}億円が下りた',
+    budgetDecidedPenalty: '今年の予算 {amount}億円が下りた（前の年の差し引き {penalty}億円）',
+    closed: {
+      plan: '企画会議を終えた',
+      sponsor: 'スポンサー営業を終えた',
+      offer: '歌手の打診を終えた',
+      stage: '演出の発注を終えた',
+      announce: '出場歌手を発表した',
+      order: '曲順を発表した',
+      show: '本番が終わった',
+    },
+  };
+
+  // 年の進行の画面に出す数（docs/api.md 7節）
+  const yearView = {
+    hotCount: 3, // hot：勢いのある歌手の人数（見本は3人）
   };
 
   // =========================================================================
@@ -553,8 +633,13 @@
     randomEvents,
     newsKinds,
     momentumKinds,
+    ambient,
     feedKinds,
     calendar,
+    budgetMeeting,
+    money,
+    feedTexts,
+    yearView,
     trouble,
     offer,
     cut,
