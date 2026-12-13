@@ -2,6 +2,8 @@
 
 持ち主：PM（変えるときは PM の承認が要る。`CLAUDE.md`）。
 
+更新：2026-12-13（回63。T-120 の実装（125109d）に合わせて書き足した。PM。5節の「おまかせの選び方（D-034。T-120 から）」の世代の分がねらう世代を、dev-engine が変えた暫定の式（**見込みでも届かない世代**）に直し、「少なくとも1組」を「見込みで届かない世代があるときに1組」と読むことを書いた（**D-036**＝PO の仮の判断。読み方の扱いは 10節の段落）。2節の `Dopa.casting` に T-120 の部品 `lacking`・`outlookCoverage`・`outlookLacking`・`shortfallCut`・`generationPick` を足した（`autoPick` は T-105 のまま）。3.1節の `offer.auto` の説明を直した）
+
 更新：2026-12-13（D-033〜D-035 のあと。PM。**5節のおまかせ（`autoOffer`）の選び方の約束の意味を変えた**（D-034＝ユーザーの決定：おまかせは世代も少し見る。「届く世代は見ない」を「押したときに届いていない世代があれば、少なくとも1組はその世代のための歌手を入れる」にした。`balanced` と同じにしない決まりは残る。理由と扱いは 10節の段落）。3.1節の `offer` の行に `auto` を足し、9.5節の `tools/sim.mjs` の参考の表の不祥事の行に「目安 2〜3割」（D-033）を足した。実装は T-120（このあとの検証の qa が、ここと実装を突き合わせる。T-120 のコミットに入れる））
 
 更新：2026-12-13（回57。T-119：M1 の実装（T-104〜T-113）に追いついていなかった約束を書き足した。宿題 H-009 の (1)〜(6)(8)(9)、H-010 の (1)、H-011 の (1)、H-012 の (2)(3)、H-013 の (2)、H-014 の (1)、H-015 の (1)、H-017 の (2)、H-018・H-019 の api.md に関わる分。2節に部品の名前空間 `Dopa.casting`・`Dopa.trouble`・`Dopa.result`・`Dopa.growth` と部品の細部、3節の下に「若い世代」の仮の読み方、3.1節に T-104〜T-112 の config のキー、3.2節（新）に state の内部、4節〜9.5節にそれぞれの細部（「T-119 で足した」と印を付けた段落と行）。どれも足しただけで、消した約束・意味を変えた約束はない。T-113 で動かした値は config の値で、この文書は値を書かない（「値は config を見る」））
@@ -58,7 +60,7 @@
 | `Dopa.calendar` | `calendar.js`（T-103） | 暦（通し番号の day と `{ month, day }` の行き来 `dayIndex`・`dateOf`、日付の文 `dateLabel`・`weekLabel`）、進み方 `periodOf`、1歩の行き先 `stepTarget`、予定のイベントの日 `eventOn`、月の帯、履歴の行と view の形 `feedItem`・`feedView`、何も起きなかった日の抽選 `rollAmbient` | dev-engine | 残る |
 | `Dopa.money` | `money.js`（T-103） | 予算の合計・使ったお金・残りの計算（4.4節の式）、予算会議のスロット `spinBudget` と当たりやすさ `oddsFor`、7節の `budget` の形にする `view` | dev-engine | 残る |
 | `Dopa.show` | `show.js`（T-108。`order.json` では `trouble.js` の後、`result.js` の前） | 曲順・本番・視聴率・他局・審査。T-117 で、年ごとの他局の強さ `rivalYear`、他局の数字 `rivalAt` の2つ目の引数、世代ごとの届き方 `coverage`、世代の取りこぼしの係数 `shortfallFactor` を足した（下の「`Dopa.show` の視聴率と他局の部品」）。T-108 の分の細部（config、state の内部、`performed` の数え方など）は T-119 で書き足す（宿題 H-013 の (2)）→ T-119 で書き足した（下の「M1 の部品の細部」の `Dopa.show`、3.1節の `show`、3.2節の `order`・`show`、5節・6節の T-119 の段落） | dev-engine | 残る |
-| `Dopa.casting` | `casting.js`（T-105。`order.json` では `money.js` の後、`trouble.js` の前） | 歌手の打診（断られる確率の目安 `refusal`、保留 `holdChance`、返事 `answerOf`、おまかせの選び方 `autoPick`、頼める歌手 `available`）と、出場歌手の発表（最初の組み分け `splitTeams`、話題性の動き `announceBuzz`、注目度 `attention`、組ごとの歌手 `teams`、他局の反応 `rivalReaction`、見込み `outlook`）。T-119 で足した（宿題 H-010 の (1)） | dev-engine | 残る |
+| `Dopa.casting` | `casting.js`（T-105。`order.json` では `money.js` の後、`trouble.js` の前） | 歌手の打診（断られる確率の目安 `refusal`、保留 `holdChance`、返事 `answerOf`、おまかせの選び方 `autoPick`、頼める歌手 `available`。T-120 で、おまかせの世代の分の部品 `lacking`・`outlookCoverage`・`outlookLacking`・`shortfallCut`・`generationPick` を足した＝下の「`Dopa.casting` のおまかせの部品」）と、出場歌手の発表（最初の組み分け `splitTeams`、話題性の動き `announceBuzz`、注目度 `attention`、組ごとの歌手 `teams`、他局の反応 `rivalReaction`、見込み `outlook`）。T-119 で足した（宿題 H-010 の (1)） | dev-engine | 残る |
 | `Dopa.trouble` | `trouble.js`（T-107。`casting.js` の後、`show.js` の前） | 勝手に起きるトラブル（起きやすさ `risk`、その日の確率 `dayChance`、起きうる期間 `inPeriod`、抽選 `rollLight`・`rollHeavy`）と降板の手当て（代役の候補 `candidates`、手当て `resolve`、曲順から外す・替える `dropFromOrder`）。T-119 で足した（宿題 H-012 の (2)） | dev-engine | 残る |
 | `Dopa.result` | `result.js`（T-109。`show.js` の後、`growth.js` の前） | 結果の判定（`judge`。最終評価 `rankOf`、次の年の目標 `nextTarget`、スポンサーの条件 `conditionMet`・`sponsorChecks`、翌年の予算の減り `budgetPenalty`、世代の平均視聴率 `genRating`）、年ごとの記録 `historyRow`、`yearJudged` の中身 `event`、7節の `result`・`ending` の形 `view`・`endingView`、終わりの結果カードの数 `summary`。T-119 で足した（宿題 H-014 の (1)） | dev-engine | 残る |
 | `Dopa.growth` | `growth.js`（T-110。`result.js` の後、`uta.js` の前） | 年をまたぐ育ち（`nextYear`：出場回数・数値の動き・引退・相性の入れかわり・デビュー・相性を足す・次の年のほのめかし）、数値の目安 `anchorOf`、引退のほのめかしの確率 `hintChance`。T-119 で足した（宿題 H-015 の (1)） | dev-engine | 残る |
@@ -102,6 +104,32 @@ Dopa.show.shortfallFactor(state) -> 数（floor 〜 1）
 ```
 
 - 係数がかかるもの・かからないものは 7節の注（「世代の取りこぼしの係数がかかる数」）
+
+**`Dopa.casting` のおまかせの部品（T-120。D-034・D-036。2026-12-13 回63 に PM が足した）**
+
+エンジンの中の部品（UI は呼ばない）。おまかせ（`autoOffer`。`uta.js` の `doAutoOffer`）がどう使うかは 5節の「おまかせの選び方（D-034。T-120 から）」。どれも乱数を引かず、state を書き換えない。`need` は `config.show.shortfall.need`、届き方は `Dopa.show.coverage(state)`（打診のあいだは曲順がないので、出場者＝承諾した歌手の reach の合計）。
+
+```js
+Dopa.casting.lacking(state) -> [g]
+//   いまの出場者で届いていない世代（generations の並びの番号の配列。小さい順）：coverage(state)[g] < need の g
+Dopa.casting.outlookCoverage(state) -> [数 × 7]
+//   見込みの届き方：coverage(state) に、頼める歌手（available）をふつうの決め方の並び（人気 ÷ ギャラの高い順、同じなら人気の高い順、顔ぶれの並び）で見ていき、
+//   相場どおりの額が残り（Dopa.money.left から、見込みで足した歌手の額を引いていく）に収まる歌手だけを、収まるあいだ、
+//   残りの枠 − 1 人（casting.need() − 出場者の数 − 1。いま選ぶ1人の分を除く）まで足したときの reach を足したもの。みな承諾したとして数える。
+//   収まらない歌手は飛ばして次を見る。足す人数は offer.auto.generationPicks によらない
+Dopa.casting.outlookLacking(state) -> [g]
+//   見込みでも届かない世代（世代の分がねらう世代）：outlookCoverage(state)[g] < need の g
+Dopa.casting.shortfallCut(state, singer) -> 数
+//   足りない量の減り：Σ_{g ∈ outlookLacking(state)} min(singer.reach[g], need − coverage(state)[g])
+//   （ねらう世代は見込みで決め、減りはいまの出場者の届き方から数える）
+Dopa.casting.generationPick(state) -> singer | null
+//   世代の分の決め方で次に打診する歌手：lacking(state) が空でないとき、相場どおりの額が残りに収まる頼める歌手のうち、
+//   shortfallCut がいちばん大きい歌手（同じならふつうの決め方の並び）。
+//   null のとき：lacking が空（いま全世代に届いている）、残りに収まる歌手がいない、outlookLacking が空（見込みで全世代に届く）、減りがどれも 0
+Dopa.casting.autoPick(state) -> singer | null
+//   ふつうの決め方（T-105 のまま。5節の T-105 の中身）：残りに収まる頼める歌手のうち人気 ÷ ギャラの高い順の先頭。
+//   収まる歌手がいなければ、相場どおりの額のいちばん安い歌手（同じなら人気の高い順、顔ぶれの並び。予算を超えてよい）。頼める歌手がいなければ null
+```
 
 **M1 の部品の細部（T-119。2026-12-13 に PM が足した。宿題 H-012 の (2)、H-013 の (2)、H-014 の (1)、H-015 の (1)）**
 
@@ -224,7 +252,7 @@ Dopa.engine.actions(state) -> [action] // いま出せる操作（UI はこれ�
 | `stage`（T-104。宿題 H-009 の (1)） | `{ options: [{ id, name, cost, effectText, effect: { target, genres, value } }] }` | 演出の発注。`effectText` は view の `stage.options[].effect`。`effect.target` は `all`（全体）・`genres`（`genres` のジャンルの歌手が歌う時間）・`ootori`（大トリの時間）、`value` は足す視聴率（%ポイント） |
 | `money.lineLabels` の T-104〜T-106 の行（宿題 H-009 の (1)、H-010 の (1)、H-011 の (1)） | `sponsor`・`host`・`stage`・`singer`・`boom`・`scandal`・`guest`・`guestPenalty`・`reuseSet`・`borrow`（`{name}` を埋める文） | 7節 `budget.lines` の見出し。`guestPenalty` は違約金の行の見出しで、行の key は `guest`（7節の T-119 の段落） |
 | `feedTexts` の T-104〜T-108 の文（宿題 H-009 の (1)、H-010 の (1)、H-011 の (1)、H-013 の (2)） | `plan`・`sponsor`・`sponsorNone`・`stage`・`stageNone`・`listSeparator`・`offer`・`announce`・`newsBoom`・`newsScandal`・`newsScandalFound`・`guestInvited`・`guestPassed`・`guestMissed`・`cut`・`order`・`show`・`winners: { shu, gin, draw }` | 履歴と `eventClosed.summary` の文のひな形。`listSeparator` は名前を並べる区切り。`guestMissed` は急な話が来たが残りが足りないときの履歴の行（画面は開かない）。`winners` は `show` の `{winner}` と view の `result.winnerLabel` の言い方。`closed` の `plan`・`sponsor`・`offer`・`announce` はそれぞれのタスクで消えた（いまは `stage` だけが残り、素通りのイベントがないので使われない） |
-| `offer`（T-105。宿題 H-010 の (1)） | `{ fees, answers, refusal: { buzz: { from, per, min, max }, fee: { low, standard, high }, relation: { like, dislike }, range, decimals }, hold, holdLimit, texts: { buzz, fee: { low, high }, relation, lastResort, pLabel, need } }` | 断られる確率 ＝ 勢いの分（（話題性 − from）× per を [min, max] に収める）＋ 提示の分（`fee`）＋ 相性の分（承諾した歌手の中の相性の相手1人ごとに `relation`）を足して `range` に収め、`decimals` で丸める。`hold` は保留の確率、`holdLimit` は1人の歌手が1年に保留にできる回数。`texts` は view の理由の文・`pLabel`・`blockers`。**T-120 から（D-034）**：`auto: { generationPicks }`（数。仮 1）。おまかせ1回の中で「世代の分」として選ぶ歌手の数（5節の T-120 の段落。キーの名前と形は dev-engine が変えてよい。変えたら報告に書き、PM がここを直す） |
+| `offer`（T-105。宿題 H-010 の (1)） | `{ fees, answers, refusal: { buzz: { from, per, min, max }, fee: { low, standard, high }, relation: { like, dislike }, range, decimals }, hold, holdLimit, texts: { buzz, fee: { low, high }, relation, lastResort, pLabel, need } }` | 断られる確率 ＝ 勢いの分（（話題性 − from）× per を [min, max] に収める）＋ 提示の分（`fee`）＋ 相性の分（承諾した歌手の中の相性の相手1人ごとに `relation`）を足して `range` に収め、`decimals` で丸める。`hold` は保留の確率、`holdLimit` は1人の歌手が1年に保留にできる回数。`texts` は view の理由の文・`pLabel`・`blockers`。**T-120 から（D-034）**：`auto: { generationPicks }`（数。仮 1）。おまかせ1回の中で、承諾した「世代の分」の歌手をこの人数まで入れる（見込みでも届かない世代があるときだけ。5節の T-120 の段落、D-036。0 にすると T-105 の選び方と同じ。キーの名前と形は dev-engine が変えてよい。変えたら報告に書き、PM がここを直す） |
 | `announce`・`outlooks`（T-105。宿題 H-010 の (1)） | `announce = { buzz: { all, rookie }, rivalReactions: [{ minBuzz, text }], outlook: { weights: { popularity, buzz }, levels: [{ key, min }] } }`、`outlooks = [{ key, label }]` | 発表で出場者の話題性に足す分（`all`、初出場は `rookie` も）、他局の反応の文（注目度が `minBuzz` 以上の上から最初の文）、発表の見込みの点の式（人気の平均 × `weights.popularity` ＋ 注目度 × `weights.buzz`。`levels` の上から最初に min 以上のもの）。`outlooks` は見込みのキーとラベル（発表と曲順の両方で使う） |
 | `news`・`guest`（T-106。宿題 H-011 の (1)） | `news = { boom: { prob, add }, scandal: { prob }, search: { prob }, headlines: { boom, scandal } }`、`guest = { prob, options: [{ id, name, what, cost, at, length, boost }], penalty, timeLabel }` | `prob` は1日に起きる確率（`search.prob` は代わりのスポンサーが見つかる確率）、`boom.add` は追加の協賛。`guest.options[].at` は本番で出る時刻（0時からの分）、`length` は出る長さ（分）、`boost` はその時間の視聴率の上乗せ。`penalty` はケチ進行でとりやめたときの違約金、`timeLabel` は view の `guest.atLabel` の形（`{h}:{mm}`） |
 | `cut` の中身（T-106。宿題 H-011 の (1)） | `{ kinds, reuseSet: { gain, ratingLoss }, singerOptions, loss: { host, stage: { all, genres, ootori }, guest, reuseSet, singer }, texts }` | ケチ進行。`reuseSet.gain` は浮くお金、`ratingLoss` は使い回しで下がる視聴率。`singerOptions` は「歌手を安い歌手に替える」を出す人数（ギャラの高い順）。`loss` は失うものの大きさ（点）の重み（5節の T-119 の段落）。`texts` は view の `cut.options[].label`・`loss` と `cut.done` の文 |
@@ -468,13 +496,17 @@ phase の名前と画面の id（`listScreens()`）は同じにする（タイ�
 - **おまかせ（`autoOffer`）の選び方の中身（T-105）**：頼める歌手のうち、相場どおりの額が残りに収まる歌手の中で、人気 ÷ ギャラの高い順（同じなら人気の高い順、顔ぶれの並び）。収まる歌手がいなければ、相場どおりの額のいちばん安い歌手（予算を超えてよい）。提示はいつも相場どおり。~~**届く世代は見ない**~~（T-105〜T-119 の形。宿題 H-018 の (2) でユーザーに確かめ、**D-034 で下の T-120 の形に変えた**。`balanced` と同じにしない決まりは残る）
 - **おまかせの選び方（D-034。T-120 から。2026-12-13 に PM が書いた。上の T-105 の中身の意味を変える）**：
     - **届いていない世代**：そのときの出場者（承諾した歌手）の届き方 `Dopa.show.coverage(state)[g]` が `show.shortfall.need` に満たない世代 g（世代の取りこぼしの係数と同じ物差し。3.1節の `show.shortfall`）
-    - **世代の分の1組**：`autoOffer` を押したときに届いていない世代が1つでもあれば、その `autoOffer` の中で、承諾した「世代の分」の歌手が `offer.auto.generationPicks`（仮 1）人になるまで、次に打診する歌手を「世代の分」の決め方で選ぶ。決め方（暫定）：相場どおりの額が残りに収まる頼める歌手のうち、**足りない量の減り** Σ_g min(`reach[g]`, `need` − 届き方_g)（g はそのときの届いていない世代）がいちばん大きい歌手（同じなら人気 ÷ ギャラの高い順、人気の高い順、顔ぶれの並び）。断られた・保留のときは、届いていない世代を数え直して次の歌手を同じ決め方で選ぶ。途中で届いていない世代がなくなったら、残りはふつうの決め方
+    - ~~**世代の分の1組**：`autoOffer` を押したときに届いていない世代が1つでもあれば、その `autoOffer` の中で、承諾した「世代の分」の歌手が `offer.auto.generationPicks`（仮 1）人になるまで、次に打診する歌手を「世代の分」の決め方で選ぶ。決め方（暫定）：相場どおりの額が残りに収まる頼める歌手のうち、**足りない量の減り** Σ_g min(`reach[g]`, `need` − 届き方_g)（g はそのときの届いていない世代）がいちばん大きい歌手（同じなら人気 ÷ ギャラの高い順、人気の高い順、顔ぶれの並び）。断られた・保留のときは、届いていない世代を数え直して次の歌手を同じ決め方で選ぶ。途中で届いていない世代がなくなったら、残りはふつうの決め方~~（回63 で下の3つに直した。T-120 の実装で dev-engine がねらう世代の式を変えた。いま届いていない世代をねらうと、あとの人気 ÷ ギャラの打診で届く世代に1組を使ってしまい、前のおまかせとほぼ同じ結果になるため）
+    - **見込みでも届かない世代（世代の分がねらう世代。T-120 で暫定の式を変えた。D-036）**：見込み＝いまの出場者に、ふつうの決め方で残りの枠 − 1 人（いま選ぶ1人の分を除く）を足したもの（みな承諾したとして。残りの予算に収まる歌手だけを、収まるあいだ足す。収まらない歌手は飛ばす）。その届き方が `need` に満たない世代 g をねらう。見込みで足す人数は残りの枠 − 1 で、`generationPicks` によらない（2節の `Dopa.casting.outlookCoverage`・`outlookLacking`）
+    - **世代の分の1組**：`autoOffer` の中で、承諾した「世代の分」の歌手が `offer.auto.generationPicks`（仮 1）人になるまでは、打診のたびに「世代の分」の決め方を試す。決め方（暫定）：いまの出場者で届いていない世代があるとき、相場どおりの額が残りに収まる頼める歌手のうち、**足りない量の減り** Σ_g min(`reach[g]`, `need` − 届き方_g)（g は見込みでも届かない世代、届き方は**いまの出場者の**届き方）がいちばん大きい歌手（同じなら人気 ÷ ギャラの高い順、人気の高い順、顔ぶれの並び）（2節の `shortfallCut`・`generationPick`）。断られた・保留のときは、次の打診でそのときの出場者・予算・頼める歌手から数え直して、また試す
+    - **使えないとき**：いまの出場者で全世代に届いている、見込みで全世代に届く、残りに収まる歌手がいない、減りがどれも 0、のどれかなら、その打診はふつうの決め方で選び、**世代の分に数えない**（承諾しても数えない。承諾が `generationPicks` 人になるまでは、次の打診でまた試す）。承諾した世代の分が `generationPicks` 人になったら、残りはふつうの決め方
+    - **「少なくとも1組」の読み方（D-036）**：見込みで届かない世代があるときに1組。いま届いていない世代があっても、おまかせのままで（見込みで）届くなら、世代の分を使わない
     - **ふつうの決め方**：それ以外の打診は、上の T-105 の中身のまま（人気 ÷ ギャラ。収まる歌手がいなければ、いちばん安い歌手）。押したときに届いていない世代がなければ、T-105 の形と同じ選び方になる
-    - 収まる歌手がいないとき（予算が足りない）は、「世代の分」でもいちばん安い歌手（予算を超えてよい。T-105 と同じ）。打診の手当て（頼める歌手 ＝ 残りの枠）・保留の上限・提示はいつも相場どおり、は変えない
+    - 収まる歌手がいないとき（予算が足りない）は、ふつうの決め方のいちばん安い歌手（予算を超えてよい。T-105 と同じ。世代の分には数えない。回63 で実装に合わせて直した：もとは「「世代の分」でもいちばん安い歌手」）。打診の手当て（頼める歌手 ＝ 残りの枠）・保留の上限・提示はいつも相場どおり、は変えない
     - 乱数：打診1回で1つ（いまと同じ）。選び方のために乱数を引かない
     - **`balanced` と同じにしない**（9.5節）：世代を見るのは `generationPicks` 人だけで、残りは人気 ÷ ギャラ。`balanced` は全員を「届く世代の埋まり具合 × 歌手の重み」で選び、予備費を残し、断られやすい歌手を後回しにする。**自分で世代を考えて組むほうが上手に組める差を残す**（企画書5節、D-034）
     - 2つの AI（9.5節）はおまかせを使わない（`tests/engine/sim-ai.test.mjs`）。だから、この変更で `tools/sim.mjs` の値（I1〜I7 と参考）は変わらない
-    - 「暫定」の中身（足りない量の減りの式、同じときの並び、`generationPicks` のキーの名前）は dev-engine が変えてよい。変えたら報告に書き、PM がここを直す。上の「届いていない世代があれば少なくとも1組」と「`balanced` と同じにしない」は変えない
+    - 「暫定」の中身（足りない量の減りの式、ねらう世代の見込みの作り方、同じときの並び、`generationPicks` のキーの名前）は dev-engine が変えてよい。変えたら報告に書き、PM がここを直す。上の「届いていない世代があれば少なくとも1組」と「`balanced` と同じにしない」は変えない
 - **代役の候補（T-107。宿題 H-012 の (2)）**：出場していない・断っていない・**今年降板していない**歌手のうち、`trouble.substitute.fee` の提示の額の安い順（同じなら人気の高い順、顔ぶれの並び）に `trouble.substitute.candidates` 人まで。代役のギャラはその提示の額。今年降板した歌手は、その年はもう出ない（打診・代役の候補・ケチ進行の替わりの歌手のどれにもならない）
 - **ケチ進行の `id` の形（T-106。宿題 H-011 の (1)）**：`host`、`singer:<替える歌手の id>:<替わりの歌手の id>`、`stage:<演出の id>`、`guest`、`reuseSet`、`borrow`。並びは 4.4節の T-119 の段落
 - **最初の曲順の作り方（T-108。宿題 H-013 の (2)。上の暫定の中身）**：組ごとに人気の低い順（同じなら顔ぶれの並び）に並べ、残りの多い組から先に出す。残りが同じなら、直前に出た組でないほう（最初の1組だけは、次の歌手の人気が低い組。それも同じなら config の組の並び）。組の数がそろっていれば必ず交互、1組の差でも交互（多い組が最初と最後）、2組以上の差では多い組が先に続けて出る。本番に入るときに曲順が出場者と食い違っていれば作り直す
@@ -857,6 +889,8 @@ Dopa.sim.stats(rows) -> { n, dropoutYearRate, decidedAtLastRate, avgRatingMean, 
 2026-12-13 の書き直し（3節〜9.5節）は、企画書 0.2（D-010〜D-018）に合わせるための PO の依頼によるもの。消した約束（季節のスピン、12月のトラブルの抽選、`casting`・`trouble`・`season` の画面、1組1タップの本番、4.1節の20タップ）は、どれもエンジンに実装される前だった（`config.js` の名前の骨組みだけ。M1 の T-101 で直す）。
 
 2026-12-13 の5節のおまかせ（`autoOffer`）の選び方の変更（「届く世代は見ない」→「届いていない世代があれば少なくとも1組」）は、**約束の意味を変える**。理由：ユーザーの決定 D-034（企画書5節＝0502df9）。T-105 で実装した中身は「暫定」で、この文書自身が「直すかは PO がユーザーに確かめる」と書いていた（宿題 H-018 の (2)）。画面はまだおまかせを使っていない（M2 から）ので、画面の側に直すものはない。PO の依頼で PM が書いた。シニアPMへの相談を省くかは PO が決める（PM の推奨：D-022 と同じく省く）。`balanced` と同じにしない決まり（5節・9.5節）は残す。
+
+2026-12-13 回63 の5節の書き足し（T-120 の実装に合わせる）：ねらう世代の式（暫定の中身。dev-engine が変えてよいと書いていたところ）を「見込みでも届かない世代」に直した。あわせて、D-034 の「届いていない世代があれば少なくとも1組」を「**見込みで届かない世代があるときに1組**」と読む（PO の仮の判断 **D-036**）。いま届いていなくても見込みで届く年は世代の分を使わないので、約束の読みを狭める。シニアPMへの相談を省くかは PO が決める（PM の推奨：D-034 と同じく、ユーザーの決定の読み方なので省き、調整のあとの質問の束でユーザーに確かめる）。「`balanced` と同じにしない」は変えていない（世代を見るのは `generationPicks` 人だけ）。画面はまだおまかせを使っていない（M2 から）
 
 ## 付録：見本のゲームの約束（いまの `src/` が従うもの。M2 の最初の差し替えの回で消す）
 
