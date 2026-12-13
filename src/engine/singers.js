@@ -1,0 +1,344 @@
+'use strict';
+// 歌手の生成（企画書3節、docs/api.md 7節の singer。T-102）。Dopa.singers。
+// 名前・ジャンル・人気・歌唱力・話題性（勢い）・安定度・ギャラの相場・届く世代・出場回数（と、そこから決まる格）・相性を作る。
+// 純粋な関数：DOM、localStorage、Date.now()、Math.random() に触らない。乱数は呼んだ側の Dopa.rng を使う。
+// 数値はすべて config（Dopa.config.singer・names・genres・generations・tiers）から読む。
+//
+// state に入れる形（JSON にできる素の値だけ）：
+//   singer   = { id, name, genre, appearances, popularity, skill, buzz, stability, fee, reach: [7] }
+//              格（tier）は出場回数から決まるので持たない（tierOf で引く。年をまたいで出場回数だけ数えればよい）
+//   relation = { a, b, kind, reason }   a・b は歌手の id（a は顔ぶれの並びで前の人）。1つの組を1行で持つので、相性は必ず両方向で同じ
+//
+// 乱数を引く順（変えると、同じシードの顔ぶれが全部変わる。docs/api.md 1節）：
+//   createRoster：(1) 名前用の乱数の種を1つ （2) ジャンルの枠を混ぜる （3) 歌手ごとに createSinger の順
+//                 （4) 相性（仲よし → 不仲。1組ごとに 2人を引き、理由を引く）
+//   createSinger：出場回数 → 人気 → 歌唱力 → 話題性 → 安定度のぶれ → ギャラのぶれ → 届く世代の真ん中 → 広さ → 山の高さ
+//   名前は別の乱数の流れ（(1) の種から作る）で引くので、名前の部品を足し引きしても数値と相性は変わらない
+
+(function (global) {
+  const Dopa = (global.Dopa = global.Dopa || {});
+
+  const singers = {};
+
+  function cfg() {
+    return Dopa.config.singer;
+  }
+
+  function clampRange(value, range) {
+    return Dopa.util.clamp(value, range[0], range[1]);
+  }
+
+  // 出場回数 → 格のキー（config.tiers の minAppearances を下から見て、最後に届いたもの）
+  singers.tierOf = function (appearances) {
+    const tiers = Dopa.config.tiers;
+    let key = tiers[0].key;
+    for (const t of tiers) if (appearances >= t.minAppearances) key = t.key;
+    return key;
+  };
+
+  // 数値 → ランク（G〜S。config.singer.ranks）
+  singers.rankOf = function (value) {
+    const ranks = cfg().ranks;
+    for (const r of ranks) if (value >= r.min) return r.rank;
+    return ranks[ranks.length - 1].rank;
+  };
+
+  // 届く世代 → 「60代〜70代」の形（いちばん強い世代の labelRatio 以上に届く世代の、いちばん下からいちばん上まで）
+  singers.reachLabel = function (reach) {
+    const gens = Dopa.config.generations;
+    let max = 0;
+    for (const r of reach) if (r > max) max = r;
+    if (max <= 0) return '';
+    const line = max * cfg().reach.labelRatio;
+    let first = -1;
+    let last = -1;
+    for (let i = 0; i < reach.length; i += 1) {
+      if (reach[i] >= line) {
+        if (first < 0) first = i;
+        last = i;
+      }
+    }
+    if (first === last) return gens[first].label;
+    return `${gens[first].label}〜${gens[last].label}`;
+  };
+
+  // ---------------------------------------------------------------------------
+  // 名前
+  // ---------------------------------------------------------------------------
+
+  const KANJI_HEAD = /^[㐀-鿿]/;
+
+  function soloName(family, given) {
+    const space = KANJI_HEAD.test(given) ? Dopa.config.names.space : '';
+    return `${family}${space}${given}`;
+  }
+
+  function groupName(pattern, head, tail) {
+    return pattern.replace('{h}', head).replace('{t}', tail);
+  }
+
+  // その書き方（ソロの部品 pool か、グループ）で作れる名前を、部品の並びの順にすべて並べる（引き直しで見つからないときだけ使う）
+  function allNames(style, pool) {
+    const n = Dopa.config.names;
+    const out = [];
+    if (style === 'solo') {
+      const p = n.solo[pool];
+      for (const f of p.family) for (const g of p.given) out.push(soloName(f, g));
+    } else {
+      for (const pt of n.group.patterns) for (const h of n.group.head) for (const t of n.group.tail) out.push(groupName(pt, h, t));
+    }
+    return out;
+  }
+
+  // ジャンルに合った名前を1つ引く。taken（名前 → true）にある名前は避ける。rng は名前用の流れ
+  singers.drawName = function (rng, genre, taken) {
+    const n = Dopa.config.names;
+    const g = cfg().genres[genre];
+    const used = taken || {};
+    const style = rng.chance(g.solo) ? 'solo' : 'group';
+    for (let i = 0; i < n.maxTries; i += 1) {
+      let name;
+      if (style === 'solo') {
+        const p = n.solo[g.namePool];
+        name = soloName(rng.pick(p.family), rng.pick(p.given));
+      } else {
+        name = groupName(rng.pick(n.group.patterns), rng.pick(n.group.head), rng.pick(n.group.tail));
+      }
+      if (!used[name]) return name;
+    }
+    // 引き直しで見つからなければ、同じ書き方 → ほかの書き方の順に、空いている最初の名前（乱数は引かない）
+    const other = style === 'solo' ? 'group' : 'solo';
+    const lists = [allNames(style, g.namePool), allNames(other, g.namePool)];
+    for (const pool of Object.keys(n.solo)) if (pool !== g.namePool) lists.push(allNames('solo', pool));
+    for (const list of lists) for (const name of list) if (!used[name]) return name;
+    // 部品の組み合わせを使い切ったとき（ふつうは起きない）：番号を付けて重ならないようにする
+    const base = lists[0][0];
+    let k = 2;
+    while (used[`${base}${k}`]) k += 1;
+    return `${base}${k}`;
+  };
+
+  // ---------------------------------------------------------------------------
+  // 歌手1人
+  // ---------------------------------------------------------------------------
+
+  function between(rng, range) {
+    return rng.between(range[0], range[1]);
+  }
+
+  function makeReach(rng, g) {
+    const r = cfg().reach;
+    const center = g.reachCenter + rng.float(-r.centerJitter, r.centerJitter);
+    const width = g.reachWidth * rng.float(r.widthRate[0], r.widthRate[1]);
+    const peak = rng.float(r.peak[0], r.peak[1]);
+    const out = [];
+    for (let i = 0; i < Dopa.config.generations.length; i += 1) {
+      const d = i - center;
+      const v = r.floor + (peak - r.floor) * Math.exp(-(d * d) / (2 * width * width));
+      out.push(Dopa.util.round(Dopa.util.clamp(v, 0, 1), r.decimals));
+    }
+    return out;
+  }
+
+  // 歌手を1人作る。opts: { id, genre, name, appearances }（appearances を渡さなければジャンルの幅から引く。デビューは 0 を渡す）
+  singers.createSinger = function (rng, opts) {
+    const c = cfg();
+    const g = c.genres[opts.genre];
+    const range = c.statRange;
+
+    let appearances = opts.appearances;
+    if (appearances === undefined || appearances === null) {
+      const [lo, hi] = g.appearances;
+      appearances = lo + Math.floor(Math.pow(rng.next(), c.appearanceSkew) * (hi - lo + 1));
+    }
+    const tier = singers.tierOf(appearances);
+    const mod = c.tierMods[tier];
+
+    const popularity = clampRange(between(rng, c.base.popularity) + mod.popularity, range.popularity);
+    const skill = clampRange(between(rng, c.base.skill) + mod.skill, range.skill);
+    const buzz = clampRange(between(rng, g.buzz) + mod.buzz, range.buzz);
+
+    const st = c.stability;
+    const stabilityRaw = st.base + st.perBuzz * (buzz - st.buzzMid) + mod.stability + rng.float(-st.spread, st.spread);
+    const stability = clampRange(Math.round(stabilityRaw), range.stability);
+
+    const f = c.fee;
+    const feeBase = f.base + f.perPopularity * (popularity - f.popularityFrom) + f.perBuzz * (buzz - f.buzzFrom);
+    const feeRaw = feeBase * f.tierRate[tier] * (1 + rng.float(-f.spread, f.spread));
+    const fee = Dopa.util.round(clampRange(feeRaw, f.range), f.decimals);
+
+    const reach = makeReach(rng, g);
+
+    return {
+      id: opts.id,
+      name: opts.name,
+      genre: opts.genre,
+      appearances,
+      popularity,
+      skill,
+      buzz,
+      stability,
+      fee,
+      reach,
+    };
+  };
+
+  singers.idOf = function (n) {
+    return `${cfg().idPrefix}${n}`;
+  };
+
+  // ---------------------------------------------------------------------------
+  // 相性
+  // ---------------------------------------------------------------------------
+
+  function pairKey(a, b) {
+    return a < b ? `${a}|${b}` : `${b}|${a}`;
+  }
+
+  function fits(needs, x, y) {
+    const r = cfg().relations;
+    if (!needs) return true;
+    const gap = Math.abs(x.appearances - y.appearances);
+    if (needs === 'senior') return gap >= r.seniorGap;
+    if (needs === 'peer') return gap <= r.peerGap;
+    if (needs === 'sameGenre') return x.genre === y.genre;
+    return false;
+  }
+
+  // 顔ぶれ（list）に相性を足す。existing（いまある相性）は残し、足した後の全部を返す（新しい配列）
+  singers.makeRelations = function (rng, list, existing) {
+    const r = cfg().relations;
+    const out = (existing || []).slice();
+    const index = {};
+    list.forEach((s, i) => {
+      index[s.id] = i;
+    });
+    const count = {};
+    const taken = {};
+    for (const rel of out) {
+      taken[pairKey(rel.a, rel.b)] = true;
+      count[rel.a] = (count[rel.a] || 0) + 1;
+      count[rel.b] = (count[rel.b] || 0) + 1;
+    }
+    if (list.length < 2) return out;
+    for (const kind of ['like', 'dislike']) {
+      for (let made = 0; made < r[kind]; made += 1) {
+        for (let t = 0; t < r.tries; t += 1) {
+          const x = list[rng.int(list.length)];
+          const y = list[rng.int(list.length)];
+          if (x.id === y.id) continue;
+          if (taken[pairKey(x.id, y.id)]) continue;
+          if ((count[x.id] || 0) >= r.maxPerSinger || (count[y.id] || 0) >= r.maxPerSinger) continue;
+          const reasons = r.reasons[kind].filter((reason) => fits(reason.needs, x, y));
+          if (!reasons.length) continue;
+          const reason = rng.pick(reasons);
+          const [a, b] = index[x.id] < index[y.id] ? [x, y] : [y, x];
+          out.push({ a: a.id, b: b.id, kind, reason: reason.text });
+          taken[pairKey(a.id, b.id)] = true;
+          count[a.id] = (count[a.id] || 0) + 1;
+          count[b.id] = (count[b.id] || 0) + 1;
+          break;
+        }
+      }
+    }
+    return out;
+  };
+
+  // ある歌手の相性を view の形で（[{ singerId, kind, label }]。label は理由の文）
+  singers.relationsOf = function (relations, singerId) {
+    const out = [];
+    for (const rel of relations || []) {
+      if (rel.a === singerId) out.push({ singerId: rel.b, kind: rel.kind, label: rel.reason });
+      else if (rel.b === singerId) out.push({ singerId: rel.a, kind: rel.kind, label: rel.reason });
+    }
+    return out;
+  };
+
+  // 2人の相性（{ kind, reason }）。なければ null（自分との相性もない）
+  singers.relationBetween = function (relations, a, b) {
+    if (a === b) return null;
+    for (const rel of relations || []) {
+      if ((rel.a === a && rel.b === b) || (rel.a === b && rel.b === a)) return { kind: rel.kind, reason: rel.reason };
+    }
+    return null;
+  };
+
+  // ---------------------------------------------------------------------------
+  // 顔ぶれ
+  // ---------------------------------------------------------------------------
+
+  // 顔ぶれを作る。rng は Dopa.rng.create の戻り（呼んだ側が rng.save() で state に戻す）。
+  // 戻り：{ singers: [singer], relations: [relation], nextId }（nextId は次にデビューする歌手の番号）
+  singers.createRoster = function (rng) {
+    const c = cfg();
+    const nameRng = Dopa.rng.create(rng.int(4294967296));
+    const slots = [];
+    for (const g of Dopa.config.genres) {
+      const n = c.roster.perGenre[g.key] || 0;
+      for (let i = 0; i < n; i += 1) slots.push(g.key);
+    }
+    const order = rng.shuffle(slots);
+    const list = [];
+    const taken = {};
+    order.forEach((genre, i) => {
+      const s = singers.createSinger(rng, { id: singers.idOf(i + 1), genre });
+      s.name = singers.drawName(nameRng, genre, taken);
+      taken[s.name] = true;
+      list.push(s);
+    });
+    const relations = singers.makeRelations(rng, list, []);
+    return { singers: list, relations, nextId: list.length + 1 };
+  };
+
+  // シードから顔ぶれを作る（確かめ用・sim 用の近道）。戻りの rng は乱数の続き（整数。state.rng に入れられる）
+  singers.fromSeed = function (seed) {
+    const rng = Dopa.rng.create(seed);
+    const roster = singers.createRoster(rng);
+    roster.rng = rng.save();
+    return roster;
+  };
+
+  // ---------------------------------------------------------------------------
+  // view（docs/api.md 7節の singer）。乱数を引かない
+  // ---------------------------------------------------------------------------
+
+  // extra: { cast, team, farewellHint }（今年の出場者か・組・引退のほのめかし。年の進行のエンジンが渡す。省けば false / null / false）
+  singers.view = function (s, relations, extra) {
+    const config = Dopa.config;
+    const c = cfg();
+    const x = extra || {};
+    const tier = singers.tierOf(s.appearances);
+    const genre = Dopa.util.find(config.genres, s.genre);
+    const tierItem = Dopa.util.find(config.tiers, tier);
+    return {
+      id: s.id,
+      name: s.name,
+      genre: s.genre,
+      genreLabel: genre ? genre.label : '',
+      tier,
+      tierLabel: tierItem ? tierItem.label : '',
+      appearances: s.appearances,
+      popularity: s.popularity,
+      skill: s.skill,
+      buzz: s.buzz,
+      stability: s.stability,
+      fee: s.fee,
+      ranks: c.showRanks
+        ? {
+            popularity: singers.rankOf(s.popularity),
+            skill: singers.rankOf(s.skill),
+            buzz: singers.rankOf(s.buzz),
+            stability: singers.rankOf(s.stability),
+          }
+        : null,
+      reach: s.reach.slice(),
+      reachLabel: singers.reachLabel(s.reach),
+      relations: singers.relationsOf(relations, s.id),
+      farewellHint: !!x.farewellHint,
+      cast: !!x.cast,
+      team: x.team || null,
+    };
+  };
+
+  Dopa.singers = singers;
+})(typeof globalThis !== 'undefined' ? globalThis : this);

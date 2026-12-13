@@ -160,6 +160,149 @@ const genres = [
 
 
 
+
+
+const singer = {
+idPrefix: 'sg',
+
+
+roster: {
+perGenre: { enka: 3, kayo: 3, y90: 3, y00: 3, y10: 4, y20: 4, now: 4 },
+},
+
+statRange: {
+popularity: [20, 95],
+skill: [20, 95],
+buzz: [5, 99],
+stability: [10, 95],
+},
+
+base: {
+popularity: [35, 75],
+skill: [35, 80],
+},
+
+
+
+
+genres: {
+enka: { buzz: [15, 45], appearances: [0, 20], reachCenter: 5.6, reachWidth: 1.0, solo: 1.0, namePool: 'classic' },
+kayo: { buzz: [20, 55], appearances: [0, 18], reachCenter: 4.8, reachWidth: 1.1, solo: 0.85, namePool: 'classic' },
+y90: { buzz: [25, 55], appearances: [0, 10], reachCenter: 3.6, reachWidth: 1.0, solo: 0.4, namePool: 'modern' },
+y00: { buzz: [25, 60], appearances: [0, 8], reachCenter: 2.8, reachWidth: 1.0, solo: 0.5, namePool: 'modern' },
+y10: { buzz: [35, 70], appearances: [0, 5], reachCenter: 2.0, reachWidth: 1.0, solo: 0.4, namePool: 'modern' },
+y20: { buzz: [45, 80], appearances: [0, 2], reachCenter: 1.2, reachWidth: 1.0, solo: 0.5, namePool: 'modern' },
+now: { buzz: [60, 95], appearances: [0, 0], reachCenter: 0.5, reachWidth: 0.9, solo: 0.5, namePool: 'modern' },
+},
+appearanceSkew: 2,
+
+tierMods: {
+rookie: { popularity: -5, skill: -5, buzz: 10, stability: -5 },
+regular: { popularity: 0, skill: 0, buzz: 0, stability: 0 },
+veteran: { popularity: 10, skill: 10, buzz: -10, stability: 10 },
+},
+
+stability: { base: 60, perBuzz: -0.5, buzzMid: 50, spread: 12 },
+
+fee: {
+base: 0.15,
+perPopularity: 0.016,
+popularityFrom: 35,
+perBuzz: 0.003,
+buzzFrom: 30,
+tierRate: { rookie: 0.85, regular: 1.0, veteran: 1.15 },
+spread: 0.1,
+range: [0.2, 1.5],
+decimals: 1,
+},
+
+reach: {
+centerJitter: 0.6,
+widthRate: [0.85, 1.25],
+peak: [0.75, 1.0],
+floor: 0.03,
+decimals: 2,
+labelRatio: 0.6,
+},
+
+
+showRanks: true,
+ranks: [
+{ rank: 'S', min: 85 },
+{ rank: 'A', min: 75 },
+{ rank: 'B', min: 65 },
+{ rank: 'C', min: 55 },
+{ rank: 'D', min: 45 },
+{ rank: 'E', min: 35 },
+{ rank: 'F', min: 25 },
+{ rank: 'G', min: 0 },
+],
+
+
+
+relations: {
+like: 4,
+dislike: 4,
+maxPerSinger: 2,
+seniorGap: 3,
+peerGap: 1,
+tries: 200,
+kinds: [
+{ key: 'like', label: '仲よし' },
+{ key: 'dislike', label: '不仲' },
+],
+
+reasons: {
+like: [
+{ text: '師匠と弟子', needs: 'senior' },
+{ text: '同じ事務所の先輩と後輩', needs: 'senior' },
+{ text: '同じオーディションの出身', needs: 'peer' },
+{ text: '同じジャンルで励まし合う仲', needs: 'sameGenre' },
+{ text: 'ネットの共演で仲よし', needs: null },
+{ text: 'デュエット曲を出した仲', needs: null },
+],
+dislike: [
+{ text: '同じ年にデビューしたライバル', needs: 'peer' },
+{ text: '同じジャンルの人気を二分する', needs: 'sameGenre' },
+{ text: '昔から不仲のうわさ', needs: null },
+{ text: '同じドラマの主題歌を争った', needs: null },
+{ text: '音楽番組の楽屋でもめたうわさ', needs: null },
+],
+},
+},
+};
+
+
+
+
+
+
+
+const names = {
+space: ' ',
+maxTries: 50,
+solo: {
+
+classic: {
+family: ['朝霧', '夕凪', '港', '夜汽車', '白浜', '波止場', '汐見', '雪代', '宵宮', '紅葉坂', '霧笛', '花筏', '月見坂', '磯辺', '北風', '灯野', '峠', '漁火', '錦川', '霧雨'],
+given: ['ちどり', '雪絵', '小夜子', '千鶴', '菊乃', 'あやめ', '美鈴', '小雪', '椿', '琴音', 'ルミ子', '紗代', '鉄平', '源次', '銀次', '辰也', '清吾', '京介', '宗一郎', '隼人'],
+},
+
+modern: {
+family: ['渚', '白瀬', '水無瀬', '朝比奈', '七瀬', '柊', '風見野', '夏凪', '葉月', '月城', '宵野', '春風', '夕星', '小春日和', '鈴鳴', '空見', '凪野', '紅葉坂'],
+given: ['トワ', 'つむぎ', 'レイ', '悠', 'みゆ', 'こはく', 'リオ', 'ナギ', 'ひなた', 'ソラ', 'ユズハ', 'かのん', 'ミオ', 'アオイ', 'ハル', 'コノハ', 'しずく', 'イチカ', '陽向'],
+},
+},
+group: {
+head: ['星屑', 'ソーダ', 'カラメル', 'ブリキ', 'マーマレード', 'ミラクル', 'ポップコーン', 'レモネード', '金平糖', '硝子', '綿あめ', '真夜中', '水色', '三日月', 'ラムネ', '琥珀', '夜光', '紙ひこうき', '午前零時', '蜂蜜', 'ペパーミント', '南十字', '透明'],
+tail: ['ハイウェイ', '水平線', '通信', 'ジェット', 'ドロップス', '学園', '楽団', '急行', '天文台', '計画', '灯台', '回路', '観測所', '商店街', '合唱団', '航海記', '図書館', 'ガーデン', 'ステップス', 'ノート', 'ラジオ', '工場', '探検隊'],
+patterns: ['{h}{t}', '{h}・{t}', '{h}の{t}'],
+},
+};
+
+
+
+
 const periods = [
 { key: 'month', label: '月ごとに進む' },
 { key: 'week', label: '週ごとに進む' },
@@ -424,6 +567,8 @@ teams,
 generations,
 tiers,
 genres,
+singer,
+names,
 periods,
 events,
 randomEvents,
@@ -695,6 +840,354 @@ return rng.between(tier.growth[0], tier.growth[1]);
 Dopa.slot = slot;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
 //# sourceURL=src/engine/slot.js
+</script>
+<script>
+/* ---- src/engine/singers.js ---- */
+'use strict';
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+(function (global) {
+const Dopa = (global.Dopa = global.Dopa || {});
+
+const singers = {};
+
+function cfg() {
+return Dopa.config.singer;
+}
+
+function clampRange(value, range) {
+return Dopa.util.clamp(value, range[0], range[1]);
+}
+
+
+singers.tierOf = function (appearances) {
+const tiers = Dopa.config.tiers;
+let key = tiers[0].key;
+for (const t of tiers) if (appearances >= t.minAppearances) key = t.key;
+return key;
+};
+
+
+singers.rankOf = function (value) {
+const ranks = cfg().ranks;
+for (const r of ranks) if (value >= r.min) return r.rank;
+return ranks[ranks.length - 1].rank;
+};
+
+
+singers.reachLabel = function (reach) {
+const gens = Dopa.config.generations;
+let max = 0;
+for (const r of reach) if (r > max) max = r;
+if (max <= 0) return '';
+const line = max * cfg().reach.labelRatio;
+let first = -1;
+let last = -1;
+for (let i = 0; i < reach.length; i += 1) {
+if (reach[i] >= line) {
+if (first < 0) first = i;
+last = i;
+}
+}
+if (first === last) return gens[first].label;
+return `${gens[first].label}〜${gens[last].label}`;
+};
+
+
+
+
+
+const KANJI_HEAD = /^[㐀-鿿]/;
+
+function soloName(family, given) {
+const space = KANJI_HEAD.test(given) ? Dopa.config.names.space : '';
+return `${family}${space}${given}`;
+}
+
+function groupName(pattern, head, tail) {
+return pattern.replace('{h}', head).replace('{t}', tail);
+}
+
+
+function allNames(style, pool) {
+const n = Dopa.config.names;
+const out = [];
+if (style === 'solo') {
+const p = n.solo[pool];
+for (const f of p.family) for (const g of p.given) out.push(soloName(f, g));
+} else {
+for (const pt of n.group.patterns) for (const h of n.group.head) for (const t of n.group.tail) out.push(groupName(pt, h, t));
+}
+return out;
+}
+
+
+singers.drawName = function (rng, genre, taken) {
+const n = Dopa.config.names;
+const g = cfg().genres[genre];
+const used = taken || {};
+const style = rng.chance(g.solo) ? 'solo' : 'group';
+for (let i = 0; i < n.maxTries; i += 1) {
+let name;
+if (style === 'solo') {
+const p = n.solo[g.namePool];
+name = soloName(rng.pick(p.family), rng.pick(p.given));
+} else {
+name = groupName(rng.pick(n.group.patterns), rng.pick(n.group.head), rng.pick(n.group.tail));
+}
+if (!used[name]) return name;
+}
+
+const other = style === 'solo' ? 'group' : 'solo';
+const lists = [allNames(style, g.namePool), allNames(other, g.namePool)];
+for (const pool of Object.keys(n.solo)) if (pool !== g.namePool) lists.push(allNames('solo', pool));
+for (const list of lists) for (const name of list) if (!used[name]) return name;
+
+const base = lists[0][0];
+let k = 2;
+while (used[`${base}${k}`]) k += 1;
+return `${base}${k}`;
+};
+
+
+
+
+
+function between(rng, range) {
+return rng.between(range[0], range[1]);
+}
+
+function makeReach(rng, g) {
+const r = cfg().reach;
+const center = g.reachCenter + rng.float(-r.centerJitter, r.centerJitter);
+const width = g.reachWidth * rng.float(r.widthRate[0], r.widthRate[1]);
+const peak = rng.float(r.peak[0], r.peak[1]);
+const out = [];
+for (let i = 0; i < Dopa.config.generations.length; i += 1) {
+const d = i - center;
+const v = r.floor + (peak - r.floor) * Math.exp(-(d * d) / (2 * width * width));
+out.push(Dopa.util.round(Dopa.util.clamp(v, 0, 1), r.decimals));
+}
+return out;
+}
+
+
+singers.createSinger = function (rng, opts) {
+const c = cfg();
+const g = c.genres[opts.genre];
+const range = c.statRange;
+
+let appearances = opts.appearances;
+if (appearances === undefined || appearances === null) {
+const [lo, hi] = g.appearances;
+appearances = lo + Math.floor(Math.pow(rng.next(), c.appearanceSkew) * (hi - lo + 1));
+}
+const tier = singers.tierOf(appearances);
+const mod = c.tierMods[tier];
+
+const popularity = clampRange(between(rng, c.base.popularity) + mod.popularity, range.popularity);
+const skill = clampRange(between(rng, c.base.skill) + mod.skill, range.skill);
+const buzz = clampRange(between(rng, g.buzz) + mod.buzz, range.buzz);
+
+const st = c.stability;
+const stabilityRaw = st.base + st.perBuzz * (buzz - st.buzzMid) + mod.stability + rng.float(-st.spread, st.spread);
+const stability = clampRange(Math.round(stabilityRaw), range.stability);
+
+const f = c.fee;
+const feeBase = f.base + f.perPopularity * (popularity - f.popularityFrom) + f.perBuzz * (buzz - f.buzzFrom);
+const feeRaw = feeBase * f.tierRate[tier] * (1 + rng.float(-f.spread, f.spread));
+const fee = Dopa.util.round(clampRange(feeRaw, f.range), f.decimals);
+
+const reach = makeReach(rng, g);
+
+return {
+id: opts.id,
+name: opts.name,
+genre: opts.genre,
+appearances,
+popularity,
+skill,
+buzz,
+stability,
+fee,
+reach,
+};
+};
+
+singers.idOf = function (n) {
+return `${cfg().idPrefix}${n}`;
+};
+
+
+
+
+
+function pairKey(a, b) {
+return a < b ? `${a}|${b}` : `${b}|${a}`;
+}
+
+function fits(needs, x, y) {
+const r = cfg().relations;
+if (!needs) return true;
+const gap = Math.abs(x.appearances - y.appearances);
+if (needs === 'senior') return gap >= r.seniorGap;
+if (needs === 'peer') return gap <= r.peerGap;
+if (needs === 'sameGenre') return x.genre === y.genre;
+return false;
+}
+
+
+singers.makeRelations = function (rng, list, existing) {
+const r = cfg().relations;
+const out = (existing || []).slice();
+const index = {};
+list.forEach((s, i) => {
+index[s.id] = i;
+});
+const count = {};
+const taken = {};
+for (const rel of out) {
+taken[pairKey(rel.a, rel.b)] = true;
+count[rel.a] = (count[rel.a] || 0) + 1;
+count[rel.b] = (count[rel.b] || 0) + 1;
+}
+if (list.length < 2) return out;
+for (const kind of ['like', 'dislike']) {
+for (let made = 0; made < r[kind]; made += 1) {
+for (let t = 0; t < r.tries; t += 1) {
+const x = list[rng.int(list.length)];
+const y = list[rng.int(list.length)];
+if (x.id === y.id) continue;
+if (taken[pairKey(x.id, y.id)]) continue;
+if ((count[x.id] || 0) >= r.maxPerSinger || (count[y.id] || 0) >= r.maxPerSinger) continue;
+const reasons = r.reasons[kind].filter((reason) => fits(reason.needs, x, y));
+if (!reasons.length) continue;
+const reason = rng.pick(reasons);
+const [a, b] = index[x.id] < index[y.id] ? [x, y] : [y, x];
+out.push({ a: a.id, b: b.id, kind, reason: reason.text });
+taken[pairKey(a.id, b.id)] = true;
+count[a.id] = (count[a.id] || 0) + 1;
+count[b.id] = (count[b.id] || 0) + 1;
+break;
+}
+}
+}
+return out;
+};
+
+
+singers.relationsOf = function (relations, singerId) {
+const out = [];
+for (const rel of relations || []) {
+if (rel.a === singerId) out.push({ singerId: rel.b, kind: rel.kind, label: rel.reason });
+else if (rel.b === singerId) out.push({ singerId: rel.a, kind: rel.kind, label: rel.reason });
+}
+return out;
+};
+
+
+singers.relationBetween = function (relations, a, b) {
+if (a === b) return null;
+for (const rel of relations || []) {
+if ((rel.a === a && rel.b === b) || (rel.a === b && rel.b === a)) return { kind: rel.kind, reason: rel.reason };
+}
+return null;
+};
+
+
+
+
+
+
+
+singers.createRoster = function (rng) {
+const c = cfg();
+const nameRng = Dopa.rng.create(rng.int(4294967296));
+const slots = [];
+for (const g of Dopa.config.genres) {
+const n = c.roster.perGenre[g.key] || 0;
+for (let i = 0; i < n; i += 1) slots.push(g.key);
+}
+const order = rng.shuffle(slots);
+const list = [];
+const taken = {};
+order.forEach((genre, i) => {
+const s = singers.createSinger(rng, { id: singers.idOf(i + 1), genre });
+s.name = singers.drawName(nameRng, genre, taken);
+taken[s.name] = true;
+list.push(s);
+});
+const relations = singers.makeRelations(rng, list, []);
+return { singers: list, relations, nextId: list.length + 1 };
+};
+
+
+singers.fromSeed = function (seed) {
+const rng = Dopa.rng.create(seed);
+const roster = singers.createRoster(rng);
+roster.rng = rng.save();
+return roster;
+};
+
+
+
+
+
+
+singers.view = function (s, relations, extra) {
+const config = Dopa.config;
+const c = cfg();
+const x = extra || {};
+const tier = singers.tierOf(s.appearances);
+const genre = Dopa.util.find(config.genres, s.genre);
+const tierItem = Dopa.util.find(config.tiers, tier);
+return {
+id: s.id,
+name: s.name,
+genre: s.genre,
+genreLabel: genre ? genre.label : '',
+tier,
+tierLabel: tierItem ? tierItem.label : '',
+appearances: s.appearances,
+popularity: s.popularity,
+skill: s.skill,
+buzz: s.buzz,
+stability: s.stability,
+fee: s.fee,
+ranks: c.showRanks
+? {
+popularity: singers.rankOf(s.popularity),
+skill: singers.rankOf(s.skill),
+buzz: singers.rankOf(s.buzz),
+stability: singers.rankOf(s.stability),
+}
+: null,
+reach: s.reach.slice(),
+reachLabel: singers.reachLabel(s.reach),
+relations: singers.relationsOf(relations, s.id),
+farewellHint: !!x.farewellHint,
+cast: !!x.cast,
+team: x.team || null,
+};
+};
+
+Dopa.singers = singers;
+})(typeof globalThis !== 'undefined' ? globalThis : this);
+//# sourceURL=src/engine/singers.js
 </script>
 <script>
 /* ---- src/engine/engine.js ---- */

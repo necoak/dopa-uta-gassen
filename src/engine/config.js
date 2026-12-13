@@ -137,6 +137,149 @@
   ];
 
   // =========================================================================
+  // 歌手の生成（企画書3節「歌手の数値」「ジャンル」「歌手は年をまたいで育つ」、T-102。Q3・Q7）。src/engine/singers.js が読む。
+  // 数値はすべて仮（M1 で決める）。人気・歌唱力・話題性（勢い）・安定度は 0〜100 の整数、ギャラの相場は億円（0.1 刻み）。
+  // 見本 docs/mock/screen-flow.html の SINGERS_BASE（人気 40〜78、勢い 20〜92、ギャラ 0.3〜1.0億）の雰囲気に合わせた
+  // =========================================================================
+  const singer = {
+    idPrefix: 'sg', // 歌手の id は 'sg1'、'sg2' …（スポンサーの 's1' などと重ねない）
+    // 顔ぶれの人数（ジャンルごと）。合計 24 組＝出場 12 組（cast.perTeam × 2）の2倍。
+    // 断られる確率がふつう 3割前後なら、全員に1回ずつ頼んでも承諾が 12 組を割るのは 1% ほど。代役とケチ進行の「安い歌手」の控えも残る。仮（M1 で決める）
+    roster: {
+      perGenre: { enka: 3, kayo: 3, y90: 3, y00: 3, y10: 4, y20: 4, now: 4 },
+    },
+    // 数値の幅（両端を含む）。生成のあとと、年をまたいで上下したあとに、この中に収める（docs/api.md 7節 singer。Q3）
+    statRange: {
+      popularity: [20, 95],
+      skill: [20, 95],
+      buzz: [5, 99],
+      stability: [10, 95],
+    },
+    // 人気と歌唱力の生まれの幅（ジャンルによらない。格の上乗せは tierMods）
+    base: {
+      popularity: [35, 75],
+      skill: [35, 80],
+    },
+    // ジャンルごとの傾向（企画書3節：演歌は上の世代、アイドル（J-POP 今年）は若い世代）。
+    // buzz：話題性の生まれの幅。appearances：生成のときの出場回数の幅（appearanceSkew 乗で少ない側に寄せる）。
+    // reachCenter：届く世代の山の真ん中（0＝10代 … 6＝70代）、reachWidth：山の広さ（世代の数）。
+    // solo：名前がソロ（姓＋名）になる確率（残りはグループ名）。namePool：ソロの名前の部品（names.solo のキー）
+    genres: {
+      enka: { buzz: [15, 45], appearances: [0, 20], reachCenter: 5.6, reachWidth: 1.0, solo: 1.0, namePool: 'classic' },
+      kayo: { buzz: [20, 55], appearances: [0, 18], reachCenter: 4.8, reachWidth: 1.1, solo: 0.85, namePool: 'classic' },
+      y90: { buzz: [25, 55], appearances: [0, 10], reachCenter: 3.6, reachWidth: 1.0, solo: 0.4, namePool: 'modern' },
+      y00: { buzz: [25, 60], appearances: [0, 8], reachCenter: 2.8, reachWidth: 1.0, solo: 0.5, namePool: 'modern' },
+      y10: { buzz: [35, 70], appearances: [0, 5], reachCenter: 2.0, reachWidth: 1.0, solo: 0.4, namePool: 'modern' },
+      y20: { buzz: [45, 80], appearances: [0, 2], reachCenter: 1.2, reachWidth: 1.0, solo: 0.5, namePool: 'modern' },
+      now: { buzz: [60, 95], appearances: [0, 0], reachCenter: 0.5, reachWidth: 0.9, solo: 0.5, namePool: 'modern' },
+    },
+    appearanceSkew: 2, // 出場回数は 幅 × 乱数^2（初出場と常連が多く、大御所は少なめ）
+    // 格ごとの上乗せ（企画書3節：初出場は話題性が高く、大御所は人気と歌唱力が安定している）
+    tierMods: {
+      rookie: { popularity: -5, skill: -5, buzz: 10, stability: -5 },
+      regular: { popularity: 0, skill: 0, buzz: 0, stability: 0 },
+      veteran: { popularity: 10, skill: 10, buzz: -10, stability: 10 },
+    },
+    // 安定度（企画書3節：旬の人ほど低い）。base ＋ perBuzz ×（話題性 − buzzMid）＋ 格の上乗せ ± spread
+    stability: { base: 60, perBuzz: -0.5, buzzMid: 50, spread: 12 },
+    // ギャラの相場（億円）。(base ＋ perPopularity ×（人気 − popularityFrom）＋ perBuzz ×（話題性 − buzzFrom））× 格の倍率 ×（1 ± spread）
+    fee: {
+      base: 0.15,
+      perPopularity: 0.016,
+      popularityFrom: 35,
+      perBuzz: 0.003,
+      buzzFrom: 30,
+      tierRate: { rookie: 0.85, regular: 1.0, veteran: 1.15 },
+      spread: 0.1,
+      range: [0.2, 1.5], // 両端を含む
+      decimals: 1, // 0.1億円 刻み
+    },
+    // 届く世代（7つ、0〜1）。floor ＋（peak − floor）× exp(−(世代 − 真ん中)² ÷ (2 × 広さ²))
+    reach: {
+      centerJitter: 0.6, // 山の真ん中のぶれ（± 世代）
+      widthRate: [0.85, 1.25], // 山の広さに掛ける倍率の幅
+      peak: [0.75, 1.0], // 山のいちばん高いところ
+      floor: 0.03, // いちばん遠い世代にも少しは届く
+      decimals: 2,
+      labelRatio: 0.6, // reachLabel：いちばん強い世代の 6割以上に届く世代を「60代〜70代」の形で見せる
+    },
+    // 数値のランク（Q3 の案：シリーズの G〜S の8段階）。上から見て最初に min 以上になったもの。
+    // config.ranks（見本のゲーム）と名前を重ねないよう、歌手の節の中に置く。view の singer.ranks に入る
+    showRanks: true, // false なら view の singer.ranks は null
+    ranks: [
+      { rank: 'S', min: 85 },
+      { rank: 'A', min: 75 },
+      { rank: 'B', min: 65 },
+      { rank: 'C', min: 55 },
+      { rank: 'D', min: 45 },
+      { rank: 'E', min: 35 },
+      { rank: 'F', min: 25 },
+      { rank: 'G', min: 0 },
+    ],
+    // 相性（企画書3節：仲よし・不仲。抽選で作る。Q7）。両方向で同じ（1つの組を1行で持つ）。
+    // like・dislike：1つの顔ぶれで作る組の数。maxPerSinger：1人が持てる相性の数。
+    // 理由の needs：'senior'＝出場回数の差が seniorGap 以上、'peer'＝差が peerGap 以下、'sameGenre'＝同じジャンル、null＝だれでも
+    relations: {
+      like: 4,
+      dislike: 4,
+      maxPerSinger: 2,
+      seniorGap: 3,
+      peerGap: 1,
+      tries: 200, // 組を探す回数の上限（見つからなければ、その組は作らない）
+      kinds: [
+        { key: 'like', label: '仲よし' },
+        { key: 'dislike', label: '不仲' },
+      ],
+      // 理由の文（架空。企画書10節「権利」）
+      reasons: {
+        like: [
+          { text: '師匠と弟子', needs: 'senior' },
+          { text: '同じ事務所の先輩と後輩', needs: 'senior' },
+          { text: '同じオーディションの出身', needs: 'peer' },
+          { text: '同じジャンルで励まし合う仲', needs: 'sameGenre' },
+          { text: 'ネットの共演で仲よし', needs: null },
+          { text: 'デュエット曲を出した仲', needs: null },
+        ],
+        dislike: [
+          { text: '同じ年にデビューしたライバル', needs: 'peer' },
+          { text: '同じジャンルの人気を二分する', needs: 'sameGenre' },
+          { text: '昔から不仲のうわさ', needs: null },
+          { text: '同じドラマの主題歌を争った', needs: null },
+          { text: '音楽番組の楽屋でもめたうわさ', needs: null },
+        ],
+      },
+    },
+  };
+
+  // =========================================================================
+  // 歌手の名前の部品（企画書3節「歌手の名前と経歴は、毎回の抽選で作る」、10節「権利」：すべて架空）。
+  // 実在の歌手・グループ・曲を思わせないよう、実在の歌手に多い姓と、組み合わせで実在の名前・曲名になる部品は入れない。
+  // ソロは 姓＋名（名が漢字で始まるときは space をはさむ。見本の「港 鉄平」の形）。グループは patterns の {h}・{t} に部品を入れる。
+  // 同じ顔ぶれの中で名前が重ならないよう、maxTries 回まで引き直し、それでも重なれば部品の並びの順に空いている名前を探す
+  // =========================================================================
+  const names = {
+    space: ' ',
+    maxTries: 50,
+    solo: {
+      // 演歌・歌謡曲（芸名らしい姓と、昔ながらの名）
+      classic: {
+        family: ['朝霧', '夕凪', '港', '夜汽車', '白浜', '波止場', '汐見', '雪代', '宵宮', '紅葉坂', '霧笛', '花筏', '月見坂', '磯辺', '北風', '灯野', '峠', '漁火', '錦川', '霧雨'],
+        given: ['ちどり', '雪絵', '小夜子', '千鶴', '菊乃', 'あやめ', '美鈴', '小雪', '椿', '琴音', 'ルミ子', '紗代', '鉄平', '源次', '銀次', '辰也', '清吾', '京介', '宗一郎', '隼人'],
+      },
+      // J-POP（いまどきの姓と名）
+      modern: {
+        family: ['渚', '白瀬', '水無瀬', '朝比奈', '七瀬', '柊', '風見野', '夏凪', '葉月', '月城', '宵野', '春風', '夕星', '小春日和', '鈴鳴', '空見', '凪野', '紅葉坂'],
+        given: ['トワ', 'つむぎ', 'レイ', '悠', 'みゆ', 'こはく', 'リオ', 'ナギ', 'ひなた', 'ソラ', 'ユズハ', 'かのん', 'ミオ', 'アオイ', 'ハル', 'コノハ', 'しずく', 'イチカ', '陽向'],
+      },
+    },
+    group: {
+      head: ['星屑', 'ソーダ', 'カラメル', 'ブリキ', 'マーマレード', 'ミラクル', 'ポップコーン', 'レモネード', '金平糖', '硝子', '綿あめ', '真夜中', '水色', '三日月', 'ラムネ', '琥珀', '夜光', '紙ひこうき', '午前零時', '蜂蜜', 'ペパーミント', '南十字', '透明'],
+      tail: ['ハイウェイ', '水平線', '通信', 'ジェット', 'ドロップス', '学園', '楽団', '急行', '天文台', '計画', '灯台', '回路', '観測所', '商店街', '合唱団', '航海記', '図書館', 'ガーデン', 'ステップス', 'ノート', 'ラジオ', '工場', '探検隊'],
+      patterns: ['{h}{t}', '{h}・{t}', '{h}の{t}'],
+    },
+  };
+
+  // =========================================================================
   // 年の進み方（企画書2節「時間の進み方」、D-014）。切りかわる日は calendar.periodStarts
   // =========================================================================
   const periods = [
@@ -403,6 +546,8 @@
     generations,
     tiers,
     genres,
+    singer,
+    names,
     periods,
     events,
     randomEvents,
