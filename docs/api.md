@@ -2,6 +2,8 @@
 
 持ち主：PM（変えるときは PM の承認が要る。`CLAUDE.md`）。
 
+更新：2026-12-13（回44。T-117 の実装（`src/engine/show.js`・`config.js`・`sim.js`、`tools/sim.mjs`）に合わせて書き足した：2節に `Dopa.show` の行と T-117 の部品 `rivalYear`・`rivalAt`・`coverage`・`shortfallFactor`、3.1節に `show.shortfall`・`show.rivalYear`、7節に取りこぼしの係数がかかる数・かからない数、9.5節に stats の参考の4つ（`rivalTopMean`・`rivalTopSd`・`rivalTopMin`・`rivalTopMax`）と `tools/sim.mjs` の出力の変わったところ。どれも足しただけで、意味を変えた約束はない。`Dopa.show` の T-108 の分の細部は T-119（宿題 H-013 の (2)））
+
 更新：2026-12-13（宿題 H-005：T-101〜T-103 の実装に追いついていなかった約束を書き足した。2節にエンジンの中の名前空間 `Dopa.singers`・`Dopa.calendar`・`Dopa.money` と `Dopa.uta.yearSeconds`、3節に「config のキー」の列と 3.1節「config のキー（表のほか）」（日付は `{ month, day }`、`periodStarts.week` は config に残す）と相性の種類、6節 `eventClosed.next` の `result` と `show` を閉じたときの並び、7節 `next.daysUntil`（エンジンへは T-104 で足す）・`singer.ranks`・`period`・`budget.lines` の符号、9.5節の秒数の材料 `state.counts`。どれも名前と形を書き足しただけで、意味を変えた約束はない）
 
 更新：2026-12-13（M1 の計画。企画書 0.2（D-010〜D-018）に合わせて、3節〜9.5節を書き直した。季節のスピン・12月のトラブル・1組1タップの本番・8画面（D-005）の約束は消し、年の進行（月日の自動進行）とイベントの画面の約束にした。どれも M1 の実装の前で、`Dopa.uta` はまだない。2026-12-12 の版（M0 の T-002、回16）の中身は git の履歴にある。T-100 の差し戻しの直しで、歌手の格を `tier`（config は `tiers`）にし、`swapTeam` のイベントを `teamsSwapped` だけにし、出場歌手の発表の前の降板の扱いを足し、P-06〜P-08 を D-019〜D-021 に合わせた）
@@ -51,6 +53,7 @@
 | `Dopa.singers` | `singers.js`（T-102） | 歌手の生成（顔ぶれ `createRoster`・名前 `drawName`・相性 `makeRelations`）、出場回数から格 `tierOf`、数値からランク `rankOf`、`reachLabel`、7節の `singer` の形にする `view` | dev-engine | 残る（`Dopa.uta` から `Dopa.engine` に入れ替わるのは入口だけで、部品の名前空間はそのまま） |
 | `Dopa.calendar` | `calendar.js`（T-103） | 暦（通し番号の day と `{ month, day }` の行き来 `dayIndex`・`dateOf`、日付の文 `dateLabel`・`weekLabel`）、進み方 `periodOf`、1歩の行き先 `stepTarget`、予定のイベントの日 `eventOn`、月の帯、履歴の行と view の形 `feedItem`・`feedView`、何も起きなかった日の抽選 `rollAmbient` | dev-engine | 残る |
 | `Dopa.money` | `money.js`（T-103） | 予算の合計・使ったお金・残りの計算（4.4節の式）、予算会議のスロット `spinBudget` と当たりやすさ `oddsFor`、7節の `budget` の形にする `view` | dev-engine | 残る |
+| `Dopa.show` | `show.js`（T-108。`order.json` では `trouble.js` の後、`result.js` の前） | 曲順・本番・視聴率・他局・審査。T-117 で、年ごとの他局の強さ `rivalYear`、他局の数字 `rivalAt` の2つ目の引数、世代ごとの届き方 `coverage`、世代の取りこぼしの係数 `shortfallFactor` を足した（下の「`Dopa.show` の視聴率と他局の部品」）。T-108 の分の細部（config、state の内部、`performed` の数え方など）は T-119 で書き足す（宿題 H-013 の (2)） | dev-engine | 残る |
 
 - これらは**エンジンの中の部品**で、UI からは呼ばない（画面が要る数と言葉は、すべて view に入れる。7節）。テスト（`tests/engine/`・`tests/flow/`）と `Dopa.sim` は呼んでよい
 - 関数の名前と引数は dev-engine が変えてよい（UI との約束ではない）。名前空間を足す・名前を変えるときは、dev-engine が報告に書き、PM がこの表を直す
@@ -58,6 +61,33 @@
 - `Dopa.sim.playRun`・`many`・`stats`・`decide`（9.5節）は M1 で `Dopa.uta` を使って作る。見本の `Dopa.sim.playOne`・`many`・`stats` と形が重なるところは、M1 のあいだ引数で分ける（`many`・`stats` は `policy` があればドパ歌の形、なければ見本の形。暫定）
 - 見本のファイル（`engine.js`・`slot.js`・`save.js`・`sim.js`）は、足すだけにして見本の関数を消さない。消すのは差し替えの回（`docs/backlog.md` の「見本のゲームの片付けの計画」）
 - 名前を `Dopa.uta` 以外にするときは、dev-engine が報告に書き、PM がこの表を直す
+
+**`Dopa.show` の視聴率と他局の部品（T-117。D-024・D-026。2026-12-13 回44 に PM が足した）**
+
+エンジンの中の部品（UI は呼ばない。画面は view の `show.curve`・`result.rivals` などを読む）。式の数値は 3.1節の `show.shortfall`・`show.rivalYear`。
+
+```js
+Dopa.show.rivalYear(seed, year) -> { r1, r2, r3 }
+//   その年に、局ごとの数字へ全部の時刻で足す分（%ポイント。小数1桁に丸める）。D-026
+//   seed は state.seed（create が Dopa.rng.toSeed で整数にしたもの）、year は state.year
+//   state.rng は引かない。Dopa.rng.toSeed(config.show.rivalYear.stream + ':' + (seed >>> 0) + ':' + year) から作った別の乱数の流れ
+//   （stream が 'rivals' なら toSeed('rivals:' + seed + ':' + year)）で、config.show.rivals の並び（r1 → r2 → r3）に、
+//   局ごとに levels を rate の重みで1つ引き（weighted を1回ずつ）、lift ＋ その shift を返す
+//   なので、同じ seed と year なら必ず同じ（プレイヤーの操作・出場者・曲順・出来で変わらない。state.rng の進み方も変わらない）
+Dopa.show.rivalAt(minute, strength?) -> { r1, r2, r3 }
+//   時刻 minute（0時からの分）の他局の数字（config.show.rivals の points を直線でつなぐ。小数1桁に丸める）
+//   strength（rivalYear の戻り）を渡すと、局ごとに config の値へ strength[局] を足し、0 を下回らないように止める
+//   省くと config の数字のまま（T-108 までと同じ）。本番の perform は rivalAt(分, rivalYear(state.seed, state.year)) で
+//   performed.curve の r1〜r3 を作る（showEnded.rivalAvg・yearJudged.rivalTop・result.rivals はその curve から出る）
+Dopa.show.coverage(state) -> [数 × 7]
+//   世代ごとの届き方（generations の並び）。曲順 state.order があればその歌手、曲順がまだなければ出場者 state.cast の、reach[g] の合計
+//   降板した歌手は出場者と曲順から外れているので数えず、代役は入っているので数える。出場者がいなければ全部 0
+Dopa.show.shortfallFactor(state) -> 数（floor 〜 1）
+//   世代の取りこぼしの係数（D-024）。式は 3.1節の show.shortfall。config.show.shortfall.strength が 0 以下（か shortfall がない）なら 1
+//   乱数を引かない。本番の各 perform と曲順の見込みを出すたびに、そのときの coverage から決まる
+```
+
+- 係数がかかるもの・かからないものは 7節の注（「世代の取りこぼしの係数がかかる数」）
 
 ## 3. エンジンの入口
 
@@ -144,6 +174,8 @@ Dopa.engine.actions(state) -> [action] // いま出せる操作（UI はこれ�
 | `yearView` | `{ hotCount }` | 7節の `hot` の人数 |
 | `budgetMeeting` | `{ amounts: [億円], jackpotFrom, odds: [{ key, label, weights }], firstYear, byRank: { S〜D: odds のキー } }` | 予算会議のスロット（T-103。企画書2節・5節）。当たりやすさは去年の最終評価で決め、1年目は `firstYear`。7節の `budgetMeeting.odds` は `odds` の `key`・`label` |
 | `money` | `{ decimals, lineLabels: { meeting, penalty } }` | お金の丸めの桁と、7節の `budget.lines` の見出し（`meeting` 予算会議の額、`penalty` 前の年の差し引き。T-104 からの行の見出しも、ここに足す） |
+| `show.shortfall` | `{ need, strength, floor }`（数） | 世代の取りこぼし（D-024、企画書4節。T-117）。世代 g の届き方 ＝ `Dopa.show.coverage(state)[g]`（曲順の歌手、曲順がなければ出場者の `reach[g]` の合計。降板した歌手は外れ、代役は入る）。**係数 ＝ max(`floor`, 1 − `strength` × Σ_g max(0, `need` − 届き方_g) ÷ `need`)**（Σ は7世代）。全世代の届き方が `need` 以上なら 1（下げない）。世代の重み（`generationWeights`）はかけない（どの世代を取りこぼしても同じだけ下がる）。`strength` を 0 にすると係数はいつも 1（T-112 までの式と同じ視聴率）。値は仮（T-113 から合わせる） |
+| `show.rivalYear` | `{ stream, lift, levels: [{ key, rate, shift }] }` | 年ごとの他局の強さ（D-026、企画書4節。T-117）。`stream` は別の乱数の流れの名前（シードと年の前に付ける文字。数値ではない）、`lift` は他局を全体に強くする分（%ポイント）、`levels` は局ごと・年ごとに `rate` の重みで1つ引く表（`key` は `weak`・`normal`・`strong`。画面に出す言葉ではない）、`shift` はその年に足す分（%ポイント。負は弱い年）。その年に局の数字へ全部の時刻で足す分 ＝ `lift` ＋ 引いた `shift`（足したあと 0 を下回らない）。本番の他局の数字 ＝ `config.show.rivals` の時刻の数字 ＋ この分（`Dopa.show.rivalAt`・`rivalYear`。2節）。値は仮（T-113 から合わせる） |
 | `cast.perTeam`・`producer`・`rating.decimals`・`timing`・`sim.yearCap`・`storage` | （T-004・T-101 から） | 各組の数（6）、プロデューサーの評価の数値、視聴率の丸めの桁、秒数（9.5節）、sim の打ち切りの年数、保存のキー（8節） |
 
 - **`calendar.periodStarts.week` は config に残す**（2026-12-13、PM。宿題 H-005）。エンジンは発表の翌日から計算しない。出場歌手の発表の日（`eventDates.announce`）を動かすときは、`periodStarts.week` も発表の翌日に合わせて動かす（D-014 のとおり、週ごとは発表の翌日から）。食い違えば `tests/engine/config.test.js` が落ちる（「週ごとの始まりが発表の翌日」を見ている）。理由：いまの実装とテストのままで済み、M1 の途中でエンジンを触らずに済む。月ごとの1歩が発表の日を越えないこと（4.2節）は、エンジンが `eventDates.announce` から数える
@@ -372,6 +404,10 @@ singer = {
 ```
 
 - 見込み（`outlook`）は、企画書 U9「ゴールまでの距離を確率の目安で言う」のためのもの。`{ key, label }`（暫定：`low` 厳しい・`even` 五分五分・`high` 届きそう）。出し方は M1 で dev-engine が決める。**乱数を引かない**
+- **世代の取りこぼしの係数がかかる数**（D-024。T-117。2026-12-13 回44 に PM が足した。係数は 2節の `Dopa.show.shortfallFactor`、式は 3.1節の `show.shortfall`）：係数は**自局の数字にだけ**かかる（世代ごとの数字を `generationWeights` で足した自局の数字に掛け、そのあと `show.clamp` に収める）
+    - かかる：`show.curve[].us`・`show.rating`、`performed` の `curve[].us`・`ratingBefore`・`ratingAfter`、`showEnded.avgRating`、`yearJudged`・`result` の `avgRating` とそこから出る `rivalDiff`・`rank`・`met`、曲順の見込み（`order.outlook`。エンジンの中の `Dopa.show.expectedAvg`・`outlook` が同じ係数を入れて見積もる）
+    - かからない：世代ごとの数字（エンジンの中の `state.show.genTotals`。スポンサーの条件 `genRating` の判定が使う）、他局の数字（`curve[].r1`〜`r3`、`rivalAvg`、`result.rivals`、`rivalTop`）、出来の抽選（`grade` の確率）と審査の得点、出場歌手の発表の見込み（`announce.outlook`。人気と注目度の式で、視聴率の式を使わない）
+- **他局の数字は年ごとに変わる**（D-026。T-117）：`show.curve[].r1`〜`r3`、`result.rivals[].avg`・`rivalTop` は、そのプレイのシードと年だけで決まる（9.5節「視聴率の式の変更」、2節の `Dopa.show.rivalYear`）。形は変わらない
 - 予算会議の当たりやすさ（`budgetMeeting.odds`）も U9 のため（去年の結果で当たりやすさが変わる。企画書2節）
 - 視聴率は % の数（例 `38.4`）、お金は億円の数（例 `2.5`）。丸めて見せる桁は `config` に置く
 - 画面に出す数は、すべて view に入れる（UI で足し算や判定をしない。演出の発注の「選んだあとの残り」も `restAfter` で渡す）。足りなければ dev-ui が「エンジンに足してほしいもの」として報告し、PM がこの節に足す
@@ -488,7 +524,12 @@ Dopa.sim.many({ n, mode, policy, seedFrom }) -> [RunSummary]
 Dopa.sim.stats(rows) -> { n, dropoutYearRate, decidedAtLastRate, avgRatingMean, survive5Rate, yearSecondsMax, unfinished,
                           // 参考（不変条件ではない。Q6 の案の材料）
                           cutYearRate, richYearRate, borrowYearRate, metRate, rivalWinRate, rankDist,
-                          boomYearRate, scandalYearRate, guestYearRate, declineRate }
+                          boomYearRate, scandalYearRate, guestYearRate, declineRate,
+                          // 参考（T-117。D-026。他局の年ごとのばらつき）
+                          rivalTopMean, rivalTopSd, rivalTopMin, rivalTopMax }
+//   rivalTopMean・rivalTopSd・rivalTopMin・rivalTopMax：渡した rows のすべての年（すべての RunSummary の yearRow）の
+//   yearRow.rivalTop（その年の他局トップの平均＝rivalAvg のいちばん高いもの）の、平均・母標準偏差・最小・最大。年が1つもなければ どれも 0。
+//   年 Y の他局はシードと年だけで決まるので、rivalTopSd は「年ごと（とシードごと）の他局の強さのばらつき」
 //   dropoutYearRate → I1、decidedAtLastRate → I2、avgRatingMean（policy 2つの差）→ I3、survive5Rate → I4、yearSecondsMax → I5
 //   T-117 から（D-025）：cutYearRate → I6、richYearRate → I7（どちらも balanced の行。不変条件になる）。borrowYearRate は参考のまま（目安 5% 以下）
 ```
@@ -512,6 +553,7 @@ Dopa.sim.stats(rows) -> { n, dropoutYearRate, decidedAtLastRate, avgRatingMean, 
 - 世代の取りこぼし（D-024、企画書4節）：本番に出る出場者（降板した歌手は除き、代役は入れる）が届かない世代が多いほど、自局の視聴率に1以下の係数を掛ける。他局にはかけない。乱数を引かない。届かないの決め方・係数の式・config のキーは dev-engine が決め、PM が T-119 で 3.1節に足す
 - 年ごとの他局（D-026、企画書4節）：他局は全体に強くし、裏番組の強さを年ごとに変える。**年 Y の他局の数字（`performed.curve` の `r1`〜`r3`、`showEnded.rivalAvg`、`result.rivals`・`rivalTop`）は、そのプレイの `seed` と年 Y だけで決まり**、プレイヤーの操作・出場者・曲順・出来で変わらない。本筋の乱数（`state.rng`）を引かない（乱数の引く順を変えない）。作り方と config のキーは dev-engine が決め、PM が T-119 で足す
 - `Dopa.sim.stats` の参考に、他局の年ごとのばらつきが分かる値を足す（名前は T-117 で dev-engine が決める）
+- → T-117 の実装に合わせて、2026-12-13 回44 に PM が書き足した：世代の取りこぼしの式と config は 3.1節の `show.shortfall`、年ごとの他局は 3.1節の `show.rivalYear`、部品の関数は 2節「`Dopa.show` の視聴率と他局の部品」、係数がかかる数・かからない数は 7節の注、stats の参考の名前は上の `rivalTopMean`・`rivalTopSd`・`rivalTopMin`・`rivalTopMax`（上の2つの「PM が T-119 で足す」は、この回で済んだ）
 
 ### 2つの AI の決め方（暫定。dev-engine が作りながら変えてよい。変えたら報告に書き、PM がここを直す）
 
@@ -562,6 +604,10 @@ Dopa.sim.stats(rows) -> { n, dropoutYearRate, decidedAtLastRate, avgRatingMean, 
 - 最後の行の前に、未測定があれば `未測定の理由: …`、不合格があれば `不合格の理由: …` の行を出す
 - 終了コード：0 全部合格／1 1つでも不合格／2 道具の失敗／3 不合格はないが未測定がある
 - `tools/gate.mjs` は、終了コード3を「合格」と書かず、「回していないもの」に未測定の番号と理由を出す（T-007）
+- **T-117 から（D-024・D-025。2026-12-13 回44 に PM が足した）**：
+    - 不変条件は **I1〜I7**（表は7行）。最後の行は `結果: n/7 合格`、未測定の番号は `（未測定 n：I1〜I7）` の形
+    - 不変条件の表の下の **policy ごとの表**の列：policy、n、降板の年、最後で決着、平均視聴率、5年続投、1年の最長秒、**ケチ進行の年**（`cutYearRate`）、**潤沢な年**（`richYearRate`）、打ち切り（太字の2つを T-117 で足した）
+    - **参考の表**から `cutYearRate`・`richYearRate` を外した（I6・I7 になったので、不変条件の表と policy ごとの表に出る）。前借りの行は「前借りした年（目安 5% 以下）」（`borrowYearRate`。D-025。参考なので最後の行の数に入れない）。他局の4つ（`rivalTopMean`「他局トップの平均（年ごとの平均）」、`rivalTopSd`「他局トップの平均の年ごとのばらつき（標準偏差）」、`rivalTopMin`「他局トップの平均の最小」、`rivalTopMax`「他局トップの平均の最大」）を足した。上の「測り方の決まり」の参考の例の `cutYearRate` は、T-117 からは参考ではなく I6
 
 ## 10. 変えるとき
 
