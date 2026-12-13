@@ -138,24 +138,57 @@
   @keyframes fade { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
   .pop { animation: pop .45s cubic-bezier(.2,1.4,.4,1) both; }
   @keyframes pop { from { opacity: 0; transform: scale(.85); } to { opacity: 1; transform: none; } }
+  /* 年の進行 */
+  .date-big { font-size: 34px; font-weight: 900; letter-spacing: .02em; font-variant-numeric: tabular-nums; line-height: 1.1; }
+  .ybud b { font-size: 22px; font-variant-numeric: tabular-nums; }
+  .ybud b.neg, b.neg { color: var(--shu); }
+  .months { display: flex; gap: 3px; margin: 10px 0 0; }
+  .months span { flex: 1; text-align: center; font-size: 11px; padding: 4px 0; border-radius: 6px; background: #efe4d3; color: var(--sub); }
+  .months span.done { background: var(--gold-soft); color: #7a560b; }
+  .months span.now { background: var(--shu); color: #fff; font-weight: 700; }
+  #yNext { margin-top: 10px; }
+  .feed { margin-top: 8px; }
+  .fmonth { font-size: 12px; font-weight: 800; color: var(--shu); margin: 10px 0 2px; letter-spacing: .1em; border-bottom: 2px solid var(--shu-soft); padding-bottom: 2px; }
+  .fline { display: flex; gap: 8px; font-size: 13px; padding: 6px 0; border-bottom: 1px dashed var(--line); align-items: baseline; line-height: 1.5; }
+  .fline .fd { width: 40px; color: var(--sub); font-variant-numeric: tabular-nums; flex: none; }
+  .fline.f-amb { color: #4a403a; }
+  .fline.f-ev, .fline.f-money { font-weight: 700; }
+  .bar .ttl { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 1; margin-right: 8px; }
+  .money { white-space: nowrap; flex: none; }
+  .fline.new { animation: fade .35s ease both; }
+  .delta { font-size: 13px; font-weight: 800; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .delta.up { color: var(--ok); } .delta.down { color: var(--shu); }
+  .money.neg { background: var(--shu-soft); color: var(--shu); font-weight: 700; }
+  .card.warn { border-color: var(--shu); background: #fff5f2; }
+  .card.okc { border-color: var(--ok); background: #f1faf4; }
+  .card.off { opacity: .5; }
+  .card.flash { background: #1f1a17; color: #fff6e6; border-color: #1f1a17; }
+  .headline { font-size: 19px; font-weight: 800; margin: 6px 0 4px; line-height: 1.4; }
+  .news-good { border-color: var(--ok); }
+  .news-bad { border-color: var(--shu); }
   @media (max-width: 760px) {
     .side { display: none; }
     .wrap { padding: 0; }
     .phone { width: 100vw; height: 100dvh; border: 0; border-radius: 0; box-shadow: none; }
   }
+  @media (max-width: 360px) { .bar .ttl .bd { display: none; } }
   @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
 </style>
 </head>
 <body>
 <div class="wrap">
   <aside class="side">
-    <h1>ドパ歌 画面の流れ（たたき台）</h1>
-    <p class="lead">ユーザーのイメージ（予算 → 企画 → スポンサー → 歌手打診 → 進行 → 歌手発表 → 曲順発表 → 当日 → 結果）を、そのまま画面にした見本です。数値と名前はすべて仮・架空で、ゲームの規則は入っていません。音は端末の中で作っています（外部の音源なし）。</p>
+    <h1>ドパ歌 画面の流れ（たたき台 2）</h1>
+    <p class="lead">4月から大晦日まで、<b>日付が自動で進み、できごとが履歴に流れます</b>。予定の日になると画面がイベントに切りかわり、決めると戻ってまた進みます。数値と名前はすべて仮・架空で、ゲームの規則は入っていません。左の一覧から、その画面の手前まで「おまかせ」で進めた状態に飛べます。</p>
     <ol class="steps" id="steps"></ol>
     <div class="note" id="stepNote"></div>
     <div class="note">
+      <h2>予算の動き（見本のおまかせの場合）</h2>
+      予算 8億 ＋ スポンサー 7億 → 司会 −2億 → 7月 スポンサーの新商品が大ヒット <b>＋2.5億</b> → 歌手 −8億 → 演出 −2.7億 → 予算に余裕があるので<b>急な話</b>（海外のメジャーリーガーを中継で）−2.5億 → 11月 スポンサーの不祥事で撤退 <b>−4億</b> → 予算が尽きて<b>ケチ進行</b>（司会を局アナに替える、など）。
+    </div>
+    <div class="note">
       <h2>音の見本</h2>
-      歌手の種類ごとに、その場で作るメロディを鳴らします。<b>演歌・歌謡曲・J-POP（90年代・2000年代・2010年代・2020年代・今年）</b>の7種類 × 3曲。タイトルの「サウンドを試聴」と、歌手打診・当日の ▶ で聞けます。
+      歌手の種類ごとに、その場で作るメロディを鳴らします。<b>演歌・歌謡曲・J-POP（90年代・2000年代・2010年代・2020年代・今年）</b>の7種類 × 3曲。タイトルの「サウンドを試聴」と、歌手の打診・本番の ▶ で聞けます。
     </div>
   </aside>
   <main class="phone" id="app">
@@ -318,8 +351,9 @@ function stopSong() {
   current = null;
 }
 
+
 // ===== 見本のデータ（すべて架空） =====
-const SINGERS = [
+const SINGERS_BASE = [
   { id: 1, name: '朝霧ちどり', genre: 'enka', tag: '演歌', fee: 9, pop: 78, buzz: 40, gen: '60代〜70代', fresh: false, n: 18 },
   { id: 2, name: '港 鉄平', genre: 'enka', tag: '演歌', fee: 7, pop: 64, buzz: 30, gen: '60代〜70代', fresh: false, n: 9 },
   { id: 3, name: '夜汽車ルミ子', genre: 'kayo', tag: '歌謡曲', fee: 8, pop: 70, buzz: 45, gen: '50代〜70代', fresh: false, n: 22 },
@@ -334,89 +368,292 @@ const SINGERS = [
   { id: 12, name: '星屑ハイウェイ', genre: 'now', tag: '今年', fee: 6, pop: 50, buzz: 85, gen: '10代〜20代', fresh: true, n: 0 },
   { id: 13, name: '北原つむぎ', genre: 'y10', tag: '2010年代', fee: 7, pop: 61, buzz: 52, gen: '20代〜40代', fresh: false, n: 2 },
   { id: 14, name: '紅葉坂レイ', genre: 'y00', tag: '2000年代', fee: 6, pop: 57, buzz: 40, gen: '30代〜40代', fresh: false, n: 6 },
+  { id: 15, name: '小春日和みゆ', genre: 'y20', tag: '2020年代', fee: 3, pop: 40, buzz: 48, gen: '10代〜20代', fresh: true, n: 0, spare: true },
+  { id: 16, name: '波止場 三郎', genre: 'enka', tag: '演歌', fee: 3, pop: 42, buzz: 20, gen: '60代〜70代', fresh: false, n: 1, spare: true },
+  { id: 17, name: 'ポップコーン学園', genre: 'y10', tag: '2010年代', fee: 4, pop: 45, buzz: 50, gen: '10代〜20代', fresh: true, n: 0, spare: true },
 ];
 const THEMES = [
-  { id: 'tear', name: '涙と感動の名曲', eff: ['50代以上 ＋', '演歌・歌謡曲の出来 ＋'], memo: '上の世代に強い。若い世代は離れやすい' },
-  { id: 'heisei', name: '平成リバイバル', eff: ['30代〜40代 ＋', '90年代・2000年代の話題性 ＋'], memo: '真ん中の世代を厚くする' },
-  { id: 'next', name: '次世代ブレイク', eff: ['10代〜20代 ＋', '初出場の話題性 ＋＋'], memo: '若い世代に強いが、出来のぶれが大きい' },
+  { id: 'tear', name: '涙と感動の名曲', eff: ['50代以上 ＋', '演歌・歌謡曲の出来 ＋'] },
+  { id: 'heisei', name: '平成リバイバル', eff: ['30代〜40代 ＋', '90年代・2000年代の話題性 ＋'] },
+  { id: 'next', name: '次世代ブレイク', eff: ['10代〜20代 ＋', '初出場の話題性 ＋＋'] },
+];
+const HOSTS = [
+  { id: 'big', name: '大物司会者 天野まさる', cost: 2.0, boost: 1.5, memo: '全体の視聴率 ＋1.5。ギャラが高い' },
+  { id: 'pop', name: '人気アナ 早瀬あかり', cost: 0.8, boost: 0.7, memo: '全体の視聴率 ＋0.7' },
+  { id: 'ana', name: '局アナ（若手）', cost: 0.2, boost: 0, memo: '安い。視聴率の上乗せはない' },
 ];
 const SPONSORS = [
   { id: 's1', name: 'ミナト飲料', add: 3, cond: '若い世代の視聴率 15% 以上', who: '飲料' },
   { id: 's2', name: 'ひかり自動車', add: 4, cond: '平均視聴率 30% 以上', who: '自動車' },
   { id: 's3', name: 'あさなぎ化粧品', add: 2, cond: '初出場を2組以上', who: '化粧品' },
   { id: 's4', name: 'こがね食品', add: 3, cond: '演歌・歌謡曲を3組以上', who: '食品' },
+  { id: 's5', name: 'しおさい保険', add: 2, cond: 'なし（急ぎの代わり）', who: '保険', spare: true },
 ];
+const STAGE_OPTS = [
+  { id: 'led', name: '豪華なLEDセット', cost: 1.5, eff: '全体の視聴率 ＋1.5' },
+  { id: 'orch', name: 'フルオーケストラ', cost: 1.2, eff: '演歌・歌謡曲の数字 ＋2' },
+  { id: 'fire', name: '年越しの花火', cost: 1.0, eff: '大トリの数字 ＋3' },
+  { id: 'drone', name: 'ドローンの演出', cost: 0.8, eff: '若い歌手の数字 ＋1.2' },
+];
+const GUEST = { name: 'マックス・ブライトン選手', what: '海外のメジャーリーガー（架空）', cost: 2.5, at: 21 * 60 + 30 };
 const RIVALS = [
   { key: 'us', name: 'ドパ放送（自局）', color: 'var(--ch1)' },
   { key: 'r1', name: 'あおぞら放送「笑って年越し」', color: 'var(--ch2)' },
   { key: 'r2', name: 'みなと8ch「格闘の祭典」', color: 'var(--ch3)' },
   { key: 'r3', name: 'つばさテレビ「ドラマ一挙」', color: 'var(--ch4)' },
 ];
+
+// ===== 暦（4月1日〜12月31日） =====
+const MONTHS = [4, 5, 6, 7, 8, 9, 10, 11, 12];
+const MLEN = [30, 31, 30, 31, 31, 30, 31, 30, 31];
+const MSTART = MLEN.map((_, i) => MLEN.slice(0, i).reduce((a, b) => a + b, 0));
+const LAST_DAY = MSTART[8] + 30;
+const dayOf = (m, d) => MSTART[MONTHS.indexOf(m)] + d - 1;
+function dateOf(day) { let i = 8; while (MSTART[i] > day) i--; return { m: MONTHS[i], d: day - MSTART[i] + 1, mi: i }; }
+const md = (day) => { const t = dateOf(day); return `${t.m}/${t.d}`; };
+const mdj = (day) => { const t = dateOf(day); return `${t.m}月${t.d}日`; };
+
+const EVENTS = [
+  { key: 'budget', day: dayOf(4, 3), name: '予算会議' },
+  { key: 'plan', day: dayOf(5, 12), name: '企画会議' },
+  { key: 'sponsor', day: dayOf(6, 2), name: 'スポンサー営業' },
+  { key: 'news', n: 0, day: dayOf(7, 14), name: 'スポンサーのニュース' },
+  { key: 'offer', day: dayOf(9, 5), name: '歌手の打診' },
+  { key: 'stage', day: dayOf(10, 18), name: '演出の発注' },
+  { key: 'guest', day: dayOf(10, 30), name: '急な話', cond: () => left() >= GUEST.cost },
+  { key: 'news', n: 1, day: dayOf(11, 10), name: 'スポンサーのニュース' },
+  { key: 'announce', day: dayOf(11, 20), name: '出場歌手の発表' },
+  { key: 'trouble', day: dayOf(12, 9), name: '12月のトラブル' },
+  { key: 'order', day: dayOf(12, 24), name: '曲順の発表' },
+  { key: 'live', day: dayOf(12, 31), name: '大晦日 本番' },
+];
+const evId = (e) => e.key + (e.n === undefined ? '' : e.n);
+
 const STEPS = [
-  { key: 'title', name: 'タイトル', sub: '続きから・はじめから', note: 'タイトル。ここから「サウンドを試聴」で、7種類の歌手のメロディを聞けます。' },
-  { key: 'budget', name: '予算', sub: '局から予算が下りる', note: '<b>スロット</b>：予算の額を回して決める。去年の視聴率が高いほど当たりやすい、などの作りにできます。' },
-  { key: 'plan', name: '企画', sub: '番組のテーマを決める', note: '選択。テーマごとに強い世代とジャンルが変わる。毎年ちがう企画を試したくなる作り。' },
-  { key: 'sponsor', name: 'スポンサー', sub: '予算を足す・条件がつく', note: '選択（2社まで）。予算が増えるかわりに条件がつく。条件を落とすと翌年の予算が減る、などの緊張。' },
-  { key: 'offer', name: '歌手打診', sub: '出演を頼む・断られる', note: '<b>スロット</b>：打診のたびに 承諾／保留／お断り を回す。勢いのある歌手ほど断られやすい。▶ で歌手の曲を試聴。' },
-  { key: 'prep', name: '進行', sub: 'リハーサルとトラブル', note: '<b>スロット</b>：12月を1週ずつ回す。リハーサル好調、週刊誌の報道、体調不良で降板など。降板のときは枠を詰めるか代役か。' },
-  { key: 'announce', name: '歌手発表', sub: '朱組・銀組の顔ぶれ', note: '知らせ。発表で話題性が動き、他局の反応が出る。初出場は話題になりやすい。' },
-  { key: 'order', name: '曲順発表', sub: 'トリ・大トリを決める', note: '選択。後半ほど見ている人が多い。同じ世代に強い歌手を続けると、ほかの世代が他局へ流れる。' },
-  { key: 'live', name: '当日', sub: '他局と視聴率を争う', note: '<b>スロット</b>：1組ずつ出来（失敗〜伝説の名演）を回す。分ごとの視聴率を他局3つと並べてグラフで見せる。歌手のジャンルの曲が鳴る。' },
-  { key: 'result', name: '結果', sub: '他局との差で最終評価', note: '知らせ。平均視聴率と、他局のいちばん高いところとの差で評価（S〜D）。続投か更迭か。' },
+  { key: 'title', name: 'タイトル', sub: 'はじめから', note: 'タイトル。「はじめから」で4月1日から年が自動で進みます。「サウンドを試聴」で7種類の歌手のメロディを聞けます。' },
+  { key: 'year', name: '年の進行', sub: '4月〜12月が自動で進む', note: '<b>この画面が基本</b>。日付が自動で進み、できごとが履歴に流れる（歌手の勢い・人気の上下、他局の動き、世の中のはやり）。予定の日になると画面がイベントに切りかわり、決めると戻ってまた進む。■で止める、×3で早送り。' },
+  { key: 'budget', name: '予算会議', sub: '4月・スロット', note: '<b>スロット</b>：今年の予算を回して決める。去年の視聴率が高いほど当たりやすい、などの作りにできる。' },
+  { key: 'plan', name: '企画会議', sub: '5月・テーマと司会', note: 'テーマと司会を選ぶ。大物の司会は視聴率に効くが高い。予算が尽きたときに「司会を降ろす」ことがある。' },
+  { key: 'sponsor', name: 'スポンサー営業', sub: '6月・予算を足す', note: '2社まで。予算が増えるかわりに条件がつく。スポンサーは途中で大当たり（追加の協賛）にも不祥事（撤退）にもなる。' },
+  { key: 'news', name: 'スポンサーのニュース', sub: '7月・11月 好調／不祥事', note: '<b>予算が動く知らせ</b>。7月は新商品の大ヒットで追加の協賛（見本では好調）、11月は不祥事で撤退（見本では不祥事）。撤退のときは代わりを探すスロットを1回回せる。' },
+  { key: 'offer', name: '歌手の打診', sub: '9月・スロット', note: '<b>スロット</b>：打診のたびに 承諾／保留／お断り を回す。予算を超えても打診はできるが、あとでケチ進行になる。▶ で歌手の曲を試聴。' },
+  { key: 'stage', name: '演出の発注', sub: '10月・予算しだい', note: '<b>予算が潤沢なほど選べる</b>。LEDセット、オーケストラ、花火、ドローン。残りの予算で買えないものは選べない。' },
+  { key: 'guest', name: '急な話', sub: '10月・予算に余裕があれば', note: '予算に余裕があるときだけ来る話。海外のメジャーリーガー（架空）が中継で出てくれる。本番の21:30に数字が跳ねる。余裕がないときは履歴に「見送った」と流れるだけ。' },
+  { key: 'cut', name: 'ケチ進行', sub: '予算が尽きたら', note: '<b>予算が0を割ったら必ず来る</b>。司会を局アナに替える、高い歌手を安い歌手に替える、演出や中継をとりやめる、セットを使い回す。0以上に戻すまで先へ進めない。' },
+  { key: 'announce', name: '出場歌手の発表', sub: '11月', note: '知らせ。発表で話題性が動き、他局の反応が出る。初出場は話題になりやすい。' },
+  { key: 'trouble', name: '12月のトラブル', sub: '12月・スロット', note: '<b>スロット</b>：体調不良で降板など。降板のときは枠を詰めるか代役か。代役のギャラで予算が尽きればケチ進行。' },
+  { key: 'order', name: '曲順の発表', sub: '12月', note: '選択。後半ほど見ている人が多い。最後の2組がトリと大トリ。' },
+  { key: 'live', name: '大晦日 本番', sub: '他局と視聴率を争う', note: '<b>スロット</b>：1組ずつ出来（失敗〜伝説の名演）を回す。分ごとの視聴率を他局3つと並べて見せる。司会・演出・中継の効果が数字に乗る。' },
+  { key: 'result', name: '結果', sub: '他局との差で評価', note: '知らせ。平均視聴率と、他局のいちばん高いところとの差で評価（S〜D）。お金の使いみちとケチ進行の記録も出る。' },
 ];
 
 // ===== 状態 =====
-const S = { step: 0, budget: 0, theme: null, sponsors: [], cast: [], declined: [], order: [], log: [], live: null, week: 0 };
-const fmtOku = (v) => `${v}億円`;
-const spent = () => S.cast.reduce((a, c) => a + c.fee, 0) / 10; // fee は千万円単位
+let S;
+function fresh() {
+  return { key: 'title', day: 0, budget: 0, theme: null, host: null, sponsors: [], adj: [], cast: [], declined: [], order: [], stage: [], guest: false, reuse: false,
+    cuts: [], cutNow: [], feed: [], done: {}, cur: null, flash: null, live: null, paused: false, speed: 1, singers: SINGERS_BASE.map((s) => Object.assign({}, s)),
+    scandal: null, trouble: null, offerMsg: '' };
+}
+const SHOT = new URLSearchParams(location.search).has('screen');
 const oku = (v) => `${(Math.round(v * 10) / 10).toFixed(1)}億`;
-const totalBudget = () => S.budget + S.sponsors.reduce((a, id) => a + SPONSORS.find((s) => s.id === id).add, 0);
-const left = () => totalBudget() - spent();
+const sponsorOf = (id) => SPONSORS.find((s) => s.id === id);
+const hostOf = (id) => HOSTS.find((x) => x.id === id);
+const stageOf = (id) => STAGE_OPTS.find((x) => x.id === id);
+const castFee = () => S.cast.reduce((a, c) => a + c.fee, 0) / 10; // fee は千万円単位
+const stageCost = () => S.stage.reduce((a, id) => a + stageOf(id).cost, 0);
+const totalBudget = () => S.budget + S.sponsors.reduce((a, id) => a + sponsorOf(id).add, 0) + S.adj.reduce((a, x) => a + x.v, 0);
+const spent = () => castFee() + (S.host ? hostOf(S.host).cost : 0) + stageCost() + (S.guest ? GUEST.cost : 0);
+const left = () => Math.round((totalBudget() - spent()) * 10) / 10;
+const teamCount = (t) => S.cast.filter((c) => c.team === t).length;
 const $ = (id) => document.getElementById(id);
 function h(html) { const d = document.createElement('div'); d.innerHTML = html.trim(); return d.firstElementChild; }
 function esc(s) { return String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]); }
+const dlt = (v) => `<span class="delta ${v >= 0 ? 'up' : 'down'}">${v >= 0 ? '＋' : '−'}${oku(Math.abs(v))}</span>`;
+function log(kind, text, delta) { S.feed.push({ day: S.day, kind, text, delta: delta === undefined ? undefined : Math.round(delta * 10) / 10 }); }
 
+// ===== 毎日のできごと（履歴に流れる） =====
+function pickSinger() { return pick(S.singers.filter((s) => !s.spare)); }
+function syncCast(x) { const c = S.cast.find((y) => y.id === x.id); if (c) { c.buzz = x.buzz; c.pop = x.pop; } }
+const AMBIENT = [
+  () => { const x = pickSinger(); const b = x.buzz; x.buzz = clamp(x.buzz + 6, 0, 99); syncCast(x); return `${x.name} の新曲がネットで話題（勢い ${b}→${x.buzz}）`; },
+  () => { const x = pickSinger(); const p = x.pop; x.pop = clamp(x.pop + 4, 0, 99); syncCast(x); return `${x.name} がドラマの主題歌に決まった（人気 ${p}→${x.pop}）`; },
+  () => { const x = pickSinger(); const b = x.buzz; x.buzz = clamp(x.buzz - 5, 0, 99); syncCast(x); return `${x.name} のツアーの客入りが今ひとつ（勢い ${b}→${x.buzz}）`; },
+  () => { const x = pickSinger(); const b = x.buzz; x.buzz = clamp(x.buzz + 3, 0, 99); syncCast(x); return `${x.name} が音楽番組の共演で話題（勢い ${b}→${x.buzz}）`; },
+  () => pick(['あおぞら放送が「笑って年越し」の出演者を少しずつ発表', 'みなと8ch が「格闘の祭典」の目玉カードを予告', 'つばさテレビが「ドラマ一挙」の放送作品を発表', '他局の年末特番の宣伝が増えてきた']),
+  () => pick(['街では昭和歌謡が静かなブーム', '夏フェスで2010年代の曲が大合唱', '短い動画で90年代の曲がはやっている', '若い世代のテレビ離れが話題に', '局の上半期の決算は「まずまず」']),
+];
+function daily() {
+  const t = dateOf(S.day);
+  if (t.d === 1) S.feed.push({ day: S.day, kind: 'month', text: `${t.m}月` });
+  if (!EVENTS.some((e) => e.day === S.day) && rnd() < .16) log('amb', pick(AMBIENT)());
+}
+function startYear() {
+  S.feed.push({ day: 0, kind: 'month', text: '4月' });
+  log('amb', '新しい年度。大晦日の歌番組のプロデューサーに決まった');
+}
+function dueEvent(force) {
+  for (const e of EVENTS) {
+    if (e.day !== S.day || S.done[evId(e)]) continue;
+    if (e.cond && e.key !== force && !e.cond()) { S.done[evId(e)] = true; log('amb', `${GUEST.what}の中継出演の話が来たが、予算が足りず見送った`); continue; }
+    return e;
+  }
+  return null;
+}
+
+// ===== 決めごと（画面のボタンと、途中へ飛ぶときの「おまかせ」の両方で使う） =====
+function applyBudget(v) { S.budget = v; return [`今年の予算 ${v}億円が下りた`, v]; }
+function applyPlan(theme, host) { S.theme = theme; S.host = host; const H = hostOf(host); return [`企画「${THEMES.find((t) => t.id === theme).name}」・司会は${H.name}`, -H.cost]; }
+function applySponsors(ids) { S.sponsors = ids.slice(); const add = ids.reduce((a, id) => a + sponsorOf(id).add, 0); return [ids.length ? `${ids.map((id) => sponsorOf(id).name).join('・')}と契約` : 'スポンサーなしで進む', add]; }
+function applyBoom() {
+  const sp = S.sponsors.map(sponsorOf).filter(Boolean)[0];
+  if (!sp) { S.adj.push({ label: '局の業績が好調', v: 1 }); return ['局の業績が好調で、番組の予算が増えた', 1]; }
+  S.adj.push({ label: `${sp.name}の追加の協賛`, v: 2.5 }); return [`${sp.name}の新商品が大ヒット。追加の協賛`, 2.5];
+}
+function applyScandal() { // 協賛のいちばん大きいスポンサーが撤退する
+  const sp = S.sponsors.map(sponsorOf).filter((s) => !s.spare).sort((a, b) => b.add - a.add)[0];
+  if (!sp) { S.adj.push({ label: '局の不祥事で減額', v: -1 }); S.scandal = { sp: null, found: null }; return ['局の不祥事で、番組の予算が削られた', -1]; }
+  S.sponsors = S.sponsors.filter((id) => id !== sp.id); S.scandal = { sp: sp.id, found: null };
+  return [`${sp.name}で不祥事。番組のスポンサーを降りた`, -sp.add];
+}
+function autoCast() {
+  const pool = S.singers.filter((s) => !s.spare && !S.cast.find((c) => c.id === s.id) && !S.declined.includes(s.id)).sort((a, b) => a.fee - b.fee || b.pop - a.pop);
+  for (const s of pool) { if (S.cast.length >= 12) break; addCast(s); }
+  for (const s of freeSingers()) { if (S.cast.length >= 12) break; addCast(s); } // 断られて足りないときは安い歌手で埋める
+}
+function addCast(s, team) { S.cast.push(Object.assign({ team: team || (teamCount('shu') <= teamCount('gin') ? 'shu' : 'gin') }, s)); }
+function freeSingers() { return S.singers.filter((s) => !S.cast.find((c) => c.id === s.id) && !S.declined.includes(s.id)).sort((a, b) => a.fee - b.fee || b.pop - a.pop); }
+function swapSinger(c, sub) { const i = S.cast.indexOf(c); S.cast[i] = Object.assign({ team: c.team }, sub); S.order = S.order.map((id) => (id === c.id ? sub.id : id)); }
+function defaultOrder() { return [...S.cast].sort((x, y) => x.pop - y.pop).map((c) => c.id); }
+function cutOptions() {
+  const o = [];
+  if (S.host && S.host !== 'ana') { const H = hostOf(S.host); o.push({ label: '司会を降ろして局アナに替える', gain: H.cost - hostOf('ana').cost, memo: `${H.name} → 局アナ。全体の視聴率の上乗せがなくなる`, run: () => { S.host = 'ana'; } }); }
+  if (S.guest) o.push({ label: '海外中継をとりやめる', gain: GUEST.cost - .5, memo: '違約金 0.5億。21:30の山がなくなる', run: () => { S.guest = false; S.adj.push({ label: '中継の違約金', v: -.5 }); } });
+  for (const id of S.stage) { const op = stageOf(id); o.push({ label: `演出「${op.name}」をとりやめる`, gain: op.cost, memo: `${op.eff} がなくなる`, run: () => { S.stage = S.stage.filter((x) => x !== id); } }); }
+  const pricey = [...S.cast].sort((a, b) => b.fee - a.fee).slice(0, 3);
+  const free = freeSingers();
+  pricey.forEach((c, k) => { const sub = free[k]; if (sub && sub.fee < c.fee) o.push({ label: `${c.name} を ${sub.name} に替える`, gain: (c.fee - sub.fee) / 10, memo: `${c.tag} → ${sub.tag}。人気 ${c.pop}→${sub.pop}`, run: () => swapSinger(c, sub) }); });
+  if (!S.reuse) o.push({ label: 'セットを去年の使い回しにする', gain: .6, memo: '見た目が地味になる（視聴率 −1）', run: () => { S.reuse = true; S.adj.push({ label: 'セットの使い回し', v: .6 }); } });
+  return o;
+}
+function doCut(opt) { opt.run(); S.cuts.push(opt.label); S.cutNow.push(opt.label); }
+function autoCut() { let guard = 0; S.cutNow = []; while (left() < 0 && guard++ < 10) { const o = cutOptions(); if (!o.length) break; doCut(o[0]); } log('money', `ケチ進行：${S.cutNow.join('・')}`); }
+function troubleTarget() { return [...S.cast].sort((a, b) => b.buzz - a.buzz)[1] || S.cast[0]; }
+function applyTrouble(choice) {
+  const out = S.cast.find((c) => c.id === S.trouble.out); if (!out) return ['', 0];
+  const before = left();
+  if (choice === 'shrink') { S.cast = S.cast.filter((c) => c !== out); S.order = S.order.filter((id) => id !== out.id); S.trouble.text = `${out.name} が体調不良で降板。枠を詰めた（ほかの歌手の持ち時間が延びる）`; }
+  else { const sub = freeSingers()[0]; if (!sub) return applyTrouble('shrink'); swapSinger(out, sub); S.trouble.text = `${out.name} が体調不良で降板。代役は ${sub.name}`; }
+  S.trouble.done = true;
+  return [S.trouble.text, left() - before];
+}
+function autoDecide(e) {
+  let r = null;
+  switch (e.key) {
+    case 'budget': r = applyBudget(8); break;
+    case 'plan': r = applyPlan('heisei', 'big'); break;
+    case 'sponsor': r = applySponsors(['s1', 's2']); break;
+    case 'news': r = e.n === 0 ? applyBoom() : applyScandal(); S.scandal = null; break;
+    case 'offer': { autoCast(); r = ['出場12組が決まった', -castFee()]; break; }
+    case 'stage': { for (const id of ['led', 'orch']) if (stageOf(id).cost <= left()) S.stage.push(id); r = [`演出：${S.stage.map((id) => stageOf(id).name).join('・') || 'なし'}`, -stageCost()]; break; }
+    case 'guest': S.guest = left() >= GUEST.cost; r = [S.guest ? `${GUEST.what}の${GUEST.name}を中継で呼ぶ` : '海外中継は見送った', S.guest ? -GUEST.cost : 0]; break;
+    case 'announce': log('ev', '出場歌手を発表した'); break;
+    case 'trouble': S.trouble = { out: troubleTarget().id, done: false, text: '' }; r = applyTrouble('sub'); S.trouble = null; break;
+    case 'order': S.order = defaultOrder(); log('ev', '曲順を発表した'); break;
+    case 'live': startLive(); while (S.live.i < S.order.length - 1) quietStep(); log('ev', '本番が終わった'); break;
+  }
+  if (r) log(r[1] ? 'money' : 'ev', r[0], r[1] || undefined);
+}
+
+// ===== 進め方 =====
+let tickTimer = null, evTimer = null;
+function stopTicking() { if (tickTimer) clearInterval(tickTimer); tickTimer = null; }
+function stopAll() { stopTicking(); if (evTimer) clearTimeout(evTimer); evTimer = null; stopSong(); if (S && S.live && S.live.timer) clearTimeout(S.live.timer); }
+function startTicking() { stopTicking(); if (S.paused || S.flash) return; tickTimer = setInterval(tickDay, S.speed === 3 ? 18 : 55); }
+function tickDay() {
+  if (S.day >= LAST_DAY) { stopTicking(); return; }
+  S.day++; daily();
+  const ev = dueEvent();
+  if (ev) {
+    stopTicking(); log('ev', ev.name); S.flash = ev; updateHub(); hubFoot();
+    evTimer = setTimeout(() => { S.flash = null; openEvent(ev); }, 1000);
+    return;
+  }
+  updateHub();
+}
+function openEvent(e) { stopTicking(); S.cur = e; S.key = e.key; render(); $('body').scrollTop = 0; }
+function finish(text, delta) {
+  if (S.cur) S.done[evId(S.cur)] = true;
+  if (text) log(delta ? 'money' : 'ev', text, delta || undefined);
+  stopSong();
+  if (left() < 0 && S.key !== 'cut') { log('ev', '予算が尽きた。ケチ進行へ'); S.cutNow = []; openEvent({ key: 'cut', name: 'ケチ進行', day: S.day }); return; }
+  S.cur = null; S.key = 'year'; render(); $('body').scrollTop = 0;
+}
+// 横の一覧から飛ぶとき：最初からやり直し、その画面の手前までを「おまかせ」で進める
+function jump(key) {
+  if (S) stopAll();
+  rnd = makeRng(20261231); S = fresh(); pick1 = { theme: null, host: null }; pickSp = []; pickSt = [];
+  if (key !== 'title') startYear();
+  if (key === 'title') { render(); return; }
+  if (key === 'year') { S.key = 'year'; if (SHOT) { while (S.day < dayOf(7, 20)) { S.day++; daily(); const e = dueEvent(); if (e) { log('ev', e.name); autoDecide(e); S.done[evId(e)] = true; } } S.paused = true; } render(); return; }
+  const wantN = key === 'news' ? 1 : undefined;
+  while (S.day < LAST_DAY) {
+    S.day++; daily();
+    const e = dueEvent(key);
+    if (!e) continue;
+    log('ev', e.name);
+    if (e.key === key && (wantN === undefined || e.n === wantN)) {
+      if (key === 'guest' && left() < GUEST.cost) S.adj.push({ label: '見本のため：局の追加予算', v: Math.ceil((GUEST.cost - left() + .5) * 10) / 10 });
+      openEvent(e); return;
+    }
+    autoDecide(e); S.done[evId(e)] = true;
+    if (e.key === 'live') { S.key = 'result'; render(); return; }
+    if (left() < 0) {
+      if (key === 'cut') { log('ev', '予算が尽きた。ケチ進行へ'); S.cutNow = []; openEvent({ key: 'cut', name: 'ケチ進行', day: S.day }); return; }
+      autoCut();
+    }
+  }
+}
+
+// ===== 画面のまわり =====
 function renderChrome() {
-  const st = STEPS[S.step];
-  $('barTitle').innerHTML = `<b>${esc(st.name)}</b>${S.step ? `${S.step}／${STEPS.length - 1}` : ''}`;
-  $('money').textContent = S.budget ? `予算 残り ${oku(left())}` : '大晦日まで あと31日';
-  $('dots').innerHTML = STEPS.slice(1).map((_, i) => `<i class="${i + 1 < S.step ? 'done' : i + 1 === S.step ? 'now' : ''}"></i>`).join('');
-  $('steps').innerHTML = STEPS.map((s, i) => `<li><button class="${i === S.step ? 'on' : ''}" data-go="${i}">${esc(s.name)}<small>${esc(s.sub)}</small></button></li>`).join('');
+  const st = STEPS.find((s) => s.key === S.key);
+  $('barTitle').innerHTML = S.key === 'title' ? '<b>ドパ歌</b>' : `<b>${esc(st.name)}</b><span class="bd">${S.key === 'result' ? '1月1日' : mdj(S.day)}</span>`;
+  const m = $('money'); const l = left();
+  m.textContent = S.key === 'title' ? '大晦日の歌番組' : S.budget ? `予算 残り ${oku(l)}` : '予算 未定';
+  m.classList.toggle('neg', S.budget > 0 && l < 0);
+  const mi = S.key === 'title' ? -1 : S.key === 'result' ? 9 : dateOf(S.day).mi;
+  $('dots').innerHTML = MONTHS.map((_, i) => `<i class="${i < mi ? 'done' : i === mi ? 'now' : ''}"></i>`).join('');
+  renderSide();
+}
+function renderSide() {
+  const st = STEPS.find((s) => s.key === S.key);
+  $('steps').innerHTML = STEPS.map((s) => `<li><button class="${s.key === S.key ? 'on' : ''}" data-go="${s.key}">${esc(s.name)}<small>${esc(s.sub)}</small></button></li>`).join('');
   $('stepNote').innerHTML = `<h2>${esc(st.name)}の画面</h2>${st.note}`;
 }
 function setFoot(buttons) {
   const f = $('foot'); f.innerHTML = '';
   for (const b of buttons) { const el = h(`<button class="btn ${b.cls || 'primary'}" ${b.disabled ? 'disabled' : ''}>${esc(b.label)}</button>`); el.onclick = b.on; f.appendChild(el); }
 }
-function go(i) { stopSong(); if (S.live && S.live.timer) clearTimeout(S.live.timer); ensureUpTo(i); S.step = i; render(); $('body').scrollTop = 0; }
-const next = () => go(S.step + 1);
-// 途中の画面へ飛んだときに、前の画面の決めごとを仮で埋める
-function ensureUpTo(i) {
-  if (i >= 2 && !S.budget) S.budget = 7;
-  if (i >= 4 && !S.sponsors.length) S.sponsors = ['s1', 's2'];
-  if (i >= 3 && !S.theme) S.theme = 'heisei';
-  if (i >= 5 && S.cast.length < 12) autoCast();
-  if (i >= 7 && S.order.length !== S.cast.length) S.order = defaultOrder();
-}
-function autoCast() {
-  const pool = SINGERS.filter((s) => !S.cast.find((c) => c.id === s.id) && !S.declined.includes(s.id)).sort((a, b) => a.fee - b.fee || b.pop - a.pop);
-  for (const s of pool) { if (S.cast.length >= 12) break; if (s.fee / 10 <= left()) S.cast.push(Object.assign({ team: teamCount('shu') <= teamCount('gin') ? 'shu' : 'gin' }, s)); }
-}
-const teamCount = (t) => S.cast.filter((c) => c.team === t).length;
-function defaultOrder() { // 人気の低い順に並べ、最後の2組をトリ・大トリに
-  const a = [...S.cast].sort((x, y) => x.pop - y.pop);
-  return a.map((c) => c.id);
-}
+const SCREENS = {};
 function render() {
-  renderChrome();
+  if (S.key !== 'year') stopTicking();
   const body = $('body'); body.innerHTML = '';
-  const key = STEPS[S.step].key;
-  document.getElementById('app').setAttribute('data-screen', key);
-  ({ title, budget, plan, sponsor, offer, prep, announce, order, live, result })[key](body);
+  $('app').setAttribute('data-screen', S.key);
+  SCREENS[S.key](body);
+  if (S.key !== 'year') renderChrome(); else { renderSide(); updateHub(); }
+}
+function evHead(title, desc) {
+  return `<div class="kicker">${esc(mdj(S.day))}　イベント</div><h2 class="scr">${esc(title)}</h2><p class="desc">${desc}</p>`;
+}
+function spinReels(els, finals, ms, done) {
+  const glyphs = '０１２３４５６７８９';
+  els.forEach((e) => e.classList.add('spin'));
+  const iv = setInterval(() => els.forEach((e) => { if (e.classList.contains('spin')) e.textContent = e.dataset.pool ? pick(e.dataset.pool.split('|')) : glyphs[Math.floor(rnd() * 10)]; }), 60);
+  els.forEach((e, i) => setTimeout(() => { e.classList.remove('spin'); e.textContent = finals[i]; if (i === els.length - 1) { clearInterval(iv); done && done(); } }, ms + i * 280));
 }
 
-// ===== 画面 =====
-function title(body) {
+// ===== タイトル =====
+SCREENS.title = (body) => {
   body.appendChild(h(`<div class="fade center" style="padding-top:36px">
     <div class="kicker">ドーパミン歌合戦</div>
     <div style="font-size:56px;font-weight:900;letter-spacing:.04em;margin:6px 0 2px">ドパ歌</div>
@@ -428,8 +665,8 @@ function title(body) {
     <button class="btn ghost" id="sndBtn" style="width:100%;margin-top:6px">♪ サウンドを試聴（7種類×3曲）</button>
   </div>`));
   $('sndBtn').onclick = openSounds;
-  setFoot([{ label: 'はじめから', on: next }]);
-}
+  setFoot([{ label: 'はじめから（4月1日）', on: () => { stopAll(); rnd = makeRng(Date.now() & 0xffff); S = fresh(); startYear(); S.key = 'year'; render(); } }]);
+};
 function openSounds() {
   const sheet = $('sheet');
   sheet.innerHTML = `<div class="row" style="margin-bottom:6px"><div class="grow"><b style="font-size:17px">サウンドの試聴</b><div class="muted">歌手の種類ごとに、その場で作るメロディ（実在の曲ではない）</div></div><button class="btn ghost small" id="closeSnd">とじる</button></div>` +
@@ -442,62 +679,145 @@ function openSounds() {
     b.classList.add('on'); playSong(b.dataset.k, +b.dataset.v, () => b.classList.remove('on'));
   });
 }
-function spinReels(els, finals, ms, done) {
-  const glyphs = '０１２３４５６７８９';
-  els.forEach((e) => e.classList.add('spin'));
-  const iv = setInterval(() => els.forEach((e) => { if (e.classList.contains('spin')) e.textContent = e.dataset.pool ? pick(e.dataset.pool.split('|')) : glyphs[Math.floor(rnd() * 10)]; }), 60);
-  els.forEach((e, i) => setTimeout(() => { e.classList.remove('spin'); e.textContent = finals[i]; if (i === els.length - 1) { clearInterval(iv); done && done(); } }, ms + i * 280));
+
+// ===== 年の進行（自動で日付が進み、履歴が流れる） =====
+SCREENS.year = (body) => {
+  body.appendChild(h(`<div>
+    <div class="row" style="align-items:flex-end">
+      <div class="grow"><div class="kicker" id="yLeft"></div><div class="date-big" id="yDate"></div></div>
+      <div style="text-align:right"><div class="muted">予算 残り</div><div class="ybud" id="yBud"></div></div>
+    </div>
+    <div class="months" id="yMonths"></div>
+    <div id="yNext"></div>
+    <div class="muted" style="margin:10px 0 2px">勢いのある歌手</div><div class="tags" id="yHot"></div>
+    <div class="feed" id="yFeed"></div>
+  </div>`));
+  updateHub(); hubFoot();
+  startTicking();
+};
+function hubFoot() {
+  if (S.key !== 'year') return;
+  setFoot([
+    { label: S.speed === 1 ? '早送り ×3' : 'ふつう ×1', cls: 'ghost', disabled: !!S.flash, on: () => { S.speed = S.speed === 1 ? 3 : 1; hubFoot(); startTicking(); } },
+    { label: S.flash ? 'イベント！' : S.paused ? '▶ 進める' : '■ 止める', disabled: !!S.flash, on: () => { S.paused = !S.paused; hubFoot(); startTicking(); } },
+  ]);
 }
-function budget(body) {
-  body.appendChild(h(`<div class="fade">
-    <div class="kicker">11月1日</div><h2 class="scr">今年の予算</h2>
-    <p class="desc">局の会議で、今年の番組の予算が決まる。去年の視聴率が良いと、当たりが出やすい。</p>
+function updateHub() {
+  if (S.key !== 'year' || !$('yDate')) return;
+  const t = dateOf(S.day); const l = left();
+  $('yDate').textContent = `${t.m}月${t.d}日`;
+  $('yLeft').textContent = `大晦日まで あと${LAST_DAY - S.day}日`;
+  const lastMoney = [...S.feed].reverse().find((f) => f.delta !== undefined);
+  $('yBud').innerHTML = `<b class="${l < 0 ? 'neg' : ''}">${S.budget ? oku(l) : '未定'}</b>${lastMoney ? `<div>${dlt(lastMoney.delta)}</div>` : ''}`;
+  $('yMonths').innerHTML = MONTHS.map((m, i) => `<span class="${i < t.mi ? 'done' : i === t.mi ? 'now' : ''}">${m}月</span>`).join('');
+  const nx = S.flash || EVENTS.find((e) => e.day > S.day && !S.done[evId(e)]);
+  $('yNext').innerHTML = S.flash ? `<div class="card flash pop"><div class="kicker" style="color:#e9c77a">イベント発生</div><b style="font-size:20px">${esc(S.flash.name)}</b><div style="font-size:13px;opacity:.8">${esc(mdj(S.day))}</div></div>`
+    : nx ? `<div class="card"><div class="row"><div class="grow"><div class="muted">次の予定</div><b>${esc(mdj(nx.day))}　${esc(nx.name)}</b></div><span class="chip">あと${nx.day - S.day}日</span></div></div>` : '';
+  const hot = [...S.singers].filter((s) => !s.spare).sort((a, b) => b.buzz - a.buzz).slice(0, 3);
+  $('yHot').innerHTML = hot.map((s) => `<span class="chip gold">${esc(s.name)} ${s.buzz}</span>`).join('');
+  $('money').textContent = S.budget ? `予算 残り ${oku(l)}` : '予算 未定';
+  $('money').classList.toggle('neg', S.budget > 0 && l < 0);
+  $('barTitle').innerHTML = `<b>年の進行</b><span class="bd">${mdj(S.day)}</span>`;
+  $('dots').innerHTML = MONTHS.map((_, i) => `<i class="${i < t.mi ? 'done' : i === t.mi ? 'now' : ''}"></i>`).join('');
+  const items = S.feed.filter((f) => f.kind !== 'month').slice(-60).reverse();
+  let lastM = null;
+  $('yFeed').innerHTML = items.map((f, i) => {
+    const m = dateOf(f.day).m; const head = m !== lastM ? `<div class="fmonth">${m}月</div>` : ''; lastM = m;
+    return head + `<div class="fline f-${f.kind}${i === 0 ? ' new' : ''}"><span class="fd">${md(f.day)}</span><span class="grow">${f.kind === 'ev' ? '<span class="chip shu">イベント</span> ' : ''}${esc(f.text)}</span>${f.delta !== undefined ? dlt(f.delta) : ''}</div>`;
+  }).join('');
+}
+
+// ===== イベント：予算会議 =====
+SCREENS.budget = (body) => {
+  body.appendChild(h(`<div class="fade">${evHead('今年の予算', '局の会議で、今年の番組の予算が決まる。去年の視聴率が良いと、当たりが出やすい。')}
     <div class="reels"><div class="reel" id="r1">？</div><div class="reel" id="r2">？</div><div class="reel" id="r3">億</div></div>
     <div class="center muted" id="bmsg">回して予算を決める</div>
     <div class="card" style="margin-top:14px"><div class="muted">去年の結果</div><div class="row"><div class="grow">平均視聴率 <b>31.4%</b>（他局トップと ＋3.2pt）</div><span class="chip ok">評価 A</span></div></div>
   </div>`));
-  if (S.budget) { $('r1').textContent = String(S.budget).padStart(2, '0')[0]; $('r2').textContent = String(S.budget).padStart(2, '0')[1]; $('bmsg').innerHTML = `今年の予算は <b>${fmtOku(S.budget)}</b>`; setFoot([{ label: '企画を決める', on: next }]); return; }
   setFoot([{ label: '予算を回す', on: () => {
     $('foot').querySelector('button').disabled = true;
-    const v = 5 + Math.floor(rnd() * 5); const s = String(v).padStart(2, '0');
-    spinReels([$('r1'), $('r2')], [s[0], s[1]], 700, () => { S.budget = v; renderChrome(); $('bmsg').innerHTML = `今年の予算は <b>${fmtOku(v)}</b>${v >= 9 ? '　大当たり！' : ''}`; setFoot([{ label: '企画を決める', on: next }]); });
+    const v = 6 + Math.floor(rnd() * 5); const s = String(v).padStart(2, '0');
+    spinReels([$('r1'), $('r2')], [s[0], s[1]], 700, () => {
+      $('bmsg').innerHTML = `今年の予算は <b>${v}億円</b>${v >= 10 ? '　大当たり！' : ''}`;
+      setFoot([{ label: '決めて先へ', on: () => { const r = applyBudget(v); finish(r[0], r[1]); } }]);
+    });
   } }]);
-}
-function plan(body) {
-  body.appendChild(h(`<div class="fade"><div class="kicker">11月上旬</div><h2 class="scr">番組の企画</h2><p class="desc">今年の番組のテーマを1つ選ぶ。テーマで、強くなる世代とジャンルが変わる。</p><div id="themes"></div></div>`));
-  const box = $('themes');
+};
+
+// ===== イベント：企画会議（テーマと司会） =====
+let pick1 = { theme: null, host: null };
+SCREENS.plan = (body) => {
+  body.appendChild(h(`<div class="fade">${evHead('企画会議', '今年のテーマと司会を決める。テーマで強い世代とジャンルが変わる。大物の司会は数字に効くが高い。')}
+    <div class="muted" style="margin-bottom:4px">テーマ</div><div id="themes"></div>
+    <div class="muted" style="margin:10px 0 4px">司会</div><div id="hosts"></div></div>`));
   for (const t of THEMES) {
-    const el = h(`<div class="card ${S.theme === t.id ? 'sel' : ''}" style="cursor:pointer"><b style="font-size:16px">${esc(t.name)}</b><div class="tags">${t.eff.map((e) => `<span class="chip gold">${esc(e)}</span>`).join('')}</div><div class="muted" style="margin-top:6px">${esc(t.memo)}</div></div>`);
-    el.onclick = () => { S.theme = t.id; render(); };
-    box.appendChild(el);
+    const el = h(`<div class="card ${pick1.theme === t.id ? 'sel' : ''}" style="cursor:pointer;padding:10px"><b>${esc(t.name)}</b><div class="tags">${t.eff.map((e) => `<span class="chip gold">${esc(e)}</span>`).join('')}</div></div>`);
+    el.onclick = () => { pick1.theme = t.id; render(); }; $('themes').appendChild(el);
   }
-  setFoot([{ label: 'スポンサーへ', disabled: !S.theme, on: next }]);
-}
-function sponsor(body) {
-  body.appendChild(h(`<div class="fade"><div class="kicker">11月中旬</div><h2 class="scr">スポンサー</h2><p class="desc">2社まで。予算が増えるかわりに条件がつく。条件を落とすと、来年の予算が減る。</p><div id="sps"></div></div>`));
-  const box = $('sps');
-  for (const s of SPONSORS) {
-    const on = S.sponsors.includes(s.id);
+  for (const x of HOSTS) {
+    const el = h(`<div class="card ${pick1.host === x.id ? 'sel' : ''}" style="cursor:pointer;padding:10px"><div class="row"><div class="grow"><b>${esc(x.name)}</b><div class="muted">${esc(x.memo)}</div></div><b style="color:#7a560b">${oku(x.cost)}</b></div></div>`);
+    el.onclick = () => { pick1.host = x.id; render(); }; $('hosts').appendChild(el);
+  }
+  setFoot([{ label: '決めて先へ', disabled: !pick1.theme || !pick1.host, on: () => { const r = applyPlan(pick1.theme, pick1.host); pick1 = { theme: null, host: null }; finish(r[0], r[1]); } }]);
+};
+
+// ===== イベント：スポンサー営業 =====
+let pickSp = [];
+SCREENS.sponsor = (body) => {
+  body.appendChild(h(`<div class="fade">${evHead('スポンサー営業', '2社まで。予算が増えるかわりに条件がつく。スポンサーは途中で大当たりにも、不祥事で撤退にもなる。')}<div id="sps"></div></div>`));
+  for (const s of SPONSORS.filter((x) => !x.spare)) {
+    const on = pickSp.includes(s.id);
     const el = h(`<div class="card ${on ? 'sel' : ''}" style="cursor:pointer"><div class="row"><div class="grow"><b>${esc(s.name)}</b> <span class="chip">${esc(s.who)}</span><div class="muted" style="margin-top:4px">条件：${esc(s.cond)}</div></div><div style="font-weight:800;color:#7a560b">＋${s.add}億</div></div></div>`);
-    el.onclick = () => { if (on) S.sponsors = S.sponsors.filter((x) => x !== s.id); else if (S.sponsors.length < 2) S.sponsors.push(s.id); render(); };
-    box.appendChild(el);
+    el.onclick = () => { if (on) pickSp = pickSp.filter((x) => x !== s.id); else if (pickSp.length < 2) pickSp.push(s.id); render(); };
+    $('sps').appendChild(el);
   }
-  box.appendChild(h(`<div class="muted center">予算 ${S.budget}億 ＋ スポンサー ${totalBudget() - S.budget}億 ＝ <b style="color:var(--ink)">${totalBudget()}億</b></div>`));
-  setFoot([{ label: '歌手の打診へ', on: next }]);
-}
-function offer(body) {
-  body.appendChild(h(`<div class="fade"><div class="kicker">11月下旬</div><h2 class="scr">歌手の打診</h2>
-    <p class="desc">各組6組まで。打診するとスロットで返事が決まる。勢いのある歌手ほど断られやすい。予算が足りなければスポンサーを増やす。</p>
+  setFoot([{ label: '決めて先へ', on: () => { const r = applySponsors(pickSp); pickSp = []; finish(r[0], r[1]); } }]);
+};
+
+// ===== イベント：スポンサーのニュース（好調／不祥事） =====
+SCREENS.news = (body) => {
+  const n = S.cur && S.cur.n !== undefined ? S.cur.n : 1;
+  if (n === 0) {
+    const sp = S.sponsors.map(sponsorOf)[0];
+    body.appendChild(h(`<div class="fade">${evHead('スポンサーのニュース', '予算が動く知らせ。')}
+      <div class="card news-good pop"><span class="chip ok">好調</span><div class="headline">${sp ? `${esc(sp.name)}の新商品が大ヒット！` : '局の業績が好調！'}</div>
+      <div>${sp ? '番組への追加の協賛が決まった。' : '番組の予算が上乗せされる。'}</div><div class="big" style="font-size:32px;margin-top:6px">${sp ? '＋2.5億' : '＋1.0億'}</div></div>
+      <div class="muted">予算に余裕があると、10月の演出や「急な話」で使える。</div></div>`));
+    setFoot([{ label: '受け取って先へ', on: () => { const r = applyBoom(); finish(r[0], r[1]); } }]);
+    return;
+  }
+  if (!S.scandal) { const first = applyScandal(); S.scandal.first = first; }
+  const sc = S.scandal; const sp = sc.sp ? sponsorOf(sc.sp) : null;
+  body.appendChild(h(`<div class="fade">${evHead('スポンサーのニュース', '予算が動く知らせ。')}
+    <div class="card news-bad pop"><span class="chip shu">不祥事</span><div class="headline">${sp ? `${esc(sp.name)}で不祥事が発覚` : '局で不祥事が発覚'}</div>
+    <div>${sp ? '番組のスポンサーを降りることになった。' : '番組の予算が削られる。'}</div><div class="big" style="font-size:32px;margin-top:6px;color:var(--shu)">−${sp ? sp.add : 1}.0億</div></div>
+    ${sp ? `<div class="card"><div class="muted">代わりのスポンサーを探す（1回だけ）</div><div class="reel wide" id="spReel" style="margin-top:6px">${sc.found === null ? '？' : sc.found ? 'しおさい保険が引き受けた！ ＋2億' : '見つからなかった'}</div></div>` : ''}
+    <div class="card ${left() < 0 ? 'warn' : ''}"><div class="row"><div class="grow">予算の残り</div><b>${oku(left())}</b></div>${left() < 0 ? '<div class="muted" style="color:var(--shu)">このままだとケチ進行になる</div>' : ''}</div></div>`));
+  const done = () => { const d = -(sp ? sp.add : 1) + (sc.found ? 2 : 0); finish(sc.first[0] + (sc.found ? '（代わりにしおさい保険）' : ''), d); S.scandal = null; };
+  if (sp && sc.found === null) {
+    setFoot([{ label: 'このまま進む', cls: 'ghost', on: done }, { label: '代わりを探す', on: () => {
+      $('foot').querySelectorAll('button').forEach((b) => b.disabled = true);
+      const ok = rnd() < .55; const reel = $('spReel'); reel.dataset.pool = '見つかった！|見つからない|検討中|もう少し';
+      spinReels([reel], [ok ? 'しおさい保険が引き受けた！ ＋2億' : '見つからなかった'], 800, () => { sc.found = ok; if (ok) S.sponsors.push('s5'); setTimeout(render, 500); });
+    } }]);
+  } else setFoot([{ label: '決めて先へ', on: done }]);
+};
+
+// ===== イベント：歌手の打診 =====
+SCREENS.offer = (body) => {
+  const l = left();
+  body.appendChild(h(`<div class="fade">${evHead('歌手の打診', '各組6組。打診するとスロットで返事が決まる。勢いのある歌手ほど断られやすい。予算を超えても頼めるが、あとでケチ進行になる。')}
+    ${l < 0 ? `<div class="card warn"><b style="color:var(--shu)">予算が ${oku(-l)} 足りない</b><div class="muted">このまま決めると、すぐにケチ進行になる</div></div>` : ''}
     <div class="team-head"><span class="s">朱組 ${teamCount('shu')}／6</span><span class="g">銀組 ${teamCount('gin')}／6</span></div>
-    <div class="reel wide" id="ansReel" style="margin:6px 0 12px">返事</div>
+    <div class="reel wide" id="ansReel" style="margin:6px 0 12px">${esc(S.offerMsg || '返事')}</div>
     <div id="list"></div></div>`));
   const box = $('list');
-  for (const s of SINGERS) {
+  for (const s of S.singers) {
     const c = S.cast.find((x) => x.id === s.id); const dec = S.declined.includes(s.id);
     const el = h(`<div class="card" style="padding:10px"><div class="row">
       <button class="play" title="試聴">▶</button>
       <div class="grow"><b>${esc(s.name)}</b> ${s.fresh ? '<span class="chip shu">初出場</span>' : `<span class="chip">出場${s.n}回</span>`}
-        <div class="tags"><span class="chip gold">${esc(s.tag)}</span><span class="chip">${esc(s.gen)}</span><span class="chip">勢い ${'★'.repeat(Math.round(s.buzz / 20))}</span></div></div>
+        <div class="tags"><span class="chip gold">${esc(s.tag)}</span><span class="chip">${esc(s.gen)}</span><span class="chip">勢い ${s.buzz}</span>${s.spare ? '<span class="chip">安い</span>' : ''}</div></div>
       <div class="center" style="width:74px"><div class="muted">${oku(s.fee / 10)}</div>${c ? `<span class="chip ${c.team}">${c.team === 'shu' ? '朱組' : '銀組'}</span>` : dec ? '<span class="chip">お断り</span>' : '<button class="btn ghost small ask">打診</button>'}</div>
     </div></div>`);
     const pb = el.querySelector('.play');
@@ -505,60 +825,70 @@ function offer(body) {
     const ask = el.querySelector('.ask');
     if (ask) ask.onclick = () => {
       if (S.cast.length >= 12) return;
-      if (s.fee / 10 > left()) { $('ansReel').textContent = '予算が足りない'; return; }
       const pNo = clamp((s.buzz - 40) / 100, .05, .45); const roll = rnd();
       const ans = roll < pNo ? 'お断り' : roll < pNo + .1 ? '保留（もう一度）' : '承諾！';
       const reel = $('ansReel'); reel.dataset.pool = '承諾！|お断り|保留|承諾！|検討中';
       document.querySelectorAll('.ask').forEach((b) => b.disabled = true);
       spinReels([reel], [`${s.name}：${ans}`], 650, () => {
-        if (ans === '承諾！') S.cast.push(Object.assign({ team: teamCount('shu') <= teamCount('gin') ? 'shu' : 'gin' }, s));
-        else if (ans === 'お断り') S.declined.push(s.id);
-        setTimeout(render, 700);
+        if (ans === '承諾！') addCast(s); else if (ans === 'お断り') S.declined.push(s.id);
+        S.offerMsg = `${s.name}：${ans}`; setTimeout(render, 600);
       });
     };
     box.appendChild(el);
   }
-  setFoot([{ label: 'おまかせ', cls: 'ghost', on: () => { autoCast(); render(); } }, { label: S.cast.length >= 12 ? '12月の進行へ' : `あと${12 - S.cast.length}組`, disabled: S.cast.length < 12, on: next }]);
-}
-const WEEKS = [
-  { d: '12月第1週', evs: [['リハーサル', '合同リハーサルは好調', 'ok']] },
-  { d: '12月第2週', evs: [['週刊誌の報道', '{a} が週刊誌の報道。話題性 ＋', 'gold']] },
-  { d: '12月第3週', evs: [['体調不良', '{b} が体調不良で降板', 'shu']] },
-  { d: '12月第4週', evs: [['ゲネプロ', 'ゲネプロ完了。本番へ', 'ok']] },
-];
-function prep(body) {
-  body.appendChild(h(`<div class="fade"><div class="kicker">12月</div><h2 class="scr">本番までの進行</h2><p class="desc">1週ずつスロットを回す。リハーサル、週刊誌の報道、体調不良など。降板が出たら手当てを選ぶ。</p>
-    <div class="reel wide" id="wkReel" style="margin-bottom:12px">${S.week ? WEEKS[S.week - 1].d : '12月の進行'}</div><div id="tl"></div></div>`));
-  const tl = $('tl');
-  S.log.forEach((l) => tl.appendChild(h(`<div class="card pop" style="padding:10px"><div class="row"><span class="time" style="width:auto">${esc(l.d)}</span><span class="chip ${l.cls}">${esc(l.k)}</span></div><div style="margin-top:6px">${esc(l.t)}</div>${l.choice ? `<div class="row" style="margin-top:8px"><button class="btn ghost small grow" data-c="shrink">枠を詰める</button><button class="btn ghost small grow" data-c="sub">代役を立てる（0.5億）</button></div>` : ''}</div>`)));
-  tl.querySelectorAll('[data-c]').forEach((b) => b.onclick = () => {
-    const l = S.log.find((x) => x.choice); l.choice = false;
-    if (b.dataset.c === 'shrink') { S.cast = S.cast.filter((c) => c.id !== l.out); l.t += '　→ 枠を詰めた（ほかの歌手の持ち時間が延びる）'; }
-    else { const sub = SINGERS.find((s) => !S.cast.find((c) => c.id === s.id) && s.id !== l.out); const outc = S.cast.find((c) => c.id === l.out); S.cast = S.cast.filter((c) => c.id !== l.out); if (sub) S.cast.push(Object.assign({ team: outc.team }, sub, { fee: sub.fee })); S.budget -= .5; l.t += `　→ 代役に ${sub ? sub.name : '—'}`; }
-    S.order = []; render();
-  });
-  const pending = S.log.some((l) => l.choice);
-  if (S.week >= WEEKS.length) { setFoot([{ label: '出場歌手を発表する', disabled: pending, on: next }]); return; }
-  setFoot([{ label: `${WEEKS[S.week].d}を回す`, disabled: pending, on: () => {
-    $('foot').querySelector('button').disabled = true;
-    const w = WEEKS[S.week]; const reel = $('wkReel'); reel.dataset.pool = 'リハーサル|週刊誌の報道|体調不良|話題沸騰|何もなし|ゲネプロ';
-    spinReels([reel], [w.d], 600, () => {
-      const a = S.cast[2] || S.cast[0]; const b = S.cast[5] || S.cast[1];
-      for (const [k, t, cls] of w.evs) {
-        const l = { d: w.d, k, t: t.replace('{a}', a.name).replace('{b}', b.name), cls };
-        if (k === '体調不良') { l.choice = true; l.out = b.id; }
-        if (k === '週刊誌の報道') a.buzz += 10;
-        S.log.push(l);
-      }
-      S.week++; render();
-    });
-  } }]);
-}
-function announce(body) {
+  setFoot([{ label: 'おまかせ', cls: 'ghost', on: () => { autoCast(); render(); } },
+    { label: S.cast.length >= 12 ? '決めて先へ' : `あと${12 - S.cast.length}組`, disabled: S.cast.length < 12, on: () => { S.offerMsg = ''; finish(`出場12組が決まった（ギャラ ${oku(castFee())}）`, -castFee()); } }]);
+};
+
+// ===== イベント：演出の発注（予算しだい） =====
+let pickSt = [];
+SCREENS.stage = (body) => {
+  const base = left(); const rest = Math.round((base - pickSt.reduce((a, id) => a + stageOf(id).cost, 0)) * 10) / 10;
+  body.appendChild(h(`<div class="fade">${evHead('演出の発注', '予算が潤沢なほど、豪華な演出を頼める。残りの予算で買えないものは選べない。')}
+    <div class="card"><div class="row"><div class="grow">使える予算</div><b>${oku(base)}</b></div><div class="row"><div class="grow muted">選んだあとの残り</div><b>${oku(rest)}</b></div></div>
+    <div id="opts"></div></div>`));
+  for (const o of STAGE_OPTS) {
+    const on = pickSt.includes(o.id); const can = on || o.cost <= rest;
+    const el = h(`<div class="card ${on ? 'sel' : ''} ${can ? '' : 'off'}" style="cursor:${can ? 'pointer' : 'default'}"><div class="row"><div class="grow"><b>${esc(o.name)}</b><div class="muted">${esc(o.eff)}</div></div><div class="center"><b style="color:#7a560b">${oku(o.cost)}</b>${can ? '' : '<div class="muted" style="font-size:11px">予算が足りない</div>'}</div></div></div>`);
+    if (can) el.onclick = () => { pickSt = on ? pickSt.filter((x) => x !== o.id) : [...pickSt, o.id]; render(); };
+    $('opts').appendChild(el);
+  }
+  setFoot([{ label: '決めて先へ', on: () => { S.stage = pickSt.slice(); pickSt = []; finish(S.stage.length ? `演出：${S.stage.map((id) => stageOf(id).name).join('・')}` : '演出は最低限で', -stageCost()); } }]);
+};
+
+// ===== イベント：急な話（予算に余裕があるときだけ来る） =====
+SCREENS.guest = (body) => {
+  const can = left() >= GUEST.cost;
+  body.appendChild(h(`<div class="fade">${evHead('急な話', '予算に余裕があるときだけ来る話。')}
+    <div class="card flash pop"><div class="kicker" style="color:#e9c77a">海外中継</div><div class="headline" style="color:#fff">${esc(GUEST.what)}<br>${esc(GUEST.name)}が中継で出られる！</div>
+    <div style="font-size:13px;opacity:.85;margin-top:6px">大晦日の 21:30 から15分。野球ファンと若い世代が一気に集まる。</div></div>
+    <div class="card"><div class="row"><div class="grow">出演料</div><b>${oku(GUEST.cost)}</b></div><div class="row"><div class="grow muted">呼んだあとの残り</div><b>${oku(left() - GUEST.cost)}</b></div></div>
+    <div class="muted">あとでスポンサーが降りると、ケチ進行で中継をとりやめることもある（違約金 0.5億）。</div></div>`));
+  setFoot([{ label: '見送る', cls: 'ghost', on: () => finish('海外中継は見送った') },
+    { label: `呼ぶ（${oku(GUEST.cost)}）`, disabled: !can, on: () => { S.guest = true; finish(`${GUEST.what}の${GUEST.name}を中継で呼ぶ`, -GUEST.cost); } }]);
+};
+
+// ===== イベント：ケチ進行（予算が0を割ったら） =====
+SCREENS.cut = (body) => {
+  const l = left();
+  body.appendChild(h(`<div class="fade"><div class="kicker">${esc(mdj(S.day))}　予算が尽きた</div><h2 class="scr">ケチ進行</h2>
+    <p class="desc">削れるところを削って、予算を0以上に戻すまで先へ進めない。</p>
+    <div class="card ${l < 0 ? 'warn' : 'okc'} center"><div class="muted">予算の残り</div><div class="big" style="color:${l < 0 ? 'var(--shu)' : 'var(--ok)'}">${oku(l)}</div><div>${l < 0 ? `あと <b>${oku(-l)}</b> 削る` : '予算が戻った'}</div></div>
+    <div id="cuts"></div>
+    ${S.cutNow.length ? `<div class="card"><div class="muted">やったこと</div>${S.cutNow.map((x) => `<div style="margin-top:4px">・${esc(x)}</div>`).join('')}</div>` : ''}</div>`));
+  for (const o of cutOptions()) {
+    const el = h(`<div class="card" style="padding:10px"><div class="row"><div class="grow"><b>${esc(o.label)}</b><div class="muted">${esc(o.memo)}</div></div><div class="center"><div class="delta up" style="font-weight:800">＋${oku(o.gain)}</div><button class="btn ghost small">やる</button></div></div></div>`);
+    el.querySelector('button').onclick = () => { doCut(o); render(); };
+    $('cuts').appendChild(el);
+  }
+  setFoot([{ label: l < 0 ? '予算が戻るまで進めない' : '決めて先へ', disabled: l < 0, on: () => finish(`ケチ進行：${S.cutNow.join('・')}`) }]);
+};
+
+// ===== イベント：出場歌手の発表 =====
+SCREENS.announce = (body) => {
   const shu = S.cast.filter((c) => c.team === 'shu'), gin = S.cast.filter((c) => c.team === 'gin');
   const buzz = Math.round(S.cast.reduce((a, c) => a + c.buzz, 0) / Math.max(1, S.cast.length));
-  body.appendChild(h(`<div class="fade"><div class="kicker">12月中旬・記者会見</div><h2 class="scr">出場歌手の発表</h2>
-    <p class="desc">顔ぶれを発表。話題性が上がり、他局の反応が出る。</p>
+  body.appendChild(h(`<div class="fade">${evHead('出場歌手の発表', '顔ぶれを発表。話題性が上がり、他局の反応が出る。')}
     <div class="card"><div class="muted">世間の注目度</div><div class="meter" style="margin:6px 0"><i id="bz" style="width:0"></i></div><div class="row"><div class="grow muted">初出場 ${S.cast.filter((c) => c.fresh).length}組</div><b>${buzz}</b></div></div>
     <div class="team-head"><span class="s">朱組</span><span class="g">銀組</span></div>
     <div class="row" style="align-items:flex-start;gap:8px"><div class="grow" id="cs"></div><div class="grow" id="cg"></div></div>
@@ -566,82 +896,114 @@ function announce(body) {
   const card = (c, i) => h(`<div class="card pop" style="padding:8px;animation-delay:${i * 90}ms;border-left:4px solid var(--${c.team})"><b style="font-size:14px">${esc(c.name)}</b><div class="tags">${c.fresh ? '<span class="chip shu">初出場</span>' : ''}<span class="chip gold">${esc(c.tag)}</span></div></div>`);
   shu.forEach((c, i) => $('cs').appendChild(card(c, i))); gin.forEach((c, i) => $('cg').appendChild(card(c, i + .5)));
   setTimeout(() => { const e = $('bz'); if (e) e.style.width = `${clamp(buzz, 0, 100)}%`; }, 80);
-  setFoot([{ label: '曲順を決める', on: next }]);
-}
+  setFoot([{ label: '決めて先へ', on: () => finish(`出場歌手を発表した（注目度 ${buzz}）`) }]);
+};
+
+// ===== イベント：12月のトラブル =====
+SCREENS.trouble = (body) => {
+  if (!S.trouble) S.trouble = { out: null, done: false, text: '' };
+  const T = S.trouble; const out = T.out ? S.cast.find((c) => c.id === T.out) : null; const sub = freeSingers()[0];
+  body.appendChild(h(`<div class="fade">${evHead('12月のトラブル', 'スロットで今月のトラブルが決まる。降板が出たら、枠を詰めるか代役を立てるか。')}
+    <div class="reel wide" id="tReel" style="margin-bottom:12px">${T.out ? '体調不良' : '12月のトラブル'}</div>
+    ${out && !T.done ? `<div class="card warn pop"><b>${esc(out.name)} が体調不良で出られなくなった</b><div class="row" style="margin-top:8px;gap:8px"><button class="btn ghost small grow" data-c="shrink">枠を詰める</button><button class="btn ghost small grow" data-c="sub">代役 ${esc(sub ? sub.name : '—')}（${oku(sub ? sub.fee / 10 : 0)}）</button></div></div>` : ''}
+    ${T.done ? `<div class="card pop">${esc(T.text)}</div>` : ''}
+    <div class="card"><div class="row"><div class="grow">予算の残り</div><b>${oku(left())}</b></div></div></div>`));
+  body.querySelectorAll('[data-c]').forEach((b) => b.onclick = () => { T.res = applyTrouble(b.dataset.c); render(); });
+  if (!T.out) {
+    setFoot([{ label: 'トラブルを回す', on: () => {
+      $('foot').querySelector('button').disabled = true;
+      const reel = $('tReel'); reel.dataset.pool = '体調不良|週刊誌の報道|何もなし|リハーサル好調|話題沸騰';
+      spinReels([reel], ['体調不良'], 800, () => { T.out = troubleTarget().id; render(); });
+    } }]);
+  } else setFoot([{ label: '決めて先へ', disabled: !T.done, on: () => { const r = T.res || [T.text, 0]; S.trouble = null; finish(r[0], Math.round(r[1] * 10) / 10 || undefined); } }]);
+};
+
+// ===== イベント：曲順の発表 =====
 function slotTimes(n) { const start = 19 * 60 + 15, end = 23 * 60 + 45; const step = (end - start) / n; return Array.from({ length: n }, (_, i) => start + Math.round(i * step)); }
 const hhmm = (m) => `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`;
-function order(body) {
+SCREENS.order = (body) => {
   if (S.order.length !== S.cast.length) S.order = defaultOrder();
   const times = slotTimes(S.order.length);
-  body.appendChild(h(`<div class="fade"><div class="kicker">12月下旬</div><h2 class="scr">曲順の発表</h2>
-    <p class="desc">後半ほど見ている人が多い。最後の2組がトリと大トリ。同じ世代の歌手を続けると、ほかの世代が他局へ流れる。</p>
-    <div class="legend"><span><i style="background:var(--shu)"></i>朱組</span><span><i style="background:var(--gin)"></i>銀組</span><span class="muted">▲▼ で入れかえ</span></div>
+  body.appendChild(h(`<div class="fade">${evHead('曲順の発表', '後半ほど見ている人が多い。最後の2組がトリと大トリ。')}
+    <div class="legend"><span><i style="background:var(--shu)"></i>朱組</span><span><i style="background:var(--gin)"></i>銀組</span>${S.guest ? `<span class="chip gold">${hhmm(GUEST.at)} 海外中継</span>` : ''}<span class="muted">▲▼ で入れかえ</span></div>
     <div class="card" id="ol" style="padding:4px 12px"></div></div>`));
   const ol = $('ol'); const n = S.order.length;
   S.order.forEach((id, i) => {
     const c = S.cast.find((x) => x.id === id); const lab = i === n - 1 ? '大トリ' : i === n - 2 ? 'トリ' : '';
-    const el = h(`<div class="slotline"><span class="time">${hhmm(times[i])}</span><i style="width:6px;height:28px;border-radius:3px;background:var(--${c.team})"></i>
+    ol.appendChild(h(`<div class="slotline"><span class="time">${hhmm(times[i])}</span><i style="width:6px;height:28px;border-radius:3px;background:var(--${c.team})"></i>
       <div class="grow"><b>${esc(c.name)}</b> ${lab ? `<span class="chip gold">${lab}</span>` : ''}<div class="muted">${esc(c.tag)}・${esc(c.gen)}</div></div>
-      <button class="vbtn" data-u="${i}">▲</button><button class="vbtn" data-d="${i}">▼</button></div>`);
-    ol.appendChild(el);
+      <button class="vbtn" data-u="${i}">▲</button><button class="vbtn" data-d="${i}">▼</button></div>`));
   });
   ol.querySelectorAll('[data-u],[data-d]').forEach((b) => b.onclick = () => {
     const i = +(b.dataset.u ?? b.dataset.d); const j = b.dataset.u !== undefined ? i - 1 : i + 1;
     if (j < 0 || j >= S.order.length) return; [S.order[i], S.order[j]] = [S.order[j], S.order[i]]; render();
   });
-  setFoot([{ label: '大晦日、本番へ', on: next }]);
-}
-// ===== 当日 =====
+  setFoot([{ label: '決めて先へ', on: () => finish('曲順を発表した') }]);
+};
+
+// ===== 本番 =====
 const GRADES = [
   { k: '失敗', cls: 'g-fail', p: .08, v: -3 }, { k: '普通', cls: 'g-norm', p: .42, v: 0 }, { k: '好演', cls: 'g-good', p: .32, v: 2.5 },
   { k: '名演', cls: 'g-great', p: .16, v: 5 }, { k: '伝説の名演', cls: 'g-legend', p: .02, v: 9 },
 ];
+const GRADE_PTS = { 失敗: 0, 普通: 2, 好演: 4, 名演: 7, 伝説の名演: 12 };
 function rollGrade() { let r = rnd(), a = 0; for (const g of GRADES) { a += g.p; if (r < a) return g; } return GRADES[1]; }
 function startLive() {
+  if (S.order.length !== S.cast.length) S.order = defaultOrder();
   const times = slotTimes(S.order.length);
-  const rival = (min) => { // 他局の分ごとの数字（仮）
-    const t = (min - (19 * 60 + 15)) / 270;
-    return { r1: 14 + 6 * Math.sin(t * 3.2) + (t > .8 ? 4 : 0), r2: 8 + (t > .45 && t < .62 ? 12 : 3) + 2 * Math.sin(t * 9), r3: 7 + 3 * t };
-  };
-  S.live = { i: -1, times, pts: [], score: { shu: 0, gin: 0 }, base: 24, grades: [], rival, timer: null, auto: true };
+  const rival = (min) => { const t = (min - (19 * 60 + 15)) / 270; return { r1: 14 + 6 * Math.sin(t * 3.2) + (t > .8 ? 4 : 0), r2: 8 + (t > .45 && t < .62 ? 12 : 3) + 2 * Math.sin(t * 9), r3: 7 + 3 * t }; };
+  const base = 24 + (S.host ? hostOf(S.host).boost : 0) + (S.stage.includes('led') ? 1.5 : 0) - (S.reuse ? 1 : 0);
+  S.live = { i: -1, times, pts: [], score: { shu: 0, gin: 0 }, base, grades: [], rival, timer: null, auto: true };
 }
-function live(body) {
+function usAt(m, c, g, t0, t1, close, jitter) {
+  const L = S.live; const n = S.order.length; const prog = (m - (19 * 60 + 15)) / 270;
+  let v = L.base + prog * 10 + (c.pop - 60) * .12 + g.v * (1 - (m - t0) / (t1 - t0) * .4) + close + jitter;
+  if (S.stage.includes('orch') && (c.genre === 'enka' || c.genre === 'kayo')) v += 2;
+  if (S.stage.includes('drone') && ['y10', 'y20', 'now'].includes(c.genre)) v += 1.2;
+  if (S.stage.includes('fire') && L.i === n - 1) v += 3;
+  if (S.guest && m >= GUEST.at && m < GUEST.at + 15) v += 6;
+  return clamp(v, 5, 55);
+}
+function advanceLive(jitterOn) {
+  const L = S.live; const n = S.order.length; L.i++;
+  const c = S.cast.find((x) => x.id === S.order[L.i]); const g = rollGrade(); L.grades[L.i] = g;
+  L.score[c.team] += GRADE_PTS[g.k];
+  const t0 = L.times[L.i], t1 = L.i + 1 < n ? L.times[L.i + 1] : 23 * 60 + 45;
+  const close = Math.max(0, 6 - Math.abs(L.score.shu - L.score.gin)) * (L.i / n);
+  for (let m = t0; m < t1; m += 3) { const rv = L.rival(m); L.pts.push({ m, us: usAt(m, c, g, t0, t1, close, jitterOn ? (rnd() - .5) * 1.2 : 0), r1: rv.r1, r2: rv.r2, r3: rv.r3 }); }
+  return { c, g };
+}
+const quietStep = () => advanceLive(false);
+SCREENS.live = (body) => {
   if (!S.live) startLive();
   const L = S.live; const n = S.order.length; const c = L.i >= 0 ? S.cast.find((x) => x.id === S.order[L.i]) : null; const g = L.grades[L.i];
   const last = L.pts[L.pts.length - 1];
+  const onGuest = S.guest && c && L.times[L.i] <= GUEST.at && (L.i + 1 >= n || L.times[L.i + 1] > GUEST.at);
+  const extras = [S.host ? hostOf(S.host).name : null, ...S.stage.map((id) => stageOf(id).name), S.guest ? '海外中継' : null, S.reuse ? 'セット使い回し' : null].filter(Boolean);
   body.appendChild(h(`<div>
     <div class="stage">
       <div class="row"><div class="grow"><div class="now">${L.i < 0 ? '19:15 放送開始' : `${hhmm(L.times[L.i])}　${L.i + 1}／${n}組目${L.i === n - 1 ? '　大トリ' : L.i === n - 2 ? '　トリ' : ''}`}</div>
-      <div class="who">${c ? esc(c.name) : 'オープニング'}</div><div class="song">${c ? `${esc(c.tag)}・${c.team === 'shu' ? '朱組' : '銀組'}` : '司会のあいさつ'}</div></div>
+      <div class="who">${c ? esc(c.name) : 'オープニング'}</div><div class="song">${c ? `${esc(c.tag)}・${c.team === 'shu' ? '朱組' : '銀組'}` : '司会のあいさつ'}</div>
+      ${onGuest ? `<div class="chip gold" style="margin-top:6px">${hhmm(GUEST.at)} 海外中継：${esc(GUEST.name)}</div>` : ''}</div>
       <div class="center"><div class="muted" style="color:#d9cbb6">出来</div><div class="grade ${g ? g.cls : 'g-norm'}" id="gradeTxt">${g ? g.k : '—'}</div></div></div>
     </div>
+    <div class="tags" style="margin:-2px 0 8px">${extras.map((x) => `<span class="chip">${esc(x)}</span>`).join('')}</div>
     <div class="row" style="justify-content:space-between"><b>分ごとの視聴率</b><span class="muted">自局 ${last ? last.us.toFixed(1) : '—'}%</span></div>
     <div class="legend">${RIVALS.map((r) => `<span><i style="background:${r.color}"></i>${esc(r.name)}</span>`).join('')}</div>
     <div id="chart"></div>
     <div class="team-head" style="margin-top:8px"><span class="s">朱組 ${L.score.shu}点</span><span class="g">銀組 ${L.score.gin}点</span></div>
     <div class="vs"><i class="a" style="flex-grow:${L.score.shu + 1}"></i><i class="b" style="flex-grow:${L.score.gin + 1}"></i></div>
-    <div class="muted" style="margin-top:6px">${Math.abs(L.score.shu - L.score.gin) <= 6 && L.i > n / 2 ? '接戦！ 後半の数字が上がる' : '組の点差が小さいほど、後半の視聴率が上がる'}</div>
   </div>`));
   drawChart();
   const doneAll = L.i >= n - 1;
-  setFoot(doneAll ? [{ label: '結果発表へ', on: next }] : [
+  setFoot(doneAll ? [{ label: '結果発表へ', on: () => { stopSong(); S.done.live = true; S.key = 'result'; render(); } }] : [
     { label: L.auto ? '■ 手動' : '▶ 自動', cls: 'ghost', on: () => { L.auto = !L.auto; if (!L.auto && L.timer) clearTimeout(L.timer); else stepLive(); render(); } },
-    { label: L.i < 0 ? '1組目へ' : '次の歌手へ', on: () => { if (L.timer) clearTimeout(L.timer); stepLive(true); } },
+    { label: L.i < 0 ? '1組目へ' : '次の歌手へ', on: () => { if (L.timer) clearTimeout(L.timer); stepLive(); } },
   ]);
-}
-function stepLive(manual) {
+};
+function stepLive() {
   const L = S.live; const n = S.order.length; if (L.i >= n - 1) return;
-  L.i++;
-  const c = S.cast.find((x) => x.id === S.order[L.i]); const g = rollGrade(); L.grades[L.i] = g;
-  const pts = { 失敗: 0, 普通: 2, 好演: 4, 名演: 7, 伝説の名演: 12 }[g.k]; L.score[c.team] += pts;
-  // 分ごとの数字（仮）：時間帯の伸び＋人気＋出来＋接戦
-  const t0 = L.times[L.i], t1 = L.i + 1 < n ? L.times[L.i + 1] : 23 * 60 + 45;
-  const close = Math.max(0, 6 - Math.abs(L.score.shu - L.score.gin)) * (L.i / n);
-  for (let m = t0; m < t1; m += 3) {
-    const prog = (m - (19 * 60 + 15)) / 270; const rv = L.rival(m);
-    const us = L.base + prog * 10 + (c.pop - 60) * .12 + g.v * (1 - (m - t0) / (t1 - t0) * .4) + close + (rnd() - .5) * 1.2;
-    L.pts.push({ m, us: clamp(us, 5, 55), r1: rv.r1, r2: rv.r2, r3: rv.r3 });
-  }
+  const { c, g } = advanceLive(true);
   render();
   const gt = $('gradeTxt'); if (gt) { gt.dataset.pool = GRADES.map((x) => x.k).join('|'); spinReels([gt], [g.k], 500); }
   playSong(c.genre, 1 + (c.id % 3));
@@ -653,6 +1015,7 @@ function drawChart() {
   let svg = `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="分ごとの視聴率">`;
   for (const v of [0, 10, 20, 30, 40, 50]) svg += `<line x1="${padL}" x2="${W - 6}" y1="${y(v)}" y2="${y(v)}" stroke="#eadfcd"/><text x="${padL - 4}" y="${y(v) + 4}" font-size="10" text-anchor="end" fill="#8a7c70">${v}</text>`;
   for (const hh of [20, 21, 22, 23]) svg += `<text x="${x(hh * 60)}" y="${H - 4}" font-size="10" text-anchor="middle" fill="#8a7c70">${hh}時</text>`;
+  if (S.guest) svg += `<line x1="${x(GUEST.at)}" x2="${x(GUEST.at)}" y1="6" y2="${H - padB}" stroke="#b98419" stroke-dasharray="3 3"/><text x="${x(GUEST.at) + 3}" y="14" font-size="10" fill="#7a560b">中継</text>`;
   if (L.pts.length) {
     for (const r of RIVALS) {
       const d = L.pts.map((p) => `${x(p.m).toFixed(1)},${y(p[r.key]).toFixed(1)}`).join(' ');
@@ -663,42 +1026,37 @@ function drawChart() {
   svg += '</svg>';
   $('chart').innerHTML = `<div class="card" style="padding:6px">${svg}</div>`;
 }
+
 // ===== 結果 =====
-function result(body) {
-  if (!S.live || S.live.i < S.order.length - 1) { startLive(); while (S.live.i < S.order.length - 1) { S.live.auto = false; quietStep(); } }
+SCREENS.result = (body) => {
+  if (!S.live || S.live.i < S.order.length - 1) { startLive(); while (S.live.i < S.order.length - 1) quietStep(); }
   stopSong();
   const P = S.live.pts; const avg = (k) => P.reduce((a, p) => a + p[k], 0) / P.length;
   const us = avg('us'), rs = RIVALS.slice(1).map((r) => ({ name: r.name, v: avg(r.key), color: r.color }));
   const top = Math.max(...rs.map((r) => r.v)); const diff = us - top;
   const rank = diff >= 15 ? 'S' : diff >= 10 ? 'A' : diff >= 5 ? 'B' : diff >= 0 ? 'C' : 'D';
   const sc = S.live.score; const win = sc.shu === sc.gin ? '引き分け' : sc.shu > sc.gin ? '朱組の勝ち' : '銀組の勝ち';
-  const legends = S.live.grades.filter((g) => g && g.k === '伝説の名演').length;
   const bar = (name, v, color, me) => `<div style="margin:6px 0"><div class="row" style="font-size:13px"><div class="grow">${esc(name)}</div><b>${v.toFixed(1)}%</b></div><div class="meter"><i style="width:${v / 50 * 100}%;background:${color};${me ? '' : 'opacity:.75'}"></i></div></div>`;
+  const uses = [['司会', S.host ? hostOf(S.host).name : '—'], ['演出', S.stage.map((id) => stageOf(id).name).join('・') || 'なし'], ['海外中継', S.guest ? GUEST.name : 'なし'], ['スポンサー', S.sponsors.map((id) => sponsorOf(id).name).join('・') || 'なし']];
   body.appendChild(h(`<div class="fade"><div class="kicker">1月1日・朝</div><h2 class="scr">視聴率の発表</h2>
     <div class="card center pop"><div class="muted">最終評価（他局のいちばん高いところとの差）</div><div class="rank">${rank}</div><div style="margin-top:4px">自局 <b>${us.toFixed(1)}%</b>　他局トップと <b style="color:${diff >= 0 ? 'var(--ok)' : 'var(--shu)'}">${diff >= 0 ? '＋' : ''}${diff.toFixed(1)}pt</b></div></div>
     <div class="card">${bar(RIVALS[0].name, us, RIVALS[0].color, true)}${rs.map((r) => bar(r.name, r.v, r.color)).join('')}</div>
-    <div class="card"><div class="row"><div class="grow"><b>${win}</b><div class="muted">朱組 ${sc.shu}点 ／ 銀組 ${sc.gin}点</div></div>${legends ? `<span class="chip shu">伝説の名演 ${legends}</span>` : ''}</div></div>
-    <div class="card"><div class="muted">スポンサーの条件</div>${S.sponsors.length ? S.sponsors.map((id) => { const s = SPONSORS.find((x) => x.id === id); return `<div class="row" style="margin-top:4px"><div class="grow">${esc(s.name)}：${esc(s.cond)}</div><span class="chip ${rnd() < .6 ? 'ok">達成' : 'shu">未達'}</span></div>`; }).join('') : '<div style="margin-top:4px">スポンサーなし</div>'}</div>
+    <div class="card"><div class="row"><div class="grow"><b>${win}</b><div class="muted">朱組 ${sc.shu}点 ／ 銀組 ${sc.gin}点</div></div></div></div>
+    <div class="card"><div class="muted">お金の使いみち</div>${uses.map(([k, v]) => `<div class="row" style="margin-top:4px;font-size:13px"><span class="muted" style="width:72px">${k}</span><div class="grow">${esc(v)}</div></div>`).join('')}
+      <div class="row" style="margin-top:6px"><div class="grow">年末の予算の残り</div><b>${oku(left())}</b></div></div>
+    ${S.cuts.length ? `<div class="card warn"><div class="muted">ケチ進行でやったこと</div>${S.cuts.map((x) => `<div style="margin-top:4px">・${esc(x)}</div>`).join('')}</div>` : ''}
     <div class="muted center" style="margin-bottom:8px">見本はここまで（来年へは進めない）</div>
-    <div class="card"><div class="row"><div class="grow"><b>${rank === 'D' ? '目標に届かず（あと1年）' : '続投'}</b><div class="muted">来年の予算と目標が決まる</div></div><span class="chip gold">4年目へ</span></div></div>
   </div>`));
-  setFoot([{ label: 'もう一度はじめから', cls: 'ghost', on: () => { Object.assign(S, { step: 0, budget: 0, theme: null, sponsors: [], cast: [], declined: [], order: [], log: [], live: null, week: 0 }); rnd = makeRng(Date.now() & 0xffff); render(); } }, { label: '来年へ', disabled: true, on: () => {} }]);
-}
-function quietStep() { // 結果へ直接飛んだときに、音と描画なしで当日を進める
-  const L = S.live; const n = S.order.length; L.i++;
-  const c = S.cast.find((x) => x.id === S.order[L.i]); const g = rollGrade(); L.grades[L.i] = g;
-  L.score[c.team] += { 失敗: 0, 普通: 2, 好演: 4, 名演: 7, 伝説の名演: 12 }[g.k];
-  const t0 = L.times[L.i], t1 = L.i + 1 < n ? L.times[L.i + 1] : 23 * 60 + 45;
-  for (let m = t0; m < t1; m += 3) { const prog = (m - (19 * 60 + 15)) / 270; const rv = L.rival(m); L.pts.push({ m, us: clamp(L.base + prog * 10 + (c.pop - 60) * .12 + g.v, 5, 55), r1: rv.r1, r2: rv.r2, r3: rv.r3 }); }
-}
-document.addEventListener('click', (e) => { const b = e.target.closest('[data-go]'); if (b) go(+b.dataset.go); });
-// tools/shot.mjs で撮れるようにする入口（?screen=画面のキー で、その画面から開く）
+  setFoot([{ label: 'もう一度はじめから', cls: 'ghost', on: () => jump('title') }, { label: '来年へ', disabled: true, on: () => {} }]);
+};
+
+document.addEventListener('click', (e) => { const b = e.target.closest('[data-go]'); if (b) jump(b.dataset.go); });
+// tools/shot.mjs で撮れるようにする入口（?screen=画面のキー で、その画面から開く。年の進行は7月20日で止めた絵）
 window.Dopa = { ui: { listScreens: () => STEPS.map((s) => s.key), listPresets: () => [] } };
 const startKey = new URLSearchParams(location.search).get('screen');
-const startIdx = STEPS.findIndex((s) => s.key === startKey);
-if (startIdx > 0) go(startIdx); else render();
-const demo = +new URLSearchParams(location.search).get('demo'); // ?screen=live&demo=6：当日を音なしで6組すすめた絵
-if (STEPS[S.step].key === 'live' && demo > 0) { S.live.auto = false; for (let k = 0; k < demo && S.live.i < S.order.length - 1; k++) quietStep(); render(); }
+jump(STEPS.some((s) => s.key === startKey) ? startKey : 'title');
+const demo = +new URLSearchParams(location.search).get('demo'); // ?screen=live&demo=6：本番を音なしで6組すすめた絵
+if (S.key === 'live' && demo > 0) { startLive(); S.live.auto = false; for (let k = 0; k < demo && S.live.i < S.order.length - 1; k++) quietStep(); render(); }
 document.documentElement.setAttribute('data-boot-errors', '0');
 document.documentElement.setAttribute('data-ready', '1');
 </script>
