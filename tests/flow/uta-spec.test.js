@@ -218,12 +218,32 @@ function getLongRuns() {
   if (longFail) throw longFail;
   if (!longRuns) {
     const { Dopa: LD, E: LE } = D.load();
-    LD.config.producer.targetStart = 10; // 平均視聴率が目標を下回らず、更迭されずに続く足場
+    // 平均視聴率が目標を下回らず、更迭されずに続く足場。T-113（調整1）で遊びが厳しくなり（1年目の目標 31、取りこぼしの強さ 1.4 など）、
+    // 目標 10・24回では勇退で終わるのが 8 回に減った（勇退は年の上限 12 を超えたあと、その年が最高視聴率のときだけ選べる）。
+    // 下限（勇退を選べた年・勇退で終わった回 10 以上）は下げず、足場の目標をもっと低く（10 → 5）、回数を増やして（24 → 40）届かせる
+    LD.config.producer.targetStart = 5;
     try {
-      longRuns = collect(Array.from({ length: 24 }, (_, i) => 41000 + i), { engine: LE, yearCap: 12, maxSteps: D.STEP_CAP_LONG, weights: { retire: 0 } });
+      longRuns = collect(Array.from({ length: 40 }, (_, i) => 41000 + i), { engine: LE, yearCap: 12, maxSteps: D.STEP_CAP_LONG, weights: { retire: 0 } });
     } catch (e) { longFail = e; throw e; }
   }
   return longRuns;
+}
+
+// 目標を少し低くした通しプレイ（T-113 の足場）。通常の config（1年目の目標 31）では、ランダムな操作だと目標に届く年が少なく、
+// 「未達のあと達成」「目標が上がった年」の数が足りない。1年目の目標だけを 28 に下げて、届く年・届かない年の両方を増やす
+// （続投・更迭の規則 missLimit と、目標の上がり方 targetStep・targetFollow・targetRiseMax・targetMissRise は通常のまま）。
+let easyRuns = null;
+let easyFail = null;
+function getEasyRuns() {
+  if (easyFail) throw easyFail;
+  if (!easyRuns) {
+    const { Dopa: ED, E: EE } = D.load();
+    ED.config.producer.targetStart = 28;
+    try {
+      easyRuns = collect(Array.from({ length: 120 }, (_, i) => 31000 + i), { engine: EE, maxSteps: D.STEP_CAP_LONG });
+    } catch (e) { easyFail = e; throw e; }
+  }
+  return easyRuns;
 }
 
 // ---------------------------------------------------------------------------
@@ -990,7 +1010,9 @@ test('6節 続投・更迭：目標を2年続けて下回ると更迭（ゲー�
   let warnedThenMet = 0;
   let missMetMiss = 0;
   let consecutiveFired = 0;
-  for (const run of getNormalRuns()) {
+  // 通常の config の通しプレイに、1年目の目標を少し低くした足場（getEasyRuns）を足して、同じ規則を見る
+  // （通常の config だけでは未達のあと達成する年が少ない：T-113）。規則の確かめは全部の回に同じようにかける
+  for (const run of getNormalRuns().concat(getEasyRuns())) {
     let prevMiss = false;
     for (let i = 0; i < run.years.length; i += 1) {
       const Y = run.years[i];
@@ -1034,7 +1056,8 @@ test('6節 続投・更迭：目標を2年続けて下回ると更迭（ゲー�
 
 test('6節 目標：目標視聴率は前の年の結果に応じて少しずつ上がる（下がらない）', () => {
   let rises = 0;
-  for (const run of getNormalRuns()) {
+  // 通常の config の通しプレイに、1年目の目標を少し低くした足場（getEasyRuns）を足す（通常の config だけでは届く年が少なく、上がった年が足りない：T-113）
+  for (const run of getNormalRuns().concat(getEasyRuns())) {
     for (let i = 1; i < run.years.length; i += 1) {
       const a = run.years[i - 1].result;
       const b = run.years[i].result;
