@@ -460,6 +460,8 @@ penalty: '前の年の差し引き',
 sponsor: '協賛（{name}）',
 host: '司会（{name}）',
 stage: '演出（{name}）',
+
+singer: '出演料（{name}）',
 },
 };
 
@@ -573,10 +575,11 @@ sponsorNone: 'スポンサーなしで進む',
 stage: '演出：{names}（{amount}億円）',
 stageNone: '演出は最低限で',
 listSeparator: '・',
+
+offer: '出場{count}組が決まった（ギャラ {amount}億円）',
+announce: '出場歌手を発表した（注目度 {buzz}）',
 closed: {
-offer: '歌手の打診を終えた',
 stage: '演出の発注を終えた',
-announce: '出場歌手を発表した',
 order: '曲順を発表した',
 show: '本番が終わった',
 },
@@ -634,7 +637,68 @@ answers: [
 { key: 'hold', label: '保留' },
 { key: 'decline', label: 'お断り' },
 ],
+
+
+refusal: {
+
+buzz: { from: 40, per: 0.01, min: 0.05, max: 0.45 },
+
+fee: { low: 0.2, standard: 0, high: -0.15 },
+
+relation: { like: -0.15, dislike: 0.25 },
+range: [0.02, 0.9],
+decimals: 2,
+},
+
+hold: 0.08,
+
+holdLimit: 1,
+
+texts: {
+buzz: '勢い {buzz}（勢いがあるほど忙しい）',
+fee: { low: 'ギャラが相場より安い', high: 'ギャラを上乗せした' },
+relation: '{name} が出る（{reason}）',
+
+lastResort: 'ほかに頼める歌手が残っていない',
+pLabel: '{pct}%',
+need: 'あと{n}組そろっていない',
+},
 };
+
+
+
+
+
+
+const announce = {
+
+
+buzz: { all: 2, rookie: 5 },
+
+rivalReactions: [
+{ minBuzz: 60, text: '他局が慌てて、対抗の目玉企画を前倒しで発表した' },
+{ minBuzz: 45, text: '他局は例年どおりの特番で迎え撃つ構え' },
+{ minBuzz: 0, text: '他局は余裕の構え。目玉の発表はまだ先らしい' },
+],
+
+
+
+outlook: {
+weights: { popularity: 0.7, buzz: 0.3 },
+levels: [
+{ key: 'high', min: 62 },
+{ key: 'even', min: 52 },
+{ key: 'low', min: 0 },
+],
+},
+};
+
+
+const outlooks = [
+{ key: 'low', label: '厳しい' },
+{ key: 'even', label: '五分五分' },
+{ key: 'high', label: '届きそう' },
+];
 
 
 
@@ -771,6 +835,8 @@ feedTexts,
 yearView,
 trouble,
 offer,
+announce,
+outlooks,
 cut,
 grades,
 cast,
@@ -1727,8 +1793,236 @@ Dopa.money = money;
 //# sourceURL=src/engine/money.js
 </script>
 <script>
+/* ---- src/engine/casting.js ---- */
+'use strict';
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+(function (global) {
+const Dopa = (global.Dopa = global.Dopa || {});
+
+const casting = {};
+
+function cfg() {
+return Dopa.config.offer;
+}
+
+function round(v, digits) {
+return Dopa.util.round(v, digits);
+}
+
+
+casting.need = function () {
+return Dopa.config.cast.perTeam * 2;
+};
+
+casting.feeOf = function (key) {
+return Dopa.util.find(cfg().fees, key);
+};
+
+casting.isCast = function (state, id) {
+return state.cast.some((c) => c.id === id);
+};
+
+
+casting.statusOf = function (state, id) {
+if (casting.isCast(state, id)) return 'cast';
+if (state.offers.declined.includes(id)) return 'declined';
+if (state.offers.holds[id]) return 'held';
+return 'free';
+};
+
+
+casting.available = function (state) {
+return state.singers.filter((s) => !casting.isCast(state, s.id) && !state.offers.declined.includes(s.id));
+};
+
+
+casting.slack = function (state) {
+return casting.available(state).length - (casting.need() - state.cast.length);
+};
+
+
+casting.amountOf = function (singer, feeKey) {
+return Dopa.money.round(singer.fee * casting.feeOf(feeKey).rate);
+};
+
+function pct(p) {
+return Dopa.calendar.fill(cfg().texts.pLabel, { pct: Math.round(p * 100) });
+}
+
+
+
+
+casting.refusal = function (state, singer, feeKey) {
+const r = cfg().refusal;
+const texts = cfg().texts;
+const fill = Dopa.calendar.fill;
+const reasons = [];
+const buzzPart = Dopa.util.clamp((singer.buzz - r.buzz.from) * r.buzz.per, r.buzz.min, r.buzz.max);
+reasons.push({ text: fill(texts.buzz, { buzz: singer.buzz }), delta: round(buzzPart, r.decimals) });
+const feePart = r.fee[feeKey] || 0;
+if (feePart !== 0) reasons.push({ text: texts.fee[feeKey], delta: round(feePart, r.decimals) });
+for (const c of state.cast) {
+const rel = Dopa.singers.relationBetween(state.relations, singer.id, c.id);
+if (!rel) continue;
+const other = state.singers.find((s) => s.id === c.id);
+reasons.push({ text: fill(texts.relation, { name: other ? other.name : c.id, reason: rel.reason }), delta: round(r.relation[rel.kind] || 0, r.decimals) });
+}
+let p = round(Dopa.util.clamp(reasons.reduce((a, x) => a + x.delta, 0), r.range[0], r.range[1]), r.decimals);
+if (casting.slack(state) <= 0) {
+reasons.push({ text: texts.lastResort, delta: -p });
+p = 0;
+}
+return { amount: casting.amountOf(singer, feeKey), p, pLabel: pct(p), reasons };
+};
+
+
+casting.holdChance = function (state, singer) {
+if (casting.slack(state) <= 0) return 0;
+if ((state.offers.holds[singer.id] || 0) >= cfg().holdLimit) return 0;
+return cfg().hold;
+};
+
+
+casting.answerOf = function (roll, p, hold) {
+if (roll < p) return 'decline';
+if (roll < p + hold) return 'hold';
+return 'accept';
+};
+
+
+
+
+casting.autoPick = function (state) {
+const list = casting.available(state);
+if (!list.length) return null;
+const left = Dopa.money.left(state.money);
+const index = {};
+state.singers.forEach((s, i) => {
+index[s.id] = i;
+});
+const fits = list.filter((s) => casting.amountOf(s, 'standard') <= left);
+if (fits.length) {
+return fits.slice().sort((a, b) => b.popularity / b.fee - a.popularity / a.fee || b.popularity - a.popularity || index[a.id] - index[b.id])[0];
+}
+return list.slice().sort((a, b) => casting.amountOf(a, 'standard') - casting.amountOf(b, 'standard') || b.popularity - a.popularity || index[a.id] - index[b.id])[0];
+};
+
+
+
+
+
+function castSingers(state) {
+const index = {};
+state.singers.forEach((s, i) => {
+index[s.id] = i;
+});
+return state.cast
+.map((c) => ({ c, s: state.singers.find((x) => x.id === c.id) }))
+.filter((x) => x.s)
+.sort((a, b) => b.s.popularity - a.s.popularity || index[a.s.id] - index[b.s.id]);
+}
+
+
+casting.splitTeams = function (state) {
+const keys = Dopa.config.teams.map((t) => t.key);
+castSingers(state).forEach((x, i) => {
+x.c.team = keys[i % keys.length];
+});
+};
+
+
+casting.teams = function (state) {
+const out = {};
+for (const t of Dopa.config.teams) out[t.key] = [];
+for (const x of castSingers(state)) if (x.c.team && out[x.c.team]) out[x.c.team].push(x.s.id);
+return out;
+};
+
+function matches(target, singer) {
+if (!target) return false;
+if (target.genres && target.genres.includes(singer.genre)) return true;
+if (target.tiers && target.tiers.includes(Dopa.singers.tierOf(singer.appearances))) return true;
+return false;
+}
+
+
+
+casting.announceBuzz = function (state) {
+const b = Dopa.config.announce.buzz;
+const range = Dopa.config.singer.statRange.buzz;
+const theme = state.choices && state.choices.theme ? Dopa.money.theme(state.choices.theme) : null;
+const themeBuzz = theme && theme.effect ? theme.effect.buzz : null;
+for (const c of state.cast) {
+const s = state.singers.find((x) => x.id === c.id);
+if (!s) continue;
+let delta = b.all;
+if (Dopa.singers.tierOf(s.appearances) === 'rookie') delta += b.rookie;
+if (matches(themeBuzz, s)) delta += themeBuzz.value;
+s.buzz = Dopa.util.clamp(s.buzz + delta, range[0], range[1]);
+}
+};
+
+
+casting.attention = function (state) {
+const list = castSingers(state);
+if (!list.length) return 0;
+return Math.round(list.reduce((a, x) => a + x.s.buzz, 0) / list.length);
+};
+
+casting.rookieCount = function (state) {
+return castSingers(state).filter((x) => Dopa.singers.tierOf(x.s.appearances) === 'rookie').length;
+};
+
+casting.rivalReaction = function (buzz) {
+const list = Dopa.config.announce.rivalReactions;
+for (const r of list) if (buzz >= r.minBuzz) return r.text;
+return list[list.length - 1].text;
+};
+
+
+casting.outlook = function (state) {
+const o = Dopa.config.announce.outlook;
+const list = castSingers(state);
+const pop = list.length ? list.reduce((a, x) => a + x.s.popularity, 0) / list.length : 0;
+const score = pop * o.weights.popularity + casting.attention(state) * o.weights.buzz;
+let key = o.levels[o.levels.length - 1].key;
+for (const l of o.levels) {
+if (score >= l.min) {
+key = l.key;
+break;
+}
+}
+const item = Dopa.util.find(Dopa.config.outlooks, key);
+return { key, label: item ? item.label : '' };
+};
+
+Dopa.casting = casting;
+})(typeof globalThis !== 'undefined' ? globalThis : this);
+//# sourceURL=src/engine/casting.js
+</script>
+<script>
 /* ---- src/engine/uta.js ---- */
 'use strict';
+
+
+
+
+
+
+
 
 
 
@@ -1771,7 +2065,7 @@ const Dopa = (global.Dopa = global.Dopa || {});
 const uta = {};
 
 
-const PASS_THROUGH = ['offer', 'announce', 'order', 'show'];
+const PASS_THROUGH = ['order', 'show'];
 
 function modeOf() {
 
@@ -1792,6 +2086,8 @@ state.meeting = null;
 state.draft = null;
 state.choices = { theme: null, host: null, sponsors: [], stage: [] };
 state.money = Dopa.money.empty();
+state.cast = [];
+state.offers = { declined: [], holds: {}, last: null };
 state.feed = [];
 state.counts = emptyCounts();
 }
@@ -1860,6 +2156,28 @@ const toggles = Dopa.money
 return [{ type: 'proceed' }].concat(toggles);
 }
 
+
+
+function offerActions(state) {
+const K = Dopa.casting;
+if (state.cast.length >= K.need()) return [{ type: 'proceed' }];
+const out = [{ type: 'autoOffer' }];
+const fees = Dopa.config.offer.fees;
+for (const s of byPopularity(state)) {
+if (K.isCast(state, s.id) || state.offers.declined.includes(s.id)) continue;
+for (const f of fees) out.push({ type: 'offer', singerId: s.id, fee: f.key });
+}
+return out;
+}
+
+
+function announceActions(state) {
+const teams = Dopa.casting.teams(state);
+const out = [{ type: 'proceed' }];
+for (const a of teams.shu) for (const b of teams.gin) out.push({ type: 'swapTeam', a, b });
+return out;
+}
+
 uta.actions = function (state) {
 const p = state.phase;
 if (p === 'year') return [{ type: 'advance' }];
@@ -1867,6 +2185,8 @@ if (p === 'budget') return state.meeting && state.meeting.spun ? [{ type: 'proce
 if (p === 'plan') return planActions(state);
 if (p === 'sponsor') return sponsorActions(state);
 if (p === 'stage') return stageActions(state);
+if (p === 'offer') return offerActions(state);
+if (p === 'announce') return announceActions(state);
 if (PASS_THROUGH.includes(p)) return [{ type: 'proceed' }];
 if (p === 'result') return [{ type: 'nextYear' }];
 return [];
@@ -1886,6 +2206,12 @@ if (key === 'plan') state.draft = { theme: null, host: null };
 if (key === 'sponsor') state.draft = { sponsors: [] };
 if (key === 'stage') state.draft = { stage: [] };
 events.push({ type: 'eventOpened', key, day: state.day, random: !!random, detail: detail === undefined ? null : detail });
+if (key === 'announce') {
+
+Dopa.casting.splitTeams(state);
+Dopa.casting.announceBuzz(state);
+events.push({ type: 'slotsOpened', teams: Dopa.casting.teams(state) });
+}
 if (key === 'show') {
 state.counts.show = 1;
 
@@ -2062,6 +2388,75 @@ const summary = Dopa.calendar.fill(texts.stage, { names: names(picked.map((x) =>
 closeEvent(state, events, { kind: 'money', summary, delta: -amount });
 }
 
+
+
+
+
+
+
+function offerOnce(state, events, rng, singer, feeKey) {
+const K = Dopa.casting;
+const ref = K.refusal(state, singer, feeKey);
+const hold = K.holdChance(state, singer);
+const answer = K.answerOf(rng.next(), ref.p, hold);
+state.counts.spins.offer += 1;
+if (answer === 'accept') {
+state.cast.push({ id: singer.id, fee: ref.amount, feeKey, team: null });
+const label = Dopa.calendar.fill(Dopa.config.money.lineLabels.singer, { name: singer.name });
+state.money = Dopa.money.withLines(state.money, [], [{ key: 'singer', id: singer.id, label, value: ref.amount }]);
+delete state.offers.holds[singer.id];
+} else if (answer === 'decline') {
+state.offers.declined.push(singer.id);
+delete state.offers.holds[singer.id];
+} else {
+state.offers.holds[singer.id] = (state.offers.holds[singer.id] || 0) + 1;
+}
+state.offers.last = { singerId: singer.id, answer };
+events.push({ type: 'offered', singerId: singer.id, fee: feeKey, amount: ref.amount, p: ref.p, answer });
+}
+
+function doOffer(state, events, action) {
+const rng = Dopa.rng.create(state.rng);
+const singer = state.singers.find((s) => s.id === action.singerId);
+offerOnce(state, events, rng, singer, action.fee);
+state.rng = rng.save();
+}
+
+
+
+function doAutoOffer(state, events) {
+const K = Dopa.casting;
+const rng = Dopa.rng.create(state.rng);
+while (state.cast.length < K.need()) {
+const singer = K.autoPick(state);
+if (!singer) break;
+offerOnce(state, events, rng, singer, 'standard');
+}
+state.rng = rng.save();
+}
+
+function closeOffer(state, events) {
+const m = Dopa.money;
+const amount = m.round(state.cast.reduce((a, c) => a + c.fee, 0));
+const summary = Dopa.calendar.fill(Dopa.config.feedTexts.offer, { count: state.cast.length, amount });
+closeEvent(state, events, { kind: 'money', summary, delta: -amount });
+}
+
+
+function doSwapTeam(state, events, action) {
+const a = state.cast.find((c) => c.id === action.a);
+const b = state.cast.find((c) => c.id === action.b);
+const t = a.team;
+a.team = b.team;
+b.team = t;
+events.push({ type: 'teamsSwapped', a: action.a, b: action.b });
+}
+
+function closeAnnounce(state, events) {
+const summary = Dopa.calendar.fill(Dopa.config.feedTexts.announce, { buzz: Dopa.casting.attention(state) });
+closeEvent(state, events, { kind: 'event', summary });
+}
+
 function doNextYear(state, events) {
 state.year += 1;
 
@@ -2089,11 +2484,19 @@ doAdvance(state, events);
 doSpinBudget(state, events);
 } else if (type === 'pickTheme' || type === 'pickHost' || type === 'toggleSponsor' || type === 'toggleStage') {
 doPick(state, events, action);
+} else if (type === 'offer') {
+doOffer(state, events, action);
+} else if (type === 'autoOffer') {
+doAutoOffer(state, events);
+} else if (type === 'swapTeam') {
+doSwapTeam(state, events, action);
 } else if (type === 'proceed') {
 if (state.phase === 'budget') closeBudget(state, events);
 else if (state.phase === 'plan') closePlan(state, events);
 else if (state.phase === 'sponsor') closeSponsor(state, events);
 else if (state.phase === 'stage') closeStage(state, events);
+else if (state.phase === 'offer') closeOffer(state, events);
+else if (state.phase === 'announce') closeAnnounce(state, events);
 else closeEvent(state, events, { kind: 'event', summary: Dopa.config.feedTexts.closed[state.phase] });
 } else if (type === 'nextYear') {
 doNextYear(state, events);
@@ -2189,6 +2592,51 @@ restAfter: Dopa.money.restAfter(state.money, picked),
 };
 }
 
+function offerView(state) {
+if (state.phase !== 'offer') return null;
+const K = Dopa.casting;
+const config = Dopa.config;
+const need = K.need();
+const count = state.cast.length;
+const last = state.offers.last;
+const blockers = count >= need ? [] : [Dopa.calendar.fill(config.offer.texts.need, { n: need - count })];
+return {
+need,
+count,
+fees: config.offer.fees.map((f) => ({ key: f.key, label: f.label, rate: f.rate })),
+last: last ? { singerId: last.singerId, answer: last.answer, answerLabel: labelOf(config.offer.answers, last.answer) } : null,
+rows: byPopularity(state).map((s) => {
+const refusal = {};
+for (const f of config.offer.fees) refusal[f.key] = K.refusal(state, s, f.key);
+return { singerId: s.id, state: K.statusOf(state, s.id), refusal };
+}),
+canProceed: blockers.length === 0,
+blockers,
+};
+}
+
+function announceView(state) {
+if (state.phase !== 'announce') return null;
+const K = Dopa.casting;
+const buzz = K.attention(state);
+return {
+teams: K.teams(state),
+buzz,
+rookieCount: K.rookieCount(state),
+rivalReaction: K.rivalReaction(buzz),
+outlook: K.outlook(state),
+};
+}
+
+
+function byPopularity(state) {
+const index = {};
+state.singers.forEach((s, i) => {
+index[s.id] = i;
+});
+return state.singers.slice().sort((a, b) => b.popularity - a.popularity || index[a.id] - index[b.id]);
+}
+
 uta.view = function (state) {
 const config = Dopa.config;
 const cal = Dopa.calendar;
@@ -2202,7 +2650,8 @@ const index = {};
 state.singers.forEach((s, i) => {
 index[s.id] = i;
 });
-const byPopularity = state.singers.slice().sort((a, b) => b.popularity - a.popularity || index[a.id] - index[b.id]);
+const castOf = {};
+for (const c of state.cast) castOf[c.id] = c;
 const hot = state.singers
 .slice()
 .sort((a, b) => b.buzz - a.buzz || index[a.id] - index[b.id])
@@ -2219,7 +2668,9 @@ target: state.target,
 missStreak: state.missStreak,
 teams: config.teams.map((x) => ({ key: x.key, label: x.label })),
 generations: config.generations.map((x) => ({ key: x.key, label: x.label })),
-singers: byPopularity.map((s) => Dopa.singers.view(s, state.relations, { cast: false, team: null, farewellHint: false })),
+singers: byPopularity(state).map((s) =>
+Dopa.singers.view(s, state.relations, { cast: !!castOf[s.id], team: castOf[s.id] ? castOf[s.id].team : null, farewellHint: false }),
+),
 
 date: { day: state.day, month: t.month, dayOfMonth: t.dayOfMonth, label: cal.dateLabel(state.day), weekLabel: cal.weekLabel(state.day) },
 period: { key: periodKey, label: labelOf(config.periods, periodKey) },
@@ -2233,13 +2684,13 @@ budget: Dopa.money.view(state.money, state.feed),
 budgetMeeting: budgetMeetingView(state),
 plan: planView(state),
 sponsor: sponsorView(state),
-
 news: null,
-offer: null,
+offer: offerView(state),
 stage: stageView(state),
+
 guest: null,
 cut: null,
-announce: null,
+announce: announceView(state),
 trouble: null,
 order: null,
 show: null,

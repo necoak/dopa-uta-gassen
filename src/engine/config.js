@@ -439,6 +439,8 @@
       sponsor: '協賛（{name}）',
       host: '司会（{name}）',
       stage: '演出（{name}）',
+      // T-105 で足した行の見出し（{name} は歌手の名前）。承諾した歌手の出演料（提示した額。使ったお金に入る。−で見せる）
+      singer: '出演料（{name}）',
     },
   };
 
@@ -552,10 +554,11 @@
     stage: '演出：{names}（{amount}億円）',
     stageNone: '演出は最低限で',
     listSeparator: '・', // 名前を並べるときの区切り
+    // 歌手の打診・出場歌手の発表を閉じたときの文（T-105。見本の文）。{count} は組の数、{amount} は億円、{buzz} は注目度
+    offer: '出場{count}組が決まった（ギャラ {amount}億円）',
+    announce: '出場歌手を発表した（注目度 {buzz}）',
     closed: {
-      offer: '歌手の打診を終えた',
       stage: '演出の発注を終えた',
-      announce: '出場歌手を発表した',
       order: '曲順を発表した',
       show: '本番が終わった',
     },
@@ -607,13 +610,74 @@
       { key: 'standard', label: '相場どおり', rate: 1.0 },
       { key: 'high', label: '上乗せ', rate: 1.3 }, // 仮（見本の値。M1 で決める）
     ],
-    // 打診の返事（返事の確率は T-105 で足す）
+    // 打診の返事
     answers: [
       { key: 'accept', label: '承諾' },
       { key: 'hold', label: '保留' },
       { key: 'decline', label: 'お断り' },
     ],
+    // 断られる確率（T-105。企画書3節「打診とお断り」、D-012、docs/api.md 5節の暫定：勢いの分 ＋ 提示の分 ＋ 相性の分を足して上下を切る）。
+    // 見本 docs/mock/screen-flow.html の refuseChance の形と値。すべて仮（M1 で決める）
+    refusal: {
+      // 勢いの分 ＝（話題性 − from）× per を [min, max] に収める（見本：clamp((勢い − 40) / 100, 0.05, 0.45)）
+      buzz: { from: 40, per: 0.01, min: 0.05, max: 0.45 },
+      // 提示の分（fees のキーごと。安いほど断りやすく、上乗せするほど受けやすい）。0 の提示は理由の行を出さない
+      fee: { low: 0.2, standard: 0, high: -0.15 },
+      // 相性の分（すでに出場が決まった歌手（承諾した歌手）の中に、相性の相手が1人いるごとに足す）
+      relation: { like: -0.15, dislike: 0.25 },
+      range: [0.02, 0.9], // 足したあとに収める幅（見本の値）
+      decimals: 2, // 確率と理由の分を丸める桁（0.01 刻み）
+    },
+    // 保留の確率（返事の抽選：乱数が お断りの確率 p 未満ならお断り、p 以上 p ＋ hold 未満なら保留、それ以外は承諾。見本：0.08）。仮（M1 で決める）
+    hold: 0.08,
+    // 1人の歌手が保留にできる回数（1年に）。これを使い切った歌手の返事は、承諾かお断りだけ（おまかせが必ず終わるように。T-105 で dev-engine が決めた）
+    holdLimit: 1,
+    // 画面に出す言葉（view の offer.rows[].refusal.<fee>.reasons[].text と pLabel、offer.blockers）
+    texts: {
+      buzz: '勢い {buzz}（勢いがあるほど忙しい）', // {buzz} は話題性
+      fee: { low: 'ギャラが相場より安い', high: 'ギャラを上乗せした' }, // 提示の分が 0 でない提示だけ
+      relation: '{name} が出る（{reason}）', // {name} 相性の相手、{reason} 相性の理由
+      // ほかに頼める歌手が残っていない（頼める歌手の数が残りの枠の数と同じ）ときは断らない（どんな打診の並びでもそろうように。T-105 で dev-engine が決めた）
+      lastResort: 'ほかに頼める歌手が残っていない',
+      pLabel: '{pct}%', // {pct} は確率の百分率（整数）
+      need: 'あと{n}組そろっていない', // proceed が出せない理由（{n} は足りない組の数）
+    },
   };
+
+  // =========================================================================
+  // 出場歌手の発表（企画書2節「1年の流れ」：朱組・銀組の組み分けを決めて発表する。話題性が動き、他局が反応する。T-105）。
+  // 最初の組み分けは人気の高い順に朱組・銀組と交互（docs/api.md 5節の暫定。数値ではないので config に置かない）。
+  // 数値はすべて仮（M1 で決める）
+  // =========================================================================
+  const announce = {
+    // 発表で話題性が動く幅（出場者それぞれの話題性に足す。企画書2節。見本の画面の文「初出場は話題になりやすい」）。
+    // all は出場者みんな、rookie は初出場（格 rookie）にさらに足す。企画会議のテーマの effect.buzz もここで足す。動いたあとは singer.statRange に収める
+    buzz: { all: 2, rookie: 5 },
+    // 他局の反応（view の announce.rivalReaction）。注目度（出場者の話題性の平均。整数）が minBuzz 以上の、上から見て最初の文（架空）
+    rivalReactions: [
+      { minBuzz: 60, text: '他局が慌てて、対抗の目玉企画を前倒しで発表した' },
+      { minBuzz: 45, text: '他局は例年どおりの特番で迎え撃つ構え' },
+      { minBuzz: 0, text: '他局は余裕の構え。目玉の発表はまだ先らしい' },
+    ],
+    // 見込み（view の announce.outlook。企画書 U9。乱数を引かない）。
+    // 点 ＝ 出場者の人気の平均 × weights.popularity ＋ 注目度 × weights.buzz。levels を上から見て、最初に min 以上のもの（キーは outlooks）。
+    // 視聴率の式は T-108 なので、それまでの仮の物差し
+    outlook: {
+      weights: { popularity: 0.7, buzz: 0.3 },
+      levels: [
+        { key: 'high', min: 62 },
+        { key: 'even', min: 52 },
+        { key: 'low', min: 0 },
+      ],
+    },
+  };
+
+  // 見込みの言い方（docs/api.md 7節 outlook の暫定：low 厳しい・even 五分五分・high 届きそう。出場歌手の発表と曲順の発表で使う）
+  const outlooks = [
+    { key: 'low', label: '厳しい' },
+    { key: 'even', label: '五分五分' },
+    { key: 'high', label: '届きそう' },
+  ];
 
   // =========================================================================
   // ケチ進行（企画書2節「ケチ進行」、D-019）。削り方の種類。戻るお金と並びの式は T-106 で足す
@@ -750,6 +814,8 @@
     yearView,
     trouble,
     offer,
+    announce,
+    outlooks,
     cut,
     grades,
     cast,

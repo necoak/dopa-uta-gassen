@@ -47,6 +47,10 @@ function stageWithLeft(seed, left) {
   s = U.apply(s, { type: 'pickTheme', theme: 'tear' }).state;
   s = U.apply(s, { type: 'pickHost', host: 'ana' }).state;
   s = until(U.apply(s, { type: 'proceed' }).state, 'stage');
+  // T-105：歌手の打診（演出の発注の前）で、承諾した歌手の出演料が使ったお金に入る（docs/api.md 4.4節）。
+  // 演出の発注を開いたときの残りを left にするため、予算会議の額をその分だけ足し引きする
+  const diff = r1(left - U.view(s).budget.left);
+  s = Object.assign({}, s, { money: Object.assign({}, s.money, { meeting: r1(s.money.meeting + diff) }) });
   assert.equal(U.view(s).budget.left, left);
   return s;
 }
@@ -307,7 +311,8 @@ test('演出の発注：選んだあとの残りで買えるものだけ canPick
 });
 
 test('演出の発注：proceed で代金が使ったお金に入る。eventClosed の delta −代金、履歴にお金の行。0個なら予算は変わらず delta 0', () => {
-  let s = until(U.create({ seed: 13 }), 'stage');
+  // T-105 から、打診の出演料で残りが減るので、演出の発注を開いたときの残りを決めて始める（花火とドローンが買える額）
+  let s = stageWithLeft(13, 3.0);
   const before = U.view(s).budget;
   s = U.apply(s, { type: 'toggleStage', stage: 'fire' }).state;
   s = U.apply(s, { type: 'toggleStage', stage: 'drone' }).state;
@@ -326,7 +331,7 @@ test('演出の発注：proceed で代金が使ったお金に入る。eventClos
   assert.deepEqual(plain(v.budget.lines.filter((x) => x.key === 'stage')), ['fire', 'drone'].map((id) => ({ key: 'stage', label: config.money.lineLabels.stage.replace('{name}', stageOf(id).name), value: -stageOf(id).cost })));
   assert.deepEqual(plain(r.state.choices.stage), ['fire', 'drone']);
 
-  const none = U.apply(until(U.create({ seed: 13 }), 'stage'), { type: 'proceed' });
+  const none = U.apply(stageWithLeft(13, 3.0), { type: 'proceed' });
   assert.equal(none.events[0].delta, 0);
   assert.equal(none.events[0].summary, config.feedTexts.stageNone);
   assert.equal(none.events[1].items[0].delta, null);
@@ -337,12 +342,13 @@ test('演出の発注：proceed で代金が使ったお金に入る。eventClos
 // 完了条件4：予算の view が docs/api.md 4.4節の式どおり（選んだものの値を config から足して確かめる）
 // ---------------------------------------------------------------------------
 
-test('予算：合計 ＝ 予算会議の額 − 前の年の差し引き ＋ 協賛、使ったお金 ＝ 司会 ＋ 演出、残り ＝ 合計 − 使ったお金。lines の並びと符号', () => {
+test('予算：合計 ＝ 予算会議の額 − 前の年の差し引き ＋ 協賛、使ったお金 ＝ 司会 ＋ 出場者のギャラ（T-105）＋ 演出、残り ＝ 合計 − 使ったお金。lines の並びと符号', () => {
   for (let seed = 1; seed <= 60; seed += 1) {
     let amount = null;
     let penalty = 0;
     const patchPenalty = seed % 5 === 0 ? 0.5 : 0;
     const picked = { host: null, sponsors: [], stage: [] };
+    let castSpent = 0; // 打診で承諾した歌手の提示した額（offered の amount。docs/api.md 4.4節）
     const rand = lcg(seed);
     let s = until(U.create({ seed }), 'budget');
     s = U.apply(s, { type: 'spinBudget' }).state;
@@ -355,26 +361,30 @@ test('予算：合計 ＝ 予算会議の額 − 前の年の差し引き ＋ �
       if (a.type === 'proceed' && s.phase === 'plan') picked.host = s.draft.host;
       if (a.type === 'proceed' && s.phase === 'sponsor') picked.sponsors = s.draft.sponsors.slice();
       if (a.type === 'proceed' && s.phase === 'stage') picked.stage = s.draft.stage.slice();
-      s = U.apply(s, a).state;
+      const res = U.apply(s, a);
+      for (const e of res.events) if (e.type === 'offered' && e.answer === 'accept') castSpent += e.amount;
+      s = res.state;
       const v = U.view(s).budget;
       if (!v.decided) continue;
       const done = s.done;
       const total = r1(amount - penalty + (done.includes('sponsor') ? picked.sponsors.reduce((x, id) => x + sponsorOf(id).add, 0) : 0));
-      const spent = r1((done.includes('plan') ? hostOf(picked.host).cost : 0) + (done.includes('stage') ? picked.stage.reduce((x, id) => x + stageOf(id).cost, 0) : 0));
+      const spent = r1((done.includes('plan') ? hostOf(picked.host).cost : 0) + castSpent + (done.includes('stage') ? picked.stage.reduce((x, id) => x + stageOf(id).cost, 0) : 0));
       assert.equal(v.total, total, `seed ${seed} total`);
       assert.equal(v.spent, spent, `seed ${seed} spent`);
       assert.equal(v.left, r1(total - spent), `seed ${seed} left`);
       // lines：予算会議の額 → 合計の増減（＋も−も）→ 使ったお金（負の数）。足すと残り
       const keys = v.lines.map((x) => x.key);
       assert.equal(keys[0], 'meeting');
-      const firstSpend = keys.findIndex((k) => k === 'host' || k === 'stage');
-      if (firstSpend >= 0) assert.ok(keys.slice(firstSpend).every((k) => k === 'host' || k === 'stage'), keys.join(','));
+      const SPEND = ['host', 'singer', 'stage'];
+      const firstSpend = keys.findIndex((k) => SPEND.includes(k));
+      if (firstSpend >= 0) assert.ok(keys.slice(firstSpend).every((k) => SPEND.includes(k)), keys.join(','));
       for (const x of v.lines) {
-        if (x.key === 'host' || x.key === 'stage') assert.ok(x.value < 0);
+        if (SPEND.includes(x.key)) assert.ok(x.value < 0);
         if (x.key === 'sponsor' || x.key === 'meeting') assert.ok(x.value > 0);
         if (x.key === 'penalty') assert.ok(x.value < 0);
       }
-      assert.equal(r1(v.lines.reduce((a2, x) => a2 + x.value, 0)), v.left, `seed ${seed} lines の合計`);
+      // + 0：小数の足し算が −0 に丸まることがある（出演料の行が増えて起きるようになった）ので、0 にそろえて比べる
+      assert.equal(r1(v.lines.reduce((a2, x) => a2 + x.value, 0)) + 0, v.left + 0, `seed ${seed} lines の合計`);
       assert.equal(r1(v.lines.filter((x) => x.value < 0 && x.key !== 'penalty').reduce((a2, x) => a2 - x.value, 0)), v.spent);
     }
     assert.equal(s.phase, 'show');

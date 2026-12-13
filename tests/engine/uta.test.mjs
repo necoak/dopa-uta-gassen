@@ -113,7 +113,7 @@ test('1年：素通りだけで進めると、8つの予定のイベントがこ
   }
 });
 
-test('1年：イベントが開いたら、その phase に入って止まる（advance は出せず、そのイベントの操作だけ。plan・sponsor・stage は T-104）', () => {
+test('1年：イベントが開いたら、その phase に入って止まる（advance は出せず、そのイベントの操作だけ。plan・sponsor・stage は T-104、offer・announce は T-105）', () => {
   const { all } = playYear(9);
   for (const step of all) {
     const open = step.events.find((e) => e.type === 'eventOpened');
@@ -127,6 +127,9 @@ test('1年：イベントが開いたら、その phase に入って止まる（
       budget: ['spinBudget'],
       plan: [...config.plan.themes.map(() => 'pickTheme'), ...Array(hostCount).fill('pickHost')],
       sponsor: ['proceed', ...config.sponsor.options.filter((x) => !x.spare).map(() => 'toggleSponsor')],
+      // offer：開いたときは誰も決まっていないので、おまかせと、全員 × 提示の3つ。announce：決めて先へと、朱組 × 銀組の入れ替え
+      offer: ['autoOffer', ...Array(step.after.singers.length * config.offer.fees.length).fill('offer')],
+      announce: ['proceed', ...Array(config.cast.perTeam * config.cast.perTeam).fill('swapTeam')],
     }[open.key];
     if (open.key === 'stage') {
       assert.equal(acts[0], 'proceed');
@@ -352,7 +355,7 @@ test('履歴：勢い・人気の上下は momentum のイベントで歌手の�
       onStep: (before, a, r) => {
         const types = r.events.map((e) => e.type);
         // 並び：advanced → momentum（あれば）→ fed（あれば）→ eventOpened
-        const order = ['advanced', 'momentum', 'fed', 'eventOpened', 'showStarted'];
+        const order = ['advanced', 'momentum', 'fed', 'eventOpened', 'slotsOpened', 'showStarted'];
         if (a.type === 'advance') {
           const idx = types.map((t) => order.indexOf(t));
           for (let i = 1; i < idx.length; i += 1) assert.ok(idx[i] >= idx[i - 1], types.join(','));
@@ -370,6 +373,10 @@ test('履歴：勢い・人気の上下は momentum のイベントで歌手の�
           values[e.singerId][e.field] = e.after;
           const range = config.singer.statRange[e.field];
           assert.ok(e.after >= range[0] && e.after <= range[1]);
+        }
+        // 出場歌手の発表に入るとき、出場者の話題性が動く（T-105。中身は casting.test.mjs で確かめる）。ここでは写すだけ
+        if (r.events.some((e) => e.type === 'slotsOpened')) {
+          for (const c of r.state.cast) values[c.id].buzz = r.state.singers.find((x) => x.id === c.id).buzz;
         }
         assert.equal(singerLines.length, r.events.filter((e) => e.type === 'momentum').length, '歌手の行1つに momentum 1つ');
       },
@@ -398,8 +405,8 @@ test('履歴：予定のイベントの日には、勢い・人気の上下と�
 
 test('view：共通の項目（date・period・daysLeft・months・next・hot・feed・budget）と、その phase でない項目は null', () => {
   const { all } = playYear(17);
-  const nulls = ['news', 'offer', 'guest', 'cut', 'announce', 'trouble', 'order', 'show', 'result', 'ending'];
-  const own = ['plan', 'sponsor', 'stage']; // T-104：その phase のときだけ入る
+  const nulls = ['news', 'guest', 'cut', 'trouble', 'order', 'show', 'result', 'ending'];
+  const own = ['plan', 'sponsor', 'stage', 'offer', 'announce']; // T-104・T-105：その phase のときだけ入る
   for (const step of all) {
     const s = step.after;
     const v = U.view(s);
@@ -430,8 +437,12 @@ test('view：共通の項目（date・period・daysLeft・months・next・hot・
     // 顔ぶれは人気の高い順（暫定）。T-102 の singer の形
     assert.equal(v.singers.length, s.singers.length);
     for (let i = 1; i < v.singers.length; i += 1) assert.ok(v.singers[i - 1].popularity >= v.singers[i].popularity);
-    assert.equal(v.singers[0].cast, false);
-    assert.equal(v.singers[0].team, null);
+    // cast・team は今年の出場者（state.cast。T-105）。組は発表の前は null（D-020）
+    for (const x of v.singers) {
+      const c = s.cast.find((y) => y.id === x.id);
+      assert.equal(x.cast, !!c, x.id);
+      assert.equal(x.team, c ? c.team : null, x.id);
+    }
     for (const k of ['decided', 'total', 'spent', 'left', 'lastDelta', 'lines']) assert.ok(k in v.budget, k);
   }
   const v0 = U.view(U.create({ seed: 17 }));
@@ -468,12 +479,14 @@ test('I5 の数：歩みの回数（進み方ごと）・開いたイベント�
     const want = { month: 0, week: 0, day: 0 };
     let opened = 0;
     let spins = 0;
+    let offerSpins = 0; // 打診の返事のスロット（T-105 から数える。docs/api.md 9.5節）
     for (const step of all) {
       if (step.before.year !== 1) continue;
       for (const e of step.events) {
         if (e.type === 'advanced') want[e.period] += 1;
         if (e.type === 'eventOpened') opened += 1;
         if (e.type === 'budgetSpun') spins += 1;
+        if (e.type === 'offered') offerSpins += 1;
       }
     }
     const c = atResult.counts;
@@ -483,8 +496,10 @@ test('I5 の数：歩みの回数（進み方ごと）・開いたイベント�
     assert.equal(c.spins.budget, spins);
     assert.equal(c.spins.budget, 1);
     assert.equal(c.show, 1);
+    assert.equal(c.spins.offer, offerSpins);
+    assert.ok(offerSpins >= config.cast.perTeam * 2, '出場者の数だけは打診した');
     const t = config.timing;
-    const sec = want.month * t.month + want.week * t.week + want.day * t.day + opened * t.eventFlash + spins * t.budgetSpin + t.showOpen + t.result;
+    const sec = want.month * t.month + want.week * t.week + want.day * t.day + opened * t.eventFlash + spins * t.budgetSpin + offerSpins * t.offerSpin + t.showOpen + t.result;
     assert.ok(Math.abs(U.yearSeconds(atResult) - sec) < 1e-9, `${U.yearSeconds(atResult)} ${sec}`);
     assert.ok(U.yearSeconds(atResult) < 300, '素通りの年は5分より短い');
   }
