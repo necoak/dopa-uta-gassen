@@ -1181,6 +1181,8 @@ test('3節 歌手は年をまたいで育つ：出場した歌手は出場回数
   for (let seed = 1; seed <= 25; seed += 1) {
     const { Dopa: LD, E: LE } = D.load();
     LD.config.producer.targetStart = 10; // 更迭されずに何年も続ける足場（T-117：他局が強くなり、世代の取りこぼしの係数もかかるので、目標を十分に低くする）
+    LD.config.producer.targetStep = 0; // 足場：目標が上がらない（T-120：おまかせが世代も見て自局の平均が少し下がり、年ごとの上がり幅で7〜8年目に目標が平均を超えるシードが出た。歌手の育ちを見るこのテストに、目標の上がり方は関係しない）
+    LD.config.producer.targetRiseMax = 0;
     let s = LE.create({ seed });
     const names0 = new Set(LE.view(s).singers.map((x) => x.name));
     for (let year = 1; year <= 8; year += 1) {
