@@ -498,9 +498,11 @@ weekDays: 7,
 
 
 
+
+
 const budgetMeeting = {
-amounts: [6, 7, 8, 9, 10],
-jackpotFrom: 10,
+amounts: [5, 6, 7, 8, 9],
+jackpotFrom: 9,
 odds: [
 { key: 'low', label: '当たりにくい', weights: [3, 3, 2, 1, 0.5] },
 { key: 'even', label: 'ふつう', weights: [1, 1, 1, 1, 1] },
@@ -614,7 +616,7 @@ options: [
 { id: 's2', name: 'ひかり自動車', industry: '自動車', add: 4, spare: false, condition: { text: '平均視聴率 30% 以上', key: 'avgRating', value: 30 } },
 { id: 's3', name: 'あさなぎ化粧品', industry: '化粧品', add: 2, spare: false, condition: { text: '初出場を2組以上', key: 'rookieCount', value: 2 } },
 { id: 's4', name: 'こがね食品', industry: '食品', add: 3, spare: false, condition: { text: '演歌・歌謡曲を3組以上', key: 'genreCount', genres: ['enka', 'kayo'], value: 3 } },
-{ id: 's5', name: 'しおさい保険', industry: '保険', add: 2, spare: true, condition: { text: 'なし（急ぎの代わり）', key: 'none', value: 0 } },
+{ id: 's5', name: 'しおさい保険', industry: '保険', add: 1, spare: true, condition: { text: 'なし（急ぎの代わり）', key: 'none', value: 0 } },
 ],
 };
 
@@ -641,16 +643,18 @@ options: [
 
 
 
+
+
 const news = {
 boom: {
-prob: 0.003,
+prob: 0.0015,
 add: 2.5,
 },
 scandal: {
-prob: 0.002,
+prob: 0.003,
 },
 search: {
-prob: 0.55,
+prob: 0.2,
 },
 
 headlines: {
@@ -671,7 +675,8 @@ prob: 0.014,
 
 
 options: [
-{ id: 'slugger', name: 'マックス・ブライトン選手', what: '海外のメジャーリーガー（架空）', cost: 2.5, at: 21 * 60 + 30, length: 15, boost: 6 },
+
+{ id: 'slugger', name: 'マックス・ブライトン選手', what: '海外のメジャーリーガー（架空）', cost: 1.5, at: 21 * 60 + 30, length: 15, boost: 6 },
 ],
 penalty: 0.5,
 timeLabel: '{h}:{mm}',
@@ -759,7 +764,7 @@ prob: 0.02,
 
 
 heavy: {
-base: 0.0003,
+base: 0.0004,
 stability: { mid: 50, per: 0.00001 },
 buzz: { mid: 50, per: 0.000005 },
 min: 0.00003,
@@ -986,7 +991,8 @@ fatigue: { strongAt: 0.5, grace: 2, per: 0.8, cap: 6 },
 
 
 
-shortfall: { need: 2.0, strength: 0.9, floor: 0.5 },
+
+shortfall: { need: 2.0, strength: 1.5, floor: 0.5 },
 
 
 close: { range: 8, per: 0.8 },
@@ -1046,7 +1052,7 @@ points: [
 
 rivalYear: {
 stream: 'rivals',
-lift: 10,
+lift: 8,
 levels: [
 { key: 'weak', rate: 0.3, shift: -3 },
 { key: 'normal', rate: 0.5, shift: 0 },
@@ -1081,7 +1087,7 @@ perTeam: 6,
 
 const producer = {
 missLimit: 2,
-targetStart: 30.0,
+targetStart: 31.0,
 targetStep: 0.5,
 retireMinYears: 5,
 retireNeedsBest: true,
@@ -1103,7 +1109,12 @@ targetMissRise: 0,
 
 
 
-rankBorders: { S: 7.5, A: 6.0, B: 4.5, C: 2.0 },
+
+
+
+
+
+rankBorders: { S: 9.5, A: 8.0, B: 6.0, C: 4.5 },
 missRankCap: 'C',
 legendGrade: 'legend',
 };
