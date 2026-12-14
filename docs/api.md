@@ -2,6 +2,8 @@
 
 持ち主：PM（変えるときは PM の承認が要る。`CLAUDE.md`）。
 
+更新：2026-12-14（回68。T-121（調整2。4432881）のあと。PM。3.1節の「値は config を見る」の段落に T-121 で動かした値のキーを足した（足しただけ。キーと形は変わっていない。意味を変えた約束はない）。T-121 の読み方は `docs/decisions.md` の D-037）
+
 更新：2026-12-13（回63。T-120 の実装（125109d）に合わせて書き足した。PM。5節の「おまかせの選び方（D-034。T-120 から）」の世代の分がねらう世代を、dev-engine が変えた暫定の式（**見込みでも届かない世代**）に直し、「少なくとも1組」を「見込みで届かない世代があるときに1組」と読むことを書いた（**D-036**＝PO の仮の判断。読み方の扱いは 10節の段落）。2節の `Dopa.casting` に T-120 の部品 `lacking`・`outlookCoverage`・`outlookLacking`・`shortfallCut`・`generationPick` を足した（`autoPick` は T-105 のまま）。3.1節の `offer.auto` の説明を直した）
 
 更新：2026-12-13（D-033〜D-035 のあと。PM。**5節のおまかせ（`autoOffer`）の選び方の約束の意味を変えた**（D-034＝ユーザーの決定：おまかせは世代も少し見る。「届く世代は見ない」を「押したときに届いていない世代があれば、少なくとも1組はその世代のための歌手を入れる」にした。`balanced` と同じにしない決まりは残る。理由と扱いは 10節の段落）。3.1節の `offer` の行に `auto` を足し、9.5節の `tools/sim.mjs` の参考の表の不祥事の行に「目安 2〜3割」（D-033）を足した。実装は T-120（このあとの検証の qa が、ここと実装を突き合わせる。T-120 のコミットに入れる））
@@ -264,7 +266,7 @@ Dopa.engine.actions(state) -> [action] // いま出せる操作（UI はこれ�
 
 - **`calendar.periodStarts.week` は config に残す**（2026-12-13、PM。宿題 H-005）。エンジンは発表の翌日から計算しない。出場歌手の発表の日（`eventDates.announce`）を動かすときは、`periodStarts.week` も発表の翌日に合わせて動かす（D-014 のとおり、週ごとは発表の翌日から）。食い違えば `tests/engine/config.test.js` が落ちる（「週ごとの始まりが発表の翌日」を見ている）。理由：いまの実装とテストのままで済み、M1 の途中でエンジンを触らずに済む。月ごとの1歩が発表の日を越えないこと（4.2節）は、エンジンが `eventDates.announce` から数える
 - 日付の形は `{ month, day }`、通し番号の day はエンジンが数える（3節「暦」）
-- **値は config を見る（T-119）**：この小節は名前と形の約束で、値を書かない。T-113（調整1）で動かした値（`budgetMeeting.amounts`・`jackpotFrom`、`news` の確率、スポンサー `s5` の `add`、急な話 `slugger` の `cost`、`trouble.heavy.base`、`show.shortfall.strength`、`show.rivalYear.lift`、`producer.targetStart`、`producer.rankBorders`）も、キーは変わっていない。上の `show.shortfall`・`show.rivalYear` の行の「値は仮（T-113 から合わせる）」の、合わせた値と測った結果は `src/engine/config.js` の注にある
+- **値は config を見る（T-119）**：この小節は名前と形の約束で、値を書かない。T-113（調整1）で動かした値（`budgetMeeting.amounts`・`jackpotFrom`、`news` の確率、スポンサー `s5` の `add`、急な話 `slugger` の `cost`、`trouble.heavy.base`、`show.shortfall.strength`、`show.rivalYear.lift`、`producer.targetStart`、`producer.rankBorders`）も、キーは変わっていない。上の `show.shortfall`・`show.rivalYear` の行の「値は仮（T-113 から合わせる）」の、合わせた値と測った結果は `src/engine/config.js` の注にある。T-121（調整2。D-033・D-037）で動かした値（`news.scandal.prob`・`news.boom.prob`、スポンサー `s1` の `add`、`budgetMeeting.amounts`・`jackpotFrom`・`odds` の `even` と `high` の `weights`、`stage.options[].cost`、`producer.targetStart`、`producer.rankBorders.B`）も、キーは変わっていない（2026-12-14 回68 に PM が `src/engine/config.js` を読んで確かめた。形も同じ：`budgetMeeting.amounts` は5つの額、`odds[].weights` は額と同じ数の重み、`stage.options` は4つのまま）。値と理由と測った結果は config の `news`・`sponsor`・`budgetMeeting`・`stage`・`producer` の注にある。`config.sim`・`show.shortfall.strength`・`offer.auto`・`news.search.prob` は T-121 で動かしていない
 - **最終評価の境目（`producer.rankBorders`）の決め方（T-119。D-028・D-030・D-031、宿題 H-018 の (1)・H-019 の (1)）**：`balanced` の AI で目標に届いた年の「他局トップとの差」（`rivalDiff`）の分位に置き、0.5 刻みに丸める（S は約 85% 点、A は約 70% 点、B は約 40% 点、C は約 17% 点）。他局の強さ・目標・予算会議の額を動かしたら、同じ決め方で測り直す（測った値は config の `producer.rankBorders` の注）。合っているかの物差しは D-028 の「1つに偏りすぎない」＝ **`node tools/sim.mjs` の全部の年で、`balanced`・`popular` のどちらも S〜D のどれも 50% 以下**（D-030。参考の表の「最終評価 S/A/B/C/D」）。C と D は予算会議の当たりやすさ（`budgetMeeting.byRank`）が同じなので、C の境目だけを動かしても I1〜I7 は変わらない
 
 ### 3.2 state の内部（T-119。2026-12-13 に PM が足した。宿題 H-009 の (6)、H-010 の (1)、H-011 の (1)、H-012 の (2)、H-013 の (2)、H-014 の (1)、H-015 の (1)）
