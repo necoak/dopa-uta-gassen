@@ -63,8 +63,10 @@ function viewDay(view) {
   return dayIndexOf(view.date.month, view.date.dayOfMonth);
 }
 
-// 予定のイベントの phase（企画書2節「1年の流れ」の順。docs/api.md 3節）
-const SCHEDULED = ['budget', 'plan', 'sponsor', 'offer', 'stage', 'announce', 'order', 'show'];
+// 予定のイベントの phase（企画書2節「1年の流れ」の順。docs/api.md 3節）。
+// 11個（D-041：T-153 で春・夏・秋の育成スピンが入った。3つとも phase は `train`＝eventOpened.key が `train`。
+// 企画書2節の表の並び：予算会議 4月上旬 → 企画会議 5月 → 春の育成スピン 5月下旬 → スポンサー営業 6月 → 夏の育成スピン 8月 → 歌手の打診 9月 → 秋の育成スピン 10月上旬 → 演出の発注 10月 → 出場歌手の発表 → 曲順の発表 → 本番）
+const SCHEDULED = ['budget', 'plan', 'train', 'sponsor', 'train', 'offer', 'train', 'stage', 'announce', 'order', 'show'];
 
 // 1回の遊びを、フックを呼びながら ending の終わり（finish のあと）まで進める。
 // 1回の遊びの歩数の上限（T-118・H-016 (1)）。詰まる種類の壊れ方（ケチ進行で proceed が出続ける、進める操作が出ない、など）で
@@ -100,6 +102,12 @@ function playOne(E, opts) {
   return { state, steps, chosen };
 }
 
+// 数値のランク（G〜S）。`ranks` は config.singer.ranks（min の大きい順）。企画書に境目の数がない（Q3）ので config から読む
+function rankLetter(ranks, value) {
+  for (const r of ranks) if (value >= r.min) return r.rank;
+  return ranks[ranks.length - 1].rank;
+}
+
 // 文字列を、ネストした値の中から全部集める
 function collectStrings(value, out) {
   if (typeof value === 'string') out.push(value);
@@ -111,4 +119,4 @@ function collectStrings(value, out) {
 // vm の中で作られた値を、このテストの世界の素の値に写す（deepStrictEqual のため）
 const plain = (v) => JSON.parse(JSON.stringify(v));
 
-module.exports = { STEP_CAP, STEP_CAP_LONG, load, mulberry32, pickAction, DEFAULT_WEIGHTS, FORWARD, SCHEDULED, MONTH_DAYS, dayIndexOf, viewDay, playOne, collectStrings, plain };
+module.exports = { STEP_CAP, STEP_CAP_LONG, load, mulberry32, pickAction, DEFAULT_WEIGHTS, FORWARD, SCHEDULED, MONTH_DAYS, dayIndexOf, rankLetter, viewDay, playOne, collectStrings, plain };
