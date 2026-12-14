@@ -2,6 +2,8 @@
 
 持ち主：PM（変えるときは PM の承認が要る。`CLAUDE.md`）。
 
+更新：2026-12-14（回78。T-116（M1 の検証）の qa が見つけた軽い食い違い3つを直した。PM。(1) 8節 `Dopa.save.parse` の行に「差し替えの回で見本の形から変える」の印と、いまの実装（見本の `{ records, broken }`）の注を足した。(2) 3.2節の state の内部の表に、足りなかった `v`・`game`・`relations`・`nextSingerId`・`budgetPenalty`・`done`・`event`・`meeting`・`money`・`feed` を `src/engine/uta.js`・`money.js`・`singers.js`・`calendar.js` を読んで足し、M3 の `toRun`・`resume` が読む形として使うことを書いた。(3) 4.4節の最後の行「（詰めたときは 0）」に、代役のギャラが 0 という意味で、詰めたときの `eventClosed.delta` は戻った出演料の＋になる読み方を足した（`trouble.js` の `resolve` で確かめた）。どれも足しただけで、消した約束・意味を変えた約束はない）
+
 更新：2026-12-14（回68。T-121（調整2。4432881）のあと。PM。3.1節の「値は config を見る」の段落に T-121 で動かした値のキーを足した（足しただけ。キーと形は変わっていない。意味を変えた約束はない）。T-121 の読み方は `docs/decisions.md` の D-037）
 
 更新：2026-12-13（回63。T-120 の実装（125109d）に合わせて書き足した。PM。5節の「おまかせの選び方（D-034。T-120 から）」の世代の分がねらう世代を、dev-engine が変えた暫定の式（**見込みでも届かない世代**）に直し、「少なくとも1組」を「見込みで届かない世代があるときに1組」と読むことを書いた（**D-036**＝PO の仮の判断。読み方の扱いは 10節の段落）。2節の `Dopa.casting` に T-120 の部品 `lacking`・`outlookCoverage`・`outlookLacking`・`shortfallCut`・`generationPick` を足した（`autoPick` は T-105 のまま）。3.1節の `offer.auto` の説明を直した）
@@ -298,7 +300,19 @@ state は JSON にできる素の値だけ（1節）。下は **UI との約束�
 | `ending`・`finished` | `{ reason }` か null・真偽 | 年をまたぐ | `retire`・`toEnding` のあと `ending`、`finish` のあと `finished` が true |
 | `farewellHints`・`farewells` | `[singerId]`・`[{ id, name, year }]` | 年をまたぐ | 今年、引退のほのめかしが立っている歌手（7節 `singer.farewellHint`）と、引退した歌手（`year` は最後に顔ぶれにいた年。名前をデビューの歌手に使い回さないために残す） |
 | `counts` | 9.5節「秒数の数え方」 | 年ごと | 1年の秒数の材料（`spins.search` は代わりのスポンサー探しの回数） |
+| `v` | 数（いまは 1） | 年をまたぐ | state の形の版（`create` が入れる。いまのエンジンは読まない。M3 の `toRun`・`resume` が古い形を見分ける印に使える）（回78 で足した。以下この表の終わりまで同じ） |
+| `game` | `'uta'` | 年をまたぐ | ドパ歌の state の印（8節の `toBest` が `game` が `'uta'` のときだけ数を返す。差し替えの回で名前空間を `Dopa.engine` にしても、値を変えるなら `toBest` も一緒に変える） |
+| `relations` | `[{ a, b, kind, reason }]` | 年をまたぐ | 歌手どうしの相性（`a`・`b` は歌手の id で、`a` は顔ぶれの並びで前の人。1組1行で、両方向で同じ。`kind` は `like`・`dislike`、`reason` は理由の文。`nextYear` で入れかわる＝`growth.relations.fade` と新しい相性。画面は 7節 `singer.relations` を読む） |
+| `nextSingerId` | 数 | 年をまたぐ | 次にデビューする歌手の番号（`create` は顔ぶれの数 ＋ 1。デビューのたびに 1 増える。歌手の id は `Dopa.singers.idOf(番号)`） |
+| `budgetPenalty` | 億円 | 年をまたぐ | 次の予算会議の額から引く分（D-019）。`nextYear` で、スポンサーの条件を落とした分と今年の前借り（`borrow`）の合計（`judged.nextBudgetPenalty`）を足し、予算会議の `proceed` で引いて（行 `penalty`）0 に戻す。6節 `yearStarted.budgetPenalty` はこの値 |
+| `done` | `[予定のイベントのキー]` | 年ごと | 今年閉じた予定のイベント（勝手に起きたもの（`event.random` が true）と `cut` は入らない） |
+| `event` | `{ key, day, random }` か null | イベントを開いているあいだ | いま開いているイベント（`key` は phase と同じ、`day` は開いた日、`random` は勝手に起きたものか。6節 `eventOpened` と同じ中身。閉じると null） |
+| `meeting` | `{ spun, amount, jackpot }` か null | phase `budget` のあいだ | 予算会議のスロット（`spun` は回したか、`amount` は出た額（億円。回す前は null）、`jackpot` は当たりか。`proceed` で `money` に移して null） |
+| `money` | `{ decided, meeting, adjust: [{ key, label, value }], spend: [{ key, label, value }] }` | 年ごと | 予算（`Dopa.money` の形。`decided` は予算会議を閉じたか、`meeting` は予算会議の額、`adjust` は予算会議の額のほかの増減（＋も−も）、`spend` は使ったお金（正の数）。司会・スポンサー・演出・歌手の行は `id` も持つ（view の `lines` には出さない）。合計・使ったお金・残りの数え方は 4.4節。画面は 7節 `budget` を読む） |
+| `feed` | `[feedItem]`（6節の形 `{ day, dateLabel, kind, text, delta }`） | 年ごと | 今年の履歴（**古い順**。月の見出しは持たず、view で新しい順にして見出しを入れる。7節） |
 
+- 上の表にない上の階層のキー（`seed`・`rng`・`mode`・`year`・`target`・`missStreak`・`phase`・`day`・`singers`）は、3節の入口・暦・名前の約束と 7節の view の項目と同じ意味（`rng` は `Dopa.rng` の `save()` の値、`singers` は `src/engine/singers.js` の頭の注の形）。正は `src/engine/uta.js` の頭の注（回78 で足した）
+- M3 の `toRun`・`resume`（8節）は、この表のキー全部を読む形として使う（年の始めに保存するので、「そのイベントのあいだ」「phase … のあいだ」のキーは null か空のはず。M3 の計画で確かめる）
 - 「年ごと」は `nextYear` のあとの年の始めに空にする（`startYear`）もの、「年をまたぐ」は残すもの
 - お金の費用は `proceed` のときに計上する（企画会議の司会・スポンサーの協賛・演出の代金）。打診の出演料は承諾のとき、急な話の出演料は呼んだとき（4.4節の T-119 の段落）。`choices`・`draft` は state の内部で、画面は view の `plan`・`sponsor`・`stage` を読む（宿題 H-009 の (6)）
 
@@ -434,6 +448,7 @@ phase の名前と画面の id（`listScreens()`）は同じにする（タイ�
     - `borrow`：ほかの削り方が1つもないときだけ。足りない分をちょうど前借りする（key `borrow`。残りはちょうど 0 になる）。点 0。翌年の予算会議の額から引く（`nextYear` で `budgetPenalty` に入る）
     - 並び：点の小さい順 → 同じなら戻るお金の大きい順 → 同じなら `cut.kinds` の並び → 同じなら `id` の文字の順
 - 降板の手当ての `eventClosed.delta` ＝ 戻った出演料（`refundDropped` が true のとき）− 代役のギャラ（詰めたときは 0）。0 なら履歴の行の `delta` は null（6節の T-119 の段落）
+    - 読み方（2026-12-14 回78。T-116 の qa の指摘 (3)。`src/engine/trouble.js` の `resolve` で確かめた）：「（詰めたときは 0）」は**代役のギャラが 0** という意味で、`delta` が 0 になるという意味ではない。詰めた（`shrink`）ときの `delta` は戻った出演料（降板した歌手の `cast` の `fee`＝提示した額）の**＋**。代役を立てた（`substitute`）ときは 戻った出演料 − 代役のギャラ（正にも負にもなる）。`refundDropped` が false なら、詰めたときは 0、代役のときは −代役のギャラ。`delta` が 0 のときは、`eventClosed.delta` は 0、履歴の行（`fed`）の `delta` は null
 
 ## 5. 操作（action）
 
@@ -675,8 +690,10 @@ Dopa.save.mergeBest(prev, best) -> Best               // 在任年数と最高�
 Dopa.save.toRun(state) -> Run | null                  // D-004、作るのは M3。年の始め（phase year、day 0、まだ進めていない）のときだけ。それ以外は null
 Dopa.save.resume(run) -> state | null                 // D-004、作るのは M3。読めなければ null
 Dopa.save.serialize({ best, run }) -> string          // 差し替えの回（M2 の最初）で見本の形から変える
-Dopa.save.parse(string) -> { best, run, broken }      // 壊れていても例外を投げない。読めた分を返し、broken で知らせる
+Dopa.save.parse(string) -> { best, run, broken }      // 差し替えの回（M2 の最初）で見本の形から変える。壊れていても例外を投げない。読めた分を返し、broken で知らせる
 ```
+
+- **いまの実装（2026-12-14 回78。T-116 の qa の指摘 (1)）**：`serialize`・`parse` は差し替えの回までは見本のまま（`serialize(records)`、`parse(string) -> { records, broken }`。付録）。上の `{ best, run, broken }` の形になるのは差し替えの回から
 
 - 読み書きは UI 側（`src/ui/storage.js`）で必ず try/catch に包む。使えなくても遊べる（`CLAUDE.md`）
 - `?seed=`・`?screen=`・`?preset=`・`?selftest` で開いたときは保存しない
