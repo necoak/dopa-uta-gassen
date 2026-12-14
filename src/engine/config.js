@@ -182,7 +182,11 @@
     },
     // 安定度（企画書3節：旬の人ほど低い）。base ＋ perBuzz ×（話題性 − buzzMid）＋ 格の上乗せ ± spread
     stability: { base: 60, perBuzz: -0.5, buzzMid: 50, spread: 12 },
-    // ギャラの相場（億円）。(base ＋ perPopularity ×（人気 − popularityFrom）＋ perBuzz ×（話題性 − buzzFrom））× 格の倍率 ×（1 ± spread）
+    // ギャラの相場（億円）。(base ＋ perPopularity ×（人気 − popularityFrom）＋ perBuzz ×（話題性 − buzzFrom））× 格の倍率 ×（1 ＋ 個人差）
+    // 企画書3節「ギャラの相場：人気に合わせて毎年動く（育てて大物になるほど高くなる）」（D-043。T-152）。
+    // 個人差（歌手の feeJitter）は −spread〜＋spread で、生まれのときに1回だけ引き、年をまたいで引き直さない。
+    // 相場は生まれのときと年をまたぐとき（Dopa.growth.nextYear）に、そのときの人気・話題性・格と個人差から決め直す（年の途中では動かない）。
+    // 人気が上がった歌手の相場が下がらないように、perPopularity は 0 以上、tierRate は rookie < regular < veteran にしておく。値はどれも仮
     fee: {
       base: 0.15,
       perPopularity: 0.016,
@@ -190,7 +194,7 @@
       perBuzz: 0.003,
       buzzFrom: 30,
       tierRate: { rookie: 0.85, regular: 1.0, veteran: 1.15 },
-      spread: 0.1,
+      spread: 0.1, // 歌手ごとの個人差の幅（生まれのときだけ引く。T-152 から。T-151 までは毎年引き直していた）
       range: [0.2, 1.5], // 両端を含む
       decimals: 1, // 0.1億円 刻み
     },
@@ -275,7 +279,8 @@
     //   人気・歌唱力は singer.base の真ん中、話題性はジャンルの buzz の真ん中。shift は1年のうちに上がる分を打ち消すための下げ
     //   （1年に d 上がるなら、shift ＝ d ×（1 − 1 ÷ rate）で、年の始めの平均が毎年ほぼ同じになる）。
     // 安定度は ぶれなしで、生まれの式（singer.stability の base ＋ perBuzz ×（話題性 − buzzMid）＋ 格の上乗せ）へ rate で戻す（旬の人ほど低いまま）。
-    // ギャラの相場は、動いたあとの人気・話題性・格から、生まれの式（singer.fee）で引き直す（± spread の乱数も引き直す）
+    // ギャラの相場は、動いたあとの人気・話題性・格と生まれのときの個人差（歌手の feeJitter）から、生まれの式（singer.fee）で決め直す
+    // （T-152・D-043。毎年の乱数で引き直さない。T-151 までは ± spread の乱数を毎年引き直していた）
     drift: {
       popularity: { rate: 0.3, shift: -2, noise: 3 }, // 仮（M1 で決める）
       skill: { rate: 0.15, shift: 0, noise: 2 }, // 仮（M1 で決める）

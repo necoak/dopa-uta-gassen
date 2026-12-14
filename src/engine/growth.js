@@ -12,7 +12,10 @@
 // 決まり（数値は config.growth の頭の注。どれも仮）：
 //   (1) 出場回数：今年の本番で歌った歌手（state.show.results。降板した歌手は歌っていないので数えない）の出場回数を 1 足す。
 //       格は出場回数から決まる（singers.tierOf）ので、境目（config.tiers の minAppearances）を越えた歌手はここで格が変わる
-//   (2) 数値の動き：顔ぶれの並びの順に、人気・歌唱力・話題性を目安へ戻し（＋ぶれ）、安定度を目安へ戻し、ギャラの相場を引き直す
+//   (2) 数値の動き：顔ぶれの並びの順に、人気・歌唱力・話題性を目安へ戻し（＋ぶれ）、安定度を目安へ戻し、
+//       ギャラの相場を、動いたあとの人気・話題性と (1) のあとの格と、生まれのときの個人差（feeJitter）から決め直す
+//       （singers.feeAt。毎年の乱数で引き直さない。T-152・D-043。docs/api.md 4節「ギャラの相場が毎年動く決まり」）。
+//       年の途中（勢い・人気の上下、週刊誌の報道）では相場を動かさないので、相場が動くのはここと生まれのときだけ
 //   (3) 引退：ほのめかしが立っていた歌手が引退する（followThrough。1 なら乱数を引かない）。その歌手の相性も消える
 //   (4) 相性の入れかわり：残った相性を1つずつ fade の確率で消す
 //   (5) デビュー：人数を引き、顔ぶれの人数の幅に収める。1人ずつ ジャンル → 歌手の数値（singers.createSinger。出場回数 0）→ 名前
@@ -20,7 +23,10 @@
 //   (7) 次の年のほのめかし：(5) でデビューした歌手を除いて、顔ぶれの並びの順に確率で立てる（maxPerYear 人まで）
 //
 // 乱数を引く順（変えると、2年目からの結果が全部変わる。docs/api.md 1節）：
-//   (2) 歌手ごとに between（人気のぶれ）→ between（歌唱力のぶれ）→ between（話題性のぶれ）→ float（ギャラの spread）
+//   (2) 歌手ごとに between（人気のぶれ）→ between（歌唱力のぶれ）→ between（話題性のぶれ）→ next（使わない。下の注）
+//       T-152（D-043）から、ギャラの相場は乱数を引かずに決め直す。ただし T-151 まで引いていた float（ギャラの spread）の
+//       1つぶんは、引いて使わない（PO の判断：2年目からのほかの乱数を T-151 と同じにして、I1〜I7 の動きをギャラの決め方
+//       だけのせいと読めるようにする）。float(a, b) も next() を1回だけ呼ぶので、引く数と順は T-151 と同じ
 //   (3) ほのめかしの立っていた歌手ごとに chance(followThrough)（1 以上なら引かない）
 //   (4) 相性ごとに chance(fade)（0 以下なら引かない）
 //   (5) between（人数）→ 1人以上なら int(SEED_SPACE)（名前の流れの種）→ 1人ごとに weighted（ジャンル）→ createSinger の順（singers.js）。
@@ -81,7 +87,11 @@
     s.skill = clampStat(s.skill + d.skill.rate * (growth.anchorOf(s, 'skill') - s.skill) + sn, 'skill');
     s.buzz = clampStat(s.buzz + d.buzz.rate * (growth.anchorOf(s, 'buzz') - s.buzz) + bn, 'buzz');
     s.stability = clampStat(s.stability + d.stability.rate * (Dopa.singers.stabilityAnchor(s.buzz, tier) - s.stability), 'stability');
-    s.fee = Dopa.singers.feeOf(rng, s.popularity, s.buzz, tier);
+    // T-151 までのギャラの spread の1つぶんを引いて使わない（上の「乱数を引く順」の (2)）
+    rng.next();
+    // 個人差のない歌手（T-152 より前の形の state）は個人差 0 として決める
+    const jitter = typeof s.feeJitter === 'number' ? s.feeJitter : 0;
+    s.fee = Dopa.singers.feeAt(s.popularity, s.buzz, tier, jitter);
   }
 
   // (5) デビューの人数（引退のあとの人数 size から、顔ぶれの幅に収める）

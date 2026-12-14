@@ -204,6 +204,10 @@ veteran: { popularity: 10, skill: 10, buzz: -10, stability: 10 },
 
 stability: { base: 60, perBuzz: -0.5, buzzMid: 50, spread: 12 },
 
+
+
+
+
 fee: {
 base: 0.15,
 perPopularity: 0.016,
@@ -289,6 +293,7 @@ const growth = {
 
 
 roster: { min: 20, max: 28 },
+
 
 
 
@@ -1561,6 +1566,9 @@ Dopa.slot = slot;
 
 
 
+
+
+
 (function (global) {
 const Dopa = (global.Dopa = global.Dopa || {});
 
@@ -1687,11 +1695,27 @@ return out;
 }
 
 
-singers.feeOf = function (rng, popularity, buzz, tier) {
+singers.drawFeeJitter = function (rng) {
+const f = cfg().fee;
+return rng.float(-f.spread, f.spread);
+};
+
+
+
+
+
+
+singers.feeAt = function (popularity, buzz, tier, jitter) {
 const f = cfg().fee;
 const feeBase = f.base + f.perPopularity * (popularity - f.popularityFrom) + f.perBuzz * (buzz - f.buzzFrom);
-const feeRaw = feeBase * f.tierRate[tier] * (1 + rng.float(-f.spread, f.spread));
+const feeRaw = feeBase * f.tierRate[tier] * (1 + jitter);
 return Dopa.util.round(clampRange(feeRaw, f.range), f.decimals);
+};
+
+
+
+singers.feeOf = function (rng, popularity, buzz, tier) {
+return singers.feeAt(popularity, buzz, tier, singers.drawFeeJitter(rng));
 };
 
 
@@ -1723,7 +1747,9 @@ const st = c.stability;
 const stabilityRaw = st.base + st.perBuzz * (buzz - st.buzzMid) + mod.stability + rng.float(-st.spread, st.spread);
 const stability = clampRange(Math.round(stabilityRaw), range.stability);
 
-const fee = singers.feeOf(rng, popularity, buzz, tier);
+
+const feeJitter = singers.drawFeeJitter(rng);
+const fee = singers.feeAt(popularity, buzz, tier, feeJitter);
 
 const reach = makeReach(rng, g);
 
@@ -1737,6 +1763,7 @@ skill,
 buzz,
 stability,
 fee,
+feeJitter,
 reach,
 };
 };
@@ -3817,6 +3844,12 @@ Dopa.result = result;
 
 
 
+
+
+
+
+
+
 (function (global) {
 const Dopa = (global.Dopa = global.Dopa || {});
 
@@ -3870,7 +3903,11 @@ s.popularity = clampStat(s.popularity + d.popularity.rate * (growth.anchorOf(s, 
 s.skill = clampStat(s.skill + d.skill.rate * (growth.anchorOf(s, 'skill') - s.skill) + sn, 'skill');
 s.buzz = clampStat(s.buzz + d.buzz.rate * (growth.anchorOf(s, 'buzz') - s.buzz) + bn, 'buzz');
 s.stability = clampStat(s.stability + d.stability.rate * (Dopa.singers.stabilityAnchor(s.buzz, tier) - s.stability), 'stability');
-s.fee = Dopa.singers.feeOf(rng, s.popularity, s.buzz, tier);
+
+rng.next();
+
+const jitter = typeof s.feeJitter === 'number' ? s.feeJitter : 0;
+s.fee = Dopa.singers.feeAt(s.popularity, s.buzz, tier, jitter);
 }
 
 

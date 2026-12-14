@@ -5,8 +5,11 @@
 // 数値はすべて config（Dopa.config.singer・names・genres・generations・tiers）から読む。
 //
 // state に入れる形（JSON にできる素の値だけ）：
-//   singer   = { id, name, genre, appearances, popularity, skill, buzz, stability, fee, reach: [7] }
+//   singer   = { id, name, genre, appearances, popularity, skill, buzz, stability, fee, feeJitter, reach: [7] }
 //              格（tier）は出場回数から決まるので持たない（tierOf で引く。年をまたいで出場回数だけ数えればよい）
+//              feeJitter：ギャラの相場の個人差（−spread〜＋spread の数。生まれのときに1回だけ引き、年をまたいで残す。
+//              T-152・D-043。docs/api.md 3.2節・4節「ギャラの相場が毎年動く決まり」）。view と UI は読まない（7節の singer に出さない）。
+//              相場（fee）は、年の始め（生まれのときと nextYear）の 人気・話題性・格・個人差 から feeAt で決め、年の途中では動かさない
 //   relation = { a, b, kind, reason }   a・b は歌手の id（a は顔ぶれの並びで前の人）。1つの組を1行で持つので、相性は必ず両方向で同じ
 //
 // 乱数を引く順（変えると、同じシードの顔ぶれが全部変わる。docs/api.md 1節）：
@@ -140,12 +143,28 @@
     return out;
   }
 
-  // ギャラの相場（config.singer.fee の式）。± spread の乱数を1つ引く（生まれのときと、年をまたいで引き直すとき。T-110）
-  singers.feeOf = function (rng, popularity, buzz, tier) {
+  // ギャラの相場の個人差を1つ引く（−spread〜＋spread。生まれのときだけ。T-152・D-043）。乱数を1つ（float）引く
+  singers.drawFeeJitter = function (rng) {
+    const f = cfg().fee;
+    return rng.float(-f.spread, f.spread);
+  };
+
+  // ギャラの相場（config.singer.fee の式）。乱数を引かない（T-152・D-043）。
+  //   （base ＋ perPopularity ×（人気 − popularityFrom）＋ perBuzz ×（話題性 − buzzFrom））× tierRate[格] ×（1 ＋ 個人差）
+  //   を range に収め、decimals で丸める。生まれのときも年をまたぐときも、この式で決める。
+  //   perPopularity が 0 以上なら、ほかが同じで人気が上がっても相場は下がらない。range の下限が 0 より大きく、
+  //   tierRate が格の順に大きいあいだは、格が上がっても相場は下がらない（docs/api.md 4節「ギャラの相場が毎年動く決まり」）
+  singers.feeAt = function (popularity, buzz, tier, jitter) {
     const f = cfg().fee;
     const feeBase = f.base + f.perPopularity * (popularity - f.popularityFrom) + f.perBuzz * (buzz - f.buzzFrom);
-    const feeRaw = feeBase * f.tierRate[tier] * (1 + rng.float(-f.spread, f.spread));
+    const feeRaw = feeBase * f.tierRate[tier] * (1 + jitter);
     return Dopa.util.round(clampRange(feeRaw, f.range), f.decimals);
+  };
+
+  // ギャラの相場を、個人差を引いて決める（drawFeeJitter → feeAt。乱数を1つ引く）。T-110〜T-151 と同じ引数・戻り。
+  // 歌手の生成（createSinger）は個人差を残すために drawFeeJitter と feeAt を別々に呼ぶ（引く数と順は同じ）
+  singers.feeOf = function (rng, popularity, buzz, tier) {
+    return singers.feeAt(popularity, buzz, tier, singers.drawFeeJitter(rng));
   };
 
   // 安定度の生まれの式の、ぶれを除いた目安（config.singer.stability。旬の人ほど低い。年をまたいで戻る先。T-110）
@@ -177,7 +196,9 @@
     const stabilityRaw = st.base + st.perBuzz * (buzz - st.buzzMid) + mod.stability + rng.float(-st.spread, st.spread);
     const stability = clampRange(Math.round(stabilityRaw), range.stability);
 
-    const fee = singers.feeOf(rng, popularity, buzz, tier);
+    // ギャラのぶれ（個人差）を1つ引いて残す（T-152。引く数と順は T-151 の feeOf と同じ）
+    const feeJitter = singers.drawFeeJitter(rng);
+    const fee = singers.feeAt(popularity, buzz, tier, feeJitter);
 
     const reach = makeReach(rng, g);
 
@@ -191,6 +212,7 @@
       buzz,
       stability,
       fee,
+      feeJitter,
       reach,
     };
   };
