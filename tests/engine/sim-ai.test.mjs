@@ -27,12 +27,14 @@ const YEAR_ROW_KEYS = [
   'year', 'dropout', 'decidedAtLast', 'avgRating', 'target', 'met', 'rivalTop', 'rivalDiff', 'rank', 'seconds',
   'cut', 'cutCount', 'borrowed', 'budgetTotal', 'leftAtStage', 'leftAtEnd',
   'offers', 'declines', 'boom', 'scandal', 'guestOffered', 'guestInvited', 'heavyTroubles',
+  'canRetire', // T-151（D-042）
 ];
 // docs/api.md 9.5節の stats の項目（不変条件の5つと参考）
 const STATS_KEYS = [
   'n', 'dropoutYearRate', 'decidedAtLastRate', 'avgRatingMean', 'survive5Rate', 'yearSecondsMax', 'unfinished',
   'cutYearRate', 'richYearRate', 'borrowYearRate', 'metRate', 'rivalWinRate', 'rankDist',
   'boomYearRate', 'scandalYearRate', 'guestYearRate', 'declineRate',
+  'retireYearRate', 'retireRunRate', // 参考（T-151。D-042）
 ];
 
 // AI で進める。onStep(state, action) を apply の前に呼ぶ（true を返したら止める）。maxYear の結果まで、または終わりまで
@@ -229,6 +231,7 @@ test('yearRow の項目は docs/api.md 9.5節のとおりで、値は result の
           budgetTotal: v.budget.total,
           leftAtStage,
           cutCount: state.cutTimes,
+          canRetire: v.result.canRetire, // T-151（D-042）：その年の result の canRetire
         });
         leftAtStage = null;
         if (state.year >= config.sim.yearCap) break;
@@ -290,6 +293,50 @@ test('stats（ドパ歌の形）：率の分母（年・プレイ・打診）、
   // 在任 surviveYears − 1 年のプレイは数えない
   const short = S.stats([{ seed: 1, mode: 'normal', policy: 'balanced', years: sy - 1, ended: 'fired', yearRows: long.slice(0, sy - 1) }]);
   assert.equal(short.survive5Rate, 0);
+});
+
+// T-151（D-042。docs/api.md 9.5節）：retireYearRate は canRetire の年 ÷ すべての年、retireRunRate は canRetire の年が1回でもあったプレイ ÷ プレイの数
+test('stats の勇退の参考：retireYearRate は勇退を選べる年 ÷ すべての年、retireRunRate は選べる年が1回でもあったプレイ ÷ プレイの数。年が0なら0', () => {
+  const y = (year, canRetire) => ({ year, dropout: false, decidedAtLast: false, avgRating: 30, target: 30, met: true, rivalTop: 18, rivalDiff: 12, rank: 'B',
+    seconds: 100, cut: false, cutCount: 0, borrowed: false, budgetTotal: 10, leftAtStage: 0, leftAtEnd: 0, offers: 10, declines: 0,
+    boom: false, scandal: false, guestOffered: false, guestInvited: false, heavyTroubles: 0, canRetire });
+  const run = (seed, flags) => ({ seed, mode: 'normal', policy: 'balanced', years: flags.length, ended: 'fired', yearRows: flags.map((f, i) => y(i + 1, f)) });
+  const rows = [
+    run(1, [false, false, false, true, true, false]), // 選べる年が2つ（1回でもあったプレイ）
+    run(2, [false, false, false, false]), // 選べる年なし
+    run(3, [false, false, false, true]), // 選べる年が1つ
+    run(4, [false]),
+  ];
+  const s = S.stats(rows);
+  assert.equal(s.retireYearRate, 3 / 15);
+  assert.equal(s.retireRunRate, 2 / 4);
+  // どのプレイにも選べる年がない
+  const none = S.stats([run(1, [false, false]), run(2, [false])]);
+  assert.equal(none.retireYearRate, 0);
+  assert.equal(none.retireRunRate, 0);
+  // 年が0（年の行のないプレイだけ）のときは 0（割り算で NaN にしない）
+  const empty = S.stats([run(1, []), run(2, [])]);
+  assert.equal(empty.retireYearRate, 0);
+  assert.equal(empty.retireRunRate, 0);
+});
+
+test('2つの AI は勇退しない：勇退を選べる年（yearRow.canRetire）があっても nextYear で続け、ended は retired にならない', () => {
+  let retireYears = 0;
+  for (const policy of POLICIES) {
+    for (let seed = 1; seed <= 12; seed += 1) {
+      const r = S.playRun({ seed, mode: 'normal', policy });
+      assert.notEqual(r.ended, 'retired');
+      r.yearRows.forEach((row, i) => {
+        assert.equal(typeof row.canRetire, 'boolean');
+        if (row.canRetire) {
+          retireYears += 1;
+          assert.ok(row.year >= config.producer.retireMinYears && (!config.producer.retireNeedsMet || row.met), `${policy} seed ${seed} ${row.year}年目`);
+          assert.ok(i < r.yearRows.length - 1 || r.ended === 'cap', '選べた年のあとも続けている');
+        }
+      });
+    }
+  }
+  assert.ok(retireYears > 0, '足場に勇退を選べる年がない');
 });
 
 test('見本の many・stats（policy なし）は見本の形のまま', () => {

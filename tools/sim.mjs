@@ -358,6 +358,10 @@ export const REFERENCE = [
   ['yearsMean', '在任年数（平均）', (x) => x.toFixed(2)],
   ['firstYearRatingMean', '1年目の平均視聴率', (x) => x.toFixed(2)],
   ['yearSecondsMean', '1年の秒数（平均）', (x) => x.toFixed(1)],
+  // T-151（D-042）：勇退の条件を緩めたことの確かめ。2つの AI は勇退しないので、retireRunRate は「最初に選べた年に勇退する人なら、
+  // 勇退で終わる割合」と読む。目安 20〜40% は PO の判断（D-044 の (2)。企画書12節の表の下の文）。目安で見るのは balanced の列
+  ['retireYearRate', '勇退を選べる年', pct],
+  ['retireRunRate', '勇退を選べる年があったプレイ（最初に選べた年に勇退すれば勇退で終わる）（目安 20〜40%）', pct],
 ];
 
 export function renderReference(byPolicy) {

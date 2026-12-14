@@ -370,6 +370,8 @@
       guestOffered: !!h.guest,
       guestInvited: track.guestInvited,
       heavyTroubles: h.heavy || 0,
+      // T-151（D-042）：その年の result の canRetire（2つの AI は勇退しないので、選べた年も nextYear で続ける）
+      canRetire: !!j.canRetire,
     };
   }
 
@@ -442,12 +444,17 @@
     let secondsMax = 0;
     let survive = 0;
     let unfinished = 0;
+    // 勇退を選べる年（yearRow.canRetire）の数と、それが1回でもあったプレイの数（T-151。D-042）
+    let retireYears = 0;
+    let retireRuns = 0;
     let yearsSum = 0;
     for (const r of rows) {
       yearsSum += r.years;
       if (r.years >= c.surviveYears) survive += 1;
       if (r.ended === 'cap') unfinished += 1;
+      if (r.yearRows.some((y) => y.canRetire)) retireRuns += 1;
       for (const y of r.yearRows) {
+        if (y.canRetire) retireYears += 1;
         t.years += 1;
         if (y.dropout) t.dropout += 1;
         if (y.decidedAtLast) t.decided += 1;
@@ -519,6 +526,10 @@
       rivalTopSd: t.years ? Math.sqrt(Math.max(0, per(rv.sq, t.years) - rivalTopMean * rivalTopMean)) : 0,
       rivalTopMin: t.years ? rv.min : 0,
       rivalTopMax: t.years ? rv.max : 0,
+      // 参考（T-151。D-042）：勇退を選べる年 ÷ すべての年、勇退を選べる年が1回でもあったプレイ ÷ プレイの数。
+      // 2つの AI は勇退しないので、retireRunRate は「最初に選べた年に勇退する人なら、勇退で終わる割合」と読む。不変条件にしない
+      retireYearRate: per(retireYears, t.years),
+      retireRunRate: per(retireRuns, n),
     };
   };
 

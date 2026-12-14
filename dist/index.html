@@ -1111,8 +1111,11 @@ const producer = {
 missLimit: 2,
 targetStart: 31.5,
 targetStep: 0.5,
-retireMinYears: 5,
-retireNeedsBest: true,
+
+
+retireMinYears: 4,
+retireNeedsBest: false,
+retireNeedsMet: true,
 
 
 
@@ -3551,6 +3554,7 @@ Dopa.show = show;
 
 
 
+
 (function (global) {
 const Dopa = (global.Dopa = global.Dopa || {});
 
@@ -3654,7 +3658,8 @@ const verdict = met ? 'continue' : missStreak >= p.missLimit ? 'fired' : 'warned
 const history = state.history || [];
 const prevBest = history.reduce((a, h) => Math.max(a, h.avgRating), -Infinity);
 const isBest = avgRating >= prevBest;
-const canRetire = verdict !== 'fired' && state.year >= p.retireMinYears && (!p.retireNeedsBest || isBest);
+
+const canRetire = verdict !== 'fired' && state.year >= p.retireMinYears && (!p.retireNeedsBest || isBest) && (!p.retireNeedsMet || met);
 const sponsorChecks = result.sponsorChecks(state);
 const legends = state.show.results.filter((x) => x.grade === p.legendGrade).length;
 return {
@@ -5711,6 +5716,8 @@ scandal: !!h.scandal,
 guestOffered: !!h.guest,
 guestInvited: track.guestInvited,
 heavyTroubles: h.heavy || 0,
+
+canRetire: !!j.canRetire,
 };
 }
 
@@ -5783,12 +5790,17 @@ const rv = { sum: 0, sq: 0, min: Infinity, max: -Infinity };
 let secondsMax = 0;
 let survive = 0;
 let unfinished = 0;
+
+let retireYears = 0;
+let retireRuns = 0;
 let yearsSum = 0;
 for (const r of rows) {
 yearsSum += r.years;
 if (r.years >= c.surviveYears) survive += 1;
 if (r.ended === 'cap') unfinished += 1;
+if (r.yearRows.some((y) => y.canRetire)) retireRuns += 1;
 for (const y of r.yearRows) {
+if (y.canRetire) retireYears += 1;
 t.years += 1;
 if (y.dropout) t.dropout += 1;
 if (y.decidedAtLast) t.decided += 1;
@@ -5860,6 +5872,10 @@ rivalTopMean,
 rivalTopSd: t.years ? Math.sqrt(Math.max(0, per(rv.sq, t.years) - rivalTopMean * rivalTopMean)) : 0,
 rivalTopMin: t.years ? rv.min : 0,
 rivalTopMax: t.years ? rv.max : 0,
+
+
+retireYearRate: per(retireYears, t.years),
+retireRunRate: per(retireRuns, n),
 };
 };
 

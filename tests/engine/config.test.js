@@ -219,6 +219,7 @@ test('ドパ歌：プロデューサーは2年続けて下回ると更迭。目�
   assert.ok(p.targetStep >= 0, `targetStep ${p.targetStep}`);
   assert.ok(Number.isInteger(p.retireMinYears) && p.retireMinYears >= 1);
   assert.equal(typeof p.retireNeedsBest, 'boolean');
+  assert.equal(typeof p.retireNeedsMet, 'boolean'); // D-042（T-151）：その年に目標に届いたことが要るか
   assert.ok(Number.isInteger(config.rating.decimals) && config.rating.decimals >= 0);
 });
 

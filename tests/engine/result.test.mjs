@@ -284,48 +284,67 @@ test('更迭の終わり：toEnding → gameOver（fired、在任年数、最高
 });
 
 // ---------------------------------------------------------------------------
-// 勇退（D-008・D-016：在任が長く、最高視聴率を出した年だけ。条件は config.producer）
+// 勇退（D-008・D-016・D-042。T-151 から：在任 retireMinYears（4）年以上で、その年に目標に届いた年。在任中の最高でなくてよい。
+// 条件は config.producer の retireMinYears・retireNeedsBest・retireNeedsMet。docs/api.md 5節「勇退の条件」）
 // ---------------------------------------------------------------------------
 
-test('勇退：在任 retireMinYears 年以上で、在任中の最高視聴率を出した年だけ actions に出る（nextYear の次）。更迭の年は出ない', () => {
-  const E = QUIET.uta;
-  const s = done1(10);
-  const avg = s.show.ended.avgRating;
-  const at = (year, history, hit) => judgeWith(E, patched(s, (x) => {
+// D-042 で書き換えた（T-151）。前の期待（T-109）：在任 retireMinYears（5）年以上で在任中の最高視聴率の年だけ選べ、
+// 目標に届かなかった年（warned）でも最高視聴率の年なら選べた → 新しい期待（D-042）：在任4年以上で目標に届いた年だけ選べる。
+// 最高でなくても選べる。届かなかった年（warned）は選べない
+const h = (year, avgRating) => ({ year, avgRating, target: 30, met: true, rivalDiff: 10, rank: 'C', winner: 'shu', legends: 0, cutTimes: 0 });
+const before = (n, v) => Array.from({ length: n }, (_, i) => h(i + 1, v));
+// 1年目の本番のあと（シード10）の年・記録・続けて下回った年数を書き換えて、目標に届く（hit）か届かないかで閉じる
+function retireAt(E, year, history, hit, missStreak = 0) {
+  return judgeWith(E, patched(done1(10), (x) => {
     x.year = year;
     x.history = history;
-    x.missStreak = 0;
+    x.missStreak = missStreak;
   }), hit);
-  const h = (year, avgRating) => ({ year, avgRating, target: 30, met: true, rivalDiff: 10, rank: 'C', winner: 'shu', legends: 0, cutTimes: 0 });
-  const before = (n, v) => Array.from({ length: n }, (_, i) => h(i + 1, v));
+}
+
+test('勇退の条件の値は D-042（企画書6節「在任4年以上で、その年に目標に届いていれば勇退を選べる（在任中の最高視聴率でなくてよい）」）', () => {
+  assert.equal(P.retireMinYears, 4);
+  assert.equal(P.retireNeedsBest, false);
+  assert.equal(P.retireNeedsMet, true);
+});
+
+test('勇退（D-042）：在任3年で届いた年は選べない。4年目で届いた年は選べる（nextYear の次）。4年以上でも届かなかった年（warned）・更迭の年は選べない', () => {
+  const E = QUIET.uta;
+  const avg = done1(10).show.ended.avgRating;
   const Y = P.retireMinYears;
-  // 在任が足りない年は出ない
-  const short = at(Y - 1, before(Y - 2, avg - 1), true);
+  // 在任3年（retireMinYears − 1）で届いた年は出ない
+  const short = retireAt(E, Y - 1, before(Y - 2, avg - 1), true);
+  assert.equal(short.events[2].met, true);
   assert.equal(short.events[2].canRetire, false);
   assert.deepEqual(plain(E.actions(short.state)), [{ type: 'nextYear' }]);
-  // 在任が足りて、最高視聴率（前の年までの最高以上）なら出る
-  const ok = at(Y, before(Y - 1, avg - 1), true);
+  // 4年目で届いた年は出る
+  const ok = retireAt(E, Y, before(Y - 1, avg - 1), true);
+  assert.equal(ok.events[2].met, true);
+  assert.equal(ok.events[2].verdict, 'continue');
   assert.equal(ok.events[2].canRetire, true);
   assert.equal(E.view(ok.state).result.canRetire, true);
   assert.deepEqual(plain(E.actions(ok.state)), [{ type: 'nextYear' }, { type: 'retire' }]);
-  // 前の年までの最高と同じでもよい
-  assert.equal(at(Y, before(Y - 1, avg), true).events[2].canRetire, true);
-  // 前の年のほうが高ければ出ない（最高視聴率の年ではない）
-  const notBest = at(Y + 3, before(Y + 2, avg + 0.1), true);
-  assert.equal(notBest.events[2].canRetire, P.retireNeedsBest ? false : true);
-  // 目標に届かず（warned）でも、最高視聴率の年なら出る。更迭の年は出ない
-  assert.equal(at(Y, before(Y - 1, avg - 1), false).events[2].canRetire, true);
-  const firedYear = judgeWith(E, patched(s, (x) => {
-    x.year = Y;
-    x.history = before(Y - 1, avg - 1);
-    x.missStreak = 1;
-  }), false);
+  // 企画書6節の数（D-042）のとおり：在任3年は出ず、4年は出る
+  assert.equal(retireAt(E, 3, before(2, avg - 1), true).events[2].canRetire, false, '在任3年');
+  assert.equal(retireAt(E, 4, before(3, avg - 1), true).events[2].canRetire, true, '在任4年');
+  // 長く続けた年（4年より後）で届いた年も出る
+  assert.equal(retireAt(E, Y + 5, before(Y + 4, avg - 1), true).events[2].canRetire, true);
+  // 4年以上でも届かなかった年（warned）は出ない（在任中の最高でも）
+  for (const year of [Y, Y + 3]) {
+    const warned = retireAt(E, year, before(year - 1, avg - 1), false);
+    assert.equal(warned.events[2].verdict, 'warned');
+    assert.equal(warned.events[2].canRetire, false, `${year}年目`);
+    assert.deepEqual(plain(E.actions(warned.state)), [{ type: 'nextYear' }]);
+    assert.equal(E.apply(warned.state, { type: 'retire' }).events[0].type, 'rejected');
+  }
+  // 更迭の年は出ない
+  const firedYear = retireAt(E, Y, before(Y - 1, avg - 1), false, 1);
   assert.equal(firedYear.events[2].verdict, 'fired');
   assert.equal(firedYear.events[2].canRetire, false);
   assert.deepEqual(plain(E.actions(firedYear.state)), [{ type: 'toEnding' }]);
   // 出ていない年の retire は断られる
   assert.equal(E.apply(short.state, { type: 'retire' }).events[0].type, 'rejected');
-  // retire → gameOver（retired）→ ending
+  // retire → gameOver（retired）→ ending（流れは T-109 のまま）
   const r = E.apply(ok.state, { type: 'retire' });
   assert.deepEqual(plain(r.events), [{ type: 'gameOver', reason: 'retired', years: Y, bestRating: avg }]);
   assert.equal(r.state.phase, 'ending');
@@ -334,31 +353,93 @@ test('勇退：在任 retireMinYears 年以上で、在任中の最高視聴率�
   assert.equal(E.view(r.state).ending.years, Y);
 });
 
+test('勇退（D-042）：在任中の最高でなくても、4年以上で届いていれば選べる（前の年までの最高より低い年も、同じ年も）', () => {
+  const E = QUIET.uta;
+  const avg = done1(10).show.ended.avgRating;
+  const Y = P.retireMinYears;
+  for (const year of [Y, Y + 3]) {
+    // 前の年のほうがずっと高い（最高視聴率の年ではない）
+    const notBest = retireAt(E, year, before(year - 1, avg + 5), true);
+    assert.equal(notBest.events[2].met, true);
+    assert.equal(notBest.events[2].canRetire, true, `${year}年目`);
+    assert.deepEqual(plain(E.actions(notBest.state)), [{ type: 'nextYear' }, { type: 'retire' }]);
+    // 前の年までの最高と同じ・最高を超えた年も選べる
+    assert.equal(retireAt(E, year, before(year - 1, avg), true).events[2].canRetire, true);
+    assert.equal(retireAt(E, year, before(year - 1, avg - 1), true).events[2].canRetire, true);
+  }
+});
+
+// T-109 の条件（在任5年以上・在任中の最高・目標に届かなくてよい）。retireNeedsMet を false、retireNeedsBest を true、retireMinYears を 5 にしたエンジン
+const T109_RETIRE = engineWith((c) => {
+  quiet(c);
+  c.producer.retireMinYears = 5;
+  c.producer.retireNeedsBest = true;
+  c.producer.retireNeedsMet = false;
+});
+
+test('勇退：retireNeedsMet を false・retireNeedsBest を true・retireMinYears を 5 にすると T-109 の条件に戻る（足した条件を外せる）', () => {
+  const E = T109_RETIRE.uta;
+  const avg = done1(10).show.ended.avgRating; // QUIET と T109_RETIRE は勇退の条件だけが違う（本番の結果は同じ state から閉じる）
+  // 4年目は届いても出ない（在任5年から）
+  assert.equal(retireAt(E, 4, before(3, avg - 1), true).events[2].canRetire, false);
+  // 5年目で最高視聴率なら出る（届いた年も、届かなかった年（warned）も）
+  const ok = retireAt(E, 5, before(4, avg - 1), true);
+  assert.equal(ok.events[2].canRetire, true);
+  assert.deepEqual(plain(E.actions(ok.state)), [{ type: 'nextYear' }, { type: 'retire' }]);
+  assert.equal(retireAt(E, 5, before(4, avg), true).events[2].canRetire, true, '前の年までの最高と同じでもよい');
+  const warned = retireAt(E, 5, before(4, avg - 1), false);
+  assert.equal(warned.events[2].verdict, 'warned');
+  assert.equal(warned.events[2].canRetire, true);
+  // 最高視聴率の年でなければ出ない（届いていても）
+  assert.equal(retireAt(E, 8, before(7, avg + 0.1), true).events[2].canRetire, false);
+  // 更迭の年は出ない
+  const fired = retireAt(E, 5, before(4, avg - 1), false, 1);
+  assert.equal(fired.events[2].verdict, 'fired');
+  assert.equal(fired.events[2].canRetire, false);
+});
+
 // T-113（調整1。H-019 の (4)）で予算などを動かし、平均視聴率が下がった（このシードの年の平均 約25%）。目標を 28 で頭打ちにしても多くのシードが
 // 早く更迭になり、10シードで 41年、retire が出る年は 0 になった（seen > 0 が満たせない）。長く続ける足場の目標の頭打ちを 28 → 25 に下げた
 // （10シードで 114年、retire が出る年は 8。判定の中身＝retire が出る年の条件は同じ）
-test('勇退：何年も回して、retire が出るのは「在任 retireMinYears 年以上・更迭でない・在任中の最高視聴率」の年とちょうど同じ', () => {
-  const E = QUIET.uta;
+// D-042 で書き換えた（T-151）。前の期待：retire が出るのは「在任 retireMinYears 年以上・更迭でない・在任中の最高視聴率」の年 →
+// 新しい期待：「在任 retireMinYears 年以上・更迭でない・（retireNeedsBest なら）在任中の最高・（retireNeedsMet なら）目標に届いた」の年
+// （docs/api.md 5節の式。今の config では在任4年以上で届いた年）。届かなかった年も混ざるように、目標の頭打ちを年ごとに 25 と 99 で入れ替える。
+// T-109 の条件に戻したエンジン（T109_RETIRE）でも同じ式で確かめる
+function retireLongRun(D) {
+  const E = D.uta;
+  const p = D.config.producer;
   let seen = 0;
-  let years = 0;
+  let notSeen = 0;
+  let missedLong = 0;
   for (let seed = 1; seed <= 10; seed += 1) {
     let s = E.create({ seed });
     for (let y = 0; y < 14; y += 1) {
       const done = toShowDone(E, s);
-      const prevBest = Math.max(-Infinity, ...done.history.map((h) => h.avgRating));
-      const r = proceedShow(E, patched(done, (x) => (x.target = Math.min(x.target, 25)))); // 長く続くように目標を下げる
+      const prevBest = Math.max(-Infinity, ...done.history.map((x) => x.avgRating));
+      // 長く続くように目標を下げる。7年目と11年目だけは届かないようにする（更迭にならないよう、続けては外さない）
+      const miss = done.year === 7 || done.year === 11;
+      const r = proceedShow(E, patched(done, (x) => (x.target = miss ? 99 : Math.min(x.target, 25))));
       const e = r.events[2];
-      const want = e.verdict !== 'fired' && done.year >= P.retireMinYears && (!P.retireNeedsBest || e.avgRating >= prevBest);
+      const want = e.verdict !== 'fired' && done.year >= p.retireMinYears && (!p.retireNeedsBest || e.avgRating >= prevBest) && (!p.retireNeedsMet || e.met);
       const acts = plain(E.actions(r.state));
       assert.equal(acts.some((a) => a.type === 'retire'), want, `seed ${seed} 年 ${done.year}`);
       assert.equal(e.canRetire, want);
-      years += 1;
       if (want) seen += 1;
+      else notSeen += 1;
+      if (!e.met && done.year >= p.retireMinYears && e.verdict !== 'fired') missedLong += 1;
       if (acts[0].type !== 'nextYear') break;
       s = E.apply(r.state, { type: 'nextYear' }).state;
     }
   }
-  assert.ok(seen > 0 && seen < years, `${seen}/${years}`);
+  return { seen, notSeen, missedLong };
+}
+
+test('勇退：何年も回して、retire が出るのは docs/api.md 5節の式（在任・更迭でない・最高・目標に届いた）の年とちょうど同じ（D-042 の値と T-109 の値の両方）', () => {
+  const now = retireLongRun(QUIET);
+  assert.ok(now.seen > 0 && now.notSeen > 0, JSON.stringify(now));
+  assert.ok(now.missedLong > 0, `4年以上で届かなかった年が足場に入っていない：${JSON.stringify(now)}`);
+  const old = retireLongRun(T109_RETIRE);
+  assert.ok(old.seen > 0 && old.notSeen > 0, JSON.stringify(old));
 });
 
 // ---------------------------------------------------------------------------
@@ -711,9 +792,11 @@ test('C6・C7：result・ending で、出せる操作はどれも断られず、
   const states = [];
   const s = done1(20);
   states.push(proceedShow(E, s).state); // 1年目の result（続投か届かず）
+  // D-042（T-151）：勇退を選べる年にするため、目標に届くようにする（目標 0）。前は在任の年数と記録（最高）だけで選べた
   const retireable = proceedShow(E, patched(s, (x) => {
     x.year = P.retireMinYears;
     x.history = [];
+    x.target = 0;
   })).state;
   states.push(retireable);
   const fired = proceedShow(E, patched(s, (x) => {

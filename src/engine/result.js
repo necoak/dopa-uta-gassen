@@ -12,7 +12,8 @@
 //   続投の判定（verdict）：届けば continue で、続けて下回った年数（missStreak）は 0 に戻る。届かなければ missStreak ＋ 1、
 //                     それが producer.missLimit（2）以上なら fired、そうでなければ warned（企画書6節）
 //   勇退（canRetire。D-008）：更迭でなく、在任 producer.retireMinYears 年以上（今年が何年目か）で、
-//                     retireNeedsBest なら今年の平均視聴率が前の年までの在任中の最高以上（最高視聴率を出した年）
+//                     retireNeedsBest なら今年の平均視聴率が前の年までの在任中の最高以上（最高視聴率を出した年）、
+//                     retireNeedsMet なら今年の目標に届いた（met）。D-042（T-151）の値では「在任4年以上で、目標に届いた年」
 //   次の年の目標（nextTarget）：config.producer の頭の注の式
 //   スポンサーの条件（sponsorChecks）：結果のときの今年のスポンサー（state.choices.sponsors の並び）ごとに、condition の key で判定
 //                     （config.sponsor の頭の注。genRating は世代ごとの genTotals[g] ÷ curve.length を generations で平均し、丸めてから比べる）
@@ -129,7 +130,8 @@
     const history = state.history || [];
     const prevBest = history.reduce((a, h) => Math.max(a, h.avgRating), -Infinity);
     const isBest = avgRating >= prevBest;
-    const canRetire = verdict !== 'fired' && state.year >= p.retireMinYears && (!p.retireNeedsBest || isBest);
+    // 勇退（D-008・D-042。docs/api.md 5節「勇退の条件」）：更迭でない・在任の年数・（retireNeedsBest なら）在任中の最高・（retireNeedsMet なら）目標に届いた
+    const canRetire = verdict !== 'fired' && state.year >= p.retireMinYears && (!p.retireNeedsBest || isBest) && (!p.retireNeedsMet || met);
     const sponsorChecks = result.sponsorChecks(state);
     const legends = state.show.results.filter((x) => x.grade === p.legendGrade).length;
     return {
