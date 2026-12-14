@@ -99,6 +99,58 @@
     return { season: t.season, singerId, outcome: outcome.key, changes: train.eventChanges(changes) };
   };
 
+  // 1つの数値の、その役でランクが上がる割合（幅の整数はどれも同じ確からしさ＝drawIn。spin と同じ after の式）
+  function rankUpShare(singer, field, w) {
+    const range = Dopa.config.singer.statRange[field];
+    const before = singer[field];
+    const rankBefore = rankIndex(Dopa.singers.rankOf(before));
+    const hi = Math.max(w[0], w[1]);
+    let up = 0;
+    for (let add = w[0]; add <= hi; add += 1) {
+      const after = Math.max(before, Dopa.util.clamp(before + add, range[0], range[1]));
+      if (rankIndex(Dopa.singers.rankOf(after)) < rankBefore) up += 1;
+    }
+    return up / (hi - w[0] + 1);
+  }
+
+  // その歌手で1回回したときに、人気か話題性のランクが1つ以上上がる確率（docs/api.md 2節「T-204 の部品」・7節 (v2)。T-204）。
+  // spin が引きうるすべての場合（役 × 人気の幅の整数 × 話題性の幅の整数）を数え上げる（ためしに回して数えない）。
+  // 役の確率は spin の weighted と同じく prob の合計で割ったもの。人気と話題性の幅は別々に引くので 1 −（1 − u人気）（1 − u話題性）で合わせる。
+  // 乱数を引かず、singer を書き換えない
+  train.rankUpChance = function (singer) {
+    const outcomes = cfg().outcomes;
+    const total = outcomes.reduce((a, o) => a + o.prob, 0);
+    if (!(total > 0)) return 0;
+    let p = 0;
+    for (const o of outcomes) {
+      if (!(o.prob > 0)) continue;
+      let stay = 1;
+      for (const field of train.FIELDS) stay *= 1 - rankUpShare(singer, field, o[field]);
+      p += (o.prob / total) * (1 - stay);
+    }
+    return p;
+  };
+
+  // 数値が上限（statRange の上）に届いている数値の名前（FIELDS の並び。docs/api.md 7節 (v2)。T-204）
+  train.capped = function (singer) {
+    const range = Dopa.config.singer.statRange;
+    return train.FIELDS.filter((field) => singer[field] >= range[field][1]);
+  };
+
+  // view の train.rows（docs/api.md 7節 (v2)。T-204）。list は view の singers と同じ並びの歌手（state の歌手）。乱数を引かない
+  train.rows = function (list) {
+    const c = cfg();
+    const show = Dopa.config.singer.showRanks;
+    return list.map((s) => {
+      let rankUp = null;
+      if (show) {
+        const p = train.rankUpChance(s);
+        rankUp = { p, pLabel: Dopa.calendar.fill(c.texts.pLabel, { pct: Math.round(p * 100) }) };
+      }
+      return { singerId: s.id, rankUp, capped: train.capped(s) };
+    });
+  };
+
   // 役の幅の文（view の train.odds[].gain）。例「人気 +3〜6・勢い +2〜4」、どれも 0 なら「変わらない」
   train.gainText = function (outcome) {
     const c = cfg();
@@ -128,8 +180,9 @@
     return Dopa.calendar.fill(c.texts.closed, vars);
   };
 
-  // view の train（docs/api.md 7節）。乱数を引かない
-  train.view = function (state) {
+  // view の train（docs/api.md 7節）。乱数を引かない。
+  // list は view の singers と同じ並びの歌手（rows の並び。T-204。省けば state の顔ぶれの並び）
+  train.view = function (state, list) {
     if (state.phase !== 'train' || !state.train) return null;
     const c = cfg();
     const t = state.train;
@@ -163,6 +216,7 @@
       result,
       canProceed: !!t.spun,
       blockers: t.spun ? [] : [c.texts.blocker],
+      rows: train.rows(list || state.singers), // T-204（(v2)）
     };
   };
 

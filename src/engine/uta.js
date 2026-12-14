@@ -24,6 +24,9 @@
 // T-153 で足したもの（D-041）：春・夏・秋の育成スピン（予定のイベント trainSpring・trainSummer・trainAutumn。どれも phase train を開く：
 // spinTrain → proceed。決まりは train.js）。予定のイベントのキーと phase の名前が違うので、state.event.scheduled に予定のイベントのキーを持ち、
 // done（今年閉じた予定のイベント）と view の next（開いているものを除く）はそのキーで数える（docs/api.md 3節の注）
+// T-204 で足したもの（D-048 (5)(6)。docs/api.md 7節「view の書き足し（T-204）」・3節「longNames の決まり」）：view の singers[].dropped、
+// train.rows（train.js）、offer の refusal.<fee>.leftAfter・over、news.leftAfter・toCut、trouble.candidates[].leftAfter・countAfterShrink、
+// cut.options[].leftAfter と、create の longNames（singers.js）。どれも乱数を引かず、本流の乱数の引く順は変えない
 //
 // state の形（JSON にできる素の値だけ）：
 //   { v, game: 'uta', seed, rng, mode,
@@ -145,13 +148,14 @@
     state.counts = emptyCounts();
   }
 
-  // options: { seed, mode }
+  // options: { seed, mode, longNames }。longNames（T-204。docs/api.md 3節「longNames の決まり」）は1年目の顔ぶれの名前だけを長くする
+  // （名前は別の乱数の流れなので、本流の乱数と名前のほかの state は longNames なしと同じ。state に印は持たない）
   uta.create = function (options) {
     const opts = options || {};
     const config = Dopa.config;
     const seed = Dopa.rng.toSeed(opts.seed === undefined ? 1 : opts.seed);
     const rng = Dopa.rng.create(seed);
-    const roster = Dopa.singers.createRoster(rng);
+    const roster = Dopa.singers.createRoster(rng, { longNames: !!opts.longNames });
     const state = {
       v: 1,
       game: 'uta',
@@ -1018,6 +1022,7 @@
     const need = K.need();
     const count = state.cast.length;
     const last = state.offers.last;
+    const left = Dopa.money.left(state.money);
     const blockers = count >= need ? [] : [Dopa.calendar.fill(config.offer.texts.need, { n: need - count })];
     return {
       need,
@@ -1026,7 +1031,13 @@
       last: last ? { singerId: last.singerId, answer: last.answer, answerLabel: labelOf(config.offer.answers, last.answer) } : null,
       rows: byPopularity(state).map((s) => {
         const refusal = {};
-        for (const f of config.offer.fees) refusal[f.key] = K.refusal(state, s, f.key);
+        for (const f of config.offer.fees) {
+          // T-204（(v3)）：その提示で承諾したときの残り（お金が動くのは承諾したときだけ）と、それが0を割るか
+          const ref = K.refusal(state, s, f.key);
+          ref.leftAfter = Dopa.money.round(left - ref.amount);
+          ref.over = ref.leftAfter < 0;
+          refusal[f.key] = ref;
+        }
         return { singerId: s.id, state: K.statusOf(state, s.id), refusal };
       }),
       canProceed: blockers.length === 0,
@@ -1053,6 +1064,8 @@
     const n = state.news;
     const sp = Dopa.money.sponsor(n.sponsorId);
     const rep = n.found ? Dopa.money.sponsor(n.replacementId) : null;
+    // T-204（(v4)）：proceed したあとの残り（closeNews と同じ増減：ニュースの増減 ＋ 見つかった代わりの協賛）と、proceed で cut に入るか
+    const leftAfter = Dopa.money.round(Dopa.money.left(state.money) + n.delta + (n.kind !== 'boom' && rep ? rep.add : 0));
     return {
       kind: n.kind,
       kindLabel: labelOf(config.newsKinds, n.kind),
@@ -1064,6 +1077,8 @@
       searched: n.searched,
       found: n.found,
       replacement: rep ? { id: rep.id, name: rep.name, add: rep.add } : null,
+      leftAfter,
+      toCut: leftAfter < 0,
     };
   }
 
@@ -1089,10 +1104,27 @@
     return {
       left,
       need: left < 0 ? m.round(-left) : 0,
-      options: m.cutOptions(state).map((o) => ({ id: o.id, kind: o.kind, label: o.label, gain: o.gain, loss: o.loss })),
+      // leftAfter（T-204。(v6)）：その削り方をしたあとの残り（戻るお金 gain を足す）
+      options: m.cutOptions(state).map((o) => ({ id: o.id, kind: o.kind, label: o.label, gain: o.gain, loss: o.loss, leftAfter: m.round(left + o.gain) })),
       done: state.cutting.done.slice(),
       canProceed: left >= 0,
     };
+  }
+
+  // 手当てをしたあとの残り（view の trouble.candidates[].leftAfter。docs/api.md 7節 (v5)。T-204）。
+  // trouble.resolve と同じ行の出し入れ（refundDropped なら降板した歌手の出演料の行を外し、代役なら代役の出演料の行を足す）をした money の残り。
+  // subId が null なら shrink。乱数を引かず、state を書き換えない
+  function troubleLeftAfter(state, subId) {
+    const c = Dopa.config.trouble;
+    const m = Dopa.money;
+    const entry = state.cast.find((x) => x.id === state.trouble.singerId);
+    let money = state.money;
+    if (c.refundDropped && entry) money = m.withoutLine(money, 'singer', entry.id);
+    if (subId !== null) {
+      const sub = state.singers.find((x) => x.id === subId);
+      money = m.withLines(money, [], [{ key: 'singer', id: sub.id, label: '', value: Dopa.casting.amountOf(sub, c.substitute.fee) }]);
+    }
+    return m.left(money);
   }
 
   function troubleView(state) {
@@ -1103,7 +1135,9 @@
       team: t.team,
       kind: t.kind,
       kindLabel: labelOf(Dopa.config.trouble.kinds.heavy, t.kind),
-      candidates: Dopa.trouble.candidates(state).map((c) => ({ singerId: c.singer.id, fee: c.fee })),
+      // T-204（(v5)）：その候補で substitute したあとの残りと、shrink したあとの出場者の数
+      candidates: Dopa.trouble.candidates(state).map((c) => ({ singerId: c.singer.id, fee: c.fee, leftAfter: troubleLeftAfter(state, c.singer.id) })),
+      countAfterShrink: state.cast.length - 1,
     };
   }
 
@@ -1132,6 +1166,7 @@
     const castOf = {};
     for (const c of state.cast) castOf[c.id] = c;
     const hints = state.farewellHints || [];
+    const dropped = Dopa.trouble.droppedIds(state); // T-204（(v1)）：今年降板した歌手
     const hot = state.singers
       .slice()
       .sort((a, b) => b.buzz - a.buzz || index[a.id] - index[b.id])
@@ -1149,7 +1184,12 @@
       teams: config.teams.map((x) => ({ key: x.key, label: x.label })),
       generations: config.generations.map((x) => ({ key: x.key, label: x.label })),
       singers: byPopularity(state).map((s) =>
-        Dopa.singers.view(s, state.relations, { cast: !!castOf[s.id], team: castOf[s.id] ? castOf[s.id].team : null, farewellHint: hints.includes(s.id) }),
+        Dopa.singers.view(s, state.relations, {
+          cast: !!castOf[s.id],
+          team: castOf[s.id] ? castOf[s.id].team : null,
+          farewellHint: hints.includes(s.id),
+          dropped: dropped.includes(s.id),
+        }),
       ),
 
       date: { day: state.day, month: t.month, dayOfMonth: t.dayOfMonth, label: cal.dateLabel(state.day), weekLabel: cal.weekLabel(state.day) },
@@ -1163,7 +1203,7 @@
 
       budgetMeeting: budgetMeetingView(state),
       plan: planView(state),
-      train: Dopa.train.view(state), // 育成スピン（T-153。train.js）
+      train: Dopa.train.view(state, byPopularity(state)), // 育成スピン（T-153。train.js）。rows の並びは singers と同じ（T-204）
       sponsor: sponsorView(state),
       news: newsView(state),
       offer: offerView(state),

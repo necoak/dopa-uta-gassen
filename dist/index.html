@@ -1304,6 +1304,7 @@ sim,
 
 
 
+
 (function (global) {
 const Dopa = (global.Dopa = global.Dopa || {});
 
@@ -1315,32 +1316,9 @@ if (value > max) return max;
 return value;
 };
 
-
-util.show = function (value) {
-return Math.floor(value);
-};
-
-util.average = function (values) {
-if (!values.length) return 0;
-let sum = 0;
-for (const v of values) sum += v;
-return sum / values.length;
-};
-
-
-util.logistic = function (diff, scale) {
-return 1 / (1 + Math.exp(-diff / scale));
-};
-
 util.find = function (list, key) {
 for (const item of list) if (item.key === key) return item;
 return null;
-};
-
-util.keyed = function (list) {
-const out = {};
-for (const item of list) out[item.key] = item;
-return out;
 };
 
 
@@ -1799,8 +1777,44 @@ return null;
 
 
 
+function longNameList() {
+const n = Dopa.config.names;
+const all = allNames('group', null);
+for (const pool of Object.keys(n.solo)) for (const name of allNames('solo', pool)) all.push(name);
+const seen = {};
+const list = [];
+all.forEach((name, i) => {
+if (seen[name]) return;
+seen[name] = true;
+list.push({ name, len: nameLength(name), i });
+});
+return list.sort((a, b) => b.len - a.len || a.i - b.i).map((x) => x.name);
+}
 
-singers.createRoster = function (rng) {
+
+function nameLength(name) {
+return Array.from(name).length;
+}
+
+
+
+
+
+function lengthenNames(list) {
+const pool = longNameList();
+const order = list.map((s, i) => ({ s, i, len: nameLength(s.name) })).sort((a, b) => b.len - a.len || a.i - b.i);
+let k = 0;
+for (const x of order) {
+if (k >= pool.length || nameLength(pool[k]) < x.len) continue;
+x.s.name = pool[k];
+k += 1;
+}
+}
+
+
+
+
+singers.createRoster = function (rng, opts) {
 const c = cfg();
 const nameRng = Dopa.rng.create(rng.int(Dopa.rng.SEED_SPACE));
 const slots = [];
@@ -1818,6 +1832,7 @@ taken[s.name] = true;
 list.push(s);
 });
 const relations = singers.makeRelations(rng, list, []);
+if (opts && opts.longNames) lengthenNames(list);
 return { singers: list, relations, nextId: list.length + 1 };
 };
 
@@ -1828,6 +1843,7 @@ const roster = singers.createRoster(rng);
 roster.rng = rng.save();
 return roster;
 };
+
 
 
 
@@ -1868,6 +1884,7 @@ relations: singers.relationsOf(relations, s.id),
 farewellHint: !!x.farewellHint,
 cast: !!x.cast,
 team: x.team || null,
+dropped: !!x.dropped,
 };
 };
 
@@ -2582,16 +2599,14 @@ return below(casting.outlookCoverage(state));
 };
 
 
-casting.shortfallCut = function (state, singer) {
-return cutOf(singer, casting.outlookLacking(state), Dopa.show.coverage(state));
-};
 
-function cutOf(singer, targets, cov) {
+casting.shortfallCut = function (state, singer) {
 const need = Dopa.config.show.shortfall.need;
+const cov = Dopa.show.coverage(state);
 let cut = 0;
-for (const g of targets) cut += Math.min(singer.reach[g] || 0, need - cov[g]);
+for (const g of casting.outlookLacking(state)) cut += Math.min(singer.reach[g] || 0, need - cov[g]);
 return cut;
-}
+};
 
 
 
@@ -2616,12 +2631,10 @@ const left = Dopa.money.left(state.money);
 const fits = casting.available(state).filter((s) => casting.amountOf(s, 'standard') <= left);
 if (!fits.length) return null;
 const value = byValue(indexOf(state));
-const targets = casting.outlookLacking(state);
-const cov = Dopa.show.coverage(state);
 let best = null;
 let bestCut = 0;
 for (const s of fits) {
-const cut = cutOf(s, targets, cov);
+const cut = casting.shortfallCut(state, s);
 if (cut > bestCut || (best && cut === bestCut && value(s, best) < 0)) {
 best = s;
 bestCut = cut;
@@ -4038,6 +4051,58 @@ return { season: t.season, singerId, outcome: outcome.key, changes: train.eventC
 };
 
 
+function rankUpShare(singer, field, w) {
+const range = Dopa.config.singer.statRange[field];
+const before = singer[field];
+const rankBefore = rankIndex(Dopa.singers.rankOf(before));
+const hi = Math.max(w[0], w[1]);
+let up = 0;
+for (let add = w[0]; add <= hi; add += 1) {
+const after = Math.max(before, Dopa.util.clamp(before + add, range[0], range[1]));
+if (rankIndex(Dopa.singers.rankOf(after)) < rankBefore) up += 1;
+}
+return up / (hi - w[0] + 1);
+}
+
+
+
+
+
+train.rankUpChance = function (singer) {
+const outcomes = cfg().outcomes;
+const total = outcomes.reduce((a, o) => a + o.prob, 0);
+if (!(total > 0)) return 0;
+let p = 0;
+for (const o of outcomes) {
+if (!(o.prob > 0)) continue;
+let stay = 1;
+for (const field of train.FIELDS) stay *= 1 - rankUpShare(singer, field, o[field]);
+p += (o.prob / total) * (1 - stay);
+}
+return p;
+};
+
+
+train.capped = function (singer) {
+const range = Dopa.config.singer.statRange;
+return train.FIELDS.filter((field) => singer[field] >= range[field][1]);
+};
+
+
+train.rows = function (list) {
+const c = cfg();
+const show = Dopa.config.singer.showRanks;
+return list.map((s) => {
+let rankUp = null;
+if (show) {
+const p = train.rankUpChance(s);
+rankUp = { p, pLabel: Dopa.calendar.fill(c.texts.pLabel, { pct: Math.round(p * 100) }) };
+}
+return { singerId: s.id, rankUp, capped: train.capped(s) };
+});
+};
+
+
 train.gainText = function (outcome) {
 const c = cfg();
 const labels = Dopa.config.ambient.fieldLabels;
@@ -4067,7 +4132,8 @@ return Dopa.calendar.fill(c.texts.closed, vars);
 };
 
 
-train.view = function (state) {
+
+train.view = function (state, list) {
 if (state.phase !== 'train' || !state.train) return null;
 const c = cfg();
 const t = state.train;
@@ -4101,6 +4167,7 @@ gain: train.gainText(o),
 result,
 canProceed: !!t.spun,
 blockers: t.spun ? [] : [c.texts.blocker],
+rows: train.rows(list || state.singers),
 };
 };
 
@@ -4111,6 +4178,9 @@ Dopa.train = train;
 <script>
 /* ---- src/engine/uta.js ---- */
 'use strict';
+
+
+
 
 
 
@@ -4258,12 +4328,13 @@ state.counts = emptyCounts();
 }
 
 
+
 uta.create = function (options) {
 const opts = options || {};
 const config = Dopa.config;
 const seed = Dopa.rng.toSeed(opts.seed === undefined ? 1 : opts.seed);
 const rng = Dopa.rng.create(seed);
-const roster = Dopa.singers.createRoster(rng);
+const roster = Dopa.singers.createRoster(rng, { longNames: !!opts.longNames });
 const state = {
 v: 1,
 game: 'uta',
@@ -5130,6 +5201,7 @@ const config = Dopa.config;
 const need = K.need();
 const count = state.cast.length;
 const last = state.offers.last;
+const left = Dopa.money.left(state.money);
 const blockers = count >= need ? [] : [Dopa.calendar.fill(config.offer.texts.need, { n: need - count })];
 return {
 need,
@@ -5138,7 +5210,13 @@ fees: config.offer.fees.map((f) => ({ key: f.key, label: f.label, rate: f.rate }
 last: last ? { singerId: last.singerId, answer: last.answer, answerLabel: labelOf(config.offer.answers, last.answer) } : null,
 rows: byPopularity(state).map((s) => {
 const refusal = {};
-for (const f of config.offer.fees) refusal[f.key] = K.refusal(state, s, f.key);
+for (const f of config.offer.fees) {
+
+const ref = K.refusal(state, s, f.key);
+ref.leftAfter = Dopa.money.round(left - ref.amount);
+ref.over = ref.leftAfter < 0;
+refusal[f.key] = ref;
+}
 return { singerId: s.id, state: K.statusOf(state, s.id), refusal };
 }),
 canProceed: blockers.length === 0,
@@ -5165,6 +5243,8 @@ const config = Dopa.config;
 const n = state.news;
 const sp = Dopa.money.sponsor(n.sponsorId);
 const rep = n.found ? Dopa.money.sponsor(n.replacementId) : null;
+
+const leftAfter = Dopa.money.round(Dopa.money.left(state.money) + n.delta + (n.kind !== 'boom' && rep ? rep.add : 0));
 return {
 kind: n.kind,
 kindLabel: labelOf(config.newsKinds, n.kind),
@@ -5176,6 +5256,8 @@ canSearch: canSearch(state),
 searched: n.searched,
 found: n.found,
 replacement: rep ? { id: rep.id, name: rep.name, add: rep.add } : null,
+leftAfter,
+toCut: leftAfter < 0,
 };
 }
 
@@ -5201,10 +5283,27 @@ const left = m.left(state.money);
 return {
 left,
 need: left < 0 ? m.round(-left) : 0,
-options: m.cutOptions(state).map((o) => ({ id: o.id, kind: o.kind, label: o.label, gain: o.gain, loss: o.loss })),
+
+options: m.cutOptions(state).map((o) => ({ id: o.id, kind: o.kind, label: o.label, gain: o.gain, loss: o.loss, leftAfter: m.round(left + o.gain) })),
 done: state.cutting.done.slice(),
 canProceed: left >= 0,
 };
+}
+
+
+
+
+function troubleLeftAfter(state, subId) {
+const c = Dopa.config.trouble;
+const m = Dopa.money;
+const entry = state.cast.find((x) => x.id === state.trouble.singerId);
+let money = state.money;
+if (c.refundDropped && entry) money = m.withoutLine(money, 'singer', entry.id);
+if (subId !== null) {
+const sub = state.singers.find((x) => x.id === subId);
+money = m.withLines(money, [], [{ key: 'singer', id: sub.id, label: '', value: Dopa.casting.amountOf(sub, c.substitute.fee) }]);
+}
+return m.left(money);
 }
 
 function troubleView(state) {
@@ -5215,7 +5314,9 @@ singerId: t.singerId,
 team: t.team,
 kind: t.kind,
 kindLabel: labelOf(Dopa.config.trouble.kinds.heavy, t.kind),
-candidates: Dopa.trouble.candidates(state).map((c) => ({ singerId: c.singer.id, fee: c.fee })),
+
+candidates: Dopa.trouble.candidates(state).map((c) => ({ singerId: c.singer.id, fee: c.fee, leftAfter: troubleLeftAfter(state, c.singer.id) })),
+countAfterShrink: state.cast.length - 1,
 };
 }
 
@@ -5244,6 +5345,7 @@ index[s.id] = i;
 const castOf = {};
 for (const c of state.cast) castOf[c.id] = c;
 const hints = state.farewellHints || [];
+const dropped = Dopa.trouble.droppedIds(state);
 const hot = state.singers
 .slice()
 .sort((a, b) => b.buzz - a.buzz || index[a.id] - index[b.id])
@@ -5261,7 +5363,12 @@ missStreak: state.missStreak,
 teams: config.teams.map((x) => ({ key: x.key, label: x.label })),
 generations: config.generations.map((x) => ({ key: x.key, label: x.label })),
 singers: byPopularity(state).map((s) =>
-Dopa.singers.view(s, state.relations, { cast: !!castOf[s.id], team: castOf[s.id] ? castOf[s.id].team : null, farewellHint: hints.includes(s.id) }),
+Dopa.singers.view(s, state.relations, {
+cast: !!castOf[s.id],
+team: castOf[s.id] ? castOf[s.id].team : null,
+farewellHint: hints.includes(s.id),
+dropped: dropped.includes(s.id),
+}),
 ),
 
 date: { day: state.day, month: t.month, dayOfMonth: t.dayOfMonth, label: cal.dateLabel(state.day), weekLabel: cal.weekLabel(state.day) },
@@ -5275,7 +5382,7 @@ budget: Dopa.money.view(state.money, state.feed),
 
 budgetMeeting: budgetMeetingView(state),
 plan: planView(state),
-train: Dopa.train.view(state),
+train: Dopa.train.view(state, byPopularity(state)),
 sponsor: sponsorView(state),
 news: newsView(state),
 offer: offerView(state),

@@ -293,6 +293,8 @@ test('news（好調）：eventOpened（random true、detail { kind, sponsorId, d
       kind: 'boom', kindLabel: '好調', sponsorId: sp.id, sponsorName: sp.name,
       headline: config.news.headlines.boom.replace('{name}', sp.name), delta: config.news.boom.add,
       canSearch: false, searched: false, found: null, replacement: null,
+      // T-204（(v4)）：proceed したあとの残りと、cut に入るか
+      leftAfter: r1(v.budget.left + config.news.boom.add), toCut: r1(v.budget.left + config.news.boom.add) < 0,
     });
     assert.equal(v.budget.total, E.view(before).budget.total, 'お金が動くのは proceed のとき');
     assert.deepEqual(plain(E.actions(s)), [{ type: 'proceed' }]);
@@ -558,7 +560,7 @@ test('cut：view.cut の形（left・need・options・done・canProceed）。opt
   assert.equal(v.canProceed, false);
   assert.ok(v.options.length >= 1);
   for (const o of v.options) {
-    assert.deepEqual(Object.keys(o).sort(), ['gain', 'id', 'kind', 'label', 'loss']);
+    assert.deepEqual(Object.keys(o).sort(), ['gain', 'id', 'kind', 'label', 'leftAfter', 'loss']); // leftAfter は T-204（(v6)）
     assert.ok(CUT_KINDS.includes(o.kind));
     assert.ok(typeof o.id === 'string' && o.id.length);
     assert.ok(o.gain > 0);

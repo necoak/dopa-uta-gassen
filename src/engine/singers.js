@@ -316,9 +316,45 @@
   // 顔ぶれ
   // ---------------------------------------------------------------------------
 
+  // 部品で作れる名前をすべて（グループ → ソロの classic・modern … の並び。重なりは除く）、文字数の長い順に（同じ長さなら並びの順）
+  function longNameList() {
+    const n = Dopa.config.names;
+    const all = allNames('group', null);
+    for (const pool of Object.keys(n.solo)) for (const name of allNames('solo', pool)) all.push(name);
+    const seen = {};
+    const list = [];
+    all.forEach((name, i) => {
+      if (seen[name]) return;
+      seen[name] = true;
+      list.push({ name, len: nameLength(name), i });
+    });
+    return list.sort((a, b) => b.len - a.len || a.i - b.i).map((x) => x.name);
+  }
+
+  // 名前の文字数（docs/api.md 3節「longNames の決まり」：文字数で比べる）
+  function nameLength(name) {
+    return Array.from(name).length;
+  }
+
+  // longNames（docs/api.md 3節「longNames の決まり」。T-204）：ふつうに引いた名前の長い歌手から順に（同じ長さなら顔ぶれの並び）、
+  // 部品で作れる名前を長い順に配る。ふつうの名前も部品で作れる名前（重ならない）なので、k 番目に長いふつうの名前は、
+  // 作れる名前の k 番目より長くならない。だから、どの歌手の名前も短くならない（番号を付けた名前（部品を使い切ったとき）だけは、
+  // 短くなるならふつうの名前のまま）。乱数を引かない。list の name を書き換える
+  function lengthenNames(list) {
+    const pool = longNameList();
+    const order = list.map((s, i) => ({ s, i, len: nameLength(s.name) })).sort((a, b) => b.len - a.len || a.i - b.i);
+    let k = 0;
+    for (const x of order) {
+      if (k >= pool.length || nameLength(pool[k]) < x.len) continue;
+      x.s.name = pool[k];
+      k += 1;
+    }
+  }
+
   // 顔ぶれを作る。rng は Dopa.rng.create の戻り（呼んだ側が rng.save() で state に戻す）。
+  // opts: { longNames }（T-204。true なら、ふつうに名前を引いたあとで lengthenNames。本流の乱数の引き方は変わらない）。
   // 戻り：{ singers: [singer], relations: [relation], nextId }（nextId は次にデビューする歌手の番号）
-  singers.createRoster = function (rng) {
+  singers.createRoster = function (rng, opts) {
     const c = cfg();
     const nameRng = Dopa.rng.create(rng.int(Dopa.rng.SEED_SPACE));
     const slots = [];
@@ -336,6 +372,7 @@
       list.push(s);
     });
     const relations = singers.makeRelations(rng, list, []);
+    if (opts && opts.longNames) lengthenNames(list);
     return { singers: list, relations, nextId: list.length + 1 };
   };
 
@@ -351,7 +388,8 @@
   // view（docs/api.md 7節の singer）。乱数を引かない
   // ---------------------------------------------------------------------------
 
-  // extra: { cast, team, farewellHint }（今年の出場者か・組・引退のほのめかし。年の進行のエンジンが渡す。省けば false / null / false）
+  // extra: { cast, team, farewellHint, dropped }（今年の出場者か・組・引退のほのめかし・今年降板したか（T-204。(v1)）。
+  // 年の進行のエンジンが渡す。省けば false / null / false / false）
   singers.view = function (s, relations, extra) {
     const config = Dopa.config;
     const c = cfg();
@@ -386,6 +424,7 @@
       farewellHint: !!x.farewellHint,
       cast: !!x.cast,
       team: x.team || null,
+      dropped: !!x.dropped,
     };
   };
 

@@ -149,17 +149,15 @@
     return below(casting.outlookCoverage(state));
   };
 
-  // 足りない量の減り：Σ_g min(reach[g], need − 届き方_g)。g は世代の分がねらう世代（outlookLacking）、届き方はいまの出場者の届き方
+  // 足りない量の減り：Σ_g min(reach[g], need − 届き方_g)。g は世代の分がねらう世代（outlookLacking）、届き方はいまの出場者の届き方。
+  // 式はここだけに置き、generationPick もこれを呼ぶ（宿題 H-021。T-204）。乱数を引かない
   casting.shortfallCut = function (state, singer) {
-    return cutOf(singer, casting.outlookLacking(state), Dopa.show.coverage(state));
-  };
-
-  function cutOf(singer, targets, cov) {
     const need = Dopa.config.show.shortfall.need;
+    const cov = Dopa.show.coverage(state);
     let cut = 0;
-    for (const g of targets) cut += Math.min(singer.reach[g] || 0, need - cov[g]);
+    for (const g of casting.outlookLacking(state)) cut += Math.min(singer.reach[g] || 0, need - cov[g]);
     return cut;
-  }
+  };
 
   // おまかせ（autoOffer）が次に打診する歌手（docs/api.md 5節。9.5節の balanced（全員を届く世代の埋まり具合 × 重みで選ぶ）とは違う選び方）。
   // ふつうの決め方（T-105）：頼める歌手のうち、相場どおりの額が残りの予算に収まる歌手の中で、人気 ÷ ギャラの高い順（同じなら人気の高い順、顔ぶれの並び）。
@@ -184,12 +182,10 @@
     const fits = casting.available(state).filter((s) => casting.amountOf(s, 'standard') <= left);
     if (!fits.length) return null;
     const value = byValue(indexOf(state));
-    const targets = casting.outlookLacking(state);
-    const cov = Dopa.show.coverage(state);
     let best = null;
     let bestCut = 0;
     for (const s of fits) {
-      const cut = cutOf(s, targets, cov);
+      const cut = casting.shortfallCut(state, s);
       if (cut > bestCut || (best && cut === bestCut && value(s, best) < 0)) {
         best = s;
         bestCut = cut;

@@ -192,7 +192,8 @@ test('お断りの確率：rows[].refusal.<fee> は { amount, p, pLabel, reasons
       const singer = singerOf(s, row.singerId);
       for (const fee of FEES) {
         const ref = row.refusal[fee];
-        assert.deepEqual(Object.keys(ref), ['amount', 'p', 'pLabel', 'reasons']);
+        // T-204 で leftAfter・over を後ろに足した（(v3)。中身は view-t204.test.mjs）
+        assert.deepEqual(Object.keys(ref), ['amount', 'p', 'pLabel', 'reasons', 'leftAfter', 'over']);
         assert.equal(ref.amount, r1(singer.fee * RATE[fee]));
         assert.equal(ref.p, expectedP(s, singer, fee), `${row.singerId} ${fee}`);
         assert.equal(ref.pLabel, `${Math.round(ref.p * 100)}%`);

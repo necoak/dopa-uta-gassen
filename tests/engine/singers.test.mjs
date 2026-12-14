@@ -59,6 +59,7 @@ test('歌手：view は docs/api.md 7節の singer の項目をすべて持つ',
     'id', 'name', 'genre', 'genreLabel', 'tier', 'tierLabel', 'appearances',
     'popularity', 'skill', 'buzz', 'stability', 'fee', 'ranks', 'reach', 'reachLabel',
     'relations', 'farewellHint', 'cast', 'team',
+    'dropped', // T-204（(v1)。docs/api.md 7節「view の書き足し（T-204）」）
   ];
   const r = rosters[0];
   for (const s of r.singers) {
@@ -69,11 +70,14 @@ test('歌手：view は docs/api.md 7節の singer の項目をすべて持つ',
     assert.equal(v.cast, false);
     assert.equal(v.team, null);
     assert.equal(v.farewellHint, false);
+    assert.equal(v.dropped, false);
   }
   const v = plain(S.view(r.singers[0], r.relations, { cast: true, team: 'gin', farewellHint: true }));
   assert.equal(v.cast, true);
   assert.equal(v.team, 'gin');
   assert.equal(v.farewellHint, true);
+  assert.equal(v.dropped, false);
+  assert.equal(plain(S.view(r.singers[0], r.relations, { dropped: true })).dropped, true);
 });
 
 test('歌手：格は出場回数から決まる（config.tiers の境目）', () => {

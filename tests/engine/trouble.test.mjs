@@ -358,7 +358,8 @@ test('trouble：eventOpened（random true、detail { singerId, team, kind }）�
     assert.deepEqual(Object.keys(op.detail).sort(), ['kind', 'singerId', 'team']);
     assert.equal(op.detail.team, null, '発表の前は組がない（docs/api.md 4.3節）');
     const v = HEAVY1.engine.view(s).trouble;
-    assert.deepEqual(Object.keys(v), ['singerId', 'team', 'kind', 'kindLabel', 'candidates']);
+    // T-204 で countAfterShrink と candidates[].leftAfter を足した（(v5)。中身は view-t204.test.mjs）
+    assert.deepEqual(Object.keys(v), ['singerId', 'team', 'kind', 'kindLabel', 'candidates', 'countAfterShrink']);
     assert.equal(v.singerId, op.detail.singerId);
     assert.equal(v.team, null);
     assert.equal(v.kind, op.detail.kind);
@@ -369,7 +370,8 @@ test('trouble：eventOpened（random true、detail { singerId, team, kind }）�
       .filter(({ x }) => !s.cast.some((c) => c.id === x.id) && !s.offers.declined.includes(x.id))
       .sort((a, b) => a.fee - b.fee || b.x.popularity - a.x.popularity || a.i - b.i)
       .slice(0, config.trouble.substitute.candidates);
-    assert.deepEqual(plain(v.candidates), plain(free.map(({ x, fee }) => ({ singerId: x.id, fee }))));
+    assert.deepEqual(plain(v.candidates.map(({ singerId, fee }) => ({ singerId, fee }))), plain(free.map(({ x, fee }) => ({ singerId: x.id, fee }))));
+    for (const c of v.candidates) assert.deepEqual(Object.keys(c), ['singerId', 'fee', 'leftAfter']);
     assert.deepEqual(plain(HEAVY1.engine.actions(s)), plain([{ type: 'shrink' }, ...free.map(({ x }) => ({ type: 'substitute', singerId: x.id }))]));
     // ほかの phase の項目は null、trouble の画面では advance も proceed も出せない
     assert.equal(HEAVY1.engine.view(s).cut, null);
