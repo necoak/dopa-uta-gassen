@@ -383,8 +383,11 @@ const periods = [
 const events = [
 { key: 'budget', label: '予算会議' },
 { key: 'plan', label: '企画会議' },
+{ key: 'trainSpring', label: '春の育成スピン' },
 { key: 'sponsor', label: 'スポンサー営業' },
+{ key: 'trainSummer', label: '夏の育成スピン' },
 { key: 'offer', label: '歌手の打診' },
+{ key: 'trainAutumn', label: '秋の育成スピン' },
 { key: 'stage', label: '演出の発注' },
 { key: 'announce', label: '出場歌手の発表' },
 { key: 'order', label: '曲順の発表' },
@@ -467,8 +470,11 @@ months: [
 eventDates: {
 budget: { month: 4, day: 3 },
 plan: { month: 5, day: 12 },
+trainSpring: { month: 5, day: 26 },
 sponsor: { month: 6, day: 2 },
+trainSummer: { month: 8, day: 20 },
 offer: { month: 9, day: 5 },
+trainAutumn: { month: 10, day: 5 },
 stage: { month: 10, day: 18 },
 announce: { month: 11, day: 20 },
 order: { month: 12, day: 24 },
@@ -732,6 +738,41 @@ show: '本番が終わった（平均視聴率 {avg}%・{winner}）',
 winners: { shu: '朱組の勝ち', gin: '銀組の勝ち', draw: '引き分け' },
 closed: {
 stage: '演出の発注を終えた',
+},
+};
+
+
+
+
+
+
+
+
+
+
+const train = {
+seasons: [
+{ key: 'spring', label: '春', event: 'trainSpring' },
+{ key: 'summer', label: '夏', event: 'trainSummer' },
+{ key: 'autumn', label: '秋', event: 'trainAutumn' },
+],
+outcomes: [
+{ key: 'jackpot', label: '大当たり', prob: 0.1, popularity: [6, 10], buzz: [4, 8] },
+{ key: 'win', label: '当たり', prob: 0.25, popularity: [3, 6], buzz: [2, 4] },
+{ key: 'small', label: '小当たり', prob: 0.4, popularity: [1, 3], buzz: [1, 2] },
+{ key: 'miss', label: 'はずれ', prob: 0.25, popularity: [0, 0], buzz: [0, 0] },
+],
+texts: {
+pLabel: '{pct}%',
+gainRange: '{field} +{min}〜{max}',
+gainOne: '{field} +{min}',
+gainSeparator: '・',
+gainNone: '変わらない',
+blocker: 'スロットを回していない',
+
+closed: '{season}の育成スピン：{name}は{outcome}（{changes}）',
+closedNone: '{season}の育成スピン：{name}は{outcome}（変わらず）',
+change: '{field} {before}→{after}',
 },
 };
 
@@ -1202,6 +1243,7 @@ eventFlash: 1.0,
 budgetSpin: 1.0,
 offerSpin: 0.7,
 searchSpin: 0.8,
+trainSpin: 1.0,
 showOpen: 1.8,
 perform: 4.2,
 result: 5,
@@ -1274,6 +1316,7 @@ sponsor,
 stage,
 news,
 guest,
+train,
 feedTexts,
 yearView,
 trouble,
@@ -4004,8 +4047,190 @@ Dopa.growth = growth;
 //# sourceURL=src/engine/growth.js
 </script>
 <script>
+/* ---- src/engine/train.js ---- */
+'use strict';
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+(function (global) {
+const Dopa = (global.Dopa = global.Dopa || {});
+
+const train = {};
+
+function cfg() {
+return Dopa.config.train;
+}
+
+
+train.FIELDS = ['popularity', 'buzz'];
+
+
+train.seasonOfEvent = function (eventKey) {
+for (const s of cfg().seasons) if (s.event === eventKey) return s;
+return null;
+};
+
+
+train.season = function (key) {
+return Dopa.util.find(cfg().seasons, key);
+};
+
+
+train.phaseOf = function (eventKey) {
+return train.seasonOfEvent(eventKey) ? 'train' : eventKey;
+};
+
+
+train.open = function (seasonKey) {
+return { season: seasonKey, spun: false, singerId: null, outcome: null, changes: [] };
+};
+
+function rankOf(value) {
+return Dopa.config.singer.showRanks ? Dopa.singers.rankOf(value) : null;
+}
+
+
+function rankIndex(rank) {
+return Dopa.config.singer.ranks.findIndex((r) => r.rank === rank);
+}
+
+
+train.rankedUp = function (change) {
+if (change.rankBefore === null || change.rankAfter === null || change.rankBefore === undefined) return false;
+return rankIndex(change.rankAfter) < rankIndex(change.rankBefore);
+};
+
+
+train.eventChanges = function (changes) {
+return changes.map((c) => ({ field: c.field, before: c.before, after: c.after, rankBefore: rankOf(c.before), rankAfter: rankOf(c.after) }));
+};
+
+
+function drawIn(rng, min, max) {
+const r = rng.next();
+return max <= min ? min : min + Math.floor(r * (max - min + 1));
+}
+
+
+
+train.spin = function (state, rng, singerId) {
+const c = cfg();
+const range = Dopa.config.singer.statRange;
+const singer = state.singers.find((s) => s.id === singerId);
+const outcome = rng.weighted(c.outcomes, (o) => o.prob);
+const changes = [];
+for (const field of train.FIELDS) {
+const w = outcome[field];
+const add = drawIn(rng, w[0], w[1]);
+const before = singer[field];
+
+const after = Math.max(before, Dopa.util.clamp(before + add, range[field][0], range[field][1]));
+singer[field] = after;
+changes.push({ field, before, after });
+}
+const t = state.train;
+t.spun = true;
+t.singerId = singerId;
+t.outcome = outcome.key;
+t.changes = changes;
+return { season: t.season, singerId, outcome: outcome.key, changes: train.eventChanges(changes) };
+};
+
+
+train.gainText = function (outcome) {
+const c = cfg();
+const labels = Dopa.config.ambient.fieldLabels;
+const parts = [];
+for (const field of train.FIELDS) {
+const w = outcome[field];
+if (w[1] <= 0) continue;
+const tpl = w[0] === w[1] ? c.texts.gainOne : c.texts.gainRange;
+parts.push(Dopa.calendar.fill(tpl, { field: labels[field], min: w[0], max: w[1] }));
+}
+return parts.length ? parts.join(c.texts.gainSeparator) : c.texts.gainNone;
+};
+
+
+train.summary = function (state) {
+const c = cfg();
+const t = state.train;
+const labels = Dopa.config.ambient.fieldLabels;
+const singer = state.singers.find((s) => s.id === t.singerId);
+const season = train.season(t.season);
+const outcome = Dopa.util.find(c.outcomes, t.outcome);
+const moved = t.changes.filter((x) => x.after !== x.before);
+const vars = { season: season ? season.label : '', name: singer ? singer.name : '', outcome: outcome ? outcome.label : '' };
+if (!moved.length) return Dopa.calendar.fill(c.texts.closedNone, vars);
+vars.changes = moved.map((x) => Dopa.calendar.fill(c.texts.change, { field: labels[x.field], before: x.before, after: x.after })).join(c.texts.gainSeparator);
+return Dopa.calendar.fill(c.texts.closed, vars);
+};
+
+
+train.view = function (state) {
+if (state.phase !== 'train' || !state.train) return null;
+const c = cfg();
+const t = state.train;
+const season = train.season(t.season);
+const eventLabel = season ? (Dopa.util.find(Dopa.config.events, season.event) || {}).label || '' : '';
+const labels = Dopa.config.ambient.fieldLabels;
+let result = null;
+if (t.spun) {
+const outcome = Dopa.util.find(c.outcomes, t.outcome);
+const changes = train.eventChanges(t.changes).map((x) => Object.assign({ field: x.field, label: labels[x.field] }, x));
+result = {
+singerId: t.singerId,
+outcome: t.outcome,
+outcomeLabel: outcome ? outcome.label : '',
+changes: changes.map((x) => ({ field: x.field, label: x.label, before: x.before, after: x.after, rankBefore: x.rankBefore, rankAfter: x.rankAfter })),
+rankUp: changes.some((x) => train.rankedUp(x)),
+};
+}
+return {
+season: t.season,
+seasonLabel: season ? season.label : '',
+label: eventLabel,
+spun: !!t.spun,
+odds: c.outcomes.map((o) => ({
+key: o.key,
+label: o.label,
+p: o.prob,
+pLabel: Dopa.calendar.fill(c.texts.pLabel, { pct: Math.round(o.prob * 100) }),
+gain: train.gainText(o),
+})),
+result,
+canProceed: !!t.spun,
+blockers: t.spun ? [] : [c.texts.blocker],
+};
+};
+
+Dopa.train = train;
+})(typeof globalThis !== 'undefined' ? globalThis : this);
+//# sourceURL=src/engine/train.js
+</script>
+<script>
 /* ---- src/engine/uta.js ---- */
 'use strict';
+
+
+
+
+
+
+
+
 
 
 
@@ -4109,7 +4334,7 @@ return Dopa.util.find(Dopa.config.modes, 'normal') || Dopa.config.modes[0];
 }
 
 function emptyCounts() {
-return { steps: { month: 0, week: 0, day: 0 }, opened: 0, spins: { budget: 0, offer: 0, search: 0 }, show: 0, performs: 0 };
+return { steps: { month: 0, week: 0, day: 0 }, opened: 0, spins: { budget: 0, offer: 0, search: 0, train: 0 }, show: 0, performs: 0 };
 }
 
 
@@ -4119,6 +4344,7 @@ state.day = 0;
 state.done = [];
 state.event = null;
 state.meeting = null;
+state.train = null;
 state.draft = null;
 state.choices = { theme: null, host: null, sponsors: [], stage: [] };
 state.money = Dopa.money.empty();
@@ -4298,11 +4524,19 @@ if (j && j.canRetire) out.push({ type: 'retire' });
 return out;
 }
 
+
+
+function trainActions(state) {
+if (state.train && state.train.spun) return [{ type: 'proceed' }];
+return byPopularity(state).map((s) => ({ type: 'spinTrain', singerId: s.id }));
+}
+
 uta.actions = function (state) {
 const p = state.phase;
 if (p === 'year') return [{ type: 'advance' }];
 if (p === 'budget') return state.meeting && state.meeting.spun ? [{ type: 'proceed' }] : [{ type: 'spinBudget' }];
 if (p === 'plan') return planActions(state);
+if (p === 'train') return trainActions(state);
 if (p === 'sponsor') return sponsorActions(state);
 if (p === 'stage') return stageActions(state);
 if (p === 'offer') return offerActions(state);
@@ -4324,11 +4558,14 @@ return { state, events: [{ type: 'rejected', reason }] };
 }
 
 
-function openEvent(state, events, key, random, detail) {
+
+function openEvent(state, events, key, random, detail, scheduled) {
 state.phase = key;
 state.event = { key, day: state.day, random: !!random };
+if (scheduled && scheduled !== key) state.event.scheduled = scheduled;
 state.counts.opened += 1;
 if (key === 'budget') state.meeting = { spun: false, amount: null, jackpot: false };
+if (key === 'train') state.train = Dopa.train.open(Dopa.train.seasonOfEvent(scheduled).key);
 if (key === 'plan') state.draft = { theme: null, host: null };
 if (key === 'sponsor') state.draft = { sponsors: [] };
 if (key === 'stage') state.draft = { stage: [] };
@@ -4359,9 +4596,11 @@ events.push({ type: 'showStarted', slots: started.slots, extras: started.extras 
 
 
 
+
 function closeEvent(state, events, opts) {
 const key = state.event.key;
-if (!state.event.random && key !== 'cut' && !state.done.includes(key)) state.done.push(key);
+const doneKey = state.event.scheduled || key;
+if (!state.event.random && key !== 'cut' && !state.done.includes(doneKey)) state.done.push(doneKey);
 state.event = null;
 state.draft = null;
 const delta = opts.delta === undefined || opts.delta === null ? null : opts.delta;
@@ -4441,7 +4680,7 @@ if (note) items.push(cal.feedItem(day, 'event', note));
 
 const key = cal.eventOn(day);
 if (key && !state.done.includes(key)) {
-opened = { key, random: false, detail: null };
+opened = { key: Dopa.train.phaseOf(key), random: false, detail: null, scheduled: key };
 break;
 }
 
@@ -4465,7 +4704,7 @@ for (const item of items) state.feed.push(item);
 events.push({ type: 'advanced', from, to: state.day, period: step.period });
 for (const m of momentum) events.push(Object.assign({ type: 'momentum' }, m));
 if (items.length) events.push({ type: 'fed', items: items.map((x) => Object.assign({}, x)) });
-if (opened) openEvent(state, events, opened.key, opened.random, opened.detail);
+if (opened) openEvent(state, events, opened.key, opened.random, opened.detail, opened.scheduled);
 }
 
 function doSpinBudget(state, events) {
@@ -4487,6 +4726,25 @@ state.meeting = null;
 const texts = Dopa.config.feedTexts;
 const summary = Dopa.calendar.fill(penalty > 0 ? texts.budgetDecidedPenalty : texts.budgetDecided, { amount, penalty });
 closeEvent(state, events, { kind: 'money', summary, delta: m.round(amount - penalty) });
+}
+
+
+
+
+
+
+function doSpinTrain(state, events, action) {
+const rng = Dopa.rng.create(state.rng);
+const res = Dopa.train.spin(state, rng, action.singerId);
+state.rng = rng.save();
+state.counts.spins.train += 1;
+events.push(Object.assign({ type: 'trainSpun' }, res));
+}
+
+function closeTrain(state, events) {
+const summary = Dopa.train.summary(state);
+state.train = null;
+closeEvent(state, events, { kind: 'singer', summary });
 }
 
 
@@ -4840,6 +5098,8 @@ if (type === 'advance') {
 doAdvance(state, events);
 } else if (type === 'spinBudget') {
 doSpinBudget(state, events);
+} else if (type === 'spinTrain') {
+doSpinTrain(state, events, action);
 } else if (type === 'pickTheme' || type === 'pickHost' || type === 'toggleSponsor' || type === 'toggleStage') {
 doPick(state, events, action);
 } else if (type === 'offer') {
@@ -4863,6 +5123,7 @@ closeTrouble(state, events, type === 'substitute' ? action.singerId : null);
 } else if (type === 'proceed') {
 if (state.phase === 'budget') closeBudget(state, events);
 else if (state.phase === 'plan') closePlan(state, events);
+else if (state.phase === 'train') closeTrain(state, events);
 else if (state.phase === 'sponsor') closeSponsor(state, events);
 else if (state.phase === 'stage') closeStage(state, events);
 else if (state.phase === 'offer') closeOffer(state, events);
@@ -4899,7 +5160,8 @@ return item ? item.label : '';
 function nextEvent(state) {
 if (state.phase === 'result' || state.phase === 'ending') return null;
 const cal = Dopa.calendar;
-const openKey = state.event ? state.event.key : null;
+
+const openKey = state.event ? state.event.scheduled || state.event.key : null;
 for (const e of cal.eventDays()) {
 if (state.done.includes(e.key) || e.key === openKey || e.day < state.day) continue;
 return { key: e.key, label: e.label, day: e.day, dateLabel: cal.dateLabel(e.day), daysUntil: e.day - state.day };
@@ -5124,6 +5386,7 @@ budget: Dopa.money.view(state.money, state.feed),
 
 budgetMeeting: budgetMeetingView(state),
 plan: planView(state),
+train: Dopa.train.view(state),
 sponsor: sponsorView(state),
 news: newsView(state),
 offer: offerView(state),
@@ -5151,6 +5414,7 @@ const c = state.counts;
 let sec = c.steps.month * t.month + c.steps.week * t.week + c.steps.day * t.day;
 sec += c.opened * t.eventFlash;
 sec += c.spins.budget * t.budgetSpin + c.spins.offer * t.offerSpin + c.spins.search * t.searchSpin;
+sec += (c.spins.train || 0) * t.trainSpin;
 if (c.show) sec += t.showOpen + t.result;
 sec += c.performs * t.perform;
 return sec;
@@ -5694,6 +5958,37 @@ break;
 return findAction(acts, { type: 'proceed' });
 }
 
+
+
+
+
+
+
+
+function decideTrain(v, acts, policy) {
+const byAct = (s) => findAction(acts, { type: 'spinTrain', singerId: s.id });
+const anyCast = v.singers.some((s) => s.cast);
+let cands = v.singers.filter((s) => (!anyCast || s.cast) && byAct(s));
+if (policy !== 'balanced') {
+const top = Dopa.config.singer.statRange.popularity[1];
+cands = cands.filter((s) => s.popularity < top);
+if (!cands.length) return acts[0];
+return byAct(sortBy(cands, (a, b) => b.popularity - a.popularity)[0]);
+}
+if (!cands.length) return acts[0];
+const w = simCfg().balanced.offerWeights;
+const gens = v.generations.length;
+const cover = new Array(gens).fill(0);
+for (const s of v.singers) if (s.cast) for (let g = 0; g < gens; g += 1) cover[g] += s.reach[g];
+const scoreOf = (s) => {
+let fill = 0;
+for (let g = 0; g < gens; g += 1) fill += s.reach[g] / (1 + cover[g]);
+return fill * weightOf(s, w);
+};
+const scored = cands.map((s) => ({ s, score: scoreOf(s) }));
+return byAct(sortBy(scored, (a, b) => b.score - a.score)[0].s);
+}
+
 function decideResult(acts) {
 
 return findAction(acts, { type: 'nextYear' }) || findAction(acts, { type: 'toEnding' }) || acts.find((a) => a.type !== 'retire') || acts[0];
@@ -5720,6 +6015,7 @@ else if (phase === 'cut') a = decideCut(v, acts);
 else if (phase === 'announce') a = decideAnnounce(v, acts, policy);
 else if (phase === 'trouble') a = decideTrouble(v, acts, policy);
 else if (phase === 'order') a = decideOrder(v, acts, policy);
+else if (phase === 'train') a = decideTrain(v, acts, policy);
 
 return a || acts[0];
 };
@@ -5755,7 +6051,18 @@ guestInvited: track.guestInvited,
 heavyTroubles: h.heavy || 0,
 
 canRetire: !!j.canRetire,
+
+trainSpins: track.trainSpins,
+trainRankUps: track.trainRankUps,
+trainOutcomes: Object.assign({}, track.trainOutcomes),
 };
+}
+
+
+function newTrack() {
+const outcomes = {};
+for (const o of Dopa.config.train.outcomes) outcomes[o.key] = 0;
+return { leftAtStage: null, guestInvited: false, trainSpins: 0, trainRankUps: 0, trainOutcomes: outcomes };
 }
 
 sim.playRun = function (options) {
@@ -5766,7 +6073,7 @@ const mode = options.mode || 'normal';
 let state = E.create({ seed: options.seed, mode });
 const yearRows = [];
 let ended = null;
-let track = { leftAtStage: null, guestInvited: false };
+let track = newTrack();
 let steps = 0;
 while (!ended) {
 if (state.phase === 'ending') {
@@ -5775,7 +6082,7 @@ break;
 }
 if (state.phase === 'result') {
 yearRows.push(yearRow(state, track));
-track = { leftAtStage: null, guestInvited: false };
+track = newTrack();
 steps = 0;
 const fired = state.judged && state.judged.verdict === 'fired';
 if (!fired && state.year >= c.yearCap) {
@@ -5797,6 +6104,11 @@ steps += 1;
 for (const ev of res.events) {
 if (ev.type === 'eventOpened' && ev.key === 'stage') track.leftAtStage = Dopa.money.left(res.state.money);
 else if (ev.type === 'guestDecided' && ev.invited) track.guestInvited = true;
+else if (ev.type === 'trainSpun') {
+track.trainSpins += 1;
+if (ev.changes.some((x) => Dopa.train.rankedUp(x))) track.trainRankUps += 1;
+track.trainOutcomes[ev.outcome] = (track.trainOutcomes[ev.outcome] || 0) + 1;
+}
 else if (ev.type === 'rejected') ended = 'cap';
 }
 state = res.state;
@@ -5830,6 +6142,10 @@ let unfinished = 0;
 
 let retireYears = 0;
 let retireRuns = 0;
+
+const trainKeys = Dopa.config.train.outcomes.map((o) => o.key);
+const tr = { spins: 0, rankUps: 0, outcomes: {} };
+for (const k of trainKeys) tr.outcomes[k] = 0;
 let yearsSum = 0;
 for (const r of rows) {
 yearsSum += r.years;
@@ -5838,6 +6154,9 @@ if (r.ended === 'cap') unfinished += 1;
 if (r.yearRows.some((y) => y.canRetire)) retireRuns += 1;
 for (const y of r.yearRows) {
 if (y.canRetire) retireYears += 1;
+tr.spins += y.trainSpins || 0;
+tr.rankUps += y.trainRankUps || 0;
+if (y.trainOutcomes) for (const k of trainKeys) tr.outcomes[k] += y.trainOutcomes[k] || 0;
 t.years += 1;
 if (y.dropout) t.dropout += 1;
 if (y.decidedAtLast) t.decided += 1;
@@ -5913,6 +6232,10 @@ rivalTopMax: t.years ? rv.max : 0,
 
 retireYearRate: per(retireYears, t.years),
 retireRunRate: per(retireRuns, n),
+
+
+trainRankUpRate: per(tr.rankUps, tr.spins),
+trainOutcomeDist: trainKeys.reduce((o, k) => Object.assign(o, { [k]: per(tr.outcomes[k], tr.spins) }), {}),
 };
 };
 

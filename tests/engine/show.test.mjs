@@ -271,7 +271,14 @@ test('最初の曲順：組の数が1つ違う（降板で枠を詰めた）と�
 // ---------------------------------------------------------------------------
 
 test('show に入るとき：showStarted { slots（曲順のとおり）, extras（司会・演出・急な話・使い回しのキー） }。view.show の最初の形', () => {
-  const s0 = toPhase('order', 16);
+  // 司会だけの年（演出・急な話・使い回しのない年）を使う。T-153（D-041）で育成スピンが入り、シード 16 はケチ進行でセットを使い回す年になった
+  // （育成スピンで人気が上がった歌手をおまかせが選び、予算が変わる）。値が変わるたびに替えなくて済むよう、16 から順に司会だけの年を探す（足場だけ。見ていることは同じ）
+  let s0 = null;
+  for (let seed = 16; seed < 200 && !s0; seed += 1) {
+    const x = toPhase('order', seed);
+    if (!x.choices.stage.length && !x.guest && !x.reuseSet) s0 = x;
+  }
+  assert.ok(s0, '司会だけの年がない');
   const swapped = U.apply(s0, { type: 'swap', a: 0, b: 3 }).state;
   let step = null;
   let s = U.apply(swapped, { type: 'proceed' }).state;

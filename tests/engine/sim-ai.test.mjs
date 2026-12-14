@@ -28,6 +28,7 @@ const YEAR_ROW_KEYS = [
   'cut', 'cutCount', 'borrowed', 'budgetTotal', 'leftAtStage', 'leftAtEnd',
   'offers', 'declines', 'boom', 'scandal', 'guestOffered', 'guestInvited', 'heavyTroubles',
   'canRetire', // T-151（D-042）
+  'trainSpins', 'trainRankUps', 'trainOutcomes', // T-153（D-041）
 ];
 // docs/api.md 9.5節の stats の項目（不変条件の5つと参考）
 const STATS_KEYS = [
@@ -35,6 +36,7 @@ const STATS_KEYS = [
   'cutYearRate', 'richYearRate', 'borrowYearRate', 'metRate', 'rivalWinRate', 'rankDist',
   'boomYearRate', 'scandalYearRate', 'guestYearRate', 'declineRate',
   'retireYearRate', 'retireRunRate', // 参考（T-151。D-042）
+  'trainRankUpRate', 'trainOutcomeDist', // 参考（T-153。D-041）
 ];
 
 // AI で進める。onStep(state, action) を apply の前に呼ぶ（true を返したら止める）。maxYear の結果まで、または終わりまで
@@ -212,6 +214,10 @@ test('yearRow の項目は docs/api.md 9.5節のとおりで、値は result の
     const seed = 2;
     const want = [];
     let leftAtStage = null;
+    // 育成スピン（T-153。D-041）：その年の trainSpun の数、ランク（config.singer.ranks の並びで上が先）が1つ以上上がった数、役ごとの数
+    const rankIdx = (r) => config.singer.ranks.findIndex((x) => x.rank === r);
+    const newTrain = () => ({ spins: 0, ups: 0, outcomes: Object.fromEntries(config.train.outcomes.map((o) => [o.key, 0])) });
+    let tr = newTrain();
     let state = U.create({ seed });
     for (let i = 0; i < 40000 && state.phase !== 'ending'; i += 1) {
       if (state.phase === 'result') {
@@ -232,19 +238,29 @@ test('yearRow の項目は docs/api.md 9.5節のとおりで、値は result の
           leftAtStage,
           cutCount: state.cutTimes,
           canRetire: v.result.canRetire, // T-151（D-042）：その年の result の canRetire
+          trainSpins: tr.spins,
+          trainRankUps: tr.ups,
+          trainOutcomes: tr.outcomes,
         });
         leftAtStage = null;
+        tr = newTrain();
         if (state.year >= config.sim.yearCap) break;
       }
       const res = U.apply(state, S.decide(state, policy));
       for (const e of res.events) if (e.type === 'eventOpened' && e.key === 'stage') leftAtStage = U.view(res.state).budget.left;
+      for (const e of res.events) {
+        if (e.type !== 'trainSpun') continue;
+        tr.spins += 1;
+        if (e.changes.some((c) => rankIdx(c.rankAfter) < rankIdx(c.rankBefore))) tr.ups += 1;
+        tr.outcomes[e.outcome] += 1;
+      }
       state = res.state;
     }
     const r = S.playRun({ seed, mode: 'normal', policy });
     assert.equal(r.yearRows.length, want.length);
     r.yearRows.forEach((row, i) => {
       assert.deepEqual(Object.keys(row).sort(), YEAR_ROW_KEYS.slice().sort());
-      for (const k of Object.keys(want[i])) assert.deepEqual(row[k], want[i][k], `${policy} ${i + 1}年目の ${k}`);
+      for (const k of Object.keys(want[i])) assert.deepEqual(k === 'trainOutcomes' ? plain(row[k]) : row[k], want[i][k], `${policy} ${i + 1}年目の ${k}`);
       assert.equal(row.cut, row.cutCount > 0);
       assert.ok(row.seconds > 0);
     });

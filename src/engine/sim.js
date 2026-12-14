@@ -311,6 +311,37 @@
     return findAction(acts, { type: 'proceed' });
   }
 
+  // 育成スピン（T-153。D-041・D-044 の (1)。docs/api.md 9.5節「育成スピンの決め方」）。view の数と config だけを見る（乱数を引かない）。
+  // 候補：出場が決まった歌手がいれば（秋）その中から、いなければ（春・夏）顔ぶれの全員から。どの季節かは view の cast で読む
+  // （秋の育成スピンは打診のあとなので出場者がいる。季節のキーを決め打ちしない）。同じ点・同じ人気なら view の singers の並び（人気の高い順）で前の歌手。
+  //   balanced：打診の点（届く世代の埋まり具合 × 歌手の重み config.sim.balanced.offerWeights。埋まり具合はそのときの出場者で数え、
+  //             秋はその歌手自身も出場者に数える）がいちばん高い歌手。予備費と断られる目安（refuseLimit）の絞り込みは使わない
+  //   popular：人気が上限（config.singer.statRange.popularity の上）に届いていない歌手のうち、人気がいちばん高い歌手
+  // 候補がいなければ actions の先頭（人気がいちばん高い歌手）
+  function decideTrain(v, acts, policy) {
+    const byAct = (s) => findAction(acts, { type: 'spinTrain', singerId: s.id });
+    const anyCast = v.singers.some((s) => s.cast);
+    let cands = v.singers.filter((s) => (!anyCast || s.cast) && byAct(s));
+    if (policy !== 'balanced') {
+      const top = Dopa.config.singer.statRange.popularity[1];
+      cands = cands.filter((s) => s.popularity < top);
+      if (!cands.length) return acts[0];
+      return byAct(sortBy(cands, (a, b) => b.popularity - a.popularity)[0]);
+    }
+    if (!cands.length) return acts[0];
+    const w = simCfg().balanced.offerWeights;
+    const gens = v.generations.length;
+    const cover = new Array(gens).fill(0);
+    for (const s of v.singers) if (s.cast) for (let g = 0; g < gens; g += 1) cover[g] += s.reach[g];
+    const scoreOf = (s) => {
+      let fill = 0;
+      for (let g = 0; g < gens; g += 1) fill += s.reach[g] / (1 + cover[g]);
+      return fill * weightOf(s, w);
+    };
+    const scored = cands.map((s) => ({ s, score: scoreOf(s) }));
+    return byAct(sortBy(scored, (a, b) => b.score - a.score)[0].s);
+  }
+
   function decideResult(acts) {
     // 勇退はしない（I4 は続投できる割合を測るため。docs/api.md 9.5節）
     return findAction(acts, { type: 'nextYear' }) || findAction(acts, { type: 'toEnding' }) || acts.find((a) => a.type !== 'retire') || acts[0];
@@ -337,6 +368,7 @@
     else if (phase === 'announce') a = decideAnnounce(v, acts, policy);
     else if (phase === 'trouble') a = decideTrouble(v, acts, policy);
     else if (phase === 'order') a = decideOrder(v, acts, policy);
+    else if (phase === 'train') a = decideTrain(v, acts, policy);
     // 見つからないとき（ないはず）は、いちばん先へ進む操作
     return a || acts[0];
   };
@@ -372,7 +404,18 @@
       heavyTroubles: h.heavy || 0,
       // T-151（D-042）：その年の result の canRetire（2つの AI は勇退しないので、選べた年も nextYear で続ける）
       canRetire: !!j.canRetire,
+      // T-153（D-041）：その年の育成スピンの回数、そのうちランクが1つ以上上がった回数（人気と話題性の両方が上がっても1回）、役ごとの出た回数
+      trainSpins: track.trainSpins,
+      trainRankUps: track.trainRankUps,
+      trainOutcomes: Object.assign({}, track.trainOutcomes),
     };
+  }
+
+  // 年ごとに数え直すもの（yearRow の材料のうち、イベントから数えるもの）
+  function newTrack() {
+    const outcomes = {};
+    for (const o of Dopa.config.train.outcomes) outcomes[o.key] = 0;
+    return { leftAtStage: null, guestInvited: false, trainSpins: 0, trainRankUps: 0, trainOutcomes: outcomes };
   }
 
   sim.playRun = function (options) {
@@ -383,7 +426,7 @@
     let state = E.create({ seed: options.seed, mode });
     const yearRows = [];
     let ended = null;
-    let track = { leftAtStage: null, guestInvited: false };
+    let track = newTrack();
     let steps = 0;
     while (!ended) {
       if (state.phase === 'ending') {
@@ -392,7 +435,7 @@
       }
       if (state.phase === 'result') {
         yearRows.push(yearRow(state, track));
-        track = { leftAtStage: null, guestInvited: false };
+        track = newTrack();
         steps = 0;
         const fired = state.judged && state.judged.verdict === 'fired';
         if (!fired && state.year >= c.yearCap) {
@@ -414,6 +457,11 @@
       for (const ev of res.events) {
         if (ev.type === 'eventOpened' && ev.key === 'stage') track.leftAtStage = Dopa.money.left(res.state.money);
         else if (ev.type === 'guestDecided' && ev.invited) track.guestInvited = true;
+        else if (ev.type === 'trainSpun') {
+          track.trainSpins += 1;
+          if (ev.changes.some((x) => Dopa.train.rankedUp(x))) track.trainRankUps += 1;
+          track.trainOutcomes[ev.outcome] = (track.trainOutcomes[ev.outcome] || 0) + 1;
+        }
         else if (ev.type === 'rejected') ended = 'cap';
       }
       state = res.state;
@@ -447,6 +495,10 @@
     // 勇退を選べる年（yearRow.canRetire）の数と、それが1回でもあったプレイの数（T-151。D-042）
     let retireYears = 0;
     let retireRuns = 0;
+    // 育成スピン（T-153。D-041）：回数・ランクが上がった回数・役ごとの回数
+    const trainKeys = Dopa.config.train.outcomes.map((o) => o.key);
+    const tr = { spins: 0, rankUps: 0, outcomes: {} };
+    for (const k of trainKeys) tr.outcomes[k] = 0;
     let yearsSum = 0;
     for (const r of rows) {
       yearsSum += r.years;
@@ -455,6 +507,9 @@
       if (r.yearRows.some((y) => y.canRetire)) retireRuns += 1;
       for (const y of r.yearRows) {
         if (y.canRetire) retireYears += 1;
+        tr.spins += y.trainSpins || 0;
+        tr.rankUps += y.trainRankUps || 0;
+        if (y.trainOutcomes) for (const k of trainKeys) tr.outcomes[k] += y.trainOutcomes[k] || 0;
         t.years += 1;
         if (y.dropout) t.dropout += 1;
         if (y.decidedAtLast) t.decided += 1;
@@ -530,6 +585,10 @@
       // 2つの AI は勇退しないので、retireRunRate は「最初に選べた年に勇退する人なら、勇退で終わる割合」と読む。不変条件にしない
       retireYearRate: per(retireYears, t.years),
       retireRunRate: per(retireRuns, n),
+      // 参考（T-153。D-041）：育成スピンでランクが上がった割合（Σ trainRankUps ÷ Σ trainSpins。目安 30〜50%＝D-044 の (4)）と、
+      // 役の出た割合（役ごとの Σ trainOutcomes ÷ Σ trainSpins）。スピンが1つもなければ 0。不変条件にしない
+      trainRankUpRate: per(tr.rankUps, tr.spins),
+      trainOutcomeDist: trainKeys.reduce((o, k) => Object.assign(o, { [k]: per(tr.outcomes[k], tr.spins) }), {}),
     };
   };
 

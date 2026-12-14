@@ -362,8 +362,11 @@
   const events = [
     { key: 'budget', label: '予算会議' },
     { key: 'plan', label: '企画会議' },
+    { key: 'trainSpring', label: '春の育成スピン' }, // T-153（D-041）：春・夏・秋の育成スピンは、どれも phase train を開く（docs/api.md 3節の注）
     { key: 'sponsor', label: 'スポンサー営業' },
+    { key: 'trainSummer', label: '夏の育成スピン' },
     { key: 'offer', label: '歌手の打診' },
+    { key: 'trainAutumn', label: '秋の育成スピン' },
     { key: 'stage', label: '演出の発注' },
     { key: 'announce', label: '出場歌手の発表' },
     { key: 'order', label: '曲順の発表' },
@@ -446,8 +449,11 @@
     eventDates: {
       budget: { month: 4, day: 3 }, // 4月上旬
       plan: { month: 5, day: 12 }, // 5月
+      trainSpring: { month: 5, day: 26 }, // 5月下旬（企画書2節。仮＝D-044 の (7) の暫定。T-153）
       sponsor: { month: 6, day: 2 }, // 6月
+      trainSummer: { month: 8, day: 20 }, // 8月（企画書2節。仮＝D-044 の (7) の暫定。T-153）
       offer: { month: 9, day: 5 }, // 9月
+      trainAutumn: { month: 10, day: 5 }, // 10月上旬（企画書2節。仮＝D-044 の (7) の暫定。T-153）
       stage: { month: 10, day: 18 }, // 10月
       announce: { month: 11, day: 20 }, // 11月下旬
       order: { month: 12, day: 24 }, // 12月下旬
@@ -711,6 +717,41 @@
     winners: { shu: '朱組の勝ち', gin: '銀組の勝ち', draw: '引き分け' }, // {winner} の言い方（組のキーと draw）
     closed: {
       stage: '演出の発注を終えた',
+    },
+  };
+
+  // =========================================================================
+  // 育成スピン（企画書2節「春・夏・秋に1回ずつ、注目する歌手を1組選んでスロットを回す」・5節「育成スピンの役」、D-041。T-153。
+  // docs/api.md 3節・3.1節・5節「育成スピンの決まり」）。src/engine/train.js が読む。
+  // seasons：季節（並びは日付の順）。event はその季節の予定のイベントのキー（events・calendar.eventDates）。3つとも phase train を開く。
+  // outcomes：役（企画書5節の「（仮）」の名前。並びは docs/api.md 3節の表）。prob は出る確率（合計 1。歌手によらない＝D-044 の (7) の暫定）。
+  //   popularity・buzz は上がる幅（両端を含む整数。どれも 0 以上＝下げない。miss は [0, 0]）。上げるのは人気と話題性（勢い）だけ。
+  //   数値はすべて仮（T-154 で決める。目安は docs/api.md 9.5節の trainRankUpRate 30〜50%＝D-044 の (4)）
+  // texts：画面と履歴の文のひな形。数値の名前（「人気」「勢い」）は ambient.fieldLabels を使う
+  // =========================================================================
+  const train = {
+    seasons: [
+      { key: 'spring', label: '春', event: 'trainSpring' },
+      { key: 'summer', label: '夏', event: 'trainSummer' },
+      { key: 'autumn', label: '秋', event: 'trainAutumn' },
+    ],
+    outcomes: [
+      { key: 'jackpot', label: '大当たり', prob: 0.1, popularity: [6, 10], buzz: [4, 8] },
+      { key: 'win', label: '当たり', prob: 0.25, popularity: [3, 6], buzz: [2, 4] },
+      { key: 'small', label: '小当たり', prob: 0.4, popularity: [1, 3], buzz: [1, 2] },
+      { key: 'miss', label: 'はずれ', prob: 0.25, popularity: [0, 0], buzz: [0, 0] },
+    ],
+    texts: {
+      pLabel: '{pct}%', // view の train.odds[].pLabel（{pct} は確率の百分率（整数）。打診の offer.texts.pLabel と同じ形）
+      gainRange: '{field} +{min}〜{max}', // view の train.odds[].gain の1つの数値（幅があるとき）
+      gainOne: '{field} +{min}', // 幅が1つの数のとき
+      gainSeparator: '・', // 人気と勢いの文をつなぐ
+      gainNone: '変わらない', // どの数値も上がらない役（はずれ）
+      blocker: 'スロットを回していない', // view の train.blockers（回す前）
+      // 履歴と eventClosed.summary（{season} 季節のラベル、{name} 歌手の名前、{outcome} 役のラベル、{changes} 動いた数値の文）
+      closed: '{season}の育成スピン：{name}は{outcome}（{changes}）',
+      closedNone: '{season}の育成スピン：{name}は{outcome}（変わらず）', // どの数値も動かなかったとき（はずれ、上限で止まった）
+      change: '{field} {before}→{after}', // {changes} の1つ（動いた数値だけ。gainSeparator でつなぐ）
     },
   };
 
@@ -1181,6 +1222,7 @@
     budgetSpin: 1.0, // 予算会議のスロット（見本：リール2本、700ms ＋ 280ms）
     offerSpin: 0.7, // 打診の返事のスロット（見本：700ms）
     searchSpin: 0.8, // 代わりのスポンサー探しのスロット（見本：800ms）
+    trainSpin: 1.0, // 育成スピンのスロット（T-153。D-041。見本に育成スピンがないので予算会議の budgetSpin と同じ。仮）
     showOpen: 1.8, // 本番の始まり（見本：最初の1組までの 1800ms）
     perform: 4.2, // 本番の1組（見本：4200ms）
     result: 5, // 結果と続投の判定から次へ（見本に秒数がないので T-004 の仮の値のまま）
@@ -1253,6 +1295,7 @@
     stage,
     news,
     guest,
+    train,
     feedTexts,
     yearView,
     trouble,

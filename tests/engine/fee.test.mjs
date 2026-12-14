@@ -287,9 +287,13 @@ test('通しで：相場は年の始めの（人気・話題性・格・個人�
   assert.ok(out.up + out.down > 0, `話題性と格が同じで人気が動いた歌手がいる（${JSON.stringify(out)}）`);
 });
 
-test('2 年の途中（勢い・人気の上下、週刊誌の報道、発表の話題性）では、人気・話題性が動いても相場は動かない（3 シード × 2年）', () => {
+// T-153（D-041）から、actions の先頭には育成スピン（spinTrain。人気がいちばん高い歌手）も入る。育成スピンで人気・話題性が上がっても
+// 相場は動かない（D-043。docs/api.md 4節・5節「育成スピンの決まり」）ことも、ここで見る（trainSteps・trainMoved）
+test('2 年の途中（勢い・人気の上下、週刊誌の報道、発表の話題性、育成スピン）では、人気・話題性が動いても相場は動かない（3 シード × 2年）', () => {
   let movedStats = 0;
   let steps = 0;
+  let trainSteps = 0;
+  let trainMoved = 0;
   for (const seed of [11, 12, 13]) {
     playYears(U, seed, 2, {
       onInYear: (before, after) => {
@@ -301,11 +305,17 @@ test('2 年の途中（勢い・人気の上下、週刊誌の報道、発表の
           assert.equal(s.fee, x.fee, `${s.id}：${before.phase} で相場 ${x.fee}→${s.fee}`);
           assert.equal(s.feeJitter, x.feeJitter);
         }
+        if (before.phase === 'train' && !before.train.spun && after.train && after.train.spun) {
+          trainSteps += 1;
+          if (after.train.changes.some((c) => c.after !== c.before)) trainMoved += 1;
+        }
         steps += 1;
       },
     });
   }
   assert.ok(steps > 0);
+  assert.equal(trainSteps, 3 * 3 * 2, '育成スピンを回した（3 シード × 2年 × 春・夏・秋）');
+  assert.ok(trainMoved > 0, '育成スピンで人気・話題性が上がった歌手がいる（それでも相場は動かない）');
   assert.ok(movedStats > 0, '年の途中で人気・話題性が動いた歌手がいる（見ていることが空でない）');
 });
 
@@ -327,7 +337,7 @@ test('2 打診の額は、年の途中で人気が上がっても、その年の
 });
 
 // ---------------------------------------------------------------------------
-// 3：生まれのときは変えない（create の state は T-151 と同じ。個人差のキーを除く）。乱数の順（PO の判断：前と同じ数を引いて捨てる）
+// 3：生まれのときは変えない（create の state は T-151 と同じ。個人差のキーを除く）。乱数の順（dev-engine の案：前と同じ数を引いて捨てる）
 // ---------------------------------------------------------------------------
 
 // T-151（00fe99f）の create の state（JSON。歌手の feeJitter を除く）の sha256 の頭16桁と、state.rng。
@@ -348,6 +358,11 @@ test('3 create の state は T-151 と同じ（歌手の個人差のキー feeJi
     const s = plain(U.create({ seed: Number(seed) }));
     checkFees(Dopa, s, `シード ${seed}`);
     assert.equal(s.rng, want.rng, `シード ${seed}：create のあとの乱数`);
+    // T-153（D-041）で足したキー（state.train と counts.spins.train。docs/api.md 3.2節・5節「create は変えない」の「足したキーを除いて同じ」）を除く
+    assert.equal(s.train, null);
+    assert.equal(s.counts.spins.train, 0);
+    delete s.train;
+    delete s.counts.spins.train;
     for (const x of s.singers) {
       assert.deepEqual(Object.keys(x), ['id', 'name', 'genre', 'appearances', 'popularity', 'skill', 'buzz', 'stability', 'fee', 'feeJitter', 'reach']);
       delete x.feeJitter;
@@ -364,14 +379,24 @@ test('3 個人差は view に出さない（view の singer は T-151 と同じ�
 });
 
 // T-151（00fe99f）で、1年目の結果（actions の先頭で回す）から nextYear したあとの state.rng と、歌手（fee・feeJitter を除く）の sha256 の頭16桁。
-// 年をまたぐときのギャラの float は「引いて使わない」（PO の判断）ので、乱数と歌手のほかの数値は T-151 と同じで、変わるのは相場だけ
+// 年をまたぐときのギャラの float は「引いて使わない」（dev-engine の案）ので、乱数と歌手のほかの数値は T-151 と同じで、変わるのは相場だけ
 const NEXTYEAR_AT_00FE99F = {
   7: { rng: 3101898754, hash: '1374d569b7c78339' },
   8: { rng: 2534004282, hash: '58dfb0856154ef44' },
   9: { rng: 2342180692, hash: '7fb2db7d596f52b5' },
 };
 
+// T-153（D-041）で育成スピンが入り、1年目の結果までの乱数の順と歌手の数値が変わった（docs/api.md 4.2節）。この固定の値は育成スピンのない
+// 暦で測った値なので、育成スピンを予定のイベントから外したエンジン（T-152 の暦）で1年目を回す。nextYear の乱数の順（T-152）は変えないので、
+// 見ていること（年をまたぐときに T-151 と同じ数を引く）は同じ
+const NO_TRAIN = engineWith((c) => {
+  const keys = c.train.seasons.map((x) => x.event);
+  c.events = c.events.filter((e) => !keys.includes(e.key));
+  for (const k of keys) delete c.calendar.eventDates[k];
+});
+
 test('乱数の順：年をまたぐときも T-151 と同じ数を引く（ギャラの float を引いて使わない）。1年目の結果からの nextYear の乱数と、歌手の相場のほかは T-151 と同じ', () => {
+  const U = NO_TRAIN.uta;
   for (const [seed, want] of Object.entries(NEXTYEAR_AT_00FE99F)) {
     let s = U.create({ seed: Number(seed) });
     while (s.phase !== 'result') s = U.apply(s, U.actions(s)[0]).state;

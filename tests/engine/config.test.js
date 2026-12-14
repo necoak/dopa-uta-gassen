@@ -52,10 +52,15 @@ const NAMES = {
     ['y10', 'J-POP 2010年代'], ['y20', 'J-POP 2020年代'], ['now', 'J-POP 今年'],
   ],
   periods: [['month', '月ごとに進む'], ['week', '週ごとに進む'], ['day', '日ごとに進む']],
+  // T-153（D-041）から11個（育成スピンの3つ。どれも phase train を開く。docs/api.md 3節の注）
   events: [
-    ['budget', '予算会議'], ['plan', '企画会議'], ['sponsor', 'スポンサー営業'], ['offer', '歌手の打診'],
+    ['budget', '予算会議'], ['plan', '企画会議'], ['trainSpring', '春の育成スピン'], ['sponsor', 'スポンサー営業'],
+    ['trainSummer', '夏の育成スピン'], ['offer', '歌手の打診'], ['trainAutumn', '秋の育成スピン'],
     ['stage', '演出の発注'], ['announce', '出場歌手の発表'], ['order', '曲順の発表'], ['show', '大晦日 本番'],
   ],
+  // 育成スピン（T-153。D-041。docs/api.md 3節の表）
+  'train.seasons': [['spring', '春'], ['summer', '夏'], ['autumn', '秋']],
+  'train.outcomes': [['jackpot', '大当たり'], ['win', '当たり'], ['small', '小当たり'], ['miss', 'はずれ']],
   randomEvents: [['news', 'スポンサーのニュース'], ['guest', '急な話'], ['trouble', 'トラブル']],
   newsKinds: [['boom', '好調'], ['scandal', '不祥事']],
   momentumKinds: [['hit', '新曲のヒット'], ['drama', 'ドラマの主題歌'], ['slump', 'ツアーの不調'], ['duet', '共演で話題']],
@@ -124,6 +129,31 @@ test('ドパ歌：確率を置いたところは、どれも 0〜1 で合計1', 
   }
 });
 
+// 育成スピン（T-153。D-041。docs/api.md 3.1節の train）：役の確率は 0〜1 で合計1、上がる幅は 0 以上の整数で下 ≤ 上（下げない）、
+// はずれは [0, 0]。季節の予定のイベントは events にあり、日付の順。秒数は正
+test('ドパ歌：育成スピンの役の確率は合計1、上がる幅は 0 以上（はずれは変わらない）。季節は events の育成スピンと1つずつ', () => {
+  const t = config.train;
+  const sum = t.outcomes.reduce((a, o) => a + o.prob, 0);
+  assert.ok(Math.abs(sum - 1) < 1e-9, `合計 ${sum}`);
+  for (const o of t.outcomes) {
+    assert.ok(o.prob >= 0 && o.prob <= 1, `${o.key} の prob`);
+    for (const f of ['popularity', 'buzz']) {
+      const [lo, hi] = o[f];
+      assert.ok(Number.isInteger(lo) && Number.isInteger(hi) && lo >= 0 && lo <= hi, `${o.key}.${f} [${lo}, ${hi}]`);
+    }
+  }
+  const miss = t.outcomes.find((o) => o.key === 'miss');
+  assert.deepEqual([miss.popularity, miss.buzz], [[0, 0], [0, 0]]);
+  const keys = config.events.map((e) => e.key);
+  const idx = t.seasons.map((s) => keys.indexOf(s.event));
+  assert.deepEqual(t.seasons.map((s) => s.event), ['trainSpring', 'trainSummer', 'trainAutumn']);
+  for (let i = 0; i < idx.length; i += 1) {
+    assert.ok(idx[i] >= 0, `${t.seasons[i].event} が events にある`);
+    if (i) assert.ok(idx[i] > idx[i - 1]);
+  }
+  assert.ok(config.timing.trainSpin > 0);
+});
+
 test('ドパ歌：ギャラの提示の倍率は、安く < 相場どおり（1）< 上乗せ', () => {
   const rate = Object.fromEntries(config.offer.fees.map((f) => [f.key, f.rate]));
   assert.ok(rate.low > 0 && rate.low < 1, `low ${rate.low}`);
@@ -176,8 +206,9 @@ test('ドパ歌：暦は4月〜12月で、月の長さは暦どおり（12月31�
   assert.equal(dayIndex({ month: 12, day: 31 }), 274);
 });
 
-test('ドパ歌：予定のイベントの日は events と同じ8つで、同じ並び、日付の昇順', () => {
-  const keys = ['budget', 'plan', 'sponsor', 'offer', 'stage', 'announce', 'order', 'show'];
+// T-153（D-041）：8つ → 11（春・夏・秋の育成スピン）
+test('ドパ歌：予定のイベントの日は events と同じ11で、同じ並び、日付の昇順', () => {
+  const keys = ['budget', 'plan', 'trainSpring', 'sponsor', 'trainSummer', 'offer', 'trainAutumn', 'stage', 'announce', 'order', 'show'];
   assert.deepEqual(Object.keys(config.calendar.eventDates), keys);
   const days = keys.map((k) => dayIndex(config.calendar.eventDates[k]));
   for (let i = 1; i < days.length; i += 1) assert.ok(days[i] > days[i - 1], `${keys[i]} が ${keys[i - 1]} より前か同じ日`);
@@ -207,7 +238,8 @@ test('ドパ歌：12月25日〜31日に、1日1つずつ日ごとの文がある
 // ---------------------------------------------------------------------------
 
 test('ドパ歌：秒数は docs/api.md 9.5節「秒数の数え方」のキーで、どれも正の数', () => {
-  const keys = ['month', 'week', 'day', 'eventFlash', 'budgetSpin', 'offerSpin', 'searchSpin', 'showOpen', 'perform', 'result'];
+  // trainSpin は T-153（D-041）から（育成スピンのスロット）
+  const keys = ['month', 'week', 'day', 'eventFlash', 'budgetSpin', 'offerSpin', 'searchSpin', 'trainSpin', 'showOpen', 'perform', 'result'];
   assert.deepEqual(Object.keys(config.timing), keys);
   for (const k of keys) assert.ok(Number.isFinite(config.timing[k]) && config.timing[k] > 0, `${k}=${config.timing[k]}`);
 });

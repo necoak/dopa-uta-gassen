@@ -52,7 +52,8 @@ test('暦：日付の見せ方は「7月20日」、週は「11月 第4週」の�
 
 test('暦：予定のイベントの日は config の並び（日付の順）で、どれも 4月1日〜12月31日の中', () => {
   const days = C.eventDays();
-  assert.deepEqual(plain(days.map((e) => e.key)), ['budget', 'plan', 'sponsor', 'offer', 'stage', 'announce', 'order', 'show']);
+  // T-153（D-041）から11個：春・夏・秋の育成スピン（trainSpring・trainSummer・trainAutumn）が日付の順に入る（docs/api.md 3節・4.2節）
+  assert.deepEqual(plain(days.map((e) => e.key)), ['budget', 'plan', 'trainSpring', 'sponsor', 'trainSummer', 'offer', 'trainAutumn', 'stage', 'announce', 'order', 'show']);
   for (let i = 0; i < days.length; i += 1) {
     assert.ok(days[i].day >= 0 && days[i].day <= LAST, days[i].key);
     if (i) assert.ok(days[i].day > days[i - 1].day, `${days[i].key} が前より後`);

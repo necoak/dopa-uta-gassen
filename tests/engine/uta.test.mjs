@@ -16,7 +16,11 @@ const config = structuredClone(Dopa.config);
 const plain = (v) => JSON.parse(JSON.stringify(v));
 
 const LAST = 274; // docs/api.md 3節「暦」
-const EVENT_ORDER = ['budget', 'plan', 'sponsor', 'offer', 'stage', 'announce', 'order', 'show']; // docs/api.md 3節・4.2節
+// docs/api.md 3節・4.2節。T-153（D-041）から11個（8つ → 11。春・夏・秋の育成スピン trainSpring・trainSummer・trainAutumn）
+const EVENT_ORDER = ['budget', 'plan', 'trainSpring', 'sponsor', 'trainSummer', 'offer', 'trainAutumn', 'stage', 'announce', 'order', 'show'];
+// 予定のイベントが開く phase（eventOpened.key）。育成スピンの3つはどれも train（docs/api.md 3節の注「予定のイベントのキーと phase の名前」）
+const TRAIN_KEYS = ['trainSpring', 'trainSummer', 'trainAutumn'];
+const EVENT_PHASES = EVENT_ORDER.map((k) => (TRAIN_KEYS.includes(k) ? 'train' : k));
 const RANDOM_KEYS = ['news', 'guest', 'trouble']; // docs/api.md 3節「勝手に起きるイベント」
 // T-106 から、素通り（先頭の操作）の年にも、勝手に起きるもの（急な話）とケチ進行（打診を閉じて残りが0を割ったとき）の画面が開く。
 // 予定のイベントの決まりを見るテストは、予定のイベント（random が false で、key が cut でないもの）だけを取り出して見る
@@ -97,21 +101,22 @@ test('create：顔ぶれは T-102 の関数（Dopa.singers）でシードから�
 // 完了条件2・3・9：advance、予定のイベントの順と日付、本番、次の年
 // ---------------------------------------------------------------------------
 
-test('1年：素通りだけで進めると、8つの予定のイベントがこの順で、config の日に開き、12月31日に show（showStarted）', () => {
+// T-153（D-041）：8つ → 11。eventOpened.key は phase の名前（育成スピンは train）、日は予定のイベントのキーの日
+test('1年：素通りだけで進めると、11の予定のイベントがこの順で、config の日に開き、12月31日に show（showStarted）', () => {
   for (const seed of [1, 2, 3, 77, 'x']) {
     const { all } = playYear(seed);
     const opened = [];
     const others = [];
     for (const step of all) for (const e of step.events) if (isScheduled(e)) opened.push(e);
     else if (e.type === 'eventOpened') others.push(e);
-    assert.deepEqual(opened.map((e) => e.key), EVENT_ORDER, `seed ${seed}`);
+    assert.deepEqual(plain(opened.map((e) => e.key)), EVENT_PHASES, `seed ${seed}`);
     // 予定のほかに開くのは、勝手に起きるもの（random true）と、ケチ進行（random false、detail { need }）だけ
     for (const e of others) {
       if (e.key === 'cut') assert.ok(e.random === false && e.detail.need > 0, JSON.stringify(e));
       else assert.ok(e.random === true && RANDOM_KEYS.includes(e.key), JSON.stringify(e));
     }
-    for (const e of opened) {
-      assert.equal(e.day, dateOfKey(e.key), `${e.key} の日`);
+    for (const [i, e] of opened.entries()) {
+      assert.equal(e.day, dateOfKey(EVENT_ORDER[i]), `${EVENT_ORDER[i]} の日`);
       assert.equal(e.random, false);
       assert.equal(e.detail, null);
     }
@@ -150,6 +155,8 @@ test('1年：イベントが開いたら、その phase に入って止まる（
       // T-108：曲順の発表は決めて先へと、a < b の位置の入れ替え（n(n−1)/2 通り）。本番は perform だけ（全員のあとに proceed）
       order: ['proceed', ...Array(open.key === 'order' ? (step.after.order.length * (step.after.order.length - 1)) / 2 : 0).fill('swap')],
       show: ['perform'],
+      // T-153（D-041）：育成スピンは顔ぶれの全員の spinTrain（docs/api.md 5節）
+      train: Array(step.after.singers.length).fill('spinTrain'),
     }[open.key];
     if (open.key === 'cut') {
       assert.ok(acts.length >= 1 && acts.every((t) => t === 'cut'), acts.join(','));
@@ -210,7 +217,8 @@ test('1年：仮の素通りは proceed で閉じ（eventClosed → fed）、yea
 // 27 から順に、3年目の本番まで続投する最初のシードを使う（見ていること＝毎年同じ順で開くことは同じ。3年分そろわないシードは数えない）
 // T-152（D-043）でギャラの相場の決め方が変わり（2年目の打診の額が変わる）、27〜79 に3年目まで続投するシードがなくなった
 // （T-151 では 28・58。T-152 では最初が 100）。探す上限を 80 → 400 に広げた（足場だけ。見ていることは同じ）
-test('何年も：毎年、8つの予定のイベントが同じ順で開く（3年）', () => {
+// T-153（D-041）：8つ → 11（育成スピンの3つは phase train で開く）
+test('何年も：毎年、11の予定のイベントが同じ順で開く（3年）', () => {
   let perYear = null;
   for (let seed = 27; seed < 400 && !perYear; seed += 1) {
     const got = {};
@@ -223,7 +231,7 @@ test('何年も：毎年、8つの予定のイベントが同じ順で開く（3
     if (got[3] && got[3].includes('show')) perYear = got;
   }
   assert.ok(perYear, '3年目の本番まで続投するシードがない');
-  for (const y of [1, 2, 3]) assert.deepEqual(perYear[y], EVENT_ORDER, `${y}年目`);
+  for (const y of [1, 2, 3]) assert.deepEqual(perYear[y], EVENT_PHASES, `${y}年目`);
 });
 
 // T-113（調整1。H-019 の (4)）で値を動かし（乱数の使われ方が変わり）、シード 13 は1年目の月ごとの期間に急な話が来て止まる
@@ -386,8 +394,12 @@ test('履歴：view の feed は新しい順、月の見出しはそのかたま
   }
 });
 
-test('履歴：勢い・人気の上下は momentum のイベントで歌手の数値を動かし、範囲を守る。それ以外では歌手の数値は動かない', () => {
-  for (const seed of [2, 6, 10]) {
+// T-153（D-041）：育成スピン（trainSpun）も歌手の数値を動かす（momentum は出さない）。育成スピンを閉じた行（種類 singer）は momentum のない歌手の行
+// T-153 で1年目の乱数の順が変わり、シード 2・6・10 は出場歌手の発表のあとに週刊誌の報道（軽いトラブル。話題性が動くが momentum を出さない
+// ＝docs/api.md 4.3節。このテストは発表のときに出場者の話題性を写し直すので、発表より前の報道は見ない）が起きる年になった。
+// 発表のあとに報道で話題性が動かないシード 1・3・5 に替えた（足場だけ。見ていることは同じ）
+test('履歴：勢い・人気の上下は momentum のイベントで、育成スピンは trainSpun のイベントで歌手の数値を動かし、範囲を守る。それ以外では歌手の数値は動かない', () => {
+  for (const seed of [1, 3, 5]) {
     const start = U.create({ seed });
     const values = Object.fromEntries(start.singers.map((s) => [s.id, plain(s)]));
     let momentumCount = 0;
@@ -410,6 +422,13 @@ test('履歴：勢い・人気の上下は momentum のイベントで歌手の�
             if (it.kind === 'singer') singerLines.push(it);
             if (it.kind === 'world') worldCount += 1;
           }
+          if (e.type === 'trainSpun') {
+            for (const c of e.changes) {
+              assert.equal(values[e.singerId][c.field], c.before);
+              values[e.singerId][c.field] = c.after;
+            }
+            continue;
+          }
           if (e.type !== 'momentum') continue;
           momentumCount += 1;
           assert.ok(config.momentumKinds.some((k) => k.key === e.kind && k.field === e.field));
@@ -422,7 +441,8 @@ test('履歴：勢い・人気の上下は momentum のイベントで歌手の�
         if (r.events.some((e) => e.type === 'slotsOpened')) {
           for (const c of r.state.cast) values[c.id].buzz = r.state.singers.find((x) => x.id === c.id).buzz;
         }
-        assert.equal(singerLines.length, r.events.filter((e) => e.type === 'momentum').length, '歌手の行1つに momentum 1つ');
+        const trainClosed = r.events.filter((e) => e.type === 'eventClosed' && e.key === 'train').length;
+        assert.equal(singerLines.length, r.events.filter((e) => e.type === 'momentum').length + trainClosed, '歌手の行1つに momentum 1つ（育成スピンを閉じた行を除く）');
       },
     });
     // 1年のうち（結果まで）を見る。nextYear の年をまたぐ育ち（T-110）は result.test・growth.test で見る
@@ -431,11 +451,14 @@ test('履歴：勢い・人気の上下は momentum のイベントで歌手の�
   }
 });
 
+// T-153（D-041）から育成スピンの3日も予定のイベントの日。育成スピンを閉じた行は種類 singer でその日に入る（docs/api.md 6節）ので、
+// 抽選で流れる行（advance の fed）だけを見る
 test('履歴：予定のイベントの日には、勢い・人気の上下と世の中の動きは流れない', () => {
   for (const seed of [1, 2, 3, 4, 5]) {
     const { all } = playYear(seed);
     const eventDays = new Set(EVENT_ORDER.map(dateOfKey));
     for (const step of all) {
+      if (step.action.type !== 'advance') continue;
       for (const e of step.events) {
         if (e.type !== 'fed') continue;
         for (const it of e.items) if (it.kind === 'singer' || it.kind === 'world') assert.ok(!eventDays.has(it.day), `${it.day}`);
@@ -451,7 +474,7 @@ test('履歴：予定のイベントの日には、勢い・人気の上下と�
 test('view：共通の項目（date・period・daysLeft・months・next・hot・feed・budget）と、その phase でない項目は null', () => {
   const { all } = playYear(17);
   const nulls = ['ending']; // 1年目は終わりにならない（T-109）
-  const own = ['plan', 'sponsor', 'stage', 'offer', 'announce', 'news', 'guest', 'cut', 'trouble', 'order', 'show', 'result']; // T-104〜T-109：その phase のときだけ入る
+  const own = ['plan', 'train', 'sponsor', 'stage', 'offer', 'announce', 'news', 'guest', 'cut', 'trouble', 'order', 'show', 'result']; // T-104〜T-109・T-153：その phase のときだけ入る
   for (const step of all) {
     const s = step.after;
     const v = U.view(s);
@@ -469,7 +492,9 @@ test('view：共通の項目（date・period・daysLeft・months・next・hot・
     // next：次の予定のイベント（開いているもの・閉じたものは入れない）
     if (s.phase === 'result') assert.equal(v.next, null);
     else {
-      const want = C.eventDays().find((e) => !s.done.includes(e.key) && e.key !== s.phase && e.day >= s.day);
+      // 開いているものは予定のイベントのキーで除く（育成スピンは state.event.scheduled。T-153）
+      const openKey = s.event ? s.event.scheduled || s.event.key : null;
+      const want = C.eventDays().find((e) => !s.done.includes(e.key) && e.key !== openKey && e.day >= s.day);
       if (want) assert.deepEqual(plain(v.next), { key: want.key, label: want.label, day: want.day, dateLabel: C.dateLabel(want.day), daysUntil: want.day - s.day });
       else assert.equal(v.next, null);
     }
@@ -528,6 +553,7 @@ test('I5 の数：歩みの回数（進み方ごと）・開いたイベント�
     let offerSpins = 0; // 打診の返事のスロット（T-105 から数える。docs/api.md 9.5節）
     let searchSpins = 0; // 代わりのスポンサー探しのスロット（T-106 から数える）
     let performs = 0; // 本番の1組（T-108 から数える）
+    let trainSpins = 0; // 育成スピンのスロット（T-153 から数える。D-041）
     for (const step of all) {
       if (step.before.year !== 1) continue;
       for (const e of step.events) {
@@ -538,12 +564,15 @@ test('I5 の数：歩みの回数（進み方ごと）・開いたイベント�
         if (e.type === 'offered') offerSpins += 1;
         if (e.type === 'sponsorSearched') searchSpins += 1;
         if (e.type === 'performed') performs += 1;
+        if (e.type === 'trainSpun') trainSpins += 1;
       }
     }
     const c = atResult.counts;
     assert.deepEqual(plain(c.steps), want);
     assert.equal(c.opened, opened, '開いた数は、勝手に起きたものとケチ進行も入れる（T-106）');
-    assert.equal(scheduled, EVENT_ORDER.length, '予定のイベントは8つ');
+    assert.equal(scheduled, EVENT_ORDER.length, '予定のイベントは11（T-153。D-041）');
+    assert.equal(c.spins.train, trainSpins);
+    assert.equal(trainSpins, 3, '育成スピンは春・夏・秋の3回');
     assert.equal(c.spins.search, searchSpins);
     assert.equal(c.spins.budget, spins);
     assert.equal(c.spins.budget, 1);
@@ -553,7 +582,7 @@ test('I5 の数：歩みの回数（進み方ごと）・開いたイベント�
     assert.equal(c.performs, performs);
     assert.equal(performs, atResult.order.length, '本番の perform は出場者の数だけ');
     const t = config.timing;
-    const sec = want.month * t.month + want.week * t.week + want.day * t.day + opened * t.eventFlash + spins * t.budgetSpin + offerSpins * t.offerSpin + searchSpins * t.searchSpin + t.showOpen + performs * t.perform + t.result;
+    const sec = want.month * t.month + want.week * t.week + want.day * t.day + opened * t.eventFlash + spins * t.budgetSpin + offerSpins * t.offerSpin + searchSpins * t.searchSpin + trainSpins * t.trainSpin + t.showOpen + performs * t.perform + t.result;
     assert.ok(Math.abs(U.yearSeconds(atResult) - sec) < 1e-9, `${U.yearSeconds(atResult)} ${sec}`);
     assert.ok(U.yearSeconds(atResult) < 300, '素通りの年は5分より短い');
   }
