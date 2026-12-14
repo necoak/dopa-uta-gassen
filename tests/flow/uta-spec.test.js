@@ -211,7 +211,7 @@ function getNormalRuns() {
   return normalRuns;
 }
 
-// 長く続けた通しプレイ。1年目の目標を低くする（足場。企画書の数値ではない）。勇退は年の上限（12年）を超えてから選ぶ（それまでは選ばない）
+// 長く続けた通しプレイ。1年目の目標を低くする（足場。企画書の数値ではない）。勇退は年の上限（12年）を超えてから選ぶ（それまでは選ばない）。選べる年は D-042：在任4年以上で届いた年
 let longRuns = null;
 let longFail = null;
 function getLongRuns() {
@@ -219,7 +219,7 @@ function getLongRuns() {
   if (!longRuns) {
     const { Dopa: LD, E: LE } = D.load();
     // 平均視聴率が目標を下回らず、更迭されずに続く足場。T-113（調整1）で遊びが厳しくなり（1年目の目標 31、取りこぼしの強さ 1.4 など）、
-    // 目標 10・24回では勇退で終わるのが 8 回に減った（勇退は年の上限 12 を超えたあと、その年が最高視聴率のときだけ選べる）。
+    // 目標 10・24回では勇退で終わるのが 8 回に減った（当時の勇退は、年の上限 12 を超えたあと、その年が最高視聴率のときだけ選べた。D-042 で、在任4年以上で届いた年なら選べる）。
     // 下限（勇退を選べた年・勇退で終わった回 10 以上）は下げず、足場の目標をもっと低く（10 → 5）、回数を増やして（24 → 40）届かせる
     LD.config.producer.targetStart = 5;
     try {
@@ -1094,11 +1094,13 @@ test('6節 目標：目標視聴率は前の年の結果に応じて少しずつ
   assert.ok(rises >= 30, `上がった年 ${rises}`);
 });
 
-test('D-016・6節 勇退：在任が長く、最高視聴率を出した年だけ選べる。勇退でもゲームが終わる（終わりの結果カード → finish）', () => {
+test('D-016・D-042・6節 勇退：在任4年以上で、その年に目標に届いた年（更迭でない。最高視聴率でなくてよい）だけ選べる。勇退でもゲームが終わる（終わりの結果カード → finish）', () => {
+  // 6節（D-042。efc6e4d）：「在任4年以上で、その年に目標に届いていれば勇退を選べる（在任中の最高視聴率でなくてよい）」。数は企画書から写した
+  const RETIRE_MIN_YEARS = 4;
   const runs = getLongRuns();
   let offered = 0;
   let retired = 0;
-  let mustOffer = 0;
+  let notBest = 0; // 選べた年のうち、その年が前の年までの在任中の最高でなかった年（最高でなくても選べる）
   for (const run of runs) {
     const avgs = [];
     for (const Y of run.years) {
@@ -1109,14 +1111,12 @@ test('D-016・6節 勇退：在任が長く、最高視聴率を出した年だ�
       assert.equal(canRetire, r.canRetire, 'view の canRetire と actions の retire が食い違う');
       if (canRetire) {
         offered += 1;
-        assert.ok(Y.year >= 2, '1年目から勇退を選べる（在任が長くない）');
+        assert.ok(Y.year >= RETIRE_MIN_YEARS, `在任${Y.year}年目に勇退を選べる（在任が4年に満たない）`);
         assert.ok(r.verdict !== 'fired', '更迭の年に勇退を選べる');
-        assert.ok(r.avgRating >= bestSoFar - 1e-9, `最高視聴率でない年に勇退を選べる（${r.avgRating} < ${bestSoFar}）`);
+        assert.ok(r.met, `目標に届かなかった年（平均 ${r.avgRating}、目標 ${r.target}）に勇退を選べる`);
         assert.ok(Y.resultActions.includes('nextYear'), '勇退を選べる年も続けられる');
+        if (r.avgRating < bestSoFar - 1e-9) notBest += 1;
       }
-      if (Y.year === 1) assert.ok(!canRetire);
-      // 10年以上続いた年で、その年が在任中の最高なら、勇退を選べる（在任が長く、最高視聴率を出した年）
-      if (Y.year >= 10 && r.verdict !== 'fired' && r.avgRating > bestSoFar + 1e-9) { mustOffer += 1; assert.ok(canRetire, `${Y.year}年続いて最高視聴率の年（${r.avgRating} > ${bestSoFar}）に勇退を選べない`); }
       avgs.push(r.avgRating);
     }
     if (run.endView.reason === 'retired') {
@@ -1131,7 +1131,24 @@ test('D-016・6節 勇退：在任が長く、最高視聴率を出した年だ�
     }
   }
   assert.ok(offered >= 10 && retired >= 10, `勇退を選べた年 ${offered}、勇退で終わった ${retired}`);
-  assert.ok(mustOffer >= 3, `10年以上続いて最高視聴率の年 ${mustOffer}`);
+  assert.ok(notBest >= 5, `在任中の最高でない年に勇退を選べた年 ${notBest}（最高でなくてよい）`);
+  // 両方向（選べた年は必ず条件を満たす／条件を満たした年は必ず選べる）を、足場の通しプレイと、目標に届かない年がある通しプレイの全部の年で見る。
+  // 選べない側（在任3年以下、更迭の年、届かなかった年）にも、それぞれ年があることを確かめる
+  const seen = { offered: 0, early: 0, fired: 0, missed: 0 };
+  for (const run of runs.concat(getEasyRuns(), getNormalRuns())) {
+    for (const Y of run.years) {
+      const r = Y.result;
+      if (!r) continue;
+      const canRetire = Y.resultActions.includes('retire');
+      const expected = r.verdict !== 'fired' && Y.year >= RETIRE_MIN_YEARS && r.met;
+      assert.equal(canRetire, expected, `seed ${run.seed}・${Y.year}年目：勇退を選べるか ${canRetire}（期待 ${expected}。verdict ${r.verdict}、目標に届いた ${r.met}）`);
+      if (canRetire) seen.offered += 1;
+      else if (Y.year < RETIRE_MIN_YEARS) seen.early += 1;
+      else if (r.verdict === 'fired') seen.fired += 1;
+      else if (!r.met) seen.missed += 1;
+    }
+  }
+  assert.ok(seen.offered >= 10 && seen.early >= 30 && seen.fired >= 5 && seen.missed >= 5, `選べない側の年の数が足りない ${JSON.stringify(seen)}`);
   // 勇退した直後の操作：結果の画面から retire → ending（finish だけ）。更迭でない年に限る
   const run = runs.find((r) => r.endView.reason === 'retired');
   const retireAction = run.chosen[run.chosen.length - 2];

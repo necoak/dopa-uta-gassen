@@ -54,7 +54,8 @@ function run(seed, maxYears){
       const ms = met ? 0 : missStreakExp+1;
       const verdict = met ? 'continue' : ms>=2 ? 'fired':'warned';
       const prevBest = history.length ? Math.max(...history.map(h=>h.avg)) : -Infinity;
-      const retire = verdict!=='fired' && s.year>=P.retireMinYears && avg>=prevBest;
+      // 勇退の条件（docs/api.md 5節。D-042）：更迭でない・在任 retireMinYears 年以上・（retireNeedsBest なら）前の年までの在任中の最高以上・（retireNeedsMet なら）その年に目標に届いた
+      const retire = verdict!=='fired' && s.year>=P.retireMinYears && (!P.retireNeedsBest || avg>=prevBest) && (!P.retireNeedsMet || met);
       stats.years++; stats.ranks[v.rank]++; stats.maxYear=Math.max(stats.maxYear,s.year);
       if(!met) {stats.missYears++; if(rankIdx(v.rank)<rankIdx('C')) {stats.missCapViol++; F('miss rank above C',{seed,year:s.year,rank:v.rank});}}
       if (v.met!==met) F('met',{seed,year:s.year});
@@ -65,7 +66,9 @@ function run(seed, maxYears){
       if (v.missStreak!==ms) F('missStreak',{seed,year:s.year,v:v.missStreak,ms});
       if (v.canRetire!==retire) F('canRetire',{seed,year:s.year,v:v.canRetire,retire,avg,prevBest});
       if (U.view(s).missStreak!==ms) F('view.missStreak',{seed});
-      if (retire) stats.retireAppeared++; if (s.year>=P.retireMinYears && verdict!=='fired' && !retire) stats.retireBlockedByBest=(stats.retireBlockedByBest||0)+1; if (verdict==='fired') stats.fired++; if(verdict==='warned') stats.warned++;
+      if (retire) { stats.retireAppeared++; if (avg<prevBest) stats.retireNotBest=(stats.retireNotBest||0)+1; }
+      // 選べない側：在任が足りない年（届いても選べない）、4年以上で更迭でないのに届かなかった年（警告）
+      if (!retire) { if (s.year<P.retireMinYears && verdict!=='fired') stats.retireBlockedEarly=(stats.retireBlockedEarly||0)+(met?1:0); if (s.year>=P.retireMinYears && verdict==='warned') stats.retireBlockedMiss=(stats.retireBlockedMiss||0)+1; } if (verdict==='fired') stats.fired++; if(verdict==='warned') stats.warned++;
       // sponsors
       const gen = (g)=> (s.show.genTotals[g]||0)/s.show.curve.length;
       let pen=0; const chk=[];
@@ -179,7 +182,7 @@ function run(seed, maxYears){
   F('step limit',{seed});
 }
 
-  return { run, fails, stats };
+  return { run, fails, stats, P };
 }
 
 test('結果の通しテスト（本物の config）：目標に届かない年は C 以下、2回続けて届かないと更迭、1回なら警告、届けば戻る。最終評価・勇退・スポンサー・翌年の予算・目標・予算会議・結果カード・最高記録', () => {
@@ -189,11 +192,15 @@ test('結果の通しテスト（本物の config）：目標に届かない年�
   assert.ok(R.stats.fired > 20 && R.stats.warned > 20 && R.stats.missYears > 50, JSON.stringify(R.stats));
 });
 
-test('結果の通しテスト（目標を低くして長く続ける）：勇退は「在任5年以上・更迭でない・在任中の最高」の年にだけ出る。何年も続けた年の評価・前借り・条件を落とした分が翌年に引かれる', () => {
+test('結果の通しテスト（目標を低くして長く続ける）：勇退は「在任4年以上・更迭でない・その年に目標に届いた（在任中の最高でなくてよい）」の年にだけ出る（D-042）。何年も続けた年の評価・前借り・条件を落とした分が翌年に引かれる', () => {
   const R = makeRunner(20);
+  // D-042 の値（企画書6節「在任4年以上で、その年に目標に届いていれば。在任中の最高視聴率でなくてよい」）。config がこれと食い違えば落ちる（式の側が config を読んで一緒に動くため）
+  assert.deepEqual({ y: R.P.retireMinYears, best: R.P.retireNeedsBest, met: R.P.retireNeedsMet }, { y: 4, best: false, met: true }, 'config.producer の勇退の値が D-042 と違う');
   for (let seed = 1; seed <= 40; seed += 1) R.run(seed, 12);
   assert.deepEqual(R.fails, []);
   assert.ok(R.stats.retireAppeared > 20 && R.stats.retireTaken > 5 && R.stats.penLines > 5 && R.stats.spPen > 5, JSON.stringify(R.stats));
+  // 選べた年のうち在任中の最高でなかった年、選べない側（在任4年未満で届いた年、4年以上で届かず警告の年）にも年がある
+  assert.ok(R.stats.retireNotBest > 5 && R.stats.retireBlockedEarly > 20 && R.stats.retireBlockedMiss > 5, JSON.stringify(R.stats));
 });
 
 test('目標との境目：平均視聴率がちょうど目標と同じなら「届いた」（met、続投、missStreak は 0）。0.1 だけ足りなければ届かない', () => {
