@@ -2,6 +2,8 @@
 
 持ち主：PM（変えるときは PM の承認が要る。`CLAUDE.md`）。
 
+更新：2026-12-14（回85。D-043（ギャラの相場が人気の上下に合わせて毎年動く。ユーザーの決定）の約束を **T-152 の分だけ**書いた。PM。**約束の意味を変えた**：4節「`nextYear` のときに起きること」の (2) の「ギャラの相場は引き直す」を「人気・話題性・格から決め直す（毎年の乱数を引かない）」にし、乱数の順から歌手ごとの float（ギャラの spread）を外した（案）。2節の `Dopa.singers.feeOf` の「年をまたいで引き直すとき」と、3.1節の `singer.fee.spread` の意味（生まれのときだけ引く個人差の幅）も変わる。足したもの：4節の「ギャラの相場が毎年動く決まり」（守る約束と、dev-engine が決めてよい暫定の中身を分けた）、3.2節の歌手の個人差のキー（案）、4.2節の「年の途中ではギャラの相場を動かさない」、7節の `singer.fee` の注。理由と扱いは 10節の段落（D-044 の (3)：シニアPMへの相談は省く）。**コミットしない。T-152 のコミット（回90）に入れる**）
+
 更新：2026-12-14（回80。M1.5 の計画。D-042（勇退の条件を緩める。ユーザーの決定）の約束を **T-151 の分だけ**足した。PM。3.1節の `producer` の行に `retireNeedsMet`、5節の「勇退の条件」に「（`retireNeedsMet` が true なら）その年に目標に届いた」の条件と D-042 の値、9.5節の `yearRow.canRetire` と stats の参考 `retireYearRate`・`retireRunRate`、`tools/sim.mjs` の参考の表の2行。どれも足しただけ（読み方は 10節の段落）。**回80 の計画のコミットには入れず、T-151 のコミット（回85）に入れる**。D-041（育成スピン）・D-043（ギャラ）の約束は、それぞれの実装の前の pm の回（回90・回85）で書く）
 
 更新：2026-12-14（回78。T-116（M1 の検証）の qa が見つけた軽い食い違い3つを直した。PM。(1) 8節 `Dopa.save.parse` の行に「差し替えの回で見本の形から変える」の印と、いまの実装（見本の `{ records, broken }`）の注を足した。(2) 3.2節の state の内部の表に、足りなかった `v`・`game`・`relations`・`nextSingerId`・`budgetPenalty`・`done`・`event`・`meeting`・`money`・`feed` を `src/engine/uta.js`・`money.js`・`singers.js`・`calendar.js` を読んで足し、M3 の `toRun`・`resume` が読む形として使うことを書いた。(3) 4.4節の最後の行「（詰めたときは 0）」に、代役のギャラが 0 という意味で、詰めたときの `eventClosed.delta` は戻った出演料の＋になる読み方を足した（`trouble.js` の `resolve` で確かめた）。どれも足しただけで、消した約束・意味を変えた約束はない）
@@ -81,7 +83,7 @@
 - **部品に足した小さな入口（T-119。宿題 H-012 の (2)、H-015 の (1)、H-017 の (2)）**：
     - `Dopa.money.withoutLine(m, key, id)`：使ったお金の行（key と id が同じ最初の1行）を外した money を返す（降板した歌手の出演料を戻すとき。T-107）
     - `Dopa.rng.SEED_SPACE`：シードの取りうる数（2^32）。`rng.int(SEED_SPACE)` で別の乱数の流れの種を1つ引く（歌手の名前の流れ。T-110）
-    - `Dopa.singers.feeOf(rng, popularity, buzz, tier)`（ギャラの相場。± spread の乱数を1つ引く。生まれのときと年をまたいで引き直すとき）、`stabilityAnchor(buzz, tier)`（安定度の生まれの式の、ぶれを除いた目安。年をまたいで戻る先）、`fitsReason(needs, x, y)`（相性の理由の条件 `needs` に2人が合うか）、`makeRelations(rng, list, existing, counts)` の4つ目の引数 `counts`（足す組の数 `{ like, dislike }`。省けば `config.singer.relations` の `like`・`dislike`。年をまたいで足りない分だけ足すときに渡す。T-110）
+    - `Dopa.singers.feeOf(rng, popularity, buzz, tier)`（ギャラの相場。± spread の乱数を1つ引く。生まれのとき~~と年をまたいで引き直すとき~~。**T-152 から（D-043）**：年をまたいでは引き直さない（4節の「ギャラの相場が毎年動く決まり」）。年をまたぐときに使う乱数を引かない部品と、`feeOf` の引数・戻りの形は dev-engine が決めてよい（変えたら報告に書き、回87 で PM がこの行を直す））、`stabilityAnchor(buzz, tier)`（安定度の生まれの式の、ぶれを除いた目安。年をまたいで戻る先）、`fitsReason(needs, x, y)`（相性の理由の条件 `needs` に2人が合うか）、`makeRelations(rng, list, existing, counts)` の4つ目の引数 `counts`（足す組の数 `{ like, dislike }`。省けば `config.singer.relations` の `like`・`dislike`。年をまたいで足りない分だけ足すときに渡す。T-110）
     - `Dopa.sim.policies`：`['balanced', 'popular']`（9.5節の2つの AI の名前。T-112）
 
 **`Dopa.show` の視聴率と他局の部品（T-117。D-024・D-026。2026-12-13 回44 に PM が足した）**
@@ -252,7 +254,7 @@ Dopa.engine.actions(state) -> [action] // いま出せる操作（UI はこれ�
 | `show.rivalYear` | `{ stream, lift, levels: [{ key, rate, shift }] }` | 年ごとの他局の強さ（D-026、企画書4節。T-117）。`stream` は別の乱数の流れの名前（シードと年の前に付ける文字。数値ではない）、`lift` は他局を全体に強くする分（%ポイント）、`levels` は局ごと・年ごとに `rate` の重みで1つ引く表（`key` は `weak`・`normal`・`strong`。画面に出す言葉ではない）、`shift` はその年に足す分（%ポイント。負は弱い年）。その年に局の数字へ全部の時刻で足す分 ＝ `lift` ＋ 引いた `shift`（足したあと 0 を下回らない）。本番の他局の数字 ＝ `config.show.rivals` の時刻の数字 ＋ この分（`Dopa.show.rivalAt`・`rivalYear`。2節）。値は仮（T-113 から合わせる） |
 | `cast.perTeam`・`producer`・`rating.decimals`・`timing`・`sim.yearCap`・`storage` | （T-004・T-101 から） | 各組の数（6）、プロデューサーの評価の数値、視聴率の丸めの桁、秒数（9.5節）、sim の打ち切りの年数、保存のキー（8節） |
 | **（ここから T-119 で足した行。T-102〜T-112 で dev-engine が置いたキー）** | | |
-| `singer` の中の名前（T-102。宿題 H-009 の (2)、H-015 の (1)） | `relations.{ like, dislike, maxPerSinger, seniorGap, peerGap, nearGenreGap, longCareer, tries, kinds, reasons }`、`fee.{ base, perPopularity, popularityFrom, perBuzz, buzzFrom, tierRate, spread, range, decimals }`、`stability.{ base, perBuzz, buzzMid, spread }`、`reach.{ centerJitter, widthRate, peak, floor, decimals, labelRatio }` | 相性：`like`・`dislike` は1つの顔ぶれで作る組の数、`maxPerSinger` は1人が持てる相性の数、`tries` は組を探す回数の上限（見つからなければその組は作らない）。理由の文 `reasons.like`・`reasons.dislike` は `[{ text, needs }]` で、**`needs` は条件のキーの配列**（`senior`＝出場回数の差が `seniorGap` 以上、`peer`＝差が `peerGap` 以下、`sameGenre`＝同じジャンル、`nearGenre`＝ジャンルの並びの離れが `nearGenreGap` 以下、`longCareer`＝2人とも出場回数が `longCareer` 以上。全部に合う2人にだけ付く。空の配列はだれでも。T-110）。`fee` はギャラの相場の式（`Dopa.singers.feeOf`）、`stability` は安定度の生まれの式、`reach` は届く世代の山の形 |
+| `singer` の中の名前（T-102。宿題 H-009 の (2)、H-015 の (1)） | `relations.{ like, dislike, maxPerSinger, seniorGap, peerGap, nearGenreGap, longCareer, tries, kinds, reasons }`、`fee.{ base, perPopularity, popularityFrom, perBuzz, buzzFrom, tierRate, spread, range, decimals }`、`stability.{ base, perBuzz, buzzMid, spread }`、`reach.{ centerJitter, widthRate, peak, floor, decimals, labelRatio }` | 相性：`like`・`dislike` は1つの顔ぶれで作る組の数、`maxPerSinger` は1人が持てる相性の数、`tries` は組を探す回数の上限（見つからなければその組は作らない）。理由の文 `reasons.like`・`reasons.dislike` は `[{ text, needs }]` で、**`needs` は条件のキーの配列**（`senior`＝出場回数の差が `seniorGap` 以上、`peer`＝差が `peerGap` 以下、`sameGenre`＝同じジャンル、`nearGenre`＝ジャンルの並びの離れが `nearGenreGap` 以下、`longCareer`＝2人とも出場回数が `longCareer` 以上。全部に合う2人にだけ付く。空の配列はだれでも。T-110）。`fee` はギャラの相場の式（`Dopa.singers.feeOf`。**T-152 から（D-043）**：`spread` は「生まれのときに1回だけ引く、歌手ごとの個人差の幅」で、年をまたいで引き直さない。ほかのキーの意味は同じ。キーを足す・変えるなら dev-engine が報告に書き、回87 で PM がここに足す。4節の「ギャラの相場が毎年動く決まり」）、`stability` は安定度の生まれの式、`reach` は届く世代の山の形 |
 | `plan`（T-104。宿題 H-009 の (1)） | `{ themes: [{ id, name, effectTexts: [文], effect: { generations, grade, buzz } }], hosts: [{ id, name, cost, boost, memo, anchor }], blockers: { theme, host } }` | 企画会議。`effectTexts` は view の `plan.themes[].effects`。`effect.generations` は世代ごとに足す数字（%ポイント）、`effect.grade`・`effect.buzz` は `{ genres, tiers, value }`（そのジャンルか格の歌手の出来の上振れ・発表の話題性。使わなければ null）。`hosts[].cost` はギャラ、`boost` は全体の視聴率の上乗せ、`anchor` はケチ進行の「局アナに替える」の替える先（true の司会）。`blockers` は view の `plan.blockers` の文 |
 | `sponsor`（T-104・T-109。宿題 H-009 の (1)、H-014 の (1)） | `{ max, missPenaltyRate, options: [{ id, name, industry, add, spare, condition: { text, key, value, generations?, genres? } }] }` | スポンサー営業。`add` は協賛（億円）。`spare` が true のものは不祥事のときの代わりのスポンサー（営業の画面に出さない）。`condition.key` は `genRating`（`generations` の世代の平均視聴率が value 以上）・`avgRating`・`rookieCount`・`genreCount`（`genres` のジャンルの出場者が value 組以上）・`none`。`missPenaltyRate`：条件を落としたスポンサーごとに 協賛 × この割合 を翌年の予算会議の額から引く |
 | `stage`（T-104。宿題 H-009 の (1)） | `{ options: [{ id, name, cost, effectText, effect: { target, genres, value } }] }` | 演出の発注。`effectText` は view の `stage.options[].effect`。`effect.target` は `all`（全体）・`genres`（`genres` のジャンルの歌手が歌う時間）・`ootori`（大トリの時間）、`value` は足す視聴率（%ポイント） |
@@ -314,6 +316,7 @@ state は JSON にできる素の値だけ（1節）。下は **UI との約束�
 | `feed` | `[feedItem]`（6節の形 `{ day, dateLabel, kind, text, delta }`） | 年ごと | 今年の履歴（**古い順**。月の見出しは持たず、view で新しい順にして見出しを入れる。7節） |
 
 - 上の表にない上の階層のキー（`seed`・`rng`・`mode`・`year`・`target`・`missStreak`・`phase`・`day`・`singers`）は、3節の入口・暦・名前の約束と 7節の view の項目と同じ意味（`rng` は `Dopa.rng` の `save()` の値、`singers` は `src/engine/singers.js` の頭の注の形）。正は `src/engine/uta.js` の頭の注（回78 で足した）
+- **歌手の個人差のキー（D-043。T-152 から。2026-12-14 回85 に PM が足した。案）**：ギャラの相場を年をまたいで決め直すために、生まれのときに引いた個人差を歌手（`singers[]` の1人）に持たせてよい（キーの案 `feeJitter`：−`spread`〜＋`spread` の数。名前と形は dev-engine が決め、`src/engine/singers.js` の頭の注に書いて報告する。回87 で PM がこの行を直す）。年をまたいで残す（デビューの歌手も生まれのときに持つ）。JSON の数で、view と UI は読まない（7節の `singer` に出さない。出すなら dev-engine が報告し、PM が 7節に足す）。M3 の `toRun` はこのキーも保存する
 - M3 の `toRun`・`resume`（8節）は、この表のキー全部を読む形として使う（年の始めに保存するので、「そのイベントのあいだ」「phase … のあいだ」のキーは null か空のはず。M3 の計画で確かめる）
 - 「年ごと」は `nextYear` のあとの年の始めに空にする（`startYear`）もの、「年をまたぐ」は残すもの
 - お金の費用は `proceed` のときに計上する（企画会議の司会・スポンサーの協賛・演出の代金）。打診の出演料は承諾のとき、急な話の出演料は呼んだとき（4.4節の T-119 の段落）。`choices`・`draft` は state の内部で、画面は view の `plan`・`sponsor`・`stage` を読む（宿題 H-009 の (6)）
@@ -347,13 +350,34 @@ phase の名前と画面の id（`listScreens()`）は同じにする（タイ�
 - `finish` のあとも phase は `ending` のままで、`actions()` は空（`[]`）。UI はタイトルへ戻る
 - **`nextYear` のときに起きること（T-110。`Dopa.growth.nextYear`）**：次の年の目標・去年の結果（`lastYear`）・前の年の差し引き（`budgetPenalty` ＝ それまでの分 ＋ `judged.nextBudgetPenalty`）を入れたあと、年をまたぐ育ちを行い、年ごとのものを空にする（3.2節）。育ちの順と、乱数を引く順：
     1. 出場回数：今年の本番で歌った歌手（`state.show.results`。降板した歌手は歌っていないので数えない）の出場回数を 1 足す（格はここで変わりうる）。乱数を引かない
-    2. 数値の動き：顔ぶれの並びの順に、歌手ごとに between（人気のぶれ）→ between（歌唱力のぶれ）→ between（話題性のぶれ）→ float（ギャラの spread）。安定度は目安へ戻す（ぶれなし）、ギャラの相場は引き直す
+    2. 数値の動き：顔ぶれの並びの順に、歌手ごとに between（人気のぶれ）→ between（歌唱力のぶれ）→ between（話題性のぶれ）。安定度は目安へ戻す（ぶれなし）。ギャラの相場は、動いたあとの人気・話題性と (1) のあとの格から**決め直す**（乱数を引かない。下の「ギャラの相場が毎年動く決まり」。**T-152 から。D-043**。歌手ごとの float をやめるのは案で、dev-engine が「前と同じ数を引いて使わない」形にしたら、回87 で PM がこの行を直す）
+        - ~~歌手ごとに between → between → between → float（ギャラの spread）。安定度は目安へ戻す（ぶれなし）、ギャラの相場は引き直す~~（T-110〜T-151 の形。毎年 ±`singer.fee.spread` の乱数を引き直すので、人気が上がってもギャラが下がる年があった。D-043 で変えた。理由は 10節の段落）
     3. 引退：ほのめかし（`farewellHints`）が立っていた歌手ごとに chance(`followThrough`)（1 以上なら引かない）。引退した歌手の相性も消える
     4. 相性の入れかわり：残った相性ごとに chance(`relations.fade`)（0 以下なら引かない）
     5. デビュー：between（人数）→ 1人以上なら int(`SEED_SPACE`)（名前の流れの種）→ 1人ごとに weighted（ジャンル）→ 歌手の生成（`Dopa.singers.createSinger` の順）。名前は別の流れで引く
     6. 相性を足す：仲よし・不仲の数が `config.singer.relations` の `like`・`dislike` に足りない分を `Dopa.singers.makeRelations` で足す（その順）
     7. 次の年のほのめかし：5 でデビューした歌手を除く歌手ごとに chance（確率は `hintChance`）。`maxPerYear` 人に届いたあとも、残りの歌手のぶん引く
 - 1年目の顔ぶれにはほのめかしを立てない（`create` は乱数の順を変えないため）ので、**最初の引退は3年目の始め**（2年目の `nextYear` のあと）
+
+**ギャラの相場が毎年動く決まり（D-043。T-152 から。2026-12-14 回85 に PM が書いた。企画書3節「ギャラの相場：人気に合わせて毎年動く（育てて大物になるほど高くなる）」）**
+
+守る約束（T-152 の検証の qa が、ここと実装・テストを突き合わせる。T-152 の完了条件1〜3）：
+
+- **動くのは年をまたぐときだけ**：歌手のギャラの相場（state の歌手の `fee`、view の `singer.fee`）が変わるのは、`nextYear` の (2) と、生まれのとき（`create`、(5) のデビュー）だけ。年の途中（4.2節の (4) の勢い・人気の上下、4.3節の軽いトラブルの週刊誌の報道、T-153 の育成スピン）で人気・話題性が動いても、相場は動かない。打診の額（相場 × `offer.fees` の倍率）、代役のギャラ（`trouble.substitute.fee` の提示の額）、ケチ進行の替わりの歌手の額（相場どおり）は、そのときの相場（今年の始めに決まった相場）から出す（T-151 までと同じ）。今年スピンや上下で人気が上がった歌手も、今年は前の相場で打診でき、翌年から上がる（D-043 の理由の文）
+- **毎年の乱数で引き直さない**：年をまたいで人気・話題性・格が変わらなかった歌手は、相場が変わらない
+- **人気の向きに合わせる**：話題性と格が変わらず人気が上がった歌手の相場は下がらない。話題性と格が変わらず人気が下がった歌手の相場は上がらない
+- **格の向き**：格が上がると相場が上がる向き（`singer.fee.tierRate`。初出場 < 常連 < 大御所）は変えない（育てて大物になるほど高くなる）
+- **幅と刻み**：相場はいつも `singer.fee.range` の中で、`fee.decimals` の刻み。上の「下がらない」「上がらない」は、丸めと幅の端で同じ値になってよい
+- **生まれのときは変えない**：`create` とデビューのギャラの決め方と、生まれのときの乱数の数と順（`createSinger` の「出場回数 → 人気 → 歌唱力 → 話題性 → 安定度のぶれ → ギャラのぶれ → 届く世代 …」）は T-151（00fe99f）のまま。`create` の state は T-151 と同じ（歌手に個人差のキーを足すなら、それを除いて同じ。3.2節）。1年目の乱数の固定の値（`tests/engine/` の `RNG_AT_98B0BA9`・`RNG_AT_43A2F5F`。どちらもシードごとの1年目の値）は変わらない。生まれのときに乱数を足さないと作れないなら、足す前に報告し、PO が決める
+- **view の形は変えない**：`singer.fee` は「ギャラの相場」のまま（キー・意味・刻み）。個人差は view に出さない（7節）
+- C6・C7（`apply` が渡した state を書き換えない、同じシードと操作で同じ、JSON で往復できる）は、足したキーにもあてはまる
+
+暫定の中身（dev-engine が決めてよい。変えたら・決めたら報告に書き、回87 で PM がここと 2節・3.1節・3.2節を直す）：
+
+- **式の案**：生まれのときに `feeOf` で引いている ±`spread` の乱数を、歌手ごとの**個人差**として歌手の state に残し（3.2節。キーの案 `feeJitter`）、年をまたぐたびに 相場 ＝（`base` ＋ `perPopularity` ×（人気 − `popularityFrom`）＋ `perBuzz` ×（話題性 − `buzzFrom`））× `tierRate[格]` ×（1 ＋ 個人差）を `range` に収め、`decimals` で丸める。生まれのときの相場も同じ式なので、数値が変わらなければ相場も変わらず、生まれのときに乱数を足さずに済む。`perPopularity`・`perBuzz` が 0 以上で `tierRate` が格の順に大きいあいだは、人気・話題性・格のどれも下がらなければ相場は下がらない（約束にするのは上の「人気の向き」「格の向き」だけ。話題性の向きは config の値しだい）
+- **乱数の順の案**：年をまたぐときのギャラの float をやめる（(2) は歌手ごとに between を3つ）。前と同じ数を引いて使わない形にしてもよい（そうすると2年目からのほかの乱数の結果が T-151 と同じになり、I1〜I7 の動きをギャラの決め方だけのせいと読める。PM はどちらでもよい。T-153 で1年目から乱数の順が変わるので、前の順を残す値打ちは T-152 の測りのあいだだけ）。どちらにしたかを報告に書く
+- **部品の名前**：生まれのときの `feeOf(rng, …)` と、年をまたぐときの乱数を引かない部品（案：`feeAt(popularity, buzz, tier, jitter)`）の名前・引数・戻りの形
+- **config**：`singer.fee` のキーは残す（`spread` の意味は 3.1節）。キーを足す・変えるなら報告に書く
 
 ### 4.1 進め方とタップの数
 
@@ -386,6 +410,7 @@ phase の名前と画面の id（`listScreens()`）は同じにする（タイ�
 - 履歴は state に持つ（1年ぶん。年が変わったら空にする）。view には新しい順に渡し、月の見出しの行（種類 `month`）を入れる。予算が動いた行には増減（`delta`）を付ける（企画書2節）
 - 予定のイベントは、毎年かならず開く（`budget`・`plan`・`sponsor`・`offer`・`stage`・`announce`・`order`・`show`）
 - **上限・下限で数値が動かないとき（T-119。宿題 H-015 の (1)。T-110 で宿題 H-008 の (1) を直した）**：(4) の勢い・人気の上下で、歌手の数値が `config.singer.statRange` の上限・下限で止まって動かなかったとき（「勢い 99→99」）は、履歴の行も `momentum` イベントも出さない。乱数は動いたときと同じだけ引いたあとなので、乱数の順は変わらない
+- **年の途中ではギャラの相場を動かさない（D-043。T-152 から。2026-12-14 回85 に PM が足した）**：(4) の勢い・人気の上下や、4.3節の軽いトラブル（週刊誌の報道で話題性が上がる）で人気・話題性が動いても、歌手の `fee`（ギャラの相場）は動かさない。相場が動くのは `nextYear` だけ（4節の「ギャラの相場が毎年動く決まり」）。T-151 までの実装も動かしていない（書いていなかった決まりを書いた）
 
 ### 4.3 勝手に起きるもの（D-013・D-017）
 
@@ -644,6 +669,7 @@ phase の名前と画面の id（`listScreens()`）は同じにする（タイ�
 singer = {
   id, name, genre, genreLabel, tier, tierLabel, appearances,   // tier は歌手の格（rookie・regular・veteran。3節）
   popularity, skill, buzz, stability, fee,      // 人気・歌唱力・話題性（勢い）・安定度・ギャラの相場（幅と見せ方は Q3、M1）
+                                                // fee は年の始めに決まり、年の途中では動かない（年をまたぐと人気・話題性・格に合わせて決め直す。D-043。4節）
   ranks: { popularity, skill, buzz, stability } | null,  // ランクで見せるなら（Q3）。見せないなら null。
                                                 // config.singer.showRanks が true のとき4つとも入る（値は config.singer.ranks の rank の文字。S〜G の8段）。false なら null
   reach: [数 × 7],                              // 届く世代（g10〜g70 の強さ。0〜1）
@@ -923,6 +949,8 @@ Dopa.sim.stats(rows) -> { n, dropoutYearRate, decidedAtLastRate, avgRatingMean, 
 2026-12-13 回63 の5節の書き足し（T-120 の実装に合わせる）：ねらう世代の式（暫定の中身。dev-engine が変えてよいと書いていたところ）を「見込みでも届かない世代」に直した。あわせて、D-034 の「届いていない世代があれば少なくとも1組」を「**見込みで届かない世代があるときに1組**」と読む（PO の仮の判断 **D-036**）。いま届いていなくても見込みで届く年は世代の分を使わないので、約束の読みを狭める。シニアPMへの相談を省くかは PO が決める（PM の推奨：D-034 と同じく、ユーザーの決定の読み方なので省き、調整のあとの質問の束でユーザーに確かめる）。「`balanced` と同じにしない」は変えていない（世代を見るのは `generationPicks` 人だけ）。画面はまだおまかせを使っていない（M2 から）
 
 2026-12-14 回80 の5節・3.1節・9.5節の書き足し（D-042。T-151）：勇退の条件の式に、config で切りかえる条件（`retireNeedsMet`）を1つ足した。`retireNeedsMet` が false なら前の式と同じなので、PM は**足す**と読んで書いた（式の形とキーは残り、`retireMinYears`・`retireNeedsBest` の値は config＝dev-engine の持ち場）。ただし、遊ぶ人から見た勇退の条件（D-008 の中身）は D-042 で変わる。ユーザーが直接決めたこと（U-13 の (b)）なので、意味の変更と読む場合も、シニアPMへの相談を省くかは PO が決める（PM の推奨：D-022・D-034 と同じく省く。`docs/backlog.md` の回80 の PO の判断 (3)）
+
+2026-12-14 回85 の 2節・3.1節・3.2節・4節・4.2節・7節の書き直し（D-043。T-152）：**約束の意味を変える**。4節「`nextYear` のときに起きること」の (2) の「ギャラの相場は引き直す」（毎年 ±`singer.fee.spread` の乱数）を「動いたあとの人気・話題性と格から決め直す（乱数を引かない）」にし、(2) の乱数の順から歌手ごとの float（ギャラの spread）を外した（外すのは案。dev-engine が「引いて使わない」形にしたら回87 で直す）。あわせて、2節の `feeOf` の「年をまたいで引き直すとき」を消し、3.1節の `fee.spread` の意味を「生まれのときだけ引く個人差の幅」にした。理由：ユーザーの決定 D-043（U-19 の (b)。企画書3節＝efc6e4d）。毎年引き直すと、人気が上がってもギャラが下がる年があり、「育てて大物になるほど高くなる」にならない。扱い：ユーザーが直接決めたことなので、シニアPMへの相談は省く（PO の判断 **D-044 の (3)**。D-022・D-034 と同じ）。足したもの：守る約束の一覧（4節「ギャラの相場が毎年動く決まり」）、年の途中ではギャラを動かさない決まり（4.2節。T-151 までの実装も動かしていない。書いていなかった決まりを書いた）、歌手の個人差のキー（3.2節。案）。式・乱数の順・部品とキーの名前は暫定で dev-engine が決めてよく、守る約束（年をまたぐときだけ動く、人気・話題性・格が変わらなければ変わらない、人気の向きと格の向き、幅と刻み、`create` の state と1年目の乱数は変わらない、view の形は変わらない）とは分けて書いた。影響：2年目より後の乱数の順が変わる（float をやめる案のとき）ので、同じシードの2年目からの結果は T-151 と変わる。`create` と1年目は変わらない。画面はまだ歌手のギャラを描いていない（M2 から）ので、画面の側に直すものはない。view の `singer.fee` の形と意味（そのときの相場）は変わらない。保存（M3）はまだないので、古い state（個人差のキーがない歌手）を読む手当ては要らない
 
 ## 付録：見本のゲームの約束（いまの `src/` が従うもの。M2 の最初の差し替えの回で消す）
 
