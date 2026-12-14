@@ -2,6 +2,8 @@
 
 持ち主：PM（変えるときは PM の承認が要る。`CLAUDE.md`）。
 
+更新：2026-12-14（回108。T-155（M1.5 の検証）の qa の食い違いの一覧の 1 を直した。PM。2節の `Dopa.train.season(seasonKey)` の戻りを `| undefined` から、実装（`src/engine/train.js` が `Dopa.util.find` で引き、ない季節のキーなら `null`）どおり `| null` にした。書き違いの直しで、ルールと実装は変わらない。ほかの約束に食い違いはない（qa の一覧）。コミットは PO）
+
 更新：2026-12-14（回106。M1.5 の記録の整え。PM。足しただけ（消した約束・意味を変えた約束はない）。(1) 3.1節の「値は config を見る」の段落に、T-154（調整。D-046）で動かした値（`train.outcomes` の `prob` と `popularity`、`producer.rankBorders.S`・`A`）もキーと形は変わっていないことを足した（T-154 の dev-engine の報告の「api.md に足してほしいもの」。回98 は PO の判断で飛ばしたので、ここで足した）。(2) 回96 で PO が決め直した育成スピンの細部（D-045：日は 5月26日・8月20日・10月5日のまま、降板した歌手も秋の育成スピンで選べる。確率は歌手によらない・上げるのは人気と話題性だけ、も実装のまま決めた細部に入ると PM は読んだ）と、T-154 で役の値が決まったこと（D-046）の印を、3節の役の行・3.1節の `calendar.eventDates` と `train` の行・5節「育成スピンの決まり」（選べる歌手・役・決まった中身の日）に足した（「暫定」「回96 で PO が決め直してよい」の文は残し、後ろに決まったことを書いた）。コミットは PO。T-155 の検証（回107）がこの版を `src/engine/` と突き合わせる）
 
 更新：2026-12-14（回93。T-153 の実装（dev-engine。WIP 3cf7cb3）に合わせて、回90 で「暫定」「案」「dev-engine の案」と書いたところを、**T-153 で決まった中身**に直した。PM。`src/engine/train.js`・`uta.js`・`sim.js`・`config.js`・`rng.js`、`tools/sim.mjs` を読み、エンジンを node で読むだけで回して突き合わせた。(1) **5節「育成スピンの決まり」の乱数の誤りを直した**：回90 の「`Dopa.rng.between` は幅が1つでも1つ引く」は誤り（`between(min, max)` は max ≤ min のとき乱数を引かない。T-101 からそう）。育成スピンの幅は `between` を使わず、`train.js` の `drawIn`（`next()` を必ず1回）で引く。順は weighted（役）→ 人気の幅 → 話題性の幅の3つのまま。(2) 3.2節 `event` に `scheduled`（予定のイベントのキー。phase の名前と違うときだけ持つ）を書いた。(3) 2節に `Dopa.train`（`train.js`。`order.json` では `growth.js` の後、`uta.js` の前）と部品を足した。(4) 3.1節の `train` の形・texts のキー・`timing.trainSpin`、3.2節の `train`、6節の `trainSpun.changes` と履歴の文、7節の view の `train`、9.5節の2つの AI の決め方・`yearRow`・stats・`tools/sim.mjs` の行を、決まった中身にした。**降板した歌手も秋の育成スピンで選べる**ことは、PO の判断で暫定のまま（回96 で PO が決め直す）。消した約束・意味を変えた約束はない（10節の段落）。**コミットしない。T-153 のコミット（回96）に入れる**）
@@ -160,7 +162,7 @@ Dopa.casting.autoPick(state) -> singer | null
 Dopa.train.FIELDS                          // 上げる数値 ['popularity', 'buzz']（並びは trainSpun.changes の並び：人気 → 話題性）
 Dopa.train.seasonOfEvent(eventKey) -> { key, label, event } | null
 //   予定のイベントのキー（trainSpring など）→ config.train.seasons の季節。育成スピンの予定のイベントでなければ null
-Dopa.train.season(seasonKey) -> { key, label, event } | undefined   // 季節のキー → 季節
+Dopa.train.season(seasonKey) -> { key, label, event } | null   // 季節のキー → 季節。ない季節のキーなら null（Dopa.util.find。回108 で直した）
 Dopa.train.phaseOf(eventKey) -> phase の名前
 //   予定のイベントのキーが開く phase（育成スピンの3つは 'train'、ほかはキーと同じ）。uta.js の advance の (2) が使う
 Dopa.train.open(seasonKey) -> { season, spun: false, singerId: null, outcome: null, changes: [] }
