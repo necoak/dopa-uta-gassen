@@ -151,3 +151,61 @@
   color: var(--ink-weak);
   font-size: var(--fs-label);
 }
+
+/* イベントの画面に共通の見出し（ui.eventHead。T-205）：何年目と日付、画面の名前、予算の残り、ひとことの説明 */
+.ev-head {
+  flex: none;
+}
+.ev-top {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 8px;
+}
+.ev-title {
+  min-width: 0;
+}
+.ev-title p,
+.ev-title h2 {
+  margin: 0;
+}
+.ev-kicker {
+  font-size: var(--fs-min);
+  color: var(--ink-weak);
+  white-space: nowrap;
+}
+.ev-title h2 {
+  font-size: 24px;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+.ev-budget {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  flex: none;
+}
+.ev-label {
+  font-size: var(--fs-min);
+  color: var(--ink-weak);
+  white-space: nowrap;
+}
+.ev-left {
+  font-size: var(--fs-head);
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.ev-left.neg {
+  color: var(--lose);
+}
+.ev-desc {
+  margin: 4px 0 0;
+  font-size: var(--fs-label);
+  color: var(--ink-weak);
+  line-height: 1.45;
+}
+
+.screen button:disabled {
+  opacity: 0.45;
+}

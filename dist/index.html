@@ -11,10 +11,13 @@
 :root{--bg:#f2f4f7;--canvas:#ffffff;--ink:#1b2430;--ink-weak:#4d5a68;--line:#c9d2dc;--accent:#1f5fa8;--gold:#a8730a;--win:#1d7a4b;--lose:#8a3b3b;--fs-min:12px;--fs-label:13px;--fs-body:15px;--fs-head:20px;--tap-min:44px;--app-max:430px}*{box-sizing:border-box}html,body{margin:0;padding:0;background:var(--bg);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Noto Sans JP","Yu Gothic",sans-serif;font-size:var(--fs-body);line-height:1.5;-webkit-text-size-adjust:100%}body{overflow-x:hidden}#app{max-width:var(--app-max);margin:0 auto;min-height:100vh;background:var(--canvas);padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}.noscript{margin:24px 16px;font-size:var(--fs-body)}@media (prefers-reduced-motion:reduce){*{animation-duration:0.001ms !important;animation-iteration-count:1 !important;transition-duration:0.001ms !important}}
 
 /* ---- src/styles/screens.css ---- */
-.screen{display:flex;flex-direction:column;min-height:100vh;padding:16px;gap:12px}.screen.fit{height:100vh;min-height:0;overflow:hidden;padding:12px 12px 12px;gap:8px}.scroll{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain}.actions{margin-top:auto;display:flex;flex-direction:column;gap:8px;flex:none}.actions.row{flex-direction:row}.actions.row .primary{flex:1 1 auto}.screen button{min-height:var(--tap-min);min-width:var(--tap-min);padding:8px 16px;border:1px solid var(--line);border-radius:10px;background:var(--canvas);color:var(--ink);font:inherit;font-size:var(--fs-body);white-space:nowrap}.screen button.primary{background:var(--accent);border-color:var(--accent);color:#ffffff;font-weight:700}.screen button.ghost{background:var(--bg)}.chip{display:inline-block;padding:1px 8px;border-radius:99px;background:var(--bg);color:var(--ink-weak);font-size:var(--fs-min);white-space:nowrap}.chip.gold{background:#f6e7c4;color:#6b4a07}.delta{font-weight:700;white-space:nowrap;font-variant-numeric:tabular-nums}.delta.up{color:var(--win)}.delta.down{color:var(--lose)}.note{margin:0;color:var(--ink-weak);font-size:var(--fs-label);text-align:center}.title-head{margin-top:12vh;text-align:center}.title-head h1{margin:0;font-size:40px;letter-spacing:0.08em;white-space:nowrap}.title-head .sub,.title-head .ver{margin:4px 0;color:var(--ink-weak);font-size:var(--fs-label);white-space:nowrap}.title-head .sub{font-size:var(--fs-body);color:var(--ink)}.best{margin:16px 0 0;padding:12px 16px;border:1px solid var(--line);border-radius:12px}.best h2{margin:0 0 4px;font-size:var(--fs-label);color:var(--ink-weak);font-weight:700}.best-row{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin:2px 0}.best-label{font-size:var(--fs-label);white-space:nowrap}.best-row strong{font-size:var(--fs-head);font-variant-numeric:tabular-nums;white-space:nowrap}.best-none{margin:4px 0;color:var(--ink-weak);font-size:var(--fs-label)}
+.screen{display:flex;flex-direction:column;min-height:100vh;padding:16px;gap:12px}.screen.fit{height:100vh;min-height:0;overflow:hidden;padding:12px 12px 12px;gap:8px}.scroll{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain}.actions{margin-top:auto;display:flex;flex-direction:column;gap:8px;flex:none}.actions.row{flex-direction:row}.actions.row .primary{flex:1 1 auto}.screen button{min-height:var(--tap-min);min-width:var(--tap-min);padding:8px 16px;border:1px solid var(--line);border-radius:10px;background:var(--canvas);color:var(--ink);font:inherit;font-size:var(--fs-body);white-space:nowrap}.screen button.primary{background:var(--accent);border-color:var(--accent);color:#ffffff;font-weight:700}.screen button.ghost{background:var(--bg)}.chip{display:inline-block;padding:1px 8px;border-radius:99px;background:var(--bg);color:var(--ink-weak);font-size:var(--fs-min);white-space:nowrap}.chip.gold{background:#f6e7c4;color:#6b4a07}.delta{font-weight:700;white-space:nowrap;font-variant-numeric:tabular-nums}.delta.up{color:var(--win)}.delta.down{color:var(--lose)}.note{margin:0;color:var(--ink-weak);font-size:var(--fs-label);text-align:center}.title-head{margin-top:12vh;text-align:center}.title-head h1{margin:0;font-size:40px;letter-spacing:0.08em;white-space:nowrap}.title-head .sub,.title-head .ver{margin:4px 0;color:var(--ink-weak);font-size:var(--fs-label);white-space:nowrap}.title-head .sub{font-size:var(--fs-body);color:var(--ink)}.best{margin:16px 0 0;padding:12px 16px;border:1px solid var(--line);border-radius:12px}.best h2{margin:0 0 4px;font-size:var(--fs-label);color:var(--ink-weak);font-weight:700}.best-row{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin:2px 0}.best-label{font-size:var(--fs-label);white-space:nowrap}.best-row strong{font-size:var(--fs-head);font-variant-numeric:tabular-nums;white-space:nowrap}.best-none{margin:4px 0;color:var(--ink-weak);font-size:var(--fs-label)}.ev-head{flex:none}.ev-top{display:flex;align-items:flex-end;justify-content:space-between;gap:8px}.ev-title{min-width:0}.ev-title p,.ev-title h2{margin:0}.ev-kicker{font-size:var(--fs-min);color:var(--ink-weak);white-space:nowrap}.ev-title h2{font-size:24px;line-height:1.2;white-space:nowrap}.ev-budget{display:flex;flex-direction:column;align-items:flex-end;flex:none}.ev-label{font-size:var(--fs-min);color:var(--ink-weak);white-space:nowrap}.ev-left{font-size:var(--fs-head);line-height:1.2;font-variant-numeric:tabular-nums;white-space:nowrap}.ev-left.neg{color:var(--lose)}.ev-desc{margin:4px 0 0;font-size:var(--fs-label);color:var(--ink-weak);line-height:1.45}.screen button:disabled{opacity:0.45}
 
 /* ---- src/styles/year.css ---- */
 .y-top{display:flex;align-items:flex-end;justify-content:space-between;gap:8px;flex:none}.y-when{min-width:0}.y-when p{margin:0}.y-kicker{font-size:var(--fs-min);color:var(--lose);font-weight:700;white-space:nowrap}.y-date{font-size:30px;font-weight:800;line-height:1.15;font-variant-numeric:tabular-nums;white-space:nowrap}.y-period{display:flex;align-items:center;gap:6px;white-space:nowrap}.y-week{font-size:var(--fs-min);color:var(--ink-weak)}.y-budget{display:flex;flex-direction:column;align-items:flex-end;flex:none}.y-label{font-size:var(--fs-min);color:var(--ink-weak);white-space:nowrap}.y-left{font-size:var(--fs-head);font-variant-numeric:tabular-nums;white-space:nowrap;line-height:1.2}.y-left.neg{color:var(--lose)}.y-budget .delta{font-size:var(--fs-label)}.y-target{margin:0;font-size:var(--fs-label);white-space:nowrap;flex:none}.y-months{list-style:none;margin:0;padding:0;display:flex;gap:2px;flex:none}.y-months li{flex:1 1 0;min-width:0;text-align:center;font-size:var(--fs-min);line-height:1.6;border-radius:4px;background:var(--bg);color:var(--ink-weak);white-space:nowrap;letter-spacing:-0.02em}.y-months li.m-done{background:#f6e7c4;color:#6b4a07}.y-months li.m-now{background:var(--accent);color:#ffffff;font-weight:700}.y-next{display:flex;align-items:center;gap:8px;padding:6px 10px;border:1px solid var(--line);border-radius:10px;flex:none}.y-next-body{display:flex;flex-direction:column;flex:1 1 auto;min-width:0;line-height:1.3}.y-next-label{font-size:var(--fs-label);overflow-wrap:anywhere}.y-hot{display:flex;flex-direction:column;gap:2px;flex:none;min-width:0}.y-hot-list{list-style:none;margin:0;padding:0;display:flex;gap:4px;flex:1 1 auto;min-width:0}.y-hot-list li{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}.feed{list-style:none;margin:0;padding:0 4px 0 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}.feed-month{margin:6px 0 0;padding-bottom:1px;font-size:var(--fs-min);font-weight:800;color:var(--accent);border-bottom:2px solid #d6e3f2}.feed-line{display:flex;align-items:baseline;gap:6px;padding:4px 0;border-bottom:1px dashed var(--line);font-size:var(--fs-label);line-height:1.45}.feed-date{flex:none;width:4.6em;color:var(--ink-weak);font-size:var(--fs-min);white-space:nowrap;font-variant-numeric:tabular-nums}.feed-text{flex:1 1 auto;min-width:0;overflow-wrap:anywhere}.feed-line.kind-money .feed-text,.feed-line.kind-event .feed-text,.feed-line.kind-trouble .feed-text{font-weight:700}.feed-empty{padding:8px 0;color:var(--ink-weak);font-size:var(--fs-label)}.year .actions .y-fast{flex:none;padding:8px 12px}
+
+/* ---- src/styles/meeting.css ---- */
+.bm-slot{flex:none;padding:14px 12px;border-radius:14px;background:#1b2430;color:#ffffff;text-align:center}.bm-slot p{margin:0}.bm-label{font-size:var(--fs-label);color:#c9d2dc}.bm-slot .bm-amount{margin:4px auto;padding:4px 0;max-width:260px;border-radius:10px;background:#ffffff;color:var(--ink);font-size:40px;font-weight:800;line-height:1.2;font-variant-numeric:tabular-nums}.bm-slot.jackpot .bm-amount{background:#f6e7c4;color:#6b4a07}.bm-jackpot{font-size:var(--fs-head);font-weight:800;color:#f6e7c4}.bm-hint{font-size:var(--fs-label);color:#c9d2dc}.bm-slot.reveal .bm-amount,.bm-slot.reveal .bm-jackpot{animation:bm-pop 0.45s ease-out 1}@keyframes bm-pop{0%{transform:scale(0.6);opacity:0}70%{transform:scale(1.08);opacity:1}100%{transform:scale(1)}}.bm-odds{flex:none;margin:0;display:flex;align-items:center;justify-content:center;gap:8px}.bm-odds .chip{font-size:var(--fs-label);font-weight:700}.bm-last{flex:none;padding:8px 12px;border:1px solid var(--line);border-radius:12px}.bm-last h3{margin:0 0 2px;font-size:var(--fs-label);color:var(--ink-weak)}.bm-row{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin:2px 0;font-size:var(--fs-label)}.bm-row strong{font-size:var(--fs-body);font-variant-numeric:tabular-nums}.bm-first{margin:2px 0;font-size:var(--fs-label)}.pick-list{margin:0 -4px;padding:0 4px}.pick-head{margin:4px 0 4px;font-size:var(--fs-label);color:var(--ink-weak)}.pick-group{display:flex;flex-direction:column;gap:6px}.screen button.pick{display:flex;align-items:center;gap:8px;width:100%;padding:8px 10px;text-align:left;white-space:normal;line-height:1.35;border-radius:12px}.screen button.pick.picked{border:2px solid var(--accent);padding:7px 9px;background:#eaf1fa}.pick-main{display:flex;flex-direction:column;gap:2px;flex:1 1 auto;min-width:0}.pick-title{display:flex;align-items:center;flex-wrap:wrap;gap:4px 6px}.pick-name{font-size:var(--fs-body);overflow-wrap:anywhere}.pick-tags{display:flex;flex-wrap:wrap;gap:4px}.pick-memo{font-size:var(--fs-label);color:var(--ink-weak);overflow-wrap:anywhere}.pick-cost{flex:none;font-weight:800;color:#6b4a07;font-variant-numeric:tabular-nums;white-space:nowrap}.pick-cost.add{color:var(--win)}.pick-mark{flex:none;width:1em;color:var(--accent);font-weight:800;text-align:center}.blockers{flex:none;margin:0;font-size:var(--fs-label);color:var(--lose);text-align:center}.sp-count{flex:none;margin:0;display:flex;justify-content:space-between;gap:8px;font-size:var(--fs-label)}.sp-count strong{font-size:var(--fs-body);font-variant-numeric:tabular-nums}
 </style>
 </head>
 <body>
@@ -6221,7 +6224,8 @@ var DRIVE_CAP = 20000;
 
 
 
-var PROVISIONAL = ['budget', 'plan', 'train', 'sponsor', 'news', 'offer', 'stage', 'guest', 'cut', 'announce', 'trouble', 'order', 'show', 'result', 'ending'];
+
+var PROVISIONAL = ['train', 'news', 'offer', 'stage', 'guest', 'cut', 'announce', 'trouble', 'order', 'show', 'result', 'ending'];
 var PROVISIONAL_POLICY = 'balanced';
 
 var defs = {};
@@ -6294,11 +6298,42 @@ return new globalThis.URLSearchParams('');
 }
 
 
+
+ui.eventHead = function (v, title, desc) {
+var b = v.budget;
+return el('header', { class: 'ev-head' }, [
+el('div', { class: 'ev-top' }, [
+el('div', { class: 'ev-title' }, [
+el('p', { class: 'ev-kicker', 'data-nowrap': true, text: v.year + '年目　' + v.date.label }),
+el('h2', { 'data-nowrap': true, text: title }),
+]),
+el('div', { class: 'ev-budget' }, [
+el('span', { class: 'ev-label', 'data-nowrap': true, text: '予算 残り' }),
+el('strong', { class: 'ev-left' + (b.decided && b.left < 0 ? ' neg' : ''), 'data-nowrap': true, text: b.decided ? ui.fmt.money(b.left) : '未定' }),
+]),
+]),
+desc ? el('p', { class: 'ev-desc', text: desc }) : null,
+]);
+};
+
+
+ui.findAction = function (type, key, value) {
+var list = Dopa.engine.actions(app.state);
+for (var i = 0; i < list.length; i++) {
+if (list[i].type === type && (key === undefined || list[i][key] === value)) return list[i];
+}
+return null;
+};
+
+
 ui.newGame = function (seed) {
 var s = seed;
 if (s === null || s === undefined) s = Math.floor(Math.random() * 4294967296);
 app.seed = s;
-app.state = Dopa.engine.create({ seed: s });
+var opts = { seed: s };
+
+if (ui.params && ui.params.name === 'long') opts.longNames = true;
+app.state = Dopa.engine.create(opts);
 app.events = [];
 return app.state;
 };
@@ -6675,6 +6710,254 @@ return v.date.month === 12 && v.date.dayOfMonth === 28;
 });
 })();
 //# sourceURL=src/ui/screen-year.js
+</script>
+<script>
+/* ---- src/ui/screen-meeting.js ---- */
+
+
+
+
+
+(function () {
+'use strict';
+var Dopa = globalThis.Dopa;
+var ui = Dopa.ui;
+var el = ui.el;
+
+function view() {
+return Dopa.engine.view(ui.app.state);
+}
+
+
+function run(action) {
+if (!action) return;
+ui.act(action);
+ui.route();
+}
+
+function primary(label, action, extra) {
+var attrs = { type: 'button', class: 'primary', 'data-primary': true, text: label, disabled: !action, onclick: function () { run(action); } };
+Object.keys(extra || {}).forEach(function (k) { attrs[k] = extra[k]; });
+return el('div', { class: 'actions' }, [el('button', attrs)]);
+}
+
+
+function points(v) {
+var s = Math.abs(Number(v)).toFixed(Dopa.config.rating.decimals) + 'pt';
+return (v > 0 ? '+' : v < 0 ? '−' : '±') + s;
+}
+
+
+function renderBudget(root, ctx) {
+var v = view();
+var m = v.budgetMeeting;
+var justSpun = !ui.still && (ctx.events || []).some(function (e) { return e.type === 'budgetSpun'; });
+var slot = el('section', { class: 'bm-slot' + (m.jackpot ? ' jackpot' : '') + (justSpun ? ' reveal' : ''), 'data-spun': m.spun ? '1' : '0' }, [
+el('p', { class: 'bm-label', 'data-nowrap': true, text: '今年の予算' }),
+el('p', { class: 'bm-amount', 'data-nowrap': true, text: m.spun ? ui.fmt.money(m.amount) : '？' }),
+m.spun && m.jackpot ? el('p', { class: 'bm-jackpot', 'data-nowrap': true, text: '大当たり！' }) : null,
+!m.spun ? el('p', { class: 'bm-hint', text: '回して今年の予算を決める' }) : null,
+]);
+var odds = el('p', { class: 'bm-odds', 'data-nowrap': true }, [
+el('span', { class: 'ev-label', text: '当たりやすさ' }),
+el('span', { class: 'chip' + (m.odds.key === 'high' ? ' gold' : ''), 'data-odds': m.odds.key, text: m.odds.label }),
+]);
+var last = m.lastYear
+? el('section', { class: 'bm-last' }, [
+el('h3', { 'data-nowrap': true, text: '去年の結果' }),
+el('p', { class: 'bm-row' }, [el('span', { 'data-nowrap': true, text: '平均視聴率' }), el('strong', { class: 'bm-avg', 'data-nowrap': true, text: ui.fmt.rating(m.lastYear.avgRating) })]),
+el('p', { class: 'bm-row' }, [
+el('span', { 'data-nowrap': true, text: '他局トップとの差' }),
+el('strong', { class: 'bm-diff delta ' + (m.lastYear.rivalDiff < 0 ? 'down' : 'up'), 'data-nowrap': true, text: points(m.lastYear.rivalDiff) }),
+]),
+el('p', { class: 'bm-row' }, [el('span', { 'data-nowrap': true, text: '最終評価' }), el('strong', { class: 'bm-rank', 'data-nowrap': true, text: m.lastYear.rank })]),
+])
+: el('section', { class: 'bm-last none' }, [
+el('h3', { 'data-nowrap': true, text: '去年の結果' }),
+el('p', { class: 'bm-first', text: 'はじめての年。去年の結果はまだありません' }),
+]);
+root.appendChild(
+el('div', { class: 'screen meeting budget fit' }, [
+ui.eventHead(v, '予算会議', '局の会議で今年の予算が決まる。去年の結果がよいほど当たりやすい。'),
+slot,
+odds,
+last,
+m.spun ? primary('決めて先へ', ui.findAction('proceed')) : primary('回す', ui.findAction('spinBudget')),
+]),
+);
+}
+
+
+function renderPlan(root) {
+var v = view();
+var p = v.plan;
+var themes = p.themes.map(function (t) {
+return el('button', {
+type: 'button',
+class: 'pick theme' + (t.picked ? ' picked' : ''),
+'data-theme': t.id,
+'aria-pressed': t.picked ? 'true' : 'false',
+onclick: function () { run(ui.findAction('pickTheme', 'theme', t.id)); },
+}, [
+el('span', { class: 'pick-main' }, [
+el('strong', { class: 'pick-name', text: t.name }),
+el('span', { class: 'pick-tags' }, t.effects.map(function (e) { return el('span', { class: 'chip gold', text: e }); })),
+]),
+el('span', { class: 'pick-mark', 'aria-hidden': 'true', text: t.picked ? '✓' : '' }),
+]);
+});
+var hosts = p.hosts.map(function (h) {
+var action = ui.findAction('pickHost', 'host', h.id);
+var off = !h.canPick || !action;
+return el('button', {
+type: 'button',
+class: 'pick host' + (h.picked ? ' picked' : '') + (off ? ' off' : ''),
+'data-host': h.id,
+'aria-pressed': h.picked ? 'true' : 'false',
+disabled: off,
+onclick: function () { run(action); },
+}, [
+el('span', { class: 'pick-main' }, [
+el('strong', { class: 'pick-name', text: h.name }),
+el('span', { class: 'pick-memo', text: h.memo }),
+]),
+el('span', { class: 'pick-cost', 'data-nowrap': true, text: ui.fmt.money(h.cost) }),
+el('span', { class: 'pick-mark', 'aria-hidden': 'true', text: h.picked ? '✓' : '' }),
+]);
+});
+var blockers = !p.canProceed && p.blockers.length ? el('p', { class: 'blockers', text: p.blockers.join('・') }) : null;
+root.appendChild(
+el('div', { class: 'screen meeting plan fit' }, [
+ui.eventHead(v, '企画会議', 'テーマで強くなる世代とジャンルが変わる。大物の司会は数字に効くが高い。'),
+el('div', { class: 'scroll pick-list' }, [
+el('h3', { class: 'pick-head', 'data-nowrap': true, text: 'テーマ' }),
+el('div', { class: 'pick-group' }, themes),
+el('h3', { class: 'pick-head', 'data-nowrap': true, text: '司会' }),
+el('div', { class: 'pick-group' }, hosts),
+]),
+blockers,
+primary('決めて先へ', p.canProceed ? ui.findAction('proceed') : null),
+]),
+);
+}
+
+
+function renderSponsor(root) {
+var v = view();
+var sp = v.sponsor;
+var picked = sp.options.filter(function (o) { return o.picked; }).length;
+var cards = sp.options.map(function (o) {
+var action = ui.findAction('toggleSponsor', 'sponsor', o.id);
+var off = !action || (!o.picked && !o.canPick);
+return el('button', {
+type: 'button',
+class: 'pick sponsor' + (o.picked ? ' picked' : '') + (off ? ' off' : ''),
+'data-sponsor': o.id,
+'aria-pressed': o.picked ? 'true' : 'false',
+disabled: off,
+onclick: function () { run(action); },
+}, [
+el('span', { class: 'pick-main' }, [
+el('span', { class: 'pick-title' }, [el('strong', { class: 'pick-name', text: o.name }), el('span', { class: 'chip', text: o.industry })]),
+el('span', { class: 'pick-memo', text: '条件：' + o.condition }),
+]),
+el('span', { class: 'pick-cost add', 'data-nowrap': true, text: ui.fmt.delta(o.add) }),
+el('span', { class: 'pick-mark', 'aria-hidden': 'true', text: o.picked ? '✓' : '' }),
+]);
+});
+root.appendChild(
+el('div', { class: 'screen meeting sponsor fit' }, [
+ui.eventHead(v, 'スポンサー営業', '予算が増えるかわりに条件がつく。条件を落とすと翌年の予算が減る。'),
+el('p', { class: 'sp-count' }, [
+el('span', { 'data-nowrap': true }, ['選んだ ', el('strong', { class: 'sp-picked', text: String(picked) }), ' / ' + sp.max + '社']),
+el('span', { 'data-nowrap': true }, ['協賛の合計 ', el('strong', { class: 'sp-total', text: ui.fmt.delta(sp.addTotal) })]),
+]),
+el('div', { class: 'scroll pick-list' }, [el('div', { class: 'pick-group' }, cards)]),
+primary('決めて先へ', ui.findAction('proceed')),
+]),
+);
+}
+
+
+function at(phase, year) {
+return function (v, s) {
+return s.phase === phase && v.year === year;
+};
+}
+
+function openAt(phase, year) {
+return function (seed) {
+ui.newGame(seed);
+if (!ui.drive(at(phase, year))) throw new Error(phase + ' の ' + year + '年目に着きません（seed ' + seed + '）');
+};
+}
+function presetAt(phase, year, then) {
+return function (seed) {
+ui.newGame(seed);
+if (!ui.drive(at(phase, year))) return false;
+return then ? then() : true;
+};
+}
+
+function first() {
+ui.act(Dopa.engine.actions(ui.app.state)[0]);
+}
+
+var JACKPOT_TRIES = 200;
+
+ui.defineScreen('budget', {
+render: renderBudget,
+
+open: openAt('budget', 2),
+presets: {
+
+first: presetAt('budget', 1),
+
+spun: function (seed) {
+for (var s = seed; s < seed + JACKPOT_TRIES; s++) {
+ui.newGame(s);
+if (!ui.drive(at('budget', 1))) continue;
+ui.act(ui.findAction('spinBudget'));
+if (view().budgetMeeting.jackpot) return true;
+}
+return false;
+},
+},
+});
+
+ui.defineScreen('plan', {
+render: renderPlan,
+
+open: openAt('plan', 1),
+presets: {
+
+picked: presetAt('plan', 1, function () {
+first();
+first();
+return view().plan.canProceed;
+}),
+},
+});
+
+ui.defineScreen('sponsor', {
+render: renderSponsor,
+
+open: openAt('sponsor', 1),
+presets: {
+
+two: presetAt('sponsor', 1, function () {
+for (var i = 0; i < 2; i++) {
+var next = Dopa.engine.actions(ui.app.state).filter(function (a) { return a.type === 'toggleSponsor'; })[i];
+if (!next) return false;
+ui.act(next);
+}
+var sp = view().sponsor;
+return sp.options.some(function (o) { return !o.picked && !o.canPick; });
+}),
+},
+});
+})();
+//# sourceURL=src/ui/screen-meeting.js
 </script>
 </body>
 </html>

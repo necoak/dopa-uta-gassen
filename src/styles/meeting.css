@@ -1,0 +1,193 @@
+/* 画面 budget・plan・sponsor（予算会議・企画会議・スポンサー営業。T-205）。
+   どれもプレイ中の画面なので高さ560でも1画面に収める。選ぶものの一覧は .scroll の箱だけを送る（UC4）。 */
+
+/* ---- 予算会議 ---- */
+.bm-slot {
+  flex: none;
+  padding: 14px 12px;
+  border-radius: 14px;
+  background: #1b2430;
+  color: #ffffff;
+  text-align: center;
+}
+.bm-slot p {
+  margin: 0;
+}
+.bm-label {
+  font-size: var(--fs-label);
+  color: #c9d2dc;
+}
+.bm-slot .bm-amount {
+  margin: 4px auto;
+  padding: 4px 0;
+  max-width: 260px;
+  border-radius: 10px;
+  background: #ffffff;
+  color: var(--ink);
+  font-size: 40px;
+  font-weight: 800;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+.bm-slot.jackpot .bm-amount {
+  background: #f6e7c4;
+  color: #6b4a07;
+}
+.bm-jackpot {
+  font-size: var(--fs-head);
+  font-weight: 800;
+  color: #f6e7c4;
+}
+.bm-hint {
+  font-size: var(--fs-label);
+  color: #c9d2dc;
+}
+/* 回した直後だけ、額が出る小さな動き（見本と ?screen= では付けない。動きを減らす設定では短くなる） */
+.bm-slot.reveal .bm-amount,
+.bm-slot.reveal .bm-jackpot {
+  animation: bm-pop 0.45s ease-out 1;
+}
+@keyframes bm-pop {
+  0% { transform: scale(0.6); opacity: 0; }
+  70% { transform: scale(1.08); opacity: 1; }
+  100% { transform: scale(1); }
+}
+
+.bm-odds {
+  flex: none;
+  margin: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+.bm-odds .chip {
+  font-size: var(--fs-label);
+  font-weight: 700;
+}
+
+.bm-last {
+  flex: none;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.bm-last h3 {
+  margin: 0 0 2px;
+  font-size: var(--fs-label);
+  color: var(--ink-weak);
+}
+.bm-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  margin: 2px 0;
+  font-size: var(--fs-label);
+}
+.bm-row strong {
+  font-size: var(--fs-body);
+  font-variant-numeric: tabular-nums;
+}
+.bm-first {
+  margin: 2px 0;
+  font-size: var(--fs-label);
+}
+
+/* ---- 選ぶもののカード（企画会議・スポンサー営業） ---- */
+.pick-list {
+  margin: 0 -4px;
+  padding: 0 4px;
+}
+.pick-head {
+  margin: 4px 0 4px;
+  font-size: var(--fs-label);
+  color: var(--ink-weak);
+}
+.pick-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.screen button.pick {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 10px;
+  text-align: left;
+  white-space: normal;
+  line-height: 1.35;
+  border-radius: 12px;
+}
+.screen button.pick.picked {
+  border: 2px solid var(--accent);
+  padding: 7px 9px;
+  background: #eaf1fa;
+}
+.pick-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.pick-title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+}
+.pick-name {
+  font-size: var(--fs-body);
+  overflow-wrap: anywhere;
+}
+.pick-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.pick-memo {
+  font-size: var(--fs-label);
+  color: var(--ink-weak);
+  overflow-wrap: anywhere;
+}
+.pick-cost {
+  flex: none;
+  font-weight: 800;
+  color: #6b4a07;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.pick-cost.add {
+  color: var(--win);
+}
+.pick-mark {
+  flex: none;
+  width: 1em;
+  color: var(--accent);
+  font-weight: 800;
+  text-align: center;
+}
+
+.blockers {
+  flex: none;
+  margin: 0;
+  font-size: var(--fs-label);
+  color: var(--lose);
+  text-align: center;
+}
+
+/* ---- スポンサー営業 ---- */
+.sp-count {
+  flex: none;
+  margin: 0;
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: var(--fs-label);
+}
+.sp-count strong {
+  font-size: var(--fs-body);
+  font-variant-numeric: tabular-nums;
+}

@@ -23,7 +23,8 @@
   // 仮の進め方（UC7。T-205〜T-210 で本物の画面に替える）：まだ画面のない phase の一覧。
   // 遊んでいるときにこの phase になったら、Dopa.sim.decide(state, 'balanced') で、画面のある phase に着くまで進める。
   // 本物の画面を作ったタスクは、その phase をここから外す（この1か所だけ）
-  var PROVISIONAL = ['budget', 'plan', 'train', 'sponsor', 'news', 'offer', 'stage', 'guest', 'cut', 'announce', 'trouble', 'order', 'show', 'result', 'ending'];
+  // T-205 で budget・plan・sponsor を外した
+  var PROVISIONAL = ['train', 'news', 'offer', 'stage', 'guest', 'cut', 'announce', 'trouble', 'order', 'show', 'result', 'ending'];
   var PROVISIONAL_POLICY = 'balanced';
 
   var defs = {}; // 画面の定義（ui.defineScreen）
@@ -95,12 +96,43 @@
     }
   }
 
+  // イベントの画面に共通の見出し（T-205）：何年目と日付、画面の名前、予算の残り、ひとことの説明。
+  // 予算の残りは view.budget.left をそのまま出す（決まる前は「未定」）
+  ui.eventHead = function (v, title, desc) {
+    var b = v.budget;
+    return el('header', { class: 'ev-head' }, [
+      el('div', { class: 'ev-top' }, [
+        el('div', { class: 'ev-title' }, [
+          el('p', { class: 'ev-kicker', 'data-nowrap': true, text: v.year + '年目　' + v.date.label }),
+          el('h2', { 'data-nowrap': true, text: title }),
+        ]),
+        el('div', { class: 'ev-budget' }, [
+          el('span', { class: 'ev-label', 'data-nowrap': true, text: '予算 残り' }),
+          el('strong', { class: 'ev-left' + (b.decided && b.left < 0 ? ' neg' : ''), 'data-nowrap': true, text: b.decided ? ui.fmt.money(b.left) : '未定' }),
+        ]),
+      ]),
+      desc ? el('p', { class: 'ev-desc', text: desc }) : null,
+    ]);
+  };
+
+  // actions() の中から、型と中身が合う操作を探す（画面は actions() が出したオブジェクトだけを出す。UC2）
+  ui.findAction = function (type, key, value) {
+    var list = Dopa.engine.actions(app.state);
+    for (var i = 0; i < list.length; i++) {
+      if (list[i].type === type && (key === undefined || list[i][key] === value)) return list[i];
+    }
+    return null;
+  };
+
   // ---- 状態（エンジンを呼ぶだけ） ----
   ui.newGame = function (seed) {
     var s = seed;
     if (s === null || s === undefined) s = Math.floor(Math.random() * 4294967296); // 本番の1回ごとのシード
     app.seed = s;
-    app.state = Dopa.engine.create({ seed: s });
+    var opts = { seed: s };
+    // ?name=long：歌手の名前をいちばん長い組み合わせにする（名前の折れの確認。docs/api.md 9節「URL の引数」。T-205）
+    if (ui.params && ui.params.name === 'long') opts.longNames = true;
+    app.state = Dopa.engine.create(opts);
     app.events = [];
     return app.state;
   };
