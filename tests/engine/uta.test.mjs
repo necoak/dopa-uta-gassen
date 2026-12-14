@@ -452,19 +452,31 @@ test('履歴：勢い・人気の上下は momentum のイベントで、育成�
 });
 
 // T-153（D-041）から育成スピンの3日も予定のイベントの日。育成スピンを閉じた行は種類 singer でその日に入る（docs/api.md 6節）ので、
-// 抽選で流れる行（advance の fed）だけを見る
+// その行（育成スピンを閉じた proceed の fed の、eventClosed.summary と同じ文の行）だけを除いて、全部の操作の fed を見る
+// （宿題 H-026 (1)：T-153 では advance 以外の操作を全部飛ばしていた。T-154 で絞った）
 test('履歴：予定のイベントの日には、勢い・人気の上下と世の中の動きは流れない', () => {
+  let trainLines = 0;
   for (const seed of [1, 2, 3, 4, 5]) {
     const { all } = playYear(seed);
     const eventDays = new Set(EVENT_ORDER.map(dateOfKey));
     for (const step of all) {
-      if (step.action.type !== 'advance') continue;
+      const trainSummaries = step.events.filter((e) => e.type === 'eventClosed' && e.key === 'train').map((e) => e.summary);
       for (const e of step.events) {
         if (e.type !== 'fed') continue;
-        for (const it of e.items) if (it.kind === 'singer' || it.kind === 'world') assert.ok(!eventDays.has(it.day), `${it.day}`);
+        for (const it of e.items) {
+          if (it.kind !== 'singer' && it.kind !== 'world') continue;
+          const i = step.action.type === 'proceed' && it.kind === 'singer' ? trainSummaries.indexOf(it.text) : -1;
+          if (i >= 0) {
+            trainSummaries.splice(i, 1);
+            trainLines += 1;
+            continue;
+          }
+          assert.ok(!eventDays.has(it.day), `${step.action.type} ${it.day} ${it.text}`);
+        }
       }
     }
   }
+  assert.equal(trainLines, 5 * 3, '育成スピンを閉じた行は1年に3つ（除いたのはそれだけ）');
 });
 
 // ---------------------------------------------------------------------------
