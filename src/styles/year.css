@@ -1,0 +1,196 @@
+/* 画面 year（年の進行。T-203）。1画面（高さ560でも）に収め、履歴だけを .scroll の箱で縦に送る（UC4）。 */
+
+.y-top {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 8px;
+  flex: none;
+}
+.y-when {
+  min-width: 0;
+}
+.y-when p {
+  margin: 0;
+}
+.y-kicker {
+  font-size: var(--fs-min);
+  color: var(--lose);
+  font-weight: 700;
+  white-space: nowrap;
+}
+.y-date {
+  font-size: 30px;
+  font-weight: 800;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.y-period {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+.y-week {
+  font-size: var(--fs-min);
+  color: var(--ink-weak);
+}
+
+.y-budget {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  flex: none;
+}
+.y-label {
+  font-size: var(--fs-min);
+  color: var(--ink-weak);
+  white-space: nowrap;
+}
+.y-left {
+  font-size: var(--fs-head);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  line-height: 1.2;
+}
+.y-left.neg {
+  color: var(--lose);
+}
+.y-budget .delta {
+  font-size: var(--fs-label);
+}
+
+.y-target {
+  margin: 0;
+  font-size: var(--fs-label);
+  white-space: nowrap;
+  flex: none;
+}
+
+.y-months {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  gap: 2px;
+  flex: none;
+}
+.y-months li {
+  flex: 1 1 0;
+  min-width: 0;
+  text-align: center;
+  font-size: var(--fs-min);
+  line-height: 1.6;
+  border-radius: 4px;
+  background: var(--bg);
+  color: var(--ink-weak);
+  white-space: nowrap;
+  letter-spacing: -0.02em;
+}
+.y-months li.m-done {
+  background: #f6e7c4;
+  color: #6b4a07;
+}
+.y-months li.m-now {
+  background: var(--accent);
+  color: #ffffff;
+  font-weight: 700;
+}
+
+.y-next {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  flex: none;
+}
+.y-next-body {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-width: 0;
+  line-height: 1.3;
+}
+.y-next-label {
+  font-size: var(--fs-label);
+  overflow-wrap: anywhere;
+}
+
+.y-hot {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: none;
+  min-width: 0;
+}
+.y-hot-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  gap: 4px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.y-hot-list li {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.feed {
+  list-style: none;
+  margin: 0;
+  padding: 0 4px 0 0;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+.feed-month {
+  margin: 6px 0 0;
+  padding-bottom: 1px;
+  font-size: var(--fs-min);
+  font-weight: 800;
+  color: var(--accent);
+  border-bottom: 2px solid #d6e3f2;
+}
+.feed-line {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 4px 0;
+  border-bottom: 1px dashed var(--line);
+  font-size: var(--fs-label);
+  line-height: 1.45;
+}
+.feed-date {
+  flex: none;
+  width: 4.6em;
+  color: var(--ink-weak);
+  font-size: var(--fs-min);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.feed-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.feed-line.kind-money .feed-text,
+.feed-line.kind-event .feed-text,
+.feed-line.kind-trouble .feed-text {
+  font-weight: 700;
+}
+.feed-empty {
+  padding: 8px 0;
+  color: var(--ink-weak);
+  font-size: var(--fs-label);
+}
+
+.year .actions .y-fast {
+  flex: none;
+  padding: 8px 12px;
+}

@@ -1,4 +1,5 @@
 // localStorage の読み書き（CLAUDE.md：必ず try/catch で包み、使えなくても遊べるようにする）。
+// 中身は Dopa.save の形 { format: 2, best, run }（docs/api.md 8節）。M2 では最高記録（best）だけを書き、run は書かない（M3）。
 // ?seed・?screen・?preset・?selftest で開いたときは、本物の保存を読み書きしない（docs/api.md 9節「URL の引数」）。
 (function () {
   'use strict';
@@ -35,14 +36,27 @@
     }
   };
 
-  // 名鑑（Dopa.save の形）。壊れていても遊べる
-  store.loadRecords = function () {
-    return Dopa.save.parse(store.read(Dopa.config.storage.key));
+  // 保存を読む。壊れていても例外を投げない（Dopa.save.parse が broken で知らせる）
+  store.load = function () {
+    try {
+      return Dopa.save.parse(store.read(Dopa.config.storage.key));
+    } catch (e) {
+      return { best: null, run: null, broken: true };
+    }
   };
-  store.addRecord = function (record) {
-    if (!record) return false;
-    var list = store.loadRecords().records.concat([record]);
-    return store.write(Dopa.config.storage.key, Dopa.save.serialize(list));
+  store.loadBest = function () {
+    return store.load().best;
+  };
+
+  // プレイが終わったら（finish）、今回の最高記録を前の最高記録と合わせて書く（Dopa.save.mergeBest）
+  store.saveBest = function (best) {
+    if (!best || disabled) return false;
+    try {
+      var merged = Dopa.save.mergeBest(store.loadBest(), best);
+      return store.write(Dopa.config.storage.key, Dopa.save.serialize({ best: merged, run: null }));
+    } catch (e) {
+      return false;
+    }
   };
 
   ui.store = store;

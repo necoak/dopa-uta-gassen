@@ -11,7 +11,10 @@
 :root{--bg:#f2f4f7;--canvas:#ffffff;--ink:#1b2430;--ink-weak:#4d5a68;--line:#c9d2dc;--accent:#1f5fa8;--gold:#a8730a;--win:#1d7a4b;--lose:#8a3b3b;--fs-min:12px;--fs-label:13px;--fs-body:15px;--fs-head:20px;--tap-min:44px;--app-max:430px}*{box-sizing:border-box}html,body{margin:0;padding:0;background:var(--bg);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Noto Sans JP","Yu Gothic",sans-serif;font-size:var(--fs-body);line-height:1.5;-webkit-text-size-adjust:100%}body{overflow-x:hidden}#app{max-width:var(--app-max);margin:0 auto;min-height:100vh;background:var(--canvas);padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}.noscript{margin:24px 16px;font-size:var(--fs-body)}@media (prefers-reduced-motion:reduce){*{animation-duration:0.001ms !important;animation-iteration-count:1 !important;transition-duration:0.001ms !important}}
 
 /* ---- src/styles/screens.css ---- */
-.screen{display:flex;flex-direction:column;min-height:100vh;padding:16px;gap:12px}.actions{margin-top:auto;display:flex;flex-direction:column;gap:8px}.screen button{min-height:var(--tap-min);min-width:var(--tap-min);padding:8px 16px;border:1px solid var(--line);border-radius:10px;background:var(--canvas);color:var(--ink);font:inherit;font-size:var(--fs-body)}.screen button.primary{background:var(--accent);border-color:var(--accent);color:#ffffff;font-weight:700}.note{margin:0;color:var(--ink-weak);font-size:var(--fs-label);text-align:center}.title-head{margin-top:15vh;text-align:center}.title-head h1{margin:0;font-size:32px;letter-spacing:0.08em}.title-head .sub,.title-head .ver{margin:4px 0;color:var(--ink-weak);font-size:var(--fs-label)}.bar{display:flex;align-items:center;gap:8px;font-size:var(--fs-label)}.bar .name{flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-weight:700;font-size:var(--fs-body)}.bar .mode,.bar .turn{white-space:nowrap;color:var(--ink-weak)}.abilities{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}.ability{display:grid;grid-template-columns:1fr 2em 3em 6em;align-items:center;gap:8px;padding:8px 12px;border:1px solid var(--line);border-radius:10px}.ability .label{white-space:nowrap;font-size:var(--fs-label)}.ability .rank{font-weight:700;text-align:center}.ability .value{text-align:right;font-variant-numeric:tabular-nums}.ability .reel{white-space:nowrap;text-align:right;color:var(--ink-weak);font-size:var(--fs-label)}.ability .reel.tier-huge,.ability .reel.tier-dopa{color:var(--gold);font-weight:700}.total{margin:0;text-align:center}.result h2{margin:24px 0 0;text-align:center;font-size:var(--fs-head)}.result h2.win{color:var(--win)}.result h2.lose{color:var(--lose)}.result .player{margin:0;text-align:center;font-weight:700;overflow-wrap:anywhere}
+.screen{display:flex;flex-direction:column;min-height:100vh;padding:16px;gap:12px}.screen.fit{height:100vh;min-height:0;overflow:hidden;padding:12px 12px 12px;gap:8px}.scroll{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain}.actions{margin-top:auto;display:flex;flex-direction:column;gap:8px;flex:none}.actions.row{flex-direction:row}.actions.row .primary{flex:1 1 auto}.screen button{min-height:var(--tap-min);min-width:var(--tap-min);padding:8px 16px;border:1px solid var(--line);border-radius:10px;background:var(--canvas);color:var(--ink);font:inherit;font-size:var(--fs-body);white-space:nowrap}.screen button.primary{background:var(--accent);border-color:var(--accent);color:#ffffff;font-weight:700}.screen button.ghost{background:var(--bg)}.chip{display:inline-block;padding:1px 8px;border-radius:99px;background:var(--bg);color:var(--ink-weak);font-size:var(--fs-min);white-space:nowrap}.chip.gold{background:#f6e7c4;color:#6b4a07}.delta{font-weight:700;white-space:nowrap;font-variant-numeric:tabular-nums}.delta.up{color:var(--win)}.delta.down{color:var(--lose)}.note{margin:0;color:var(--ink-weak);font-size:var(--fs-label);text-align:center}.title-head{margin-top:12vh;text-align:center}.title-head h1{margin:0;font-size:40px;letter-spacing:0.08em;white-space:nowrap}.title-head .sub,.title-head .ver{margin:4px 0;color:var(--ink-weak);font-size:var(--fs-label);white-space:nowrap}.title-head .sub{font-size:var(--fs-body);color:var(--ink)}.best{margin:16px 0 0;padding:12px 16px;border:1px solid var(--line);border-radius:12px}.best h2{margin:0 0 4px;font-size:var(--fs-label);color:var(--ink-weak);font-weight:700}.best-row{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin:2px 0}.best-label{font-size:var(--fs-label);white-space:nowrap}.best-row strong{font-size:var(--fs-head);font-variant-numeric:tabular-nums;white-space:nowrap}.best-none{margin:4px 0;color:var(--ink-weak);font-size:var(--fs-label)}
+
+/* ---- src/styles/year.css ---- */
+.y-top{display:flex;align-items:flex-end;justify-content:space-between;gap:8px;flex:none}.y-when{min-width:0}.y-when p{margin:0}.y-kicker{font-size:var(--fs-min);color:var(--lose);font-weight:700;white-space:nowrap}.y-date{font-size:30px;font-weight:800;line-height:1.15;font-variant-numeric:tabular-nums;white-space:nowrap}.y-period{display:flex;align-items:center;gap:6px;white-space:nowrap}.y-week{font-size:var(--fs-min);color:var(--ink-weak)}.y-budget{display:flex;flex-direction:column;align-items:flex-end;flex:none}.y-label{font-size:var(--fs-min);color:var(--ink-weak);white-space:nowrap}.y-left{font-size:var(--fs-head);font-variant-numeric:tabular-nums;white-space:nowrap;line-height:1.2}.y-left.neg{color:var(--lose)}.y-budget .delta{font-size:var(--fs-label)}.y-target{margin:0;font-size:var(--fs-label);white-space:nowrap;flex:none}.y-months{list-style:none;margin:0;padding:0;display:flex;gap:2px;flex:none}.y-months li{flex:1 1 0;min-width:0;text-align:center;font-size:var(--fs-min);line-height:1.6;border-radius:4px;background:var(--bg);color:var(--ink-weak);white-space:nowrap;letter-spacing:-0.02em}.y-months li.m-done{background:#f6e7c4;color:#6b4a07}.y-months li.m-now{background:var(--accent);color:#ffffff;font-weight:700}.y-next{display:flex;align-items:center;gap:8px;padding:6px 10px;border:1px solid var(--line);border-radius:10px;flex:none}.y-next-body{display:flex;flex-direction:column;flex:1 1 auto;min-width:0;line-height:1.3}.y-next-label{font-size:var(--fs-label);overflow-wrap:anywhere}.y-hot{display:flex;flex-direction:column;gap:2px;flex:none;min-width:0}.y-hot-list{list-style:none;margin:0;padding:0;display:flex;gap:4px;flex:1 1 auto;min-width:0}.y-hot-list li{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}.feed{list-style:none;margin:0;padding:0 4px 0 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}.feed-month{margin:6px 0 0;padding-bottom:1px;font-size:var(--fs-min);font-weight:800;color:var(--accent);border-bottom:2px solid #d6e3f2}.feed-line{display:flex;align-items:baseline;gap:6px;padding:4px 0;border-bottom:1px dashed var(--line);font-size:var(--fs-label);line-height:1.45}.feed-date{flex:none;width:4.6em;color:var(--ink-weak);font-size:var(--fs-min);white-space:nowrap;font-variant-numeric:tabular-nums}.feed-text{flex:1 1 auto;min-width:0;overflow-wrap:anywhere}.feed-line.kind-money .feed-text,.feed-line.kind-event .feed-text,.feed-line.kind-trouble .feed-text{font-weight:700}.feed-empty{padding:8px 0;color:var(--ink-weak);font-size:var(--fs-label)}.year .actions .y-fast{flex:none;padding:8px 12px}
 </style>
 </head>
 <body>
@@ -6021,6 +6024,7 @@ tests.push({ name: String(name), fn: fn, screen: opts && opts.screen ? String(op
 /* ---- src/ui/storage.js ---- */
 
 
+
 (function () {
 'use strict';
 var Dopa = (globalThis.Dopa = globalThis.Dopa || {});
@@ -6057,13 +6061,26 @@ return false;
 };
 
 
-store.loadRecords = function () {
+store.load = function () {
+try {
 return Dopa.save.parse(store.read(Dopa.config.storage.key));
+} catch (e) {
+return { best: null, run: null, broken: true };
+}
 };
-store.addRecord = function (record) {
-if (!record) return false;
-var list = store.loadRecords().records.concat([record]);
-return store.write(Dopa.config.storage.key, Dopa.save.serialize(list));
+store.loadBest = function () {
+return store.load().best;
+};
+
+
+store.saveBest = function (best) {
+if (!best || disabled) return false;
+try {
+var merged = Dopa.save.mergeBest(store.loadBest(), best);
+return store.write(Dopa.config.storage.key, Dopa.save.serialize({ best: merged, run: null }));
+} catch (e) {
+return false;
+}
 };
 
 ui.store = store;
@@ -6076,34 +6093,55 @@ ui.store = store;
 
 
 
+
+
+
+
+
+
+
+
+
 (function () {
 'use strict';
 var Dopa = (globalThis.Dopa = globalThis.Dopa || {});
 var ui = (Dopa.ui = Dopa.ui || {});
 var doc = globalThis.document;
 
+var DEFAULT_SEED = 1;
+var DRIVE_CAP = 20000;
 
-var SCREENS = ['title', 'play', 'result'];
 
-var PRESETS = [
-{ screen: 'play', preset: 'mid' },
-{ screen: 'play', preset: 'last' },
-{ screen: 'result', preset: 'clear' },
-{ screen: 'result', preset: 'miss' },
-];
+
+
+var PROVISIONAL = ['budget', 'plan', 'train', 'sponsor', 'news', 'offer', 'stage', 'guest', 'cut', 'announce', 'trouble', 'order', 'show', 'result', 'ending'];
+var PROVISIONAL_POLICY = 'balanced';
+
+var defs = {};
+var order = [];
+var app = { state: null, events: [], screen: null, seed: null };
+
+
+ui.defineScreen = function (name, def) {
+if (defs[name]) throw new Error('defineScreen: 同じ名前の画面が2つあります: ' + name);
+defs[name] = def;
+order.push(name);
+};
 ui.listScreens = function () {
-return SCREENS.slice();
+return order.slice();
 };
 ui.listPresets = function () {
-return PRESETS.map(function (p) {
-return { screen: p.screen, preset: p.preset };
+var out = [];
+order.forEach(function (name) {
+Object.keys(defs[name].presets || {}).forEach(function (p) {
+out.push({ screen: name, preset: p });
 });
+});
+return out;
 };
-
-var LONG_NAME = 'ドパドパ長太郎丸';
-var DEFAULT_SEED = 1;
-
-var app = { state: null, events: [], screen: 'title' };
+ui.provisionalPhases = function () {
+return PROVISIONAL.slice();
+};
 
 
 function el(tag, attrs, children) {
@@ -6119,10 +6157,26 @@ else node.setAttribute(k, v === true ? '' : v);
 });
 }
 (children || []).forEach(function (c) {
-if (c) node.appendChild(typeof c === 'string' ? doc.createTextNode(c) : c);
+if (c === null || c === undefined || c === false) return;
+node.appendChild(typeof c === 'string' ? doc.createTextNode(c) : c);
 });
 return node;
 }
+ui.el = el;
+
+
+ui.fmt = {
+money: function (v) {
+return Number(v).toFixed(Dopa.config.money.decimals) + '億円';
+},
+delta: function (v) {
+var s = Math.abs(Number(v)).toFixed(Dopa.config.money.decimals) + '億円';
+return (v > 0 ? '+' : v < 0 ? '−' : '±') + s;
+},
+rating: function (v) {
+return Number(v).toFixed(Dopa.config.rating.decimals) + '%';
+},
+};
 
 function params() {
 try {
@@ -6132,156 +6186,82 @@ return new globalThis.URLSearchParams('');
 }
 }
 
-function nameFromParams() {
-return ui.params && ui.params.name === 'long' ? LONG_NAME : null;
-}
 
-
-function newGame(mode, seed) {
+ui.newGame = function (seed) {
 var s = seed;
 if (s === null || s === undefined) s = Math.floor(Math.random() * 4294967296);
-app.state = Dopa.engine.create({ seed: s, mode: mode, name: nameFromParams() || undefined });
+app.seed = s;
+app.state = Dopa.engine.create({ seed: s });
 app.events = [];
-}
+return app.state;
+};
 
-function act(action) {
+ui.act = function (action) {
+if (!action) throw new Error('出す操作がありません（phase ' + (app.state && app.state.phase) + '）');
 var r = Dopa.engine.apply(app.state, action);
+r.events.forEach(function (e) {
+if (e.type === 'rejected') throw new Error('操作が断られました: ' + action.type + '（' + e.reason + '）');
+});
 app.state = r.state;
 app.events = r.events;
-return r;
-}
-
-function spinTimes(n) {
-for (var i = 0; i < n && app.state.phase === 'play'; i++) act({ type: 'spin' });
-}
-
-
-function loadPreset(screen, preset, seed) {
-var turns = Dopa.config.game.turns;
-if (screen === 'play' && preset === 'mid') {
-newGame('normal', seed);
-spinTimes(Math.floor(turns / 2));
-return true;
-}
-if (screen === 'play' && preset === 'last') {
-newGame('normal', seed);
-spinTimes(turns - 1);
-return true;
-}
-if (screen === 'result' && (preset === 'clear' || preset === 'miss')) {
-var want = preset === 'clear';
-for (var s = seed; s < seed + 200; s++) {
-newGame('normal', s);
-spinTimes(turns);
-if (app.state.cleared === want) return true;
-}
-return false;
-}
-return false;
-}
-
-
-function renderTitle(root) {
-var saved = ui.store.loadRecords().records.length;
-root.appendChild(
-el('div', { class: 'screen title' }, [
-el('div', { class: 'title-head' }, [
-el('h1', { text: 'ドパ歌' }),
-el('p', { class: 'sub', text: 'ドーパミン歌合戦' }),
-el('p', { class: 'ver', text: 'ver ' + Dopa.config.version }),
-]),
-el('p', { class: 'note', text: Dopa.config.game.turns + '回スピンして、総合 ' + Dopa.config.game.goalTotal + ' を目指す' }),
-el('p', { class: 'note', text: '名鑑 ' + saved + '人' }),
-el('div', { class: 'actions' }, [
-el('button', { type: 'button', text: '接待ではじめる', onclick: function () { start('easy'); } }),
-el('button', { type: 'button', 'data-primary': true, class: 'primary', text: '通常ではじめる', onclick: function () { start('normal'); } }),
-]),
-]),
-);
-}
-
-function abilityRows(view) {
-return el(
-'ul',
-{ class: 'abilities' },
-view.abilities.map(function (a) {
-var stopped = null;
-app.events.forEach(function (e) {
-if (e.type === 'reelStopped' && e.ability === a.key) stopped = e;
+r.events.forEach(function (e) {
+if (e.type === 'finished') ui.store.saveBest(Dopa.save.toBest(app.state));
 });
-var tier = stopped ? Dopa.util.find(Dopa.config.reel.tiers, stopped.tier) : null;
-return el('li', { class: 'ability' }, [
-el('span', { class: 'label', 'data-nowrap': true, text: a.label }),
-el('span', { class: 'rank rank-' + a.rank, text: a.rank }),
-el('span', { class: 'value', text: String(a.value) }),
-el('span', { class: 'reel' + (stopped ? ' tier-' + stopped.tier : ''), 'data-nowrap': true, text: tier ? tier.label + (stopped.growth ? ' +' + stopped.growth : '') : '—' }),
-]);
-}),
-);
+return r;
+};
+
+
+function autoStep() {
+var s = app.state;
+var a = s.phase === 'year' ? Dopa.engine.actions(s)[0] : Dopa.sim.decide(s, PROVISIONAL_POLICY);
+ui.act(a);
 }
 
-function renderPlay(root) {
-var v = Dopa.engine.view(app.state);
-root.appendChild(
-el('div', { class: 'screen play' }, [
-el('div', { class: 'bar' }, [
-el('span', { class: 'name', 'data-name': 'clip', title: v.name, text: v.name }),
-el('span', { class: 'mode', 'data-nowrap': true, text: v.modeLabel }),
-el('span', { class: 'turn', 'data-nowrap': true, text: v.turn + ' / ' + v.turns }),
-]),
-abilityRows(v),
-el('p', { class: 'total' }, [el('span', { text: '総合 ' }), el('strong', { text: v.total + '（' + v.totalRank + '）' }), el('span', { text: ' ／ 目標 ' + v.goalTotal })]),
-el('div', { class: 'actions' }, [
-el('button', { type: 'button', 'data-primary': true, class: 'primary', text: 'スピン（残り' + v.turnsLeft + '回）', onclick: onSpin }),
-]),
-]),
-);
+
+ui.drive = function (until) {
+for (var i = 0; i < DRIVE_CAP; i++) {
+if (until(Dopa.engine.view(app.state), app.state)) return true;
+if (Dopa.engine.actions(app.state).length === 0) return false;
+autoStep();
 }
+return false;
+};
 
-function renderResult(root) {
-var v = Dopa.engine.view(app.state);
-var r = v.result || { cleared: false, total: v.total, totalRank: v.totalRank };
-root.appendChild(
-el('div', { class: 'screen result' }, [
-el('h2', { class: r.cleared ? 'win' : 'lose', text: r.cleared ? 'クリア！' : '目標に届かず' }),
-el('p', { class: 'player', 'data-name': '', text: v.name }),
-el('p', { class: 'total' }, [el('span', { text: '総合 ' }), el('strong', { text: r.total + '（' + r.totalRank + '）' }), el('span', { text: ' ／ 目標 ' + v.goalTotal })]),
-abilityRows({ abilities: v.abilities }),
-el('p', { class: 'note', text: r.cleared ? '名鑑に残ります' : '名鑑には残りません' }),
-el('div', { class: 'actions' }, [
-el('button', { type: 'button', text: 'タイトルへ', onclick: function () { finish(); show('title'); } }),
-el('button', { type: 'button', 'data-primary': true, class: 'primary', text: 'もう一度', onclick: function () { var m = app.state.mode; finish(); start(m); } }),
-]),
-]),
-);
+
+ui.findSeed = function (from, count, until) {
+for (var s = from; s < from + count; s++) {
+ui.newGame(s);
+if (ui.drive(until)) return s;
 }
+return null;
+};
 
-var RENDER = { title: renderTitle, play: renderPlay, result: renderResult };
 
+ui.route = function () {
+for (var i = 0; i < DRIVE_CAP; i++) {
+var s = app.state;
+if (s.phase === 'ending' && Dopa.engine.actions(s).length === 0) {
 
-function start(mode) {
-newGame(mode, null);
-show('play');
+app.state = null;
+app.events = [];
+return show('title');
 }
-
-function onSpin() {
-act({ type: 'spin' });
-show(app.state.phase === 'result' ? 'result' : 'play');
+if (PROVISIONAL.indexOf(s.phase) < 0 && defs[s.phase]) return show(s.phase);
+if (PROVISIONAL.indexOf(s.phase) < 0) throw new Error('画面のない phase です: ' + s.phase);
+ui.act(Dopa.sim.decide(s, PROVISIONAL_POLICY));
 }
+throw new Error('仮の進め方が止まりません（phase ' + app.state.phase + '）');
+};
 
-function finish() {
-if (!app.state || app.state.finished) return;
-act({ type: 'finish' });
-ui.store.addRecord(Dopa.save.toRecord(app.state));
-}
 
 function show(screen) {
+if (app.screen && defs[app.screen] && typeof defs[app.screen].leave === 'function') defs[app.screen].leave();
 app.screen = screen;
 var root = doc.getElementById('app');
 root.textContent = '';
 root.setAttribute('data-screen', screen);
 root.removeAttribute('data-screen-unknown');
-RENDER[screen](root);
+defs[screen].render(root, { state: app.state, events: app.events });
 }
 
 
@@ -6292,24 +6272,28 @@ if (!root) return;
 var html = doc.documentElement;
 var q = params();
 ui.params = { screen: q.get('screen'), preset: q.get('preset'), seed: q.get('seed'), name: q.get('name'), selftest: q.has('selftest') };
+
 if (q.has('seed') || q.has('screen') || q.has('preset') || q.has('selftest')) ui.store.disable();
+ui.still = q.has('screen') || q.has('preset');
 
 var want = ui.params.screen || 'title';
-var known = SCREENS.indexOf(want) >= 0;
+var known = !!defs[want];
 var screen = known ? want : 'title';
 var seed = ui.params.seed !== null && ui.params.seed !== '' ? Number(ui.params.seed) : DEFAULT_SEED;
 if (!Number.isFinite(seed)) seed = DEFAULT_SEED;
+ui.startSeed = ui.params.seed !== null && ui.params.seed !== '' && Number.isFinite(Number(ui.params.seed)) ? Number(ui.params.seed) : null;
 
 var failure = null;
 try {
+var def = defs[screen];
 if (ui.params.preset) {
-if (!loadPreset(screen, ui.params.preset, seed)) throw new Error('知らない見本: ' + screen + ':' + ui.params.preset);
+var make = def.presets && def.presets[ui.params.preset];
+if (!make || !make(seed)) throw new Error('知らない見本: ' + screen + ':' + ui.params.preset);
 html.setAttribute('data-preset', ui.params.preset);
-} else if (screen === 'play') {
-newGame('normal', seed);
-} else if (screen === 'result') {
-newGame('normal', seed);
-spinTimes(Dopa.config.game.turns);
+} else if (typeof def.open === 'function') {
+def.open(seed);
+} else if (screen !== 'title') {
+ui.newGame(seed);
 }
 show(screen);
 if (!known) root.setAttribute('data-screen-unknown', want);
@@ -6327,13 +6311,263 @@ if (failure) throw failure;
 ui.render = render;
 ui.show = show;
 ui.app = app;
+ui.DEFAULT_SEED = DEFAULT_SEED;
+
 
 if (doc) {
 if (doc.readyState === 'loading') doc.addEventListener('DOMContentLoaded', render, { once: true });
-else render();
+else setTimeout(render, 0);
 }
 })();
 //# sourceURL=src/ui/app.js
+</script>
+<script>
+/* ---- src/ui/screen-title.js ---- */
+
+
+
+(function () {
+'use strict';
+var Dopa = globalThis.Dopa;
+var ui = Dopa.ui;
+var el = ui.el;
+
+var shown = { best: undefined };
+
+function render(root) {
+var best = shown.best !== undefined ? shown.best : ui.store.loadBest();
+ui.titleBest = best;
+var record = best
+? el('div', { class: 'best-rows' }, [
+el('p', { class: 'best-row' }, [el('span', { class: 'best-label', 'data-nowrap': true, text: '在任年数' }), el('strong', { class: 'best-years', 'data-nowrap': true, text: best.years + '年' })]),
+el('p', { class: 'best-row' }, [el('span', { class: 'best-label', 'data-nowrap': true, text: '最高視聴率' }), el('strong', { class: 'best-rating', 'data-nowrap': true, text: ui.fmt.rating(best.bestRating) })]),
+])
+: el('p', { class: 'best-none', text: 'まだ記録がありません' });
+root.appendChild(
+el('div', { class: 'screen title' }, [
+el('div', { class: 'title-head' }, [
+el('h1', { 'data-nowrap': true, text: 'ドパ歌' }),
+el('p', { class: 'sub', 'data-nowrap': true, text: 'ドーパミン歌合戦' }),
+el('p', { class: 'ver', 'data-nowrap': true, text: 'ver ' + Dopa.config.version }),
+]),
+el('section', { class: 'best' }, [el('h2', { 'data-nowrap': true, text: '最高記録' }), record]),
+el('div', { class: 'actions' }, [
+el('button', { type: 'button', 'data-primary': true, class: 'primary', text: 'はじめる', onclick: start }),
+]),
+]),
+);
+}
+
+function start() {
+shown.best = undefined;
+ui.newGame(ui.startSeed);
+ui.yearRun.reset(false);
+ui.route();
+}
+
+ui.defineScreen('title', {
+render: render,
+open: function () {
+shown.best = undefined;
+},
+presets: {
+returning: function (seed) {
+ui.newGame(seed);
+if (!ui.drive(function (v, s) { return s.phase === 'ending'; })) return false;
+shown.best = Dopa.save.toBest(ui.app.state);
+ui.app.state = null;
+return !!shown.best;
+},
+},
+});
+})();
+//# sourceURL=src/ui/screen-title.js
+</script>
+<script>
+/* ---- src/ui/screen-year.js ---- */
+
+
+
+
+
+(function () {
+'use strict';
+var Dopa = globalThis.Dopa;
+var ui = Dopa.ui;
+var el = ui.el;
+
+
+var FAST_FORWARD = 3;
+
+
+var run = { paused: true, fast: false, timer: null };
+ui.yearRun = {
+reset: function (paused) {
+stop();
+run.paused = !!paused;
+run.fast = false;
+},
+state: function () {
+return { paused: run.paused, fast: run.fast, ticking: run.timer !== null };
+},
+fastForward: FAST_FORWARD,
+};
+
+function stop() {
+if (run.timer !== null) clearTimeout(run.timer);
+run.timer = null;
+}
+
+
+function schedule() {
+stop();
+if (run.paused) return;
+var v = Dopa.engine.view(ui.app.state);
+var ms = (Dopa.config.timing[v.period.key] * 1000) / (run.fast ? FAST_FORWARD : 1);
+run.timer = setTimeout(tick, ms);
+}
+
+function tick() {
+run.timer = null;
+if (!ui.app.state || ui.app.state.phase !== 'year') return;
+ui.act(Dopa.engine.actions(ui.app.state)[0]);
+ui.route();
+}
+
+function singerName(v, id) {
+for (var i = 0; i < v.singers.length; i++) if (v.singers[i].id === id) return v.singers[i].name;
+return id;
+}
+
+function feedRow(f) {
+if (f.kind === 'month') return el('li', { class: 'feed-month', 'data-kind': 'month', text: f.text });
+return el('li', { class: 'feed-line kind-' + f.kind, 'data-kind': f.kind }, [
+el('span', { class: 'feed-date', 'data-nowrap': true, text: f.dateLabel }),
+el('span', { class: 'feed-text', text: f.text }),
+f.delta !== null && f.delta !== undefined ? el('span', { class: 'delta ' + (f.delta < 0 ? 'down' : 'up'), 'data-nowrap': true, text: ui.fmt.delta(f.delta) }) : null,
+]);
+}
+
+function render(root) {
+var v = Dopa.engine.view(ui.app.state);
+var b = v.budget;
+var budget = el('div', { class: 'y-budget' }, [
+el('span', { class: 'y-label', 'data-nowrap': true, text: '予算 残り' }),
+el('strong', { class: 'y-left' + (b.decided && b.left < 0 ? ' neg' : ''), 'data-nowrap': true, text: b.decided ? ui.fmt.money(b.left) : '未定' }),
+b.lastDelta !== null && b.lastDelta !== undefined ? el('span', { class: 'delta ' + (b.lastDelta < 0 ? 'down' : 'up'), 'data-nowrap': true, text: ui.fmt.delta(b.lastDelta) }) : null,
+]);
+var when = el('div', { class: 'y-when' }, [
+el('p', { class: 'y-kicker', 'data-nowrap': true, text: v.year + '年目　大晦日まで あと' + v.daysLeft + '日' }),
+el('p', { class: 'y-date', 'data-nowrap': true, text: v.date.label }),
+el('p', { class: 'y-period', 'data-nowrap': true }, [
+el('span', { class: 'chip', text: v.period.label }),
+v.period.key !== 'month' ? el('span', { class: 'y-week', text: v.date.weekLabel }) : null,
+]),
+]);
+var months = el(
+'ol',
+{ class: 'y-months', 'aria-label': '月の帯' },
+v.months.map(function (m) {
+return el('li', { class: 'm-' + m.state, 'data-state': m.state, 'data-nowrap': true, text: m.label });
+}),
+);
+var next = v.next
+? el('div', { class: 'y-next' }, [
+el('div', { class: 'y-next-body' }, [
+el('span', { class: 'y-label', 'data-nowrap': true, text: '次の予定' }),
+el('strong', { class: 'y-next-label', text: v.next.dateLabel + '　' + v.next.label }),
+]),
+el('span', { class: 'chip y-next-days', 'data-nowrap': true, text: 'あと' + v.next.daysUntil + '日' }),
+])
+: null;
+var hot = el('div', { class: 'y-hot' }, [
+el('span', { class: 'y-label', 'data-nowrap': true, text: '勢いのある歌手' }),
+el(
+'ul',
+{ class: 'y-hot-list' },
+v.hot.map(function (id) {
+return el('li', { class: 'chip gold', 'data-name': 'clip', text: singerName(v, id) });
+}),
+),
+]);
+var feed = el('ol', { class: 'feed scroll', 'aria-label': '履歴' }, v.feed.map(feedRow));
+if (!v.feed.length) feed.appendChild(el('li', { class: 'feed-empty', text: 'まだ履歴はありません' }));
+
+var paused = run.paused;
+root.appendChild(
+el('div', { class: 'screen year fit' }, [
+el('div', { class: 'y-top' }, [when, budget]),
+el('p', { class: 'y-target', 'data-nowrap': true, text: '今年の目標 視聴率 ' + ui.fmt.rating(v.target) }),
+months,
+next,
+hot,
+feed,
+el('div', { class: 'actions row' }, [
+el('button', {
+type: 'button',
+class: 'ghost y-fast',
+'aria-pressed': run.fast ? 'true' : 'false',
+text: run.fast ? 'ふつう ×1' : '早送り ×' + FAST_FORWARD,
+onclick: function () {
+run.fast = !run.fast;
+ui.show('year');
+},
+}),
+el('button', {
+type: 'button',
+class: 'primary y-pause',
+'data-primary': true,
+'aria-pressed': paused ? 'true' : 'false',
+text: paused ? '▶ 進める' : '■ 止める',
+onclick: function () {
+run.paused = !run.paused;
+ui.show('year');
+},
+}),
+]),
+]),
+);
+schedule();
+}
+
+
+function preset(until, tries) {
+return function (seed) {
+ui.yearRun.reset(true);
+return ui.findSeed(seed, tries, until) !== null;
+};
+}
+function inYear(fn) {
+return function (v, s) {
+return s.phase === 'year' && v.year === 1 && fn(v);
+};
+}
+
+ui.defineScreen('year', {
+render: render,
+leave: stop,
+open: function (seed) {
+ui.yearRun.reset(true);
+ui.newGame(seed);
+},
+presets: {
+
+
+july: preset(inYear(function (v) {
+return v.date.month === 7 && v.date.dayOfMonth >= 17 && v.date.dayOfMonth <= 23 && v.budget.lastDelta !== null && v.next !== null && v.next.key === 'trainSummer';
+}), 200),
+
+week: preset(inYear(function (v) {
+return v.date.month === 12 && v.date.dayOfMonth <= 10 && v.period.key === 'week';
+}), 50),
+
+daily: preset(inYear(function (v) {
+return v.date.month === 12 && v.date.dayOfMonth === 28;
+}), 50),
+},
+});
+})();
+//# sourceURL=src/ui/screen-year.js
 </script>
 </body>
 </html>

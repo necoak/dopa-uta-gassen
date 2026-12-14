@@ -1,4 +1,6 @@
-/* テンプレートの見本の画面（タイトル・プレイ・結果）。新しいゲームでは画面ごとに作り替える。 */
+/* 画面に共通の見た目（全画面の枠・主ボタンの行・ボタン・チップ）と、タイトルの画面。
+   画面ごとの見た目は src/styles/<画面>.css に置き、order.json でこのファイルの後ろに足す（T-203 で決めた形）。
+   タイトルは全画面の入口なので、ここに置く。 */
 
 .screen {
   display: flex;
@@ -8,11 +10,34 @@
   gap: 12px;
 }
 
+/* プレイ中の画面：表示領域の高さに収め、縦に長い一覧は .scroll の箱だけを送る（UC4） */
+.screen.fit {
+  height: 100vh;
+  min-height: 0;
+  overflow: hidden;
+  padding: 12px 12px 12px;
+  gap: 8px;
+}
+
+.scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
 .actions {
   margin-top: auto;
   display: flex;
   flex-direction: column;
   gap: 8px;
+  flex: none;
+}
+.actions.row {
+  flex-direction: row;
+}
+.actions.row .primary {
+  flex: 1 1 auto;
 }
 
 /* ボタンの大きさは画面の中だけで決める（全体の button に min-height を当てると、小さすぎるボタンを
@@ -27,6 +52,7 @@
   color: var(--ink);
   font: inherit;
   font-size: var(--fs-body);
+  white-space: nowrap;
 }
 
 .screen button.primary {
@@ -35,6 +61,32 @@
   color: #ffffff;
   font-weight: 700;
 }
+
+.screen button.ghost {
+  background: var(--bg);
+}
+
+.chip {
+  display: inline-block;
+  padding: 1px 8px;
+  border-radius: 99px;
+  background: var(--bg);
+  color: var(--ink-weak);
+  font-size: var(--fs-min);
+  white-space: nowrap;
+}
+.chip.gold {
+  background: #f6e7c4;
+  color: #6b4a07;
+}
+
+.delta {
+  font-weight: 700;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.delta.up { color: var(--win); }
+.delta.down { color: var(--lose); }
 
 .note {
   margin: 0;
@@ -45,100 +97,57 @@
 
 /* タイトル */
 .title-head {
-  margin-top: 15vh;
+  margin-top: 12vh;
   text-align: center;
 }
 .title-head h1 {
   margin: 0;
-  font-size: 32px;
+  font-size: 40px;
   letter-spacing: 0.08em;
+  white-space: nowrap;
 }
 .title-head .sub,
 .title-head .ver {
   margin: 4px 0;
   color: var(--ink-weak);
   font-size: var(--fs-label);
-}
-
-/* プレイ */
-.bar {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: var(--fs-label);
-}
-.bar .name {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
   white-space: nowrap;
-  text-overflow: ellipsis;
-  font-weight: 700;
+}
+.title-head .sub {
   font-size: var(--fs-body);
-}
-.bar .mode,
-.bar .turn {
-  white-space: nowrap;
-  color: var(--ink-weak);
+  color: var(--ink);
 }
 
-.abilities {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-.ability {
-  display: grid;
-  grid-template-columns: 1fr 2em 3em 6em;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 12px;
+.best {
+  margin: 16px 0 0;
+  padding: 12px 16px;
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: 12px;
 }
-.ability .label {
-  white-space: nowrap;
+.best h2 {
+  margin: 0 0 4px;
   font-size: var(--fs-label);
-}
-.ability .rank {
+  color: var(--ink-weak);
   font-weight: 700;
-  text-align: center;
 }
-.ability .value {
-  text-align: right;
-  font-variant-numeric: tabular-nums;
+.best-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  margin: 2px 0;
 }
-.ability .reel {
+.best-label {
+  font-size: var(--fs-label);
   white-space: nowrap;
-  text-align: right;
+}
+.best-row strong {
+  font-size: var(--fs-head);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.best-none {
+  margin: 4px 0;
   color: var(--ink-weak);
   font-size: var(--fs-label);
-}
-.ability .reel.tier-huge,
-.ability .reel.tier-dopa {
-  color: var(--gold);
-  font-weight: 700;
-}
-
-.total {
-  margin: 0;
-  text-align: center;
-}
-
-/* 結果 */
-.result h2 {
-  margin: 24px 0 0;
-  text-align: center;
-  font-size: var(--fs-head);
-}
-.result h2.win { color: var(--win); }
-.result h2.lose { color: var(--lose); }
-.result .player {
-  margin: 0;
-  text-align: center;
-  font-weight: 700;
-  overflow-wrap: anywhere;
 }
