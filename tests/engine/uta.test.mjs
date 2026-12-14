@@ -1,4 +1,4 @@
-// ドパ歌のエンジンの入口（Dopa.uta）のテスト（T-103：入口4つ・暦（advance）・履歴・予算会議。docs/api.md 3節〜7節、D-009・D-014・D-017）。
+// ドパ歌のエンジンの入口（Dopa.engine）のテスト（T-103：入口4つ・暦（advance）・履歴・予算会議。docs/api.md 3節〜7節、D-009・D-014・D-017）。
 // 期待する決まり（イベントの順、進み方の切りかわり、イベントの並び、view の項目）は docs/api.md から写す。
 // 日付・確率・額は config の仮の値なので、値そのものより決まりを見る。共通の完了条件 C6（純粋）・C7（actions は断られない）もここで見る。
 
@@ -10,7 +10,7 @@ const require = createRequire(import.meta.url);
 const { loadEngine } = require('../helpers/engine.js');
 
 const Dopa = loadEngine();
-const U = Dopa.uta;
+const U = Dopa.engine;
 const C = Dopa.calendar;
 const config = structuredClone(Dopa.config);
 const plain = (v) => JSON.parse(JSON.stringify(v));
@@ -62,11 +62,11 @@ function playYear(seed) {
 // 完了条件1：入口4つと create
 // ---------------------------------------------------------------------------
 
-test('入口：Dopa.uta に create・apply・view・actions がある。Dopa.engine は見本のゲームのまま（D-009）', () => {
-  for (const k of ['create', 'apply', 'view', 'actions']) assert.equal(typeof U[k], 'function', k);
-  const sample = Dopa.engine.create({ seed: 1 });
-  assert.equal(sample.phase, 'play', '見本のエンジンの phase');
-  assert.notEqual(Dopa.engine, U);
+test('入口：Dopa.engine に create・apply・view・actions・yearSeconds がある。M1 の仮の名前空間（uta）と見本のエンジンはない（T-201。D-009）', () => {
+  for (const k of ['create', 'apply', 'view', 'actions', 'yearSeconds']) assert.equal(typeof U[k], 'function', k);
+  assert.equal('uta' in Dopa, false, 'M1 の仮の名前空間（uta）が残っている');
+  assert.equal(Dopa.engine.create({ seed: 1 }).phase, 'year', 'Dopa.engine の create がドパ歌の state（year）でない');
+  assert.equal(Dopa.engine.create({ seed: 1 }).game, 'uta');
 });
 
 test('create：1年目の4月1日の year（day 0）。イベントを返さない（state だけ）', () => {

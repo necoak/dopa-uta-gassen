@@ -10,7 +10,7 @@ const require = createRequire(import.meta.url);
 const { loadEngine } = require('../helpers/engine.js');
 
 const Dopa = loadEngine();
-const U = Dopa.uta;
+const U = Dopa.engine;
 const S = Dopa.sim;
 const config = structuredClone(Dopa.config);
 const plain = (v) => JSON.parse(JSON.stringify(v));
@@ -136,9 +136,9 @@ test('AI は view と actions に出ているものだけを見る（state の�
   // decide に渡す state を見張りつきの Proxy にする。view・actions には中身を渡し、それ以外で phase のほかを読んだら落とす
   const E = loadEngine();
   const raw = new WeakMap();
-  const orig = E.uta;
+  const orig = E.engine;
   const unwrap = (s) => (raw.has(s) ? raw.get(s) : s);
-  E.uta = Object.assign({}, orig, { view: (s) => orig.view(unwrap(s)), actions: (s) => orig.actions(unwrap(s)) });
+  E.engine = Object.assign({}, orig, { view: (s) => orig.view(unwrap(s)), actions: (s) => orig.actions(unwrap(s)) });
   const watch = (state) => {
     const p = new Proxy(state, {
       get(target, key) {
@@ -355,12 +355,13 @@ test('2つの AI は勇退しない：勇退を選べる年（yearRow.canRetire�
   assert.ok(retireYears > 0, '足場に勇退を選べる年がない');
 });
 
-test('見本の many・stats（policy なし）は見本の形のまま', () => {
-  const rows = S.many({ n: 3, mode: 'normal', seedFrom: 1 });
-  assert.deepEqual(plain(rows.map((r) => r.seed)), [1, 2, 3]);
-  assert.deepEqual(plain(rows[0]), plain(S.playOne({ seed: 1, mode: 'normal' })));
-  assert.deepEqual(Object.keys(S.stats(rows)).sort(), ['clearRate', 'n', 'spinsMax', 'spinsMin', 'totalMean', 'unfinished']);
-  assert.deepEqual(Object.keys(S.stats([])).sort(), ['clearRate', 'n', 'spinsMax', 'spinsMin', 'totalMean', 'unfinished']);
+test('many・stats はドパ歌の形だけ（見本の playOne と見本の形は T-201 で消した）。行がなければ率は 0', () => {
+  assert.equal(S.playOne, undefined);
+  const empty = S.stats([]);
+  assert.equal(empty.n, 0);
+  for (const k of ['dropoutYearRate', 'decidedAtLastRate', 'avgRatingMean', 'survive5Rate', 'yearSecondsMax', 'unfinished', 'cutYearRate', 'richYearRate']) {
+    assert.equal(empty[k], 0, k);
+  }
 });
 
 // ---------------------------------------------------------------------------

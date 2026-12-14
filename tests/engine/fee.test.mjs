@@ -21,7 +21,7 @@ const require = createRequire(import.meta.url);
 const { loadEngine } = require('../helpers/engine.js');
 
 const Dopa = loadEngine();
-const U = Dopa.uta;
+const U = Dopa.engine;
 const G = Dopa.growth;
 const S = Dopa.singers;
 const config = structuredClone(Dopa.config);
@@ -396,7 +396,7 @@ const NO_TRAIN = engineWith((c) => {
 });
 
 test('乱数の順：年をまたぐときも T-151 と同じ数を引く（ギャラの float を引いて使わない）。1年目の結果からの nextYear の乱数と、歌手の相場のほかは T-151 と同じ', () => {
-  const U = NO_TRAIN.uta;
+  const U = NO_TRAIN.engine;
   for (const [seed, want] of Object.entries(NEXTYEAR_AT_00FE99F)) {
     let s = U.create({ seed: Number(seed) });
     while (s.phase !== 'result') s = U.apply(s, U.actions(s)[0]).state;

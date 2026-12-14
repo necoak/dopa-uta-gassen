@@ -522,9 +522,3 @@ test('歌手：createSinger に出場回数 0 を渡すと初出場（デビュ�
     assert.equal(s.genre, genre);
   }
 });
-
-test('歌手：見本のゲームのエンジン（Dopa.engine）はそのまま動く（D-009）', () => {
-  const st = Dopa.engine.create({ seed: 1 });
-  assert.equal(st.phase, 'play');
-  assert.ok(Dopa.engine.actions(st).length > 0);
-});

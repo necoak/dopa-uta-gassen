@@ -1,6 +1,7 @@
 'use strict';
-// ドパ歌のエンジンの入口（docs/api.md 3節〜7節。M1 のあいだの仮の名前空間 Dopa.uta、D-009）。T-103：入口4つ・暦（advance）・履歴・予算会議。
-// M2 の最初の差し替えの回で Dopa.engine に入れ替える。それまで Dopa.engine は見本のゲームのまま（このファイルは触らない）。
+// ドパ歌のエンジンの入口（docs/api.md 3節〜7節。Dopa.engine）。T-103：入口4つ・暦（advance）・履歴・予算会議。
+// M1・M1.5 のあいだは仮の名前空間に置き、M2 の最初の差し替えの回（T-201。D-009）で Dopa.engine に入れ替えた
+// （テンプレートの見本のゲームのエンジン engine.js は消した。ファイルの名前は uta.js のまま）。
 // 純粋な関数：DOM、localStorage、Date.now()、Math.random() に触らない。apply は渡された state を書き換えず、新しい state とイベントを返す。
 // view・actions は乱数を引かない。数値と文はすべて config。
 //
@@ -105,7 +106,7 @@
   const PASS_THROUGH = [];
 
   function modeOf() {
-    // MVP は通常だけ（D-011）。ドパ歌のモードの表は差し替えの回で置く（docs/decisions.md「M1 で決めること」）ので、見本の表の normal を使う
+    // MVP は通常だけ（D-011、企画書8節）。config.modes は通常だけの表（T-201 で見本の表から置き換えた）
     return Dopa.util.find(Dopa.config.modes, 'normal') || Dopa.config.modes[0];
   }
 
@@ -1196,5 +1197,5 @@
     return sec;
   };
 
-  Dopa.uta = uta;
+  Dopa.engine = uta;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

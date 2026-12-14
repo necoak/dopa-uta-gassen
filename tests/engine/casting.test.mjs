@@ -12,7 +12,7 @@ const require = createRequire(import.meta.url);
 const { loadEngine } = require('../helpers/engine.js');
 
 const Dopa = loadEngine();
-const U = Dopa.uta;
+const U = Dopa.engine;
 const config = structuredClone(Dopa.config);
 const plain = (v) => JSON.parse(JSON.stringify(v));
 const r1 = (v) => Math.round(v * 10) / 10 + 0; // お金は 0.1億円で丸める（config.money.decimals）
@@ -341,7 +341,7 @@ const COV_NEED = config.show.shortfall.need;
 const G0 = (() => {
   const D = loadEngine();
   D.config.offer.auto.generationPicks = 0;
-  return D.uta;
+  return D.engine;
 })();
 
 function coverageOf(s) {

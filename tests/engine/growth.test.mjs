@@ -13,7 +13,7 @@ const require = createRequire(import.meta.url);
 const { loadEngine } = require('../helpers/engine.js');
 
 const Dopa = loadEngine();
-const U = Dopa.uta;
+const U = Dopa.engine;
 const G = Dopa.growth;
 const S = Dopa.singers;
 const config = structuredClone(Dopa.config);
@@ -152,7 +152,7 @@ test('出場回数：降板した歌手（歌っていない）は増えず、�
   const E = engineWith((x) => {
     x.trouble.heavy.dayCap = 1;
     x.trouble.heavy.base = 1;
-  }).uta;
+  }).engine;
   let seen = 0;
   for (const seed of [1, 2, 3, 4, 5, 6]) {
     playYears(E, seed, 2, {
@@ -272,7 +272,7 @@ test('引退：followThrough が 1 未満なら、ほのめかしの立った歌
   let stayed = 0;
   let left = 0;
   for (let seed = 1; seed <= 6; seed += 1) {
-    playYears(D.uta, seed, 6, {
+    playYears(D.engine, seed, 6, {
       onNextYear: (before, r) => {
         const hinted = before.farewellHints;
         for (const id of r.events[0].farewell) assert.ok(hinted.includes(id));

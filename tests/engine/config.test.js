@@ -7,32 +7,6 @@ const { loadConfig } = require('../helpers/engine.js');
 
 const config = loadConfig();
 
-test('役の確率の合計は1', () => {
-  const sum = config.reel.tiers.reduce((a, t) => a + t.prob, 0);
-  assert.ok(Math.abs(sum - 1) < 1e-9, `合計 ${sum}`);
-});
-
-test('役は伸びの小さい順に並び、伸びの幅は min ≤ max', () => {
-  let last = -1;
-  for (const t of config.reel.tiers) {
-    assert.ok(t.growth[0] <= t.growth[1], t.key);
-    assert.ok(t.growth[0] >= last, `${t.key} が前の役より小さい`);
-    last = t.growth[0];
-  }
-  assert.ok(config.reel.tiers.some((t) => t.key === config.reel.hugeTierFrom));
-});
-
-test('ランクは S から G まで、min の大きい順', () => {
-  assert.deepEqual(config.ranks.map((r) => r.rank), ['S', 'A', 'B', 'C', 'D', 'E', 'F', 'G']);
-  for (let i = 1; i < config.ranks.length; i += 1) assert.ok(config.ranks[i].min < config.ranks[i - 1].min);
-  assert.equal(config.ranks[config.ranks.length - 1].min, 0);
-});
-
-test('能力の key が重ならず、abilityKeys と同じ並び', () => {
-  assert.deepEqual(config.abilityKeys, config.abilities.map((a) => a.key));
-  assert.equal(new Set(config.abilityKeys).size, config.abilityKeys.length);
-});
-
 test('モードの最初は通常', () => {
   assert.equal(config.modes[0].key, 'normal');
 });
@@ -259,9 +233,11 @@ test('ドパ歌：sim の打ち切りの年数は1以上の整数', () => {
   assert.ok(Number.isInteger(config.sim.yearCap) && config.sim.yearCap >= 1);
 });
 
-test('ドパ歌の節を組み直しても、見本のゲームの値は残っている（M2 の差し替えの回まで見本が動く）', () => {
-  for (const key of ['abilities', 'abilityKeys', 'ranks', 'player', 'reel', 'game', 'modes']) {
-    assert.ok(config[key] !== undefined, `${key} がない`);
+test('T-201：見本のゲームの値は消え、version は 0.2（企画書1節）、modes は通常だけ（企画書8節、D-011）', () => {
+  for (const key of ['abilities', 'abilityKeys', 'ranks', 'player', 'reel', 'game']) {
+    assert.equal(config[key], undefined, `見本のゲームの ${key} が残っている`);
   }
-  assert.equal(config.version, '0.1');
+  assert.equal(config.version, '0.2');
+  assert.deepEqual(config.modes.map((m) => m.key), ['normal']);
+  assert.equal(config.storage.key, 'dopautagassen.v1');
 });

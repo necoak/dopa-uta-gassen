@@ -13,7 +13,7 @@ const require = createRequire(import.meta.url);
 const { loadEngine } = require('../helpers/engine.js');
 
 const Dopa = loadEngine();
-const U = Dopa.uta;
+const U = Dopa.engine;
 const S = Dopa.save;
 const config = structuredClone(Dopa.config);
 const plain = (v) => JSON.parse(JSON.stringify(v));
@@ -85,7 +85,7 @@ function judgeWith(E, s, hit) {
 // 1年目の本番のあと（QUIET。シードごとに作り置き）
 const DONE = {};
 function done1(seed) {
-  if (!DONE[seed]) DONE[seed] = toShowDone(QUIET.uta, QUIET.uta.create({ seed }));
+  if (!DONE[seed]) DONE[seed] = toShowDone(QUIET.engine, QUIET.engine.create({ seed }));
   return DONE[seed];
 }
 
@@ -176,8 +176,8 @@ test('最終評価：他局トップとの差で S〜D（境目は config.produc
 test('目標に届かない年の最終評価は C 以下：本番の state の目標だけを上げて閉じると、他局に大差でも C、差が小さければ D', () => {
   for (const seed of [5, 6, 7]) {
     const s = done1(seed);
-    const hit = judgeWith(QUIET.uta, s, true).events[2];
-    const miss = judgeWith(QUIET.uta, s, false).events[2];
+    const hit = judgeWith(QUIET.engine, s, true).events[2];
+    const miss = judgeWith(QUIET.engine, s, false).events[2];
     assert.equal(hit.met, true);
     assert.equal(miss.met, false);
     assert.equal(hit.rivalDiff, miss.rivalDiff, '差は同じ');
@@ -185,7 +185,7 @@ test('目標に届かない年の最終評価は C 以下：本番の state の�
     if (RANKS.indexOf(hit.rank) <= RANKS.indexOf('C')) assert.equal(miss.rank, 'C');
     else assert.equal(miss.rank, 'D');
     // 他局トップとの差を大きくしても（自局の平均を書き換える）、届かなければ C
-    const big = proceedShow(QUIET.uta, patched(s, (x) => {
+    const big = proceedShow(QUIET.engine, patched(s, (x) => {
       x.target = 99;
       x.show.ended.avgRating = 60;
     })).events[2];
@@ -197,19 +197,19 @@ test('目標に届かない年の最終評価は C 以下：本番の state の�
 test('何年も（多数のシード）：目標に届かない年の最終評価はいつも C か D、届いた年は境目どおり', () => {
   let misses = 0;
   for (let seed = 1; seed <= 12; seed += 1) {
-    let s = QUIET.uta.create({ seed });
+    let s = QUIET.engine.create({ seed });
     for (let y = 0; y < 12; y += 1) {
-      s = toShowDone(QUIET.uta, s);
-      const r = proceedShow(QUIET.uta, s);
+      s = toShowDone(QUIET.engine, s);
+      const r = proceedShow(QUIET.engine, s);
       const e = r.events[2];
       if (!e.met) {
         misses += 1;
         assert.ok(['C', 'D'].includes(e.rank), `seed ${seed} 年 ${s.year} ${e.rank}`);
       }
       assert.equal(e.rank, Dopa.result.rankOf(e.rivalDiff, e.met));
-      const acts = QUIET.uta.actions(r.state);
+      const acts = QUIET.engine.actions(r.state);
       if (acts[0].type !== 'nextYear') break;
-      s = QUIET.uta.apply(r.state, { type: 'nextYear' }).state;
+      s = QUIET.engine.apply(r.state, { type: 'nextYear' }).state;
     }
   }
   assert.ok(misses > 0);
@@ -220,7 +220,7 @@ test('何年も（多数のシード）：目標に届かない年の最終評�
 // ---------------------------------------------------------------------------
 
 test('続投の判定：1年だけ下回ると warned（続き。nextYear だけ）、2年続けて下回ると fired（toEnding だけ）。届けば missStreak は0に戻る', () => {
-  const E = QUIET.uta;
+  const E = QUIET.engine;
   const s1 = done1(8);
   // 1年目：下回る → warned、missStreak 1、続き
   const miss1 = judgeWith(E, s1, false);
@@ -253,7 +253,7 @@ test('続投の判定：1年だけ下回ると warned（続き。nextYear だけ
 });
 
 test('更迭の終わり：toEnding → gameOver（fired、在任年数、最高視聴率）→ ending の view。finish → finished、そのあと actions は空', () => {
-  const E = QUIET.uta;
+  const E = QUIET.engine;
   const y1 = judgeWith(E, done1(9), false).state;
   const y2done = toShowDone(E, E.apply(y1, { type: 'nextYear' }).state);
   const fired = judgeWith(E, y2done, false).state;
@@ -309,7 +309,7 @@ test('勇退の条件の値は D-042（企画書6節「在任4年以上で、そ
 });
 
 test('勇退（D-042）：在任3年で届いた年は選べない。4年目で届いた年は選べる（nextYear の次）。4年以上でも届かなかった年（warned）・更迭の年は選べない', () => {
-  const E = QUIET.uta;
+  const E = QUIET.engine;
   const avg = done1(10).show.ended.avgRating;
   const Y = P.retireMinYears;
   // 在任3年（retireMinYears − 1）で届いた年は出ない
@@ -354,7 +354,7 @@ test('勇退（D-042）：在任3年で届いた年は選べない。4年目で�
 });
 
 test('勇退（D-042）：在任中の最高でなくても、4年以上で届いていれば選べる（前の年までの最高より低い年も、同じ年も）', () => {
-  const E = QUIET.uta;
+  const E = QUIET.engine;
   const avg = done1(10).show.ended.avgRating;
   const Y = P.retireMinYears;
   for (const year of [Y, Y + 3]) {
@@ -378,7 +378,7 @@ const T109_RETIRE = engineWith((c) => {
 });
 
 test('勇退：retireNeedsMet を false・retireNeedsBest を true・retireMinYears を 5 にすると T-109 の条件に戻る（足した条件を外せる）', () => {
-  const E = T109_RETIRE.uta;
+  const E = T109_RETIRE.engine;
   const avg = done1(10).show.ended.avgRating; // QUIET と T109_RETIRE は勇退の条件だけが違う（本番の結果は同じ state から閉じる）
   // 4年目は届いても出ない（在任5年から）
   assert.equal(retireAt(E, 4, before(3, avg - 1), true).events[2].canRetire, false);
@@ -406,7 +406,7 @@ test('勇退：retireNeedsMet を false・retireNeedsBest を true・retireMinYe
 // （docs/api.md 5節の式。今の config では在任4年以上で届いた年）。届かなかった年も混ざるように、目標の頭打ちを年ごとに 25 と 99 で入れ替える。
 // T-109 の条件に戻したエンジン（T109_RETIRE）でも同じ式で確かめる
 function retireLongRun(D) {
-  const E = D.uta;
+  const E = D.engine;
   const p = D.config.producer;
   let seen = 0;
   let notSeen = 0;
@@ -460,7 +460,7 @@ test('次の年の目標：届いた年は targetStep 以上 targetRiseMax 以�
 });
 
 test('nextYear：年が1つ進み、目標が nextTarget に上がり、yearStarted（year・target・budgetPenalty・farewell）、4月1日の year（履歴は空）', () => {
-  const E = QUIET.uta;
+  const E = QUIET.engine;
   for (const seed of [11, 12]) {
     const res = proceedShow(E, done1(seed)).state;
     const v = E.view(res).result;
@@ -495,7 +495,7 @@ test('nextYear：年が1つ進み、目標が nextTarget に上がり、yearStar
 });
 
 test('前の年の差し引き：今年の前借り（state.borrow）は nextBudgetPenalty に入り、翌年の予算会議の額から引く（宿題 H-011 (5)、D-019）', () => {
-  const E = QUIET.uta;
+  const E = QUIET.engine;
   const s = patched(done1(13), (x) => (x.borrow = 1.3));
   const res = proceedShow(E, s);
   assert.equal(E.view(res.state).result.nextBudgetPenalty, 1.3);
@@ -515,7 +515,7 @@ test('前の年の差し引き：今年の前借り（state.borrow）は nextBud
 });
 
 test('予算会議の当たりやすさに去年の結果を使う：2年目の budgetMeeting.lastYear は去年の結果、odds は去年の最終評価から（config.budgetMeeting.byRank）', () => {
-  const E = QUIET.uta;
+  const E = QUIET.engine;
   const s = done1(14);
   const seen = new Set();
   for (const [hit, avg] of [[true, 60], [true, s.show.ended.avgRating], [false, 0]]) {
@@ -542,7 +542,7 @@ test('予算会議の当たりやすさに去年の結果を使う：2年目の 
 // ---------------------------------------------------------------------------
 
 test('スポンサーの条件：genRating（世代の genTotals ÷ curve.length の平均）・avgRating・rookieCount・genreCount・none。落とした分 × missPenaltyRate を翌年の予算から引く', () => {
-  const E = QUIET.uta;
+  const E = QUIET.engine;
   const s = done1(15);
   const n = s.show.curve.length;
   const cond = Object.fromEntries(config.sponsor.options.map((o) => [o.id, o.condition]));
@@ -592,7 +592,7 @@ test('スポンサーの条件：genRating（世代の genTotals ÷ curve.length
 });
 
 test('スポンサーの条件：判定するのは結果のときの今年のスポンサー（不祥事で撤退したものは外れ、代わりは入る）。0社なら空', () => {
-  const E = QUIET.uta;
+  const E = QUIET.engine;
   const s = done1(16);
   assert.deepEqual(plain(proceedShow(E, s).events[2].sponsorChecks), []);
   const two = proceedShow(E, patched(s, (x) => (x.choices.sponsors = ['s3', 's5']))).events[2].sponsorChecks;
@@ -614,7 +614,7 @@ test('スポンサーの条件：判定するのは結果のときの今年の�
 // ---------------------------------------------------------------------------
 
 test('ending の view：在任年数・最高視聴率・他局に勝った年の数・伝説の名演の数・ケチ進行の回数・組の勝敗の記録（年ごとの記録から）', () => {
-  const E = QUIET.uta;
+  const E = QUIET.engine;
   const s = done1(17);
   const history = [
     { year: 1, avgRating: 31.2, target: 30, met: true, rivalDiff: 12.6, rank: 'A', winner: 'shu', legends: 1, cutTimes: 0 },
@@ -653,7 +653,7 @@ test('ケチ進行の記録：結果の cuts は今年やったことの全部�
   const E = engineWith((c) => {
     quiet(c);
     c.budgetMeeting.amounts = c.budgetMeeting.amounts.map(() => 3);
-  }).uta;
+  }).engine;
   let opened = 0;
   let s = E.create({ seed: 18 });
   for (let i = 0; i < 6000 && !showDone(s); i += 1) {
@@ -675,7 +675,7 @@ test('ケチ進行の記録：結果の cuts は今年やったことの全部�
 // ---------------------------------------------------------------------------
 
 test('toBest：ending のときだけ Best { years, bestRating, rivalWins, legendCount, mode }。それ以外は null。JSON で往復できる', () => {
-  const E = QUIET.uta;
+  const E = QUIET.engine;
   const res = judgeWith(E, done1(19), false).state;
   assert.equal(S.toBest(res), null, 'result では null');
   assert.equal(S.toBest(E.create({ seed: 1 })), null);
@@ -689,9 +689,9 @@ test('toBest：ending のときだけ Best { years, bestRating, rivalWins, legen
   assert.deepEqual(JSON.parse(JSON.stringify(b)), plain(b));
   const fin = E.apply(end, { type: 'finish' }).state;
   assert.deepEqual(plain(S.toBest(fin)), plain(b), 'finish のあとも同じ');
-  // 見本のゲームの state では null（見本の toRecord はそのまま）
-  assert.equal(S.toBest(Dopa.engine.create({ seed: 1 })), null);
-  assert.equal(typeof S.toRecord, 'function');
+  // ドパ歌の state（game が 'uta'）でなければ、ending でも null。見本の toRecord は T-201 で消した
+  assert.equal(S.toBest(Object.assign({}, end, { game: 'other' })), null);
+  assert.equal(S.toRecord, undefined);
 });
 
 test('mergeBest：在任年数と最高視聴率を、それぞれ大きいほうで残す。渡したものは書き換えない。片方がなければもう片方', () => {
@@ -773,20 +773,20 @@ const NOW_T105_AUTO = engineWith(t105Auto);
 
 test('乱数の順：1年目の result までは T-108（43a2f5f）と同じ。結果の判定・nextYear・retire・toEnding・finish は乱数を引かない', () => {
   for (const [seed, want] of Object.entries(RNG_AT_43A2F5F)) {
-    const U = NOW_T105_AUTO.uta;
+    const U = NOW_T105_AUTO.engine;
     let s = U.create({ seed: Number(seed) });
     for (let i = 0; i < 6000 && s.phase !== 'result'; i += 1) s = U.apply(s, U.actions(s)[0]).state;
     assert.equal(s.phase, 'result');
     assert.equal(s.rng, want.rng, `seed ${seed}`);
     // 取りこぼしの強さ 0（T-112 までの式）なら、平均視聴率も T-108 と同じ
-    const E0 = NO_SHORTFALL.uta;
+    const E0 = NO_SHORTFALL.engine;
     let s0 = E0.create({ seed: Number(seed) });
     for (let i = 0; i < 6000 && s0.phase !== 'result'; i += 1) s0 = E0.apply(s0, E0.actions(s0)[0]).state;
     assert.equal(s0.phase, 'result');
     assert.equal(s0.rng, want.rng, `seed ${seed}（強さ 0）`);
     assert.equal(s0.judged.avgRating, want.avg, `seed ${seed}（強さ 0）`);
     // 今の config では、今の値で強さ 0 にしたエンジンより係数の分だけ低いか同じ（顔ぶれ・曲順・出来は同じ）
-    const En = NO_SHORTFALL_NOW.uta;
+    const En = NO_SHORTFALL_NOW.engine;
     let sn = En.create({ seed: Number(seed) });
     for (let i = 0; i < 6000 && sn.phase !== 'result'; i += 1) sn = En.apply(sn, En.actions(sn)[0]).state;
     assert.equal(sn.phase, 'result');
@@ -798,7 +798,7 @@ test('乱数の順：1年目の result までは T-108（43a2f5f）と同じ。�
 });
 
 test('C6・C7：result・ending で、出せる操作はどれも断られず、apply は state を書き換えず、JSON で往復でき、同じ操作なら同じ結果。view・actions は乱数を引かない', () => {
-  const E = QUIET.uta;
+  const E = QUIET.engine;
   const states = [];
   const s = done1(20);
   states.push(proceedShow(E, s).state); // 1年目の result（続投か届かず）
@@ -839,7 +839,7 @@ test('C6・C7：result・ending で、出せる操作はどれも断られず、
 });
 
 test('C7：result・ending で出せない操作は rejected（例外を投げない）', () => {
-  const E = QUIET.uta;
+  const E = QUIET.engine;
   const res = proceedShow(E, done1(21)).state;
   const fired = proceedShow(E, patched(done1(21), (x) => {
     x.missStreak = 1;

@@ -1,5 +1,7 @@
 'use strict';
-// 共通の小道具。ランク、丸め、ロジスティック、深いコピーなど。
+// 共通の小道具。丸め、平均、ロジスティック、深いコピーなど。
+// 見本のゲームの能力とランク（config.abilityKeys・config.ranks）に依る rankOf・rankScore・total・topAverage は T-201 で消した
+// （歌手のランクは config.singer.ranks と Dopa.singers.rankOf）。
 // ここに「ゲームの数値」は置かない。数値はすべて src/engine/config.js（CLAUDE.md）。
 //
 // モジュールではなく普通のスクリプト。globalThis.Dopa に登録する（docs/dev-plan.md 8節）。
@@ -20,37 +22,11 @@
     return Math.floor(value);
   };
 
-  // 数値 → ランク（G〜S）。config.ranks の min を上から見る
-  util.rankOf = function (value) {
-    const ranks = Dopa.config.ranks;
-    const v = util.show(value);
-    for (const r of ranks) if (v >= r.min) return r.rank;
-    return ranks[ranks.length - 1].rank;
-  };
-
-  // ランクの強さ（G=0 … S=7）。ランクどうしの比較に使う
-  util.rankScore = function (rank) {
-    const ranks = Dopa.config.ranks;
-    const i = ranks.findIndex((r) => r.rank === rank);
-    return i < 0 ? 0 : ranks.length - 1 - i;
-  };
-
   util.average = function (values) {
     if (!values.length) return 0;
     let sum = 0;
     for (const v of values) sum += v;
     return sum / values.length;
-  };
-
-  // 総合（全能力の平均）
-  util.total = function (abilities) {
-    return util.average(Dopa.config.abilityKeys.map((k) => abilities[k]));
-  };
-
-  // 上位n能力の平均（評価に使う）
-  util.topAverage = function (abilities, n) {
-    const values = Dopa.config.abilityKeys.map((k) => abilities[k]).sort((a, b) => b - a);
-    return util.average(values.slice(0, n));
   };
 
   // 差からロジスティックで確率を出す（差0で50%。scale が小さいほど差が効く）

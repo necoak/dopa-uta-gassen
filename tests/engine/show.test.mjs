@@ -14,7 +14,7 @@ const require = createRequire(import.meta.url);
 const { loadEngine } = require('../helpers/engine.js');
 
 const Dopa = loadEngine();
-const U = Dopa.uta;
+const U = Dopa.engine;
 const C = Dopa.calendar;
 const config = structuredClone(Dopa.config);
 const plain = (v) => JSON.parse(JSON.stringify(v));
@@ -79,7 +79,7 @@ function play(E, state, { policy, stop, onStep, steps = 5000 } = {}) {
 }
 
 // QUIET のエンジンで phase まで進める（ケチ進行は先頭の削り方で抜ける）
-function toPhase(phase, seed, E = QUIET.uta) {
+function toPhase(phase, seed, E = QUIET.engine) {
   const s = play(E, E.create({ seed }), { stop: (x) => x.phase === phase });
   assert.equal(s.phase, phase);
   return s;
@@ -126,10 +126,10 @@ function patched(s, fn) {
 
 test('order に入るとき：eventOpened → slotsOpened { slots: [{ singerId, team, time }] }。最初の曲順は人気の低い順で組が交互。時刻は 19:15〜23:45 を人数で割る', () => {
   for (const seed of [1, 2, 3, 4, 5, 6]) {
-    let s = play(QUIET.uta, QUIET.uta.create({ seed }), { stop: (x) => x.done.includes('announce') && x.phase === 'year' });
+    let s = play(QUIET.engine, QUIET.engine.create({ seed }), { stop: (x) => x.done.includes('announce') && x.phase === 'year' });
     let step = null;
     while (s.phase === 'year') {
-      step = QUIET.uta.apply(s, { type: 'advance' });
+      step = QUIET.engine.apply(s, { type: 'advance' });
       s = step.state;
     }
     assert.equal(s.phase, 'order');
@@ -283,7 +283,7 @@ test('show に入るとき：showStarted { slots（曲順のとおり）, extras
   let step = null;
   let s = U.apply(swapped, { type: 'proceed' }).state;
   while (s.phase !== 'show') {
-    step = QUIET.uta.apply(s, QUIET.uta.actions(s)[0]);
+    step = QUIET.engine.apply(s, QUIET.engine.actions(s)[0]);
     s = step.state;
   }
   const started = step.events.find((e) => e.type === 'showStarted');
@@ -503,8 +503,8 @@ test('他局の数字は組み方や出来で変わらない：違う顔ぶれ�
     const s = toPhase('show', seed);
     const strength = Dopa.show.rivalYear(s.seed, s.year);
     runs.push({ seed, strength, run: runShow(U, s) });
-    runs.push({ seed, strength, run: runShow(FORCED.legend.uta, s) });
-    runs.push({ seed, strength, run: runShow(FORCED.flop.uta, patched(s, (x) => x.order.reverse())) });
+    runs.push({ seed, strength, run: runShow(FORCED.legend.engine, s) });
+    runs.push({ seed, strength, run: runShow(FORCED.flop.engine, patched(s, (x) => x.order.reverse())) });
   }
   for (const { seed, strength, run: r } of runs) {
     for (const e of r.performed) {
@@ -536,13 +536,13 @@ test('他局の数字は組み方や出来で変わらない：違う顔ぶれ�
 test('同じ顔ぶれで出来がよいほど視聴率が上がる（出来を1つに決めたエンジンで本番を通す。平均も、1組ずつの点も）', () => {
   for (const seed of [26, 27, 28]) {
     const s = toPhase('show', seed);
-    const avg = GRADE_KEYS.map((k) => runShow(FORCED[k].uta, s).ended.avgRating);
+    const avg = GRADE_KEYS.map((k) => runShow(FORCED[k].engine, s).ended.avgRating);
     for (let i = 1; i < avg.length; i += 1) assert.ok(avg[i] > avg[i - 1], `seed ${seed}：${GRADE_KEYS[i]} ${avg[i]} > ${GRADE_KEYS[i - 1]} ${avg[i - 1]}`);
     // 1組だけを比べる（得点差を大きくして接戦ボーナスを0にそろえる）。どの点でも、出来のよいほうが高い
     const st = patched(s, (x) => {
       x.show.scores.shu = 1000;
     });
-    const curves = GRADE_KEYS.map((k) => performOnce(FORCED[k].uta, st));
+    const curves = GRADE_KEYS.map((k) => performOnce(FORCED[k].engine, st));
     for (const c of curves) assert.equal(c.closeBonus, 0);
     for (let i = 1; i < curves.length; i += 1) {
       curves[i].curve.forEach((p, k) => assert.ok(p.us > curves[i - 1].curve[k].us || p.us === config.show.clamp[1], `${GRADE_KEYS[i]} の ${p.minute}`));
@@ -554,7 +554,7 @@ test('接戦ボーナス：後半ほど、得点差が小さいほど大きい�
   const s = toPhase('show', 29);
   const n = s.show.total;
   let late = s;
-  for (let i = 0; i < n - 1; i += 1) late = FORCED.normal.uta.apply(late, { type: 'perform' }).state;
+  for (let i = 0; i < n - 1; i += 1) late = FORCED.normal.engine.apply(late, { type: 'perform' }).state;
   const lastTeam = teamOf(late, late.order[n - 1]);
   const other = lastTeam === 'shu' ? 'gin' : 'shu';
   const setGap = (st, gap) =>
@@ -562,9 +562,9 @@ test('接戦ボーナス：後半ほど、得点差が小さいほど大きい�
       y.show.scores[other] = 20 + gap + config.show.grade.points.normal;
       y.show.scores[lastTeam] = 20;
     });
-  const close = performOnce(FORCED.normal.uta, setGap(late, 0)); // この組のあと同点
-  const mid = performOnce(FORCED.normal.uta, setGap(late, 3));
-  const far = performOnce(FORCED.normal.uta, setGap(late, 30));
+  const close = performOnce(FORCED.normal.engine, setGap(late, 0)); // この組のあと同点
+  const mid = performOnce(FORCED.normal.engine, setGap(late, 3));
+  const far = performOnce(FORCED.normal.engine, setGap(late, 30));
   const range = config.show.close.range;
   assert.equal(far.closeBonus, 0);
   assert.ok(close.closeBonus > mid.closeBonus && mid.closeBonus > 0);
@@ -574,10 +574,10 @@ test('接戦ボーナス：後半ほど、得点差が小さいほど大きい�
     assert.ok(p.us > mid.curve[k].us);
   });
   // 前半の組は、同じ差でもボーナスが小さい
-  const early = performOnce(FORCED.normal.uta, patched(s, (y) => {
+  const early = performOnce(FORCED.normal.engine, patched(s, (y) => {
     y.show.scores = { shu: 0, gin: 0 };
   }));
-  const sameGapLate = performOnce(FORCED.normal.uta, patched(late, (y) => {
+  const sameGapLate = performOnce(FORCED.normal.engine, patched(late, (y) => {
     y.show.scores[lastTeam] = 0;
     y.show.scores[other] = config.show.grade.points.normal;
   }));
@@ -592,11 +592,11 @@ test('接戦ボーナスの後半の重み：この組のあとの得点差が�
   const { range, per } = config.show.close;
   const bonusAt = (i) => {
     let st = s;
-    for (let k = 0; k < i; k += 1) st = FORCED.normal.uta.apply(st, { type: 'perform' }).state;
+    for (let k = 0; k < i; k += 1) st = FORCED.normal.engine.apply(st, { type: 'perform' }).state;
     const team = teamOf(st, st.order[i]);
     const other = team === 'shu' ? 'gin' : 'shu';
     // この組が歌ったあとに同点になる得点にしておく
-    const e = performOnce(FORCED.normal.uta, patched(st, (y) => {
+    const e = performOnce(FORCED.normal.engine, patched(st, (y) => {
       y.show.scores[team] = 20;
       y.show.scores[other] = 20 + pts;
     }));
@@ -616,12 +616,12 @@ test('接戦ボーナスの後半の重み：この組のあとの得点差が�
 test('目玉：前の組が名演・伝説の名演なら、次の組のはじめ highlight.minutes 分だけ、その出来の value × rate が全部の点に乗る。そのあとの点と、ほかの出来のあとは乗らない', () => {
   const s = toPhase('show', 31);
   let st = s;
-  for (let k = 0; k < 3; k += 1) st = FORCED.normal.uta.apply(st, { type: 'perform' }).state;
+  for (let k = 0; k < 3; k += 1) st = FORCED.normal.engine.apply(st, { type: 'perform' }).state;
   const i = st.show.index;
   const n = st.show.total;
   const t0 = times(n)[i];
   const h = config.show.highlight;
-  const after = (grade) => performOnce(FORCED.normal.uta, patched(st, (y) => {
+  const after = (grade) => performOnce(FORCED.normal.engine, patched(st, (y) => {
     y.show.lastGrade = grade;
     y.show.scores = { shu: 1000, gin: 0 }; // 接戦ボーナスを0にする
   }));
@@ -655,7 +655,7 @@ test('lateGain：土台の上がりを0にしても、同じ歌手・同じ出�
     c.show.base.rise = 0;
     c.show.grade.decay = 0;
     if (lateGain !== undefined) c.show.singer.lateGain = lateGain;
-  }).uta;
+  }).engine;
   const s = toPhase('show', 38);
   const st = patched(s, (x) => (x.show.scores.shu = 1000));
   const lateOf = (x0) => patched(x0, (x) => {
@@ -686,8 +686,8 @@ test('急な話の上乗せは、急な話の時刻（at から length 分）の
     const withGuest = patched(s, (x) => {
       x.guest = { id: g.id, at: g.at, length: g.length };
     });
-    const a = runShow(FORCED.normal.uta, s).performed;
-    const b = runShow(FORCED.normal.uta, withGuest).performed;
+    const a = runShow(FORCED.normal.engine, s).performed;
+    const b = runShow(FORCED.normal.engine, withGuest).performed;
     let hit = 0;
     a.forEach((e, i) => {
       let inAct = false;
@@ -711,11 +711,11 @@ test('演出：オーケストラは演歌・歌謡曲の組の時間だけ、�
   const opt = (id) => config.stage.options.find((o) => o.id === id);
   for (const seed of [32, 33, 34]) {
     const s = toPhase('show', seed);
-    const none = runShow(FORCED.normal.uta, patched(s, (x) => (x.choices.stage = []))).performed;
+    const none = runShow(FORCED.normal.engine, patched(s, (x) => (x.choices.stage = []))).performed;
     const n = none.length;
     for (const id of ['orch', 'fire', 'led', 'drone']) {
       const o = opt(id);
-      const withIt = runShow(FORCED.normal.uta, patched(s, (x) => (x.choices.stage = [id]))).performed;
+      const withIt = runShow(FORCED.normal.engine, patched(s, (x) => (x.choices.stage = [id]))).performed;
       withIt.forEach((e, i) => {
         const singer = singerOf(s, e.singerId);
         let hits = false;
@@ -737,9 +737,9 @@ test('演出：オーケストラは演歌・歌謡曲の組の時間だけ、�
 
 test('セットの使い回しで少し下がる（全部の点が ratingLoss だけ下がる）。司会の上乗せは全部の点に乗る。テーマはその世代の数字に乗る', () => {
   const s = toPhase('show', 35);
-  const base = runShow(FORCED.normal.uta, s).performed;
-  const reuse = runShow(FORCED.normal.uta, patched(s, (x) => (x.reuseSet = true))).performed;
-  const host = (id) => runShow(FORCED.normal.uta, patched(s, (x) => (x.choices.host = id))).performed;
+  const base = runShow(FORCED.normal.engine, s).performed;
+  const reuse = runShow(FORCED.normal.engine, patched(s, (x) => (x.reuseSet = true))).performed;
+  const host = (id) => runShow(FORCED.normal.engine, patched(s, (x) => (x.choices.host = id))).performed;
   const big = host('big');
   const ana = host('ana');
   const boost = (id) => config.plan.hosts.find((h) => h.id === id).boost;
@@ -754,8 +754,8 @@ test('セットの使い回しで少し下がる（全部の点が ratingLoss �
   // テーマ：その世代の数字に value を足す（自局の数字は世代の重みの分だけ上がる）
   const theme = config.plan.themes[0];
   const w = Object.entries(theme.effect.generations).reduce((a, [g, v]) => a + v * config.show.generationWeights[g], 0);
-  const t1 = runShow(FORCED.normal.uta, patched(s, (x) => (x.choices.theme = theme.id))).performed;
-  const t0 = runShow(FORCED.normal.uta, patched(s, (x) => (x.choices.theme = null))).performed;
+  const t1 = runShow(FORCED.normal.engine, patched(s, (x) => (x.choices.theme = theme.id))).performed;
+  const t0 = runShow(FORCED.normal.engine, patched(s, (x) => (x.choices.theme = null))).performed;
   t1.forEach((e, i) => e.curve.forEach((p, k) => assert.ok(near(p.us - t0[i].curve[k].us, w * sf(s), 0.11))));
 });
 
@@ -764,7 +764,7 @@ test('歌手が届く世代の数字が上がる：同じ時間・同じ出来�
   const id = s.order[0];
   const gens = config.generations.map((g) => g.key);
   const delta = (st) => {
-    const r = FORCED.normal.uta.apply(st, { type: 'perform' });
+    const r = FORCED.normal.engine.apply(st, { type: 'perform' });
     return { gt: r.state.show.genTotals, us: r.events[0].curve.map((p) => p.us) };
   };
   const reachAt = (k) => gens.map((_, j) => (j === k ? 1 : 0.03));
@@ -789,13 +789,13 @@ test('同じ世代に強い歌手を続けると、ほかの世代が離れる�
     x.show.scores.shu = 1000; // 接戦ボーナスを0にそろえる
   });
   for (let i = 0; i < 4; i += 1) {
-    st = FORCED.normal.uta.apply(st, { type: 'perform' }).state;
+    st = FORCED.normal.engine.apply(st, { type: 'perform' }).state;
     assert.equal(st.show.runs.g10, i + 1);
     assert.equal(st.show.runs.g70, 0);
   }
   // 届く歌手が来たら、その世代は0に戻る
   const young = patched(st, (x) => (singerOf(x, x.order[4]).reach = gens.map((g) => (g === 'g10' ? 1 : 0.03))));
-  const after = FORCED.normal.uta.apply(young, { type: 'perform' }).state;
+  const after = FORCED.normal.engine.apply(young, { type: 'perform' }).state;
   assert.equal(after.show.runs.g10, 0);
   assert.equal(after.show.runs.g70, 1);
   // 同じ組・同じ時間で、続けて届いていない数だけが違う2つを比べる：多いほうが低い（その世代の数字から引く）
@@ -806,14 +806,14 @@ test('同じ世代に強い歌手を続けると、ほかの世代が離れる�
     for (const g of gens) x.show.runs[g] = 0;
     for (const g of ['g10', 'g20', 'g30', 'g40', 'g50']) x.show.runs[g] = f.grace + 3;
   });
-  const a = performOnce(FORCED.normal.uta, fresh);
-  const b = performOnce(FORCED.normal.uta, tired);
+  const a = performOnce(FORCED.normal.engine, fresh);
+  const b = performOnce(FORCED.normal.engine, tired);
   b.curve.forEach((p, k) => assert.ok(p.us < a.curve[k].us, `${p.minute}`));
   // 上限：cap を超えては引かない
   const veryTired = patched(tired, (x) => {
     for (const g of ['g10', 'g20', 'g30', 'g40', 'g50']) x.show.runs[g] = 1000;
   });
-  const maxed = performOnce(FORCED.normal.uta, veryTired);
+  const maxed = performOnce(FORCED.normal.engine, veryTired);
   const w = ['g10', 'g20', 'g30', 'g40', 'g50'].reduce((sum, g) => sum + config.show.generationWeights[g], 0);
   maxed.curve.forEach((p, k) => assert.ok(near(a.curve[k].us - p.us, f.cap * w * sf(st), 0.11), `${p.minute}`));
 });
@@ -821,7 +821,7 @@ test('同じ世代に強い歌手を続けると、ほかの世代が離れる�
 test('後半ほど見ている人が多い：同じ歌手・同じ出来でも、後ろの時間ほど数字が高い（lateGain と土台の上がり）', () => {
   const s = toPhase('show', 38);
   const st = patched(s, (x) => (x.show.scores.shu = 1000));
-  const first = performOnce(FORCED.normal.uta, st);
+  const first = performOnce(FORCED.normal.engine, st);
   // 同じ歌手を最後の枠に置く（曲順の先頭と最後を入れ替える）
   let late = patched(st, (x) => {
     const n = x.order.length;
@@ -830,7 +830,7 @@ test('後半ほど見ている人が多い：同じ歌手・同じ出来でも�
     x.order[n - 1] = t;
     x.show.index = n - 1;
   });
-  const last = performOnce(FORCED.normal.uta, late);
+  const last = performOnce(FORCED.normal.engine, late);
   assert.equal(last.singerId, first.singerId);
   assert.ok(Math.min(...last.curve.map((p) => p.us)) > Math.max(...first.curve.map((p) => p.us)));
 });
@@ -844,13 +844,13 @@ test('H-012 (5)：曲順のあとのケチ進行で歌手を安い歌手に替�
     quiet(c);
     c.trouble.refundDropped = false;
     Object.assign(c.trouble.heavy, { base: 1, min: 1, max: 1, dayCap: 1, maxPerYear: 1 });
-  }).uta;
+  }).engine;
   let checked = 0;
   for (let seed = 40; seed <= 80 && checked < 3; seed += 1) {
     // 曲順を閉じた日のあと（12月25日）に降板を起こし、残りを0にして代役でケチ進行に入る
-    let s = play(QUIET.uta, QUIET.uta.create({ seed }), { stop: (x) => x.done.includes('order') && x.phase === 'year' });
+    let s = play(QUIET.engine, QUIET.engine.create({ seed }), { stop: (x) => x.done.includes('order') && x.phase === 'year' });
     s = patched(s, (x) => {
-      x.money.meeting = Math.round((x.money.meeting - QUIET.uta.view(s).budget.left) * 10) / 10;
+      x.money.meeting = Math.round((x.money.meeting - QUIET.engine.view(s).budget.left) * 10) / 10;
     });
     const t = E.apply(s, { type: 'advance' });
     assert.equal(t.state.phase, 'trouble');
@@ -883,7 +883,7 @@ test('乱数の順：曲順の発表に入るとき・swap・proceed・本番に
   const Z = engineWith((c) => {
     quiet(c);
     c.ambient.prob = 0;
-  }).uta;
+  }).engine;
   for (const seed of [45, 46]) {
     let s = play(Z, Z.create({ seed }), { stop: (x) => x.done.includes('announce') && x.phase === 'year' });
     const rng = s.rng;
@@ -914,7 +914,7 @@ test('乱数の順：曲順の発表に入るとき・swap・proceed・本番に
 
 test('C6・C7：order・show で、出せる操作はどれも断られず、apply は state を書き換えず、JSON で往復でき、同じ操作なら同じ結果。view・actions は乱数を引かない', () => {
   const counts = { order: 0, show: 0 };
-  for (const E of [U, QUIET.uta]) {
+  for (const E of [U, QUIET.engine]) {
     for (let seed = 1; seed <= 10; seed += 1) {
       const rand = lcg(seed * 977 + 3);
       let s = E.create({ seed });
@@ -1032,12 +1032,12 @@ test('取りこぼし (a)：同じ顔ぶれ（人数・人気が同じ）で出�
     assert.ok([0, 1, 2].every((g) => cover[g] < config.show.shortfall.need), '10代〜30代に届いていない');
     assert.equal(Dopa.show.shortfallFactor(spread), 1, '全世代に届けば係数は 1');
     assert.ok(Dopa.show.shortfallFactor(narrow) < 1);
-    const a = runShow(E.uta, spread).ended.avgRating;
-    const b = runShow(E.uta, narrow).ended.avgRating;
+    const a = runShow(E.engine, spread).ended.avgRating;
+    const b = runShow(E.engine, narrow).ended.avgRating;
     assert.ok(b < a, `seed ${seed}：取りこぼしのある組み方 ${b} < 全世代に届く組み方 ${a}`);
     // 係数をかけない（strength 0）と、見ている人の多い世代に寄せたほうが高い。差は係数から出ている
-    const a0 = runShow(E0.uta, spread).ended.avgRating;
-    const b0 = runShow(E0.uta, narrow).ended.avgRating;
+    const a0 = runShow(E0.engine, spread).ended.avgRating;
+    const b0 = runShow(E0.engine, narrow).ended.avgRating;
     assert.ok(b0 > a0, `seed ${seed}：係数なしなら ${b0} > ${a0}`);
     assert.equal(a, a0, '全世代に届く組み方は係数の強さで変わらない');
     assert.equal(n, narrow.order.length);
@@ -1078,8 +1078,8 @@ test('取りこぼし (c)：strength を 0 にすると係数は 1（T-112 の�
   assert.equal(E0.show.shortfallFactor(s), 1);
   const f = E.show.shortfallFactor(s);
   assert.ok(f < 1 && f > 0.5, `係数 ${f}`);
-  const x0 = runShow(E0.uta, s);
-  const x = runShow(E.uta, s);
+  const x0 = runShow(E0.engine, s);
+  const x = runShow(E.engine, s);
   // 世代ごとの数字（genTotals）と他局と出来は同じ。乱数の進み方も同じ
   assert.deepEqual(plain(x.state.show.genTotals), plain(x0.state.show.genTotals));
   assert.deepEqual(plain(x.ended.rivalAvg), plain(x0.ended.rivalAvg));
@@ -1178,7 +1178,7 @@ test('他局 (a)：同じシードなら、違う操作の並び（balanced と 
 });
 
 // 本番の直前の state の年だけを替えて本番を通し、他局トップの平均を返す（他局の数字はシードと年だけで決まるので、ほかは同じでよい）
-function rivalTopAt(s, year, E = QUIET.uta) {
+function rivalTopAt(s, year, E = QUIET.engine) {
   const ended = runShow(E, patched(s, (x) => (x.year = year))).ended;
   return Math.max(...RIVAL_KEYS.map((k) => ended.rivalAvg[k]));
 }
@@ -1190,7 +1190,7 @@ test('他局 (b)(c)：同じシードの中で年によって他局トップの�
   assert.ok(new Set(tops).size >= 3, `20年の他局トップの平均 ${tops}`);
   // 年の強さは Dopa.show.rivalYear(シード, 年)。本番の他局の数字は、その強さを足した config の数字
   const strength = Dopa.show.rivalYear(s.seed, 5);
-  const one = runShow(QUIET.uta, patched(s, (x) => (x.year = 5)));
+  const one = runShow(QUIET.engine, patched(s, (x) => (x.year = 5)));
   for (const e of one.performed) for (const p of e.curve) assert.deepEqual({ r1: p.r1, r2: p.r2, r3: p.r3 }, plain(Dopa.show.rivalAt(p.minute, strength)));
   // 違うシードでは、年ごとの強さの並びが違う
   const seq = (seed) => JSON.stringify(Array.from({ length: 20 }, (_, i) => Dopa.show.rivalYear(seed, i + 1)));
@@ -1205,9 +1205,9 @@ test('他局 (b)(c)：同じシードの中で年によって他局トップの�
 
 test('他局 (d)：同じシード・同じ年なら何度でも同じ。state を JSON で往復しても同じ。本筋の乱数（state.rng）を替えても、出場者・曲順を替えても他局の数字は変わらない', () => {
   const s = toPhase('show', 48);
-  const a = runShow(QUIET.uta, s);
-  const b = runShow(QUIET.uta, s);
-  const c = runShow(QUIET.uta, JSON.parse(JSON.stringify(s)));
+  const a = runShow(QUIET.engine, s);
+  const b = runShow(QUIET.engine, s);
+  const c = runShow(QUIET.engine, JSON.parse(JSON.stringify(s)));
   const rivals = (x) => x.performed.flatMap((e) => e.curve.map((p) => [p.minute, p.r1, p.r2, p.r3]));
   assert.deepEqual(rivals(b), rivals(a));
   assert.deepEqual(rivals(c), rivals(a));
@@ -1219,10 +1219,10 @@ test('他局 (d)：同じシード・同じ年なら何度でも同じ。state �
     x.order.reverse();
     for (const y of x.singers) y.reach = y.reach.map((v) => 1 - v);
   });
-  const d = runShow(QUIET.uta, other);
+  const d = runShow(QUIET.engine, other);
   assert.deepEqual(rivals(d), rivals(a));
   // 他局の数字を作っても、本筋の乱数は出来の1回ぶんしか進まない
-  const r = QUIET.uta.apply(s, { type: 'perform' });
+  const r = QUIET.engine.apply(s, { type: 'perform' });
   const rng = Dopa.rng.create(s.rng);
   rng.next();
   assert.equal(r.state.rng, rng.save());

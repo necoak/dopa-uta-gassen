@@ -13,7 +13,7 @@ const require = createRequire(import.meta.url);
 const { loadEngine } = require('../helpers/engine.js');
 
 const Dopa = loadEngine();
-const U = Dopa.uta;
+const U = Dopa.engine;
 const C = Dopa.calendar;
 const config = structuredClone(Dopa.config);
 const plain = (v) => JSON.parse(JSON.stringify(v));
@@ -128,7 +128,7 @@ test('抽選の期間：好調・不祥事はスポンサー営業のあと契�
   let missedYears = 0;
   const guestDays = new Set();
   for (let seed = 1; seed <= n; seed += 1) {
-    const log = yearLog(Dopa.uta, seed);
+    const log = yearLog(Dopa.engine, seed);
     // 1日に開く画面は1つまで（1回の advance で eventOpened は1つまで）
     assert.ok(log.opensPerAdvance.every((k) => k <= 1));
     const booms = log.news.filter((x) => x.detail.kind === 'boom');
@@ -175,7 +175,7 @@ test('抽選の期間（確率を1にしたエンジン）：好調は契約の�
     c.news.scandal.prob = 0;
     c.guest.prob = 1;
     noTrouble(c);
-  }).uta;
+  }).engine;
   for (const seed of [1, 2, 3]) {
     const withS = yearLog(E, seed, withSponsors(1));
     assert.equal(withS.news.length, 1);
@@ -225,13 +225,13 @@ test('乱数の順：起きうる期間の前は乱数を引かない（確率�
     c.guest.prob = 0;
     noTrouble(c);
     t105Auto(c);
-  }).uta;
+  }).engine;
   const T0 = engineWith((c) => {
     noTrouble(c);
     t105Auto(c);
-  }).uta;
+  }).engine;
   // 本物の config のエンジン（おまかせの世代の分だけ 0）
-  const U = engineWith(t105Auto).uta;
+  const U = engineWith(t105Auto).engine;
   const stopOffer = (s) => s.done.includes('offer') && s.phase === 'year';
   const stopStage = (s) => s.done.includes('stage') && s.phase === 'year';
   const stopS = (s) => s.done.includes('sponsor') && s.phase === 'year';
@@ -270,13 +270,13 @@ const SCANDAL = engineWith((c) => {
 });
 
 function toNews(D, seed, n = 2) {
-  const s = play(D.uta, D.uta.create({ seed }), { policy: withSponsors(n), stop: (x) => x.phase === 'news' });
+  const s = play(D.engine, D.engine.create({ seed }), { policy: withSponsors(n), stop: (x) => x.phase === 'news' });
   assert.equal(s.phase, 'news');
   return s;
 }
 
 test('news（好調）：eventOpened（random true、detail { kind, sponsorId, delta }）。view.news の形。actions は proceed だけ。proceed で追加の協賛が合計に入る', () => {
-  const E = BOOM.uta;
+  const E = BOOM.engine;
   for (const seed of [1, 2, 3, 4]) {
     const before = play(E, E.create({ seed }), { policy: withSponsors(2), stop: (x) => x.done.includes('sponsor') && x.phase === 'year' });
     const r = E.apply(before, { type: 'advance' });
@@ -318,7 +318,7 @@ test('news（好調）：eventOpened（random true、detail { kind, sponsorId, d
 });
 
 test('news（不祥事）：協賛のいちばん大きいスポンサー（代わりを除く）が撤退し、proceed で合計が減り、今年のスポンサーから外れる。actions の先頭は proceed、searchSponsor も出る', () => {
-  const E = SCANDAL.uta;
+  const E = SCANDAL.engine;
   const s = toNews(SCANDAL, 7);
   const big = [...s.choices.sponsors].map(sponsorOf).sort((a, b) => b.add - a.add)[0];
   const v = E.view(s).news;
@@ -342,7 +342,7 @@ test('news（不祥事）：協賛のいちばん大きいスポンサー（代�
 });
 
 test('searchSponsor：1回だけ（スロット1回、counts.spins.search）。見つかれば代わりのスポンサーが入り、協賛が合計に入る。見つからなければ撤退の分だけ減る', () => {
-  const E = SCANDAL.uta;
+  const E = SCANDAL.engine;
   const s = toNews(SCANDAL, 8);
   const big = sponsorOf(s.news.sponsorId);
   let found = null;
@@ -382,7 +382,7 @@ test('searchSponsor：見つかる割合が config.news.search.prob の近く（
   const s = toNews(SCANDAL, 9);
   const n = 3000;
   let hit = 0;
-  for (let k = 1; k <= n; k += 1) if (SCANDAL.uta.apply(Object.assign({}, s, { rng: (k * 2654435761) >>> 0 }), { type: 'searchSponsor' }).events[0].found) hit += 1;
+  for (let k = 1; k <= n; k += 1) if (SCANDAL.engine.apply(Object.assign({}, s, { rng: (k * 2654435761) >>> 0 }), { type: 'searchSponsor' }).events[0].found) hit += 1;
   const p = config.news.search.prob;
   assert.ok(Math.abs(hit / n - p) < 4 * Math.sqrt((p * (1 - p)) / n), `${hit / n}`);
 });
@@ -393,7 +393,7 @@ test('不祥事：代わりのスポンサーだけと契約している年は�
     c.news.scandal.prob = 1;
     c.guest.prob = 0;
     noTrouble(c);
-  }).uta;
+  }).engine;
   for (const seed of [1, 2, 3]) {
     let s = play(both, both.create({ seed }), { stop: (x) => x.done.includes('sponsor') && x.phase === 'year' });
     s = Object.assign({}, s, { choices: Object.assign({}, s.choices, { sponsors: [SPARE.id] }) });
@@ -420,15 +420,15 @@ const GUESTY = engineWith((c) => {
 
 // 演出の発注を閉じたあとの年の進行（急な話の前の日）まで進め、残りを left にする
 function beforeGuest(D, seed, left) {
-  let s = play(D.uta, D.uta.create({ seed }), { stop: (x) => x.done.includes('stage') && x.phase === 'year' });
+  let s = play(D.engine, D.engine.create({ seed }), { stop: (x) => x.done.includes('stage') && x.phase === 'year' });
   if (s.phase === 'cut') throw new Error('cut');
-  s = addMeeting(s, r1(left - D.uta.view(s).budget.left));
-  assert.equal(D.uta.view(s).budget.left, left);
+  s = addMeeting(s, r1(left - D.engine.view(s).budget.left));
+  assert.equal(D.engine.view(s).budget.left, left);
   return s;
 }
 
 test('guest：残りが出演料以上なら画面 guest（eventOpened random true、detail null）。view.guest の形。actions は passGuest（先頭）と inviteGuest', () => {
-  const E = GUESTY.uta;
+  const E = GUESTY.engine;
   const s0 = beforeGuest(GUESTY, 11, 5);
   const r = E.apply(s0, { type: 'advance' });
   const op = r.events.find((e) => e.type === 'eventOpened');
@@ -445,7 +445,7 @@ test('guest：残りが出演料以上なら画面 guest（eventOpened random tr
 });
 
 test('inviteGuest：guestDecided（invited true、cost）→ eventClosed（delta −出演料）→ fed。出演料が使ったお金に入り、時刻と長さを state.guest に残す', () => {
-  const E = GUESTY.uta;
+  const E = GUESTY.engine;
   const s = E.apply(beforeGuest(GUESTY, 12, 4), { type: 'advance' }).state;
   const r = E.apply(s, { type: 'inviteGuest' });
   assert.deepEqual(plain(r.events.map((e) => e.type)), ['guestDecided', 'eventClosed', 'fed']);
@@ -467,7 +467,7 @@ test('inviteGuest：guestDecided（invited true、cost）→ eventClosed（delta
 });
 
 test('passGuest：guestDecided（invited false、cost 0）→ eventClosed（delta 0）→ fed。お金は動かず、state.guest は null', () => {
-  const E = GUESTY.uta;
+  const E = GUESTY.engine;
   const s = E.apply(beforeGuest(GUESTY, 13, 4), { type: 'advance' }).state;
   const r = E.apply(s, { type: 'passGuest' });
   assert.deepEqual(plain(r.events.map((e) => e.type)), ['guestDecided', 'eventClosed', 'fed']);
@@ -480,7 +480,7 @@ test('passGuest：guestDecided（invited false、cost 0）→ eventClosed（delt
 });
 
 test('guest：残りが出演料に足りなければ、画面は開かず履歴に「見送った」の行だけ（その日は勢い・世の中の動きも流れない）。その年はもう起きない', () => {
-  const E = GUESTY.uta;
+  const E = GUESTY.engine;
   const s0 = beforeGuest(GUESTY, 14, r1(GUEST.cost - 0.1));
   const r = E.apply(s0, { type: 'advance' });
   assert.ok(!r.events.some((e) => e.type === 'eventOpened' && e.key === 'guest'));
@@ -494,7 +494,7 @@ test('guest：残りが出演料に足りなければ、画面は開かず履歴
 });
 
 test('inviteGuest は残りで払えるときだけ（払えない state では actions に出ず、送っても rejected。canInvite false）', () => {
-  const E = GUESTY.uta;
+  const E = GUESTY.engine;
   let s = E.apply(beforeGuest(GUESTY, 15, 3), { type: 'advance' }).state;
   s = addMeeting(s, -2);
   assert.ok(E.view(s).budget.left < GUEST.cost);
@@ -511,7 +511,7 @@ test('inviteGuest は残りで払えるときだけ（払えない state では 
 
 // 打診の前まで進め、高い歌手に上乗せで打診して、残りが0を割ったまま打診を閉じる（cut に入る）
 function toCut(D, seed, { stage = 0, host = null, extra = 0 } = {}) {
-  const E = D.uta;
+  const E = D.engine;
   let s = play(E, E.create({ seed }), {
     stop: (x) => x.phase === 'offer',
     policy: (x, acts) => {
@@ -548,7 +548,7 @@ const PLAIN_ENGINE = engineWith((c) => {
 });
 
 test('cut：view.cut の形（left・need・options・done・canProceed）。options は削れるものだけ、失うものの小さい順。actions は削り方（先頭がいちばん失うものの小さいもの）で、proceed は出ない', () => {
-  const E = PLAIN_ENGINE.uta;
+  const E = PLAIN_ENGINE.engine;
   const s = toCut(PLAIN_ENGINE, 21, { host: 'big' });
   const v = E.view(s).cut;
   assert.equal(v.left, E.view(s).budget.left);
@@ -613,7 +613,7 @@ test('失うものの点：config.cut.loss の重みで、司会は boost の差
 });
 
 test('cut {id}：cutDone（id・kind・gain・left）。残りが gain だけ増える。司会は局アナに、演出は外れ、使い回しは1回きり。done にやったことが入る', () => {
-  const E = PLAIN_ENGINE.uta;
+  const E = PLAIN_ENGINE.engine;
   let s = toCut(PLAIN_ENGINE, 23, { host: 'big', stage: 2, extra: 20 });
   const seen = new Set();
   for (let i = 0; i < 200 && E.view(s).budget.left < 0; i += 1) {
@@ -637,7 +637,7 @@ test('cut {id}：cutDone（id・kind・gain・left）。残りが gain だけ増
 });
 
 test('borrow：ほかに削る手がないときだけ出る（D-019）。足りない分を前借りし、翌年の予算会議の額から引く分を state.borrow に残す。lines に borrow の行', () => {
-  const E = PLAIN_ENGINE.uta;
+  const E = PLAIN_ENGINE.engine;
   let s = toCut(PLAIN_ENGINE, 24, { extra: 40 });
   let borrowSeen = 0;
   for (let i = 0; i < 200 && E.view(s).budget.left < 0; i += 1) {
@@ -670,7 +670,7 @@ test('borrow：ほかに削る手がないときだけ出る（D-019）。足り
 });
 
 test('cut の proceed：残りが0以上のときだけ。eventClosed（key cut、next year、summary はやったこと、delta は戻ったお金の合計）→ fed。year に戻り、done には入れない', () => {
-  const E = PLAIN_ENGINE.uta;
+  const E = PLAIN_ENGINE.engine;
   let s = toCut(PLAIN_ENGINE, 25, { host: 'big' });
   const day = s.day;
   const labels = [];
@@ -699,7 +699,7 @@ test('cut の proceed：残りが0以上のときだけ。eventClosed（key cut�
 });
 
 test('cut（歌手）：ギャラの高い出場者を、安い歌手（相場どおり）に替える。組と並びはそのまま、出演料の行が入れかわる', () => {
-  const E = PLAIN_ENGINE.uta;
+  const E = PLAIN_ENGINE.engine;
   let s = toCut(PLAIN_ENGINE, 26);
   // 発表のあと（組が決まったあと）のケチ進行も見るため、組を付けておく
   s = Object.assign({}, s, { cast: s.cast.map((c, i) => Object.assign({}, c, { team: i % 2 ? 'gin' : 'shu' })) });
@@ -721,7 +721,7 @@ test('cut（歌手）：ギャラの高い出場者を、安い歌手（相場�
 });
 
 test('cut（急な話）：呼んだ急な話をとりやめると、出演料 − 違約金が戻り、違約金の行が残る。state.guest は null', () => {
-  const E = GUESTY.uta;
+  const E = GUESTY.engine;
   let s = E.apply(beforeGuest(GUESTY, 27, 6), { type: 'advance' }).state;
   s = E.apply(s, { type: 'inviteGuest' }).state;
   // 呼んだあとに予算が減った（不祥事の代わり）として、残りを0未満にし、イベントを閉じて cut に入る
@@ -738,7 +738,7 @@ test('cut（急な話）：呼んだ急な話をとりやめると、出演料 �
 });
 
 test('cut に入る口：0を割ったまま閉じたイベントなら、どのイベントでも cut（不祥事の proceed）。show を閉じたときは入らない', () => {
-  const E = SCANDAL.uta;
+  const E = SCANDAL.engine;
   let s = toNews(SCANDAL, 28, 1);
   s = addMeeting(s, -E.view(s).budget.left + 0.5); // 撤退で0を割る
   const r = E.apply(s, { type: 'proceed' });
@@ -792,7 +792,7 @@ test('どんな状態でも cut には削り方が1つ以上あり、必ず抜�
 // ---------------------------------------------------------------------------
 
 test('C6・C7：news・guest・cut で、出せる操作はどれも断られず、apply は state を書き換えず、JSON で往復でき、同じ操作なら同じ結果。view・actions は乱数を引かない', () => {
-  const engines = [U, BOOM.uta, SCANDAL.uta, GUESTY.uta];
+  const engines = [U, BOOM.engine, SCANDAL.engine, GUESTY.engine];
   const counts = { news: 0, guest: 0, cut: 0 };
   for (const E of engines) {
     // T-107：トラブルの抽選が打診を閉じた翌日から入り、本物の config のエンジンの急な話の起き方が変わった（シード 1〜12 では 0 回になった）。
@@ -832,12 +832,12 @@ test('C6・C7：news・guest・cut で、出せる操作はどれも断られず
 
 test('C7：news・guest・cut で出せない操作は rejected（例外を投げない）', () => {
   const news = toNews(BOOM, 31);
-  const guest = GUESTY.uta.apply(beforeGuest(GUESTY, 31, 5), { type: 'advance' }).state;
+  const guest = GUESTY.engine.apply(beforeGuest(GUESTY, 31, 5), { type: 'advance' }).state;
   const cut = toCut(PLAIN_ENGINE, 31);
   const cases = [
-    [BOOM.uta, news, [{ type: 'advance' }, { type: 'searchSponsor' }, { type: 'inviteGuest' }, { type: 'cut', id: 'reuseSet' }, { type: 'nextYear' }]],
-    [GUESTY.uta, guest, [{ type: 'advance' }, { type: 'proceed' }, { type: 'searchSponsor' }, { type: 'cut', id: 'reuseSet' }]],
-    [PLAIN_ENGINE.uta, cut, [{ type: 'advance' }, { type: 'proceed' }, { type: 'cut' }, { type: 'cut', id: 'borrow' }, { type: 'cut', id: 'singer:nobody:nobody' }, { type: 'passGuest' }]],
+    [BOOM.engine, news, [{ type: 'advance' }, { type: 'searchSponsor' }, { type: 'inviteGuest' }, { type: 'cut', id: 'reuseSet' }, { type: 'nextYear' }]],
+    [GUESTY.engine, guest, [{ type: 'advance' }, { type: 'proceed' }, { type: 'searchSponsor' }, { type: 'cut', id: 'reuseSet' }]],
+    [PLAIN_ENGINE.engine, cut, [{ type: 'advance' }, { type: 'proceed' }, { type: 'cut' }, { type: 'cut', id: 'borrow' }, { type: 'cut', id: 'singer:nobody:nobody' }, { type: 'passGuest' }]],
   ];
   for (const [E, s, bads] of cases) {
     for (const bad of bads) {
@@ -856,7 +856,7 @@ test('C7：news・guest・cut で出せない操作は rejected（例外を投�
 // ---------------------------------------------------------------------------
 
 test('H-010 (2)：出場歌手の発表に入るとき（発表の日の1歩）と swapTeam・proceed で、state.rng が変わらない', () => {
-  const E = PLAIN_ENGINE.uta;
+  const E = PLAIN_ENGINE.engine;
   for (const seed of [1, 2, 3, 4]) {
     let s = play(E, E.create({ seed }), { stop: (x) => x.done.includes('stage') && x.phase === 'year' });
     if (s.phase === 'cut') s = play(E, s, { stop: (x) => x.phase === 'year' });

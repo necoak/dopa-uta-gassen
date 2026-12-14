@@ -13,7 +13,7 @@ const require = createRequire(import.meta.url);
 const { loadEngine } = require('../helpers/engine.js');
 
 const Dopa = loadEngine();
-const U = Dopa.uta;
+const U = Dopa.engine;
 const C = Dopa.calendar;
 const config = structuredClone(Dopa.config);
 const plain = (v) => JSON.parse(JSON.stringify(v));
@@ -101,14 +101,14 @@ function addMeeting(s, diff) {
 
 // トラブルの起きないエンジンで、予定のイベント key を閉じたあとの year まで進める（ケチ進行は先頭の削り方で抜ける）
 function after(key, seed) {
-  const s = play(QUIET.uta, QUIET.uta.create({ seed }), { stop: (x) => x.done.includes(key) && x.phase === 'year' });
+  const s = play(QUIET.engine, QUIET.engine.create({ seed }), { stop: (x) => x.done.includes(key) && x.phase === 'year' });
   assert.equal(s.phase, 'year');
   return s;
 }
 
 // D のエンジンで1歩進め、降板を起こす（eventOpened trouble が出ること）
 function openTrouble(D, s) {
-  const r = D.uta.apply(s, { type: 'advance' });
+  const r = D.engine.apply(s, { type: 'advance' });
   const op = r.events.find((e) => e.type === 'eventOpened');
   assert.ok(op && op.key === 'trouble', JSON.stringify(op));
   assert.equal(r.state.phase, 'trouble');
@@ -174,7 +174,7 @@ test('期間（確率を1にしたエンジン）：重いトラブルは打診�
   const E = engineWith((c) => {
     noNews(c);
     alwaysHeavy(2)(c);
-  }).uta;
+  }).engine;
   for (const seed of [1, 2, 3]) {
     const log = yearTroubles(E, seed);
     assert.equal(log.heavy.length, 2);
@@ -188,15 +188,15 @@ test('期間（確率を1にしたエンジン）：重いトラブルは打診�
 test('宿題 H-012 (1)：重いトラブルは12月30日（本番の前の日）にも開く（D-013）', () => {
   for (const seed of [21, 22, 23]) {
     // トラブルの起きないエンジンで12月29日まで進め、そこから毎日必ず起きるエンジンで1歩（日ごと）進める
-    let s = play(QUIET.uta, QUIET.uta.create({ seed }), { stop: (x) => x.phase === 'year' && x.day === SHOW_DAY - 2 });
+    let s = play(QUIET.engine, QUIET.engine.create({ seed }), { stop: (x) => x.phase === 'year' && x.day === SHOW_DAY - 2 });
     assert.equal(s.day, SHOW_DAY - 2);
     const { op } = openTrouble(HEAVY1, s);
     assert.equal(op.day, SHOW_DAY - 1);
     assert.deepEqual(C.dateOf(op.day).month, 12);
     assert.equal(C.dateOf(op.day).dayOfMonth, 30);
     // 12月31日（本番の日）には起きない：12月30日から1歩進めると本番に入る
-    s = play(QUIET.uta, s, { stop: (x) => x.phase === 'year' && x.day === SHOW_DAY - 1 });
-    const r = HEAVY1.uta.apply(s, { type: 'advance' });
+    s = play(QUIET.engine, s, { stop: (x) => x.phase === 'year' && x.day === SHOW_DAY - 1 });
+    const r = HEAVY1.engine.apply(s, { type: 'advance' });
     assert.equal(r.state.phase, 'show');
     assert.ok(!r.events.some((e) => e.type === 'eventOpened' && e.key === 'trouble'));
   }
@@ -207,7 +207,7 @@ test('軽いトラブル：画面は開かず、履歴（kind trouble）だけ�
     noNews(c);
     c.trouble.light.prob = 1;
     c.trouble.heavy.dayCap = 1; // 軽いトラブルが先に起きるので、重いトラブルは起きない（docs/api.md 4.3節の表の順）
-  }).uta;
+  }).engine;
   const seen = { tabloid: 0, tabloidBuzz: 0, agency: 0 };
   for (const seed of [1, 2, 3, 4]) {
     let s = after('offer', seed);
@@ -301,7 +301,7 @@ test('起きやすさ（多数のシード）：出場者の安定度を下げ�
     noNews(c);
     c.trouble.light.prob = 0;
     c.trouble.heavy.maxPerYear = 99;
-  }).uta;
+  }).engine;
   const base = after('offer', 41);
   const withStats = (patch) =>
     Object.assign({}, base, { singers: base.singers.map((x) => (base.cast.some((c) => c.id === x.id) ? Object.assign({}, x, patch) : x)) });
@@ -357,7 +357,7 @@ test('trouble：eventOpened（random true、detail { singerId, team, kind }）�
     assert.equal(op.random, true);
     assert.deepEqual(Object.keys(op.detail).sort(), ['kind', 'singerId', 'team']);
     assert.equal(op.detail.team, null, '発表の前は組がない（docs/api.md 4.3節）');
-    const v = HEAVY1.uta.view(s).trouble;
+    const v = HEAVY1.engine.view(s).trouble;
     assert.deepEqual(Object.keys(v), ['singerId', 'team', 'kind', 'kindLabel', 'candidates']);
     assert.equal(v.singerId, op.detail.singerId);
     assert.equal(v.team, null);
@@ -370,17 +370,17 @@ test('trouble：eventOpened（random true、detail { singerId, team, kind }）�
       .sort((a, b) => a.fee - b.fee || b.x.popularity - a.x.popularity || a.i - b.i)
       .slice(0, config.trouble.substitute.candidates);
     assert.deepEqual(plain(v.candidates), plain(free.map(({ x, fee }) => ({ singerId: x.id, fee }))));
-    assert.deepEqual(plain(HEAVY1.uta.actions(s)), plain([{ type: 'shrink' }, ...free.map(({ x }) => ({ type: 'substitute', singerId: x.id }))]));
+    assert.deepEqual(plain(HEAVY1.engine.actions(s)), plain([{ type: 'shrink' }, ...free.map(({ x }) => ({ type: 'substitute', singerId: x.id }))]));
     // ほかの phase の項目は null、trouble の画面では advance も proceed も出せない
-    assert.equal(HEAVY1.uta.view(s).cut, null);
-    for (const bad of [{ type: 'advance' }, { type: 'proceed' }]) assert.equal(HEAVY1.uta.apply(s, bad).events[0].type, 'rejected');
+    assert.equal(HEAVY1.engine.view(s).cut, null);
+    for (const bad of [{ type: 'advance' }, { type: 'proceed' }]) assert.equal(HEAVY1.engine.apply(s, bad).events[0].type, 'rejected');
   }
   // trouble でない phase では view.trouble は null
   assert.equal(U.view(U.create({ seed: 1 })).trouble, null);
 });
 
 test('shrink：troubleResolved（choice shrink、subId null）→ eventClosed（key trouble、next year）→ fed（kind trouble）。降板した歌手は出場者から外れる。出演料は返る（refundDropped）', () => {
-  const E = HEAVY1.uta;
+  const E = HEAVY1.engine;
   const { op, s } = openTrouble(HEAVY1, after('offer', 7));
   const out = s.cast.find((c) => c.id === op.detail.singerId);
   const name = singerOf(s, out.id).name;
@@ -409,7 +409,7 @@ test('shrink：troubleResolved（choice shrink、subId null）→ eventClosed（
 // T-121（調整2）で予算会議の額などを動かし、シード 8 は代役のギャラで残りが0を割ってケチ進行が続く（eventOpened cut）。
 // 代役を立てても残りが0以上のシード 9 に替えた（見ていること＝代役の入る位置・組・お金の行・delta は同じ）
 test('substitute：代役は断らず、降板した歌手の並びの位置と組に入る。代役のギャラが使ったお金に入り、eventClosed の delta は 戻った出演料 − 代役のギャラ', () => {
-  const E = HEAVY1.uta;
+  const E = HEAVY1.engine;
   const { op, s } = openTrouble(HEAVY1, after('offer', 9));
   const idx = s.cast.findIndex((c) => c.id === op.detail.singerId);
   const out = s.cast[idx];
@@ -435,7 +435,7 @@ test('substitute：代役は断らず、降板した歌手の並びの位置と�
 });
 
 test('refundDropped が false のエンジン：降板した歌手の出演料は使ったお金に残り、代役のギャラが別にかかる（shrink の delta は 0）', () => {
-  const E = HEAVY_NOREFUND.uta;
+  const E = HEAVY_NOREFUND.engine;
   const { op, s } = openTrouble(HEAVY_NOREFUND, after('offer', 9));
   const name = singerOf(s, op.detail.singerId).name;
   const sh = E.apply(s, { type: 'shrink' });
@@ -470,18 +470,18 @@ for (const period of PERIODS) {
         const out = s.cast.find((c) => c.id === outId);
         if (period.teamNull) {
           assert.equal(op.detail.team, null);
-          assert.equal(HEAVY1.uta.view(s).trouble.team, null);
+          assert.equal(HEAVY1.engine.view(s).trouble.team, null);
           assert.ok(s.cast.every((c) => c.team === null), 'D-020：発表の前は組がない');
         } else {
           assert.ok(['shu', 'gin'].includes(op.detail.team));
           assert.equal(op.detail.team, out.team);
-          assert.equal(HEAVY1.uta.view(s).trouble.team, out.team);
+          assert.equal(HEAVY1.engine.view(s).trouble.team, out.team);
           assert.ok(beforeTeams[out.team].includes(outId));
         }
-        const subId = choice === 'substitute' ? HEAVY1.uta.view(s).trouble.candidates[0].singerId : null;
+        const subId = choice === 'substitute' ? HEAVY1.engine.view(s).trouble.candidates[0].singerId : null;
         const action = choice === 'substitute' ? { type: 'substitute', singerId: subId } : { type: 'shrink' };
-        let x = HEAVY1.uta.apply(s, action).state;
-        if (x.phase === 'cut') x = play(QUIET.uta, x, { stop: (y) => y.phase === 'year' });
+        let x = HEAVY1.engine.apply(s, action).state;
+        if (x.phase === 'cut') x = play(QUIET.engine, x, { stop: (y) => y.phase === 'year' });
         const teamsNow = Dopa.casting.teams(x);
         if (!period.teamNull) {
           // 組から外れ、代役はその組へ。もう一方の組は変わらない
@@ -500,7 +500,7 @@ for (const period of PERIODS) {
         }
         // 発表まで進めて組み分けを見る（発表の前の降板）。そのあと本番まで進める
         let annTeams = null;
-        const end = play(QUIET.uta, x, {
+        const end = play(QUIET.engine, x, {
           stop: (y) => y.phase === 'show',
           onStep: (b, a, r) => {
             const so = r.events.find((e) => e.type === 'slotsOpened');
@@ -546,10 +546,10 @@ test('候補がいなければ shrink だけ（view.trouble.candidates は空。
   const { s } = openTrouble(HEAVY1, after('offer', 14));
   const others = s.singers.filter((x) => !s.cast.some((c) => c.id === x.id)).map((x) => x.id);
   const none = Object.assign({}, s, { offers: Object.assign({}, s.offers, { declined: others }) });
-  assert.deepEqual(plain(HEAVY1.uta.view(none).trouble.candidates), []);
-  assert.deepEqual(plain(HEAVY1.uta.actions(none)), [{ type: 'shrink' }]);
-  assert.equal(HEAVY1.uta.apply(none, { type: 'substitute', singerId: others[0] }).events[0].type, 'rejected');
-  assert.equal(HEAVY1.uta.apply(none, { type: 'shrink' }).state.phase, 'year');
+  assert.deepEqual(plain(HEAVY1.engine.view(none).trouble.candidates), []);
+  assert.deepEqual(plain(HEAVY1.engine.actions(none)), [{ type: 'shrink' }]);
+  assert.equal(HEAVY1.engine.apply(none, { type: 'substitute', singerId: others[0] }).events[0].type, 'rejected');
+  assert.equal(HEAVY1.engine.apply(none, { type: 'shrink' }).state.phase, 'year');
 });
 
 // ---------------------------------------------------------------------------
@@ -559,7 +559,7 @@ test('候補がいなければ shrink だけ（view.trouble.candidates は空。
 test('代役で残りが0を割ったら cut（eventClosed next cut → fed → eventOpened cut { need }）。shrink なら year', () => {
   // 出演料が返らないエンジン：残りを0にして代役を立てる
   {
-    const E = HEAVY_NOREFUND.uta;
+    const E = HEAVY_NOREFUND.engine;
     let { s } = openTrouble(HEAVY_NOREFUND, after('offer', 15));
     s = addMeeting(s, -E.view(s).budget.left);
     assert.equal(E.view(s).budget.left, 0);
@@ -581,7 +581,7 @@ test('代役で残りが0を割ったら cut（eventClosed next cut → fed → 
   }
   // 出演料が返るエンジン（本物の決まり）：降板した歌手の出演料が代役のギャラより安ければ、返った分を引いても0を割る
   {
-    const E = HEAVY1.uta;
+    const E = HEAVY1.engine;
     let { s } = openTrouble(HEAVY1, after('offer', 16));
     const outId = s.trouble.singerId;
     // 降板した歌手の出演料を 0.1億円にした state（安く頼んだ歌手が降板した、として作る）
@@ -610,20 +610,20 @@ test('降板した歌手は、その年はもう出ない：2回目の降板の�
   let s = after('offer', 17);
   const first = openTrouble(E2, s);
   const out1 = first.op.detail.singerId;
-  s = E2.uta.apply(first.s, { type: 'shrink' }).state;
-  if (s.phase === 'cut') s = play(QUIET.uta, s, { stop: (y) => y.phase === 'year' });
+  s = E2.engine.apply(first.s, { type: 'shrink' }).state;
+  if (s.phase === 'cut') s = play(QUIET.engine, s, { stop: (y) => y.phase === 'year' });
   const second = openTrouble(E2, s);
   assert.notEqual(second.op.detail.singerId, out1, '外れた歌手には起きない');
-  const cands = E2.uta.view(second.s).trouble.candidates.map((c) => c.singerId);
+  const cands = E2.engine.view(second.s).trouble.candidates.map((c) => c.singerId);
   assert.ok(!cands.includes(out1), '代役の候補に入らない');
   assert.ok(!Dopa.casting.available(second.s).some((x) => x.id === out1), 'ケチ進行の替わりの歌手（頼める歌手）にも入らない');
-  s = E2.uta.apply(second.s, { type: 'substitute', singerId: cands[0] }).state;
-  if (s.phase === 'cut') s = play(QUIET.uta, s, { stop: (y) => y.phase === 'year' });
+  s = E2.engine.apply(second.s, { type: 'substitute', singerId: cands[0] }).state;
+  if (s.phase === 'cut') s = play(QUIET.engine, s, { stop: (y) => y.phase === 'year' });
   assert.equal(s.dropouts.length, 2);
   assert.equal(s.happened.heavy, 2);
   // 上限に達したので、この年はもう起きない
   let more = 0;
-  const end = play(E2.uta, s, {
+  const end = play(E2.engine, s, {
     stop: (y) => y.phase === 'result',
     onStep: (b, a, r) => {
       if (r.events.some((e) => e.type === 'eventOpened' && e.key === 'trouble')) more += 1;
@@ -632,20 +632,20 @@ test('降板した歌手は、その年はもう出ない：2回目の降板の�
   assert.equal(more, 0);
   assert.ok(!castIds(end).includes(out1) && !castIds(end).includes(second.op.detail.singerId));
   assert.deepEqual(plain(end.dropoutYears), [1]);
-  const y2 = E2.uta.apply(end, { type: 'nextYear' }).state;
+  const y2 = E2.engine.apply(end, { type: 'nextYear' }).state;
   assert.deepEqual(plain(y2.dropouts), []);
   assert.equal(y2.happened.heavy, 0);
   assert.equal(y2.trouble, null);
   assert.deepEqual(plain(y2.dropoutYears), [1], '降板が起きた年（年をまたいで残す）');
   // 降板のない年は記録に入らない
-  const quietEnd = play(QUIET.uta, y2, { stop: (y) => y.phase === 'result' });
+  const quietEnd = play(QUIET.engine, y2, { stop: (y) => y.phase === 'result' });
   assert.deepEqual(plain(quietEnd.dropoutYears), [1]);
   assert.deepEqual(plain(U.create({ seed: 1 }).dropoutYears), []);
 });
 
 test('出場者が減っても本番まで進む（上限まで降板して詰め続けても、ランダムな操作でも。多数のシード）。最少は perTeam × 2 − maxPerYear', () => {
   const max = config.trouble.heavy.maxPerYear;
-  const E = engineWith((c) => alwaysHeavy(max)(c)).uta;
+  const E = engineWith((c) => alwaysHeavy(max)(c)).engine;
   let minActs = Infinity;
   for (let seed = 1; seed <= 40; seed += 1) {
     const rand = lcg(seed * 13 + 1);
@@ -676,8 +676,8 @@ test('乱数の順：急な話が起きた日は、トラブルの抽選をし�
     c.news.scandal.prob = 0;
     c.guest.prob = 1;
     alwaysHeavy(2)(c);
-  }).uta;
-  let s = play(QUIET.uta, QUIET.uta.create({ seed: 18 }), { stop: (x) => x.done.includes('stage') && x.phase === 'year' });
+  }).engine;
+  let s = play(QUIET.engine, QUIET.engine.create({ seed: 18 }), { stop: (x) => x.done.includes('stage') && x.phase === 'year' });
   s = addMeeting(s, 10);
   const r = both.apply(s, { type: 'advance' });
   const op = r.events.find((e) => e.type === 'eventOpened');
@@ -685,8 +685,8 @@ test('乱数の順：急な話が起きた日は、トラブルの抽選をし�
   assert.equal(op.day, dayOf('stage') + 1);
   // 打診を閉じるまでは、トラブルを止めたエンジンと同じ state（乱数を引かない）
   const stop = (x) => x.done.includes('offer') && x.phase === 'year';
-  const heavyAll = engineWith(alwaysHeavy(2)).uta;
-  const off = engineWith(noTrouble).uta;
+  const heavyAll = engineWith(alwaysHeavy(2)).engine;
+  const off = engineWith(noTrouble).engine;
   for (const seed of [1, 2, 3]) assert.deepEqual(plain(play(heavyAll, heavyAll.create({ seed }), { stop })), plain(play(off, off.create({ seed }), { stop })));
 });
 
@@ -697,7 +697,7 @@ test('乱数の順：急な話が起きた日は、トラブルの抽選をし�
 test('C6・C7：trouble で、出せる操作はどれも断られず、apply は state を書き換えず、JSON で往復でき、同じ操作なら同じ結果。view・actions は乱数を引かない', () => {
   const E2 = engineWith((c) => {
     c.trouble.heavy.base = 0.003; // 起きやすくして、多くの年で trouble を通る
-  }).uta;
+  }).engine;
   let count = 0;
   for (const E of [U, E2]) {
     for (let seed = 1; seed <= 30; seed += 1) {
@@ -746,8 +746,8 @@ test('C6・C7：trouble で、出せる操作はどれも断られず、apply �
 test('C7：trouble で出せない操作は rejected（例外を投げない）', () => {
   const { s } = openTrouble(HEAVY1, after('offer', 19));
   const castOther = s.cast.find((c) => c.id !== s.trouble.singerId).id;
-  const declined = Object.assign({}, s, { offers: Object.assign({}, s.offers, { declined: s.offers.declined.concat([HEAVY1.uta.view(s).trouble.candidates[0].singerId]) }) });
-  const notCand = s.singers.find((x) => !s.cast.some((c) => c.id === x.id) && !HEAVY1.uta.view(s).trouble.candidates.some((c) => c.singerId === x.id));
+  const declined = Object.assign({}, s, { offers: Object.assign({}, s.offers, { declined: s.offers.declined.concat([HEAVY1.engine.view(s).trouble.candidates[0].singerId]) }) });
+  const notCand = s.singers.find((x) => !s.cast.some((c) => c.id === x.id) && !HEAVY1.engine.view(s).trouble.candidates.some((c) => c.singerId === x.id));
   const cases = [
     [s, { type: 'advance' }],
     [s, { type: 'proceed' }],
@@ -755,7 +755,7 @@ test('C7：trouble で出せない操作は rejected（例外を投げない）'
     [s, { type: 'substitute', singerId: 'nobody' }],
     [s, { type: 'substitute', singerId: castOther }],
     [s, { type: 'substitute', singerId: s.trouble.singerId }],
-    [declined, { type: 'substitute', singerId: s.offers.declined.concat([HEAVY1.uta.view(s).trouble.candidates[0].singerId]).slice(-1)[0] }],
+    [declined, { type: 'substitute', singerId: s.offers.declined.concat([HEAVY1.engine.view(s).trouble.candidates[0].singerId]).slice(-1)[0] }],
     [s, { type: 'cut', id: 'reuseSet' }],
     [s, { type: 'passGuest' }],
   ];
@@ -763,7 +763,7 @@ test('C7：trouble で出せない操作は rejected（例外を投げない）'
   for (const [st, bad] of cases) {
     let r;
     assert.doesNotThrow(() => {
-      r = HEAVY1.uta.apply(st, bad);
+      r = HEAVY1.engine.apply(st, bad);
     });
     assert.equal(r.events[0].type, 'rejected', JSON.stringify(bad));
     assert.equal(r.state, st);

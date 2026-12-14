@@ -12,7 +12,7 @@ const require = createRequire(import.meta.url);
 const { loadEngine } = require('../helpers/engine.js');
 
 const Dopa = loadEngine();
-const U = Dopa.uta;
+const U = Dopa.engine;
 const C = Dopa.calendar;
 const config = structuredClone(Dopa.config);
 const plain = (v) => JSON.parse(JSON.stringify(v));
@@ -187,7 +187,7 @@ test('3 どの役でも：人気・話題性は下がらず、上がる幅は役
   const range = config.singer.statRange;
   let moved = 0;
   for (const key of OUTCOMES) {
-    const E = forced(key).uta;
+    const E = forced(key).engine;
     const o = config.train.outcomes.find((x) => x.key === key);
     for (const seed of [6, 7]) {
       const s = toTrain(E, seed, 'trainSpring');
@@ -231,23 +231,23 @@ test('3 どの役でも：人気・話題性は下がらず、上がる幅は役
 
 test('3 ランク：上がった数値が境目を越えればランクが上がり、trainSpun.changes の rankAfter と view の result.rankUp に出る', () => {
   const E = forced('jackpot');
-  const s = toTrain(E.uta, 8, 'trainSpring');
+  const s = toTrain(E.engine, 8, 'trainSpring');
   // 人気が S の境目のすぐ下（境目 − 1）の歌手にする。大当たりの人気の幅の下は 1 以上なので、必ず S に上がる
   const sBorder = config.singer.ranks.find((r) => r.rank === 'S').min;
   const x = plain(s);
   const id = x.singers[x.singers.length - 1].id;
   x.singers[x.singers.length - 1].popularity = sBorder - 1;
   assert.ok(config.train.outcomes.find((o) => o.key === 'jackpot').popularity[0] >= 1);
-  const r = E.uta.apply(x, { type: 'spinTrain', singerId: id });
+  const r = E.engine.apply(x, { type: 'spinTrain', singerId: id });
   const c = r.events[0].changes[0];
   assert.equal(c.field, 'popularity');
   assert.equal(c.rankBefore, rankOf(sBorder - 1));
   assert.equal(c.rankAfter, 'S');
-  const v = E.uta.view(r.state);
+  const v = E.engine.view(r.state);
   assert.equal(v.train.result.rankUp, true);
   assert.equal(v.singers.find((q) => q.id === id).ranks.popularity, 'S', 'view の singers のランクも上がったあと');
   // はずれならランクは変わらず rankUp は false
-  const m = forced('miss').uta;
+  const m = forced('miss').engine;
   const r2 = m.apply(x, { type: 'spinTrain', singerId: id });
   assert.equal(m.view(r2.state).train.result.rankUp, false);
   for (const ch of r2.events[0].changes) assert.equal(ch.rankBefore, ch.rankAfter);
@@ -257,7 +257,7 @@ test('3 showRanks が false なら rankBefore・rankAfter は null、rankUp は 
   const E = engineWith((c) => {
     c.singer.showRanks = false;
     for (const o of c.train.outcomes) o.prob = o.key === 'jackpot' ? 1 : 0;
-  }).uta;
+  }).engine;
   const s = toTrain(E, 8, 'trainSpring');
   const r = E.apply(s, E.actions(s)[5]);
   for (const ch of r.events[0].changes) {
@@ -286,7 +286,7 @@ test('4 秋の育成スピンでは出場が決まった歌手も選べる（春
 });
 
 test('4 秋に出場者の人気を上げると、その年の本番の視聴率の式にそのまま効く（同じ出来なら、その歌手の時間の数字が上がる）', () => {
-  const E = forced('jackpot').uta;
+  const E = forced('jackpot').engine;
   let checked = 0;
   for (const seed of [9, 10, 11]) {
     const s = toTrain(E, seed, 'trainAutumn');
@@ -353,7 +353,7 @@ test('C6・C7：train で、出せる操作はどれも断られず、apply は 
 test('proceed：eventClosed（key train・next year・delta 0）→ fed（種類 singer・delta null。同じ一文）。お金を動かさず、cut に入らない。done に予定のイベントのキー', () => {
   for (const key of ['trainSpring', 'trainSummer', 'trainAutumn']) {
     for (const outcome of ['jackpot', 'miss']) {
-      const E = forced(outcome).uta;
+      const E = forced(outcome).engine;
       const s = toTrain(E, 13, key);
       const spun = E.apply(s, E.actions(s)[0]).state;
       const r = E.apply(spun, { type: 'proceed' });
@@ -469,7 +469,7 @@ test('6 乱数：spinTrain は weighted（役）→ 人気の幅 → 話題性�
   const range = config.singer.statRange;
   for (const key of [null, 'jackpot', 'miss']) {
     const D = key ? forced(key) : Dopa;
-    const E = D.uta;
+    const E = D.engine;
     for (const seed of [17, 18]) {
       const s = toTrain(E, seed, 'trainSummer');
       for (const capped of [false, true]) {
@@ -501,7 +501,7 @@ test('6 乱数：create は乱数を足さない（顔ぶれと乱数の続き�
   const NO = engineWith((c) => {
     c.events = c.events.filter((e) => !PHASE_OF[e.key]);
     for (const k of Object.keys(PHASE_OF)) delete c.calendar.eventDates[k];
-  }).uta;
+  }).engine;
   for (const seed of [1, 2, 3]) {
     const stop = (x) => x.phase === 'year' && x.done.includes('plan');
     const a = playUntil(U, U.create({ seed }), stop);

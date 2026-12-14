@@ -2,58 +2,19 @@
 // 多数回の自動プレイ。Dopa.sim。
 // `?sim`（ブラウザ）と `tools/sim.mjs`（Node）が同じこのコードを使う（docs/dev-plan.md 8節）。
 //
-// 上の半分は見本のゲーム（Dopa.engine）の playOne・many・stats（M2 の差し替えの回で消す）。
-// 下の半分はドパ歌（Dopa.uta）の decide・playRun と、policy 付きの many・stats（docs/api.md 9.5節。T-112）。
-// many・stats は、policy があれば（stats は行が RunSummary なら）ドパ歌の形、なければ見本の形（docs/api.md 2節の暫定）。
+// ドパ歌（Dopa.engine）の decide・playRun・many・stats（docs/api.md 9.5節。T-112）。
+// テンプレートの見本のゲームの playOne と、policy なしの many・stats（見本の形）は、M2 の差し替えの回（T-201）で消した。
 
 (function (global) {
   const Dopa = (global.Dopa = global.Dopa || {});
 
   const sim = {};
 
-  // 1人分。options: { seed, mode }
-  sim.playOne = function (options) {
-    let state = Dopa.engine.create({ seed: options.seed, mode: options.mode, name: 'sim' });
-    let spins = 0;
-    // 上限は無限ループの歯止め（ゲームの数値ではない）
-    for (let guard = 0; guard < 10000 && state.phase === 'play'; guard += 1) {
-      state = Dopa.engine.apply(state, { type: 'spin' }).state;
-      spins += 1;
-    }
-    const view = Dopa.engine.view(state);
-    return { seed: options.seed, mode: options.mode, cleared: !!state.cleared, total: view.total, spins, ended: state.phase === 'result' };
-  };
-
-  // n 人分。options: { n, mode, seedFrom }
-  const sampleMany = function (options) {
-    const rows = [];
-    const from = options.seedFrom || 1;
-    for (let i = 0; i < options.n; i += 1) rows.push(sim.playOne({ seed: from + i, mode: options.mode }));
-    return rows;
-  };
-
-  const sampleStats = function (rows) {
-    const n = rows.length;
-    let cleared = 0;
-    let total = 0;
-    let spinsMin = Infinity;
-    let spinsMax = 0;
-    let unfinished = 0;
-    for (const r of rows) {
-      if (r.cleared) cleared += 1;
-      total += r.total;
-      spinsMin = Math.min(spinsMin, r.spins);
-      spinsMax = Math.max(spinsMax, r.spins);
-      if (!r.ended) unfinished += 1;
-    }
-    return { n, clearRate: n ? cleared / n : 0, totalMean: n ? total / n : 0, spinsMin: n ? spinsMin : 0, spinsMax, unfinished };
-  };
-
   // ===========================================================================
   // ドパ歌（docs/api.md 9.5節。T-112）
   //
   // decide(state, policy)：その state で policy の AI が選ぶ次の操作（actions(state) の1つ。actions が返したオブジェクトそのもの）。
-  //   乱数を引かない純粋な関数。AI は view（Dopa.uta.view）に出ている数だけを見て、state の中を覗かない
+  //   乱数を引かない純粋な関数。AI は view（Dopa.engine.view）に出ている数だけを見て、state の中を覗かない
   //   （操作が1つしかないときは view を作らずにそれを返す。year の advance、本番の perform など）。
   //   2つの AI の決め方は docs/api.md 9.5節の表のとおり。表と違うところ・表に書いていないところ（どれも view に数が出ていないため）：
   //     - 司会の「視聴率に効く」と演出の「効き目」は view に数がない（memo・effect は文）ので、ギャラ・代金の高さで読む（大物ほど効く）
@@ -65,7 +26,7 @@
   // ===========================================================================
 
   function U() {
-    return Dopa.uta;
+    return Dopa.engine;
   }
 
   function simCfg() {
@@ -592,13 +553,11 @@
     };
   };
 
-  sim.many = function (options) {
-    return options && options.policy ? utaMany(options) : sampleMany(options);
-  };
+  // n 人分。options: { n, mode, policy, seedFrom }（シードは seedFrom から順に。seedFrom を省くと 1）
+  sim.many = utaMany;
 
-  sim.stats = function (rows) {
-    return rows && rows.length && rows[0] && Array.isArray(rows[0].yearRows) ? utaStats(rows) : sampleStats(rows);
-  };
+  // RunSummary の配列 → 数（docs/api.md 9.5節）。行がなければ率はどれも 0
+  sim.stats = utaStats;
 
   Dopa.sim = sim;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
