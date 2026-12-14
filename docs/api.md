@@ -2,6 +2,8 @@
 
 持ち主：PM（変えるときは PM の承認が要る。`CLAUDE.md`）。
 
+更新：2026-12-14（回80。M1.5 の計画。D-042（勇退の条件を緩める。ユーザーの決定）の約束を **T-151 の分だけ**足した。PM。3.1節の `producer` の行に `retireNeedsMet`、5節の「勇退の条件」に「（`retireNeedsMet` が true なら）その年に目標に届いた」の条件と D-042 の値、9.5節の `yearRow.canRetire` と stats の参考 `retireYearRate`・`retireRunRate`、`tools/sim.mjs` の参考の表の2行。どれも足しただけ（読み方は 10節の段落）。**回80 の計画のコミットには入れず、T-151 のコミット（回85）に入れる**。D-041（育成スピン）・D-043（ギャラ）の約束は、それぞれの実装の前の pm の回（回90・回85）で書く）
+
 更新：2026-12-14（回78。T-116（M1 の検証）の qa が見つけた軽い食い違い3つを直した。PM。(1) 8節 `Dopa.save.parse` の行に「差し替えの回で見本の形から変える」の印と、いまの実装（見本の `{ records, broken }`）の注を足した。(2) 3.2節の state の内部の表に、足りなかった `v`・`game`・`relations`・`nextSingerId`・`budgetPenalty`・`done`・`event`・`meeting`・`money`・`feed` を `src/engine/uta.js`・`money.js`・`singers.js`・`calendar.js` を読んで足し、M3 の `toRun`・`resume` が読む形として使うことを書いた。(3) 4.4節の最後の行「（詰めたときは 0）」に、代役のギャラが 0 という意味で、詰めたときの `eventClosed.delta` は戻った出演料の＋になる読み方を足した（`trouble.js` の `resolve` で確かめた）。どれも足しただけで、消した約束・意味を変えた約束はない）
 
 更新：2026-12-14（回68。T-121（調整2。4432881）のあと。PM。3.1節の「値は config を見る」の段落に T-121 で動かした値のキーを足した（足しただけ。キーと形は変わっていない。意味を変えた約束はない）。T-121 の読み方は `docs/decisions.md` の D-037）
@@ -262,7 +264,7 @@ Dopa.engine.actions(state) -> [action] // いま出せる操作（UI はこれ�
 | `cut` の中身（T-106。宿題 H-011 の (1)） | `{ kinds, reuseSet: { gain, ratingLoss }, singerOptions, loss: { host, stage: { all, genres, ootori }, guest, reuseSet, singer }, texts }` | ケチ進行。`reuseSet.gain` は浮くお金、`ratingLoss` は使い回しで下がる視聴率。`singerOptions` は「歌手を安い歌手に替える」を出す人数（ギャラの高い順）。`loss` は失うものの大きさ（点）の重み（5節の T-119 の段落）。`texts` は view の `cut.options[].label`・`loss` と `cut.done` の文 |
 | `trouble` の T-107 の値（宿題 H-012 の (2)、H-009 の (2)） | `lightBuzzDelta`、`light: { prob }`、`heavy: { base, stability: { mid, per }, buzz: { mid, per }, min, max, dayCap, maxPerYear }`、`substitute: { candidates, fee }`、`refundDropped`、`texts: { tabloid, tabloidBuzz, agency, shrink, substitute }` | 軽いトラブルの1日の確率と、週刊誌の報道で話題性が上がる幅（両端を含む）。重いトラブルの1人の1日の起きやすさ risk ＝ `base` ＋（`stability.mid` − 安定度）× `stability.per` ＋（話題性 − `buzz.mid`）× `buzz.per` を [`min`, `max`] に収める。その日の確率は出場者の risk の合計を `dayCap` で頭打ち。1年に `maxPerYear` 回まで。代役は `candidates` 人まで、ギャラは提示 `fee`（`offer.fees` のキー）の額。`refundDropped`：降板した歌手の出演料が戻るか（D-023・D-027 で true） |
 | `show`（T-108・T-117。宿題 H-013 の (2)） | `{ start, end, curveStep, clamp, generationWeights, base: { start, rise }, singer: { reachBase, popularityMid, popularityPer, buzzMid, buzzPer, lateGain }, grade: { skillMid, skillPer, tilt, value, points, flat, reach, decay }, highlight: { grades, minutes, rate }, fatigue: { strongAt, grace, per, cap }, shortfall, close: { range, per }, rivals: [{ key, name, points: [{ at, value }] }], rivalYear, outlook: { high, even }, texts: { extras: { host, stage, guest, reuseSet } } }` | 本番と視聴率（式は `src/engine/config.js` の `show` の注。ここは名前の約束）。`start`・`end` は放送の時間（0時からの分）、`curveStep` は点の間隔（分）、`clamp` は自局の数字を収める幅。`grade.points` は審査の得点（Q4 の案 A：出来から決める）、`grade.value` は出来が視聴率に足す分。`close` は接戦ボーナス、`highlight` は目玉、`fatigue` は同じ世代に強い歌手が続くと離れる分。`rivals` は他局の時刻ごとの数字（あいだは直線）。`outlook` は曲順の見込みの境目（期待値の平均 − 目標）。`texts.extras` は view の `show.extras` の文 |
-| `producer` の T-109 の値（宿題 H-014 の (1)） | `targetFollow`・`targetRiseMax`・`targetMissRise`・`rankBorders: { S, A, B, C }`・`missRankCap`・`legendGrade`（と T-004 からの `missLimit`・`targetStart`・`targetStep`・`retireMinYears`・`retireNeedsBest`） | 次の年の目標：届いた年は 今年の目標 ＋ （`targetStep` ＋（平均視聴率 − 目標）× `targetFollow` を `targetStep` 以上 `targetRiseMax` 以下に収めたもの）、届かなかった年は ＋ `targetMissRise`（`rating.decimals` で丸める）。`rankBorders` は最終評価の境目（他局トップとの差。S から見て差がその値以上の最初のもの、どれにも届かなければ D。決め方は下の注）。`missRankCap`：目標に届かなければこの評価より上にしない。`legendGrade`：終わりの結果カードの「伝説の名演の数」に数える出来。**`retireNeedsBest`**：true なら、勇退にはその年の平均視聴率が**前の年までの在任中の最高以上**であることが要る（同じでもよい） |
+| `producer` の T-109 の値（宿題 H-014 の (1)） | `targetFollow`・`targetRiseMax`・`targetMissRise`・`rankBorders: { S, A, B, C }`・`missRankCap`・`legendGrade`（と T-004 からの `missLimit`・`targetStart`・`targetStep`・`retireMinYears`・`retireNeedsBest`） | 次の年の目標：届いた年は 今年の目標 ＋ （`targetStep` ＋（平均視聴率 − 目標）× `targetFollow` を `targetStep` 以上 `targetRiseMax` 以下に収めたもの）、届かなかった年は ＋ `targetMissRise`（`rating.decimals` で丸める）。`rankBorders` は最終評価の境目（他局トップとの差。S から見て差がその値以上の最初のもの、どれにも届かなければ D。決め方は下の注）。`missRankCap`：目標に届かなければこの評価より上にしない。`legendGrade`：終わりの結果カードの「伝説の名演の数」に数える出来。**`retireNeedsBest`**：true なら、勇退にはその年の平均視聴率が**前の年までの在任中の最高以上**であることが要る（同じでもよい）。**`retireNeedsMet`**（D-042。T-151 から。2026-12-14 回80 に PM が足した）：true なら、勇退にはその年に目標に届いた（`met`）ことが要る。D-042 の値は `retireMinYears` 4・`retireNeedsBest` false・`retireNeedsMet` true（企画書6節「在任4年以上で、その年に目標に届いていれば勇退を選べる（在任中の最高視聴率でなくてよい）」） |
 | `growth`（T-110。宿題 H-015 の (1)） | `{ roster: { min, max }, drift: { popularity, skill, buzz: { rate, shift, noise }, stability: { rate }, veteranNoise }, farewell: { hint: { rookie, regular, veteran }, perAppearance, lowPopularity: { below, add }, max, maxPerYear, followThrough }, debut: { count, genreBase, deficit }, relations: { fade } }` | 年をまたぐ育ち（式は config の `growth` の注）。`roster` は顔ぶれの人数の幅、`drift` は数値の目安への戻りとぶれ、`farewell` は引退のほのめかしの確率と1年の人数の上限と本当に引退する確率、`debut` はデビューの人数の幅とジャンルの重み、`relations.fade` は残った相性が1つずつ消える確率 |
 | `sim` の T-112 の値（宿題 H-017 の (2)） | `yearStepCap`・`surviveYears`・`reserve`・`refuseLimit`・`balanced: { theme, sponsors, offerWeights: { popularity, skill, buzz }, teamStrength: { popularity, skill }, orderKey: { popularity, skill } }` | `yearStepCap`：1年に apply する回数の上限（無限ループの歯止め。超えたら `ended: 'cap'`）。`surviveYears`：I4 の「5年」（在任年数がこれ以上のプレイを数える）。`reserve`・`refuseLimit`・`balanced` は 9.5節の2つの AI の決め方の値（9.5節の T-119 の段落） |
 
@@ -529,6 +531,7 @@ phase の名前と画面の id（`listScreens()`）は同じにする（タイ�
 - **最初の曲順の作り方（T-108。宿題 H-013 の (2)。上の暫定の中身）**：組ごとに人気の低い順（同じなら顔ぶれの並び）に並べ、残りの多い組から先に出す。残りが同じなら、直前に出た組でないほう（最初の1組だけは、次の歌手の人気が低い組。それも同じなら config の組の並び）。組の数がそろっていれば必ず交互、1組の差でも交互（多い組が最初と最後）、2組以上の差では多い組が先に続けて出る。本番に入るときに曲順が出場者と食い違っていれば作り直す
 - **`swap` は a < b の組だけ**を `actions()` に出す（`{ type: 'swap', a: 3, b: 1 }` は断られる）
 - **勇退の条件（T-109。宿題 H-014 の (1)）**：`canRetire` ＝ 更迭でない かつ 在任 `producer.retireMinYears` 年以上（今年が何年目か）かつ（`retireNeedsBest` が true なら）今年の平均視聴率が前の年までの在任中の最高以上（同じでもよい。1年目は前の年がないので満たす）
+    - **D-042 から（T-151。2026-12-14 回80 に PM が足した）**：上の式に「かつ（`producer.retireNeedsMet` が true なら）今年の平均視聴率が今年の目標以上（`yearJudged.met`）」を足す。D-042 の値（`retireMinYears` 4・`retireNeedsBest` false・`retireNeedsMet` true）では、**在任4年以上で、その年に目標に届いた年**に勇退を選べる（届いた年は更迭にならないので、「更迭でない」はこれに含まれる）。`retireNeedsMet` を false・`retireNeedsBest` を true・`retireMinYears` を 5 にすると T-109 の条件に戻る。`result` の `actions()` の並び（`[nextYear, retire]`）、`retire` → `gameOver` の流れ、`yearJudged`・`result` の形は変えない（`canRetire` の値だけが変わる）。乱数を引かない
 
 ## 6. イベント（events）
 
@@ -780,7 +783,8 @@ Dopa.sim.playRun({ seed, mode, policy }) -> RunSummary
 //   RunSummary = { seed, mode, policy, years, ended: 'fired' | 'retired' | 'cap', yearRows: [yearRow] }
 //   yearRow = { year, dropout, decidedAtLast, avgRating, target, met, rivalTop, rivalDiff, rank, seconds,
 //               cut, cutCount, borrowed, budgetTotal, leftAtStage, leftAtEnd,
-//               offers, declines, boom, scandal, guestOffered, guestInvited, heavyTroubles }
+//               offers, declines, boom, scandal, guestOffered, guestInvited, heavyTroubles,
+//               canRetire }   // canRetire は T-151 から（D-042）：その年の result の canRetire（2つの AI は勇退しないので、選べた年も nextYear で続ける）
 //   dropout：その年に出場者の誰かが降板した（重いトラブルが1回以上。企画書 I1）
 //   seconds：その年を、考える時間なしで遊んだときの自動の進行と演出の秒数の合計（企画書 I5。下の「秒数の数え方」）
 //   cut：その年にケチ進行が起きた。leftAtStage：演出の発注を開いたときの残り（予算が潤沢かの物差し。Q6）
@@ -791,12 +795,18 @@ Dopa.sim.stats(rows) -> { n, dropoutYearRate, decidedAtLastRate, avgRatingMean, 
                           cutYearRate, richYearRate, borrowYearRate, metRate, rivalWinRate, rankDist,
                           boomYearRate, scandalYearRate, guestYearRate, declineRate,
                           // 参考（T-117。D-026。他局の年ごとのばらつき）
-                          rivalTopMean, rivalTopSd, rivalTopMin, rivalTopMax }
+                          rivalTopMean, rivalTopSd, rivalTopMin, rivalTopMax,
+                          // 参考（T-151。D-042。勇退の条件を緩めたことの確かめ）
+                          retireYearRate, retireRunRate }
 //   rivalTopMean・rivalTopSd・rivalTopMin・rivalTopMax：渡した rows のすべての年（すべての RunSummary の yearRow）の
 //   yearRow.rivalTop（その年の他局トップの平均＝rivalAvg のいちばん高いもの）の、平均・母標準偏差・最小・最大。年が1つもなければ どれも 0。
 //   年 Y の他局はシードと年だけで決まるので、rivalTopSd は「年ごと（とシードごと）の他局の強さのばらつき」
 //   dropoutYearRate → I1、decidedAtLastRate → I2、avgRatingMean（policy 2つの差）→ I3、survive5Rate → I4、yearSecondsMax → I5
 //   T-117 から（D-025）：cutYearRate → I6、richYearRate → I7（どちらも balanced の行。不変条件になる）。borrowYearRate は参考のまま（目安 5% 以下）
+//   T-151 から（D-042）：retireYearRate は yearRow.canRetire が true の年 ÷ すべての年。retireRunRate は canRetire が true の年が
+//   1回でもあったプレイ ÷ プレイの数。2つの AI は勇退しない（下の「2つの AI の決め方」の結果の行）ので、retireRunRate は
+//   「最初に選べた年に勇退する人なら、勇退で終わる割合」と読む（選べた年までの進み方は、勇退しても続けても同じ）。どちらも不変条件にしない。
+//   目安は PO が決めて企画書12節に足す（docs/backlog.md の T-151 の完了条件7）
 ```
 
 どの policy の行で測るか（暫定。M1 で変えるときは dev-engine が報告に書き、PM がここを直す）：
@@ -900,6 +910,7 @@ Dopa.sim.stats(rows) -> { n, dropoutYearRate, decidedAtLastRate, avgRatingMean, 
     - 出す順：見出しの行（policy ごとの人数と秒数）→ 人数が 4000人 未満なら「率は当てにならない」の注意の行 → 不変条件の表（I1〜I7）→ policy ごとの表（上の列）→ 参考の表（`balanced`・`popular` の2列。前借りした年・目標に届いた年・他局トップに勝った年・他局の4つ・最終評価 S/A/B/C/D・スポンサーの好調・不祥事・急な話が来た年・呼んだ年・1年あたりの降板の回数・打診が断られた割合・演出の前の残りの平均・在任年数の平均・1年目の平均視聴率・1年の秒数の平均）→ `未測定の理由:`・`不合格の理由:` の行（あれば）→ `結果:` の行
     - 不変条件の目標の数は `tools/sim.mjs` の `GOALS` に置き、`tests/engine/sim-goals.test.mjs` が企画書12節の表の数と照らす（上の「測り方の決まり」の宿題 H-003 の (3) のやり方）
 - **T-120 から（D-033。2026-12-13 に PM が足した）**：参考の表のスポンサーの不祥事の行の見出しを「スポンサーの不祥事が起きた年（目安 2〜3割）」にする（`scandalYearRate`。前借りの行と同じ形の参考の目安。不変条件にしない。最後の行の数に入れない）。目安で見るのは `balanced` の列
+- **T-151 から（D-042。2026-12-14 回80 に PM が足した）**：参考の表に2行を足す：「勇退を選べる年」（`retireYearRate`）、「勇退を選べる年があったプレイ（最初に選べた年に勇退すれば勇退で終わる）」（`retireRunRate`）。参考なので最後の行の数に入れない。PO が目安を決めたら、`retireRunRate` の見出しに「（目安 …）」を足す（前借り・不祥事の行と同じ形）。目安で見るのは `balanced` の列
 
 ## 10. 変えるとき
 
@@ -910,6 +921,8 @@ Dopa.sim.stats(rows) -> { n, dropoutYearRate, decidedAtLastRate, avgRatingMean, 
 2026-12-13 の5節のおまかせ（`autoOffer`）の選び方の変更（「届く世代は見ない」→「届いていない世代があれば少なくとも1組」）は、**約束の意味を変える**。理由：ユーザーの決定 D-034（企画書5節＝0502df9）。T-105 で実装した中身は「暫定」で、この文書自身が「直すかは PO がユーザーに確かめる」と書いていた（宿題 H-018 の (2)）。画面はまだおまかせを使っていない（M2 から）ので、画面の側に直すものはない。PO の依頼で PM が書いた。シニアPMへの相談を省くかは PO が決める（PM の推奨：D-022 と同じく省く）。`balanced` と同じにしない決まり（5節・9.5節）は残す。
 
 2026-12-13 回63 の5節の書き足し（T-120 の実装に合わせる）：ねらう世代の式（暫定の中身。dev-engine が変えてよいと書いていたところ）を「見込みでも届かない世代」に直した。あわせて、D-034 の「届いていない世代があれば少なくとも1組」を「**見込みで届かない世代があるときに1組**」と読む（PO の仮の判断 **D-036**）。いま届いていなくても見込みで届く年は世代の分を使わないので、約束の読みを狭める。シニアPMへの相談を省くかは PO が決める（PM の推奨：D-034 と同じく、ユーザーの決定の読み方なので省き、調整のあとの質問の束でユーザーに確かめる）。「`balanced` と同じにしない」は変えていない（世代を見るのは `generationPicks` 人だけ）。画面はまだおまかせを使っていない（M2 から）
+
+2026-12-14 回80 の5節・3.1節・9.5節の書き足し（D-042。T-151）：勇退の条件の式に、config で切りかえる条件（`retireNeedsMet`）を1つ足した。`retireNeedsMet` が false なら前の式と同じなので、PM は**足す**と読んで書いた（式の形とキーは残り、`retireMinYears`・`retireNeedsBest` の値は config＝dev-engine の持ち場）。ただし、遊ぶ人から見た勇退の条件（D-008 の中身）は D-042 で変わる。ユーザーが直接決めたこと（U-13 の (b)）なので、意味の変更と読む場合も、シニアPMへの相談を省くかは PO が決める（PM の推奨：D-022・D-034 と同じく省く。`docs/backlog.md` の回80 の PO の判断 (3)）
 
 ## 付録：見本のゲームの約束（いまの `src/` が従うもの。M2 の最初の差し替えの回で消す）
 
