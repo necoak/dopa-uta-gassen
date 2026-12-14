@@ -2,6 +2,8 @@
 
 持ち主：PM（変えるときは PM の承認が要る。`CLAUDE.md`）。
 
+更新：2026-12-14（回121。**T-204 の約束と T-203 の残り**。PM。足しただけ（消した約束・意味を変えた約束はない）。(1) **T-204**（実装は回122 の dev-engine。まだ実装はない）：`docs/backlog.md` の「T-204 の完了条件」の約束の案 (v1)〜(v7) を、7節の「view の書き足し（T-204）」（`singer.dropped`、`train.rows`、`offer.rows[].refusal.<fee>.leftAfter`・`over`、`news.leftAfter`・`toCut`、`trouble.candidates[].leftAfter`・`trouble.countAfterShrink`、`cut.options[].leftAfter`）、3節の `create` の options の `longNames`、2節の「T-204 の部品（案）」、9節の「URL の引数」の `?name=long` の行に書いた。名前は暫定で、dev-engine が変えたら報告に書き、PM が直す。(2) **T-203 の残り**（回117 の dev-ui の報告と回119 の qa の「api.md に足してほしいもの」。`src/ui/app.js`・`screen-year.js`・`screen-title.js` を読んで合わせた）：9節に「画面の作りの形（T-203 から）」、9節の見本の表の `year` の行と、その下の「T-203 で決まった見本」、4.1節の `year` の行に早送りの倍率（画面側の定数 `FAST_FORWARD`。D-048 (8)）。コミットしない（T-204 の分も T-203 の分も、回124 の T-204 のコミットに入れる））
+
 更新：2026-12-14（回114。**T-201（差し替えの回）の分**。PM。回112 の dev-engine の報告の「api.md に足してほしいもの」と回113 の qa の判断から、D-009 と M2 の材料で決まっていた片付けを書いた。(1) 2節：名前空間の表から `Dopa.slot` を消し、`Dopa.util` の中身からランクを外し、`Dopa.engine` は `uta.js` に置いたドパ歌のエンジンにした。「M1 のあいだだけ使う仮の名前空間」（`Dopa.uta`）の表と注、`many`・`stats` の「policy なしは見本の形」の注、「見本のファイルは足すだけ」の注を消した。`order.json` の T-201 からの並びと `Dopa.util` の中身を書いた。(2) 3節：「M1 では `Dopa.uta` と読む」を消し、`create` の options の `mode` を `config.modes` が通常だけになった形に直した。(3) 3.1節：`version`（'0.2'）と `storage`（`key` だけ）と `modes` を書いた。3.2節の `game` の行に、T-201 のあとも `'uta'` のままを書いた。(4) 7節：view の `version` は '0.2'。(5) 8節：「いまの実装」の段落と「M1 では toBest・mergeBest だけ」を、format 2 の `serialize`・`parse` の決まりに書き換えた（JS の null・undefined は保存なしで broken false、空文字と文字列 'null' は broken。回113 の qa の判断）。(6) 9.5節：`stats([])` はドパ歌の形で率は 0、見本の `playOne` はない。`yearSeconds` は `Dopa.engine` に移った。(7) 付録「見本のゲームの約束」を消した（中身は git の履歴。f701470 より前）。どれも D-009 で決まっていた入れ替えと、見本の約束の削除で、**ドパ歌の約束の意味は変えていない**（10節の段落）。コミットしない（回115 の PO が T-201 の退避のコミットに入れる））
 
 更新：2026-12-14（回108。T-155（M1.5 の検証）の qa の食い違いの一覧の 1 を直した。PM。2節の `Dopa.train.season(seasonKey)` の戻りを `| undefined` から、実装（`src/engine/train.js` が `Dopa.util.find` で引き、ない季節のキーなら `null`）どおり `| null` にした。書き違いの直しで、ルールと実装は変わらない。ほかの約束に食い違いはない（qa の一覧）。コミットは PO）
@@ -204,6 +206,28 @@ Dopa.result.genRating(state, g) -> 数    // 世代 g の平均視聴率 ＝ sta
 - `Dopa.trouble.dropFromOrder(state, fromId, toId)`：`state.order` が配列のときだけ働く。`toId` が null なら `fromId` の枠を消し、そうでなければ同じ位置を `toId` に替える（要素は歌手の id の文字列。`singerId` を持つオブジェクトも扱える）。降板の手当て（`resolve`）と、ケチ進行の「歌手を安い歌手に替える」（`Dopa.money.applyCut`）が呼ぶ
 - 枠が消えたときの時刻は、残りの数で割り直す（`times`）。トリ・大トリはいつも最後の2組。出場者は最少で `cast.perTeam` × 2 − `trouble.heavy.maxPerYear` 組
 
+**T-204 の部品（案。2026-12-14 回121 に PM が書いた。実装は回122 の dev-engine）**
+
+7節の「view の書き足し（T-204）」と 3節の `longNames` のための、エンジンの中の部品。UI は呼ばない（画面は view を読む）。**名前・引数・どのファイルに置くかは dev-engine が決めてよい**（上の注。決めたら報告に書き、PM がここを直す）。ここに書くのは、テストと qa が頼る決まり。
+
+```js
+// 育成スピンの見込み（(v2)。train.js に置く案）。乱数を引かず、state を書き換えない
+Dopa.train.rankUpChance(singer) -> 数（0〜1）
+//   その歌手で1回回したときに、人気か話題性のランクが1つ以上上がる確率。
+//   Dopa.train.spin が引きうるすべての場合（役 × 人気の幅の整数 × 話題性の幅の整数。幅の整数はどれも同じ確からしさ＝drawIn）を数え上げたものと同じ数
+//   （ためしに回して数えない）。役 o の確率を q(o)、その役で数値 f のランクが上がる確率を u(o, f) とすると
+//   p ＝ Σ_o q(o) × (1 − (1 − u(o, 'popularity')) × (1 − u(o, 'buzz')))（人気と話題性の幅は別々に引くので）。
+//   u(o, f)：幅の整数 add ごとに after ＝ max(before, clamp(before + add, statRange[f])) を作り、
+//   Dopa.singers.rankOf(after) が rankOf(before) より上（config.singer.ranks の並びで前）になる add の割合
+Dopa.train.capped(singer) -> [field]
+//   Dopa.train.FIELDS（人気 → 話題性の並び）のうち、数値が statRange の上（statRange[field][1]）に届いているもの
+
+// longNames（(v7)。singers.js に置く案）。名前の流れ（本流と別）だけを使う
+//   createRoster が longNames を受け取り、ふつうの名前を引いたあとで、3節「longNames の決まり」のとおりに長い名前に置きかえる、などの形（形は dev-engine が決める）
+```
+
+- (v3)〜(v6) の `leftAfter` は、`Dopa.money.left(state.money)` にその操作で動く額を足したもの（7節）。部品を足すかは dev-engine が決める。どれも `Dopa.money.round` で丸める（`config.money.decimals`）
+
 ## 3. エンジンの入口
 
 ```js
@@ -226,6 +250,15 @@ Dopa.engine.actions(state) -> [action] // いま出せる操作（UI はこれ�
 | --- | --- |
 | `seed` | 整数か文字列。UI は起動時に作る（`?seed=` があればそれ） |
 | `mode` | `'normal'`（MVP は通常だけ＝D-011。`config.modes` は T-201 から `[{ key: 'normal', label: '通常' }]` だけで、見本のモードは消した。いまのエンジンは `state.mode` をいつも `'normal'` にする＝`uta.js` の `modeOf`。接待・超接待は MVP の後に `'easy'`・`'veryEasy'` を足す） |
+| `longNames` | 真偽（省けば false）。**T-204 から**（D-048 (6)。2026-12-14 回121 に PM が足した。暫定）。true のとき、顔ぶれの歌手の名前を、`config.names` の部品で作れる名前のうち**文字数の長いもの**にする（見本と確認用。9節「URL の引数」の `?name=long`）。決まりは下の「`longNames` の決まり」 |
+
+**`longNames` の決まり（T-204。D-048 (6)。暫定。2026-12-14 回121 に PM が書いた）**
+
+- **本流の乱数を変えない**：名前は本流（`state.rng`）と別の乱数の流れで引く（2節の `Dopa.rng.SEED_SPACE`。`createRoster` が本流から `int(SEED_SPACE)` を1つ引いて名前の流れの種にする）。`longNames` のときも、本流からこの種を**同じように1つ引く**（引かないと本流の続きがずれる）。なので、同じシードなら `longNames` のあり・なしで、名前（`singers[].name`）のほかの state（数値・ジャンル・格・相性・ギャラの相場・個人差・`rng`・顔ぶれの並び）は同じ
+- **名前の決まり**：`config.names` の部品（ソロの姓・名、グループの `patterns`・`head`・`tail`）だけで作る（架空の部品だけ。CLAUDE.md「コードの決まり」）。顔ぶれの中で重ならない（ふつうの名前と同じ）。**どの歌手の名前も、同じシードの `longNames` なしのその歌手の名前より短くない**（文字数で比べる）。ジャンルに合った書き方（ソロかグループか）にそろえなくてよい
+    - 注（回121 に PM が node で数えた。`docs/backlog.md` の T-204 の完了条件4の (v7)）：いまの `config.names` で作れる名前は、12文字が18個、11文字が33個。顔ぶれは24人なので、「長い順に、顔ぶれの並びの順に配る」だけだと、ふつうの名前が12文字の歌手に11文字が当たることがあり（シード 1〜2000 で 61人）、上の「短くない」を満たさない。ふつうの名前の長い歌手から順に長い名前を配る、などの形にする（どう配るかは dev-engine が決める）
+- **効くところ**：`create` が作る1年目の顔ぶれだけ（暫定）。年をまたいでデビューする歌手（4節 `nextYear` の (5)）の名前は、ふつうの引き方のまま。`longNames` の印は state に持たない（だから `create` の戻りの state のキーは、`longNames` のあり・なしで同じ）。デビューする歌手にも効かせる形に変えるときは、dev-engine が報告に書く
+- 見本（9節）と e2e の基準画像には使わない。画面の折れの確かめ（`node tools/shot.mjs --name long`）にだけ使う
 
 歌手の顔ぶれ（名前・経歴・数値・相性）は、`create` がシードから作る（企画書3節）。
 
@@ -443,7 +476,7 @@ T-152 で決まった中身（回85 では「暫定。dev-engine が決めてよ
 
 | 画面 | 止まる理由（V2） | 最少のタップ |
 | --- | --- | --- |
-| `year` | 止まらない（自動で進む。止める・早送りは UI だけの操作で、エンジンには届かない） | 0 |
+| `year` | 止まらない（自動で進む。止める・早送りは UI だけの操作で、エンジンには届かない）。T-203 から：1歩の待ちは `config.timing[view.period.key]` 秒で、早送りのときはこれを早送りの倍率で割る。**早送りの倍率 ×3 は画面側の定数 `FAST_FORWARD`**（`src/ui/screen-year.js` の先頭。config ではない。M4 で config に移すかを決める＝D-048 (8)。2026-12-14 回121 に PM が足した） | 0 |
 | `budget` | スロット（1期＝1タップ）と大事な知らせ（今年の予算） | 2（`spinBudget` → `proceed`） |
 | `plan` | 選択が要る | 3（`pickTheme` → `pickHost` → `proceed`） |
 | `train` | スロット（1期＝1タップ）と選択（誰を育てるか）。春・夏・秋の3回（T-153 から。D-041） | 2（`spinTrain` → `proceed`）× 3 |
@@ -766,6 +799,7 @@ T-152 で決まった中身（回85 では「暫定。dev-engine が決めてよ
               sponsorChecks: [{ sponsorId, name, met }], nextBudgetPenalty } | null,  // phase result
   ending:   { reason, reasonLabel, years, bestRating, rivalWins, legendCount, cutCount,
               teamRecord: { shu, gin, draw } } | null                               // phase ending
+  // T-204 から足す項目（singer.dropped、train.rows、offer の leftAfter・over、news・trouble・cut の leftAfter など）は、下の「view の書き足し（T-204）」
 }
 
 singer = {
@@ -810,6 +844,36 @@ singer = {
 - **`result` の細部（T-109）**：`spending` は使ったお金の行（`budget.lines` の使ったお金の行と同じく**負の数**）。`leftAtEnd` は結果のときの残り（`budget.left`）。`cuts` は今年のケチ進行でやったことの文の全部（やった順）。`verdictNote` は `config.verdictNotes` にある判定（`warned` の「あと1年」）だけ文で、ほかは **null**。`missStreak` は今年の結果を入れたあとの続けて下回った年数で、**更迭の年は 2**（今年の未達を含む）。`nextTarget` は次の年の目標（3.1節の `producer` の式）。`nextBudgetPenalty` は翌年の予算会議で引く額（条件を落としたスポンサーの 協賛 × `sponsor.missPenaltyRate` の合計 ＋ 今年の前借り `borrow`）
 - **`ending` の数（T-109。年ごとの記録 `history` から）**：`years` は在任年数（終わった年が何年目か）、`bestRating` は年ごとの平均視聴率のいちばん高いもの、`rivalWins` は他局トップとの差（`rivalDiff`）が 0 より大きかった年の数、`legendCount` は本番の出来が `producer.legendGrade`（伝説の名演）だった組の数の合計、`cutCount` は**ケチ進行の画面に入った回数**の合計（削った回数ではない）、`teamRecord` は年ごとの勝った組の数（`shu`・`gin`・引き分け `draw`）
 - **`singer.farewellHint`（T-110）**：今年、引退のほのめかしが立っている（次の `nextYear` で引退する。`growth.farewell.followThrough` が 1 なら必ず）。**`singer.appearances`** は本番の前までの出場回数で、`nextYear` のときに今年の本番で歌った歌手だけ ＋1（降板した歌手は足さない）
+
+**view の書き足し（T-204。D-048 (5)。2026-12-14 回121 に PM が `docs/backlog.md` の「T-204 の完了条件」の約束の案から書いた。実装は回122 の dev-engine。名前は暫定で、dev-engine が変えたら報告に書き、PM が直す）**
+
+画面に出す数を UI が足し算・引き算・判定で作らないための項目（上の「画面に出す数は、すべて view に入れる」）。**どれも足すだけ**で、いまある view・actions・イベントの値の意味と形は変えない。**どれも乱数を引かず、state を書き換えない**（3節。`view` と `actions` を何度呼んでも、あとの結果は変わらない）。値はそのときの state から決まる。お金の数は `Dopa.money.round` で丸める（`config.money.decimals`）。
+
+```js
+singer = { …（上のまま）,
+  dropped                                       // (v1) 今年、出場が決まったあとに降板した歌手なら true（そのとき cast は false）。ほかは false
+}
+train:   { …（上のまま）,
+  rows: [{ singerId, rankUp: { p, pLabel } | null, capped: [field] }]   // (v2) 並びは view の singers と同じ（顔ぶれの全員）
+}
+offer:   { …, rows: [{ singerId, state, refusal: { low, standard, high } }] }
+  // refusal.<fee> = { amount, p, pLabel, reasons, …（上のまま）, leftAfter, over }          // (v3)
+news:    { …（上のまま）, leftAfter, toCut }                                               // (v4)
+trouble: { …, candidates: [{ singerId, fee, leftAfter }], countAfterShrink }               // (v5)
+cut:     { …, options: [{ id, kind, label, gain, loss, leftAfter }] }                      // (v6)
+```
+
+- **(v1) `singer.dropped`**：その歌手が今年の降板（3.2節 `state.dropouts`。降板の手当て `shrink`・`substitute` を決めたもの）に入っていれば true。降板した歌手と、打診していない・断った歌手（どれも `cast` が false）を見分けるため（`train` の秋の一覧、`offer` の一覧。D-045）。phase `trouble` のあいだ（手当てを決める前）は、降板する歌手もまだ `cast` が true・`dropped` が false。年をまたいで `state.dropouts` が空になると false に戻る。どの phase でも入る
+- **(v2) `train.rows`**（phase `train` のときだけ。`train` が null なら、もちろんない）：
+    - `rankUp.p`：その歌手で1回回したときに、人気か話題性のランクが1つ以上上がる確率（2節の `Dopa.train.rankUpChance` の式。`config.train.outcomes` の `prob` と幅、`config.singer.ranks` の境目、`statRange` の上限から）。`pLabel` は `train.odds[].pLabel` と同じ形（`config.train.texts.pLabel`＝「{pct}%」。`{pct}` は p × 100 を四捨五入した整数）
+    - `rankUp` は、`config.singer.showRanks` が false なら null（ランクを見せないので）
+    - `capped`：上限（`statRange[field][1]`）に届いている数値の名前（`popularity`・`buzz`。人気 → 話題性の並び）。届いていなければ空の配列。`showRanks` によらない
+    - 回したあと（`spun` が true）も出す（そのときの数値から。回したあとの数値で数える）
+- **(v3) `offer.rows[].refusal.<fee>.leftAfter`・`over`**：`leftAfter` ＝ いまの残り（`budget.left`）− その提示の額（`amount`）。その提示で**承諾したとき**の残り（お金が動くのは承諾したときだけ。保留・お断りでは引かれない＝4.4節）。`over` は `leftAfter` < 0 のとき true。3つの提示ごと、全員の行に入る（出場が決まった・断った歌手の行にも、同じ式で入る。画面が使うのは頼める歌手の行）。見本 `offer:over`
+- **(v4) `news.leftAfter`・`toCut`**：`leftAfter` ＝ この画面で `proceed` したあとの残り ＝ いまの残り ＋ `news.delta`（好調は＋、不祥事は撤退の額の−）＋（不祥事で代わりが見つかっていれば `replacement.add`）。代わり探しの前・見つからなかったときは撤退の額だけを引いた数。`toCut` は `leftAfter` < 0 のとき true（`proceed` で `cut` に入る＝4.4節）。見本 `news:scandal` の「残りが0を割りそうな注意」
+- **(v5) `trouble.candidates[].leftAfter`・`trouble.countAfterShrink`**：`leftAfter` ＝ その候補で `substitute` したあとの残り ＝ いまの残り ＋（`config.trouble.refundDropped` が true なら降板した歌手の出演料＝`state.cast` のその歌手の `fee`）− その候補の `fee`（4.4節「降板の手当ての `eventClosed.delta`」と同じ数を足したもの）。`countAfterShrink` ＝ `shrink`（詰める）したあとの出場者の数 ＝ いまの出場者（`state.cast`。降板する歌手もまだ入っている）の数 − 1。見本 `trouble:nosub`
+- **(v6) `cut.options[].leftAfter`**：その削り方をしたあとの残り ＝ `cut.left` ＋ その削り方の `gain`（戻るお金。`borrow` なら残りはちょうど 0）。失うものの点（`lossScore`）は足さない（いまの `loss` のまま）
+- 確かめ方（`docs/backlog.md` の T-204 の完了条件4）：(v3)〜(v6) は、実際にその操作をしたあとの `budget.left`・出場者の数・phase と同じになること
 
 ## 8. 保存
 
@@ -863,6 +927,35 @@ Dopa.save.parse(string) -> { best, run, broken }      // T-201 から。壊れ�
 | `#app[data-screen="名前"]` | いま出ている画面 |
 | `#app[data-screen-unknown="値"]` | 知らない `?screen=` が来たとき |
 
+### 画面の作りの形（T-203 から。2026-12-14 回121 に PM が足した）
+
+回117 の dev-ui が T-203 で決め、回119 の qa が合格にした形（`src/ui/app.js` の先頭の注と実装から写した）。T-205〜T-210 の画面のタスクはこれに合わせる。**UI の中の約束**で、エンジンとの約束（3節〜8節）ではない。dev-ui が変えてよい（変えたら報告の「api.md に足してほしいもの」に書き、PM がここを直す）。tools/shot.mjs と e2e が読むのは、上の表の `listScreens`・`listPresets`・`registerSelfTest`・目印だけ。
+
+- **土台は `src/ui/app.js`**：起動、画面の切りかえ、見本の登録口、仮の進め方、数の見せ方を持つ。画面のタスクは、ふつうは `app.js` を変えない。変えるのは、作った画面の phase を `PROVISIONAL`（下）から外す1行だけ
+- **画面の登録**：`Dopa.ui.defineScreen(名前, { render, presets, open?, leave? })`。画面のファイル（下）を読み込むときに呼ぶ。同じ名前を2回登録すると例外
+    - 画面の名前は phase の名前と同じ（4節。`title` だけは phase がない）
+    - `render(root, ctx)`：`#app` の中を描く。`ctx` は `{ state, events }`（`state` はいまのエンジンの state、`events` は直前の `ui.act` のイベント）。画面は `Dopa.engine.view(state)` を読んで描く
+    - `presets: { 見本名: function (seed) { … } }`：見本の作り方。`Dopa.ui.app.state` を見本の state にして **true** を返す（作れなければ false。そのとき起動は `data-ready="error"`（「知らない見本」））。`seed` は `?seed=` か、なければ `Dopa.ui.DEFAULT_SEED`（1）。**見本は `presets` のキーで登録する**（`listPresets()` は、登録した画面の順に、その画面の `presets` のキーの順で `{ screen, preset }` を並べる。見本なし（`?screen=X` だけ）は `listPresets()` に入らない）
+    - `open(seed)`（任意）：見本なしの `?screen=X` で開いたときの state を作る。ないときは `Dopa.ui.newGame(seed)`（1年目の4月1日）。`title` は state を作らない
+    - `leave()`（任意）：画面を離れるときに呼ぶ（タイマーを止める）
+    - `listScreens()` は登録した順（＝`src/ui/order.json` に載せた画面のファイルの順）
+- **画面を動かす入口**（`Dopa.ui` の中。画面と見本が使う）：
+    - `ui.newGame(seed)`：`Dopa.engine.create({ seed })` で新しいゲームを作る（seed が null なら起動ごとの乱数のシード）。T-205 から `?name=long` のとき `longNames: true` も渡す（9節「URL の引数」）
+    - `ui.act(action)`：`actions()` が出したオブジェクトをそのまま `Dopa.engine.apply` に渡す（3節）。断られた操作（`rejected` のイベント）は例外にする。`finished` のイベントが来たら最高記録を保存する（`ui.store.saveBest`。保存を止めているときは書かない）
+    - `ui.route()`：phase に合う画面へ切りかえる。操作を出したあとは `ui.act(…)` → `ui.route()` の順に呼ぶ。phase が `PROVISIONAL` に入っていれば、仮の進め方（下）で画面のある phase に着くまで進める。`ending` で `finish` したあと（`actions()` が空）は、state を捨てて `title` に戻る
+    - `ui.drive(until)`：見本を作るための進め方。`until(view, state)` が true になるまで、phase が `year` なら `actions()[0]`（`advance`）、ほかの phase なら `Dopa.sim.decide(state, 'balanced')`（9.5節）を1つずつ出す。着いたら true、`actions()` が空になるか上限（`DRIVE_CAP` 20000歩。止まらない作りの見張りで、ゲームの数ではない）に届いたら false
+    - `ui.findSeed(from, count, until)`：シードを `from` から `count` 個、順に `ui.newGame` → `ui.drive(until)` で試し、着いた最初のシードを返す（なければ null）。見本が決まった操作で作れないとき（`year:july` など）に使う
+    - `ui.provisionalPhases()`：仮の進め方の phase の一覧（`PROVISIONAL` の写し）
+    - そのほか：`ui.el`（要素を作る）、`ui.show(名前)`（その画面を描き直す）、`ui.app`（`{ state, events, screen, seed }`）、`ui.params`（`{ screen, preset, seed, name, selftest }`）、`ui.still`（`?screen=`・`?preset=` で開いた＝自動の進みを止めて開く）、`ui.fmt`（下）
+- **仮の進め方（`PROVISIONAL`）**：まだ画面のない phase の一覧。`app.js` の1か所にまとめてある（T-203 のあとは `budget`・`plan`・`train`・`sponsor`・`news`・`offer`・`stage`・`guest`・`cut`・`announce`・`trouble`・`order`・`show`・`result`・`ending`）。遊んでいるときにこの phase になったら、`Dopa.sim.decide(state, 'balanced')` で画面のある phase に着くまで進める。T-205〜T-210 で本物の画面を作ったタスクが、その phase をここから外す（全部の phase を外すのは T-210 のあと）。外し忘れ・外しすぎを見る自動のテストはない（回119 の qa の気づき。外したら通しで確かめ、T-211 の通しプレイで拾う）
+- **ファイルの分け方**：
+    - 画面：`src/ui/screen-<名前>.js`（いくつかの画面を1ファイルにまとめてよい）
+    - 見た目：`src/styles/<名前>.css`。`src/styles/order.json` の `screens.css` の後ろに足す。画面に共通の部品は `screens.css`：`.screen`、`.screen.fit`（プレイ中の画面。高さを表示領域に合わせる）、`.scroll`（縦に長い一覧は、この箱の中だけを送る。flex: 1、min-height: 0）、`.actions`（横並びは `.actions.row`）、`button.primary`、`button.ghost`、`.chip`、`.chip.gold`、`.delta.up`、`.delta.down`、`.note`
+    - 自己テスト：`src/ui/selftest-<名前>.js`。`registerSelfTest(名前, fn, { screen })` で、その画面のときだけ動く項目として登録する。検査用の1枚（`dist/index.test.html`）にだけ入る。いちばん下の行のボタンを返す道具 `ui.bottomButtons(root)` は `selftest-title.js` にある（検査用の1枚にだけ入る）
+    - `src/ui/order.json` の並び：`testapi.js` → `storage.js` → `app.js` → `screen-*.js` → `selftest.js` → `selftest-*.js`（起動は DOMContentLoaded のあとなので、画面のファイルは `app.js` より後ろでよい）
+- **数の見せ方**：`ui.fmt.money`（「8.0億円」）・`ui.fmt.delta`（「+1.0億円」「−1.0億円」「±0.0億円」）・`ui.fmt.rating`（「27.6%」）。丸めの桁は `config.money.decimals`・`config.rating.decimals`（7節「丸めて見せる桁は config に置く」）
+- **年の進行の自動の進み**（`src/ui/screen-year.js`）：1歩の待ちは `config.timing[view.period.key]` 秒（早送りのときは `FAST_FORWARD`＝3 で割る。4.1節）。タイマーはいつも1つだけで、`leave()` でも止める。止める・早送りの状態（`ui.yearRun`）は画面を離れても残し、イベントの画面から `year` に戻ると同じ速さで続ける。「はじめる」で、進む・早送りなしに戻す。`?screen=`・`?preset=` で開いたときは止めて開く（見本は開くたびに同じ見た目。下の段落）
+
 ### ドパ歌の画面と見本（暫定。M2 の各タスクで PM が完了条件に写す）
 
 「（なし）」は、見本を付けない `?screen=X` で開いたときの状態（その画面のいちばんふつうの状態）。見本は、エンジンを決まったシードと決まった操作（9.5節の `Dopa.sim.decide` を使ってよい）で進めて作る。
@@ -870,7 +963,7 @@ Dopa.save.parse(string) -> { best, run, broken }      // T-201 から。壊れ�
 | 画面 | 見本 | 見ておくこと |
 | --- | --- | --- |
 | `title` | （なし）、`returning`、`resume` | 最高記録なし／最高記録あり／続きからあり（`resume` は D-004 であるもの。作るのは M3 で、M2 の `title` のタスクでは足さない） |
-| `year` | （なし）、`july`、`week`、`daily` | 1年目の4月1日（予算未定、履歴は1行）／7月20日ごろ（月ごと、履歴が流れて予算の増減がある）／12月上旬（週ごと、出場者が決まり勢いのある歌手が出る）／12月28日（日ごと、履歴がいちばん長い） |
+| `year` | （なし）、`july`、`week`、`daily` | 1年目の4月1日（予算未定、履歴は1行）／7月20日ごろ（月ごと、履歴が流れて予算の増減がある）／12月上旬（週ごと、出場者が決まり勢いのある歌手が出る）／12月28日（日ごと、履歴がいちばん長い）（T-203 で決まった日付とシードは、下の「T-203 で決まった見本」） |
 | `budget` | （なし）、`spun` | 回す前（去年の結果と当たりやすさ）／回したあと（大当たり） |
 | `plan` | （なし）、`picked` | 選ぶ前（決めて先へが押せない理由が出る）／テーマと司会を選んだ |
 | `train` | （なし）、`spun`、`autumn` | 春の育成スピンの回す前（顔ぶれの全員の一覧、役の確率の目安＝U9。主ボタンは「回す」）／大当たりでランクが上がった（変わった数値とランクの行がいちばん多い。決めて先へが押せる）／秋の育成スピンの回す前（出場が決まった歌手が一覧にいて、それと分かる）（T-153 から。D-041。2026-12-14 回90 に PM が足した。見本の案は `docs/backlog.md` の「M2 の計画の材料：育成スピンの画面」。どのタスクで作るかは M2 の計画で決める） |
@@ -886,6 +979,17 @@ Dopa.save.parse(string) -> { best, run, broken }      // T-201 から。壊れ�
 | `show` | （なし）、`mid`、`ootori`、`done` | 放送開始の前／6組目のあと（グラフの途中）／大トリの直前で接戦／全員のあと（結果へ進む） |
 | `result` | （なし）、`warned`、`fired`、`retire` | 続投／目標に届かず（あと1年）／更迭／勇退を選べる（記録の文字がいちばん多い） |
 | `ending` | （なし）、`retired` | 更迭で終わり／長く続けて勇退（記録の文字がいちばん多い） |
+
+**T-203 で決まった見本（2026-12-14 回121 に PM が足した。回117 の dev-ui の報告と `src/ui/screen-title.js`・`screen-year.js` から。シードは `?seed=` なしのとき＝`Dopa.ui.DEFAULT_SEED` の 1 から探す）**：
+
+| 見本 | 中身 |
+| --- | --- |
+| `title` | 最高記録なし |
+| `title:returning` | seed 1 を `ending` まで進めた state の `Dopa.save.toBest`（在任2年、最高視聴率 27.6%） |
+| `year` | seed 1 の1年目の4月1日。予算は未定。**履歴は0行**（`create` のすぐあとの `view.feed` は空。画面は「まだ履歴はありません」。上の表の「履歴は1行」は、実装と回119 の qa の合格のとおり0行と読む） |
+| `year:july` | **seed 80 の 7月21日**。条件は「1年目の `year` で 7月17日〜7月23日、予算の増減がある（`budget.lastDelta` が null でない）、次の予定が夏の育成スピン（`next.key` が `trainSummer`）」で、seed 1 から順に 200個まで試して最初に着いたもの。月ごとの1歩は月の終わりまで進む（4.2節）ので、**7月の途中の `year` は、その日に勝手に起きるもの（4.3節）が開いたシードでしか作れない**。だから seed 1 では作れず、seed 80 になった。エンジンの乱数の引く順が変わると、着くシードと日付が変わる（そのときは画面のタスクの報告に書く） |
+| `year:week` | seed 1 の 12月4日（週ごと） |
+| `year:daily` | seed 1 の 12月28日（日ごと） |
 
 プレイ中の画面（`title`・`result`・`ending` 以外）は、高さ560でも1画面に収める（`tests/e2e/support.mjs` の `SHORT_SCREENS` に足す。足すのはテストエージェント）。歌手の一覧のように縦に長くなる画面（`offer`、T-153 からは `train` も）の扱い（一覧の枠の中だけを縦に送るか）は、M2 のそのタスクで PM が完了条件に書く（暫定。`offer` と `train` は同じ決め方にそろえる）。`train` はプレイ中の画面なので、高さ560の決まりに入る。
 
@@ -911,7 +1015,7 @@ Dopa.save.parse(string) -> { best, run, broken }      // T-201 から。壊れ�
 | `?seed=N` | 乱数のシードを固定する（このとき保存しない） |
 | `?selftest` | 画面内の自己テストを走らせる |
 | `?sim` | 同じエンジンで数万人分を回し、結果を出す（ドパ歌では M5 で足すか決める） |
-| `?name=long` | 名前を、いちばん長い見本にする（ドパ歌では歌手の名前。名前の折れの確認） |
+| `?name=long` | 名前を、いちばん長い見本にする（ドパ歌では歌手の名前。名前の折れの確認）。**T-204 から**（D-048 (6)。2026-12-14 回121 に PM が足した）：エンジンの `create` の options `longNames: true`（3節「`longNames` の決まり」）。UI がつなぐのは T-205（`?name=long` のとき、UI がゲームを作る `create` に `longNames: true` を渡す。見本（`?preset=`）・`?screen=`・`?seed=` と一緒に使える）。`node tools/shot.mjs --name long` で撮って目で見る（画像は `-namelong-` の付いた名前で、ふつうの画像を上書きしない）。**e2e の基準画像には使わない**。`?name=` のほかの値は、ないときと同じ（ふつうの名前） |
 
 ## 9.5 バランス検証の入口
 
