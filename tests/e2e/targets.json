@@ -4,27 +4,23 @@
   "preset": null
  },
  {
-  "screen": "play",
+  "screen": "title",
+  "preset": "returning"
+ },
+ {
+  "screen": "year",
   "preset": null
  },
  {
-  "screen": "play",
-  "preset": "mid"
+  "screen": "year",
+  "preset": "july"
  },
  {
-  "screen": "play",
-  "preset": "last"
+  "screen": "year",
+  "preset": "week"
  },
  {
-  "screen": "result",
-  "preset": null
- },
- {
-  "screen": "result",
-  "preset": "clear"
- },
- {
-  "screen": "result",
-  "preset": "miss"
+  "screen": "year",
+  "preset": "daily"
  }
 ]
