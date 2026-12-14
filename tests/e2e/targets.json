@@ -22,5 +22,33 @@
  {
   "screen": "year",
   "preset": "daily"
+ },
+ {
+  "screen": "budget",
+  "preset": null
+ },
+ {
+  "screen": "budget",
+  "preset": "first"
+ },
+ {
+  "screen": "budget",
+  "preset": "spun"
+ },
+ {
+  "screen": "plan",
+  "preset": null
+ },
+ {
+  "screen": "plan",
+  "preset": "picked"
+ },
+ {
+  "screen": "sponsor",
+  "preset": null
+ },
+ {
+  "screen": "sponsor",
+  "preset": "two"
  }
 ]
