@@ -2,6 +2,8 @@
 
 持ち主：PM（変えるときは PM の承認が要る。`CLAUDE.md`）。
 
+更新：2026-12-14（回90。D-041（春・夏・秋の育成スピン。ユーザーの決定）の約束を **T-153 の分**として書いた。PM。`docs/backlog.md` の「T-153 の完了条件」の約束の案、D-041・D-044（PO の判断 (1)(3)(7)）、企画書2節・5節・11節・12節から。**実装はまだない**。決まっていない中身は「暫定」「dev-engine の案」と印を付けた（T-152 の回85 と同じ扱い。実装のあと、dev-engine の報告に合わせて回93 で直す）。書いたところ：3節の名前の表（予定のイベントを11個に。季節・育成スピンの役の行を足した）、3.1節（`train`・`timing.trainSpin`、`calendar.eventDates` は11個）、3.2節（`train`、`event` の予定のイベントのキー、`done`、`counts.spins.train`）、4節の phase の表に `train`、4.1節（`train` の行、最少のタップ 13 → 19）、4.2節（毎年かならず開く予定のイベントを11個に）、5節（`spinTrain`、`actions()` の表の `train` の行、「育成スピンの決まり」）、6節（`trainSpun`、`eventOpened`・`eventClosed` の key が `train`、並び）、7節（`train`、`next`）、9節の画面と見本の表に `train`、9.5節（`yearRow`・stats の参考、2つの AI の表の行、秒数の数え方、`tools/sim.mjs` の参考の行）。**約束の意味を変えた**ところ（4.1節の最少のタップ、4.2節の毎年開く予定のイベントの一覧、3節の予定のイベントの行、予定のイベントのキーと phase の名前が同じでなくなること）の理由と扱いは 10節の段落（D-044 の (3)：シニアPMへの相談は省く）。乱数：育成スピンは `nextYear` の (2) の順（between ×3 → next を捨てる。T-152）を変えない。**コミットしない。T-153 のコミット（回96）に入れる**）
+
 更新：2026-12-14（回87。T-152 の実装（dev-engine。8f2da3b）に合わせて、回85 で「案」「dev-engine が決めてよい」と書いたところを、決まった中身に直した。PM。`src/engine/singers.js`・`growth.js` を読んで突き合わせた。(1) 4節「`nextYear` のときに起きること」の (2) の乱数の順を「歌手ごとに between → between → between → next（使わずに捨てる）」に直した（T-151 と同じ数）。(2) 2節の部品を `feeAt(popularity, buzz, tier, jitter)`（乱数を引かない）・`drawFeeJitter(rng)`（float を1つ）・`feeOf(rng, …)`（前と同じ形。中身は drawFeeJitter → feeAt）にした。(3) 3.1節：`singer.fee` のキーは変わらない、と書いた。(4) 3.2節：個人差のキーを `feeJitter` に決めた（丸めない数、`fee` のすぐ後ろ、view に出さない、キーのない歌手は個人差 0）。(5) 4節「ギャラの相場が毎年動く決まり」：年をまたいだ比べ方は「相場を決めた時どうし（年の始め → 次の年の始め）」と書き足し、暫定の中身を決まった中身に書きかえた。回85 で書いた意味の変更（D-043）の中身を確かめて決めただけで、新しく意味を変えた約束はない（10節の段落）。**コミットしない。T-152 のコミット（回90）に入れる**）
 
 更新：2026-12-14（回85。D-043（ギャラの相場が人気の上下に合わせて毎年動く。ユーザーの決定）の約束を **T-152 の分だけ**書いた。PM。**約束の意味を変えた**：4節「`nextYear` のときに起きること」の (2) の「ギャラの相場は引き直す」を「人気・話題性・格から決め直す（毎年の乱数を引かない）」にし、乱数の順から歌手ごとの float（ギャラの spread）を外した（案）。2節の `Dopa.singers.feeOf` の「年をまたいで引き直すとき」と、3.1節の `singer.fee.spread` の意味（生まれのときだけ引く個人差の幅）も変わる。足したもの：4節の「ギャラの相場が毎年動く決まり」（守る約束と、dev-engine が決めてよい暫定の中身を分けた）、3.2節の歌手の個人差のキー（案）、4.2節の「年の途中ではギャラの相場を動かさない」、7節の `singer.fee` の注。理由と扱いは 10節の段落（D-044 の (3)：シニアPMへの相談は省く）。**コミットしない。T-152 のコミット（回90）に入れる**）
@@ -214,10 +216,12 @@ Dopa.engine.actions(state) -> [action] // いま出せる操作（UI はこれ�
 | ジャンル | `enka`、`kayo`、`y90`、`y00`、`y10`、`y20`、`now` | 演歌、歌謡曲、J-POP 90年代、J-POP 2000年代、J-POP 2010年代、J-POP 2020年代、J-POP 今年（企画書3節。見本のキー） | `genres` |
 | 相性の種類 | `like`、`dislike` | 仲よし、不仲（企画書3節。理由の文は架空で、`config.singer.relations.reasons` に置く。7節の `singer.relations[].kind`） | `singer.relations.kinds` |
 | 進み方 | `month`、`week`、`day` | 月ごとに進む、週ごとに進む、日ごとに進む（D-014） | `periods`（切りかわる日は `calendar.periodStarts`。3.1節） |
-| 予定のイベント | `budget`、`plan`、`sponsor`、`offer`、`stage`、`announce`、`order`、`show` | 予算会議、企画会議、スポンサー営業、歌手の打診、演出の発注、出場歌手の発表、曲順の発表、大晦日 本番（企画書2節「1年の流れ」。並びは日付の順） | `events`（日付は `calendar.eventDates`。3.1節） |
+| 予定のイベント | `budget`、`plan`、`trainSpring`、`sponsor`、`trainSummer`、`offer`、`trainAutumn`、`stage`、`announce`、`order`、`show` | 予算会議、企画会議、春の育成スピン、スポンサー営業、夏の育成スピン、歌手の打診、秋の育成スピン、演出の発注、出場歌手の発表、曲順の発表、大晦日 本番（企画書2節「1年の流れ」。並びは日付の順。**育成スピンの3つは T-153 から（D-041）**。キー `trainSpring`・`trainSummer`・`trainAutumn` は暫定（dev-engine の案で変えてよい。変えたら報告に書き、PM がここを直す）。**3つとも phase `train`**（画面 `train`）を開く。ほかの8つは予定のイベントのキーと phase の名前が同じ。下の注） | `events`（日付は `calendar.eventDates`。3.1節） |
+| 育成スピンの季節（T-153 から。D-041） | `spring`、`summer`、`autumn` | 春、夏、秋（企画書2節。暫定） | `train.seasons`（暫定。3.1節） |
+| 育成スピンの役（T-153 から。D-041） | `jackpot`、`win`、`small`、`miss` | 大当たり、当たり、小当たり、はずれ（企画書5節の「（仮）」の名前） | `train.outcomes`（暫定。3.1節） |
 | 勝手に起きるイベント | `news`、`guest`、`trouble` | スポンサーのニュース、急な話、トラブル（画面が切りかわるもの。企画書2節「勝手に起きるもの」） | `randomEvents` |
 | スポンサーのニュースの種類 | `boom`、`scandal` | 好調、不祥事 | `newsKinds` |
-| 勢い・人気の上下（履歴だけ。D-017） | `hit`、`drama`、`slump`、`duet` | 新曲のヒット、ドラマの主題歌、ツアーの不調、共演で話題（暫定。M1 で増減してよい。増減したら報告に書く） | `momentumKinds`（`field`・`delta`・`weight`・`text`。3.1節） |
+| 勢い・人気の上下（履歴だけ。D-017） | `hit`、`drama`、`slump`、`duet` | 新曲のヒット、ドラマの主題歌、ツアーの不調、共演で話題（暫定。M1 で増減してよい。増減したら報告に書く。D-041 の育成スピンとは別に、裏側で残る） | `momentumKinds`（`field`・`delta`・`weight`・`text`。3.1節） |
 | 履歴の種類 | `month`、`world`、`singer`、`money`、`event`、`trouble` | 月の見出し、他局・世の中の動き、歌手の勢い・人気、お金の動き、イベント、トラブル | `feedKinds` |
 | トラブルの重さ | `light`、`heavy` | 軽いトラブル、降板（軽いものは履歴だけ、重いものは画面が切りかわる。企画書2節。12月の抽選の `none` は 0.2 で不要） | `trouble.levels` |
 | トラブルの中身 | 軽い：`tabloid`、`agency`／重い：`health`、`throat` | 週刊誌の報道、事務所とのトラブル／体調不良、喉の不調（企画書「権利」：ここまでのぼかした言い方にとどめる） | `trouble.kinds.light`・`trouble.kinds.heavy`（重さごとに分けた2つの表。重さが決まったあとに引く確率 `prob`） |
@@ -236,6 +240,12 @@ Dopa.engine.actions(state) -> [action] // いま出せる操作（UI はこれ�
 
 表の「config のキー」は、`Dopa.config` の下の名前（T-101 で dev-engine が付けた）。どれも `[{ key, label, … }]` の配列で、並びは「キー」の列のとおり（`trouble.kinds` だけは重さごとに `light`・`heavy` の2つの配列に分ける）。テストは、期待するキーとラベルをこの表から写す（config から読まない）。
 
+**予定のイベントのキーと phase の名前（T-153 から。D-041。2026-12-14 回90 に PM が書いた）**：T-152 までは、予定のイベントのキーと、それが開く phase の名前がいつも同じだった。T-153 から、育成スピンの3つ（`trainSpring`・`trainSummer`・`trainAutumn`）は**どれも phase `train`** を開く。どちらを使うかは次のとおり：
+
+- **phase の名前（`train`）を使うもの**：`state.phase`、6節の `eventOpened.key`・`eventClosed.key`、`state.event.key`、画面の id（`listScreens()` の `train`）、`actions()` と view の項目（`view.train`）
+- **予定のイベントのキー（`trainSpring` など）を使うもの**：`config.events`・`calendar.eventDates`、7節の `next.key`（次の予定）、`state.done`（今年閉じた予定のイベント。3.2節）
+- どの季節の育成スピンかは、view の `train.season`・`seasonLabel`・`label` と、`trainSpun.season` で分かる（6節・7節）。季節と予定のイベントのキーの対応は `config.train.seasons`（暫定。3.1節）
+
 ### 3.1 config のキー（表のほか。T-101〜T-103）
 
 画面の言葉の表（上の表）のほかに、T-101〜T-103 で dev-engine が置いた config のキー。数値の中身は仮で、ここは**名前と形**の約束（値を動かすのは dev-engine。キーの名前を変えるときは報告に書き、PM がここを直す）。T-104 からのタスクで足したキーは、dev-engine が報告に書き、PM がこの小節に足す。
@@ -243,7 +253,7 @@ Dopa.engine.actions(state) -> [action] // いま出せる操作（UI はこれ�
 | config のキー | 形 | 中身 |
 | --- | --- | --- |
 | `calendar.months` | `[{ month, days, label }]`（4月〜12月の9つ） | 月の長さと月の帯のラベル。通し番号の day はこの長さから数える |
-| `calendar.eventDates` | `{ <予定のイベントのキー>: { month, day } }`（`events` と同じ8つ、日付の順） | 予定のイベントの日（Q7。仮は見本の日） |
+| `calendar.eventDates` | `{ <予定のイベントのキー>: { month, day } }`（`events` と同じ数（T-152 までは8つ、**T-153 から11**）、日付の順） | 予定のイベントの日（Q7。仮は見本の日）。育成スピンの3つは仮に 5月26日・8月20日・10月5日（企画書2節の「5月下旬・8月・10月上旬」。ほかの予定のイベントと同じ日に置かない。D-044 の (7) の暫定。回96 で PO が決め直してよい）。日付の順の並び：予算会議 → 企画会議 → 春の育成スピン → スポンサー営業 → 夏の育成スピン → 歌手の打診 → 秋の育成スピン → 演出の発注 → 出場歌手の発表 → 曲順の発表 → 本番（3節の表）。キーの置き方は dev-engine が決めてよい |
 | `calendar.periodStarts` | `{ week: { month, day }, day: { month, day } }` | 週ごと・日ごとが始まる日（D-014）。月ごとは4月1日から。下の注 |
 | `calendar.dailyNotes` | `[{ month, day, text }]` | 12月25日〜31日の日ごとの予定の履歴の文（架空） |
 | `calendar.labels` | `{ date, week }`（ひな形。`{m}` 月、`{d}` 日、`{w}` 第何週） | 7節の `date.label`（「7月20日」）・`date.weekLabel`（「11月 第4週」） |
@@ -275,6 +285,9 @@ Dopa.engine.actions(state) -> [action] // いま出せる操作（UI はこれ�
 | `producer` の T-109 の値（宿題 H-014 の (1)） | `targetFollow`・`targetRiseMax`・`targetMissRise`・`rankBorders: { S, A, B, C }`・`missRankCap`・`legendGrade`（と T-004 からの `missLimit`・`targetStart`・`targetStep`・`retireMinYears`・`retireNeedsBest`） | 次の年の目標：届いた年は 今年の目標 ＋ （`targetStep` ＋（平均視聴率 − 目標）× `targetFollow` を `targetStep` 以上 `targetRiseMax` 以下に収めたもの）、届かなかった年は ＋ `targetMissRise`（`rating.decimals` で丸める）。`rankBorders` は最終評価の境目（他局トップとの差。S から見て差がその値以上の最初のもの、どれにも届かなければ D。決め方は下の注）。`missRankCap`：目標に届かなければこの評価より上にしない。`legendGrade`：終わりの結果カードの「伝説の名演の数」に数える出来。**`retireNeedsBest`**：true なら、勇退にはその年の平均視聴率が**前の年までの在任中の最高以上**であることが要る（同じでもよい）。**`retireNeedsMet`**（D-042。T-151 から。2026-12-14 回80 に PM が足した）：true なら、勇退にはその年に目標に届いた（`met`）ことが要る。D-042 の値は `retireMinYears` 4・`retireNeedsBest` false・`retireNeedsMet` true（企画書6節「在任4年以上で、その年に目標に届いていれば勇退を選べる（在任中の最高視聴率でなくてよい）」） |
 | `growth`（T-110。宿題 H-015 の (1)） | `{ roster: { min, max }, drift: { popularity, skill, buzz: { rate, shift, noise }, stability: { rate }, veteranNoise }, farewell: { hint: { rookie, regular, veteran }, perAppearance, lowPopularity: { below, add }, max, maxPerYear, followThrough }, debut: { count, genreBase, deficit }, relations: { fade } }` | 年をまたぐ育ち（式は config の `growth` の注）。`roster` は顔ぶれの人数の幅、`drift` は数値の目安への戻りとぶれ、`farewell` は引退のほのめかしの確率と1年の人数の上限と本当に引退する確率、`debut` はデビューの人数の幅とジャンルの重み、`relations.fade` は残った相性が1つずつ消える確率 |
 | `sim` の T-112 の値（宿題 H-017 の (2)） | `yearStepCap`・`surviveYears`・`reserve`・`refuseLimit`・`balanced: { theme, sponsors, offerWeights: { popularity, skill, buzz }, teamStrength: { popularity, skill }, orderKey: { popularity, skill } }` | `yearStepCap`：1年に apply する回数の上限（無限ループの歯止め。超えたら `ended: 'cap'`）。`surviveYears`：I4 の「5年」（在任年数がこれ以上のプレイを数える）。`reserve`・`refuseLimit`・`balanced` は 9.5節の2つの AI の決め方の値（9.5節の T-119 の段落） |
+| **（ここから T-153 で足す行。D-041。2026-12-14 回90 に PM が書いた。実装の前の案で、キーの名前と形は dev-engine が変えてよい。変えたら報告に書き、PM が回93 で直す）** | | |
+| `train`（T-153。案） | `{ seasons: [{ key, label, event }], outcomes: [{ key, label, prob, popularity: [下, 上], buzz: [下, 上] }], texts: { … } }` | 育成スピン（企画書2節・5節）。`seasons` は季節（3節の表。`event` はその季節の予定のイベントのキー `trainSpring` など）。`outcomes` は役（3節の表の並び）：`prob` は出る確率（合計 1。**歌手によらない**＝D-044 の (7) の暫定）、`popularity`・`buzz` は上がる幅（両端を含む整数。**どれも 0 以上**。`miss` は `[0, 0]`）。上げるのは人気と話題性だけ（D-044 の (7) の暫定）。値は仮（T-154 で決める。目安は 9.5節の `trainRankUpRate`）。`texts` は view の `train.odds[].gain`・`pLabel`・`blockers`、履歴と `eventClosed.summary` の文のひな形（`{name}`・`{season}`・`{outcome}` など。中身は dev-engine の案）。数値の名前（「人気」「勢い」）は `ambient.fieldLabels` を使うか `train` に持つかは dev-engine の案 |
+| `timing.trainSpin`（T-153。案） | 数（秒） | 育成スピンのスロットの秒数（9.5節「秒数の数え方」）。仮 1.0（見本に育成スピンがないので、予算会議のスロット `budgetSpin` と同じ）。M4 の演出で本物の長さに合わせる |
 
 - **`calendar.periodStarts.week` は config に残す**（2026-12-13、PM。宿題 H-005）。エンジンは発表の翌日から計算しない。出場歌手の発表の日（`eventDates.announce`）を動かすときは、`periodStarts.week` も発表の翌日に合わせて動かす（D-014 のとおり、週ごとは発表の翌日から）。食い違えば `tests/engine/config.test.js` が落ちる（「週ごとの始まりが発表の翌日」を見ている）。理由：いまの実装とテストのままで済み、M1 の途中でエンジンを触らずに済む。月ごとの1歩が発表の日を越えないこと（4.2節）は、エンジンが `eventDates.announce` から数える
 - 日付の形は `{ month, day }`、通し番号の day はエンジンが数える（3節「暦」）
@@ -309,14 +322,15 @@ state は JSON にできる素の値だけ（1節）。下は **UI との約束�
 | `lastYear` | `{ avgRating, rivalDiff, rank }` か null | 年をまたぐ | 去年の結果（予算会議の当たりやすさ。`nextYear` で `judged` から作る。1年目は null） |
 | `ending`・`finished` | `{ reason }` か null・真偽 | 年をまたぐ | `retire`・`toEnding` のあと `ending`、`finish` のあと `finished` が true |
 | `farewellHints`・`farewells` | `[singerId]`・`[{ id, name, year }]` | 年をまたぐ | 今年、引退のほのめかしが立っている歌手（7節 `singer.farewellHint`）と、引退した歌手（`year` は最後に顔ぶれにいた年。名前をデビューの歌手に使い回さないために残す） |
-| `counts` | 9.5節「秒数の数え方」 | 年ごと | 1年の秒数の材料（`spins.search` は代わりのスポンサー探しの回数） |
+| `counts` | 9.5節「秒数の数え方」 | 年ごと | 1年の秒数の材料（`spins.search` は代わりのスポンサー探しの回数。**T-153 から `spins.train`**＝育成スピンの回数） |
 | `v` | 数（いまは 1） | 年をまたぐ | state の形の版（`create` が入れる。いまのエンジンは読まない。M3 の `toRun`・`resume` が古い形を見分ける印に使える）（回78 で足した。以下この表の終わりまで同じ） |
 | `game` | `'uta'` | 年をまたぐ | ドパ歌の state の印（8節の `toBest` が `game` が `'uta'` のときだけ数を返す。差し替えの回で名前空間を `Dopa.engine` にしても、値を変えるなら `toBest` も一緒に変える） |
 | `relations` | `[{ a, b, kind, reason }]` | 年をまたぐ | 歌手どうしの相性（`a`・`b` は歌手の id で、`a` は顔ぶれの並びで前の人。1組1行で、両方向で同じ。`kind` は `like`・`dislike`、`reason` は理由の文。`nextYear` で入れかわる＝`growth.relations.fade` と新しい相性。画面は 7節 `singer.relations` を読む） |
 | `nextSingerId` | 数 | 年をまたぐ | 次にデビューする歌手の番号（`create` は顔ぶれの数 ＋ 1。デビューのたびに 1 増える。歌手の id は `Dopa.singers.idOf(番号)`） |
 | `budgetPenalty` | 億円 | 年をまたぐ | 次の予算会議の額から引く分（D-019）。`nextYear` で、スポンサーの条件を落とした分と今年の前借り（`borrow`）の合計（`judged.nextBudgetPenalty`）を足し、予算会議の `proceed` で引いて（行 `penalty`）0 に戻す。6節 `yearStarted.budgetPenalty` はこの値 |
-| `done` | `[予定のイベントのキー]` | 年ごと | 今年閉じた予定のイベント（勝手に起きたもの（`event.random` が true）と `cut` は入らない） |
-| `event` | `{ key, day, random }` か null | イベントを開いているあいだ | いま開いているイベント（`key` は phase と同じ、`day` は開いた日、`random` は勝手に起きたものか。6節 `eventOpened` と同じ中身。閉じると null） |
+| `done` | `[予定のイベントのキー]` | 年ごと | 今年閉じた予定のイベント（勝手に起きたもの（`event.random` が true）と `cut` は入らない）。**T-153 から**：育成スピンは phase の名前 `train` ではなく、予定のイベントのキー（`trainSpring` など）で入る（3節の「予定のイベントのキーと phase の名前」。7節 `next` が閉じたものを除くため） |
+| `event` | `{ key, day, random }` か null | イベントを開いているあいだ | いま開いているイベント（`key` は phase と同じ、`day` は開いた日、`random` は勝手に起きたものか。6節 `eventOpened` と同じ中身。閉じると null）。**T-153 から（案）**：育成スピンでは `key` が `train` で、予定のイベントのキー（`trainSpring` など）も持つ（`done` に入れるため、7節 `next` が開いているものを除くため。キーの名前と持ち方は dev-engine の案。ほかの予定のイベントでも持つか、`train.season` から引くかも dev-engine が決めてよい） |
+| `train`（T-153 から。案） | `{ season, spun, singerId, outcome, changes: [{ field, before, after }] }` か null | phase `train` のあいだ | 育成スピン（`season` は季節のキー、`spun` は回したか、回す前は `singerId`・`outcome` が null で `changes` が空。回したあと `changes` は 6節 `trainSpun.changes` の数の部分。`proceed` で null）。形は dev-engine の案（`meeting` と同じ扱い） |
 | `meeting` | `{ spun, amount, jackpot }` か null | phase `budget` のあいだ | 予算会議のスロット（`spun` は回したか、`amount` は出た額（億円。回す前は null）、`jackpot` は当たりか。`proceed` で `money` に移して null） |
 | `money` | `{ decided, meeting, adjust: [{ key, label, value }], spend: [{ key, label, value }] }` | 年ごと | 予算（`Dopa.money` の形。`decided` は予算会議を閉じたか、`meeting` は予算会議の額、`adjust` は予算会議の額のほかの増減（＋も−も）、`spend` は使ったお金（正の数）。司会・スポンサー・演出・歌手の行は `id` も持つ（view の `lines` には出さない）。合計・使ったお金・残りの数え方は 4.4節。画面は 7節 `budget` を読む） |
 | `feed` | `[feedItem]`（6節の形 `{ day, dateLabel, kind, text, delta }`） | 年ごと | 今年の履歴（**古い順**。月の見出しは持たず、view で新しい順にして見出しを入れる。7節） |
@@ -337,6 +351,7 @@ phase の名前と画面の id（`listScreens()`）は同じにする（タイ�
 | `year` | `year`（年の進行：日付、予算の残りと増減、月の帯、次の予定、勢いのある歌手、履歴） | `advance` | その歩みの途中でイベントが起きたら、そのイベントの phase。12月31日に着いたら `show` |
 | `budget` | `budget`（予算会議：予算のスロット） | `spinBudget`（1回だけ）→ `proceed` | `year` |
 | `plan` | `plan`（企画会議：テーマと司会） | `pickTheme`、`pickHost`、`proceed`（両方を選んだあと） | `year`（予算が0を割れば `cut`） |
+| `train` | `train`（育成スピン：注目する歌手を1組選んでスロットを回す。役の確率の目安、上がった数値とランク。春・夏・秋。**T-153 から。D-041**） | `spinTrain`（1つの育成スピンで1回だけ。顔ぶれの1人を選ぶ）→ `proceed` | `year`（お金を動かさないので `cut` に入らない） |
 | `sponsor` | `sponsor`（スポンサー営業：2社まで） | `toggleSponsor`、`proceed`（0社でもよい） | `year` |
 | `news` | `news`（スポンサーのニュース：好調・不祥事） | 好調：`proceed`。不祥事：`searchSponsor`（撤退があったときに1回だけ）、`proceed` | `year`（予算が0を割れば `cut`） |
 | `offer` | `offer`（歌手の打診：一覧、ギャラの提示と断られる確率の目安、返事のスロット） | `offer`、`autoOffer`、`proceed`（出場者が `config.cast.perTeam` × 2 そろったら） | `year`（予算が0を割れば `cut`） |
@@ -395,6 +410,7 @@ T-152 で決まった中身（回85 では「暫定。dev-engine が決めてよ
 | `year` | 止まらない（自動で進む。止める・早送りは UI だけの操作で、エンジンには届かない） | 0 |
 | `budget` | スロット（1期＝1タップ）と大事な知らせ（今年の予算） | 2（`spinBudget` → `proceed`） |
 | `plan` | 選択が要る | 3（`pickTheme` → `pickHost` → `proceed`） |
+| `train` | スロット（1期＝1タップ）と選択（誰を育てるか）。春・夏・秋の3回（T-153 から。D-041） | 2（`spinTrain` → `proceed`）× 3 |
 | `sponsor` | 選択が要る | 1（選ばずに `proceed`） |
 | `news` | 大事な知らせ（予算が動く） | 1（不祥事で代わりを探すと2） |
 | `offer` | 選択が要る（誰に、いくらで） | 2（`autoOffer` → `proceed`。おまかせの中で断られても、そろうまで続ける） |
@@ -407,7 +423,7 @@ T-152 で決まった中身（回85 では「暫定。dev-engine が決めてよ
 | `show` | 止まらない（自動で進む。D-015）。最後に結果へ進むボタンだけ | 1 |
 | `result` | 大事な知らせ（評価、続投か更迭か） | 1 |
 
-- 何も起きない年（勝手に起きるイベントの画面がなく、ケチ進行もない年）の最少は **13タップ**（2＋3＋1＋2＋1＋1＋1＋1＋1。内訳は上の表の `budget`・`plan`・`sponsor`・`offer`・`stage`・`announce`・`order`・`show`・`result` の順。`year` は0）。1年の長さ（企画書 I5）は、タップの数ではなく、自動の進行と演出の秒数（`config.timing`）の合計で sim が測る（9.5節）
+- 何も起きない年（勝手に起きるイベントの画面がなく、ケチ進行もない年）の最少は **19タップ**（T-153 から。D-041。2＋3＋2＋1＋2＋2＋2＋1＋1＋1＋1＋1。内訳は日付の順に `budget`・`plan`・`train`（春）・`sponsor`・`train`（夏）・`offer`・`train`（秋）・`stage`・`announce`・`order`・`show`・`result`。`year` は0）。~~13タップ（2＋3＋1＋2＋1＋1＋1＋1＋1）~~（T-152 までの形。育成スピンの3回 × 2タップが増えた。理由は 10節の段落）。1年の長さ（企画書 I5）は、タップの数ではなく、自動の進行と演出の秒数（`config.timing`）の合計で sim が測る（9.5節）
 - 作らない画面（MVP）：モード選択と番組の色（D-011。モードは通常だけ）。`title` にもモードを出さない
 
 ### 4.2 年の進行（`advance`）の決まり
@@ -417,7 +433,8 @@ T-152 で決まった中身（回85 では「暫定。dev-engine が決めてよ
 - 歩みの途中でイベントが開いたら、残りの日は進めない（次の `advance` が続きから進める）
 - 12月31日（本番の日）に着くと `show` に入る
 - 履歴は state に持つ（1年ぶん。年が変わったら空にする）。view には新しい順に渡し、月の見出しの行（種類 `month`）を入れる。予算が動いた行には増減（`delta`）を付ける（企画書2節）
-- 予定のイベントは、毎年かならず開く（`budget`・`plan`・`sponsor`・`offer`・`stage`・`announce`・`order`・`show`）
+- 予定のイベントは、毎年かならず開く（**T-153 から11個**：`budget`・`plan`・`trainSpring`・`sponsor`・`trainSummer`・`offer`・`trainAutumn`・`stage`・`announce`・`order`・`show`。日付の順。育成スピンの3つは phase `train` を開く＝3節の「予定のイベントのキーと phase の名前」）。~~8個（`budget`・`plan`・`sponsor`・`offer`・`stage`・`announce`・`order`・`show`）~~（T-152 までの形。D-041 で3つ増えた。10節の段落）
+- **育成スピンの日も、ほかの予定のイベントの日と同じ**（T-153 から。D-041）：上の (2) でイベントを開いて止まるので、その日は (3) 勝手に起きるもの（好調・不祥事・急な話・軽いトラブル・重いトラブル）と (4) 勢い・人気の上下・世の中の動きの抽選をしない（乱数を引かない）。そのため T-153 から、**1年目から乱数の順が T-152 と変わる**（春・夏・秋の日に引いていた抽選がなくなり、`spinTrain` の抽選が入る。5節の「育成スピンの決まり」）
 - **上限・下限で数値が動かないとき（T-119。宿題 H-015 の (1)。T-110 で宿題 H-008 の (1) を直した）**：(4) の勢い・人気の上下で、歌手の数値が `config.singer.statRange` の上限・下限で止まって動かなかったとき（「勢い 99→99」）は、履歴の行も `momentum` イベントも出さない。乱数は動いたときと同じだけ引いたあとなので、乱数の順は変わらない
 - **年の途中ではギャラの相場を動かさない（D-043。T-152 から。2026-12-14 回85 に PM が足した）**：(4) の勢い・人気の上下や、4.3節の軽いトラブル（週刊誌の報道で話題性が上がる）で人気・話題性が動いても、歌手の `fee`（ギャラの相場）は動かさない。相場が動くのは `nextYear` だけ（4節の「ギャラの相場が毎年動く決まり」）。T-151 までの実装も動かしていない（書いていなかった決まりを書いた）
 
@@ -493,6 +510,7 @@ T-152 で決まった中身（回85 では「暫定。dev-engine が決めてよ
 { type: 'spinBudget' }                            // budget：予算のスロット（1年に1回）
 { type: 'pickTheme', theme }                      // plan：テーマを選ぶ（選び直してよい）
 { type: 'pickHost', host }                        // plan：司会を選ぶ（残りで払えるものだけ。選び直してよい）
+{ type: 'spinTrain', singerId }                   // train：育成スピンのスロット。顔ぶれの1人を選んで回す（1つの育成スピンで1回だけ。T-153 から。D-041）
 { type: 'toggleSponsor', sponsor }                // sponsor：選ぶ／外す（2社まで）
 { type: 'searchSponsor' }                         // news（不祥事）：代わりのスポンサー探しのスロット（1回だけ）
 { type: 'offer', singerId, fee }                  // offer：打診する。fee は 'low' / 'standard' / 'high'。返事のスロット1回
@@ -532,6 +550,7 @@ T-152 で決まった中身（回85 では「暫定。dev-engine が決めてよ
 | `year` | `[advance]` |
 | `budget` | 回す前は `[spinBudget]`、回したあとは `[proceed]` |
 | `plan` | 両方選んでいれば `proceed` → テーマの `pickTheme`（config の並び）→ 選べる司会の `pickHost`。選び終わっていなければ、まだ選んでいないほうから（テーマを選んでいなければ `pickTheme` が先、選んでいれば `pickHost` が先） |
+| `train`（T-153 から。D-041） | 回す前は顔ぶれの全員の `spinTrain`（view の `singers` と同じ人気の高い順。引退した人は入らない。どの季節も顔ぶれの全員なので、秋は出場が決まった歌手も入る）。**先頭（`[0]`）は人気がいちばん高い歌手の `spinTrain`**。回したあとは `[proceed]` だけ |
 | `sponsor`・`stage` | `proceed` → 選べるものの `toggleSponsor`・`toggleStage`（config の並び。選んでいるもの（外せる）も入る） |
 | `news` | `proceed` → 不祥事で、まだ探しておらず代わりのスポンサーが残っていれば `searchSponsor` |
 | `offer` | そろうまでは `autoOffer` → 頼める歌手（人気の高い順。出場が決まった・断った歌手を除く。保留の歌手は入る）ごとに `offer` の提示3つ（`offer.fees` の並び）。**そろったあとは `[proceed]` だけ**（打診はもうできない） |
@@ -566,6 +585,24 @@ T-152 で決まった中身（回85 では「暫定。dev-engine が決めてよ
 - **`swap` は a < b の組だけ**を `actions()` に出す（`{ type: 'swap', a: 3, b: 1 }` は断られる）
 - **勇退の条件（T-109。宿題 H-014 の (1)）**：`canRetire` ＝ 更迭でない かつ 在任 `producer.retireMinYears` 年以上（今年が何年目か）かつ（`retireNeedsBest` が true なら）今年の平均視聴率が前の年までの在任中の最高以上（同じでもよい。1年目は前の年がないので満たす）
     - **D-042 から（T-151。2026-12-14 回80 に PM が足した）**：上の式に「かつ（`producer.retireNeedsMet` が true なら）今年の平均視聴率が今年の目標以上（`yearJudged.met`）」を足す。D-042 の値（`retireMinYears` 4・`retireNeedsBest` false・`retireNeedsMet` true）では、**在任4年以上で、その年に目標に届いた年**に勇退を選べる（届いた年は更迭にならないので、「更迭でない」はこれに含まれる）。`retireNeedsMet` を false・`retireNeedsBest` を true・`retireMinYears` を 5 にすると T-109 の条件に戻る。`result` の `actions()` の並び（`[nextYear, retire]`）、`retire` → `gameOver` の流れ、`yearJudged`・`result` の形は変えない（`canRetire` の値だけが変わる）。乱数を引かない
+- **育成スピンの決まり（D-041。T-153 から。2026-12-14 回90 に PM が書いた。実装の前。企画書2節・5節「春・夏・秋に1回ずつ。選んだ歌手の勢い・人気が上がる。はずれでも下がらない」）**
+
+    守る約束（T-153 の検証の qa が、ここと実装・テストを突き合わせる。T-153 の完了条件1〜6）：
+
+    - **いつ**：予定のイベント `trainSpring`・`trainSummer`・`trainAutumn` の日（3.1節の `calendar.eventDates`）に、毎年1回ずつ phase `train` を開く（4.2節）。勝手には起きない
+    - **選べる歌手**：顔ぶれの全員（view の `singers`。引退した人は入らない）。**秋は出場が決まった歌手も選べる**（企画書2節）。春・夏・秋のどれも、出場が決まったか・断ったか・保留かで選べる歌手を絞らない（暫定：今年降板した歌手も顔ぶれにいるので選べる。外すなら dev-engine が報告に書き、PO が決める）
+    - **1回だけ**：`spinTrain` は1つの育成スピンで1回だけ。回したあとは `[proceed]` だけ。**`rejected`** になるもの：回す前の `proceed`、2回目の `spinTrain`、顔ぶれにいない歌手（引退した歌手、ない id）の `spinTrain`
+    - **役**：`config.train.outcomes` から `prob` の重みで1つ引く（weighted）。確率は歌手によらない（D-044 の (7) の暫定。歌手ごとに変える案があれば dev-engine が報告に書き、PO が決める）
+    - **効き目**：選んだ歌手の人気と話題性に、役の幅（`popularity`・`buzz` の `[下, 上]`）から引いた数を足し、`singer.statRange` に収める。**下げない**（はずれは変わらない。幅はどれも 0 以上）。上がる幅は役の幅の中（`statRange` の上限で止まるのは除く）。**ほかの数値（歌唱力・安定度・ギャラの相場・届く世代・相性・出場回数）は動かさない**。ギャラの相場は年をまたぐときだけ動く（4節の「ギャラの相場が毎年動く決まり」。今年育てた歌手は、今年は前の相場で打診でき、翌年から上がる）。安定度は年をまたぐときに目安へ戻る（話題性が上がると翌年の安定度の目安が下がる＝トラブルが起きやすくなる、と、打診で断られやすくなる（D-012）は、企画書どおりの副作用として残す。D-044 の (7)）
+    - **ランク**：ランクは数値から決まる（`config.singer.ranks`。7節の `singer.ranks`）ので、上がった数値が境目を越えればランクが上がる。育成スピンでランクを別に動かさない
+    - **本番に効く**：state の歌手の数値が変わるので、秋に出場者を育てれば、その年の本番の視聴率の式（3.1節の `show.singer`）にそのまま効く（特別な扱いはしない）
+    - **お金を動かさない**：`eventClosed.delta` は 0。`cut` に入らない
+    - **`momentum` イベントは出さない**（`momentum` は 4.2節の (4) の勢い・人気の上下だけが出す。育成スピンの上がり方は `trainSpun` に出る）
+    - **乱数**：`spinTrain` 1回で引く数は決まっている。順は **weighted（役）→ between（人気の幅）→ between（話題性の幅）**（暫定＝dev-engine の案で変えてよい。変えたら報告に書き、PM がここを直す。決まっていること：幅が `[0, 0]` でも、上限で止まっても、同じ数を引く。`Dopa.rng.between` は幅が1つでも1つ引く）。`proceed`・`view`・`actions` は乱数を引かない。**年をまたぐとき（4節「`nextYear` のときに起きること」）の乱数の数と順（(2) の歌手ごとの between → between → between → next を捨てる。T-152）は変えない**。育成スピンの日に勝手に起きるものの抽選をしない（4.2節）ので、1年目から乱数の順が T-152 と変わる（`tests/engine/` の1年目の乱数の固定の値 `RNG_AT_…` も変わる。T-153 の完了条件6の足場の直し）
+    - **`create` は変えない**：`create` は乱数を足さない（育成スピンは4月1日には開かない）。`create` の state は T-152 と同じ（足したキー（3.2節の `train` など）を除いて同じ）
+    - C6・C7（`apply` が渡した state を書き換えない、同じシードと操作で同じ、`view`・`actions` が乱数を引かない、`actions()` の操作は断られない、JSON で往復できる）は phase `train` にもあてはまる
+
+    dev-engine が決めてよい中身（暫定。決めたら報告に書き、PM が回93 で直す）：乱数の順（上の守る約束の範囲で）、`config.train` のキーの名前と形（3.1節）、state の `train` の形（3.2節）、予定のイベントのキーの名前、部品の名前空間とファイル（例 `train.js`・`Dopa.train`。足したら 2節の表に PM が足す）、履歴の文
 
 ## 6. イベント（events）
 
@@ -574,8 +611,9 @@ T-152 で決まった中身（回85 では「暫定。dev-engine が決めてよ
 | `advanced` | `advance` | `from`、`to`（進めた day）、`period`（`month`・`week`・`day`） |
 | `fed` | `advance`（その歩みで履歴に足した行があれば）・イベントを閉じたとき | `items: [feedItem]`（足した順） |
 | `momentum` | `advance`（勢い・人気の上下が起きた歌手ごとに1つ） | `singerId`、`kind`（`hit` など）、`field`（`buzz`・`popularity`）、`before`、`after` |
-| `eventOpened` | `advance`（予定のイベントの日、勝手に起きたとき）・ケチ進行に入るとき | `key`（phase の名前）、`day`、`random`（勝手に起きたものなら true）、`detail`（`news` なら `{ kind, sponsorId, delta }`、`trouble` なら `{ singerId, team, kind }`（`team` は出場歌手の発表の前なら null。4.3節）、`cut` なら `{ need }`。予定のイベントは null） |
+| `eventOpened` | `advance`（予定のイベントの日、勝手に起きたとき）・ケチ進行に入るとき | `key`（phase の名前。**育成スピンの3つは `train`**＝T-153 から。予定のイベントのキー `trainSpring` などではない。3節の「予定のイベントのキーと phase の名前」）、`day`、`random`（勝手に起きたものなら true）、`detail`（`news` なら `{ kind, sponsorId, delta }`、`trouble` なら `{ singerId, team, kind }`（`team` は出場歌手の発表の前なら null。4.3節）、`cut` なら `{ need }`。予定のイベントは null） |
 | `budgetSpun` | `spinBudget` | `amount`、`jackpot`（大当たりの役なら true） |
+| `trainSpun`（T-153 から。D-041） | `spinTrain` | `season`（季節のキー）、`singerId`、`outcome`（役のキー）、`changes: [{ field, before, after, rankBefore, rankAfter }]`（`field` は `popularity`・`buzz`。`rankBefore`・`rankAfter` はその数値のランクの文字（`config.singer.ranks`）で、`config.singer.showRanks` が false なら null） |
 | `selected` | 選ぶ操作（`pickTheme`・`pickHost`・`toggleSponsor`・`toggleStage`・`swap`。`swapTeam` は出さない） | `what`（`theme`・`host`・`sponsor`・`stage`・`order`）、`value`（`order` は入れ替えた2つの位置 `[a, b]`、ほかは id） |
 | `sponsorSearched` | `searchSponsor` | `found`、`sponsorId`（見つかったとき）、`delta` |
 | `offered` | `offer`・`autoOffer`（打診1回ごとに1つ） | `singerId`、`fee`（提示のキー）、`amount`（提示した額）、`p`（そのときの断られる確率）、`answer`（`accept`・`hold`・`decline`） |
@@ -583,7 +621,7 @@ T-152 で決まった中身（回85 では「暫定。dev-engine が決めてよ
 | `guestDecided` | `inviteGuest`・`passGuest` | `invited`、`cost` |
 | `teamsSwapped` | `swapTeam`（`swapTeam` が出すのはこれだけ。`selected` は出さない） | `a`、`b` |
 | `troubleResolved` | `shrink`・`substitute` | `singerId`（降板した歌手）、`choice`（`shrink`・`substitute`）、`subId`（代役。詰めたら null） |
-| `eventClosed` | イベントを閉じたとき（`proceed`・`inviteGuest`・`passGuest`・`shrink`・`substitute`） | `key`、`next`（`year` か `cut`。`show` を閉じたときは `result`（`cut` には入らない））、`summary`（履歴に流す一文。`fed` にも同じ行が入る）、`delta`（予算の増減。なければ0） |
+| `eventClosed` | イベントを閉じたとき（`proceed`・`inviteGuest`・`passGuest`・`shrink`・`substitute`） | `key`（phase の名前。育成スピンは `train`）、`next`（`year` か `cut`。`show` を閉じたときは `result`（`cut` には入らない））、`summary`（履歴に流す一文。`fed` にも同じ行が入る）、`delta`（予算の増減。なければ0） |
 | `slotsOpened` | `announce` に入るとき（最初の組み分け）・`order` に入るとき（最初の曲順） | `teams: { shu, gin }` または `slots: [{ singerId, team, time }]` |
 | `showStarted` | 12月31日に着いて `show` に入るとき | `slots`、`extras`（司会・演出・急な話・使い回しのキー） |
 | `performed` | `perform` | `index`、`singerId`、`team`、`grade`、`score`（審査の得点）、`scores: { shu, gin }`（この組のあと）、`ratingBefore`、`ratingAfter`、`curve: [{ minute, us, r1, r2, r3 }]`（この組の時間の分ごとの視聴率。他局も並べる）、`closeBonus`（接戦ボーナス。なければ0）、`guestBoost`（急な話の上乗せ。なければ0） |
@@ -601,6 +639,7 @@ T-152 で決まった中身（回85 では「暫定。dev-engine が決めてよ
     - イベントを閉じる操作：その操作のイベント（`offered`・`troubleResolved` など）→ `eventClosed` → `fed` → 残りが0を割っていれば `eventOpened`（`key: 'cut'`）
     - 最初の組み分け・曲順：`advance` の `eventOpened` → `slotsOpened`
     - 最後の `perform`：`performed` → `showEnded`
+    - `spinTrain`（T-153 から）：`trainSpun` だけ（`fed`・`momentum` は出さない）。`train` の `proceed`：`eventClosed`（`key: 'train'`、`next: 'year'`、`delta` 0、`summary` は履歴の一文）→ `fed`（その一文の行。種類 `singer`、`delta` null）
     - `show` の `proceed`：`eventClosed`（`key: 'show'`、`next: 'result'`）→ `fed` → `yearJudged`（`yearJudged` が出るのは T-109 から。T-108 までは `eventClosed` → `fed` だけで、`result` は素通り。暫定。T-109 で並びを変えるときは dev-engine が報告に書く）
     - `nextYear`：`yearStarted` → 新人がいれば `debuted`
 - `feedItem = { day, dateLabel, kind, text, delta }`（`kind` は3節「履歴の種類」、`text` はエンジンが config の文のひな形から作る、`delta` は予算の増減で、なければ null）
@@ -608,6 +647,7 @@ T-152 で決まった中身（回85 では「暫定。dev-engine が決めてよ
 **イベントの細部（T-119。2026-12-13 に PM が足した。宿題 H-011 の (1)、H-012 の (2)、H-013 の (2)、H-014 の (1)、H-015 の (1)）**
 
 - `eventOpened.detail`：`news` は `{ kind, sponsorId, delta }`（`delta` は好調なら＋の追加の協賛、不祥事なら−の撤退の額）、`trouble` は `{ singerId, team, kind }`、`cut` は `{ need }`、**`guest` は null**（中身は view の `guest` に出る）、予定のイベントは null
+- **育成スピン（T-153 から。D-041。2026-12-14 回90 に PM が書いた）**：`eventOpened` は `key: 'train'`、`random` false、`detail` null（ほかの予定のイベントと同じ。どの季節かは view の `train.season` に出る）。`trainSpun.changes` は人気 → 話題性の順に**いつも2行**（暫定＝dev-engine の案。動かなかった数値（はずれ、上限で止まった）も `before` ＝ `after` の行で入る。動いた数値だけにするなら dev-engine が報告に書く）。`proceed` の履歴の行の種類は `singer`（歌手の勢い・人気。お金が動かないので `money` ではない）。文のひな形は `config.train.texts`（3.1節。中身は dev-engine の案）
 - 履歴の種類（`feedItem.kind`）：降板の手当ての行と軽いトラブルの行は `trouble`。お金が動いたイベントを閉じた行は `money`（司会・スポンサー・打診・演出・ニュース・急な話を呼んだとき・ケチ進行・予算会議）、動かなかった行は `event`（スポンサーなし・演出なし・発表・曲順・本番・急な話の見送り）
 - 降板の手当て（`shrink`・`substitute`）の `eventClosed.delta` は 4.4節の T-119 の段落（戻った出演料 − 代役のギャラ）。履歴の行の `delta` は、0 のとき null
 - `showStarted.extras` の形：**`[{ kind, id }]`**（`kind` は `host`・`stage`・`guest`・`reuseSet`、`id` はその id で `reuseSet` は null。並びは 司会 → 選んだ演出（`config.stage.options` の並び）→ 呼んだ急な話 → 使い回し）。画面に出す文は view の `show.extras`
@@ -640,6 +680,8 @@ T-152 で決まった中身（回85 では「暫定。dev-engine が決めてよ
   months: [{ month, label, state }],     // 月の帯。state は 'done'・'now'・'later'
   next: { key, label, day, dateLabel, daysUntil } | null,   // 次の予定のイベント（勝手に起きるものは入れない。いま開いているもの・閉じたものは除く）。
                                          // daysUntil はそのイベントまで あと何日（next.day − date.day。UI が引き算しないため。エンジンへは T-104 で足す）
+                                         // T-153 から：key は予定のイベントのキー（育成スピンは trainSpring・trainSummer・trainAutumn。phase の名前 train ではない）、
+                                         // label は config.events のラベル（「春の育成スピン」など）。閉じた・いま開いている育成スピンは除く（3.2節 done・event）
   hot: [singerId],                       // 勢いのある歌手（config の人数）
   feed: [feedItem],                      // 履歴（新しい順。月の見出しを含む）
   budget: { decided, total, spent, left, lastDelta, lines: [{ key, label, value }] },  // lines は合計と使ったお金の内訳
@@ -649,6 +691,11 @@ T-152 で決まった中身（回85 では「暫定。dev-engine が決めてよ
   budgetMeeting: { spun, amount, jackpot, lastYear: { avgRating, rivalDiff, rank } | null, odds: { key, label } } | null,  // phase budget
   plan:     { themes: [{ id, name, effects: [文], picked }], hosts: [{ id, name, cost, memo, picked, canPick }],
               canProceed, blockers: [文] } | null,                                   // phase plan
+  train:    { season, seasonLabel, label, spun,                                     // phase train（T-153 から。D-041）
+              odds: [{ key, label, p, pLabel, gain }],                             // 役の確率の目安（U9）。config.train.outcomes の並び。gain は上がる幅の文
+              result: { singerId, outcome, outcomeLabel,
+                        changes: [{ field, label, before, after, rankBefore, rankAfter }], rankUp } | null,  // 回す前は null
+              canProceed, blockers: [文] } | null,
   sponsor:  { max, options: [{ id, name, industry, add, condition, picked, canPick }], addTotal } | null,  // phase sponsor
   news:     { kind, kindLabel, sponsorId, sponsorName, headline, delta,
               canSearch, searched, found, replacement: { id, name, add } | null } | null,  // phase news
@@ -705,6 +752,13 @@ singer = {
 - **`budget.lines` の key**：同じ key の行が重なってよい（スポンサー2社なら `sponsor` が2行、出場者は `singer` が1人1行）。見出し（`label`）は `config.money.lineLabels` の `{name}` を埋めた文。合計の増減の行は `penalty`（−）・`sponsor`（＋。代わりのスポンサーも）・`boom`（＋）・`scandal`（−）・`reuseSet`（＋）・`borrow`（＋）、使ったお金の行（負の数で）は `host`・`singer`・`stage`・`guest`（急な話の出演料と、とりやめたときの違約金。違約金の行も key は `guest`）。降板で `singer` の行が外れ（`trouble.refundDropped` が true のとき）、代役の `singer` の行が加わる。ケチ進行で司会・歌手を替えると、元の行が外れて替わった行が後ろに加わる
 - **`canPick`**：`plan.hosts[].canPick` は残りで払えるか（払える司会がなければ、いちばん安い司会だけ true。4.4節の T-119 の段落）。`sponsor.options[].canPick`・`stage.options[].canPick` は「その `toggleSponsor`・`toggleStage` を受け付けるか」で、**選んでいるもの（外せる）も true**。スポンサーは選んだ数が `sponsor.max` より少なければ選んでいないものも true、演出は代金が `restAfter`（選んだあとの残り）以下なら true
 - **`offer.rows`**：顔ぶれの全員（view の `singers` と同じ人気の高い順）の行で、出場が決まった歌手（`state` が `cast`）・断った歌手（`declined`）の行にも `refusal` が入る（`refusal.<fee>` は3つの提示ごと）
+- **`train`（T-153 から。D-041。2026-12-14 回90 に PM が書いた。実装の前。暫定の中身は dev-engine の案で変えてよく、変えたら報告に書き、PM が回93 で直す）**：
+    - `season` は季節のキー（`spring`・`summer`・`autumn`）、`seasonLabel` はそのラベル（「春」）、`label` はその予定のイベントのラベル（`config.events` の「春の育成スピン」。UI が季節のラベルから文を組み立てないため。回90 で PM が案に足した）、`spun` は回したか
+    - `odds`：役ごとの確率の目安（企画書 U9）。`p` は確率（0〜1）、`pLabel` は見せる文（形は打診の `refusal.<fee>.pLabel` にそろえる。dev-engine の案）、`gain` は上がる幅の文（例「人気 +3〜6・勢い +2〜4」。`miss` は「変わらない」。ひな形は `config.train.texts`）。確率は歌手によらないので、誰を選んでも同じ（D-044 の (7) の暫定）。乱数を引かない
+    - 候補の一覧は view の `singers`（人気の高い順。`cast` で出場が決まったかが分かる。秋は出場者も並ぶ）。どの歌手を選ぶかは画面の中だけの選択で、エンジンには `spinTrain { singerId }` で届く（`actions()` が全員ぶんを出す。5節）
+    - `result`：回したあとの結果（回す前は null）。`outcomeLabel` は役のラベル、`changes` は 6節 `trainSpun.changes` に数値の名前 `label` を足したもの（人気 → 話題性の順にいつも2行。暫定）、`rankUp` は `changes` のどれかでランクが上がったか（`rankAfter` が `rankBefore` より上）。`showRanks` が false のとき（`rankBefore`・`rankAfter` が null）の `rankUp` は false（暫定。いまの config は `showRanks` true）
+    - `canProceed` は回したあとだけ true。`blockers` は回す前の「スロットを回していない」の文（`config.train.texts`）。回したあとは空
+    - view の `singers[].popularity`・`buzz`・`ranks` は、回したあとは上がったあとの値（state の数値を描くだけ）。`singers[].fee` は動かない（D-043。4節）
 - **`announce`**：`teams.shu`・`teams.gin` は組ごとに人気の高い順。`buzz` は注目度（出場者の話題性の平均。整数）、`rookieCount` は初出場の出場者の数、`rivalReaction` は文字列（`announce.rivalReactions` の文）。`outlook` は人気と注目度の**仮の物差し**（3.1節の `announce`。視聴率の式を使わない。曲順の `order.outlook` は視聴率の式。発表の見込みを視聴率の式に替えるかは PO が決める＝宿題 H-013 の (3)）
 - **`trouble.candidates`**：5節の T-119 の段落の代役の候補（`fee` はその提示の額）
 - **`result` の細部（T-109）**：`spending` は使ったお金の行（`budget.lines` の使ったお金の行と同じく**負の数**）。`leftAtEnd` は結果のときの残り（`budget.left`）。`cuts` は今年のケチ進行でやったことの文の全部（やった順）。`verdictNote` は `config.verdictNotes` にある判定（`warned` の「あと1年」）だけ文で、ほかは **null**。`missStreak` は今年の結果を入れたあとの続けて下回った年数で、**更迭の年は 2**（今年の未達を含む）。`nextTarget` は次の年の目標（3.1節の `producer` の式）。`nextBudgetPenalty` は翌年の予算会議で引く額（条件を落としたスポンサーの 協賛 × `sponsor.missPenaltyRate` の合計 ＋ 今年の前借り `borrow`）
@@ -766,6 +820,7 @@ Dopa.save.parse(string) -> { best, run, broken }      // 差し替えの回（M2
 | `year` | （なし）、`july`、`week`、`daily` | 1年目の4月1日（予算未定、履歴は1行）／7月20日ごろ（月ごと、履歴が流れて予算の増減がある）／12月上旬（週ごと、出場者が決まり勢いのある歌手が出る）／12月28日（日ごと、履歴がいちばん長い） |
 | `budget` | （なし）、`spun` | 回す前（去年の結果と当たりやすさ）／回したあと（大当たり） |
 | `plan` | （なし）、`picked` | 選ぶ前（決めて先へが押せない理由が出る）／テーマと司会を選んだ |
+| `train` | （なし）、`spun`、`autumn` | 春の育成スピンの回す前（顔ぶれの全員の一覧、役の確率の目安＝U9。主ボタンは「回す」）／大当たりでランクが上がった（変わった数値とランクの行がいちばん多い。決めて先へが押せる）／秋の育成スピンの回す前（出場が決まった歌手が一覧にいて、それと分かる）（T-153 から。D-041。2026-12-14 回90 に PM が足した。見本の案は `docs/backlog.md` の「M2 の計画の材料：育成スピンの画面」。どのタスクで作るかは M2 の計画で決める） |
 | `sponsor` | （なし）、`two` | 選ぶ前／2社選んで、ほかが選べない |
 | `news` | （なし）、`scandal`、`found` | 好調（予算が増える）／不祥事（代わり探しの前。残りが0を割りそうな注意）／代わりが見つかった |
 | `offer` | （なし）、`sheet`、`over`、`full` | 9月の打診の始め（誰も決まっていない）／ギャラの提示と断られる理由がいちばん多い1人の詳細／予算を超えた（注意が出る）／12組そろった（決めて先へが押せる） |
@@ -779,7 +834,7 @@ Dopa.save.parse(string) -> { best, run, broken }      // 差し替えの回（M2
 | `result` | （なし）、`warned`、`fired`、`retire` | 続投／目標に届かず（あと1年）／更迭／勇退を選べる（記録の文字がいちばん多い） |
 | `ending` | （なし）、`retired` | 更迭で終わり／長く続けて勇退（記録の文字がいちばん多い） |
 
-プレイ中の画面（`title`・`result`・`ending` 以外）は、高さ560でも1画面に収める（`tests/e2e/support.mjs` の `SHORT_SCREENS` に足す。足すのはテストエージェント）。歌手の一覧のように縦に長くなる画面（`offer`）の扱い（一覧の枠の中だけを縦に送るか）は、M2 のそのタスクで PM が完了条件に書く（暫定）。
+プレイ中の画面（`title`・`result`・`ending` 以外）は、高さ560でも1画面に収める（`tests/e2e/support.mjs` の `SHORT_SCREENS` に足す。足すのはテストエージェント）。歌手の一覧のように縦に長くなる画面（`offer`、T-153 からは `train` も）の扱い（一覧の枠の中だけを縦に送るか）は、M2 のそのタスクで PM が完了条件に書く（暫定。`offer` と `train` は同じ決め方にそろえる）。`train` はプレイ中の画面なので、高さ560の決まりに入る。
 
 ### 画面側の目印（自己テストが読む）
 
@@ -819,7 +874,12 @@ Dopa.sim.playRun({ seed, mode, policy }) -> RunSummary
 //   yearRow = { year, dropout, decidedAtLast, avgRating, target, met, rivalTop, rivalDiff, rank, seconds,
 //               cut, cutCount, borrowed, budgetTotal, leftAtStage, leftAtEnd,
 //               offers, declines, boom, scandal, guestOffered, guestInvited, heavyTroubles,
-//               canRetire }   // canRetire は T-151 から（D-042）：その年の result の canRetire（2つの AI は勇退しないので、選べた年も nextYear で続ける）
+//               canRetire,    // canRetire は T-151 から（D-042）：その年の result の canRetire（2つの AI は勇退しないので、選べた年も nextYear で続ける）
+//               trainSpins, trainRankUps, trainOutcomes }
+//   T-153 から（D-041。2026-12-14 回90 に PM が書いた。名前と形は dev-engine の案で変えてよい）：
+//   trainSpins：その年の育成スピンの回数（spinTrain の数。ふつうは3）。trainRankUps：そのうち、ランクが1つ以上上がった回数
+//   （trainSpun.changes のどれかで rankAfter が rankBefore より上。人気と話題性の両方が上がっても1回と数える）。
+//   trainOutcomes：役ごとの出た回数 { jackpot, win, small, miss }（stats の trainOutcomeDist の材料。回90 で PM が案に足した）
 //   dropout：その年に出場者の誰かが降板した（重いトラブルが1回以上。企画書 I1）
 //   seconds：その年を、考える時間なしで遊んだときの自動の進行と演出の秒数の合計（企画書 I5。下の「秒数の数え方」）
 //   cut：その年にケチ進行が起きた。leftAtStage：演出の発注を開いたときの残り（予算が潤沢かの物差し。Q6）
@@ -832,7 +892,9 @@ Dopa.sim.stats(rows) -> { n, dropoutYearRate, decidedAtLastRate, avgRatingMean, 
                           // 参考（T-117。D-026。他局の年ごとのばらつき）
                           rivalTopMean, rivalTopSd, rivalTopMin, rivalTopMax,
                           // 参考（T-151。D-042。勇退の条件を緩めたことの確かめ）
-                          retireYearRate, retireRunRate }
+                          retireYearRate, retireRunRate,
+                          // 参考（T-153。D-041。育成スピンの手ざわり）
+                          trainRankUpRate, trainOutcomeDist }
 //   rivalTopMean・rivalTopSd・rivalTopMin・rivalTopMax：渡した rows のすべての年（すべての RunSummary の yearRow）の
 //   yearRow.rivalTop（その年の他局トップの平均＝rivalAvg のいちばん高いもの）の、平均・母標準偏差・最小・最大。年が1つもなければ どれも 0。
 //   年 Y の他局はシードと年だけで決まるので、rivalTopSd は「年ごと（とシードごと）の他局の強さのばらつき」
@@ -841,7 +903,10 @@ Dopa.sim.stats(rows) -> { n, dropoutYearRate, decidedAtLastRate, avgRatingMean, 
 //   T-151 から（D-042）：retireYearRate は yearRow.canRetire が true の年 ÷ すべての年。retireRunRate は canRetire が true の年が
 //   1回でもあったプレイ ÷ プレイの数。2つの AI は勇退しない（下の「2つの AI の決め方」の結果の行）ので、retireRunRate は
 //   「最初に選べた年に勇退する人なら、勇退で終わる割合」と読む（選べた年までの進み方は、勇退しても続けても同じ）。どちらも不変条件にしない。
-//   目安は PO が決めて企画書12節に足す（docs/backlog.md の T-151 の完了条件7）
+//   目安は PO が決めて企画書12節に足す（docs/backlog.md の T-151 の完了条件7）→ D-044 の (2) で 20〜40% に決まった（企画書12節。T-151 で tools/sim.mjs の見出しに入った）
+//   T-153 から（D-041）：trainRankUpRate は Σ yearRow.trainRankUps ÷ Σ yearRow.trainSpins（スピンが1つもなければ 0）。
+//   trainOutcomeDist は役ごとの出た割合 { jackpot, win, small, miss }（Σ trainOutcomes[役] ÷ Σ trainSpins。スピンが1つもなければ どれも 0）。
+//   どちらも不変条件にしない。trainRankUpRate の目安は 30〜50%（D-044 の (4)。企画書12節）。目安で見るのは balanced の列
 ```
 
 どの policy の行で測るか（暫定。M1 で変えるときは dev-engine が報告に書き、PM がここを直す）：
@@ -896,6 +961,7 @@ Dopa.sim.stats(rows) -> { n, dropoutYearRate, decidedAtLastRate, avgRatingMean, 
 | 出場歌手の発表 | 2つの組の強さ（人気と歌唱力の見込み）の差が小さくなるように入れ替える | エンジンの最初の組み分けのまま |
 | トラブル | 代役を立てても残りが0以上なら代役（候補のうち届く世代が近い人）、そうでなければ詰める | いちばん人気の高い候補を代役に立てる |
 | 曲順の発表 | 組が交互、同じ世代が続かない、歌唱力の高い歌手を後ろへ | エンジンの最初の曲順のまま |
+| 育成スピン（T-153 から。D-041・D-044 の (1)。暫定） | 下の「育成スピンの決め方」の点がいちばん高い歌手を選んで回し、`proceed` | 人気が上限（`singer.statRange.popularity` の上）に届いていない歌手のうち、人気がいちばん高い歌手を選んで回し、`proceed` |
 | 本番 | `perform` を続け、最後に `proceed` | 同じ |
 | 結果 | 続投なら `nextYear`。勇退はしない（I4 は続投できる割合を測るため）。更迭なら `toEnding` | 同じ |
 
@@ -909,12 +975,19 @@ Dopa.sim.stats(rows) -> { n, dropoutYearRate, decidedAtLastRate, avgRatingMean, 
     - `balanced` の曲順：組が交互・同じ世代（いちばん強く届く世代）が続かないのを先に守り、組の中では点（人気 × `orderKey.popularity` ＋ 歌唱力 × `orderKey.skill`）の低い順に前から
     - `balanced` の代役の「残りが0以上」は、降板した歌手の出演料が戻る分（view に出ない）を入れずに、view の `budget.left` − 代役のギャラで見る
     - 2つの AI の値（`config.sim` の `reserve`・`refuseLimit`・`balanced`）は物差しなので、調整の回（T-113〜T-115）では動かさない
+- **育成スピンの決め方（D-044 の (1)。T-153 から。2026-12-14 回90 に PM が書いた。中身は PM の案で、dev-engine が T-153 の実装で決める。変えたら報告に書き、PM が回93 で直す。T-153 で決めたあとは、調整の回（T-154・T-156）で動かさない＝物差し）**：
+    - どちらも `actions()` の `spinTrain` の1つを返す（view の数と config だけを見る。乱数を引かない）。回したあとは `proceed`（操作が1つなので `decide` の決まりのとおり）。同じ点・同じ人気なら view の `singers` の並び（人気の高い順）で前の歌手
+    - `balanced`：上の「`balanced` の打診の点」（届く世代の埋まり具合 × 歌手の重み。埋まり具合は**そのときの出場者**（view の `singers` の `cast`）で数える）がいちばん高い歌手。春・夏はまだ出場者がいないので「打診でいちばん先に取りたい歌手」になる。**秋は出場が決まった歌手の中で**点がいちばん高い歌手（その歌手自身も出場者に数える。dev-engine の案）。打診の点の予備費と断られる目安（`refuseLimit`）の絞り込みは、育成スピンには使わない（暫定）
+    - `popular`：人気が `singer.statRange.popularity` の上限に届いていない歌手のうち、人気がいちばん高い歌手（**秋は出場が決まった歌手の中で**）。上限の歌手を選んで上がる分を捨てる、という物差しのゆがみを作らないため
+    - 候補がいないとき（秋に出場者がいない、みな上限など）は `actions()[0]`（人気がいちばん高い歌手。暫定）
+    - `balanced` と `popular` で違う歌手を選びうる（T-153 の完了条件10 のテスト）。足した config のキーがあれば、`config.sim` の中に置き、名前を報告に書く（既存の `reserve`・`refuseLimit`・`balanced` の値は動かさない）
 
 ### 秒数の数え方（企画書 I5。暫定）
 
-- 1年の秒数 ＝ `advance` の歩みの回数 × その歩みの進み方の秒数（`config.timing.month`・`week`・`day`）＋ イベントが開いた回数 × `timing.eventFlash` ＋ スロットの回数 × スロットの秒数（`timing.budgetSpin`・`offerSpin`・`searchSpin`）＋ `timing.showOpen` ＋ 出場者の数 × `timing.perform` ＋ `timing.result`
+- 1年の秒数 ＝ `advance` の歩みの回数 × その歩みの進み方の秒数（`config.timing.month`・`week`・`day`）＋ イベントが開いた回数 × `timing.eventFlash` ＋ スロットの回数 × スロットの秒数（`timing.budgetSpin`・`offerSpin`・`searchSpin`、**T-153 から `trainSpin`**）＋ `timing.showOpen` ＋ 出場者の数 × `timing.perform` ＋ `timing.result`
+    - T-153 から（D-041）：育成スピンは1回ごとに、イベントが開いた1回（`eventFlash`）と、スロット1回（`trainSpin`）を足す。仮の値（`eventFlash` 1.0・`trainSpin` 1.0）では1年に 3 ×（1.0 ＋ 1.0）＝ 6 秒延びる（月ごとの歩みは育成スピンの日で一度止まるので、`steps.month` も1年に最大3つ増え、そのぶん `timing.month` も足される）
 - イベントの画面で考える時間は入れない（企画書 I5）。終わりの画面の `finish` は1プレイに1回なので、1年の秒数に入れない
-- **材料は `state.counts`**（T-103）：`{ steps: { month, week, day }, opened, spins: { budget, offer, search }, show, performs }`。`steps` は `advance` の歩みの回数をその歩みの進み方ごとに、`opened` は `eventOpened` を出した回数（予定のイベント・勝手に起きたもの・ケチ進行）、`spins` はスロットの回数（予算会議・打診の返事・代わりのスポンサー探し）、`show` は本番に入ったら 1、`performs` は `perform` の回数。年が変わる（`nextYear`）と0に戻る
+- **材料は `state.counts`**（T-103）：`{ steps: { month, week, day }, opened, spins: { budget, offer, search, train }, show, performs }`（`spins.train` は T-153 から。`spinTrain` 1回ごとに 1）。`steps` は `advance` の歩みの回数をその歩みの進み方ごとに、`opened` は `eventOpened` を出した回数（予定のイベント・勝手に起きたもの・ケチ進行）、`spins` はスロットの回数（予算会議・打診の返事・代わりのスポンサー探し）、`show` は本番に入ったら 1、`performs` は `perform` の回数。年が変わる（`nextYear`）と0に戻る
 - **`Dopa.uta.yearSeconds(state)`** が、上の式のとおりに `state.counts` と `config.timing` から1年の秒数を足して返す（乱数を引かない。`show` が 1 の年は `timing.showOpen` と `timing.result` を足し、`performs` × `timing.perform` を足す）。差し替えの回で入口と一緒に `Dopa.engine` に移る
 - sim（`playRun` の `yearRow.seconds`）は、年ごとに **`result` の phase で、`nextYear`（または `retire`・`toEnding`）の前に** `yearSeconds` を読む（`nextYear` のあとでは `counts` が空になっている）
 - 数え始めるタスク：T-103 で `steps`・`opened`・`spins.budget`・`show` を数えている。`spins.offer` は T-105（打診の返事）、`spins.search` は T-106（代わりのスポンサー探し）、`performs` は T-108（本番）で数え始める。それまでは0のままで、`yearSeconds` はその分を足さない（T-119：M1 の終わりには、どれも数えている。`spins.offer` は打診1回（おまかせの中の1回ずつも）ごと、`performs` は `perform` 1回ごと。宿題 H-013 の (2)）
@@ -946,6 +1019,7 @@ Dopa.sim.stats(rows) -> { n, dropoutYearRate, decidedAtLastRate, avgRatingMean, 
     - 不変条件の目標の数は `tools/sim.mjs` の `GOALS` に置き、`tests/engine/sim-goals.test.mjs` が企画書12節の表の数と照らす（上の「測り方の決まり」の宿題 H-003 の (3) のやり方）
 - **T-120 から（D-033。2026-12-13 に PM が足した）**：参考の表のスポンサーの不祥事の行の見出しを「スポンサーの不祥事が起きた年（目安 2〜3割）」にする（`scandalYearRate`。前借りの行と同じ形の参考の目安。不変条件にしない。最後の行の数に入れない）。目安で見るのは `balanced` の列
 - **T-151 から（D-042。2026-12-14 回80 に PM が足した）**：参考の表に2行を足す：「勇退を選べる年」（`retireYearRate`）、「勇退を選べる年があったプレイ（最初に選べた年に勇退すれば勇退で終わる）」（`retireRunRate`）。参考なので最後の行の数に入れない。PO が目安を決めたら、`retireRunRate` の見出しに「（目安 …）」を足す（前借り・不祥事の行と同じ形）。目安で見るのは `balanced` の列
+- **T-153 から（D-041。2026-12-14 回90 に PM が足した）**：参考の表に行を足す：「育成スピンでランクが上がった割合（目安 30〜50%）」（`trainRankUpRate`。目安は D-044 の (4)）、役の出た割合（`trainOutcomeDist`。「育成スピンの役 大当たり/当たり/小当たり/はずれ」の1行か役ごとの行かは dev-engine の案）。参考なので最後の行の数に入れない。目安で見るのは `balanced` の列
 
 ## 10. 変えるとき
 
@@ -962,6 +1036,8 @@ Dopa.sim.stats(rows) -> { n, dropoutYearRate, decidedAtLastRate, avgRatingMean, 
 2026-12-14 回85 の 2節・3.1節・3.2節・4節・4.2節・7節の書き直し（D-043。T-152）：**約束の意味を変える**。4節「`nextYear` のときに起きること」の (2) の「ギャラの相場は引き直す」（毎年 ±`singer.fee.spread` の乱数）を「動いたあとの人気・話題性と格から決め直す（乱数を引かない）」にし、(2) の乱数の順から歌手ごとの float（ギャラの spread）を外した（外すのは案。dev-engine が「引いて使わない」形にしたら回87 で直す）。あわせて、2節の `feeOf` の「年をまたいで引き直すとき」を消し、3.1節の `fee.spread` の意味を「生まれのときだけ引く個人差の幅」にした。理由：ユーザーの決定 D-043（U-19 の (b)。企画書3節＝efc6e4d）。毎年引き直すと、人気が上がってもギャラが下がる年があり、「育てて大物になるほど高くなる」にならない。扱い：ユーザーが直接決めたことなので、シニアPMへの相談は省く（PO の判断 **D-044 の (3)**。D-022・D-034 と同じ）。足したもの：守る約束の一覧（4節「ギャラの相場が毎年動く決まり」）、年の途中ではギャラを動かさない決まり（4.2節。T-151 までの実装も動かしていない。書いていなかった決まりを書いた）、歌手の個人差のキー（3.2節。案）。式・乱数の順・部品とキーの名前は暫定で dev-engine が決めてよく、守る約束（年をまたぐときだけ動く、人気・話題性・格が変わらなければ変わらない、人気の向きと格の向き、幅と刻み、`create` の state と1年目の乱数は変わらない、view の形は変わらない）とは分けて書いた。影響：2年目より後の乱数の順が変わる（float をやめる案のとき）ので、同じシードの2年目からの結果は T-151 と変わる。`create` と1年目は変わらない。画面はまだ歌手のギャラを描いていない（M2 から）ので、画面の側に直すものはない。view の `singer.fee` の形と意味（そのときの相場）は変わらない。保存（M3）はまだないので、古い state（個人差のキーがない歌手）を読む手当ては要らない
 
 2026-12-14 回87 の 2節・3.1節・3.2節・4節の書き直し（T-152 の実装 8f2da3b に合わせる）：回85 で「案」「dev-engine が決めてよい」と書いたところを、dev-engine の報告と `src/engine/singers.js`・`growth.js` を読んで、決まった中身に直した。(2) の乱数の順は、回85 で消した float の位置に `next`（使わずに捨てる）を置く形になり、引く数と順は T-151 と同じに戻った（回85 の「2年目より後の乱数の順が変わる」は起きない。2年目からの結果が T-151 と変わるのは、ギャラの相場が変わって打診などが変わる分だけ）。部品（`feeAt`・`drawFeeJitter`、`feeOf` は形を残す）と個人差のキー（`feeJitter`）は、回85 の案の名前のまま。4節「ギャラの相場が毎年動く決まり」の比べ方（相場を決めた時どうし＝年の始めどうし）は、D-043 の「今年育てた歌手は翌年から上がる」から読める比べ方を、書いていなかったので書いた（`result` と次の年の始めで比べると、年の途中の伸びが翌年の相場に入るので、人気が下がって見えて相場が上がる歌手が出る。dev-engine の測りで 522 人中 37 人）。どれも回85 で決めた意味の変更（D-043）の中身を確かめて書いたもので、新しく消した約束・意味を変えた約束はない
+
+2026-12-14 回90 の 3節・3.1節・3.2節・4節・4.1節・4.2節・5節・6節・7節・9節・9.5節の書き足しと書き直し（D-041。T-153）：**約束の意味を変える**ところがある。(1) 4.1節の何も起きない年の最少のタップを 13 → **19** にした（育成スピン3回 × 2タップ）。(2) 4.2節の「予定のイベントは毎年かならず開く」の一覧を8個 → **11個**にした（`trainSpring`・`trainSummer`・`trainAutumn`）。あわせて、育成スピンの日は勝手に起きるものと勢い・人気の上下の抽選をしないので、**1年目から乱数の順が T-152 と変わる**（同じシードでも1年目からの結果が変わる。`tests/engine/` の1年目の乱数の固定の値も変わる）。(3) 3節の予定のイベントの行に3つ足した。これまで「予定のイベントのキー ＝ それが開く phase の名前」だったのが、育成スピンの3つは**どれも phase `train`** を開くので、同じでなくなる（どこでどちらを使うかは 3節の注。`eventOpened.key`・`eventClosed.key`・`state.event.key` は phase の名前、`next.key`・`state.done`・`config.events`・`calendar.eventDates` は予定のイベントのキー）。(4) 3.1節の `calendar.eventDates` を11個にした。理由：ユーザーの決定 D-041（U-31 の (b)。企画書2節・5節・11節・13節＝efc6e4d。D-017 を置き換える）。扱い：ユーザーが直接決めたことなので、シニアPMへの相談は省く（PO の判断 **D-044 の (3)**。D-022・D-034 と同じ）。足したもの（意味の変更ではない）：phase `train`（4節）、操作 `spinTrain` と `actions()` の `train` の行と「育成スピンの決まり」（5節）、イベント `trainSpun`（6節）、view の `train`（7節）、config の `train`・`timing.trainSpin`（3.1節）、state の `train`・`counts.spins.train`（3.2節・9.5節）、画面 `train` と見本（9節）、2つの AI の育成スピンの決め方（9.5節。D-044 の (1)）、`yearRow` の `trainSpins`・`trainRankUps`・`trainOutcomes` と stats の参考 `trainRankUpRate`・`trainOutcomeDist`（9.5節。目安は D-044 の (4)）、秒数の `spins.train × timing.trainSpin`（9.5節）。変えないもの：`nextYear` のときに起きることと乱数の数と順（4節の (1)〜(7)。(2) は T-152 の between → between → between → next を捨てる）、ギャラの相場は年をまたぐときだけ動く（D-043。育成スピンで動かさない）、`create`（乱数を足さない）、ほかの phase の操作とイベントと view の形。実装はまだない（`Dopa.uta` にも `Dopa.engine` にも phase `train` はない）。決まっていない中身（日付は D-044 の (7) の暫定、役のキーと確率と幅、config のキーの形、state の形、乱数の順の細部、view の文、`trainSpun.changes` をいつも2行にするか、2つの AI の決め方の細部、`yearRow` の名前）は「暫定」「dev-engine の案」と印を付けた。dev-engine が T-153（回91）で決めて報告し、PM が回93 で実装に合わせて直す（T-152 の回85 → 回87 と同じ形）。画面はまだ育成スピンを描いていない（M2 から。見本の案は 9節）ので、画面の側に直すものはない。保存（M3）はまだないので、古い state（`train` のキーがない）を読む手当ては要らない
 
 ## 付録：見本のゲームの約束（いまの `src/` が従うもの。M2 の最初の差し替えの回で消す）
 
