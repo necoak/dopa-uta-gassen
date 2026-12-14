@@ -406,9 +406,11 @@ test('shrink：troubleResolved（choice shrink、subId null）→ eventClosed（
   assert.equal(after1.rng, s.rng, 'shrink は乱数を引かない');
 });
 
+// T-121（調整2）で予算会議の額などを動かし、シード 8 は代役のギャラで残りが0を割ってケチ進行が続く（eventOpened cut）。
+// 代役を立てても残りが0以上のシード 9 に替えた（見ていること＝代役の入る位置・組・お金の行・delta は同じ）
 test('substitute：代役は断らず、降板した歌手の並びの位置と組に入る。代役のギャラが使ったお金に入り、eventClosed の delta は 戻った出演料 − 代役のギャラ', () => {
   const E = HEAVY1.uta;
-  const { op, s } = openTrouble(HEAVY1, after('offer', 8));
+  const { op, s } = openTrouble(HEAVY1, after('offer', 9));
   const idx = s.cast.findIndex((c) => c.id === op.detail.singerId);
   const out = s.cast[idx];
   const cand = E.view(s).trouble.candidates[1];

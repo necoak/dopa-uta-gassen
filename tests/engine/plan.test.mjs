@@ -281,18 +281,20 @@ test('スポンサー：条件は config に文と、判定に使うキーと値
 // ---------------------------------------------------------------------------
 
 test('演出の発注：選んだあとの残りで買えるものだけ canPick。restAfter は残り − 選んだ代金。買えないものの toggleStage は断られる', () => {
-  // 残りを 2.7億にする：LED 1.5 を選ぶと残り 1.2。オーケストラ 1.2 は買えて、それを選ぶと残り 0 で、花火もドローンも買えない
-  let s = stageWithLeft(12, 2.7);
+  // 残りを LED ＋ オーケストラの代金ちょうどにする：LED を選ぶと残りはオーケストラの代金。オーケストラは買えて、それを選ぶと残り 0 で、花火もドローンも買えない
+  // （T-121：代金を config で動かしたので、残りを固定の 2.7億（LED 1.5 ＋ オーケストラ 1.2 のころの値）から代金の和に直した。見ていることは同じ）
+  const LEFT = r1(stageOf('led').cost + stageOf('orch').cost);
+  let s = stageWithLeft(12, LEFT);
   let v = U.view(s);
-  assert.equal(v.stage.restAfter, 2.7);
+  assert.equal(v.stage.restAfter, LEFT);
   assert.deepEqual(plain(v.stage.options.map((o) => [o.id, o.name, o.cost, o.effect, o.picked])), config.stage.options.map((o) => [o.id, o.name, o.cost, o.effectText, false]));
-  for (const o of v.stage.options) assert.equal(o.canPick, o.cost <= 2.7, o.id);
+  for (const o of v.stage.options) assert.equal(o.canPick, o.cost <= LEFT, o.id);
   assert.deepEqual(plain(U.actions(s)[0]), { type: 'proceed' });
   let r = U.apply(s, { type: 'toggleStage', stage: 'led' });
   assert.deepEqual(plain(r.events), [{ type: 'selected', what: 'stage', value: 'led' }]);
   s = r.state;
   v = U.view(s);
-  const rest1 = r1(2.7 - stageOf('led').cost);
+  const rest1 = r1(LEFT - stageOf('led').cost);
   assert.equal(v.stage.restAfter, rest1);
   for (const o of v.stage.options) assert.equal(o.canPick, o.picked || o.cost <= rest1, o.id);
   s = U.apply(s, { type: 'toggleStage', stage: 'orch' }).state;
@@ -307,9 +309,9 @@ test('演出の発注：選んだあとの残りで買えるものだけ canPick
   // 外すと、また買える
   s = U.apply(s, { type: 'toggleStage', stage: 'led' }).state;
   v = U.view(s);
-  assert.equal(v.stage.restAfter, r1(2.7 - stageOf('orch').cost));
+  assert.equal(v.stage.restAfter, r1(LEFT - stageOf('orch').cost));
   assert.ok(v.stage.options.find((o) => o.id === 'drone').canPick);
-  assert.equal(v.budget.spent, U.view(stageWithLeft(12, 2.7)).budget.spent, '選んでいるあいだは、まだ使ったお金に入らない');
+  assert.equal(v.budget.spent, U.view(stageWithLeft(12, LEFT)).budget.spent, '選んでいるあいだは、まだ使ったお金に入らない');
 });
 
 test('演出の発注：proceed で代金が使ったお金に入る。eventClosed の delta −代金、履歴にお金の行。0個なら予算は変わらず delta 0', () => {
