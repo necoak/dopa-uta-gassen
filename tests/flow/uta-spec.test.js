@@ -6,7 +6,7 @@
 // config や state の中身を読むのは、企画書に数がない（Q3・Q6・Q7 で M1 が決めるもの）ところと、テストの足場（目標を低くして長く続ける）だけで、そこに注を付けた。
 // 画面に出す言葉と phase・操作・イベントの名前は docs/api.md のキー（企画書の言葉と対応する）。
 // テスト名の先頭は企画書の節（「2節」「D-015」など）。
-// 乱数はテスト側のシード付き。エンジンは Dopa.uta（なければ Dopa.engine）。
+// 乱数はテスト側のシード付き。エンジンは Dopa.engine。
 
 const test = require('node:test');
 const assert = require('node:assert/strict');

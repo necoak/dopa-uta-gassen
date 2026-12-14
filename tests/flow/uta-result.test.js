@@ -13,7 +13,7 @@ const { loadEngine } = require('../helpers/engine.js');
 function makeRunner(low) {
   const Dopa = loadEngine();
   if (low) Dopa.config.producer.targetStart = low;
-  const U = Dopa.uta;
+  const U = Dopa.engine;
   const C = JSON.parse(JSON.stringify(Dopa.config));
   const P = C.producer;
   const r1 = (v) => Math.round(v * 10) / 10;
@@ -205,7 +205,7 @@ test('結果の通しテスト（目標を低くして長く続ける）：勇�
 
 test('目標との境目：平均視聴率がちょうど目標と同じなら「届いた」（met、続投、missStreak は 0）。0.1 だけ足りなければ届かない', () => {
   const Dopa = loadEngine();
-  const U = Dopa.uta;
+  const U = Dopa.engine;
   let s = U.create({ seed: 5 });
   for (let i = 0; i < 1500 && !(s.phase === 'show' && s.show && s.show.index >= s.show.total); i += 1) s = U.apply(s, U.actions(s)[0]).state;
   assert.equal(s.phase, 'show');

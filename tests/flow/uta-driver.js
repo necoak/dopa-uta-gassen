@@ -2,7 +2,7 @@
 // ドパ歌の通しテストの道具（持ち主：qa。T-111）。テストではない（名前が `.test.js` で終わらないので、`tests/index.js` は読まない）。
 // uta-play.test.js と uta-spec.test.js と uta-words.test.js が使う。
 //
-// - エンジンは Dopa.uta、なければ Dopa.engine（M2 の差し替えの回のあとも同じテストが使えるように。docs/backlog.md T-111）
+// - エンジンは Dopa.engine（M1 のあいだは仮の名前空間（uta）だった。T-201 で Dopa.engine に入れ替わり、T-202 で読み替えた）
 // - 乱数はテスト側のシード付き（mulberry32）。エンジンの乱数には触らない
 // - 操作は actions(state) から選ぶ（エンジンの中身は見ない）。画面の phase の名前と操作の type の名前は docs/api.md 4節・5節
 
@@ -10,8 +10,8 @@ const { loadEngine } = require('../helpers/engine.js');
 
 function load() {
   const Dopa = loadEngine();
-  const E = Dopa.uta || Dopa.engine;
-  if (!E || typeof E.create !== 'function' || typeof E.actions !== 'function') throw new Error('ドパ歌のエンジン（Dopa.uta か Dopa.engine）がありません');
+  const E = Dopa.engine;
+  if (!E || typeof E.create !== 'function' || typeof E.actions !== 'function') throw new Error('ドパ歌のエンジン（Dopa.engine）がありません');
   return { Dopa, E };
 }
 

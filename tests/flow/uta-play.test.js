@@ -1,6 +1,6 @@
 'use strict';
 // ドパ歌の通しプレイの自動テスト（持ち主：qa。T-111。docs/backlog.md「T-111 の完了条件」1）。
-// エンジン（Dopa.uta、なければ Dopa.engine）を、actions(state) から選ぶランダムな操作で多数回 ending まで遊ばせ、
+// エンジン（Dopa.engine）を、actions(state) から選ぶランダムな操作で多数回 ending まで遊ばせ、
 // 壊れないこと・必ず終わること・数が合うことを確かめる。企画書の規則そのもの（順番・上限・評価）は uta-spec.test.js が見る。
 //
 // 確かめること（1回の遊びごと、すべて 4月1日の1年目から ending の finish まで）：
@@ -10,7 +10,7 @@
 //   (4) 予算の式が合う：合計 − 使ったお金 ＝ 残り、内訳の行の合計 ＝ 残り（予算会議のあと、局面が変わるたびと、お金が動く操作のあと）
 //   (5) ケチ進行（phase cut）から必ず抜ける。抜けたときの残りは 0 以上。年の進行（year）に戻ったときも残りは 0 以上（企画書2節）
 //   (6) 必ず ending に着く（歩数の上限と年の上限で止めない。上限に当たったら失敗）
-//   (7) toBest・mergeBest が JSON で往復する
+//   (7) toBest・mergeBest が JSON で往復する。通しで遊んだ最高記録が save.serialize → parse で往復し（キーは format・best・run だけ、broken なし）、途中で切れた保存データは broken で知らせる（T-202）
 //   (8) apply は渡した state を書き換えない（25歩ごとに JSON で見る）、同じシードと同じ操作の並びは同じ結果（先頭の回だけ）
 //   (9) 育成スピン（D-041。T-153・回94）：毎年3回（春・夏・秋）開いて回し、ending までに ending の年数 × 3 回。
 //       trainSpun の勢い・人気は下がらず幅の中、ランクの文字は数値から決まり下がらない。役が4つとも出て、ランクが上がるスピンがある
@@ -208,9 +208,25 @@ function checkBest(Dopa, E, finals) {
     // 前の記録を読み直して合わせても同じ（保存して読み直す形）
     const reread = Dopa.save.mergeBest(merged ? JSON.parse(JSON.stringify(merged)) : null, JSON.parse(text));
     assert.equal(JSON.stringify(reread), nt, '保存して読み直した記録と合わせても同じ結果になる');
+    // (7b) 保存の形（docs/api.md 8節。T-201）：通しで遊んだ最高記録を serialize → parse で往復する。
+    //      保存されるのは format・best・run の3つだけ（M2 では run は null）。往復して broken にならず、同じ best が戻る
+    const saved = Dopa.save.serialize({ best: next, run: null });
+    assert.deepStrictEqual(Object.keys(JSON.parse(saved)), ['format', 'best', 'run'], '保存のキーが format・best・run の3つだけでない');
+    assert.equal(JSON.parse(saved).format, 2);
+    assert.equal(JSON.parse(saved).run, null, 'M2 では run を保存しない');
+    const back = Dopa.save.parse(saved);
+    assert.equal(back.broken, false, '通しで遊んだ記録を保存して読み直すと broken になった');
+    assert.deepStrictEqual(D.plain(back.best), D.plain(next), '保存して読み直した best が元と違う');
+    assert.equal(back.run, null);
     merged = next;
   }
   assert.equal(Dopa.save.mergeBest(null, null), null);
+  // (7c) 途中で切れた保存データを読んでも例外を投げず、broken で知らせる（best・run は読めなかったので null）
+  const text = Dopa.save.serialize({ best: merged, run: null });
+  const cut = Dopa.save.parse(text.slice(0, Math.floor(text.length / 2)));
+  assert.equal(cut.broken, true, '途中で切れた保存データが broken にならない');
+  assert.equal(cut.best, null);
+  assert.equal(cut.run, null);
 }
 
 test(`通常の config で ${RUNS_NORMAL} 回、ランダムな操作（先へ進める操作を選びやすく）で ending まで遊ばせても壊れない`, () => {

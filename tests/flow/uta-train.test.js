@@ -11,7 +11,7 @@
 // 数値（確率・上がる幅・ランクの境目・人気と話題性の上限）は企画書にない（T-154 で決める・Q3）ので、ここでは数を決め打たず、規則（下がらない・幅の中・境目で決まる）と
 // 「空回りでないこと」（実際に回した数、役が出た数、ランクが上がった数の下限）だけを見る。下限は、測った値の半分以下に置いた（下げて通すためではない）。
 // 画面に出す言葉と phase・操作・イベントの名前は docs/api.md のキー（phase `train`、操作 `spinTrain`、イベント `trainSpun`、役 `jackpot`・`win`・`small`・`miss`）。
-// 乱数はテスト側のシード付き。エンジンは Dopa.uta（なければ Dopa.engine）。
+// 乱数はテスト側のシード付き。エンジンは Dopa.engine。
 
 const test = require('node:test');
 const assert = require('node:assert/strict');

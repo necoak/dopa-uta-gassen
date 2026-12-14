@@ -72,6 +72,22 @@ test('画面に出さない語：見本の語は当たり、画面で使う言�
   for (const word of hiddenAllowed) assert.ok(!re.test(word), `「${word}」が当たってしまう`);
 });
 
+// 宿題 H-004（T-202）：見本（EXAMPLES）に頼らず、語そのものを直接書いて固定する。見本から語を消しても、ここで気づく
+test('H-004 (1) 画面に出さない語：臓器の名前が付いたがん、覚せい剤、躁うつ病の言い方も当たる。「頑張る」の書き方は当たらない', () => {
+  const re = new RegExp(HIDDEN.join('|'), 'u');
+  for (const w of ['大腸がん', '肝臓がん', '子宮がん', '卵巣がん', '膵臓がん', '前立腺がん', '食道がん', '直腸がん', '大腸ガン', '胃がん', '胃ガン', '乳がん', '喉頭がん', '覚せい剤', '覚醒剤', '躁うつ病', '躁鬱病', 'うつ病']) {
+    assert.ok(re.test(w), `「${w}」が当たらない`);
+  }
+  for (const w of ['喉がんばる', '肝臓がんばる', '大腸ガンバ', '子宮がんばって', '体調不良', '喉の不調', '週刊誌の報道', '事務所とのトラブル']) {
+    assert.ok(!re.test(w), `「${w}」が当たってしまう`);
+  }
+});
+
+test('H-004 (3) 日テレ：「朝日テレビ」のような前に字が付く日常の言い方には当たらず、日テレそのものと、前後に字が付いた日テレは当たる', () => {
+  for (const w of ['朝日テレビ', '昨日テレビで見た', '今日テレビをつけた', '毎日テレビを見る']) assert.deepStrictEqual(hits(w), [], `「${w}」が禁止語に当たっている`);
+  for (const w of ['日テレ', '日テレ系', '日テレの番組', '【日テレ】', '在京局の日テレ', 'ＮＴＶ日テレ', '日本テレビ', 'テレビ朝日', 'テレ朝']) assert.notDeepStrictEqual(hits(w), [], `「${w}」が禁止語に当たらない`);
+});
+
 test('いまの成果物とソースが静的チェックに合格する', () => {
   execFileSync(process.execPath, [path.join(ROOT, 'tools', 'build.mjs')], { cwd: ROOT, stdio: 'ignore' });
   const out = execFileSync(process.execPath, [path.join(ROOT, 'tools', 'check.mjs')], { cwd: ROOT, encoding: 'utf8' });
