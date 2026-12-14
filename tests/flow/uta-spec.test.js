@@ -246,6 +246,24 @@ function getEasyRuns() {
   return easyRuns;
 }
 
+// スポンサーのニュースを多めに起こした通しプレイ（T-121 の足場）。T-121 で好調 0.0015 → 0.001、不祥事 0.003 → 0.00145 に下げたので（D-033）、
+// 通常の config の220回では好調・不祥事それぞれの件数が下限 20 に足りない。ニュースの確率だけを 0.003 に上げて、件数を集める
+// （契約したスポンサーにだけ起きる、額の動き、1年に1回まで、の規則は通常のままのエンジンで、同じ検査をかける）
+let newsRuns = null;
+let newsFail = null;
+function getNewsRuns() {
+  if (newsFail) throw newsFail;
+  if (!newsRuns) {
+    const { Dopa: ND, E: NE } = D.load();
+    ND.config.news.boom.prob = 0.003;
+    ND.config.news.scandal.prob = 0.003;
+    try {
+      newsRuns = collect(Array.from({ length: 150 }, (_, i) => 51000 + i), { engine: NE });
+    } catch (e) { newsFail = e; throw e; }
+  }
+  return newsRuns;
+}
+
 // ---------------------------------------------------------------------------
 // 2節 1年の流れ・時間の進み方（D-014）
 // ---------------------------------------------------------------------------
@@ -803,8 +821,12 @@ test('2節 曲順の発表：出場者全員が1回ずつ並び、最後の2組�
 test('2節 勝手に起きるもの：スポンサーのニュースは契約したスポンサーにだけ起き、好調は予算が増え、不祥事は減る。代わりの探しは1回だけ', () => {
   let boom = 0;
   let scandal = 0;
-  for (const run of getNormalRuns()) {
+  let normalNews = 0;
+  // 通常の config の通しプレイと、ニュースを多めに起こした通しプレイ（getNewsRuns）の両方に、同じ規則の検査をかける。件数（下限 20）は両方の合計
+  for (const run of getNormalRuns().concat(getNewsRuns())) {
+    const isNormal = normalRuns.includes(run);
     for (const Y of run.years) {
+      if (isNormal) normalNews += Y.news.length;
       for (const n of Y.news) {
         assert.ok(n.contracted.length >= 1, `seed ${run.seed}：スポンサーと契約していないのにニュース`);
         assert.ok(n.contracted.includes(n.sponsorId), `契約していないスポンサーのニュース ${n.sponsorId}（契約 ${n.contracted}）`);
@@ -817,6 +839,7 @@ test('2節 勝手に起きるもの：スポンサーのニュースは契約し
     }
   }
   assert.ok(boom >= 20 && scandal >= 20, `好調 ${boom}、不祥事 ${scandal}`);
+  assert.ok(normalNews >= 1, '通常の config の通しプレイでニュースが1件も起きない');
   // 代わりのスポンサー探しは1回だけ
   let searched = 0;
   for (let seed = 1; seed <= 400 && searched < 8; seed += 1) {
