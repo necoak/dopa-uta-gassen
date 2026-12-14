@@ -750,6 +750,14 @@ stage: '演出の発注を終えた',
 
 
 
+
+
+
+
+
+
+
+
 const train = {
 seasons: [
 { key: 'spring', label: '春', event: 'trainSpring' },
@@ -757,10 +765,10 @@ seasons: [
 { key: 'autumn', label: '秋', event: 'trainAutumn' },
 ],
 outcomes: [
-{ key: 'jackpot', label: '大当たり', prob: 0.1, popularity: [6, 10], buzz: [4, 8] },
-{ key: 'win', label: '当たり', prob: 0.25, popularity: [3, 6], buzz: [2, 4] },
-{ key: 'small', label: '小当たり', prob: 0.4, popularity: [1, 3], buzz: [1, 2] },
-{ key: 'miss', label: 'はずれ', prob: 0.25, popularity: [0, 0], buzz: [0, 0] },
+{ key: 'jackpot', label: '大当たり', prob: 0.1, popularity: [9, 13], buzz: [4, 8] },
+{ key: 'win', label: '当たり', prob: 0.3, popularity: [4, 7], buzz: [2, 4] },
+{ key: 'small', label: '小当たり', prob: 0.4, popularity: [2, 4], buzz: [1, 2] },
+{ key: 'miss', label: 'はずれ', prob: 0.2, popularity: [0, 0], buzz: [0, 0] },
 ],
 texts: {
 pLabel: '{pct}%',
@@ -1195,7 +1203,15 @@ targetMissRise: 0,
 
 
 
-rankBorders: { S: 9.5, A: 8.0, B: 6.5, C: 3.0 },
+
+
+
+
+
+
+
+
+rankBorders: { S: 10.0, A: 8.5, B: 6.5, C: 3.0 },
 missRankCap: 'C',
 legendGrade: 'legend',
 };
