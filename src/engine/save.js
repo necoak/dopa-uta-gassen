@@ -4,6 +4,7 @@
 // 中身は { format: 2, best, run }（best は最高記録。run は遊んでいる途中のプレイ＝年の始めの state の写し。D-004。
 // M2 ではいつも null。T-303（M3）で toRun・resume を足した。docs/api.md 8.1節）。
 // テンプレートの見本の形（format 1、records）と toRecord は、M2 の差し替えの回（T-201）で消した。
+// M4（T-401）で newBest（最高記録の更新の知らせ。docs/api.md 8.2節）を足した。保存の形（format 2）と state は変えていない。
 
 (function (global) {
   const Dopa = (global.Dopa = global.Dopa || {});
@@ -42,6 +43,17 @@
     const out = { mode: b.mode !== undefined ? b.mode : a.mode };
     for (const k of BEST_NUMBERS) out[k] = Math.max(a[k], b[k]);
     return { years: out.years, bestRating: out.bestRating, rivalWins: out.rivalWins, legendCount: out.legendCount, mode: out.mode };
+  };
+
+  // 最高記録の更新の知らせ（docs/api.md 8.2節。M4、T-401。企画書9節「最高記録（在任年数・最高視聴率）」。D-056 (12)）。
+  // 終わりの結果カードで「最高記録を更新」を出すかを、画面で数を比べずに決める（UC2）。比べ方は mergeBest と同じで、
+  // mergeBest が前の値から変えるときに true：years は在任年数が前より長い、rating は最高視聴率（bestRating）が前より高い。
+  // best が読めない（null・形が違う）なら両方 false。prev が読めない（null・形が違う）で best があれば両方 true（mergeBest が best を写す）。
+  // 乱数を引かない。渡したものを書き換えない
+  save.newBest = function (prev, best) {
+    if (!isBest(best)) return { years: false, rating: false };
+    if (!isBest(prev)) return { years: true, rating: true };
+    return { years: best.years > prev.years, rating: best.bestRating > prev.bestRating };
   };
 
   // ---------------------------------------------------------------------------

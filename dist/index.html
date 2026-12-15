@@ -1231,6 +1231,28 @@ trainSpin: 1.0,
 showOpen: 1.8,
 perform: 4.2,
 result: 5,
+
+
+
+fastForward: 3,
+
+
+reducedMotion: 0.25,
+
+effectKeys: ['eventFlash', 'budgetSpin', 'offerSpin', 'searchSpin', 'trainSpin', 'gradeSpin', 'reelStagger'],
+
+
+reelStagger: 0.28,
+
+gradeSpin: 1.2,
+};
+
+
+
+
+
+const sound = {
+tunes: 3,
 };
 
 
@@ -1311,6 +1333,7 @@ verdictNotes,
 endings,
 rating,
 timing,
+sound,
 sim,
 };
 })(typeof globalThis !== 'undefined' ? globalThis : this);
@@ -1872,6 +1895,17 @@ return roster;
 
 
 
+
+singers.tuneOf = function (id) {
+const n = Dopa.config.sound.tunes;
+const str = String(id);
+let sum = 0;
+for (let i = 0; i < str.length; i += 1) sum += str.charCodeAt(i);
+return (sum % n) + 1;
+};
+
+
+
 singers.view = function (s, relations, extra) {
 const config = Dopa.config;
 const c = cfg();
@@ -1907,6 +1941,7 @@ farewellHint: !!x.farewellHint,
 cast: !!x.cast,
 team: x.team || null,
 dropped: !!x.dropped,
+tune: singers.tuneOf(s.id),
 };
 };
 
@@ -3479,32 +3514,42 @@ return { key, label: item ? item.label : '' };
 };
 
 
+
+function slotViews(state) {
+const tl = Dopa.money.timeLabel;
+return show.slots(state).map((x) => ({ singerId: x.singerId, team: x.team, time: x.time, timeLabel: tl(x.time) }));
+}
+function guestAtView(state) {
+const g = state.guest;
+return g ? { time: g.at, timeLabel: Dopa.money.timeLabel(g.at) } : null;
+}
+
+
 show.orderView = function (state) {
 const n = (state.order || []).length;
-const tl = Dopa.money.timeLabel;
-const g = state.guest;
 return {
-slots: show.slots(state).map((x) => ({ singerId: x.singerId, team: x.team, time: x.time, timeLabel: tl(x.time) })),
+slots: slotViews(state),
 toriIndex: show.toriIndex(n),
 ootoriIndex: show.ootoriIndex(n),
-guestAt: g ? { time: g.at, timeLabel: tl(g.at) } : null,
+guestAt: guestAtView(state),
 outlook: show.outlook(state),
 };
 };
 
 
 
+
+
 show.showView = function (state) {
 const sh = state.show;
-const tl = Dopa.money.timeLabel;
 const n = (state.order || []).length;
 return {
 index: sh.index,
 total: sh.total,
-slots: show.slots(state).map((x, i) => {
+slots: slotViews(state).map((x, i) => {
 const res = sh.results[i] || null;
 const g = res ? Dopa.util.find(Dopa.config.grades, res.grade) : null;
-return { singerId: x.singerId, team: x.team, timeLabel: tl(x.time), grade: res ? res.grade : null, gradeLabel: g ? g.label : null, score: res ? res.score : null };
+return { singerId: x.singerId, team: x.team, timeLabel: x.timeLabel, grade: res ? res.grade : null, gradeLabel: g ? g.label : null, score: res ? res.score : null, time: x.time };
 }),
 scores: Object.assign({}, sh.scores),
 curve: sh.curve.map((p) => Object.assign({}, p)),
@@ -3514,6 +3559,7 @@ extras: show.extraTexts(state),
 done: sh.index >= sh.total,
 toriIndex: show.toriIndex(n),
 ootoriIndex: show.ootoriIndex(n),
+guestAt: guestAtView(state),
 };
 };
 
@@ -5474,6 +5520,7 @@ Dopa.engine = uta;
 
 
 
+
 (function (global) {
 const Dopa = (global.Dopa = global.Dopa || {});
 
@@ -5511,6 +5558,17 @@ if (!b) return Object.assign({}, a);
 const out = { mode: b.mode !== undefined ? b.mode : a.mode };
 for (const k of BEST_NUMBERS) out[k] = Math.max(a[k], b[k]);
 return { years: out.years, bestRating: out.bestRating, rivalWins: out.rivalWins, legendCount: out.legendCount, mode: out.mode };
+};
+
+
+
+
+
+
+save.newBest = function (prev, best) {
+if (!isBest(best)) return { years: false, rating: false };
+if (!isBest(prev)) return { years: true, rating: true };
+return { years: best.years > prev.years, rating: best.bestRating > prev.bestRating };
 };
 
 

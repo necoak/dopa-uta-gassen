@@ -388,6 +388,17 @@
   // view（docs/api.md 7節の singer）。乱数を引かない
   // ---------------------------------------------------------------------------
 
+  // 曲の番号（docs/api.md 7節「view の書き足し（M4。T-401）」の (n1)）：1〜config.sound.tunes。乱数を引かず、歌手の id だけから決める。
+  // 式：id の文字の符号（charCodeAt）の和を tunes で割った余り ＋ 1。同じ歌手はどの年もどの画面でも同じ番号。
+  // 歌手を作るときに乱数を引き足さない（state にも入れない。M4 の MC1・MC3）
+  singers.tuneOf = function (id) {
+    const n = Dopa.config.sound.tunes;
+    const str = String(id);
+    let sum = 0;
+    for (let i = 0; i < str.length; i += 1) sum += str.charCodeAt(i);
+    return (sum % n) + 1;
+  };
+
   // extra: { cast, team, farewellHint, dropped }（今年の出場者か・組・引退のほのめかし・今年降板したか（T-204。(v1)）。
   // 年の進行のエンジンが渡す。省けば false / null / false / false）
   singers.view = function (s, relations, extra) {
@@ -425,6 +436,7 @@
       cast: !!x.cast,
       team: x.team || null,
       dropped: !!x.dropped,
+      tune: singers.tuneOf(s.id), // M4（T-401。(n1)）：曲の番号
     };
   };
 

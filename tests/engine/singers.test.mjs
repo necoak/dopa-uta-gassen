@@ -60,6 +60,7 @@ test('歌手：view は docs/api.md 7節の singer の項目をすべて持つ',
     'popularity', 'skill', 'buzz', 'stability', 'fee', 'ranks', 'reach', 'reachLabel',
     'relations', 'farewellHint', 'cast', 'team',
     'dropped', // T-204（(v1)。docs/api.md 7節「view の書き足し（T-204）」）
+    'tune', // T-401（(n1)。docs/api.md 7節「view の書き足し（M4）」）
   ];
   const r = rosters[0];
   for (const s of r.singers) {

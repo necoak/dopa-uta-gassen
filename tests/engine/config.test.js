@@ -214,7 +214,9 @@ test('ドパ歌：12月25日〜31日に、1日1つずつ日ごとの文がある
 test('ドパ歌：秒数は docs/api.md 9.5節「秒数の数え方」のキーで、どれも正の数', () => {
   // trainSpin は T-153（D-041）から（育成スピンのスロット）
   const keys = ['month', 'week', 'day', 'eventFlash', 'budgetSpin', 'offerSpin', 'searchSpin', 'trainSpin', 'showOpen', 'perform', 'result'];
-  assert.deepEqual(Object.keys(config.timing), keys);
+  // M4（T-401。docs/api.md 3.1節の M4 の行）：倍率2つ・演出のキーの一覧・演出の秒数2つ。effectKeys のほかは正の数（tests/engine/view-t401.test.mjs）
+  const m4 = ['fastForward', 'reducedMotion', 'effectKeys', 'reelStagger', 'gradeSpin'];
+  assert.deepEqual(Object.keys(config.timing), keys.concat(m4));
   for (const k of keys) assert.ok(Number.isFinite(config.timing[k]) && config.timing[k] > 0, `${k}=${config.timing[k]}`);
 });
 

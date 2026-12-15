@@ -532,33 +532,43 @@
     return { key, label: item ? item.label : '' };
   };
 
+  // view の曲順の枠（[{ singerId, team, time, timeLabel }]）と、呼んだ急な話の時刻（{ time, timeLabel } | null）。
+  // view の order と show が同じ関数から出す（式を2か所に持たない。docs/api.md 7節「view の書き足し（M4。T-401）」の (n2)）
+  function slotViews(state) {
+    const tl = Dopa.money.timeLabel;
+    return show.slots(state).map((x) => ({ singerId: x.singerId, team: x.team, time: x.time, timeLabel: tl(x.time) }));
+  }
+  function guestAtView(state) {
+    const g = state.guest;
+    return g ? { time: g.at, timeLabel: Dopa.money.timeLabel(g.at) } : null;
+  }
+
   // view の order（docs/api.md 7節）
   show.orderView = function (state) {
     const n = (state.order || []).length;
-    const tl = Dopa.money.timeLabel;
-    const g = state.guest;
     return {
-      slots: show.slots(state).map((x) => ({ singerId: x.singerId, team: x.team, time: x.time, timeLabel: tl(x.time) })),
+      slots: slotViews(state),
       toriIndex: show.toriIndex(n),
       ootoriIndex: show.ootoriIndex(n),
-      guestAt: g ? { time: g.at, timeLabel: tl(g.at) } : null,
+      guestAt: guestAtView(state),
       outlook: show.outlook(state),
     };
   };
 
   // view の show（docs/api.md 7節）。toriIndex・ootoriIndex は M3（T-301。7節「view の書き足し（M3）」の (m1)。宿題 H-039 の (1)）：
-  // slots の中のトリ・大トリの位置。view の order と同じ関数（show.toriIndex・ootoriIndex）で出す（式を2か所に持たない）
+  // slots の中のトリ・大トリの位置。view の order と同じ関数（show.toriIndex・ootoriIndex）で出す（式を2か所に持たない）。
+  // slots[].time・guestAt は M4（T-401。7節「view の書き足し（M4）」の (n2)。宿題 H-039 の (2)）：view の order と同じ関数
+  // （slotViews・guestAtView）から出す。time はその組の時刻（0時からの分。curve[].minute と同じ物差し）
   show.showView = function (state) {
     const sh = state.show;
-    const tl = Dopa.money.timeLabel;
     const n = (state.order || []).length;
     return {
       index: sh.index,
       total: sh.total,
-      slots: show.slots(state).map((x, i) => {
+      slots: slotViews(state).map((x, i) => {
         const res = sh.results[i] || null;
         const g = res ? Dopa.util.find(Dopa.config.grades, res.grade) : null;
-        return { singerId: x.singerId, team: x.team, timeLabel: tl(x.time), grade: res ? res.grade : null, gradeLabel: g ? g.label : null, score: res ? res.score : null };
+        return { singerId: x.singerId, team: x.team, timeLabel: x.timeLabel, grade: res ? res.grade : null, gradeLabel: g ? g.label : null, score: res ? res.score : null, time: x.time };
       }),
       scores: Object.assign({}, sh.scores),
       curve: sh.curve.map((p) => Object.assign({}, p)),
@@ -568,6 +578,7 @@
       done: sh.index >= sh.total,
       toriIndex: show.toriIndex(n),
       ootoriIndex: show.ootoriIndex(n),
+      guestAt: guestAtView(state), // M4（T-401。(n2)）
     };
   };
 

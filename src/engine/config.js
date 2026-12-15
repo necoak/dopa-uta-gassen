@@ -1189,6 +1189,28 @@
     showOpen: 1.8, // 本番の始まり（見本：最初の1組までの 1800ms）
     perform: 4.2, // 本番の1組（見本：4200ms）
     result: 5, // 結果と続投の判定から次へ（見本に秒数がないので T-004 の仮の値のまま）
+    // ---- M4（T-401。docs/api.md 3.1節の M4 の行・9節「演出・音・振動」・9.5節の M4 の注）。どれも仮（M4 で決める。T-409 で仕上げる） ----
+    // 早送りの倍率（企画書2節「止める・早送り（×3）」・11節「年の進行」の早送り。D-056 (7)）。待ちの秒数をこれで割る。
+    // M2 からの画面側の定数 FAST_FORWARD（src/ui/app.js の ui.pace.fastForward）をここに移す（画面が読むのは T-402 から）
+    fastForward: 3,
+    // 動きを減らす設定（企画書11節「prefers-reduced-motion のときは演出を短くする」。D-056 (4)）のとき、effectKeys の秒数に掛ける倍率。
+    // 年の進行の自動の進み（month・week・day）と本番の showOpen・perform、result には掛けない
+    reducedMotion: 0.25,
+    // 「演出」の秒数のキー（reducedMotion を掛けるもの）。画面とテストが同じ一覧を読む（2か所に持たない）
+    effectKeys: ['eventFlash', 'budgetSpin', 'offerSpin', 'searchSpin', 'trainSpin', 'gradeSpin', 'reelStagger'],
+    // リールが2本以上のとき、1本目が止まってから次のリールが止まるまで（見本の 280ms）。各スロットの秒数（budgetSpin など）の中に
+    // 収める（yearSeconds の式に足さない。docs/api.md 9.5節）
+    reelStagger: 0.28,
+    // 本番の1組の出来のリール（企画書5節「本番の出来」）が回って止まるまで。perform の中に収める（gradeSpin ≤ perform。式に足さない）
+    gradeSpin: 1.2,
+  };
+
+  // =========================================================================
+  // 音（企画書3節「ジャンル」の「各ジャンル3曲ずつ」、13節「ジャンルごとの音（7種類×3曲）」。docs/api.md 3.1節の M4 の行。T-401）。
+  // 曲そのもの（音階・テンポ・リズムの型）は画面の持ち物（docs/api.md 9節の ui.music）。エンジンは歌手ごとの曲の番号（view の singer.tune）だけを決める
+  // =========================================================================
+  const sound = {
+    tunes: 3, // ジャンルごとの曲の数。view の singer.tune は 1〜この数（Dopa.singers.tuneOf）
   };
 
   // =========================================================================
@@ -1269,6 +1291,7 @@
     endings,
     rating,
     timing,
+    sound,
     sim,
   };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

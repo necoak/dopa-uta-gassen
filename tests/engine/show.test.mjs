@@ -292,7 +292,8 @@ test('show に入るとき：showStarted { slots（曲順のとおり）, extras
   assert.deepEqual(plain(started.slots), plain(swapped.order.map((id, i) => ({ singerId: id, team: teamOf(s, id), time: times(n)[i] }))));
   assert.deepEqual(plain(started.extras), [{ kind: 'host', id: s.choices.host }]);
   const v = U.view(s).show;
-  assert.deepEqual(Object.keys(v), ['index', 'total', 'slots', 'scores', 'curve', 'rating', 'rivals', 'extras', 'done', 'toriIndex', 'ootoriIndex']);
+  // guestAt は T-401（(n2)。docs/api.md 7節「view の書き足し（M4）」）
+  assert.deepEqual(Object.keys(v), ['index', 'total', 'slots', 'scores', 'curve', 'rating', 'rivals', 'extras', 'done', 'toriIndex', 'ootoriIndex', 'guestAt']);
   assert.equal(v.index, 0);
   assert.equal(v.total, n);
   assert.equal(v.done, false);
@@ -302,7 +303,7 @@ test('show に入るとき：showStarted { slots（曲順のとおり）, extras
   assert.deepEqual(plain(v.rivals), config.show.rivals.map((r) => ({ key: r.key, name: r.name })));
   assert.deepEqual(plain(v.rivals.map((r) => r.key)), RIVAL_KEYS);
   for (const x of v.slots) {
-    assert.deepEqual(Object.keys(x), ['singerId', 'team', 'timeLabel', 'grade', 'gradeLabel', 'score']);
+    assert.deepEqual(Object.keys(x), ['singerId', 'team', 'timeLabel', 'grade', 'gradeLabel', 'score', 'time']); // time は T-401（(n2)）
     assert.equal(x.grade, null);
     assert.equal(x.gradeLabel, null);
     assert.equal(x.score, null);
