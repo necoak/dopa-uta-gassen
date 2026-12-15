@@ -16,6 +16,13 @@
 //   sed -e "s/__MODE__/real/" docs/qa/fx-check.tpl.js > $SC/fx-real.js
 //   node tools/shot.mjs budget --no-presets --no-build --sizes 390x844 --out $SC/shots --eval $SC/fx-real.js
 //
+//   # (D) title：サウンドの試聴と音・振動の切りかえ（T-403。回194）：m1（試聴の押す・止める・切りかえる・もどる）・m2（音の切りかえ）・m4（振動の切りかえ）・曲が自分で終わる・画面を離れる／裏に回す
+//   sed -e "s/__MODE__/title/" docs/qa/fx-check.tpl.js > $SC/fx-title.js
+//   node tools/shot.mjs title --no-presets --no-build --sizes 390x844 --out $SC/shots --eval $SC/fx-title.js
+//   # (E) titlereal：本物の AudioContext での試聴（iframe。タップの前は locked、タップのあと played、長さ、止める、画面を裏に回す）
+//   sed -e "s/__MODE__/titlereal/" docs/qa/fx-check.tpl.js > $SC/fx-titlereal.js
+//   node tools/shot.mjs title --no-presets --no-build --sizes 390x844 --out $SC/shots --eval $SC/fx-titlereal.js
+//   （設定の保存の【動き】（開き直してもオフのまま、?seed= で保存しない、最高記録と続きが消えない）は docs/qa/save-check.tpl.js の m10）
 // 方式：
 //  - 見本の URL（?screen=）は ui.still なので、式の始めに Dopa.ui.motion.live(true) を呼んで、操作のあとの演出だけ本物の秒数で動かす（FX6）。
 //    押すのは本物のボタン（click()）。ui.sound.log・ui.vibe.log には still の理由で「求めた」ことが残る（played・done は false）。
@@ -480,6 +487,252 @@
     note('エンジンに出した操作は、予算会議の spinBudget と proceed 以外になし（applyCount は playSpin ごとに確かめた）');
     ui.motion.live(false);
     if (ui.sound.created()) fail('AudioContext を作った（見本のページでは作らない）');
+    return finish();
+  }
+  // ============ (D) title：サウンドの試聴と音・振動の切りかえ（T-403 の m1・m2・m4。回194） ============
+  // 使い方：sed -e "s/__MODE__/title/" docs/qa/fx-check.tpl.js > $SC/fx-title.js
+  //         node tools/shot.mjs title --no-presets --no-build --sizes 390x844 --out $SC/shots --eval $SC/fx-title.js
+  // （?screen=title の起動＝ui.still。曲は鳴らさないが、求めたことは ui.sound.log に music:<genre>:<tune>（why still）で残り、
+  //   playing() は曲の長さのあいだ { genre, tune }。画面の「再生中」の印がそれに合うことを見る。m3 は save-check.tpl.js の m10。）
+  if (MODE === 'title') {
+    if (document.documentElement.getAttribute('data-preset') || scr() !== 'title' || q.get('seed') !== null || !ui.still) return 'skip';
+    const PK = ui.store.prefsKey();
+    const click = (s) => { const b = $(s); if (!b) { fail('ボタンがない ' + s); return false; } b.click(); return true; };
+    const ons = () => $$('.tt-tune.on').map((b) => b.getAttribute('data-genre') + ':' + b.getAttribute('data-tune'));
+    const face = () => document.querySelector('.screen[data-face]').getAttribute('data-face');
+    const play = (g, t) => click('.tt-tune[data-genre="' + g + '"][data-tune="' + t + '"]');
+    const names = () => ui.sound.log.map((e) => e.name + ':' + e.why).reverse();
+    const G = Dopa.config.genres; const NT = Dopa.config.sound.tunes;
+    // ---- 初め：もとの面 ----
+    if (face() !== 'main' || ui.titleFace !== 'main') fail('初めの面が main でない ' + face());
+    if ($$('.tt-tune').length) fail('もとの面に曲のボタンがある');
+    if (j($$('[data-face-open]').map((b) => b.getAttribute('data-face-open'))) !== j(['sounds', 'howto'])) fail('もとの面の「サウンドの試聴」「遊び方」が2つでない');
+    if (ui.sound.log.length || ui.vibe.log.length) fail('起動の直後に音・振動を求めている');
+    const sBtn = $('[data-sound]'); const vBtn = $('[data-vibe]');
+    if (!sBtn || sBtn.getAttribute('data-sound') !== (ui.sound.on() ? 'on' : 'off')) fail('音の切りかえが ui.sound.on() と合わない');
+    if (ui.vibe.supported() !== !!vBtn) fail('振動の切りかえが supported() と合わない（supported ' + ui.vibe.supported() + '・ボタン ' + !!vBtn + '）');
+    if (ui.sound.on() !== true || ui.vibe.on() !== true) fail('初めの値がどちらもオンでない（D-056 (2)）');
+    // 44px 以上（U6）
+    for (const b of $$('.tt-pref, .tt-tool, .actions button')) { const r = b.getBoundingClientRect(); if (r.height < 43.5 || r.width < 43.5) fail('タップする場所が44px未満 ' + b.textContent + ' ' + Math.round(r.width) + '×' + Math.round(r.height)); }
+    note('もとの面：音・振動の切りかえ（振動は supported ' + ui.vibe.supported() + '）、「サウンドの試聴」「遊び方」。初めの値はどちらもオン、起動の直後に求めた音・振動なし、タップする場所は44px以上');
+
+    // ---- m1：試聴 ----
+    click('[data-face-open="sounds"]');
+    if (face() !== 'sounds' || ui.titleFace !== 'sounds') fail('m1 「サウンドの試聴」で面が sounds にならない');
+    if ($$('.tt-genre').length !== G.length || $$('.tt-tune').length !== G.length * NT) fail('m1 ジャンル×曲のボタンの数 ' + $$('.tt-genre').length + '×' + $$('.tt-tune').length);
+    if (j($$('.tt-genre-label').map((e) => e.textContent)) !== j(G.map((g) => g.label))) fail('m1 ジャンルの名前が config.genres の label と違う');
+    if (ui.music.playing() || ons().length) fail('m1 試聴の面を開いただけで曲が鳴っている印');
+    const back = $('[data-back]');
+    if (!back || back.textContent !== 'もどる' || !back.hasAttribute('data-primary')) fail('m1 主ボタン「もどる」がない');
+    const n0 = ui.sound.log.length;
+    play('enka', 2);
+    if (ui.sound.log.length !== n0 + 1 || ui.sound.log[0].name !== 'music:enka:2') fail('m1 演歌の曲2を押して ui.sound.log[0] が music:enka:2 でない ' + j(ui.sound.log[0]));
+    if (ui.sound.log[0].played || ui.sound.log[0].why !== 'still') fail('m1 見本の起動なのに鳴らしている／理由が still でない ' + j(ui.sound.log[0]));
+    if (j(ui.music.playing()) !== j({ genre: 'enka', tune: 2 })) fail('m1 playing() が演歌の曲2でない ' + j(ui.music.playing()));
+    if (j(ons()) !== j(['enka:2'])) fail('m1 「再生中」の印が演歌の曲2の1つだけでない ' + j(ons()));
+    if ($('.tt-tune.on .tt-tune-on') && getComputedStyle($('.tt-tune.on .tt-tune-on')).display === 'none') fail('m1 「再生中」の文字が見えない');
+    if ($('.tt-tune.on').textContent.indexOf('再生中') < 0) fail('m1 押している曲のボタンに「再生中」の文字がない');
+    if ($('.tt-tune.on').getAttribute('aria-pressed') !== 'true') fail('m1 aria-pressed が true でない');
+    note('m1 演歌の曲2：sound.log[0] music:enka:2（why still・played false）、playing() { enka, 2 }、「再生中」は1つだけ');
+    const nAfter1 = ui.sound.log.length;
+    play('enka', 2); // 同じボタン→止まる
+    if (ui.music.playing() !== null || ons().length) fail('m1 同じボタンをもう一度押しても止まらない ' + j(ui.music.playing()) + j(ons()));
+    if (ui.sound.log.length !== nAfter1) fail('m1 止めただけなのに音を求めた（log が増えた）');
+    note('m1 同じボタンをもう一度 → playing() null・印なし・新しい求めなし');
+    play('enka', 2); play('y10', 1); // 切りかえ
+    if (ui.sound.log[0].name !== 'music:y10:1' || j(ui.music.playing()) !== j({ genre: 'y10', tune: 1 }) || j(ons()) !== j(['y10:1'])) fail('m1 2010年代の曲1に切りかわらない ' + j(ui.music.playing()) + j(ons()));
+    else note('m1 演歌の曲2 → 2010年代の曲1：log[0] music:y10:1、playing() y10:1、印は1つ（切りかわる）');
+    // すべての曲のボタン：押すと求めた名前が music:<genre>:<tune>、いつも1つだけ
+    const bad = [];
+    for (const g of G) for (let t = 1; t <= NT; t++) {
+      play(g.key, t);
+      if (ui.sound.log[0].name !== 'music:' + g.key + ':' + t || j(ons()) !== j([g.key + ':' + t]) || j(ui.music.playing()) !== j({ genre: g.key, tune: t })) bad.push(g.key + ':' + t);
+    }
+    if (bad.length) fail('m1 押した曲と求めた曲・印が合わない ' + bad.join(','));
+    else note('m1 21個のボタンを順に押す：求めた名前・playing()・印がどれも押した曲と同じ（いつも1つ）');
+    // もどる：鳴っていない、タイトルの面
+    click('[data-back]');
+    if (ui.music.playing() !== null) fail('m1 「もどる」のあと playing() が null でない ' + j(ui.music.playing()));
+    if (face() !== 'main' || ui.titleFace !== 'main') fail('m1 「もどる」でもとの面に戻らない ' + face());
+    if ($$('.tt-tune').length) fail('m1 戻ったのに曲のボタンが残る');
+    note('m1 「もどる」→ playing() null・もとの面（data-face main・ui.titleFace main）');
+
+    // 曲が自分で終わる（いちばん短い曲を本物の時間で待つ）：印が消える
+    const shortest = Math.min(...G.map((g) => Math.min(...[1, 2, 3].map((t) => ui.music.compose(g.key, t).length))));
+    click('[data-face-open="sounds"]');
+    const gShort = G.map((g) => [1, 2, 3].map((t) => [g.key, t, ui.music.compose(g.key, t).length])).flat().sort((a, b) => a[2] - b[2])[0];
+    play(gShort[0], gShort[1]);
+    if (j(ons()) !== j([gShort[0] + ':' + gShort[1]])) fail('自然な終わり：始めの印がない');
+    await sleep((gShort[2] + 0.9) * 1000);
+    if (ui.music.playing() !== null || ons().length) fail('自然な終わり：' + gShort[2].toFixed(1) + ' 秒の曲が終わっても印が残る／playing() が残る ' + j(ui.music.playing()) + j(ons()));
+    else note('自然な終わり：いちばん短い曲（' + gShort[0] + ':' + gShort[1] + '、' + gShort[2].toFixed(1) + ' 秒）が終わると playing() null・印が消える（' + shortest.toFixed(1) + ' 秒）');
+
+    // 画面を離れる／裏に回す：曲が止まり、印が消える
+    play('y00', 2);
+    ui.show('title'); // 同じ画面でも leave が呼ばれる
+    if (ui.music.playing() !== null) fail('leave：ui.show("title") のあと playing() が残る');
+    if (face() !== 'sounds' || ons().length) fail('leave：面が sounds のまま印だけが消えるはず ' + face() + j(ons()));
+    else note('leave（ui.show("title")）：playing() null・面は sounds のまま・印なし');
+    play('y00', 2);
+    const vsDesc = Object.getOwnPropertyDescriptor(Document.prototype, 'visibilityState');
+    Object.defineProperty(document, 'visibilityState', { get: () => 'hidden', configurable: true });
+    document.dispatchEvent(new Event('visibilitychange'));
+    delete document.visibilityState;
+    if (ui.music.playing() !== null || ons().length) fail('画面を裏に回しても曲が止まらない ' + j(ui.music.playing()) + j(ons()));
+    else note('画面を裏に回す（visibilitychange hidden）：playing() null・印が消える');
+    void vsDesc;
+
+    // ---- m2：音の切りかえ（試聴の面の右上と、もとの面の右上は同じ設定） ----
+    play('now', 3);
+    if (!click('[data-sound]')) return finish();
+    if ($('[data-sound]').getAttribute('data-sound') !== 'off' || ui.sound.on() !== false) fail('m2 音を切りかえても data-sound が off／ui.sound.on() が false でない');
+    if (ui.music.playing() !== null || ons().length) fail('m2 音をオフにしたのに鳴っている曲が止まらない／印が残る');
+    if ($('.tt-off') && $('.tt-off').hidden) fail('m2 音がオフのとき「音がオフです」の知らせが出ない');
+    const nOff = ui.sound.log.length;
+    ui.sound.cue('win');
+    if (ui.sound.log[0].why !== 'off' || ui.sound.log.length !== nOff + 1) fail('m2 オフのあとの cue が why off でない ' + j(ui.sound.log[0]));
+    play('kayo', 1);
+    if (ui.sound.log[0].name !== 'music:kayo:1' || ui.sound.log[0].why !== 'off' || ui.sound.log[0].played) fail('m2 オフのあとの曲の求めが why off でない ' + j(ui.sound.log[0]));
+    if (ui.music.playing() !== null || ons().length) fail('m2 音がオフなのに曲が鳴っている印が出る ' + j(ui.music.playing()) + j(ons()));
+    else note('m2 音を切りかえ：data-sound off・ui.sound.on() false・cue と曲の求めは why off、playing() null・「再生中」の印なし・「音がオフです」が出る');
+    click('[data-back]');
+    if ($('[data-sound]').getAttribute('data-sound') !== 'off') fail('m2 もとの面の data-sound が off のまま保たれない');
+    click('[data-sound]');
+    if ($('[data-sound]').getAttribute('data-sound') !== 'on' || ui.sound.on() !== true) fail('m2 もう一度押しても on に戻らない');
+    else note('m2 もとの面でも同じ設定（off のまま）、もう一度押すと on・ui.sound.on() true');
+
+    // ---- m4：振動の切りかえ ----
+    if (ui.vibe.supported()) {
+      click('[data-vibe]');
+      if ($('[data-vibe]').getAttribute('data-vibe') !== 'off' || ui.vibe.on() !== false) fail('m4 振動を切りかえても data-vibe が off／ui.vibe.on() が false でない');
+      const nv = ui.vibe.log.length;
+      ui.vibe.buzz('rank');
+      if (ui.vibe.log.length !== nv + 1 || ui.vibe.log[0].why !== 'off' || ui.vibe.log[0].done) fail('m4 オフのあとの buzz が why off でない ' + j(ui.vibe.log[0]));
+      else note('m4 振動を切りかえ：data-vibe off・ui.vibe.on() false・buzz は why off');
+      click('[data-vibe]');
+      if ($('[data-vibe]').getAttribute('data-vibe') !== 'on' || ui.vibe.on() !== true) fail('m4 もう一度押しても on に戻らない');
+    } else note('m4 この端末は navigator.vibrate がない（振動の切りかえは出さない）');
+    // iPhone の Safari は navigator.vibrate がない：振動の切りかえを出さない（音の切りかえは残る）。vibrate を消して描き直し、戻す
+    {
+      Object.defineProperty(navigator, 'vibrate', { value: undefined, configurable: true, writable: true });
+      ui.show('title');
+      const gone = ui.vibe.supported() === false && !$('[data-vibe]') && !!$('[data-sound]');
+      const nv = ui.vibe.log.length; ui.vibe.buzz('rank');
+      const unsup = ui.vibe.log[0].why === 'unsupported' && ui.vibe.log.length === nv + 1;
+      delete navigator.vibrate;
+      ui.show('title');
+      if (!gone) fail('iPhone 相当（navigator.vibrate なし）で振動の切りかえが出る／音の切りかえが消える（supported ' + ui.vibe.supported() + '）');
+      else if (!unsup) fail('iPhone 相当で buzz が why unsupported でない ' + j(ui.vibe.log[0]));
+      else note('iPhone 相当（navigator.vibrate を消す）：supported() false・振動の切りかえ（data-vibe）なし・音の切りかえはある・buzz は why unsupported。戻すと振動の切りかえが出る（' + !!$('[data-vibe]') + '）');
+    }
+    // この起動は保存を止めている：切りかえても prefs を書かない
+    try { if (localStorage.getItem(PK) !== null || localStorage.length) fail('?screen= の起動で localStorage に書いた ' + localStorage.length + ' 件'); else note('?screen= の起動：切りかえを何度押しても localStorage に何も書かない'); } catch (e) { /* 使えない */ }
+
+    // ---- 遊び方の面 ----
+    click('[data-face-open="howto"]');
+    if (face() !== 'howto' || !$('.scroll.tt-howto') || $$('.tt-howto-part').length < 5) fail('遊び方の面が開かない／見出しが5つ未満');
+    if ($$('[data-sound],[data-vibe]').length) fail('遊び方の面に切りかえがある');
+    const nHowto = $$('.tt-howto-part').length;
+    const hb = $('[data-back]'); const hr = hb.getBoundingClientRect();
+    if (!hb || hb.textContent !== 'もどる' || Math.abs(hr.bottom - innerHeight) > 40) fail('遊び方の面の「もどる」がいちばん下でない');
+    click('[data-back]');
+    if (face() !== 'main') fail('遊び方から「もどる」でもとの面に戻らない');
+    else note('遊び方：見出し ' + nHowto + ' 個（.scroll）→ もどる → もとの面');
+
+    if (ui.sound.created()) fail('AudioContext を作った（見本のページでは作らない）');
+    if (ui.sound.log.some((e) => e.played) || ui.vibe.log.some((e) => e.done)) fail('見本のページで鳴らした／振動した');
+    if (ui.sound.on() !== true || ui.vibe.on() !== true) { ui.sound.set(true); ui.vibe.set(true); }
+    ui.music.stop();
+    return finish();
+  }
+  // ============ (E) titlereal：本物の AudioContext での試聴（T-403 の完了条件 9 の m1 の音の側。回194。iframe で still でない起動） ============
+  if (MODE === 'titlereal') {
+    if (document.documentElement.getAttribute('data-preset') || scr() !== 'title' || q.get('seed') !== null) return 'skip';
+    const KEY = Dopa.config.storage.key;
+    const html = '<!DOCTYPE html>' + document.documentElement.outerHTML.replace(/^<html([^>]*)>/, (m, attrs) => '<html' + attrs.replace(/\sdata-(ready|selftest|preset|error)="[^"]*"/g, '') + '>');
+    const PRE = 'window.__errs=[];addEventListener("error",function(e){__errs.push(String(e.message))});'
+      + 'var __ce=console.error;console.error=function(){__errs.push("console.error "+Array.prototype.join.call(arguments," "));return __ce.apply(console,arguments)};'
+      + 'var __cw=console.warn;console.warn=function(){__errs.push("console.warn "+Array.prototype.join.call(arguments," "));return __cw.apply(console,arguments)};'
+      + 'window.__act=false;Object.defineProperty(navigator,"userActivation",{get:function(){return{hasBeenActive:window.__act,isActive:window.__act}},configurable:true});'
+      + 'window.__stops=[];window.__oscs=0;window.__ctx=null;window.__ctxs=0;'
+      + 'var __AC=window.AudioContext;if(__AC){window.AudioContext=function(){var c=new __AC();window.__ctx=c;window.__ctxs++;return c}}'
+      + 'var __os=OscillatorNode.prototype.start;OscillatorNode.prototype.start=function(){window.__oscs++;return __os.apply(this,arguments)};'
+      + 'var __oe=OscillatorNode.prototype.stop;OscillatorNode.prototype.stop=function(t){window.__stops.push(t);return __oe.apply(this,arguments)};'
+      + 'var __bs=AudioBufferSourceNode.prototype.start;AudioBufferSourceNode.prototype.start=function(t,o,d){window.__stops.push((t||0)+(d===undefined?1:d));return __bs.apply(this,arguments)};';
+    const f = document.createElement('iframe');
+    f.style.cssText = 'position:fixed;left:0;top:0;width:390px;height:844px;border:0;opacity:0;pointer-events:none';
+    f.srcdoc = html.replace('<head>', '<head><script>' + PRE + '<\/script>');
+    document.body.appendChild(f);
+    for (let i = 0; i < 200; i++) { await sleep(25); const d = f.contentDocument; if (d && d.documentElement && d.documentElement.getAttribute('data-ready') === '1' && f.contentWindow.Dopa) break; }
+    const W = f.contentWindow; const U = W.Dopa.ui; const WD = W.document;
+    const wq = (s) => WD.querySelector(s); const wqa = (s) => Array.from(WD.querySelectorAll(s));
+    const tune = (g, t) => wq('.tt-tune[data-genre="' + g + '"][data-tune="' + t + '"]');
+    const wons = () => wqa('.tt-tune.on').map((b) => b.getAttribute('data-genre') + ':' + b.getAttribute('data-tune'));
+    try {
+      if (U.still !== false || U.params.selftest) fail('iframe が確かめる起動（still）になっている');
+      wq('[data-face-open="sounds"]').click();
+      if (U.titleFace !== 'sounds') fail('試聴の面が開かない');
+      // タップの前（locked）：求めたことは残るが鳴らさず、AudioContext を作らない
+      tune('enka', 2).click(); // ※ click() は文書の click を出すので、unlock が試される。activation が false の作り物なので作らない
+      const l0 = U.sound.log[0];
+      if (l0.name !== 'music:enka:2' || l0.played || l0.why !== 'locked') fail('タップの前の曲の求めが locked でない ' + j(l0));
+      if (U.sound.created() || W.__ctxs) fail('タップの前に AudioContext を作った');
+      note('タップの前：music:enka:2 は why ' + l0.why + '・played false・AudioContext なし（playing() ' + j(U.music.playing()) + '）');
+      tune('enka', 2).click();
+      if (U.music.playing() !== null) fail('同じボタンで止まらない');
+      // タップのあと：本物の AudioContext で鳴る
+      W.__act = true;
+      WD.dispatchEvent(new W.PointerEvent('pointerdown', { bubbles: true }));
+      if (!U.sound.created() || W.__ctxs !== 1) fail('タップのあと AudioContext を1つ作っていない（' + W.__ctxs + '）');
+      const song = U.music.compose('kayo', 1);
+      W.__oscs = 0; W.__stops.length = 0;
+      const t0 = W.__ctx.currentTime;
+      tune('kayo', 1).click();
+      const l1 = U.sound.log[0];
+      if (l1.name !== 'music:kayo:1' || !l1.played || l1.why) fail('タップのあとの曲が played でない ' + j(l1));
+      await sleep(150);
+      const ctxState = W.__ctx.state; // headless では本物のユーザー操作がないので running にならない（suspended のまま）。ここは情報だけ（実機で確かめる：device-check）
+      if (W.__oscs < song.notes.length + song.backing.length) fail('発振器の数 ' + W.__oscs + ' がメロディ ' + song.notes.length + ' ＋ 伴奏 ' + song.backing.length + ' より少ない');
+      const lastStop = Math.max.apply(null, W.__stops) - t0;
+      if (!(lastStop >= song.length - 0.3 && lastStop <= song.length + 1.2)) fail('いちばん遅い音の止める時刻が曲の長さ ' + song.length.toFixed(2) + ' 秒と合わない（' + lastStop.toFixed(2) + ' 秒）');
+      if (j(wons()) !== j(['kayo:1']) || j(U.music.playing()) !== j({ genre: 'kayo', tune: 1 })) fail('「再生中」の印・playing() が kayo:1 でない');
+      else note('タップのあと：kayo:1 が played true・AudioContext ' + ctxState + '（headless は suspended が普通）・発振器 ' + W.__oscs + ' 個（メロディ ' + song.notes.length + ' ＋ 伴奏 ' + song.backing.length + ' ＋ 太鼓）・いちばん遅い止める時刻 ' + lastStop.toFixed(2) + ' 秒（曲 ' + song.length.toFixed(2) + ' 秒）');
+      // 切りかえ：ctx は1つのまま
+      tune('y90', 2).click();
+      if (j(U.music.playing()) !== j({ genre: 'y90', tune: 2 }) || j(wons()) !== j(['y90:2']) || W.__ctxs !== 1) fail('切りかえで y90:2 にならない／AudioContext が増えた');
+      else note('切りかえ：kayo:1 → y90:2（played ' + U.sound.log[0].played + '）、AudioContext は1つのまま');
+      // 画面を裏に回す：曲が止まり ctx が suspend する。戻っても勝手に鳴り出さず、次のタップで再開して鳴る
+      Object.defineProperty(WD, 'visibilityState', { get: () => 'hidden', configurable: true });
+      WD.dispatchEvent(new W.Event('visibilitychange'));
+      await sleep(150);
+      if (U.music.playing() !== null || wons().length) fail('裏に回しても曲が止まらない／印が残る');
+      const stHidden = W.__ctx.state;
+      if (ctxState === 'running' && stHidden !== 'suspended') fail('裏に回しても AudioContext が suspended にならない（' + stHidden + '）');
+      const nLog = U.sound.log.length;
+      delete WD.visibilityState;
+      WD.dispatchEvent(new W.Event('visibilitychange'));
+      await sleep(100);
+      if (U.sound.log.length !== nLog || U.music.playing() !== null) fail('戻っただけで勝手に鳴り出した');
+      tune('now', 3).click(); // 次のタップ：unlock が resume する
+      await sleep(150);
+      if (!U.sound.log[0].played || U.music.playing() === null) fail('戻ってから次のタップで曲を求めても鳴らさない（played ' + U.sound.log[0].played + '）');
+      else note('画面を裏に回す：曲が止まり（playing null・印なし）、AudioContext ' + ctxState + ' → ' + stHidden + '（headless は変わらない）。戻っただけでは鳴り出さず、次のタップ（now:3）で曲を求めると played true（再開して running になるかは実機）');
+      // 音をオフにすると止まる（保存先に書かないよう、ui.sound.set を直接）
+      U.sound.set(false);
+      if (U.music.playing() !== null || wons().length) fail('音をオフにしても曲が止まらない');
+      U.sound.set(true);
+      // もどる：止まる
+      tune('y00', 1).click();
+      wq('[data-back]').click();
+      if (U.music.playing() !== null || U.titleFace !== 'main') fail('「もどる」で止まらない／もとの面に戻らない');
+      else note('「もどる」：曲が止まり、もとの面（音をオフにすると止まることも確認）');
+      if (W.__errs.length) fail('iframe の例外・console の警告とエラー ' + W.__errs.slice(0, 2).join(' | '));
+    } finally {
+      try { if (W.Dopa && W.Dopa.ui.music) W.Dopa.ui.music.stop(); } catch (e) { /* 何もしない */ }
+      f.remove();
+      try { localStorage.removeItem(KEY); localStorage.removeItem(KEY + '.prefs'); } catch (e) { /* 使えない */ }
+    }
+    try { if (localStorage.length) fail('保存が残っている'); } catch (e) { /* 使えない */ }
     return finish();
   }
   return 'MODE がありません: ' + MODE;

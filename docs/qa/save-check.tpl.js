@@ -26,6 +26,9 @@
 //       （終わり方が2つ：続投できず ending ／勇退）
 //   m5  続きがあるとき「はじめから」の1回押しは文字が変わるだけで保存も変わらない。2回目で新しい1年目（run が替わる、最高記録は残る）。
 //       armed は「続きから」を押す・新しいゲームを始めると消える
+//   m10 （回194。T-403）音と振動の設定 prefs（キー dopautagassen.v1.prefs）：初めの値はオン・書かない／切りかえで {sound, vibe} が書かれ KEY は触らない／開き直してもオフのまま／
+//       読めない prefs は項目ごとに初めの値／続きありで試聴・遊び方を行き来しても KEY は1バイトも変わらず「はじめから」の1回目は取り消される／ending まで遊んでも prefs は残る／
+//       確認用の起動（?screen=・?seed=・見本）では読まず書かない。タイトルのボタンは `.actions button`（主ボタンの行）で数える（T-403 から上に切りかえと試聴・遊び方のボタンがある）
 //   m6  壊れた・古い保存 22通り：タイトルが出て例外がない。読めない run なら「続きから」も続きの知らせもない。読める最高記録は出る。
 //       「はじめる」（読める run があれば「続きから」）で結果まで遊べ、正しい形（format 2・broken でない）で書き直される
 //   m7  localStorage が例外を投げる・ない・null・書けない（満杯）・読めない・遊んでいる最中に書けなくなる → タイトルから ending・「タイトルへ」まで例外なく遊べる
@@ -69,6 +72,22 @@
       if (st.saveBest(BEST) !== false) fail('m8 ' + why + ' で saveBest が書いた');
       if (localStorage.getItem(KEY) !== before) fail('m8 ' + why + ' で保存が変わった');
       else note('m8 ' + why + '：読まず（loadRun・loadBest が null）、書かず（saveRun・saveEnd・clearRun・saveBest が false、保存の文字列は同じ）');
+      // m10（回194。T-403）：音と振動の設定 prefs も、確認用の起動では読まず・書かない（loadPrefs は初めの値、savePrefs・togglePref は書かない）
+      try {
+        const PKp = KEY + '.prefs'; const P0 = '{"sound":false,"vibe":false}';
+        localStorage.setItem(PKp, P0);
+        const lp = st.loadPrefs();
+        if (lp.sound !== true || lp.vibe !== true) fail('m10 ' + why + ' で prefs を読んだ ' + j(lp));
+        if (st.savePrefs({ sound: true, vibe: true }) !== false) fail('m10 ' + why + ' で savePrefs が書いた');
+        const s0 = Dopa.ui.sound.on(); const v0 = Dopa.ui.vibe.on();
+        st.togglePref('sound'); st.togglePref('vibe');
+        if (localStorage.getItem(PKp) !== P0) fail('m10 ' + why + ' で togglePref が prefs を書き換えた ' + localStorage.getItem(PKp));
+        st.applyPrefs();
+        if (Dopa.ui.sound.on() !== true || Dopa.ui.vibe.on() !== true) fail('m10 ' + why + ' で applyPrefs が保存の設定を入れた（確認用の起動は初めの値のはず）');
+        Dopa.ui.sound.set(s0); Dopa.ui.vibe.set(v0);
+        if (!ok) { /* 上で NG */ } else note('m10 ' + why + '：prefs を読まず（loadPrefs は初めの値のオン・オン）、書かず（savePrefs が false、togglePref は保存の文字列を書き換えない）、applyPrefs は入れ替えない');
+        localStorage.removeItem(PKp);
+      } catch (e) { fail('m10 ' + why + ' 例外 ' + e.message); }
       // a2：壊れた続きの守りは、保存してよい起動だけ。確かめる起動（この親）では、エンジンの例外をそのまま出して見つける（守りが例外を飲み込まない）
       const ui0 = Dopa.ui; const origApply = E.apply; let thrown = null; let ret = 'まだ';
       try {
@@ -97,7 +116,7 @@
       }
     }
   } catch (e) { fail('m8 例外 ' + e.message); }
-  try { localStorage.removeItem(KEY); } catch (e) { /* 使えない */ }
+  try { localStorage.removeItem(KEY); localStorage.removeItem(KEY + '.prefs'); } catch (e) { /* 使えない */ }
   if (q.get('screen') !== 'title' || q.has('seed') || q.has('preset')) {
     return { ok, text: (ok ? 'ok' : 'NG') + '（m8 だけ）\n' + out.join('\n') };
   }
@@ -208,7 +227,7 @@
     let f = await boot(null);
     if (!f.contentWindow.Dopa.ui.store.enabled()) fail('iframe で保存が止まっている（引数なしのはず）');
     if (hasResume(f) || restartBtn(f)) fail('m1 保存なしなのに「続きから」か「はじめから」がある');
-    const btns = qsa(f, 'button');
+    const btns = qsa(f, '.actions button'); // 主ボタンの行だけを数える（回194。T-403 からタイトルの上に音・振動の切りかえと「サウンドの試聴」「遊び方」のボタンがある）
     if (btns.length !== 1 || btns[0].textContent !== 'はじめる' || !btns[0].hasAttribute('data-primary')) fail('m1 保存なしの主ボタンが「はじめる」1つでない');
     if (title(f).indexOf('続き') >= 0) fail('m1 保存なしなのに「続き」の文字が出ている');
     f.contentWindow.Dopa.ui.startSeed = 11;
@@ -259,7 +278,7 @@
       f = await boot(mid);
       const ry = qs(f, '.resume-year');
       if (!hasResume(f) || !ry || ry.textContent !== '1年目の4月から') { fail('m2 ' + label + 'で閉じて開き直すと「続きから」（1年目の4月から）が出ない ' + (ry && ry.textContent)); f.remove(); continue; }
-      const low = qsa(f, 'button');
+      const low = qsa(f, '.actions button'); // 主ボタンの行（回194。T-403）
       if (!low[low.length - 1].hasAttribute('data-resume') || !low[low.length - 1].hasAttribute('data-primary') || low[low.length - 1].textContent !== '続きから') fail('m2 「続きから」が主ボタン（いちばん下）でない');
       if (!restartBtn(f) || restartBtn(f).textContent !== 'はじめから' || low.indexOf(restartBtn(f)) !== low.length - 2) fail('m2 「はじめから」が「続きから」の1つ上の data-confirm でない');
       const ui = f.contentWindow.Dopa.ui;
@@ -340,7 +359,7 @@
       if (scr(f) !== 'title' || restartBtn(f).textContent !== 'もう一度押すと続きが消えます' || restartBtn(f).getAttribute('aria-pressed') !== 'true') fail('m5 1回押しで進んだ/文字が変わらない ' + scr(f) + ' ' + restartBtn(f).textContent);
       else if (raw() !== rawBefore5) fail('m5 1回押しで保存が変わった');
       else note('m5 「はじめから」1回押し → title のまま、文字が「もう一度押すと続きが消えます」（aria-pressed true）、保存は同じ');
-      if (!hasResume(f) || qsa(f, 'button').pop() !== qs(f, '[data-resume]')) fail('m5 armed のあと主ボタンが「続きから」でなくなった');
+      if (!hasResume(f) || qsa(f, '.actions button').pop() !== qs(f, '[data-resume]')) fail('m5 armed のあと主ボタンが「続きから」でなくなった');
       f.contentWindow.Dopa.ui.startSeed = 22;
       restartBtn(f).click();
       const a5 = saved();
@@ -597,10 +616,126 @@
       if (bad) fail('a3 続きからの入口で例外：' + bad); else note('a3 「続きから」の入口で例外（onNewGame が例外）→ 入口の守りが受け、続きを消してタイトルに戻る（run null・最高記録は残る・「続きから」が出ない）');
     }
     f.remove();
+
+    // ===== m10（回194。T-403）：音と振動の設定 prefs（キー dopautagassen.v1.prefs）。T-403 の完了条件 5・9 の m2・m3 =====
+    // 書くのは切りかえを押したときだけ。最高記録と続き（KEY）には触らない。開き直しても残る。読めない中身は初めの値（オン）。
+    const PK = KEY + '.prefs';
+    const praw = () => { try { return localStorage.getItem(PK); } catch (e) { return null; } };
+    const preBoot = (p) => (p === null ? '' : 'try{localStorage.setItem(' + j(PK) + ',' + j(p) + ')}catch(e){}');
+    const sndBtn = (g) => qs(g, '[data-sound]');
+    const vibBtn = (g) => qs(g, '[data-vibe]');
+    const P = (g) => g.contentWindow.Dopa.ui;
+    const pj = (g) => j({ sound: P(g).sound.on(), vibe: P(g).vibe.on() });
+    {
+      // P1 初めの値：保存なし → どちらもオン。何も書かない
+      let g = await boot(null);
+      if (pj(g) !== j({ sound: true, vibe: true })) fail('m10 保存なしの初めの値がどちらもオンでない ' + pj(g));
+      else if (!sndBtn(g) || sndBtn(g).getAttribute('data-sound') !== 'on') fail('m10 保存なしで data-sound が on でない');
+      else if (praw() !== null || raw() !== null) fail('m10 開いただけで保存に書いた prefs ' + praw() + ' / KEY ' + raw());
+      else note('m10 保存なし：音・振動ともオン（data-sound on）、開いただけでは prefs も KEY も書かない');
+      // P2 音を切りかえる → prefs が書かれる。KEY は触らない。cue は why off
+      const ui2 = P(g);
+      sndBtn(g).click();
+      let pr = praw();
+      if (pr === null || j(JSON.parse(pr)) !== j({ sound: false, vibe: true })) fail('m10 音を切りかえた直後の prefs が {"sound":false,"vibe":true} でない ' + pr);
+      else if (raw() !== null) fail('m10 prefs を書いたとき KEY（最高記録・続き）にも書いた ' + raw());
+      else if (sndBtn(g).getAttribute('data-sound') !== 'off' || ui2.sound.on() !== false) fail('m10 音を切りかえても data-sound が off／ui.sound.on() が false でない');
+      else {
+        ui2.sound.cue('win');
+        if (ui2.sound.log[0].why !== 'off') fail('m10 オフのあとの cue が why off でない ' + ui2.sound.log[0].why);
+        else note('m10 音を切りかえ：prefs {"sound":false,"vibe":true}、KEY は null のまま、data-sound off、cue は why off');
+      }
+      let vibNote = '（この端末は navigator.vibrate がなく、振動の切りかえは出さない）';
+      if (ui2.vibe.supported()) {
+        if (!vibBtn(g)) fail('m10 振動できる端末なのに振動の切りかえがない');
+        else {
+          vibBtn(g).click();
+          pr = praw();
+          if (j(JSON.parse(pr)) !== j({ sound: false, vibe: false }) || vibBtn(g).getAttribute('data-vibe') !== 'off' || ui2.vibe.on() !== false) fail('m10 振動を切りかえたあとの prefs ' + pr);
+          else { ui2.vibe.buzz('rank'); if (ui2.vibe.log[0].why !== 'off') fail('m10 オフのあとの buzz が why off でない'); else vibNote = '、振動も切りかえて {"sound":false,"vibe":false}（buzz は why off）'; }
+        }
+      } else if (vibBtn(g)) fail('m10 振動できない端末なのに振動の切りかえが出ている');
+      const saved1 = praw();
+      g.remove();
+      // P3 開き直す：prefs だけ書き戻して新しく開く → オフのまま
+      g = await boot(null, preBoot(saved1));
+      const ui3 = P(g);
+      if (pj(g) !== j({ sound: false, vibe: ui3.vibe.supported() ? false : JSON.parse(saved1).vibe })) fail('m10 開き直しでオフのまま残らない ' + pj(g) + '（保存 ' + saved1 + '）');
+      else if (sndBtn(g).getAttribute('data-sound') !== 'off' || (ui3.vibe.supported() && vibBtn(g).getAttribute('data-vibe') !== 'off')) fail('m10 開き直しで切りかえのボタンがオフを出さない');
+      else {
+        ui3.sound.cue('win');
+        if (ui3.sound.log[0].why !== 'off') fail('m10 開き直したあとの cue が why off でない');
+        else if (praw() !== saved1 || raw() !== null) fail('m10 開き直しただけで保存が変わった ' + praw());
+        else note('m10 開き直してもオフのまま' + vibNote + '：data-sound off・ui.sound.on() false・cue は why off、開き直しただけでは保存は変わらない');
+      }
+      // もう一度押すと on に戻って保存される
+      sndBtn(g).click();
+      if (j(JSON.parse(praw()).sound) !== 'true' || sndBtn(g).getAttribute('data-sound') !== 'on') fail('m10 もう一度押しても on に戻って保存されない ' + praw());
+      else note('m10 もう一度押す → on に戻り、prefs の sound が true');
+      if (errs(g).length) fail('m10 errs ' + errs(g).join('|'));
+      g.remove();
+
+      // P5 読めない・形が違う prefs は、項目ごとに初めの値（オン）。例外なし。開いただけでは書き換えない
+      const bads = [
+        ['x', true, true], ['', true, true], ['null', true, true], ['[]', true, true], ['"s"', true, true], ['{"sound":"no","vibe":1}', true, true],
+        ['{"sound":false}', false, true], ['{"vibe":false,"extra":1}', true, false], ['{"sound":false,"vibe":false}', false, false], ['{"sound":true,"vibe":true}', true, true],
+      ];
+      const badOut = [];
+      for (const [s, wantS, wantV] of bads) {
+        const h = await boot(null, preBoot(s));
+        const got = pj(h);
+        if (got !== j({ sound: wantS, vibe: wantV })) badOut.push('「' + s + '」→ ' + got);
+        if (praw() !== s) badOut.push('「' + s + '」を開いただけで書き換えた → ' + praw());
+        if (scr(h) !== 'title' || errs(h).length) badOut.push('「' + s + '」で例外／タイトルでない ' + errs(h).join('|'));
+        h.remove();
+      }
+      if (badOut.length) fail('m10 読めない prefs の扱い ' + badOut.slice(0, 3).join(' / '));
+      else note('m10 読めない・形が違う prefs 10通り（x・空・null・[]・"s"・型違い・片方だけ・両方 off・両方 on）：例外なし、項目ごとに初めの値（オン）か保存の値、開いただけでは書き換えない');
+
+      // P6 m3：続きがあるタイトルで試聴・遊び方を行き来しても、続きと最高記録は変わらない。「はじめから」の1回押しは面を切りかえると戻る
+      const run21 = S.serialize({ best: BEST, run: S.toRun(E.create({ seed: 21 })) });
+      g = await boot(run21, preBoot('{"sound":false,"vibe":true}'));
+      const k0 = raw(); const t0 = j(P(g).titleRun); const b0 = j(P(g).titleBest);
+      const openFace = (name) => qs(g, '[data-face-open="' + name + '"]').click();
+      const bad6 = [];
+      for (const name of ['sounds', 'howto', 'sounds']) {
+        openFace(name);
+        if (P(g).titleFace !== name) bad6.push(name + ' に切りかわらない');
+        if (name === 'sounds') { const tn = qs(g, '.tt-tune[data-genre="y90"][data-tune="3"]'); if (tn) { tn.click(); tn.click(); } else bad6.push('曲のボタンがない'); }
+        qs(g, '[data-back]').click();
+        if (P(g).titleFace !== 'main' || !hasResume(g)) bad6.push(name + ' から戻っても「続きから」がない／面が main でない');
+        if (raw() !== k0) bad6.push(name + ' を行き来して KEY が変わった');
+      }
+      if (j(P(g).titleRun) !== t0 || j(P(g).titleBest) !== b0) bad6.push('titleRun・titleBest が変わった');
+      restartBtn(g).click();
+      if (restartBtn(g).getAttribute('aria-pressed') !== 'true') bad6.push('「はじめから」の1回目で armed にならない');
+      openFace('howto'); qs(g, '[data-back]').click();
+      if (!restartBtn(g) || restartBtn(g).getAttribute('aria-pressed') !== 'false' || restartBtn(g).textContent !== 'はじめから') bad6.push('面を行き来しても「はじめから」の1回目が残る（取り消されない）');
+      if (raw() !== k0) bad6.push('「はじめから」を1回押して面を行き来したら KEY が変わった');
+      qs(g, '[data-resume]').click();
+      if (scr(g) !== 'year' || j(S.toRun(P(g).app.state)) !== j(JSON.parse(k0).run) || raw() !== k0) bad6.push('行き来のあと「続きから」で続けられない／KEY が書き換わった（画面 ' + scr(g) + '）');
+      if (bad6.length) fail('m10(m3) 続きありで試聴・遊び方を行き来 ' + bad6.slice(0, 3).join(' / '));
+      else note('m10(m3) 続きあり：試聴（曲を押して止める）・遊び方を行き来しても KEY（run・最高記録）は1バイトも変わらない、titleRun・titleBest 同じ、「続きから」が残る。「はじめから」の1回目は面を行き来すると取り消され、続きから で保存の run のまま続けられる');
+      if (praw() !== '{"sound":false,"vibe":true}') fail('m10(m3) 行き来で prefs が変わった ' + praw());
+      g.remove();
+
+      // P7：遊び通して ending（saveEnd）・新しいゲームの保存のあとも prefs は残り、KEY の形は変わらない
+      g = await boot(null, preBoot('{"sound":false,"vibe":false}'));
+      P(g).startSeed = 4;
+      qs(g, '[data-primary]').click();
+      const kRun = saved();
+      const at7 = play(g, (sc) => sc === 'ending');
+      const kEnd = saved();
+      if (praw() !== '{"sound":false,"vibe":false}') fail('m10 はじめる〜ending のあと prefs が変わった ' + praw());
+      else if (!kRun || j(Object.keys(kRun)) !== j(['format', 'best', 'run']) || !kEnd || j(Object.keys(kEnd)) !== j(['format', 'best', 'run']) || at7 !== 'ending') fail('m10 KEY の形が変わった／ending に着かない ' + at7 + ' ' + j(Object.keys(kEnd || {})));
+      else if (kEnd.run !== null || !kEnd.best) fail('m10 ending のあとの保存が best あり・run null でない');
+      else note('m10 はじめる → ending まで遊ぶ（音・振動オフのまま）：prefs は変わらず、KEY は {format, best, run} のまま（ending で best あり・run null）');
+      g.remove();
+    }
   } catch (e) {
     fail('例外 ' + (e && e.stack));
   }
-  try { localStorage.removeItem(KEY); } catch (e) { /* */ }
+  try { localStorage.removeItem(KEY); localStorage.removeItem(KEY + '.prefs'); } catch (e) { /* */ }
   Array.from(document.querySelectorAll('iframe')).forEach((x) => x.remove());
   return { ok, text: (ok ? 'ok' : 'NG') + '\n' + out.join('\n') };
 })()
