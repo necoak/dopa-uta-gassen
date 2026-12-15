@@ -12,6 +12,14 @@
   "preset": "resume"
  },
  {
+  "screen": "title",
+  "preset": "sounds"
+ },
+ {
+  "screen": "title",
+  "preset": "howto"
+ },
+ {
   "screen": "year",
   "preset": null
  },
