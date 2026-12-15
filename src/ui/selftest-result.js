@@ -144,4 +144,55 @@
     if (!p || p.disabled || p.textContent !== 'タイトルへ' || !ui.findAction('finish')) bad.push('主ボタンが「タイトルへ」（finish）でない');
     return bad.length ? bad.join('、') : { ok: true, detail: want.best + '・' + want.rivalWins + '・' + want.legend + '・' + want.cut };
   }, { screen: 'ending' });
+
+  // ---- T-408：評価の印・最高記録の更新・見本では音を求めない ----
+  ui.registerSelfTest('result：評価の印の字が view.result.rank で、見本では押される動きを付けない', function (ctx) {
+    var r = view().result;
+    var mark = ctx.root.querySelector('.rs-rank-letter');
+    if (!mark) return '評価の印がない';
+    if (mark.textContent !== r.rank || mark.getAttribute('data-rank') !== r.rank) return '評価の印が「' + mark.textContent + '」（' + r.rank + '）';
+    if (!mark.classList.contains('rank-' + r.rank)) return '評価の印の色の class がない（rank-' + r.rank + '）';
+    if (mark.classList.contains('rs-stamp-in')) return '見本なのに押される動き（rs-stamp-in）が付いている';
+    return { ok: true, detail: '評価 ' + r.rank };
+  }, { screen: 'result' });
+
+  ui.registerSelfTest('ending：「最高記録を更新」の印が Dopa.save.newBest のとおり（見本 record で両方、ほかの見本では出ない）', function (ctx) {
+    var rec = ui.app.record;
+    if (!rec || rec.state !== ui.app.state) return '見本が前の最高記録を決めていない（ui.app.record がない）';
+    var n = Dopa.save.newBest(rec.prev, Dopa.save.toBest(ui.app.state));
+    if (n.years !== rec.years || n.rating !== rec.rating) return 'ui.app.record が newBest と違う';
+    var mark = ctx.root.querySelector('.ed-record');
+    var chips = Array.prototype.map.call(ctx.root.querySelectorAll('.ed-record-chip'), function (c) { return c.getAttribute('data-record'); });
+    var want = [];
+    if (n.years) want.push('years');
+    if (n.rating) want.push('rating');
+    var preset = ctx.params && ctx.params.preset;
+    if (preset === 'record' && want.length !== 2) return '見本 record なのに更新が ' + (want.join('・') || 'なし');
+    if (preset !== 'record' && want.length) return '見本 ' + (preset || '（なし）') + ' なのに更新が ' + want.join('・');
+    if (!want.length) return !mark || '更新がないのに印がある';
+    if (!mark) return '更新（' + want.join('・') + '）なのに印がない';
+    if (chips.join(',') !== want.join(',')) return '印の項目が ' + chips.join('・') + '（' + want.join('・') + '）';
+    var label = ctx.root.querySelector('.ed-record-label');
+    if (!label || label.textContent !== '最高記録を更新') return '印の文字が「' + (label ? label.textContent : null) + '」';
+    var yearsNew = !!ctx.root.querySelector('.ed-years.is-new .ed-new');
+    var bestNew = !!ctx.root.querySelector('[data-stat="best"].is-new .ed-new');
+    if (yearsNew !== n.years || bestNew !== n.rating) return '「更新」の札が在任 ' + yearsNew + '・最高視聴率 ' + bestNew;
+    return { ok: true, detail: '更新 ' + want.join('・') };
+  }, { screen: 'ending' });
+
+  ui.registerSelfTest('ending：見本では動き（ed-enter）を付けない', function (ctx) {
+    var card = ctx.root.querySelector('.ed-card');
+    if (!card) return 'カードがない';
+    return !card.classList.contains('ed-enter') || '見本なのにカードが出る動き（ed-enter）が付いている';
+  }, { screen: 'ending' });
+
+  ['result', 'ending'].forEach(function (name) {
+    ui.registerSelfTest(name + '：見本・自己テストでは音と振動を求めず、AudioContext を作らない（FX7）', function () {
+      var bad = [];
+      if (ui.sound.log.length) bad.push('音の記録 ' + ui.sound.log.map(function (e) { return e.name + (e.played ? '（鳴らした）' : ''); }).join('・'));
+      if (ui.vibe.log.length) bad.push('振動の記録 ' + ui.vibe.log.map(function (e) { return e.name + (e.done ? '（振動した）' : ''); }).join('・'));
+      if (ui.sound.created()) bad.push('AudioContext を作った');
+      return bad.length ? bad.join('、') : true;
+    }, { screen: name });
+  });
 })();

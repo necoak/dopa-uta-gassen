@@ -34,24 +34,57 @@
   font-size: var(--fs-min);
   color: var(--ink-weak);
 }
+/* 評価の印（判子の形。T-408）：丸い枠と二重の線、字だけを少し傾ける（枠ごと傾けると見出しの幅を超えるため）。
+   着いたばかりなら押される動き（rs-stamp-in。飾り） */
 .rs-rank-letter {
   display: inline-block;
   width: 44px;
-  border-radius: 10px;
-  background: var(--bg);
-  font-size: 28px;
+  height: 44px;
+  border: 3px solid currentColor;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 2px var(--canvas), inset 0 0 0 3px currentColor;
+  background: var(--canvas);
+  color: var(--ink-weak);
+  font-size: 24px;
   font-weight: 900;
-  line-height: 44px;
+  line-height: 38px;
   text-align: center;
 }
-.rs-rank-letter.rank-S,
+.rs-rank-glyph {
+  display: inline-block;
+  transform: rotate(-10deg);
+}
+.rs-rank-letter.rank-S {
+  color: #b3261e;
+  background: #fff4f0;
+}
 .rs-rank-letter.rank-A {
-  background: #f6e7c4;
-  color: #6b4a07;
+  color: #8a5a00;
+  background: #fdf6e6;
+}
+.rs-rank-letter.rank-B {
+  color: var(--accent);
 }
 .rs-rank-letter.rank-D {
-  background: #f7e6e6;
   color: var(--lose);
+  background: #f7e6e6;
+}
+.rs-rank-letter.rs-stamp-in {
+  animation: rs-stamp 420ms cubic-bezier(0.2, 0.9, 0.3, 1.2) 250ms both;
+}
+@keyframes rs-stamp {
+  0% {
+    opacity: 0;
+    transform: rotate(-14deg) scale(2.2);
+  }
+  70% {
+    opacity: 1;
+    transform: rotate(2deg) scale(0.92);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
 }
 
 .rs-sum {
@@ -261,23 +294,126 @@
 .ed-card p {
   margin: 0;
 }
-.ed-reason {
-  font-size: 32px;
-  font-weight: 900;
-  line-height: 1.2;
+/* 終わり方の印（判子の形。T-408） */
+.ed-reason-row {
   text-align: center;
+}
+.ed-reason {
+  display: inline-block;
+  padding: 0 14px;
+  border: 3px solid currentColor;
+  border-radius: 10px;
+  box-shadow: inset 0 0 0 2px var(--canvas), inset 0 0 0 3px currentColor;
+  font-size: 30px;
+  font-weight: 900;
+  line-height: 1.35;
   letter-spacing: 0.1em;
+  transform: rotate(-4deg);
 }
 .ed-card.reason-retired .ed-reason {
   color: #6b4a07;
+  box-shadow: inset 0 0 0 2px #fdf6e6, inset 0 0 0 3px currentColor;
 }
 .ed-card.reason-fired .ed-reason {
   color: var(--lose);
+}
+/* カードが出る動き（着いたばかりのときだけ。飾り） */
+.ed-card.ed-enter {
+  animation: ed-rise 420ms ease-out both;
+}
+.ed-card.ed-enter .ed-reason {
+  animation: ed-stamp 380ms cubic-bezier(0.2, 0.9, 0.3, 1.2) 300ms both;
+}
+.ed-card.ed-enter .ed-record {
+  animation: ed-pop 360ms ease-out 650ms both;
+}
+@keyframes ed-rise {
+  from {
+    opacity: 0;
+    transform: translateY(24px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes ed-stamp {
+  0% {
+    opacity: 0;
+    transform: rotate(-16deg) scale(1.9);
+  }
+  100% {
+    opacity: 1;
+    transform: rotate(-4deg) scale(1);
+  }
+}
+@keyframes ed-pop {
+  0% {
+    opacity: 0;
+    transform: scale(0.8);
+  }
+  70% {
+    opacity: 1;
+    transform: scale(1.04);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
 }
 .ed-years {
   font-size: var(--fs-head);
   font-weight: 700;
   text-align: center;
+}
+/* 最高記録を更新した項目の「更新」の札 */
+.ed-new {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 0 6px;
+  border-radius: 6px;
+  background: #8a5a00;
+  color: #ffffff;
+  font-size: var(--fs-min);
+  font-weight: 800;
+  line-height: 1.6;
+  vertical-align: middle;
+}
+.ed-stat.is-new {
+  box-shadow: inset 0 0 0 2px #c99a2e;
+}
+/* 「最高記録を更新」の印（T-408。PO の判断 (12)） */
+.ed-record {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, #fbe7b0, #f6d27a);
+  color: #4a3304;
+  text-align: center;
+}
+.ed-record-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 4px 6px;
+}
+.ed-record-label {
+  font-size: var(--fs-body);
+  font-weight: 900;
+  letter-spacing: 0.05em;
+}
+.chip.ed-record-chip {
+  background: #ffffff;
+  color: #6b4a07;
+  font-weight: 700;
+}
+.ed-record-prev {
+  font-size: var(--fs-min);
+  color: #4a3304;
 }
 .ed-stats {
   display: grid;

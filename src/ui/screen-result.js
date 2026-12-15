@@ -8,6 +8,14 @@
 //   「次の年へ」を押したら、引退・デビューの知らせを作る（ui.newYearNotice。次の年の 4月1日の year の画面が出す）
 // - ending：終わり方、在任年数、最高視聴率、他局に勝った年、伝説の名演の数、ケチ進行の回数、組の勝ち負け。
 //   主ボタン「タイトルへ」（finish。ui.act が finished のイベントで最高記録を保存し、ui.route が title に戻す）
+// 演出（T-408。docs/backlog.md「T-408 の完了条件」、docs/api.md 9節「演出・音・振動」・8.2節）：どれも止めない飾りで、主ボタンを止めない（FX2・FX3）。
+// - result に着いたとき（yearJudged のイベントのあと、その state で1回だけ）：評価の印が押される動き（CSS の rs-stamp-in）と
+//   平均視聴率の数え上げ（COUNT_MS。最後の字は view の値）。音：目標に届いた（result.met）は fanfare、届かず・更迭は low。評価 S は振動 rank
+// - ending に着いたとき（gameOver のあと、その state で1回だけ）：カードが出る動き（ed-enter）。音：勇退は fanfare、更迭は low。
+//   最高記録の更新（ui.app.record。ui.act が gameOver で保存を書く前に読んだ前の最高記録と Dopa.save.toBest を Dopa.save.newBest に渡した結果）が
+//   あれば「最高記録を更新」の印（どちらが更新か）を出し、RECORD_CUE_MS のあと jackpot。画面で数を比べない（UC2）
+// - 見本（ui.still）と自己テストでは動かさず、音を求めない（ui.motion.active() が false）。動きを減らす設定では動き（印・数え上げ・カード）を出さない。
+//   タイマーは画面ごとに1つ（fx.timer）。leave で止める。タイマーの中ではエンジンを呼ばない
 // 見本の作り方は ui.findSeed・ui.drive（src/ui/app.js）。見た目は src/styles/result.css
 (function () {
   'use strict';
@@ -17,9 +25,66 @@
 
   // 画面だけの数（UC6。ゲームの数ではない）
   var PRESET_TRIES = 200; // 見本を探すシードの数
+  var COUNT_MS = 700; // 平均視聴率の数え上げの長さ（飾り。主ボタンを止めない）
+  var COUNT_STEP_MS = 40; // 数え上げの1こまの間
+  var RECORD_CUE_MS = 650; // 終わりのカードが出てから「最高記録を更新」の音（jackpot）までの間（飾り。CSS の ed-record の animation-delay と同じ）
+  var RESULT_CUE = { met: 'fanfare', miss: 'low' }; // 結果の音（目標に届いた／届かず・更迭）
+  var RANK_BUZZ = { S: 'rank' }; // 評価ごとの振動
+  var ENDING_CUE = { retired: 'fanfare', fired: 'low' }; // 終わり方ごとの音
+  var RECORD_CUE = 'jackpot'; // 最高記録を更新したときの音
+  // 見本 ending:record の前の最高記録（今回より短く低い。docs/api.md 8.2節「見本の中で決めた前の最高記録」）
+  var RECORD_PRESET_PREV = { years: 1, bestRating: 20, rivalWins: 0, legendCount: 0 };
 
   function view() {
     return Dopa.engine.view(ui.app.state);
+  }
+
+  // ---- 演出（飾り）の状態。cued：音と動きを出した state（同じ state で描き直しても繰り返さない）、
+  // timer：数え上げか jackpot のタイマー（いつも1つ）、keep：自分で描き直すあいだ（leave で音を止めない）
+  var fx = { cued: null, timer: null, keep: false };
+  ui.onNewGame(function () {
+    stopFx();
+    fx.cued = null;
+  });
+
+  function stopFx() {
+    if (fx.timer !== null) clearTimeout(fx.timer);
+    fx.timer = null;
+  }
+
+  // いまの state に、その種類のイベント（yearJudged・gameOver）で着いたばかりか（1回だけ true）。
+  // 見本・自己テスト（ui.motion.active() が false）では印だけ付けて false（音と動きを出さない）
+  function arrived(type) {
+    var s = ui.app.state;
+    if (!s || fx.cued === s) return false;
+    var evs = ui.app.events || [];
+    var hit = false;
+    for (var i = 0; i < evs.length; i++) if (evs[i].type === type) hit = true;
+    if (!hit) return false;
+    fx.cued = s;
+    return ui.motion.active();
+  }
+
+  // 平均視聴率の数え上げ（飾り）：0 から value まで、最後は view の値の字。タイマーの中ではエンジンを呼ばない
+  function countUp(node, value) {
+    var start = Date.now();
+    node.textContent = ui.fmt.rating(0);
+    function step() {
+      fx.timer = null;
+      var k = Math.min(1, (Date.now() - start) / COUNT_MS);
+      if (k >= 1) {
+        node.textContent = ui.fmt.rating(value);
+        return;
+      }
+      node.textContent = ui.fmt.rating(value * (1 - (1 - k) * (1 - k)));
+      fx.timer = setTimeout(step, COUNT_STEP_MS);
+    }
+    fx.timer = setTimeout(step, COUNT_STEP_MS);
+  }
+
+  function leaveFx() {
+    stopFx();
+    if (!fx.keep) ui.sound.stopAll();
   }
 
   function teamLabel(v, key) {
@@ -111,7 +176,12 @@
           return;
         }
         confirm.state = ui.app.state;
-        ui.show('result');
+        fx.keep = true; // 自分の描き直し：鳴っている結果の音を止めない
+        try {
+          ui.show('result');
+        } finally {
+          fx.keep = false;
+        }
       },
     });
   }
@@ -140,14 +210,20 @@
     var next = ui.findAction('nextYear');
     var retire = ui.findAction('retire');
     var toEnding = ui.findAction('toEnding');
+    var fresh = arrived('yearJudged');
+    var moving = fresh && !ui.motion.reduced();
+    // 評価の印（判子の形。着いたばかりなら押される動き）
     var rank = el('div', { class: 'rs-rank' }, [
       el('span', { class: 'rs-rank-label', 'data-nowrap': true, text: '最終評価' }),
-      el('strong', { class: 'rs-rank-letter rank-' + r.rank, 'data-nowrap': true, text: r.rank }),
+      el('strong', { class: 'rs-rank-letter rank-' + r.rank + (moving ? ' rs-stamp-in' : ''), 'data-rank': r.rank, 'data-nowrap': true }, [
+        el('span', { class: 'rs-rank-glyph', text: r.rank }),
+      ]),
     ]);
+    var avg = el('strong', { class: 'rs-avg', 'data-nowrap': true, text: ui.fmt.rating(r.avgRating) });
     var sum = el('section', { class: 'rs-sum' }, [
       el('p', { class: 'rs-row' }, [
         el('span', { class: 'rs-label', 'data-nowrap': true, text: '平均視聴率' }),
-        el('strong', { class: 'rs-avg', 'data-nowrap': true, text: ui.fmt.rating(r.avgRating) }),
+        avg,
         el('span', { class: 'rs-target', 'data-nowrap': true, text: '目標 ' + ui.fmt.rating(r.target) }),
         el('span', { class: 'chip rs-met ' + (r.met ? 'ok' : 'ng'), 'data-nowrap': true, text: r.met ? '届いた' : '届かず' }),
       ]),
@@ -176,15 +252,37 @@
         el('div', { class: 'actions' }, buttons),
       ]),
     );
+    if (!fresh) return;
+    if (moving) countUp(avg, r.avgRating);
+    ui.sound.cue(r.met ? RESULT_CUE.met : RESULT_CUE.miss);
+    if (RANK_BUZZ[r.rank]) ui.vibe.buzz(RANK_BUZZ[r.rank]);
   }
 
   // ======================================================================
   // ending（終わりの結果カード）
   // ======================================================================
-  function stat(key, label, value) {
-    return el('div', { class: 'ed-stat', 'data-stat': key }, [
-      el('span', { class: 'ed-stat-label', 'data-nowrap': true, text: label }),
+  function stat(key, label, value, isNew) {
+    return el('div', { class: 'ed-stat' + (isNew ? ' is-new' : ''), 'data-stat': key }, [
+      el('span', { class: 'ed-stat-label', 'data-nowrap': true }, [label, isNew ? el('span', { class: 'ed-new', text: '更新' }) : null]),
       el('strong', { class: 'ed-stat-value', 'data-nowrap': true, text: value }),
+    ]);
+  }
+
+  // いまの state の最高記録の更新の知らせ（ui.app.record。別の state のものは使わない）
+  function recordOf() {
+    var rec = ui.app.record;
+    return rec && rec.state === ui.app.state ? rec : null;
+  }
+
+  // 「最高記録を更新」の印：どちらが更新か（在任年数・最高視聴率）と、前の最高記録（あれば。数は保存の値を見せるだけで比べない）
+  function recordMark(rec) {
+    var which = [];
+    if (rec.years) which.push(el('span', { class: 'chip ed-record-chip', 'data-record': 'years', 'data-nowrap': true, text: '在任年数' }));
+    if (rec.rating) which.push(el('span', { class: 'chip ed-record-chip', 'data-record': 'rating', 'data-nowrap': true, text: '最高視聴率' }));
+    var p = rec.prev;
+    return el('div', { class: 'ed-record', role: 'status' }, [
+      el('p', { class: 'ed-record-row' }, [el('strong', { class: 'ed-record-label', 'data-nowrap': true, text: '最高記録を更新' })].concat(which)),
+      p ? el('p', { class: 'ed-record-prev', 'data-nowrap': true, text: 'これまで　在任 ' + p.years + '年・最高視聴率 ' + ui.fmt.rating(p.bestRating) }) : null,
     ]);
   }
 
@@ -192,14 +290,24 @@
     var v = view();
     var e = v.ending;
     var t = e.teamRecord;
+    var rec = recordOf();
+    var news = rec && (rec.years || rec.rating) ? rec : null;
+    var fresh = arrived('gameOver');
+    var moving = fresh && !ui.motion.reduced();
     root.appendChild(
       el('div', { class: 'screen ending-screen ending' }, [
         head(v, '結果カード', null),
-        el('section', { class: 'ed-card reason-' + e.reason }, [
-          el('p', { class: 'ed-reason', 'data-nowrap': true, text: e.reasonLabel }),
-          el('p', { class: 'ed-years', 'data-nowrap': true, text: '在任 ' + e.years + '年' }),
+        el('section', { class: 'ed-card reason-' + e.reason + (moving ? ' ed-enter' : '') + (news ? ' has-record' : '') }, [
+          el('p', { class: 'ed-reason-row' }, [
+            el('span', { class: 'ed-reason', 'data-nowrap': true, text: e.reasonLabel }),
+          ]),
+          el('p', { class: 'ed-years' + (news && news.years ? ' is-new' : ''), 'data-nowrap': true }, [
+            el('span', { class: 'ed-years-text', text: '在任 ' + e.years + '年' }),
+            news && news.years ? el('span', { class: 'ed-new', text: '更新' }) : null,
+          ]),
+          news ? recordMark(news) : null,
           el('div', { class: 'ed-stats' }, [
-            stat('best', '最高視聴率', ui.fmt.rating(e.bestRating)),
+            stat('best', '最高視聴率', ui.fmt.rating(e.bestRating), !!(news && news.rating)),
             stat('rivalWins', '他局に勝った年', e.rivalWins + '年'),
             stat('legend', '伝説の名演', e.legendCount + '回'),
             stat('cut', 'ケチ進行', e.cutCount + '回'),
@@ -216,6 +324,14 @@
         ui.primaryRow('タイトルへ', ui.findAction('finish')),
       ]),
     );
+    if (!fresh) return;
+    if (ENDING_CUE[e.reason]) ui.sound.cue(ENDING_CUE[e.reason]);
+    if (news) {
+      fx.timer = setTimeout(function () {
+        fx.timer = null;
+        ui.sound.cue(RECORD_CUE);
+      }, RECORD_CUE_MS);
+    }
   }
 
   // ---- 見本（UC5：決まったシードと決まった操作で作る） ----
@@ -231,6 +347,7 @@
 
   ui.defineScreen('result', {
     render: renderResult,
+    leave: leaveFx,
     // （なし）＝続投
     open: function (seed) {
       if (!resultWhere(function (r) { return r.verdict === 'continue'; })(seed)) throw new Error('続投の結果に着きません（seed ' + seed + '）');
@@ -249,14 +366,32 @@
     },
   });
 
+  // 見本の前の最高記録を決めて、ui.app.record に入れる（確認用の URL では保存を読まないので。docs/api.md 8.2節）。
+  // prev を Dopa.save.newBest に渡すだけ（画面で数を比べない）
+  function presetRecord(prev) {
+    ui.app.record = ui.recordNews(prev, Dopa.save.toBest(ui.app.state), ui.app.state);
+    return ui.app.record;
+  }
+  // 前の最高記録が今回と同じ（どちらも更新でない。newBest が両方 false）
+  function sameAsNow() {
+    return presetRecord(Object.assign({}, Dopa.save.toBest(ui.app.state)));
+  }
+
+  function openFired(seed) {
+    if (ui.findSeed(seed, PRESET_TRIES, function (v, s) { return s.phase === 'ending' && v.ending.reason === 'fired'; }) === null) throw new Error('更迭の終わりに着きません（seed ' + seed + '）');
+  }
+
   ui.defineScreen('ending', {
     render: renderEnding,
-    // （なし）＝更迭で終わり
+    leave: leaveFx,
+    // （なし）＝更迭で終わり。前の最高記録は今回と同じ（更新の印は出ない）
     open: function (seed) {
-      if (ui.findSeed(seed, PRESET_TRIES, function (v, s) { return s.phase === 'ending' && v.ending.reason === 'fired'; }) === null) throw new Error('更迭の終わりに着きません（seed ' + seed + '）');
+      openFired(seed);
+      sameAsNow();
     },
     presets: {
-      // 長く続けて勇退：勇退を選べる年（canRetire）が来たら勇退する（retire）決まった操作で、勇退で終わった最初のシード
+      // 長く続けて勇退：勇退を選べる年（canRetire）が来たら勇退する（retire）決まった操作で、勇退で終わった最初のシード。
+      // 前の最高記録は今回と同じ（更新の印は出ない）
       retired: function (seed) {
         for (var s = seed; s < seed + PRESET_TRIES; s++) {
           ui.newGame(s);
@@ -265,9 +400,20 @@
             for (var i = 0; i < acts.length; i++) if (acts[i].type === 'retire') return acts[i];
             return null;
           });
-          if (ok && view().ending.reason === 'retired') return true;
+          if (ok && view().ending.reason === 'retired') {
+            sameAsNow();
+            return true;
+          }
         }
         return false;
+      },
+      // 最高記録を更新した終わり（T-408。PO の判断 (12)）：（なし）と同じ更迭の終わりに、見本の中で決めた前の最高記録
+      // RECORD_PRESET_PREV（今回より短く低い）を渡す。在任年数と最高視聴率の両方が更新（newBest が両方 true）でなければ見本を作らない
+      record: function (seed) {
+        openFired(seed);
+        var prev = Object.assign({}, RECORD_PRESET_PREV, { mode: ui.app.state.mode });
+        var rec = presetRecord(prev);
+        return rec.years && rec.rating;
       },
     },
   });

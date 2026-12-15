@@ -31,7 +31,8 @@
   var order = []; // 画面の名前（登録の順）
   // live：遊んでいるプレイ（ui.startGame・ui.resumeGame）なら true。見本と ?screen= で作った state は false。
   // abandoned：壊れたプレイを捨ててタイトルに戻したときの例外の文（ui.abandon。確かめる人が読む。なければ null）
-  var app = { state: null, events: [], screen: null, seed: null, live: false, abandoned: null };
+  // record：終わりに着いたとき（gameOver）の最高記録の更新の知らせ { state, prev, years, rating }（T-408。docs/api.md 8.2節。なければ null）
+  var app = { state: null, events: [], screen: null, seed: null, live: false, abandoned: null, record: null };
   var rendering = 0; // 画面を描いている途中（show の中）なら 1 以上。そのあいだの例外は show が受ける
 
   // ---- 画面の登録（tools/shot.mjs と e2e が読む。docs/api.md 9節） ----
@@ -307,6 +308,7 @@
     app.state = Dopa.engine.create(opts);
     app.events = [];
     app.live = false;
+    app.record = null;
     notice.value = null;
     newGameHooks.forEach(function (fn) { fn(); });
     return app.state;
@@ -360,6 +362,7 @@
     app.state = state;
     app.events = [];
     app.seed = state && state.seed;
+    app.record = null;
     notice.value = null;
     newGameHooks.forEach(function (fn) { fn(); });
     app.live = true;
@@ -388,9 +391,27 @@
     // 保存（docs/api.md 8.1節の書く時点 2・3。保存してよい起動だけ。ui.store が見る）
     r.events.forEach(function (e) {
       if (e.type === 'yearStarted') ui.store.saveRun(Dopa.save.toRun(app.state));
-      if (e.type === 'gameOver') ui.store.saveEnd(Dopa.save.toBest(app.state));
+      if (e.type === 'gameOver') {
+        var best = Dopa.save.toBest(app.state);
+        // 最高記録の更新の知らせ（T-408。docs/api.md 8.2節）：前の最高記録は、書く「前」に読む（書いたあとでは今回と同じになる）
+        app.record = ui.recordNews(ui.store.loadBest(), best, app.state);
+        ui.store.saveEnd(best);
+      }
     });
     return r;
+  };
+
+  // 最高記録の更新の知らせを作る（T-408）：前の最高記録 prev（null でもよい）と今回の best（Dopa.save.toBest）を Dopa.save.newBest に渡すだけ。
+  // 画面で数を比べない（UC2）。確認用の URL（保存を読まない）では prev が null なので、best があれば両方 true（8.2節）。
+  // 例外を投げない（知らせが作れなくても遊べる）。戻り { state, prev, years, rating }
+  ui.recordNews = function (prev, best, state) {
+    var n = { years: false, rating: false };
+    try {
+      n = Dopa.save.newBest(prev || null, best || null);
+    } catch (e) {
+      /* 知らせなし */
+    }
+    return { state: state || null, prev: prev || null, years: !!n.years, rating: !!n.rating };
   };
 
   // 見本で使う1歩：year は actions() の advance、ほかは pick(state, actions()) が返した操作（null なら Dopa.sim.decide）
