@@ -9,19 +9,17 @@
   var ui = Dopa.ui;
   var el = ui.el;
 
-  // 画面だけの数（UC6。M4 で config に移すか決める。D-048 (8)）
-  var FAST_FORWARD = 3; // 早送りの倍率（自動の進みの待ちを 1/3 にする。企画書2節「早送り（×3）」）
-
-  // 自動の進みの状態（画面を離れても残す。イベントの画面から戻ったときに同じ速さで続ける）
-  var run = { paused: true, fast: false, timer: null };
+  // 早送りの倍率 FAST_FORWARD と、止める・早送りの状態は app.js の ui.pace にある（T-209 で移した。本番 screen-show.js と同じ状態を使う）。
+  // 画面を離れても残す（イベントの画面から戻ったときに同じ速さで続ける）。タイマーはこの画面が持つ
+  var run = { timer: null };
+  var FAST_FORWARD = ui.pace.fastForward;
   ui.yearRun = {
     reset: function (paused) {
       stop();
-      run.paused = !!paused;
-      run.fast = false;
+      ui.pace.reset(paused);
     },
     state: function () {
-      return { paused: run.paused, fast: run.fast, ticking: run.timer !== null };
+      return { paused: ui.pace.paused(), fast: ui.pace.fast(), ticking: run.timer !== null };
     },
     fastForward: FAST_FORWARD,
   };
@@ -34,10 +32,9 @@
   // 次の1歩を予約する（タイマーはいつも1つだけ）
   function schedule() {
     stop();
-    if (run.paused) return;
+    if (ui.pace.paused()) return;
     var v = Dopa.engine.view(ui.app.state);
-    var ms = (Dopa.config.timing[v.period.key] * 1000) / (run.fast ? FAST_FORWARD : 1);
-    run.timer = setTimeout(tick, ms);
+    run.timer = setTimeout(tick, ui.pace.wait(Dopa.config.timing[v.period.key]));
   }
 
   function tick() {
@@ -106,7 +103,8 @@
     var feed = el('ol', { class: 'feed scroll', 'aria-label': '履歴' }, v.feed.map(feedRow));
     if (!v.feed.length) feed.appendChild(el('li', { class: 'feed-empty', text: 'まだ履歴はありません' }));
 
-    var paused = run.paused;
+    var paused = ui.pace.paused();
+    var fast = ui.pace.fast();
     root.appendChild(
       el('div', { class: 'screen year fit' }, [
         el('div', { class: 'y-top' }, [when, budget]),
@@ -119,10 +117,10 @@
           el('button', {
             type: 'button',
             class: 'ghost y-fast',
-            'aria-pressed': run.fast ? 'true' : 'false',
-            text: run.fast ? 'ふつう ×1' : '早送り ×' + FAST_FORWARD,
+            'aria-pressed': fast ? 'true' : 'false',
+            text: fast ? 'ふつう ×1' : '早送り ×' + FAST_FORWARD,
             onclick: function () {
-              run.fast = !run.fast;
+              ui.pace.toggleFast();
               ui.show('year');
             },
           }),
@@ -133,7 +131,7 @@
             'aria-pressed': paused ? 'true' : 'false',
             text: paused ? '▶ 進める' : '■ 止める',
             onclick: function () {
-              run.paused = !run.paused;
+              ui.pace.togglePaused();
               ui.show('year');
             },
           }),

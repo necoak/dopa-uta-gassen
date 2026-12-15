@@ -23,8 +23,9 @@
   // 仮の進め方（UC7。T-205〜T-210 で本物の画面に替える）：まだ画面のない phase の一覧。
   // 遊んでいるときにこの phase になったら、Dopa.sim.decide(state, 'balanced') で、画面のある phase に着くまで進める。
   // 本物の画面を作ったタスクは、その phase をここから外す（この1か所だけ）
-  // T-205 で budget・plan・sponsor、T-206 で train・stage・guest、T-207 で offer・announce、T-208 で news・cut・trouble を外した
-  var PROVISIONAL = ['order', 'show', 'result', 'ending'];
+  // T-205 で budget・plan・sponsor、T-206 で train・stage・guest、T-207 で offer・announce、T-208 で news・cut・trouble、
+  // T-209 で order・show を外した
+  var PROVISIONAL = ['result', 'ending'];
   var PROVISIONAL_POLICY = 'balanced';
 
   var defs = {}; // 画面の定義（ui.defineScreen）
@@ -176,6 +177,37 @@
       if (!ui.drive(ui.at(phase, year))) return false;
       return then ? then() : true;
     };
+  };
+
+  // ---- 自動の進みの速さ（止める・早送り） ----
+  // 年の進行（screen-year.js）と本番（screen-show.js）が同じ状態を使う。画面を離れても残すので、年の進行で早送りにしていれば
+  // 本番も早送りのまま始まる。エンジンには届かない（docs/api.md 4.1節）。タイマーは各画面が持ち、leave() で止める。
+  // T-209 で screen-year.js の FAST_FORWARD と止める・早送りの状態をここに移した（ui.yearRun は screen-year.js に残し、ここを読む）
+  var FAST_FORWARD = 3; // 画面だけの数（UC6。M4 で config に移すか決める。D-048 (8)）：早送りの倍率（待ちを 1/3 にする。企画書2節「早送り（×3）」）
+  var pace = { paused: true, fast: false };
+  ui.pace = {
+    fastForward: FAST_FORWARD,
+    // 止めた（paused が true）か進めるかを決め、早送りをやめる（title の「はじめる」・見本・?screen=）
+    reset: function (paused) {
+      pace.paused = !!paused;
+      pace.fast = false;
+    },
+    paused: function () {
+      return pace.paused;
+    },
+    fast: function () {
+      return pace.fast;
+    },
+    togglePaused: function () {
+      pace.paused = !pace.paused;
+    },
+    toggleFast: function () {
+      pace.fast = !pace.fast;
+    },
+    // config.timing の秒数を、いまの速さの待ち（ミリ秒）にする
+    wait: function (seconds) {
+      return (seconds * 1000) / (pace.fast ? FAST_FORWARD : 1);
+    },
   };
 
   // ---- 状態（エンジンを呼ぶだけ） ----
