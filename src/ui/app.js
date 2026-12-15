@@ -23,8 +23,8 @@
   // 仮の進め方（UC7。T-205〜T-210 で本物の画面に替える）：まだ画面のない phase の一覧。
   // 遊んでいるときにこの phase になったら、Dopa.sim.decide(state, 'balanced') で、画面のある phase に着くまで進める。
   // 本物の画面を作ったタスクは、その phase をここから外す（この1か所だけ）
-  // T-205 で budget・plan・sponsor、T-206 で train・stage・guest を外した
-  var PROVISIONAL = ['news', 'offer', 'cut', 'announce', 'trouble', 'order', 'show', 'result', 'ending'];
+  // T-205 で budget・plan・sponsor、T-206 で train・stage・guest、T-207 で offer・announce を外した
+  var PROVISIONAL = ['news', 'cut', 'trouble', 'order', 'show', 'result', 'ending'];
   var PROVISIONAL_POLICY = 'balanced';
 
   var defs = {}; // 画面の定義（ui.defineScreen）
@@ -120,6 +120,21 @@
     var list = Dopa.engine.actions(app.state);
     for (var i = 0; i < list.length; i++) {
       if (list[i].type === type && (key === undefined || list[i][key] === value)) return list[i];
+    }
+    return null;
+  };
+
+  // actions() の中から、型が同じで fields のキーがすべて同じ値の最初の操作を探す（なければ null）。
+  // ui.findAction はキー1つまでなので、キーが2つの操作（offer { singerId, fee }・swapTeam { a, b }・swap { a, b }）に使う。
+  // 返すのは actions() が出したオブジェクトそのもの（UC2）。T-207 で足した（offer・announce が使う）
+  ui.findActionWith = function (type, fields) {
+    var list = Dopa.engine.actions(app.state);
+    var keys = Object.keys(fields || {});
+    for (var i = 0; i < list.length; i++) {
+      if (list[i].type !== type) continue;
+      var ok = true;
+      for (var k = 0; k < keys.length; k++) if (list[i][keys[k]] !== fields[keys[k]]) ok = false;
+      if (ok) return list[i];
     }
     return null;
   };
