@@ -81,6 +81,10 @@
  },
  {
   "screen": "train",
+  "preset": "spinning"
+ },
+ {
+  "screen": "train",
   "preset": "spun"
  },
  {
@@ -106,6 +110,10 @@
  {
   "screen": "offer",
   "preset": "sheet"
+ },
+ {
+  "screen": "offer",
+  "preset": "spinning"
  },
  {
   "screen": "offer",
