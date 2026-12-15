@@ -79,6 +79,32 @@
     return bad.length ? '食い違い: ' + bad.join('、') : { ok: true, detail: 'お金 ' + r.spending.length + '行・ケチ進行 ' + r.cuts.length + '行・スポンサー ' + r.sponsorChecks.length + '行' };
   }, { screen: 'result' });
 
+  // T-307（D-054 (1)。回174 の qa）：行の数だけでなく、スポンサーの達成・未達の字と翌年の差し引きの額を view と比べる。
+  // 見本 penalty では、未達が1社以上あり、差し引きが0でないこと（上の比べが「なし」と「なし」の空振りにならない）も見る
+  ui.registerSelfTest('result：スポンサーの達成・未達と翌年の差し引きの額が view と同じ（見本 penalty では未達と差し引きがある）', function (ctx) {
+    var r = view().result;
+    var bad = [];
+    var rows = ctx.root.querySelectorAll('[data-block="sponsors"] .rs-line');
+    var miss = 0;
+    r.sponsorChecks.forEach(function (x, i) {
+      var row = rows[i];
+      var label = row ? text(row, '.rs-line-label') : null;
+      var value = row ? row.querySelector('.rs-line-value') : null;
+      var want = x.met ? '達成' : '未達';
+      if (label !== x.name) bad.push((i + 1) + '社目の名前「' + label + '」（' + x.name + '）');
+      if (!value || value.textContent !== want) bad.push(x.name + 'が「' + (value ? value.textContent : null) + '」（' + want + '）');
+      else if (!value.classList.contains(x.met ? 'ok' : 'ng')) bad.push(x.name + 'の色（' + want + '）');
+      if (!x.met) miss++;
+    });
+    if (rows.length !== r.sponsorChecks.length) bad.push('スポンサーの行 ' + rows.length + '（' + r.sponsorChecks.length + '）');
+    var pen = ctx.root.querySelector('[data-block="penalty"] .rs-line-value');
+    var wantPen = r.nextBudgetPenalty > 0 ? ui.fmt.money(r.nextBudgetPenalty) : 'なし';
+    if (!pen || pen.textContent !== wantPen) bad.push('翌年の差し引きが「' + (pen ? pen.textContent : null) + '」（' + wantPen + '）');
+    else if (pen.classList.contains('neg') !== r.nextBudgetPenalty > 0) bad.push('翌年の差し引きの色');
+    if (ctx.params && ctx.params.preset === 'penalty' && (miss === 0 || !(r.nextBudgetPenalty > 0))) bad.push('見本 penalty なのに未達 ' + miss + '社・差し引き ' + wantPen);
+    return bad.length ? '食い違い: ' + bad.join('、') : { ok: true, detail: 'スポンサー ' + r.sponsorChecks.length + '社（未達 ' + miss + '）・差し引き ' + wantPen };
+  }, { screen: 'result' });
+
   ui.registerSelfTest('result：記録の箱と主ボタンが表示領域に見える', function (ctx) {
     var box = ctx.root.querySelector('.rs-detail');
     var p = ctx.root.querySelector('[data-primary]');

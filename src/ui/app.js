@@ -121,6 +121,35 @@
     ]);
   };
 
+  // 日本語の文を、行を折ってよい切れ目（句読点のあと・漢字やカタカナのあとの助詞1字のあと）で区切り、区切りごとに
+  // 折れない箱（.phrase。screens.css）にして返す。狭い幅で「ヒッ／ト！」「ギャ／ラ」のように語の途中で折れないようにする
+  // （T-307。宿題 H-041 の (1)・D-054 (2)）。見た目のための区切りで、文の中身は変えない（つなげると元の文と同じ）。
+  // 1つの区切りが1行より長いときは、その区切りの中で折れる（max-width）
+  var PHRASE_END = '。、！？・）';
+  var PHRASE_PARTICLE = 'のがでをにはともへ';
+  function isKana(ch) {
+    return ch >= 'ぁ' && ch <= 'ゟ';
+  }
+  ui.phraseParts = function (text) {
+    var s = String(text);
+    var parts = [];
+    var start = 0;
+    for (var i = 0; i < s.length - 1; i++) {
+      var ch = s.charAt(i);
+      var cut = PHRASE_END.indexOf(ch) >= 0 ||
+        (PHRASE_PARTICLE.indexOf(ch) >= 0 && i > 0 && !isKana(s.charAt(i - 1)) && !isKana(s.charAt(i + 1)) && PHRASE_END.indexOf(s.charAt(i + 1)) < 0);
+      if (cut) {
+        parts.push(s.slice(start, i + 1));
+        start = i + 1;
+      }
+    }
+    parts.push(s.slice(start));
+    return parts;
+  };
+  ui.phrases = function (text) {
+    return ui.phraseParts(text).map(function (p) { return el('span', { class: 'phrase', text: p }); });
+  };
+
   // 選ぶカードの額の欄（T-306）。short（払えない＝view の canPick が false）なら、額の下に「予算が足りない」を添える
   // （docs/mock/screen-flow.html の演出の発注。plan の司会と stage の演出が使う。見た目は screens.css の .pick-price）
   ui.pickCost = function (text, short) {

@@ -18,6 +18,7 @@
 
   // 画面だけの数（UC6。ゲームの数ではない）
   var PRESET_TRIES = 200; // 見本（offer:over）を探すシードの数
+  var MORE_SLACK_PX = 2; // announce：組の箱の下にこれより多く隠れた中身があれば「下に続く」の札を出す（丸めの誤差を数えない）
   var DEFAULT_FEE = 'standard'; // 詳細を開いたときに選んでいる提示（相場どおり。画面の中だけの選択）
 
   function view() {
@@ -188,18 +189,21 @@
     root.appendChild(
       el('div', { class: 'screen cast offer fit', 'data-mode': 'sheet', 'data-singer': id }, [
         ui.eventHead(v, '歌手の打診'),
+        // 名前は1行目を横いっぱいに使う（「一覧へ」と状態の札はその下の行。幅320・長い名前でも名前を切らない。宿題 H-036 の (3)）
         el('section', { class: 'of-who' }, [
-          el('div', { class: 'of-who-main' }, [
-            el('p', { class: 'of-name-line' }, [el('strong', { class: 'of-who-name', 'data-name': 'clip', text: s.name }), stateChip(row)]),
-            el('p', { class: 'of-sub', 'data-nowrap': true, text: s.genreLabel + '・' + s.tierLabel }),
-            el('p', { class: 'of-stats' }, [
-              el('span', { class: 'of-stat', 'data-nowrap': true }, [el('span', { class: 'of-stat-label', text: '人気' }), el('strong', { text: String(s.popularity) })]),
-              el('span', { class: 'of-stat', 'data-nowrap': true }, [el('span', { class: 'of-stat-label', text: '勢い' }), el('strong', { text: String(s.buzz) })]),
-              el('span', { class: 'of-stat', 'data-nowrap': true }, [el('span', { class: 'of-stat-label', text: '相場' }), el('strong', { text: ui.fmt.money(s.fee) })]),
+          el('p', { class: 'of-who-head' }, [el('strong', { class: 'of-who-name', 'data-name': 'clip', text: s.name })]),
+          el('div', { class: 'of-who-body' }, [
+            el('div', { class: 'of-who-main' }, [
+              el('p', { class: 'of-name-line' }, [stateChip(row), el('span', { class: 'of-sub', 'data-nowrap': true, text: s.genreLabel + '・' + s.tierLabel })]),
+              el('p', { class: 'of-stats' }, [
+                el('span', { class: 'of-stat', 'data-nowrap': true }, [el('span', { class: 'of-stat-label', text: '人気' }), el('strong', { text: String(s.popularity) })]),
+                el('span', { class: 'of-stat', 'data-nowrap': true }, [el('span', { class: 'of-stat-label', text: '勢い' }), el('strong', { text: String(s.buzz) })]),
+                el('span', { class: 'of-stat', 'data-nowrap': true }, [el('span', { class: 'of-stat-label', text: '相場' }), el('strong', { text: ui.fmt.money(s.fee) })]),
+              ]),
+              el('p', { class: 'of-sub of-reach', text: '届く世代 ' + s.reachLabel }),
             ]),
-            el('p', { class: 'of-sub of-reach', text: '届く世代 ' + s.reachLabel }),
+            el('button', { type: 'button', class: 'ghost of-back', 'data-back': '1', text: '一覧へ', onclick: function () { sel.id = null; ui.show('offer'); } }),
           ]),
-          el('button', { type: 'button', class: 'ghost of-back', 'data-back': '1', text: '一覧へ', onclick: function () { sel.id = null; ui.show('offer'); } }),
         ]),
         el('div', { class: 'of-fees', role: 'group', 'aria-label': 'ギャラの提示' }, o.fees.map(function (f) { return feeButton(row, f, f.key === sel.fee); })),
         el('section', { class: 'scroll of-why' }, [
@@ -323,25 +327,39 @@
         el('strong', { class: cls, 'data-nowrap': true, text: value }),
       ]);
     };
+    // 選んだ歌手の名前は、案内の行に全部出す（組の列が狭く、名前が「…」で切れても、ここで全部読める。宿題 H-041 の (2)）
+    var picked = swapSel.id ? findBy(v.singers, 'id', swapSel.id) : null;
     var hint = swapSel.id
-      ? (swapSel.team === 'shu' ? '入れ替える銀組の歌手を選ぶ（同じ歌手でやめる）' : '入れ替える朱組の歌手を選ぶ（同じ歌手でやめる）')
-      : '組を入れ替えるなら、2人を選ぶ';
-    root.appendChild(
-      el('div', { class: 'screen cast announce fit' }, [
-        ui.eventHead(v, '出場歌手の発表'),
-        el('section', { class: 'an-card' }, [
-          el('div', { class: 'an-stats' }, [
-            stat('注目度', String(an.buzz), 'an-buzz'),
-            stat('初出場', an.rookieCount + '組', 'an-rookie'),
-            stat('見込み', an.outlook.label, 'an-outlook outlook-' + an.outlook.key),
-          ]),
-          el('p', { class: 'an-rival' }, [el('span', { class: 'an-rival-label', text: '他局の反応' }), el('span', { class: 'an-rival-text', text: an.rivalReaction })]),
+      ? [
+        el('span', { class: 'phrase' }, [el('strong', { class: 'an-hint-name', text: picked ? picked.name : swapSel.id }), 'を選んだ。']),
+        el('span', { class: 'phrase', text: swapSel.team === 'shu' ? '銀組の入れ替え相手を選ぶ（同じ歌手でやめる）' : '朱組の入れ替え相手を選ぶ（同じ歌手でやめる）' }),
+      ]
+      : [el('span', { text: '組を入れ替えるなら、2人を選ぶ' })];
+    var teams = el('div', { class: 'scroll an-teams' }, [teamColumn(v, 'shu', an.teams.shu, swapped), teamColumn(v, 'gin', an.teams.gin, swapped)]);
+    // 箱の下で切れた行があるときは、すぐ下の案内の行の頭に「下に続く」の札を出す（送らないと見えない行があると分かるように。
+    // 札は箱の外に置き、行の字を隠さない。宿題 H-036 の (2)）
+    var more = el('span', { class: 'an-more', 'data-nowrap': true, text: '▼ 下に続く' });
+    var screen = el('div', { class: 'screen cast announce fit' }, [
+      ui.eventHead(v, '出場歌手の発表'),
+      el('section', { class: 'an-card' }, [
+        el('div', { class: 'an-stats' }, [
+          stat('注目度', String(an.buzz), 'an-buzz'),
+          stat('初出場', an.rookieCount + '組', 'an-rookie'),
+          stat('見込み', an.outlook.label, 'an-outlook outlook-' + an.outlook.key),
         ]),
-        el('div', { class: 'scroll an-teams' }, [teamColumn(v, 'shu', an.teams.shu, swapped), teamColumn(v, 'gin', an.teams.gin, swapped)]),
-        el('p', { class: 'an-hint', text: hint }),
-        ui.primaryRow('決めて先へ', ui.findAction('proceed')),
+        el('p', { class: 'an-rival' }, [el('span', { class: 'an-rival-label', text: '他局の反応' }), el('span', { class: 'an-rival-text', text: an.rivalReaction })]),
       ]),
-    );
+      teams,
+      el('p', { class: 'an-hint' }, [more].concat(hint)),
+      ui.primaryRow('決めて先へ', ui.findAction('proceed')),
+    ]);
+    root.appendChild(screen);
+    // 描いた直後に箱の高さを測り、送ると下に続く行があるかで札を出す（送ったら付け直す）
+    var mark = function () {
+      screen.classList.toggle('more', teams.scrollHeight - teams.clientHeight - teams.scrollTop > MORE_SLACK_PX);
+    };
+    mark();
+    teams.addEventListener('scroll', mark);
   }
 
   // ---- 見本（決まったシードと決まった操作。UC5） ----

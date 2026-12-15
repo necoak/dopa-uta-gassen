@@ -193,12 +193,20 @@ div.of-row.st-cast {
 /* ---- 打診：1人の詳細（提示3つ・断られる確率と理由・承諾したときの残り） ---- */
 .of-who {
   flex: none;
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
   padding: 8px 10px;
   border: 1px solid var(--line);
   border-radius: 12px;
+}
+/* 名前は横いっぱいの1行（T-307。宿題 H-036 の (3)）。その下の行に、状態の札・数と「一覧へ」 */
+.of-who-head {
+  display: flex;
+  min-width: 0;
+  margin: 0;
+}
+.of-who-body {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
 }
 .of-who-main {
   flex: 1 1 auto;
@@ -349,8 +357,8 @@ div.of-row.st-cast {
 .an-outlook.outlook-low {
   color: var(--lose);
 }
-.an-rival {
-  margin-top: 4px !important;
+.an-card .an-rival {
+  margin-top: 4px;
   display: flex;
   gap: 8px;
   align-items: baseline;
@@ -415,6 +423,24 @@ div.of-row.st-cast {
   font-size: var(--fs-min);
   color: var(--ink-weak);
   white-space: nowrap;
+}
+/* 組の箱の下に隠れた行があるときだけ、案内の行の頭に出す札（T-307。宿題 H-036 の (2)）。箱の外なので行の字を隠さない */
+.an-more {
+  display: none;
+}
+.announce.more .an-more {
+  display: inline-block;
+  margin-right: 6px;
+  padding: 0 8px;
+  border-radius: 99px;
+  background: #1b2430;
+  color: #ffffff;
+  font-size: var(--fs-min);
+  line-height: 1.6;
+}
+.an-hint-name {
+  overflow-wrap: anywhere;
+  color: var(--ink);
 }
 .an-hint {
   flex: none;

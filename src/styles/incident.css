@@ -231,23 +231,37 @@
   font-size: var(--fs-label);
   color: var(--ink-weak);
 }
-/* 候補の名前は1行（長い名前は「…」で切る。data-name="clip"） */
+/* 代役の候補：1行目に名前を横いっぱい、2行目の左に人気、右にギャラと残り（入らなければギャラと残りを2段に。T-307。宿題 H-037 の (5)）。
+   名前は1行（それでも入らない長さなら「…」で切る。data-name="clip"） */
+.screen button.pick.tb-cand {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    'name name'
+    'sub money';
+  align-items: baseline;
+  gap: 2px 8px;
+}
 .tb-cand-name {
+  grid-area: name;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .tb-cand-sub {
+  grid-area: sub;
+  min-width: 0;
   font-size: var(--fs-min);
   color: var(--ink-weak);
 }
 .tb-cand-money {
-  flex: none;
+  grid-area: money;
   display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 2px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: baseline;
+  gap: 0 8px;
 }
 .tb-fee {
   font-size: var(--fs-label);
@@ -259,9 +273,12 @@
   color: var(--ink-weak);
   font-variant-numeric: tabular-nums;
 }
-/* 候補がいないときは、知らせが一覧の箱の場所を埋める（詰めたあとの数は主ボタンのすぐ上に置く） */
+/* 候補がいないときは、一覧の箱を出さずに1行で知らせる（T-307。宿題 H-037 の (4)）。詰めたあとの数はそのすぐ下に続く */
 .tb-nosub {
-  flex: 1 1 auto;
+  flex: none;
+  margin: 0;
+  font-size: var(--fs-label);
+  color: var(--ink-weak);
 }
 .tb-shrink-info {
   flex: none;

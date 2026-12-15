@@ -74,7 +74,7 @@
             el('span', { class: 'chip nw-kind kind-' + n.kind, 'data-nowrap': true, text: n.kindLabel }),
             el('span', { class: 'nw-sponsor', text: n.sponsorName }),
           ]),
-          el('h3', { class: 'nw-headline', text: n.headline }),
+          el('h3', { class: 'nw-headline' }, ui.phrases(n.headline)),
           el('p', { class: 'ic-row nw-delta' }, [
             el('span', { class: 'ic-row-label', 'data-nowrap': true, text: n.kind === 'boom' ? '追加の協賛' : '撤退で減る予算' }),
             el('strong', { class: 'delta ' + (n.delta >= 0 ? 'up' : 'down'), 'data-nowrap': true, text: ui.fmt.delta(n.delta) }),
@@ -153,10 +153,9 @@
       disabled: !action,
       onclick: function () { ui.run(action); },
     }, [
-      el('span', { class: 'pick-main' }, [
-        el('strong', { class: 'pick-name tb-cand-name', 'data-name': 'clip', text: s ? s.name : c.singerId }),
-        el('span', { class: 'tb-cand-sub', 'data-nowrap': true, text: s ? '人気 ' + s.popularity + '・' + s.tierLabel : '' }),
-      ]),
+      // 名前は1行目を横いっぱいに使い、人気とギャラ・残りは2行目に並べる（幅320・長い名前でも名前を切らない。宿題 H-037 の (5)）
+      el('strong', { class: 'pick-name tb-cand-name', 'data-name': 'clip', text: s ? s.name : c.singerId }),
+      el('span', { class: 'tb-cand-sub', 'data-nowrap': true, text: s ? '人気 ' + s.popularity + '・' + s.tierLabel : '' }),
       el('span', { class: 'tb-cand-money' }, [
         el('strong', { class: 'tb-fee', 'data-nowrap': true, text: 'ギャラ ' + ui.fmt.money(c.fee) }),
         el('span', { class: 'tb-after' + (c.leftAfter < 0 ? ' neg' : ''), 'data-nowrap': true, text: '残り ' + ui.fmt.money(c.leftAfter) }),
@@ -173,7 +172,8 @@
     var shrink = ui.findAction('shrink');
     var cands = t.candidates.length
       ? el('div', { class: 'scroll pick-list tb-list', 'aria-label': '代役の候補' }, [el('div', { class: 'pick-group' }, t.candidates.map(function (c) { return candRow(v, c); }))])
-      : el('p', { class: 'note tb-nosub', 'data-nosub': '1', text: '代役の候補がいない（頼める歌手が残っていない）。枠を詰めるしかない' });
+      // 候補がいないときは、一覧の箱を出さずに1行で知らせる（箱の場所をまるごと空けない。宿題 H-037 の (4)）
+      : el('p', { class: 'tb-nosub', 'data-nosub': '1', 'data-nowrap': true, text: '代役に頼める歌手が残っていない' });
     root.appendChild(
       el('div', { class: 'screen incident trouble fit' }, [
         ui.eventHead(v, '降板の知らせ'),

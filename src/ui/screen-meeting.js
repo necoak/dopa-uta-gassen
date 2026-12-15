@@ -92,7 +92,7 @@
       }, [
         el('span', { class: 'pick-main' }, [
           el('strong', { class: 'pick-name', text: h.name }),
-          el('span', { class: 'pick-memo', text: h.memo }),
+          el('span', { class: 'pick-memo' }, ui.phrases(h.memo)),
         ]),
         ui.pickCost(ui.fmt.money(h.cost), !h.canPick),
         el('span', { class: 'pick-mark', 'aria-hidden': 'true', text: h.picked ? '✓' : '' }),

@@ -193,4 +193,20 @@
     var bad = inViewport(ctx.root, '.an-card') || inViewport(ctx.root, '[data-primary]');
     return bad || { ok: true, detail: '注目度 ' + an.buzz + '・初出場 ' + an.rookieCount + '・' + an.outlook.label };
   }, { screen: 'announce' });
+  // T-307（宿題 H-036 の (2)）：組の箱の下に送らないと見えない中身があるときだけ「下に続く」の印が見え、ないときは見えない
+  ui.registerSelfTest('announce：「下に続く」の札は、組の箱の下に隠れた行があるときだけ見える', function (ctx) {
+    var box = ctx.root.querySelector('.an-teams');
+    var mark = ctx.root.querySelector('.an-more');
+    var slack = 2; // screen-cast.js の MORE_SLACK_PX と同じ（丸めの誤差を数えない）
+    if (!box || !mark) return '組の箱か札がない';
+    var hidden = box.scrollHeight - box.clientHeight - box.scrollTop;
+    var shown = getComputedStyle(mark).display !== 'none';
+    if (shown !== hidden > slack) return '隠れた高さ ' + Math.round(hidden) + 'px なのに札が' + (shown ? '見える' : '見えない');
+    if (shown) {
+      var m = mark.getBoundingClientRect();
+      var b = box.getBoundingClientRect();
+      if (m.top < b.bottom - 1 || m.bottom > window.innerHeight) return '札が箱のすぐ下の表示領域にない';
+    }
+    return { ok: true, detail: '隠れた高さ ' + Math.max(0, Math.round(hidden)) + 'px・札' + (shown ? 'あり' : 'なし') };
+  }, { screen: 'announce' });
 })();
