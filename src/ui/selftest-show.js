@@ -103,8 +103,18 @@
   }, { screen: 'order' });
 
   // ---- show ----
+  // 画面に描いている本番の値：出来のリールが回っているあいだは perform の前の view.show（ui.showRun.shown。T-407）、ほかは view.show
+  function shown() {
+    var sh = ui.showRun.shown();
+    var st = ui.showRun.state().stage;
+    var spin = !!st && (st.mode === 'spin' || st.mode === 'frozen');
+    if (spin && sh.index !== view().show.index - 1) throw new Error('回っている途中の値が perform の1つ前でない（' + sh.index + '／' + view().show.index + '）');
+    if (!spin && sh !== null && JSON.stringify(sh) !== JSON.stringify(view().show)) throw new Error('止まっているのに描いている値が view.show と違う');
+    return sh;
+  }
+
   ui.registerSelfTest('show：出来の出た行の数が view.show.index と同じで、行の数が slots と同じ', function (ctx) {
-    var sh = view().show;
+    var sh = shown();
     var rows = ctx.root.querySelectorAll('.sh-list .sh-row');
     var sung = ctx.root.querySelectorAll('.sh-list .sh-row-grade[data-grade]');
     if (rows.length !== sh.slots.length) return '行が ' + rows.length + '（slots は ' + sh.slots.length + '）';
@@ -118,7 +128,7 @@
 
   // グラフの点の数え方：自局と他局3つの折れ線（polyline）の points の数が、どれも view.show.curve の数と同じ（curve が空なら線はない）
   ui.registerSelfTest('show：グラフの点の数が view.show.curve の数と同じ（4本の線のどれも）', function (ctx) {
-    var sh = view().show;
+    var sh = shown();
     var lines = ctx.root.querySelectorAll('.sh-svg polyline');
     if (!sh.curve.length) return lines.length === 0 || '点がないのに線がある';
     if (lines.length !== 1 + sh.rivals.length) return '線が ' + lines.length + '本';
@@ -132,7 +142,7 @@
   }, { screen: 'show' });
 
   ui.registerSelfTest('show：視聴率と組の得点が view と同じ', function (ctx) {
-    var sh = view().show;
+    var sh = shown();
     var r = ctx.root.querySelector('.sh-rating-num');
     if (!r || r.textContent !== ui.fmt.rating(sh.rating)) return '視聴率が「' + (r && r.textContent) + '」（' + sh.rating + '）';
     var shu = ctx.root.querySelector('.sh-pts-shu');
@@ -152,7 +162,7 @@
 
   ui.registerSelfTest('show：いま歌った組（なければ次の組）の行が一覧の箱の中に見える', function (ctx) {
     var row = ctx.root.querySelector('.sh-row.current') || ctx.root.querySelector('.sh-row.next');
-    if (!row) return view().show.done || 'いまの組の行がない';
+    if (!row) return shown().done || 'いまの組の行がない';
     var box = row.closest('.scroll').getBoundingClientRect();
     var r = row.getBoundingClientRect();
     return (r.top >= box.top - 1 && r.bottom <= box.bottom + 1) || '行が箱の外（' + Math.round(r.top) + '〜' + Math.round(r.bottom) + '、箱 ' + Math.round(box.top) + '〜' + Math.round(box.bottom) + '）';
@@ -180,9 +190,97 @@
     if (marks.length !== (sh.toriIndex === null ? 1 : 2)) bad.push('印が ' + marks.length + '個');
     // いま・次の組の札も、その組が toriIndex・ootoriIndex のときだけ印を出す
     var nextTag = ctx.root.querySelector('.sh-next-tori');
-    var nextWant = !sh.done && sh.index < sh.slots.length ? (sh.index === sh.ootoriIndex ? '大トリ' : sh.index === sh.toriIndex ? 'トリ' : null) : null;
+    var nextEl = ctx.root.querySelector('.sh-next');
+    var ni = nextEl ? Number(nextEl.getAttribute('data-next')) : -1;
+    var nextWant = ni >= 0 ? (ni === sh.ootoriIndex ? '大トリ' : ni === sh.toriIndex ? 'トリ' : null) : null;
+    if (nextEl && ni !== (Number(ctx.root.querySelector('.sh-now').getAttribute('data-singing')) + 1)) bad.push('次の組の札が ' + ni + ' の組');
     if ((nextTag ? nextTag.textContent : null) !== nextWant) bad.push('次の組の印が「' + (nextTag && nextTag.textContent) + '」（' + nextWant + '）');
+    // いま歌っている・歌った組の札：トリ・大トリなら大きく（is-tori・is-ootori）、ほかは付かない（T-407）
+    var card = ctx.root.querySelector('.sh-now[data-singing]');
+    if (card) {
+      var ci = Number(card.getAttribute('data-singing'));
+      var cw = ci === sh.ootoriIndex ? 'is-ootori' : ci === sh.toriIndex ? 'is-tori' : null;
+      var has = card.classList.contains('is-ootori') ? 'is-ootori' : card.classList.contains('is-tori') ? 'is-tori' : null;
+      if (has !== cw) bad.push('札の大きさが ' + has + '（' + cw + '）');
+    }
     return bad.length ? bad.join('、') : { ok: true, detail: 'トリ ' + sh.toriIndex + '・大トリ ' + sh.ootoriIndex + '（' + sh.slots.length + '組）' };
+  }, { screen: 'show' });
+
+  // ---- T-407（本番の演出） ----
+  function plotBox(ctx) {
+    var p = ctx.root.querySelector('.sh-plot');
+    return p ? p.getBoundingClientRect() : null;
+  }
+
+  ui.registerSelfTest('show：目標の線が1本で、高さが view.target の位置', function (ctx) {
+    var v = view();
+    var goals = ctx.root.querySelectorAll('.sh-plot .sh-goal');
+    if (goals.length !== 1) return '目標の線が ' + goals.length + '本';
+    if (Number(goals[0].getAttribute('data-target')) !== v.target) return '目標の線の値が ' + goals[0].getAttribute('data-target') + '（view は ' + v.target + '）';
+    var b = plotBox(ctx);
+    var want = b.top + (1 - Math.min(v.target, ui.showRun.chartTop()) / ui.showRun.chartTop()) * b.height;
+    var got = goals[0].getBoundingClientRect().top;
+    return Math.abs(got - want) <= 1.5 || '目標の線が ' + got.toFixed(1) + 'px（' + want.toFixed(1) + 'px のはず）';
+  }, { screen: 'show' });
+
+  ui.registerSelfTest('show：急な話の印は view.show.guestAt があるときだけ、その時刻の位置', function (ctx) {
+    var g = view().show.guestAt;
+    var marks = ctx.root.querySelectorAll('.sh-plot .sh-guest');
+    if (!g) return marks.length === 0 || 'guestAt が null なのに印がある';
+    if (marks.length !== 1) return '印が ' + marks.length + '個（guestAt ' + g.timeLabel + '）';
+    if (Number(marks[0].getAttribute('data-guest')) !== g.time) return '印の時刻が ' + marks[0].getAttribute('data-guest') + '（' + g.time + '）';
+    var cfg = Dopa.config.show;
+    var b = plotBox(ctx);
+    var want = b.left + ((g.time - cfg.start) / (cfg.end - cfg.start)) * b.width;
+    var got = marks[0].getBoundingClientRect().left;
+    return Math.abs(got - want) <= 1.5 || '印が ' + got.toFixed(1) + 'px（' + want.toFixed(1) + 'px のはず）';
+  }, { screen: 'show' });
+
+  ui.registerSelfTest('show：札の出来の字が view.show.slots[].gradeLabel（回っている途中はリール）', function (ctx) {
+    var sh = view().show;
+    var st = ui.showRun.state().stage;
+    var card = ctx.root.querySelector('.sh-now');
+    var reel = card.querySelector('.reel');
+    if (st && (st.mode === 'spin' || st.mode === 'frozen')) {
+      if (!reel || reel.getAttribute('data-reel') !== 'spinning') return '回っている途中なのにリールがない';
+      if (Number(card.getAttribute('data-singing')) !== st.index) return 'リールの札が ' + card.getAttribute('data-singing') + ' の組（' + st.index + '）';
+      if (sh.slots[st.index].grade !== st.grade) return '止まる出来が view と違う';
+      return { ok: true, detail: (st.index + 1) + '組目が回っている途中（止まる字 ' + sh.slots[st.index].gradeLabel + '）' };
+    }
+    if (reel) return '止まっているのにリールがある';
+    if (card.classList.contains('is-done') || card.classList.contains('is-open')) return { ok: true, detail: card.classList.contains('is-done') ? '全員のあと' : '始まる前' };
+    var i = Number(card.getAttribute('data-singing'));
+    var g = card.querySelector('.sh-grade');
+    var slot = sh.slots[i];
+    if (!g || !slot || g.textContent !== slot.gradeLabel || g.getAttribute('data-grade') !== slot.grade) return '出来の字が「' + (g && g.textContent) + '」（' + (slot && slot.gradeLabel) + '）';
+    var legend = card.classList.contains('grade-legend');
+    if (legend !== (slot.grade === Dopa.config.producer.legendGrade)) return '伝説の名演の飾りが ' + legend;
+    return { ok: true, detail: (i + 1) + '組目 ' + slot.gradeLabel };
+  }, { screen: 'show' });
+
+  ui.registerSelfTest('show：全員のあとの勝ち組の発表が showEnded の winner（言い方は config）', function (ctx) {
+    var sh = view().show;
+    var st = ui.showRun.state().stage;
+    var card = ctx.root.querySelector('.sh-now.is-done');
+    if (!sh.done || (st && (st.mode === 'spin' || st.mode === 'frozen'))) return !card || 'まだ発表の前なのに発表が出ている';
+    if (!card) return '全員のあとなのに発表がない';
+    var ev = null;
+    (ui.app.events || []).forEach(function (e) { if (e.type === 'showEnded') ev = e; });
+    if (!ev) return { ok: true, detail: 'showEnded のイベントが手元にない（見ない）' };
+    var w = card.getAttribute('data-winner');
+    var name = card.querySelector('.sh-winner');
+    if (w !== ev.winner) return '勝ち組が ' + w + '（' + ev.winner + '）';
+    return (name && name.textContent === Dopa.config.feedTexts.winners[ev.winner]) || '発表の字が「' + (name && name.textContent) + '」';
+  }, { screen: 'show' });
+
+  ui.registerSelfTest('show：見本と ?screen= では音を求めず振動させない（AudioContext を作らず、曲も鳴らない）', function () {
+    if (!ui.still) return { ok: true, detail: '遊んでいるとき（見ない）' };
+    var played = ui.sound.log.filter(function (x) { return x.played; }).length;
+    var buzzed = ui.vibe.log.filter(function (x) { return x.done; }).length;
+    if (played || buzzed) return '音 ' + played + '・振動 ' + buzzed;
+    if (ui.sound.created()) return 'AudioContext を作った';
+    if (ui.music.playing()) return '曲が鳴っている';
+    return ui.motion.log.filter(function (x) { return x.name === 'reel:grade'; }).length === 0 || '見本で出来のリールを回した';
   }, { screen: 'show' });
 
   ui.registerSelfTest('show：見本と ?screen= では自動の進みが止まっている', function () {

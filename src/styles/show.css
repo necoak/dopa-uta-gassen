@@ -561,3 +561,241 @@
     flex-wrap: wrap;
   }
 }
+
+/* ---- T-407 本番の演出（出来のリール・歌手の紹介・名演・目標の線・急な話の印・勝ち組の発表） ---- */
+.sh-now {
+  position: relative;
+  overflow: hidden;
+}
+.sh-now-intro {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: var(--fs-min);
+  color: #d9d2c5;
+}
+.chip.sh-now-team {
+  flex: none;
+  padding: 0 6px;
+  font-size: var(--fs-min);
+  line-height: 1.5;
+  color: #ffffff;
+  border: 0;
+}
+.chip.sh-now-team.team-shu {
+  background: #b04a3a;
+}
+.chip.sh-now-team.team-gin {
+  background: #5a6d84;
+}
+.sh-now-genre {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* トリ・大トリの紹介は少し大きく */
+.sh-now.is-tori .sh-now-name {
+  font-size: 20px;
+}
+.sh-now.is-ootori .sh-now-name {
+  font-size: 22px;
+}
+.sh-now.is-ootori {
+  box-shadow: inset 0 0 0 1px rgba(246, 214, 138, 0.55);
+}
+/* 出来のリール（.reel は screens.css）。いちばん長い字（伝説の名演）で幅を決め、回っている途中に幅が変わらないようにする */
+.sh-reel {
+  width: 6.2em;
+  height: 30px;
+  font-size: 16px;
+}
+.sh-grade-box[data-mode="spin"] .sh-grade-pts {
+  color: #f6d68a;
+}
+/* 名演：金の縁 */
+.sh-now.grade-great {
+  box-shadow: inset 0 0 0 2px #c9a24a;
+}
+/* 伝説の名演：金の光（静止画でも分かる見た目。動きは止まった直後だけ） */
+.sh-now.grade-legend {
+  background: linear-gradient(120deg, #3a2a08, #1f2a38 55%, #4a360c);
+  box-shadow: inset 0 0 0 2px #ffd24d, 0 0 14px rgba(255, 210, 77, 0.55);
+}
+.sh-legend-glow {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(circle at 85% 50%, rgba(255, 210, 77, 0.45), transparent 60%);
+}
+.sh-now.grade-legend .sh-now-body,
+.sh-now.grade-legend .sh-grade-box {
+  position: relative;
+}
+.sh-legend-tag {
+  font-size: var(--fs-min);
+  font-weight: 800;
+  color: #ffd24d;
+  white-space: nowrap;
+  letter-spacing: 0.08em;
+}
+.sh-now.grade-legend .sh-grade {
+  font-size: 18px;
+  text-shadow: 0 0 8px rgba(255, 210, 77, 0.8);
+}
+.sh-now.grade-legend.enter .sh-legend-glow {
+  animation: sh-glow 1.2s ease-out 1;
+}
+@keyframes sh-glow {
+  0% {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+  40% {
+    opacity: 1;
+    transform: scale(1.15);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+.sh-now.enter {
+  animation: sh-card 0.35s ease-out 1;
+}
+@keyframes sh-card {
+  from {
+    filter: brightness(1.6);
+  }
+  to {
+    filter: brightness(1);
+  }
+}
+
+/* 勝ち組の発表（全員のあと） */
+.sh-now.is-done.win-shu {
+  border-left-color: #e07a66;
+  background: linear-gradient(120deg, #4a2620, #1f2a38 70%);
+}
+.sh-now.is-done.win-gin {
+  border-left-color: #a9b8ca;
+  background: linear-gradient(120deg, #2b3646, #1f2a38 70%);
+}
+.sh-now.is-done.win-draw {
+  border-left-color: #f6d68a;
+}
+.sh-winner {
+  font-size: 22px;
+}
+.sh-now.is-done.win-shu .sh-winner,
+.sh-now.is-done.win-shu .sh-win-team {
+  color: #ffb3a3;
+}
+.sh-now.is-done.win-gin .sh-winner,
+.sh-now.is-done.win-gin .sh-win-team {
+  color: #d3def0;
+}
+.sh-now.is-done.win-draw .sh-winner,
+.sh-now.is-done.win-draw .sh-win-team {
+  color: #f6d68a;
+}
+.sh-win-team {
+  font-size: 20px;
+  white-space: nowrap;
+}
+.sh-now.is-done.enter .sh-winner {
+  animation: sh-reveal 0.6s ease-out 1;
+}
+
+/* グラフ：目標の線（view.target）と急な話の時刻の印（view.show.guestAt） */
+.sh-goal {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 0;
+  border-top: 2px dashed #a8730a;
+  pointer-events: none;
+}
+/* 目標の字は左の端（放送の始まりは目標より低いことが多く、終わりのほうの線の先と点に重ならない） */
+.sh-goal-label {
+  position: absolute;
+  left: 2px;
+  bottom: 1px;
+  padding: 0 3px;
+  font-size: var(--fs-min);
+  line-height: 1.1;
+  font-weight: 700;
+  color: #a8730a;
+  background: rgba(255, 255, 255, 0.85);
+  border-radius: 3px;
+}
+.sh-guest {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 0;
+  border-left: 2px dotted #a0569c;
+  pointer-events: none;
+}
+.sh-guest-label {
+  position: absolute;
+  top: 0;
+  left: 2px;
+  padding: 0 3px;
+  font-size: var(--fs-min);
+  line-height: 1.2;
+  font-weight: 700;
+  color: #ffffff;
+  background: #a0569c;
+  border-radius: 3px;
+  white-space: nowrap;
+}
+/* 線が伸びる飾り：いま伸びた範囲を覆い、左から右へ消える（止まった直後だけ。動きを減らす設定では付けない） */
+.sh-grow {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: var(--canvas);
+  transform-origin: right center;
+  transform: scaleX(0);
+  animation: sh-grow 0.8s ease-out 1;
+  pointer-events: none;
+}
+@keyframes sh-grow {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
+}
+.sh-dot.grow {
+  animation: sh-dot 0.8s ease-out 1;
+}
+@keyframes sh-dot {
+  0%,
+  70% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sh-now.enter,
+  .sh-now.is-done.enter .sh-winner,
+  .sh-now.grade-legend.enter .sh-legend-glow,
+  .sh-grow,
+  .sh-dot.grow {
+    animation: none;
+  }
+  .sh-grow {
+    display: none;
+  }
+}
+/* 放送の前の案内は、目標の線と重ならないようにグラフの下のほうに置く（T-407） */
+.sh-plot .sh-empty {
+  align-items: flex-end;
+  padding-bottom: 8px;
+}

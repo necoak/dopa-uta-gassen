@@ -124,36 +124,210 @@
   // ======================================================================
   // show（本番。自動で進む）
   // ======================================================================
-  var showRun = { timer: null };
-  var revealed = { index: -1 }; // 出来を出す動きを付けた組の数（描き直しで同じ動きをくり返さない）
+  // T-407（M4。docs/backlog.md「T-407 の完了条件」、docs/api.md 9節「本番の自動の進み」・「演出・音・振動」）：
+  // - 1組ずつ：perform を出したら（エンジンには1回だけ。FX1）、その歌手の紹介（名前・組・ジャンル）→ その歌手の曲
+  //   （ui.music.play(genre, singer.tune, { seconds })。seconds はその組の待ち＝perform 秒、早送りなら 1/3）→ 出来のリールが
+  //   ui.motion.ms('gradeSpin') で回って performed.grade の字で止まる（根に data-fx="reel:grade"）→ 出来と得点を出し、グラフの
+  //   その組の線が伸びる（飾り）。リールが回っているあいだは、得点・視聴率・グラフ・一覧は perform の前の view のまま描く。
+  //   gradeSpin は perform の待ちの中（perform から次の perform までの間は timing.perform 秒のまま＝I5 を変えない）
+  // - 出来の音：失敗 miss、普通 stop、好演 win、名演 cheer、伝説の名演 jackpot と振動 legend と金の光（飾り）
+  // - グラフ：目標の線（view.target）、急な話の時刻の印（view.show.guestAt。呼んでいなければ出さない）。横の位置は curve[].minute と
+  //   同じ物差しの slots[].time・guestAt.time で決める（画面で時刻を数えない）
+  // - 全員が歌ったあと：主ボタン「結果へ」は今までどおり最後の perform のすぐあと（最後の組のリールが回っている途中も。押すとリールと曲を
+  //   止めて結果へ）。最後の組のリールが止まったら、勝ち組の発表（showEnded.winner。言い方は config.feedTexts.winners）と音 fanfare。
+  //   見本と、演出を動かさないとき（ui.still）は、全員のあとすぐ発表
+  // - 止める：リールをその場で止め、待ちの残りを覚え、曲を止める（「▶ 進める」で残りから続ける。曲は次の組から）。
+  //   早送りの切りかえ：いまの待ちの残りは変えない（次の組の待ちから新しい速さ）。描き直さず、ボタンの字だけを直す
+  // - タイマーはいつも1つ：リールが回っているあいだはリールのタイマー（ui.reel）だけ、止まったら待ちの残りのタイマー（showRun.timer）
+  // - 見本（ui.still）では、ui.motion.live(true) を呼ぶまで演出を動かさず、音を求めない
+  var GRADE_FX = 'reel:grade'; // 出来のリールの演出の名前（ui.motion.log の name・data-fx）
+  var GRADE_CUE = { flop: 'miss', normal: 'stop', good: 'win', great: 'cheer', legend: 'jackpot' }; // 出来（config.grades のキー）ごとの音
+  var GRADE_BUZZ = { legend: 'legend' }; // 出来ごとの振動
+  var GRADE_FREEZE = 'good'; // 見本 show:grade の回っている途中の静止画の字（config.grades のキー）
+  var END_CUE = 'fanfare'; // 勝ち組の発表の音
+
+  // timer：次の perform（か勝ち組の発表）のタイマー。keep：自分で描き直すあいだ（leave で演出を止めない）
+  var showRun = { timer: null, keep: false };
+  // wait：いまの待ち（perform から次の perform まで。最初の1組の前は showOpen）。{ left（残りのミリ秒）, resumedAt（数え始めた時刻） }
+  var wait = null;
+  // stage：直前の perform の見せ方。{ index, singerId, grade, before（perform の前の view）, mode（'spin'・'frozen'・'sung'）,
+  //   started（リールを回し始めたか）, fresh（止まった直後の描き方）, announced（勝ち組を発表した直後の描き方） }
+  var stage = null;
+  var ended = { year: null, winner: null }; // 勝ち組（showEnded のイベントから。描き直しでも同じ発表を出す）
+  var lastSong = { value: null }; // 最後に求めた曲 { genre, tune, seconds }（qa の式が「曲の秒数が間を超えない」を見る）
   ui.onNewGame(function () {
-    revealed.index = -1;
+    stopTimer();
+    wait = null;
+    stage = null;
+    ended = { year: null, winner: null };
+    lastSong.value = null;
   });
 
-  function stopShow() {
+  function now() {
+    var p = globalThis.performance;
+    return p && typeof p.now === 'function' ? p.now() : Date.now();
+  }
+
+  function stopTimer() {
     if (showRun.timer !== null) clearTimeout(showRun.timer);
     showRun.timer = null;
   }
 
-  // 次の1組を予約する（タイマーはいつも1つだけ）。最初の1組の前は showOpen 秒、そのあとは perform 秒（docs/api.md 9.5節）
+  // 待ちの残りから、数え始めてからの時間を引く（止めたとき・次のタイマーを入れる前）
+  function holdWait() {
+    if (!wait || wait.resumedAt === null) return;
+    wait.left = Math.max(0, wait.left - (now() - wait.resumedAt));
+    wait.resumedAt = null;
+  }
+
+  function spinning() {
+    return !!stage && (stage.mode === 'spin' || stage.mode === 'frozen');
+  }
+
+  // 次の1組（全員のあとなら勝ち組の発表）を予約する（タイマーはいつも1つだけ）。
+  // 待ちは perform を出した時刻から数える（リールの回る時間もその中）。最初の1組の前は showOpen 秒（docs/api.md 9.5節）
   function scheduleShow() {
-    stopShow();
-    if (ui.pace.paused()) return;
-    var v = view();
-    if (v.show.done) return;
-    var t = Dopa.config.timing;
-    showRun.timer = setTimeout(tickShow, ui.pace.wait(v.show.index === 0 ? t.showOpen : t.perform));
+    stopTimer();
+    if (spinning()) return;
+    var sh = view().show;
+    if (sh.done) {
+      wait = null;
+      return;
+    }
+    if (ui.pace.paused()) {
+      holdWait();
+      return;
+    }
+    if (!wait) {
+      var t = Dopa.config.timing;
+      wait = { left: ui.pace.wait(sh.index === 0 ? t.showOpen : t.perform), resumedAt: null };
+    }
+    holdWait();
+    wait.resumedAt = now();
+    showRun.timer = setTimeout(tickShow, wait.left);
+  }
+
+  // 自分で描き直す（leave で演出と曲を止めない）
+  function redraw() {
+    showRun.keep = true;
+    try {
+      ui.show('show');
+    } finally {
+      showRun.keep = false;
+    }
+    // 描くところの守り（D-052 (1)）でタイトルに戻ったとき：leave は描き直しの途中で呼ばれたので、ここで演出と曲を止める
+    if (ui.app.screen !== 'show') leaveShow();
+  }
+
+  function eventOf(events, type) {
+    for (var i = 0; i < (events || []).length; i++) if (events[i].type === type) return events[i];
+    return null;
   }
 
   function tickShow() {
     showRun.timer = null;
     if (!ui.app.state || ui.app.state.phase !== 'show') return;
-    ui.run(ui.findAction('perform')); // show で全員が歌うまで出せる操作は perform だけ
+    // view と actions はタイマーの中で呼ぶので、壊れた state の例外は ui.route（描くところの守り。D-052 (1)）に渡してタイトルに戻す
+    var before;
+    var action;
+    try {
+      before = view();
+      action = ui.findAction('perform'); // show で全員が歌うまで出せる操作は perform だけ
+    } catch (e) {
+      return ui.route();
+    }
+    if (!action) return ui.route();
+    var waitMs = ui.pace.wait(Dopa.config.timing.perform);
+    var r = ui.act(action);
+    if (!r) return; // 壊れたプレイを捨てた（ui.abandon がタイトルを出した）
+    wait = { left: waitMs, resumedAt: now() };
+    stage = null;
+    var perf = eventOf(r.events, 'performed');
+    var singer = null;
+    if (perf && ui.motion.active()) {
+      stage = { index: perf.index, singerId: perf.singerId, grade: perf.grade, before: before, mode: 'spin', started: false, fresh: false, announced: false };
+      singer = singerOf(before, perf.singerId);
+    }
+    if (!ui.app.state || ui.app.state.phase !== 'show') return ui.route();
+    // その歌手の曲（ジャンルと曲の番号は view の値）。その組の待ちのあいだだけ鳴らす（間を超えない）。紹介と曲が先、リールはそのあと
+    if (stage && singer) {
+      lastSong.value = { genre: singer.genre, tune: singer.tune, seconds: waitMs / 1000 };
+      ui.music.play(singer.genre, singer.tune, { seconds: waitMs / 1000 });
+    }
+    redraw();
+  }
+
+  // 出来のリールが止まった（止めるで止めたときも）：出来と得点を出し、出来の音と振動を求める。
+  // 最後の組なら（view.show.done）、続けて勝ち組の発表（飾り）と fanfare
+  function gradeStopped() {
+    var s = stage;
+    if (!s || s.mode !== 'spin') return;
+    s.mode = 'sung';
+    s.fresh = true;
+    var done = false;
+    try {
+      done = view().show.done;
+    } catch (e) {
+      done = false; // 描き直し（描くところの守り）に任せる
+    }
+    s.announced = done;
+    redraw();
+    s.fresh = false;
+    s.announced = false;
+    if (GRADE_CUE[s.grade]) ui.sound.cue(GRADE_CUE[s.grade]);
+    if (GRADE_BUZZ[s.grade]) ui.vibe.buzz(GRADE_BUZZ[s.grade]);
+    if (done && ui.app.screen === 'show') ui.sound.cue(END_CUE);
+  }
+
+  // 止める・進める（主ボタン）。止める：回っているリールをその場で止め、待ちの残りを覚え、曲を止める
+  function togglePause() {
+    if (!ui.pace.paused()) {
+      holdWait();
+      stopTimer();
+      ui.pace.togglePaused();
+      ui.music.stop();
+      if (stage && stage.mode === 'spin' && ui.reel.stop()) return; // gradeStopped が描き直す
+      redraw();
+      return;
+    }
+    if (stage && stage.mode === 'frozen') stage.mode = 'sung'; // 見本の静止画から進めるとき
+    ui.pace.togglePaused();
+    redraw();
+  }
+
+  function fastLabel(fast) {
+    return fast ? 'ふつう ×1' : '早送り ×' + ui.pace.fastForward;
+  }
+
+  // 早送りの切りかえ：いまの待ちの残りとリールはそのまま（次の組から新しい速さ）。描き直さずにボタンの字を直す
+  function toggleFast(e) {
+    ui.pace.toggleFast();
+    var b = e && e.currentTarget;
+    if (!b) return;
+    var fast = ui.pace.fast();
+    b.setAttribute('aria-pressed', fast ? 'true' : 'false');
+    b.textContent = fastLabel(fast);
+  }
+
+  // 画面に描いている本番の値（リールが回っているあいだは perform の前の view.show。そのほかは view.show）
+  function shownShow() {
+    return spinning() ? stage.before.show : view().show;
   }
 
   ui.showRun = {
     state: function () {
-      return { paused: ui.pace.paused(), fast: ui.pace.fast(), ticking: showRun.timer !== null };
+      return {
+        paused: ui.pace.paused(),
+        fast: ui.pace.fast(),
+        ticking: showRun.timer !== null,
+        stage: stage ? { index: stage.index, singerId: stage.singerId, grade: stage.grade, mode: stage.mode } : null,
+        waitLeft: wait ? wait.left : null,
+        song: lastSong.value,
+      };
+    },
+    shown: shownShow,
+    chartTop: function () {
+      return CHART_TOP;
     },
   };
 
@@ -164,45 +338,102 @@
     return null;
   }
 
-  function nowCard(v, sh) {
-    if (sh.done) {
-      return el('section', { class: 'sh-now is-done' }, [
-        el('div', { class: 'sh-now-body' }, [
-          el('p', { class: 'sh-now-kicker', 'data-nowrap': true, text: '放送終了' }),
-          el('p', { class: 'sh-now-name', 'data-nowrap': true, text: '全' + sh.total + '組が歌い終えた' }),
-          el('p', { class: 'sh-now-sub', 'data-nowrap': true, text: '結果発表へ進む' }),
-        ]),
-      ]);
-    }
-    var cur = sh.index > 0 ? sh.slots[sh.index - 1] : null;
-    var next = sh.slots[sh.index];
-    var curSinger = cur ? singerOf(v, cur.singerId) : null;
-    var nextSinger = next ? singerOf(v, next.singerId) : null;
-    var curTori = cur ? toriOf(sh.index - 1, sh) : null;
-    var nextTori = next ? toriOf(sh.index, sh) : null;
-    var fresh = cur && !ui.still && revealed.index !== sh.index;
-    return el('section', { class: 'sh-now' + (cur ? ' team-' + cur.team : ' is-open') }, [
-      el('div', { class: 'sh-now-body' }, [
-        el('p', { class: 'sh-now-kicker', 'data-nowrap': true, text: cur ? cur.timeLabel + '　' + sh.index + '／' + sh.total + '組目' + (curTori ? '　' + curTori : '') : '放送開始の前' }),
-        el('p', { class: 'sh-now-name', 'data-name': 'clip', text: cur ? (curSinger ? curSinger.name : cur.singerId) : 'オープニング' }),
-        next
-          ? el('p', { class: 'sh-next', 'data-next': sh.index }, [
-            el('span', { class: 'sh-next-label', 'data-nowrap': true, text: '次 ' + next.timeLabel }),
-            el('span', { class: 'sh-next-name', 'data-name': 'clip', text: nextSinger ? nextSinger.name : next.singerId }),
-            nextTori ? el('span', { class: 'chip gold sh-next-tori', 'data-nowrap': true, text: nextTori }) : null,
-          ])
-          : null,
-      ]),
-      el('div', { class: 'sh-grade-box' }, [
-        el('span', { class: 'sh-grade-label', 'data-nowrap': true, text: '出来' }),
-        el('strong', { class: 'sh-grade' + (cur ? ' g-' + cur.grade : '') + (fresh ? ' reveal' : ''), 'data-nowrap': true, text: cur ? cur.gradeLabel : '—' }),
-        cur ? el('span', { class: 'sh-grade-pts', 'data-nowrap': true, text: '+' + cur.score + '点' }) : null,
-      ]),
+  function gradeLabelOf(key) {
+    var g = Dopa.config.grades;
+    for (var i = 0; i < g.length; i++) if (g[i].key === key) return g[i].label;
+    return key;
+  }
+
+  // 歌手の紹介の行（組とジャンル）
+  function introLine(v, slot, singer) {
+    return el('p', { class: 'sh-now-intro' }, [
+      el('span', { class: 'chip sh-now-team team-' + slot.team, 'data-nowrap': true, text: teamLabel(v, slot.team) }),
+      singer ? el('span', { class: 'sh-now-genre', 'data-name': 'clip', text: singer.genreLabel }) : null,
     ]);
   }
 
-  // 分ごとの視聴率のグラフ（自局と他局3つ）。横は放送の始まりから終わり（config.show.start・end）、縦は 0〜CHART_TOP %
-  function chart(v, sh) {
+  function nextLine(v, sh, i) {
+    var next = sh.slots[i];
+    if (!next) return null;
+    var s = singerOf(v, next.singerId);
+    var t = toriOf(i, sh);
+    return el('p', { class: 'sh-next', 'data-next': i }, [
+      el('span', { class: 'sh-next-label', 'data-nowrap': true, text: '次 ' + next.timeLabel }),
+      el('span', { class: 'sh-next-name', 'data-name': 'clip', text: s ? s.name : next.singerId }),
+      t ? el('span', { class: 'chip gold sh-next-tori', 'data-nowrap': true, text: t }) : null,
+    ]);
+  }
+
+  // 全員のあと：勝ち組の発表（showEnded.winner。言い方は config.feedTexts.winners、組の名前は view.teams）
+  function doneCard(v, sh) {
+    var w = ended.year === v.year ? ended.winner : null;
+    var fresh = !!stage && stage.announced && !ui.motion.reduced();
+    var words = Dopa.config.feedTexts.winners;
+    return el('section', { class: 'sh-now is-done' + (w ? ' win-' + w : '') + (fresh ? ' enter' : ''), 'data-winner': w || '' }, [
+      el('div', { class: 'sh-now-body' }, [
+        el('p', { class: 'sh-now-kicker', 'data-nowrap': true, text: '放送終了　全' + sh.total + '組が歌い終えた' }),
+        el('p', { class: 'sh-now-name sh-winner', 'data-nowrap': true, text: w ? words[w] : '結果発表へ' }),
+      ]),
+      w
+        ? el('div', { class: 'sh-grade-box sh-win-box' }, [
+          el('span', { class: 'sh-grade-label', 'data-nowrap': true, text: '勝ち組' }),
+          el('strong', { class: 'sh-win-team', 'data-nowrap': true, text: w === 'draw' ? '引き分け' : teamLabel(v, w) }),
+          el('span', { class: 'sh-grade-pts', 'data-nowrap': true, text: sh.scores.shu + '−' + sh.scores.gin }),
+        ])
+        : null,
+    ]);
+  }
+
+  // いま歌っている・歌った組の札。reel：回っている出来のリールの箱（回っているあいだ）
+  function nowCard(v, sh, reel) {
+    if (sh.done) return doneCard(v, sh);
+    var singing = reel ? stage.index : sh.index - 1; // 札に出す組の位置
+    var cur = singing >= 0 ? sh.slots[singing] : null;
+    if (!cur) {
+      return el('section', { class: 'sh-now is-open', 'data-singing': -1 }, [
+        el('div', { class: 'sh-now-body' }, [
+          el('p', { class: 'sh-now-kicker', 'data-nowrap': true, text: '放送開始の前' }),
+          el('p', { class: 'sh-now-name', 'data-name': 'clip', text: 'オープニング' }),
+          nextLine(v, sh, 0),
+        ]),
+        el('div', { class: 'sh-grade-box' }, [
+          el('span', { class: 'sh-grade-label', 'data-nowrap': true, text: '出来' }),
+          el('strong', { class: 'sh-grade', 'data-nowrap': true, text: '—' }),
+        ]),
+      ]);
+    }
+    var s = singerOf(v, cur.singerId);
+    var tori = toriOf(singing, sh);
+    var fresh = !!stage && stage.fresh && stage.index === singing;
+    var deco = fresh && !ui.motion.reduced();
+    var gradeKey = reel ? null : cur.grade;
+    var cls = 'sh-now team-' + cur.team + (tori ? ' is-' + (tori === '大トリ' ? 'ootori' : 'tori') : '') + (gradeKey ? ' grade-' + gradeKey : '') + (deco ? ' enter' : '');
+    var gradeBox = reel
+      ? el('div', { class: 'sh-grade-box', 'data-mode': 'spin' }, [
+        el('span', { class: 'sh-grade-label', 'data-nowrap': true, text: '出来' }),
+        reel,
+        el('span', { class: 'sh-grade-pts', 'data-nowrap': true, text: '歌唱中' }),
+      ])
+      : el('div', { class: 'sh-grade-box' }, [
+        el('span', { class: 'sh-grade-label', 'data-nowrap': true, text: '出来' }),
+        el('strong', { class: 'sh-grade g-' + cur.grade + (deco ? ' reveal' : ''), 'data-grade': cur.grade, 'data-nowrap': true, text: cur.gradeLabel }),
+        el('span', { class: 'sh-grade-pts', 'data-nowrap': true, text: '+' + cur.score + '点' }),
+      ]);
+    return el('section', { class: cls, 'data-singing': singing }, [
+      gradeKey === 'legend' ? el('span', { class: 'sh-legend-glow', 'aria-hidden': 'true' }) : null,
+      el('div', { class: 'sh-now-body' }, [
+        el('p', { class: 'sh-now-kicker', 'data-nowrap': true, text: cur.timeLabel + '　' + (singing + 1) + '／' + sh.total + '組目' + (tori ? '　' + tori : '') }),
+        el('p', { class: 'sh-now-name', 'data-name': 'clip', text: s ? s.name : cur.singerId }),
+        introLine(v, cur, s),
+        gradeKey === 'legend' ? el('p', { class: 'sh-legend-tag', 'data-nowrap': true, text: '★ ' + cur.gradeLabel + ' ★' }) : nextLine(v, sh, singing + 1),
+      ]),
+      gradeBox,
+    ]);
+  }
+
+  // 分ごとの視聴率のグラフ（自局と他局3つ）。横は放送の始まりから終わり（config.show.start・end）、縦は 0〜CHART_TOP %。
+  // 目標の線（view.target）と急な話の時刻の印（view.show.guestAt）。grow：いま伸びた線の範囲 { from, to }（分。飾り）
+  function chart(v, sh, grow) {
     var cfg = Dopa.config.show;
     var span = cfg.end - cfg.start;
     function x(minute) {
@@ -238,14 +469,26 @@
     }
     var holder = el('div', { class: 'sh-svg-box', 'aria-hidden': 'true' });
     holder.innerHTML = '<svg class="sh-svg" viewBox="0 0 ' + CHART_W + ' ' + CHART_H + '" preserveAspectRatio="none">' + parts.join('') + '</svg>';
+    // 目標の線（宿題 H-039 の (3)）
+    var target = el('span', { class: 'sh-goal', 'data-target': String(v.target), style: 'top:' + pct(y(v.target) / CHART_H) }, [
+      el('span', { class: 'sh-goal-label', 'data-nowrap': true, text: '目標' }),
+    ]);
+    // 急な話の時刻の印（宿題 H-039 の (2)。呼んでいなければ出さない）
+    var guest = sh.guestAt
+      ? el('span', { class: 'sh-guest', 'data-guest': String(sh.guestAt.time), style: 'left:' + pct(x(sh.guestAt.time) / CHART_W) }, [
+        el('span', { class: 'sh-guest-label', 'data-nowrap': true, text: '急な話' }),
+      ])
+      : null;
+    // 線が伸びる飾り：いま伸びた範囲を、左から右へ消えていく覆いで隠す（動きを減らす設定・見本では付けない）
+    var cover = grow ? el('span', { class: 'sh-grow', 'aria-hidden': 'true', style: 'left:' + pct(x(grow.from) / CHART_W) + ';width:' + pct((x(grow.to) - x(grow.from)) / CHART_W) }) : null;
     var last = sh.curve.length ? sh.curve[sh.curve.length - 1] : null;
-    var dot = last ? el('span', { class: 'sh-dot', style: 'left:' + pct(x(last.minute) / CHART_W) + ';top:' + pct(y(last.us) / CHART_H) }) : null;
+    var dot = last ? el('span', { class: 'sh-dot' + (grow ? ' grow' : ''), style: 'left:' + pct(x(last.minute) / CHART_W) + ';top:' + pct(y(last.us) / CHART_H) }) : null;
     var legend = el('ul', { class: 'sh-legend', 'aria-label': 'グラフの見方' }, [
       el('li', { class: 'lg-us', 'data-legend': 'us' }, [el('i', { class: 'line-us' }), el('span', { class: 'lg-name', 'data-nowrap': true, text: '自局' })]),
     ].concat(sh.rivals.map(function (r) {
       return el('li', { class: 'lg-' + r.key, 'data-legend': r.key }, [el('i', { class: 'line-' + r.key }), el('span', { class: 'lg-name', 'data-name': 'clip', text: r.name })]);
     })));
-    var plot = el('div', { class: 'sh-plot' }, [holder].concat(labels, [dot, sh.curve.length ? null : el('p', { class: 'sh-empty', text: '放送が始まると、分ごとの視聴率が出る' })]));
+    var plot = el('div', { class: 'sh-plot' }, [holder, target, guest, cover].concat(labels, [dot, sh.curve.length ? null : el('p', { class: 'sh-empty', text: '放送が始まると、分ごとの視聴率が出る' })]));
     return el('section', { class: 'sh-chart', 'aria-label': '分ごとの視聴率' }, [legend, plot]);
   }
 
@@ -260,46 +503,64 @@
     ]);
   }
 
-  function slotRow(v, sh, slot, i) {
+  // curIndex：札に出している組（いま歌っている・歌った組。なければ -1）、nextIndex：次の組（なければ -1）、singing：curIndex のリールが回っている
+  function slotRow(v, sh, slot, i, curIndex, nextIndex, singing) {
     var s = singerOf(v, slot.singerId);
-    var cur = !sh.done && i === sh.index - 1;
-    var isNext = !sh.done && i === sh.index;
+    var cur = i === curIndex;
+    var isNext = i === nextIndex;
     var t = toriOf(i, sh);
+    var gradeCell;
+    if (slot.grade) gradeCell = el('span', { class: 'sh-row-grade g-' + slot.grade, 'data-grade': slot.grade, 'data-nowrap': true, text: slot.gradeLabel + ' +' + slot.score });
+    else gradeCell = el('span', { class: 'sh-row-grade none', 'data-nowrap': true, text: cur && singing ? '歌唱中' : isNext ? '次' : '—' });
     return el('li', { class: 'sh-row team-' + slot.team + (slot.grade ? ' sung' : '') + (cur ? ' current' : '') + (isNext ? ' next' : ''), 'data-index': i, 'data-singer': slot.singerId }, [
       el('span', { class: 'sh-row-time', 'data-nowrap': true, text: slot.timeLabel }),
       el('span', { class: 'sh-row-name', 'data-name': 'clip', text: s ? s.name : slot.singerId }),
       t ? el('span', { class: 'chip gold sh-row-tori', 'data-nowrap': true, text: t }) : null,
-      slot.grade
-        ? el('span', { class: 'sh-row-grade g-' + slot.grade, 'data-grade': slot.grade, 'data-nowrap': true, text: slot.gradeLabel + ' +' + slot.score })
-        : el('span', { class: 'sh-row-grade none', 'data-nowrap': true, text: isNext ? '次' : '—' }),
+      gradeCell,
     ]);
   }
 
-  function renderShow(root) {
+  function renderShow(root, ctx) {
     var v = view();
-    var sh = v.show;
+    var showEnded = eventOf(ctx && ctx.events, 'showEnded');
+    if (showEnded) ended = { year: v.year, winner: showEnded.winner };
+    // 回っている途中なのに描き直された（回し始めたあと）：その場で止まったことにする（リールは1つだけ）
+    if (stage && stage.mode === 'spin' && stage.started && !ui.reel.spinning()) stage.mode = 'sung';
+    var spin = spinning();
+    var sh = shownShow();
+    var reel = null;
+    if (spin) {
+      reel = ui.reel.create({ class: 'sh-reel' });
+      if (stage.mode === 'frozen') ui.reel.freeze([reel], [gradeLabelOf(GRADE_FREEZE)]);
+    }
+    var showDone = view().show.done; // 「結果へ」は全員が歌ったあとすぐ（いまのまま。最後の組のリールが回っている途中も）
+    var curIndex = spin ? stage.index : showDone ? -1 : sh.index - 1;
+    var nextIndex = spin ? stage.index + 1 : sh.done ? -1 : sh.index;
     var list = el('ol', { class: 'sh-list scroll', 'aria-label': '出来の一覧' }, sh.slots.map(function (slot, i) {
-      return slotRow(v, sh, slot, i);
+      return slotRow(v, sh, slot, i, curIndex, nextIndex, spin);
     }));
     var extras = sh.extras.length
       ? el('ul', { class: 'sh-extras', 'aria-label': '番組の顔ぶれ' }, sh.extras.map(function (x) {
         return el('li', { class: 'chip', 'data-name': 'clip', text: x });
       }))
       : null;
+    // 線が伸びる飾り：止まった直後で、この組の前の線があるとき（動きを減らす設定では付けない）
+    var grow = null;
+    if (stage && stage.fresh && !ui.motion.reduced() && stage.before.show.curve.length && sh.curve.length) {
+      var prev = stage.before.show.curve;
+      grow = { from: prev[prev.length - 1].minute, to: sh.curve[sh.curve.length - 1].minute };
+    }
     var paused = ui.pace.paused();
     var fast = ui.pace.fast();
-    var actions = sh.done
+    var actions = showDone
       ? ui.primaryRow('結果へ', ui.findAction('proceed'))
       : el('div', { class: 'actions row' }, [
         el('button', {
           type: 'button',
           class: 'ghost sh-fast',
           'aria-pressed': fast ? 'true' : 'false',
-          text: fast ? 'ふつう ×1' : '早送り ×' + ui.pace.fastForward,
-          onclick: function () {
-            ui.pace.toggleFast();
-            ui.show('show');
-          },
+          text: fastLabel(fast),
+          onclick: toggleFast,
         }),
         el('button', {
           type: 'button',
@@ -307,39 +568,51 @@
           'data-primary': true,
           'aria-pressed': paused ? 'true' : 'false',
           text: paused ? '▶ 進める' : '■ 止める',
-          onclick: function () {
-            ui.pace.togglePaused();
-            ui.show('show');
-          },
+          onclick: togglePause,
         }),
       ]);
-    root.appendChild(
-      el('div', { class: 'screen show-live show fit' + (sh.done ? ' is-done' : '') }, [
-        el('header', { class: 'sh-head' }, [
-          el('div', { class: 'sh-title' }, [
-            el('p', { class: 'ev-kicker', 'data-nowrap': true, text: v.year + '年目　' + v.date.label }),
-            el('h2', { 'data-nowrap': true, text: '本番' }),
-          ]),
-          el('div', { class: 'sh-rating' }, [
-            el('span', { class: 'sh-rating-label', 'data-nowrap': true, text: 'いまの視聴率' }),
-            el('strong', { class: 'sh-rating-num', 'data-nowrap': true, text: ui.fmt.rating(sh.rating) }),
-            el('span', { class: 'sh-target', 'data-nowrap': true, text: '目標 ' + ui.fmt.rating(v.target) }),
-          ]),
+    var screen = el('div', { class: 'screen show-live show fit' + (showDone ? ' is-done' : '') + (spin ? ' is-spin' : '') }, [
+      el('header', { class: 'sh-head' }, [
+        el('div', { class: 'sh-title' }, [
+          el('p', { class: 'ev-kicker', 'data-nowrap': true, text: v.year + '年目　' + v.date.label }),
+          el('h2', { 'data-nowrap': true, text: '本番' }),
         ]),
-        nowCard(v, sh),
-        chart(v, sh),
-        scoreBar(v, sh),
-        list,
-        extras,
-        actions,
+        el('div', { class: 'sh-rating' }, [
+          el('span', { class: 'sh-rating-label', 'data-nowrap': true, text: 'いまの視聴率' }),
+          el('strong', { class: 'sh-rating-num', 'data-nowrap': true, text: ui.fmt.rating(sh.rating) }),
+          el('span', { class: 'sh-target', 'data-nowrap': true, text: '目標 ' + ui.fmt.rating(v.target) }),
+        ]),
       ]),
-    );
-    revealed.index = sh.index;
-    // いま歌った組（なければ次の組。全員のあとは大トリ）が一覧の箱の中に見えるように送る（決まった位置なので見本でも同じ絵）
+      nowCard(v, sh, reel),
+      chart(v, sh, grow),
+      scoreBar(v, sh),
+      list,
+      extras,
+      actions,
+    ]);
+    root.appendChild(screen);
+    // いま歌っている・歌った組（なければ次の組。全員のあとは大トリ）が一覧の箱の中に見えるように送る（決まった位置なので見本でも同じ絵）
     var focus = list.querySelector('.sh-row.current') || list.querySelector('.sh-row.next') || (sh.done ? list.lastElementChild : null);
     if (focus) list.scrollTop = Math.max(0, focus.offsetTop - list.clientHeight / 2 + focus.offsetHeight / 2);
+    if (spin && stage.mode === 'spin' && !stage.started) {
+      stage.started = true;
+      var labels = Dopa.config.grades.map(function (g) { return g.label; });
+      ui.reel.spin([reel], [gradeLabelOf(stage.grade)], 'gradeSpin', gradeStopped, { fx: GRADE_FX, root: screen, glyphs: labels });
+      return;
+    }
     scheduleShow();
   }
+
+  // 画面を離れる：タイマーを止める。自分の描き直しでなければ、回っているリールと曲も止め、見せ方を捨てる（FX1）
+  function leaveShow() {
+    stopTimer();
+    if (showRun.keep) return;
+    ui.reel.cancel();
+    ui.music.stop();
+    stage = null;
+    wait = null;
+  }
+
 
   // ---- 見本（UC5：決まったシードと決まった操作で作る） ----
 
@@ -408,7 +681,7 @@
 
   ui.defineScreen('show', {
     render: renderShow,
-    leave: stopShow,
+    leave: leaveShow,
     open: stillAt('show'),
     presets: {
       // 6組目のあと（グラフの途中）
@@ -429,10 +702,36 @@
         }
         return false;
       },
-      // 全員のあと（結果へ進む）
+      // 全員のあと：勝ち組の発表（静止画）と「結果へ」
       done: function (seed) {
         stillAt('show')(seed);
         return performTo(view().show.total) && view().show.done;
+      },
+      // show:mid と同じシードで、次の1組（7組目）の出来のリールが回っている途中の静止画（T-407。グラフと得点はその組の前まで）
+      grade: function (seed) {
+        stillAt('show')(seed);
+        if (!performTo(MID_AFTER)) return false;
+        var before = view();
+        var r = ui.act(ui.findAction('perform'));
+        var perf = eventOf(r && r.events, 'performed');
+        if (!perf) return false;
+        stage = { index: perf.index, singerId: perf.singerId, grade: perf.grade, before: before, mode: 'frozen', started: true, fresh: false, announced: false };
+        return true;
+      },
+      // 伝説の名演が出た直後（T-407）：1年目の本番を perform で進め、出来が伝説の名演（config.producer.legendGrade）の組が出た
+      // 最初のシードの、その組が歌ったところ（金の光の静止画）
+      legend: function (seed) {
+        ui.pace.reset(true);
+        var want = Dopa.config.producer.legendGrade;
+        for (var s = seed; s < seed + PRESET_TRIES; s++) {
+          ui.newGame(s);
+          if (!ui.drive(ui.at('show', 1))) continue;
+          for (var k = 0; k < STEP_CAP && !view().show.done; k++) {
+            var perf = eventOf(ui.act(ui.findAction('perform')).events, 'performed');
+            if (perf && perf.grade === want) return true;
+          }
+        }
+        return false;
       },
     },
   });
