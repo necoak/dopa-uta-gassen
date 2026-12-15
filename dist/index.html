@@ -8356,9 +8356,23 @@ function tick() {
 run.timer = null;
 if (!ui.app.state || ui.app.state.phase !== 'year') return;
 ui.newYearNotice.clear();
-var before = Dopa.engine.view(ui.app.state);
+
+
+var before;
+try {
+before = Dopa.engine.view(ui.app.state);
+} catch (e) {
+return ui.route();
+}
 var r = ui.act(Dopa.engine.actions(ui.app.state)[0]);
-var f = r && ui.motion.active() ? flashOf(before, r.events) : null;
+var f = null;
+if (r && ui.motion.active()) {
+try {
+f = flashOf(before, r.events);
+} catch (e) {
+f = null;
+}
+}
 if (!f) return ui.route();
 
 flash = f;
@@ -8570,6 +8584,9 @@ class: 'ghost y-fast',
 'aria-pressed': fast ? 'true' : 'false',
 text: fast ? 'ふつう ×1' : '早送り ×' + FAST_FORWARD,
 onclick: function () {
+
+
+if (!ui.pace.paused()) holdFlash();
 ui.pace.toggleFast();
 redraw();
 },

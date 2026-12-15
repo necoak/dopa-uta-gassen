@@ -129,9 +129,23 @@
     run.timer = null;
     if (!ui.app.state || ui.app.state.phase !== 'year') return;
     ui.newYearNotice.clear(); // 念のため（知らせがあるあいだは止めているので、ここには来ない。T-302）
-    var before = Dopa.engine.view(ui.app.state);
+    // view はタイマーの中で呼ぶので、壊れた state の例外を ui.abandon に届けるため、例外なら知らせを出さずに ui.route へ落とす
+    // （route → show の描くところで同じ例外が拾われ、タイトルに戻る。D-052 (1)。T-304 の守り）
+    var before;
+    try {
+      before = Dopa.engine.view(ui.app.state);
+    } catch (e) {
+      return ui.route();
+    }
     var r = ui.act(Dopa.engine.actions(ui.app.state)[0]); // year で出せる操作は advance だけ
-    var f = r && ui.motion.active() ? flashOf(before, r.events) : null;
+    var f = null;
+    if (r && ui.motion.active()) {
+      try {
+        f = flashOf(before, r.events);
+      } catch (e) {
+        f = null;
+      }
+    }
     if (!f) return ui.route(); // year のままなら描き直し（schedule も呼ばれる）、イベントならその画面
     // イベントが開いた：知らせを出す（ms('eventFlash') のあいだ。音・振動は始めに1回）
     flash = f;
@@ -343,7 +357,10 @@
           'aria-pressed': fast ? 'true' : 'false',
           text: fast ? 'ふつう ×1' : '早送り ×' + FAST_FORWARD,
           onclick: function () {
-            ui.pace.toggleFast(); // 出ている知らせの長さは変えない（次の知らせから新しい速さ）
+            // 出ている知らせの長さは変えない（次の知らせから新しい速さ）。描き直しの schedule が残りでタイマーを入れ直すので、
+            // 切りかえの前に残りを減らしておく（止めているあいだは holdFlash 済み。T-406）
+            if (!ui.pace.paused()) holdFlash();
+            ui.pace.toggleFast();
             redraw();
           },
         }),
