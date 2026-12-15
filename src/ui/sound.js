@@ -1,6 +1,6 @@
 // 音（T-402。docs/api.md 9節「演出・音・振動（M4）」の ui.sound）。効果音を Web Audio の発振器・雑音・フィルタでその場で作る。
-// ファイル・<audio>・data: の音・外部の URL を使わない（CLAUDE.md「外部通信の禁止」）。実在の曲を使わない。
-// 音の作りは見本 docs/mock/screen-flow.html の audio()・voice()・drum() を下敷きにした。ただし Math.random を使わない
+// 音のファイル・audio の要素・data の URL の音・外部の URL を使わない（CLAUDE.md「外部通信の禁止」）。実在の曲を使わない。
+// 音の作りは見本 docs/mock/screen-flow.html の audio()・voice()・drum() を下敷きにした。ただし端末の乱数（Math の random）を使わない
 // （雑音のバッファは決まった自前の乱数で作る。D-056）。ジャンルの曲（ui.music）は T-403 でこのファイルに足す。
 //
 // 鳴らす条件（FX7）
@@ -21,7 +21,7 @@
   var MAX_CUE_S = 1.5; // 効果音1つの長さの上限（秒）
   var TICK_GAP_S = 0.07; // 回る音のカチカチの間（秒）
   var TICK_DEFAULT_S = 0.6; // 回る音の長さを渡されなかったとき（秒）
-  var NOISE_SEED = 20261215; // 雑音のバッファを作る自前の乱数の種（Math.random を使わない）
+  var NOISE_SEED = 20261215; // 雑音のバッファを作る自前の乱数の種（端末の乱数を使わない）
   var STOP_FADE_S = 0.02; // 止めるときに音量を下げる時間（プツッと鳴らないように）
 
   var st = { on: true, ctx: null, master: null, noise: null, tapped: false, playing: [] };
