@@ -94,5 +94,33 @@
  {
   "screen": "announce",
   "preset": null
+ },
+ {
+  "screen": "news",
+  "preset": null
+ },
+ {
+  "screen": "news",
+  "preset": "scandal"
+ },
+ {
+  "screen": "news",
+  "preset": "found"
+ },
+ {
+  "screen": "cut",
+  "preset": null
+ },
+ {
+  "screen": "cut",
+  "preset": "done"
+ },
+ {
+  "screen": "trouble",
+  "preset": null
+ },
+ {
+  "screen": "trouble",
+  "preset": "nosub"
  }
 ]
