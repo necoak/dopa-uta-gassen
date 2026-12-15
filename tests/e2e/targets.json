@@ -74,5 +74,25 @@
  {
   "screen": "guest",
   "preset": null
+ },
+ {
+  "screen": "offer",
+  "preset": null
+ },
+ {
+  "screen": "offer",
+  "preset": "sheet"
+ },
+ {
+  "screen": "offer",
+  "preset": "over"
+ },
+ {
+  "screen": "offer",
+  "preset": "full"
+ },
+ {
+  "screen": "announce",
+  "preset": null
  }
 ]
