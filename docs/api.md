@@ -2,6 +2,8 @@
 
 持ち主：PM（変えるときは PM の承認が要る。`CLAUDE.md`）。
 
+更新：2026-12-15（**M4 の計画**。PM。M4 の約束の**案**を足した（どれも「案」の印付き。実装はまだない。実装のあと M4 の記録の回（回221）の pm が実装に合わせて「案」を外す）。(1) **3.1節**：`timing.fastForward`・`reducedMotion`・`effectKeys`・`reelStagger`・`gradeSpin` と `sound.tunes` の行（T-401）。(2) **4.1節**：M4 の演出でもタップの数を変えない注と、`FAST_FORWARD` を config に移す案（D-048 (8)）。(3) **7節「view の書き足し（M4。T-401）」**：`singer.tune`、`show.slots[].time`・`show.guestAt`（宿題 H-039 の (2)）。(4) **8.2節**：`Dopa.save.newBest`（最高記録の更新の知らせ。PO の判断 (12)）。(5) **9節「演出・音・振動（M4）」**：`ui.motion`・`ui.reel`・`ui.sound`・`ui.music`・`ui.vibe`・`ui.store` の設定、演出の決まり（結果を変えない、主ボタンを止める演出の秒数は config、タップを増やさない、見本は静止画、見本と自己テストでは鳴らさない、動きを減らす設定、早送り）、目印 `data-reel`・`data-fx`・`data-sound`・`data-vibe`、見本の表の M4 の行、M4 のあとの数（17画面・41見本・58対象・277枚）。(6) **9.5節**：M4 で画面が秒数を本当に使うこと、式は変えないこと。消した約束・意味を変えた約束はない（`ui.pace.fastForward` は名前と意味のまま、値の置き場所だけが config に移る）。`docs/backlog.md` の「M4 演出」の節と合わせて読む。コミットは PO（回184。M3 の D-050 (6) と同じ形）。
+
 更新：2026-12-15（回182。**T-308 の記録：M3 の約束を実装に合わせ、「案」の印を外した**。PM。T-301〜T-307 の実装（`src/engine/save.js`・`show.js`・`uta.js`・`config.js`、`src/ui/app.js`・`storage.js`・`screen-title.js`・`screen-year.js`・`screen-show.js`・`screen-meeting.js`・`screen-result.js`）を読み、M3 の各回の dev-engine・dev-ui の報告の「api.md に足してほしいもの」と、qa（回156・160・163・167・174・178・181）の「api.md に直してほしいところ」を全部入れた。見本の47対象は、エンジンと画面のファイル（selftest を除く）を node の vm に読み込んで作り、シードと年が 9節の表のとおりなことを確かめた（何も書き換えていない）。(1) **3.1節・3.2節**：state の形の版の定数 `config.storage.stateVersion`（いまは 1。`create` が入れ、`toRun`・`resume` が読む）。(2) **4.1節**：知らせのある4月1日の注を確定にし、何も起きない年のタップを D-051 の実測（1年目 19、2年目以降ほぼ 20、続きからで始めた年は 19）に直した。(3) **7節**：「view の書き足し（M3）」の案の印を外した。(m1) の古い注を外し、(m2) の丸めを実装（`Dopa.money.left` と同じ 0.1億円）に直し、払えない司会の見せ方と (v1) の代役の注を足した。(4) **8節・8.1節**：`run` を消す時点（ending に着いたとき＝`gameOver`。D-050 (4)）と「`finish` では書かない」を確定にした。`toRun`・`resume` の決まり（年の始めの8条件、数の比べは厳密、46キーの値の種類＝`RUN_SHAPE`、確かめ方と限界）、`v` を上げる決まり、`ui.store` の道具（`loadRun`・`saveRun`・`clearRun`・`saveEnd`）、書く・読む時点、「続きから」は保存を書き直さないこと、守りが効くとき（D-052・D-053）を実装に合わせた。(5) **9節**：`ui.act`（保存の時点と守り）、M3 で足した道具（`ui.startGame`・`ui.resumeGame`・`ui.abandon`・`ui.app.live`・`ui.app.abandoned`・`ui.titleRun`・`ui.pickCost`・`ui.phraseParts`・`ui.phrases`）、`ui.route` と `ui.newYearNotice.take` の state null、知らせで止める、本番のトリ・大トリを view から読む、`ui.fmt.money` の「−」、画面と見本の表（30見本・47対象・225枚）と「M3 で決まった見本」の表。(6) **10節**：この回の段落。意味を変えたのは、M3 の計画で PO が決めた `run` を消す時点（D-050 (4)）と、9節の `ui.act` の動き（UI の中の約束）だけ。コミットは PO（回182））
 
 更新：2026-12-15（**M3 の計画**。PM。〔回182 で実装に合わせて案の印を外した。上の行〕M3 の約束の**案**を足した（どれも「案」の印付き。実装はまだない。実装のあと回182 の pm が実装に合わせて「案」を外す）。(1) **4.1節**：年をまたいだ知らせのある4月1日は `year` を止めて始め、その年は `year` が1タップ（宿題 H-040 の (1)。T-302）。(2) **7節「view の書き足し（M3。T-301）」**：`show.toriIndex`・`ootoriIndex`（宿題 H-039 の (1)）、`plan.hosts[].leftAfter`・`plan.leftAfter`（宿題 H-034 の (2)）。(3) **8節**：D-004 の段落の `run` を消す時点を `finish` から ending に着いたとき（`gameOver`）に直す案（宿題 H-040 の (2)。`docs/backlog.md` の M3 の PO の判断 (4)）と、**8.1節「続きからと保存の時点（M3）」**（`toRun`・`resume` の決まり、state の形の版 `v`、画面が書く・読む時点、タイトルの「続きから」）。(4) **9節の画面と見本の表**：`title:resume`（T-304）、`plan:tight`・`result:penalty`（T-306）。(5) **10節**：この回の段落。足しただけ。ただし 8節の「`run` を消す時点」は、まだ実装のない文の意味を変える（10節の段落）。PO の判断で確定する。コミットは回154 の PO（M3 の PO の判断 (6)））
@@ -395,6 +397,12 @@ Dopa.engine.actions(state) -> [action] // いま出せる操作（UI はこれ�
 | **（ここから T-153 で足した行。D-041。2026-12-14 回90 に PM が案を書き、回93 に T-153 の実装（`src/engine/config.js`）に合わせて決まった中身に直した。キーの名前を変えるときは dev-engine が報告に書き、PM がここを直す）** | | |
 | `train`（T-153） | `{ seasons: [{ key, label, event }], outcomes: [{ key, label, prob, popularity: [下, 上], buzz: [下, 上] }], texts: { pLabel, gainRange, gainOne, gainSeparator, gainNone, blocker, closed, closedNone, change } }` | 育成スピン（企画書2節・5節）。`seasons` は季節（3節の表の並び＝日付の順。`event` はその季節の予定のイベントのキー `trainSpring`・`trainSummer`・`trainAutumn`）。`outcomes` は役（3節の表の並び）：`prob` は出る確率（合計 1。**歌手によらない**＝D-044 の (7) の暫定）、`popularity`・`buzz` は上がる幅（両端を含む整数。**どれも 0 以上**。`miss` は `[0, 0]`）。上げるのは人気と話題性だけ（D-044 の (7) の暫定）。値は仮（T-154 で決める。目安は 9.5節の `trainRankUpRate`。T-153 の仮の値は config の注）（2026-12-14 回106：値は T-154 で決めた＝D-046。「歌手によらない」「上げるのは人気と話題性だけ」は回96 で PO が実装のまま決めた細部に入ると PM は読んだ＝D-045 の注）。`texts` は文のひな形：`pLabel`（7節 `train.odds[].pLabel`。`{pct}` は確率の百分率の整数。打診の `offer.texts.pLabel` と同じ形）、`gainRange`・`gainOne`（`train.odds[].gain` の1つの数値。幅があるとき `{field} +{min}〜{max}`、幅が1つの数のとき `{field} +{min}`）、`gainSeparator`（人気と勢いの文をつなぐ「・」。履歴の `{changes}` にも使う）、`gainNone`（どの数値も上がらない役の `gain`。「変わらない」）、`blocker`（回す前の `train.blockers`）、`closed`・`closedNone`（履歴と `eventClosed.summary`。`{season}` 季節のラベル・`{name}` 歌手の名前・`{outcome}` 役のラベル・`{changes}` 動いた数値の文。どの数値も動かなかったときは `closedNone`）、`change`（`{changes}` の1つ。`{field} {before}→{after}`）。**数値の名前（「人気」「勢い」）は `ambient.fieldLabels` を使い、`train` には持たない** |
 | `timing.trainSpin`（T-153） | 数（秒） | 育成スピンのスロットの秒数（9.5節「秒数の数え方」）。仮 1.0（見本に育成スピンがないので、予算会議のスロット `budgetSpin` と同じ）。config では `timing` の `searchSpin` のすぐあとに置いた。M4 の演出で本物の長さに合わせる |
+| `timing.fastForward`（**M4。T-401。案**） | 数（倍率） | 早送りの倍率（3）。待ちの秒数をこれで割る。M2 からの画面側の定数 `FAST_FORWARD`（`src/ui/app.js` の `ui.pace.fastForward`）を config に移す（D-048 (8) の決着。M4 の計画の PO の判断）。`ui.pace.fastForward` は名前・意味のまま、この値を読む |
+| `timing.reducedMotion`（**M4。T-401。案**） | 数（0〜1 の倍率） | 端末が「視差効果を減らす」（`prefers-reduced-motion: reduce`）のとき、`timing.effectKeys` の秒数に掛ける倍率。案 0.25。自動の進みの1歩（`month`・`week`・`day`）と本番の `showOpen`・`perform`、`result` には掛けない（9節「演出・音・振動（M4。案）」の「動きを減らす設定」） |
+| `timing.effectKeys`（**M4。T-401。案**） | 文字列の配列 | 「演出」の秒数のキーの一覧（`reducedMotion` を掛けるもの）。案 `['eventFlash', 'budgetSpin', 'offerSpin', 'searchSpin', 'trainSpin', 'gradeSpin', 'reelStagger']`。画面とテストが同じ一覧を読む（2か所に持たない） |
+| `timing.reelStagger`（**M4。T-401。案**） | 数（秒） | リールが2本以上のとき、1本目が止まってから次のリールが止まるまでの間。案 0.28（見本の 280ms）。各スロットの秒数（`budgetSpin` など）の**中**に収める（9.5節。式に足さない） |
+| `timing.gradeSpin`（**M4。T-401。案**） | 数（秒） | 本番の1組の出来のリールが回って止まるまで。案 1.2。`perform` の**中**に収める（`gradeSpin` ≤ `perform`。9.5節。式に足さない） |
+| `sound.tunes`（**M4。T-401。案**） | 数 | ジャンルごとの曲の数（企画書3節「各ジャンル3曲ずつ」。3）。view の `singer.tune` が 1〜この数。曲そのもの（音階・テンポ・リズムの型）は画面の持ち物（9節の `ui.music`） |
 
 - **`calendar.periodStarts.week` は config に残す**（2026-12-13、PM。宿題 H-005）。エンジンは発表の翌日から計算しない。出場歌手の発表の日（`eventDates.announce`）を動かすときは、`periodStarts.week` も発表の翌日に合わせて動かす（D-014 のとおり、週ごとは発表の翌日から）。食い違えば `tests/engine/config.test.js` が落ちる（「週ごとの始まりが発表の翌日」を見ている）。理由：いまの実装とテストのままで済み、M1 の途中でエンジンを触らずに済む。月ごとの1歩が発表の日を越えないこと（4.2節）は、エンジンが `eventDates.announce` から数える
 - 日付の形は `{ month, day }`、通し番号の day はエンジンが数える（3節「暦」）
@@ -514,7 +522,7 @@ T-152 で決まった中身（回85 では「暫定。dev-engine が決めてよ
 
 | 画面 | 止まる理由（V2） | 最少のタップ |
 | --- | --- | --- |
-| `year` | 止まらない（自動で進む。止める・早送りは UI だけの操作で、エンジンには届かない）。T-203 から：1歩の待ちは `config.timing[view.period.key]` 秒で、早送りのときはこれを早送りの倍率で割る。**早送りの倍率 ×3 は画面側の定数 `FAST_FORWARD`**（config ではない。M4 で config に移すかを決める＝D-048 (8)。2026-12-14 回121 に PM が足した）。**置き場所は T-209 から `src/ui/app.js` の `ui.pace`**（`ui.pace.fastForward`。止める・早送りの状態も `ui.pace` にあり、年の進行と本番が同じ状態を使う。9節「画面を動かす入口」。2026-12-15 回149 に PM が直した）。~~`src/ui/screen-year.js` の先頭~~（T-203〜T-208 の置き場所） | 0 |
+| `year` | 止まらない（自動で進む。止める・早送りは UI だけの操作で、エンジンには届かない）。T-203 から：1歩の待ちは `config.timing[view.period.key]` 秒で、早送りのときはこれを早送りの倍率で割る。**早送りの倍率 ×3 は画面側の定数 `FAST_FORWARD`**（config ではない。M4 で config に移すかを決める＝D-048 (8)。2026-12-14 回121 に PM が足した。**M4 の案：T-401 で `config.timing.fastForward` に置き、T-402 で `ui.pace.fastForward` がそれを読む**。3.1節）。**置き場所は T-209 から `src/ui/app.js` の `ui.pace`**（`ui.pace.fastForward`。止める・早送りの状態も `ui.pace` にあり、年の進行と本番が同じ状態を使う。9節「画面を動かす入口」。2026-12-15 回149 に PM が直した）。~~`src/ui/screen-year.js` の先頭~~（T-203〜T-208 の置き場所） | 0 |
 | `budget` | スロット（1期＝1タップ）と大事な知らせ（今年の予算） | 2（`spinBudget` → `proceed`） |
 | `plan` | 選択が要る | 3（`pickTheme` → `pickHost` → `proceed`） |
 | `train` | スロット（1期＝1タップ）と選択（誰を育てるか）。春・夏・秋の3回（T-153 から。D-041） | 2（`spinTrain` → `proceed`）× 3 |
@@ -534,6 +542,7 @@ T-152 で決まった中身（回85 では「暫定。dev-engine が決めてよ
 - **年をまたいだ知らせのある4月1日（T-302。宿題 H-040 の (1)。PO の判断 2026-12-15。D-051。2026-12-15 回182 に PM が実装と実測に合わせて直した）**：結果の「次の年へ」のあと、引退・デビューの知らせ（9節 `ui.newYearNotice`）がある年は、`year` を**止めた状態で**始め、「▶ 進める」の1タップで知らせを消して自動の進みを始める（知らせは時間では消えない。早送りの切りかえでも消えず、早送りの状態も変えない＝進めたらその速さで進む）。その年は `year` が1タップ（V2 の「大事な知らせ」）。知らせのない年は今までどおり止めずに進む（`year` は0）。止める・進めるは UI だけの操作で、エンジンには届かない
     - **タップの数（D-051。回160・181 の qa の実測）**：知らせ（引退かデビュー）は2年目以降の年の始めの**ほぼ毎年**にある（`Dopa.sim.decide(…, 'balanced')` で seed 1〜300 を最後まで遊ばせて、2年目以降の年の始め 975回のうち 965回＝99.0%。`config.growth.debut.count` が [1, 3] なので、デビューがほぼ毎年ある）。だから何も起きない年の最少は、**1年目が 19タップ、2年目以降はほぼ 20タップ**（19 ＋ `year` の1）。**続きから（8.1節）で始めた年は知らせが出ない**（知らせは画面の中の記憶で、保存に入らない）ので 19。スポンサーを2社選ぶ形なら、それぞれ 21・22（`sponsor` が 1 → 3）。ユーザーの返事（D-051）で、ほぼ毎年止まるこの形のままにする
     - ~~上の何も起きない年の19タップは変わらない（知らせのある年は、2年目より後で引退かデビューがあった年だけ）~~（M3 の計画の案の文。実測でほぼ毎年だったので直した。D-051）
+- **M4 の演出でもタップの数は変えない（案。2026-12-15 M4 の計画で PM が書いた。企画書 V2）**：スロットのリールは押した1タップで回り、**自分で止まる**（止めるタップは要らない）。回っているあいだに主ボタン（「止める」）を押すと、その場で止まって結果が出る（演出を飛ばすだけで、エンジンには何も出さず、先へも進まない）。イベントの知らせ（`year` の上に出る `eventFlash` 秒の知らせ）も自分で消えて、その画面に切りかわる。本番の出来のリールは `perform` の中で自分で止まる。だから上の表の最少と、何も起きない年の 19（2年目以降はほぼ 20）・スポンサー2社の 21／22 は M4 のあとも同じ（M4 の検証で qa が、動きを減らさない設定とふつうの設定の両方で数える）
 - 作らない画面（MVP）：モード選択と番組の色（D-011。モードは通常だけ）。`title` にもモードを出さない
 
 ### 4.2 年の進行（`advance`）の決まり
@@ -934,6 +943,20 @@ plan: { themes, hosts: [{ …（上のまま）, leftAfter }], leftAfter,    // 
 - **(m2) `plan.hosts[].leftAfter`・`plan.leftAfter`**（phase `plan` のとき）：`hosts[].leftAfter` ＝ その司会を選んで（いま選んでいるテーマのまま）`proceed` したあとの `budget.left`。払えない司会（`canPick` が false）にも入り、0 を割る数になりうる。`plan.leftAfter` ＝ いま選んでいる司会の `leftAfter`（司会を選んでいなければ null）。**丸め**：`Dopa.money.left` と同じ丸め（0.1億円＝`config.money.decimals`。(v3)〜(v6) のほかの `leftAfter` と同じ）。出し方は `uta.js` の `planLeftAfter`（企画会議を閉じる `closePlan` と同じ司会の行 `hostLine` を足した money の `Dopa.money.left`）。~~丸めない（ほかの `leftAfter` と同じ。丸めて見せるのは画面）~~（M3 の計画の案の文。書き誤り。回156 の qa の指摘で回182 に直した）。**画面 `plan`**（T-306）：選んでいる司会の「選んだあとの残り」に `plan.leftAfter` を出す（選ぶ前の null は「—」、0 未満なら `.neg` の色）。**払えない司会（`canPick` false）の `leftAfter` は画面に出さず**、カードの額の下に「予算が足りない」と出す（`ui.pickCost`。9節）
 - 確かめ方（`docs/backlog.md` の T-301 の完了条件4）：(m1) は12組の年と降板で11組になった年で `view.order` の値と同じこと、(m2) は実際にその司会で `proceed` したあとの `budget.left` と同じこと
 
+### view の書き足し（M4。T-401。**案**。2026-12-15 M4 の計画で PM が書いた。足すだけ）
+
+M4 の演出の画面が要る数。どれも view が乱数を引かない決まり（M1 の C6）のまま、そのときの state から決まる。いまある項目の意味と形は変えない。**state のキーは足さない**（state の形の版 `v` は 1 のまま。3.2節・8.1節）。名前と形は案で、dev-engine が変えたら報告に書き、M4 の記録の回の pm が実装に合わせて「案」を外す。
+
+```js
+singer: { …（上のまま）, tune }                                         // (n1) 曲の番号
+show:   { …（上のまま）, slots: [{ …（上のまま）, time }], guestAt }     // (n2) 宿題 H-039 の (2)
+```
+
+- **(n1) `singer.tune`**（view に出る歌手のどれにも。`view.singers`・`offer.rows` の歌手など、`singer` の形のところ全部）：その歌手の曲の番号（1〜`config.sound.tunes`）。本番と試聴で、ジャンル（`singer.genre`）とこの番号の曲を鳴らす（9節の `ui.music`）。**乱数を引かず、歌手の `id` だけから決める**（例：`id` の文字の符号の和を `tunes` で割った余り ＋ 1。式は dev-engine が決めて報告に書く）。同じ歌手はどの年もどの画面でも同じ番号。歌手を作るときに乱数を引き足さない（引く順を変えない。M4 の MC1）
+- **(n2) `show.slots[].time`・`show.guestAt`**（phase `show` のとき。宿題 H-039 の (2)）：`slots[].time` は `view.order.slots[].time` と同じ（その組の時刻。0時からの分で、`curve[].minute` と同じ物差し。timeLabel の元）。`show.guestAt` は `view.order.guestAt` と同じ形 `{ time, timeLabel } | null`（呼んだ急な話の時刻。呼んでいなければ null）。どちらも order と同じ関数から出す（式を2か所に持たない）。画面 `show` は、グラフに急な話の時刻の印を描くのに使う（T-407）
+- グラフの目標の線（宿題 H-039 の (3)）は、いまある `view.target` を使う（view に足さない）
+- 確かめ方（`docs/backlog.md` の T-401 の完了条件）：(n1) は seed 1〜30 の全部の歌手で 1〜3 に入り、同じ歌手は年をまたいで同じ、7ジャンルのそれぞれで 2つ以上の番号が出る。(n2) は12組・11組の年で `view.order` の値と同じ
+
 ## 8. 保存
 
 キーは `dopautagassen.v1`（`config.storage.key`）。中身は1つの JSON。
@@ -1009,6 +1032,16 @@ Dopa.save.parse(string) -> { best, run, broken }      // T-201 から。壊れ�
 - **壊れたプレイの守り（D-052 (1)・D-053 (1)。9節 `ui.act`・`ui.abandon`）**：守りが効くのは、**遊んでいるプレイ（`ui.startGame`・`ui.resumeGame` で始めた＝`ui.app.live` が true）で、保存してよい起動（`ui.store.enabled()`）のときだけ**。そのとき、エンジンの呼び出し（`apply`・`view`・`actions`。描く途中も）が例外を投げたら、続きを消して（最高記録は残す）タイトルに戻し、「続きから」を出さない。操作が断られた（`rejected`）ときは、タイトルに戻すが**続きは消さない**（年の始めの `run` は形が正しいので残す。D-053）。守りが効かないとき（`?seed=` などの確かめる起動、見本、`?screen=`）は、どちらも今までどおり例外をそのまま出す（テストとゲートが不具合を見落とさないため）
 - **やり直しの範囲**（D-004 のとおり）：年の途中で閉じて開き直すと、その年の4月1日から続く。乱数の状態も保存に入るので、同じ選び方なら同じ結果になり、途中の抽選だけを引き直すことはできない。結果の画面で更迭の判定が出たあと「結果カードへ」を押さずに閉じたときも、その年の4月1日から続く（ユーザーの返事で、これでよい。D-050 の U3）
 - 確かめ方（M3）：古い形・壊れた保存・localStorage が使えないときに止まらないことは、node のテスト（T-303 の `tests/engine/save.test.mjs`、T-305 の `tests/flow/save-broken.test.js`・`save-storage.test.js`。`src/ui/storage.js` を vm で読み、localStorage を ふつう・例外・ない・満杯・壊れた中身 の5通りにする）と、qa の式（`docs/qa/save-check.tpl.js`＝保存の【動き】m1〜m9・a1〜a3、`docs/qa/resume-play.tpl.js`＝毎年の始めに開き直して「続きから」で通しプレイを続ける。どちらも `tools/shot.mjs title --no-presets --eval` で srcdoc の iframe を使う）で確かめた（回167・170・174・181 の qa）。`tests/e2e/` のテストにするのは e2e が回せるセッション（宿題 H-029 のグループ T-304・T-308。D-050 (1)）
+
+### 8.2 最高記録の更新の知らせ（M4。T-401・T-408。**案**。2026-12-15 M4 の計画で PM が書いた。PO の判断 (12) が (a) のとき）
+
+```js
+Dopa.save.newBest(prev, best) -> { years: boolean, rating: boolean }   // M4、T-401 から（案）
+```
+
+- 終わりの結果カード（`ending`）で「最高記録を更新」を出すかを、**画面で数を比べずに**決めるための関数（UC2）。`prev` は前の最高記録（`ui.store.loadBest()`。null でもよい）、`best` は今回の `Dopa.save.toBest(state)`。`years` は今回の在任年数が前より長い（前が null なら、今回が null でなければ true）、`rating` は今回の最高視聴率が前より高い。`best` が null なら両方 false。乱数を引かない。渡したものを書き換えない。比べ方は `mergeBest` と同じ（`mergeBest` が前の値から変えるときに true）
+- 画面は `gameOver` の `saveEnd` の**前に**読んだ前の最高記録で呼ぶ（書いたあとに読むと、いつも同じになる）。確認用の URL（保存を読まない）では前の最高記録が null なので、見本 `ending:record` は見本の中で決めた前の最高記録を渡す（`title:returning` と同じ形）
+- state も保存の形（`format: 2`）も変えない
 
 ## 9. 画面の約束（tools/shot.mjs と e2e と品質ゲートが読む）
 
@@ -1233,6 +1266,67 @@ M2 の計画の表（91a9cfd の版）から変わったところ：`year` の�
 
 プレイ中の画面（`title`・`result`・`ending` 以外）は、高さ560でも1画面に収める（`tests/e2e/support.mjs` の `SHORT_SCREENS` に足す。足すのはテストエージェント）。~~歌手の一覧のように縦に長くなる画面（`offer`、T-153 からは `train` も）の扱い（一覧の枠の中だけを縦に送るか）は、M2 のそのタスクで PM が完了条件に書く（暫定。`offer` と `train` は同じ決め方にそろえる）~~ → M2 の計画で「一覧の箱（`.scroll`）だけを縦に送る」と決め（`docs/backlog.md` の M2 の「PM が決めたこと」と UC4）、`train`（T-206）で作り `offer`（T-207）が合わせた（上の「縦に長い一覧の作り」）。**M2 の終わりの `SHORT_SCREENS` は14画面**：`year`・`budget`・`plan`・`sponsor`・`train`・`stage`・`guest`・`offer`・`announce`・`news`・`cut`・`trouble`・`order`・`show`（`result`・`ending` は `.scroll` の箱で各環境の1画面に収め、`SHORT_SCREENS` には入れない。T-210 の完了条件7）。
 
+### 演出・音・振動（M4。**案**。2026-12-15 M4 の計画で PM が書いた。T-402〜T-408 で作り、M4 の記録の回の pm が実装に合わせて「案」を外す）
+
+**UI の中の約束**（上の「画面の作りの形」と同じ扱い）。dev-ui が名前・引数を変えたら報告の「api.md に足してほしいもの」に書く。ただし次の4つは qa の式と e2e のテスト（宿題 H-029）が頼るので、**変えるときは PM に上げる**：`ui.motion.live`・`ui.motion.log`・`ui.sound.log`・`ui.vibe.log`、と目印 `data-reel`・`data-fx`。置き場所は dev-ui が決める（案：新しいファイル `src/ui/fx.js`（`ui.motion`・`ui.reel`・`ui.vibe`）と `src/ui/sound.js`（`ui.sound`・`ui.music`）。`src/ui/order.json` の `app.js` のすぐあと）。
+
+**決まり（M4 のどの演出にも。`docs/backlog.md` の M4 の共通の完了条件 FX1〜FX9 が同じことを言う）**
+
+- **演出は結果を変えない**：操作は押した瞬間に今までどおり `ui.act` で1回だけエンジンに出す。演出は、その結果（イベント）を**見せるのを遅らせるだけ**。演出を飛ばしても、動きを減らしても、早送りでも、state と view は同じ。画面を離れる（`leave()`）と、演出のタイマーと鳴っている音を止める（タイマーは画面ごとにいつも1つずつ）
+- **主ボタンを止める演出**（リールが止まるまで、イベントの知らせ、本番の出来のリール）の長さは `config.timing` のキーから `ui.motion.ms` で取る（9.5節。I5 の式と同じ秒数）。**止めない飾り**（大当たりの光、拍手、グラフの線の伸び、数の数え上げ）は画面だけの数（UC6。CSS か名前付きの定数）で、主ボタンを止めない
+- **タップを増やさない**（4.1節の M4 の注）：リールは自分で止まる。回っているあいだの主ボタンは「止める」（押すとその場で止まり結果が出る。進まない）。止まったら主ボタンは今までの「決めて先へ」などに戻る
+- **見本は静止画**（UC5）：演出の途中の見本（`budget:spinning` など）は、決まった字のリールを止めて描く。タイマー・`setInterval`・終わらないアニメーションを動かさない。`ui.still`（`?screen=`・`?preset=` で開いた）のあいだは、操作のあとの演出も動かさない（M3 までの `reveal` と同じ）。ただし `ui.motion.live(true)` を呼んだあとは動かす（qa の式と e2e のテストのため）
+- **見本・自己テスト・起動の直後には、音を出さず、振動させない**：`AudioContext` は、ユーザーの最初のタップ（`pointerdown`・`click` で `navigator.userActivation.hasBeenActive` が true、またはそれがない端末ではタップの処理の中）でだけ作る。`ui.still` のあいだと `?selftest` では作らない。`navigator.vibrate` は、ある端末で、`navigator.userActivation.hasBeenActive` が true（ないときはタップのあと）で、振動の設定がオンのときだけ呼ぶ。console に警告・エラーを出さない（e2e は console.error を落とす。`tests/e2e/support.mjs` の `guard` は userActivation を「操作なし」に固める）
+- **外部の資源を使わない**：音はファイルを持たず、Web Audio の発振器・雑音・フィルタでその場で作る。`<audio>`・`data:` の音・外部の URL を使わない（`tools/check.mjs` が `http://`・`https://` を見る）。実在の曲を使わない（企画書3節）。曲は音階・テンポ・リズムの型から決まった手順で組む
+- **動きを減らす設定**（`prefers-reduced-motion: reduce`。企画書11節「演出を短くする」）：`config.timing.effectKeys` の秒数に `timing.reducedMotion`（案 0.25）を掛ける。リールの揺れ・点滅・画面の揺れ・ずっと動く飾りを出さない（CSS は `src/styles/base.css` の `@media (prefers-reduced-motion: reduce)` が動きの長さを縮める。JS で動かすものは `ui.motion.reduced()` を見る）。自動の進みの1歩、本番の `showOpen`・`perform`、`result` の秒数は変えない（進みの速さは早送りで変える）。音と振動は動きではないので、設定どおりに鳴らす
+- **早送り**（`ui.pace.fast()`）：主ボタンを止める演出の秒数も `timing.fastForward` で割る（動きを減らす設定と重なれば両方かける）。本番の曲も、その組の待ちのあいだだけ鳴らす
+
+**入口（`Dopa.ui` の中）**
+
+- **`ui.motion`**（案。T-402）
+    - `reduced()`：端末が動きを減らす設定か（`matchMedia('(prefers-reduced-motion: reduce)')`。ないときは false）
+    - `ms(key)`：`config.timing[key]` 秒を、いまの速さ（早送り）と動きの設定（`key` が `timing.effectKeys` にあれば `reducedMotion`）で直したミリ秒
+    - `live(on)`：`ui.still` のあいだも、操作のあとの演出を本物の秒数で動かす（qa の `tools/shot.mjs --eval` の式と e2e のテストが使う。ゲームは呼ばない）。見本の最初の描き方は変えない
+    - `log`：演出の記録（新しいほうから 50 件まで）`[{ name, key, ms, reduced, fast, startedAt, endedAt, skipped }]`。`name` は演出の名前（`reel:budget`・`reel:train`・`reel:offer`・`reel:search`・`reel:grade`・`flash:event`・`flash:alarm` など。T-402〜T-408 で決めて報告に書く）、`ms` は予定、`endedAt − startedAt` が実際、`skipped` は「止める」で飛ばしたか
+- **`ui.reel`**（案。T-402。2つ以上の画面が使う道具＝「`app.js` を変えてよい範囲」の 2）：リールの部品。`create(opts)`（リールの箱。`data-reel="idle"`）、`spin(boxes, finals, key, done)`（`ui.motion.ms(key)` で回し、2本目からは `reelStagger` ずつ遅れて止まり、最後に `done`。回っているあいだ `data-reel="spinning"`、止まったら `"stopped"`）、`stop()`（その場で止める。「止める」のボタン）、`freeze(boxes, glyphs)`（見本の静止画。`data-reel="spinning"` の見た目で止める）
+- **`ui.sound`**（案。T-402）
+    - `on()`・`set(on)`：音の設定（初めは PO の判断 (2) の値。保存は下の `ui.store` の `prefs`）
+    - `unlock()`：タップの処理から呼ぶ。`AudioContext` を作る・再開する（上の決まり）。何度呼んでもよい
+    - `cue(name)`：効果音を鳴らす。名前（案）：`tick`（リールが回る）、`stop`（リールが1本止まる）、`win`（当たり・承諾・見つかった）、`jackpot`（大当たり・伝説の名演）、`miss`（はずれ・お断り・見つからない）、`event`（イベントの知らせ）、`alarm`（降板・不祥事）、`cheer`（名演）、`fanfare`（目標に届いた・勝ち組の発表）、`low`（目標に届かず・更迭）。音は短く（1つ 1.5秒まで）、連打で重ならないようにする
+    - `stopAll()`：鳴っている音を全部止める（画面の `leave()` と「音 オフ」から呼ぶ）
+    - `log`：求めた音の記録（新しいほうから 50 件まで）`[{ name, at, played, why }]`。`played` は本当に鳴らしたか、`why` は鳴らさなかった理由（`off`・`locked`（まだタップがない）・`unsupported`（Web Audio がない）・`still`）。qa と e2e は、どの操作のあとにどの音を求めたかをこれで見る（実際に聞こえるかは実機。device-check）
+- **`ui.music`**（案。T-403）：ジャンルごとの曲（企画書3節。7種類×`config.sound.tunes` 曲）
+    - `genres`：ジャンルのキーごとの型（音階・テンポ・和音の進行・リズムの型・音色）。キーは `config.genres` のキーと同じ7つ（`enka`・`kayo`・`y90`・`y00`・`y10`・`y20`・`now`）。中身は見本 `docs/mock/screen-flow.html` の `GENRES`（ユーザーが聞いた形）を下敷きにしてよい
+    - `compose(genre, tune)`：**音を出さずに**曲を組んで返す `{ bpm, length, notes: [{ t, d, m }] }`（`t`・`d` は秒、`m` は MIDI の音の高さ）。乱数は見本と同じく、ジャンルと番号から決まる自前の乱数（`Math.random` を使わない）。同じ引数なら同じ曲、21曲はどれも違う。node で `src/ui/sound.js` を読んで確かめられる形（DOM と `AudioContext` に触らない）
+    - `play(genre, tune, opts?)`：曲を鳴らす（`opts.seconds` で頭からその秒数だけ鳴らして小さくして止める。本番の1組の待ちに使う）。音がオフ・タップがまだなら鳴らさず、`ui.sound.log` に `music:<genre>:<tune>` を残す。`stop()`、`playing()`（`{ genre, tune } | null`）
+- **`ui.vibe`**（案。T-402）：`on()`・`set(on)`（振動の設定。保存は `prefs`）、`buzz(name)`（名前（案）：`jackpot`・`legend`・`alarm`・`rank`。パターンは画面だけの数で、1回 400ms まで）、`log`（`[{ name, at, done, why }]`。`why` は `off`・`locked`・`unsupported`・`still`）。iPhone の Safari は `navigator.vibrate` がないので振動しない（`unsupported`）
+- **`ui.store` の設定**（案。T-403。PO の判断 (1) が (a) のとき）：`loadPrefs()`（`{ sound, vibe }`。読めない・ないときは初めの値）・`savePrefs(p)`。キーは最高記録と続きと**別**の `dopautagassen.v1.prefs`（`config.storage.key` ＋ `.prefs`）。書くのは切りかえを押したときだけ。try/catch で包み、`?seed=` など確認用の URL では読み書きしない（いまの `ui.store` の決まりのまま）。`Dopa.save`（`{ format: 2, best, run }`）は変えない
+
+**目印（自己テストと qa の式が読む。案）**
+
+| 目印 | 中身 |
+| --- | --- |
+| `data-reel="idle" / "spinning" / "stopped"` | リールの箱の状態（`ui.reel`） |
+| `data-fx="名前"` | 主ボタンを止める演出が動いているあいだ、その画面の根（`.screen`）に付く（`ui.motion.log` の `name` と同じ）。終わったら外す |
+| `data-sound="on" / "off"`・`data-vibe="on" / "off"` | 音・振動の切りかえのボタン（`title`・`year`）。押すたびに切りかわる（取り返せる選択なので2回押しにしない。主ボタンにしない） |
+
+**見本の表の M4 の行（案。名前は英小文字。`docs/backlog.md` の M4 の「画面と見本」が正）**
+
+| 画面 | 見本 | 見ておくこと | タスク |
+| --- | --- | --- | --- |
+| `budget` | 足す：`spinning` | 予算のリールが回っている途中（決まった字で止めた静止画。主ボタン「止める」） | T-402 |
+| `title` | 足す：`sounds`、`howto` | サウンドの試聴（7ジャンル × 3曲のボタン。主ボタン「もどる」）／遊び方（1年の流れと、ゴール、ボタンの意味。`.scroll` の箱。主ボタン「もどる」） | T-403 |
+| `train` | 足す：`spinning` | 育成スピンのリールが回っている途中（選んだ歌手、主ボタン「止める」） | T-404 |
+| `offer` | 足す：`spinning` | 打診の返事のリールが回っている途中（打診した歌手と提示。主ボタン「止める」） | T-404 |
+| `news` | 足す：`searching` | 代わりのスポンサー探しのリールが回っている途中 | T-405 |
+| `year` | 足す：`flash`、`alarm` | 予定のイベントの知らせ（例：「予算会議」が `eventFlash` のあいだ出ている）／勝手に起きた降板の知らせ（赤い知らせ） | T-406 |
+| `show` | 足す：`grade`、`legend` | 1組の出来のリールが回っている途中（グラフの線はその組の前まで）／伝説の名演が出た直後（大当たりの演出の静止画） | T-407 |
+| `ending` | 足す：`record` | 最高記録を更新した終わり（「最高記録を更新」の印。前の最高記録は見本の中で決める。8.2節） | T-408 |
+
+`title:sounds`・`title:howto` は**新しい画面にしない**（`tests/static/screens-cover.test.js` が「`title` のほかの画面の名前は phase の名前」を見ているため。PO の判断 (3)）。タイトルの中の面として描き、`ui.titleRun` に面の状態を持つ（取り返せる選択。「もどる」でタイトルに戻る）。
+
+**M4 のあとの数（案）**：`listScreens()` は17画面のまま、`listPresets()` は **41見本**（30 ＋ 11）、「（なし）」17 と合わせて **58対象**。`SHORT_SCREENS` は14画面のまま（足すのは見本だけ）。基準画像は、`SHORT_SCREENS` の画面の見本 8つ × 5枚 ＝ 40 と、`title` の見本 2つ・`ending` の見本 1つ × 4枚 ＝ 12 が増えて **277枚**（225 ＋ 52）。e2e が回せなければ全部 H-029。M4 で見た目が変わる見本（足すもののほか）：`title`（3つ）、`budget`（3つ）、`train`（3つ）、`offer`（4つのうち試聴のボタンが出るもの）、`news`・`trouble`（演出の色と知らせ）、`announce`（宿題 H-044 の (3) の折れ）、`year`（5つ。音の切りかえ）、`show`（4つ。目標の線・急な話の印）、`result`・`ending`（評価の印）。どの見本がどう変わったかは各タスクの dev-ui が `cmp` で一覧にして報告に書く
+
 ### 画面側の目印（自己テストが読む）
 
 | 目印 | 中身 |
@@ -1397,6 +1491,8 @@ Dopa.sim.stats(rows) -> { n, dropoutYearRate, decidedAtLastRate, avgRatingMean, 
 - sim（`playRun` の `yearRow.seconds`）は、年ごとに **`result` の phase で、`nextYear`（または `retire`・`toEnding`）の前に** `yearSeconds` を読む（`nextYear` のあとでは `counts` が空になっている）
 - 数え始めるタスク：T-103 で `steps`・`opened`・`spins.budget`・`show` を数えている。`spins.offer` は T-105（打診の返事）、`spins.search` は T-106（代わりのスポンサー探し）、`performs` は T-108（本番）で数え始める。それまでは0のままで、`yearSeconds` はその分を足さない（T-119：M1 の終わりには、どれも数えている。`spins.offer` は打診1回（おまかせの中の1回ずつも）ごと、`performs` は `perform` 1回ごと。宿題 H-013 の (2)）
 - `config.timing` の値は M1 では見本の秒数を仮に使う（見本：月 1.1秒、週 0.8秒、日 0.65秒、イベントの知らせ 1秒、本番の1組 4.2秒）。M4 の演出で本物の長さに合わせる
+    - **M4 で画面がこの秒数を本当に使う（案。2026-12-15 M4 の計画で PM が書いた。T-401・T-402〜T-408・T-409）**：M3 までの画面は、スロットの結果を押した直後に一度に出し、イベントの知らせ（`eventFlash`）も出していなかった（式は数えているのに、画面はその秒数を使っていなかった）。M4 から、画面は**主ボタンを止める演出**（リールが回って止まるまで、イベントの知らせ、出来のリール）の長さを `config.timing` のキーから取る（9節「演出・音・振動（M4。案）」の `ui.motion.ms`）。主ボタンを止めない飾りの演出（大当たりの光、拍手、グラフの線の伸び）は画面だけの数でよく、この式に入れない
+    - **式は変えない（案）**：M4 で足すキーのうち `reelStagger`（2本目からのリールが止まるまでの間）は各スロットの秒数（`budgetSpin` など）の**中**、`gradeSpin`（本番の出来のリール）は `perform` の**中**に収める約束なので、足さない。`fastForward`・`reducedMotion` は待ちを縮める倍率で、I5 は倍率をかけない（ふつうの速さ・動きを減らさない設定）で測る。だから T-401 では I5 の値も変わらない。画面の担当が主ボタンを止める新しい演出（ここにないもの）を要るときは、画面だけの数で止めず、報告の「エンジン・api.md に足してほしいもの」に書く（T-409 で dev-engine がキーと式に足し、I5 を測り直す）
 - **本番の画面の秒数と、この式の数え方の違い**（T-209。回141 の dev-ui が測り、回143 の qa が本物のタイマーで確かめて認めた。2026-12-15 回149 に PM が足した。宿題 H-038）：この式は本番を `timing.showOpen` ＋ 出場者の数 × `timing.perform` と数える（12組なら 1.8 ＋ 12 × 4.2 ＝ **52.2秒**）。画面（`screen-show.js`）は、最初の1組の `perform` までを `showOpen` 秒、そのあとの11組を `perform` 秒ずつ待つので、**全員が歌うまでの自動の秒数は 1.8 ＋ 11 × 4.2 ＝ 48.0秒**（測った値 48.1秒。早送りなら 16.0秒）。差の 4.2秒（最後の組の1回ぶん）は、画面では最後の組が歌ったあと「結果へ」を押すまでの時間（考える時間）になる。**式のほうが長い向き**なので、I5（1年 5分以内）には安全側で、式は直さない（`yearSeconds` はエンジンの数え方のまま。画面の秒数に合わせるかは M4 の演出で本物の長さを決めるときに見る）
 
 `tools/sim.mjs`（とゲームで足すブラウザの `?sim`）が同じこのコードを使う（`docs/dev-plan.md` 8節）。
