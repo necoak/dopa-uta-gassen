@@ -5,6 +5,7 @@
 // M2 ではいつも null。T-303（M3）で toRun・resume を足した。docs/api.md 8.1節）。
 // テンプレートの見本の形（format 1、records）と toRecord は、M2 の差し替えの回（T-201）で消した。
 // M4（T-401）で newBest（最高記録の更新の知らせ。docs/api.md 8.2節）を足した。保存の形（format 2）と state は変えていない。
+// M4（T-409。宿題 H-043、D-052 (2)）で resume の入口に入れ子の形の検査（isNestedShape）を足した。保存の形・state・RUN_SHAPE は変えていない。
 
 (function (global) {
   const Dopa = (global.Dopa = global.Dopa || {});
@@ -147,6 +148,40 @@
     return false;
   }
 
+  // 入れ子の形（T-409。宿題 H-043 (1)(4)、D-052 (2)）。RUN_SHAPE は一番上のキーの種類だけを見るので、
+  // 中が壊れていても view と最初の advance を通り、あとの操作で例外になるもの（8.1節の「限界」）をここで落とす。
+  // 形だけを見る（年の始めの値が空・0 かどうかは見ない。数の範囲も見ない＝D-052 (3)）。
+  //   money  ：{ decided: 真偽, meeting: 数, adjust: [行], spend: [行] }。行は { value: 有限の数, … } のオブジェクト（money.js の頭の注）
+  //   counts ：{ steps: COUNT_STEPS の数, opened: 数, spins: COUNT_SPINS の数, show: 数, performs: 数 }（uta.js の emptyCounts）。
+  //            steps・spins は決まったキーが全部あり、どの値も有限の数
+  //   offers ：{ declined: [文字列], holds: { 文字列: 数 }, last: オブジェクト | null }（casting.js の頭の注）
+  //   cast   ：[{ id: 文字列, fee: 数, … }]（uta.js の頭の注）
+  // create がこれらの形を変えたら、ここも直す（tests/engine/save.test.mjs が create の形と同じかを見る）
+  const COUNT_STEPS = ['month', 'week', 'day'];
+  const COUNT_SPINS = ['budget', 'offer', 'search', 'train'];
+
+  function isNumMap(o, keys) {
+    return isRunShape(o) && keys.every((k) => Object.prototype.hasOwnProperty.call(o, k)) && Object.keys(o).every((k) => isNum(o[k]));
+  }
+
+  function isLines(a) {
+    return Array.isArray(a) && a.every((x) => isRunShape(x) && isNum(x.value));
+  }
+
+  function isNestedShape(s) {
+    const m = s.money;
+    if (typeof m.decided !== 'boolean' || !isNum(m.meeting) || !isLines(m.adjust) || !isLines(m.spend)) return false;
+    const c = s.counts;
+    if (!isNumMap(c.steps, COUNT_STEPS) || !isNumMap(c.spins, COUNT_SPINS)) return false;
+    if (!isNum(c.opened) || !isNum(c.show) || !isNum(c.performs)) return false;
+    const o = s.offers;
+    if (!Array.isArray(o.declined) || !o.declined.every((id) => typeof id === 'string')) return false;
+    if (!isNumMap(o.holds, [])) return false;
+    if (!(o.last === null || isRunShape(o.last))) return false;
+    if (!s.cast.every((x) => isRunShape(x) && typeof x.id === 'string' && isNum(x.fee))) return false;
+    return true;
+  }
+
   // 年の始め（8.1節）：ドパ歌の state（game が 'uta'）で、v がいまの形の版、phase year、day 0（4月1日。まだ1歩も進めていない）、
   // done が空、event が null、finished が false、ending が null。create のすぐあとと nextYear のあとの state がこれに当たる
   function isYearStart(s) {
@@ -174,9 +209,13 @@
   // 確かめること（8.1節）：
   //   (1) JSON で往復した写しを作る（循環・BigInt などで往復できなければ null。NaN・Infinity はここで null になり (3) で落ちる）
   //   (2) 年の始め（isYearStart。game・v・phase・day・done・event・finished・ending）
-  //   (3) create の state のキーが全部あり、値の種類が RUN_SHAPE のとおり。singers が空でない配列。rng・seed が有限の数。year が1以上の整数。mode が config.modes の key
+  //   (3) create の state のキーが全部あり、値の種類が RUN_SHAPE のとおり。singers が空でない配列。rng・seed が有限の数。year が1以上の整数。mode が config.modes の key。
+  //       money・counts・offers・cast の入れ子の形（isNestedShape。T-409、宿題 H-043）
   //   (4) 別の写しで view と actions を呼んで例外が出ず、actions に advance がある。その写しに advance を1回 apply して例外が出ず、
   //       断られず（rejected がない）、進んだ state の view も例外が出ない。試しの写しは捨てる（返す state は (1) の写しで、rng は run のまま）
+  //       T-409（宿題 H-043 (2)）で調べた：(2) を通った state は phase year なので actions はいつも [advance] で、apply も断らない
+  //       （actions の advance と rejected の確かめは、(2) と守りが重なっているだけ）。進んだ state の view だけで落ちる入力も、
+  //       深いところを壊した run 約9万通りでは見つからなかった（落ちたのは最初の view と apply の例外）。外さずに安い守りとして残す
   save.resume = function (run) {
     try {
       if (!isRunShape(run)) return null;
@@ -189,6 +228,7 @@
       if (!isNum(state.rng) || !isNum(state.seed)) return null;
       if (!Number.isInteger(state.year) || state.year < 1) return null;
       if (!Dopa.config.modes.some((m) => m.key === state.mode)) return null;
+      if (!isNestedShape(state)) return null; // T-409（H-043）：入れ子の形
 
       const E = Dopa.engine;
       const probe = JSON.parse(JSON.stringify(state));

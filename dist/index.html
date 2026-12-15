@@ -1219,6 +1219,8 @@ decimals: 1,
 
 
 
+
+
 const timing = {
 month: 1.1,
 week: 0.8,
@@ -5521,6 +5523,7 @@ Dopa.engine = uta;
 
 
 
+
 (function (global) {
 const Dopa = (global.Dopa = global.Dopa || {});
 
@@ -5664,6 +5667,40 @@ return false;
 
 
 
+
+
+
+
+
+
+
+const COUNT_STEPS = ['month', 'week', 'day'];
+const COUNT_SPINS = ['budget', 'offer', 'search', 'train'];
+
+function isNumMap(o, keys) {
+return isRunShape(o) && keys.every((k) => Object.prototype.hasOwnProperty.call(o, k)) && Object.keys(o).every((k) => isNum(o[k]));
+}
+
+function isLines(a) {
+return Array.isArray(a) && a.every((x) => isRunShape(x) && isNum(x.value));
+}
+
+function isNestedShape(s) {
+const m = s.money;
+if (typeof m.decided !== 'boolean' || !isNum(m.meeting) || !isLines(m.adjust) || !isLines(m.spend)) return false;
+const c = s.counts;
+if (!isNumMap(c.steps, COUNT_STEPS) || !isNumMap(c.spins, COUNT_SPINS)) return false;
+if (!isNum(c.opened) || !isNum(c.show) || !isNum(c.performs)) return false;
+const o = s.offers;
+if (!Array.isArray(o.declined) || !o.declined.every((id) => typeof id === 'string')) return false;
+if (!isNumMap(o.holds, [])) return false;
+if (!(o.last === null || isRunShape(o.last))) return false;
+if (!s.cast.every((x) => isRunShape(x) && typeof x.id === 'string' && isNum(x.fee))) return false;
+return true;
+}
+
+
+
 function isYearStart(s) {
 return (
 isRunShape(s) &&
@@ -5692,6 +5729,10 @@ return JSON.parse(JSON.stringify(state));
 
 
 
+
+
+
+
 save.resume = function (run) {
 try {
 if (!isRunShape(run)) return null;
@@ -5704,6 +5745,7 @@ if (!Array.isArray(state.singers) || state.singers.length === 0) return null;
 if (!isNum(state.rng) || !isNum(state.seed)) return null;
 if (!Number.isInteger(state.year) || state.year < 1) return null;
 if (!Dopa.config.modes.some((m) => m.key === state.mode)) return null;
+if (!isNestedShape(state)) return null;
 
 const E = Dopa.engine;
 const probe = JSON.parse(JSON.stringify(state));

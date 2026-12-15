@@ -220,6 +220,30 @@ test('ドパ歌：秒数は docs/api.md 9.5節「秒数の数え方」のキー�
   for (const k of keys) assert.ok(Number.isFinite(config.timing[k]) && config.timing[k] > 0, `${k}=${config.timing[k]}`);
 });
 
+// T-409（宿題 H-046 (1)）：秒数の値を固定する。I5（1年 5分以内）の測りと画面の演出の待ち（docs/api.md 9節 FX2・9.5節）が読む値なので、
+// 知らずに変わると I5 と画面の待ちが黙って動く。M4 の仕上げ（T-409）では、実機の返事（docs/qa/device-check.md）がまだないので値を変えていない。
+// 値を変えるタスクは、ここも直して I5 を測り直す（変えた値と前と後の I5 を報告に書く）
+test('T-409 ドパ歌：秒数（config.timing）の値は M4 の仕上げの値のまま（変えたら I5 を測り直す）', () => {
+  assert.deepEqual(config.timing, {
+    month: 1.1,
+    week: 0.8,
+    day: 0.65,
+    eventFlash: 1.0,
+    budgetSpin: 1.0,
+    offerSpin: 0.7,
+    searchSpin: 0.8,
+    trainSpin: 1.0,
+    showOpen: 1.8,
+    perform: 4.2,
+    result: 5,
+    fastForward: 3,
+    reducedMotion: 0.25,
+    effectKeys: ['eventFlash', 'budgetSpin', 'offerSpin', 'searchSpin', 'trainSpin', 'gradeSpin', 'reelStagger'],
+    reelStagger: 0.28,
+    gradeSpin: 1.2,
+  });
+});
+
 test('ドパ歌：プロデューサーは2年続けて下回ると更迭。目標と勇退の条件は数で置かれている', () => {
   const p = config.producer;
   assert.equal(p.missLimit, 2);
