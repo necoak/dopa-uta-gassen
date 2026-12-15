@@ -34,7 +34,8 @@
 //       保存の run が null・最高記録は残る・「続きから」が出ない・「はじめる」で遊べる・例外と console.error が0件
 //   a1  年をまたいだ知らせ（引退・デビュー）がある年の4月1日から「続きから」で開くと、知らせは出ず、止まらず進む
 //   a2  壊れた続きの守りは、保存してよい起動だけで効く：親ページ（?screen= などの確かめる起動）では ui.act がエンジンの例外をそのまま出し、
-//       iframe（保存してよい起動）では apply・actions・view の例外と rejected を受けて、続きを消してタイトルに戻る
+//       iframe（保存してよい起動）では apply・actions・view の例外を受けて、続きを消してタイトルに戻る（D-052）。
+//       操作が断られた（rejected）ときは、タイトルに戻るが続き（年の始めの run）も最高記録も残り、「続きから」で続けられる（D-053。回174 で直した）
 //   a3  「続きから」の入口（画面を描く手前）で例外が出ても、続きを消してタイトルに戻る（入口の try/catch。描く途中の例外は m9・a2 が見る）
 //
 // 結果は { ok, text }。式は終わりに保存を消す。
@@ -80,6 +81,20 @@
       ui0.app.state = null; ui0.app.events = []; ui0.app.live = false; ui0.app.abandoned = null;
       if (!thrown || thrown.message !== 'boom-a2') fail('a2 ' + why + ' でエンジンの例外が出なかった（守りが飲み込んだ。返り値 ' + String(ret) + '）');
       else note('a2 ' + why + '：保存しない起動では、ui.act がエンジンの例外をそのまま出す（守りは効かない。テストやゲートが不具合を見落とさない）');
+      // a2（回174。T-306・D-053）：rejected も同じ。保存しない起動では、続きを残してタイトルに戻るのではなく、例外をそのまま出す
+      {
+        let thrownR = null; let retR = 'まだ'; const origApply2 = E.apply;
+        try {
+          ui0.startGame(3);
+          const actR = E.actions(ui0.app.state)[0];
+          E.apply = function (st) { return { state: st, events: [{ type: 'rejected', reason: 'boom-a2r' }] }; };
+          try { retR = ui0.act(actR); } catch (e) { thrownR = e; }
+        } catch (e) { fail('a2 rejected 準備 ' + e.message); }
+        E.apply = origApply2;
+        ui0.app.state = null; ui0.app.events = []; ui0.app.live = false; ui0.app.abandoned = null;
+        if (!thrownR || String(thrownR.message).indexOf('boom-a2r') < 0) fail('a2 ' + why + ' で rejected の例外が出なかった（守りが飲み込んだ。返り値 ' + String(retR) + '）');
+        else note('a2 ' + why + '：保存しない起動では、rejected も ui.act が例外として出す');
+      }
     }
   } catch (e) { fail('m8 例外 ' + e.message); }
   try { localStorage.removeItem(KEY); } catch (e) { /* 使えない */ }
@@ -519,19 +534,23 @@
       else note('a1 知らせのある年（' + yy + '）の保存を開き直して「続きから」→ 知らせは出ず、止まらずに進む');
       f.remove();
     }
-    // ===== a2（iframe 側）：保存してよい起動で、エンジンが例外を投げる・断る → 続きを消してタイトルに戻る =====
+    // ===== a2（iframe 側）：保存してよい起動で、エンジンが例外を投げる → 続きを消してタイトルに戻る（D-052）。操作が断られた（rejected）→ 続きは残してタイトルに戻る（D-053）=====
+    // 回174（T-306）で、rejected の形を「run が残る・最高記録も残る・「続きから」が出る・押すと続けられる」に直した。最高記録ありの保存から始める
     for (const how of ['apply が例外', 'apply が rejected を返す', 'actions が例外', 'view が例外（描く途中）']) {
-      f = await boot(null);
+      const keep = how === 'apply が rejected を返す';
+      f = await boot(S.serialize({ best: BEST, run: null }));
       const w = f.contentWindow; const ui = w.Dopa.ui; const We = w.Dopa.engine;
       ui.startSeed = 13; qs(f, '[data-primary]').click();
       ui.yearRun.reset(true);
       if (scr(f) !== 'year' || !ui.app.live) { fail('a2 ' + how + ' 準備：year に着かない/live でない'); f.remove(); continue; }
+      const runBefore = saved() && saved().run ? j(saved().run) : null;
+      if (!runBefore) { fail('a2 ' + how + ' 準備：年の始めの run が保存にない'); f.remove(); continue; }
       const act = We.actions(ui.app.state)[0];
       const origA = We.apply; const origV = We.view; const origAc = We.actions;
       let r = 'x'; let thrown2 = null;
       try {
         if (how === 'apply が例外') { We.apply = () => { throw new Error('boom-a2'); }; r = ui.act(act); }
-        else if (how === 'apply が rejected を返す') { We.apply = (st) => ({ state: st, events: [{ type: 'rejected', reason: 'boom-a2' }] }); r = ui.act(act); }
+        else if (how === 'apply が rejected を返す') { We.apply = (st) => { We.apply = origA; return { state: st, events: [{ type: 'rejected', reason: 'boom-a2' }] }; }; r = ui.act(act); } // 1回だけ断る（戻さないと、タイトルが続きを resume する試しの apply も断られて「続きから」が出ない）
         else if (how === 'actions が例外') { We.actions = () => { throw new Error('boom-a2'); }; r = ui.findAction('advance'); }
         else { We.view = () => { throw new Error('boom-a2'); }; ui.act(act); ui.route(); }
       } catch (e) { thrown2 = e; }
@@ -542,11 +561,22 @@
       else if (how.indexOf('apply') === 0 && r !== null) bad = 'ui.act の返り値が null でない';
       else if (scr(f) !== 'title') bad = 'タイトルに戻らない（画面 ' + scr(f) + '）';
       else if (!ui.app.abandoned || ui.app.abandoned.indexOf('boom-a2') < 0 && ui.app.abandoned.indexOf('断られ') < 0) bad = 'abandoned の文が違う ' + ui.app.abandoned;
-      else if (!sv || sv.run !== null) bad = '保存の run が null でない ' + String(raw()).slice(0, 80);
+      else if (!sv || j(sv.best) !== j(BEST)) bad = '最高記録が残っていない ' + String(raw()).slice(0, 80);
+      else if (keep && (!sv.run || j(sv.run) !== runBefore)) bad = 'rejected なのに保存の run が年の始めのまま残っていない ' + String(raw()).slice(0, 80);
+      else if (!keep && sv.run !== null) bad = '例外なのに保存の run が null でない ' + String(raw()).slice(0, 80);
       else if (ui.app.state !== null || ui.app.live) bad = 'state・live が残る';
-      else if (hasResume(f)) bad = '「続きから」が出る';
+      else if (keep && !hasResume(f)) bad = 'rejected なのに「続きから」が出ない';
+      else if (!keep && hasResume(f)) bad = '「続きから」が出る';
       else if (errs(f).length) bad = 'errs ' + errs(f).join('|');
-      if (bad) fail('a2 ' + how + '：' + bad); else note('a2 ' + how + '：保存してよい起動では、ui の守りが受け、続きを消してタイトルに戻る（abandoned「' + String(ui.app.abandoned).slice(0, 40) + '」、run null、例外は外に出ない）');
+      if (!bad && keep) {
+        // 残った続きから、本当に続けられる（押すと year の1年目に着き、state が保存の run と同じ）
+        qs(f, '[data-resume]').click();
+        if (scr(f) !== 'year' || !ui.app.live || j(S.toRun(ui.app.state)) !== runBefore) bad = '残った続きから「続きから」で続けられない（画面 ' + scr(f) + '）';
+        else if (errs(f).length) bad = '続きからで errs ' + errs(f).join('|');
+      }
+      if (bad) fail('a2 ' + how + '：' + bad);
+      else if (keep) note('a2 ' + how + '：保存してよい起動では、ui の守りが受け、タイトルに戻るが続きは残す（abandoned「' + String(ui.app.abandoned).slice(0, 40) + '」、run は年の始めのまま、最高記録は残る、「続きから」が出て続けられる、例外は外に出ない）');
+      else note('a2 ' + how + '：保存してよい起動では、ui の守りが受け、続きを消してタイトルに戻る（abandoned「' + String(ui.app.abandoned).slice(0, 40) + '」、run null、最高記録は残る、例外は外に出ない）');
       f.remove();
     }
     // ===== a3：「続きから」の入口で例外（画面を描く手前。onNewGame に登録された関数が例外を投げる形）→ 続きを消してタイトルに戻る =====

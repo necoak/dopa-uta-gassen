@@ -13,7 +13,7 @@
 //       開き直さなかった遊びと ending まで同じになる。年の途中では保存を書き替えない
 //   (7) localStorage が使えなくても、ui の入口から ending まで遊べる。遊んでいる最中に書けなくなっても止まらない
 //   (8) 深い壊れの run（D-052。resume を通るが遊ぶと落ちる）を ui の道具に通す：止まらずタイトルに戻り、run が消え、最高記録が残り、「はじめる」で遊べる
-//   (9) ui.act の守り：遊んでいるプレイ（startGame・resumeGame）で、保存してよい起動のときだけ効く（それ以外は例外をそのまま出す）。rejected は D-053（T-306）で扱いが変わる
+//   (9) ui.act の守り：遊んでいるプレイ（startGame・resumeGame）で、保存してよい起動のときだけ効く（それ以外は例外をそのまま出す）。rejected は D-053（T-306）で、続き（年の始めの run）も最高記録も残す
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -516,7 +516,7 @@ const DEEP = {
   'counts.spins がない': { must: true, f: (r) => { delete r.counts.spins; } },
   'history に null': { must: true, f: (r) => { r.history = [null]; } },
   'offers.holds が文字列': { must: false, f: (r) => { r.offers.holds = 'x'; } },
-  'guest が {}': { must: false, f: (r) => { r.guest = {}; } },
+  'guest が {}': { must: true, f: (r) => { r.guest = {}; } },
   'cast に数': { must: false, f: (r) => { r.cast = [5]; } },
   'counts が {}': { must: false, f: (r) => { r.counts = {}; } },
 };
@@ -643,7 +643,7 @@ test('(9) ui.act の守り：保存してよい起動の遊びでだけ効く。
   }
 });
 
-test('(9b) 操作が rejected（断られた）：遊んでいるときは null を返してタイトルへ戻る。最高記録は残る。保存の run は、いまは消え、T-306（D-053）では残る', () => {
+test('(9b) 操作が rejected（断られた）：遊んでいるときは null を返してタイトルへ戻る。最高記録も保存の run（年の始めのまま）も残る（D-053）', () => {
   const st = S.makeStorage('normal', { [KEY]: ((x) => x.Dopa.save.serialize({ best: BEST_A, run: null }))(S.loadStore(S.makeStorage('normal'))) });
   const A = newApp(st);
   const start = A.ui.startGame(5001);
@@ -656,7 +656,7 @@ test('(9b) 操作が rejected（断られた）：遊んでいるときは null 
   const p = parsedOf(A, st);
   assert.equal(p.broken, false);
   assert.deepStrictEqual(D.plain(p.best), BEST_A, '最高記録が消えた');
-  // D-053（T-306）：rejected では続きを消さない。いまの実装は消す（null）。どちらでも通すが、消えるなら null、残るなら年の始めの run そのもの
-  assert.ok(p.run === null || j(p.run) === startJson, `rejected のあとの run が null でも年の始めの run でもない`);
-  console.log(`save-storage rejected のあとの保存の run：${p.run === null ? 'null（いまの動き。T-306 で「残る」に変わる）' : '残っている（D-053 の動き）'}`);
+  // D-053（T-306）：rejected では続きを消さない。年の始めの run そのものが残る（null は不合格。例外のときは D-052 のまま消える）
+  assert.ok(p.run !== null && j(p.run) === startJson, 'rejected のあとの保存の run が、年の始めの run のまま残っていない');
+  console.log('save-storage rejected のあとの保存の run：残っている（D-053 の動き）');
 });

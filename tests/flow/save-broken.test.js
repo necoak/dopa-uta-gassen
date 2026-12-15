@@ -338,7 +338,7 @@ const DEEP = {
   'counts.spins がない': { must: true, f: (r) => { delete r.counts.spins; } },
   'history に null': { must: true, f: (r) => { r.history = [null]; } },
   'offers.holds が文字列': { must: false, f: (r) => { r.offers.holds = 'x'; } },
-  'guest が {}': { must: false, f: (r) => { r.guest = {}; } },
+  'guest が {}': { must: true, f: (r) => { r.guest = {}; } },
   'cast に数': { must: false, f: (r) => { r.cast = [5]; } },
   'counts が {}': { must: false, f: (r) => { r.counts = {}; } },
 };
