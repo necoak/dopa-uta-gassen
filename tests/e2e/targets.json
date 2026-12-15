@@ -50,5 +50,29 @@
  {
   "screen": "sponsor",
   "preset": "two"
+ },
+ {
+  "screen": "train",
+  "preset": null
+ },
+ {
+  "screen": "train",
+  "preset": "spun"
+ },
+ {
+  "screen": "train",
+  "preset": "autumn"
+ },
+ {
+  "screen": "stage",
+  "preset": null
+ },
+ {
+  "screen": "stage",
+  "preset": "poor"
+ },
+ {
+  "screen": "guest",
+  "preset": null
  }
 ]
