@@ -37,6 +37,14 @@
  },
  {
   "screen": "year",
+  "preset": "flash"
+ },
+ {
+  "screen": "year",
+  "preset": "alarm"
+ },
+ {
+  "screen": "year",
   "preset": "newyear"
  },
  {
