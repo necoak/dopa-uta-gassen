@@ -2,6 +2,8 @@
 
 持ち主：PM（変えるときは PM の承認が要る。`CLAUDE.md`）。
 
+更新：2026-12-15（回149。**M2 の画面と見本の表・記録の整え、宿題 H-038**。PM。T-206〜T-210 の dev-ui の報告（回129・133・137・141・145）の「api.md に足してほしいもの」と、qa の報告（回131・135・139・143・147）の指摘から、`src/ui/app.js`・`screen-*.js`・`storage.js`・`src/ui/order.json`・`src/styles/`・`tests/e2e/targets.json`・`tests/e2e/support.mjs` を読んで事実に合わせた。見本は 44対象すべてを、エンジンと画面のファイル（selftest を除く）を node の vm に読み込んで作り、シードと日付が各報告と同じことを確かめた（何も書き換えていない）。(1) **4.1節**：`FAST_FORWARD` の置き場所は `app.js` の `ui.pace`（T-209）。`show` の行に本番の自動の進みの秒数。(2) **9節「画面の作りの形」**：`app.js` に足した・移した道具（`ui.run`・`ui.primaryRow`・`ui.at`・`ui.openAt`・`ui.presetAt`・`ui.findActionWith`・`ui.onNewGame`・`ui.pace`・`ui.newYearNotice`・`ui.fmt.points`、`ui.drive(until, pick?)`）、画面のファイルにある道具（`ui.yearRun`・`ui.showRun`）、**T-210 で消した `PROVISIONAL`・`ui.provisionalPhases`**、**`ui.route` の動きの変わり方**（操作を出さない。画面のない phase は例外）、「`app.js` を変えてよい範囲」の 1 は T-210 で済んだこと、ファイルの一覧（M2 の終わり）、`.pick*`・`.blockers` は `screens.css`（T-206）、縦に長い一覧の作り（`train` で決め `offer` が合わせた）、本番の自動の進み。「仮の進め方」の段落は T-210 でなくした記録にした。(3) **9節「ドパ歌の画面と見本」**：表を実際の `listPresets()` と `tests/e2e/targets.json`（44対象）に合わせ、見本の作り方の決まり（シード、`PRESET_TRIES`、`popular` の AI も使ってよい＝T-208 の `cut`）と、「T-206〜T-210 で決まった見本」の表を足した。(4) **9.5節**：`decide` の注（仮の進め方は T-210 でなくした）、「秒数の数え方」に本番の画面の秒数（全員まで 48.0秒、式は 52.2秒。回143 の qa が認めた数え方の違い）。(5) **10節**：この回の段落。どれも **UI の中の約束**（9節の頭）の書き足し・実装に合わせた直しで、エンジンと UI の約束（3節〜8節の入口・操作・イベント・view の形と意味）は変えていない。コミットしない（PO が入れる））
+
 更新：2026-12-15（回128-1。**宿題 H-033：T-204 の実装と T-205 の画面に合わせた書き足し・書き直し**。PM。回122 の dev-engine と回125 の dev-ui の「api.md に足してほしいもの」、回123・回127 の qa の指摘から、`src/engine/`（`util.js`・`train.js`・`singers.js`・`casting.js`・`uta.js`）と `src/ui/`（`app.js`・`screen-meeting.js`・`selftest-meeting.js`）、`src/styles/` を読んで事実に合わせた。(1) **2節**：`Dopa.util` の注（T-204 で `show`・`average`・`logistic`・`keyed` を消した＝H-030。残るのは `clamp`・`find`・`clone`・`round`）、`Dopa.singers`・`Dopa.train` の表の行、`Dopa.train.view(state, list)` と `Dopa.train.rows(list)`、`shortfallCut` を `generationPick` が呼ぶ（H-021）、「T-204 の部品（案）」を「T-204 で決まった部品」に（`rankUpChance` は丸めず、役の確率は prob の合計で割る。`createRoster(rng, { longNames })` と配り方。(v5) は uta.js の中の関数）。(2) **3節**「`longNames` の決まり」：配り方が決まり、いまの config ではどのシードでも同じ24個の名前になること。(3) **7節**「view の書き足し（T-204）」：実装に合わせた（`rankUp.p` は丸めない＝画面は `pLabel` を使う、(v3) の `leftAfter`・`over` は view の `offer.rows` にだけ入り `Dopa.casting.refusal` の戻りと `offered` イベントには入らない、(v5) は uta.js の中の関数で出す）。(4) **9節**「画面の作りの形」：T-205 で `app.js` に足した `ui.eventHead`・`ui.findAction`、共通の CSS（`.ev-*`・押せないボタン）、`PROVISIONAL` の一覧（12個）、**画面のタスクが `app.js` を変えてよい範囲**（「PROVISIONAL の1行だけ」を、共通の道具を足せる形に直した）、「T-205 で決まった見本」（`budget` の（なし）は2年目、`first`、`spun` は seed 3）。どれも足した・実装に合わせて直したもので、**エンジンと UI の約束（3節〜8節の入口・操作・イベント・view の形と意味）は変えていない**（10節の段落）。コミットしない（PO が入れる））
 
 更新：2026-12-14（回121。**T-204 の約束と T-203 の残り**。PM。足しただけ（消した約束・意味を変えた約束はない）。(1) **T-204**（実装は回122 の dev-engine。まだ実装はない）：`docs/backlog.md` の「T-204 の完了条件」の約束の案 (v1)〜(v7) を、7節の「view の書き足し（T-204）」（`singer.dropped`、`train.rows`、`offer.rows[].refusal.<fee>.leftAfter`・`over`、`news.leftAfter`・`toCut`、`trouble.candidates[].leftAfter`・`trouble.countAfterShrink`、`cut.options[].leftAfter`）、3節の `create` の options の `longNames`、2節の「T-204 の部品（案）」、9節の「URL の引数」の `?name=long` の行に書いた。名前は暫定で、dev-engine が変えたら報告に書き、PM が直す。(2) **T-203 の残り**（回117 の dev-ui の報告と回119 の qa の「api.md に足してほしいもの」。`src/ui/app.js`・`screen-year.js`・`screen-title.js` を読んで合わせた）：9節に「画面の作りの形（T-203 から）」、9節の見本の表の `year` の行と、その下の「T-203 で決まった見本」、4.1節の `year` の行に早送りの倍率（画面側の定数 `FAST_FORWARD`。D-048 (8)）。コミットしない（T-204 の分も T-203 の分も、回124 の T-204 のコミットに入れる））
@@ -508,7 +510,7 @@ T-152 で決まった中身（回85 では「暫定。dev-engine が決めてよ
 
 | 画面 | 止まる理由（V2） | 最少のタップ |
 | --- | --- | --- |
-| `year` | 止まらない（自動で進む。止める・早送りは UI だけの操作で、エンジンには届かない）。T-203 から：1歩の待ちは `config.timing[view.period.key]` 秒で、早送りのときはこれを早送りの倍率で割る。**早送りの倍率 ×3 は画面側の定数 `FAST_FORWARD`**（`src/ui/screen-year.js` の先頭。config ではない。M4 で config に移すかを決める＝D-048 (8)。2026-12-14 回121 に PM が足した） | 0 |
+| `year` | 止まらない（自動で進む。止める・早送りは UI だけの操作で、エンジンには届かない）。T-203 から：1歩の待ちは `config.timing[view.period.key]` 秒で、早送りのときはこれを早送りの倍率で割る。**早送りの倍率 ×3 は画面側の定数 `FAST_FORWARD`**（config ではない。M4 で config に移すかを決める＝D-048 (8)。2026-12-14 回121 に PM が足した）。**置き場所は T-209 から `src/ui/app.js` の `ui.pace`**（`ui.pace.fastForward`。止める・早送りの状態も `ui.pace` にあり、年の進行と本番が同じ状態を使う。9節「画面を動かす入口」。2026-12-15 回149 に PM が直した）。~~`src/ui/screen-year.js` の先頭~~（T-203〜T-208 の置き場所） | 0 |
 | `budget` | スロット（1期＝1タップ）と大事な知らせ（今年の予算） | 2（`spinBudget` → `proceed`） |
 | `plan` | 選択が要る | 3（`pickTheme` → `pickHost` → `proceed`） |
 | `train` | スロット（1期＝1タップ）と選択（誰を育てるか）。春・夏・秋の3回（T-153 から。D-041） | 2（`spinTrain` → `proceed`）× 3 |
@@ -521,7 +523,7 @@ T-152 で決まった中身（回85 では「暫定。dev-engine が決めてよ
 | `announce` | 大事な知らせ（顔ぶれと組み分け）。エンジンが最初の組み分けを作るので、そのまま進める | 1 |
 | `trouble` | 大事な知らせ（降板。勝手に起きたときだけ） | 1 |
 | `order` | 選択が要る。エンジンが最初の曲順を作るので、そのまま進める | 1 |
-| `show` | 止まらない（自動で進む。D-015）。最後に結果へ進むボタンだけ | 1 |
+| `show` | 止まらない（自動で進む。D-015）。最後に結果へ進むボタンだけ。T-209 から：最初の1組までの待ちは `config.timing.showOpen` 秒、そのあとは1組ごとに `timing.perform` 秒で `perform` を出す（早送りのときは `FAST_FORWARD` で割る。止める・早送りは `year` と同じ `ui.pace` の状態なので、年の進行で早送りにしていれば本番も早送りで始まる）。全員が歌うまで「結果へ」（`proceed`）は出ない（2026-12-15 回149 に PM が足した。秒数は 9.5節「秒数の数え方」） | 1 |
 | `result` | 大事な知らせ（評価、続投か更迭か） | 1 |
 
 - 何も起きない年（勝手に起きるイベントの画面がなく、ケチ進行もない年）の最少は **19タップ**（T-153 から。D-041。2＋3＋2＋1＋2＋2＋2＋1＋1＋1＋1＋1。内訳は日付の順に `budget`・`plan`・`train`（春）・`sponsor`・`train`（夏）・`offer`・`train`（秋）・`stage`・`announce`・`order`・`show`・`result`。`year` は0）。~~13タップ（2＋3＋1＋2＋1＋1＋1＋1＋1）~~（T-152 までの形。育成スピンの3回 × 2タップが増えた。理由は 10節の段落）。1年の長さ（企画書 I5）は、タップの数ではなく、自動の進行と演出の秒数（`config.timing`）の合計で sim が測る（9.5節）
@@ -965,15 +967,15 @@ Dopa.save.parse(string) -> { best, run, broken }      // T-201 から。壊れ�
 
 ### 画面の作りの形（T-203 から。2026-12-14 回121 に PM が足した）
 
-回117 の dev-ui が T-203 で決め、回119 の qa が合格にした形（`src/ui/app.js` の先頭の注と実装から写した）。T-205〜T-210 の画面のタスクはこれに合わせる。**UI の中の約束**で、エンジンとの約束（3節〜8節）ではない。dev-ui が変えてよい（変えたら報告の「api.md に足してほしいもの」に書き、PM がここを直す）。tools/shot.mjs と e2e が読むのは、上の表の `listScreens`・`listPresets`・`registerSelfTest`・目印だけ。
+回117 の dev-ui が T-203 で決め、回119 の qa が合格にした形（`src/ui/app.js` の先頭の注と実装から写した）。T-205〜T-210 の画面のタスクはこれに合わせた（M2 の終わりの形は、2026-12-15 回149 に PM が T-206〜T-210 の実装に合わせて直した。M3 からの画面のタスクもこれに合わせる）。**UI の中の約束**で、エンジンとの約束（3節〜8節）ではない。dev-ui が変えてよい（変えたら報告の「api.md に足してほしいもの」に書き、PM がここを直す）。tools/shot.mjs と e2e が読むのは、上の表の `listScreens`・`listPresets`・`registerSelfTest`・目印だけ。
 
-- **土台は `src/ui/app.js`**：起動、画面の切りかえ、見本の登録口、仮の進め方、数の見せ方、画面に共通の道具（T-205 から）を持つ。~~画面のタスクは、ふつうは `app.js` を変えない。変えるのは、作った画面の phase を `PROVISIONAL`（下）から外す1行だけ~~（T-203〜T-204 の形。T-205 が共通の道具 `ui.eventHead`・`ui.findAction` を足したので、2026-12-15 回128-1 に PM が下の「`app.js` を変えてよい範囲」に直した。宿題 H-033）
-- **画面のタスク（T-206〜T-210）が `app.js` を変えてよい範囲**（2026-12-15 回128-1 に PM が書いた）：
-    1. 作った画面の phase を `PROVISIONAL`（下）から外す（1行）。T-210 は仮の進め方そのものを消す（T-210 の完了条件4：`PROVISIONAL`・`ui.provisionalPhases`・`ui.route` の仮の進めの分。消したら `ui.route` の説明の直しを報告に書く）
-    2. **2つ以上の画面が使う道具を、`ui.<名前>` として足す**（T-205 の `ui.eventHead`・`ui.findAction` と同じ形）。画面のファイルの中にある道具を、ほかの画面でも使うために `app.js` に移すのも同じ扱い（例：`screen-meeting.js` の中の `primary`（主ボタンの行）・`run`（`ui.act` → `ui.route`）・`at`・`openAt`・`presetAt`（その phase と年に着く見本の作り方）・`points`（他局との差の「pt」の文）。T-209 の本番が年の進行と同じ早送り・止める状態を使うなら、`screen-year.js` の `FAST_FORWARD`・`ui.yearRun` の仕組み）。**1つの画面しか使わない道具は、その画面のファイルに置く**
+- **土台は `src/ui/app.js`**：起動、画面の切りかえ、見本の登録口と見本の作り方、数の見せ方、自動の進みの速さ（`ui.pace`。T-209 から）、画面に共通の道具（T-205 から）を持つ（~~仮の進め方~~は T-210 でなくした。下の「仮の進め方」）。~~画面のタスクは、ふつうは `app.js` を変えない。変えるのは、作った画面の phase を `PROVISIONAL`（下）から外す1行だけ~~（T-203〜T-204 の形。T-205 が共通の道具 `ui.eventHead`・`ui.findAction` を足したので、2026-12-15 回128-1 に PM が下の「`app.js` を変えてよい範囲」に直した。宿題 H-033）
+- **画面のタスク（T-206〜T-210）が `app.js` を変えてよい範囲**（2026-12-15 回128-1 に PM が書いた。M3 からの画面のタスクも 2・3 と「守ること」に合わせる）：
+    1. 作った画面の phase を `PROVISIONAL`（下）から外す（1行）。T-210 は仮の進め方そのものを消す（T-210 の完了条件4：`PROVISIONAL`・`ui.provisionalPhases`・`ui.route` の仮の進めの分。消したら `ui.route` の説明の直しを報告に書く）→ **T-210 で済んだ**（T-206〜T-209 が1つずつ外し、T-210 が仕組みごと消した。回147 の qa が合格にした。M3 からは、この 1 はない。2026-12-15 回149 に PM が足した）
+    2. **2つ以上の画面が使う道具を、`ui.<名前>` として足す**（T-205 の `ui.eventHead`・`ui.findAction` と同じ形）。画面のファイルの中にある道具を、ほかの画面でも使うために `app.js` に移すのも同じ扱い（例：`screen-meeting.js` の中の `primary`（主ボタンの行）・`run`（`ui.act` → `ui.route`）・`at`・`openAt`・`presetAt`（その phase と年に着く見本の作り方）・`points`（他局との差の「pt」の文）。T-209 の本番が年の進行と同じ早送り・止める状態を使うなら、`screen-year.js` の `FAST_FORWARD`・`ui.yearRun` の仕組み）。**1つの画面しか使わない道具は、その画面のファイルに置く**（M2 で足した・移した道具は、下の「画面を動かす入口」の各行に T-番号を付けた）
     3. 1・2 のための注の行の直し
     - 守ること：
-        - **いまある道具を変えない・消さない**：`ui.defineScreen`・`listScreens`・`listPresets`・`provisionalPhases`・`newGame`・`act`・`route`・`drive`・`findSeed`・`el`・`fmt`・`eventHead`・`findAction`・`show`・`render`・`app`・`params`・`still`・`startSeed`・`DEFAULT_SEED` の名前・引数・戻り・動き（と `eventHead` の見た目）は変えない。引数を足すのは、省いたときに前と同じ動きのときだけ。変えたい・消したいときは、そのタスクでは変えず、報告の「api.md に足してほしいもの」に書く（PM が割り当てを決める。T-210 の仮の進め方を消すのは例外）。理由：`tools/shot.mjs`・e2e と、前のタスクの画面と見本がこれに頼る
+        - **いまある道具を変えない・消さない**：`ui.defineScreen`・`listScreens`・`listPresets`・`newGame`・`act`・`route`・`drive`・`findSeed`・`el`・`fmt`・`eventHead`・`findAction`・`show`・`render`・`app`・`params`・`still`・`startSeed`・`DEFAULT_SEED` の名前・引数・戻り・動き（と `eventHead` の見た目）は変えない。**M2 の終わり（2026-12-15 回149）からは**、T-206〜T-210 で足した `run`・`primaryRow`・`at`・`openAt`・`presetAt`・`findActionWith`・`onNewGame`・`pace`・`newYearNotice`・`fmt.points` と、画面のファイルにある `yearRun`・`showRun` も「いまある道具」に入る。~~`provisionalPhases`~~ は T-210 で消した（例外として消してよいと決めていたもの）。`route` の動きは T-210 で変わった（下の「画面を動かす入口」）。引数を足すのは、省いたときに前と同じ動きのときだけ。変えたい・消したいときは、そのタスクでは変えず、報告の「api.md に足してほしいもの」に書く（PM が割り当てを決める。T-210 の仮の進め方を消すのは例外）。理由：`tools/shot.mjs`・e2e と、前のタスクの画面と見本がこれに頼る
         - 道具もゲームのルールを持たない（UC2）：view と `actions()` を読むだけ。数は config から、画面だけの数は名前付きの定数（UC6）
         - 道具を足す・移すことで、前のタスクの画面・見本の見た目と動きを変えない（UC12）。移したら、元の画面の見本の画像が前と同じことを報告に書く（`cmp`）
         - `app.js` も UC11 の「変えるファイルは10個まで」に数える
@@ -985,54 +987,111 @@ Dopa.save.parse(string) -> { best, run, broken }      // T-201 から。壊れ�
     - `open(seed)`（任意）：見本なしの `?screen=X` で開いたときの state を作る。ないときは `Dopa.ui.newGame(seed)`（1年目の4月1日）。`title` は state を作らない
     - `leave()`（任意）：画面を離れるときに呼ぶ（タイマーを止める）
     - `listScreens()` は登録した順（＝`src/ui/order.json` に載せた画面のファイルの順）
-- **画面を動かす入口**（`Dopa.ui` の中。画面と見本が使う）：
-    - `ui.newGame(seed)`：`Dopa.engine.create({ seed })` で新しいゲームを作る（seed が null なら起動ごとの乱数のシード）。T-205 から `?name=long` のとき `longNames: true` も渡す（9節「URL の引数」）
-    - `ui.act(action)`：`actions()` が出したオブジェクトをそのまま `Dopa.engine.apply` に渡す（3節）。断られた操作（`rejected` のイベント）は例外にする。`finished` のイベントが来たら最高記録を保存する（`ui.store.saveBest`。保存を止めているときは書かない）
-    - `ui.route()`：phase に合う画面へ切りかえる。操作を出したあとは `ui.act(…)` → `ui.route()` の順に呼ぶ。phase が `PROVISIONAL` に入っていれば、仮の進め方（下）で画面のある phase に着くまで進める。`ending` で `finish` したあと（`actions()` が空）は、state を捨てて `title` に戻る
-    - `ui.drive(until)`：見本を作るための進め方。`until(view, state)` が true になるまで、phase が `year` なら `actions()[0]`（`advance`）、ほかの phase なら `Dopa.sim.decide(state, 'balanced')`（9.5節）を1つずつ出す。着いたら true、`actions()` が空になるか上限（`DRIVE_CAP` 20000歩。止まらない作りの見張りで、ゲームの数ではない）に届いたら false
-    - `ui.findSeed(from, count, until)`：シードを `from` から `count` 個、順に `ui.newGame` → `ui.drive(until)` で試し、着いた最初のシードを返す（なければ null）。見本が決まった操作で作れないとき（`year:july` など）に使う
-    - `ui.provisionalPhases()`：仮の進め方の phase の一覧（`PROVISIONAL` の写し）
-    - **`ui.eventHead(v, 題, 説明)`**（T-205。2026-12-15 回128-1 に PM が `app.js` から写した）：イベントの画面に共通の見出し（`<header class="ev-head">`）を返す。`v` は `Dopa.engine.view(state)`。中身は「`v.year` 年目　`v.date.label`」（小さい行）、題（`h2`）、予算の残り（`v.budget.decided` なら `ui.fmt.money(v.budget.left)`、0未満なら `.neg` の色。決まる前は「未定」）、説明（`説明` を渡したときだけ）。見出しの文字には `data-nowrap` が付く。見た目は `screens.css` の `.ev-*`。T-205 の `budget`・`plan`・`sponsor` が使う。**T-206〜T-209 のイベントの画面もこれを使う**（見出しをそろえる）。予算会議を閉じるまで（`budget.decided` が false）は、回したあとも「未定」のまま（宿題 H-034 の (3)。実機で見る）
-    - **`ui.findAction(type, key?, value?)`**（T-205。同じ）：いまの `Dopa.engine.actions(ui.app.state)` の中から、`type` が同じで、`key` を渡したときは `action[key] === value` の最初の操作を返す（なければ null）。返すのは `actions()` が出したオブジェクトそのもの（UC2。3節「受け付ける操作の決め方」）。null のときはボタンを押せない形にする（例 `disabled: !action`）。引数の2つまでしか見ないので、2つのキーで決まる操作（`offer { singerId, fee }`・`swapTeam { a, b }`・`swap { a, b }` など）は、画面が `actions()` を自分で絞るか、道具を足す（上の「`app.js` を変えてよい範囲」の 2）
-    - そのほか：`ui.el`（要素を作る）、`ui.show(名前)`（その画面を描き直す）、`ui.app`（`{ state, events, screen, seed }`）、`ui.params`（`{ screen, preset, seed, name, selftest }`）、`ui.still`（`?screen=`・`?preset=` で開いた＝自動の進みを止めて開く）、`ui.fmt`（下）
-- **仮の進め方（`PROVISIONAL`）**：まだ画面のない phase の一覧。`app.js` の1か所にまとめてある（T-203 のあとは `budget`・`plan`・`train`・`sponsor`・`news`・`offer`・`stage`・`guest`・`cut`・`announce`・`trouble`・`order`・`show`・`result`・`ending`）。遊んでいるときにこの phase になったら、`Dopa.sim.decide(state, 'balanced')` で画面のある phase に着くまで進める。T-205〜T-210 で本物の画面を作ったタスクが、その phase をここから外す（全部の phase を外すのは T-210 のあと）。外し忘れ・外しすぎを見る自動のテストはない（回119 の qa の気づき。外したら通しで確かめ、T-211 の通しプレイで拾う。宿題 H-031）
+- **画面を動かす入口**（`Dopa.ui` の中。画面と見本が使う。**M2 の終わりの形**：2026-12-15 回149 に PM が `src/ui/app.js`・`screen-year.js`・`screen-show.js`・`storage.js` を読んで、T-206〜T-210 の dev-ui の報告と合わせて写した。行の頭の T-番号は、その道具を足した・移したタスク。「使う画面」は回149 の時点）：
+    - **状態とエンジン**（`app.js`）
+        - `ui.newGame(seed)`：`Dopa.engine.create({ seed })` で新しいゲームを作る（seed が null なら起動ごとの乱数のシード）。T-205 から `?name=long` のとき `longNames: true` も渡す（9節「URL の引数」）。T-208 から、作ったあとに `ui.onNewGame` で登録した関数を登録の順に呼ぶ。T-210 から、年をまたいだ知らせ（`ui.newYearNotice`）も消す
+        - `ui.act(action)`：`actions()` が出したオブジェクトをそのまま `Dopa.engine.apply` に渡す（3節）。断られた操作（`rejected` のイベント）は例外にする。`finished` のイベントが来たら最高記録を保存する（`ui.store.saveBest`。保存を止めているときは書かない）
+        - **`ui.run(action)`**（T-206。`screen-meeting.js` の `run` を移した）：`ui.act(action)` → `ui.route()`。`action` が null（押せない）なら何もしない。ボタンの操作はふつうこれで出す。使う画面：`train`・`stage`・`guest`・`offer`・`announce`・`news`・`cut`・`trouble`・`order`・`show`（`perform` の自動の進みも）・`result`（と `ui.primaryRow` を使う全部の画面）
+        - **`ui.onNewGame(fn)`**（T-208。宿題 H-036 の (1)）：`fn`（引数なし、戻りなし）を登録する。`ui.newGame` が state を作ったあと、登録の順に呼ぶ。画面の中だけの選択（一覧で選んでいる歌手、詳細の歌手と一覧の送り位置、選びかけ、1回押した「勇退する」など）を、同じシードで新しいゲームを始めたときに捨てるため。使う画面：`train`・`offer`・`announce`・`order`・`show`・`result`
+        - **`ui.route()`**：phase に合う画面へ切りかえる。操作を出したあとは `ui.act(…)` → `ui.route()`（＝`ui.run`）の順に呼ぶ。**T-210 から操作を1つも出さず**、次の3つだけをする：(1) `ending` で `finish` したあと（`actions()` が空）は、state を捨てて `title` に戻る（保存は `ui.act` が済ませている）、(2) それ以外は phase と同じ名前の画面を出す、(3) 画面のない phase は例外（「画面のない phase です」）。~~phase が `PROVISIONAL` に入っていれば、仮の進め方（下）で画面のある phase に着くまで進める~~（T-203〜T-209 の動き。T-210 で消した。2026-12-15 回149 に PM が直した）
+    - **見本の作り方**（`app.js`。見本と見本なしの `?screen=` の `open` だけが使い、遊んでいる道では使わない。`tests/static/screens-cover.test.js` が見張る）
+        - **`ui.drive(until, pick?)`**：`until(view, state)` が true になるまで、phase が `year` なら `actions()[0]`（`advance`）、ほかの phase なら `pick(state, actions())` が返した操作（`actions()` のオブジェクト）を、`pick` を省いたか null を返したときは `Dopa.sim.decide(state, PRESET_POLICY)`（`PRESET_POLICY` は `'balanced'`。9.5節）を、1つずつ出す。着いたら true、`actions()` が空になるか上限（`DRIVE_CAP` 20000歩。止まらない作りの見張りで、ゲームの数ではない）に届いたら false。**`pick` は T-210 で足した**（任意。省けば前と同じ動き。使うのは `ending:retired`＝勇退を選べる年に `retire` を選ぶ）。T-209 までの名前 `PROVISIONAL_POLICY` は `PRESET_POLICY` になった
+        - `ui.findSeed(from, count, until)`：シードを `from` から `count` 個、順に `ui.newGame` → `ui.drive(until)` で試し、着いた最初のシードを返す（なければ null）。見本が決まった操作で作れないとき（`year:july` など）に使う
+        - **`ui.at(phase, year)`**（T-206。`screen-meeting.js` の `at` を移した）：`ui.drive` に渡す条件 `function (v, s)`（`s.phase === phase` かつ `v.year === year`）を返す。使う画面：`budget`・`plan`・`sponsor`・`offer`・`news`・`order`・`show`
+        - **`ui.openAt(phase, year)`**（T-206。同じ）：定義の `open` に使う `function (seed)` を返す。`ui.newGame(seed)` → `ui.drive(ui.at(phase, year))`。着かなければ例外。使う画面：`budget`（2年目）・`plan`・`sponsor`・`stage`・`offer`・`announce`
+        - **`ui.presetAt(phase, year, then?)`**（T-206。同じ）：定義の `presets` に使う `function (seed)` を返す。`ui.newGame(seed)` → `ui.drive(ui.at(phase, year))`。着かなければ false、着いたら `then` があれば `then()` の戻り、なければ true。使う見本：`budget:first`・`plan:picked`・`sponsor:two`・`offer:sheet`・`offer:full`
+        - 画面のファイルの中の見本の進め方（公開していない）：`screen-show.js` の `driveWith`（`ui.drive` と同じ形。`order:after-dropout` が使う）、`screen-incident.js` の `drivePolicy`（`year` 以外を `Dopa.sim.decide(state, policy)` で出す。`cut` が `popular` で使う）
+    - **操作を引く**（`app.js`）
+        - **`ui.findAction(type, key?, value?)`**（T-205。2026-12-15 回128-1 に PM が `app.js` から写した）：いまの `Dopa.engine.actions(ui.app.state)` の中から、`type` が同じで、`key` を渡したときは `action[key] === value` の最初の操作を返す（なければ null）。返すのは `actions()` が出したオブジェクトそのもの（UC2。3節「受け付ける操作の決め方」）。null のときはボタンを押せない形にする（例 `disabled: !action`）。引数の2つまでしか見ないので、2つのキーで決まる操作は下の `ui.findActionWith` を使う（T-207 で足した道具。上の「`app.js` を変えてよい範囲」の 2）
+        - **`ui.findActionWith(type, fields)`**（T-207）：いまの `actions()` の中から、`type` が同じで、`fields` のキーがすべて `===` で同じ値の最初の操作を返す（なければ null）。返すのは `actions()` のオブジェクトそのもの（UC2）。使う画面：`offer`（`offer { singerId, fee }`）・`announce`（`swapTeam { a, b }`）・`order`（`swap { a, b }`）
+    - **描く道具**（`app.js`）
+        - **`ui.eventHead(v, 題, 説明)`**（T-205。2026-12-15 回128-1 に PM が `app.js` から写した）：イベントの画面に共通の見出し（`<header class="ev-head">`）を返す。`v` は `Dopa.engine.view(state)`。中身は「`v.year` 年目　`v.date.label`」（小さい行）、題（`h2`）、予算の残り（`v.budget.decided` なら `ui.fmt.money(v.budget.left)`、0未満なら `.neg` の色。決まる前は「未定」）、説明（`説明` を渡したときだけ）。見出しの文字には `data-nowrap` が付く。見た目は `screens.css` の `.ev-*`。使う画面：`budget`・`plan`・`sponsor`・`train`・`stage`・`guest`・`offer`・`announce`・`news`・`cut`・`trouble`・`order`（`show` と `result` は自分の見出しを持つ）。予算会議を閉じるまで（`budget.decided` が false）は、回したあとも「未定」のまま（宿題 H-034 の (3)。実機で見る）
+        - **`ui.primaryRow(label, action, extra?)`**（T-206。`screen-meeting.js` の `primary` を移した）：`.actions` の中に `button.primary[data-primary]` を1つ置いた要素を返す。押すと `ui.run(action)`。`action` が null なら押せない（`disabled`）。`extra` は button に足す属性。使う画面：`budget`・`plan`・`sponsor`・`train`（回したあと）・`stage`・`offer`・`announce`・`news`・`cut`・`trouble`・`order`・`show`（「結果へ」）・`ending`（`train` の「回す」、`guest` の「見送る」、`result` の主ボタンは、画面が自分で `button.primary[data-primary]` を作る）
+        - `ui.fmt`（下の「数の見せ方」。`ui.fmt.points` は T-210）
+    - **自動の進みの速さ**
+        - **`ui.pace`**（T-209。`screen-year.js` の `FAST_FORWARD` と止める・早送りの状態を `app.js` に移した）：`fastForward`（早送りの倍率 3＝`FAST_FORWARD`。4.1節）、`reset(paused)`（止めるか進めるかを決め、早送りをやめる）、`paused()`、`fast()`、`togglePaused()`、`toggleFast()`、`wait(秒)`（`config.timing` の秒数を、いまの速さの待ちのミリ秒にする。早送りなら 1/3）。状態は1つで、年の進行と本番が共有し、画面を離れても残る（年の進行で早送りにしていれば本番も早送りで始まる）。タイマーは各画面が持ち、`leave()` で止める。エンジンには届かない（4.1節）。使う画面：`year`・`show`
+        - `ui.yearRun`（`screen-year.js`。T-203 からの名前・引数・戻り・動きのまま、T-209 から `ui.pace` を読む）：`reset(paused)`（年の進行のタイマーを止めて `ui.pace.reset(paused)`）、`state()`（`{ paused, fast, ticking }`。`ticking` は年の進行のタイマーが動いているか）、`fastForward`。`title` の「はじめる」（`reset(false)`＝進める）、`year` の見本と `open`（`reset(true)`）、自己テストが使う
+        - **`ui.showRun`**（`screen-show.js`。T-209）：`state()`（`{ paused, fast, ticking }`。`ticking` は本番のタイマーが動いているか）。自己テストが使う
+    - **年をまたいだ知らせ**
+        - **`ui.newYearNotice`**（T-210。宿題 H-015 の (2)。`app.js`）：`take(before, events)`：`nextYear` を出す前の view（`before`）と `nextYear` の `apply` のイベント（`yearStarted.farewell`・`debuted.singerIds`）から、知らせ `{ year, farewell: [{ id, name }], debuted: [{ id, name }] }` を作って覚え、返す（引退もデビューもなければ null。V3）。引退した歌手は `nextYear` のあとの view にいないので、名前は `before` から引く（id を名前にするだけ。UC2）。`get()`：覚えている知らせ。`clear()`：消す。使う画面：`result`（「次の年へ」で `take`）と `year`（`get` で描く。その年の最初の `advance` か、止める・進めるの操作で `clear`。見本 `year:newyear`）。`ui.newGame` でも消える。知らせがある4月1日を止めた状態で始める直しは宿題 H-040 の (1)（M3）
+    - そのほか：`ui.el`（要素を作る）、`ui.show(名前)`（その画面を描き直す）、`ui.render`（起動）、`ui.app`（`{ state, events, screen, seed }`）、`ui.params`（`{ screen, preset, seed, name, selftest }`）、`ui.still`（`?screen=`・`?preset=` で開いた＝自動の進みを止めて開く）、`ui.startSeed`（`?seed=` の数。なければ null）、`ui.DEFAULT_SEED`（1）、`ui.fmt`（下）、`ui.store`（`src/ui/storage.js`：`disable`・`enabled`・`read`・`write`・`load`・`loadBest`・`saveBest`。読み書きは try/catch。確認用の URL では読み書きしない。8節）、`ui.titleBest`（`screen-title.js`。いま出している最高記録。自己テストが読む）
+- **仮の進め方（`PROVISIONAL`）は T-210 でなくした**（2026-12-15 回149 に PM が、T-203〜T-209 の段落をこの記録に書き直した。前の段落の中身は 91a9cfd の版の api.md）：T-203 で、まだ画面のない phase を遊んでいるときに `Dopa.sim.decide(state, 'balanced')` で画面のある phase まで進める一覧 `PROVISIONAL` と、その写し `ui.provisionalPhases()` を `app.js` に置いた。本物の画面を作ったタスクが phase を1つずつ外した（T-203 のあと15個 → T-205 のあと12個 → T-206 のあと9個 → T-207 のあと7個 → T-208 のあと4個 → T-209 のあと2個（`result`・`ending`））。**T-210 で全部の phase に画面ができたので、`PROVISIONAL`・`PROVISIONAL_POLICY`・`ui.provisionalPhases`・`ui.route` の仮の進めの分を消した**（T-210 の完了条件4。回147 の qa が合格）。いまは遊んでいる道（`ui.route`・`ui.run`・`ui.act`、`year` と `show` のタイマー）に `Dopa.sim` はなく、`Dopa.sim.decide` を呼ぶのは見本の作り方の3つの関数だけ（`app.js` の `autoStep`＝`ui.drive` の中、`screen-show.js` の `driveWith`、`screen-incident.js` の `drivePolicy`）。見張りは `tests/static/screens-cover.test.js`（全 phase に画面がある、`PROVISIONAL`・`provisionalPhases` が戻っていない、`Dopa.sim` は見本の作り方の中だけ、遊ぶ道は見本の作り方を呼ばず `ui.route` は操作を出さない。宿題 H-031。別の関数を挟む間接の呼び方は捕まえない＝宿題 H-040 の (3)。T-211 の通しプレイでも捕まる）
     - **T-205 のあと**（2026-12-15 回128-1 に PM が `app.js` から写した）：`train`・`news`・`offer`・`stage`・`guest`・`cut`・`announce`・`trouble`・`order`・`show`・`result`・`ending` の**12個**（T-205 で `budget`・`plan`・`sponsor` を外した）。T-206 で `train`・`stage`・`guest`、T-207 で `offer`・`announce`、T-208 で `news`・`cut`・`trouble`、T-209 で `order`・`show` を外し、T-210 で残りの `result`・`ending` とともに仕組みごと消す
 - **ファイルの分け方**：
     - 画面：`src/ui/screen-<名前>.js`（いくつかの画面を1ファイルにまとめてよい）
     - 見た目：`src/styles/<名前>.css`。`src/styles/order.json` の `screens.css` の後ろに足す。画面に共通の部品は `screens.css`：`.screen`、`.screen.fit`（プレイ中の画面。高さを表示領域に合わせる）、`.scroll`（縦に長い一覧は、この箱の中だけを送る。flex: 1、min-height: 0）、`.actions`（横並びは `.actions.row`）、`button.primary`、`button.ghost`、`.chip`、`.chip.gold`、`.delta.up`、`.delta.down`、`.note`
         - **T-205 で `screens.css` に足した共通の部品**（2026-12-15 回128-1 に PM が写した）：`ui.eventHead` の見出し `.ev-head`・`.ev-top`・`.ev-title`・`.ev-kicker`・`.ev-budget`・`.ev-label`・`.ev-left`（`.neg`）・`.ev-desc`、押せないボタンの薄い見た目 `.screen button:disabled`（title・year には押せないボタンがないので見た目は変わらない＝回125・回127 で `cmp`）
-        - **T-205 の画面だけの見た目は `meeting.css`**：選ぶカードの一覧 `.pick-list`・`.pick-head`・`.pick-group`・`button.pick`（`.picked`・`.off`）・`.pick-main`・`.pick-title`・`.pick-name`・`.pick-tags`・`.pick-memo`・`.pick-cost`・`.pick-mark`、押せない理由 `.blockers`、予算会議の `.bm-*`、スポンサーの `.sp-*`。CSS は1枚にまとまるので、ほかの画面からも同じクラスは効くが、**ほかの画面でも使うなら `screens.css` に移す**（`meeting.css` に頼らない。移すときは UC12 の確かめ。T-206 の `stage`・`train` の一覧が同じカードを使うなら、ここ）
+        - **T-205 の画面だけの見た目は `meeting.css`**：選ぶカードの一覧 `.pick-list`・`.pick-head`・`.pick-group`・`button.pick`（`.picked`・`.off`）・`.pick-main`・`.pick-title`・`.pick-name`・`.pick-tags`・`.pick-memo`・`.pick-cost`・`.pick-mark`、押せない理由 `.blockers`、予算会議の `.bm-*`、スポンサーの `.sp-*`。CSS は1枚にまとまるので、ほかの画面からも同じクラスは効くが、**ほかの画面でも使うなら `screens.css` に移す**（`meeting.css` に頼らない。移すときは UC12 の確かめ。T-206 の `stage`・`train` の一覧が同じカードを使うなら、ここ）→ **T-206 で `.pick*`（`.pick-list` から `.pick-mark` まで）と `.blockers` を `screens.css` に移した**（回131 の qa が、`budget`・`plan`・`sponsor` の見本の画像が前と同じことを `cmp` で確かめた）。`meeting.css` に残るのは予算会議の `.bm-*` とスポンサーの `.sp-*` など、T-205 の画面だけの見た目（2026-12-15 回149 に PM が足した）
     - 自己テスト：`src/ui/selftest-<名前>.js`。`registerSelfTest(名前, fn, { screen })` で、その画面のときだけ動く項目として登録する。検査用の1枚（`dist/index.test.html`）にだけ入る。いちばん下の行のボタンを返す道具 `ui.bottomButtons(root)` は `selftest-title.js` にある（検査用の1枚にだけ入る）
-        - `ui.bottomButtons` は**押せないボタン（disabled）を数えない**。押せない「決めて先へ」がいちばん下にある画面（T-205 の `plan` など）は、`selftest-meeting.js` の中の関数 `lowestRow`（押せないボタンも数える。公開していない）で見ている。ほかの画面でも要るなら、`ui.<名前>` として `selftest.js` か `selftest-*.js` に出してよい（検査用の1枚にだけ入る。いまある `ui.bottomButtons` の動きは変えない）
+        - `ui.bottomButtons` は**押せないボタン（disabled）を数えない**。押せない「決めて先へ」がいちばん下にある画面（T-205 の `plan` など）は、`selftest-meeting.js` の中の関数 `lowestRow`（押せないボタンも数える。公開していない）で見ている。ほかの画面でも要るなら、`ui.<名前>` として `selftest.js` か `selftest-*.js` に出してよい（検査用の1枚にだけ入る。いまある `ui.bottomButtons` の動きは変えない）。M2 の終わり（回149）では公開されず、同じ形の `lowestRow` が `selftest-meeting.js`・`selftest-prep.js`・`selftest-cast.js`・`selftest-incident.js`・`selftest-show.js` の5つにそれぞれある（まとめるかは M3 からの画面のタスクで dev-ui が決めてよい）
         - 全画面に共通の項目と道具は `selftest.js`（`ui.fitProblems`・`ui.nameFitProblems`・`ui.nowrapProblems`・`ui.bottomActionProblems`）
     - `src/ui/order.json` の並び：`testapi.js` → `storage.js` → `app.js` → `screen-*.js` → `selftest.js` → `selftest-*.js`（起動は DOMContentLoaded のあとなので、画面のファイルは `app.js` より後ろでよい）
-    - **T-205 のあとのファイル**（2026-12-15 回128-1 に PM が写した）：`src/ui/order.json` は `testapi.js`・`storage.js`・`app.js`・`screen-title.js`・`screen-year.js`・`screen-meeting.js`（`budget`・`plan`・`sponsor` の3画面を1ファイル。この順に `defineScreen`）・`selftest.js`・`selftest-title.js`・`selftest-year.js`・`selftest-meeting.js`。`src/styles/order.json` は `base.css`・`screens.css`・`year.css`・`meeting.css`。`listScreens()` は `title`・`year`・`budget`・`plan`・`sponsor`
-- **数の見せ方**：`ui.fmt.money`（「8.0億円」）・`ui.fmt.delta`（「+1.0億円」「−1.0億円」「±0.0億円」）・`ui.fmt.rating`（「27.6%」）。丸めの桁は `config.money.decimals`・`config.rating.decimals`（7節「丸めて見せる桁は config に置く」）。注（回127 の qa）：`ui.fmt.money` は負の数を ASCII の「-」で出し（`toFixed` のまま）、`ui.fmt.delta` は「−」（U+2212）で出す。小さな不ぞろいで、直すなら T-210 までの画面のタスクのついで（宿題 H-034 の (4)。直すときは `year` の見た目が変わらないことを確かめる）
-- **年の進行の自動の進み**（`src/ui/screen-year.js`）：1歩の待ちは `config.timing[view.period.key]` 秒（早送りのときは `FAST_FORWARD`＝3 で割る。4.1節）。タイマーはいつも1つだけで、`leave()` でも止める。止める・早送りの状態（`ui.yearRun`）は画面を離れても残し、イベントの画面から `year` に戻ると同じ速さで続ける。「はじめる」で、進む・早送りなしに戻す。`?screen=`・`?preset=` で開いたときは止めて開く（見本は開くたびに同じ見た目。下の段落）
+    - **T-205 のあとのファイル**（2026-12-15 回128-1 に PM が写した）：`src/ui/order.json` は `testapi.js`・`storage.js`・`app.js`・`screen-title.js`・`screen-year.js`・`screen-meeting.js`（`budget`・`plan`・`sponsor` の3画面を1ファイル。この順に `defineScreen`）・`selftest.js`・`selftest-title.js`・`selftest-year.js`・`selftest-meeting.js`。`src/styles/order.json` は `base.css`・`screens.css`・`year.css`・`meeting.css`。`listScreens()` は `title`・`year`・`budget`・`plan`・`sponsor`（T-205 のあとの形。下の「M2 の終わりのファイル」に置き換わった）
+    - **M2 の終わりのファイル**（T-210 のあと。2026-12-15 回149 に PM が `src/ui/order.json`・`src/styles/order.json` と T-206〜T-210 の報告から写した）：
 
-### ドパ歌の画面と見本（暫定。M2 の各タスクで PM が完了条件に写す）
+        | 画面（`defineScreen` の順） | 画面のファイル | 自己テスト | 見た目 | 作ったタスク |
+        | --- | --- | --- | --- | --- |
+        | `title` | `screen-title.js` | `selftest-title.js` | `screens.css`（タイトルも） | T-203 |
+        | `year` | `screen-year.js` | `selftest-year.js` | `year.css` | T-203（知らせ `.y-news*` は T-210） |
+        | `budget`・`plan`・`sponsor` | `screen-meeting.js` | `selftest-meeting.js` | `meeting.css` | T-205 |
+        | `train`・`stage`・`guest` | `screen-prep.js` | `selftest-prep.js` | `prep.css` | T-206 |
+        | `offer`・`announce` | `screen-cast.js` | `selftest-cast.js` | `cast.css` | T-207 |
+        | `news`・`cut`・`trouble` | `screen-incident.js` | `selftest-incident.js` | `incident.css` | T-208 |
+        | `order`・`show` | `screen-show.js` | `selftest-show.js` | `show.css` | T-209 |
+        | `result`・`ending` | `screen-result.js` | `selftest-result.js` | `result.css` | T-210 |
 
-「（なし）」は、見本を付けない `?screen=X` で開いたときの状態（その画面のいちばんふつうの状態）。見本は、エンジンを決まったシードと決まった操作（9.5節の `Dopa.sim.decide` を使ってよい）で進めて作る。
+        - `src/ui/order.json`：`testapi.js`・`storage.js`・`app.js`・`screen-title.js`・`screen-year.js`・`screen-meeting.js`・`screen-prep.js`・`screen-cast.js`・`screen-incident.js`・`screen-show.js`・`screen-result.js`・`selftest.js`・`selftest-title.js`・`selftest-year.js`・`selftest-meeting.js`・`selftest-prep.js`・`selftest-cast.js`・`selftest-incident.js`・`selftest-show.js`・`selftest-result.js`
+        - `src/styles/order.json`：`base.css`・`screens.css`・`year.css`・`meeting.css`・`prep.css`・`cast.css`・`incident.css`・`show.css`・`result.css`
+        - `listScreens()` は企画書11節の**17画面**：`title`・`year`・`budget`・`plan`・`sponsor`・`train`・`stage`・`guest`・`offer`・`announce`・`news`・`cut`・`trouble`・`order`・`show`・`result`・`ending`（この順。4節の phase の表の全部と `title`）
+- **縦に長い一覧の作り**（T-206 の `train` で決め、T-207 の `offer` が合わせた。回129・133 の dev-ui の報告から、2026-12-15 回149 に PM が写した。宿題 H-038 の (7)）：
+    - 一覧は `.scroll.pick-list` の箱（`train` は `.tr-list`、`offer` は `.of-list`）に、view の並び（`train` は `singers`、`offer` は `offer.rows`）で全員を並べ、動くのはこの箱の中だけ。箱は `position: relative`（行の `offsetTop` を箱から数えるため）
+    - 箱の外に置くもの：見出し（`ui.eventHead`）、その画面の大事な数（`train` は役の確率の目安と選んでいる歌手、`offer` はそろった数・直前の返事・`blockers`・おまかせ）、主ボタン。高さ560でも見える（自己テストで見る）
+    - 行：押せる行は `button.pick` の形（`train` は `button.pick.tr-row[data-singer=id]`、`offer` は `actions()` にその歌手の `offer` があるときだけ `button.pick.of-row`）、押せない行は `div.…row.still`。名前は `data-name="clip"`
+    - 行を押したときは、描き直さずに印（`.picked`・`aria-pressed`）だけを付け替えるか（`train`）、詳細に替えて戻るときに送り位置を戻す（`offer`）。どちらも箱の送り位置を保つ
+    - 選んでいる歌手は画面の中だけの状態（ルールではない）。回したあとに並びが変わるので id で追い、見えていなければ箱の中を送る。新しいゲームでは捨てる（`ui.onNewGame`）
+    - ほかの一覧（`year` の履歴、`cut` の削り方、`trouble` の候補、`order` の曲順、`show` の出来、`result` の記録）も、`.scroll` の箱だけを送る形（UC4）
+- **数の見せ方**：`ui.fmt.money`（「8.0億円」）・`ui.fmt.delta`（「+1.0億円」「−1.0億円」「±0.0億円」）・`ui.fmt.rating`（「27.6%」）。丸めの桁は `config.money.decimals`・`config.rating.decimals`（7節「丸めて見せる桁は config に置く」）。注（回127 の qa）：`ui.fmt.money` は負の数を ASCII の「-」で出し（`toFixed` のまま）、`ui.fmt.delta` は「−」（U+2212）で出す。小さな不ぞろいで、直すなら T-210 までの画面のタスクのついで（宿題 H-034 の (4)。直すときは `year` の見た目が変わらないことを確かめる）→ M2 では直っていない（`offer`・`news`・`cut`・`trouble` で多く出る＝宿題 H-037 の (1)。M3 の計画で割り振る）。**`ui.fmt.points`**（T-210。`screen-meeting.js` の `points` を移した）：視聴率の差「+1.0pt」「−1.0pt」「±0.0pt」（桁は `config.rating.decimals`。マイナスは「−」）。使う画面：`budget`・`result`
+- **年の進行の自動の進み**（`src/ui/screen-year.js`）：1歩の待ちは `config.timing[view.period.key]` 秒（早送りのときは `FAST_FORWARD`＝3 で割る。4.1節。T-209 から `ui.pace.wait`）。タイマーはいつも1つだけで、`leave()` でも止める。止める・早送りの状態（T-209 から `ui.pace`。`ui.yearRun.state()` でも読める）は画面を離れても残し、イベントの画面から `year` に戻ると同じ速さで続ける。「はじめる」で、進む・早送りなしに戻す（`ui.yearRun.reset(false)`）。`?screen=`・`?preset=` で開いたときは止めて開く（見本は開くたびに同じ見た目。下の段落）。T-210 から、年をまたいだ4月1日には引退・デビューの知らせ（`ui.newYearNotice`）を出し、その年の最初の `advance` か、止める・進めるの操作で消す（早送りの切りかえでは消えない）
+- **本番の自動の進み**（`src/ui/screen-show.js`。T-209。2026-12-15 回149 に PM が写した）：最初の1組までの待ちは `config.timing.showOpen` 秒、そのあとは1組ごとに `timing.perform` 秒で `perform`（`ui.findAction('perform')` を `ui.run`）を出す。待ちは `ui.pace.wait`（早送りなら 1/3）。止める・早送りは `year` と同じ `ui.pace` の状態。タイマーはいつも1つで、`leave()` で止める。全員が歌ったあと（`show.done`）は主ボタン「結果へ」（`proceed`）を出し、それまでは出さない。`?screen=`・`?preset=` で開いたときは `ui.pace.reset(true)` で止めて開く。グラフは SVG の折れ線を文字列で作る（外部の資源なし。名前空間の URL を成果物に入れないため）。画面だけの数（`CHART_TOP` 60・`CHART_LINES`・`CHART_W`・`CHART_H`・`MID_AFTER` 6・`PRESET_TRIES` 200・`STEP_CAP`）はファイルの先頭。トリ・大トリの印は並びの位置（最後の2組）で決めている（`toriOf`。view に `toriIndex` がないため。宿題 H-039 の (1)）。1回の本番の秒数は 9.5節「秒数の数え方」
 
-| 画面 | 見本 | 見ておくこと |
-| --- | --- | --- |
-| `title` | （なし）、`returning`、`resume` | 最高記録なし／最高記録あり／続きからあり（`resume` は D-004 であるもの。作るのは M3 で、M2 の `title` のタスクでは足さない） |
-| `year` | （なし）、`july`、`week`、`daily` | 1年目の4月1日（予算未定、履歴は1行）／7月20日ごろ（月ごと、履歴が流れて予算の増減がある）／12月上旬（週ごと、出場者が決まり勢いのある歌手が出る）／12月28日（日ごと、履歴がいちばん長い）（T-203 で決まった日付とシードは、下の「T-203 で決まった見本」） |
-| `budget` | （なし）、`spun` | 回す前（去年の結果と当たりやすさ）／回したあと（大当たり）（T-205 で `first`＝1年目の回す前を足し、（なし）は2年目の回す前になった。下の「T-205 で決まった見本」） |
-| `plan` | （なし）、`picked` | 選ぶ前（決めて先へが押せない理由が出る）／テーマと司会を選んだ |
-| `train` | （なし）、`spun`、`autumn` | 春の育成スピンの回す前（顔ぶれの全員の一覧、役の確率の目安＝U9。主ボタンは「回す」）／大当たりでランクが上がった（変わった数値とランクの行がいちばん多い。決めて先へが押せる）／秋の育成スピンの回す前（出場が決まった歌手が一覧にいて、それと分かる）（T-153 から。D-041。2026-12-14 回90 に PM が足した。見本の案は `docs/backlog.md` の「M2 の計画の材料：育成スピンの画面」。どのタスクで作るかは M2 の計画で決める） |
-| `sponsor` | （なし）、`two` | 選ぶ前／2社選んで、ほかが選べない |
-| `news` | （なし）、`scandal`、`found` | 好調（予算が増える）／不祥事（代わり探しの前。残りが0を割りそうな注意）／代わりが見つかった |
-| `offer` | （なし）、`sheet`、`over`、`full` | 9月の打診の始め（誰も決まっていない）／ギャラの提示と断られる理由がいちばん多い1人の詳細／予算を超えた（注意が出る）／12組そろった（決めて先へが押せる） |
-| `stage` | （なし）、`poor` | 予算に余裕がある／予算が少なく、買えないものが多い |
-| `guest` | （なし） | 急な話（呼んだあとの残りが出る） |
-| `cut` | （なし）、`done` | 削り方がいちばん多い（司会・歌手・演出・中継・使い回し）／0以上に戻った（決めて先へが押せる） |
-| `announce` | （なし） | 12組の組み分けと注目度、他局の反応 |
-| `trouble` | （なし）、`nosub` | 降板の知らせと代役の候補／代役の候補がいない（詰めるだけ） |
-| `order` | （なし）、`after-dropout` | 最初の曲順（12組）／降板で11組になり、急な話の時刻が出ている |
-| `show` | （なし）、`mid`、`ootori`、`done` | 放送開始の前／6組目のあと（グラフの途中）／大トリの直前で接戦／全員のあと（結果へ進む） |
-| `result` | （なし）、`warned`、`fired`、`retire` | 続投／目標に届かず（あと1年）／更迭／勇退を選べる（記録の文字がいちばん多い） |
-| `ending` | （なし）、`retired` | 更迭で終わり／長く続けて勇退（記録の文字がいちばん多い） |
+### ドパ歌の画面と見本（M2 の終わり。2026-12-15 回149 に PM が実際の `listPresets()` と `tests/e2e/targets.json` に合わせた）
+
+~~暫定。M2 の各タスクで PM が完了条件に写す~~（M2 の計画の版の見出し。回149 で、T-203〜T-210 の実装に合わせた表にした。前の表の中身は 91a9cfd の版の api.md）
+
+「（なし）」は、見本を付けない `?screen=X` で開いたときの状態（定義の `open`。その画面のいちばんふつうの状態）。勝手に起きる画面（`guest`・`news`・`trouble`）と、決まった操作で着けない状態の画面（`cut`・`result`・`ending`）は、`open` もシードを順に試して作る（下の「T-206〜T-210 で決まった見本」）。
+
+**一覧の数**：`listScreens()` は17画面、`listPresets()` は27見本。「（なし）」の17と合わせて **44対象**で、`tests/e2e/targets.json`（回146 の e2e が手で合わせた）の44対象と、並び（画面ごとに、画面そのもの → 見本の順。`tests/e2e/support.mjs` の `toTargets`）まで同じ（回147 の qa が shot の一覧と diff し、回149 の PM が `listPresets()` と突き合わせた）。基準画像は、`SHORT_SCREENS`（14画面。下の段落）の36対象 × 5枚（4環境 ＋ 360×560）＝180枚と、`title`・`result`・`ending` の8対象 × 4枚＝32枚で、**合わせて212枚**。M2 の終わりにリポジトリにある基準画像は0枚（e2e が回せないセッションだったため。宿題 H-029）。
+
+| 画面 | 見本（`listPresets()` の順。「（なし）」を含む） | 見ておくこと | タスク |
+| --- | --- | --- | --- |
+| `title` | （なし）、`returning` | 最高記録なし／最高記録あり。`resume`（続きから。D-004）は M3 で足す（M2 の `listPresets()` にない） | T-203 |
+| `year` | （なし）、`july`、`week`、`daily`、`newyear` | 1年目の4月1日（予算未定、**履歴は0行**）／7月の途中（月ごと、履歴が流れて予算の増減がある、次の予定は夏の育成スピン）／12月上旬（週ごと、出場者が決まり勢いのある歌手が出る）／12月28日（日ごと、履歴がいちばん長い）／2年目以降の4月1日で、引退とデビューの知らせが出ている（T-210。宿題 H-015 の (2)） | T-203（`newyear` は T-210） |
+| `budget` | （なし）、`first`、`spun` | **2年目**の回す前（去年の結果と当たりやすさ）／1年目の回す前（去年の結果なし）／回したあと（大当たり） | T-205 |
+| `plan` | （なし）、`picked` | 選ぶ前（決めて先へが押せない理由が出る）／テーマと司会を選んだ | T-205 |
+| `sponsor` | （なし）、`two` | 選ぶ前／2社選んで、ほかが選べない | T-205 |
+| `train` | （なし）、`spun`、`autumn` | 春の育成スピンの回す前（顔ぶれの全員の一覧、役の確率の目安＝U9。主ボタンは「回す」）／大当たりでランクが上がった（変わった数値とランクの行。決めて先へが押せる）／秋の育成スピンの回す前（出場が決まった歌手と降板した歌手が一覧にいて、それと分かる。D-045） | T-206 |
+| `stage` | （なし）、`poor` | 予算に余裕がある／予算が少なく、買えないものが多い | T-206 |
+| `guest` | （なし） | 急な話（呼んだあとの残りが出る） | T-206 |
+| `offer` | （なし）、`sheet`、`over`、`full` | 9月の打診の始め（誰も決まっていない）／ギャラの提示と断られる理由がいちばん多い1人の詳細／予算を超える提示の注意が出ている／12組そろった（決めて先へが押せる） | T-207 |
+| `announce` | （なし） | 12組の組み分けと注目度、初出場、見込み、他局の反応 | T-207 |
+| `news` | （なし）、`scandal`、`found` | 好調（予算が増える）／不祥事（代わり探しの前。残りが0を割る注意）／代わりが見つかった | T-208 |
+| `cut` | （なし）、`done` | 削り方がいちばん多い（司会・歌手・演出・中継・使い回し）／0以上に戻った（決めて先へが押せる） | T-208 |
+| `trouble` | （なし）、`nosub` | 降板の知らせと代役の候補／代役の候補がいない（詰めるだけ） | T-208 |
+| `order` | （なし）、`after-dropout` | 最初の曲順（12組）／降板で11組になり、急な話の時刻が出ている | T-209 |
+| `show` | （なし）、`mid`、`ootori`、`done` | 放送開始の前／6組目のあと（グラフの途中）／大トリの直前で接戦／全員のあと（結果へ進む） | T-209 |
+| `result` | （なし）、`warned`、`fired`、`retire` | 続投／目標に届かず（あと1年）／更迭／勇退を選べる（記録の文字がいちばん多い。「勇退する」は2回押し） | T-210 |
+| `ending` | （なし）、`retired` | 更迭で終わり／長く続けて勇退 | T-210 |
+
+M2 の計画の表（91a9cfd の版）から変わったところ：`year` の（なし）の履歴は「1行」ではなく0行（下の「T-203 で決まった見本」）、`budget` に `first` を足して（なし）を2年目にした（T-205）、`year:july` の次の予定は夏の育成スピン、`year:newyear` を足した（T-210）、`train:autumn` は降板した歌手の印も見える（T-206）。M2 の計画の `docs/backlog.md`「画面と見本」の表と同じ44対象（M2 の計画の本文の「50見本」は数え違いで、44対象が正）。
+
+**見本の作り方の決まり**（UC5。T-203〜T-210 で決まった形。2026-12-15 回149 に PM が各タスクの報告と `src/ui/screen-*.js` から写した。宿題 H-038 の (5)(6)）：
+
+- シードは、`?seed=` がなければ `Dopa.ui.DEFAULT_SEED`（1）、あれば その数から。下の表のシードは、どれも `?seed=` なしのとき
+- 状態は決まったシードと決まった操作で作る：`year` は `advance`、その画面の操作（`actions()` のオブジェクト）、ほかのイベントは `ui.drive` の `Dopa.sim.decide(state, 'balanced')`（9.5節）。**`popular` の AI も使ってよい**（T-208 の `cut`：`balanced` は急な話を呼ばないので、中継の削り方が出ない）。決まった操作を足すときは `ui.drive` の `pick`（T-210）か、画面のファイルの中の進め方（`driveWith`・`drivePolicy`）
+- 決まった操作で作れない状態は、決まった範囲のシードを順に試して、着いた最初のシードを使う（`ui.findSeed` か同じ形のループ）。範囲は画面だけの定数で、`PRESET_TRIES` 200（`train`・`stage`・`guest`・`offer`・`news`・`cut`・`trouble`・`order`・`show`・`result`・`ending`・`year:newyear`）、`JACKPOT_TRIES` 200（`budget:spun`）、`year:july` 200・`year:week` 50・`year:daily` 50。勝手に起きるものを探す見本は**1年目に限る**（2年目に入ったら次のシード）
+- **エンジンの乱数の引く順や規則が変わると、着くシードと中身が変わる**（e2e の基準画像も変わる）。そのときは画面のタスクの報告に書き、PM がここを直す
+- 見本は開くたびに同じ見た目（下の段落）。年の進行と本番の自動の進みは止めて開く（`ui.yearRun.reset(true)`・`ui.pace.reset(true)`）。画面の中だけの選択（一覧で選んでいる歌手、開いた詳細と提示、送り位置）も、見本の作り方の中で決める
+- T-210 の見本は `?name=long` でも同じシードで作れた（回145 の報告）。ほかの見本の `?name=long` の撮り方は各タスクの qa が見た（基準画像にはしない）
 
 **T-203 で決まった見本（2026-12-14 回121 に PM が足した。回117 の dev-ui の報告と `src/ui/screen-title.js`・`screen-year.js` から。シードは `?seed=` なしのとき＝`Dopa.ui.DEFAULT_SEED` の 1 から探す）**：
 
@@ -1057,7 +1116,45 @@ Dopa.save.parse(string) -> { best, run, broken }      // T-201 から。壊れ�
 | `sponsor` | seed 1 の1年目のスポンサー営業の選ぶ前（`open`。4社、0／2社） |
 | `sponsor:two` | seed 1 の1年目で、`actions()` の `toggleSponsor` のはじめの2社（`s1`・`s2`）を選んだ（ほかの2社は押せない。協賛の合計 +10.0億円） |
 
-プレイ中の画面（`title`・`result`・`ending` 以外）は、高さ560でも1画面に収める（`tests/e2e/support.mjs` の `SHORT_SCREENS` に足す。足すのはテストエージェント）。歌手の一覧のように縦に長くなる画面（`offer`、T-153 からは `train` も）の扱い（一覧の枠の中だけを縦に送るか）は、M2 のそのタスクで PM が完了条件に書く（暫定。`offer` と `train` は同じ決め方にそろえる）。`train` はプレイ中の画面なので、高さ560の決まりに入る。
+**T-206〜T-210 で決まった見本**（2026-12-15 回149 に PM が足した。回129・133・137・141・145 の dev-ui の報告と、回131〜147 の qa の記録、`src/ui/screen-prep.js`・`screen-cast.js`・`screen-incident.js`・`screen-show.js`・`screen-result.js`・`screen-year.js` から。どれも `?seed=` なし＝`DEFAULT_SEED` の 1 から。回149 で PM が44対象を vm で作り、シードと日付と残りが下のとおりなことを確かめた）：
+
+| 見本 | 作り方 | 中身 |
+| --- | --- | --- |
+| `train` | seed 1 の1年目の春の育成スピンの回す前（`open`） | 5月26日。初めに選んでいるのは `actions()[0]`＝人気がいちばん高い歌手（花綴つむぎ） |
+| `train:spun` | 1年目の春の育成スピンで大当たりになる最初のシードで、`actions()` の並びの歌手を順に試し、ランクが上がる最初の歌手で回す（役は歌手によらないので、先頭の歌手で大当たりでないシードは飛ばす） | **seed 8**。sg2「錦川 菊乃」：人気 81→94（A→S）、勢い 34→38（F→E） |
+| `train:autumn` | 10月5日より前に降板した歌手がいる最初のシードの、秋の育成スピンの回す前。一覧でその歌手（並びで最初の降板した歌手）を選んでおき、見える位置まで送る（降板した歌手も選べる。D-045） | **seed 7**、10月5日。390×844 では「出場」と「降板」の印の両方、360×560・320×568 では「降板」の行だけが見える |
+| `stage` | seed 1 の1年目の演出の発注（`open`） | 10月18日。残り 7.0億円で4つとも選べる |
+| `stage:poor` | 押せない演出が `POOR_OFF_MIN`（3）個以上の最初のシード | **seed 6**。残り 1.0億円で4つとも押せない |
+| `guest` | 1年目に急な話が開く最初のシード（見本なしの `open`。見本はない） | **seed 2**、10月28日。出演料 1.5億円、出る時刻 21:30、呼んだあとの残り 0.2億円（seed 1 では開かない）。主ボタン（いちばん下）は「見送る」（`passGuest`＝`actions()[0]`。V1） |
+| `offer` | seed 1 の1年目の打診の始め（`open`） | 9月5日。0／12組、残り 14.0億円 |
+| `offer:sheet` | 相場どおり（`standard`）で人気の高い順に打診していき、頼める歌手の理由の数（提示3つの合計）が最初にいちばん多くなった state で、その歌手の詳細を開く。提示はその歌手の理由がいちばん多い提示 | **seed 1**、1人決まったあと（残り 13.0億円）。sg17「綿雲しずく」、提示「相場より安く」（`low`）、理由3行、断られる確率 50% |
+| `offer:over` | シードを順に試し、上乗せ（`high`）で人気の高い順に打診していって、頼める歌手に `over` の提示が出た最初の state で、その歌手の詳細を開く（提示は、相場どおりが超えるなら相場どおり） | **seed 6**（9人決まり、残り 0.0億円）。sg14「北風 千鶴」、相場どおりで承諾したときの残り −0.4億円の注意 |
+| `offer:full` | seed 1 で `autoOffer` を1回 | 12／12組、残り 9.7億円、決めて先へが押せる |
+| `announce` | seed 1 の1年目の出場歌手の発表（`open`） | 11月20日。朱6・銀6、注目度 46、初出場1組、見込み「五分五分」 |
+| `news` | 1年目に好調のニュースが開く最初のシード（`open`） | **seed 1**、12月30日。残り 2.7 → 先へ進んだあとの残り 5.2（+2.5億円） |
+| `news:scandal` | 1年目の不祥事で、探す前・`toCut` かつ `canSearch` の最初のシード | **seed 10**、10月10日。残り 5.7、−6.0億円 → −0.3（ケチ進行に入る注意） |
+| `news:found` | 1年目の不祥事で `searchSponsor` を出すと見つかる最初のシード（探したあと） | **seed 11**、7月6日。代わり +1.0億円、先へ進んだあとの残り 9.0 |
+| `cut` | **人気の上から取る AI**（`Dopa.sim.decide(state, 'popular')`。`CUT_POLICY`）で進め、1年目に削り方の種類が `CUT_KINDS_MIN`（5：司会・歌手・演出・中継・使い回し）そろう最初のシード（`open`） | **seed 13**、12月15日。削り方10行、残り −4.1億円（足りない 4.1億円） |
+| `cut:done` | `cut` の状態から `actions()[0]`（失うものがいちばん小さい削り方）を、決めて先へが押せるまで出し続ける | seed 13。6回削って残り 0.5億円。削り方の一覧は空 |
+| `trouble` | 1年目に降板が起き、代役の候補がいる最初のシード（`open`） | **seed 5**、10月14日。sg4・喉の不調、組は発表の前、候補3人、詰めると11組 |
+| `trouble:nosub` | 打診で「相場より安く」を断られる確率のいちばん高い歌手に出し続け（断った歌手で顔ぶれを埋める決まった操作）、そのあと `balanced` で進めて、1年目に候補なしの降板が起きる最初のシード | **seed 1**、9月8日。sg10、候補0人 |
+| `order` | seed 1 の1年目の曲順の発表（`open`） | 12月24日。12組、見込み「厳しい」、急な話なし |
+| `order:after-dropout` | 降板の知らせでは `shrink`、急な話では `inviteGuest`、ほかは `balanced` で進め（`driveWith`）、1年目の曲順の発表で組数が `config.cast.perTeam` × 2 − 1 で `guestAt` がある最初のシード | **seed 5**。11組、急な話 21:30、見込み「届きそう」、残り 1.1億円 |
+| `show` | seed 1 の本番の始まる前（index 0。`open`） | 視聴率 17.1% |
+| `show:mid` | seed 1 で `perform` を `MID_AFTER`（6）回 | 6／12、朱8−銀8、28.3% |
+| `show:ootori` | 1年目の本番で、トリまで歌ったときの組の得点の差が `config.show.close.range`（いま 8）以内の最初のシード | **seed 1**。11／12、朱17−銀14、34.5% |
+| `show:done` | seed 1 で全員が歌ったあと | 朱17−銀16、33.0% |
+| `result` | 続投（`verdict` が `continue`）の結果に着く最初のシード（`open`） | **seed 3**、1年目 |
+| `result:warned` | 目標に届かずの最初のシード | seed 1、1年目。27.6%、D、あと1年 |
+| `result:fired` | 更迭の最初のシード | seed 1、2年目。26.7%、D、ケチ進行あり |
+| `result:retire` | `canRetire` の最初のシード | **seed 5**、4年目。34.2%、S |
+| `ending` | 更迭で終わる最初のシード（`open`） | seed 1。在任2年、最高 27.6% |
+| `ending:retired` | 勇退を選べる年に `retire` を選ぶ決まった操作（`ui.drive` の `pick`）で、勇退で終わった最初のシード | **seed 5**。在任4年、34.2% |
+| `year:newyear` | シードを順に試し、結果の画面で `nextYear` を出したとき、引退（`yearStarted.farewell`）とデビュー（`debuted`）の両方が起きた最初の年（ほかは見本の決まった進め方） | **seed 3**、3年目の4月1日。引退3人・デビュー2人 |
+
+見本にない状態（回147 の qa が式で確かめた。見本を足すかは M3 の計画で決める＝宿題 H-040 の (4)）：`result` の翌年の差し引きが0でない年、スポンサーの条件に届かなかった年。`guest` の `canInvite` が false（エンジンがその状態で急な話を開かない＝宿題 H-035 の (1)）。`plan` の押せない司会（宿題 H-034 の (1)）。
+
+プレイ中の画面（`title`・`result`・`ending` 以外）は、高さ560でも1画面に収める（`tests/e2e/support.mjs` の `SHORT_SCREENS` に足す。足すのはテストエージェント）。~~歌手の一覧のように縦に長くなる画面（`offer`、T-153 からは `train` も）の扱い（一覧の枠の中だけを縦に送るか）は、M2 のそのタスクで PM が完了条件に書く（暫定。`offer` と `train` は同じ決め方にそろえる）~~ → M2 の計画で「一覧の箱（`.scroll`）だけを縦に送る」と決め（`docs/backlog.md` の M2 の「PM が決めたこと」と UC4）、`train`（T-206）で作り `offer`（T-207）が合わせた（上の「縦に長い一覧の作り」）。**M2 の終わりの `SHORT_SCREENS` は14画面**：`year`・`budget`・`plan`・`sponsor`・`train`・`stage`・`guest`・`offer`・`announce`・`news`・`cut`・`trouble`・`order`・`show`（`result`・`ending` は `.scroll` の箱で各環境の1画面に収め、`SHORT_SCREENS` には入れない。T-210 の完了条件7）。
 
 ### 画面側の目印（自己テストが読む）
 
@@ -1091,6 +1188,8 @@ Dopa.save.parse(string) -> { best, run, broken }      // T-201 から。壊れ�
 Dopa.sim.decide(state, policy) -> action
 //   その state で、policy の AI が選ぶ次の操作（actions(state) の1つ）。純粋な関数（乱数を引かない）。
 //   playRun が使い、M2 の画面の見本づくりと、まだ画面のないイベントの仮の進め方（差し替えの回）でも使う
+//   （仮の進め方は T-210 でなくした。いま画面で使うのは見本の作り方だけ＝9節「仮の進め方（PROVISIONAL）は T-210 でなくした」。
+//    見本は 'balanced' がふつうで、'popular' も使ってよい＝T-208 の cut。2026-12-15 回149 に PM が足した）
 Dopa.sim.playRun({ seed, mode, policy }) -> RunSummary
 //   policy：'balanced'（世代のバランスを取って組む）／ 'popular'（人気の上から順に取る）。企画書「バランス設計」
 //   RunSummary = { seed, mode, policy, years, ended: 'fired' | 'retired' | 'cap', yearRows: [yearRow] }
@@ -1221,6 +1320,7 @@ Dopa.sim.stats(rows) -> { n, dropoutYearRate, decidedAtLastRate, avgRatingMean, 
 - sim（`playRun` の `yearRow.seconds`）は、年ごとに **`result` の phase で、`nextYear`（または `retire`・`toEnding`）の前に** `yearSeconds` を読む（`nextYear` のあとでは `counts` が空になっている）
 - 数え始めるタスク：T-103 で `steps`・`opened`・`spins.budget`・`show` を数えている。`spins.offer` は T-105（打診の返事）、`spins.search` は T-106（代わりのスポンサー探し）、`performs` は T-108（本番）で数え始める。それまでは0のままで、`yearSeconds` はその分を足さない（T-119：M1 の終わりには、どれも数えている。`spins.offer` は打診1回（おまかせの中の1回ずつも）ごと、`performs` は `perform` 1回ごと。宿題 H-013 の (2)）
 - `config.timing` の値は M1 では見本の秒数を仮に使う（見本：月 1.1秒、週 0.8秒、日 0.65秒、イベントの知らせ 1秒、本番の1組 4.2秒）。M4 の演出で本物の長さに合わせる
+- **本番の画面の秒数と、この式の数え方の違い**（T-209。回141 の dev-ui が測り、回143 の qa が本物のタイマーで確かめて認めた。2026-12-15 回149 に PM が足した。宿題 H-038）：この式は本番を `timing.showOpen` ＋ 出場者の数 × `timing.perform` と数える（12組なら 1.8 ＋ 12 × 4.2 ＝ **52.2秒**）。画面（`screen-show.js`）は、最初の1組の `perform` までを `showOpen` 秒、そのあとの11組を `perform` 秒ずつ待つので、**全員が歌うまでの自動の秒数は 1.8 ＋ 11 × 4.2 ＝ 48.0秒**（測った値 48.1秒。早送りなら 16.0秒）。差の 4.2秒（最後の組の1回ぶん）は、画面では最後の組が歌ったあと「結果へ」を押すまでの時間（考える時間）になる。**式のほうが長い向き**なので、I5（1年 5分以内）には安全側で、式は直さない（`yearSeconds` はエンジンの数え方のまま。画面の秒数に合わせるかは M4 の演出で本物の長さを決めるときに見る）
 
 `tools/sim.mjs`（とゲームで足すブラウザの `?sim`）が同じこのコードを使う（`docs/dev-plan.md` 8節）。
 
@@ -1273,3 +1373,5 @@ Dopa.sim.stats(rows) -> { n, dropoutYearRate, decidedAtLastRate, avgRatingMean, 
 2026-12-14 回114 の 2節・3節・3.1節・3.2節・7節・8節・9.5節の直しと付録の削除（T-201。D-009）：消した約束は、M1 のあいだだけの仮の名前空間 `Dopa.uta`（2節の表と注、3節の「M1 では `Dopa.uta` と読む」）、`Dopa.slot`、`Dopa.util` のランクの関数、`Dopa.sim` の見本の形（`playOne`・policy なしの `many`・`stats`）、8節の「いまの実装」（見本の format 1）、付録「見本のゲームの約束」。どれも D-009 と M2 の材料（`docs/backlog.md` の「見本のゲームの片付けの計画」）で、差し替えの回に消すと決まっていた見本のゲームと仮の名前の約束で、ドパ歌の約束ではない。ドパ歌の入口4つと `yearSeconds` の形と意味、view・actions・イベント・state の形、`toBest`・`mergeBest`、8節の `{ format: 2, best, run }` の形は変えていない（`Dopa.uta` と書いていたものを `Dopa.engine` と書いただけ）。8節の `serialize`・`parse` の細部（null・undefined、空文字、キーがないとき、余分なキー）は、8節が「読めた分を返し、broken で知らせる」としか書いていなかったところを、T-201 の実装と回113 の qa の判断で決めて足した（足しただけ）。なので、シニアPMへの相談は要らないと PM は読んだ
 
 2026-12-15 回128-1 の 2節・3節・7節・9節の書き足しと書き直し（宿題 H-033。T-204 の実装 9848dd7 と T-205 の実装 321de62 に合わせる）：消した約束・意味を変えた約束はない、と PM は読んだ。理由：(1) 2節で `Dopa.util` から `show`・`average`・`logistic`・`keyed` を外したのは、2節の注のとおり「エンジンの中の部品で UI からは呼ばない、名前と引数は dev-engine が変えてよい」もので、T-204 で消すと決まっていた（宿題 H-030）。(2) 2節の `Dopa.train.view` の2つ目の引数と `Dopa.train.rows`、`createRoster` の2つ目の引数、`shortfallCut` を `generationPick` が呼ぶことは、エンジンの中の部品の細部（引数は省けば前と同じ。式と結果は同じ＝T-204 の sim が同じ数）。(3) 3節「`longNames` の決まり」と 7節「view の書き足し（T-204）」は、回121 の約束の項目・形・意味のまま実装されたので、実装で決まった細部（丸めない、どこにだけ入るか、どの関数で出すか、配り方）を書き足しただけ。(4) 9節「画面の作りの形」は、9節の頭のとおり **UI の中の約束**（dev-ui が変えてよく、PM が写す）で、エンジンとの約束ではない。「`app.js` を変えるのは PROVISIONAL の1行だけ」を「共通の道具を足せる」に広げたのは、T-205 で `ui.eventHead`・`ui.findAction` を足したことを回127 の qa が合格にした事実に合わせたもの。広げた範囲には「いまある道具を変えない・消さない」を付けたので、`tools/shot.mjs`・e2e が読む約束（9節の表の `listScreens`・`listPresets`・`registerSelfTest`・目印）は変わらない。なので、シニアPMへの相談は要らないと PM は読んだ
+
+2026-12-15 回149 の 4.1節・9節・9.5節の書き足しと書き直し（宿題 H-038。T-206〜T-210 の実装 a57293a・eaa0bb8・34af263・4afbcc7・71cef39 に合わせる）：**消した道具**は `PROVISIONAL`（と `PROVISIONAL_POLICY`）・`ui.provisionalPhases()`、**動きが変わった道具**は `ui.route()`（T-210 から操作を出さず、画面のない phase は例外）。どちらも 9節の頭のとおり **UI の中の約束**（dev-ui が変えてよく、PM が写す）で、T-210 の完了条件4と回128-1 の「`app.js` を変えてよい範囲」の 1 で、消すと前もって決めていた例外。`tools/shot.mjs`・e2e が読む約束（9節の表の `listScreens`・`listPresets`・`registerSelfTest`・目印・URL の引数）は変わらない。足した道具（`ui.run`・`ui.primaryRow`・`ui.at`・`ui.openAt`・`ui.presetAt`・`ui.findActionWith`・`ui.onNewGame`・`ui.pace`・`ui.newYearNotice`・`ui.fmt.points`、`ui.drive` の任意の引数 `pick`、`ui.showRun`）は、どれも足しただけか、画面のファイルの中にあったものを名前と動きを変えずに `app.js` に移したもの（回131〜147 の qa が、前の画面の見本の画像が `cmp` で同じことを確かめた）。`FAST_FORWARD` の置き場所（`screen-year.js` → `app.js` の `ui.pace`）は値（3）と意味が同じで、置き場所の直し。画面と見本の表は、M2 の計画の表を実装（44対象）に合わせたもので、見本の名前はどれも計画のとおり。9.5節の本番の秒数は、エンジンの `yearSeconds` の式を変えず、画面との数え方の違いを書いただけ。エンジンと UI の約束（3節〜8節の入口・操作・イベント・view の形と意味）は変えていないので、シニアPMへの相談は要らないと PM は読んだ
