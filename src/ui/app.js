@@ -23,8 +23,8 @@
   // 仮の進め方（UC7。T-205〜T-210 で本物の画面に替える）：まだ画面のない phase の一覧。
   // 遊んでいるときにこの phase になったら、Dopa.sim.decide(state, 'balanced') で、画面のある phase に着くまで進める。
   // 本物の画面を作ったタスクは、その phase をここから外す（この1か所だけ）
-  // T-205 で budget・plan・sponsor、T-206 で train・stage・guest、T-207 で offer・announce を外した
-  var PROVISIONAL = ['news', 'cut', 'trouble', 'order', 'show', 'result', 'ending'];
+  // T-205 で budget・plan・sponsor、T-206 で train・stage・guest、T-207 で offer・announce、T-208 で news・cut・trouble を外した
+  var PROVISIONAL = ['order', 'show', 'result', 'ending'];
   var PROVISIONAL_POLICY = 'balanced';
 
   var defs = {}; // 画面の定義（ui.defineScreen）
@@ -179,6 +179,14 @@
   };
 
   // ---- 状態（エンジンを呼ぶだけ） ----
+
+  // 新しいゲームを作ったときに呼ぶ関数（画面の中だけの選択を捨てるため。宿題 H-036 の (1)）。
+  // 画面のファイルが ui.onNewGame(fn) で登録し、ui.newGame が state を作ったあとに登録の順に呼ぶ。T-208 で足した（offer・announce・train が使う）
+  var newGameHooks = [];
+  ui.onNewGame = function (fn) {
+    newGameHooks.push(fn);
+  };
+
   ui.newGame = function (seed) {
     var s = seed;
     if (s === null || s === undefined) s = Math.floor(Math.random() * 4294967296); // 本番の1回ごとのシード
@@ -188,6 +196,7 @@
     if (ui.params && ui.params.name === 'long') opts.longNames = true;
     app.state = Dopa.engine.create(opts);
     app.events = [];
+    newGameHooks.forEach(function (fn) { fn(); });
     return app.state;
   };
 

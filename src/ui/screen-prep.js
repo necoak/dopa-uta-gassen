@@ -42,6 +42,9 @@
     pick.id = null;
   }
 
+  // 新しいゲームでは選びを捨てる（同じシードで始め直しても、前のゲームで選んだ歌手を残さない。宿題 H-036 の (1)）
+  ui.onNewGame(resetPick);
+
   function selectedId(v) {
     var t = v.train;
     if (t.result) return t.result.singerId;

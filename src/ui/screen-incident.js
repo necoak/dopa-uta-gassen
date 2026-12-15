@@ -1,0 +1,360 @@
+// 画面 news・cut・trouble（スポンサーのニュース・ケチ進行・降板の知らせ。T-208。企画書2節「勝手に起きるもの」「ケチ進行」・10節「権利」、
+// docs/api.md 4.3節・4.4節・5節・7節の news（T-204 の leftAfter・toCut）・cut（options[].leftAfter）・trouble（candidates[].leftAfter・countAfterShrink）。
+// D-013・D-019・D-021・D-023）。
+// どれも view を描き、actions() が出した操作をそのまま出すだけ（UC2）。押せるかどうかは actions() と view（canSearch・canProceed）で決める。
+// 数（残り・足りない額・削ったあとの残り・代役を立てたあとの残り・詰めたあとの組の数）は view の値をそのまま出す（UI で足し引きしない）。
+// news → cut、trouble → cut と画面が続くのは止めない（PM が決めたこと：宿題 H-011 の (4)）。ui.route が phase のとおりに切りかえる。
+// 見出しは ui.eventHead、主ボタンの行は ui.primaryRow、見本の作り方は ui.drive・ui.at・ui.newGame（src/ui/app.js）。
+// 見た目は src/styles/incident.css（選ぶカード .pick* は screens.css）。
+// トラブルの言い方は config（trouble.kinds.heavy のラベル）のとおり、ぼかした言い方にとどめる（企画書10節）
+(function () {
+  'use strict';
+  var Dopa = globalThis.Dopa;
+  var ui = Dopa.ui;
+  var el = ui.el;
+
+  // 画面だけの数（UC6。ゲームの数ではない）
+  var PRESET_TRIES = 200; // 見本を探すシードの数
+  var CUT_POLICY = 'popular'; // cut の見本を作るときの AI（docs/api.md 9.5節。人気の上から取り、演出も急な話も買うので、削り方が多くなる）
+  var CUT_KINDS_MIN = 5; // cut の見本「削り方がいちばん多い」：削り方の種類（司会・歌手・演出・中継・使い回し）がこれ以上
+  var STEP_CAP = 20000; // 見本を作るときに1回に出す操作の上限（止まらない作りの見張り。app.js の DRIVE_CAP と同じ役）
+
+  function view() {
+    return Dopa.engine.view(ui.app.state);
+  }
+
+  function findBy(list, key, id) {
+    for (var i = 0; i < list.length; i++) if (list[i][key] === id) return list[i];
+    return null;
+  }
+
+  function labelOf(list, key) {
+    var x = findBy(list, 'key', key);
+    return x ? x.label : key;
+  }
+
+  function moneyRow(cls, label, value, neg) {
+    return el('p', { class: 'ic-row ' + cls }, [
+      el('span', { class: 'ic-row-label', 'data-nowrap': true, text: label }),
+      el('strong', { class: 'ic-row-num' + (neg ? ' neg' : ''), 'data-nowrap': true, text: value }),
+    ]);
+  }
+
+  // ---- news（スポンサーのニュース：好調なら決めて先への1タップ。不祥事なら代わり探しを1回まで → 決めて先へ） ----
+  function searchPart(n, justSearched) {
+    if (n.kind === 'boom') return null;
+    if (n.searched) {
+      var cls = 'nw-search nw-result ' + (n.found ? 'found' : 'none') + (justSearched ? ' reveal' : '');
+      return el('section', { class: cls, 'data-found': n.found ? '1' : '0' }, n.found && n.replacement
+        ? [
+          el('p', { class: 'nw-result-head', 'data-nowrap': true, text: '代わりのスポンサーが見つかった' }),
+          el('p', { class: 'nw-rep' }, [
+            el('strong', { class: 'nw-rep-name', text: n.replacement.name }),
+            el('span', { class: 'delta up nw-rep-add', 'data-nowrap': true, text: '協賛 ' + ui.fmt.delta(n.replacement.add) }),
+          ]),
+        ]
+        : [el('p', { class: 'nw-result-head', 'data-nowrap': true, text: '代わりは見つからなかった' })]);
+    }
+    var search = n.canSearch ? ui.findAction('searchSponsor') : null;
+    if (!search) return el('p', { class: 'note nw-nosearch', text: '代わりのスポンサーを探す当てがない' });
+    return el('section', { class: 'nw-search' }, [
+      el('button', { type: 'button', class: 'nw-search-btn', 'data-search': '1', text: '代わりのスポンサーを探す（1回だけ）', onclick: function () { ui.run(search); } }),
+    ]);
+  }
+
+  function renderNews(root, ctx) {
+    var v = view();
+    var n = v.news;
+    var justSearched = !ui.still && (ctx.events || []).some(function (e) { return e.type === 'sponsorSearched'; });
+    root.appendChild(
+      el('div', { class: 'screen incident news fit', 'data-kind': n.kind }, [
+        ui.eventHead(v, 'ニュース', 'スポンサーの知らせ。予算が動く。'),
+        el('section', { class: 'nw-card kind-' + n.kind }, [
+          el('p', { class: 'nw-top' }, [
+            el('span', { class: 'chip nw-kind kind-' + n.kind, 'data-nowrap': true, text: n.kindLabel }),
+            el('span', { class: 'nw-sponsor', text: n.sponsorName }),
+          ]),
+          el('h3', { class: 'nw-headline', text: n.headline }),
+          el('p', { class: 'ic-row nw-delta' }, [
+            el('span', { class: 'ic-row-label', 'data-nowrap': true, text: n.kind === 'boom' ? '追加の協賛' : '撤退で減る予算' }),
+            el('strong', { class: 'delta ' + (n.delta >= 0 ? 'up' : 'down'), 'data-nowrap': true, text: ui.fmt.delta(n.delta) }),
+          ]),
+        ]),
+        searchPart(n, justSearched),
+        el('section', { class: 'nw-after' }, [
+          moneyRow('nw-left', '先へ進んだあとの残り', ui.fmt.money(n.leftAfter), n.leftAfter < 0),
+          n.toCut ? el('p', { class: 'ic-warn nw-tocut', 'data-tocut': '1', text: '残りが0を割る。先へ進むとケチ進行に入る' }) : null,
+        ]),
+        ui.primaryRow('決めて先へ', ui.findAction('proceed')),
+      ]),
+    );
+  }
+
+  // ---- cut（ケチ進行：削り方を選ぶ（1つずつ）→ 0以上に戻ったら決めて先へ） ----
+  function cutRow(o) {
+    var action = ui.findAction('cut', 'id', o.id);
+    return el('button', {
+      type: 'button',
+      class: 'pick ct-opt kind-' + o.kind + (action ? '' : ' off'),
+      'data-cut': o.id,
+      'data-kind': o.kind,
+      disabled: !action,
+      onclick: function () { ui.run(action); },
+    }, [
+      el('span', { class: 'pick-main' }, [
+        el('strong', { class: 'pick-name ct-label', text: o.label }),
+        el('span', { class: 'pick-memo ct-loss', text: '失うもの：' + o.loss }),
+      ]),
+      el('span', { class: 'ct-gain' }, [
+        el('strong', { class: 'delta up ct-gain-num', 'data-nowrap': true, text: ui.fmt.delta(o.gain) }),
+        el('span', { class: 'ct-after' + (o.leftAfter < 0 ? ' neg' : ''), 'data-nowrap': true, text: '残り ' + ui.fmt.money(o.leftAfter) }),
+      ]),
+    ]);
+  }
+
+  function renderCut(root) {
+    var v = view();
+    var c = v.cut;
+    var done = c.done.length
+      ? el('section', { class: 'ct-done' }, [
+        el('h3', { class: 'ct-sub', 'data-nowrap': true, text: 'やったこと' }),
+        el('ul', { class: 'ct-done-list' }, c.done.map(function (d) { return el('li', { class: 'ct-done-item', text: d }); })),
+      ])
+      : null;
+    root.appendChild(
+      el('div', { class: 'screen incident cut fit', 'data-can-proceed': c.canProceed ? '1' : '0' }, [
+        ui.eventHead(v, 'ケチ進行'),
+        el('section', { class: 'ct-need' + (c.canProceed ? ' ok' : '') }, [
+          el('div', { class: 'ct-need-nums' }, [
+            moneyRow('ct-left', '予算の残り', ui.fmt.money(c.left), c.left < 0),
+            moneyRow('ct-short', '足りない額', ui.fmt.money(c.need), c.need > 0),
+          ]),
+          el('p', { class: 'ct-need-text', text: c.canProceed ? '0以上に戻った。先へ進める' : '予算が0を割った。削って0以上に戻すまで先へ進めない' }),
+        ]),
+        el('div', { class: 'scroll pick-list ct-list', 'aria-label': '削り方' }, [
+          done,
+          c.options.length ? el('h3', { class: 'ct-sub', 'data-nowrap': true, text: '削り方（失うものの小さい順）' }) : null,
+          el('div', { class: 'pick-group ct-opts' }, c.options.map(cutRow)),
+        ]),
+        ui.primaryRow('決めて先へ', c.canProceed ? ui.findAction('proceed') : null),
+      ]),
+    );
+  }
+
+  // ---- trouble（降板の知らせ：代役を立てる（substitute）か、枠を詰める（shrink）。どちらもイベントを閉じる1タップ） ----
+  // 主ボタン（いちばん下）は「枠を詰める」：actions()[0]（docs/api.md 5節）。代役の候補はその上に並べる（V1。guest と同じ形）
+  function candRow(v, c) {
+    var s = findBy(v.singers, 'id', c.singerId);
+    var action = ui.findAction('substitute', 'singerId', c.singerId);
+    return el('button', {
+      type: 'button',
+      class: 'pick tb-cand' + (action ? '' : ' off'),
+      'data-singer': c.singerId,
+      disabled: !action,
+      onclick: function () { ui.run(action); },
+    }, [
+      el('span', { class: 'pick-main' }, [
+        el('strong', { class: 'pick-name tb-cand-name', 'data-name': 'clip', text: s ? s.name : c.singerId }),
+        el('span', { class: 'tb-cand-sub', 'data-nowrap': true, text: s ? '人気 ' + s.popularity + '・' + s.tierLabel : '' }),
+      ]),
+      el('span', { class: 'tb-cand-money' }, [
+        el('strong', { class: 'tb-fee', 'data-nowrap': true, text: 'ギャラ ' + ui.fmt.money(c.fee) }),
+        el('span', { class: 'tb-after' + (c.leftAfter < 0 ? ' neg' : ''), 'data-nowrap': true, text: '残り ' + ui.fmt.money(c.leftAfter) }),
+      ]),
+    ]);
+  }
+
+  function renderTrouble(root) {
+    var v = view();
+    var t = v.trouble;
+    var s = findBy(v.singers, 'id', t.singerId);
+    var team = t.team ? findBy(v.teams, 'key', t.team) : null;
+    var remedies = Dopa.config.trouble.remedies;
+    var shrink = ui.findAction('shrink');
+    var cands = t.candidates.length
+      ? el('div', { class: 'scroll pick-list tb-list', 'aria-label': '代役の候補' }, [el('div', { class: 'pick-group' }, t.candidates.map(function (c) { return candRow(v, c); }))])
+      : el('p', { class: 'note tb-nosub', 'data-nosub': '1', text: '代役の候補がいない（頼める歌手が残っていない）。枠を詰めるしかない' });
+    root.appendChild(
+      el('div', { class: 'screen incident trouble fit' }, [
+        ui.eventHead(v, '降板の知らせ'),
+        el('section', { class: 'tb-card', 'data-singer': t.singerId }, [
+          el('p', { class: 'tb-top' }, [
+            el('span', { class: 'chip tb-kind', 'data-nowrap': true, text: t.kindLabel }),
+            team
+              ? el('span', { class: 'chip tb-team team-' + team.key, 'data-team': team.key, 'data-nowrap': true, text: team.label })
+              : el('span', { class: 'chip tb-team', 'data-team': '', 'data-nowrap': true, text: '組は発表の前' }),
+          ]),
+          el('p', { class: 'tb-who' }, [
+            el('strong', { class: 'tb-name', 'data-name': true, text: s ? s.name : t.singerId }),
+            el('span', { class: 'tb-what', text: 'が' + t.kindLabel + 'で降板' }),
+          ]),
+        ]),
+        el('h3', { class: 'tb-sub', 'data-nowrap': true, text: labelOf(remedies, 'substitute') + '（候補 ' + t.candidates.length + '人）' }),
+        cands,
+        el('p', { class: 'ic-row tb-shrink-info' }, [
+          el('span', { class: 'ic-row-label', 'data-nowrap': true, text: labelOf(remedies, 'shrink') + 'と' }),
+          el('strong', { class: 'tb-count', 'data-nowrap': true, text: '出場 ' + t.countAfterShrink + '組' }),
+        ]),
+        ui.primaryRow(labelOf(remedies, 'shrink'), shrink),
+      ]),
+    );
+  }
+
+  // ---- 見本（決まったシードと決まった操作。UC5） ----
+
+  // until(view, state) が true になるまで進める（ui.drive と同じ形で、year 以外を policy の AI で出す）。着いたら true
+  function drivePolicy(until, policy) {
+    for (var i = 0; i < STEP_CAP; i++) {
+      var s = ui.app.state;
+      if (until(Dopa.engine.view(s), s)) return true;
+      var acts = Dopa.engine.actions(s);
+      if (!acts.length) return false;
+      ui.act(s.phase === 'year' ? acts[0] : Dopa.sim.decide(s, policy));
+    }
+    return false;
+  }
+
+  // その年（1年目）のうちに at(view, state) に着くシードを seed から順に探す（2年目に入ったら次のシード。着いたら true）
+  function seedInYear1(seed, at) {
+    for (var s = seed; s < seed + PRESET_TRIES; s++) {
+      ui.newGame(s);
+      if (ui.drive(function (v, st) { return at(v, st) || v.year > 1; }) && at(view(), ui.app.state)) {
+        ui.app.events = [];
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function newsAt(kind, more) {
+    return function (v, s) {
+      return s.phase === 'news' && v.year === 1 && v.news.kind === kind && !v.news.searched && (!more || more(v));
+    };
+  }
+
+  // 1年目の不祥事で、代わり探し（searchSponsor）をすると見つかるシードを seed から順に探し、探したあとにする
+  function findFound(seed) {
+    for (var s = seed; s < seed + PRESET_TRIES; s++) {
+      ui.newGame(s);
+      if (!ui.drive(function (v, st) { return newsAt('scandal')(v, st) || v.year > 1; }) || ui.app.state.phase !== 'news') continue;
+      var a = ui.findAction('searchSponsor');
+      if (!a) continue;
+      var base = ui.app.state;
+      ui.act(a);
+      if (view().news.found) {
+        ui.app.events = [];
+        return true;
+      }
+      ui.app.state = base;
+    }
+    return false;
+  }
+
+  // 1年目に cut の画面に入り、削り方の種類が CUT_KINDS_MIN 以上のシードを、人気の上から取る AI で seed から順に探す
+  function cutAt(seed) {
+    var full = function (v, s) {
+      if (s.phase !== 'cut' || v.year !== 1 || v.cut.done.length) return false;
+      var kinds = [];
+      v.cut.options.forEach(function (o) { if (kinds.indexOf(o.kind) < 0) kinds.push(o.kind); });
+      return kinds.length >= CUT_KINDS_MIN;
+    };
+    for (var s = seed; s < seed + PRESET_TRIES; s++) {
+      ui.newGame(s);
+      if (drivePolicy(function (v, st) { return full(v, st) || v.year > 1; }, CUT_POLICY) && full(view(), ui.app.state)) {
+        ui.app.events = [];
+        return true;
+      }
+    }
+    return false;
+  }
+
+  // 打診で、断られる確率（相場より安く）のいちばん高い歌手に「相場より安く」を出し続け、断った歌手で顔ぶれを埋める
+  // （代役の候補＝出場していない・断っていない歌手が残らないようにする。trouble:nosub）
+  function offerLowToRefusers() {
+    for (var i = 0; i < STEP_CAP; i++) {
+      var v = view();
+      var best = null;
+      Dopa.engine.actions(ui.app.state).forEach(function (a) {
+        if (a.type !== 'offer' || a.fee !== 'low') return;
+        var row = findBy(v.offer.rows, 'singerId', a.singerId);
+        if (!best || row.refusal.low.p > best.p) best = { a: a, p: row.refusal.low.p };
+      });
+      if (!best) return;
+      ui.act(best.a);
+    }
+  }
+
+  function troubleAt(seed, wantSub) {
+    var at = function (v, s) {
+      return s.phase === 'trouble' && v.year === 1 && (wantSub ? v.trouble.candidates.length > 0 : v.trouble.candidates.length === 0);
+    };
+    var past = function (v) { return v.year > 1; };
+    for (var s = seed; s < seed + PRESET_TRIES; s++) {
+      ui.newGame(s);
+      if (!wantSub) {
+        if (!ui.drive(ui.at('offer', 1))) continue;
+        offerLowToRefusers();
+      }
+      if (ui.drive(function (v, st) { return at(v, st) || past(v); }) && at(view(), ui.app.state)) {
+        ui.app.events = [];
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function must(ok, what, seed) {
+    if (!ok) throw new Error(what + 'のシードがありません（seed ' + seed + ' から ' + PRESET_TRIES + '個）');
+  }
+
+  ui.defineScreen('news', {
+    render: renderNews,
+    // （なし）＝好調（予算が増える）：1年目に好調のニュースが開く最初のシード
+    open: function (seed) {
+      must(seedInYear1(seed, newsAt('boom')), '好調のニュース', seed);
+    },
+    presets: {
+      // 不祥事（代わり探しの前）で、先へ進むと残りが0を割る（toCut）。1年目の最初のシード
+      scandal: function (seed) {
+        return seedInYear1(seed, newsAt('scandal', function (v) { return v.news.toCut && v.news.canSearch; }));
+      },
+      // 不祥事で代わりが見つかった（探したあと）
+      found: findFound,
+    },
+  });
+
+  ui.defineScreen('cut', {
+    render: renderCut,
+    // （なし）＝削り方がいちばん多い（司会・歌手・演出・中継・使い回し）
+    open: function (seed) {
+      must(cutAt(seed), 'ケチ進行', seed);
+    },
+    presets: {
+      // 0以上に戻った（決めて先へが押せる）：上の状態から、actions() の先頭（失うものがいちばん小さい削り方）を出し続ける
+      done: function (seed) {
+        if (!cutAt(seed)) return false;
+        for (var i = 0; i < STEP_CAP && !view().cut.canProceed; i++) {
+          var a = Dopa.engine.actions(ui.app.state)[0];
+          if (!a || a.type !== 'cut') return false;
+          ui.act(a);
+        }
+        ui.app.events = [];
+        return view().cut.canProceed;
+      },
+    },
+  });
+
+  ui.defineScreen('trouble', {
+    render: renderTrouble,
+    // （なし）＝降板の知らせと代役の候補：1年目に降板が起き、代役の候補がいる最初のシード
+    open: function (seed) {
+      must(troubleAt(seed, true), '降板', seed);
+    },
+    presets: {
+      // 代役の候補がいない（詰めるだけ）
+      nosub: function (seed) {
+        return troubleAt(seed, false);
+      },
+    },
+  });
+})();

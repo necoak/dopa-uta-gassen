@@ -1,0 +1,264 @@
+/* 画面 news・cut・trouble（スポンサーのニュース・ケチ進行・降板の知らせ。T-208）。
+   見出しは screens.css の .ev-*、選ぶカードは screens.css の .pick*。この画面だけの見た目をここに置く */
+
+/* 数の行（左にラベル、右に額） */
+.ic-row {
+  margin: 0;
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  font-size: var(--fs-label);
+}
+.ic-row-num {
+  font-size: var(--fs-head);
+  line-height: 1.25;
+  font-variant-numeric: tabular-nums;
+}
+.ic-row-num.neg,
+.ct-after.neg,
+.tb-after.neg {
+  color: var(--lose);
+}
+.ic-warn {
+  margin: 4px 0 0;
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: #f7e6e6;
+  color: var(--lose);
+  font-size: var(--fs-label);
+  font-weight: 700;
+}
+
+/* ---- スポンサーのニュース ---- */
+.nw-card {
+  flex: none;
+  padding: 12px 14px;
+  border: 2px solid var(--line);
+  border-radius: 14px;
+}
+.nw-card.kind-boom {
+  border-color: var(--win);
+}
+.nw-card.kind-scandal {
+  border-color: var(--lose);
+}
+.nw-card p,
+.nw-card h3 {
+  margin: 0;
+}
+.nw-top {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+}
+.chip.nw-kind.kind-boom {
+  background: #dff1e7;
+  color: var(--win);
+  font-weight: 700;
+}
+.chip.nw-kind.kind-scandal {
+  background: #f7e6e6;
+  color: var(--lose);
+  font-weight: 700;
+}
+.nw-sponsor {
+  font-size: var(--fs-label);
+  color: var(--ink-weak);
+  overflow-wrap: anywhere;
+}
+.nw-card .nw-headline {
+  margin: 6px 0 8px;
+  font-size: var(--fs-head);
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.nw-delta .delta {
+  font-size: var(--fs-head);
+}
+.nw-search {
+  flex: none;
+}
+.screen button.nw-search-btn {
+  width: 100%;
+  border: 2px solid var(--gold);
+  background: #f6e7c4;
+  color: #6b4a07;
+  font-weight: 700;
+}
+.nw-result {
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: var(--bg);
+}
+.nw-result.found {
+  background: #dff1e7;
+}
+.nw-result p {
+  margin: 0;
+}
+.nw-result-head {
+  font-size: var(--fs-label);
+  font-weight: 700;
+}
+.nw-rep {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+}
+.nw-rep-name {
+  font-size: var(--fs-body);
+  overflow-wrap: anywhere;
+}
+.nw-result.reveal {
+  animation: nw-pop 0.5s ease-out;
+}
+@keyframes nw-pop {
+  0% { transform: scale(0.9); opacity: 0; }
+  70% { transform: scale(1.03); opacity: 1; }
+  100% { transform: scale(1); }
+}
+.nw-nosearch {
+  flex: none;
+}
+.nw-after {
+  flex: none;
+}
+
+/* ---- ケチ進行 ---- */
+.ct-need {
+  flex: none;
+  padding: 8px 12px;
+  border: 2px solid var(--lose);
+  border-radius: 14px;
+  background: #fbf2f2;
+}
+.ct-need.ok {
+  border-color: var(--win);
+  background: #eef7f2;
+}
+.ct-need-nums {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+.ct-need-text {
+  margin: 4px 0 0;
+  font-size: var(--fs-label);
+  font-weight: 700;
+  color: var(--lose);
+}
+.ct-need.ok .ct-need-text {
+  color: var(--win);
+}
+.ct-sub {
+  margin: 4px 0 4px;
+  font-size: var(--fs-label);
+  color: var(--ink-weak);
+}
+.ct-done-list {
+  margin: 0 0 4px;
+  padding: 0 0 0 1.2em;
+  font-size: var(--fs-label);
+}
+.ct-done-item {
+  overflow-wrap: anywhere;
+}
+.ct-label {
+  font-size: var(--fs-label);
+}
+.ct-gain {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+}
+.ct-gain-num {
+  font-size: var(--fs-body);
+}
+.ct-after {
+  font-size: var(--fs-min);
+  color: var(--ink-weak);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- 降板の知らせ ---- */
+.tb-card {
+  flex: none;
+  padding: 12px 14px;
+  border: 2px solid var(--lose);
+  border-radius: 14px;
+}
+.tb-card p {
+  margin: 0;
+}
+.tb-top {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+}
+.chip.tb-kind {
+  background: #f7e6e6;
+  color: var(--lose);
+  font-weight: 700;
+}
+.chip.tb-team.team-shu {
+  background: #f8e1dc;
+  color: #8a2b1b;
+}
+.chip.tb-team.team-gin {
+  background: #e3e8ef;
+  color: #34465c;
+}
+.tb-card .tb-who {
+  margin-top: 6px;
+  line-height: 1.35;
+}
+.tb-name {
+  font-size: var(--fs-head);
+  overflow-wrap: anywhere;
+}
+.tb-what {
+  font-size: var(--fs-body);
+}
+.tb-sub {
+  flex: none;
+  margin: 2px 0 0;
+  font-size: var(--fs-label);
+  color: var(--ink-weak);
+}
+.tb-cand-sub {
+  font-size: var(--fs-min);
+  color: var(--ink-weak);
+}
+.tb-cand-money {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+}
+.tb-fee {
+  font-size: var(--fs-label);
+  color: #6b4a07;
+  font-variant-numeric: tabular-nums;
+}
+.tb-after {
+  font-size: var(--fs-min);
+  color: var(--ink-weak);
+  font-variant-numeric: tabular-nums;
+}
+.tb-nosub {
+  flex: none;
+}
+.tb-shrink-info {
+  flex: none;
+  margin-top: auto;
+}
+.tb-count {
+  font-size: var(--fs-body);
+}

@@ -56,6 +56,12 @@
     sel.scroll = 0;
   }
 
+  // 新しいゲームでは選びを捨てる（同じシードで始め直しても、前のゲームの詳細・送り位置・入れ替えの選びかけを残さない。宿題 H-036 の (1)）
+  ui.onNewGame(function () {
+    resetSel();
+    resetSwap();
+  });
+
   function openSheet(v, id, fee) {
     sel.key = offerKey(v);
     sel.id = id;
