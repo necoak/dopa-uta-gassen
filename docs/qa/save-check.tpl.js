@@ -155,6 +155,10 @@
   const stateOf = (f) => f.contentWindow.Dopa.ui.app.state;
 
   // 1つの画面で本物のボタンを1つ押す（play と autopilot が共通で使う）。押せたら true。year と show は呼び出し側が決める
+  // 回198（T-404）：iframe は still でないので、train（育成スピン）と offer（おまかせ・打診）もリールが回る。回っているあいだは主ボタンが「止める」
+  //   （offer は data-mode="spin" で [data-auto] がない）で、下の最後の else-if（主ボタンが押せれば押す）が「止める」を押す。play の同期の道ではリールが回り始めた直後に
+  //   止め、autopilot は本物のタイマー（5ms）で止まるのを待たずに止める。どちらも state は止めずに待った道と同じ（FX1）なので、保存の確かめ（m2〜m5）は前のまま合格する。
+  //   「止める」を押す数はここでは数えない（タップの数は min-play・resume-play が見る）。
   function clickStep(f, sc) {
     const primary = () => qs(f, '[data-primary]');
     if (sc === 'plan') {

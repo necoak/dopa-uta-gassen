@@ -98,6 +98,7 @@
         else if (sc === 'cut') { if (visit.taps !== visit.cutClicks + 1) fail('seed ' + seed + ' cut ' + visit.taps + ' != ' + (visit.cutClicks + 1)); }
         else if (visit.retire) { /* 勇退の年 */ }
         else if (EXPECT[sc] !== undefined && visit.taps !== EXPECT[sc] + (sc === 'budget' ? 0 : visit.stops)) fail('seed ' + seed + ' ' + sc + ' の1回の画面で ' + visit.taps + ' タップ（最少 ' + (EXPECT[sc] + (sc === 'budget' ? 0 : visit.stops)) + '）');
+        if (visit.stops > 1) fail('seed ' + seed + ' ' + sc + ' の1回の画面で「止める」を ' + visit.stops + ' 回押した（回198。1回の画面でリールは1回だけ回る）');
         visit = null;
       };
       // 年の始め（いまの state が 4月1日の year）に着いた直後に呼ぶ（クリックの直後、await の前に同期で見る＝タイマーが先に進めない）
