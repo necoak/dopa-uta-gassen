@@ -152,6 +152,37 @@
   font-size: var(--fs-label);
 }
 
+/* 続き（T-304）：続きがあるときだけ出る欄と、「はじめから」の2回押し */
+.resume {
+  margin: 0;
+  padding: 12px 16px;
+  border: 1px solid var(--accent);
+  border-radius: 12px;
+}
+.resume h2 {
+  margin: 0 0 4px;
+  font-size: var(--fs-label);
+  color: var(--ink-weak);
+  font-weight: 700;
+}
+.resume-row {
+  margin: 2px 0;
+}
+.resume-year {
+  font-size: var(--fs-head);
+  white-space: nowrap;
+}
+.title .actions .tt-restart {
+  background: var(--canvas);
+  border-color: var(--lose);
+  color: var(--lose);
+  font-weight: 700;
+}
+.title .actions .tt-restart.armed {
+  background: var(--lose);
+  color: #ffffff;
+}
+
 /* イベントの画面に共通の見出し（ui.eventHead。T-205）：何年目と日付、画面の名前、予算の残り、ひとことの説明 */
 .ev-head {
   flex: none;

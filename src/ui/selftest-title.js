@@ -37,6 +37,36 @@
     return ok ? { ok: true, detail: years.textContent + ' / ' + rating.textContent } : '在任年数か最高視聴率が best と違う';
   }, { screen: 'title' });
 
+  // 続き（T-304。UC1。docs/backlog.md「T-304 の完了条件」6）
+  ui.registerSelfTest('タイトル：続きがあるときだけ「続きから」と2回押しの「はじめから」', function (ctx) {
+    var run = ui.titleRun;
+    var resume = ctx.root.querySelector('[data-resume]');
+    var restart = ctx.root.querySelector('button[data-confirm]');
+    var buttons = ctx.root.querySelectorAll('button');
+    var startOnly = buttons.length === 1 && buttons[0].hasAttribute('data-primary') && buttons[0].textContent === 'はじめる';
+    if (!run) {
+      if (resume || restart || ctx.root.querySelector('.resume')) return '続きがないのに「続きから」か「はじめから」か続きの欄がある';
+      return startOnly || '続きがないのに主ボタンが「はじめる」1つでない';
+    }
+    if (!resume || !restart) return '続きがあるのに「続きから」か「はじめから」がない';
+    if (!resume.hasAttribute('data-primary') || resume.textContent !== '続きから') return '「続きから」が主ボタンでない';
+    var low = ui.bottomButtons(ctx.root);
+    if (low.length !== 1 || low[0] !== resume) return 'いちばん下の行が「続きから」だけでない（' + low.length + '個）';
+    if (low.indexOf(restart) >= 0) return '「はじめから」がいちばん下にある';
+    if (restart.textContent !== 'はじめから' && restart.textContent !== 'もう一度押すと続きが消えます') return '「はじめから」の文字が違う: ' + restart.textContent;
+    if (restart.getBoundingClientRect().bottom > resume.getBoundingClientRect().top + 1) return '「はじめから」が「続きから」の上にない';
+    return { ok: true, detail: restart.textContent + ' / ' + resume.textContent };
+  }, { screen: 'title' });
+
+  ui.registerSelfTest('タイトル：続きの欄の年が続きの state の year と同じ', function (ctx) {
+    var run = ui.titleRun;
+    var year = ctx.root.querySelector('.resume-year');
+    if (!run) return !year || '続きがないのに年が出ている';
+    if (!year) return '続きがあるのに年が出ていない';
+    var want = Dopa.engine.view(run).year + '年目の4月から';
+    return year.textContent === want ? { ok: true, detail: year.textContent } : '年が違う: ' + year.textContent + '（' + want + '）';
+  }, { screen: 'title' });
+
   ui.registerSelfTest('タイトル：版が config.version と同じ', function (ctx) {
     var ver = ctx.root.querySelector('.ver');
     return (!!ver && ver.textContent === 'ver ' + Dopa.config.version) || '版の文字が違う';

@@ -11,6 +11,9 @@
 //   どちらも order.json に足す。画面の順（listScreens）は order.json に載せた順
 // - 見本は ui.findSeed（決まった範囲のシードを順に試す）と ui.drive（決まった操作で進める）で作る（docs/api.md 9節、UC5）
 // - 操作は ui.act(action) で出し、そのあと ui.route() を呼ぶと、phase に合う画面へ切りかわる
+// - 保存（T-304。docs/api.md 8.1節）：ui.act が yearStarted で続き（run）を、gameOver で最高記録を書く（ui.store）。
+//   遊んでいるプレイ（ui.startGame・ui.resumeGame で始めたもの。保存してよい起動だけ）で、エンジンの呼び出しが例外を投げたら、
+//   続きを消してタイトルに戻す（ui.abandon。D-052 (1)。壊れた続きで「続きから」が毎回止まらないように）
 (function () {
   'use strict';
   var Dopa = (globalThis.Dopa = globalThis.Dopa || {});
@@ -25,7 +28,10 @@
 
   var defs = {}; // 画面の定義（ui.defineScreen）
   var order = []; // 画面の名前（登録の順）
-  var app = { state: null, events: [], screen: null, seed: null };
+  // live：遊んでいるプレイ（ui.startGame・ui.resumeGame）なら true。見本と ?screen= で作った state は false。
+  // abandoned：壊れたプレイを捨ててタイトルに戻したときの例外の文（ui.abandon。確かめる人が読む。なければ null）
+  var app = { state: null, events: [], screen: null, seed: null, live: false, abandoned: null };
+  var rendering = 0; // 画面を描いている途中（show の中）なら 1 以上。そのあいだの例外は show が受ける
 
   // ---- 画面の登録（tools/shot.mjs と e2e が読む。docs/api.md 9節） ----
   ui.defineScreen = function (name, def) {
@@ -115,7 +121,7 @@
 
   // actions() の中から、型と中身が合う操作を探す（画面は actions() が出したオブジェクトだけを出す。UC2）
   ui.findAction = function (type, key, value) {
-    var list = Dopa.engine.actions(app.state);
+    var list = engineCall(function () { return Dopa.engine.actions(app.state); }) || [];
     for (var i = 0; i < list.length; i++) {
       if (list[i].type === type && (key === undefined || list[i][key] === value)) return list[i];
     }
@@ -126,7 +132,7 @@
   // ui.findAction はキー1つまでなので、キーが2つの操作（offer { singerId, fee }・swapTeam { a, b }・swap { a, b }）に使う。
   // 返すのは actions() が出したオブジェクトそのもの（UC2）。T-207 で足した（offer・announce が使う）
   ui.findActionWith = function (type, fields) {
-    var list = Dopa.engine.actions(app.state);
+    var list = engineCall(function () { return Dopa.engine.actions(app.state); }) || [];
     var keys = Object.keys(fields || {});
     for (var i = 0; i < list.length; i++) {
       if (list[i].type !== type) continue;
@@ -224,6 +230,7 @@
   ui.newYearNotice = {
     // before：nextYear を出す前の Dopa.engine.view。events：nextYear の apply のイベント。知らせ（なければ null）を返す
     take: function (before, events) {
+      if (!app.state) return null; // 壊れたプレイを捨てたあと（ui.abandon）
       var after = Dopa.engine.view(app.state);
       function nameIn(v, id) {
         for (var i = 0; i < v.singers.length; i++) if (v.singers[i].id === id) return v.singers[i].name;
@@ -255,21 +262,81 @@
     if (ui.params && ui.params.name === 'long') opts.longNames = true;
     app.state = Dopa.engine.create(opts);
     app.events = [];
+    app.live = false;
     notice.value = null;
     newGameHooks.forEach(function (fn) { fn(); });
     return app.state;
   };
 
+  // ---- 遊ぶプレイの始まりと、壊れたプレイの守り（T-304） ----
+
+  // 守りが効くのは、遊んでいるプレイで、保存してよい起動のときだけ（?seed= などの確かめる起動では、今までどおり例外をそのまま出して見つける）
+  function guarded() {
+    return app.live && ui.store.enabled();
+  }
+
+  // 壊れたプレイを捨てる（D-052 (1)）：続き（run）を消し（最高記録は残す）、state を捨ててタイトルを出す
+  ui.abandon = function (err) {
+    app.abandoned = String(err && err.message ? err.message : err);
+    try {
+      if (globalThis.console && console.warn) console.warn('ドパ歌：続けられないプレイをやめ、タイトルに戻しました（' + app.abandoned + '）');
+    } catch (e) { /* 何もしない */ }
+    ui.store.clearRun();
+    app.state = null;
+    app.events = [];
+    app.live = false;
+    notice.value = null;
+    show('title');
+  };
+
+  // エンジンの呼び出し fn を守って呼ぶ。例外なら、守りが効くときは捨ててタイトルに戻し null を返す（描いている途中なら show に任せる）
+  function engineCall(fn) {
+    try {
+      return fn();
+    } catch (e) {
+      if (!guarded() || rendering > 0) throw e;
+      ui.abandon(e);
+      return null;
+    }
+  }
+
+  // タイトルの「はじめる」・「はじめから」：新しいゲームを作り、続きを書く（docs/api.md 8.1節の書く時点 1）
+  ui.startGame = function (seed) {
+    ui.newGame(seed);
+    app.live = true;
+    ui.store.saveRun(Dopa.save.toRun(app.state));
+    return app.state;
+  };
+
+  // タイトルの「続きから」：resume した state（ui.store.loadRun の戻り）で遊び始める。保存は書き直さない（年の始めの run と同じ中身）。
+  // 画面の中だけの選択と年をまたいだ知らせは、新しいゲームと同じく捨てる
+  ui.resumeGame = function (state) {
+    app.state = state;
+    app.events = [];
+    app.seed = state && state.seed;
+    notice.value = null;
+    newGameHooks.forEach(function (fn) { fn(); });
+    app.live = true;
+    return app.state;
+  };
+
+  // 操作を出す。遊んでいるプレイでエンジンが例外を投げた（断られたも同じ）ときは、捨ててタイトルに戻し null を返す（D-052 (1)）
   ui.act = function (action) {
     if (!action) throw new Error('出す操作がありません（phase ' + (app.state && app.state.phase) + '）');
-    var r = Dopa.engine.apply(app.state, action);
-    r.events.forEach(function (e) {
-      if (e.type === 'rejected') throw new Error('操作が断られました: ' + action.type + '（' + e.reason + '）');
+    var r = engineCall(function () {
+      var out = Dopa.engine.apply(app.state, action);
+      out.events.forEach(function (e) {
+        if (e.type === 'rejected') throw new Error('操作が断られました: ' + action.type + '（' + e.reason + '）');
+      });
+      return out;
     });
+    if (!r) return null;
     app.state = r.state;
     app.events = r.events;
+    // 保存（docs/api.md 8.1節の書く時点 2・3。保存してよい起動だけ。ui.store が見る）
     r.events.forEach(function (e) {
-      if (e.type === 'finished') ui.store.saveBest(Dopa.save.toBest(app.state));
+      if (e.type === 'yearStarted') ui.store.saveRun(Dopa.save.toRun(app.state));
+      if (e.type === 'gameOver') ui.store.saveEnd(Dopa.save.toBest(app.state));
     });
     return r;
   };
@@ -304,12 +371,19 @@
 
   // phase に合う画面へ切りかえる（T-210 から：操作を出さない。全部の phase に画面がある）。
   // ending で finish したあと（actions() が空）は、state を捨てて title に戻る。画面のない phase は例外
+  // state がない（壊れたプレイを ui.abandon で捨てたあと）なら、タイトルのまま（出ていなければ出す）
   ui.route = function () {
     var s = app.state;
-    if (s.phase === 'ending' && Dopa.engine.actions(s).length === 0) {
-      // プレイが終わった（finish のあと）。保存は ui.act が finished のイベントで済ませている
+    if (!s) {
+      if (app.screen !== 'title') show('title');
+      return;
+    }
+    if (s.phase === 'ending' && (engineCall(function () { return Dopa.engine.actions(s); }) || []).length === 0) {
+      if (!app.state) return; // 捨てた（ui.abandon）
+      // プレイが終わった（finish のあと）。最高記録は ui.act が gameOver のイベントで書いている（T-304）
       app.state = null;
       app.events = [];
+      app.live = false;
       return show('title');
     }
     if (defs[s.phase]) return show(s.phase);
@@ -324,7 +398,17 @@
     root.textContent = '';
     root.setAttribute('data-screen', screen);
     root.removeAttribute('data-screen-unknown');
-    defs[screen].render(root, { state: app.state, events: app.events });
+    rendering++;
+    try {
+      defs[screen].render(root, { state: app.state, events: app.events });
+    } catch (e) {
+      rendering--;
+      // 遊んでいるプレイで、描く途中にエンジンの呼び出し（view など）が例外を投げたら、捨ててタイトルに戻す（D-052 (1)）
+      if (!guarded() || screen === 'title') throw e;
+      ui.abandon(e);
+      return;
+    }
+    rendering--;
   }
 
   // ---- 起動 ----
