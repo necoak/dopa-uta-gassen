@@ -192,6 +192,14 @@
   "preset": "done"
  },
  {
+  "screen": "show",
+  "preset": "grade"
+ },
+ {
+  "screen": "show",
+  "preset": "legend"
+ },
+ {
   "screen": "result",
   "preset": null
  },
