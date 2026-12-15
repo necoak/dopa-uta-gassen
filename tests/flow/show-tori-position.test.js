@@ -1,36 +1,54 @@
 'use strict';
-// 画面 show が「最後の2組がトリと大トリ」を並びの位置（n−2・n−1）で決め打ちしている前提を見張るテスト（持ち主：qa。T-209 の回143）。
-// view.show には toriIndex・ootoriIndex がない（view.order にはある）ので、src/ui/screen-show.js の toriOf が位置で見ている。
-// エンジンが「最後の2組」でなくなったら、この前提が崩れて本番の画面の印がずれる。そのときはここが落ちる（宿題：エンジンが view.show に足す）。
-// 正は docs/api.md 2節（Dopa.show.toriIndex・ootoriIndex：いつも最後の2組）と7節（order の toriIndex・ootoriIndex）。
+// トリ・大トリが「いつも最後の2組」であることの見張り（持ち主：qa。T-209 の回143 に書き、T-301 の回156 に作り直した）。
+// T-301 で view.show に toriIndex・ootoriIndex が入った（画面 show は T-302 からこれで印を決める。それまでは screen-show.js の toriOf が
+// 並びの位置で決めている）。だからこのテストは、エンジンの view.show の値を、企画書と api.md 2節・7節の決まり
+// （トリ＝最後から2組目 n−2、大トリ＝最後の組 n−1。1組なら大トリだけ。n は show.slots の数）から出した期待と比べる。
+// 期待はエンジンの関数（Dopa.show.toriIndex）から取らない（取ると、エンジンが決まりを変えても一緒に動いて落ちない）。
+// 通しプレイの各年で見る：曲順の発表（view.order）、本番の始めから終わりまで1組ごと（view.show）、
+// 本番の slots が曲順の発表のときの最後の2組と同じ歌手かどうか（降板で組が減った年は違ってよい）。
+// 正は docs/api.md 2節（Dopa.show.toriIndex・ootoriIndex：いつも最後の2組）と7節（order と show の toriIndex・ootoriIndex）。
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const D = require('./uta-driver.js');
 
-test('トリ・大トリは、曲順（入れ替えたあとも）と本番のどちらでも、いつも最後の2組', () => {
+// 決まりそのもの（n 組のとき）
+const toriOf = (n) => (n >= 2 ? n - 2 : null);
+const ootoriOf = (n) => (n >= 1 ? n - 1 : null);
+
+test('トリ・大トリは、曲順（入れ替えたあとも）と本番のどちらでも、いつも最後の2組（view の toriIndex・ootoriIndex）', () => {
   const { E } = D.load();
   let orders = 0;
   let shows = 0;
+  let showSteps = 0;
   let swaps = 0;
+  let shrunk = 0;
   for (let seed = 1; seed <= 60; seed++) {
     const rnd = D.mulberry32(seed * 104729);
     let state = E.create({ seed });
+    let orderLast = null; // 曲順の発表で最後に見た並び（歌手の id）
     for (let n = 0; n < D.STEP_CAP; n++) {
       const acts = E.actions(state);
       if (!acts.length) break;
       const v = E.view(state);
       if (state.phase === 'order') {
         const len = v.order.slots.length;
-        assert.equal(v.order.ootoriIndex, len >= 1 ? len - 1 : null, `seed ${seed}: 大トリが最後の組でない`);
-        assert.equal(v.order.toriIndex, len >= 2 ? len - 2 : null, `seed ${seed}: トリが最後から2組目でない`);
+        assert.equal(v.order.ootoriIndex, ootoriOf(len), `seed ${seed}: 曲順で大トリが最後の組でない`);
+        assert.equal(v.order.toriIndex, toriOf(len), `seed ${seed}: 曲順でトリが最後から2組目でない`);
+        orderLast = v.order.slots.map((x) => x.singerId);
         orders++;
       }
-      if (state.phase === 'show' && v.show.index === 0) {
-        // 画面 show は、slots の数 n から n−2・n−1 を見る（曲順の発表のあと大晦日までに降板があると、本番は曲順より1組少ないことがある）
+      if (state.phase === 'show') {
+        // 本番は、曲順の発表のあと大晦日までに降板があると、曲順より組が減ることがある。slots の数 n から n−2・n−1
         const len = v.show.slots.length;
         assert.equal(len, v.show.total, `seed ${seed}: slots の数と total が違う`);
-        shows++;
+        assert.equal(v.show.ootoriIndex, ootoriOf(len), `seed ${seed} index ${v.show.index}: 本番の大トリが最後の組でない（view.show.ootoriIndex）`);
+        assert.equal(v.show.toriIndex, toriOf(len), `seed ${seed} index ${v.show.index}: 本番のトリが最後から2組目でない（view.show.toriIndex）`);
+        if (v.show.index === 0) {
+          shows++;
+          if (orderLast && len < orderLast.length) shrunk++;
+        }
+        showSteps++;
       }
       const a = D.pickAction(acts, rnd);
       if (a.type === 'swap') swaps++;
@@ -39,5 +57,8 @@ test('トリ・大トリは、曲順（入れ替えたあとも）と本番の�
   }
   assert.ok(orders >= 60, `曲順の発表に ${orders} 回しか出会わなかった`);
   assert.ok(shows >= 60, `本番に ${shows} 回しか出会わなかった`);
+  assert.ok(showSteps >= shows * 12, `本番を1組ずつ ${showSteps} 回しか見なかった（年の数 ${shows}）`);
   assert.ok(swaps >= 10, `入れ替えを ${swaps} 回しか出さなかった`);
+  // 降板で組が減った年（曲順より本番の組が少ない）に出会うこと。出会わないと「減ったあとも最後の2組」を見ていない
+  assert.ok(shrunk >= 1, `組が減った年に ${shrunk} 回しか出会わなかった（seed 1〜60）`);
 });
