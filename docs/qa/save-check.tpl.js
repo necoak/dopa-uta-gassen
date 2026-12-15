@@ -26,6 +26,8 @@
 //       （終わり方が2つ：続投できず ending ／勇退）
 //   m5  続きがあるとき「はじめから」の1回押しは文字が変わるだけで保存も変わらない。2回目で新しい1年目（run が替わる、最高記録は残る）。
 //       armed は「続きから」を押す・新しいゲームを始めると消える
+//   m11 （回214。T-408）最高記録の更新の知らせ：前の最高記録が 短く低い・長く高い・なし・年だけ長い・視聴率だけ高い・同じ・保存が使えない5通り・続きから・続けて2回 のとき、ending の「最高記録を更新」の印（どちらが更新か）・「更新」の札・
+//       「これまで」の行・保存の最高記録（大きいほうに合わさる）・音（ending の音のあと jackpot が1回だけ）が newBest の決まりどおり。勇退で終わる道（勇退の1回押しで音が増えない）も
 //   m10 （回194。T-403）音と振動の設定 prefs（キー dopautagassen.v1.prefs）：初めの値はオン・書かない／切りかえで {sound, vibe} が書かれ KEY は触らない／開き直してもオフのまま／
 //       読めない prefs は項目ごとに初めの値／続きありで試聴・遊び方を行き来しても KEY は1バイトも変わらず「はじめから」の1回目は取り消される／ending まで遊んでも prefs は残る／
 //       確認用の起動（?screen=・?seed=・見本）では読まず書かない。タイトルのボタンは `.actions button`（主ボタンの行）で数える（T-403 から上に切りかえと試聴・遊び方のボタンがある）
@@ -735,6 +737,209 @@
       else if (kEnd.run !== null || !kEnd.best) fail('m10 ending のあとの保存が best あり・run null でない');
       else note('m10 はじめる → ending まで遊ぶ（音・振動オフのまま）：prefs は変わらず、KEY は {format, best, run} のまま（ending で best あり・run null）');
       g.remove();
+    }
+
+    // ===== m11（回214。T-408）：最高記録の更新の知らせ（結果・終わりの演出）。完了条件 2・5 の m3 =====
+    // 前の最高記録が 短く低い／長く高い／なし／年だけ長い／視聴率だけ高い／同じ のとき、ending の「最高記録を更新」の印（どちらが更新か）と、
+    // 「更新」の札、「これまで」の行、保存の最高記録（合わさる）、音（ending の音のあと jackpot が1回だけ）。勇退で終わる道、保存が読み書きできない起動、続きから、
+    // 続けて2回遊ぶ（2回目の前の記録は1回目の保存）も。印は Dopa.save.newBest ではなく、この式が別に（strict に > で）決める。
+    {
+      const bad11 = []; const ok11 = [];
+      function cueTap(f) {
+        const w = f.contentWindow; w.__cues = []; w.__buzz = [];
+        if (w.__tapped) return; w.__tapped = true;
+        const sc = w.Dopa.ui.sound.cue; const bz = w.Dopa.ui.vibe.buzz;
+        w.Dopa.ui.sound.cue = function (n) { w.__cues.push({ n, s: w.Dopa.ui.app.screen }); return sc.apply(this, arguments); };
+        w.Dopa.ui.vibe.buzz = function (n) { w.__buzz.push({ n, s: w.Dopa.ui.app.screen }); return bz.apply(this, arguments); };
+      }
+      function want11(prev, t) {
+        return { years: prev ? t.years > prev.years : true, rating: prev ? t.bestRating > prev.bestRating : true };
+      }
+      // 1つの遊び：ending に着くまで。retire が true なら勇退できる年で勇退する（2回押しの確かめつき）。着いたあとの画面と保存を調べて返す
+      async function endRun11(label, f, opts) {
+        const w = f.contentWindow; const ui = w.Dopa.ui; const We = w.Dopa.engine;
+        cueTap(f);
+        const pre = saved(); const prevBest = pre && pre.best ? JSON.parse(JSON.stringify(pre.best)) : null;
+        const hadRec0 = ui.app.record;
+        let retire = null;
+        const at = play(f, opts.retire ? (sc) => sc === 'result' && !!qs(f, '.rs-retire') : (sc) => sc === 'ending');
+        if (opts.retire) {
+          if (at === 'ending') return { noretire: true };
+          if (at !== 'result') { bad11.push(label + ' 勇退を探して ' + at); return null; }
+          // 勇退の2回押し：1回目は進まず音も増えない、2回目で ending
+          const c0 = w.__cues.length; const b0 = w.__buzz.length; const st0 = j(ui.app.state);
+          qs(f, '.rs-retire').click();
+          if (scr(f) !== 'result' || j(ui.app.state) !== st0) bad11.push(label + ' 勇退の1回押しで進んだ');
+          if (w.__cues.length !== c0 || w.__buzz.length !== b0) bad11.push(label + ' 勇退の1回押しで音・振動が増えた ' + w.__cues.slice(c0).map((x) => x.n).join(','));
+          qs(f, '.rs-retire').click();
+          if (scr(f) !== 'ending') bad11.push(label + ' 勇退の2回押しで ending に着かない（' + scr(f) + '）');
+          retire = true;
+        } else if (at !== 'ending') { bad11.push(label + ' ending に着かない ' + at); return null; }
+        await sleep(80); // jackpot のタイマー（iframe では 5ms に縮めてある）
+        const st = ui.app.state; const t = w.Dopa.save.toBest(st); const vend = We.view(st).ending;
+        const rec = ui.app.record;
+        return { ui, st, t, vend, rec, prevBest, hadRec0, retire, cues: w.__cues.filter((x) => x.s === 'ending').map((x) => x.n), buzz: w.__buzz.filter((x) => x.s === 'ending').map((x) => x.n), resultCues: w.__cues.filter((x) => x.s === 'result').map((x) => x.n), post: saved() };
+      }
+      function check11(label, f, r, opts) {
+        const w = f.contentWindow; const ui = r.ui;
+        const exp = want11(r.prevBest, r.t);
+        const rootEnd = dd(f).getElementById('app');
+        const mark = rootEnd.querySelector('.ed-record');
+        const chips = Array.from(rootEnd.querySelectorAll('.ed-record-chip')).map((c) => c.getAttribute('data-record') + ':' + c.textContent);
+        const wantChips = []; if (exp.years) wantChips.push('years:在任年数'); if (exp.rating) wantChips.push('rating:最高視聴率');
+        const anyNew = exp.years || exp.rating;
+        const b = [];
+        if (opts.retire && r.vend.reason !== 'retired') b.push('勇退で終わっていない ' + r.vend.reason);
+        if (!opts.retire && r.vend.reason !== 'fired') b.push('更迭で終わっていない ' + r.vend.reason);
+        if (!r.rec || r.rec.state !== r.st) b.push('ui.app.record がこの state のものでない');
+        else {
+          if (r.rec.years !== exp.years || r.rec.rating !== exp.rating) b.push('ui.app.record が期待と違う ' + r.rec.years + '/' + r.rec.rating + '（期待 ' + exp.years + '/' + exp.rating + '）');
+          // 前の最高記録は、保存を書く前のもの
+          if (j(r.rec.prev) !== j(r.prevBest)) b.push('ui.app.record.prev が書く前の最高記録でない ' + j(r.rec.prev) + '（' + j(r.prevBest) + '）');
+        }
+        if (anyNew && !mark) b.push('更新（' + wantChips.join('・') + '）なのに印がない');
+        if (!anyNew && mark) b.push('更新がないのに印がある');
+        if (mark) {
+          if (j(chips) !== j(wantChips)) b.push('印の項目 ' + chips.join('・') + '（' + wantChips.join('・') + '）');
+          const lab = rootEnd.querySelector('.ed-record-label');
+          if (!lab || lab.textContent !== '最高記録を更新') b.push('印の字 ' + (lab && lab.textContent));
+          const prevLine = rootEnd.querySelector('.ed-record-prev');
+          if (r.prevBest) {
+            const wantLine = 'これまで　在任 ' + r.prevBest.years + '年・最高視聴率 ' + w.Dopa.ui.fmt.rating(r.prevBest.bestRating);
+            if (!prevLine || prevLine.textContent !== wantLine) b.push('「これまで」の行 ' + (prevLine && prevLine.textContent) + '（' + wantLine + '）');
+          } else if (prevLine) b.push('前の記録がないのに「これまで」の行がある');
+        }
+        const yNew = !!rootEnd.querySelector('.ed-years.is-new .ed-new'); const rNew = !!rootEnd.querySelector('[data-stat="best"].is-new .ed-new');
+        if (yNew !== exp.years || rNew !== exp.rating) b.push('「更新」の札 在任 ' + yNew + '・最高視聴率 ' + rNew + '（期待 ' + exp.years + '・' + exp.rating + '）');
+        // 画面の数字が view と同じ
+        const yt = rootEnd.querySelector('.ed-years-text'); const bv = rootEnd.querySelector('[data-stat="best"] .ed-stat-value');
+        if (!yt || yt.textContent !== '在任 ' + r.vend.years + '年') b.push('在任の字 ' + (yt && yt.textContent));
+        if (!bv || bv.textContent !== w.Dopa.ui.fmt.rating(r.vend.bestRating)) b.push('最高視聴率の字 ' + (bv && bv.textContent));
+        // 保存の最高記録は、前と今回の大きいほう。run は null
+        const p = r.post; const pe = { years: Math.max(r.prevBest ? r.prevBest.years : 0, r.t.years), bestRating: Math.max(r.prevBest ? r.prevBest.bestRating : 0, r.t.bestRating) };
+        if (!p || p.run !== null || !p.best || p.best.years !== pe.years || p.best.bestRating !== pe.bestRating) b.push('保存の最高記録 ' + j(p && p.best) + '（期待 years ' + pe.years + '・rating ' + pe.bestRating + '、run null）');
+        // 音：ending の音のあと、更新があるときだけ jackpot が1回
+        const jc = r.cues.filter((n) => n === 'jackpot').length;
+        const endCue = opts.retire ? 'fanfare' : 'low';
+        if (jc !== (anyNew ? 1 : 0)) b.push('jackpot が ' + jc + ' 回（期待 ' + (anyNew ? 1 : 0) + '）。音 ' + r.cues.join(','));
+        const lastJ = r.cues.lastIndexOf('jackpot'); const lastE = r.cues.lastIndexOf(endCue);
+        if (lastE < 0) b.push('終わりの音 ' + endCue + ' がない（' + r.cues.join(',') + '）');
+        else if (anyNew && lastJ < lastE) b.push('jackpot が終わりの音（' + endCue + '）より前 ' + r.cues.join(','));
+        if (r.cues[r.cues.length - 1] !== (anyNew ? 'jackpot' : endCue)) b.push('最後の音が ' + r.cues[r.cues.length - 1]);
+        if (r.buzz.indexOf('jackpot') >= 0) b.push('jackpot で振動した（振動は rank だけのはず）');
+        if (errs(f).length) b.push('errs ' + errs(f).join('|'));
+        if (b.length) bad11.push(label + '：' + b.join(' / '));
+        else ok11.push(label + '（seed ' + r.st.seed + '・' + r.vend.reason + ' ' + r.vend.years + '年・最高 ' + w.Dopa.ui.fmt.rating(r.vend.bestRating) + '）：前 ' + (r.prevBest ? r.prevBest.years + '年/' + r.prevBest.bestRating : 'なし') + ' → 印 ' + (wantChips.map((x) => x.split(':')[0]).join('+') || 'なし') + '、jackpot ' + jc + '、保存 ' + p.best.years + '年/' + p.best.bestRating);
+      }
+      const LOWP = { years: 1, bestRating: 1.0, rivalWins: 0, legendCount: 0 };
+      const HIGHP = { years: 99, bestRating: 99.5, rivalWins: 9, legendCount: 9 };
+      const sub = async (label, seed, prev, opts) => {
+        const f = await boot(prev ? S.serialize({ best: prev, run: null }) : null, opts.pre);
+        f.__retire = false; f.contentWindow.Dopa.ui.startSeed = seed;
+        qs(f, '[data-primary]').click();
+        const r = await endRun11(label, f, opts);
+        if (r && r.noretire) { f.remove(); return 'noretire'; }
+        if (r) check11(label, f, r, opts);
+        f.remove();
+        return r;
+      };
+      // 先に1回遊んで、同じシードの今回の記録 t を知る（「同じ」の確かめに使う）
+      const probe = await sub('（probe）なし', 6, null, {});
+      const T6 = probe && probe.t;
+      await sub('前が短く低い', 6, LOWP, {});
+      await sub('前が長く高い', 6, HIGHP, {});
+      await sub('前がない', 8, null, {});
+      if (T6) {
+        await sub('年数だけ前が長い', 6, { years: 99, bestRating: Math.max(0, T6.bestRating - 1), rivalWins: 0, legendCount: 0 }, {});
+        await sub('視聴率だけ前が高い', 6, { years: Math.max(0, T6.years - 1), bestRating: 99.5, rivalWins: 0, legendCount: 0 }, {});
+        await sub('前が今回と同じ（更新にしない）', 6, { years: T6.years, bestRating: T6.bestRating, rivalWins: 0, legendCount: 0 }, {});
+      } else bad11.push('probe が取れない');
+      // 勇退で終わる道（保存してよい起動）
+      let gotRetire = null;
+      for (const [label, prev] of [['勇退・前が短く低い', LOWP], ['勇退・前が長く高い', HIGHP], ['勇退・前がない', null]]) {
+        let done = null;
+        for (const sd of [4, 33, 39]) { done = await sub(label, sd, prev, { retire: true }); if (done && done !== 'noretire') break; }
+        if (!done || done === 'noretire') bad11.push(label + '：seed 4・33・39 で勇退できない');
+        else gotRetire = true;
+      }
+      // 保存が読み書きできない起動：遊べて、前の記録がなく両方更新の印（8.2節。prev が読めない）
+      for (const [k, pre] of [['getItem が例外', 'Storage.prototype.getItem=function(){throw new Error("denied")};'], ['setItem が例外（満杯）', 'Storage.prototype.setItem=function(){throw new Error("QuotaExceededError")};'], ['getItem も setItem も例外', 'Storage.prototype.getItem=function(){throw new Error("d")};Storage.prototype.setItem=function(){throw new Error("d")};'], ['localStorage が undefined', 'Object.defineProperty(window,"localStorage",{value:undefined});'], ['localStorage の getter が例外', 'Object.defineProperty(window,"localStorage",{get:function(){throw new Error("denied")}});']]) {
+        const label = '保存が使えない（' + k + '）';
+        try { localStorage.removeItem(KEY); } catch (e) { /* */ }
+        const f = await boot(null, pre);
+        f.__retire = false; const w = f.contentWindow; w.Dopa.ui.startSeed = 6;
+        cueTap(f);
+        qs(f, '[data-primary]').click();
+        const at = play(f, (sc) => sc === 'ending');
+        await sleep(80);
+        const b = [];
+        if (at !== 'ending') b.push('ending に着かない ' + at);
+        else {
+          const rec = w.Dopa.ui.app.record;
+          if (!rec || !rec.years || !rec.rating || rec.prev !== null) b.push('record ' + j(rec && { years: rec.years, rating: rec.rating, prev: rec.prev }));
+          if (!qs(f, '.ed-record')) b.push('印が出ない');
+          if (qs(f, '.ed-record-prev')) b.push('前の記録がないのに「これまで」');
+          if (qs(f, '[data-primary]').textContent !== 'タイトルへ') b.push('主ボタン');
+        }
+        if (errs(f).length) b.push('errs ' + errs(f).join('|'));
+        if (b.length) bad11.push(label + '：' + b.join(' / ')); else ok11.push(label + '：ending まで遊べ、印は両方（前の記録なし）、例外なし');
+        f.remove();
+      }
+      // 続きから：保存の run から続けて ending まで。再開した直後 ui.app.record は null、ending の印は保存の最高記録で決まる
+      {
+        const run21 = S.toRun(E.create({ seed: 21 }));
+        for (const [label, prev] of [['続きから・前が短く低い', LOWP], ['続きから・前が長く高い', HIGHP]]) {
+          const f = await boot(S.serialize({ best: prev, run: run21 }));
+          const w = f.contentWindow; const b = [];
+          cueTap(f);
+          // 先に1回別のゲームの記録を作ってから「続きから」ではなく、まず開いた直後を見る
+          if (w.Dopa.ui.app.record !== null) b.push('開いた直後に record がある');
+          qs(f, '[data-resume]').click();
+          if (w.Dopa.ui.app.record !== null) b.push('続きからの直後に record が null でない');
+          const r = await endRun11(label, f, {});
+          if (r) check11(label, f, r, {}); else b.push('ending に着かない');
+          if (b.length) bad11.push(label + '：' + b.join(' / '));
+          f.remove();
+        }
+      }
+      // 続けて2回遊ぶ（同じ文書）：1回目の ending のあと「タイトルへ」→「はじめる」。resumeGame・newGame で record が null に戻り、2回目の前の記録は1回目の保存
+      {
+        const f = await boot(null); const w = f.contentWindow; const b = [];
+        f.__retire = false; w.Dopa.ui.startSeed = 6;
+        qs(f, '[data-primary]').click();
+        const r1 = await endRun11('2回遊ぶ（1回目）', f, {});
+        if (r1) check11('2回遊ぶ（1回目）', f, r1, {});
+        const saved1 = saved();
+        qs(f, '[data-primary]').click(); // タイトルへ
+        if (scr(f) !== 'title') b.push('タイトルに戻らない');
+        if (w.Dopa.ui.app.record !== null && w.Dopa.ui.app.state !== null) b.push('タイトルに戻ったあと state が残る');
+        w.Dopa.ui.startSeed = 8;
+        qs(f, '[data-primary]').click(); // はじめる
+        if (w.Dopa.ui.app.record !== null) b.push('新しいゲームの直後に record が null でない');
+        const r2 = await endRun11('2回遊ぶ（2回目）', f, {});
+        if (r2) {
+          if (j(r2.prevBest) !== j(saved1.best)) b.push('2回目の前の記録が1回目の保存でない ' + j(r2.prevBest) + ' ' + j(saved1.best));
+          check11('2回遊ぶ（2回目）', f, r2, {});
+        } else b.push('2回目が ending に着かない');
+        // 続けて「続きから」：1回目の ending の record が残っていても、resumeGame で null に戻る（保存に年の始めの run を書いて、同じ文書のタイトルを出し直す）
+        {
+          const w2 = f.contentWindow;
+          localStorage.setItem(KEY, S.serialize({ best: saved1.best, run: S.toRun(E.create({ seed: 21 })) }));
+          if (w2.Dopa.ui.app.record === null) bad11.push('2回遊ぶ：2回目の ending のあと record が null（残っている前提の確かめにならない）');
+          w2.Dopa.ui.show('title');
+          if (!hasResume(f)) bad11.push('2回遊ぶ：書いた続きが「続きから」に出ない');
+          else {
+            qs(f, '[data-resume]').click();
+            if (w2.Dopa.ui.app.record !== null) bad11.push('2回遊ぶ：ending のあと「続きから」で再開しても record が null に戻らない');
+            else ok11.push('2回遊ぶ：ending のあと同じ文書で「続きから」→ record は null に戻る');
+          }
+        }
+        if (b.length) bad11.push('2回遊ぶ：' + b.join(' / '));
+        f.remove();
+      }
+      if (bad11.length) bad11.forEach((x) => fail('m11 ' + x)); 
+      ok11.forEach((x) => note('m11 ' + x));
+      if (!bad11.length) note('m11 まとめ：最高記録の更新の印が、前の最高記録（短く低い・長く高い・なし・年だけ長い・視聴率だけ高い・同じ・保存が使えない・続きから・2回目）のどれでも newBest の決まりどおり。保存の前に読んだ前の記録、勇退の道も確かめた');
     }
   } catch (e) {
     fail('例外 ' + (e && e.stack));

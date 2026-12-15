@@ -46,6 +46,12 @@
 //     node tools/shot.mjs show --no-presets --no-build --sizes 390x844 --out $SC/shots --eval $SC/fx-$M.js
 //     node tools/shot.mjs show --no-presets --no-build --sizes 390x844 --motion normal --out $SC/shots --eval $SC/fx-$M.js; done
 //   sed -e "s/__MODE__/showpreset/" docs/qa/fx-check.tpl.js > $SC/fx-showpreset.js; node tools/shot.mjs show show:mid show:ootori show:done show:grade show:legend --no-build --sizes 390x844 --out $SC/shots --eval $SC/fx-showpreset.js
+//   # (O) T-408（回214）：結果と終わり（result・ending）。result（本物の「結果へ」・勇退の2回押し・ending の音と jackpot・離れてタイマーが残らない。show 画面から始める。既定と --motion normal の両方）・
+//   #   resultpreset（8つの見本。静止画・音なし）。式の説明は (O) の節の頭
+//   sed -e "s/__MODE__/result/" docs/qa/fx-check.tpl.js > $SC/fx-result.js
+//     node tools/shot.mjs show --no-presets --no-build --sizes 390x844 --out $SC/shots --eval $SC/fx-result.js
+//     node tools/shot.mjs show --no-presets --no-build --sizes 390x844 --motion normal --out $SC/shots --eval $SC/fx-result.js
+//   sed -e "s/__MODE__/resultpreset/" docs/qa/fx-check.tpl.js > $SC/fx-resultpreset.js; node tools/shot.mjs result result:warned result:fired result:retire result:penalty ending ending:retired ending:record --no-build --sizes 390x844 --out $SC/shots --eval $SC/fx-resultpreset.js
 //   （本物のタイマーで1年を通す形は docs/qa/min-play.tpl.js の __TIMER__）
 //   （設定の保存の【動き】（開き直してもオフのまま、?seed= で保存しない、最高記録と続きが消えない）は docs/qa/save-check.tpl.js の m10）
 // 方式：
@@ -2342,6 +2348,260 @@
       if (ui.sound.log.some((e) => e.played) || ui.vibe.log.some((e) => e.done)) fail(pr + '：押したあとに実際に鳴らした／振動した');
       return finish();
     }
+  }
+
+  // ============ (O) result・resultpreset：結果と終わりの演出（T-408。回214。EV9）============
+  // 使い方：MODE を result（本物のボタンで結果・終わりに着く。既定＝reduce と --motion normal の両方）・resultpreset（8つの見本）に替える。
+  //   for M in result; do sed -e "s/__MODE__/$M/" docs/qa/fx-check.tpl.js > $SC/fx-$M.js
+  //     node tools/shot.mjs show --no-presets --no-build --sizes 390x844 --out $SC/shots --eval $SC/fx-$M.js
+  //     node tools/shot.mjs show --no-presets --no-build --sizes 390x844 --motion normal --out $SC/shots --eval $SC/fx-$M.js; done
+  //   sed -e "s/__MODE__/resultpreset/" docs/qa/fx-check.tpl.js > $SC/fx-resultpreset.js
+  //   node tools/shot.mjs result result:warned result:fired result:retire result:penalty ending ending:retired ending:record --no-build --sizes 390x844 --out $SC/shots --eval $SC/fx-resultpreset.js
+  // 見ること：結果に着いたとき（本物の「結果へ」）の音（目標に届いた＝fanfare／届かず・更迭＝low、1回だけ）・振動（評価 S のとき rank）・評価の印の動き（normal だけ）・
+  //   平均視聴率の数え上げ（normal だけ。0.0% から始まり、最後は view の値。途中は単調で、主ボタンを止めない）。勇退の1回押しは進まず音・振動なし、2回押しで ending。
+  //   ending：勇退は fanfare、更迭は low、「最高記録を更新」の印があるとき RECORD_CUE_MS（650ms）のあと jackpot が1回。カードが出る動き（.ed-enter）は normal だけ。
+  //   数え上げ・jackpot のタイマーは画面を離れる・新しいゲームで残らない（離したあとに音が出ない・離れた箱が変わらない）、タイマーの中でエンジンを呼ばない（view・actions・apply が増えない）。
+  //   結果（state）は、エンジンだけで同じ操作をしたときと JSON で同じ（FX1）。data-fx は付かない（主ボタンを止める演出ではない）。
+  if (MODE === 'result') {
+    if (scr() !== 'show') return 'skip';
+    ui.motion.live(true);
+    const reducedNow = ui.motion.reduced();
+    const names = () => ui.sound.log.slice().reverse().map((e) => e.name);
+    const vibs = () => ui.vibe.log.slice().reverse().map((e) => e.name);
+    const clr = () => { ui.sound.log.length = 0; ui.vibe.log.length = 0; };
+    // エンジンの view・actions・apply の呼び出しを数える（タイマーの中でエンジンを呼ばない）
+    let engCalls = 0; const rv = E.view; const ra = E.actions;
+    E.view = function () { engCalls++; return rv.apply(this, arguments); };
+    E.actions = function () { engCalls++; return ra.apply(this, arguments); };
+    const rApply = realApply;
+    const cueAt = []; const sc0 = ui.sound.cue;
+    ui.sound.cue = function (n) { cueAt.push({ n, t: performance.now() }); return sc0.apply(this, arguments); };
+    const toShowDone = (seed, year) => { // 本番を最後まで歌わせた状態（年 year の show で done）を作って show 画面にする
+      ui.pace.reset(true); ui.newGame(seed);
+      if (!ui.drive((v, s) => s.phase === 'show' && v.year === (year || 1) && v.show.done)) return false;
+      ui.show('show'); return true;
+    };
+    const rankSeen = {}; const metSeen = {};
+    // ---- A：本物の「結果へ」で結果に着く（seed を順に。目標に届いた・届かず・評価 S を含むまで） ----
+    let checkedA = 0; let leftTest = false; let freshTried = 0;
+    for (let seed = 1; seed <= 60 && freshTried < 14; seed++) {
+      if (!toShowDone(seed, 1)) continue;
+      const stShow = j(ui.app.state);
+      clr(); cueAt.length = 0; resetApply(); ui.motion.log.length = 0;
+      const t0 = performance.now();
+      $('[data-primary]').click();
+      if (scr() !== 'result') { fail('seed ' + seed + '：「結果へ」のあと result でない（' + scr() + '）'); continue; }
+      freshTried++;
+      const v = E.view(ui.app.state); const r = v.result; const tag = 'seed ' + seed + '（' + r.rank + '・' + (r.met ? '届いた' : '届かず') + '・' + r.verdict + '）';
+      rankSeen[r.rank] = (rankSeen[r.rank] || 0) + 1; metSeen[r.met] = (metSeen[r.met] || 0) + 1;
+      // 結果：エンジンだけで同じ操作（proceed）をしたときと同じ state
+      let ref = JSON.parse(stShow); ref = rApply.call(E, ref, E.actions(ref).find((a) => a.type === 'proceed')).state;
+      if (j(ui.app.state) !== j(ref)) fail(tag + '：結果の state がエンジンだけで進めたものと違う');
+      if (applyCount.proceed !== 1 || applyTotal !== 1) fail(tag + '：「結果へ」でエンジンに出した操作 ' + j(applyCount));
+      const nm = names(); const want = r.met ? 'fanfare' : 'low';
+      if (nm.length !== 1 || nm[0] !== want) fail(tag + '：結果の音 ' + nm.join(',') + '（期待 ' + want + ' だけ）');
+      const vb = vibs(); if (r.rank === 'S' ? (vb.length !== 1 || vb[0] !== 'rank') : vb.length) fail(tag + '：結果の振動 ' + (vb.join(',') || '-') + '（評価 ' + r.rank + '）');
+      if ($('[data-fx]') || ui.motion.log.length) fail(tag + '：data-fx・motion.log が付いた（飾りは演出の記録に入れない）');
+      const letter = $('.rs-rank-letter'); const avg = $('.rs-avg');
+      if (!letter || letter.textContent !== r.rank || letter.getAttribute('data-rank') !== r.rank) fail(tag + '：評価の印 ' + (letter && letter.textContent));
+      if (letter.classList.contains('rs-stamp-in') === reducedNow) fail(tag + '：評価の印の動き（rs-stamp-in）が設定 ' + (reducedNow ? 'reduce' : 'normal') + ' と合わない');
+      const wantAvg = ui.fmt.rating(r.avgRating);
+      const prim = $('[data-primary]');
+      if (!prim || prim.disabled) fail(tag + '：主ボタンが止まっている');
+      if (reducedNow) {
+        if (avg.textContent !== wantAvg) fail(tag + '：reduce で数え上げず最初から値のはず ' + avg.textContent);
+      } else {
+        const seq = [avg.textContent];
+        const c0 = engCalls;
+        const tEnd = performance.now() + 1100;
+        while (performance.now() < tEnd) { await sleep(25); seq.push(avg.textContent); }
+        if (seq[0] !== ui.fmt.rating(0)) fail(tag + '：数え上げの最初が ' + seq[0] + '（0.0%）');
+        if (seq[seq.length - 1] !== wantAvg) fail(tag + '：数え上げの最後が ' + seq[seq.length - 1] + '（view の値 ' + wantAvg + '）');
+        const nums = seq.map((x) => parseFloat(x));
+        for (let i = 1; i < nums.length; i++) if (nums[i] < nums[i - 1] - 1e-9) { fail(tag + '：数え上げが戻った ' + seq.join(' ')); break; }
+        if (new Set(seq).size < 4) fail(tag + '：数え上げが途中の字を出していない ' + seq.join(' '));
+        if (engCalls !== c0) fail(tag + '：数え上げのあいだにエンジンを呼んだ ' + (engCalls - c0) + ' 回');
+        const lastChange = seq.lastIndexOf(seq.find((x, i) => i > 0 && x === wantAvg));
+        if (checkedA === 0) note('数え上げの途中 ' + seq.filter((x, i) => i === 0 || x !== seq[i - 1]).join(' → '));
+      }
+      checkedA++;
+      // ---- この結果から離れたとき ----
+      if (!reducedNow && !leftTest) {
+        // 数え上げの途中で「次の年へ」（または結果カードへ）。離れた箱の字が止まったまま
+        leftTest = true;
+        toShowDone(seed, 1); clr();
+        $('[data-primary]').click(); // 結果へ（再び結果に着く）
+        await sleep(160);
+        const node = $('.rs-avg'); const mid = node.textContent;
+        if (mid === ui.fmt.rating(0) || mid === ui.fmt.rating(E.view(ui.app.state).result.avgRating)) note('（注）離れる確かめの時点の字 ' + mid + ' は途中でない');
+        $('[data-primary]').click(); // 次の年へ／結果カードへ
+        const left = node.textContent;
+        await sleep(1000);
+        if (node.textContent !== left) fail('数え上げの途中で離れたのに、離れた箱の字が変わり続けた ' + left + ' → ' + node.textContent);
+        else note('数え上げの途中（' + left + '）で主ボタンを押して離れる：離れた箱の字が1秒後も ' + node.textContent + ' のまま（タイマーが残らない）');
+        // 新しいゲームでも：結果に着いて途中で newGame
+        toShowDone(seed, 1); clr();
+        $('[data-primary]').click(); await sleep(120);
+        const node2 = $('.rs-avg'); const left2 = node2.textContent;
+        ui.newGame(7); ui.show('title');
+        await sleep(900);
+        if (node2.textContent !== left2) fail('新しいゲームのあとも数え上げのタイマーが残った ' + left2 + ' → ' + node2.textContent);
+        else note('数え上げの途中で新しいゲーム・タイトルへ：離れた箱の字は ' + left2 + ' のまま');
+      }
+    }
+    note('結果に本物の「結果へ」で着いた ' + checkedA + ' 回（評価 ' + j(rankSeen) + '・届いた ' + j(metSeen) + '）。音は届いた＝fanfare／届かず＝low の1つだけ、評価 S のとき振動 rank');
+    if (!metSeen.true || !metSeen.false) note('（注）目標に届いた・届かずの両方には出会わなかった ' + j(metSeen));
+    if (!rankSeen.S) note('（注）評価 S の結果は seed 1〜60 の1年目の結果には出なかった。S の振動は retire の結果（下）で確かめる');
+
+    // ---- B：勇退できる結果（どの年でも）。1回押しは進まない・音も振動もない・再び数え上げない。2回押しで ending ----
+    const toRetire = () => {
+      for (let seed = 1; seed <= 120; seed++) {
+        ui.pace.reset(true); ui.newGame(seed);
+        if (ui.drive((v, s) => s.phase === 'result' && E.actions(s).some((a) => a.type === 'retire'))) return seed;
+      }
+      return null;
+    };
+    const rs = toRetire();
+    if (rs === null) fail('勇退できる結果に着く seed が見つからない');
+    else {
+      clr(); cueAt.length = 0;
+      ui.motion.live(true);
+      ui.show('result'); // 着いたばかりの扱い（drive の最後の events に yearJudged がある）
+      const v = E.view(ui.app.state); const r = v.result;
+      const nm = names(); const vb = vibs();
+      if (nm.length !== 1 || nm[0] !== (r.met ? 'fanfare' : 'low')) fail('勇退の結果の音 ' + nm.join(',') + '（met ' + r.met + '）');
+      if ((r.rank === 'S') !== (vb.length === 1 && vb[0] === 'rank')) fail('勇退の結果の振動 ' + (vb.join(',') || '-') + '（評価 ' + r.rank + '）');
+      note('勇退できる結果 seed ' + rs + '（評価 ' + r.rank + '・met ' + r.met + '）：着いたときの音 ' + nm.join(',') + '・振動 ' + (vb.join(',') || '-'));
+      await sleep(900);
+      const st0 = j(ui.app.state); clr(); resetApply(); const cc = engCalls;
+      $('.rs-retire').click();
+      if (scr() !== 'result' || j(ui.app.state) !== st0) fail('勇退の1回押しで進んだ・state が変わった（' + scr() + '）');
+      if (applyTotal !== 0) fail('勇退の1回押しでエンジンに出した ' + j(applyCount));
+      if (ui.sound.log.length || ui.vibe.log.length) fail('勇退の1回押しで音・振動を求めた ' + names().join(','));
+      if ($('.rs-retire').textContent !== 'もう一度押すと勇退する') fail('1回押しのあとの字 ' + $('.rs-retire').textContent);
+      if ($('.rs-rank-letter').classList.contains('rs-stamp-in')) fail('1回押しの描き直しで評価の印の動きをまた付けた');
+      if ($('.rs-avg').textContent !== ui.fmt.rating(r.avgRating)) fail('1回押しの描き直しで平均視聴率の字が値でない ' + $('.rs-avg').textContent);
+      await sleep(900);
+      if (ui.sound.log.length) fail('1回押しのあとに音が増えた ' + names().join(','));
+      note('勇退の1回押し：result のまま・エンジンに0回・state 同じ・音も振動もなし・印の動きと数え上げをやり直さない・900ms 後も音なし');
+      // 2回目
+      clr(); cueAt.length = 0; resetApply();
+      let refR = JSON.parse(st0); refR = rApply.call(E, refR, E.actions(refR).find((a) => a.type === 'retire')).state;
+      const tClick = performance.now();
+      $('.rs-retire').click();
+      if (scr() !== 'ending') fail('勇退の2回押しで ending に着かない（' + scr() + '）');
+      if (applyTotal !== 1 || applyCount.retire !== 1) fail('勇退の2回押しでエンジンに出した操作 ' + j(applyCount));
+      if (j(ui.app.state) !== j(refR)) fail('勇退の ending の state がエンジンだけで進めたものと違う');
+      const e = E.view(ui.app.state).ending;
+      if (e.reason !== 'retired') fail('勇退で終わっていない ' + e.reason);
+      const card = $('.ed-card');
+      if (!card || card.classList.contains('ed-enter') === reducedNow) fail('カードが出る動き（ed-enter）が設定 ' + (reducedNow ? 'reduce' : 'normal') + ' と合わない');
+      const c1 = names();
+      if (c1[0] !== 'fanfare' || c1.length !== 1) fail('勇退の ending の音（すぐ） ' + c1.join(',') + '（fanfare だけ）');
+      const rec = ui.app.record;
+      if (!rec || !rec.years || !rec.rating || rec.prev !== null) fail('確認用の起動なので前の最高記録なし・両方更新のはず ' + j(rec && { y: rec.years, r: rec.rating, p: rec.prev }));
+      { // 見本の外（前の最高記録なし）では両方更新：印と2つの札・「更新」の札が出て、「これまで」の行は出ない
+        const chips = $$('.ed-record-chip').map((c) => c.getAttribute('data-record')).join('+');
+        if (!$('.ed-record') || chips !== 'years+rating') fail('勇退の ending に「最高記録を更新」の印（在任年数・最高視聴率）がない ' + chips);
+        if (!$('.ed-years.is-new .ed-new') || !$('[data-stat="best"].is-new .ed-new')) fail('勇退の ending に「更新」の札がない');
+        if ($('.ed-record-prev')) fail('前の最高記録がないのに「これまで」の行がある');
+      }
+      const cc2 = engCalls;
+      await sleep(1100);
+      const c2 = names();
+      const jt = cueAt.find((x) => x.n === 'jackpot');
+      if (c2.join(',') !== 'fanfare,jackpot') fail('勇退の ending の音 ' + c2.join(',') + '（fanfare,jackpot）');
+      else if (!jt || jt.t - tClick < 640 || jt.t - tClick > 800) fail('jackpot が ' + (jt && (jt.t - tClick).toFixed(0)) + 'ms 後（650ms の見込み）');
+      else note('勇退の2回押し：ending（retired）・エンジンに retire 1回・state はエンジンだけと JSON で同じ・音 fanfare → ' + (jt.t - tClick).toFixed(0) + 'ms 後に jackpot（1回）・カードの動き ' + (reducedNow ? 'なし（reduce）' : 'あり（normal）') + '・印 ' + $$('.ed-record-chip').map((c) => c.getAttribute('data-record')).join('+'));
+      if (engCalls !== cc2) fail('jackpot のタイマーの中でエンジンを呼んだ（' + (engCalls - cc2) + ' 回）');
+      if (vibs().length) fail('ending で振動した ' + vibs().join(','));
+      if ($('[data-fx]')) fail('ending に data-fx');
+      // ending から「タイトルへ」：音を止める。ここでは何も求めない
+      clr(); $('[data-primary]').click();
+      if (scr() !== 'title') fail('タイトルへで title に戻らない ' + scr());
+      await sleep(300);
+      if (ui.sound.log.length) fail('タイトルに戻ったあとに音を求めた ' + names().join(','));
+    }
+
+    // ---- C：更迭の ending（「結果カードへ」）。low と jackpot。ending から jackpot の前に離れる：jackpot が出ない ----
+    const toFired = () => {
+      for (let seed = 1; seed <= 200; seed++) {
+        ui.pace.reset(true); ui.newGame(seed);
+        if (ui.drive((v, s) => s.phase === 'result' && v.result.verdict === 'fired')) return seed;
+      }
+      return null;
+    };
+    const fs = toFired();
+    if (fs === null) fail('更迭の結果に着く seed が見つからない');
+    else {
+      for (const leaveEarly of [false, true]) {
+        ui.pace.reset(true); ui.newGame(fs); ui.drive((v, s) => s.phase === 'result' && v.result.verdict === 'fired');
+        ui.show('result'); clr(); cueAt.length = 0;
+        const b = $('[data-primary]'); const stR = j(ui.app.state);
+        if (b.textContent !== '結果カードへ') fail('更迭の結果の主ボタンが「' + b.textContent + '」');
+        let refF = JSON.parse(stR); refF = rApply.call(E, refF, E.actions(refF).find((a) => a.type === 'toEnding')).state;
+        const tc = performance.now();
+        b.click();
+        if (scr() !== 'ending' || j(ui.app.state) !== j(refF)) fail('更迭の ending の state がエンジンだけと違う（' + scr() + '）');
+        if (names().join(',') !== 'low') fail('更迭の ending の音（すぐ） ' + names().join(',') + '（low だけ）');
+        if (leaveEarly) {
+          await sleep(250);
+          $('[data-primary]').click(); // タイトルへ（jackpot の前）
+          await sleep(900);
+          if (names().indexOf('jackpot') >= 0) fail('jackpot の前に離れたのに jackpot が出た ' + names().join(','));
+          else note('更迭の ending（low）：250ms で「タイトルへ」→ 900ms 待っても jackpot は出ない（タイマーが残らない）。音 ' + names().join(','));
+        } else {
+          const cc = engCalls; await sleep(1000);
+          const jt = cueAt.find((x) => x.n === 'jackpot');
+          if (names().join(',') !== 'low,jackpot' || !jt || jt.t - tc < 640 || jt.t - tc > 800) fail('更迭の ending の音 ' + names().join(',') + '・jackpot ' + (jt && (jt.t - tc).toFixed(0)));
+          else note('更迭の ending：low → ' + (jt.t - tc).toFixed(0) + 'ms 後 jackpot（1回）。見本の外では前の最高記録なし＝両方更新');
+          if (engCalls !== cc) fail('更迭の ending のタイマーの中でエンジンを呼んだ');
+          // 新しいゲームで残らない：もう一度 ending に着いて、すぐ newGame
+        }
+      }
+      ui.pace.reset(true); ui.newGame(fs); ui.drive((v, s) => s.phase === 'result' && v.result.verdict === 'fired');
+      ui.show('result'); clr(); $('[data-primary]').click(); await sleep(200);
+      ui.newGame(9); ui.show('title'); clr();
+      await sleep(900);
+      if (names().length) fail('ending のあと新しいゲームでも jackpot が残った ' + names().join(','));
+      else note('ending の 200ms 後に新しいゲーム：900ms 待っても音を求めない（jackpot のタイマーが残らない）');
+    }
+    return finish();
+  }
+
+  if (MODE === 'resultpreset') {
+    const pr = document.documentElement.getAttribute('data-preset') || '';
+    const sc = scr(); if (sc !== 'result' && sc !== 'ending') return 'skip';
+    const label = sc + (pr ? ':' + pr : '');
+    const s0 = j(ui.app.state); const v = E.view(ui.app.state);
+    if (ui.sound.log.length || ui.vibe.log.length || ui.sound.created()) fail(label + '：見本で音・振動を求めた／AudioContext を作った');
+    if (ui.motion.log.length || ui.motion.live() || $('[data-fx]')) fail(label + '：見本で演出が動いている');
+    if ($('.rs-stamp-in') || $('.ed-enter')) fail(label + '：見本に動き（rs-stamp-in・ed-enter）が付いている');
+    if (sc === 'result') {
+      const r = v.result; const avg = $('.rs-avg');
+      if (avg.textContent !== ui.fmt.rating(r.avgRating)) fail(label + '：平均視聴率が値でない ' + avg.textContent);
+      if ($('.rs-rank-letter').textContent !== r.rank) fail(label + '：評価の印');
+    } else {
+      const rec = ui.app.record; const want = pr === 'record';
+      const mark = $('.ed-record');
+      if (!!mark !== want) fail(label + '：「最高記録を更新」の印が ' + (!!mark) + '（見本 record だけ出る）');
+      if (want) {
+        const n = Dopa.save.newBest(rec.prev, Dopa.save.toBest(ui.app.state));
+        if (!n.years || !n.rating) fail(label + '：見本 record が両方更新でない');
+        note(label + '：前の最高記録 ' + j(rec.prev) + '、印 ' + $$('.ed-record-chip').map((c) => c.textContent).join('・') + '、「これまで」の行「' + $('.ed-record-prev').textContent + '」');
+      }
+    }
+    await sleep(1000);
+    if (j(ui.app.state) !== s0 || scr() !== sc) fail(label + '：1秒待ったら変わった');
+    if (ui.sound.log.length || ui.vibe.log.length || ui.sound.created()) fail(label + '：待つあいだに音・振動を求めた ' + ui.sound.log.map((e) => e.name).join(','));
+    if (sc === 'result') { const avg = $('.rs-avg'); if (avg.textContent !== ui.fmt.rating(v.result.avgRating)) fail(label + '：待ったあと平均視聴率が変わった'); }
+    note(label + '：静止画（音・振動・AudioContext・演出・動きなし）。1秒待っても state・画面が同じ');
+    // 押す（live にしない見本）：結果の主ボタンはエンジンに1回出し、音は求めない（still の理由で log に残るのは live のときだけ）
+    resetApply();
+    const prim = $('[data-primary]');
+    if (sc === 'ending' && prim.textContent === 'タイトルへ') { prim.click(); if (scr() !== 'title') fail(label + '：タイトルへで戻らない'); }
+    if (ui.sound.log.some((e) => e.played) || ui.vibe.log.some((e) => e.done)) fail(label + '：押したあとに実際に鳴らした／振動した');
+    return finish();
   }
 
   return 'MODE がありません: ' + MODE;
