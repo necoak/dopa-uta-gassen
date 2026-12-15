@@ -1,0 +1,201 @@
+// docs/qa/resume-play.tpl.js（qa 回181。T-308 の完了条件 6：続きからで通しプレイを続ける式。`min-play.tpl.js` と `save-check.tpl.js` を組み合わせたもの）
+//
+// 使い方（式のひな形。__SEEDS__・__SPON__・__RETIRE__・__EVERY__・__WANT__ を sed で替えて scratchpad に置き、shot の --eval に渡す）：
+//   sed -e "s/__SEEDS__/[4,33,39]/" -e "s/__SPON__/2/" -e "s/__RETIRE__/0/" -e "s/__EVERY__/1/" \
+//       -e "s/__WANT__/['title','year','budget','plan','train','sponsor','news','offer','stage','guest','cut','announce','trouble','order','show','result','ending']/g" \
+//       docs/qa/resume-play.tpl.js > $SCRATCH/resume.js
+//   node tools/shot.mjs title --no-presets --no-build --sizes 390x844 --out $SCRATCH/shots --eval $SCRATCH/resume.js
+//
+// やること：保存してよい起動（srcdoc の iframe。引数なし）で「はじめる」から終わりまで、本物のボタン（click()）と本物のタイマー（5ms に縮めた）だけで遊ぶ。
+// ただし**年の始め（4月1日）に着くたびに**（__EVERY__ = 1。2なら1年おき）、iframe を捨てて新しい iframe を保存だけから開き直し（親は ?screen=title なので保存を止めている。
+// iframe と親は同じ保存場所を使う）、タイトルの「続きから」を押して続ける。開き直した state が、捨てる直前の state と JSON で同じであることも見る。
+// 数えるもの：年ごとのタップ（「続きから」とはじめるは数えない。知らせの「▶ 進める」は数える）。1つの画面で押した数が最少（docs/api.md 4.1節）と違えば不合格。
+//   知らせは画面の中の記憶で保存に入らない（D-051・8.1節）ので、開き直した年は知らせが出ず、何も起きない年は19。開き直さない年の2年目以降は知らせがほぼある（20）。
+// Dopa.sim.decide は iframe ごとに数え、遊んでいるあいだ 0 回でなければ不合格（対照：見本の作り方で数が増えること）。
+// ending に着いた直後（「タイトルへ」の前）に保存の run が null、タイトルに戻ったら「続きから」がないことも見る。終わりに保存を消す。
+(async () => {
+  const q = new URLSearchParams(location.search);
+  if (innerWidth !== 390 || q.get('screen') !== 'title' || q.has('seed') || q.has('preset')) return 'skip';
+  const KEY = Dopa.config.storage.key; const S = Dopa.save;
+  const SEEDS = __SEEDS__; const SPON = __SPON__; const RETIRE = __RETIRE__; const EVERY = __EVERY__;
+  let ok = true; const fails = []; const lines = [];
+  const fail = (m) => { ok = false; if (fails.length < 40) fails.push(m); };
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const j = (x) => JSON.stringify(x);
+  const EXPECT = { budget: 2, plan: 3, train: 2, sponsor: 1 + SPON, offer: 2, stage: 1, guest: 1, news: 1, announce: 1, trouble: 1, order: 1, show: 1, result: 1, ending: 1 };
+  const html = '<!DOCTYPE html>' + document.documentElement.outerHTML.replace(/^<html([^>]*)>/, (m, attrs) => '<html' + attrs.replace(/\sdata-(ready|selftest|preset|error)="[^"]*"/g, '') + '>');
+  const PRE = 'window.__errs=[];addEventListener("error",function(e){__errs.push(String(e.message))});'
+    + 'var __ce=console.error;console.error=function(){__errs.push("console.error "+Array.prototype.join.call(arguments," "));return __ce.apply(console,arguments)};'
+    + 'var __st=window.setTimeout;window.setTimeout=function(f,ms){var a=Array.prototype.slice.call(arguments);a[1]=Math.min(ms||0,5);return __st.apply(window,a)};';
+  let simCalls = 0; let errTotal = []; let boots = 0;
+  async function boot(raw) {
+    const f = document.createElement('iframe');
+    f.style.cssText = 'position:fixed;left:0;top:0;width:390px;height:844px;border:0;opacity:0;pointer-events:none';
+    window.__raw = raw;
+    f.srcdoc = html.replace('<head>', '<head><script>' + PRE + 'try{if(parent.__raw!==null&&parent.__raw!==undefined)localStorage.setItem(' + j(KEY) + ',parent.__raw)}catch(e){}<\/script>');
+    document.body.appendChild(f);
+    for (let i = 0; i < 200; i++) {
+      await sleep(25);
+      const d = f.contentDocument;
+      if (d && d.readyState !== 'loading' && d.documentElement && d.documentElement.getAttribute('data-ready') === '1' && d.getElementById('app').getAttribute('data-screen') === 'title' && f.contentWindow.Dopa && f.contentWindow.Dopa.ui.app.screen === 'title') {
+        const W = f.contentWindow; const o = W.Dopa.sim.decide;
+        W.Dopa.sim.decide = function () { simCalls++; return o.apply(this, arguments); };
+        boots++;
+        return f;
+      }
+    }
+    throw new Error('iframe が起動しない');
+  }
+  const drop = (f) => { try { (f.contentWindow.__errs || []).forEach((e) => errTotal.push(e)); } catch (e) { /* */ } f.remove(); };
+  const raw = () => { try { return localStorage.getItem(KEY); } catch (e) { return null; } };
+  const saved = () => { const r = raw(); try { return JSON.parse(r === null ? 'null' : r); } catch (e) { return { unreadable: r }; } };
+  const scr = (f) => f.contentDocument.getElementById('app').getAttribute('data-screen');
+  const qs = (f, s) => f.contentDocument.querySelector(s);
+  const qsa = (f, s) => Array.from(f.contentDocument.querySelectorAll(s));
+  const stateOf = (f) => f.contentWindow.Dopa.ui.app.state;
+
+  // 1つの画面で本物のボタンを1つ押す。押したら true
+  function clickStep(f, sc) {
+    const primary = () => qs(f, '[data-primary]');
+    if (sc === 'plan') {
+      if (!qs(f, '[data-theme][aria-pressed="true"]')) qsa(f, '[data-theme]:not([disabled])')[0].click();
+      else if (!qs(f, '[data-host][aria-pressed="true"]')) qsa(f, '[data-host]:not([disabled])')[0].click();
+      else primary().click();
+    } else if (sc === 'sponsor') {
+      if (qsa(f, '[data-sponsor][aria-pressed="true"]').length < SPON && qs(f, '[data-sponsor]:not([disabled]):not([aria-pressed="true"])')) qs(f, '[data-sponsor]:not([disabled]):not([aria-pressed="true"])').click();
+      else primary().click();
+    } else if (sc === 'offer') {
+      const a = qs(f, '[data-auto]');
+      if (a && !a.disabled) a.click(); else if (primary() && !primary().disabled) primary().click(); else qs(f, '[data-back]').click();
+    } else if (sc === 'cut') {
+      if (primary().disabled) { qsa(f, '[data-cut]:not([disabled])')[0].click(); return 'cutclick'; } else primary().click();
+    } else if (primary() && !primary().disabled) primary().click();
+    else return false;
+    return true;
+  }
+
+  const all = {}; const plain = []; const plainHist = {}; let reopens = 0; let reopenNoNotice = 0; let noticeTaps = 0; let laterStarts = 0; let laterNotice = 0; let retired = 0;
+  const visitHist = {};
+  for (const seed of SEEDS) {
+    let f = null; let ended = false; let years = 0;
+    try {
+      f = await boot(null);
+      f.contentWindow.Dopa.ui.startSeed = seed;
+      const seen = {}; let lastYear = 0; let cur = null; let visit = null; let taps = 0; let lead = 0; let leadNotice = 0;
+      const endVisit = () => {
+        if (!visit) return; const sc = visit.sc;
+        visitHist[sc + ':' + visit.taps] = (visitHist[sc + ':' + visit.taps] || 0) + 1;
+        if (sc === 'year') { if (visit.taps !== (visit.notice ? 1 : 0)) fail('seed ' + seed + ' year ' + visit.taps + ' タップ（知らせ' + (visit.notice ? 'あり' : 'なし') + '）'); }
+        else if (sc === 'cut') { if (visit.taps !== visit.cutClicks + 1) fail('seed ' + seed + ' cut ' + visit.taps + ' != ' + (visit.cutClicks + 1)); }
+        else if (visit.retire) { /* 勇退の年 */ }
+        else if (EXPECT[sc] !== undefined && visit.taps !== EXPECT[sc]) fail('seed ' + seed + ' ' + sc + ' の1回の画面で ' + visit.taps + ' タップ（最少 ' + EXPECT[sc] + '）');
+        visit = null;
+      };
+      // 年の始め（いまの state が 4月1日の year）に着いた直後に呼ぶ（クリックの直後、await の前に同期で見る＝タイマーが先に進めない）
+      async function atStart() {
+        const st = stateOf(f);
+        if (!st || scr(f) !== 'year' || st.day !== 0 || st.year === lastYear) return;
+        lastYear = st.year;
+        const notice = !!qs(f, '.y-news');
+        if (st.year > 1) { laterStarts++; if (notice) laterNotice++; }
+        const before = j(st); const rawNow = raw();
+        const sv = saved();
+        if (!sv || !sv.run || j(sv.run) !== before) fail('seed ' + seed + ' ' + st.year + '年目の始めの保存の run が state と JSON で違う');
+        if (st.year > 1) { endVisit(); }
+        if ((st.year - 1) % EVERY !== 0) { // 開き直さない年（知らせがほぼある）
+          cur = { y: st.year, taps: lead, events: [], reopened: false, notice, seq: [] }; lead = 0; return;
+        }
+        // 開き直す：iframe を捨て、保存だけから新しく開く。タイトルに「続きから」がある
+        drop(f); f = await boot(rawNow);
+        const rb = qs(f, '[data-resume]');
+        if (!rb || scr(f) !== 'title') { fail('seed ' + seed + ' ' + st.year + '年目の始め：開き直したのに「続きから」がない'); throw new Error('no resume'); }
+        const yrTxt = (qs(f, '.resume-year') || {}).textContent;
+        if (yrTxt && yrTxt.indexOf(st.year + '年目') < 0) fail('seed ' + seed + ' 続きの欄の年が違う ' + yrTxt);
+        rb.click(); reopens++; // 「続きから」は数えない
+        const st2 = stateOf(f);
+        if (j(st2) !== before) fail('seed ' + seed + ' ' + st.year + '年目：続きからの state が捨てる直前と JSON で違う');
+        if (scr(f) !== 'year') fail('seed ' + seed + ' 続きから のあとの画面が ' + scr(f));
+        if (qs(f, '.y-news') || f.contentWindow.Dopa.ui.newYearNotice.get()) fail('seed ' + seed + ' 続きからのあとに知らせが出ている');
+        else if (notice) reopenNoNotice++;
+        const ys = f.contentWindow.Dopa.ui.yearRun.state();
+        if (ys.paused) fail('seed ' + seed + ' 続きからのあと year が止まっている（タップが増える）');
+        cur = { y: st.year, taps: 0, events: [], reopened: true, notice: false, seq: [] }; lead = 0;
+        visit = null;
+      }
+      // はじめる（数えない）
+      qs(f, '[data-primary]').click();
+      await atStart();
+      let guard = 0; const t0 = Date.now();
+      while (Date.now() - t0 < 120000 && guard++ < 200000) {
+        const sc = scr(f); const st = stateOf(f);
+        seen[sc] = 1; all[sc] = (all[sc] || 0) + 1;
+        if (sc === 'title') break;
+        if (f.contentWindow.__errs && f.contentWindow.__errs.length) { fail('seed ' + seed + ' 例外 ' + f.contentWindow.__errs[0]); break; }
+        if (f.contentDocument.documentElement.scrollWidth > 391) fail('seed ' + seed + ' ' + sc + ' 横スクロール');
+        if (!visit || visit.sc !== sc) { endVisit(); visit = { sc, taps: 0, cutClicks: 0, notice: sc === 'year' && !!qs(f, '.y-news'), retire: false }; }
+        let did = 0;
+        if (sc === 'year') {
+          if (qs(f, '.y-news')) {
+            const pb = qs(f, '.y-pause'); const ys = f.contentWindow.Dopa.ui.yearRun.state();
+            if (!ys.paused) fail('seed ' + seed + ' 知らせが出ているのに止まっていない');
+            if (!pb || pb.textContent !== '▶ 進める') fail('seed ' + seed + ' 知らせの主ボタンが違う');
+            pb.click(); did = 1; noticeTaps++;
+          }
+        } else if (sc === 'show') {
+          const v = f.contentWindow.Dopa.engine.view(st).show;
+          if (v.done) { qs(f, '[data-primary]').click(); did = 1; }
+        } else if (sc === 'ending') {
+          const sv = saved();
+          if (!sv || sv.run !== null) fail('seed ' + seed + ' ending に着いたのに保存の run が残る');
+          qs(f, '[data-primary]').click(); did = 1;
+        } else if (sc === 'result' && RETIRE && qs(f, '.rs-retire')) {
+          qs(f, '.rs-retire').click();
+          if (scr(f) !== 'result') fail('seed ' + seed + ' 勇退が1回押しで進んだ');
+          qs(f, '.rs-retire').click(); did = 2; visit.retire = true; retired++;
+          if (cur) cur.closed = true;
+        } else {
+          const r = clickStep(f, sc);
+          if (r === 'cutclick') { visit.cutClicks++; did = 1; } else if (r) did = 1;
+        }
+        if (did) {
+          visit.taps += did; taps += did;
+          if (cur && !cur.closed) {
+            cur.taps += did;
+            if (['guest', 'news', 'cut', 'trouble'].indexOf(sc) >= 0 && cur.events.indexOf(sc) < 0) cur.events.push(sc);
+            if (sc === 'result' && !visit.retire) {
+              years++;
+              if (!cur.events.length) { plain.push({ seed, y: cur.y, taps: cur.taps, reopened: cur.reopened, notice: cur.notice }); const k = cur.taps + (cur.reopened ? 'r' : cur.notice ? 'n' : '-'); plainHist[k] = (plainHist[k] || 0) + 1; }
+              cur.closed = true;
+            }
+          } else if (!cur || cur.closed) lead += (sc === 'year' ? did : 0);
+          await atStart(); // 「次の年へ」の直後（同期）に年の始めを見る
+        }
+        await sleep(did ? 2 : 8);
+      }
+      endVisit();
+      if (scr(f) === 'title') {
+        ended = true;
+        if (qs(f, '[data-resume]')) fail('seed ' + seed + ' 終わってタイトルに戻ったのに「続きから」がある');
+        const sv = saved(); if (!sv || sv.run !== null || !sv.best) fail('seed ' + seed + ' 終わりの保存 ' + String(raw()).slice(0, 80));
+        if (stateOf(f) !== null) fail('seed ' + seed + ' title に戻ったのに state が残る');
+      } else fail('seed ' + seed + ' 終わりが title でない ' + scr(f));
+      lines.push('seed ' + seed + ' ' + (ended ? 'title' : 'NG') + ' ' + years + '年（ending の年を除く）画面' + Object.keys(seen).length + ' 出会わない:' + __WANT__.filter((s) => !seen[s]).join(','));
+    } catch (e) { fail('seed ' + seed + ' 例外 ' + e.message); }
+    if (f) drop(f);
+    try { localStorage.removeItem(KEY); } catch (e) { /* */ }
+  }
+  // 対照：見本の作り方（ui.drive）は Dopa.sim.decide を呼ぶ。iframe の中の数え方が生きていれば増える
+  const simPlay = simCalls;
+  { const f = await boot(null); const W = f.contentWindow; W.Dopa.ui.newGame(1); W.Dopa.ui.drive((v, st) => st.phase === 'plan'); drop(f); }
+  const simControl = simCalls - simPlay;
+  if (simPlay !== 0) fail('遊ぶ道から Dopa.sim.decide が ' + simPlay + ' 回呼ばれた');
+  if (simControl < 1) fail('対照：見本の作り方で Dopa.sim.decide が数えられない');
+  if (errTotal.length) fail('例外・console.error ' + errTotal.length + ' 件 ' + errTotal[0]);
+  try { localStorage.removeItem(KEY); } catch (e) { /* */ }
+  const missing = __WANT__.filter((s) => !all[s]);
+  const sum = 'iframe を開いた数 ' + boots + '・続きからで続けた数 ' + reopens + '（そのうち知らせのある年の始め ' + reopenNoNotice + '）| Dopa.sim.decide の呼び出し：遊んでいる間 ' + simPlay + '（対照 ' + simControl + '）\n'
+    + '全体 通った画面 ' + Object.keys(all).length + '／17' + (missing.length ? '（出会わない ' + missing.join(',') + '）' : '') + ' | 何も起きない年 ' + plain.length + ' 回のタップ数の分布（r＝続きから・n＝知らせあり・-＝知らせなしで続けた） ' + JSON.stringify(plainHist)
+    + ' | 「▶ 進める」 ' + noticeTaps + ' | 勇退の2回押し ' + retired + ' | 2年目以降の4月1日 ' + laterStarts + '（知らせあり ' + laterNotice + '）';
+  const hist = Object.keys(visitHist).sort().map((k) => k + '×' + visitHist[k]).join(' ');
+  return { ok, text: (ok ? 'ok' : 'NG') + '\n' + lines.join('\n') + '\n' + sum + '\n画面ごとのタップ数の分布 ' + hist + (fails.length ? '\n' + fails.join('\n') : '') };
+})()
