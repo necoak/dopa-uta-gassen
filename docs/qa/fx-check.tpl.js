@@ -40,6 +40,12 @@
 //     node tools/shot.mjs year --no-presets --no-build --sizes 390x844 --out $SC/shots --eval $SC/fx-year.js
 //     node tools/shot.mjs year --no-presets --no-build --sizes 390x844 --motion normal --out $SC/shots --eval $SC/fx-year.js
 //   sed -e "s/__MODE__/yearpreset/" docs/qa/fx-check.tpl.js > $SC/fx-yearpreset.js; node tools/shot.mjs year:flash year:alarm --no-build --sizes 390x844 --out $SC/shots --eval $SC/fx-yearpreset.js
+//   # (N) T-407（回210）：本番（show）。本物のタイマーで通す。既定（reduce）と --motion normal の両方。show（ふつうの速さで1年目12組・約52秒）・showfast（早送りで2シード・約36秒）・
+//   #   showctl（止める・早送りの切りかえ・離れる・新しいゲーム・最後の組の「結果へ」・約65秒）・showguest（急な話の印。view を作り物にして time を替える）・showpreset（show の6見本）
+//   for M in show showfast showctl showguest; do sed -e "s/__MODE__/$M/" docs/qa/fx-check.tpl.js > $SC/fx-$M.js
+//     node tools/shot.mjs show --no-presets --no-build --sizes 390x844 --out $SC/shots --eval $SC/fx-$M.js
+//     node tools/shot.mjs show --no-presets --no-build --sizes 390x844 --motion normal --out $SC/shots --eval $SC/fx-$M.js; done
+//   sed -e "s/__MODE__/showpreset/" docs/qa/fx-check.tpl.js > $SC/fx-showpreset.js; node tools/shot.mjs show show:mid show:ootori show:done show:grade show:legend --no-build --sizes 390x844 --out $SC/shots --eval $SC/fx-showpreset.js
 //   （本物のタイマーで1年を通す形は docs/qa/min-play.tpl.js の __TIMER__）
 //   （設定の保存の【動き】（開き直してもオフのまま、?seed= で保存しない、最高記録と続きが消えない）は docs/qa/save-check.tpl.js の m10）
 // 方式：
@@ -1892,5 +1898,451 @@
     try { if (localStorage.length) fail('保存が残っている'); } catch (e) { /* 使えない */ }
     return finish();
   }
+  // ============ (N) show：本番（T-407。回210。EV9）============
+  // 使い方：MODE を show（ふつうの速さで1年の本番を通す。本物のタイマー）・showfast（早送りで通す）・showctl（止める・早送りの切りかえ・離れる・新しいゲーム・
+  //   最後の組の「結果へ」）・showguest（急な話の印）・showpreset（show の6見本）に替えて、shot の --eval に渡す。show・showfast・showctl・showguest は
+  //     node tools/shot.mjs show --no-presets --no-build --sizes 390x844 --out $SC/shots --eval $SC/fx-show.js        （既定＝reduce と、--motion normal の両方）
+  //   showpreset は node tools/shot.mjs show show:mid show:ootori show:done show:grade show:legend --no-build --sizes 390x844 --eval ...
+  //   show は1回が約55秒、showctl は約60秒（1回の --eval の上限は300秒）。
+  // 見ること：組ごとに、perform の間が timing.perform（早送りは 1/3）のまま・gradeSpin が間の中・曲が view の歌手のジャンルと曲で seconds が間を超えない・
+  //   reel:grade の ms が config.timing.gradeSpin × 倍率で実際もそれに近い・止まった字が performed.grade・出来の音と振動・伝説の名演の jackpot と legend・
+  //   全員のあとの勝ち組の発表と fanfare・「結果へ」の1タップ。結果（state）は、エンジンだけで同じ操作をしたときと JSON で同じ。
+  const SHOW_MODES = ['show', 'showfast', 'showctl', 'showguest', 'showpreset'];
+  if (SHOW_MODES.indexOf(MODE) >= 0) {
+    const app = document.getElementById('app');
+    const SS = () => ui.showRun.state();
+    const CUE = { flop: 'miss', normal: 'stop', good: 'win', great: 'cheer', legend: 'jackpot' }; // 完了条件2（企画書の出来の音）
+    const gLabel = (k) => Dopa.config.grades.find((g) => g.key === k).label;
+    const snd = () => ui.sound.log.slice().reverse().map((e) => e.name);
+    const vib = () => ui.vibe.log.slice().reverse().map((e) => e.name);
+    const clearLogs = () => { ui.sound.log.length = 0; ui.vibe.log.length = 0; };
+    const reelAttr = () => { const r = $('.sh-reel'); return r ? r.getAttribute('data-reel') : null; };
+    const fxAttr = () => $('.screen') ? $('.screen').getAttribute('data-fx') : null;
+    const waitFor = async (cond, lim, step) => { const t = performance.now() + lim; while (!cond() && performance.now() < t) await sleep(step || 4); return !!cond(); };
+    const P = []; const proceeds = [];
+    const prevApply = E.apply;
+    E.apply = function (state, action) {
+      const r = prevApply.apply(this, arguments);
+      if (action.type === 'perform') P.push({ t: performance.now(), ev: r.events.find((e) => e.type === 'performed') || null, ended: r.events.find((e) => e.type === 'showEnded') || null, fast: ui.pace.fast() });
+      if (action.type === 'proceed') proceeds.push(performance.now());
+      return r;
+    };
+    const songs = []; const realPlay = ui.music.play;
+    ui.music.play = function (g, t, o) { songs.push({ genre: g, tune: t, seconds: o && o.seconds, at: performance.now() }); return realPlay.apply(this, arguments); };
+    // 出来のリールが止まった瞬間の字（done を呼ぶ直前の箱の字と、止める字として渡された値）。止まった直後に札へ描き直すので、あとからは見えない
+    const reelStops = []; const realSpin = ui.reel.spin;
+    ui.reel.spin = function (boxes, finals, key, done, opts) {
+      const wrapped = function () { reelStops.push({ text: boxes[0].textContent, attr: boxes[0].getAttribute('data-reel'), final: finals[0], key }); return done && done.apply(this, arguments); };
+      return realSpin.call(this, boxes, finals, key, wrapped, opts);
+    };
+    const startShow = (seed) => {
+      ui.pace.reset(true); ui.newGame(seed);
+      if (!ui.drive(ui.at('show', 1))) throw new Error('seed ' + seed + ' の 1年目の本番に着かない');
+      ui.show('show');
+      P.length = 0; songs.length = 0; proceeds.length = 0; reelStops.length = 0; resetApply(); clearLogs(); ui.motion.log.length = 0;
+    };
+    // エンジンだけで、いまの state から全員が歌って proceed したときの state（JSON）
+    const refEnd = (st0json, nPerform, withProceed) => {
+      let st = JSON.parse(st0json);
+      for (let k = 0; k < nPerform; k++) st = realApply.call(E, st, E.actions(st).find((a) => a.type === 'perform')).state;
+      if (withProceed) st = realApply.call(E, st, E.actions(st).find((a) => a.type === 'proceed')).state;
+      return j(st);
+    };
+    if (MODE !== 'showpreset') ui.motion.live(true); // 見本は live にする前の静止画を見る
+    const reduced = ui.motion.reduced();
+    const seedShow = 4; // 1年目の7組目で伝説の名演が出る（dev-ui の報告。この式が自分で確かめる）
+
+    // ---- 1年の本番を通して、組ごとに確かめる（show・showfast） ----
+    async function runPass(fastStart, seed) {
+      startShow(seed);
+      const st0 = j(ui.app.state);
+      const total = E.view(ui.app.state).show.total;
+      if (fastStart) $('.sh-fast').click();
+      if (ui.pace.fast() !== fastStart) fail('早送りが ' + fastStart + ' でない');
+      if (fastStart && $('.sh-fast').textContent !== 'ふつう ×1') fail('早送りのボタンの字');
+      const t0 = performance.now();
+      $('.sh-pause').click(); // ▶ 進める
+      if (ui.pace.paused()) fail('進めても paused のまま');
+      const rows = []; const bad = [];
+      const wantWait = (fast) => (T.perform * 1000) / (fast ? T.fastForward : 1);
+      for (let i = 0; i < total; i++) {
+        if (!(await waitFor(() => P.length > i, 9000, 3))) { bad.push((i + 1) + '組目の perform が来ない'); break; }
+        const p = P[i]; const tp = p.t;
+        const gap = i === 0 ? tp - t0 : tp - P[i - 1].t;
+        const wantGap = i === 0 ? (T.showOpen * 1000) / (fastStart ? T.fastForward : 1) : wantWait(P[i - 1].fast);
+        if (gap < wantGap - 5 || gap > wantGap + 90) bad.push((i + 1) + '組目の前の間 ' + gap.toFixed(0) + '（予定 ' + wantGap + '）');
+        if (!p.ev || p.ev.index !== i) bad.push((i + 1) + '組目の performed.index ' + (p.ev && p.ev.index));
+        await sleep(fastStart ? 20 : 50);
+        const v = E.view(ui.app.state);
+        const sg = v.singers.find((x) => x.id === p.ev.singerId);
+        // 回っている途中
+        const fx = fxAttr(); const rl = reelAttr();
+        if (fx !== 'reel:grade') bad.push((i + 1) + '組目 回っている途中の data-fx が ' + fx);
+        if (rl !== 'spinning') bad.push((i + 1) + '組目 data-reel が ' + rl);
+        const card = $('.sh-now');
+        if (!card || Number(card.getAttribute('data-singing')) !== i) bad.push((i + 1) + '組目 札が ' + (card && card.getAttribute('data-singing')) + ' の組');
+        const prim = $('[data-primary]');
+        const lastGroup = i === total - 1;
+        const wantPrim = lastGroup ? '結果へ' : '■ 止める';
+        if (!prim || prim.textContent.replace(/\s/g, '') !== wantPrim.replace(/\s/g, '')) bad.push((i + 1) + '組目 主ボタンが「' + (prim && prim.textContent) + '」（' + wantPrim + '）');
+        // 曲：view の歌手のジャンルと曲、seconds ＝ その組の待ち
+        const sgm = songs[songs.length - 1];
+        if (!sgm || sgm.genre !== sg.genre || sgm.tune !== sg.tune) bad.push((i + 1) + '組目 曲 ' + j(sgm) + '（' + sg.genre + ':' + sg.tune + '）');
+        else {
+          const mw = wantWait(p.fast);
+          if (Math.abs(sgm.seconds * 1000 - mw) > 1e-6) bad.push((i + 1) + '組目 曲の seconds ' + sgm.seconds + '（間 ' + mw + 'ms）');
+          if (sgm.at < tp - 1 || sgm.at > tp + 40) bad.push((i + 1) + '組目 曲を求めた時刻が perform から ' + (sgm.at - tp).toFixed(0) + 'ms');
+        }
+        const nameStart = snd();
+        const wantMusic = 'music:' + sg.genre + ':' + sg.tune;
+        if (nameStart.indexOf(wantMusic) < 0) bad.push((i + 1) + '組目 sound.log に ' + wantMusic + ' がない（' + nameStart.join(',') + '）');
+        if (!ui.music.playing() && !ui.sound.log.find((e) => e.name === wantMusic)) bad.push((i + 1) + '組目 playing が null');
+        // 止まるまで待つ
+        const spun = await waitFor(() => reelAttr() !== 'spinning', 3000, 2);
+        if (!spun) bad.push((i + 1) + '組目 リールが止まらない');
+        const entry = ui.motion.log.find((x) => x.name === 'reel:grade' && x.startedAt >= tp - 2 && x.startedAt <= tp + 120);
+        let ms = null; let act = null;
+        if (!entry) bad.push((i + 1) + '組目 reel:grade の記録がない');
+        else {
+          ms = entry.ms; act = entry.endedAt === null ? null : entry.endedAt - entry.startedAt;
+          const wms = expMs('gradeSpin', reduced, p.fast);
+          if (Math.abs(ms - wms) > 0.01) bad.push((i + 1) + '組目 reel:grade の ms ' + ms + '（' + wms + '）');
+          if (act === null || act < ms - 2 || act > ms + 150 || entry.skipped) bad.push((i + 1) + '組目 reel:grade 実際 ' + act + '・skipped ' + entry.skipped);
+          if (ms >= wantWait(p.fast)) bad.push((i + 1) + '組目 gradeSpin ' + ms + ' が perform の間 ' + wantWait(p.fast) + ' に収まらない');
+        }
+        await sleep(40);
+        const rs = reelStops[i];
+        if (!rs || rs.key !== 'gradeSpin' || rs.text !== gLabel(p.ev.grade) || rs.final !== gLabel(p.ev.grade) || rs.attr !== 'stopped') bad.push((i + 1) + '組目 リールが止まった瞬間の字 ' + j(rs) + '（performed.grade ' + p.ev.grade + '＝' + gLabel(p.ev.grade) + '・data-reel stopped）');
+        const vv = E.view(ui.app.state);
+        const slot = vv.show.slots[i];
+        const gradeEl = $('.sh-now .sh-grade');
+        if (!lastGroup && (!gradeEl || gradeEl.getAttribute('data-grade') !== p.ev.grade || gradeEl.textContent !== gLabel(p.ev.grade))) bad.push((i + 1) + '組目 止まった字が「' + (gradeEl && gradeEl.textContent) + '」（performed.grade ' + p.ev.grade + '＝' + gLabel(p.ev.grade) + '）');
+        if (slot.grade !== p.ev.grade) bad.push((i + 1) + '組目 view.slots[].grade が performed.grade と違う');
+        const rowEl = $('.sh-row[data-index="' + i + '"] .sh-row-grade');
+        if (!rowEl || rowEl.textContent !== slot.gradeLabel + ' +' + slot.score) bad.push((i + 1) + '組目 一覧の行が「' + (rowEl && rowEl.textContent) + '」');
+        const names = snd(); const vnames = vib();
+        const want = CUE[p.ev.grade];
+        if (names.indexOf(want) < 0) bad.push((i + 1) + '組目 出来の音 ' + want + ' がない（' + names.join(',') + '）');
+        const others = Object.keys(CUE).map((k) => CUE[k]).filter((n) => n !== want && n !== 'stop' && names.indexOf(n) >= 0);
+        if (others.length) bad.push((i + 1) + '組目 ほかの出来の音も鳴らした ' + others.join(','));
+        if (want === 'stop' && names.filter((n) => n === 'stop').length < 2) bad.push((i + 1) + '組目 普通の出来の stop がリールの stop のほかにない');
+        if (p.ev.grade === 'legend') { if (vnames.indexOf('legend') < 0) bad.push((i + 1) + '組目 伝説の名演なのに振動 legend がない'); } else if (vnames.length) bad.push((i + 1) + '組目 伝説の名演でないのに振動 ' + vnames.join(','));
+        if (!lastGroup || p.ev.grade === 'legend') { if (p.ev.grade === 'legend') { if (!$('.sh-now.grade-legend') || !$('.sh-legend-tag') || !$('.sh-legend-glow')) bad.push((i + 1) + '組目 金の飾りがない'); } else if ($('.sh-now.grade-legend') || $('.sh-legend-tag') || $('.sh-legend-glow')) bad.push((i + 1) + '組目 伝説の名演でないのに金の飾り'); }
+        rows.push((i + 1) + ':' + p.ev.grade + (p.ev.grade === 'legend' ? '★' : '') + ' 間' + gap.toFixed(0) + ' ms' + ms + '/' + (act === null ? '-' : act.toFixed(0)) + ' 曲' + (sgm ? (sgm.seconds * 1000).toFixed(0) : '-') + ' [' + sg.genre + ':' + sg.tune + '] 音' + names.join('/') + ' 振' + (vnames.join('/') || '-'));
+        if (!lastGroup) clearLogs(); // 最後の組の音は、あとの勝ち組の発表（fanfare）の確かめに残す
+      }
+      note((fastStart ? '早送り' : 'ふつうの速さ') + 'で seed ' + seed + ' の1年目（' + total + '組）を本物のタイマーで通した。設定 ' + (reduced ? 'reduce' : 'normal') + '\n    ' + rows.join('\n    '));
+      bad.forEach(fail);
+      // 全員のあと：勝ち組の発表と fanfare、「結果へ」の1タップ（最後の組のリールが回っているあいだも「結果へ」。PO の判断）
+      const L = P[total - 1];
+      if (!L || !L.ended) { fail('最後の perform に showEnded がない'); return; }
+      const tEnd = performance.now();
+      const ann = await waitFor(() => !!$('.sh-now.is-done'), 3000, 3);
+      if (!ann) { fail('勝ち組の発表が出ない'); return; }
+      const dt = performance.now() - L.t;
+      const lastMs = expMs('gradeSpin', reduced, L.fast);
+      if (dt < lastMs - 5 || dt > lastMs + 120) fail('最後の組から発表まで ' + dt.toFixed(0) + 'ms（gradeSpin ' + lastMs + '）');
+      const card = $('.sh-now.is-done'); const w = L.ended.winner;
+      if (card.getAttribute('data-winner') !== w) fail('勝ち組 data-winner ' + card.getAttribute('data-winner') + '（showEnded.winner ' + w + '）');
+      if ($('.sh-winner').textContent !== Dopa.config.feedTexts.winners[w]) fail('発表の字が「' + $('.sh-winner').textContent + '」');
+      { // 発表の中身：勝ち組の名前と得点が view と同じ（画面で数を比べない）
+        const vv = E.view(ui.app.state); const tl = (k) => vv.teams.find((x) => x.key === k).label;
+        const wt = $('.sh-win-team'); const pts = card.querySelector('.sh-win-box .sh-grade-pts');
+        if (!wt || wt.textContent !== (w === 'draw' ? '引き分け' : tl(w))) fail('発表の勝ち組の名前が「' + (wt && wt.textContent) + '」（' + w + '）');
+        if (!pts || pts.textContent !== vv.show.scores.shu + '−' + vv.show.scores.gin) fail('発表の得点が「' + (pts && pts.textContent) + '」（view ' + vv.show.scores.shu + '−' + vv.show.scores.gin + '）');
+        const sw = vv.show.scores.shu > vv.show.scores.gin ? 'shu' : vv.show.scores.shu < vv.show.scores.gin ? 'gin' : 'draw';
+        if (sw !== w) note('注：勝ち組 ' + w + ' は得点（' + vv.show.scores.shu + '−' + vv.show.scores.gin + '）の大小と違う（引き分けの扱いなどエンジンの決め方。画面は showEnded.winner のとおり）');
+      }
+      await sleep(40);
+      const nm = snd();
+      const wantEnd = CUE[P[total - 1].ev.grade];
+      if (nm.indexOf('fanfare') < 0) fail('fanfare がない（' + nm.join(',') + '）');
+      else if (nm.lastIndexOf('fanfare') < nm.lastIndexOf(wantEnd)) fail('fanfare が最後の組の出来の音（' + wantEnd + '）より前（' + nm.join(',') + '）');
+      const prim = $('[data-primary]');
+      if (prim.textContent.replace(/\s/g, '') !== '結果へ') fail('発表のあとの主ボタンが「' + prim.textContent + '」');
+      if (SS().ticking || reelAttr() === 'spinning') fail('発表のあとにタイマー・リールが残る');
+      note('全員のあと：最後の組から発表まで ' + dt.toFixed(0) + 'ms（gradeSpin ' + lastMs + '）・勝ち組 ' + w + '「' + $('.sh-winner').textContent + '」・音 ' + nm.join('/') + '・主ボタン「' + prim.textContent + '」');
+      await sleep(Math.min(1200, wantWait(L.fast) + 100)); // 待っても何も増えない
+      if (P.length !== total) fail('全員のあとにさらに perform を出した');
+      resetApply();
+      prim.click();
+      if (applyTotal !== 1 || applyCount.proceed !== 1) fail('「結果へ」でエンジンに出した操作 ' + j(applyCount));
+      if (proceeds.length !== 1) fail('proceed が ' + proceeds.length + ' 回');
+      if (ui.app.state.phase === 'show' || scr() === 'show') fail('「結果へ」のあと show のまま（' + scr() + '）');
+      if (ui.music.playing() !== null || SS().ticking || ui.reel.spinning()) fail('「結果へ」のあと曲・タイマー・リールが残る');
+      if (j(ui.app.state) !== refEnd(st0, total, true)) fail('最終の state がエンジンだけで進めた state と違う');
+      else note('「結果へ」の1タップ：proceed 1回・画面 ' + scr() + '・曲・タイマーなし・最終 state はエンジンだけで進めたものと JSON で同じ');
+    }
+    if (MODE === 'show') {
+      await runPass(false, seedShow);
+      const fresh = (reduced ? 'reduce' : 'normal');
+      if (!P.some((p) => p.ev && p.ev.grade === 'legend')) fail('seed ' + seedShow + ' の1年目に伝説の名演が出ない');
+      note('伝説の名演の組（jackpot と振動 legend）は ' + fresh + ' の本物のタイマーで上の行のとおり');
+      return finish();
+    }
+    if (MODE === 'showfast') {
+      await runPass(true, seedShow);
+      // 別のシードも早送りで（伝説の名演が出ない・出る組の差）
+      await runPass(true, 1);
+      return finish();
+    }
+
+    // ---- 止める・切りかえ・離れる・新しいゲーム・最後の組の「結果へ」（showctl） ----
+    if (MODE === 'showctl') {
+      const expWait = (fast) => (T.perform * 1000) / (fast ? T.fastForward : 1);
+      const unpause = () => $('.sh-pause').click();
+      // (1) 回っている途中に「止める」：リールがその場で止まり（skipped）、曲が止まり、エンジンに出さず、待ちの残りから続く
+      {
+        startShow(seedShow); const st0 = j(ui.app.state); unpause();
+        await waitFor(() => P.length >= 2, 12000, 3);
+        await waitFor(() => reelAttr() === 'spinning', 500, 2);
+        const tp = P[1].t; await sleep(Math.min(300, expMs('gradeSpin', reduced, false) / 2));
+        const a0 = applyTotal; const tPause = performance.now();
+        $('.sh-pause').click();
+        const st = SS(); const e0 = ui.motion.log.find((x) => x.name === 'reel:grade');
+        if (!e0 || !e0.skipped) fail('止める：reel:grade が skipped でない');
+        if (applyTotal !== a0) fail('止める：エンジンに出した');
+        if (ui.music.playing() !== null) fail('止める：曲が止まらない');
+        if (st.ticking) fail('止める：タイマーが残る');
+        if (!st.paused) fail('止める：paused でない');
+        const grade = $('.sh-now .sh-grade'); const p1 = P[1].ev;
+        if (!grade || grade.getAttribute('data-grade') !== p1.grade) fail('止める：止まった字が performed.grade でない（' + (grade && grade.textContent) + '）');
+        const wantLeft = expWait(false) - (tPause - tp);
+        if (Math.abs(st.waitLeft - wantLeft) > 40) fail('止める：残り ' + st.waitLeft.toFixed(0) + '（' + wantLeft.toFixed(0) + '）');
+        const n = P.length; await sleep(900);
+        if (P.length !== n || ui.music.playing() !== null) fail('止めているのに進んだ／曲が鳴る');
+        const tRes = performance.now(); unpause();
+        await waitFor(() => P.length > n, 5000, 3);
+        const resumed = P[n].t - tRes;
+        if (Math.abs(resumed - st.waitLeft) > 70) fail('進める：残りから続かない（' + resumed.toFixed(0) + 'ms、残り ' + st.waitLeft.toFixed(0) + '）');
+        note('止める（リール途中）：skipped true・曲 null・エンジンに0回・止まった字 ' + gLabel(p1.grade) + '・残り ' + st.waitLeft.toFixed(0) + 'ms（予定 ' + wantLeft.toFixed(0) + '）。900ms 待っても進まず、進めてから ' + resumed.toFixed(0) + 'ms で次の perform。音 ' + snd().join('/'));
+        if (j(ui.app.state) !== refEnd(st0, P.length, false)) fail('止める・進めるのあとの state がエンジンだけの state と違う');
+      }
+      // (2) 早送りの切りかえ：いまの待ち・リールの長さは変えない（次の組から新しい速さ）
+      for (const startFast of [false, true]) {
+        startShow(seedShow); if (startFast) $('.sh-fast').click(); unpause();
+        await waitFor(() => P.length >= 2, 12000, 3);
+        const tp = P[1].t; const ms1 = ui.motion.log.find((x) => x.name === 'reel:grade' && x.startedAt >= tp - 2);
+        // リールの途中・待ちの途中に3回切りかえる
+        await sleep(Math.max(20, expMs('gradeSpin', reduced, startFast) * 0.3));
+        $('.sh-fast').click(); await sleep(25); $('.sh-fast').click(); await sleep(25); $('.sh-fast').click();
+        const nowFast = ui.pace.fast();
+        await waitFor(() => P.length >= 3, 12000, 3);
+        const g12 = P[2].t - tp; const wantG = expWait(startFast);
+        if (g12 < wantG - 5 || g12 > wantG + 90) fail('早送りの切りかえ（始め ' + (startFast ? '早送り' : 'ふつう') + '）：切りかえた組の間が ' + g12.toFixed(0) + '（予定 ' + wantG.toFixed(0) + '）。待ちが延びた／縮んだ');
+        const act1 = ms1 && ms1.endedAt !== null ? ms1.endedAt - ms1.startedAt : null;
+        if (!ms1 || act1 === null || ms1.skipped || act1 > ms1.ms + 150 || act1 < ms1.ms - 2) fail('早送りの切りかえ：途中のリールの長さが ' + act1 + '（ms ' + (ms1 && ms1.ms) + '）');
+        await waitFor(() => P.length >= 4, 12000, 3);
+        const g23 = P[3].t - P[2].t; const wantN = expWait(nowFast);
+        if (g23 < wantN - 5 || g23 > wantN + 90) fail('早送りの切りかえ：次の組の間が ' + g23.toFixed(0) + '（予定 ' + wantN.toFixed(0) + '）');
+        const sg = songs[songs.length - 1];
+        if (sg.seconds * 1000 > g23 + 1) fail('早送りの切りかえ：曲の秒数 ' + sg.seconds + ' が間 ' + g23.toFixed(0) + ' を超える');
+        note('早送りの切りかえ（始め ' + (startFast ? '早送り' : 'ふつう') + '、途中で3回 → ' + (nowFast ? '早送り' : 'ふつう') + '）：切りかえた組の間 ' + g12.toFixed(0) + '（予定 ' + wantG.toFixed(0) + '）、リール ms ' + ms1.ms + ' 実際 ' + act1.toFixed(0) + '、次の組の間 ' + g23.toFixed(0) + '（予定 ' + wantN.toFixed(0) + '）、曲 ' + (sg.seconds * 1000).toFixed(0) + 'ms');
+        ui.show('title');
+      }
+      // (3) 止めているあいだの切りかえ：残りは変わらない
+      {
+        startShow(seedShow); unpause();
+        await waitFor(() => P.length >= 1, 12000, 3);
+        const tp = P[0].t; await sleep(expMs('gradeSpin', reduced, false) + 200);
+        $('.sh-pause').click(); const tPause = performance.now(); const left0 = SS().waitLeft;
+        $('.sh-fast').click(); $('.sh-fast').click(); $('.sh-fast').click();
+        const left1 = SS().waitLeft;
+        if (Math.abs(left1 - left0) > 1) fail('止めている切りかえで残りが変わった ' + left0 + '→' + left1);
+        await sleep(500);
+        const tRes = performance.now(); unpause();
+        await waitFor(() => P.length >= 2, 6000, 3);
+        const d = P[1].t - tRes;
+        if (Math.abs(d - left1) > 70) fail('止めて切りかえて進める：残り ' + left1.toFixed(0) + ' に対し ' + d.toFixed(0));
+        note('止めているあいだに3回切りかえ（→ 早送り）：残り ' + left0.toFixed(0) + '→' + left1.toFixed(0) + '、進めてから ' + d.toFixed(0) + 'ms で次の perform（全体 ' + (P[1].t - tp).toFixed(0) + 'ms ＝ 予定 ' + expWait(false) + ' ＋ 止めた時間）');
+        ui.show('title');
+      }
+      // (4) 画面を離れる（リールの途中・待ちの途中）
+      for (const where of ['reel', 'wait']) {
+        startShow(seedShow); unpause();
+        await waitFor(() => P.length >= 1, 12000, 3);
+        if (where === 'wait') await sleep(expMs('gradeSpin', reduced, false) + 250);
+        else await sleep(60);
+        const spinOn = ui.reel.spinning(); const mu = ui.music.playing();
+        if (where === 'reel' && !spinOn) fail('離れる前にリールが回っていない');
+        if (!mu) fail('離れる前に曲が鳴っていない');
+        const e0 = ui.motion.log.find((x) => x.name === 'reel:grade'); const n = P.length; const nS = ui.sound.log.length;
+        ui.show('title');
+        if (SS().ticking || ui.reel.spinning() || ui.music.playing() !== null) fail('離れる（' + where + '）：タイマー・リール・曲が残る');
+        if (where === 'reel' && (!e0.skipped || e0.endedAt === null)) fail('離れる（リール）：記録が skipped で閉じない');
+        if ($('[data-fx]')) fail('離れる：data-fx が残る');
+        const stg = SS().stage; if (stg) fail('離れる：見せ方が残る ' + j(stg));
+        await sleep(expWait(false) + 300);
+        if (P.length !== n || scr() !== 'title') fail('離れたあとに進んだ／画面が戻った（perform ' + (P.length - n) + '・' + scr() + '）');
+        const late = ui.sound.log.slice(0, ui.sound.log.length - nS).map((e) => e.name).filter((x) => x !== 'stop');
+        if (late.length) fail('離れたあとに音を求めた ' + late.join(','));
+        note('離れる（' + where + '）：タイマー・リール・曲なし・' + (where === 'reel' ? 'skipped true・' : '') + (expWait(false) + 300) + 'ms 待っても perform が増えず title のまま・離れたあとの音の求め 0');
+      }
+      // (5) 新しいゲーム（本番の途中。リールの途中・待ちの途中）
+      for (const where of ['reel', 'wait']) {
+        startShow(seedShow); unpause();
+        await waitFor(() => P.length >= 1, 12000, 3);
+        await sleep(where === 'wait' ? expMs('gradeSpin', reduced, false) + 250 : 60);
+        const n = P.length; ui.newGame(7);
+        if (SS().ticking || SS().stage || SS().waitLeft !== null) fail('新しいゲーム（' + where + '。画面を離れる前）：タイマー・見せ方・残りが残る ' + j(SS()));
+        ui.show('title');
+        if (SS().ticking || ui.reel.spinning() || ui.music.playing() !== null || SS().stage || SS().waitLeft !== null) fail('新しいゲーム（' + where + '）：本番の状態が残る ' + j(SS()));
+        await sleep(expWait(false) + 300);
+        if (P.length !== n || scr() !== 'title') fail('新しいゲーム（' + where + '）のあとに perform が出た／画面が戻った');
+        note('新しいゲーム（' + where + '）：タイマー・リール・曲・見せ方・残りなし、待っても perform が増えず title のまま');
+      }
+      // (6) 最後の組：リールが回っているあいだの「結果へ」と、止まったあと・発表のあとの「結果へ」。早送りで最後の1組の手前から
+      for (const when of ['spin', 'announce']) {
+        startShow(seedShow); const st0 = j(ui.app.state);
+        const total = E.view(ui.app.state).show.total;
+        for (let k = 0; k < total - 1; k++) ui.act(ui.findAction('perform')); // エンジンに出して最後の1組の手前へ
+        P.length = 0; ui.show('show');
+        $('.sh-fast').click(); unpause();
+        await waitFor(() => P.length >= 1, 5000, 3);
+        await sleep(40);
+        if (when === 'spin') {
+          if (!ui.reel.spinning()) fail('最後の組のリールが回っていない');
+          const pr = $('[data-primary]');
+          if (pr.textContent.replace(/\s/g, '') !== '結果へ') fail('最後の組のリールの途中の主ボタンが「' + pr.textContent + '」');
+          const e0 = ui.motion.log.find((x) => x.name === 'reel:grade'); resetApply(); const nSnd = ui.sound.log.length;
+          pr.click();
+          if (applyTotal !== 1 || applyCount.proceed !== 1) fail('結果へ（リールの途中）：エンジンに出した ' + j(applyCount));
+          if (ui.reel.spinning() || ui.music.playing() !== null || SS().ticking) fail('結果へ（リールの途中）：リール・曲・タイマーが残る');
+          if (!e0.skipped) fail('結果へ（リールの途中）：reel:grade が skipped でない');
+          if (scr() === 'show') fail('結果へ（リールの途中）：show のまま');
+          if (j(ui.app.state) !== refEnd(st0, total, true)) fail('結果へ（リールの途中）：state がエンジンだけで進めたものと違う');
+          await sleep(700);
+          if (snd().indexOf('fanfare') >= 0) fail('結果へ（リールの途中）：fanfare が鳴った（発表を見ない形のはず）');
+          if (scr() === 'show') fail('結果へ（リールの途中）：あとで show に戻った');
+          note('最後の組のリールが回っているあいだに「結果へ」：proceed 1回・リールは skipped・曲もタイマーも止まる・画面 ' + scr() + '・state はエンジンだけと同じ・fanfare なし（発表は見ない）');
+        } else {
+          await waitFor(() => !!$('.sh-now.is-done'), 3000, 3); await sleep(30);
+          resetApply(); $('[data-primary]').click();
+          if (applyTotal !== 1 || applyCount.proceed !== 1 || scr() === 'show') fail('結果へ（発表のあと）：' + j(applyCount) + '・' + scr());
+          if (j(ui.app.state) !== refEnd(st0, total, true)) fail('結果へ（発表のあと）：state がエンジンだけと違う');
+          note('発表のあとの「結果へ」：proceed 1回・画面 ' + scr() + '・state はエンジンだけと同じ');
+        }
+      }
+      return finish();
+    }
+
+    // ---- 急な話の印（showguest）：view.show.guestAt のあるシードで、印が time の位置にある。ないシードでは出ない ----
+    if (MODE === 'showguest') {
+      const guestSeeds = []; const noGuest = [];
+      const inviteGuest = (st, acts) => acts.find((x) => x.type === 'inviteGuest') || null; // 急な話が来たら呼ぶ（それ以外は sim.decide）
+      for (let s = 1; s <= 40; s++) {
+        ui.pace.reset(true); ui.newGame(s);
+        if (!ui.drive(ui.at('show', 1), inviteGuest)) continue;
+        (E.view(ui.app.state).show.guestAt ? guestSeeds : noGuest).push(s);
+      }
+      note('1年目の本番に急な話がある seed（1〜40）：' + guestSeeds.join(',') + '／ない：' + noGuest.length + ' 個');
+      if (!guestSeeds.length) { fail('guestAt のあるシードが1〜40にない'); return finish(); }
+      const checkMark = (label) => {
+        const v = E.view(ui.app.state); const g = v.show.guestAt; const cfg = Dopa.config.show;
+        const plot = $('.sh-plot'); const marks = $$('.sh-plot .sh-guest');
+        if (!g) { if (marks.length) fail(label + '：guestAt が null なのに印がある'); return; }
+        if (marks.length !== 1) { fail(label + '：印が ' + marks.length + ' 個'); return; }
+        const b = plot.getBoundingClientRect(); const m = marks[0].getBoundingClientRect();
+        const want = b.left + ((g.time - cfg.start) / (cfg.end - cfg.start)) * b.width;
+        if (Math.abs(m.left - want) > 1.5) fail(label + '：印が ' + m.left.toFixed(1) + 'px（' + want.toFixed(1) + 'px のはず。time ' + g.time + '）');
+        if (m.left < b.left - 1 || m.left > b.right + 1) fail(label + '：印が箱の外');
+        // 折れ線の同じ分の点と同じ横位置（curve[].minute と同じ物差し）
+        const cv = v.show.curve;
+        if (cv.length >= 2 && cv[cv.length - 1].minute >= g.time && cv[0].minute <= g.time) {
+          const pl = $('.sh-line.line-us').getBoundingClientRect();
+          const frac = (g.time - cv[0].minute) / (cv[cv.length - 1].minute - cv[0].minute);
+          const px = pl.left + frac * pl.width;
+          if (Math.abs(m.left - px) > 2.5) fail(label + '：印の横位置 ' + m.left.toFixed(1) + ' が折れ線の ' + g.time + ' 分（' + px.toFixed(1) + '）と合わない');
+        }
+        const lb = marks[0].querySelector('.sh-guest-label');
+        if (!lb || lb.textContent !== '急な話') fail(label + '：印の字');
+        return true;
+      };
+      for (const s of guestSeeds.slice(0, 4)) {
+        ui.pace.reset(true); ui.newGame(s); ui.drive(ui.at('show', 1), inviteGuest); ui.show('show');
+        const g = E.view(ui.app.state).show.guestAt;
+        // 歌い始める前・途中・全員のあと（経過のどの描き方でも同じ位置）。エンジンで進めて描き直す
+        const at = [];
+        const total = E.view(ui.app.state).show.total;
+        for (let k = 0; k <= total; k++) {
+          if (k > 0) ui.act(ui.findAction('perform'));
+          if (k % 3 === 0 || k === total) { ui.show('show'); checkMark('seed ' + s + '・' + k + '組のあと'); at.push(k); }
+        }
+        note('seed ' + s + '：急な話 ' + g.timeLabel + '（time ' + g.time + '）の印が、' + at.join('・') + ' 組のあとの描き方すべてで time の位置（グラフ幅に対する割合 ' + (((g.time - Dopa.config.show.start) / (Dopa.config.show.end - Dopa.config.show.start)) * 100).toFixed(1) + '%）');
+      }
+      // 急な話の時刻はエンジンでは 21:30 に決まっているので、view をつくりものに替えて、時刻が違っても time の位置に出ること（画面で時刻を数えていないこと）を見る
+      {
+        const realView = E.view; const s = guestSeeds[0];
+        ui.pace.reset(true); ui.newGame(s); ui.drive(ui.at('show', 1), inviteGuest);
+        const total = realView.call(E, ui.app.state).show.total;
+        for (let k = 0; k < Math.floor(total / 2); k++) ui.act(ui.findAction('perform'));
+        const got = [];
+        for (const tm of [1170, 1230, 1290, 1350, 1400]) {
+          E.view = function (st) { const r = realView.apply(this, arguments); if (r && r.show) r.show = Object.assign({}, r.show, { guestAt: { time: tm, timeLabel: 'x' } }); return r; };
+          try { ui.show('show'); checkMark('作り物の guestAt.time ' + tm); const m = $('.sh-guest'); got.push(tm + '→' + (m ? Math.round(m.getBoundingClientRect().left - $('.sh-plot').getBoundingClientRect().left) : '-') + 'px'); } finally { E.view = realView; }
+        }
+        note('view の guestAt.time を作り物にして時刻を替えても、印が time の位置（箱の左からの px：' + got.join('、') + '）');
+        ui.show('title');
+      }
+      // 急な話のないシードでは印が出ない
+      for (const s of noGuest.slice(0, 3)) {
+        ui.pace.reset(true); ui.newGame(s); ui.drive(ui.at('show', 1), inviteGuest); ui.show('show'); checkMark('seed ' + s + '（急な話なし）');
+        if ($$('.sh-guest').length) fail('seed ' + s + '：急な話なしなのに印がある');
+      }
+      note('急な話のない seed ' + noGuest.slice(0, 3).join(',') + '：印なし');
+      return finish();
+    }
+
+    // ---- 見本（showpreset）：静止画。音・振動・AudioContext・曲・タイマー・リールの動きなし、押しても結果が変わらない ----
+    if (MODE === 'showpreset') {
+      const pr = document.documentElement.getAttribute('data-preset') || 'show';
+      if (scr() !== 'show' || !ui.still) return 'skip';
+      const s0 = j(ui.app.state); const v = E.view(ui.app.state);
+      if (ui.sound.log.length || ui.vibe.log.length || ui.sound.created() || ui.music.playing() !== null) fail(pr + '：見本で音・振動・曲を求めた／AudioContext を作った');
+      if (SS().ticking || ui.motion.log.length || ui.motion.live()) fail(pr + '：見本でタイマー・演出が動いている');
+      if (ui.motion.log.some((x) => x.name === 'reel:grade')) fail(pr + '：見本で reel:grade が動いた');
+      if ($('[data-fx]')) fail(pr + '：見本に data-fx');
+      if ($('.enter') || $('.reveal')) fail(pr + '：見本に .enter・.reveal が付いている');
+      const reel = $('.sh-reel');
+      if (pr === 'grade') {
+        if (!reel || reel.getAttribute('data-reel') !== 'spinning' || reel.textContent !== gLabel('good')) fail('grade：リールの静止画が回っている途中の字（好演）でない（' + (reel && reel.textContent) + '）');
+        if (SS().stage.mode !== 'frozen') fail('grade：stage が frozen でない');
+        if (Number($('.sh-now').getAttribute('data-singing')) !== v.show.index - 1) fail('grade：札が歌っている組でない');
+        const sel = $('.sh-now').getAttribute('data-singing');
+        if (!$('.sh-row[data-index="' + sel + '"] .sh-row-grade.none')) fail('grade：その組の一覧の行にまだ出来が出ている（回っている途中のはず）');
+      } else if (reel) fail(pr + '：リールがある');
+      if (pr === 'legend') {
+        const i = v.show.index - 1; const sl = v.show.slots[i];
+        if (sl.grade !== Dopa.config.producer.legendGrade) fail('legend：直前の組が伝説の名演でない（' + sl.grade + '）');
+        if (!$('.sh-now.grade-legend') || !$('.sh-legend-tag') || $('.sh-legend-tag').textContent.indexOf(sl.gradeLabel) < 0) fail('legend：金の光・札がない');
+        note('legend：' + (i + 1) + '組目 ' + sl.gradeLabel + ' ' + sl.score + '点の直後、金の光と札あり、年 ' + v.year);
+      }
+      if (pr === 'done') {
+        if (!$('.sh-now.is-done') || !$('.sh-winner') || $('[data-primary]').textContent.replace(/\s/g, '') !== '結果へ') fail('done：勝ち組の発表・「結果へ」がない');
+        note('done：data-winner「' + $('.sh-now.is-done').getAttribute('data-winner') + '」（見本では showEnded がなくても発表の字は「' + $('.sh-winner').textContent + '」）');
+      }
+      await sleep(1300);
+      if (j(ui.app.state) !== s0 || scr() !== 'show' || SS().ticking) fail(pr + '：1.3秒待ったら変わった');
+      note(pr + '：静止画（音・振動・曲・AudioContext・タイマー・data-fx・.enter なし）。1.3秒待っても state・画面が同じ。主ボタン「' + ($('[data-primary]') ? $('[data-primary]').textContent : '-') + '」');
+      // 押しても結果は変わらない：止める↔進める（done は結果へ）
+      if (pr !== 'done') {
+        resetApply(); ui.motion.live(true);
+        const pb = $('.sh-pause'); pb.click();
+        if (applyTotal !== 0) fail(pr + '：「▶ 進める」でエンジンに出した');
+        if (j(ui.app.state) !== s0) fail(pr + '：進めて state が変わった');
+        if (pr === 'grade') {
+          if ($('.sh-reel')) fail('grade：進めたあともリールの静止画が残る');
+          const vv = E.view(ui.app.state); const i = vv.show.index - 1;
+          const ge = $('.sh-now .sh-grade');
+          if (!ge || ge.textContent !== vv.show.slots[i].gradeLabel) fail('grade：進めたあとの出来の字が view と違う（' + (ge && ge.textContent) + '）');
+          else note('grade：「▶ 進める」でエンジンに0回・リールの静止画が実際の出来「' + ge.textContent + '」に替わる');
+        }
+        ui.show('title');
+      }
+      if (ui.sound.log.some((e) => e.played) || ui.vibe.log.some((e) => e.done)) fail(pr + '：押したあとに実際に鳴らした／振動した');
+      return finish();
+    }
+  }
+
   return 'MODE がありません: ' + MODE;
 })()
