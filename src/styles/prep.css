@@ -252,6 +252,10 @@ div.tr-row.picked {
 }
 
 /* ---- 演出の発注 ---- */
+/* 説明は2つの文を文の切れ目で折る（幅320・360で1〜2字だけ次の行にこぼれないように。T-306） */
+.stage .ev-desc {
+  white-space: pre-line;
+}
 .st-rest {
   flex: none;
   margin: 0;
@@ -301,9 +305,6 @@ div.tr-row.picked {
 .gu-row strong {
   font-size: var(--fs-body);
   font-variant-numeric: tabular-nums;
-}
-.gu-left.neg {
-  color: var(--lose);
 }
 .screen button.gu-invite {
   border: 2px solid var(--gold);

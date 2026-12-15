@@ -233,13 +233,13 @@
           el('strong', { class: 'pick-name', text: o.name }),
           el('span', { class: 'pick-memo', text: o.effect }),
         ]),
-        el('span', { class: 'pick-cost', 'data-nowrap': true, text: ui.fmt.money(o.cost) }),
+        ui.pickCost(ui.fmt.money(o.cost), !o.picked && !o.canPick),
         el('span', { class: 'pick-mark', 'aria-hidden': 'true', text: o.picked ? '✓' : '' }),
       ]);
     });
     root.appendChild(
       el('div', { class: 'screen prep stage fit' }, [
-        ui.eventHead(v, '演出の発注', '残りの予算で買えるものだけ選べる。選ばずに進んでもよい。'),
+        ui.eventHead(v, '演出の発注', '残りの予算で買えるものだけ選べる。\n選ばずに進んでもよい。'), // 文の切れ目で折る（幅320・360で1〜2字だけこぼれないように。prep.css。T-306）
         el('p', { class: 'st-rest' }, [
           el('span', { 'data-nowrap': true, text: '選んだあとの残り' }),
           el('strong', { class: 'st-rest-num' + (st.restAfter < 0 ? ' neg' : ''), 'data-nowrap': true, text: ui.fmt.money(st.restAfter) }),
@@ -255,7 +255,9 @@
   function renderGuest(root) {
     var v = view();
     var g = v.guest;
-    var invite = g.canInvite ? ui.findAction('inviteGuest') : null;
+    // 呼べるかは actions() に inviteGuest があるかで決める。canInvite が false の分岐（注と赤字の残り）は T-306 で消した：
+    // エンジンは呼べない状態で急な話を開かない（宿題 H-035 の (1)）
+    var invite = ui.findAction('inviteGuest');
     var row = function (label, value, cls) {
       return el('p', { class: 'gu-row' }, [
         el('span', { class: 'gu-label', 'data-nowrap': true, text: label }),
@@ -276,9 +278,8 @@
           el('p', { class: 'gu-name', text: g.name }),
           row('出演料', ui.fmt.money(g.cost), 'gu-cost'),
           row('出る時刻', '本番の ' + g.atLabel, 'gu-at'),
-          row('呼んだあとの残り', ui.fmt.money(g.leftAfter), 'gu-left' + (g.leftAfter < 0 ? ' neg' : '')),
+          row('呼んだあとの残り', ui.fmt.money(g.leftAfter), 'gu-left'),
         ]),
-        g.canInvite ? null : el('p', { class: 'note', text: 'いまの予算では呼べない' }),
         actions,
       ]),
     );

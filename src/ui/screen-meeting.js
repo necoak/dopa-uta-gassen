@@ -94,14 +94,21 @@
           el('strong', { class: 'pick-name', text: h.name }),
           el('span', { class: 'pick-memo', text: h.memo }),
         ]),
-        el('span', { class: 'pick-cost', 'data-nowrap': true, text: ui.fmt.money(h.cost) }),
+        ui.pickCost(ui.fmt.money(h.cost), !h.canPick),
         el('span', { class: 'pick-mark', 'aria-hidden': 'true', text: h.picked ? '✓' : '' }),
       ]);
     });
+    // 選んでいる司会の「選んだあとの残り」（view.plan.leftAfter。T-306）。司会を選ぶ前は null なので「—」。
+    // 払えない司会（canPick false）の leftAfter（0 を割る）は出さない：選べないので、カードに「予算が足りない」とだけ出す
+    var rest = el('p', { class: 'pl-rest' }, [
+      el('span', { 'data-nowrap': true, text: '選んだあとの残り' }),
+      el('strong', { class: 'pl-rest-num' + (p.leftAfter !== null && p.leftAfter < 0 ? ' neg' : ''), 'data-nowrap': true, text: p.leftAfter === null ? '—' : ui.fmt.money(p.leftAfter) }),
+    ]);
     var blockers = !p.canProceed && p.blockers.length ? el('p', { class: 'blockers', text: p.blockers.join('・') }) : null;
     root.appendChild(
       el('div', { class: 'screen meeting plan fit' }, [
         ui.eventHead(v, '企画会議', 'テーマで強くなる世代とジャンルが変わる。大物の司会は数字に効くが高い。'),
+        rest,
         el('div', { class: 'scroll pick-list' }, [
           el('h3', { class: 'pick-head', 'data-nowrap': true, text: 'テーマ' }),
           el('div', { class: 'pick-group' }, themes),
@@ -162,6 +169,23 @@
   }
 
   var JACKPOT_TRIES = 200; // 大当たりの見本を探すシードの数（ゲームの数ではない）
+  var TIGHT_TRIES = 200; // plan:tight を探すシードの数（ゲームの数ではない。T-306）
+  var TIGHT_SKIP = 1; // plan:tight の決まった操作：スポンサー営業で、view.sponsor.options の並びの先頭から飛ばす数（T-306）
+
+  // plan:tight の決まった操作（T-306）：スポンサー営業では、並びの先頭 TIGHT_SKIP 社を飛ばし、選べるものを順に上限まで選んで進む。
+  // ほかの phase は見本の決まった進め方（ui.drive の既定）。条件を落とすと翌年の予算が減り、企画会議で払えない司会が出る年がある
+  function tightPick(state, acts) {
+    if (state.phase !== 'sponsor') return null;
+    var sp = Dopa.engine.view(state).sponsor;
+    var picked = sp.options.filter(function (o) { return o.picked; }).length;
+    for (var i = TIGHT_SKIP; i < sp.options.length && picked < sp.max; i++) {
+      var o = sp.options[i];
+      if (o.picked || !o.canPick) continue;
+      for (var j = 0; j < acts.length; j++) if (acts[j].type === 'toggleSponsor' && acts[j].sponsor === o.id) return acts[j];
+    }
+    for (var k = 0; k < acts.length; k++) if (acts[k].type === 'proceed') return acts[k];
+    return null;
+  }
 
   ui.defineScreen('budget', {
     render: renderBudget,
@@ -194,6 +218,21 @@
         first(); // pickHost
         return view().plan.canProceed;
       }),
+      // 残りが少なく、払えない司会（canPick false）がある企画会議（T-306。宿題 H-034 の (1)(2)）。seed から順に、tightPick の決まった操作で
+      // 進めて、そうなる最初の企画会議を探す。着いたら、はじめのテーマと、はじめの選べる司会を選ぶ（選んだあとの残りが出る）
+      tight: function (seed) {
+        for (var s = seed; s < seed + TIGHT_TRIES; s++) {
+          ui.newGame(s);
+          var ok = ui.drive(function (v, st) {
+            return st.phase === 'ending' || (st.phase === 'plan' && v.plan.hosts.some(function (h) { return !h.canPick; }));
+          }, tightPick);
+          if (!ok || ui.app.state.phase !== 'plan') continue;
+          first(); // pickTheme
+          first(); // pickHost（actions() の pickHost は選べる司会だけ）
+          return view().plan.canProceed && view().plan.hosts.some(function (h) { return !h.canPick; });
+        }
+        return false;
+      },
     },
   });
 

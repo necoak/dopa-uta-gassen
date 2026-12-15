@@ -109,3 +109,21 @@
   font-size: var(--fs-body);
   font-variant-numeric: tabular-nums;
 }
+
+/* 企画会議の「選んだあとの残り」（view.plan.leftAfter。T-306。演出の発注の .st-rest と同じ形） */
+.pl-rest {
+  flex: none;
+  margin: 0;
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  font-size: var(--fs-label);
+}
+.pl-rest-num {
+  font-size: var(--fs-head);
+  font-variant-numeric: tabular-nums;
+}
+.pl-rest-num.neg {
+  color: var(--lose);
+}

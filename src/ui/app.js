@@ -13,7 +13,8 @@
 // - 操作は ui.act(action) で出し、そのあと ui.route() を呼ぶと、phase に合う画面へ切りかわる
 // - 保存（T-304。docs/api.md 8.1節）：ui.act が yearStarted で続き（run）を、gameOver で最高記録を書く（ui.store）。
 //   遊んでいるプレイ（ui.startGame・ui.resumeGame で始めたもの。保存してよい起動だけ）で、エンジンの呼び出しが例外を投げたら、
-//   続きを消してタイトルに戻す（ui.abandon。D-052 (1)。壊れた続きで「続きから」が毎回止まらないように）
+//   続きを消してタイトルに戻す（ui.abandon。D-052 (1)。壊れた続きで「続きから」が毎回止まらないように）。
+//   操作が断られた（rejected）ときはタイトルに戻すが、続きは消さない（D-053 (1)。T-306）
 (function () {
   'use strict';
   var Dopa = (globalThis.Dopa = globalThis.Dopa || {});
@@ -75,8 +76,9 @@
 
   // 数の見せ方（丸めの桁は config。docs/api.md 7節「丸めて見せる桁は config に置く」）
   ui.fmt = {
+    // 負の数のマイナスは「−」（U+2212。delta・points と同じ字。T-306）。正の数と0は前と同じ
     money: function (v) {
-      return Number(v).toFixed(Dopa.config.money.decimals) + '億円';
+      return Number(v).toFixed(Dopa.config.money.decimals).replace(/^-/, '−') + '億円';
     },
     delta: function (v) {
       var s = Math.abs(Number(v)).toFixed(Dopa.config.money.decimals) + '億円';
@@ -117,6 +119,14 @@
       ]),
       desc ? el('p', { class: 'ev-desc', text: desc }) : null,
     ]);
+  };
+
+  // 選ぶカードの額の欄（T-306）。short（払えない＝view の canPick が false）なら、額の下に「予算が足りない」を添える
+  // （docs/mock/screen-flow.html の演出の発注。plan の司会と stage の演出が使う。見た目は screens.css の .pick-price）
+  ui.pickCost = function (text, short) {
+    var cost = el('span', { class: 'pick-cost', 'data-nowrap': true, text: text });
+    if (!short) return cost;
+    return el('span', { class: 'pick-price' }, [cost, el('span', { class: 'pick-short', 'data-nowrap': true, text: '予算が足りない' })]);
   };
 
   // actions() の中から、型と中身が合う操作を探す（画面は actions() が出したオブジェクトだけを出す。UC2）
@@ -275,13 +285,15 @@
     return app.live && ui.store.enabled();
   }
 
-  // 壊れたプレイを捨てる（D-052 (1)）：続き（run）を消し（最高記録は残す）、state を捨ててタイトルを出す
-  ui.abandon = function (err) {
+  // 壊れたプレイを捨てる（D-052 (1)）：続き（run）を消し（最高記録は残す）、state を捨ててタイトルを出す。
+  // opts.keepRun（T-306。D-053 (1)）：操作が断られた（rejected）ときは、保存の続き（年の始めの run）を消さずに残す
+  ui.abandon = function (err, opts) {
+    var keepRun = !!(opts && opts.keepRun);
     app.abandoned = String(err && err.message ? err.message : err);
     try {
-      if (globalThis.console && console.warn) console.warn('ドパ歌：続けられないプレイをやめ、タイトルに戻しました（' + app.abandoned + '）');
+      if (globalThis.console && console.warn) console.warn('ドパ歌：続けられないプレイをやめ、タイトルに戻しました（' + app.abandoned + '）' + (keepRun ? '。続きは残しました' : ''));
     } catch (e) { /* 何もしない */ }
-    ui.store.clearRun();
+    if (!keepRun) ui.store.clearRun();
     app.state = null;
     app.events = [];
     app.live = false;
@@ -320,17 +332,23 @@
     return app.state;
   };
 
-  // 操作を出す。遊んでいるプレイでエンジンが例外を投げた（断られたも同じ）ときは、捨ててタイトルに戻し null を返す（D-052 (1)）
+  // 操作を出す。遊んでいるプレイでエンジンが例外を投げたときは、続きを消してタイトルに戻し null を返す（D-052 (1)）。
+  // 操作が断られた（rejected）ときは、タイトルに戻し null を返すが、保存の続きは消さない（D-053 (1)。T-306）。
+  // 守りが効かないとき（?seed= などの確かめる起動、見本、?screen=）は、どちらも前と同じく例外を投げる
   ui.act = function (action) {
     if (!action) throw new Error('出す操作がありません（phase ' + (app.state && app.state.phase) + '）');
     var r = engineCall(function () {
-      var out = Dopa.engine.apply(app.state, action);
-      out.events.forEach(function (e) {
-        if (e.type === 'rejected') throw new Error('操作が断られました: ' + action.type + '（' + e.reason + '）');
-      });
-      return out;
+      return Dopa.engine.apply(app.state, action);
     });
     if (!r) return null;
+    for (var i = 0; i < r.events.length; i++) {
+      var e = r.events[i];
+      if (e.type !== 'rejected') continue;
+      var err = new Error('操作が断られました: ' + action.type + '（' + e.reason + '）');
+      if (!guarded() || rendering > 0) throw err;
+      ui.abandon(err, { keepRun: true });
+      return null;
+    }
     app.state = r.state;
     app.events = r.events;
     // 保存（docs/api.md 8.1節の書く時点 2・3。保存してよい起動だけ。ui.store が見る）

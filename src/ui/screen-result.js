@@ -242,6 +242,10 @@
       fired: resultWhere(function (r) { return r.verdict === 'fired'; }),
       // 勇退を選べる（主ボタン「次の年へ」の上に「勇退する」。記録の文字がいちばん多い）
       retire: resultWhere(function (r) { return r.canRetire; }),
+      // スポンサーの条件を落とし、翌年の予算会議で引く額（nextBudgetPenalty）が0でない（T-306。宿題 H-040 の (4)）
+      penalty: resultWhere(function (r) {
+        return r.nextBudgetPenalty > 0 && r.sponsorChecks.some(function (x) { return !x.met; });
+      }),
     },
   });
 

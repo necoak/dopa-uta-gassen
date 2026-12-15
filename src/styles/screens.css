@@ -310,6 +310,20 @@
 .pick-cost.add {
   color: var(--win);
 }
+/* 払えないカードの額の欄：額の下に「予算が足りない」（T-306。plan の司会と stage の演出） */
+.pick-price {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 1px;
+}
+.pick-short {
+  font-size: var(--fs-min);
+  font-weight: 700;
+  color: var(--lose);
+  white-space: nowrap;
+}
 .pick-mark {
   flex: none;
   width: 1em;

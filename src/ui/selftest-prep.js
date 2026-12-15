@@ -151,6 +151,21 @@
     return bad.length ? bad.join('、') : { ok: true, detail: '残り ' + rest.textContent };
   }, { screen: 'stage' });
 
+  // T-306（宿題 H-035 の (2)）：買えない演出（選んでいなくて canPick false）にだけ「予算が足りない」が付く
+  ui.registerSelfTest('stage：「予算が足りない」は買えない演出にだけ付く', function (ctx) {
+    var st = view().stage;
+    var bad = [];
+    var short = 0;
+    st.options.forEach(function (o) {
+      var c = ctx.root.querySelector('[data-stage="' + o.id + '"]');
+      var has = !!(c && c.querySelector('.pick-short'));
+      if (has) short++;
+      if (has !== (!o.picked && !o.canPick)) bad.push(o.id);
+    });
+    if (ctx.params && ctx.params.preset === 'poor' && short === 0) bad.push('見本 poor なのに「予算が足りない」がない');
+    return bad.length ? bad.join('、') : { ok: true, detail: '予算が足りない ' + short + ' 個' };
+  }, { screen: 'stage' });
+
   // ---- guest ----
   ui.registerSelfTest('guest：呼んだあとの残りの文字が view.guest.leftAfter を含む', function (ctx) {
     var g = view().guest;

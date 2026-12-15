@@ -75,6 +75,31 @@
     return off === want ? { ok: true, detail: '押せない ' + off + ' 個' } : '押せないボタンが ' + off + ' 個（canPick false は ' + want + '）';
   }, { screen: 'plan' });
 
+  // T-306（宿題 H-034 の (1)）：見本 tight では、押せない司会が1人以上ある（上の自己テストが 0 と 0 の空振りにならない）
+  ui.registerSelfTest('plan：「予算が足りない」は canPick false の司会にだけ付く（見本 tight では1人以上）', function (ctx) {
+    var hosts = view().plan.hosts;
+    var bad = [];
+    var short = 0;
+    hosts.forEach(function (h) {
+      var c = ctx.root.querySelector('[data-host="' + h.id + '"]');
+      var has = !!(c && c.querySelector('.pick-short'));
+      if (has) short++;
+      if (has === h.canPick) bad.push(h.id + '（canPick ' + h.canPick + '）');
+    });
+    if (ctx.params && ctx.params.preset === 'tight' && short === 0) bad.push('見本 tight なのに押せない司会がない');
+    return bad.length ? bad.join('、') : { ok: true, detail: '予算が足りない ' + short + ' 人' };
+  }, { screen: 'plan' });
+
+  ui.registerSelfTest('plan：「選んだあとの残り」が view.plan.leftAfter と同じ（選ぶ前は「—」）', function (ctx) {
+    var p = view().plan;
+    var node = ctx.root.querySelector('.pl-rest-num');
+    if (!node) return '選んだあとの残りが出ていない';
+    var want = p.leftAfter === null ? '—' : ui.fmt.money(p.leftAfter);
+    if (node.textContent !== want) return '「' + node.textContent + '」（leftAfter ' + p.leftAfter + '）';
+    if (node.classList.contains('neg') !== (p.leftAfter !== null && p.leftAfter < 0)) return '赤字の色が leftAfter と合わない';
+    return { ok: true, detail: node.textContent };
+  }, { screen: 'plan' });
+
   ui.registerSelfTest('plan：選んでいるものと「決めて先へ」が view と合う', function (ctx) {
     var p = view().plan;
     var bad = [];
