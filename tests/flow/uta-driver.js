@@ -77,13 +77,17 @@ const SCHEDULED = ['budget', 'plan', 'train', 'sponsor', 'train', 'offer', 'trai
 const STEP_CAP = 3000;
 const STEP_CAP_LONG = 8000;
 
-// opts: { seed, rnd, weights, maxSteps, yearCap（これを超えたら retire の重みを大きくする）, onStep(ctx) }
+// opts: { seed, rnd, weights, maxSteps, yearCap（これを超えたら retire の重みを大きくする）, onStep(ctx), onState(state, ctx) }
 // onStep は apply の前（before: state, view は読んだときだけ）と後（after: result）で呼ぶ
+// onState（T-305 で足した。省くと今までと同じ）は、create のすぐあと（ctx.result は null）と、apply のたび（ctx.result はその結果）に、
+//   これから遊び続ける state を渡して呼ぶ。state（別のオブジェクトでもよい）を返すと、遊びはその state で続く（保存して読み直した state で続ける通しプレイ）。
+//   何も返さなければ（undefined）そのまま
 function playOne(E, opts) {
   const rnd = opts.rnd || mulberry32(opts.seed * 7 + 1);
   const weights = Object.assign({}, DEFAULT_WEIGHTS, opts.weights || {});
   const maxSteps = opts.maxSteps || STEP_CAP;
   let state = E.create({ seed: opts.seed });
+  if (opts.onState) state = opts.onState(state, { steps: 0, result: null }) || state;
   let steps = 0;
   const chosen = [];
   for (;;) {
@@ -98,6 +102,7 @@ function playOne(E, opts) {
     const result = E.apply(state, action);
     if (opts.onStep) opts.onStep({ before, action, result, actions, steps });
     state = result.state;
+    if (opts.onState) state = opts.onState(state, { steps, result }) || state;
   }
   return { state, steps, chosen };
 }
