@@ -137,6 +137,10 @@
  },
  {
   "screen": "news",
+  "preset": "searching"
+ },
+ {
+  "screen": "news",
   "preset": "found"
  },
  {
