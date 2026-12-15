@@ -231,6 +231,13 @@
   font-size: var(--fs-label);
   color: var(--ink-weak);
 }
+/* 候補の名前は1行（長い名前は「…」で切る。data-name="clip"） */
+.tb-cand-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .tb-cand-sub {
   font-size: var(--fs-min);
   color: var(--ink-weak);
@@ -252,12 +259,12 @@
   color: var(--ink-weak);
   font-variant-numeric: tabular-nums;
 }
+/* 候補がいないときは、知らせが一覧の箱の場所を埋める（詰めたあとの数は主ボタンのすぐ上に置く） */
 .tb-nosub {
-  flex: none;
+  flex: 1 1 auto;
 }
 .tb-shrink-info {
   flex: none;
-  margin-top: auto;
 }
 .tb-count {
   font-size: var(--fs-body);
