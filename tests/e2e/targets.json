@@ -41,6 +41,10 @@
  },
  {
   "screen": "budget",
+  "preset": "spinning"
+ },
+ {
+  "screen": "budget",
   "preset": "spun"
  },
  {
