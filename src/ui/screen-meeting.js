@@ -13,18 +13,9 @@
     return Dopa.engine.view(ui.app.state);
   }
 
-  // 操作を出して、phase に合う画面へ（year に戻る・仮の進め方へ）
-  function run(action) {
-    if (!action) return;
-    ui.act(action);
-    ui.route();
-  }
-
-  function primary(label, action, extra) {
-    var attrs = { type: 'button', class: 'primary', 'data-primary': true, text: label, disabled: !action, onclick: function () { run(action); } };
-    Object.keys(extra || {}).forEach(function (k) { attrs[k] = extra[k]; });
-    return el('div', { class: 'actions' }, [el('button', attrs)]);
-  }
+  // 操作を出して phase に合う画面へ（ui.run）、主ボタンの行（ui.primaryRow）は src/ui/app.js（T-206 で移した）
+  var run = ui.run;
+  var primary = ui.primaryRow;
 
   // 他局トップとの差（ポイント）。丸めの桁は config.rating.decimals
   function points(v) {
@@ -164,25 +155,10 @@
   }
 
   // ---- 見本（決まったシードと決まった操作。UC5） ----
-  function at(phase, year) {
-    return function (v, s) {
-      return s.phase === phase && v.year === year;
-    };
-  }
-  // 見本なしで開いたとき：その phase の入口まで進める
-  function openAt(phase, year) {
-    return function (seed) {
-      ui.newGame(seed);
-      if (!ui.drive(at(phase, year))) throw new Error(phase + ' の ' + year + '年目に着きません（seed ' + seed + '）');
-    };
-  }
-  function presetAt(phase, year, then) {
-    return function (seed) {
-      ui.newGame(seed);
-      if (!ui.drive(at(phase, year))) return false;
-      return then ? then() : true;
-    };
-  }
+  // at・openAt・presetAt は src/ui/app.js の ui.at・ui.openAt・ui.presetAt（T-206 で移した）
+  var at = ui.at;
+  var openAt = ui.openAt;
+  var presetAt = ui.presetAt;
   // いちばん先の操作（actions()[0]）を出す
   function first() {
     ui.act(Dopa.engine.actions(ui.app.state)[0]);

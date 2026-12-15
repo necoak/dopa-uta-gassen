@@ -23,8 +23,8 @@
   // 仮の進め方（UC7。T-205〜T-210 で本物の画面に替える）：まだ画面のない phase の一覧。
   // 遊んでいるときにこの phase になったら、Dopa.sim.decide(state, 'balanced') で、画面のある phase に着くまで進める。
   // 本物の画面を作ったタスクは、その phase をここから外す（この1か所だけ）
-  // T-205 で budget・plan・sponsor を外した
-  var PROVISIONAL = ['train', 'news', 'offer', 'stage', 'guest', 'cut', 'announce', 'trouble', 'order', 'show', 'result', 'ending'];
+  // T-205 で budget・plan・sponsor、T-206 で train・stage・guest を外した
+  var PROVISIONAL = ['news', 'offer', 'cut', 'announce', 'trouble', 'order', 'show', 'result', 'ending'];
   var PROVISIONAL_POLICY = 'balanced';
 
   var defs = {}; // 画面の定義（ui.defineScreen）
@@ -122,6 +122,45 @@
       if (list[i].type === type && (key === undefined || list[i][key] === value)) return list[i];
     }
     return null;
+  };
+
+  // 操作を出して、phase に合う画面へ切りかえる（year に戻る・次のイベントの画面・仮の進め方へ）。
+  // action が null（押せない）なら何もしない。T-205 の screen-meeting.js の run を、T-206 でここに移した
+  ui.run = function (action) {
+    if (!action) return;
+    ui.act(action);
+    ui.route();
+  };
+
+  // 主ボタンの行（.actions の中に button.primary[data-primary] を1つ）。action が null なら押せない形にする。
+  // extra は button に足す属性。T-205 の screen-meeting.js の primary を、T-206 でここに移した
+  ui.primaryRow = function (label, action, extra) {
+    var attrs = { type: 'button', class: 'primary', 'data-primary': true, text: label, disabled: !action, onclick: function () { ui.run(action); } };
+    Object.keys(extra || {}).forEach(function (k) { attrs[k] = extra[k]; });
+    return el('div', { class: 'actions' }, [el('button', attrs)]);
+  };
+
+  // 見本と ?screen= の作り方（T-205 の screen-meeting.js の at・openAt・presetAt を、T-206 でここに移した）。
+  // ui.at(phase, year)：ui.drive に渡す「その phase の、その年に着いた」の条件
+  ui.at = function (phase, year) {
+    return function (v, s) {
+      return s.phase === phase && v.year === year;
+    };
+  };
+  // ui.openAt(phase, year)：見本なしで開いたとき（定義の open）。その phase の入口まで進める。着かなければ例外
+  ui.openAt = function (phase, year) {
+    return function (seed) {
+      ui.newGame(seed);
+      if (!ui.drive(ui.at(phase, year))) throw new Error(phase + ' の ' + year + '年目に着きません（seed ' + seed + '）');
+    };
+  };
+  // ui.presetAt(phase, year, then)：見本（定義の presets）。その phase の入口まで進め、then があれば続けて呼んだ戻りを返す
+  ui.presetAt = function (phase, year, then) {
+    return function (seed) {
+      ui.newGame(seed);
+      if (!ui.drive(ui.at(phase, year))) return false;
+      return then ? then() : true;
+    };
   };
 
   // ---- 状態（エンジンを呼ぶだけ） ----

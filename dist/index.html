@@ -11,13 +11,16 @@
 :root{--bg:#f2f4f7;--canvas:#ffffff;--ink:#1b2430;--ink-weak:#4d5a68;--line:#c9d2dc;--accent:#1f5fa8;--gold:#a8730a;--win:#1d7a4b;--lose:#8a3b3b;--fs-min:12px;--fs-label:13px;--fs-body:15px;--fs-head:20px;--tap-min:44px;--app-max:430px}*{box-sizing:border-box}html,body{margin:0;padding:0;background:var(--bg);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Noto Sans JP","Yu Gothic",sans-serif;font-size:var(--fs-body);line-height:1.5;-webkit-text-size-adjust:100%}body{overflow-x:hidden}#app{max-width:var(--app-max);margin:0 auto;min-height:100vh;background:var(--canvas);padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}.noscript{margin:24px 16px;font-size:var(--fs-body)}@media (prefers-reduced-motion:reduce){*{animation-duration:0.001ms !important;animation-iteration-count:1 !important;transition-duration:0.001ms !important}}
 
 /* ---- src/styles/screens.css ---- */
-.screen{display:flex;flex-direction:column;min-height:100vh;padding:16px;gap:12px}.screen.fit{height:100vh;min-height:0;overflow:hidden;padding:12px 12px 12px;gap:8px}.scroll{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain}.actions{margin-top:auto;display:flex;flex-direction:column;gap:8px;flex:none}.actions.row{flex-direction:row}.actions.row .primary{flex:1 1 auto}.screen button{min-height:var(--tap-min);min-width:var(--tap-min);padding:8px 16px;border:1px solid var(--line);border-radius:10px;background:var(--canvas);color:var(--ink);font:inherit;font-size:var(--fs-body);white-space:nowrap}.screen button.primary{background:var(--accent);border-color:var(--accent);color:#ffffff;font-weight:700}.screen button.ghost{background:var(--bg)}.chip{display:inline-block;padding:1px 8px;border-radius:99px;background:var(--bg);color:var(--ink-weak);font-size:var(--fs-min);white-space:nowrap}.chip.gold{background:#f6e7c4;color:#6b4a07}.delta{font-weight:700;white-space:nowrap;font-variant-numeric:tabular-nums}.delta.up{color:var(--win)}.delta.down{color:var(--lose)}.note{margin:0;color:var(--ink-weak);font-size:var(--fs-label);text-align:center}.title-head{margin-top:12vh;text-align:center}.title-head h1{margin:0;font-size:40px;letter-spacing:0.08em;white-space:nowrap}.title-head .sub,.title-head .ver{margin:4px 0;color:var(--ink-weak);font-size:var(--fs-label);white-space:nowrap}.title-head .sub{font-size:var(--fs-body);color:var(--ink)}.best{margin:16px 0 0;padding:12px 16px;border:1px solid var(--line);border-radius:12px}.best h2{margin:0 0 4px;font-size:var(--fs-label);color:var(--ink-weak);font-weight:700}.best-row{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin:2px 0}.best-label{font-size:var(--fs-label);white-space:nowrap}.best-row strong{font-size:var(--fs-head);font-variant-numeric:tabular-nums;white-space:nowrap}.best-none{margin:4px 0;color:var(--ink-weak);font-size:var(--fs-label)}.ev-head{flex:none}.ev-top{display:flex;align-items:flex-end;justify-content:space-between;gap:8px}.ev-title{min-width:0}.ev-title p,.ev-title h2{margin:0}.ev-kicker{font-size:var(--fs-min);color:var(--ink-weak);white-space:nowrap}.ev-title h2{font-size:24px;line-height:1.2;white-space:nowrap}.ev-budget{display:flex;flex-direction:column;align-items:flex-end;flex:none}.ev-label{font-size:var(--fs-min);color:var(--ink-weak);white-space:nowrap}.ev-left{font-size:var(--fs-head);line-height:1.2;font-variant-numeric:tabular-nums;white-space:nowrap}.ev-left.neg{color:var(--lose)}.ev-desc{margin:4px 0 0;font-size:var(--fs-label);color:var(--ink-weak);line-height:1.45}.screen button:disabled{opacity:0.45}
+.screen{display:flex;flex-direction:column;min-height:100vh;padding:16px;gap:12px}.screen.fit{height:100vh;min-height:0;overflow:hidden;padding:12px 12px 12px;gap:8px}.scroll{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain}.actions{margin-top:auto;display:flex;flex-direction:column;gap:8px;flex:none}.actions.row{flex-direction:row}.actions.row .primary{flex:1 1 auto}.screen button{min-height:var(--tap-min);min-width:var(--tap-min);padding:8px 16px;border:1px solid var(--line);border-radius:10px;background:var(--canvas);color:var(--ink);font:inherit;font-size:var(--fs-body);white-space:nowrap}.screen button.primary{background:var(--accent);border-color:var(--accent);color:#ffffff;font-weight:700}.screen button.ghost{background:var(--bg)}.chip{display:inline-block;padding:1px 8px;border-radius:99px;background:var(--bg);color:var(--ink-weak);font-size:var(--fs-min);white-space:nowrap}.chip.gold{background:#f6e7c4;color:#6b4a07}.delta{font-weight:700;white-space:nowrap;font-variant-numeric:tabular-nums}.delta.up{color:var(--win)}.delta.down{color:var(--lose)}.note{margin:0;color:var(--ink-weak);font-size:var(--fs-label);text-align:center}.title-head{margin-top:12vh;text-align:center}.title-head h1{margin:0;font-size:40px;letter-spacing:0.08em;white-space:nowrap}.title-head .sub,.title-head .ver{margin:4px 0;color:var(--ink-weak);font-size:var(--fs-label);white-space:nowrap}.title-head .sub{font-size:var(--fs-body);color:var(--ink)}.best{margin:16px 0 0;padding:12px 16px;border:1px solid var(--line);border-radius:12px}.best h2{margin:0 0 4px;font-size:var(--fs-label);color:var(--ink-weak);font-weight:700}.best-row{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin:2px 0}.best-label{font-size:var(--fs-label);white-space:nowrap}.best-row strong{font-size:var(--fs-head);font-variant-numeric:tabular-nums;white-space:nowrap}.best-none{margin:4px 0;color:var(--ink-weak);font-size:var(--fs-label)}.ev-head{flex:none}.ev-top{display:flex;align-items:flex-end;justify-content:space-between;gap:8px}.ev-title{min-width:0}.ev-title p,.ev-title h2{margin:0}.ev-kicker{font-size:var(--fs-min);color:var(--ink-weak);white-space:nowrap}.ev-title h2{font-size:24px;line-height:1.2;white-space:nowrap}.ev-budget{display:flex;flex-direction:column;align-items:flex-end;flex:none}.ev-label{font-size:var(--fs-min);color:var(--ink-weak);white-space:nowrap}.ev-left{font-size:var(--fs-head);line-height:1.2;font-variant-numeric:tabular-nums;white-space:nowrap}.ev-left.neg{color:var(--lose)}.ev-desc{margin:4px 0 0;font-size:var(--fs-label);color:var(--ink-weak);line-height:1.45}.screen button:disabled{opacity:0.45}.pick-list{margin:0 -4px;padding:0 4px}.pick-head{margin:4px 0 4px;font-size:var(--fs-label);color:var(--ink-weak)}.pick-group{display:flex;flex-direction:column;gap:6px}.screen button.pick{display:flex;align-items:center;gap:8px;width:100%;padding:8px 10px;text-align:left;white-space:normal;line-height:1.35;border-radius:12px}.screen button.pick.picked{border:2px solid var(--accent);padding:7px 9px;background:#eaf1fa}.pick-main{display:flex;flex-direction:column;gap:2px;flex:1 1 auto;min-width:0}.pick-title{display:flex;align-items:center;flex-wrap:wrap;gap:4px 6px}.pick-name{font-size:var(--fs-body);overflow-wrap:anywhere}.pick-tags{display:flex;flex-wrap:wrap;gap:4px}.pick-memo{font-size:var(--fs-label);color:var(--ink-weak);overflow-wrap:anywhere}.pick-cost{flex:none;font-weight:800;color:#6b4a07;font-variant-numeric:tabular-nums;white-space:nowrap}.pick-cost.add{color:var(--win)}.pick-mark{flex:none;width:1em;color:var(--accent);font-weight:800;text-align:center}.blockers{flex:none;margin:0;font-size:var(--fs-label);color:var(--lose);text-align:center}
 
 /* ---- src/styles/year.css ---- */
 .y-top{display:flex;align-items:flex-end;justify-content:space-between;gap:8px;flex:none}.y-when{min-width:0}.y-when p{margin:0}.y-kicker{font-size:var(--fs-min);color:var(--lose);font-weight:700;white-space:nowrap}.y-date{font-size:30px;font-weight:800;line-height:1.15;font-variant-numeric:tabular-nums;white-space:nowrap}.y-period{display:flex;align-items:center;gap:6px;white-space:nowrap}.y-week{font-size:var(--fs-min);color:var(--ink-weak)}.y-budget{display:flex;flex-direction:column;align-items:flex-end;flex:none}.y-label{font-size:var(--fs-min);color:var(--ink-weak);white-space:nowrap}.y-left{font-size:var(--fs-head);font-variant-numeric:tabular-nums;white-space:nowrap;line-height:1.2}.y-left.neg{color:var(--lose)}.y-budget .delta{font-size:var(--fs-label)}.y-target{margin:0;font-size:var(--fs-label);white-space:nowrap;flex:none}.y-months{list-style:none;margin:0;padding:0;display:flex;gap:2px;flex:none}.y-months li{flex:1 1 0;min-width:0;text-align:center;font-size:var(--fs-min);line-height:1.6;border-radius:4px;background:var(--bg);color:var(--ink-weak);white-space:nowrap;letter-spacing:-0.02em}.y-months li.m-done{background:#f6e7c4;color:#6b4a07}.y-months li.m-now{background:var(--accent);color:#ffffff;font-weight:700}.y-next{display:flex;align-items:center;gap:8px;padding:6px 10px;border:1px solid var(--line);border-radius:10px;flex:none}.y-next-body{display:flex;flex-direction:column;flex:1 1 auto;min-width:0;line-height:1.3}.y-next-label{font-size:var(--fs-label);overflow-wrap:anywhere}.y-hot{display:flex;flex-direction:column;gap:2px;flex:none;min-width:0}.y-hot-list{list-style:none;margin:0;padding:0;display:flex;gap:4px;flex:1 1 auto;min-width:0}.y-hot-list li{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}.feed{list-style:none;margin:0;padding:0 4px 0 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}.feed-month{margin:6px 0 0;padding-bottom:1px;font-size:var(--fs-min);font-weight:800;color:var(--accent);border-bottom:2px solid #d6e3f2}.feed-line{display:flex;align-items:baseline;gap:6px;padding:4px 0;border-bottom:1px dashed var(--line);font-size:var(--fs-label);line-height:1.45}.feed-date{flex:none;width:4.6em;color:var(--ink-weak);font-size:var(--fs-min);white-space:nowrap;font-variant-numeric:tabular-nums}.feed-text{flex:1 1 auto;min-width:0;overflow-wrap:anywhere}.feed-line.kind-money .feed-text,.feed-line.kind-event .feed-text,.feed-line.kind-trouble .feed-text{font-weight:700}.feed-empty{padding:8px 0;color:var(--ink-weak);font-size:var(--fs-label)}.year .actions .y-fast{flex:none;padding:8px 12px}
 
 /* ---- src/styles/meeting.css ---- */
-.bm-slot{flex:none;padding:14px 12px;border-radius:14px;background:#1b2430;color:#ffffff;text-align:center}.bm-slot p{margin:0}.bm-label{font-size:var(--fs-label);color:#c9d2dc}.bm-slot .bm-amount{margin:4px auto;padding:4px 0;max-width:260px;border-radius:10px;background:#ffffff;color:var(--ink);font-size:40px;font-weight:800;line-height:1.2;font-variant-numeric:tabular-nums}.bm-slot.jackpot .bm-amount{background:#f6e7c4;color:#6b4a07}.bm-jackpot{font-size:var(--fs-head);font-weight:800;color:#f6e7c4}.bm-hint{font-size:var(--fs-label);color:#c9d2dc}.bm-slot.reveal .bm-amount,.bm-slot.reveal .bm-jackpot{animation:bm-pop 0.45s ease-out 1}@keyframes bm-pop{0%{transform:scale(0.6);opacity:0}70%{transform:scale(1.08);opacity:1}100%{transform:scale(1)}}.bm-odds{flex:none;margin:0;display:flex;align-items:center;justify-content:center;gap:8px}.bm-odds .chip{font-size:var(--fs-label);font-weight:700}.bm-last{flex:none;padding:8px 12px;border:1px solid var(--line);border-radius:12px}.bm-last h3{margin:0 0 2px;font-size:var(--fs-label);color:var(--ink-weak)}.bm-row{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin:2px 0;font-size:var(--fs-label)}.bm-row strong{font-size:var(--fs-body);font-variant-numeric:tabular-nums}.bm-first{margin:2px 0;font-size:var(--fs-label)}.pick-list{margin:0 -4px;padding:0 4px}.pick-head{margin:4px 0 4px;font-size:var(--fs-label);color:var(--ink-weak)}.pick-group{display:flex;flex-direction:column;gap:6px}.screen button.pick{display:flex;align-items:center;gap:8px;width:100%;padding:8px 10px;text-align:left;white-space:normal;line-height:1.35;border-radius:12px}.screen button.pick.picked{border:2px solid var(--accent);padding:7px 9px;background:#eaf1fa}.pick-main{display:flex;flex-direction:column;gap:2px;flex:1 1 auto;min-width:0}.pick-title{display:flex;align-items:center;flex-wrap:wrap;gap:4px 6px}.pick-name{font-size:var(--fs-body);overflow-wrap:anywhere}.pick-tags{display:flex;flex-wrap:wrap;gap:4px}.pick-memo{font-size:var(--fs-label);color:var(--ink-weak);overflow-wrap:anywhere}.pick-cost{flex:none;font-weight:800;color:#6b4a07;font-variant-numeric:tabular-nums;white-space:nowrap}.pick-cost.add{color:var(--win)}.pick-mark{flex:none;width:1em;color:var(--accent);font-weight:800;text-align:center}.blockers{flex:none;margin:0;font-size:var(--fs-label);color:var(--lose);text-align:center}.sp-count{flex:none;margin:0;display:flex;justify-content:space-between;gap:8px;font-size:var(--fs-label)}.sp-count strong{font-size:var(--fs-body);font-variant-numeric:tabular-nums}
+.bm-slot{flex:none;padding:14px 12px;border-radius:14px;background:#1b2430;color:#ffffff;text-align:center}.bm-slot p{margin:0}.bm-label{font-size:var(--fs-label);color:#c9d2dc}.bm-slot .bm-amount{margin:4px auto;padding:4px 0;max-width:260px;border-radius:10px;background:#ffffff;color:var(--ink);font-size:40px;font-weight:800;line-height:1.2;font-variant-numeric:tabular-nums}.bm-slot.jackpot .bm-amount{background:#f6e7c4;color:#6b4a07}.bm-jackpot{font-size:var(--fs-head);font-weight:800;color:#f6e7c4}.bm-hint{font-size:var(--fs-label);color:#c9d2dc}.bm-slot.reveal .bm-amount,.bm-slot.reveal .bm-jackpot{animation:bm-pop 0.45s ease-out 1}@keyframes bm-pop{0%{transform:scale(0.6);opacity:0}70%{transform:scale(1.08);opacity:1}100%{transform:scale(1)}}.bm-odds{flex:none;margin:0;display:flex;align-items:center;justify-content:center;gap:8px}.bm-odds .chip{font-size:var(--fs-label);font-weight:700}.bm-last{flex:none;padding:8px 12px;border:1px solid var(--line);border-radius:12px}.bm-last h3{margin:0 0 2px;font-size:var(--fs-label);color:var(--ink-weak)}.bm-row{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin:2px 0;font-size:var(--fs-label)}.bm-row strong{font-size:var(--fs-body);font-variant-numeric:tabular-nums}.bm-first{margin:2px 0;font-size:var(--fs-label)}.sp-count{flex:none;margin:0;display:flex;justify-content:space-between;gap:8px;font-size:var(--fs-label)}.sp-count strong{font-size:var(--fs-body);font-variant-numeric:tabular-nums}
+
+/* ---- src/styles/prep.css ---- */
+.tr-odds{flex:none;padding:6px 10px;border:1px solid var(--line);border-radius:12px}.tr-odds-head{margin:0 0 2px;font-size:var(--fs-label);color:var(--ink-weak)}.tr-odds-grid{display:grid;grid-template-columns:auto auto 1fr;column-gap:8px;row-gap:1px;align-items:baseline}.tr-odd{display:contents}.tr-odd-label{font-size:var(--fs-label);white-space:nowrap}.tr-odd-p{font-size:var(--fs-label);text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}.tr-odd-gain{font-size:var(--fs-min);color:var(--ink-weak);line-height:1.4}.odd-jackpot .tr-odd-label,.odd-jackpot .tr-odd-p{color:#7a5208;font-weight:800}.tr-list{position:relative}.tr-list .pick-group{gap:4px}.screen .tr-row{padding:5px 8px;gap:6px}.screen .tr-row.picked{padding:4px 7px}div.tr-row{display:flex;align-items:center;width:100%;min-height:var(--tap-min);border:1px solid var(--line);border-radius:12px;line-height:1.35;background:var(--canvas)}div.tr-row.picked{border:2px solid var(--accent);background:#eaf1fa}.tr-name-line{display:flex;align-items:center;gap:4px;min-width:0}.tr-name{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.tr-name-line .chip{flex:none;font-weight:700}.tr-cast.team-shu{background:#f9e0dc;color:#8a2e22}.tr-cast.team-gin{background:#e2e8ef;color:#2f4054}.tr-cast{background:#e3f1e9;color:var(--win)}.tr-dropped{background:#f3e3e3;color:var(--lose)}.tr-stats{display:flex;flex-wrap:wrap;gap:0 10px;font-size:var(--fs-label)}.tr-stat{display:inline-flex;align-items:baseline;gap:3px;white-space:nowrap}.tr-stat-label{color:var(--ink-weak)}.tr-stat-num{font-variant-numeric:tabular-nums}.tr-rank{font-weight:800;color:var(--accent)}.tr-cap{align-self:center}.tr-up{flex:none;display:flex;flex-direction:column;align-items:flex-end;line-height:1.2}.tr-up-label{font-size:var(--fs-min);color:var(--ink-weak)}.tr-up-p{font-size:var(--fs-body);font-variant-numeric:tabular-nums}.tr-pick{flex:none;margin:0;display:flex;align-items:baseline;gap:8px;font-size:var(--fs-label)}.tr-pick-label{flex:none;color:var(--ink-weak)}.tr-pick-name{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--fs-body)}.tr-pick-up{flex:none;margin-left:auto;font-weight:700}.tr-result{flex:none;padding:8px 12px;border-radius:14px;background:#1b2430;color:#ffffff}.tr-result p,.tr-result ul{margin:0}.tr-out{display:flex;align-items:baseline;gap:10px;min-width:0}.tr-out-label{flex:none;font-size:var(--fs-head);font-weight:800}.tr-result.out-jackpot .tr-out-label{color:#f6e7c4}.tr-out-name{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--fs-body)}.tr-changes{list-style:none;padding:0}.tr-change{display:flex;align-items:baseline;gap:10px;font-size:var(--fs-label)}.tr-change-label{color:#c9d2dc}.tr-change-num{font-size:var(--fs-body);font-weight:700;font-variant-numeric:tabular-nums}.tr-change-rank{margin-left:auto;font-weight:700}.tr-rankup{display:inline-block;margin-top:4px !important;padding:1px 10px;border-radius:99px;background:#f6e7c4;color:#6b4a07;font-size:var(--fs-label);font-weight:800}.tr-result.reveal .tr-out,.tr-result.reveal .tr-rankup{animation:tr-pop 0.45s ease-out 1}@keyframes tr-pop{0%{transform:scale(0.7);opacity:0}70%{transform:scale(1.06);opacity:1}100%{transform:scale(1)}}.st-rest{flex:none;margin:0;display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:var(--fs-label)}.st-rest-num{font-size:var(--fs-head);font-variant-numeric:tabular-nums}.st-rest-num.neg{color:var(--lose)}.gu-card{flex:none;padding:12px 14px;border:1px solid var(--line);border-radius:14px}.gu-card p{margin:0}.gu-what{font-size:var(--fs-label);color:var(--ink-weak)}.gu-name{margin-bottom:6px !important;font-size:var(--fs-head);font-weight:800;line-height:1.3;overflow-wrap:anywhere}.gu-row{display:flex;justify-content:space-between;align-items:baseline;gap:8px;padding:2px 0;font-size:var(--fs-label)}.gu-row strong{font-size:var(--fs-body);font-variant-numeric:tabular-nums}.gu-left.neg{color:var(--lose)}.screen button.gu-invite{border:2px solid var(--gold);background:#f6e7c4;color:#6b4a07;font-weight:700}
 </style>
 </head>
 <body>
@@ -6225,7 +6228,7 @@ var DRIVE_CAP = 20000;
 
 
 
-var PROVISIONAL = ['train', 'news', 'offer', 'stage', 'guest', 'cut', 'announce', 'trouble', 'order', 'show', 'result', 'ending'];
+var PROVISIONAL = ['news', 'offer', 'cut', 'announce', 'trouble', 'order', 'show', 'result', 'ending'];
 var PROVISIONAL_POLICY = 'balanced';
 
 var defs = {};
@@ -6323,6 +6326,45 @@ for (var i = 0; i < list.length; i++) {
 if (list[i].type === type && (key === undefined || list[i][key] === value)) return list[i];
 }
 return null;
+};
+
+
+
+ui.run = function (action) {
+if (!action) return;
+ui.act(action);
+ui.route();
+};
+
+
+
+ui.primaryRow = function (label, action, extra) {
+var attrs = { type: 'button', class: 'primary', 'data-primary': true, text: label, disabled: !action, onclick: function () { ui.run(action); } };
+Object.keys(extra || {}).forEach(function (k) { attrs[k] = extra[k]; });
+return el('div', { class: 'actions' }, [el('button', attrs)]);
+};
+
+
+
+ui.at = function (phase, year) {
+return function (v, s) {
+return s.phase === phase && v.year === year;
+};
+};
+
+ui.openAt = function (phase, year) {
+return function (seed) {
+ui.newGame(seed);
+if (!ui.drive(ui.at(phase, year))) throw new Error(phase + ' の ' + year + '年目に着きません（seed ' + seed + '）');
+};
+};
+
+ui.presetAt = function (phase, year, then) {
+return function (seed) {
+ui.newGame(seed);
+if (!ui.drive(ui.at(phase, year))) return false;
+return then ? then() : true;
+};
 };
 
 
@@ -6729,17 +6771,8 @@ return Dopa.engine.view(ui.app.state);
 }
 
 
-function run(action) {
-if (!action) return;
-ui.act(action);
-ui.route();
-}
-
-function primary(label, action, extra) {
-var attrs = { type: 'button', class: 'primary', 'data-primary': true, text: label, disabled: !action, onclick: function () { run(action); } };
-Object.keys(extra || {}).forEach(function (k) { attrs[k] = extra[k]; });
-return el('div', { class: 'actions' }, [el('button', attrs)]);
-}
+var run = ui.run;
+var primary = ui.primaryRow;
 
 
 function points(v) {
@@ -6879,25 +6912,10 @@ primary('決めて先へ', ui.findAction('proceed')),
 }
 
 
-function at(phase, year) {
-return function (v, s) {
-return s.phase === phase && v.year === year;
-};
-}
 
-function openAt(phase, year) {
-return function (seed) {
-ui.newGame(seed);
-if (!ui.drive(at(phase, year))) throw new Error(phase + ' の ' + year + '年目に着きません（seed ' + seed + '）');
-};
-}
-function presetAt(phase, year, then) {
-return function (seed) {
-ui.newGame(seed);
-if (!ui.drive(at(phase, year))) return false;
-return then ? then() : true;
-};
-}
+var at = ui.at;
+var openAt = ui.openAt;
+var presetAt = ui.presetAt;
 
 function first() {
 ui.act(Dopa.engine.actions(ui.app.state)[0]);
@@ -6958,6 +6976,377 @@ return sp.options.some(function (o) { return !o.picked && !o.canPick; });
 });
 })();
 //# sourceURL=src/ui/screen-meeting.js
+</script>
+<script>
+/* ---- src/ui/screen-prep.js ---- */
+
+
+
+
+
+
+
+
+
+
+
+
+(function () {
+'use strict';
+var Dopa = globalThis.Dopa;
+var ui = Dopa.ui;
+var el = ui.el;
+
+
+var PRESET_TRIES = 200;
+var POOR_OFF_MIN = 3;
+
+function view() {
+return Dopa.engine.view(ui.app.state);
+}
+
+function field(key) {
+return Dopa.config.ambient.fieldLabels[key] || key;
+}
+
+
+
+
+var pick = { key: null, id: null };
+
+function trainKey(v) {
+return ui.app.seed + ':' + v.year + ':' + v.train.season;
+}
+
+function resetPick() {
+pick.key = null;
+pick.id = null;
+}
+
+function selectedId(v) {
+var t = v.train;
+if (t.result) return t.result.singerId;
+if (pick.key !== trainKey(v) || !ui.findAction('spinTrain', 'singerId', pick.id)) {
+var a = Dopa.engine.actions(ui.app.state)[0];
+pick.key = trainKey(v);
+pick.id = a && a.type === 'spinTrain' ? a.singerId : null;
+}
+return pick.id;
+}
+
+function teamLabel(v, key) {
+for (var i = 0; i < v.teams.length; i++) if (v.teams[i].key === key) return v.teams[i].label;
+return key;
+}
+
+function findBy(list, key, id) {
+for (var i = 0; i < list.length; i++) if (list[i][key] === id) return list[i];
+return null;
+}
+
+function stat(s, row, key) {
+var capped = row && row.capped.indexOf(key) >= 0;
+return el('span', { class: 'tr-stat', 'data-field': key, 'data-nowrap': true }, [
+el('span', { class: 'tr-stat-label', text: field(key) }),
+el('strong', { class: 'tr-stat-num', text: String(s[key]) }),
+s.ranks ? el('span', { class: 'tr-rank', text: s.ranks[key] }) : null,
+capped ? el('span', { class: 'chip tr-cap', 'data-capped': key, text: '上限' }) : null,
+]);
+}
+
+function upLabel(row) {
+return row && row.rankUp ? row.rankUp.pLabel : '—';
+}
+
+function singerRow(v, s, row, chosen, spun) {
+var tags = [];
+if (s.cast) tags.push(el('span', { class: 'chip tr-cast' + (s.team ? ' team-' + s.team : ''), 'data-cast': s.team || 'cast', text: s.team ? teamLabel(v, s.team) : '出場' }));
+if (s.dropped) tags.push(el('span', { class: 'chip tr-dropped', 'data-dropped': '1', text: '降板' }));
+var body = [
+el('span', { class: 'pick-main' }, [
+el('span', { class: 'tr-name-line' }, [el('strong', { class: 'pick-name tr-name', 'data-name': 'clip', text: s.name })].concat(tags)),
+el('span', { class: 'tr-stats' }, [stat(s, row, 'popularity'), stat(s, row, 'buzz')]),
+]),
+el('span', { class: 'tr-up' }, [
+el('span', { class: 'tr-up-label', 'data-nowrap': true, text: 'ランク↑' }),
+el('strong', { class: 'tr-up-p', 'data-nowrap': true, text: upLabel(row) }),
+]),
+el('span', { class: 'pick-mark', 'aria-hidden': 'true', text: chosen ? '✓' : '' }),
+];
+var cls = 'pick tr-row' + (chosen ? ' picked' : '') + (s.dropped ? ' dropped' : '');
+if (spun) return el('div', { class: cls + ' still', 'data-singer': s.id, 'aria-current': chosen ? 'true' : null }, body);
+return el('button', {
+type: 'button',
+class: cls,
+'data-singer': s.id,
+'aria-pressed': chosen ? 'true' : 'false',
+onclick: function () { choose(s.id); },
+}, body);
+}
+
+
+function choose(id) {
+if (!ui.findAction('spinTrain', 'singerId', id)) return;
+pick.id = id;
+var root = document.getElementById('app');
+var rows = root.querySelectorAll('.tr-row[data-singer]');
+for (var i = 0; i < rows.length; i++) {
+var on = rows[i].getAttribute('data-singer') === id;
+rows[i].classList.toggle('picked', on);
+rows[i].setAttribute('aria-pressed', on ? 'true' : 'false');
+rows[i].querySelector('.pick-mark').textContent = on ? '✓' : '';
+}
+var v = view();
+var bar = root.querySelector('.tr-pick');
+if (bar) bar.parentNode.replaceChild(pickBar(v, id), bar);
+var btn = root.querySelector('[data-primary]');
+if (btn) btn.setAttribute('data-singer', id);
+}
+
+function pickBar(v, id) {
+var s = findBy(v.singers, 'id', id);
+var row = findBy(v.train.rows || [], 'singerId', id);
+return el('p', { class: 'tr-pick' }, [
+el('span', { class: 'tr-pick-label', 'data-nowrap': true, text: '選んだ歌手' }),
+el('strong', { class: 'tr-pick-name', 'data-name': 'clip', text: s ? s.name : '—' }),
+el('span', { class: 'tr-pick-up', 'data-nowrap': true, text: 'ランク↑ ' + upLabel(row) }),
+]);
+}
+
+function oddsTable(t) {
+return el('section', { class: 'tr-odds', 'aria-label': '役の確率の目安' }, [
+el('h3', { class: 'tr-odds-head', 'data-nowrap': true, text: '役の確率の目安' }),
+el('div', { class: 'tr-odds-grid' }, t.odds.map(function (o) {
+return el('p', { class: 'tr-odd odd-' + o.key, 'data-odd': o.key }, [
+el('span', { class: 'tr-odd-label', 'data-nowrap': true, text: o.label }),
+el('strong', { class: 'tr-odd-p', 'data-nowrap': true, text: o.pLabel }),
+el('span', { class: 'tr-odd-gain', text: o.gain }),
+]);
+})),
+]);
+}
+
+function resultPanel(v, r, reveal) {
+var s = findBy(v.singers, 'id', r.singerId);
+return el('section', { class: 'tr-result out-' + r.outcome + (reveal ? ' reveal' : ''), 'data-outcome': r.outcome }, [
+el('p', { class: 'tr-out' }, [
+el('span', { class: 'tr-out-label', 'data-nowrap': true, text: r.outcomeLabel + (r.outcome === 'miss' ? '' : '！') }),
+el('strong', { class: 'tr-out-name', 'data-name': 'clip', text: s ? s.name : r.singerId }),
+]),
+el('ul', { class: 'tr-changes' }, r.changes.map(function (c) {
+return el('li', { class: 'tr-change', 'data-field': c.field }, [
+el('span', { class: 'tr-change-label', 'data-nowrap': true, text: c.label }),
+el('span', { class: 'tr-change-num', 'data-nowrap': true, text: c.before + ' → ' + c.after }),
+c.rankBefore !== null && c.rankBefore !== undefined
+? el('span', { class: 'tr-change-rank', 'data-nowrap': true, text: 'ランク ' + c.rankBefore + ' → ' + c.rankAfter })
+: null,
+]);
+})),
+r.rankUp ? el('p', { class: 'tr-rankup', 'data-nowrap': true, text: 'ランクアップ！' }) : null,
+]);
+}
+
+
+
+function spinRow(id) {
+return el('div', { class: 'actions' }, [
+el('button', {
+type: 'button',
+class: 'primary',
+'data-primary': true,
+'data-singer': id,
+text: '回す',
+disabled: !ui.findAction('spinTrain', 'singerId', id),
+onclick: function () { ui.run(ui.findAction('spinTrain', 'singerId', pick.id)); },
+}),
+]);
+}
+
+function renderTrain(root, ctx) {
+var v = view();
+var t = v.train;
+var id = selectedId(v);
+var spun = !!t.result;
+var justSpun = !ui.still && (ctx.events || []).some(function (e) { return e.type === 'trainSpun'; });
+var rows = v.singers.map(function (s) {
+return singerRow(v, s, findBy(t.rows || [], 'singerId', s.id), s.id === id, spun);
+});
+var list = el('div', { class: 'scroll pick-list tr-list', 'aria-label': '顔ぶれ' }, [el('div', { class: 'pick-group' }, rows)]);
+var main = spun
+? ui.primaryRow('決めて先へ', t.canProceed ? ui.findAction('proceed') : null)
+: spinRow(id);
+root.appendChild(
+el('div', { class: 'screen prep train fit', 'data-season': t.season }, [
+ui.eventHead(v, t.label, spun ? null : '1人を選んでスロットを回す。はずれでも下がらない。'),
+spun ? resultPanel(v, t.result, justSpun) : oddsTable(t),
+list,
+spun ? null : pickBar(v, id),
+main,
+]),
+);
+
+
+var node = list.querySelector('[data-singer="' + id + '"]');
+if (node && node.offsetTop + node.offsetHeight > list.clientHeight) {
+list.scrollTop = Math.max(0, node.offsetTop - (list.clientHeight - node.offsetHeight) / 2);
+}
+}
+
+
+function renderStage(root) {
+var v = view();
+var st = v.stage;
+var cards = st.options.map(function (o) {
+var action = ui.findAction('toggleStage', 'stage', o.id);
+var off = !action || (!o.picked && !o.canPick);
+return el('button', {
+type: 'button',
+class: 'pick stage' + (o.picked ? ' picked' : '') + (off ? ' off' : ''),
+'data-stage': o.id,
+'aria-pressed': o.picked ? 'true' : 'false',
+disabled: off,
+onclick: function () { ui.run(action); },
+}, [
+el('span', { class: 'pick-main' }, [
+el('strong', { class: 'pick-name', text: o.name }),
+el('span', { class: 'pick-memo', text: o.effect }),
+]),
+el('span', { class: 'pick-cost', 'data-nowrap': true, text: ui.fmt.money(o.cost) }),
+el('span', { class: 'pick-mark', 'aria-hidden': 'true', text: o.picked ? '✓' : '' }),
+]);
+});
+root.appendChild(
+el('div', { class: 'screen prep stage fit' }, [
+ui.eventHead(v, '演出の発注', '残りの予算で買えるものだけ選べる。選ばずに進んでもよい。'),
+el('p', { class: 'st-rest' }, [
+el('span', { 'data-nowrap': true, text: '選んだあとの残り' }),
+el('strong', { class: 'st-rest-num' + (st.restAfter < 0 ? ' neg' : ''), 'data-nowrap': true, text: ui.fmt.money(st.restAfter) }),
+]),
+el('div', { class: 'scroll pick-list' }, [el('div', { class: 'pick-group' }, cards)]),
+ui.primaryRow('決めて先へ', ui.findAction('proceed')),
+]),
+);
+}
+
+
+
+function renderGuest(root) {
+var v = view();
+var g = v.guest;
+var invite = g.canInvite ? ui.findAction('inviteGuest') : null;
+var row = function (label, value, cls) {
+return el('p', { class: 'gu-row' }, [
+el('span', { class: 'gu-label', 'data-nowrap': true, text: label }),
+el('strong', { class: cls, 'data-nowrap': true, text: value }),
+]);
+};
+var actions = el('div', { class: 'actions' }, [
+invite
+? el('button', { type: 'button', class: 'gu-invite', 'data-invite': '1', text: '呼ぶ（' + ui.fmt.money(g.cost) + '）', onclick: function () { ui.run(invite); } })
+: null,
+el('button', { type: 'button', class: 'primary', 'data-primary': true, text: '見送る', disabled: !ui.findAction('passGuest'), onclick: function () { ui.run(ui.findAction('passGuest')); } }),
+]);
+root.appendChild(
+el('div', { class: 'screen prep guest fit' }, [
+ui.eventHead(v, '急な話', '呼ぶと、本番の決まった時刻に視聴率が跳ねる。'),
+el('section', { class: 'gu-card' }, [
+el('p', { class: 'gu-what', text: g.what }),
+el('p', { class: 'gu-name', text: g.name }),
+row('出演料', ui.fmt.money(g.cost), 'gu-cost'),
+row('出る時刻', '本番の ' + g.atLabel, 'gu-at'),
+row('呼んだあとの残り', ui.fmt.money(g.leftAfter), 'gu-left' + (g.leftAfter < 0 ? ' neg' : '')),
+]),
+g.canInvite ? null : el('p', { class: 'note', text: 'いまの予算では呼べない' }),
+actions,
+]),
+);
+}
+
+
+function trainAt(season) {
+return function (v, s) {
+return s.phase === 'train' && v.year === 1 && v.train.season === season;
+};
+}
+
+ui.defineScreen('train', {
+render: renderTrain,
+
+open: function (seed) {
+resetPick();
+ui.newGame(seed);
+if (!ui.drive(trainAt('spring'))) throw new Error('春の育成スピンに着きません（seed ' + seed + '）');
+},
+presets: {
+
+
+spun: function (seed) {
+resetPick();
+for (var s = seed; s < seed + PRESET_TRIES; s++) {
+ui.newGame(s);
+if (!ui.drive(trainAt('spring'))) continue;
+var base = ui.app.state;
+var list = Dopa.engine.actions(base);
+for (var i = 0; i < list.length; i++) {
+var r = Dopa.engine.apply(base, list[i]);
+var res = Dopa.engine.view(r.state).train.result;
+if (res.outcome !== 'jackpot') break;
+if (res.rankUp) {
+ui.app.state = base;
+ui.act(list[i]);
+return true;
+}
+}
+}
+return false;
+},
+
+
+autumn: function (seed) {
+resetPick();
+var found = ui.findSeed(seed, PRESET_TRIES, function (v, s) {
+return trainAt('autumn')(v, s) && v.singers.some(function (x) { return x.dropped; });
+});
+if (found === null) return false;
+var v = view();
+var d = v.singers.filter(function (x) { return x.dropped; })[0];
+pick.key = trainKey(v);
+pick.id = d.id;
+return !!ui.findAction('spinTrain', 'singerId', d.id);
+},
+},
+});
+
+ui.defineScreen('stage', {
+render: renderStage,
+
+open: ui.openAt('stage', 1),
+presets: {
+
+poor: function (seed) {
+return ui.findSeed(seed, PRESET_TRIES, function (v, s) {
+return s.phase === 'stage' && v.year === 1 && v.stage.options.filter(function (o) { return !o.canPick; }).length >= POOR_OFF_MIN;
+}) !== null;
+},
+},
+});
+
+
+function guestAt(seed) {
+return ui.findSeed(seed, PRESET_TRIES, function (v, s) {
+return s.phase === 'guest' && v.year === 1;
+});
+}
+
+ui.defineScreen('guest', {
+render: renderGuest,
+open: function (seed) {
+if (guestAt(seed) === null) throw new Error('急な話が開くシードがありません（seed ' + seed + ' から ' + PRESET_TRIES + '個）');
+},
+presets: {},
+});
+})();
+//# sourceURL=src/ui/screen-prep.js
 </script>
 </body>
 </html>

@@ -1,0 +1,313 @@
+/* 画面 train・stage・guest（育成スピン・演出の発注・急な話。T-206）。
+   どれもプレイ中の画面なので高さ560でも1画面に収める。縦に長い一覧は .scroll の箱だけを送る（UC4）。
+   選ぶカード（.pick*）と押せない理由（.blockers）は screens.css。 */
+
+/* ---- 育成スピン：役の確率の目安（箱の外。高さ560でも見える） ---- */
+.tr-odds {
+  flex: none;
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.tr-odds-head {
+  margin: 0 0 2px;
+  font-size: var(--fs-label);
+  color: var(--ink-weak);
+}
+.tr-odds-grid {
+  display: grid;
+  grid-template-columns: auto auto 1fr;
+  column-gap: 8px;
+  row-gap: 1px;
+  align-items: baseline;
+}
+.tr-odd {
+  display: contents;
+}
+.tr-odd-label {
+  font-size: var(--fs-label);
+  white-space: nowrap;
+}
+.tr-odd-p {
+  font-size: var(--fs-label);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.tr-odd-gain {
+  font-size: var(--fs-min);
+  color: var(--ink-weak);
+  line-height: 1.4;
+}
+.odd-jackpot .tr-odd-label,
+.odd-jackpot .tr-odd-p {
+  color: #7a5208;
+  font-weight: 800;
+}
+
+/* ---- 育成スピン：顔ぶれの一覧（.scroll の箱。T-207 の offer が合わせる） ---- */
+.tr-list {
+  position: relative; /* 行の offsetTop を箱から数える（回したあとに結果の歌手の行まで送る） */
+}
+.tr-list .pick-group {
+  gap: 4px;
+}
+.screen .tr-row {
+  padding: 5px 8px;
+  gap: 6px;
+}
+.screen .tr-row.picked {
+  padding: 4px 7px;
+}
+div.tr-row {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: var(--tap-min);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  line-height: 1.35;
+  background: var(--canvas);
+}
+div.tr-row.picked {
+  border: 2px solid var(--accent);
+  background: #eaf1fa;
+}
+.tr-name-line {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.tr-name {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tr-name-line .chip {
+  flex: none;
+  font-weight: 700;
+}
+.tr-cast.team-shu {
+  background: #f9e0dc;
+  color: #8a2e22;
+}
+.tr-cast.team-gin {
+  background: #e2e8ef;
+  color: #2f4054;
+}
+.tr-cast {
+  background: #e3f1e9;
+  color: var(--win);
+}
+.tr-dropped {
+  background: #f3e3e3;
+  color: var(--lose);
+}
+.tr-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 10px;
+  font-size: var(--fs-label);
+}
+.tr-stat {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 3px;
+  white-space: nowrap;
+}
+.tr-stat-label {
+  color: var(--ink-weak);
+}
+.tr-stat-num {
+  font-variant-numeric: tabular-nums;
+}
+.tr-rank {
+  font-weight: 800;
+  color: var(--accent);
+}
+.tr-cap {
+  align-self: center;
+}
+.tr-up {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  line-height: 1.2;
+}
+.tr-up-label {
+  font-size: var(--fs-min);
+  color: var(--ink-weak);
+}
+.tr-up-p {
+  font-size: var(--fs-body);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 選んでいる歌手（箱の外。主ボタンの上） */
+.tr-pick {
+  flex: none;
+  margin: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: var(--fs-label);
+}
+.tr-pick-label {
+  flex: none;
+  color: var(--ink-weak);
+}
+.tr-pick-name {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--fs-body);
+}
+.tr-pick-up {
+  flex: none;
+  margin-left: auto;
+  font-weight: 700;
+}
+
+/* ---- 育成スピン：回したあとの結果 ---- */
+.tr-result {
+  flex: none;
+  padding: 8px 12px;
+  border-radius: 14px;
+  background: #1b2430;
+  color: #ffffff;
+}
+.tr-result p,
+.tr-result ul {
+  margin: 0;
+}
+.tr-out {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
+}
+.tr-out-label {
+  flex: none;
+  font-size: var(--fs-head);
+  font-weight: 800;
+}
+.tr-result.out-jackpot .tr-out-label {
+  color: #f6e7c4;
+}
+.tr-out-name {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--fs-body);
+}
+.tr-changes {
+  list-style: none;
+  padding: 0;
+}
+.tr-change {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  font-size: var(--fs-label);
+}
+.tr-change-label {
+  color: #c9d2dc;
+}
+.tr-change-num {
+  font-size: var(--fs-body);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.tr-change-rank {
+  margin-left: auto;
+  font-weight: 700;
+}
+.tr-rankup {
+  display: inline-block;
+  margin-top: 4px !important;
+  padding: 1px 10px;
+  border-radius: 99px;
+  background: #f6e7c4;
+  color: #6b4a07;
+  font-size: var(--fs-label);
+  font-weight: 800;
+}
+/* 回した直後だけ、結果が出る小さな動き（見本と ?screen= では付けない。動きを減らす設定では短くなる） */
+.tr-result.reveal .tr-out,
+.tr-result.reveal .tr-rankup {
+  animation: tr-pop 0.45s ease-out 1;
+}
+@keyframes tr-pop {
+  0% { transform: scale(0.7); opacity: 0; }
+  70% { transform: scale(1.06); opacity: 1; }
+  100% { transform: scale(1); }
+}
+
+/* ---- 演出の発注 ---- */
+.st-rest {
+  flex: none;
+  margin: 0;
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  font-size: var(--fs-label);
+}
+.st-rest-num {
+  font-size: var(--fs-head);
+  font-variant-numeric: tabular-nums;
+}
+.st-rest-num.neg {
+  color: var(--lose);
+}
+
+/* ---- 急な話 ---- */
+.gu-card {
+  flex: none;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+}
+.gu-card p {
+  margin: 0;
+}
+.gu-what {
+  font-size: var(--fs-label);
+  color: var(--ink-weak);
+}
+.gu-name {
+  margin-bottom: 6px !important;
+  font-size: var(--fs-head);
+  font-weight: 800;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.gu-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  padding: 2px 0;
+  font-size: var(--fs-label);
+}
+.gu-row strong {
+  font-size: var(--fs-body);
+  font-variant-numeric: tabular-nums;
+}
+.gu-left.neg {
+  color: var(--lose);
+}
+.screen button.gu-invite {
+  border: 2px solid var(--gold);
+  background: #f6e7c4;
+  color: #6b4a07;
+  font-weight: 700;
+}

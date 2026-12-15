@@ -209,3 +209,88 @@
 .screen button:disabled {
   opacity: 0.45;
 }
+
+/* 選ぶもののカード（企画会議・スポンサー営業・演出の発注・育成スピンの一覧）と押せない理由。
+   T-205 の meeting.css から T-206 で移した（中身は同じ） */
+.pick-list {
+  margin: 0 -4px;
+  padding: 0 4px;
+}
+.pick-head {
+  margin: 4px 0 4px;
+  font-size: var(--fs-label);
+  color: var(--ink-weak);
+}
+.pick-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.screen button.pick {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 10px;
+  text-align: left;
+  white-space: normal;
+  line-height: 1.35;
+  border-radius: 12px;
+}
+.screen button.pick.picked {
+  border: 2px solid var(--accent);
+  padding: 7px 9px;
+  background: #eaf1fa;
+}
+.pick-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.pick-title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+}
+.pick-name {
+  font-size: var(--fs-body);
+  overflow-wrap: anywhere;
+}
+.pick-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.pick-memo {
+  font-size: var(--fs-label);
+  color: var(--ink-weak);
+  overflow-wrap: anywhere;
+}
+.pick-cost {
+  flex: none;
+  font-weight: 800;
+  color: #6b4a07;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.pick-cost.add {
+  color: var(--win);
+}
+.pick-mark {
+  flex: none;
+  width: 1em;
+  color: var(--accent);
+  font-weight: 800;
+  text-align: center;
+}
+
+.blockers {
+  flex: none;
+  margin: 0;
+  font-size: var(--fs-label);
+  color: var(--lose);
+  text-align: center;
+}
