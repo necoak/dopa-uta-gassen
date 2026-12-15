@@ -24,6 +24,10 @@
   "preset": "daily"
  },
  {
+  "screen": "year",
+  "preset": "newyear"
+ },
+ {
   "screen": "budget",
   "preset": null
  },
@@ -146,5 +150,29 @@
  {
   "screen": "show",
   "preset": "done"
+ },
+ {
+  "screen": "result",
+  "preset": null
+ },
+ {
+  "screen": "result",
+  "preset": "warned"
+ },
+ {
+  "screen": "result",
+  "preset": "fired"
+ },
+ {
+  "screen": "result",
+  "preset": "retire"
+ },
+ {
+  "screen": "ending",
+  "preset": null
+ },
+ {
+  "screen": "ending",
+  "preset": "retired"
  }
 ]
