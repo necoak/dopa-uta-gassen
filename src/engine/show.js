@@ -546,10 +546,12 @@
     };
   };
 
-  // view の show（docs/api.md 7節）
+  // view の show（docs/api.md 7節）。toriIndex・ootoriIndex は M3（T-301。7節「view の書き足し（M3）」の (m1)。宿題 H-039 の (1)）：
+  // slots の中のトリ・大トリの位置。view の order と同じ関数（show.toriIndex・ootoriIndex）で出す（式を2か所に持たない）
   show.showView = function (state) {
     const sh = state.show;
     const tl = Dopa.money.timeLabel;
+    const n = (state.order || []).length;
     return {
       index: sh.index,
       total: sh.total,
@@ -564,6 +566,8 @@
       rivals: cfg().rivals.map((r) => ({ key: r.key, name: r.name })),
       extras: show.extraTexts(state),
       done: sh.index >= sh.total,
+      toriIndex: show.toriIndex(n),
+      ootoriIndex: show.ootoriIndex(n),
     };
   };
 

@@ -27,6 +27,8 @@
 // T-204 で足したもの（D-048 (5)(6)。docs/api.md 7節「view の書き足し（T-204）」・3節「longNames の決まり」）：view の singers[].dropped、
 // train.rows（train.js）、offer の refusal.<fee>.leftAfter・over、news.leftAfter・toCut、trouble.candidates[].leftAfter・countAfterShrink、
 // cut.options[].leftAfter と、create の longNames（singers.js）。どれも乱数を引かず、本流の乱数の引く順は変えない
+// T-301 で足したもの（M3。docs/api.md 7節「view の書き足し（M3）」）：view の show.toriIndex・ootoriIndex（show.js の showView）、
+// plan.hosts[].leftAfter・plan.leftAfter。どれも乱数を引かず、state も乱数の引く順も変えない
 //
 // state の形（JSON にできる素の値だけ）：
 //   { v, game: 'uta', seed, rng, mode,
@@ -561,14 +563,25 @@
     events.push({ type: 'selected', what, value });
   }
 
+  // 企画会議を閉じたときに足す、司会の使ったお金の行（closePlan と view の plan.hosts[].leftAfter（T-301）が同じ行を使う）
+  function hostLine(host) {
+    return { key: 'host', id: host.id, label: Dopa.calendar.fill(Dopa.config.money.lineLabels.host, { name: host.name }), value: host.cost };
+  }
+
+  // その司会で企画会議を閉じた（proceed した）あとの残り（view の plan.hosts[].leftAfter。docs/api.md 7節「view の書き足し（M3）」の (m2)。
+  // 宿題 H-034 の (2)。T-301）。closePlan と同じ行を足した money の Dopa.money.left（＝ proceed したあとの budget.left）。乱数を引かない
+  function planLeftAfter(state, host) {
+    const m = Dopa.money;
+    return m.left(m.withLines(state.money, [], [hostLine(host)]));
+  }
+
   function closePlan(state, events) {
     const m = Dopa.money;
-    const labels = Dopa.config.money.lineLabels;
     const theme = m.theme(state.draft.theme);
     const host = m.host(state.draft.host);
     state.choices.theme = theme.id;
     state.choices.host = host.id;
-    state.money = m.withLines(state.money, [], [{ key: 'host', id: host.id, label: Dopa.calendar.fill(labels.host, { name: host.name }), value: host.cost }]);
+    state.money = m.withLines(state.money, [], [hostLine(host)]);
     const summary = Dopa.calendar.fill(Dopa.config.feedTexts.plan, { theme: theme.name, host: host.name });
     closeEvent(state, events, { kind: 'money', summary, delta: -m.round(host.cost) });
   }
@@ -966,16 +979,21 @@
     if (state.phase !== 'plan' || !state.draft) return null;
     const draft = state.draft;
     const blockers = planBlockers(draft);
+    // leftAfter（T-301。(m2)）：その司会を選んで proceed したあとの残り（払えない司会にも入る）。plan.leftAfter は選んでいる司会の値（なければ null）
+    const hosts = Dopa.money.hostChoices(state.money).map((x) => ({
+      id: x.host.id,
+      name: x.host.name,
+      cost: x.host.cost,
+      memo: x.host.memo,
+      picked: draft.host === x.host.id,
+      canPick: x.canPick,
+      leftAfter: planLeftAfter(state, x.host),
+    }));
+    const picked = hosts.find((h) => h.picked);
     return {
       themes: Dopa.config.plan.themes.map((t) => ({ id: t.id, name: t.name, effects: t.effectTexts.slice(), picked: draft.theme === t.id })),
-      hosts: Dopa.money.hostChoices(state.money).map((x) => ({
-        id: x.host.id,
-        name: x.host.name,
-        cost: x.host.cost,
-        memo: x.host.memo,
-        picked: draft.host === x.host.id,
-        canPick: x.canPick,
-      })),
+      hosts,
+      leftAfter: picked ? picked.leftAfter : null,
       canProceed: blockers.length === 0,
       blockers,
     };
