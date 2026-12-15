@@ -1,4 +1,4 @@
-// ドパ歌の画面の土台：起動、画面の切りかえ、見本の登録、仮の進め方（T-203）。
+// ドパ歌の画面の土台：起動、画面の切りかえ、見本の登録（T-203）。仮の進め方は T-210 でなくした（全部の phase に画面がある）。
 // UI はゲームのルールを持たない（CLAUDE.md「コードの決まり」）。Dopa.engine の create / apply / view / actions を呼び、
 // 返ってきた状態とイベントを描くだけ。出す操作は actions() が出したオブジェクトをそのまま apply に渡す（docs/api.md 3節）。
 //
@@ -18,15 +18,10 @@
   var doc = globalThis.document;
 
   var DEFAULT_SEED = 1; // 見本と ?screen= で開くときのシード（ゲームの数値ではない）
-  var DRIVE_CAP = 20000; // 見本を作るときと仮の進め方で、1回に出す操作の上限（止まらない作りの見張り。ゲームの数値ではない）
-
-  // 仮の進め方（UC7。T-205〜T-210 で本物の画面に替える）：まだ画面のない phase の一覧。
-  // 遊んでいるときにこの phase になったら、Dopa.sim.decide(state, 'balanced') で、画面のある phase に着くまで進める。
-  // 本物の画面を作ったタスクは、その phase をここから外す（この1か所だけ）
-  // T-205 で budget・plan・sponsor、T-206 で train・stage・guest、T-207 で offer・announce、T-208 で news・cut・trouble、
-  // T-209 で order・show を外した
-  var PROVISIONAL = ['result', 'ending'];
-  var PROVISIONAL_POLICY = 'balanced';
+  var DRIVE_CAP = 20000; // 見本を作るときに1回に出す操作の上限（止まらない作りの見張り。ゲームの数値ではない）
+  // 見本を作るときに、year 以外の phase で出す操作の決め方（docs/api.md 9.5節。見本の作り方だけが使う。遊んでいる道では使わない）。
+  // T-203〜T-209 の「仮の進め方」（まだ画面のない phase をこれで進めた）は、T-210 で全部の phase に画面ができたのでなくした
+  var PRESET_POLICY = 'balanced';
 
   var defs = {}; // 画面の定義（ui.defineScreen）
   var order = []; // 画面の名前（登録の順）
@@ -49,9 +44,6 @@
       });
     });
     return out;
-  };
-  ui.provisionalPhases = function () {
-    return PROVISIONAL.slice();
   };
 
   // ---- 道具 ----
@@ -86,6 +78,11 @@
     },
     rating: function (v) {
       return Number(v).toFixed(Dopa.config.rating.decimals) + '%';
+    },
+    // 視聴率の差（「+1.0pt」「−1.0pt」「±0.0pt」）。T-205 の screen-meeting.js の points を、T-210 でここに移した（budget・result が使う）
+    points: function (v) {
+      var s = Math.abs(Number(v)).toFixed(Dopa.config.rating.decimals) + 'pt';
+      return (v > 0 ? '+' : v < 0 ? '−' : '±') + s;
     },
   };
 
@@ -140,7 +137,7 @@
     return null;
   };
 
-  // 操作を出して、phase に合う画面へ切りかえる（year に戻る・次のイベントの画面・仮の進め方へ）。
+  // 操作を出して、phase に合う画面へ切りかえる（year に戻る・次のイベントの画面へ）。
   // action が null（押せない）なら何もしない。T-205 の screen-meeting.js の run を、T-206 でここに移した
   ui.run = function (action) {
     if (!action) return;
@@ -219,6 +216,36 @@
     newGameHooks.push(fn);
   };
 
+  // 年をまたいだ知らせ（引退・デビュー。宿題 H-015 の (2)。T-210）：nextYear のイベント（yearStarted.farewell・debuted）を、
+  // 次の年の4月1日の year の画面で知らせる。result（「次の年へ」）と year（描く・消す、見本 year:newyear）の2つの画面が使う。
+  // 引退した歌手は nextYear のあとの view にいないので、名前は nextYear の前の view から引く（id を名前にするだけ。UC2）。
+  // 何もなければ知らせは作らない（V3）。year の画面が、その年の最初の advance か止める操作で消す。新しいゲームでも消す
+  var notice = { value: null };
+  ui.newYearNotice = {
+    // before：nextYear を出す前の Dopa.engine.view。events：nextYear の apply のイベント。知らせ（なければ null）を返す
+    take: function (before, events) {
+      var after = Dopa.engine.view(app.state);
+      function nameIn(v, id) {
+        for (var i = 0; i < v.singers.length; i++) if (v.singers[i].id === id) return v.singers[i].name;
+        return null;
+      }
+      var farewell = [];
+      var debuted = [];
+      (events || []).forEach(function (e) {
+        if (e.type === 'yearStarted') (e.farewell || []).forEach(function (id) { farewell.push({ id: id, name: nameIn(before, id) || nameIn(after, id) || id }); });
+        if (e.type === 'debuted') (e.singerIds || []).forEach(function (id) { debuted.push({ id: id, name: nameIn(after, id) || id }); });
+      });
+      notice.value = farewell.length || debuted.length ? { year: after.year, farewell: farewell, debuted: debuted } : null;
+      return notice.value;
+    },
+    get: function () {
+      return notice.value;
+    },
+    clear: function () {
+      notice.value = null;
+    },
+  };
+
   ui.newGame = function (seed) {
     var s = seed;
     if (s === null || s === undefined) s = Math.floor(Math.random() * 4294967296); // 本番の1回ごとのシード
@@ -228,6 +255,7 @@
     if (ui.params && ui.params.name === 'long') opts.longNames = true;
     app.state = Dopa.engine.create(opts);
     app.events = [];
+    notice.value = null;
     newGameHooks.forEach(function (fn) { fn(); });
     return app.state;
   };
@@ -246,19 +274,21 @@
     return r;
   };
 
-  // 見本と仮の進め方で使う1歩：year は actions() の advance、ほかは Dopa.sim.decide
-  function autoStep() {
+  // 見本で使う1歩：year は actions() の advance、ほかは pick(state, actions()) が返した操作（null なら Dopa.sim.decide）
+  function autoStep(pick) {
     var s = app.state;
-    var a = s.phase === 'year' ? Dopa.engine.actions(s)[0] : Dopa.sim.decide(s, PROVISIONAL_POLICY);
+    var a = s.phase === 'year' ? Dopa.engine.actions(s)[0] : (pick && pick(s, Dopa.engine.actions(s))) || Dopa.sim.decide(s, PRESET_POLICY);
     ui.act(a);
   }
 
-  // 見本の状態を作る：until(view, state) が true になるまで autoStep で進める。着いたら true
-  ui.drive = function (until) {
+  // 見本の状態を作る：until(view, state) が true になるまで autoStep で進める。着いたら true。
+  // pick（任意。T-210 で足した）：year 以外の phase で、actions() から決まった操作を選ぶ関数（返すのは actions() のオブジェクトか null）。
+  // 省いたときは前と同じ（year は advance、ほかは Dopa.sim.decide）
+  ui.drive = function (until, pick) {
     for (var i = 0; i < DRIVE_CAP; i++) {
       if (until(Dopa.engine.view(app.state), app.state)) return true;
       if (Dopa.engine.actions(app.state).length === 0) return false;
-      autoStep();
+      autoStep(pick);
     }
     return false;
   };
@@ -272,21 +302,18 @@
     return null;
   };
 
-  // phase に合う画面へ切りかえる。まだ画面のない phase は仮の進め方で進める（PROVISIONAL）
+  // phase に合う画面へ切りかえる（T-210 から：操作を出さない。全部の phase に画面がある）。
+  // ending で finish したあと（actions() が空）は、state を捨てて title に戻る。画面のない phase は例外
   ui.route = function () {
-    for (var i = 0; i < DRIVE_CAP; i++) {
-      var s = app.state;
-      if (s.phase === 'ending' && Dopa.engine.actions(s).length === 0) {
-        // プレイが終わった（finish のあと）。保存は ui.act が finished のイベントで済ませている
-        app.state = null;
-        app.events = [];
-        return show('title');
-      }
-      if (PROVISIONAL.indexOf(s.phase) < 0 && defs[s.phase]) return show(s.phase);
-      if (PROVISIONAL.indexOf(s.phase) < 0) throw new Error('画面のない phase です: ' + s.phase);
-      ui.act(Dopa.sim.decide(s, PROVISIONAL_POLICY));
+    var s = app.state;
+    if (s.phase === 'ending' && Dopa.engine.actions(s).length === 0) {
+      // プレイが終わった（finish のあと）。保存は ui.act が finished のイベントで済ませている
+      app.state = null;
+      app.events = [];
+      return show('title');
     }
-    throw new Error('仮の進め方が止まりません（phase ' + app.state.phase + '）');
+    if (defs[s.phase]) return show(s.phase);
+    throw new Error('画面のない phase です: ' + s.phase);
   };
 
   // ---- 画面 ----

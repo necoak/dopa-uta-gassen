@@ -3,11 +3,15 @@
 // 自動の進み：config.timing の進み方の秒数（view.period.key）ごとに actions() の advance を出して描き直す。
 // 止める・早送りは画面だけの操作で、エンジンには届かない（docs/api.md 4.1節）。
 // 見本と ?screen= で開いたときは止めて開く（UC5。タイマーを動かさない）。
+// 年をまたいだ知らせ（T-210。宿題 H-015 の (2)）：nextYear で引退・デビューした歌手を、4月1日のこの画面に出す（ui.newYearNotice。src/ui/app.js）。
+// その年の最初の advance か、止める・進めるの操作で消える。何もなければ出さない（V3）。
 (function () {
   'use strict';
   var Dopa = globalThis.Dopa;
   var ui = Dopa.ui;
   var el = ui.el;
+
+  var PRESET_TRIES = 200; // 見本 year:newyear を探すシードの数（画面だけの数。ゲームの数ではない）
 
   // 早送りの倍率 FAST_FORWARD と、止める・早送りの状態は app.js の ui.pace にある（T-209 で移した。本番 screen-show.js と同じ状態を使う）。
   // 画面を離れても残す（イベントの画面から戻ったときに同じ速さで続ける）。タイマーはこの画面が持つ
@@ -40,6 +44,7 @@
   function tick() {
     run.timer = null;
     if (!ui.app.state || ui.app.state.phase !== 'year') return;
+    ui.newYearNotice.clear(); // 年をまたいだ知らせは、その年の最初の advance で消える
     ui.act(Dopa.engine.actions(ui.app.state)[0]); // year で出せる操作は advance だけ
     ui.route(); // year のままなら描き直し（schedule も呼ばれる）、イベントならその画面か仮の進め方
   }
@@ -55,6 +60,26 @@
       el('span', { class: 'feed-date', 'data-nowrap': true, text: f.dateLabel }),
       el('span', { class: 'feed-text', text: f.text }),
       f.delta !== null && f.delta !== undefined ? el('span', { class: 'delta ' + (f.delta < 0 ? 'down' : 'up'), 'data-nowrap': true, text: ui.fmt.delta(f.delta) }) : null,
+    ]);
+  }
+
+  // 年をまたいだ知らせ（引退・デビュー）。知らせがないか、別の年のものなら null
+  function newYearBox(v) {
+    var n = ui.newYearNotice.get();
+    if (!n || n.year !== v.year) return null;
+    function row(kind, label, list) {
+      if (!list.length) return null;
+      return el('div', { class: 'y-news-row', 'data-notice': kind }, [
+        el('span', { class: 'y-news-label ' + kind, 'data-nowrap': true, text: label }),
+        el('ul', { class: 'y-news-list' }, list.map(function (x) {
+          return el('li', { class: 'chip', 'data-notice-singer': x.id, 'data-name': 'clip', text: x.name });
+        })),
+      ]);
+    }
+    return el('section', { class: 'y-news', 'aria-label': '年をまたいだ知らせ' }, [
+      el('p', { class: 'y-news-title', 'data-nowrap': true, text: v.year + '年目の顔ぶれ' }),
+      row('farewell', '引退', n.farewell),
+      row('debut', 'デビュー', n.debuted),
     ]);
   }
 
@@ -112,6 +137,7 @@
         months,
         next,
         hot,
+        newYearBox(v),
         feed,
         el('div', { class: 'actions row' }, [
           el('button', {
@@ -131,6 +157,7 @@
             'aria-pressed': paused ? 'true' : 'false',
             text: paused ? '▶ 進める' : '■ 止める',
             onclick: function () {
+              ui.newYearNotice.clear(); // 止める・進めるの操作で、年をまたいだ知らせを消す
               ui.pace.togglePaused();
               ui.show('year');
             },
@@ -175,6 +202,23 @@
       daily: preset(inYear(function (v) {
         return v.date.month === 12 && v.date.dayOfMonth === 28;
       }), 50),
+      // 2年目以降の4月1日で、引退とデビューの知らせが両方出ている（T-210）：seed から順に、結果の画面の「次の年へ」（nextYear）を
+      // 出したときに引退（yearStarted.farewell）とデビュー（debuted）の両方が起きた最初の年。ほかの操作は見本の決まった進め方
+      newyear: function (seed) {
+        ui.yearRun.reset(true);
+        for (var s = seed; s < seed + PRESET_TRIES; s++) {
+          ui.newGame(s);
+          while (ui.drive(function (v, st) { return st.phase === 'result' || st.phase === 'ending'; }) && ui.app.state.phase === 'result') {
+            var next = ui.findAction('nextYear');
+            if (!next) break; // 更迭の年（toEnding だけ）
+            var before = Dopa.engine.view(ui.app.state);
+            ui.act(next);
+            var n = ui.newYearNotice.take(before, ui.app.events);
+            if (n && n.farewell.length && n.debuted.length) return true;
+          }
+        }
+        return false;
+      },
     },
   });
 })();

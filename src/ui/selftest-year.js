@@ -36,6 +36,35 @@
     return (!!d && d.textContent.indexOf(label) >= 0) || '日付の文字に ' + label + ' がない';
   }, { screen: 'year' });
 
+  // 年をまたいだ知らせ（T-210）：直前の操作が nextYear（イベント yearStarted がある）なら、知らせの歌手の数がイベントの引退＋デビューの数と同じ。
+  // それ以外のとき（ふつうの年の進行）は知らせが出ていない（V3。ほかの year の見本の見た目を変えない）
+  ui.registerSelfTest('年の進行：年をまたいだ知らせの歌手の数が nextYear のイベントの数と同じ', function (ctx) {
+    var farewell = null;
+    var debuted = [];
+    (ui.app.events || []).forEach(function (e) {
+      if (e.type === 'yearStarted') farewell = e.farewell || [];
+      if (e.type === 'debuted') debuted = e.singerIds || [];
+    });
+    var f = ctx.root.querySelectorAll('[data-notice="farewell"] [data-notice-singer]');
+    var d = ctx.root.querySelectorAll('[data-notice="debut"] [data-notice-singer]');
+    var box = ctx.root.querySelector('.y-news');
+    if (farewell === null) return (!box && f.length + d.length === 0) || 'nextYear のあとでないのに知らせが出ている';
+    if (f.length !== farewell.length || d.length !== debuted.length) return '引退 ' + f.length + '人（イベント ' + farewell.length + '）・デビュー ' + d.length + '人（イベント ' + debuted.length + '）';
+    if (farewell.length + debuted.length > 0 && !box) return '知らせの箱がない';
+    var v = view();
+    var ids = v.singers.map(function (x) { return x.id; });
+    for (var i = 0; i < f.length; i++) {
+      var fid = f[i].getAttribute('data-notice-singer');
+      if (farewell.indexOf(fid) < 0 || ids.indexOf(fid) >= 0) return '引退の ' + fid + ' がイベントにないか、まだ顔ぶれにいる';
+    }
+    for (var k = 0; k < d.length; k++) {
+      var did = d[k].getAttribute('data-notice-singer');
+      var s = v.singers.filter(function (x) { return x.id === did; })[0];
+      if (debuted.indexOf(did) < 0 || !s || d[k].textContent !== s.name) return 'デビューの ' + did + ' がイベントか顔ぶれと合わない';
+    }
+    return { ok: true, detail: '引退 ' + f.length + '人・デビュー ' + d.length + '人' };
+  }, { screen: 'year' });
+
   ui.registerSelfTest('年の進行：見本と ?screen= では自動の進みが止まっている', function () {
     if (!ui.still) return { ok: true, detail: '遊んでいるとき（見ない）' };
     var s = ui.yearRun.state();

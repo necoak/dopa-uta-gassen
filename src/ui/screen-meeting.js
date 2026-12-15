@@ -17,11 +17,8 @@
   var run = ui.run;
   var primary = ui.primaryRow;
 
-  // 他局トップとの差（ポイント）。丸めの桁は config.rating.decimals
-  function points(v) {
-    var s = Math.abs(Number(v)).toFixed(Dopa.config.rating.decimals) + 'pt';
-    return (v > 0 ? '+' : v < 0 ? '−' : '±') + s;
-  }
+  // 他局トップとの差（ポイント）の見せ方は ui.fmt.points（src/ui/app.js。T-210 で移した。result も使う）
+  var points = ui.fmt.points;
 
   // ---- budget（予算会議：予算のスロット。spinBudget → proceed の2タップ） ----
   function renderBudget(root, ctx) {

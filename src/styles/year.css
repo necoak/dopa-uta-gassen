@@ -194,3 +194,65 @@
   flex: none;
   padding: 8px 12px;
 }
+
+/* 年をまたいだ知らせ（引退・デビュー。T-210）。知らせがある 4月1日だけ出る（ほかの日の見た目は変わらない） */
+.y-news {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 6px 10px;
+  border: 1px solid #e7cf98;
+  border-radius: 10px;
+  background: #fdf6e6;
+  min-width: 0;
+}
+.y-news p {
+  margin: 0;
+}
+.y-news-title {
+  font-size: var(--fs-label);
+  font-weight: 800;
+  color: #6b4a07;
+  white-space: nowrap;
+}
+.y-news-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  min-width: 0;
+}
+.y-news-label {
+  flex: none;
+  width: 4.4em;
+  font-size: var(--fs-min);
+  font-weight: 700;
+  line-height: 20px;
+  white-space: nowrap;
+}
+.y-news-label.farewell {
+  color: var(--lose);
+}
+.y-news-label.debut {
+  color: var(--win);
+}
+.y-news-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px 4px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.y-news-list li {
+  max-width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: 18px;
+  background: var(--canvas);
+  color: var(--ink);
+  font-size: var(--fs-label);
+}

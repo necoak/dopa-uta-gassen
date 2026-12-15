@@ -1,0 +1,326 @@
+/* 画面 result・ending（結果・終わりの結果カード。T-210）。
+   result は1画面に収め、記録（組の勝ち負け・他局・お金・ケチ進行・スポンサー・翌年）だけを .scroll の箱で縦に送る（UC4）。
+   組の色は cast.css・show.css と同じ（朱組 #c45a48、銀組 #6b7f96）。 */
+
+/* ---- 共通の見出し ---- */
+.rs-head {
+  flex: none;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 8px;
+}
+.rs-title {
+  min-width: 0;
+}
+.rs-title p,
+.rs-title h2 {
+  margin: 0;
+}
+.rs-title h2 {
+  font-size: var(--fs-head);
+  line-height: 1.25;
+  white-space: nowrap;
+}
+
+/* ---- result（結果） ---- */
+.rs-rank {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.rs-rank-label {
+  font-size: var(--fs-min);
+  color: var(--ink-weak);
+}
+.rs-rank-letter {
+  display: inline-block;
+  width: 44px;
+  border-radius: 10px;
+  background: var(--bg);
+  font-size: 28px;
+  font-weight: 900;
+  line-height: 44px;
+  text-align: center;
+}
+.rs-rank-letter.rank-S,
+.rs-rank-letter.rank-A {
+  background: #f6e7c4;
+  color: #6b4a07;
+}
+.rs-rank-letter.rank-D {
+  background: #f7e6e6;
+  color: var(--lose);
+}
+
+.rs-sum {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.rs-sum p {
+  margin: 0;
+}
+.rs-row {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.rs-label {
+  font-size: var(--fs-label);
+  color: var(--ink-weak);
+}
+.rs-avg {
+  font-size: var(--fs-head);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+}
+.rs-target {
+  font-size: var(--fs-label);
+  font-variant-numeric: tabular-nums;
+}
+.chip.rs-met.ok {
+  background: #dff1e7;
+  color: var(--win);
+  font-weight: 700;
+}
+.chip.rs-met.ng {
+  background: #f7e6e6;
+  color: var(--lose);
+  font-weight: 700;
+}
+.rs-diff {
+  font-size: var(--fs-body);
+}
+
+.rs-verdict {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  border-left: 5px solid var(--win);
+  background: #eef7f2;
+}
+.rs-verdict p {
+  margin: 0;
+}
+.rs-verdict.verdict-warned {
+  border-left-color: var(--gold);
+  background: #fdf6e6;
+}
+.rs-verdict.verdict-fired {
+  border-left-color: var(--lose);
+  background: #f9eded;
+}
+.rs-verdict-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.rs-verdict-label {
+  font-size: var(--fs-head);
+  line-height: 1.25;
+}
+.rs-verdict-note {
+  font-size: var(--fs-label);
+  font-weight: 700;
+  background: #f6e7c4;
+  color: #6b4a07;
+}
+.rs-next {
+  font-size: var(--fs-label);
+}
+.rs-retire-note {
+  font-size: var(--fs-min);
+  color: var(--ink-weak);
+  line-height: 1.4;
+}
+
+.rs-detail {
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  padding: 0 4px 0 0;
+}
+.rs-block {
+  padding: 6px 0;
+  border-bottom: 1px dashed var(--line);
+}
+.rs-block:last-child {
+  border-bottom: 0;
+}
+.rs-block h3 {
+  margin: 0 0 2px;
+  font-size: var(--fs-label);
+  color: var(--accent);
+  font-weight: 800;
+}
+.rs-block p {
+  margin: 0;
+}
+.rs-winner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.rs-winner-label {
+  font-size: var(--fs-body);
+}
+.rs-scores {
+  font-size: var(--fs-label);
+  font-variant-numeric: tabular-nums;
+}
+.rs-lines,
+.rs-cuts {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.rs-line {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 1px 0;
+  font-size: var(--fs-label);
+  line-height: 1.5;
+}
+.rs-line-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rs-line-value {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.rs-line-value.ok {
+  color: var(--win);
+}
+.rs-line-value.ng,
+.rs-line-value.neg {
+  color: var(--lose);
+}
+.rs-line.is-us .rs-line-label,
+.rs-line.is-total .rs-line-label {
+  font-weight: 700;
+}
+.rs-line.is-top .rs-line-label {
+  color: var(--lose);
+}
+.rs-line.is-total {
+  margin-top: 2px;
+  padding-top: 3px;
+  border-top: 1px solid var(--line);
+}
+.rs-cuts li {
+  font-size: var(--fs-label);
+  line-height: 1.45;
+  padding: 1px 0;
+  overflow-wrap: anywhere;
+}
+.rs-cuts li::before {
+  content: "・";
+}
+
+.result .actions .rs-retire {
+  background: var(--canvas);
+  border-color: var(--lose);
+  color: var(--lose);
+  font-weight: 700;
+}
+.result .actions .rs-retire.armed {
+  background: var(--lose);
+  color: #ffffff;
+}
+
+/* ---- ending（終わりの結果カード） ---- */
+.ed-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 16px;
+  border: 2px solid var(--line);
+  border-radius: 14px;
+  background: var(--canvas);
+}
+.ed-card.reason-retired {
+  border-color: #e7cf98;
+  background: #fdf6e6;
+}
+.ed-card p {
+  margin: 0;
+}
+.ed-reason {
+  font-size: 32px;
+  font-weight: 900;
+  line-height: 1.2;
+  text-align: center;
+  letter-spacing: 0.1em;
+}
+.ed-card.reason-retired .ed-reason {
+  color: #6b4a07;
+}
+.ed-card.reason-fired .ed-reason {
+  color: var(--lose);
+}
+.ed-years {
+  font-size: var(--fs-head);
+  font-weight: 700;
+  text-align: center;
+}
+.ed-stats {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+.ed-stat {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 6px 8px;
+  border-radius: 10px;
+  background: var(--bg);
+}
+.ed-card.reason-retired .ed-stat {
+  background: var(--canvas);
+}
+.ed-stat-label {
+  font-size: var(--fs-min);
+  color: var(--ink-weak);
+}
+.ed-stat-value {
+  font-size: var(--fs-head);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.25;
+}
+.ed-teams {
+  display: flex;
+  flex-direction: column;
+}
+.ed-team-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  font-size: var(--fs-label);
+  font-weight: 700;
+}
+.ed-team.team-shu {
+  color: #c45a48;
+}
+.ed-team.team-gin {
+  color: #6b7f96;
+}
+.ed-team.team-draw {
+  color: var(--ink-weak);
+}
