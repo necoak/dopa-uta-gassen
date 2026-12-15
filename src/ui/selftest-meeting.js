@@ -37,21 +37,65 @@
   });
 
   // ---- budget ----
-  ui.registerSelfTest('budget：額の文字が view.budgetMeeting.amount を含む（回す前は額を出さない）', function (ctx) {
+  // T-402：額はリール（.bm-amount の中の [data-reel]）。回す前は数字を出さない、見本 spinning は決まった字の静止画、止まったら額と同じ
+  function isSpinningPreset(ctx) {
+    return !!(ctx.params && ctx.params.preset === 'spinning');
+  }
+  ui.registerSelfTest('budget：額の文字が view.budgetMeeting.amount と同じ（回す前と回っている途中は額を出さない）', function (ctx) {
     var m = view().budgetMeeting;
     var node = ctx.root.querySelector('.bm-amount');
     if (!node) return '額の欄がない';
-    if (!m.spun) return node.textContent.indexOf('億円') < 0 || '回す前に額が出ている: ' + node.textContent;
+    var text = node.textContent;
+    if (!m.spun) return !/[0-9]/.test(text) || '回す前に数字が出ている: ' + text;
+    if (isSpinningPreset(ctx)) return text !== ui.fmt.money(m.amount) || '回っている途中の見本で額が出ている: ' + text;
     var want = ui.fmt.money(m.amount);
-    return node.textContent.indexOf(want) >= 0 ? { ok: true, detail: node.textContent } : '「' + node.textContent + '」に ' + want + ' がない';
+    return text === want ? { ok: true, detail: text } : '「' + text + '」が ' + want + ' と違う';
   }, { screen: 'budget' });
 
-  ui.registerSelfTest('budget：主ボタンが actions()[0] に合う（回す前は「回す」、回したあとは「決めて先へ」）', function (ctx) {
+  ui.registerSelfTest('budget：主ボタンが actions()[0] に合う（回す前は「回す」、回っている途中は「止める」、止まったら「決めて先へ」）', function (ctx) {
     var a = Dopa.engine.actions(ui.app.state)[0];
     var b = ctx.root.querySelector('[data-primary]');
     if (!b || b.disabled) return '主ボタンが押せない';
-    var want = a.type === 'spinBudget' ? '回す' : '決めて先へ';
+    var want = a.type === 'spinBudget' ? '回す' : isSpinningPreset(ctx) ? '止める' : '決めて先へ';
     return b.textContent === want || '主ボタンが「' + b.textContent + '」（actions()[0] は ' + a.type + '）';
+  }, { screen: 'budget' });
+
+  // T-402 の完了条件7 (i)：data-reel が view と合う
+  ui.registerSelfTest('budget：リールの data-reel が view と合う（回す前 idle・見本 spinning は spinning・止まったら stopped で額と同じ字）', function (ctx) {
+    var m = view().budgetMeeting;
+    var boxes = ctx.root.querySelectorAll('.bm-amount [data-reel]');
+    if (!boxes.length) return 'リールの箱がない';
+    var want = !m.spun ? 'idle' : isSpinningPreset(ctx) ? 'spinning' : 'stopped';
+    var bad = [];
+    var glyphs = '';
+    for (var i = 0; i < boxes.length; i++) {
+      if (boxes[i].getAttribute('data-reel') !== want) bad.push(i + '本目が ' + boxes[i].getAttribute('data-reel'));
+      glyphs += boxes[i].textContent + (i === 0 && boxes.length > 1 ? '.' : '');
+    }
+    if (want === 'stopped' && glyphs + '億円' !== ui.fmt.money(m.amount)) bad.push('止まった字 ' + glyphs + ' が ' + ui.fmt.money(m.amount) + ' と違う');
+    if (ctx.root.querySelector('[data-fx]')) bad.push('見本なのに data-fx が付いている');
+    return bad.length ? bad.join('、') : { ok: true, detail: boxes.length + '本 ' + want + ' ' + glyphs };
+  }, { screen: 'budget' });
+
+  // T-402 の完了条件7 (ii)：見本・自己テストでは音を鳴らさず振動させず、AudioContext を作らない（FX7）
+  ui.registerSelfTest('budget：見本と自己テストでは音も振動もなく、AudioContext を作っていない', function () {
+    var played = ui.sound.log.filter(function (e) { return e.played; });
+    var done = ui.vibe.log.filter(function (e) { return e.done; });
+    var bad = [];
+    if (played.length) bad.push('鳴らした音 ' + played.map(function (e) { return e.name; }).join('・'));
+    if (done.length) bad.push('振動 ' + done.map(function (e) { return e.name; }).join('・'));
+    if (ui.sound.created()) bad.push('AudioContext を作った');
+    if (ui.reel.spinning()) bad.push('リールが回っている（タイマーがある）');
+    return bad.length ? bad.join('、') : { ok: true, detail: '音の記録 ' + ui.sound.log.length + '件・振動の記録 ' + ui.vibe.log.length + '件' };
+  }, { screen: 'budget' });
+
+  // T-402 の完了条件7 (iii)：ui.motion.ms('budgetSpin') が config.timing.budgetSpin × いまの倍率
+  ui.registerSelfTest('budget：ui.motion.ms(budgetSpin) が config.timing.budgetSpin × いまの倍率', function () {
+    var t = Dopa.config.timing;
+    var want = t.budgetSpin * 1000 * (ui.motion.reduced() ? t.reducedMotion : 1) / (ui.pace.fast() ? t.fastForward : 1);
+    var got = ui.motion.ms('budgetSpin');
+    if (ui.pace.fastForward !== t.fastForward) return 'ui.pace.fastForward ' + ui.pace.fastForward + ' が config.timing.fastForward ' + t.fastForward + ' と違う';
+    return Math.abs(got - want) < 1e-9 ? { ok: true, detail: got + 'ms（reduced ' + ui.motion.reduced() + '）' } : got + 'ms（期待 ' + want + 'ms）';
   }, { screen: 'budget' });
 
   ui.registerSelfTest('budget：去年の結果が view.budgetMeeting.lastYear と合う', function (ctx) {

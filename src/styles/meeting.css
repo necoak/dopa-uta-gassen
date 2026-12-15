@@ -17,19 +17,39 @@
   font-size: var(--fs-label);
   color: #c9d2dc;
 }
+/* 額のリール（T-402）：[整数][.][小数の桁]億円。リールの箱そのものの見た目は screens.css の .reel */
 .bm-slot .bm-amount {
-  margin: 4px auto;
-  padding: 4px 0;
-  max-width: 260px;
-  border-radius: 10px;
-  background: #ffffff;
-  color: var(--ink);
-  font-size: 40px;
-  font-weight: 800;
+  margin: 6px auto 4px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 4px;
   line-height: 1.2;
-  font-variant-numeric: tabular-nums;
 }
-.bm-slot.jackpot .bm-amount {
+.bm-reel {
+  min-width: 56px;
+  height: 64px;
+  font-size: 40px;
+}
+.bm-sep,
+.bm-unit {
+  font-weight: 800;
+  color: #ffffff;
+}
+.bm-sep {
+  font-size: 40px;
+  line-height: 1;
+  padding-bottom: 6px;
+}
+.bm-unit {
+  margin-left: 2px;
+  font-size: var(--fs-head);
+  padding-bottom: 8px;
+}
+.bm-slot.jackpot {
+  box-shadow: 0 0 0 3px #f6e7c4, 0 0 18px rgba(246, 231, 196, 0.55);
+}
+.bm-slot.jackpot .bm-reel {
   background: #f6e7c4;
   color: #6b4a07;
 }
@@ -42,15 +62,14 @@
   font-size: var(--fs-label);
   color: #c9d2dc;
 }
-/* 回した直後だけ、額が出る小さな動き（見本と ?screen= では付けない。動きを減らす設定では短くなる） */
-.bm-slot.reveal .bm-amount,
-.bm-slot.reveal .bm-jackpot {
-  animation: bm-pop 0.45s ease-out 1;
+/* 大当たりで止まった直後だけの金色の光（飾り。主ボタンを止めない。見本では付けない。動きを減らす設定では付けない） */
+.bm-slot.flash {
+  animation: bm-glow 0.5s ease-out 2;
 }
-@keyframes bm-pop {
-  0% { transform: scale(0.6); opacity: 0; }
-  70% { transform: scale(1.08); opacity: 1; }
-  100% { transform: scale(1); }
+@keyframes bm-glow {
+  0% { box-shadow: 0 0 0 3px #f6e7c4, 0 0 0 rgba(246, 231, 196, 0); }
+  50% { box-shadow: 0 0 0 5px #ffd76a, 0 0 36px rgba(255, 215, 106, 0.9); }
+  100% { box-shadow: 0 0 0 3px #f6e7c4, 0 0 18px rgba(246, 231, 196, 0.55); }
 }
 
 .bm-odds {

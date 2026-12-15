@@ -345,3 +345,58 @@
   color: var(--lose);
   text-align: center;
 }
+
+/* リールの箱（T-402。src/ui/fx.js の ui.reel。予算会議・育成スピン・打診・スポンサー探し・本番の出来が使う）。
+   data-reel：idle（回す前）・spinning（回っている。見本の静止画も同じ見た目）・stopped（止まった）。
+   回っているあいだの揺れ（.moving）は ui.reel.spin が付ける。見本の静止画（ui.reel.freeze）と動きを減らす設定では付けない */
+.reel {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  padding: 0 6px;
+  border-radius: 12px;
+  background: #0f151d;
+  color: #ffe9b8;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  box-shadow: inset 0 6px 14px rgba(0, 0, 0, 0.55);
+}
+/* 上下の影（筒が回っている見え方） */
+.reel::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(rgba(255, 255, 255, 0.12), transparent 30%, transparent 70%, rgba(0, 0, 0, 0.3));
+  pointer-events: none;
+}
+.reel[data-reel="idle"] {
+  color: #8fa0b3;
+}
+/* 回っている：字をぼかし、縦の流れの筋を重ねる（静止画でも回っていると分かる見た目） */
+.reel[data-reel="spinning"] {
+  color: rgba(255, 233, 184, 0.75);
+  text-shadow: 0 -6px 0 rgba(255, 233, 184, 0.25), 0 6px 0 rgba(255, 233, 184, 0.25);
+}
+.reel[data-reel="spinning"]::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(rgba(255, 255, 255, 0.06) 0 3px, transparent 3px 9px);
+  pointer-events: none;
+}
+.reel.moving {
+  animation: reel-shake 0.09s linear infinite;
+}
+@keyframes reel-shake {
+  0% { transform: translateY(-2px); }
+  50% { transform: translateY(2px); }
+  100% { transform: translateY(-2px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .reel.moving {
+    animation: none;
+  }
+}

@@ -21,15 +21,54 @@
   var points = ui.fmt.points;
 
   // ---- budget（予算会議：予算のスロット。spinBudget → proceed の2タップ） ----
-  function renderBudget(root, ctx) {
+  // T-402：額をリールで見せる（docs/api.md 9節「演出・音・振動」）。「回す」で spinBudget を1回だけ出し（エンジンの結果はそこで決まる）、
+  // リールは view.budgetMeeting.amount の字で止まるのを見せるだけ（乱数を引かない。FX1）。回っているあいだの主ボタンは「止める」
+  // （エンジンに何も出さず、その場で止める。FX3）、止まったら「決めて先へ」。リールは「整数の部分」と小数の各桁（config.money.decimals）
+  var BUDGET_FX = 'reel:budget'; // 演出の名前（ui.motion.log の name・画面の根の data-fx）
+  var BUDGET_FREEZE = ['6', '2']; // 見本 spinning の、回っている途中で止めた字（画面だけの数。UC6。決まった字）
+  // 画面の中だけの演出の状態：null（回す前・止まった）／'spinning'（回っている）／'frozen'（見本 spinning の静止画）
+  var budgetFx = { mode: null };
+  ui.onNewGame(function () {
+    budgetFx.mode = null;
+  });
+
+  // 額をリールの字に分ける：「8.0億円」→ 整数の部分 '8' と小数の桁 '0'（ui.fmt.money と同じ字。単位はリールの外）
+  function budgetDigits(amount) {
+    var s = ui.fmt.money(amount).replace(/億円$/, '');
+    var parts = s.split('.');
+    return [parts[0]].concat(parts[1] ? parts[1].split('') : []);
+  }
+  // リールの行：[整数][.][小数の桁…]億円。textContent は止まったとき ui.fmt.money(amount) と同じになる
+  function budgetReels(count) {
+    var boxes = [];
+    for (var i = 0; i < count; i++) boxes.push(ui.reel.create({ class: 'bm-reel' }));
+    var kids = [boxes[0]];
+    if (count > 1) kids.push(el('span', { class: 'bm-sep', text: '.' }));
+    for (var k = 1; k < count; k++) kids.push(boxes[k]);
+    kids.push(el('span', { class: 'bm-unit', text: '億円' }));
+    return { boxes: boxes, row: el('p', { class: 'bm-amount' }, kids) };
+  }
+
+  function renderBudget(root) {
     var v = view();
     var m = v.budgetMeeting;
-    var justSpun = !ui.still && (ctx.events || []).some(function (e) { return e.type === 'budgetSpun'; });
-    var slot = el('section', { class: 'bm-slot' + (m.jackpot ? ' jackpot' : '') + (justSpun ? ' reveal' : ''), 'data-spun': m.spun ? '1' : '0' }, [
+    var mode = !m.spun ? 'idle' : budgetFx.mode === 'spinning' || budgetFx.mode === 'frozen' ? budgetFx.mode : 'stopped';
+    budgetFx.mode = mode === 'spinning' || mode === 'frozen' ? mode : null;
+    var digits = m.spun ? budgetDigits(m.amount) : null;
+    var reels = budgetReels(digits ? digits.length : 1 + Dopa.config.money.decimals);
+    if (mode === 'stopped') {
+      reels.boxes.forEach(function (b, i) {
+        b.textContent = digits[i];
+        b.setAttribute('data-reel', 'stopped');
+      });
+    } else if (mode === 'frozen') ui.reel.freeze(reels.boxes, BUDGET_FREEZE);
+    var showJackpot = mode === 'stopped' && m.jackpot;
+    var jackpotText = el('p', { class: 'bm-jackpot', 'data-nowrap': true, text: '大当たり！', hidden: !showJackpot });
+    var slot = el('section', { class: 'bm-slot' + (showJackpot ? ' jackpot' : ''), 'data-spun': m.spun ? '1' : '0' }, [
       el('p', { class: 'bm-label', 'data-nowrap': true, text: '今年の予算' }),
-      el('p', { class: 'bm-amount', 'data-nowrap': true, text: m.spun ? ui.fmt.money(m.amount) : '？' }),
-      m.spun && m.jackpot ? el('p', { class: 'bm-jackpot', 'data-nowrap': true, text: '大当たり！' }) : null,
-      !m.spun ? el('p', { class: 'bm-hint', text: '回して今年の予算を決める' }) : null,
+      reels.row,
+      jackpotText,
+      mode === 'idle' ? el('p', { class: 'bm-hint', text: '回して今年の予算を決める' }) : null,
     ]);
     var odds = el('p', { class: 'bm-odds', 'data-nowrap': true }, [
       el('span', { class: 'ev-label', text: '当たりやすさ' }),
@@ -49,15 +88,59 @@
           el('h3', { 'data-nowrap': true, text: '去年の結果' }),
           el('p', { class: 'bm-first', text: 'はじめての年。去年の結果はまだありません' }),
         ]);
-    root.appendChild(
-      el('div', { class: 'screen meeting budget fit' }, [
-        ui.eventHead(v, '予算会議', '局の会議で今年の予算が決まる。去年の結果がよいほど当たりやすい。'),
-        slot,
-        odds,
-        last,
-        m.spun ? primary('決めて先へ', ui.findAction('proceed')) : primary('回す', ui.findAction('spinBudget')),
-      ]),
-    );
+    var foot = budgetPrimary(mode);
+    var screen = el('div', { class: 'screen meeting budget fit' }, [
+      ui.eventHead(v, '予算会議', '局の会議で今年の予算が決まる。去年の結果がよいほど当たりやすい。'),
+      slot,
+      odds,
+      last,
+      foot,
+    ]);
+    root.appendChild(screen);
+    if (mode !== 'spinning') return;
+    // リールを回す。止まったら、その場で大当たりの飾りと主ボタンを替える（描き直さない：leave() が鳴っている音を止めるので）
+    ui.reel.spin(reels.boxes, digits, 'budgetSpin', function () {
+      budgetFx.mode = null;
+      var jackpot = m.jackpot;
+      if (jackpot) {
+        slot.classList.add('jackpot');
+        if (!ui.motion.reduced()) slot.classList.add('flash');
+        jackpotText.hidden = false;
+        ui.sound.cue('jackpot');
+        ui.vibe.buzz('jackpot');
+      }
+      foot.replaceWith(budgetPrimary('stopped'));
+    }, { fx: BUDGET_FX, root: screen });
+  }
+
+  // 主ボタンの行：回す前「回す」、回っている（見本の静止画も）「止める」、止まったら「決めて先へ」
+  function budgetPrimary(mode) {
+    if (mode === 'idle') {
+      return el('div', { class: 'actions' }, [
+        el('button', { type: 'button', class: 'primary', 'data-primary': true, text: '回す', disabled: !ui.findAction('spinBudget'), onclick: spinBudget }),
+      ]);
+    }
+    if (mode === 'spinning' || mode === 'frozen') {
+      return el('div', { class: 'actions' }, [
+        el('button', { type: 'button', class: 'primary stop', 'data-primary': true, text: '止める', onclick: stopBudget }),
+      ]);
+    }
+    return primary('決めて先へ', ui.findAction('proceed'));
+  }
+
+  // 「回す」：spinBudget を1回だけ出し、演出を動かすとき（遊んでいる・live）はリールを回して描く
+  function spinBudget() {
+    var a = ui.findAction('spinBudget');
+    if (!a) return;
+    var r = ui.act(a);
+    budgetFx.mode = r && ui.motion.active() ? 'spinning' : null;
+    ui.route();
+  }
+  // 「止める」：エンジンに何も出さない。回っていればその場で止め、見本の静止画なら止まった絵に描き直す
+  function stopBudget() {
+    if (ui.reel.stop()) return;
+    budgetFx.mode = null;
+    ui.show('budget');
   }
 
   // ---- plan（企画会議：テーマと司会。pickTheme → pickHost → proceed の最少3タップ） ----
@@ -189,12 +272,24 @@
 
   ui.defineScreen('budget', {
     render: renderBudget,
+    // 画面を離れるとき：リールのタイマーと鳴っている音を止める（FX1）。演出の状態（budgetFx）は次に描くときに決め直す
+    // （「回す」のあとの描き直しも show → leave を通るので、ここでは消さない）
+    leave: function () {
+      ui.reel.cancel();
+      ui.sound.stopAll();
+    },
     // （なし）＝2年目の回す前（去年の結果と当たりやすさがある）
     open: openAt('budget', 2),
     presets: {
       // 1年目の回す前（去年の結果がない）
       first: presetAt('budget', 1),
       // 回したあと、大当たり：1年目の予算会議で回して大当たりになるシードを、seed から順に探す
+      // 回している途中：1年目の予算会議で「回す」を押した直後（spinBudget は出した。リールは決まった字で止めた静止画。主ボタン「止める」）
+      spinning: presetAt('budget', 1, function () {
+        ui.act(ui.findAction('spinBudget'));
+        budgetFx.mode = 'frozen';
+        return view().budgetMeeting.spun;
+      }),
       spun: function (seed) {
         for (var s = seed; s < seed + JACKPOT_TRIES; s++) {
           ui.newGame(s);

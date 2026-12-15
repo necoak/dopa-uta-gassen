@@ -76,9 +76,12 @@
 
   // 数の見せ方（丸めの桁は config。docs/api.md 7節「丸めて見せる桁は config に置く」）
   ui.fmt = {
-    // 負の数のマイナスは「−」（U+2212。delta・points と同じ字。T-306）。正の数と0は前と同じ
+    // 負の数のマイナスは「−」（U+2212。delta・points と同じ字。T-306）。正の数と0は前と同じ。
+    // 丸めると 0 になる負の数（-0.04 など）は符号を付けず「0.0億円」にする（T-402。宿題 H-045）
     money: function (v) {
-      return Number(v).toFixed(Dopa.config.money.decimals).replace(/^-/, '−') + '億円';
+      var s = Number(v).toFixed(Dopa.config.money.decimals);
+      if (/^-0(\.0*)?$/.test(s)) s = s.slice(1);
+      return s.replace(/^-/, '−') + '億円';
     },
     delta: function (v) {
       var s = Math.abs(Number(v)).toFixed(Dopa.config.money.decimals) + '億円';
@@ -225,7 +228,9 @@
   // 年の進行（screen-year.js）と本番（screen-show.js）が同じ状態を使う。画面を離れても残すので、年の進行で早送りにしていれば
   // 本番も早送りのまま始まる。エンジンには届かない（docs/api.md 4.1節）。タイマーは各画面が持ち、leave() で止める。
   // T-209 で screen-year.js の FAST_FORWARD と止める・早送りの状態をここに移した（ui.yearRun は screen-year.js に残し、ここを読む）
-  var FAST_FORWARD = 3; // 画面だけの数（UC6。M4 で config に移すか決める。D-048 (8)）：早送りの倍率（待ちを 1/3 にする。企画書2節「早送り（×3）」）
+  // 早送りの倍率（待ちを 1/3 にする。企画書2節「早送り（×3）」）は config.timing.fastForward から読む（T-402。D-056 (7)・D-048 (8)。
+  // M2・M3 の画面だけの定数 FAST_FORWARD をなくした）。演出の秒数（src/ui/fx.js の ui.motion.ms）も同じ倍率で割る
+  var FAST_FORWARD = Dopa.config.timing.fastForward;
   var pace = { paused: true, fast: false };
   ui.pace = {
     fastForward: FAST_FORWARD,
