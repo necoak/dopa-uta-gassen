@@ -1505,6 +1505,42 @@
       }
       ui.pace.reset(true);
     }
+    // 止める・早送りの組み合わせ（qa 回207。直しの再検証で足した。長さ ＝ ms ＋ 止めていた時間。切りかえで残りを数え直して延びてはいけない。止めたまま切りかえても残りは変わらない）
+    {
+      const c = CASES.budget; const seed = seeds.budget; const ex = (w) => ' [組み合わせ] ' + w;
+      async function run(label, startFast, steps, o) {
+        o = o || {};
+        if (!toBefore(seed, c.want)) { fail(ex(label + ' 1歩手前に着かない')); return; }
+        ui.pace.reset(false); if (startFast) ui.pace.toggleFast(); clearLogs(); ui.show('year');
+        const stepMs = T[E.view(ui.app.state).period.key] * 1000 / (startFast ? T.fastForward : 1);
+        const f = await waitFlash(stepMs + 1500);
+        if (!f) { fail(ex(label + ' 知らせが出ない')); ui.show('title'); return; }
+        const e0 = ui.motion.log[0]; const ms = e0.ms; let held = 0; let tp = null;
+        for (const st of steps) {
+          if (st.w) await sleep(ms * st.w);
+          if (!yst().flash) { fail(ex(label + ' 途中で知らせが消えた')); break; }
+          if (st.a === 'fast') $('.y-fast').click();
+          else if (st.a === 'pause') { $('.y-pause').click(); tp = performance.now(); }
+          else if (st.a === 'resume') { $('.y-pause').click(); held += performance.now() - tp; tp = null; }
+          else if (st.a === 'hold') { await sleep(st.ms); }
+        }
+        if (o.press) { const pr = yst().flash; $('.y-flash').click(); if (scr() !== 'budget' || !e0.skipped) fail(ex(label + ' 押して budget にならない・skipped でない')); note('組み合わせ ' + label + '：押したらすぐ budget'); ui.pace.reset(true); return; }
+        if (tp !== null) { $('.y-pause').click(); held += performance.now() - tp; }
+        await waitGone(ms * 3 + held + 800);
+        const len = e0.endedAt - e0.startedAt;
+        if (e0.skipped || len < ms + held - 2 || len > ms + held + 45) fail(ex(label + ' 長さ ' + len.toFixed(0) + 'ms（期待 ' + (ms + held).toFixed(0) + '＝ms ' + ms.toFixed(0) + '＋止めた ' + held.toFixed(0) + '、差 ' + (len - ms - held).toFixed(0) + '）'));
+        if (scr() !== 'budget') fail(ex(label + ' 終わった画面が budget でない（' + scr() + '）'));
+        note('組み合わせ ' + label + '：ms ' + ms.toFixed(0) + '・止めた ' + held.toFixed(0) + '・実際 ' + len.toFixed(0) + 'ms');
+        ui.pace.reset(true);
+      }
+      await run('早送りで始まり、途中でふつうに戻す→また早送り→戻す', true, [{ w: 0.2, a: 'fast' }, { w: 0.2, a: 'fast' }, { w: 0.2, a: 'fast' }]);
+      await run('素早い連打7回', false, [{ w: 0.25 }, { a: 'fast' }, { a: 'fast' }, { a: 'fast' }, { a: 'fast' }, { a: 'fast' }, { a: 'fast' }, { a: 'fast' }]);
+      await run('止める→止めたまま切りかえ3回→進める→切りかえ', false, [{ w: 0.3, a: 'pause' }, { a: 'hold', ms: 200 }, { a: 'fast' }, { a: 'hold', ms: 100 }, { a: 'fast' }, { a: 'fast' }, { a: 'hold', ms: 150 }, { a: 'resume' }, { w: 0.2, a: 'fast' }]);
+      await run('早送りで始まり、止める→ふつうに戻す→進める', true, [{ w: 0.3, a: 'pause' }, { a: 'hold', ms: 150 }, { a: 'fast' }, { a: 'resume' }]);
+      await run('早送りの直後に止める・直後に進める・直後に切りかえ', false, [{ w: 0.2, a: 'fast' }, { a: 'pause' }, { a: 'resume' }, { a: 'fast' }, { a: 'pause' }, { a: 'hold', ms: 100 }, { a: 'resume' }, { a: 'fast' }]);
+      await run('止めたまま切りかえて、知らせを押す', false, [{ w: 0.3, a: 'pause' }, { a: 'fast' }], { press: true });
+      await run('切りかえたあとで知らせを押す', false, [{ w: 0.3, a: 'fast' }], { press: true });
+    }
     // 音の切りかえ（data-sound）：知らせが出ているあいだも、押すと知らせのタイマーに触らず切りかわる
     {
       const ex = (what) => ' [音の切りかえ] ' + what;
