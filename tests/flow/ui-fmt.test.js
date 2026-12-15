@@ -45,6 +45,44 @@ test('ui.fmt.money：どの負の数にも ASCII の「-」が混ざらない（
   }
 });
 
+// 宿題 H-045（T-402 で直した）：丸めると 0 になる負の数は符号を付けない。期待の字は、この書き方で別に決める（ui.fmt を使って作らない）。
+// 丸めの桁は config.money.decimals（いまは1桁）。境目は 0.05（0.05 は 0.1 に丸まる＝符号が付く）。
+test('ui.fmt.money：丸めると 0 になる負の数は符号なし（H-045。-0.04 →「0.0億円」）。丸めて 0 でなければ符号が付く（-0.05 →「−0.1億円」）', () => {
+  const { ui, Dopa } = load();
+  assert.equal(Dopa.config.money.decimals, 1, '桁が変わった（この見張りの境目 0.04／0.05 を見直す）');
+  assert.equal(ui.fmt.money(-0.04), '0.0億円', '-0.04 は丸めると 0.0 → 符号なし（「−0.0億円」は出さない）');
+  assert.equal(ui.fmt.money(-0.01), '0.0億円');
+  assert.equal(ui.fmt.money(-0.049), '0.0億円');
+  assert.equal(ui.fmt.money(-0.0001), '0.0億円');
+  assert.equal(ui.fmt.money(-Number.MIN_VALUE), '0.0億円');
+  assert.equal(ui.fmt.money(-0), '0.0億円');
+  assert.equal(ui.fmt.money(0), '0.0億円');
+  assert.equal(ui.fmt.money(-0.05), `${MINUS}0.1億円`, '-0.05 は丸めて 0.1 → 符号が付く');
+  assert.equal(ui.fmt.money(-0.06), `${MINUS}0.1億円`);
+  assert.equal(ui.fmt.money(-0.1), `${MINUS}0.1億円`);
+  assert.equal(ui.fmt.money(-0.5), `${MINUS}0.5億円`);
+  assert.equal(ui.fmt.money(0.04), '0.0億円');
+  assert.equal(ui.fmt.money(0.05), '0.1億円');
+});
+
+test('ui.fmt.money：どんな数でも「−0.0」「-0.0」「−0」の形は出ない（符号のある 0 がない）。小さな負の数を細かく振る', () => {
+  const { ui } = load();
+  const bad = /^[−-]0(\.0*)?億円$/; // 符号つきの 0
+  const seen = new Set();
+  for (let k = 0; k <= 2000; k++) {
+    const v = -k / 10000; // 0 〜 -0.2 を 0.0001 刻み
+    const s = ui.fmt.money(v);
+    seen.add(s);
+    assert.ok(!bad.test(s), `${v} → 「${s}」符号のある 0`);
+    assert.ok(!s.includes(ASCII_HYPHEN), `${v} → 「${s}」に ASCII の - がある`);
+  }
+  // 0.0 のほかに「−0.1億円」「−0.2億円」まで出る（丸めの境目だけで切りかわる）
+  assert.ok(seen.has('0.0億円') && seen.has(`${MINUS}0.1億円`) && seen.has(`${MINUS}0.2億円`), `出た字: ${[...seen].join(' ')}`);
+  // delta・points は符号の作りが違う（「±0.0億円」）。money の直しで変わらない
+  assert.equal(ui.fmt.delta(0), '±0.0億円');
+  assert.equal(ui.fmt.delta(-1.5), `${MINUS}1.5億円`);
+});
+
 test('ui.fmt.money・delta・points：負の数のマイナスは同じ字（U+2212）にそろっている', () => {
   const { ui } = load();
   const m = ui.fmt.money(-1.5)[0];
