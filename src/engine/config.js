@@ -19,6 +19,10 @@
   // 保存（企画書9節、docs/api.md 8節）。中身は { format: 2, best, run }（形は src/engine/save.js）
   const storage = {
     key: 'dopautagassen.v1',
+    // state の形の版（docs/api.md 3.2節の v・8.1節。T-303 で1か所の定数にした）。create が state.v に入れ、
+    // Dopa.save.toRun・resume が「いまの形の版」として比べる。M3 では 1 のまま。M4 からは state のキーを足す・消す・
+    // 意味を変えるタスクが1つ上げる（前の版の run は resume が null にし、タイトルに「続きから」が出なくなる）
+    stateVersion: 1,
   };
 
   // =========================================================================

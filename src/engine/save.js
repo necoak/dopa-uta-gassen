@@ -1,7 +1,8 @@
 'use strict';
 // 保存の形（docs/api.md 8節）。Dopa.save。
 // localStorage には触らない（読み書きは UI 側で try/catch に包む。CLAUDE.md）。
-// 中身は { format: 2, best, run }（best は最高記録。run は遊んでいる途中のプレイで、作るのは M3＝D-004。M2 ではいつも null）。
+// 中身は { format: 2, best, run }（best は最高記録。run は遊んでいる途中のプレイ＝年の始めの state の写し。D-004。
+// M2 ではいつも null。T-303（M3）で toRun・resume を足した。docs/api.md 8.1節）。
 // テンプレートの見本の形（format 1、records）と toRecord は、M2 の差し替えの回（T-201）で消した。
 
 (function (global) {
@@ -97,6 +98,99 @@
       else bad = true;
     }
     return { best, run, broken: bad };
+  };
+
+  // ---------------------------------------------------------------------------
+  // 続きから（docs/api.md 8.1節、D-004。T-303）。遊んでいる途中のプレイ（run）は年の始めの state の写し。
+  // どちらも乱数を引かず、渡したものを書き換えない。localStorage には触らない（書く時点と読む時点は画面が決める。8.1節の画面の分）
+  // ---------------------------------------------------------------------------
+
+  const isNum = (x) => typeof x === 'number' && Number.isFinite(x);
+
+  // create の state のキーと、そのキーが年の始めに持つ値の種類（src/engine/uta.js の頭の注、docs/api.md 3.2節の形）。
+  // run にキーが1つでもない、または種類が違えば resume は null（M3 は形を変えないので、ここは create・nextYear の年の始めの形そのもの）。
+  // create がキーを足したら、ここにも足す（tests/engine/save.test.mjs が create のキーと同じかを見る）。
+  //   num：有限の数　str：文字列　bool：真偽　arr：配列　obj：オブジェクト（null・配列でない）　objOrNull・arrOrNull：それか null
+  //   null：null（年の始めには開いていないもの。event・ending は isYearStart でも見る）
+  const RUN_SHAPE = {
+    v: 'num', game: 'str', seed: 'num', rng: 'num', mode: 'str', year: 'num', target: 'num', missStreak: 'num',
+    singers: 'arr', relations: 'arr', nextSingerId: 'num', budgetPenalty: 'num', lastYear: 'objOrNull',
+    dropoutYears: 'arr', farewellHints: 'arr', farewells: 'arr', history: 'arr', ending: 'null', finished: 'bool',
+    phase: 'str', day: 'num', done: 'arr', event: 'null', meeting: 'objOrNull', train: 'objOrNull', draft: 'objOrNull',
+    choices: 'obj', money: 'obj', cast: 'arr', offers: 'obj', happened: 'obj', trouble: 'objOrNull', dropouts: 'arr',
+    news: 'objOrNull', guestOffer: 'objOrNull', guest: 'objOrNull', reuseSet: 'bool', order: 'arrOrNull',
+    show: 'objOrNull', borrow: 'num', cutting: 'objOrNull', cuts: 'arr', cutTimes: 'num', judged: 'objOrNull',
+    feed: 'arr', counts: 'obj',
+  };
+
+  function isKind(x, kind) {
+    if (kind === 'num') return isNum(x);
+    if (kind === 'str') return typeof x === 'string';
+    if (kind === 'bool') return typeof x === 'boolean';
+    if (kind === 'arr') return Array.isArray(x);
+    if (kind === 'obj') return isRunShape(x);
+    if (kind === 'objOrNull') return x === null || isRunShape(x);
+    if (kind === 'arrOrNull') return x === null || Array.isArray(x);
+    if (kind === 'null') return x === null;
+    return false;
+  }
+
+  // 年の始め（8.1節）：ドパ歌の state（game が 'uta'）で、v がいまの形の版、phase year、day 0（4月1日。まだ1歩も進めていない）、
+  // done が空、event が null、finished が false、ending が null。create のすぐあとと nextYear のあとの state がこれに当たる
+  function isYearStart(s) {
+    return (
+      isRunShape(s) &&
+      s.game === 'uta' &&
+      s.v === Dopa.config.storage.stateVersion &&
+      s.phase === 'year' &&
+      s.day === 0 &&
+      Array.isArray(s.done) &&
+      s.done.length === 0 &&
+      s.event === null &&
+      s.finished === false &&
+      s.ending === null
+    );
+  }
+
+  // state → 保存する run（年の始めの state の写し。JSON で往復できる素のオブジェクト）。年の始めでなければ null
+  save.toRun = function (state) {
+    if (!isYearStart(state)) return null;
+    return JSON.parse(JSON.stringify(state));
+  };
+
+  // run → state（run とは別のオブジェクト）。読めなければ null。例外を投げない。
+  // 確かめること（8.1節）：
+  //   (1) JSON で往復した写しを作る（循環・BigInt などで往復できなければ null。NaN・Infinity はここで null になり (3) で落ちる）
+  //   (2) 年の始め（isYearStart。game・v・phase・day・done・event・finished・ending）
+  //   (3) create の state のキーが全部あり、値の種類が RUN_SHAPE のとおり。singers が空でない配列。rng・seed が有限の数。year が1以上の整数。mode が config.modes の key
+  //   (4) 別の写しで view と actions を呼んで例外が出ず、actions に advance がある。その写しに advance を1回 apply して例外が出ず、
+  //       断られず（rejected がない）、進んだ state の view も例外が出ない。試しの写しは捨てる（返す state は (1) の写しで、rng は run のまま）
+  save.resume = function (run) {
+    try {
+      if (!isRunShape(run)) return null;
+      const state = JSON.parse(JSON.stringify(run));
+      if (!isYearStart(state)) return null;
+      for (const k of Object.keys(RUN_SHAPE)) {
+        if (!Object.prototype.hasOwnProperty.call(state, k) || !isKind(state[k], RUN_SHAPE[k])) return null;
+      }
+      if (!Array.isArray(state.singers) || state.singers.length === 0) return null;
+      if (!isNum(state.rng) || !isNum(state.seed)) return null;
+      if (!Number.isInteger(state.year) || state.year < 1) return null;
+      if (!Dopa.config.modes.some((m) => m.key === state.mode)) return null;
+
+      const E = Dopa.engine;
+      const probe = JSON.parse(JSON.stringify(state));
+      E.view(probe);
+      const acts = E.actions(probe);
+      if (!Array.isArray(acts) || !acts.some((a) => a && a.type === 'advance')) return null;
+      const r = E.apply(probe, { type: 'advance' });
+      if (!r || !isRunShape(r.state) || !Array.isArray(r.events)) return null;
+      if (r.events.some((e) => e && e.type === 'rejected')) return null;
+      E.view(r.state);
+      return state;
+    } catch (e) {
+      return null;
+    }
   };
 
   Dopa.save = save;

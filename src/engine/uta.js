@@ -29,6 +29,7 @@
 // cut.options[].leftAfter と、create の longNames（singers.js）。どれも乱数を引かず、本流の乱数の引く順は変えない
 // T-301 で足したもの（M3。docs/api.md 7節「view の書き足し（M3）」）：view の show.toriIndex・ootoriIndex（show.js の showView）、
 // plan.hosts[].leftAfter・plan.leftAfter。どれも乱数を引かず、state も乱数の引く順も変えない
+// T-303（M3。docs/api.md 8.1節）：create の v を config.storage.stateVersion から入れる（値は 1 のまま。save.js の toRun・resume と同じ定数）
 //
 // state の形（JSON にできる素の値だけ）：
 //   { v, game: 'uta', seed, rng, mode,
@@ -159,7 +160,7 @@
     const rng = Dopa.rng.create(seed);
     const roster = Dopa.singers.createRoster(rng, { longNames: !!opts.longNames });
     const state = {
-      v: 1,
+      v: config.storage.stateVersion, // state の形の版（T-303。save.js の toRun・resume と同じ定数を読む）
       game: 'uta',
       seed,
       rng: rng.save(),

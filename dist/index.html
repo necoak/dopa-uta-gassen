@@ -61,6 +61,10 @@ const version = '0.2';
 
 const storage = {
 key: 'dopautagassen.v1',
+
+
+
+stateVersion: 1,
 };
 
 
@@ -4303,6 +4307,7 @@ Dopa.train = train;
 
 
 
+
 (function (global) {
 const Dopa = (global.Dopa = global.Dopa || {});
 
@@ -4360,7 +4365,7 @@ const seed = Dopa.rng.toSeed(opts.seed === undefined ? 1 : opts.seed);
 const rng = Dopa.rng.create(seed);
 const roster = Dopa.singers.createRoster(rng, { longNames: !!opts.longNames });
 const state = {
-v: 1,
+v: config.storage.stateVersion,
 game: 'uta',
 seed,
 rng: rng.save(),
@@ -5468,6 +5473,7 @@ Dopa.engine = uta;
 
 
 
+
 (function (global) {
 const Dopa = (global.Dopa = global.Dopa || {});
 
@@ -5561,6 +5567,99 @@ if (isRunShape(data.run)) run = data.run;
 else bad = true;
 }
 return { best, run, broken: bad };
+};
+
+
+
+
+
+
+const isNum = (x) => typeof x === 'number' && Number.isFinite(x);
+
+
+
+
+
+
+const RUN_SHAPE = {
+v: 'num', game: 'str', seed: 'num', rng: 'num', mode: 'str', year: 'num', target: 'num', missStreak: 'num',
+singers: 'arr', relations: 'arr', nextSingerId: 'num', budgetPenalty: 'num', lastYear: 'objOrNull',
+dropoutYears: 'arr', farewellHints: 'arr', farewells: 'arr', history: 'arr', ending: 'null', finished: 'bool',
+phase: 'str', day: 'num', done: 'arr', event: 'null', meeting: 'objOrNull', train: 'objOrNull', draft: 'objOrNull',
+choices: 'obj', money: 'obj', cast: 'arr', offers: 'obj', happened: 'obj', trouble: 'objOrNull', dropouts: 'arr',
+news: 'objOrNull', guestOffer: 'objOrNull', guest: 'objOrNull', reuseSet: 'bool', order: 'arrOrNull',
+show: 'objOrNull', borrow: 'num', cutting: 'objOrNull', cuts: 'arr', cutTimes: 'num', judged: 'objOrNull',
+feed: 'arr', counts: 'obj',
+};
+
+function isKind(x, kind) {
+if (kind === 'num') return isNum(x);
+if (kind === 'str') return typeof x === 'string';
+if (kind === 'bool') return typeof x === 'boolean';
+if (kind === 'arr') return Array.isArray(x);
+if (kind === 'obj') return isRunShape(x);
+if (kind === 'objOrNull') return x === null || isRunShape(x);
+if (kind === 'arrOrNull') return x === null || Array.isArray(x);
+if (kind === 'null') return x === null;
+return false;
+}
+
+
+
+function isYearStart(s) {
+return (
+isRunShape(s) &&
+s.game === 'uta' &&
+s.v === Dopa.config.storage.stateVersion &&
+s.phase === 'year' &&
+s.day === 0 &&
+Array.isArray(s.done) &&
+s.done.length === 0 &&
+s.event === null &&
+s.finished === false &&
+s.ending === null
+);
+}
+
+
+save.toRun = function (state) {
+if (!isYearStart(state)) return null;
+return JSON.parse(JSON.stringify(state));
+};
+
+
+
+
+
+
+
+
+save.resume = function (run) {
+try {
+if (!isRunShape(run)) return null;
+const state = JSON.parse(JSON.stringify(run));
+if (!isYearStart(state)) return null;
+for (const k of Object.keys(RUN_SHAPE)) {
+if (!Object.prototype.hasOwnProperty.call(state, k) || !isKind(state[k], RUN_SHAPE[k])) return null;
+}
+if (!Array.isArray(state.singers) || state.singers.length === 0) return null;
+if (!isNum(state.rng) || !isNum(state.seed)) return null;
+if (!Number.isInteger(state.year) || state.year < 1) return null;
+if (!Dopa.config.modes.some((m) => m.key === state.mode)) return null;
+
+const E = Dopa.engine;
+const probe = JSON.parse(JSON.stringify(state));
+E.view(probe);
+const acts = E.actions(probe);
+if (!Array.isArray(acts) || !acts.some((a) => a && a.type === 'advance')) return null;
+const r = E.apply(probe, { type: 'advance' });
+if (!r || !isRunShape(r.state) || !Array.isArray(r.events)) return null;
+if (r.events.some((e) => e && e.type === 'rejected')) return null;
+E.view(r.state);
+return state;
+} catch (e) {
+return null;
+}
 };
 
 Dopa.save = save;
