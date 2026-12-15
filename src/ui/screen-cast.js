@@ -20,6 +20,8 @@
   var PRESET_TRIES = 200; // 見本（offer:over）を探すシードの数
   var MORE_SLACK_PX = 2; // announce：組の箱の下にこれより多く隠れた中身があれば「下に続く」の札を出す（丸めの誤差を数えない）
   var DEFAULT_FEE = 'standard'; // 詳細を開いたときに選んでいる提示（相場どおり。画面の中だけの選択）
+  var OFFER_FX = 'reel:offer'; // 打診の返事の演出の名前（ui.motion.log の name・画面の根の data-fx。T-404）
+  var OFFER_FREEZE = 1; // 見本 offer:spinning の、回っている途中で止めた字（config.offer.answers の何番目のラベルか。決まった字）
 
   function view() {
     return Dopa.engine.view(ui.app.state);
@@ -43,8 +45,30 @@
 
   // ---- offer（歌手の打診） ----
 
-  // 画面の中だけの選択（ルールではない）：詳細を開いている歌手と、選んでいる提示、一覧の送り位置
-  var sel = { key: null, id: null, fee: DEFAULT_FEE, scroll: 0 };
+  // 画面の中だけの選択（ルールではない）：詳細を開いている歌手と、選んでいる提示、一覧の送り位置。
+  // keepMusic：提示を替えた描き直しでは試聴の曲を止めない印（T-404）
+  var sel = { key: null, id: null, fee: DEFAULT_FEE, scroll: 0, keepMusic: false };
+
+  // T-404：打診の返事をリールで見せる（docs/api.md 9節「演出・音・振動」）。「この条件で打診する」「おまかせ」で offer・autoOffer を
+  // 1回だけ出し（返事はそこで決まる）、リールは offered.answer のラベルで止まるのを見せるだけ（乱数を引かない。FX1）。
+  // おまかせはリールを1回だけ回し、止まったら全員の返事を一度に一覧に出す（PO の判断 (6)。止まる字は最後の offered の返事）。
+  // 回っているあいだの主ボタンは「止める」（エンジンに何も出さない。FX3）。
+  // 画面の中だけの演出の状態：mode は null／'spinning'／'frozen'（見本 spinning の静止画）。before は押す前の view、events はその操作の
+  // offered（並びのまま）、auto はおまかせか、reveal は止まった直後の描き直し、answered はそのとき返事が出た歌手、keep は描き直しで音を止めない印
+  var offerFx = { mode: null, before: null, events: null, auto: false, reveal: false, answered: null, keep: false };
+  function resetOfferFx() {
+    offerFx.mode = null;
+    offerFx.before = null;
+    offerFx.events = null;
+    offerFx.auto = false;
+    offerFx.reveal = false;
+    offerFx.answered = null;
+  }
+
+  // 回っている途中に決まった順で出す字（返事のラベル。乱数を使わない）
+  function answerGlyphs() {
+    return Dopa.config.offer.answers.map(function (a) { return a.label; });
+  }
 
   function offerKey(v) {
     return ui.app.seed + ':' + v.year;
@@ -61,6 +85,7 @@
   ui.onNewGame(function () {
     resetSel();
     resetSwap();
+    resetOfferFx();
   });
 
   function openSheet(v, id, fee) {
@@ -103,7 +128,7 @@
         el('strong', { class: 'of-fee-num', 'data-nowrap': true, text: ui.fmt.money(s.fee) }),
       ]),
     ];
-    var cls = 'pick of-row st-' + row.state;
+    var cls = 'pick of-row st-' + row.state + (offerFx.reveal && offerFx.answered && offerFx.answered.indexOf(row.singerId) >= 0 ? ' just' : '');
     if (!open) return el('div', { class: cls + ' still', 'data-singer': row.singerId, 'data-state': row.state }, body);
     return el('button', {
       type: 'button',
@@ -129,10 +154,14 @@
         el('span', { class: 'of-count-label', text: 'そろった' }),
         el('strong', { class: 'of-count-num', text: o.count + '／' + o.need + '組' }),
       ]),
+      // 返事のリールが止まった直後（reveal）は、返事を止まったリールの箱（data-reel="stopped"）で出す（T-404。リールの止まった字が
+      // 描き直しのあとも見える。見本では出さない）
       last
         ? el('p', { class: 'of-last ans-' + last.answer + (reveal ? ' reveal' : ''), 'data-answer': last.answer }, [
           el('span', { class: 'of-last-name', 'data-name': 'clip', text: who ? who.name : last.singerId }),
-          el('strong', { class: 'of-last-ans', 'data-nowrap': true, text: last.answerLabel }),
+          reveal
+            ? el('strong', { class: 'reel of-last-ans of-last-reel', 'data-reel': 'stopped', 'data-nowrap': true, text: last.answerLabel })
+            : el('strong', { class: 'of-last-ans', 'data-nowrap': true, text: last.answerLabel }),
         ])
         : el('p', { class: 'of-last none', 'data-nowrap': true, text: '返事はまだない' }),
     ]);
@@ -147,7 +176,7 @@
     var blockers = !o.canProceed && o.blockers.length ? el('p', { class: 'blockers', text: o.blockers.join('・') }) : null;
     var actions = ui.primaryRow('決めて先へ', o.canProceed ? ui.findAction('proceed') : null);
     if (auto) {
-      actions.insertBefore(el('button', { type: 'button', class: 'ghost of-auto', 'data-auto': '1', text: 'おまかせで残りを埋める', onclick: function () { ui.run(auto); } }), actions.firstChild);
+      actions.insertBefore(el('button', { type: 'button', class: 'ghost of-auto', 'data-auto': '1', text: 'おまかせで残りを埋める', onclick: function () { sendOffer(auto, true); } }), actions.firstChild);
     }
     root.appendChild(
       el('div', { class: 'screen cast offer fit', 'data-mode': 'list' }, [
@@ -170,7 +199,9 @@
       'aria-pressed': chosen ? 'true' : 'false',
       onclick: function () {
         sel.fee = f.key;
+        sel.keepMusic = true;
         ui.show('offer');
+        sel.keepMusic = false;
       },
     }, [
       el('span', { class: 'of-feebtn-label', 'data-nowrap': true, text: f.label }),
@@ -190,19 +221,23 @@
       el('div', { class: 'screen cast offer fit', 'data-mode': 'sheet', 'data-singer': id }, [
         ui.eventHead(v, '歌手の打診'),
         // 名前は1行目を横いっぱいに使う（「一覧へ」と状態の札はその下の行。幅320・長い名前でも名前を切らない。宿題 H-036 の (3)）
+        // T-404：ジャンル・格と届く世代の右に「試聴」と「一覧へ」を横に並べ、数はその下の行に（高さ560で縦が伸びないように）
         el('section', { class: 'of-who' }, [
           el('p', { class: 'of-who-head' }, [el('strong', { class: 'of-who-name', 'data-name': 'clip', text: s.name })]),
           el('div', { class: 'of-who-body' }, [
             el('div', { class: 'of-who-main' }, [
-              el('p', { class: 'of-name-line' }, [stateChip(row), el('span', { class: 'of-sub', 'data-nowrap': true, text: s.genreLabel + '・' + s.tierLabel })]),
-              el('p', { class: 'of-stats' }, [
-                el('span', { class: 'of-stat', 'data-nowrap': true }, [el('span', { class: 'of-stat-label', text: '人気' }), el('strong', { text: String(s.popularity) })]),
-                el('span', { class: 'of-stat', 'data-nowrap': true }, [el('span', { class: 'of-stat-label', text: '勢い' }), el('strong', { text: String(s.buzz) })]),
-                el('span', { class: 'of-stat', 'data-nowrap': true }, [el('span', { class: 'of-stat-label', text: '相場' }), el('strong', { text: ui.fmt.money(s.fee) })]),
-              ]),
+              el('p', { class: 'of-name-line' }, [stateChip(row), el('span', { class: 'of-sub of-genre', text: s.genreLabel + '・' + s.tierLabel })]),
               el('p', { class: 'of-sub of-reach', text: '届く世代 ' + s.reachLabel }),
             ]),
-            el('button', { type: 'button', class: 'ghost of-back', 'data-back': '1', text: '一覧へ', onclick: function () { sel.id = null; ui.show('offer'); } }),
+            el('div', { class: 'of-who-btns' }, [
+              listenButton(s),
+              el('button', { type: 'button', class: 'ghost of-back', 'data-back': '1', text: '一覧へ', onclick: function () { sel.id = null; ui.show('offer'); } }),
+            ]),
+          ]),
+          el('p', { class: 'of-stats' }, [
+            el('span', { class: 'of-stat', 'data-nowrap': true }, [el('span', { class: 'of-stat-label', text: '人気' }), el('strong', { text: String(s.popularity) })]),
+            el('span', { class: 'of-stat', 'data-nowrap': true }, [el('span', { class: 'of-stat-label', text: '勢い' }), el('strong', { text: String(s.buzz) })]),
+            el('span', { class: 'of-stat', 'data-nowrap': true }, [el('span', { class: 'of-stat-label', text: '相場' }), el('strong', { text: ui.fmt.money(s.fee) })]),
           ]),
         ]),
         el('div', { class: 'of-fees', role: 'group', 'aria-label': 'ギャラの提示' }, o.fees.map(function (f) { return feeButton(row, f, f.key === sel.fee); })),
@@ -235,7 +270,7 @@
             onclick: function () {
               if (!go) return;
               sel.id = null;
-              ui.run(go);
+              sendOffer(go, false);
             },
           }),
         ]),
@@ -243,12 +278,130 @@
     );
   }
 
-  function renderOffer(root, ctx) {
+  // ---- 打診の試聴（T-404）：歌手の genre と tune の曲（ui.music）。もう一度押すと止める。打診する・詳細を閉じる・画面を離れると止める ----
+  function listening(genre, tune) {
+    var p = ui.music.playing();
+    return !!p && p.genre === genre && p.tune === tune;
+  }
+  // 試聴のボタンの印を、描き直さずにその場で直す（曲が自分で終わったときも onEnd から呼ぶ）
+  function markListen() {
+    var b = document.querySelector('.of-listen');
+    if (!b) return;
+    var on = listening(b.getAttribute('data-genre'), Number(b.getAttribute('data-tune')));
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    b.textContent = on ? '♪ 再生中' : '♪ 試聴';
+  }
+  function listenButton(s) {
+    var on = listening(s.genre, s.tune);
+    return el('button', {
+      type: 'button',
+      class: 'ghost of-listen' + (on ? ' on' : ''),
+      'data-listen': '1',
+      'data-genre': s.genre,
+      'data-tune': String(s.tune),
+      'aria-pressed': on ? 'true' : 'false',
+      text: on ? '♪ 再生中' : '♪ 試聴',
+      onclick: function () {
+        if (listening(s.genre, s.tune)) ui.music.stop();
+        else ui.music.play(s.genre, s.tune, { onEnd: markListen });
+        markListen();
+      },
+    });
+  }
+
+  // ---- 打診の返事のリール（T-404） ----
+  // 打診（offer）かおまかせ（autoOffer）を1回だけ出す。演出を動かすとき（遊んでいる・live）は、押す前の view と offered を覚えて回す
+  function sendOffer(action, auto) {
+    if (!action) return;
+    ui.music.stop();
+    var before = view();
+    var r = ui.act(action);
+    var events = r ? r.events.filter(function (e) { return e.type === 'offered'; }) : [];
+    resetOfferFx();
+    if (events.length && ui.motion.active() && r.state.phase === 'offer') {
+      offerFx.mode = 'spinning';
+      offerFx.before = before;
+      offerFx.events = events;
+      offerFx.auto = !!auto;
+    }
+    ui.route();
+  }
+
+  // 「止める」：エンジンに何も出さない。回っていればその場で止め（止まった処理は offerStopped）、見本の静止画なら一覧に描き直す
+  function stopOffer() {
+    if (ui.reel.stop()) return;
+    resetOfferFx();
+    ui.show('offer');
+  }
+
+  // 返事の音：承諾 win、保留 stop、お断り miss（docs/backlog.md の T-404 の完了条件2）
+  var ANSWER_CUE = { accept: 'win', hold: 'stop', decline: 'miss' };
+
+  // リールが止まった：一覧に描き直して全員の返事を一度に出し（返事が出た行に小さな動き）、止まった返事の音を求める。
+  // 描き直しの leave() で、止まった音（stop）を切らないように keep を立てる
+  function offerStopped() {
+    var events = offerFx.events || [];
+    var last = events[events.length - 1];
+    resetOfferFx();
+    offerFx.reveal = true;
+    offerFx.answered = events.map(function (e) { return e.singerId; });
+    offerFx.keep = true;
+    ui.show('offer');
+    offerFx.keep = false;
+    offerFx.reveal = false;
+    offerFx.answered = null;
+    if (last && ANSWER_CUE[last.answer]) ui.sound.cue(ANSWER_CUE[last.answer]);
+  }
+
+  // 回っている途中の画面：返事のリール（大きな1本）と、打診した歌手・提示（おまかせは打診した組の数）。主ボタン「止める」
+  function renderOfferSpin(root, v, mode) {
+    var b = offerFx.before;
+    var events = offerFx.events;
+    var last = events[events.length - 1];
+    var reel = ui.reel.create({ class: 'of-reel' });
+    if (mode === 'frozen') ui.reel.freeze([reel], [Dopa.config.offer.answers[OFFER_FREEZE].label]);
+    var who;
+    if (offerFx.auto) {
+      who = [el('p', { class: 'of-spin-auto', 'data-nowrap': true, text: 'おまかせで ' + events.length + '組に打診' })];
+    } else {
+      var s = findBy(b.singers, 'id', last.singerId);
+      var row = findBy(b.offer.rows, 'singerId', last.singerId);
+      var fee = findBy(b.offer.fees, 'key', last.fee);
+      var r = row ? row.refusal[last.fee] : null;
+      who = [
+        el('p', { class: 'of-spin-who' }, [el('strong', { class: 'of-spin-name', 'data-name': 'clip', text: s ? s.name : last.singerId })]),
+        el('p', { class: 'of-spin-deal', 'data-fee': last.fee }, [
+          el('span', { 'data-nowrap': true, text: (fee ? fee.label : last.fee) + ' ' + ui.fmt.money(last.amount) }),
+          r ? el('span', { class: 'of-spin-p', 'data-nowrap': true, text: '断られる ' + r.pLabel }) : null,
+        ]),
+      ];
+    }
+    var screen = el('div', { class: 'screen cast offer fit', 'data-mode': 'spin', 'data-singer': offerFx.auto ? null : last.singerId }, [
+      ui.eventHead(v, '歌手の打診'),
+      statusLine(b, false), // そろった数と直前の返事は、押す前のまま（返事は止まってから）
+      el('section', { class: 'of-spin' + (offerFx.auto ? ' auto' : '') }, [
+        el('p', { class: 'of-spin-label', 'data-nowrap': true, text: '返事は…' }),
+        el('p', { class: 'of-spin-reel' }, [reel]),
+      ].concat(who)),
+      el('div', { class: 'actions' }, [
+        el('button', { type: 'button', class: 'primary stop', 'data-primary': true, text: '止める', onclick: stopOffer }),
+      ]),
+    ]);
+    root.appendChild(screen);
+    if (mode !== 'spinning') return;
+    ui.reel.spin([reel], [answerLabel(last.answer)], 'offerSpin', offerStopped, { fx: OFFER_FX, root: screen, glyphs: answerGlyphs() });
+  }
+
+  function renderOffer(root) {
     var v = view();
+    if ((offerFx.mode === 'spinning' || offerFx.mode === 'frozen') && offerFx.events && offerFx.events.length && offerFx.before) {
+      return renderOfferSpin(root, v, offerFx.mode);
+    }
+    offerFx.mode = null;
     var id = sheetId(v);
-    var reveal = !ui.still && (ctx.events || []).some(function (e) { return e.type === 'offered'; });
     if (id) renderOfferSheet(root, v, id);
-    else renderOfferList(root, v, reveal);
+    else renderOfferList(root, v, offerFx.reveal);
   }
 
   // ---- announce（出場歌手の発表：組み分け・注目度・他局の反応。入れ替えは swapTeam。そのまま決めて先へで1タップ） ----
@@ -376,40 +529,65 @@
     return v.offer.rows.filter(function (r) { return r.state === 'free' || r.state === 'held'; });
   }
 
+  // 見本 sheet の作り（spinning も使う）
+  function pickSheet() {
+    resetSel();
+    var best = null;
+    for (;;) {
+      var v = view();
+      openRows(v).forEach(function (row) {
+        var n = 0;
+        v.offer.fees.forEach(function (f) { n += row.refusal[f.key].reasons.length; });
+        if (!best || n > best.n) best = { n: n, state: ui.app.state, id: row.singerId };
+      });
+      if (v.offer.canProceed || !offerFirst(DEFAULT_FEE)) break;
+    }
+    if (!best) return false;
+    ui.app.state = best.state;
+    ui.app.events = [];
+    var vb = view();
+    var row = findBy(vb.offer.rows, 'singerId', best.id);
+    var fee = null;
+    vb.offer.fees.forEach(function (f) {
+      if (!fee || row.refusal[f.key].reasons.length > row.refusal[fee].reasons.length) fee = f.key;
+    });
+    openSheet(vb, best.id, fee);
+    return true;
+  }
+
   ui.defineScreen('offer', {
     render: renderOffer,
+    // 画面を離れるとき：リールのタイマーと鳴っている音（試聴の曲も）を止める（FX1）。止まった直後の描き直し（keep）と、
+    // 詳細で提示を替えた描き直し（sel.keepMusic）では止めない
+    leave: function () {
+      ui.reel.cancel();
+      if (!offerFx.keep && !sel.keepMusic) ui.sound.stopAll();
+    },
     // （なし）＝1年目の9月の打診の始め（誰も決まっていない）
     open: function (seed) {
       resetSel();
+      resetOfferFx();
       ui.openAt('offer', 1)(seed);
     },
     presets: {
       // ギャラの提示と断られる理由がいちばん多い1人の詳細：相場どおりで人気の高い順に打診していき、
       // 頼める歌手の理由の数（3つの提示の合計）がいちばん多くなった最初の state で、その歌手（同じなら並びの先）を開く。
       // 提示は、その歌手の理由がいちばん多い提示（同じなら fees の並びの先）
-      sheet: ui.presetAt('offer', 1, function () {
-        resetSel();
-        var best = null;
-        for (;;) {
-          var v = view();
-          openRows(v).forEach(function (row) {
-            var n = 0;
-            v.offer.fees.forEach(function (f) { n += row.refusal[f.key].reasons.length; });
-            if (!best || n > best.n) best = { n: n, state: ui.app.state, id: row.singerId };
-          });
-          if (v.offer.canProceed || !offerFirst(DEFAULT_FEE)) break;
-        }
-        if (!best) return false;
-        ui.app.state = best.state;
-        ui.app.events = [];
-        var vb = view();
-        var row = findBy(vb.offer.rows, 'singerId', best.id);
-        var fee = null;
-        vb.offer.fees.forEach(function (f) {
-          if (!fee || row.refusal[f.key].reasons.length > row.refusal[fee].reasons.length) fee = f.key;
-        });
-        openSheet(vb, best.id, fee);
-        return true;
+      sheet: ui.presetAt('offer', 1, pickSheet),
+      // 打診の返事のリールが回っている途中：sheet と同じ歌手・提示で「この条件で打診する」を押した直後（offer は出した。リールは
+      // 決まった字で止めた静止画。主ボタン「止める」）
+      spinning: ui.presetAt('offer', 1, function () {
+        if (!pickSheet()) return false;
+        var before = view();
+        var go = ui.findActionWith('offer', { singerId: sel.id, fee: sel.fee });
+        if (!go) return false;
+        sel.id = null;
+        ui.act(go);
+        offerFx.mode = 'frozen';
+        offerFx.before = before;
+        offerFx.events = ui.app.events.filter(function (e) { return e.type === 'offered'; });
+        offerFx.auto = false;
+        return offerFx.events.length === 1;
       }),
       // 予算を超える提示の注意：シードを seed から順に試し、上乗せで人気の高い順に打診していって、
       // 頼める歌手に over の提示が出た最初の state で、その歌手（並びの先）を開く。提示は、相場どおりが超えるなら相場どおり、

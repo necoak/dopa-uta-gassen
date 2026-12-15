@@ -73,6 +73,22 @@
 .of-last.ans-decline .of-last-ans {
   color: var(--lose);
 }
+/* 返事のリールが止まった直後：返事は止まったリールの箱（.reel は screens.css）で出す（T-404） */
+.of-last .of-last-reel {
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 8px;
+  font-size: var(--fs-label);
+}
+.of-last.ans-accept .of-last-reel {
+  color: #bfe8cf;
+}
+.of-last.ans-hold .of-last-reel {
+  color: #f6e7c4;
+}
+.of-last.ans-decline .of-last-reel {
+  color: #f3c1c1;
+}
 /* 打診した直後だけ、返事が出る小さな動き（見本と ?screen= では付けない。動きを減らす設定では短くなる） */
 .of-last.reveal .of-last-ans {
   display: inline-block;
@@ -203,10 +219,33 @@ div.of-row.st-cast {
   min-width: 0;
   margin: 0;
 }
+/* T-404：その下の行に、ジャンル・格と届く世代（左）と「試聴」「一覧へ」（右に横並び）。数はその下の1行 */
 .of-who-body {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   gap: 8px;
+}
+.of-who-btns {
+  flex: none;
+  display: flex;
+  gap: 6px;
+}
+.of-who > .of-stats {
+  margin: 2px 0 0;
+}
+/* ジャンルと格は、狭い幅で状態の札と並ぶと折れてよい（切らない） */
+.of-who .of-genre {
+  white-space: normal;
+  overflow: visible;
+}
+.screen button.of-listen {
+  padding: 8px 10px;
+  font-weight: 700;
+}
+.screen button.of-listen.on {
+  border-color: var(--accent);
+  background: #eaf1fa;
+  color: var(--accent);
 }
 .of-who-main {
   flex: 1 1 auto;
@@ -320,6 +359,63 @@ div.of-row.st-cast {
   color: var(--lose);
   font-size: var(--fs-label);
   font-weight: 700;
+}
+
+/* ---- 打診：返事のリールが回っている途中（T-404）。暗い箱にリール1本と、打診した歌手と提示 ---- */
+.of-spin {
+  flex: none;
+  padding: 14px 12px;
+  border-radius: 14px;
+  background: #1b2430;
+  color: #ffffff;
+  text-align: center;
+}
+.of-spin p {
+  margin: 0;
+}
+.of-spin-label {
+  font-size: var(--fs-label);
+  color: #c9d2dc;
+}
+.of-spin-reel {
+  margin: 6px 0 8px !important;
+  display: flex;
+  justify-content: center;
+}
+/* 返事のリール：いちばん長いラベル（3字）で幅を決め、回っている途中に幅が変わらないようにする */
+.of-reel {
+  min-width: 132px;
+  height: 56px;
+  font-size: 30px;
+}
+.of-spin-who {
+  display: flex;
+  justify-content: center;
+  min-width: 0;
+}
+.of-spin-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--fs-head);
+  line-height: 1.3;
+}
+.of-spin-deal {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0 12px;
+  font-size: var(--fs-label);
+  color: #c9d2dc;
+}
+.of-spin-auto {
+  font-size: var(--fs-body);
+  font-weight: 700;
+}
+/* 止まった直後に一覧へ戻ったとき、返事が出た行の札に小さな動き（見本では付けない。動きを減らす設定では短くなる） */
+.of-row.just .of-state {
+  animation: of-pop 0.45s ease-out 1;
 }
 
 /* ---- 出場歌手の発表 ---- */

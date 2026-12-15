@@ -19,6 +19,8 @@
   // 画面だけの数（UC6。ゲームの数ではない）
   var PRESET_TRIES = 200; // 見本（train:spun・train:autumn・stage:poor・guest）を探すシードの数
   var POOR_OFF_MIN = 3; // stage:poor の「買えないものが多い」：押せない演出の数がこれ以上
+  var TRAIN_FX = 'reel:train'; // 育成スピンの演出の名前（ui.motion.log の name・画面の根の data-fx。T-404）
+  var TRAIN_FREEZE = 1; // 見本 train:spinning の、回っている途中で止めた字（config.train.outcomes の何番目のラベルか。決まった字）
 
   function view() {
     return Dopa.engine.view(ui.app.state);
@@ -44,6 +46,30 @@
 
   // 新しいゲームでは選びを捨てる（同じシードで始め直しても、前のゲームで選んだ歌手を残さない。宿題 H-036 の (1)）
   ui.onNewGame(resetPick);
+
+  // T-404：役をリールで見せる（docs/api.md 9節「演出・音・振動」）。「回す」で spinTrain を1回だけ出し（結果はそこで決まる）、
+  // リールは trainSpun.outcome の役のラベルで止まるのを見せるだけ（乱数を引かない。FX1）。回っているあいだの主ボタンは「止める」
+  // （エンジンに何も出さない。FX3）。回っているあいだは、一覧を押す前の view（before）で描く（上がった数値と並び直しを先に見せない）。
+  // 画面の中だけの演出の状態：mode は null（回す前・止まった）／'spinning'（回っている）／'frozen'（見本 spinning の静止画）。
+  // event は押したときの trainSpun、reveal は止まった直後の描き直し（結果が出る小さな動き）、keep は描き直しで音を止めない印
+  var trainFx = { mode: null, before: null, event: null, reveal: false, keep: false };
+  ui.onNewGame(function () {
+    trainFx.mode = null;
+    trainFx.before = null;
+    trainFx.event = null;
+    trainFx.reveal = false;
+  });
+
+  function outcomeLabel(key) {
+    var list = Dopa.config.train.outcomes;
+    for (var i = 0; i < list.length; i++) if (list[i].key === key) return list[i].label;
+    return key;
+  }
+
+  // 回っている途中に決まった順で出す字（役のラベル。乱数を使わない）
+  function outcomeGlyphs() {
+    return Dopa.config.train.outcomes.map(function (o) { return o.label; });
+  }
 
   function selectedId(v) {
     var t = v.train;
@@ -136,8 +162,7 @@
   }
 
   function oddsTable(t) {
-    return el('section', { class: 'tr-odds', 'aria-label': '役の確率の目安' }, [
-      el('h3', { class: 'tr-odds-head', 'data-nowrap': true, text: '役の確率の目安' }),
+    return el('div', { class: 'tr-odds', 'aria-label': '役の確率の目安' }, [
       el('div', { class: 'tr-odds-grid' }, t.odds.map(function (o) {
         return el('p', { class: 'tr-odd odd-' + o.key, 'data-odd': o.key }, [
           el('span', { class: 'tr-odd-label', 'data-nowrap': true, text: o.label }),
@@ -148,70 +173,151 @@
     ]);
   }
 
-  function resultPanel(v, r, reveal) {
-    var s = findBy(v.singers, 'id', r.singerId);
-    return el('section', { class: 'tr-result out-' + r.outcome + (reveal ? ' reveal' : ''), 'data-outcome': r.outcome }, [
-      el('p', { class: 'tr-out' }, [
-        el('span', { class: 'tr-out-label', 'data-nowrap': true, text: r.outcomeLabel + (r.outcome === 'miss' ? '' : '！') }),
-        el('strong', { class: 'tr-out-name', 'data-name': 'clip', text: s ? s.name : r.singerId }),
-      ]),
+  // 回したあとの数値の行（止まったときだけ。glow：止まった直後で、ランクが上がった行の印を光らせる飾り）
+  function resultPanel(r, glow) {
+    return el('div', { class: 'tr-result out-' + r.outcome, 'data-outcome': r.outcome }, [
       el('ul', { class: 'tr-changes' }, r.changes.map(function (c) {
+        var up = c.rankBefore !== null && c.rankBefore !== undefined && c.rankBefore !== c.rankAfter;
         return el('li', { class: 'tr-change', 'data-field': c.field }, [
           el('span', { class: 'tr-change-label', 'data-nowrap': true, text: c.label }),
           el('span', { class: 'tr-change-num', 'data-nowrap': true, text: c.before + ' → ' + c.after }),
           c.rankBefore !== null && c.rankBefore !== undefined
-            ? el('span', { class: 'tr-change-rank', 'data-nowrap': true, text: 'ランク ' + c.rankBefore + ' → ' + c.rankAfter })
+            ? el('span', { class: 'tr-change-rank' + (up ? ' up' : '') + (up && glow ? ' glow' : ''), 'data-nowrap': true, text: 'ランク ' + c.rankBefore + ' → ' + c.rankAfter })
             : null,
         ]);
       })),
-      r.rankUp ? el('p', { class: 'tr-rankup', 'data-nowrap': true, text: 'ランクアップ！' }) : null,
+      r.rankUp ? el('p', { class: 'tr-rankup' + (glow ? ' glow' : ''), 'data-nowrap': true, text: 'ランクアップ！' }) : null,
     ]);
   }
 
-  // 主ボタン「回す」：押したときに選んでいる歌手（pick.id）の spinTrain を、actions() から引いて出す
-  // （行を押しても描き直さないので、描いたときの歌手を覚えておかない）
-  function spinRow(id) {
-    return el('div', { class: 'actions' }, [
-      el('button', {
-        type: 'button',
-        class: 'primary',
-        'data-primary': true,
-        'data-singer': id,
-        text: '回す',
-        disabled: !ui.findAction('spinTrain', 'singerId', id),
-        onclick: function () { ui.run(ui.findAction('spinTrain', 'singerId', pick.id)); },
-      }),
+  // 役のスロット（暗い箱）：役のリール1本と歌手の名前。その下に、回す前と回っている途中は役の確率の目安、止まったら上がった数値。
+  // mode：idle（回す前）・spinning・frozen（見本の静止画）・stopped
+  function slotPanel(v, mode, reel, reveal) {
+    var t = v.train;
+    var r = t.result;
+    var s = r ? findBy(v.singers, 'id', r.singerId) : null;
+    var stopped = mode === 'stopped';
+    var label = stopped && r.outcome !== 'miss' ? el('span', { class: 'tr-out-mark', 'aria-hidden': 'true', text: '！' }) : null;
+    return el('section', { class: 'tr-slot' + (stopped ? ' out-' + r.outcome : '') + (stopped && reveal ? ' reveal' : ''), 'data-mode': mode }, [
+      el('p', { class: 'tr-out' }, [
+        el('span', { class: 'tr-reel-wrap' }, [reel, label]),
+        mode === 'idle'
+          ? el('span', { class: 'tr-odds-head', 'data-nowrap': true, text: '役の確率の目安' })
+          : el('strong', { class: 'tr-out-name', 'data-name': 'clip', text: s ? s.name : r.singerId }),
+      ]),
+      stopped ? resultPanel(r, reveal && !ui.motion.reduced()) : oddsTable(t),
     ]);
   }
 
-  function renderTrain(root, ctx) {
+  // 主ボタンの行：回す前「回す」、回っている（見本の静止画も）「止める」、止まったら「決めて先へ」
+  // 「回す」は押したときに選んでいる歌手（pick.id）の spinTrain を actions() から引いて出す（行を押しても描き直さないので）
+  function trainPrimary(v, mode, id) {
+    if (mode === 'idle') {
+      return el('div', { class: 'actions' }, [
+        el('button', {
+          type: 'button',
+          class: 'primary',
+          'data-primary': true,
+          'data-singer': id,
+          text: '回す',
+          disabled: !ui.findAction('spinTrain', 'singerId', id),
+          onclick: spinTrain,
+        }),
+      ]);
+    }
+    if (mode === 'spinning' || mode === 'frozen') {
+      return el('div', { class: 'actions' }, [
+        el('button', { type: 'button', class: 'primary stop', 'data-primary': true, text: '止める', onclick: stopTrain }),
+      ]);
+    }
+    return ui.primaryRow('決めて先へ', v.train.canProceed ? ui.findAction('proceed') : null);
+  }
+
+  // 「回す」：spinTrain を1回だけ出す。演出を動かすとき（遊んでいる・live）は、押す前の view を覚えてリールを回して描く
+  function spinTrain() {
+    var a = ui.findAction('spinTrain', 'singerId', pick.id);
+    if (!a) return;
+    var before = view();
+    var r = ui.act(a);
+    var e = r ? r.events.filter(function (x) { return x.type === 'trainSpun'; })[0] : null;
+    if (e && ui.motion.active()) {
+      trainFx.mode = 'spinning';
+      trainFx.before = before;
+      trainFx.event = e;
+    } else {
+      trainFx.mode = null;
+      trainFx.before = null;
+    }
+    ui.route();
+  }
+
+  // 「止める」：エンジンに何も出さない。回っていればその場で止め（止まった処理は trainStopped）、見本の静止画なら止まった絵に描き直す
+  function stopTrain() {
+    if (ui.reel.stop()) return;
+    trainFx.mode = null;
+    trainFx.before = null;
+    ui.show('train');
+  }
+
+  // リールが止まった：止まった絵に描き直し（結果が出る小さな動き）、役の音と振動を求める。
+  // 描き直しの leave() で、止まった音（stop）を切らないように keep を立てる
+  function trainStopped() {
+    var e = trainFx.event;
+    trainFx.mode = null;
+    trainFx.before = null;
+    trainFx.event = null;
+    trainFx.reveal = true;
+    trainFx.keep = true;
+    ui.show('train');
+    trainFx.keep = false;
+    trainFx.reveal = false;
+    if (!e) return;
+    if (e.outcome === 'jackpot') {
+      ui.sound.cue('jackpot');
+      ui.vibe.buzz('jackpot');
+    } else ui.sound.cue(e.outcome === 'miss' ? 'miss' : 'win');
+    var res = view().train.result;
+    if (res && res.rankUp) ui.vibe.buzz('rank');
+  }
+
+  function renderTrain(root) {
     var v = view();
     var t = v.train;
-    var id = selectedId(v);
     var spun = !!t.result;
-    var justSpun = !ui.still && (ctx.events || []).some(function (e) { return e.type === 'trainSpun'; });
-    var rows = v.singers.map(function (s) {
-      return singerRow(v, s, findBy(t.rows || [], 'singerId', s.id), s.id === id, spun);
+    var mode = !spun ? 'idle' : (trainFx.mode === 'spinning' || trainFx.mode === 'frozen') && trainFx.before ? trainFx.mode : 'stopped';
+    if (mode === 'idle' || mode === 'stopped') {
+      trainFx.mode = null;
+      trainFx.before = null;
+    }
+    var id = selectedId(v);
+    // 回っているあいだは、押す前の view で一覧を描く（数値と並びは止まってから）。選んだ歌手は回した歌手
+    var lv = mode === 'spinning' || mode === 'frozen' ? trainFx.before : v;
+    var rows = lv.singers.map(function (s) {
+      return singerRow(lv, s, findBy(lv.train.rows || [], 'singerId', s.id), s.id === id, spun);
     });
     var list = el('div', { class: 'scroll pick-list tr-list', 'aria-label': '顔ぶれ' }, [el('div', { class: 'pick-group' }, rows)]);
-    var main = spun
-      ? ui.primaryRow('決めて先へ', t.canProceed ? ui.findAction('proceed') : null)
-      : spinRow(id);
-    root.appendChild(
-      el('div', { class: 'screen prep train fit', 'data-season': t.season }, [
-        ui.eventHead(v, t.label, spun ? null : '1人を選んでスロットを回す。はずれでも下がらない。'),
-        spun ? resultPanel(v, t.result, justSpun) : oddsTable(t),
-        list,
-        spun ? null : pickBar(v, id),
-        main,
-      ]),
-    );
+    var reel = ui.reel.create({ class: 'tr-reel' });
+    if (mode === 'stopped') {
+      reel.textContent = outcomeLabel(t.result.outcome);
+      reel.setAttribute('data-reel', 'stopped');
+    } else if (mode === 'frozen') ui.reel.freeze([reel], [Dopa.config.train.outcomes[TRAIN_FREEZE].label]);
+    var screen = el('div', { class: 'screen prep train fit', 'data-season': t.season }, [
+      ui.eventHead(v, t.label, spun ? null : '1人を選んでスロットを回す。はずれでも下がらない。'),
+      slotPanel(v, mode, reel, trainFx.reveal),
+      list,
+      spun ? null : pickBar(v, id),
+      trainPrimary(v, mode, id),
+    ]);
+    root.appendChild(screen);
     // 選んでいる歌手の行が箱の中に見えていなければ、見える位置まで送る（id で追う）。
     // 回したあとは一覧が人気順に並び直るので、結果の歌手の行がどこにあっても見えるようにする
     var node = list.querySelector('[data-singer="' + id + '"]');
     if (node && node.offsetTop + node.offsetHeight > list.clientHeight) {
       list.scrollTop = Math.max(0, node.offsetTop - (list.clientHeight - node.offsetHeight) / 2);
     }
+    if (mode !== 'spinning') return;
+    var e = trainFx.event;
+    ui.reel.spin([reel], [outcomeLabel(e ? e.outcome : t.result.outcome)], 'trainSpin', trainStopped, { fx: TRAIN_FX, root: screen, glyphs: outcomeGlyphs() });
   }
 
   // ---- stage（演出の発注：選ぶ／外す。選ばずに proceed してよい。最少1タップ） ----
@@ -292,15 +398,36 @@
     };
   }
 
+  // （なし）＝1年目の春の育成スピンの回す前
+  function trainOpen(seed) {
+    resetPick();
+    ui.newGame(seed);
+    if (!ui.drive(trainAt('spring'))) throw new Error('春の育成スピンに着きません（seed ' + seed + '）');
+  }
+
   ui.defineScreen('train', {
     render: renderTrain,
-    // （なし）＝1年目の春の育成スピンの回す前
-    open: function (seed) {
-      resetPick();
-      ui.newGame(seed);
-      if (!ui.drive(trainAt('spring'))) throw new Error('春の育成スピンに着きません（seed ' + seed + '）');
+    // 画面を離れるとき：リールのタイマーと鳴っている音を止める（FX1）。止まった直後の描き直し（keep）では音を止めない
+    leave: function () {
+      ui.reel.cancel();
+      if (!trainFx.keep) ui.sound.stopAll();
     },
+    open: trainOpen,
     presets: {
+      // 回している途中：（なし）と同じ歌手（actions()[0]）で「回す」を押した直後（spinTrain は出した。リールは決まった字で止めた静止画。
+      // 一覧は押す前の view。主ボタン「止める」）
+      spinning: function (seed) {
+        trainOpen(seed);
+        var v = view();
+        var id = selectedId(v);
+        var a = ui.findAction('spinTrain', 'singerId', id);
+        if (!a) return false;
+        ui.act(a);
+        trainFx.mode = 'frozen';
+        trainFx.before = v;
+        trainFx.event = ui.app.events.filter(function (x) { return x.type === 'trainSpun'; })[0] || null;
+        return !!view().train.result;
+      },
       // 大当たりでランクが上がった：1年目の春の育成スピンで大当たりになるシードを seed から順に探し、
       // そのシードで actions() の並びの歌手を順に試して、ランクが上がる最初の歌手で回す
       spun: function (seed) {

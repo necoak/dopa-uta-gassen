@@ -8,6 +8,11 @@
     return Dopa.engine.view(ui.app.state);
   }
 
+  // 見本 train:spinning（回っている途中の静止画。T-404）か。回っているあいだの一覧は押す前の view で描く
+  function spinningPreset(ctx) {
+    return !!(ctx.params && ctx.params.screen === 'train' && ctx.params.preset === 'spinning');
+  }
+
   // 要素が表示領域に入っていて、.scroll の箱の中なら箱の見えている範囲にも入っているか（箱で隠れた行は見えていない）
   function shown(node) {
     var r = node.getBoundingClientRect();
@@ -49,6 +54,12 @@
     var v = view();
     var rows = ctx.root.querySelectorAll('.tr-list [data-singer]');
     if (rows.length !== v.singers.length) return '行が ' + rows.length + '（view.singers は ' + v.singers.length + '）';
+    if (spinningPreset(ctx)) {
+      // 回っている途中は押す前の並び（人気の順の並び直しは止まってから）なので、顔ぶれが同じことだけを見る
+      var ids = v.singers.map(function (x) { return x.id; }).sort().join(',');
+      var got = Array.prototype.map.call(rows, function (x) { return x.getAttribute('data-singer'); }).sort().join(',');
+      return ids === got ? { ok: true, detail: rows.length + '行（押す前の並び）' } : '顔ぶれが view.singers と違う';
+    }
     for (var i = 0; i < rows.length; i++) {
       if (rows[i].getAttribute('data-singer') !== v.singers[i].id) return i + '行目が ' + rows[i].getAttribute('data-singer') + '（view は ' + v.singers[i].id + '）';
     }
@@ -70,6 +81,17 @@
   ui.registerSelfTest('train：ランクが上がる見込み・上限・出場・降板の印が view と合う', function (ctx) {
     var v = view();
     var bad = [];
+    if (spinningPreset(ctx)) {
+      // 回っている途中は、回した歌手の行に上がる前の数（trainSpun.changes の before）が出ている（結果を先に見せない）
+      var r = v.train.result;
+      var node0 = r && ctx.root.querySelector('.tr-list [data-singer="' + r.singerId + '"]');
+      if (!node0) return '回した歌手の行がない';
+      r.changes.forEach(function (c) {
+        var n = node0.querySelector('[data-field="' + c.field + '"] .tr-stat-num');
+        if (!n || n.textContent !== String(c.before)) bad.push(c.field + ' が ' + (n && n.textContent) + '（上がる前は ' + c.before + '）');
+      });
+      return bad.length ? bad.join('、') : { ok: true, detail: '回した歌手の行は上がる前の数' };
+    }
     var rows = v.train.rows || [];
     v.singers.forEach(function (s) {
       var node = ctx.root.querySelector('.tr-list [data-singer="' + s.id + '"]');
@@ -98,6 +120,13 @@
       if (ctx.root.querySelector('.tr-result')) return '回す前に結果が出ている';
       return (b && b.textContent === '回す' && !b.disabled) || '主ボタンが「回す」でない／押せない';
     }
+    if (spinningPreset(ctx)) {
+      // 回っている途中：結果（数値とランクアップ）を出さず、役の確率の目安のまま。主ボタンは「止める」
+      if (ctx.root.querySelector('.tr-result') || ctx.root.querySelector('.tr-rankup')) return '回っている途中に結果が出ている';
+      if (ctx.root.querySelectorAll('.tr-odds [data-odd]').length !== t.odds.length) return '回っている途中に役の確率の目安がない';
+      if (ctx.root.querySelector('button.tr-row')) return '回っている途中に歌手を選べる';
+      return (b && b.textContent === '止める' && !b.disabled) ? { ok: true, detail: '回っている途中（結果は出していない）' } : '主ボタンが「止める」でない／押せない';
+    }
     var rows = ctx.root.querySelectorAll('.tr-result .tr-change');
     if (rows.length !== t.result.changes.length) return '変わった数値の行が ' + rows.length + '（view は ' + t.result.changes.length + '）';
     for (var j = 0; j < rows.length; j++) {
@@ -111,7 +140,7 @@
 
   // 高さ560でも、主ボタンと役の確率の目安（回したあとは結果）が全部見え、一覧の箱に行が見えている
   ui.registerSelfTest('train：主ボタンと役の確率の目安が表示領域に見え、一覧の箱に行が見える', function (ctx) {
-    var need = ['[data-primary]', view().train.result ? '.tr-result' : '.tr-odds'];
+    var need = ['[data-primary]', '.tr-slot', view().train.result && !spinningPreset(ctx) ? '.tr-result' : '.tr-odds'];
     for (var i = 0; i < need.length; i++) {
       var n = ctx.root.querySelector(need[i]);
       if (!n) return need[i] + ' がない';
@@ -124,6 +153,52 @@
     var h = list.getBoundingClientRect().height;
     var rh = row.getBoundingClientRect().height;
     return h >= rh * 2 ? { ok: true, detail: '箱 ' + Math.round(h) + 'px（1行 ' + Math.round(rh) + 'px）' } : '一覧の箱が低い（' + Math.round(h) + 'px、1行 ' + Math.round(rh) + 'px）';
+  }, { screen: 'train' });
+
+  // T-404 の完了条件6：役のリールの data-reel が見本と view に合う（回す前 idle、見本 spinning は spinning、止まったら stopped で
+  // 役の字が trainSpun.outcome のラベルと同じ）。見本では data-fx がない
+  ui.registerSelfTest('train：役のリールの data-reel が view と合う（止まったら役の字が結果と同じ）', function (ctx) {
+    var t = view().train;
+    var boxes = ctx.root.querySelectorAll('.tr-slot [data-reel]');
+    if (boxes.length !== 1) return '役のリールが ' + boxes.length + '本';
+    var box = boxes[0];
+    var want = !t.result ? 'idle' : spinningPreset(ctx) ? 'spinning' : 'stopped';
+    var got = box.getAttribute('data-reel');
+    if (got !== want) return 'data-reel が ' + got + '（期待 ' + want + '）';
+    if (ctx.root.querySelector('[data-fx]')) return '見本なのに data-fx が付いている';
+    var labels = Dopa.config.train.outcomes.map(function (o) { return o.label; });
+    if (want === 'stopped') {
+      var e = (ui.app.events || []).filter(function (x) { return x.type === 'trainSpun'; })[0];
+      if (box.textContent !== t.result.outcomeLabel) return '止まった字「' + box.textContent + '」が ' + t.result.outcomeLabel + ' と違う';
+      if (e && e.outcome !== t.result.outcome) return 'trainSpun.outcome ' + e.outcome + ' が view と違う';
+      var slot = ctx.root.querySelector('.tr-slot');
+      if (!slot.classList.contains('out-' + t.result.outcome)) return '役の色が ' + t.result.outcome + ' でない';
+    } else if (want === 'spinning') {
+      if (labels.indexOf(box.textContent) < 0) return '回っている途中の字「' + box.textContent + '」が役のラベルでない';
+    } else if (box.textContent !== '？') return '回す前の字が「' + box.textContent + '」';
+    return { ok: true, detail: want + ' ' + box.textContent };
+  }, { screen: 'train' });
+
+  // FX7：見本・自己テストでは音も振動もなく、AudioContext を作らず、リールが回っていない
+  ['train'].forEach(function (name) {
+    ui.registerSelfTest(name + '：見本と自己テストでは音も振動もなく、AudioContext を作っていない', function () {
+      var played = ui.sound.log.filter(function (e) { return e.played; });
+      var done = ui.vibe.log.filter(function (e) { return e.done; });
+      var bad = [];
+      if (played.length) bad.push('鳴らした音 ' + played.map(function (e) { return e.name; }).join('・'));
+      if (done.length) bad.push('振動 ' + done.map(function (e) { return e.name; }).join('・'));
+      if (ui.sound.created()) bad.push('AudioContext を作った');
+      if (ui.reel.spinning()) bad.push('リールが回っている（タイマーがある）');
+      if (ui.music.playing()) bad.push('曲が鳴っている');
+      return bad.length ? bad.join('、') : { ok: true, detail: '音の記録 ' + ui.sound.log.length + '件・振動の記録 ' + ui.vibe.log.length + '件' };
+    }, { screen: name });
+  });
+
+  ui.registerSelfTest('train：ui.motion.ms(trainSpin) が config.timing.trainSpin × いまの倍率', function () {
+    var t = Dopa.config.timing;
+    var want = t.trainSpin * 1000 * (ui.motion.reduced() ? t.reducedMotion : 1) / (ui.pace.fast() ? t.fastForward : 1);
+    var got = ui.motion.ms('trainSpin');
+    return Math.abs(got - want) < 1e-9 ? { ok: true, detail: got + 'ms' } : got + 'ms（期待 ' + want + 'ms）';
   }, { screen: 'train' });
 
   // ---- stage ----

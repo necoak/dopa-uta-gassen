@@ -2,17 +2,55 @@
    どれもプレイ中の画面なので高さ560でも1画面に収める。縦に長い一覧は .scroll の箱だけを送る（UC4）。
    選ぶカード（.pick*）と押せない理由（.blockers）は screens.css。 */
 
-/* ---- 育成スピン：役の確率の目安（箱の外。高さ560でも見える） ---- */
-.tr-odds {
+/* ---- 育成スピン：役のスロット（暗い箱。箱の外なので高さ560でも見える。T-404） ----
+   1行目：役のリール1本（.reel は screens.css）と、回す前は「役の確率の目安」、回したあとは歌手の名前。
+   その下：回す前と回っている途中は役の確率の目安、止まったら上がった数値とランク */
+.tr-slot {
   flex: none;
-  padding: 6px 10px;
-  border: 1px solid var(--line);
-  border-radius: 12px;
+  padding: 8px 12px;
+  border-radius: 14px;
+  background: #1b2430;
+  color: #ffffff;
+}
+.tr-slot p,
+.tr-slot ul {
+  margin: 0;
+}
+.tr-out {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  margin-bottom: 4px !important;
+}
+.tr-reel-wrap {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+}
+/* 役のリール：いちばん長いラベル（4字）で幅を決め、回っている途中に幅が変わらないようにする */
+.tr-reel {
+  min-width: 100px;
+  height: 36px;
+  font-size: 20px;
+  letter-spacing: 0.02em;
+}
+.tr-out-mark {
+  margin-left: 2px;
+  font-size: var(--fs-head);
+  font-weight: 800;
 }
 .tr-odds-head {
-  margin: 0 0 2px;
   font-size: var(--fs-label);
-  color: var(--ink-weak);
+  color: #c9d2dc;
+}
+.tr-out-name {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--fs-body);
 }
 .tr-odds-grid {
   display: grid;
@@ -36,13 +74,27 @@
 }
 .tr-odd-gain {
   font-size: var(--fs-min);
-  color: var(--ink-weak);
+  color: #c9d2dc;
   line-height: 1.4;
 }
 .odd-jackpot .tr-odd-label,
 .odd-jackpot .tr-odd-p {
-  color: #7a5208;
+  color: #f6e7c4;
   font-weight: 800;
+}
+/* 止まった役の色：大当たりは金色の箱と枠の光、はずれは控えめ */
+.tr-slot.out-jackpot {
+  box-shadow: 0 0 0 3px #f6e7c4, 0 0 18px rgba(246, 231, 196, 0.55);
+}
+.tr-slot.out-jackpot .tr-reel {
+  background: #f6e7c4;
+  color: #6b4a07;
+}
+.tr-slot.out-jackpot .tr-out-mark {
+  color: #f6e7c4;
+}
+.tr-slot.out-miss .tr-reel {
+  color: #c9d2dc;
 }
 
 /* ---- 育成スピン：顔ぶれの一覧（.scroll の箱。T-207 の offer が合わせる） ---- */
@@ -174,40 +226,7 @@ div.tr-row.picked {
   font-weight: 700;
 }
 
-/* ---- 育成スピン：回したあとの結果 ---- */
-.tr-result {
-  flex: none;
-  padding: 8px 12px;
-  border-radius: 14px;
-  background: #1b2430;
-  color: #ffffff;
-}
-.tr-result p,
-.tr-result ul {
-  margin: 0;
-}
-.tr-out {
-  display: flex;
-  align-items: baseline;
-  gap: 10px;
-  min-width: 0;
-}
-.tr-out-label {
-  flex: none;
-  font-size: var(--fs-head);
-  font-weight: 800;
-}
-.tr-result.out-jackpot .tr-out-label {
-  color: #f6e7c4;
-}
-.tr-out-name {
-  flex: 0 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: var(--fs-body);
-}
+/* ---- 育成スピン：止まったあとの上がった数値（役のスロットの中） ---- */
 .tr-changes {
   list-style: none;
   padding: 0;
@@ -228,7 +247,12 @@ div.tr-row.picked {
 }
 .tr-change-rank {
   margin-left: auto;
+  padding: 0 6px;
+  border-radius: 8px;
   font-weight: 700;
+}
+.tr-change-rank.up {
+  color: #f6e7c4;
 }
 .tr-rankup {
   display: inline-block;
@@ -240,15 +264,31 @@ div.tr-row.picked {
   font-size: var(--fs-label);
   font-weight: 800;
 }
-/* 回した直後だけ、結果が出る小さな動き（見本と ?screen= では付けない。動きを減らす設定では短くなる） */
-.tr-result.reveal .tr-out,
-.tr-result.reveal .tr-rankup {
+/* 止まった直後だけ、役と結果が出る小さな動き（見本と ?screen= では付けない。動きを減らす設定では短くなる） */
+.tr-slot.reveal .tr-out-mark,
+.tr-slot.reveal .tr-result {
   animation: tr-pop 0.45s ease-out 1;
 }
 @keyframes tr-pop {
   0% { transform: scale(0.7); opacity: 0; }
   70% { transform: scale(1.06); opacity: 1; }
   100% { transform: scale(1); }
+}
+/* ランクが上がった：ランクの印を光らせる（飾り。主ボタンを止めない。止まった直後だけ。動きを減らす設定では付けない） */
+.tr-change-rank.glow,
+.tr-rankup.glow {
+  animation: tr-rank-glow 0.6s ease-out 2;
+}
+@keyframes tr-rank-glow {
+  0% { box-shadow: 0 0 0 0 rgba(255, 215, 106, 0); }
+  50% { box-shadow: 0 0 0 3px #ffd76a, 0 0 18px rgba(255, 215, 106, 0.9); }
+  100% { box-shadow: 0 0 0 0 rgba(255, 215, 106, 0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tr-change-rank.glow,
+  .tr-rankup.glow {
+    animation: none;
+  }
 }
 
 /* ---- 演出の発注 ---- */

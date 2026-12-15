@@ -62,10 +62,15 @@
     var s = root.querySelector('.screen.offer');
     return s && s.getAttribute('data-mode') === 'sheet' ? s.getAttribute('data-singer') : null;
   }
+  // 返事のリールが回っている途中の画面（T-404。見本 offer:spinning）
+  function spinOpen(root) {
+    var s = root.querySelector('.screen.offer');
+    return !!s && s.getAttribute('data-mode') === 'spin';
+  }
 
   ui.registerSelfTest('offer：そろった数の文字が view.offer.count を含み、返事が offer.last と合う', function (ctx) {
     var o = view().offer;
-    if (sheetOpen(ctx.root)) return { ok: true, detail: '詳細を開いている（一覧の項目は見ない）' };
+    if (sheetOpen(ctx.root) || spinOpen(ctx.root)) return { ok: true, detail: '詳細か返事のリール（一覧の項目は見ない）' };
     var n = ctx.root.querySelector('.of-count-num');
     if (!n) return 'そろった数が出ていない';
     if (n.textContent.indexOf(String(o.count)) !== 0 || n.textContent.indexOf(String(o.need)) < 0) return '「' + n.textContent + '」（count ' + o.count + '、need ' + o.need + '）';
@@ -79,7 +84,7 @@
 
   ui.registerSelfTest('offer：一覧の行の数・並び・状態が view.offer.rows と同じで、頼める歌手だけ押せる', function (ctx) {
     var o = view().offer;
-    if (sheetOpen(ctx.root)) return { ok: true, detail: '詳細を開いている（一覧の項目は見ない）' };
+    if (sheetOpen(ctx.root) || spinOpen(ctx.root)) return { ok: true, detail: '詳細か返事のリール（一覧の項目は見ない）' };
     var rows = ctx.root.querySelectorAll('.of-list [data-singer]');
     if (rows.length !== o.rows.length) return '行が ' + rows.length + '（view.offer.rows は ' + o.rows.length + '）';
     for (var i = 0; i < rows.length; i++) {
@@ -97,7 +102,7 @@
 
   ui.registerSelfTest('offer：おまかせと決めて先へが actions() と view（canProceed・blockers）に合う', function (ctx) {
     var o = view().offer;
-    if (sheetOpen(ctx.root)) return { ok: true, detail: '詳細を開いている（一覧の項目は見ない）' };
+    if (sheetOpen(ctx.root) || spinOpen(ctx.root)) return { ok: true, detail: '詳細か返事のリール（一覧の項目は見ない）' };
     var auto = ctx.root.querySelector('[data-auto]');
     if (!!auto !== !!ui.findAction('autoOffer')) return 'おまかせのボタンが actions() と違う';
     var b = ctx.root.querySelector('[data-primary]');
@@ -147,6 +152,14 @@
   // 高さ560でも、主ボタンとそろった数（詳細では断られる確率と承諾したときの残り）が見え、一覧の箱に行が2つ以上見える
   ui.registerSelfTest('offer：主ボタンと大事な数が表示領域に見え、一覧の箱に行が見える', function (ctx) {
     var sheet = sheetOpen(ctx.root);
+    if (spinOpen(ctx.root)) {
+      var need0 = ['[data-primary]', '.of-spin [data-reel]', '.of-spin-reel'];
+      for (var n0 = 0; n0 < need0.length; n0++) {
+        var bad0 = inViewport(ctx.root, need0[n0]);
+        if (bad0) return bad0;
+      }
+      return { ok: true, detail: '返事のリールが見える' };
+    }
     var need = sheet ? ['[data-primary]', '.of-why-p', '.of-after', '.of-fees'] : ['[data-primary]', '.of-count'];
     for (var i = 0; i < need.length; i++) {
       var bad = inViewport(ctx.root, need[i]);
@@ -163,6 +176,84 @@
     var h = list.getBoundingClientRect().height;
     var rh = row.getBoundingClientRect().height;
     return h >= rh * 2 ? { ok: true, detail: '箱 ' + Math.round(h) + 'px（1行 ' + Math.round(rh) + 'px）' } : '一覧の箱が低い（' + Math.round(h) + 'px、1行 ' + Math.round(rh) + 'px）';
+  }, { screen: 'offer' });
+
+  // T-404 の完了条件6：返事のリールの data-reel が見本と view に合う。回っている途中の見本（spinning）だけにリールがあり、
+  // 打診した歌手・提示がその offered（offer.last）と同じ。主ボタンは「止める」。ほかの見本にはリールも data-fx もない
+  ui.registerSelfTest('offer：返事のリールの data-reel が見本と view に合う（回っている途中は打診した歌手と提示が offer.last と同じ）', function (ctx) {
+    var o = view().offer;
+    var boxes = ctx.root.querySelectorAll('[data-reel]');
+    if (ctx.root.querySelector('[data-fx]')) return '見本なのに data-fx が付いている';
+    if (!spinOpen(ctx.root)) return boxes.length === 0 || 'リールの途中でないのにリールがある';
+    if (boxes.length !== 1) return '返事のリールが ' + boxes.length + '本';
+    if (boxes[0].getAttribute('data-reel') !== 'spinning') return 'data-reel が ' + boxes[0].getAttribute('data-reel');
+    var labels = Dopa.config.offer.answers.map(function (a) { return a.label; });
+    if (labels.indexOf(boxes[0].textContent) < 0) return '回っている途中の字「' + boxes[0].textContent + '」が返事のラベルでない';
+    var last = o.last;
+    var e = (ui.app.events || []).filter(function (x) { return x.type === 'offered'; }).pop();
+    if (!last || !e || e.singerId !== last.singerId || e.answer !== last.answer) return 'offered と offer.last が合わない';
+    var screen = ctx.root.querySelector('.screen.offer');
+    if (screen.getAttribute('data-singer') !== e.singerId) return '打診した歌手が ' + screen.getAttribute('data-singer') + '（offered は ' + e.singerId + '）';
+    var s = findBy(view().singers, 'id', e.singerId);
+    var name = ctx.root.querySelector('.of-spin-name');
+    if (!name || !s || name.textContent !== s.name) return '打診した歌手の名前が違う';
+    var deal = ctx.root.querySelector('.of-spin-deal');
+    if (!deal || deal.getAttribute('data-fee') !== e.fee || deal.textContent.indexOf(ui.fmt.money(e.amount)) < 0) return '提示が offered（' + e.fee + '・' + e.amount + '）と違う';
+    var b = ctx.root.querySelector('[data-primary]');
+    if (!b || b.disabled || b.textContent !== '止める') return '主ボタンが押せる「止める」でない';
+    if (ctx.root.querySelector('.of-list')) return '回っている途中に一覧が出ている';
+    return { ok: true, detail: boxes[0].textContent + '（' + s.name + '・' + e.fee + '）' };
+  }, { screen: 'offer' });
+
+  // T-404 の完了条件3・6：詳細の「試聴」の曲が view の singer.genre・tune。主ボタンでも2回押しでもなく、見本では鳴っていない
+  ui.registerSelfTest('offer：詳細の試聴のボタンの曲が view の singer.genre・tune と同じ', function (ctx) {
+    var id = sheetOpen(ctx.root);
+    var btns = ctx.root.querySelectorAll('[data-listen]');
+    if (!id) return btns.length === 0 || '詳細でないのに試聴のボタンがある';
+    if (btns.length !== 1) return '試聴のボタンが ' + btns.length + '個';
+    var b = btns[0];
+    var s = findBy(view().singers, 'id', id);
+    if (b.getAttribute('data-genre') !== s.genre || b.getAttribute('data-tune') !== String(s.tune)) return '曲が ' + b.getAttribute('data-genre') + ':' + b.getAttribute('data-tune') + '（view は ' + s.genre + ':' + s.tune + '）';
+    if (!ui.music.genres[s.genre]) return 'ui.music にないジャンル ' + s.genre;
+    if (s.tune < 1 || s.tune > Dopa.config.sound.tunes) return '曲の番号が 1〜' + Dopa.config.sound.tunes + ' の外: ' + s.tune;
+    if (b.hasAttribute('data-primary') || b.hasAttribute('data-confirm')) return '試聴が主ボタンか2回押し';
+    if (b.disabled) return '試聴が押せない';
+    if (b.getAttribute('aria-pressed') !== 'false' || b.classList.contains('on')) return '見本で再生中になっている';
+    var r = b.getBoundingClientRect();
+    if (r.height < 44 - 0.5 || r.width < 44 - 0.5) return '試聴のボタンが 44px より小さい（' + Math.round(r.width) + '×' + Math.round(r.height) + '）';
+    return { ok: true, detail: s.genre + ':' + s.tune };
+  }, { screen: 'offer' });
+
+  // 宿題 H-044 の (1) の offer の分：?name=long のとき、詳細と返事のリールの歌手の名前が「…」で切れていない（announce の組の列は除く）
+  ui.registerSelfTest('offer：長い名前（?name=long）でも詳細と返事のリールの歌手の名前が切れていない', function (ctx) {
+    var names = ctx.root.querySelectorAll('.of-who-name, .of-spin-name');
+    if (!names.length) return { ok: true, detail: '詳細でも返事のリールでもない' };
+    var long = !!(ui.params && ui.params.name === 'long');
+    var bad = [];
+    for (var i = 0; i < names.length; i++) {
+      if (names[i].scrollWidth > names[i].clientWidth + 1) bad.push('「' + names[i].textContent + '」（' + names[i].scrollWidth + 'px／' + names[i].clientWidth + 'px）');
+    }
+    return bad.length ? '名前が切れている: ' + bad.join('、') : { ok: true, detail: (long ? '長い名前 ' : '') + names[0].textContent };
+  }, { screen: 'offer' });
+
+  // FX7：見本・自己テストでは音も振動もなく、AudioContext を作らず、リールも曲も止まっている
+  ui.registerSelfTest('offer：見本と自己テストでは音も振動もなく、AudioContext を作っていない', function () {
+    var played = ui.sound.log.filter(function (e) { return e.played; });
+    var done = ui.vibe.log.filter(function (e) { return e.done; });
+    var bad = [];
+    if (played.length) bad.push('鳴らした音 ' + played.map(function (e) { return e.name; }).join('・'));
+    if (done.length) bad.push('振動 ' + done.map(function (e) { return e.name; }).join('・'));
+    if (ui.sound.created()) bad.push('AudioContext を作った');
+    if (ui.reel.spinning()) bad.push('リールが回っている（タイマーがある）');
+    if (ui.music.playing()) bad.push('曲が鳴っている');
+    return bad.length ? bad.join('、') : { ok: true, detail: '音の記録 ' + ui.sound.log.length + '件・振動の記録 ' + ui.vibe.log.length + '件' };
+  }, { screen: 'offer' });
+
+  ui.registerSelfTest('offer：ui.motion.ms(offerSpin) が config.timing.offerSpin × いまの倍率', function () {
+    var t = Dopa.config.timing;
+    var want = t.offerSpin * 1000 * (ui.motion.reduced() ? t.reducedMotion : 1) / (ui.pace.fast() ? t.fastForward : 1);
+    var got = ui.motion.ms('offerSpin');
+    return Math.abs(got - want) < 1e-9 ? { ok: true, detail: got + 'ms' } : got + 'ms（期待 ' + want + 'ms）';
   }, { screen: 'offer' });
 
   // ---- announce ----

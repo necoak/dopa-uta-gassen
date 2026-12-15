@@ -131,7 +131,7 @@
       }
       left++;
       next = Math.min(next, c.stopAt[i] - elapsed);
-      if (!c.reduced) c.boxes[i].textContent = REEL_GLYPHS.charAt((c.frame + i * REEL_PHASE) % REEL_GLYPHS.length);
+      if (!c.reduced) c.boxes[i].textContent = c.glyphs[(c.frame + i * REEL_PHASE) % c.glyphs.length];
     }
     if (left === 0) return finish(false);
     c.timer = setTimeout(step, Math.max(0, Math.min(REEL_FRAME_MS, next)));
@@ -145,7 +145,8 @@
     },
     // boxes を回し、finals の字で止める。全体の長さは ui.motion.ms(key)（最後のリールが止まるまで）。2本目からは
     // ui.motion.ms('reelStagger') ずつ遅れて止まる（config の注のとおり、reelStagger は key の秒数の中に収める）。
-    // opts.fx：演出の名前（ui.motion.log の name・data-fx）、opts.root：data-fx を付ける画面の根。
+    // opts.fx：演出の名前（ui.motion.log の name・data-fx）、opts.root：data-fx を付ける画面の根、
+    // opts.glyphs：回っている途中に決まった順で出す字の並び（文字列か配列。既定は数字。T-404 の役・返事のリールは config のラベル）。
     // 止まったら done({ skipped })。回る音 tick を1回求め（長さは回る長さ）、1本止まるごとに stop を求める
     spin: function (boxes, finals, key, done, opts) {
       var o = opts || {};
@@ -160,7 +161,8 @@
         setReel(b, 'spinning');
         if (!reduced) b.classList.add('moving');
       });
-      current = { boxes: boxes, finals: finals.map(String), stopAt: stopAt, start: now(), frame: 0, timer: null, reduced: reduced, done: done || null, entry: null, tick: null };
+      var glyphs = o.glyphs && o.glyphs.length ? o.glyphs : REEL_GLYPHS;
+      current = { boxes: boxes, finals: finals.map(String), glyphs: glyphs, stopAt: stopAt, start: now(), frame: 0, timer: null, reduced: reduced, done: done || null, entry: null, tick: null };
       current.entry = ui.motion.begin(o.fx || 'reel', key, o.root || null);
       current.tick = ui.sound.cue('tick', { seconds: total / 1000 });
       step();
