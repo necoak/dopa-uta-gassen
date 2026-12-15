@@ -8,6 +8,10 @@
   "preset": "returning"
  },
  {
+  "screen": "title",
+  "preset": "resume"
+ },
+ {
   "screen": "year",
   "preset": null
  },
