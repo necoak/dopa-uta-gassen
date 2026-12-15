@@ -11,7 +11,7 @@
 :root{--bg:#f2f4f7;--canvas:#ffffff;--ink:#1b2430;--ink-weak:#4d5a68;--line:#c9d2dc;--accent:#1f5fa8;--gold:#a8730a;--win:#1d7a4b;--lose:#8a3b3b;--fs-min:12px;--fs-label:13px;--fs-body:15px;--fs-head:20px;--tap-min:44px;--app-max:430px}*{box-sizing:border-box}html,body{margin:0;padding:0;background:var(--bg);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Noto Sans JP","Yu Gothic",sans-serif;font-size:var(--fs-body);line-height:1.5;-webkit-text-size-adjust:100%}body{overflow-x:hidden}#app{max-width:var(--app-max);margin:0 auto;min-height:100vh;background:var(--canvas);padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}.noscript{margin:24px 16px;font-size:var(--fs-body)}@media (prefers-reduced-motion:reduce){*{animation-duration:0.001ms !important;animation-iteration-count:1 !important;transition-duration:0.001ms !important}}
 
 /* ---- src/styles/screens.css ---- */
-.screen{display:flex;flex-direction:column;min-height:100vh;padding:16px;gap:12px}.screen.fit{height:100vh;min-height:0;overflow:hidden;padding:12px 12px 12px;gap:8px}.scroll{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain}.actions{margin-top:auto;display:flex;flex-direction:column;gap:8px;flex:none}.actions.row{flex-direction:row}.actions.row .primary{flex:1 1 auto}.screen button{min-height:var(--tap-min);min-width:var(--tap-min);padding:8px 16px;border:1px solid var(--line);border-radius:10px;background:var(--canvas);color:var(--ink);font:inherit;font-size:var(--fs-body);white-space:nowrap}.screen button.primary{background:var(--accent);border-color:var(--accent);color:#ffffff;font-weight:700}.screen button.ghost{background:var(--bg)}.chip{display:inline-block;padding:1px 8px;border-radius:99px;background:var(--bg);color:var(--ink-weak);font-size:var(--fs-min);white-space:nowrap}.chip.gold{background:#f6e7c4;color:#6b4a07}.delta{font-weight:700;white-space:nowrap;font-variant-numeric:tabular-nums}.delta.up{color:var(--win)}.delta.down{color:var(--lose)}.note{margin:0;color:var(--ink-weak);font-size:var(--fs-label);text-align:center}.title-head{margin-top:12vh;text-align:center}.title-head h1{margin:0;font-size:40px;letter-spacing:0.08em;white-space:nowrap}.title-head .sub,.title-head .ver{margin:4px 0;color:var(--ink-weak);font-size:var(--fs-label);white-space:nowrap}.title-head .sub{font-size:var(--fs-body);color:var(--ink)}.best{margin:16px 0 0;padding:12px 16px;border:1px solid var(--line);border-radius:12px}.best h2{margin:0 0 4px;font-size:var(--fs-label);color:var(--ink-weak);font-weight:700}.best-row{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin:2px 0}.best-label{font-size:var(--fs-label);white-space:nowrap}.best-row strong{font-size:var(--fs-head);font-variant-numeric:tabular-nums;white-space:nowrap}.best-none{margin:4px 0;color:var(--ink-weak);font-size:var(--fs-label)}.resume{margin:0;padding:12px 16px;border:1px solid var(--accent);border-radius:12px}.resume h2{margin:0 0 4px;font-size:var(--fs-label);color:var(--ink-weak);font-weight:700}.resume-row{margin:2px 0}.resume-year{font-size:var(--fs-head);white-space:nowrap}.title .actions .tt-restart{background:var(--canvas);border-color:var(--lose);color:var(--lose);font-weight:700}.title .actions .tt-restart.armed{background:var(--lose);color:#ffffff}.ev-head{flex:none}.ev-top{display:flex;align-items:flex-end;justify-content:space-between;gap:8px}.ev-title{min-width:0}.ev-title p,.ev-title h2{margin:0}.ev-kicker{font-size:var(--fs-min);color:var(--ink-weak);white-space:nowrap}.ev-title h2{font-size:24px;line-height:1.2;white-space:nowrap}.ev-budget{display:flex;flex-direction:column;align-items:flex-end;flex:none}.ev-label{font-size:var(--fs-min);color:var(--ink-weak);white-space:nowrap}.ev-left{font-size:var(--fs-head);line-height:1.2;font-variant-numeric:tabular-nums;white-space:nowrap}.ev-left.neg{color:var(--lose)}.ev-desc{margin:4px 0 0;font-size:var(--fs-label);color:var(--ink-weak);line-height:1.45}.screen button:disabled{opacity:0.45}.phrase{display:inline-block;max-width:100%}.pick-list{margin:0 -4px;padding:0 4px}.pick-head{margin:4px 0 4px;font-size:var(--fs-label);color:var(--ink-weak)}.pick-group{display:flex;flex-direction:column;gap:6px}.screen button.pick{display:flex;align-items:center;gap:8px;width:100%;padding:8px 10px;text-align:left;white-space:normal;line-height:1.35;border-radius:12px}.screen button.pick.picked{border:2px solid var(--accent);padding:7px 9px;background:#eaf1fa}.pick-main{display:flex;flex-direction:column;gap:2px;flex:1 1 auto;min-width:0}.pick-title{display:flex;align-items:center;flex-wrap:wrap;gap:4px 6px}.pick-name{font-size:var(--fs-body);overflow-wrap:anywhere}.pick-tags{display:flex;flex-wrap:wrap;gap:4px}.pick-memo{font-size:var(--fs-label);color:var(--ink-weak);overflow-wrap:anywhere}.pick-cost{flex:none;font-weight:800;color:#6b4a07;font-variant-numeric:tabular-nums;white-space:nowrap}.pick-cost.add{color:var(--win)}.pick-price{flex:none;display:flex;flex-direction:column;align-items:flex-end;gap:1px}.pick-short{font-size:var(--fs-min);font-weight:700;color:var(--lose);white-space:nowrap}.pick-mark{flex:none;width:1em;color:var(--accent);font-weight:800;text-align:center}.blockers{flex:none;margin:0;font-size:var(--fs-label);color:var(--lose);text-align:center}.reel{position:relative;display:inline-flex;align-items:center;justify-content:center;overflow:hidden;padding:0 6px;border-radius:12px;background:#0f151d;color:#ffe9b8;font-weight:800;font-variant-numeric:tabular-nums;line-height:1;box-shadow:inset 0 6px 14px rgba(0,0,0,0.55)}.reel::after{content:"";position:absolute;inset:0;background:linear-gradient(rgba(255,255,255,0.12),transparent 30%,transparent 70%,rgba(0,0,0,0.3));pointer-events:none}.reel[data-reel="idle"]{color:#8fa0b3}.reel[data-reel="spinning"]{color:rgba(255,233,184,0.75);text-shadow:0 -6px 0 rgba(255,233,184,0.25),0 6px 0 rgba(255,233,184,0.25)}.reel[data-reel="spinning"]::before{content:"";position:absolute;inset:0;background:repeating-linear-gradient(rgba(255,255,255,0.06) 0 3px,transparent 3px 9px);pointer-events:none}.reel.moving{animation:reel-shake 0.09s linear infinite}@keyframes reel-shake{0%{transform:translateY(-2px)}50%{transform:translateY(2px)}100%{transform:translateY(-2px)}}@media (prefers-reduced-motion:reduce){.reel.moving{animation:none}}
+.screen{display:flex;flex-direction:column;min-height:100vh;padding:16px;gap:12px}.screen.fit{height:100vh;min-height:0;overflow:hidden;padding:12px 12px 12px;gap:8px}.scroll{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain}.actions{margin-top:auto;display:flex;flex-direction:column;gap:8px;flex:none}.actions.row{flex-direction:row}.actions.row .primary{flex:1 1 auto}.screen button{min-height:var(--tap-min);min-width:var(--tap-min);padding:8px 16px;border:1px solid var(--line);border-radius:10px;background:var(--canvas);color:var(--ink);font:inherit;font-size:var(--fs-body);white-space:nowrap}.screen button.primary{background:var(--accent);border-color:var(--accent);color:#ffffff;font-weight:700}.screen button.ghost{background:var(--bg)}.chip{display:inline-block;padding:1px 8px;border-radius:99px;background:var(--bg);color:var(--ink-weak);font-size:var(--fs-min);white-space:nowrap}.chip.gold{background:#f6e7c4;color:#6b4a07}.delta{font-weight:700;white-space:nowrap;font-variant-numeric:tabular-nums}.delta.up{color:var(--win)}.delta.down{color:var(--lose)}.note{margin:0;color:var(--ink-weak);font-size:var(--fs-label);text-align:center}.title-head{margin-top:clamp(0px,10vh - 40px,48px);text-align:center}.title-head h1{margin:0;font-size:40px;letter-spacing:0.08em;white-space:nowrap}.title-head .sub,.title-head .ver{margin:4px 0;color:var(--ink-weak);font-size:var(--fs-label);white-space:nowrap}.title-head .sub{font-size:var(--fs-body);color:var(--ink)}.best{margin:16px 0 0;padding:12px 16px;border:1px solid var(--line);border-radius:12px}.best h2{margin:0 0 4px;font-size:var(--fs-label);color:var(--ink-weak);font-weight:700}.best-row{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin:2px 0}.best-label{font-size:var(--fs-label);white-space:nowrap}.best-row strong{font-size:var(--fs-head);font-variant-numeric:tabular-nums;white-space:nowrap}.best-none{margin:4px 0;color:var(--ink-weak);font-size:var(--fs-label)}.resume{margin:0;padding:12px 16px;border:1px solid var(--accent);border-radius:12px}.resume h2{margin:0 0 4px;font-size:var(--fs-label);color:var(--ink-weak);font-weight:700}.resume-row{margin:2px 0}.resume-year{font-size:var(--fs-head);white-space:nowrap}.title .actions .tt-restart{background:var(--canvas);border-color:var(--lose);color:var(--lose);font-weight:700}.title .actions .tt-restart.armed{background:var(--lose);color:#ffffff}.tt-prefs{display:flex;justify-content:flex-end;gap:8px;flex:none}.screen .tt-pref{padding:8px 12px;font-size:var(--fs-label)}.screen .tt-pref[aria-pressed="false"]{background:var(--bg);color:var(--ink-weak)}.tt-tools{display:flex;gap:8px;margin-top:auto;flex:none}.title .tt-tools + .actions{margin-top:0}.screen .tt-tool{flex:1 1 0;min-width:0;padding:8px 6px;font-size:var(--fs-label);font-weight:700;color:var(--accent)}.tt-face-head{flex:none}.tt-face-top{display:flex;align-items:center;justify-content:space-between;gap:8px}.tt-face-top h2{margin:0;font-size:var(--fs-head);white-space:nowrap}.tt-face-desc{margin:2px 0 0;color:var(--ink-weak);font-size:var(--fs-label)}.tt-off{margin:0;flex:none;color:var(--lose);font-size:var(--fs-label);font-weight:700}.tt-songs,.tt-howto{border-top:1px solid var(--line)}.tt-genre{padding:8px 0;border-bottom:1px solid var(--line)}.tt-genre-name{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 8px;margin:0 0 6px}.tt-genre-label{font-size:var(--fs-body);white-space:nowrap}.tt-genre-sub{color:var(--ink-weak);font-size:var(--fs-min)}.tt-tunes{display:flex;gap:8px}.screen .tt-tune{flex:1 1 0;min-width:0;padding:4px;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.2}.tt-tune-on{display:none;font-size:var(--fs-min)}.screen .tt-tune.on{background:#f6e7c4;border-color:var(--gold);color:#6b4a07;font-weight:700}.tt-tune.on .tt-tune-on{display:block}.tt-howto-part h3{margin:10px 0 2px;color:var(--accent);font-size:var(--fs-body)}.tt-howto-part p{margin:0;font-size:var(--fs-body)}@media (max-height:600px){.screen.title[data-face="main"]{gap:8px}.title-head{margin-top:0}.title-head h1{font-size:32px;line-height:1.3}.title-head .sub,.title-head .ver{margin:0}.title .best,.title .resume{padding:8px 12px}.title .best{margin-top:4px}}.ev-head{flex:none}.ev-top{display:flex;align-items:flex-end;justify-content:space-between;gap:8px}.ev-title{min-width:0}.ev-title p,.ev-title h2{margin:0}.ev-kicker{font-size:var(--fs-min);color:var(--ink-weak);white-space:nowrap}.ev-title h2{font-size:24px;line-height:1.2;white-space:nowrap}.ev-budget{display:flex;flex-direction:column;align-items:flex-end;flex:none}.ev-label{font-size:var(--fs-min);color:var(--ink-weak);white-space:nowrap}.ev-left{font-size:var(--fs-head);line-height:1.2;font-variant-numeric:tabular-nums;white-space:nowrap}.ev-left.neg{color:var(--lose)}.ev-desc{margin:4px 0 0;font-size:var(--fs-label);color:var(--ink-weak);line-height:1.45}.screen button:disabled{opacity:0.45}.phrase{display:inline-block;max-width:100%}.pick-list{margin:0 -4px;padding:0 4px}.pick-head{margin:4px 0 4px;font-size:var(--fs-label);color:var(--ink-weak)}.pick-group{display:flex;flex-direction:column;gap:6px}.screen button.pick{display:flex;align-items:center;gap:8px;width:100%;padding:8px 10px;text-align:left;white-space:normal;line-height:1.35;border-radius:12px}.screen button.pick.picked{border:2px solid var(--accent);padding:7px 9px;background:#eaf1fa}.pick-main{display:flex;flex-direction:column;gap:2px;flex:1 1 auto;min-width:0}.pick-title{display:flex;align-items:center;flex-wrap:wrap;gap:4px 6px}.pick-name{font-size:var(--fs-body);overflow-wrap:anywhere}.pick-tags{display:flex;flex-wrap:wrap;gap:4px}.pick-memo{font-size:var(--fs-label);color:var(--ink-weak);overflow-wrap:anywhere}.pick-cost{flex:none;font-weight:800;color:#6b4a07;font-variant-numeric:tabular-nums;white-space:nowrap}.pick-cost.add{color:var(--win)}.pick-price{flex:none;display:flex;flex-direction:column;align-items:flex-end;gap:1px}.pick-short{font-size:var(--fs-min);font-weight:700;color:var(--lose);white-space:nowrap}.pick-mark{flex:none;width:1em;color:var(--accent);font-weight:800;text-align:center}.blockers{flex:none;margin:0;font-size:var(--fs-label);color:var(--lose);text-align:center}.reel{position:relative;display:inline-flex;align-items:center;justify-content:center;overflow:hidden;padding:0 6px;border-radius:12px;background:#0f151d;color:#ffe9b8;font-weight:800;font-variant-numeric:tabular-nums;line-height:1;box-shadow:inset 0 6px 14px rgba(0,0,0,0.55)}.reel::after{content:"";position:absolute;inset:0;background:linear-gradient(rgba(255,255,255,0.12),transparent 30%,transparent 70%,rgba(0,0,0,0.3));pointer-events:none}.reel[data-reel="idle"]{color:#8fa0b3}.reel[data-reel="spinning"]{color:rgba(255,233,184,0.75);text-shadow:0 -6px 0 rgba(255,233,184,0.25),0 6px 0 rgba(255,233,184,0.25)}.reel[data-reel="spinning"]::before{content:"";position:absolute;inset:0;background:repeating-linear-gradient(rgba(255,255,255,0.06) 0 3px,transparent 3px 9px);pointer-events:none}.reel.moving{animation:reel-shake 0.09s linear infinite}@keyframes reel-shake{0%{transform:translateY(-2px)}50%{transform:translateY(2px)}100%{transform:translateY(-2px)}}@media (prefers-reduced-motion:reduce){.reel.moving{animation:none}}
 
 /* ---- src/styles/year.css ---- */
 .y-top{display:flex;align-items:flex-end;justify-content:space-between;gap:8px;flex:none}.y-when{min-width:0}.y-when p{margin:0}.y-kicker{font-size:var(--fs-min);color:var(--lose);font-weight:700;white-space:nowrap}.y-date{font-size:30px;font-weight:800;line-height:1.15;font-variant-numeric:tabular-nums;white-space:nowrap}.y-period{display:flex;align-items:center;gap:6px;white-space:nowrap}.y-week{font-size:var(--fs-min);color:var(--ink-weak)}.y-budget{display:flex;flex-direction:column;align-items:flex-end;flex:none}.y-label{font-size:var(--fs-min);color:var(--ink-weak);white-space:nowrap}.y-left{font-size:var(--fs-head);font-variant-numeric:tabular-nums;white-space:nowrap;line-height:1.2}.y-left.neg{color:var(--lose)}.y-budget .delta{font-size:var(--fs-label)}.y-target{margin:0;font-size:var(--fs-label);white-space:nowrap;flex:none}.y-months{list-style:none;margin:0;padding:0;display:flex;gap:2px;flex:none}.y-months li{flex:1 1 0;min-width:0;text-align:center;font-size:var(--fs-min);line-height:1.6;border-radius:4px;background:var(--bg);color:var(--ink-weak);white-space:nowrap;letter-spacing:-0.02em}.y-months li.m-done{background:#f6e7c4;color:#6b4a07}.y-months li.m-now{background:var(--accent);color:#ffffff;font-weight:700}.y-next{display:flex;align-items:center;gap:8px;padding:6px 10px;border:1px solid var(--line);border-radius:10px;flex:none}.y-next-body{display:flex;flex-direction:column;flex:1 1 auto;min-width:0;line-height:1.3}.y-next-label{font-size:var(--fs-label);overflow-wrap:anywhere}.y-hot{display:flex;flex-direction:column;gap:2px;flex:none;min-width:0}.y-hot-list{list-style:none;margin:0;padding:0;display:flex;gap:4px;flex:1 1 auto;min-width:0}.y-hot-list li{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}.feed{list-style:none;margin:0;padding:0 4px 0 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}.feed-month{margin:6px 0 0;padding-bottom:1px;font-size:var(--fs-min);font-weight:800;color:var(--accent);border-bottom:2px solid #d6e3f2}.feed-line{display:flex;align-items:baseline;gap:6px;padding:4px 0;border-bottom:1px dashed var(--line);font-size:var(--fs-label);line-height:1.45}.feed-date{flex:none;width:4.6em;color:var(--ink-weak);font-size:var(--fs-min);white-space:nowrap;font-variant-numeric:tabular-nums}.feed-text{flex:1 1 auto;min-width:0;overflow-wrap:anywhere}.feed-line.kind-money .feed-text,.feed-line.kind-event .feed-text,.feed-line.kind-trouble .feed-text{font-weight:700}.feed-empty{padding:8px 0;color:var(--ink-weak);font-size:var(--fs-label)}.year .actions .y-fast{flex:none;padding:8px 12px}.y-news{flex:none;display:flex;flex-direction:column;gap:3px;padding:6px 10px;border:1px solid #e7cf98;border-radius:10px;background:#fdf6e6;min-width:0}.y-news p{margin:0}.y-news-title{font-size:var(--fs-label);font-weight:800;color:#6b4a07;white-space:nowrap}.y-news-row{display:flex;align-items:flex-start;gap:6px;min-width:0}.y-news-label{flex:none;width:4.4em;font-size:var(--fs-min);font-weight:700;line-height:20px;white-space:nowrap}.y-news-label.farewell{color:var(--lose)}.y-news-label.debut{color:var(--win)}.y-news-list{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:3px 4px;flex:1 1 auto;min-width:0}.y-news-list li{max-width:100%;min-width:0;overflow:hidden;text-overflow:ellipsis;line-height:18px;background:var(--canvas);color:var(--ink);font-size:var(--fs-label)}
@@ -6331,6 +6331,7 @@ tests.push({ name: String(name), fn: fn, screen: opts && opts.screen ? String(op
 
 
 
+
 (function () {
 'use strict';
 var Dopa = (globalThis.Dopa = globalThis.Dopa || {});
@@ -6426,6 +6427,54 @@ return store.write(Dopa.config.storage.key, Dopa.save.serialize({ best: merged, 
 } catch (e) {
 return false;
 }
+};
+
+
+
+
+var PREFS_SUFFIX = '.prefs';
+var PREFS_DEFAULT = { sound: true, vibe: true };
+
+store.prefsKey = function () {
+return Dopa.config.storage.key + PREFS_SUFFIX;
+};
+
+store.loadPrefs = function () {
+var out = { sound: PREFS_DEFAULT.sound, vibe: PREFS_DEFAULT.vibe };
+try {
+var raw = store.read(store.prefsKey());
+var p = raw ? JSON.parse(raw) : null;
+if (p && typeof p === 'object') {
+if (typeof p.sound === 'boolean') out.sound = p.sound;
+if (typeof p.vibe === 'boolean') out.vibe = p.vibe;
+}
+} catch (e) {
+
+}
+return out;
+};
+store.savePrefs = function (p) {
+if (disabled || !p) return false;
+try {
+return store.write(store.prefsKey(), JSON.stringify({ sound: !!p.sound, vibe: !!p.vibe }));
+} catch (e) {
+return false;
+}
+};
+
+store.applyPrefs = function () {
+var p = store.loadPrefs();
+if (ui.sound) ui.sound.set(p.sound);
+if (ui.vibe) ui.vibe.set(p.vibe);
+return p;
+};
+
+store.togglePref = function (name) {
+var dev = name === 'sound' ? ui.sound : name === 'vibe' ? ui.vibe : null;
+if (!dev) throw new Error('ui.store.togglePref: 知らない設定です: ' + name);
+var on = dev.set(!dev.on());
+store.savePrefs({ sound: ui.sound ? ui.sound.on() : PREFS_DEFAULT.sound, vibe: ui.vibe ? ui.vibe.on() : PREFS_DEFAULT.vibe });
+return on;
 };
 
 ui.store = store;
@@ -6911,6 +6960,8 @@ ui.params = { screen: q.get('screen'), preset: q.get('preset'), seed: q.get('see
 if (q.has('seed') || q.has('screen') || q.has('preset') || q.has('selftest')) ui.store.disable();
 ui.still = q.has('screen') || q.has('preset');
 
+ui.store.applyPrefs();
+
 var want = ui.params.screen || 'title';
 var known = !!defs[want];
 var screen = known ? want : 'title';
@@ -7172,6 +7223,11 @@ set: function (on) {
 vibe.on = !!on;
 return vibe.on;
 },
+
+supported: function () {
+var nav = globalThis.navigator;
+return !!nav && typeof nav.vibrate === 'function';
+},
 patterns: VIBE_PATTERNS,
 log: vlog,
 
@@ -7275,6 +7331,10 @@ var f = mtof(midi);
 if (o.slide) {
 osc.frequency.setValueAtTime(f * Math.pow(2, -2 / 12), t);
 osc.frequency.exponentialRampToValueAtTime(f, t + 0.08);
+} else if (o.chirp) {
+
+osc.frequency.setValueAtTime(f * 2, t);
+osc.frequency.exponentialRampToValueAtTime(f, t + 0.03);
 } else osc.frequency.setValueAtTime(f, t);
 if (o.glide) osc.frequency.exponentialRampToValueAtTime(mtof(o.glide), t + dur);
 if (o.vib && dur > 0.3) {
@@ -7282,7 +7342,8 @@ var lfo = ctx.createOscillator();
 var lg = ctx.createGain();
 lfo.frequency.value = o.vib;
 lg.gain.setValueAtTime(0, t);
-lg.gain.linearRampToValueAtTime(12, t + 0.25);
+
+lg.gain.linearRampToValueAtTime(o.vibDepth || 12, t + (o.vibDelay !== undefined ? o.vibDelay + 0.15 : 0.25));
 lfo.connect(lg);
 lg.connect(osc.detune);
 lfo.start(t);
@@ -7294,7 +7355,8 @@ var a = o.a || 0.01;
 var rel = o.r || 0.08;
 g.gain.setValueAtTime(0, t);
 g.gain.linearRampToValueAtTime(peak, t + a);
-g.gain.setValueAtTime(peak, Math.max(t + a, t + dur - 0.02));
+if (o.decay) g.gain.exponentialRampToValueAtTime(peak * 0.25, t + o.decay);
+g.gain.setValueAtTime(o.decay ? peak * 0.25 : peak, Math.max(t + a, t + dur - 0.02));
 g.gain.exponentialRampToValueAtTime(0.0001, t + dur + rel);
 var node = osc;
 if (o.cut) {
@@ -7325,6 +7387,14 @@ f.Q.value = 8;
 f.type = 'bandpass';
 f.frequency.value = 1400;
 len = 0.12;
+} else if (kind === 'snare') {
+f.type = 'bandpass';
+f.frequency.value = 1800;
+len = 0.16;
+} else if (kind === 'ohat') {
+f.type = 'highpass';
+f.frequency.value = 7000;
+len = 0.18;
 } else {
 f.type = 'highpass';
 f.frequency.value = 7000;
@@ -7510,6 +7580,309 @@ return { stop: function () { silence(handle); } };
 
 stopAll: function () {
 st.playing.slice().forEach(silence);
+haltSong(true);
+},
+};
+
+
+
+
+
+
+
+
+var MAX_SONG_S = 16;
+var MELODY_LO = 48;
+var MELODY_HI = 88;
+var SONG_TAIL_S = 0.6;
+var SONG_LEAD_S = 0.08;
+var SONG_FADE_S = 0.15;
+var REST_RATE = 0.12;
+var QUAL = { M: [0, 4, 7], m: [0, 3, 7], '7': [0, 4, 7, 10], M7: [0, 4, 7, 11], m7: [0, 3, 7, 10] };
+
+var DRUMS = {
+enka: { kick: [0, 8], wood: [4, 12] },
+kayo: { kick: [0, 8], snare: [4, 12], hat: [2, 6, 10, 14] },
+four: { kick: [0, 4, 8, 12], snare: [4, 12], ohat: [2, 6, 10, 14] },
+rnb: { kick: [0, 7, 10], snare: [4, 12], hat: [0, 2, 4, 6, 8, 10, 12, 14] },
+edm: { kick: [0, 4, 8, 12], clap: [4, 12], hat: [2, 3, 6, 7, 10, 11, 14, 15] },
+lofi: { kick: [0, 6, 10], snare: [4, 12], hat: [0, 3, 6, 8, 11, 14] },
+hyper: { kick: [0, 3, 6, 8, 11, 14], clap: [4, 12], hat: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15] },
+};
+
+
+
+
+var GENRES = {
+enka: {
+sub: 'ヨナ抜き短音階・こぶし・ゆったり', bpm: 76, root: 57, scale: [0, 2, 3, 7, 8], bars: 4,
+progs: [[[0, 'm'], [0, 'm'], [5, 'm'], [7, '7']], [[0, 'm'], [5, 'm'], [7, '7'], [0, 'm']], [[0, 'm'], [8, 'M'], [5, 'm'], [7, '7']]],
+keys: [0, -2, 2],
+lead: { type: 'sawtooth', cut: 1800, a: 0.06, r: 0.25, vib: 6, vibDepth: 18, vibDelay: 0.25, slide: true },
+bass: 'root5', drums: 'enka', pad: 'strings',
+rhythms: [[4, 2, 2, 8], [2, 2, 4, 8], [6, 2, 8], [4, 4, 8]],
+},
+kayo: {
+sub: '短調・ストリングス', bpm: 108, root: 62, scale: [0, 2, 3, 5, 7, 8, 11], bars: 4,
+progs: [[[0, 'm'], [5, 'm'], [7, '7'], [0, 'm']], [[0, 'm'], [8, 'M'], [5, 'm'], [7, '7']], [[0, 'm'], [3, 'M'], [5, 'm'], [7, '7']]],
+keys: [0, -3, 2],
+lead: { type: 'square', cut: 2400, a: 0.02, r: 0.12, vib: 5.5, vibDepth: 10, vibDelay: 0.2 },
+bass: 'root5', drums: 'kayo', pad: 'strings',
+rhythms: [[2, 2, 2, 2, 4, 4], [3, 1, 2, 2, 8], [2, 2, 4, 4, 4], [4, 2, 2, 8]],
+},
+y90: {
+sub: 'きらきらシンセ・四つ打ち', bpm: 132, root: 60, scale: [0, 2, 4, 7, 9], bars: 8,
+progs: [[[0, 'M'], [7, 'M'], [9, 'm'], [5, 'M']], [[9, 'm'], [5, 'M'], [7, 'M'], [0, 'M']], [[0, 'M'], [9, 'm'], [5, 'M'], [7, 'M']]],
+keys: [0, 2, -1],
+lead: { type: 'square', cut: 3200, a: 0.01, r: 0.08 },
+bass: 'octave', drums: 'four', pad: 'bell',
+rhythms: [[2, 2, 2, 2, 2, 2, 4], [4, 2, 2, 4, 4], [2, 2, 4, 2, 2, 4], [1, 1, 2, 4, 8]],
+},
+y00: {
+sub: 'ピアノ・王道進行・ミドルテンポ', bpm: 96, root: 55, scale: [0, 2, 4, 5, 7, 9, 11], bars: 4,
+progs: [[[5, 'M7'], [7, 'M'], [4, 'm7'], [9, 'm']], [[5, 'M7'], [7, '7'], [4, 'm7'], [9, 'm7']], [[5, 'M7'], [7, 'M'], [9, 'm'], [0, 'M']]],
+keys: [0, 2, -2],
+lead: { type: 'triangle', cut: 4000, a: 0.005, r: 0.35 },
+bass: 'root5', drums: 'rnb', pad: 'piano',
+rhythms: [[3, 1, 2, 2, 4, 4], [2, 2, 2, 2, 8], [1, 1, 2, 4, 2, 2, 4], [4, 4, 8]],
+},
+y10: {
+sub: '速い16分・ノリのいいシンセ', bpm: 152, root: 65, scale: [0, 2, 4, 5, 7, 9], bars: 8,
+progs: [[[9, 'm'], [5, 'M'], [0, 'M'], [7, 'M']], [[0, 'M'], [7, 'M'], [9, 'm'], [5, 'M']], [[5, 'M'], [7, 'M'], [9, 'm'], [9, 'm']]],
+keys: [0, -2, -4],
+lead: { type: 'sawtooth', cut: 3000, a: 0.005, r: 0.06 },
+bass: 'octave', drums: 'edm', pad: 'saw',
+rhythms: [[1, 1, 1, 1, 2, 2, 4, 4], [2, 1, 1, 2, 2, 4, 4], [1, 1, 2, 1, 1, 2, 8], [2, 2, 2, 2, 2, 2, 2, 2]],
+},
+y20: {
+sub: 'メジャーセブンス・ゆるいシンコペーション', bpm: 92, root: 63, scale: [0, 2, 4, 7, 9, 11, 14], bars: 4,
+progs: [[[0, 'M7'], [9, 'm7'], [2, 'm7'], [7, '7']], [[5, 'M7'], [4, 'm7'], [2, 'm7'], [0, 'M7']], [[2, 'm7'], [7, '7'], [0, 'M7'], [9, 'm7']]],
+keys: [0, -3, 2],
+lead: { type: 'triangle', cut: 2200, a: 0.02, r: 0.2, vib: 4.5, vibDepth: 6, vibDelay: 0.3 },
+bass: 'root5', drums: 'lofi', pad: 'ep',
+rhythms: [[3, 3, 2, 4, 4], [1, 2, 1, 4, 3, 5], [2, 3, 3, 8], [3, 1, 4, 2, 6]],
+},
+now: {
+sub: '速いテンポ・跳ねるアルペジオ', bpm: 172, root: 59, scale: [0, 2, 3, 5, 7, 8, 10], bars: 8,
+progs: [[[0, 'm'], [8, 'M'], [3, 'M'], [10, 'M']], [[8, 'M'], [10, 'M'], [0, 'm'], [0, 'm']], [[0, 'm'], [10, 'M'], [8, 'M'], [7, 'M']]],
+keys: [0, 2, -2],
+lead: { type: 'square', cut: 5000, a: 0.002, r: 0.05, chirp: true },
+bass: 'octave', drums: 'hyper', pad: 'arp',
+rhythms: [[1, 1, 1, 1, 1, 1, 2, 2, 2, 4], [2, 1, 1, 2, 2, 1, 1, 2, 4], [1, 1, 2, 1, 1, 2, 1, 1, 2, 4]],
+},
+};
+var GENRE_KEYS = Object.keys(GENRES);
+
+
+function seedOf(text) {
+var h = 0x811c9dc5;
+for (var i = 0; i < text.length; i++) {
+h ^= text.charCodeAt(i);
+h = Math.imul(h, 0x01000193) >>> 0;
+}
+return h >>> 0;
+}
+function pickOf(list, tune) {
+return list[(tune - 1) % list.length];
+}
+function fold(m) {
+while (m > MELODY_HI) m -= 12;
+while (m < MELODY_LO) m += 12;
+return m;
+}
+function round(x) {
+return Math.round(x * 10000) / 10000;
+}
+
+
+
+function compose(genre, tune) {
+var G = GENRES[genre];
+if (!G) throw new Error('ui.music.compose: 知らないジャンルです: ' + genre);
+if (!(tune >= 1) || Math.floor(tune) !== tune) throw new Error('ui.music.compose: 曲の番号は1からの整数です: ' + tune);
+var r = makeRng(seedOf('dopauta:' + genre + ':' + tune));
+var step = 60 / G.bpm / 4;
+var bars = G.bars;
+while (bars > 1 && bars * 16 * step > MAX_SONG_S) bars--;
+var root = G.root + pickOf(G.keys, tune);
+var prog = pickOf(G.progs, tune);
+var scaleNotes = [];
+for (var o = -1; o <= 2; o++) for (var si = 0; si < G.scale.length; si++) scaleNotes.push(root + o * 12 + G.scale[si]);
+var baseIdx = G.scale.length;
+var deg = 2 + Math.floor(r() * 2);
+var notes = [];
+var backing = [];
+var drums = [];
+for (var bar = 0; bar < bars; bar++) {
+var ch = prog[bar % prog.length];
+var quality = QUAL[ch[1]];
+var chordTones = quality.map(function (x) { return (ch[0] + x) % 12; });
+var tb = bar * 16 * step;
+
+var rhythm = G.rhythms[Math.floor(r() * G.rhythms.length)];
+var pos = 0;
+for (var i = 0; i < rhythm.length; i++) {
+var len = rhythm[i];
+var strong = pos % 8 === 0;
+var last = bar === bars - 1 && i === rhythm.length - 1;
+if (r() < REST_RATE && !strong && !last) {
+pos += len;
+continue;
+}
+var stepDeg = Math.round((r() - 0.5) * 4);
+if (Math.abs(stepDeg) > 2) stepDeg = stepDeg > 0 ? 2 : -2;
+deg = Math.max(-1, Math.min(G.scale.length + 2, deg + stepDeg));
+var midi = scaleNotes[baseIdx + deg];
+if (strong || last) {
+
+var best = midi;
+var bd = 99;
+for (var d = -3; d <= 3; d++) {
+var pc = (((midi + d - root) % 12) + 12) % 12;
+if (chordTones.indexOf(pc) >= 0 && Math.abs(d) < bd) {
+bd = Math.abs(d);
+best = midi + d;
+}
+}
+midi = best;
+}
+if (last) midi = root + 12;
+notes.push({ t: round(tb + pos * step), d: round(len * step * 0.95), m: fold(midi) });
+pos += len;
+}
+
+var tones = quality.map(function (x) { return root - 12 + ch[0] + x; });
+var k;
+if (G.pad === 'strings') tones.forEach(function (m) { backing.push({ t: round(tb), d: round(16 * step * 0.98), m: m, part: 'pad' }); });
+else if (G.pad === 'piano' || G.pad === 'ep') [0, 6, 8, 14].forEach(function (s) { tones.forEach(function (m) { backing.push({ t: round(tb + s * step), d: round(step * 1.6), m: m, part: 'pad' }); }); });
+else if (G.pad === 'bell') [0, 4, 8, 12].forEach(function (s, j) { backing.push({ t: round(tb + s * step), d: round(step * 2), m: tones[j % tones.length] + 24, part: 'pad' }); });
+else if (G.pad === 'arp') {
+
+var up = tones.slice(0, 3).map(function (m) { return m + 12; }).concat([tones[0] + 24]);
+var arp = up.concat(up.slice(1, up.length - 1).reverse());
+for (k = 0; k < 16; k++) backing.push({ t: round(tb + k * step), d: round(step * (k % 2 ? 0.6 : 1.1)), m: arp[k % arp.length], part: 'pad' });
+} else for (k = 0; k < 16; k += 2) backing.push({ t: round(tb + k * step), d: round(step * 1.2), m: tones[(k / 2) % tones.length] + 12, part: 'pad' });
+
+var bm = root - 24 + ch[0];
+if (G.bass === 'octave') for (k = 0; k < 16; k += 2) backing.push({ t: round(tb + k * step), d: round(step * 0.9), m: bm + (k % 4 ? 12 : 0), part: 'bass' });
+else [0, 8].forEach(function (s, j) { backing.push({ t: round(tb + s * step), d: round(step * 7), m: bm + (j ? 7 : 0), part: 'bass' }); });
+
+var D = DRUMS[G.drums];
+Object.keys(D).forEach(function (kind) { D[kind].forEach(function (s) { drums.push({ t: round(tb + s * step), k: kind }); }); });
+}
+return { genre: genre, tune: tune, bpm: G.bpm, step: round(step), bars: bars, length: round(bars * 16 * step), notes: notes, backing: backing, drums: drums };
+}
+
+
+function drumHit(ctx, out, t, kind) {
+if (kind !== 'kick') return hit(ctx, out, t, kind, kind === 'ohat' ? 0.1 : kind === 'hat' ? 0.07 : kind === 'wood' ? 0.35 : 0.28);
+var o = ctx.createOscillator();
+var g = ctx.createGain();
+o.frequency.setValueAtTime(140, t);
+o.frequency.exponentialRampToValueAtTime(42, t + 0.12);
+g.gain.setValueAtTime(0.55, t);
+g.gain.exponentialRampToValueAtTime(0.001, t + 0.25);
+o.connect(g);
+g.connect(out);
+o.start(t);
+o.stop(t + 0.3);
+return t + 0.25;
+}
+
+function backingVoice(G, part) {
+if (part === 'bass') return G.bass === 'octave' ? { type: 'square', cut: 700, a: 0.003, r: 0.04, vol: 0.07 } : { type: 'triangle', a: 0.01, r: 0.1, vol: 0.12 };
+if (G.pad === 'strings') return { type: 'sawtooth', cut: 900, a: 0.25, r: 0.4, vol: 0.035 };
+if (G.pad === 'piano' || G.pad === 'ep') return { type: 'triangle', cut: 2200, a: 0.003, r: 0.3, vol: 0.03, decay: 0.2 };
+if (G.pad === 'bell') return { type: 'sine', a: 0.002, r: 0.4, vol: 0.04, decay: 0.1 };
+if (G.pad === 'arp') return { type: 'square', cut: 2600, a: 0.002, r: 0.04, vol: 0.022 };
+return { type: 'sawtooth', cut: 1600, a: 0.003, r: 0.05, vol: 0.025 };
+}
+
+
+var song = null;
+
+
+function haltSong(notify) {
+if (!song) return;
+var cur = song;
+song = null;
+if (cur.timer !== null) clearTimeout(cur.timer);
+if (cur.bus && st.ctx) {
+try {
+var t = st.ctx.currentTime;
+cur.bus.gain.cancelScheduledValues(t);
+cur.bus.gain.setValueAtTime(cur.bus.gain.value, t);
+cur.bus.gain.linearRampToValueAtTime(0, t + SONG_FADE_S);
+} catch (e) {   }
+}
+if (notify && typeof cur.onEnd === 'function') cur.onEnd();
+}
+
+ui.music = {
+genres: GENRES,
+keys: GENRE_KEYS,
+maxSeconds: MAX_SONG_S,
+range: { lo: MELODY_LO, hi: MELODY_HI },
+compose: compose,
+
+
+
+
+
+play: function (genre, tune, opts) {
+var o = opts || {};
+var made = compose(genre, tune);
+haltSong(false);
+var entry = { name: 'music:' + genre + ':' + tune, at: now(), played: false, why: null };
+if (!st.on) entry.why = 'off';
+else if (!audioClass()) entry.why = 'unsupported';
+else if (quiet()) entry.why = 'still';
+else if (!st.ctx || st.ctx.state === 'closed') entry.why = 'locked';
+slog.unshift(entry);
+if (slog.length > LOG_MAX) slog.length = LOG_MAX;
+if (entry.why === 'off' || entry.why === 'unsupported') return false;
+var seconds = o.seconds > 0 ? Math.min(made.length, o.seconds) : made.length;
+var cur = { genre: genre, tune: tune, bus: null, timer: null, onEnd: o.onEnd || null };
+if (!entry.why) {
+try {
+var G = GENRES[genre];
+var t0 = st.ctx.currentTime + SONG_LEAD_S;
+var bus = st.ctx.createGain();
+bus.gain.value = 1;
+bus.connect(st.master);
+var lead = { vol: 0.15 };
+Object.keys(G.lead).forEach(function (k) { lead[k] = G.lead[k]; });
+made.notes.forEach(function (n) { if (n.t < seconds) voice(st.ctx, bus, t0 + n.t, Math.min(n.d, seconds - n.t), n.m, lead); });
+var pad = backingVoice(G, 'pad');
+var bass = backingVoice(G, 'bass');
+made.backing.forEach(function (n) { if (n.t < seconds) voice(st.ctx, bus, t0 + n.t, Math.min(n.d, seconds - n.t), n.m, n.part === 'bass' ? bass : pad); });
+made.drums.forEach(function (n) { if (n.t < seconds) drumHit(st.ctx, bus, t0 + n.t, n.k); });
+if (seconds < made.length) {
+bus.gain.setValueAtTime(1, t0 + seconds);
+bus.gain.linearRampToValueAtTime(0, t0 + seconds + SONG_FADE_S);
+}
+cur.bus = bus;
+entry.played = true;
+} catch (e) {
+entry.why = 'unsupported';
+return false;
+}
+}
+song = cur;
+cur.timer = setTimeout(function () {
+if (song !== cur) return;
+cur.timer = null;
+haltSong(true);
+}, (seconds + (seconds < made.length ? SONG_FADE_S : SONG_TAIL_S)) * 1000);
+return true;
+},
+
+stop: function () {
+haltSong(false);
+},
+
+playing: function () {
+return song ? { genre: song.genre, tune: song.tune } : null;
 },
 };
 
@@ -7544,6 +7917,12 @@ if (p && typeof p.catch === 'function') p.catch(function () {});
 
 
 
+
+
+
+
+
+
 (function () {
 'use strict';
 var Dopa = globalThis.Dopa;
@@ -7554,8 +7933,24 @@ var PRESET_TRIES = 200;
 var RESUME_YEAR = 3;
 
 
+var HOWTO = [
+['ゴール', '大晦日の歌番組（架空）のプロデューサーとして、毎年、目標の視聴率に届かせ、他局のいちばん高い番組を上回ることを目指します。長く続けて、最高視聴率を更新しましょう。'],
+['1年の流れ', '春から大晦日まで、月日が自動で進み、できごとが履歴に流れます。予算会議・企画会議・育成スピン・スポンサー営業・歌手の打診・演出の発注・出場歌手の発表・曲順の発表の日に止まり、決めるとまた進みます。止める・早送りもできます。'],
+['スロット', '予算の額、打診の返事（承諾・保留・お断り）、代わりのスポンサー探し、育成スピン、本番の出来は、スロットで決まります。打診の前には、断られる確率の目安が出ます。'],
+['歌手を育てる', '育成スピンは、注目する歌手を選んで回します。当たると勢いや人気が上がり、ランクが上がることもあります。はずれでも下がりません。歌手は年をまたいで育ち、初出場から常連、大御所になります。'],
+['打診と出場者', 'ギャラを提示して打診します。勢いのある歌手ほど忙しく、断りやすくなります。安く頼むほど断られやすく、上乗せするほど受けてもらいやすくなります。不仲の相手がいると断られやすく、仲よしがいると受けてもらいやすくなります。'],
+['2つの組と接戦', '出場者を朱組と銀組に分け、曲順を決めます。後半ほど見ている人が多く、最後の組がトリと大トリです。プロデューサーはどちらの組の味方でもありません。接戦ほど後半の視聴率が上がり、片方に大物を固めると勝ち負けが早く決まって視聴率が落ちます。届かない世代が多いと全体が下がるので、世代のバランスも大事です。'],
+['ケチ進行', '予算の残りがマイナスになると、ケチ進行になります。司会を局アナに替える、歌手を安い人に替える、演出をとりやめるなどで削り、予算を戻すまで先へ進めません。'],
+['勝手に起きること', 'スポンサーの好調や不祥事、急な話、歌手のトラブルは、予定なしに起きます。歌手が降板したら、枠を詰めるか代役を立てます。'],
+['本番と結果', '大晦日の本番は自動で進み、1組ずつスロットで出来が決まります。分ごとの視聴率を、他局と並べたグラフで見られます。年が明けると、目標に届いたかと、他局との差で評価されます。'],
+['終わり方', '目標を続けて下回ると更迭され、ゲームが終わります。長く務めて目標に届いた年は、勇退を選べます。続きは年の始めに残るので、途中で閉じても、その年の始めから遊べます。'],
+['ボタン', 'いちばん下の大きなボタンで先へ進みます。リールが回っているあいだは「止める」で止められます。音と振動は、タイトルの上のボタンで切りかえられます。'],
+];
+
+
 var shown = { best: undefined, run: undefined };
 var armed = false;
+var face = 'main';
 
 function render(root) {
 var best = shown.best !== undefined ? shown.best : ui.store.loadBest();
@@ -7563,6 +7958,9 @@ var run = shown.run !== undefined ? shown.run : ui.store.loadRun();
 if (!run) armed = false;
 ui.titleBest = best;
 ui.titleRun = run || null;
+ui.titleFace = face;
+if (face === 'sounds') return renderSounds(root);
+if (face === 'howto') return renderHowto(root);
 var record = best
 ? el('div', { class: 'best-rows' }, [
 el('p', { class: 'best-row' }, [el('span', { class: 'best-label', 'data-nowrap': true, text: '在任年数' }), el('strong', { class: 'best-years', 'data-nowrap': true, text: best.years + '年' })]),
@@ -7584,7 +7982,8 @@ el('button', { type: 'button', 'data-primary': true, class: 'primary', 'data-res
 ]
 : [el('button', { type: 'button', 'data-primary': true, class: 'primary', text: 'はじめる', onclick: start })];
 root.appendChild(
-el('div', { class: 'screen title' }, [
+el('div', { class: 'screen title', 'data-face': 'main' }, [
+el('div', { class: 'tt-prefs' }, prefButtons()),
 el('div', { class: 'title-head' }, [
 el('h1', { 'data-nowrap': true, text: 'ドパ歌' }),
 el('p', { class: 'sub', 'data-nowrap': true, text: 'ドーパミン歌合戦' }),
@@ -7592,7 +7991,126 @@ el('p', { class: 'ver', 'data-nowrap': true, text: 'ver ' + Dopa.config.version 
 ]),
 el('section', { class: 'best' }, [el('h2', { 'data-nowrap': true, text: '最高記録' }), record]),
 resume,
+el('div', { class: 'tt-tools' }, [
+el('button', { type: 'button', class: 'tt-tool', 'data-face-open': 'sounds', text: '♪ サウンドの試聴', onclick: function () { openFace('sounds'); } }),
+el('button', { type: 'button', class: 'tt-tool', 'data-face-open': 'howto', text: '遊び方', onclick: function () { openFace('howto'); } }),
+]),
 el('div', { class: 'actions' }, buttons),
+]),
+);
+}
+
+
+function prefLabel(name, on) {
+return (name === 'sound' ? '音 ' : '振動 ') + (on ? 'オン' : 'オフ');
+}
+function prefButton(name) {
+var on = name === 'sound' ? ui.sound.on() : ui.vibe.on();
+var attrs = { type: 'button', class: 'tt-pref', 'aria-pressed': on ? 'true' : 'false', text: prefLabel(name, on), onclick: function () { togglePref(name); } };
+attrs['data-' + name] = on ? 'on' : 'off';
+return el('button', attrs);
+}
+function prefButtons() {
+var list = [prefButton('sound')];
+if (ui.vibe.supported()) list.push(prefButton('vibe'));
+return list;
+}
+
+function togglePref(name) {
+var on = ui.store.togglePref(name);
+var nodes = document.querySelectorAll('[data-' + name + ']');
+for (var i = 0; i < nodes.length; i++) {
+nodes[i].setAttribute('data-' + name, on ? 'on' : 'off');
+nodes[i].setAttribute('aria-pressed', on ? 'true' : 'false');
+nodes[i].textContent = prefLabel(name, on);
+}
+if (name === 'sound') {
+markPlaying();
+var off = document.querySelector('.tt-off');
+if (off) off.hidden = on;
+}
+}
+
+
+function openFace(next) {
+armed = false;
+ui.music.stop();
+face = next;
+ui.show('title');
+}
+
+function faceHead(title, desc, extra) {
+return el('div', { class: 'tt-face-head' }, [
+el('div', { class: 'tt-face-top' }, [el('h2', { 'data-nowrap': true, text: title })].concat(extra || [])),
+el('p', { class: 'tt-face-desc', text: desc }),
+]);
+}
+function backRow() {
+return el('div', { class: 'actions' }, [el('button', { type: 'button', class: 'primary', 'data-primary': true, 'data-back': '1', text: 'もどる', onclick: function () { openFace('main'); } })]);
+}
+
+
+function renderSounds(root) {
+var rows = Dopa.config.genres.map(function (g) {
+var tunes = [];
+for (var t = 1; t <= Dopa.config.sound.tunes; t++) tunes.push(tuneButton(g.key, t));
+var type = ui.music.genres[g.key];
+return el('div', { class: 'tt-genre', 'data-genre': g.key }, [
+el('p', { class: 'tt-genre-name' }, [el('strong', { class: 'tt-genre-label', 'data-nowrap': true, text: g.label }), el('span', { class: 'tt-genre-sub', text: type ? type.sub : '' })]),
+el('div', { class: 'tt-tunes' }, tunes),
+]);
+});
+var off = el('p', { class: 'tt-off', text: '音がオフです。右上のボタンで切りかえます' });
+off.hidden = ui.sound.on();
+root.appendChild(
+el('div', { class: 'screen title fit tt-face', 'data-face': 'sounds' }, [
+faceHead('サウンドの試聴', '歌手のジャンルごとに、その場で作るメロディ（実在の曲ではありません）', [prefButton('sound')]),
+off,
+el('div', { class: 'scroll tt-songs' }, rows),
+backRow(),
+]),
+);
+markPlaying();
+}
+function tuneButton(genre, tune) {
+return el('button', {
+type: 'button',
+class: 'tt-tune',
+'data-genre': genre,
+'data-tune': String(tune),
+'aria-pressed': 'false',
+'aria-label': '曲' + tune,
+onclick: function () { toggleTune(genre, tune); },
+}, [el('span', { class: 'tt-tune-no', text: '曲' + tune }), el('span', { class: 'tt-tune-on', text: '再生中' })]);
+}
+
+function toggleTune(genre, tune) {
+var p = ui.music.playing();
+if (p && p.genre === genre && p.tune === tune) ui.music.stop();
+else ui.music.play(genre, tune, { onEnd: markPlaying });
+markPlaying();
+}
+
+function markPlaying() {
+var p = ui.music.playing();
+var nodes = document.querySelectorAll('.tt-tune');
+for (var i = 0; i < nodes.length; i++) {
+var on = !!p && nodes[i].getAttribute('data-genre') === p.genre && nodes[i].getAttribute('data-tune') === String(p.tune);
+nodes[i].classList.toggle('on', on);
+nodes[i].setAttribute('aria-pressed', on ? 'true' : 'false');
+}
+}
+
+
+function renderHowto(root) {
+var parts = HOWTO.map(function (h) {
+return el('section', { class: 'tt-howto-part' }, [el('h3', { text: h[0] }), el('p', { text: h[1] })]);
+});
+root.appendChild(
+el('div', { class: 'screen title fit tt-face', 'data-face': 'howto' }, [
+faceHead('遊び方', 'プロデューサーとして、大晦日の歌番組を毎年作ります'),
+el('div', { class: 'scroll tt-howto' }, parts),
+backRow(),
 ]),
 );
 }
@@ -7610,6 +8128,7 @@ function start() {
 shown.best = undefined;
 shown.run = undefined;
 armed = false;
+face = 'main';
 ui.startGame(ui.startSeed);
 ui.yearRun.reset(false);
 ui.route();
@@ -7630,6 +8149,7 @@ function resumeFrom(run) {
 shown.best = undefined;
 shown.run = undefined;
 armed = false;
+face = 'main';
 try {
 ui.resumeGame(run);
 ui.yearRun.reset(false);
@@ -7645,21 +8165,22 @@ open: function () {
 shown.best = undefined;
 shown.run = undefined;
 armed = false;
+face = 'main';
+},
+
+leave: function () {
+ui.music.stop();
 },
 presets: {
 returning: function (seed) {
-shown.run = null;
-armed = false;
-ui.newGame(seed);
-if (!ui.drive(function (v, s) { return s.phase === 'ending'; })) return false;
-shown.best = Dopa.save.toBest(ui.app.state);
-ui.app.state = null;
-return !!shown.best;
+face = 'main';
+return withBest(seed);
 },
 
 
 resume: function (seed) {
 armed = false;
+face = 'main';
 var atStart = function (v, s) { return v.year === RESUME_YEAR && Dopa.save.toRun(s) !== null; };
 for (var s = seed; s < seed + PRESET_TRIES; s++) {
 ui.newGame(s);
@@ -7675,8 +8196,28 @@ return true;
 }
 return false;
 },
+
+sounds: function (seed) {
+face = 'sounds';
+return withBest(seed);
+},
+howto: function (seed) {
+face = 'howto';
+return withBest(seed);
+},
 },
 });
+
+
+function withBest(seed) {
+shown.run = null;
+armed = false;
+ui.newGame(seed);
+if (!ui.drive(function (v, s) { return s.phase === 'ending'; })) return false;
+shown.best = Dopa.save.toBest(ui.app.state);
+ui.app.state = null;
+return !!shown.best;
+}
 })();
 //# sourceURL=src/ui/screen-title.js
 </script>

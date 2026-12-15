@@ -201,7 +201,7 @@
   };
 
   // ---- ui.vibe（振動） ----
-  // 初めの値はオン（D-056 (2)。保存は T-403 の ui.store の prefs。それまでは画面の中の記憶）
+  // 初めの値はオン（D-056 (2)。起動のときに ui.store.applyPrefs が保存の設定を入れる。T-403）
   var vibe = { on: true };
   var vlog = [];
   ui.vibe = {
@@ -211,6 +211,11 @@
     set: function (on) {
       vibe.on = !!on;
       return vibe.on;
+    },
+    // 振動できる端末か（navigator.vibrate がある）。iPhone の Safari は false。振動の切りかえ（data-vibe）は true のときだけ出す（T-403）
+    supported: function () {
+      var nav = globalThis.navigator;
+      return !!nav && typeof nav.vibrate === 'function';
     },
     patterns: VIBE_PATTERNS,
     log: vlog,

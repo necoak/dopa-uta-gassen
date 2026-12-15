@@ -474,6 +474,8 @@
     // 確認用の URL では本物の保存を読み書きしない。見本と ?screen= では自動の進みを止めて開く（UC5）
     if (q.has('seed') || q.has('screen') || q.has('preset') || q.has('selftest')) ui.store.disable();
     ui.still = q.has('screen') || q.has('preset');
+    // 音と振動の設定（T-403）。確認用の URL では保存を読まず初めの値（オン）になる
+    ui.store.applyPrefs();
 
     var want = ui.params.screen || 'title';
     var known = !!defs[want];

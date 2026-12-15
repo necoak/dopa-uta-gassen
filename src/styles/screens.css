@@ -97,7 +97,8 @@
 
 /* タイトル */
 .title-head {
-  margin-top: 12vh;
+  /* T-403：上に音・振動の切りかえの行が入ったぶん、上の空きを縮めた（幅320×568 の resume でも1画面に収める） */
+  margin-top: clamp(0px, 10vh - 40px, 48px);
   text-align: center;
 }
 .title-head h1 {
@@ -181,6 +182,149 @@
 .title .actions .tt-restart.armed {
   background: var(--lose);
   color: #ffffff;
+}
+
+/* タイトルの切りかえと面（T-403）：音・振動の切りかえ（右上）、試聴・遊び方のボタン（主ボタンの上）、試聴の面・遊び方の面 */
+.tt-prefs {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  flex: none;
+}
+.screen .tt-pref {
+  padding: 8px 12px;
+  font-size: var(--fs-label);
+}
+.screen .tt-pref[aria-pressed="false"] {
+  background: var(--bg);
+  color: var(--ink-weak);
+}
+.tt-tools {
+  display: flex;
+  gap: 8px;
+  margin-top: auto;
+  flex: none;
+}
+.title .tt-tools + .actions {
+  margin-top: 0;
+}
+.screen .tt-tool {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 8px 6px;
+  font-size: var(--fs-label);
+  font-weight: 700;
+  color: var(--accent);
+}
+.tt-face-head {
+  flex: none;
+}
+.tt-face-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.tt-face-top h2 {
+  margin: 0;
+  font-size: var(--fs-head);
+  white-space: nowrap;
+}
+.tt-face-desc {
+  margin: 2px 0 0;
+  color: var(--ink-weak);
+  font-size: var(--fs-label);
+}
+.tt-off {
+  margin: 0;
+  flex: none;
+  color: var(--lose);
+  font-size: var(--fs-label);
+  font-weight: 700;
+}
+.tt-songs,
+.tt-howto {
+  border-top: 1px solid var(--line);
+}
+.tt-genre {
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+}
+.tt-genre-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 8px;
+  margin: 0 0 6px;
+}
+.tt-genre-label {
+  font-size: var(--fs-body);
+  white-space: nowrap;
+}
+.tt-genre-sub {
+  color: var(--ink-weak);
+  font-size: var(--fs-min);
+}
+.tt-tunes {
+  display: flex;
+  gap: 8px;
+}
+.screen .tt-tune {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 4px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  line-height: 1.2;
+}
+.tt-tune-on {
+  display: none;
+  font-size: var(--fs-min);
+}
+.screen .tt-tune.on {
+  background: #f6e7c4;
+  border-color: var(--gold);
+  color: #6b4a07;
+  font-weight: 700;
+}
+.tt-tune.on .tt-tune-on {
+  display: block;
+}
+.tt-howto-part h3 {
+  margin: 10px 0 2px;
+  color: var(--accent);
+  font-size: var(--fs-body);
+}
+.tt-howto-part p {
+  margin: 0;
+  font-size: var(--fs-body);
+}
+
+/* 背の低い画面（幅320×568 など）：タイトルのもとの面を詰めて1画面に収める（T-403。いちばん物が多い resume でも） */
+@media (max-height: 600px) {
+  .screen.title[data-face="main"] {
+    gap: 8px;
+  }
+  .title-head {
+    margin-top: 0;
+  }
+  .title-head h1 {
+    font-size: 32px;
+    line-height: 1.3;
+  }
+  .title-head .sub,
+  .title-head .ver {
+    margin: 0;
+  }
+  .title .best,
+  .title .resume {
+    padding: 8px 12px;
+  }
+  .title .best {
+    margin-top: 4px;
+  }
 }
 
 /* イベントの画面に共通の見出し（ui.eventHead。T-205）：何年目と日付、画面の名前、予算の残り、ひとことの説明 */

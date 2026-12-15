@@ -2,9 +2,15 @@
 // 続き（保存の run を Dopa.save.resume した state。ui.store.loadRun）があるときだけ、続きの欄（「N年目の4月から」）と
 // 主ボタン「続きから」、その上に「はじめから」（data-confirm の2回押し。押すと続きが消える。D-050 (7)）を出す。
 // 続きがない・読めないときは主ボタン「はじめる」だけ（知らせは出さない。D-050 (8)）。
-// モードの選択は出さない（D-011、docs/api.md 4.1節）。サウンドの試聴（M4）はまだ出さない。
+// モードの選択は出さない（D-011、docs/api.md 4.1節）。
+// T-403：タイトルの中に3つの面（face）を持つ。main＝もとの面、sounds＝サウンドの試聴、howto＝遊び方（D-056 (3)。新しい画面にしない）。
+// main の上に音（data-sound）・振動（data-vibe。振動できる端末だけ）の切りかえ、主ボタンの上に「サウンドの試聴」「遊び方」。
+// どれも主ボタンにせず、2回押しにしない。切りかえは押したときだけ保存する（ui.store.togglePref。キー dopautagassen.v1.prefs）。
+// 面の状態はこのファイルの中の記憶（face）で、ui.titleFace と画面の根の data-face に出す（ui.titleRun の意味は変えない）。
+// 試聴の面は ui.music.play で曲を鳴らし、押している曲のボタンに「再生中」の印。同じボタンで止め、ほかで切りかえ、「もどる」で止める。
 // 見本：（なし）＝最高記録なし、returning＝最高記録あり（決まったシードで ending まで進めた state の Dopa.save.toBest）、
-//       resume＝続きあり（3年目の4月1日）と最高記録あり。見本は本物の保存を読まない。
+//       resume＝続きあり（3年目の4月1日）と最高記録あり、sounds・howto＝returning と同じ作り方で試聴・遊び方の面。
+//       見本は本物の保存を読まない。
 (function () {
   'use strict';
   var Dopa = globalThis.Dopa;
@@ -14,9 +20,25 @@
   var PRESET_TRIES = 200; // 見本 resume で3年目に着くシードを探す数（画面だけの数。ゲームの数ではない）
   var RESUME_YEAR = 3; // 見本 resume の続きの年（docs/backlog.md「T-304 の完了条件」5）
 
+  // 遊び方の文（企画書の言葉から。数値は書かない＝変わるので。docs/backlog.md の M4「PM が決めたこと」）
+  var HOWTO = [
+    ['ゴール', '大晦日の歌番組（架空）のプロデューサーとして、毎年、目標の視聴率に届かせ、他局のいちばん高い番組を上回ることを目指します。長く続けて、最高視聴率を更新しましょう。'],
+    ['1年の流れ', '春から大晦日まで、月日が自動で進み、できごとが履歴に流れます。予算会議・企画会議・育成スピン・スポンサー営業・歌手の打診・演出の発注・出場歌手の発表・曲順の発表の日に止まり、決めるとまた進みます。止める・早送りもできます。'],
+    ['スロット', '予算の額、打診の返事（承諾・保留・お断り）、代わりのスポンサー探し、育成スピン、本番の出来は、スロットで決まります。打診の前には、断られる確率の目安が出ます。'],
+    ['歌手を育てる', '育成スピンは、注目する歌手を選んで回します。当たると勢いや人気が上がり、ランクが上がることもあります。はずれでも下がりません。歌手は年をまたいで育ち、初出場から常連、大御所になります。'],
+    ['打診と出場者', 'ギャラを提示して打診します。勢いのある歌手ほど忙しく、断りやすくなります。安く頼むほど断られやすく、上乗せするほど受けてもらいやすくなります。不仲の相手がいると断られやすく、仲よしがいると受けてもらいやすくなります。'],
+    ['2つの組と接戦', '出場者を朱組と銀組に分け、曲順を決めます。後半ほど見ている人が多く、最後の組がトリと大トリです。プロデューサーはどちらの組の味方でもありません。接戦ほど後半の視聴率が上がり、片方に大物を固めると勝ち負けが早く決まって視聴率が落ちます。届かない世代が多いと全体が下がるので、世代のバランスも大事です。'],
+    ['ケチ進行', '予算の残りがマイナスになると、ケチ進行になります。司会を局アナに替える、歌手を安い人に替える、演出をとりやめるなどで削り、予算を戻すまで先へ進めません。'],
+    ['勝手に起きること', 'スポンサーの好調や不祥事、急な話、歌手のトラブルは、予定なしに起きます。歌手が降板したら、枠を詰めるか代役を立てます。'],
+    ['本番と結果', '大晦日の本番は自動で進み、1組ずつスロットで出来が決まります。分ごとの視聴率を、他局と並べたグラフで見られます。年が明けると、目標に届いたかと、他局との差で評価されます。'],
+    ['終わり方', '目標を続けて下回ると更迭され、ゲームが終わります。長く務めて目標に届いた年は、勇退を選べます。続きは年の始めに残るので、途中で閉じても、その年の始めから遊べます。'],
+    ['ボタン', 'いちばん下の大きなボタンで先へ進みます。リールが回っているあいだは「止める」で止められます。音と振動は、タイトルの上のボタンで切りかえられます。'],
+  ];
+
   // 見本が決めた最高記録と続き（undefined なら本物の保存を読む）
   var shown = { best: undefined, run: undefined };
   var armed = false; // 「はじめから」を1回押した（2回目で新しいゲーム）
+  var face = 'main'; // タイトルの面：main・sounds（試聴）・howto（遊び方）
 
   function render(root) {
     var best = shown.best !== undefined ? shown.best : ui.store.loadBest();
@@ -24,6 +46,9 @@
     if (!run) armed = false;
     ui.titleBest = best; // 自己テストが読む
     ui.titleRun = run || null; // 自己テストが読む（続きの state）
+    ui.titleFace = face; // 自己テストと qa の式が読む（面）
+    if (face === 'sounds') return renderSounds(root);
+    if (face === 'howto') return renderHowto(root);
     var record = best
       ? el('div', { class: 'best-rows' }, [
           el('p', { class: 'best-row' }, [el('span', { class: 'best-label', 'data-nowrap': true, text: '在任年数' }), el('strong', { class: 'best-years', 'data-nowrap': true, text: best.years + '年' })]),
@@ -45,7 +70,8 @@
         ]
       : [el('button', { type: 'button', 'data-primary': true, class: 'primary', text: 'はじめる', onclick: start })];
     root.appendChild(
-      el('div', { class: 'screen title' }, [
+      el('div', { class: 'screen title', 'data-face': 'main' }, [
+        el('div', { class: 'tt-prefs' }, prefButtons()),
         el('div', { class: 'title-head' }, [
           el('h1', { 'data-nowrap': true, text: 'ドパ歌' }),
           el('p', { class: 'sub', 'data-nowrap': true, text: 'ドーパミン歌合戦' }),
@@ -53,7 +79,126 @@
         ]),
         el('section', { class: 'best' }, [el('h2', { 'data-nowrap': true, text: '最高記録' }), record]),
         resume,
+        el('div', { class: 'tt-tools' }, [
+          el('button', { type: 'button', class: 'tt-tool', 'data-face-open': 'sounds', text: '♪ サウンドの試聴', onclick: function () { openFace('sounds'); } }),
+          el('button', { type: 'button', class: 'tt-tool', 'data-face-open': 'howto', text: '遊び方', onclick: function () { openFace('howto'); } }),
+        ]),
         el('div', { class: 'actions' }, buttons),
+      ]),
+    );
+  }
+
+  // ---- 音・振動の切りかえ（data-sound・data-vibe。取り返せる選択なので2回押しにしない。主ボタンにしない） ----
+  function prefLabel(name, on) {
+    return (name === 'sound' ? '音 ' : '振動 ') + (on ? 'オン' : 'オフ');
+  }
+  function prefButton(name) {
+    var on = name === 'sound' ? ui.sound.on() : ui.vibe.on();
+    var attrs = { type: 'button', class: 'tt-pref', 'aria-pressed': on ? 'true' : 'false', text: prefLabel(name, on), onclick: function () { togglePref(name); } };
+    attrs['data-' + name] = on ? 'on' : 'off';
+    return el('button', attrs);
+  }
+  function prefButtons() {
+    var list = [prefButton('sound')];
+    if (ui.vibe.supported()) list.push(prefButton('vibe')); // 振動できない端末（iPhone の Safari など）では出さない
+    return list;
+  }
+  // 押したら切りかえて保存し、その場で文字を直す（描き直さない。試聴の面の箱の送りを戻さないように）
+  function togglePref(name) {
+    var on = ui.store.togglePref(name);
+    var nodes = document.querySelectorAll('[data-' + name + ']');
+    for (var i = 0; i < nodes.length; i++) {
+      nodes[i].setAttribute('data-' + name, on ? 'on' : 'off');
+      nodes[i].setAttribute('aria-pressed', on ? 'true' : 'false');
+      nodes[i].textContent = prefLabel(name, on);
+    }
+    if (name === 'sound') {
+      markPlaying();
+      var off = document.querySelector('.tt-off');
+      if (off) off.hidden = on;
+    }
+  }
+
+  // ---- 面の切りかえ ----
+  function openFace(next) {
+    armed = false;
+    ui.music.stop();
+    face = next;
+    ui.show('title');
+  }
+
+  function faceHead(title, desc, extra) {
+    return el('div', { class: 'tt-face-head' }, [
+      el('div', { class: 'tt-face-top' }, [el('h2', { 'data-nowrap': true, text: title })].concat(extra || [])),
+      el('p', { class: 'tt-face-desc', text: desc }),
+    ]);
+  }
+  function backRow() {
+    return el('div', { class: 'actions' }, [el('button', { type: 'button', class: 'primary', 'data-primary': true, 'data-back': '1', text: 'もどる', onclick: function () { openFace('main'); } })]);
+  }
+
+  // 試聴の面：ジャンル（config.genres の順と名前）× 曲（config.sound.tunes）のボタン
+  function renderSounds(root) {
+    var rows = Dopa.config.genres.map(function (g) {
+      var tunes = [];
+      for (var t = 1; t <= Dopa.config.sound.tunes; t++) tunes.push(tuneButton(g.key, t));
+      var type = ui.music.genres[g.key];
+      return el('div', { class: 'tt-genre', 'data-genre': g.key }, [
+        el('p', { class: 'tt-genre-name' }, [el('strong', { class: 'tt-genre-label', 'data-nowrap': true, text: g.label }), el('span', { class: 'tt-genre-sub', text: type ? type.sub : '' })]),
+        el('div', { class: 'tt-tunes' }, tunes),
+      ]);
+    });
+    var off = el('p', { class: 'tt-off', text: '音がオフです。右上のボタンで切りかえます' });
+    off.hidden = ui.sound.on();
+    root.appendChild(
+      el('div', { class: 'screen title fit tt-face', 'data-face': 'sounds' }, [
+        faceHead('サウンドの試聴', '歌手のジャンルごとに、その場で作るメロディ（実在の曲ではありません）', [prefButton('sound')]),
+        off,
+        el('div', { class: 'scroll tt-songs' }, rows),
+        backRow(),
+      ]),
+    );
+    markPlaying();
+  }
+  function tuneButton(genre, tune) {
+    return el('button', {
+      type: 'button',
+      class: 'tt-tune',
+      'data-genre': genre,
+      'data-tune': String(tune),
+      'aria-pressed': 'false',
+      'aria-label': '曲' + tune,
+      onclick: function () { toggleTune(genre, tune); },
+    }, [el('span', { class: 'tt-tune-no', text: '曲' + tune }), el('span', { class: 'tt-tune-on', text: '再生中' })]);
+  }
+  // 同じボタンで止める、ほかのボタンで切りかえる
+  function toggleTune(genre, tune) {
+    var p = ui.music.playing();
+    if (p && p.genre === genre && p.tune === tune) ui.music.stop();
+    else ui.music.play(genre, tune, { onEnd: markPlaying });
+    markPlaying();
+  }
+  // 「再生中」の印を ui.music.playing() に合わせる（その場で直す）
+  function markPlaying() {
+    var p = ui.music.playing();
+    var nodes = document.querySelectorAll('.tt-tune');
+    for (var i = 0; i < nodes.length; i++) {
+      var on = !!p && nodes[i].getAttribute('data-genre') === p.genre && nodes[i].getAttribute('data-tune') === String(p.tune);
+      nodes[i].classList.toggle('on', on);
+      nodes[i].setAttribute('aria-pressed', on ? 'true' : 'false');
+    }
+  }
+
+  // 遊び方の面
+  function renderHowto(root) {
+    var parts = HOWTO.map(function (h) {
+      return el('section', { class: 'tt-howto-part' }, [el('h3', { text: h[0] }), el('p', { text: h[1] })]);
+    });
+    root.appendChild(
+      el('div', { class: 'screen title fit tt-face', 'data-face': 'howto' }, [
+        faceHead('遊び方', 'プロデューサーとして、大晦日の歌番組を毎年作ります'),
+        el('div', { class: 'scroll tt-howto' }, parts),
+        backRow(),
       ]),
     );
   }
@@ -71,6 +216,7 @@
     shown.best = undefined;
     shown.run = undefined;
     armed = false;
+    face = 'main';
     ui.startGame(ui.startSeed); // ?seed= があればそのシード、なければ毎回ちがうシード。続きを書く（ui.store.saveRun）
     ui.yearRun.reset(false); // 遊ぶときは自動で進める
     ui.route();
@@ -91,6 +237,7 @@
     shown.best = undefined;
     shown.run = undefined;
     armed = false;
+    face = 'main';
     try {
       ui.resumeGame(run);
       ui.yearRun.reset(false);
@@ -106,21 +253,22 @@
       shown.best = undefined;
       shown.run = undefined;
       armed = false;
+      face = 'main';
+    },
+    // 画面を離れるとき（面の切りかえで描き直すときも呼ばれる）：試聴の曲を止める
+    leave: function () {
+      ui.music.stop();
     },
     presets: {
       returning: function (seed) {
-        shown.run = null;
-        armed = false;
-        ui.newGame(seed);
-        if (!ui.drive(function (v, s) { return s.phase === 'ending'; })) return false;
-        shown.best = Dopa.save.toBest(ui.app.state);
-        ui.app.state = null;
-        return !!shown.best;
+        face = 'main';
+        return withBest(seed);
       },
       // 続きあり（3年目の4月1日）と最高記録あり：決まったシードで3年目の年の始めに着いた state を toRun → resume した続きと、
       // そのまま ending まで進めた state の toBest（最高記録の欄も出る＝いちばん文字が多い）
       resume: function (seed) {
         armed = false;
+        face = 'main';
         var atStart = function (v, s) { return v.year === RESUME_YEAR && Dopa.save.toRun(s) !== null; };
         for (var s = seed; s < seed + PRESET_TRIES; s++) {
           ui.newGame(s);
@@ -136,6 +284,26 @@
         }
         return false;
       },
+      // 試聴の面（何も鳴っていない）と遊び方の面（いちばん上）。最高記録あり・続きなし（returning と同じ作り方）
+      sounds: function (seed) {
+        face = 'sounds';
+        return withBest(seed);
+      },
+      howto: function (seed) {
+        face = 'howto';
+        return withBest(seed);
+      },
     },
   });
+
+  // 見本：決まったシードで ending まで進めた state の最高記録を出し、続きはなし
+  function withBest(seed) {
+    shown.run = null;
+    armed = false;
+    ui.newGame(seed);
+    if (!ui.drive(function (v, s) { return s.phase === 'ending'; })) return false;
+    shown.best = Dopa.save.toBest(ui.app.state);
+    ui.app.state = null;
+    return !!shown.best;
+  }
 })();
