@@ -85,4 +85,87 @@
     var s = ui.yearRun.state();
     return (s.paused && !s.ticking) || 'タイマーが動いている';
   }, { screen: 'year' });
+
+  // ---- T-406：イベントの知らせ・音の切りかえ（docs/backlog.md「T-406 の完了条件」6） ----
+
+  // 知らせが出ているのは、年の進行の advance でイベントが開いたあと（phase が year でない）だけ。
+  // 予定のイベントの知らせ（flash:event）の名前は、その phase の画面の名前と同じ（config.events のラベル。育成スピンは view.train.label）。
+  // 勝手に起きたものは view から（降板・不祥事は赤い知らせ）。見本 flash は予算会議、見本 alarm はその日に勝手に起きた降板
+  ui.registerSelfTest('年の進行：イベントの知らせの名前と色が、開いたイベントの view と合う', function (ctx) {
+    var st = ui.app.state;
+    var boxes = ctx.root.querySelectorAll('.y-flash');
+    var preset = ctx.params && ctx.params.preset;
+    if (st.phase === 'year') return (boxes.length === 0 && (preset !== 'flash' && preset !== 'alarm')) || 'phase year なのに知らせが出ている（' + boxes.length + '個）';
+    if (boxes.length !== 1) return 'phase ' + st.phase + ' なのに知らせが ' + boxes.length + '個';
+    var box = boxes[0];
+    var v = view();
+    var kind = box.getAttribute('data-flash');
+    var name = (box.querySelector('.y-flash-name') || {}).textContent;
+    var sub = (box.querySelector('.y-flash-sub') || {}).textContent || '';
+    if (box.getAttribute('data-flash-key') !== st.phase) return '知らせのキー ' + box.getAttribute('data-flash-key') + '（phase ' + st.phase + '）';
+    var opened = null;
+    (ui.app.events || []).forEach(function (e) { if (e.type === 'eventOpened') opened = e; });
+    var want;
+    var wantKind = 'event';
+    if (opened && opened.random) {
+      if (st.phase === 'trouble') {
+        wantKind = 'alarm';
+        want = v.trouble.kindLabel;
+        var who = v.singers.filter(function (x) { return x.id === v.trouble.singerId; })[0];
+        if (!who || sub.indexOf(who.name) < 0) return '降板の知らせに歌手の名前がない（' + sub + '）';
+        if (opened.detail.singerId !== v.trouble.singerId) return 'eventOpened の歌手と view.trouble の歌手が違う';
+      } else if (st.phase === 'news') {
+        wantKind = v.news.kind === 'scandal' ? 'alarm' : 'event';
+        want = v.news.kindLabel;
+        if (sub !== v.news.headline) return 'ニュースの知らせの文が view.news.headline と違う';
+      } else if (st.phase === 'guest') {
+        want = v.guest.name;
+      } else return '知らせの出ない勝手なイベント ' + st.phase;
+      if (opened.key !== st.phase || opened.day !== st.day) return 'その日に開いた eventOpened でない（' + opened.key + '・' + opened.day + '日）';
+    } else {
+      if (opened && (opened.key !== st.phase || opened.random)) return 'eventOpened が予定のイベントでない';
+      var ev = Dopa.config.events.filter(function (e) { return e.key === st.phase; })[0];
+      want = st.phase === 'train' ? v.train.label : ev && ev.label;
+    }
+    if (kind !== wantKind) return '知らせの色 ' + kind + '（期待 ' + wantKind + '）';
+    if (name !== want) return '知らせの名前「' + name + '」（期待「' + want + '」）';
+    if (preset === 'flash' && (st.phase !== 'budget' || kind !== 'event')) return '見本 flash が予算会議の知らせでない';
+    if (preset === 'alarm' && (st.phase !== 'trouble' || kind !== 'alarm' || !opened || !opened.random)) return '見本 alarm が勝手に起きた降板の赤い知らせでない';
+    if (box.hasAttribute('data-primary') || box.hasAttribute('data-confirm')) return '知らせが主ボタンか2回押し';
+    return { ok: true, detail: kind + '「' + name + '」' };
+  }, { screen: 'year' });
+
+  ui.registerSelfTest('年の進行：音の切りかえ（data-sound）が ui.sound.on() と合い、主ボタンでも2回押しでもない', function (ctx) {
+    var list = ctx.root.querySelectorAll('[data-sound]');
+    if (list.length !== 1) return '音の切りかえが ' + list.length + '個';
+    var b = list[0];
+    var want = ui.sound.on() ? 'on' : 'off';
+    if (b.getAttribute('data-sound') !== want) return 'data-sound=' + b.getAttribute('data-sound') + '（ui.sound.on() は ' + want + '）';
+    if (b.hasAttribute('data-primary') || b.hasAttribute('data-confirm')) return '音の切りかえが主ボタンか2回押し';
+    if (b.closest('.actions')) return '音の切りかえが主ボタンの行にある';
+    return { ok: true, detail: b.textContent };
+  }, { screen: 'year' });
+
+  ui.registerSelfTest('年の進行：ui.motion.ms(eventFlash) が config.timing.eventFlash × いまの倍率', function () {
+    var t = Dopa.config.timing;
+    var want = t.eventFlash * 1000 * (ui.motion.reduced() ? t.reducedMotion : 1) / (ui.pace.fast() ? t.fastForward : 1);
+    var got = ui.motion.ms('eventFlash');
+    return Math.abs(got - want) < 1e-9 ? { ok: true, detail: got + 'ms' } : got + 'ms（期待 ' + want + 'ms）';
+  }, { screen: 'year' });
+
+  // FX7：見本・自己テストでは音も振動も求めず、AudioContext を作らない。知らせの見本は止めた静止画（タイマー・data-fx なし）
+  ui.registerSelfTest('年の進行：見本と自己テストでは音も振動も求めず、知らせは止めた静止画', function (ctx) {
+    var bad = [];
+    if (ui.sound.log.length) bad.push('音の記録 ' + ui.sound.log.map(function (e) { return e.name + (e.played ? '（鳴らした）' : ''); }).join('・'));
+    if (ui.vibe.log.length) bad.push('振動の記録 ' + ui.vibe.log.map(function (e) { return e.name + (e.done ? '（振動した）' : ''); }).join('・'));
+    if (ui.sound.created()) bad.push('AudioContext を作った');
+    if (!ui.still) return bad.length ? bad.join('、') : { ok: true, detail: '遊んでいるとき（静止画は見ない）' };
+    if (ctx.root.querySelector('[data-fx]')) bad.push('見本なのに data-fx が付いている');
+    var box = ctx.root.querySelector('.y-flash');
+    if (box && box.getAttribute('data-mode') !== 'frozen') bad.push('見本の知らせが止めた静止画でない');
+    if (box && box.classList.contains('enter')) bad.push('見本の知らせに動きが付いている');
+    if (ctx.root.querySelector('.fresh')) bad.push('見本に履歴の流れ方の飾りが付いている');
+    if (ui.yearRun.state().ticking) bad.push('タイマーが動いている');
+    return bad.length ? bad.join('、') : { ok: true, detail: box ? '知らせ ' + box.getAttribute('data-flash') + '（静止画）' : '知らせなし' };
+  }, { screen: 'year' });
 })();
