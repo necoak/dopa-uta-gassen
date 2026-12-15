@@ -500,7 +500,7 @@
           stat('初出場', an.rookieCount + '組', 'an-rookie'),
           stat('見込み', an.outlook.label, 'an-outlook outlook-' + an.outlook.key),
         ]),
-        el('p', { class: 'an-rival' }, [el('span', { class: 'an-rival-label', text: '他局の反応' }), el('span', { class: 'an-rival-text', text: an.rivalReaction })]),
+        el('p', { class: 'an-rival' }, [el('span', { class: 'an-rival-label', text: '他局の反応' }), el('span', { class: 'an-rival-text' }, ui.phrases(an.rivalReaction))]),
       ]),
       teams,
       el('p', { class: 'an-hint' }, [more].concat(hint)),

@@ -53,10 +53,29 @@
   });
 
   // ---- news ----
+  // 代わりのスポンサー探しのリールが回っている途中（T-405。見本 news:searching）か
+  function searching(ctx) {
+    return !!ctx.root.querySelector('.nw-spin');
+  }
+  function searchingPreset(ctx) {
+    return !!(ctx.params && ctx.params.screen === 'news' && ctx.params.preset === 'searching');
+  }
+  function lastSearched() {
+    return (ui.app.events || []).filter(function (e) { return e.type === 'sponsorSearched'; }).pop() || null;
+  }
+  var SEARCH_WORDS = { found: '見つかった', none: '見つからない' }; // 止まったリールの字（screen-incident.js の SEARCH_LABEL と同じ）
+
   ui.registerSelfTest('news：残りの文字が view.news.leftAfter を含み、toCut のときだけ注意が出る', function (ctx) {
     var n = view().news;
     var t = text(ctx.root, '.nw-left .ic-row-num');
     if (t === null) return '先へ進んだあとの残りが出ていない';
+    if (searching(ctx)) {
+      // 回っている途中は押す前の残り（見つかった代わりの協賛を先に見せない）
+      var add = n.found && n.replacement ? n.replacement.add : 0;
+      if (add && t === ui.fmt.money(n.leftAfter)) return '回っている途中に、代わりの協賛が入った残り「' + t + '」が出ている';
+      if (!add && t !== ui.fmt.money(n.leftAfter)) return '「' + t + '」（leftAfter ' + n.leftAfter + '）';
+      return { ok: true, detail: '回っている途中、押す前の残り ' + t };
+    }
     if (t.indexOf(ui.fmt.money(n.leftAfter)) < 0) return '「' + t + '」（leftAfter ' + n.leftAfter + '）';
     var warn = !!ctx.root.querySelector('[data-tocut]');
     if (warn !== n.toCut) return 'ケチ進行の注意が toCut（' + n.toCut + '）と合わない';
@@ -72,15 +91,67 @@
     var can = !!ui.findAction('searchSponsor');
     if (!!btn !== can) return '代わり探しのボタン（' + !!btn + '）が actions() の searchSponsor（' + can + '）と違う';
     var res = ctx.root.querySelector('.nw-result');
+    var p = ctx.root.querySelector('[data-primary]');
+    if (searching(ctx)) {
+      if (!n.searched) return '探す前なのにリールが回っている';
+      if (res) return '回っている途中に結果が出ている';
+      if (!p || p.disabled || p.textContent !== '止める') return '回っている途中の主ボタンが押せる「止める」でない';
+      return { ok: true, detail: n.kindLabel + '、探している途中' };
+    }
     if (!!res !== !!n.searched) return '探した結果の有無が searched と違う';
     if (res) {
       if ((res.getAttribute('data-found') === '1') !== !!n.found) return '結果が found と違う';
       if (n.found && text(ctx.root, '.nw-rep-name') !== n.replacement.name) return '代わりの名前が replacement.name と違う';
     }
-    var p = ctx.root.querySelector('[data-primary]');
     if (!p || p.disabled || p.textContent !== '決めて先へ') return '主ボタン「決めて先へ」が押せない';
     return { ok: true, detail: n.kindLabel + (btn ? '、探せる' : '') + (res ? '、' + (n.found ? '見つかった' : '見つからない') : '') };
   }, { screen: 'news' });
+
+  // T-405 の完了条件6：代わり探しのリールの data-reel が見本と view に合う。探す前はリールがない、見本 searching は spinning で
+  // 主ボタン「止める」、探したあとは stopped で字が sponsorSearched.found（と view.news.found）の字。見本に data-fx がない
+  ui.registerSelfTest('news：代わり探しのリールの data-reel が見本と view・sponsorSearched に合う', function (ctx) {
+    var n = view().news;
+    var boxes = ctx.root.querySelectorAll('[data-reel]');
+    if (ctx.root.querySelector('[data-fx]')) return '見本なのに data-fx が付いている';
+    if (searchingPreset(ctx) !== searching(ctx)) return '見本 searching とリールの途中の画面が合わない';
+    if (!n.searched) return boxes.length === 0 || '探す前なのにリールがある';
+    if (boxes.length !== 1) return 'リールが ' + boxes.length + '本';
+    var box = boxes[0];
+    var state = box.getAttribute('data-reel');
+    var e = lastSearched();
+    if (e && !!e.found !== !!n.found) return 'sponsorSearched.found（' + e.found + '）と view.news.found（' + n.found + '）が違う';
+    if (searching(ctx)) {
+      if (state !== 'spinning') return '回っている途中の data-reel が ' + state;
+      if (!box.closest('.nw-spin')) return 'リールが探している箱の中にない';
+      if (!box.textContent) return '回っている途中の字がない';
+      return { ok: true, detail: 'spinning「' + box.textContent + '」' };
+    }
+    if (state !== 'stopped') return '探したあとの data-reel が ' + state;
+    var want = n.found ? SEARCH_WORDS.found : SEARCH_WORDS.none;
+    if (box.textContent !== want) return '止まった字「' + box.textContent + '」（found ' + n.found + ' なら「' + want + '」）';
+    return { ok: true, detail: 'stopped「' + box.textContent + '」' + (e ? '（sponsorSearched と同じ）' : '') };
+  }, { screen: 'news' });
+
+  ui.registerSelfTest('news：ui.motion.ms(searchSpin) が config.timing.searchSpin × いまの倍率', function () {
+    var t = Dopa.config.timing;
+    var want = t.searchSpin * 1000 * (ui.motion.reduced() ? t.reducedMotion : 1) / (ui.pace.fast() ? t.fastForward : 1);
+    var got = ui.motion.ms('searchSpin');
+    return Math.abs(got - want) < 1e-9 ? { ok: true, detail: got + 'ms' } : got + 'ms（期待 ' + want + 'ms）';
+  }, { screen: 'news' });
+
+  // FX7 と T-405 の完了条件2・3：見本・自己テストでは音も振動もなく、AudioContext を作らない。news・trouble は開いても
+  // 音と振動を求めない（知らせの音は年の進行の知らせ＝T-406。代わり探しのリールだけが win・miss を求める）ので、記録は0件
+  ['news', 'trouble'].forEach(function (name) {
+    ui.registerSelfTest(name + '：見本と自己テストでは音も振動も求めず、AudioContext を作っていない', function () {
+      var bad = [];
+      if (ui.sound.log.length) bad.push('音の記録 ' + ui.sound.log.map(function (e) { return e.name + (e.played ? '（鳴らした）' : ''); }).join('・'));
+      if (ui.vibe.log.length) bad.push('振動の記録 ' + ui.vibe.log.map(function (e) { return e.name + (e.done ? '（振動した）' : ''); }).join('・'));
+      if (ui.sound.created()) bad.push('AudioContext を作った');
+      if (ui.reel.spinning()) bad.push('リールが回っている（タイマーがある）');
+      if (ui.music.playing()) bad.push('曲が鳴っている');
+      return bad.length ? bad.join('、') : { ok: true, detail: '音・振動の記録 0件' };
+    }, { screen: name });
+  });
 
   // ---- cut ----
   ui.registerSelfTest('cut：削り方の行の数・並びが view.cut.options と同じで、押せる行が actions() と合う', function (ctx) {
@@ -126,6 +197,21 @@
     var nosub = !!ctx.root.querySelector('[data-nosub]');
     if (nosub !== (t.candidates.length === 0)) return '候補がいない知らせが候補の数と合わない';
     return { ok: true, detail: rows.length + '人' + (nosub ? '（候補なし）' : '') };
+  }, { screen: 'trouble' });
+
+  // 宿題 H-044 の (1) の trouble の分：?name=long でも幅320でも、代役の候補と降板した歌手の名前が「…」で切れていない
+  // （候補の名前は data-name="clip" で、切れるときだけ「…」になる。いまの長さなら切れないことを見張る。いつも走る）
+  ui.registerSelfTest('trouble：長い名前（?name=long）でも代役の候補と降板した歌手の名前が切れていない', function (ctx) {
+    var names = ctx.root.querySelectorAll('.tb-cand-name, .tb-name');
+    if (!names.length) return '名前がない';
+    var long = !!(ui.params && ui.params.name === 'long');
+    var bad = [];
+    for (var i = 0; i < names.length; i++) {
+      if (names[i].scrollWidth > names[i].clientWidth + 1) bad.push('「' + names[i].textContent + '」（' + names[i].scrollWidth + 'px／' + names[i].clientWidth + 'px）');
+    }
+    var longest = '';
+    for (var k = 0; k < names.length; k++) if (names[k].textContent.length > longest.length) longest = names[k].textContent;
+    return bad.length ? '名前が切れている: ' + bad.join('、') : { ok: true, detail: (long ? '長い名前 ' : '') + names.length + '個、いちばん長い「' + longest + '」' };
   }, { screen: 'trouble' });
 
   ui.registerSelfTest('trouble：降板した歌手・中身・組と、詰めたあとの数が view と同じ', function (ctx) {

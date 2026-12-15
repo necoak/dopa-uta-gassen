@@ -41,53 +41,149 @@
   }
 
   // ---- news（スポンサーのニュース：好調なら決めて先への1タップ。不祥事なら代わり探しを1回まで → 決めて先へ） ----
-  function searchPart(n, justSearched) {
+  // T-405：代わり探しをリールで見せる（docs/api.md 9節「演出・音・振動」）。「代わりのスポンサーを探す」で searchSponsor を1回だけ出し
+  // （見つかるかはそこで決まる）、リールは sponsorSearched.found の字で止まるのを見せるだけ（乱数を引かない。FX1）。
+  // 回っているあいだは押す前の view で「先へ進んだあとの残り」を描き（結果を先に見せない）、主ボタンは「止める」（エンジンに何も出さない。FX3）。
+  // 止まったら描き直して結果を出し、見つかった win・見つからない miss を求める。知らせそのもの（好調・不祥事）の音と振動は、
+  // この画面では鳴らさない（年の進行の知らせ T-406 で鳴らす。PM が決めたこと）
+  var SEARCH_FX = 'reel:search'; // 演出の名前（ui.motion.log の name・画面の根の data-fx）
+  var SEARCH_LABEL = { found: '見つかった', none: '見つからない' }; // リールの止まる字（画面の言葉）
+  var SEARCH_GLYPHS = [SEARCH_LABEL.found, '？', SEARCH_LABEL.none, '？']; // 回っている途中に決まった順で出す字
+  var SEARCH_FREEZE = '？'; // 見本 news:searching の、回っている途中で止めた字（決まった字）
+  var SEARCH_CUE = { found: 'win', none: 'miss' }; // 止まったときに求める音
+  // 画面の中だけの演出の状態。mode：null／'spinning'（回っている）／'frozen'（見本 searching の静止画）。
+  // before：searchSponsor を出す前の view、found：sponsorSearched.found、reveal：止まった直後の描き直し、keep：描き直しで音を止めない印
+  var newsFx = { mode: null, before: null, found: null, reveal: false, keep: false };
+  function resetNewsFx() {
+    newsFx.mode = null;
+    newsFx.before = null;
+    newsFx.found = null;
+    newsFx.reveal = false;
+  }
+  ui.onNewGame(resetNewsFx);
+
+  function searchLabel(found) {
+    return found ? SEARCH_LABEL.found : SEARCH_LABEL.none;
+  }
+
+  // 「代わりのスポンサーを探す」：searchSponsor を1回だけ出し、演出を動かすとき（遊んでいる・live）はリールを回して描く
+  function searchSponsor() {
+    var a = ui.findAction('searchSponsor');
+    if (!a) return;
+    var before = view();
+    var r = ui.act(a);
+    var ev = r ? r.events.filter(function (e) { return e.type === 'sponsorSearched'; })[0] : null;
+    resetNewsFx();
+    if (ev && ui.motion.active() && r.state.phase === 'news') {
+      newsFx.mode = 'spinning';
+      newsFx.before = before;
+      newsFx.found = !!ev.found;
+    }
+    ui.route();
+  }
+  // 「止める」：エンジンに何も出さない。回っていればその場で止め（止まった処理は searchStopped）、見本の静止画なら結果に描き直す
+  function stopSearch() {
+    if (ui.reel.stop()) return;
+    resetNewsFx();
+    ui.show('news');
+  }
+  // リールが止まった：結果を描き直し（小さな動き）、見つかった win・見つからない miss を求める。
+  // 描き直しの leave() で、止まった音（stop）を切らないように keep を立てる
+  function searchStopped() {
+    var found = newsFx.found;
+    resetNewsFx();
+    newsFx.reveal = true;
+    newsFx.keep = true;
+    ui.show('news');
+    newsFx.keep = false;
+    newsFx.reveal = false;
+    ui.sound.cue(found ? SEARCH_CUE.found : SEARCH_CUE.none);
+  }
+
+  function searchPart(n, mode, reel) {
     if (n.kind === 'boom') return null;
+    if (mode) {
+      return el('section', { class: 'nw-search nw-spin' }, [
+        el('p', { class: 'nw-spin-label', 'data-nowrap': true, text: '代わりのスポンサーを探している…' }),
+        el('p', { class: 'nw-spin-reel' }, [reel]),
+      ]);
+    }
     if (n.searched) {
-      var cls = 'nw-search nw-result ' + (n.found ? 'found' : 'none') + (justSearched ? ' reveal' : '');
-      return el('section', { class: cls, 'data-found': n.found ? '1' : '0' }, n.found && n.replacement
-        ? [
-          el('p', { class: 'nw-result-head', 'data-nowrap': true, text: '代わりのスポンサーが見つかった' }),
-          el('p', { class: 'nw-rep' }, [
+      var box = ui.reel.create({ class: 'nw-reel small' });
+      box.textContent = searchLabel(n.found);
+      box.setAttribute('data-reel', 'stopped');
+      var cls = 'nw-search nw-result ' + (n.found ? 'found' : 'none') + (newsFx.reveal ? ' reveal' : '');
+      return el('section', { class: cls, 'data-found': n.found ? '1' : '0' }, [
+        el('p', { class: 'nw-result-head' }, [
+          el('span', { class: 'nw-result-label', 'data-nowrap': true, text: '代わり探し' }),
+          box,
+        ]),
+        n.found && n.replacement
+          ? el('p', { class: 'nw-rep' }, [
             el('strong', { class: 'nw-rep-name', text: n.replacement.name }),
             el('span', { class: 'delta up nw-rep-add', 'data-nowrap': true, text: '協賛 ' + ui.fmt.delta(n.replacement.add) }),
-          ]),
-        ]
-        : [el('p', { class: 'nw-result-head', 'data-nowrap': true, text: '代わりは見つからなかった' })]);
+          ])
+          : el('p', { class: 'nw-rep none', text: '撤退の穴は埋まらなかった' }),
+      ]);
     }
     var search = n.canSearch ? ui.findAction('searchSponsor') : null;
     if (!search) return el('p', { class: 'note nw-nosearch', text: '代わりのスポンサーを探す当てがない' });
     return el('section', { class: 'nw-search' }, [
-      el('button', { type: 'button', class: 'nw-search-btn', 'data-search': '1', text: '代わりのスポンサーを探す（1回だけ）', onclick: function () { ui.run(search); } }),
+      el('button', { type: 'button', class: 'nw-search-btn', 'data-search': '1', text: '代わりのスポンサーを探す（1回だけ）', onclick: searchSponsor }),
     ]);
   }
 
-  function renderNews(root, ctx) {
+  // 知らせの帯（飾り）：好調は明るい帯、不祥事は赤い帯。音と振動はこの画面では出さない（T-406 の年の進行の知らせで出す）
+  function newsBand(kind) {
+    return el('p', { class: 'nw-band kind-' + kind, 'aria-hidden': 'true' }, [
+      el('span', { class: 'nw-band-mark', text: kind === 'boom' ? '▲' : '！' }),
+      el('span', { class: 'nw-band-text', 'data-nowrap': true, text: 'ニュース速報' }),
+    ]);
+  }
+
+  function renderNews(root) {
     var v = view();
     var n = v.news;
-    var justSearched = !ui.still && (ctx.events || []).some(function (e) { return e.type === 'sponsorSearched'; });
-    root.appendChild(
-      el('div', { class: 'screen incident news fit', 'data-kind': n.kind }, [
-        ui.eventHead(v, 'ニュース', 'スポンサーの知らせ。予算が動く。'),
-        el('section', { class: 'nw-card kind-' + n.kind }, [
-          el('p', { class: 'nw-top' }, [
-            el('span', { class: 'chip nw-kind kind-' + n.kind, 'data-nowrap': true, text: n.kindLabel }),
-            el('span', { class: 'nw-sponsor', text: n.sponsorName }),
-          ]),
-          el('h3', { class: 'nw-headline' }, ui.phrases(n.headline)),
-          el('p', { class: 'ic-row nw-delta' }, [
-            el('span', { class: 'ic-row-label', 'data-nowrap': true, text: n.kind === 'boom' ? '追加の協賛' : '撤退で減る予算' }),
-            el('strong', { class: 'delta ' + (n.delta >= 0 ? 'up' : 'down'), 'data-nowrap': true, text: ui.fmt.delta(n.delta) }),
-          ]),
+    var mode = n.searched && newsFx.before && (newsFx.mode === 'spinning' || newsFx.mode === 'frozen') ? newsFx.mode : null;
+    if (!mode) newsFx.mode = null;
+    // 回っているあいだは、押す前の view の残りと注意を出す（結果を先に見せない）
+    var shown = mode ? newsFx.before.news : n;
+    var reel = null;
+    if (mode) {
+      reel = ui.reel.create({ class: 'nw-reel' });
+      if (mode === 'frozen') ui.reel.freeze([reel], [SEARCH_FREEZE]);
+    }
+    // 知らせが出たときの動き（飾り。見本と描き直しでは付けない＝開いた最初の描き方だけ。動きを減らす設定では CSS が止める）
+    var enter = !ui.still && !n.searched;
+    var foot = mode
+      ? el('div', { class: 'actions' }, [
+        el('button', { type: 'button', class: 'primary stop', 'data-primary': true, text: '止める', onclick: stopSearch }),
+      ])
+      : ui.primaryRow('決めて先へ', ui.findAction('proceed'));
+    var screen = el('div', { class: 'screen incident news fit', 'data-kind': n.kind }, [
+      ui.eventHead(v, 'ニュース', 'スポンサーの知らせ。予算が動く。'),
+      el('section', { class: 'nw-card kind-' + n.kind + (enter ? ' enter' : '') }, [
+        newsBand(n.kind),
+        el('p', { class: 'nw-top' }, [
+          el('span', { class: 'chip nw-kind kind-' + n.kind, 'data-nowrap': true, text: n.kindLabel }),
+          el('span', { class: 'nw-sponsor', text: n.sponsorName }),
         ]),
-        searchPart(n, justSearched),
-        el('section', { class: 'nw-after' }, [
-          moneyRow('nw-left', '先へ進んだあとの残り', ui.fmt.money(n.leftAfter), n.leftAfter < 0),
-          n.toCut ? el('p', { class: 'ic-warn nw-tocut', 'data-tocut': '1', text: '残りが0を割る。先へ進むとケチ進行に入る' }) : null,
+        el('h3', { class: 'nw-headline' }, ui.phrases(n.headline)),
+        el('p', { class: 'ic-row nw-delta' }, [
+          el('span', { class: 'ic-row-label', 'data-nowrap': true, text: n.kind === 'boom' ? '追加の協賛' : '撤退で減る予算' }),
+          el('strong', { class: 'delta ' + (n.delta >= 0 ? 'up' : 'down'), 'data-nowrap': true, text: ui.fmt.delta(n.delta) }),
         ]),
-        ui.primaryRow('決めて先へ', ui.findAction('proceed')),
       ]),
-    );
+      searchPart(n, mode, reel),
+      el('section', { class: 'nw-after' }, [
+        moneyRow('nw-left', '先へ進んだあとの残り', ui.fmt.money(shown.leftAfter), shown.leftAfter < 0),
+        shown.toCut ? el('p', { class: 'ic-warn nw-tocut', 'data-tocut': '1', text: '残りが0を割る。先へ進むとケチ進行に入る' }) : null,
+      ]),
+      foot,
+    ]);
+    root.appendChild(screen);
+    if (mode !== 'spinning') return;
+    ui.reel.spin([reel], [searchLabel(newsFx.found)], 'searchSpin', searchStopped, { fx: SEARCH_FX, root: screen, glyphs: SEARCH_GLYPHS });
   }
 
   // ---- cut（ケチ進行：削り方を選ぶ（1つずつ）→ 0以上に戻ったら決めて先へ） ----
@@ -163,6 +259,18 @@
     ]);
   }
 
+  // 降板した歌手の印（飾り）：線で消したマイク（SVG。外部の資源を使わない）
+  var MIC_OFF_SVG = '<svg viewBox="0 0 24 24" width="22" height="22" focusable="false">' +
+    '<rect x="9" y="3" width="6" height="11" rx="3" fill="currentColor" opacity="0.35"/>' +
+    '<path d="M6 11a6 6 0 0 0 12 0M12 17v4M9 21h6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>' +
+    '<path d="M4 4l16 16" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>';
+  function micOff() {
+    var span = el('span', { class: 'tb-mic', 'aria-hidden': 'true' });
+    span.innerHTML = MIC_OFF_SVG;
+    return span;
+  }
+
+  // 降板の知らせ（T-405）：赤い帯と降板した歌手の印は飾り。音と振動はこの画面では出さない（年の進行の知らせ T-406 で出す）
   function renderTrouble(root) {
     var v = view();
     var t = v.trouble;
@@ -177,8 +285,13 @@
     root.appendChild(
       el('div', { class: 'screen incident trouble fit' }, [
         ui.eventHead(v, '降板の知らせ'),
-        el('section', { class: 'tb-card', 'data-singer': t.singerId }, [
+        el('section', { class: 'tb-card' + (ui.still ? '' : ' enter'), 'data-singer': t.singerId }, [
+          el('p', { class: 'tb-band', 'aria-hidden': 'true' }, [
+            el('span', { class: 'tb-band-mark', text: '！' }),
+            el('span', { class: 'tb-band-text', 'data-nowrap': true, text: '急な知らせ' }),
+          ]),
           el('p', { class: 'tb-top' }, [
+            micOff(), // 名前の行に置くと長い名前が2行に折れる（幅320・?name=long）ので、札の行に置く
             el('span', { class: 'chip tb-kind', 'data-nowrap': true, text: t.kindLabel }),
             team
               ? el('span', { class: 'chip tb-team team-' + team.key, 'data-team': team.key, 'data-nowrap': true, text: team.label })
@@ -186,7 +299,8 @@
           ]),
           el('p', { class: 'tb-who' }, [
             el('strong', { class: 'tb-name', 'data-name': true, text: s ? s.name : t.singerId }),
-            el('span', { class: 'tb-what', text: 'が' + t.kindLabel + 'で降板' }),
+            // 語の途中で折れないように区切りの箱にする（マイクの印のぶん幅が減り、幅360で「降／板」と折れたため。ui.phrases）
+            el('span', { class: 'tb-what' }, ui.phrases('が' + t.kindLabel + 'で降板')),
           ]),
         ]),
         el('h3', { class: 'tb-sub', 'data-nowrap': true, text: labelOf(remedies, 'substitute') + '（候補 ' + t.candidates.length + '人）' }),
@@ -242,7 +356,8 @@
       var base = ui.app.state;
       ui.act(a);
       if (view().news.found) {
-        ui.app.events = [];
+        // sponsorSearched のイベントは残す（自己テストが、止まったリールの字と見比べる）
+        ui.app.events = ui.app.events.filter(function (e) { return e.type === 'sponsorSearched'; });
         return true;
       }
       ui.app.state = base;
@@ -307,19 +422,49 @@
     if (!ok) throw new Error(what + 'のシードがありません（seed ' + seed + ' から ' + PRESET_TRIES + '個）');
   }
 
+  // 不祥事（代わり探しの前）で、先へ進むと残りが0を割る（toCut）。1年目の最初のシード（見本 scandal と searching）
+  function scandalAt(seed) {
+    return seedInYear1(seed, newsAt('scandal', function (v) { return v.news.toCut && v.news.canSearch; }));
+  }
+
   ui.defineScreen('news', {
     render: renderNews,
+    // 画面を離れるとき：リールのタイマーと鳴っている音を止める（FX1）。止まった直後の描き直し（keep）では音を止めない
+    leave: function () {
+      ui.reel.cancel();
+      if (!newsFx.keep) ui.sound.stopAll();
+    },
     // （なし）＝好調（予算が増える）：1年目に好調のニュースが開く最初のシード
     open: function (seed) {
+      resetNewsFx();
       must(seedInYear1(seed, newsAt('boom')), '好調のニュース', seed);
     },
     presets: {
-      // 不祥事（代わり探しの前）で、先へ進むと残りが0を割る（toCut）。1年目の最初のシード
       scandal: function (seed) {
-        return seedInYear1(seed, newsAt('scandal', function (v) { return v.news.toCut && v.news.canSearch; }));
+        resetNewsFx();
+        return scandalAt(seed);
       },
-      // 不祥事で代わりが見つかった（探したあと）
-      found: findFound,
+      // 代わりのスポンサー探しのリールが回っている途中：scandal と同じシードで「代わりのスポンサーを探す」を押した直後
+      // （searchSponsor は出した。リールは決まった字で止めた静止画。主ボタン「止める」。T-405）
+      searching: function (seed) {
+        resetNewsFx();
+        if (!scandalAt(seed)) return false;
+        var a = ui.findAction('searchSponsor');
+        if (!a) return false;
+        var before = view();
+        ui.act(a);
+        var ev = ui.app.events.filter(function (e) { return e.type === 'sponsorSearched'; })[0];
+        if (!ev) return false;
+        newsFx.mode = 'frozen';
+        newsFx.before = before;
+        newsFx.found = !!ev.found;
+        return true;
+      },
+      // 不祥事で代わりが見つかった（探したあと。リールは「見つかった」で止まっている）
+      found: function (seed) {
+        resetNewsFx();
+        return findFound(seed);
+      },
     },
   });
 

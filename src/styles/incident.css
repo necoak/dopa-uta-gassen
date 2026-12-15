@@ -99,8 +99,19 @@
   margin: 0;
 }
 .nw-result-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
   font-size: var(--fs-label);
   font-weight: 700;
+}
+.nw-result .nw-result-head + .nw-rep {
+  margin-top: 4px;
+}
+.nw-rep.none {
+  font-size: var(--fs-label);
+  color: var(--ink-weak);
 }
 .nw-rep {
   display: flex;
@@ -121,6 +132,118 @@
   70% { transform: scale(1.03); opacity: 1; }
   100% { transform: scale(1); }
 }
+/* 代わりのスポンサー探しのリール（T-405。.reel は screens.css）。いちばん長い字（5字）で幅を決め、回っている途中に幅が変わらないようにする */
+.nw-spin {
+  padding: 10px 12px 12px;
+  border-radius: 14px;
+  background: #1b2430;
+  color: #ffffff;
+  text-align: center;
+}
+.nw-spin p {
+  margin: 0;
+}
+.nw-spin-label {
+  font-size: var(--fs-label);
+  color: #c9d2dc;
+}
+.nw-spin-reel {
+  margin-top: 6px !important;
+  display: flex;
+  justify-content: center;
+}
+.nw-reel {
+  min-width: 176px;
+  height: 52px;
+  font-size: 26px;
+}
+.nw-reel.small {
+  min-width: 0;
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 8px;
+  font-size: var(--fs-label);
+}
+.nw-result.found .nw-reel.small {
+  color: #bfe8cf;
+}
+.nw-result.none .nw-reel.small {
+  color: #f3c4c4;
+}
+
+/* 知らせの帯（飾り。T-405）：好調は明るい帯、不祥事は赤い帯。カードの上の端いっぱいに置く */
+.nw-band,
+.tb-band {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: -12px -14px 8px !important;
+  padding: 3px 14px;
+  border-radius: 12px 12px 0 0;
+  font-size: var(--fs-min);
+  font-weight: 800;
+  letter-spacing: 0.08em;
+}
+.nw-band.kind-boom {
+  background: linear-gradient(90deg, #f3c94f, #ffe9a8 55%, #dff1e7);
+  color: #6b4a07;
+}
+.nw-band.kind-scandal,
+.tb-band {
+  background: repeating-linear-gradient(135deg, #a3302a 0 10px, #b73a33 10px 20px);
+  color: #ffffff;
+}
+.nw-band-mark,
+.tb-band-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.7);
+  font-size: var(--fs-min);
+  line-height: 1;
+}
+.nw-band.kind-scandal .nw-band-mark,
+.tb-band-mark {
+  background: #ffffff;
+  color: #a3302a;
+}
+.nw-card.kind-boom {
+  background: linear-gradient(#fffaf0, #ffffff 60%);
+}
+.nw-card.kind-scandal {
+  background: linear-gradient(#fdf1f0, #ffffff 60%);
+}
+/* 知らせが出たときの動き（飾り。開いた最初の描き方だけ。見本と動きを減らす設定では付けない） */
+.nw-card.enter.kind-boom {
+  animation: nw-glow 0.9s ease-out 1;
+}
+.nw-card.enter.kind-scandal,
+.tb-card.enter {
+  animation: ic-shake 0.45s ease-out 1;
+}
+@keyframes nw-glow {
+  0% { box-shadow: 0 0 0 0 rgba(243, 201, 79, 0.9); transform: scale(0.97); }
+  60% { box-shadow: 0 0 0 10px rgba(243, 201, 79, 0); transform: scale(1.01); }
+  100% { box-shadow: 0 0 0 0 rgba(243, 201, 79, 0); transform: scale(1); }
+}
+@keyframes ic-shake {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-6px); }
+  40% { transform: translateX(5px); }
+  60% { transform: translateX(-3px); }
+  80% { transform: translateX(2px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .nw-card.enter.kind-boom,
+  .nw-card.enter.kind-scandal,
+  .tb-card.enter {
+    animation: none;
+  }
+}
+
 .nw-nosearch {
   flex: none;
 }
@@ -192,6 +315,7 @@
   padding: 12px 14px;
   border: 2px solid var(--lose);
   border-radius: 14px;
+  background: linear-gradient(#fdf1f0, #ffffff 70%);
 }
 .tb-card p {
   margin: 0;
@@ -199,6 +323,7 @@
 .tb-top {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 4px 6px;
 }
 .chip.tb-kind {
@@ -217,6 +342,15 @@
 .tb-card .tb-who {
   margin-top: 6px;
   line-height: 1.35;
+}
+/* 降板した歌手の印（飾り。線で消したマイク） */
+.tb-mic {
+  display: inline-flex;
+  align-items: center;
+  color: var(--lose);
+}
+.tb-mic svg {
+  display: block;
 }
 .tb-name {
   font-size: var(--fs-head);
