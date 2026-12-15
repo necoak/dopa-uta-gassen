@@ -2,6 +2,8 @@
 
 持ち主：PM（変えるときは PM の承認が要る。`CLAUDE.md`）。
 
+更新：2026-12-15（**M3 の計画**。PM。M3 の約束の**案**を足した（どれも「案」の印付き。実装はまだない。実装のあと回182 の pm が実装に合わせて「案」を外す）。(1) **4.1節**：年をまたいだ知らせのある4月1日は `year` を止めて始め、その年は `year` が1タップ（宿題 H-040 の (1)。T-302）。(2) **7節「view の書き足し（M3。T-301）」**：`show.toriIndex`・`ootoriIndex`（宿題 H-039 の (1)）、`plan.hosts[].leftAfter`・`plan.leftAfter`（宿題 H-034 の (2)）。(3) **8節**：D-004 の段落の `run` を消す時点を `finish` から ending に着いたとき（`gameOver`）に直す案（宿題 H-040 の (2)。`docs/backlog.md` の M3 の PO の判断 (4)）と、**8.1節「続きからと保存の時点（M3）」**（`toRun`・`resume` の決まり、state の形の版 `v`、画面が書く・読む時点、タイトルの「続きから」）。(4) **9節の画面と見本の表**：`title:resume`（T-304）、`plan:tight`・`result:penalty`（T-306）。(5) **10節**：この回の段落。足しただけ。ただし 8節の「`run` を消す時点」は、まだ実装のない文の意味を変える（10節の段落）。PO の判断で確定する。コミットは回154 の PO（M3 の PO の判断 (6)））
+
 更新：2026-12-15（回149。**M2 の画面と見本の表・記録の整え、宿題 H-038**。PM。T-206〜T-210 の dev-ui の報告（回129・133・137・141・145）の「api.md に足してほしいもの」と、qa の報告（回131・135・139・143・147）の指摘から、`src/ui/app.js`・`screen-*.js`・`storage.js`・`src/ui/order.json`・`src/styles/`・`tests/e2e/targets.json`・`tests/e2e/support.mjs` を読んで事実に合わせた。見本は 44対象すべてを、エンジンと画面のファイル（selftest を除く）を node の vm に読み込んで作り、シードと日付が各報告と同じことを確かめた（何も書き換えていない）。(1) **4.1節**：`FAST_FORWARD` の置き場所は `app.js` の `ui.pace`（T-209）。`show` の行に本番の自動の進みの秒数。(2) **9節「画面の作りの形」**：`app.js` に足した・移した道具（`ui.run`・`ui.primaryRow`・`ui.at`・`ui.openAt`・`ui.presetAt`・`ui.findActionWith`・`ui.onNewGame`・`ui.pace`・`ui.newYearNotice`・`ui.fmt.points`、`ui.drive(until, pick?)`）、画面のファイルにある道具（`ui.yearRun`・`ui.showRun`）、**T-210 で消した `PROVISIONAL`・`ui.provisionalPhases`**、**`ui.route` の動きの変わり方**（操作を出さない。画面のない phase は例外）、「`app.js` を変えてよい範囲」の 1 は T-210 で済んだこと、ファイルの一覧（M2 の終わり）、`.pick*`・`.blockers` は `screens.css`（T-206）、縦に長い一覧の作り（`train` で決め `offer` が合わせた）、本番の自動の進み。「仮の進め方」の段落は T-210 でなくした記録にした。(3) **9節「ドパ歌の画面と見本」**：表を実際の `listPresets()` と `tests/e2e/targets.json`（44対象）に合わせ、見本の作り方の決まり（シード、`PRESET_TRIES`、`popular` の AI も使ってよい＝T-208 の `cut`）と、「T-206〜T-210 で決まった見本」の表を足した。(4) **9.5節**：`decide` の注（仮の進め方は T-210 でなくした）、「秒数の数え方」に本番の画面の秒数（全員まで 48.0秒、式は 52.2秒。回143 の qa が認めた数え方の違い）。(5) **10節**：この回の段落。どれも **UI の中の約束**（9節の頭）の書き足し・実装に合わせた直しで、エンジンと UI の約束（3節〜8節の入口・操作・イベント・view の形と意味）は変えていない。コミットしない（PO が入れる））
 
 更新：2026-12-15（回128-1。**宿題 H-033：T-204 の実装と T-205 の画面に合わせた書き足し・書き直し**。PM。回122 の dev-engine と回125 の dev-ui の「api.md に足してほしいもの」、回123・回127 の qa の指摘から、`src/engine/`（`util.js`・`train.js`・`singers.js`・`casting.js`・`uta.js`）と `src/ui/`（`app.js`・`screen-meeting.js`・`selftest-meeting.js`）、`src/styles/` を読んで事実に合わせた。(1) **2節**：`Dopa.util` の注（T-204 で `show`・`average`・`logistic`・`keyed` を消した＝H-030。残るのは `clamp`・`find`・`clone`・`round`）、`Dopa.singers`・`Dopa.train` の表の行、`Dopa.train.view(state, list)` と `Dopa.train.rows(list)`、`shortfallCut` を `generationPick` が呼ぶ（H-021）、「T-204 の部品（案）」を「T-204 で決まった部品」に（`rankUpChance` は丸めず、役の確率は prob の合計で割る。`createRoster(rng, { longNames })` と配り方。(v5) は uta.js の中の関数）。(2) **3節**「`longNames` の決まり」：配り方が決まり、いまの config ではどのシードでも同じ24個の名前になること。(3) **7節**「view の書き足し（T-204）」：実装に合わせた（`rankUp.p` は丸めない＝画面は `pLabel` を使う、(v3) の `leftAfter`・`over` は view の `offer.rows` にだけ入り `Dopa.casting.refusal` の戻りと `offered` イベントには入らない、(v5) は uta.js の中の関数で出す）。(4) **9節**「画面の作りの形」：T-205 で `app.js` に足した `ui.eventHead`・`ui.findAction`、共通の CSS（`.ev-*`・押せないボタン）、`PROVISIONAL` の一覧（12個）、**画面のタスクが `app.js` を変えてよい範囲**（「PROVISIONAL の1行だけ」を、共通の道具を足せる形に直した）、「T-205 で決まった見本」（`budget` の（なし）は2年目、`first`、`spun` は seed 3）。どれも足した・実装に合わせて直したもので、**エンジンと UI の約束（3節〜8節の入口・操作・イベント・view の形と意味）は変えていない**（10節の段落）。コミットしない（PO が入れる））
@@ -527,6 +529,7 @@ T-152 で決まった中身（回85 では「暫定。dev-engine が決めてよ
 | `result` | 大事な知らせ（評価、続投か更迭か） | 1 |
 
 - 何も起きない年（勝手に起きるイベントの画面がなく、ケチ進行もない年）の最少は **19タップ**（T-153 から。D-041。2＋3＋2＋1＋2＋2＋2＋1＋1＋1＋1＋1。内訳は日付の順に `budget`・`plan`・`train`（春）・`sponsor`・`train`（夏）・`offer`・`train`（秋）・`stage`・`announce`・`order`・`show`・`result`。`year` は0）。~~13タップ（2＋3＋1＋2＋1＋1＋1＋1＋1）~~（T-152 までの形。育成スピンの3回 × 2タップが増えた。理由は 10節の段落）。1年の長さ（企画書 I5）は、タップの数ではなく、自動の進行と演出の秒数（`config.timing`）の合計で sim が測る（9.5節）
+- **年をまたいだ知らせのある4月1日（M3。案。T-302 で作る。宿題 H-040 の (1)。PO の判断 2026-12-15）**：結果の「次の年へ」のあと、引退・デビューの知らせ（9節 `ui.newYearNotice`）がある年は、`year` を**止めた状態で**始め、「▶ 進める」の1タップで知らせを消して自動の進みを始める（知らせは時間では消えない。早送りの切りかえでも消えない）。その年は `year` が1タップ（V2 の「大事な知らせ」）。知らせのない年は今までどおり止めずに進む（`year` は0）。上の何も起きない年の19タップは変わらない（知らせのある年は、2年目より後で引退かデビューがあった年だけ）。止める・進めるは UI だけの操作で、エンジンには届かない
 - 作らない画面（MVP）：モード選択と番組の色（D-011。モードは通常だけ）。`title` にもモードを出さない
 
 ### 4.2 年の進行（`advance`）の決まり
@@ -913,6 +916,20 @@ cut:     { …, options: [{ id, kind, label, gain, loss, leftAfter }] }         
 - **(v6) `cut.options[].leftAfter`**：その削り方をしたあとの残り ＝ `cut.left` ＋ その削り方の `gain`（戻るお金。`borrow` なら残りはちょうど 0）。失うものの点（`lossScore`）は足さない（いまの `loss` のまま）
 - 確かめ方（`docs/backlog.md` の T-204 の完了条件4）：(v3)〜(v6) は、実際にその操作をしたあとの `budget.left`・出場者の数・phase と同じになること
 
+### view の書き足し（M3。T-301。案。2026-12-15 M3 の計画で PM が書いた。足すだけ）
+
+どれも view が乱数を引かない決まり（M1 の C6）のまま。値はそのときの state から決まる。いまある項目の意味と形は変えない。名前は案で、dev-engine が変えたら報告に書く（回182 の pm が直す）。
+
+```js
+show: { …（上のまま）, toriIndex, ootoriIndex }                      // (m1) 宿題 H-039 の (1)
+plan: { themes, hosts: [{ …（上のまま）, leftAfter }], leftAfter,    // (m2) 宿題 H-034 の (2)
+        canProceed, blockers }
+```
+
+- **(m1) `show.toriIndex`・`show.ootoriIndex`**（phase `show` のとき）：`show.slots` の中のトリ・大トリの位置（0から数える）。`view.order.toriIndex`・`ootoriIndex` と同じ数で、同じ関数から出す（式を2か所に持たない）。いまの決まり（2節「いつも最後の2組」）では `slots` の数を n として n−2・n−1。画面 `show` は、トリ・大トリの印をこれで決め、並びの位置で数えない（T-302。いまは `screen-show.js` の `toriOf` が位置で決めている＝9節「本番の自動の進み」）
+- **(m2) `plan.hosts[].leftAfter`・`plan.leftAfter`**（phase `plan` のとき）：`hosts[].leftAfter` ＝ その司会を選んで（いま選んでいるテーマのまま）`proceed` したあとの `budget.left`。払えない司会（`canPick` が false）にも入り、0 を割る数になりうる。`plan.leftAfter` ＝ いま選んでいる司会の `leftAfter`（司会を選んでいなければ null）。丸めない（ほかの `leftAfter` と同じ。丸めて見せるのは画面。`config.money.decimals`）。画面 `plan` は、選んだあとの残りを出す（T-306）
+- 確かめ方（`docs/backlog.md` の T-301 の完了条件4）：(m1) は12組の年と降板で11組になった年で `view.order` の値と同じこと、(m2) は実際にその司会で `proceed` したあとの `budget.left` と同じこと
+
 ## 8. 保存
 
 キーは `dopautagassen.v1`（`config.storage.key`）。中身は1つの JSON。
@@ -944,12 +961,40 @@ Dopa.save.parse(string) -> { best, run, broken }      // T-201 から。壊れ�
 
 - 読み書きは UI 側（`src/ui/storage.js`）で必ず try/catch に包む。使えなくても遊べる（`CLAUDE.md`）
 - `?seed=`・`?screen=`・`?preset=`・`?selftest` で開いたときは保存しない
-- D-004（作るのは M3）：遊んでいる途中のプレイは**年の始めにだけ**保存する（`create` のすぐあとと、`nextYear` のあと。どちらも 4月1日の `year`、`day` 0）。途中の抽選（打診の返事、勝手に起きるもの、本番）をやり直すための読み直しはできない。プレイが終わったら（`finish`）`run` を消す。タイトルの画面に「続きから」を出す
+- D-004（作るのは M3）：遊んでいる途中のプレイは**年の始めにだけ**保存する（`create` のすぐあとと、`nextYear` のあと。どちらも 4月1日の `year`、`day` 0）。途中の抽選（打診の返事、勝手に起きるもの、本番）をやり直すための読み直しはできない。プレイが終わったら（~~`finish`~~ → **ending に着いたとき（`gameOver`）**。M3 の計画の案。宿題 H-040 の (2)。`docs/backlog.md` の M3 の PO の判断 (4)。10節の段落）`run` を消す。タイトルの画面に「続きから」を出す。細部は下の 8.1節
 - `toBest`・`mergeBest` は M1（T-109）から、format 2 の `serialize`・`parse` は T-201 から。見本の `toRecord` と format 1 の `serialize(records)`・`parse(string) -> { records, broken }` は T-201 で消した。`toRun`・`resume` は M3
 - **`toBest`・`mergeBest` の細部（T-109 で作った。T-119 で足した。宿題 H-014 の (1)）**：
     - `toBest(state)` は、ドパ歌の state（`game` が `'uta'`）で phase が `ending` のときだけ `Best` を返し、それ以外は null。数は 7節 `ending` と同じ（`years`・`bestRating`・`rivalWins`・`legendCount`）、`mode` は state の `mode`
     - `mergeBest(prev, best)`：`years`・`bestRating`・`rivalWins`・`legendCount` の**4つそれぞれ**大きいほうを残す（上の「在任年数と最高視聴率を大きいほうで」に、他局に勝った年の数と伝説の名演の数も同じ扱いで足した）。`mode` は今回（`best`）のもの（今回に `mode` がなければ前のもの）。片方が読めない（null か、4つの数のどれかが有限の数でない）ときは、もう片方を写して返す。両方読めなければ null。渡したものは書き換えない
 - 古い形・壊れた保存データを読んでも止まらないことは、M3 で `tests/e2e/` のテストにする
+
+### 8.1 続きからと保存の時点（M3。案。2026-12-15 M3 の計画で PM が書いた。エンジンの分は T-303、画面の分は T-304 で作る）
+
+**エンジン（T-303。`src/engine/save.js`）**
+
+- **`toRun(state) -> Run | null`**：年の始めの state のときだけ、state の写し（JSON で往復できる素のオブジェクト。`JSON.parse(JSON.stringify(state))` と同じ中身）を返す。それ以外は null。年の始めとは、次の全部を満たすとき：`game` が `'uta'`、`v` がいまの state の形の版、phase が `year`、`day` が 0（4月1日。その年まだ1歩も進めていない）、`done` が空、`event` が null、`finished` が false、`ending` が null。`create` のすぐあとと `nextYear` のあとの state がこれに当たる（M3 の計画で PM が確かめた：予算会議は4月3日に開くので、`day` 0 の `year` は年の始めにしかない）。渡した state を書き換えない。乱数を引かない
+- **`resume(run) -> state | null`**：例外を投げない。読めないときは null。読めたら run の写しの state を返す（run とは別のオブジェクト。返したあとで run を書き換えても state は変わらない）。乱数を引かない（返す state の `rng` は run のまま。同じ操作を出せば、保存しなかったときと同じ結果になる）。読めない（null を返す）もの：
+    - オブジェクトでない（null・数・文字列・配列）
+    - `game` が `'uta'` でない、`v` がいまの形の版でない（ない・古い・新しい）
+    - 年の始めでない（phase が `year` でない、`day` が 0 でない、`finished` が true、`ending` がある）
+    - `create` の state にあるキーが足りない、`singers` が空でない配列でない、`rng`・`year`・`seed` が有限の数でない（`year` は1以上の整数）、`mode` が `config.modes` の `key` にない
+    - その state で `view`・`actions` が例外を投げる、または `actions` に `advance` がない（確かめ方は dev-engine が決めてよい。試しに動かすなら写しで動かし、返す state には残さない。報告に書く）
+- **state の形の版 `v`**（3.2節）：いまは 1。**M3 では変えない**（M3 は state のキーを変えない）。M4 からは、state のキーを足す・消す・意味を変えるタスクが `v` を1つ上げる（前の版の `run` は `resume` が null にし、タイトルに「続きから」が出なくなる）。`v` の値はエンジンの1か所の定数にし、`create`・`toRun`・`resume` が同じものを読む
+- `toBest`・`mergeBest`・`serialize`・`parse` の決まり（上）は変えない。`serialize` は `run` があるときもキーが `format`・`best`・`run` の3つだけ
+
+**画面（T-304。`src/ui/storage.js`・`app.js`・`screen-title.js`）**：9節の頭のとおり **UI の中の約束**（dev-ui が名前を変えてよい。変えたら報告に書き、PM がここを直す）。
+
+- **書く時点**（保存してよい起動だけ。`?seed=`・`?screen=`・`?preset=`・`?selftest` では今までどおり読み書きしない＝`ui.store.disable()`）：
+    1. 新しいゲームを作ったとき（タイトルの「はじめる」・「はじめから」。`create` のすぐあと）：`{ best: いまの最高記録, run: toRun(state) }`
+    2. `nextYear` のあと（`yearStarted` のイベント）：同じ形で `run` を書き直す
+    3. **ending に着いたとき（`gameOver` のイベント。`retire`・`toEnding`）**：最高記録を `mergeBest(いまの最高記録, toBest(state))` にし、`run` を null にして書く（宿題 H-040 の (2)。終わりの結果カードで「タイトルへ」を押さずに閉じても最高記録が残り、終わったプレイを「続きから」で開けない）。`finish` では書かない（いまの `ui.act` の「`finished` で `ui.store.saveBest`」は、この 3 に移す）
+    - どれも、読めたほうの中身を残す（`run` を書くときに最高記録を消さない）。書けなくても（localStorage がない・例外・満杯）例外を投げず、遊び続けられる
+- **読む時点**：タイトルを出すとき。`parse` の `best` を最高記録に出す（いまのまま）。`run` を `resume` して state になれば「続きから」を出す。`broken` や `resume` が null のときは「続きから」を出さない（知らせも出さない。M3 の PO の判断 (8)）。読めない `run` は、次に書くときに上書きされる
+- **タイトル**（M3 の PO の判断 (7)）：続きがあるとき、主ボタン（いちばん下、`data-primary`）は「続きから」、その上に「はじめから」（`data-confirm` の2回押し。押すと続きのプレイが消える＝取り返せない選択。企画書 V1）。続きの欄に何年目の4月からか（resume した state の view の `year`）を出す。続きがないときは今までどおり「はじめる」だけ
+- **続きから**：`ui.app.state` を resume した state にして `year` を出す。自動の進みは「はじめる」と同じく進める。年をまたいだ知らせ（`ui.newYearNotice`）は画面の中の記憶で保存に入らないので、続きからでは出ない
+- **やり直しの範囲**（D-004 のとおり）：年の途中で閉じて開き直すと、その年の4月1日から続く。乱数の状態も保存に入るので、同じ選び方なら同じ結果になり、途中の抽選だけを引き直すことはできない
+- `ui.store` に足す道具の名前は案：`loadRun()`（`run` を読む。読めなければ null）・`saveRun(run)`（`run` だけ書き直し、最高記録は残す）・`saveEnd(best)`（最高記録を合わせて `run` を null に）。`saveBest`・`loadBest`・`load` など、いまある道具は変えない（9節「画面を動かす入口」）
+- 古い形・壊れた保存・localStorage が使えないときに止まらないことは、node のテスト（T-303 の `tests/engine/save.test.mjs`、T-305 の `tests/flow/`。`src/ui/storage.js` を vm で読む）と、qa の `tools/shot.mjs --eval`（srcdoc の iframe で引数なしの起動。`docs/qa/save-check.tpl.js`）で確かめる。`tests/e2e/` のテストにするのは e2e が回せるセッション（宿題 H-029。M3 の PO の判断 (1)）
 
 ## 9. 画面の約束（tools/shot.mjs と e2e と品質ゲートが読む）
 
@@ -1062,12 +1107,14 @@ Dopa.save.parse(string) -> { best, run, broken }      // T-201 から。壊れ�
 
 **一覧の数**：`listScreens()` は17画面、`listPresets()` は27見本。「（なし）」の17と合わせて **44対象**で、`tests/e2e/targets.json`（回146 の e2e が手で合わせた）の44対象と、並び（画面ごとに、画面そのもの → 見本の順。`tests/e2e/support.mjs` の `toTargets`）まで同じ（回147 の qa が shot の一覧と diff し、回149 の PM が `listPresets()` と突き合わせた）。基準画像は、`SHORT_SCREENS`（14画面。下の段落）の36対象 × 5枚（4環境 ＋ 360×560）＝180枚と、`title`・`result`・`ending` の8対象 × 4枚＝32枚で、**合わせて212枚**。M2 の終わりにリポジトリにある基準画像は0枚（e2e が回せないセッションだったため。宿題 H-029）。
 
+**M3 のあとの数（案）**：`title:resume`・`plan:tight`・`result:penalty` を足すと、`listPresets()` は30見本、「（なし）」17 と合わせて **47対象**。基準画像は `plan:tight` 5枚（`SHORT_SCREENS` の画面）と `title:resume`・`result:penalty` 各4枚が増えて **225枚**。e2e が回せないあいだは宿題 H-029 に残る（`docs/backlog.md` の M3 の節）
+
 | 画面 | 見本（`listPresets()` の順。「（なし）」を含む） | 見ておくこと | タスク |
 | --- | --- | --- | --- |
-| `title` | （なし）、`returning` | 最高記録なし／最高記録あり。`resume`（続きから。D-004）は M3 で足す（M2 の `listPresets()` にない） | T-203 |
+| `title` | （なし）、`returning`、`resume`（案。M3） | 最高記録なし／最高記録あり／**続きがある（3年目の4月1日。最高記録もある。主ボタン「続きから」、その上に2回押しの「はじめから」）**（`resume` は M3 の T-304 で足す案。D-004。8.1節） | T-203、`resume` は T-304 |
 | `year` | （なし）、`july`、`week`、`daily`、`newyear` | 1年目の4月1日（予算未定、**履歴は0行**）／7月の途中（月ごと、履歴が流れて予算の増減がある、次の予定は夏の育成スピン）／12月上旬（週ごと、出場者が決まり勢いのある歌手が出る）／12月28日（日ごと、履歴がいちばん長い）／2年目以降の4月1日で、引退とデビューの知らせが出ている（T-210。宿題 H-015 の (2)） | T-203（`newyear` は T-210） |
 | `budget` | （なし）、`first`、`spun` | **2年目**の回す前（去年の結果と当たりやすさ）／1年目の回す前（去年の結果なし）／回したあと（大当たり） | T-205 |
-| `plan` | （なし）、`picked` | 選ぶ前（決めて先へが押せない理由が出る）／テーマと司会を選んだ | T-205 |
+| `plan` | （なし）、`picked`、`tight`（案。M3） | 選ぶ前（決めて先へが押せない理由が出る）／テーマと司会を選んだ／**残りが少なく、払えない司会がある（`canPick` false。選んだあとの残り＝7節 (m2)）**（`tight` は M3 の T-306 で足す案。宿題 H-034 の (1)(2)） | T-205、`tight` は T-306 |
 | `sponsor` | （なし）、`two` | 選ぶ前／2社選んで、ほかが選べない | T-205 |
 | `train` | （なし）、`spun`、`autumn` | 春の育成スピンの回す前（顔ぶれの全員の一覧、役の確率の目安＝U9。主ボタンは「回す」）／大当たりでランクが上がった（変わった数値とランクの行。決めて先へが押せる）／秋の育成スピンの回す前（出場が決まった歌手と降板した歌手が一覧にいて、それと分かる。D-045） | T-206 |
 | `stage` | （なし）、`poor` | 予算に余裕がある／予算が少なく、買えないものが多い | T-206 |
@@ -1079,7 +1126,7 @@ Dopa.save.parse(string) -> { best, run, broken }      // T-201 から。壊れ�
 | `trouble` | （なし）、`nosub` | 降板の知らせと代役の候補／代役の候補がいない（詰めるだけ） | T-208 |
 | `order` | （なし）、`after-dropout` | 最初の曲順（12組）／降板で11組になり、急な話の時刻が出ている | T-209 |
 | `show` | （なし）、`mid`、`ootori`、`done` | 放送開始の前／6組目のあと（グラフの途中）／大トリの直前で接戦／全員のあと（結果へ進む） | T-209 |
-| `result` | （なし）、`warned`、`fired`、`retire` | 続投／目標に届かず（あと1年）／更迭／勇退を選べる（記録の文字がいちばん多い。「勇退する」は2回押し） | T-210 |
+| `result` | （なし）、`warned`、`fired`、`retire`、`penalty`（案。M3） | 続投／目標に届かず（あと1年）／更迭／勇退を選べる（記録の文字がいちばん多い。「勇退する」は2回押し）／**スポンサーの条件を落とし、翌年の差し引き（`nextBudgetPenalty`）が0でない**（`penalty` は M3 の T-306 で足す案。宿題 H-040 の (4)） | T-210、`penalty` は T-306 |
 | `ending` | （なし）、`retired` | 更迭で終わり／長く続けて勇退 | T-210 |
 
 M2 の計画の表（91a9cfd の版）から変わったところ：`year` の（なし）の履歴は「1行」ではなく0行（下の「T-203 で決まった見本」）、`budget` に `first` を足して（なし）を2年目にした（T-205）、`year:july` の次の予定は夏の育成スピン、`year:newyear` を足した（T-210）、`train:autumn` は降板した歌手の印も見える（T-206）。M2 の計画の `docs/backlog.md`「画面と見本」の表と同じ44対象（M2 の計画の本文の「50見本」は数え違いで、44対象が正）。
@@ -1375,3 +1422,5 @@ Dopa.sim.stats(rows) -> { n, dropoutYearRate, decidedAtLastRate, avgRatingMean, 
 2026-12-15 回128-1 の 2節・3節・7節・9節の書き足しと書き直し（宿題 H-033。T-204 の実装 9848dd7 と T-205 の実装 321de62 に合わせる）：消した約束・意味を変えた約束はない、と PM は読んだ。理由：(1) 2節で `Dopa.util` から `show`・`average`・`logistic`・`keyed` を外したのは、2節の注のとおり「エンジンの中の部品で UI からは呼ばない、名前と引数は dev-engine が変えてよい」もので、T-204 で消すと決まっていた（宿題 H-030）。(2) 2節の `Dopa.train.view` の2つ目の引数と `Dopa.train.rows`、`createRoster` の2つ目の引数、`shortfallCut` を `generationPick` が呼ぶことは、エンジンの中の部品の細部（引数は省けば前と同じ。式と結果は同じ＝T-204 の sim が同じ数）。(3) 3節「`longNames` の決まり」と 7節「view の書き足し（T-204）」は、回121 の約束の項目・形・意味のまま実装されたので、実装で決まった細部（丸めない、どこにだけ入るか、どの関数で出すか、配り方）を書き足しただけ。(4) 9節「画面の作りの形」は、9節の頭のとおり **UI の中の約束**（dev-ui が変えてよく、PM が写す）で、エンジンとの約束ではない。「`app.js` を変えるのは PROVISIONAL の1行だけ」を「共通の道具を足せる」に広げたのは、T-205 で `ui.eventHead`・`ui.findAction` を足したことを回127 の qa が合格にした事実に合わせたもの。広げた範囲には「いまある道具を変えない・消さない」を付けたので、`tools/shot.mjs`・e2e が読む約束（9節の表の `listScreens`・`listPresets`・`registerSelfTest`・目印）は変わらない。なので、シニアPMへの相談は要らないと PM は読んだ
 
 2026-12-15 回149 の 4.1節・9節・9.5節の書き足しと書き直し（宿題 H-038。T-206〜T-210 の実装 a57293a・eaa0bb8・34af263・4afbcc7・71cef39 に合わせる）：**消した道具**は `PROVISIONAL`（と `PROVISIONAL_POLICY`）・`ui.provisionalPhases()`、**動きが変わった道具**は `ui.route()`（T-210 から操作を出さず、画面のない phase は例外）。どちらも 9節の頭のとおり **UI の中の約束**（dev-ui が変えてよく、PM が写す）で、T-210 の完了条件4と回128-1 の「`app.js` を変えてよい範囲」の 1 で、消すと前もって決めていた例外。`tools/shot.mjs`・e2e が読む約束（9節の表の `listScreens`・`listPresets`・`registerSelfTest`・目印・URL の引数）は変わらない。足した道具（`ui.run`・`ui.primaryRow`・`ui.at`・`ui.openAt`・`ui.presetAt`・`ui.findActionWith`・`ui.onNewGame`・`ui.pace`・`ui.newYearNotice`・`ui.fmt.points`、`ui.drive` の任意の引数 `pick`、`ui.showRun`）は、どれも足しただけか、画面のファイルの中にあったものを名前と動きを変えずに `app.js` に移したもの（回131〜147 の qa が、前の画面の見本の画像が `cmp` で同じことを確かめた）。`FAST_FORWARD` の置き場所（`screen-year.js` → `app.js` の `ui.pace`）は値（3）と意味が同じで、置き場所の直し。画面と見本の表は、M2 の計画の表を実装（44対象）に合わせたもので、見本の名前はどれも計画のとおり。9.5節の本番の秒数は、エンジンの `yearSeconds` の式を変えず、画面との数え方の違いを書いただけ。エンジンと UI の約束（3節〜8節の入口・操作・イベント・view の形と意味）は変えていないので、シニアPMへの相談は要らないと PM は読んだ
+
+2026-12-15 M3 の計画の 4.1節・7節・8節・8.1節・9節の書き足し（案。実装はまだない）：足したもの＝4.1節の知らせのある4月1日の注（UI だけの操作。エンジンの約束ではない）、7節「view の書き足し（M3。T-301）」（view に足すだけ。乱数を引かない）、8.1節（`toRun`・`resume` は 8節が「作るのは M3」と前から名前と形を決めていたものの細部。画面の分は 9節の頭のとおり UI の中の約束）、9節の見本の表の3行。**意味を変える案が1つ**：8節の D-004 の段落の「プレイが終わったら（`finish`）`run` を消す」を「ending に着いたとき（`gameOver`）」に直す。理由：宿題 H-040 の (2)（ending で閉じると最高記録が残らない）と同じ時点にそろえ、終わったプレイの `run`（その年の4月1日）が残って「続きから」で終わった年をやり直せることを防ぐ。`run` はいままでいつも null で、この文の実装はまだない（画面にも道具にも、この時点に頼るものがない）。なので、シニアPMへの相談は要らないと PM は読んだ（決めるのは PO。`docs/backlog.md` の M3 の PO の判断 (4)）。あわせて、9節「画面を動かす入口」の `ui.act` の「`finished` で最高記録を保存する」も `gameOver` に移る（UI の中の約束。T-304 の dev-ui の報告を見て回182 の pm が 9節を直す）
