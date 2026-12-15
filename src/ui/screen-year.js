@@ -4,7 +4,10 @@
 // 止める・早送りは画面だけの操作で、エンジンには届かない（docs/api.md 4.1節）。
 // 見本と ?screen= で開いたときは止めて開く（UC5。タイマーを動かさない）。
 // 年をまたいだ知らせ（T-210。宿題 H-015 の (2)）：nextYear で引退・デビューした歌手を、4月1日のこの画面に出す（ui.newYearNotice。src/ui/app.js）。
-// その年の最初の advance か、止める・進めるの操作で消える。何もなければ出さない（V3）。
+// 何もなければ出さない（V3）。
+// T-302（宿題 H-040 の (1)）：知らせのある4月1日は止めた状態で始める（描くときに知らせがあれば ui.pace を止める）。
+// 知らせは「▶ 進める」を押すまで消えない（止めているのでタイマーが動かない）。「▶ 進める」で消して進みを始める。
+// 早送りの切りかえでは消えず、早送りの状態も変えない。知らせのない年はいまと同じく止めずに進む（タップを増やさない）。
 (function () {
   'use strict';
   var Dopa = globalThis.Dopa;
@@ -44,7 +47,7 @@
   function tick() {
     run.timer = null;
     if (!ui.app.state || ui.app.state.phase !== 'year') return;
-    ui.newYearNotice.clear(); // 年をまたいだ知らせは、その年の最初の advance で消える
+    ui.newYearNotice.clear(); // 念のため（知らせがあるあいだは止めているので、ここには来ない。T-302）
     ui.act(Dopa.engine.actions(ui.app.state)[0]); // year で出せる操作は advance だけ
     ui.route(); // year のままなら描き直し（schedule も呼ばれる）、イベントならその画面か仮の進め方
   }
@@ -128,6 +131,9 @@
     var feed = el('ol', { class: 'feed scroll', 'aria-label': '履歴' }, v.feed.map(feedRow));
     if (!v.feed.length) feed.appendChild(el('li', { class: 'feed-empty', text: 'まだ履歴はありません' }));
 
+    // 知らせがあるあいだは止めておく（T-302。知らせを読み切ってから「▶ 進める」で進める。早送りの状態は変えない）
+    var news = newYearBox(v);
+    if (news && !ui.pace.paused()) ui.pace.togglePaused();
     var paused = ui.pace.paused();
     var fast = ui.pace.fast();
     root.appendChild(
@@ -137,7 +143,7 @@
         months,
         next,
         hot,
-        newYearBox(v),
+        news,
         feed,
         el('div', { class: 'actions row' }, [
           el('button', {
@@ -157,7 +163,7 @@
             'aria-pressed': paused ? 'true' : 'false',
             text: paused ? '▶ 進める' : '■ 止める',
             onclick: function () {
-              ui.newYearNotice.clear(); // 止める・進めるの操作で、年をまたいだ知らせを消す
+              ui.newYearNotice.clear(); // 「▶ 進める」で年をまたいだ知らせを消す（知らせがあるあいだは止まっているので、押すのはいつも「▶ 進める」。T-302）
               ui.pace.togglePaused();
               ui.show('year');
             },

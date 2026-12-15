@@ -162,6 +162,29 @@
     return (inViewport(ctx.root.querySelector('.sh-plot')) && inViewport(ctx.root.querySelector('[data-primary]'))) || 'グラフか主ボタンが見えない';
   }, { screen: 'show' });
 
+  // T-302（宿題 H-039 の (1)）：トリ・大トリの印が view.show.toriIndex・ootoriIndex の行にだけある（UI で位置を数えない）
+  ui.registerSelfTest('show：トリ・大トリの印のある行が view.show.toriIndex・ootoriIndex の行', function (ctx) {
+    var sh = view().show;
+    if (typeof sh.ootoriIndex !== 'number') return 'view.show.ootoriIndex がない';
+    var marks = ctx.root.querySelectorAll('.sh-list .sh-row-tori');
+    var bad = [];
+    var seen = {};
+    for (var i = 0; i < marks.length; i++) {
+      var idx = Number(marks[i].closest('.sh-row').getAttribute('data-index'));
+      var want = idx === sh.ootoriIndex ? '大トリ' : idx === sh.toriIndex ? 'トリ' : null;
+      if (marks[i].textContent !== want) bad.push((idx + 1) + '行目が「' + marks[i].textContent + '」');
+      seen[marks[i].textContent] = idx;
+    }
+    if (seen['大トリ'] !== sh.ootoriIndex) bad.push('大トリの印が ' + seen['大トリ'] + ' の行（view は ' + sh.ootoriIndex + '）');
+    if (sh.toriIndex !== null && seen['トリ'] !== sh.toriIndex) bad.push('トリの印が ' + seen['トリ'] + ' の行（view は ' + sh.toriIndex + '）');
+    if (marks.length !== (sh.toriIndex === null ? 1 : 2)) bad.push('印が ' + marks.length + '個');
+    // いま・次の組の札も、その組が toriIndex・ootoriIndex のときだけ印を出す
+    var nextTag = ctx.root.querySelector('.sh-next-tori');
+    var nextWant = !sh.done && sh.index < sh.slots.length ? (sh.index === sh.ootoriIndex ? '大トリ' : sh.index === sh.toriIndex ? 'トリ' : null) : null;
+    if ((nextTag ? nextTag.textContent : null) !== nextWant) bad.push('次の組の印が「' + (nextTag && nextTag.textContent) + '」（' + nextWant + '）');
+    return bad.length ? bad.join('、') : { ok: true, detail: 'トリ ' + sh.toriIndex + '・大トリ ' + sh.ootoriIndex + '（' + sh.slots.length + '組）' };
+  }, { screen: 'show' });
+
   ui.registerSelfTest('show：見本と ?screen= では自動の進みが止まっている', function () {
     if (!ui.still) return { ok: true, detail: '遊んでいるとき（見ない）' };
     var s = ui.showRun.state();

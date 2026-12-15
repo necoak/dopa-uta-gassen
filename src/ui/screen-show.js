@@ -157,15 +157,14 @@
     },
   };
 
-  // 曲順の位置の呼び名（最後の2組がトリと大トリ。企画書2節。view.show に toriIndex がないので並びの位置で見る。報告に書いた）
-  function toriOf(i, n) {
-    if (i === n - 1) return '大トリ';
-    if (i === n - 2) return 'トリ';
+  // 曲順の位置の呼び名：トリと大トリは view.show.toriIndex・ootoriIndex で決める（T-302。宿題 H-039 の (1)。UI で位置を数えない＝UC2）
+  function toriOf(i, sh) {
+    if (i === sh.ootoriIndex) return '大トリ';
+    if (i === sh.toriIndex) return 'トリ';
     return null;
   }
 
   function nowCard(v, sh) {
-    var n = sh.slots.length;
     if (sh.done) {
       return el('section', { class: 'sh-now is-done' }, [
         el('div', { class: 'sh-now-body' }, [
@@ -179,8 +178,8 @@
     var next = sh.slots[sh.index];
     var curSinger = cur ? singerOf(v, cur.singerId) : null;
     var nextSinger = next ? singerOf(v, next.singerId) : null;
-    var curTori = cur ? toriOf(sh.index - 1, n) : null;
-    var nextTori = next ? toriOf(sh.index, n) : null;
+    var curTori = cur ? toriOf(sh.index - 1, sh) : null;
+    var nextTori = next ? toriOf(sh.index, sh) : null;
     var fresh = cur && !ui.still && revealed.index !== sh.index;
     return el('section', { class: 'sh-now' + (cur ? ' team-' + cur.team : ' is-open') }, [
       el('div', { class: 'sh-now-body' }, [
@@ -265,7 +264,7 @@
     var s = singerOf(v, slot.singerId);
     var cur = !sh.done && i === sh.index - 1;
     var isNext = !sh.done && i === sh.index;
-    var t = toriOf(i, sh.slots.length);
+    var t = toriOf(i, sh);
     return el('li', { class: 'sh-row team-' + slot.team + (slot.grade ? ' sung' : '') + (cur ? ' current' : '') + (isNext ? ' next' : ''), 'data-index': i, 'data-singer': slot.singerId }, [
       el('span', { class: 'sh-row-time', 'data-nowrap': true, text: slot.timeLabel }),
       el('span', { class: 'sh-row-name', 'data-name': 'clip', text: s ? s.name : slot.singerId }),

@@ -65,6 +65,21 @@
     return { ok: true, detail: '引退 ' + f.length + '人・デビュー ' + d.length + '人' };
   }, { screen: 'year' });
 
+  // T-302（宿題 H-040 の (1)）：年をまたいだ知らせが出ているあいだは止まっていて、タイマーが動いていない（遊んでいるときも見る）。
+  // 見本 year:newyear では知らせが出ていることも見る（知らせがなければ不合格）
+  ui.registerSelfTest('年の進行：年をまたいだ知らせが出ているあいだは止まっている', function (ctx) {
+    var box = ctx.root.querySelector('.y-news');
+    var n = ui.newYearNotice.get();
+    var isNewYear = ctx.params && ctx.params.preset === 'newyear';
+    if (isNewYear && (!box || !n)) return '見本 newyear なのに知らせが出ていない';
+    if (!box) return { ok: true, detail: '知らせなし' };
+    if (!n || n.year !== view().year) return '知らせの箱があるのに ui.newYearNotice.get() がこの年の知らせでない';
+    var s = ui.yearRun.state();
+    if (!s.paused || s.ticking) return '知らせが出ているのに止まっていない（paused ' + s.paused + '・ticking ' + s.ticking + '）';
+    var p = ctx.root.querySelector('.y-pause');
+    return (!!p && p.textContent === '▶ 進める') || '主ボタンが「' + (p && p.textContent) + '」';
+  }, { screen: 'year' });
+
   ui.registerSelfTest('年の進行：見本と ?screen= では自動の進みが止まっている', function () {
     if (!ui.still) return { ok: true, detail: '遊んでいるとき（見ない）' };
     var s = ui.yearRun.state();
