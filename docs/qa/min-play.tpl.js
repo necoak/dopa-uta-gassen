@@ -5,7 +5,11 @@
 //       docs/qa/min-play.tpl.js > $SCRATCH/min.js
 //   node tools/shot.mjs title --no-presets --no-build --sizes 390x844 --out $SCRATCH/shots --eval $SCRATCH/min.js
 // __SPON__：スポンサー営業で選ぶ社数（0 が最少の操作。news の画面は、スポンサーを選ばないと出ない）。__RETIRE__：1 なら勇退を選べる年に「勇退する」を2回押す。
-// 押すのは本物のボタン（click()）だけ。タイマーの代わりに出すのは year の advance（tick と同じ）と show の perform（tickShow と同じ）だけ。
+// 押すのは本物のボタン（click()）だけ。タイマーの代わりに出すのは year の advance（tick と同じ。ただし知らせを自分で消さない）と show の perform（tickShow と同じ）だけ。
+// 回160（T-302 の検証）で直した：年をまたいだ知らせ（引退・デビュー）がある4月1日は year が止まって始まる（宿題 H-040 の (1)）ので、
+// 知らせの箱（.y-news）が出ているあいだは、止まっていること（paused true・ticking false）と主ボタンが「▶ 進める」であることを見て、
+// 主ボタンを click() して1タップと数える。知らせがない year は、止まっていたら不合格（タップを増やさない）。advance の前に ui.newYearNotice.clear() を呼ばない
+// （知らせを自分で消すと、止めずに進めても気づかない）。year の1回の画面のタップは、知らせがあれば1・なければ0。知らせのある4月1日の1タップは、その年のタップ数に含める。
 // Dopa.sim.decide は呼び出しを数え、遊んでいる間に1回でも呼ばれたら不合格（screens-cover.test.js が捕まえない間接の呼び方もここで捕まえる）。
 // 1つの画面で押した数が最少（docs/api.md 4.1節）と違ったら不合格。何も起きない年（guest・news・cut・trouble がない年）の budget から result までの数と、画面ごとの数の並び（seq）も出す。
 (async () => {
@@ -29,19 +33,21 @@
   Dopa.sim.decide = function () { simCalls++; return origDecide.apply(this, arguments); };
   const all = {}; const plain = []; // 何も起きない年のタップ数
   const visitHist = {};
-  let taps = 0;
+  let taps = 0; let noticeTaps = 0; let laterStarts = 0, laterNotice = 0; const noticeYears = []; const quietYears = [];
   const click = (b, why) => { if (!b || b.disabled) throw new Error('押せない: ' + why + '（' + scr() + '）'); b.click(); taps++; };
   for (const seed of SEEDS) {
     const seen = {}; const yearTaps = []; let ended = false; let years = 0;
     try {
       ui.show('title'); ui.startSeed = seed; taps = 0;
       click($('[data-primary]'), 'はじめる'); taps = 0; // はじめるは数えない
-      ui.yearRun.reset(true);
+      // 回160：ここで ui.yearRun.reset(true) を呼ばない（title の「はじめる」が reset(false) するのでそのままでよい。止めた状態にすると、知らせのない year が止まっていても気づかない）
       let cur = null; // 今年の { taps, events: [] }
+      let lead = { taps: 0, notice: 0, seq: [] }; // 結果の「次の年へ」から予算会議までの year のタップ（cur ができる前。知らせのある4月1日の1タップ）
       let visit = null; // { sc, taps }
       const endVisit = () => {
         if (!visit) return;
-        const sc = visit.sc; const key = sc + ':' + visit.taps; if (cur && !cur.closed) (cur.seq = cur.seq || []).push(sc + ':' + visit.taps);
+        const sc = visit.sc; const key = sc + ':' + visit.taps; if (cur && !cur.closed) (cur.seq = cur.seq || []).push(sc + ':' + visit.taps); else if (sc === 'year' && visit.taps) lead.seq.push(sc + ':' + visit.taps);
+        if (sc === 'year' && visit.taps !== (visit.notice ? 1 : 0)) fail('seed ' + seed + ' year の1回の画面で ' + visit.taps + ' タップ（知らせ' + (visit.notice ? 'あり：最少 1' : 'なし：最少 0') + '）');
         visitHist[key] = (visitHist[key] || 0) + 1;
         if (sc === 'cut') { if (visit.taps !== visit.cutClicks + 1) fail('seed ' + seed + ' cut taps ' + visit.taps + ' != ' + (visit.cutClicks + 1)); }
         else if (visit.retire) { /* 勇退の年は主ボタンのほかに「勇退する」を2回押す */ }
@@ -55,11 +61,25 @@
         if (sc === 'title') break;
         if (sc !== st.phase) { fail('seed ' + seed + ' phase ' + st.phase + ' なのに画面 ' + sc); break; }
         if (document.documentElement.scrollWidth > innerWidth + 1) fail('seed ' + seed + ' ' + sc + ' 横スクロール');
-        if (!visit || visit.sc !== sc) { endVisit(); visit = { sc, taps: 0, cutClicks: 0 }; }
-        if (sc === 'budget' && (!cur || cur.closed)) { cur = { taps: 0, events: [], closed: false, y: st.year }; }
+        if (!visit || visit.sc !== sc) { endVisit(); visit = { sc, taps: 0, cutClicks: 0, notice: sc === 'year' && $('.y-news') ? 1 : 0 }; }
+        if (sc === 'budget' && (!cur || cur.closed)) { cur = { taps: lead.taps, events: [], closed: false, y: st.year, notice: lead.notice, seq: lead.seq.slice() }; lead = { taps: 0, notice: 0, seq: [] }; }
         const t0 = taps;
         if (sc === 'year') {
-          ui.newYearNotice.clear(); ui.act(E.actions(st)[0]); ui.route();
+          const box = $('.y-news'); const ys = ui.yearRun.state();
+          if (st.day === 0 && st.year > 1 && (!visit.counted)) { visit.counted = 1; laterStarts++; if (box) laterNotice++; } // 2年目以降の4月1日と、そのうち知らせのある回数
+          if (box) {
+            if (!ui.newYearNotice.get()) fail('seed ' + seed + ' 知らせの箱があるのに ui.newYearNotice.get() が null');
+            if (!ys.paused || ys.ticking) fail('seed ' + seed + ' 知らせが出ているのに止まっていない（paused ' + ys.paused + '・ticking ' + ys.ticking + '）');
+            const pb = $('.y-pause');
+            if (!pb || pb.textContent !== '▶ 進める') fail('seed ' + seed + ' 知らせが出ているのに主ボタンが「' + (pb && pb.textContent) + '」');
+            click(pb, '▶ 進める'); noticeTaps++;
+            if (ui.newYearNotice.get() || $('.y-news')) fail('seed ' + seed + ' 「▶ 進める」のあとも知らせが残っている');
+            if (ui.yearRun.state().paused || !ui.yearRun.state().ticking) fail('seed ' + seed + ' 「▶ 進める」のあとに進みが始まっていない');
+          } else {
+            if (ys.paused) fail('seed ' + seed + ' 知らせがないのに year が止まっている（タップが増える）');
+            if (!ys.ticking) fail('seed ' + seed + ' 知らせがない year でタイマーが動いていない（' + E.view(st).date.label + '・' + (st.year) + '年目・paused ' + ys.paused + '）');
+            ui.act(E.actions(st)[0]); ui.route(); // tick と同じ（知らせは自分で消さない）
+          }
         } else if (sc === 'show') {
           const v = E.view(st).show;
           if (v.done) click($('[data-primary]'), '結果へ'); else ui.run(ui.findAction('perform'));
@@ -81,11 +101,12 @@
         }
         const d = taps - t0;
         visit.taps += d;
+        if ((!cur || cur.closed) && sc === 'year') { lead.taps += d; if (visit.notice) lead.notice = 1; } // 予算会議の前の year（知らせのある4月1日の1タップ）は、次の cur に入れる
         if (cur) {
           cur.taps += d;
           if (['guest', 'news', 'cut', 'trouble'].indexOf(sc) >= 0 && cur.events.indexOf(sc) < 0) cur.events.push(sc);
           if (sc === 'result' && d > 0) { // 結果の主ボタンを押した（年の終わり）
-            years++; yearTaps.push([cur.taps, (visit.retire ? '勇退' : '') + cur.events.join('+')]); if (!cur.events.length && !visit.retire) plain.push({ seed, y: cur.y, taps: cur.taps, seq: (cur.seq || []).concat(['result:1']).join(' ') }); cur.closed = true;
+            years++; yearTaps.push([cur.taps, (visit.retire ? '勇退' : '') + cur.events.join('+')]); if (!cur.events.length && !visit.retire) plain.push({ seed, y: cur.y, taps: cur.taps, notice: cur.notice, seq: (cur.seq || []).concat(['result:1']).join(' ') }); cur.closed = true;
           }
         }
         if (sc === 'ending') { /* 次の描画で title */ }
@@ -105,8 +126,8 @@
   if (simPlay !== 0) fail('遊ぶ道から Dopa.sim.decide が ' + simPlay + ' 回呼ばれた');
   if (simPreset < 1) fail('対照：見本の作り方で Dopa.sim.decide が数えられない（仕掛けが効いていない）');
   const missing = __WANT__.filter((s) => !all[s]);
-  const plainSet = {}; plain.forEach((p) => { plainSet[p.taps] = (plainSet[p.taps] || 0) + 1; });
-  const sumLine = (RETIRE ? '勇退：1回押しで止まった ' + retire1 + '・2回押しで ending ' + retired + '\n' : '') + 'Dopa.sim.decide の呼び出し：遊んでいる間 ' + simPlay + '（対照の見本の作り方 ' + simPreset + '）\n全体 通った画面 ' + Object.keys(all).length + '／17' + (missing.length ? '（出会わない ' + missing.join(',') + '）' : '') + ' | 何も起きない年 ' + plain.length + ' 回のタップ数の分布 ' + JSON.stringify(plainSet) + ' | 例 ' + JSON.stringify(plain.slice(0, 2));
+  const plainSet = {}; const plainNo = {}; const plainYes = {}; plain.forEach((p) => { plainSet[p.taps] = (plainSet[p.taps] || 0) + 1; const t = p.notice ? plainYes : plainNo; t[p.taps] = (t[p.taps] || 0) + 1; });
+  const sumLine = (RETIRE ? '勇退：1回押しで止まった ' + retire1 + '・2回押しで ending ' + retired + '\n' : '') + 'Dopa.sim.decide の呼び出し：遊んでいる間 ' + simPlay + '（対照の見本の作り方 ' + simPreset + '）\n全体 通った画面 ' + Object.keys(all).length + '／17' + (missing.length ? '（出会わない ' + missing.join(',') + '）' : '') + ' | 何も起きない年 ' + plain.length + ' 回のタップ数の分布 ' + JSON.stringify(plainSet) + '（知らせなし ' + JSON.stringify(plainNo) + '・知らせあり ' + JSON.stringify(plainYes) + '）| 「▶ 進める」を押した数 ' + noticeTaps + ' | 2年目以降の4月1日 ' + laterStarts + ' 回のうち知らせあり ' + laterNotice + ' | 例 ' + JSON.stringify(plain.slice(0, 2));
   if (errs.length) fail('例外・console.error ' + errs.length + ' 件 ' + errs[0]);
   try { if (localStorage.length) fail('保存しない URL なのに localStorage に書いた'); } catch (x) { /* 使えない */ }
   const hist = Object.keys(visitHist).sort().map((k) => k + '×' + visitHist[k]).join(' ');

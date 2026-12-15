@@ -5,7 +5,7 @@
 // （トリ＝最後から2組目 n−2、大トリ＝最後の組 n−1。1組なら大トリだけ。n は show.slots の数）から出した期待と比べる。
 // 期待はエンジンの関数（Dopa.show.toriIndex）から取らない（取ると、エンジンが決まりを変えても一緒に動いて落ちない）。
 // 通しプレイの各年で見る：曲順の発表（view.order）、本番の始めから終わりまで1組ごと（view.show）、
-// 本番の slots が曲順の発表のときの最後の2組と同じ歌手かどうか（降板で組が減った年は違ってよい）。
+// 本番の slots が曲順の発表のときの並びの順のままかどうか（降板した組は抜けるか代役に替わるだけ。回160 で、数えるだけだったのを見るようにした）。
 // 正は docs/api.md 2節（Dopa.show.toriIndex・ootoriIndex：いつも最後の2組）と7節（order と show の toriIndex・ootoriIndex）。
 
 const test = require('node:test');
@@ -47,6 +47,15 @@ test('トリ・大トリは、曲順（入れ替えたあとも）と本番の�
         if (v.show.index === 0) {
           shows++;
           if (orderLast && len < orderLast.length) shrunk++;
+        }
+        // 回160（T-302 の検証の qa）：本番の slots は、曲順の発表の最後の並びの順のまま。降板した組が抜けるか代役に替わるだけで、
+        // 残った歌手どうしの前後は変わらない。並びが逆になったり入れ替わったりすると、toriIndex・ootoriIndex の位置が合っていても、
+        // トリ・大トリの歌手が別人になる
+        if (orderLast) {
+          const ids = v.show.slots.map((x) => x.singerId);
+          const keptInShow = ids.filter((id) => orderLast.includes(id));
+          const keptInOrder = orderLast.filter((id) => ids.includes(id));
+          assert.deepEqual(keptInShow, keptInOrder, `seed ${seed} index ${v.show.index}: 本番の並びが曲順の発表と違う（曲順 ${orderLast.join(',')}、本番 ${ids.join(',')}）`);
         }
         showSteps++;
       }
