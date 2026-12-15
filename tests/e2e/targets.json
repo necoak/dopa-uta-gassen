@@ -122,5 +122,29 @@
  {
   "screen": "trouble",
   "preset": "nosub"
+ },
+ {
+  "screen": "order",
+  "preset": null
+ },
+ {
+  "screen": "order",
+  "preset": "after-dropout"
+ },
+ {
+  "screen": "show",
+  "preset": null
+ },
+ {
+  "screen": "show",
+  "preset": "mid"
+ },
+ {
+  "screen": "show",
+  "preset": "ootori"
+ },
+ {
+  "screen": "show",
+  "preset": "done"
  }
 ]
