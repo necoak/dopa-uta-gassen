@@ -29,6 +29,12 @@
 //     node tools/shot.mjs $M --no-presets --no-build --sizes 390x844 --motion normal --out $SC/shots --eval $SC/fx-$M.js; done
 //   sed -e "s/__MODE__/trainpreset/" docs/qa/fx-check.tpl.js > $SC/fx-trainpreset.js; node tools/shot.mjs train:spinning --no-build --sizes 390x844 --out $SC/shots --eval $SC/fx-trainpreset.js
 //   sed -e "s/__MODE__/offerpreset/" docs/qa/fx-check.tpl.js > $SC/fx-offerpreset.js; node tools/shot.mjs offer:spinning --no-build --sizes 390x844 --out $SC/shots --eval $SC/fx-offerpreset.js
+//   # (I)(J) T-405（回202）：代わり探しのリール・news／trouble を開いても音・振動を求めないこと（news）・見本 news:searching（newspreset）。既定（reduce）と --motion normal の両方
+//   sed -e "s/__MODE__/news/" docs/qa/fx-check.tpl.js > $SC/fx-news.js
+//     node tools/shot.mjs news --no-presets --no-build --sizes 390x844 --out $SC/shots --eval $SC/fx-news.js
+//     node tools/shot.mjs news --no-presets --no-build --sizes 390x844 --motion normal --out $SC/shots --eval $SC/fx-news.js
+//   sed -e "s/__MODE__/newsreal/" docs/qa/fx-check.tpl.js > $SC/fx-newsreal.js; node tools/shot.mjs news --no-presets --no-build --sizes 390x844 --out $SC/shots --eval $SC/fx-newsreal.js    （(K) 本物の起動で .enter。--motion normal・--sizes 320x568 も）
+//   sed -e "s/__MODE__/newspreset/" docs/qa/fx-check.tpl.js > $SC/fx-newspreset.js; node tools/shot.mjs news:searching --no-build --sizes 390x844 --out $SC/shots --eval $SC/fx-newspreset.js
 //   （設定の保存の【動き】（開き直してもオフのまま、?seed= で保存しない、最高記録と続きが消えない）は docs/qa/save-check.tpl.js の m10）
 // 方式：
 //  - 見本の URL（?screen=）は ui.still なので、式の始めに Dopa.ui.motion.live(true) を呼んで、操作のあとの演出だけ本物の秒数で動かす（FX6）。
@@ -45,7 +51,7 @@
 (async () => {
   const MODE = '__MODE__';
   const q = new URLSearchParams(location.search);
-  if (innerWidth !== 390) return 'skip';
+  if (innerWidth !== 390 && MODE !== 'newsreal') return 'skip'; // newsreal だけ幅320でも回す（揺れの横はみ出し）
   const ui = Dopa.ui; const E = Dopa.engine; const T = Dopa.config.timing;
   const out = []; let ok = true;
   const fail = (m) => { ok = false; out.push('NG ' + m); };
@@ -1004,6 +1010,257 @@
       if (!row || row.getAttribute('data-state') !== ({ accept: 'cast', hold: 'held', decline: 'declined' })[last.answer]) fail('見本の「止める」のあと一覧の行の状態が offer.last と違う');
       note('見本 offer:spinning の「止める」：一覧に戻る（data-mode list）・行の状態は offer.last（' + (last && last.answer) + '）と同じ・エンジンに出さず・state 同じ');
     }
+    return finish();
+  }
+  // ============ (I) news：代わりのスポンサー探しのリール（T-405。回202）と、news・trouble を開いても音・振動を求めないこと ============
+  // 使い方：sed -e "s/__MODE__/news/" docs/qa/fx-check.tpl.js > $SC/fx-news.js
+  //         node tools/shot.mjs news --no-presets --no-build --sizes 390x844 --out $SC/shots --eval $SC/fx-news.js            （reduce）
+  //         node tools/shot.mjs news --no-presets --no-build --sizes 390x844 --motion normal --out $SC/shots --eval $SC/fx-news.js
+  // 見ること：m1 「代わりのスポンサーを探す」→ searchSponsor を1回だけ（リールは乱数を引かない）→ .nw-spin の中のリール（data-reel spinning、data-fx reel:search、主ボタン「止める」）
+  //   → 止まった字が sponsorSearched.found（見つかった／見つからない）、音 tick → stop → win／miss、振動なし、ms が config.timing.searchSpin × 倍率。
+  //   回っているあいだは押す前の残り・注意で（見つかった協賛を先に見せない）、結果の箱がない。止まったあとの state はエンジンだけで出した state と JSON で同じ。
+  //   m2 好調の news・不祥事の news（探す前）・trouble を開いても ui.sound.log・ui.vibe.log に行が増えない（音・振動は T-406 の年の進行の知らせ）。
+  //   m3 「止める」：エンジンに出さず、その場で止まり、state 同じ、stop は1回。leave：回っている途中に title へ移るとタイマーなし・skipped で閉じる・待っても音の求めなし。
+  //   シードは式が（エンジンだけで）探す：1年目に探せる不祥事で、見つかる／見つからないを3つずつ（dev-ui の手がかり：見つかる 11・13・31、見つからない 6・9・10・20・22・25）。
+  if (MODE === 'news') {
+    if (document.documentElement.getAttribute('data-preset') || scr() !== 'news' || q.get('seed') !== null || !ui.still) return 'skip';
+    const prim = () => $('[data-primary]');
+    const reel = () => $('.nw-spin [data-reel]');
+    const reduceNow = () => ui.motion.reduced();
+    const WORD = { found: '見つかった', none: '見つからない' };
+    const clearLogs = () => { ui.sound.log.length = 0; ui.vibe.log.length = 0; ui.motion.log.length = 0; }; // 記録は50件までなので、操作ごとに空にして数える
+    const snd = () => ui.sound.log.slice().reverse().map((e) => e.name).join(',');
+    const toScandal = (seed) => { ui.newGame(seed); const okk = ui.drive((v, s) => (s.phase === 'news' && v.news.kind === 'scandal' && v.news.canSearch && !v.news.searched) || v.year > 1); if (!okk || ui.app.state.phase !== 'news') return false; ui.show('news'); return true; };
+    const toBoom = (seed) => { ui.newGame(seed); const okk = ui.drive((v, s) => (s.phase === 'news' && v.news.kind === 'boom') || v.year > 1); if (!okk || ui.app.state.phase !== 'news') return false; ui.show('news'); return true; };
+    const toTrouble = (seed) => { ui.newGame(seed); const okk = ui.drive((v, s) => s.phase === 'trouble' || v.year > 1); if (!okk || ui.app.state.phase !== 'trouble') return false; ui.show('trouble'); return true; };
+    // エンジンだけで同じ操作（searchSponsor）を出した結果
+    const engineSearch = () => { const a = E.actions(ui.app.state).find((x) => x.type === 'searchSponsor'); const r = realApply.call(E, ui.app.state, a); return { ev: r.events.find((e) => e.type === 'sponsorSearched'), after: j(r.state), r }; };
+    if (ui.motion.reduced() !== matchMedia('(prefers-reduced-motion: reduce)').matches) fail('ui.motion.reduced() が matchMedia と違う');
+    ui.motion.live(true);
+    // シードを選ぶ（エンジンだけで）
+    const pick = { found: [], none: [] };
+    for (let s = 1; s <= 60 && (pick.found.length < 3 || pick.none.length < 3); s++) {
+      if (!toScandal(s)) continue;
+      const { ev } = engineSearch();
+      const k = ev.found ? 'found' : 'none';
+      if (pick[k].length < 3) pick[k].push(s);
+    }
+    note('シード（1年目に探せる不祥事。エンジンだけで先に引いた found）' + j(pick));
+    if (pick.found.length < 3 || pick.none.length < 3) fail('1〜60 に見つかる／見つからないのシードが3つずつない');
+    const mathR = Math.random; let randCalls = 0;
+
+    async function playSearch(seed, opts) {
+      const o = opts || {};
+      if (!toScandal(seed)) { fail('seed ' + seed + ' 不祥事の news に着かない'); return; }
+      const v0 = E.view(ui.app.state); const base = ui.app.state;
+      const eng = engineSearch(); const ev = eng.ev; ui.app.state = base;
+      const word = ev.found ? WORD.found : WORD.none;
+      const root = $('.screen');
+      // 探す前
+      if (!$('[data-search]') || prim().textContent !== '決めて先へ') fail('seed ' + seed + ' 探す前に「代わりのスポンサーを探す」「決めて先へ」がない');
+      if ($('[data-reel]') || $('.nw-spin') || root.hasAttribute('data-fx')) fail('seed ' + seed + ' 探す前にリール・data-fx がある');
+      if (o.fast) ui.pace.toggleFast();
+      resetApply(); clearLogs(); randCalls = 0; Math.random = function () { randCalls++; return mathR.apply(Math, arguments); };
+      const t0 = performance.now();
+      $('[data-search]').click(); // 本物のボタン
+      const ex = (what) => ' seed ' + seed + ' ' + what;
+      if (applyCount.searchSponsor !== 1 || applyTotal !== 1) fail(ex('「探す」でエンジンに出した操作 ' + j(applyCount) + '（searchSponsor 1回だけのはず）'));
+      const r1 = reel();
+      if (!r1 || r1.getAttribute('data-reel') !== 'spinning') fail(ex('押した直後に .nw-spin の中のリールが spinning でない'));
+      if ($('.screen').getAttribute('data-fx') !== 'reel:search') fail(ex('data-fx が reel:search でない（' + $('.screen').getAttribute('data-fx') + '）'));
+      if (prim().textContent !== '止める' || prim().disabled) fail(ex('回っているあいだの主ボタンが押せる「止める」でない'));
+      if ($('.nw-result') || $('.nw-rep') || $('[data-search]')) fail(ex('回っている途中に結果・代わりの名前・探すボタンが出ている'));
+      if (ev.found && v0 && E.view(ui.app.state).news.replacement && $('.screen').textContent.indexOf(E.view(ui.app.state).news.replacement.name) >= 0) fail(ex('回っている途中に見つかった代わりの名前が出ている'));
+      // 押す前の残り・注意（見つかった協賛を先に見せない）
+      const leftTxt = $('.nw-left .ic-row-num').textContent;
+      if (leftTxt.indexOf(ui.fmt.money(v0.news.leftAfter)) < 0) fail(ex('回っている途中の残り「' + leftTxt + '」が押す前の leftAfter（' + ui.fmt.money(v0.news.leftAfter) + '）でない'));
+      if (!!$('[data-tocut]') !== !!v0.news.toCut) fail(ex('回っている途中のケチ進行の注意が押す前の toCut と違う'));
+      if ($('.ev-left').textContent !== (v0.budget.decided ? ui.fmt.money(v0.budget.left) : '未定')) fail(ex('見出しの予算の残りが押す前と違う'));
+      if (reduceNow() && r1 && r1.classList.contains('moving')) fail(ex('動きを減らす設定なのに .moving'));
+      if (!reduceNow() && r1 && !r1.classList.contains('moving')) fail(ex('動きを減らさない設定なのに .moving がない'));
+      const stSpin = j(ui.app.state);
+      await sleep(Math.max(40, Math.min(150, expMs('searchSpin', reduceNow(), !!o.fast) / 3)));
+      const mid = reel().textContent;
+      if (reduceNow()) { if (mid !== '？') fail(ex('動きを減らす設定なのに字が回っている「' + mid + '」')); }
+      else if ([WORD.found, '？', WORD.none].indexOf(mid) < 0) fail(ex('回っている途中の字「' + mid + '」が決まった字（見つかった・？・見つからない）でない'));
+      const lim = performance.now() + expMs('searchSpin', reduceNow(), !!o.fast) + 1500;
+      while (reel() && reel().getAttribute('data-reel') !== 'stopped' && !$('.nw-result') && performance.now() < lim) await sleep(5);
+      const tDone = performance.now() - t0; Math.random = mathR;
+      if (randCalls) fail(ex('リールが Math.random を ' + randCalls + ' 回引いた'));
+      const entry = ui.motion.log[0];
+      if (ui.motion.log.length !== 1) fail(ex('ui.motion.log が1行でない（' + ui.motion.log.length + '）'));
+      const want = expMs('searchSpin', reduceNow(), !!o.fast);
+      if (entry) {
+        const len = entry.endedAt - entry.startedAt;
+        if (entry.name !== 'reel:search') fail(ex('ui.motion.log の name が reel:search でない（' + entry.name + '）'));
+        if (!near(entry.ms, want, 1e-6)) fail(ex('ms ' + entry.ms + '（期待 ' + want + '）'));
+        if (entry.skipped) fail(ex('自分で止まったのに skipped'));
+        if (len < want - 1 || len > want + 150) fail(ex('実際の長さ ' + len.toFixed(1) + 'ms が ms（' + want + '）以上 +150 以内でない'));
+      }
+      const rs = $('.nw-result [data-reel]');
+      if (!rs || rs.getAttribute('data-reel') !== 'stopped') fail(ex('止まったあとの結果の箱のリールが stopped でない'));
+      else if (rs.textContent !== word) fail(ex('止まった字「' + rs.textContent + '」が sponsorSearched.found（' + ev.found + '＝' + word + '）と違う'));
+      const vA = E.view(ui.app.state).news;
+      if (vA.found !== ev.found) fail(ex('view.news.found と sponsorSearched.found が違う'));
+      if ($('.nw-result').getAttribute('data-found') !== (ev.found ? '1' : '0')) fail(ex('結果の data-found が found と違う'));
+      if (ev.found) {
+        if ($('.nw-rep-name').textContent !== vA.replacement.name) fail(ex('代わりの名前が view.news.replacement.name と違う'));
+        if ($('.nw-rep-add').textContent.indexOf(ui.fmt.delta(vA.replacement.add)) < 0) fail(ex('代わりの協賛の額が違う'));
+      } else if (!$('.nw-rep.none')) fail(ex('見つからないのに「撤退の穴は埋まらなかった」の行がない'));
+      if ($('.nw-left .ic-row-num').textContent.indexOf(ui.fmt.money(vA.leftAfter)) < 0) fail(ex('止まったあとの残りが view.news.leftAfter でない'));
+      if (prim().textContent !== '決めて先へ') fail(ex('止まったあとの主ボタンが「決めて先へ」でない'));
+      if ($('.screen').hasAttribute('data-fx')) fail(ex('止まったあとも data-fx が残る'));
+      if (j(ui.app.state) !== eng.after || j(ui.app.state) !== stSpin) fail(ex('止まったあとの state がエンジンだけで出した結果・回っている途中の state と違う'));
+      const sq = snd(); const wantSq = 'tick,stop,' + (ev.found ? 'win' : 'miss');
+      if (sq !== wantSq) fail(ex('音 ' + sq + '（期待 ' + wantSq + '）'));
+      if (ui.vibe.log.length) fail(ex('振動を求めた ' + ui.vibe.log.map((e) => e.name).join(',')));
+      if (ui.sound.log.length !== 3) fail(ex('音の行が3行でない（' + ui.sound.log.length + '）'));
+      if (ui.reel.spinning()) fail(ex('止まったあとも ui.reel.spinning() が true'));
+      await sleep(250);
+      if (snd() !== wantSq) fail(ex('止まったあと音が増えた ' + snd()));
+      if (o.fast) ui.pace.toggleFast();
+      return { ev, tDone, ms: entry && entry.ms, len: entry && entry.endedAt - entry.startedAt };
+    }
+
+    const rep = [];
+    for (const k of ['found', 'none']) for (const s of pick[k]) { const r = await playSearch(s); if (r) rep.push(k + ' ' + s + '(' + r.ms + '/' + Math.round(r.len) + ')'); }
+    note('m1 探す：' + rep.join(' ') + '。searchSponsor 1回・.nw-spin のリール spinning→stopped・data-fx reel:search・主ボタン「止める」→「決めて先へ」・字が sponsorSearched.found・音 tick,stop,win|miss・振動なし・ms=timing.searchSpin×倍率・乱数なし・state がエンジンだけと同じ');
+    // 早送り
+    { const r = pick.found.length ? await playSearch(pick.found[0], { fast: true }) : null; if (r) note('m1 早送り：found ' + pick.found[0] + ' ms ' + r.ms + '（= timing.searchSpin×倍率÷' + T.fastForward + '）・実際 ' + r.len.toFixed(0) + 'ms'); }
+    // 動きを減らす設定の作り物で、もう一方の倍率も（reduce⇔normal）
+    { const orig = reduceNow(); setReduce(!orig); const r = pick.none.length ? await playSearch(pick.none[0]) : null; setReduce(null);
+      if (r) note('m1 倍率の反対側（matchMedia の作り物で ' + (orig ? 'normal' : 'reduce') + ' にした）：none ' + pick.none[0] + ' ms ' + r.ms + '（期待 ' + expMs('searchSpin', !orig, false) + '）'); }
+
+    // m3：「止める」（すぐ・半ば・寸前）。エンジンに出さず、その場で止まり、state 同じ、stop は1回
+    for (const [seed, label, delay] of [[pick.found[0], 'すぐ', 0], [pick.none[0], '半ば', 0.5], [pick.found[1], '寸前', 0.9]]) {
+      if (seed === undefined || !toScandal(seed)) { fail('m3 seed ' + seed + ' に着かない'); continue; }
+      const base = ui.app.state; const eng = engineSearch(); ui.app.state = base; const word = eng.ev.found ? WORD.found : WORD.none;
+      resetApply(); clearLogs();
+      $('[data-search]').click();
+      const stSpin = j(ui.app.state);
+      await sleep(expMs('searchSpin', reduceNow(), false) * delay);
+      if (!ui.reel.spinning()) { fail('m3 ' + label + ' seed ' + seed + ' もう止まっている（待ちが長すぎ）'); continue; }
+      resetApply();
+      prim().click(); // 「止める」
+      if (applyTotal !== 0) fail('m3 ' + label + ' 「止める」でエンジンに操作を出した ' + j(applyCount));
+      const rs = $('.nw-result [data-reel]');
+      if (!rs || rs.getAttribute('data-reel') !== 'stopped' || rs.textContent !== word) fail('m3 ' + label + ' 「止める」のあとの字「' + (rs && rs.textContent) + '」が ' + word + ' でない');
+      if (!ui.motion.log[0] || !ui.motion.log[0].skipped) fail('m3 ' + label + ' 演出が skipped で閉じていない');
+      if (j(ui.app.state) !== stSpin || j(ui.app.state) !== eng.after) fail('m3 ' + label + ' state が止めなかったときと違う');
+      if (prim().textContent !== '決めて先へ' || $('.screen').hasAttribute('data-fx') || ui.reel.spinning()) fail('m3 ' + label + ' 止めたあとの主ボタン・data-fx・タイマー');
+      await sleep(expMs('searchSpin', reduceNow(), false) + 100);
+      const sq = snd(); const wantSq = 'tick,stop,' + (eng.ev.found ? 'win' : 'miss');
+      if (sq !== wantSq) fail('m3 ' + label + ' 音 ' + sq + '（期待 ' + wantSq + '。stop は1回）');
+      if (ui.vibe.log.length || ui.motion.log.length !== 1) fail('m3 ' + label + ' 止めたあとに振動・演出が増えた');
+    }
+    note('m3 「止める」：すぐ・半ば・寸前（found／none）で、エンジンに出さず・その場で結果の箱が stopped・字が sponsorSearched.found・skipped・state 同じ・音 tick,stop,win|miss（stop は1回）・待っても増えない');
+
+    // m2：news（好調・不祥事の探す前）・trouble を開いても音・振動を求めない（開いた直後と、揺れ・光の動きのあとまで）
+    const openCases = [['好調の news', () => toBoom(1) || toBoom(2) || toBoom(3)], ['不祥事の news（探す前）', () => toScandal(pick.found[0])], ['不祥事の news（探す前。探すと見つからない seed）', () => toScandal(pick.none[0])], ['trouble', () => { for (let s = 1; s <= 60; s++) if (toTrouble(s)) return true; return false; }]];
+    for (const [label, go] of openCases) {
+      clearLogs();
+      if (!go()) { fail('m2 ' + label + ' に着かない'); continue; }
+      const enter = $('.nw-card.enter, .tb-card.enter');
+      await sleep(1100);
+      if (ui.sound.log.length || ui.vibe.log.length) fail('m2 ' + label + ' を開いて音・振動の行が増えた：sound ' + snd() + ' / vibe ' + ui.vibe.log.map((e) => e.name).join(','));
+      if (ui.motion.log.length) fail('m2 ' + label + ' を開いて演出（ui.motion.log）が動いた');
+      if (ui.sound.created()) fail('m2 ' + label + ' で AudioContext を作った');
+      note('m2 ' + label + '：開いて 1.1秒待っても sound.log ' + ui.sound.log.length + '・vibe.log ' + ui.vibe.log.length + '・motion.log ' + ui.motion.log.length + '（.enter ' + (enter ? 'あり＝開いた最初の描き方' : 'なし') + '）');
+    }
+    // 知らせの飾りの .enter は、動きを減らす設定の作り物でも音・振動を求めない（CSS が止める）
+    // leave：回っている途中に title へ（タイマーなし・skipped・待っても音の求めなし・data-fx なし）
+    if (toScandal(pick.found[0] !== undefined ? pick.found[0] : 11)) {
+      clearLogs(); $('[data-search]').click();
+      if (!ui.reel.spinning()) fail('leave：回っていない');
+      ui.show('title');
+      if (ui.reel.spinning()) fail('leave：title へ移ったあとも ui.reel.spinning() が true');
+      if (!ui.motion.log[0] || !ui.motion.log[0].skipped) fail('leave：演出が skipped で閉じていない');
+      if ($('[data-fx]')) fail('leave：data-fx が残る');
+      const before = snd();
+      await sleep(expMs('searchSpin', reduceNow(), false) + 200);
+      if (snd() !== before) fail('leave：待ったあとに音が増えた ' + before + ' → ' + snd());
+      if (/win|miss|stop/.test(snd())) fail('leave：止まった音・結果の音が鳴った ' + snd());
+      note('leave（回っている途中に title へ）：ui.reel.spinning() false・記録は skipped で閉じる・待っても音の求めなし（' + snd() + '）・data-fx なし');
+    }
+    ui.show('title'); ui.app.state = null;
+    ui.motion.live(false);
+    if (ui.sound.created()) fail('AudioContext を作った（見本のページでは作らない）');
+    return finish();
+  }
+  // ============ (J) newspreset：見本 news:searching（T-405。回202） ============
+  // 使い方：sed -e "s/__MODE__/newspreset/" docs/qa/fx-check.tpl.js > $SC/fx-newspreset.js
+  //         node tools/shot.mjs news:searching --no-build --sizes 390x844 --out $SC/shots --eval $SC/fx-newspreset.js
+  // 見ること：静止画（字「？」が変わらない・タイマーなし・揺れなし・data-fx なし・音も振動もなし）、主ボタン「止める」、
+  //   「止める」でエンジンに出さず state 同じのまま止まった絵（結果の箱）に替わる。字は view.news.found のとおり。
+  if (MODE === 'newspreset') {
+    if (document.documentElement.getAttribute('data-preset') !== 'searching' || scr() !== 'news') return 'skip';
+    const prim = () => $('[data-primary]');
+    const reel = () => $('.nw-spin [data-reel]');
+    const st0 = j(ui.app.state);
+    if (!reel() || reel().getAttribute('data-reel') !== 'spinning') fail('見本 searching の data-reel が spinning でない');
+    if (reel() && reel().textContent !== '？') fail('見本 searching の字「' + reel().textContent + '」が「？」でない');
+    if (prim().textContent !== '止める' || prim().disabled) fail('見本 searching の主ボタンが押せる「止める」でない');
+    if ($('.screen').hasAttribute('data-fx') || ui.reel.spinning() || ui.motion.log.length || ui.motion.live()) fail('見本 searching で演出が動いている（静止画のはず）');
+    if (reel() && reel().classList.contains('moving')) fail('見本 searching のリールが揺れている（.moving）');
+    if ($('.nw-result') || $('.nw-card.enter') || $('[data-search]')) fail('見本 searching に結果・.enter・探すボタンが出ている');
+    const v = E.view(ui.app.state).news;
+    if (!v.searched) fail('見本 searching は searchSponsor を出したあとのはず（view.news.searched）');
+    const ev = (ui.app.events || []).find((e) => e.type === 'sponsorSearched');
+    await sleep(700);
+    if (reel() && reel().textContent !== '？') fail('見本 searching の字が変わった（静止画のはず）');
+    if (ui.sound.log.length || ui.sound.created() || ui.vibe.log.length) fail('見本 searching で音・振動を求めた／AudioContext を作った');
+    note('見本 searching：data-reel spinning・字「？」が 700ms 経っても同じ・主ボタン「止める」・data-fx なし・タイマーなし・揺れなし・音も振動も求めない・view.news.found=' + v.found + '・見つかった協賛を先に出していない（残り「' + $('.nw-left .ic-row-num').textContent + '」）');
+    resetApply();
+    prim().click();
+    if (applyTotal !== 0) fail('見本の「止める」でエンジンに操作を出した ' + j(applyCount));
+    if (j(ui.app.state) !== st0) fail('見本の「止める」で state が変わった');
+    if (ui.sound.log.length || ui.motion.log.length) fail('見本の「止める」で演出・音が動いた');
+    const rs = $('.nw-result [data-reel]');
+    const word = v.found ? '見つかった' : '見つからない';
+    if (!rs || rs.getAttribute('data-reel') !== 'stopped' || rs.textContent !== word) fail('見本の「止める」のあと字「' + (rs && rs.textContent) + '」が view.news.found の ' + word + ' でない');
+    if (prim().textContent !== '決めて先へ') fail('見本の「止める」のあと主ボタンが「決めて先へ」でない');
+    note('見本 news:searching の「止める」：stopped・字「' + (rs && rs.textContent) + '」（view.news.found=' + v.found + (ev ? '、sponsorSearched.found=' + ev.found : '') + '）・結果の箱が出る・主ボタン「決めて先へ」・エンジンに出さず・state 同じ');
+    return finish();
+  }
+  // ============ (K) newsreal：本物の起動（iframe。still でない）で news・trouble を開く（T-405。回202） ============
+  // 使い方：sed -e "s/__MODE__/newsreal/" docs/qa/fx-check.tpl.js > $SC/fx-newsreal.js
+  //         node tools/shot.mjs news --no-presets --no-build --sizes 390x844 [--motion normal] --out $SC/shots --eval $SC/fx-newsreal.js     （幅320は --sizes 320x568）
+  // 見ること：見本（ui.still）では付かない .enter（開いた最初の描き方だけの揺れ・光）が本物の起動では付き、reduce では animation なし・normal では nw-glow／ic-shake、
+  //   揺れの 1.2秒のあいだ横にはみ出さない（scrollWidth ≤ 幅）、音・振動・AudioContext を求めない、探したあとの描き直しでは .enter が付かない。
+  if (MODE === 'newsreal') {
+    if (document.documentElement.getAttribute('data-preset') || scr() !== 'news') return 'skip';
+    const W0 = innerWidth;
+    const html = '<!DOCTYPE html>' + document.documentElement.outerHTML.replace(/^<html([^>]*)>/, (m, a) => '<html' + a.replace(/\sdata-(ready|selftest|preset|error)="[^"]*"/g, '') + '>');
+    const PRE = 'window.__errs=[];addEventListener("error",function(e){__errs.push(String(e.message))});window.__vib=[];navigator.vibrate=function(p){window.__vib.push(p);return true};window.__ac=0;var __AC=window.AudioContext;if(__AC){window.AudioContext=function(){window.__ac++;return new __AC()}}';
+    const f = document.createElement('iframe');
+    f.style.cssText = 'position:fixed;left:0;top:0;width:' + W0 + 'px;height:' + innerHeight + 'px;border:0;opacity:0;pointer-events:none';
+    f.srcdoc = html.replace('<head>', '<head><script>' + PRE + '<\/script>');
+    document.body.appendChild(f);
+    for (let i = 0; i < 200; i++) { await sleep(25); const d = f.contentDocument; if (d && d.documentElement && d.documentElement.getAttribute('data-ready') === '1' && f.contentWindow.Dopa) break; }
+    const W = f.contentWindow; const U = W.Dopa.ui; const D = W.document; const $w = (s) => D.querySelector(s);
+    note('W=' + W0 + ' still=' + U.still + ' reduced=' + U.motion.reduced());
+    const sw = () => Math.max(D.documentElement.scrollWidth, D.body.scrollWidth);
+    async function open(label, go, sel) {
+      go();
+      const card = $w(sel);
+      const cls = card ? card.className : null;
+      const an = card ? W.getComputedStyle(card).animationName : null;
+      let maxSW = 0; const t0 = performance.now();
+      while (performance.now() - t0 < 1200) { maxSW = Math.max(maxSW, sw()); await sleep(16); }
+      note(label + ': card.class=' + cls + ' animationName=' + an + ' maxScrollWidth=' + maxSW + ' innerWidth=' + W.innerWidth + ' sound.log=' + U.sound.log.length + ' vibe.log=' + U.vibe.log.length + ' motion.log=' + U.motion.log.length + ' vib=' + W.__vib.length + ' AudioContext=' + W.__ac);
+      if (maxSW > W.innerWidth) fail(label + ' 揺れの途中で横にはみ出した');
+      if (U.sound.log.length || U.vibe.log.length || W.__vib.length || W.__ac) fail(label + ' 音・振動を求めた');
+    }
+    const toNews = (kind, seeds) => () => { for (const s of seeds) { U.newGame(s); if (U.drive((v, st) => (st.phase === 'news' && v.news.kind === kind && (kind !== 'scandal' || v.news.canSearch)) || v.year > 1) && U.app.state.phase === 'news') { U.show('news'); return; } } };
+    await open('boom', toNews('boom', [1, 2, 3, 4]), '.nw-card');
+    await open('scandal', toNews('scandal', [11]), '.nw-card');
+    await open('trouble', () => { for (let s = 1; s < 40; s++) { U.newGame(s); if (U.drive((v, st) => st.phase === 'trouble' || v.year > 1) && U.app.state.phase === 'trouble') { U.show('trouble'); return; } } }, '.tb-card');
+    // 探したあとの描き直しでは .enter が付かない
+    toNews('scandal', [11])(); D.querySelector('[data-search]').click(); await sleep(1000);
+    note('after search: card.class=' + $w('.nw-card').className + ' sound=' + U.sound.log.slice().reverse().map((e) => e.name + (e.played ? '*' : '')).join(','));
+    if ($w('.nw-card').classList.contains('enter')) fail('探したあとも .enter が付いている');
+    if (W.__errs.length) fail('errors ' + W.__errs.join('|'));
+    f.remove();
     return finish();
   }
   // ============ (D) title：サウンドの試聴と音・振動の切りかえ（T-403 の m1・m2・m4。回194） ============

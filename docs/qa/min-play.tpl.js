@@ -1,6 +1,6 @@
 // docs/qa/min-play.tpl.js（qa 回151。T-211 の通しプレイの式。e2e が回せないセッションで、完了条件 1・7（10 の (a)(b)）を確かめる）
-// 使い方（式のひな形。__SEEDS__・__SPON__・__RETIRE__・__LIVE__・__STOP__・__WANT__ を sed で替えて scratchpad に置き、shot の --eval に渡す）：
-//   sed -e "s/__SEEDS__/[4,33,39]/" -e "s/__SPON__/2/" -e "s/__RETIRE__/1/" -e "s/__LIVE__/1/" -e "s/__STOP__/0/" \
+// 使い方（式のひな形。__SEEDS__・__SPON__・__RETIRE__・__LIVE__・__STOP__・__SEARCH__・__WANT__ を sed で替えて scratchpad に置き、shot の --eval に渡す）：
+//   sed -e "s/__SEEDS__/[4,33,39]/" -e "s/__SPON__/2/" -e "s/__RETIRE__/1/" -e "s/__LIVE__/1/" -e "s/__STOP__/0/" -e "s/__SEARCH__/0/" \
 //       -e "s/__WANT__/['title','year','budget','plan','train','sponsor','news','offer','stage','guest','cut','announce','trouble','order','show','result','ending']/g" \
 //       docs/qa/min-play.tpl.js > $SCRATCH/min.js
 //   node tools/shot.mjs title --no-presets --no-build --sizes 390x844 --out $SCRATCH/shots --eval $SCRATCH/min.js
@@ -12,6 +12,8 @@
 // 回198（T-404 の検証）：育成スピン（train）と打診のおまかせ（offer）も、予算会議と同じにリールが回る。__STOP__ = 0（待つ）の最少のタップは前のまま（train 2・offer 2。何も起きない年 19、スポンサー2社で 21）。
 //   __STOP__ = 1 では「止める」が1回の画面ごとに1タップ増える（budget 3・train 3・offer 3。「止める」は budget 1＋train 3＋offer 1 の5回で、何も起きない年は 0社 19 → 24、2社 21 → 26）。
 //   画面ごとの期待は EXPECT[sc] ＋ その画面で押した「止める」の数（visit.stops）で、どの画面も1回の画面で1回までに縛る（上の fail）。EXPECT は __STOP__ に関わらず待つ形の数のまま（budget だけ __STOP__ で 3）。
+// 回202（T-405の検証）：__SEARCH__ = 1 なら、不祥事の news で探せるとき（[data-search]）は「代わりのスポンサーを探す」を押してから進む（news は 1 → 探すと 2 タップ。リールが回っているあいだは
+//   待つ（__STOP__ = 0）か「止める」を押す（news は 3）。0 なら前と同じ（探さない）。式に `-e "s/__SEARCH__/0/"` を足す。探した数・見つかった数を最後の行に出す。
 // __SPON__：スポンサー営業で選ぶ社数（0 が最少の操作。news の画面は、スポンサーを選ばないと出ない）。__RETIRE__：1 なら勇退を選べる年に「勇退する」を2回押す。
 // 押すのは本物のボタン（click()）だけ。タイマーの代わりに出すのは year の advance（tick と同じ。ただし知らせを自分で消さない）と show の perform（tickShow と同じ）だけ。
 // 回160（T-302 の検証）で直した：年をまたいだ知らせ（引退・デビュー）がある4月1日は year が止まって始まる（宿題 H-040 の (1)）ので、
@@ -30,7 +32,7 @@
   const scr = () => document.getElementById('app').getAttribute('data-screen');
   if (document.documentElement.getAttribute('data-preset') || innerWidth !== 390 || new URLSearchParams(location.search).get('screen') !== 'title') return 'skip';
   const fails = []; const fail = (m) => { ok = false; if (fails.length < 30) fails.push(m); };
-  const SEEDS = __SEEDS__; const SPON = __SPON__; const RETIRE = __RETIRE__; const LIVE = __LIVE__; const STOP = __STOP__; let retired = 0, retire1 = 0;
+  const SEEDS = __SEEDS__; const SPON = __SPON__; const RETIRE = __RETIRE__; const LIVE = __LIVE__; const STOP = __STOP__; const SEARCH = __SEARCH__; let searchedN = 0, foundN = 0; let retired = 0, retire1 = 0;
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   if (LIVE) ui.motion.live(true);
   // リールの演出の数（ui.motion.begin を包んで数える。ui.motion.log は 50 件までなので使わない）
@@ -64,7 +66,8 @@
         visitHist[key] = (visitHist[key] || 0) + 1;
         if (sc === 'cut') { if (visit.taps !== visit.cutClicks + 1) fail('seed ' + seed + ' cut taps ' + visit.taps + ' != ' + (visit.cutClicks + 1)); }
         else if (visit.retire) { /* 勇退の年は主ボタンのほかに「勇退する」を2回押す */ }
-        else if (EXPECT[sc] !== undefined && visit.taps !== EXPECT[sc] + (sc === 'budget' ? 0 : visit.stops)) fail('seed ' + seed + ' ' + sc + ' の1回の画面で ' + visit.taps + ' タップ（最少 ' + (EXPECT[sc] + (sc === 'budget' ? 0 : visit.stops)) + '）');
+        else if (EXPECT[sc] !== undefined && visit.taps !== EXPECT[sc] + (sc === 'budget' ? 0 : visit.stops) + visit.searches) fail('seed ' + seed + ' ' + sc + ' の1回の画面で ' + visit.taps + ' タップ（最少 ' + (EXPECT[sc] + (sc === 'budget' ? 0 : visit.stops) + visit.searches) + '）');
+        if (visit.searches > 1) fail('seed ' + seed + ' ' + sc + ' の1回の画面で「代わりを探す」を ' + visit.searches + ' 回押した（1回だけのはず）');
         if (visit.stops > 1) fail('seed ' + seed + ' ' + sc + ' の1回の画面で「止める」を ' + visit.stops + ' 回押した（回198。育成スピン・打診・予算会議は、1回の画面でリールが1回だけ回る）');
         visit = null;
       };
@@ -75,7 +78,7 @@
         if (sc === 'title') break;
         if (sc !== st.phase) { fail('seed ' + seed + ' phase ' + st.phase + ' なのに画面 ' + sc); break; }
         if (document.documentElement.scrollWidth > innerWidth + 1) fail('seed ' + seed + ' ' + sc + ' 横スクロール');
-        if (!visit || visit.sc !== sc) { endVisit(); visit = { sc, taps: 0, cutClicks: 0, stops: 0, notice: sc === 'year' && $('.y-news') ? 1 : 0 }; }
+        if (!visit || visit.sc !== sc) { endVisit(); visit = { sc, taps: 0, cutClicks: 0, stops: 0, searches: 0, notice: sc === 'year' && $('.y-news') ? 1 : 0 }; }
         if (sc === 'budget' && (!cur || cur.closed)) { cur = { taps: lead.taps, events: [], closed: false, y: st.year, notice: lead.notice, seq: lead.seq.slice() }; lead = { taps: 0, notice: 0, seq: [] }; }
         const t0 = taps;
         const pbn = $('[data-primary]');
@@ -116,7 +119,8 @@
           visit.retire = true; if (cur) cur.closed = true;
         } else {
           const p = $('[data-primary]');
-          if (sc === 'sponsor' && $$('[data-sponsor][aria-pressed="true"]').length < SPON) click($('[data-sponsor]:not([disabled]):not([aria-pressed="true"])'), 'スポンサー');
+          if (sc === 'news' && SEARCH && $('[data-search]')) { click($('[data-search]'), '代わりを探す'); visit.searches++; searchedN++; if (!ui.reel.spinning() && LIVE) fail('seed ' + seed + ' 探したのにリールが回っていない'); const ev = (ui.app.events || []).filter((e) => e.type === 'sponsorSearched').pop(); if (ev && ev.found) foundN++; }
+          else if (sc === 'sponsor' && $$('[data-sponsor][aria-pressed="true"]').length < SPON) click($('[data-sponsor]:not([disabled]):not([aria-pressed="true"])'), 'スポンサー');
           else if (p && !p.disabled) click(p, sc);
           else if (sc === 'plan') {
             if (!$('[data-theme][aria-pressed="true"]')) click($('[data-theme]:not([disabled])'), 'テーマ');
@@ -161,5 +165,5 @@
   if (errs.length) fail('例外・console.error ' + errs.length + ' 件 ' + errs[0]);
   try { if (localStorage.length) fail('保存しない URL なのに localStorage に書いた'); } catch (x) { /* 使えない */ }
   const hist = Object.keys(visitHist).sort().map((k) => k + '×' + visitHist[k]).join(' ');
-  return { ok, text: (ok ? 'ok' : 'NG') + '\n' + lines.join('\n') + '\n' + sumLine + '\n画面ごとのタップ数の分布（画面:1回の画面のタップ×回数） ' + hist + (fails.length ? '\n' + fails.join('\n') : '') };
+  return { ok, text: (ok ? 'ok' : 'NG') + '\n' + lines.join('\n') + '\n' + sumLine + '\n画面ごとのタップ数の分布（画面:1回の画面のタップ×回数） ' + hist + (SEARCH ? '\n代わり探し：探した ' + searchedN + ' 回・見つかった ' + foundN + ' 回' : '') + (fails.length ? '\n' + fails.join('\n') : '') };
 })()
