@@ -281,7 +281,7 @@
     return Dopa.money.cutOptions(state).map((o) => ({ type: 'cut', id: o.id }));
   }
 
-  // 降板の手当ての操作。先頭は shrink（代役のギャラを払わずに閉じる）、続けて代役の候補（ギャラの安い順）。候補がいなければ shrink だけ
+  // 降板の手当ての操作。先頭は shrink（代役のギャラを払わずに閉じる）、続けて代役の候補（trouble.candidates の枠の順。T-521）。候補がいなければ shrink だけ
   function troubleActions(state) {
     const out = [{ type: 'shrink' }];
     for (const c of Dopa.trouble.candidates(state)) out.push({ type: 'substitute', singerId: c.singer.id });
@@ -1158,6 +1158,12 @@
     return m.left(money);
   }
 
+  // 代役の候補の枠の字（T-521。(o3)）
+  function candidateKindLabel(kind) {
+    const sub = Dopa.config.trouble.substitute;
+    return kind === 'spare' ? sub.spareLabel : labelOf(sub.kinds, kind);
+  }
+
   function troubleView(state) {
     if (state.phase !== 'trouble' || !state.trouble) return null;
     const t = state.trouble;
@@ -1166,8 +1172,15 @@
       team: t.team,
       kind: t.kind,
       kindLabel: labelOf(Dopa.config.trouble.kinds.heavy, t.kind),
-      // T-204（(v5)）：その候補で substitute したあとの残りと、shrink したあとの出場者の数
-      candidates: Dopa.trouble.candidates(state).map((c) => ({ singerId: c.singer.id, fee: c.fee, leftAfter: troubleLeftAfter(state, c.singer.id) })),
+      // T-204（(v5)）：その候補で substitute したあとの残りと、shrink したあとの出場者の数。
+      // T-521（(o3)）：その候補の枠（kind）と字（kindLabel。config.trouble.substitute.kinds[].label、spare は spareLabel）
+      candidates: Dopa.trouble.candidates(state).map((c) => ({
+        singerId: c.singer.id,
+        fee: c.fee,
+        leftAfter: troubleLeftAfter(state, c.singer.id),
+        kind: c.kind,
+        kindLabel: candidateKindLabel(c.kind),
+      })),
       countAfterShrink: state.cast.length - 1,
     };
   }

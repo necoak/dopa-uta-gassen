@@ -11,6 +11,7 @@ import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 const { loadEngine } = require('../helpers/engine.js');
+const { expectedCandidates } = require('../helpers/substitute.js');
 
 const Dopa = loadEngine();
 const U = Dopa.engine;
@@ -351,7 +352,7 @@ test('起きやすさ（本物の config、多数のシード）：降板した�
 // 完了条件3：trouble の画面（view・actions・イベント）と、3つの時期 × shrink・substitute
 // ---------------------------------------------------------------------------
 
-test('trouble：eventOpened（random true、detail { singerId, team, kind }）。view.trouble の形。actions は shrink（先頭）と候補ごとの substitute。候補は出場していない・断っていない歌手のうちギャラの安い順に config の人数', () => {
+test('trouble：eventOpened（random true、detail { singerId, team, kind }）。view.trouble の形。actions は shrink（先頭）と候補ごとの substitute。候補は出場していない・断っていない歌手から性格の違う枠で config の人数（T-521。1人目はギャラのいちばん安い人のまま）', () => {
   for (const seed of [1, 2, 3, 4, 5]) {
     const { op, s } = openTrouble(HEAVY1, after('offer', seed));
     assert.equal(op.random, true);
@@ -364,15 +365,22 @@ test('trouble：eventOpened（random true、detail { singerId, team, kind }）�
     assert.equal(v.team, null);
     assert.equal(v.kind, op.detail.kind);
     assert.equal(v.kindLabel, HEAVY_KINDS.find((k) => k[0] === v.kind)[1]);
-    // 候補：自分で数えた「出場していない・断っていない歌手」を額の安い順（同じなら人気の高い順、顔ぶれの並び）
+    // 候補：自分で数えた「出場していない・断っていない歌手」を額の安い順（同じなら人気の高い順、顔ぶれの並び）。
+    // T-521 で候補は性格の違う枠になった（docs/api.md 5節）。1人目（cheap）は、この並びの先頭のまま
     const free = s.singers
       .map((x, i) => ({ x, i, fee: r1(x.fee * SUB_RATE) }))
       .filter(({ x }) => !s.cast.some((c) => c.id === x.id) && !s.offers.declined.includes(x.id))
-      .sort((a, b) => a.fee - b.fee || b.x.popularity - a.x.popularity || a.i - b.i)
-      .slice(0, config.trouble.substitute.candidates);
-    assert.deepEqual(plain(v.candidates.map(({ singerId, fee }) => ({ singerId, fee }))), plain(free.map(({ x, fee }) => ({ singerId: x.id, fee }))));
-    for (const c of v.candidates) assert.deepEqual(Object.keys(c), ['singerId', 'fee', 'leftAfter']);
-    assert.deepEqual(plain(HEAVY1.engine.actions(s)), plain([{ type: 'shrink' }, ...free.map(({ x }) => ({ type: 'substitute', singerId: x.id }))]));
+      .sort((a, b) => a.fee - b.fee || b.x.popularity - a.x.popularity || a.i - b.i);
+    assert.deepEqual(plain({ singerId: v.candidates[0].singerId, fee: v.candidates[0].fee, kind: v.candidates[0].kind }), { singerId: free[0].x.id, fee: free[0].fee, kind: 'cheap' });
+    // 全体は、5節の文から別に数えた期待（tests/helpers/substitute.js）と同じ。人数は config の人数（もとが足りれば）、同じ人を2回並べない
+    const want = expectedCandidates(s, config);
+    assert.equal(want.length, Math.min(config.trouble.substitute.candidates, free.length));
+    assert.deepEqual(plain(v.candidates.map(({ singerId, fee, kind }) => ({ singerId, fee, kind }))), want);
+    assert.equal(new Set(v.candidates.map((c) => c.singerId)).size, v.candidates.length);
+    for (const c of v.candidates) assert.ok(free.some(({ x, fee }) => x.id === c.singerId && fee === c.fee), `${c.singerId} はもとの中の人で、額は提示の額`);
+    // T-521 で kind・kindLabel を足した（(o3)。いまあるキーのあと）
+    for (const c of v.candidates) assert.deepEqual(Object.keys(c), ['singerId', 'fee', 'leftAfter', 'kind', 'kindLabel']);
+    assert.deepEqual(plain(HEAVY1.engine.actions(s)), plain([{ type: 'shrink' }, ...want.map((c) => ({ type: 'substitute', singerId: c.singerId }))]));
     // ほかの phase の項目は null、trouble の画面では advance も proceed も出せない
     assert.equal(HEAVY1.engine.view(s).cut, null);
     for (const bad of [{ type: 'advance' }, { type: 'proceed' }]) assert.equal(HEAVY1.engine.apply(s, bad).events[0].type, 'rejected');

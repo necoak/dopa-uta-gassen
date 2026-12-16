@@ -46,6 +46,15 @@
     return ranks[ranks.length - 1].rank;
   };
 
+  // いちばん強く届く世代の位置（reach のいちばん大きい世代。同じなら前＝若い世代）。代役の候補の「穴を埋める人」（trouble.candidates。T-521）と
+  // sim の曲順（同じ世代が続かない）が使う。式はここ1か所だけに置く（docs/api.md 5節「代役の候補（M5。T-521）」）
+  singers.mainGen = function (singer) {
+    const reach = singer.reach;
+    let best = 0;
+    for (let g = 1; g < reach.length; g += 1) if (reach[g] > reach[best]) best = g;
+    return best;
+  };
+
   // 届く世代 → 「60代〜70代」の形（いちばん強い世代の labelRatio 以上に届く世代の、いちばん下からいちばん上まで）
   singers.reachLabel = function (reach) {
     const gens = Dopa.config.generations;

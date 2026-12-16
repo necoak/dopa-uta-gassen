@@ -46,6 +46,8 @@ const NAMES = {
   'trouble.kinds.light': [['tabloid', '週刊誌の報道'], ['agency', '事務所とのトラブル']],
   'trouble.kinds.heavy': [['health', '体調不良'], ['throat', '喉の不調']],
   'trouble.remedies': [['shrink', '枠を詰める'], ['substitute', '代役を立てる']],
+  // T-521（D-061）：代役の候補の枠（docs/api.md 3.1節の trouble.substitute.kinds。先頭は cheap＝下のテスト）
+  'trouble.substitute.kinds': [['cheap', '安く済む人'], ['popular', '人気のある人'], ['fill', '穴を埋める人']],
   'offer.fees': [['low', '相場より安く'], ['standard', '相場どおり'], ['high', '上乗せ']],
   'offer.answers': [['accept', '承諾'], ['hold', '保留'], ['decline', 'お断り']],
   'cut.kinds': [
@@ -266,4 +268,14 @@ test('T-201：見本のゲームの値は消え、version は 0.2（企画書1�
   assert.equal(config.version, '0.2');
   assert.deepEqual(config.modes.map((m) => m.key), ['normal']);
   assert.equal(config.storage.key, 'dopautagassen.v1');
+});
+
+test('T-521：代役の候補の枠の先頭は cheap（actions() の先頭の代役が T-521 より前の1人目と同じ人。D-063）。spare の字があり、人数と提示は変えない', () => {
+  const sub = config.trouble.substitute;
+  assert.equal(sub.kinds[0].key, 'cheap');
+  assert.equal(new Set(sub.kinds.map((k) => k.key)).size, sub.kinds.length, 'kinds のキーが重ならない');
+  assert.ok(!sub.kinds.some((k) => k.key === 'spare'), 'spare は kinds に入れない（埋めの枠）');
+  assert.equal(sub.spareLabel, 'ほかに頼める人');
+  assert.equal(sub.candidates, 3);
+  assert.equal(sub.fee, 'standard');
 });

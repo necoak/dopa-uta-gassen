@@ -809,9 +809,20 @@ maxPerYear: 2,
 },
 
 
+
+
 substitute: {
 candidates: 3,
 fee: 'standard',
+
+
+
+kinds: [
+{ key: 'cheap', label: '安く済む人' },
+{ key: 'popular', label: '人気のある人' },
+{ key: 'fill', label: '穴を埋める人' },
+],
+spareLabel: 'ほかに頼める人',
 },
 
 
@@ -1551,6 +1562,15 @@ singers.rankOf = function (value) {
 const ranks = cfg().ranks;
 for (const r of ranks) if (value >= r.min) return r.rank;
 return ranks[ranks.length - 1].rank;
+};
+
+
+
+singers.mainGen = function (singer) {
+const reach = singer.reach;
+let best = 0;
+for (let g = 1; g < reach.length; g += 1) if (reach[g] > reach[best]) best = g;
+return best;
 };
 
 
@@ -2909,17 +2929,60 @@ return { key: 'trouble', detail: { singerId: s.id, team, kind: kind.key } };
 
 
 
+
+
+
+
+
+
+
+
+
 trouble.candidates = function (state) {
 const K = Dopa.casting;
+const S = Dopa.singers;
 const sub = cfg().substitute;
 const index = {};
 state.singers.forEach((s, i) => {
 index[s.id] = i;
 });
-return K.available(state)
-.map((s) => ({ singer: s, fee: K.amountOf(s, sub.fee) }))
-.sort((a, b) => a.fee - b.fee || b.singer.popularity - a.singer.popularity || index[a.singer.id] - index[b.singer.id])
-.slice(0, sub.candidates);
+const byCheap = (a, b) => a.fee - b.fee || b.singer.popularity - a.singer.popularity || index[a.singer.id] - index[b.singer.id];
+const byPopular = (a, b) => b.singer.popularity - a.singer.popularity || a.fee - b.fee || index[a.singer.id] - index[b.singer.id];
+const pool = K.available(state).map((s) => ({ singer: s, fee: K.amountOf(s, sub.fee) }));
+const cheapOrder = pool.slice().sort(byCheap);
+const t = state.trouble;
+const out = t ? state.singers.find((s) => s.id === t.singerId) : null;
+const taken = {};
+const free = (c) => !taken[c.singer.id];
+const head = (list) => (list.length ? list[0] : null);
+
+const pickers = {
+
+cheap: () => head(cheapOrder.slice(0, 1).filter(free)),
+popular: () => head(pool.slice().sort(byPopular).slice(0, 1).filter(free)),
+fill: () => {
+if (!out) return null;
+const g = S.mainGen(out);
+const sameGen = (c) => S.mainGen(c.singer) === g;
+const sameGenre = (c) => c.singer.genre === out.genre;
+const fits = pool.filter((c) => free(c) && (sameGen(c) || sameGenre(c)));
+return head(fits.sort((a, b) => sameGen(b) - sameGen(a) || sameGenre(b) - sameGenre(a) || b.singer.reach[g] - a.singer.reach[g] || byCheap(a, b)));
+},
+};
+const result = [];
+for (let i = 0; i < sub.candidates; i += 1) {
+const slot = sub.kinds[i];
+let pick = slot && pickers[slot.key] ? pickers[slot.key]() : null;
+let kind = slot ? slot.key : 'spare';
+if (!pick) {
+pick = head(cheapOrder.filter(free));
+kind = 'spare';
+}
+if (!pick) break;
+taken[pick.singer.id] = true;
+result.push({ singer: pick.singer, fee: pick.fee, kind });
+}
+return result;
 };
 
 
@@ -5421,6 +5484,12 @@ money = m.withLines(money, [], [{ key: 'singer', id: sub.id, label: '', value: D
 return m.left(money);
 }
 
+
+function candidateKindLabel(kind) {
+const sub = Dopa.config.trouble.substitute;
+return kind === 'spare' ? sub.spareLabel : labelOf(sub.kinds, kind);
+}
+
 function troubleView(state) {
 if (state.phase !== 'trouble' || !state.trouble) return null;
 const t = state.trouble;
@@ -5430,7 +5499,14 @@ team: t.team,
 kind: t.kind,
 kindLabel: labelOf(Dopa.config.trouble.kinds.heavy, t.kind),
 
-candidates: Dopa.trouble.candidates(state).map((c) => ({ singerId: c.singer.id, fee: c.fee, leftAfter: troubleLeftAfter(state, c.singer.id) })),
+
+candidates: Dopa.trouble.candidates(state).map((c) => ({
+singerId: c.singer.id,
+fee: c.fee,
+leftAfter: troubleLeftAfter(state, c.singer.id),
+kind: c.kind,
+kindLabel: candidateKindLabel(c.kind),
+})),
 countAfterShrink: state.cast.length - 1,
 };
 }
@@ -5857,9 +5933,7 @@ return (s.popularity || 0) * (w.popularity || 0) + (s.skill || 0) * (w.skill || 
 
 
 function mainGen(s) {
-let best = 0;
-for (let g = 1; g < s.reach.length; g += 1) if (s.reach[g] > s.reach[best]) best = g;
-return best;
+return Dopa.singers.mainGen(s);
 }
 
 

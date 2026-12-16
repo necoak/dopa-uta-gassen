@@ -95,19 +95,62 @@
     return { key: 'trouble', detail: { singerId: s.id, team, kind: kind.key } };
   };
 
-  // 代役の候補（docs/api.md 5節の暫定）：出場していない・断っていない・今年降板していない歌手のうち、ギャラの安い順に candidates 人。
-  // 同じ額なら人気の高い順、顔ぶれの並び。[{ singer, fee }]（fee は config.trouble.substitute.fee の提示の額）
+  // 代役の候補（docs/api.md 5節「代役の候補（M5。T-521）」、企画書の「歌手のトラブル」の行、D-061〜D-063）。
+  // もと：出場していない・断っていない・今年降板していない歌手（Dopa.casting.available）。払えるかでは絞らない（残りが0を割ればケチ進行）。
+  // config.trouble.substitute.kinds の枠の順に1人ずつ選び、先の枠で選んだ人はあとの枠で選ばない：
+  //   cheap   安く済む人：提示の額（substitute.fee）の安い順（同じなら人気の高い順、顔ぶれの並び）の先頭（T-521 より前の候補の1人目と同じ人）
+  //   popular 人気のある人：人気のいちばん高い人（同じなら額の安い順、顔ぶれの並び）
+  //   fill    穴を埋める人：まだ選ばれていない人のうち、降板した歌手といちばん強く届く世代（Dopa.singers.mainGen）が同じ人か、ジャンルが同じ人。
+  //           並び：世代が同じ人を先 → ジャンルも同じ人を先 → 降板した歌手のいちばん強く届く世代への reach の大きい順 → cheap と同じ並び
+  //   spare   ほかに頼める人：cheap・popular の人がすでに選ばれていた（重なり）か、fill に当てはまる人がいない（state.trouble が null も）ときの埋め。
+  //           まだ選ばれていない人のうち cheap と同じ並びの先頭。いなければその枠から後は出さない（候補が substitute.candidates 人より少なくなる）
+  // 数は substitute.candidates 人。kinds より多ければ残りは spare。並びは枠の順。
+  // 戻り：[{ singer, fee, kind }]（fee は提示の額、kind は 'cheap'・'popular'・'fill'・'spare'）。乱数を引かない。state を書き換えない
   trouble.candidates = function (state) {
     const K = Dopa.casting;
+    const S = Dopa.singers;
     const sub = cfg().substitute;
     const index = {};
     state.singers.forEach((s, i) => {
       index[s.id] = i;
     });
-    return K.available(state)
-      .map((s) => ({ singer: s, fee: K.amountOf(s, sub.fee) }))
-      .sort((a, b) => a.fee - b.fee || b.singer.popularity - a.singer.popularity || index[a.singer.id] - index[b.singer.id])
-      .slice(0, sub.candidates);
+    const byCheap = (a, b) => a.fee - b.fee || b.singer.popularity - a.singer.popularity || index[a.singer.id] - index[b.singer.id];
+    const byPopular = (a, b) => b.singer.popularity - a.singer.popularity || a.fee - b.fee || index[a.singer.id] - index[b.singer.id];
+    const pool = K.available(state).map((s) => ({ singer: s, fee: K.amountOf(s, sub.fee) }));
+    const cheapOrder = pool.slice().sort(byCheap);
+    const t = state.trouble;
+    const out = t ? state.singers.find((s) => s.id === t.singerId) : null;
+    const taken = {};
+    const free = (c) => !taken[c.singer.id];
+    const head = (list) => (list.length ? list[0] : null);
+    // 枠ごとの選び方。null は「該当なし・重なり」（spare で埋める）
+    const pickers = {
+      // cheap・popular は、もと全体の並びの先頭の人。その人が先の枠ですでに選ばれていれば重なり（kinds を並べ替えたときも同じ形）
+      cheap: () => head(cheapOrder.slice(0, 1).filter(free)),
+      popular: () => head(pool.slice().sort(byPopular).slice(0, 1).filter(free)),
+      fill: () => {
+        if (!out) return null;
+        const g = S.mainGen(out);
+        const sameGen = (c) => S.mainGen(c.singer) === g;
+        const sameGenre = (c) => c.singer.genre === out.genre;
+        const fits = pool.filter((c) => free(c) && (sameGen(c) || sameGenre(c)));
+        return head(fits.sort((a, b) => sameGen(b) - sameGen(a) || sameGenre(b) - sameGenre(a) || b.singer.reach[g] - a.singer.reach[g] || byCheap(a, b)));
+      },
+    };
+    const result = [];
+    for (let i = 0; i < sub.candidates; i += 1) {
+      const slot = sub.kinds[i];
+      let pick = slot && pickers[slot.key] ? pickers[slot.key]() : null;
+      let kind = slot ? slot.key : 'spare';
+      if (!pick) {
+        pick = head(cheapOrder.filter(free));
+        kind = 'spare';
+      }
+      if (!pick) break;
+      taken[pick.singer.id] = true;
+      result.push({ singer: pick.singer, fee: pick.fee, kind });
+    }
+    return result;
   };
 
   // 曲順から降板した歌手を消す（toId が null）か、代役に替える（T-108 の曲順の形に合わせる。頭の注）

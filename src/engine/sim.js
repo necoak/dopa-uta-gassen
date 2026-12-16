@@ -47,11 +47,9 @@
     return (s.popularity || 0) * (w.popularity || 0) + (s.skill || 0) * (w.skill || 0) + (s.buzz || 0) * (w.buzz || 0);
   }
 
-  // いちばん強く届く世代の位置（同じなら若い世代）
+  // いちばん強く届く世代の位置（同じなら若い世代）。式は Dopa.singers.mainGen の1か所（T-521）
   function mainGen(s) {
-    let best = 0;
-    for (let g = 1; g < s.reach.length; g += 1) if (s.reach[g] > s.reach[best]) best = g;
-    return best;
+    return Dopa.singers.mainGen(s);
   }
 
   // 予備費の額（view の budget.total × config.sim.reserve）
