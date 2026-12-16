@@ -2,6 +2,8 @@
 
 持ち主：PM（変えるときは PM の承認が要る。`CLAUDE.md`）。
 
+更新：2026-12-16（**M5 の計画**。PM。M5 の約束の**案**を足した（どれも「案」の印付き。実装はまだない。実装のあと M5 の記録の回（回290）の pm が実装に合わせて印を外す）。足すだけで、いまある約束の意味は変えていない。(1) **7節「view の書き足し（M5。T-502。案）」**：(o1) `show.winner`・`show.winnerLabel`（宿題 H-052 (4)）、(o2) `budgetMeeting.leftAfter`（宿題 H-034 (3) の見出しのため）。(2) **8.1節**：`resume` が `choices` の形も見る（宿題 H-054 (2)）。state のキーは足さない（`v` は 1 のまま）。乱数を引かない。コミットは PO（回223））
+
 更新：2026-12-16（回221。**T-410 の記録：M4 の約束を実装に合わせ、「案」の印を外した**。PM。T-401〜T-409 の実装（`src/engine/config.js`・`singers.js`・`show.js`・`save.js`、`src/ui/fx.js`・`sound.js`・`storage.js`・`app.js`・`screen-*.js`）を読み、M4 の各回の dev-engine・dev-ui の報告（回185〜216）の「api.md に足してほしいもの」と、宿題 H-046 (3)・H-047 (1)・H-048 (3)・H-049 (8)・H-050 (7)・H-051 (8)・H-052 (11)・H-053 (8)・H-054 (5) の注を入れた。M4 の11見本は、エンジンと画面のファイル（selftest を除く）を node の vm に読み込んで作り、シードと日付と中身が 9節の表のとおりなこと、41見本・58対象を確かめた（何も書き換えていない）。(1) **3.1節**：M4 の6行の案の印を外し、`timing` のキーの並びと「`Object.keys(config.timing)` を秒数として回さない」注、T-409 で値を変えず `tests/engine/config.test.js` が値を固定したことを足した。(2) **4.1節**：M4 の注を確定にし、`year`・`show` の行の早送りの倍率の置き場所を `config.timing.fastForward` に直した。本番の最後の組のリールのあいだだけ主ボタンが「結果へ」（FX3 の例外。D-057 (1)）。(3) **7節「view の書き足し（M4）」**：案の印を外し、(n1) の式と (n2) のキーの並び。(4) **8.1節**：`resume` の確かめる順の 3 に入れ子の形（T-409。宿題 H-043）、「限界」の段落を分け直した。(5) **8.2節**：案の印を外し、読めない `prev`・`best` の決まり、画面の `ui.app.record`・`ui.recordNews`。(6) **9節**：「演出・音・振動（M4）」の案の印を外し、入口を実装に合わせた（足したもの：`ui.motion.active`・`begin`・`end`、`ui.reel.cancel`・`spinning`・`spin` の `opts`、`ui.sound.created`・`tapped`・`names`、`cue` の戻り、`ui.music` の `keys`・`maxSeconds`・`range`・`compose` の戻り・`play` の動き、`ui.vibe.supported`・`patterns`、`ui.store` の `prefsKey`・`applyPrefs`・`togglePref`、`ui.titleFace`、`ui.yearRun.state().flash`、`ui.showRun` の書き足し、`ui.recordNews`・`ui.app.record`）。演出と音・振動の表（FX8）、画面ごとの目印、M4 の11見本の作り方とシード、M4 の終わりの数（17画面・41見本・58対象・`SHORT_SCREENS` 14画面・基準画像 277枚）、`ui.phrases` を使うところ（4か所）、M4 で足したファイル（`fx.js`・`sound.js`）。(7) **9.5節**：M4 の注を確定にし、T-409 で `timing` を変えなかったこと、式と画面の秒数の違い（おまかせの打診、ケチ進行の知らせ）は式が長い安全側であることを足した。(8) **10節**：この回の段落。エンジンと UI の約束（3節〜8節）の意味を変えたものはない。コミットは PO（回221））
 
 更新：2026-12-15（**M4 の計画**。PM。〔回221 で実装に合わせて案の印を外した。上の行〕M4 の約束の**案**を足した（どれも「案」の印付き。実装はまだない。実装のあと M4 の記録の回（回221）の pm が実装に合わせて「案」を外す）。(1) **3.1節**：`timing.fastForward`・`reducedMotion`・`effectKeys`・`reelStagger`・`gradeSpin` と `sound.tunes` の行（T-401）。(2) **4.1節**：M4 の演出でもタップの数を変えない注と、`FAST_FORWARD` を config に移す案（D-048 (8)）。(3) **7節「view の書き足し（M4。T-401）」**：`singer.tune`、`show.slots[].time`・`show.guestAt`（宿題 H-039 の (2)）。(4) **8.2節**：`Dopa.save.newBest`（最高記録の更新の知らせ。PO の判断 (12)）。(5) **9節「演出・音・振動（M4）」**：`ui.motion`・`ui.reel`・`ui.sound`・`ui.music`・`ui.vibe`・`ui.store` の設定、演出の決まり（結果を変えない、主ボタンを止める演出の秒数は config、タップを増やさない、見本は静止画、見本と自己テストでは鳴らさない、動きを減らす設定、早送り）、目印 `data-reel`・`data-fx`・`data-sound`・`data-vibe`、見本の表の M4 の行、M4 のあとの数（17画面・41見本・58対象・277枚）。(6) **9.5節**：M4 で画面が秒数を本当に使うこと、式は変えないこと。消した約束・意味を変えた約束はない（`ui.pace.fastForward` は名前と意味のまま、値の置き場所だけが config に移る）。`docs/backlog.md` の「M4 演出」の節と合わせて読む。コミットは PO（回184。M3 の D-050 (6) と同じ形）。
@@ -964,6 +966,19 @@ show:   { …, slots: [{ singerId, team, timeLabel, grade, gradeLabel, score, ti
 - グラフの目標の線（宿題 H-039 の (3)）は、いまある `view.target` を使う（view に足していない。T-407 の `.sh-goal[data-target]`）
 - 確かめ方（`tests/engine/view-t401.test.mjs`。回186 の qa が壊して効くことを確かめた）：(n1) は seed 1〜30 の1年目と3年目の全部の歌手（デビューした歌手も）で 1〜3 に入り、同じ歌手は年をまたいで同じ、7ジャンルのそれぞれで2つ以上の番号が出る、view に出る歌手の形のどこにも付き `view.singers` と同じ番号、id だけから決まる、state に入らない。(n2) は12組・11組の年で `view.order` の値と同じ（急な話を呼んだ年・呼ばなかった年）。view を何度呼んでも state とそのあとの `apply` の結果が変わらない（C6）
 
+### view の書き足し（M5。T-502。案。2026-12-16 M5 の計画で PM が書いた。足すだけ）
+
+M5 の画面の直し（T-503・T-505）が要る数。どれも view が乱数を引かない決まり（M1 の C6）のまま、そのときの state から決まる。いまある項目の意味と形は変えない。**state のキーは足さない**（`v` は 1 のまま）。名前は案で、dev-engine が変えたら報告に書く（回290 の pm が直す）。
+
+```js
+show:          { …（上のまま）, winner, winnerLabel }        // (o1) 宿題 H-052 (4)。キーは show の最後（guestAt のあと）
+budgetMeeting: { …（上のまま）, leftAfter }                  // (o2) 宿題 H-034 (3)。キーは budgetMeeting の最後
+```
+
+- **(o1) `show.winner`・`show.winnerLabel`**（phase `show` のとき）：最後の組が歌い終えた（`show.done` が true）あとは、`showEnded` の `winner`（`shu`・`gin`・`draw`）と同じ値と、その文（`result.winnerLabel` と同じ `config.feedTexts.winners` の文）。歌い終える前は両方 null。出すのは state の本番の記録（`state.show.ended`）から（`showEnded` を作るところと式を2か所に持たない）。画面 `show` は、勝ち組の発表（`.sh-now.is-done[data-winner]`）をイベントを覚えずにこれで描く（T-503。イベントのない描き直しでも「朱組の勝ち」などが出る）
+- **(o2) `budgetMeeting.leftAfter`**（phase `budget` のとき）：スロットを回したあと（`spun` が true）は、その額のまま `proceed` したあとの `budget.left`（実際に `proceed` したあとの値と同じ。`Dopa.money.round` の0.1の丸め）。回す前は null。画面 `budget` は、回したあとの見出しの「予算 残り」をこの数で出す（T-505。画面で足し引きしない＝UC2）
+- 確かめ方（T-502 の完了条件）：(o1) は12組・11組の年、朱組の勝ち・銀組の勝ち・引き分けの年で `showEnded.winner` と `result.winner` と同じ、途中は null。(o2) は1年目と2年目以降（前の年の罰の行がある年を含む）で、実際に `proceed` したあとの `budget.left` と同じ。view を何度呼んでも state とそのあとの `apply` の結果が変わらない（C6）
+
 ## 8. 保存
 
 キーは `dopautagassen.v1`（`config.storage.key`）。中身は1つの JSON。
@@ -1012,6 +1027,7 @@ Dopa.save.parse(string) -> { best, run, broken }      // T-201 から。壊れ�
     2. 年の始めでない（`toRun` と同じ8条件。`game` が違う、`v` がない・古い・新しい、phase が `year` でない、`day` が 0 でない、`done` が空でない、`event` がある、`finished` が true、`ending` がある）
     3. **`create` の state の46キーのどれかがない、または値の種類が違う**（`save.js` の `RUN_SHAPE`。種類は 有限の数・文字列・真偽・配列・オブジェクト（null・配列でない）・それか null・null の別。例：`history` が文字列、`lastYear` が数）。`singers` が空の配列、`rng`・`seed` が有限の数でない、`year` が1以上の整数でない、`mode` が `config.modes` の `key` にない。**入れ子の形（T-409。宿題 H-043 (1)(4)。D-052 (2)。2026-12-16 回221 に PM が足した。`save.js` の `isNestedShape`）**：`money` は `decided` が真偽・`meeting` が有限の数・`adjust` と `spend` が「`value` が有限の数のオブジェクト」の配列、`counts` は `steps` に `month`・`week`・`day`、`spins` に `budget`・`offer`・`search`・`train` が全部あってどの値も有限の数（`COUNT_STEPS`・`COUNT_SPINS`）・`opened`・`show`・`performs` が有限の数、`offers` は `declined` が文字列の配列・`holds` が値が有限の数のオブジェクト・`last` が null かオブジェクト、`cast` は各要素がオブジェクトで `id` が文字列・`fee` が有限の数。形だけを見る（年の始めの値が空か0かは見ない）。**余分なキーは読める**（捨てずに残す）。数の範囲は `year` のほかは見ない（`target`・`missStreak`・`budgetPenalty`・`borrow` などは有限の数かどうかだけ。手で書き換えた意味の壊れは防がない＝D-052 (3)）
     4. **試しに動かす**：別の写し（返す state とは別）で `view` → `actions`（`advance` があるか）→ `apply(advance)` を1回（例外が出ず、`rejected` のイベントがないか）→ 進んだ state の `view`。どこかで例外か、`advance` がないか、断られたら null。試しの写しは捨てる（試しの `advance` は写しの `rng` で引くので、返す state の `rng` は run のまま）
+- **`choices` の形の検査（M5。T-502。案。宿題 H-054 (2)）**：上の 3 の入れ子の形に `choices` を足す：`theme`・`host` は文字列か null、`sponsors`・`stage` は文字列の配列。違えば null（例：`choices.sponsors` がない・数・数の配列）。年の始めの `choices` は `{ theme: null, host: null, sponsors: [], stage: [] }` なので、正しい run はいまのまま通る。下の「限界」の「`choices` の中の形も見ない」は、T-502 のあとは null にするものに移る（回290 の pm が直す）
 - **`COUNT_STEPS`・`COUNT_SPINS`**（`save.js`）は `create` の `counts` のキー（`uta.js` の `emptyCounts`）と同じ。state の `counts`（と `money`・`offers`・`cast` の形）を変えるタスクは、この定数と `isNestedShape`、`tests/engine/save.test.mjs`（create の形と同じかを見る）を直し、`v` を上げる（下の「state の形の版 `v`」）
 - **限界（T-303。回163 の qa。T-409 で分け直した。2026-12-16 回221 に PM が直した）**：
     - **T-409 から `resume` が null にするもの**：上の 3 の入れ子の壊れ（`money.adjust` が文字列・null、`money` が `{}`、`offers` が `{}`、`counts.spins` がない、`cast` の要素に `fee` がない・`offers.holds` の値が文字列 など）。`docs/qa/save-check.tpl.js` の m9 の入れ子の6通りは、T-409 から「`resume` が null にした」で合格する
