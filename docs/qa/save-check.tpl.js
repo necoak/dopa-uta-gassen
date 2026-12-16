@@ -37,6 +37,8 @@
 //   m8  ?seed=・?screen=・?preset=・?selftest で開いた親ページは、保存に続きがあっても読まず（loadRun・loadBest が null、「続きから」が出ない）、書かない（saveRun・saveEnd・clearRun が false）
 //   m9  resume を通るが遊ぶと落ちる run（money.adjust が文字列、offers が {}、counts.spins がない…）→ 「続きから」→ 落ちたところでタイトルに戻り、
 //       保存の run が null・最高記録は残る・「続きから」が出ない・「はじめる」で遊べる・例外と console.error が0件
+//       （回217・T-409：money.adjust が文字列・offers が {}・counts.spins がない など入れ子の形の壊れ6通りは、`resume` の入口が null にする（式は「resume が null にした」で合格）。
+//        resume を通って画面の守り（D-052 (1)）まで届くのは history に null・guest が {} の2通りだけ。この2通りが守りの動きを見張る）
 //   a1  年をまたいだ知らせ（引退・デビュー）がある年の4月1日から「続きから」で開くと、知らせは出ず、止まらず進む
 //   a2  壊れた続きの守りは、保存してよい起動だけで効く：親ページ（?screen= などの確かめる起動）では ui.act がエンジンの例外をそのまま出し、
 //       iframe（保存してよい起動）では apply・actions・view の例外を受けて、続きを消してタイトルに戻る（D-052）。
