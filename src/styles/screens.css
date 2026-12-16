@@ -262,6 +262,8 @@
   white-space: nowrap;
 }
 .tt-genre-sub {
+  /* 型のひとことはいつも見出しの下の行に置く（T-504。宿題 H-048 (2)：幅によって横に並ぶジャンルと改行するジャンルが混ざった） */
+  flex-basis: 100%;
   color: var(--ink-weak);
   font-size: var(--fs-min);
 }

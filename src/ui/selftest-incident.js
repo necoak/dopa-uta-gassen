@@ -148,6 +148,27 @@
     return { ok: true, detail: 'stopped「' + box.textContent + '」' + (e ? '（sponsorSearched と同じ）' : '') };
   }, { screen: 'news' });
 
+  // T-504 の完了条件2（宿題 H-050 (5)）：下が大きく空かない。先へ進んだあとの残りの行は主ボタンのすぐ上にあり、
+  // 知らせのカード（と代わり探し）は、見出しと残りの行のあいだの縦の中ほど（上と下の空きが同じ）
+  var NEWS_GAP_MAX = 16; // 残りの行と主ボタンの行のあいだの許す空き（画面の gap 8px ＋ 余り）
+  var NEWS_CENTER_TOL = 4; // カードの上と下の空きの差の許す幅（px）
+  ui.registerSelfTest('news：下が大きく空かない（残りの行が主ボタンのすぐ上、カードは縦の中ほど）', function (ctx) {
+    var card = ctx.root.querySelector('.nw-card');
+    var after = ctx.root.querySelector('.nw-after');
+    var foot = ctx.root.querySelector('.actions');
+    if (!card || !after || !foot) return 'カード・残りの行・主ボタンの行のどれかがない';
+    var low = after.getBoundingClientRect();
+    var gapFoot = foot.getBoundingClientRect().top - low.bottom;
+    if (gapFoot > NEWS_GAP_MAX) return '残りの行と主ボタンのあいだが ' + Math.round(gapFoot) + 'px 空いている（' + NEWS_GAP_MAX + 'px まで）';
+    var prev = card.previousElementSibling;
+    var last = after.previousElementSibling;
+    if (!prev || !last) return 'カードの前か残りの行の前がない';
+    var up = card.getBoundingClientRect().top - prev.getBoundingClientRect().bottom;
+    var down = low.top - last.getBoundingClientRect().bottom;
+    if (Math.abs(up - down) > NEWS_CENTER_TOL) return 'カードが縦の中ほどにない（上の空き ' + Math.round(up) + 'px・下の空き ' + Math.round(down) + 'px）';
+    return { ok: true, detail: '上と下の空き ' + Math.round(up) + 'px・' + Math.round(down) + 'px、主ボタンの上 ' + Math.round(gapFoot) + 'px' };
+  }, { screen: 'news' });
+
   ui.registerSelfTest('news：ui.motion.ms(searchSpin) が config.timing.searchSpin × いまの倍率', function () {
     var t = Dopa.config.timing;
     var want = t.searchSpin * 1000 * (ui.motion.reduced() ? t.reducedMotion : 1) / (ui.pace.fast() ? t.fastForward : 1);

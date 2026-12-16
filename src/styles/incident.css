@@ -251,6 +251,60 @@
   flex: none;
 }
 
+/* 下の空き（T-504。宿題 H-050 (5)）：知らせのカードと代わり探しを、見出しと「先へ進んだあとの残り」のあいだの縦の中ほどに置き、
+   残りの行は主ボタンのすぐ上に寄せる（残りは主ボタンで進んだあとの額なので、ボタンと並べる）。
+   空きは自動の余白（margin: auto）が受けるので、高さ560で空きがないときは前と同じ並び。 */
+.screen.news .nw-card {
+  margin-top: auto;
+}
+.screen.news .nw-after {
+  margin-top: auto;
+}
+.screen.news .actions {
+  margin-top: 0;
+}
+/* 背の高い画面（高さ700以上）では、カードの字とリールを大きくして空きを埋める */
+@media (min-height: 700px) {
+  .screen.news .nw-card {
+    padding: 20px 18px;
+  }
+  .screen.news .nw-band {
+    margin: -20px -18px 14px !important;
+    padding: 8px 18px;
+    font-size: var(--fs-label);
+  }
+  .screen.news .nw-band-mark {
+    width: 20px;
+    height: 20px;
+  }
+  .screen.news .nw-card .nw-headline {
+    margin: 12px 0 18px;
+    font-size: 26px;
+  }
+  .screen.news .nw-delta .delta {
+    font-size: 28px;
+  }
+  .screen.news .nw-spin {
+    padding: 16px 12px 18px;
+  }
+  .screen.news .nw-spin-reel {
+    margin-top: 10px !important;
+  }
+  .screen.news .nw-reel {
+    min-width: 224px;
+    height: 80px;
+    font-size: 38px;
+  }
+  .screen.news .nw-reel.small {
+    min-width: 0;
+    height: 30px;
+    font-size: var(--fs-label);
+  }
+  .screen.news .nw-result {
+    padding: 14px 18px;
+  }
+}
+
 /* ---- ケチ進行 ---- */
 .ct-need {
   flex: none;

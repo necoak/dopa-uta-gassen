@@ -159,6 +159,22 @@
     return { ok: true, detail: G.length + 'ジャンル × ' + n + '曲' };
   }, { screen: 'title' });
 
+  // T-504 の完了条件4（宿題 H-048 (2)）：試聴の面の型のひとことは、どのジャンルも見出しの下の行にある（横に並ぶものと改行するものが混ざらない）
+  ui.registerSelfTest('タイトル：試聴の面の型のひとことが、どのジャンルも見出しの下の行にある', function (ctx) {
+    var rows = ctx.root.querySelectorAll('.tt-genre');
+    if (ui.titleFace !== 'sounds') return { ok: true, detail: '試聴の面でない' };
+    var bad = [];
+    for (var i = 0; i < rows.length; i++) {
+      var label = rows[i].querySelector('.tt-genre-label');
+      var sub = rows[i].querySelector('.tt-genre-sub');
+      if (!label || !sub || !sub.textContent) continue;
+      var l = label.getBoundingClientRect();
+      var r = sub.getBoundingClientRect();
+      if (r.top < l.bottom - 1 || Math.abs(r.left - l.left) > 1) bad.push(label.textContent);
+    }
+    return bad.length ? '見出しの横に並んでいる: ' + bad.join('、') : { ok: true, detail: rows.length + 'ジャンルとも下の行' };
+  }, { screen: 'title' });
+
   ui.registerSelfTest('タイトル：遊び方の面に見出しごとの文がある', function (ctx) {
     var parts = ctx.root.querySelectorAll('.tt-howto-part');
     if (ui.titleFace !== 'howto') return parts.length === 0 || '遊び方の面でないのに遊び方の文がある';

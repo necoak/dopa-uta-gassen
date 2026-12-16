@@ -332,6 +332,10 @@ div.of-row.st-cast {
 .of-reason-text {
   min-width: 0;
   color: var(--ink-weak);
+  /* 字と字のあいだでは折らず、空白と括弧の前で折る（T-504。宿題 H-049 (5)：幅320で「（昔から不仲のうわさ）」の「さ）」だけが
+     次の行に残った）。それでも1行に入らない語は overflow-wrap で中で折れる。区切りの箱（ui.phrases）にしないのは、
+     字の並びが箱で切れて、折れていない行の字の位置まで数画素ずれるため（H-044 (4)） */
+  word-break: keep-all;
   overflow-wrap: anywhere;
 }
 .of-after {
@@ -362,8 +366,13 @@ div.of-row.st-cast {
 }
 
 /* ---- 打診：返事のリールが回っている途中（T-404）。暗い箱にリール1本と、打診した歌手と提示 ---- */
+/* 返事の箱は、見出しの行と主ボタンのあいだを埋め、中身を縦の中ほどに置く（T-504。宿題 H-049 (1)：箱の下が大きく空いた） */
 .of-spin {
-  flex: none;
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
   padding: 14px 12px;
   border-radius: 14px;
   background: #1b2430;
@@ -408,6 +417,23 @@ div.of-row.st-cast {
   gap: 0 12px;
   font-size: var(--fs-label);
   color: #c9d2dc;
+}
+/* 背の高い画面（高さ700以上）では、リールと名前を大きくする */
+@media (min-height: 700px) {
+  .of-spin-label {
+    font-size: var(--fs-body);
+  }
+  .of-spin-reel {
+    margin: 12px 0 16px !important;
+  }
+  .of-reel {
+    min-width: 200px;
+    height: 88px;
+    font-size: 46px;
+  }
+  .of-spin-name {
+    font-size: 24px;
+  }
 }
 .of-spin-auto {
   font-size: var(--fs-body);

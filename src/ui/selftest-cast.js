@@ -256,6 +256,66 @@
     return Math.abs(got - want) < 1e-9 ? { ok: true, detail: got + 'ms' } : got + 'ms（期待 ' + want + 'ms）';
   }, { screen: 'offer' });
 
+  // T-504 の完了条件1（宿題 H-049 (1)）：返事のリールの画面は、返事の箱が主ボタンのすぐ上まで届き、箱の下が空かない
+  var SPIN_GAP_MAX = 16; // 返事の箱の下端と主ボタンの行の上端のあいだの許す空き（画面の gap 8px ＋ 余り）
+  ui.registerSelfTest('offer：返事のリールの画面は、返事の箱の下が空かない（箱が主ボタンの行のすぐ上まで届く）', function (ctx) {
+    var box = ctx.root.querySelector('.of-spin');
+    if (!box) return { ok: true, detail: '返事のリールの画面でない' };
+    var foot = ctx.root.querySelector('.actions');
+    if (!foot) return '主ボタンの行がない';
+    var gap = foot.getBoundingClientRect().top - box.getBoundingClientRect().bottom;
+    if (gap > SPIN_GAP_MAX) return '返事の箱の下が ' + Math.round(gap) + 'px 空いている（' + SPIN_GAP_MAX + 'px まで）';
+    var reel = box.querySelector('.reel');
+    var b = box.getBoundingClientRect();
+    var r = reel ? reel.getBoundingClientRect() : null;
+    if (!r) return 'リールがない';
+    // 中身は箱の縦の中ほど（リールの上と下の空きの差が箱の高さの半分より小さい）
+    var up = r.top - b.top;
+    var down = b.bottom - r.bottom;
+    if (Math.abs(up - down) > b.height / 2) return 'リールが箱の端に寄っている（上 ' + Math.round(up) + 'px・下 ' + Math.round(down) + 'px）';
+    return { ok: true, detail: '箱の下の空き ' + Math.round(gap) + 'px、箱の高さ ' + Math.round(b.height) + 'px' };
+  }, { screen: 'offer' });
+
+  // T-504 の完了条件3（宿題 H-049 (5)）：詳細の理由の括弧の部分（「（昔から不仲のうわさ）」など）が行の途中で割れない。
+  // 括弧の始めの字と終わりの字が同じ行にある（括弧の部分が1行より長いときは見ない）
+  function charTop(node, index) {
+    var range = document.createRange();
+    var walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
+    var pos = 0;
+    var t;
+    while ((t = walker.nextNode())) {
+      var len = t.nodeValue.length;
+      if (index < pos + len) {
+        range.setStart(t, index - pos);
+        range.setEnd(t, index - pos + 1);
+        var rects = range.getClientRects();
+        return rects.length ? rects[0].top : null;
+      }
+      pos += len;
+    }
+    return null;
+  }
+  ui.registerSelfTest('offer：詳細の理由の括弧の部分が行の途中で割れない（「さ）」だけが次の行に残らない）', function (ctx) {
+    var items = ctx.root.querySelectorAll('.of-reason-text');
+    if (!items.length) return { ok: true, detail: '詳細でない' };
+    var seen = 0;
+    var bad = [];
+    for (var i = 0; i < items.length; i++) {
+      var s = items[i].textContent;
+      var open = s.indexOf('（');
+      if (open <= 0 || s.charAt(s.length - 1) !== '）') continue;
+      var a = charTop(items[i], open);
+      var z = charTop(items[i], s.length - 1);
+      if (a === null || z === null) return '「' + s + '」の字の位置が取れない';
+      var lineW = items[i].getBoundingClientRect().width;
+      var size = parseFloat(getComputedStyle(items[i]).fontSize) || 13;
+      if ((s.length - open) * size > lineW) continue; // 括弧の部分が1行より長い（中で折れてよい）
+      seen++;
+      if (Math.abs(a - z) > 1) bad.push('「' + s + '」');
+    }
+    return bad.length ? '括弧の部分が割れている: ' + bad.join('、') : { ok: true, detail: '括弧のある理由 ' + seen + '件' };
+  }, { screen: 'offer' });
+
   // ---- announce ----
   ui.registerSelfTest('announce：各組の行の数と並びが view.announce.teams と同じ', function (ctx) {
     var t = view().announce.teams;
