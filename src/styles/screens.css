@@ -247,7 +247,8 @@
   border-top: 1px solid var(--line);
 }
 .tt-genre {
-  padding: 8px 0;
+  /* 390×844 で7ジャンルの曲ボタンが送らずに見えるよう、行の上下と見出しの行の高さを詰める（T-505 の追加 C。宿題 H-058 (1)） */
+  padding: 5px 0;
   border-bottom: 1px solid var(--line);
 }
 .tt-genre-name {
@@ -255,7 +256,8 @@
   flex-wrap: wrap;
   align-items: baseline;
   gap: 0 8px;
-  margin: 0 0 6px;
+  margin: 0 0 3px;
+  line-height: 1.35;
 }
 .tt-genre-label {
   font-size: var(--fs-body);

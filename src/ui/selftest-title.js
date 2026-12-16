@@ -175,6 +175,29 @@
     return bad.length ? '見出しの横に並んでいる: ' + bad.join('、') : { ok: true, detail: rows.length + 'ジャンルとも下の行' };
   }, { screen: 'title' });
 
+  // T-505 の追加 C（宿題 H-058 (1)）：高さ844以上なら、7ジャンルの曲ボタンがすべて .tt-songs の見える範囲に入る（送らずに全部押せる）。
+  // それより低い画面は前から送る形なので、箱が縦に送れることだけを見る
+  ui.registerSelfTest('タイトル：試聴の面で、高さ844以上なら全部の曲ボタンが .tt-songs の見える範囲に入る（低い画面は箱を送れる）', function (ctx) {
+    if (ui.titleFace !== 'sounds') return { ok: true, detail: '試聴の面でない' };
+    var box = ctx.root.querySelector('.tt-songs');
+    var tunes = ctx.root.querySelectorAll('.tt-tune');
+    if (!box || !tunes.length) return '曲のボタンの箱がない';
+    var b = box.getBoundingClientRect();
+    if (window.innerHeight < 844) {
+      var oy = getComputedStyle(box).overflowY;
+      if (box.scrollHeight > box.clientHeight + 1 && oy !== 'auto' && oy !== 'scroll') return '箱があふれているのに送れない（overflow-y ' + oy + '）';
+      return { ok: true, detail: '高さ ' + window.innerHeight + ' は送る形（あふれ ' + Math.max(0, box.scrollHeight - box.clientHeight) + 'px）' };
+    }
+    var out = [];
+    for (var i = 0; i < tunes.length; i++) {
+      var r = tunes[i].getBoundingClientRect();
+      if (r.top < b.top - 1 || r.bottom > b.bottom + 1) out.push(tunes[i].closest('.tt-genre').getAttribute('data-genre') + ' ' + (r.bottom - b.bottom).toFixed(1) + 'px');
+    }
+    if (out.length) return out.length + '個の曲ボタンが見える範囲の外: ' + out.join('、');
+    var last = tunes[tunes.length - 1].getBoundingClientRect();
+    return { ok: true, detail: '全 ' + tunes.length + ' 個が見える範囲（下の残り ' + (b.bottom - last.bottom).toFixed(1) + 'px）' };
+  }, { screen: 'title' });
+
   ui.registerSelfTest('タイトル：遊び方の面に見出しごとの文がある', function (ctx) {
     var parts = ctx.root.querySelectorAll('.tt-howto-part');
     if (ui.titleFace !== 'howto') return parts.length === 0 || '遊び方の面でないのに遊び方の文がある';
