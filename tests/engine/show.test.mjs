@@ -292,8 +292,10 @@ test('show に入るとき：showStarted { slots（曲順のとおり）, extras
   assert.deepEqual(plain(started.slots), plain(swapped.order.map((id, i) => ({ singerId: id, team: teamOf(s, id), time: times(n)[i] }))));
   assert.deepEqual(plain(started.extras), [{ kind: 'host', id: s.choices.host }]);
   const v = U.view(s).show;
-  // guestAt は T-401（(n2)。docs/api.md 7節「view の書き足し（M4）」）
-  assert.deepEqual(Object.keys(v), ['index', 'total', 'slots', 'scores', 'curve', 'rating', 'rivals', 'extras', 'done', 'toriIndex', 'ootoriIndex', 'guestAt']);
+  // guestAt は T-401（(n2)。docs/api.md 7節「view の書き足し（M4）」）。winner・winnerLabel は T-502（(o1)。7節「view の書き足し（M5）」。歌い終える前は null）
+  assert.deepEqual(Object.keys(v), ['index', 'total', 'slots', 'scores', 'curve', 'rating', 'rivals', 'extras', 'done', 'toriIndex', 'ootoriIndex', 'guestAt', 'winner', 'winnerLabel']);
+  assert.equal(v.winner, null);
+  assert.equal(v.winnerLabel, null);
   assert.equal(v.index, 0);
   assert.equal(v.total, n);
   assert.equal(v.done, false);

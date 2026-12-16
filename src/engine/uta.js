@@ -29,6 +29,8 @@
 // cut.options[].leftAfter と、create の longNames（singers.js）。どれも乱数を引かず、本流の乱数の引く順は変えない
 // T-301 で足したもの（M3。docs/api.md 7節「view の書き足し（M3）」）：view の show.toriIndex・ootoriIndex（show.js の showView）、
 // plan.hosts[].leftAfter・plan.leftAfter。どれも乱数を引かず、state も乱数の引く順も変えない
+// T-502 で足したもの（M5。docs/api.md 7節「view の書き足し（M5）」）：view の show.winner・winnerLabel（show.js の showView）、
+// budgetMeeting.leftAfter。どれも乱数を引かず、state も乱数の引く順も変えない
 // T-303（M3。docs/api.md 8.1節）：create の v を config.storage.stateVersion から入れる（値は 1 のまま。save.js の toRun・resume と同じ定数）
 //
 // state の形（JSON にできる素の値だけ）：
@@ -500,11 +502,18 @@
     events.push({ type: 'budgetSpun', amount: res.amount, jackpot: res.jackpot });
   }
 
+  // 予算会議を閉じた（proceed した）あとの money（新しいオブジェクト）。closeBudget と view の budgetMeeting.leftAfter（M5。T-502 の (o2)）が
+  // 同じ関数を使う（式を2か所に持たない）。乱数を引かない。state を書き換えない
+  function budgetDecided(state) {
+    const m = Dopa.money;
+    return m.decide(state.money, state.meeting.amount, m.round(state.budgetPenalty || 0));
+  }
+
   function closeBudget(state, events) {
     const m = Dopa.money;
     const amount = state.meeting.amount;
     const penalty = m.round(state.budgetPenalty || 0);
-    state.money = m.decide(state.money, amount, penalty);
+    state.money = budgetDecided(state);
     state.budgetPenalty = 0;
     state.meeting = null;
     const texts = Dopa.config.feedTexts;
@@ -973,6 +982,9 @@
       jackpot: !!state.meeting.jackpot,
       lastYear: state.lastYear ? Object.assign({}, state.lastYear) : null,
       odds: { key: odds.key, label: odds.label },
+      // M5（T-502。7節「view の書き足し（M5）」の (o2)。宿題 H-034 (3)）：回したあとは、その額のまま proceed したあとの budget.left
+      // （closeBudget と同じ budgetDecided の Dopa.money.left）。回す前は null
+      leftAfter: state.meeting.spun ? Dopa.money.left(budgetDecided(state)) : null,
     };
   }
 

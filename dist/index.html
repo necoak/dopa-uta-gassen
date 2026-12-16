@@ -3540,6 +3540,12 @@ outlook: show.outlook(state),
 
 
 
+show.winnerLabel = function (winner) {
+return Dopa.config.feedTexts.winners[winner] || '';
+};
+
+
+
 
 
 show.showView = function (state) {
@@ -3562,6 +3568,10 @@ done: sh.index >= sh.total,
 toriIndex: show.toriIndex(n),
 ootoriIndex: show.ootoriIndex(n),
 guestAt: guestAtView(state),
+
+
+winner: sh.ended ? sh.ended.winner : null,
+winnerLabel: sh.ended ? show.winnerLabel(sh.ended.winner) : null,
 };
 };
 
@@ -3769,7 +3779,7 @@ rivalTop: j.rivalTop,
 rivalDiff: j.rivalDiff,
 rank: j.rank,
 winner: j.winner,
-winnerLabel: config.feedTexts.winners[j.winner] || '',
+winnerLabel: Dopa.show.winnerLabel(j.winner),
 scores: Object.assign({}, j.scores),
 decidedAtLast: j.decidedAtLast,
 verdict: j.verdict,
@@ -4356,6 +4366,8 @@ Dopa.train = train;
 
 
 
+
+
 (function (global) {
 const Dopa = (global.Dopa = global.Dopa || {});
 
@@ -4753,11 +4765,18 @@ state.counts.spins.budget += 1;
 events.push({ type: 'budgetSpun', amount: res.amount, jackpot: res.jackpot });
 }
 
+
+
+function budgetDecided(state) {
+const m = Dopa.money;
+return m.decide(state.money, state.meeting.amount, m.round(state.budgetPenalty || 0));
+}
+
 function closeBudget(state, events) {
 const m = Dopa.money;
 const amount = state.meeting.amount;
 const penalty = m.round(state.budgetPenalty || 0);
-state.money = m.decide(state.money, amount, penalty);
+state.money = budgetDecided(state);
 state.budgetPenalty = 0;
 state.meeting = null;
 const texts = Dopa.config.feedTexts;
@@ -5226,6 +5245,9 @@ amount: state.meeting.amount,
 jackpot: !!state.meeting.jackpot,
 lastYear: state.lastYear ? Object.assign({}, state.lastYear) : null,
 odds: { key: odds.key, label: odds.label },
+
+
+leftAfter: state.meeting.spun ? Dopa.money.left(budgetDecided(state)) : null,
 };
 }
 
@@ -5524,6 +5546,7 @@ Dopa.engine = uta;
 
 
 
+
 (function (global) {
 const Dopa = (global.Dopa = global.Dopa || {});
 
@@ -5674,6 +5697,7 @@ return false;
 
 
 
+
 const COUNT_STEPS = ['month', 'week', 'day'];
 const COUNT_SPINS = ['budget', 'offer', 'search', 'train'];
 
@@ -5696,7 +5720,21 @@ if (!Array.isArray(o.declined) || !o.declined.every((id) => typeof id === 'strin
 if (!isNumMap(o.holds, [])) return false;
 if (!(o.last === null || isRunShape(o.last))) return false;
 if (!s.cast.every((x) => isRunShape(x) && typeof x.id === 'string' && isNum(x.fee))) return false;
+if (!isChoicesShape(s.choices)) return false;
 return true;
+}
+
+
+
+
+function isStrOrNull(x) {
+return x === null || typeof x === 'string';
+}
+function isStrList(a) {
+return Array.isArray(a) && a.every((x) => typeof x === 'string');
+}
+function isChoicesShape(c) {
+return isStrOrNull(c.theme) && isStrOrNull(c.host) && isStrList(c.sponsors) && isStrList(c.stage);
 }
 
 

@@ -555,6 +555,12 @@
     };
   };
 
+  // 勝ち組の文（shu・gin・draw → config.feedTexts.winners の文。なければ ''）。view の show.winnerLabel（M5。T-502 の (o1)）と
+  // result.winnerLabel が同じ関数で出す（式を2か所に持たない）
+  show.winnerLabel = function (winner) {
+    return Dopa.config.feedTexts.winners[winner] || '';
+  };
+
   // view の show（docs/api.md 7節）。toriIndex・ootoriIndex は M3（T-301。7節「view の書き足し（M3）」の (m1)。宿題 H-039 の (1)）：
   // slots の中のトリ・大トリの位置。view の order と同じ関数（show.toriIndex・ootoriIndex）で出す（式を2か所に持たない）。
   // slots[].time・guestAt は M4（T-401。7節「view の書き足し（M4）」の (n2)。宿題 H-039 の (2)）：view の order と同じ関数
@@ -579,6 +585,10 @@
       toriIndex: show.toriIndex(n),
       ootoriIndex: show.ootoriIndex(n),
       guestAt: guestAtView(state), // M4（T-401。(n2)）
+      // M5（T-502。7節「view の書き足し（M5）」の (o1)。宿題 H-052 (4)）：最後の組が歌い終えたあとは本番の記録（state.show.ended。
+      // perform が showEnded と同じ値を書く）の勝ち組とその文。途中は両方 null
+      winner: sh.ended ? sh.ended.winner : null,
+      winnerLabel: sh.ended ? show.winnerLabel(sh.ended.winner) : null,
     };
   };
 

@@ -6,6 +6,7 @@
 // テンプレートの見本の形（format 1、records）と toRecord は、M2 の差し替えの回（T-201）で消した。
 // M4（T-401）で newBest（最高記録の更新の知らせ。docs/api.md 8.2節）を足した。保存の形（format 2）と state は変えていない。
 // M4（T-409。宿題 H-043、D-052 (2)）で resume の入口に入れ子の形の検査（isNestedShape）を足した。保存の形・state・RUN_SHAPE は変えていない。
+// M5（T-502。宿題 H-054 (2)）で入れ子の形の検査に choices（isChoicesShape）を足した。保存の形・state・RUN_SHAPE は変えていない。
 
 (function (global) {
   const Dopa = (global.Dopa = global.Dopa || {});
@@ -156,6 +157,7 @@
   //            steps・spins は決まったキーが全部あり、どの値も有限の数
   //   offers ：{ declined: [文字列], holds: { 文字列: 数 }, last: オブジェクト | null }（casting.js の頭の注）
   //   cast   ：[{ id: 文字列, fee: 数, … }]（uta.js の頭の注）
+  //   choices：{ theme: 文字列 | null, host: 文字列 | null, sponsors: [文字列], stage: [文字列] }（M5。T-502。宿題 H-054 (2)。isChoicesShape）
   // create がこれらの形を変えたら、ここも直す（tests/engine/save.test.mjs が create の形と同じかを見る）
   const COUNT_STEPS = ['month', 'week', 'day'];
   const COUNT_SPINS = ['budget', 'offer', 'search', 'train'];
@@ -179,7 +181,21 @@
     if (!isNumMap(o.holds, [])) return false;
     if (!(o.last === null || isRunShape(o.last))) return false;
     if (!s.cast.every((x) => isRunShape(x) && typeof x.id === 'string' && isNum(x.fee))) return false;
+    if (!isChoicesShape(s.choices)) return false; // M5（T-502。宿題 H-054 (2)）
     return true;
+  }
+
+  // choices の形（M5。T-502。docs/api.md 8.1節「choices の形の検査」。宿題 H-054 (2)）：
+  //   { theme: 文字列 | null, host: 文字列 | null, sponsors: [文字列], stage: [文字列] }（uta.js の頭の注）。
+  // 年の始めの値（theme・host が null、sponsors・stage が空）かどうかは見ない（形だけ）。余分なキーは読める
+  function isStrOrNull(x) {
+    return x === null || typeof x === 'string';
+  }
+  function isStrList(a) {
+    return Array.isArray(a) && a.every((x) => typeof x === 'string');
+  }
+  function isChoicesShape(c) {
+    return isStrOrNull(c.theme) && isStrOrNull(c.host) && isStrList(c.sponsors) && isStrList(c.stage);
   }
 
   // 年の始め（8.1節）：ドパ歌の state（game が 'uta'）で、v がいまの形の版、phase year、day 0（4月1日。まだ1歩も進めていない）、
@@ -210,7 +226,7 @@
   //   (1) JSON で往復した写しを作る（循環・BigInt などで往復できなければ null。NaN・Infinity はここで null になり (3) で落ちる）
   //   (2) 年の始め（isYearStart。game・v・phase・day・done・event・finished・ending）
   //   (3) create の state のキーが全部あり、値の種類が RUN_SHAPE のとおり。singers が空でない配列。rng・seed が有限の数。year が1以上の整数。mode が config.modes の key。
-  //       money・counts・offers・cast の入れ子の形（isNestedShape。T-409、宿題 H-043）
+  //       money・counts・offers・cast の入れ子の形（isNestedShape。T-409、宿題 H-043）と choices の形（T-502、宿題 H-054 (2)）
   //   (4) 別の写しで view と actions を呼んで例外が出ず、actions に advance がある。その写しに advance を1回 apply して例外が出ず、
   //       断られず（rejected がない）、進んだ state の view も例外が出ない。試しの写しは捨てる（返す state は (1) の写しで、rng は run のまま）
   //       T-409（宿題 H-043 (2)）で調べた：(2) を通った state は phase year なので actions はいつも [advance] で、apply も断らない

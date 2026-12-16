@@ -196,7 +196,7 @@
       rivalDiff: j.rivalDiff,
       rank: j.rank,
       winner: j.winner,
-      winnerLabel: config.feedTexts.winners[j.winner] || '',
+      winnerLabel: Dopa.show.winnerLabel(j.winner), // show の view と同じ関数（T-502）
       scores: Object.assign({}, j.scores),
       decidedAtLast: j.decidedAtLast,
       verdict: j.verdict,
