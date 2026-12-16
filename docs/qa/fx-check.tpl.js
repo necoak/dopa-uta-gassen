@@ -41,7 +41,8 @@
 //     node tools/shot.mjs year --no-presets --no-build --sizes 390x844 --motion normal --out $SC/shots --eval $SC/fx-year.js
 //   sed -e "s/__MODE__/yearpreset/" docs/qa/fx-check.tpl.js > $SC/fx-yearpreset.js; node tools/shot.mjs year:flash year:alarm --no-build --sizes 390x844 --out $SC/shots --eval $SC/fx-yearpreset.js
 //   # (N) T-407（回210）：本番（show）。本物のタイマーで通す。既定（reduce）と --motion normal の両方。show（ふつうの速さで1年目12組・約52秒）・showfast（早送りで2シード・約36秒）・
-//   #   showctl（止める・早送りの切りかえ・離れる・新しいゲーム・最後の組の「結果へ」・約65秒）・showguest（急な話の印。view を作り物にして time を替える）・showpreset（show の6見本）
+//   #   showctl（止める・早送りの切りかえ・離れる・新しいゲーム・最後の組の「結果へ」・約65秒）・showguest（急な話の印。view を作り物にして time を替える）・
+//   #   showreopen（回236。勝ち組の発表を view.show.winner で描く。イベントのない描き直し・開き直しでも発表が出る。約25秒）・showpreset（show の6見本）
 //   for M in show showfast showctl showguest; do sed -e "s/__MODE__/$M/" docs/qa/fx-check.tpl.js > $SC/fx-$M.js
 //     node tools/shot.mjs show --no-presets --no-build --sizes 390x844 --out $SC/shots --eval $SC/fx-$M.js
 //     node tools/shot.mjs show --no-presets --no-build --sizes 390x844 --motion normal --out $SC/shots --eval $SC/fx-$M.js; done
@@ -1225,29 +1226,34 @@
     if (ui.sound.created()) fail('AudioContext を作った（見本のページでは作らない）');
     return finish();
   }
-  // ============ (J) newspreset：見本 news:searching（T-405。回202） ============
+  // ============ (J) newspreset：見本 news:searching・news:searchfound（T-405。回202・T-503。回236） ============
   // 使い方：sed -e "s/__MODE__/newspreset/" docs/qa/fx-check.tpl.js > $SC/fx-newspreset.js
-  //         node tools/shot.mjs news:searching --no-build --sizes 390x844 --out $SC/shots --eval $SC/fx-newspreset.js
+  //         node tools/shot.mjs news:searching news:searchfound --no-build --sizes 390x844 --out $SC/shots --eval $SC/fx-newspreset.js
   // 見ること：静止画（字「？」が変わらない・タイマーなし・揺れなし・data-fx なし・音も振動もなし）、主ボタン「止める」、
   //   「止める」でエンジンに出さず state 同じのまま止まった絵（結果の箱）に替わる。字は view.news.found のとおり。
   if (MODE === 'newspreset') {
-    if (document.documentElement.getAttribute('data-preset') !== 'searching' || scr() !== 'news') return 'skip';
+    const PRN = document.documentElement.getAttribute('data-preset');
+    if ((PRN !== 'searching' && PRN !== 'searchfound') || scr() !== 'news') return 'skip';
+    const wantFound = PRN === 'searchfound'; // searchfound は見つかる側（回236。H-050 (2)）、searching は見つからない側
     const prim = () => $('[data-primary]');
     const reel = () => $('.nw-spin [data-reel]');
     const st0 = j(ui.app.state);
-    if (!reel() || reel().getAttribute('data-reel') !== 'spinning') fail('見本 searching の data-reel が spinning でない');
-    if (reel() && reel().textContent !== '？') fail('見本 searching の字「' + reel().textContent + '」が「？」でない');
-    if (prim().textContent !== '止める' || prim().disabled) fail('見本 searching の主ボタンが押せる「止める」でない');
-    if ($('.screen').hasAttribute('data-fx') || ui.reel.spinning() || ui.motion.log.length || ui.motion.live()) fail('見本 searching で演出が動いている（静止画のはず）');
-    if (reel() && reel().classList.contains('moving')) fail('見本 searching のリールが揺れている（.moving）');
-    if ($('.nw-result') || $('.nw-card.enter') || $('[data-search]')) fail('見本 searching に結果・.enter・探すボタンが出ている');
+    if (!reel() || reel().getAttribute('data-reel') !== 'spinning') fail('見本 ' + PRN + ' の data-reel が spinning でない');
+    if (reel() && reel().textContent !== '？') fail('見本 ' + PRN + ' の字「' + reel().textContent + '」が「？」でない');
+    if (prim().textContent !== '止める' || prim().disabled) fail('見本 ' + PRN + ' の主ボタンが押せる「止める」でない');
+    if ($('.screen').hasAttribute('data-fx') || ui.reel.spinning() || ui.motion.log.length || ui.motion.live()) fail('見本 ' + PRN + ' で演出が動いている（静止画のはず）');
+    if (reel() && reel().classList.contains('moving')) fail('見本 ' + PRN + ' のリールが揺れている（.moving）');
+    if ($('.nw-result') || $('.nw-card.enter') || $('[data-search]')) fail('見本 ' + PRN + ' に結果・.enter・探すボタンが出ている');
     const v = E.view(ui.app.state).news;
-    if (!v.searched) fail('見本 searching は searchSponsor を出したあとのはず（view.news.searched）');
+    if (!v.searched) fail('見本 ' + PRN + ' は searchSponsor を出したあとのはず（view.news.searched）');
+    if (v.found !== wantFound) fail('見本 ' + PRN + ' の view.news.found が ' + v.found + '（' + (wantFound ? '見つかる側' : '見つからない側') + 'のはず）');
+    if (wantFound && !(v.replacement && v.replacement.add > 0)) fail('見本 ' + PRN + '：代わりの協賛（view.news.replacement.add）が 0 以下で、残りを先に出していないことが確かめられない');
+    if (wantFound && $('.nw-left .ic-row-num').textContent === ui.fmt.money(v.leftAfter)) fail('見本 ' + PRN + '：回っている途中に、代わりの協賛が入った残り「' + $('.nw-left .ic-row-num').textContent + '」が出ている');
     const ev = (ui.app.events || []).find((e) => e.type === 'sponsorSearched');
     await sleep(700);
-    if (reel() && reel().textContent !== '？') fail('見本 searching の字が変わった（静止画のはず）');
-    if (ui.sound.log.length || ui.sound.created() || ui.vibe.log.length) fail('見本 searching で音・振動を求めた／AudioContext を作った');
-    note('見本 searching：data-reel spinning・字「？」が 700ms 経っても同じ・主ボタン「止める」・data-fx なし・タイマーなし・揺れなし・音も振動も求めない・view.news.found=' + v.found + '・見つかった協賛を先に出していない（残り「' + $('.nw-left .ic-row-num').textContent + '」）');
+    if (reel() && reel().textContent !== '？') fail('見本 ' + PRN + ' の字が変わった（静止画のはず）');
+    if (ui.sound.log.length || ui.sound.created() || ui.vibe.log.length) fail('見本 ' + PRN + ' で音・振動を求めた／AudioContext を作った');
+    note('見本 ' + PRN + '：data-reel spinning・字「？」が 700ms 経っても同じ・主ボタン「止める」・data-fx なし・タイマーなし・揺れなし・音も振動も求めない・view.news.found=' + v.found + '・見つかった協賛を先に出していない（残り「' + $('.nw-left .ic-row-num').textContent + '」）');
     resetApply();
     prim().click();
     if (applyTotal !== 0) fail('見本の「止める」でエンジンに操作を出した ' + j(applyCount));
@@ -1257,7 +1263,7 @@
     const word = v.found ? '見つかった' : '見つからない';
     if (!rs || rs.getAttribute('data-reel') !== 'stopped' || rs.textContent !== word) fail('見本の「止める」のあと字「' + (rs && rs.textContent) + '」が view.news.found の ' + word + ' でない');
     if (prim().textContent !== '決めて先へ') fail('見本の「止める」のあと主ボタンが「決めて先へ」でない');
-    note('見本 news:searching の「止める」：stopped・字「' + (rs && rs.textContent) + '」（view.news.found=' + v.found + (ev ? '、sponsorSearched.found=' + ev.found : '') + '）・結果の箱が出る・主ボタン「決めて先へ」・エンジンに出さず・state 同じ');
+    note('見本 news:' + PRN + ' の「止める」：stopped・字「' + (rs && rs.textContent) + '」（view.news.found=' + v.found + (ev ? '、sponsorSearched.found=' + ev.found : '') + '）・結果の箱が出る・主ボタン「決めて先へ」・エンジンに出さず・state 同じ');
     return finish();
   }
   // ============ (K) newsreal：本物の起動（iframe。still でない）で news・trouble を開く（T-405。回202） ============
@@ -1639,29 +1645,32 @@
     if (ui.sound.created()) fail('AudioContext を作った（見本のページでは作らない）');
     return finish();
   }
-  // ============ (M) yearpreset：見本 year:flash・year:alarm（T-406。回206） ============
+  // ============ (M) yearpreset：見本 year:flash・year:alarm（T-406。回206）・year:scandal・year:guest（T-503。回236） ============
   // 使い方：sed -e "s/__MODE__/yearpreset/" docs/qa/fx-check.tpl.js > $SC/fx-yearpreset.js
-  //         node tools/shot.mjs year:flash year:alarm --no-build --sizes 390x844 --out $SC/shots --eval $SC/fx-yearpreset.js
-  // 見ること：静止画（frozen・data-fx なし・タイマーなし・音も振動もなし・AudioContext なし・待っても変わらない）、知らせの名前が view と同じ（flash は予算会議、alarm は降板）、
+  //         node tools/shot.mjs year:flash year:alarm year:scandal year:guest --no-build --sizes 390x844 --out $SC/shots --eval $SC/fx-yearpreset.js
+  // 見ること：静止画（frozen・data-fx なし・タイマーなし・音も振動もなし・AudioContext なし・待っても変わらない）、知らせの名前が view と同じ（flash は予算会議、alarm は降板、scandal は news.kindLabel・headline の不祥事（赤）、guest は guest.name・what の急な話）、
   //   alarm は kind-alarm、押すとエンジンに出さず state 同じのままその phase の画面へ（音なし）、音の切りかえは ui.sound.on() と合う。
   if (MODE === 'yearpreset') {
     const pr = document.documentElement.getAttribute('data-preset');
-    if ((pr !== 'flash' && pr !== 'alarm') || scr() !== 'year') return 'skip';
+    if (['flash', 'alarm', 'scandal', 'guest'].indexOf(pr) < 0 || scr() !== 'year') return 'skip';
+    const PH = { flash: 'budget', alarm: 'trouble', scandal: 'news', guest: 'guest' }; // 見本ごとの phase
     const yst = () => ui.yearRun.state();
     const st0 = j(ui.app.state); const phase = ui.app.state.phase; const v = E.view(ui.app.state);
-    const fe = $('.y-flash'); const kindWant = pr === 'alarm' ? 'alarm' : 'event';
+    const fe = $('.y-flash'); const kindWant = pr === 'alarm' || pr === 'scandal' ? 'alarm' : 'event';
     if (!fe) fail('見本 ' + pr + ' に .y-flash がない');
     else {
       if (fe.getAttribute('data-mode') !== 'frozen') fail('data-mode が frozen でない');
       if (fe.getAttribute('data-flash') !== kindWant) fail('data-flash が ' + kindWant + ' でない（' + fe.getAttribute('data-flash') + '）');
       if (fe.classList.contains('enter')) fail('見本に .enter が付いている');
       const name = fe.querySelector('.y-flash-name').textContent.replace(/[​­]/g, ''); const sub = fe.querySelector('.y-flash-sub').textContent.replace(/[​­]/g, '');
-      const want = pr === 'alarm' ? v.trouble.kindLabel : Dopa.config.events.find((x) => x.key === 'budget').label;
+      const want = pr === 'alarm' ? v.trouble.kindLabel : pr === 'scandal' ? v.news.kindLabel : pr === 'guest' ? v.guest.name : Dopa.config.events.find((x) => x.key === 'budget').label;
       if (name !== want) fail('名前「' + name + '」が「' + want + '」でない');
+      if (pr === 'scandal' && (v.news.kind !== 'scandal' || sub !== v.news.headline)) fail('中身「' + sub + '」が不祥事の見出し「' + v.news.headline + '」でない（kind ' + v.news.kind + '）');
+      if (pr === 'guest' && sub !== v.guest.what) fail('中身「' + sub + '」が急な話の中身「' + v.guest.what + '」でない');
       if (pr === 'alarm') { const sg = v.singers.find((x) => x.id === v.trouble.singerId); if (sub !== sg.name + 'が降板') fail('中身「' + sub + '」が「' + sg.name + 'が降板」でない'); }
       note('見本 ' + pr + '：知らせ「' + name + '」「' + sub + '」・data-mode frozen・data-flash ' + kindWant + '・phase ' + phase);
     }
-    if (phase !== (pr === 'alarm' ? 'trouble' : 'budget')) fail('見本の phase ' + phase + '（期待 ' + (pr === 'alarm' ? 'trouble' : 'budget') + '）');
+    if (phase !== PH[pr]) fail('見本の phase ' + phase + '（期待 ' + PH[pr] + '）');
     if ($('.screen').hasAttribute('data-fx') || ui.motion.log.length || ui.motion.live() || yst().ticking || !yst().flash || !yst().flash.frozen) fail('見本で演出が動いている（静止画のはず）：fx ' + $('.screen').getAttribute('data-fx') + '・motion ' + ui.motion.log.length + '・' + j(yst()));
     if ($('.fresh') || $('.enter')) fail('見本に .fresh・.enter が付いている');
     if (ui.sound.log.length || ui.vibe.log.length || ui.sound.created()) fail('見本で音・振動を求めた／AudioContext を作った');
@@ -1933,7 +1942,7 @@
   // 見ること：組ごとに、perform の間が timing.perform（早送りは 1/3）のまま・gradeSpin が間の中・曲が view の歌手のジャンルと曲で seconds が間を超えない・
   //   reel:grade の ms が config.timing.gradeSpin × 倍率で実際もそれに近い・止まった字が performed.grade・出来の音と振動・伝説の名演の jackpot と legend・
   //   全員のあとの勝ち組の発表と fanfare・「結果へ」の1タップ。結果（state）は、エンジンだけで同じ操作をしたときと JSON で同じ。
-  const SHOW_MODES = ['show', 'showfast', 'showctl', 'showguest', 'showpreset'];
+  const SHOW_MODES = ['show', 'showfast', 'showctl', 'showguest', 'showreopen', 'showpreset'];
   if (SHOW_MODES.indexOf(MODE) >= 0) {
     const app = document.getElementById('app');
     const SS = () => ui.showRun.state();
@@ -2319,6 +2328,90 @@
         if ($$('.sh-guest').length) fail('seed ' + s + '：急な話なしなのに印がある');
       }
       note('急な話のない seed ' + noGuest.slice(0, 3).join(',') + '：印なし');
+      return finish();
+    }
+
+    // ---- 勝ち組の発表の描き直し（showreopen。回236。T-503 の完了条件5・H-052 (4)）：勝ち組は view.show.winner・winnerLabel から描く ----
+    // 見ること：(1) イベントを見ない描き直し（本番を、show 画面でない間にエンジンで終わらせてから show を開く。app.events も空）でも、
+    //   .sh-now.is-done の data-winner・字・勝ち組の名前・得点が view.show と同じ（見本 show:done と同じ道）。シードを替えて勝ち組が1つでなく出ること
+    //   (2) 本物のタイマー（早送り）で本番を終わりまで進めたあと、開き直し3通り（events を空にして ui.show('show')／title に出て show に戻る／state を JSON で複製して差し替え）
+    //   でも、同じ発表が出る。終わる前（途中）は勝ち組を出さない（view.show.winner が null で、is-done もない）
+    //   旧い実装（showEnded を覚えて描く）では (1) が落ちる（イベントがないので「結果発表へ」になる）。
+    if (MODE === 'showreopen') {
+      const winnersSeen = {};
+      const checkDone = (label) => {
+        const v = E.view(ui.app.state); const sh = v.show;
+        const card = $('.sh-now.is-done');
+        if (!sh.done) { fail(label + '：view.show.done が false'); return null; }
+        if (!sh.winner || !sh.winnerLabel) { fail(label + '：全員のあとなのに view.show.winner・winnerLabel がない（' + sh.winner + '）'); return null; }
+        if (sh.winnerLabel !== Dopa.config.feedTexts.winners[sh.winner]) fail(label + '：winnerLabel「' + sh.winnerLabel + '」が config.feedTexts.winners と違う');
+        if (!card) { fail(label + '：発表の札（.sh-now.is-done）がない（画面は ' + scr() + '）'); return null; }
+        if (card.getAttribute('data-winner') !== sh.winner) fail(label + '：data-winner「' + card.getAttribute('data-winner') + '」（view ' + sh.winner + '）');
+        const nm = $('.sh-winner');
+        if (!nm || nm.textContent !== sh.winnerLabel) fail(label + '：発表の字「' + (nm && nm.textContent) + '」（view「' + sh.winnerLabel + '」）');
+        const tl = (k) => v.teams.find((x) => x.key === k).label;
+        const wt = $('.sh-win-team'); const pts = card.querySelector('.sh-win-box .sh-grade-pts');
+        if (!wt || wt.textContent !== (sh.winner === 'draw' ? '引き分け' : tl(sh.winner))) fail(label + '：勝ち組の名前「' + (wt && wt.textContent) + '」');
+        if (!pts || pts.textContent !== sh.scores.shu + '−' + sh.scores.gin) fail(label + '：得点「' + (pts && pts.textContent) + '」（view ' + sh.scores.shu + '−' + sh.scores.gin + '）');
+        const prim = $('[data-primary]');
+        if (!prim || prim.textContent.replace(/\s/g, '') !== '結果へ') fail(label + '：主ボタンが「結果へ」でない');
+        return sh.winner + '「' + sh.winnerLabel + '」' + sh.scores.shu + '−' + sh.scores.gin;
+      };
+      // (1) イベントのない描き直し：show 画面を出さずにエンジンで本番を終わらせ、events を空にして開く
+      const lines = [];
+      for (let s = 1; s <= 12; s++) {
+        ui.pace.reset(true); ui.newGame(s);
+        if (!ui.drive(ui.at('show', 1))) { fail('seed ' + s + ' の1年目の本番に着かない'); continue; }
+        ui.show('title');
+        const total = E.view(ui.app.state).show.total;
+        for (let k = 0; k < total; k++) {
+          if (E.view(ui.app.state).show.winner) { fail('seed ' + s + '：' + k + ' 組目のあと（途中）に view.show.winner が出ている'); break; }
+          ui.act(ui.findAction('perform'));
+        }
+        ui.app.events = [];
+        ui.show('show');
+        const r = checkDone('seed ' + s + '・イベントなしの描き直し');
+        if (r) { lines.push(s + ':' + r); const w = E.view(ui.app.state).show.winner; winnersSeen[w] = (winnersSeen[w] || 0) + 1; }
+        if (ui.app.events.length) fail('seed ' + s + '：式の途中で events が増えた');
+        ui.show('title');
+      }
+      note('(1) イベントなしの描き直し（seed 1〜12）：' + lines.join(' / '));
+      note('勝ち組の出方：' + j(winnersSeen));
+      if (Object.keys(winnersSeen).length < 2) fail('勝ち組が1種類しか出ない（シード 1〜12）。別の勝ち組でも確かめたい');
+      // 途中の描き直し：途中の組のあと（イベントなし）は、発表の札も勝ち組もない
+      {
+        ui.pace.reset(true); ui.newGame(3); ui.drive(ui.at('show', 1)); ui.show('title');
+        for (let k = 0; k < 4; k++) ui.act(ui.findAction('perform'));
+        ui.app.events = []; ui.show('show');
+        const sh = E.view(ui.app.state).show;
+        if (sh.done || sh.winner !== null || sh.winnerLabel !== null) fail('途中（4組のあと）なのに view.show の done・winner・winnerLabel が ' + j([sh.done, sh.winner, sh.winnerLabel]));
+        if ($('.sh-now.is-done') || $('.sh-winner')) fail('途中（4組のあと）の描き直しに勝ち組の発表が出ている');
+        note('(1b) 途中（4組のあと・イベントなし）：view.show.winner は null、発表の札なし');
+        ui.show('title');
+      }
+      // (2) 本物のタイマー（早送り）で終わりまで進める → 開き直し
+      for (const seed of [seedShow, 1]) {
+        startShow(seed);
+        $('.sh-fast').click();
+        $('.sh-pause').click(); // ▶ 進める
+        const total = E.view(ui.app.state).show.total;
+        const done = await waitFor(() => !!$('.sh-now.is-done'), 60000, 20);
+        if (!done) { fail('seed ' + seed + '：本物のタイマーで発表まで着かない'); continue; }
+        if (P.length !== total) fail('seed ' + seed + '：perform が ' + P.length + ' 回（' + total + '）');
+        await sleep(150);
+        const first = checkDone('seed ' + seed + '・本物のタイマーのあと');
+        const w0 = $('.sh-now.is-done').getAttribute('data-winner'); const t0 = $('.sh-winner').textContent;
+        if (P[total - 1].ended && P[total - 1].ended.winner !== w0) fail('seed ' + seed + '：showEnded.winner（' + P[total - 1].ended.winner + '）と発表（' + w0 + '）が違う');
+        const same = (label) => { const r = checkDone(label); if (r !== first) fail(label + '：発表が「' + r + '」（最初「' + first + '」）'); return r; };
+        const a0 = applyTotal;
+        ui.app.events = []; ui.show('show'); same('seed ' + seed + '・events を空にして描き直し');
+        ui.show('title'); ui.show('show'); same('seed ' + seed + '・title に出て show に戻る');
+        ui.app.state = JSON.parse(JSON.stringify(ui.app.state)); ui.app.events = []; ui.show('show'); same('seed ' + seed + '・state を JSON で複製して差し替え');
+        if (applyTotal !== a0) fail('seed ' + seed + '：描き直しでエンジンに操作を出した');
+        if (SS().ticking || ui.reel.spinning() || ui.music.playing() !== null) fail('seed ' + seed + '：描き直しのあとタイマー・リール・曲が動いている');
+        note('(2) seed ' + seed + '：本物のタイマー（早送り）で ' + total + ' 組を歌い切ったあと、' + first + '。開き直し3通りでも同じ発表（エンジンへの操作 0）。最初の発表 data-winner ' + w0 + '「' + t0 + '」');
+        ui.show('title');
+      }
       return finish();
     }
 
