@@ -180,6 +180,10 @@
   "preset": "nosub"
  },
  {
+  "screen": "trouble",
+  "preset": "fill"
+ },
+ {
   "screen": "order",
   "preset": null
  },
