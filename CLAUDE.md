@@ -54,6 +54,7 @@ GitHubへの `git push` と `git pull` 以外の外部通信はしない。
 | 目的 | コマンド |
 | --- | --- |
 | **全ゲートを順に回して1つの表にする** | `node tools/gate.mjs`（バランスを省くなら `--quick`）。実装の担当（dev-engine・dev-ui）は必ず `--shot` を付ける（e2e を回さない。e2e は基準画像のない画面の画像を書き足すので、回すのはテストエージェントと qa と PO と、コミットが済んだ状態で回す PMO） |
+| 総合テスト（リリースの検証・リリースのあとの直し。約43分。`--quick` でバランスを省く） | `node tools/gate.mjs --release`（総合テストの段だけなら `--only rsave,rfx,rmin,rresume,rplay`） |
 | ビルド | `node tools/build.mjs` |
 | テスト | `node --test tests/` |
 | バランス検証 | `node tools/sim.mjs` |
