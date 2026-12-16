@@ -48,6 +48,14 @@
   "preset": "newyear"
  },
  {
+  "screen": "year",
+  "preset": "scandal"
+ },
+ {
+  "screen": "year",
+  "preset": "guest"
+ },
+ {
   "screen": "budget",
   "preset": null
  },
@@ -152,6 +160,10 @@
   "preset": "found"
  },
  {
+  "screen": "news",
+  "preset": "searchfound"
+ },
+ {
   "screen": "cut",
   "preset": null
  },
@@ -198,6 +210,10 @@
  {
   "screen": "show",
   "preset": "legend"
+ },
+ {
+  "screen": "show",
+  "preset": "guest"
  },
  {
   "screen": "result",
