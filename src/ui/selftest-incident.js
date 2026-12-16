@@ -57,8 +57,9 @@
   function searching(ctx) {
     return !!ctx.root.querySelector('.nw-spin');
   }
+  // 回っている途中の見本：searching（見つからない側）と searchfound（見つかる側。T-503）
   function searchingPreset(ctx) {
-    return !!(ctx.params && ctx.params.screen === 'news' && ctx.params.preset === 'searching');
+    return !!(ctx.params && ctx.params.screen === 'news' && (ctx.params.preset === 'searching' || ctx.params.preset === 'searchfound'));
   }
   function lastSearched() {
     return (ui.app.events || []).filter(function (e) { return e.type === 'sponsorSearched'; }).pop() || null;
@@ -80,6 +81,21 @@
     var warn = !!ctx.root.querySelector('[data-tocut]');
     if (warn !== n.toCut) return 'ケチ進行の注意が toCut（' + n.toCut + '）と合わない';
     return { ok: true, detail: t + (n.toCut ? '、注意あり' : '') };
+  }, { screen: 'news' });
+
+  // T-503 の完了条件2（H-050 (2)）：見本 searchfound は見つかる側で、代わりの協賛がある（上の「押す前の残り」の確かめが空振りしない）
+  ui.registerSelfTest('news：見本 searchfound は見つかる側の回っている途中で、残りに代わりの協賛を先に入れていない', function (ctx) {
+    if (!(ctx.params && ctx.params.screen === 'news' && ctx.params.preset === 'searchfound')) return { ok: true, detail: '見本 searchfound でない（見ない）' };
+    var n = view().news;
+    if (!searching(ctx)) return '見本 searchfound なのにリールが回っている途中でない';
+    if (!n.searched || !n.found || !n.replacement) return '見本 searchfound なのに見つかる側でない（found ' + n.found + '）';
+    var e = lastSearched();
+    if (!e || !e.found) return 'sponsorSearched.found が true でない';
+    if (!(n.replacement.add > 0)) return '代わりの協賛が 0（押す前と後の残りが同じで、確かめが効かない）';
+    var t = text(ctx.root, '.nw-left .ic-row-num');
+    if (t === ui.fmt.money(n.leftAfter)) return '回っている途中に、代わりの協賛が入った残り「' + t + '」が出ている';
+    if (ctx.root.querySelector('.nw-rep, .nw-result')) return '回っている途中に代わりの名前・結果が出ている';
+    return { ok: true, detail: '押す前の残り ' + t + '（探したあとは ' + ui.fmt.money(n.leftAfter) + '）' };
   }, { screen: 'news' });
 
   ui.registerSelfTest('news：種類・見出し・増減が view と同じで、代わり探しのボタンと結果が actions()・searched・found に合う', function (ctx) {

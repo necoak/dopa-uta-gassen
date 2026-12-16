@@ -366,6 +366,19 @@
     pre.textContent = JSON.stringify(summary);
   }
 
+  // FX7（T-503 の完了条件4。宿題 H-049 (6)）：見本・?screen=・起動の直後・自己テストでは、音も振動も「求めない」。鳴らさなかった理由が
+  // still（見本）でも、ui.sound.log・ui.vibe.log に行があれば落とす（画面ごとの FX7 の項目には、played・done だけを見るものがあり、
+  // 見本の中で求めた行を捕まえなかった）。全部の項目のあとに1回だけ見るので、自己テストの中で求めた行も捕まえる
+  var QUIET_NAME = 'FX7：見本と自己テストのあいだに、音も振動も求めていない（全部の項目のあと）';
+  function quietCheck() {
+    var bad = [];
+    var snd = (ui.sound && ui.sound.log) || [];
+    var vib = (ui.vibe && ui.vibe.log) || [];
+    if (snd.length) bad.push('音の記録 ' + snd.length + '件（' + snd.slice(0, MAX_LISTED).map(function (e) { return e.name + '・' + (e.played ? '鳴らした' : e.why); }).join('、') + '）');
+    if (vib.length) bad.push('振動の記録 ' + vib.length + '件（' + vib.slice(0, MAX_LISTED).map(function (e) { return e.name; }).join('、') + '）');
+    return bad.length ? { ok: false, detail: bad.join(' / ') } : { ok: true, detail: '音・振動の記録 0件' };
+  }
+
   ui.runSelfTest = function () {
     write('running');
     var root = document.getElementById('app');
@@ -393,7 +406,10 @@
               });
           });
         });
-        return chain;
+        // 全部の項目のあと：見本・自己テストのあいだに音と振動を求めていない（FX7。T-503 の完了条件4＝H-049 (6)）
+        return chain.then(function () {
+          results.push(Object.assign({ name: QUIET_NAME }, quietCheck()));
+        });
       })
       .then(waitSettle)
       .then(function () {

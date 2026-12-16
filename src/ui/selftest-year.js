@@ -88,6 +88,35 @@
 
   // ---- T-406：イベントの知らせ・音の切りかえ（docs/backlog.md「T-406 の完了条件」6） ----
 
+  var FLASH_PRESETS = ['flash', 'alarm', 'scandal', 'guest']; // 知らせが出ている見本（T-503 で scandal・guest を足した）
+  function flatText(node) {
+    return node ? node.textContent.replace(/[\u200b\u00ad]/g, '') : null;
+  }
+
+  // T-503 の完了条件3（H-051 (7)）：知らせの見本で、出ている知らせの名前と中身が、出どころ（ui.yearRun.state().flash）と、その view の
+  // 値（不祥事は news.kindLabel・headline、急な話は guest.name・what、降板は trouble.kindLabel、予定のイベントは config のラベル）と同じ字
+  ui.registerSelfTest('年の進行：知らせの見本の名前と中身が、出どころ（yearRun.state().flash）と view の字と同じ', function (ctx) {
+    var preset = ctx.params && ctx.params.preset;
+    if (FLASH_PRESETS.indexOf(preset) < 0) return { ok: true, detail: '知らせの見本でない（見ない）' };
+    var f = ui.yearRun.state().flash;
+    var box = ctx.root.querySelector('.y-flash');
+    if (!f || !box) return '知らせの見本なのに知らせがない';
+    var name = flatText(box.querySelector('.y-flash-name'));
+    var sub = flatText(box.querySelector('.y-flash-sub'));
+    if (name !== f.name) return '名前「' + name + '」が出どころ「' + f.name + '」と違う';
+    if (box.getAttribute('data-flash') !== f.kind || box.getAttribute('data-flash-key') !== f.key) return '色・キーが出どころ（' + f.kind + '・' + f.key + '）と違う';
+    var v = view();
+    var want = null;
+    if (preset === 'scandal') want = { kind: 'alarm', key: 'news', name: v.news && v.news.kindLabel, sub: v.news && v.news.headline };
+    else if (preset === 'guest') want = { kind: 'event', key: 'guest', name: v.guest && v.guest.name, sub: v.guest && v.guest.what };
+    else if (preset === 'alarm') want = { kind: 'alarm', key: 'trouble', name: v.trouble && v.trouble.kindLabel, sub: null };
+    else want = { kind: 'event', key: 'budget', name: (Dopa.config.events.filter(function (e) { return e.key === 'budget'; })[0] || {}).label, sub: v.date.label };
+    if (f.kind !== want.kind || f.key !== want.key) return '見本 ' + preset + ' の知らせが ' + f.kind + '・' + f.key + '（期待 ' + want.kind + '・' + want.key + '）';
+    if (!want.name || name !== want.name) return '名前「' + name + '」が view の「' + want.name + '」と違う';
+    if (want.sub !== null && sub !== want.sub) return '中身「' + sub + '」が view の「' + want.sub + '」と違う';
+    return { ok: true, detail: f.kind + '「' + name + '」' + (sub ? '／「' + sub + '」' : '') };
+  }, { screen: 'year' });
+
   // 知らせが出ているのは、年の進行の advance でイベントが開いたあと（phase が year でない）だけ。
   // 予定のイベントの知らせ（flash:event）の名前は、その phase の画面の名前と同じ（config.events のラベル。育成スピンは view.train.label）。
   // 勝手に起きたものは view から（降板・不祥事は赤い知らせ）。見本 flash は予算会議、見本 alarm はその日に勝手に起きた降板
@@ -95,7 +124,7 @@
     var st = ui.app.state;
     var boxes = ctx.root.querySelectorAll('.y-flash');
     var preset = ctx.params && ctx.params.preset;
-    if (st.phase === 'year') return (boxes.length === 0 && (preset !== 'flash' && preset !== 'alarm')) || 'phase year なのに知らせが出ている（' + boxes.length + '個）';
+    if (st.phase === 'year') return (boxes.length === 0 && FLASH_PRESETS.indexOf(preset) < 0) || 'phase year なのに知らせが出ている（' + boxes.length + '個）';
     if (boxes.length !== 1) return 'phase ' + st.phase + ' なのに知らせが ' + boxes.length + '個';
     var box = boxes[0];
     var v = view();
@@ -131,6 +160,8 @@
     if (name !== want) return '知らせの名前「' + name + '」（期待「' + want + '」）';
     if (preset === 'flash' && (st.phase !== 'budget' || kind !== 'event')) return '見本 flash が予算会議の知らせでない';
     if (preset === 'alarm' && (st.phase !== 'trouble' || kind !== 'alarm' || !opened || !opened.random)) return '見本 alarm が勝手に起きた降板の赤い知らせでない';
+    if (preset === 'scandal' && (st.phase !== 'news' || v.news.kind !== 'scandal' || kind !== 'alarm' || !opened || !opened.random)) return '見本 scandal が勝手に起きた不祥事の赤い知らせでない';
+    if (preset === 'guest' && (st.phase !== 'guest' || kind !== 'event' || !opened || !opened.random)) return '見本 guest が急な話の知らせでない';
     if (box.hasAttribute('data-primary') || box.hasAttribute('data-confirm')) return '知らせが主ボタンか2回押し';
     return { ok: true, detail: kind + '「' + name + '」' };
   }, { screen: 'year' });

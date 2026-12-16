@@ -134,7 +134,8 @@
   // - グラフ：目標の線（view.target）、急な話の時刻の印（view.show.guestAt。呼んでいなければ出さない）。横の位置は curve[].minute と
   //   同じ物差しの slots[].time・guestAt.time で決める（画面で時刻を数えない）
   // - 全員が歌ったあと：主ボタン「結果へ」は今までどおり最後の perform のすぐあと（最後の組のリールが回っている途中も。押すとリールと曲を
-  //   止めて結果へ）。最後の組のリールが止まったら、勝ち組の発表（showEnded.winner。言い方は config.feedTexts.winners）と音 fanfare。
+  //   止めて結果へ）。最後の組のリールが止まったら、勝ち組の発表（view.show.winner・winnerLabel。T-503。イベントを覚えないので、
+  //   見本・開き直しなどイベントのない描き直しでも同じ発表を出す）と音 fanfare。
   //   見本と、演出を動かさないとき（ui.still）は、全員のあとすぐ発表
   // - 止める：リールをその場で止め、待ちの残りを覚え、曲を止める（「▶ 進める」で残りから続ける。曲は次の組から）。
   //   早送りの切りかえ：いまの待ちの残りは変えない（次の組の待ちから新しい速さ）。描き直さず、ボタンの字だけを直す
@@ -153,13 +154,11 @@
   // stage：直前の perform の見せ方。{ index, singerId, grade, before（perform の前の view）, mode（'spin'・'frozen'・'sung'）,
   //   started（リールを回し始めたか）, fresh（止まった直後の描き方）, announced（勝ち組を発表した直後の描き方） }
   var stage = null;
-  var ended = { year: null, winner: null }; // 勝ち組（showEnded のイベントから。描き直しでも同じ発表を出す）
   var lastSong = { value: null }; // 最後に求めた曲 { genre, tune, seconds }（qa の式が「曲の秒数が間を超えない」を見る）
   ui.onNewGame(function () {
     stopTimer();
     wait = null;
     stage = null;
-    ended = { year: null, winner: null };
     lastSong.value = null;
   });
 
@@ -364,15 +363,14 @@
     ]);
   }
 
-  // 全員のあと：勝ち組の発表（showEnded.winner。言い方は config.feedTexts.winners、組の名前は view.teams）
+  // 全員のあと：勝ち組の発表（view.show.winner・winnerLabel。組の名前は view.teams）。sh は全員のあとの view.show
   function doneCard(v, sh) {
-    var w = ended.year === v.year ? ended.winner : null;
+    var w = sh.winner || null;
     var fresh = !!stage && stage.announced && !ui.motion.reduced();
-    var words = Dopa.config.feedTexts.winners;
     return el('section', { class: 'sh-now is-done' + (w ? ' win-' + w : '') + (fresh ? ' enter' : ''), 'data-winner': w || '' }, [
       el('div', { class: 'sh-now-body' }, [
         el('p', { class: 'sh-now-kicker', 'data-nowrap': true, text: '放送終了　全' + sh.total + '組が歌い終えた' }),
-        el('p', { class: 'sh-now-name sh-winner', 'data-nowrap': true, text: w ? words[w] : '結果発表へ' }),
+        el('p', { class: 'sh-now-name sh-winner', 'data-nowrap': true, text: w ? sh.winnerLabel : '結果発表へ' }),
       ]),
       w
         ? el('div', { class: 'sh-grade-box sh-win-box' }, [
@@ -520,10 +518,8 @@
     ]);
   }
 
-  function renderShow(root, ctx) {
+  function renderShow(root) {
     var v = view();
-    var showEnded = eventOf(ctx && ctx.events, 'showEnded');
-    if (showEnded) ended = { year: v.year, winner: showEnded.winner };
     // 回っている途中なのに描き直された（回し始めたあと）：その場で止まったことにする（リールは1つだけ）
     if (stage && stage.mode === 'spin' && stage.started && !ui.reel.spinning()) stage.mode = 'sung';
     var spin = spinning();
@@ -729,6 +725,28 @@
           for (var k = 0; k < STEP_CAP && !view().show.done; k++) {
             var perf = eventOf(ui.act(ui.findAction('perform')).events, 'performed');
             if (perf && perf.grade === want) return true;
+          }
+        }
+        return false;
+      },
+      // 急な話を呼んだ年の本番の途中（T-503。D-057 (2)）：急な話は呼ぶ（inviteGuest）決まった操作（ほかは ui.drive の見本の進め方）で、
+      // 1年目の本番に急な話の時刻（view.show.guestAt）がある最初のシード。自局の線が急な話の時刻を越える組まで歌ったところの静止画
+      guest: function (seed) {
+        ui.pace.reset(true);
+        var pick = function (st, acts) {
+          return st.phase === 'guest' ? firstOf(acts, 'inviteGuest') : null;
+        };
+        for (var s = seed; s < seed + PRESET_TRIES; s++) {
+          ui.newGame(s);
+          if (!ui.drive(function (v, st) { return ui.at('show', 1)(v, st) || v.year > 1; }, pick) || ui.app.state.phase !== 'show') continue;
+          var g = view().show.guestAt;
+          if (!g) continue;
+          for (var k = 0; k < STEP_CAP; k++) {
+            var sh = view().show;
+            if (sh.done) break;
+            var last = sh.curve.length ? sh.curve[sh.curve.length - 1] : null;
+            if (last && last.minute > g.time) return true;
+            ui.act(ui.findAction('perform'));
           }
         }
         return false;

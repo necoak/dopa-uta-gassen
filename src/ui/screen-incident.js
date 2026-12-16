@@ -465,6 +465,26 @@
         resetNewsFx();
         return findFound(seed);
       },
+      // 代わり探しのリールが回っている途中で、止まると「見つかった」になる側（T-503。H-050 (2)）：1年目の不祥事で、代わり探し
+      // （searchSponsor）をすると見つかる最初のシードの、押した直後（リールは決まった字で止めた静止画。残りは押す前の view）
+      searchfound: function (seed) {
+        resetNewsFx();
+        for (var s = seed; s < seed + PRESET_TRIES; s++) {
+          ui.newGame(s);
+          if (!ui.drive(function (v, st) { return newsAt('scandal')(v, st) || v.year > 1; }) || ui.app.state.phase !== 'news') continue;
+          var a = ui.findAction('searchSponsor');
+          if (!a) continue;
+          var before = view();
+          ui.act(a);
+          var ev = ui.app.events.filter(function (e) { return e.type === 'sponsorSearched'; })[0];
+          if (!ev || !ev.found) continue;
+          newsFx.mode = 'frozen';
+          newsFx.before = before;
+          newsFx.found = true;
+          return true;
+        }
+        return false;
+      },
     },
   });
 

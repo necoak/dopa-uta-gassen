@@ -258,19 +258,49 @@
     return { ok: true, detail: (i + 1) + '組目 ' + slot.gradeLabel };
   }, { screen: 'show' });
 
-  ui.registerSelfTest('show：全員のあとの勝ち組の発表が showEnded の winner（言い方は config）', function (ctx) {
+  // T-503（H-052 (4)）：勝ち組の発表は view.show.winner・winnerLabel で描く（イベントを覚えない）。showEnded のイベントが手元にあれば、
+  // それとも同じ。見本 show:done（イベントなしの描き直しでも出る）で効く
+  ui.registerSelfTest('show：全員のあとの勝ち組の発表が view.show.winner・winnerLabel（showEnded があればそれとも同じ）', function (ctx) {
     var sh = view().show;
     var st = ui.showRun.state().stage;
     var card = ctx.root.querySelector('.sh-now.is-done');
     if (!sh.done || (st && (st.mode === 'spin' || st.mode === 'frozen'))) return !card || 'まだ発表の前なのに発表が出ている';
     if (!card) return '全員のあとなのに発表がない';
-    var ev = null;
-    (ui.app.events || []).forEach(function (e) { if (e.type === 'showEnded') ev = e; });
-    if (!ev) return { ok: true, detail: 'showEnded のイベントが手元にない（見ない）' };
+    if (!sh.winner || !sh.winnerLabel) return '全員のあとなのに view.show.winner・winnerLabel がない（' + sh.winner + '）';
     var w = card.getAttribute('data-winner');
     var name = card.querySelector('.sh-winner');
-    if (w !== ev.winner) return '勝ち組が ' + w + '（' + ev.winner + '）';
-    return (name && name.textContent === Dopa.config.feedTexts.winners[ev.winner]) || '発表の字が「' + (name && name.textContent) + '」';
+    if (w !== sh.winner) return '勝ち組が ' + w + '（view.show.winner ' + sh.winner + '）';
+    if (!name || name.textContent !== sh.winnerLabel) return '発表の字が「' + (name && name.textContent) + '」（winnerLabel「' + sh.winnerLabel + '」）';
+    var ev = null;
+    (ui.app.events || []).forEach(function (e) { if (e.type === 'showEnded') ev = e; });
+    if (ev && ev.winner !== sh.winner) return 'showEnded.winner（' + ev.winner + '）と view.show.winner（' + sh.winner + '）が違う';
+    return { ok: true, detail: sh.winnerLabel + (ev ? '（showEnded と同じ）' : '（イベントなし）') };
+  }, { screen: 'show' });
+
+  // T-503 の完了条件1：見本 show:guest は、急な話の時刻（view.show.guestAt）があり、自局の線がその時刻を越えたところ。
+  // 印は1つで、横の位置が自局の線の guestAt.time の点（SVG の点の x を枠の幅で読む）と同じ
+  ui.registerSelfTest('show：見本 guest の急な話の印が1つで、線の guestAt.time の点と同じ横の位置', function (ctx) {
+    if (!(ctx.params && ctx.params.preset === 'guest')) return { ok: true, detail: '見本 guest でない（見ない）' };
+    var sh = view().show;
+    var g = sh.guestAt;
+    if (!g) return '見本 guest なのに view.show.guestAt が null';
+    if (sh.done) return '見本 guest が全員のあと';
+    var at = -1;
+    sh.curve.forEach(function (c, i) { if (c.minute === g.time) at = i; });
+    if (at < 0 || at === sh.curve.length - 1) return '自局の線が急な話の時刻（' + g.timeLabel + '）を越えていない';
+    var marks = ctx.root.querySelectorAll('.sh-plot .sh-guest');
+    if (marks.length !== 1) return '印が ' + marks.length + '個';
+    var line = ctx.root.querySelector('.sh-svg polyline[data-line="us"]');
+    var svg = ctx.root.querySelector('.sh-svg');
+    if (!line || !svg) return '自局の線がない';
+    var pts = (line.getAttribute('points') || '').split(' ');
+    if (pts.length !== sh.curve.length) return '線の点が ' + pts.length + '個（curve ' + sh.curve.length + '）';
+    var vb = svg.viewBox && svg.viewBox.baseVal;
+    var r = svg.getBoundingClientRect();
+    if (!vb || !vb.width) return 'SVG の viewBox が読めない';
+    var want = r.left + (Number(pts[at].split(',')[0]) / vb.width) * r.width;
+    var got = marks[0].getBoundingClientRect().left;
+    return Math.abs(got - want) <= 1.5 ? { ok: true, detail: g.timeLabel + '（' + (at + 1) + '点目）の位置 ' + got.toFixed(1) + 'px' } : '印が ' + got.toFixed(1) + 'px（線の点は ' + want.toFixed(1) + 'px）';
   }, { screen: 'show' });
 
   ui.registerSelfTest('show：見本と ?screen= では音を求めず振動させない（AudioContext を作らず、曲も鳴らない）', function () {

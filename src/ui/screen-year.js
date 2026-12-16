@@ -420,6 +420,18 @@
     return true;
   }
 
+  // 見本の知らせを、seed から順に試して作る（1年目に want に合う知らせが出た最初のシード）
+  function flashAt(want) {
+    return function (seed) {
+      ui.yearRun.reset(true);
+      for (var s = seed; s < seed + PRESET_TRIES; s++) {
+        ui.newGame(s);
+        if (flashPreset(want)) return true;
+      }
+      return false;
+    };
+  }
+
   function inYear(fn) {
     return function (v, s) {
       return s.phase === 'year' && v.year === 1 && fn(v);
@@ -485,6 +497,10 @@
         }
         return false;
       },
+      // 勝手に起きたスポンサーの不祥事の赤い知らせ（T-503。H-051 (7)。止めた静止画）：1年目の年の進行で不祥事のニュースが開く最初のシード
+      scandal: flashAt(function (f) { return f.key === 'news' && f.kind === 'alarm'; }),
+      // 急な話の知らせ（T-503。H-051 (7)。止めた静止画）：1年目の年の進行で急な話が開く最初のシード
+      guest: flashAt(function (f) { return f.key === 'guest'; }),
     },
   });
 })();
