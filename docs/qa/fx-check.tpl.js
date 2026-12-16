@@ -52,6 +52,9 @@
 //     node tools/shot.mjs show --no-presets --no-build --sizes 390x844 --out $SC/shots --eval $SC/fx-result.js
 //     node tools/shot.mjs show --no-presets --no-build --sizes 390x844 --motion normal --out $SC/shots --eval $SC/fx-result.js
 //   sed -e "s/__MODE__/resultpreset/" docs/qa/fx-check.tpl.js > $SC/fx-resultpreset.js; node tools/shot.mjs result result:warned result:fired result:retire result:penalty ending ending:retired ending:record --no-build --sizes 390x844 --out $SC/shots --eval $SC/fx-resultpreset.js
+//   # 回220（T-410。M4 の全節を最終の式で回した）：どの MODE でも、finish が「CSS の動き（40ms ごとの標本）」を1行出す。動きを減らす設定（既定の shot）で @keyframes が1回でも走っていたら不合格
+//   #   （--motion normal では飾りが出た画面で数が増える＝数えている対照）。showctl の「結果へ（リールの途中）」は、T-408 から result 画面が目標に届いたとき fanfare を1回鳴らすので、
+//   #   fanfare の数は result.met が true なら 1・false なら 0（本番の発表の fanfare が混じれば 2 になって落ちる）
 //   （本物のタイマーで1年を通す形は docs/qa/min-play.tpl.js の __TIMER__）
 //   （設定の保存の【動き】（開き直してもオフのまま、?seed= で保存しない、最高記録と続きが消えない）は docs/qa/save-check.tpl.js の m10）
 // 方式：
@@ -84,7 +87,24 @@
   addEventListener('error', (e) => errs.push(e.message));
   const oe = console.error; console.error = function () { errs.push('console.error ' + Array.from(arguments).join(' ')); return oe.apply(console, arguments); };
   const ow = console.warn; console.warn = function () { errs.push('console.warn ' + Array.from(arguments).join(' ')); return ow.apply(console, arguments); };
+  // 回220（T-410 の完了条件 4）：CSS の動き（飾り）が動きを減らす設定で止まっているか。式のあいだ 40ms ごとに document.getAnimations() を数える。
+  //   CSSAnimation（@keyframes）が1つでも走っていたら、本物の設定（shot の既定＝reduce）では不合格。CSSTransition は数だけ出す（hover などの遷移は動きを減らす設定でも許す）。
+  //   --motion normal では、飾りが出た画面で 1 以上になる（数えているかの対照）。iframe（real・titlereal）の中は数えない（本体のページだけ）
+  const animSeen = { anim: 0, trans: 0, names: {} };
+  const animTimer = setInterval(() => {
+    try {
+      for (const a of document.getAnimations()) {
+        if (a.playState !== 'running') continue;
+        if (typeof CSSAnimation !== 'undefined' && a instanceof CSSAnimation) { animSeen.anim++; animSeen.names[a.animationName] = (animSeen.names[a.animationName] || 0) + 1; }
+        else if (typeof CSSTransition !== 'undefined' && a instanceof CSSTransition) animSeen.trans++;
+      }
+    } catch (e) { /* 数えられなければ何もしない */ }
+  }, 40);
   const finish = () => {
+    clearInterval(animTimer);
+    const realReduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (realReduce && animSeen.anim > 0) fail('動きを減らす設定なのに CSS の動き（@keyframes）が走った ' + animSeen.anim + ' 回（' + Object.keys(animSeen.names).join('・') + '）');
+    note('CSS の動き（40ms ごとの標本）：@keyframes が走っていた標本 ' + animSeen.anim + '（' + (Object.keys(animSeen.names).join('・') || 'なし') + '）・遷移 ' + animSeen.trans + '（動きを減らす設定 ' + (realReduce ? 'reduce なので 0 のはず' : 'normal') + '）');
     if (errs.length) fail('例外・console の警告とエラー ' + errs.length + ' 件 ' + errs.slice(0, 2).join(' | '));
     return { ok, text: (ok ? 'ok' : 'NG') + ' [' + MODE + '] 設定 ' + (matchMedia('(prefers-reduced-motion: reduce)').matches ? 'reduce' : 'normal') + '\n' + out.join('\n') };
   };
@@ -2218,9 +2238,12 @@
           if (scr() === 'show') fail('結果へ（リールの途中）：show のまま');
           if (j(ui.app.state) !== refEnd(st0, total, true)) fail('結果へ（リールの途中）：state がエンジンだけで進めたものと違う');
           await sleep(700);
-          if (snd().indexOf('fanfare') >= 0) fail('結果へ（リールの途中）：fanfare が鳴った（発表を見ない形のはず）');
+          // 回220（T-410）：T-408 から、結果の画面が「目標に届いた（result.met）」とき自分で fanfare を1回鳴らす（RESULT_CUE）。本番の勝ち組の発表の fanfare は
+          //   「いまの画面が result」で押した時点では出ない（発表を見ない形）ので、数は result.met が true なら1、false なら0。2回以上なら発表の fanfare も鳴っている
+          const nFan = snd().filter((x) => x === 'fanfare').length; const metNow = !!E.view(ui.app.state).result.met;
+          if (nFan !== (metNow ? 1 : 0)) fail('結果へ（リールの途中）：fanfare が ' + nFan + ' 回（result.met ' + metNow + ' なら ' + (metNow ? 1 : 0) + ' 回のはず。発表の fanfare が混じっている）');
           if (scr() === 'show') fail('結果へ（リールの途中）：あとで show に戻った');
-          note('最後の組のリールが回っているあいだに「結果へ」：proceed 1回・リールは skipped・曲もタイマーも止まる・画面 ' + scr() + '・state はエンジンだけと同じ・fanfare なし（発表は見ない）');
+          note('最後の組のリールが回っているあいだに「結果へ」：proceed 1回・リールは skipped・曲もタイマーも止まる・画面 ' + scr() + '・state はエンジンだけと同じ・fanfare は result の1回だけ（発表の分はなし）');
         } else {
           await waitFor(() => !!$('.sh-now.is-done'), 3000, 3); await sleep(30);
           resetApply(); $('[data-primary]').click();

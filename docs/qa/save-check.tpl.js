@@ -39,6 +39,7 @@
 //       保存の run が null・最高記録は残る・「続きから」が出ない・「はじめる」で遊べる・例外と console.error が0件
 //       （回217・T-409：money.adjust が文字列・offers が {}・counts.spins がない など入れ子の形の壊れ6通りは、`resume` の入口が null にする（式は「resume が null にした」で合格）。
 //        resume を通って画面の守り（D-052 (1)）まで届くのは history に null・guest が {} の2通りだけ。この2通りが守りの動きを見張る）
+//   m12 （回220・T-410）描いたあとにエンジンの外から state を壊す（view だけが落ちる）と、year の tick・show の tickShow の最初の view の try/catch が、知らせを出さずタイトルに戻す（例外0）
 //   a1  年をまたいだ知らせ（引退・デビュー）がある年の4月1日から「続きから」で開くと、知らせは出ず、止まらず進む
 //   a2  壊れた続きの守りは、保存してよい起動だけで効く：親ページ（?screen= などの確かめる起動）では ui.act がエンジンの例外をそのまま出し、
 //       iframe（保存してよい起動）では apply・actions・view の例外を受けて、続きを消してタイトルに戻る（D-052）。
@@ -942,6 +943,34 @@
       if (bad11.length) bad11.forEach((x) => fail('m11 ' + x)); 
       ok11.forEach((x) => note('m11 ' + x));
       if (!bad11.length) note('m11 まとめ：最高記録の更新の印が、前の最高記録（短く低い・長く高い・なし・年だけ長い・視聴率だけ高い・同じ・保存が使えない・続きから・2回目）のどれでも newBest の決まりどおり。保存の前に読んだ前の記録、勇退の道も確かめた');
+    }
+    // m12（回220・T-410。H-051 (2)・H-052 (5)）：描いたあとで、エンジンの外から state を壊す（view だけが落ちる形：feed を null に）。
+    //   year の tick と show の tickShow は、タイマーの中の最初の view（before）を try/catch で包み、例外なら知らせを出さず ui.route に渡す（route → 描くところの守りでタイトルに戻る。D-052 (1)）。
+    //   この try/catch は、描くときの view が先に落ちる普通の壊れ方では効く場面がない（回206・回210 の qa は作れなかった）。描いたあとに state を壊せば効くので、その形で見張る：
+    //   守りが効けば、タイマーが fire したあと画面がタイトルに戻り、例外（window の error）は0件。try/catch を外すと、例外がタイマーから外に出て画面が year／show のまま止まる。
+    //   iframe の setTimeout は PRE_COMMON が 5ms に縮めているので、pre で元に戻す（描いてから壊すまでのあいだにタイマーが fire しないように）
+    for (const which of ['year', 'show']) {
+      localStorage.removeItem(KEY);
+      const f = await boot(null, 'window.setTimeout=__st;');
+      try {
+        const w = f.contentWindow; const ui = w.Dopa.ui; const We = w.Dopa.engine;
+        ui.pace.reset(true);
+        ui.startGame(1);
+        if (which === 'show' && !ui.drive(ui.at('show', 1))) { fail('m12 ' + which + '：本番まで進められない'); continue; }
+        ui.pace.reset(false);
+        ui.show(which);
+        await sleep(60);
+        if (scr(f) !== which) { fail('m12 ' + which + '：' + which + ' に着かない（画面 ' + scr(f) + '）'); continue; }
+        ui.app.state.feed = null; // 描いたあとで壊す
+        let viewThrows = false; try { We.view(ui.app.state); } catch (e) { viewThrows = true; }
+        if (!viewThrows) { fail('m12 ' + which + '：壊し方が効いていない（view が落ちない）'); continue; }
+        await sleep(which === 'show' ? 2600 : 1800); // year の1歩は約1.1秒、本番の最初の perform は約1.8秒（早送りでない）
+        const sc = scr(f); const e = errs(f);
+        if (sc !== 'title') fail('m12 ' + which + '：タイマーの view が落ちてもタイトルに戻らない（画面 ' + sc + '）');
+        else if (e.length) fail('m12 ' + which + '：例外が外に出た ' + e.slice(0, 2).join(' | '));
+        else if (!ui.app.abandoned) fail('m12 ' + which + '：捨てた印（ui.app.abandoned）がない');
+        else note('m12 ' + which + '：描いたあとに state を壊す（feed が null。view が落ちる）→ タイマーの before の守りで知らせを出さずタイトルに戻る・例外0・ui.app.abandoned あり');
+      } finally { f.remove(); try { localStorage.removeItem(KEY); } catch (e) { /* */ } }
     }
   } catch (e) {
     fail('例外 ' + (e && e.stack));

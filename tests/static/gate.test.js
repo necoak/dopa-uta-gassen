@@ -105,3 +105,69 @@ test('gate：理由や番号が出力から読めなくても、未測定とは�
   assert.match(g.out, /回していないもの：バランス：.+は未測定（.+）/);
   assert.equal(g.status, 0);
 });
+
+// ---- M4 の終わりに足した段（回220。H-050 (1)・H-051 (1)・H-054 (3)）：long（名前の長い見本を幅320で）と save（save-check の式）----
+// 本物の gate を、偽の tools/shot.mjs と一緒に回す。偽の shot は、受け取った引数を出力して、決めた終了コードで終わる。
+// 段を外す・引数を変える（--name long や --sizes 320x568 を落とす、式のファイルを替える）・失敗を合格と書く、と落ちる。
+function runGateWithShot(only, shotExit) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dopa-gate-shot-'));
+  try {
+    fs.mkdirSync(path.join(dir, 'tools'));
+    fs.copyFileSync(path.join(ROOT, 'tools', 'gate.mjs'), path.join(dir, 'tools', 'gate.mjs'));
+    fs.writeFileSync(path.join(dir, 'tools', 'shot.mjs'), `console.log('ARGV ' + JSON.stringify(process.argv.slice(2)));\nconsole.log('1枚を撮影（0.1秒、動きを減らす設定: reduce）');\nconsole.log(${shotExit === 0 ? "'結果: すべて合格'" : "'結果: 問題あり（1件）'"});\nprocess.exit(${shotExit});\n`);
+    const r = spawnSync(process.execPath, [path.join(dir, 'tools', 'gate.mjs'), '--only', only, '--json', 'out.json'], { cwd: dir, encoding: 'utf8' });
+    const jsonFile = path.join(dir, 'out.json');
+    return { status: r.status, out: `${r.stdout}${r.stderr}`, json: fs.existsSync(jsonFile) ? JSON.parse(fs.readFileSync(jsonFile, 'utf8')) : null };
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+const rowOf = (out, name) => out.split('\n').find((l) => l.startsWith(`| ${name}`)) || '';
+
+test('gate：long の段は `--name long --sizes 320x568` で shot を回し、合格なら「合格」', () => {
+  const g = runGateWithShot('long', 0);
+  const row = rowOf(g.out, '画面（長い名前・幅320）');
+  assert.ok(row, `表に long の行がない\n${g.out}`);
+  assert.equal(row.split('|')[3].trim(), '合格', row);
+  assert.equal(g.status, 0);
+  assert.equal(g.json.results[0].key, 'long');
+});
+
+test('gate：long の段が shot の不合格（終了コード1）を「不合格」と書き、終了コードは 1', () => {
+  const g = runGateWithShot('long', 1);
+  assert.match(rowOf(g.out, '画面（長い名前・幅320）').split('|')[3], /不合格/);
+  assert.equal(g.status, 1);
+  assert.equal(g.json.results[0].verdict, 'fail');
+  assert.equal(g.json.ok, false);
+});
+
+test('gate：save の段が shot の不合格を「不合格」と書き、合格なら「合格」', () => {
+  const bad = runGateWithShot('save', 1);
+  assert.match(rowOf(bad.out, '保存の動き（save-check）').split('|')[3], /不合格/);
+  assert.equal(bad.status, 1);
+  const good = runGateWithShot('save', 0);
+  assert.equal(rowOf(good.out, '保存の動き（save-check）').split('|')[3].trim(), '合格');
+  assert.equal(good.status, 0);
+});
+
+test('gate：long・save の段が shot に渡す引数（名前の長い見本・幅320、式のファイル）', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dopa-gate-argv-'));
+  try {
+    fs.mkdirSync(path.join(dir, 'tools'));
+    fs.copyFileSync(path.join(ROOT, 'tools', 'gate.mjs'), path.join(dir, 'tools', 'gate.mjs'));
+    fs.writeFileSync(path.join(dir, 'tools', 'shot.mjs'), `import { appendFileSync } from 'node:fs';\nappendFileSync(${JSON.stringify(path.join(dir, 'argv.log'))}, JSON.stringify(process.argv.slice(2)) + '\\n');\nconsole.log('結果: すべて合格');\n`);
+    const r = spawnSync(process.execPath, [path.join(dir, 'tools', 'gate.mjs'), '--only', 'long,save'], { cwd: dir, encoding: 'utf8' });
+    assert.equal(r.status, 0, `${r.stdout}${r.stderr}`);
+    const lines = fs.readFileSync(path.join(dir, 'argv.log'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+    assert.equal(lines.length, 2, '偽の shot が2回呼ばれていない');
+    const [longArgs, saveArgs] = lines;
+    assert.deepEqual(longArgs.slice(0, 4), ['--name', 'long', '--sizes', '320x568']);
+    assert.ok(longArgs.includes('--out'), 'long の画像を一時の置き場に書く（--out がない。docs/qa/shots の画像を上書きしない）');
+    assert.equal(saveArgs[0], 'title');
+    assert.ok(saveArgs.includes('--no-presets'));
+    assert.equal(saveArgs[saveArgs.indexOf('--eval') + 1], 'docs/qa/save-check.tpl.js');
+    assert.equal(saveArgs[saveArgs.indexOf('--sizes') + 1], '390x844');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
