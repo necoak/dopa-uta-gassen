@@ -171,3 +171,274 @@ test('gate：long・save の段が shot に渡す引数（名前の長い見本�
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+// ---- 総合テスト（--release。T-506。回246）----
+// 本物の gate と、偽の tools（build・check・e2e・sim・shot）・偽の tests/flow/uta-play.test.js を置いた作業場所で回す。
+// 本物の docs/qa/*.tpl.js（式のひな形）を写して置く：偽の shot が、式の本文から替えた値（MODE・SEEDS・TIMER など）を読んで記録する。
+// 偽の shot の振る舞いは環境変数で決める：FAKE_BAD_RE（式の本文にこの正規表現が当たる回だけ）と FAKE_BAD_KIND（ng＝NG の行と終了コード1・ng0＝NG の行だけで終了コード0・skip・none＝結果なし・exit1＝ok の行はあるが終了コード1）。
+// 段を外す・並びを変える・式の値を替える・失敗を合格と書く・skip や結果なしを見逃す、と落ちる。
+function writeFakeRoot() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dopa-gate-release-'));
+  const w = (rel, text) => {
+    fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true });
+    fs.writeFileSync(path.join(dir, rel), text);
+  };
+  fs.mkdirSync(path.join(dir, 'tools'));
+  fs.copyFileSync(path.join(ROOT, 'tools', 'gate.mjs'), path.join(dir, 'tools', 'gate.mjs'));
+  for (const f of fs.readdirSync(path.join(ROOT, 'docs', 'qa')).filter((n) => n.endsWith('.tpl.js'))) {
+    fs.mkdirSync(path.join(dir, 'docs', 'qa'), { recursive: true });
+    fs.copyFileSync(path.join(ROOT, 'docs', 'qa', f), path.join(dir, 'docs', 'qa', f));
+  }
+  w('tools/build.mjs', `import { appendFileSync } from 'node:fs';\nappendFileSync(${JSON.stringify(path.join(dir, 'build.log'))}, 'build\\n');\nconsole.log('  dist/index.html: 100 バイト（0.1 KB）');\n`);
+  w('tools/check.mjs', `console.log('結果: 全1項目に合格');\n`);
+  w('tools/e2e.mjs', `console.log('e2e: 偽の環境（回せない）');\nprocess.exit(3);\n`);
+  w('tools/sim.mjs', `console.log('結果: 7/7 合格');\n`);
+  w('tests/index.js', `require('node:test')('偽', () => {});\n`);
+  w(
+    'tests/flow/uta-play.test.js',
+    `const test = require('node:test');
+const mode = process.env.FAKE_PLAY || '';
+test('偽の通しプレイ', { skip: mode === 'skip' }, () => {
+  console.log('uta-play 通常：' + JSON.stringify({ runs: mode === 'ignoreenv' ? 1000 : Number(process.env.UTA_PLAY_RUNS) || 1000 }));
+  if (mode === 'fail') throw new Error('わざと落とす');
+});
+`,
+  );
+  w(
+    'tools/shot.mjs',
+    `import { appendFileSync, readFileSync } from 'node:fs';
+import vm from 'node:vm';
+const a = process.argv.slice(2);
+const ef = a.indexOf('--eval') >= 0 ? a[a.indexOf('--eval') + 1] : null;
+const text = ef ? readFileSync(ef, 'utf8') : '';
+const consts = {};
+for (const m of text.matchAll(/\\bconst (SEEDS|SPON|RETIRE|LIVE|STOP|SEARCH|TIMER|EVERY) = ([^;]+);/g)) consts[m[1]] = m[2];
+const mode = (text.match(/const MODE = '([^']*)'/) || [])[1] || null;
+let syntax = true;
+try { new vm.Script(text); } catch (e) { syntax = false; }
+appendFileSync(${JSON.stringify(path.join(dir, 'argv.log'))}, JSON.stringify({ args: a, head: text.split('\\n')[0].slice(0, 60), mode, consts, leftover: (text.match(/__[A-Z][A-Z0-9]*__/g) || []).length, syntax }) + '\\n');
+const bad = process.env.FAKE_BAD_RE && new RegExp(process.env.FAKE_BAD_RE).test(text) ? process.env.FAKE_BAD_KIND || 'ng' : '';
+if (ef) {
+  const lines = bad === 'none' ? [] : bad === 'skip' ? ['skip'] : bad === 'ng' || bad === 'ng0' ? ['NG 偽の不合格：わざと', 'ok 偽の確かめ'] : ['ok', 'ok 偽の確かめ1', 'ok 偽の確かめ2'];
+  if (bad === 'ng' || bad === 'ng0') lines.unshift('NG [' + (mode || 'x') + '] 設定 reduce');
+  if (lines.length) console.log('\\n[eval] ' + (a[0] || 'x') + ' 390x844\\n' + lines.join('\\n'));
+}
+console.log('\\n1枚を撮影（0.1秒、動きを減らす設定: reduce）');
+console.log(bad === 'exit1' ? '結果: 問題あり（1件）' : '結果: すべて合格');
+process.exit(bad === 'exit1' || bad === 'ng' ? 1 : 0);
+`,
+  );
+  return dir;
+}
+
+function runReleaseGate(dir, args, env = {}) {
+  // node --test の中から動かすと、入れ子の node --test（偽の rplay・test の段）が「再帰」で何もせず終わる。親のテストの環境変数を外して渡す
+  const childEnv = { ...process.env, ...env };
+  delete childEnv.NODE_TEST_CONTEXT;
+  const r = spawnSync(process.execPath, [path.join(dir, 'tools', 'gate.mjs'), '--json', 'out.json', ...args], { cwd: dir, encoding: 'utf8', env: childEnv });
+  const jsonFile = path.join(dir, 'out.json');
+  const logFile = path.join(dir, 'argv.log');
+  const calls = fs.existsSync(logFile) ? fs.readFileSync(logFile, 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)) : [];
+  const builds = fs.existsSync(path.join(dir, 'build.log')) ? fs.readFileSync(path.join(dir, 'build.log'), 'utf8').trim().split('\n').length : 0;
+  return { status: r.status, out: `${r.stdout}${r.stderr}`, json: fs.existsSync(jsonFile) ? JSON.parse(fs.readFileSync(jsonFile, 'utf8')) : null, calls, builds };
+}
+function withFakeRoot(fn) {
+  const dir = writeFakeRoot();
+  try {
+    return fn(dir);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+const motionOf = (c) => (c.args.includes('--motion') ? c.args[c.args.indexOf('--motion') + 1] : 'reduce');
+const sizesOf = (c) => c.args[c.args.indexOf('--sizes') + 1];
+const RELEASE_KEYS = ['rsave', 'rfx', 'rmin', 'rresume', 'rplay'];
+// 企画の決めた総合テストの式（T-506 の完了条件 1）。gate の中の表を読まず、ここに別に書く
+const FX_MODES_SPEC = ['boot', 'budget', 'preset', 'real', 'title', 'titlereal', 'train', 'offer', 'trainpreset', 'offerpreset', 'news', 'newsreal', 'newspreset', 'year', 'yearpreset', 'show', 'showfast', 'showctl', 'showguest', 'showreopen', 'showpreset', 'result', 'resultpreset'];
+
+test('gate --release：--help に --release と総合テストの5段が書いてあり、終了コードは 0', () => {
+  const r = spawnSync(process.execPath, [path.join(ROOT, 'tools', 'gate.mjs'), '--help'], { encoding: 'utf8' });
+  assert.equal(r.status, 0);
+  assert.match(r.stdout, /--release/);
+  for (const k of RELEASE_KEYS) assert.ok(r.stdout.includes(k), `--help に ${k} がない`);
+  assert.match(r.stdout, /--quick[^\n]*--release|--release[^\n]*--quick/, '--release と --quick を一緒に付けたときの動きが --help にない');
+  assert.match(r.stdout, /--shot[^\n]*--release|--release[^\n]*--shot/, '--release と --shot を一緒に付けたときの動きが --help にない');
+});
+
+test('gate --release：--only と一緒に使えない（終了コード 2）。知らない段の名前も 2 で、使える名前に総合テストの5段が入っている', () => {
+  withFakeRoot((dir) => {
+    const a = runReleaseGate(dir, ['--release', '--only', 'sim']);
+    assert.equal(a.status, 2, a.out);
+    assert.match(a.out, /--release は --only と一緒に使えない/);
+    const b = runReleaseGate(dir, ['--only', 'rsave,nosuch']);
+    assert.equal(b.status, 2, b.out);
+    assert.match(b.out, /知らないゲート: nosuch/);
+    for (const k of RELEASE_KEYS) assert.ok(b.out.includes(k), `使える名前に ${k} がない`);
+    assert.equal(b.calls.length, 0, '引数の間違いなのに shot を起動した');
+  });
+});
+
+test('gate --release --quick --shot：段の並びは ふだんの段（バランスなし）→ rsave → rfx → rmin → rresume → rplay。バランスは「--quick で省いた」。ビルドは1回', () => {
+  withFakeRoot((dir) => {
+    const g = runReleaseGate(dir, ['--release', '--quick', '--shot']);
+    assert.equal(g.status, 0, g.out);
+    assert.deepEqual(g.json.results.map((r) => r.key), ['build', 'test', 'check', 'screen', 'long', 'save', ...RELEASE_KEYS]);
+    assert.ok(g.json.results.every((r) => r.verdict === 'pass'), JSON.stringify(g.json.results.map((r) => [r.key, r.verdict])));
+    assert.ok(g.json.notRun.some((n) => /^sim：--quick で省いた/.test(n)), `バランスを省いたことが「回していないもの」にない\n${g.out}`);
+    assert.equal(g.json.results.find((r) => r.key === 'screen').name, '画面（shot）', '--shot が画面の段に効いていない');
+    assert.equal(g.builds, 1, `ビルドが ${g.builds} 回走った（ビルドの段の1回だけのはず）`);
+    // 表に1行ずつ（秒つき）：名前が出て、行が | で区切られた5列
+    for (const name of ['保存の動き（save-check・normal）', '演出（fx-check）', '通しプレイ（min-play）', '続きからの通しプレイ（resume-play）', '通しプレイ1万回（uta-play）']) {
+      const row = g.out.split('\n').find((l) => l.startsWith(`| ${name}`));
+      assert.ok(row, `表に「${name}」の行がない\n${g.out}`);
+      assert.equal(row.split('|')[3].trim(), '合格', row);
+      assert.match(row.split('|')[5], /^\s*\d+\.\d\s*$/, `秒の列がない: ${row}`);
+    }
+    // 順序：表の行の並び
+    const names = g.out.split('\n').filter((l) => l.startsWith('| ') && !l.startsWith('| ---') && !l.startsWith('| ゲート')).map((l) => l.split('|')[1].trim());
+    assert.equal(names.length, 11, names.join(' / '));
+    assert.deepEqual(names.slice(6), ['保存の動き（save-check・normal）', '演出（fx-check）', '通しプレイ（min-play）', '続きからの通しプレイ（resume-play）', '通しプレイ1万回（uta-play）']);
+  });
+});
+
+test('gate（--release なし）：ふだんの段のまま。総合テストの段を足さず、normal の式を回さない（shot は 画面・long・save の3回だけ）', () => {
+  withFakeRoot((dir) => {
+    const g = runReleaseGate(dir, ['--quick', '--shot']);
+    assert.equal(g.status, 0, g.out);
+    assert.deepEqual(g.json.results.map((r) => r.key), ['build', 'test', 'check', 'screen', 'long', 'save']);
+    assert.equal(g.calls.length, 3, 'shot は 画面・long・save の3回だけのはず');
+    assert.equal(g.calls.filter((c) => c.args.includes('--eval')).length, 1, '式つき（--eval）の shot は save の段の1回だけのはず');
+    assert.ok(!g.json.notRun.some((n) => /rsave|rfx|rmin|rresume|rplay/.test(n)), '--release なしの表に総合テストの段が出ている');
+    assert.ok(!g.out.includes('総合テスト'), '--release なしの出力に総合テストの文言がある');
+    assert.ok(g.calls.every((c) => motionOf(c) === 'reduce'));
+  });
+});
+
+test('gate --only rsave,rfx,rmin,rresume：ビルドの段がなくても最初に1回ビルドし、各段が決めた式と引数で shot を回す', () => {
+  withFakeRoot((dir) => {
+    const g = runReleaseGate(dir, ['--only', 'rsave,rfx,rmin,rresume']);
+    assert.equal(g.status, 0, g.out);
+    assert.deepEqual(g.json.results.map((r) => r.key), ['rsave', 'rfx', 'rmin', 'rresume']);
+    assert.equal(g.builds, 1, `ビルドが ${g.builds} 回（総合テストの前に1回のはず）`);
+    assert.ok(g.calls.every((c) => c.leftover === 0 && c.syntax), '式に替え残した目印がある・構文が壊れている');
+    assert.ok(g.calls.every((c) => c.args.includes('--no-build')), 'shot にビルドさせている');
+    assert.ok(g.calls.every((c) => c.args[c.args.indexOf('--out') + 1].includes('dopa-gate-')), '画像を docs/qa/shots に書いている（一時の置き場でない）');
+
+    // rsave：save-check を normal で1回
+    const save = g.calls.filter((c) => c.head.includes('save-check'));
+    assert.equal(save.length, 1);
+    assert.equal(save[0].args[0], 'title');
+    assert.ok(save[0].args.includes('--no-presets'));
+    assert.equal(motionOf(save[0]), 'normal');
+    assert.equal(sizesOf(save[0]), '390x844');
+
+    // rfx：決めた節ごとに、既定と normal を1回ずつ（newsreal だけ幅320も）
+    const fx = g.calls.filter((c) => c.head.includes('fx-check'));
+    for (const mode of FX_MODES_SPEC) {
+      const mine = fx.filter((c) => c.mode === mode && sizesOf(c) === '390x844');
+      assert.deepEqual(mine.map(motionOf).sort(), ['normal', 'reduce'], `fx-check の ${mode} が既定と normal の1回ずつでない`);
+    }
+    const n320 = fx.filter((c) => sizesOf(c) === '320x568');
+    assert.deepEqual(n320.map((c) => `${c.mode}:${motionOf(c)}`).sort(), ['newsreal:normal', 'newsreal:reduce']);
+    assert.equal(fx.length, FX_MODES_SPEC.length * 2 + 2, `fx-check の回数 ${fx.length}`);
+    // 本物のひな形が持つ節（MODE === '…'）が、ゲートに全部入っている（ひな形に節を足して、ゲートに足し忘れると落ちる）
+    const tpl = fs.readFileSync(path.join(ROOT, 'docs', 'qa', 'fx-check.tpl.js'), 'utf8');
+    const inTpl = [...new Set([...tpl.matchAll(/MODE (?:===|!==) '(\w+)'/g)].map((m) => m[1]))].sort();
+    assert.deepEqual(inTpl, [...FX_MODES_SPEC].sort(), 'fx-check.tpl.js の節（MODE）と、ゲートの rfx の節が違う');
+    // 見本の節は対象を名前で挙げ、画面1つの節は --no-presets（式が skip を返さない対象だけを開く）
+    const of = (m) => fx.find((c) => c.mode === m && motionOf(c) === 'reduce' && sizesOf(c) === '390x844');
+    assert.ok(of('show').args.includes('--no-presets') && !of('show').args.includes('show:mid'));
+    assert.ok(!of('showpreset').args.includes('--no-presets') && of('showpreset').args.includes('show:legend'));
+    assert.ok(of('boot').args.indexOf('--eval') === 0 || !/^[a-z]/.test(of('boot').args[0]) || of('boot').args[0].startsWith('--'), 'boot は対象を指定しない（全画面・全見本）');
+
+    // rmin：2社・勇退（既定・normal）、0社 150 シードを 50 ずつ3回（既定・normal）、本物のタイマー1年（normal）、止める形（既定）
+    const min = g.calls.filter((c) => c.head.includes('min-play'));
+    assert.equal(min.length, 10, `min-play の回数 ${min.length}`);
+    const two = min.filter((c) => c.consts.SEEDS === '[4,33,39]' && c.consts.STOP === '0');
+    assert.deepEqual(two.map(motionOf).sort(), ['normal', 'reduce']);
+    assert.ok(two.every((c) => c.consts.SPON === '2' && c.consts.RETIRE === '1' && c.consts.LIVE === '1' && c.consts.TIMER === '0'));
+    const zero = min.filter((c) => c.consts.SPON === '0');
+    assert.equal(zero.length, 6);
+    assert.ok(zero.every((c) => c.consts.LIVE === '0' && c.consts.STOP === '0' && c.consts.RETIRE === '0'), '0社の回はリールを動かさない（LIVE 0。50シードが300秒の上限に収まる）');
+    const seeds = zero.map((c) => JSON.parse(c.consts.SEEDS));
+    assert.deepEqual([...new Set(seeds.flat())].sort((x, y) => x - y), Array.from({ length: 150 }, (_, i) => i + 1), '0社の seed が 1〜150 でない');
+    assert.ok(seeds.every((s) => s.length === 50));
+    assert.deepEqual(zero.map(motionOf).sort(), ['normal', 'normal', 'normal', 'reduce', 'reduce', 'reduce']);
+    const timer = min.filter((c) => c.consts.TIMER !== '0');
+    assert.equal(timer.length, 1);
+    assert.ok(Number(timer[0].consts.TIMER) >= 1, '__TIMER__ が1年以上でない');
+    const stop = min.filter((c) => c.consts.STOP === '1');
+    assert.equal(stop.length, 1);
+    assert.equal(stop[0].consts.SEARCH, '1');
+
+    // rresume：2社を既定と normal、0社を既定。毎年の始めに開き直す（EVERY = 1）
+    const res = g.calls.filter((c) => c.head.includes('resume-play'));
+    assert.equal(res.length, 3);
+    assert.ok(res.every((c) => c.consts.EVERY === '1' && c.consts.STOP === '0'));
+    assert.deepEqual(res.filter((c) => c.consts.SPON === '2').map(motionOf).sort(), ['normal', 'reduce']);
+    assert.equal(res.filter((c) => c.consts.SPON === '0').length, 1);
+  });
+});
+
+test('gate --release：総合テストのどの回でも、NG・skip・結果なし・shot の不合格のどれかなら、その段と全体が不合格（終了コード 1）。合格の回に埋もれない', () => {
+  withFakeRoot((dir) => {
+    const cases = [
+      // [段, その段の中の1回だけに当たる正規表現, 名前に出るはずの文字列]
+      ['rsave', 'save-check\\.tpl', 'save-check'],
+      ['rfx', "const MODE = 'showctl'", 'showctl'],
+      ['rmin', 'const TIMER = 1;', '本物のタイマー'],
+      ['rmin', 'const STOP = 1;', '止める形'],
+      ['rresume', 'const SPON = 0;', '0社'],
+    ];
+    for (const [stage, re, label] of cases) {
+      for (const kind of ['ng', 'ng0', 'skip', 'none', 'exit1']) {
+        const g = runReleaseGate(dir, ['--only', stage], { FAKE_BAD_RE: re, FAKE_BAD_KIND: kind });
+        const row = g.out.split('\n').find((l) => /^\| .*\| `/.test(l) && !l.startsWith('| ---')) || '';
+        assert.equal(g.status, 1, `${stage}（${kind}）が不合格にならない\n${g.out}`);
+        assert.match(row.split('|')[3], /不合格/, `${stage}（${kind}）の行が不合格でない: ${row}`);
+        assert.ok(g.out.includes(label), `${stage}（${kind}）の不合格の回の名前（${label}）が出ていない\n${g.out}`);
+        assert.equal(g.json.results[0].verdict, 'fail');
+        assert.ok(g.json.results[0].runs.some((r) => !r.ok) && g.json.results[0].runs.some((r) => r.ok) === (stage !== 'rsave'), `${stage}（${kind}）：不合格の回だけが落ちている（ほかの回は合格のまま）`);
+        fs.rmSync(path.join(dir, 'argv.log'), { force: true });
+      }
+    }
+  });
+});
+
+test('gate --release：式のひな形に、ゲートが知らない __目印__ があれば不合格（式を足して、ゲートに値を足し忘れたとき）', () => {
+  withFakeRoot((dir) => {
+    const f = path.join(dir, 'docs', 'qa', 'resume-play.tpl.js');
+    fs.writeFileSync(f, `${fs.readFileSync(f, 'utf8')}\n// 新しい目印 __NEWMARK__ を足した\n`);
+    const g = runReleaseGate(dir, ['--only', 'rresume']);
+    assert.equal(g.status, 1, g.out);
+    assert.match(g.out, /替え残した目印がある（__NEWMARK__）/);
+  });
+});
+
+test('gate --release：rplay は UTA_PLAY_RUNS=10000 で通しプレイを回し、runs が 10000 と出る。落ちる・環境変数が効かない・skip は、不合格（skip は注意の行）', () => {
+  withFakeRoot((dir) => {
+    const ok = runReleaseGate(dir, ['--only', 'rplay']);
+    assert.equal(ok.status, 0, ok.out);
+    assert.equal(ok.json.results[0].verdict, 'pass');
+    assert.match(ok.json.results[0].detail, /1万回/);
+    const bad = runReleaseGate(dir, ['--only', 'rplay'], { FAKE_PLAY: 'fail' });
+    assert.equal(bad.status, 1, bad.out);
+    assert.equal(bad.json.results[0].verdict, 'fail');
+    const ignored = runReleaseGate(dir, ['--only', 'rplay'], { FAKE_PLAY: 'ignoreenv' });
+    assert.equal(ignored.status, 1, ignored.out);
+    assert.match(ignored.json.results[0].detail, /UTA_PLAY_RUNS=10000 が効いていない/);
+    const skipped = runReleaseGate(dir, ['--only', 'rplay'], { FAKE_PLAY: 'skip' });
+    assert.ok(skipped.json.notes.some((n) => /skip/.test(n)), `skip が注意の行に出ていない\n${skipped.out}`);
+  });
+});
+
+test('gate --release：ビルドが通らなければ、総合テストの段も回さない（「ビルドが通らないので回していない」）', () => {
+  withFakeRoot((dir) => {
+    fs.writeFileSync(path.join(dir, 'tools', 'build.mjs'), `console.log('ビルド失敗');\nprocess.exit(1);\n`);
+    const g = runReleaseGate(dir, ['--release', '--quick', '--shot']);
+    assert.equal(g.status, 1, g.out);
+    assert.equal(g.json.results.length, 1);
+    assert.ok(g.json.notRun.some((n) => /rsave・rfx・rmin・rresume・rplay.*ビルドが通らない/.test(n)), JSON.stringify(g.json.notRun));
+    assert.equal(g.calls.length, 0);
+  });
+});

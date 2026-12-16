@@ -380,3 +380,27 @@ test('play（本物の鳴らし方、作り物の AudioContext）：最初のタ
   assert.ok(timers.q[0].ms / 1000 <= 2.6, `2秒で切るタイマーが ${timers.q[0].ms / 1000} 秒`);
   ui.music.stop();
 });
+
+// ---- T-506（回246。H-048 (4)）：作り物の世界（Dopa.ui = {} だけ）が、いまの sound.js の依存に足りているか ----
+// 見直した結果：sound.js が読む ui.* は、自分で作る ui.sound・ui.music と、見本・自己テストの起動かの印 ui.still・ui.params（params は `ui.params &&` で守る）だけ。
+// fx.js（ui.motion・ui.pace・ui.el など）には依存しない。DOM は globalThis.document（読み込みの時点で持たなくてよい）、時計は globalThis.performance（なければ Date.now）。
+// そこで loadMusic の「Dopa.ui = {}」だけで足りている。sound.js が fx.js などに依存し始めたら、読み込みで TypeError になる前に、この見張りが名前を挙げて落ちる
+// （fx-base.test.js の loadFx は、fx.js と sound.js を一緒に読むので、その依存は足りる）。
+test('sound.js が読む ui.*（コメントを除く）は、この作り物の世界にあるものだけ：sound・music（自分で作る）と still・params（見本・自己テストの印。なくてよい）', () => {
+  const src = fs.readFileSync(SOUND_JS, 'utf8').split('\n').map((l) => l.replace(/\/\/.*$/, '')).join('\n').replace(/\/\*[\s\S]*?\*\//g, '');
+  const used = [...new Set([...src.matchAll(/\bui\.([A-Za-z_$][\w$]*)/g)].map((m) => m[1]))].sort();
+  const provided = ['sound', 'music', 'still', 'params'];
+  const extra = used.filter((n) => !provided.includes(n));
+  assert.deepEqual(extra, [], `sound.js が ${extra.join('・')} に依存している。music.test.js の loadMusic（Dopa.ui = {} だけ）に足すか、依存を見直す`);
+  // 実際に、作り物の世界の ui には、sound.js が自分で作ったものだけが付く
+  assert.deepEqual(Object.keys(m.ui).sort(), ['music', 'sound'], 'sound.js が ui に足したもの');
+});
+
+test('sound.js は、読み込みの時点で document・navigator・AudioContext を持たない世界でも読め（DOM なし）、見本（ui.still）と ?selftest（ui.params）の印がなくても動く', () => {
+  const w = loadMusic();
+  assert.equal(typeof w.ui.music.compose, 'function');
+  assert.equal(w.ui.sound.created(), false);
+  w.ui.sound.cue('win');
+  assert.equal(w.ui.sound.log[0].played, false);
+  assert.ok(['unsupported', 'locked'].includes(w.ui.sound.log[0].why), `AudioContext がない世界の理由 ${w.ui.sound.log[0].why}`);
+});

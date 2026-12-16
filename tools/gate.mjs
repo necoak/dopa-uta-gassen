@@ -3,7 +3,8 @@
 //
 //   node tools/gate.mjs                全部（ビルド → テスト → 静的チェック → 画面 → バランス）
 //   node tools/gate.mjs --quick        バランス（node tools/sim.mjs。数分かかる）を省く
-//   node tools/gate.mjs --only build,test,check,screen,long,save,sim   回すものを選ぶ
+//   node tools/gate.mjs --only build,test,check,screen,long,save,sim   回すものを選ぶ（総合テストの段 rsave,rfx,rmin,rresume,rplay も選べる）
+//   node tools/gate.mjs --release      総合テスト（M5。T-506）：ふだんの段のあとに、ゲートに入れていない式の段を足して同じ表に出す（下の「総合テスト」）
 //   node tools/gate.mjs --shot         画面のゲートを e2e ではなく tools/shot.mjs で回す（実装の担当が自分で確かめるとき。
 //                                      e2e は基準画像のない画面を見つけると画像を書き足すので、回すのはテストエージェントに任せる）
 //   node tools/gate.mjs --json PATH    結果を JSON でも書く（既定は書かない。置き場は .gate/ を勧める）
@@ -14,6 +15,21 @@
 //         ふつうの名前では落とせない名前の自己テスト（offer・trouble など）を、いつも効かせる
 //   save  docs/qa/save-check.tpl.js（保存の【動き】m1〜m11。壊れた続きを画面の守り（D-052 (1)）が受けるか、設定・最高記録の書き方など。約80秒）
 //         ゲートのテスト（DOM なし）では見つからない、画面とタイマーを通した回帰を見る。fx-check・min-play の本物のタイマーの通しは入れない（時間がかかる。M5 の総合テストで回す）
+// 総合テスト（--release。T-506・PO の判断 (3)・D-058）：リリースの検証と、リリースのあとの直しで同じものを回す。ふだんの段（ビルド・テスト・静的チェック・画面・long・save・バランス）は
+//   そのまま回し、そのあとに次の5段を足す（どれか1つでも不合格なら全体が不合格）。ふだんのゲート（--release なし）の段と時間は変わらない。
+//   rsave    docs/qa/save-check.tpl.js を --motion normal で（保存の【動き】。既定の動きは save の段が見ている。約220秒）
+//   rfx      docs/qa/fx-check.tpl.js の全節（boot・budget・preset・real・title・titlereal・train・offer・trainpreset・offerpreset・news・newsreal・newspreset・year・yearpreset・
+//            show・showfast・showctl・showguest・showreopen・showpreset・result・resultpreset）を既定（reduce）と --motion normal の両方で（newsreal は幅320も）。
+//            1回ずつ shot を起動し、式（__MODE__）を替える。演出の【動き】の回帰
+//   rmin     docs/qa/min-play.tpl.js の通しプレイ：seed 4・33・39 の2社（勇退つき）と seed 1〜150 の0社（50ずつ3回）を既定と normal で、
+//            本物のタイマーで1年を通す __TIMER__ = 1 を1回、「止める」「代わりを探す」を押す形（止める形）を1回。1期＝最少のタップの確かめ
+//   rresume  docs/qa/resume-play.tpl.js：年の始めごとに保存から開き直して通す。seed 4・33・39 の2社を既定と normal で、seed 4 の0社を既定で
+//   rplay    UTA_PLAY_RUNS=10000 node --test tests/flow/uta-play.test.js（通しプレイ1万回。約7分）
+//   式は shot の --eval で回す。式が 'skip' を返した・結果の行がなかった・NG の行があった・shot が不合格だった、のどれでも、その回は不合格（式の引数の間違いで「何も確かめていないのに合格」にならない）。
+//   式のひな形の __名前__ を替え残したら、その回は不合格（ひな形に目印を足して、ここに足し忘れたとき）。
+//   --release と一緒に付けたもの：--quick はバランス（sim）だけを省く（総合テストの5段は省かない）。--shot は画面の段だけに効く（総合テストの5段は、もともと e2e でなく shot で回す）。
+//   --release と --only は一緒に使えない（終了コード 2）。総合テストの段だけを回すときは --only rsave,rfx,… と書く（--release は付けない）。
+//   全体の時間は約40分以上（ふだんのゲート約8分半 ＋ 総合テスト）。ビルドの段を回さない（--only）ときは、総合テストの最初の段の前に1回ビルドする。
 // 画面のゲート：e2e の準備ができていれば npm run e2e（基準画像との比較まで）、できていなければ
 // node tools/shot.mjs（自己テストとスクリーンショットだけ。比較はしない）に切り替え、表に「e2e は回せない」と出す。
 // 終了コード：全部合格なら 0、1つでも不合格なら 1、引数の間違いは 2。「回せない」「選ばなかった」「未測定」は不合格にしないが、
@@ -24,7 +40,7 @@
 // （e2e は基準画像のない画面を見つけると、その回の画像を書き足して不合格にし、次の回からは合格にする。
 //   書き足された画像は、テストエージェントと qa が見るまで「確かめた」ことにならない）。
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -51,18 +67,33 @@ const value = (name) => {
 const quick = flag('--quick');
 const verbose = flag('--verbose');
 const forceShot = flag('--shot');
+const release = flag('--release');
 const jsonPath = value('--json');
 const only = value('--only');
 if (flag('--help') || argv.length) {
-  console.log('使い方: node tools/gate.mjs [--quick] [--shot] [--only build,test,check,screen,long,save,sim] [--json PATH] [--verbose]');
+  console.log(
+    [
+      '使い方: node tools/gate.mjs [--quick] [--shot] [--release] [--only build,test,check,screen,long,save,sim,rsave,rfx,rmin,rresume,rplay] [--json PATH] [--verbose]',
+      '  --quick    バランス（sim）を省く（--release と一緒でも、省くのは sim だけ）',
+      '  --shot     画面の段を e2e でなく shot で回す（--release と一緒でも、効くのは画面の段だけ）',
+      '  --release  総合テスト：ふだんの段のあとに rsave（save-check の normal）・rfx（fx-check の全節）・rmin（min-play）・rresume（resume-play）・rplay（通しプレイ1万回）を足す。約40分以上。--only とは一緒に使えない',
+      '  --only     回す段を選ぶ。総合テストの段（rsave,rfx,rmin,rresume,rplay）もここで選べる',
+    ].join('\n'),
+  );
   process.exit(argv.length ? 2 : 0);
 }
 
 const ALL = ['build', 'test', 'check', 'screen', 'long', 'save', 'sim'];
-const wanted = only ? only.split(',').map((s) => s.trim()) : quick ? ALL.filter((g) => g !== 'sim') : ALL;
-const unknown = wanted.filter((g) => !ALL.includes(g));
+const RELEASE = ['rsave', 'rfx', 'rmin', 'rresume', 'rplay']; // 総合テストの段（--release で ALL のあとに足す。T-506）
+const KEYS = [...ALL, ...RELEASE];
+if (release && only) {
+  console.error('--release は --only と一緒に使えない（総合テストの段だけを回すときは --only rsave,rfx,rmin,rresume,rplay のように書く）');
+  process.exit(2);
+}
+const wanted = only ? only.split(',').map((s) => s.trim()) : [...(quick ? ALL.filter((g) => g !== 'sim') : ALL), ...(release ? RELEASE : [])];
+const unknown = wanted.filter((g) => !KEYS.includes(g));
 if (unknown.length) {
-  console.error(`知らないゲート: ${unknown.join(', ')}（使えるのは ${ALL.join(', ')}）`);
+  console.error(`知らないゲート: ${unknown.join(', ')}（使えるのは ${KEYS.join(', ')}）`);
   process.exit(2);
 }
 
@@ -71,9 +102,9 @@ const NOT_READY = 3; // tools/e2e.mjs の「準備が足りない」
 const SIM_UNMEASURED = 3; // tools/sim.mjs の「不合格はないが、測れていない不変条件がある」
 
 // 出力はいつも受け取る（表の「中身」と git の結果を読むため）。--verbose のときは、終わるたびに全部出す
-function run(cmd, args, { echo = false } = {}) {
+function run(cmd, args, { echo = false, env = null } = {}) {
   const started = Date.now();
-  const r = spawnSync(cmd, args, { cwd: root, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] });
+  const r = spawnSync(cmd, args, { cwd: root, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'], ...(env ? { env: { ...process.env, ...env } } : {}) });
   const out = `${r.stdout || ''}${r.stderr || ''}`;
   if (echo && out) process.stdout.write(out.endsWith('\n') ? out : `${out}\n`);
   return { status: r.status ?? 1, out, seconds: (Date.now() - started) / 1000 };
@@ -93,6 +124,141 @@ function baselineNotes() {
   const names = lines.map((l) => `${l.slice(0, 2).trim()} ${l.slice(3).replace(/^.*\//, '').replace(/"$/, '')}`);
   const shown = names.slice(0, MAX_LISTED).join('、') + (names.length > MAX_LISTED ? ` ほか${names.length - MAX_LISTED}枚` : '');
   return [`コミットされていない基準画像の変更が ${lines.length}枚ある（${shown}）。テストエージェントと qa が見たものだけをコミットする`];
+}
+
+
+// ---- 総合テストの段（--release。T-506）----
+// 式のひな形（docs/qa/*.tpl.js）の __名前__ を値で替えて一時のファイルに置き、tools/shot.mjs の --eval で回す。1回の起動が1つの「回」。
+// 回の判定：shot が 0 で終わり、式の結果（[eval] の塊）が1つ以上あり、どれも先頭が ok（NG・skip・読めない形は不合格）。
+const WANT_SCREENS = "['title','year','budget','plan','train','sponsor','news','offer','stage','guest','cut','announce','trouble','order','show','result','ending']";
+const range = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
+// __LIVE__：1 はリールを本物の秒数で回して待つ（2社の回）。0 はリールを動かさず止まった絵にする（0社 150 シードの回。1シード約0.4秒。1にすると50シードが300秒の上限に収まらない）
+const minSubs = (o) => ({ __WANT__: WANT_SCREENS, __LIVE__: String(o.live ?? 1), __SEEDS__: JSON.stringify(o.seeds), __SPON__: String(o.spon), __RETIRE__: String(o.retire || 0), __STOP__: String(o.stop || 0), __SEARCH__: String(o.search || 0), __TIMER__: String(o.timer || 0) });
+const resumeSubs = (o) => ({ __WANT__: WANT_SCREENS, __SEEDS__: JSON.stringify(o.seeds), __SPON__: String(o.spon), __RETIRE__: '0', __EVERY__: '1', __STOP__: '0', __SEARCH__: '0' });
+// fx-check の節（__MODE__）ごとの shot の対象。見本の節は、式が 'skip' を返さない見本だけを名前で挙げる（画面名だけだと、ほかの見本も開いて skip になる）
+const FX_MODES = [
+  ['boot', [], true], // 全画面・全見本（起動の直後。EV10）
+  ['budget', ['budget'], false], ['preset', ['budget:spinning'], true], ['real', ['budget'], false],
+  ['title', ['title'], false], ['titlereal', ['title'], false],
+  ['train', ['train'], false], ['offer', ['offer'], false], ['trainpreset', ['train:spinning'], true], ['offerpreset', ['offer:spinning'], true],
+  ['news', ['news'], false], ['newsreal', ['news'], false], ['newspreset', ['news:searching', 'news:searchfound'], true],
+  ['year', ['year'], false], ['yearpreset', ['year:flash', 'year:alarm', 'year:scandal', 'year:guest'], true],
+  ['show', ['show'], false], ['showfast', ['show'], false], ['showctl', ['show'], false], ['showguest', ['show'], false], ['showreopen', ['show'], false],
+  ['showpreset', ['show', 'show:mid', 'show:ootori', 'show:done', 'show:grade', 'show:legend', 'show:guest'], true],
+  ['result', ['show'], false],
+  ['resultpreset', ['result', 'result:warned', 'result:fired', 'result:retire', 'result:penalty', 'ending', 'ending:retired', 'ending:record'], true],
+];
+// 見本の節（presetsOn）は、対象を名前で挙げるので --no-presets を付けない。画面1つの節は --no-presets（その画面だけを1回開く）
+const evalPlan = {
+  rsave: () => [{ label: 'save-check（normal）', tpl: 'docs/qa/save-check.tpl.js', subs: {}, targets: ['title'], noPresets: true, motion: 'normal' }],
+  rfx: () => {
+    const runs = [];
+    for (const [mode, targets, presetsOn] of FX_MODES) {
+      const sizes = ['390x844'];
+      const base = { tpl: 'docs/qa/fx-check.tpl.js', subs: { __MODE__: mode, __TIMER__: '0' }, targets, noPresets: !presetsOn, sizes };
+      // boot は全画面・全見本を開く（presetsOn で対象なし）
+      for (const motion of ['reduce', 'normal']) runs.push({ ...base, label: `fx-check ${mode}（${motion === 'reduce' ? '既定' : 'normal'}）`, motion });
+      if (mode === 'newsreal') for (const motion of ['reduce', 'normal']) runs.push({ ...base, label: `fx-check ${mode} 幅320（${motion === 'reduce' ? '既定' : 'normal'}）`, motion, sizes: ['320x568'] });
+    }
+    return runs;
+  },
+  rmin: () => {
+    const runs = [];
+    for (const motion of ['reduce', 'normal']) {
+      const m = motion === 'reduce' ? '既定' : 'normal';
+      runs.push({ label: `min-play seed 4・33・39 の2社・勇退（${m}）`, tpl: 'docs/qa/min-play.tpl.js', subs: minSubs({ seeds: [4, 33, 39], spon: 2, retire: 1 }), targets: ['title'], noPresets: true, motion });
+      for (const [a, b] of [[1, 50], [51, 100], [101, 150]]) runs.push({ label: `min-play seed ${a}〜${b} の0社（${m}）`, tpl: 'docs/qa/min-play.tpl.js', subs: minSubs({ seeds: range(a, b), spon: 0, live: 0 }), targets: ['title'], noPresets: true, motion });
+    }
+    runs.push({ label: 'min-play 本物のタイマーで1年（__TIMER__ = 1。seed 4・2社。normal）', tpl: 'docs/qa/min-play.tpl.js', subs: minSubs({ seeds: [4], spon: 2, timer: 1 }), targets: ['title'], noPresets: true, motion: 'normal' });
+    runs.push({ label: 'min-play 止める形・代わりを探す（seed 4・33・39 の2社・勇退。既定）', tpl: 'docs/qa/min-play.tpl.js', subs: minSubs({ seeds: [4, 33, 39], spon: 2, retire: 1, stop: 1, search: 1 }), targets: ['title'], noPresets: true, motion: 'reduce' });
+    return runs;
+  },
+  rresume: () => [
+    { label: 'resume-play seed 4・33・39 の2社（既定）', tpl: 'docs/qa/resume-play.tpl.js', subs: resumeSubs({ seeds: [4, 33, 39], spon: 2 }), targets: ['title'], noPresets: true, motion: 'reduce' },
+    { label: 'resume-play seed 4・33・39 の2社（normal）', tpl: 'docs/qa/resume-play.tpl.js', subs: resumeSubs({ seeds: [4, 33, 39], spon: 2 }), targets: ['title'], noPresets: true, motion: 'normal' },
+    { label: 'resume-play seed 4 の0社（既定）', tpl: 'docs/qa/resume-play.tpl.js', subs: resumeSubs({ seeds: [4], spon: 0 }), targets: ['title'], noPresets: true, motion: 'reduce' },
+  ],
+};
+
+// shot の出力から、式の結果の塊（[eval] 名前 ＋ 本文）を取り出す。本文は次の [eval]・「n枚を撮影」の行の前まで
+function evalBlocks(out) {
+  const lines = out.split('\n');
+  const blocks = [];
+  for (let i = 0; i < lines.length; i++) {
+    if (!/^\[eval\] /.test(lines[i])) continue;
+    const body = [];
+    for (let j = i + 1; j < lines.length && !/^\[eval\] /.test(lines[j]) && !/^\d+枚を撮影/.test(lines[j]); j++) body.push(lines[j]);
+    while (body.length && body[body.length - 1] === '') body.pop();
+    blocks.push({ label: lines[i].slice(7), body });
+  }
+  return blocks;
+}
+const blockVerdict = (b) => {
+  const first = (b.body[0] || '').trim();
+  return /^ok(\s|$)/.test(first) ? 'ok' : /^NG(\s|$)/.test(first) ? 'ng' : first === 'skip' ? 'skip' : 'unknown';
+};
+
+// 1つの回を回す。shot を起動して判定する。{ label, ok, status, seconds, why, blocks, items, out }
+function evalRun(dir, i, plan) {
+  const started = Date.now();
+  let text = readFileSync(join(root, plan.tpl), 'utf8');
+  for (const [k, v] of Object.entries(plan.subs)) text = text.split(k).join(v);
+  const left = [...new Set(text.match(/__[A-Z][A-Z0-9]*__/g) || [])];
+  const base = { label: plan.label, status: -1, blocks: 0, items: 0, out: '' };
+  if (left.length) return { ...base, ok: false, seconds: 0, why: `式のひな形に替え残した目印がある（${left.join('・')}）` };
+  const file = join(dir, `eval-${i}.js`);
+  writeFileSync(file, text);
+  const out = join(dir, `shots-${i}`);
+  const args = ['tools/shot.mjs', ...plan.targets, ...(plan.noPresets ? ['--no-presets'] : []), '--no-build', '--sizes', (plan.sizes || ['390x844']).join(','), ...(plan.motion === 'normal' ? ['--motion', 'normal'] : []), '--out', out, '--eval', file];
+  const r = node(...args);
+  const blocks = evalBlocks(r.out);
+  const verdicts = blocks.map(blockVerdict);
+  const items = blocks.reduce((a, b) => a + b.body.slice(1).filter((l) => /^ok /.test(l)).length, 0);
+  let why = '';
+  if (r.status !== 0) why = `shot が ${r.status} で終わった`;
+  else if (!blocks.length) why = '式の結果（[eval]）が出ていない';
+  else if (verdicts.includes('skip')) why = `式が skip を返した（${verdicts.filter((v) => v === 'skip').length}件。対象や幅の引数の間違い）`;
+  else if (verdicts.includes('unknown')) why = '式の結果の先頭が ok でも NG でもない';
+  else if (verdicts.includes('ng')) why = `式が NG を返した（${verdicts.filter((v) => v === 'ng').length}件）`;
+  return { label: plan.label, ok: !why, status: r.status, seconds: (Date.now() - started) / 1000, why, blocks: blocks.length, items, out: r.out };
+}
+
+// 総合テストの shot の段は、最初の段の前に1回だけビルドする（ビルドの段を回していないとき）。`--no-build` で回すので、古い dist を見ない
+let releaseBuild = null;
+function releaseReady() {
+  if (releaseBuild) return releaseBuild;
+  releaseBuild = wanted.includes('build') ? { status: 0, out: '' } : node('tools/build.mjs');
+  return releaseBuild;
+}
+
+function evalStage(key, name, cmd) {
+  const started = Date.now();
+  const b = releaseReady();
+  if (b.status !== 0) return { name, cmd, status: 1, seconds: (Date.now() - started) / 1000, out: `ビルドが通らない\n${b.out}`, detail: 'ビルドが通らないので回していない', runs: [] };
+  const dir = mkdtempSync(join(tmpdir(), `dopa-gate-${key}-`));
+  const runs = [];
+  try {
+    const plans = evalPlan[key]();
+    plans.forEach((plan, i) => {
+      process.stderr.write(`[gate]   ${key} ${i + 1}/${plans.length} ${plan.label} …\n`);
+      const r = evalRun(dir, i, plan);
+      runs.push(r);
+      if (verbose) process.stdout.write(`${r.ok ? 'ok ' : 'NG '} ${r.label}（${r.seconds.toFixed(1)}秒）${r.why ? `：${r.why}` : ''}\n`);
+    });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+  const bad = runs.filter((r) => !r.ok);
+  // 不合格の回だけ、理由と NG の行と出力の末尾を出す（合格の回は1行）
+  const out = runs
+    .map((r) => (r.ok ? `ok  ${r.label}（${r.seconds.toFixed(1)}秒）` : [`NG  ${r.label}（${r.seconds.toFixed(1)}秒）：${r.why}`, ...r.out.split('\n').filter((l) => /^NG\s/.test(l)).slice(0, 12), ...r.out.trimEnd().split('\n').slice(-12)].join('\n')))
+    .join('\n');
+  const pages = runs.reduce((a, r) => a + r.blocks, 0);
+  const items = runs.reduce((a, r) => a + r.items, 0);
+  const detail = bad.length
+    ? `${runs.length}回のうち不合格 ${bad.length}回（${bad.map((r) => r.label).slice(0, 3).join('、')}${bad.length > 3 ? ` ほか${bad.length - 3}回` : ''}）`
+    : `${runs.length}回すべて合格（ページ ${pages}${items ? `・確かめ ${items}項目` : ''}）`;
+  return { name, cmd, status: bad.length ? 1 : 0, seconds: (Date.now() - started) / 1000, out, detail, runs: runs.map((r) => ({ label: r.label, ok: r.ok, seconds: r.seconds, why: r.why })) };
 }
 
 const gates = {
@@ -166,6 +332,28 @@ const gates = {
       rmSync(out, { recursive: true, force: true });
     }
   },
+  rsave: () => evalStage('rsave', '保存の動き（save-check・normal）', 'node tools/shot.mjs title --motion normal --eval docs/qa/save-check.tpl.js'),
+  rfx: () => evalStage('rfx', '演出（fx-check）', 'node tools/shot.mjs <対象> --eval docs/qa/fx-check.tpl.js（全節×既定・normal）'),
+  rmin: () => evalStage('rmin', '通しプレイ（min-play）', 'node tools/shot.mjs title --eval docs/qa/min-play.tpl.js（2社・0社・タイマー・止める形）'),
+  rresume: () => evalStage('rresume', '続きからの通しプレイ（resume-play）', 'node tools/shot.mjs title --eval docs/qa/resume-play.tpl.js'),
+  rplay() {
+    // 通しプレイ1万回（企画書どおりの 2000 回より多い。ふだんのテストは 1000 回）。環境変数が効いていることを、出力の runs で確かめる
+    const r = run(process.execPath, ['--test', 'tests/flow/uta-play.test.js'], { env: { UTA_PLAY_RUNS: '10000' }, echo: verbose });
+    const n = (k) => pick(r.out, new RegExp(`^# ${k} (\\d+)`, 'm'));
+    const skipped = Number(n('skipped') ?? 0);
+    const todo = Number(n('todo') ?? 0);
+    const ran10000 = /"runs":10000\b/.test(r.out);
+    const g = { name: '通しプレイ1万回（uta-play）', cmd: 'UTA_PLAY_RUNS=10000 node --test tests/flow/uta-play.test.js', ...r, notes: [] };
+    if (r.status === 0 && !ran10000) {
+      g.status = 1;
+      g.detail = 'UTA_PLAY_RUNS=10000 が効いていない（出力の runs が 10000 でない）';
+    } else {
+      g.detail = `${n('pass') ?? '?'}件合格 / ${n('fail') ?? '?'}件不合格${skipped ? ` / skip ${skipped}件` : ''}${todo ? ` / todo ${todo}件` : ''}、1万回`;
+    }
+    if (skipped) g.notes.push(`通しプレイ1万回：${skipped}件が skip（確かめていない。合格ではない）`);
+    if (todo) g.notes.push(`通しプレイ1万回：${todo}件が todo（合格ではない）`);
+    return g;
+  },
   sim() {
     const r = node('tools/sim.mjs');
     const g = { name: 'バランス', cmd: 'node tools/sim.mjs', ...r, detail: `不変条件 ${lastLine(r.out, /^結果:/).replace(/^結果:\s*/, '')}` };
@@ -183,15 +371,15 @@ const gates = {
 const results = [];
 const notRun = [];
 const notes = [];
-const left = ALL.filter((k) => !wanted.includes(k));
+const left = ALL.filter((k) => !wanted.includes(k)); // 総合テストの段は、--release を付けなかったときも「回していないもの」に書かない（ふだんのゲートの表を変えない）
 if (left.length) notRun.push(`${left.join('・')}：${only ? '--only で選ばなかった' : '--quick で省いた'}`);
-for (const key of ALL) {
+for (const key of KEYS) {
   if (!wanted.includes(key)) continue;
   process.stderr.write(`[gate] ${key} …\n`);
   const g = gates[key]();
   // verdict：'pass'（合格）／ 'fail'（不合格）／ 'unmeasured'（未測定。合格ではない）。ok は 'pass' のときだけ true
   const verdict = g.unmeasured ? 'unmeasured' : g.status === 0 ? 'pass' : 'fail';
-  results.push({ key, name: g.name, cmd: g.cmd, ok: verdict === 'pass', verdict, status: g.status, seconds: g.seconds, detail: g.detail });
+  results.push({ key, name: g.name, cmd: g.cmd, ok: verdict === 'pass', verdict, status: g.status, seconds: g.seconds, detail: g.detail, ...(g.runs ? { runs: g.runs } : {}) });
   if (g.notRun) notRun.push(...g.notRun);
   if (g.notes) notes.push(...g.notes);
   if (verdict === 'fail' && !verbose) {
@@ -201,7 +389,7 @@ for (const key of ALL) {
   }
   // ビルドが通らなければ、あとは回しても意味がない
   if (key === 'build' && g.status !== 0) {
-    const rest = ALL.filter((k) => k !== 'build' && wanted.includes(k));
+    const rest = KEYS.filter((k) => k !== 'build' && wanted.includes(k));
     if (rest.length) notRun.push(`${rest.join('・')}：ビルドが通らないので回していない`);
     break;
   }
