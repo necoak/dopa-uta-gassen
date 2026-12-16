@@ -440,8 +440,41 @@
 .tb-cand-sub {
   grid-area: sub;
   min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 6px;
   font-size: var(--fs-min);
   color: var(--ink-weak);
+}
+/* 代役の候補の性格の札（view の kindLabel。D-061・T-505）。色は kind ごと（画面だけの色。UC6） */
+.tb-cand-kind {
+  padding: 0 6px;
+  border-radius: 99px;
+  border: 1px solid currentColor;
+  font-size: var(--fs-min);
+  font-weight: 700;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+.tb-cand-kind[data-kind='cheap'] {
+  color: var(--win);
+  background: #e6f3ec;
+}
+.tb-cand-kind[data-kind='popular'] {
+  color: #6b4a07;
+  background: #f6e7c4;
+}
+.tb-cand-kind[data-kind='fill'] {
+  color: var(--accent);
+  background: #e4edf7;
+}
+.tb-cand-kind[data-kind='spare'] {
+  color: var(--ink-weak);
+  background: var(--bg);
+}
+.tb-cand-pop {
+  white-space: nowrap;
 }
 .tb-cand-money {
   grid-area: money;

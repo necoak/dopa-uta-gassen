@@ -49,6 +49,17 @@
     return { boxes: boxes, row: el('p', { class: 'bm-amount' }, kids) };
   }
 
+  // 見出しの「予算 残り」（T-505。宿題 H-034 (3)）：回して止まったら、view.budgetMeeting.leftAfter（その額のまま決めて先へ進んだあとの
+  // 残り）を出す。回す前と回っている途中は ui.eventHead のまま「未定」（額をリールより先に見せない）。画面で足し引きしない（UC2）。
+  // 字の作りは ui.eventHead の決まったあとと同じ（ui.fmt.money。負なら「−」と赤い字の neg。罰が額を超えたとき。宿題 H-055 (1)）
+  function headLeft(screen, m) {
+    var node = screen.querySelector('.ev-head .ev-left');
+    if (!node || m.leftAfter === null || m.leftAfter === undefined) return;
+    node.textContent = ui.fmt.money(m.leftAfter);
+    node.classList.toggle('neg', m.leftAfter < 0);
+    node.setAttribute('data-left-after', '1');
+  }
+
   function renderBudget(root) {
     var v = view();
     var m = v.budgetMeeting;
@@ -96,6 +107,7 @@
       last,
       foot,
     ]);
+    if (mode === 'stopped') headLeft(screen, m);
     root.appendChild(screen);
     if (mode !== 'spinning') return;
     // リールを回す。止まったら、その場で大当たりの飾りと主ボタンを替える（描き直さない：leave() が鳴っている音を止めるので）
@@ -109,6 +121,7 @@
         ui.sound.cue('jackpot');
         ui.vibe.buzz('jackpot');
       }
+      headLeft(screen, m);
       foot.replaceWith(budgetPrimary('stopped'));
     }, { fx: BUDGET_FX, root: screen });
   }

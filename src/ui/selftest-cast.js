@@ -348,8 +348,24 @@
   ui.registerSelfTest('announce：「下に続く」の札は、組の箱の下に隠れた行があるときだけ見える', function (ctx) {
     var box = ctx.root.querySelector('.an-teams');
     var mark = ctx.root.querySelector('.an-more');
-    var slack = 2; // screen-cast.js の MORE_SLACK_PX と同じ（丸めの誤差を数えない）
     if (!box || !mark) return '組の箱か札がない';
+    // 下限は screen-cast.js の MORE_SLACK_PX（箱の data-more-slack。T-505：字の下の余白だけが隠れているときは出さない＝宿題 H-044 (2)）。
+    // 下限が行の字の下の余白（行の下の端から、行の中のいちばん下の字までの高さ）より大きいと、字が隠れても札が出ないので見張る
+    var slack = Number(box.getAttribute('data-more-slack'));
+    if (!(slack >= 0)) return '箱に data-more-slack がない';
+    var rows = box.querySelectorAll('.an-row');
+    var pad = Infinity;
+    for (var i = 0; i < rows.length; i++) {
+      var rb = rows[i].getBoundingClientRect();
+      var kids = rows[i].querySelectorAll('*');
+      var low = -Infinity;
+      for (var k = 0; k < kids.length; k++) {
+        var kr = kids[k].getBoundingClientRect();
+        if (kr.height > 0 && kids[k].textContent) low = Math.max(low, kr.bottom);
+      }
+      if (low > -Infinity) pad = Math.min(pad, rb.bottom - low);
+    }
+    if (pad !== Infinity && slack > pad + 1) return '下限 ' + slack + 'px が行の字の下の余白 ' + Math.round(pad) + 'px より大きい（字が隠れても札が出ない）';
     var hidden = box.scrollHeight - box.clientHeight - box.scrollTop;
     var shown = getComputedStyle(mark).display !== 'none';
     if (shown !== hidden > slack) return '隠れた高さ ' + Math.round(hidden) + 'px なのに札が' + (shown ? '見える' : '見えない');
@@ -358,6 +374,22 @@
       var b = box.getBoundingClientRect();
       if (m.top < b.bottom - 1 || m.bottom > window.innerHeight) return '札が箱のすぐ下の表示領域にない';
     }
-    return { ok: true, detail: '隠れた高さ ' + Math.max(0, Math.round(hidden)) + 'px・札' + (shown ? 'あり' : 'なし') };
+    return { ok: true, detail: '隠れた高さ ' + Math.max(0, Math.round(hidden)) + 'px・下限 ' + slack + 'px（字の下の余白 ' + Math.round(pad) + 'px）・札' + (shown ? 'あり' : 'なし') };
   }, { screen: 'announce' });
+  // T-505（宿題 H-058 (3)）：予算を超える提示の注意（.of-over）で、「ケチ進行」が語の途中で行をまたがない（幅320で「ケ／チ進行」に割れた）。
+  // 注意の字は前と同じ（つなげると元の文）。注意がない状態では見るものがない
+  ui.registerSelfTest('offer：予算を超える提示の注意で「ケチ進行」が行をまたがない', function (ctx) {
+    var box = ctx.root.querySelector('.of-over');
+    if (!box) return { ok: true, detail: '注意なし' };
+    if (box.textContent !== '予算を超える提示。承諾されると、あとでケチ進行になる') return '注意の字が「' + box.textContent + '」';
+    var word = box.querySelector('.of-over-word');
+    if (!word || word.textContent !== 'ケチ進行') return '「ケチ進行」の区切りがない';
+    var range = document.createRange();
+    range.selectNodeContents(word);
+    var tops = {};
+    var rects = range.getClientRects();
+    for (var i = 0; i < rects.length; i++) if (rects[i].width > 0) tops[Math.round(rects[i].top)] = true;
+    var lines = Object.keys(tops).length;
+    return lines === 1 ? { ok: true, detail: '1行（注意の高さ ' + Math.round(box.getBoundingClientRect().height) + 'px）' } : '「ケチ進行」が ' + lines + '行にまたがる';
+  }, { screen: 'offer' });
 })();

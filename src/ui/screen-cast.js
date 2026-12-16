@@ -18,7 +18,9 @@
 
   // 画面だけの数（UC6。ゲームの数ではない）
   var PRESET_TRIES = 200; // 見本（offer:over）を探すシードの数
-  var MORE_SLACK_PX = 2; // announce：組の箱の下にこれより多く隠れた中身があれば「下に続く」の札を出す（丸めの誤差を数えない）
+  // announce：組の箱の下にこれより多く隠れた中身があれば「下に続く」の札を出す（T-505。宿題 H-044 (2)）。行（高さ44px）の字の箱の下には
+  // 余白と枠が5px あるので、隠れているのがそれ以下（幅320の初めの状態は3px）なら、字は全部見えているとして札を出さない
+  var MORE_SLACK_PX = 5;
   var DEFAULT_FEE = 'standard'; // 詳細を開いたときに選んでいる提示（相場どおり。画面の中だけの選択）
   var OFFER_FX = 'reel:offer'; // 打診の返事の演出の名前（ui.motion.log の name・画面の根の data-fx。T-404）
   var OFFER_FREEZE = 1; // 見本 offer:spinning の、回っている途中で止めた字（config.offer.answers の何番目のラベルか。決まった字）
@@ -257,7 +259,8 @@
           el('span', { 'data-nowrap': true, text: '承諾したときの残り' }),
           el('strong', { class: 'of-after-num' + (r.over ? ' neg' : ''), 'data-nowrap': true, text: ui.fmt.money(r.leftAfter) }),
         ]),
-        r.over ? el('p', { class: 'of-over', 'data-over': '1', text: '予算を超える提示。承諾されると、あとでケチ進行になる' }) : null,
+        // 「ケチ進行」は語の途中で折らない（幅320で「ケ／チ進行」に割れた。T-505。宿題 H-058 (3)）。文の字は前と同じ
+        r.over ? el('p', { class: 'of-over', 'data-over': '1' }, ['予算を超える提示。承諾されると、あとで', el('span', { class: 'phrase of-over-word', text: 'ケチ進行' }), 'になる']) : null,
         // 打診したら一覧に戻す（返事は一覧の上に出る）
         el('div', { class: 'actions' }, [
           el('button', {
@@ -488,7 +491,7 @@
         el('span', { class: 'phrase', text: swapSel.team === 'shu' ? '銀組の入れ替え相手を選ぶ（同じ歌手でやめる）' : '朱組の入れ替え相手を選ぶ（同じ歌手でやめる）' }),
       ]
       : [el('span', { text: '組を入れ替えるなら、2人を選ぶ' })];
-    var teams = el('div', { class: 'scroll an-teams' }, [teamColumn(v, 'shu', an.teams.shu, swapped), teamColumn(v, 'gin', an.teams.gin, swapped)]);
+    var teams = el('div', { class: 'scroll an-teams', 'data-more-slack': String(MORE_SLACK_PX) }, [teamColumn(v, 'shu', an.teams.shu, swapped), teamColumn(v, 'gin', an.teams.gin, swapped)]);
     // 箱の下で切れた行があるときは、すぐ下の案内の行の頭に「下に続く」の札を出す（送らないと見えない行があると分かるように。
     // 札は箱の外に置き、行の字を隠さない。宿題 H-036 の (2)）
     var more = el('span', { class: 'an-more', 'data-nowrap': true, text: '▼ 下に続く' });

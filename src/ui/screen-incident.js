@@ -251,7 +251,11 @@
     }, [
       // 名前は1行目を横いっぱいに使い、人気とギャラ・残りは2行目に並べる（幅320・長い名前でも名前を切らない。宿題 H-037 の (5)）
       el('strong', { class: 'pick-name tb-cand-name', 'data-name': 'clip', text: s ? s.name : c.singerId }),
-      el('span', { class: 'tb-cand-sub', 'data-nowrap': true, text: s ? '人気 ' + s.popularity + '・' + s.tierLabel : '' }),
+      // 2行目の左：性格の札（view の kindLabel をそのまま。並びも view のまま。D-061・T-505）と人気。入らなければ札と人気を2段に
+      el('span', { class: 'tb-cand-sub' }, [
+        c.kindLabel ? el('span', { class: 'tb-cand-kind', 'data-kind': c.kind, 'data-nowrap': true, text: c.kindLabel }) : null,
+        el('span', { class: 'tb-cand-pop', 'data-nowrap': true, text: s ? '人気 ' + s.popularity + '・' + s.tierLabel : '' }),
+      ]),
       el('span', { class: 'tb-cand-money' }, [
         el('strong', { class: 'tb-fee', 'data-nowrap': true, text: 'ギャラ ' + ui.fmt.money(c.fee) }),
         el('span', { class: 'tb-after' + (c.leftAfter < 0 ? ' neg' : ''), 'data-nowrap': true, text: '残り ' + ui.fmt.money(c.leftAfter) }),
@@ -519,6 +523,17 @@
       // 代役の候補がいない（詰めるだけ）
       nosub: function (seed) {
         return troubleAt(seed, false);
+      },
+      // 候補に「穴を埋める人」（kind fill）がいる（T-505。宿題 H-056 (1)。既定の trouble は cheap・popular・spare なので、2つで札の
+      // 4種類が見られる）：seed から順に、1年目の最初の降板で候補に fill がいるシードを探す（既定の seed 1 からなら seed 7）
+      fill: function (seed) {
+        var s = seed;
+        while (s < seed + PRESET_TRIES) {
+          if (!troubleAt(s, true)) return false; // troubleAt は s から順に、候補のいる降板のシードを探す（着いたシードは ui.app.seed）
+          if (view().trouble.candidates.some(function (c) { return c.kind === 'fill'; })) return true;
+          s = ui.app.seed + 1;
+        }
+        return false;
       },
     },
   });

@@ -179,6 +179,21 @@
     return { ok: true, detail: want + ' ' + box.textContent };
   }, { screen: 'train' });
 
+  // T-505 の完了条件3（宿題 H-049 (7)。H-044 (1) と同じ形）：役のスロットの歌手の名前（回っている途中と止まったあと）が「…」で
+  // 切れていない（幅320・?name=long で切れていた。いつも走る。回す前は名前を出さない）
+  ui.registerSelfTest('train：役のスロットの歌手の名前が切れていない（長い名前・幅320でも）', function (ctx) {
+    var t = view().train;
+    var node = ctx.root.querySelector('.tr-slot .tr-out-name');
+    if (!t.result) return node ? '回す前なのに名前が出ている' : { ok: true, detail: '回す前（名前なし）' };
+    if (!node) return '回したあとなのに名前がない';
+    var s = null;
+    for (var i = 0; i < view().singers.length; i++) if (view().singers[i].id === t.result.singerId) s = view().singers[i];
+    if (!s || node.textContent !== s.name) return '名前「' + node.textContent + '」が結果の歌手と違う';
+    if (node.scrollWidth > node.clientWidth + 1) return '名前が切れている「' + s.name + '」（' + node.scrollWidth + 'px／' + node.clientWidth + 'px）';
+    var long = !!(ui.params && ui.params.name === 'long');
+    return { ok: true, detail: (long ? '長い名前 ' : '') + '「' + s.name + '」' + node.clientWidth + 'px' };
+  }, { screen: 'train' });
+
   // FX7：見本・自己テストでは音も振動もなく、AudioContext を作らず、リールが回っていない
   ['train'].forEach(function (name) {
     ui.registerSelfTest(name + '：見本と自己テストでは音も振動もなく、AudioContext を作っていない', function () {

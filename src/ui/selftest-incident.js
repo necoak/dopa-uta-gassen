@@ -220,7 +220,8 @@
   }, { screen: 'cut' });
 
   // ---- trouble ----
-  ui.registerSelfTest('trouble：代役の候補の行の数・並び・残りが view.trouble.candidates と同じ', function (ctx) {
+  // T-505（D-061）：候補の行の性格の札（.tb-cand-kind）の字が kindLabel、data-kind が kind と同じ（並びは view のまま）
+  ui.registerSelfTest('trouble：代役の候補の行の数・並び・残り・性格の札が view.trouble.candidates と同じ', function (ctx) {
     var t = view().trouble;
     var rows = ctx.root.querySelectorAll('.tb-cand[data-singer]');
     if (rows.length !== t.candidates.length) return '行が ' + rows.length + '（view.trouble.candidates は ' + t.candidates.length + '）';
@@ -230,10 +231,15 @@
       if (rows[i].querySelector('.tb-fee').textContent.indexOf(ui.fmt.money(c.fee)) < 0) return c.singerId + ' のギャラが fee と違う';
       if (rows[i].querySelector('.tb-after').textContent.indexOf(ui.fmt.money(c.leftAfter)) < 0) return c.singerId + ' の残りが leftAfter と違う';
       if (rows[i].disabled !== !ui.findAction('substitute', 'singerId', c.singerId)) return c.singerId + ' の押せる／押せないが actions() と違う';
+      var kinds = rows[i].querySelectorAll('.tb-cand-kind');
+      if (kinds.length !== 1) return c.singerId + ' の性格の札が ' + kinds.length + '個';
+      if (kinds[0].textContent !== c.kindLabel) return c.singerId + ' の札「' + kinds[0].textContent + '」が kindLabel「' + c.kindLabel + '」と違う';
+      if (kinds[0].getAttribute('data-kind') !== c.kind) return c.singerId + ' の data-kind ' + kinds[0].getAttribute('data-kind') + ' が kind ' + c.kind + ' と違う';
     }
     var nosub = !!ctx.root.querySelector('[data-nosub]');
     if (nosub !== (t.candidates.length === 0)) return '候補がいない知らせが候補の数と合わない';
-    return { ok: true, detail: rows.length + '人' + (nosub ? '（候補なし）' : '') };
+    var labels = t.candidates.map(function (c) { return c.kind; }).join('・');
+    return { ok: true, detail: rows.length + '人' + (nosub ? '（候補なし）' : '（' + labels + '）') };
   }, { screen: 'trouble' });
 
   // 宿題 H-044 の (1) の trouble の分：?name=long でも幅320でも、代役の候補と降板した歌手の名前が「…」で切れていない

@@ -19,13 +19,18 @@
     return !disabled;
   };
 
-  store.read = function (key) {
-    if (disabled) return null;
+  // 読む。{ ok, value }：ok が false なのは、読もうとして例外が出たとき（localStorage がない・null は ok で value が null）
+  function readRaw(key) {
+    if (disabled) return { ok: false, value: null };
     try {
-      return globalThis.localStorage ? globalThis.localStorage.getItem(key) : null;
+      return { ok: true, value: globalThis.localStorage ? globalThis.localStorage.getItem(key) : null };
     } catch (e) {
-      return null;
+      return { ok: false, value: null };
     }
+  }
+
+  store.read = function (key) {
+    return readRaw(key).value;
   };
 
   store.write = function (key, value) {
@@ -39,14 +44,35 @@
     }
   };
 
+  // この起動の中で最後に読めた（か書けた）最高記録 { best }。一度も読めていなければ null（T-505。宿題 H-043 (5)）
+  var known = null;
+
   // 保存を読む。壊れていても例外を投げない（Dopa.save.parse が broken で知らせる）
   store.load = function () {
     try {
-      return Dopa.save.parse(store.read(Dopa.config.storage.key));
+      var r = readRaw(Dopa.config.storage.key);
+      var p = Dopa.save.parse(r.value);
+      if (r.ok) known = { best: p.best };
+      return p;
     } catch (e) {
       return { best: null, run: null, broken: true };
     }
   };
+
+  // 書く前に、前の最高記録を読む（T-505。宿題 H-043 (5)）。読もうとして例外が出たら（読めないのに書ける歪な localStorage）、
+  // この起動の中で最後に読めた（書けた）最高記録を使う。一度も読めていなければ null（＝書かない。best: null で前の最高記録を消さない）
+  function bestBeforeWrite() {
+    var r = readRaw(Dopa.config.storage.key);
+    if (!r.ok) return known;
+    known = { best: Dopa.save.parse(r.value).best };
+    return known;
+  }
+  // 最高記録と run を書く。書けたら、書いた最高記録を覚える
+  function writeSave(best, run) {
+    var ok = store.write(Dopa.config.storage.key, Dopa.save.serialize({ best: best, run: run }));
+    if (ok) known = { best: best };
+    return ok;
+  }
   store.loadBest = function () {
     return store.load().best;
   };
@@ -55,8 +81,9 @@
   store.saveBest = function (best) {
     if (!best || disabled) return false;
     try {
-      var merged = Dopa.save.mergeBest(store.loadBest(), best);
-      return store.write(Dopa.config.storage.key, Dopa.save.serialize({ best: merged, run: null }));
+      var prev = bestBeforeWrite();
+      if (!prev) return false;
+      return writeSave(Dopa.save.mergeBest(prev.best, best), null);
     } catch (e) {
       return false;
     }
@@ -75,11 +102,14 @@
     }
   };
 
-  // run だけを書き直す（最高記録は読めた分を残す）。run が null なら続きを消す。書けたら true
+  // run だけを書き直す（最高記録は読めた分を残す）。run が null なら続きを消す。書けたら true。
+  // 前の最高記録が読めず、この起動の中で一度も読めていなければ書かない（false。T-505。宿題 H-043 (5)）
   store.saveRun = function (run) {
     if (disabled) return false;
     try {
-      return store.write(Dopa.config.storage.key, Dopa.save.serialize({ best: store.loadBest(), run: run || null }));
+      var prev = bestBeforeWrite();
+      if (!prev) return false;
+      return writeSave(prev.best, run || null);
     } catch (e) {
       return false;
     }
@@ -90,12 +120,14 @@
     return store.saveRun(null);
   };
 
-  // ending に着いたとき（gameOver）：今回の最高記録（Dopa.save.toBest。null でもよい）を前の最高記録と合わせ、run を null にして書く
+  // ending に着いたとき（gameOver）：今回の最高記録（Dopa.save.toBest。null でもよい）を前の最高記録と合わせ、run を null にして書く。
+  // 前の最高記録が読めないときは saveRun と同じ（T-505）
   store.saveEnd = function (best) {
     if (disabled) return false;
     try {
-      var merged = Dopa.save.mergeBest(store.loadBest(), best || null);
-      return store.write(Dopa.config.storage.key, Dopa.save.serialize({ best: merged, run: null }));
+      var prev = bestBeforeWrite();
+      if (!prev) return false;
+      return writeSave(Dopa.save.mergeBest(prev.best, best || null), null);
     } catch (e) {
       return false;
     }

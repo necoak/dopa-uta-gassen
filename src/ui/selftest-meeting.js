@@ -77,6 +77,25 @@
     return bad.length ? bad.join('、') : { ok: true, detail: boxes.length + '本 ' + want + ' ' + glyphs };
   }, { screen: 'budget' });
 
+  // T-505 の完了条件2（宿題 H-034 (3)）：見出しの「予算 残り」は、止まったあとは view.budgetMeeting.leftAfter（ui.fmt.money の字。
+  // 負なら neg）、回す前と回っている途中は「未定」。画面で足し引きしない（leftAfter をそのまま出す）
+  ui.registerSelfTest('budget：見出しの予算 残りが、止まったあとは view.budgetMeeting.leftAfter、回す前と回っている途中は「未定」', function (ctx) {
+    var m = view().budgetMeeting;
+    var node = ctx.root.querySelector('.ev-head .ev-left');
+    if (!node) return '見出しに予算 残りがない';
+    var text = node.textContent;
+    var stopped = m.spun && !isSpinningPreset(ctx);
+    if (!stopped) {
+      if (text !== '未定') return (m.spun ? '回っている途中' : '回す前') + 'なのに「' + text + '」';
+      return { ok: true, detail: '未定（' + (m.spun ? '回っている途中' : '回す前') + '）' };
+    }
+    if (m.leftAfter === null || m.leftAfter === undefined) return '止まったのに view.budgetMeeting.leftAfter が ' + m.leftAfter;
+    var want = ui.fmt.money(m.leftAfter);
+    if (text !== want) return '「' + text + '」が leftAfter ' + want + ' と違う';
+    if (node.classList.contains('neg') !== m.leftAfter < 0) return '負の印（neg）が leftAfter ' + m.leftAfter + ' と合わない';
+    return { ok: true, detail: text + '（額 ' + ui.fmt.money(m.amount) + '）' };
+  }, { screen: 'budget' });
+
   // T-402 の完了条件7 (ii)：見本・自己テストでは音を鳴らさず振動させず、AudioContext を作らない（FX7）
   ui.registerSelfTest('budget：見本と自己テストでは音も振動もなく、AudioContext を作っていない', function () {
     var played = ui.sound.log.filter(function (e) { return e.played; });
