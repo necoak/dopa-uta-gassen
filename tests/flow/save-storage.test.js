@@ -199,6 +199,43 @@ test('(3b) 満杯（setItem だけ例外）：もとの保存は消えず読め�
   assert.deepStrictEqual(D.plain(store.loadBest()), BEST_A);
 });
 
+test('(3c) 歪な localStorage（getItem だけ例外、setItem は成功）：前の最高記録を best: null で消さない。読めたことが一度もなければ書かない（T-505。宿題 H-043 (5)）', () => {
+  const saved = S.loadStore(S.makeStorage('normal')).Dopa.save.serialize({ best: BEST_A, run: null });
+  // (i) はじめから読めない：どの書く道具も書かず false。保存はそのまま
+  let st = S.makeStorage('normal', { [KEY]: saved });
+  st.fail.reads = true;
+  let { Dopa, E, store } = S.loadStore(st);
+  const run = Dopa.save.toRun(E.create({ seed: 5001 }));
+  assert.equal(store.saveRun(run), false, '(i) saveRun');
+  assert.equal(store.saveRun(null), false, '(i) saveRun(null)');
+  assert.equal(store.clearRun(), false, '(i) clearRun');
+  assert.equal(store.saveEnd(BEST_B), false, '(i) saveEnd');
+  assert.equal(store.saveBest(BEST_B), false, '(i) saveBest');
+  assert.equal(st.calls.set, 0, '(i) 読めないのに setItem を呼んだ');
+  assert.equal(st.data.get(KEY), saved, '(i) 保存が変わった');
+  // (ii) 一度読めたあとで読めなくなる：読めた最高記録を残して書く（best: null にしない）
+  st = S.makeStorage('normal', { [KEY]: saved });
+  ({ Dopa, E, store } = S.loadStore(st));
+  assert.deepStrictEqual(D.plain(store.loadBest()), BEST_A);
+  st.fail.reads = true;
+  assert.equal(store.saveRun(run), true, '(ii) saveRun');
+  st.fail.reads = false;
+  let p = Dopa.save.parse(st.data.get(KEY));
+  assert.deepStrictEqual(D.plain(p.best), BEST_A, '(ii) saveRun で最高記録が消えた');
+  assert.ok(p.run, '(ii) run が書けていない');
+  st.fail.reads = true;
+  assert.equal(store.saveEnd(BEST_B), true, '(ii) saveEnd');
+  st.fail.reads = false;
+  p = Dopa.save.parse(st.data.get(KEY));
+  assert.equal(p.run, null, '(ii) saveEnd で run が消えていない');
+  assert.deepStrictEqual(D.plain(p.best), D.plain(Dopa.save.mergeBest(BEST_A, BEST_B)), '(ii) saveEnd で最高記録が合わさっていない');
+  // (iii) 書いた最高記録も覚える：読めなくなったあとの saveBest も、さっき書いた分を土台に合わせる
+  st.fail.reads = true;
+  assert.equal(store.saveBest(BEST_A), true, '(iii) saveBest');
+  st.fail.reads = false;
+  assert.deepStrictEqual(D.plain(Dopa.save.parse(st.data.get(KEY)).best), D.plain(Dopa.save.mergeBest(Dopa.save.mergeBest(BEST_A, BEST_B), BEST_A)), '(iii) 書いた最高記録を覚えていない');
+});
+
 // 中身が壊れている保存の文字列（(v)）。best・run のどちらが読めるかも付ける（bestOk・runOk）
 function brokenSamples(Dopa, E) {
   const run = Dopa.save.toRun(E.create({ seed: 5001 }));
