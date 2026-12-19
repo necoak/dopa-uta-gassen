@@ -20,6 +20,9 @@
 //   知らせの回数（flash:* の ui.motion.log の行）が eventOpened を出した advance の回数と同じこと、知らせが skipped でなく ms ＝ timing.eventFlash × 倍率であることを見る。
 //   知らせのある4月1日（.y-news）は、止まって始まる（1.2秒待っても state が変わらず知らせも出ない）→ 「▶ 進める」の1タップ → 進みが始まる。0 なら前と同じ（year は ui.act＋ui.route で進める。知らせは出ない）。
 //   式に `-e "s/__TIMER__/0/"` を足す。shot の --eval は1回 300 秒までなので、本物のタイマーで通すのは 1〜2 年にする（1年で約 40〜60 秒）。
+// 回288（T-519 の検証）：本物のタイマーの待ちの測り始め t0w を、ループの1回りの始め（iterAt。直前のクリックで year のタイマーが仕掛けられた直後）にした。前は横スクロールの確かめ（scrollWidth で
+//   描き直しが走る）のあとの performance.now() から測っていて、WebKit で重いと待ちが予定より 20〜45ms 短く出て下の限（−30ms）に当たった（ゲームのタイマーが早いのではなく、測り始めが遅かった）。限は変えていない。
+//   tests/e2e/play-page.mjs の minPlay と同じ形。
 // __SPON__：スポンサー営業で選ぶ社数（0 が最少の操作。news の画面は、スポンサーを選ばないと出ない）。__RETIRE__：1 なら勇退を選べる年に「勇退する」を2回押す。
 // 押すのは本物のボタン（click()）だけ。タイマーの代わりに出すのは year の advance（tick と同じ。ただし知らせを自分で消さない）と show の perform（tickShow と同じ）だけ。
 // 回160（T-302 の検証）で直した：年をまたいだ知らせ（引退・デビュー）がある4月1日は year が止まって始まる（宿題 H-040 の (1)）ので、
@@ -93,7 +96,7 @@
       };
       let steps = 0;
       while (steps++ < 80000) {
-        const sc = scr(); const st = ui.app.state;
+        const sc = scr(); const st = ui.app.state; const iterAt = performance.now();
         seen[sc] = 1; all[sc] = (all[sc] || 0) + 1;
         if (sc === 'title') break;
         if (sc !== st.phase) { fail('seed ' + seed + ' phase ' + st.phase + ' なのに画面 ' + sc); break; }
@@ -134,7 +137,7 @@
             if (!ys.ticking) fail('seed ' + seed + ' 知らせがない year でタイマーが動いていない（' + E.view(st).date.label + '・' + (st.year) + '年目・paused ' + ys.paused + '）');
             if (TIMER && st.year <= TIMER) {
               // 回206：本物のタイマーに任せる。画面の根が year でなくなるまで待つ（知らせのあいだは画面 year のまま phase だけ進んでいる）
-              const a0 = advLog.length; const r0 = runs.length; const t0w = performance.now(); const lim = t0w + 150000;
+              const a0 = advLog.length; const r0 = runs.length; const t0w = iterAt; const lim = t0w + 150000;
               while (scr() === 'year' && performance.now() < lim) {
                 if (ui.pace.paused()) { fail('seed ' + seed + ' 本物のタイマーで待つあいだに year が止まった'); break; }
                 await sleep(5);
