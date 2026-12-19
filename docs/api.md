@@ -2,6 +2,8 @@
 
 持ち主：PM（変えるときは PM の承認が要る。`CLAUDE.md`）。
 
+更新：2026-12-19（**M6 の計画**。PM。企画書15節（テストプレイからの改善。issue #1〜#7）の約束の**案**を、新しい11節「M6 の約束の案」にまとめて足した（どれも「案」の印付き。実装はまだない）。【足す】ものと、約束の意味を変える【変える】もの（11.3 の開いたときのおすすめの選択、11.5 のスポンサーの縛り）を分けて書いた。【変える】ものは PO がシニアPM に相談して決める（`docs/backlog.md` の M6 の回301）。ほかの節はまだ書き換えていない（回362 の pm が実装に合わせて写す））
+
 更新：2026-12-16（**D-061 の T-521 の案**。PM。ユーザーの返事 Q2「代役の候補に違いを出す」（D-061）と、PO が 49fabe2 で直した企画書の「歌手のトラブル」の行から、T-521 の約束の**案**を足した（どれも「案」の印付き。実装はまだない。回293 の pm が実装に合わせて印を外す）。(1) **3.1節**：`trouble.substitute` に `kinds`・`spareLabel`。(2) **5節**：代役の候補の決め方（「ギャラの安い順に `candidates` 人」を、性格の違う枠（`cheap`・`popular`・`fill`）と埋めの `spare` に変える）。**これは約束の意味を変える**ので、PO にシニアPM への相談を頼んだ（`docs/backlog.md` の割り当て表の回228）。(3) **7節「view の書き足し（M5。T-521。案）」の (o3)**：`trouble.candidates[].kind`・`kindLabel`（足すだけ）。(4) **9.5節**：AI の「トラブル」の方針の文は変えない注。state のキーは足さない（`v` は 1 のまま）。乱数を引かない。あわせて M5 の案の「回290 の pm」を、回の番号を直した `docs/backlog.md` に合わせて「回293 の pm」にした。コミットは PO）
 
 更新：2026-12-16（**M5 の計画**。PM。M5 の約束の**案**を足した（どれも「案」の印付き。実装はまだない。実装のあと M5 の記録の回（回290）の pm が実装に合わせて印を外す）。足すだけで、いまある約束の意味は変えていない。(1) **7節「view の書き足し（M5。T-502。案）」**：(o1) `show.winner`・`show.winnerLabel`（宿題 H-052 (4)）、(o2) `budgetMeeting.leftAfter`（宿題 H-034 (3) の見出しのため）。(2) **8.1節**：`resume` が `choices` の形も見る（宿題 H-054 (2)）。state のキーは足さない（`v` は 1 のまま）。乱数を引かない。コミットは PO（回223））
@@ -1681,3 +1683,110 @@ Dopa.sim.stats(rows) -> { n, dropoutYearRate, decidedAtLastRate, avgRatingMean, 
 2026-12-15 M4 の計画の 3.1節・4.1節・7節・8.2節・9節・9.5節の書き足し（案。実装はまだない。〔回221 で実装に合わせて確定した。下の段落〕）：足したもの＝3.1節の `timing` の5つのキーと `sound.tunes`、4.1節の M4 の演出でもタップを増やさない注と `FAST_FORWARD` を config に移す案、7節「view の書き足し（M4）」（view に足すだけ。乱数を引かない）、8.2節の `Dopa.save.newBest`（足すだけ。保存の形と state を変えない）、9節「演出・音・振動（M4）」（UI の中の約束）、9.5節の M4 の注（式を変えない）。消した約束・意味を変えた約束はなかった（`ui.pace.fastForward` は名前と意味のまま、値の置き場所だけが config に移る）。コミットは PO（回184。D-056 (10)）
 
 2026-12-16 回221 の 3.1節・4.1節・7節・8節・8.1節・8.2節・9節・9.5節の直し（T-410 の記録。M4 の案の印を外した。T-401〜T-409 の実装 4d284ee・d4fdd11・0fb3038・4b8e654・cebc0b3・98b1c9f・dfc1ea1・070e33d・0091277 に合わせる）：**足したもの**：3.1節の `timing` のキーの並びと「秒数として回さない」注、T-409 で値を固定したこと。7節 (n1) の式（`id` の符号の和 % `tunes` ＋ 1）と (n2) のキーの並び。8.1節の `resume` の入れ子の形の検査（T-409。D-052 (2) が任意の安い守りとして宿題 H-043 に回していたもの。読めないものを null にする範囲が広がっただけで、読める run は前と同じ＝T-303・T-305 のテストと通しプレイ1万回の毎年の往復が合格）と、`COUNT_STEPS`・`COUNT_SPINS` の決まり。8.2節の読めない `prev`・`best` の決まり（案の「前が null なら true」を、`mergeBest` と同じ比べ方として書き足した）と画面の `ui.app.record`・`ui.recordNews`。9節の入口（`ui.motion.active`・`begin`・`end`、`ui.reel.cancel`・`spinning`・`spin` の `opts`、`ui.sound.created`・`tapped`・`names`・`cue` の戻り、`ui.music` の `keys`・`maxSeconds`・`range`・`compose` の戻り・`play` の動き、`ui.vibe.supported`・`patterns`、`ui.store` の `prefsKey`・`applyPrefs`・`togglePref`、`ui.titleFace`、`ui.yearRun.state().flash`、`ui.showRun` の書き足し）、演出と音・振動の表、画面ごとの目印、M4 の11見本とシード、M4 で足したファイル、`ui.phrases` を使うところ、`ui.bottomButtons` の比べ方。9.5節の T-409 の記録と、式と画面の数え方の違い。**案から実装で変わったもの**：(1) 9節の「`ui.titleRun` に面の状態を持つ」（案）は、実装で別の `ui.titleFace` になった（`ui.titleRun` の意味は M3 のまま。案の文の書き直しで、実装の前に何も頼っていなかった）。(2) 9節の `ui.music.compose` の戻りの形は、案の `{ bpm, length, notes }` にキー（`genre`・`tune`・`step`・`bars`・`backing`・`drums`）が足された（足しただけ）。(3) 4.1節に、本番の最後の組のリールのあいだだけ主ボタンが「結果へ」の例外を書いた（FX3 の例外。タップの数は変わらない。PO の判断 D-057 (1)）。エンジンの入口・操作・イベント・view の項目の意味と形（3節〜7節）と、`tools/shot.mjs`・e2e が読む 9節の表の約束（`listScreens`・`listPresets`・`registerSelfTest`・目印・URL の引数）は変えていないので、シニアPMへの相談は要らないと PM は読んだ。コミットは PO（回221）
+
+2026-12-19 M6 の計画の11節の書き足し（案。実装はまだない）：**約束の意味を変える案**が2つある。(1) 11.3 の (r1') `plan`・`sponsor`・`stage` を開いたときにおすすめを選んだ state で始める（4.1節の `plan` 3タップと5節の `actions()` の `plan` の行の意味が変わる）。(2) 11.5 のスポンサーの縛り（`condition` を `binds` に替える、`missPenaltyRate`・`sponsorChecks` をなくす、指名の歌手への打診は必ず承諾、`offer.rows` の並びで指名の歌手が先、`stageBan` の演出は選べない、発表・曲順の `proceed` で撤退が起きる、スポンサー営業から先の乱数の順が変わる）。理由：企画書15.3・15.6（ユーザーの issue #1・#7。PO 2026-12-19）。ほかの案（11.1 の値、11.2・11.4 の view、11.3 の `recommended`・`notice`、11.5 の `nominatedBy`・`breaks`・`policy.binds`・`sponsorBroken`）は足すだけと PM は読んだ。PO がシニアPM に相談して決める（`docs/backlog.md` の M6 の回301）
+
+## 11. M6 の約束の案（テストプレイからの改善。2026-12-19 PM。**案**）
+
+企画書15節（issue #1〜#7。2026-12-19 PO）のための約束の**案**。実装はまだない。実装のあと、M6 の記録の回（`docs/backlog.md` の M6 の割り当て表の回362）の pm が実装と報告に合わせて「案」の印を外し、関係する節（3.1節・4.1節・5節・7節・9節・9.5節）に書き写す。名前は案で、dev-engine が変えたら報告に書く。
+
+**印**：【足す】＝いまある値の意味と形を変えない。【変える】＝約束の意味を変える・消す（10節。PO がシニアPM に相談して決める。M6 の割り当て表の回301）。
+
+どの案にも共通：view と `actions()` は乱数を引かず state を書き換えない（M1 の C6）。保存の形の版 `v` は 1 のまま（保存は年の始めだけで、下で足す state のキーは年の始めには空か既定の値。8.1節の形の検査に足すだけにし、M5 の形の保存も読めること）。
+
+### 11.1 顔ぶれと出場の数（企画書15.1。T-602）
+
+- 【足す・値】`config.singer.roster.perGenre` は 演歌2・歌謡曲2・90年代2・2000年代2・2010年代2・2020年代3・今年3（16組。仮）。`config.growth.roster`（年の始めの人数の幅）・`debut` は 16組前後に保つ値（dev-engine の案。sim の参考の行で年の始めの人数を見る）
+- 【足す・値】`config.cast.perTeam` は 5（出場は計10組）。4節の `offer` の `proceed` の条件、5節の「`perTeam` × 2」、7節の `offer.need`・`announce.teams`・`order.slots`・`show.slots` の数は、この値から決まる（式は変えない）。トリ・大トリはいまと同じ「最後の2組」（3.1節の T-301 (m1)）
+- この文書の例の「12組」「11組」「6組ずつ」は、回362 の pm が「`perTeam` × 2」の言い方に直す（約束の意味は変えない）
+
+### 11.2 歌手の見せ方とテーマに合うか（企画書15.2・15.5。T-603）
+
+```js
+singer = { …（7節のまま）,
+  genreShort,              // (q1) ジャンルの短い字（config.genres[].short。演・歌・90・00・10・20・今）
+  rank,                    // (q2) ひと目のランク（G〜S の字。config.singer.ranks の境目。何のランクかは PO の判断 (5)）
+  blurb,                   // (q3) キャラ付けの一文
+  themeFit                 // (q4) 今年のテーマに合うか（テーマを決める前は false）
+}
+policy: { theme: { id, name, favors } | null, host: { id, name } | null, target, line, binds: [] }   // (q5) どの phase でも
+plan:   { themes: [{ …, effects, favors }], … }                                                   // (q6)
+```
+
+- 【足す】(q1) `genreShort`：`config.genres` に `short` を足す。色は画面がジャンルのキー（`genre`）で決める（色は view に入れない）
+- 【足す】(q2) `rank`：1つのランクの字。`config.singer.showRanks` が false なら null
+- 【足す】(q3) `blurb`：ジャンル・格（初出場・常連・大御所）・目立つ数値（人気・歌唱力・勢い・安定度のいちばん高いもの・低いもの）から、`config.singer.blurbs` のひな形で作る一文。**乱数を引かない**（同じ歌手・同じ数値なら同じ文）。架空で、実在の歌手を思わせない（`tools/check-words.mjs` に通る）。長さの上限は config に置く（案：全角24字まで＝幅320で2行まで）
+- 【足す】(q4) `themeFit`：企画会議でテーマを決めたあと（`plan` を閉じたあと）、そのテーマの `effect` に当てはまる歌手なら true。当てはまる＝ `effect.generations` にその歌手の**いちばん強く届く世代**（5節の代役の候補の「いちばん強く届く世代」と同じ式）が入る、または `effect.grade`・`effect.buzz` の `genres` にジャンルが入る、または `tiers` に格が入る。phase `plan` のあいだは、いま選んでいるテーマで出す（選び直すと変わる）
+- 【足す】(q5) `view.policy`：今年の方針。`line` は画面にそのまま出す1行の文（例「テーマ：涙と感動の名曲（50代以上・演歌/歌謡曲が強い）｜司会：早瀬あかり｜目標 28.0%」。テーマを決める前は `config` の「テーマはまだ決めていない」の文）。`favors` は「だれに効くか」の短い文。`binds` はスポンサーの縛り（11.5。T-612 までは空）
+- 【足す・文】(q6) `plan.themes[].effects`（config の `effectTexts`）を「これを選ぶと何が有利か」が分かる文に直し、`favors` を足す。数値（`effect`）は変えない
+- 確かめ方（T-603）：sim の出力が前と一字も同じ（乱数を引かない・足すだけ）。7ジャンル×3格で `blurb` が作れて上限に収まる。`themeFit` がテーマごとに定義どおり
+
+### 11.3 タップを減らすための既定と知らせ（企画書15.3。T-606）
+
+```js
+plan:    { …, recommended: { theme, host, reason } }          // (r1)
+sponsor: { …, recommended: { ids: [id], reason } }            // (r1)
+stage:   { …, recommended: { ids: [id], reason } }            // (r1)
+train:   { …, recommended: { singerId, reason } }             // (r1)
+notice:  { only, holdSec } | null                             // (r2) どの phase でも
+```
+
+- 【足す】(r1) `recommended`：その画面の「おすすめ」と、一言の理由（`reason`。config の文）。**乱数を引かない**。**sim の `balanced` の AI と同じにしない**（5節の `autoOffer` と同じ考え。おすすめが最善だと、企画書 I3「判断に腕が出る」が成り立たない。PO の判断 (2)）。残りの予算で払える（おすすめだけで `cut` に入らない）。決まりは dev-engine の案（報告に書き、回362 で pm がここに写す）
+- 【変える】(r1') **開いたときに、おすすめを選んだ状態にする**：`plan`・`sponsor`・`stage` は開いたとき（phase に入ったとき）に `recommended` を選んだ state で始まる。だから開いた直後の `actions()[0]` は `proceed`、`plan.blockers` は空（いまは「テーマを選んでいない」から始まる＝4.1節の `plan` 3タップ、5節の `actions()` の並びの `plan` の行の意味が変わる）。選び直しは自由（`pickTheme`・`pickHost`・`toggleSponsor`・`toggleStage` はいまのまま）。`train` は state で選ばない（`spinTrain { singerId }` は選んだ歌手を運ぶ操作なので、画面が `recommended.singerId` を選んだ状態で開く）。`order` の最初の曲順はいまと同じくエンジンが作る（それが曲順のおすすめ）。`announce` の最初の組み分けも同じ
+- 【足す】(r2) `notice`：いまの phase が**知らせだけ**（企画書15.3：押せるのが「OK」「次へ」だけ）で、止める画面にしないものなら `{ only: true, holdSec }`。当てはまるのは：`news` の好調（`boom`）、`budget` の回したあと、`train` の回したあと（案。`config.notice.phases` に置く）。`holdSec` は `config.timing.noticeHold`（案 2.5秒）。それ以外は null。画面は `only` のとき、年の進行の上に短く出して、`holdSec` 秒か次のタップで `proceed` を出す（`proceed` は画面が出す。エンジンはいまと同じく `proceed` で閉じる。取り返しのつかない知らせ（`result`）と選択が要るもの（`trouble`・不祥事の `news`・`guest`・`cut`）は `null` のまま止める）
+- 【足す・秒数】`config.timing.noticeHold`。sim の1年の秒数（9.5節「秒数の数え方」）に、知らせだけで自分で戻る待ち（回したあとの予算会議・育成スピン3回、好調）の分を足す（I5）
+- **好調の phase は残す**（エンジンは `news` を開くまま。止めない形にするのは画面）。こうすると乱数の順・イベントの並び・保存・通しテストの phase の流れが変わらない（PM の案。phase を開かずに履歴の行だけにする案は、5節・6節・通しテストを広く変えるので採らない）
+- 確かめ方（T-606）：sim の出力が前（T-603 のあと）と I5 の行（と秒数の参考の行）のほかは一字も同じ（sim の AI は、開いたときに選ばれているものを自分の選び方に合わせて外し・足すので、決まるものは前と同じ）。`recommended` がおすすめの決まりどおりで、balanced の選択と同じでない年がある（同じ年の割合を報告）
+
+### 11.4 履歴の大事さ（企画書15.4。T-609）
+
+```js
+feedItem = { day, dateLabel, kind, text, delta, major, alert }   // (s1)
+// view.feed の月の見出しの行（kind 'month'）に minorCount を足す                // (s2)
+```
+
+- 【足す】(s1) `major`：主な話なら true、小さな動きなら false。行を作ったときに決めて state の行に入れる（あとで出場者が変わっても変えない）。主な話＝企画書15.4の一覧：予算が動いた行（`delta` が null でない）、予定のイベントで決めたこと（`kind` が `event`・`money` の行）、そのとき出場が決まっている・打診中（保留）の歌手と指名の歌手（11.5。T-612 から）に関わる行、トラブル（`trouble`）、スポンサーのニュースと縛りを破った知らせ、急な話、育成スピンの結果。小さな動き＝出ていない歌手の勢い・人気の上下（`singer`）、他局の動き・世の中のはやり（`world`）、そのほか
+- 【足す】(s1) `alert`：目立たせる行なら true（予算が減った行＝`delta` < 0、トラブル、縛りを破った知らせ）。`major` が false の行はいつも false
+- 【足す】(s2) 月の見出しの行に `minorCount`（その月の `major` が false の行の数）。`month` の行の `major` は true、`alert` は false
+- `fed` イベントの `items` も同じ形（足すだけ）
+- 確かめ方（T-609）：sim の出力が前と一字も同じ。`docs/qa/feed-count.mjs`（T-601）で、1年に流れる主な話の行の数が M6 の前の全部の行の数の半分以下
+
+### 11.5 スポンサーの縛り（企画書15.6。T-612）
+
+```js
+config.sponsor.options[] = { id, name, industry, add, spare, binds: [bind] }   // (t1) condition を binds に替える
+bind = { key: 'nominate' }                                                    //   ゴリ押し（指名）
+     | { key: 'orderSlot', slots: ['tori', 'ootori'] }                        //   指名の歌手をトリか大トリに
+     | { key: 'castCount', genres?: [genre], tiers?: [tier], value }          //   出演の要求（○組以上）
+     | { key: 'stageBan', stage }                                             //   演出の禁止
+sponsor: { …, options: [{ …, binds: [{ key, text }], nominee: singerId | null }] }            // (t2)
+singer:  { …, nominatedBy: sponsorId | null }                                                 // (t3)
+offer:   { …, rows: [{ …, nominated }], breaks: [brk], leftAfterBreaks }                      // (t4)
+stage:   { …, options: [{ …, banned, banReason }] }                                           // (t5)
+announce:{ …, breaks: [brk], leftAfterBreaks }   order: { …, breaks: [brk], leftAfterBreaks }  // (t6)
+brk = { sponsorId, name, bindKey, text, amount }
+policy:  { …, binds: [{ sponsorId, key, text, screens: [phase] }] }                           // (t7)
+result:  { …, sponsorBroken: [brk] }                                                          // (t8)
+// イベント sponsorBroken { sponsorId, name, bindKey, text, amount }                          // (t9)
+```
+
+- 【変える】(t1) スポンサーの条件の形を `condition`（`genRating`・`avgRating`・`rookieCount`・`genreCount`・`none`）から `binds` に替える。結果を見てから判定する条件（`genRating`・`avgRating`）はなくす。協賛が大きいほどきつい縛り（1社に1つか2つ）。`orderSlot` は `nominate` と組で、協賛のいちばん大きいスポンサーに付ける
+- 【変える】`sponsor.missPenaltyRate`・`Dopa.result.conditionMet`・`sponsorChecks` をなくす。`result.sponsorChecks`・`yearJudged.sponsorChecks` をなくす。`nextBudgetPenalty`・`budgetPenalty` は前借り（`borrow`）の分だけになる（形は残す）。**M5 の形の保存**の `budgetPenalty` に条件を落とした分が入っていても、そのまま読む（その年の予算会議で引く。古い保存への手当てはこれだけ。PO の判断 (9)）
+- 【足す・乱数】(t2) **指名の歌手の抽選**：`sponsor` を開いたとき（phase に入ったとき）、`nominate` の縛りがあるスポンサーごとに、そのスポンサーの業種に合いそうな歌手（`config.sponsor.industryFit` のジャンル・格。仮）から1人を抽選で決める（ギャラが高め・安定度が低めの人に重みを寄せる。同じ人を2社に出さない）。営業の画面で契約の前に見せる（`options[].nominee`）。**乱数を引く順が変わる**（スポンサー営業から先の全部）。契約しなかったスポンサーの指名は消える
+- 【足す】(t3) `singer.nominatedBy`：今年、契約したスポンサーの指名の歌手なら、そのスポンサーの id
+- 【変える】(t4) **指名の歌手への打診は必ず承諾**：`offer` で指名の歌手に打診すると、返事の乱数を引かずに承諾（`offered` の `answer` は承諾。`p` は 0、`refusal.<fee>.reasons` に「指名」の行）。一覧（`offer.rows`）では指名の歌手を先頭に並べ、`nominated` が true（5節の `actions()` の並び「人気の高い順」の意味が変わる：指名の歌手が先）。`autoOffer` が指名の歌手と出演の要求を先に見るか（PO の判断 (6)）
+- 【変える】(t5) `stageBan` の演出は `canPick` が false、`banned` が true、`banReason` が理由の文。`toggleStage` を受け付けない（`actions()` に出ない）
+- 【変える】(t6) **縛りを破ったかは、決めたその場で判定する**：出演（`castCount`）と指名（`nominate`）は `announce` の `proceed`、曲順（`orderSlot`）は `order` の `proceed`。`breaks` は「いまのまま確定したら破る縛り」の一覧（乱数を引かない）、`leftAfterBreaks` はそのときの残り。画面は `breaks` があるとき確定を2回押しにする（V1）。打診の `proceed` でも、発表で破ることになる縛りを `offer.breaks` で先に見せる（PO の判断 (7)）
+- 【変える】破ったら：そのスポンサーは撤退し（今年のスポンサーから外れる）、協賛（`add`。好調の追加の協賛は引かない＝案）を予算から引く（`budget.lines` に行 `broken`。負の数）。残りが0を割れば `cut`。(t9) イベント `sponsorBroken` と、履歴の主な話（`alert`）の行を出す
+- **破ったことにしないとき**（プレイヤーのせいでない）：指名の歌手が降板した（今年の `state.dropouts` に入る）とき、`nominate`・`orderSlot` を判定しない。`castCount` は、降板した歌手も数に入れて数える（PO の判断 (8)）
+- 【足す】(t7) `policy.binds`：今年契約したスポンサーの縛り。`screens` はその縛りが効く画面（`nominate` → `offer`・`announce`、`orderSlot` → `order`、`castCount` → `offer`・`announce`、`stageBan` → `stage`）
+- 【足す】(t8) `result.sponsorBroken`：今年、縛りを破って撤退したスポンサー
+- 最初の曲順は、指名の歌手をトリか大トリに置けるなら置く（`orderSlot` を既定で守る。PO の判断 (14)）
+- sim の2つの AI（9.5節）：縛りを守る（指名の歌手に打診する、出演の要求を満たすように選ぶ、指名の歌手をトリか大トリに置く。守れないときは破る）。`tools/sim.mjs` の参考の行に「縛りを破った年の割合」を足す
+- 確かめ方（T-612）：I1〜I7 が 7/7。指名・必ず承諾・演出の禁止・その場の判定・撤退と予算・降板のときの免除・M5 の形の保存の読み込みを `tests/engine/` で
+
+### 11.6 画面だけの約束（M6。エンジンの約束ではない）
+
+- 歌手の印（ジャンルの印・ランク・★テーマ・指名）と、くわしく見るシートは、画面の共通の部品で描く（T-604）。名前を出すところでは必ず印を付ける（自己テストで見る）。シートは view の `singers` から描く（画面で数値を作らない）
+- くわしく見るシートを開く・閉じるのは画面だけの操作で、エンジンには届かない。開くのは任意で、企画書 V2 のタップの数に入れない
+- 知らせだけの画面（11.3 の `notice.only`）で画面が出す `proceed`、年をまたいだ知らせ（9節 `ui.newYearNotice`）を止めない形にすること（4.1節の「知らせのある4月1日」の意味が変わる）は、T-607 で作り、回362 で 4.1節に写す
