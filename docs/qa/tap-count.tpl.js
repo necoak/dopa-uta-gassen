@@ -1,0 +1,266 @@
+// docs/qa/tap-count.tpl.js（qa 回303。T-601。企画書15.3・PO の判断 (1)・D-064〜D-066）
+// プレイヤーが1年に押すタップの数を、決まった通し方で数える式。M6 の前と後で同じ範囲・同じ数え方で比べる（T-616）。
+// 判定する道具ではなく、数える道具：押すはずのボタンが見つからない・押せないときだけ NG で止まる（黙って0や別のボタンにしない）。
+//
+// 使い方（式のひな形。__MODE__・__SEEDS__・__YEARS__・__LIVE__ を sed で替えて scratchpad に置き、shot の --eval に渡す）：
+//   node tools/build.mjs
+//   sed -e "s/__MODE__/manual/" -e "s/__SEEDS__/[1,2,3]/" -e "s/__YEARS__/3/" -e "s/__LIVE__/0/" docs/qa/tap-count.tpl.js > $SCRATCH/tap.js
+//   node tools/shot.mjs title --no-presets --no-build --sizes 390x844 --out $SCRATCH/shots --eval $SCRATCH/tap.js
+//   最後の行は決まった形：  タップ: <mode> 1年あたり 平均 xx.x（n 年）
+//   seed の範囲は __SEEDS__ に配列で書く（既定の範囲は 1〜30。もう1つは 1〜100：
+//     SEEDS=$(node -e 'console.log(JSON.stringify(Array.from({length:30},(_,i)=>i+1)))')  のように作る）。M6 の前と後で同じ範囲にする。
+//   shot の --eval は1回 300 秒までなので、100 シードは 25 シードずつなど分けて回して、行ごとの数を足し合わせる（出力に seed ごとの年ごとのタップ数がある。
+//   足し合わせるときは、同じ分け方で前と後を回す）。
+// __MODE__：
+//   auto            おまかせの通し方：docs/qa/min-play.tpl.js の最少の操作と同じ決まり。主ボタンが押せるなら主ボタン、押せないときだけ理由を解く最少の1つ
+//                   （plan：テーマ→司会、offer：おまかせで残りを埋める、cut：削り方を1つ）。スポンサーは0社。
+//   manual          手で決める通し方（PO の判断 (1)。D-065）：各イベントで Dopa.sim.decide(state, 'balanced') が出す選択を、おまかせのボタン（[data-auto]）を使わずに、
+//                   本物のボタン（click()）の最少のタップで画面に出す。出したあと、画面の state が decide の操作を apply した state と同じことを確かめる
+//                   （違えば NG。別のボタンを押したり、1つ足りなかったりしたときに黙って数えない）。
+//   manual-popular  参考。manual と同じで AI が 'popular'。
+// __YEARS__：各プレイの何年目まで数えるか（3。3年目の前に終われば＝更迭ならそこまで）。
+// __LIVE__：0 はリールを動かさず止まった絵にする（すぐ終わる。数は同じ）。1 はリールを本物の秒数で回し、止まるのを待つ（待つのはタップに数えない）。
+//
+// ---- 何を1タップと数えるか（M6 の前と後で変えない。変えるなら PO に上げる。docs/qa/log.md の「M6 の前の基準」に同じ表がある）----
+//   数える：本物のボタンを click() した1回が1タップ。2回押し（data-confirm）は2タップ。
+//   | 画面 | 操作 | タップ |
+//   | budget | 「回す」1、「決めて先へ」1 | 2 |
+//   | plan | テーマを選ぶ（いまの選びと違うときだけ）1、司会を選ぶ（同）1、「決めて先へ」1 | 最少3（おすすめが選ばれた状態で開くようになれば、AI が選び直すぶんだけ増え、なければ1） |
+//   | train | 一覧で歌手を選ぶ（選んでいる歌手と違うときだけ）1、「回す」1、「決めて先へ」1 | 2〜3 × 年に3回 |
+//   | sponsor | 社ごとに選ぶ1（選び外しも1）、「決めて先へ」1 | 1 ＋ 社の数 |
+//   | news | 「代わりのスポンサーを探す」1（押すとき）、「決めて先へ」1 | 1〜2 |
+//   | offer | 歌手の行を開く1、提示を変える1（相場どおりなら0）、「この条件で打診する」1。1人の打診＝2（相場どおり）。「決めて先へ」1。おまかせは「おまかせで残りを埋める」1 | 1人 2 ＋ 1 |
+//   | stage | 演出ごとに選ぶ1（選び外しも1）、「決めて先へ」1 | 1 ＋ 演出の数 |
+//   | guest | 「呼ぶ」1、または「見送る」1（どちらも1タップで閉じる） | 1 |
+//   | cut | 削り方を1つずつ選ぶ1、0以上に戻ったら「決めて先へ」1 | 削った数 ＋ 1 |
+//   | announce | 入れ替え1回＝2人を選ぶ2、「決めて先へ」1 | 1 ＋ 2 × 入れ替えの数 |
+//   | trouble | 代役の候補を選ぶ1、または「枠を詰める」1 | 1 |
+//   | order | ▲▼で隣と入れ替える1回が1タップ（離れた2つの入れ替えも隣どうしの積み重ね）。manual は、AI の swap の列を最後まで進めた並びになる最少のタップ（後ろの歌手から順に ▲ で上げる＝今の並びと目指す並びの逆転の数）。「決めて先へ」1 | 1 ＋ 入れ替えのぶん |
+//   | show | 全員が歌ったあとの「結果へ」1 | 1 |
+//   | result | 「次の年へ」か「結果カードへ」1 | 1 |
+//   | year | 知らせのある4月1日の「▶ 進める」1。知らせのない年は 0 | 0〜1 |
+//   数えない：title の「はじめる」・リールの待ち（回している間・止まるまで）・試聴・くわしく見る・「止める」「早送り」（押さない）・
+//   年の進行の advance と本番の perform（式がタイマーの代わりに出す。tick と同じ）・画面の描き直し。
+//   年への割り当て：押した時点の state.year の年に入れる（知らせのある4月1日の「▶ 進める」は、その新しい年の最初のタップ）。
+//   3年目の結果の「次の年へ」までを数える（4年目の4月1日の知らせは数えない）。更迭で終わった年も、結果の「結果カードへ」まで数える。
+//
+// ---- 式が頼る画面の目印（画面のタスクが壊さない。変えるなら qa に知らせる。6U1）----
+//   共通        #app の data-screen（いまの画面名）、[data-primary]（主ボタン。押せるのは disabled でないとき）、.y-news（年をまたいだ知らせの箱）、.y-pause（その主ボタン「▶ 進める」）
+//   plan        [data-theme="<id>"]、[data-host="<id>"]
+//   train       .tr-row[data-singer="<id>"]（aria-pressed で選んでいるか）、主ボタン
+//   sponsor     [data-sponsor="<id>"]
+//   news        [data-search]
+//   offer       .of-row[data-singer="<id>"]（一覧の行。開くとシート）、.of-feebtn[data-fee="<key>"]、シートの主ボタン（data-primary）、[data-auto]（おまかせ）
+//   stage       [data-stage="<id>"]
+//   guest       [data-invite]、主ボタン（見送る）
+//   cut         [data-cut="<id>"]
+//   announce    .an-row[data-singer="<id>"]（朱組・銀組のどちらの行も）
+//   trouble     .tb-cand[data-singer="<id>"]、主ボタン（枠を詰める）
+//   order       [data-swap="<a>:<b>"]（▲は (i-1):i、▼は i:(i+1)）
+//   result      主ボタン
+// Dopa.sim.decide を呼ぶのは manual 系の「何を出すか」を決めるときだけ（遊ぶ道ではない。UI は呼ばない）。
+(async () => {
+  const ui = Dopa.ui; const E = Dopa.engine;
+  const MODE = '__MODE__'; const SEEDS = __SEEDS__; const YEARS = __YEARS__; const LIVE = __LIVE__;
+  const $ = (s) => document.querySelector(s);
+  const scr = () => document.getElementById('app').getAttribute('data-screen');
+  if (document.documentElement.getAttribute('data-preset') || innerWidth !== 390 || new URLSearchParams(location.search).get('screen') !== 'title') return 'skip';
+  if (['auto', 'manual', 'manual-popular'].indexOf(MODE) < 0) return { ok: false, text: 'NG\n__MODE__ は auto・manual・manual-popular のどれか（' + MODE + '）' };
+  const POLICY = MODE === 'manual-popular' ? 'popular' : 'balanced';
+  const fails = []; const fail = (m) => { if (fails.length < 30) fails.push(m); };
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const errs = [];
+  window.addEventListener('error', (e) => errs.push(e.message));
+  const origErr = console.error;
+  console.error = function () { errs.push('console.error ' + Array.from(arguments).join(' ')); return origErr.apply(console, arguments); };
+  if (LIVE) ui.motion.live(true);
+
+  // 数えるもの。years[seed:year] = { taps, screens: {画面: n}, ops: {画面:操作: n}, events: [guest 等] }
+  const years = []; // 数えた（結果まで押した）年
+  let cur = null; // いま数えている年
+  let taps = 0; let trace = null; // trace：最初の seed の1年目の { dec: [decide の操作], tap: [押したもの] }
+  const bump = (o, k, n) => { o[k] = (o[k] || 0) + n; };
+  const yearOf = (y) => { if (!cur || cur.year !== y) cur = { seed: curSeed, year: y, taps: 0, screens: {}, ops: {}, events: [] }; return cur; };
+  let curSeed = 0;
+
+  const settle = async () => {
+    if (!LIVE) return;
+    const lim = performance.now() + 6000;
+    while ((ui.reel.spinning() || document.querySelector('.screen[data-fx]')) && performance.now() < lim) await sleep(10);
+    if (ui.reel.spinning() || document.querySelector('.screen[data-fx]')) throw new Error('リールが止まらない（' + scr() + '）');
+  };
+  // 本物のボタンを1回押す（押せないときは例外で止める）。sel は文字列（セレクタ）か要素。op は表の操作名
+  const tap = async (sel, op) => {
+    const b = typeof sel === 'string' ? $(sel) : sel;
+    const sc = scr();
+    if (!b) throw new Error('見つからない: ' + (typeof sel === 'string' ? sel : op) + '（画面 ' + sc + '）');
+    if (b.disabled) throw new Error('押せない: ' + (typeof sel === 'string' ? sel : op) + '（画面 ' + sc + '）');
+    const st = ui.app.state; const y = yearOf(st.year);
+    b.click(); taps++; y.taps++; bump(y.screens, sc, 1); bump(y.ops, sc + ':' + op, 1);
+    if (trace && st.year === 1) trace.tap.push(sc + ':' + op);
+    await settle();
+  };
+  const primary = async (op) => { const p = $('[data-primary]'); await tap(p, (op || 'primary') + '「' + (p ? p.textContent.replace(/（.*$/, '') : '') + '」'); }; // 文字の（金額）は外す（集計を操作ごとにまとめる）
+
+  // manual：decide の操作 a を、画面の最少のタップで出す。出したあと state が apply(st, a) と同じか確かめる
+  const gesture = async (a, st) => {
+    const q = (s, id) => s + '[data-singer="' + id + '"]';
+    switch (a.type) {
+      case 'proceed': await primary('proceed'); break;
+      case 'spinBudget': await primary('spinBudget'); break;
+      case 'pickTheme': await tap('[data-theme="' + a.theme + '"]', 'pickTheme'); break;
+      case 'pickHost': await tap('[data-host="' + a.host + '"]', 'pickHost'); break;
+      case 'toggleSponsor': await tap('[data-sponsor="' + a.sponsor + '"]', 'toggleSponsor'); break;
+      case 'toggleStage': await tap('[data-stage="' + a.stage + '"]', 'toggleStage'); break;
+      case 'searchSponsor': await tap('[data-search]', 'searchSponsor'); break;
+      case 'spinTrain': {
+        const row = $(q('.tr-row', a.singerId));
+        if (!row) throw new Error('見つからない: 育成の一覧の行 ' + a.singerId);
+        if (row.getAttribute('aria-pressed') !== 'true') await tap(row, 'pick');
+        await primary('spinTrain');
+        break;
+      }
+      case 'offer': {
+        if (!$('.screen[data-mode="list"]')) throw new Error('打診の一覧でない（画面 ' + scr() + '）');
+        await tap(q('.of-row', a.singerId), 'open');
+        const feeNow = $('.of-feebtn[aria-pressed="true"]');
+        if (!feeNow) throw new Error('見つからない: 提示のボタン（シートが開いていない）');
+        if (feeNow.getAttribute('data-fee') !== a.fee) await tap('.of-feebtn[data-fee="' + a.fee + '"]', 'fee');
+        await primary('offer');
+        break;
+      }
+      case 'inviteGuest': await tap('[data-invite]', 'inviteGuest'); break;
+      case 'passGuest': await primary('passGuest'); break;
+      case 'cut': await tap('[data-cut="' + a.id + '"]', 'cut'); break;
+      case 'swapTeam': await tap(q('.an-row', a.a), 'swapTeam:pick'); await tap(q('.an-row', a.b), 'swapTeam:pick'); break;
+      case 'substitute': await tap(q('.tb-cand', a.singerId), 'substitute'); break;
+      case 'shrink': await primary('shrink'); break;
+      case 'swap': {
+        // 曲順の入れ替えは隣どうしの ▲▼ しかない。AI の swap の列を最後まで進めた並び（target）を求め、その並びになる最少の ▲ のタップで出す
+        // （1つずつ後ろから上げていく。タップの数は target と今の並びの逆転の数）。AI の swap(a,b) を1つずつ出す場合（1つが 2×(b−a)−1 タップ）は参考として足し合わせる
+        let s2 = st; let act = a; let guard = 0; let aiTaps = 0; const list = [];
+        while (act && act.type === 'swap' && guard++ < 500) { list.push(act.a + '-' + act.b); aiTaps += 2 * (act.b - act.a) - 1; s2 = E.apply(s2, act).state; act = Dopa.sim.decide(s2, POLICY); }
+        if (trace && st.year === 1) trace.dec.push('order:swap の列 ' + list.join(','));
+        const target = E.view(s2).order.slots.map((x) => x.singerId);
+        const y = yearOf(st.year); y.aiSwapTaps = (y.aiSwapTaps || 0) + aiTaps;
+        const ids = () => E.view(ui.app.state).order.slots.map((x) => x.singerId);
+        for (let i = 0; i < target.length; i++) {
+          let j = ids().indexOf(target[i]);
+          if (j < i) throw new Error('曲順の並びが想定と違う');
+          for (; j > i; j--) await tap('[data-swap="' + (j - 1) + ':' + j + '"]', 'swap:move');
+        }
+        if (ids().join() !== target.join()) throw new Error('曲順が AI の並びにならない（画面 ' + scr() + '）');
+        return;
+      }
+      case 'nextYear': case 'toEnding': await primary(a.type); break;
+      default: throw new Error('式が知らない操作: ' + a.type + '（' + JSON.stringify(a) + '）');
+    }
+    const want = JSON.stringify(E.apply(st, a).state);
+    if (JSON.stringify(ui.app.state) !== want) throw new Error('押したあとの state が decide の操作（' + JSON.stringify(a) + '）を apply した state と違う（画面 ' + scr() + '）');
+  };
+
+  // auto：min-play の最少の操作（主ボタンが押せるなら主ボタン。押せないときだけ理由を解く最少の1つ）
+  const autoStep = async (sc) => {
+    const p = $('[data-primary]');
+    if (p && !p.disabled) return primary('primary');
+    if (sc === 'plan') {
+      if (!$('[data-theme][aria-pressed="true"]')) return tap('[data-theme]:not([disabled])', 'pickTheme');
+      return tap('[data-host]:not([disabled])', 'pickHost');
+    }
+    if (sc === 'offer') return tap('[data-auto]', 'autoOffer');
+    if (sc === 'cut') return tap('[data-cut]:not([disabled])', 'cut');
+    throw new Error(sc + ' で主ボタンが押せない');
+  };
+
+  const noticeTaps = []; // 知らせのある4月1日の「▶ 進める」を押した年
+  const seedLines = []; let traceOut = null; let startedYears = 0; const started = {};
+  for (const seed of SEEDS) {
+    curSeed = seed; cur = null;
+    trace = seed === SEEDS[0] ? { dec: [], tap: [] } : null;
+    let ended = false; let steps = 0;
+    try {
+      ui.show('title'); ui.startSeed = seed;
+      const start = $('[data-primary]'); if (!start) throw new Error('title の「はじめる」が見つからない');
+      start.click(); // はじめるは数えない
+      while (steps++ < 20000) {
+        const sc = scr(); const st = ui.app.state;
+        if (sc === 'title' || !st) break;
+        if (sc !== st.phase) throw new Error('phase ' + st.phase + ' なのに画面 ' + sc);
+        if (document.documentElement.scrollWidth > innerWidth + 1) fail('seed ' + seed + ' ' + sc + ' 横スクロール');
+        const y = yearOf(st.year);
+        if (['guest', 'news', 'cut', 'trouble'].indexOf(sc) >= 0 && y.events.indexOf(sc) < 0) y.events.push(sc);
+        if (sc === 'year') {
+          const box = $('.y-news'); const ys = ui.yearRun.state();
+          if (st.day === 0 && st.year > 1 && !started[seed + ':' + st.year]) { started[seed + ':' + st.year] = 1; startedYears++; } // 2年目以降の4月1日（1年に1回だけ数える）
+          if (box) {
+            const pb = $('.y-pause');
+            if (!pb || pb.textContent !== '▶ 進める') throw new Error('知らせが出ているのに主ボタンが「' + (pb && pb.textContent) + '」');
+            await tap(pb, '▶ 進める'); noticeTaps.push(st.year);
+          } else {
+            if (ys.paused) throw new Error('知らせがないのに year が止まっている（タップが増える）');
+            ui.act(E.actions(st)[0]); ui.route(); // tick と同じ（知らせは自分で消さない）
+          }
+          continue;
+        }
+        if (sc === 'show') {
+          if (E.view(st).show.done) await primary('結果へ'); else ui.run(ui.findAction('perform'));
+          continue;
+        }
+        if (MODE === 'auto') await autoStep(sc);
+        else {
+          const a = Dopa.sim.decide(st, POLICY);
+          if (!a) throw new Error('decide が操作を返さない（' + sc + '）');
+          if (trace && st.year === 1 && a.type !== 'swap') trace.dec.push(sc + ':' + a.type + (a.singerId ? ' ' + a.singerId : '') + (a.type === 'swapTeam' ? ' ' + a.a + '/' + a.b : '') + (a.type === 'offer' ? ' ' + a.fee : ''));
+          await gesture(a, st);
+        }
+        if (sc === 'result') { // 年の終わり（結果の主ボタンを押した）。数えた年に入れる
+          cur.closed = true; years.push(cur);
+          if (st.year >= YEARS || ui.app.state.phase !== 'year') { ended = ui.app.state.phase !== 'year'; break; }
+        }
+      }
+      if (steps >= 20000) throw new Error('終わらない');
+    } catch (e) { fail('seed ' + seed + ' ' + e.message); }
+    const mine = years.filter((y) => y.seed === seed);
+    seedLines.push('seed ' + seed + ' ' + mine.length + '年' + (ended ? '（更迭で終わり）' : '') + ' [' + mine.map((y) => y.taps).join(',') + ']');
+    if (trace) traceOut = trace;
+    ui.show('title'); ui.app.state = null; ui.startSeed = null;
+  }
+  if (LIVE) ui.motion.live(false);
+  console.error = origErr;
+  if (errs.length) fail('例外・console.error ' + errs.length + ' 件 ' + errs[0]);
+  try { if (localStorage.length) fail('保存しない URL なのに localStorage に書いた'); } catch (x) { /* 使えない */ }
+  if (!years.length) fail('数えた年が0');
+  // ---- 集計 ----
+  const n = years.length; const sum = (f) => years.reduce((a, y) => a + f(y), 0);
+  const total = sum((y) => y.taps); const mean = total / n;
+  const min = Math.min.apply(null, years.map((y) => y.taps)); const max = Math.max.apply(null, years.map((y) => y.taps));
+  const agg = (key) => { const o = {}; years.forEach((y) => Object.keys(y[key]).forEach((k) => bump(o, k, y[key][k]))); return o; };
+  const screens = agg('screens'); const ops = agg('ops');
+  const per = (o) => Object.keys(o).sort().map((k) => k + ' ' + (o[k] / n).toFixed(2)).join('　');
+  const plain = years.filter((y) => !y.events.length);
+  const plainMean = plain.length ? plain.reduce((a, y) => a + y.taps, 0) / plain.length : 0;
+  const byYear = {}; years.forEach((y) => { (byYear[y.year] = byYear[y.year] || []).push(y.taps); });
+  const yearMean = Object.keys(byYear).sort().map((k) => k + '年目 ' + (byYear[k].reduce((a, b) => a + b, 0) / byYear[k].length).toFixed(1) + '（' + byYear[k].length + '年）').join('　');
+  const evCount = {}; years.forEach((y) => y.events.forEach((e) => bump(evCount, e, 1)));
+  const aiSwap = sum((y) => y.aiSwapTaps || 0);
+  const lines = [];
+  lines.push(fails.length ? 'NG' : 'ok');
+  fails.forEach((f) => lines.push('NG ' + f));
+  seedLines.forEach((l) => lines.push(l));
+  if (traceOut) {
+    if (MODE !== 'auto') lines.push('seed ' + SEEDS[0] + ' 1年目の decide の操作（' + traceOut.dec.length + '）：' + traceOut.dec.join(' / '));
+    lines.push('seed ' + SEEDS[0] + ' 1年目に押したタップ（' + traceOut.tap.length + '）：' + traceOut.tap.join(' / '));
+  }
+  lines.push('モード ' + MODE + '・seed ' + SEEDS.length + ' 個（' + SEEDS[0] + '〜' + SEEDS[SEEDS.length - 1] + '）・各 ' + YEARS + ' 年目まで・LIVE ' + LIVE);
+  lines.push('年ごとの平均：' + yearMean);
+  lines.push('1年あたりのタップ 最小 ' + min + '・最大 ' + max);
+  lines.push('画面ごとの1年あたりのタップ：' + per(screens));
+  lines.push('操作ごとの1年あたりのタップ：' + per(ops));
+  if (MODE !== 'auto') lines.push('参考：曲順を AI の swap の列どおり（離れた2つの入れ替えを 2×(b−a)−1 タップで）1つずつ出した場合の曲順のタップ 1年あたり ' + (aiSwap / n).toFixed(2) + '（式が押したのは、同じ並びになる最少の ▲ のタップ：1年あたり ' + ((ops && Object.keys(ops).filter((k) => k.indexOf('order:swap') === 0).reduce((a, k) => a + ops[k], 0)) / n).toFixed(2) + '）');
+  lines.push('起きたイベントの年（数えた ' + n + ' 年のうち）：' + (Object.keys(evCount).sort().map((k) => k + ' ' + evCount[k]).join('　') || 'なし'));
+  lines.push('何も起きない年（guest・news・cut・trouble がない年）：' + plain.length + ' 年・1年あたり ' + plainMean.toFixed(1) + (plain.length ? '（分布 ' + JSON.stringify(plain.reduce((o, y) => { bump(o, y.taps, 1); return o; }, {})) + '）' : ''));
+  lines.push('知らせのある4月1日の「▶ 進める」：2年目以降の年の始め ' + startedYears + ' 回のうち ' + noticeTaps.length + ' 回');
+  lines.push('集計用 ' + JSON.stringify({ mode: MODE, years: n, taps: total, min, max, screens, ops, plainYears: plain.length, plainTaps: plain.reduce((a, y) => a + y.taps, 0), startedYears, notices: noticeTaps.length, events: evCount, aiSwapTaps: aiSwap }));
+  lines.push('タップ: ' + MODE + ' 1年あたり 平均 ' + mean.toFixed(1) + '（' + n + ' 年）');
+  return { ok: !fails.length, text: lines.join('\n') };
+})()
