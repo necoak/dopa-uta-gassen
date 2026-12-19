@@ -1690,14 +1690,16 @@ Dopa.sim.stats(rows) -> { n, dropoutYearRate, decidedAtLastRate, avgRatingMean, 
 
 企画書15節（issue #1〜#7。2026-12-19 PO）のための約束の**案**。実装はまだない。実装のあと、M6 の記録の回（`docs/backlog.md` の M6 の割り当て表の回362）の pm が実装と報告に合わせて「案」の印を外し、関係する節（3.1節・4.1節・5節・7節・9節・9.5節）に書き写す。名前は案で、dev-engine が変えたら報告に書く。
 
-**印**：【足す】＝いまある値の意味と形を変えない。【変える】＝約束の意味を変える・消す（10節。PO がシニアPM に相談して決める。M6 の割り当て表の回301）。
+**印**：【足す】＝いまある値の意味と形を変えない。【変える】＝約束の意味を変える・消す（10節。PO がシニアPM に相談して決める。M6 の割り当て表の回301）。回301 の相談の結果は D-066 と、11.1・11.5 に写した（回302。2026-12-19）。
 
 どの案にも共通：view と `actions()` は乱数を引かず state を書き換えない（M1 の C6）。保存の形の版 `v` は 1 のまま（保存は年の始めだけで、下で足す state のキーは年の始めには空か既定の値。8.1節の形の検査に足すだけにし、M5 の形の保存も読めること）。
 
-### 11.1 顔ぶれと出場の数（企画書15.1。T-602）
+### 11.1 顔ぶれと出場の数（企画書15.1。T-602。D-066）
 
-- 【足す・値】`config.singer.roster.perGenre` は 演歌2・歌謡曲2・90年代2・2000年代2・2010年代2・2020年代3・今年3（16組。仮）。`config.growth.roster`（年の始めの人数の幅）・`debut` は 16組前後に保つ値（dev-engine の案。sim の参考の行で年の始めの人数を見る）
-- 【足す・値】`config.cast.perTeam` は 5（出場は計10組）。4節の `offer` の `proceed` の条件、5節の「`perTeam` × 2」、7節の `offer.need`・`announce.teams`・`order.slots`・`show.slots` の数は、この値から決まる（式は変えない）。トリ・大トリはいまと同じ「最後の2組」（3.1節の T-301 (m1)）
+- 【足す・値】`config.singer.roster.perGenre` は合計16組。内訳は**古いジャンル寄り**（企画書15.1 の例：演歌2・歌謡曲3・90年代3・2000年代2・2010年代2・2020年代2・今年2。仮。各ジャンル2以上。sim で決める）。`config.growth.roster`（年の始めの人数の幅）・`debut`（`count`・`genreBase`・`deficit`）は、16組前後に保ち、デビューで内訳が新しいジャンルへ戻っていかない値（dev-engine の案。sim の参考の行で年の始めの人数と内訳を見る）
+- 【足す・値】`config.cast.perTeam` は **4**（出場は計8組。回301 のシニアPM の見積もりで、各組5組では I3 が約0になるため。D-066）。4節の `offer` の `proceed` の条件、5節の「`perTeam` × 2」、7節の `offer.need`・`announce.teams`・`order.slots`・`show.slots` の数は、この値から決まる（式は変えない）。トリ・大トリはいまと同じ「最後の2組」（3.1節の T-301 (m1)）
+- 【足す・値】`config.show.shortfall.need` は出場の数に比例させる（2.0 × 出場の数 ÷ 12 の ±0.15。8組なら 1.18〜1.48）。`strength`・`floor` は変えない
+- 予備の案（B案。D-066）：3回の調整で I1〜I7 がそろわなければ、顔ぶれ19組・`perTeam` 5（計10組）に切りかえる（PO が決める）。そのときは回362 の pm がこの節を書き直す
 - この文書の例の「12組」「11組」「6組ずつ」は、回362 の pm が「`perTeam` × 2」の言い方に直す（約束の意味は変えない）
 
 ### 11.2 歌手の見せ方とテーマに合うか（企画書15.2・15.5。T-603）
@@ -1772,17 +1774,20 @@ result:  { …, sponsorBroken: [brk] }                                          
 
 - 【変える】(t1) スポンサーの条件の形を `condition`（`genRating`・`avgRating`・`rookieCount`・`genreCount`・`none`）から `binds` に替える。結果を見てから判定する条件（`genRating`・`avgRating`）はなくす。協賛が大きいほどきつい縛り（1社に1つか2つ）。`orderSlot` は `nominate` と組で、協賛のいちばん大きいスポンサーに付ける
 - 【変える】`sponsor.missPenaltyRate`・`Dopa.result.conditionMet`・`sponsorChecks` をなくす。`result.sponsorChecks`・`yearJudged.sponsorChecks` をなくす。`nextBudgetPenalty`・`budgetPenalty` は前借り（`borrow`）の分だけになる（形は残す）。**M5 の形の保存**の `budgetPenalty` に条件を落とした分が入っていても、そのまま読む（その年の予算会議で引く。古い保存への手当てはこれだけ。PO の判断 (9)）
+- 【足す】`castCount` の値の上限：スポンサー営業を開いたとき（phase に入ったとき）、`castCount` の値を「いまの顔ぶれで該当する（`genres`・`tiers` に当てはまる）歌手の人数 − 1」まで下げる。0 以下なら、その年はその縛りを付けない（view の `binds` にも出さない）。乱数を引かない（回301 の推奨）
 - 【足す・乱数】(t2) **指名の歌手の抽選**：`sponsor` を開いたとき（phase に入ったとき）、`nominate` の縛りがあるスポンサーごとに、そのスポンサーの業種に合いそうな歌手（`config.sponsor.industryFit` のジャンル・格。仮）から1人を抽選で決める（ギャラが高め・安定度が低めの人に重みを寄せる。同じ人を2社に出さない）。営業の画面で契約の前に見せる（`options[].nominee`）。**乱数を引く順が変わる**（スポンサー営業から先の全部）。契約しなかったスポンサーの指名は消える
 - 【足す】(t3) `singer.nominatedBy`：今年、契約したスポンサーの指名の歌手なら、そのスポンサーの id
 - 【変える】(t4) **指名の歌手への打診は必ず承諾**：`offer` で指名の歌手に打診すると、返事の乱数を引かずに承諾（`offered` の `answer` は承諾。`p` は 0、`refusal.<fee>.reasons` に「指名」の行）。一覧（`offer.rows`）では指名の歌手を先頭に並べ、`nominated` が true（5節の `actions()` の並び「人気の高い順」の意味が変わる：指名の歌手が先）。`autoOffer` が指名の歌手と出演の要求を先に見るか（PO の判断 (6)）
 - 【変える】(t5) `stageBan` の演出は `canPick` が false、`banned` が true、`banReason` が理由の文。`toggleStage` を受け付けない（`actions()` に出ない）
-- 【変える】(t6) **縛りを破ったかは、決めたその場で判定する**：出演（`castCount`）と指名（`nominate`）は `announce` の `proceed`、曲順（`orderSlot`）は `order` の `proceed`。`breaks` は「いまのまま確定したら破る縛り」の一覧（乱数を引かない）、`leftAfterBreaks` はそのときの残り。画面は `breaks` があるとき確定を2回押しにする（V1）。打診の `proceed` でも、発表で破ることになる縛りを `offer.breaks` で先に見せる（PO の判断 (7)）
+- 【変える】(t6) **縛りを破ったかは、決めたその場で判定する**：出演（`castCount`）と指名（`nominate`）は `announce` の `proceed`、曲順（`orderSlot`）は `order` の `proceed`。**判定はこの2つの確定の1回ずつだけ**（ほかの場面で破ったことにしない）。`breaks` は「いまのまま確定したら破る縛り」の一覧（乱数を引かない）、`leftAfterBreaks` はそのときの残り。画面は `breaks` があるとき確定を2回押しにする（V1）。打診の `proceed` でも、発表で破ることになる縛りを `offer.breaks` で先に見せる（PO の判断 (7)）
 - 【変える】破ったら：そのスポンサーは撤退し（今年のスポンサーから外れる）、協賛（`add`。好調の追加の協賛は引かない＝案）を予算から引く（`budget.lines` に行 `broken`。負の数）。残りが0を割れば `cut`。(t9) イベント `sponsorBroken` と、履歴の主な話（`alert`）の行を出す
 - **破ったことにしないとき**（プレイヤーのせいでない）：指名の歌手が降板した（今年の `state.dropouts` に入る）とき、`nominate`・`orderSlot` を判定しない。`castCount` は、降板した歌手も数に入れて数える（PO の判断 (8)）
+- **決まりの穴**（回301 の推奨）：曲順の判定のとき、指名の歌手が出場者にいなければ `orderSlot` は判定しない（指名を破ったかは発表で判定済み）。撤退したスポンサー（不祥事で降りた・縛りを破った）の縛りは、その場で消える（あとの判定・`breaks`・`policy.binds` に出さない）
 - 【足す】(t7) `policy.binds`：今年契約したスポンサーの縛り。`screens` はその縛りが効く画面（`nominate` → `offer`・`announce`、`orderSlot` → `order`、`castCount` → `offer`・`announce`、`stageBan` → `stage`）
 - 【足す】(t8) `result.sponsorBroken`：今年、縛りを破って撤退したスポンサー
-- 最初の曲順は、指名の歌手をトリか大トリに置けるなら置く（`orderSlot` を既定で守る。PO の判断 (14)）
-- sim の2つの AI（9.5節）：縛りを守る（指名の歌手に打診する、出演の要求を満たすように選ぶ、指名の歌手をトリか大トリに置く。守れないときは破る）。`tools/sim.mjs` の参考の行に「縛りを破った年の割合」を足す
+- 最初の曲順は、指名の歌手をトリか大トリに置けるなら置く（`orderSlot` を既定で守る。PO の判断 (10)）
+- sim の2つの AI（9.5節）：縛りを守る（指名の歌手に打診する、出演の要求を満たすように選ぶ、指名の歌手をトリか大トリに置く。守れないときは破る）。守り方の決まりは T-612 の1回目で決めて書き、2回目では変えない。`config.sim.balanced.sponsors` は変えない。`tools/sim.mjs` の参考の行に「縛りを破った年の割合」を足す（目安：balanced で5%以下。合否には入れない）
+- バランスで動かしてよい値（回301 の推奨。T-612）：`binds` の種類・値・どの社に付けるか、`industryFit`、指名の重み、`budgetMeeting`、s2〜s5 の協賛。s1 の協賛と演出の代金は動かさない。I3 が割れたら `castCount` −1 → 指名は s1 だけ → それでも割れたら止めて相談
 - 確かめ方（T-612）：I1〜I7 が 7/7。指名・必ず承諾・演出の禁止・その場の判定・撤退と予算・降板のときの免除・M5 の形の保存の読み込みを `tests/engine/` で
 
 ### 11.6 画面だけの約束（M6。エンジンの約束ではない）
