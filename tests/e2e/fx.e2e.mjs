@@ -198,7 +198,7 @@ test('fx tap', async ({ app, browser }) => {
   expect((await read()).made, '3) 切りかえただけでは作らない（タップの処理の中でだけ作る）').toBe(0);
   await browser.locator('.tt-tune[data-genre="kayo"][data-tune="2"]').click();
   s = await read();
-  expect([s.created, s.made], '3) タップのあとの本物のクリック：AudioContext を1つ作る').toEqual([true, 2]);
+  expect([s.created, s.made], '3) タップのあとの本物のクリック：AudioContext を1つ作る').toEqual([true, 1]);
   expect([s.last, s.playing, s.on], '3) 曲が played').toEqual([{ name: 'music:kayo:2', played: true, why: null }, { genre: 'kayo', tune: 2 }, ['kayo:2']]);
   await browser.locator('.tt-tune[data-genre="kayo"][data-tune="2"]').click(); // 止める
   await browser.locator('.tt-tune[data-genre="now"][data-tune="1"]').click();
