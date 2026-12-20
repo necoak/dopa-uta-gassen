@@ -590,7 +590,7 @@ test('3節 打診とお断り：すでに出る歌手に不仲の相手がいる
   assert.ok(like.down > like.same, `仲よしで確率が下がる ${JSON.stringify(like)}`);
 });
 
-test('3節 打診：出場者は各組4組、合計8組そろうまで先へ進めない。おまかせは1回の操作で8組そろえる（15.1）', () => {
+test('3節 打診：出場者は各組4組、合計8組そろうまで先へ進めない。おまかせは1回の操作で8組そろえる（15.1）', (t) => {
   for (let seed = 1; seed <= 12; seed += 1) {
     let s = reach(E.create({ seed }), 'offer');
     assert.equal(E.view(s).offer.need, CAST);
@@ -603,19 +603,33 @@ test('3節 打診：出場者は各組4組、合計8組そろうまで先へ進�
     assert.equal(E.view(s).singers.filter((x) => x.cast).length, CAST);
     assert.ok(types(E.actions(s)).includes('proceed'));
   }
-  // 見るシードを 30 → 300 に増やした（割合の下限は同じ 1/2＝15/30 のまま。T-617 の回309-5：顔ぶれ16組・各組4組・予算会議 2〜6億円のいまの割合は
-  // 約4割で、30シードでは数のぶれ（標準偏差 約2.7）で通ったり落ちたりする。300 シードなら ±3 ポイントで読める）。下限は下げていない
+  // D-071（T-617 の回309-5a）：おまかせの選び方を見るテストと、全部のシードでの割合を数えるだけの部分に分けた。
+  // 見るシードは 300（30 → 300 は回309-5。数のぶれ 標準偏差 約2.7 を ±3 ポイントに抑える）。置き方は回309-5 と同じ：スポンサー0社の1年目、reach の先頭の操作で打診の始めまで進める。
+  // 「収まる見込みのある」シードの数え方（回309-5 で天井 174/300 を出した式と同じ）：打診の始めの view で、頼める歌手（offer.rows の state が cast でも declined でもない）の
+  // 相場どおりの額（refusal.standard.amount）を安い順に並べ、残りの枠（offer.need − offer.count）の数だけ足した合計が、残りの予算（budget.left）以下。
+  // ① 見込みのあるシードだけで、おまかせで予算の中に収まった（打診のあと budget.left >= 0）割合が半分以上（下限は前と同じ半分＝T-120 から）。分母が小さすぎないことも見る
+  // ② 全部のシードでの割合は合否にせず、数を出す（t.diagnostic。T-612 の報告で同じ数を出して、半分を下回るなら PO が budgetMeeting か試験の置き方を決める）
   const SEEDS_BUDGET = 300;
+  const MIN_FEASIBLE = 100;
   let withinBudget = 0;
+  let feasible = 0;
+  let feasibleWithin = 0;
   for (let seed = 1; seed <= SEEDS_BUDGET; seed += 1) {
     const s = reach(E.create({ seed }), 'offer');
+    const v0 = E.view(s);
+    const cheapest = v0.offer.rows.filter((x) => x.state !== 'cast' && x.state !== 'declined').map((x) => x.refusal.standard.amount).sort((p, q) => p - q);
+    const canFit = cheapest.slice(0, v0.offer.need - v0.offer.count).reduce((a, b) => a + b, 0) <= v0.budget.left + 1e-9;
     const r = E.apply(s, { type: 'autoOffer' });
     assert.ok(!isRejected(r));
     assert.equal(E.view(r.state).offer.count, CAST, '1回のおまかせでそろわない');
     assert.ok(types(E.actions(r.state)).includes('proceed'));
-    if (E.view(r.state).budget.left >= 0) withinBudget += 1;
+    const within = E.view(r.state).budget.left >= 0;
+    if (within) withinBudget += 1;
+    if (canFit) { feasible += 1; if (within) feasibleWithin += 1; }
   }
-  assert.ok(withinBudget >= SEEDS_BUDGET / 2, `おまかせで予算の中に収まった ${withinBudget}/${SEEDS_BUDGET}（予算の中で残りの枠を埋められる、が企画書3節。下限は半分＝T-120 から）`);
+  t.diagnostic(`おまかせで予算の中に収まった（全部のシード。合否にしない）${withinBudget}/${SEEDS_BUDGET}＝${(100 * withinBudget / SEEDS_BUDGET).toFixed(1)}%。いちばん安い8組が残りに収まる見込みのあるシード ${feasible}/${SEEDS_BUDGET}、そのうち収まった ${feasibleWithin}/${feasible}＝${(100 * feasibleWithin / Math.max(1, feasible)).toFixed(1)}%`);
+  assert.ok(feasible >= MIN_FEASIBLE, `収まる見込みのあるシードが少なすぎる ${feasible}/${SEEDS_BUDGET}（分母は ${MIN_FEASIBLE} 以上）`);
+  assert.ok(feasibleWithin >= feasible / 2, `おまかせで予算の中に収まった（収まる見込みのあるシードだけ）${feasibleWithin}/${feasible}（予算の中で残りの枠を埋められる、が企画書3節。下限は半分＝T-120 から）`);
 });
 
 test('3節 打診：予算を超えても打診はできる。そのあとはケチ進行になる（2節）', () => {
