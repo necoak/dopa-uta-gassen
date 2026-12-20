@@ -10,7 +10,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const { loadEngine } = require('../helpers/engine.js');
+const { loadEngine, m5Values } = require('../helpers/engine.js');
 
 const Dopa = loadEngine();
 const U = Dopa.engine;
@@ -759,17 +759,24 @@ function noTrain(c) {
   c.events = c.events.filter((e) => !keys.includes(e.key));
   for (const k of keys) delete c.calendar.eventDates[k];
 }
+// T-602（15.1）：固定の値は顔ぶれ24組・出場12組で測った値なので、ここの3つのエンジンはどれも T-601 までの値（m5Values）を土台にする
+// （乱数の引く順は変えていない。「今の値」は、T-602 で動かした値のほかの今の値）
 const NO_SHORTFALL = engineWith((c) => {
+  m5Values(c);
   c.show.shortfall.strength = 0;
   t108Values(c);
 });
 // 今の値のまま、取りこぼしの強さだけを 0 にしたエンジン（今の config で顔ぶれ・曲順・出来が同じときの、係数を掛ける前の平均）
 const NO_SHORTFALL_NOW = engineWith((c) => {
+  m5Values(c);
   c.show.shortfall.strength = 0;
   t105Auto(c);
 });
 // 今の値のまま、おまかせの世代の分だけ 0 にしたエンジン
-const NOW_T105_AUTO = engineWith(t105Auto);
+const NOW_T105_AUTO = engineWith((c) => {
+  m5Values(c);
+  t105Auto(c);
+});
 
 test('乱数の順：1年目の result までは T-108（43a2f5f）と同じ。結果の判定・nextYear・retire・toEnding・finish は乱数を引かない', () => {
   for (const [seed, want] of Object.entries(RNG_AT_43A2F5F)) {
@@ -792,7 +799,7 @@ test('乱数の順：1年目の result までは T-108（43a2f5f）と同じ。�
     assert.equal(sn.phase, 'result');
     assert.equal(sn.rng, want.rng, `seed ${seed}（今の値で強さ 0）`);
     const base = sn.judged.avgRating;
-    const f = Dopa.show.shortfallFactor(s);
+    const f = NOW_T105_AUTO.show.shortfallFactor(s); // T-602：s を作ったエンジン（T-601 までの値）の係数
     assert.ok(s.judged.avgRating <= base + 1e-9 && Math.abs(s.judged.avgRating - base * f) <= 0.15, `seed ${seed}：${s.judged.avgRating} と ${base} × ${f}`);
   }
 });

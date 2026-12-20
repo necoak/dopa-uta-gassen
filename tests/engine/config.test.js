@@ -150,8 +150,34 @@ test('ドパ歌：軽いトラブルの話題性の幅は min ≤ max', () => {
   assert.ok(Number.isFinite(lo) && Number.isFinite(hi) && lo <= hi);
 });
 
-test('ドパ歌：出場者は各組6組（企画書「MVPのスコープ」）', () => {
-  assert.equal(config.cast.perTeam, 6);
+// T-602（企画書15.1。D-066）：前は「出場者は各組6組（企画書「MVPのスコープ」）」で perTeam 6。15.1 で各組4組・計8組
+test('ドパ歌：出場者は各組4組・計8組（企画書15.1。D-066）', () => {
+  assert.equal(config.cast.perTeam, 4);
+  assert.equal(config.cast.perTeam * config.teams.length, 8);
+});
+
+// T-602（企画書15.1「顔ぶれは16組。ジャンルごとの内訳は古いジャンルに寄せる」。D-066。docs/backlog.md「T-602 の完了条件」の1）
+test('ドパ歌：顔ぶれは16組で、各ジャンル2組以上、古いジャンル寄り（演歌・歌謡曲・90年代の合計が 2020年代・今年の合計より多い）。年の始めの人数の幅は16組をはさみ、下限は出場の数より多い', () => {
+  const per = config.singer.roster.perGenre;
+  assert.deepEqual(Object.keys(per), config.genres.map((g) => g.key));
+  assert.equal(Object.values(per).reduce((a, n) => a + n, 0), 16);
+  for (const g of config.genres) assert.ok(per[g.key] >= 2, `${g.key} は2組以上`);
+  assert.ok(per.enka + per.kayo + per.y90 > per.y20 + per.now, '古いジャンル寄り');
+  const r = config.growth.roster;
+  assert.ok(r.min <= 16 && 16 <= r.max, `年の始めの人数の幅 ${r.min}〜${r.max} が16組をはさむ`);
+  assert.ok(r.min > config.cast.perTeam * 2, '下限は出場の数（perTeam × 2）より多い');
+  // デビューで内訳が新しいジャンルへ戻っていかない：足りないジャンルがないときの重み（genreBase）が、新しいジャンルほど大きくない
+  const base = config.genres.map((g) => config.growth.debut.genreBase[g.key]);
+  for (let i = 1; i < base.length; i += 1) assert.ok(base[i] <= base[0], `${config.genres[i].key} のデビューの重みが演歌より大きくない`);
+});
+
+// T-602（docs/backlog.md「T-602 の完了条件」の3 (b)）：世代の取りこぼしの need は出場の数に比例（2.0 × 出場の数 ÷ 12 の ±0.15）
+test('ドパ歌：世代の取りこぼしの need は 2.0 × 出場の数 ÷ 12 の ±0.15（8組なら 1.18〜1.48）。strength・floor は T-601 までと同じ', () => {
+  const center = (2.0 * config.cast.perTeam * 2) / 12;
+  const need = config.show.shortfall.need;
+  assert.ok(need >= Math.round((center - 0.15) * 100) / 100 && need <= Math.round((center + 0.15) * 100) / 100, `need ${need}（真ん中 ${center}）`);
+  assert.equal(config.show.shortfall.strength, 1.4);
+  assert.equal(config.show.shortfall.floor, 0.5);
 });
 
 // ---------------------------------------------------------------------------

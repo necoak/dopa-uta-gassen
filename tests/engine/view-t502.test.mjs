@@ -1,7 +1,7 @@
 // エンジンの任意の残り（M5。T-502）のテスト。docs/api.md 7節「view の書き足し（M5。T-502）」の (o1)(o2)・
 // 8.1節「choices の形の検査（M5。T-502）」、docs/backlog.md「T-502 の完了条件」の 1〜3・5。
 // (o1) view.show.winner・winnerLabel：最後の組が歌い終えたあとは showEnded.winner・result.winner・result.winnerLabel と同じ。途中は両方 null。
-//      12組・11組の年 × 朱組の勝ち・銀組の勝ち・引き分け（シードはこのファイルの WINNER_SEEDS に固定。探し方は頭の注）
+//      出場者がそろった年（perTeam × 2 組）・1人降板して詰めた年 × 朱組の勝ち・銀組の勝ち・引き分け（シードはこのファイルの WINNER_SEEDS に固定。探し方は頭の注）
 // (o2) view.budgetMeeting.leftAfter：回したあとは、そのまま proceed したあとの budget.left と同じ（seed 1〜50 の全部の年。1年目と
 //      前の年の罰の行がある年を含む）。回す前は null
 // (o3) resume：choices の形が違う run は null（sponsors がない・数・数の配列、theme が数 など）。正しい形の choices（年の途中の本物の
@@ -46,16 +46,18 @@ function heavy1(c) {
 // (o1) view.show.winner・winnerLabel
 // ---------------------------------------------------------------------------
 
-// 方針：降板は詰める（11組にする）、ほかは actions の先頭
+// 方針：降板は詰める（perTeam × 2 − 1 組にする）、ほかは actions の先頭
 function policy(acts) {
   return acts.find((a) => a.type === 'shrink') || acts[0];
 }
 
 // 足場のシード（T-502 で探して固定した。上の2つのエンジンで seed 1〜400 の1年目を policy で遊び、本番の勝ち組ごとに若いシードを選んだ。
-// 12組：朱組 203・銀組 177・引き分け 20 シード。11組：朱組 261・銀組 114・引き分け 25 シード）
+// T-502：12組：朱組 203・銀組 177・引き分け 20 シード。11組：朱組 261・銀組 114・引き分け 25 シード。シードは 12：{ shu: 3, gin: 1, draw: 2 }、11：{ shu: 1, gin: 2, draw: 13 }。
+// T-602（15.1。出場8組）で同じ探し方で探し直した：8組：朱組 180・銀組 199・引き分け 21 シード。7組：朱組 277・銀組 95・引き分け 28 シード）
+const FULL = config.cast.perTeam * 2;
 const WINNER_SEEDS = {
-  12: { shu: 3, gin: 1, draw: 2 },
-  11: { shu: 1, gin: 2, draw: 13 },
+  [FULL]: { shu: 1, gin: 3, draw: 62 },
+  [FULL - 1]: { shu: 1, gin: 9, draw: 7 },
 };
 
 // 1年目を本番の前まで進め、本番の1組ごとに view.show の winner・winnerLabel を見て、最後の組のあと showEnded と result と比べる
@@ -93,10 +95,10 @@ function checkWinner(D, seed, label) {
   return { n, winner: vs.winner };
 }
 
-test('(o1) show.winner・winnerLabel：12組・11組の年、朱組の勝ち・銀組の勝ち・引き分けのそれぞれで、歌い終えたあとは showEnded・result と同じ、途中は null', () => {
+test('(o1) show.winner・winnerLabel：出場者がそろった年（perTeam × 2 組。T-602 から8組、前は12組）・1人降板して詰めた年、朱組の勝ち・銀組の勝ち・引き分けのそれぞれで、歌い終えたあとは showEnded・result と同じ、途中は null', () => {
   const engines = {
-    12: engineWith((c) => (noNews(c), noTrouble(c))),
-    11: engineWith((c) => (noNews(c), heavy1(c))),
+    [FULL]: engineWith((c) => (noNews(c), noTrouble(c))),
+    [FULL - 1]: engineWith((c) => (noNews(c), heavy1(c))),
   };
   for (const [count, D] of Object.entries(engines)) {
     for (const [winner, seed] of Object.entries(WINNER_SEEDS[count])) {

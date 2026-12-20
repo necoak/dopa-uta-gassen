@@ -1,5 +1,5 @@
 // view の書き足し（M3。T-301）のテスト。docs/api.md 7節「view の書き足し（M3。T-301）」、docs/backlog.md「T-301 の完了条件」。
-// (m1) show.toriIndex・ootoriIndex（宿題 H-039 の (1)）：view.order と同じ数で、show.slots の最後の2組（12組・降板で11組・2人降板で10組）。
+// (m1) show.toriIndex・ootoriIndex（宿題 H-039 の (1)）：view.order と同じ数で、show.slots の最後の2組（出場者がそろった年＝perTeam × 2 組・降板で1組少ない年・2人降板で2組少ない年。T-602 から 8・7・6組、前は 12・11・10組）。
 // (m2) plan.hosts[].leftAfter・plan.leftAfter（宿題 H-034 の (2)）：実際にその司会で proceed したあとの budget.left と同じ（払えない司会も）。
 // 宿題 H-032：1年に2人降板した年の singer.dropped（2人とも true、ほかは false。droppedIds を最後の1人だけにすると落ちる形）。
 // C6（view を何度呼んでも state とあとの結果が変わらない）を、足した項目について見る。
@@ -15,7 +15,7 @@ const Dopa = loadEngine();
 const U = Dopa.engine;
 const plain = (v) => JSON.parse(JSON.stringify(v));
 const r1 = (v) => Math.round(v * 10) / 10 + 0; // お金は 0.1億円で丸める（config.money.decimals）
-const CAST = Dopa.config.cast.perTeam * 2; // 出場の組の数（12）
+const CAST = Dopa.config.cast.perTeam * 2; // 出場の組の数（T-602 から8。前は12）
 
 // 確率などを書き換えた別のエンジン（このテストの中だけ。本物の config は変えない）
 function engineWith(patch) {
@@ -120,7 +120,7 @@ function checkShow(E, orderState, label) {
   return n;
 }
 
-test('(m1) show.toriIndex・ootoriIndex：12組の年は view.order と同じ 10・11 で、show.slots の最後の2組（本番の始めから done まで変わらない）', () => {
+test('(m1) show.toriIndex・ootoriIndex：出場者がそろった年（perTeam × 2 組。T-602 から8組、前は12組）は view.order と同じ n − 2・n − 1 で、show.slots の最後の2組（本番の始めから done まで変わらない）', () => {
   for (const seed of [1, 2, 3, 4, 5]) {
     const s = play(QUIET.engine, QUIET.engine.create({ seed }), { stop: (x) => x.phase === 'order' });
     const n = checkShow(QUIET.engine, s, `seed ${seed}`);
@@ -131,27 +131,31 @@ test('(m1) show.toriIndex・ootoriIndex：12組の年は view.order と同じ 10
   for (const seed of [6, 7, 8, 9, 10, 11]) {
     const s = play(U, U.create({ seed }), { stop: (x) => x.phase === 'order' });
     if (s.phase !== 'order') continue;
+    // T-602（15.1。顔ぶれと出場の数が変わり、シード7・10 は曲順の発表のあと本番の前に降板する）：その年は、曲順の発表と本番で組の数が違う
+    // （checkShow は同じ数を見る）ので数えない（その年の決まりは下の降板のテストが見る）
+    const atShow = play(U, U.apply(s, { type: 'proceed' }).state, { stop: (x) => x.phase === 'show' || x.phase === 'trouble' });
+    if (atShow.phase !== 'show') continue;
     checkShow(U, s, `seed ${seed}（本物の config）`);
     checked += 1;
   }
   assert.ok(checked >= 3, `本物の config で見た年は ${checked}`);
 });
 
-test('(m1) show.toriIndex・ootoriIndex：降板で11組になった年（shrink）と、2人降板で10組になった年も、view.order と同じで show.slots の最後の2組', () => {
+test('(m1) show.toriIndex・ootoriIndex：降板で1組少なくなった年（shrink。T-602 から7組、前は11組）と、2人降板で2組少なくなった年（6組、前は10組）も、view.order と同じで show.slots の最後の2組', () => {
   const counts = new Set();
   for (const seed of [1, 2, 3, 4]) {
-    // 1人降板して詰める → 11組
+    // 1人降板して詰める → perTeam × 2 − 1 組
     const s1 = HEAVY1.engine.apply(openTrouble(HEAVY1, seed), { type: 'shrink' }).state;
     const o1 = play(QUIET.engine, s1, { stop: (x) => x.phase === 'order' });
-    counts.add(checkShow(QUIET.engine, o1, `seed ${seed} 11組`));
-    // 2人降板して2回とも詰める → 10組
+    counts.add(checkShow(QUIET.engine, o1, `seed ${seed} ${CAST - 1}組`));
+    // 2人降板して2回とも詰める → perTeam × 2 − 2 組
     let s2 = HEAVY2.engine.apply(openTrouble(HEAVY2, seed), { type: 'shrink' }).state;
     assert.equal(s2.phase, 'year');
     s2 = HEAVY2.engine.apply(s2, { type: 'advance' }).state;
     assert.equal(s2.phase, 'trouble');
     s2 = HEAVY2.engine.apply(s2, { type: 'shrink' }).state;
     const o2 = play(QUIET.engine, s2, { stop: (x) => x.phase === 'order' });
-    counts.add(checkShow(QUIET.engine, o2, `seed ${seed} 10組`));
+    counts.add(checkShow(QUIET.engine, o2, `seed ${seed} ${CAST - 2}組`));
   }
   assert.deepEqual([...counts].sort((a, b) => a - b), [CAST - 2, CAST - 1]);
 });

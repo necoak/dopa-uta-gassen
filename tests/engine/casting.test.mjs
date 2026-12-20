@@ -455,6 +455,13 @@ test('autoOffer（D-034 (a)）：届いていない世代があれば（見込�
     const s = toOffer(seed);
     assert.ok(lackingOf(s).length > 0, '打診を開いたときは、まだ誰も決まっていないので届いていない世代がある');
     if (!genPickFrom(s)) {
+      // T-602（15.1。予算会議の額を 2〜6億円に下げた）：先頭の操作で進めると、打診を開いたときに残りに収まる歌手がいないシードがある
+      // （generationPick の頭の注「残りに収まる歌手がいない」は null）。そのときは世代の分の決め方を使わない（ふつうの決め方の歌手）
+      if (!fitsOf(s).length) {
+        const r = U.apply(s, { type: 'autoOffer' });
+        assert.equal(r.events[0].singerId, autoPickFrom(s), `seed ${seed}：収まる歌手がいなければ、ふつうの決め方の歌手`);
+        continue;
+      }
       // おまかせのふつうの決め方で埋めた見込みで全世代に届く（世代の分は要らない）
       assert.equal(belowNeed(outlookOf(s)).length, 0);
       covered += 1;

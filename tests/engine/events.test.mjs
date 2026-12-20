@@ -10,7 +10,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const { loadEngine } = require('../helpers/engine.js');
+const { loadEngine, m5Values } = require('../helpers/engine.js');
 
 const Dopa = loadEngine();
 const U = Dopa.engine;
@@ -219,7 +219,9 @@ function noTrain(c) {
 
 test('乱数の順：起きうる期間の前は乱数を引かない（確率を0にしたエンジンと同じ state。止めた点の state.rng が 98b0ba9 の固定の値と同じ）', () => {
   // Z：勝手に起きるものをすべて確率0（乱数を引かない）。T0：トラブルだけ確率0（T-107 のトラブルの抽選は打診を閉じた翌日から）
+  // T-602（15.1）：固定の値は顔ぶれ24組・出場12組で測った値なので、どのエンジンも T-601 までの値（m5Values）で回す（乱数の引く順は変えていない）
   const Z = engineWith((c) => {
+    m5Values(c);
     c.news.boom.prob = 0;
     c.news.scandal.prob = 0;
     c.guest.prob = 0;
@@ -227,11 +229,15 @@ test('乱数の順：起きうる期間の前は乱数を引かない（確率�
     t105Auto(c);
   }).engine;
   const T0 = engineWith((c) => {
+    m5Values(c);
     noTrouble(c);
     t105Auto(c);
   }).engine;
-  // 本物の config のエンジン（おまかせの世代の分だけ 0）
-  const U = engineWith(t105Auto).engine;
+  // 本物の config のエンジン（おまかせの世代の分だけ 0。T-602 からは T-601 までの値）
+  const U = engineWith((c) => {
+    m5Values(c);
+    t105Auto(c);
+  }).engine;
   const stopOffer = (s) => s.done.includes('offer') && s.phase === 'year';
   const stopStage = (s) => s.done.includes('stage') && s.phase === 'year';
   const stopS = (s) => s.done.includes('sponsor') && s.phase === 'year';
@@ -249,6 +255,25 @@ test('乱数の順：起きうる期間の前は乱数を引かない（確率�
     const c = play(U, U.create({ seed }), { stop: stopS, policy: withSponsors(2) });
     assert.deepEqual(plain(c), plain(play(Z, Z.create({ seed }), { stop: stopS, policy: withSponsors(2) })));
     assert.equal(c.rng, want.sponsor, `seed ${seed} sponsor の state.rng`);
+  }
+  // 今の値（顔ぶれ16組・出場8組）でも、起きうる期間の前は乱数を引かない（確率0のエンジンと同じ state。固定の値は見ない）
+  const Zn = engineWith((c) => {
+    c.news.boom.prob = 0;
+    c.news.scandal.prob = 0;
+    c.guest.prob = 0;
+    noTrouble(c);
+    t105Auto(c);
+  }).engine;
+  const T0n = engineWith((c) => {
+    noTrouble(c);
+    t105Auto(c);
+  }).engine;
+  const Un = engineWith(t105Auto).engine;
+  for (const seed of [4, 5, 6]) {
+    assert.deepEqual(plain(play(Un, Un.create({ seed }), { stop: stopOffer })), plain(play(Zn, Zn.create({ seed }), { stop: stopOffer })), `seed ${seed} offer（今の値）`);
+    assert.deepEqual(plain(play(T0n, T0n.create({ seed }), { stop: stopStage })), plain(play(Zn, Zn.create({ seed }), { stop: stopStage })), `seed ${seed} stage（今の値）`);
+    const opt = { stop: stopS, policy: withSponsors(2) };
+    assert.deepEqual(plain(play(Un, Un.create({ seed }), opt)), plain(play(Zn, Zn.create({ seed }), opt)), `seed ${seed} sponsor（今の値）`);
   }
 });
 

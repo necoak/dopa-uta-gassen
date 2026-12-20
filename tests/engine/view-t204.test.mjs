@@ -264,7 +264,8 @@ test('(v2) rankUp.p：手計算と同じ（境目のすぐ下・上限に届い�
 
 test('(v2) rankUp.p は、Dopa.train.spin を引きうるすべての乱数で回して数えた確率と同じ（いまの config。多数の歌手と数値）', () => {
   let checked = 0;
-  for (const seed of [1, 2, 3, 4]) {
+  // T-602（15.1）：顔ぶれが24 → 16組になり、1シードの歌手の数が減ったので、シードを4つ → 6つにした（数える歌手の数を前と同じくらいに保つ）
+  for (const seed of [1, 2, 3, 4, 5, 6]) {
     const s = toTrain(U, seed);
     for (const row of U.view(s).train.rows) {
       const p = bruteRankUp(Dopa, s, row.singerId);

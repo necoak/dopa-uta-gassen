@@ -29,6 +29,7 @@ const YEAR_ROW_KEYS = [
   'offers', 'declines', 'boom', 'scandal', 'guestOffered', 'guestInvited', 'heavyTroubles',
   'canRetire', // T-151（D-042）
   'trainSpins', 'trainRankUps', 'trainOutcomes', // T-153（D-041）
+  'rosterSize', 'rosterGenres', 'subCandidates', 'cutOpened', 'cutSingerOffered', // T-602（15.1。D-066）
 ];
 // docs/api.md 9.5節の stats の項目（不変条件の5つと参考）
 const STATS_KEYS = [
@@ -37,6 +38,7 @@ const STATS_KEYS = [
   'boomYearRate', 'scandalYearRate', 'guestYearRate', 'declineRate',
   'retireYearRate', 'retireRunRate', // 参考（T-151。D-042）
   'trainRankUpRate', 'trainOutcomeDist', // 参考（T-153。D-041）
+  'rosterSizeMean', 'rosterSizeMin', 'rosterSizeMax', 'rosterGenreMean', 'subZeroRate', 'subShortRate', 'cutSingerRate', // 参考（T-602。15.1）
 ];
 
 // AI で進める。onStep(state, action) を apply の前に呼ぶ（true を返したら止める）。maxYear の結果まで、または終わりまで
@@ -218,6 +220,10 @@ test('yearRow の項目は docs/api.md 9.5節のとおりで、値は result の
     const rankIdx = (r) => config.singer.ranks.findIndex((x) => x.rank === r);
     const newTrain = () => ({ spins: 0, ups: 0, outcomes: Object.fromEntries(config.train.outcomes.map((o) => [o.key, 0])) });
     let tr = newTrain();
+    // T-602（15.1）：降板のたびの代役の候補の人数、ケチ進行を開いた回数と「安い歌手に替える」が出せた回数
+    let subs = [];
+    let cutOpened = 0;
+    let cutSinger = 0;
     let state = U.create({ seed });
     for (let i = 0; i < 40000 && state.phase !== 'ending'; i += 1) {
       if (state.phase === 'result') {
@@ -241,13 +247,28 @@ test('yearRow の項目は docs/api.md 9.5節のとおりで、値は result の
           trainSpins: tr.spins,
           trainRankUps: tr.ups,
           trainOutcomes: tr.outcomes,
+          // T-602（15.1）：顔ぶれ（年の始めの人数とジャンルごとの人数。view の singers は顔ぶれの全員）
+          rosterSize: v.singers.length,
+          rosterGenres: config.genres.map((g) => v.singers.filter((x) => x.genre === g.key).length),
+          subCandidates: subs,
+          cutOpened,
+          cutSingerOffered: cutSinger,
         });
         leftAtStage = null;
         tr = newTrain();
+        subs = [];
+        cutOpened = 0;
+        cutSinger = 0;
         if (state.year >= config.sim.yearCap) break;
       }
       const res = U.apply(state, S.decide(state, policy));
       for (const e of res.events) if (e.type === 'eventOpened' && e.key === 'stage') leftAtStage = U.view(res.state).budget.left;
+      for (const e of res.events) if (e.type === 'eventOpened' && e.key === 'trouble') subs.push(U.view(res.state).trouble.candidates.length);
+      for (const e of res.events) {
+        if (e.type !== 'eventOpened' || e.key !== 'cut') continue;
+        cutOpened += 1;
+        if (U.view(res.state).cut.options.some((o) => o.kind === 'singer')) cutSinger += 1;
+      }
       for (const e of res.events) {
         if (e.type !== 'trainSpun') continue;
         tr.spins += 1;
@@ -260,7 +281,7 @@ test('yearRow の項目は docs/api.md 9.5節のとおりで、値は result の
     assert.equal(r.yearRows.length, want.length);
     r.yearRows.forEach((row, i) => {
       assert.deepEqual(Object.keys(row).sort(), YEAR_ROW_KEYS.slice().sort());
-      for (const k of Object.keys(want[i])) assert.deepEqual(k === 'trainOutcomes' ? plain(row[k]) : row[k], want[i][k], `${policy} ${i + 1}年目の ${k}`);
+      for (const k of Object.keys(want[i])) assert.deepEqual(['trainOutcomes', 'rosterGenres', 'subCandidates'].includes(k) ? plain(row[k]) : row[k], want[i][k], `${policy} ${i + 1}年目の ${k}`);
       assert.equal(row.cut, row.cutCount > 0);
       assert.ok(row.seconds > 0);
     });
@@ -309,6 +330,27 @@ test('stats（ドパ歌の形）：率の分母（年・プレイ・打診）、
   // 在任 surviveYears − 1 年のプレイは数えない
   const short = S.stats([{ seed: 1, mode: 'normal', policy: 'balanced', years: sy - 1, ended: 'fired', yearRows: long.slice(0, sy - 1) }]);
   assert.equal(short.survive5Rate, 0);
+});
+
+test('stats の参考（T-602。15.1）：年の始めの顔ぶれの人数の平均・最小・最大とジャンルごとの平均、代役の候補が0人・3人に満たない降板の割合、ケチ進行で安い歌手に替えるが出せた割合', () => {
+  const G = config.genres.length;
+  const want = config.trouble.substitute.candidates;
+  const y = (o) => Object.assign({ year: 1, avgRating: 30, rank: 'B', seconds: 100, offers: 10, declines: 0, rivalTop: 18, rivalDiff: 1, heavyTroubles: 0, rosterSize: 16, rosterGenres: new Array(G).fill(1), subCandidates: [], cutOpened: 0, cutSingerOffered: 0 }, o);
+  const rows = [
+    { seed: 1, years: 2, ended: 'fired', yearRows: [y({ rosterSize: 14, subCandidates: [want, 0], cutOpened: 2, cutSingerOffered: 1 }), y({ year: 2, rosterSize: 18, rosterGenres: new Array(G).fill(3), subCandidates: [want - 1] })] },
+    { seed: 2, years: 1, ended: 'fired', yearRows: [y({ rosterSize: 16, cutOpened: 1, cutSingerOffered: 1 })] },
+  ];
+  const s = S.stats(rows);
+  assert.equal(s.rosterSizeMean, (14 + 18 + 16) / 3);
+  assert.equal(s.rosterSizeMin, 14);
+  assert.equal(s.rosterSizeMax, 18);
+  assert.deepEqual(plain(s.rosterGenreMean), new Array(G).fill(5 / 3));
+  assert.equal(s.subZeroRate, 1 / 3, '0人の降板 ÷ 降板の回数');
+  assert.equal(s.subShortRate, 2 / 3, 'substitute.candidates 人に満たない降板 ÷ 降板の回数');
+  assert.equal(s.cutSingerRate, 2 / 3, '出せた回数 ÷ ケチ進行を開いた回数');
+  // 行がなければ 0
+  const z = S.stats([]);
+  for (const k of ['rosterSizeMean', 'rosterSizeMin', 'rosterSizeMax', 'subZeroRate', 'subShortRate', 'cutSingerRate']) assert.equal(z[k], 0, k);
 });
 
 // T-151（D-042。docs/api.md 9.5節）：retireYearRate は canRetire の年 ÷ すべての年、retireRunRate は canRetire の年が1回でもあったプレイ ÷ プレイの数

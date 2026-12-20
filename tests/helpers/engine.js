@@ -35,4 +35,31 @@ function loadConfig() {
   return structuredClone(loadEngine().config);
 }
 
-module.exports = { loadEngine, loadConfig, engineFiles, ROOT, ENGINE_DIR };
+// T-602（企画書15.1。D-066）で動かした値を、T-601 まで（M5 の終わり）の値に戻す（config を書き換える。呼んだ側が自分のエンジンの config を渡す）。
+// 乱数の固定の値（T-151・T-153・98b0ba9・43a2f5f で測った値）を確かめるテストは、この値のエンジンで回す：顔ぶれの人数が変わると
+// create で引く乱数の数と打診の数が変わるので、固定の値は今の値では再現しない。M5 の値のエンジンで固定の値と同じなら、
+// T-602 が乱数の引く順（式）を変えていない（変えたのは値だけ）ことになる。M5 の形の保存から続けるテスト（6E4）の保存づくりにも使う
+const M5_VALUES = {
+  perGenre: { enka: 3, kayo: 3, y90: 3, y00: 3, y10: 4, y20: 4, now: 4 },
+  growthRoster: { min: 20, max: 28 },
+  debut: { count: [1, 3], genreBase: { enka: 0.2, kayo: 0.2, y90: 0.2, y00: 0.2, y10: 0.5, y20: 1, now: 2 }, deficit: 3 },
+  perTeam: 6,
+  shortfallNeed: 2.0,
+  budgetAmounts: [4, 5, 6, 7, 8],
+  jackpotFrom: 8,
+  heavyBase: 0.0004,
+};
+function m5Values(c) {
+  const v = structuredClone(M5_VALUES);
+  c.singer.roster.perGenre = v.perGenre;
+  c.growth.roster = v.growthRoster;
+  c.growth.debut = v.debut;
+  c.cast.perTeam = v.perTeam;
+  c.show.shortfall.need = v.shortfallNeed;
+  c.budgetMeeting.amounts = v.budgetAmounts;
+  c.budgetMeeting.jackpotFrom = v.jackpotFrom;
+  c.trouble.heavy.base = v.heavyBase;
+  return c;
+}
+
+module.exports = { loadEngine, loadConfig, engineFiles, ROOT, ENGINE_DIR, M5_VALUES, m5Values };

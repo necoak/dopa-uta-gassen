@@ -367,6 +367,14 @@
       trainSpins: track.trainSpins,
       trainRankUps: track.trainRankUps,
       trainOutcomes: Object.assign({}, track.trainOutcomes),
+      // T-602（D-066。15.1）：その年の顔ぶれ（年の始めの人数。引退とデビューは nextYear なので、result の phase でも年の始めと同じ）と
+      // ジャンルごとの人数（config.genres の並び）、降板のたびの代役の候補の人数（trouble.candidates）、
+      // ケチ進行を開いたときに「安い歌手に替える」（cutOptions の kind singer）が出せた回数と開いた回数。どれも読むだけ（乱数を引かない）
+      rosterSize: state.singers.length,
+      rosterGenres: Dopa.config.genres.map((g) => state.singers.filter((s) => s.genre === g.key).length),
+      subCandidates: track.subCandidates.slice(),
+      cutOpened: track.cutOpened,
+      cutSingerOffered: track.cutSingerOffered,
     };
   }
 
@@ -374,7 +382,7 @@
   function newTrack() {
     const outcomes = {};
     for (const o of Dopa.config.train.outcomes) outcomes[o.key] = 0;
-    return { leftAtStage: null, guestInvited: false, trainSpins: 0, trainRankUps: 0, trainOutcomes: outcomes };
+    return { leftAtStage: null, guestInvited: false, trainSpins: 0, trainRankUps: 0, trainOutcomes: outcomes, subCandidates: [], cutOpened: 0, cutSingerOffered: 0 };
   }
 
   sim.playRun = function (options) {
@@ -415,6 +423,11 @@
       steps += 1;
       for (const ev of res.events) {
         if (ev.type === 'eventOpened' && ev.key === 'stage') track.leftAtStage = Dopa.money.left(res.state.money);
+        else if (ev.type === 'eventOpened' && ev.key === 'trouble') track.subCandidates.push(Dopa.trouble.candidates(res.state).length);
+        else if (ev.type === 'eventOpened' && ev.key === 'cut') {
+          track.cutOpened += 1;
+          if (Dopa.money.cutOptions(res.state).some((o) => o.kind === 'singer')) track.cutSingerOffered += 1;
+        }
         else if (ev.type === 'guestDecided' && ev.invited) track.guestInvited = true;
         else if (ev.type === 'trainSpun') {
           track.trainSpins += 1;
@@ -458,6 +471,12 @@
     const trainKeys = Dopa.config.train.outcomes.map((o) => o.key);
     const tr = { spins: 0, rankUps: 0, outcomes: {} };
     for (const k of trainKeys) tr.outcomes[k] = 0;
+    // 顔ぶれ（T-602。15.1）：年の始めの人数の合計・最小・最大とジャンルごとの合計、代役の候補（降板の回数・0人・3人に満たない）、
+    // ケチ進行（開いた回数・安い歌手に替えるが出せた回数）
+    const genreN = Dopa.config.genres.length;
+    const ro = { sum: 0, min: Infinity, max: -Infinity, genres: new Array(genreN).fill(0) };
+    const sc = { troubles: 0, zero: 0, short: 0, cutOpened: 0, cutSinger: 0 };
+    const subWant = Dopa.config.trouble.substitute.candidates;
     let yearsSum = 0;
     for (const r of rows) {
       yearsSum += r.years;
@@ -500,6 +519,19 @@
         u.seconds += y.seconds;
         u.heavy += y.heavyTroubles;
         if (y.seconds > secondsMax) secondsMax = y.seconds;
+        if (Number.isFinite(y.rosterSize)) {
+          ro.sum += y.rosterSize;
+          if (y.rosterSize < ro.min) ro.min = y.rosterSize;
+          if (y.rosterSize > ro.max) ro.max = y.rosterSize;
+        }
+        if (y.rosterGenres) y.rosterGenres.forEach((k, i) => (ro.genres[i] += k));
+        for (const k of y.subCandidates || []) {
+          sc.troubles += 1;
+          if (k === 0) sc.zero += 1;
+          if (k < subWant) sc.short += 1;
+        }
+        sc.cutOpened += y.cutOpened || 0;
+        sc.cutSinger += y.cutSingerOffered || 0;
       }
     }
     const per = (x, d) => (d ? x / d : 0);
@@ -548,6 +580,16 @@
       // 役の出た割合（役ごとの Σ trainOutcomes ÷ Σ trainSpins）。スピンが1つもなければ 0。不変条件にしない
       trainRankUpRate: per(tr.rankUps, tr.spins),
       trainOutcomeDist: trainKeys.reduce((o, k) => Object.assign(o, { [k]: per(tr.outcomes[k], tr.spins) }), {}),
+      // 参考（T-602。D-066。15.1）：年の始めの顔ぶれの人数（すべての年の平均・最小・最大）と、ジャンルごとの人数の平均（config.genres の並び）。
+      // 代役の候補が0人の降板・substitute.candidates 人に満たない降板の割合（分母は降板の回数）。ケチ進行を開いたときに
+      // 「安い歌手に替える」が出せた割合（分母は開いた回数）。年がなければ 0。不変条件にしない
+      rosterSizeMean: per(ro.sum, t.years),
+      rosterSizeMin: t.years ? ro.min : 0,
+      rosterSizeMax: t.years ? ro.max : 0,
+      rosterGenreMean: ro.genres.map((x) => per(x, t.years)),
+      subZeroRate: per(sc.zero, sc.troubles),
+      subShortRate: per(sc.short, sc.troubles),
+      cutSingerRate: per(sc.cutSinger, sc.cutOpened),
     };
   };
 

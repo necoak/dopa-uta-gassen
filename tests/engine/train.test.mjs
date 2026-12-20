@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const { loadEngine } = require('../helpers/engine.js');
+const { loadEngine, m5Values } = require('../helpers/engine.js');
 
 const Dopa = loadEngine();
 const U = Dopa.engine;
@@ -519,8 +519,10 @@ const RNG_AT_T153 = {
 };
 
 test('6 乱数：1年目の結果までの state.rng と平均視聴率は、T-153 で測った固定の値と同じ', () => {
+  // T-602（15.1）：固定の値は顔ぶれ24組・出場12組で測った値なので、T-601 までの値（m5Values）のエンジンで回す（乱数の引く順は変えていない）
+  const M5 = engineWith(m5Values).engine;
   for (const [seed, want] of Object.entries(RNG_AT_T153)) {
-    const s = playUntil(U, U.create({ seed: Number(seed) }), (x) => x.phase === 'result');
+    const s = playUntil(M5, M5.create({ seed: Number(seed) }), (x) => x.phase === 'result');
     assert.equal(s.rng, want.rng, `seed ${seed}`);
     assert.equal(s.judged.avgRating, want.avg, `seed ${seed}`);
   }

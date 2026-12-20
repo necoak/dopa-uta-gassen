@@ -170,8 +170,20 @@ test('1年：イベントが開いたら、その phase に入って止まる（
   }
 });
 
+// T-602（15.1。予算会議の額を 2〜6億円に下げ、出場を8組にした）：先頭の操作の1年は、シードによってケチ進行に入る（proceed のあと
+// eventOpened（cut）が続く）・勝手に起きるもので月ごとの歩みが止まる。素通りの決まりを見るテストは、その条件のない年のシードを
+// 決まった順に探して使う（見ていること＝素通りの1年の決まり、は同じ。発表の前に降板のないシードを探す casting.test.mjs の NO_DROP_SEEDS と同じ形）
+function firstSeed(from, ok) {
+  for (let seed = from; seed < from + 100; seed += 1) if (ok(playYear(seed))) return seed;
+  throw new Error(`シード ${from} から100個に条件に合う年がない`);
+}
+// ケチ進行に入らない年
+const NO_CUT_SEED = firstSeed(4, ({ all }) => !all.some((x) => x.after.phase === 'cut'));
+// 発表の日までに勝手に起きるもの（eventOpened の random）とケチ進行が開かない年
+const QUIET_MONTHS_SEED = firstSeed(14, ({ all }) => !all.some((x) => x.events.some((e) => e.type === 'eventOpened' && (e.random || e.key === 'cut') && e.day <= ANNOUNCE)));
+
 test('1年：仮の素通りは proceed で閉じ（eventClosed → fed）、year に戻る。show のあとは result、nextYear で2年目の4月1日', () => {
-  const { all, end } = playYear(4);
+  const { all, end } = playYear(NO_CUT_SEED);
   for (const step of all) {
     if (step.action.type !== 'proceed') continue;
     const key = step.before.phase;
@@ -237,7 +249,7 @@ test('何年も：毎年、11の予定のイベントが同じ順で開く（3�
 // T-113（調整1。H-019 の (4)）で値を動かし（乱数の使われ方が変わり）、シード 13 は1年目の月ごとの期間に急な話が来て止まる
 // （月ごとの歩みが1つ増える）。月ごとの期間に勝手に起きるもので止まらないシード 14 に替えた（見ていること＝歩みの区切りと数は同じ）
 test('歩み：月ごとは4月〜出場歌手の発表の日、週ごとは発表の翌日〜12月24日、日ごとは12月25日〜31日。月ごとの1歩は月をまたがない', () => {
-  const { all, end } = playYear(14);
+  const { all, end } = playYear(QUIET_MONTHS_SEED);
   const count = { month: 0, week: 0, day: 0 };
   for (const step of all) {
     const adv = step.events.find((e) => e.type === 'advanced');
@@ -270,7 +282,7 @@ test('歩み：月ごとは4月〜出場歌手の発表の日、週ごとは発�
   assert.equal(count.month, monthsTouched + eventsMidMonth, '月ごとの歩みの数');
   assert.equal(count.day, LAST - DEC24, '日ごとの歩みの数（12月25日〜31日）');
   assert.equal(count.week, Math.ceil((DEC24 - ANNOUNCE) / 7), '週ごとの歩みの数');
-  assert.deepEqual(plain(end.counts), plain(U.create({ seed: 14 }).counts), '次の年で数は0に戻る');
+  assert.deepEqual(plain(end.counts), plain(U.create({ seed: QUIET_MONTHS_SEED }).counts), '次の年で数は0に戻る');
 });
 
 // ---------------------------------------------------------------------------

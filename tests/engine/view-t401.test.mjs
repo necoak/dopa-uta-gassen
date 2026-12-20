@@ -3,7 +3,7 @@
 // (i)  config：timing.fastForward・reducedMotion・effectKeys・reelStagger・gradeSpin と sound.tunes
 // (ii) (n1) singer.tune：seed 1〜30 の顔ぶれ（1年目と3年目。デビューした歌手も）の全員で 1〜tunes、同じ歌手は年をまたいで同じ、
 //      7ジャンルのそれぞれで2つ以上の番号。view に出る歌手の形のどこにも付く。歌手の id だけから決まる
-// (iii)(n2) show.slots[].time・show.guestAt：12組の年と降板で11組になった年で、view.order の slots[].time・guestAt と同じ
+// (iii)(n2) show.slots[].time・show.guestAt：出場者がそろった年（perTeam × 2 組。T-602 から8組、前は12組）と降板で1組少なくなった年で、view.order の slots[].time・guestAt と同じ
 // (iv) Dopa.save.newBest：6通りと、mergeBest と同じ比べ方
 // (v)  C6：足した項目について、view・newBest を何度呼んでも state とあとの結果が変わらない。state の形は変えない（v は 1）
 
@@ -18,7 +18,7 @@ const Dopa = loadEngine();
 const U = Dopa.engine;
 const config = Dopa.config;
 const plain = (v) => JSON.parse(JSON.stringify(v));
-const CAST = config.cast.perTeam * 2; // 出場の組の数（12）
+const CAST = config.cast.perTeam * 2; // 出場の組の数（T-602 から8。前は12）
 
 // 確率などを書き換えた別のエンジン（このテストの中だけ。本物の config は変えない）
 function engineWith(patch) {
@@ -205,7 +205,7 @@ test('(ii) singer.tune は state に入らない（歌手の state のキーは�
 // (iii) (n2) show.slots[].time・show.guestAt
 // ---------------------------------------------------------------------------
 
-// 方針：急な話は呼ぶ、降板は詰める（11組にする）、ほかは actions の先頭
+// 方針：急な話は呼ぶ、降板は詰める（perTeam × 2 − 1 組にする）、ほかは actions の先頭
 function policy(acts) {
   return acts.find((a) => a.type === 'inviteGuest') || acts.find((a) => a.type === 'shrink') || acts[0];
 }
@@ -249,18 +249,18 @@ function checkTimes(E, seed, label) {
   return { n, guestAt: vo.guestAt };
 }
 
-test('(iii) show.slots[].time・guestAt：12組の年と降板で11組になった年で、view.order と同じ（急な話を呼んだ年・呼ばなかった年）', () => {
+test('(iii) show.slots[].time・guestAt：出場者がそろった年（perTeam × 2 組）と降板で1組少なくなった年で、view.order と同じ（急な話を呼んだ年・呼ばなかった年）', () => {
   const engines = {
-    '12組・急な話あり': engineWith((c) => (noNews(c), noTrouble(c), alwaysGuest(c))),
-    '12組・急な話なし': engineWith((c) => (noNews(c), noTrouble(c), noGuest(c))),
-    '11組・急な話あり': engineWith((c) => (noNews(c), heavy1(c), alwaysGuest(c))),
-    '11組・急な話なし': engineWith((c) => (noNews(c), heavy1(c), noGuest(c))),
+    [`${CAST}組・急な話あり`]: engineWith((c) => (noNews(c), noTrouble(c), alwaysGuest(c))),
+    [`${CAST}組・急な話なし`]: engineWith((c) => (noNews(c), noTrouble(c), noGuest(c))),
+    [`${CAST - 1}組・急な話あり`]: engineWith((c) => (noNews(c), heavy1(c), alwaysGuest(c))),
+    [`${CAST - 1}組・急な話なし`]: engineWith((c) => (noNews(c), heavy1(c), noGuest(c))),
   };
   const g = config.guest.options[0];
   for (const [label, D] of Object.entries(engines)) {
     for (const seed of [1, 2, 3]) {
       const r = checkTimes(D.engine, seed, `${label} seed ${seed}`);
-      assert.equal(r.n, label.startsWith('12') ? CAST : CAST - 1, `${label} seed ${seed}`);
+      assert.equal(r.n, label.startsWith(CAST + '組') ? CAST : CAST - 1, `${label} seed ${seed}`);
       if (label.endsWith('あり')) assert.deepEqual(r.guestAt, plain({ time: g.at, timeLabel: Dopa.money.timeLabel(g.at) }), `${label} seed ${seed}`);
       else assert.equal(r.guestAt, null, `${label} seed ${seed}`);
     }

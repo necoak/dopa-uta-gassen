@@ -181,9 +181,35 @@ export function measureStats(Dopa, n) {
   const byPolicy = {};
   for (const policy of POLICIES) {
     const rows = Dopa.sim.many({ n, mode: MODE, policy, seedFrom: 1 });
-    byPolicy[policy] = Dopa.sim.stats(rows);
+    byPolicy[policy] = withYears(Dopa.sim.stats(rows), rows);
   }
   return byPolicy;
+}
+
+// 年目ごとの数（参考。T-602。15.1）：年目（yearRow.year）ごとに、年の数・平均視聴率・年の始めの顔ぶれの人数（平均・最小・最大）・
+// ジャンルごとの人数の平均（config.genres の並び）。stats に byYear として足す（エンジンの stats の形は変えない）。
+// 行に rosterSize がない（偽のエンジン）ときは足さない
+export const BY_YEAR_MAX = 10; // 出す年目の上限（それより後は数が少ない。道具の数）
+export function yearsOf(rows) {
+  const out = [];
+  for (const r of rows) {
+    for (const y of r.yearRows || []) {
+      if (!isNum(y.year) || !isNum(y.rosterSize) || y.year > BY_YEAR_MAX) continue;
+      const k = y.year - 1;
+      const b = (out[k] = out[k] || { year: y.year, years: 0, rating: 0, size: 0, min: Infinity, max: -Infinity, genres: [] });
+      b.years += 1;
+      b.rating += y.avgRating;
+      b.size += y.rosterSize;
+      if (y.rosterSize < b.min) b.min = y.rosterSize;
+      if (y.rosterSize > b.max) b.max = y.rosterSize;
+      (y.rosterGenres || []).forEach((x, i) => (b.genres[i] = (b.genres[i] || 0) + x));
+    }
+  }
+  return out.filter(Boolean).map((b) => ({ year: b.year, years: b.years, ratingMean: b.rating / b.years, sizeMean: b.size / b.years, sizeMin: b.min, sizeMax: b.max, genreMean: b.genres.map((x) => x / b.years) }));
+}
+function withYears(stats, rows) {
+  const years = yearsOf(rows);
+  return years.length ? Object.assign({}, stats, { byYear: years }) : stats;
 }
 
 export function judge(byPolicy) {
@@ -243,7 +269,7 @@ export async function measureStatsParallel(Dopa, n, workers) {
     tasks.forEach((t, i) => {
       if (t.policy === policy) for (const r of results[i]) rows.push(r);
     });
-    byPolicy[policy] = Dopa.sim.stats(rows);
+    byPolicy[policy] = withYears(Dopa.sim.stats(rows), rows);
   }
   return byPolicy;
 }
@@ -366,7 +392,42 @@ export const REFERENCE = [
   // 役の出た割合は1行に並べる（並びは config.train.outcomes＝大当たり/当たり/小当たり/はずれ）
   ['trainRankUpRate', '育成スピンでランクが上がった割合（目安 30〜50%）', pct],
   ['trainOutcomeDist', '育成スピンの役 大当たり/当たり/小当たり/はずれ', (d) => ['jackpot', 'win', 'small', 'miss'].map((k) => (isNum(d && d[k]) ? (d[k] * 100).toFixed(1) : '?')).join('/') + '%'],
+  // T-602（D-066。15.1）：顔ぶれを減らしたことの確かめ。年の始めの人数（平均・最小〜最大）、ジャンルごとの人数の平均
+  // （演/歌/90/00/10/20/今＝config.genres の並び）、代役の候補が0人・3人に満たない降板の割合、ケチ進行で「安い歌手に替える」が出せた割合
+  ['rosterSizeMean', '年の始めの顔ぶれの人数（平均）', (x) => x.toFixed(2)],
+  ['rosterSizeMin', '年の始めの顔ぶれの人数（最小）', (x) => String(x)],
+  ['rosterSizeMax', '年の始めの顔ぶれの人数（最大）', (x) => String(x)],
+  ['rosterGenreMean', '年の始めのジャンルの内訳 演/歌/90/00/10/20/今（平均）', (d) => d.map((x) => x.toFixed(1)).join('/')],
+  ['subZeroRate', '代役の候補が0人の降板', pct],
+  ['subShortRate', '代役の候補が3人に満たない降板', pct],
+  ['cutSingerRate', 'ケチ進行で「安い歌手に替える」が出せた割合', pct],
 ];
+
+// 年目ごと（参考。T-602）：年の数、年の始めの人数、ジャンルの内訳、平均視聴率（balanced・popular）と差（その年目の I3 の読み）
+export function renderByYear(byPolicy) {
+  const a = byPolicy.balanced && byPolicy.balanced.byYear;
+  const b = byPolicy.popular && byPolicy.popular.byYear;
+  if (!a || !b) return '';
+  const out = ['## 年目ごと（参考。年の始めの顔ぶれと、年目ごとの平均視聴率の差）', ''];
+  const rows = [];
+  for (const x of a) {
+    const y = b.find((z) => z.year === x.year);
+    const g = (s) => s.genreMean.map((v) => v.toFixed(1)).join('/');
+    rows.push([
+      String(x.year),
+      x.years + ' / ' + (y ? y.years : 0),
+      x.sizeMean.toFixed(2) + '（' + x.sizeMin + '〜' + x.sizeMax + '）',
+      g(x),
+      y ? y.sizeMean.toFixed(2) + '（' + y.sizeMin + '〜' + y.sizeMax + '）' : 'なし',
+      y ? g(y) : 'なし',
+      x.ratingMean.toFixed(2) + ' / ' + (y ? y.ratingMean.toFixed(2) : 'なし'),
+      y ? (x.ratingMean - y.ratingMean).toFixed(2) : 'なし',
+    ]);
+  }
+  out.push(table(rows, ['年目', '年の数 b/p', '人数 balanced', '内訳 balanced 演/歌/90/00/10/20/今', '人数 popular', '内訳 popular', '平均視聴率 b/p', '差']));
+  out.push('');
+  return out.join('\n');
+}
 
 export function renderReference(byPolicy) {
   const out = [];
@@ -374,7 +435,7 @@ export function renderReference(byPolicy) {
   out.push('');
   const cell = (s, key, f) => {
     const x = s ? s[key] : undefined;
-    if (key === 'rankDist' || key === 'trainOutcomeDist') return x && typeof x === 'object' ? f(x) : 'なし';
+    if (key === 'rankDist' || key === 'trainOutcomeDist' || key === 'rosterGenreMean') return x && typeof x === 'object' ? f(x) : 'なし';
     return isNum(x) ? f(x) : 'なし';
   };
   out.push(
@@ -415,6 +476,10 @@ export function render(evaluation, options) {
     out.push('');
   }
   if (evaluation.byPolicy) out.push(renderReference(evaluation.byPolicy));
+  if (evaluation.byPolicy) {
+    const by = renderByYear(evaluation.byPolicy);
+    if (by) out.push(by);
+  }
   if (evaluation.reason) out.push('未測定の理由: ' + evaluation.reason);
   if (evaluation.error) out.push('不合格の理由: ' + evaluation.error);
   else {

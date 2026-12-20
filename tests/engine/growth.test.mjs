@@ -1,7 +1,7 @@
 // 年をまたぐ育ちのテスト（T-110。企画書3節「歌手は年をまたいで育つ」、docs/api.md 6節の yearStarted.farewell・debuted、
 // 7節の singer.farewellHint・tier・appearances）。宿題 H-008 (2)（勢い・人気の平均が年ごとに上がり続けない）もここで見る。
 // 期待する決まり（出場した歌手の出場回数が増え格が境目で変わる、初出場は話題性が高く大御所は人気と歌唱力が安定、引退の前の年にほのめかし、
-// デビューの名前は顔ぶれの中で重ならない、顔ぶれの数が打診で12組そろう範囲）は企画書・docs/api.md・docs/backlog.md「T-110 の完了条件」から写す。
+// デビューの名前は顔ぶれの中で重ならない、顔ぶれの数が打診で perTeam × 2 組（T-602 から8組）そろう範囲）は企画書・docs/api.md・docs/backlog.md「T-110 の完了条件」から写す。
 // 確率・幅・人数は config の仮の値なので、値そのものではなく「config の幅の中か」「向きが合うか」を見る。
 // 共通の完了条件 C6（純粋）・C7（actions は断られない）も、nextYear についてここで見る。
 
@@ -88,7 +88,7 @@ function checkRoster(state, label) {
   assert.equal(new Set(ids).size, ids.length, `${label}：id が重ならない`);
   assert.equal(new Set(names).size, names.length, `${label}：名前が重ならない`);
   assert.ok(state.singers.length >= g.roster.min && state.singers.length <= g.roster.max, `${label}：人数 ${state.singers.length}`);
-  assert.ok(g.roster.min > NEED, '下限は 12 組より多い');
+  assert.ok(g.roster.min > NEED, `下限は ${NEED} 組（perTeam × 2）より多い`);
   for (const s of state.singers) {
     for (const f of FIELDS) {
       assert.ok(Number.isInteger(s[f]) && s[f] >= c.statRange[f][0] && s[f] <= c.statRange[f][1], `${label}：${s.id} ${f}=${s[f]}`);

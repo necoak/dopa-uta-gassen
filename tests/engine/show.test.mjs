@@ -739,7 +739,9 @@ test('演出：オーケストラは演歌・歌謡曲の組の時間だけ、�
 });
 
 test('セットの使い回しで少し下がる（全部の点が ratingLoss だけ下がる）。司会の上乗せは全部の点に乗る。テーマはその世代の数字に乗る', () => {
-  const s = toPhase('show', 35);
+  // T-602（15.1。予算会議の額を 2〜6億円に下げた）：先頭の操作で進めると、シード35はケチ進行でセットを使い回した年になるので、
+  // 使い回していない形にそろえてから比べる（見ていること＝使い回しの分だけ下がる、は同じ）
+  const s = patched(toPhase('show', 35), (x) => (x.reuseSet = false));
   const base = runShow(FORCED.normal.engine, s).performed;
   const reuse = runShow(FORCED.normal.engine, patched(s, (x) => (x.reuseSet = true))).performed;
   const host = (id) => runShow(FORCED.normal.engine, patched(s, (x) => (x.choices.host = id))).performed;
@@ -802,11 +804,15 @@ test('同じ世代に強い歌手を続けると、ほかの世代が離れる�
   assert.equal(after.show.runs.g10, 0);
   assert.equal(after.show.runs.g70, 1);
   // 同じ組・同じ時間で、続けて届いていない数だけが違う2つを比べる：多いほうが低い（その世代の数字から引く）
+  // T-602：次に歌う歌手（order[4]）も上の世代だけに届く歌手にする（下の世代に強く届くと、その世代の runs が0に戻って引かれない。
+  // 顔ぶれが変わってシード37の order[4] が下の世代に強く届く歌手になったため。見ていることは同じ）
   const fresh = patched(st, (x) => {
     for (const g of gens) x.show.runs[g] = 0;
+    singerOf(x, x.order[4]).reach = oldReach;
   });
   const tired = patched(st, (x) => {
     for (const g of gens) x.show.runs[g] = 0;
+    singerOf(x, x.order[4]).reach = oldReach;
     for (const g of ['g10', 'g20', 'g30', 'g40', 'g50']) x.show.runs[g] = f.grace + 3;
   });
   const a = performOnce(FORCED.normal.engine, fresh);

@@ -18,7 +18,7 @@ import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const { loadEngine } = require('../helpers/engine.js');
+const { loadEngine, m5Values } = require('../helpers/engine.js');
 
 const Dopa = loadEngine();
 const U = Dopa.engine;
@@ -353,9 +353,12 @@ const CREATE_AT_00FE99F = {
 
 const sha16 = (v) => createHash('sha256').update(JSON.stringify(v)).digest('hex').slice(0, 16);
 
+// T-602（15.1）：固定の値は顔ぶれ24組で測った値なので、T-601 までの値（m5Values）のエンジンで create する（乱数の引く順は変えていない）
+const M5 = engineWith(m5Values);
+
 test('3 create の state は T-151 と同じ（歌手の個人差のキー feeJitter を除く）。相場は生まれの個人差の式どおり', () => {
   for (const [seed, want] of Object.entries(CREATE_AT_00FE99F)) {
-    const s = plain(U.create({ seed: Number(seed) }));
+    const s = plain(M5.engine.create({ seed: Number(seed) }));
     checkFees(Dopa, s, `シード ${seed}`);
     assert.equal(s.rng, want.rng, `シード ${seed}：create のあとの乱数`);
     // T-153（D-041）で足したキー（state.train と counts.spins.train。docs/api.md 3.2節・5節「create は変えない」の「足したキーを除いて同じ」）を除く
@@ -389,7 +392,9 @@ const NEXTYEAR_AT_00FE99F = {
 // T-153（D-041）で育成スピンが入り、1年目の結果までの乱数の順と歌手の数値が変わった（docs/api.md 4.2節）。この固定の値は育成スピンのない
 // 暦で測った値なので、育成スピンを予定のイベントから外したエンジン（T-152 の暦）で1年目を回す。nextYear の乱数の順（T-152）は変えないので、
 // 見ていること（年をまたぐときに T-151 と同じ数を引く）は同じ
+// T-602（15.1）：同じ理由で、T-601 までの値（m5Values）にする
 const NO_TRAIN = engineWith((c) => {
+  m5Values(c);
   const keys = c.train.seasons.map((x) => x.event);
   c.events = c.events.filter((e) => !keys.includes(e.key));
   for (const k of keys) delete c.calendar.eventDates[k];
