@@ -27,9 +27,11 @@ function expectedCandidates(state, config) {
   const rate = config.offer.fees.find((f) => f.key === sub.fee).rate;
   const castIds = state.cast.map((c) => c.id);
   const droppedIds = (state.dropouts || []).map((d) => d.singerId);
+  // T-617（D-069 (1)）：ケチ進行の「安い歌手に替える」で外した歌手（offers.cutOut）は、その年は代役の候補に戻らない
+  const cutOut = state.offers.cutOut || [];
   const pool = state.singers
     .map((x, i) => ({ x, i, fee: r1(x.fee * rate) }))
-    .filter(({ x }) => !castIds.includes(x.id) && !state.offers.declined.includes(x.id) && !droppedIds.includes(x.id));
+    .filter(({ x }) => !castIds.includes(x.id) && !state.offers.declined.includes(x.id) && !droppedIds.includes(x.id) && !cutOut.includes(x.id));
   const cheapSort = (a, b) => a.fee - b.fee || b.x.popularity - a.x.popularity || a.i - b.i;
   const cheapList = pool.slice().sort(cheapSort);
   const popList = pool.slice().sort((a, b) => b.x.popularity - a.x.popularity || a.fee - b.fee || a.i - b.i);

@@ -203,7 +203,7 @@ test('宿題 H-012 (1)：重いトラブルは12月30日（本番の前の日）
   }
 });
 
-test('軽いトラブル：画面は開かず、履歴（kind trouble）だけ。週刊誌の報道は話題性が lightBuzzDelta の幅で上がることもある。事務所とのトラブルは数値を動かさない。その日はほかに何も流れない', () => {
+test('軽いトラブル：画面は開かず、履歴（kind trouble）だけ。週刊誌の報道は話題性が lightBuzzDelta の幅（お騒がせは ＋ effect.buzz。T-617）で上がることもある。事務所とのトラブルは数値を動かさない。その日はほかに何も流れない', () => {
   const E = engineWith((c) => {
     noNews(c);
     c.trouble.light.prob = 1;
@@ -239,7 +239,11 @@ test('軽いトラブル：画面は開かず、履歴（kind trouble）だけ�
             seen.tabloidBuzz += 1;
             const m = it.text.match(/(\d+)→(\d+)/);
             const d = Number(m[2]) - Number(m[1]);
-            assert.ok(d >= config.trouble.lightBuzzDelta[0] && d <= config.trouble.lightBuzzDelta[1], it.text);
+            // T-617（企画書15.2a「お騒がせ」。docs/api.md 11.7 (u3)）：お騒がせの歌手は、上がり幅に effect.buzz を足す（上限で切れることもある）
+            const bonus = before.trait === 'scandal' ? config.singer.traits.find((t) => t.key === 'scandal').effect.buzz : 0;
+            const top = Number(m[2]) >= config.singer.statRange.buzz[1];
+            assert.ok(d <= config.trouble.lightBuzzDelta[1] + bonus, it.text);
+            assert.ok(d >= (top ? 1 : config.trouble.lightBuzzDelta[0] + bonus), it.text);
           }
         }
         // 1歩の中で同じ歌手に2回起きることもあるので、数値は歩みの前後の差が幅の中に収まるかだけを見る

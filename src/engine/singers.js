@@ -171,7 +171,7 @@
   }
 
   // ---------------------------------------------------------------------------
-  // 持ち味と顔（T-617。企画書15.2a。docs/api.md 11.7）。効き目は T-617 の2回目で式に足す（1回目はどの式からも読まない）
+  // 持ち味と顔（T-617。企画書15.2a。docs/api.md 11.7）。効き目（docs/api.md 11.7 (u3)）は effectOf で引く（T-617 の2回目）
   // ---------------------------------------------------------------------------
 
   // 文字列を 32bit の数に散らす（FNV-1a。config.singer.idHash の定数）。乱数を引かない
@@ -203,6 +203,58 @@
   // 持ち味のキー（traits の並び）
   singers.traitKeys = function () {
     return cfg().traits.map((t) => t.key);
+  };
+
+  // 持ち味の config の1行（traits の1つ）。who は歌手（trait を見る）か持ち味のキー。持ち味がない・知らないキーなら null
+  singers.traitOf = function (who) {
+    const key = typeof who === 'string' ? who : who && typeof who.trait === 'string' ? who.trait : null;
+    if (!key) return null;
+    return cfg().traits.find((t) => t.key === key) || null;
+  };
+
+  // 持ち味の効き目（docs/api.md 11.7 (u3)）。who（歌手か持ち味のキー）の持ち味が key なら、その effect（オブジェクト）。違えば null。
+  // 効き目の式はどれもこれで引く（持ち味のない歌手・知らないキーは効き目なし）
+  singers.effectOf = function (who, key) {
+    const t = singers.traitOf(who);
+    return t && t.key === key && t.effect && typeof t.effect === 'object' ? t.effect : null;
+  };
+
+  // 届く世代に効く持ち味（若者に刺さる・お茶の間の顔。11.7 (u3)）を reach に入れた新しい配列（乱数を引かない）。
+  //   youth { add, gens }：gens（generations のキー。10代・20代）の届き方に ＋ add（1 まで）
+  //   broad { floor }    ：どの世代の届き方も、いちばん強い世代の × floor 以上にする
+  // どちらも reach.decimals で丸める。ほかの持ち味・持ち味なしは写しを返すだけ
+  singers.traitReach = function (reach, trait) {
+    const r = cfg().reach;
+    const out = reach.slice();
+    const youth = singers.effectOf(trait, 'youth');
+    if (youth && youth.add > 0) {
+      const keys = youth.gens || [];
+      Dopa.config.generations.forEach((g, i) => {
+        if (keys.includes(g.key)) out[i] = Dopa.util.round(Dopa.util.clamp(out[i] + youth.add, 0, 1), r.decimals);
+      });
+    }
+    const broad = singers.effectOf(trait, 'broad');
+    if (broad && broad.floor > 0) {
+      let max = 0;
+      for (const v of out) if (v > max) max = v;
+      const line = Dopa.util.round(max * broad.floor, r.decimals);
+      for (let i = 0; i < out.length; i += 1) if (out[i] < line) out[i] = line;
+    }
+    return out;
+  };
+
+  // 生まれのときの持ち味の効き目（11.7 (u3)）を、持ち味の決まった歌手 s に入れる（s を書き換えて返す。乱数を引かない）：
+  //   届く世代（traitReach）、堅実で安いの安定度（＋ effect.stability を statRange に収める）、ギャラの相場（feeAt を持ち味つきで決め直す）。
+  // 名物歌手（createStar）・抽選の顔ぶれ（createRoster の stars がないとき）・新人（growth のデビュー）が、持ち味を決めたあとに1回だけ呼ぶ
+  // （新人の持ち味は名前の流れで、全員の数値と名前のあとに引くので、生まれの式のあとでここを呼ぶ）
+  singers.applyBirthTrait = function (s) {
+    const c = cfg();
+    s.reach = singers.traitReach(s.reach, s.trait);
+    const th = singers.effectOf(s, 'thrifty');
+    if (th && th.stability) s.stability = clampRange(Math.round(s.stability + th.stability), c.statRange.stability);
+    const jitter = typeof s.feeJitter === 'number' ? s.feeJitter : 0;
+    s.fee = singers.feeAt(s.popularity, s.buzz, singers.tierOf(s.appearances), jitter, s.trait);
+    return s;
   };
 
   // 新人の持ち味を1つ引く（debutWeight の重み。rng は名前の流れ。weighted を1回）
@@ -261,10 +313,13 @@
   //   を range に収め、decimals で丸める。生まれのときも年をまたぐときも、この式で決める。
   //   perPopularity が 0 以上なら、ほかが同じで人気が上がっても相場は下がらない。range の下限が 0 より大きく、
   //   tierRate が格の順に大きいあいだは、格が上がっても相場は下がらない（docs/api.md 4節「ギャラの相場が毎年動く決まり」）
-  singers.feeAt = function (popularity, buzz, tier, jitter) {
+  //   T-617（企画書15.2a・docs/api.md 11.7 (u3)）：trait（持ち味のキー。省けば効き目なし）が「堅実で安い」なら、収める前に × effect.feeRate
+  singers.feeAt = function (popularity, buzz, tier, jitter, trait) {
     const f = cfg().fee;
     const feeBase = f.base + f.perPopularity * (popularity - f.popularityFrom) + f.perBuzz * (buzz - f.buzzFrom);
-    const feeRaw = feeBase * f.tierRate[tier] * (1 + jitter);
+    let feeRaw = feeBase * f.tierRate[tier] * (1 + jitter);
+    const th = singers.effectOf(trait, 'thrifty');
+    if (th && typeof th.feeRate === 'number' && th.feeRate !== 1) feeRaw *= th.feeRate;
     return Dopa.util.round(clampRange(feeRaw, f.range), f.decimals);
   };
 
@@ -275,10 +330,13 @@
   };
 
   // 安定度の生まれの式の、ぶれを除いた目安（config.singer.stability。旬の人ほど低い。年をまたいで戻る先。T-110）
-  singers.stabilityAnchor = function (buzz, tier) {
+  // T-617（11.7 (u3)）：trait が「堅実で安い」なら ＋ effect.stability（年をまたいで戻る先が高い）
+  singers.stabilityAnchor = function (buzz, tier, trait) {
     const c = cfg();
     const st = c.stability;
-    return st.base + st.perBuzz * (buzz - st.buzzMid) + c.tierMods[tier].stability;
+    const th = singers.effectOf(trait, 'thrifty');
+    const add = th && typeof th.stability === 'number' ? th.stability : 0;
+    return st.base + st.perBuzz * (buzz - st.buzzMid) + c.tierMods[tier].stability + add;
   };
 
   // 歌手を1人作る。opts: { id, genre, name, appearances }（appearances を渡さなければジャンルの幅から引く。デビューは 0 を渡す）
@@ -344,7 +402,8 @@
     const feeJitter = singers.drawFeeJitter(rng);
     const fee = singers.feeAt(popularity, buzz, tier, feeJitter);
     const reach = singers.reachCurve(star.reach.center, star.reach.width, star.reach.peak);
-    return {
+    // T-617（2回目）：持ち味の生まれの効き目（届く世代・堅実で安いの安定度と相場）を入れる（applyBirthTrait。乱数を引かない）
+    return singers.applyBirthTrait({
       id,
       name: star.name,
       genre: star.genre,
@@ -359,7 +418,7 @@
       star: star.key,
       trait: star.trait,
       face: Object.assign({}, star.face),
-    };
+    });
   };
 
   singers.idOf = function (n) {
@@ -524,7 +583,10 @@
       taken[s.name] = true;
       list.push(s);
     });
-    for (const s of list) s.trait = singers.drawTrait(nameRng); // T-617：名前を全部引いたあと（名前は T-616 と同じ）
+    for (const s of list) {
+      s.trait = singers.drawTrait(nameRng); // T-617：名前を全部引いたあと（名前は T-616 と同じ）
+      singers.applyBirthTrait(s); // T-617（2回目）：持ち味の生まれの効き目（乱数を引かない）
+    }
     const relations = singers.makeRelations(rng, list, []);
     if (opts && opts.longNames) lengthenNames(list);
     return { singers: list, relations, nextId: list.length + 1 };

@@ -6,7 +6,9 @@
 //
 // state に入れる形（uta.js が持つ。JSON にできる素の値だけ）：
 //   cast   = [{ id, fee, feeKey, team }]   承諾した歌手（承諾した順）。fee は提示した額（億円）、team は組み分けの前は null（D-020）
-//   offers = { declined: [id], holds: { id: 回数 }, last: { singerId, answer } | null }   今年の打診の記録（年が変わると空にする）
+//   offers = { declined: [id], holds: { id: 回数 }, last: { singerId, answer } | null, cutOut?: [id] }   今年の打診の記録（年が変わると空にする）
+//            cutOut：ケチ進行の「安い歌手に替える」で外した歌手（T-617。D-069 (1)）。初めて替えたときに money.applyCut が作る（年の始めの形にはない。
+//            年の始めの offers の形と保存の形を変えないため）。頼める歌手（available）から外す
 //
 // どんな打診の並びでも出場者がそろう決まり（docs/api.md 5節「足りなくなりうるときの手当ては dev-engine が決める」）：
 //   頼める歌手（出場が決まっていない・断っていない歌手）の数が、残りの枠の数と同じになったら、その歌手たちは断らず保留にもしない
@@ -49,9 +51,14 @@
 
   // 頼める歌手（出場が決まっていない・断っていない歌手。顔ぶれの並び）。
   // T-107：今年降板した歌手（state.dropouts）も入れない（その年はもう出ない。代役の候補・ケチ進行の替わりの歌手にもならない）
+  // T-617（D-069 (1)）：ケチ進行の「安い歌手に替える」で外した歌手（state.offers.cutOut。その年だけ）も入れない
+  // （同じケチ進行・次のケチ進行の「替える」の相手にも、代役の候補にも戻らない）
   casting.available = function (state) {
     const dropped = (state.dropouts || []).map((d) => d.singerId);
-    return state.singers.filter((s) => !casting.isCast(state, s.id) && !state.offers.declined.includes(s.id) && !dropped.includes(s.id));
+    const cutOut = state.offers.cutOut || [];
+    return state.singers.filter(
+      (s) => !casting.isCast(state, s.id) && !state.offers.declined.includes(s.id) && !dropped.includes(s.id) && !cutOut.includes(s.id),
+    );
   };
 
   // 頼める歌手の数 − 残りの枠の数（0 なら、頼める歌手はみんな要る）
@@ -80,6 +87,9 @@
     reasons.push({ text: fill(texts.buzz, { buzz: singer.buzz }), delta: round(buzzPart, r.decimals) });
     const feePart = r.fee[feeKey] || 0;
     if (feePart !== 0) reasons.push({ text: texts.fee[feeKey], delta: round(feePart, r.decimals) });
+    // T-617（企画書15.2a「引く手あまた」。docs/api.md 11.7 (u3)）：持ち味の分。ほかに頼める歌手が残っていないときは下の lastResort で 0 になる（いまのまま）
+    const sought = Dopa.singers.effectOf(singer, 'soughtAfter');
+    if (sought && sought.refusal) reasons.push({ text: texts.soughtAfter, delta: round(sought.refusal, r.decimals) });
     for (const c of state.cast) {
       const rel = Dopa.singers.relationBetween(state.relations, singer.id, c.id);
       if (!rel) continue;
@@ -246,7 +256,7 @@
   }
 
   // 発表で話題性が動く（企画書2節）。出場者それぞれに config.announce.buzz の all（初出場は rookie も）と、
-  // 企画会議のテーマの effect.buzz（そのジャンルか格の歌手）を足し、statRange に収める。state.singers を書き換える（呼んだ側は複製した state を渡す）
+  // 企画会議のテーマの effect.buzz（そのジャンルか格の歌手）と、持ち味「引く手あまた」の effect.buzz（T-617）を足し、statRange に収める。state.singers を書き換える（呼んだ側は複製した state を渡す）
   casting.announceBuzz = function (state) {
     const b = Dopa.config.announce.buzz;
     const range = Dopa.config.singer.statRange.buzz;
@@ -258,6 +268,8 @@
       let delta = b.all;
       if (Dopa.singers.tierOf(s.appearances) === 'rookie') delta += b.rookie;
       if (matches(themeBuzz, s)) delta += themeBuzz.value;
+      const sought = Dopa.singers.effectOf(s, 'soughtAfter'); // T-617：引く手あまたは、出れば話題性が大きく上がる（11.7 (u3)）
+      if (sought && sought.buzz) delta += sought.buzz;
       s.buzz = Dopa.util.clamp(s.buzz + delta, range[0], range[1]);
     }
   };

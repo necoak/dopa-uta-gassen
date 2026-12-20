@@ -47,7 +47,7 @@ function checkFees(D, state, label) {
     assert.ok(s.feeJitter >= -ff.spread && s.feeJitter <= ff.spread, `${label}：${s.id} feeJitter=${s.feeJitter}`);
     assert.ok(s.fee >= ff.range[0] && s.fee <= ff.range[1], `${label}：${s.id} fee=${s.fee}`);
     assert.ok(onStep(s.fee), `${label}：${s.id} 刻み fee=${s.fee}`);
-    assert.equal(s.fee, D.singers.feeAt(s.popularity, s.buzz, D.singers.tierOf(s.appearances), s.feeJitter), `${label}：${s.id} 相場は年の始めの値の式`);
+    assert.equal(s.fee, D.singers.feeAt(s.popularity, s.buzz, D.singers.tierOf(s.appearances), s.feeJitter, s.trait), `${label}：${s.id} 相場は年の始めの値の式`);
   }
 }
 
@@ -241,7 +241,7 @@ test('(d) 本番で歌って格が上がった歌手は、人気・話題性が�
     state.singers.forEach((s, i) => {
       const b = borders[1 + (i % (borders.length - 1))];
       s.appearances = b - 1;
-      s.fee = D.singers.feeAt(s.popularity, s.buzz, D.singers.tierOf(s.appearances), s.feeJitter);
+      s.fee = D.singers.feeAt(s.popularity, s.buzz, D.singers.tierOf(s.appearances), s.feeJitter, s.trait); // T-617：持ち味（堅実で安い）つきの式
     });
     const prev = plain(state.singers);
     state.show = { results: state.singers.map((s) => ({ singerId: s.id })) };
@@ -359,7 +359,7 @@ const M5 = engineWith(m5Values);
 test('3 create の state は T-151 と同じ（歌手の個人差のキー feeJitter を除く）。相場は生まれの個人差の式どおり', () => {
   for (const [seed, want] of Object.entries(CREATE_AT_00FE99F)) {
     const s = plain(M5.engine.create({ seed: Number(seed) }));
-    checkFees(Dopa, s, `シード ${seed}`);
+    checkFees(M5, s, `シード ${seed}`); // T-617：M5 の値のエンジン（持ち味の効き目なし）の式で見る
     assert.equal(s.rng, want.rng, `シード ${seed}：create のあとの乱数`);
     // T-153（D-041）で足したキー（state.train と counts.spins.train。docs/api.md 3.2節・5節「create は変えない」の「足したキーを除いて同じ」）を除く
     assert.equal(s.train, null);
@@ -418,7 +418,7 @@ test('乱数の順：年をまたぐときも T-151 と同じ数を引く（ギ�
     const r = U.apply(x, { type: 'nextYear' });
     assert.equal(r.state.rng, want.rng, `シード ${seed}：nextYear のあとの乱数`);
     const singers = plain(r.state.singers);
-    checkFees(Dopa, r.state, `シード ${seed}`);
+    checkFees(NO_TRAIN, r.state, `シード ${seed}`); // T-617：M5 の値のエンジン（持ち味の効き目なし）の式で見る
     for (const y of singers) {
       delete y.fee;
       delete y.feeJitter;

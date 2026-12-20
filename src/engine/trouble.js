@@ -12,7 +12,7 @@
 //   happened.heavy                                          今年の重いトラブルの回数（config.trouble.heavy.maxPerYear まで）
 //
 // 乱数を引く順（uta.js の rollRandom の (d)(e)。どちらかが起きたら、その日はそこで終わる）：
-//   (d) 軽いトラブル：chance(light.prob) → 起きたら pick（出場者の誰か）→ weighted（kinds.light の prob）→ tabloid なら between（lightBuzzDelta）
+//   (d) 軽いトラブル：chance(light.prob) → 起きたら weighted（出場者の誰か。重み lightWeight。T-616 までは pick で、重みがみな 1 なら同じ人）→ weighted（kinds.light の prob）→ tabloid なら between（lightBuzzDelta）
 //   (e) 重いトラブル：今年 maxPerYear 回より少なければ chance(dayChance) → 起きたら weighted（誰に。risk の重み）→ weighted（kinds.heavy の prob）
 //   shrink・substitute：乱数を引かない
 //
@@ -59,11 +59,26 @@
     return state.done.includes('offer') && day < showDay && state.cast.length > 0;
   };
 
+  // 軽いトラブルが誰に起きるかの重み（T-617。企画書15.2a「お騒がせ」。docs/api.md 11.7 (u3)）：1、お騒がせなら × effect.weight
+  trouble.lightWeight = function (singer) {
+    const e = Dopa.singers.effectOf(singer, 'scandal');
+    return e && typeof e.weight === 'number' ? e.weight : 1;
+  };
+
+  // 週刊誌の報道で話題性の上がり幅に足す分（T-617。お騒がせなら effect.buzz、ほかは 0）
+  trouble.tabloidBonus = function (singer) {
+    const e = Dopa.singers.effectOf(singer, 'scandal');
+    return e && typeof e.buzz === 'number' ? e.buzz : 0;
+  };
+
   // 軽いトラブルの抽選（(d)）。起きたら state.singers の話題性を書き換え、{ item } を返す。起きなければ null
   trouble.rollLight = function (state, rng, day) {
     const c = cfg();
     if (!rng.chance(c.light.prob)) return null;
-    const id = rng.pick(state.cast.map((x) => x.id));
+    // 誰に起きるか：出場者の並びで、重み lightWeight（持ち味のない歌手はみな 1。T-617）。重みがみな 1 なら T-616 までの pick と同じ歌手になる
+    // （weighted も next() を1回引き、整数の重みの引き算は丸めが出ないので、floor(next() × 人数) 番目と同じ）
+    const castList = state.cast.map((x) => state.singers.find((y) => y.id === x.id) || { id: x.id });
+    const id = rng.weighted(castList, (x) => trouble.lightWeight(x)).id;
     const s = state.singers.find((x) => x.id === id);
     const kind = rng.weighted(c.kinds.light);
     const fill = Dopa.calendar.fill;
@@ -71,7 +86,8 @@
     if (kind.key === 'tabloid') {
       const range = Dopa.config.singer.statRange.buzz;
       const before = s.buzz;
-      const after = Dopa.util.clamp(before + rng.between(c.lightBuzzDelta[0], c.lightBuzzDelta[1]), range[0], range[1]);
+      // T-617：お騒がせは、話題性の上がり幅に effect.buzz を足す（乱数の数は同じ）
+      const after = Dopa.util.clamp(before + rng.between(c.lightBuzzDelta[0], c.lightBuzzDelta[1]) + trouble.tabloidBonus(s), range[0], range[1]);
       s.buzz = after;
       text = after !== before ? fill(c.texts.tabloidBuzz, { name: s.name, before, after }) : fill(c.texts.tabloid, { name: s.name });
     } else {

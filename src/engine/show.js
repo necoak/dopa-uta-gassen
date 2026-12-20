@@ -162,18 +162,53 @@
     probs = probs.map((p) => Object.assign(p, { prob: p.prob / sum }));
     const theme = themeOf(state);
     const tg = theme && theme.effect ? theme.effect.grade : null;
-    if (tg && matches(tg, singer)) {
-      // 失敗〜名演の確率を value の割合だけ1つ上の出来へ寄せる
-      const moved = probs.map((p) => p.prob);
-      for (let i = 0; i < probs.length - 1; i += 1) {
-        const m = probs[i].prob * tg.value;
-        moved[i] -= m;
-        moved[i + 1] += m;
-      }
-      probs = probs.map((p, i) => Object.assign(p, { prob: moved[i] }));
-    }
+    if (tg && matches(tg, singer)) probs = shiftUp(probs, tg.value);
+    // T-617（企画書15.2a。docs/api.md 11.7 (u3)）：持ち味の効き目。本番で化ける・大トリの貫禄（トリか大トリのときだけ）はテーマと同じ形で重ねて寄せ、
+    // ムラがあるは最後に失敗と伝説の名演を × rate
+    const S = Dopa.singers;
+    const clutch = S.effectOf(singer, 'clutch');
+    if (clutch && clutch.value > 0) probs = shiftUp(probs, clutch.value);
+    const closer = S.effectOf(singer, 'closer');
+    if (closer && closer.value > 0 && isClosingSlot(state, singer)) probs = shiftUp(probs, closer.value);
+    const erratic = S.effectOf(singer, 'erratic');
+    if (erratic && typeof erratic.rate === 'number' && erratic.rate !== 1) probs = widen(probs, erratic.rate);
     return probs;
   };
+
+  // 失敗〜名演の確率を value の割合だけ1つ上の出来へ寄せる（テーマの effect.grade と持ち味の clutch・closer。合計は1のまま）
+  function shiftUp(probs, value) {
+    const moved = probs.map((p) => p.prob);
+    for (let i = 0; i < probs.length - 1; i += 1) {
+      const m = probs[i].prob * value;
+      moved[i] -= m;
+      moved[i + 1] += m;
+    }
+    return probs.map((p, i) => Object.assign(p, { prob: moved[i] }));
+  }
+
+  // いちばん下（失敗）といちばん上（伝説の名演）の確率を × rate にし、あいだの出来を同じ比で縮めて合計1に直す（持ち味の erratic）。
+  // 両端の和が1を超えるなら、両端だけで1に直す（あいだは0）
+  function widen(probs, rate) {
+    const n = probs.length;
+    const lo = probs[0].prob * rate;
+    const hi = probs[n - 1].prob * rate;
+    const ends = lo + hi;
+    const midOld = probs.slice(1, n - 1).reduce((a, p) => a + p.prob, 0);
+    if (ends >= 1 || midOld <= 0) {
+      const sum = ends > 0 ? ends : 1;
+      return probs.map((p, i) => Object.assign(p, { prob: i === 0 ? lo / sum : i === n - 1 ? hi / sum : 0 }));
+    }
+    const k = (1 - ends) / midOld;
+    return probs.map((p, i) => Object.assign(p, { prob: i === 0 ? lo : i === n - 1 ? hi : p.prob * k }));
+  }
+
+  // その歌手が曲順のトリか大トリか（state.order の位置。show.toriIndex・ootoriIndex。曲順がなければ false）
+  function isClosingSlot(state, singer) {
+    const order = state.order || [];
+    const i = order.indexOf(singer.id);
+    if (i < 0) return false;
+    return i === show.toriIndex(order.length) || i === show.ootoriIndex(order.length);
+  }
 
   // 出来の value の期待値（見込みに使う）
   function expectedValue(state, singer) {

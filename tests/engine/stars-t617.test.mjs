@@ -1,10 +1,10 @@
 // 名物歌手と持ち味（T-617 の1回目。企画書15.2a、D-067、docs/api.md 11.7 の案 (u0)(u1)・「保存」、docs/backlog.md「T-617 の完了条件」の1回目の 1〜8）。
-// 効き目（11.7 (u3)）は2回目で式に足す。この回は「名物歌手の固定・新人の持ち味と顔・保存の読み込み・効き目をどこからも読まない」を見る。
+// 効き目（11.7 (u3)）は2回目で式に足した（名前どおりに効くかは traits-t617.test.mjs）。ここは「名物歌手の固定・新人の持ち味と顔・保存の読み込み」を見る。
 // (1) config：stars 16組（ジャンルの数は roster.perGenre と同じ。持ち味は8種を2組ずつ。格が混ざる。顔の組が重ならない。字の上限）
 // (2) 最初の顔ぶれ：どのシードでも名前・ジャンル・出場回数・持ち味・顔・届く世代が stars どおりで、数値は揺れの幅の中。乱数を引く順
 // (3) 新人：持ち味は debutWeight の重みで名前の流れから（名前と本流の乱数を変えない）。顔は id とジャンルから（同じ id なら同じ顔）。star は null
 // (4) 保存：M5 の形の保存（持ち味・顔・名物歌手の印のない歌手。顔ぶれ24組と16組）から続けると、全員に乱数を引かずに埋まり、1年遊べる
-// (5) 効き目はまだ付けない：traits[].effect をどう変えても、遊んだ結果は同じ
+// (5)（1回目の「効き目はまだ付けない」）は、2回目で traits-t617.test.mjs の「名前どおりに効く」に置き換えた
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -24,6 +24,16 @@ const len = (t) => Array.from(String(t)).length;
 const STAT_KEYS = ['popularity', 'skill', 'buzz', 'stability'];
 const FACE_KEYS = ['hair', 'hairColor', 'eyes', 'mouth', 'extra'];
 const TRAIT_KEYS = ['clutch', 'erratic', 'scandal', 'youth', 'broad', 'thrifty', 'closer', 'soughtAfter']; // 企画書15.2a の表の順（キーは 11.7 の案）
+
+// 堅実で安いの安定度の上乗せ（T-617 の2回目。11.7 (u3)）。ほかの持ち味は 0
+function thriftyAdd(trait) {
+  return trait === 'thrifty' ? c.traits.find((t) => t.key === 'thrifty').effect.stability : 0;
+}
+
+// 持ち味の効き目をなくした config（効き目の式は effect に項目がなければ何もしない。乱数の引く数と順は同じ）
+function noEffects(cf) {
+  for (const t of cf.singer.traits) t.effect = {};
+}
 
 function engineWith(patch) {
   const D = loadEngine();
@@ -171,14 +181,18 @@ test('(2) 最初の顔ぶれ：seed 1〜300 のどれでも stars の並び（id
       assert.equal(x.star, st.key, label);
       assert.equal(x.trait, st.trait, label);
       assert.deepEqual(plain(x.face), st.face, label);
-      assert.deepEqual(plain(x.reach), plain(S.reachCurve(st.reach.center, st.reach.width, st.reach.peak)), label);
+      // T-617 の2回目：届く世代に効く持ち味（若者に刺さる・お茶の間の顔）は reach に入れる（traitReach。11.7 (u3)）
+      assert.deepEqual(plain(x.reach), plain(S.traitReach(S.reachCurve(st.reach.center, st.reach.width, st.reach.peak), st.trait)), label);
       for (const k of STAT_KEYS) {
         const [lo, hi] = c.statRange[k];
-        const want = [Math.max(lo, st[k] - j[k]), Math.min(hi, st[k] + j[k])];
+        const cl = (v) => Math.min(hi, Math.max(lo, v));
+        // T-617 の2回目：堅実で安いは、揺らしたあとの安定度に ＋ effect.stability（applyBirthTrait）
+        const add = k === 'stability' ? thriftyAdd(st.trait) : 0;
+        const want = [cl(cl(st[k] - j[k]) + add), cl(cl(st[k] + j[k]) + add)];
         assert.ok(Number.isInteger(x[k]) && x[k] >= want[0] && x[k] <= want[1], `${label} ${k} ${x[k]}`);
-        if (x[k] !== st[k]) seenDiff[k] = true;
+        if (x[k] !== cl(st[k] + add)) seenDiff[k] = true;
       }
-      assert.equal(x.fee, S.feeAt(x.popularity, x.buzz, S.tierOf(x.appearances), x.feeJitter), label);
+      assert.equal(x.fee, S.feeAt(x.popularity, x.buzz, S.tierOf(x.appearances), x.feeJitter, x.trait), label);
       assert.ok(Math.abs(x.feeJitter) <= c.fee.spread, label);
     });
   }
@@ -197,6 +211,8 @@ test('(2) 乱数を引く順：名物歌手ごとに 人気 → 歌唱力 → �
       x.skill = Math.min(c.statRange.skill[1], Math.max(c.statRange.skill[0], st.skill + r2.between(-j.skill, j.skill)));
       x.buzz = Math.min(c.statRange.buzz[1], Math.max(c.statRange.buzz[0], st.buzz + r2.between(-j.buzz, j.buzz)));
       x.stability = Math.min(c.statRange.stability[1], Math.max(c.statRange.stability[0], st.stability + r2.between(-j.stability, j.stability)));
+      // T-617 の2回目：堅実で安いの安定度の上乗せ（乱数を引かない）
+      x.stability = Math.min(c.statRange.stability[1], Math.max(c.statRange.stability[0], x.stability + thriftyAdd(st.trait)));
       x.feeJitter = r2.float(-c.fee.spread, c.fee.spread);
       return x;
     });
@@ -288,8 +304,13 @@ test('(3) faceOf・traitOfId：乱数を引かず、同じ引数なら同じ値�
   for (const k of TRAIT_KEYS) assert.ok(traits[k] >= 25, `${k} ${traits[k] || 0}/400`);
 });
 
-test('(3) 新人の持ち味は名前の流れで名前のあとに引く：debutWeight を変えても、名前・数値・顔・相性・乱数の続きは同じで、持ち味だけが変わりうる（年をまたぐ）', () => {
+// T-617 の2回目：持ち味の生まれの効き目（届く世代・堅実で安いの安定度と相場）で新人の数値が持ち味しだいで変わるので、
+// 引く順を見るこのテストは、効き目をなくした2つのエンジン（noEffects）で比べる（見ていること＝名前の流れで名前のあとに引く、は同じ）
+test('(3) 新人の持ち味は名前の流れで名前のあとに引く：debutWeight を変えても、名前・数値・顔・相性・乱数の続きは同じで、持ち味だけが変わりうる（年をまたぐ。効き目なしの config で）', () => {
+  const NE = engineWith(noEffects);
+  const U = NE.engine;
   const ONE = engineWith((cf) => {
+    noEffects(cf);
     for (const t of cf.singer.traits) t.debutWeight = t.key === 'closer' ? 1 : 0;
   });
   let differ = 0;
@@ -388,19 +409,4 @@ test('(4) 保存：いまの形の保存（名物歌手・持ち味・顔のあ�
   const t = Dopa.save.resume(odd);
   assert.ok(t);
   assert.equal(t.singers[0].trait, 'unknownTrait');
-});
-
-// ---------------------------------------------------------------------------
-// (5) 効き目はまだ付けない（T-617 の1回目の5）
-// ---------------------------------------------------------------------------
-
-test('(5) 効き目はまだ付けない：traits[].effect を大きく変えても、同じシード・同じ操作なら1年目の結果まで state が同じ', () => {
-  const BIG = engineWith((cf) => {
-    for (const t of cf.singer.traits) for (const k of Object.keys(t.effect)) t.effect[k] = t.effect[k] * 9 + 3;
-  });
-  for (const seed of [1, 2, 3]) {
-    const a = playUntil(U, U.create({ seed }), (x) => x.phase === 'result', { policy: 'balanced', D: Dopa });
-    const b = playUntil(BIG.engine, BIG.engine.create({ seed }), (x) => x.phase === 'result', { policy: 'balanced', D: BIG });
-    assert.deepEqual(plain(b), plain(a), `seed ${seed}`);
-  }
 });

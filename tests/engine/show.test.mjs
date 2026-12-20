@@ -436,7 +436,8 @@ test('decidedAtLast：最後の組の組が勝っていれば false、負けて�
 test('出来の確率：合計1。歌唱力が中くらい（skillMid）なら config.grades の prob。歌唱力が高いほど失敗が減り、名演・伝説の名演が増える', () => {
   const s = toPhase('show', 21);
   const noTheme = patched(s, (x) => (x.choices.theme = null));
-  const base = singerOf(s, s.order[0]);
+  // T-617：持ち味の効き目（本番で化ける・ムラがある・大トリの貫禄）はここでは除く（持ち味なしの歌手。効き目は stars-t617-effects.test.mjs）
+  const base = Object.assign({}, singerOf(s, s.order[0]), { trait: null });
   const probsAt = (skill) => Dopa.show.gradeProbs(noTheme, Object.assign({}, base, { skill }));
   const mid = probsAt(config.show.grade.skillMid);
   mid.forEach((p, i) => assert.ok(near(p.prob, config.grades[i].prob), `${p.key}`));
@@ -460,7 +461,7 @@ test('出来の確率：テーマの effect.grade に合う歌手は、よい出
   const theme = config.plan.themes.find((t) => t.effect.grade);
   const withTheme = patched(s, (x) => (x.choices.theme = theme.id));
   const noTheme = patched(s, (x) => (x.choices.theme = null));
-  const base = singerOf(s, s.order[0]);
+  const base = Object.assign({}, singerOf(s, s.order[0]), { trait: null }); // T-617：持ち味なしの歌手で比べる
   const fit = Object.assign({}, base, { genre: theme.effect.grade.genres[0] });
   const unfit = Object.assign({}, base, { genre: config.genres.map((g) => g.key).find((k) => !theme.effect.grade.genres.includes(k)) });
   const a = Dopa.show.gradeProbs(withTheme, fit);

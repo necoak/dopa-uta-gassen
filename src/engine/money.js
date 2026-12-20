@@ -322,6 +322,8 @@
       state.cast[i] = { id: sub.id, fee: opt.ref.amount, feeKey: 'standard', team };
       // 曲順が決まっていれば、替えた歌手は同じ位置に入る（T-108。宿題 H-012 (5)）
       Dopa.trouble.dropFromOrder(state, opt.ref.from, sub.id);
+      // 外した歌手は、その年はもう「替える」の相手・代役の候補に戻らない（T-617。D-069 (1)。casting.available が offers.cutOut を見る）
+      state.offers.cutOut = (state.offers.cutOut || []).concat([opt.ref.from]);
       spend = withoutLine(spend, 'singer', opt.ref.from);
       spend.push({ key: 'singer', id: sub.id, label: fill(labels.singer, { name: sub.name }), value: round(opt.ref.amount) });
     } else if (opt.kind === 'stage') {

@@ -54,7 +54,8 @@ function openAfter(key, seed) {
 // もと（出場していない・断っていない・今年降板していない歌手）
 function poolOf(s) {
   const dropped = (s.dropouts || []).map((d) => d.singerId);
-  return s.singers.filter((x) => !s.cast.some((c) => c.id === x.id) && !s.offers.declined.includes(x.id) && !dropped.includes(x.id));
+  const cutOut = s.offers.cutOut || []; // T-617（D-069 (1)）：ケチ進行で外した歌手は戻らない
+  return s.singers.filter((x) => !s.cast.some((c) => c.id === x.id) && !s.offers.declined.includes(x.id) && !dropped.includes(x.id) && !cutOut.includes(x.id));
 }
 const outOf = (s) => s.singers.find((x) => x.id === s.trouble.singerId);
 const viewCands = (s) => plain(E.view(s).trouble.candidates);

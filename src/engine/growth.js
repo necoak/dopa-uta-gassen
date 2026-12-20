@@ -88,12 +88,12 @@
     s.popularity = clampStat(s.popularity + d.popularity.rate * (growth.anchorOf(s, 'popularity') - s.popularity) + pn, 'popularity');
     s.skill = clampStat(s.skill + d.skill.rate * (growth.anchorOf(s, 'skill') - s.skill) + sn, 'skill');
     s.buzz = clampStat(s.buzz + d.buzz.rate * (growth.anchorOf(s, 'buzz') - s.buzz) + bn, 'buzz');
-    s.stability = clampStat(s.stability + d.stability.rate * (Dopa.singers.stabilityAnchor(s.buzz, tier) - s.stability), 'stability');
+    s.stability = clampStat(s.stability + d.stability.rate * (Dopa.singers.stabilityAnchor(s.buzz, tier, s.trait) - s.stability), 'stability');
     // T-151 までのギャラの spread の1つぶんを引いて使わない（上の「乱数を引く順」の (2)）
     rng.next();
     // 個人差のない歌手（T-152 より前の形の state）は個人差 0 として決める
     const jitter = typeof s.feeJitter === 'number' ? s.feeJitter : 0;
-    s.fee = Dopa.singers.feeAt(s.popularity, s.buzz, tier, jitter);
+    s.fee = Dopa.singers.feeAt(s.popularity, s.buzz, tier, jitter, s.trait); // T-617：持ち味（堅実で安い）の効き目も入れる
   }
 
   // (5) デビューの人数（引退のあとの人数 size から、顔ぶれの幅に収める）
@@ -170,6 +170,7 @@
       for (const id of debuted) {
         const s = state.singers.find((x) => x.id === id);
         s.trait = S.drawTrait(nameRng);
+        S.applyBirthTrait(s); // T-617（2回目）：持ち味の生まれの効き目（届く世代・堅実で安いの安定度と相場。乱数を引かない。docs/api.md 11.7 (u3)）
       }
     }
 

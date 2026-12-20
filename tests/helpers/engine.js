@@ -35,7 +35,7 @@ function loadConfig() {
   return structuredClone(loadEngine().config);
 }
 
-// T-602（企画書15.1。D-066）で動かした値と T-617（企画書15.2a）の名物歌手を、T-601 まで（M5 の終わり）の値に戻す（config を書き換える。呼んだ側が自分のエンジンの config を渡す）。
+// T-602（企画書15.1。D-066）で動かした値と T-617（企画書15.2a）の名物歌手・持ち味の効き目を、T-601 まで（M5 の終わり）の値に戻す（config を書き換える。呼んだ側が自分のエンジンの config を渡す）。
 // 乱数の固定の値（T-151・T-153・98b0ba9・43a2f5f で測った値）を確かめるテストは、この値のエンジンで回す：顔ぶれの人数が変わると
 // create で引く乱数の数と打診の数が変わるので、固定の値は今の値では再現しない。M5 の値のエンジンで固定の値と同じなら、
 // T-602 が乱数の引く順（式）を変えていない（変えたのは値だけ）ことになる。M5 の形の保存から続けるテスト（6E4）の保存づくりにも使う
@@ -50,6 +50,9 @@ const M5_VALUES = {
   heavyBase: 0.0004,
   // T-617（企画書15.2a）：名物歌手なし（最初の顔ぶれは T-616 までの抽選。乱数の引く順も T-616 と同じ。持ち味は名前の流れで名前のあとに引く）
   stars: [],
+  // T-617 の2回目（企画書15.2a。docs/api.md 11.7 (u3)）：持ち味の効き目なし（M5 には効き目がなかった）。traits の effect を {} にする
+  // （効き目の式は、effect にその項目がなければ何もしない。乱数の引く数と順は効き目があってもなくても同じ）
+  traitEffects: false,
 };
 function m5Values(c) {
   const v = structuredClone(M5_VALUES);
@@ -62,6 +65,7 @@ function m5Values(c) {
   c.budgetMeeting.jackpotFrom = v.jackpotFrom;
   c.trouble.heavy.base = v.heavyBase;
   c.singer.stars = v.stars;
+  if (!v.traitEffects) for (const t of c.singer.traits) t.effect = {};
   return c;
 }
 

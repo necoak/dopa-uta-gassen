@@ -56,9 +56,12 @@ function offerWith(s, singerId, fee, answer) {
 }
 
 // 断られる確率の目安を、config の式で自分で足す（docs/api.md 5節の暫定：勢いの分 ＋ 提示の分 ＋ 相性の分を足して上下を切る）
+const SOUGHT = config.singer.traits.find((t) => t.key === 'soughtAfter').effect;
 function expectedP(s, singer, fee) {
   let sum = r2(clamp((singer.buzz - REF.buzz.from) * REF.buzz.per, REF.buzz.min, REF.buzz.max));
   sum += REF.fee[fee];
+  // T-617（企画書15.2a「引く手あまた」。docs/api.md 11.7 (u3)）：持ち味の分
+  if (singer.trait === 'soughtAfter') sum += SOUGHT.refusal;
   for (const c of s.cast) {
     for (const rel of s.relations) {
       const pair = (rel.a === singer.id && rel.b === c.id) || (rel.b === singer.id && rel.a === c.id);
@@ -182,7 +185,7 @@ test('offer：保留は1人に config.offer.holdLimit 回まで（使い切っ�
 // 完了条件2：断られる確率の目安（勢い・提示・相性）と、実際の抽選
 // ---------------------------------------------------------------------------
 
-test('お断りの確率：rows[].refusal.<fee> は { amount, p, pLabel, reasons }。p は config の式（勢い ＋ 提示 ＋ 相性を足して上下を切る）、理由の文は config のひな形', () => {
+test('お断りの確率：rows[].refusal.<fee> は { amount, p, pLabel, reasons }。p は config の式（勢い ＋ 提示 ＋ 持ち味（引く手あまた。T-617）＋ 相性を足して上下を切る）、理由の文は config のひな形', () => {
   for (const seed of [1, 2, 3, 4]) {
     let s = toOffer(seed);
     // 何人か承諾させて、相性の分も入る状態にする
@@ -203,6 +206,11 @@ test('お断りの確率：rows[].refusal.<fee> は { amount, p, pLabel, reasons
         if (REF.fee[fee] !== 0) {
           assert.deepEqual(plain(ref.reasons[1]), { text: config.offer.texts.fee[fee], delta: REF.fee[fee] });
           i = 2;
+        }
+        // T-617：引く手あまたの歌手は、提示のあとに持ち味の行（企画書15.2a。docs/api.md 11.7 (u3)）
+        if (singer.trait === 'soughtAfter') {
+          assert.deepEqual(plain(ref.reasons[i]), { text: config.offer.texts.soughtAfter, delta: SOUGHT.refusal });
+          i += 1;
         }
         const rels = ref.reasons.slice(i);
         for (const x of rels) {
@@ -833,7 +841,7 @@ test('announce：入るときに最初の組み分け（人気の高い順に朱
   }
 });
 
-test('announce：発表で出場者の話題性が動く（全員に all、初出場に rookie、テーマの effect.buzz）。出ない歌手は動かない。乱数を引かない', () => {
+test('announce：発表で出場者の話題性が動く（全員に all、初出場に rookie、テーマの effect.buzz、引く手あまたに effect.buzz（T-617））。出ない歌手は動かない。乱数を引かない', () => {
   for (const seed of [16, 20, 21]) {
     const { s, all } = toAnnounce(seed);
     const before = all[all.length - 1].before;
@@ -852,6 +860,7 @@ test('announce：発表で出場者の話題性が動く（全員に all、初�
       const rookie = x.appearances < config.tiers[1].minAppearances;
       let d = config.announce.buzz.all + (rookie ? config.announce.buzz.rookie : 0);
       if (tb && ((tb.genres && tb.genres.includes(x.genre)) || (tb.tiers && tb.tiers.includes(rookie ? 'rookie' : 'x')))) d += tb.value;
+      if (x.trait === 'soughtAfter') d += SOUGHT.buzz; // T-617：引く手あまた（企画書15.2a。11.7 (u3)）
       assert.equal(x.buzz, clamp(moved[x.id] + d, range[0], range[1]), x.id);
     }
     assert.ok(Object.values(config.announce.buzz).every((n) => n >= 0), '発表で話題性は上がる向き（企画書2節）');
