@@ -56,6 +56,10 @@
   "preset": "guest"
  },
  {
+  "screen": "year",
+  "preset": "boom"
+ },
+ {
   "screen": "budget",
   "preset": null
  },
