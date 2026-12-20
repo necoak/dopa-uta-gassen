@@ -393,9 +393,42 @@
   background: #e3e8ef;
   color: #34465c;
 }
-.tb-card .tb-who {
+/* T-605：降板した歌手の名前と印の欄（押すとくわしく見るシート）。見た目は欄のまま（枠なし）、印の行の右の小さな「i」が目印 */
+.screen button.tb-who-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 2px;
+  width: 100%;
+  min-height: var(--tap-min);
   margin-top: 6px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  text-align: left;
+  white-space: normal;
+  font-weight: 400;
+}
+.tb-card .tb-who {
+  display: block;
   line-height: 1.35;
+}
+.tb-who-tags {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
+}
+.tb-who-tags .stag {
+  flex-wrap: wrap;
+  row-gap: 3px;
+}
+.tb-who-tags .sg-info-i {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  font-size: 14px;
 }
 /* 降板した歌手の印（飾り。線で消したマイク） */
 .tb-mic {
@@ -421,17 +454,39 @@
 }
 /* 代役の候補：1行目に名前を横いっぱい、2行目の左に人気、右にギャラと残り（入らなければギャラと残りを2段に。T-307。宿題 H-037 の (5)）。
    名前は1行（それでも入らない長さなら「…」で切る。data-name="clip"） */
+/* T-605：行は .tb-item（行のボタンと「i」）。名前と印の行は右上の「i」のぶん空ける */
+.tb-item {
+  position: relative;
+}
+.tb-item > .sg-info {
+  position: absolute;
+  top: 0;
+  right: 0;
+  z-index: 1;
+}
 .screen button.pick.tb-cand {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   grid-template-areas:
     'name name'
+    'tag tag'
     'sub money';
   align-items: baseline;
   gap: 2px 8px;
 }
+.tb-cand-tag {
+  grid-area: tag;
+  display: flex;
+  min-width: 0;
+  margin-right: 34px;
+}
+.tb-cand-tag .stag {
+  flex-wrap: wrap;
+  row-gap: 3px;
+}
 .tb-cand-name {
   grid-area: name;
+  margin-right: 34px;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;

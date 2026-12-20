@@ -492,17 +492,23 @@ div.of-row.st-cast {
   color: var(--ink-weak);
   white-space: nowrap;
 }
+/* T-605：2つの組の行の高さをそろえる（印が折れた行があっても、朱組と銀組の同じ番目の行は同じ高さ）。組の箱と行の並びは
+   display: contents にして、見出しと行を1つの格子に並べる（左の列が朱組、右の列が銀組。行の数は screen-cast.js が --an-rows に入れる） */
 .an-teams {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  align-items: start;
-  gap: 6px;
+  grid-template-rows: repeat(var(--an-rows, 5), auto);
+  grid-auto-flow: column;
+  align-content: start;
+  column-gap: 6px;
+  row-gap: 4px;
 }
-.an-team {
-  min-width: 0;
+.an-team,
+.an-team > .pick-group {
+  display: contents;
 }
 .an-team-head {
-  margin: 0 0 4px;
+  margin: 0;
   padding: 1px 8px;
   border-radius: 8px;
   font-size: var(--fs-label);
@@ -516,15 +522,47 @@ div.of-row.st-cast {
   background: #e2e8ef;
   color: #2f4054;
 }
-.an-team .pick-group {
-  gap: 4px;
+/* 行：.an-item（行のボタンと「i」）。行の中は 名前／人気・勢い（右上は「i」のぶん空ける）／ 印（「i」の下から。入らなければ折る） */
+.an-item {
+  position: relative;
+  display: flex;
+  min-width: 0;
 }
-.screen button.an-row {
-  padding: 3px 8px;
+.screen .an-item > button.an-row {
+  flex: 1 1 auto;
+  min-width: 0;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  gap: 0;
+  padding: 4px 8px 4px;
   line-height: 1.25;
 }
-.screen button.an-row.picked {
-  padding: 2px 7px;
+.screen .an-item > button.an-row.picked {
+  padding: 3px 7px 3px;
+}
+.an-row > .an-name,
+.an-row > .an-sub {
+  margin-right: 36px;
+}
+.an-tag-line {
+  display: flex;
+  min-width: 0;
+  margin-top: 6px;
+}
+.an-tag-line .stag {
+  flex-wrap: wrap;
+  row-gap: 3px;
+}
+.an-item > .sg-info {
+  position: absolute;
+  top: 0;
+  right: 0;
+  z-index: 1;
+}
+/* 選んだ歌手の案内：名前の前の狭い形の印 */
+.an-hint .stag {
+  margin-right: 4px;
 }
 .team-shu .an-row {
   border-left: 4px solid #c45a48;
@@ -542,6 +580,9 @@ div.of-row.st-cast {
   font-size: var(--fs-label);
 }
 .an-sub {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 8px;
   font-size: var(--fs-min);
   color: var(--ink-weak);
   white-space: nowrap;

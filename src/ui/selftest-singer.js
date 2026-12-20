@@ -1,13 +1,55 @@
 // 歌手の印とくわしく見るシート（src/ui/singer.js。T-604）の自己テスト。検査用の1枚 dist/index.test.html にだけ入る。
 // T-604 の完了条件6 の (a)〜(e) と、「i」のボタンが行とぶつからないこと、印の字と地のコントラスト。
-// 効く画面は SCREENS（T-604 は打診だけ。T-618 で train を足した。T-605 で announce・order・show・trouble などを足す）
+// 効く画面は SCREENS（T-604 は打診だけ。T-618 で train を足した。T-605 で announce・order・show・trouble を足した）。
+// 歌手の名前の目印は data-sname（歌手の id。T-605 で足した。data-name は他局・スポンサーなどの名前にも付くので数えない）。
+// T-605：全画面の確かめ（6U2。年の進行 year は勢いのある歌手を T-610 で足すので除く）＝歌手の名前と同じ字の要素には data-sname と印がある
 (function () {
   'use strict';
   var Dopa = globalThis.Dopa;
   var ui = Dopa.ui;
 
-  var SCREENS = ['offer', 'train'];
+  var SCREENS = ['offer', 'train', 'announce', 'order', 'show', 'trouble'];
   var CONTRAST_MIN = 4.5; // 印の字と地のコントラストの下限（T-604 の完了条件1）
+  // 宿題 H-063 (1)：画面ごと・場所ごとの印の形（full＝顔・ジャンルの印・ランク・持ち味の札・★テーマ、narrow＝顔・ジャンルの印・ランク。
+  // 企画書15.2a）。印は、並びの先から見て最初に当てはまる場所（closest）の形でなければ不合格。どの場所にも当てはまらない印も不合格
+  // （場所を足すときはここにも足す）。シートの中（SHEET_PLACES）はどの画面でも同じ
+  var SHEET_PLACES = [
+    { sel: '.sg-rel', shape: 'narrow', what: 'シートの仲よし・不仲の相手' },
+    { sel: '.sg-head-tags', shape: 'full', what: 'シートの見出し' },
+  ];
+  var PLACES = {
+    offer: [
+      { sel: '.of-last', shape: 'narrow', what: '直前の返事' },
+      { sel: '.of-row', shape: 'full', what: '一覧の行' },
+      { sel: '.of-who-head', shape: 'full', what: '詳細の名前の欄' },
+      { sel: '.of-spin-tag', shape: 'full', what: '返事のリールの歌手' },
+    ],
+    train: [
+      { sel: '.tr-pick', shape: 'narrow', what: '選んだ歌手' },
+      { sel: '.tr-row', shape: 'full', what: '一覧の行' },
+      { sel: '.tr-out-tag', shape: 'full', what: '役の箱の歌手' },
+    ],
+    announce: [
+      { sel: '.an-hint', shape: 'narrow', what: '選んだ歌手の案内' },
+      { sel: '.an-row', shape: 'full', what: '組の行' },
+    ],
+    order: [
+      { sel: '.od-row', shape: 'full', what: '曲順の行' },
+    ],
+    show: [
+      { sel: '.sh-next', shape: 'narrow', what: '次の組' },
+      { sel: '.sh-now', shape: 'narrow', what: 'いまの組の札' },
+      { sel: '.sh-row', shape: 'narrow', what: '出来の一覧の行' },
+    ],
+    trouble: [
+      { sel: '.tb-card', shape: 'full', what: '降板した歌手' },
+      { sel: '.tb-cand', shape: 'full', what: '代役の候補' },
+    ],
+  };
+  // 一覧の行ごとに「i」が1つある箱（行は [data-singer]。「i」は data-singer を持たない）
+  var INFO_LISTS = ['.of-list', '.tr-list', '.an-teams', '.tb-list'];
+  // 名前の目印を見ない画面（全画面の確かめ。年の進行は T-610 で足す）
+  var NAME_SKIP = ['year'];
 
   function view() {
     return Dopa.engine.view(ui.app.state);
@@ -38,6 +80,12 @@
     var r = n.getBoundingClientRect();
     return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
   }
+  // 印の場所（PLACES の画面の並び → シートの中）。当てはまらなければ null
+  function placeOf(screen, tag) {
+    var list = SHEET_PLACES.concat(PLACES[screen] || []);
+    for (var i = 0; i < list.length; i++) if (tag.closest(list[i].sel)) return list[i];
+    return null;
+  }
 
   // 色の字（rgb(…)・rgba(…)）を相対輝度に
   function lum(css) {
@@ -60,15 +108,21 @@
     // (a) 名前の数＝印の数＝顔の数。印と顔の目印が view と同じ
     ui.registerSelfTest(screen + '：歌手の名前の数と印・顔の数が同じで、印の data-genre・data-rank・data-trait と顔の番号が view と同じ（6U2）', function (ctx) {
       var v = shownView(ctx);
-      var names = ctx.root.querySelectorAll('[data-name]');
+      var names = ctx.root.querySelectorAll('[data-sname]');
       var tags = ctx.root.querySelectorAll('.stag[data-stag]');
       var faces = ctx.root.querySelectorAll('svg.sface');
       if (!names.length) return '歌手の名前がない';
       if (tags.length !== names.length || faces.length !== names.length) return '名前 ' + names.length + '・印 ' + tags.length + '・顔 ' + faces.length;
+      var shapes = {};
       for (var i = 0; i < tags.length; i++) {
         var t = tags[i];
         var s = findBy(v.singers, 'id', t.getAttribute('data-sid'));
         if (!s) return '印の歌手 ' + t.getAttribute('data-sid') + ' が view にない';
+        // 宿題 H-063 (1)：その場所で決めた形か
+        var place = placeOf(screen, t);
+        if (!place) return s.id + ' の印が、形を決めた場所のどれにもない（' + (t.parentElement && t.parentElement.className) + '）';
+        if (t.getAttribute('data-stag') !== place.shape) return place.what + '（' + place.sel + '）の ' + s.id + ' の印が ' + t.getAttribute('data-stag') + '（決めた形は ' + place.shape + '）';
+        shapes[place.what] = place.shape;
         var narrow = t.getAttribute('data-stag') === 'narrow';
         if (t.getAttribute('data-genre') !== s.genre) return s.id + ' の data-genre ' + t.getAttribute('data-genre') + '（view は ' + s.genre + '）';
         if (t.getAttribute('data-rank') !== (s.rank || '')) return s.id + ' の data-rank ' + t.getAttribute('data-rank') + '（view は ' + s.rank + '）';
@@ -93,7 +147,12 @@
         if (f.getAttribute('data-face') !== ui.faceCode(fs.face)) return fs.id + ' の顔の番号 ' + f.getAttribute('data-face') + '（view は ' + ui.faceCode(fs.face) + '）';
         if (f.getAttribute('data-genre') !== fs.genre) return fs.id + ' の顔の色のジャンル ' + f.getAttribute('data-genre');
       }
-      return { ok: true, detail: '名前・印・顔 ' + names.length + 'ずつ' };
+      // 名前・印・顔の歌手の並び（id の組）が同じ
+      var ids = function (list, attr) { return Array.prototype.map.call(list, function (n) { return n.getAttribute(attr); }).sort().join(','); };
+      if (ids(names, 'data-sname') !== ids(tags, 'data-sid')) return '名前の歌手と印の歌手が違う';
+      if (ids(names, 'data-sname') !== ids(faces, 'data-sid')) return '名前の歌手と顔の歌手が違う';
+      var where = Object.keys(shapes).map(function (w) { return w + '=' + shapes[w]; }).join('・');
+      return { ok: true, detail: '名前・印・顔 ' + names.length + 'ずつ（' + where + '）' };
     }, { screen: screen });
 
     // (b) シートの中身が view と同じ字
@@ -264,12 +323,21 @@
         if (!hit || hit.closest('button') !== b) return '「i」の真ん中を押すと ' + (hit && hit.className) + ' に届く';
         seen++;
       }
-      // 一覧の行ごとに「i」が1つ。育成スピンが回っているあいだ（見本 train:spinning）は「i」を出さない（止まる前に結果を見せない）
-      var rows = ctx.root.querySelectorAll('.of-list [data-singer], .tr-list [data-singer]');
+      // 一覧の行ごとに「i」が1つ（箱ごとに数える）。育成スピンが回っているあいだ（見本 train:spinning）は「i」を出さない（止まる前に結果を見せない）
       var spinning = !!ctx.root.querySelector('.tr-slot[data-mode="spinning"], .tr-slot[data-mode="frozen"]');
-      var want = spinning ? 0 : rows.length;
-      if (rows.length && btns.length !== want) return '一覧の行 ' + rows.length + '・「i」 ' + btns.length + (spinning ? '（回っているあいだは 0）' : '');
-      return { ok: true, detail: '「i」 ' + btns.length + '個（見えている ' + seen + '個を押して確かめた）' };
+      var listed = 0;
+      for (var l = 0; l < INFO_LISTS.length; l++) {
+        var box2 = ctx.root.querySelector(INFO_LISTS[l]);
+        if (!box2) continue;
+        var rows = box2.querySelectorAll('[data-singer]');
+        var infos = box2.querySelectorAll('button.sg-info');
+        var want = spinning ? 0 : rows.length;
+        if (infos.length !== want) return INFO_LISTS[l] + ' の行 ' + rows.length + '・「i」 ' + infos.length + (spinning ? '（回っているあいだは 0）' : '');
+        listed += infos.length;
+      }
+      // 本番（show）はシートを開かない（自動で進む画面。T-605 で印だけにした）
+      if (screen === 'show' && ctx.root.querySelector('[data-info]')) return '本番にシートを開くボタンがある';
+      return { ok: true, detail: '「i」 ' + btns.length + '個（一覧の行の ' + listed + '個を含む。見えている ' + seen + '個を押して確かめた）' };
     }, { screen: screen });
 
     // 印の字と地のコントラストが 4.5:1 以上（ジャンルの印・ランク・持ち味の札・★テーマ）
@@ -318,5 +386,39 @@
       }
       return { ok: true, detail: '名物歌手 ' + stars.length + '組の顔はどれも違う・画面の顔 ' + faces.length + '個は rect だけ' };
     }, { screen: screen });
+  });
+
+  // T-605 の完了条件3（6U2。全画面の確かめ）：歌手の名前と同じ字だけの要素（いちばん内側）には data-sname（その歌手の id）が付き、
+  // 名前・印・顔の歌手の組が同じ。エンジンが作る文の中の名前（理由の行・ケチ進行の文など）には印を付けない（宿題 H-062 (2)）ので、
+  // 名前だけの要素を見る。年の進行（year）は勢いのある歌手を T-610 で足すので除く
+  ui.registerSelfTest('全画面：歌手の名前を出すところに印（顔・ジャンルの印・ランク）があり、名前と印・顔の数が同じ（6U2）', function (ctx) {
+    if (!ctx.root || NAME_SKIP.indexOf(ctx.screen) >= 0) return { ok: true, detail: (ctx.screen || '−') + ' は見ない（年の進行は T-610 で足す）' };
+    var state = ui.app.state;
+    if (!state) return { ok: true, detail: 'state がない（歌手の名前は出ない）' };
+    var v = ctx.screen === 'train' && typeof ui.trainShownView === 'function' && ui.trainShownView() ? ui.trainShownView() : view();
+    var byName = {};
+    (v.singers || []).forEach(function (s) { byName[s.name] = s.id; });
+    var all = ctx.root.querySelectorAll('*');
+    var bare = [];
+    var seen = 0;
+    for (var i = 0; i < all.length; i++) {
+      var n = all[i];
+      var text = (n.textContent || '').trim();
+      if (!Object.prototype.hasOwnProperty.call(byName, text)) continue;
+      // いちばん内側（子に同じ字の要素がない）だけを見る
+      var inner = true;
+      for (var c = 0; c < n.children.length; c++) if ((n.children[c].textContent || '').trim() === text) inner = false;
+      if (!inner) continue;
+      seen++;
+      if (n.getAttribute('data-sname') !== byName[text]) bare.push('「' + text + '」（' + n.tagName.toLowerCase() + '.' + String(n.className).split(' ').join('.') + '）');
+    }
+    if (bare.length) return '名前に data-sname がない：' + bare.slice(0, 4).join('・') + (bare.length > 4 ? ' ほか' + (bare.length - 4) : '');
+    var ids = function (sel, attr) { return Array.prototype.map.call(ctx.root.querySelectorAll(sel), function (x) { return x.getAttribute(attr); }).sort().join(','); };
+    var names = ids('[data-sname]', 'data-sname');
+    var tags = ids('.stag[data-stag]', 'data-sid');
+    var faces = ids('svg.sface', 'data-sid');
+    if (names !== tags) return '名前の歌手と印の歌手が違う（名前 ' + (names ? names.split(',').length : 0) + '・印 ' + (tags ? tags.split(',').length : 0) + '）';
+    if (names !== faces) return '名前の歌手と顔の歌手が違う（名前 ' + (names ? names.split(',').length : 0) + '・顔 ' + (faces ? faces.split(',').length : 0) + '）';
+    return { ok: true, detail: '名前 ' + (names ? names.split(',').length : 0) + '（名前だけの要素 ' + seen + '）・印と顔も同じ歌手' };
   });
 })();

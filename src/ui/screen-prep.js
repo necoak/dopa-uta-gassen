@@ -121,7 +121,7 @@
     if (s.dropped) tags.push(el('span', { class: 'chip tr-dropped', 'data-dropped': '1', text: '降板' }));
     var body = [
       ui.singerFace(s, { size: 'm' }),
-      el('span', { class: 'tr-name-line' }, [el('strong', { class: 'pick-name tr-name', 'data-name': 'clip', text: s.name })].concat(tags)),
+      el('span', { class: 'tr-name-line' }, [el('strong', { class: 'pick-name tr-name', 'data-name': 'clip', 'data-sname': s.id, text: s.name })].concat(tags)),
       el('span', { class: 'tr-tag-line' }, [ui.singerTag(s, { face: false })]),
       el('span', { class: 'tr-stats' }, [stat(s, row, 'popularity'), stat(s, row, 'buzz')]),
       el('span', { class: 'tr-up' }, [
@@ -168,7 +168,7 @@
     return el('p', { class: 'tr-pick' }, [
       el('span', { class: 'tr-pick-label', 'data-nowrap': true, text: '選んだ歌手' }),
       s ? ui.singerTag(s, { narrow: true }) : null, // T-618：狭い形の印（顔・ジャンルの印・ランク）
-      el('strong', { class: 'tr-pick-name', 'data-name': 'clip', text: s ? s.name : '—' }),
+      el('strong', { class: 'tr-pick-name', 'data-name': 'clip', 'data-sname': s ? s.id : null, text: s ? s.name : '—' }),
       el('span', { class: 'tr-pick-up', 'data-nowrap': true, text: 'ランク↑ ' + upLabel(row) }),
     ]);
   }
@@ -216,7 +216,7 @@
         el('span', { class: 'tr-reel-wrap' }, [reel, label]),
         mode === 'idle'
           ? el('span', { class: 'tr-odds-head', 'data-nowrap': true, text: '役の確率の目安' })
-          : el('strong', { class: 'tr-out-name', 'data-name': 'clip', text: s ? s.name : r.singerId }),
+          : el('strong', { class: 'tr-out-name', 'data-name': 'clip', 'data-sname': s ? s.id : null, text: s ? s.name : r.singerId }),
         mode !== 'idle' && s ? el('span', { class: 'tr-out-tag' }, [ui.singerTag(s)]) : null, // T-618：結果の箱の印（入らなければ次の行）
       ]),
       stopped ? resultPanel(r, reveal && !ui.motion.reduced()) : oddsTable(t),

@@ -75,9 +75,19 @@
 .od-row.moved {
   background: #e8f0fa;
 }
-.od-time {
+/* T-605：左の列は 時刻／組の札（縦に並べる） */
+.od-left {
   flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
   width: 3em;
+}
+.od-left .chip {
+  flex: none;
+}
+.od-time {
   font-size: var(--fs-label);
   font-variant-numeric: tabular-nums;
   color: var(--ink-weak);
@@ -90,29 +100,51 @@
   flex-direction: column;
   line-height: 1.3;
 }
+/* 名前と印の欄は1つのボタン（押すとくわしく見るシート）。見た目は欄のまま（枠なし）、名前の右の小さな「i」が目印 */
+.screen button.od-who {
+  align-self: stretch;
+  justify-content: center;
+  align-items: stretch;
+  gap: 3px;
+  min-height: var(--tap-min);
+  padding: 0;
+  border: none;
+  background: transparent;
+  text-align: left;
+  white-space: normal;
+}
+.od-name-line {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.od-name-line .chip {
+  flex: none;
+}
 .od-name {
+  min-width: 0;
   font-size: var(--fs-body);
   font-weight: 700;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.od-sub {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  min-width: 0;
-}
-.od-sub .chip {
+.od-name-line .od-i {
   flex: none;
+  width: 20px;
+  height: 20px;
+  margin-left: auto;
+  border-width: 2px;
+  font-size: 13px;
 }
-.od-genre {
+.od-tag-line {
+  display: flex;
   min-width: 0;
-  font-size: var(--fs-min);
-  color: var(--ink-weak);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+}
+.od-tag-line .stag {
+  flex-wrap: wrap;
+  row-gap: 3px;
 }
 .chip.od-team.team-shu,
 .sh-team.team-shu {
@@ -224,8 +256,9 @@
 }
 .sh-next {
   display: flex;
+  flex-wrap: wrap; /* T-605：印を足したぶん、狭い幅ではトリ・大トリの札を次の行に送る */
   align-items: center;
-  gap: 6px;
+  gap: 2px 6px;
   min-width: 0;
   font-size: var(--fs-min);
   color: #d9d2c5;
@@ -236,7 +269,8 @@
   font-variant-numeric: tabular-nums;
 }
 .sh-next-name {
-  min-width: 0;
+  flex: 1 1 0; /* 名前だけで1行を取らない（折るのはトリ・大トリの札。名前は「…」で省く） */
+  min-width: 3em;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -498,6 +532,20 @@
 }
 .chip.sh-row-tori {
   flex: none;
+}
+/* T-605：本番の狭い形の印（顔・ジャンルの印・ランク）。印は縮めず、名前のほうを「…」で省く */
+.sh-row .stag,
+.sh-next .stag,
+.sh-now-intro .stag {
+  flex: none;
+}
+.sh-row .stag {
+  font-weight: 400;
+}
+/* 顔（24px）のぶん行が高くなるので、行の上下の余白を詰める（見える行の数を減らしすぎない） */
+.sh-row {
+  padding-top: 1px;
+  padding-bottom: 1px;
 }
 .sh-row-grade {
   flex: none;

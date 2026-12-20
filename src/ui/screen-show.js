@@ -9,6 +9,8 @@
 // - 分ごとの視聴率のグラフは SVG の折れ線（外部の資源なし）。軸の文字は HTML で重ねる（SVG を縦横別に伸ばすので、文字を SVG に置かない）
 // 見出しは ui.eventHead（order）、主ボタンの行は ui.primaryRow、見本の作り方は ui.drive・ui.at・ui.findSeed（src/ui/app.js）。
 // 見た目は src/styles/show.css
+// T-605（企画書15.2・15.2a）：曲順の行は印（full）を付け、名前と印の欄を押すとくわしく見るシート（止まる画面）。本番は狭い形の印
+// （いまの組の札・次の組・出来の一覧）だけで、シートは開かない（自動で進むので、開くボタンを置かない）
 (function () {
   'use strict';
   var Dopa = globalThis.Dopa;
@@ -66,16 +68,30 @@
     var s = singerOf(v, slot.singerId);
     var tori = i === o.ootoriIndex ? 'ootori' : i === o.toriIndex ? 'tori' : null;
     var n = o.slots.length;
-    return el('li', { class: 'od-row team-' + slot.team + (moved ? ' moved' : '') + (tori ? ' is-' + tori : ''), 'data-index': i, 'data-singer': slot.singerId }, [
-      el('span', { class: 'od-time', 'data-nowrap': true, text: slot.timeLabel }),
-      el('span', { class: 'od-main' }, [
-        el('span', { class: 'od-name', 'data-name': 'clip', text: s ? s.name : slot.singerId }),
-        el('span', { class: 'od-sub' }, [
-          el('span', { class: 'chip od-team team-' + slot.team, 'data-nowrap': true, text: teamLabel(v, slot.team) }),
+    // T-605：左の列は 時刻／組。真ん中は 名前（＋トリ・大トリ）／ 印（顔・ジャンルの印・ランク・持ち味の札・★テーマ。入らなければ折る）で、
+    // 1つのボタン（押すとくわしく見るシート。名前の右の小さな「i」が目印）。ジャンルの名前の字は印（ジャンルの印）に替えた
+    var main = s
+      ? el('button', {
+        type: 'button',
+        class: 'od-main od-who',
+        'data-info': s.id,
+        'aria-label': s.name + 'をくわしく見る',
+        onclick: function () { ui.singerInfo.open(s.id); },
+      }, [
+        el('span', { class: 'od-name-line' }, [
+          el('span', { class: 'od-name', 'data-name': 'clip', 'data-sname': s.id, text: s.name }),
           tori ? el('span', { class: 'chip gold od-tori', 'data-tori': tori, 'data-nowrap': true, text: tori === 'ootori' ? '大トリ' : 'トリ' }) : null,
-          s ? el('span', { class: 'od-genre', 'data-name': 'clip', text: s.genreLabel }) : null,
+          el('span', { class: 'sg-info-i od-i', 'aria-hidden': 'true', text: 'i' }),
         ]),
+        el('span', { class: 'od-tag-line' }, [ui.singerTag(s)]),
+      ])
+      : el('span', { class: 'od-main' }, [el('span', { class: 'od-name', 'data-name': 'clip', text: slot.singerId })]);
+    return el('li', { class: 'od-row team-' + slot.team + (moved ? ' moved' : '') + (tori ? ' is-' + tori : ''), 'data-index': i, 'data-singer': slot.singerId }, [
+      el('span', { class: 'od-left' }, [
+        el('span', { class: 'od-time', 'data-nowrap': true, text: slot.timeLabel }),
+        el('span', { class: 'chip od-team team-' + slot.team, 'data-nowrap': true, text: teamLabel(v, slot.team) }),
       ]),
+      main,
       swapButton('ひとつ前へ', '▲', i - 1, i, listBox),
       swapButton('ひとつ後ろへ', '▼', i, i + 1 < n ? i + 1 : -1, listBox),
     ]);
@@ -119,6 +135,7 @@
       listBox.scrollTop = orderKeep.top;
       orderKeep.top = null;
     }
+    ui.singerInfo.flush(); // 見本：くわしく見るシートを開いた形（ui.singerInfo.queue。いまは見本なし）
   }
 
   // ======================================================================
@@ -343,10 +360,12 @@
     return key;
   }
 
-  // 歌手の紹介の行（組とジャンル）
+  // 歌手の紹介の行（組と印とジャンル）。T-605：本番は狭い形の印（顔・ジャンルの印・ランク。企画書15.2a）。本番ではシートを開かない
+  // （自動で進む画面なので、印だけにした）
   function introLine(v, slot, singer) {
     return el('p', { class: 'sh-now-intro' }, [
       el('span', { class: 'chip sh-now-team team-' + slot.team, 'data-nowrap': true, text: teamLabel(v, slot.team) }),
+      singer ? ui.singerTag(singer, { narrow: true }) : null,
       singer ? el('span', { class: 'sh-now-genre', 'data-name': 'clip', text: singer.genreLabel }) : null,
     ]);
   }
@@ -358,7 +377,8 @@
     var t = toriOf(i, sh);
     return el('p', { class: 'sh-next', 'data-next': i }, [
       el('span', { class: 'sh-next-label', 'data-nowrap': true, text: '次 ' + next.timeLabel }),
-      el('span', { class: 'sh-next-name', 'data-name': 'clip', text: s ? s.name : next.singerId }),
+      s ? ui.singerTag(s, { narrow: true }) : null,
+      el('span', { class: 'sh-next-name', 'data-name': 'clip', 'data-sname': s ? s.id : null, text: s ? s.name : next.singerId }),
       t ? el('span', { class: 'chip gold sh-next-tori', 'data-nowrap': true, text: t }) : null,
     ]);
   }
@@ -421,7 +441,7 @@
       gradeKey === 'legend' ? el('span', { class: 'sh-legend-glow', 'aria-hidden': 'true' }) : null,
       el('div', { class: 'sh-now-body' }, [
         el('p', { class: 'sh-now-kicker', 'data-nowrap': true, text: cur.timeLabel + '　' + (singing + 1) + '／' + sh.total + '組目' + (tori ? '　' + tori : '') }),
-        el('p', { class: 'sh-now-name', 'data-name': 'clip', text: s ? s.name : cur.singerId }),
+        el('p', { class: 'sh-now-name', 'data-name': 'clip', 'data-sname': s ? s.id : null, text: s ? s.name : cur.singerId }),
         introLine(v, cur, s),
         gradeKey === 'legend' ? el('p', { class: 'sh-legend-tag', 'data-nowrap': true, text: '★ ' + cur.gradeLabel + ' ★' }) : nextLine(v, sh, singing + 1),
       ]),
@@ -512,7 +532,8 @@
     else gradeCell = el('span', { class: 'sh-row-grade none', 'data-nowrap': true, text: cur && singing ? '歌唱中' : isNext ? '次' : '—' });
     return el('li', { class: 'sh-row team-' + slot.team + (slot.grade ? ' sung' : '') + (cur ? ' current' : '') + (isNext ? ' next' : ''), 'data-index': i, 'data-singer': slot.singerId }, [
       el('span', { class: 'sh-row-time', 'data-nowrap': true, text: slot.timeLabel }),
-      el('span', { class: 'sh-row-name', 'data-name': 'clip', text: s ? s.name : slot.singerId }),
+      s ? ui.singerTag(s, { narrow: true }) : null, // T-605：狭い形の印（顔・ジャンルの印・ランク）
+      el('span', { class: 'sh-row-name', 'data-name': 'clip', 'data-sname': s ? s.id : null, text: s ? s.name : slot.singerId }),
       t ? el('span', { class: 'chip gold sh-row-tori', 'data-nowrap': true, text: t }) : null,
       gradeCell,
     ]);
@@ -651,6 +672,10 @@
 
   ui.defineScreen('order', {
     render: renderOrder,
+    // 画面を離れるとき：くわしく見るシートを閉じる（T-605）
+    leave: function () {
+      ui.singerInfo.close();
+    },
     open: stillAt('order'),
     presets: {
       // 降板で11組になり、急な話の時刻が出ている：降板の知らせでは枠を詰め（shrink）、急な話は呼ぶ（inviteGuest）決まった操作で、

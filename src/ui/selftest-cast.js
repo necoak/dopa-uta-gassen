@@ -342,9 +342,11 @@
     if ((text('.an-rookie') || '').indexOf(String(an.rookieCount)) !== 0) return '初出場が ' + text('.an-rookie');
     if (text('.an-outlook') !== an.outlook.label) return '見込みが ' + text('.an-outlook');
     if (text('.an-rival-text') !== an.rivalReaction) return '他局の反応が違う';
-    var b = ctx.root.querySelector('[data-primary]');
-    if (!b || b.disabled || b.textContent !== '決めて先へ') return '決めて先へが押せない';
-    var bad = inViewport(ctx.root, '.an-card') || inViewport(ctx.root, '[data-primary]');
+    // T-605：くわしく見るシートを開いているあいだ（見本 announce:info）は、裏の主ボタンはシートが押せなくしている（data-sheet-held。
+    // 閉じると戻ることは selftest-singer.js の (c)・(d) が見る）。それ以外で押せないなら不合格
+    var b = Array.prototype.filter.call(ctx.root.querySelectorAll('[data-primary]'), function (x) { return !x.closest('.sg-sheet-wrap'); })[0];
+    if (!b || (b.disabled && !b.hasAttribute('data-sheet-held')) || b.textContent !== '決めて先へ') return '決めて先へが押せない';
+    var bad = inViewport(ctx.root, '.an-card') || inViewport(ctx.root, '.announce [data-primary]');
     return bad || { ok: true, detail: '注目度 ' + an.buzz + '・初出場 ' + an.rookieCount + '・' + an.outlook.label };
   }, { screen: 'announce' });
   // T-307（宿題 H-036 の (2)）：組の箱の下に送らないと見えない中身があるときだけ「下に続く」の印が見え、ないときは見えない

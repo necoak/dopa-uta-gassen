@@ -7,6 +7,8 @@
 // 見出しは ui.eventHead、主ボタンの行は ui.primaryRow、見本の作り方は ui.drive・ui.at・ui.newGame（src/ui/app.js）。
 // 見た目は src/styles/incident.css（選ぶカード .pick* は screens.css）。
 // トラブルの言い方は config（trouble.kinds.heavy のラベル）のとおり、ぼかした言い方にとどめる（企画書10節）
+// T-605（企画書15.2・15.2a）：降板した歌手と代役の候補に印（full）。降板した歌手は名前と印の欄、候補は行の右上の「i」でくわしく見るシート。
+// ケチ進行の文の中の名前（エンジンが作る文）には印を付けない（宿題 H-062 (2)）
 (function () {
   'use strict';
   var Dopa = globalThis.Dopa;
@@ -242,15 +244,18 @@
   function candRow(v, c) {
     var s = findBy(v.singers, 'id', c.singerId);
     var action = ui.findAction('substitute', 'singerId', c.singerId);
-    return el('button', {
+    // T-605：行は .tb-item（行のボタンと「i」）に入れ、「i」は行の右上に重ねる（行を押すと代役が決まるので、くわしく見るのは「i」だけ。
+    // 打診の .of-item と同じ作り）。行の中は 名前／印（右は「i」のぶん空ける）／ 性格の札・人気 | ギャラと残り
+    var row = el('button', {
       type: 'button',
       class: 'pick tb-cand' + (action ? '' : ' off'),
       'data-singer': c.singerId,
       disabled: !action,
       onclick: function () { ui.run(action); },
     }, [
-      // 名前は1行目を横いっぱいに使い、人気とギャラ・残りは2行目に並べる（幅320・長い名前でも名前を切らない。宿題 H-037 の (5)）
-      el('strong', { class: 'pick-name tb-cand-name', 'data-name': 'clip', text: s ? s.name : c.singerId }),
+      // 名前は1行目を横いっぱいに使い、人気とギャラ・残りは下の行に並べる（幅320・長い名前でも名前を切らない。宿題 H-037 の (5)）
+      el('strong', { class: 'pick-name tb-cand-name', 'data-name': 'clip', 'data-sname': s ? s.id : null, text: s ? s.name : c.singerId }),
+      s ? el('span', { class: 'tb-cand-tag' }, [ui.singerTag(s)]) : null,
       // 2行目の左：性格の札（view の kindLabel をそのまま。並びも view のまま。D-061・T-505）と人気。入らなければ札と人気を2段に
       el('span', { class: 'tb-cand-sub' }, [
         c.kindLabel ? el('span', { class: 'tb-cand-kind', 'data-kind': c.kind, 'data-nowrap': true, text: c.kindLabel }) : null,
@@ -261,6 +266,7 @@
         el('span', { class: 'tb-after' + (c.leftAfter < 0 ? ' neg' : ''), 'data-nowrap': true, text: '残り ' + ui.fmt.money(c.leftAfter) }),
       ]),
     ]);
+    return el('div', { class: 'tb-item' }, [row, s ? ui.singerInfoButton(s.id) : null]);
   }
 
   // 降板した歌手の印（飾り）：線で消したマイク（SVG。外部の資源を使わない）
@@ -301,10 +307,24 @@
               ? el('span', { class: 'chip tb-team team-' + team.key, 'data-team': team.key, 'data-nowrap': true, text: team.label })
               : el('span', { class: 'chip tb-team', 'data-team': '', 'data-nowrap': true, text: '組は発表の前' }),
           ]),
-          el('p', { class: 'tb-who' }, [
-            el('strong', { class: 'tb-name', 'data-name': true, text: s ? s.name : t.singerId }),
-            // 語の途中で折れないように区切りの箱にする（マイクの印のぶん幅が減り、幅360で「降／板」と折れたため。ui.phrases）
-            el('span', { class: 'tb-what' }, ui.phrases('が' + t.kindLabel + 'で降板')),
+          // T-605：降板した歌手の名前と印（顔・ジャンルの印・ランク・持ち味の札・★テーマ）の欄は1つのボタンで、押すとくわしく見るシートを
+          // 開く（印の行の右の小さな「i」が目印）。見た目は欄のまま（枠なし）
+          el('button', {
+            type: 'button',
+            class: 'tb-who-btn',
+            'data-info': s ? s.id : null,
+            disabled: !s,
+            'aria-label': (s ? s.name : t.singerId) + 'をくわしく見る',
+            onclick: function () { if (s) ui.singerInfo.open(s.id); },
+          }, [
+            el('span', { class: 'tb-who' }, [
+              el('strong', { class: 'tb-name', 'data-name': true, 'data-sname': s ? s.id : null, text: s ? s.name : t.singerId }),
+              // 語の途中で折れないように区切りの箱にする（マイクの印のぶん幅が減り、幅360で「降／板」と折れたため。ui.phrases）
+              el('span', { class: 'tb-what' }, ui.phrases('が' + t.kindLabel + 'で降板')),
+            ]),
+            s
+              ? el('span', { class: 'tb-who-tags' }, [ui.singerTag(s), el('span', { class: 'sg-info-i', 'aria-hidden': 'true', text: 'i' })])
+              : null,
           ]),
         ]),
         el('h3', { class: 'tb-sub', 'data-nowrap': true, text: labelOf(remedies, 'substitute') + '（候補 ' + t.candidates.length + '人）' }),
@@ -316,6 +336,7 @@
         ui.primaryRow(labelOf(remedies, 'shrink'), shrink),
       ]),
     );
+    ui.singerInfo.flush(); // 見本：くわしく見るシートを開いた形（ui.singerInfo.queue。いまは見本なし）
   }
 
   // ---- 見本（決まったシードと決まった操作。UC5） ----
@@ -515,6 +536,10 @@
 
   ui.defineScreen('trouble', {
     render: renderTrouble,
+    // 画面を離れるとき：くわしく見るシートを閉じる（T-605）
+    leave: function () {
+      ui.singerInfo.close();
+    },
     // （なし）＝降板の知らせと代役の候補：1年目に降板が起き、代役の候補がいる最初のシード
     open: function (seed) {
       must(troubleAt(seed, true), '降板', seed);

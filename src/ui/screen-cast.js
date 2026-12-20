@@ -13,6 +13,8 @@
 // T-604（企画書15.2・15.2a）：歌手の名前を出すところ（一覧の行・詳細・返事のリール・直前の返事）に印（src/ui/singer.js の ui.singerTag・
 // ui.singerFace）を付ける。一覧の行は .of-item（行のボタンと「i」のボタンを並べる箱）に入れ、「i」は行の右上に重ねる（行のボタンの中に
 // 入れない＝押す場所がぶつからない）。「i」と詳細の名前の欄はくわしく見るシート（ui.singerInfo）を開く。行を押したときの動きは前のまま
+// T-605：発表の組の行も .an-item（行のボタンと「i」）にし、行に印（full）を付ける。2つの組の行の高さはそろえる（cast.css の格子）。
+// 入れ替えのために選んだ歌手の案内には狭い形の印。見本 announce:info はシートを開いた静止画
 (function () {
   'use strict';
   var Dopa = globalThis.Dopa;
@@ -121,7 +123,7 @@
     // T-604：左に顔（大きめ）、右上は「i」のぶん空ける（名前の行と印の行）。届く世代・数と相場はその下
     var body = [
       ui.singerFace(s, { size: 'm' }),
-      el('span', { class: 'of-name-line' }, [el('strong', { class: 'pick-name of-name', 'data-name': 'clip', text: s.name }), stateChip(row)]),
+      el('span', { class: 'of-name-line' }, [el('strong', { class: 'pick-name of-name', 'data-name': 'clip', 'data-sname': s.id, text: s.name }), stateChip(row)]),
       el('span', { class: 'of-tag-line' }, [ui.singerTag(s, { face: false })]),
       el('span', { class: 'of-sub', 'data-nowrap': true, text: '届く世代 ' + s.reachLabel + '・' + s.tierLabel }),
       el('span', { class: 'of-stats' }, [
@@ -167,7 +169,7 @@
       last
         ? el('p', { class: 'of-last ans-' + last.answer + (reveal ? ' reveal' : ''), 'data-answer': last.answer }, [
           who ? ui.singerTag(who, { narrow: true }) : null, // T-604：狭い形の印（顔・ジャンルの印・ランク）
-          el('span', { class: 'of-last-name', 'data-name': 'clip', text: who ? who.name : last.singerId }),
+          el('span', { class: 'of-last-name', 'data-name': 'clip', 'data-sname': who ? who.id : null, text: who ? who.name : last.singerId }),
           reveal
             ? el('strong', { class: 'reel of-last-ans of-last-reel', 'data-reel': 'stopped', 'data-nowrap': true, text: last.answerLabel })
             : el('strong', { class: 'of-last-ans', 'data-nowrap': true, text: last.answerLabel }),
@@ -240,7 +242,7 @@
             'aria-label': s.name + 'をくわしく見る',
             onclick: function () { ui.singerInfo.open(id); },
           }, [
-            el('strong', { class: 'of-who-name', 'data-name': 'clip', text: s.name }),
+            el('strong', { class: 'of-who-name', 'data-name': 'clip', 'data-sname': s.id, text: s.name }),
             el('span', { class: 'of-who-tags' }, [ui.singerTag(s), el('span', { class: 'sg-info-i', 'aria-hidden': 'true', text: 'i' })]),
           ]),
           el('div', { class: 'of-who-body' }, [
@@ -390,7 +392,7 @@
       var fee = findBy(b.offer.fees, 'key', last.fee);
       var r = row ? row.refusal[last.fee] : null;
       who = [
-        el('p', { class: 'of-spin-who' }, [el('strong', { class: 'of-spin-name', 'data-name': 'clip', text: s ? s.name : last.singerId })]),
+        el('p', { class: 'of-spin-who' }, [el('strong', { class: 'of-spin-name', 'data-name': 'clip', 'data-sname': s ? s.id : null, text: s ? s.name : last.singerId })]),
         s ? el('p', { class: 'of-spin-tag' }, [ui.singerTag(s)]) : null, // T-604：打診した歌手の印
         el('p', { class: 'of-spin-deal', 'data-fee': last.fee }, [
           el('span', { 'data-nowrap': true, text: (fee ? fee.label : last.fee) + ' ' + ui.fmt.money(last.amount) }),
@@ -469,7 +471,9 @@
       var can = swapSel.id && swapSel.team !== key
         ? !!ui.findActionWith('swapTeam', key === 'shu' ? { a: id, b: swapSel.id } : { a: swapSel.id, b: id })
         : true;
-      return el('button', {
+      // T-605：行は .an-item（行のボタンと「i」）に入れ、「i」は行の右上に重ねる（打診の .of-item と同じ作り）。
+      // 行の中は 名前（右は「i」のぶん空ける）／ 人気・勢い（同じ）／ 印（顔・ジャンルの印・ランク・持ち味の札・★テーマ。入らなければ折る）
+      var row = el('button', {
         type: 'button',
         class: 'pick an-row' + (chosen ? ' picked' : '') + (swapped.indexOf(id) >= 0 ? ' swapped' : ''),
         'data-singer': id,
@@ -478,11 +482,15 @@
         disabled: !can,
         onclick: function () { pickForSwap(view(), key, id); },
       }, [
-        el('span', { class: 'pick-main' }, [
-          el('strong', { class: 'pick-name an-name', 'data-name': 'clip', text: s.name }),
-          el('span', { class: 'an-sub', 'data-nowrap': true, text: '人気 ' + s.popularity + '・勢い ' + s.buzz }),
+        el('strong', { class: 'pick-name an-name', 'data-name': 'clip', 'data-sname': s.id, text: s.name }),
+        // 人気と勢いは別の箱（幅320で「i」のぶん狭いときは、勢いを次の行に送る。どちらも語の途中では折らない）
+        el('span', { class: 'an-sub' }, [
+          el('span', { 'data-nowrap': true, text: '人気 ' + s.popularity }),
+          el('span', { 'data-nowrap': true, text: '勢い ' + s.buzz }),
         ]),
+        el('span', { class: 'an-tag-line' }, [ui.singerTag(s)]),
       ]);
+      return el('div', { class: 'an-item' }, [row, ui.singerInfoButton(id)]);
     });
     return el('section', { class: 'an-team team-' + key, 'data-team': key }, [
       el('h3', { class: 'an-team-head', 'data-nowrap': true, text: (t ? t.label : key) + ' ' + ids.length + '組' }),
@@ -506,11 +514,18 @@
     var picked = swapSel.id ? findBy(v.singers, 'id', swapSel.id) : null;
     var hint = swapSel.id
       ? [
-        el('span', { class: 'phrase' }, [el('strong', { class: 'an-hint-name', text: picked ? picked.name : swapSel.id }), 'を選んだ。']),
+        // T-605：選んだ歌手の名前の前に狭い形の印（顔・ジャンルの印・ランク）
+        el('span', { class: 'phrase' }, [
+          picked ? ui.singerTag(picked, { narrow: true }) : null,
+          el('strong', { class: 'an-hint-name', 'data-sname': picked ? picked.id : null, text: picked ? picked.name : swapSel.id }),
+          'を選んだ。',
+        ]),
         el('span', { class: 'phrase', text: swapSel.team === 'shu' ? '銀組の入れ替え相手を選ぶ（同じ歌手でやめる）' : '朱組の入れ替え相手を選ぶ（同じ歌手でやめる）' }),
       ]
       : [el('span', { text: '組を入れ替えるなら、2人を選ぶ' })];
-    var teams = el('div', { class: 'scroll an-teams', 'data-more-slack': String(MORE_SLACK_PX) }, [teamColumn(v, 'shu', an.teams.shu, swapped), teamColumn(v, 'gin', an.teams.gin, swapped)]);
+    // 格子の行の数（見出し＋多いほうの組の行の数。並べ方だけの数。cast.css の .an-teams）
+    var gridRows = 1 + Math.max(an.teams.shu.length, an.teams.gin.length);
+    var teams = el('div', { class: 'scroll an-teams', 'data-more-slack': String(MORE_SLACK_PX), style: '--an-rows:' + gridRows }, [teamColumn(v, 'shu', an.teams.shu, swapped), teamColumn(v, 'gin', an.teams.gin, swapped)]);
     // 箱の下で切れた行があるときは、すぐ下の案内の行の頭に「下に続く」の札を出す（送らないと見えない行があると分かるように。
     // 札は箱の外に置き、行の字を隠さない。宿題 H-036 の (2)）
     var more = el('span', { class: 'an-more', 'data-nowrap': true, text: '▼ 下に続く' });
@@ -535,6 +550,7 @@
     };
     mark();
     teams.addEventListener('scroll', mark);
+    ui.singerInfo.flush(); // 見本 info：くわしく見るシートを開いた形（ui.singerInfo.queue）
   }
 
   // ---- 見本（決まったシードと決まった操作。UC5） ----
@@ -641,14 +657,9 @@
       info: ui.presetAt('offer', 1, function () {
         resetSel();
         var v = view();
-        var best = null;
-        v.offer.rows.forEach(function (row) {
-          var s = findBy(v.singers, 'id', row.singerId);
-          var score = (s.relations || []).length * 1000 + String(s.blurb || '').length + (s.trait ? String(s.trait.text).length : 0);
-          if (!best || score > best.score) best = { score: score, id: s.id };
-        });
-        if (!best) return false;
-        ui.singerInfo.queue(best.id);
+        var id = wordiest(v, v.offer.rows.map(function (row) { return row.singerId; }));
+        if (!id) return false;
+        ui.singerInfo.queue(id);
         return true;
       }),
       // そろった：おまかせ（actions()[0] の autoOffer）で残りを埋めた
@@ -663,13 +674,42 @@
     },
   });
 
+  // いちばん文字が多い歌手（仲よし・不仲の数がいちばん多く、同じなら紹介の一文と持ち味の効き目の一文の字数の合計がいちばん多い。
+  // 同じなら ids の並びの先）。見本 offer:info・announce:info が開く歌手
+  function wordiest(v, ids) {
+    var best = null;
+    ids.forEach(function (id) {
+      var s = findBy(v.singers, 'id', id);
+      if (!s) return;
+      var score = (s.relations || []).length * 1000 + String(s.blurb || '').length + (s.trait ? String(s.trait.text).length : 0);
+      if (!best || score > best.score) best = { score: score, id: s.id };
+    });
+    return best ? best.id : null;
+  }
+
   ui.defineScreen('announce', {
     render: renderAnnounce,
+    // 画面を離れるとき：くわしく見るシートを閉じる（T-605）
+    leave: function () {
+      ui.singerInfo.close();
+    },
     // （なし）＝1年目の出場歌手の発表（組み分けと注目度、他局の反応）
     open: function (seed) {
       resetSwap();
       ui.openAt('announce', 1)(seed);
     },
-    presets: {},
+    presets: {
+      // くわしく見るシートを開いた静止画（T-605）：1年目の出場歌手の発表（既定と同じ）で、出場歌手（朱組・銀組の並び）のうち
+      // いちばん文字が多い歌手のシートを開く（決め方は offer:info と同じ）
+      info: function (seed) {
+        resetSwap();
+        ui.openAt('announce', 1)(seed);
+        var an = view().announce;
+        var id = wordiest(view(), an.teams.shu.concat(an.teams.gin));
+        if (!id) return false;
+        ui.singerInfo.queue(id);
+        return true;
+      },
+    },
   });
 })();

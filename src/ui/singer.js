@@ -15,6 +15,10 @@
 //     開くと #app の最後に .sg-sheet-wrap を足し、裏の画面に inert を付け、裏の主ボタン（[data-primary]）を押せなくする。
 //     閉じるのは「閉じる」（シートの主ボタン）とシートの外（地の部分）の1タップ。開け閉めはエンジンに何も出さない（state は変わらない。11.6）
 // - ui.singerInfoButton(singerId)：「i」のボタン（44px 以上。button.sg-info[data-info]）。押すとシートを開く
+// 画面の決まり（T-605）：歌手の名前だけを出す要素には data-sname（歌手の id）を付け、同じ歌手の印（singerTag）をそばに置く
+// （自己テスト src/ui/selftest-singer.js が全画面で、名前と同じ字の要素に data-sname があり、名前・印・顔の歌手が同じかを見る。
+// エンジンが作る文の中の名前には付けない＝宿題 H-062 (2)）。印の形（full・narrow）は場所ごとに決め、selftest-singer.js の PLACES に書く。
+// シートを開けるのは止まる画面（打診・育成スピン・発表・曲順・トラブル）だけ。本番（show）は自動で進むので印だけ（T-605）
 (function () {
   'use strict';
   var Dopa = globalThis.Dopa;
@@ -242,7 +246,7 @@
         el('span', { class: 'sg-rel-kind', 'data-nowrap': true, text: relationKind(r.kind) }),
         o ? ui.singerTag(o, { narrow: true }) : null,
         el('span', { class: 'sg-rel-who' }, [
-          el('strong', { class: 'sg-rel-name', 'data-name': o ? 'clip' : null, text: o ? o.name : r.singerId }),
+          el('strong', { class: 'sg-rel-name', 'data-name': o ? 'clip' : null, 'data-sname': o ? o.id : null, text: o ? o.name : r.singerId }),
           el('span', { class: 'sg-rel-why', text: '（' + r.label + '）' }),
         ]),
       ]);
@@ -252,7 +256,7 @@
       el('header', { class: 'sg-head' }, [
         ui.singerFace(s, { size: 'l' }),
         el('div', { class: 'sg-head-main' }, [
-          el('h3', { class: 'sg-name', 'data-name': 'sheet', text: s.name }),
+          el('h3', { class: 'sg-name', 'data-name': 'sheet', 'data-sname': s.id, text: s.name }),
           el('p', { class: 'sg-head-tags' }, [
             ui.singerTag(s, { face: false }),
             s.star ? el('span', { class: 'sg-star', 'data-star': '1', 'data-nowrap': true, text: '名物歌手' }) : null,
