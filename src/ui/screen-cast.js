@@ -15,6 +15,8 @@
 // 入れない＝押す場所がぶつからない）。「i」と詳細の名前の欄はくわしく見るシート（ui.singerInfo）を開く。行を押したときの動きは前のまま
 // T-605：発表の組の行も .an-item（行のボタンと「i」）にし、行に印（full）を付ける。2つの組の行の高さはそろえる（cast.css の格子）。
 // 入れ替えのために選んだ歌手の案内には狭い形の印。見本 announce:info はシートを開いた静止画
+// T-605 の直し（回317-1）：高さが ui.LIST_FULL_MIN_H より小さい画面では、組の行の印を狭い形（顔・ジャンルの印・ランク）にし、
+// 「i」を行の右下に移して行を低くする（画面の根に .rows-narrow）。8組を送らずに全部見せる
 (function () {
   'use strict';
   var Dopa = globalThis.Dopa;
@@ -26,6 +28,7 @@
   // announce：組の箱の下にこれより多く隠れた中身があれば「下に続く」の札を出す（T-505。宿題 H-044 (2)）。行（高さ44px）の字の箱の下には
   // 余白と枠が5px あるので、隠れているのがそれ以下（幅320の初めの状態は3px）なら、字は全部見えているとして札を出さない
   var MORE_SLACK_PX = 5;
+  var MORE_SLACK_NARROW_PX = 3; // 狭い形の行（T-605 の直し。cast.css の .rows-narrow）は上下の余白 2px と枠 1px なので 3px
   var DEFAULT_FEE = 'standard'; // 詳細を開いたときに選んでいる提示（相場どおり。画面の中だけの選択）
   var OFFER_FX = 'reel:offer'; // 打診の返事の演出の名前（ui.motion.log の name・画面の根の data-fx。T-404）
   var OFFER_FREEZE = 1; // 見本 offer:spinning の、回っている途中で止めた字（config.offer.answers の何番目のラベルか。決まった字）
@@ -463,7 +466,7 @@
     ui.run(ui.findActionWith('swapTeam', { a: a, b: b }));
   }
 
-  function teamColumn(v, key, ids, swapped) {
+  function teamColumn(v, key, ids, swapped, narrow) {
     var t = teamOf(v, key);
     var rows = ids.map(function (id) {
       var s = findBy(v.singers, 'id', id);
@@ -488,7 +491,7 @@
           el('span', { 'data-nowrap': true, text: '人気 ' + s.popularity }),
           el('span', { 'data-nowrap': true, text: '勢い ' + s.buzz }),
         ]),
-        el('span', { class: 'an-tag-line' }, [ui.singerTag(s)]),
+        el('span', { class: 'an-tag-line' }, [ui.singerTag(s, { narrow: narrow })]),
       ]);
       return el('div', { class: 'an-item' }, [row, ui.singerInfoButton(id)]);
     });
@@ -525,11 +528,17 @@
       : [el('span', { text: '組を入れ替えるなら、2人を選ぶ' })];
     // 格子の行の数（見出し＋多いほうの組の行の数。並べ方だけの数。cast.css の .an-teams）
     var gridRows = 1 + Math.max(an.teams.shu.length, an.teams.gin.length);
-    var teams = el('div', { class: 'scroll an-teams', 'data-more-slack': String(MORE_SLACK_PX), style: '--an-rows:' + gridRows }, [teamColumn(v, 'shu', an.teams.shu, swapped), teamColumn(v, 'gin', an.teams.gin, swapped)]);
+    // T-605 の直し：高さの小さい画面では行の印を狭い形にし、行を低くして8組を送らずに全部見せる（ui.listTagNarrow。cast.css の .rows-narrow）
+    var narrow = ui.listTagNarrow();
+    var slack = narrow ? MORE_SLACK_NARROW_PX : MORE_SLACK_PX;
+    var teams = el('div', { class: 'scroll an-teams', 'data-more-slack': String(slack), style: '--an-rows:' + gridRows }, [
+      teamColumn(v, 'shu', an.teams.shu, swapped, narrow),
+      teamColumn(v, 'gin', an.teams.gin, swapped, narrow),
+    ]);
     // 箱の下で切れた行があるときは、すぐ下の案内の行の頭に「下に続く」の札を出す（送らないと見えない行があると分かるように。
     // 札は箱の外に置き、行の字を隠さない。宿題 H-036 の (2)）
     var more = el('span', { class: 'an-more', 'data-nowrap': true, text: '▼ 下に続く' });
-    var screen = el('div', { class: 'screen cast announce fit' }, [
+    var screen = el('div', { class: 'screen cast announce fit' + (narrow ? ' rows-narrow' : '') }, [
       ui.eventHead(v, '出場歌手の発表'),
       el('section', { class: 'an-card' }, [
         el('div', { class: 'an-stats' }, [
@@ -546,7 +555,7 @@
     root.appendChild(screen);
     // 描いた直後に箱の高さを測り、送ると下に続く行があるかで札を出す（送ったら付け直す）
     var mark = function () {
-      screen.classList.toggle('more', teams.scrollHeight - teams.clientHeight - teams.scrollTop > MORE_SLACK_PX);
+      screen.classList.toggle('more', teams.scrollHeight - teams.clientHeight - teams.scrollTop > slack);
     };
     mark();
     teams.addEventListener('scroll', mark);

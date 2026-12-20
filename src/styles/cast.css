@@ -560,6 +560,29 @@ div.of-row.st-cast {
   right: 0;
   z-index: 1;
 }
+/* T-605 の直し（回317-1）：高さの小さい画面（screen-cast.js が .rows-narrow を付ける）では、行の印を狭い形にし、
+   「i」を行の右下（印の行の右）に移す。名前と人気・勢いは行の幅いっぱいに使い（幅320でも勢いを次の行に送らない）、印の行の上の空きを詰める */
+.announce.rows-narrow .an-row > .an-name,
+.announce.rows-narrow .an-row > .an-sub {
+  margin-right: 0;
+}
+/* 上下の余白も詰める（入れ替えの相手を選ぶ途中は、下の案内が2行になって箱が低くなるので、360×560 でもそのとき8組が見えるように） */
+.screen.announce.rows-narrow .an-item > button.an-row {
+  padding-top: 2px;
+  padding-bottom: 2px;
+}
+.screen.announce.rows-narrow .an-item > button.an-row.picked {
+  padding-top: 1px;
+  padding-bottom: 1px;
+}
+.announce.rows-narrow .an-tag-line {
+  margin-top: 2px;
+  margin-right: 36px;
+}
+.announce.rows-narrow .an-item > .sg-info {
+  top: auto;
+  bottom: 0;
+}
 /* 選んだ歌手の案内：名前の前の狭い形の印 */
 .an-hint .stag {
   margin-right: 4px;

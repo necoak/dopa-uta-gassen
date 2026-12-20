@@ -173,6 +173,31 @@
 .screen button.od-move:disabled {
   color: var(--line);
 }
+/* T-605 の直し（回317-1）：高さの小さい画面（screen-show.js が .rows-narrow を付ける）では、行の印を狭い形にし、行の高さを
+   ▲▼のボタン（44px）まで詰める（名前の行 20px ＋ 印の行 24px）。見出しの説明の文（2行）は出さない（行を詰めても 360×560 で
+   約37px 足りないため。トリと大トリは行の札で分かる）。8組を送らずに全部見せる */
+.order.rows-narrow .ev-desc {
+  display: none;
+}
+.order.rows-narrow .od-row {
+  padding-top: 0;
+  padding-bottom: 0;
+}
+.order.rows-narrow button.od-who {
+  gap: 0;
+}
+.order.rows-narrow .od-name-line {
+  height: 20px;
+}
+/* トリ・大トリの札は印の行（狭い形の印のうしろ） */
+.order.rows-narrow .od-tag-line {
+  align-items: center;
+  gap: 6px;
+}
+.order.rows-narrow .od-tag-line .chip {
+  flex: none;
+  line-height: 1.2;
+}
 
 /* ---- show（本番） ---- */
 .sh-head {

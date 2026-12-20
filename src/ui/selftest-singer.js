@@ -3,6 +3,7 @@
 // 効く画面は SCREENS（T-604 は打診だけ。T-618 で train を足した。T-605 で announce・order・show・trouble を足した）。
 // 歌手の名前の目印は data-sname（歌手の id。T-605 で足した。data-name は他局・スポンサーなどの名前にも付くので数えない）。
 // T-605：全画面の確かめ（6U2。年の進行 year は勢いのある歌手を T-610 で足すので除く）＝歌手の名前と同じ字の要素には data-sname と印がある
+// T-605 の直し（回317-1）：発表の組の行・曲順の行の形は高さで決まる（PLACES の 'byHeight'）。高さ560以上では8組が送らずに全部見える（ALL_ROWS）
 (function () {
   'use strict';
   var Dopa = globalThis.Dopa;
@@ -31,10 +32,10 @@
     ],
     announce: [
       { sel: '.an-hint', shape: 'narrow', what: '選んだ歌手の案内' },
-      { sel: '.an-row', shape: 'full', what: '組の行' },
+      { sel: '.an-row', shape: 'byHeight', what: '組の行' },
     ],
     order: [
-      { sel: '.od-row', shape: 'full', what: '曲順の行' },
+      { sel: '.od-row', shape: 'byHeight', what: '曲順の行' },
     ],
     show: [
       { sel: '.sh-next', shape: 'narrow', what: '次の組' },
@@ -46,6 +47,14 @@
       { sel: '.tb-cand', shape: 'full', what: '代役の候補' },
     ],
   };
+  // shape 'byHeight'（T-605 の直し。回317-1）：高さで形が変わる場所（発表の組の行・曲順の行）。高さが ui.LIST_FULL_MIN_H 未満なら narrow、
+  // 以上なら full。切り替えの高さは SHORT_H より大きく TALL_H 以下でなければ不合格（PO の直し：360×560 は狭い形で8組を全部見せ、
+  // 390×844 などの高さのある画面は full のまま）
+  var SHORT_H = 560; // 狭い形でなければならない高さ（これ以下）
+  var TALL_H = 844; // full でなければならない高さ（これ以上）
+  // 8組を送らずに全部見せる一覧の箱（T-605 の完了条件5・6U3。PO の直し）。高さ SHORT_H 以上で、行（[data-singer]）が全部、箱の中にも
+  // 表示領域の中にも入っていなければ不合格
+  var ALL_ROWS = { announce: '.an-teams', order: '.od-list' };
   // 一覧の行ごとに「i」が1つある箱（行は [data-singer]。「i」は data-singer を持たない）
   var INFO_LISTS = ['.of-list', '.tr-list', '.an-teams', '.tb-list'];
   // 名前の目印を見ない画面（全画面の確かめ。年の進行は T-610 で足す）
@@ -79,6 +88,12 @@
   function center(n) {
     var r = n.getBoundingClientRect();
     return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+  }
+  // 高さで形が変わる場所の、いまの高さでの形（切り替えの高さがおかしければ、その文を返す）
+  function shapeByHeight() {
+    var min = Number(ui.LIST_FULL_MIN_H);
+    if (!(min > SHORT_H && min <= TALL_H)) return { error: '切り替えの高さ ui.LIST_FULL_MIN_H が ' + ui.LIST_FULL_MIN_H + '（' + SHORT_H + ' より大きく ' + TALL_H + ' 以下でない）' };
+    return { shape: window.innerHeight < min ? 'narrow' : 'full' };
   }
   // 印の場所（PLACES の画面の並び → シートの中）。当てはまらなければ null
   function placeOf(screen, tag) {
@@ -121,8 +136,14 @@
         // 宿題 H-063 (1)：その場所で決めた形か
         var place = placeOf(screen, t);
         if (!place) return s.id + ' の印が、形を決めた場所のどれにもない（' + (t.parentElement && t.parentElement.className) + '）';
-        if (t.getAttribute('data-stag') !== place.shape) return place.what + '（' + place.sel + '）の ' + s.id + ' の印が ' + t.getAttribute('data-stag') + '（決めた形は ' + place.shape + '）';
-        shapes[place.what] = place.shape;
+        var want = place.shape;
+        if (want === 'byHeight') {
+          var bh = shapeByHeight();
+          if (bh.error) return bh.error;
+          want = bh.shape;
+        }
+        if (t.getAttribute('data-stag') !== want) return place.what + '（' + place.sel + '）の ' + s.id + ' の印が ' + t.getAttribute('data-stag') + '（決めた形は ' + want + (place.shape === 'byHeight' ? '。高さ ' + window.innerHeight : '') + '）';
+        shapes[place.what] = want + (place.shape === 'byHeight' ? '（高さ ' + window.innerHeight + '）' : '');
         var narrow = t.getAttribute('data-stag') === 'narrow';
         if (t.getAttribute('data-genre') !== s.genre) return s.id + ' の data-genre ' + t.getAttribute('data-genre') + '（view は ' + s.genre + '）';
         if (t.getAttribute('data-rank') !== (s.rank || '')) return s.id + ' の data-rank ' + t.getAttribute('data-rank') + '（view は ' + s.rank + '）';
@@ -385,6 +406,31 @@
         for (var c = 0; c < kids.length; c++) if (kids[c].tagName.toLowerCase() !== 'rect') return '顔に rect でないもの（' + kids[c].tagName + '）';
       }
       return { ok: true, detail: '名物歌手 ' + stars.length + '組の顔はどれも違う・画面の顔 ' + faces.length + '個は rect だけ' };
+    }, { screen: screen });
+  });
+
+  // T-605 の完了条件5（6U3）と PO の直し（回317-1）：発表の組の行・曲順の行は、高さ SHORT_H 以上なら、箱を送らずに全部見える
+  // （行が全部、一覧の箱の見える部分の中にも、表示領域の中にもある）。行の印の形は (a) が高さで見る
+  Object.keys(ALL_ROWS).forEach(function (screen) {
+    ui.registerSelfTest(screen + '：高さ' + SHORT_H + '以上では、一覧の行（8組。降板のあとは7組）が箱を送らずに全部見える（T-605 の完了条件5・6U3）', function (ctx) {
+      var box = ctx.root.querySelector(ALL_ROWS[screen]);
+      if (!box) return '一覧の箱 ' + ALL_ROWS[screen] + ' がない';
+      var rows = box.querySelectorAll('[data-singer]');
+      if (!rows.length) return '一覧の箱に行がない';
+      var shape = (box.querySelector('.stag[data-stag]') || { getAttribute: function () { return '−'; } }).getAttribute('data-stag');
+      if (window.innerHeight < SHORT_H) return { ok: true, detail: '高さ ' + window.innerHeight + ' は約束の外（' + rows.length + '行・形 ' + shape + '）' };
+      if (box.scrollHeight > box.clientHeight + 1) return '箱を送らないと見えない行がある（中身 ' + box.scrollHeight + 'px・箱 ' + box.clientHeight + 'px・' + rows.length + '行・形 ' + shape + '）';
+      var b = box.getBoundingClientRect();
+      var top = b.top + box.clientTop;
+      var bottom = top + box.clientHeight;
+      for (var i = 0; i < rows.length; i++) {
+        var r = rows[i].getBoundingClientRect();
+        var id = rows[i].getAttribute('data-singer');
+        if (r.height <= 0) return id + ' の行が見えない（高さ 0）';
+        if (r.top < top - 1 || r.bottom > bottom + 1) return id + ' の行が箱の見える部分の外（行 ' + Math.round(r.top) + '〜' + Math.round(r.bottom) + '・箱 ' + Math.round(top) + '〜' + Math.round(bottom) + '）';
+        if (r.top < -1 || r.bottom > window.innerHeight + 1) return id + ' の行が表示領域の外（' + Math.round(r.top) + '〜' + Math.round(r.bottom) + '）';
+      }
+      return { ok: true, detail: rows.length + '行が全部見える（形 ' + shape + '・高さ ' + window.innerHeight + '・箱 ' + box.clientHeight + 'px・中身 ' + box.scrollHeight + 'px）' };
     }, { screen: screen });
   });
 

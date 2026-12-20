@@ -7,7 +7,7 @@
 //     opts.size：'s'（24px。印の中）・'m'（40px。一覧の行）・'l'（56px。シート）。目印 svg.sface[data-face="髪-髪の色-目-口-飾り"]
 // - ui.singerTag(singer, opts)：ひと目の印 span.stag[data-stag]＝顔・ジャンルの印（genreShort）・ランク（rank）・持ち味の札（trait.short）・
 //     テーマに合えば「★テーマ」。目印 data-sid（歌手の id）・data-genre・data-rank・data-trait・data-themefit。
-//     opts.narrow：狭い画面の形（顔・ジャンルの印・ランク まで。企画書15.2a。T-605 の本番のグラフ・結果の表）。
+//     opts.narrow：狭い画面の形（顔・ジャンルの印・ランク まで。企画書15.2a。T-605 の本番のグラフ・結果の表。高さの小さい画面の発表・曲順の行）。
 //     opts.face === false：顔を印の中に入れない（行の左に大きな顔を別に置くとき。顔の数は名前の数と同じにする）。
 //     指名の札（T-613）は「★テーマ」のうしろに足す（slotNominee。いまは何も出さない）
 // - ui.singerSheet(v, singerId)：くわしく見るシートの中身（パネル）を作って返す（開け閉めはしない）
@@ -15,6 +15,7 @@
 //     開くと #app の最後に .sg-sheet-wrap を足し、裏の画面に inert を付け、裏の主ボタン（[data-primary]）を押せなくする。
 //     閉じるのは「閉じる」（シートの主ボタン）とシートの外（地の部分）の1タップ。開け閉めはエンジンに何も出さない（state は変わらない。11.6）
 // - ui.singerInfoButton(singerId)：「i」のボタン（44px 以上。button.sg-info[data-info]）。押すとシートを開く
+// - ui.listTagNarrow()：発表・曲順の行の印を狭い形にするか（高さが ui.LIST_FULL_MIN_H より小さい画面。T-605 の直し）
 // 画面の決まり（T-605）：歌手の名前だけを出す要素には data-sname（歌手の id）を付け、同じ歌手の印（singerTag）をそばに置く
 // （自己テスト src/ui/selftest-singer.js が全画面で、名前と同じ字の要素に data-sname があり、名前・印・顔の歌手が同じかを見る。
 // エンジンが作る文の中の名前には付けない＝宿題 H-062 (2)）。印の形（full・narrow）は場所ごとに決め、selftest-singer.js の PLACES に書く。
@@ -179,6 +180,16 @@
       'data-trait': trait ? trait.key : null,
       'data-themefit': theme ? '1' : null,
     }, kids);
+  };
+
+  // ---- 一覧の行の印の形（T-605 の直し。回317-1） ----
+  // 発表（組の行）・曲順（各行）は8組を送らずに全部見せる（完了条件5・6U3）。高さが LIST_FULL_MIN_H より小さい画面では、行の印を
+  // 狭い形（顔・ジャンルの印・ランク）にし、行を低くする（持ち味の札・★テーマは「i」のシートで見る）。高さのある画面は全部の印（full）。
+  // 切り替えは描くときの高さで決める（描いたあとに高さが変わっても描き直さない）。画面の数（UC6）で、ゲームの数ではない
+  var LIST_FULL_MIN_H = 740;
+  ui.LIST_FULL_MIN_H = LIST_FULL_MIN_H;
+  ui.listTagNarrow = function () {
+    return (Number(globalThis.innerHeight) || 0) < LIST_FULL_MIN_H;
   };
 
   // ---- くわしく見るシート ----

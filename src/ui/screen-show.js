@@ -11,6 +11,8 @@
 // 見た目は src/styles/show.css
 // T-605（企画書15.2・15.2a）：曲順の行は印（full）を付け、名前と印の欄を押すとくわしく見るシート（止まる画面）。本番は狭い形の印
 // （いまの組の札・次の組・出来の一覧）だけで、シートは開かない（自動で進むので、開くボタンを置かない）
+// T-605 の直し（回317-1）：高さが ui.LIST_FULL_MIN_H より小さい画面では、曲順の行の印を狭い形（顔・ジャンルの印・ランク）にし、
+// 行の高さを▲▼のボタンの高さ（44px）まで詰め、見出しの説明の文を出さない（画面の根に .rows-narrow）。8組を送らずに全部見せる
 (function () {
   'use strict';
   var Dopa = globalThis.Dopa;
@@ -64,12 +66,14 @@
     });
   }
 
-  function orderRow(v, o, slot, i, moved, listBox) {
+  function orderRow(v, o, slot, i, moved, listBox, narrow) {
     var s = singerOf(v, slot.singerId);
     var tori = i === o.ootoriIndex ? 'ootori' : i === o.toriIndex ? 'tori' : null;
     var n = o.slots.length;
     // T-605：左の列は 時刻／組。真ん中は 名前（＋トリ・大トリ）／ 印（顔・ジャンルの印・ランク・持ち味の札・★テーマ。入らなければ折る）で、
     // 1つのボタン（押すとくわしく見るシート。名前の右の小さな「i」が目印）。ジャンルの名前の字は印（ジャンルの印）に替えた
+    // 狭い形（T-605 の直し）では、トリ・大トリの札を印の行（狭い形の印のうしろ）に移し、名前の行を名前に使う（幅320でも名前を切らない）
+    var toriChip = tori ? el('span', { class: 'chip gold od-tori', 'data-tori': tori, 'data-nowrap': true, text: tori === 'ootori' ? '大トリ' : 'トリ' }) : null;
     var main = s
       ? el('button', {
         type: 'button',
@@ -80,10 +84,10 @@
       }, [
         el('span', { class: 'od-name-line' }, [
           el('span', { class: 'od-name', 'data-name': 'clip', 'data-sname': s.id, text: s.name }),
-          tori ? el('span', { class: 'chip gold od-tori', 'data-tori': tori, 'data-nowrap': true, text: tori === 'ootori' ? '大トリ' : 'トリ' }) : null,
+          narrow ? null : toriChip,
           el('span', { class: 'sg-info-i od-i', 'aria-hidden': 'true', text: 'i' }),
         ]),
-        el('span', { class: 'od-tag-line' }, [ui.singerTag(s)]),
+        el('span', { class: 'od-tag-line' }, [ui.singerTag(s, { narrow: narrow }), narrow ? toriChip : null]),
       ])
       : el('span', { class: 'od-main' }, [el('span', { class: 'od-name', 'data-name': 'clip', text: slot.singerId })]);
     return el('li', { class: 'od-row team-' + slot.team + (moved ? ' moved' : '') + (tori ? ' is-' + tori : ''), 'data-index': i, 'data-singer': slot.singerId }, [
@@ -105,12 +109,14 @@
     (ctx.events || []).forEach(function (e) {
       if (e.type === 'selected' && e.what === 'order') moved = e.value;
     });
+    // T-605 の直し：高さの小さい画面では行の印を狭い形にし、行を低くして8組を送らずに全部見せる（ui.listTagNarrow。show.css の .rows-narrow）
+    var narrow = ui.listTagNarrow();
     var listBox = el('ol', { class: 'od-list scroll', 'aria-label': '曲順' });
     o.slots.forEach(function (slot, i) {
-      listBox.appendChild(orderRow(v, o, slot, i, moved.indexOf(i) >= 0, listBox));
+      listBox.appendChild(orderRow(v, o, slot, i, moved.indexOf(i) >= 0, listBox, narrow));
     });
     root.appendChild(
-      el('div', { class: 'screen show-order order fit' }, [
+      el('div', { class: 'screen show-order order fit' + (narrow ? ' rows-narrow' : '') }, [
         ui.eventHead(v, '曲順の発表', '後半ほど見ている人が多い。最後の2組がトリと大トリ。'),
         el('section', { class: 'od-sum' }, [
           el('p', { class: 'od-sum-row' }, [
