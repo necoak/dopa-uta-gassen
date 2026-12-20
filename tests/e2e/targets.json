@@ -108,6 +108,10 @@
   "preset": "autumn"
  },
  {
+  "screen": "train",
+  "preset": "info"
+ },
+ {
   "screen": "stage",
   "preset": null
  },
