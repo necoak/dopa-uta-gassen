@@ -160,6 +160,26 @@ test('(1)(2) 名前と紹介の一文：架空（禁止語・画面に出さな�
   assert.deepEqual(problems, []);
 });
 
+// H-061 (1)：名物歌手の一文は格を言わない（格は出場回数で年ごとに変わるので、固定の文に書くとずれる）。
+// 格の語＝config.tiers の label・blurbs.tier・blurbs.plain（新人のひな形で格の代わりに使う語）と、格を言う一般の語。
+// 新人の一文（ひな形）はかならず blurbs.tier の語を含むので、格の語のない名物歌手の一文はひな形の文と取り違えない。
+// ジャンルが読み取れるように、一文は blurbs.genre のそのジャンルの言い方を含む
+const TIER_LIKE_WORDS = ['新人', 'ベテラン', '若手', '大物', 'デビュー', '初登場']; // 格を言う一般の語（テストの期待）
+test('(1) 名物歌手の一文：格の語（初出場・常連・大御所など）を含まず、そのジャンルの言い方を含む。16組の文はどれも違い、新人のひな形の文と重ならない（H-061）', () => {
+  const b = c.blurbs;
+  const tierWords = [...new Set([...config.tiers.map((t) => t.label), ...Object.values(b.tier), ...Object.values(b.plain), ...TIER_LIKE_WORDS])];
+  assert.ok(tierWords.includes('初出場') && tierWords.includes('常連') && tierWords.includes('大御所'));
+  const bad = [];
+  for (const st of c.stars) {
+    for (const w of tierWords) if (st.blurb.includes(w)) bad.push(`${st.name}「${st.blurb}」に「${w}」`);
+    if (!st.blurb.includes(b.genre[st.genre])) bad.push(`${st.name}「${st.blurb}」にジャンルの言い方「${b.genre[st.genre]}」がない`);
+  }
+  assert.deepEqual(bad, []);
+  assert.equal(new Set(c.stars.map((st) => st.blurb)).size, c.stars.length, '16組の一文はどれも違う');
+  // 新人のひな形の文はかならず格の語を含む（ひな形の main と withLow が {tier} を持つ）
+  assert.ok(b.main.includes('{tier}') && b.withLow.includes('{tier}'));
+});
+
 // ---------------------------------------------------------------------------
 // (2) 最初の顔ぶれ（createRoster。11.7 (u1)）
 // ---------------------------------------------------------------------------
