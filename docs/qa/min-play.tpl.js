@@ -20,6 +20,11 @@
 //   知らせの回数（flash:* の ui.motion.log の行）が eventOpened を出した advance の回数と同じこと、知らせが skipped でなく ms ＝ timing.eventFlash × 倍率であることを見る。
 //   知らせのある4月1日（.y-news）は、止まって始まる（1.2秒待っても state が変わらず知らせも出ない）→ 「▶ 進める」の1タップ → 進みが始まる。0 なら前と同じ（year は ui.act＋ui.route で進める。知らせは出ない）。
 //   式に `-e "s/__TIMER__/0/"` を足す。shot の --eval は1回 300 秒までなので、本物のタイマーで通すのは 1〜2 年にする（1年で約 40〜60 秒）。
+// 回324-1（T-607 の新しい動きに合わせた）：①知らせだけの画面（予算会議・育成スピンを回したあと、ニュースの好調。`.screen[data-notice="hold"]`）は主ボタンを押さずに、
+//   触らずに notice.holdSec（2.5秒）で自分で年の進行へ戻る。式は押さず（0タップ）、タイマーの代わりに Dopa.ui.notice.fire() を呼ぶ（本物のタイマーの回 __TIMER__ は、画面ごとに1回だけ本物の待ちで戻る
+//   ことも見る）。budget の最少は 回す 1（止める形は 2）、train は 回す 1。news は不祥事など選ぶものだけが画面に来て 1（好調は年の進行の上の知らせ .y-flash[data-flash-hold]。式は act＋route で進めるので画面に来るが、押さずに戻す）。
+//   ②年をまたいだ知らせ（.y-news）は年の進行を止めない（止まって始まらない。最初の1歩の待ちが max(歩み, noticeHold) 秒に延びるだけ）。「▶ 進める」（.y-pause）は押さない（押すと止まる）。year の1回の画面は知らせの有無にかかわらず 0 タップ。
+//   本物のタイマーの知らせ（.y-flash）は、hold（好調）なら key が noticeHold・長さが timing.noticeHold 秒（動きを減らす設定でも縮めない）。
 // __SPON__：スポンサー営業で選ぶ社数（0 が最少の操作。news の画面は、スポンサーを選ばないと出ない）。__RETIRE__：1 なら勇退を選べる年に「勇退する」を2回押す。
 // 押すのは本物のボタン（click()）だけ。タイマーの代わりに出すのは year の advance（tick と同じ。ただし知らせを自分で消さない）と show の perform（tickShow と同じ）だけ。
 // 回160（T-302 の検証）で直した：年をまたいだ知らせ（引退・デビュー）がある4月1日は year が止まって始まる（宿題 H-040 の (1)）ので、
@@ -48,7 +53,7 @@
   // リールの演出の数（ui.motion.begin を包んで数える。ui.motion.log は 50 件までなので使わない）
   const runs = []; const origBegin = ui.motion.begin; ui.motion.begin = function () { const e = origBegin.apply(this, arguments); runs.push(e); return e; };
   let stopsPressed = 0, waited = 0; const waitMs = [];
-  const EXPECT = { budget: LIVE && STOP ? 3 : 2, plan: 3, train: 2, sponsor: 1 + SPON, offer: 2, stage: 1, guest: 1, news: 1, announce: 1, trouble: 1, order: 1, show: 1, result: 1, ending: 1 };
+  const EXPECT = { budget: LIVE && STOP ? 2 : 1, plan: 3, train: 1, sponsor: 1 + SPON, offer: 2, stage: 1, guest: 1, news: 1, announce: 1, trouble: 1, order: 1, show: 1, result: 1, ending: 1 };
   const errs = [];
   window.addEventListener('error', (e) => errs.push(e.message));
   const origErr = console.error;
@@ -68,7 +73,7 @@
   const expMsF = (reduced) => { const t = Dopa.config.timing; return t.eventFlash * 1000 * (reduced && t.effectKeys.indexOf('eventFlash') >= 0 ? t.reducedMotion : 1); };
   const all = {}; const plain = []; // 何も起きない年のタップ数
   const visitHist = {}; const visitHistStop = {}; // 回246（T-506）：「待つ形（最少）」と「止める形」を分けて数える。止められない画面（result・sponsor・plan など）はいつも待つ形
-  let taps = 0; let noticeTaps = 0; let laterStarts = 0, laterNotice = 0; const noticeYears = []; const quietYears = [];
+  let taps = 0; let noticeYearsSeen = 0; const holdSeen = {}; const holdReal = {}; const holdRealMs = []; let laterStarts = 0, laterNotice = 0; const noticeYears = []; const quietYears = [];
   const click = (b, why) => { if (!b || b.disabled) throw new Error('押せない: ' + why + '（' + scr() + '）'); b.click(); taps++; };
   for (const seed of SEEDS) {
     const seen = {}; const yearTaps = []; let ended = false; let years = 0;
@@ -79,14 +84,17 @@
       let cur = null; // 今年の { taps, events: [] }
       let lead = { taps: 0, notice: 0, seq: [] }; // 結果の「次の年へ」から予算会議までの year のタップ（cur ができる前。知らせのある4月1日の1タップ）
       let visit = null; // { sc, taps }
+      // 画面ごとの最少のタップ。回324-1：おすすめが選ばれた状態で開く画面（T-606。plan のテーマ・司会、sponsor の既定の選び）は、開いたときの選びを見て数える
+      // （plan＝選ばれていないものの数＋主ボタン 1、sponsor＝足りない社の数＋主ボタン 1）。知らせだけの画面だけの訪問（news の好調）は 0
+      const want = (v) => v.holdOnly ? 0 : v.sc === 'plan' ? 1 + (v.pre.theme ? 0 : 1) + (v.pre.host ? 0 : 1) : v.sc === 'sponsor' ? 1 + Math.max(0, SPON - v.pre.spon) : EXPECT[v.sc];
       const endVisit = () => {
         if (!visit) return;
         const sc = visit.sc; const key = sc + ':' + visit.taps; if (cur && !cur.closed) (cur.seq = cur.seq || []).push(sc + ':' + visit.taps); else if (sc === 'year' && visit.taps) lead.seq.push(sc + ':' + visit.taps);
-        if (sc === 'year' && visit.taps !== (visit.notice ? 1 : 0)) fail('seed ' + seed + ' year の1回の画面で ' + visit.taps + ' タップ（知らせ' + (visit.notice ? 'あり：最少 1' : 'なし：最少 0') + '）');
+        if (sc === 'year' && visit.taps !== 0) fail('seed ' + seed + ' year の1回の画面で ' + visit.taps + ' タップ（知らせの有無にかかわらず 0 のはず。T-607）');
         { const h = visit.stops ? visitHistStop : visitHist; h[key] = (h[key] || 0) + 1; }
         if (sc === 'cut') { if (visit.taps !== visit.cutClicks + 1) fail('seed ' + seed + ' cut taps ' + visit.taps + ' != ' + (visit.cutClicks + 1)); }
         else if (visit.retire) { /* 勇退の年は主ボタンのほかに「勇退する」を2回押す */ }
-        else if (EXPECT[sc] !== undefined && visit.taps !== EXPECT[sc] + (sc === 'budget' ? 0 : visit.stops) + visit.searches) fail('seed ' + seed + ' ' + sc + ' の1回の画面で ' + visit.taps + ' タップ（最少 ' + (EXPECT[sc] + (sc === 'budget' ? 0 : visit.stops) + visit.searches) + '）');
+        else if (EXPECT[sc] !== undefined && visit.taps !== want(visit) + (sc === 'budget' ? 0 : visit.stops) + visit.searches) fail('seed ' + seed + ' ' + sc + ' の1回の画面で ' + visit.taps + ' タップ（最少 ' + (want(visit) + (sc === 'budget' ? 0 : visit.stops) + visit.searches) + '）');
         if (visit.searches > 1) fail('seed ' + seed + ' ' + sc + ' の1回の画面で「代わりを探す」を ' + visit.searches + ' 回押した（1回だけのはず）');
         if (visit.stops > 1) fail('seed ' + seed + ' ' + sc + ' の1回の画面で「止める」を ' + visit.stops + ' 回押した（回198。育成スピン・打診・予算会議は、1回の画面でリールが1回だけ回る）');
         visit = null;
@@ -98,7 +106,7 @@
         if (sc === 'title') break;
         if (sc !== st.phase) { fail('seed ' + seed + ' phase ' + st.phase + ' なのに画面 ' + sc); break; }
         if (document.documentElement.scrollWidth > innerWidth + 1) fail('seed ' + seed + ' ' + sc + ' 横スクロール');
-        if (!visit || visit.sc !== sc) { endVisit(); visit = { sc, taps: 0, cutClicks: 0, stops: 0, searches: 0, notice: sc === 'year' && $('.y-news') ? 1 : 0 }; }
+        if (!visit || visit.sc !== sc) { endVisit(); visit = { sc, taps: 0, cutClicks: 0, stops: 0, searches: 0, notice: sc === 'year' && $('.y-news') ? 1 : 0, pre: { theme: !!$('[data-theme][aria-pressed="true"]'), host: !!$('[data-host][aria-pressed="true"]'), spon: $$('[data-sponsor][aria-pressed="true"]').length } }; }
         if (sc === 'budget' && (!cur || cur.closed)) { cur = { taps: lead.taps, events: [], closed: false, y: st.year, notice: lead.notice, seq: lead.seq.slice() }; lead = { taps: 0, notice: 0, seq: [] }; }
         const t0 = taps;
         const pbn = $('[data-primary]');
@@ -113,28 +121,50 @@
             if (ui.reel.spinning() || document.querySelector('.screen[data-fx]')) { fail('seed ' + seed + ' ' + sc + ' リールが止まらない'); break; }
             waited++; waitMs.push(Math.round(performance.now() - w0));
           }
+        } else if (sc !== 'year' && $('.screen[data-notice="hold"]')) {
+          // 回324-1（T-607）：知らせだけの画面（予算会議・育成スピンを回したあと、ニュースの好調。view の notice.only）は押さない（0タップ）。
+          // 触らずに notice.holdSec 秒で自分で年の進行へ戻る。式はタイマーの代わりに ui.notice.fire() を呼ぶ（タイマーが呼ぶのと同じ関数）。本物のタイマーの回（__TIMER__）は、画面ごとに1回だけ本物の待ちで戻ることを見る
+          const root = $('.screen[data-notice="hold"]'); const nt = ui.notice.state(); const nv = ui.notice.of();
+          if (!nv || !nv.only || !nt || nt.phase !== st.phase) fail('seed ' + seed + ' ' + sc + ' data-notice="hold" なのに ui.notice が待っていない');
+          if (!$('[data-notice-hint]')) fail('seed ' + seed + ' ' + sc + ' 知らせだけの画面に [data-notice-hint] がない');
+          if (nt && Number(root.getAttribute('data-notice-ms')) !== nt.ms) fail('seed ' + seed + ' ' + sc + ' data-notice-ms が ui.notice.state().ms と違う');
+          if (nt && nt.ms !== Dopa.config.timing.noticeHold * 1000) fail('seed ' + seed + ' ' + sc + ' 待ちが noticeHold と違う ' + nt.ms);
+          if (nt && nt.ticking !== ui.motion.active()) fail('seed ' + seed + ' ' + sc + ' タイマーの有無が演出を動かすかと合わない（ticking ' + nt.ticking + '・active ' + ui.motion.active() + '）');
+          holdSeen[sc] = (holdSeen[sc] || 0) + 1; if (sc === 'news' && visit.taps === 0) visit.holdOnly = 1;
+          const ph0 = st.phase;
+          if (TIMER && nt && nt.ticking && !holdReal[sc]) {
+            holdReal[sc] = 1; const w0 = performance.now(); const lim = w0 + nt.ms + 2500;
+            while (ui.app.state && ui.app.state.phase === ph0 && ui.notice.state() && performance.now() < lim) await sleep(10);
+            const w = performance.now() - w0; holdRealMs.push(sc + ' ' + Math.round(w) + 'ms');
+            if (ui.app.state && ui.app.state.phase === ph0 && ui.notice.state()) fail('seed ' + seed + ' ' + sc + ' 触らずに ' + Math.round(w) + 'ms 待っても年の進行へ戻らない（予定 ' + nt.ms + 'ms）');
+            else if (w < nt.ms - 50 || w > nt.ms + 400) fail('seed ' + seed + ' ' + sc + ' 触らずに戻るまで ' + Math.round(w) + 'ms（予定 ' + nt.ms + 'ms）');
+          } else if (!ui.notice.fire()) fail('seed ' + seed + ' ' + sc + ' ui.notice.fire() が戻していない');
+          if (ui.app.state && ui.app.state.phase === ph0 && scr() === ph0 && $('.screen[data-notice="hold"]')) fail('seed ' + seed + ' ' + sc + ' 知らせだけの画面から戻らない');
         } else if (sc === 'year') {
           const box = $('.y-news'); const ys = ui.yearRun.state();
           if (st.day === 0 && st.year > 1 && (!visit.counted)) { visit.counted = 1; laterStarts++; if (box) laterNotice++; } // 2年目以降の4月1日と、そのうち知らせのある回数
+          // 回324-1（T-607）：年をまたいだ知らせ（.y-news）は年の進行を止めない。止まって始まらず（paused false・ticking true・主ボタンは「■ 止める」）、最初の1歩の待ちだけが
+          // max(その歩み, noticeHold) 秒に延びる。式は押さない（押すと止まる）。知らせは最初の1歩（tick）で消える
+          let preWait = 0; // 知らせのある4月1日で先に待った ms（待ちの合計に入れる）
           if (box) {
             if (!ui.newYearNotice.get()) fail('seed ' + seed + ' 知らせの箱があるのに ui.newYearNotice.get() が null');
-            if (!ys.paused || ys.ticking) fail('seed ' + seed + ' 知らせが出ているのに止まっていない（paused ' + ys.paused + '・ticking ' + ys.ticking + '）');
-            if (TIMER && st.year <= TIMER) { // 回206：知らせのある4月1日は止まって始まる。1.2秒待っても state が変わらず、知らせ（.y-flash）も出ない
-              const j0 = JSON.stringify(ui.app.state); const n0 = advLog.length; await sleep(1200);
-              if (JSON.stringify(ui.app.state) !== j0 || advLog.length !== n0 || $('.y-flash') || ui.yearRun.state().flash || scr() !== 'year') fail('seed ' + seed + ' ' + st.year + '年目 知らせのある4月1日が1.2秒で進んだ・知らせが出た');
-              noticeStill++;
-            }
+            if (ys.paused || !ys.ticking) fail('seed ' + seed + ' 知らせが出ているのに年の進行が止まっている（paused ' + ys.paused + '・ticking ' + ys.ticking + '）');
             const pb = $('.y-pause');
-            if (!pb || pb.textContent !== '▶ 進める') fail('seed ' + seed + ' 知らせが出ているのに主ボタンが「' + (pb && pb.textContent) + '」');
-            click(pb, '▶ 進める'); noticeTaps++;
-            if (ui.newYearNotice.get() || $('.y-news')) fail('seed ' + seed + ' 「▶ 進める」のあとも知らせが残っている');
-            if (ui.yearRun.state().paused || !ui.yearRun.state().ticking) fail('seed ' + seed + ' 「▶ 進める」のあとに進みが始まっていない');
+            if (!pb || pb.textContent !== '■ 止める') fail('seed ' + seed + ' 知らせが出ているときの主ボタンが「' + (pb && pb.textContent) + '」（「■ 止める」のはず）');
+            if (TIMER && st.year <= TIMER) { // 回206→回324-1：知らせのある4月1日は、最初の1歩を max(歩み, noticeHold) 秒待つ。1.2秒では state が変わらず、知らせの箱も残る
+              const j0 = JSON.stringify(ui.app.state); const n0 = advLog.length; await sleep(1200);
+              if (JSON.stringify(ui.app.state) !== j0 || advLog.length !== n0 || $('.y-flash') || ui.yearRun.state().flash || scr() !== 'year' || !$('.y-news')) fail('seed ' + seed + ' ' + st.year + '年目 知らせのある4月1日が1.2秒で進んだ・知らせが消えた');
+              noticeStill++; preWait = 1200;
+            }
+            noticeYearsSeen++;
           } else {
             if (ys.paused) fail('seed ' + seed + ' 知らせがないのに year が止まっている（タップが増える）');
-            if (!ys.ticking) fail('seed ' + seed + ' 知らせがない year でタイマーが動いていない（' + E.view(st).date.label + '・' + (st.year) + '年目・paused ' + ys.paused + '）');
+            if (!ys.ticking) fail('seed ' + seed + ' 知らせがない year でタイマーが動いていない（' + E.view(st).date.label + '・' + (st.year) + '年目・paused ' + ys.paused + '・ticking ' + ys.ticking + '）');
+          }
+          {
             if (TIMER && st.year <= TIMER) {
               // 回206：本物のタイマーに任せる。画面の根が year でなくなるまで待つ（知らせのあいだは画面 year のまま phase だけ進んでいる）
-              const a0 = advLog.length; const r0 = runs.length; const t0w = performance.now(); const lim = t0w + 150000;
+              const a0 = advLog.length; const r0 = runs.length; const t0w = performance.now() - preWait; const lim = t0w + 150000;
               while (scr() === 'year' && performance.now() < lim) {
                 if (ui.pace.paused()) { fail('seed ' + seed + ' 本物のタイマーで待つあいだに year が止まった'); break; }
                 await sleep(5);
@@ -142,18 +172,20 @@
               const waitedMs = performance.now() - t0w;
               if (scr() === 'year') { fail('seed ' + seed + ' ' + st.year + '年目 year が ' + Math.round(waitedMs) + 'ms たっても終わらない'); break; }
               const adv = advLog.slice(a0); const fls = runs.slice(r0).filter((e) => e.name.indexOf('flash:') === 0);
-              const stepMs = adv.reduce((a, x) => a + Dopa.config.timing[x.pk] * 1000, 0); const flMs = fls.reduce((a, e) => a + e.ms, 0);
+              const stepMs = adv.reduce((a, x, i) => a + Math.max(Dopa.config.timing[x.pk], i === 0 && box ? Dopa.config.timing.noticeHold : 0) * 1000, 0); const flMs = fls.reduce((a, e) => a + e.ms, 0);
               const openedN = adv.reduce((a, x) => a + x.opened, 0);
               const slack = waitedMs - (stepMs + flMs);
               yearReps.push({ seed, year: st.year, advances: adv.length, flashes: fls.length, opened: openedN, flashMsSum: flMs, stepMsSum: stepMs, waitedMs: Math.round(waitedMs), slack: Math.round(slack), reduced: fls.length ? fls[0].reduced : ui.motion.reduced() });
               if (fls.length !== openedN) { fail('seed ' + seed + ' ' + st.year + '年目 知らせ ' + fls.length + ' 回と eventOpened を出した advance ' + openedN + ' 回が合わない'); timerBad++; }
               if (slack < -30 || slack > 60 + 8 * (adv.length + fls.length)) { fail('seed ' + seed + ' ' + st.year + '年目 待ち ' + Math.round(waitedMs) + 'ms が 予定（歩み ' + Math.round(stepMs) + ' ＋ 知らせ ' + Math.round(flMs) + '）と ' + Math.round(slack) + 'ms ずれる'); timerBad++; }
               fls.forEach((e) => { flashEntries.push(e); const len = e.endedAt - e.startedAt; const reduced = ui.motion.reduced();
-                if (e.skipped || e.key !== 'eventFlash' || Math.abs(e.ms - expMsF(reduced)) > 1e-6 || len < e.ms - 1 || len > e.ms + 150) { fail('seed ' + seed + ' ' + st.year + '年目 知らせの記録が合わない ' + JSON.stringify({ name: e.name, key: e.key, ms: e.ms, skipped: e.skipped, len: Math.round(len) })); timerBad++; } });
+                const want = e.key === 'noticeHold' ? Dopa.config.timing.noticeHold * 1000 : expMsF(reduced); // 知らせだけの知らせ（好調。hold）は noticeHold 秒。動きを減らす設定でも縮めない
+                if (e.skipped || (e.key !== 'eventFlash' && e.key !== 'noticeHold') || Math.abs(e.ms - want) > 1e-6 || len < e.ms - 1 || len > e.ms + 150) { fail('seed ' + seed + ' ' + st.year + '年目 知らせの記録が合わない ' + JSON.stringify({ name: e.name, key: e.key, ms: e.ms, skipped: e.skipped, len: Math.round(len) })); timerBad++; } });
               if (scr() !== ui.app.state.phase) { fail('seed ' + seed + ' 知らせのあと画面 ' + scr() + ' と phase ' + ui.app.state.phase + ' が違う'); break; }
-              continue; // 次の画面から（year の1回の画面は、知らせのある4月1日の1タップだけ）
+              continue; // 次の画面から（year の1回の画面は、知らせの有無にかかわらず0タップ）
             }
-            ui.act(E.actions(st)[0]); ui.route(); // tick と同じ（知らせは自分で消さない）
+            ui.newYearNotice.clear(); // tick と同じ：年をまたいだ知らせは最初の1歩で消す（T-607）
+            ui.act(E.actions(st)[0]); ui.route();
           }
         } else if (sc === 'show') {
           const v = E.view(st).show;
@@ -209,9 +241,9 @@
   // 回246（T-506）：何も起きない年のタップ数の分布を、待つ形（その年に「止める」を押していない）と止める形（1回でも押した）に分けて出す（EV7。止めると M4 のたびにタップが増える）
   const plainDist = (list) => { const set = {}; const no = {}; const yes = {}; list.forEach((p) => { set[p.taps] = (set[p.taps] || 0) + 1; const t = p.notice ? yes : no; t[p.taps] = (t[p.taps] || 0) + 1; }); return list.length + ' 回 タップ数の分布 ' + JSON.stringify(set) + '（知らせなし ' + JSON.stringify(no) + '・知らせあり ' + JSON.stringify(yes) + '）'; };
   const plainWait = plain.filter((p) => !p.stops); const plainStop = plain.filter((p) => p.stops);
-  const sumLine = (LIVE ? 'リール（live）：回った ' + reelRuns + ' 回・待った ' + waited + '・「止める」を押した ' + stopsPressed + '・skipped ' + reelSkipped + '・待った実際の ms の最小〜最大 ' + (waitMs.length ? Math.min.apply(null, waitMs) + '〜' + Math.max.apply(null, waitMs) : '-') + '\n' : '') + (RETIRE ? '勇退：1回押しで止まった ' + retire1 + '・2回押しで ending ' + retired + '\n' : '') + 'Dopa.sim.decide の呼び出し：遊んでいる間 ' + simPlay + '（対照の見本の作り方 ' + simPreset + '）\n全体 通った画面 ' + Object.keys(all).length + '／17' + (missing.length ? '（出会わない ' + missing.join(',') + '）' : '') + ' | 何も起きない年 ' + plain.length + ' 回のうち 待つ形（最少）' + plainDist(plainWait) + '／止める形 ' + plainDist(plainStop) + ' | 「▶ 進める」を押した数 ' + noticeTaps + ' | 2年目以降の4月1日 ' + laterStarts + ' 回のうち知らせあり ' + laterNotice + ' | 例 ' + JSON.stringify(plain.slice(0, 2));
+  const sumLine = (LIVE ? 'リール（live）：回った ' + reelRuns + ' 回・待った ' + waited + '・「止める」を押した ' + stopsPressed + '・skipped ' + reelSkipped + '・待った実際の ms の最小〜最大 ' + (waitMs.length ? Math.min.apply(null, waitMs) + '〜' + Math.max.apply(null, waitMs) : '-') + '\n' : '') + (RETIRE ? '勇退：1回押しで止まった ' + retire1 + '・2回押しで ending ' + retired + '\n' : '') + 'Dopa.sim.decide の呼び出し：遊んでいる間 ' + simPlay + '（対照の見本の作り方 ' + simPreset + '）\n全体 通った画面 ' + Object.keys(all).length + '／17' + (missing.length ? '（出会わない ' + missing.join(',') + '）' : '') + ' | 何も起きない年 ' + plain.length + ' 回のうち 待つ形（最少）' + plainDist(plainWait) + '／止める形 ' + plainDist(plainStop) + ' | 年をまたぐ知らせのある年の始め（押さずに進めた。0タップ） ' + noticeYearsSeen + ' | 知らせだけの画面（押さずに戻した。0タップ） ' + JSON.stringify(holdSeen) + (holdRealMs.length ? '（本物の待ちで戻った ' + holdRealMs.join('・') + '）' : '') + ' | 2年目以降の4月1日 ' + laterStarts + ' 回のうち知らせあり ' + laterNotice + ' | 例 ' + JSON.stringify(plain.slice(0, 2));
   if (errs.length) fail('例外・console.error ' + errs.length + ' 件 ' + errs[0]);
   try { if (localStorage.length) fail('保存しない URL なのに localStorage に書いた'); } catch (x) { /* 使えない */ }
   const histOf = (h) => Object.keys(h).sort().map((k) => k + '×' + h[k]).join(' ');
-  return { ok, text: (ok ? 'ok' : 'NG') + '\n' + lines.join('\n') + '\n' + sumLine + '\n画面ごとのタップ数の分布・待つ形（最少。画面:1回の画面のタップ×回数。止められない画面はいつもここ） ' + histOf(visitHist) + '\n画面ごとのタップ数の分布・止める形（「止める」を押した画面。待つ形より1タップ増える） ' + (histOf(visitHistStop) || 'なし（この回は「止める」を押していない）') + (SEARCH ? '\n代わり探し：探した ' + searchedN + ' 回・見つかった ' + foundN + ' 回' : '') + (TIMER ? '\n本物のタイマーの year（' + yearReps.length + ' 年分。設定 ' + (ui.motion.reduced() ? 'reduce' : 'normal') + '・知らせ1回の ms ' + expMsF(ui.motion.reduced()) + '）：知らせ合計 ' + yearReps.reduce((a, x) => a + x.flashes, 0) + ' 回（eventOpened ' + yearReps.reduce((a, x) => a + x.opened, 0) + '）・待ちの合計 ' + yearReps.reduce((a, x) => a + x.waitedMs, 0) + 'ms ＝ 歩み ' + Math.round(yearReps.reduce((a, x) => a + x.stepMsSum, 0)) + ' ＋ 知らせ ' + Math.round(yearReps.reduce((a, x) => a + x.flashMsSum, 0)) + '（知らせの回数 × ms）＋ ずれ ' + yearReps.reduce((a, x) => a + x.slack, 0) + 'ms・知らせのある4月1日が止まって始まった ' + noticeStill + ' 回・不合格 ' + timerBad + '\n' + yearReps.map((x) => 'seed ' + x.seed + ' ' + x.year + '年目 歩み' + x.advances + '・知らせ' + x.flashes + '（開いた ' + x.opened + '）・歩み ' + Math.round(x.stepMsSum) + '＋知らせ ' + Math.round(x.flashMsSum) + '＝' + Math.round(x.stepMsSum + x.flashMsSum) + 'ms・実際 ' + x.waitedMs + 'ms・ずれ ' + x.slack + 'ms').join('\n') : '') + (fails.length ? '\n' + fails.join('\n') : '') };
+  return { ok, text: (ok ? 'ok' : 'NG') + '\n' + lines.join('\n') + '\n' + sumLine + '\n画面ごとのタップ数の分布・待つ形（最少。画面:1回の画面のタップ×回数。止められない画面はいつもここ） ' + histOf(visitHist) + '\n画面ごとのタップ数の分布・止める形（「止める」を押した画面。待つ形より1タップ増える） ' + (histOf(visitHistStop) || 'なし（この回は「止める」を押していない）') + (SEARCH ? '\n代わり探し：探した ' + searchedN + ' 回・見つかった ' + foundN + ' 回' : '') + (TIMER ? '\n本物のタイマーの year（' + yearReps.length + ' 年分。設定 ' + (ui.motion.reduced() ? 'reduce' : 'normal') + '・知らせ1回の ms ' + expMsF(ui.motion.reduced()) + '）：知らせ合計 ' + yearReps.reduce((a, x) => a + x.flashes, 0) + ' 回（eventOpened ' + yearReps.reduce((a, x) => a + x.opened, 0) + '・うち好調の hold（key noticeHold） ' + flashEntries.filter((e) => e.key === 'noticeHold').length + '）・待ちの合計 ' + yearReps.reduce((a, x) => a + x.waitedMs, 0) + 'ms ＝ 歩み ' + Math.round(yearReps.reduce((a, x) => a + x.stepMsSum, 0)) + ' ＋ 知らせ ' + Math.round(yearReps.reduce((a, x) => a + x.flashMsSum, 0)) + '（知らせの回数 × ms）＋ ずれ ' + yearReps.reduce((a, x) => a + x.slack, 0) + 'ms・知らせのある4月1日が止まって始まった ' + noticeStill + ' 回・不合格 ' + timerBad + '\n' + yearReps.map((x) => 'seed ' + x.seed + ' ' + x.year + '年目 歩み' + x.advances + '・知らせ' + x.flashes + '（開いた ' + x.opened + '）・歩み ' + Math.round(x.stepMsSum) + '＋知らせ ' + Math.round(x.flashMsSum) + '＝' + Math.round(x.stepMsSum + x.flashMsSum) + 'ms・実際 ' + x.waitedMs + 'ms・ずれ ' + x.slack + 'ms').join('\n') : '') + (fails.length ? '\n' + fails.join('\n') : '') };
 })()

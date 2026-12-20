@@ -169,7 +169,7 @@ const evalPlan = {
       runs.push({ label: `min-play seed 302・621・7310 の2社・勇退（${m}）`, tpl: 'docs/qa/min-play.tpl.js', subs: minSubs({ seeds: [302, 621, 7310], spon: 2, retire: 1 }), targets: ['title'], noPresets: true, motion });
       for (const [a, b] of [[1, 50], [51, 100], [101, 150]]) runs.push({ label: `min-play seed ${a}〜${b} の0社（${m}）`, tpl: 'docs/qa/min-play.tpl.js', subs: minSubs({ seeds: range(a, b), spon: 0, live: 0 }), targets: ['title'], noPresets: true, motion });
     }
-    runs.push({ label: 'min-play 本物のタイマーで1年（__TIMER__ = 1。seed 4・2社。normal）', tpl: 'docs/qa/min-play.tpl.js', subs: minSubs({ seeds: [4], spon: 2, timer: 1 }), targets: ['title'], noPresets: true, motion: 'normal' });
+    runs.push({ label: 'min-play 本物のタイマーで1年（__TIMER__ = 1。seed 4・11（1年目に好調の知らせ）・2社。normal）', tpl: 'docs/qa/min-play.tpl.js', subs: minSubs({ seeds: [4, 11], spon: 2, timer: 1 }), targets: ['title'], noPresets: true, motion: 'normal' });
     runs.push({ label: 'min-play 止める形・代わりを探す（seed 302・621・7310 の2社・勇退。既定）', tpl: 'docs/qa/min-play.tpl.js', subs: minSubs({ seeds: [302, 621, 7310], spon: 2, retire: 1, stop: 1, search: 1 }), targets: ['title'], noPresets: true, motion: 'reduce' });
     return runs;
   },

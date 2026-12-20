@@ -216,8 +216,7 @@
       if (errs(f).length) return 'errs:' + sc; // 例外が出たら待たずに止める（守りが効かないとき、40秒ずつ待たない）
       let acted = false;
       if (sc === 'year') {
-        const pb = qs(f, '.y-news') ? qs(f, '.y-pause') : null;
-        if (pb) { pb.click(); acted = true; }
+        // T-607（回324-1）：年をまたいだ知らせ（.y-news）は年の進行を止めない（最初の1歩を待つだけ）。「▶ 進める」（.y-pause）を押すと逆に止まるので、押さずに本物のタイマーに任せる
       } else if (sc === 'show') {
         const v = f.contentWindow.Dopa.engine.view(stateOf(f)).show;
         if (v.done) { qs(f, '[data-primary]').click(); acted = true; }

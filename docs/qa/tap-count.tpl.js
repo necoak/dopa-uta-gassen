@@ -24,11 +24,11 @@
 // ---- 何を1タップと数えるか（M6 の前と後で変えない。変えるなら PO に上げる。docs/qa/log.md の「M6 の前の基準」に同じ表がある）----
 //   数える：本物のボタンを click() した1回が1タップ。2回押し（data-confirm）は2タップ。
 //   | 画面 | 操作 | タップ |
-//   | budget | 「回す」1、「決めて先へ」1 | 2 |
+//   | budget | 「回す」1。回したあとは知らせだけの画面（0。下の注） | 1 |
 //   | plan | テーマを選ぶ（いまの選びと違うときだけ）1、司会を選ぶ（同）1、「決めて先へ」1 | 最少3（おすすめが選ばれた状態で開くようになれば、AI が選び直すぶんだけ増え、なければ1） |
-//   | train | 一覧で歌手を選ぶ（選んでいる歌手と違うときだけ）1、「回す」1、「決めて先へ」1 | 2〜3 × 年に3回 |
+//   | train | 一覧で歌手を選ぶ（選んでいる歌手と違うときだけ）1、「回す」1。回したあとは知らせだけの画面（0。下の注） | 1〜2 × 年に3回 |
 //   | sponsor | 社ごとに選ぶ1（選び外しも1）、「決めて先へ」1 | 1 ＋ 社の数 |
-//   | news | 「代わりのスポンサーを探す」1（押すとき）、「決めて先へ」1 | 1〜2 |
+//   | news | 「代わりのスポンサーを探す」1（押すとき）、「決めて先へ」1。好調は知らせだけの画面（0。下の注） | 0〜2 |
 //   | offer | 歌手の行を開く1、提示を変える1（相場どおりなら0）、「この条件で打診する」1。1人の打診＝2（相場どおり）。「決めて先へ」1。おまかせは「おまかせで残りを埋める」1 | 1人 2 ＋ 1 |
 //   | stage | 演出ごとに選ぶ1（選び外しも1）、「決めて先へ」1 | 1 ＋ 演出の数 |
 //   | guest | 「呼ぶ」1、または「見送る」1（どちらも1タップで閉じる） | 1 |
@@ -38,14 +38,19 @@
 //   | order | ▲▼で隣と入れ替える1回が1タップ（離れた2つの入れ替えも隣どうしの積み重ね）。manual は、AI の swap の列を最後まで進めた並びになる最少のタップ（後ろの歌手から順に ▲ で上げる＝今の並びと目指す並びの逆転の数）。「決めて先へ」1 | 1 ＋ 入れ替えのぶん |
 //   | show | 全員が歌ったあとの「結果へ」1 | 1 |
 //   | result | 「次の年へ」か「結果カードへ」1 | 1 |
-//   | year | 知らせのある4月1日の「▶ 進める」1。知らせのない年は 0 | 0〜1 |
+//   | year | 年をまたいだ知らせは年の進行を止めないので押すものがない（「▶ 進める」は押さない。押すと止まる） | 0 |
+//   知らせだけの画面（回324-1。T-607。D-065・D-072）は 0 タップと数える：予算会議・育成スピンを回したあと、ニュースの好調（view の notice.only。画面の目印 `.screen[data-notice="hold"]`・`data-notice-ms`・`[data-notice-hint]`）は、
+//     触らずに notice.holdSec（2.5秒）で自分で年の進行へ戻り、画面を押せばすぐ戻る。式は押さず、タイマーの代わりに `Dopa.ui.notice.fire()`（タイマーが呼ぶのと同じ関数）を呼ぶ（LIVE のときも待たない）。
+//     打診のそろったあと・本番の全員のあと・ケチ進行で0以上（T-619 の full・done・recovered）は T-620 までいまのまま主ボタンで止まる（1タップと数える）。
+//     数え方の意味（判断の場面の数え方）は変えていない。前（147cb80。知らせだけの画面を主ボタンで押して戻っていた）と後は、この式で数えた同じ範囲の数で比べる。
 //   数えない：title の「はじめる」・リールの待ち（回している間・止まるまで）・試聴・くわしく見る・「止める」「早送り」（押さない）・
 //   年の進行の advance と本番の perform（式がタイマーの代わりに出す。tick と同じ）・画面の描き直し。
 //   年への割り当て：押した時点の state.year の年に入れる（知らせのある4月1日の「▶ 進める」は、その新しい年の最初のタップ）。
 //   3年目の結果の「次の年へ」までを数える（4年目の4月1日の知らせは数えない）。更迭で終わった年も、結果の「結果カードへ」まで数える。
 //
 // ---- 式が頼る画面の目印（画面のタスクが壊さない。変えるなら qa に知らせる。6U1）----
-//   共通        #app の data-screen（いまの画面名）、[data-primary]（主ボタン。押せるのは disabled でないとき）、.y-news（年をまたいだ知らせの箱）、.y-pause（その主ボタン「▶ 進める」）
+//   共通        #app の data-screen（いまの画面名）、[data-primary]（主ボタン。押せるのは disabled でないとき）、.y-news（年をまたいだ知らせの箱）、.y-pause（年の進行の止める・進める。知らせがあっても進行中は「■ 止める」）、
+//               .screen[data-notice="hold"]（知らせだけの画面）・Dopa.ui.notice.fire()（その待ちを終える）
 //   plan        [data-theme="<id>"]、[data-host="<id>"]
 //   train       .tr-row[data-singer="<id>"]（aria-pressed で選んでいるか）、主ボタン
 //   sponsor     [data-sponsor="<id>"]
@@ -67,6 +72,9 @@
   if (document.documentElement.getAttribute('data-preset') || innerWidth !== 390 || new URLSearchParams(location.search).get('screen') !== 'title') return 'skip';
   if (['auto', 'manual', 'manual-popular'].indexOf(MODE) < 0) return { ok: false, text: 'NG\n__MODE__ は auto・manual・manual-popular のどれか（' + MODE + '）' };
   const POLICY = MODE === 'manual-popular' ? 'popular' : 'balanced';
+  // 前の版（T-607 より前の dist。Dopa.ui.notice がない）でも同じ式で数えられるようにする：知らせだけの画面は主ボタンで戻し（1タップ）、知らせのある4月1日は止まって始まるので「▶ 進める」を押す（1タップ）。
+  // 新しい版（Dopa.ui.notice がある）は上の表のとおり厳しく見る（止まって始まったら NG）。出力の「版」の行に出る
+  const LEGACY = !ui.notice;
   const fails = []; const fail = (m) => { if (fails.length < 30) fails.push(m); };
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const errs = [];
@@ -172,7 +180,8 @@
     throw new Error(sc + ' で主ボタンが押せない');
   };
 
-  const noticeTaps = []; // 知らせのある4月1日の「▶ 進める」を押した年
+  const noticeTaps = []; // 年をまたいだ知らせのある4月1日（押さずに進めた）の年
+  const holdBy = {}; // 知らせだけの画面を押さずに戻した回数（画面ごと）
   const seedLines = []; let traceOut = null; let startedYears = 0; const started = {};
   for (const seed of SEEDS) {
     curSeed = seed; cur = null;
@@ -192,18 +201,35 @@
         if (sc === 'year') {
           const box = $('.y-news'); const ys = ui.yearRun.state();
           if (st.day === 0 && st.year > 1 && !started[seed + ':' + st.year]) { started[seed + ':' + st.year] = 1; startedYears++; } // 2年目以降の4月1日（1年に1回だけ数える）
-          if (box) {
+          // T-607：年をまたいだ知らせ（box）は年の進行を止めない。止まって始まらず、押すものもない（「▶ 進める」は押さない。押すと止まる）。知らせは最初の1歩（tick）で消える
+          if (box && LEGACY) { // 前の版：止まって始まる。「▶ 進める」を押す
             const pb = $('.y-pause');
             if (!pb || pb.textContent !== '▶ 進める') throw new Error('知らせが出ているのに主ボタンが「' + (pb && pb.textContent) + '」');
             await tap(pb, '▶ 進める'); noticeTaps.push(st.year);
-          } else {
-            if (ys.paused) throw new Error('知らせがないのに year が止まっている（タップが増える）');
-            ui.act(E.actions(st)[0]); ui.route(); // tick と同じ（知らせは自分で消さない）
+            continue;
           }
+          if (box) {
+            const pb = $('.y-pause');
+            if (!pb || pb.textContent !== '■ 止める') throw new Error('知らせが出ているときの主ボタンが「' + (pb && pb.textContent) + '」（「■ 止める」のはず。止まって始まっている）');
+            noticeTaps.push(st.year);
+          }
+          if (ys.paused) throw new Error('year が止まっている（タップが増える）');
+          if (!LEGACY) ui.newYearNotice.clear(); // tick と同じ（最初の1歩で知らせを消す）
+          ui.act(E.actions(st)[0]); ui.route();
           continue;
         }
         if (sc === 'show') {
           if (E.view(st).show.done) await primary('結果へ'); else ui.run(ui.findAction('perform'));
+          continue;
+        }
+        if (!LEGACY && document.querySelector('.screen[data-notice="hold"]')) { // T-607：知らせだけの画面は押さない（0タップ）。タイマーの代わりに ui.notice.fire()
+          const nv = ui.notice.of(); const nt = ui.notice.state();
+          if (!nv || !nv.only || !nt || nt.phase !== st.phase) throw new Error('data-notice="hold" なのに ui.notice が待っていない（画面 ' + sc + '）');
+          if (!$('[data-notice-hint]')) throw new Error('知らせだけの画面に [data-notice-hint] がない（画面 ' + sc + '）');
+          const ph0 = st.phase;
+          if (!ui.notice.fire()) throw new Error('ui.notice.fire() が戻していない（画面 ' + sc + '）');
+          if (ui.app.state && ui.app.state.phase === ph0 && document.querySelector('.screen[data-notice="hold"]')) throw new Error('知らせだけの画面から戻らない（画面 ' + sc + '）');
+          bump(holdBy, ph0, 1);
           continue;
         }
         if (MODE === 'auto') await autoStep(sc);
@@ -251,6 +277,7 @@
     if (MODE !== 'auto') lines.push('seed ' + SEEDS[0] + ' 1年目の decide の操作（' + traceOut.dec.length + '）：' + traceOut.dec.join(' / '));
     lines.push('seed ' + SEEDS[0] + ' 1年目に押したタップ（' + traceOut.tap.length + '）：' + traceOut.tap.join(' / '));
   }
+  lines.push('版：' + (LEGACY ? '前（T-607 より前。知らせだけの画面は主ボタンで戻し、知らせのある4月1日は「▶ 進める」を押す）' : '後（T-607。知らせだけの画面は0タップ）'));
   lines.push('モード ' + MODE + '・seed ' + SEEDS.length + ' 個（' + SEEDS[0] + '〜' + SEEDS[SEEDS.length - 1] + '）・各 ' + YEARS + ' 年目まで・LIVE ' + LIVE);
   lines.push('年ごとの平均：' + yearMean);
   lines.push('1年あたりのタップ 最小 ' + min + '・最大 ' + max);
@@ -259,8 +286,9 @@
   if (MODE !== 'auto') lines.push('参考：曲順を AI の swap の列どおり（離れた2つの入れ替えを 2×(b−a)−1 タップで）1つずつ出した場合の曲順のタップ 1年あたり ' + (aiSwap / n).toFixed(2) + '（式が押したのは、同じ並びになる最少の ▲ のタップ：1年あたり ' + ((ops && Object.keys(ops).filter((k) => k.indexOf('order:swap') === 0).reduce((a, k) => a + ops[k], 0)) / n).toFixed(2) + '）');
   lines.push('起きたイベントの年（数えた ' + n + ' 年のうち）：' + (Object.keys(evCount).sort().map((k) => k + ' ' + evCount[k]).join('　') || 'なし'));
   lines.push('何も起きない年（guest・news・cut・trouble がない年）：' + plain.length + ' 年・1年あたり ' + plainMean.toFixed(1) + (plain.length ? '（分布 ' + JSON.stringify(plain.reduce((o, y) => { bump(o, y.taps, 1); return o; }, {})) + '）' : ''));
-  lines.push('知らせのある4月1日の「▶ 進める」：2年目以降の年の始め ' + startedYears + ' 回のうち ' + noticeTaps.length + ' 回');
-  lines.push('集計用 ' + JSON.stringify({ mode: MODE, years: n, taps: total, min, max, screens, ops, plainYears: plain.length, plainTaps: plain.reduce((a, y) => a + y.taps, 0), startedYears, notices: noticeTaps.length, events: evCount, aiSwapTaps: aiSwap }));
+  lines.push('知らせだけの画面を押さずに戻した回数（画面ごと。0タップ）：' + (Object.keys(holdBy).sort().map((k) => k + ' ' + holdBy[k]).join('　') || 'なし'));
+  lines.push('年をまたぐ知らせのある4月1日（押さずに進めた。0タップ）：2年目以降の年の始め ' + startedYears + ' 回のうち ' + noticeTaps.length + ' 回');
+  lines.push('集計用 ' + JSON.stringify({ mode: MODE, years: n, taps: total, min, max, screens, ops, plainYears: plain.length, plainTaps: plain.reduce((a, y) => a + y.taps, 0), startedYears, notices: noticeTaps.length, holds: holdBy, events: evCount, aiSwapTaps: aiSwap }));
   lines.push('タップ: ' + MODE + ' 1年あたり 平均 ' + mean.toFixed(1) + '（' + n + ' 年）');
   return { ok: !fails.length, text: lines.join('\n') };
 })()
