@@ -355,3 +355,67 @@ div.tr-row.picked {
   color: #6b4a07;
   font-weight: 700;
 }
+
+/* ---- T-618：歌手の印（src/ui/singer.js。色と札の形は singer.css。打診の .of-item と同じ作り） ----
+   一覧の行：.tr-item（行のボタンと「i」）。行の中は 顔 | 名前・出場の札（右上は「i」のぶん空ける）／ 印 ／ 人気・勢い | ランク↑ | ✓ */
+.tr-item {
+  position: relative;
+}
+.screen .tr-item > .tr-row {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) auto 1em;
+  grid-template-areas:
+    "face name name name"
+    "face tag tag tag"
+    "stats stats up mark";
+  align-items: center;
+  column-gap: 8px;
+  row-gap: 1px;
+}
+.tr-row > .sface {
+  grid-area: face;
+  align-self: start;
+}
+.tr-row > .tr-name-line {
+  grid-area: name;
+  margin-right: 36px;
+}
+.tr-tag-line {
+  grid-area: tag;
+  display: flex;
+  min-width: 0;
+  margin-right: 36px;
+}
+.tr-row > .tr-stats {
+  grid-area: stats;
+  min-width: 0;
+}
+/* ランク↑の見込みは1行に（行の高さを顔と印の2行＋数の1行に収める） */
+.tr-row > .tr-up {
+  grid-area: up;
+  flex-direction: row;
+  align-items: baseline;
+  gap: 4px;
+}
+.tr-row > .pick-mark {
+  grid-area: mark;
+}
+/* 「i」は行の右上に重ねる（行のボタンの外。押す場所が行とぶつからない） */
+.tr-item > .sg-info {
+  position: absolute;
+  top: 0;
+  right: 0;
+  z-index: 1;
+}
+/* 役のスロットの名前のうしろの印（入らなければ次の行。暗い地でも札はそれぞれの地の色） */
+.tr-out-tag {
+  flex: none;
+  display: flex;
+  min-width: 0;
+  max-width: 100%;
+}
+/* 選んだ歌手の行：狭い形の印（顔・ジャンルの印・ランク）を名前の前に（印は縮めない。名前のほうを「…」で省く） */
+.tr-pick .stag {
+  flex: none;
+  align-self: center;
+}

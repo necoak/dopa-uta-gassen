@@ -26,13 +26,14 @@
     return true;
   }
 
-  // いちばん下の行のボタン（押せないもの＝disabled も入れる。.scroll の箱で隠れた行は入れない）
+  // いちばん下の行のボタン（押せないもの＝disabled も入れる。.scroll の箱で隠れた行は入れない）。
+  // くわしく見るシート（T-618）を開いているあいだは、裏の画面（inert）のボタンは入れない（シートの「閉じる」が主ボタン）
   function lowestRow(root) {
     var list = [];
     var low = null;
     var nodes = root.querySelectorAll('button');
     for (var i = 0; i < nodes.length; i++) {
-      if (!shown(nodes[i])) continue;
+      if (!shown(nodes[i]) || nodes[i].closest('[inert]')) continue;
       var bottom = nodes[i].getBoundingClientRect().bottom;
       list.push({ node: nodes[i], bottom: bottom });
       if (low === null || bottom > low) low = bottom;
@@ -118,7 +119,9 @@
         if (odds[i].querySelector('.tr-odd-p').textContent !== t.odds[i].pLabel) return t.odds[i].key + ' の確率が違う';
       }
       if (ctx.root.querySelector('.tr-result')) return '回す前に結果が出ている';
-      return (b && b.textContent === '回す' && !b.disabled) || '主ボタンが「回す」でない／押せない';
+      // くわしく見るシート（T-618）を開いているあいだは、裏の主ボタンを押せなくしている（data-sheet-held）。その前の押せる／押せないで見る
+      var off = b && b.disabled && !b.hasAttribute('data-sheet-held');
+      return (b && b.textContent === '回す' && !off) || '主ボタンが「回す」でない／押せない';
     }
     if (spinningPreset(ctx)) {
       // 回っている途中：結果（数値とランクアップ）を出さず、役の確率の目安のまま。主ボタンは「止める」

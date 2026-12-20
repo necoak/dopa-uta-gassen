@@ -10,6 +10,12 @@
 // - 行は button.pick.tr-row（data-singer に id）。選んでいる行は .picked と aria-pressed="true" と ✓
 // - 行を押したときは描き直さず、その場で印だけを付け替える（箱の送り位置を保つ）
 // - 回したあとは一覧が人気順に並び直るので、行は id で追い、結果の歌手の行が箱の中に見える位置まで送る
+//
+// T-618（企画書15.2・15.2a）：歌手の名前を出すところ（一覧の行・役のスロットの名前・選んだ歌手）に印（src/ui/singer.js の
+// ui.singerTag・ui.singerFace）を付ける。一覧の行は .tr-item（行のボタンと「i」のボタンを並べる箱。打診の .of-item と同じ作り）に入れ、
+// 「i」は行の右上に重ねる（行のボタンの中に入れない＝選ぶ操作とぶつからない）。行を押したときの動き（選ぶ）は前のまま。
+// 回っているあいだ（見本 spinning も）は「i」を出さない（シートはいまの state で描くので、止まる前に結果を見せてしまう）。
+// 印は一覧と同じ view（回っているあいだは押す前の view）で描く。選んだ歌手の行（箱の外の1行）は狭い形の印（顔・ジャンルの印・ランク）
 (function () {
   'use strict';
   var Dopa = globalThis.Dopa;
@@ -21,6 +27,7 @@
   var POOR_OFF_MIN = 3; // stage:poor の「買えないものが多い」：押せない演出の数がこれ以上
   var TRAIN_FX = 'reel:train'; // 育成スピンの演出の名前（ui.motion.log の name・画面の根の data-fx。T-404）
   var TRAIN_FREEZE = 1; // 見本 train:spinning の、回っている途中で止めた字（config.train.outcomes の何番目のラベルか。決まった字）
+  var INFO_REL_WEIGHT = 1000; // 見本 train:info の「いちばん文字が多い歌手」：仲よし・不仲の1つを、字数よりこれだけ重く数える（offer:info と同じ）
 
   function view() {
     return Dopa.engine.view(ui.app.state);
@@ -106,15 +113,17 @@
     return row && row.rankUp ? row.rankUp.pLabel : '—';
   }
 
-  function singerRow(v, s, row, chosen, spun) {
+  // 一覧の1行：.tr-item に行（選ぶ）と「i」（くわしく見る。info が false なら出さない）を並べる。
+  // 行の中は 顔 | 名前・出場の札（右上は「i」のぶん空ける）／ 印 ／ 人気・勢い | ランク↑ | ✓
+  function singerRow(v, s, row, chosen, spun, info) {
     var tags = [];
     if (s.cast) tags.push(el('span', { class: 'chip tr-cast' + (s.team ? ' team-' + s.team : ''), 'data-cast': s.team || 'cast', text: s.team ? teamLabel(v, s.team) : '出場' }));
     if (s.dropped) tags.push(el('span', { class: 'chip tr-dropped', 'data-dropped': '1', text: '降板' }));
     var body = [
-      el('span', { class: 'pick-main' }, [
-        el('span', { class: 'tr-name-line' }, [el('strong', { class: 'pick-name tr-name', 'data-name': 'clip', text: s.name })].concat(tags)),
-        el('span', { class: 'tr-stats' }, [stat(s, row, 'popularity'), stat(s, row, 'buzz')]),
-      ]),
+      ui.singerFace(s, { size: 'm' }),
+      el('span', { class: 'tr-name-line' }, [el('strong', { class: 'pick-name tr-name', 'data-name': 'clip', text: s.name })].concat(tags)),
+      el('span', { class: 'tr-tag-line' }, [ui.singerTag(s, { face: false })]),
+      el('span', { class: 'tr-stats' }, [stat(s, row, 'popularity'), stat(s, row, 'buzz')]),
       el('span', { class: 'tr-up' }, [
         el('span', { class: 'tr-up-label', 'data-nowrap': true, text: 'ランク↑' }),
         el('strong', { class: 'tr-up-p', 'data-nowrap': true, text: upLabel(row) }),
@@ -122,14 +131,16 @@
       el('span', { class: 'pick-mark', 'aria-hidden': 'true', text: chosen ? '✓' : '' }),
     ];
     var cls = 'pick tr-row' + (chosen ? ' picked' : '') + (s.dropped ? ' dropped' : '');
-    if (spun) return el('div', { class: cls + ' still', 'data-singer': s.id, 'aria-current': chosen ? 'true' : null }, body);
-    return el('button', {
-      type: 'button',
-      class: cls,
-      'data-singer': s.id,
-      'aria-pressed': chosen ? 'true' : 'false',
-      onclick: function () { choose(s.id); },
-    }, body);
+    var main = spun
+      ? el('div', { class: cls + ' still', 'data-singer': s.id, 'aria-current': chosen ? 'true' : null }, body)
+      : el('button', {
+        type: 'button',
+        class: cls,
+        'data-singer': s.id,
+        'aria-pressed': chosen ? 'true' : 'false',
+        onclick: function () { choose(s.id); },
+      }, body);
+    return el('div', { class: 'tr-item' }, [main, info ? ui.singerInfoButton(s.id) : null]);
   }
 
   // 行を押した：選んでいる歌手を替え、描き直さずに印だけ付け替える（一覧の送り位置を保つ）
@@ -156,6 +167,7 @@
     var row = findBy(v.train.rows || [], 'singerId', id);
     return el('p', { class: 'tr-pick' }, [
       el('span', { class: 'tr-pick-label', 'data-nowrap': true, text: '選んだ歌手' }),
+      s ? ui.singerTag(s, { narrow: true }) : null, // T-618：狭い形の印（顔・ジャンルの印・ランク）
       el('strong', { class: 'tr-pick-name', 'data-name': 'clip', text: s ? s.name : '—' }),
       el('span', { class: 'tr-pick-up', 'data-nowrap': true, text: 'ランク↑ ' + upLabel(row) }),
     ]);
@@ -190,12 +202,13 @@
     ]);
   }
 
-  // 役のスロット（暗い箱）：役のリール1本と歌手の名前。その下に、回す前と回っている途中は役の確率の目安、止まったら上がった数値。
-  // mode：idle（回す前）・spinning・frozen（見本の静止画）・stopped
-  function slotPanel(v, mode, reel, reveal) {
+  // 役のスロット（暗い箱）：役のリール1本と歌手の名前と印。その下に、回す前と回っている途中は役の確率の目安、止まったら上がった数値。
+  // mode：idle（回す前）・spinning・frozen（見本の静止画）・stopped。lv は一覧を描く view（回っているあいだは押す前の view。
+  // 名前の印のランクを止まる前に変えない）
+  function slotPanel(v, lv, mode, reel, reveal) {
     var t = v.train;
     var r = t.result;
-    var s = r ? findBy(v.singers, 'id', r.singerId) : null;
+    var s = r ? findBy(lv.singers, 'id', r.singerId) : null;
     var stopped = mode === 'stopped';
     var label = stopped && r.outcome !== 'miss' ? el('span', { class: 'tr-out-mark', 'aria-hidden': 'true', text: '！' }) : null;
     return el('section', { class: 'tr-slot' + (stopped ? ' out-' + r.outcome : '') + (stopped && reveal ? ' reveal' : ''), 'data-mode': mode }, [
@@ -204,6 +217,7 @@
         mode === 'idle'
           ? el('span', { class: 'tr-odds-head', 'data-nowrap': true, text: '役の確率の目安' })
           : el('strong', { class: 'tr-out-name', 'data-name': 'clip', text: s ? s.name : r.singerId }),
+        mode !== 'idle' && s ? el('span', { class: 'tr-out-tag' }, [ui.singerTag(s)]) : null, // T-618：結果の箱の印（入らなければ次の行）
       ]),
       stopped ? resultPanel(r, reveal && !ui.motion.reduced()) : oddsTable(t),
     ]);
@@ -292,8 +306,9 @@
     var id = selectedId(v);
     // 回っているあいだは、押す前の view で一覧を描く（数値と並びは止まってから）。選んだ歌手は回した歌手
     var lv = mode === 'spinning' || mode === 'frozen' ? trainFx.before : v;
+    var info = lv === v; // 「i」は回っているあいだは出さない
     var rows = lv.singers.map(function (s) {
-      return singerRow(lv, s, findBy(lv.train.rows || [], 'singerId', s.id), s.id === id, spun);
+      return singerRow(lv, s, findBy(lv.train.rows || [], 'singerId', s.id), s.id === id, spun, info);
     });
     var list = el('div', { class: 'scroll pick-list tr-list', 'aria-label': '顔ぶれ' }, [el('div', { class: 'pick-group' }, rows)]);
     var reel = ui.reel.create({ class: 'tr-reel' });
@@ -303,7 +318,7 @@
     } else if (mode === 'frozen') ui.reel.freeze([reel], [Dopa.config.train.outcomes[TRAIN_FREEZE].label]);
     var screen = el('div', { class: 'screen prep train fit', 'data-season': t.season }, [
       ui.eventHead(v, t.label, spun ? null : '1人を選んでスロットを回す。はずれでも下がらない。'),
-      slotPanel(v, mode, reel, trainFx.reveal),
+      slotPanel(v, lv, mode, reel, trainFx.reveal),
       list,
       spun ? null : pickBar(v, id),
       trainPrimary(v, mode, id),
@@ -311,10 +326,13 @@
     root.appendChild(screen);
     // 選んでいる歌手の行が箱の中に見えていなければ、見える位置まで送る（id で追う）。
     // 回したあとは一覧が人気順に並び直るので、結果の歌手の行がどこにあっても見えるようにする
+    // 行は .tr-item（「i」の位置の基準。position: relative）の中にあるので、箱の中の位置は .tr-item で測る
     var node = list.querySelector('[data-singer="' + id + '"]');
+    if (node) node = node.parentNode;
     if (node && node.offsetTop + node.offsetHeight > list.clientHeight) {
       list.scrollTop = Math.max(0, node.offsetTop - (list.clientHeight - node.offsetHeight) / 2);
     }
+    ui.singerInfo.flush(); // 見本 info：くわしく見るシートを開いた形（ui.singerInfo.queue）
     if (mode !== 'spinning') return;
     var e = trainFx.event;
     ui.reel.spin([reel], [outcomeLabel(e ? e.outcome : t.result.outcome)], 'trainSpin', trainStopped, { fx: TRAIN_FX, root: screen, glyphs: outcomeGlyphs() });
@@ -405,11 +423,17 @@
     if (!ui.drive(trainAt('spring'))) throw new Error('春の育成スピンに着きません（seed ' + seed + '）');
   }
 
+  // 自己テスト（src/ui/selftest-singer.js）が印を比べる view：回っているあいだは一覧を押す前の view で描くので、それを返す（ほかは null）
+  ui.trainShownView = function () {
+    return (trainFx.mode === 'spinning' || trainFx.mode === 'frozen') && trainFx.before ? trainFx.before : null;
+  };
+
   ui.defineScreen('train', {
     render: renderTrain,
     // 画面を離れるとき：リールのタイマーと鳴っている音を止める（FX1）。止まった直後の描き直し（keep）では音を止めない
     leave: function () {
       ui.reel.cancel();
+      ui.singerInfo.close();
       if (!trainFx.keep) ui.sound.stopAll();
     },
     open: trainOpen,
@@ -463,6 +487,20 @@
         pick.key = trainKey(v);
         pick.id = d.id;
         return !!ui.findAction('spinTrain', 'singerId', d.id);
+      },
+      // くわしく見るシートを開いた静止画（T-618）：1年目の春の育成スピンの回す前（（なし）と同じ）の一覧で、いちばん文字が多い歌手の
+      // シートを開く。いちばん文字が多い＝仲よし・不仲の数がいちばん多く、同じなら紹介の一文と持ち味の効き目の一文の字数の合計が
+      // いちばん多い（同じなら一覧の並びの先。offer:info と同じ選び方）。裏の主ボタン「回す」は押せる状態（シートが押せなくしている）
+      info: function (seed) {
+        trainOpen(seed);
+        var best = null;
+        view().singers.forEach(function (s) {
+          var score = (s.relations || []).length * INFO_REL_WEIGHT + String(s.blurb || '').length + (s.trait ? String(s.trait.text).length : 0);
+          if (!best || score > best.score) best = { score: score, id: s.id };
+        });
+        if (!best) return false;
+        ui.singerInfo.queue(best.id);
+        return true;
       },
     },
   });

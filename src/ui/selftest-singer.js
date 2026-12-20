@@ -1,16 +1,24 @@
 // 歌手の印とくわしく見るシート（src/ui/singer.js。T-604）の自己テスト。検査用の1枚 dist/index.test.html にだけ入る。
 // T-604 の完了条件6 の (a)〜(e) と、「i」のボタンが行とぶつからないこと、印の字と地のコントラスト。
-// 効く画面は SCREENS（T-604 は打診だけ。T-618 で train、T-605 で announce・order・show・trouble などを足す）
+// 効く画面は SCREENS（T-604 は打診だけ。T-618 で train を足した。T-605 で announce・order・show・trouble などを足す）
 (function () {
   'use strict';
   var Dopa = globalThis.Dopa;
   var ui = Dopa.ui;
 
-  var SCREENS = ['offer'];
+  var SCREENS = ['offer', 'train'];
   var CONTRAST_MIN = 4.5; // 印の字と地のコントラストの下限（T-604 の完了条件1）
 
   function view() {
     return Dopa.engine.view(ui.app.state);
+  }
+  // 画面が印を描いた view：育成スピンが回っているあいだ（見本 train:spinning）は、押す前の view で描く（src/ui/screen-prep.js）
+  function shownView(ctx) {
+    var b = ctx.params && ctx.params.screen === 'train' && typeof ui.trainShownView === 'function' ? ui.trainShownView() : null;
+    return b || view();
+  }
+  function buttonText(b) {
+    return (b.textContent || '').replace(/\s+/g, ' ').trim();
   }
   function findBy(list, key, id) {
     for (var i = 0; i < (list || []).length; i++) if (list[i][key] === id) return list[i];
@@ -51,7 +59,7 @@
   SCREENS.forEach(function (screen) {
     // (a) 名前の数＝印の数＝顔の数。印と顔の目印が view と同じ
     ui.registerSelfTest(screen + '：歌手の名前の数と印・顔の数が同じで、印の data-genre・data-rank・data-trait と顔の番号が view と同じ（6U2）', function (ctx) {
-      var v = view();
+      var v = shownView(ctx);
       var names = ctx.root.querySelectorAll('[data-name]');
       var tags = ctx.root.querySelectorAll('.stag[data-stag]');
       var faces = ctx.root.querySelectorAll('svg.sface');
@@ -162,39 +170,75 @@
     }, { screen: screen });
 
     // (c) 閉じると消え、state が変わっていない（閉じるボタン・シートの外の両方）。見本の形に戻す
-    ui.registerSelfTest(screen + '：シートは1タップで閉じて消え、開け閉めで state が変わらない（6U4）', function (ctx) {
+    // 宿題 H-062 (1)：開く前に押せた裏の主ボタン（held）は、開いているあいだ disabled と data-sheet-held になり、閉じると押せる形に戻る。
+    // 開く前から押せない主ボタン（stay。例：offer:info の「決めて先へ」）は、閉じても押せないまま（押せる形にしない）
+    ui.registerSelfTest(screen + '：シートは1タップで閉じて消え、開け閉めで state が変わらず、裏の押せた主ボタンは開くと押せなくなり閉じると戻る（6U4）', function (ctx) {
       var before = stateText();
       var w = wrap(ctx.root);
       var id;
       var how = [];
+      var outside = function () {
+        var ww = wrap(ctx.root);
+        return Array.prototype.filter.call(ctx.root.querySelectorAll('[data-primary]'), function (b) { return !ww || !ww.contains(b); });
+      };
+      var held;
+      var stay;
+      var heldNow = function () {
+        for (var i = 0; i < held.length; i++) {
+          if (!held[i].disabled || !held[i].hasAttribute('data-sheet-held')) return 'シートを開いても裏の主ボタン「' + buttonText(held[i]) + '」が押せる形のまま（disabled ' + held[i].disabled + '・data-sheet-held なし）';
+        }
+        return null;
+      };
+      var restored = function (when) {
+        for (var i = 0; i < held.length; i++) {
+          if (!held[i].isConnected) return when + '：裏の主ボタン「' + buttonText(held[i]) + '」が描き直しで消えた';
+          if (held[i].disabled || held[i].hasAttribute('data-sheet-held')) return when + '：閉じても裏の主ボタン「' + buttonText(held[i]) + '」が押せないまま';
+        }
+        for (var j = 0; j < stay.length; j++) if (!stay[j].disabled) return when + '：開く前は押せなかった主ボタン「' + buttonText(stay[j]) + '」が閉じたら押せる形になった';
+        return null;
+      };
       if (w) {
         id = w.getAttribute('data-sheet-wrap');
+        held = outside().filter(function (b) { return b.hasAttribute('data-sheet-held'); });
+        stay = outside().filter(function (b) { return b.disabled && !b.hasAttribute('data-sheet-held'); });
+        how.push('開いた見本');
       } else {
         var opener = Array.prototype.filter.call(ctx.root.querySelectorAll('[data-info]'), visible)[0];
         if (!opener) return { ok: true, detail: '「i」も開いたシートもない' };
         id = opener.getAttribute('data-info');
+        held = outside().filter(function (b) { return !b.disabled; });
+        stay = outside().filter(function (b) { return b.disabled; });
         opener.click();
         w = wrap(ctx.root);
         if (!w || w.getAttribute('data-sheet-wrap') !== id) return '「i」を押してもシートが開かない';
         if (stateText() !== before) return '開いたら state が変わった';
+        how.push('「i」で開いた');
       }
+      var e0 = heldNow();
+      if (e0) return e0;
       // 閉じるボタン
       w.querySelector('[data-close]').click();
       if (wrap(ctx.root)) return '「閉じる」で消えない';
       if (ctx.root.querySelector('[inert]')) return '閉じたあとも inert が残っている';
       if (ctx.root.querySelector('[data-sheet-held]')) return '閉じたあとも主ボタンが押せないまま';
+      var e1 = restored('「閉じる」');
+      if (e1) return e1;
       how.push('閉じる');
       // シートの外
       ui.singerInfo.open(id);
+      var e2 = heldNow();
+      if (e2) return '開き直したとき：' + e2;
       var back = ctx.root.querySelector('[data-backdrop]');
       if (!back) return 'シートの外がない';
       back.click();
       if (wrap(ctx.root)) return 'シートの外を押しても消えない';
+      var e3 = restored('シートの外');
+      if (e3) return e3;
       how.push('シートの外');
       if (stateText() !== before) return '開け閉めで state が変わった';
       // 見本の形に戻す（開いた見本なら開き直す）
       if (ctx.params && ctx.params.preset === 'info') ui.singerInfo.open(id);
-      return { ok: true, detail: id + '：' + how.join('・') + 'で閉じた' };
+      return { ok: true, detail: id + '：' + how.join('・') + 'で閉じた。裏の押せた主ボタン ' + held.length + '個は開くと押せず閉じると戻り、押せなかった ' + stay.length + '個は押せないまま' };
     }, { screen: screen });
 
     // 「i」は44px以上で、押す場所が行と重ならない（真ん中を押すと「i」に届く）
@@ -220,8 +264,11 @@
         if (!hit || hit.closest('button') !== b) return '「i」の真ん中を押すと ' + (hit && hit.className) + ' に届く';
         seen++;
       }
-      var rows = ctx.root.querySelectorAll('.of-list [data-singer]');
-      if (rows.length && btns.length !== rows.length) return '一覧の行 ' + rows.length + '・「i」 ' + btns.length;
+      // 一覧の行ごとに「i」が1つ。育成スピンが回っているあいだ（見本 train:spinning）は「i」を出さない（止まる前に結果を見せない）
+      var rows = ctx.root.querySelectorAll('.of-list [data-singer], .tr-list [data-singer]');
+      var spinning = !!ctx.root.querySelector('.tr-slot[data-mode="spinning"], .tr-slot[data-mode="frozen"]');
+      var want = spinning ? 0 : rows.length;
+      if (rows.length && btns.length !== want) return '一覧の行 ' + rows.length + '・「i」 ' + btns.length + (spinning ? '（回っているあいだは 0）' : '');
       return { ok: true, detail: '「i」 ' + btns.length + '個（見えている ' + seen + '個を押して確かめた）' };
     }, { screen: screen });
 
