@@ -405,13 +405,16 @@ test('勇退：retireNeedsMet を false・retireNeedsBest を true・retireMinYe
 // 新しい期待：「在任 retireMinYears 年以上・更迭でない・（retireNeedsBest なら）在任中の最高・（retireNeedsMet なら）目標に届いた」の年
 // （docs/api.md 5節の式。今の config では在任4年以上で届いた年）。届かなかった年も混ざるように、目標の頭打ちを年ごとに 25 と 99 で入れ替える。
 // T-109 の条件に戻したエンジン（T109_RETIRE）でも同じ式で確かめる
+// T-617（企画書15.2a）：最初の顔ぶれが名物歌手になり乱数の順が変わって、seed 1〜10 では retire が出る年が 0 になった（seen 0・notSeen 53）。
+// 見るシードを 10 → 20 に増やした（足場。15 で seen > 0 になる。判定の中身＝retire が出る年の条件は同じ）
+const RETIRE_SEEDS = 20;
 function retireLongRun(D) {
   const E = D.engine;
   const p = D.config.producer;
   let seen = 0;
   let notSeen = 0;
   let missedLong = 0;
-  for (let seed = 1; seed <= 10; seed += 1) {
+  for (let seed = 1; seed <= RETIRE_SEEDS; seed += 1) {
     let s = E.create({ seed });
     for (let y = 0; y < 14; y += 1) {
       const done = toShowDone(E, s);

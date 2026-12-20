@@ -171,6 +171,18 @@ test('ドパ歌：顔ぶれは16組で、各ジャンル2組以上、古いジ�
   for (let i = 1; i < base.length; i += 1) assert.ok(base[i] <= base[0], `${config.genres[i].key} のデビューの重みが演歌より大きくない`);
 });
 
+// T-617（企画書15.2a「16組のジャンルの内訳は 15.1（T-602 で決めた内訳）に合わせる」。docs/backlog.md「T-617 の完了条件」の1回目の1）
+test('ドパ歌：名物歌手（singer.stars）は16組で、ジャンルの数は顔ぶれの内訳（roster.perGenre）と同じ。持ち味は8種（企画書15.2a の表）', () => {
+  const stars = config.singer.stars;
+  assert.equal(stars.length, 16);
+  const byGenre = Object.fromEntries(config.genres.map((g) => [g.key, 0]));
+  for (const s of stars) byGenre[s.genre] += 1;
+  assert.deepEqual(byGenre, config.singer.roster.perGenre);
+  assert.equal(config.singer.traits.length, 8);
+  const keys = config.singer.traits.map((t) => t.key);
+  for (const s of stars) assert.ok(keys.includes(s.trait), `${s.key} の持ち味 ${s.trait}`);
+});
+
 // T-602（docs/backlog.md「T-602 の完了条件」の3 (b)）：世代の取りこぼしの need は出場の数に比例（2.0 × 出場の数 ÷ 12 の ±0.15）
 test('ドパ歌：世代の取りこぼしの need は 2.0 × 出場の数 ÷ 12 の ±0.15（8組なら 1.18〜1.48）。strength・floor は T-601 までと同じ', () => {
   const center = (2.0 * config.cast.perTeam * 2) / 12;

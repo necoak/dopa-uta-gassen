@@ -284,7 +284,9 @@ test('演出の発注：選んだあとの残りで買えるものだけ canPick
   // 残りを LED ＋ オーケストラの代金ちょうどにする：LED を選ぶと残りはオーケストラの代金。オーケストラは買えて、それを選ぶと残り 0 で、花火もドローンも買えない
   // （T-121：代金を config で動かしたので、残りを固定の 2.7億（LED 1.5 ＋ オーケストラ 1.2 のころの値）から代金の和に直した。見ていることは同じ）
   const LEFT = r1(stageOf('led').cost + stageOf('orch').cost);
-  let s = stageWithLeft(12, LEFT);
+  // T-617（企画書15.2a）：最初の顔ぶれが名物歌手になり乱数の順が変わって、seed 12 の予算会議の額（4億）が残りの 4.5億に届かなくなったので、
+  // 届く seed 15（5億）にした（足場。見ていることは同じ）
+  let s = stageWithLeft(15, LEFT);
   let v = U.view(s);
   assert.equal(v.stage.restAfter, LEFT);
   assert.deepEqual(plain(v.stage.options.map((o) => [o.id, o.name, o.cost, o.effect, o.picked])), config.stage.options.map((o) => [o.id, o.name, o.cost, o.effectText, false]));
@@ -311,7 +313,7 @@ test('演出の発注：選んだあとの残りで買えるものだけ canPick
   v = U.view(s);
   assert.equal(v.stage.restAfter, r1(LEFT - stageOf('orch').cost));
   assert.ok(v.stage.options.find((o) => o.id === 'drone').canPick);
-  assert.equal(v.budget.spent, U.view(stageWithLeft(12, LEFT)).budget.spent, '選んでいるあいだは、まだ使ったお金に入らない');
+  assert.equal(v.budget.spent, U.view(stageWithLeft(15, LEFT)).budget.spent, '選んでいるあいだは、まだ使ったお金に入らない');
 });
 
 test('演出の発注：proceed で代金が使ったお金に入る。eventClosed の delta −代金、履歴にお金の行。0個なら予算は変わらず delta 0', () => {

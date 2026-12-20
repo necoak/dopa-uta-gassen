@@ -251,6 +251,59 @@ dislike: [
 ],
 },
 },
+
+
+
+
+
+
+
+
+traits: [
+{ key: 'clutch', label: '本番で化ける', short: '化ける', text: '本番の出来が上に振れやすい（名演が出やすい）', debutWeight: 1, effect: { value: 0.1 } },
+{ key: 'erratic', label: 'ムラがある', short: 'ムラ', text: '出来の振れ幅が大きい（伝説の名演も失敗も出やすい）', debutWeight: 1, effect: { rate: 1.5 } },
+{ key: 'scandal', label: 'お騒がせ', short: 'お騒がせ', text: '週刊誌の報道が起きやすいが、そのたびに話題性が上がる', debutWeight: 1, effect: { weight: 2, buzz: 5 } },
+{ key: 'youth', label: '若者に刺さる', short: '若者', text: '10代・20代に強く届く', debutWeight: 1, effect: { add: 0.2 } },
+{ key: 'broad', label: 'お茶の間の顔', short: 'お茶の間', text: 'どの世代にも少しずつ届く', debutWeight: 1, effect: { floor: 0.4 } },
+{ key: 'thrifty', label: '堅実で安い', short: '堅実', text: 'ギャラが相場より安く、安定度が高い（降板しにくい）', debutWeight: 1, effect: { feeRate: 0.8, stability: 10 } },
+{ key: 'closer', label: '大トリの貫禄', short: '貫禄', text: 'トリ・大トリのとき出来が上に振れる', debutWeight: 1, effect: { value: 0.15 } },
+{ key: 'soughtAfter', label: '引く手あまた', short: '多忙', text: '忙しくて断りやすいが、出れば話題性が大きく上がる', debutWeight: 1, effect: { refusal: 0.1, buzz: 5 } },
+],
+traitShortMax: 4,
+blurbMax: 24,
+
+
+faceParts: { hair: 8, hairColor: 6, eyes: 6, mouth: 5, extra: 6 },
+
+
+idHash: { offset: 2166136261, prime: 16777619, buckets: 1000 },
+
+starJitter: { popularity: 3, skill: 3, buzz: 4, stability: 4 },
+
+
+
+
+
+
+
+stars: [
+{ key: 'kuroshio', name: '黒潮 剛平', genre: 'enka', appearances: 14, popularity: 68, skill: 74, buzz: 22, stability: 82, reach: { center: 5.8, width: 1.0, peak: 0.95 }, trait: 'closer', face: { hair: 1, hairColor: 0, eyes: 2, mouth: 0, extra: 1 }, blurb: '大トリで真価を見せる演歌の大御所' },
+{ key: 'suikin', name: '水琴 しぐれ', genre: 'enka', appearances: 3, popularity: 50, skill: 66, buzz: 30, stability: 72, reach: { center: 5.4, width: 1.0, peak: 0.85 }, trait: 'clutch', face: { hair: 2, hairColor: 1, eyes: 1, mouth: 1, extra: 0 }, blurb: '普段は控えめでも本番で化ける演歌の実力派' },
+{ key: 'ekubo', name: '笑窪 まどか', genre: 'kayo', appearances: 10, popularity: 72, skill: 66, buzz: 30, stability: 80, reach: { center: 4.6, width: 1.35, peak: 0.85 }, trait: 'broad', face: { hair: 3, hairColor: 2, eyes: 0, mouth: 2, extra: 2 }, blurb: 'どの世代にも愛される歌謡曲の大御所' },
+{ key: 'katada', name: '堅田 みのる', genre: 'kayo', appearances: 4, popularity: 52, skill: 60, buzz: 28, stability: 84, reach: { center: 5.0, width: 1.1, peak: 0.85 }, trait: 'thrifty', face: { hair: 0, hairColor: 0, eyes: 3, mouth: 3, extra: 0 }, blurb: '手ごろなギャラで崩れない歌謡曲の常連' },
+{ key: 'soramoyo', name: '空模様シスターズ', genre: 'kayo', appearances: 0, popularity: 46, skill: 56, buzz: 48, stability: 50, reach: { center: 4.4, width: 1.1, peak: 0.8 }, trait: 'erratic', face: { hair: 4, hairColor: 3, eyes: 4, mouth: 1, extra: 3 }, blurb: '出来の波が大きい初出場の歌謡曲デュオ' },
+{ key: 'silverLagoon', name: 'シルバーラグーン', genre: 'y90', appearances: 7, popularity: 70, skill: 70, buzz: 34, stability: 74, reach: { center: 3.8, width: 1.0, peak: 0.95 }, trait: 'closer', face: { hair: 5, hairColor: 4, eyes: 2, mouth: 4, extra: 4 }, blurb: 'トリを任せたい90年代の大御所バンド' },
+{ key: 'enjoji', name: '炎上寺 タケル', genre: 'y90', appearances: 2, popularity: 58, skill: 54, buzz: 52, stability: 40, reach: { center: 3.4, width: 1.0, peak: 0.9 }, trait: 'scandal', face: { hair: 6, hairColor: 5, eyes: 5, mouth: 2, extra: 5 }, blurb: '騒ぎを起こすたび話題になる90年代の常連' },
+{ key: 'fudangi', name: '普段着ドライブ', genre: 'y90', appearances: 1, popularity: 50, skill: 58, buzz: 36, stability: 76, reach: { center: 3.6, width: 1.0, peak: 0.8 }, trait: 'thrifty', face: { hair: 7, hairColor: 1, eyes: 0, mouth: 0, extra: 0 }, blurb: '安くて手堅い90年代の常連バンド' },
+{ key: 'pokapoka', name: 'ポカポカ日曜日', genre: 'y00', appearances: 6, popularity: 66, skill: 64, buzz: 34, stability: 76, reach: { center: 3.0, width: 1.25, peak: 0.85 }, trait: 'broad', face: { hair: 2, hairColor: 2, eyes: 4, mouth: 3, extra: 1 }, blurb: '家族みんなが口ずさむ2000年代の大御所' },
+{ key: 'adashino', name: '化野 ルイ', genre: 'y00', appearances: 0, popularity: 44, skill: 68, buzz: 52, stability: 52, reach: { center: 2.8, width: 1.0, peak: 0.85 }, trait: 'clutch', face: { hair: 3, hairColor: 0, eyes: 1, mouth: 4, extra: 0 }, blurb: '本番で化ける初出場のピアノバラード歌手' },
+{ key: 'mintComet', name: 'ミント彗星', genre: 'y10', appearances: 2, popularity: 60, skill: 56, buzz: 64, stability: 46, reach: { center: 2.0, width: 1.0, peak: 0.9 }, trait: 'soughtAfter', face: { hair: 4, hairColor: 4, eyes: 3, mouth: 0, extra: 2 }, blurb: '引っぱりだこで忙しい2010年代の常連' },
+{ key: 'namisen', name: '波線 ハルカ', genre: 'y10', appearances: 0, popularity: 48, skill: 50, buzz: 62, stability: 42, reach: { center: 2.2, width: 1.0, peak: 0.8 }, trait: 'erratic', face: { hair: 5, hairColor: 3, eyes: 5, mouth: 3, extra: 3 }, blurb: '波が激しい初出場の2010年代シンガー' },
+{ key: 'yofukashi', name: '夜更かし同盟', genre: 'y20', appearances: 1, popularity: 56, skill: 54, buzz: 66, stability: 46, reach: { center: 1.0, width: 1.0, peak: 0.9 }, trait: 'youth', face: { hair: 6, hairColor: 1, eyes: 2, mouth: 1, extra: 4 }, blurb: '若者の夜に刺さる2020年代の常連ユニット' },
+{ key: 'gossipCandy', name: 'ゴシップキャンディ', genre: 'y20', appearances: 0, popularity: 50, skill: 48, buzz: 76, stability: 34, reach: { center: 1.4, width: 1.0, peak: 0.85 }, trait: 'scandal', face: { hair: 7, hairColor: 5, eyes: 0, mouth: 4, extra: 5 }, blurb: 'うわさが絶えない初出場の2020年代グループ' },
+{ key: 'sneaker', name: 'まいにちスニーカー', genre: 'now', appearances: 0, popularity: 48, skill: 50, buzz: 84, stability: 38, reach: { center: 0.2, width: 0.9, peak: 0.95 }, trait: 'youth', face: { hair: 0, hairColor: 3, eyes: 1, mouth: 2, extra: 1 }, blurb: '10代に大人気の今年の初出場グループ' },
+{ key: 'shunno', name: '旬野 ミライ', genre: 'now', appearances: 0, popularity: 56, skill: 54, buzz: 92, stability: 30, reach: { center: 0.6, width: 0.9, peak: 0.9 }, trait: 'soughtAfter', face: { hair: 1, hairColor: 4, eyes: 4, mouth: 0, extra: 2 }, blurb: '今年いちばん引く手あまたの初出場' },
+],
 };
 
 
@@ -1551,6 +1604,17 @@ Dopa.rng = { create, toSeed, SEED_SPACE };
 
 
 
+
+
+
+
+
+
+
+
+
+
+
 (function (global) {
 const Dopa = (global.Dopa = global.Dopa || {});
 
@@ -1671,11 +1735,10 @@ function between(rng, range) {
 return rng.between(range[0], range[1]);
 }
 
-function makeReach(rng, g) {
+
+
+singers.reachCurve = function (center, width, peak) {
 const r = cfg().reach;
-const center = g.reachCenter + rng.float(-r.centerJitter, r.centerJitter);
-const width = g.reachWidth * rng.float(r.widthRate[0], r.widthRate[1]);
-const peak = rng.float(r.peak[0], r.peak[1]);
 const out = [];
 for (let i = 0; i < Dopa.config.generations.length; i += 1) {
 const d = i - center;
@@ -1683,7 +1746,95 @@ const v = r.floor + (peak - r.floor) * Math.exp(-(d * d) / (2 * width * width));
 out.push(Dopa.util.round(Dopa.util.clamp(v, 0, 1), r.decimals));
 }
 return out;
+};
+
+function makeReach(rng, g) {
+const r = cfg().reach;
+const center = g.reachCenter + rng.float(-r.centerJitter, r.centerJitter);
+const width = g.reachWidth * rng.float(r.widthRate[0], r.widthRate[1]);
+const peak = rng.float(r.peak[0], r.peak[1]);
+return singers.reachCurve(center, width, peak);
 }
+
+
+
+
+
+
+function hashOf(str) {
+const h = cfg().idHash;
+let x = h.offset >>> 0;
+const text = String(str);
+for (let i = 0; i < text.length; i += 1) {
+x ^= text.charCodeAt(i);
+x = Math.imul(x, h.prime) >>> 0;
+}
+return x >>> 0;
+}
+
+
+
+singers.faceOf = function (id, genre) {
+const parts = cfg().faceParts;
+let x = hashOf(`${id}|${genre}`);
+const face = {};
+for (const key of Object.keys(parts)) {
+const n = parts[key];
+face[key] = x % n;
+x = Math.floor(x / n);
+}
+return face;
+};
+
+
+singers.traitKeys = function () {
+return cfg().traits.map((t) => t.key);
+};
+
+
+singers.drawTrait = function (rng) {
+return rng.weighted(cfg().traits, (t) => t.debutWeight).key;
+};
+
+
+singers.traitOfId = function (id) {
+const list = cfg().traits;
+const buckets = cfg().idHash.buckets;
+let total = 0;
+for (const t of list) total += Math.max(0, t.debutWeight);
+const x = ((hashOf(`trait|${id}`) % buckets) / buckets) * total;
+let acc = 0;
+for (const t of list) {
+acc += Math.max(0, t.debutWeight);
+if (x < acc) return t.key;
+}
+return list[list.length - 1].key;
+};
+
+
+
+
+singers.fillTraits = function (list) {
+let filled = 0;
+for (const s of list || []) {
+if (!s || typeof s !== 'object') continue;
+let touched = false;
+if (typeof s.trait !== 'string') {
+s.trait = singers.traitOfId(s.id);
+touched = true;
+}
+if (!s.face || typeof s.face !== 'object' || Array.isArray(s.face)) {
+s.face = singers.faceOf(s.id, s.genre);
+touched = true;
+}
+if (!('star' in s)) {
+s.star = null;
+touched = true;
+}
+if (touched) filled += 1;
+}
+return filled;
+};
 
 
 singers.drawFeeJitter = function (rng) {
@@ -1744,6 +1895,7 @@ const fee = singers.feeAt(popularity, buzz, tier, feeJitter);
 
 const reach = makeReach(rng, g);
 
+
 return {
 id: opts.id,
 name: opts.name,
@@ -1756,6 +1908,43 @@ stability,
 fee,
 feeJitter,
 reach,
+star: null,
+trait: opts.trait || null,
+face: singers.faceOf(opts.id, opts.genre),
+};
+};
+
+
+
+
+singers.createStar = function (rng, star, id) {
+const c = cfg();
+const range = c.statRange;
+const j = c.starJitter;
+const jitter = (n) => rng.between(-n, n);
+const popularity = clampRange(star.popularity + jitter(j.popularity), range.popularity);
+const skill = clampRange(star.skill + jitter(j.skill), range.skill);
+const buzz = clampRange(star.buzz + jitter(j.buzz), range.buzz);
+const stability = clampRange(star.stability + jitter(j.stability), range.stability);
+const tier = singers.tierOf(star.appearances);
+const feeJitter = singers.drawFeeJitter(rng);
+const fee = singers.feeAt(popularity, buzz, tier, feeJitter);
+const reach = singers.reachCurve(star.reach.center, star.reach.width, star.reach.peak);
+return {
+id,
+name: star.name,
+genre: star.genre,
+appearances: star.appearances,
+popularity,
+skill,
+buzz,
+stability,
+fee,
+feeJitter,
+reach,
+star: star.key,
+trait: star.trait,
+face: Object.assign({}, star.face),
 };
 };
 
@@ -1896,8 +2085,16 @@ k += 1;
 
 
 
+
+
 singers.createRoster = function (rng, opts) {
 const c = cfg();
+if (c.stars && c.stars.length) {
+const list = c.stars.map((star, i) => singers.createStar(rng, star, singers.idOf(i + 1)));
+const relations = singers.makeRelations(rng, list, []);
+if (opts && opts.longNames) lengthenNames(list);
+return { singers: list, relations, nextId: list.length + 1 };
+}
 const nameRng = Dopa.rng.create(rng.int(Dopa.rng.SEED_SPACE));
 const slots = [];
 for (const g of Dopa.config.genres) {
@@ -1913,6 +2110,7 @@ s.name = singers.drawName(nameRng, genre, taken);
 taken[s.name] = true;
 list.push(s);
 });
+for (const s of list) s.trait = singers.drawTrait(nameRng);
 const relations = singers.makeRelations(rng, list, []);
 if (opts && opts.longNames) lengthenNames(list);
 return { singers: list, relations, nextId: list.length + 1 };
@@ -3956,6 +4154,8 @@ Dopa.result = result;
 
 
 
+
+
 (function (global) {
 const Dopa = (global.Dopa = global.Dopa || {});
 
@@ -4071,6 +4271,8 @@ const nameRng = Dopa.rng.create(rng.int(Dopa.rng.SEED_SPACE));
 const taken = {};
 for (const s of state.singers) taken[s.name] = true;
 for (const f of state.farewells) taken[f.name] = true;
+
+for (const st of Dopa.config.singer.stars || []) taken[st.name] = true;
 const count = {};
 for (const s of state.singers) count[s.genre] = (count[s.genre] || 0) + 1;
 for (let i = 0; i < n; i += 1) {
@@ -4082,6 +4284,12 @@ count[genre] = (count[genre] || 0) + 1;
 state.nextSingerId += 1;
 state.singers.push(s);
 debuted.push(s.id);
+}
+
+
+for (const id of debuted) {
+const s = state.singers.find((x) => x.id === id);
+s.trait = S.drawTrait(nameRng);
 }
 }
 
@@ -5638,6 +5846,7 @@ Dopa.engine = uta;
 
 
 
+
 (function (global) {
 const Dopa = (global.Dopa = global.Dopa || {});
 
@@ -5875,6 +6084,9 @@ if (!isNum(state.rng) || !isNum(state.seed)) return null;
 if (!Number.isInteger(state.year) || state.year < 1) return null;
 if (!Dopa.config.modes.some((m) => m.key === state.mode)) return null;
 if (!isNestedShape(state)) return null;
+
+
+Dopa.singers.fillTraits(state.singers);
 
 const E = Dopa.engine;
 const probe = JSON.parse(JSON.stringify(state));
@@ -6271,6 +6483,8 @@ trainOutcomes: Object.assign({}, track.trainOutcomes),
 
 rosterSize: state.singers.length,
 rosterGenres: Dopa.config.genres.map((g) => state.singers.filter((s) => s.genre === g.key).length),
+
+rosterStars: state.singers.filter((s) => s.star).length,
 subCandidates: track.subCandidates.slice(),
 cutOpened: track.cutOpened,
 cutSingerOffered: track.cutSingerOffered,

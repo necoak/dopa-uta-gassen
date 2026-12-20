@@ -372,6 +372,8 @@
       // ケチ進行を開いたときに「安い歌手に替える」（cutOptions の kind singer）が出せた回数と開いた回数。どれも読むだけ（乱数を引かない）
       rosterSize: state.singers.length,
       rosterGenres: Dopa.config.genres.map((g) => state.singers.filter((s) => s.genre === g.key).length),
+      // T-617（企画書15.2a）：年の始めの顔ぶれに残っている名物歌手（state の singer.star が null でない）の人数。読むだけ
+      rosterStars: state.singers.filter((s) => s.star).length,
       subCandidates: track.subCandidates.slice(),
       cutOpened: track.cutOpened,
       cutSingerOffered: track.cutSingerOffered,

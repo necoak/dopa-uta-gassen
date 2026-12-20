@@ -67,7 +67,9 @@ function engineCandidates(s) {
   return plain(HEAVY1.trouble.candidates(s).map((c) => ({ singer: { id: c.singer.id }, fee: c.fee, kind: c.kind })));
 }
 
-const BASE = openAfter('offer', 5);
+// T-617（企画書15.2a）：最初の顔ぶれが名物歌手になり乱数の順が変わって、seed 5 のもと（頼める歌手）が4人になり、(d) と candidates 5 の形が
+// 組めなくなったので、もとが8人の seed 6 にした（足場。見ていることは同じ）
+const BASE = openAfter('offer', 6);
 
 test('T-521 (a)(b)(c)(d)：3枠がそろうとき kind は cheap・popular・fill の順で3人は違う人。cheap は額の安い順の先頭、popular はもとでいちばん人気、fill は世代かジャンルが同じ', () => {
   let full = 0;

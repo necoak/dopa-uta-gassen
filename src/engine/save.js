@@ -7,6 +7,7 @@
 // M4（T-401）で newBest（最高記録の更新の知らせ。docs/api.md 8.2節）を足した。保存の形（format 2）と state は変えていない。
 // M4（T-409。宿題 H-043、D-052 (2)）で resume の入口に入れ子の形の検査（isNestedShape）を足した。保存の形・state・RUN_SHAPE は変えていない。
 // M5（T-502。宿題 H-054 (2)）で入れ子の形の検査に choices（isChoicesShape）を足した。保存の形・state・RUN_SHAPE は変えていない。
+// M6（T-617。企画書15.2a）で resume が、持ち味・顔・名物歌手の印のない歌手（M5 の形の保存）に乱数を引かずに埋めるようにした。保存の形・版・RUN_SHAPE は変えていない。
 
 (function (global) {
   const Dopa = (global.Dopa = global.Dopa || {});
@@ -245,6 +246,9 @@
       if (!Number.isInteger(state.year) || state.year < 1) return null;
       if (!Dopa.config.modes.some((m) => m.key === state.mode)) return null;
       if (!isNestedShape(state)) return null; // T-409（H-043）：入れ子の形
+      // T-617（企画書15.2a。docs/api.md 11.7「保存」）：M5 の形の保存（持ち味・顔・名物歌手の印のない歌手）は、乱数を引かずに id から埋める
+      // （trait は singers.traitOfId、face は singers.faceOf(id, genre)、star は null）。ある値は変えない。RUN_SHAPE と版 v は変えない
+      Dopa.singers.fillTraits(state.singers);
 
       const E = Dopa.engine;
       const probe = JSON.parse(JSON.stringify(state));

@@ -366,9 +366,14 @@ test('3 create の state は T-151 と同じ（歌手の個人差のキー feeJi
     assert.equal(s.counts.spins.train, 0);
     delete s.train;
     delete s.counts.spins.train;
+    // T-617（企画書15.2a）で足したキー（star・trait・face。名物歌手の印・持ち味・顔）も除く。持ち味は名前の流れで名前のあとに引き、
+    // 顔は乱数を引かないので、除けば T-151 と同じ
     for (const x of s.singers) {
-      assert.deepEqual(Object.keys(x), ['id', 'name', 'genre', 'appearances', 'popularity', 'skill', 'buzz', 'stability', 'fee', 'feeJitter', 'reach']);
+      assert.deepEqual(Object.keys(x), ['id', 'name', 'genre', 'appearances', 'popularity', 'skill', 'buzz', 'stability', 'fee', 'feeJitter', 'reach', 'star', 'trait', 'face']);
       delete x.feeJitter;
+      delete x.star;
+      delete x.trait;
+      delete x.face;
     }
     assert.equal(sha16(s), want.hash, `シード ${seed}：create の state`);
   }
@@ -417,6 +422,10 @@ test('乱数の順：年をまたぐときも T-151 と同じ数を引く（ギ�
     for (const y of singers) {
       delete y.fee;
       delete y.feeJitter;
+      // T-617（企画書15.2a）で足したキー（名物歌手の印・持ち味・顔）を除く（持ち味は名前の流れで名前のあと、顔は乱数なし）
+      delete y.star;
+      delete y.trait;
+      delete y.face;
     }
     assert.equal(sha16(singers), want.hash, `シード ${seed}：歌手の相場のほかの数値`);
   }

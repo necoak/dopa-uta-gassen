@@ -209,6 +209,59 @@
         ],
       },
     },
+
+    // -----------------------------------------------------------------------
+    // 名物歌手と持ち味（企画書15.2a「名物歌手と持ち味」。D-067。docs/api.md 11.7 の案。T-617）
+    // -----------------------------------------------------------------------
+    // 持ち味（企画書15.2a の「持ち味」の表の8種。並びは表の順）。どの歌手も1つ持つ（state の singer.trait にキー）。
+    //   label：持ち味の名前（表の「持ち味」の列）。short：札に出す短い字（traitShortMax 字まで）。text：効き目の一文（くわしい面に出す。表の「効き目」の列）。
+    //   debutWeight：途中でデビューする新人の持ち味を引くときの重み（名前の流れで、名前を全部引いたあとに引く。singers.drawTrait）。
+    //   effect：効き目の大きさ（docs/api.md 11.7 (u3) の表の形）。**T-617 の1回目ではどの式からも読まない**（効き目は2回目で式に足す）。値はどれも仮（sim で決める）
+    traits: [
+      { key: 'clutch', label: '本番で化ける', short: '化ける', text: '本番の出来が上に振れやすい（名演が出やすい）', debutWeight: 1, effect: { value: 0.1 } }, // 仮
+      { key: 'erratic', label: 'ムラがある', short: 'ムラ', text: '出来の振れ幅が大きい（伝説の名演も失敗も出やすい）', debutWeight: 1, effect: { rate: 1.5 } }, // 仮
+      { key: 'scandal', label: 'お騒がせ', short: 'お騒がせ', text: '週刊誌の報道が起きやすいが、そのたびに話題性が上がる', debutWeight: 1, effect: { weight: 2, buzz: 5 } }, // 仮
+      { key: 'youth', label: '若者に刺さる', short: '若者', text: '10代・20代に強く届く', debutWeight: 1, effect: { add: 0.2 } }, // 仮
+      { key: 'broad', label: 'お茶の間の顔', short: 'お茶の間', text: 'どの世代にも少しずつ届く', debutWeight: 1, effect: { floor: 0.4 } }, // 仮
+      { key: 'thrifty', label: '堅実で安い', short: '堅実', text: 'ギャラが相場より安く、安定度が高い（降板しにくい）', debutWeight: 1, effect: { feeRate: 0.8, stability: 10 } }, // 仮
+      { key: 'closer', label: '大トリの貫禄', short: '貫禄', text: 'トリ・大トリのとき出来が上に振れる', debutWeight: 1, effect: { value: 0.15 } }, // 仮
+      { key: 'soughtAfter', label: '引く手あまた', short: '多忙', text: '忙しくて断りやすいが、出れば話題性が大きく上がる', debutWeight: 1, effect: { refusal: 0.1, buzz: 5 } }, // 仮
+    ],
+    traitShortMax: 4, // 持ち味の札の字の上限（全角の字数。docs/api.md 11.7 (u2) の案）
+    blurbMax: 24, // 紹介の一文の字の上限（全角の字数＝幅320で2行まで。docs/api.md 11.2 (q3) の案。名物歌手の stars[].blurb もこの中）
+    // 顔（企画書15.2a「顔」：8bit のドット絵。番号だけをエンジンが持ち、絵は画面が描く。色はジャンルのキーで画面が決める）。
+    // 部品ごとの数（番号は 0〜数−1）。state の singer.face = { hair, hairColor, eyes, mouth, extra }
+    faceParts: { hair: 8, hairColor: 6, eyes: 6, mouth: 5, extra: 6 },
+    // 新人の顔と、持ち味のない古い保存の歌手の持ち味を、乱数を引かずに id から決めるための散らし方（FNV-1a の 32bit。数はこの式の決まった定数）。
+    // 部品の番号・持ち味は、散らした数を部品の数（持ち味は buckets）で割った余りから決める（singers.faceOf・traitOfId）
+    idHash: { offset: 2166136261, prime: 16777619, buckets: 1000 },
+    // 名物歌手（企画書15.2a「名物歌手」）の数値の出だしの揺れ（± の整数。createRoster で stars の値に足し、statRange に収める）。仮
+    starJitter: { popularity: 3, skill: 3, buzz: 4, stability: 4 },
+    // 名物歌手 16組（企画書15.2a「最初の顔ぶれ16組は、毎回同じ歌手にする」）。並びが id の順（sg1〜sg16）。
+    // ジャンルの数は roster.perGenre と同じ（T-602 で決めた内訳。tests/engine/config.test.js が見る）。持ち味は8種を2組ずつ。
+    // 格は出場回数（appearances。tiers の minAppearances）から決まる：大御所4・常連6・初出場6（抽選の顔ぶれの平均 3.4・5.9・6.6 に近づけた）。
+    // 名前・ジャンル・出場回数・持ち味・顔・紹介の一文は固定。人気・歌唱力・勢い（buzz）・安定度は出だしの値（starJitter で少し揺らす）。
+    // reach：届く世代の山の形 { center, width, peak }（genres の reachCenter・reachWidth と同じ式：floor ＋（peak − floor）× exp(−(世代 − center)² ÷ (2 × width²))。
+    //   ジャンルの型（reachCenter ± reach.centerJitter、reachWidth × reach.widthRate、reach.peak）の中に置く）。
+    // 名前と一文はすべて架空（企画書10節）。名前は names の部品で作れない形にして、新人の名前と重ならないようにした。数値はどれも仮（T-617 の2回目に sim で決める）
+    stars: [
+      { key: 'kuroshio', name: '黒潮 剛平', genre: 'enka', appearances: 14, popularity: 68, skill: 74, buzz: 22, stability: 82, reach: { center: 5.8, width: 1.0, peak: 0.95 }, trait: 'closer', face: { hair: 1, hairColor: 0, eyes: 2, mouth: 0, extra: 1 }, blurb: '大トリで真価を見せる演歌の大御所' },
+      { key: 'suikin', name: '水琴 しぐれ', genre: 'enka', appearances: 3, popularity: 50, skill: 66, buzz: 30, stability: 72, reach: { center: 5.4, width: 1.0, peak: 0.85 }, trait: 'clutch', face: { hair: 2, hairColor: 1, eyes: 1, mouth: 1, extra: 0 }, blurb: '普段は控えめでも本番で化ける演歌の実力派' },
+      { key: 'ekubo', name: '笑窪 まどか', genre: 'kayo', appearances: 10, popularity: 72, skill: 66, buzz: 30, stability: 80, reach: { center: 4.6, width: 1.35, peak: 0.85 }, trait: 'broad', face: { hair: 3, hairColor: 2, eyes: 0, mouth: 2, extra: 2 }, blurb: 'どの世代にも愛される歌謡曲の大御所' },
+      { key: 'katada', name: '堅田 みのる', genre: 'kayo', appearances: 4, popularity: 52, skill: 60, buzz: 28, stability: 84, reach: { center: 5.0, width: 1.1, peak: 0.85 }, trait: 'thrifty', face: { hair: 0, hairColor: 0, eyes: 3, mouth: 3, extra: 0 }, blurb: '手ごろなギャラで崩れない歌謡曲の常連' },
+      { key: 'soramoyo', name: '空模様シスターズ', genre: 'kayo', appearances: 0, popularity: 46, skill: 56, buzz: 48, stability: 50, reach: { center: 4.4, width: 1.1, peak: 0.8 }, trait: 'erratic', face: { hair: 4, hairColor: 3, eyes: 4, mouth: 1, extra: 3 }, blurb: '出来の波が大きい初出場の歌謡曲デュオ' },
+      { key: 'silverLagoon', name: 'シルバーラグーン', genre: 'y90', appearances: 7, popularity: 70, skill: 70, buzz: 34, stability: 74, reach: { center: 3.8, width: 1.0, peak: 0.95 }, trait: 'closer', face: { hair: 5, hairColor: 4, eyes: 2, mouth: 4, extra: 4 }, blurb: 'トリを任せたい90年代の大御所バンド' },
+      { key: 'enjoji', name: '炎上寺 タケル', genre: 'y90', appearances: 2, popularity: 58, skill: 54, buzz: 52, stability: 40, reach: { center: 3.4, width: 1.0, peak: 0.9 }, trait: 'scandal', face: { hair: 6, hairColor: 5, eyes: 5, mouth: 2, extra: 5 }, blurb: '騒ぎを起こすたび話題になる90年代の常連' },
+      { key: 'fudangi', name: '普段着ドライブ', genre: 'y90', appearances: 1, popularity: 50, skill: 58, buzz: 36, stability: 76, reach: { center: 3.6, width: 1.0, peak: 0.8 }, trait: 'thrifty', face: { hair: 7, hairColor: 1, eyes: 0, mouth: 0, extra: 0 }, blurb: '安くて手堅い90年代の常連バンド' },
+      { key: 'pokapoka', name: 'ポカポカ日曜日', genre: 'y00', appearances: 6, popularity: 66, skill: 64, buzz: 34, stability: 76, reach: { center: 3.0, width: 1.25, peak: 0.85 }, trait: 'broad', face: { hair: 2, hairColor: 2, eyes: 4, mouth: 3, extra: 1 }, blurb: '家族みんなが口ずさむ2000年代の大御所' },
+      { key: 'adashino', name: '化野 ルイ', genre: 'y00', appearances: 0, popularity: 44, skill: 68, buzz: 52, stability: 52, reach: { center: 2.8, width: 1.0, peak: 0.85 }, trait: 'clutch', face: { hair: 3, hairColor: 0, eyes: 1, mouth: 4, extra: 0 }, blurb: '本番で化ける初出場のピアノバラード歌手' },
+      { key: 'mintComet', name: 'ミント彗星', genre: 'y10', appearances: 2, popularity: 60, skill: 56, buzz: 64, stability: 46, reach: { center: 2.0, width: 1.0, peak: 0.9 }, trait: 'soughtAfter', face: { hair: 4, hairColor: 4, eyes: 3, mouth: 0, extra: 2 }, blurb: '引っぱりだこで忙しい2010年代の常連' },
+      { key: 'namisen', name: '波線 ハルカ', genre: 'y10', appearances: 0, popularity: 48, skill: 50, buzz: 62, stability: 42, reach: { center: 2.2, width: 1.0, peak: 0.8 }, trait: 'erratic', face: { hair: 5, hairColor: 3, eyes: 5, mouth: 3, extra: 3 }, blurb: '波が激しい初出場の2010年代シンガー' },
+      { key: 'yofukashi', name: '夜更かし同盟', genre: 'y20', appearances: 1, popularity: 56, skill: 54, buzz: 66, stability: 46, reach: { center: 1.0, width: 1.0, peak: 0.9 }, trait: 'youth', face: { hair: 6, hairColor: 1, eyes: 2, mouth: 1, extra: 4 }, blurb: '若者の夜に刺さる2020年代の常連ユニット' },
+      { key: 'gossipCandy', name: 'ゴシップキャンディ', genre: 'y20', appearances: 0, popularity: 50, skill: 48, buzz: 76, stability: 34, reach: { center: 1.4, width: 1.0, peak: 0.85 }, trait: 'scandal', face: { hair: 7, hairColor: 5, eyes: 0, mouth: 4, extra: 5 }, blurb: 'うわさが絶えない初出場の2020年代グループ' },
+      { key: 'sneaker', name: 'まいにちスニーカー', genre: 'now', appearances: 0, popularity: 48, skill: 50, buzz: 84, stability: 38, reach: { center: 0.2, width: 0.9, peak: 0.95 }, trait: 'youth', face: { hair: 0, hairColor: 3, eyes: 1, mouth: 2, extra: 1 }, blurb: '10代に大人気の今年の初出場グループ' },
+      { key: 'shunno', name: '旬野 ミライ', genre: 'now', appearances: 0, popularity: 56, skill: 54, buzz: 92, stability: 30, reach: { center: 0.6, width: 0.9, peak: 0.9 }, trait: 'soughtAfter', face: { hair: 1, hairColor: 4, eyes: 4, mouth: 0, extra: 2 }, blurb: '今年いちばん引く手あまたの初出場' },
+    ],
   };
 
   // =========================================================================

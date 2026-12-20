@@ -128,7 +128,8 @@ function playAll(seed, policy) {
 const isStart = (s) => s.phase === 'year' && s.day === 0;
 
 // 往復とその後の遊びを見るシード（balanced で3年目まで届く。足場で確かめる）
-const RT_SEED = 7;
+// T-617（企画書15.2a）：最初の顔ぶれが名物歌手になり乱数の順が変わって、seed 7 は2年目で終わるようになったので、3年目より先まで届く seed 9 にした（足場）
+const RT_SEED = 9;
 const RT_PLAY = playAll(RT_SEED, 'balanced');
 const RT_STARTS = RT_PLAY.filter(isStart);
 const YEAR1 = RT_STARTS[0];

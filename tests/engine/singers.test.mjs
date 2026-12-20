@@ -15,9 +15,14 @@ const S = Dopa.singers;
 const config = structuredClone(Dopa.config);
 const c = config.singer;
 
+// T-617（企画書15.2a）：最初の顔ぶれは名物歌手（config.singer.stars。固定）になった。抽選の歌手の作り方（createSinger・名前の抽選・相性）は
+// 途中でデビューする新人がそのまま使うので、このファイルの「多数のシードの顔ぶれ」は、名物歌手のない config（stars を空にしたエンジン LOT。
+// T-616 までの抽選の顔ぶれ）で作って見る。名物歌手の顔ぶれは tests/engine/stars-t617.test.mjs
+const LOT = loadEngine();
+LOT.config.singer.stars = [];
 const SEEDS = 400; // 多数のシードで見るときの数
 const seeds = Array.from({ length: SEEDS }, (_, i) => i + 1);
-const rosters = seeds.map((seed) => S.fromSeed(seed));
+const rosters = seeds.map((seed) => LOT.singers.fromSeed(seed));
 
 // vm の中で作られた値を、このテストの世界の素の値に写す（deepStrictEqual のため）
 const plain = (v) => JSON.parse(JSON.stringify(v));
@@ -323,7 +328,7 @@ test('歌手：多数のシードで、生成した名前と相性の理由が�
   const problems = [];
   const seen = new Set();
   for (let seed = 1; seed <= 3000; seed += 1) {
-    const r = S.fromSeed(seed);
+    const r = LOT.singers.fromSeed(seed); // T-617：抽選の顔ぶれ（名物歌手の名前と一文は stars-t617.test.mjs）
     for (const s of r.singers) if (!seen.has(s.name)) { seen.add(s.name); problems.push(...badWords(s.name)); }
     for (const rel of r.relations) problems.push(...badWords(rel.reason));
   }

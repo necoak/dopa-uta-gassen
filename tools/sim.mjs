@@ -196,8 +196,13 @@ export function yearsOf(rows) {
     for (const y of r.yearRows || []) {
       if (!isNum(y.year) || !isNum(y.rosterSize) || y.year > BY_YEAR_MAX) continue;
       const k = y.year - 1;
-      const b = (out[k] = out[k] || { year: y.year, years: 0, rating: 0, size: 0, min: Infinity, max: -Infinity, genres: [] });
+      const b = (out[k] = out[k] || { year: y.year, years: 0, rating: 0, size: 0, min: Infinity, max: -Infinity, genres: [], stars: 0, starYears: 0 });
       b.years += 1;
+      // T-617（15.2a）：年の始めに残っている名物歌手の人数（行に rosterStars がないエンジンでは数えない）
+      if (isNum(y.rosterStars)) {
+        b.stars += y.rosterStars;
+        b.starYears += 1;
+      }
       b.rating += y.avgRating;
       b.size += y.rosterSize;
       if (y.rosterSize < b.min) b.min = y.rosterSize;
@@ -205,7 +210,7 @@ export function yearsOf(rows) {
       (y.rosterGenres || []).forEach((x, i) => (b.genres[i] = (b.genres[i] || 0) + x));
     }
   }
-  return out.filter(Boolean).map((b) => ({ year: b.year, years: b.years, ratingMean: b.rating / b.years, sizeMean: b.size / b.years, sizeMin: b.min, sizeMax: b.max, genreMean: b.genres.map((x) => x / b.years) }));
+  return out.filter(Boolean).map((b) => ({ year: b.year, years: b.years, ratingMean: b.rating / b.years, sizeMean: b.size / b.years, sizeMin: b.min, sizeMax: b.max, genreMean: b.genres.map((x) => x / b.years), starsMean: b.starYears ? b.stars / b.starYears : null }));
 }
 function withYears(stats, rows) {
   const years = yearsOf(rows);
@@ -403,7 +408,8 @@ export const REFERENCE = [
   ['cutSingerRate', 'ケチ進行で「安い歌手に替える」が出せた割合', pct],
 ];
 
-// 年目ごと（参考。T-602）：年の数、年の始めの人数、ジャンルの内訳、平均視聴率（balanced・popular）と差（その年目の I3 の読み）
+// 年目ごと（参考。T-602）：年の数、年の始めの人数、ジャンルの内訳、平均視聴率（balanced・popular）と差（その年目の I3 の読み）、
+// 年の始めに残っている名物歌手の人数の平均（T-617。15.2a）
 export function renderByYear(byPolicy) {
   const a = byPolicy.balanced && byPolicy.balanced.byYear;
   const b = byPolicy.popular && byPolicy.popular.byYear;
@@ -422,9 +428,10 @@ export function renderByYear(byPolicy) {
       y ? g(y) : 'なし',
       x.ratingMean.toFixed(2) + ' / ' + (y ? y.ratingMean.toFixed(2) : 'なし'),
       y ? (x.ratingMean - y.ratingMean).toFixed(2) : 'なし',
+      (isNum(x.starsMean) ? x.starsMean.toFixed(2) : 'なし') + ' / ' + (y && isNum(y.starsMean) ? y.starsMean.toFixed(2) : 'なし'),
     ]);
   }
-  out.push(table(rows, ['年目', '年の数 b/p', '人数 balanced', '内訳 balanced 演/歌/90/00/10/20/今', '人数 popular', '内訳 popular', '平均視聴率 b/p', '差']));
+  out.push(table(rows, ['年目', '年の数 b/p', '人数 balanced', '内訳 balanced 演/歌/90/00/10/20/今', '人数 popular', '内訳 popular', '平均視聴率 b/p', '差', '名物歌手 b/p']));
   out.push('');
   return out.join('\n');
 }

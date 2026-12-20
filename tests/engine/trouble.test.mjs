@@ -418,9 +418,10 @@ test('shrink：troubleResolved（choice shrink、subId null）→ eventClosed（
 
 // T-121（調整2）で予算会議の額などを動かし、シード 8 は代役のギャラで残りが0を割ってケチ進行が続く（eventOpened cut）。
 // 代役を立てても残りが0以上のシード 9 に替えた（見ていること＝代役の入る位置・組・お金の行・delta は同じ）
+// T-617（企画書15.2a）：最初の顔ぶれが名物歌手になり乱数の順が変わって、シード 9 も代役のギャラで残りが0を割るようになったので、シード 8 にした（足場）
 test('substitute：代役は断らず、降板した歌手の並びの位置と組に入る。代役のギャラが使ったお金に入り、eventClosed の delta は 戻った出演料 − 代役のギャラ', () => {
   const E = HEAVY1.engine;
-  const { op, s } = openTrouble(HEAVY1, after('offer', 9));
+  const { op, s } = openTrouble(HEAVY1, after('offer', 8));
   const idx = s.cast.findIndex((c) => c.id === op.detail.singerId);
   const out = s.cast[idx];
   const cand = E.view(s).trouble.candidates[1];
@@ -469,7 +470,9 @@ const PERIODS = [
 for (const period of PERIODS) {
   for (const choice of ['shrink', 'substitute']) {
     test(`3つの時期：${period.name}の降板（${choice}）。降板した歌手は組・曲順・本番に出てこず、代役は出る`, () => {
-      for (const seed of [11, 12, 13]) {
+      // T-617（企画書15.2a）：乱数の順が変わり、シード 11 の発表・曲順のあとの代役で残りが0を割り、ケチ進行の先頭の操作（安い歌手に替える）が
+      // もう一方の組の歌手を替えるようになったので、どの時期でも代役のあとにケチ進行にならないシード 12・13・14 にした（足場）
+      for (const seed of [12, 13, 14]) {
         const s0 = after(period.key, seed);
         // 曲順のあとの時期は、曲順の発表で作った本物の曲順（state.order：出る順の歌手の id。T-108）を、降板の手当てが直すことを見る（宿題 H-012 (5)）
         if (period.key === 'order') assert.ok(Array.isArray(s0.order) && s0.order.length === NEED, '曲順の発表で曲順ができている');

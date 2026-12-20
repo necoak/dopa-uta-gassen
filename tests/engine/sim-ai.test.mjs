@@ -30,6 +30,7 @@ const YEAR_ROW_KEYS = [
   'canRetire', // T-151（D-042）
   'trainSpins', 'trainRankUps', 'trainOutcomes', // T-153（D-041）
   'rosterSize', 'rosterGenres', 'subCandidates', 'cutOpened', 'cutSingerOffered', // T-602（15.1。D-066）
+  'rosterStars', // T-617（15.2a）：年の始めに残っている名物歌手の人数
 ];
 // docs/api.md 9.5節の stats の項目（不変条件の5つと参考）
 const STATS_KEYS = [
@@ -250,6 +251,8 @@ test('yearRow の項目は docs/api.md 9.5節のとおりで、値は result の
           // T-602（15.1）：顔ぶれ（年の始めの人数とジャンルごとの人数。view の singers は顔ぶれの全員）
           rosterSize: v.singers.length,
           rosterGenres: config.genres.map((g) => v.singers.filter((x) => x.genre === g.key).length),
+          // T-617（15.2a）：名物歌手の人数（view の singer にはまだ star がないので、state の singer.star で数える）
+          rosterStars: state.singers.filter((x) => x.star).length,
           subCandidates: subs,
           cutOpened,
           cutSingerOffered: cutSinger,

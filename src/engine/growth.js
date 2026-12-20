@@ -18,7 +18,8 @@
 //       年の途中（勢い・人気の上下、週刊誌の報道）では相場を動かさないので、相場が動くのはここと生まれのときだけ
 //   (3) 引退：ほのめかしが立っていた歌手が引退する（followThrough。1 なら乱数を引かない）。その歌手の相性も消える
 //   (4) 相性の入れかわり：残った相性を1つずつ fade の確率で消す
-//   (5) デビュー：人数を引き、顔ぶれの人数の幅に収める。1人ずつ ジャンル → 歌手の数値（singers.createSinger。出場回数 0）→ 名前
+//   (5) デビュー：人数を引き、顔ぶれの人数の幅に収める。1人ずつ ジャンル → 歌手の数値（singers.createSinger。出場回数 0）→ 名前。
+//       全員の名前のあとに持ち味（T-617。企画書15.2a）。名前は顔ぶれ・引退した歌手・名物歌手（config.singer.stars）の名前と重ならない
 //   (6) 相性を足す：仲よし・不仲の数が config.singer.relations に足りない分を singers.makeRelations で足す
 //   (7) 次の年のほのめかし：(5) でデビューした歌手を除いて、顔ぶれの並びの順に確率で立てる（maxPerYear 人まで）
 //
@@ -30,7 +31,8 @@
 //   (3) ほのめかしの立っていた歌手ごとに chance(followThrough)（1 以上なら引かない）
 //   (4) 相性ごとに chance(fade)（0 以下なら引かない）
 //   (5) between（人数）→ 1人以上なら int(SEED_SPACE)（名前の流れの種）→ 1人ごとに weighted（ジャンル）→ createSinger の順（singers.js）。
-//       名前は別の流れ（種から作る）で引くので、名前の部品を足し引きしても数値は変わらない
+//       名前は別の流れ（種から作る）で引くので、名前の部品を足し引きしても数値は変わらない。
+//       名前の流れでは、1人ごとに名前（drawName）→ 全員の名前のあとに、デビューの順に持ち味（drawTrait。weighted を1回。T-617）
 //   (6) singers.makeRelations の順
 //   (7) デビューした歌手を除く歌手ごとに chance（ほのめかし）。maxPerYear 人に届いたあとも、残りの歌手のぶん引く（引く回数を人数だけで決める）
 
@@ -149,6 +151,8 @@
       const taken = {};
       for (const s of state.singers) taken[s.name] = true;
       for (const f of state.farewells) taken[f.name] = true;
+      // T-617：名物歌手の名前（いまいない名物歌手も）とも重ならないようにする（名物歌手の名前は部品で作れない形なので、引き直しは起きない）
+      for (const st of Dopa.config.singer.stars || []) taken[st.name] = true;
       const count = {};
       for (const s of state.singers) count[s.genre] = (count[s.genre] || 0) + 1;
       for (let i = 0; i < n; i += 1) {
@@ -160,6 +164,12 @@
         state.nextSingerId += 1;
         state.singers.push(s);
         debuted.push(s.id);
+      }
+      // T-617（企画書15.2a「新人は抽選で作る（持ち味も抽選）」）：持ち味は名前の流れで、全員の名前を引いたあとに、デビューの順に引く
+      // （名前と本流の乱数の順は T-616 と同じ）。顔は createSinger の faceOf（乱数なし）、star は null
+      for (const id of debuted) {
+        const s = state.singers.find((x) => x.id === id);
+        s.trait = S.drawTrait(nameRng);
       }
     }
 
