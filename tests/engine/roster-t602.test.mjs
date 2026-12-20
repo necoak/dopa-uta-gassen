@@ -1,8 +1,9 @@
 // 顔ぶれ16組・各組4組（計8組）のテスト（T-602。企画書15.1、D-066、docs/backlog.md「T-602 の完了条件」の 8・9・11・12、
 // docs/api.md 11.1・4.4節・5節）。数の固定（顔ぶれ16・各組4・need の幅）は config.test.js。
 // (1) 足りなくならない手当て (a)：どんな打診の並び（でたらめな歌手・提示）でも、断りで止まらずに8組そろう。おまかせでも8組そろう
-// (2) 年の始めの顔ぶれ：seed 1〜100 の1〜5年目（2つの AI）で、人数が growth.roster の幅の中、古いジャンル寄り（演歌・歌謡曲・90年代の合計が
-//     2020年代・今年の合計を下回らない）
+// (2) 年の始めの顔ぶれ（D-070）：seed 1〜1000 の1〜5年目（2つの AI）で、人数は全部の年で growth.roster の幅の中。古いジャンル寄りは
+//     ①年目ごと（1〜5年目、AI ごと）の平均で 演歌・歌謡曲・90年代の合計 ＞ 2020年代・今年の合計、②外れる年（古い ＜ 新しい）は全部の年の 1% 以下、
+//     ③1年目は必ず16組・必ず古いジャンル寄り（古い ＞ 新しい）
 // (3) 代役の候補（足りなくならない手当て (b)）：降板のとき、候補は substitute.candidates 人と頼める歌手の数の小さいほう。ケチ進行の
 //     「安い歌手に替える」（(c)）は、頼める歌手のうち安い歌手と組になる
 // (4) 本番の時刻（完了条件9）：8組でも放送の時間を等分し、トリ・大トリと急な話の時刻が放送の時間に収まる
@@ -83,28 +84,55 @@ test('(1) 打診：おまかせ（autoOffer）を押せば、1回で8組そろ�
 // (2) 年の始めの顔ぶれ（人数と内訳）
 // ---------------------------------------------------------------------------
 
-test('(2) 年の始めの顔ぶれ：seed 1〜100 の1〜5年目（2つの AI）で、人数は growth.roster の幅の中、古いジャンル寄り', () => {
+// seed 1〜1000 × 2つの AI を1回ずつ遊ぶので重い（このテストだけで約1分半）。①②③と人数の幅は同じ1回の通しから数える
+const ROSTER_SEEDS = 1000;
+const OFF_RATE_MAX = 0.01; // ② 外れる年の割合の上限（D-070：1% 以下）
+
+test(`(2) 年の始めの顔ぶれ：seed 1〜${ROSTER_SEEDS} の1〜5年目（2つの AI）で、人数は全部の年で growth.roster の幅の中。古いジャンル寄りは年目ごとの平均で守り、外れる年は ${OFF_RATE_MAX * 100}% 以下、1年目は必ず16組・必ず古いジャンル寄り（D-070）`, () => {
   const r = config.growth.roster;
   const idx = (k) => GENRES.indexOf(k);
   let years = 0;
+  const off = [];
+  const sums = {}; // `${policy} ${year}` → { old, young, n }
   for (const policy of ['balanced', 'popular']) {
-    for (let seed = 1; seed <= 100; seed += 1) {
+    for (let seed = 1; seed <= ROSTER_SEEDS; seed += 1) {
       const run = Dopa.sim.playRun({ seed, mode: 'normal', policy });
       for (const y of run.yearRows) {
         if (y.year > 5) break;
         const label = `${policy} seed ${seed} ${y.year}年目`;
         assert.ok(y.rosterSize >= r.min && y.rosterSize <= r.max, `${label}：人数 ${y.rosterSize}`);
-        if (y.year === 1) assert.equal(y.rosterSize, 16, label);
         const g = y.rosterGenres;
         assert.equal(g.reduce((a, n) => a + n, 0), y.rosterSize, label);
         const old = g[idx('enka')] + g[idx('kayo')] + g[idx('y90')];
         const young = g[idx('y20')] + g[idx('now')];
-        assert.ok(old >= young, `${label}：演歌・歌謡曲・90年代 ${old} が 2020年代・今年 ${young} を下回る`);
+        if (y.year === 1) {
+          // ③ 1年目は必ず16組、必ず古いジャンル寄り
+          assert.equal(y.rosterSize, 16, label);
+          assert.ok(old > young, `${label}：1年目の演歌・歌謡曲・90年代 ${old} が 2020年代・今年 ${young} より多くない`);
+        }
+        if (old < young) off.push(`${label}（古い ${old}・新しい ${young}）`);
+        const key = `${policy} ${y.year}年目`;
+        const sum = sums[key] || (sums[key] = { old: 0, young: 0, n: 0 });
+        sum.old += old;
+        sum.young += young;
+        sum.n += 1;
         years += 1;
       }
     }
   }
-  assert.ok(years > 500, `見た年 ${years}`);
+  assert.ok(years > 5000, `見た年 ${years}`);
+  // ① 年目ごと（AI ごと）の平均で、古い3ジャンルの合計 ＞ 2020年代・今年の合計
+  for (const policy of ['balanced', 'popular']) {
+    for (let year = 1; year <= 5; year += 1) {
+      const sum = sums[`${policy} ${year}年目`];
+      assert.ok(sum && sum.n > 0, `${policy} ${year}年目：見た年がない`);
+      const avgOld = sum.old / sum.n;
+      const avgYoung = sum.young / sum.n;
+      assert.ok(avgOld > avgYoung, `${policy} ${year}年目（${sum.n}年）：平均の演歌・歌謡曲・90年代 ${avgOld.toFixed(2)} が 2020年代・今年 ${avgYoung.toFixed(2)} より多くない`);
+    }
+  }
+  // ② 外れる年（古い ＜ 新しい）は全部の年の 1% 以下
+  assert.ok(off.length <= years * OFF_RATE_MAX, `外れた年 ${off.length}/${years}（上限 ${OFF_RATE_MAX * 100}%）：${off.slice(0, 5).join('、')}${off.length > 5 ? ' ほか' : ''}`);
 });
 
 // ---------------------------------------------------------------------------

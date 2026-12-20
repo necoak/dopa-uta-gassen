@@ -603,8 +603,11 @@ test('3節 打診：出場者は各組4組、合計8組そろうまで先へ進�
     assert.equal(E.view(s).singers.filter((x) => x.cast).length, CAST);
     assert.ok(types(E.actions(s)).includes('proceed'));
   }
+  // 見るシードを 30 → 300 に増やした（割合の下限は同じ 1/2＝15/30 のまま。T-617 の回309-5：顔ぶれ16組・各組4組・予算会議 2〜6億円のいまの割合は
+  // 約4割で、30シードでは数のぶれ（標準偏差 約2.7）で通ったり落ちたりする。300 シードなら ±3 ポイントで読める）。下限は下げていない
+  const SEEDS_BUDGET = 300;
   let withinBudget = 0;
-  for (let seed = 1; seed <= 30; seed += 1) {
+  for (let seed = 1; seed <= SEEDS_BUDGET; seed += 1) {
     const s = reach(E.create({ seed }), 'offer');
     const r = E.apply(s, { type: 'autoOffer' });
     assert.ok(!isRejected(r));
@@ -612,7 +615,7 @@ test('3節 打診：出場者は各組4組、合計8組そろうまで先へ進�
     assert.ok(types(E.actions(r.state)).includes('proceed'));
     if (E.view(r.state).budget.left >= 0) withinBudget += 1;
   }
-  assert.ok(withinBudget >= 15, `おまかせで予算の中に収まった ${withinBudget}/30（予算の中で残りの枠を埋められる、が企画書3節）`);
+  assert.ok(withinBudget >= SEEDS_BUDGET / 2, `おまかせで予算の中に収まった ${withinBudget}/${SEEDS_BUDGET}（予算の中で残りの枠を埋められる、が企画書3節。下限は半分＝T-120 から）`);
 });
 
 test('3節 打診：予算を超えても打診はできる。そのあとはケチ進行になる（2節）', () => {

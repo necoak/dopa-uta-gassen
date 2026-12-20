@@ -56,7 +56,44 @@ test('歌手の名前・経歴・相性の理由：多数のシードで作っ�
     }
   }
   assert.deepEqual(bad.slice(0, 10), []);
-  assert.ok(names.size > 1000, `名前の種類 ${names.size}（抽選で十分に散っている）`);
+  // 企画書15.2a：最初の顔ぶれ16組は名物歌手で、どのシードでも同じ名前（毎回同じ）。名前の種類は、シードを増やしても16のまま
+  assert.equal(names.size, 16, `名前の種類 ${names.size}（最初の顔ぶれ16組は毎回同じ名物歌手＝16種類）`);
+});
+
+test('名物歌手の紹介の一文と、途中でデビューする新人の名前（抽選）：禁止語にも画面に出さない語にも当たらず、新人の名前は抽選で十分に散っている（企画書15.2a）', async () => {
+  const det = await getDetector();
+  const { Dopa, E } = D.load();
+  Dopa.config.producer.targetStart = 12; // 更迭されずに何年も続ける足場（新人を多く出すため）
+  const bad = [];
+  // 名物歌手の紹介の一文（固定の文）
+  for (const st of Dopa.config.singer.stars) for (const hit of det.scan(st.blurb)) bad.push(`名物歌手 ${st.name} の紹介の一文：${hit}`);
+  // デビューした新人の名前：seed 1〜40 の1〜5年目。名物歌手の名前は固定の16、新人の名前は抽選
+  const debutNames = new Set();
+  let debuts = 0;
+  for (let seed = 1; seed <= 40; seed += 1) {
+    const rnd = D.mulberry32(seed * 7 + 1);
+    let state = E.create({ seed });
+    for (let steps = 0; ; steps += 1) {
+      assert.ok(steps <= D.STEP_CAP_LONG, `終わらない（seed ${seed}）`);
+      const actions = E.actions(state);
+      if (!actions.length) break;
+      const r = E.apply(state, D.pickAction(actions, rnd, { forward: 10, retire: 0, other: 1 }));
+      if (r.events.some((e) => e.type === 'yearStarted' && e.year > 5)) break;
+      state = r.state;
+      for (const e of r.events) {
+        if (e.type !== 'debuted') continue;
+        for (const id of e.singerIds) {
+          const s = state.singers.find((x) => x.id === id);
+          debuts += 1;
+          debutNames.add(s.name);
+          for (const hit of det.scan(s.name)) bad.push(`seed ${seed}：デビューの名前 ${hit}`);
+        }
+      }
+    }
+  }
+  assert.deepEqual(bad.slice(0, 10), []);
+  assert.ok(debuts >= 150, `デビューした新人 ${debuts}`);
+  assert.ok(debutNames.size > debuts * 0.7, `新人の名前の種類 ${debutNames.size}／${debuts}（抽選で十分に散っている）`);
 });
 
 test('デビューした歌手の名前と、何年も続けた遊びの履歴・見出し・画面の文字列：禁止語にも画面に出さない語にも当たらない', async () => {
