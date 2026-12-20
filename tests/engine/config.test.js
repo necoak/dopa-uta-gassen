@@ -317,3 +317,14 @@ test('T-521：代役の候補の枠の先頭は cheap（actions() の先頭の�
   assert.equal(sub.candidates, 3);
   assert.equal(sub.fee, 'standard');
 });
+
+// T-603（企画書15.2・15.5。docs/api.md 11.2 (q1)・(q3)・(q5)・(q6)）：歌手の見せ方とテーマの文の config の形（中身は tests/engine/view-t603.test.mjs）
+test('T-603：genres[].short・singer.blurbs・plan.themes[].favors・plan.policyTexts・plan.hosts[].short がある', () => {
+  for (const g of config.genres) assert.ok(typeof g.short === 'string' && g.short.length > 0 && Array.from(g.short).length <= 2, g.key);
+  const b = config.singer.blurbs;
+  for (const k of ['main', 'withLow', 'statOrder', 'highMin', 'lowMax', 'high', 'plain', 'low', 'genre', 'tier']) assert.ok(b[k] !== undefined, `blurbs.${k}`);
+  assert.ok(Number.isInteger(config.singer.blurbMax) && config.singer.blurbMax > 0);
+  for (const t of config.plan.themes) assert.ok(typeof t.favors === 'string' && t.favors.length > 0, t.id);
+  for (const k of ['theme', 'none', 'host', 'target', 'sep']) assert.ok(typeof config.plan.policyTexts[k] === 'string', `policyTexts.${k}`);
+  for (const h of config.plan.hosts) assert.ok(typeof h.short === 'string' && h.short.length > 0, h.id);
+});

@@ -28,6 +28,9 @@
 //   createSinger：出場回数 → 人気 → 歌唱力 → 話題性 → 安定度のぶれ → ギャラのぶれ → 届く世代の真ん中 → 広さ → 山の高さ
 //                 （顔は faceOf で乱数を引かない。持ち味は呼んだ側が名前の流れで引く。T-617）
 //   名前は別の乱数の流れ（(1) の種から作る）で引くので、名前の部品を足し引きしても数値と相性は変わらない
+//
+// 歌手の見せ方（T-603。企画書15.2・15.2a・15.5。docs/api.md 11.2 (q1)〜(q4)・11.7 (u2)）：view の genreShort・rank・blurb・themeFit・star・trait・face。
+// blurbOf・traitView・themeFit・starOf はどれも乱数を引かず、歌手を書き換えない（本流の乱数の引く順は T-617 と同じ）
 
 (function (global) {
   const Dopa = (global.Dopa = global.Dopa || {});
@@ -615,8 +618,70 @@
     return (sum % n) + 1;
   };
 
-  // extra: { cast, team, farewellHint, dropped }（今年の出場者か・組・引退のほのめかし・今年降板したか（T-204。(v1)）。
-  // 年の進行のエンジンが渡す。省けば false / null / false / false）
+  // ---------------------------------------------------------------------------
+  // 歌手の見せ方（T-603。企画書15.2・15.2a・15.5。docs/api.md 11.2 (q1)〜(q4)・11.7 (u2)）。どれも乱数を引かず、歌手を書き換えない
+  // ---------------------------------------------------------------------------
+
+  // 名物歌手の config の1行（stars の key で引く）。名物歌手でない・知らないキーなら null
+  singers.starOf = function (s) {
+    if (!s || typeof s.star !== 'string') return null;
+    return (cfg().stars || []).find((st) => st.key === s.star) || null;
+  };
+
+  // 紹介の一文（11.2 (q3)・11.7 (u2)）。名物歌手は stars[].blurb（固定の文。企画書15.2a）、
+  // 新人（star が null か知らないキー）は config.singer.blurbs のひな形で、ジャンル・格・目立つ数値（いちばん高い・低い）から作る（頭の注は config）。
+  // 同じジャンル・出場回数・数値なら、いつも同じ文
+  singers.blurbOf = function (s) {
+    const star = singers.starOf(s);
+    if (star && typeof star.blurb === 'string') return star.blurb;
+    const c = cfg();
+    const b = c.blurbs;
+    const tier = singers.tierOf(s.appearances);
+    let hi = null;
+    let lo = null;
+    for (const key of b.statOrder) {
+      if (hi === null || s[key] > s[hi]) hi = key;
+      if (lo === null || s[key] < s[lo]) lo = key;
+    }
+    const vars = {
+      high: s[hi] >= b.highMin ? b.high[hi] : b.plain[tier],
+      genre: b.genre[s.genre] || '',
+      tier: b.tier[tier] || '',
+      low: lo !== hi && s[lo] <= b.lowMax ? b.low[lo] : '',
+    };
+    const fill = (t) => t.replace(/\{(\w+)\}/g, (m, k) => (k in vars ? vars[k] : m));
+    if (vars.low) {
+      const full = fill(b.withLow);
+      if (Array.from(full).length <= c.blurbMax) return full;
+    }
+    return fill(b.main);
+  };
+
+  // 持ち味の view（11.7 (u2)）：{ key, label, short, text }。持ち味のない歌手・知らないキーなら null
+  singers.traitView = function (s) {
+    const t = singers.traitOf(s);
+    return t ? { key: t.key, label: t.label, short: t.short, text: t.text } : null;
+  };
+
+  // テーマに合うか（11.2 (q4)。企画書15.5）。theme は config.plan.themes の1つか null（null なら false）。
+  // 合う＝ effect.generations にその歌手のいちばん強く届く世代（mainGen。代役の候補と同じ式）が入る、
+  //       または effect.grade・effect.buzz の genres にジャンルが入る、または tiers に格が入る
+  singers.themeFit = function (s, theme) {
+    if (!theme || !theme.effect) return false;
+    const e = theme.effect;
+    const gen = Dopa.config.generations[singers.mainGen(s)];
+    if (e.generations && gen && Object.prototype.hasOwnProperty.call(e.generations, gen.key)) return true;
+    const tier = singers.tierOf(s.appearances);
+    for (const part of [e.grade, e.buzz]) {
+      if (!part) continue;
+      if (Array.isArray(part.genres) && part.genres.includes(s.genre)) return true;
+      if (Array.isArray(part.tiers) && part.tiers.includes(tier)) return true;
+    }
+    return false;
+  };
+
+  // extra: { cast, team, farewellHint, dropped, theme }（今年の出場者か・組・引退のほのめかし・今年降板したか（T-204。(v1)）・
+  // テーマに合うかを見るテーマ（config.plan.themes の1つか null。T-603。(q4)）。年の進行のエンジンが渡す。省けば false / null / false / false / null）
   singers.view = function (s, relations, extra) {
     const config = Dopa.config;
     const c = cfg();
@@ -653,6 +718,14 @@
       team: x.team || null,
       dropped: !!x.dropped,
       tune: singers.tuneOf(s.id), // M4（T-401。(n1)）：曲の番号
+      // T-603（docs/api.md 11.2 (q1)〜(q4)・11.7 (u2)。足すだけ。乱数を引かない）
+      genreShort: genre && genre.short ? genre.short : '', // (q1) ジャンルの短い字
+      rank: c.showRanks ? singers.rankOf(s.popularity) : null, // (q2) ひと目のランク＝人気のランク（M6 の PO の判断 (5)）
+      blurb: singers.blurbOf(s), // (q3) 紹介の一文（名物歌手は固定の文）
+      themeFit: singers.themeFit(s, x.theme || null), // (q4) テーマに合うか
+      star: !!singers.starOf(s), // (u2) 名物歌手か
+      trait: singers.traitView(s), // (u2) 持ち味 { key, label, short, text } | null
+      face: s.face && typeof s.face === 'object' ? Object.assign({}, s.face) : null, // (u2) 顔の番号（state の写し）
     };
   };
 

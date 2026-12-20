@@ -73,14 +73,16 @@
   // ジャンル（企画書3節「ジャンル」の7つ。キーは見本のもの。docs/api.md 3節）。
   // 届く世代の傾向（演歌・歌謡曲は上の世代、J-POP 今年は若い世代）の数値は T-102 で足す
   // =========================================================================
+  // short：ひと目の印に出すジャンルの短い字（企画書15.2「ジャンルの印（ジャンルごとの色と短い字。例：演・歌・90・00・10・20・今）」。
+  // docs/api.md 11.2 (q1) の view の singer.genreShort。T-603）。色は画面がジャンルのキーで決める（view に入れない）
   const genres = [
-    { key: 'enka', label: '演歌' },
-    { key: 'kayo', label: '歌謡曲' },
-    { key: 'y90', label: 'J-POP 90年代' },
-    { key: 'y00', label: 'J-POP 2000年代' },
-    { key: 'y10', label: 'J-POP 2010年代' },
-    { key: 'y20', label: 'J-POP 2020年代' },
-    { key: 'now', label: 'J-POP 今年' },
+    { key: 'enka', label: '演歌', short: '演' },
+    { key: 'kayo', label: '歌謡曲', short: '歌' },
+    { key: 'y90', label: 'J-POP 90年代', short: '90' },
+    { key: 'y00', label: 'J-POP 2000年代', short: '00' },
+    { key: 'y10', label: 'J-POP 2010年代', short: '10' },
+    { key: 'y20', label: 'J-POP 2020年代', short: '20' },
+    { key: 'now', label: 'J-POP 今年', short: '今' },
   ];
 
   // =========================================================================
@@ -229,15 +231,34 @@
     traits: [
       { key: 'clutch', label: '本番で化ける', short: '化ける', text: '本番の出来が上に振れやすい（名演が出やすい）', debutWeight: 1, effect: { value: 0.1 } }, // 仮
       { key: 'erratic', label: 'ムラがある', short: 'ムラ', text: '出来の振れ幅が大きい（伝説の名演も失敗も出やすい）', debutWeight: 1, effect: { rate: 1.5 } }, // 仮
-      { key: 'scandal', label: 'お騒がせ', short: 'お騒がせ', text: '週刊誌の報道が起きやすいが、そのたびに話題性が上がる', debutWeight: 1, effect: { weight: 2, buzz: 5 } }, // 仮
-      { key: 'youth', label: '若者に刺さる', short: '若者', text: '10代・20代に強く届く', debutWeight: 1, effect: { add: 0.05, gens: ['g10', 'g20'] } }, // 仮（T-617 の2回目の調整1：0.2 → 0.05。I4 のため）
+      { key: 'scandal', label: 'お騒がせ', short: 'お騒がせ', text: '出場が決まると週刊誌などの軽いトラブルが起きやすく、報道のたび話題性が大きく上がる（降板のしやすさは同じ）', debutWeight: 1, effect: { weight: 2, buzz: 5 } }, // 仮
+      { key: 'youth', label: '若者に刺さる', short: '若者', text: '10代・20代への届き方が上乗せされる', debutWeight: 1, effect: { add: 0.05, gens: ['g10', 'g20'] } }, // 仮（T-617 の2回目の調整1：0.2 → 0.05。I4 のため）
       { key: 'broad', label: 'お茶の間の顔', short: 'お茶の間', text: 'どの世代にも少しずつ届く', debutWeight: 1, effect: { floor: 0.1 } }, // 仮（T-617 の2回目の調整1：0.4 → 0.1。I4 のため）
       { key: 'thrifty', label: '堅実で安い', short: '堅実', text: 'ギャラが相場より安く、安定度が高い（降板しにくい）', debutWeight: 1, effect: { feeRate: 0.8, stability: 10 } }, // 仮
-      { key: 'closer', label: '大トリの貫禄', short: '貫禄', text: 'トリ・大トリのとき出来が上に振れる', debutWeight: 1, effect: { value: 0.15 } }, // 仮
-      { key: 'soughtAfter', label: '引く手あまた', short: '多忙', text: '忙しくて断りやすいが、出れば話題性が大きく上がる', debutWeight: 1, effect: { refusal: 0.1, buzz: 5 } }, // 仮
+      { key: 'closer', label: '大トリの貫禄', short: '貫禄', text: 'トリ・大トリで歌うとき、出来が上に振れやすい（ほかの出番では変わらない）', debutWeight: 1, effect: { value: 0.15 } }, // 仮
+      { key: 'soughtAfter', label: '引く手あまた', short: '多忙', text: '忙しくて打診を断られやすいが、出場が決まると発表で話題性が大きく上がる', debutWeight: 1, effect: { refusal: 0.1, buzz: 5 } }, // 仮
     ],
     traitShortMax: 4, // 持ち味の札の字の上限（全角の字数。docs/api.md 11.7 (u2) の案）
     blurbMax: 24, // 紹介の一文の字の上限（全角の字数＝幅320で2行まで。docs/api.md 11.2 (q3) の案。名物歌手の stars[].blurb もこの中）
+    // 新人（名物歌手でない歌手）の紹介の一文のひな形（企画書15.2「キャラ付けの一文」・15.2a「新人はエンジンが作る文」。docs/api.md 11.2 (q3)。T-603）。
+    // singers.blurbOf がジャンル・格・目立つ数値（人気・歌唱力・勢い・安定度のいちばん高いもの・低いもの）から乱数を引かずに作る：
+    //   high：いちばん高い数値が highMin 以上なら high[その数値]、届かなければ plain[格]（目立つ強みがない人は格で言う）
+    //   low ：いちばん低い数値が lowMax 以下なら low[その数値]（なければ付けない。いちばん高い数値と同じ数値なら付けない）
+    //   同じ値の数値は statOrder の並びで前のもの。文は withLow（low があるとき）か main。blurbMax を超えるなら main（それでも超えるなら main のまま）。
+    // genre：文の中のジャンルの言い方（名物歌手の一文と同じく「2000年代」の形。今年は「最新J-POP」）。tier：格の言い方（config.tiers の label と同じ字）。
+    // 字は架空の言い方だけ（実在の歌手を思わせない。企画書10節。tools/check-words.mjs）。いちばん長い組み合わせでも blurbMax の中（tests/engine/view-t603.test.mjs）
+    blurbs: {
+      main: '{high}{genre}の{tier}',
+      withLow: '{high}{genre}の{tier}。{low}',
+      statOrder: ['popularity', 'skill', 'buzz', 'stability'],
+      highMin: 60,
+      lowMax: 40,
+      high: { popularity: '人気抜群の', skill: '歌のうまい', buzz: '勢いのある', stability: '手堅い' },
+      plain: { rookie: '期待の', regular: 'おなじみの', veteran: 'いぶし銀の' },
+      low: { popularity: '人気は低め', skill: '歌は粗削り', buzz: '勢いは低め', stability: '降板が心配' },
+      genre: { enka: '演歌', kayo: '歌謡曲', y90: '90年代', y00: '2000年代', y10: '2010年代', y20: '2020年代', now: '最新J-POP' },
+      tier: { rookie: '初出場', regular: '常連', veteran: '大御所' },
+    },
     // 顔（企画書15.2a「顔」：8bit のドット絵。番号だけをエンジンが持ち、絵は画面が描く。色はジャンルのキーで画面が決める）。
     // 部品ごとの数（番号は 0〜数−1）。state の singer.face = { hair, hairColor, eyes, mouth, extra }
     faceParts: { hair: 8, hairColor: 6, eyes: 6, mouth: 5, extra: 6 },
@@ -556,7 +577,10 @@
   // 効き目の数値（effect・boost）は T-108（視聴率）が使う。数値はすべて仮（M1 で決める）
   // =========================================================================
   const plan = {
-    // テーマ。effectTexts は画面に出す効き目の文（view の plan.themes[].effects）。effect は T-108 が使う数値：
+    // テーマ。effectTexts は画面に出す効き目の文（view の plan.themes[].effects）。effect は T-108 が使う数値。
+    // T-603（企画書15.5「これを選ぶと何が有利か（だれに効くか）を一言で」。docs/api.md 11.2 (q6)）：effectTexts を「だれに何が効くか」の文に直し、
+    // favors（だれに効くかの短い文。view の plan.themes[].favors と policy.theme.favors・policy.line）を足した。数値（effect）は変えない。
+    // effectTexts の1つ目は effect.generations、2つ目は effect.grade か effect.buzz の言い直し（世代・ジャンル・格の字は effect と同じ）
     //   generations：その世代の見ている人の割合に足す（%ポイント）
     //   grade：そのジャンル（genres）か格（tiers）の歌手の出来の上振れ（本番の出来のスロットで、よい出来に寄せる割合）
     //   buzz：そのジャンル（genres）か格（tiers）の歌手の話題性に足す（出場歌手の発表のとき）
@@ -565,7 +589,8 @@
       {
         id: 'tear',
         name: '涙と感動の名曲',
-        effectTexts: ['50代以上 ＋', '演歌・歌謡曲の出来 ＋'],
+        effectTexts: ['50代以上の視聴者 ＋', '演歌・歌謡曲の出来 ＋'],
+        favors: '50代以上・演歌/歌謡曲が強い',
         effect: {
           generations: { g50: 1.0, g60: 1.0, g70: 1.0 }, // 仮（M1 で決める）
           grade: { genres: ['enka', 'kayo'], tiers: null, value: 0.05 }, // 仮（M1 で決める）
@@ -575,7 +600,8 @@
       {
         id: 'heisei',
         name: '平成リバイバル',
-        effectTexts: ['30代〜40代 ＋', '90年代・2000年代の話題性 ＋'],
+        effectTexts: ['30代〜40代の視聴者 ＋', '90/2000年代の話題 ＋'],
+        favors: '30代〜40代・90年代/2000年代が強い',
         effect: {
           generations: { g30: 1.0, g40: 1.0 }, // 仮（M1 で決める）
           grade: null,
@@ -585,7 +611,8 @@
       {
         id: 'next',
         name: '次世代ブレイク',
-        effectTexts: ['10代〜20代 ＋', '初出場の話題性 ＋＋'],
+        effectTexts: ['10代〜20代の視聴者 ＋', '初出場の話題 ＋＋'],
+        favors: '10代〜20代・初出場が強い',
         effect: {
           generations: { g10: 1.0, g20: 1.0 }, // 仮（M1 で決める）
           grade: null,
@@ -593,17 +620,27 @@
         },
       },
     ],
-    // 司会。cost はギャラ（億円。使ったお金に入る）、boost は全体の視聴率の上乗せ（%ポイント。T-108）、memo は画面に出す説明。
+    // 司会。cost はギャラ（億円。使ったお金に入る）、boost は全体の視聴率の上乗せ（%ポイント。T-108）、memo は画面に出す説明。short は今年の方針の1行（policyTexts.host）に出す短い名前（T-603）。
     // anchor：ケチ進行の「司会を局アナに替える」で替える先（T-106）。払える司会がないときは、いちばん安い司会だけ選べる（T-104）
     hosts: [
-      { id: 'big', name: '大物司会者 天野まさる', cost: 2.0, boost: 1.5, memo: '全体の視聴率 ＋1.5。ギャラが高い', anchor: false }, // 仮（見本の値）
-      { id: 'pop', name: '人気アナ 早瀬あかり', cost: 0.8, boost: 0.7, memo: '全体の視聴率 ＋0.7', anchor: false }, // 仮（見本の値）
-      { id: 'ana', name: '局アナ（若手）', cost: 0.2, boost: 0, memo: '安い。視聴率の上乗せはない', anchor: true }, // 仮（見本の値）
+      { id: 'big', name: '大物司会者 天野まさる', short: '天野まさる', cost: 2.0, boost: 1.5, memo: '全体の視聴率 ＋1.5。ギャラが高い', anchor: false }, // 仮（見本の値）
+      { id: 'pop', name: '人気アナ 早瀬あかり', short: '早瀬あかり', cost: 0.8, boost: 0.7, memo: '全体の視聴率 ＋0.7', anchor: false }, // 仮（見本の値）
+      { id: 'ana', name: '局アナ（若手）', short: '局アナ（若手）', cost: 0.2, boost: 0, memo: '安い。視聴率の上乗せはない', anchor: true }, // 仮（見本の値）
     ],
     // proceed が出せない理由（view の plan.blockers）
     blockers: {
       theme: 'テーマを選んでいない',
       host: '司会を選んでいない',
+    },
+    // 今年の方針の1行（企画書15.5「テーマ：涙と感動の名曲（50代以上・演歌/歌謡曲が強い）｜司会：早瀬あかり｜目標 28%」。
+    // docs/api.md 11.2 (q5) の view の policy.line。T-603）。テーマを決めたら theme、決める前は none。司会は決めたあとだけ host（hosts の short）。
+    // 目標はいつも target（view の target を rating.decimals の桁で）。部品を sep でつなぐ。スポンサーの縛り（11.5 の binds）は T-612 で足す
+    policyTexts: {
+      theme: 'テーマ：{theme}（{favors}）',
+      none: 'テーマはまだ決めていない',
+      host: '司会：{host}',
+      target: '目標 {target}%',
+      sep: '｜',
     },
   };
 

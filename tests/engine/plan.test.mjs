@@ -90,7 +90,7 @@ test('企画会議：テーマ3つと司会3つ（config）。選ぶ前は proce
   const v = U.view(s);
   assert.equal(config.plan.themes.length, 3);
   assert.equal(config.plan.hosts.length, 3);
-  assert.deepEqual(plain(v.plan.themes), config.plan.themes.map((t) => ({ id: t.id, name: t.name, effects: t.effectTexts, picked: false })));
+  assert.deepEqual(plain(v.plan.themes), config.plan.themes.map((t) => ({ id: t.id, name: t.name, effects: t.effectTexts, picked: false, favors: t.favors }))); // favors は T-603（11.2 (q6)）
   assert.deepEqual(plain(v.plan.hosts.map((h) => [h.id, h.name, h.cost, h.memo, h.picked, h.canPick])), config.plan.hosts.map((h) => [h.id, h.name, h.cost, h.memo, false, true]));
   assert.equal(v.plan.canProceed, false);
   assert.deepEqual(plain(v.plan.blockers), [config.plan.blockers.theme, config.plan.blockers.host]);

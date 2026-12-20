@@ -31,6 +31,8 @@
 // plan.hosts[].leftAfter・plan.leftAfter。どれも乱数を引かず、state も乱数の引く順も変えない
 // T-502 で足したもの（M5。docs/api.md 7節「view の書き足し（M5）」）：view の show.winner・winnerLabel（show.js の showView）、
 // budgetMeeting.leftAfter。どれも乱数を引かず、state も乱数の引く順も変えない
+// T-603 で足したもの（M6。docs/api.md 11.2 (q1)〜(q6)・11.7 (u2)。企画書15.2・15.2a・15.5）：view の singers[] の genreShort・rank・blurb・themeFit・
+// star・trait・face（singers.js の view）、policy（policyView）、plan.themes[].favors。どれも乱数を引かず、state も乱数の引く順も変えない
 // T-303（M3。docs/api.md 8.1節）：create の v を config.storage.stateVersion から入れる（値は 1 のまま。save.js の toRun・resume と同じ定数）
 //
 // state の形（JSON にできる素の値だけ）：
@@ -1004,7 +1006,8 @@
     }));
     const picked = hosts.find((h) => h.picked);
     return {
-      themes: Dopa.config.plan.themes.map((t) => ({ id: t.id, name: t.name, effects: t.effectTexts.slice(), picked: draft.theme === t.id })),
+      // favors（T-603。docs/api.md 11.2 (q6)）：だれに効くかの短い文（config.plan.themes[].favors）
+      themes: Dopa.config.plan.themes.map((t) => ({ id: t.id, name: t.name, effects: t.effectTexts.slice(), picked: draft.theme === t.id, favors: t.favors || '' })),
       hosts,
       leftAfter: picked ? picked.leftAfter : null,
       canProceed: blockers.length === 0,
@@ -1185,6 +1188,35 @@
     };
   }
 
+  // 歌手のテーマに合うか（view の singers[].themeFit。T-603。docs/api.md 11.2 (q4)）を見るテーマ（config の1つか null）：
+  // phase plan のあいだは、いま選んでいるテーマ（draft.theme。選び直すと変わる）、ほかは今年決まったテーマ（choices.theme。企画会議の前は null）
+  function fitTheme(state) {
+    const id = state.phase === 'plan' && state.draft ? state.draft.theme : state.choices ? state.choices.theme : null;
+    return id ? Dopa.config.plan.themes.find((t) => t.id === id) || null : null;
+  }
+
+  // 今年の方針（view.policy。T-603。docs/api.md 11.2 (q5)。企画書15.5）。どの phase でも出す。
+  // theme・host は今年決まったもの（choices。企画会議を閉じたあと。ケチ進行で司会が替われば替わった司会）。企画会議の前（plan のあいだも）は null。
+  // line は config.plan.policyTexts の部品（テーマ｜司会｜目標）を sep でつないだ1行。binds はスポンサーの縛り（T-612 で埋める。いまは空）
+  function policyView(state) {
+    const p = Dopa.config.plan;
+    const tx = p.policyTexts;
+    const fill = Dopa.calendar.fill;
+    const ch = state.choices || {};
+    const theme = ch.theme ? p.themes.find((t) => t.id === ch.theme) || null : null;
+    const host = ch.host ? Dopa.money.host(ch.host) : null;
+    const parts = [theme ? fill(tx.theme, { theme: theme.name, favors: theme.favors || '' }) : tx.none];
+    if (host) parts.push(fill(tx.host, { host: host.short || host.name }));
+    parts.push(fill(tx.target, { target: Number(state.target).toFixed(Dopa.config.rating.decimals) }));
+    return {
+      theme: theme ? { id: theme.id, name: theme.name, favors: theme.favors || '' } : null,
+      host: host ? { id: host.id, name: host.name } : null,
+      target: state.target,
+      line: parts.join(tx.sep),
+      binds: [],
+    };
+  }
+
   // 顔ぶれの人気の高い順（docs/api.md 7節。暫定）。同じなら顔ぶれの並び
   function byPopularity(state) {
     const index = {};
@@ -1211,6 +1243,7 @@
     for (const c of state.cast) castOf[c.id] = c;
     const hints = state.farewellHints || [];
     const dropped = Dopa.trouble.droppedIds(state); // T-204（(v1)）：今年降板した歌手
+    const theme = fitTheme(state); // T-603（(q4)）：テーマに合うかを見るテーマ
     const hot = state.singers
       .slice()
       .sort((a, b) => b.buzz - a.buzz || index[a.id] - index[b.id])
@@ -1233,8 +1266,10 @@
           team: castOf[s.id] ? castOf[s.id].team : null,
           farewellHint: hints.includes(s.id),
           dropped: dropped.includes(s.id),
+          theme,
         }),
       ),
+      policy: policyView(state), // T-603（(q5)）：今年の方針
 
       date: { day: state.day, month: t.month, dayOfMonth: t.dayOfMonth, label: cal.dateLabel(state.day), weekLabel: cal.weekLabel(state.day) },
       period: { key: periodKey, label: labelOf(config.periods, periodKey) },

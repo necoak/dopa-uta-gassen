@@ -115,14 +115,16 @@ const tiers = [
 
 
 
+
+
 const genres = [
-{ key: 'enka', label: '演歌' },
-{ key: 'kayo', label: '歌謡曲' },
-{ key: 'y90', label: 'J-POP 90年代' },
-{ key: 'y00', label: 'J-POP 2000年代' },
-{ key: 'y10', label: 'J-POP 2010年代' },
-{ key: 'y20', label: 'J-POP 2020年代' },
-{ key: 'now', label: 'J-POP 今年' },
+{ key: 'enka', label: '演歌', short: '演' },
+{ key: 'kayo', label: '歌謡曲', short: '歌' },
+{ key: 'y90', label: 'J-POP 90年代', short: '90' },
+{ key: 'y00', label: 'J-POP 2000年代', short: '00' },
+{ key: 'y10', label: 'J-POP 2010年代', short: '10' },
+{ key: 'y20', label: 'J-POP 2020年代', short: '20' },
+{ key: 'now', label: 'J-POP 今年', short: '今' },
 ];
 
 
@@ -271,15 +273,34 @@ dislike: [
 traits: [
 { key: 'clutch', label: '本番で化ける', short: '化ける', text: '本番の出来が上に振れやすい（名演が出やすい）', debutWeight: 1, effect: { value: 0.1 } },
 { key: 'erratic', label: 'ムラがある', short: 'ムラ', text: '出来の振れ幅が大きい（伝説の名演も失敗も出やすい）', debutWeight: 1, effect: { rate: 1.5 } },
-{ key: 'scandal', label: 'お騒がせ', short: 'お騒がせ', text: '週刊誌の報道が起きやすいが、そのたびに話題性が上がる', debutWeight: 1, effect: { weight: 2, buzz: 5 } },
-{ key: 'youth', label: '若者に刺さる', short: '若者', text: '10代・20代に強く届く', debutWeight: 1, effect: { add: 0.05, gens: ['g10', 'g20'] } },
+{ key: 'scandal', label: 'お騒がせ', short: 'お騒がせ', text: '出場が決まると週刊誌などの軽いトラブルが起きやすく、報道のたび話題性が大きく上がる（降板のしやすさは同じ）', debutWeight: 1, effect: { weight: 2, buzz: 5 } },
+{ key: 'youth', label: '若者に刺さる', short: '若者', text: '10代・20代への届き方が上乗せされる', debutWeight: 1, effect: { add: 0.05, gens: ['g10', 'g20'] } },
 { key: 'broad', label: 'お茶の間の顔', short: 'お茶の間', text: 'どの世代にも少しずつ届く', debutWeight: 1, effect: { floor: 0.1 } },
 { key: 'thrifty', label: '堅実で安い', short: '堅実', text: 'ギャラが相場より安く、安定度が高い（降板しにくい）', debutWeight: 1, effect: { feeRate: 0.8, stability: 10 } },
-{ key: 'closer', label: '大トリの貫禄', short: '貫禄', text: 'トリ・大トリのとき出来が上に振れる', debutWeight: 1, effect: { value: 0.15 } },
-{ key: 'soughtAfter', label: '引く手あまた', short: '多忙', text: '忙しくて断りやすいが、出れば話題性が大きく上がる', debutWeight: 1, effect: { refusal: 0.1, buzz: 5 } },
+{ key: 'closer', label: '大トリの貫禄', short: '貫禄', text: 'トリ・大トリで歌うとき、出来が上に振れやすい（ほかの出番では変わらない）', debutWeight: 1, effect: { value: 0.15 } },
+{ key: 'soughtAfter', label: '引く手あまた', short: '多忙', text: '忙しくて打診を断られやすいが、出場が決まると発表で話題性が大きく上がる', debutWeight: 1, effect: { refusal: 0.1, buzz: 5 } },
 ],
 traitShortMax: 4,
 blurbMax: 24,
+
+
+
+
+
+
+
+blurbs: {
+main: '{high}{genre}の{tier}',
+withLow: '{high}{genre}の{tier}。{low}',
+statOrder: ['popularity', 'skill', 'buzz', 'stability'],
+highMin: 60,
+lowMax: 40,
+high: { popularity: '人気抜群の', skill: '歌のうまい', buzz: '勢いのある', stability: '手堅い' },
+plain: { rookie: '期待の', regular: 'おなじみの', veteran: 'いぶし銀の' },
+low: { popularity: '人気は低め', skill: '歌は粗削り', buzz: '勢いは低め', stability: '降板が心配' },
+genre: { enka: '演歌', kayo: '歌謡曲', y90: '90年代', y00: '2000年代', y10: '2010年代', y20: '2020年代', now: '最新J-POP' },
+tier: { rookie: '初出場', regular: '常連', veteran: '大御所' },
+},
 
 
 faceParts: { hair: 8, hairColor: 6, eyes: 6, mouth: 5, extra: 6 },
@@ -603,11 +624,15 @@ const plan = {
 
 
 
+
+
+
 themes: [
 {
 id: 'tear',
 name: '涙と感動の名曲',
-effectTexts: ['50代以上 ＋', '演歌・歌謡曲の出来 ＋'],
+effectTexts: ['50代以上の視聴者 ＋', '演歌・歌謡曲の出来 ＋'],
+favors: '50代以上・演歌/歌謡曲が強い',
 effect: {
 generations: { g50: 1.0, g60: 1.0, g70: 1.0 },
 grade: { genres: ['enka', 'kayo'], tiers: null, value: 0.05 },
@@ -617,7 +642,8 @@ buzz: null,
 {
 id: 'heisei',
 name: '平成リバイバル',
-effectTexts: ['30代〜40代 ＋', '90年代・2000年代の話題性 ＋'],
+effectTexts: ['30代〜40代の視聴者 ＋', '90/2000年代の話題 ＋'],
+favors: '30代〜40代・90年代/2000年代が強い',
 effect: {
 generations: { g30: 1.0, g40: 1.0 },
 grade: null,
@@ -627,7 +653,8 @@ buzz: { genres: ['y90', 'y00'], tiers: null, value: 5 },
 {
 id: 'next',
 name: '次世代ブレイク',
-effectTexts: ['10代〜20代 ＋', '初出場の話題性 ＋＋'],
+effectTexts: ['10代〜20代の視聴者 ＋', '初出場の話題 ＋＋'],
+favors: '10代〜20代・初出場が強い',
 effect: {
 generations: { g10: 1.0, g20: 1.0 },
 grade: null,
@@ -638,14 +665,24 @@ buzz: { genres: null, tiers: ['rookie'], value: 10 },
 
 
 hosts: [
-{ id: 'big', name: '大物司会者 天野まさる', cost: 2.0, boost: 1.5, memo: '全体の視聴率 ＋1.5。ギャラが高い', anchor: false },
-{ id: 'pop', name: '人気アナ 早瀬あかり', cost: 0.8, boost: 0.7, memo: '全体の視聴率 ＋0.7', anchor: false },
-{ id: 'ana', name: '局アナ（若手）', cost: 0.2, boost: 0, memo: '安い。視聴率の上乗せはない', anchor: true },
+{ id: 'big', name: '大物司会者 天野まさる', short: '天野まさる', cost: 2.0, boost: 1.5, memo: '全体の視聴率 ＋1.5。ギャラが高い', anchor: false },
+{ id: 'pop', name: '人気アナ 早瀬あかり', short: '早瀬あかり', cost: 0.8, boost: 0.7, memo: '全体の視聴率 ＋0.7', anchor: false },
+{ id: 'ana', name: '局アナ（若手）', short: '局アナ（若手）', cost: 0.2, boost: 0, memo: '安い。視聴率の上乗せはない', anchor: true },
 ],
 
 blockers: {
 theme: 'テーマを選んでいない',
 host: '司会を選んでいない',
+},
+
+
+
+policyTexts: {
+theme: 'テーマ：{theme}（{favors}）',
+none: 'テーマはまだ決めていない',
+host: '司会：{host}',
+target: '目標 {target}%',
+sep: '｜',
 },
 };
 
@@ -1627,6 +1664,9 @@ Dopa.rng = { create, toSeed, SEED_SPACE };
 
 
 
+
+
+
 (function (global) {
 const Dopa = (global.Dopa = global.Dopa || {});
 
@@ -2215,6 +2255,68 @@ return (sum % n) + 1;
 
 
 
+
+
+
+singers.starOf = function (s) {
+if (!s || typeof s.star !== 'string') return null;
+return (cfg().stars || []).find((st) => st.key === s.star) || null;
+};
+
+
+
+
+singers.blurbOf = function (s) {
+const star = singers.starOf(s);
+if (star && typeof star.blurb === 'string') return star.blurb;
+const c = cfg();
+const b = c.blurbs;
+const tier = singers.tierOf(s.appearances);
+let hi = null;
+let lo = null;
+for (const key of b.statOrder) {
+if (hi === null || s[key] > s[hi]) hi = key;
+if (lo === null || s[key] < s[lo]) lo = key;
+}
+const vars = {
+high: s[hi] >= b.highMin ? b.high[hi] : b.plain[tier],
+genre: b.genre[s.genre] || '',
+tier: b.tier[tier] || '',
+low: lo !== hi && s[lo] <= b.lowMax ? b.low[lo] : '',
+};
+const fill = (t) => t.replace(/\{(\w+)\}/g, (m, k) => (k in vars ? vars[k] : m));
+if (vars.low) {
+const full = fill(b.withLow);
+if (Array.from(full).length <= c.blurbMax) return full;
+}
+return fill(b.main);
+};
+
+
+singers.traitView = function (s) {
+const t = singers.traitOf(s);
+return t ? { key: t.key, label: t.label, short: t.short, text: t.text } : null;
+};
+
+
+
+
+singers.themeFit = function (s, theme) {
+if (!theme || !theme.effect) return false;
+const e = theme.effect;
+const gen = Dopa.config.generations[singers.mainGen(s)];
+if (e.generations && gen && Object.prototype.hasOwnProperty.call(e.generations, gen.key)) return true;
+const tier = singers.tierOf(s.appearances);
+for (const part of [e.grade, e.buzz]) {
+if (!part) continue;
+if (Array.isArray(part.genres) && part.genres.includes(s.genre)) return true;
+if (Array.isArray(part.tiers) && part.tiers.includes(tier)) return true;
+}
+return false;
+};
+
+
+
 singers.view = function (s, relations, extra) {
 const config = Dopa.config;
 const c = cfg();
@@ -2251,6 +2353,14 @@ cast: !!x.cast,
 team: x.team || null,
 dropped: !!x.dropped,
 tune: singers.tuneOf(s.id),
+
+genreShort: genre && genre.short ? genre.short : '',
+rank: c.showRanks ? singers.rankOf(s.popularity) : null,
+blurb: singers.blurbOf(s),
+themeFit: singers.themeFit(s, x.theme || null),
+star: !!singers.starOf(s),
+trait: singers.traitView(s),
+face: s.face && typeof s.face === 'object' ? Object.assign({}, s.face) : null,
 };
 };
 
@@ -4794,6 +4904,8 @@ Dopa.train = train;
 
 
 
+
+
 (function (global) {
 const Dopa = (global.Dopa = global.Dopa || {});
 
@@ -5693,7 +5805,8 @@ leftAfter: planLeftAfter(state, x.host),
 }));
 const picked = hosts.find((h) => h.picked);
 return {
-themes: Dopa.config.plan.themes.map((t) => ({ id: t.id, name: t.name, effects: t.effectTexts.slice(), picked: draft.theme === t.id })),
+
+themes: Dopa.config.plan.themes.map((t) => ({ id: t.id, name: t.name, effects: t.effectTexts.slice(), picked: draft.theme === t.id, favors: t.favors || '' })),
 hosts,
 leftAfter: picked ? picked.leftAfter : null,
 canProceed: blockers.length === 0,
@@ -5875,6 +5988,35 @@ countAfterShrink: state.cast.length - 1,
 }
 
 
+
+function fitTheme(state) {
+const id = state.phase === 'plan' && state.draft ? state.draft.theme : state.choices ? state.choices.theme : null;
+return id ? Dopa.config.plan.themes.find((t) => t.id === id) || null : null;
+}
+
+
+
+
+function policyView(state) {
+const p = Dopa.config.plan;
+const tx = p.policyTexts;
+const fill = Dopa.calendar.fill;
+const ch = state.choices || {};
+const theme = ch.theme ? p.themes.find((t) => t.id === ch.theme) || null : null;
+const host = ch.host ? Dopa.money.host(ch.host) : null;
+const parts = [theme ? fill(tx.theme, { theme: theme.name, favors: theme.favors || '' }) : tx.none];
+if (host) parts.push(fill(tx.host, { host: host.short || host.name }));
+parts.push(fill(tx.target, { target: Number(state.target).toFixed(Dopa.config.rating.decimals) }));
+return {
+theme: theme ? { id: theme.id, name: theme.name, favors: theme.favors || '' } : null,
+host: host ? { id: host.id, name: host.name } : null,
+target: state.target,
+line: parts.join(tx.sep),
+binds: [],
+};
+}
+
+
 function byPopularity(state) {
 const index = {};
 state.singers.forEach((s, i) => {
@@ -5900,6 +6042,7 @@ const castOf = {};
 for (const c of state.cast) castOf[c.id] = c;
 const hints = state.farewellHints || [];
 const dropped = Dopa.trouble.droppedIds(state);
+const theme = fitTheme(state);
 const hot = state.singers
 .slice()
 .sort((a, b) => b.buzz - a.buzz || index[a.id] - index[b.id])
@@ -5922,8 +6065,10 @@ cast: !!castOf[s.id],
 team: castOf[s.id] ? castOf[s.id].team : null,
 farewellHint: hints.includes(s.id),
 dropped: dropped.includes(s.id),
+theme,
 }),
 ),
+policy: policyView(state),
 
 date: { day: state.day, month: t.month, dayOfMonth: t.dayOfMonth, label: cal.dateLabel(state.day), weekLabel: cal.weekLabel(state.day) },
 period: { key: periodKey, label: labelOf(config.periods, periodKey) },
