@@ -29,7 +29,7 @@ const GENRE_KEYS = ['enka', 'kayo', 'y90', 'y00', 'y10', 'y20', 'now']; // docs/
 // 完了条件1：顔ぶれの形と人数（docs/api.md 7節の singer）
 // ---------------------------------------------------------------------------
 
-test('歌手：顔ぶれの人数は config のジャンルごとの数の合計で、打診でそろえる 12 組（perTeam × 2）より多い', () => {
+test('歌手：顔ぶれの人数は config のジャンルごとの数の合計で、打診でそろえる perTeam × 2 組（T-602 から8組、前は12組）より多い', () => {
   const size = Object.values(c.roster.perGenre).reduce((a, n) => a + n, 0);
   assert.ok(size > config.cast.perTeam * 2, `顔ぶれ ${size} 組`);
   for (const r of rosters) {
