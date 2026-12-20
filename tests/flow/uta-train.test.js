@@ -24,6 +24,7 @@ const OUTCOME_LABELS = { jackpot: '大当たり', win: '当たり', small: '小�
 const SEASONS = ['spring', 'summer', 'autumn']; // 春・夏・秋
 const SEASON_LABELS = { spring: '春の育成スピン', summer: '夏の育成スピン', autumn: '秋の育成スピン' }; // 2節の表のイベント名
 const FIELDS = ['popularity', 'buzz']; // 勢い（話題性）・人気（api.md の field）
+const DERIVED = ['ranks', 'rank', 'blurb']; // 数値（人気・勢い）から決まる view の項目（企画書15.2。回310-1）
 
 // 通し番号 → { month, dayOfMonth }（4月1日が 0）
 function dateOf(day) {
@@ -184,9 +185,14 @@ function collectTrain(Eng, Cfg, seeds, opts, acc) {
           if (va.train.spun !== true || va.train.canProceed !== true) bad('回したあとなのに spun・canProceed が true でない');
           // ほかの数値・ほかの歌手・お金は動かさない（歌唱力・安定度・ギャラ・届く世代・相性・出場回数・出場が決まったか）
           for (const k of Object.keys(sb)) {
-            if (FIELDS.includes(k) || k === 'ranks') continue;
+            // 数値から決まる項目（ranks・rank・blurb）は、人気・勢いが動けば変わってよい。ほかは動かさない
+            if (FIELDS.includes(k) || DERIVED.includes(k)) continue;
             if (!eq(sb[k], sa[k])) bad(`選んだ歌手の ${k} が動いた ${JSON.stringify(sb[k])}→${JSON.stringify(sa[k])}`);
           }
+          // rank（人気のランク）は ranks.popularity と同じ値（数値から決まっている）。blurb は文字列のまま
+          if (sa.rank !== sa.ranks.popularity) bad(`view の rank ${sa.rank} が ranks.popularity ${sa.ranks.popularity} と違う`);
+          if (sb.rank !== sb.ranks.popularity) bad(`回す前の rank ${sb.rank} が ranks.popularity ${sb.ranks.popularity} と違う`);
+          if (typeof sa.blurb !== 'string' || sa.blurb === '') bad('回したあとの blurb が文になっていない');
           if (sb.fee !== sa.fee) bad('ギャラが動いた（年の途中では動かさない）');
           acc.feeChecked += 1;
           for (const s of vb.singers) {
