@@ -1,0 +1,506 @@
+'use strict';
+// 企画書15.3「タップを減らす」を、企画書の文から確かめるテスト（持ち主：qa。回323。T-606・T-619）。
+//
+// 確かめる文（docs/game-design.md 15.3・2節「ケチ進行」、D-072）：
+//   (1) 企画会議・スポンサー営業・演出の発注は、開いたときに「おすすめ」が選ばれた状態にし、主ボタン1回で進める（選び直しは自由）
+//   (2) 知らせだけの画面（「OK」「次へ」しか押せないもの）を止まる画面にしない。ただし取り返しのつかない知らせと、選択が要るもの（降板の手当てなど）は止める
+//       止めない知らせ：好調のニュース、回したあとの予算会議・育成スピン（T-606）、打診のそろったあと・本番の全員のあと・ケチ進行で0以上に戻ったあと（T-619。D-072 (k2)）
+//   (3) ケチ進行にも「おまかせで削る」を置く：0以上に戻るまでの削り方をおすすめで1タップで済ませ、0以上に戻ったら自分で次へ戻る（手で選んで削ることもできる。D-072 (k3)）
+//   (4) 減らしても、プレイヤーの判断（予算・打診・組み分け・曲順・降板の手当て）の場面はなくさない
+// 数は企画書にないもの（知らせを出す秒数）だけ config から読み、数秒（1〜5秒）の中にあることを見る。
+// 画面（`notice` の見せ方）は T-607・T-620 の持ち場。ここはエンジンの view と actions の約束だけを見る（docs/api.md 11.3 (r1)〜(r4)）。
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const D = require('./uta-driver.js');
+const { noPreselect } = require('../helpers/engine.js');
+
+const { Dopa, E } = D.load();
+
+const isRejected = (r) => r.events.length === 1 && r.events[0].type === 'rejected';
+const types = (acts) => Array.from(acts, (a) => a.type);
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const plain = (v) => JSON.parse(JSON.stringify(v));
+const PICK_TYPES = ['pickTheme', 'pickHost', 'toggleSponsor', 'toggleStage'];
+
+// 先頭の操作だけで、phase が目的に着くまで進める
+function reachWith(Eng, state, phase) {
+  let s = state;
+  for (let n = 0; s.phase !== phase; n += 1) {
+    assert.ok(n <= D.STEP_CAP, `${phase} に着かない（今 ${s.phase}）`);
+    const acts = Eng.actions(s);
+    assert.ok(acts.length > 0, `操作がなくなった（${s.phase}）`);
+    s = Eng.apply(s, acts[0]).state;
+  }
+  return s;
+}
+const reach = (state, phase) => reachWith(E, state, phase);
+
+// 打診の画面から、そろうまで高い提示で1人ずつ頼み、そろった state を返す（onEach は頼むたびに、頼む前の state と結果を受ける）
+function castOneByOne(Eng, state, onEach) {
+  let s = state;
+  for (let n = 0; n < 500; n += 1) {
+    const acts = Eng.actions(s);
+    if (acts.some((a) => a.type === 'proceed')) return s;
+    const v = Eng.view(s);
+    const fee = (id) => v.singers.find((x) => x.id === id).fee;
+    const cand = acts.filter((a) => a.type === 'offer' && a.fee === 'high').sort((x, y) => fee(y.singerId) - fee(x.singerId));
+    assert.ok(cand.length > 0, '頼める歌手がいなくなった');
+    const r = Eng.apply(s, cand[0]);
+    assert.ok(!isRejected(r), '打診が断られた');
+    if (onEach) onEach(s, r);
+    s = r.state;
+  }
+  throw new Error('そろわない');
+}
+
+// ケチ進行に入った state を返す（打診を高い提示でそろえて閉じる。ならなければ null）
+function toCut(Eng, seed) {
+  const s = castOneByOne(Eng, reachWith(Eng, Eng.create({ seed }), 'offer'));
+  const c = Eng.apply(s, { type: 'proceed' }).state;
+  return c.phase === 'cut' ? c : null;
+}
+
+// ---------------------------------------------------------------------------
+// 通しプレイを多数回走らせて、1歩ごとに見る（ニュースを多めに起こして、好調・不祥事の両方を集める。ニュースの確率だけを上げた足場。規則は通常のまま）
+// ---------------------------------------------------------------------------
+const SCAN_SEEDS = 60;
+let scanned = null;
+function scan() {
+  if (scanned) return scanned;
+  const { Dopa: SD, E: SE } = D.load();
+  SD.config.news.boom.prob = 0.003;
+  SD.config.news.scandal.prob = 0.003;
+  const seen = {
+    opened: { plan: 0, sponsor: 0, stage: 0, train: 0 },
+    notice: { budget: 0, train: 0, news: 0, offer: 0, show: 0, cut: 0 }, // 知らせだけの印があった数
+    stopped: { budgetBefore: 0, trainBefore: 0, newsScandal: 0, offerNotFull: 0, showMiddle: 0, cutNegative: 0, plan: 0, sponsor: 0, stage: 0, trouble: 0, announce: 0, order: 0, guest: 0, result: 0 },
+    decisions: { offerAuto: 0, offerOne: 0, swapTeam: 0, swap: 0, shrink: 0, substitute: 0, cutOne: 0, autoCut: 0, pickTheme: 0, pickHost: 0, toggleSponsor: 0, spinBudget: 0, spinTrain: 0 },
+    planUnaffordable: 0,
+  };
+  for (let seed = 1; seed <= SCAN_SEEDS; seed += 1) {
+    D.playOne(SE, {
+      seed,
+      onStep({ result }) {
+        const st = result.state;
+        const v = SE.view(st);
+        const acts = SE.actions(st);
+        const at = types(acts);
+        const only = acts.length === 1 && acts[0].type === 'proceed';
+        // 同じ state で2回呼んでも同じ。state は動かない（乱数を引かない）
+        const before = JSON.stringify(st);
+        assert.deepStrictEqual(plain(SE.view(st)), plain(v), `seed ${seed}：同じ state の view が2回で違う（${st.phase}）`);
+        assert.deepStrictEqual(plain(SE.actions(st)), plain(acts), `seed ${seed}：同じ state の actions が2回で違う（${st.phase}）`);
+        assert.equal(JSON.stringify(st), before, `seed ${seed}：view / actions が state を動かした（${st.phase}）`);
+
+        // --- 開いたときの選択（企画会議・スポンサー営業・演出の発注）。開いたステップだけ見る
+        for (const e of result.events) {
+          if (e.type !== 'eventOpened') continue;
+          if (e.key === 'plan') {
+            seen.opened.plan += 1;
+            assert.equal(acts[0].type, 'proceed', `seed ${seed}：企画会議を開いたとき、先頭の操作が proceed でない`);
+            assert.equal(v.plan.blockers.length, 0);
+            assert.equal(v.plan.canProceed, true);
+            const th = v.plan.themes.filter((t) => t.picked);
+            const ho = v.plan.hosts.filter((h) => h.picked);
+            assert.equal(th.length, 1, 'テーマが1つ選ばれている');
+            assert.equal(ho.length, 1, '司会が1人選ばれている');
+            assert.equal(th[0].id, v.plan.recommended.theme, 'おすすめのテーマが選ばれている');
+            assert.equal(ho[0].id, v.plan.recommended.host, 'おすすめの司会が選ばれている');
+            // 払える：払える司会（閉じたあとの残りが0以上）が1人でもいれば、おすすめはその1人。
+            // どの司会を呼んでも残りが0を割る年（前の年の差し引きで予算がない年）は、おすすめは払える中でいちばん安い司会（ケチ進行は司会を選ばなくても避けられない）
+            const payable = v.plan.hosts.filter((h) => h.leftAfter >= -1e-9);
+            if (payable.length > 0) {
+              assert.ok(ho[0].canPick && ho[0].leftAfter >= -1e-9, `seed ${seed}：払える司会がいるのに、おすすめの司会が払えない（${ho[0].id} 残り ${ho[0].leftAfter}）`);
+            } else {
+              assert.equal(ho[0].cost, Math.min(...v.plan.hosts.map((h) => h.cost)), `seed ${seed}：どの司会も払えない年に、おすすめがいちばん安い司会でない`);
+              seen.planUnaffordable += 1;
+            }
+            const next = SE.apply(st, { type: 'proceed' });
+            assert.ok(!isRejected(next), '主ボタン1回で進めない');
+            assert.notEqual(next.state.phase, 'plan');
+            if (payable.length > 0) assert.notEqual(next.state.phase, 'cut', 'おすすめの司会で企画会議を閉じたらケチ進行に入った');
+          }
+          if (e.key === 'sponsor') {
+            seen.opened.sponsor += 1;
+            assert.equal(acts[0].type, 'proceed', `seed ${seed}：スポンサー営業を開いたとき、先頭の操作が proceed でない`);
+            const picked = v.sponsor.options.filter((o) => o.picked).map((o) => o.id).sort();
+            assert.deepStrictEqual(picked, v.sponsor.recommended.ids.slice().sort(), 'おすすめの会社が選ばれている');
+            assert.ok(picked.length >= 1 && picked.length <= v.sponsor.max, `選ばれた会社の数 ${picked.length}`);
+            const next = SE.apply(st, { type: 'proceed' });
+            assert.ok(!isRejected(next), '主ボタン1回で進めない');
+            assert.ok(SE.view(next.state).budget.left >= -1e-9);
+          }
+          if (e.key === 'stage') {
+            seen.opened.stage += 1;
+            assert.equal(acts[0].type, 'proceed', `seed ${seed}：演出の発注を開いたとき、先頭の操作が proceed でない`);
+            const picked = v.stage.options.filter((o) => o.picked);
+            assert.deepStrictEqual(picked.map((o) => o.id).sort(), v.stage.recommended.ids.slice().sort(), 'おすすめの演出が選ばれている');
+            const cost = picked.reduce((a, o) => a + o.cost, 0);
+            assert.ok(cost <= v.budget.left + 1e-9, `seed ${seed}：おすすめの演出が払えない（代金 ${cost}、残り ${v.budget.left}）`);
+            const next = SE.apply(st, { type: 'proceed' });
+            assert.ok(!isRejected(next), '主ボタン1回で進めない');
+            assert.notEqual(next.state.phase, 'cut', 'おすすめの演出で発注を閉じたらケチ進行に入った');
+            assert.ok(SE.view(next.state).budget.left >= -1e-9);
+          }
+          if (e.key === 'train') seen.opened.train += 1;
+        }
+        // 育成スピン：おすすめの歌手がいて、その歌手でスピンを回せる（育成スピンは state で選ばない。先頭は歌手を選ぶ操作）
+        if (st.phase === 'train') {
+          const rec = v.train.recommended;
+          assert.ok(rec && typeof rec.reason === 'string' && rec.reason.length > 0, '育成スピンのおすすめに理由がない');
+          assert.ok(v.train.rows.some((r) => r.singerId === rec.singerId), 'おすすめの歌手が候補にいない');
+          if (!v.train.spun) {
+            assert.ok(acts.some((a) => a.type === 'spinTrain' && a.singerId === rec.singerId), 'おすすめの歌手で回せない');
+            assert.ok(!isRejected(SE.apply(st, { type: 'spinTrain', singerId: rec.singerId })), 'おすすめの歌手で回せない');
+          }
+        }
+        // おすすめの形は、その画面にいるあいだだけ view に出る
+        if (st.phase !== 'plan') assert.ok(!v.plan || !v.plan.recommended, 'plan 以外で plan.recommended が出ている');
+        if (st.phase === 'sponsor') assert.ok(v.sponsor.recommended && v.sponsor.recommended.reason.length > 0);
+        if (st.phase === 'stage') assert.ok(v.stage.recommended && v.stage.recommended.reason.length > 0);
+        if (st.phase === 'plan') assert.ok(v.plan.recommended.reason.length > 0);
+
+        // --- 知らせだけの印（notice）：印があるのは、企画書15.3 の一覧のときだけ。そのときの操作は proceed だけ
+        const n = v.notice;
+        const expect = only && (
+          (st.phase === 'budget' && v.budgetMeeting.spun === true)
+          || (st.phase === 'train' && v.train.spun === true)
+          || (st.phase === 'news' && v.news.kind === 'boom')
+          || (st.phase === 'offer' && v.offer.count >= v.offer.need)
+          || (st.phase === 'show' && v.show.done === true)
+          || (st.phase === 'cut' && v.budget.left >= 0)
+        );
+        if (expect) {
+          assert.ok(n && n.only === true, `seed ${seed}：知らせだけの画面（${st.phase}）に印がない`);
+          assert.equal(n.holdSec, Dopa.config.timing.noticeHold, 'holdSec が config.timing.noticeHold と違う');
+          assert.ok(n.holdSec >= 1 && n.holdSec <= 5, `止めずに出す秒数が数秒でない ${n.holdSec}`);
+          seen.notice[st.phase] += 1;
+        } else {
+          assert.equal(n, null, `seed ${seed}：止める画面（${st.phase}）に知らせだけの印が出ている`);
+        }
+        // 止める場面（判断・取り返しのつかない知らせ）に当たった数
+        if (st.phase === 'budget' && !v.budgetMeeting.spun) { seen.stopped.budgetBefore += 1; if (at.includes('spinBudget')) seen.decisions.spinBudget += 1; }
+        if (st.phase === 'train' && !v.train.spun) { seen.stopped.trainBefore += 1; if (at.includes('spinTrain')) seen.decisions.spinTrain += 1; }
+        if (st.phase === 'news' && v.news.kind === 'scandal') seen.stopped.newsScandal += 1;
+        if (st.phase === 'offer' && v.offer.count < v.offer.need) {
+          seen.stopped.offerNotFull += 1;
+          assert.ok(!at.includes('proceed'), '出場者がそろわないのに proceed が出ている');
+          if (at.includes('autoOffer')) seen.decisions.offerAuto += 1;
+          if (at.includes('offer')) seen.decisions.offerOne += 1;
+        }
+        if (st.phase === 'show' && !v.show.done) { seen.stopped.showMiddle += 1; assert.deepStrictEqual(at, ['perform']); }
+        if (st.phase === 'cut' && v.budget.left < 0) {
+          seen.stopped.cutNegative += 1;
+          assert.ok(!at.includes('proceed'), '0を割っているのに proceed が出ている');
+          if (at.includes('cut')) seen.decisions.cutOne += 1;
+          if (at.includes('autoCut')) seen.decisions.autoCut += 1;
+        }
+        if (st.phase === 'plan') { seen.stopped.plan += 1; if (at.includes('pickTheme')) seen.decisions.pickTheme += 1; if (at.includes('pickHost')) seen.decisions.pickHost += 1; }
+        if (st.phase === 'sponsor') { seen.stopped.sponsor += 1; if (at.includes('toggleSponsor')) seen.decisions.toggleSponsor += 1; }
+        if (st.phase === 'stage') seen.stopped.stage += 1;
+        if (st.phase === 'trouble') { seen.stopped.trouble += 1; if (at.includes('shrink')) seen.decisions.shrink += 1; if (at.includes('substitute')) seen.decisions.substitute += 1; }
+        if (st.phase === 'announce') { seen.stopped.announce += 1; if (at.includes('swapTeam')) seen.decisions.swapTeam += 1; }
+        if (st.phase === 'order') { seen.stopped.order += 1; if (at.includes('swap')) seen.decisions.swap += 1; }
+        if (st.phase === 'guest') seen.stopped.guest += 1;
+        if (st.phase === 'result') seen.stopped.result += 1;
+
+        // autoCut は、ケチ進行で0を割っているあいだだけ、いちばん後ろに出る
+        const hasAuto = at.includes('autoCut');
+        assert.equal(hasAuto, st.phase === 'cut' && v.budget.left < 0, `seed ${seed}：autoCut の出る場面が違う（${st.phase}）`);
+        if (hasAuto) assert.equal(acts[acts.length - 1].type, 'autoCut', 'autoCut がいちばん後ろでない');
+      },
+    });
+  }
+  scanned = seen;
+  return seen;
+}
+
+// ---------------------------------------------------------------------------
+// (1) 開いたときの選択（T-606）
+// ---------------------------------------------------------------------------
+
+test('15.3 各イベントの既定：企画会議・スポンサー営業・演出の発注は、開いたときにおすすめが選ばれていて、先頭の操作が proceed。おすすめは払える（主ボタン1回で進んでもケチ進行に入らない）', () => {
+  const s = scan();
+  assert.ok(s.opened.plan >= SCAN_SEEDS && s.opened.sponsor >= SCAN_SEEDS && s.opened.stage >= SCAN_SEEDS, `開いた数 ${JSON.stringify(s.opened)}`);
+  assert.ok(s.opened.train >= SCAN_SEEDS * 3, `育成スピンを開いた数 ${s.opened.train}`);
+});
+
+test('15.3 おすすめの選び直し：開いたあと、テーマ・司会・演出は別のものに選び直せて、選んだとおりに進む（企画書「選び直しは自由」）', () => {
+  let stageToggled = 0;
+  for (let seed = 1; seed <= 30; seed += 1) {
+    // 企画会議：別のテーマ・別の司会（払えるもの）にして閉じると、その方針で年が進む
+    const p = reach(E.create({ seed }), 'plan');
+    const pv = E.view(p).plan;
+    const theme = pv.themes.find((t) => !t.picked);
+    const host = pv.hosts.find((h) => !h.picked && h.canPick);
+    let t = E.apply(p, { type: 'pickTheme', theme: theme.id });
+    assert.ok(!isRejected(t));
+    assert.equal(E.view(t.state).plan.themes.filter((x) => x.picked).map((x) => x.id).join(), theme.id);
+    if (host) {
+      t = E.apply(t.state, { type: 'pickHost', host: host.id });
+      assert.ok(!isRejected(t));
+      assert.equal(E.view(t.state).plan.hosts.filter((x) => x.picked).map((x) => x.id).join(), host.id);
+    }
+    assert.equal(E.actions(t.state)[0].type, 'proceed', '選び直したあとも主ボタンで進める');
+    const closed = E.apply(t.state, { type: 'proceed' }).state;
+    assert.equal(E.view(closed).policy.theme.id, theme.id, '選び直したテーマで今年の方針が決まる');
+    if (host) assert.equal(E.view(closed).policy.host.id, host.id, '選び直した司会で今年の方針が決まる');
+
+    // 演出の発注：選ばれているものを外す・払える別のものを足す。閉じると、選んだ分の代金だけ残りが減る
+    const st = reach(E.create({ seed }), 'stage');
+    const sv = E.view(st).stage;
+    const left0 = E.view(st).budget.left;
+    const picked = sv.options.filter((o) => o.picked);
+    let x = st;
+    for (const o of picked) x = E.apply(x, { type: 'toggleStage', stage: o.id }).state;
+    assert.equal(E.view(x).stage.options.filter((o) => o.picked).length, 0, '選ばれている演出を外せる');
+    const base = E.view(E.apply(x, { type: 'proceed' }).state).budget.left;
+    assert.ok(Math.abs(base - left0) < 1e-9, `演出なしで閉じても残りは変わらない（${left0} → ${base}）`);
+    const add = E.view(x).stage.options.find((o) => o.canPick);
+    if (add) {
+      stageToggled += 1;
+      const y = E.apply(x, { type: 'toggleStage', stage: add.id });
+      assert.ok(!isRejected(y));
+      assert.equal(E.view(y.state).stage.options.find((o) => o.id === add.id).picked, true);
+      const after = E.view(E.apply(y.state, { type: 'proceed' }).state).budget.left;
+      assert.ok(Math.abs((base - add.cost) - after) < 1e-9, `選んだ演出の代金だけ残りが減る（${base} − ${add.cost} → ${after}）`);
+    }
+  }
+  assert.ok(stageToggled >= 5, `演出を選び直せた例 ${stageToggled}/30`);
+});
+
+test('15.3 おすすめを選んで開いた state は、何も選ばずに開いて手で同じものを選んだ state と同じ（乱数を引かず、選んだ記録以外に何も足さない）。seed 1〜12 の1年目の本番の前まで、1歩ずつ', () => {
+  const A = D.load();
+  const B = D.load();
+  noPreselect(B.Dopa.config); // T-605 までの開き方（何も選ばずに開く）
+  const strip = (x) => JSON.stringify(Object.assign({}, x, { draft: null }));
+  let opens = 0;
+  for (let seed = 1; seed <= 12; seed += 1) {
+    let a = A.E.create({ seed });
+    let b = B.E.create({ seed });
+    for (let i = 0; a.phase !== 'show'; i += 1) {
+      assert.ok(i < D.STEP_CAP, `seed ${seed}：本番に着かない`);
+      assert.equal(strip(a), strip(b), `seed ${seed}：${a.phase} を開いたところで、選び方のほかが違う（乱数が動いた）`);
+      const act = A.E.actions(a)[0];
+      if (['plan', 'sponsor', 'stage'].includes(a.phase)) {
+        opens += 1;
+        assert.equal(act.type, 'proceed');
+        const d = a.draft;
+        if (a.phase === 'plan') { b = B.E.apply(b, { type: 'pickTheme', theme: d.theme }).state; b = B.E.apply(b, { type: 'pickHost', host: d.host }).state; }
+        if (a.phase === 'sponsor') for (const id of d.sponsors) b = B.E.apply(b, { type: 'toggleSponsor', sponsor: id }).state;
+        if (a.phase === 'stage') for (const id of d.stage) b = B.E.apply(b, { type: 'toggleStage', stage: id }).state;
+        assert.equal(JSON.stringify(a), JSON.stringify(b), `seed ${seed}：${a.phase} のおすすめと、手で同じものを選んだ state が違う`);
+      }
+      a = A.E.apply(a, act).state;
+      b = B.E.apply(b, act).state;
+    }
+  }
+  assert.equal(opens, 12 * 3);
+});
+
+// ---------------------------------------------------------------------------
+// (2) 知らせだけの画面（T-606・T-619）
+// ---------------------------------------------------------------------------
+
+test('15.3 知らせだけの画面：好調のニュース・回したあとの予算会議と育成スピン・打診のそろったあと・本番の全員のあと・ケチ進行で0以上に戻ったあと、にだけ印があり（押せるのは proceed だけ。数秒）、止める場面には印がない', () => {
+  const s = scan();
+  for (const k of Object.keys(s.notice)) assert.ok(s.notice[k] >= 5, `知らせだけの印を見た数 ${k}=${s.notice[k]}（${JSON.stringify(s.notice)}）`);
+  // 止める場面を、同じだけ見た（印がない側の検査が空振りでない）
+  for (const k of Object.keys(s.stopped)) assert.ok(s.stopped[k] >= 3, `止める場面を見た数 ${k}=${s.stopped[k]}（${JSON.stringify(s.stopped)}）`);
+});
+
+test('15.3 判断の場面はなくならない：予算のスロット・育成スピンの歌手選び・企画会議の選び直し・スポンサーの選び直し・打診（おまかせと1人ずつ）・組み分けの入れ替え・曲順の入れ替え・降板の手当て・ケチ進行の削り方が、止まる画面に操作として残っている', () => {
+  const d = scan().decisions;
+  for (const k of Object.keys(d)) assert.ok(d[k] >= 3, `操作を見た数 ${k}=${d[k]}（${JSON.stringify(d)}）`);
+  // 降板の手当ては、詰めるか代役を立てるかを選べる（2節「勝手に起きるもの」）。代役の候補がない場面はあってもよいが、候補のある場面もある
+  assert.ok(d.substitute >= 3 && d.shrink >= d.substitute);
+});
+
+test('15.3 打診：出場者がそろう前は止まる（印なし。おまかせも1人ずつも選べる）。最後の1組が承諾してそろったあとは知らせだけ（proceed だけ・印あり）で、進むと印は消える', () => {
+  for (let seed = 1; seed <= 12; seed += 1) {
+    const s0 = reach(E.create({ seed }), 'offer');
+    const v0 = E.view(s0);
+    assert.equal(v0.notice, null, '打診を開いたところで印がある');
+    assert.ok(types(E.actions(s0)).includes('autoOffer') && types(E.actions(s0)).includes('offer'));
+    let lastBefore = null;
+    const full = castOneByOne(E, s0, (before, r) => {
+      const need = E.view(before).offer.need;
+      const after = E.view(r.state);
+      if (after.offer.count < need) {
+        assert.equal(after.notice, null, `seed ${seed}：そろう前（${after.offer.count}/${need}）に印がある`);
+        assert.ok(!types(E.actions(r.state)).includes('proceed'));
+      }
+      lastBefore = before;
+    });
+    // 最後の1組が承諾する前：そろっていない。承諾した後：そろっていて、知らせだけ
+    assert.ok(E.view(lastBefore).offer.count < E.view(lastBefore).offer.need);
+    assert.equal(E.view(lastBefore).notice, null);
+    const fv = E.view(full);
+    assert.ok(fv.offer.count >= fv.offer.need);
+    assert.deepStrictEqual(plain(E.actions(full)), [{ type: 'proceed' }], 'そろったあとは proceed だけ');
+    assert.deepStrictEqual(plain(fv.notice), { only: true, holdSec: Dopa.config.timing.noticeHold });
+    // おまかせで一度にそろえても同じ
+    const auto = E.apply(s0, { type: 'autoOffer' }).state;
+    assert.deepStrictEqual(plain(E.actions(auto)), [{ type: 'proceed' }]);
+    assert.equal(E.view(auto).notice && E.view(auto).notice.only, true);
+    // 進むと印は消える（次の画面は年の進行）
+    const next = E.apply(full, { type: 'proceed' }).state;
+    assert.notEqual(next.phase, 'offer');
+    assert.equal(E.view(next).notice, null);
+  }
+});
+
+test('15.3 本番：1組ずつ歌っているあいだは止まる（perform だけ・印なし）。全員が歌ったあとは知らせだけ（proceed だけ・印あり）で、結果へ進むと印は消える', () => {
+  for (let seed = 1; seed <= 12; seed += 1) {
+    let s = reach(E.create({ seed }), 'show');
+    const total = E.view(s).show.total;
+    for (let i = 0; i < total; i += 1) {
+      assert.equal(E.view(s).notice, null, `seed ${seed}：${i}組目の前に印がある`);
+      assert.deepStrictEqual(types(E.actions(s)), ['perform']);
+      s = E.apply(s, { type: 'perform' }).state;
+      if (i < total - 1) assert.equal(E.view(s).notice, null, `seed ${seed}：${i + 1}組目のあと（まだ歌う組がいる）に印がある`);
+    }
+    assert.equal(E.view(s).show.done, true);
+    assert.deepStrictEqual(plain(E.actions(s)), [{ type: 'proceed' }]);
+    assert.deepStrictEqual(plain(E.view(s).notice), { only: true, holdSec: Dopa.config.timing.noticeHold });
+    const next = E.apply(s, { type: 'proceed' }).state;
+    assert.equal(next.phase, 'result');
+    assert.equal(E.view(next).notice, null, '結果は取り返しのつかない知らせなので止める');
+  }
+});
+
+test('15.3 スポンサーのニュース：好調は知らせだけ（印あり・proceed だけ）、不祥事は止める（印なし。代わりを探す選択がある）', () => {
+  const { Dopa: ND, E: NE } = D.load();
+  ND.config.news.boom.prob = 0.003;
+  ND.config.news.scandal.prob = 0.003;
+  let boom = 0;
+  let scandal = 0;
+  for (let seed = 1; seed <= 60 && (boom < 5 || scandal < 5); seed += 1) {
+    D.playOne(NE, {
+      seed,
+      onStep({ result }) {
+        if (result.state.phase !== 'news') return;
+        const v = NE.view(result.state);
+        if (v.news.kind === 'boom') {
+          boom += 1;
+          assert.deepStrictEqual(types(NE.actions(result.state)), ['proceed']);
+          assert.equal(v.notice && v.notice.only, true, '好調は知らせだけ');
+        } else {
+          scandal += 1;
+          assert.equal(v.notice, null, '不祥事は止める');
+          if (v.news.canSearch) assert.ok(types(NE.actions(result.state)).includes('searchSponsor'));
+        }
+      },
+    });
+  }
+  assert.ok(boom >= 5 && scandal >= 5, `好調 ${boom}、不祥事 ${scandal}`);
+});
+
+// ---------------------------------------------------------------------------
+// (3) ケチ進行・おまかせで削る（T-619）
+// ---------------------------------------------------------------------------
+
+test('2節・15.3 ケチ進行：0を割っているあいだは止まる（印なし。削り方を選べる。先頭は点のいちばん小さい削り方、autoCut はいちばん後ろ）。0以上に戻ったあとは知らせだけ（proceed だけ）', () => {
+  let cases = 0;
+  for (let seed = 1; seed <= 60; seed += 1) {
+    const c = toCut(E, seed);
+    if (!c) continue;
+    cases += 1;
+    const v = E.view(c);
+    assert.ok(v.budget.left < 0);
+    assert.equal(v.notice, null, '0を割っているのに印がある');
+    const acts = E.actions(c);
+    assert.ok(!types(acts).includes('proceed'));
+    assert.deepStrictEqual(plain(acts[0]), { type: 'cut', id: v.cut.options[0].id }, '先頭は、削り方の一覧の先頭');
+    assert.deepStrictEqual(plain(acts[acts.length - 1]), { type: 'autoCut' }, 'autoCut はいちばん後ろ');
+    assert.deepStrictEqual(types(acts.slice(0, -1)).filter((t) => t !== 'cut'), [], 'autoCut のほかは削り方だけ');
+    assert.equal(acts.length, v.cut.options.length + 1);
+    // 手で削って0以上に戻ったら、知らせだけ
+    let s = c;
+    for (let g = 0; E.view(s).budget.left < 0; g += 1) { assert.ok(g < 40); s = E.apply(s, E.actions(s)[0]).state; }
+    assert.equal(s.phase, 'cut');
+    assert.deepStrictEqual(plain(E.actions(s)), [{ type: 'proceed' }]);
+    assert.deepStrictEqual(plain(E.view(s).notice), { only: true, holdSec: Dopa.config.timing.noticeHold });
+    const out = E.apply(s, { type: 'proceed' }).state;
+    assert.equal(out.phase, 'year');
+    assert.equal(E.view(out).notice, null);
+  }
+  assert.ok(cases >= 15, `ケチ進行の例 ${cases}/60`);
+});
+
+test('15.3・D-072 (k3) おまかせで削る：1回で残りが0以上に戻り、先頭の削り方を1つずつ続けたときと同じ（state・予算の行・イベント・乱数）。前借りが入る例も同じ。0以上のときと、ケチ進行以外では出せない', (t) => {
+  let cases = 0;
+  let withBorrow = 0;
+  let multi = 0;
+  for (let seed = 1; seed <= 80; seed += 1) {
+    const c = toCut(E, seed);
+    if (!c) continue;
+    cases += 1;
+    const r = E.apply(c, { type: 'autoCut' });
+    assert.ok(!isRejected(r), `seed ${seed}：おまかせで削れない`);
+    assert.equal(r.state.phase, 'cut', '0以上に戻っても、自分で次へ戻るまでケチ進行のまま');
+    assert.ok(E.view(r.state).budget.left >= 0, `seed ${seed}：1回で0以上に戻らない（${E.view(r.state).budget.left}）`);
+    assert.deepStrictEqual(plain(E.actions(r.state)), [{ type: 'proceed' }]);
+    assert.equal(E.view(r.state).notice && E.view(r.state).notice.only, true);
+    // 先頭の削り方（actions()[0]）を、0以上に戻るまで1つずつ
+    let q = c;
+    let events = [];
+    let steps = 0;
+    while (E.view(q).budget.left < 0) {
+      const one = E.apply(q, E.actions(q)[0]);
+      events = events.concat(one.events);
+      q = one.state;
+      steps += 1;
+      assert.ok(steps < 40);
+    }
+    assert.equal(JSON.stringify(r.state), JSON.stringify(q), `seed ${seed}：1つずつ削った state と違う`);
+    assert.deepStrictEqual(plain(E.view(r.state).budget.lines), plain(E.view(q).budget.lines), '予算の行が違う');
+    assert.deepStrictEqual(plain(E.view(r.state).budget), plain(E.view(q).budget));
+    assert.deepStrictEqual(plain(r.events), plain(events), `seed ${seed}：出すイベントの並びが違う`);
+    assert.deepStrictEqual(plain(r.state.rng), plain(c.rng), '乱数を引いた');
+    if (steps >= 2) multi += 1;
+    if (events.some((e) => e.type === 'cutDone' && e.kind === 'borrow')) withBorrow += 1;
+    // 削り終わったあと（0以上）は出せない
+    assert.ok(isRejected(E.apply(r.state, { type: 'autoCut' })), '0以上なのに autoCut が通った');
+    assert.ok(same(E.apply(r.state, { type: 'autoCut' }).state, r.state));
+  }
+  assert.ok(cases >= 20, `ケチ進行の例 ${cases}/80`);
+  assert.ok(multi >= 5, `2つ以上削って戻った例 ${multi}`);
+  // 前借りは、前借りしか残っていないときの最後の手。そうなる例があれば、同じ結果であることを上で見ている（例の数は合否にしない）
+  t.diagnostic(`おまかせで削る：ケチ進行の例 ${cases}、2つ以上削って戻った ${multi}、前借りが入った ${withBorrow}`);
+  // ケチ進行以外の phase では出せない（操作にも出ない）
+  for (const phase of ['year', 'budget', 'plan', 'sponsor', 'offer', 'stage', 'announce', 'order', 'show']) {
+    const s = reach(E.create({ seed: 3 }), phase);
+    assert.ok(!types(E.actions(s)).includes('autoCut'), `${phase} に autoCut が出ている`);
+    const r = E.apply(s, { type: 'autoCut' });
+    assert.ok(isRejected(r), `${phase} で autoCut が通った`);
+    assert.ok(same(r.state, s));
+  }
+});
+
+test('15.3 ケチ進行は手で選んで削ることもできる：削り方を選ぶと、おまかせと違う順でも0以上に戻るまで先へ進めない（削り方の判断の場面は残る）', () => {
+  let cases = 0;
+  for (let seed = 1; seed <= 60 && cases < 12; seed += 1) {
+    const c = toCut(E, seed);
+    if (!c) continue;
+    const opts = E.view(c).cut.options;
+    if (opts.length < 2) continue;
+    cases += 1;
+    // 先頭でない削り方を手で選ぶ（選べる）
+    const pick = opts[opts.length - 1];
+    const r = E.apply(c, { type: 'cut', id: pick.id });
+    assert.ok(!isRejected(r), '先頭でない削り方を選べない');
+    const left = E.view(r.state).budget.left;
+    if (left < 0) {
+      assert.ok(!types(E.actions(r.state)).includes('proceed'));
+      assert.ok(isRejected(E.apply(r.state, { type: 'proceed' })));
+      // 残りは、おまかせでも続けられる
+      const done = E.apply(r.state, { type: 'autoCut' }).state;
+      assert.ok(E.view(done).budget.left >= 0);
+    } else {
+      assert.deepStrictEqual(plain(E.actions(r.state)), [{ type: 'proceed' }]);
+    }
+  }
+  assert.ok(cases >= 5, `手で削った例 ${cases}`);
+});

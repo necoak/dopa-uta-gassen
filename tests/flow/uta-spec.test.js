@@ -11,6 +11,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const D = require('./uta-driver.js');
+const { noPreselect } = require('../helpers/engine.js');
 
 const { Dopa, E } = D.load();
 
@@ -146,6 +147,8 @@ function collect(seeds, opts) {
           else if (e.type === 'eventOpened') {
             Y.opened.push({ key: e.key, day: e.day, random: !!e.random });
             if (e.key === 'cut') Y.cutEntered += 1;
+            // 15.3：スポンサー営業は開いたときにおすすめの会社が選ばれている（toggleSponsor の selected イベントなしで契約が決まる）ので、開いたときの view の選ばれた会社から数え始める
+            if (e.key === 'sponsor') contracted = new Set(Eng.view(after).sponsor.options.filter((o) => o.picked).map((o) => o.id));
             if (e.key === 'trouble') {
               const v = Eng.view(after);
               const castV = v.singers.filter((x) => x.cast);
@@ -414,15 +417,30 @@ test('2節 予算会議：スロットは1年に1回で、回すと今年の予�
   assert.ok(E.view(s).budget.total > 0);
 });
 
-test('2節 スポンサー営業：2社まで（3社目は選べない）。0社でも先へ進める', () => {
+test('2節・15.3 スポンサー営業：開いたときはおすすめの会社が選ばれていて主ボタンで進める。選び直しは2社まで（3社目は選べない）。0社でも先へ進める', () => {
+  // 前の期待（T-605 まで）：開いたときは何も選んでいない（0社で proceed が出る）→ 2社を選ぶと3社目は断られる。
+  // 新しい期待（企画書15.3「スポンサー営業は、開いたときに『おすすめ』が選ばれた状態にし、主ボタン1回で進める（選び直しは自由）」、2節「2社まで」「0社でも進める」）：
+  //   開いたときに選ばれている会社は2社以内で、actions()[0] が proceed。外して0社にしても進める。選び直しても2社を超えられない
   for (const seed of [1, 2, 3, 4, 5, 6]) {
     let s = reach(E.create({ seed }), 'sponsor');
     const v = E.view(s).sponsor;
     assert.equal(v.max, MAX_SPONSORS);
     assert.ok(v.options.length >= 3, '3社目を試すだけの候補がある');
-    // 0社で進める
-    assert.ok(E.actions(s).some((a) => a.type === 'proceed'), '0社でも進める');
     const ids = v.options.map((o) => o.id);
+    // 開いたとき：おすすめが選ばれている（2社以内）。主ボタンで進める
+    const opened = v.options.filter((o) => o.picked).map((o) => o.id);
+    assert.ok(opened.length <= MAX_SPONSORS, `開いたときに選ばれた会社が ${opened.length} 社`);
+    assert.equal(E.actions(s)[0].type, 'proceed', '開いたとき、先頭の操作が proceed でない');
+    // 外して0社にしても進める（外す操作が通る）
+    for (const id of opened) {
+      const r = E.apply(s, { type: 'toggleSponsor', sponsor: id });
+      assert.ok(!isRejected(r), '選ばれている会社を外せない');
+      s = r.state;
+    }
+    assert.equal(E.view(s).sponsor.options.filter((o) => o.picked).length, 0);
+    assert.ok(E.actions(s).some((a) => a.type === 'proceed'), '0社でも進める');
+    const zero = s;
+    // 選び直す：2社まで選べて、3社目は選べない
     s = E.apply(s, { type: 'toggleSponsor', sponsor: ids[0] }).state;
     s = E.apply(s, { type: 'toggleSponsor', sponsor: ids[1] }).state;
     const v2 = E.view(s).sponsor;
@@ -438,27 +456,49 @@ test('2節 スポンサー営業：2社まで（3社目は選べない）。0社
     s = E.apply(s, { type: 'toggleSponsor', sponsor: ids[0] }).state;
     s = E.apply(s, { type: 'toggleSponsor', sponsor: ids[2] }).state;
     assert.equal(E.view(s).sponsor.options.filter((o) => o.picked).length, MAX_SPONSORS);
-    // 契約した社の分だけ予算が増える（スポンサーの協賛）
-    const before = E.view(reach(E.create({ seed }), 'sponsor')).budget.total;
+    // 契約した社の分だけ予算が増える（スポンサーの協賛）。0社で閉じたときの予算と比べる
+    const before = E.view(E.apply(zero, { type: 'proceed' }).state).budget.total;
     const done = E.apply(s, { type: 'proceed' }).state;
     assert.ok(E.view(done).budget.total > before, `スポンサーで予算が増える（${before} → ${E.view(done).budget.total}）`);
   }
 });
 
-test('2節 企画会議：テーマと司会の両方を選ぶまで先へ進めない（司会は大物ほどギャラが高い）', () => {
+test('2節・15.3 企画会議：開いたときはテーマと司会がおすすめで選ばれていて主ボタンで進める。選び直せる。両方が選ばれていないと先へ進めない（司会は大物ほどギャラが高い）', () => {
+  // 前の期待（T-605 まで）：開いたときは何も選んでいない。proceed が出ず、理由（blockers）が言葉で出る。テーマだけでは進めない。両方選ぶと進める。
+  // 新しい期待（企画書15.3「企画会議は、開いたときに『おすすめ』が選ばれた状態にし、主ボタン1回で進める（選び直しは自由）」）：
+  //   開いたとき：テーマと司会が1つずつ選ばれ、proceed が出て、進めない理由は空。選び直せる。
+  //   「両方を選ぶまで先へ進めない」（2節）は、何も選んでいない開き方（config.recommend.preselect を空にした、T-605 までの開き方）で今も守られている
   const s = reach(E.create({ seed: 9 }), 'plan');
-  assert.ok(!types(E.actions(s)).includes('proceed'), '何も選ばずに proceed が出ている');
-  assert.ok(isRejected(E.apply(s, { type: 'proceed' })));
+  assert.equal(E.actions(s)[0].type, 'proceed', '開いたとき、先頭の操作が proceed でない');
   const v = E.view(s).plan;
-  assert.ok(v.canProceed === false && v.blockers.length > 0, '進めない理由が言葉で出る');
-  let t = E.apply(s, { type: 'pickTheme', theme: v.themes[0].id }).state;
-  assert.ok(!types(E.actions(t)).includes('proceed'), 'テーマだけで進める');
-  const host = E.view(t).plan.hosts.find((h) => h.canPick);
+  assert.equal(v.themes.filter((t) => t.picked).length, 1, 'テーマが1つ選ばれている');
+  assert.equal(v.hosts.filter((h) => h.picked).length, 1, '司会が1人選ばれている');
+  assert.ok(v.canProceed === true && v.blockers.length === 0, '進めない理由が残っている');
+  assert.ok(v.hosts.find((h) => h.picked).canPick, '選ばれている司会が払えない');
+  // 選び直せる：別のテーマ・別の司会に変えられ、変えたものが選ばれる
+  const other = v.themes.find((t) => !t.picked);
+  let t = E.apply(s, { type: 'pickTheme', theme: other.id }).state;
+  assert.equal(E.view(t).plan.themes.find((x) => x.id === other.id).picked, true);
+  assert.equal(E.view(t).plan.themes.filter((x) => x.picked).length, 1);
+  const host = E.view(t).plan.hosts.find((h) => h.canPick && !h.picked);
   t = E.apply(t, { type: 'pickHost', host: host.id }).state;
+  assert.equal(E.view(t).plan.hosts.find((x) => x.id === host.id).picked, true);
   assert.ok(types(E.actions(t)).includes('proceed'));
   // 大物ほどギャラが高い：高い司会ほどギャラが大きい（コストの並びが名前順でなく、最大と最小に差がある）
   const costs = v.hosts.map((h) => h.cost);
   assert.ok(Math.max(...costs) > Math.min(...costs));
+  // 何も選んでいない開き方（T-605 までと同じ）では、テーマと司会の両方を選ぶまで先へ進めない
+  const { Dopa: ND, E: NE } = D.load();
+  noPreselect(ND.config);
+  const n0 = (() => { let x = NE.create({ seed: 9 }); for (let i = 0; x.phase !== 'plan'; i += 1) { assert.ok(i < REACH_CAP); x = NE.apply(x, NE.actions(x)[0]).state; } return x; })();
+  assert.ok(!types(NE.actions(n0)).includes('proceed'), '何も選ばずに proceed が出ている');
+  assert.ok(isRejected(NE.apply(n0, { type: 'proceed' })));
+  const nv = NE.view(n0).plan;
+  assert.ok(nv.canProceed === false && nv.blockers.length > 0, '進めない理由が言葉で出る');
+  let m = NE.apply(n0, { type: 'pickTheme', theme: nv.themes[0].id }).state;
+  assert.ok(!types(NE.actions(m)).includes('proceed'), 'テーマだけで進める');
+  m = NE.apply(m, { type: 'pickHost', host: NE.view(m).plan.hosts.find((h) => h.canPick).id }).state;
+  assert.ok(types(NE.actions(m)).includes('proceed'));
 });
 
 // ---------------------------------------------------------------------------
