@@ -354,7 +354,7 @@ test('gate --only rsave,rfx,rmin,rresume：ビルドの段がなくても最初�
     // rmin：2社・勇退（既定・normal）、0社 150 シードを 50 ずつ3回（既定・normal）、本物のタイマー1年（normal）、止める形（既定）
     const min = g.calls.filter((c) => c.head.includes('min-play'));
     assert.equal(min.length, 10, `min-play の回数 ${min.length}`);
-    const two = min.filter((c) => c.consts.SEEDS === '[4,33,39]' && c.consts.STOP === '0');
+    const two = min.filter((c) => c.consts.SEEDS === '[344,529,999]' && c.consts.STOP === '0');
     assert.deepEqual(two.map(motionOf).sort(), ['normal', 'reduce']);
     assert.ok(two.every((c) => c.consts.SPON === '2' && c.consts.RETIRE === '1' && c.consts.LIVE === '1' && c.consts.TIMER === '0'));
     const zero = min.filter((c) => c.consts.SPON === '0');

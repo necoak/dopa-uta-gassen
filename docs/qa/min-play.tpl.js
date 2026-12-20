@@ -1,6 +1,6 @@
 // docs/qa/min-play.tpl.js（qa 回151。T-211 の通しプレイの式。e2e が回せないセッションで、完了条件 1・7（10 の (a)(b)）を確かめる）
 // 使い方（式のひな形。__SEEDS__・__SPON__・__RETIRE__・__LIVE__・__STOP__・__SEARCH__・__WANT__ を sed で替えて scratchpad に置き、shot の --eval に渡す）：
-//   sed -e "s/__SEEDS__/[4,33,39]/" -e "s/__SPON__/2/" -e "s/__RETIRE__/1/" -e "s/__LIVE__/1/" -e "s/__STOP__/0/" -e "s/__SEARCH__/0/" -e "s/__TIMER__/0/" \
+//   sed -e "s/__SEEDS__/[344,529,999]/" -e "s/__SPON__/2/" -e "s/__RETIRE__/1/" -e "s/__LIVE__/1/" -e "s/__STOP__/0/" -e "s/__SEARCH__/0/" -e "s/__TIMER__/0/" \
 //       -e "s/__WANT__/['title','year','budget','plan','train','sponsor','news','offer','stage','guest','cut','announce','trouble','order','show','result','ending']/g" \
 //       docs/qa/min-play.tpl.js > $SCRATCH/min.js
 //   node tools/shot.mjs title --no-presets --no-build --sizes 390x844 --out $SCRATCH/shots --eval $SCRATCH/min.js

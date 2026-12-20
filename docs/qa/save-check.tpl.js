@@ -57,6 +57,9 @@
   const KEY = Dopa.config.storage.key;
   const S = Dopa.save; const E = Dopa.engine;
   const BEST = { years: 4, bestRating: 30.5, rivalWins: 1, legendCount: 0 };
+  // 勇退を選べる年まで続く seed（m4・m11 が順に試して、最初に勇退できたもので確かめる）。このシードは『おまかせ・先頭のテーマと司会・スポンサー2社』の最少の通しで
+  // 在任4年以上＋目標に届いた年に着くもの。エンジンの規則・数値（顔ぶれ・出場の数など）が変わると勇退できなくなるので、そのたびに探し直す（探し方：docs/qa/log.md の T-602 の途中の確かめ）
+  const RETIRE_SEEDS = [344, 529, 999];
   const j = (x) => JSON.stringify(x);
 
   // ---- m8（どの親ページでもやる。この式を ?seed=・見本つきでも回して確かめる） ----
@@ -356,8 +359,8 @@
     await endCheck('続投できず ending（最高記録なし）', 6, false, null);
     await endCheck('続投できず ending（前の最高記録あり。大きいほうが残る）', 8, false, PREV);
     let rr = null;
-    for (const sd of [4, 33, 39]) { rr = await endCheck('勇退して ending', sd, true, PREV); if (rr === 'ok') break; }
-    if (rr !== 'ok') fail('m4 勇退で ending に着く確かめができなかった（seed 4・33・39 に勇退を選べる年がない）');
+    for (const sd of RETIRE_SEEDS) { rr = await endCheck('勇退して ending', sd, true, PREV); if (rr === 'ok') break; }
+    if (rr !== 'ok') fail('m4 勇退で ending に着く確かめができなかった（seed ' + RETIRE_SEEDS.join('・') + ' に勇退を選べる年がない）');
 
     // ===== m5：「はじめから」の2回押し（armed） =====
     f = await boot(S.serialize({ best: BEST, run: S.toRun(E.create({ seed: 21 })) }));
@@ -767,7 +770,7 @@
         let retire = null;
         const at = play(f, opts.retire ? (sc) => sc === 'result' && !!qs(f, '.rs-retire') : (sc) => sc === 'ending');
         if (opts.retire) {
-          if (at === 'ending') return { noretire: true };
+          if (at === 'ending' || at === 'title') return { noretire: true }; // 勇退を選べる年がないまま終わった（play は stop の条件に当たらなければ ending の主ボタンも押して title まで進むので、title で返ることが多い。回307で title も足した）
           if (at !== 'result') { bad11.push(label + ' 勇退を探して ' + at); return null; }
           // 勇退の2回押し：1回目は進まず音も増えない、2回目で ending
           const c0 = w.__cues.length; const b0 = w.__buzz.length; const st0 = j(ui.app.state);
@@ -861,8 +864,8 @@
       let gotRetire = null;
       for (const [label, prev] of [['勇退・前が短く低い', LOWP], ['勇退・前が長く高い', HIGHP], ['勇退・前がない', null]]) {
         let done = null;
-        for (const sd of [4, 33, 39]) { done = await sub(label, sd, prev, { retire: true }); if (done && done !== 'noretire') break; }
-        if (!done || done === 'noretire') bad11.push(label + '：seed 4・33・39 で勇退できない');
+        for (const sd of RETIRE_SEEDS) { done = await sub(label, sd, prev, { retire: true }); if (done && done !== 'noretire') break; }
+        if (!done || done === 'noretire') bad11.push(label + '：seed ' + RETIRE_SEEDS.join("・") + ' で勇退できない');
         else gotRetire = true;
       }
       // 保存が読み書きできない起動：遊べて、前の記録がなく両方更新の印（8.2節。prev が読めない）

@@ -5,7 +5,7 @@
 //   待つ上限は 800 回（8ms ずつ）。__STOP__ を足した。
 // 回202（T-405の検証）：__SEARCH__ = 1 なら不祥事の news で「代わりのスポンサーを探す」を押す（news は 2 タップ。回っているあいだは待つ／__STOP__ = 1 なら「止める」で 3）。0 は前と同じ。
 // 使い方（式のひな形。__SEEDS__・__SPON__・__RETIRE__・__EVERY__・__STOP__・__SEARCH__・__WANT__ を sed で替えて scratchpad に置き、shot の --eval に渡す）：
-//   sed -e "s/__SEEDS__/[4,33,39]/" -e "s/__SPON__/2/" -e "s/__RETIRE__/0/" -e "s/__EVERY__/1/" -e "s/__STOP__/0/" -e "s/__SEARCH__/0/" \
+//   sed -e "s/__SEEDS__/[344,529,999]/" -e "s/__SPON__/2/" -e "s/__RETIRE__/0/" -e "s/__EVERY__/1/" -e "s/__STOP__/0/" -e "s/__SEARCH__/0/" \
 //       -e "s/__WANT__/['title','year','budget','plan','train','sponsor','news','offer','stage','guest','cut','announce','trouble','order','show','result','ending']/g" \
 //       docs/qa/resume-play.tpl.js > $SCRATCH/resume.js
 //   node tools/shot.mjs title --no-presets --no-build --sizes 390x844 --out $SCRATCH/shots --eval $SCRATCH/resume.js

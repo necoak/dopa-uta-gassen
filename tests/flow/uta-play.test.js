@@ -59,7 +59,8 @@ function makeChecker(Dopa, E) {
 
   const STAT_KEYS = ['popularity', 'skill', 'buzz', 'stability'];
   function checkSingers(view, ctx) {
-    ok(view.singers.length >= 12, () => `${ctx()}：歌手が12組より少ない（${view.singers.length}）`);
+    const castN = Dopa.config.cast.perTeam * 2; // 出場の組数（15.1 で 12→8）。顔ぶれはこれ以上いる
+    ok(view.singers.length >= castN, () => `${ctx()}：歌手が出場の ${castN} 組より少ない（${view.singers.length}）`);
     const ids = new Set();
     const names = new Set();
     for (const s of view.singers) {

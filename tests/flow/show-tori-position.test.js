@@ -16,21 +16,23 @@ const D = require('./uta-driver.js');
 const toriOf = (n) => (n >= 2 ? n - 2 : null);
 const ootoriOf = (n) => (n >= 1 ? n - 1 : null);
 
+// 通しプレイの数（seed 1〜）。降板で組が減る年（下の shrunk）に出会う下限 1 を保つため、顔ぶれが減った 15.1 で 60→300 に増やした（60 では出会わず、150 でも1回だけだった）。下限は下げていない
+const SEEDS = 300;
 test('トリ・大トリは、曲順（入れ替えたあとも）と本番のどちらでも、いつも最後の2組（view の toriIndex・ootoriIndex）', () => {
-  const { E } = D.load();
+  const { Dopa, E } = D.load();
   let orders = 0;
   let shows = 0;
   let showSteps = 0;
   let swaps = 0;
   let shrunk = 0;
-  for (let seed = 1; seed <= 60; seed++) {
+  for (let seed = 1; seed <= SEEDS; seed++) {
     const rnd = D.mulberry32(seed * 104729);
     let state = E.create({ seed });
     let orderLast = null; // 曲順の発表で最後に見た並び（歌手の id）
     for (let n = 0; n < D.STEP_CAP; n++) {
       const acts = E.actions(state);
       if (!acts.length) break;
-      const v = E.view(state);
+      const v = state.phase === 'order' || state.phase === 'show' ? E.view(state) : null; // view は重いので、見る phase だけ作る
       if (state.phase === 'order') {
         const len = v.order.slots.length;
         assert.equal(v.order.ootoriIndex, ootoriOf(len), `seed ${seed}: 曲順で大トリが最後の組でない`);
@@ -66,8 +68,10 @@ test('トリ・大トリは、曲順（入れ替えたあとも）と本番の�
   }
   assert.ok(orders >= 60, `曲順の発表に ${orders} 回しか出会わなかった`);
   assert.ok(shows >= 60, `本番に ${shows} 回しか出会わなかった`);
-  assert.ok(showSteps >= shows * 12, `本番を1組ずつ ${showSteps} 回しか見なかった（年の数 ${shows}）`);
+  // 本番は1組ずつ見る＝1年に出場の組数（config の cast.perTeam × 2。15.1 で12→8）回以上
+  const cast = Dopa.config.cast.perTeam * 2;
+  assert.ok(showSteps >= shows * cast, `本番を1組ずつ ${showSteps} 回しか見なかった（年の数 ${shows}、1年に ${cast} 組）`);
   assert.ok(swaps >= 10, `入れ替えを ${swaps} 回しか出さなかった`);
   // 降板で組が減った年（曲順より本番の組が少ない）に出会うこと。出会わないと「減ったあとも最後の2組」を見ていない
-  assert.ok(shrunk >= 1, `組が減った年に ${shrunk} 回しか出会わなかった（seed 1〜60）`);
+  assert.ok(shrunk >= 1, `組が減った年に ${shrunk} 回しか出会わなかった（seed 1〜${SEEDS}）`);
 });

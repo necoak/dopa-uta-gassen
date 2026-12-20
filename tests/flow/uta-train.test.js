@@ -327,7 +327,11 @@ test('2節 育成スピン：注目する歌手を1組選ぶ。回すと勢い�
   assertOutcomeStrength(acc, '通常');
   // 確かめた数：選んだ歌手以外の歌手 othersChecked、ギャラ feeChecked、2回目・早すぎる proceed の断り rejectedChecked
   assert.ok(acc.feeChecked === acc.spins && acc.rejectedChecked === acc.spins, `ギャラ ${acc.feeChecked}・断り ${acc.rejectedChecked}・スピン ${acc.spins}`);
-  assert.ok(acc.othersChecked >= acc.spins * 20, `選ばなかった歌手の確認 ${acc.othersChecked} 人`);
+  // 1回のスピンで、選ばなかった歌手の全員を見る。顔ぶれの数は config（singer.roster.perGenre の合計。15.1 で24→16）から読み、
+  // 引退・デビューで揺れる分の余裕（もとの 24 組のときの 23−20 と同じ 3 人）を引く。1回あたり 12 人（実測は約 15.8 人）
+  const rosterTotal = Object.values(Dopa.config.singer.roster.perGenre).reduce((a, b) => a + b, 0);
+  const othersPerSpin = rosterTotal - 1 - 3;
+  assert.ok(acc.othersChecked >= acc.spins * othersPerSpin, `選ばなかった歌手の確認 ${acc.othersChecked} 人（1スピンあたり ${othersPerSpin} 人以上）`);
   assert.ok(acc.feedMissing.length === 0 && acc.feedChecked === acc.spins, `履歴の確認 ${acc.feedChecked}（欠け ${acc.feedMissing.length}）`);
 });
 
