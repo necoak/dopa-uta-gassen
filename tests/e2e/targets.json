@@ -152,6 +152,10 @@
   "preset": null
  },
  {
+  "screen": "announce",
+  "preset": "info"
+ },
+ {
   "screen": "news",
   "preset": null
  },
