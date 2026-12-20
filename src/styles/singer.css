@@ -1,0 +1,389 @@
+/* 歌手の印とくわしく見るシート（T-604。src/ui/singer.js の部品）。企画書15.2・15.2a。
+   ジャンルの色はここで決める（view に色を入れない。docs/api.md 11.2 (q1)）。印の字と地の色のコントラストは 4.5:1 以上：
+   ジャンルの印は白い字（#ffffff）に対して、enka 8.5・kayo 5.9・y90 7.4・y00 6.1・y10 5.3・y20 6.8・now 6.0。
+   持ち味の札 #6b4a00 / #fff1cc は 7.2、★テーマ #1d4f8a / #e4edf8 は 7.0、ランク #1b2430 / #ffffff は 15.7、名物歌手 #8e2440 / #fbe4ea は 7.0、
+   相性の札 仲よし #1d6b43 / #e3f1e9 は 5.6・不仲 #7a3333 / #f3e3e3 は 7.2。 */
+
+/* ジャンルの色（--g-main：印の地・服、--g-bg：顔の地） */
+.g-enka { --g-main: #8e2440; --g-bg: #f3d6de; }
+.g-kayo { --g-main: #a44a12; --g-bg: #f6dcc8; }
+.g-y90 { --g-main: #6b3fa0; --g-bg: #e4d8f3; }
+.g-y00 { --g-main: #0f6b80; --g-bg: #cfe8ee; }
+.g-y10 { --g-main: #2b7a36; --g-bg: #d6ecd8; }
+.g-y20 { --g-main: #2f55b5; --g-bg: #d8e1f6; }
+.g-now { --g-main: #c0185c; --g-bg: #f8d4e2; }
+.g-none { --g-main: #4d5a68; --g-bg: #e3e7ec; }
+
+/* ---- 顔（8bit のドット絵。12×12 の升目） ---- */
+.sface {
+  flex: none;
+  display: block;
+  border-radius: 4px;
+  image-rendering: pixelated;
+}
+.sface-s { width: 24px; height: 24px; }
+.sface-m { width: 40px; height: 40px; border-radius: 6px; }
+.sface-l { width: 56px; height: 56px; border-radius: 8px; }
+.sface .px-b { fill: var(--g-bg); }
+.sface .px-c { fill: var(--g-main); }
+.sface .px-s { fill: #f2c9a0; }
+.sface .px-e { fill: #1b2430; }
+.sface .px-m { fill: #a8323a; }
+.sface .px-g { fill: #4d5a68; }
+.sface .px-p { fill: #ee8a9a; }
+.sface .px-y { fill: #d9a01a; }
+.sface .px-k { fill: #33394a; }
+.sface .px-w { fill: #c9ced8; }
+/* 髪の色（config.singer.faceParts.hairColor の番号） */
+.sface .hc-0 { fill: #2b2420; }
+.sface .hc-1 { fill: #6b3e1e; }
+.sface .hc-2 { fill: #c9a227; }
+.sface .hc-3 { fill: #9aa2ae; }
+.sface .hc-4 { fill: #c2412d; }
+.sface .hc-5 { fill: #2f8f8a; }
+
+/* ---- ひと目の印 ---- */
+.stag {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+  max-width: 100%;
+  vertical-align: middle;
+}
+.stag > span {
+  flex: none;
+  height: 18px;
+  padding: 0 4px;
+  border-radius: 4px;
+  font-size: var(--fs-min);
+  font-weight: 700;
+  line-height: 18px;
+  white-space: nowrap;
+}
+.stag .sg-genre {
+  min-width: 18px;
+  text-align: center;
+  background: var(--g-main);
+  color: #ffffff;
+}
+.stag .sg-rank {
+  min-width: 18px;
+  text-align: center;
+  line-height: 16px;
+  border: 1px solid #1b2430;
+  background: #ffffff;
+  color: #1b2430;
+}
+.stag .sg-trait {
+  background: #fff1cc;
+  color: #6b4a00;
+}
+.stag .sg-theme {
+  background: #e4edf8;
+  color: #1d4f8a;
+}
+
+/* ---- 「i」のボタン（くわしく見る。44px 以上） ---- */
+.screen button.sg-info {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--tap-min);
+  height: var(--tap-min);
+  padding: 0;
+  border: none;
+  background: transparent;
+}
+.sg-info-i {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border: 2px solid var(--accent);
+  border-radius: 50%;
+  background: var(--canvas);
+  color: var(--accent);
+  font: 700 15px/1 Georgia, "Times New Roman", serif;
+  font-style: italic;
+}
+
+/* ---- くわしく見るシート（下から出る。裏の画面は inert） ---- */
+.sg-sheet-wrap {
+  position: fixed;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  z-index: 20;
+  width: 100%;
+  max-width: var(--app-max);
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+}
+.sg-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(27, 36, 48, 0.5);
+}
+.sg-sheet {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: calc(100% - 12px);
+  padding: 12px 12px 12px;
+  border-radius: 16px 16px 0 0;
+  background: var(--canvas);
+  box-shadow: 0 -4px 16px rgba(27, 36, 48, 0.2);
+  animation: sg-up 0.22s ease-out 1;
+}
+.sg-sheet-wrap.still .sg-sheet {
+  animation: none;
+}
+@keyframes sg-up {
+  0% { transform: translateY(24px); opacity: 0; }
+  100% { transform: translateY(0); opacity: 1; }
+}
+.sg-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.sg-head-main {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.sg-name {
+  margin: 0;
+  font-size: 18px;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+.sg-head-tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin: 4px 0 0;
+}
+.sg-star {
+  flex: none;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: 99px;
+  background: #fbe4ea;
+  color: #8e2440;
+  font-size: var(--fs-min);
+  font-weight: 700;
+  line-height: 18px;
+}
+.sg-body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: var(--fs-label);
+  line-height: 1.4;
+}
+.sg-body p {
+  margin: 0;
+}
+.sg-blurb {
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: var(--bg);
+  font-size: 14px;
+  font-weight: 700;
+}
+.sg-traitbox {
+  padding: 6px 10px;
+  border: 1px solid #ecd9a6;
+  border-radius: 10px;
+  background: #fffaeb;
+}
+.sg-trait-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.sg-trait-label {
+  color: #6b4a00;
+  font-size: 14px;
+}
+.sg-trait-text {
+  color: var(--ink);
+}
+.sg-dt {
+  color: var(--ink-weak);
+  font-size: var(--fs-label);
+  font-weight: 400;
+}
+.sg-dl {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+}
+.sg-row {
+  display: grid;
+  grid-template-columns: 6.5em minmax(0, 1fr);
+  gap: 6px;
+  align-items: baseline;
+}
+.sg-dt,
+.sg-dd {
+  margin: 0;
+}
+.sg-dd {
+  font-weight: 700;
+  min-width: 0;
+}
+.sg-row.fit .sg-dd {
+  color: #1d4f8a;
+}
+.sg-stats {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.sg-stat {
+  display: grid;
+  grid-template-columns: 6.5em minmax(0, 1fr) 2.2em 1.6em;
+  gap: 6px;
+  align-items: center;
+}
+.sg-stat-label {
+  color: var(--ink-weak);
+}
+.sg-bar {
+  display: block;
+  height: 8px;
+  border-radius: 4px;
+  background: #e3e7ec;
+  overflow: hidden;
+}
+.sg-bar-fill {
+  display: block;
+  height: 100%;
+  border-radius: 4px;
+  background: var(--accent);
+}
+.sg-stat-num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.sg-stat-rank {
+  text-align: center;
+  font-weight: 700;
+  border: 1px solid #1b2430;
+  border-radius: 4px;
+  font-size: var(--fs-min);
+  line-height: 16px;
+}
+.sg-reach {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+  margin: 0 0 2px 7.1em;
+}
+.sg-reach-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+}
+.sg-reach-bar {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 22px;
+  border-radius: 3px;
+  background: #e3e7ec;
+}
+.sg-reach-fill {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  border-radius: 3px;
+  background: #4d8a5a;
+}
+.sg-reach-gen {
+  font-size: var(--fs-min);
+  color: var(--ink-weak);
+  line-height: 1.2;
+}
+.sg-rels {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.sg-rel-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.sg-rel {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 2px 6px;
+  min-width: 0;
+}
+.sg-rel-kind {
+  flex: none;
+  padding: 0 6px;
+  border-radius: 99px;
+  font-size: var(--fs-min);
+  font-weight: 700;
+  line-height: 18px;
+}
+.rel-like .sg-rel-kind {
+  background: #e3f1e9;
+  color: #1d6b43;
+}
+.rel-dislike .sg-rel-kind {
+  background: #f3e3e3;
+  color: #7a3333;
+}
+.sg-rel-who {
+  flex: 1 1 10em;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+}
+.sg-rel-name {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sg-rel-why {
+  color: var(--ink-weak);
+}
+.sg-foot {
+  flex: none;
+  margin-top: 0;
+}
+/* シートは .screen の外（#app の最後）に置くので、ボタンの形はここで決める（screens.css の .screen button.primary と同じ見た目） */
+.sg-sheet button.sg-close {
+  width: 100%;
+  min-height: var(--tap-min);
+  min-width: var(--tap-min);
+  padding: 8px 16px;
+  border: 1px solid var(--accent);
+  border-radius: 10px;
+  background: var(--accent);
+  color: #ffffff;
+  font: inherit;
+  font-size: var(--fs-body);
+  font-weight: 700;
+}

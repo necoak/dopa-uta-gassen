@@ -10,6 +10,9 @@
 // - 行は、頼める歌手（state が free・held）なら button.pick.of-row、出場が決まった・断った歌手なら div.of-row.still（data-singer に id）
 // - 行を押すと、その歌手の詳細（提示3つ・断られる確率と理由・承諾したときの残り）に替わる。一覧の送り位置は覚えておき、戻ったら戻す
 // - 打診したら一覧に戻り、返事（offer.last）を一覧の上に出す。手で頼むときは、行 → 打診する の2タップ（提示は相場どおりから）
+// T-604（企画書15.2・15.2a）：歌手の名前を出すところ（一覧の行・詳細・返事のリール・直前の返事）に印（src/ui/singer.js の ui.singerTag・
+// ui.singerFace）を付ける。一覧の行は .of-item（行のボタンと「i」のボタンを並べる箱）に入れ、「i」は行の右上に重ねる（行のボタンの中に
+// 入れない＝押す場所がぶつからない）。「i」と詳細の名前の欄はくわしく見るシート（ui.singerInfo）を開く。行を押したときの動きは前のまま
 (function () {
   'use strict';
   var Dopa = globalThis.Dopa;
@@ -115,15 +118,16 @@
     // 押せるのは、actions() にその歌手の打診があるときだけ（そろったあとは打診はもうできない）
     var open = !!ui.findActionWith('offer', { singerId: row.singerId });
     var std = row.refusal[DEFAULT_FEE];
+    // T-604：左に顔（大きめ）、右上は「i」のぶん空ける（名前の行と印の行）。届く世代・数と相場はその下
     var body = [
-      el('span', { class: 'pick-main' }, [
-        el('span', { class: 'of-name-line' }, [el('strong', { class: 'pick-name of-name', 'data-name': 'clip', text: s.name }), stateChip(row)]),
-        el('span', { class: 'of-sub', 'data-nowrap': true, text: '届く世代 ' + s.reachLabel + '・' + s.tierLabel }),
-        el('span', { class: 'of-stats' }, [
-          el('span', { class: 'of-stat', 'data-nowrap': true }, [el('span', { class: 'of-stat-label', text: '人気' }), el('strong', { text: String(s.popularity) })]),
-          el('span', { class: 'of-stat', 'data-nowrap': true }, [el('span', { class: 'of-stat-label', text: '勢い' }), el('strong', { text: String(s.buzz) })]),
-          open ? el('span', { class: 'of-stat of-p', 'data-nowrap': true }, [el('span', { class: 'of-stat-label', text: '断られる' }), el('strong', { class: 'of-p-num', text: std.pLabel })]) : null,
-        ]),
+      ui.singerFace(s, { size: 'm' }),
+      el('span', { class: 'of-name-line' }, [el('strong', { class: 'pick-name of-name', 'data-name': 'clip', text: s.name }), stateChip(row)]),
+      el('span', { class: 'of-tag-line' }, [ui.singerTag(s, { face: false })]),
+      el('span', { class: 'of-sub', 'data-nowrap': true, text: '届く世代 ' + s.reachLabel + '・' + s.tierLabel }),
+      el('span', { class: 'of-stats' }, [
+        el('span', { class: 'of-stat', 'data-nowrap': true }, [el('span', { class: 'of-stat-label', text: '人気' }), el('strong', { text: String(s.popularity) })]),
+        el('span', { class: 'of-stat', 'data-nowrap': true }, [el('span', { class: 'of-stat-label', text: '勢い' }), el('strong', { text: String(s.buzz) })]),
+        open ? el('span', { class: 'of-stat of-p', 'data-nowrap': true }, [el('span', { class: 'of-stat-label', text: '断られる' }), el('strong', { class: 'of-p-num', text: std.pLabel })]) : null,
       ]),
       el('span', { class: 'of-fee' }, [
         el('span', { class: 'of-fee-label', 'data-nowrap': true, text: '相場' }),
@@ -131,19 +135,21 @@
       ]),
     ];
     var cls = 'pick of-row st-' + row.state + (offerFx.reveal && offerFx.answered && offerFx.answered.indexOf(row.singerId) >= 0 ? ' just' : '');
-    if (!open) return el('div', { class: cls + ' still', 'data-singer': row.singerId, 'data-state': row.state }, body);
-    return el('button', {
-      type: 'button',
-      class: cls,
-      'data-singer': row.singerId,
-      'data-state': row.state,
-      onclick: function () {
-        var list = document.querySelector('.of-list');
-        sel.scroll = list ? list.scrollTop : 0;
-        openSheet(view(), row.singerId, DEFAULT_FEE);
-        ui.show('offer');
-      },
-    }, body);
+    var main = !open
+      ? el('div', { class: cls + ' still', 'data-singer': row.singerId, 'data-state': row.state }, body)
+      : el('button', {
+        type: 'button',
+        class: cls,
+        'data-singer': row.singerId,
+        'data-state': row.state,
+        onclick: function () {
+          var list = document.querySelector('.of-list');
+          sel.scroll = list ? list.scrollTop : 0;
+          openSheet(view(), row.singerId, DEFAULT_FEE);
+          ui.show('offer');
+        },
+      }, body);
+    return el('div', { class: 'of-item' }, [main, ui.singerInfoButton(row.singerId)]);
   }
 
   // そろった数と、直前の返事（offer.last）
@@ -160,6 +166,7 @@
       // 描き直しのあとも見える。見本では出さない）
       last
         ? el('p', { class: 'of-last ans-' + last.answer + (reveal ? ' reveal' : ''), 'data-answer': last.answer }, [
+          who ? ui.singerTag(who, { narrow: true }) : null, // T-604：狭い形の印（顔・ジャンルの印・ランク）
           el('span', { class: 'of-last-name', 'data-name': 'clip', text: who ? who.name : last.singerId }),
           reveal
             ? el('strong', { class: 'reel of-last-ans of-last-reel', 'data-reel': 'stopped', 'data-nowrap': true, text: last.answerLabel })
@@ -224,8 +231,18 @@
         ui.eventHead(v, '歌手の打診'),
         // 名前は1行目を横いっぱいに使う（「一覧へ」と状態の札はその下の行。幅320・長い名前でも名前を切らない。宿題 H-036 の (3)）
         // T-404：ジャンル・格と届く世代の右に「試聴」と「一覧へ」を横に並べ、数はその下の行に（高さ560で縦が伸びないように）
+        // T-604：名前と印（顔・ジャンルの印・ランク・持ち味の札・★テーマ）の欄は1つのボタンで、押すとくわしく見るシートを開く（右の「i」が目印）
         el('section', { class: 'of-who' }, [
-          el('p', { class: 'of-who-head' }, [el('strong', { class: 'of-who-name', 'data-name': 'clip', text: s.name })]),
+          el('button', {
+            type: 'button',
+            class: 'of-who-head',
+            'data-info': id,
+            'aria-label': s.name + 'をくわしく見る',
+            onclick: function () { ui.singerInfo.open(id); },
+          }, [
+            el('strong', { class: 'of-who-name', 'data-name': 'clip', text: s.name }),
+            el('span', { class: 'of-who-tags' }, [ui.singerTag(s), el('span', { class: 'sg-info-i', 'aria-hidden': 'true', text: 'i' })]),
+          ]),
           el('div', { class: 'of-who-body' }, [
             el('div', { class: 'of-who-main' }, [
               el('p', { class: 'of-name-line' }, [stateChip(row), el('span', { class: 'of-sub of-genre', text: s.genreLabel + '・' + s.tierLabel })]),
@@ -374,6 +391,7 @@
       var r = row ? row.refusal[last.fee] : null;
       who = [
         el('p', { class: 'of-spin-who' }, [el('strong', { class: 'of-spin-name', 'data-name': 'clip', text: s ? s.name : last.singerId })]),
+        s ? el('p', { class: 'of-spin-tag' }, [ui.singerTag(s)]) : null, // T-604：打診した歌手の印
         el('p', { class: 'of-spin-deal', 'data-fee': last.fee }, [
           el('span', { 'data-nowrap': true, text: (fee ? fee.label : last.fee) + ' ' + ui.fmt.money(last.amount) }),
           r ? el('span', { class: 'of-spin-p', 'data-nowrap': true, text: '断られる ' + r.pLabel }) : null,
@@ -405,6 +423,7 @@
     var id = sheetId(v);
     if (id) renderOfferSheet(root, v, id);
     else renderOfferList(root, v, offerFx.reveal);
+    ui.singerInfo.flush(); // 見本 info：くわしく見るシートを開いた形（ui.singerInfo.queue）
   }
 
   // ---- announce（出場歌手の発表：組み分け・注目度・他局の反応。入れ替えは swapTeam。そのまま決めて先へで1タップ） ----
@@ -564,6 +583,7 @@
     // 詳細で提示を替えた描き直し（sel.keepMusic）では止めない
     leave: function () {
       ui.reel.cancel();
+      ui.singerInfo.close();
       if (!offerFx.keep && !sel.keepMusic) ui.sound.stopAll();
     },
     // （なし）＝1年目の9月の打診の始め（誰も決まっていない）
@@ -616,6 +636,21 @@
         }
         return false;
       },
+      // くわしく見るシートを開いた静止画（T-604）：1年目の打診の始め（誰も決まっていない）の一覧で、いちばん文字が多い歌手のシートを開く。
+      // いちばん文字が多い＝仲よし・不仲の数がいちばん多く、同じなら紹介の一文と持ち味の効き目の一文の字数の合計がいちばん多い（同じなら一覧の並びの先）
+      info: ui.presetAt('offer', 1, function () {
+        resetSel();
+        var v = view();
+        var best = null;
+        v.offer.rows.forEach(function (row) {
+          var s = findBy(v.singers, 'id', row.singerId);
+          var score = (s.relations || []).length * 1000 + String(s.blurb || '').length + (s.trait ? String(s.trait.text).length : 0);
+          if (!best || score > best.score) best = { score: score, id: s.id };
+        });
+        if (!best) return false;
+        ui.singerInfo.queue(best.id);
+        return true;
+      }),
       // そろった：おまかせ（actions()[0] の autoOffer）で残りを埋めた
       full: ui.presetAt('offer', 1, function () {
         resetSel();

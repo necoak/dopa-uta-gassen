@@ -571,3 +571,99 @@ div.of-row.st-cast {
   color: var(--ink-weak);
   text-align: center;
 }
+
+/* ---- T-604：歌手の印（src/ui/singer.js。色と札の形は singer.css） ---- */
+/* 一覧の行：.of-item（行のボタンと「i」）。行の中は 顔 | 名前・印（右上は「i」のぶん空ける）／ 届く世代・数 | 相場 */
+.of-item {
+  position: relative;
+}
+.screen .of-item > .of-row {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) auto;
+  grid-template-areas:
+    "face name name"
+    "face tag tag"
+    "sub sub fee"
+    "stats stats fee";
+  align-items: center;
+  column-gap: 8px;
+  row-gap: 1px;
+  padding: 5px 8px;
+}
+.of-row > .sface {
+  grid-area: face;
+  align-self: start;
+}
+.of-row > .of-name-line {
+  grid-area: name;
+  margin-right: 36px;
+}
+.of-tag-line {
+  grid-area: tag;
+  display: flex;
+  min-width: 0;
+  margin-right: 36px;
+}
+.of-row > .of-sub {
+  grid-area: sub;
+}
+.of-row > .of-stats {
+  grid-area: stats;
+}
+.of-row > .of-fee {
+  grid-area: fee;
+  align-self: end;
+}
+/* 「i」は行の右上に重ねる（行のボタンの外。押す場所が行とぶつからない） */
+.of-item > .sg-info {
+  position: absolute;
+  top: 0;
+  right: 0;
+  z-index: 1;
+}
+/* 直前の返事の札：狭い形の印（顔・ジャンルの印・ランク）を名前の前に（印は縮めない。名前のほうを「…」で省く） */
+.of-last .stag {
+  flex: none;
+  align-self: center;
+}
+/* 詳細：名前と印の欄（押すとくわしく見るシート）。見た目は欄のまま（枠なし）、右端の「i」が目印 */
+.screen button.of-who-head {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 2px;
+  width: 100%;
+  padding: 0;
+  border: none;
+  background: transparent;
+  text-align: left;
+  white-space: nowrap;
+}
+.of-who-tags {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
+}
+.of-who-tags .sg-info-i {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  font-size: 14px;
+}
+/* 返事のリールの画面：打診した歌手の印（名前の下） */
+.of-spin-tag {
+  display: flex;
+  justify-content: center;
+  margin: 4px 0 0 !important;
+}
+/* 返事の札に印を足したぶん、狭い幅（320）では名前がほとんど見えなくなるので、札が 190px より狭くなるなら次の行に送る */
+.of-status {
+  flex-wrap: wrap;
+  row-gap: 4px;
+}
+.of-last[data-answer] {
+  min-width: min(190px, 100%);
+  margin-left: auto;
+}

@@ -26,13 +26,14 @@
     return true;
   }
 
-  // いちばん下の行のボタン（押せないもの＝disabled も入れる。.scroll の箱で隠れた行は入れない）
+  // いちばん下の行のボタン（押せないもの＝disabled も入れる。.scroll の箱で隠れた行は入れない）。
+  // くわしく見るシート（T-604）を開いているあいだは、裏の画面（inert）のボタンは入れない（シートの「閉じる」が主ボタン）
   function lowestRow(root) {
     var list = [];
     var low = null;
     var nodes = root.querySelectorAll('button');
     for (var i = 0; i < nodes.length; i++) {
-      if (!shown(nodes[i])) continue;
+      if (!shown(nodes[i]) || nodes[i].closest('[inert]')) continue;
       var bottom = nodes[i].getBoundingClientRect().bottom;
       list.push({ node: nodes[i], bottom: bottom });
       if (low === null || bottom > low) low = bottom;
@@ -107,7 +108,9 @@
     if (!!auto !== !!ui.findAction('autoOffer')) return 'おまかせのボタンが actions() と違う';
     var b = ctx.root.querySelector('[data-primary]');
     if (!b || b.textContent !== '決めて先へ') return '主ボタンが「決めて先へ」でない';
-    if (b.disabled === o.canProceed) return '決めて先への押せる／押せないが canProceed と違う';
+    // くわしく見るシート（T-604）を開いているあいだは、裏の主ボタンを押せなくしている（data-sheet-held）。その前の押せる／押せないで見る
+    var disabled = b.disabled && !b.hasAttribute('data-sheet-held');
+    if (disabled === o.canProceed) return '決めて先への押せる／押せないが canProceed と違う';
     var bl = ctx.root.querySelector('.blockers');
     if (!o.canProceed && (!bl || bl.textContent !== o.blockers.join('・'))) return '押せない理由が blockers と違う';
     if (o.canProceed && bl) return 'そろったのに押せない理由が出ている';
