@@ -42,7 +42,7 @@
     ]);
   }
 
-  // ---- news（スポンサーのニュース：好調なら決めて先への1タップ。不祥事なら代わり探しを1回まで → 決めて先へ） ----
+  // ---- news（スポンサーのニュース：好調は知らせだけの画面で、止めずに年の進行へ戻る＝T-607。不祥事なら代わり探しを1回まで → 決めて先へ） ----
   // T-405：代わり探しをリールで見せる（docs/api.md 9節「演出・音・振動」）。「代わりのスポンサーを探す」で searchSponsor を1回だけ出し
   // （見つかるかはそこで決まる）、リールは sponsorSearched.found の字で止まるのを見せるだけ（乱数を引かない。FX1）。
   // 回っているあいだは押す前の view で「先へ進んだあとの残り」を描き（結果を先に見せない）、主ボタンは「止める」（エンジンに何も出さない。FX3）。
@@ -161,7 +161,7 @@
       ? el('div', { class: 'actions' }, [
         el('button', { type: 'button', class: 'primary stop', 'data-primary': true, text: '止める', onclick: stopSearch }),
       ])
-      : ui.primaryRow('決めて先へ', ui.findAction('proceed'));
+      : ui.notice.foot(ui.primaryRow('決めて先へ', ui.findAction('proceed'))); // T-607：好調（知らせだけの画面）なら「まもなく年の進行へ戻る」の1行
     var screen = el('div', { class: 'screen incident news fit', 'data-kind': n.kind }, [
       ui.eventHead(v, 'ニュース', 'スポンサーの知らせ。予算が動く。'),
       el('section', { class: 'nw-card kind-' + n.kind + (enter ? ' enter' : '') }, [
@@ -184,6 +184,9 @@
       foot,
     ]);
     root.appendChild(screen);
+    // T-607：好調（知らせだけの画面）は、触らずに待つか押せば年の進行へ戻る。遊んでいるときは年の進行の上の知らせで出して戻す
+    // （src/ui/screen-year.js）ので、この画面に来るのは演出を動かさないとき（見本・?screen=）だけ（ui.notice。src/ui/fx.js）
+    if (!mode) ui.notice.arm(screen);
     if (mode !== 'spinning') return;
     ui.reel.spin([reel], [searchLabel(newsFx.found)], 'searchSpin', searchStopped, { fx: SEARCH_FX, root: screen, glyphs: SEARCH_GLYPHS });
   }
@@ -457,6 +460,7 @@
     // 画面を離れるとき：リールのタイマーと鳴っている音を止める（FX1）。止まった直後の描き直し（keep）では音を止めない
     leave: function () {
       ui.reel.cancel();
+      ui.notice.cancel();
       if (!newsFx.keep) ui.sound.stopAll();
     },
     // （なし）＝好調（予算が増える）：1年目に好調のニュースが開く最初のシード

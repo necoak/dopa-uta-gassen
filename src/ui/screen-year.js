@@ -5,9 +5,11 @@
 // 見本と ?screen= で開いたときは止めて開く（UC5。タイマーを動かさない）。
 // 年をまたいだ知らせ（T-210。宿題 H-015 の (2)）：nextYear で引退・デビューした歌手を、4月1日のこの画面に出す（ui.newYearNotice。src/ui/app.js）。
 // 何もなければ出さない（V3）。
-// T-302（宿題 H-040 の (1)）：知らせのある4月1日は止めた状態で始める（描くときに知らせがあれば ui.pace を止める）。
-// 知らせは「▶ 進める」を押すまで消えない（止めているのでタイマーが動かない）。「▶ 進める」で消して進みを始める。
-// 早送りの切りかえでは消えず、早送りの状態も変えない。知らせのない年はいまと同じく止めずに進む（タップを増やさない）。
+// T-302（宿題 H-040 の (1)）の「知らせのある4月1日は止めた状態で始め、『▶ 進める』で消す」は、T-607 でやめた（PO の判断 (11)。
+// D-051 の置き換え。企画書15.3「知らせだけの画面を止める画面にしない」）。いまは止めずに出し、最初の1歩の待ちを知らせの秒数
+// （config.timing.noticeHold）より短くしない（stepSeconds）。最初の1歩か、知らせを押したときに消える。止める・早送りでは消さない。
+// T-607：スポンサーの好調（view の notice.only。知らせだけの画面）は、イベントの知らせ（下の T-406）を notice.holdSec 秒出し、
+// ニュースの画面へ移らずに proceed を出して年の進行を続ける（押せば・地を押せばすぐ。止めれば知らせも止まる）。
 // T-406（M4。docs/backlog.md「T-406 の完了条件」、docs/api.md 9節「演出・音・振動」）：
 // - イベントの知らせ：自動の進みの advance が eventOpened を出したら、この画面の上に知らせ（.y-flash）を ui.motion.ms('eventFlash') の
 //   あいだ出し（根に data-fx="flash:event"、音 event）、終わったらその画面へ切りかえる（ui.route）。勝手に起きた降板（trouble）と
@@ -26,17 +28,19 @@
 
   var PRESET_TRIES = 200; // 見本 year:newyear・year:alarm を探すシードの数（画面だけの数。ゲームの数ではない）
   // 知らせの演出の名前（ui.motion.log の name・画面の根の data-fx）と、求める音・振動（FX8）
-  var FLASH_FX = { event: 'flash:event', alarm: 'flash:alarm' };
+  var FLASH_FX = { event: 'flash:event', alarm: 'flash:alarm', hold: 'flash:notice' };
   var FLASH_CUE = { event: 'event', alarm: 'alarm' };
   var FLASH_BUZZ = { event: null, alarm: 'alarm' };
   // 知らせの帯の字（画面の言葉。名前と中身は view から）
   var FLASH_BAND = { scheduled: '予定のイベント', news: 'ニュース速報', trouble: '急な知らせ', guest: '急な話' };
   var FLASH_HINT = 'タップですぐ開く';
+  var HOLD_HINT = 'まもなく閉じる・タップですぐ'; // 知らせだけの知らせ（T-607。好調）：閉じたら年の進行が続く
+  var NEWS_HINT = 'まもなく消える・タップで閉じる'; // 年をまたいだ知らせ（T-607。止めない）
 
   // 早送りの倍率 FAST_FORWARD と、止める・早送りの状態は app.js の ui.pace にある（T-209 で移した。本番 screen-show.js と同じ状態を使う）。
   // 画面を離れても残す（イベントの画面から戻ったときに同じ速さで続ける）。タイマーはこの画面が持つ
   // timer：年の進行の1歩か、出ている知らせのタイマー（いつも1つだけ）。keep：自分で描き直すあいだ（leave で知らせを消さない）
-  var run = { timer: null, keep: false };
+  var run = { timer: null, keep: false, wait: null };
   // flash：出ている知らせ（なければ null）。{ kind: 'event'|'alarm', key, day, band, name, sub, frozen（見本の静止画）,
   //   entry（ui.motion.begin の行）, left（残りのミリ秒）, resumedAt（タイマーを入れた時刻） }
   var flash = null;
@@ -54,10 +58,22 @@
         paused: ui.pace.paused(),
         fast: ui.pace.fast(),
         ticking: run.timer !== null,
-        flash: flash ? { kind: flash.kind, key: flash.key, name: flash.name, frozen: flash.frozen, left: flash.left } : null,
+        flash: flash ? { kind: flash.kind, key: flash.key, name: flash.name, frozen: flash.frozen, left: flash.left, hold: !!flash.hold } : null,
+        wait: run.wait, // いま入れた1歩の待ち（ミリ秒。T-607：年をまたいだ知らせのある4月1日は知らせの秒数まで待つ）
       };
     },
     fastForward: FAST_FORWARD,
+    // 見本と自己テスト（T-607）：いまの state と advance のイベント（events）から、知らせを止めた静止画にして描く（before は advance の前の
+    // view。予定のイベントの名前に使う）。知らせが作れなければ false。自己テストが好調の知らせを押して確かめたあと、元に戻すのに使う
+    freeze: function (before, events) {
+      dropFlash();
+      var f = flashOf(before, events);
+      if (!f) return false;
+      f.frozen = true;
+      flash = f;
+      redraw(); // 描き直す（leave で知らせを捨てない）
+      return true;
+    },
   };
   ui.onNewGame(function () {
     dropFlash();
@@ -96,7 +112,21 @@
     }
     if (ui.pace.paused()) return;
     var v = Dopa.engine.view(ui.app.state);
-    run.timer = setTimeout(tick, ui.pace.wait(Dopa.config.timing[v.period.key]));
+    run.wait = ui.pace.wait(stepSeconds(v));
+    run.timer = setTimeout(tick, run.wait);
+  }
+
+  // 1歩の待ち（秒）：config.timing の進み方の秒数。年をまたいだ知らせが出ているあいだ（4月1日）は、知らせの秒数
+  // （config.timing.noticeHold。知らせだけの画面と同じ）より短くしない（T-607。止めずに、読めるだけ待ってから進みを始める。PO の判断 (11)）
+  function stepSeconds(v) {
+    var t = Dopa.config.timing;
+    var sec = t[v.period.key];
+    if (newsShown(v)) sec = Math.max(sec, t.noticeHold);
+    return sec;
+  }
+  function newsShown(v) {
+    var n = ui.newYearNotice.get();
+    return !!n && n.year === v.year;
   }
 
   // 止めたとき：知らせの残りを減らしておく（「▶ 進める」で残りから続ける）
@@ -107,11 +137,16 @@
   }
 
   // 知らせを終えて、その phase の画面へ（skipped：押して飛ばした）。エンジンには何も出さない
+  // T-607：知らせだけの知らせ（hold。好調）は、その画面へ移らずに proceed を出して年の進行を続ける（主ボタンを押したのと同じ1回）
   function flashDone(skipped) {
     stop();
     var f = flash;
     flash = null;
     if (f && f.entry) ui.motion.end(f.entry, skipped);
+    if (f && f.hold && ui.app.state && ui.app.state.phase === f.key && ui.notice.of()) {
+      var a = ui.findAction('proceed');
+      if (a) ui.act(a);
+    }
     ui.route();
   }
 
@@ -128,7 +163,7 @@
   function tick() {
     run.timer = null;
     if (!ui.app.state || ui.app.state.phase !== 'year') return;
-    ui.newYearNotice.clear(); // 念のため（知らせがあるあいだは止めているので、ここには来ない。T-302）
+    ui.newYearNotice.clear(); // 年をまたいだ知らせは、最初の1歩で消す（T-607。止めずに、知らせの秒数まで待ってから進む＝stepSeconds）
     // view はタイマーの中で呼ぶので、壊れた state の例外を ui.abandon に届けるため、例外なら知らせを出さずに ui.route へ落とす
     // （route → show の描くところで同じ例外が拾われ、タイトルに戻る。D-052 (1)。T-304 の守り）
     var before;
@@ -149,10 +184,11 @@
     if (!f) return ui.route(); // year のままなら描き直し（schedule も呼ばれる）、イベントならその画面
     // イベントが開いた：知らせを出す（ms('eventFlash') のあいだ。音・振動は始めに1回）
     flash = f;
-    f.left = ui.motion.ms('eventFlash');
+    // 知らせだけの知らせ（hold）は view の notice.holdSec（早送りなら ui.pace.wait で割る。読む待ちなので動きを減らす設定でも短くしない）
+    f.left = f.hold ? ui.pace.wait(f.holdSec) : ui.motion.ms('eventFlash');
     redraw();
     var root = document.querySelector('#app > .screen');
-    f.entry = ui.motion.begin(FLASH_FX[f.kind], 'eventFlash', root);
+    f.entry = ui.motion.begin(f.hold ? FLASH_FX.hold : FLASH_FX[f.kind], f.hold ? 'noticeHold' : 'eventFlash', root);
     ui.sound.cue(FLASH_CUE[f.kind]);
     if (FLASH_BUZZ[f.kind]) ui.vibe.buzz(FLASH_BUZZ[f.kind]);
   }
@@ -177,6 +213,14 @@
       f.band = FLASH_BAND.news;
       f.name = v.news.kindLabel;
       f.sub = v.news.headline;
+      // T-607（PO の判断 (12)）：知らせだけの画面（好調。view の notice.only）は、ニュースの画面へ移らずに、この知らせを
+      // notice.holdSec 秒出して年の進行を続ける（押せばすぐ）。増える協賛の額も出す（view の news.delta）
+      var n = ui.notice.of();
+      if (n) {
+        f.hold = true;
+        f.holdSec = n.holdSec;
+        f.delta = v.news.delta;
+      }
     } else if (ev.key === 'trouble' && v.trouble) {
       f.kind = 'alarm';
       f.band = FLASH_BAND.trouble;
@@ -201,19 +245,26 @@
     f.entered = true;
     return el('button', {
       type: 'button',
-      class: 'y-flash kind-' + f.kind + (enter ? ' enter' : ''),
+      class: 'y-flash kind-' + f.kind + (f.hold ? ' hold' : '') + (enter ? ' enter' : ''),
       'data-flash': f.kind,
       'data-flash-key': f.key,
+      'data-flash-hold': f.hold ? '1' : null,
       'data-mode': f.frozen ? 'frozen' : 'live',
       'aria-live': 'assertive',
       onclick: function () {
         flashDone(true);
       },
     }, [
-      el('span', { class: 'y-flash-band', 'data-nowrap': true }, [el('span', { class: 'y-flash-mark', 'aria-hidden': 'true', text: '!' }), f.band]),
+      el('span', { class: 'y-flash-band', 'data-nowrap': true }, [el('span', { class: 'y-flash-mark', 'aria-hidden': 'true', text: f.hold ? '▲' : '!' }), f.band]),
       el('strong', { class: 'y-flash-name' }, ui.phrases(f.name)),
       f.sub ? el('span', { class: 'y-flash-sub' }, ui.phrases(f.sub)) : null,
-      el('span', { class: 'y-flash-hint', 'data-nowrap': true, text: FLASH_HINT }),
+      f.hold && f.delta !== undefined && f.delta !== null
+        ? el('span', { class: 'y-flash-delta' }, [
+          el('span', { class: 'y-flash-delta-label', 'data-nowrap': true, text: '追加の協賛' }),
+          el('strong', { class: 'delta ' + (f.delta < 0 ? 'down' : 'up'), 'data-nowrap': true, text: ui.fmt.delta(f.delta) }),
+        ])
+        : null,
+      el('span', { class: 'y-flash-hint', 'data-nowrap': true, text: f.hold ? HOLD_HINT : FLASH_HINT }),
     ]);
   }
 
@@ -274,8 +325,20 @@
         })),
       ]);
     }
-    return el('section', { class: 'y-news', 'aria-label': '年をまたいだ知らせ' }, [
-      el('p', { class: 'y-news-title', 'data-nowrap': true, text: v.year + '年目の顔ぶれ' }),
+    // T-607（PO の判断 (11)。D-051 を置き換え）：止めない。押すと消える（年の進行はそのまま）。押さなければ最初の1歩（stepSeconds）で消える
+    return el('section', {
+      class: 'y-news',
+      'aria-label': '年をまたいだ知らせ',
+      'aria-live': 'polite',
+      onclick: function () {
+        ui.newYearNotice.clear();
+        redraw(); // 描き直しの schedule が、知らせのない1歩の待ちでタイマーを入れ直す（止めていれば止めたまま）
+      },
+    }, [
+      el('p', { class: 'y-news-head' }, [
+        el('span', { class: 'y-news-title', 'data-nowrap': true, text: v.year + '年目の顔ぶれ' }),
+        el('span', { class: 'y-news-hint', 'data-nowrap': true, text: NEWS_HINT }),
+      ]),
       row('farewell', '引退', n.farewell),
       row('debut', 'デビュー', n.debuted),
     ]);
@@ -332,9 +395,8 @@
     var feed = el('ol', { class: 'feed scroll', 'aria-label': '履歴' }, v.feed.map(function (f, i) { return feedRow(f, i < freshRows); }));
     if (!v.feed.length) feed.appendChild(el('li', { class: 'feed-empty', text: 'まだ履歴はありません' }));
 
-    // 知らせがあるあいだは止めておく（T-302。知らせを読み切ってから「▶ 進める」で進める。早送りの状態は変えない）
+    // 年をまたいだ知らせ（T-607 から止めない。T-302 の「知らせがあるあいだは止めておく」をやめた＝PO の判断 (11)、D-051 の置き換え）
     var news = newYearBox(v);
-    if (news && !ui.pace.paused()) ui.pace.togglePaused();
     var paused = ui.pace.paused();
     var fast = ui.pace.fast();
     var screen = el('div', { class: 'screen year fit' + (flash ? ' flashing' : '') }, [
@@ -348,7 +410,8 @@
       hot,
       news,
       feed,
-      flash ? el('div', { class: 'y-flash-veil', 'aria-hidden': 'true' }) : null,
+      // 知らせだけの知らせ（hold）は、地を押しても閉じる（触ればすぐ戻る。T-607）
+      flash ? el('div', { class: 'y-flash-veil', 'aria-hidden': 'true', onclick: flash.hold ? function () { flashDone(true); } : null }) : null,
       flashBox(),
       el('div', { class: 'actions row' }, [
         el('button', {
@@ -371,7 +434,7 @@
           'aria-pressed': paused ? 'true' : 'false',
           text: paused ? '▶ 進める' : '■ 止める',
           onclick: function () {
-            ui.newYearNotice.clear(); // 「▶ 進める」で年をまたいだ知らせを消す（知らせがあるあいだは止まっているので、押すのはいつも「▶ 進める」。T-302）
+            // T-607：年をまたいだ知らせは止める・進めるで消さない（止めて読める。進めたら最初の1歩で消える）
             if (!ui.pace.paused()) holdFlash(); // 止める：イベントの知らせも止める（残りを覚える。T-406）
             ui.pace.togglePaused();
             redraw();
@@ -465,8 +528,6 @@
       daily: preset(inYear(function (v) {
         return v.date.month === 12 && v.date.dayOfMonth === 28;
       }), 50),
-      // 2年目以降の4月1日で、引退とデビューの知らせが両方出ている（T-210）：seed から順に、結果の画面の「次の年へ」（nextYear）を
-      // 出したときに引退（yearStarted.farewell）とデビュー（debuted）の両方が起きた最初の年。ほかの操作は見本の決まった進め方
       // 1年目の4月の、予算会議の知らせが出ている途中（予定のイベントの知らせ。止めた静止画）
       flash: function (seed) {
         ui.yearRun.reset(true);
@@ -482,6 +543,9 @@
         }
         return false;
       },
+      // 2年目以降の4月1日で、引退とデビューの知らせが両方出ている（T-210）：seed から順に、結果の画面の「次の年へ」（nextYear）を
+      // 出したときに引退（yearStarted.farewell）とデビュー（debuted）の両方が起きた最初の年。ほかの操作は見本の決まった進め方。
+      // T-607 から知らせは止めない形（押すと消える・最初の1歩で消える）。見本はほかの year の見本と同じく止めて開く（UC5）
       newyear: function (seed) {
         ui.yearRun.reset(true);
         for (var s = seed; s < seed + PRESET_TRIES; s++) {
@@ -501,6 +565,9 @@
       scandal: flashAt(function (f) { return f.key === 'news' && f.kind === 'alarm'; }),
       // 急な話の知らせ（T-503。H-051 (7)。止めた静止画）：1年目の年の進行で急な話が開く最初のシード
       guest: flashAt(function (f) { return f.key === 'guest'; }),
+      // スポンサーの好調の知らせが年の進行の上に出ている（T-607。知らせだけの画面＝view の notice.only。止めた静止画）：
+      // 1年目の年の進行で好調のニュースが開く最初のシード。ニュースの画面へ移らずに、この知らせのあと年の進行が続く
+      boom: flashAt(function (f) { return f.key === 'news' && f.hold; }),
     },
   });
 })();

@@ -548,3 +548,49 @@
     animation: none;
   }
 }
+
+/* 知らせだけの画面（T-607。ui.notice。src/ui/fx.js）：主ボタンの上の「まもなく年の進行へ戻る」の1行と、減っていく帯。
+   帯は遊んでいるとき（根に .notice-live）だけ、待つ秒数（data-notice-ms。JS が animation-duration に入れる）で減る。
+   見本・?screen=（静止画）と動きを減らす設定では減らさない（満ちたまま） */
+.nt-hint {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  margin: 0;
+}
+.nt-text {
+  font-size: var(--fs-min);
+  font-weight: 700;
+  color: var(--ink-weak);
+  white-space: nowrap;
+}
+.nt-bar {
+  display: block;
+  align-self: stretch;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--line);
+  overflow: hidden;
+}
+.nt-fill {
+  display: block;
+  height: 100%;
+  width: 100%;
+  background: var(--accent);
+  transform-origin: left center;
+}
+.notice-live .nt-fill {
+  animation-name: nt-drain; /* 長さは JS が待つ秒数を入れる（秒数を2か所に持たない） */
+  animation-timing-function: linear;
+  animation-fill-mode: forwards;
+}
+@keyframes nt-drain {
+  from { transform: scaleX(1); }
+  to { transform: scaleX(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .notice-live .nt-fill {
+    animation: none;
+  }
+}

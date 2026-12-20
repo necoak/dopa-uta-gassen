@@ -1,4 +1,5 @@
 // 画面 year の自己テスト（T-203。UC1）。検査用の1枚 dist/index.test.html にだけ入る。
+// T-607：年をまたいだ知らせ・好調の知らせを止めない形の項目と、知らせだけの画面（ui.notice。budget・train・news）の全画面の項目（いちばん下）。
 // ui.bottomButtons は src/ui/selftest-title.js にある（order.json でこのファイルより前）。
 (function () {
   'use strict';
@@ -65,19 +66,37 @@
     return { ok: true, detail: '引退 ' + f.length + '人・デビュー ' + d.length + '人' };
   }, { screen: 'year' });
 
-  // T-302（宿題 H-040 の (1)）：年をまたいだ知らせが出ているあいだは止まっていて、タイマーが動いていない（遊んでいるときも見る）。
-  // 見本 year:newyear では知らせが出ていることも見る（知らせがなければ不合格）
-  ui.registerSelfTest('年の進行：年をまたいだ知らせが出ているあいだは止まっている', function (ctx) {
+  // T-607（PO の判断 (11)。D-051 の置き換え。T-302 の「知らせが出ているあいだは止まっている」を置き換えた）：年をまたいだ知らせが
+  // 出ていても止めない。見本（止めて開く）では、進める状態にして描き直すと、止まらずにタイマーが入り、最初の1歩の待ちが
+  // 進み方の秒数と知らせの秒数（config.timing.noticeHold）の大きいほう（ui.pace.wait）で、知らせは出たまま。確かめたら止めて描き直す
+  // （時刻を使わない。タイマーは待たずに止める）。見本 year:newyear では知らせが出ていることも見る
+  ui.registerSelfTest('年の進行：年をまたいだ知らせが出ていても止めず、最初の1歩を知らせの秒数まで待つ', function (ctx) {
     var box = ctx.root.querySelector('.y-news');
     var n = ui.newYearNotice.get();
     var isNewYear = ctx.params && ctx.params.preset === 'newyear';
     if (isNewYear && (!box || !n)) return '見本 newyear なのに知らせが出ていない';
     if (!box) return { ok: true, detail: '知らせなし' };
     if (!n || n.year !== view().year) return '知らせの箱があるのに ui.newYearNotice.get() がこの年の知らせでない';
-    var s = ui.yearRun.state();
-    if (!s.paused || s.ticking) return '知らせが出ているのに止まっていない（paused ' + s.paused + '・ticking ' + s.ticking + '）';
-    var p = ctx.root.querySelector('.y-pause');
-    return (!!p && p.textContent === '▶ 進める') || '主ボタンが「' + (p && p.textContent) + '」';
+    if (!ui.still) return { ok: true, detail: '遊んでいるとき（見ない）' };
+    if (box.querySelector('button') || box.hasAttribute('data-primary')) return '知らせの箱に主ボタンかボタンがある';
+    var t = Dopa.config.timing;
+    var want = ui.pace.wait(Math.max(t[view().period.key], t.noticeHold));
+    var s;
+    var still;
+    try {
+      ui.pace.reset(false);
+      ui.show('year');
+      s = ui.yearRun.state();
+      still = !!ctx.root.querySelector('.y-news');
+    } finally {
+      ui.yearRun.reset(true);
+      ui.show('year');
+    }
+    if (s.paused || !s.ticking) return '知らせがあると止まる（paused ' + s.paused + '・ticking ' + s.ticking + '）';
+    if (s.wait !== want) return '最初の1歩の待ち ' + s.wait + 'ms（期待 ' + want + 'ms）';
+    if (!still) return '進める状態で描くと知らせが消えた（最初の1歩までは出す）';
+    if (!ctx.root.querySelector('.y-news') || ui.yearRun.state().ticking) return '戻したあとに知らせがないか、タイマーが動いている';
+    return { ok: true, detail: '止めずに ' + want + 'ms 待って進む' };
   }, { screen: 'year' });
 
   ui.registerSelfTest('年の進行：見本と ?screen= では自動の進みが止まっている', function () {
@@ -88,7 +107,7 @@
 
   // ---- T-406：イベントの知らせ・音の切りかえ（docs/backlog.md「T-406 の完了条件」6） ----
 
-  var FLASH_PRESETS = ['flash', 'alarm', 'scandal', 'guest']; // 知らせが出ている見本（T-503 で scandal・guest を足した）
+  var FLASH_PRESETS = ['flash', 'alarm', 'scandal', 'guest', 'boom']; // 知らせが出ている見本（T-503 で scandal・guest、T-607 で boom を足した）
   function flatText(node) {
     return node ? node.textContent.replace(/[\u200b\u00ad]/g, '') : null;
   }
@@ -109,6 +128,7 @@
     var want = null;
     if (preset === 'scandal') want = { kind: 'alarm', key: 'news', name: v.news && v.news.kindLabel, sub: v.news && v.news.headline };
     else if (preset === 'guest') want = { kind: 'event', key: 'guest', name: v.guest && v.guest.name, sub: v.guest && v.guest.what };
+    else if (preset === 'boom') want = { kind: 'event', key: 'news', name: v.news && v.news.kindLabel, sub: v.news && v.news.headline };
     else if (preset === 'alarm') want = { kind: 'alarm', key: 'trouble', name: v.trouble && v.trouble.kindLabel, sub: null };
     else want = { kind: 'event', key: 'budget', name: (Dopa.config.events.filter(function (e) { return e.key === 'budget'; })[0] || {}).label, sub: v.date.label };
     if (f.kind !== want.kind || f.key !== want.key) return '見本 ' + preset + ' の知らせが ' + f.kind + '・' + f.key + '（期待 ' + want.kind + '・' + want.key + '）';
@@ -166,6 +186,57 @@
     return { ok: true, detail: kind + '「' + name + '」' };
   }, { screen: 'year' });
 
+  // T-607（PO の判断 (12)）：スポンサーの好調（view の notice.only）は、ニュースの画面へ移らない知らせだけの知らせ（hold）。
+  // 知らせの増える額が view.news.delta と同じ字。好調でない知らせ（予定のイベント・不祥事・急な話・降板）は hold でない（その画面へ移って止める）
+  ui.registerSelfTest('年の進行：好調の知らせは止めない形（hold）で、増える額が view と同じ。ほかの知らせは hold でない', function (ctx) {
+    var f = ui.yearRun.state().flash;
+    var box = ctx.root.querySelector('.y-flash');
+    if (!f || !box) return (ctx.params && ctx.params.preset === 'boom') ? '見本 boom なのに知らせがない' : { ok: true, detail: '知らせなし' };
+    var st = ui.app.state;
+    var n = ui.notice.of(st);
+    var want = !!n && st.phase === 'news' && f.key === 'news';
+    if (f.hold !== want || box.hasAttribute('data-flash-hold') !== want) return 'hold ' + f.hold + '（期待 ' + want + '。phase ' + st.phase + '・notice ' + JSON.stringify(Dopa.engine.view(st).notice) + '）';
+    if (ctx.params && ctx.params.preset === 'boom' && !want) return '見本 boom が知らせだけの知らせでない';
+    if (!want) return { ok: true, detail: f.key + '（hold でない）' };
+    var v = view();
+    var d = box.querySelector('.y-flash-delta .delta');
+    if (!d || d.textContent !== ui.fmt.delta(v.news.delta)) return '増える額「' + (d && d.textContent) + '」が ' + ui.fmt.delta(v.news.delta) + ' と違う';
+    if (v.news.kind !== 'boom') return '知らせだけの知らせが好調でない（' + v.news.kind + '）';
+    return { ok: true, detail: '好調 ' + d.textContent + '（' + n.holdSec + '秒で戻る）' };
+  }, { screen: 'year' });
+
+  // T-607：知らせだけの知らせ（hold）を押すと、ニュースの画面へ移らずに proceed を出して年の進行のまま（時刻を使わない。FX6）。
+  // state が actions() の proceed を出したものと JSON で同じ。確かめたら state と知らせ（止めた静止画）を戻して描き直す
+  ui.registerSelfTest('年の進行：好調の知らせを押すと、ニュースの画面へ移らずに proceed で年の進行が続く', function (ctx) {
+    var f = ui.yearRun.state().flash;
+    if (!f || !f.hold) return { ok: true, detail: '知らせだけの知らせでない（見ない）' };
+    var saved = ui.app.state;
+    var savedEvents = ui.app.events;
+    var want = JSON.stringify(Dopa.engine.apply(saved, ui.findAction('proceed')).state);
+    var got;
+    var screen;
+    var veil;
+    try {
+      ctx.root.querySelector('.y-flash').click();
+      got = ui.app.state;
+      screen = ctx.root.getAttribute('data-screen');
+      ui.app.state = saved;
+      ui.app.events = savedEvents;
+      ui.yearRun.freeze(Dopa.engine.view(saved), savedEvents);
+      ctx.root.querySelector('.y-flash-veil').click(); // 地を押しても同じ
+      veil = JSON.stringify(ui.app.state) === want && ctx.root.getAttribute('data-screen') === 'year';
+    } finally {
+      ui.app.state = saved;
+      ui.app.events = savedEvents;
+      ui.yearRun.freeze(Dopa.engine.view(saved), savedEvents);
+    }
+    if (JSON.stringify(got) !== want) return '押したあとの state が proceed を出したものと違う';
+    if (screen !== 'year' || got.phase !== 'year') return '押したあと画面 ' + screen + '（phase ' + got.phase + '）';
+    if (!veil) return '地を押しても年の進行に戻らない';
+    if (!ui.yearRun.state().flash || !ui.yearRun.state().flash.hold) return '戻したあとに知らせがない';
+    return { ok: true, detail: '知らせを押す・地を押す → year のまま（phase year）' };
+  }, { screen: 'year' });
+
   ui.registerSelfTest('年の進行：音の切りかえ（data-sound）が ui.sound.on() と合い、主ボタンでも2回押しでもない', function (ctx) {
     var list = ctx.root.querySelectorAll('[data-sound]');
     if (list.length !== 1) return '音の切りかえが ' + list.length + '個';
@@ -199,4 +270,75 @@
     if (ui.yearRun.state().ticking) bad.push('タイマーが動いている');
     return bad.length ? bad.join('、') : { ok: true, detail: box ? '知らせ ' + box.getAttribute('data-flash') + '（静止画）' : '知らせなし' };
   }, { screen: 'year' });
+
+  // ---- 知らせだけの画面（T-607。ui.notice。src/ui/fx.js。企画書15.3、docs/api.md 11.3 (r2)） ----
+  // 画面を絞らずに登録する（全画面で動く。止める知らせ＝打診・本番・ケチ進行・不祥事などに目印が付かないことも見る）。
+  // 全画面に共通の11項目（src/ui/selftest.js。tests/static/guards.test.js が数を見張る）には入れず、年の進行の自己テストのファイルに置いた
+
+  // 目印（.screen[data-notice="hold"]）と「まもなく年の進行へ戻る」の1行は、view の notice.only が true で、phase が ui.notice.phases に
+  // あり、リールが止まっている画面にだけ付く。notice.only でも phases にない phase（T-620 まで：打診のそろったあと・本番の全員のあと・
+  // ケチ進行で0以上に戻ったあと）と、notice が null の画面（不祥事・急な話・降板・結果など）には付かず、主ボタンで止まる。
+  // 待つミリ秒は view の notice.holdSec を ui.pace.wait にしたもの。見本と ?screen=（演出を動かさない）ではタイマーを入れない（FX6）
+  ui.registerSelfTest('知らせだけの画面の目印が view の notice と合い、止める知らせには付かない', function (ctx) {
+    if (!ui.notice || !ui.app.state) return { ok: true, detail: 'state なし（見ない）' };
+    var screen = ctx.root.querySelector('.screen');
+    if (!screen) return { ok: true, detail: '画面なし（見ない）' };
+    var v = Dopa.engine.view(ui.app.state);
+    var n = v.notice;
+    var spinning = !!ctx.root.querySelector('[data-reel="spinning"]');
+    var screenName = ctx.root.getAttribute('data-screen');
+    var want = !!(n && n.only && ui.notice.phases.indexOf(ui.app.state.phase) >= 0 && screenName === ui.app.state.phase && !spinning);
+    var marked = screen.getAttribute('data-notice') === 'hold';
+    var hints = ctx.root.querySelectorAll('[data-notice-hint]').length;
+    var st = ui.notice.state();
+    if (marked !== want) return '目印 ' + marked + '（期待 ' + want + '。notice ' + JSON.stringify(n) + '・phase ' + ui.app.state.phase + '）';
+    if (hints !== (want ? 1 : 0)) return '「まもなく年の進行へ戻る」の行が ' + hints + '個';
+    if (!want) {
+      if (st) return '知らせだけの画面でないのに待ちがある（' + JSON.stringify(st) + '）';
+      var why = !(n && n.only) ? '知らせだけの画面でない'
+        : ui.notice.phases.indexOf(ui.app.state.phase) < 0 ? 'notice.only だが ' + ui.app.state.phase + ' は止める（ui.notice.phases にない）'
+          : screenName !== ui.app.state.phase ? '画面 ' + screenName + ' の上の知らせ（この画面は待たない）'
+            : 'リールが回っている途中（止まってから待つ）';
+      return { ok: true, detail: why };
+    }
+    var ms = ui.pace.wait(n.holdSec);
+    if (Number(screen.getAttribute('data-notice-ms')) !== ms || !st || st.ms !== ms) return '待つミリ秒 ' + screen.getAttribute('data-notice-ms') + '（期待 ' + ms + '）';
+    if (st.ticking !== ui.motion.active()) return 'タイマー ' + st.ticking + '（演出を動かす ' + ui.motion.active() + '）';
+    var p = ctx.root.querySelector('[data-primary]');
+    if (!p || p.disabled) return '主ボタン（押せばすぐ戻る）が押せない';
+    return { ok: true, detail: ui.app.state.phase + '：' + ms + 'ms で戻る（タイマー ' + st.ticking + '）' };
+  });
+
+  // 主ボタンを押さなくても proceed が出る仕組み（時刻を使わない形。FX6）：タイマーが呼ぶ ui.notice.fire() と、画面の地を押したとき、
+  // それぞれ phase に合う画面（年の進行）へ移り、state が actions() の proceed を出したものと JSON で同じ。確かめたら state を戻して描き直す
+  ui.registerSelfTest('知らせだけの画面は、主ボタンを押さなくても proceed で年の進行へ戻る（タイマーの関数と画面を押す）', function (ctx) {
+    if (!ui.notice || !ui.notice.state()) return { ok: true, detail: '知らせだけの画面でない（見ない）' };
+    var screenName = ctx.root.getAttribute('data-screen');
+    var saved = ui.app.state;
+    var savedEvents = ui.app.events;
+    var proceed = ui.findAction('proceed');
+    if (!proceed) return 'actions() に proceed がない';
+    var want = JSON.stringify(Dopa.engine.apply(saved, proceed).state);
+    var bad = [];
+    var ways = [
+      ['タイマーの関数', function () { ui.notice.fire(); }],
+      ['画面を押す', function () { ctx.root.querySelector('.screen[data-notice="hold"]').click(); }],
+    ];
+    ways.forEach(function (w) {
+      try {
+        w[1]();
+        var got = ui.app.state;
+        if (!got || JSON.stringify(got) !== want) bad.push(w[0] + '：state が proceed を出したものと違う');
+        else if (ctx.root.getAttribute('data-screen') !== got.phase) bad.push(w[0] + '：画面 ' + ctx.root.getAttribute('data-screen') + '（phase ' + got.phase + '）');
+        else if (ctx.root.getAttribute('data-screen') === screenName) bad.push(w[0] + '：同じ画面のまま');
+      } finally {
+        ui.app.state = saved;
+        ui.app.events = savedEvents;
+        ui.show(screenName);
+      }
+    });
+    if (!ui.notice.state()) bad.push('戻したあとに待ちがない');
+    return bad.length ? bad.join('、') : { ok: true, detail: screenName + ' → ' + JSON.parse(want).phase + '（2つの道とも）' };
+  });
+
 })();

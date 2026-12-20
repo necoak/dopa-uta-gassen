@@ -232,6 +232,23 @@
   color: #6b4a07;
   white-space: nowrap;
 }
+/* T-607：止めない知らせ。押すと消える（見出しの右に説明。狭い幅では次の行） */
+.y-news {
+  cursor: pointer;
+}
+.y-news-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 8px;
+}
+.y-news-hint {
+  font-size: var(--fs-min);
+  font-weight: 700;
+  color: var(--ink-weak);
+  white-space: nowrap;
+}
 .y-news-row {
   display: flex;
   align-items: flex-start;
@@ -388,6 +405,27 @@
   font-size: var(--fs-min);
   color: var(--ink-weak);
   white-space: nowrap;
+}
+/* T-607：知らせだけの知らせ（好調）の増える額。地を押しても閉じる */
+.y-flash-delta {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 8px;
+  padding: 0 12px;
+}
+.y-flash-delta-label {
+  font-size: var(--fs-label);
+  font-weight: 700;
+  color: var(--ink-weak);
+  white-space: nowrap;
+}
+.y-flash-delta .delta {
+  font-size: var(--fs-head);
+  font-weight: 800;
+}
+.year.flashing .y-flash-veil {
+  cursor: pointer;
 }
 /* 赤い知らせ（勝手に起きた降板・不祥事） */
 .screen .y-flash.kind-alarm {

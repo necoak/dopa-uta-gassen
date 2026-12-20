@@ -37,7 +37,7 @@
     return Dopa.config.ambient.fieldLabels[key] || key;
   }
 
-  // ---- train（育成スピン：一覧で歌手を選んで spinTrain → proceed の2タップ） ----
+  // ---- train（育成スピン：一覧で歌手を選んで spinTrain の1タップ。止まったら結果を見せて自分で年の進行へ戻る＝T-607。押せばすぐ戻る） ----
 
   // 一覧で選んでいる歌手（画面の中だけの選択。ルールではない）。育成スピンが変わったら actions()[0] の歌手に戻す
   var pick = { key: null, id: null };
@@ -244,7 +244,7 @@
         el('button', { type: 'button', class: 'primary stop', 'data-primary': true, text: '止める', onclick: stopTrain }),
       ]);
     }
-    return ui.primaryRow('決めて先へ', v.train.canProceed ? ui.findAction('proceed') : null);
+    return ui.notice.foot(ui.primaryRow('決めて先へ', v.train.canProceed ? ui.findAction('proceed') : null)); // T-607：「まもなく年の進行へ戻る」の1行
   }
 
   // 「回す」：spinTrain を1回だけ出す。演出を動かすとき（遊んでいる・live）は、押す前の view を覚えてリールを回して描く
@@ -333,6 +333,9 @@
       list.scrollTop = Math.max(0, node.offsetTop - (list.clientHeight - node.offsetHeight) / 2);
     }
     ui.singerInfo.flush(); // 見本 info：くわしく見るシートを開いた形（ui.singerInfo.queue）
+    // T-607：止まったあと（知らせだけの画面）は、上がった数とランクを見せて、触らずに待つか押せば年の進行へ戻る（ui.notice。src/ui/fx.js）。
+    // 「i」（くわしく見る）は押しても戻らない（押した音が行に届かない）。シートを開いているあいだに時間が来たら待ちを入れ直す
+    if (mode === 'stopped') ui.notice.arm(screen);
     if (mode !== 'spinning') return;
     var e = trainFx.event;
     ui.reel.spin([reel], [outcomeLabel(e ? e.outcome : t.result.outcome)], 'trainSpin', trainStopped, { fx: TRAIN_FX, root: screen, glyphs: outcomeGlyphs() });
@@ -433,6 +436,7 @@
     // 画面を離れるとき：リールのタイマーと鳴っている音を止める（FX1）。止まった直後の描き直し（keep）では音を止めない
     leave: function () {
       ui.reel.cancel();
+      ui.notice.cancel();
       ui.singerInfo.close();
       if (!trainFx.keep) ui.sound.stopAll();
     },

@@ -202,6 +202,124 @@
     },
   };
 
+  // ---- ui.notice（知らせだけの画面を止めない。T-607。企画書15.3、docs/api.md 11.3 (r2)・11.6、PO の判断 (4)(12)） ----
+  // view の notice.only が true の画面（押せるのが「決めて先へ」だけ）を、触らずに notice.holdSec 秒（早送りなら ui.pace.wait で割る。
+  // 演出ではなく読む待ちなので、動きを減らす設定でも短くしない＝config の注のとおり effectKeys に入れない）待つか、画面のどこかを
+  // 押したら、画面が actions() の proceed を出して年の進行へ戻す。エンジンには proceed を1回出すだけ（主ボタンを押したのと同じ）。
+  // 効くのは PHASES の phase だけ（phase の名前で絞る。T-620 で offer・show・cut を足す。それまでその3つは主ボタンで止める）。
+  // スポンサーの好調（news）は、遊んでいるときは年の進行の上の知らせ（screen-year.js）で出して戻すので、news の画面に来るのは
+  // 演出を動かさないとき（見本・?screen=）だけ。
+  // - 画面の根（.screen）に data-notice="hold"（目印。qa の道具・e2e が読む）と data-notice-ms（待つミリ秒）を付ける
+  // - タイマーは1つ（arm で入れ、cancel・fire で止める）。演出を動かさないとき（ui.motion.active() が false：見本・?screen=）は入れない（FX6）
+  // - くわしく見るシート（ui.singerInfo）が開いているあいだに時間が来たら、待ちをもう1回入れ直す（読んでいる途中で閉じない）
+  // - ui.notice.fire() はタイマーが呼ぶのと同じ関数（自己テストが時刻を使わずに確かめる。FX6）
+  var NOTICE_PHASES = ['budget', 'train', 'news'];
+  var hold = null; // { phase, ms, root, timer, entry }
+  var nlog = [];
+  function noticeOf(state) {
+    if (!state || NOTICE_PHASES.indexOf(state.phase) < 0) return null;
+    var n = Dopa.engine.view(state).notice;
+    return n && n.only ? n : null;
+  }
+  function holdStop() {
+    if (hold && hold.timer !== null) clearTimeout(hold.timer);
+    if (hold) hold.timer = null;
+  }
+  function holdStart() {
+    holdStop();
+    hold.timer = setTimeout(function () {
+      hold.timer = null;
+      ui.notice.fire();
+    }, hold.ms);
+  }
+  // 終える：止めて記録を閉じ、まだ同じ知らせだけの画面なら proceed を出して phase に合う画面へ（ui.run）
+  function holdEnd(skipped) {
+    var h = hold;
+    if (!h) return false;
+    holdStop();
+    hold = null;
+    if (h.entry && h.entry.endedAt === null) {
+      h.entry.endedAt = now();
+      h.entry.skipped = !!skipped;
+    }
+    var s = ui.app.state;
+    if (!s || s.phase !== h.phase || !noticeOf(s)) return false;
+    var a = ui.findAction('proceed');
+    if (!a) return false;
+    ui.run(a);
+    return true;
+  }
+  ui.notice = {
+    phases: NOTICE_PHASES,
+    // いまの state が、画面を止めない知らせだけの画面なら view の notice（{ only, holdSec }）、ほかは null
+    of: function (state) {
+      return noticeOf(state === undefined ? ui.app.state : state);
+    },
+    // 画面の根に目印を付け、押したらすぐ戻るようにし、演出を動かすときは待ちのタイマーを入れる。知らせだけの画面でなければ何もしない
+    arm: function (root) {
+      var n = noticeOf(ui.app.state);
+      if (!n || !root) return false;
+      if (hold && hold.root === root) return true;
+      ui.notice.cancel();
+      var ms = ui.pace.wait(n.holdSec);
+      hold = { phase: ui.app.state.phase, ms: ms, root: root, timer: null, entry: null, at: now() };
+      root.setAttribute('data-notice', 'hold');
+      root.setAttribute('data-notice-ms', String(ms));
+      // 押したらすぐ戻る。ただし待ちを始めた押し方そのもの（予算会議の「止める」で止まったときなど、同じクリックが根まで上がってくる）は数えない
+      root.addEventListener('click', function (e) {
+        if (!hold || hold.root !== root) return;
+        if (e && typeof e.timeStamp === 'number' && e.timeStamp < hold.at) return;
+        holdEnd(true);
+      });
+      if (ui.motion.active()) {
+        hold.entry = { name: 'notice:' + hold.phase, holdSec: n.holdSec, ms: ms, fast: ui.pace.fast(), startedAt: now(), endedAt: null, skipped: false, waits: 1 };
+        pushLog(nlog, hold.entry);
+        holdStart();
+        var fill = root.querySelector('.nt-fill');
+        if (fill) fill.style.animationDuration = ms + 'ms';
+        root.classList.add('notice-live');
+      }
+      return true;
+    },
+    // タイマーが呼ぶ（時間が来た）。シートが開いていれば待ちを入れ直す
+    fire: function () {
+      if (!hold) return false;
+      if (ui.singerInfo && ui.singerInfo.openId() && ui.motion.active()) {
+        if (hold.entry) hold.entry.waits++;
+        holdStart();
+        return false;
+      }
+      return holdEnd(false);
+    },
+    // 画面を離れるとき（leave()）：タイマーを止める（proceed は出さない）
+    cancel: function () {
+      if (!hold) return;
+      holdStop();
+      if (hold.entry && hold.entry.endedAt === null) {
+        hold.entry.endedAt = now();
+        hold.entry.skipped = true;
+      }
+      hold = null;
+    },
+    // いまの待ち（なければ null）：{ phase, ms, ticking }
+    state: function () {
+      return hold ? { phase: hold.phase, ms: hold.ms, ticking: hold.timer !== null } : null;
+    },
+    log: nlog,
+    // 主ボタンの行（.actions）に、知らせだけの画面なら hint の1行を先頭に足して返す（主ボタンの文字と働きは前のまま。押せばすぐ戻る）
+    foot: function (row) {
+      if (noticeOf(ui.app.state)) row.insertBefore(ui.notice.hint(), row.firstChild);
+      return row;
+    },
+    // 主ボタンの上の1行（自分で戻ることの説明と、減っていく帯。帯は演出を動かすときだけ減る。動きを減らす設定では減らさない）
+    hint: function () {
+      return ui.el('p', { class: 'nt-hint', 'data-notice-hint': '1' }, [
+        ui.el('span', { class: 'nt-text', 'data-nowrap': true, text: 'まもなく年の進行へ戻る・タップですぐ' }),
+        ui.el('span', { class: 'nt-bar', 'aria-hidden': 'true' }, [ui.el('span', { class: 'nt-fill' })]),
+      ]);
+    },
+  };
+
   // ---- ui.vibe（振動） ----
   // 初めの値はオン（D-056 (2)。起動のときに ui.store.applyPrefs が保存の設定を入れる。T-403）
   var vibe = { on: true };

@@ -20,7 +20,7 @@
   // 他局トップとの差（ポイント）の見せ方は ui.fmt.points（src/ui/app.js。T-210 で移した。result も使う）
   var points = ui.fmt.points;
 
-  // ---- budget（予算会議：予算のスロット。spinBudget → proceed の2タップ） ----
+  // ---- budget（予算会議：予算のスロット。spinBudget の1タップ。止まったら額を見せて自分で年の進行へ戻る＝T-607。押せばすぐ戻る） ----
   // T-402：額をリールで見せる（docs/api.md 9節「演出・音・振動」）。「回す」で spinBudget を1回だけ出し（エンジンの結果はそこで決まる）、
   // リールは view.budgetMeeting.amount の字で止まるのを見せるだけ（乱数を引かない。FX1）。回っているあいだの主ボタンは「止める」
   // （エンジンに何も出さず、その場で止める。FX3）、止まったら「決めて先へ」。リールは「整数の部分」と小数の各桁（config.money.decimals）
@@ -109,6 +109,8 @@
     ]);
     if (mode === 'stopped') headLeft(screen, m);
     root.appendChild(screen);
+    // T-607：止まったあと（知らせだけの画面）は、触らずに待つか押せば年の進行へ戻る（ui.notice。src/ui/fx.js）
+    if (mode === 'stopped') ui.notice.arm(screen);
     if (mode !== 'spinning') return;
     // リールを回す。止まったら、その場で大当たりの飾りと主ボタンを替える（描き直さない：leave() が鳴っている音を止めるので）
     ui.reel.spin(reels.boxes, digits, 'budgetSpin', function () {
@@ -123,6 +125,7 @@
       }
       headLeft(screen, m);
       foot.replaceWith(budgetPrimary('stopped'));
+      ui.notice.arm(screen); // T-607：止まってから待ちを始める（額を見せてから戻る。PO の判断 (4)）
     }, { fx: BUDGET_FX, root: screen });
   }
 
@@ -138,7 +141,7 @@
         el('button', { type: 'button', class: 'primary stop', 'data-primary': true, text: '止める', onclick: stopBudget }),
       ]);
     }
-    return primary('決めて先へ', ui.findAction('proceed'));
+    return ui.notice.foot(primary('決めて先へ', ui.findAction('proceed'))); // T-607：知らせだけの画面なら「まもなく年の進行へ戻る」の1行
   }
 
   // 「回す」：spinBudget を1回だけ出し、演出を動かすとき（遊んでいる・live）はリールを回して描く
@@ -156,7 +159,7 @@
     ui.show('budget');
   }
 
-  // ---- plan（企画会議：テーマと司会。pickTheme → pickHost → proceed の最少3タップ） ----
+  // ---- plan（企画会議：テーマと司会。T-606 から開いた直後におすすめが選ばれているので、最少は proceed の1タップ。選び直しは自由） ----
   function renderPlan(root) {
     var v = view();
     var p = v.plan;
@@ -217,7 +220,7 @@
     );
   }
 
-  // ---- sponsor（スポンサー営業：2社まで。0社でも proceed。最少1タップ） ----
+  // ---- sponsor（スポンサー営業：2社まで。0社でも proceed。最少1タップ。T-606 から開いた直後におすすめの社が選ばれている） ----
   function renderSponsor(root) {
     var v = view();
     var sp = v.sponsor;
@@ -259,9 +262,15 @@
   var at = ui.at;
   var openAt = ui.openAt;
   var presetAt = ui.presetAt;
-  // いちばん先の操作（actions()[0]）を出す
-  function first() {
-    ui.act(Dopa.engine.actions(ui.app.state)[0]);
+  // 選び直す（T-607。plan:picked）：type の操作（actions()）のうち、list（view の themes・hosts）で選んでいないものの先頭を出す
+  function repick(type, key, list) {
+    var acts = Dopa.engine.actions(ui.app.state);
+    for (var i = 0; i < acts.length; i++) {
+      if (acts[i].type !== type) continue;
+      var item = list.filter(function (x) { return x.id === acts[i][key]; })[0];
+      if (item && !item.picked) return ui.act(acts[i]);
+    }
+    return null;
   }
 
   var JACKPOT_TRIES = 200; // 大当たりの見本を探すシードの数（ゲームの数ではない）
@@ -289,6 +298,7 @@
     // （「回す」のあとの描き直しも show → leave を通るので、ここでは消さない）
     leave: function () {
       ui.reel.cancel();
+      ui.notice.cancel();
       ui.sound.stopAll();
     },
     // （なし）＝2年目の回す前（去年の結果と当たりやすさがある）
@@ -317,17 +327,23 @@
 
   ui.defineScreen('plan', {
     render: renderPlan,
-    // （なし）＝1年目の選ぶ前（決めて先へが押せない理由が出る）
+    // （なし）＝1年目の開いた直後（T-606 から、おすすめのテーマと司会が選ばれた状態で始まる＝docs/api.md 11.3 (r1')。決めて先へが押せる）
     open: openAt('plan', 1),
     presets: {
-      // テーマと司会を選んだ（actions() の先頭＝はじめのテーマ → はじめの選べる司会）
+      // 選び直したところ（T-607 で作り直した。T-606 から開いた直後に選ばれているので、前の「はじめのテーマと司会を選ぶ」では作れない）：
+      // 1年目の企画会議で、おすすめと違うテーマと司会を選び直した（actions() の pickTheme・pickHost の並びで、選んでいないものの先頭。
+      // 司会は actions() にある＝払える司会だけ）
       picked: presetAt('plan', 1, function () {
-        first(); // pickTheme
-        first(); // pickHost
-        return view().plan.canProceed;
+        var rec = view().plan.recommended;
+        repick('pickTheme', 'theme', view().plan.themes);
+        repick('pickHost', 'host', view().plan.hosts);
+        var p = view().plan;
+        return p.canProceed && p.themes.some(function (t) { return t.picked && t.id !== rec.theme; }) &&
+          p.hosts.some(function (h) { return h.picked && h.id !== rec.host; });
       }),
       // 残りが少なく、払えない司会（canPick false）がある企画会議（T-306。宿題 H-034 の (1)(2)）。seed から順に、tightPick の決まった操作で
-      // 進めて、そうなる最初の企画会議を探す。着いたら、はじめのテーマと、はじめの選べる司会を選ぶ（選んだあとの残りが出る）
+      // 進めて、そうなる最初の企画会議を探す。T-607 から：着いたときにおすすめのテーマと司会（払える司会）が選ばれているので、そのまま
+      // （選んだあとの残りが出る。前の「はじめのテーマと、はじめの選べる司会を選ぶ」は T-606 から作れない）
       tight: function (seed) {
         for (var s = seed; s < seed + TIGHT_TRIES; s++) {
           ui.newGame(s);
@@ -335,8 +351,6 @@
             return st.phase === 'ending' || (st.phase === 'plan' && v.plan.hosts.some(function (h) { return !h.canPick; }));
           }, tightPick);
           if (!ok || ui.app.state.phase !== 'plan') continue;
-          first(); // pickTheme
-          first(); // pickHost（actions() の pickHost は選べる司会だけ）
           return view().plan.canProceed && view().plan.hosts.some(function (h) { return !h.canPick; });
         }
         return false;
@@ -346,18 +360,22 @@
 
   ui.defineScreen('sponsor', {
     render: renderSponsor,
-    // （なし）＝1年目の選ぶ前
+    // （なし）＝1年目の開いた直後（T-606 から、おすすめの社が選ばれた状態で始まる＝docs/api.md 11.3 (r1')）
     open: openAt('sponsor', 1),
     presets: {
-      // 2社選んで、ほかが選べない（actions() の toggleSponsor の並びで、はじめの2社）
+      // 2社選んで、ほかが選べない（T-607 で作り直した：T-606 から開いた直後におすすめの社が選ばれているので、前の「toggleSponsor の
+      // 並びの先頭を2回」では1回目でおすすめが外れる）。選んでいない社のうち選べるものを、view.sponsor.options の並びの先頭から上限まで選ぶ
       two: presetAt('sponsor', 1, function () {
         for (var i = 0; i < 2; i++) {
-          var next = Dopa.engine.actions(ui.app.state).filter(function (a) { return a.type === 'toggleSponsor'; })[i];
+          var sp0 = view().sponsor;
+          if (sp0.options.filter(function (o) { return o.picked; }).length >= sp0.max) break;
+          var o = sp0.options.filter(function (x) { return !x.picked && x.canPick; })[0];
+          var next = o ? ui.findAction('toggleSponsor', 'sponsor', o.id) : null;
           if (!next) return false;
           ui.act(next);
         }
         var sp = view().sponsor;
-        return sp.options.some(function (o) { return !o.picked && !o.canPick; });
+        return sp.options.filter(function (x) { return x.picked; }).length === 2 && sp.options.some(function (x) { return !x.picked && !x.canPick; });
       }),
     },
   });
