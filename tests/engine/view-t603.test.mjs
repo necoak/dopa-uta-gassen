@@ -294,8 +294,10 @@ test('(4) themeFit：企画会議の前は全員 false。plan のあいだは選
         for (const y of U.view(x).singers) assert.equal(y.themeFit, false, `seed ${seed} ${x.phase} ${y.name}`);
       },
     });
-    // plan を開いた直後（テーマを選ぶ前）
-    for (const y of U.view(pre).singers) assert.equal(y.themeFit, false);
+    // plan を開いた直後。T-606（企画書15.3。docs/api.md 11.3 (r1')）：おすすめのテーマを選んだ状態で開くので、そのテーマで
+    // （前の期待：テーマを選ぶ前なので全員 false）
+    const opened = config.plan.themes.find((t) => t.id === U.view(pre).plan.recommended.theme);
+    for (const y of U.view(pre).singers) assert.equal(y.themeFit, fitsByDefinition(y, opened));
     // テーマを選ぶたびに、そのテーマで
     for (const theme of config.plan.themes) {
       s = U.apply(pre, { type: 'pickTheme', theme: theme.id }).state;
@@ -406,10 +408,12 @@ test('(5) policy：ケチ進行で司会を局アナに替えると、host と l
   assert.ok(found >= 1, `司会を替えたケチ進行 ${found}`);
 });
 
+// T-606（企画書15.3。docs/api.md 11.3 (r1')）：開いた直後はおすすめのテーマが picked（前の期待：picked はどれも false）
 test('(6) plan.themes[].favors：view の plan に config の favors が入る（effects・picked は前のまま）', () => {
   const s = untilPhase(U.create({ seed: 3 }), 'plan');
   const v = U.view(s);
-  assert.deepEqual(plain(v.plan.themes), config.plan.themes.map((t) => ({ id: t.id, name: t.name, effects: t.effectTexts, picked: false, favors: t.favors })));
+  const rec = v.plan.recommended.theme;
+  assert.deepEqual(plain(v.plan.themes), config.plan.themes.map((t) => ({ id: t.id, name: t.name, effects: t.effectTexts, picked: t.id === rec, favors: t.favors })));
 });
 
 // ---------------------------------------------------------------------------

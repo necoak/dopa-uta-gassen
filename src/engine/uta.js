@@ -34,6 +34,10 @@
 // T-603 で足したもの（M6。docs/api.md 11.2 (q1)〜(q6)・11.7 (u2)。企画書15.2・15.2a・15.5）：view の singers[] の genreShort・rank・blurb・themeFit・
 // star・trait・face（singers.js の view）、policy（policyView）、plan.themes[].favors。どれも乱数を引かず、state も乱数の引く順も変えない
 // T-303（M3。docs/api.md 8.1節）：create の v を config.storage.stateVersion から入れる（値は 1 のまま。save.js の toRun・resume と同じ定数）
+// T-606 で足したもの（M6。docs/api.md 11.3 (r1)(r1')(r2)・9.5節。企画書15.3）：view の plan・sponsor・stage・train の recommended（決まりは
+// money.js の recommend*・train.js の recommended。config.recommend）、企画会議・スポンサー営業・演出の発注を開くときにおすすめを選んだ draft で
+// 始める（config.recommend.preselect）、view の notice（知らせだけの画面。config.notice と NOTICE_WHEN）、yearSeconds の noticeHold × 回数。
+// どれも乱数を引かない（乱数の引く順は T-605 と同じ。開いたときの draft が変わるだけで、state の形も同じ）
 //
 // state の形（JSON にできる素の値だけ）：
 //   { v, game: 'uta', seed, rng, mode,
@@ -354,9 +358,16 @@
     state.counts.opened += 1;
     if (key === 'budget') state.meeting = { spun: false, amount: null, jackpot: false };
     if (key === 'train') state.train = Dopa.train.open(Dopa.train.seasonOfEvent(scheduled).key);
-    if (key === 'plan') state.draft = { theme: null, host: null };
-    if (key === 'sponsor') state.draft = { sponsors: [] };
-    if (key === 'stage') state.draft = { stage: [] };
+    // T-606（企画書15.3。docs/api.md 11.3 (r1')）：企画会議・スポンサー営業・演出の発注は、おすすめ（money.js の recommend*）を選んだ draft で始める。
+    // 乱数を引かない。選び直しは pickTheme・pickHost・toggleSponsor・toggleStage のまま（T-605 までは何も選んでいない draft で始めた）
+    // 開いたときに選ぶ phase は config.recommend.preselect
+    const pre = (Dopa.config.recommend.preselect || []).includes(key);
+    if (key === 'plan') {
+      const rec = pre ? Dopa.money.recommendPlan(state) : { theme: null, host: null };
+      state.draft = { theme: rec.theme, host: rec.host };
+    }
+    if (key === 'sponsor') state.draft = { sponsors: pre ? Dopa.money.recommendSponsors(state).ids.slice() : [] };
+    if (key === 'stage') state.draft = { stage: pre ? Dopa.money.recommendStage(state).ids.slice() : [] };
     if (key === 'cut') {
       state.cutting = { done: [], gain: 0 };
       state.cutTimes = (state.cutTimes || 0) + 1;
@@ -1012,6 +1023,7 @@
       leftAfter: picked ? picked.leftAfter : null,
       canProceed: blockers.length === 0,
       blockers,
+      recommended: Dopa.money.recommendPlan(state), // T-606（11.3 (r1)）：{ theme, host, reason }。開いたときの draft と同じ
     };
   }
 
@@ -1030,6 +1042,7 @@
         canPick: x.canPick,
       })),
       addTotal: Dopa.money.sponsorAdd(picked),
+      recommended: Dopa.money.recommendSponsors(state), // T-606（11.3 (r1)）：{ ids, reason }。開いたときの draft と同じ
     };
   }
 
@@ -1046,6 +1059,7 @@
         canPick: x.canPick,
       })),
       restAfter: Dopa.money.restAfter(state.money, picked),
+      recommended: Dopa.money.recommendStage(state), // T-606（11.3 (r1)）：{ ids, reason }。開いたときの draft と同じ
     };
   }
 
@@ -1296,6 +1310,8 @@
       // 結果と終わりの結果カード（T-109。result.js）
       result: state.phase === 'result' && state.judged ? Dopa.result.view(state) : null,
       ending: state.phase === 'ending' && state.ending ? Dopa.result.endingView(state) : null,
+      // T-606（11.3 (r2)。企画書15.3）：知らせだけの画面なら { only: true, holdSec }、ほかは null（noticeOf）
+      notice: noticeOf(state),
     };
   };
 
@@ -1313,8 +1329,49 @@
     sec += (c.spins.train || 0) * t.trainSpin; // 育成スピン（T-153。D-041）
     if (c.show) sec += t.showOpen + t.result;
     sec += c.performs * t.perform;
+    // T-606（11.3 (r2)・9.5節）：知らせだけの画面で、触らずに自分で戻るまでの待ち（noticeHold × 回数）。回数は NOTICE_WHEN の count
+    sec += noticeTimes(state) * t.noticeHold;
     return sec;
   };
+
+  // ---------------------------------------------------------------------------
+  // 知らせだけの画面（企画書15.3。docs/api.md 11.3 (r2)(r3)。T-606。PO の判断 (4)(12)）。
+  // config.notice.phases の { phase, when } の when ごとに、test（いまの state がその時か）と count（今年その画面が何回あったか。
+  // yearSeconds の材料）を持つ。どれも乱数を引かず、state を書き換えない。T-619 が when を足す（offer・show・cut）
+  // ---------------------------------------------------------------------------
+  const NOTICE_WHEN = {
+    // スロットを回したあと（budget は meeting.spun、train は train.spun）。回数は counts.spins の同じ phase の数（budget・train）
+    spun: {
+      test: (state) => (state.phase === 'budget' ? !!(state.meeting && state.meeting.spun) : state.phase === 'train' ? !!(state.train && state.train.spun) : false),
+      count: (state, phase) => (state.counts.spins[phase] || 0),
+    },
+    // スポンサーのニュースの好調。回数は今年の好調（1年に1回まで）
+    boom: {
+      test: (state) => !!(state.news && state.news.kind === 'boom'),
+      count: (state) => (state.happened && state.happened.boom ? 1 : 0),
+    },
+  };
+
+  // いまの state が知らせだけの画面なら { only: true, holdSec }、ほかは null。actions が [proceed] だけのときに限る（選択が要る画面は止める）
+  function noticeOf(state) {
+    const rows = (Dopa.config.notice && Dopa.config.notice.phases) || [];
+    const hit = rows.some((r) => r.phase === state.phase && NOTICE_WHEN[r.when] && NOTICE_WHEN[r.when].test(state));
+    if (!hit) return null;
+    const acts = uta.actions(state);
+    if (acts.length !== 1 || acts[0].type !== 'proceed') return null;
+    return { only: true, holdSec: Dopa.config.timing.noticeHold };
+  }
+
+  // 今年の知らせだけの画面の回数（yearSeconds の材料）
+  function noticeTimes(state) {
+    const rows = (Dopa.config.notice && Dopa.config.notice.phases) || [];
+    let n = 0;
+    for (const r of rows) if (NOTICE_WHEN[r.when]) n += NOTICE_WHEN[r.when].count(state, r.phase);
+    return n;
+  }
+
+  // 知らせだけの画面の when の名前（tests/engine が config.notice の when がどれも知っている名前か確かめる）
+  uta.noticeWhens = Object.keys(NOTICE_WHEN);
 
   Dopa.engine = uta;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

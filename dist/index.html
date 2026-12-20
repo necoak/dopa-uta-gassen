@@ -750,6 +750,59 @@ options: [
 
 
 
+
+
+
+
+
+const recommend = {
+
+
+
+preselect: ['plan', 'sponsor', 'stage'],
+host: { share: 0.35 },
+stage: { share: 0.5 },
+texts: {
+plan: '顔ぶれに合う歌手がいちばん多いテーマと、予算の3分の1ほどで呼べる司会',
+planCheap: '顔ぶれに合う歌手がいちばん多いテーマと、いちばん安い司会（予算が少ない）',
+sponsor: '今年のテーマと条件の向きが合う会社',
+sponsorTop: 'テーマに合う会社がないので、協賛のいちばん大きい1社',
+stage: '残りの半分までで、安い演出から',
+stageNone: '残りが少ないので、演出は見送る',
+train: 'ランクがいちばん上がりやすい歌手',
+trainCast: '出場者の中で、ランクがいちばん上がりやすい歌手',
+},
+};
+
+
+
+
+
+
+
+
+
+const notice = {
+phases: [
+{ phase: 'budget', when: 'spun' },
+{ phase: 'train', when: 'spun' },
+{ phase: 'news', when: 'boom' },
+],
+};
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 const news = {
 boom: {
 prob: 0.001,
@@ -1379,6 +1432,10 @@ effectKeys: ['eventFlash', 'budgetSpin', 'offerSpin', 'searchSpin', 'trainSpin',
 reelStagger: 0.28,
 
 gradeSpin: 1.2,
+
+
+
+noticeHold: 2.5,
 };
 
 
@@ -1447,6 +1504,8 @@ money,
 plan,
 sponsor,
 stage,
+recommend,
+notice,
 news,
 guest,
 train,
@@ -2688,6 +2747,80 @@ return Dopa.config.stage.options.map((option) => {
 const on = picked.includes(option.id);
 return { option, picked: on, canPick: on || option.cost <= rest };
 });
+};
+
+
+
+
+
+
+
+function recText(key) {
+return Dopa.config.recommend.texts[key];
+}
+
+
+function sortStable(list, cmp) {
+return list
+.map((x, i) => ({ x, i }))
+.sort((a, b) => cmp(a.x, b.x) || a.i - b.i)
+.map((e) => e.x);
+}
+
+
+money.recommendPlan = function (state) {
+const p = Dopa.config.plan;
+const fitCount = (t) => state.singers.filter((s) => Dopa.singers.themeFit(s, t)).length;
+const theme = sortStable(p.themes, (a, b) => fitCount(b) - fitCount(a))[0];
+const left = money.left(state.money);
+const limit = round(left * Dopa.config.recommend.host.share);
+const fits = p.hosts.filter((h) => h.cost <= limit);
+let host;
+let reason;
+if (fits.length) {
+host = sortStable(fits, (a, b) => b.boost - a.boost || a.cost - b.cost)[0];
+reason = recText('plan');
+} else {
+host = sortStable(p.hosts, (a, b) => a.cost - b.cost)[0];
+reason = recText('planCheap');
+}
+return { theme: theme.id, host: host.id, reason };
+};
+
+
+function sponsorFitsTheme(sp, theme) {
+if (!theme || !theme.effect) return false;
+const e = theme.effect;
+const cond = sp.condition || {};
+const parts = [e.grade, e.buzz].filter(Boolean);
+if (cond.key === 'genRating') return !!e.generations && (cond.generations || []).some((g) => Object.prototype.hasOwnProperty.call(e.generations, g));
+if (cond.key === 'genreCount') return parts.some((x) => Array.isArray(x.genres) && x.genres.some((g) => (cond.genres || []).includes(g)));
+if (cond.key === 'rookieCount') return parts.some((x) => Array.isArray(x.tiers) && x.tiers.includes('rookie'));
+return false;
+}
+
+
+money.recommendSponsors = function (state) {
+const c = Dopa.config.sponsor;
+const theme = state.choices && state.choices.theme ? money.theme(state.choices.theme) : null;
+const pool = c.options.filter((x) => !x.spare);
+const byAdd = (list) => sortStable(list, (a, b) => b.add - a.add);
+const fit = byAdd(pool.filter((x) => sponsorFitsTheme(x, theme))).slice(0, c.max);
+const picked = fit.length ? fit : byAdd(pool).slice(0, 1);
+const ids = pool.filter((x) => picked.includes(x)).map((x) => x.id);
+return { ids, reason: recText(fit.length ? 'sponsor' : 'sponsorTop') };
+};
+
+
+money.recommendStage = function (state) {
+const opts = Dopa.config.stage.options;
+const limit = round(money.left(state.money) * Dopa.config.recommend.stage.share);
+const chosen = [];
+for (const o of sortStable(opts, (a, b) => a.cost - b.cost)) {
+if (money.stageCost(chosen.concat([o.id])) <= limit) chosen.push(o.id);
+}
+const ids = opts.filter((o) => chosen.includes(o.id)).map((o) => o.id);
+return { ids, reason: recText(ids.length ? 'stage' : 'stageNone') };
 };
 
 
@@ -4757,6 +4890,28 @@ return Dopa.calendar.fill(c.texts.closed, vars);
 
 
 
+
+
+
+
+train.recommended = function (state, list) {
+const all = list || state.singers;
+const castIds = (state.cast || []).map((c) => c.id);
+const inCast = all.filter((s) => castIds.includes(s.id));
+const cands = inCast.length ? inCast : all;
+if (!cands.length) return null;
+let best = cands[0];
+let bestP = train.rankUpChance(best);
+for (const s of cands.slice(1)) {
+const p = train.rankUpChance(s);
+if (p > bestP + 1e-12) {
+best = s;
+bestP = p;
+}
+}
+return { singerId: best.id, reason: Dopa.config.recommend.texts[inCast.length ? 'trainCast' : 'train'] };
+};
+
 train.view = function (state, list) {
 if (state.phase !== 'train' || !state.train) return null;
 const c = cfg();
@@ -4792,6 +4947,7 @@ result,
 canProceed: !!t.spun,
 blockers: t.spun ? [] : [c.texts.blocker],
 rows: train.rows(list || state.singers),
+recommended: train.recommended(state, list || state.singers),
 };
 };
 
@@ -4802,6 +4958,10 @@ Dopa.train = train;
 <script>
 /* ---- src/engine/uta.js ---- */
 'use strict';
+
+
+
+
 
 
 
@@ -5157,9 +5317,16 @@ if (scheduled && scheduled !== key) state.event.scheduled = scheduled;
 state.counts.opened += 1;
 if (key === 'budget') state.meeting = { spun: false, amount: null, jackpot: false };
 if (key === 'train') state.train = Dopa.train.open(Dopa.train.seasonOfEvent(scheduled).key);
-if (key === 'plan') state.draft = { theme: null, host: null };
-if (key === 'sponsor') state.draft = { sponsors: [] };
-if (key === 'stage') state.draft = { stage: [] };
+
+
+
+const pre = (Dopa.config.recommend.preselect || []).includes(key);
+if (key === 'plan') {
+const rec = pre ? Dopa.money.recommendPlan(state) : { theme: null, host: null };
+state.draft = { theme: rec.theme, host: rec.host };
+}
+if (key === 'sponsor') state.draft = { sponsors: pre ? Dopa.money.recommendSponsors(state).ids.slice() : [] };
+if (key === 'stage') state.draft = { stage: pre ? Dopa.money.recommendStage(state).ids.slice() : [] };
 if (key === 'cut') {
 state.cutting = { done: [], gain: 0 };
 state.cutTimes = (state.cutTimes || 0) + 1;
@@ -5815,6 +5982,7 @@ hosts,
 leftAfter: picked ? picked.leftAfter : null,
 canProceed: blockers.length === 0,
 blockers,
+recommended: Dopa.money.recommendPlan(state),
 };
 }
 
@@ -5833,6 +6001,7 @@ picked: x.picked,
 canPick: x.canPick,
 })),
 addTotal: Dopa.money.sponsorAdd(picked),
+recommended: Dopa.money.recommendSponsors(state),
 };
 }
 
@@ -5849,6 +6018,7 @@ picked: x.picked,
 canPick: x.canPick,
 })),
 restAfter: Dopa.money.restAfter(state.money, picked),
+recommended: Dopa.money.recommendStage(state),
 };
 }
 
@@ -6099,6 +6269,8 @@ show: state.phase === 'show' && state.show ? Dopa.show.showView(state) : null,
 
 result: state.phase === 'result' && state.judged ? Dopa.result.view(state) : null,
 ending: state.phase === 'ending' && state.ending ? Dopa.result.endingView(state) : null,
+
+notice: noticeOf(state),
 };
 };
 
@@ -6116,8 +6288,49 @@ sec += c.spins.budget * t.budgetSpin + c.spins.offer * t.offerSpin + c.spins.sea
 sec += (c.spins.train || 0) * t.trainSpin;
 if (c.show) sec += t.showOpen + t.result;
 sec += c.performs * t.perform;
+
+sec += noticeTimes(state) * t.noticeHold;
 return sec;
 };
+
+
+
+
+
+
+const NOTICE_WHEN = {
+
+spun: {
+test: (state) => (state.phase === 'budget' ? !!(state.meeting && state.meeting.spun) : state.phase === 'train' ? !!(state.train && state.train.spun) : false),
+count: (state, phase) => (state.counts.spins[phase] || 0),
+},
+
+boom: {
+test: (state) => !!(state.news && state.news.kind === 'boom'),
+count: (state) => (state.happened && state.happened.boom ? 1 : 0),
+},
+};
+
+
+function noticeOf(state) {
+const rows = (Dopa.config.notice && Dopa.config.notice.phases) || [];
+const hit = rows.some((r) => r.phase === state.phase && NOTICE_WHEN[r.when] && NOTICE_WHEN[r.when].test(state));
+if (!hit) return null;
+const acts = uta.actions(state);
+if (acts.length !== 1 || acts[0].type !== 'proceed') return null;
+return { only: true, holdSec: Dopa.config.timing.noticeHold };
+}
+
+
+function noticeTimes(state) {
+const rows = (Dopa.config.notice && Dopa.config.notice.phases) || [];
+let n = 0;
+for (const r of rows) if (NOTICE_WHEN[r.when]) n += NOTICE_WHEN[r.when].count(state, r.phase);
+return n;
+}
+
+
+uta.noticeWhens = Object.keys(NOTICE_WHEN);
 
 Dopa.engine = uta;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
@@ -6555,13 +6768,34 @@ if (fits.length) return best(fits).act;
 return sortBy(scored, (a, b) => a.amount - b.amount || b.score - a.score)[0].act;
 }
 
+
+
+
+function stageWant(v, policy) {
+const st = v.stage;
+const round = Dopa.money.round;
+const reserve = policy === 'balanced' ? reserveOf(v) : 0;
+const left = v.budget.left;
+const chosen = [];
+for (;;) {
+const cost = round(chosen.reduce((a, id) => a + st.options.find((x) => x.id === id).cost, 0));
+const rest = round(left - cost);
+const open = st.options.filter((x) => !chosen.includes(x.id) && x.cost <= rest && x.cost <= rest - reserve + 1e-9);
+if (!open.length) break;
+chosen.push(sortBy(open, (a, b) => b.cost - a.cost)[0].id);
+}
+return chosen;
+}
+
 function decideStage(v, acts, policy) {
 const st = v.stage;
-const limit = policy === 'balanced' ? st.restAfter - reserveOf(v) : st.restAfter;
-const open = st.options.filter((x) => !x.picked && x.canPick && x.cost <= limit + 1e-9);
-if (open.length) {
-const pick = sortBy(open, (a, b) => b.cost - a.cost)[0];
-return findAction(acts, { type: 'toggleStage', stage: pick.id });
+const want = stageWant(v, policy);
+for (const x of st.options) {
+if (x.picked && !want.includes(x.id)) return findAction(acts, { type: 'toggleStage', stage: x.id });
+}
+for (const id of want) {
+const x = st.options.find((o) => o.id === id);
+if (!x.picked) return findAction(acts, { type: 'toggleStage', stage: id });
 }
 return findAction(acts, { type: 'proceed' });
 }

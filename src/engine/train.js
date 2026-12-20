@@ -182,6 +182,28 @@
 
   // view の train（docs/api.md 7節）。乱数を引かない。
   // list は view の singers と同じ並びの歌手（rows の並び。T-204。省けば state の顔ぶれの並び）
+  // 育成スピンのおすすめ（企画書15.3。docs/api.md 11.3 (r1)。T-606。決まりは config.recommend の頭の注）：{ singerId, reason }。
+  // list は view の singers と同じ並び（人気の高い順）の歌手。候補は、出場が決まった歌手がいれば（秋）その中から、いなければ全員。
+  // ランクが上がる確率（rankUpChance）がいちばん高い歌手（同じなら list の並びで前）。state を選ばない（画面がこの歌手を選んだ状態で開く。11.3 (r1')）。
+  // config.sim と sim.js は読まない。乱数を引かない
+  train.recommended = function (state, list) {
+    const all = list || state.singers;
+    const castIds = (state.cast || []).map((c) => c.id);
+    const inCast = all.filter((s) => castIds.includes(s.id));
+    const cands = inCast.length ? inCast : all;
+    if (!cands.length) return null;
+    let best = cands[0];
+    let bestP = train.rankUpChance(best);
+    for (const s of cands.slice(1)) {
+      const p = train.rankUpChance(s);
+      if (p > bestP + 1e-12) {
+        best = s;
+        bestP = p;
+      }
+    }
+    return { singerId: best.id, reason: Dopa.config.recommend.texts[inCast.length ? 'trainCast' : 'train'] };
+  };
+
   train.view = function (state, list) {
     if (state.phase !== 'train' || !state.train) return null;
     const c = cfg();
@@ -217,6 +239,7 @@
       canProceed: !!t.spun,
       blockers: t.spun ? [] : [c.texts.blocker],
       rows: train.rows(list || state.singers), // T-204（(v2)）
+      recommended: train.recommended(state, list || state.singers), // T-606（11.3 (r1)）
     };
   };
 

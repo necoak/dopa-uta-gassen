@@ -558,9 +558,18 @@ test('演出の発注：balanced は残りが予備費を割らない範囲で�
         if (picked.length) assert.ok(v.stage.restAfter >= reserve - 1e-9, `予備費を割った（残り ${v.stage.restAfter}、予備費 ${reserve}）`);
         for (const o of left) assert.ok(o.cost > v.stage.restAfter - reserve + 1e-9, '予備費を残して買える演出が残っている');
       }
-      // 選ぶ順は代金の高い順
-      const costs = steps.filter((x) => x.action.type === 'toggleStage').map((x) => config.stage.options.find((o) => o.id === x.action.stage).cost);
+      // 選ぶ順は代金の高い順。T-606（企画書15.3。docs/api.md 11.3 (r1')）：開いたときにおすすめが選ばれているので、AI は
+      // 自分の組にないものを先に外し、それから足す。足す（選んでいないものを選ぶ）操作の代金が高い順（前の期待：toggleStage はどれも足す操作）
+      const toggles = steps.filter((x) => x.action.type === 'toggleStage');
+      const isOn = (x) => !x.state.draft.stage.includes(x.action.stage);
+      const ons = toggles.filter(isOn);
+      assert.ok(toggles.slice(0, toggles.length - ons.length).every((x) => !isOn(x)), '外す操作が先');
+      const costs = ons.map((x) => config.stage.options.find((o) => o.id === x.action.stage).cost);
       assert.deepEqual(costs, costs.slice().sort((a, b) => b - a));
+      // 決まる組は、何も選んでいないところから選んだときと同じ（T-605 までの開き方）
+      const empty = Object.assign({}, state, { draft: { stage: [] } });
+      const fromEmpty = runPhase(empty, policy).after.choices.stage;
+      assert.deepEqual(plain(runPhase(state, policy).after.choices.stage), plain(fromEmpty), 'おすすめで開いても、決まる演出は同じ');
     }
   }
 });

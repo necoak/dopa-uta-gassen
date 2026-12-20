@@ -3,9 +3,11 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { loadConfig } = require('../helpers/engine.js');
+const { loadConfig, loadEngine } = require('../helpers/engine.js');
 
 const config = loadConfig();
+const Dopa = loadEngine(); // T-606：Dopa.engine.noticeWhens（知らせだけの画面の when の名前）を読む
+const plain = (v) => JSON.parse(JSON.stringify(v));
 
 test('モードの最初は通常', () => {
   assert.equal(config.modes[0].key, 'normal');
@@ -256,8 +258,11 @@ test('ドパ歌：秒数は docs/api.md 9.5節「秒数の数え方」のキー�
   const keys = ['month', 'week', 'day', 'eventFlash', 'budgetSpin', 'offerSpin', 'searchSpin', 'trainSpin', 'showOpen', 'perform', 'result'];
   // M4（T-401。docs/api.md 3.1節の M4 の行）：倍率2つ・演出のキーの一覧・演出の秒数2つ。effectKeys のほかは正の数（tests/engine/view-t401.test.mjs）
   const m4 = ['fastForward', 'reducedMotion', 'effectKeys', 'reelStagger', 'gradeSpin'];
-  assert.deepEqual(Object.keys(config.timing), keys.concat(m4));
-  for (const k of keys) assert.ok(Number.isFinite(config.timing[k]) && config.timing[k] > 0, `${k}=${config.timing[k]}`);
+  // M6（T-606。docs/api.md 11.3 (r2)）：知らせだけの画面で自分で戻るまでの秒数（前の期待：m4 で終わり）
+  const m6 = ['noticeHold'];
+  assert.deepEqual(Object.keys(config.timing), keys.concat(m4, m6));
+  for (const k of keys.concat(m6)) assert.ok(Number.isFinite(config.timing[k]) && config.timing[k] > 0, `${k}=${config.timing[k]}`);
+  assert.ok(!config.timing.effectKeys.includes('noticeHold'), 'noticeHold は待ちで、演出ではない（動きを減らす設定の倍率を掛けない）');
 });
 
 // T-409（宿題 H-046 (1)）：秒数の値を固定する。I5（1年 5分以内）の測りと画面の演出の待ち（docs/api.md 9節 FX2・9.5節）が読む値なので、
@@ -281,7 +286,34 @@ test('T-409 ドパ歌：秒数（config.timing）の値は M4 の仕上げの値
     effectKeys: ['eventFlash', 'budgetSpin', 'offerSpin', 'searchSpin', 'trainSpin', 'gradeSpin', 'reelStagger'],
     reelStagger: 0.28,
     gradeSpin: 1.2,
+    // T-606（企画書15.3。PO の判断 (4) の案 2.5秒）：前の期待にはなかったキー。I5 は sim で測り直した（docs/backlog.md 回321 の報告）
+    noticeHold: 2.5,
   });
+});
+
+// T-606（企画書15.3。docs/api.md 11.3 (r1)(r1')(r2)）：おすすめの決まりの値と文、知らせだけの画面の phase。
+// おすすめの決まりは config.sim を使わない（PO の判断 (2)。回301 の推奨）ので、recommend のキーに sim の値の名前が入らないことも見る
+test('T-606 ドパ歌：おすすめ（config.recommend）と知らせだけの画面（config.notice）の形', () => {
+  const r = config.recommend;
+  assert.deepEqual(Object.keys(r), ['preselect', 'host', 'stage', 'texts']);
+  assert.deepEqual(r.preselect, ['plan', 'sponsor', 'stage'], '企画書15.3：企画会議・スポンサー営業・演出の発注（曲順は最初の並びがおすすめ）');
+  for (const k of ['host', 'stage']) assert.ok(r[k].share > 0 && r[k].share <= 1, `${k}.share ${r[k].share}`);
+  assert.deepEqual(Object.keys(r.texts), ['plan', 'planCheap', 'sponsor', 'sponsorTop', 'stage', 'stageNone', 'train', 'trainCast']);
+  for (const [k, t] of Object.entries(r.texts)) {
+    assert.ok(typeof t === 'string' && t.length > 0 && !/[{}]/.test(t), `texts.${k}`);
+    assert.ok(Array.from(t).length <= 40, `texts.${k} は40字まで（${Array.from(t).length}）`);
+  }
+  const json = JSON.stringify(r);
+  for (const k of Object.keys(config.sim)) assert.ok(!json.includes(`"${k}"`), `recommend に sim のキー ${k} がない`);
+  // notice：phase は docs/api.md 4節の phase、when は uta.js の NOTICE_WHEN の名前（Dopa.engine.noticeWhens）
+  const n = config.notice;
+  assert.deepEqual(plain(n.phases), [
+    { phase: 'budget', when: 'spun' },
+    { phase: 'train', when: 'spun' },
+    { phase: 'news', when: 'boom' },
+  ]);
+  const whens = Array.from(Dopa.engine.noticeWhens);
+  for (const row of n.phases) assert.ok(whens.includes(row.when), `when ${row.when}`);
 });
 
 test('ドパ歌：プロデューサーは2年続けて下回ると更迭。目標と勇退の条件は数で置かれている', () => {

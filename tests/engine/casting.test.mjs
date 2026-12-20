@@ -9,9 +9,12 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const { loadEngine } = require('../helpers/engine.js');
+const { loadEngine, noPreselect } = require('../helpers/engine.js');
 
+// T-606（企画書15.3。docs/api.md 11.3 (r1')）：このファイルは actions()[0] で歩いて、T-605 までに決めたシードの場面（スポンサーなしの年・降板やケチ進行のある年など）を使う。
+// おすすめを選んだ状態で開くと歩き方が変わるので、おすすめを選ばずに開くエンジンにする（noPreselect。見ていることは同じ。開いたときのおすすめは recommend-t606.test.mjs）
 const Dopa = loadEngine();
+noPreselect(Dopa.config);
 const U = Dopa.engine;
 const config = structuredClone(Dopa.config);
 const plain = (v) => JSON.parse(JSON.stringify(v));
@@ -349,6 +352,7 @@ const COV_NEED = config.show.shortfall.need;
 // generationPicks を 0 にしたエンジン（T-105 の選び方。(d) で外せることを見る）
 const G0 = (() => {
   const D = loadEngine();
+  noPreselect(D.config); // T-606（上の注）
   D.config.offer.auto.generationPicks = 0;
   return D.engine;
 })();

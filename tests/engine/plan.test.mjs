@@ -8,10 +8,18 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const { loadEngine } = require('../helpers/engine.js');
+const { loadEngine, noPreselect } = require('../helpers/engine.js');
 
 const Dopa = loadEngine();
 const U = Dopa.engine;
+// T-606（企画書15.3。docs/api.md 11.3 (r1')）：企画会議・スポンサー営業・演出の発注は、おすすめを選んだ状態で開く。
+// 「何も選んでいない」企画会議（テーマ・司会を外す操作はない）の決まり（blockers・先頭の操作）は、おすすめを選ばずに開くエンジン（P0）で見る。
+// スポンサー・演出は、開いたあと選ばれているものを外して（選び直し）から見る（unpick）。開いたときの形は tests/engine/recommend-t606.test.mjs
+const P0 = (() => {
+  const D = loadEngine();
+  noPreselect(D.config);
+  return D.engine;
+})();
 const C = Dopa.calendar;
 const config = structuredClone(Dopa.config);
 const plain = (v) => JSON.parse(JSON.stringify(v));
@@ -23,11 +31,20 @@ const sponsorOf = (id) => config.sponsor.options.find((x) => x.id === id);
 const stageOf = (id) => config.stage.options.find((x) => x.id === id);
 const visibleSponsors = config.sponsor.options.filter((x) => !x.spare);
 
-// 1つ目の出せる操作で、phase が want になるまで進める
-function until(state, want, steps = 500) {
+// 1つ目の出せる操作で、phase が want になるまで進める（E を省けば U）
+function until(state, want, steps = 500, E = U) {
   let s = state;
-  for (let i = 0; i < steps && s.phase !== want; i += 1) s = U.apply(s, U.actions(s)[0]).state;
+  for (let i = 0; i < steps && s.phase !== want; i += 1) s = E.apply(s, E.actions(s)[0]).state;
   assert.equal(s.phase, want);
+  return s;
+}
+
+// T-606：スポンサー営業・演出の発注で、開いたときに選ばれているもの（おすすめ）を全部外す（toggleSponsor・toggleStage の選び直し）
+function unpick(state) {
+  let s = state;
+  const v = U.view(s);
+  const list = s.phase === 'sponsor' ? v.sponsor.options : v.stage.options;
+  for (const o of list) if (o.picked) s = U.apply(s, s.phase === 'sponsor' ? { type: 'toggleSponsor', sponsor: o.id } : { type: 'toggleStage', stage: o.id }).state;
   return s;
 }
 
@@ -52,7 +69,7 @@ function stageWithLeft(seed, left) {
   const diff = r1(left - U.view(s).budget.left);
   s = Object.assign({}, s, { money: Object.assign({}, s.money, { meeting: r1(s.money.meeting + diff) }) });
   assert.equal(U.view(s).budget.left, left);
-  return s;
+  return unpick(s); // T-606：開いたときのおすすめを外して、何も選んでいないところから見る
 }
 
 // テストの中だけで使う、決まった並びの乱数（エンジンの乱数とは別）
@@ -85,8 +102,10 @@ function randomRun(seed, { untilYear = 1, steps = 3000, onStep } = {}) {
 // 完了条件1：企画会議
 // ---------------------------------------------------------------------------
 
+// T-606：「選ぶ前」は、おすすめを選ばずに開くエンジン（P0）で見る（前の期待：本物の config のエンジンで開いた直後が「選ぶ前」）
 test('企画会議：テーマ3つと司会3つ（config）。選ぶ前は proceed が出ず、blockers に2つの理由。view の plan の形', () => {
-  const s = until(U.create({ seed: 3 }), 'plan');
+  const U = P0;
+  const s = until(U.create({ seed: 3 }), 'plan', 500, P0);
   const v = U.view(s);
   assert.equal(config.plan.themes.length, 3);
   assert.equal(config.plan.hosts.length, 3);
@@ -100,8 +119,10 @@ test('企画会議：テーマ3つと司会3つ（config）。選ぶ前は proce
   assert.equal(v.stage, null);
 });
 
+// T-606：片方だけ選んだ状態は、おすすめを選ばずに開くエンジン（P0）で見る（前の期待：本物の config のエンジン）
 test('企画会議：pickTheme・pickHost は selected を出し、選び直せる。両方を選ぶと proceed が出る。片方だけなら blockers は残りの1つ', () => {
-  let s = until(U.create({ seed: 4 }), 'plan');
+  const U = P0;
+  let s = until(U.create({ seed: 4 }), 'plan', 500, P0);
   let r = U.apply(s, { type: 'pickTheme', theme: 'heisei' });
   assert.deepEqual(plain(r.events), [{ type: 'selected', what: 'theme', value: 'heisei' }]);
   s = r.state;
@@ -122,7 +143,7 @@ test('企画会議：pickTheme・pickHost は selected を出し、選び直せ�
   assert.deepEqual(plain(U.actions(s)[0]), { type: 'proceed' });
   assert.equal(v.budget.spent, 0, '選んでいるあいだは、まだ使ったお金に入らない（決まるのは proceed のとき）');
   // テーマだけ選ばずに司会を選んだときの blockers
-  const s2 = U.apply(until(U.create({ seed: 4 }), 'plan'), { type: 'pickHost', host: 'ana' }).state;
+  const s2 = U.apply(until(U.create({ seed: 4 }), 'plan', 500, P0), { type: 'pickHost', host: 'ana' }).state;
   assert.deepEqual(plain(U.view(s2).plan.blockers), [config.plan.blockers.theme]);
   assert.equal(U.actions(s2)[0].type, 'pickTheme');
 });
@@ -185,8 +206,9 @@ test('企画会議：知らないテーマ・司会、引数のない pickTheme 
 // 完了条件2：スポンサー営業
 // ---------------------------------------------------------------------------
 
+// T-606：開いたときのおすすめを外してから見る（前の期待：開いた直後が0社）
 test('スポンサー営業：選ぶ前から proceed が出る（0社でよい）。代わりのスポンサー（spare）は出さない。view の sponsor の形', () => {
-  const s = until(U.create({ seed: 8 }), 'sponsor');
+  const s = unpick(until(U.create({ seed: 8 }), 'sponsor'));
   const v = U.view(s);
   assert.equal(v.sponsor.max, config.sponsor.max);
   assert.equal(config.sponsor.max, 2, '企画書2節「2社まで」');
@@ -198,7 +220,7 @@ test('スポンサー営業：選ぶ前から proceed が出る（0社でよい�
 });
 
 test('スポンサー営業：toggleSponsor は max 社まで。max 社選ぶとほかは canPick false（断られる）、選んだものは外せる', () => {
-  let s = until(U.create({ seed: 9 }), 'sponsor');
+  let s = unpick(until(U.create({ seed: 9 }), 'sponsor')); // T-606：開いたときのおすすめを外してから
   let r = U.apply(s, { type: 'toggleSponsor', sponsor: 's2' });
   assert.deepEqual(plain(r.events), [{ type: 'selected', what: 'sponsor', value: 's2' }]);
   s = U.apply(r.state, { type: 'toggleSponsor', sponsor: 's4' }).state;
@@ -219,7 +241,7 @@ test('スポンサー営業：toggleSponsor は max 社まで。max 社選ぶと
 });
 
 test('スポンサー営業：proceed で協賛が予算の合計に入る（config の add の合計）。eventClosed の delta ＋、履歴にお金の行', () => {
-  let s = until(U.create({ seed: 10 }), 'sponsor');
+  let s = unpick(until(U.create({ seed: 10 }), 'sponsor')); // T-606：開いたときのおすすめを外してから
   const before = U.view(s).budget;
   s = U.apply(s, { type: 'toggleSponsor', sponsor: 's3' }).state;
   s = U.apply(s, { type: 'toggleSponsor', sponsor: 's1' }).state;
@@ -241,7 +263,7 @@ test('スポンサー営業：proceed で協賛が予算の合計に入る（con
 });
 
 test('スポンサー営業：0社で proceed すると予算は変わらず、eventClosed の delta は0、履歴の行はお金の行にしない（delta null）', () => {
-  const s = until(U.create({ seed: 11 }), 'sponsor');
+  const s = unpick(until(U.create({ seed: 11 }), 'sponsor')); // T-606：開いたときのおすすめを外してから（0社で proceed）
   const before = U.view(s).budget;
   const r = U.apply(s, { type: 'proceed' });
   assert.deepEqual(plain(r.events.map((e) => e.type)), ['eventClosed', 'fed']);

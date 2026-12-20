@@ -137,11 +137,13 @@ test('1年：イベントが開いたら、その phase に入って止まる（
     assert.equal(step.after.phase, open.key);
     assert.equal(step.after.day, open.day, '開いた日で止まる（残りの日は進めない）');
     const acts = plain(U.actions(step.after).map((a) => a.type));
-    // docs/api.md 4節の「出せる操作」。plan は選ぶ前なので proceed は出ない（テーマ3つ・払える司会）。sponsor・stage は proceed と選ぶ操作
+    // docs/api.md 4節の「出せる操作」。sponsor・stage は proceed と選ぶ操作。
+    // T-606（企画書15.3。docs/api.md 11.3 (r1')）：plan もおすすめのテーマと司会を選んだ状態で開くので、先頭は proceed、続けてテーマ3つ・払える司会
+    // （前の期待：選ぶ前なので proceed は出ない＝テーマ3つ・払える司会）
     const hostCount = config.plan.hosts.filter((h) => h.cost <= U.view(step.after).budget.left).length;
     const want = {
       budget: ['spinBudget'],
-      plan: [...config.plan.themes.map(() => 'pickTheme'), ...Array(hostCount).fill('pickHost')],
+      plan: ['proceed', ...config.plan.themes.map(() => 'pickTheme'), ...Array(hostCount).fill('pickHost')],
       sponsor: ['proceed', ...config.sponsor.options.filter((x) => !x.spare).map(() => 'toggleSponsor')],
       // offer：開いたときは誰も決まっていないので、おまかせと、全員 × 提示の3つ。announce：決めて先へと、朱組 × 銀組の入れ替え
       offer: ['autoOffer', ...Array(step.after.singers.length * config.offer.fees.length).fill('offer')],
@@ -180,7 +182,9 @@ function firstSeed(from, ok) {
 // ケチ進行に入らない年
 const NO_CUT_SEED = firstSeed(4, ({ all }) => !all.some((x) => x.after.phase === 'cut'));
 // 発表の日までに勝手に起きるもの（eventOpened の random）とケチ進行が開かない年
-const QUIET_MONTHS_SEED = firstSeed(14, ({ all }) => !all.some((x) => x.events.some((e) => e.type === 'eventOpened' && (e.random || e.key === 'cut') && e.day <= ANNOUNCE)));
+// T-606（企画書15.3。docs/api.md 11.3 (r1')）：開いたときにおすすめのスポンサーが選ばれ、先頭の操作の年にもスポンサーのニュースが起きうる
+// （週ごとの期間に開くと週ごとの歩みが1つ増える）。12月24日まで、勝手に起きるものとケチ進行が開かない年にした（見ていること＝歩みの区切りと数は同じ）
+const QUIET_MONTHS_SEED = firstSeed(14, ({ all }) => !all.some((x) => x.events.some((e) => e.type === 'eventOpened' && (e.random || e.key === 'cut') && e.day <= DEC24)));
 
 test('1年：仮の素通りは proceed で閉じ（eventClosed → fed）、year に戻る。show のあとは result、nextYear で2年目の4月1日', () => {
   const { all, end } = playYear(NO_CUT_SEED);
@@ -579,9 +583,11 @@ test('I5 の数：歩みの回数（進み方ごと）・開いたイベント�
     let searchSpins = 0; // 代わりのスポンサー探しのスロット（T-106 から数える）
     let performs = 0; // 本番の1組（T-108 から数える）
     let trainSpins = 0; // 育成スピンのスロット（T-153 から数える。D-041）
+    let booms = 0; // スポンサーの好調（T-606 から、知らせだけの画面の待ち noticeHold に数える。docs/api.md 11.3 (r2)）
     for (const step of all) {
       if (step.before.year !== 1) continue;
       for (const e of step.events) {
+        if (e.type === 'eventOpened' && e.key === 'news' && e.detail && e.detail.kind === 'boom') booms += 1;
         if (e.type === 'advanced') want[e.period] += 1;
         if (e.type === 'eventOpened') opened += 1;
         if (isScheduled(e)) scheduled += 1;
@@ -607,7 +613,10 @@ test('I5 の数：歩みの回数（進み方ごと）・開いたイベント�
     assert.equal(c.performs, performs);
     assert.equal(performs, atResult.order.length, '本番の perform は出場者の数だけ');
     const t = config.timing;
-    const sec = want.month * t.month + want.week * t.week + want.day * t.day + opened * t.eventFlash + spins * t.budgetSpin + offerSpins * t.offerSpin + searchSpins * t.searchSpin + trainSpins * t.trainSpin + t.showOpen + performs * t.perform + t.result;
+    // T-606（docs/api.md 11.3 (r2)・9.5節）：知らせだけの画面（予算会議・育成スピンの回したあと、好調）で自分で戻る待ち noticeHold × 回数を足した
+    // （前の期待：noticeHold の項なし）
+    const notices = spins + trainSpins + booms;
+    const sec = want.month * t.month + want.week * t.week + want.day * t.day + opened * t.eventFlash + spins * t.budgetSpin + offerSpins * t.offerSpin + searchSpins * t.searchSpin + trainSpins * t.trainSpin + t.showOpen + performs * t.perform + t.result + notices * t.noticeHold;
     assert.ok(Math.abs(U.yearSeconds(atResult) - sec) < 1e-9, `${U.yearSeconds(atResult)} ${sec}`);
     assert.ok(U.yearSeconds(atResult) < 300, '素通りの年は5分より短い');
   }

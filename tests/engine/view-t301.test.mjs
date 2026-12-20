@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const { loadEngine } = require('../helpers/engine.js');
+const { loadEngine, noPreselect } = require('../helpers/engine.js');
 
 const Dopa = loadEngine();
 const U = Dopa.engine;
@@ -218,8 +218,20 @@ test('(m2) plan.hosts[].leftAfter：その司会で proceed したあとの budg
   assert.ok(payable >= 10, `払える司会は ${payable} 通り`);
 });
 
+// T-606（企画書15.3。docs/api.md 11.3 (r1')）：企画会議はおすすめの司会を選んだ状態で開くので、「司会を選んでいない」は
+// おすすめを選ばずに開くエンジン（Q0）で見る（前の期待：QUIET で開いた直後が null）。QUIET で開いた直後は、おすすめの司会の leftAfter
+const Q0 = engineWith((c) => {
+  noNews(c);
+  noTrouble(c);
+  noPreselect(c);
+});
 test('(m2) plan.leftAfter：司会を選んでいなければ null、選べばその司会の leftAfter。テーマや選んだ司会で hosts[].leftAfter は変わらない', () => {
-  const E = QUIET.engine;
+  for (const seed of [1, 2, 3]) {
+    const open = toPlan(QUIET.engine, seed);
+    const vo = QUIET.engine.view(open).plan;
+    assert.equal(vo.leftAfter, vo.hosts.find((h) => h.id === vo.recommended.host).leftAfter, 'T-606：開いた直後はおすすめの司会の leftAfter');
+  }
+  const E = Q0.engine;
   for (const seed of [1, 2, 3]) {
     const s = toPlan(E, seed);
     const v0 = E.view(s).plan;

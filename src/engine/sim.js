@@ -155,13 +155,34 @@
     return sortBy(scored, (a, b) => a.amount - b.amount || b.score - a.score)[0].act;
   }
 
+  // 演出の発注。何も選んでいないところから「代金の高い順に、（balanced は予備費を残した）残りに収まるものを足す」を続けたときの組（want）を
+  // 先に数え、選ばれているもののうち want にないものを外し、want にあって選ばれていないものを足す（T-606：開いたときにおすすめが選ばれているので、
+  // それを自分の選び方に合わせて外し・足す。決まる組は T-605 までと同じ）。restAfter・canPick と同じ丸め（Dopa.money.round）で数える
+  function stageWant(v, policy) {
+    const st = v.stage;
+    const round = Dopa.money.round;
+    const reserve = policy === 'balanced' ? reserveOf(v) : 0;
+    const left = v.budget.left;
+    const chosen = [];
+    for (;;) {
+      const cost = round(chosen.reduce((a, id) => a + st.options.find((x) => x.id === id).cost, 0));
+      const rest = round(left - cost);
+      const open = st.options.filter((x) => !chosen.includes(x.id) && x.cost <= rest && x.cost <= rest - reserve + 1e-9);
+      if (!open.length) break;
+      chosen.push(sortBy(open, (a, b) => b.cost - a.cost)[0].id);
+    }
+    return chosen;
+  }
+
   function decideStage(v, acts, policy) {
     const st = v.stage;
-    const limit = policy === 'balanced' ? st.restAfter - reserveOf(v) : st.restAfter;
-    const open = st.options.filter((x) => !x.picked && x.canPick && x.cost <= limit + 1e-9);
-    if (open.length) {
-      const pick = sortBy(open, (a, b) => b.cost - a.cost)[0];
-      return findAction(acts, { type: 'toggleStage', stage: pick.id });
+    const want = stageWant(v, policy);
+    for (const x of st.options) {
+      if (x.picked && !want.includes(x.id)) return findAction(acts, { type: 'toggleStage', stage: x.id });
+    }
+    for (const id of want) {
+      const x = st.options.find((o) => o.id === id);
+      if (!x.picked) return findAction(acts, { type: 'toggleStage', stage: id });
     }
     return findAction(acts, { type: 'proceed' });
   }

@@ -450,14 +450,16 @@ test('秒数：spinTrain は counts.spins.train を1つ増やし、yearSeconds �
   const s = toTrain(U, 16, 'trainSpring');
   const r = U.apply(s, U.actions(s)[0]);
   assert.equal(r.state.counts.spins.train, s.counts.spins.train + 1);
-  assert.equal(U.yearSeconds(r.state) - U.yearSeconds(s), config.timing.trainSpin);
+  // T-606（docs/api.md 11.3 (r2)・9.5節）：回したあとは知らせだけの画面なので、自分で戻る待ち noticeHold も1回ぶん足す
+  // （前の期待：trainSpin だけ）
+  assert.ok(Math.abs(U.yearSeconds(r.state) - U.yearSeconds(s) - (config.timing.trainSpin + config.timing.noticeHold)) < 1e-9);
   assert.ok(config.timing.trainSpin > 0);
   // 1年で3回
   const end = playUntil(U, U.create({ seed: 16 }), (x) => x.phase === 'result');
   assert.equal(end.counts.spins.train, 3);
   const zero = plain(end);
   zero.counts.spins.train = 0;
-  assert.ok(Math.abs(U.yearSeconds(end) - U.yearSeconds(zero) - 3 * config.timing.trainSpin) < 1e-9);
+  assert.ok(Math.abs(U.yearSeconds(end) - U.yearSeconds(zero) - 3 * (config.timing.trainSpin + config.timing.noticeHold)) < 1e-9); // T-606：同じく noticeHold も
   assert.deepEqual(plain(U.create({ seed: 16 }).counts.spins), { budget: 0, offer: 0, search: 0, train: 0 });
 });
 

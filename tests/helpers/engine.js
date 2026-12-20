@@ -53,6 +53,9 @@ const M5_VALUES = {
   // T-617 の2回目（企画書15.2a。docs/api.md 11.7 (u3)）：持ち味の効き目なし（M5 には効き目がなかった）。traits の effect を {} にする
   // （効き目の式は、effect にその項目がなければ何もしない。乱数の引く数と順は効き目があってもなくても同じ）
   traitEffects: false,
+  // T-606（企画書15.3。docs/api.md 11.3 (r1')）：企画会議・スポンサー営業・演出の発注を、おすすめを選ばずに（何も選んでいない draft で）開く。
+  // actions()[0] で歩くテストの選び方（テーマは先頭・司会は払える先頭・スポンサー0社・演出なし）が M5 と同じになる
+  recommendPreselect: [],
 };
 function m5Values(c) {
   const v = structuredClone(M5_VALUES);
@@ -66,7 +69,16 @@ function m5Values(c) {
   c.trouble.heavy.base = v.heavyBase;
   c.singer.stars = v.stars;
   if (!v.traitEffects) for (const t of c.singer.traits) t.effect = {};
+  c.recommend.preselect = v.recommendPreselect;
   return c;
 }
 
-module.exports = { loadEngine, loadConfig, engineFiles, ROOT, ENGINE_DIR, M5_VALUES, m5Values };
+// T-606：おすすめを選ばずに開く（T-605 までの開き方）だけを戻す（config を書き換える。呼んだ側が自分のエンジンの config を渡す）。
+// actions()[0] で歩いて、T-605 までに決めたシードの場面（降板のある年・ケチ進行の年など）や固定の値を使うテストが使う。
+// おすすめそのもの（view の recommended）は残る
+function noPreselect(c) {
+  c.recommend.preselect = [];
+  return c;
+}
+
+module.exports = { loadEngine, loadConfig, engineFiles, ROOT, ENGINE_DIR, M5_VALUES, m5Values, noPreselect };

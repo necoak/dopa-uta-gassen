@@ -138,6 +138,80 @@
   };
 
   // ---------------------------------------------------------------------------
+  // おすすめ（企画書15.3「各イベントに既定の選択を置く」。docs/api.md 11.3 (r1)(r1')。T-606）。決まりは config.recommend の頭の注。
+  // config.sim と sim.js は読まない（PO の判断 (2)：balanced の AI と同じにしない）。乱数を引かず、state を書き換えない。
+  // 企画会議・スポンサー営業・演出の発注を開くとき（uta.js の openEvent）に draft に入れ、view の recommended にも同じものを出す
+  // ---------------------------------------------------------------------------
+
+  function recText(key) {
+    return Dopa.config.recommend.texts[key];
+  }
+
+  // 安定な並べ替え（同じなら元の並び）
+  function sortStable(list, cmp) {
+    return list
+      .map((x, i) => ({ x, i }))
+      .sort((a, b) => cmp(a.x, b.x) || a.i - b.i)
+      .map((e) => e.x);
+  }
+
+  // 企画会議：{ theme, host, reason }
+  money.recommendPlan = function (state) {
+    const p = Dopa.config.plan;
+    const fitCount = (t) => state.singers.filter((s) => Dopa.singers.themeFit(s, t)).length;
+    const theme = sortStable(p.themes, (a, b) => fitCount(b) - fitCount(a))[0];
+    const left = money.left(state.money);
+    const limit = round(left * Dopa.config.recommend.host.share);
+    const fits = p.hosts.filter((h) => h.cost <= limit);
+    let host;
+    let reason;
+    if (fits.length) {
+      host = sortStable(fits, (a, b) => b.boost - a.boost || a.cost - b.cost)[0];
+      reason = recText('plan');
+    } else {
+      host = sortStable(p.hosts, (a, b) => a.cost - b.cost)[0];
+      reason = recText('planCheap');
+    }
+    return { theme: theme.id, host: host.id, reason };
+  };
+
+  // スポンサーの条件がテーマと同じ向きか（config.recommend の頭の注）
+  function sponsorFitsTheme(sp, theme) {
+    if (!theme || !theme.effect) return false;
+    const e = theme.effect;
+    const cond = sp.condition || {};
+    const parts = [e.grade, e.buzz].filter(Boolean);
+    if (cond.key === 'genRating') return !!e.generations && (cond.generations || []).some((g) => Object.prototype.hasOwnProperty.call(e.generations, g));
+    if (cond.key === 'genreCount') return parts.some((x) => Array.isArray(x.genres) && x.genres.some((g) => (cond.genres || []).includes(g)));
+    if (cond.key === 'rookieCount') return parts.some((x) => Array.isArray(x.tiers) && x.tiers.includes('rookie'));
+    return false;
+  }
+
+  // スポンサー営業：{ ids: [id]（config の並び）, reason }
+  money.recommendSponsors = function (state) {
+    const c = Dopa.config.sponsor;
+    const theme = state.choices && state.choices.theme ? money.theme(state.choices.theme) : null;
+    const pool = c.options.filter((x) => !x.spare);
+    const byAdd = (list) => sortStable(list, (a, b) => b.add - a.add);
+    const fit = byAdd(pool.filter((x) => sponsorFitsTheme(x, theme))).slice(0, c.max);
+    const picked = fit.length ? fit : byAdd(pool).slice(0, 1);
+    const ids = pool.filter((x) => picked.includes(x)).map((x) => x.id);
+    return { ids, reason: recText(fit.length ? 'sponsor' : 'sponsorTop') };
+  };
+
+  // 演出の発注：{ ids: [id]（config の並び）, reason }
+  money.recommendStage = function (state) {
+    const opts = Dopa.config.stage.options;
+    const limit = round(money.left(state.money) * Dopa.config.recommend.stage.share);
+    const chosen = [];
+    for (const o of sortStable(opts, (a, b) => a.cost - b.cost)) {
+      if (money.stageCost(chosen.concat([o.id])) <= limit) chosen.push(o.id);
+    }
+    const ids = opts.filter((o) => chosen.includes(o.id)).map((o) => o.id);
+    return { ids, reason: recText(ids.length ? 'stage' : 'stageNone') };
+  };
+
+  // ---------------------------------------------------------------------------
   // 急な話（企画書2節「勝手に起きるもの」、D-021、docs/api.md 7節 guest。T-106）。乱数を引かない
   // ---------------------------------------------------------------------------
 
