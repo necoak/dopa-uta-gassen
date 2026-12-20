@@ -17,7 +17,9 @@ for (const t of loadTargets()) {
     const r = await readSelftest(browser);
     check(r, net);
     await settle(browser);
-    await expect(screen).toHaveScreenshot(`${t.name}.png`, SHOT);
+    // soft：この画像が違う・ない（M6 は基準画像が0枚。D-064 (2)）ときも、テストを止めずに下の 360×560 の確かめまで回す。
+    // テストの不合格は変わらない（soft の失敗は本体のあとで ASSERTION_FAILED にまとまる。同梱の説明書 reference/expect.mdx「Soft assertions」）
+    await expect.soft(screen).toHaveScreenshot(`${t.name}.png`, SHOT);
 
     if (SHORT_SCREENS.includes(t.screen) && r.innerWidth === 360 && r.innerHeight === 640) {
       await browser.setViewport(SHORT_VIEWPORT);

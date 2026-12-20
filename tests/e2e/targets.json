@@ -137,6 +137,10 @@
  },
  {
   "screen": "offer",
+  "preset": "info"
+ },
+ {
+  "screen": "offer",
   "preset": "full"
  },
  {
