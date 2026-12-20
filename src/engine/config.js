@@ -292,7 +292,7 @@
       { key: 'namisen', name: '波線 ハルカ', genre: 'y10', appearances: 0, popularity: 48, skill: 50, buzz: 62, stability: 42, reach: { center: 2.2, width: 1.0, peak: 0.8 }, trait: 'erratic', face: { hair: 5, hairColor: 3, eyes: 5, mouth: 3, extra: 3 }, blurb: '波が激しい2010年代シンガー' },
       { key: 'yofukashi', name: '夜更かし同盟', genre: 'y20', appearances: 1, popularity: 56, skill: 54, buzz: 66, stability: 46, reach: { center: 1.0, width: 1.0, peak: 0.9 }, trait: 'youth', face: { hair: 6, hairColor: 1, eyes: 2, mouth: 1, extra: 4 }, blurb: '若者の夜に刺さる2020年代のユニット' },
       { key: 'gossipCandy', name: 'ゴシップキャンディ', genre: 'y20', appearances: 0, popularity: 50, skill: 48, buzz: 76, stability: 34, reach: { center: 1.4, width: 1.0, peak: 0.85 }, trait: 'scandal', face: { hair: 7, hairColor: 5, eyes: 0, mouth: 4, extra: 5 }, blurb: 'うわさが絶えない2020年代のグループ' },
-      { key: 'sneaker', name: 'まいにちスニーカー', genre: 'now', appearances: 0, popularity: 48, skill: 50, buzz: 84, stability: 38, reach: { center: 0.2, width: 0.9, peak: 0.95 }, trait: 'youth', face: { hair: 0, hairColor: 3, eyes: 1, mouth: 2, extra: 1 }, blurb: '10代に大人気の最新J-POPグループ' },
+      { key: 'sneaker', name: 'まいにちスニーカー', genre: 'now', appearances: 0, popularity: 48, skill: 50, buzz: 84, stability: 38, reach: { center: 0.2, width: 0.9, peak: 0.95 }, trait: 'youth', face: { hair: 0, hairColor: 3, eyes: 1, mouth: 2, extra: 1 }, blurb: '10代に刺さる最新J-POPグループ' },
       { key: 'shunno', name: '旬野 ミライ', genre: 'now', appearances: 0, popularity: 52, skill: 54, buzz: 92, stability: 30, reach: { center: 0.6, width: 0.9, peak: 0.9 }, trait: 'soughtAfter', face: { hair: 1, hairColor: 4, eyes: 4, mouth: 0, extra: 2 }, blurb: 'どこからも声がかかる最新J-POP歌手' },
     ],
   };
@@ -582,6 +582,7 @@
     // T-603（企画書15.5「これを選ぶと何が有利か（だれに効くか）を一言で」。docs/api.md 11.2 (q6)）：effectTexts を「だれに何が効くか」の文に直し、
     // favors（だれに効くかの短い文。view の plan.themes[].favors と policy.theme.favors・policy.line）を足した。数値（effect）は変えない。
     // effectTexts の1つ目は effect.generations、2つ目は effect.grade か effect.buzz の言い直し（世代・ジャンル・格の字は effect と同じ）
+    // T-619（宿題 H-061 (2)。D-072）：effectTexts と favors で、2つのジャンルの並びの書き方を「演歌/歌謡曲」「90/2000年代」にそろえた（札の幅に収まる短い形）
     //   generations：その世代の見ている人の割合に足す（%ポイント）
     //   grade：そのジャンル（genres）か格（tiers）の歌手の出来の上振れ（本番の出来のスロットで、よい出来に寄せる割合）
     //   buzz：そのジャンル（genres）か格（tiers）の歌手の話題性に足す（出場歌手の発表のとき）
@@ -590,7 +591,7 @@
       {
         id: 'tear',
         name: '涙と感動の名曲',
-        effectTexts: ['50代以上の視聴者 ＋', '演歌・歌謡曲の出来 ＋'],
+        effectTexts: ['50代以上の視聴者 ＋', '演歌/歌謡曲の出来 ＋'],
         favors: '50代以上・演歌/歌謡曲が強い',
         effect: {
           generations: { g50: 1.0, g60: 1.0, g70: 1.0 }, // 仮（M1 で決める）
@@ -602,7 +603,7 @@
         id: 'heisei',
         name: '平成リバイバル',
         effectTexts: ['30代〜40代の視聴者 ＋', '90/2000年代の話題 ＋'],
-        favors: '30代〜40代・90年代/2000年代が強い',
+        favors: '30代〜40代・90/2000年代が強い',
         effect: {
           generations: { g30: 1.0, g40: 1.0 }, // 仮（M1 で決める）
           grade: null,
@@ -735,13 +736,22 @@
   // when の意味と、1年の秒数（I5。yearSeconds が timing.noticeHold × 回数を足す）での数え方は uta.js の NOTICE_WHEN：
   //   spun  … スロットを回したあと（budget は meeting.spun、train は train.spun）。回数は counts.spins の同じ phase の数
   //   boom  … スポンサーのニュースが好調（news.kind が boom）。回数は今年の好調（happened.boom）の 0 か 1
-  // どの when でも、actions が [proceed] だけのときに限る（選択が要る画面は止める）。T-619 が offer・show・cut の行と when を足す
+  //   full  … 打診で出場者がそろったあと（T-619。11.3 (r3) (a)）。回数は今年の打診（done の offer。いま開いていてそろっていれば）の 0 か 1。
+  //           T-612 で offer.breaks（縛りの見込み）があるときは止める（null）
+  //   done  … 本番で全員が歌ったあと（T-619。11.3 (r3) (b)。view の show.done）。回数は今年の本番で全員が歌ったかの 0 か 1
+  //   recovered … ケチ進行で残りが0以上に戻ったあと（T-619。11.3 (r3) (c)）。回数は今年ケチ進行に入った回数（cutTimes）のうち、
+  //           0以上に戻ったもの（いまのケチ進行が0を割っていれば、その1回を除く）
+  // どの when でも、actions が [proceed] だけのときに限る（選択が要る画面は止める）
   // =========================================================================
   const notice = {
     phases: [
       { phase: 'budget', when: 'spun' }, // 予算会議の回したあと（PO の判断 (4)）
       { phase: 'train', when: 'spun' }, // 育成スピンの回したあと（PO の判断 (4)）
       { phase: 'news', when: 'boom' }, // スポンサーの好調（PO の判断 (12)。不祥事は選択が要るので止める）
+      // T-619（タップの手当て。回320-1。D-072 (k2)。docs/api.md 11.3 (r3)）
+      { phase: 'offer', when: 'full' }, // 打診の出場者がそろったあと（そろう前は判断の場面なので止める）
+      { phase: 'show', when: 'done' }, // 本番の全員が歌ったあと（歌っている途中は perform を押す）
+      { phase: 'cut', when: 'recovered' }, // ケチ進行で残りが0以上に戻ったあと（0を割っているあいだは削り方を選ぶ）
     ],
   };
 

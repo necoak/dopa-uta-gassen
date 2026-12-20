@@ -38,6 +38,9 @@
 // money.js の recommend*・train.js の recommended。config.recommend）、企画会議・スポンサー営業・演出の発注を開くときにおすすめを選んだ draft で
 // 始める（config.recommend.preselect）、view の notice（知らせだけの画面。config.notice と NOTICE_WHEN）、yearSeconds の noticeHold × 回数。
 // どれも乱数を引かない（乱数の引く順は T-605 と同じ。開いたときの draft が変わるだけで、state の形も同じ）
+// T-619 で足したもの（M6。docs/api.md 11.3 (r3)(r4)。企画書15.3。D-072 (k2)(k3)）：知らせだけの画面を3つ（打診のそろったあと・本番の全員のあと・
+// ケチ進行で0以上に戻ったあと。config.notice と NOTICE_WHEN の full・done・recovered）、ケチ進行の autoCut（おまかせで削る。actions のいちばん後ろ）。
+// どれも乱数を引かず、state の形も乱数の引く順も変えない（sim の AI は autoCut を使わない）
 //
 // state の形（JSON にできる素の値だけ）：
 //   { v, game: 'uta', seed, rng, mode,
@@ -282,9 +285,11 @@
   }
 
   // ケチ進行の操作。残りが0を割っているあいだは削り方（失うものの小さい順。先頭がいちばん失うものの小さい削り方）、0以上に戻ったら proceed だけ
+  // T-619（docs/api.md 11.3 (r4)。企画書15.3「ケチ進行にも『おまかせで削る』を置く」。D-072 (k3)）：0を割っているあいだは、いちばん後ろに autoCut
+  // （おまかせで削る）。actions()[0] は前と同じく点のいちばん小さい削り方（sim・min-play・tests/flow の歩き方を変えない）
   function cutActions(state) {
     if (Dopa.money.left(state.money) >= 0) return [{ type: 'proceed' }];
-    return Dopa.money.cutOptions(state).map((o) => ({ type: 'cut', id: o.id }));
+    return Dopa.money.cutOptions(state).map((o) => ({ type: 'cut', id: o.id })).concat([{ type: 'autoCut' }]);
   }
 
   // 降板の手当ての操作。先頭は shrink（代役のギャラを払わずに閉じる）、続けて代役の候補（trouble.candidates の枠の順。T-521）。候補がいなければ shrink だけ
@@ -804,6 +809,21 @@
     events.push({ type: 'cutDone', id: opt.id, kind: opt.kind, gain: opt.gain, left: m.left(state.money) });
   }
 
+  // おまかせで削る（autoCut。T-619。docs/api.md 11.3 (r4)）：「いまの削り方の先頭（4.4節の並び。actions()[0] の cut）を1つ実行する」を、
+  // 残りが0以上になるまで繰り返す。state・budget.lines・イベント（cutDone の並び）は、先頭の cut を1つずつ続けて出したときと同じ。
+  // 乱数を引かない。ほかの削り方がなければ cutOptions の先頭は borrow（不足分をちょうど前借りして残りは 0）なので、かならず終わる。
+  // 念のため、1つ削っても残りが増えなかったら止める（そのときは cut に残り、ふつうの削り方を選べる）
+  function doAutoCut(state, events) {
+    const m = Dopa.money;
+    while (m.left(state.money) < 0) {
+      const before = m.left(state.money);
+      const first = m.cutOptions(state)[0];
+      if (!first) break;
+      doCut(state, events, { type: 'cut', id: first.id });
+      if (!(m.left(state.money) > before)) break;
+    }
+  }
+
   // ケチ進行を閉じる（残りが0以上のときだけ）。履歴の行は1つ（やったことを並べ、増減は戻ったお金の合計）
   function closeCut(state, events) {
     const config = Dopa.config;
@@ -931,6 +951,8 @@
       closeGuest(state, events, type === 'inviteGuest');
     } else if (type === 'cut') {
       doCut(state, events, action);
+    } else if (type === 'autoCut') {
+      doAutoCut(state, events);
     } else if (type === 'swap') {
       doSwap(state, events, action);
     } else if (type === 'perform') {
@@ -1337,7 +1359,7 @@
   // ---------------------------------------------------------------------------
   // 知らせだけの画面（企画書15.3。docs/api.md 11.3 (r2)(r3)。T-606。PO の判断 (4)(12)）。
   // config.notice.phases の { phase, when } の when ごとに、test（いまの state がその時か）と count（今年その画面が何回あったか。
-  // yearSeconds の材料）を持つ。どれも乱数を引かず、state を書き換えない。T-619 が when を足す（offer・show・cut）
+  // yearSeconds の材料）を持つ。どれも乱数を引かず、state を書き換えない。T-619 で when を足した（full・done・recovered。offer・show・cut）
   // ---------------------------------------------------------------------------
   const NOTICE_WHEN = {
     // スロットを回したあと（budget は meeting.spun、train は train.spun）。回数は counts.spins の同じ phase の数（budget・train）
@@ -1350,7 +1372,34 @@
       test: (state) => !!(state.news && state.news.kind === 'boom'),
       count: (state) => (state.happened && state.happened.boom ? 1 : 0),
     },
+    // T-619（11.3 (r3) (a)）：打診で出場者がそろったあと。回数は今年の打診が閉じたか、いま開いていてそろっているかの 0 か 1
+    // （閉じたあとに降板で出場者が減っても数は変わらない）。T-612 で offer.breaks があるときは test を false にする
+    full: {
+      test: (state) => state.phase === 'offer' && offerFull(state),
+      count: (state) => (state.done.includes('offer') || (state.phase === 'offer' && offerFull(state)) ? 1 : 0),
+    },
+    // T-619（11.3 (r3) (b)）：本番で全員が歌ったあと（view の show.done と同じ）。回数は今年の本番で全員が歌ったかの 0 か 1
+    done: {
+      test: (state) => state.phase === 'show' && showDone(state),
+      count: (state) => (showDone(state) ? 1 : 0),
+    },
+    // T-619（11.3 (r3) (c)）：ケチ進行で残りが0以上に戻ったあと。回数は今年ケチ進行に入った回数（cutTimes）から、
+    // いま0を割っているケチ進行の1回を除いたもの（ケチ進行は0以上に戻らないと閉じないので、閉じたものはどれも戻っている）
+    recovered: {
+      test: (state) => state.phase === 'cut' && !cutShort(state),
+      count: (state) => (state.cutTimes || 0) - (state.phase === 'cut' && cutShort(state) ? 1 : 0),
+    },
   };
+
+  function offerFull(state) {
+    return state.cast.length >= Dopa.casting.need();
+  }
+  function showDone(state) {
+    return !!(state.show && state.show.index >= state.show.total);
+  }
+  function cutShort(state) {
+    return Dopa.money.left(state.money) < 0;
+  }
 
   // いまの state が知らせだけの画面なら { only: true, holdSec }、ほかは null。actions が [proceed] だけのときに限る（選択が要る画面は止める）
   function noticeOf(state) {

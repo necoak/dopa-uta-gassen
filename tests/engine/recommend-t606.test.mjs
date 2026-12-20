@@ -5,6 +5,7 @@
 // (3) 払える：おすすめのまま proceed しても cut に入らない（企画会議・演出の発注。スポンサーは予算を増やす）
 // (4) config.sim を読まない（sim の値を変えたエンジンでも同じおすすめ）。balanced の AI の選択と同じでない年がある
 // (5) notice（11.3 (r2)）：予算会議・育成スピンの回したあと、好調のニュースだけ { only: true, holdSec }。ほかは null。phase は config.notice で決まる
+//     T-619（11.3 (r3)）から、打診のそろったあと・本番の全員のあと・ケチ進行で0以上に戻ったあとも（tests/engine/notice-t619.test.mjs）
 // (6) yearSeconds（9.5節）：知らせだけの画面の回数 × noticeHold を足す
 // (7) 乱数を引かない：おすすめで開いても、おすすめを選ばずに開いたエンジン（noPreselect）と state.rng が同じ。view は state を変えず、同じ state で2回呼んで同じ
 // (8) sim の AI（11.3 確かめ方）：開いたときのおすすめを自分の選び方に合わせて外し・足すので、決まるものと1プレイの結果は、おすすめを選ばずに開いたときと同じ
@@ -307,7 +308,7 @@ test('(4) balanced の AI の選択と同じでない年がある（企画会議
 
 const HOLD = { only: true, holdSec: config.timing.noticeHold };
 
-test('(5) notice：予算会議・育成スピンは回したあとだけ、ニュースは好調だけ { only: true, holdSec }。ほかの phase と回す前・不祥事は null', () => {
+test('(5) notice：予算会議・育成スピンは回したあとだけ、ニュースは好調だけ { only: true, holdSec }。ほかの phase と回す前・不祥事は null（T-619 の3つの時を除く）', () => {
   const seen = {};
   let scandal = 0;
   for (let seed = 1; seed <= 30; seed += 1) {
@@ -319,6 +320,10 @@ test('(5) notice：予算会議・育成スピンは回したあとだけ、ニ�
       let want = null;
       if ((s.phase === 'budget' && s.meeting && s.meeting.spun) || (s.phase === 'train' && s.train && s.train.spun)) want = HOLD;
       if (s.phase === 'news' && s.news.kind === 'boom') want = HOLD;
+      // T-619（11.3 (r3)）：打診のそろったあと・本番の全員のあと・ケチ進行で0以上に戻ったあとも（前の期待：この3つは null）
+      if (s.phase === 'offer' && s.cast.length >= Dopa.casting.need()) want = HOLD;
+      if (s.phase === 'show' && s.show.index >= s.show.total) want = HOLD;
+      if (s.phase === 'cut' && Dopa.money.left(s.money) >= 0) want = HOLD;
       if (s.phase === 'news' && s.news.kind === 'scandal') scandal += 1;
       assert.deepEqual(n, want, `seed ${seed} ${s.phase}`);
       if (n) assert.deepEqual(plain(acts), [{ type: 'proceed' }], '知らせだけの画面は proceed しか出せない');
@@ -326,7 +331,7 @@ test('(5) notice：予算会議・育成スピンは回したあとだけ、ニ�
       s = D.apply(s, Dopa.sim.decide(s, 'balanced') || acts[0]).state;
     }
   }
-  for (const k of ['budget', 'budget:notice', 'train', 'train:notice', 'news:notice', 'plan', 'sponsor', 'offer', 'stage', 'announce', 'order', 'show', 'result', 'year']) assert.ok(seen[k], `${k} を通っていない`);
+  for (const k of ['budget', 'budget:notice', 'train', 'train:notice', 'news:notice', 'plan', 'sponsor', 'offer', 'offer:notice', 'stage', 'announce', 'order', 'show', 'show:notice', 'result', 'year']) assert.ok(seen[k], `${k} を通っていない`);
   assert.ok(scandal > 0, '不祥事のニュースを通っていない');
 });
 

@@ -161,7 +161,8 @@ test('1年：イベントが開いたら、その phase に入って止まる（
       train: Array(step.after.singers.length).fill('spinTrain'),
     }[open.key];
     if (open.key === 'cut') {
-      assert.ok(acts.length >= 1 && acts.every((t) => t === 'cut'), acts.join(','));
+      // T-619（11.3 (r4)）：削り方のあと、いちばん後ろに autoCut（前の期待：どれも cut）
+      assert.ok(acts.length >= 2 && acts.slice(0, -1).every((t) => t === 'cut') && acts[acts.length - 1] === 'autoCut', acts.join(','));
     } else if (open.key === 'stage') {
       assert.equal(acts[0], 'proceed');
       assert.ok(acts.slice(1).every((t) => t === 'toggleStage'));
@@ -584,10 +585,12 @@ test('I5 の数：歩みの回数（進み方ごと）・開いたイベント�
     let performs = 0; // 本番の1組（T-108 から数える）
     let trainSpins = 0; // 育成スピンのスロット（T-153 から数える。D-041）
     let booms = 0; // スポンサーの好調（T-606 から、知らせだけの画面の待ち noticeHold に数える。docs/api.md 11.3 (r2)）
+    let cuts = 0; // ケチ進行に入った回数（T-619 から、0以上に戻ったあとの知らせだけの画面の待ちに数える。11.3 (r3) (c)）
     for (const step of all) {
       if (step.before.year !== 1) continue;
       for (const e of step.events) {
         if (e.type === 'eventOpened' && e.key === 'news' && e.detail && e.detail.kind === 'boom') booms += 1;
+        if (e.type === 'eventOpened' && e.key === 'cut') cuts += 1;
         if (e.type === 'advanced') want[e.period] += 1;
         if (e.type === 'eventOpened') opened += 1;
         if (isScheduled(e)) scheduled += 1;
@@ -615,7 +618,9 @@ test('I5 の数：歩みの回数（進み方ごと）・開いたイベント�
     const t = config.timing;
     // T-606（docs/api.md 11.3 (r2)・9.5節）：知らせだけの画面（予算会議・育成スピンの回したあと、好調）で自分で戻る待ち noticeHold × 回数を足した
     // （前の期待：noticeHold の項なし）
-    const notices = spins + trainSpins + booms;
+    // T-619（11.3 (r3)）：打診のそろったあと（1回）・本番の全員のあと（1回）・ケチ進行で0以上に戻ったあと（入った回数）も足した
+    // （前の期待：spins + trainSpins + booms）
+    const notices = spins + trainSpins + booms + 1 + 1 + cuts;
     const sec = want.month * t.month + want.week * t.week + want.day * t.day + opened * t.eventFlash + spins * t.budgetSpin + offerSpins * t.offerSpin + searchSpins * t.searchSpin + trainSpins * t.trainSpin + t.showOpen + performs * t.perform + t.result + notices * t.noticeHold;
     assert.ok(Math.abs(U.yearSeconds(atResult) - sec) < 1e-9, `${U.yearSeconds(atResult)} ${sec}`);
     assert.ok(U.yearSeconds(atResult) < 300, '素通りの年は5分より短い');

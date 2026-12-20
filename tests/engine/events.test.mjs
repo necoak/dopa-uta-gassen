@@ -606,7 +606,9 @@ test('cut：view.cut の形（left・need・options・done・canProceed）。opt
   const engOpts = PLAIN_ENGINE.money.cutOptions(s);
   assert.deepEqual(plain(engOpts.map((o) => o.id)), plain(v.options.map((o) => o.id)));
   for (let i = 1; i < engOpts.length; i += 1) assert.ok(engOpts[i - 1].score <= engOpts[i].score, `${engOpts[i - 1].id} ${engOpts[i].id}`);
-  assert.deepEqual(plain(E.actions(s)), plain(v.options.map((o) => ({ type: 'cut', id: o.id }))));
+  // T-619（docs/api.md 11.3 (r4)。企画書15.3）：0を割っているあいだは、削り方のあと、いちばん後ろに autoCut（おまかせで削る）
+  // （前の期待：削り方だけ）
+  assert.deepEqual(plain(E.actions(s)), plain(v.options.map((o) => ({ type: 'cut', id: o.id })).concat([{ type: 'autoCut' }])));
   assert.equal(E.apply(s, { type: 'proceed' }).events[0].type, 'rejected');
   assert.equal(E.apply(s, { type: 'advance' }).events[0].type, 'rejected');
   assert.equal(E.apply(s, { type: 'cut', id: 'nope' }).events[0].type, 'rejected');

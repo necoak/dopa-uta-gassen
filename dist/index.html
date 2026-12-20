@@ -337,7 +337,7 @@ stars: [
 { key: 'namisen', name: '波線 ハルカ', genre: 'y10', appearances: 0, popularity: 48, skill: 50, buzz: 62, stability: 42, reach: { center: 2.2, width: 1.0, peak: 0.8 }, trait: 'erratic', face: { hair: 5, hairColor: 3, eyes: 5, mouth: 3, extra: 3 }, blurb: '波が激しい2010年代シンガー' },
 { key: 'yofukashi', name: '夜更かし同盟', genre: 'y20', appearances: 1, popularity: 56, skill: 54, buzz: 66, stability: 46, reach: { center: 1.0, width: 1.0, peak: 0.9 }, trait: 'youth', face: { hair: 6, hairColor: 1, eyes: 2, mouth: 1, extra: 4 }, blurb: '若者の夜に刺さる2020年代のユニット' },
 { key: 'gossipCandy', name: 'ゴシップキャンディ', genre: 'y20', appearances: 0, popularity: 50, skill: 48, buzz: 76, stability: 34, reach: { center: 1.4, width: 1.0, peak: 0.85 }, trait: 'scandal', face: { hair: 7, hairColor: 5, eyes: 0, mouth: 4, extra: 5 }, blurb: 'うわさが絶えない2020年代のグループ' },
-{ key: 'sneaker', name: 'まいにちスニーカー', genre: 'now', appearances: 0, popularity: 48, skill: 50, buzz: 84, stability: 38, reach: { center: 0.2, width: 0.9, peak: 0.95 }, trait: 'youth', face: { hair: 0, hairColor: 3, eyes: 1, mouth: 2, extra: 1 }, blurb: '10代に大人気の最新J-POPグループ' },
+{ key: 'sneaker', name: 'まいにちスニーカー', genre: 'now', appearances: 0, popularity: 48, skill: 50, buzz: 84, stability: 38, reach: { center: 0.2, width: 0.9, peak: 0.95 }, trait: 'youth', face: { hair: 0, hairColor: 3, eyes: 1, mouth: 2, extra: 1 }, blurb: '10代に刺さる最新J-POPグループ' },
 { key: 'shunno', name: '旬野 ミライ', genre: 'now', appearances: 0, popularity: 52, skill: 54, buzz: 92, stability: 30, reach: { center: 0.6, width: 0.9, peak: 0.9 }, trait: 'soughtAfter', face: { hair: 1, hairColor: 4, eyes: 4, mouth: 0, extra: 2 }, blurb: 'どこからも声がかかる最新J-POP歌手' },
 ],
 };
@@ -631,11 +631,12 @@ const plan = {
 
 
 
+
 themes: [
 {
 id: 'tear',
 name: '涙と感動の名曲',
-effectTexts: ['50代以上の視聴者 ＋', '演歌・歌謡曲の出来 ＋'],
+effectTexts: ['50代以上の視聴者 ＋', '演歌/歌謡曲の出来 ＋'],
 favors: '50代以上・演歌/歌謡曲が強い',
 effect: {
 generations: { g50: 1.0, g60: 1.0, g70: 1.0 },
@@ -647,7 +648,7 @@ buzz: null,
 id: 'heisei',
 name: '平成リバイバル',
 effectTexts: ['30代〜40代の視聴者 ＋', '90/2000年代の話題 ＋'],
-favors: '30代〜40代・90年代/2000年代が強い',
+favors: '30代〜40代・90/2000年代が強い',
 effect: {
 generations: { g30: 1.0, g40: 1.0 },
 grade: null,
@@ -782,11 +783,20 @@ trainCast: '出場者の中で、ランクがいちばん上がりやすい歌�
 
 
 
+
+
+
+
+
 const notice = {
 phases: [
 { phase: 'budget', when: 'spun' },
 { phase: 'train', when: 'spun' },
 { phase: 'news', when: 'boom' },
+
+{ phase: 'offer', when: 'full' },
+{ phase: 'show', when: 'done' },
+{ phase: 'cut', when: 'recovered' },
 ],
 };
 
@@ -5070,6 +5080,9 @@ Dopa.train = train;
 
 
 
+
+
+
 (function (global) {
 const Dopa = (global.Dopa = global.Dopa || {});
 
@@ -5241,9 +5254,11 @@ return !!(g && g.cost <= Dopa.money.left(state.money));
 }
 
 
+
+
 function cutActions(state) {
 if (Dopa.money.left(state.money) >= 0) return [{ type: 'proceed' }];
-return Dopa.money.cutOptions(state).map((o) => ({ type: 'cut', id: o.id }));
+return Dopa.money.cutOptions(state).map((o) => ({ type: 'cut', id: o.id })).concat([{ type: 'autoCut' }]);
 }
 
 
@@ -5764,6 +5779,21 @@ events.push({ type: 'cutDone', id: opt.id, kind: opt.kind, gain: opt.gain, left:
 }
 
 
+
+
+
+function doAutoCut(state, events) {
+const m = Dopa.money;
+while (m.left(state.money) < 0) {
+const before = m.left(state.money);
+const first = m.cutOptions(state)[0];
+if (!first) break;
+doCut(state, events, { type: 'cut', id: first.id });
+if (!(m.left(state.money) > before)) break;
+}
+}
+
+
 function closeCut(state, events) {
 const config = Dopa.config;
 const c = state.cutting;
@@ -5890,6 +5920,8 @@ doSearchSponsor(state, events);
 closeGuest(state, events, type === 'inviteGuest');
 } else if (type === 'cut') {
 doCut(state, events, action);
+} else if (type === 'autoCut') {
+doAutoCut(state, events);
 } else if (type === 'swap') {
 doSwap(state, events, action);
 } else if (type === 'perform') {
@@ -6309,7 +6341,34 @@ boom: {
 test: (state) => !!(state.news && state.news.kind === 'boom'),
 count: (state) => (state.happened && state.happened.boom ? 1 : 0),
 },
+
+
+full: {
+test: (state) => state.phase === 'offer' && offerFull(state),
+count: (state) => (state.done.includes('offer') || (state.phase === 'offer' && offerFull(state)) ? 1 : 0),
+},
+
+done: {
+test: (state) => state.phase === 'show' && showDone(state),
+count: (state) => (showDone(state) ? 1 : 0),
+},
+
+
+recovered: {
+test: (state) => state.phase === 'cut' && !cutShort(state),
+count: (state) => (state.cutTimes || 0) - (state.phase === 'cut' && cutShort(state) ? 1 : 0),
+},
 };
+
+function offerFull(state) {
+return state.cast.length >= Dopa.casting.need();
+}
+function showDone(state) {
+return !!(state.show && state.show.index >= state.show.total);
+}
+function cutShort(state) {
+return Dopa.money.left(state.money) < 0;
+}
 
 
 function noticeOf(state) {

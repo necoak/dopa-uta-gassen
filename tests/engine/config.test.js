@@ -311,6 +311,10 @@ test('T-606 ドパ歌：おすすめ（config.recommend）と知らせだけの�
     { phase: 'budget', when: 'spun' },
     { phase: 'train', when: 'spun' },
     { phase: 'news', when: 'boom' },
+    // T-619（11.3 (r3)。D-072 (k2)）：打診のそろったあと・本番の全員のあと・ケチ進行で0以上に戻ったあと（前の期待：上の3行だけ）
+    { phase: 'offer', when: 'full' },
+    { phase: 'show', when: 'done' },
+    { phase: 'cut', when: 'recovered' },
   ]);
   const whens = Array.from(Dopa.engine.noticeWhens);
   for (const row of n.phases) assert.ok(whens.includes(row.when), `when ${row.when}`);

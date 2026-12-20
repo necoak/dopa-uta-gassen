@@ -117,9 +117,18 @@ test('(1) plan.themes：favors（だれに効くか）があり、effectTexts �
     // 2つ目の文と favors：出来（grade）か話題性（buzz）のジャンル・格の字
     const part = t.effect.grade || t.effect.buzz;
     const tierWords = (part.tiers || []).map((k) => config.tiers.find((x) => x.key === k).label);
-    // favors は「90年代/2000年代」の形、効き目の文は画面の札の幅に収めるため「90/2000年代」の形（年代の数字は入る）
-    for (const w of (part.genres || []).map((g) => genreWord[g]).concat(tierWords)) assert.ok(t.favors.includes(w), `${t.id} favors ${w}`);
+    // T-619（宿題 H-061 (2)。D-072）：favors と効き目の文は、どちらも画面の札の幅に収まる「90/2000年代」「演歌/歌謡曲」の形にそろえる
+    // （前の期待：favors は「90年代/2000年代」、効き目の文は「演歌・歌謡曲」「90/2000年代」で、書き方が違っていた）
+    for (const w of (part.genres || []).map((g) => effWord[g]).concat(tierWords)) assert.ok(t.favors.includes(w), `${t.id} favors ${w}`);
     for (const w of (part.genres || []).map((g) => effWord[g]).concat(tierWords)) assert.ok(t.effectTexts[1].includes(w), `${t.id} effectTexts ${w}`);
+    // ジャンルが2つ以上なら「/」でつなぎ、続く「○○年代」は最後の1つだけ「年代」を付ける。favors と効き目の文で同じ字の並び
+    const gw = (part.genres || []).map((g) => genreWord[g]);
+    if (gw.length >= 2) {
+      const run = gw.map((w, i) => (i < gw.length - 1 && /年代$/.test(w) && /年代$/.test(gw[i + 1]) ? w.replace(/年代$/, '') : w)).join('/');
+      assert.ok(t.favors.includes(run), `${t.id} favors に「${run}」`);
+      assert.ok(t.effectTexts[1].includes(run), `${t.id} effectTexts に「${run}」`);
+      assert.ok(!t.favors.includes('・' + gw[1]) && !t.effectTexts[1].includes('・' + gw[1]), `${t.id} ジャンルの区切りは「/」`);
+    }
     assert.ok(t.effectTexts[1].includes(t.effect.grade ? '出来' : '話題'), `${t.id} 出来か話題性の文`);
     for (const text of t.effectTexts.concat([t.favors])) assert.deepEqual(badWords(text), []);
   }
