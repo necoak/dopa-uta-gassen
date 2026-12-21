@@ -53,7 +53,7 @@
   // リールの演出の数（ui.motion.begin を包んで数える。ui.motion.log は 50 件までなので使わない）
   const runs = []; const origBegin = ui.motion.begin; ui.motion.begin = function () { const e = origBegin.apply(this, arguments); runs.push(e); return e; };
   let stopsPressed = 0, waited = 0; const waitMs = [];
-  const EXPECT = { budget: LIVE && STOP ? 2 : 1, plan: 3, train: 1, sponsor: 1 + SPON, offer: 2, stage: 1, guest: 1, news: 1, announce: 1, trouble: 1, order: 1, show: 1, result: 1, ending: 1 };
+  const EXPECT = { budget: LIVE && STOP ? 2 : 1, plan: 1, train: 1, sponsor: 1 + SPON, offer: 2, stage: 1, guest: 1, news: 1, announce: 1, trouble: 1, order: 1, show: 1, result: 1, ending: 1 };
   const errs = [];
   window.addEventListener('error', (e) => errs.push(e.message));
   const origErr = console.error;
@@ -87,9 +87,15 @@
       // 画面ごとの最少のタップ。回324-1：おすすめが選ばれた状態で開く画面（T-606。plan のテーマ・司会、sponsor の既定の選び）は、開いたときの選びを見て数える
       // （plan＝選ばれていないものの数＋主ボタン 1、sponsor＝足りない社の数＋主ボタン 1）。知らせだけの画面だけの訪問（news の好調）は 0
       const want = (v) => v.holdOnly ? 0 : v.sc === 'plan' ? 1 + (v.pre.theme ? 0 : 1) + (v.pre.host ? 0 : 1) : v.sc === 'sponsor' ? 1 + Math.max(0, SPON - v.pre.spon) : EXPECT[v.sc];
+      // 回326（T-606。企画書15.3「企画会議・スポンサー営業・演出の発注は、開いたときに『おすすめ』が選ばれた状態にし、主ボタン1回で進める」）：
+      // 開いたときの選びを見て数えるだけだと、おすすめが選ばれていなくても最少が増えるだけで通ってしまうので、企画会議・スポンサー営業は
+      // 開いたとき（最初のタップの前）におすすめが選ばれていることを要る（config は読まず、企画書15.3の plan・sponsor を固定で検査する）（plan＝テーマと司会の両方、sponsor＝1社以上。上限 max 社以内）
+      const PRESEL = ['plan', 'sponsor']; // 企画書15.3の文で決めた画面（config.recommend.preselect は読まない。config を空にされても検査が消えないように）
       const endVisit = () => {
         if (!visit) return;
-        const sc = visit.sc; const key = sc + ':' + visit.taps; if (cur && !cur.closed) (cur.seq = cur.seq || []).push(sc + ':' + visit.taps); else if (sc === 'year' && visit.taps) lead.seq.push(sc + ':' + visit.taps);
+        const sc = visit.sc;
+        if (sc === 'plan' && PRESEL.includes('plan') && !(visit.pre.theme && visit.pre.host)) fail('seed ' + seed + ' plan を開いたときテーマ' + (visit.pre.theme ? 'あり' : 'なし') + '・司会' + (visit.pre.host ? 'あり' : 'なし') + '（15.3：おすすめが選ばれた状態で開く）');
+        if (sc === 'sponsor' && PRESEL.includes('sponsor') && !(visit.pre.spon >= 1 && visit.pre.spon <= Dopa.config.sponsor.max)) fail('seed ' + seed + ' sponsor を開いたとき選ばれた社が ' + visit.pre.spon + '（15.3：おすすめが選ばれた状態で開く。1〜' + Dopa.config.sponsor.max + '）'); const key = sc + ':' + visit.taps; if (cur && !cur.closed) (cur.seq = cur.seq || []).push(sc + ':' + visit.taps); else if (sc === 'year' && visit.taps) lead.seq.push(sc + ':' + visit.taps);
         if (sc === 'year' && visit.taps !== 0) fail('seed ' + seed + ' year の1回の画面で ' + visit.taps + ' タップ（知らせの有無にかかわらず 0 のはず。T-607）');
         { const h = visit.stops ? visitHistStop : visitHist; h[key] = (h[key] || 0) + 1; }
         if (sc === 'cut') { if (visit.taps !== visit.cutClicks + 1) fail('seed ' + seed + ' cut taps ' + visit.taps + ' != ' + (visit.cutClicks + 1)); }

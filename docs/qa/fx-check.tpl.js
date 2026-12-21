@@ -1078,14 +1078,15 @@
     ui.motion.live(true);
     // シードを選ぶ（エンジンだけで）
     const pick = { found: [], none: [] };
-    for (let s = 1; s <= 60 && (pick.found.length < 3 || pick.none.length < 3); s++) {
+    // 回326：T-606（おすすめのスポンサー）で乱数の通り道が変わり、1年目の不祥事で「見つかる」が 1〜60 に2つしかなくなった（11・32）ので、探す範囲を 1〜200 にした（3つずつ要るのは同じ）
+    for (let s = 1; s <= 200 && (pick.found.length < 3 || pick.none.length < 3); s++) {
       if (!toScandal(s)) continue;
       const { ev } = engineSearch();
       const k = ev.found ? 'found' : 'none';
       if (pick[k].length < 3) pick[k].push(s);
     }
     note('シード（1年目に探せる不祥事。エンジンだけで先に引いた found）' + j(pick));
-    if (pick.found.length < 3 || pick.none.length < 3) fail('1〜60 に見つかる／見つからないのシードが3つずつない');
+    if (pick.found.length < 3 || pick.none.length < 3) fail('1〜200 に見つかる／見つからないのシードが3つずつない');
     const mathR = Math.random; let randCalls = 0;
 
     async function playSearch(seed, opts) {
@@ -1195,7 +1196,8 @@
     note('m3 「止める」：すぐ・半ば・寸前（found／none）で、エンジンに出さず・その場で結果の箱が stopped・字が sponsorSearched.found・skipped・state 同じ・音 tick,stop,win|miss（stop は1回）・待っても増えない');
 
     // m2：news（好調・不祥事の探す前）・trouble を開いても音・振動を求めない（開いた直後と、揺れ・光の動きのあとまで）
-    const openCases = [['好調の news', () => toBoom(1) || toBoom(2) || toBoom(3)], ['不祥事の news（探す前）', () => toScandal(pick.found[0])], ['不祥事の news（探す前。探すと見つからない seed）', () => toScandal(pick.none[0])], ['trouble', () => { for (let s = 1; s <= 60; s++) if (toTrouble(s)) return true; return false; }]];
+    // 回326：好調の news は T-606 で乱数の通り道が変わり、前の seed 1・2・3 の1年目に好調がなくなったので、1〜60 の最初の好調で開く
+    const openCases = [['好調の news', () => { for (let s = 1; s <= 60; s++) if (toBoom(s)) return true; return false; }], ['不祥事の news（探す前）', () => toScandal(pick.found[0])], ['不祥事の news（探す前。探すと見つからない seed）', () => toScandal(pick.none[0])], ['trouble', () => { for (let s = 1; s <= 60; s++) if (toTrouble(s)) return true; return false; }]];
     for (const [label, go] of openCases) {
       clearLogs();
       if (!go()) { fail('m2 ' + label + ' に着かない'); continue; }
@@ -1371,6 +1373,9 @@
     async function playFlash(label, caseKey, o) {
       o = o || {};
       const c = CASES[caseKey]; const seed = seeds[caseKey];
+      // 回326（T-607。PO の判断 (12)）：好調の news（view の notice.only）は知らせだけの知らせ（hold）。ニュースの画面へ移らず、noticeHold 秒（動きを減らす設定でも縮めない。早送りは÷倍率）出して、
+      // 自分で proceed を出して年の進行を続ける。data-fx は flash:notice・記録の key は noticeHold・増える額（view の news.delta）を出す。終わると state は advance のあとに proceed を出した結果、画面は year、操作は advance 1回＋proceed 1回
+      const hold = caseKey === 'boom';
       const ex = (what) => ' [' + label + ' seed ' + seed + '] ' + what;
       if (seed === null || !toBefore(seed, c.want)) { fail(ex('1歩手前に着かない')); return null; }
       const base = ui.app.state; const r = peek(base); const evo = openedOf(r); const afterJ = j(r.state); const E1 = expectOf(base, r);
@@ -1380,14 +1385,15 @@
       ui.show('year'); stopAllCalls = 0; /* 前の画面の leave が呼ぶ stopAll は数えない */ const t0 = performance.now();
       const f = await waitFlash(stepMs + 1500); const tF = performance.now() - t0; Math.random = mathR;
       if (!f) { fail(ex('知らせが出ない（' + Math.round(stepMs + 1500) + 'ms 待った）')); ui.show('title'); return null; }
-      const ms = expMs('eventFlash', reduceNow(), !!o.fast);
+      const ms = hold ? (T.noticeHold * 1000) / (o.fast ? T.fastForward : 1) : expMs('eventFlash', reduceNow(), !!o.fast);
+      const holdAfterJ = hold ? j(realApply.call(E, r.state, E.actions(r.state).find((a) => a.type === 'proceed')).state) : null;
       // 出ている途中
       if (scr() !== 'year' || ui.app.state.phase !== evo.key) fail(ex('知らせのあいだは画面 year・state の phase は ' + evo.key + ' のはず（画面 ' + scr() + '・phase ' + ui.app.state.phase + '）'));
       if (j(ui.app.state) !== afterJ) fail(ex('知らせのときの state が advance だけの結果と違う'));
       if (applyCount.advance !== 1 || applyTotal !== 1) fail(ex('エンジンに出した操作 ' + j(applyCount) + '（advance 1回だけのはず）'));
       if (tF < stepMs - 2 || tF > stepMs + 150) fail(ex('1歩の待ち ' + tF.toFixed(0) + 'ms が timing.' + vB.period.key + '（' + stepMs + 'ms）と違う'));
       const root = $('.screen');
-      const fxName = 'flash:' + c.kind;
+      const fxName = hold ? 'flash:notice' : 'flash:' + c.kind;
       if (root.getAttribute('data-fx') !== fxName) fail(ex('data-fx が ' + fxName + ' でない（' + root.getAttribute('data-fx') + '）'));
       const fe = flashEl();
       if (!fe) fail(ex('.y-flash がない'));
@@ -1395,6 +1401,12 @@
         if (fe.getAttribute('data-flash') !== c.kind) fail(ex('data-flash が ' + c.kind + ' でない（' + fe.getAttribute('data-flash') + '）'));
         if (fe.getAttribute('data-flash-key') !== evo.key) fail(ex('data-flash-key が ' + evo.key + ' でない'));
         if (fe.getAttribute('data-mode') !== 'live') fail(ex('data-mode が live でない'));
+        if (fe.hasAttribute('data-flash-hold') !== hold) fail(ex('data-flash-hold が ' + hold + ' でない'));
+        if (hold) {
+          const dl = fe.querySelector('.y-flash-delta .delta'); const wantD = ui.fmt.delta(E.view(r.state).news.delta);
+          if (!dl || dl.textContent !== wantD) fail(ex('増える額「' + (dl && dl.textContent) + '」が view の「' + wantD + '」と違う'));
+          if (yst().flash.hold !== true || yst().flash.left !== ms) fail(ex('知らせの hold・left が違う ' + j(yst().flash) + '（期待 left ' + ms + '）'));
+        }
         if (fe.classList.contains('kind-alarm') !== (c.kind === 'alarm')) fail(ex('赤（kind-alarm）が合わない'));
         if (txt($('.y-flash-name')) !== E1.name) fail(ex('知らせの名前「' + txt($('.y-flash-name')) + '」が view の「' + E1.name + '」と違う'));
         if (txt($('.y-flash-sub')) !== E1.sub) fail(ex('知らせの中身「' + txt($('.y-flash-sub')) + '」が view の「' + E1.sub + '」と違う'));
@@ -1418,7 +1430,8 @@
       const entry = ui.motion.log[0];
       if (!entry) { fail(ex('ui.motion.log に行がない（演出を始めていない）')); await waitGone(ms + 1500); ui.show('title'); return null; }
       if (entry) {
-        if (entry.name !== fxName || entry.key !== 'eventFlash') fail(ex('motion.log の name・key が ' + fxName + '・eventFlash でない（' + entry.name + '・' + entry.key + '）'));
+        const wantKey = hold ? 'noticeHold' : 'eventFlash';
+        if (entry.name !== fxName || entry.key !== wantKey) fail(ex('motion.log の name・key が ' + fxName + '・' + wantKey + ' でない（' + entry.name + '・' + entry.key + '）'));
         if (!near(entry.ms, ms, 1e-6)) fail(ex('ms ' + entry.ms + '（期待 ' + ms + '）'));
       }
       // 自分で消えるのを待つ
@@ -1427,13 +1440,19 @@
       const len = entry.endedAt - entry.startedAt;
       if (entry.skipped) fail(ex('自分で消えたのに skipped'));
       if (len < ms - 1 || len > ms + 150) fail(ex('実際の長さ ' + len.toFixed(1) + 'ms が ms（' + ms + '）以上 +150 以内でない'));
+      if (hold) {
+        if (scr() !== 'year' || ui.app.state.phase !== 'year') fail(ex('終わったあとの画面・phase が year でない（' + scr() + '・' + ui.app.state.phase + '）'));
+        if (j(ui.app.state) !== holdAfterJ) fail(ex('終わったあとの state が advance のあとに proceed を出した結果と違う'));
+        if (applyTotal !== 2 || applyCount.advance !== 1 || applyCount.proceed !== 1) fail(ex('終わるまでにエンジンへ出した操作 ' + j(applyCount) + '（advance 1回と proceed 1回のはず）'));
+      } else {
       if (scr() !== evo.key) fail(ex('終わったあとの画面が ' + evo.key + ' でない（' + scr() + '）'));
       if (j(ui.app.state) !== afterJ) fail(ex('終わったあとの state が advance だけの結果と違う'));
       if (applyTotal !== 1) fail(ex('終わるまでにエンジンへ ' + applyTotal + ' 回操作を出した（advance の1回だけのはず）'));
+      }
       if ($('[data-fx]')) fail(ex('終わったあとも data-fx が残る'));
-      if (yst().ticking || yst().flash) fail(ex('終わったあとも year のタイマー・知らせが残る'));
+      if (hold ? (!yst().ticking || yst().flash) : (yst().ticking || yst().flash)) fail(ex(hold ? '終わったあと年の進行が続いていない（ticking・知らせ ' + j(yst()) + '）' : '終わったあとも year のタイマー・知らせが残る'));
       await sleep(300);
-      if (snd() !== (c.kind === 'alarm' ? 'alarm' : 'event') || applyTotal !== 1 || ui.motion.log.length !== 1) fail(ex('終わったあとに音・操作・演出が増えた（音 ' + snd() + '・apply ' + applyTotal + '・motion ' + ui.motion.log.length + '）'));
+      if (snd() !== (c.kind === 'alarm' ? 'alarm' : 'event') || applyTotal !== (hold ? 2 : 1) || ui.motion.log.length !== 1) fail(ex('終わったあとに音・操作・演出が増えた（音 ' + snd() + '・apply ' + applyTotal + '・motion ' + ui.motion.log.length + '）'));
       if (stopAllCalls) fail(ex('自分で終わったのに音を止めた（stopAll ' + stopAllCalls + ' 回。短い知らせで音が切れる）'));
       if (randCalls) fail(ex('Math.random を ' + randCalls + ' 回引いた'));
       if (o.fast) ui.pace.reset(false);
@@ -1487,6 +1506,35 @@
     { const r = await skipCase('降板', 'trouble', { after: 100 }); if (r) note('m2 押す（降板の赤い知らせ）：すぐ trouble の画面・skipped・操作0・state 同じ・音 alarm のまま止めない'); }
     { const r = await skipCase('不祥事', 'scandal', { after: 100 }); if (r) note('m2 押す（不祥事の赤い知らせ）：同じ'); }
     { const r = await skipCase('止めているあいだ', 'budget', { after: 100, pause: true }); if (r) note('m2 止めているあいだに押す：すぐ budget の画面・skipped・操作0・state 同じ・year に戻ると止まったまま'); }
+    // 回326（T-607。PO の判断 (12)）：好調の知らせ（hold。view の notice.only）を押すと、ニュースの画面へ移らずに proceed を1回だけ出して年の進行が続く
+    // （待たずにすぐ。年の進行のタイマーは入れ直される）。state は advance のあとに proceed を出した結果と JSON で同じ
+    {
+      const c = CASES.boom; const seed = seeds.boom; const ex = (what) => ' [skip 好調（hold） seed ' + seed + '] ' + what;
+      if (seed === null || !toBefore(seed, c.want)) fail(ex('1歩手前に着かない'));
+      else {
+        const base = ui.app.state; const r = peek(base);
+        const holdJ = j(realApply.call(E, r.state, E.actions(r.state).find((a) => a.type === 'proceed')).state);
+        ui.pace.reset(false); resetApply(); clearLogs(); stopAllCalls = 0;
+        ui.show('year'); stopAllCalls = 0;
+        const f = await waitFlash(T[E.view(base).period.key] * 1000 + 1500);
+        if (!f) fail(ex('知らせが出ない'));
+        else {
+          await sleep(100);
+          const sndBefore = snd(); const e0 = ui.motion.log[0]; resetApply();
+          flashEl().click(); // 本物のボタン（知らせ）
+          if (scr() !== 'year' || ui.app.state.phase !== 'year') fail(ex('押したのに年の進行に戻らない（画面 ' + scr() + '・phase ' + ui.app.state.phase + '）'));
+          if (applyTotal !== 1 || applyCount.proceed !== 1) fail(ex('押してエンジンに出した操作 ' + j(applyCount) + '（proceed 1回のはず）'));
+          if (j(ui.app.state) !== holdJ) fail(ex('押したあとの state が advance のあとに proceed を出した結果と違う'));
+          if (!e0 || !e0.skipped || e0.endedAt === null || e0.name !== 'flash:notice') fail(ex('演出が skipped で閉じていない ' + j(e0)));
+          if (yst().flash || !yst().ticking) fail(ex('押したあと知らせが残る・年の進行が止まっている ' + j(yst())));
+          if ($('[data-fx]')) fail(ex('押したあとも data-fx が残る'));
+          if (stopAllCalls) fail(ex('押したら音を止めた（stopAll ' + stopAllCalls + '）'));
+          if (snd() !== sndBefore) fail(ex('押したら音が増えた'));
+          note('m2 押す（好調の知らせ＝知らせだけの知らせ）：ニュースの画面へ移らず proceed 1回で year のまま・skipped・年の進行が続く・state は advance のあとに proceed を出した結果と同じ・音を止めない');
+        }
+        ui.pace.reset(true);
+      }
+    }
 
     // 止める：知らせも止まる → 「▶ 進める」で残りから続く
     {
@@ -1985,7 +2033,7 @@
     };
     if (MODE !== 'showpreset') ui.motion.live(true); // 見本は live にする前の静止画を見る
     const reduced = ui.motion.reduced();
-    const seedShow = 4; // 1年目の7組目で伝説の名演が出る（dev-ui の報告。この式が自分で確かめる）
+    const seedShow = 3; // 1年目の7組目で伝説の名演が出る（この式が自分で確かめる）。回326：T-606（開いたときにおすすめを選ぶ）で乱数の通り道が変わり、前の seed 4 では出なくなったので seed 3 に替えた（seed 1〜60 を ui.drive で探して決めた。同じ「7組目」）
 
     // ---- 1年の本番を通して、組ごとに確かめる（show・showfast） ----
     async function runPass(fastStart, seed) {
@@ -2447,7 +2495,13 @@
       if (j(ui.app.state) !== s0 || scr() !== 'show' || SS().ticking) fail(pr + '：1.3秒待ったら変わった');
       note(pr + '：静止画（音・振動・曲・AudioContext・タイマー・data-fx・.enter なし）。1.3秒待っても state・画面が同じ。主ボタン「' + ($('[data-primary]') ? $('[data-primary]').textContent : '-') + '」');
       // 押しても結果は変わらない：止める↔進める（done は結果へ）
-      if (pr !== 'done') {
+      // 回326：legend の見本は伝説の名演が最後の組で出た直後（全員が歌ったあと＝view.show.done）に着くことがあり、そのときは「▶ 進める」がなく主ボタンが「結果へ」だけ。
+      // 止める↔進めるは歌っている途中の見本だけで見る。done の形では、止める・進めるの押しがなく、主ボタンが「結果へ」であることを見る
+      if (pr !== 'done' && E.view(ui.app.state).show.done) {
+        const pm = $('[data-primary]');
+        if ($('.sh-pause') || !pm || pm.textContent.replace(/\s/g, '') !== '結果へ') fail(pr + '：全員が歌ったあとの見本に「▶ 進める」がある、または主ボタンが「結果へ」でない（' + (pm && pm.textContent) + '）');
+        else note(pr + '：全員が歌ったあと（最後の組が伝説の名演）。「▶ 進める」はなく主ボタン「結果へ」');
+      } else if (pr !== 'done') {
         resetApply(); ui.motion.live(true);
         const pb = $('.sh-pause'); pb.click();
         if (applyTotal !== 0) fail(pr + '：「▶ 進める」でエンジンに出した');
