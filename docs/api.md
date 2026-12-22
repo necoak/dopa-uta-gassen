@@ -2,6 +2,8 @@
 
 持ち主：PM（変えるときは PM の承認が要る。`CLAUDE.md`）。
 
+更新：2026-12-22（**M7 の計画：声がけ制**。PM。企画書16節（ユーザーの決定 D-073）の約束の**案**を、新しい12節「声がけ制の約束の案」にまとめて足した（どれも「案」の印付き。実装はまだない）。育成スピンを外す（【変える】12.1）、声がけ会議（12.2）、約束を守る・破る（12.3）、謹慎と引退宣言（12.4）、スポンサーの縛りを声がけに寄せる（12.5。11.5 を置き換える）、保存（12.6）、sim の2つの AI（12.7）、タップ（12.8）。11.3 の `train` の行と 11.5 は12節で置き換える。PO の判断（`docs/backlog.md` の「PO の判断（回400）」）で推奨と違うものが決まったら、回402 の pm が直す。実装のあと回484 の pm が「案」を外して各節に写す）
+
 更新：2026-12-20（**回320-1 タップの手当て**。PM。11.3 に (r3)（知らせだけの画面に、打診のそろったあと・本番の全員のあと・ケチ進行で0以上に戻ったあとを足す）と (r4)（操作 `autoCut`＝おまかせで削る）の**案**を足し、(r2) の `cut` の注と秒数の行を合わせた。どれも【足す】（いまある操作・view の意味は変えない。`autoCut` は `actions()` の並びのいちばん後ろ）。実装は T-619（dev-engine）・T-620（dev-ui）。PO の判断 (k2)(k3)（`docs/backlog.md` の M6「タップの手当て（回320-1）」）が (b) なら、その分を消す。回362 の pm が実装に合わせて案の印を外し、4節・5節・9.5節に写す）
 
 更新：2026-12-19（**M6 の計画**。PM。企画書15節（テストプレイからの改善。issue #1〜#7）の約束の**案**を、新しい11節「M6 の約束の案」にまとめて足した（どれも「案」の印付き。実装はまだない）。【足す】ものと、約束の意味を変える【変える】もの（11.3 の開いたときのおすすめの選択、11.5 のスポンサーの縛り）を分けて書いた。【変える】ものは PO がシニアPM に相談して決める（`docs/backlog.md` の M6 の回301）。ほかの節はまだ書き換えていない（回362 の pm が実装に合わせて写す））
@@ -1844,3 +1846,143 @@ view  singer = { …（7節・11.2）, star: bool, trait: { key, label, short, t
 - sim（9.5節）：2つの AI は持ち味を見ない（`config.sim` と決め方を変えない。企画書15.2a。持ち味を見る AI は足さない＝PM の決定、2026-12-20）。持ち味を考えて使う人が少し得をするのはよい
 - バランスで動かしてよい値と順、I3 が割れたときの手順は `docs/backlog.md` の「T-617 の完了条件」（持ち味の効き目の大きさを最初に動かす。回301 の推奨と同じ考え）
 - 確かめ方（T-617）：I1〜I7 が 7/7。名物歌手の固定・新人の持ち味と顔・8種がそれぞれ名前どおりに効く（上の表の「確かめ方」）・M5 の形の保存の読み込みを `tests/engine/` で。T-603：sim の出力が前と一字も同じ
+
+## 12. 声がけ制の約束の案（M7。企画書16節。D-073。2026-12-22 PM。**案**）
+
+企画書16節（ユーザーの決定 D-073。16節は前の節（15節を含む）より優先）のための約束の**案**。実装はまだない。名前・キー・数は案で、dev-engine が変えたら報告に書く（M7 の記録の回＝`docs/backlog.md` の M7 の割り当て表の回484 の pm が、実装と報告に合わせて「案」を外し、1節・3節・3.1節・3.2節・4節・4.1節・5節・6節・7節・8.1節・9節・9.5節に写す）。PO の判断（`docs/backlog.md` の「PO の判断（回400）」の (b1)〜(b19)）で推奨と違うものが決まったら、回402 の pm がこの節を直す。
+
+**印**は 11節と同じ：【足す】＝いまある値の意味と形を変えない。【変える】＝約束の意味を変える・消す（10節。PO がシニアPM に相談して決める。M7 の割り当て表の回401）。**数値はすべて仮**（`node tools/sim.mjs` で決める。決めるのは T-708）。
+
+どの案にも共通：view と `actions()` は乱数を引かず state を書き換えない（M1 の C6）。保存の形の版 `v` は 1 のまま（保存は年の始めだけで、下で足す state のキーは年の始めには空か既定の値）。**11節のうち、11.3 の `train` の行（(r1) の育成スピンのおすすめ、(r2) の `train` の回したあと）と 11.5（スポンサーの縛り）は、この節で置き換える**（11.5 は実装されていない案なので、置き換えても実装を壊さない）。11.1・11.2・11.3 のほかの行・11.4・11.6・11.7 はそのまま。
+
+### 12.1 育成スピンを外す（企画書16.1。T-701・T-702）
+
+- 【変える】予定のイベント `trainSpring`・`trainSummer`・`trainAutumn` と phase `train` をなくす（`config.events`・`calendar.eventDates`・`config.train`・`timing.trainSpin`・`notice.phases` の `train` の行・`recommend.texts.train`・`trainCast`）。操作 `spinTrain`、イベント `trainSpun`、view の `train`、state の `train`、`counts.spins.train`、`Dopa.train`（`src/engine/train.js`）、sim の `decideTrain`・`trainSpins`・`trainRankUps`・`trainOutcomes`・stats の `trainRankUpRate`・`trainOutcomeDist`（`tools/sim.mjs` の参考の行）、11.3 (r1) の `train.recommended`、(r2) の `train` の回したあとをなくす
+- 歌手の数値は、年の中のできごと（勢い・人気の上下。4.3節）と、毎年の伸び・衰え（`growth`。4節「`nextYear` のときに起きること」）だけで動く（企画書16.1）。どちらの式も変えない（バランスで動かすのは T-708）
+- **乱数の順**：育成スピンの日（5月26日・8月20日・10月5日）は、いまは開いて止まるのでその日の (3)(4) の乱数を引かない（4.2節）。なくすと、その日もほかの日と同じく (3)(4) を引く。**乱数を引く順が変わる**（5月26日から先の全部。1節。新しい順は `uta.js` の頭の注に書き、回484 で 1節に写す）
+- 画面：画面 `train` と見本 `train`・`train:spinning`・`train:spun`・`train:autumn`・`train:info` をなくす（`listScreens()` から外す。`tests/e2e/targets.json` から5つ消す）
+- 保存（8.1節）：M6 の形の保存（年の始め。`train` は null、`done` は空）は、`train` のキーがあってもなくても読む（読んだら捨てる）。`counts` に `spins.train` があってもよい
+
+### 12.2 声がけ会議（企画書16.2・16.3。T-703）
+
+```js
+config.events: [budget, plan, sponsor, booking, offer, stage, announce, order, show]   // (v0) sponsor と booking の順は PO の判断 (b3)
+config.calendar.eventDates.booking = { month: 5, day: 26 }                           //     案（(b3) が (a) なら sponsor を 5月19日へ）
+config.booking = {                                                                     // (v1)
+  slots: [ { key, label, short } ],     // 6つ。並びは曲順の前から：opener1 はじめの1組目・opener2 はじめの2組目・midpoint 中締め・
+                                        //   feature イベント枠・tori トリ・ootori 大トリ
+  depositRate: 0.3,                     // 声がけ料 ＝ 年の初めの相場 × これ（企画書16.3「3割ほど」）
+  feature: { … },                       // イベント枠にテーマに合う歌手を入れたときの効き目（企画書16.2。形は dev-engine の案。値は T-707）
+  share,                                // おすすめの声がけ料＋残りの合計の上限（予算に対する割合。(v6)）
+  texts: { … }
+}
+state.bookings = [{ slot, singerId, base, deposit, rest, moved, mood }]   // (v2) 今年の声がけ（年の始めに []）
+state.booking  = { draft: { <slot>: singerId } } | null                   //      phase booking のあいだだけ
+singer(view)   = { …, booked: slotKey | null }                            // (v3)
+booking(view)  = { slots: [{ key, label, short, index, singerId, deposit, rest }],                // (v4)
+                   rows: [{ singerId, deposit, rest, canPick, reason, slot }],
+                   totals: { deposit, rest }, leftAfter, recommended: { picks: { <slot>: id }, reason }, blockers: [] }
+{ type: 'pickBooking', slot, singerId }   { type: 'clearBooking', slot }   { type: 'proceed' }        // (v5)
+// イベント bookingClosed { picks: [{ slot, singerId, deposit, rest }], deposit }（と eventClosed）
+// 予算の行（使ったお金）：booking「声がけ料（{name}）」・bookingRest「出演料の残り（{name}）」
+```
+
+- 【足す】(v0) 予定のイベント `booking`（声がけ会議）と phase `booking`。**企画会議のすぐあと**（企画書16.2）。日付は案（PO の判断 (b3) で、スポンサー営業との前後が決まる）
+- 【足す】(v1) **枠と曲順の位置**：出場者が n 組のとき、`opener1` は1番目、`opener2` は2番目、`midpoint` は前半の最後（⌈n÷2⌉番目）、`feature` は後ろから3番目、`tori` は後ろから2番目、`ootori` は最後（8組なら 1・2・4・6・7・8番目。空く3番目と5番目は、声がけの枠でない位置）。中締めとイベント枠の位置は PO の判断 (b2)。式は `Dopa.show.slotIndex(slotKey, n)` の1か所に置く（出場者は最少で6組＝`perTeam × 2 − trouble.heavy.maxPerYear`。6組でも位置は重ならない）。トリ・大トリが最後の2組なのはいまと同じ
+- 【足す】(v2)(v5) **声がけ**：顔ぶれの歌手を1つの枠に1組（1組は1つの枠まで）。6つ全部埋めなくてよい。声がけでは打診のスロットを回さない（断られない。企画書16.2）。`pickBooking` で枠に入れる（ほかの枠にいた歌手なら移す。その枠にいた歌手は外れる）、`clearBooking` で空ける。`proceed` で確定し、**声がけ料（年の初めの相場 × `depositRate`。お金の桁で丸める）をその場で払う**（予算の行 `booking`）。残りが0を割ればケチ進行（打診と同じ。払えない声がけもできる）。`base` は年の初めの相場（4月1日の `singer.fee`）、`rest` は `base − deposit`
+- 【足す】**残りの払い**：出場歌手の発表（`announce`）の `proceed` で、出場者のうち声がけした歌手の `rest` を払う（予算の行 `bookingRest`。年の初めの相場のまま。人気が上がって相場が上がっても高くならない＝企画書16.3）。機嫌の値上がり（12.3）は調整費に含める
+- 【足す】**打診への合流**：打診（`offer`）に入ったとき、声がけした歌手を出場者（`state.cast`）に入れる（`{ id, fee: 0, feeKey: 'booked', team: null, booked: slot }`。返事のスロットを回さない）。`offer.need` は前と同じ（`perTeam × 2`）。残りの枠（声がけで埋めなかった枠と、声がけの枠でない位置）を打診で埋める（企画書16.2）。`offer.rows` では声がけした歌手を先頭に並べ、状態 `booked`（打診のボタンは出ない）。`autoOffer` は残りの枠だけを埋める
+- 【足す】**最初の曲順**：曲順の発表に入るとき、声がけした歌手をその枠の位置（`slotIndex`）に置き、ほかの出場者を残りの位置に、いまの決まり（人気の低い順・組が交互になるように）で並べる。打診で呼んだ歌手を空いた声がけの枠の位置に置いても、お金はかからない（PO の判断 (b6)）。組（朱組・銀組）は発表のとき自由に決める（声がけは組を決めない。PO の判断 (b18)）
+- 【足す】**イベント枠の効き目**（企画書16.2）：イベント枠の位置で歌う歌手がテーマに合う（11.2 (q4) `themeFit`）とき、本番の効き目が大きい（`config.booking.feature`。形は dev-engine の案：出来の寄せと、その時間の視聴率の上乗せ）。声がけしていなくても、その位置でテーマに合えば効く（位置の効き目）か、声がけした歌手だけか → **PO の判断 (b2)**
+- 【足す】(v4) view の `booking`：`slots[].index` は8組のときの曲順の位置（1から数える）。`rows` は顔ぶれの全員（人気の高い順）で、`canPick` が false の歌手は理由（`reason`。例「去年の約束を破られた」(12.3)）。`deposit`・`rest` はその歌手の声がけ料と残り。`leftAfter` は確定したあとの残り。`blockers` はいつも空（全部空けても進める）
+- 【足す】(v6) **おすすめと開いたときの選択**（企画書16.2 の最後の行。15.3 と同じ）：phase に入ったとき、`recommended.picks` を選んだ draft で始まる（`config.recommend.preselect` に `booking` を足す）。だから開いた直後の `actions()[0]` は `proceed`。おすすめの決まりは **sim の `balanced` の AI と同じにしない**（11.3 (r1) と同じ考え）。案：テーマに合う歌手を先に、人気の高い順に、後ろの枠（大トリ）から入れ、声がけ料と残りの合計が「予算の合計 × `booking.share`」に収まるまで。イベント枠にはテーマに合う歌手のうちいちばん人気の高い人
+- 【足す】(v3) view の `singer.booked`：今年声をかけた枠のキー（なければ null）。くわしく見るシート（11.6）に「声がけ：大トリ」などを出す
+- 【変える】4.1節の1年の最少タップに `booking` の 1（おすすめのまま「決めて先へ」）を足し、`train` の 3 を消す
+
+### 12.3 約束を守る・破る（企画書16.3・16.4。T-704）
+
+```js
+state.bookings[].moved, mood                                             // (w1) 動かした・機嫌の下がり（0 か負の数）
+state.grudges = [{ singerId, year }]                                     // (w2) 外された歌手（年をまたいで残す。翌年の分だけ効く）
+offer(view)   = { …, rows: [{ …, booked, release: { penalty, leftAfter, breaks } | null }] }   // (w3)
+{ type: 'releaseBooking', singerId }                                     // (w4) 打診の画面で、声がけを取り消す
+order(view)   = { …, slots: [{ …, slotKey, booked }], adjust: [{ singerId, slot, cost }], adjustCost, leftAfterAdjust }   // (w5)
+config.booking.move    = { fixed, restRate, moodGrade }                  //   調整費 ＝ fixed ＋ rest × restRate、機嫌で出来を下へ寄せる割合
+config.booking.release = { rate, refusal }                               //   違約金 ＝ rest × rate、翌年の打診のお断りの上乗せ
+// 予算の行（使ったお金）：adjust「調整費（{name}）」・bookingPenalty「違約金（{name}）」。イベント bookingMoved・bookingReleased
+```
+
+- 【足す】(w5) **動かす**：曲順の発表の `proceed`（確定）のとき、声がけした歌手が自分の枠の位置（`slotIndex`）にいなければ「動かした」とする。その歌手ごとに**調整費**（`fixed ＋ rest × restRate`。予算の行 `adjust`）を払い、機嫌が1段下がる（`mood −1`）。**判定は曲順の確定の1回だけ**（`swap` のたびには払わない）。`order.adjust` は「いまのまま確定したら払う」一覧（乱数を引かない）、`leftAfterAdjust` はそのときの残り。画面は `adjust` があるとき確定を2回押しにする（企画書16.4「決める前に見せる（2回押し。V1）」）
+- 【足す】**機嫌**：`mood` が負の歌手は、本番の出来が下振れしやすい（`show.gradeProbs` で、`moodGrade × |mood|` の割合だけ1つ下の出来へ寄せる。持ち味の `clutch` の逆の形）。機嫌の下がりの値上がり（企画書16.3「残りの払いが値上がりする」）は調整費の `rest × restRate` で表す（残りは発表で払い済みなので、別の行にしない）
+- 【足す】(w3)(w4) **外す**：打診の画面で、声がけした歌手の行に「声がけを取り消す」（`releaseBooking`）。押すと出場者と `bookings` から外し、**違約金**（`rest × release.rate`。予算の行 `bookingPenalty`）を払う。払った声がけ料は戻らない。空いた枠は打診で埋める。`rows[].release` は「いま取り消したら」の違約金と残り（乱数を引かない）。画面は2回押し（取り返せない選択。V1）。外せるのは**打診の画面だけ**（PO の判断 (b8)）
+- 【足す】(w2) **翌年**：外された歌手は `grudges` に入り、**翌年**は声がけの一覧で `canPick` が false（理由つき）、打診のお断りに ＋ `release.refusal`（理由の行「去年、約束を破られた」）。その次の年からは効かない。PO の判断 (b7)
+- 【足す】**破ったことにしないとき**（プレイヤーのせいでない）：降板（4.3節）・謹慎（12.5）で枠が詰まって位置がずれた、引退宣言の歌手が来ない（12.5）。このとき調整費・機嫌・違約金はない。ただし引退宣言の歌手を呼んで大トリを求められ、声がけした歌手が動いたとき（12.5 のしわ寄せ）は、プレイヤーの選択なので**動かした**とする
+- 【足す】**16.4 急上昇**：勢い・人気の上下（`momentumKinds`）に「急上昇」（`surge`。人気と勢いの両方が大きく上がる）を足す。**声がけしていない・出場が決まっていない歌手だけ**に起きる。履歴の主な話（11.4 (s1) の `major`）。1年の回数と幅は config（T-708）。**乱数を引く順が変わる**（勢い・人気の上下を引くところ。4.2節の (4)）
+- sim の2つの AI は自分から約束を破らない（PO の判断 (b11)）。参考の行「声がけを動かした年」「声がけを外した年」
+
+### 12.4 謹慎と引退宣言（企画書16.5。T-705 引退宣言・T-706 謹慎）
+
+```js
+config.trouble.kinds.heavy += { key: 'suspension', label: '活動自粛' }        // (x1) 画面の字は PO の判断 (b10)
+config.trouble.suspension = { … }                                          //      起きやすさ（持ち味 scandal で ×）・起きうる期間・1年の上限
+state.retiring = [{ singerId, day, lastStage }]                             // (x2) 今年、引退を宣言した歌手
+singer(view)   = { …, retiring: bool, lastStage: bool }                     // (x3)
+config.offer.fees += { key: 'farewell', label: '特別な上乗せ', rate }       // (x4) 引退を宣言した・声がけしていない歌手だけ
+offer(view).rows[].farewellStage = { cost, leftAfter } | null               //      無理な演出を約束して頼む（必ず承諾）
+{ type: 'offer', singerId, feeKey: 'farewell' }   { type: 'offerFarewellStage', singerId }   // (x5)
+config.growth.farewell.announce = { from, to, lastStageBooked }             //      引退宣言の時期と、声がけしていればラストステージにしてくれる確率
+config.show.lastStage = { value, closing }                                  //      ラストステージの視聴率の上乗せ（トリ・大トリでさらに）
+// イベント retireAnnounced { singerId, booked, lastStage }・suspended { singerId, booked, before }
+```
+
+- 【変える】(x2) **引退宣言**：いまの「引退のほのめかし」（`farewellHint`。年の始めに立ち、次の年の始めに引退する）を残し、ほのめかしの立った歌手が**その年の途中**（`announce.from`〜`to`。案：6月〜10月）のある日に「今年で引退」と宣言する（履歴の主な話・`alert`。止めない知らせ）。宣言した歌手は次の年の始めに必ず引退する（`followThrough` は宣言した歌手には効かない）。大御所ほど起きやすいのは、いまのほのめかしの確率（格ごと）のまま。ほのめかしは view の `singer.farewellHint` に出ている（声がけ会議で「引退のうわさ」として見せる＝画面の案。PO の判断 (b9)）
+- 【足す】**声がけしていれば**：`lastStageBooked`（案 0.95）の確率でラストステージになる（`lastStage`。その歌手の時間の視聴率に ＋`show.lastStage.value`、トリ・大トリなら ＋`closing`）。残り（案 5%）は「ほかの場で最後を迎える」として来ない：声がけから外れ、**払った声がけ料を戻し**、破ったことにしない（PO の判断 (b9)）
+- 【足す】(x4)(x5) **声がけしていなければ**：打診はできるが、お断りに ＋（`farewell.refusal`。理由の行「引退の場は選びたい」）。受けてもらうには、**特別な上乗せ**（提示 `farewell`：相場 × `rate`。お断りを大きく下げる）か、**無理な演出**（`offerFarewellStage`：相場どおりのギャラ ＋ 演出の代金 `cost`。必ず承諾。予算の行 `farewellStage`）。受けたら `lastStage`。**しわ寄せ**：ラストステージの歌手は大トリを求める（最初の曲順で大トリの位置に置く）。そこに声がけした歌手がいれば、その歌手は動いたことになる（12.3 の調整費・機嫌。曲順の確定で判定し、`order.adjust` に出る）。PO の判断 (b9)
+- 【足す】(x1) **謹慎**（企画書16.5）：重いトラブルの種類に `suspension` を足す。**声がけした歌手**（声がけ会議のあと〜打診の前）と**出場者**（打診のあと〜本番の前日）に起きる。起きやすさは持ち味「お騒がせ」（`scandal`）で上がる（`effect` に重みを足す）。1年の上限は config。**打診の前**なら、止めない知らせ（履歴の主な話・`alert`）で、声がけから外れ、枠が空く（打診で埋める）。**打診のあと**なら、いまの降板と同じ phase `trouble`（枠を詰める・代役の候補3人。4.3節・5節）。どちらも**払った声がけ料は戻らない**（残りは、まだ払っていなければ払わない）。プレイヤーのせいでないので約束を破ったことにしない。企画書 I1（降板する年）に数えるのは**打診のあと**の謹慎だけ（PO の判断 (b10)）
+- 【足す】(x3) view の `singer.retiring`（今年引退を宣言した）・`lastStage`。結果（`result`）にラストステージの歌手を出す（画面の案）
+- **乱数を引く順が変わる**（引退宣言の日と、声がけしていたときのラストステージの抽選、謹慎の抽選。新しい順は `growth.js`・`trouble.js` の頭の注に書く。引退宣言の日は年の始めに決めてよい）
+- 持ち味（11.7 (u3)）：「大トリの貫禄」はいまどおり（トリ・大トリの枠で光る）。「引く手あまた」は声がけ料・残りが高い（相場 × `effect.bookingRate`。PO の判断 (b15)）。「お騒がせ」は謹慎になりやすい（いまの軽いトラブルの重みに加えて）
+
+### 12.5 スポンサーの縛りを声がけに寄せる（企画書16.6・15.6。T-707。11.5 を置き換える）
+
+**PO の判断 (b3)(b4) が推奨の (a) のときの形**。(b) のときは 11.5 の案のまま（回402 の pm がこの節を消す）。
+
+```js
+config.events: [budget, plan, sponsor, booking, …]                     // スポンサー営業を声がけ会議の前へ（5月19日案）
+config.sponsor.options[] = { id, name, industry, add, spare, binds: [bind] }
+bind = { key: 'nominate', slot? }                                     // ゴリ押し：「この歌手を（この枠に）声がけしろ」
+     | { key: 'castCount', genres?: [genre], tiers?: [tier], value }  // 出演の要求（○組以上）。11.5 のまま
+     | { key: 'stageBan', stage }                                     // 演出の禁止。11.5 のまま
+sponsor(view): { …, options: [{ …, binds: [{ key, text }], nominee: { singerId, slot } | null }] }
+booking(view): { …, slots: [{ …, nominatedBy }], breaks: [brk], leftAfterBreaks }
+offer(view).rows[].release.breaks・announce(view).breaks・order(view).breaks: [brk]
+brk = { sponsorId, name, bindKey, text, amount }
+policy.binds: [{ sponsorId, key, text, screens: [phase] }]   result.sponsorBroken: [brk]   // イベント sponsorBroken
+```
+
+- 【変える】**ゴリ押し**（企画書16.6 の例）：`nominate` は「この歌手を（この枠に）声がけしろ」。指名の歌手（11.5 (t2) と同じく、スポンサー営業を開いたときに業種に合いそうな歌手から抽選。同じ人を2社に出さない）と枠（`slot`。協賛のいちばん大きいスポンサーだけトリか大トリ、ほかは枠を問わない＝案）。11.5 の `orderSlot` は `nominate` の `slot` に吸収する。契約したスポンサーの指名の歌手は、声がけ会議を開いたときにその枠に選ばれた draft で始まる（おすすめより先）
+- 【変える】**判定の時**（決めたその場で。15.6）：`nominate` は ①声がけ会議の確定（指名の歌手がその枠＝`slot` がなければどれかの枠に声がけされていない）、②打診の画面で指名の歌手の声がけを取り消した、③曲順の確定で指名の歌手が `slot` の位置にいない、のどれか。`castCount` は発表の確定（11.5 のまま）。`stageBan` は破りようがない（11.5 のまま）。確定・取り消しの前に `breaks` を見せ、2回押し（V1）
+- 破ったら：11.5 と同じ（撤退、協賛を予算から引く、0を割ればケチ進行、イベント `sponsorBroken`、履歴の主な話の `alert`）
+- **破ったことにしないとき**：指名の歌手が謹慎・降板した、引退宣言で来なくなった（12.4）、枠が降板で詰まって位置がずれた。`castCount` は降板した歌手も数える（PO の判断 (8)＝D-065 のまま）。撤退したスポンサーの縛りはその場で消える（11.5 の決まりの穴のまま）
+- 指名の歌手への**打診**は、声がけしなかったとき（①で破った）は 11.5 (t4) の「必ず承諾」を使わない（ふつうの打診）＝案
+- `castCount` の値の上限、`stageBan`、`policy.binds`、`result.sponsorBroken`、`missPenaltyRate`・`conditionMet`・`sponsorChecks` をなくすこと、M5 の形の保存の `budgetPenalty` は、11.5 のまま
+- sim の2つの AI：縛りを守る（指名の歌手をその枠に声がけし、動かさない・外さない。出演の要求を満たすように打診する）。守れないときは破る。`config.sim.balanced.sponsors` は変えない。参考の行「縛りを破った年の割合」（目安：balanced で5%以下。合否に入れない）
+
+### 12.6 保存（企画書16.6 の最後の行。8.1節）
+
+- 版 `v` は 1 のまま。年の始めの state に足すキー：`bookings: []`、`booking: null`、`grudges`（去年の分。年をまたいで残す）、`retiring: []`。8.1節の形の検査に足す
+- 【足す】**M6 の形の保存**（育成スピンのある版の年の始め）は、そのまま続けられる：年の始めには育成スピンも声がけもまだないので、足したキーがなければ既定の値で埋める（`grudges` は空）。`train`・`counts.spins.train` があれば読んで捨てる。`farewellHints` はそのまま（その年の途中で引退宣言になる）。「声がけなしの年」は作らない（保存は年の始めだけなので要らない。PO の判断 (b12)）
+- M5 の形の保存（11.5・11.7 の手当て）も、いまどおり読める
+
+### 12.7 sim の2つの AI（9.5節。T-703〜T-707）
+
+- **balanced**（声がけ）：予備費（`config.sim.reserve`）を残して払える範囲で、打診の点（届く世代の埋まり具合 × 重み。いまの `decideOffer` と同じ点）の高い順に選び、歌唱力の高い歌手ほど後ろの枠（大トリがいちばん高い）。イベント枠にはテーマに合う歌手のうち点のいちばん高い人。払える範囲で6つ埋める（払えなければ少なくする）
+- **popular**（声がけ）：人気の高い順に6組（払えなくても選ぶ。いまの popular の打診と同じ考え）、人気の高い歌手ほど後ろの枠
+- どちらも：自分から約束を破らない（急上昇の歌手のために動かさない・外さない）。曲順の入れ替え（`decideOrder`）は声がけした歌手の位置を動かさない範囲で行う。引退宣言の歌手（声がけしていない）は、balanced は予備費の中で「特別な上乗せ」が払えるなら頼む（しわ寄せの調整費を見込む）、popular は人気が高ければ頼む＝案。謹慎・降板はいまどおり
+- 決め方は T-703 の dev-engine が書き（`config.sim` に新しいキーを足してよい）、**T-703 のあとは変えない**（変えるなら止めて報告）。`config.sim` のいまあるキーは動かさない
+- `tools/sim.mjs` の参考の行：育成スピンの2行を消し、「声がけした枠の数（平均）」「声がけを動かした年・外した年」「引退宣言の年・ラストステージになった年」「謹慎の年（打診の前・あと）」「急上昇の回数」「縛りを破った年」を足す（不変条件にしない）
+
+### 12.8 タップ（企画書15.3・16.6。4.1節）
+
+- 1年の最少のタップ：`train` の 3 をなくし、`booking` の 1 を足す（おすすめを選んだ状態で開くので「決めて先へ」1つ）
+- T-601 の道具（`docs/qa/tap-count.tpl.js`）の「何を1タップと数えるか」の表：育成スピンの行を消し、声がけ会議の行を足す（**PO の判断 (b14)**。おまかせ：主ボタン1。手で決める：balanced の AI の声がけを、開いたときの選択から変えた枠ごとに「枠を押す1＋歌手を押す1」、決めて先へ1）。目標（M6 の前の基準から手で決める3割・おまかせ4割）は変えない（企画書16.6）
