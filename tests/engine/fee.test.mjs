@@ -373,6 +373,9 @@ test('3 create の state は T-151 と同じ（歌手の個人差のキー feeJi
     // T-704（企画書16.3）で足したキー（約束を破られた歌手。はじめは空）を除く
     assert.deepEqual(s.grudges, []);
     delete s.grudges;
+    // D-079（企画書16.4）で足したキー（今年の話題。年の始めは空）を除く
+    assert.deepEqual(s.surged, []);
+    delete s.surged;
     // T-617（企画書15.2a）で足したキー（star・trait・face。名物歌手の印・持ち味・顔）も除く。持ち味は名前の流れで名前のあとに引き、
     // 顔は乱数を引かないので、除けば T-151 と同じ
     for (const x of s.singers) {

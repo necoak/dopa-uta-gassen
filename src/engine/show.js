@@ -22,6 +22,13 @@
 //   perform：weighted を1回（出来。gradeProbs の確率で）。審査の得点・視聴率・他局の数字は出来から決まる（乱数を引かない）
 //   年ごとの他局の強さ（rivalYear。T-117）は、state.rng ではなく、シードと年から作った別の乱数の流れで決める（state.rng の進み方は変わらない）
 //   世代の取りこぼしの係数（shortfallFactor。T-117）は、本番に出る出場者の reach から決まる（乱数を引かない）
+//   今年の話題（state.surged。D-079。T-704）の上乗せは、だれが急上昇したかと曲順の位置だけで決まる（乱数を引かない）
+//
+// 企画書16節の文 → 式（7E7。ほかは booking.js の頭の注）：
+//   16.4「本番に出ると、その歌手の時間の視聴率に上乗せがあり、トリ・大トリに置くと上乗せが大きい」 → surgedBoost・slotBoost（config.show.surged）。
+//        stageFor が足すので、本番の値（perform）と見込み（expectedAvg・outlook）に同じ額が入る。降板した歌手は曲順にいないので効かない
+//   16.4「声がけ済みの歌手が急上昇したときも同じ」 → surgedBoost は声がけしたかを見ない
+//   16.4「効くのはその年だけ」 → state.surged は年の始めに空になる（uta.js の startYear）
 
 (function (global) {
   const Dopa = (global.Dopa = global.Dopa || {});
@@ -43,6 +50,10 @@
   function teamOf(state, id) {
     const c = state.cast.find((x) => x.id === id);
     return c ? c.team : null;
+  }
+
+  function isSurged(state, id) {
+    return (state.surged || []).includes(id);
   }
 
   function genKeys() {
@@ -249,7 +260,22 @@
     const order = state.order || [];
     const i = order.indexOf(singer.id);
     if (i < 0) return false;
-    return i === show.toriIndex(order.length) || i === show.ootoriIndex(order.length);
+    return isClosingAt(i, order.length);
+  }
+
+  // 曲順の i 番目（0 から。n 組のうち）がトリか大トリか
+  function isClosingAt(i, n) {
+    return i === show.toriIndex(n) || i === show.ootoriIndex(n);
+  }
+
+  // 位置で大きさの変わる視聴率の上乗せ（%ポイント）：c.value、トリか大トリなら ＋ c.closing（c は config.show.surged の形 { value, closing }）
+  function slotBoost(c, i, n) {
+    return c.value + (isClosingAt(i, n) ? c.closing : 0);
+  }
+
+  // 今年の話題の上乗せ（企画書16.4。D-079）：その年に急上昇した歌手が、曲順の i 番目（n 組のうち）で歌うときの分。急上昇していなければ 0
+  function surgedBoost(state, singerId, i, n) {
+    return isSurged(state, singerId) ? slotBoost(cfg().surged, i, n) : 0;
   }
 
   // その歌手が曲順の i 番目（0 から。n 組のうち）で歌うとき、イベント枠の効き目が出るか（T-703。企画書16.2・16.7。D-074 (b2)）：
@@ -363,12 +389,14 @@
       theme,
       themeGens,
       stages,
+      surged: (singer, i, n) => surgedBoost(state, singer.id, i, n),
       guest: guest && state.guest ? { at: state.guest.at, length: state.guest.length, boost: guest.boost } : null,
       shortfall: show.shortfallFactor(state),
     };
   }
 
-  // 1つの組の時間の、その組だけに効く演出（ジャンルの演出と、大トリの演出）と、イベント枠の効き目（T-703。config.booking.feature.rating）
+  // 1つの組の時間の、その組だけに効く演出（ジャンルの演出と、大トリの演出）と、イベント枠の効き目（T-703。config.booking.feature.rating）と、
+  // 今年の話題の上乗せ（D-079。config.show.surged）
   function stageFor(eff, singer, i, n) {
     let v = 0;
     for (const o of eff.stages) {
@@ -377,6 +405,7 @@
     }
     const feature = Dopa.config.booking.feature;
     if (feature && feature.rating && singer && isFeatureFit(eff.theme, singer, i, n)) v += feature.rating;
+    if (singer) v += eff.surged(singer, i, n);
     return v;
   }
 
@@ -482,7 +511,8 @@
     return { slots: show.slots(state), extras: show.extraKeys(state) };
   };
 
-  // 本番の効き目のキー（showStarted.extras。[{ kind, id }]。kind は host・stage・guest・reuseSet、id は reuseSet では null）
+  // 本番の効き目のキー（showStarted.extras。[{ kind, id }]。kind は host・stage・guest・reuseSet・surged、id は reuseSet では null、
+  // surged（今年の話題。D-079）では曲順にいる歌手の id で、出る順に1人1つ）
   show.extraKeys = function (state) {
     const ch = state.choices || { stage: [] };
     const out = [];
@@ -490,14 +520,18 @@
     for (const id of ch.stage || []) out.push({ kind: 'stage', id });
     if (state.guest) out.push({ kind: 'guest', id: state.guest.id });
     if (state.reuseSet) out.push({ kind: 'reuseSet', id: null });
+    for (const id of state.order || []) if (isSurged(state, id)) out.push({ kind: 'surged', id });
     return out;
   };
 
-  // 本番の効き目の文（view の show.extras）
+  // 本番の効き目の文（view の show.extras）。今年の話題は、何人いても1つの文にまとめる
   show.extraTexts = function (state) {
     const t = cfg().texts.extras;
     const fill = Dopa.calendar.fill;
-    return show.extraKeys(state).map((x) => {
+    const keys = show.extraKeys(state);
+    const names = keys.filter((x) => x.kind === 'surged').map((x) => singerOf(state, x.id).name);
+    const surged = names.length ? [fill(t.surged, { names: names.join(Dopa.config.feedTexts.listSeparator) })] : [];
+    const texts = keys.filter((x) => x.kind !== 'surged').map((x) => {
       if (x.kind === 'host') return fill(t.host, { name: Dopa.money.host(x.id).name });
       if (x.kind === 'stage') return fill(t.stage, { name: Dopa.money.stageOption(x.id).name });
       if (x.kind === 'guest') {
@@ -506,6 +540,7 @@
       }
       return t.reuseSet;
     });
+    return texts.concat(surged);
   };
 
   // 次の1組が歌う（state を書き換える。呼んだ側は複製した state を渡す）。rng は Dopa.rng。
@@ -563,6 +598,8 @@
       closeBonus,
       guestBoost,
       feature: isFeatureFit(eff.theme, singer, i, n), // T-704（D-077 (2)）：イベント枠の効き目が出たか
+      surged: isSurged(state, id), // T-704（D-079）：今年の話題の上乗せが付いたか
+      surgedBoost: surgedBoost(state, id, i, n), // その上乗せ（%ポイント。なければ 0）
     };
     let ended = null;
     if (sh.index >= n) {
@@ -627,10 +664,11 @@
     return { key, label: item ? item.label : '' };
   };
 
-  // view の曲順の枠（[{ singerId, team, time, timeLabel, slotKey, booked, mood }]）と、呼んだ急な話の時刻（{ time, timeLabel } | null）。
+  // view の曲順の枠（[{ singerId, team, time, timeLabel, slotKey, booked, mood, surgedBoost, surgedClosing }]）と、呼んだ急な話の時刻（{ time, timeLabel } | null）。
   // view の order と show が同じ関数から出す（式を2か所に持たない。docs/api.md 7節「view の書き足し（M4。T-401）」の (n2)）
   // T-704（docs/api.md 12.3 (w5)）：slotKey はその位置の枠のキー（声がけの枠でない位置は null）、booked はその歌手の約束の枠のキー（声がけしていなければ
-  // null）、mood はその歌手のいまの機嫌（0 か負の数。曲順を確定する前は 0）
+  // null）、mood はその歌手のいまの機嫌（0 か負の数。曲順を確定する前は 0）。
+  // surgedBoost はいまの位置で歌うときの今年の話題の上乗せ（%ポイント。急上昇していなければ 0）、surgedClosing はそこにトリ・大トリの分が入るか（D-079）
   function slotViews(state) {
     const tl = Dopa.money.timeLabel;
     const list = show.slots(state);
@@ -647,6 +685,8 @@
       slotKey: keyAt[i] || null,
       booked: Dopa.booking.slotOfSinger(state, x.singerId),
       mood: Dopa.booking.moodOf(state, x.singerId),
+      surgedBoost: surgedBoost(state, x.singerId, i, list.length),
+      surgedClosing: isSurged(state, x.singerId) && isClosingAt(i, list.length),
     }));
   }
   function guestAtView(state) {
@@ -694,7 +734,7 @@
       slots: slotViews(state).map((x, i) => {
         const res = sh.results[i] || null;
         const g = res ? Dopa.util.find(Dopa.config.grades, res.grade) : null;
-        return { singerId: x.singerId, team: x.team, timeLabel: x.timeLabel, grade: res ? res.grade : null, gradeLabel: g ? g.label : null, score: res ? res.score : null, time: x.time, slotKey: x.slotKey, booked: x.booked, mood: x.mood };
+        return { singerId: x.singerId, team: x.team, timeLabel: x.timeLabel, grade: res ? res.grade : null, gradeLabel: g ? g.label : null, score: res ? res.score : null, time: x.time, slotKey: x.slotKey, booked: x.booked, mood: x.mood, surgedBoost: x.surgedBoost, surgedClosing: x.surgedClosing };
       }),
       scores: Object.assign({}, sh.scores),
       curve: sh.curve.map((p) => Object.assign({}, p)),

@@ -1284,6 +1284,15 @@ fatigue: { strongAt: 0.5, grace: 2, per: 0.8, cap: 6 },
 shortfall: { need: 1.2, strength: 1.4, floor: 0.5 },
 
 
+
+
+
+
+
+
+surged: { value: 1.0, closing: 4.0 },
+
+
 close: { range: 8, per: 0.8 },
 
 
@@ -1360,6 +1369,7 @@ host: '司会：{name}',
 stage: '{name}',
 guest: '{what}の{name}が中継で出演',
 reuseSet: 'セットは去年の使い回し',
+surged: '今年の話題：{names}',
 },
 },
 };
@@ -2476,6 +2486,7 @@ cast: !!x.cast,
 team: x.team || null,
 dropped: !!x.dropped,
 booked: x.booked || null,
+surged: !!x.surged,
 tune: singers.tuneOf(s.id),
 
 genreShort: genre && genre.short ? genre.short : '',
@@ -3161,6 +3172,7 @@ Dopa.money = money;
 <script>
 /* ---- src/engine/booking.js ---- */
 'use strict';
+
 
 
 
@@ -4081,6 +4093,13 @@ Dopa.trouble = trouble;
 
 
 
+
+
+
+
+
+
+
 (function (global) {
 const Dopa = (global.Dopa = global.Dopa || {});
 
@@ -4101,6 +4120,10 @@ return state.singers.find((s) => s.id === id) || null;
 function teamOf(state, id) {
 const c = state.cast.find((x) => x.id === id);
 return c ? c.team : null;
+}
+
+function isSurged(state, id) {
+return (state.surged || []).includes(id);
 }
 
 function genKeys() {
@@ -4307,7 +4330,22 @@ function isClosingSlot(state, singer) {
 const order = state.order || [];
 const i = order.indexOf(singer.id);
 if (i < 0) return false;
-return i === show.toriIndex(order.length) || i === show.ootoriIndex(order.length);
+return isClosingAt(i, order.length);
+}
+
+
+function isClosingAt(i, n) {
+return i === show.toriIndex(n) || i === show.ootoriIndex(n);
+}
+
+
+function slotBoost(c, i, n) {
+return c.value + (isClosingAt(i, n) ? c.closing : 0);
+}
+
+
+function surgedBoost(state, singerId, i, n) {
+return isSurged(state, singerId) ? slotBoost(cfg().surged, i, n) : 0;
 }
 
 
@@ -4421,10 +4459,12 @@ flat,
 theme,
 themeGens,
 stages,
+surged: (singer, i, n) => surgedBoost(state, singer.id, i, n),
 guest: guest && state.guest ? { at: state.guest.at, length: state.guest.length, boost: guest.boost } : null,
 shortfall: show.shortfallFactor(state),
 };
 }
+
 
 
 function stageFor(eff, singer, i, n) {
@@ -4435,6 +4475,7 @@ if (o.effect.target === 'ootori' && i === n - 1) v += o.effect.value;
 }
 const feature = Dopa.config.booking.feature;
 if (feature && feature.rating && singer && isFeatureFit(eff.theme, singer, i, n)) v += feature.rating;
+if (singer) v += eff.surged(singer, i, n);
 return v;
 }
 
@@ -4541,6 +4582,7 @@ return { slots: show.slots(state), extras: show.extraKeys(state) };
 };
 
 
+
 show.extraKeys = function (state) {
 const ch = state.choices || { stage: [] };
 const out = [];
@@ -4548,6 +4590,7 @@ if (ch.host) out.push({ kind: 'host', id: ch.host });
 for (const id of ch.stage || []) out.push({ kind: 'stage', id });
 if (state.guest) out.push({ kind: 'guest', id: state.guest.id });
 if (state.reuseSet) out.push({ kind: 'reuseSet', id: null });
+for (const id of state.order || []) if (isSurged(state, id)) out.push({ kind: 'surged', id });
 return out;
 };
 
@@ -4555,7 +4598,10 @@ return out;
 show.extraTexts = function (state) {
 const t = cfg().texts.extras;
 const fill = Dopa.calendar.fill;
-return show.extraKeys(state).map((x) => {
+const keys = show.extraKeys(state);
+const names = keys.filter((x) => x.kind === 'surged').map((x) => singerOf(state, x.id).name);
+const surged = names.length ? [fill(t.surged, { names: names.join(Dopa.config.feedTexts.listSeparator) })] : [];
+const texts = keys.filter((x) => x.kind !== 'surged').map((x) => {
 if (x.kind === 'host') return fill(t.host, { name: Dopa.money.host(x.id).name });
 if (x.kind === 'stage') return fill(t.stage, { name: Dopa.money.stageOption(x.id).name });
 if (x.kind === 'guest') {
@@ -4564,6 +4610,7 @@ return fill(t.guest, { name: g.name, what: g.what });
 }
 return t.reuseSet;
 });
+return texts.concat(surged);
 };
 
 
@@ -4621,6 +4668,8 @@ curve,
 closeBonus,
 guestBoost,
 feature: isFeatureFit(eff.theme, singer, i, n),
+surged: isSurged(state, id),
+surgedBoost: surgedBoost(state, id, i, n),
 };
 let ended = null;
 if (sh.index >= n) {
@@ -4689,6 +4738,7 @@ return { key, label: item ? item.label : '' };
 
 
 
+
 function slotViews(state) {
 const tl = Dopa.money.timeLabel;
 const list = show.slots(state);
@@ -4705,6 +4755,8 @@ timeLabel: tl(x.time),
 slotKey: keyAt[i] || null,
 booked: Dopa.booking.slotOfSinger(state, x.singerId),
 mood: Dopa.booking.moodOf(state, x.singerId),
+surgedBoost: surgedBoost(state, x.singerId, i, list.length),
+surgedClosing: isSurged(state, x.singerId) && isClosingAt(i, list.length),
 }));
 }
 function guestAtView(state) {
@@ -4752,7 +4804,7 @@ total: sh.total,
 slots: slotViews(state).map((x, i) => {
 const res = sh.results[i] || null;
 const g = res ? Dopa.util.find(Dopa.config.grades, res.grade) : null;
-return { singerId: x.singerId, team: x.team, timeLabel: x.timeLabel, grade: res ? res.grade : null, gradeLabel: g ? g.label : null, score: res ? res.score : null, time: x.time, slotKey: x.slotKey, booked: x.booked, mood: x.mood };
+return { singerId: x.singerId, team: x.team, timeLabel: x.timeLabel, grade: res ? res.grade : null, gradeLabel: g ? g.label : null, score: res ? res.score : null, time: x.time, slotKey: x.slotKey, booked: x.booked, mood: x.mood, surgedBoost: x.surgedBoost, surgedClosing: x.surgedClosing };
 }),
 scores: Object.assign({}, sh.scores),
 curve: sh.curve.map((p) => Object.assign({}, p)),
@@ -5389,6 +5441,9 @@ Dopa.growth = growth;
 
 
 
+
+
+
 (function (global) {
 const Dopa = (global.Dopa = global.Dopa || {});
 
@@ -5418,6 +5473,7 @@ state.choices = { theme: null, host: null, sponsors: [], stage: [] };
 state.money = Dopa.money.empty();
 state.booking = null;
 state.bookings = [];
+state.surged = [];
 state.cast = [];
 state.offers = { declined: [], holds: {}, last: null };
 state.happened = { boom: false, scandal: false, guest: false, heavy: 0 };
@@ -5791,6 +5847,7 @@ if (amb.item) items.push(amb.item);
 if (amb.momentum) momentum.push(amb.momentum);
 if (amb.surge) {
 momentum.push(...amb.surge.moves);
+if (!state.surged.includes(amb.surge.singerId)) state.surged.push(amb.surge.singerId);
 surges.push({ singerId: amb.surge.singerId, day, booked: amb.surge.booked, fee: amb.surge.fee });
 }
 }
@@ -6686,6 +6743,7 @@ team: castOf[s.id] ? castOf[s.id].team : null,
 farewellHint: hints.includes(s.id),
 dropped: dropped.includes(s.id),
 booked: Dopa.booking.slotOfSinger(state, s.id),
+surged: state.surged.includes(s.id),
 theme,
 }),
 ),
@@ -6827,6 +6885,7 @@ Dopa.engine = uta;
 
 
 
+
 (function (global) {
 const Dopa = (global.Dopa = global.Dopa || {});
 
@@ -6953,7 +7012,7 @@ phase: 'str', day: 'num', done: 'arr', event: 'null', meeting: 'objOrNull', draf
 choices: 'obj', money: 'obj', cast: 'arr', offers: 'obj', happened: 'obj', trouble: 'objOrNull', dropouts: 'arr',
 news: 'objOrNull', guestOffer: 'objOrNull', guest: 'objOrNull', reuseSet: 'bool', order: 'arrOrNull',
 show: 'objOrNull', borrow: 'num', cutting: 'objOrNull', cuts: 'arr', cutTimes: 'num', judged: 'objOrNull',
-feed: 'arr', counts: 'obj', bookings: 'arr', booking: 'objOrNull', grudges: 'arr',
+feed: 'arr', counts: 'obj', bookings: 'arr', booking: 'objOrNull', grudges: 'arr', surged: 'arr',
 };
 
 function isKind(x, kind) {
@@ -6967,6 +7026,7 @@ if (kind === 'arrOrNull') return x === null || Array.isArray(x);
 if (kind === 'null') return x === null;
 return false;
 }
+
 
 
 
@@ -7004,6 +7064,7 @@ if (!(o.last === null || isRunShape(o.last))) return false;
 if (!s.cast.every((x) => isRunShape(x) && typeof x.id === 'string' && isNum(x.fee))) return false;
 if (!s.bookings.every((x) => isRunShape(x) && typeof x.slot === 'string' && typeof x.singerId === 'string' && ['base', 'deposit', 'rest', 'mood'].every((k) => isNum(x[k])))) return false;
 if (!s.grudges.every((x) => isRunShape(x) && typeof x.singerId === 'string' && isNum(x.year))) return false;
+if (!isStrList(s.surged)) return false;
 if (!isChoicesShape(s.choices)) return false;
 return true;
 }
@@ -7052,6 +7113,7 @@ const has = (k) => Object.prototype.hasOwnProperty.call(state, k);
 if (!has('bookings')) state.bookings = [];
 if (!has('booking')) state.booking = null;
 if (!has('grudges')) state.grudges = [];
+if (!has('surged')) state.surged = [];
 }
 
 

@@ -172,7 +172,7 @@ test('view.order：slots（timeLabel つき）・toriIndex・ootoriIndex（最�
   assert.equal(v.ootoriIndex, n - 1);
   assert.equal(v.guestAt, null);
   v.slots.forEach((x, i) => {
-    assert.deepEqual(Object.keys(x), ['singerId', 'team', 'time', 'timeLabel', 'slotKey', 'booked', 'mood']); // 後ろの3つは T-704
+    assert.deepEqual(Object.keys(x), ['singerId', 'team', 'time', 'timeLabel', 'slotKey', 'booked', 'mood', 'surgedBoost', 'surgedClosing']); // 後ろの5つは T-704（surged は D-079）
     assert.equal(x.singerId, s.order[i]);
     assert.equal(x.timeLabel, hhmm(x.time));
   });
@@ -280,11 +280,12 @@ test('最初の曲順：組の数が1つ違う（降板で枠を詰めた）と�
 
 test('show に入るとき：showStarted { slots（曲順のとおり）, extras（司会・演出・急な話・使い回しのキー） }。view.show の最初の形', () => {
   // 司会だけの年（演出・急な話・使い回しのない年）を使う。シード 16 はケチ進行でセットを使い回す年になったことがある（T-153）。
+  // 今年の話題（D-079）の歌手が出ない年でもある（出る年の extras は promise-t704.test.mjs）。
   // 値や乱数の順が変わるたびに替えなくて済むよう、16 から順に司会だけの年を探す（足場だけ。見ていることは同じ）
   let s0 = null;
   for (let seed = 16; seed < 200 && !s0; seed += 1) {
     const x = toPhase('order', seed);
-    if (!x.choices.stage.length && !x.guest && !x.reuseSet) s0 = x;
+    if (!x.choices.stage.length && !x.guest && !x.reuseSet && !x.order.some((id) => x.surged.includes(id))) s0 = x;
   }
   assert.ok(s0, '司会だけの年がない');
   const swapped = U.apply(s0, { type: 'swap', a: 0, b: 3 }).state;
@@ -313,7 +314,7 @@ test('show に入るとき：showStarted { slots（曲順のとおり）, extras
   assert.deepEqual(plain(v.rivals), config.show.rivals.map((r) => ({ key: r.key, name: r.name })));
   assert.deepEqual(plain(v.rivals.map((r) => r.key)), RIVAL_KEYS);
   for (const x of v.slots) {
-    assert.deepEqual(Object.keys(x), ['singerId', 'team', 'timeLabel', 'grade', 'gradeLabel', 'score', 'time', 'slotKey', 'booked', 'mood']); // time は T-401（(n2)）、後ろの3つは T-704
+    assert.deepEqual(Object.keys(x), ['singerId', 'team', 'timeLabel', 'grade', 'gradeLabel', 'score', 'time', 'slotKey', 'booked', 'mood', 'surgedBoost', 'surgedClosing']); // time は T-401（(n2)）、後ろの5つは T-704（surged は D-079）
     assert.equal(x.grade, null);
     assert.equal(x.gradeLabel, null);
     assert.equal(x.score, null);
@@ -343,7 +344,7 @@ test('perform：出場者の数だけ。performed の中身（docs/api.md 6節�
     let prevAfter = s.show.rating;
     const allCurve = [];
     performed.forEach((e, i) => {
-      assert.deepEqual(Object.keys(e), ['type', 'index', 'singerId', 'team', 'grade', 'score', 'scores', 'ratingBefore', 'ratingAfter', 'curve', 'closeBonus', 'guestBoost', 'feature']); // feature は T-704（D-077 (2)）
+      assert.deepEqual(Object.keys(e), ['type', 'index', 'singerId', 'team', 'grade', 'score', 'scores', 'ratingBefore', 'ratingAfter', 'curve', 'closeBonus', 'guestBoost', 'feature', 'surged', 'surgedBoost']); // feature・surged・surgedBoost は T-704（D-077 (2)・D-079）
       assert.equal(e.index, i);
       assert.equal(e.singerId, s.order[i]);
       assert.equal(e.team, teamOf(s, e.singerId));

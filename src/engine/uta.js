@@ -49,6 +49,8 @@
 // （打診の画面の releaseBooking＝外す → bookingReleased・fed、曲順の確定で枠を動かした歌手の調整費と機嫌 → bookingMoved）、その見込み（view の
 // offer.rows[].release・order.adjust・adjustCost・leftAfterAdjust）、state の grudges（約束を破られた歌手）、急上昇（surged。声がけ会議のあとだけ）、
 // イベント枠の印（order・show の featureIndex・featureFit、performed の feature）、booking.slots[].note。決まりは booking.js の頭の注
+// T-704 の足し分「今年の話題」（企画書16.4。D-079）：state の surged（その年に急上昇した歌手。声がけ済みも）、view の singers[].surged、
+// order・show の slots[].surgedBoost・surgedClosing、show.extras の1行、performed の surged・surgedBoost。決まりは show.js の頭の注
 //
 // state の形（JSON にできる素の値だけ）：
 //   { v, game: 'uta', seed, rng, mode,
@@ -63,6 +65,7 @@
 //     booking: { draft: { 枠のキー: singerId } } | null,          // 声がけ会議で選んでいる途中のもの（phase booking のあいだ。T-703、booking.js）
 //     bookings: [{ slot, singerId, base, deposit, rest, moved, mood }],  // 今年の声がけ（いま生きている約束。T-703、booking.js の頭の注）
 //     grudges: [{ singerId, year }],                              // 約束を破られた（声がけを外された）歌手と、その年（年をまたいで残す。翌年だけ効く。T-704、booking.js の頭の注）
+//     surged: [singerId],                                         // 今年急上昇した歌手＝今年の話題（起きた順。1人1回。年の始めは空。D-079、show.js の頭の注）
 //     cast: [{ id, fee, feeKey, team, booked? }],                 // 今年の出場者（先頭に声がけした歌手（booked は枠のキー。fee 0。T-703）、続けて承諾した順。fee は提示した額。team は発表の前は null。T-105、casting.js）
 //     offers: { declined: [id], holds: { id: 回数 }, last: { singerId, answer } | null },  // 今年の打診の記録（T-105）
 //     money: money.js の形, budgetPenalty, lastYear: { avgRating, rivalDiff, rank } | null,
@@ -120,7 +123,7 @@
 //   T-704（企画書16.4・16.7。D-076 (2)）：声がけ会議を閉じたあと（5月27日から）の (4) rollAmbient だけが変わる。何か流れる日の「どれか」の重みに急上昇が
 //   入り（引く数は同じ1回だが、選ばれるものが変わる）、急上昇なら 歌手（pick）→ 人気の幅（between）→ 勢いの幅（between）と引く（ほかの上下より1つ多い）。
 //   1年目は5月26日まで T-703 までと同じ乱数・同じ state で、5月27日から先の全部（2年目からも）が変わった。
-//   releaseBooking・曲順の確定（調整費）・相場の決め直し・grudges の持ち越し（nextYear）：乱数を引かない
+//   releaseBooking・曲順の確定（調整費）・相場の決め直し・grudges の持ち越し（nextYear）・今年の話題（D-079）：乱数を引かない
 //   searchSponsor：chance(news.search.prob) を1回
 //   inviteGuest・passGuest・cut・ケチ進行に入るとき・shrink・substitute：乱数を引かない
 //   spinBudget：money.spinBudget の順
@@ -163,6 +166,7 @@
     state.money = Dopa.money.empty();
     state.booking = null;
     state.bookings = [];
+    state.surged = [];
     state.cast = [];
     state.offers = { declined: [], holds: {}, last: null };
     state.happened = { boom: false, scandal: false, guest: false, heavy: 0 };
@@ -536,6 +540,7 @@
       if (amb.momentum) momentum.push(amb.momentum);
       if (amb.surge) {
         momentum.push(...amb.surge.moves);
+        if (!state.surged.includes(amb.surge.singerId)) state.surged.push(amb.surge.singerId); // D-079：今年の話題
         surges.push({ singerId: amb.surge.singerId, day, booked: amb.surge.booked, fee: amb.surge.fee });
       }
     }
@@ -1431,6 +1436,7 @@
           farewellHint: hints.includes(s.id),
           dropped: dropped.includes(s.id),
           booked: Dopa.booking.slotOfSinger(state, s.id), // T-703（(v3)）：今年声をかけた枠
+          surged: state.surged.includes(s.id), // T-704（D-079）：今年急上昇した（今年の話題）
           theme,
         }),
       ),
