@@ -1,8 +1,9 @@
-// 【動き】止まらない知らせと、回したあとに自分で戻る（T-607。企画書15.3、docs/backlog.md「T-607 の完了条件」の7。持ち主：e2e）
+// 【動き】止まらない知らせと、自分で戻る画面（T-607・T-620。企画書15.3、docs/backlog.md「T-607 の完了条件」の7・「T-620 の完了条件」の7。持ち主：e2e）
 // - 知らせだけの画面（予算会議・育成スピンを回したあと＝ui.notice、ニュースの好調＝年の進行の上の知らせ .y-flash[data-flash-hold]）は、
 //   触らずに待つと notice.holdSec 秒で年の進行へ戻り、触ればすぐ戻る
 // - 年をまたいだ知らせ（.y-news）で年の進行が止まらない（最初の1歩の待ちが max(歩み, noticeHold) 秒に延びるだけ）
-// - 打診のそろったあと・本番の全員のあと（T-619 の notice）は、T-620 まで主ボタンで止まる（T-620 でこのテストを「戻る」に書き替える）
+// - 打診のそろったあと・ケチ進行で0以上に戻ったあとは年の進行へ、本番の全員のあとは結果の画面へ、同じ仕組みで進む（T-620）。
+//   「おまかせで削る」は1回押すだけで0以上に戻る。打診のそろう前・本番の歌っている途中・ケチ進行で0を割っているあいだは待ちが入らず止まる
 //
 // 遊ぶ起動（?seed=…。?screen= でも見本でもないので ui.still でなく、本物のタイマーで動く）を開き、タイトルの「はじめる」から始めて、
 // 目的の場面の手前まではエンジンを ui.drive（見本と同じ決まった進め方）で進めてから、その画面を出す。乱数はシードで決まる。
@@ -12,14 +13,15 @@ import { expect } from 'e2e';
 import { PAGE, guard, waitReady } from './support.mjs';
 
 const SEED = 11; // 1年目に 予算会議 → 企画会議 → 育成スピン → … → スポンサーの好調（news の notice.only）が出る。2年目の4月1日に年をまたいだ知らせ
+const CUT_SEED = 6; // 2年目にケチ進行に入る（残り −4.4億円。「おまかせで削る」1回で7つ削って 1.8億円に戻る）。打診・本番は SEED で見る
 const LATE = 700; // 予定より遅れてよいミリ秒（タイマーと 10ms ごとの見回りの遅れ。WebKit・2並列でも収まる幅）
 const EARLY = 5; // 予定より早くてよいミリ秒（タイマーの丸め）。測り始めは、画面が待ちを始めた時刻（ui.notice.log・ui.motion.log の startedAt）か、
 // 押した瞬間（document の capture で記録）にする。evaluate の往復のあとから測ると、その分だけ短く出て揺れる
 
 // 遊ぶ起動を開き、「はじめる」を押して、want の場面まで進めてその画面を出す。返すのは着いた場面の様子
-async function playTo(app, browser, want) {
+async function playTo(app, browser, want, seed = SEED) {
   const net = await guard(browser);
-  await app.open(`${PAGE}?seed=${SEED}`);
+  await app.open(`${PAGE}?seed=${seed}`);
   await waitReady(browser);
   const at = await browser.evaluate((w) => {
     const ui = globalThis.Dopa.ui;
@@ -38,8 +40,11 @@ async function playTo(app, browser, want) {
       train: (v, s) => s.phase === 'train',
       boom: (v, s) => nextIsBoom(s),
       result: (v, s) => s.phase === 'result',
-      offerFull: (v, s) => s.phase === 'offer' && !!E.view(s).notice,
-      showDone: (v, s) => s.phase === 'show' && !!E.view(s).show.done,
+      offer: (v, s) => s.phase === 'offer', // 誰も決まっていない打診の始め
+      offerLast: (v, s) => s.phase === 'offer' && v.offer.count === v.offer.need - 1, // あと1組
+      showMid: (v, s) => s.phase === 'show' && v.show.index === 2, // 2組が歌ったあと
+      showLast: (v, s) => s.phase === 'show' && v.show.index === v.show.total - 1, // 残りは大トリだけ
+      cut: (v, s) => s.phase === 'cut', // ケチ進行で0を割っている
     }[w];
     if (!ui.drive(until)) return { error: `${w} に着かない（seed ${ui.app.seed}）` };
     ui.route();
@@ -58,54 +63,72 @@ async function noProblems(browser, net) {
   expect([...problems, ...net]).toEqual([]);
 }
 
-// 予算会議・育成スピンの主ボタン（回す）を押し、リールが止まって知らせだけの画面になる（.screen[data-notice="hold"]）まで待つ
+// 予算会議・育成スピンの主ボタン（回す）を押し、知らせだけの画面になるまで待つ
 async function spinToHold(browser, phase) {
   await browser.locator(`#app[data-screen="${phase}"] [data-primary]`).click();
-  return browser.evaluate(async (ph) => {
+  return waitHold(browser, phase);
+}
+
+// 知らせだけの画面になる（リールが止まって .screen[data-notice="hold"] が付く）まで待つ。reel は、その前に回ったリールの演出の名前
+async function waitHold(browser, phase, reel = null) {
+  return browser.evaluate(async ([ph, fx]) => {
     const ui = globalThis.Dopa.ui;
     const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-    const lim = performance.now() + 5000;
+    const lim = performance.now() + 8000; // 本番の1組（perform 4.2 秒＋出来のリール）より長く
     while (!document.querySelector('.screen[data-notice="hold"]') && performance.now() < lim) await sleep(10);
     const root = document.querySelector('.screen[data-notice="hold"]');
-    if (!root) return { error: `回したあと 5 秒で知らせだけの画面にならない（画面 ${document.getElementById('app').getAttribute('data-screen')}・phase ${ui.app.state.phase}）` };
+    if (!root) return { error: `8 秒待っても知らせだけの画面にならない（画面 ${document.getElementById('app').getAttribute('data-screen')}・phase ${ui.app.state.phase}）` };
     const n = ui.notice.of();
+    const e = ui.notice.log[0];
+    const m = fx ? ui.motion.log.find((x) => x.name === fx) : null;
     return {
       screen: document.getElementById('app').getAttribute('data-screen'),
       phase: ui.app.state.phase,
       want: ph,
+      // リールが止まってから待ちを始めるまで（負なら、回っている途中に待ちが入っている）
+      afterReel: fx ? (m && m.endedAt !== null && e ? e.startedAt - m.endedAt : 'リールの記録がない') : null,
       notice: n,
       hold: ui.notice.state(),
       ms: Number(root.getAttribute('data-notice-ms')),
       noticeHold: globalThis.Dopa.config.timing.noticeHold,
-      hint: !!document.querySelector('[data-notice-hint]'),
+      hint: (document.querySelector('[data-notice-hint] .nt-text') || {}).textContent || null,
       primary: (document.querySelector('[data-primary]') || {}).textContent || null,
     };
-  }, phase);
+  }, [phase, reel]);
 }
 
-function expectHold(h, phase) {
+const BACK = { hint: 'まもなく年の進行へ戻る・タップですぐ', primary: '決めて先へ' };
+const TO_RESULT = { hint: 'まもなく結果へ進む・タップですぐ', primary: '結果へ' };
+function expectHold(h, phase, text = BACK) {
   expect(h.error).toBeUndefined();
   expect([h.screen, h.phase]).toEqual([phase, phase]);
   // view の notice（知らせだけの印と、holdSec＝config.timing.noticeHold）。tests/static/guards.test.js が「o-n-l-y と コロン」の書き方を禁じるので、配列で比べる
   expect([h.notice && h.notice.only, h.notice && h.notice.holdSec]).toEqual([true, h.noticeHold]);
   expect(h.ms).toBe(h.noticeHold * 1000); // data-notice-ms。動きを減らす設定でも縮めない
   expect(h.hold).toEqual({ phase, ms: h.ms, ticking: true }); // 待ちのタイマーが動いている
-  expect(h.hint).toBe(true); // 「まもなく年の進行へ戻る・タップですぐ」
-  expect(h.primary).toBe('決めて先へ'); // 主ボタンの文字と働きは前のまま
+  expect(h.hint).toBe(text.hint); // 主ボタンの上の1行
+  expect(h.primary).toBe(text.primary); // 主ボタンの文字と働きは前のまま
 }
 
-// 触らずに待つ。年の進行（画面 year・phase year）に戻るまでのミリ秒と、そのあいだに通った画面を返す
-async function waitBack(browser, phase) {
-  return browser.evaluate(async (ph) => {
+// 触らずに待つ。次の画面（年の進行。本番のあとは結果）に進むまでのミリ秒と、そのあいだに通った画面を返す。
+// keep は、進むまで見えていてほしいもの（セレクター）。shown は、そのうち見えた字の種類
+async function waitBack(browser, phase, keep = []) {
+  return browser.evaluate(async ([ph, sels]) => {
     const ui = globalThis.Dopa.ui;
     const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     const scr = () => document.getElementById('app').getAttribute('data-screen');
     const t0 = performance.now();
     const seen = [];
+    const shown = sels.map(() => []);
     while (performance.now() < t0 + 6000) {
       const sc = scr();
       if (seen[seen.length - 1] !== sc) seen.push(sc);
       if (sc !== ph) break;
+      sels.forEach((sel, i) => {
+        const el = document.querySelector(sel);
+        const t = el && el.getClientRects().length ? el.textContent : null;
+        if (!shown[i].includes(t)) shown[i].push(t);
+      });
       await sleep(10);
     }
     const t1 = performance.now();
@@ -113,12 +136,77 @@ async function waitBack(browser, phase) {
     return {
       ms: e ? Math.round(t1 - e.startedAt) : null, // 待ちを始めた時刻（ui.notice.arm）から、年の進行に戻ったのに気づくまで
       seen,
+      shown,
       screen: scr(),
       phase: ui.app.state.phase,
       hold: ui.notice.state(),
       entry: e ? { name: e.name, ms: e.ms, skipped: e.skipped, len: Math.round(e.endedAt - e.startedAt) } : null,
     };
-  }, phase);
+  }, [phase, keep]);
+}
+
+// 触らずに待ったら、holdSec 秒で to の画面へ進んだ（早すぎず遅すぎず、ほかの画面を通らず、押して飛ばしたのでもない）
+function expectWaited(r, h, phase, to = 'year') {
+  expect(r.seen).toEqual([phase, to]);
+  expect([r.screen, r.phase, r.hold]).toEqual([to, to, null]);
+  expect(r.ms).toBeGreaterThanOrEqual(h.ms - EARLY); // holdSec より早く進まない
+  expect(r.ms).toBeLessThanOrEqual(h.ms + LATE); // holdSec で進む
+  expect(r.entry).toMatchObject({ name: `notice:${phase}`, ms: h.ms, skipped: false }); // 時間が来て進んだ（押して飛ばしたのではない）
+  expect(r.entry.len).toBeGreaterThanOrEqual(h.ms - 1);
+  expect(r.entry.len).toBeLessThanOrEqual(h.ms + LATE);
+}
+
+// 主ボタンでない所（「タップですぐ」の1行）を押すと、待ちの途中でもすぐ to の画面へ進む
+async function touchBack(browser, h, phase, to = 'year') {
+  await browser.locator('[data-notice-hint]').click();
+  const r = await browser.evaluate(() => {
+    const ui = globalThis.Dopa.ui;
+    const e = ui.notice.log[0];
+    return {
+      screen: document.getElementById('app').getAttribute('data-screen'),
+      phase: ui.app.state.phase,
+      hold: ui.notice.state(),
+      entry: e ? { name: e.name, ms: e.ms, skipped: e.skipped, len: Math.round(e.endedAt - e.startedAt) } : null,
+    };
+  });
+  expect([r.screen, r.phase, r.hold]).toEqual([to, to, null]); // 押したらすぐ（待ちの途中）
+  expect(r.entry).toMatchObject({ name: `notice:${phase}`, ms: h.ms, skipped: true });
+  expect(r.entry.len).toBeLessThan(h.ms - 500); // holdSec を待たずに進んだ
+}
+
+// 止める画面：holdSec ＋1秒（本番はその途中で1組歌う長さ）のあいだ 10ms ごとに見て、待ちも目印も1行も出ず、画面が動かないこと。
+// tapAt（セレクター）を渡すと、見始めてすぐそこを1回押す（止める画面は、地を押しても進まない）
+async function watchStop(browser, phase, { extraMs = 1000, tapAt = null } = {}) {
+  const r = await browser.evaluate(async ([ph, extra, tap]) => {
+    const ui = globalThis.Dopa.ui;
+    const E = globalThis.Dopa.engine;
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+    const logs = ui.notice.log.length;
+    const state0 = JSON.stringify(ui.app.state);
+    const out = { notice: E.view(ui.app.state).notice, of: ui.notice.of(), bad: [], tapped: null };
+    const end = performance.now() + globalThis.Dopa.config.timing.noticeHold * 1000 + extra;
+    if (tap) {
+      const el = document.querySelector(tap);
+      out.tapped = !!el;
+      if (el) el.click();
+    }
+    while (performance.now() < end && out.bad.length === 0) {
+      const sc = document.getElementById('app').getAttribute('data-screen');
+      if (sc !== ph || ui.app.state.phase !== ph) out.bad.push(`画面が動いた（${sc}・${ui.app.state.phase}）`);
+      if (ui.notice.state()) out.bad.push('待ちが入った');
+      if (document.querySelector('[data-notice="hold"]')) out.bad.push('目印が付いた');
+      if (document.querySelector('[data-notice-hint]')) out.bad.push('「タップですぐ」の1行が出た');
+      await sleep(10);
+    }
+    out.same = JSON.stringify(ui.app.state) === state0;
+    out.logged = ui.notice.log.length - logs;
+    return out;
+  }, [phase, extraMs, tapAt]);
+  expect([r.notice, r.of]).toEqual([null, null]); // エンジンも知らせだけの印を付けていない
+  expect(r.bad).toEqual([]);
+  expect(r.logged).toBe(0);
+  if (tapAt) expect(r.tapped).toBe(true);
+  return r;
 }
 
 for (const phase of ['budget', 'train']) {
@@ -127,14 +215,7 @@ for (const phase of ['budget', 'train']) {
     expect([at.screen, at.phase, at.year]).toEqual([phase, phase, 1]);
     const h = await spinToHold(browser, phase);
     expectHold(h, phase);
-    const r = await waitBack(browser, phase);
-    expect(r.seen).toEqual([phase, 'year']); // 知らせだけの画面から、ほかの画面を通らずに年の進行へ
-    expect([r.screen, r.phase, r.hold]).toEqual(['year', 'year', null]);
-    expect(r.ms).toBeGreaterThanOrEqual(h.ms - EARLY); // holdSec より早く戻らない
-    expect(r.ms).toBeLessThanOrEqual(h.ms + LATE); // holdSec で戻る
-    expect(r.entry).toMatchObject({ name: `notice:${phase}`, ms: h.ms, skipped: false }); // 時間が来て戻った（押して飛ばしたのではない）
-    expect(r.entry.len).toBeGreaterThanOrEqual(h.ms - 1);
-    expect(r.entry.len).toBeLessThanOrEqual(h.ms + LATE);
+    expectWaited(await waitBack(browser, phase), h, phase);
     await noProblems(browser, net);
   });
 
@@ -143,21 +224,7 @@ for (const phase of ['budget', 'train']) {
     expect([at.screen, at.phase, at.year]).toEqual([phase, phase, 1]);
     const h = await spinToHold(browser, phase);
     expectHold(h, phase);
-    // 主ボタンでない所（「タップですぐ」の1行）を押す。画面のどこを押してもすぐ戻る
-    await browser.locator('[data-notice-hint]').click();
-    const r = await browser.evaluate(() => {
-      const ui = globalThis.Dopa.ui;
-      const e = ui.notice.log[0];
-      return {
-        screen: document.getElementById('app').getAttribute('data-screen'),
-        phase: ui.app.state.phase,
-        hold: ui.notice.state(),
-        entry: e ? { name: e.name, ms: e.ms, skipped: e.skipped, len: Math.round(e.endedAt - e.startedAt) } : null,
-      };
-    });
-    expect([r.screen, r.phase, r.hold]).toEqual(['year', 'year', null]); // 押したらすぐ年の進行（待ちの途中）
-    expect(r.entry).toMatchObject({ name: `notice:${phase}`, ms: h.ms, skipped: true });
-    expect(r.entry.len).toBeLessThan(h.ms - 500); // holdSec を待たずに戻った
+    await touchBack(browser, h, phase); // 画面のどこを押してもすぐ戻る
     await noProblems(browser, net);
   });
 }
@@ -352,23 +419,193 @@ test('newyear notice touch', async ({ app, browser }) => {
   await noProblems(browser, net);
 });
 
-// T-619 の notice（打診のそろったあと・本番の全員のあと）は、T-620 まで主ボタンで止まる（「T-607 の完了条件」の3）。
-// T-620 で「触らずに戻る・触ればすぐ戻る」に書き替える
-for (const [want, phase] of [['offerFull', 'offer'], ['showDone', 'show']]) {
-  test(`notice ${phase} stays until T-620`, async ({ app, browser }) => {
-    const { at, net } = await playTo(app, browser, want);
-    expect([at.screen, at.phase]).toEqual([phase, phase]);
-    const r = await browser.evaluate(async (ph) => {
-      const ui = globalThis.Dopa.ui;
-      const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-      const before = { notice: globalThis.Dopa.engine.view(ui.app.state).notice, of: ui.notice.of(), hold: ui.notice.state(), mark: !!document.querySelector('.screen[data-notice="hold"]'), hint: !!document.querySelector('[data-notice-hint]') };
-      const j0 = JSON.stringify(ui.app.state);
-      await sleep(globalThis.Dopa.config.timing.noticeHold * 1000 + 1000);
-      return { before, screen: document.getElementById('app').getAttribute('data-screen'), same: JSON.stringify(ui.app.state) === j0, phase: ui.app.state.phase, want: ph };
-    }, phase);
-    expect(r.before.notice && r.before.notice.only).toBe(true); // エンジンは知らせだけの印を付けている（T-619）
-    expect([r.before.of, r.before.hold, r.before.mark, r.before.hint]).toEqual([null, null, false, false]); // 画面は待ちを入れない
-    expect([r.screen, r.phase, r.same]).toEqual([phase, phase, true]); // holdSec ＋1秒たっても動かない
-    await noProblems(browser, net);
-  });
+// ---- T-620：打診のそろったあと・本番の全員のあと・ケチ進行で0以上に戻ったあと ----
+
+// 打診の一覧（目に見える字）：そろった数の札
+const offerCount = (browser) => browser.evaluate(() => (document.querySelector('.of-count-num') || {}).textContent || null);
+
+// 打診の始めで「おまかせで残りを埋める」を1回押し、返事のリールが止まって一覧に「8／8組」が出たところ（待ちの始まり）まで
+async function autoFill(app, browser) {
+  const { at, net } = await playTo(app, browser, 'offer');
+  expect([at.screen, at.phase, at.year]).toEqual(['offer', 'offer', 1]);
+  expect(await offerCount(browser)).toBe('0／8組');
+  await browser.locator('.of-auto[data-auto]').click();
+  const h = await waitHold(browser, 'offer', 'reel:offer');
+  expectHold(h, 'offer');
+  expect(h.afterReel).toBeGreaterThanOrEqual(0); // 返事のリールが止まってから待ちを始める
+  return { h, net };
 }
+
+test('notice offer wait', async ({ app, browser }) => {
+  const { h, net } = await autoFill(app, browser);
+  const r = await waitBack(browser, 'offer', ['.of-count-num']);
+  expectWaited(r, h, 'offer');
+  expect(r.shown).toEqual([['8／8組']]); // そろったのを、戻るまで見せている
+  await noProblems(browser, net);
+});
+
+test('notice offer touch', async ({ app, browser }) => {
+  const { h, net } = await autoFill(app, browser);
+  await touchBack(browser, h, 'offer');
+  await noProblems(browser, net);
+});
+
+// そろったあとの「i」（くわしく見る）は戻る合図にならない。読んでいるあいだは戻らず、閉じたら待ち直した分で戻る
+test('notice offer info', async ({ app, browser }) => {
+  const { h, net } = await autoFill(app, browser);
+  await browser.locator('.of-list .sg-info').first().click();
+  const o = await browser.evaluate(async (ms) => {
+    const ui = globalThis.Dopa.ui;
+    const at = () => [document.getElementById('app').getAttribute('data-screen'), ui.app.state.phase, !!ui.singerInfo.openId()];
+    const open = at();
+    await new Promise((r) => setTimeout(r, ms + 500)); // 待ちの長さを過ぎても
+    return { open, later: at(), waits: ui.notice.log[0].waits, hold: ui.notice.state() };
+  }, h.ms);
+  expect(o.open).toEqual(['offer', 'offer', true]); // 「i」を押しても戻らず、シートが開く
+  expect(o.later).toEqual(['offer', 'offer', true]); // 読んでいる途中で閉じない
+  expect(o.waits).toBe(2); // 待ちを1回入れ直した
+  expect(o.hold).toEqual({ phase: 'offer', ms: h.ms, ticking: true });
+  await browser.locator('.sg-close').click();
+  const closed = await browser.evaluate(() => [document.getElementById('app').getAttribute('data-screen'), !!globalThis.Dopa.ui.singerInfo.openId()]);
+  expect(closed).toEqual(['offer', false]); // シートの「閉じる」も戻る合図にならない
+  const r = await waitBack(browser, 'offer');
+  expect([r.seen, r.phase, r.hold]).toEqual([['offer', 'year'], 'year', null]);
+  expect(r.entry.skipped).toBe(false);
+  expect(r.ms).toBeGreaterThanOrEqual(2 * h.ms - EARLY);
+  expect(r.ms).toBeLessThanOrEqual(2 * h.ms + LATE);
+  await noProblems(browser, net);
+});
+
+// あと1組：触らなければ止まったまま（地を押しても）。最後の1組を手で打診し、承諾したら同じように自分で戻る
+test('notice offer stops until full', async ({ app, browser }) => {
+  const { at, net } = await playTo(app, browser, 'offerLast');
+  expect([at.screen, at.phase, at.year]).toEqual(['offer', 'offer', 1]);
+  expect(await offerCount(browser)).toBe('7／8組');
+  const s = await watchStop(browser, 'offer', { tapAt: '.of-status' });
+  expect(s.same).toBe(true);
+  // 相場どおりで断られる確率がいちばん低い歌手の行を押し、「この条件で打診する」を押す（seed 11 では1回目で承諾）
+  const id = await browser.evaluate(() => {
+    const v = globalThis.Dopa.engine.view(globalThis.Dopa.ui.app.state);
+    const open = v.offer.rows.filter((r) => globalThis.Dopa.ui.findActionWith('offer', { singerId: r.singerId, fee: 'standard' }));
+    open.sort((a, b) => a.refusal.standard.p - b.refusal.standard.p);
+    return open[0].singerId;
+  });
+  await browser.locator(`.of-row[data-singer="${id}"]`).click();
+  await browser.locator('.offer[data-mode="sheet"] [data-primary]').click();
+  const h = await waitHold(browser, 'offer', 'reel:offer');
+  expectHold(h, 'offer');
+  expect(h.afterReel).toBeGreaterThanOrEqual(0);
+  const r = await waitBack(browser, 'offer', ['.of-count-num']);
+  expectWaited(r, h, 'offer');
+  expect(r.shown).toEqual([['8／8組']]);
+  await noProblems(browser, net);
+});
+
+// 本番：残りは大トリだけのところから、本物の時間で歌い終わり、勝ち組の発表が出たところ（待ちの始まり）まで
+async function singLast(app, browser) {
+  const { at, net } = await playTo(app, browser, 'showLast');
+  expect([at.screen, at.phase, at.year]).toEqual(['show', 'show', 1]);
+  const h = await waitHold(browser, 'show', 'reel:grade');
+  expectHold(h, 'show', TO_RESULT);
+  expect(h.afterReel).toBeGreaterThanOrEqual(0); // 最後の組の出来のリールが止まって、勝ち組を発表してから待ちを始める
+  const w = await browser.evaluate(() => {
+    const v = globalThis.Dopa.engine.view(globalThis.Dopa.ui.app.state);
+    return { winner: v.show.winnerLabel, pts: `${v.show.scores.shu}−${v.show.scores.gin}`, shu: String(v.show.scores.shu), gin: String(v.show.scores.gin) };
+  });
+  return { h, w, net };
+}
+
+test('notice show wait', async ({ app, browser }) => {
+  const { h, w, net } = await singLast(app, browser);
+  const r = await waitBack(browser, 'show', ['.sh-winner', '.sh-win-box .sh-grade-pts', '.sh-pts-shu', '.sh-pts-gin']);
+  expectWaited(r, h, 'show', 'result'); // 「結果へ」を押さずに結果の画面へ
+  expect(r.shown).toEqual([[w.winner], [w.pts], [w.shu], [w.gin]]); // 勝ち組と組の得点は、進むまで見える
+  const s = await watchStop(browser, 'result'); // 結果の画面は止める（続けて次の年へ進まない）
+  expect(s.same).toBe(true);
+  await noProblems(browser, net);
+});
+
+test('notice show touch', async ({ app, browser }) => {
+  const { h, net } = await singLast(app, browser);
+  await touchBack(browser, h, 'show', 'result');
+  await noProblems(browser, net);
+});
+
+// 本番の歌っている途中（1組が歌い終わるのをまたぐ）：待ちは入らず、画面を押しても結果へ進まない
+test('notice show stops while singing', async ({ app, browser }) => {
+  const { at, net } = await playTo(app, browser, 'showMid');
+  expect([at.screen, at.phase, at.year]).toEqual(['show', 'show', 1]);
+  const index = () => browser.evaluate(() => globalThis.Dopa.engine.view(globalThis.Dopa.ui.app.state).show.index);
+  expect(await index()).toBe(2);
+  await watchStop(browser, 'show', { extraMs: 3000, tapAt: '.sh-now' }); // 2.5＋3 秒 ＞ 1組の 4.2 秒
+  expect(await index()).toBe(3); // 見ているあいだに次の1組が歌った
+  await noProblems(browser, net);
+});
+
+// ケチ進行：残り（view の cut.left）、やったことの行の数、いま削った行（.just）の数、「おまかせで削る」と主ボタン
+const cutState = (browser) => browser.evaluate(() => {
+  const c = globalThis.Dopa.engine.view(globalThis.Dopa.ui.app.state).cut;
+  const auto = document.querySelector('.ct-auto[data-auto]');
+  const p = document.querySelector('#app[data-screen="cut"] [data-primary]');
+  return { left: c.left, leftText: globalThis.Dopa.ui.fmt.money(c.left), done: document.querySelectorAll('.ct-done-item').length, just: document.querySelectorAll('.ct-done-item.just').length, auto: auto ? auto.textContent : null, disabled: !!(p && p.disabled) };
+});
+
+async function toCut(app, browser) {
+  const { at, net } = await playTo(app, browser, 'cut', CUT_SEED);
+  expect([at.screen, at.phase, at.year]).toEqual(['cut', 'cut', 2]);
+  const c = await cutState(browser);
+  expect(c.left).toBeLessThan(0);
+  expect([c.auto, c.disabled, c.done]).toEqual(['おまかせで削る', true, 0]);
+  return net;
+}
+
+// 「おまかせで削る」を1回だけ押し、0以上に戻って待ちが始まったところまで
+async function autoCut(app, browser) {
+  const net = await toCut(app, browser);
+  await browser.locator('.ct-auto[data-auto]').click();
+  const h = await waitHold(browser, 'cut');
+  expectHold(h, 'cut');
+  const c = await cutState(browser);
+  expect(c.left).toBeGreaterThanOrEqual(0); // 1回で0以上に戻る
+  expect(c.auto).toBe(null); // もう削らないのでボタンは出ない
+  expect(c.done).toBeGreaterThan(1); // 何を削ったかが並び、
+  expect(c.just).toBe(c.done); // いま削った行に全部印が付く
+  return { h, c, net };
+}
+
+test('notice cut wait', async ({ app, browser }) => {
+  const { h, c, net } = await autoCut(app, browser);
+  const r = await waitBack(browser, 'cut', ['.ct-left strong']);
+  expectWaited(r, h, 'cut'); // 1タップで、あとは触らずに年の進行へ
+  expect(r.shown).toEqual([[c.leftText]]); // 戻った残りは、戻るまで見える
+  await noProblems(browser, net);
+});
+
+test('notice cut touch', async ({ app, browser }) => {
+  const { h, net } = await autoCut(app, browser);
+  await touchBack(browser, h, 'cut');
+  await noProblems(browser, net);
+});
+
+// 0を割っているあいだは止まったまま（地を押しても）。1つずつ削るのもでき、0以上に戻ったら同じように自分で戻る
+test('notice cut stops below zero', async ({ app, browser }) => {
+  const net = await toCut(app, browser);
+  const s = await watchStop(browser, 'cut', { tapAt: '.ct-need' });
+  expect(s.same).toBe(true);
+  let taps = 0;
+  for (;;) {
+    const c = await cutState(browser);
+    if (c.left >= 0) break;
+    const hold = await browser.evaluate(() => [globalThis.Dopa.ui.notice.state(), !!document.querySelector('[data-notice="hold"]')]);
+    expect(hold).toEqual([null, false]); // 削っている途中でも、0を割っていれば待ちは入らない
+    expect(c.done).toBe(taps); // 1タップで1つ削る
+    await browser.locator('.ct-opt[data-cut]').first().click();
+    taps++;
+    expect(taps).toBeLessThan(20);
+  }
+  expect(taps).toBeGreaterThan(1);
+  const h = await waitHold(browser, 'cut');
+  expectHold(h, 'cut');
+  expectWaited(await waitBack(browser, 'cut'), h, 'cut');
+  await noProblems(browser, net);
+});
