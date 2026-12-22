@@ -15,7 +15,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const { loadEngine, noPreselect } = require('../helpers/engine.js');
+const { loadEngine, noPreselect, noBooking } = require('../helpers/engine.js');
 
 const Dopa = loadEngine();
 const U = Dopa.engine;
@@ -30,6 +30,9 @@ function engineWith(patch) {
   patch(D.config);
   return D;
 }
+// T-703：声がけ会議だけおすすめを選ばずに開く（企画会議・スポンサー営業・演出の発注はおすすめで開く）。sim の2つの AI は T-703 の1回目では
+// 声がけを選び直さない（開いたときのまま確定する）ので、(7)(8) は声がけなしどうしで比べる。声がけ会議の「おすすめで開いても乱数を引かない」は booking-t703.test.mjs
+const NB = engineWith(noBooking);
 const P0 = engineWith(noPreselect); // おすすめを選ばずに開く（T-605 までの開き方）
 
 // テストの中だけで使う、決まった並びの乱数（エンジンの乱数とは別）
@@ -347,7 +350,7 @@ test('(6) yearSeconds：知らせだけの画面の回数（予算会議の回�
 test('(7) 乱数を引かない：おすすめで開いても、おすすめを選ばずに開いたエンジンと開いた直後の state は draft のほか同じ（state.rng も）', () => {
   // 1年を同じ操作（balanced の AI）で、2つのエンジンでたどる：開いた直後の state は draft のほか同じ
   for (const seed of [1, 2, 3, 4]) {
-    let a = U.create({ seed });
+    let a = NB.engine.create({ seed });
     let b = P0.engine.create({ seed });
     for (let i = 0; i < 6000 && a.year === 1; i += 1) {
       if (PRE.includes(a.phase) && a.phase !== b.phase) assert.fail('phase がずれた');
@@ -359,7 +362,7 @@ test('(7) 乱数を引かない：おすすめで開いても、おすすめを�
       // 選ぶ画面では、両方とも balanced の AI でその phase を抜けるまで進めてから比べる（decide は draft に合わせて外し・足す）
       if (PRE.includes(b.phase)) {
         let x = a;
-        while (x.phase === a.phase) x = U.apply(x, Dopa.sim.decide(x, 'balanced')).state;
+        while (x.phase === a.phase) x = NB.engine.apply(x, NB.sim.decide(x, 'balanced')).state;
         let y = b;
         while (y.phase === b.phase) y = P0.engine.apply(y, Dopa.sim.decide(y, 'balanced')).state;
         const px = plain(x);
@@ -369,8 +372,8 @@ test('(7) 乱数を引かない：おすすめで開いても、おすすめを�
         b = y;
         continue;
       }
-      const act = Dopa.sim.decide(a, 'balanced');
-      a = U.apply(a, act).state;
+      const act = NB.sim.decide(a, 'balanced');
+      a = NB.engine.apply(a, act).state;
       b = P0.engine.apply(b, act).state;
     }
   }
@@ -397,7 +400,7 @@ test('(7) view・actions は state を変えず、同じ state で2回呼んで�
 test('(8) sim の AI：おすすめで開いても、おすすめを選ばずに開いたエンジンと同じ1プレイになる（2つの AI。yearRow が全部同じ）', () => {
   for (const policy of ['balanced', 'popular']) {
     for (const seed of [1, 2, 3, 4, 5, 6]) {
-      const a = Dopa.sim.playRun({ seed, mode: 'normal', policy });
+      const a = NB.sim.playRun({ seed, mode: 'normal', policy });
       const b = P0.sim.playRun({ seed, mode: 'normal', policy });
       assert.deepEqual(plain(a), plain(b), `${policy} seed ${seed}`);
     }

@@ -53,7 +53,8 @@ test('暦：日付の見せ方は「7月20日」、週は「11月 第4週」の�
 test('暦：予定のイベントの日は config の並び（日付の順）で、どれも 4月1日〜12月31日の中', () => {
   const days = C.eventDays();
   // T-701（企画書16.1。D-073）から8個（前の期待：11個。育成スピンの trainSpring・trainSummer・trainAutumn があった）
-  assert.deepEqual(plain(days.map((e) => e.key)), ['budget', 'plan', 'sponsor', 'offer', 'stage', 'announce', 'order', 'show']);
+  // T-703（企画書16.2）から9個（前の期待：8個。声がけ会議 booking がスポンサー営業のあとに増えた）
+  assert.deepEqual(plain(days.map((e) => e.key)), ['budget', 'plan', 'sponsor', 'booking', 'offer', 'stage', 'announce', 'order', 'show']);
   for (let i = 0; i < days.length; i += 1) {
     assert.ok(days[i].day >= 0 && days[i].day <= LAST, days[i].key);
     if (i) assert.ok(days[i].day > days[i - 1].day, `${days[i].key} が前より後`);

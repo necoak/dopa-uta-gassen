@@ -370,7 +370,7 @@ test('演出の発注：proceed で代金が使ったお金に入る。eventClos
 // 完了条件4：予算の view が docs/api.md 4.4節の式どおり（選んだものの値を config から足して確かめる）
 // ---------------------------------------------------------------------------
 
-test('予算：合計 ＝ 予算会議の額 − 前の年の差し引き ＋ 協賛、使ったお金 ＝ 司会 ＋ 出場者のギャラ（T-105）＋ 演出、残り ＝ 合計 − 使ったお金。lines の並びと符号', () => {
+test('予算：合計 ＝ 予算会議の額 − 前の年の差し引き ＋ 協賛、使ったお金 ＝ 司会 ＋ 声がけ料と残り（T-703）＋ 出場者のギャラ（T-105）＋ 演出、残り ＝ 合計 − 使ったお金。lines の並びと符号', () => {
   for (let seed = 1; seed <= 60; seed += 1) {
     let amount = null;
     let penalty = 0;
@@ -397,6 +397,8 @@ test('予算：合計 ＝ 予算会議の額 − 前の年の差し引き ＋ �
       const res = U.apply(s, a);
       for (const e of res.events) {
         if (e.type === 'offered' && e.answer === 'accept') castSpent += e.amount;
+        // T-703（企画書16.3・16.7）：声がけ料と、発表で払う残り（取り分け）は、声がけ会議を閉じたときから使ったお金に入る
+        if (e.type === 'bookingClosed') castSpent += e.deposit + e.rest;
         if (e.type === 'eventClosed' && e.key === 'news') newsAdj += e.delta;
         if (e.type === 'guestDecided') otherSpent += e.cost;
         // T-107：降板の手当て（代役のギャラ、降板した歌手の出演料の戻り）は eventClosed（trouble）の delta だけ使ったお金が減る
@@ -418,7 +420,7 @@ test('予算：合計 ＝ 予算会議の額 − 前の年の差し引き ＋ �
       // lines：予算会議の額 → 合計の増減（＋も−も）→ 使ったお金（負の数）。足すと残り
       const keys = v.lines.map((x) => x.key);
       assert.equal(keys[0], 'meeting');
-      const SPEND = ['host', 'singer', 'stage', 'guest']; // guest は T-106（出演料と違約金）
+      const SPEND = ['host', 'singer', 'stage', 'guest', 'booking', 'bookingRest']; // guest は T-106（出演料と違約金）、booking・bookingRest は T-703（声がけ料と残り）
       const firstSpend = keys.findIndex((k) => SPEND.includes(k));
       if (firstSpend >= 0) assert.ok(keys.slice(firstSpend).every((k) => SPEND.includes(k)), keys.join(','));
       for (const x of v.lines) {

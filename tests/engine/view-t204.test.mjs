@@ -305,8 +305,10 @@ test('(v5) trouble：candidates[].leftAfter はその候補で substitute した
       const shr = E.apply(s, { type: 'shrink' }).state;
       assert.equal(shr.cast.length, v.countAfterShrink);
       for (const c of v.candidates) {
-        // docs/api.md 7節 (v5) の式：いまの残り ＋（refundDropped なら降板した歌手の出演料）− 候補の fee
-        assert.equal(c.leftAfter, r1(left + (D.config.trouble.refundDropped ? entry.fee : 0) - c.fee));
+        // docs/api.md 7節 (v5) の式：いまの残り ＋（refundDropped なら降板した歌手の出演料）− 候補の fee。
+        // T-703（企画書16.7）：声がけした歌手なら、取り分けた残りを払わないので戻る（声がけ料は戻らない。refundDropped によらない）
+        const b = s.bookings.find((x) => x.singerId === entry.id);
+        assert.equal(c.leftAfter, r1(left + (b ? b.rest : 0) + (D.config.trouble.refundDropped ? entry.fee : 0) - c.fee));
         const r = E.apply(s, { type: 'substitute', singerId: c.singerId });
         assert.equal(leftOf(E, r.state), c.leftAfter, `seed ${seed} ${c.singerId}`);
         assert.equal(r.state.cast.length, s.cast.length, '代役なら出場者の数は変わらない');

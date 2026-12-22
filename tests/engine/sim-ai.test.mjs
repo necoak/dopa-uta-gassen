@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const { loadEngine } = require('../helpers/engine.js');
+const { loadEngine, noBooking } = require('../helpers/engine.js');
 
 const Dopa = loadEngine();
 const U = Dopa.engine;
@@ -366,11 +366,14 @@ test('stats の勇退の参考：retireYearRate は勇退を選べる年 ÷ す�
   assert.equal(empty.retireRunRate, 0);
 });
 
+// T-703：声がけなしの年で回す（noBooking。AI の声がけの決め方が入る（T-703 の2回目）まで、おすすめのままでは勇退を選べる年まで続かない。足場だけ）
 test('2つの AI は勇退しない：勇退を選べる年（yearRow.canRetire）があっても nextYear で続け、ended は retired にならない', () => {
   let retireYears = 0;
+  const NB = loadEngine();
+  noBooking(NB.config);
   for (const policy of POLICIES) {
     for (let seed = 1; seed <= 12; seed += 1) {
-      const r = S.playRun({ seed, mode: 'normal', policy });
+      const r = NB.sim.playRun({ seed, mode: 'normal', policy });
       assert.notEqual(r.ended, 'retired');
       r.yearRows.forEach((row, i) => {
         assert.equal(typeof row.canRetire, 'boolean');

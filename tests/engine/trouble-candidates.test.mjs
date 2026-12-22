@@ -191,11 +191,14 @@ test('T-521 (h)：view の kind・kindLabel と actions() の並びが候補と�
     const s = openAfter('offer', seed);
     const v = E.view(s);
     const out = s.cast.find((c) => c.id === s.trouble.singerId);
+    // T-703（企画書16.7）：声がけした歌手なら、出演料のかわりに、取り分けた残りが戻る
+    const b = s.bookings.find((x) => x.singerId === out.id);
+    const back = b ? b.rest : out.fee;
     const cands = engineCandidates(s);
     assert.deepEqual(plain(v.trouble.candidates.map((c) => [c.singerId, c.fee, c.kind])), cands.map((c) => [c.singer.id, c.fee, c.kind]));
     for (const c of v.trouble.candidates) {
       assert.equal(c.kindLabel, LABEL[c.kind]);
-      assert.equal(c.leftAfter, r1(v.budget.left + out.fee - c.fee));
+      assert.equal(c.leftAfter, r1(v.budget.left + back - c.fee));
     }
     assert.deepEqual(plain(E.actions(s)), [{ type: 'shrink' }, ...v.trouble.candidates.map((c) => ({ type: 'substitute', singerId: c.singerId }))]);
   }

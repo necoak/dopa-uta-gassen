@@ -42,6 +42,9 @@
 // 操作・イベント・view・state。16.1 の文 → 式：「プレイヤーが歌手を直接育てる手段は持たない」＝操作がない。「歌手の数値は年の中のできごとと毎年の
 // 伸び・衰えだけで動く」＝doAdvance の (4) calendar.rollAmbient（勢い・人気の上下）・(3)(d) の週刊誌の報道・発表の話題性（casting.announceBuzz）と、
 // nextYear の growth.nextYear。どの式・値も変えていない。乱数の順は下の「乱数を引く順」の T-701 の行
+// T-703 で足したもの（M7。企画書16.2・16.3・16.7。docs/api.md 12.2。D-073〜D-075）：声がけ会議（booking：pickBooking・clearBooking → proceed で
+// bookingClosed）、打診に入るときの合流（声がけした歌手を出場者に入れる）、発表の確定での残りの払い、view の booking・singers[].booked。
+// 16節の文 → 式の対応とお金の決まりは booking.js の頭の注、曲順の位置は show.js の slotIndex・initialOrder。どれも乱数を引かない
 //
 // state の形（JSON にできる素の値だけ）：
 //   { v, game: 'uta', seed, rng, mode,
@@ -53,7 +56,9 @@
 //     draft: { theme, host } | { sponsors: [id] } | { stage: [id] } | null,  // 企画会議・スポンサー営業・演出の発注で選んでいる途中のもの（そのイベントのあいだ）
 //     choices: { theme, host, sponsors: [id], stage: [id] },     // 今年決まったもの（proceed で決まる。ケチ進行で変わる。T-108 の本番・T-109 の判定が読む）
 //                                                                // sponsors は不祥事で撤退したスポンサーを外し、見つかった代わりのスポンサーを足す（T-106）
-//     cast: [{ id, fee, feeKey, team }],                          // 今年の出場者（承諾した順。fee は提示した額。team は発表の前は null。T-105、casting.js）
+//     booking: { draft: { 枠のキー: singerId } } | null,          // 声がけ会議で選んでいる途中のもの（phase booking のあいだ。T-703、booking.js）
+//     bookings: [{ slot, singerId, base, deposit, rest, moved, mood }],  // 今年の声がけ（いま生きている約束。T-703、booking.js の頭の注）
+//     cast: [{ id, fee, feeKey, team, booked? }],                 // 今年の出場者（先頭に声がけした歌手（booked は枠のキー。fee 0。T-703）、続けて承諾した順。fee は提示した額。team は発表の前は null。T-105、casting.js）
 //     offers: { declined: [id], holds: { id: 回数 }, last: { singerId, answer } | null },  // 今年の打診の記録（T-105）
 //     money: money.js の形, budgetPenalty, lastYear: { avgRating, rivalDiff, rank } | null,
 //     happened: { boom, scandal, guest, heavy },                  // 今年もう起きた勝手に起きるもの（boom・scandal・guest は1年に1回まで。T-106）。
@@ -100,6 +105,13 @@
 //   T-701（企画書16.1。D-073）：予定のイベントが3つ減り、その日だった5月26日・8月20日・10月5日も、ほかの日と同じく (3)(4) を引く（育成のスロットの
 //   3つの乱数はなくなった）。1年目は5月25日まで T-700 までと同じ乱数・同じ state で、5月26日から先の全部（2年目からも）が変わった。
 //   create・nextYear・ほかの操作の中で引く順は変わらない
+//   T-703（企画書16.2・16.3。D-073・D-074 (b3)）：乱数を引く場所は足していない（声がけ会議を開く・pickBooking・clearBooking・proceed、打診に入るときの
+//   合流、発表の確定のどれも引かない）が、暦が変わったので引く順がずれる：
+//     - スポンサー営業が 6月2日 → 5月19日。(a)(b)（好調・不祥事）は、契約していれば5月20日から毎日引く（前は6月3日から）。
+//       5月19日は開いて止まるので (3)(4) を引かず、6月2日はほかの日と同じく (3)(4) を引く
+//     - 5月26日（声がけ会議）は開いて止まるので (3)(4) を引かない
+//     - 打診の返事は、声がけした歌手の分だけ引く回数が減る（声がけした歌手は返事のスロットを回さない）
+//   1年目は5月18日まで T-701 までと同じ乱数・同じ state で、5月19日から先の全部（2年目からも）が変わった。1日の中で引く順・操作の中で引く順は変わらない
 //   searchSponsor：chance(news.search.prob) を1回
 //   inviteGuest・passGuest・cut・ケチ進行に入るとき・shrink・substitute：乱数を引かない
 //   spinBudget：money.spinBudget の順
@@ -140,6 +152,8 @@
     state.draft = null;
     state.choices = { theme: null, host: null, sponsors: [], stage: [] };
     state.money = Dopa.money.empty();
+    state.booking = null;
+    state.bookings = [];
     state.cast = [];
     state.offers = { declined: [], holds: {}, last: null };
     state.happened = { boom: false, scandal: false, guest: false, heavy: 0 };
@@ -221,6 +235,19 @@
       .filter((x) => x.canPick)
       .map((x) => ({ type: 'toggleSponsor', sponsor: x.sponsor.id }));
     return [{ type: 'proceed' }].concat(toggles);
+  }
+
+  // 声がけ会議の操作（T-703。docs/api.md 12.2 (v5)）。先頭は proceed（全部空けても進める）。続けて、枠ごと（config.booking.slots の並び）に
+  // その枠を空ける clearBooking（埋まっている枠だけ）と、その枠に入れる pickBooking（人気の高い順。いまその枠にいる歌手は出さない）
+  function bookingActions(state) {
+    const draft = state.booking.draft;
+    const list = byPopularity(state);
+    const out = [{ type: 'proceed' }];
+    for (const slot of Dopa.config.booking.slots) {
+      if (draft[slot.key]) out.push({ type: 'clearBooking', slot: slot.key });
+      for (const s of list) if (draft[slot.key] !== s.id) out.push({ type: 'pickBooking', slot: slot.key, singerId: s.id });
+    }
+    return out;
   }
 
   function stageActions(state) {
@@ -325,6 +352,7 @@
     if (p === 'budget') return state.meeting && state.meeting.spun ? [{ type: 'proceed' }] : [{ type: 'spinBudget' }];
     if (p === 'plan') return planActions(state);
     if (p === 'sponsor') return sponsorActions(state);
+    if (p === 'booking') return bookingActions(state);
     if (p === 'stage') return stageActions(state);
     if (p === 'offer') return offerActions(state);
     if (p === 'announce') return announceActions(state);
@@ -359,6 +387,10 @@
       state.draft = { theme: rec.theme, host: rec.host };
     }
     if (key === 'sponsor') state.draft = { sponsors: pre ? Dopa.money.recommendSponsors(state).ids.slice() : [] };
+    // T-703（企画書16.2 の最後の行。docs/api.md 12.2 (v6)）：声がけ会議も、おすすめ（booking.js の recommend）を選んだ draft で始める
+    if (key === 'booking') state.booking = { draft: pre ? Dopa.booking.recommend(state).picks : {} };
+    // T-703（企画書16.2・16.3）：打診に入るとき、声がけした歌手を出場者に入れる（返事のスロットを回さない。乱数なし）
+    if (key === 'offer') Dopa.booking.join(state);
     if (key === 'stage') state.draft = { stage: pre ? Dopa.money.recommendStage(state).ids.slice() : [] };
     if (key === 'cut') {
       state.cutting = { done: [], gain: 0 };
@@ -601,6 +633,35 @@
     closeEvent(state, events, { kind: 'money', summary, delta: amount });
   }
 
+  // 声がけ会議で枠に入れる・空ける（T-703）。selected の value は { slot, singerId }（空けたら singerId が null）
+  function doPickBooking(state, events, action) {
+    const B = Dopa.booking;
+    const draft = state.booking.draft;
+    const pick = action.type === 'pickBooking';
+    state.booking.draft = pick ? B.pick(draft, action.slot, action.singerId) : B.clear(draft, action.slot);
+    events.push({ type: 'selected', what: 'booking', value: { slot: action.slot, singerId: pick ? action.singerId : null } });
+  }
+
+  // 声がけ会議を閉じる（T-703。企画書16.3・16.7。docs/api.md 12.2）：声がけ料を払い、発表で払う残りを取り分ける（booking.withPicks）。
+  // bookingClosed → eventClosed → fed（→ 残りが0を割っていれば、すぐケチ進行。closeEvent のいまの決まり）
+  function closeBooking(state, events) {
+    const B = Dopa.booking;
+    const texts = Dopa.config.feedTexts;
+    const entries = B.entriesOf(state, state.booking.draft);
+    const t = B.totals(entries);
+    state.money = B.withPicks(state, entries);
+    state.bookings = entries;
+    state.booking = null;
+    const picks = entries.map((b) => ({ slot: b.slot, singerId: b.singerId, deposit: b.deposit, rest: b.rest }));
+    events.push({ type: 'bookingClosed', picks, deposit: t.deposit, rest: t.rest });
+    if (!entries.length) {
+      closeEvent(state, events, { kind: 'event', summary: texts.bookingNone });
+      return;
+    }
+    const summary = Dopa.calendar.fill(texts.booking, { count: entries.length, deposit: t.deposit, rest: t.rest });
+    closeEvent(state, events, { kind: 'money', summary, delta: -Dopa.money.round(t.deposit + t.rest) });
+  }
+
   function closeStage(state, events) {
     const m = Dopa.money;
     const texts = Dopa.config.feedTexts;
@@ -677,8 +738,11 @@
 
   function closeOffer(state, events) {
     const m = Dopa.money;
+    // T-703（docs/api.md 12.2。D-075 H3）：額は打診で呼んだ歌手のギャラだけ（声がけした歌手の fee は 0。声がけの分は声がけ会議と発表の行に出る）
     const amount = m.round(state.cast.reduce((a, c) => a + c.fee, 0));
-    const summary = Dopa.calendar.fill(Dopa.config.feedTexts.offer, { count: state.cast.length, amount });
+    const booked = state.cast.filter((c) => c.booked).length;
+    const texts = Dopa.config.feedTexts;
+    const summary = Dopa.calendar.fill(booked ? texts.offerBooked : texts.offer, { count: state.cast.length, booked, amount });
     closeEvent(state, events, { kind: 'money', summary, delta: -amount });
   }
 
@@ -693,7 +757,11 @@
   }
 
   function closeAnnounce(state, events) {
-    const summary = Dopa.calendar.fill(Dopa.config.feedTexts.announce, { buzz: Dopa.casting.attention(state) });
+    const texts = Dopa.config.feedTexts;
+    // T-703（企画書16.3「残り：出場歌手の発表のとき」）：取り分けた残りを払ったことにする（予算の残りは動かないので delta はない）
+    const booked = state.bookings.length > 0;
+    const amount = Dopa.booking.settle(state);
+    const summary = Dopa.calendar.fill(booked ? texts.announceBooked : texts.announce, { buzz: Dopa.casting.attention(state), amount });
     closeEvent(state, events, { kind: 'event', summary });
   }
 
@@ -903,6 +971,8 @@
       doSpinBudget(state, events);
     } else if (type === 'pickTheme' || type === 'pickHost' || type === 'toggleSponsor' || type === 'toggleStage') {
       doPick(state, events, action);
+    } else if (type === 'pickBooking' || type === 'clearBooking') {
+      doPickBooking(state, events, action);
     } else if (type === 'offer') {
       doOffer(state, events, action);
     } else if (type === 'autoOffer') {
@@ -927,6 +997,7 @@
       if (state.phase === 'budget') closeBudget(state, events);
       else if (state.phase === 'plan') closePlan(state, events);
       else if (state.phase === 'sponsor') closeSponsor(state, events);
+      else if (state.phase === 'booking') closeBooking(state, events);
       else if (state.phase === 'stage') closeStage(state, events);
       else if (state.phase === 'offer') closeOffer(state, events);
       else if (state.phase === 'announce') closeAnnounce(state, events);
@@ -1047,6 +1118,44 @@
     };
   }
 
+  // 声がけ会議（T-703。docs/api.md 12.2 (v4)）。leftAfter は確定と同じ行（booking.withPicks）を足した money の残り＝proceed したあとの budget.left
+  function bookingView(state) {
+    if (state.phase !== 'booking' || !state.booking) return null;
+    const B = Dopa.booking;
+    const draft = state.booking.draft;
+    const full = Dopa.casting.need();
+    const entries = B.entriesOf(state, draft);
+    const entryAt = {};
+    const slotOf = {};
+    for (const b of entries) {
+      entryAt[b.slot] = b;
+      slotOf[b.singerId] = b.slot;
+    }
+    return {
+      slots: Dopa.config.booking.slots.map((x) => {
+        const b = entryAt[x.key];
+        return {
+          key: x.key,
+          label: x.label,
+          short: x.short,
+          index: Dopa.show.slotIndex(x.key, full) + 1, // 出場者がそろったときの曲順の位置（1 から数える）
+          singerId: b ? b.singerId : null,
+          deposit: b ? b.deposit : null,
+          rest: b ? b.rest : null,
+        };
+      }),
+      // canPick が false になる歌手（去年の約束を破られた）は T-704 で足す
+      rows: byPopularity(state).map((s) => {
+        const q = B.quote(s);
+        return { singerId: s.id, deposit: q.deposit, rest: q.rest, canPick: true, reason: null, slot: slotOf[s.id] || null };
+      }),
+      totals: B.totals(entries),
+      leftAfter: Dopa.money.left(B.withPicks(state, entries)),
+      recommended: B.recommend(state), // 開いたときの draft と同じ
+      blockers: [],
+    };
+  }
+
   function offerView(state) {
     if (state.phase !== 'offer') return null;
     const K = Dopa.casting;
@@ -1061,7 +1170,8 @@
       count,
       fees: config.offer.fees.map((f) => ({ key: f.key, label: f.label, rate: f.rate })),
       last: last ? { singerId: last.singerId, answer: last.answer, answerLabel: labelOf(config.offer.answers, last.answer) } : null,
-      rows: byPopularity(state).map((s) => {
+      // T-703（docs/api.md 12.2）：声がけした歌手（状態 booked）を先頭に、続けてほかの歌手（どちらも人気の高い順）
+      rows: bookedFirst(state, byPopularity(state)).map((s) => {
         const refusal = {};
         for (const f of config.offer.fees) {
           // T-204（(v3)）：その提示で承諾したときの残り（お金が動くのは承諾したときだけ）と、それが0を割るか
@@ -1151,6 +1261,7 @@
     const m = Dopa.money;
     const entry = state.cast.find((x) => x.id === state.trouble.singerId);
     let money = state.money;
+    if (entry && entry.booked) money = Dopa.booking.withoutBooking(money, entry.id); // T-703：声がけした歌手なら、残りを払わない（resolve と同じ決まり）
     if (c.refundDropped && entry) money = m.withoutLine(money, 'singer', entry.id);
     if (subId !== null) {
       const sub = state.singers.find((x) => x.id === subId);
@@ -1224,6 +1335,11 @@
     return state.singers.slice().sort((a, b) => b.popularity - a.popularity || index[a.id] - index[b.id]);
   }
 
+  function bookedFirst(state, list) {
+    const on = (s) => Dopa.booking.isBooked(state, s.id);
+    return list.filter(on).concat(list.filter((s) => !on(s)));
+  }
+
   uta.view = function (state) {
     const config = Dopa.config;
     const cal = Dopa.calendar;
@@ -1264,6 +1380,7 @@
           team: castOf[s.id] ? castOf[s.id].team : null,
           farewellHint: hints.includes(s.id),
           dropped: dropped.includes(s.id),
+          booked: Dopa.booking.slotOfSinger(state, s.id), // T-703（(v3)）：今年声をかけた枠
           theme,
         }),
       ),
@@ -1282,6 +1399,7 @@
       plan: planView(state),
       sponsor: sponsorView(state),
       news: newsView(state),
+      booking: bookingView(state), // T-703（12.2 (v4)）
       offer: offerView(state),
       stage: stageView(state),
       guest: guestView(state),

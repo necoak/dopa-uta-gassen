@@ -6,9 +6,12 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const { loadEngine } = require('../helpers/engine.js');
+const { loadEngine, noBooking } = require('../helpers/engine.js');
 
+// T-703：声がけなしの年で遊ぶ（noBooking。何年も続くプレイを足場にするため。AI の声がけの決め方が入る（T-703 の2回目）まで、おすすめのままでは
+// 2年目の終わりにほぼ更迭される）。声がけをした年をまたいだ保存の往復は booking-t703.test.mjs
 const Dopa = loadEngine();
+noBooking(Dopa.config);
 const E = Dopa.engine;
 const S = Dopa.save;
 const plain = (v) => JSON.parse(JSON.stringify(v));
@@ -377,9 +380,12 @@ for (const [label, make] of UNREADABLE) {
 
 test('T-303 resume：create の state のキーが1つでも欠けるか、どのキーの値が文字列 "x" に替わっても null（resume が見るキーは create のキーと同じ）', () => {
   const keys = Object.keys(YEAR1);
+  // T-703（docs/api.md 12.6）：声がけのキーは、M6 までの形の保存にはないので、欠けていれば年の始めの値で埋めて読む（前の期待：どのキーも欠けたら null）
+  const FILLED = ['booking', 'bookings'];
   assert.ok(S.resume(plain(YEAR1)), '足場：元の run が読めない');
   for (const k of keys) {
-    assert.equal(S.resume(badRun((r) => delete r[k])), null, 'キー ' + k + ' がなくても読めた');
+    if (FILLED.includes(k)) assert.equal(json(S.resume(badRun((r) => delete r[k]))[k]), json(YEAR1[k]), 'キー ' + k + ' を埋めて読む');
+    else assert.equal(S.resume(badRun((r) => delete r[k])), null, 'キー ' + k + ' がなくても読めた');
     assert.equal(S.resume(badRun((r) => (r[k] = 'x'))), null, 'キー ' + k + ' が "x" でも読めた');
   }
   // 2年目以降の年の始め（lastYear・history などが中身を持つ）も同じキー

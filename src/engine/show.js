@@ -65,7 +65,9 @@
   // 最初の曲順（docs/api.md 5節の暫定：人気の低い順に並べ、組が交互になるようにする）。
   // 組ごとに人気の低い順（同じなら顔ぶれの並び）に並べ、残りの多い組から先に出す。残りが同じ数なら、直前に出た組でないほう
   // （最初の1組だけは、次の歌手の人気が低い組。それも同じなら config の組の並び）。
-  // 組の数がそろっていれば必ず交互になり、1組の差でも交互（多い組が最初と最後）。2組以上の差では、多い組が先に続けて出る
+  // 組の数がそろっていれば必ず交互になり、1組の差でも交互（多い組が最初と最後）。2組以上の差では、多い組が先に続けて出る。
+  // T-703（企画書16.2「枠は曲順の位置を決める」。docs/api.md 12.2）：声がけした出場者（cast の booked）を先にその枠の位置（slotIndex）に置き、
+  // ほかの出場者を空いた位置に前から、上と同じ決まりで置く（「直前に出た組」は、声がけした歌手も入れた1つ前の位置の組）。声がけがなければ前と同じ
   show.initialOrder = function (state) {
     const index = {};
     state.singers.forEach((s, i) => {
@@ -74,16 +76,25 @@
     const keys = Dopa.config.teams.map((t) => t.key);
     const lists = {};
     for (const k of keys) lists[k] = [];
-    for (const c of state.cast) {
-      const s = singerOf(state, c.id);
-      if (s && lists[c.team]) lists[c.team].push(s);
+    const members = state.cast.map((c) => ({ c, s: singerOf(state, c.id) })).filter((x) => x.s && lists[x.c.team]);
+    const fixed = {}; // 位置 → 声がけした出場者
+    for (const x of members) {
+      const at = x.c.booked ? show.slotIndex(x.c.booked, members.length) : null;
+      if (at !== null && !fixed[at]) fixed[at] = x;
+      else lists[x.c.team].push(x.s);
     }
     for (const k of keys) lists[k].sort((a, b) => a.popularity - b.popularity || index[a.id] - index[b.id]);
     const out = [];
     const pos = {};
     for (const k of keys) pos[k] = 0;
     let last = null;
-    for (;;) {
+    while (out.length < members.length) {
+      const booked = fixed[out.length];
+      if (booked) {
+        out.push(booked.s.id);
+        last = booked.c.team;
+        continue;
+      }
       let pick = null;
       for (const k of keys) {
         const left = lists[k].length - pos[k];
@@ -128,6 +139,20 @@
   };
   show.ootoriIndex = function (n) {
     return n >= 1 ? n - 1 : null;
+  };
+
+  // 声がけの枠の、曲順の位置（0 から数える位置。toriIndex・ootoriIndex と同じ数え方。企画書16.2・16.7。docs/api.md 12.2 (v1)。D-074 (b2)。T-703）。
+  // n は出場者の数。8組なら はじめの2組 0・1、中締め 3、イベント枠 5、トリ 6、大トリ 7（1 から数えて 1・2・4・6・7・8番目）。
+  // 6組以上（最少は perTeam × 2 − trouble.heavy.maxPerYear）なら重ならない。知らない枠・位置がないときは null
+  show.slotIndex = function (slotKey, n) {
+    let i = null;
+    if (slotKey === 'opener1') i = 0;
+    else if (slotKey === 'opener2') i = 1;
+    else if (slotKey === 'midpoint') i = Math.ceil(n / 2) - 1; // 前半の最後
+    else if (slotKey === 'feature') i = n - 3; // 後ろから3番目（トリの前）
+    else if (slotKey === 'tori') i = show.toriIndex(n);
+    else if (slotKey === 'ootori') i = show.ootoriIndex(n);
+    return i !== null && i >= 0 && i < n ? i : null;
   };
 
   // 曲順の発表の操作の swap（a < b の組すべて。a・b は 0 から数える位置）

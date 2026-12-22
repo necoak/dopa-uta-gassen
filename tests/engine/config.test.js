@@ -30,7 +30,7 @@ const NAMES = {
   periods: [['month', '月ごとに進む'], ['week', '週ごとに進む'], ['day', '日ごとに進む']],
   // T-701（企画書16.1。D-073）から8個（前の期待：11個。育成スピンの3つがあった）
   events: [
-    ['budget', '予算会議'], ['plan', '企画会議'], ['sponsor', 'スポンサー営業'], ['offer', '歌手の打診'],
+    ['budget', '予算会議'], ['plan', '企画会議'], ['sponsor', 'スポンサー営業'], ['booking', '声がけ会議'], ['offer', '歌手の打診'],
     ['stage', '演出の発注'], ['announce', '出場歌手の発表'], ['order', '曲順の発表'], ['show', '大晦日 本番'],
   ],
   randomEvents: [['news', 'スポンサーのニュース'], ['guest', '急な話'], ['trouble', 'トラブル']],
@@ -202,12 +202,14 @@ test('ドパ歌：暦は4月〜12月で、月の長さは暦どおり（12月31�
 });
 
 // T-701（企画書16.1。D-073）：11 → 8つ（育成スピンの3つをなくした。5月26日・8月20日・10月5日には予定のイベントがない）
-test('ドパ歌：予定のイベントの日は events と同じ8つで、同じ並び、日付の昇順', () => {
-  const keys = ['budget', 'plan', 'sponsor', 'offer', 'stage', 'announce', 'order', 'show'];
+// T-703（企画書16.2・D-074 (b3)）：8 → 9つ（声がけ会議 5月26日。スポンサー営業は 6月2日 → 5月19日）
+test('ドパ歌：予定のイベントの日は events と同じ9つで、同じ並び、日付の昇順', () => {
+  const keys = ['budget', 'plan', 'sponsor', 'booking', 'offer', 'stage', 'announce', 'order', 'show'];
   assert.deepEqual(Object.keys(config.calendar.eventDates), keys);
   const days = keys.map((k) => dayIndex(config.calendar.eventDates[k]));
   for (let i = 1; i < days.length; i += 1) assert.ok(days[i] > days[i - 1], `${keys[i]} が ${keys[i - 1]} より前か同じ日`);
   assert.ok(days[0] >= 0);
+  assert.deepEqual([config.calendar.eventDates.plan, config.calendar.eventDates.sponsor, config.calendar.eventDates.booking], [{ month: 5, day: 12 }, { month: 5, day: 19 }, { month: 5, day: 26 }], '企画書16.2');
 });
 
 test('ドパ歌：本番は12月31日、曲順の発表は12月24日以前', () => {
@@ -274,7 +276,8 @@ test('T-409 ドパ歌：秒数（config.timing）の値は M4 の仕上げの値
 test('T-606 ドパ歌：おすすめ（config.recommend）と知らせだけの画面（config.notice）の形', () => {
   const r = config.recommend;
   assert.deepEqual(Object.keys(r), ['preselect', 'host', 'stage', 'texts']);
-  assert.deepEqual(r.preselect, ['plan', 'sponsor', 'stage'], '企画書15.3：企画会議・スポンサー営業・演出の発注（曲順は最初の並びがおすすめ）');
+  // T-703（企画書16.2 の最後の行）：声がけ会議も（前の期待：plan・sponsor・stage の3つ）
+  assert.deepEqual(r.preselect, ['plan', 'sponsor', 'booking', 'stage'], '企画書15.3：企画会議・スポンサー営業・演出の発注（曲順は最初の並びがおすすめ）。16.2：声がけ会議');
   for (const k of ['host', 'stage']) assert.ok(r[k].share > 0 && r[k].share <= 1, `${k}.share ${r[k].share}`);
   assert.deepEqual(Object.keys(r.texts), ['plan', 'planCheap', 'sponsor', 'sponsorTop', 'stage', 'stageNone']); // T-701：train・trainCast をなくした
   for (const [k, t] of Object.entries(r.texts)) {

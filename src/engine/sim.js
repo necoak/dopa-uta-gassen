@@ -107,6 +107,12 @@
     return findAction(acts, { type: 'proceed' });
   }
 
+  // 声がけ会議（T-703 の1回目の暫定）：2つの AI とも、開いたときに選ばれているおすすめ（booking.recommend）のまま確定する。
+  // 2つの AI の決め方（docs/api.md 12.7）は T-703 の2回目で入れる
+  function decideBooking(acts) {
+    return findAction(acts, { type: 'proceed' });
+  }
+
   function decideOffer(v, acts, policy) {
     const o = v.offer;
     if (o.canProceed) return findAction(acts, { type: 'proceed' });
@@ -310,6 +316,7 @@
     if (phase === 'plan') a = decidePlan(v, acts, policy);
     else if (phase === 'sponsor') a = decideSponsor(v, acts, policy);
     else if (phase === 'news') a = decideNews(v, acts);
+    else if (phase === 'booking') a = decideBooking(acts);
     else if (phase === 'offer') a = decideOffer(v, acts, policy);
     else if (phase === 'stage') a = decideStage(v, acts, policy);
     else if (phase === 'guest') a = decideGuest(v, acts, policy);

@@ -1,6 +1,6 @@
 // 育成スピンを外したことのテスト（T-701。企画書16.1、docs/api.md 12.1、docs/backlog.md「T-701 の完了条件」1〜5。D-073）。
 // (1) どこにも残っていない：config・Dopa・state・view・actions・イベント・sim・src/engine のコード（保存の「読んだら捨てる」だけは除く）
-// (2) 5月〜10月に止まるのは、企画会議・スポンサー営業・打診・演出の発注と、勝手に起きるもの・ケチ進行だけ
+// (2) 5月〜10月に止まるのは、企画会議・スポンサー営業・声がけ会議（T-703）・打診・演出の発注と、勝手に起きるもの・ケチ進行だけ
 // (3) 育成スピンの日だった5月26日・8月20日・10月5日も、ほかの日と同じく抽選をする（docs/api.md 4.2節の (3)(4)）
 // (4) 歌手の数値は、できごと（勢い・人気の上下・週刊誌の報道・発表の話題性）でだけ動く。プレイヤーの操作では動かない
 // (5) 乱数の順：5月の企画会議を閉じるまでは T-700 までと同じ state（固定の値）。育成スピンのない暦（T-152 まで）で測った固定の値と同じになることは
@@ -23,7 +23,9 @@ const C = Dopa.calendar;
 const config = structuredClone(Dopa.config);
 const plain = (v) => JSON.parse(JSON.stringify(v));
 const d = (month, day) => C.dayIndex({ month, day });
-const OLD_DAYS = [d(5, 26), d(8, 20), d(10, 5)]; // 育成スピンの日だった日（T-700 までの calendar.eventDates）
+// 育成スピンの日だった日（T-700 までの calendar.eventDates）のうち、いまは予定のない日。5月26日は T-703（企画書16.2）で声がけ会議の日になったので外し、
+// 代わりにスポンサー営業の日だった6月2日（T-703 で 5月19日へ動いた）を見る
+const OLD_DAYS = [d(6, 2), d(8, 20), d(10, 5)];
 
 function engineWith(patch) {
   const D = loadEngine();
@@ -121,7 +123,7 @@ test('(1) src/engine のコード（コメントを除く）に train と「育�
 // (2) 年の中で止まるところ
 // ---------------------------------------------------------------------------
 
-test('(2) 5月〜10月に止まるのは、企画会議・スポンサー営業・打診・演出の発注と、勝手に起きるもの・ケチ進行だけ', () => {
+test('(2) 5月〜10月に止まるのは、企画会議・スポンサー営業・声がけ会議・打診・演出の発注と、勝手に起きるもの・ケチ進行だけ', () => {
   const byKey = {};
   for (let seed = 1; seed <= 24; seed += 1) {
     const opened = [];
@@ -132,13 +134,13 @@ test('(2) 5月〜10月に止まるのは、企画会議・スポンサー営業�
         for (const e of r.events) if (e.type === 'eventOpened' && e.day >= d(5, 1) && e.day <= d(10, 31)) opened.push(e);
       },
     });
-    assert.deepEqual(opened.filter((e) => !e.random && e.key !== 'cut').map((e) => e.key), ['plan', 'sponsor', 'offer', 'stage'], `seed ${seed}`);
+    assert.deepEqual(opened.filter((e) => !e.random && e.key !== 'cut').map((e) => e.key), ['plan', 'sponsor', 'booking', 'offer', 'stage'], `seed ${seed}`);
     for (const e of opened) byKey[e.key] = (byKey[e.key] || 0) + 1;
   }
-  for (const k of Object.keys(byKey)) assert.ok(['plan', 'sponsor', 'offer', 'stage', 'news', 'guest', 'trouble', 'cut'].includes(k), k);
+  for (const k of Object.keys(byKey)) assert.ok(['plan', 'sponsor', 'booking', 'offer', 'stage', 'news', 'guest', 'trouble', 'cut'].includes(k), k);
 });
 
-test('(2) 次の予定：企画会議を閉じるとスポンサー営業、スポンサー営業を閉じると歌手の打診、打診を閉じると演出の発注', () => {
+test('(2) 次の予定：企画会議を閉じるとスポンサー営業、スポンサー営業を閉じると声がけ会議、声がけ会議を閉じると歌手の打診、打診を閉じると演出の発注', () => {
   const Q = engineWith(quiet);
   const got = {};
   play(Q, Q.engine.create({ seed: 4 }), {
@@ -149,7 +151,8 @@ test('(2) 次の予定：企画会議を閉じるとスポンサー営業、ス�
     },
   });
   assert.equal(got.plan, 'sponsor');
-  assert.equal(got.sponsor, 'offer');
+  assert.equal(got.sponsor, 'booking'); // T-703（企画書16.2）。前の期待：offer
+  assert.equal(got.booking, 'offer');
   assert.equal(got.offer, 'stage');
 });
 
@@ -157,7 +160,7 @@ test('(2) 次の予定：企画会議を閉じるとスポンサー営業、ス�
 // (3) 育成スピンの日だった3日の抽選
 // ---------------------------------------------------------------------------
 
-test('(3) (4) の抽選：5月26日・8月20日・10月5日にも、勢い・人気の上下か世の中の動きが流れる（毎日必ず起きるエンジンで）', () => {
+test('(3) (4) の抽選：6月2日・8月20日・10月5日にも、勢い・人気の上下か世の中の動きが流れる（毎日必ず起きるエンジンで）', () => {
   const D = engineWith((c) => {
     quiet(c);
     c.ambient.prob = 1;
@@ -252,6 +255,10 @@ test('(5) 乱数の順：企画会議を閉じるまでは、育成スピンを�
     const s = play(Dopa, U.create({ seed: Number(seed) }), { stop: (x) => x.done.includes('plan') && x.phase === 'year' });
     assert.equal(s.day, d(5, 12));
     assert.equal(s.rng, want.rng, `seed ${seed}`);
+    // T-703 で足したキー（声がけ。企画会議のあとはまだ空）を除いて比べる
+    assert.deepEqual([s.booking, plain(s.bookings)], [null, []]);
+    delete s.booking;
+    delete s.bookings;
     assert.equal(createHash('sha256').update(JSON.stringify(s)).digest('hex').slice(0, 16), want.hash, `seed ${seed}`);
   }
 });
@@ -275,6 +282,8 @@ test('(6) M6 の形の保存（1年目・3年目の始め）：broken でなく�
     assert.equal(s.v, config.storage.stateVersion);
     delete run.train;
     delete run.counts.spins.train;
+    assert.ok(!('bookings' in run) && !('booking' in run), '足場：M6 の形には声がけのキーがない');
+    Object.assign(run, { bookings: [], booking: null }); // T-703（docs/api.md 12.6）：足りないキーは年の始めの値で埋める
     assert.deepEqual(plain(s), run);
     // いちど書き直せば、いまの形の保存（train なし）になり、同じものに読める
     const again = Dopa.save.parse(Dopa.save.serialize({ best: parsed.best, run: Dopa.save.toRun(s) }));

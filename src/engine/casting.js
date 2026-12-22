@@ -5,7 +5,8 @@
 // 数値と文はすべて config（offer・announce・outlooks・cast・singer.statRange・plan.themes）から読む。
 //
 // state に入れる形（uta.js が持つ。JSON にできる素の値だけ）：
-//   cast   = [{ id, fee, feeKey, team }]   承諾した歌手（承諾した順）。fee は提示した額（億円）、team は組み分けの前は null（D-020）
+//   cast   = [{ id, fee, feeKey, team, booked? }]   承諾した歌手（承諾した順）。fee は提示した額（億円）、team は組み分けの前は null（D-020）。
+//            T-703：声がけした歌手（booking.js の join）が先頭に入り、fee 0・feeKey 'booked'・booked は枠のキー（打診の歌手には booked がない）
 //   offers = { declined: [id], holds: { id: 回数 }, last: { singerId, answer } | null, cutOut?: [id] }   今年の打診の記録（年が変わると空にする）
 //            cutOut：ケチ進行の「安い歌手に替える」で外した歌手（T-617。D-069 (1)）。初めて替えたときに money.applyCut が作る（年の始めの形にはない。
 //            年の始めの offers の形と保存の形を変えないため）。頼める歌手（available）から外す
@@ -41,8 +42,9 @@
     return state.cast.some((c) => c.id === id);
   };
 
-  // 打診の画面の行の state（docs/api.md 7節：'free'・'cast'・'declined'・'held'）
+  // 打診の画面の行の state（docs/api.md 7節：'free'・'cast'・'declined'・'held'。T-703：声がけした出場者は 'booked'）
   casting.statusOf = function (state, id) {
+    if (state.cast.some((c) => c.id === id && c.booked)) return 'booked';
     if (casting.isCast(state, id)) return 'cast';
     if (state.offers.declined.includes(id)) return 'declined';
     if (state.offers.holds[id]) return 'held';
@@ -53,11 +55,12 @@
   // T-107：今年降板した歌手（state.dropouts）も入れない（その年はもう出ない。代役の候補・ケチ進行の替わりの歌手にもならない）
   // T-617（D-069 (1)）：ケチ進行の「安い歌手に替える」で外した歌手（state.offers.cutOut。その年だけ）も入れない
   // （同じケチ進行・次のケチ進行の「替える」の相手にも、代役の候補にも戻らない）
+  // T-703（D-075 H3）：声がけした歌手（state.bookings）も入れない（打診のあとは出場者なので isCast と重なる守り）
   casting.available = function (state) {
     const dropped = (state.dropouts || []).map((d) => d.singerId);
     const cutOut = state.offers.cutOut || [];
     return state.singers.filter(
-      (s) => !casting.isCast(state, s.id) && !state.offers.declined.includes(s.id) && !dropped.includes(s.id) && !cutOut.includes(s.id),
+      (s) => !casting.isCast(state, s.id) && !state.offers.declined.includes(s.id) && !dropped.includes(s.id) && !cutOut.includes(s.id) && !Dopa.booking.isBooked(state, s.id),
     );
   };
 

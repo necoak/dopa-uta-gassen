@@ -56,6 +56,8 @@ const M5_VALUES = {
   // T-606（企画書15.3。docs/api.md 11.3 (r1')）：企画会議・スポンサー営業・演出の発注を、おすすめを選ばずに（何も選んでいない draft で）開く。
   // actions()[0] で歩くテストの選び方（テーマは先頭・司会は払える先頭・スポンサー0社・演出なし）が M5 と同じになる
   recommendPreselect: [],
+  // T-703（企画書16.2。D-074 (b3)）：声がけ会議のない暦（スポンサー営業は6月2日）。乱数を引く日が T-701 までと同じになる
+  sponsorDate: { month: 6, day: 2 },
 };
 function m5Values(c) {
   const v = structuredClone(M5_VALUES);
@@ -70,6 +72,23 @@ function m5Values(c) {
   c.singer.stars = v.stars;
   if (!v.traitEffects) for (const t of c.singer.traits) t.effect = {};
   c.recommend.preselect = v.recommendPreselect;
+  beforeBooking(c);
+  return c;
+}
+
+// T-703：声がけ会議のない T-701 までの暦に戻す（config を書き換える）。固定の値（乱数の順）を測ったときの暦で回すテストが使う。
+// この暦のエンジンで固定の値と同じなら、T-703 が乱数の引く順（1日の中・操作の中）を変えていないことになる（変えたのは暦だけ）
+function beforeBooking(c) {
+  c.events.splice(0, c.events.length, ...c.events.filter((e) => e.key !== 'booking'));
+  delete c.calendar.eventDates.booking;
+  c.calendar.eventDates.sponsor = structuredClone(M5_VALUES.sponsorDate);
+  return c;
+}
+
+// T-703：声がけ会議だけ、おすすめを選ばずに開く（config を書き換える）。actions()[0] や sim の AI で歩くと声がけなしの年になり、
+// 出場者はみな打診で決まる（T-701 までと同じ組み方）。打診・降板・何年も続くプレイを足場にするテストが使う（声がけそのものは booking-t703.test.mjs）
+function noBooking(c) {
+  c.recommend.preselect = c.recommend.preselect.filter((k) => k !== 'booking');
   return c;
 }
 
@@ -81,4 +100,4 @@ function noPreselect(c) {
   return c;
 }
 
-module.exports = { loadEngine, loadConfig, engineFiles, ROOT, ENGINE_DIR, M5_VALUES, m5Values, noPreselect };
+module.exports = { loadEngine, loadConfig, engineFiles, ROOT, ENGINE_DIR, M5_VALUES, m5Values, noPreselect, noBooking, beforeBooking };

@@ -10,7 +10,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const { loadEngine } = require('../helpers/engine.js');
+const { loadEngine, noBooking } = require('../helpers/engine.js');
 const { expectedCandidates } = require('../helpers/substitute.js');
 
 const Dopa = loadEngine();
@@ -33,8 +33,11 @@ const HEAVY_KINDS = [['health', '体調不良'], ['throat', '喉の不調']];
 const ALLOWED_WORDS = ['週刊誌の報道', '事務所とのトラブル', '体調不良', '喉の不調'];
 const SUB_RATE = config.offer.fees.find((f) => f.key === config.trouble.substitute.fee).rate;
 
+// T-703（企画書16.2）：このファイルは、打診で呼んだ歌手の降板（出演料が返る）を見る。声がけなしの年で回す（noBooking）。
+// 声がけした歌手の降板（声がけ料は戻らず、残りは払わない。企画書16.7）は booking-t703.test.mjs
 function engineWith(patch) {
   const D = loadEngine();
+  noBooking(D.config);
   patch(D.config);
   return D;
 }

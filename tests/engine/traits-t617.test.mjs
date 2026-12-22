@@ -16,7 +16,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const { loadEngine } = require('../helpers/engine.js');
+const { loadEngine, noBooking } = require('../helpers/engine.js');
 
 const Dopa = loadEngine();
 const U = Dopa.engine;
@@ -419,8 +419,9 @@ test('sim の AI は持ち味を見ない：歌手の持ち味のキーだけを
 // ---------------------------------------------------------------------------
 
 // 打診を閉じたあとの state（出場8組）に、使ったお金を大きく足して残りを0より下にする
+// T-703：声がけした歌手は「替える」に出ない（企画書16.7）ので、全員を打診で呼んだ年で見る（noBooking）
 function deficitState(seed) {
-  const s = toPhase('stage', seed);
+  const s = toPhase('stage', seed, engineWith(noBooking).engine);
   const x = plain(s);
   x.money.spend.push({ key: 'test', id: 'test', label: 'test', value: 30 });
   return x;
@@ -428,7 +429,8 @@ function deficitState(seed) {
 
 test('D-069 (1)：替えて外した歌手は、同じケチ進行のほかの「替える」の相手・代役の候補・頼める歌手に戻らない（offers.cutOut）', () => {
   let swaps = 0;
-  for (const seed of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]) {
+  // T-703：乱数の順が変わり、シード 1〜12 では替えた回数が1回だけになったので、1〜40 を見る（足場。替えた回数の目安 3 は変えない）
+  for (let seed = 1; seed <= 40; seed += 1) {
     const s = deficitState(seed);
     const outs = [];
     for (let k = 0; k < 4; k += 1) {

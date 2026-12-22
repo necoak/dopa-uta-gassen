@@ -9,6 +9,8 @@
 //   decided：予算会議を閉じたか。meeting：予算会議の額（億円）。
 //   adjust：予算会議の額のほかの増減（＋も−も。スポンサーの協賛（T-104）・好調・不祥事・代わりのスポンサー・使い回し・前借り（T-106）・前の年の差し引きなど）。
 //   spend：使ったお金（正の数。司会・演出（T-104）・出場者（T-105）・急な話の出演料と違約金（T-106））。
+//   T-703：声がけ料（booking）と、発表で払う残りを取り分けた行（bookingRest。払うまで pending: true）も spend に入る（booking.js）。
+//   だから残り（left）は発表で払う予定の残りを先に引いた数になる（企画書16.7）。式は変えない
 //   adjust・spend の行は { key, label, value } で、司会・スポンサー・演出の行は id も持つ（view の lines には出さない）。
 //   合計 ＝ meeting ＋ adjust の合計、使ったお金 ＝ spend の合計、残り ＝ 合計 − 使ったお金（docs/api.md 4.4節）
 //
@@ -252,7 +254,8 @@
     return Dopa.config.plan.hosts.find((h) => h.anchor) || null;
   }
 
-  // 「歌手を安い歌手に替える」の組（ギャラの高い出場者 singerOptions 人 × 安い歌手。見本の cutOptions）
+  // 「歌手を安い歌手に替える」の組（ギャラの高い出場者 singerOptions 人 × 安い歌手。見本の cutOptions）。
+  // T-703（企画書16.7。D-075 H3）：声がけした歌手は替えられる側に出さない（替わりの歌手に出さないのは casting.available）
   function singerPairs(state) {
     const K = Dopa.casting;
     const c = Dopa.config.cut;
@@ -261,6 +264,7 @@
       index[s.id] = i;
     });
     const castList = state.cast
+      .filter((x) => !x.booked)
       .map((x) => ({ x, s: state.singers.find((y) => y.id === x.id) }))
       .filter((p) => p.s)
       .sort((a, b) => b.x.fee - a.x.fee || index[a.s.id] - index[b.s.id])
@@ -432,7 +436,11 @@
     if (m.decided) {
       lines.push({ key: 'meeting', label: Dopa.config.money.lineLabels.meeting, value: round(m.meeting) });
       for (const x of m.adjust) lines.push({ key: x.key, label: x.label, value: round(x.value) });
-      for (const x of m.spend) lines.push({ key: x.key, label: x.label, value: -round(x.value) });
+      for (const x of m.spend) {
+        const line = { key: x.key, label: x.label, value: -round(x.value) };
+        if (x.pending) line.pending = true; // T-703（docs/api.md 12.2 (v7)）：払う予定で取り分けた行だけに付ける
+        lines.push(line);
+      }
     }
     return {
       decided: !!m.decided,

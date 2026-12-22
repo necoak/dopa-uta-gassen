@@ -402,6 +402,7 @@
     { key: 'budget', label: '予算会議' },
     { key: 'plan', label: '企画会議' },
     { key: 'sponsor', label: 'スポンサー営業' },
+    { key: 'booking', label: '声がけ会議' }, // T-703（企画書16.2。スポンサー営業のあと。D-074 (b3)）
     { key: 'offer', label: '歌手の打診' },
     { key: 'stage', label: '演出の発注' },
     { key: 'announce', label: '出場歌手の発表' },
@@ -485,7 +486,8 @@
     eventDates: {
       budget: { month: 4, day: 3 }, // 4月上旬
       plan: { month: 5, day: 12 }, // 5月
-      sponsor: { month: 6, day: 2 }, // 6月
+      sponsor: { month: 5, day: 19 }, // 5月（企画書16.2。T-703 で 6月2日 → 5月19日。声がけ会議の前に縛りが決まるように。D-074 (b3)）
+      booking: { month: 5, day: 26 }, // 5月下旬（企画書16.2）
       offer: { month: 9, day: 5 }, // 9月
       stage: { month: 10, day: 18 }, // 10月
       announce: { month: 11, day: 20 }, // 11月下旬
@@ -555,6 +557,11 @@
       stage: '演出（{name}）',
       // T-105 で足した行の見出し（{name} は歌手の名前）。承諾した歌手の出演料（提示した額。使ったお金に入る。−で見せる）
       singer: '出演料（{name}）',
+      // T-703 で足した行の見出し（企画書16.7「予算の行は『声がけ料（払った）』と『出演料の残り（発表で払う）』に分けて見せる」。{name} は歌手の名前）。
+      // どちらも使ったお金。bookingRest は声がけ会議で取り分けた残り（view の行に pending: true）、bookingRestPaid は同じ行（key は bookingRest のまま）の発表で払ったあとの見出し
+      booking: '声がけ料（{name}）',
+      bookingRest: '出演料の残り（{name}。発表で払う）',
+      bookingRestPaid: '出演料の残り（{name}）',
       // T-106 で足した行の見出し。boom・scandal・reuseSet・borrow は合計の増減（boom・reuseSet・borrow は＋、scandal は−）、
       // guest・guestPenalty は使ったお金（−で見せる）。代わりのスポンサーの協賛は sponsor の見出しを使う。{name} はスポンサー・急な話の出演者の名前
       boom: '追加の協賛（{name}）', // スポンサーの好調（企画書2節「勝手に起きるもの」）
@@ -688,6 +695,37 @@
   };
 
   // =========================================================================
+  // 声がけ会議（企画書16.2・16.3・16.7。docs/api.md 12.2。D-073〜D-075。T-703）。式は src/engine/booking.js、曲順の位置は show.js の slotIndex。
+  // slots は曲順の前からの並び（どのテーマでも6つ）。label は画面に出す名前、short は札の字。
+  // 声がけの額（年の初めの相場 base は歌手の相場 fee）：
+  //   声がけ料 deposit ＝ base × depositRate（声がけ会議の確定で払う）
+  //   残り     rest    ＝ base × totalRate − deposit（確定のときに取り分け、出場歌手の発表で払う）。どちらも money.decimals の桁で丸める
+  // おすすめ（開いたときに選ばれている声がけ。企画書16.2 の最後の行・15.3。config.sim と sim.js は読まない＝sim の balanced の AI と同じにしない）：
+  //   使える額 ＝ 予算の合計 × share（予算の残りのほうが少なければ残り）。1組の額は 声がけ料 ＋ 残り
+  //   (1) イベント枠（featureSlot）に、今年のテーマに合う歌手（Dopa.singers.themeFit）のうち、使える額に収まるいちばん人気の高い歌手
+  //   (2) ほかの枠を後ろ（大トリ）から順に、テーマに合う歌手を先に・人気の高い順に見て、使える額の残りに収まる最初の歌手で埋める
+  //       （合う歌手がいなくてイベント枠が空いていれば、イベント枠もこの順の中で埋める）。収まる歌手がいなくなったら、あとの枠は空けておく
+  // =========================================================================
+  const booking = {
+    slots: [
+      { key: 'opener1', label: 'はじめの1組目', short: '1組目' },
+      { key: 'opener2', label: 'はじめの2組目', short: '2組目' },
+      { key: 'midpoint', label: '中締め', short: '中締め' },
+      { key: 'feature', label: 'イベント枠', short: 'イベント' },
+      { key: 'tori', label: 'トリ', short: 'トリ' },
+      { key: 'ootori', label: '大トリ', short: '大トリ' },
+    ],
+    featureSlot: 'feature', // テーマの見せ場の枠（slots のキー）
+    depositRate: 0.3, // 企画書16.3「3割ほど」。動かさない（D-075）
+    totalRate: 0.9, // 企画書16.7「声がけの得」：声がけの合計 ÷ 年の初めの相場。仮（T-708 で決める）
+    share: 0.4, // おすすめが使う額の、予算の合計に対する割合。仮（T-708 で決める）
+    texts: {
+      recommend: '今年のテーマに合う歌手から人気の高い順に、予算に無理のない範囲で',
+      recommendNone: '予算が少ないので、声がけは見送る',
+    },
+  };
+
+  // =========================================================================
   // おすすめ（企画書15.3「各イベントに既定の選択を置く：企画会議・スポンサー営業・演出の発注・曲順は、開いたときに『おすすめ』が
   // 選ばれた状態にし、主ボタン1回で進める（選び直しは自由）」。docs/api.md 11.3 (r1)(r1')。T-606。PO の判断 (2)：sim の balanced の AI と
   // 同じにしない簡単な決まり。config.sim と src/engine/sim.js は読まない）。決まりの式は money.js の recommend*（企画会議・スポンサー・演出）。
@@ -707,7 +745,8 @@
     // 開いたときに、おすすめを選んだ状態で始める phase（企画書15.3 の「企画会議・スポンサー営業・演出の発注」。11.3 (r1')。
     // 曲順と組み分けは T-605 までと同じくエンジンが最初の並びを作る）。
     // tests/helpers/engine.js の m5Values（M5 の値のエンジン）は空にして、T-605 までの「何も選んでいない」開き方に戻す
-    preselect: ['plan', 'sponsor', 'stage'],
+    // T-703：声がけ会議（企画書16.2 の最後の行「開いたときにおすすめの声がけが選ばれた状態にし、主ボタン1回で進める」）。決まりは config.booking の頭の注
+    preselect: ['plan', 'sponsor', 'booking', 'stage'],
     host: { share: 0.35 }, // 仮。予算 2〜6億円で、2・3億円は局アナ、4・5億円は人気アナ、6億円は大物（balanced の AI は 3億円から大物）
     stage: { share: 0.5 }, // 仮。残りの半分を、急な話・代役・ケチ進行の備えに残す
     texts: {
@@ -810,7 +849,13 @@
     listSeparator: '・', // 名前を並べるときの区切り
     // 歌手の打診・出場歌手の発表を閉じたときの文（T-105。見本の文）。{count} は組の数、{amount} は億円、{buzz} は注目度
     offer: '出場{count}組が決まった（ギャラ {amount}億円）',
+    // T-703（docs/api.md 12.2）：声がけした組があるとき。{booked} は声がけした組の数、{amount} は打診で呼んだ歌手のギャラだけ（声がけの分は入れない）
+    offerBooked: '出場{count}組が決まった（声がけ{booked}組・打診のギャラ {amount}億円）',
     announce: '出場歌手を発表した（注目度 {buzz}）',
+    announceBooked: '出場歌手を発表した（注目度 {buzz}）。出演料の残り {amount}億円を払った', // T-703：声がけした歌手がいるとき（取り分けてあるので予算の残りは動かない）
+    // 声がけ会議を閉じたときの文（T-703）。{count} は声がけした組の数、{deposit} は声がけ料の合計、{rest} は取り分けた残りの合計（億円）
+    booking: '{count}組に声をかけた（声がけ料 {deposit}億円・発表で払う残り {rest}億円）',
+    bookingNone: '声がけはせずに進む',
     // スポンサーのニュース・急な話・ケチ進行を閉じたときの文（T-106。見本の文）。{name} はスポンサー・出演者の名前、
     // {replacement} は代わりのスポンサーの名前、{what} は急な話の出演者の説明、{list} はケチ進行でやったこと（listSeparator でつなぐ）
     newsBoom: '{name}の新商品が大ヒット。追加の協賛',
@@ -1414,6 +1459,7 @@
     plan,
     sponsor,
     stage,
+    booking, // T-703（企画書16.2・16.3。docs/api.md 12.2）
     recommend, // T-606（企画書15.3。docs/api.md 11.3 (r1)）
     notice, // T-606（企画書15.3。docs/api.md 11.3 (r2)）
     news,

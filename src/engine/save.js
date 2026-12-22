@@ -9,6 +9,7 @@
 // M5（T-502。宿題 H-054 (2)）で入れ子の形の検査に choices（isChoicesShape）を足した。保存の形・state・RUN_SHAPE は変えていない。
 // M6（T-617。企画書15.2a）で resume が、持ち味・顔・名物歌手の印のない歌手（M5 の形の保存）に乱数を引かずに埋めるようにした。保存の形・版・RUN_SHAPE は変えていない。
 // M7（T-701。企画書16.1。docs/api.md 12.1）で create の state から train と counts.spins.train がなくなった。M6 までの形の保存にあれば resume が捨てる（dropOld）。版は変えていない。
+// M7（T-703。企画書16.2。docs/api.md 12.6）で create の state に bookings・booking が増えた。M6 までの形の保存になければ resume が年の始めの値で埋める（fillNew）。版は変えていない。
 
 (function (global) {
   const Dopa = (global.Dopa = global.Dopa || {});
@@ -136,7 +137,7 @@
     choices: 'obj', money: 'obj', cast: 'arr', offers: 'obj', happened: 'obj', trouble: 'objOrNull', dropouts: 'arr',
     news: 'objOrNull', guestOffer: 'objOrNull', guest: 'objOrNull', reuseSet: 'bool', order: 'arrOrNull',
     show: 'objOrNull', borrow: 'num', cutting: 'objOrNull', cuts: 'arr', cutTimes: 'num', judged: 'objOrNull',
-    feed: 'arr', counts: 'obj',
+    feed: 'arr', counts: 'obj', bookings: 'arr', booking: 'objOrNull',
   };
 
   function isKind(x, kind) {
@@ -160,6 +161,7 @@
   //   offers ：{ declined: [文字列], holds: { 文字列: 数 }, last: オブジェクト | null }（casting.js の頭の注）
   //   cast   ：[{ id: 文字列, fee: 数, … }]（uta.js の頭の注）
   //   choices：{ theme: 文字列 | null, host: 文字列 | null, sponsors: [文字列], stage: [文字列] }（M5。T-502。宿題 H-054 (2)。isChoicesShape）
+  //   bookings：[{ slot: 文字列, singerId: 文字列, base・deposit・rest・mood: 数, … }]（T-703。booking.js の頭の注。年の始めは空）
   // create がこれらの形を変えたら、ここも直す（tests/engine/save.test.mjs が create の形と同じかを見る）
   const COUNT_STEPS = ['month', 'week', 'day'];
   const COUNT_SPINS = ['budget', 'offer', 'search'];
@@ -183,6 +185,7 @@
     if (!isNumMap(o.holds, [])) return false;
     if (!(o.last === null || isRunShape(o.last))) return false;
     if (!s.cast.every((x) => isRunShape(x) && typeof x.id === 'string' && isNum(x.fee))) return false;
+    if (!s.bookings.every((x) => isRunShape(x) && typeof x.slot === 'string' && typeof x.singerId === 'string' && ['base', 'deposit', 'rest', 'mood'].every((k) => isNum(x[k])))) return false; // T-703
     if (!isChoicesShape(s.choices)) return false; // M5（T-502。宿題 H-054 (2)）
     return true;
   }
@@ -224,6 +227,14 @@
     if (isRunShape(state.counts) && isRunShape(state.counts.spins)) delete state.counts.spins.train;
   }
 
+  // M6 までの形の保存にないキーを、年の始めの値で埋める（T-703。docs/api.md 12.6）。声がけは年の始めにはまだないので、空でよい
+  // （「声がけなしの年」は作らない。その年の5月に声がけ会議が開く。D-074 (b12)）。あるキーは変えない
+  function fillNew(state) {
+    const has = (k) => Object.prototype.hasOwnProperty.call(state, k);
+    if (!has('bookings')) state.bookings = [];
+    if (!has('booking')) state.booking = null;
+  }
+
   // state → 保存する run（年の始めの state の写し。JSON で往復できる素のオブジェクト）。年の始めでなければ null
   save.toRun = function (state) {
     if (!isYearStart(state)) return null;
@@ -247,6 +258,7 @@
       const state = JSON.parse(JSON.stringify(run));
       if (!isYearStart(state)) return null;
       dropOld(state); // T-701：M6 までの形の保存だけが持つキーを捨てる（形の検査の前。中を見ない）
+      fillNew(state); // T-703：M6 までの形の保存にないキーを埋める（形の検査の前）
       for (const k of Object.keys(RUN_SHAPE)) {
         if (!Object.prototype.hasOwnProperty.call(state, k) || !isKind(state[k], RUN_SHAPE[k])) return null;
       }

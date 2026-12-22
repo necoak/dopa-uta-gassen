@@ -196,6 +196,8 @@
     const i = state.cast.findIndex((x) => x.id === t.singerId);
     const entry = state.cast[i];
     let delta = 0;
+    // T-703（企画書16.7・16.5。D-075 H3）：声がけした歌手なら、声がけ料は戻らず、取り分けた残りは払わない（booking.drop の1か所の決まり）
+    if (entry.booked) delta = Dopa.booking.drop(state, entry.id).delta;
     let money = state.money;
     if (c.refundDropped) {
       money = m.withoutLine(money, 'singer', entry.id);

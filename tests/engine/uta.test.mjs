@@ -18,7 +18,8 @@ const plain = (v) => JSON.parse(JSON.stringify(v));
 const LAST = 274; // docs/api.md 3節「暦」
 // docs/api.md 3節・4.2節。T-701（企画書16.1。D-073）から8つ（前の期待：11。育成スピンの3つがあり、どれも phase train で開いた）。
 // 予定のイベントのキーは、開く phase（eventOpened.key）と同じ名前
-const EVENT_ORDER = ['budget', 'plan', 'sponsor', 'offer', 'stage', 'announce', 'order', 'show'];
+// T-703（企画書16.2）から9つ（前の期待：8つ。スポンサー営業のあとに声がけ会議 booking）
+const EVENT_ORDER = ['budget', 'plan', 'sponsor', 'booking', 'offer', 'stage', 'announce', 'order', 'show'];
 const RANDOM_KEYS = ['news', 'guest', 'trouble']; // docs/api.md 3節「勝手に起きるイベント」
 // T-106 から、素通り（先頭の操作）の年にも、勝手に起きるもの（急な話）とケチ進行（打診を閉じて残りが0を割ったとき）の画面が開く。
 // 予定のイベントの決まりを見るテストは、予定のイベント（random が false で、key が cut でないもの）だけを取り出して見る
@@ -100,7 +101,7 @@ test('create：顔ぶれは T-102 の関数（Dopa.singers）でシードから�
 // ---------------------------------------------------------------------------
 
 // T-701（企画書16.1）：11 → 8つ
-test('1年：素通りだけで進めると、8つの予定のイベントがこの順で、config の日に開き、12月31日に show（showStarted）', () => {
+test('1年：素通りだけで進めると、9つの予定のイベントがこの順で、config の日に開き、12月31日に show（showStarted）', () => {
   for (const seed of [1, 2, 3, 77, 'x']) {
     const { all } = playYear(seed);
     const opened = [];
@@ -139,12 +140,14 @@ test('1年：イベントが開いたら、その phase に入って止まる（
     // T-606（企画書15.3。docs/api.md 11.3 (r1')）：plan もおすすめのテーマと司会を選んだ状態で開くので、先頭は proceed、続けてテーマ3つ・払える司会
     // （前の期待：選ぶ前なので proceed は出ない＝テーマ3つ・払える司会）
     const hostCount = config.plan.hosts.filter((h) => h.cost <= U.view(step.after).budget.left).length;
+    // T-703（企画書16.2）：offer は声がけした歌手がもう出場者にいるので、残りの歌手 × 提示の3つ（前の期待：全員 × 提示の3つ）
+    const free = step.after.singers.length - step.after.cast.length;
     const want = {
       budget: ['spinBudget'],
       plan: ['proceed', ...config.plan.themes.map(() => 'pickTheme'), ...Array(hostCount).fill('pickHost')],
       sponsor: ['proceed', ...config.sponsor.options.filter((x) => !x.spare).map(() => 'toggleSponsor')],
       // offer：開いたときは誰も決まっていないので、おまかせと、全員 × 提示の3つ。announce：決めて先へと、朱組 × 銀組の入れ替え
-      offer: ['autoOffer', ...Array(step.after.singers.length * config.offer.fees.length).fill('offer')],
+      offer: ['autoOffer', ...Array(free * config.offer.fees.length).fill('offer')],
       // T-107：発表の前に降板して枠を詰めると、組の数がそろわないことがある（docs/api.md 4.3節）ので、朱組の数 × 銀組の数
       announce: ['proceed', ...Array(open.key === 'announce' ? U.view(step.after).announce.teams.shu.length * U.view(step.after).announce.teams.gin.length : 0).fill('swapTeam')],
       // T-106：ニュースは proceed（不祥事は searchSponsor も）、急な話は見送る・呼ぶ（開くのは払えるときだけ）、ケチ進行は削り方だけ
@@ -159,6 +162,13 @@ test('1年：イベントが開いたら、その phase に入って止まる（
     if (open.key === 'cut') {
       // T-619（11.3 (r4)）：削り方のあと、いちばん後ろに autoCut（前の期待：どれも cut）
       assert.ok(acts.length >= 2 && acts.slice(0, -1).every((t) => t === 'cut') && acts[acts.length - 1] === 'autoCut', acts.join(','));
+    } else if (open.key === 'booking') {
+      // T-703（docs/api.md 12.2 (v5)）：決めて先へ、枠ごとに入れる操作（いまその枠にいる歌手を除く全員）、埋まっている枠を空ける操作
+      const filled = Object.keys(step.after.booking.draft).length;
+      assert.equal(acts[0], 'proceed');
+      assert.equal(acts.filter((t) => t === 'pickBooking').length, config.booking.slots.length * step.after.singers.length - filled);
+      assert.equal(acts.filter((t) => t === 'clearBooking').length, filled);
+      assert.equal(acts.length, 1 + config.booking.slots.length * step.after.singers.length);
     } else if (open.key === 'stage') {
       assert.equal(acts[0], 'proceed');
       assert.ok(acts.slice(1).every((t) => t === 'toggleStage'));
@@ -189,16 +199,19 @@ test('1年：仮の素通りは proceed で閉じ（eventClosed → fed）、yea
   for (const step of all) {
     if (step.action.type !== 'proceed') continue;
     const key = step.before.phase;
-    const types = plain(step.events.map((e) => e.type));
+    let types = plain(step.events.map((e) => e.type));
+    // T-703（docs/api.md 12.2）：声がけ会議は先頭に bookingClosed が出る。そのあとは同じ
+    if (key === 'booking') assert.equal(types.shift(), 'bookingClosed');
     // T-109 から、show を閉じたときだけ最後に yearJudged が続く（docs/api.md 6節の並び）
     assert.deepEqual(types, key === 'show' ? ['eventClosed', 'fed', 'yearJudged'] : ['eventClosed', 'fed'], key);
-    const closed = step.events[0];
+    const closed = step.events.find((e) => e.type === 'eventClosed');
     assert.equal(closed.key, key);
     assert.equal(closed.next, key === 'show' ? 'result' : 'year');
     assert.equal(step.after.phase, closed.next);
     assert.ok(typeof closed.summary === 'string' && closed.summary.length > 0);
-    assert.equal(step.events[1].items.length, 1);
-    assert.equal(step.events[1].items[0].text, closed.summary, 'fed にも同じ行');
+    const fed = step.events.find((e) => e.type === 'fed');
+    assert.equal(fed.items.length, 1);
+    assert.equal(fed.items[0].text, closed.summary, 'fed にも同じ行');
   }
   const resultStep = all.find((s) => s.before.phase === 'result');
   assert.deepEqual(plain(U.actions(resultStep.before)), [{ type: 'nextYear' }]);
@@ -232,7 +245,7 @@ test('1年：仮の素通りは proceed で閉じ（eventClosed → fed）、yea
 // T-152（D-043）でギャラの相場の決め方が変わり（2年目の打診の額が変わる）、27〜79 に3年目まで続投するシードがなくなった
 // （T-151 では 28・58。T-152 では最初が 100）。探す上限を 80 → 400 に広げた（足場だけ。見ていることは同じ）
 // T-701（企画書16.1）：11 → 8つ
-test('何年も：毎年、8つの予定のイベントが同じ順で開く（3年）', () => {
+test('何年も：毎年、9つの予定のイベントが同じ順で開く（3年）', () => {
   let perYear = null;
   for (let seed = 27; seed < 400 && !perYear; seed += 1) {
     const got = {};
@@ -413,8 +426,9 @@ test('履歴：view の feed は新しい順、月の見出しはそのかたま
 // ＝docs/api.md 4.3節。このテストは発表のときに出場者の話題性を写し直すので、発表より前の報道は見ない）が起きる年になった。
 // 発表のあとに報道で話題性が動かないシード 1・3・5 に替えた（足場だけ。見ていることは同じ）
 // T-617（企画書15.2a）：最初の顔ぶれが名物歌手になり乱数の順が変わって、シード 5 が発表のあとに報道の起きる年になったので、シード 6 にした（足場）
+// T-703（企画書16.2）：暦が変わって乱数の順が変わり、シード 6 が発表のあとに報道の起きる年になったので、シード 5 にした（足場）
 test('履歴：勢い・人気の上下は momentum のイベントで歌手の数値を動かし、範囲を守る。それ以外では歌手の数値は動かない', () => {
-  for (const seed of [1, 3, 6]) {
+  for (const seed of [1, 3, 5]) {
     const start = U.create({ seed });
     const values = Object.fromEntries(start.singers.map((s) => [s.id, plain(s)]));
     let momentumCount = 0;
@@ -583,14 +597,16 @@ test('I5 の数：歩みの回数（進み方ごと）・開いたイベント�
     const c = atResult.counts;
     assert.deepEqual(plain(c.steps), want);
     assert.equal(c.opened, opened, '開いた数は、勝手に起きたものとケチ進行も入れる（T-106）');
-    assert.equal(scheduled, EVENT_ORDER.length, '予定のイベントは8つ（T-701。企画書16.1）');
+    assert.equal(scheduled, EVENT_ORDER.length, '予定のイベントは9つ（T-701 で8つ、T-703 で声がけ会議が増えた。企画書16.1・16.2）');
     assert.deepEqual(Object.keys(c.spins), ['budget', 'offer', 'search'], 'スロットは3種類（T-701：train をなくした）');
     assert.equal(c.spins.search, searchSpins);
     assert.equal(c.spins.budget, spins);
     assert.equal(c.spins.budget, 1);
     assert.equal(c.show, 1);
     assert.equal(c.spins.offer, offerSpins);
-    assert.ok(offerSpins >= config.cast.perTeam * 2, '出場者の数だけは打診した');
+    // T-703（企画書16.2「打診のスロットは回さない」）：声がけした歌手の分は回さない（前の期待：出場者の数以上）
+    const booked = all.flatMap((x) => (x.before.year === 1 ? x.events : [])).find((e) => e.type === 'bookingClosed').picks.length;
+    assert.ok(booked > 0 && offerSpins >= config.cast.perTeam * 2 - booked, '声がけで埋めなかった出場の数だけは打診した');
     assert.equal(c.performs, performs);
     assert.equal(performs, atResult.order.length, '本番の perform は出場者の数だけ');
     const t = config.timing;

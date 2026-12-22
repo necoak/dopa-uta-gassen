@@ -314,12 +314,14 @@ test('2 打診の額は、年の途中で人気が上がっても、その年の
   let s = U.create({ seed: 5 });
   while (s.phase !== 'offer') s = U.apply(s, U.actions(s)[0]).state;
   const x = plain(s);
-  const id = x.singers[0].id;
-  const fee0 = x.singers[0].fee;
-  const amount0 = Dopa.casting.amountOf(x.singers[0], 'standard');
+  // T-703（企画書16.2）：声がけした歌手には打診しないので、出場がまだ決まっていない先頭の歌手で見る（前：顔ぶれの先頭）
+  const one = x.singers.find((q) => !x.cast.some((c) => c.id === q.id));
+  const id = one.id;
+  const fee0 = one.fee;
+  const amount0 = Dopa.casting.amountOf(one, 'standard');
   // 年の途中の上下のかわりに、人気と話題性を手で上げる（相場は動かさない）
-  x.singers[0].popularity = config.singer.statRange.popularity[1];
-  x.singers[0].buzz = config.singer.statRange.buzz[1];
+  one.popularity = config.singer.statRange.popularity[1];
+  one.buzz = config.singer.statRange.buzz[1];
   const r = U.apply(x, { type: 'offer', singerId: id, fee: 'standard' });
   const offered = r.events.find((e) => e.type === 'offered');
   assert.ok(offered, JSON.stringify(r.events[0]));
@@ -354,6 +356,10 @@ test('3 create の state は T-151 と同じ（歌手の個人差のキー feeJi
     assert.equal(s.rng, want.rng, `シード ${seed}：create のあとの乱数`);
     // T-701（企画書16.1）：T-153 で足したキー（state.train と counts.spins.train）がなくなった（前の期待：null と 0 で、除いて比べた）
     assert.ok(!('train' in s) && !('train' in s.counts.spins));
+    // T-703（企画書16.2）で足したキー（声がけ。年の始めは空）を除く
+    assert.deepEqual([s.booking, s.bookings], [null, []]);
+    delete s.booking;
+    delete s.bookings;
     // T-617（企画書15.2a）で足したキー（star・trait・face。名物歌手の印・持ち味・顔）も除く。持ち味は名前の流れで名前のあとに引き、
     // 顔は乱数を引かないので、除けば T-151 と同じ
     for (const x of s.singers) {

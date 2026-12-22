@@ -447,6 +447,7 @@ const events = [
 { key: 'budget', label: '予算会議' },
 { key: 'plan', label: '企画会議' },
 { key: 'sponsor', label: 'スポンサー営業' },
+{ key: 'booking', label: '声がけ会議' },
 { key: 'offer', label: '歌手の打診' },
 { key: 'stage', label: '演出の発注' },
 { key: 'announce', label: '出場歌手の発表' },
@@ -530,7 +531,8 @@ months: [
 eventDates: {
 budget: { month: 4, day: 3 },
 plan: { month: 5, day: 12 },
-sponsor: { month: 6, day: 2 },
+sponsor: { month: 5, day: 19 },
+booking: { month: 5, day: 26 },
 offer: { month: 9, day: 5 },
 stage: { month: 10, day: 18 },
 announce: { month: 11, day: 20 },
@@ -600,6 +602,11 @@ host: '司会（{name}）',
 stage: '演出（{name}）',
 
 singer: '出演料（{name}）',
+
+
+booking: '声がけ料（{name}）',
+bookingRest: '出演料の残り（{name}。発表で払う）',
+bookingRestPaid: '出演料の残り（{name}）',
 
 
 boom: '追加の協賛（{name}）',
@@ -744,6 +751,37 @@ options: [
 
 
 
+const booking = {
+slots: [
+{ key: 'opener1', label: 'はじめの1組目', short: '1組目' },
+{ key: 'opener2', label: 'はじめの2組目', short: '2組目' },
+{ key: 'midpoint', label: '中締め', short: '中締め' },
+{ key: 'feature', label: 'イベント枠', short: 'イベント' },
+{ key: 'tori', label: 'トリ', short: 'トリ' },
+{ key: 'ootori', label: '大トリ', short: '大トリ' },
+],
+featureSlot: 'feature',
+depositRate: 0.3,
+totalRate: 0.9,
+share: 0.4,
+texts: {
+recommend: '今年のテーマに合う歌手から人気の高い順に、予算に無理のない範囲で',
+recommendNone: '予算が少ないので、声がけは見送る',
+},
+};
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 
@@ -752,7 +790,8 @@ const recommend = {
 
 
 
-preselect: ['plan', 'sponsor', 'stage'],
+
+preselect: ['plan', 'sponsor', 'booking', 'stage'],
 host: { share: 0.35 },
 stage: { share: 0.5 },
 texts: {
@@ -855,7 +894,13 @@ stageNone: '演出は最低限で',
 listSeparator: '・',
 
 offer: '出場{count}組が決まった（ギャラ {amount}億円）',
+
+offerBooked: '出場{count}組が決まった（声がけ{booked}組・打診のギャラ {amount}億円）',
 announce: '出場歌手を発表した（注目度 {buzz}）',
+announceBooked: '出場歌手を発表した（注目度 {buzz}）。出演料の残り {amount}億円を払った',
+
+booking: '{count}組に声をかけた（声がけ料 {deposit}億円・発表で払う残り {rest}億円）',
+bookingNone: '声がけはせずに進む',
 
 
 newsBoom: '{name}の新商品が大ヒット。追加の協賛',
@@ -1459,6 +1504,7 @@ money,
 plan,
 sponsor,
 stage,
+booking,
 recommend,
 notice,
 news,
@@ -2334,6 +2380,7 @@ return false;
 
 
 
+
 singers.view = function (s, relations, extra) {
 const config = Dopa.config;
 const c = cfg();
@@ -2369,6 +2416,7 @@ farewellHint: !!x.farewellHint,
 cast: !!x.cast,
 team: x.team || null,
 dropped: !!x.dropped,
+booked: x.booked || null,
 tune: singers.tuneOf(s.id),
 
 genreShort: genre && genre.short ? genre.short : '',
@@ -2565,6 +2613,8 @@ Dopa.calendar = calendar;
 <script>
 /* ---- src/engine/money.js ---- */
 'use strict';
+
+
 
 
 
@@ -2819,6 +2869,7 @@ return Dopa.config.plan.hosts.find((h) => h.anchor) || null;
 }
 
 
+
 function singerPairs(state) {
 const K = Dopa.casting;
 const c = Dopa.config.cut;
@@ -2827,6 +2878,7 @@ state.singers.forEach((s, i) => {
 index[s.id] = i;
 });
 const castList = state.cast
+.filter((x) => !x.booked)
 .map((x) => ({ x, s: state.singers.find((y) => y.id === x.id) }))
 .filter((p) => p.s)
 .sort((a, b) => b.x.fee - a.x.fee || index[a.s.id] - index[b.s.id])
@@ -2998,7 +3050,11 @@ const lines = [];
 if (m.decided) {
 lines.push({ key: 'meeting', label: Dopa.config.money.lineLabels.meeting, value: round(m.meeting) });
 for (const x of m.adjust) lines.push({ key: x.key, label: x.label, value: round(x.value) });
-for (const x of m.spend) lines.push({ key: x.key, label: x.label, value: -round(x.value) });
+for (const x of m.spend) {
+const line = { key: x.key, label: x.label, value: -round(x.value) };
+if (x.pending) line.pending = true;
+lines.push(line);
+}
 }
 return {
 decided: !!m.decided,
@@ -3015,8 +3071,216 @@ Dopa.money = money;
 //# sourceURL=src/engine/money.js
 </script>
 <script>
+/* ---- src/engine/booking.js ---- */
+'use strict';
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+(function (global) {
+const Dopa = (global.Dopa = global.Dopa || {});
+
+const booking = {};
+
+function cfg() {
+return Dopa.config.booking;
+}
+
+function round(v) {
+return Dopa.money.round(v);
+}
+
+booking.slotOf = function (key) {
+return Dopa.util.find(cfg().slots, key);
+};
+
+
+
+
+
+
+
+
+booking.quote = function (singer) {
+const c = cfg();
+const base = singer.fee;
+const deposit = round(base * c.depositRate);
+const rest = Math.max(0, round(base * c.totalRate - deposit));
+return { base, deposit, rest };
+};
+
+function lineLabel(key, name) {
+return Dopa.calendar.fill(Dopa.config.money.lineLabels[key], { name });
+}
+
+
+booking.entriesOf = function (state, draft) {
+const out = [];
+for (const slot of cfg().slots) {
+const s = state.singers.find((x) => x.id === draft[slot.key]);
+if (s) out.push(Object.assign({ slot: slot.key, singerId: s.id }, booking.quote(s), { moved: false, mood: 0 }));
+}
+return out;
+};
+
+booking.totals = function (entries) {
+return { deposit: round(entries.reduce((a, b) => a + b.deposit, 0)), rest: round(entries.reduce((a, b) => a + b.rest, 0)) };
+};
+
+
+
+booking.withPicks = function (state, entries) {
+const nameOf = (id) => state.singers.find((x) => x.id === id).name;
+return Dopa.money.withLines(
+state.money,
+[],
+entries
+.map((b) => ({ key: 'booking', id: b.singerId, label: lineLabel('booking', nameOf(b.singerId)), value: b.deposit }))
+.concat(entries.map((b) => ({ key: 'bookingRest', id: b.singerId, label: lineLabel('bookingRest', nameOf(b.singerId)), value: b.rest, pending: true }))),
+);
+};
+
+
+
+booking.settle = function (state) {
+let paid = 0;
+const spend = state.money.spend.map((x) => {
+if (x.key !== 'bookingRest' || !x.pending) return x;
+const s = state.singers.find((y) => y.id === x.id);
+paid += x.value;
+return { key: x.key, id: x.id, label: s ? lineLabel('bookingRestPaid', s.name) : x.label, value: x.value };
+});
+state.money = Object.assign({}, state.money, { spend });
+return round(paid);
+};
+
+
+
+
+booking.withoutBooking = function (money, singerId, opts) {
+const m = Dopa.money.withoutLine(money, 'bookingRest', singerId);
+return opts && opts.refundDeposit ? Dopa.money.withoutLine(m, 'booking', singerId) : m;
+};
+
+
+
+
+booking.drop = function (state, singerId, opts) {
+const i = state.bookings.findIndex((b) => b.singerId === singerId);
+if (i < 0) return { booking: null, delta: 0 };
+const before = Dopa.money.left(state.money);
+state.money = booking.withoutBooking(state.money, singerId, opts);
+const removed = state.bookings[i];
+state.bookings = state.bookings.filter((b, k) => k !== i);
+return { booking: removed, delta: round(Dopa.money.left(state.money) - before) };
+};
+
+
+
+
+
+
+booking.slotOfSinger = function (state, singerId) {
+const b = (state.bookings || []).find((x) => x.singerId === singerId);
+return b ? b.slot : null;
+};
+
+booking.isBooked = function (state, singerId) {
+return booking.slotOfSinger(state, singerId) !== null;
+};
+
+
+function ordered(draft) {
+const out = {};
+for (const slot of cfg().slots) if (draft[slot.key]) out[slot.key] = draft[slot.key];
+return out;
+}
+
+
+booking.pick = function (draft, slotKey, singerId) {
+const out = {};
+for (const k of Object.keys(draft)) if (draft[k] !== singerId) out[k] = draft[k];
+out[slotKey] = singerId;
+return ordered(out);
+};
+
+
+booking.clear = function (draft, slotKey) {
+const out = Object.assign({}, draft);
+delete out[slotKey];
+return ordered(out);
+};
+
+
+booking.recommend = function (state) {
+const c = cfg();
+const theme = state.choices && state.choices.theme ? Dopa.money.theme(state.choices.theme) : null;
+const fits = (s) => Dopa.singers.themeFit(s, theme);
+const index = {};
+state.singers.forEach((s, i) => {
+index[s.id] = i;
+});
+const pool = state.singers.slice().sort((a, b) => fits(b) - fits(a) || b.popularity - a.popularity || index[a.id] - index[b.id]);
+let room = Math.min(round(Dopa.money.total(state.money) * c.share), Dopa.money.left(state.money));
+const picks = {};
+const take = (slotKey, ok) => {
+const i = pool.findIndex((s) => {
+const q = booking.quote(s);
+return ok(s) && round(q.deposit + q.rest) <= room;
+});
+if (i < 0) return;
+const s = pool.splice(i, 1)[0];
+const q = booking.quote(s);
+room = round(room - q.deposit - q.rest);
+picks[slotKey] = s.id;
+};
+take(c.featureSlot, fits);
+for (const slot of c.slots.slice().reverse()) if (!picks[slot.key]) take(slot.key, () => true);
+const out = ordered(picks);
+return { picks: out, reason: c.texts[Object.keys(out).length ? 'recommend' : 'recommendNone'] };
+};
+
+
+
+
+
+
+
+booking.join = function (state) {
+for (const b of state.bookings) state.cast.push({ id: b.singerId, fee: 0, feeKey: 'booked', team: null, booked: b.slot });
+};
+
+Dopa.booking = booking;
+})(typeof globalThis !== 'undefined' ? globalThis : this);
+//# sourceURL=src/engine/booking.js
+</script>
+<script>
 /* ---- src/engine/casting.js ---- */
 'use strict';
+
 
 
 
@@ -3061,6 +3325,7 @@ return state.cast.some((c) => c.id === id);
 
 
 casting.statusOf = function (state, id) {
+if (state.cast.some((c) => c.id === id && c.booked)) return 'booked';
 if (casting.isCast(state, id)) return 'cast';
 if (state.offers.declined.includes(id)) return 'declined';
 if (state.offers.holds[id]) return 'held';
@@ -3071,11 +3336,12 @@ return 'free';
 
 
 
+
 casting.available = function (state) {
 const dropped = (state.dropouts || []).map((d) => d.singerId);
 const cutOut = state.offers.cutOut || [];
 return state.singers.filter(
-(s) => !casting.isCast(state, s.id) && !state.offers.declined.includes(s.id) && !dropped.includes(s.id) && !cutOut.includes(s.id),
+(s) => !casting.isCast(state, s.id) && !state.offers.declined.includes(s.id) && !dropped.includes(s.id) && !cutOut.includes(s.id) && !Dopa.booking.isBooked(state, s.id),
 );
 };
 
@@ -3530,6 +3796,8 @@ const kindLabel = (Dopa.util.find(c.kinds.heavy, t.kind) || { label: '' }).label
 const i = state.cast.findIndex((x) => x.id === t.singerId);
 const entry = state.cast[i];
 let delta = 0;
+
+if (entry.booked) delta = Dopa.booking.drop(state, entry.id).delta;
 let money = state.money;
 if (c.refundDropped) {
 money = m.withoutLine(money, 'singer', entry.id);
@@ -3630,6 +3898,8 @@ return out;
 
 
 
+
+
 show.initialOrder = function (state) {
 const index = {};
 state.singers.forEach((s, i) => {
@@ -3638,16 +3908,25 @@ index[s.id] = i;
 const keys = Dopa.config.teams.map((t) => t.key);
 const lists = {};
 for (const k of keys) lists[k] = [];
-for (const c of state.cast) {
-const s = singerOf(state, c.id);
-if (s && lists[c.team]) lists[c.team].push(s);
+const members = state.cast.map((c) => ({ c, s: singerOf(state, c.id) })).filter((x) => x.s && lists[x.c.team]);
+const fixed = {};
+for (const x of members) {
+const at = x.c.booked ? show.slotIndex(x.c.booked, members.length) : null;
+if (at !== null && !fixed[at]) fixed[at] = x;
+else lists[x.c.team].push(x.s);
 }
 for (const k of keys) lists[k].sort((a, b) => a.popularity - b.popularity || index[a.id] - index[b.id]);
 const out = [];
 const pos = {};
 for (const k of keys) pos[k] = 0;
 let last = null;
-for (;;) {
+while (out.length < members.length) {
+const booked = fixed[out.length];
+if (booked) {
+out.push(booked.s.id);
+last = booked.c.team;
+continue;
+}
 let pick = null;
 for (const k of keys) {
 const left = lists[k].length - pos[k];
@@ -3692,6 +3971,20 @@ return n >= 2 ? n - 2 : null;
 };
 show.ootoriIndex = function (n) {
 return n >= 1 ? n - 1 : null;
+};
+
+
+
+
+show.slotIndex = function (slotKey, n) {
+let i = null;
+if (slotKey === 'opener1') i = 0;
+else if (slotKey === 'opener2') i = 1;
+else if (slotKey === 'midpoint') i = Math.ceil(n / 2) - 1;
+else if (slotKey === 'feature') i = n - 3;
+else if (slotKey === 'tori') i = show.toriIndex(n);
+else if (slotKey === 'ootori') i = show.ootoriIndex(n);
+return i !== null && i >= 0 && i < n ? i : null;
 };
 
 
@@ -4775,6 +5068,18 @@ Dopa.growth = growth;
 
 
 
+
+
+
+
+
+
+
+
+
+
+
+
 (function (global) {
 const Dopa = (global.Dopa = global.Dopa || {});
 
@@ -4802,6 +5107,8 @@ state.meeting = null;
 state.draft = null;
 state.choices = { theme: null, host: null, sponsors: [], stage: [] };
 state.money = Dopa.money.empty();
+state.booking = null;
+state.bookings = [];
 state.cast = [];
 state.offers = { declined: [], holds: {}, last: null };
 state.happened = { boom: false, scandal: false, guest: false, heavy: 0 };
@@ -4883,6 +5190,19 @@ const toggles = Dopa.money
 .filter((x) => x.canPick)
 .map((x) => ({ type: 'toggleSponsor', sponsor: x.sponsor.id }));
 return [{ type: 'proceed' }].concat(toggles);
+}
+
+
+
+function bookingActions(state) {
+const draft = state.booking.draft;
+const list = byPopularity(state);
+const out = [{ type: 'proceed' }];
+for (const slot of Dopa.config.booking.slots) {
+if (draft[slot.key]) out.push({ type: 'clearBooking', slot: slot.key });
+for (const s of list) if (draft[slot.key] !== s.id) out.push({ type: 'pickBooking', slot: slot.key, singerId: s.id });
+}
+return out;
 }
 
 function stageActions(state) {
@@ -4987,6 +5307,7 @@ if (p === 'year') return [{ type: 'advance' }];
 if (p === 'budget') return state.meeting && state.meeting.spun ? [{ type: 'proceed' }] : [{ type: 'spinBudget' }];
 if (p === 'plan') return planActions(state);
 if (p === 'sponsor') return sponsorActions(state);
+if (p === 'booking') return bookingActions(state);
 if (p === 'stage') return stageActions(state);
 if (p === 'offer') return offerActions(state);
 if (p === 'announce') return announceActions(state);
@@ -5021,6 +5342,10 @@ const rec = pre ? Dopa.money.recommendPlan(state) : { theme: null, host: null };
 state.draft = { theme: rec.theme, host: rec.host };
 }
 if (key === 'sponsor') state.draft = { sponsors: pre ? Dopa.money.recommendSponsors(state).ids.slice() : [] };
+
+if (key === 'booking') state.booking = { draft: pre ? Dopa.booking.recommend(state).picks : {} };
+
+if (key === 'offer') Dopa.booking.join(state);
 if (key === 'stage') state.draft = { stage: pre ? Dopa.money.recommendStage(state).ids.slice() : [] };
 if (key === 'cut') {
 state.cutting = { done: [], gain: 0 };
@@ -5263,6 +5588,35 @@ const summary = Dopa.calendar.fill(texts.sponsor, { names: names(picked.map((x) 
 closeEvent(state, events, { kind: 'money', summary, delta: amount });
 }
 
+
+function doPickBooking(state, events, action) {
+const B = Dopa.booking;
+const draft = state.booking.draft;
+const pick = action.type === 'pickBooking';
+state.booking.draft = pick ? B.pick(draft, action.slot, action.singerId) : B.clear(draft, action.slot);
+events.push({ type: 'selected', what: 'booking', value: { slot: action.slot, singerId: pick ? action.singerId : null } });
+}
+
+
+
+function closeBooking(state, events) {
+const B = Dopa.booking;
+const texts = Dopa.config.feedTexts;
+const entries = B.entriesOf(state, state.booking.draft);
+const t = B.totals(entries);
+state.money = B.withPicks(state, entries);
+state.bookings = entries;
+state.booking = null;
+const picks = entries.map((b) => ({ slot: b.slot, singerId: b.singerId, deposit: b.deposit, rest: b.rest }));
+events.push({ type: 'bookingClosed', picks, deposit: t.deposit, rest: t.rest });
+if (!entries.length) {
+closeEvent(state, events, { kind: 'event', summary: texts.bookingNone });
+return;
+}
+const summary = Dopa.calendar.fill(texts.booking, { count: entries.length, deposit: t.deposit, rest: t.rest });
+closeEvent(state, events, { kind: 'money', summary, delta: -Dopa.money.round(t.deposit + t.rest) });
+}
+
 function closeStage(state, events) {
 const m = Dopa.money;
 const texts = Dopa.config.feedTexts;
@@ -5339,8 +5693,11 @@ state.rng = rng.save();
 
 function closeOffer(state, events) {
 const m = Dopa.money;
+
 const amount = m.round(state.cast.reduce((a, c) => a + c.fee, 0));
-const summary = Dopa.calendar.fill(Dopa.config.feedTexts.offer, { count: state.cast.length, amount });
+const booked = state.cast.filter((c) => c.booked).length;
+const texts = Dopa.config.feedTexts;
+const summary = Dopa.calendar.fill(booked ? texts.offerBooked : texts.offer, { count: state.cast.length, booked, amount });
 closeEvent(state, events, { kind: 'money', summary, delta: -amount });
 }
 
@@ -5355,7 +5712,11 @@ events.push({ type: 'teamsSwapped', a: action.a, b: action.b });
 }
 
 function closeAnnounce(state, events) {
-const summary = Dopa.calendar.fill(Dopa.config.feedTexts.announce, { buzz: Dopa.casting.attention(state) });
+const texts = Dopa.config.feedTexts;
+
+const booked = state.bookings.length > 0;
+const amount = Dopa.booking.settle(state);
+const summary = Dopa.calendar.fill(booked ? texts.announceBooked : texts.announce, { buzz: Dopa.casting.attention(state), amount });
 closeEvent(state, events, { kind: 'event', summary });
 }
 
@@ -5565,6 +5926,8 @@ doAdvance(state, events);
 doSpinBudget(state, events);
 } else if (type === 'pickTheme' || type === 'pickHost' || type === 'toggleSponsor' || type === 'toggleStage') {
 doPick(state, events, action);
+} else if (type === 'pickBooking' || type === 'clearBooking') {
+doPickBooking(state, events, action);
 } else if (type === 'offer') {
 doOffer(state, events, action);
 } else if (type === 'autoOffer') {
@@ -5589,6 +5952,7 @@ closeTrouble(state, events, type === 'substitute' ? action.singerId : null);
 if (state.phase === 'budget') closeBudget(state, events);
 else if (state.phase === 'plan') closePlan(state, events);
 else if (state.phase === 'sponsor') closeSponsor(state, events);
+else if (state.phase === 'booking') closeBooking(state, events);
 else if (state.phase === 'stage') closeStage(state, events);
 else if (state.phase === 'offer') closeOffer(state, events);
 else if (state.phase === 'announce') closeAnnounce(state, events);
@@ -5709,6 +6073,44 @@ recommended: Dopa.money.recommendStage(state),
 };
 }
 
+
+function bookingView(state) {
+if (state.phase !== 'booking' || !state.booking) return null;
+const B = Dopa.booking;
+const draft = state.booking.draft;
+const full = Dopa.casting.need();
+const entries = B.entriesOf(state, draft);
+const entryAt = {};
+const slotOf = {};
+for (const b of entries) {
+entryAt[b.slot] = b;
+slotOf[b.singerId] = b.slot;
+}
+return {
+slots: Dopa.config.booking.slots.map((x) => {
+const b = entryAt[x.key];
+return {
+key: x.key,
+label: x.label,
+short: x.short,
+index: Dopa.show.slotIndex(x.key, full) + 1,
+singerId: b ? b.singerId : null,
+deposit: b ? b.deposit : null,
+rest: b ? b.rest : null,
+};
+}),
+
+rows: byPopularity(state).map((s) => {
+const q = B.quote(s);
+return { singerId: s.id, deposit: q.deposit, rest: q.rest, canPick: true, reason: null, slot: slotOf[s.id] || null };
+}),
+totals: B.totals(entries),
+leftAfter: Dopa.money.left(B.withPicks(state, entries)),
+recommended: B.recommend(state),
+blockers: [],
+};
+}
+
 function offerView(state) {
 if (state.phase !== 'offer') return null;
 const K = Dopa.casting;
@@ -5723,7 +6125,8 @@ need,
 count,
 fees: config.offer.fees.map((f) => ({ key: f.key, label: f.label, rate: f.rate })),
 last: last ? { singerId: last.singerId, answer: last.answer, answerLabel: labelOf(config.offer.answers, last.answer) } : null,
-rows: byPopularity(state).map((s) => {
+
+rows: bookedFirst(state, byPopularity(state)).map((s) => {
 const refusal = {};
 for (const f of config.offer.fees) {
 
@@ -5813,6 +6216,7 @@ const c = Dopa.config.trouble;
 const m = Dopa.money;
 const entry = state.cast.find((x) => x.id === state.trouble.singerId);
 let money = state.money;
+if (entry && entry.booked) money = Dopa.booking.withoutBooking(money, entry.id);
 if (c.refundDropped && entry) money = m.withoutLine(money, 'singer', entry.id);
 if (subId !== null) {
 const sub = state.singers.find((x) => x.id === subId);
@@ -5886,6 +6290,11 @@ index[s.id] = i;
 return state.singers.slice().sort((a, b) => b.popularity - a.popularity || index[a.id] - index[b.id]);
 }
 
+function bookedFirst(state, list) {
+const on = (s) => Dopa.booking.isBooked(state, s.id);
+return list.filter(on).concat(list.filter((s) => !on(s)));
+}
+
 uta.view = function (state) {
 const config = Dopa.config;
 const cal = Dopa.calendar;
@@ -5926,6 +6335,7 @@ cast: !!castOf[s.id],
 team: castOf[s.id] ? castOf[s.id].team : null,
 farewellHint: hints.includes(s.id),
 dropped: dropped.includes(s.id),
+booked: Dopa.booking.slotOfSinger(state, s.id),
 theme,
 }),
 ),
@@ -5944,6 +6354,7 @@ budgetMeeting: budgetMeetingView(state),
 plan: planView(state),
 sponsor: sponsorView(state),
 news: newsView(state),
+booking: bookingView(state),
 offer: offerView(state),
 stage: stageView(state),
 guest: guestView(state),
@@ -6051,6 +6462,7 @@ Dopa.engine = uta;
 <script>
 /* ---- src/engine/save.js ---- */
 'use strict';
+
 
 
 
@@ -6188,7 +6600,7 @@ phase: 'str', day: 'num', done: 'arr', event: 'null', meeting: 'objOrNull', draf
 choices: 'obj', money: 'obj', cast: 'arr', offers: 'obj', happened: 'obj', trouble: 'objOrNull', dropouts: 'arr',
 news: 'objOrNull', guestOffer: 'objOrNull', guest: 'objOrNull', reuseSet: 'bool', order: 'arrOrNull',
 show: 'objOrNull', borrow: 'num', cutting: 'objOrNull', cuts: 'arr', cutTimes: 'num', judged: 'objOrNull',
-feed: 'arr', counts: 'obj',
+feed: 'arr', counts: 'obj', bookings: 'arr', booking: 'objOrNull',
 };
 
 function isKind(x, kind) {
@@ -6202,6 +6614,7 @@ if (kind === 'arrOrNull') return x === null || Array.isArray(x);
 if (kind === 'null') return x === null;
 return false;
 }
+
 
 
 
@@ -6235,6 +6648,7 @@ if (!Array.isArray(o.declined) || !o.declined.every((id) => typeof id === 'strin
 if (!isNumMap(o.holds, [])) return false;
 if (!(o.last === null || isRunShape(o.last))) return false;
 if (!s.cast.every((x) => isRunShape(x) && typeof x.id === 'string' && isNum(x.fee))) return false;
+if (!s.bookings.every((x) => isRunShape(x) && typeof x.slot === 'string' && typeof x.singerId === 'string' && ['base', 'deposit', 'rest', 'mood'].every((k) => isNum(x[k])))) return false;
 if (!isChoicesShape(s.choices)) return false;
 return true;
 }
@@ -6277,6 +6691,14 @@ if (isRunShape(state.counts) && isRunShape(state.counts.spins)) delete state.cou
 }
 
 
+
+function fillNew(state) {
+const has = (k) => Object.prototype.hasOwnProperty.call(state, k);
+if (!has('bookings')) state.bookings = [];
+if (!has('booking')) state.booking = null;
+}
+
+
 save.toRun = function (state) {
 if (!isYearStart(state)) return null;
 return JSON.parse(JSON.stringify(state));
@@ -6299,6 +6721,7 @@ if (!isRunShape(run)) return null;
 const state = JSON.parse(JSON.stringify(run));
 if (!isYearStart(state)) return null;
 dropOld(state);
+fillNew(state);
 for (const k of Object.keys(RUN_SHAPE)) {
 if (!Object.prototype.hasOwnProperty.call(state, k) || !isKind(state[k], RUN_SHAPE[k])) return null;
 }
@@ -6438,6 +6861,12 @@ return findAction(acts, { type: 'proceed' });
 
 function decideNews(v, acts) {
 if (v.news && v.news.canSearch) return findAction(acts, { type: 'searchSponsor' }) || findAction(acts, { type: 'proceed' });
+return findAction(acts, { type: 'proceed' });
+}
+
+
+
+function decideBooking(acts) {
 return findAction(acts, { type: 'proceed' });
 }
 
@@ -6644,6 +7073,7 @@ let a = null;
 if (phase === 'plan') a = decidePlan(v, acts, policy);
 else if (phase === 'sponsor') a = decideSponsor(v, acts, policy);
 else if (phase === 'news') a = decideNews(v, acts);
+else if (phase === 'booking') a = decideBooking(acts);
 else if (phase === 'offer') a = decideOffer(v, acts, policy);
 else if (phase === 'stage') a = decideStage(v, acts, policy);
 else if (phase === 'guest') a = decideGuest(v, acts, policy);

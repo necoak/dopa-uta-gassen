@@ -14,7 +14,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const { loadEngine, m5Values } = require('../helpers/engine.js');
+const { loadEngine, m5Values, noBooking } = require('../helpers/engine.js');
 
 const Dopa = loadEngine();
 const U = Dopa.engine;
@@ -27,6 +27,8 @@ function engineWith(patch) {
   patch(D.config);
   return D;
 }
+
+const NB = engineWith(noBooking); // 声がけなし（T-703）
 
 // テストの中だけで使う、決まった並びの乱数（エンジンの乱数とは別）
 function lcg(seed) {
@@ -88,6 +90,8 @@ test('(1) 打診：おまかせ（autoOffer）を押せば、1回で8組そろ�
 const ROSTER_SEEDS = 1000;
 const OFF_RATE_MAX = 0.01; // ② 外れる年の割合の上限（D-070：1% 以下）
 
+// T-703：声がけなしの年で回す（noBooking。sim の2つの AI の声がけの決め方が入る（T-703 の2回目）まで、おすすめのままでは2年目の終わりにほぼ更迭され、
+// 3〜5年目の年が足りない）。見ていること（引退・デビューの決まりで人数と内訳が幅に入る）は同じ
 test(`(2) 年の始めの顔ぶれ：seed 1〜${ROSTER_SEEDS} の1〜5年目（2つの AI）で、人数は全部の年で growth.roster の幅の中。古いジャンル寄りは年目ごとの平均で守り、外れる年は ${OFF_RATE_MAX * 100}% 以下、1年目は必ず16組・必ず古いジャンル寄り（D-070）`, () => {
   const r = config.growth.roster;
   const idx = (k) => GENRES.indexOf(k);
@@ -96,7 +100,7 @@ test(`(2) 年の始めの顔ぶれ：seed 1〜${ROSTER_SEEDS} の1〜5年目（2
   const sums = {}; // `${policy} ${year}` → { old, young, n }
   for (const policy of ['balanced', 'popular']) {
     for (let seed = 1; seed <= ROSTER_SEEDS; seed += 1) {
-      const run = Dopa.sim.playRun({ seed, mode: 'normal', policy });
+      const run = NB.sim.playRun({ seed, mode: 'normal', policy });
       for (const y of run.yearRows) {
         if (y.year > 5) break;
         const label = `${policy} seed ${seed} ${y.year}年目`;

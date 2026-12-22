@@ -12,7 +12,7 @@ import { createRequire } from 'node:module';
 import { FORBIDDEN, HIDDEN } from '../../tools/check-words.mjs';
 
 const require = createRequire(import.meta.url);
-const { loadEngine, m5Values } = require('../helpers/engine.js');
+const { loadEngine, m5Values, noBooking } = require('../helpers/engine.js');
 
 const Dopa = loadEngine();
 const U = Dopa.engine;
@@ -269,14 +269,16 @@ test('(2) longNames（見本の --name long）：名物歌手の名前もいま�
 // (3) 新人（デビュー）の持ち味と顔（11.7）
 // ---------------------------------------------------------------------------
 
+// T-703：声がけなしの年で回す（noBooking。AI の声がけの決め方が入る（T-703 の2回目）まで、おすすめのままでは2年目の終わりにほぼ更迭され、新人が足りない。足場だけ）
 test('(3) 新人：star は null、持ち味は8種のどれか、顔は faceOf(id, genre)（乱数を引かない・同じ id なら同じ顔）。名前は名物歌手の名前と重ならない（seed 1〜60、5年目の始めまで）', () => {
   const starNames = new Set(c.stars.map((st) => st.name));
   const traits = {};
   let debuts = 0;
+  const NB = engineWith(noBooking);
   for (let seed = 1; seed <= 60; seed += 1) {
-    let s = U.create({ seed });
+    let s = NB.engine.create({ seed });
     for (let i = 0; i < 80000 && s.phase !== 'ending' && s.year <= 5; i += 1) {
-      const r = U.apply(s, Dopa.sim.decide(s, seed % 2 ? 'balanced' : 'popular'));
+      const r = NB.engine.apply(s, NB.sim.decide(s, seed % 2 ? 'balanced' : 'popular'));
       const started = r.events.find((e) => e.type === 'yearStarted');
       const deb = r.events.find((e) => e.type === 'debuted');
       s = r.state;
