@@ -156,14 +156,24 @@ test('(2) キーを消す：format → 全部読めない／best・run のキー
     const noMode = clone(obj);
     delete noMode.best.mode;
     assert.equal(parseSafe(JSON.stringify(noMode)).broken, false, 'best.mode がなくても broken にしない');
-    // run の中のキーを1つずつ消す：parse は通り、resume は null
+    // run の中のキーを1つずつ消す：parse は通り、resume は null。
+    // ただし T-703 で足した bookings・booking は別（前の期待：全部のキーが null → 新しい期待：この2つは年の始めの値で埋めて読む。
+    // 企画書16.7「古い保存：そのまま続けられる」・docs/api.md 12.6。声がけのない版の保存にはこの2つがない）
+    const FILLED = { bookings: [], booking: null };
     let n = 0;
     for (const k of Object.keys(r.run)) {
       const o = clone(obj);
       delete o.run[k];
       const p = parseSafe(JSON.stringify(o));
       assert.equal(p.broken, false, `run.${k} を消しても parse は通る（中身は resume が見る）`);
-      assert.equal(resumeSafe(p.run), null, `run.${k} がないのに resume が通った（seed ${r.seed}・${r.year}年目）`);
+      if (Object.prototype.hasOwnProperty.call(FILLED, k)) {
+        const back = resumeSafe(p.run);
+        assert.ok(back, `run.${k} がないだけの保存が読めない（seed ${r.seed}・${r.year}年目）`);
+        assert.deepStrictEqual(D.plain(back[k]), FILLED[k], `run.${k} の埋め方`);
+        assert.deepStrictEqual(Object.keys(back).sort(), Object.keys(r.run).sort(), `run.${k}：埋めたあとのキーが create の state と違う`);
+      } else {
+        assert.equal(resumeSafe(p.run), null, `run.${k} がないのに resume が通った（seed ${r.seed}・${r.year}年目）`);
+      }
       n += 1;
     }
     assert.ok(n >= 40, `run のキーが ${n} 個しかない`);

@@ -29,7 +29,7 @@ const clone = (x) => JSON.parse(JSON.stringify(x));
 const j = (x) => JSON.stringify(x);
 
 // 画面（src/ui/screen-*.js）の名前。vm に読む作り物の画面は、この名前の phase の画面を持つ（ui.route・show が使う）
-const PHASE_SCREENS = ['year', 'budget', 'plan', 'sponsor', 'offer', 'stage', 'announce', 'order', 'show', 'news', 'cut', 'trouble', 'guest', 'result', 'ending'];
+const PHASE_SCREENS = ['year', 'budget', 'plan', 'sponsor', 'booking', 'offer', 'stage', 'announce', 'order', 'show', 'news', 'cut', 'trouble', 'guest', 'result', 'ending'];
 
 // 作り物の画面を足す：描くとき、本物の画面と同じく view と actions を読む（そこで例外が出るのを show の守りが受ける）
 function addFakeScreens(A) {

@@ -25,7 +25,7 @@ const CAST = PER_TEAM * 2;
 const MAX_SPONSORS = 2; // 2節：スポンサー営業は2社まで
 const TEAM_LABELS = ['朱組', '銀組']; // D-003
 const GENRES = ['enka', 'kayo', 'y90', 'y00', 'y10', 'y20', 'now']; // 3節のジャンル7つ（docs/api.md 3節のキー）
-const SCHEDULED = D.SCHEDULED; // 2節「1年の流れ」の順（8個。16.1 で育成スピンの3つがなくなった）：予算会議・企画会議・スポンサー営業・歌手の打診・演出の発注・出場歌手の発表・曲順の発表・本番
+const SCHEDULED = D.SCHEDULED; // 2節「1年の流れ」の順（9個。16.1 で育成スピンの3つがなくなり、16.2 の声がけ会議が入った）：予算会議・企画会議・スポンサー営業・声がけ会議・歌手の打診・演出の発注・出場歌手の発表・曲順の発表・本番
 const RANK_ORDER = ['D', 'C', 'B', 'A', 'S']; // 6節：最終評価 S〜D（右ほどよい）
 const rankIdx = (r) => RANK_ORDER.indexOf(r);
 const DEC24 = D.dayIndexOf(12, 24);
@@ -122,6 +122,7 @@ function collect(seeds, opts) {
     let cast = new Set();
     let contracted = new Set();
     let offerClosed = false;
+    let booked = []; // 今年の声がけ（16.3「約束を守って1年を過ごせば、必ず出てくれる」。打診に入ると出場者）
     const newYear = (n) => {
       Y = {
         year: n, opened: [], advances: [], troubles: [], guests: [], news: [], lightBeforeOfferClosed: 0, performed: [], showEnded: null,
@@ -132,6 +133,7 @@ function collect(seeds, opts) {
       cast = new Set();
       contracted = new Set();
       offerClosed = false;
+      booked = [];
     };
     newYear(1);
     const playOut = D.playOne(Eng, {
@@ -163,6 +165,9 @@ function collect(seeds, opts) {
               const v = Eng.view(after);
               Y.news.push({ day: e.day, kind: v.news.kind, delta: v.news.delta, sponsorId: v.news.sponsorId, contracted: Array.from(contracted), canSearch: v.news.canSearch });
             }
+            if (e.key === 'offer') for (const id of booked) cast.add(id);
+          } else if (e.type === 'bookingClosed') {
+            booked = e.picks.map((p) => p.singerId);
           } else if (e.type === 'selected' && e.what === 'sponsor') {
             if (contracted.has(e.value)) contracted.delete(e.value); else contracted.add(e.value);
           } else if (e.type === 'sponsorSearched' && e.found) contracted.add(e.sponsorId);
@@ -273,7 +278,7 @@ function getNewsRuns() {
 // 2節 1年の流れ・時間の進み方（D-014）
 // ---------------------------------------------------------------------------
 
-test('2節・16.1 1年の流れ：予定のイベントは毎年、予算会議→企画会議→スポンサー営業→歌手の打診→演出の発注→出場歌手の発表→曲順の発表→本番の順に1回ずつ開き、そのあとが結果（育成スピンはない）', () => {
+test('2節・16.1・16.2 1年の流れ：予定のイベントは毎年、予算会議→企画会議→スポンサー営業→声がけ会議→歌手の打診→演出の発注→出場歌手の発表→曲順の発表→本番の順に1回ずつ開き、そのあとが結果（育成スピンはない）', () => {
   const runs = getNormalRuns();
   let years = 0;
   for (const run of runs) {
@@ -281,17 +286,21 @@ test('2節・16.1 1年の流れ：予定のイベントは毎年、予算会議�
       if (!Y.result) continue; // 結果まで行った年だけ
       years += 1;
       const sched = Y.opened.filter((x) => SCHEDULED.includes(x.key) && !x.random);
-      // 8個（16.1 で育成スピンの3つがなくなった）
-      assert.equal(sched.length, 8, `seed ${run.seed}・${Y.year}年目：予定のイベントは8個`);
+      // 9個（16.1 で育成スピンの3つがなくなり、16.2 の声がけ会議が入った）
+      assert.equal(sched.length, 9, `seed ${run.seed}・${Y.year}年目：予定のイベントは9個`);
       assert.deepEqual(Y.opened.filter((x) => /train/i.test(x.key)), [], `seed ${run.seed}・${Y.year}年目：育成スピンのイベントは開かない`);
       assert.deepEqual(sched.map((x) => x.key), SCHEDULED, `seed ${run.seed}・${Y.year}年目：予定のイベントの順`);
-      // 日付は企画書2節の表の時期：予算会議は4月上旬、企画会議は5月、スポンサー営業は6月、歌手の打診は9月、演出の発注は10月、
+      // 日付は企画書2節の表の時期と16.2：予算会議は4月上旬、企画会議は5月、スポンサー営業は5月（前の期待は6月。16.2「企画会議 → スポンサー営業 → 声がけ会議」
+      // 5月下旬・D-074 (b3)。16節は前の節より優先）、声がけ会議は5月下旬、歌手の打診は9月、演出の発注は10月、
       // 出場歌手の発表は11月下旬、曲順の発表は12月下旬、本番は大晦日
       const dates = Object.fromEntries(sched.map((x) => [x.key, dateOf(x.day)]));
       assert.equal(dates.budget.month, 4);
       assert.ok(dates.budget.dayOfMonth <= 10, `予算会議は4月上旬（${dates.budget.dayOfMonth}日）`);
       assert.equal(dates.plan.month, 5);
-      assert.equal(dates.sponsor.month, 6);
+      assert.equal(dates.sponsor.month, 5);
+      assert.equal(dates.booking.month, 5);
+      assert.ok(dates.booking.dayOfMonth >= 21, `声がけ会議は5月下旬（${dates.booking.dayOfMonth}日）`);
+      assert.ok(dates.plan.dayOfMonth < dates.sponsor.dayOfMonth && dates.sponsor.dayOfMonth < dates.booking.dayOfMonth, '企画会議 → スポンサー営業 → 声がけ会議');
       assert.equal(dates.offer.month, 9);
       assert.equal(dates.stage.month, 10);
       assert.equal(dates.announce.month, 11);
@@ -505,7 +514,11 @@ test('3節 打診とお断り：断られた歌手は、その年はもう頼め
   let nextYearChecked = 0;
   // 顔ぶれが 24→16 組に減った（15.1）ぶん、保留に出会う回が減った（40 年で 5→3）ので、見る年を 40→120 に増やした（下限 20・5 は下げていない）
   for (let seed = 1; seed <= 120; seed += 1) {
-    const s0 = reach(E.create({ seed }), 'offer');
+    // 声がけ会議の枠を全部空けて、打診の枠を8つ残す（16.2「全部埋めなくてよい」。声がけ6組だと打診は2組で埋まり、断られる例が足りない）
+    let s0 = reach(E.create({ seed }), 'booking');
+    for (const x of E.view(s0).booking.slots) if (x.singerId) s0 = E.apply(s0, { type: 'clearBooking', slot: x.key }).state;
+    s0 = reach(E.apply(s0, { type: 'proceed' }).state, 'offer');
+    assert.equal(E.view(s0).offer.count, 0, `seed ${seed}：声がけなしなのに出場者がいる`);
     const v0 = E.view(s0);
     // 勢いの高い歌手に相場より安い提示：断られやすい
     const order = v0.singers.slice().sort((a, b) => b.buzz - a.buzz).map((x) => x.id);
@@ -605,6 +618,7 @@ test('3節 打診とお断り：すでに出る歌手に不仲の相手がいる
       for (const rel of x.relations) {
         const y = rel.singerId;
         if (!rowOf(v0, x.id) || !rowOf(v0, y)) continue;
+        if (rowOf(v0, x.id).state === 'booked' || rowOf(v0, y).state === 'booked') continue; // 声がけした歌手は打診しない（16.2）
         const p0 = rowOf(v0, x.id).refusal.standard.p;
         // y を高い提示で打診して、出ることが決まった（承諾）あとの x の確率
         const r = offerTo(s0, y, 'high');
@@ -624,22 +638,26 @@ test('3節 打診とお断り：すでに出る歌手に不仲の相手がいる
   assert.ok(like.down > like.same, `仲よしで確率が下がる ${JSON.stringify(like)}`);
 });
 
-test('3節 打診：出場者は各組4組、合計8組そろうまで先へ進めない。おまかせは1回の操作で8組そろえる（15.1）', (t) => {
+test('3節・16.2 打診：出場者は各組4組、合計8組そろうまで先へ進めない（声がけした組の残りの枠を打診で埋める）。おまかせは1回の操作で8組そろえる（15.1）', (t) => {
   for (let seed = 1; seed <= 12; seed += 1) {
     let s = reach(E.create({ seed }), 'offer');
     assert.equal(E.view(s).offer.need, CAST);
     assert.ok(!types(E.actions(s)).includes('proceed'));
     assert.ok(isRejected(E.apply(s, { type: 'proceed' })));
+    // 16.2「声がけで埋めなかった枠と、声がけの枠でない2つの位置は、9月の打診で埋める」：承諾で埋まるのは 8組 − 声がけの組
+    const booked = E.view(s).singers.filter((x) => x.booked).length;
+    assert.ok(booked >= 1 && booked <= 6, `声がけ ${booked} 組`);
+    assert.equal(E.view(s).offer.count, booked);
     let accepted = 0;
     s = castOneByOne(s, 'high', (r) => { if (answerOf(r) === 'accept') accepted += 1; });
-    assert.equal(accepted, CAST, `承諾が ${accepted}`);
+    assert.equal(accepted, CAST - booked, `承諾が ${accepted}（声がけ ${booked} 組）`);
     assert.equal(E.view(s).offer.count, CAST);
     assert.equal(E.view(s).singers.filter((x) => x.cast).length, CAST);
     assert.ok(types(E.actions(s)).includes('proceed'));
   }
   // D-071（T-617 の回309-5a）：おまかせの選び方を見るテストと、全部のシードでの割合を数えるだけの部分に分けた。
   // 見るシードは 300（30 → 300 は回309-5。数のぶれ 標準偏差 約2.7 を ±3 ポイントに抑える）。置き方は回309-5 と同じ：スポンサー0社の1年目、reach の先頭の操作で打診の始めまで進める。
-  // 「収まる見込みのある」シードの数え方（回309-5 で天井 174/300 を出した式と同じ）：打診の始めの view で、頼める歌手（offer.rows の state が cast でも declined でもない）の
+  // 「収まる見込みのある」シードの数え方（回309-5 で天井 174/300 を出した式と同じ）：打診の始めの view で、頼める歌手（offer.rows の state が cast でも booked でも declined でもない。booked は声がけした歌手＝16.2）の
   // 相場どおりの額（refusal.standard.amount）を安い順に並べ、残りの枠（offer.need − offer.count）の数だけ足した合計が、残りの予算（budget.left）以下。
   // ① 見込みのあるシードだけで、おまかせで予算の中に収まった（打診のあと budget.left >= 0）割合が半分以上（下限は前と同じ半分＝T-120 から）。分母が小さすぎないことも見る
   // ② 全部のシードでの割合は合否にせず、数を出す（t.diagnostic。T-612 の報告で同じ数を出して、半分を下回るなら PO が budgetMeeting か試験の置き方を決める）
@@ -651,7 +669,7 @@ test('3節 打診：出場者は各組4組、合計8組そろうまで先へ進�
   for (let seed = 1; seed <= SEEDS_BUDGET; seed += 1) {
     const s = reach(E.create({ seed }), 'offer');
     const v0 = E.view(s);
-    const cheapest = v0.offer.rows.filter((x) => x.state !== 'cast' && x.state !== 'declined').map((x) => x.refusal.standard.amount).sort((p, q) => p - q);
+    const cheapest = v0.offer.rows.filter((x) => x.state !== 'cast' && x.state !== 'booked' && x.state !== 'declined').map((x) => x.refusal.standard.amount).sort((p, q) => p - q);
     const canFit = cheapest.slice(0, v0.offer.need - v0.offer.count).reduce((a, b) => a + b, 0) <= v0.budget.left + 1e-9;
     const r = E.apply(s, { type: 'autoOffer' });
     assert.ok(!isRejected(r));
@@ -894,7 +912,9 @@ test('2節 勝手に起きるもの：スポンサーのニュースは契約し
       for (const n of Y.news) {
         assert.ok(n.contracted.length >= 1, `seed ${run.seed}：スポンサーと契約していないのにニュース`);
         assert.ok(n.contracted.includes(n.sponsorId), `契約していないスポンサーのニュース ${n.sponsorId}（契約 ${n.contracted}）`);
-        assert.ok(n.day > D.dayIndexOf(6, 1), '営業の前にニュース');
+        // 前の期待は 6月1日より後（営業が6月だったとき）。新しい期待は、その年の営業（5月。D-074 (b3)）より後
+        const sp = Y.opened.find((x) => x.key === 'sponsor');
+        assert.ok(sp && n.day > sp.day, `営業の前にニュース（day ${n.day}）`);
         if (n.kind === 'boom') { boom += 1; assert.ok(n.delta > 0, '好調で予算が増えない'); }
         else if (n.kind === 'scandal') { scandal += 1; assert.ok(n.delta < 0, '不祥事で予算が減らない'); }
         else assert.fail('知らないニュース ' + n.kind);

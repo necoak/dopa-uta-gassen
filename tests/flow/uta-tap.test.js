@@ -2,7 +2,7 @@
 // 企画書15.3「タップを減らす」を、企画書の文から確かめるテスト（持ち主：qa。回323。T-606・T-619）。
 //
 // 確かめる文（docs/game-design.md 15.3・2節「ケチ進行」、D-072）：
-//   (1) 企画会議・スポンサー営業・演出の発注は、開いたときに「おすすめ」が選ばれた状態にし、主ボタン1回で進める（選び直しは自由）
+//   (1) 企画会議・スポンサー営業・演出の発注は、開いたときに「おすすめ」が選ばれた状態にし、主ボタン1回で進める（選び直しは自由）。声がけ会議も同じ（16.2 の最後の行。T-703）
 //   (2) 知らせだけの画面（「OK」「次へ」しか押せないもの）を止まる画面にしない。ただし取り返しのつかない知らせと、選択が要るもの（降板の手当てなど）は止める
 //       止めない知らせ：好調のニュース、回したあとの予算会議（T-606。育成スピンは16.1でなくなった）、打診のそろったあと・本番の全員のあと・ケチ進行で0以上に戻ったあと（T-619。D-072 (k2)）
 //   (3) ケチ進行にも「おまかせで削る」を置く：0以上に戻るまでの削り方をおすすめで1タップで済ませ、0以上に戻ったら自分で次へ戻る（手で選んで削ることもできる。D-072 (k3)）
@@ -21,7 +21,7 @@ const isRejected = (r) => r.events.length === 1 && r.events[0].type === 'rejecte
 const types = (acts) => Array.from(acts, (a) => a.type);
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const plain = (v) => JSON.parse(JSON.stringify(v));
-const PICK_TYPES = ['pickTheme', 'pickHost', 'toggleSponsor', 'toggleStage'];
+const PICK_TYPES = ['pickTheme', 'pickHost', 'toggleSponsor', 'pickBooking', 'clearBooking', 'toggleStage'];
 
 // 先頭の操作だけで、phase が目的に着くまで進める
 function reachWith(Eng, state, phase) {
@@ -72,10 +72,10 @@ function scan() {
   SD.config.news.boom.prob = 0.003;
   SD.config.news.scandal.prob = 0.003;
   const seen = {
-    opened: { plan: 0, sponsor: 0, stage: 0 },
+    opened: { plan: 0, sponsor: 0, booking: 0, stage: 0 },
     notice: { budget: 0, news: 0, offer: 0, show: 0, cut: 0 }, // 知らせだけの印があった数
-    stopped: { budgetBefore: 0, newsScandal: 0, offerNotFull: 0, showMiddle: 0, cutNegative: 0, plan: 0, sponsor: 0, stage: 0, trouble: 0, announce: 0, order: 0, guest: 0, result: 0 },
-    decisions: { offerAuto: 0, offerOne: 0, swapTeam: 0, swap: 0, shrink: 0, substitute: 0, cutOne: 0, autoCut: 0, pickTheme: 0, pickHost: 0, toggleSponsor: 0, spinBudget: 0 },
+    stopped: { budgetBefore: 0, newsScandal: 0, offerNotFull: 0, showMiddle: 0, cutNegative: 0, plan: 0, sponsor: 0, booking: 0, stage: 0, trouble: 0, announce: 0, order: 0, guest: 0, result: 0 },
+    decisions: { offerAuto: 0, offerOne: 0, swapTeam: 0, swap: 0, shrink: 0, substitute: 0, cutOne: 0, autoCut: 0, pickTheme: 0, pickHost: 0, toggleSponsor: 0, pickBooking: 0, clearBooking: 0, spinBudget: 0 },
     planUnaffordable: 0,
   };
   for (let seed = 1; seed <= SCAN_SEEDS; seed += 1) {
@@ -130,6 +130,14 @@ function scan() {
             const next = SE.apply(st, { type: 'proceed' });
             assert.ok(!isRejected(next), '主ボタン1回で進めない');
             assert.ok(SE.view(next.state).budget.left >= -1e-9);
+          }
+          if (e.key === 'booking') {
+            seen.opened.booking += 1;
+            assert.equal(acts[0].type, 'proceed', `seed ${seed}：声がけ会議を開いたとき、先頭の操作が proceed でない`);
+            const picked = Object.fromEntries(v.booking.slots.filter((o) => o.singerId).map((o) => [o.key, o.singerId]));
+            assert.ok(Object.keys(picked).length >= 1, `seed ${seed}：何も選ばれていない`);
+            assert.deepStrictEqual(picked, plain(v.booking.recommended.picks), 'おすすめの声がけが選ばれている');
+            assert.ok(!isRejected(SE.apply(st, { type: 'proceed' })), '主ボタン1回で進めない');
           }
           if (e.key === 'stage') {
             seen.opened.stage += 1;
@@ -189,6 +197,7 @@ function scan() {
         if (st.phase === 'plan') { seen.stopped.plan += 1; if (at.includes('pickTheme')) seen.decisions.pickTheme += 1; if (at.includes('pickHost')) seen.decisions.pickHost += 1; }
         if (st.phase === 'sponsor') { seen.stopped.sponsor += 1; if (at.includes('toggleSponsor')) seen.decisions.toggleSponsor += 1; }
         if (st.phase === 'stage') seen.stopped.stage += 1;
+        if (st.phase === 'booking') { seen.stopped.booking += 1; if (at.includes('pickBooking')) seen.decisions.pickBooking += 1; if (at.includes('clearBooking')) seen.decisions.clearBooking += 1; }
         if (st.phase === 'trouble') { seen.stopped.trouble += 1; if (at.includes('shrink')) seen.decisions.shrink += 1; if (at.includes('substitute')) seen.decisions.substitute += 1; }
         if (st.phase === 'announce') { seen.stopped.announce += 1; if (at.includes('swapTeam')) seen.decisions.swapTeam += 1; }
         if (st.phase === 'order') { seen.stopped.order += 1; if (at.includes('swap')) seen.decisions.swap += 1; }
@@ -212,7 +221,7 @@ function scan() {
 
 test('15.3 各イベントの既定：企画会議・スポンサー営業・演出の発注は、開いたときにおすすめが選ばれていて、先頭の操作が proceed。おすすめは払える（主ボタン1回で進んでもケチ進行に入らない）', () => {
   const s = scan();
-  assert.ok(s.opened.plan >= SCAN_SEEDS && s.opened.sponsor >= SCAN_SEEDS && s.opened.stage >= SCAN_SEEDS, `開いた数 ${JSON.stringify(s.opened)}`);
+  assert.ok(s.opened.plan >= SCAN_SEEDS && s.opened.sponsor >= SCAN_SEEDS && s.opened.booking >= SCAN_SEEDS && s.opened.stage >= SCAN_SEEDS, `開いた数 ${JSON.stringify(s.opened)}`);
 });
 
 test('15.3 おすすめの選び直し：開いたあと、テーマ・司会・演出は別のものに選び直せて、選んだとおりに進む（企画書「選び直しは自由」）', () => {
@@ -263,7 +272,8 @@ test('15.3 おすすめを選んで開いた state は、何も選ばずに開�
   const A = D.load();
   const B = D.load();
   noPreselect(B.Dopa.config); // T-605 までの開き方（何も選ばずに開く）
-  const strip = (x) => JSON.stringify(Object.assign({}, x, { draft: null }));
+  // 声がけ会議の選んでいる途中のものは state.booking.draft（16.2）。どちらの選び方の記録も比べない
+  const strip = (x) => JSON.stringify(Object.assign({}, x, { draft: null, booking: x.booking ? { draft: null } : x.booking }));
   let opens = 0;
   for (let seed = 1; seed <= 12; seed += 1) {
     let a = A.E.create({ seed });
@@ -272,12 +282,13 @@ test('15.3 おすすめを選んで開いた state は、何も選ばずに開�
       assert.ok(i < D.STEP_CAP, `seed ${seed}：本番に着かない`);
       assert.equal(strip(a), strip(b), `seed ${seed}：${a.phase} を開いたところで、選び方のほかが違う（乱数が動いた）`);
       const act = A.E.actions(a)[0];
-      if (['plan', 'sponsor', 'stage'].includes(a.phase)) {
+      if (['plan', 'sponsor', 'booking', 'stage'].includes(a.phase)) {
         opens += 1;
         assert.equal(act.type, 'proceed');
         const d = a.draft;
         if (a.phase === 'plan') { b = B.E.apply(b, { type: 'pickTheme', theme: d.theme }).state; b = B.E.apply(b, { type: 'pickHost', host: d.host }).state; }
         if (a.phase === 'sponsor') for (const id of d.sponsors) b = B.E.apply(b, { type: 'toggleSponsor', sponsor: id }).state;
+        if (a.phase === 'booking') for (const [slot, id] of Object.entries(a.booking.draft)) b = B.E.apply(b, { type: 'pickBooking', slot, singerId: id }).state;
         if (a.phase === 'stage') for (const id of d.stage) b = B.E.apply(b, { type: 'toggleStage', stage: id }).state;
         assert.equal(JSON.stringify(a), JSON.stringify(b), `seed ${seed}：${a.phase} のおすすめと、手で同じものを選んだ state が違う`);
       }
@@ -285,7 +296,7 @@ test('15.3 おすすめを選んで開いた state は、何も選ばずに開�
       b = B.E.apply(b, act).state;
     }
   }
-  assert.equal(opens, 12 * 3);
+  assert.equal(opens, 12 * 4); // 企画会議・スポンサー営業・声がけ会議・演出の発注
 });
 
 // ---------------------------------------------------------------------------

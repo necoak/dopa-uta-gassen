@@ -29,6 +29,10 @@ test('tap-count.tpl.js：3つの通し方（auto・manual・manual-popular）と
   }
   // M7（PO の判断 (b14)。企画書16.1）：育成スピンがなくなったので、表に train の行はない
   assert.ok(!/\/\/   \| train \|/.test(head), '表に train の行が残っている');
+  // M7（(b14)・D-075。企画書16.6）：声がけ会議の行と「M7 で足した止まる画面は押した数で数える」の行があり、手で決める通し方は閉じたときの声がけが AI と同じことを確かめる
+  assert.ok(/\/\/   \| booking \|/.test(head), '表に booking の行がない');
+  assert.ok(head.includes('**押した数で数える**'), '「M7 で足した止まる画面は押した数で数える」の行がない');
+  assert.ok(TAP.includes("throw new Error('声がけ会議を閉じたときの声がけが AI の声がけと違う"), '声がけが AI と違うときに止まる分岐がない');
 });
 
 test('tap-count.tpl.js：押せないとき・見つからないときは例外で止め、最後の行は「タップ: <mode> 1年あたり 平均 xx.x（n 年）」の形', () => {

@@ -1823,7 +1823,7 @@
     };
     if (MODE !== 'showpreset') ui.motion.live(true); // 見本は live にする前の静止画を見る
     const reduced = ui.motion.reduced();
-    const seedShow = 3; // 1年目の7組目で伝説の名演が出る（この式が自分で確かめる）。回326：T-606（開いたときにおすすめを選ぶ）で乱数の通り道が変わり、前の seed 4 では出なくなったので seed 3 に替えた（seed 1〜60 を ui.drive で探して決めた。同じ「7組目」）
+    const seedShow = 8; // 1年目の7組目で伝説の名演が出る（この式が自分で確かめる）。回326：T-606（開いたときにおすすめを選ぶ）で乱数の通り道が変わり、前の seed 4 では出なくなったので seed 3 に替えた（seed 1〜60 を ui.drive で探して決めた。同じ「7組目」） 回418（T-703）：声がけ会議で乱数の通り道が変わり seed 3 では出なくなったので seed 8 に替えた（seed 1〜200 を同じ進め方でエンジンから探した。同じ「7組目」）
 
     // ---- 1年の本番を通して、組ごとに確かめる（show・showfast） ----
     const holdMsOf = (fast) => (T.noticeHold * 1000) / (fast ? T.fastForward : 1); // 知らせだけの画面の待ち（動きを減らす設定でも縮めない）

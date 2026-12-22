@@ -353,8 +353,9 @@ test('gate --only rsave,rfx,rmin,rresume：ビルドの段がなくても最初�
 
     // rmin：2社・勇退（既定・normal）、0社 150 シードを 50 ずつ3回（既定・normal）、本物のタイマー1年（normal）、止める形（既定）
     const min = g.calls.filter((c) => c.head.includes('min-play'));
+    // 2社・勇退のシードは場面で選ぶ。回418 で 17・654・1091 → 6・43・75（声がけ会議で乱数の通り道が変わり、勇退を選べなくなった）
     assert.equal(min.length, 10, `min-play の回数 ${min.length}`);
-    const two = min.filter((c) => c.consts.SEEDS === '[17,654,1091]' && c.consts.STOP === '0');
+    const two = min.filter((c) => c.consts.SEEDS === '[6,43,75]' && c.consts.STOP === '0');
     assert.deepEqual(two.map(motionOf).sort(), ['normal', 'reduce']);
     assert.ok(two.every((c) => c.consts.SPON === '2' && c.consts.RETIRE === '1' && c.consts.LIVE === '1' && c.consts.TIMER === '0'));
     const zero = min.filter((c) => c.consts.SPON === '0');

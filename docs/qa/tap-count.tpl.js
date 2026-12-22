@@ -25,7 +25,8 @@
 // ---- 何を1タップと数えるか（M6 の前と後で変えない。変えるなら PO に上げる。docs/qa/log.md の「M6 の前の基準」に同じ表がある）----
 //   M7 で変えたところ（PO の判断 (b14)・D-074。回409）：企画書16.1 で育成スピンがなくなったので、表の train の行と、知らせだけの画面の「育成スピンを回したあと」を消した。ほかの行は変えていない。
 //   前の版（育成スピンのある dist）を同じ式で数えるときは、その版の AI の spinTrain を「一覧で歌手を選ぶ1（選んでいる歌手と違うときだけ）＋回す1」で出す（下の gesture の spinTrain。回したあとの知らせは0タップ）。
-//   声がけ会議の行は、声がけ会議が入る T-703 の回（回418）で足す。
+//   M7 で足したところ（PO の判断 (b14)・D-074・D-075。回418。企画書16.2・16.6「声がけ会議が1回増える（おまかせは1タップ）」）：表に booking の行と「M7 で足した止まる画面は押した数で数える」の行を足した。
+//     ほかの行は変えていない。目標（M6 の前の基準から手で決める3割・おまかせ4割）も変えない。前の版（声がけ会議のない dist）を数えるときは booking の画面が出ないので、この行は使われない。
 //   数える：本物のボタンを click() した1回が1タップ。2回押し（data-confirm）は2タップ。
 //   | 画面 | 操作 | タップ |
 //   | budget | 「回す」1。回したあとは知らせだけの画面（0。下の注） | 1 |
@@ -33,6 +34,7 @@
 //   | sponsor | 社ごとに選ぶ1（選び外しも1）、「決めて先へ」1 | 1 ＋ 社の数 |
 //   | news | 「代わりのスポンサーを探す」1（押すとき）、「決めて先へ」1。好調は知らせだけの画面（0。下の注） | 0〜2 |
 //   | offer | 歌手の行を開く1、提示を変える1（相場どおりなら0）、「この条件で打診する」1。1人の打診＝2（相場どおり）。おまかせは「おまかせで残りを埋める」1。そろったあとは知らせだけの画面（0。下の注） | 1人 2（おまかせは 1） |
+//   | booking | おまかせ：開いたときのおすすめのまま、主ボタン1。手で決める：AI（manual は balanced）の声がけを、開いたときの選択から変えた枠ごとに「枠を押す1＋歌手を押す1」（空ける枠は「枠を押す1＋空ける1」。歌手がほかの枠へ移って空いた枠は押さない）、「決めて先へ」1。2回押し（data-confirm）は2 | おまかせ 1（手で決めるは 1 ＋ 2 × 押した枠） |
 //   | stage | 演出ごとに選ぶ1（選び外しも1）、「決めて先へ」1 | 1 ＋ 演出の数 |
 //   | guest | 「呼ぶ」1、または「見送る」1（どちらも1タップで閉じる） | 1 |
 //   | cut | 削り方を1つずつ選ぶ1（手で決める）、または「おまかせで削る 1」（おまかせ。D-072 (k3)）。0以上に戻ったら知らせだけの画面（0。下の注） | 削った数（おまかせは 1） |
@@ -42,6 +44,8 @@
 //   | show | 全員が歌ったあとは知らせだけの画面（0。下の注。主ボタン「結果へ」は残るが押さない） | 0 |
 //   | result | 「次の年へ」か「結果カードへ」1 | 1 |
 //   | year | 年をまたいだ知らせは年の進行を止めないので押すものがない（「▶ 進める」は押さない。押すと止まる） | 0 |
+//   | M7 で足した止まる画面 | 声がけ会議・取り消しや調整の2回押し・引退の歌手の提示・謹慎の降板の画面など、M7 で足した止まる画面は**押した数で数える**（D-075） | 押した数 |
+//   手で決める通し方では、声がけ会議を閉じたときの声がけ（枠と歌手）が AI（manual は balanced）の声がけと同じことを道具が確かめる（違えば NG で止まる。D-075）。出力の「声がけ会議」の行に数を出す。
 //   知らせだけの画面（回324-1・404-1。T-607・T-620。D-065・D-072 (k2)）は 0 タップと数える：予算会議を回したあと、ニュースの好調、打診のそろったあと、本番の全員のあと、ケチ進行で0以上に戻ったあと
 //     （view の notice.only。画面の目印 `.screen[data-notice="hold"]`・`data-notice-ms`・`[data-notice-hint]`）は、触らずに notice.holdSec（2.5秒）で自分で先へ進み、画面を押せばすぐ進む。
 //     式は押さず、タイマーの代わりに `Dopa.ui.notice.fire()`（タイマーが呼ぶのと同じ関数）を呼ぶ（LIVE のときも待たない）。画面に目印がなければ、いままでどおり主ボタンを押して数える（押したら数える）。
@@ -63,6 +67,9 @@
 //   news        [data-search]
 //   offer       .of-row[data-singer="<id>"]（一覧の行。開くとシート）、.of-feebtn[data-fee="<key>"]、シートの主ボタン（data-primary）、[data-auto]（おまかせ）
 //   cut（T-620） [data-auto]（おまかせで削る。.ct-auto）
+//   booking（T-709） [data-slot="<key>"]（6つの枠のボタン。key は config.booking.slots。押すとその枠を選ぶ。選んでいる枠をもう一度押しても選んだまま）、
+//               .bk-row[data-singer="<id>"]（枠を押したあとに押せる歌手の行。1回押すと pickBooking まで済む。確かめの2段目を置かない）、[data-clear-slot]（選んでいる枠を空ける。1回）、
+//               主ボタン [data-primary]「決めて先へ」（開いたときも、歌手を選んだ・空けたあとも、そのまま押せる）
 //   stage       [data-stage="<id>"]
 //   guest       [data-invite]、主ボタン（見送る）
 //   cut         [data-cut="<id>"]
@@ -190,6 +197,30 @@
     throw new Error(sc + ' で主ボタンが押せない');
   };
 
+  // 声がけ会議の手で決める通し方（PO の判断 (b14)・D-075。回418）：AI の声がけを、開いたときの選択から変えた枠だけ画面で押して出し、閉じたときの声がけが AI と同じことを確かめる
+  let bkClosed = 0; let bkChanged = 0; let bkSame = 0;
+  const bkKeys = () => Dopa.config.booking.slots.map((x) => x.key);
+  const bkList = (s) => JSON.stringify((s.bookings || []).map((b) => [b.slot, b.singerId]));
+  const bookingByHand = async (st) => {
+    let s2 = st; let a = Dopa.sim.decide(s2, POLICY); let guard = 0;
+    while (a && a.type !== 'proceed' && guard++ < 100) { s2 = E.apply(s2, a).state; a = Dopa.sim.decide(s2, POLICY); }
+    if (!a || a.type !== 'proceed') throw new Error('声がけ会議の AI が先へ進まない');
+    const want = s2.booking.draft; const done = E.apply(s2, a).state;
+    const cur = () => ui.app.state.booking.draft;
+    const opened = Object.assign({}, st.booking.draft);
+    bkChanged += bkKeys().filter((k) => (want[k] || null) !== (opened[k] || null)).length;
+    for (const k of bkKeys()) if (want[k] && cur()[k] !== want[k]) { await tap('[data-slot="' + k + '"]', 'slot'); await tap('.bk-row[data-singer="' + want[k] + '"]', 'pickBooking'); }
+    for (const k of bkKeys()) if (!want[k] && cur()[k]) { await tap('[data-slot="' + k + '"]', 'slot'); await tap('[data-clear-slot]', 'clearBooking'); }
+    if (JSON.stringify(cur()) !== JSON.stringify(want)) throw new Error('声がけ会議の選び方が AI の声がけにならない（' + JSON.stringify(cur()) + ' / ' + JSON.stringify(want) + '）');
+    await primary('proceed');
+    if (scr() === 'booking' && ui.app.state.phase === 'booking') await primary('proceed'); // 2回押し
+    bkClosed++;
+    if (bkList(ui.app.state) !== bkList(done)) throw new Error('声がけ会議を閉じたときの声がけが AI の声がけと違う（' + bkList(ui.app.state) + ' / ' + bkList(done) + '）');
+    bkSame++;
+    if (JSON.stringify(ui.app.state) !== JSON.stringify(done)) throw new Error('声がけ会議を閉じたあとの state が AI の操作を apply した state と違う');
+    if (trace && st.year === 1) trace.dec.push('booking:' + bkList(done));
+  };
+
   const noticeTaps = []; // 年をまたいだ知らせのある4月1日（押さずに進めた）の年
   const holdBy = {}; // 知らせだけの画面を押さずに戻した回数（画面ごと）
   const seedLines = []; let traceOut = null; let startedYears = 0; const started = {};
@@ -247,6 +278,7 @@
         if (!LEGACY && ui.notice.phases.indexOf(st.phase) >= 0 && ui.notice.of() && !ui.reel.spinning() && !document.querySelector('.screen[data-fx]')) throw new Error('知らせだけの画面のはずなのに data-notice="hold" がない（画面 ' + sc + '）');
         if (sc === 'show') { await primary('結果へ'); } // T-620 より前の版：全員のあとは主ボタン
         else if (MODE === 'auto') await autoStep(sc);
+        else if (sc === 'booking') await bookingByHand(st);
         else {
           const a = Dopa.sim.decide(st, POLICY);
           if (!a) throw new Error('decide が操作を返さない（' + sc + '）');
@@ -283,6 +315,7 @@
   const yearMean = Object.keys(byYear).sort().map((k) => k + '年目 ' + (byYear[k].reduce((a, b) => a + b, 0) / byYear[k].length).toFixed(1) + '（' + byYear[k].length + '年）').join('　');
   const evCount = {}; years.forEach((y) => y.events.forEach((e) => bump(evCount, e, 1)));
   const aiSwap = sum((y) => y.aiSwapTaps || 0);
+  if (Dopa.config.events.some((e) => e.key === 'booking') && !screens.booking) fail('声がけ会議のある版なのに、booking の画面のタップが0（画面を通っていない）');
   const lines = [];
   lines.push(fails.length ? 'NG' : 'ok');
   fails.forEach((f) => lines.push('NG ' + f));
@@ -301,6 +334,7 @@
   lines.push('起きたイベントの年（数えた ' + n + ' 年のうち）：' + (Object.keys(evCount).sort().map((k) => k + ' ' + evCount[k]).join('　') || 'なし'));
   lines.push('何も起きない年（guest・news・cut・trouble がない年）：' + plain.length + ' 年・1年あたり ' + plainMean.toFixed(1) + (plain.length ? '（分布 ' + JSON.stringify(plain.reduce((o, y) => { bump(o, y.taps, 1); return o; }, {})) + '）' : ''));
   lines.push('知らせだけの画面を押さずに戻した回数（画面ごと。0タップ）：' + (Object.keys(holdBy).sort().map((k) => k + ' ' + holdBy[k]).join('　') || 'なし'));
+  if (MODE !== 'auto') lines.push('声がけ会議（手で決める）：閉じた ' + bkClosed + ' 回・閉じたときの声がけが ' + POLICY + ' の AI と同じ ' + bkSame + ' 回・開いたときの選択から変えた枠 1回あたり ' + (bkClosed ? (bkChanged / bkClosed).toFixed(2) : '-'));
   lines.push('年をまたぐ知らせのある4月1日（押さずに進めた。0タップ）：2年目以降の年の始め ' + startedYears + ' 回のうち ' + noticeTaps.length + ' 回');
   lines.push('集計用 ' + JSON.stringify({ mode: MODE, years: n, taps: total, min, max, screens, ops, plainYears: plain.length, plainTaps: plain.reduce((a, y) => a + y.taps, 0), startedYears, notices: noticeTaps.length, holds: holdBy, events: evCount, aiSwapTaps: aiSwap }));
   lines.push('タップ: ' + MODE + ' 1年あたり 平均 ' + mean.toFixed(1) + '（' + n + ' 年）');

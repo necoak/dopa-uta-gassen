@@ -21,7 +21,7 @@
 //   rfx      docs/qa/fx-check.tpl.js の全節（boot・budget・preset・real・title・titlereal・offer・offerpreset・news・newsreal・newspreset・year・yearpreset・
 //            show・showfast・showctl・showguest・showreopen・showpreset・result・resultpreset）を既定（reduce）と --motion normal の両方で（newsreal は幅320も）。
 //            1回ずつ shot を起動し、式（__MODE__）を替える。演出の【動き】の回帰
-//   rmin     docs/qa/min-play.tpl.js の通しプレイ：seed 17・654・1091 の2社（勇退つき）と seed 1〜150 の0社（50ずつ3回）を既定と normal で、
+//   rmin     docs/qa/min-play.tpl.js の通しプレイ：seed 6・43・75 の2社（勇退つき。回418 で探し直した）と seed 1〜150 の0社（50ずつ3回）を既定と normal で、
 //            本物のタイマーで1年を通す __TIMER__ = 1 を1回、「止める」「代わりを探す」を押す形（止める形）を1回。1期＝最少のタップの確かめ
 //   rresume  docs/qa/resume-play.tpl.js：年の始めごとに保存から開き直して通す。seed 17・654・1091 の2社を既定と normal で、seed 4・6 の0社を既定で（どちらもケチ進行を通る。T-620・回405。回409 で育成スピンを外したあとの乱数の通り道で探し直した）
 //   rplay    UTA_PLAY_RUNS=10000 node --test tests/flow/uta-play.test.js（通しプレイ1万回。約7分）
@@ -130,7 +130,7 @@ function baselineNotes() {
 // ---- 総合テストの段（--release。T-506）----
 // 式のひな形（docs/qa/*.tpl.js）の __名前__ を値で替えて一時のファイルに置き、tools/shot.mjs の --eval で回す。1回の起動が1つの「回」。
 // 回の判定：shot が 0 で終わり、式の結果（[eval] の塊）が1つ以上あり、どれも先頭が ok（NG・skip・読めない形は不合格）。
-const WANT_SCREENS = "['title','year','budget','plan','sponsor','news','offer','stage','guest','cut','announce','trouble','order','show','result','ending']";
+const WANT_SCREENS = "['title','year','budget','plan','sponsor','booking','news','offer','stage','guest','cut','announce','trouble','order','show','result','ending']";
 const range = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
 // __LIVE__：1 はリールを本物の秒数で回して待つ（2社の回）。0 はリールを動かさず止まった絵にする（0社 150 シードの回。1シード約0.4秒。1にすると50シードが300秒の上限に収まらない）
 const minSubs = (o) => ({ __WANT__: WANT_SCREENS, __LIVE__: String(o.live ?? 1), __SEEDS__: JSON.stringify(o.seeds), __SPON__: String(o.spon), __RETIRE__: String(o.retire || 0), __STOP__: String(o.stop || 0), __SEARCH__: String(o.search || 0), __TIMER__: String(o.timer || 0) });
@@ -166,11 +166,11 @@ const evalPlan = {
     const runs = [];
     for (const motion of ['reduce', 'normal']) {
       const m = motion === 'reduce' ? '既定' : 'normal';
-      runs.push({ label: `min-play seed 17・654・1091 の2社・勇退（${m}）`, tpl: 'docs/qa/min-play.tpl.js', subs: minSubs({ seeds: [17, 654, 1091], spon: 2, retire: 1 }), targets: ['title'], noPresets: true, motion });
+      runs.push({ label: `min-play seed 6・43・75 の2社・勇退（${m}）`, tpl: 'docs/qa/min-play.tpl.js', subs: minSubs({ seeds: [6, 43, 75], spon: 2, retire: 1 }), targets: ['title'], noPresets: true, motion });
       for (const [a, b] of [[1, 50], [51, 100], [101, 150]]) runs.push({ label: `min-play seed ${a}〜${b} の0社（${m}）`, tpl: 'docs/qa/min-play.tpl.js', subs: minSubs({ seeds: range(a, b), spon: 0, live: 0 }), targets: ['title'], noPresets: true, motion });
     }
     runs.push({ label: 'min-play 本物のタイマーで1年（__TIMER__ = 1。seed 18・24（1年目に好調の知らせ）・2社。normal）', tpl: 'docs/qa/min-play.tpl.js', subs: minSubs({ seeds: [18, 24], spon: 2, timer: 1 }), targets: ['title'], noPresets: true, motion: 'normal' });
-    runs.push({ label: 'min-play 止める形・代わりを探す（seed 17・654・1091 の2社・勇退。既定）', tpl: 'docs/qa/min-play.tpl.js', subs: minSubs({ seeds: [17, 654, 1091], spon: 2, retire: 1, stop: 1, search: 1 }), targets: ['title'], noPresets: true, motion: 'reduce' });
+    runs.push({ label: 'min-play 止める形・代わりを探す（seed 6・43・75 の2社・勇退。既定）', tpl: 'docs/qa/min-play.tpl.js', subs: minSubs({ seeds: [6, 43, 75], spon: 2, retire: 1, stop: 1, search: 1 }), targets: ['title'], noPresets: true, motion: 'reduce' });
     return runs;
   },
   rresume: () => [
