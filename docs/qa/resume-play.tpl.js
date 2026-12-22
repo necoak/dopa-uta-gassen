@@ -7,6 +7,8 @@
 // 回324-1（T-607 の新しい動きに合わせた）：①知らせだけの画面（予算会議・育成スピンを回したあと。`.screen[data-notice="hold"]`）は押さない（0タップ）。iframe は本物のタイマー（5ms に縮めた）で
 //   自分で年の進行へ戻るので、式は待つだけ（戻らなければ不合格）。budget の最少は 回す 1（止める形は 2）、train は 回す 1。②年をまたいだ知らせ（.y-news）は年の進行を止めない。「▶ 進める」（.y-pause）は押さない
 //   （押すと止まる）。year の1回の画面は知らせの有無にかかわらず 0 タップ。③おすすめが選ばれた状態で開く画面（T-606。plan のテーマ・司会、sponsor の既定の選び）は、開いたときの選びを見て最少を数える。
+// 回404-1（T-620 の新しい動きに合わせた。D-072 (k2)(k3)）：打診のそろったあと・本番の全員のあと・ケチ進行で0以上に戻ったあとも知らせだけの画面（押さない。0タップ）。最少は offer 1（おまかせ）、
+//   show 0、cut 1（「おまかせで削る」）。本番は「結果へ」を押さず、本物のタイマー（5ms）で自分で結果へ進むのを待つ（全員のあとで進まなければ不合格）。
 // 使い方（式のひな形。__SEEDS__・__SPON__・__RETIRE__・__EVERY__・__STOP__・__SEARCH__・__WANT__ を sed で替えて scratchpad に置き、shot の --eval に渡す）：
 //   sed -e "s/__SEEDS__/[302,621,7310]/" -e "s/__SPON__/2/" -e "s/__RETIRE__/0/" -e "s/__EVERY__/1/" -e "s/__STOP__/0/" -e "s/__SEARCH__/0/" \
 //       -e "s/__WANT__/['title','year','budget','plan','train','sponsor','news','offer','stage','guest','cut','announce','trouble','order','show','result','ending']/g" \
@@ -29,7 +31,7 @@
   const fail = (m) => { ok = false; if (fails.length < 40) fails.push(m); };
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const j = (x) => JSON.stringify(x);
-  const EXPECT = { budget: STOP ? 2 : 1, plan: 3, train: 1, sponsor: 1 + SPON, offer: 2, stage: 1, guest: 1, news: 1, announce: 1, trouble: 1, order: 1, show: 1, result: 1, ending: 1 };
+  const EXPECT = { budget: STOP ? 2 : 1, plan: 3, train: 1, sponsor: 1 + SPON, offer: 1, stage: 1, guest: 1, news: 1, announce: 1, trouble: 1, order: 1, show: 0, result: 1, ending: 1 };
   const html = '<!DOCTYPE html>' + document.documentElement.outerHTML.replace(/^<html([^>]*)>/, (m, attrs) => '<html' + attrs.replace(/\sdata-(ready|selftest|preset|error)="[^"]*"/g, '') + '>');
   const PRE = 'window.__errs=[];addEventListener("error",function(e){__errs.push(String(e.message))});'
     + 'var __ce=console.error;console.error=function(){__errs.push("console.error "+Array.prototype.join.call(arguments," "));return __ce.apply(console,arguments)};'
@@ -83,7 +85,10 @@
       const a = qs(f, '[data-auto]');
       if (a && !a.disabled) a.click(); else if (primary() && !primary().disabled) primary().click(); else qs(f, '[data-back]').click();
     } else if (sc === 'cut') {
-      if (primary().disabled) { qsa(f, '[data-cut]:not([disabled])')[0].click(); return 'cutclick'; } else primary().click();
+      // 回404-1（T-620・D-072 (k3)）：最少は「おまかせで削る」。0以上に戻ったら知らせだけの画面（上の分岐が拾う）。主ボタンは押さない
+      const a = qs(f, '[data-auto]');
+      if (primary().disabled) { if (!a) { fail(sc + ' 0を割っているのに「おまかせで削る」がない'); return false; } a.click(); return 'cutclick'; }
+      return false;
     } else if (primary() && !primary().disabled) primary().click();
     else return false;
     return true;
@@ -103,7 +108,7 @@
         if (!visit) return; const sc = visit.sc;
         visitHist[sc + ':' + visit.taps] = (visitHist[sc + ':' + visit.taps] || 0) + 1;
         if (sc === 'year') { if (visit.taps !== 0) fail('seed ' + seed + ' year ' + visit.taps + ' タップ（知らせ' + (visit.notice ? 'あり' : 'なし') + '。知らせの有無にかかわらず 0 のはず。T-607）'); }
-        else if (sc === 'cut') { if (visit.taps !== visit.cutClicks + 1) fail('seed ' + seed + ' cut ' + visit.taps + ' != ' + (visit.cutClicks + 1)); }
+        else if (sc === 'cut') { if (visit.taps !== 1 || visit.cutClicks !== 1) fail('seed ' + seed + ' cut の1回の画面で ' + visit.taps + ' タップ（「おまかせで削る」' + visit.cutClicks + ' 回。最少は 1）'); }
         else if (visit.retire) { /* 勇退の年 */ }
         else if (EXPECT[sc] !== undefined && visit.taps !== want(visit) + (sc === 'budget' ? 0 : visit.stops) + (visit.searches || 0)) fail('seed ' + seed + ' ' + sc + ' の1回の画面で ' + visit.taps + ' タップ（最少 ' + (want(visit) + (sc === 'budget' ? 0 : visit.stops) + (visit.searches || 0)) + '）');
         if (visit.stops > 1) fail('seed ' + seed + ' ' + sc + ' の1回の画面で「止める」を ' + visit.stops + ' 回押した（回198。1回の画面でリールは1回だけ回る）');
@@ -167,8 +172,9 @@
           if (!visit.holdCounted) { visit.holdCounted = 1; holdSeen[sc] = (holdSeen[sc] || 0) + 1; if (sc === 'news' && visit.taps === 0) visit.holdOnly = 1; }
           if (++visit.holdWaits > 800) { fail('seed ' + seed + ' ' + sc + ' 知らせだけの画面から自分で戻らない'); break; }
         } else if (sc === 'show') {
-          const v = f.contentWindow.Dopa.engine.view(st).show;
-          if (v.done) { qs(f, '[data-primary]').click(); did = 1; }
+          // 回404-1（T-620）：「結果へ」は押さない。全員のあと（最後のリールが止まったら）本物のタイマーで自分で結果へ進む。進まなければ不合格
+          const W = f.contentWindow; const v = W.Dopa.engine.view(st).show;
+          if (v.done && !W.Dopa.ui.reel.spinning() && !qs(f, '.screen[data-fx]') && ++visit.holdWaits > 800) { fail('seed ' + seed + ' 本番の全員のあと、自分で結果へ進まない'); break; }
         } else if (sc === 'ending') {
           const sv = saved();
           if (!sv || sv.run !== null) fail('seed ' + seed + ' ending に着いたのに保存の run が残る');

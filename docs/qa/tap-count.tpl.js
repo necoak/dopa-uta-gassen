@@ -13,7 +13,8 @@
 //   足し合わせるときは、同じ分け方で前と後を回す）。
 // __MODE__：
 //   auto            おまかせの通し方：docs/qa/min-play.tpl.js の最少の操作と同じ決まり。主ボタンが押せるなら主ボタン、押せないときだけ理由を解く最少の1つ
-//                   （plan：テーマ→司会、offer：おまかせで残りを埋める、cut：削り方を1つ）。スポンサーは0社。
+//                   （plan：テーマ→司会、offer：おまかせで残りを埋める、cut：「おまかせで削る」（T-620・D-072 (k3)。ボタンのない前の版は削り方を1つ））。
+//                   スポンサーは開いたときのおすすめのまま（D-072 (k1)）。
 //   manual          手で決める通し方（PO の判断 (1)。D-065）：各イベントで Dopa.sim.decide(state, 'balanced') が出す選択を、おまかせのボタン（[data-auto]）を使わずに、
 //                   本物のボタン（click()）の最少のタップで画面に出す。出したあと、画面の state が decide の操作を apply した state と同じことを確かめる
 //                   （違えば NG。別のボタンを押したり、1つ足りなかったりしたときに黙って数えない）。
@@ -29,20 +30,21 @@
 //   | train | 一覧で歌手を選ぶ（選んでいる歌手と違うときだけ）1、「回す」1。回したあとは知らせだけの画面（0。下の注） | 1〜2 × 年に3回 |
 //   | sponsor | 社ごとに選ぶ1（選び外しも1）、「決めて先へ」1 | 1 ＋ 社の数 |
 //   | news | 「代わりのスポンサーを探す」1（押すとき）、「決めて先へ」1。好調は知らせだけの画面（0。下の注） | 0〜2 |
-//   | offer | 歌手の行を開く1、提示を変える1（相場どおりなら0）、「この条件で打診する」1。1人の打診＝2（相場どおり）。「決めて先へ」1。おまかせは「おまかせで残りを埋める」1 | 1人 2 ＋ 1 |
+//   | offer | 歌手の行を開く1、提示を変える1（相場どおりなら0）、「この条件で打診する」1。1人の打診＝2（相場どおり）。おまかせは「おまかせで残りを埋める」1。そろったあとは知らせだけの画面（0。下の注） | 1人 2（おまかせは 1） |
 //   | stage | 演出ごとに選ぶ1（選び外しも1）、「決めて先へ」1 | 1 ＋ 演出の数 |
 //   | guest | 「呼ぶ」1、または「見送る」1（どちらも1タップで閉じる） | 1 |
-//   | cut | 削り方を1つずつ選ぶ1、0以上に戻ったら「決めて先へ」1 | 削った数 ＋ 1 |
+//   | cut | 削り方を1つずつ選ぶ1（手で決める）、または「おまかせで削る 1」（おまかせ。D-072 (k3)）。0以上に戻ったら知らせだけの画面（0。下の注） | 削った数（おまかせは 1） |
 //   | announce | 入れ替え1回＝2人を選ぶ2、「決めて先へ」1 | 1 ＋ 2 × 入れ替えの数 |
 //   | trouble | 代役の候補を選ぶ1、または「枠を詰める」1 | 1 |
 //   | order | ▲▼で隣と入れ替える1回が1タップ（離れた2つの入れ替えも隣どうしの積み重ね）。manual は、AI の swap の列を最後まで進めた並びになる最少のタップ（後ろの歌手から順に ▲ で上げる＝今の並びと目指す並びの逆転の数）。「決めて先へ」1 | 1 ＋ 入れ替えのぶん |
-//   | show | 全員が歌ったあとの「結果へ」1 | 1 |
+//   | show | 全員が歌ったあとは知らせだけの画面（0。下の注。主ボタン「結果へ」は残るが押さない） | 0 |
 //   | result | 「次の年へ」か「結果カードへ」1 | 1 |
 //   | year | 年をまたいだ知らせは年の進行を止めないので押すものがない（「▶ 進める」は押さない。押すと止まる） | 0 |
-//   知らせだけの画面（回324-1。T-607。D-065・D-072）は 0 タップと数える：予算会議・育成スピンを回したあと、ニュースの好調（view の notice.only。画面の目印 `.screen[data-notice="hold"]`・`data-notice-ms`・`[data-notice-hint]`）は、
-//     触らずに notice.holdSec（2.5秒）で自分で年の進行へ戻り、画面を押せばすぐ戻る。式は押さず、タイマーの代わりに `Dopa.ui.notice.fire()`（タイマーが呼ぶのと同じ関数）を呼ぶ（LIVE のときも待たない）。
-//     打診のそろったあと・本番の全員のあと・ケチ進行で0以上（T-619 の full・done・recovered）は T-620 までいまのまま主ボタンで止まる（1タップと数える）。
-//     数え方の意味（判断の場面の数え方）は変えていない。前（147cb80。知らせだけの画面を主ボタンで押して戻っていた）と後は、この式で数えた同じ範囲の数で比べる。
+//   知らせだけの画面（回324-1・404-1。T-607・T-620。D-065・D-072 (k2)）は 0 タップと数える：予算会議・育成スピンを回したあと、ニュースの好調、打診のそろったあと、本番の全員のあと、ケチ進行で0以上に戻ったあと
+//     （view の notice.only。画面の目印 `.screen[data-notice="hold"]`・`data-notice-ms`・`[data-notice-hint]`）は、触らずに notice.holdSec（2.5秒）で自分で先へ進み、画面を押せばすぐ進む。
+//     式は押さず、タイマーの代わりに `Dopa.ui.notice.fire()`（タイマーが呼ぶのと同じ関数）を呼ぶ（LIVE のときも待たない）。画面に目印がなければ、いままでどおり主ボタンを押して数える（押したら数える）。
+//     数え方の意味（判断の場面の数え方）は変えていない。前の版（147cb80・e138709 の dist。知らせだけでない画面を主ボタンで押して進んでいた）と後は、この式で数えた同じ範囲の数で比べる。
+//     前の版の見分け：Dopa.ui.notice がない（T-607 より前）／ui.notice.phases に offer がない（T-620 より前）。phases にある画面で notice があるのに目印がないときは NG（黙って主ボタンを数えない）。
 //   おまかせの通し方のスポンサー（PO の判断 (k1)。D-072。回326）：開いたときに選ばれているおすすめの会社をそのまま使う（主ボタン1タップ。外して0社にしない）。M6 の前の基準の「0社」は
 //     その時の画面で主ボタンを押した結果で、決まりではない。式は変えていない（主ボタンが押せるなら主ボタンを押す決まりのまま）。数え方の表は変えていない。
 //   数えない：title の「はじめる」・リールの待ち（回している間・止まるまで）・試聴・くわしく見る・「止める」「早送り」（押さない）・
@@ -58,6 +60,7 @@
 //   sponsor     [data-sponsor="<id>"]
 //   news        [data-search]
 //   offer       .of-row[data-singer="<id>"]（一覧の行。開くとシート）、.of-feebtn[data-fee="<key>"]、シートの主ボタン（data-primary）、[data-auto]（おまかせ）
+//   cut（T-620） [data-auto]（おまかせで削る。.ct-auto）
 //   stage       [data-stage="<id>"]
 //   guest       [data-invite]、主ボタン（見送る）
 //   cut         [data-cut="<id>"]
@@ -77,6 +80,8 @@
   // 前の版（T-607 より前の dist。Dopa.ui.notice がない）でも同じ式で数えられるようにする：知らせだけの画面は主ボタンで戻し（1タップ）、知らせのある4月1日は止まって始まるので「▶ 進める」を押す（1タップ）。
   // 新しい版（Dopa.ui.notice がある）は上の表のとおり厳しく見る（止まって始まったら NG）。出力の「版」の行に出る
   const LEGACY = !ui.notice;
+  // T-620 より後（打診・本番・ケチ進行も知らせだけの画面になり、ケチ進行に「おまかせで削る」がある）
+  const AFTER620 = !!ui.notice && ui.notice.phases.indexOf('offer') >= 0;
   const fails = []; const fail = (m) => { if (fails.length < 30) fails.push(m); };
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const errs = [];
@@ -178,7 +183,8 @@
       return tap('[data-host]:not([disabled])', 'pickHost');
     }
     if (sc === 'offer') return tap('[data-auto]', 'autoOffer');
-    if (sc === 'cut') return tap('[data-cut]:not([disabled])', 'cut');
+    // D-072 (k3)：おまかせの cut は「おまかせで削る」。T-620 の版でボタンがなければ tap が「見つからない」で止まる（黙って1つずつの削り方にしない）
+    if (sc === 'cut') return AFTER620 || $('[data-auto]') ? tap('[data-auto]', 'autoCut') : tap('[data-cut]:not([disabled])', 'cut');
     throw new Error(sc + ' で主ボタンが押せない');
   };
 
@@ -221,10 +227,11 @@
           continue;
         }
         if (sc === 'show') {
-          if (E.view(st).show.done) await primary('結果へ'); else ui.run(ui.findAction('perform'));
-          continue;
+          if (!E.view(st).show.done) { ui.run(ui.findAction('perform')); continue; }
+          await settle(); // 最後の組のリール（LIVE）が止まるのを待つ（止まった描き直しで知らせだけの画面になる。T-620）
+          if (ui.app.state.phase !== 'show') continue;
         }
-        if (!LEGACY && document.querySelector('.screen[data-notice="hold"]')) { // T-607：知らせだけの画面は押さない（0タップ）。タイマーの代わりに ui.notice.fire()
+        if (!LEGACY && document.querySelector('.screen[data-notice="hold"]')) { // T-607・T-620：知らせだけの画面は押さない（0タップ）。タイマーの代わりに ui.notice.fire()
           const nv = ui.notice.of(); const nt = ui.notice.state();
           if (!nv || !nv.only || !nt || nt.phase !== st.phase) throw new Error('data-notice="hold" なのに ui.notice が待っていない（画面 ' + sc + '）');
           if (!$('[data-notice-hint]')) throw new Error('知らせだけの画面に [data-notice-hint] がない（画面 ' + sc + '）');
@@ -234,7 +241,10 @@
           bump(holdBy, ph0, 1);
           continue;
         }
-        if (MODE === 'auto') await autoStep(sc);
+        // 知らせだけのはずの画面（この版の ui.notice.phases にある phase で notice がある）に目印がなければ NG
+        if (!LEGACY && ui.notice.phases.indexOf(st.phase) >= 0 && ui.notice.of() && !ui.reel.spinning() && !document.querySelector('.screen[data-fx]')) throw new Error('知らせだけの画面のはずなのに data-notice="hold" がない（画面 ' + sc + '）');
+        if (sc === 'show') { await primary('結果へ'); } // T-620 より前の版：全員のあとは主ボタン
+        else if (MODE === 'auto') await autoStep(sc);
         else {
           const a = Dopa.sim.decide(st, POLICY);
           if (!a) throw new Error('decide が操作を返さない（' + sc + '）');
@@ -279,7 +289,7 @@
     if (MODE !== 'auto') lines.push('seed ' + SEEDS[0] + ' 1年目の decide の操作（' + traceOut.dec.length + '）：' + traceOut.dec.join(' / '));
     lines.push('seed ' + SEEDS[0] + ' 1年目に押したタップ（' + traceOut.tap.length + '）：' + traceOut.tap.join(' / '));
   }
-  lines.push('版：' + (LEGACY ? '前（T-607 より前。知らせだけの画面は主ボタンで戻し、知らせのある4月1日は「▶ 進める」を押す）' : '後（T-607。知らせだけの画面は0タップ）'));
+  lines.push('版：' + (LEGACY ? '前（T-607 より前。知らせだけの画面は主ボタンで戻し、知らせのある4月1日は「▶ 進める」を押す）' : AFTER620 ? '後（T-620。打診のそろったあと・本番の全員のあと・ケチ進行で0以上に戻ったあとも0タップ・おまかせの cut は「おまかせで削る」）' : '中（T-607。T-620 より前。打診・本番・ケチ進行は主ボタンで進む）'));
   lines.push('モード ' + MODE + '・seed ' + SEEDS.length + ' 個（' + SEEDS[0] + '〜' + SEEDS[SEEDS.length - 1] + '）・各 ' + YEARS + ' 年目まで・LIVE ' + LIVE);
   lines.push('年ごとの平均：' + yearMean);
   lines.push('1年あたりのタップ 最小 ' + min + '・最大 ' + max);

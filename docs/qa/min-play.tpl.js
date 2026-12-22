@@ -25,6 +25,10 @@
 //   ことも見る）。budget の最少は 回す 1（止める形は 2）、train は 回す 1。news は不祥事など選ぶものだけが画面に来て 1（好調は年の進行の上の知らせ .y-flash[data-flash-hold]。式は act＋route で進めるので画面に来るが、押さずに戻す）。
 //   ②年をまたいだ知らせ（.y-news）は年の進行を止めない（止まって始まらない。最初の1歩の待ちが max(歩み, noticeHold) 秒に延びるだけ）。「▶ 進める」（.y-pause）は押さない（押すと止まる）。year の1回の画面は知らせの有無にかかわらず 0 タップ。
 //   本物のタイマーの知らせ（.y-flash）は、hold（好調）なら key が noticeHold・長さが timing.noticeHold 秒（動きを減らす設定でも縮めない）。
+// 回404-1（T-620 の新しい動きに合わせた。D-072 (k2)(k3)）：打診のそろったあと・本番の全員のあと・ケチ進行で0以上に戻ったあとも知らせだけの画面。主ボタン（「決めて先へ」「結果へ」）は
+//   残っているが押さない。最少は offer 1（おまかせ）、show 0、cut 1（「おまかせで削る」[data-auto]。1回の画面で必ず1タップ）。1つずつ削る道は tap-count の manual が通る。
+//   全員が歌ったあとなのに知らせだけの画面にならなければ不合格（リールが回っているあいだは待つ。「結果へ」を押して通さない）。知らせの1行の字（本番は「結果へ進む」、ほかは「年の進行へ戻る」）と、
+//   主ボタンが残っていて押せることも見る。
 // __SPON__：スポンサー営業で選ぶ社数（0 が最少の操作。news の画面は、スポンサーを選ばないと出ない）。__RETIRE__：1 なら勇退を選べる年に「勇退する」を2回押す。
 // 押すのは本物のボタン（click()）だけ。タイマーの代わりに出すのは year の advance（tick と同じ。ただし知らせを自分で消さない）と show の perform（tickShow と同じ）だけ。
 // 回160（T-302 の検証）で直した：年をまたいだ知らせ（引退・デビュー）がある4月1日は year が止まって始まる（宿題 H-040 の (1)）ので、
@@ -53,7 +57,7 @@
   // リールの演出の数（ui.motion.begin を包んで数える。ui.motion.log は 50 件までなので使わない）
   const runs = []; const origBegin = ui.motion.begin; ui.motion.begin = function () { const e = origBegin.apply(this, arguments); runs.push(e); return e; };
   let stopsPressed = 0, waited = 0; const waitMs = [];
-  const EXPECT = { budget: LIVE && STOP ? 2 : 1, plan: 1, train: 1, sponsor: 1 + SPON, offer: 2, stage: 1, guest: 1, news: 1, announce: 1, trouble: 1, order: 1, show: 1, result: 1, ending: 1 };
+  const EXPECT = { budget: LIVE && STOP ? 2 : 1, plan: 1, train: 1, sponsor: 1 + SPON, offer: 1, stage: 1, guest: 1, news: 1, announce: 1, trouble: 1, order: 1, show: 0, result: 1, ending: 1 };
   const errs = [];
   window.addEventListener('error', (e) => errs.push(e.message));
   const origErr = console.error;
@@ -98,7 +102,7 @@
         if (sc === 'sponsor' && PRESEL.includes('sponsor') && !(visit.pre.spon >= 1 && visit.pre.spon <= Dopa.config.sponsor.max)) fail('seed ' + seed + ' sponsor を開いたとき選ばれた社が ' + visit.pre.spon + '（15.3：おすすめが選ばれた状態で開く。1〜' + Dopa.config.sponsor.max + '）'); const key = sc + ':' + visit.taps; if (cur && !cur.closed) (cur.seq = cur.seq || []).push(sc + ':' + visit.taps); else if (sc === 'year' && visit.taps) lead.seq.push(sc + ':' + visit.taps);
         if (sc === 'year' && visit.taps !== 0) fail('seed ' + seed + ' year の1回の画面で ' + visit.taps + ' タップ（知らせの有無にかかわらず 0 のはず。T-607）');
         { const h = visit.stops ? visitHistStop : visitHist; h[key] = (h[key] || 0) + 1; }
-        if (sc === 'cut') { if (visit.taps !== visit.cutClicks + 1) fail('seed ' + seed + ' cut taps ' + visit.taps + ' != ' + (visit.cutClicks + 1)); }
+        if (sc === 'cut') { if (visit.taps !== 1 || visit.cutClicks !== 1) fail('seed ' + seed + ' cut の1回の画面で ' + visit.taps + ' タップ（「おまかせで削る」' + visit.cutClicks + ' 回）。最少は「おまかせで削る」の 1（T-620。0以上に戻ったら自分で戻る）'); }
         else if (visit.retire) { /* 勇退の年は主ボタンのほかに「勇退する」を2回押す */ }
         else if (EXPECT[sc] !== undefined && visit.taps !== want(visit) + (sc === 'budget' ? 0 : visit.stops) + visit.searches) fail('seed ' + seed + ' ' + sc + ' の1回の画面で ' + visit.taps + ' タップ（最少 ' + (want(visit) + (sc === 'budget' ? 0 : visit.stops) + visit.searches) + '）');
         if (visit.searches > 1) fail('seed ' + seed + ' ' + sc + ' の1回の画面で「代わりを探す」を ' + visit.searches + ' 回押した（1回だけのはず）');
@@ -137,6 +141,12 @@
           if (nt && nt.ms !== Dopa.config.timing.noticeHold * 1000) fail('seed ' + seed + ' ' + sc + ' 待ちが noticeHold と違う ' + nt.ms);
           if (nt && nt.ticking !== ui.motion.active()) fail('seed ' + seed + ' ' + sc + ' タイマーの有無が演出を動かすかと合わない（ticking ' + nt.ticking + '・active ' + ui.motion.active() + '）');
           holdSeen[sc] = (holdSeen[sc] || 0) + 1; if (sc === 'news' && visit.taps === 0) visit.holdOnly = 1;
+          { // 回404-1（T-620）：1行の字と、残っている主ボタン
+            const ht = $('[data-notice-hint]'); const want = sc === 'show' ? '結果へ進む' : '年の進行へ戻る';
+            if (ht && ht.textContent.indexOf(want) < 0) fail('seed ' + seed + ' ' + sc + ' 知らせの1行が「' + ht.textContent + '」（「' + want + '」のはず）');
+            const pm = $('[data-primary]');
+            if (!pm || pm.disabled) fail('seed ' + seed + ' ' + sc + ' 知らせだけの画面に押せる主ボタンがない');
+          }
           const ph0 = st.phase;
           if (TIMER && nt && nt.ticking && !holdReal[sc]) {
             holdReal[sc] = 1; const w0 = performance.now(); const lim = w0 + nt.ms + 2500;
@@ -195,7 +205,12 @@
           }
         } else if (sc === 'show') {
           const v = E.view(st).show;
-          if (v.done) click($('[data-primary]'), '結果へ'); else ui.run(ui.findAction('perform'));
+          if (!v.done) ui.run(ui.findAction('perform'));
+          else { // 回404-1（T-620）：全員のあとは知らせだけの画面（上の分岐が拾う）。ここに来るのは最後の組のリールが回っている間だけ。待つ（タップに数えない）
+            const w0 = performance.now(); const lim = w0 + 4500;
+            while ((ui.reel.spinning() || document.querySelector('.screen[data-fx]')) && performance.now() < lim) await sleep(10);
+            if (scr() === 'show' && !$('.screen[data-notice="hold"]')) { fail('seed ' + seed + ' 本番の全員のあとなのに知らせだけの画面（data-notice="hold"）にならない'); break; }
+          }
         } else if (sc === 'result' && RETIRE && $('.rs-retire')) {
           click($('.rs-retire'), '勇退する（1回目）'); retire1++;
           if (scr() !== 'result' || ui.app.state.phase !== 'result') fail('seed ' + seed + ' 勇退が1回押しで進んだ');
@@ -210,7 +225,7 @@
             if (!$('[data-theme][aria-pressed="true"]')) click($('[data-theme]:not([disabled])'), 'テーマ');
             else click($('[data-host]:not([disabled])'), '司会');
           } else if (sc === 'offer') click($('[data-auto]'), 'おまかせ');
-          else if (sc === 'cut') { click($('[data-cut]:not([disabled])'), '削り方'); visit.cutClicks++; }
+          else if (sc === 'cut') { click($('[data-auto]'), 'おまかせで削る'); visit.cutClicks++; }
           else { fail('seed ' + seed + ' ' + sc + ' で主ボタンが押せない'); break; }
         }
         const d = taps - t0;

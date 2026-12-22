@@ -1990,6 +1990,10 @@
   // 見ること：組ごとに、perform の間が timing.perform（早送りは 1/3）のまま・gradeSpin が間の中・曲が view の歌手のジャンルと曲で seconds が間を超えない・
   //   reel:grade の ms が config.timing.gradeSpin × 倍率で実際もそれに近い・止まった字が performed.grade・出来の音と振動・伝説の名演の jackpot と legend・
   //   全員のあとの勝ち組の発表と fanfare・「結果へ」の1タップ。結果（state）は、エンジンだけで同じ操作をしたときと JSON で同じ。
+  //   回404-1（T-620。D-072 (k2)）：全員のあとは知らせだけの画面（目印・data-notice-ms ＝ noticeHold（早送りは 1/3）・「まもなく結果へ進む」の1行・タイマー）。通しは2つの終わり方を見る：
+  //   「押す」（待ちの 0.4 の時点では進んでいない → 主ボタン「結果へ」で proceed 1回 → 待ちの時間が過ぎても2回目の proceed がない）と
+  //   「触らない」（予定の時間で自分で proceed 1回 → 結果へ）。show は「押す」（ふつうの速さ）、showfast は seed 3 が「触らない」・seed 1 が「押す」。
+  //   showctl は発表のあとに画面を離れたら進まないことも見る。showpreset の done は目印と1行があってタイマーがないこと、legend は全員が歌う前であること。
   const SHOW_MODES = ['show', 'showfast', 'showctl', 'showguest', 'showreopen', 'showpreset'];
   if (SHOW_MODES.indexOf(MODE) >= 0) {
     const app = document.getElementById('app');
@@ -2036,7 +2040,8 @@
     const seedShow = 3; // 1年目の7組目で伝説の名演が出る（この式が自分で確かめる）。回326：T-606（開いたときにおすすめを選ぶ）で乱数の通り道が変わり、前の seed 4 では出なくなったので seed 3 に替えた（seed 1〜60 を ui.drive で探して決めた。同じ「7組目」）
 
     // ---- 1年の本番を通して、組ごとに確かめる（show・showfast） ----
-    async function runPass(fastStart, seed) {
+    const holdMsOf = (fast) => (T.noticeHold * 1000) / (fast ? T.fastForward : 1); // 知らせだけの画面の待ち（動きを減らす設定でも縮めない）
+    async function runPass(fastStart, seed, ending) {
       startShow(seed);
       const st0 = j(ui.app.state);
       const total = E.view(ui.app.state).show.total;
@@ -2122,7 +2127,16 @@
       const tEnd = performance.now();
       const ann = await waitFor(() => !!$('.sh-now.is-done'), 3000, 3);
       if (!ann) { fail('勝ち組の発表が出ない'); return; }
-      const dt = performance.now() - L.t;
+      const tAnn = performance.now(); resetApply();
+      const dt = tAnn - L.t;
+      const holdMs = holdMsOf(fastStart);
+      { // 回404-1（T-620）：知らせだけの画面の目印・待ち・1行・タイマー
+        const root = $('.screen[data-notice="hold"]'); const nt = ui.notice.state(); const hint = $('[data-notice-hint]');
+        if (!root) fail('全員のあとの画面に data-notice="hold" がない');
+        else if (Math.abs(Number(root.getAttribute('data-notice-ms')) - holdMs) > 0.01) fail('data-notice-ms ' + root.getAttribute('data-notice-ms') + '（noticeHold の ' + holdMs.toFixed(1) + ' のはず）');
+        if (!hint || hint.textContent.indexOf('結果へ進む') < 0) fail('「まもなく結果へ進む」の1行がない（' + (hint && hint.textContent) + '）');
+        if (!nt || nt.phase !== 'show' || Math.abs(nt.ms - holdMs) > 0.01 || !nt.ticking) fail('ui.notice の待ちが違う ' + j(nt) + '（show・' + holdMs.toFixed(1) + 'ms・タイマーあり）');
+      }
       const lastMs = expMs('gradeSpin', reduced, L.fast);
       if (dt < lastMs - 5 || dt > lastMs + 120) fail('最後の組から発表まで ' + dt.toFixed(0) + 'ms（gradeSpin ' + lastMs + '）');
       const card = $('.sh-now.is-done'); const w = L.ended.winner;
@@ -2145,28 +2159,46 @@
       if (prim.textContent.replace(/\s/g, '') !== '結果へ') fail('発表のあとの主ボタンが「' + prim.textContent + '」');
       if (SS().ticking || reelAttr() === 'spinning') fail('発表のあとにタイマー・リールが残る');
       note('全員のあと：最後の組から発表まで ' + dt.toFixed(0) + 'ms（gradeSpin ' + lastMs + '）・勝ち組 ' + w + '「' + $('.sh-winner').textContent + '」・音 ' + nm.join('/') + '・主ボタン「' + prim.textContent + '」');
-      await sleep(Math.min(1200, wantWait(L.fast) + 100)); // 待っても何も増えない
-      if (P.length !== total) fail('全員のあとにさらに perform を出した');
-      resetApply();
+      const after = (how) => { // 進んだあとの共通の確かめ
+        if (applyTotal !== 1 || applyCount.proceed !== 1) fail(how + 'でエンジンに出した操作 ' + j(applyCount) + '（proceed 1回のはず）');
+        if (proceeds.length !== 1) fail(how + '：proceed が ' + proceeds.length + ' 回');
+        if (P.length !== total) fail('全員のあとにさらに perform を出した');
+        if (ui.app.state.phase === 'show' || scr() === 'show') fail(how + 'のあと show のまま（' + scr() + '）');
+        if (ui.music.playing() !== null || SS().ticking || ui.reel.spinning() || ui.notice.state()) fail(how + 'のあと曲・タイマー・リール・待ちが残る');
+        if (j(ui.app.state) !== refEnd(st0, total, true)) fail(how + '：最終の state がエンジンだけで進めた state と違う');
+      };
+      if (ending === 'wait') { // 触らない：予定の時間で自分で結果へ
+        const moved = await waitFor(() => scr() !== 'show', holdMs + 1500, 3);
+        const took = performance.now() - tAnn;
+        if (!moved) { fail('触らずに ' + took.toFixed(0) + 'ms 待っても結果へ進まない（予定 ' + holdMs.toFixed(0) + 'ms）'); return; }
+        if (took < holdMs - 60 || took > holdMs + 250) fail('触らずに結果へ進むまで ' + took.toFixed(0) + 'ms（予定 ' + holdMs.toFixed(0) + 'ms）');
+        const e0 = ui.notice.log[0];
+        if (!e0 || e0.name !== 'notice:show' || e0.skipped) fail('待ちの記録が合わない ' + j(e0));
+        await sleep(300);
+        after('触らずに待つ');
+        note('触らない：発表から ' + took.toFixed(0) + 'ms（予定 ' + holdMs.toFixed(0) + 'ms）で自分で ' + scr() + ' へ・proceed 1回・曲・タイマーなし・最終 state はエンジンだけと同じ');
+        return;
+      }
+      // 押す：待ちの途中では進んでいない（何も増えない）→ 主ボタン「結果へ」の1タップ → 待ちの時間が過ぎても2回目がない
+      await sleep(holdMs * 0.4);
+      if (P.length !== total || proceeds.length !== 0 || scr() !== 'show' || !prim.isConnected) { fail('待ちの 0.4（' + (holdMs * 0.4).toFixed(0) + 'ms）の時点で進んだ・変わった（perform ' + P.length + '・proceed ' + proceeds.length + '・' + scr() + '）'); return; }
       prim.click();
-      if (applyTotal !== 1 || applyCount.proceed !== 1) fail('「結果へ」でエンジンに出した操作 ' + j(applyCount));
-      if (proceeds.length !== 1) fail('proceed が ' + proceeds.length + ' 回');
-      if (ui.app.state.phase === 'show' || scr() === 'show') fail('「結果へ」のあと show のまま（' + scr() + '）');
-      if (ui.music.playing() !== null || SS().ticking || ui.reel.spinning()) fail('「結果へ」のあと曲・タイマー・リールが残る');
-      if (j(ui.app.state) !== refEnd(st0, total, true)) fail('最終の state がエンジンだけで進めた state と違う');
-      else note('「結果へ」の1タップ：proceed 1回・画面 ' + scr() + '・曲・タイマーなし・最終 state はエンジンだけで進めたものと JSON で同じ');
+      after('「結果へ」');
+      await sleep(holdMs + 300);
+      if (proceeds.length !== 1 || applyTotal !== 1) fail('「結果へ」のあと、待ちの時間が過ぎたら操作が増えた ' + j(applyCount));
+      note('押す：「結果へ」の1タップ：proceed 1回・画面 ' + scr() + '・曲・タイマーなし・' + (holdMs + 300).toFixed(0) + 'ms 待っても2回目なし・最終 state はエンジンだけで進めたものと JSON で同じ');
     }
     if (MODE === 'show') {
-      await runPass(false, seedShow);
+      await runPass(false, seedShow, 'tap');
       const fresh = (reduced ? 'reduce' : 'normal');
       if (!P.some((p) => p.ev && p.ev.grade === 'legend')) fail('seed ' + seedShow + ' の1年目に伝説の名演が出ない');
       note('伝説の名演の組（jackpot と振動 legend）は ' + fresh + ' の本物のタイマーで上の行のとおり');
       return finish();
     }
     if (MODE === 'showfast') {
-      await runPass(true, seedShow);
+      await runPass(true, seedShow, 'wait');
       // 別のシードも早送りで（伝説の名演が出ない・出る組の差）
-      await runPass(true, 1);
+      await runPass(true, 1, 'tap');
       return finish();
     }
 
@@ -2275,7 +2307,7 @@
         note('新しいゲーム（' + where + '）：タイマー・リール・曲・見せ方・残りなし、待っても perform が増えず title のまま');
       }
       // (6) 最後の組：リールが回っているあいだの「結果へ」と、止まったあと・発表のあとの「結果へ」。早送りで最後の1組の手前から
-      for (const when of ['spin', 'announce']) {
+      for (const when of ['spin', 'announce', 'leave']) {
         startShow(seedShow); const st0 = j(ui.app.state);
         const total = E.view(ui.app.state).show.total;
         for (let k = 0; k < total - 1; k++) ui.act(ui.findAction('perform')); // エンジンに出して最後の1組の手前へ
@@ -2301,12 +2333,23 @@
           if (nFan !== (metNow ? 1 : 0)) fail('結果へ（リールの途中）：fanfare が ' + nFan + ' 回（result.met ' + metNow + ' なら ' + (metNow ? 1 : 0) + ' 回のはず。発表の fanfare が混じっている）');
           if (scr() === 'show') fail('結果へ（リールの途中）：あとで show に戻った');
           note('最後の組のリールが回っているあいだに「結果へ」：proceed 1回・リールは skipped・曲もタイマーも止まる・画面 ' + scr() + '・state はエンジンだけと同じ・fanfare は result の1回だけ（発表の分はなし）');
-        } else {
+        } else if (when === 'announce') {
           await waitFor(() => !!$('.sh-now.is-done'), 3000, 3); await sleep(30);
           resetApply(); $('[data-primary]').click();
           if (applyTotal !== 1 || applyCount.proceed !== 1 || scr() === 'show') fail('結果へ（発表のあと）：' + j(applyCount) + '・' + scr());
           if (j(ui.app.state) !== refEnd(st0, total, true)) fail('結果へ（発表のあと）：state がエンジンだけと違う');
-          note('発表のあとの「結果へ」：proceed 1回・画面 ' + scr() + '・state はエンジンだけと同じ');
+          await sleep(holdMsOf(true) + 300); // 回404-1（T-620）：押したあと、知らせだけの画面の待ちが残っていない
+          if (applyTotal !== 1 || ui.notice.state()) fail('結果へ（発表のあと）：待ちの時間が過ぎたら操作が増えた・待ちが残る ' + j(applyCount));
+          note('発表のあとの「結果へ」：proceed 1回・画面 ' + scr() + '・state はエンジンだけと同じ・待ちの時間が過ぎても2回目なし');
+        } else { // 回404-1（T-620）：発表のあと（待ちの途中）に画面を離れたら、proceed を出さない
+          await waitFor(() => !!$('.sh-now.is-done'), 3000, 3); await sleep(30);
+          if (!ui.notice.state()) fail('離れる（発表のあと）：離れる前に待ちがない');
+          const stAnn = j(ui.app.state); resetApply();
+          ui.show('title');
+          if (ui.notice.state()) fail('離れる（発表のあと）：title に移っても待ちが残る');
+          await sleep(holdMsOf(true) + 400);
+          if (applyTotal !== 0 || scr() !== 'title' || j(ui.app.state) !== stAnn) fail('離れる（発表のあと）：待ちの時間が過ぎたら進んだ ' + j(applyCount) + '・' + scr());
+          note('発表のあと（待ちの途中）に title へ：待ちなし・proceed 0回・state 同じ');
         }
       }
       return finish();
@@ -2489,18 +2532,21 @@
       }
       if (pr === 'done') {
         if (!$('.sh-now.is-done') || !$('.sh-winner') || $('[data-primary]').textContent.replace(/\s/g, '') !== '結果へ') fail('done：勝ち組の発表・「結果へ」がない');
+        { // 回404-1（T-620）：自分で進む前の静止画＝目印と1行があり、タイマーは入れない（FX6）
+          const hint = $('[data-notice-hint]'); const nt = ui.notice.state();
+          if (!$('.screen[data-notice="hold"]') || !hint || hint.textContent.indexOf('結果へ進む') < 0) fail('done：知らせだけの画面の目印・「まもなく結果へ進む」の1行がない');
+          if (nt && nt.ticking) fail('done：見本で知らせだけの画面のタイマーが動いている');
+        }
         note('done：data-winner「' + $('.sh-now.is-done').getAttribute('data-winner') + '」（見本では showEnded がなくても発表の字は「' + $('.sh-winner').textContent + '」）');
       }
       await sleep(1300);
       if (j(ui.app.state) !== s0 || scr() !== 'show' || SS().ticking) fail(pr + '：1.3秒待ったら変わった');
       note(pr + '：静止画（音・振動・曲・AudioContext・タイマー・data-fx・.enter なし）。1.3秒待っても state・画面が同じ。主ボタン「' + ($('[data-primary]') ? $('[data-primary]').textContent : '-') + '」');
       // 押しても結果は変わらない：止める↔進める（done は結果へ）
-      // 回326：legend の見本は伝説の名演が最後の組で出た直後（全員が歌ったあと＝view.show.done）に着くことがあり、そのときは「▶ 進める」がなく主ボタンが「結果へ」だけ。
-      // 止める↔進めるは歌っている途中の見本だけで見る。done の形では、止める・進めるの押しがなく、主ボタンが「結果へ」であることを見る
-      if (pr !== 'done' && E.view(ui.app.state).show.done) {
-        const pm = $('[data-primary]');
-        if ($('.sh-pause') || !pm || pm.textContent.replace(/\s/g, '') !== '結果へ') fail(pr + '：全員が歌ったあとの見本に「▶ 進める」がある、または主ボタンが「結果へ」でない（' + (pm && pm.textContent) + '）');
-        else note(pr + '：全員が歌ったあと（最後の組が伝説の名演）。「▶ 進める」はなく主ボタン「結果へ」');
+      // 回404-1（T-620。宿題 H-064 (1)）：done のほかの見本は、どれも全員が歌い終わる前（legend もそう）。回326 の「legend が全員のあとでもよい」の扱いは外した。
+      // 全員のあとでない見本には、知らせだけの画面の目印がない
+      if (pr !== 'done' && (E.view(ui.app.state).show.done || $('[data-notice]') || $('[data-notice-hint]'))) {
+        fail(pr + '：全員が歌い終わる前の静止画でない、または知らせだけの画面の目印がある');
       } else if (pr !== 'done') {
         resetApply(); ui.motion.live(true);
         const pb = $('.sh-pause'); pb.click();
