@@ -83,6 +83,37 @@
   background: #e4edf8;
   color: #1d4f8a;
 }
+/* 声がけの枠の札（T-709。7U1。ui.slotBadge）：前の「声」は声がけの印（字は枠の short だけ）。#1d6b43 と #ffffff は 6.5:1。
+   .with-voice：曲順・本番の「トリ」「大トリ」の札が枠の札を兼ねるとき、前に「声」を付ける */
+.sg-booked,
+.stag > .sg-booked {
+  flex: none;
+  height: 18px;
+  padding: 0 4px 0 0;
+  border: 1px solid #1d6b43;
+  border-radius: 4px;
+  background: #ffffff;
+  color: #1d6b43;
+  font-size: var(--fs-min);
+  font-weight: 700;
+  line-height: 16px;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.sg-booked::before,
+.chip.with-voice::before {
+  content: '声';
+  display: inline-block;
+  margin-right: 3px;
+  padding: 0 2px;
+  background: #1d6b43;
+  color: #ffffff;
+}
+.chip.with-voice::before {
+  margin: 0 3px 0 -2px;
+  border-radius: 4px;
+  line-height: 16px;
+}
 
 /* ---- 「i」のボタン（くわしく見る。44px 以上） ---- */
 .screen button.sg-info {

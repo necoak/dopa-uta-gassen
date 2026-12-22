@@ -9,7 +9,7 @@
   var Dopa = globalThis.Dopa;
   var ui = Dopa.ui;
 
-  var SCREENS = ['offer', 'announce', 'order', 'show', 'trouble'];
+  var SCREENS = ['booking', 'offer', 'announce', 'order', 'show', 'trouble'];
   var CONTRAST_MIN = 4.5; // 印の字と地のコントラストの下限（T-604 の完了条件1）
   // 宿題 H-063 (1)：画面ごと・場所ごとの印の形（full＝顔・ジャンルの印・ランク・持ち味の札・★テーマ、narrow＝顔・ジャンルの印・ランク。
   // 企画書15.2a）。印は、並びの先から見て最初に当てはまる場所（closest）の形でなければ不合格。どの場所にも当てはまらない印も不合格
@@ -19,7 +19,13 @@
     { sel: '.sg-head-tags', shape: 'full', what: 'シートの見出し' },
   ];
   var PLACES = {
+    booking: [
+      { sel: '.bk-slot', shape: 'full', what: '6つの枠の行' },
+      { sel: '.bk-now', shape: 'narrow', what: '選んでいる枠のいまの歌手' },
+      { sel: '.bk-row', shape: 'full', what: '歌手の一覧の行' },
+    ],
     offer: [
+      { sel: '.of-bk', shape: 'narrow', what: '声がけ済みの歌手' },
       { sel: '.of-last', shape: 'narrow', what: '直前の返事' },
       { sel: '.of-row', shape: 'full', what: '一覧の行' },
       { sel: '.of-who-head', shape: 'full', what: '詳細の名前の欄' },
@@ -51,7 +57,7 @@
   // 表示領域の中にも入っていなければ不合格
   var ALL_ROWS = { announce: '.an-teams', order: '.od-list' };
   // 一覧の行ごとに「i」が1つある箱（行は [data-singer]。「i」は data-singer を持たない）
-  var INFO_LISTS = ['.of-list', '.an-teams', '.tb-list'];
+  var INFO_LISTS = ['.bk-list', '.of-list', '.an-teams', '.tb-list'];
   // 名前の目印を見ない画面（全画面の確かめ。年の進行は T-610 で足す）
   var NAME_SKIP = ['year'];
 
@@ -116,6 +122,9 @@
       var names = ctx.root.querySelectorAll('[data-sname]');
       var tags = ctx.root.querySelectorAll('.stag[data-stag]');
       var faces = ctx.root.querySelectorAll('svg.sface');
+      // T-709：声がけ会議で6つの枠を全部空けたとき（見本 booking:empty）だけは、名前が1つもなくてよい
+      var vacant = screen === 'booking' && !ctx.root.querySelector('.bk-list') && v.booking.slots.every(function (x) { return !x.singerId; });
+      if (vacant && !names.length && !tags.length && !faces.length) return { ok: true, detail: '枠が全部空き（名前・印・顔 0）' };
       if (!names.length) return '歌手の名前がない';
       if (tags.length !== names.length || faces.length !== names.length) return '名前 ' + names.length + '・印 ' + tags.length + '・顔 ' + faces.length;
       var shapes = {};
@@ -185,7 +194,12 @@
         reach: s.reachLabel,
         fee: ui.fmt.money(s.fee),
         theme: ui.singerThemeText(v, s),
+        booked: null, // T-709：声がけの行（会議の途中は額、約束したあとは枠の名前、どちらでもなければ行がない）
       };
+      var quote = v.booking ? findBy(v.booking.rows, 'singerId', s.id) : null;
+      var slotOfS = findBy(Dopa.config.booking.slots, 'key', s.booked);
+      if (quote) want.booked = 'いま ' + ui.fmt.money(quote.deposit) + '＋発表 ' + ui.fmt.money(quote.rest);
+      else if (slotOfS) want.booked = slotOfS.label + 'の約束済み';
       var keys = Object.keys(want);
       for (var i = 0; i < keys.length; i++) if (k(keys[i]) !== want[keys[i]]) return keys[i] + ' が「' + k(keys[i]) + '」（view は「' + want[keys[i]] + '」）';
       var name = w.querySelector('.sg-name');
@@ -419,6 +433,32 @@
         if (r.top < -1 || r.bottom > window.innerHeight + 1) return id + ' の行が表示領域の外（' + Math.round(r.top) + '〜' + Math.round(r.bottom) + '）';
       }
       return { ok: true, detail: rows.length + '行が全部見える（形 ' + shape + '・高さ ' + window.innerHeight + '・箱 ' + box.clientHeight + 'px・中身 ' + box.scrollHeight + 'px）' };
+    }, { screen: screen });
+  });
+
+  // T-709（7U1）：打診・発表・曲順・本番の一覧の行で、声がけした歌手（view の singer.booked）に枠の札が1つあり、字が config の short と同じ。
+  // 声がけしていない歌手の行には札がない。幅 BADGE_MIN_W より狭い本番の一覧だけは、トリ・大トリの札のほかは見せなくてよい（名前を優先）
+  var BADGE_MIN_W = 340;
+  var BADGE_ROWS = { offer: '.of-list', announce: '.an-teams', order: '.od-list', show: '.sh-list' };
+  Object.keys(BADGE_ROWS).forEach(function (screen) {
+    ui.registerSelfTest(screen + '：声がけした歌手の行にだけ枠の札があり、字が枠の名前（7U1）', function (ctx) {
+      var box = ctx.root.querySelector(BADGE_ROWS[screen]);
+      if (!box) return { ok: true, detail: '一覧が出ていない面' };
+      var v = view();
+      var rows = box.querySelectorAll('[data-singer]');
+      var n = 0;
+      for (var i = 0; i < rows.length; i++) {
+        var s = findBy(v.singers, 'id', rows[i].getAttribute('data-singer'));
+        if (!s) return rows[i].getAttribute('data-singer') + ' が view にない';
+        var badges = rows[i].querySelectorAll('[data-booked]');
+        if (badges.length !== (s.booked ? 1 : 0)) return s.id + ' の枠の札が ' + badges.length + '個（view の booked は ' + s.booked + '）';
+        if (!s.booked) continue;
+        var slot = findBy(Dopa.config.booking.slots, 'key', s.booked);
+        if (badges[0].getAttribute('data-booked') !== s.booked || badges[0].textContent !== slot.short) return s.id + ' の枠の札が「' + badges[0].textContent + '」（' + slot.short + ' のはず）';
+        if (!visible(badges[0]) && !(screen === 'show' && window.innerWidth < BADGE_MIN_W)) return s.id + ' の枠の札が見えない';
+        n++;
+      }
+      return { ok: true, detail: '枠の札 ' + n + '個・行 ' + rows.length };
     }, { screen: screen });
   });
 

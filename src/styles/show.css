@@ -139,6 +139,7 @@
   font-size: 13px;
 }
 .od-tag-line {
+  flex-wrap: wrap;
   display: flex;
   min-width: 0;
 }
@@ -557,6 +558,19 @@
 }
 .chip.sh-row-tori {
   flex: none;
+}
+/* T-709：声がけの枠の札は名前と出来のあいだ。幅320では名前を優先して出さない（7U1「狭い画面は付けなくてよい」） */
+.sh-row .sg-booked {
+  padding-left: 4px;
+}
+.sh-row .sg-booked::before,
+.sh-row .chip.with-voice::before {
+  content: none; /* 名前の場所を減らさない */
+}
+@media (max-width: 339px) {
+  .sh-row .sg-booked {
+    display: none;
+  }
 }
 /* T-605：本番の狭い形の印（顔・ジャンルの印・ランク）。印は縮めず、名前のほうを「…」で省く */
 .sh-row .stag,

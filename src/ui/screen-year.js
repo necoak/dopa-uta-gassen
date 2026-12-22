@@ -61,6 +61,7 @@
         fast: ui.pace.fast(),
         ticking: run.timer !== null,
         flash: flash ? { kind: flash.kind, key: flash.key, name: flash.name, frozen: flash.frozen, left: flash.left, hold: !!flash.hold, shownAt: flash.shownAt } : null,
+        enteredAt: enteredAt, // 年の進行に入った時刻（T-709。すぐのタップを受けない守り）
         wait: run.wait, // いま入れた1歩の待ち（ミリ秒。T-607：年をまたいだ知らせのある4月1日は知らせの秒数まで待つ）
       };
     },
@@ -85,6 +86,16 @@
   function now() {
     var p = globalThis.performance;
     return p && typeof p.now === 'function' ? p.now() : Date.now();
+  }
+
+  // 年の進行に入ってすぐのタップは、止める・早送りとして受けない（H-065 (5)。T-709）：「決めて先へ」「次の年へ」「はじめる」を二度押しすると、
+  // 2回目が同じ場所に出た「■ 止める」（左寄りなら「早送り」）に当たって、進みが止まる（速くなる）。知らせの守りと同じ ui.notice.tooSoon
+  // （tapGuardMs。指とマウスだけ。キーボードと式の click() は通す）。enteredAt は、ほかの画面（か閉じた知らせ）から年の進行を出した時刻。
+  // 自動の1歩（tick）と、止める・早送りの描き直し（redraw）では変えない
+  var enteredAt = null;
+  var stepping = false;
+  function tooSoon(e) {
+    return enteredAt !== null && ui.notice.tooSoon(enteredAt, e);
   }
 
   function stop() {
@@ -168,6 +179,16 @@
     }
   }
 
+  // 1歩のあとの描き直し（year のままなら、入った時刻を変えない）
+  function stepOn() {
+    stepping = true;
+    try {
+      ui.route();
+    } finally {
+      stepping = false;
+    }
+  }
+
   function tick() {
     run.timer = null;
     if (!ui.app.state || ui.app.state.phase !== 'year') return;
@@ -189,7 +210,7 @@
         f = null;
       }
     }
-    if (!f) return ui.route(); // year のままなら描き直し（schedule も呼ばれる）、イベントならその画面
+    if (!f) return stepOn(); // year のままなら描き直し（schedule も呼ばれる）、イベントならその画面
     // イベントが開いた：知らせを出す（ms('eventFlash') のあいだ。音・振動は始めに1回）
     flash = f;
     // 知らせだけの知らせ（hold）は view の notice.holdSec（早送りなら ui.pace.wait で割る。読む待ちなので動きを減らす設定でも短くしない）
@@ -351,6 +372,7 @@
   }
 
   function render(root) {
+    if (!run.keep && !stepping) enteredAt = now();
     var v = Dopa.engine.view(ui.app.state);
     var b = v.budget;
     // 履歴の流れ方の飾り（前に描いたときより増えた行・進んだ日と月）。描き直し（止める・早送り）では増えないので付かない
@@ -425,7 +447,8 @@
           class: 'ghost y-fast',
           'aria-pressed': fast ? 'true' : 'false',
           text: fast ? 'ふつう ×1' : '早送り ×' + FAST_FORWARD,
-          onclick: function () {
+          onclick: function (e) {
+            if (tooSoon(e)) return;
             // 出ている知らせの長さは変えない（次の知らせから新しい速さ）。描き直しの schedule が残りでタイマーを入れ直すので、
             // 切りかえの前に残りを減らしておく（止めているあいだは holdFlash 済み。T-406）
             if (!ui.pace.paused()) holdFlash();
@@ -439,7 +462,8 @@
           'data-primary': true,
           'aria-pressed': paused ? 'true' : 'false',
           text: paused ? '▶ 進める' : '■ 止める',
-          onclick: function () {
+          onclick: function (e) {
+            if (tooSoon(e)) return;
             // T-607：年をまたいだ知らせは止める・進めるで消さない（止めて読める。進めたら最初の1歩で消える）
             if (!ui.pace.paused()) holdFlash(); // 止める：イベントの知らせも止める（残りを覚える。T-406）
             ui.pace.togglePaused();

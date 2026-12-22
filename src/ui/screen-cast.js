@@ -122,6 +122,29 @@
     var s = findBy(v.singers, 'id', row.singerId);
     // 押せるのは、actions() にその歌手の打診があるときだけ（そろったあとは打診はもうできない）
     var open = !!ui.findActionWith('offer', { singerId: row.singerId });
+    // T-709：声がけ済みの歌手は小さな升（2列。打診する歌手の行を早く見せる）にして、枠の札（状態の印を兼ねる）を付ける。打診はできず、
+    // 押すとくわしく見るシート（升そのものが「i」のボタン）。取り消しは T-710
+    if (row.state === 'booked') {
+      return el('div', { class: 'of-bk', 'data-singer': row.singerId, 'data-state': 'booked' }, [
+        el('button', {
+          type: 'button',
+          class: 'sg-info of-bk-btn',
+          'data-info': s.id,
+          'aria-label': s.name + 'をくわしく見る',
+          // 「i」（ui.singerInfoButton）と同じく、押したことを画面の根に届けない（そろったあとの知らせだけの画面で、戻ってしまわないように）
+          onclick: function (e) {
+            if (e && e.stopPropagation) e.stopPropagation();
+            ui.singerInfo.open(s.id);
+          },
+        }, [
+          el('span', { class: 'of-bk-line' }, [
+            el('strong', { class: 'of-bk-name', 'data-name': 'clip', 'data-sname': s.id, text: s.name }),
+            el('span', { class: 'sg-info-i', 'aria-hidden': 'true', text: 'i' }),
+          ]),
+          ui.singerTag(s, { narrow: true, booked: true }),
+        ]),
+      ]);
+    }
     var std = row.refusal[DEFAULT_FEE];
     // T-604：左に顔（大きめ）、右上は「i」のぶん空ける（名前の行と印の行）。届く世代・数と相場はその下
     var body = [
@@ -157,6 +180,20 @@
     return el('div', { class: 'of-item' }, [main, ui.singerInfoButton(row.singerId)]);
   }
 
+  // 一覧の中身：声がけ済みの歌手がいれば（offer.rows の先頭に並ぶ）、見出しを2つ入れて打診する歌手と分ける（T-709）
+  function offerItems(v) {
+    var rows = v.offer.rows;
+    var isBooked = function (r) { return r.state === 'booked'; };
+    var booked = rows.filter(isBooked);
+    var rest = rows.filter(function (r) { return !isBooked(r); }).map(function (row) { return offerRow(v, row); });
+    if (!booked.length) return rest;
+    return [
+      el('h3', { class: 'pick-head of-group', 'data-nowrap': true, text: '声がけ済み ' + booked.length + '組（必ず出る）' }),
+      el('div', { class: 'of-booked' }, booked.map(function (row) { return offerRow(v, row); })),
+      el('h3', { class: 'pick-head of-group', 'data-nowrap': true, text: '打診する歌手' }),
+    ].concat(rest);
+  }
+
   // そろった数と、直前の返事（offer.last）
   function statusLine(v, reveal) {
     var o = v.offer;
@@ -184,7 +221,7 @@
   function renderOfferList(root, v, reveal) {
     var o = v.offer;
     var list = el('div', { class: 'scroll pick-list of-list', 'aria-label': '顔ぶれ' }, [
-      el('div', { class: 'pick-group' }, o.rows.map(function (row) { return offerRow(v, row); })),
+      el('div', { class: 'pick-group' }, offerItems(v)),
     ]);
     var auto = ui.findAction('autoOffer');
     var blockers = !o.canProceed && o.blockers.length ? el('p', { class: 'blockers', text: o.blockers.join('・') }) : null;
@@ -482,7 +519,7 @@
       // 行の中は 名前（右は「i」のぶん空ける）／ 人気・勢い（同じ）／ 印（顔・ジャンルの印・ランク・持ち味の札・★テーマ。入らなければ折る）
       var row = el('button', {
         type: 'button',
-        class: 'pick an-row' + (chosen ? ' picked' : '') + (swapped.indexOf(id) >= 0 ? ' swapped' : ''),
+        class: 'pick an-row' + (s.booked ? ' is-booked' : '') + (chosen ? ' picked' : '') + (swapped.indexOf(id) >= 0 ? ' swapped' : ''),
         'data-singer': id,
         'data-team': key,
         'aria-pressed': chosen ? 'true' : 'false',
@@ -493,9 +530,10 @@
         // 人気と勢いは別の箱（幅320で「i」のぶん狭いときは、勢いを次の行に送る。どちらも語の途中では折らない）
         el('span', { class: 'an-sub' }, [
           el('span', { 'data-nowrap': true, text: '人気 ' + s.popularity }),
-          el('span', { 'data-nowrap': true, text: '勢い ' + s.buzz }),
+          el('span', { class: 'an-buzz-num', 'data-nowrap': true, text: '勢い ' + s.buzz }),
+          narrow ? ui.slotBadge(s.booked) : null, // T-709：声がけの枠の札。低い画面では人気の右（勢いの場所）に置き、行を高くしない
         ]),
-        el('span', { class: 'an-tag-line' }, [ui.singerTag(s, { narrow: narrow })]),
+        el('span', { class: 'an-tag-line' }, [ui.singerTag(s, { narrow: narrow, booked: !narrow })]),
       ]);
       return el('div', { class: 'an-item' }, [row, ui.singerInfoButton(id)]);
     });

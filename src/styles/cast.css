@@ -126,6 +126,55 @@ div.of-row.st-cast {
   background: var(--canvas);
   border-left: 4px solid var(--win);
 }
+/* 声がけ済みの歌手（T-709）：2列の小さな升（名前／印と枠の札）。升そのものがくわしく見るシートのボタン */
+.of-group {
+  margin: 2px 0 0;
+  font-size: var(--fs-min);
+}
+.of-booked {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+}
+.of-bk {
+  min-width: 0;
+}
+.screen .of-bk button.of-bk-btn {
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: center;
+  gap: 1px;
+  width: 100%;
+  height: auto;
+  padding: 2px 6px;
+  border: 1px solid var(--line);
+  border-left: 4px solid #1d6b43;
+  border-radius: 10px;
+  background: var(--canvas);
+  text-align: left;
+  line-height: 1.3;
+}
+.of-bk-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  min-width: 0;
+}
+.of-bk-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--fs-label);
+}
+.of-bk .sg-info-i {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border-width: 1px;
+  font-size: 12px;
+}
 .of-name-line {
   display: flex;
   align-items: center;
@@ -582,6 +631,19 @@ div.of-row.st-cast {
 .announce.rows-narrow .an-item > .sg-info {
   top: auto;
   bottom: 0;
+  align-items: flex-end; /* T-709：枠の札（人気の行の右）と「i」の丸が重ならないように、丸を下に寄せる（押す場所の44pxは同じ） */
+  padding-bottom: 3px;
+}
+/* T-709：声がけした歌手の行では、勢いの場所に枠の札を置く（勢いは「i」のシートで見る） */
+.announce.rows-narrow .is-booked .an-buzz-num {
+  display: none;
+}
+.announce.rows-narrow .an-sub .sg-booked {
+  height: 16px;
+  line-height: 14px;
+}
+.announce.rows-narrow .an-sub .sg-booked::before {
+  line-height: 14px;
 }
 /* 選んだ歌手の案内：名前の前の狭い形の印 */
 .an-hint .stag {
@@ -730,4 +792,26 @@ div.of-row.st-cast {
 .of-last[data-answer] {
   min-width: min(190px, 100%);
   margin-left: auto;
+}
+
+/* 幅320：升と印の行が狭いので、枠の札の前の「声」を省く（T-709） */
+@media (max-width: 339px) {
+  .screen .of-bk button.of-bk-btn {
+    padding: 2px 4px;
+  }
+  .of-bk .stag,
+  .od-row .stag {
+    gap: 2px;
+  }
+  .of-bk .sg-booked,
+  .od-row .sg-booked,
+  .an-row .sg-booked {
+    padding: 0 2px;
+  }
+  .an-row .sg-booked::before,
+  .of-bk .sg-booked::before,
+  .od-row .sg-booked::before,
+  .od-row .chip.with-voice::before {
+    content: none;
+  }
 }

@@ -402,4 +402,33 @@
     return bad.length ? bad.join('、') : { ok: true, detail: screenName + '：' + guard + 'ms までは進まず、それからは進む（早送りの待ち ' + Math.round(fastWait) + 'ms）' };
   });
 
+  // H-065 (5)（T-709）：ほかの画面から年の進行に入ってすぐ（ui.notice.tapGuardMs より前）のタップでは、止める・早送りが効かない。
+  // ちょうどその長さからは効く。キーボードの押し方（detail 0）はすぐ効く。止める・早送りの描き直しでは、入った時刻が変わらない
+  ui.registerSelfTest('year：入ってすぐのタップでは「止める」「早送り」が効かず、そのあとは効く（H-065 (5)）', function (ctx) {
+    var saved = { paused: ui.pace.paused(), fast: ui.pace.fast() };
+    var guard = ui.notice.tapGuardMs;
+    var bad = [];
+    var put = function () {
+      ui.pace.reset(saved.paused);
+      if (saved.fast) ui.pace.toggleFast();
+    };
+    [['.y-pause', ui.pace.paused], ['.y-fast', ui.pace.fast]].forEach(function (x) {
+      if (ui.yearRun.state().flash) return; // 知らせの見本（知らせの下の描き直しで、見本の知らせを捨てない）
+      put();
+      ui.show('year'); // 入り直す
+      var at = ui.yearRun.state().enteredAt;
+      var was = x[1]();
+      tapAt(ctx.root.querySelector(x[0]), at + guard - 1);
+      if (x[1]() !== was) bad.push(x[0] + '：すぐのタップで変わった');
+      tapAt(ctx.root.querySelector(x[0]), at + 1, 0);
+      if (x[1]() === was) bad.push(x[0] + '：キーボードの押し方で変わらない');
+      if (ui.yearRun.state().enteredAt !== at) bad.push(x[0] + '：描き直しで入った時刻が変わった');
+      tapAt(ctx.root.querySelector(x[0]), at + guard);
+      if (x[1]() !== was) bad.push(x[0] + '：守りのあとのタップで変わらない');
+    });
+    if (ui.yearRun.state().flash) return { ok: true, detail: '知らせの見本（ほかの見本で見る）' };
+    put();
+    ui.show('year');
+    return bad.length ? bad.join('、') : { ok: true, detail: guard + 'ms までは効かない' };
+  }, { screen: 'year' });
 })();

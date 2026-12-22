@@ -9,6 +9,8 @@
 //     テーマに合えば「★テーマ」。目印 data-sid（歌手の id）・data-genre・data-rank・data-trait・data-themefit。
 //     opts.narrow：狭い画面の形（顔・ジャンルの印・ランク まで。企画書15.2a。T-605 の本番のグラフ・結果の表。高さの小さい画面の発表・曲順の行）。
 //     opts.face === false：顔を印の中に入れない（行の左に大きな顔を別に置くとき。顔の数は名前の数と同じにする）。
+//     opts.booked：声がけした歌手なら枠の札（span.sg-booked[data-booked="<枠のキー>"]。字は config.booking.slots[].short。前の「声」の字は CSS）を
+//       足す（T-709。7U1：打診・発表・曲順・本番の一覧の行）。opts.slot：枠のキーを渡して札を足す（声がけ会議の途中。booked はまだ無い）
 //     指名の札（T-613）は「★テーマ」のうしろに足す（slotNominee。いまは何も出さない）
 // - ui.singerSheet(v, singerId)：くわしく見るシートの中身（パネル）を作って返す（開け閉めはしない）
 // - ui.singerInfo：シートの開け閉め。open(id)・close()・openId()・queue(id)（見本用：次の flush で開く）・flush()（画面の render の最後に呼ぶ）。
@@ -158,6 +160,21 @@
     return box.firstChild;
   };
 
+  // ---- 声がけの枠の札（T-709。7U1。企画書16.2） ----
+  // span.sg-booked[data-booked="<枠のキー>"]。字は枠の short だけ（前の「声」は CSS）。枠がなければ null
+  function slotOf(key) {
+    return key ? findBy(Dopa.config.booking.slots, 'key', key) : null;
+  }
+  ui.slotBadge = function (key) {
+    var slot = slotOf(key);
+    return slot ? el('span', { class: 'sg-booked', 'data-booked': slot.key, 'data-nowrap': true, text: slot.short }) : null;
+  };
+  // 位置の札（曲順・本番の「トリ」「大トリ」）と同じ字の枠の札は、2つ並べずに位置の札へ「声」を付ける：その枠のキーを返す（違えば null）
+  ui.slotOnChip = function (s, text) {
+    var slot = s ? slotOf(s.booked) : null;
+    return slot && slot.short === text ? slot.key : null;
+  };
+
   // ---- ひと目の印 ----
   ui.singerTag = function (s, opts) {
     var o = opts || {};
@@ -170,6 +187,9 @@
     if (s.rank) kids.push(el('span', { class: 'sg-rank', 'data-nowrap': true, text: s.rank }));
     if (trait) kids.push(el('span', { class: 'sg-trait', 'data-nowrap': true, text: trait.short }));
     if (theme) kids.push(el('span', { class: 'sg-theme', 'data-nowrap': true, text: '★テーマ' }));
+    // 声がけの枠の札（T-709。7U1）：opts.booked が true なら今年声をかけた枠（singer.booked）、opts.slot なら渡した枠（声がけ会議の途中）
+    var slotKey = o.slot || (o.booked ? s.booked : null);
+    if (slotKey) kids.push(ui.slotBadge(slotKey));
     // 指名の札（T-613 で足す）：ここ（「★テーマ」のうしろ）に置く
     return el('span', {
       class: 'stag' + (narrow ? ' narrow' : ''),
@@ -229,6 +249,14 @@
       el('dt', { class: 'sg-dt', 'data-nowrap': true, text: label }),
       el('dd', { class: 'sg-dd', 'data-k': key }, Array.isArray(value) ? value : [String(value)]),
     ]);
+  }
+
+  // 声がけの行（T-709。企画書16.3）：声がけ会議の途中なら、その歌手の声がけ料と残り（view.booking.rows）。約束したあとは枠の名前（singer.booked）
+  function bookedText(v, s) {
+    var r = v.booking ? findBy(v.booking.rows, 'singerId', s.id) : null;
+    if (r) return 'いま ' + ui.fmt.money(r.deposit) + '＋発表 ' + ui.fmt.money(r.rest);
+    var slot = slotOf(s.booked);
+    return slot ? slot.label + 'の約束済み' : null;
   }
 
   ui.singerSheet = function (v, singerId) {
@@ -297,6 +325,8 @@
         reach,
         el('dl', { class: 'sg-dl' }, [
           row('ギャラの相場', ui.fmt.money(s.fee), 'fee'),
+          s.farewellHint ? row('引退', 'うわさがある（今年が最後かも）', 'rumor') : null, // T-709
+          bookedText(v, s) ? row('声がけ', bookedText(v, s), 'booked') : null,
           row('今年のテーマ', ui.singerThemeText(v, s), 'theme', s.themeFit ? 'fit' : null),
         ]),
         el('div', { class: 'sg-rels' }, [

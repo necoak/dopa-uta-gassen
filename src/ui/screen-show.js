@@ -75,7 +75,9 @@
     // T-605：左の列は 時刻／組。真ん中は 名前（＋トリ・大トリ）／ 印（顔・ジャンルの印・ランク・持ち味の札・★テーマ。入らなければ折る）で、
     // 1つのボタン（押すとくわしく見るシート。名前の右の小さな「i」が目印）。ジャンルの名前の字は印（ジャンルの印）に替えた
     // 狭い形（T-605 の直し）では、トリ・大トリの札を印の行（狭い形の印のうしろ）に移し、名前の行を名前に使う（幅320でも名前を切らない）
-    var toriChip = tori ? el('span', { class: 'chip gold od-tori', 'data-tori': tori, 'data-nowrap': true, text: tori === 'ootori' ? '大トリ' : 'トリ' }) : null;
+    var toriText = tori === 'ootori' ? '大トリ' : 'トリ';
+    var onChip = tori ? ui.slotOnChip(s, toriText) : null; // T-709：声がけの枠どおりの位置なら、位置の札が枠の札を兼ねる
+    var toriChip = tori ? el('span', { class: 'chip gold od-tori' + (onChip ? ' with-voice' : ''), 'data-tori': tori, 'data-booked': onChip, 'data-nowrap': true, text: toriText }) : null;
     var main = s
       ? el('button', {
         type: 'button',
@@ -86,10 +88,10 @@
       }, [
         el('span', { class: 'od-name-line' }, [
           el('span', { class: 'od-name', 'data-name': 'clip', 'data-sname': s.id, text: s.name }),
-          narrow ? null : toriChip,
+          narrow || onChip ? null : toriChip,
           el('span', { class: 'sg-info-i od-i', 'aria-hidden': 'true', text: 'i' }),
         ]),
-        el('span', { class: 'od-tag-line' }, [ui.singerTag(s, { narrow: narrow }), narrow ? toriChip : null]),
+        el('span', { class: 'od-tag-line' }, [ui.singerTag(s, { narrow: narrow, booked: !onChip }), narrow || onChip ? toriChip : null]),
       ])
       : el('span', { class: 'od-main' }, [el('span', { class: 'od-name', 'data-name': 'clip', text: slot.singerId })]);
     return el('li', { class: 'od-row team-' + slot.team + (moved ? ' moved' : '') + (tori ? ' is-' + tori : ''), 'data-index': i, 'data-singer': slot.singerId }, [
@@ -535,6 +537,7 @@
     var cur = i === curIndex;
     var isNext = i === nextIndex;
     var t = toriOf(i, sh);
+    var onChip = t ? ui.slotOnChip(s, t) : null;
     var gradeCell;
     if (slot.grade) gradeCell = el('span', { class: 'sh-row-grade g-' + slot.grade, 'data-grade': slot.grade, 'data-nowrap': true, text: slot.gradeLabel + ' +' + slot.score });
     else gradeCell = el('span', { class: 'sh-row-grade none', 'data-nowrap': true, text: cur && singing ? '歌唱中' : isNext ? '次' : '—' });
@@ -542,7 +545,8 @@
       el('span', { class: 'sh-row-time', 'data-nowrap': true, text: slot.timeLabel }),
       s ? ui.singerTag(s, { narrow: true }) : null, // T-605：狭い形の印（顔・ジャンルの印・ランク）
       el('span', { class: 'sh-row-name', 'data-name': 'clip', 'data-sname': s ? s.id : null, text: s ? s.name : slot.singerId }),
-      t ? el('span', { class: 'chip gold sh-row-tori', 'data-nowrap': true, text: t }) : null,
+      s && !onChip ? ui.slotBadge(s.booked) : null, // T-709：声がけの枠の札（幅320では出さない。show.css）
+      t ? el('span', { class: 'chip gold sh-row-tori' + (onChip ? ' with-voice' : ''), 'data-booked': onChip, 'data-nowrap': true, text: t }) : null,
       gradeCell,
     ]);
   }

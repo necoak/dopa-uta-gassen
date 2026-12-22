@@ -1,0 +1,429 @@
+/* 画面 booking（声がけ会議。T-709）。プレイ中の画面なので高さ560でも1画面に収める（UC4・6U3）。
+   6つの枠の面（data-mode="slots"）は6行を送らずに全部見せ、枠を押した面（data-mode="pick"）は歌手の一覧だけを箱の中で送る。
+   高さ 740px 以上（src/ui/singer.js の LIST_FULL_MIN_H と同じ境い目）では、枠の行に紹介の一文も出す */
+
+.screen.booking {
+  gap: 6px;
+}
+.booking p {
+  margin: 0;
+}
+
+/* ---- おすすめの印と理由・列の見出し ---- */
+.bk-rec {
+  flex: none;
+  font-size: var(--fs-min);
+  line-height: 1.45;
+}
+.chip.bk-rec-chip {
+  margin-right: 6px;
+  padding: 0 8px;
+  background: #e3f1e9;
+  color: #1d6b43;
+  font-weight: 700;
+}
+.bk-cols {
+  flex: none;
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--ink-weak);
+  font-size: var(--fs-min);
+  line-height: 1.3;
+}
+
+/* ---- 6つの枠 ---- */
+.bk-slots {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.bk-item {
+  position: relative;
+  min-width: 0;
+}
+.bk-slots > .bk-item {
+  flex: 1 0 auto;
+  display: flex;
+  min-height: var(--tap-min);
+  max-height: 104px;
+}
+.screen button.bk-slot {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+  padding: 2px 44px 2px 6px;
+  border-radius: 12px;
+  text-align: left;
+  line-height: 1.3;
+}
+.screen button.bk-slot.vacant {
+  padding-right: 6px;
+  border-style: dashed;
+  background: var(--bg);
+}
+.screen button.bk-slot.hit {
+  border-color: #1d4f8a;
+  background: #f5f9fe;
+}
+.screen button.bk-slot.changed {
+  border-color: var(--gold);
+}
+.bk-item > .sg-info {
+  position: absolute;
+  top: 50%;
+  right: 0;
+  transform: translateY(-50%);
+}
+.bk-pos {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 52px;
+}
+.bk-pos-name {
+  font-size: var(--fs-label);
+}
+.bk-pos-no {
+  color: var(--ink-weak);
+  font-size: var(--fs-min);
+}
+.bk-pos-rumor {
+  display: none;
+  color: #7a3333;
+  font-size: var(--fs-min);
+  font-weight: 700;
+}
+.bk-main {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.bk-line {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
+}
+.bk-name {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 14px;
+}
+.bk-line > .chip {
+  flex: none;
+}
+.bk-cost {
+  flex: none;
+  color: #6b4a07;
+  font-size: var(--fs-label);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+.bk-tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 4px;
+  min-width: 0;
+}
+.chip.bk-rumor {
+  background: #f3e3e3;
+  color: #7a3333;
+  font-weight: 700;
+}
+.chip.bk-changed {
+  background: #f6e7c4;
+  color: #6b4a07;
+  font-weight: 700;
+}
+.bk-sub {
+  color: var(--ink-weak);
+  font-size: var(--fs-min);
+  line-height: 1.3;
+}
+.bk-effect.on {
+  color: #1d4f8a;
+  font-weight: 700;
+}
+.bk-vacant-name {
+  font-size: 14px;
+  color: var(--ink-weak);
+}
+.bk-main.bk-vacant {
+  padding-left: 2px;
+}
+/* 変えた直後だけの小さな動き（見本・動きを減らす設定では付けない） */
+.bk-slot.just {
+  animation: bk-just 0.6s ease-out 1;
+}
+@keyframes bk-just {
+  0% { box-shadow: 0 0 0 4px rgba(168, 115, 10, 0.45); }
+  100% { box-shadow: 0 0 0 0 rgba(168, 115, 10, 0); }
+}
+
+/* ---- 合計と、どちらも引いた残り ---- */
+.bk-totals {
+  flex: none;
+  display: grid;
+  grid-template-columns: auto auto auto;
+  justify-content: space-between;
+  gap: 4px 8px;
+  padding: 4px 10px;
+  border-radius: 10px;
+  background: var(--bg);
+}
+.bk-total {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.3;
+}
+.bk-total-label {
+  color: var(--ink-weak);
+  font-size: var(--fs-min);
+}
+.bk-total-num {
+  font-size: var(--fs-body);
+  font-variant-numeric: tabular-nums;
+}
+.bk-after {
+  text-align: right;
+}
+.bk-after .bk-total-num {
+  font-size: 17px;
+}
+.bk-after.neg .bk-total-num {
+  color: var(--lose);
+}
+.bk-over {
+  flex: none;
+  color: var(--lose);
+  font-size: var(--fs-label);
+  font-weight: 700;
+  text-align: center;
+}
+
+/* ---- 枠を押した面 ---- */
+.bk-tabs {
+  flex: none;
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr 51px 1fr 1fr;
+  gap: 3px;
+}
+.screen button.bk-tab {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  padding: 0;
+  border-radius: 8px;
+  line-height: 1.25;
+}
+.bk-tab-name {
+  font-size: var(--fs-min);
+  font-weight: 700;
+}
+.bk-tab-state {
+  color: var(--ink-weak);
+  font-size: var(--fs-min);
+}
+.screen button.bk-tab.vacant {
+  border-style: dashed;
+  background: var(--bg);
+}
+.screen button.bk-tab.on {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #ffffff;
+}
+.bk-tab.on .bk-tab-state {
+  color: #ffffff;
+}
+.bk-now {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 8px;
+  border: 2px solid var(--accent);
+  border-radius: 12px;
+  background: #eaf1fa;
+}
+.bk-now-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 6px;
+  font-size: var(--fs-min);
+  line-height: 1.35;
+}
+.bk-now-slot {
+  font-size: var(--fs-label);
+}
+.bk-now-no,
+.bk-now-note {
+  color: var(--ink-weak);
+}
+.bk-now-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.bk-now-who {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  line-height: 1.3;
+}
+.bk-now-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bk-now-tag {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.bk-now-none {
+  color: var(--ink-weak);
+  font-size: var(--fs-label);
+}
+.screen .bk-now button.ghost {
+  flex: none;
+  padding: 4px 8px;
+  background: var(--canvas);
+  font-size: var(--fs-label);
+}
+.bk-group + .bk-group {
+  margin-top: 8px;
+}
+.bk-group .pick-group {
+  gap: 4px;
+}
+.bk-group-head {
+  margin: 0 0 3px;
+  font-size: var(--fs-min);
+  line-height: 1.4;
+}
+.g-rec > .bk-group-head {
+  color: #1d6b43;
+}
+.g-fit > .bk-group-head {
+  color: #1d4f8a;
+}
+.screen button.bk-row {
+  padding: 5px 44px 5px 8px;
+  line-height: 1.3;
+}
+.g-fit button.bk-row {
+  border-color: #1d4f8a;
+}
+.screen button.bk-row.off {
+  background: var(--bg);
+}
+/* ほかの枠の札が付いて1行に入らないときは、札を次の行に送る */
+.bk-row .stag {
+  flex-wrap: wrap;
+  row-gap: 2px;
+}
+.bk-pop {
+  margin-left: auto;
+  color: var(--ink-weak);
+  font-size: var(--fs-min);
+  font-variant-numeric: tabular-nums;
+}
+.bk-reason {
+  color: var(--lose);
+  font-size: var(--fs-min);
+}
+
+/* 高さの小さい画面：枠の行を2行（名前と額・印）にする */
+@media (max-height: 739px) {
+  .bk-slot .bk-sub.bk-blurb,
+  .bk-slot .bk-sub.bk-effect,
+  .bk-slot .bk-rumor,
+  .bk-pos.has-rumor .bk-pos-no {
+    display: none;
+  }
+  .bk-pos-rumor {
+    display: block;
+  }
+}
+@media (max-height: 600px) {
+  .screen button.bk-slot {
+    padding-top: 0;
+    padding-bottom: 0;
+  }
+  .bk-slot .sface-m {
+    width: 36px;
+    height: 36px;
+  }
+}
+@media (min-height: 740px) {
+  .bk-name {
+    font-size: var(--fs-body);
+  }
+  /* 「i」は右上に置き、紹介の一文は「i」の下まで使う */
+  .screen button.bk-slot {
+    padding-right: 6px;
+  }
+  .bk-slot .bk-line,
+  .bk-slot .bk-tags {
+    padding-right: 38px;
+  }
+  .bk-slots > .bk-item > .sg-info {
+    top: 4px;
+    transform: none;
+  }
+}
+/* 変えた枠の「変更」の札は、印の札と同じ行に入る幅のときだけ（入らない幅では金色の枠線で分かる） */
+@media (max-width: 379px) {
+  .bk-slot .bk-changed {
+    display: none;
+  }
+}
+/* 幅320：顔を小さくして、印の札（持ち味・★テーマ）を1行に収める */
+@media (max-width: 339px) {
+  .bk-slot .sface-m,
+  .bk-row .sface-m {
+    width: 24px;
+    height: 24px;
+  }
+  .bk-pos {
+    width: 48px;
+  }
+  .bk-pos-name {
+    font-size: var(--fs-min);
+  }
+  .screen button.bk-slot {
+    gap: 4px;
+    padding-right: 40px;
+    padding-left: 3px;
+  }
+  .screen button.bk-row {
+    gap: 6px;
+    padding-right: 42px;
+    padding-left: 6px;
+  }
+  .booking .ev-desc {
+    font-size: var(--fs-min);
+  }
+  .bk-slot .bk-name,
+  .bk-row .bk-name {
+    font-size: var(--fs-label);
+  }
+}

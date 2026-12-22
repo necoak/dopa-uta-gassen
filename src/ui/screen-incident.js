@@ -451,6 +451,9 @@
     for (var s = seed; s < seed + PRESET_TRIES; s++) {
       ui.newGame(s);
       if (!wantSub) {
+        // T-709：声がけで6組が決まっていると候補を0人にできないので、声がけ会議で全部の枠を空ける（企画書16.2「全部埋めなくてよい」）
+        if (!ui.drive(ui.at('booking', 1)) || !ui.clearAllBookings()) continue;
+        ui.act(ui.findAction('proceed'));
         if (!ui.drive(ui.at('offer', 1))) continue;
         offerLowToRefusers();
       }

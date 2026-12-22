@@ -84,7 +84,8 @@
   }, { screen: 'offer' });
 
   ui.registerSelfTest('offer：一覧の行の数・並び・状態が view.offer.rows と同じで、頼める歌手だけ押せる', function (ctx) {
-    var o = view().offer;
+    var v = view();
+    var o = v.offer;
     if (sheetOpen(ctx.root) || spinOpen(ctx.root)) return { ok: true, detail: '詳細か返事のリール（一覧の項目は見ない）' };
     var rows = ctx.root.querySelectorAll('.of-list [data-singer]');
     if (rows.length !== o.rows.length) return '行が ' + rows.length + '（view.offer.rows は ' + o.rows.length + '）';
@@ -93,7 +94,13 @@
       if (rows[i].getAttribute('data-singer') !== want.singerId) return i + '行目が ' + rows[i].getAttribute('data-singer') + '（view は ' + want.singerId + '）';
       if (rows[i].getAttribute('data-state') !== want.state) return want.singerId + ' の状態が ' + rows[i].getAttribute('data-state') + '（view は ' + want.state + '）';
       var chip = rows[i].querySelector('[data-state]');
-      if ((want.state === 'free') !== !chip) return want.singerId + ' の状態の印';
+      if (want.state === 'booked') {
+        // T-709：声がけ済みの歌手の状態の印は、枠の札（字は config.booking.slots の short）
+        var badge = rows[i].querySelector('[data-booked]');
+        var bs = v.singers.filter(function (s) { return s.id === want.singerId; })[0];
+        var slot = Dopa.config.booking.slots.filter(function (x) { return x.key === bs.booked; })[0];
+        if (!slot || !badge || badge.textContent !== slot.short) return want.singerId + ' の枠の札が「' + (badge && badge.textContent) + '」（view は ' + bs.booked + '）';
+      } else if ((want.state === 'free') !== !chip) return want.singerId + ' の状態の印';
       var canOffer = !!ui.findActionWith('offer', { singerId: want.singerId, fee: 'standard' });
       if ((rows[i].tagName === 'BUTTON') !== canOffer) return want.singerId + ' の押せる／押せないが actions() と違う';
       if (canOffer && rows[i].querySelector('.of-p-num').textContent !== want.refusal.standard.pLabel) return want.singerId + ' の断られる確率が pLabel と違う';
