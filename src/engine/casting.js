@@ -42,11 +42,12 @@
     return state.cast.some((c) => c.id === id);
   };
 
-  // 打診の画面の行の state（docs/api.md 7節：'free'・'cast'・'declined'・'held'。T-703：声がけした出場者は 'booked'）
+  // 打診の画面の行の state（docs/api.md 7節：'free'・'cast'・'declined'・'held'。T-703：声がけした出場者は 'booked'。
+  // T-704：今年声がけを取り消した歌手は、もう頼めないので 'declined'（offers.declined には入れない＝断った数には数えない））
   casting.statusOf = function (state, id) {
     if (state.cast.some((c) => c.id === id && c.booked)) return 'booked';
     if (casting.isCast(state, id)) return 'cast';
-    if (state.offers.declined.includes(id)) return 'declined';
+    if (state.offers.declined.includes(id) || Dopa.booking.isReleased(state, id)) return 'declined';
     if (state.offers.holds[id]) return 'held';
     return 'free';
   };
@@ -56,11 +57,12 @@
   // T-617（D-069 (1)）：ケチ進行の「安い歌手に替える」で外した歌手（state.offers.cutOut。その年だけ）も入れない
   // （同じケチ進行・次のケチ進行の「替える」の相手にも、代役の候補にも戻らない）
   // T-703（D-075 H3）：声がけした歌手（state.bookings）も入れない（打診のあとは出場者なので isCast と重なる守り）
+  // T-704（企画書16.3）：今年声がけを取り消した歌手も入れない（その年はもう頼めない。代役の候補・ケチ進行の替わりの歌手にもならない）
   casting.available = function (state) {
     const dropped = (state.dropouts || []).map((d) => d.singerId);
     const cutOut = state.offers.cutOut || [];
     return state.singers.filter(
-      (s) => !casting.isCast(state, s.id) && !state.offers.declined.includes(s.id) && !dropped.includes(s.id) && !cutOut.includes(s.id) && !Dopa.booking.isBooked(state, s.id),
+      (s) => !casting.isCast(state, s.id) && !state.offers.declined.includes(s.id) && !dropped.includes(s.id) && !cutOut.includes(s.id) && !Dopa.booking.isBooked(state, s.id) && !Dopa.booking.isReleased(state, s.id),
     );
   };
 
@@ -93,6 +95,8 @@
     // T-617（企画書15.2a「引く手あまた」。docs/api.md 11.7 (u3)）：持ち味の分。ほかに頼める歌手が残っていないときは下の lastResort で 0 になる（いまのまま）
     const sought = Dopa.singers.effectOf(singer, 'soughtAfter');
     if (sought && sought.refusal) reasons.push({ text: texts.soughtAfter, delta: round(sought.refusal, r.decimals) });
+    // T-704（企画書16.3・16.7）：去年声がけを外した歌手の分（翌年だけ）
+    if (Dopa.booking.holdsGrudge(state, singer.id)) reasons.push({ text: texts.grudge, delta: round(Dopa.config.booking.release.refusal, r.decimals) });
     for (const c of state.cast) {
       const rel = Dopa.singers.relationBetween(state.relations, singer.id, c.id);
       if (!rel) continue;

@@ -399,6 +399,9 @@ test('予算：合計 ＝ 予算会議の額 − 前の年の差し引き ＋ �
         if (e.type === 'offered' && e.answer === 'accept') castSpent += e.amount;
         // T-703（企画書16.3・16.7）：声がけ料と、発表で払う残り（取り分け）は、声がけ会議を閉じたときから使ったお金に入る
         if (e.type === 'bookingClosed') castSpent += e.deposit + e.rest;
+        // T-704（企画書16.3）：声がけを外すと違約金を払い、取り分けた残りは払わない（delta は残りの増減）。枠を動かすと調整費
+        if (e.type === 'bookingReleased') castSpent -= e.delta;
+        if (e.type === 'bookingMoved') castSpent += e.cost;
         if (e.type === 'eventClosed' && e.key === 'news') newsAdj += e.delta;
         if (e.type === 'guestDecided') otherSpent += e.cost;
         // T-107：降板の手当て（代役のギャラ、降板した歌手の出演料の戻り）は eventClosed（trouble）の delta だけ使ったお金が減る
@@ -420,7 +423,7 @@ test('予算：合計 ＝ 予算会議の額 − 前の年の差し引き ＋ �
       // lines：予算会議の額 → 合計の増減（＋も−も）→ 使ったお金（負の数）。足すと残り
       const keys = v.lines.map((x) => x.key);
       assert.equal(keys[0], 'meeting');
-      const SPEND = ['host', 'singer', 'stage', 'guest', 'booking', 'bookingRest']; // guest は T-106（出演料と違約金）、booking・bookingRest は T-703（声がけ料と残り）
+      const SPEND = ['host', 'singer', 'stage', 'guest', 'booking', 'bookingRest', 'adjust', 'bookingPenalty']; // adjust・bookingPenalty は T-704（調整費・違約金）、guest は T-106（出演料と違約金）、booking・bookingRest は T-703（声がけ料と残り）
       const firstSpend = keys.findIndex((k) => SPEND.includes(k));
       if (firstSpend >= 0) assert.ok(keys.slice(firstSpend).every((k) => SPEND.includes(k)), keys.join(','));
       for (const x of v.lines) {

@@ -50,12 +50,15 @@ function quiet(c) {
 }
 const QUIET = engineWith(quiet);
 
-// 出来を1つに決めたエンジン（テーマの出来の上振れも止める）
+// 出来を1つに決めたエンジン（テーマの出来の上振れも止める。T-704：持ち味（本番で化ける・大トリの貫禄）とイベント枠の寄せも止める。前は止めて
+// いなかったので、その持ち味の歌手では1つ上の出来が混ざり、「同じ出来」にならないことがあった）
 function forced(grade) {
   return engineWith((c) => {
     quiet(c);
     for (const g of c.grades) g.prob = g.key === grade ? 1 : 0;
     for (const t of c.plan.themes) t.effect.grade = null;
+    for (const t of c.singer.traits) if (t.key === 'clutch' || t.key === 'closer') t.effect = {};
+    c.booking.feature.grade = 0;
   });
 }
 const FORCED = Object.fromEntries(GRADE_KEYS.map((k) => [k, forced(k)]));
@@ -162,13 +165,14 @@ test('order に入るとき：eventOpened → slotsOpened { slots: [{ singerId, 
 test('view.order：slots（timeLabel つき）・toriIndex・ootoriIndex（最後の2組）・guestAt・outlook。急な話を呼んでいなければ guestAt は null', () => {
   const s = toPhase('order', 7);
   const v = U.view(s).order;
-  assert.deepEqual(Object.keys(v), ['slots', 'toriIndex', 'ootoriIndex', 'guestAt', 'outlook']);
+  // T-704（docs/api.md 12.3 (w5)。D-077 (2)）：イベント枠の位置と印、動かした歌手の見込み。中身は promise-t704.test.mjs
+  assert.deepEqual(Object.keys(v), ['slots', 'toriIndex', 'ootoriIndex', 'guestAt', 'outlook', 'featureIndex', 'featureFit', 'adjust', 'adjustCost', 'leftAfterAdjust']);
   const n = s.order.length;
   assert.equal(v.toriIndex, n - 2);
   assert.equal(v.ootoriIndex, n - 1);
   assert.equal(v.guestAt, null);
   v.slots.forEach((x, i) => {
-    assert.deepEqual(Object.keys(x), ['singerId', 'team', 'time', 'timeLabel']);
+    assert.deepEqual(Object.keys(x), ['singerId', 'team', 'time', 'timeLabel', 'slotKey', 'booked', 'mood']); // 後ろの3つは T-704
     assert.equal(x.singerId, s.order[i]);
     assert.equal(x.timeLabel, hhmm(x.time));
   });
@@ -297,7 +301,7 @@ test('show に入るとき：showStarted { slots（曲順のとおり）, extras
   assert.deepEqual(plain(started.extras), [{ kind: 'host', id: s.choices.host }]);
   const v = U.view(s).show;
   // guestAt は T-401（(n2)。docs/api.md 7節「view の書き足し（M4）」）。winner・winnerLabel は T-502（(o1)。7節「view の書き足し（M5）」。歌い終える前は null）
-  assert.deepEqual(Object.keys(v), ['index', 'total', 'slots', 'scores', 'curve', 'rating', 'rivals', 'extras', 'done', 'toriIndex', 'ootoriIndex', 'guestAt', 'winner', 'winnerLabel']);
+  assert.deepEqual(Object.keys(v), ['index', 'total', 'slots', 'scores', 'curve', 'rating', 'rivals', 'extras', 'done', 'toriIndex', 'ootoriIndex', 'guestAt', 'featureIndex', 'featureFit', 'winner', 'winnerLabel']); // featureIndex・featureFit は T-704（D-077 (2)）
   assert.equal(v.winner, null);
   assert.equal(v.winnerLabel, null);
   assert.equal(v.index, 0);
@@ -309,7 +313,7 @@ test('show に入るとき：showStarted { slots（曲順のとおり）, extras
   assert.deepEqual(plain(v.rivals), config.show.rivals.map((r) => ({ key: r.key, name: r.name })));
   assert.deepEqual(plain(v.rivals.map((r) => r.key)), RIVAL_KEYS);
   for (const x of v.slots) {
-    assert.deepEqual(Object.keys(x), ['singerId', 'team', 'timeLabel', 'grade', 'gradeLabel', 'score', 'time']); // time は T-401（(n2)）
+    assert.deepEqual(Object.keys(x), ['singerId', 'team', 'timeLabel', 'grade', 'gradeLabel', 'score', 'time', 'slotKey', 'booked', 'mood']); // time は T-401（(n2)）、後ろの3つは T-704
     assert.equal(x.grade, null);
     assert.equal(x.gradeLabel, null);
     assert.equal(x.score, null);
@@ -339,7 +343,7 @@ test('perform：出場者の数だけ。performed の中身（docs/api.md 6節�
     let prevAfter = s.show.rating;
     const allCurve = [];
     performed.forEach((e, i) => {
-      assert.deepEqual(Object.keys(e), ['type', 'index', 'singerId', 'team', 'grade', 'score', 'scores', 'ratingBefore', 'ratingAfter', 'curve', 'closeBonus', 'guestBoost']);
+      assert.deepEqual(Object.keys(e), ['type', 'index', 'singerId', 'team', 'grade', 'score', 'scores', 'ratingBefore', 'ratingAfter', 'curve', 'closeBonus', 'guestBoost', 'feature']); // feature は T-704（D-077 (2)）
       assert.equal(e.index, i);
       assert.equal(e.singerId, s.order[i]);
       assert.equal(e.team, teamOf(s, e.singerId));

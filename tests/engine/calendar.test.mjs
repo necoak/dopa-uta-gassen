@@ -177,7 +177,8 @@ test('勢い・人気の上下：動くのは config の field だけで、幅�
       }
     }
   }
-  for (const k of config.momentumKinds) assert.ok(seen[k.key] > 0, `${k.key} が一度も出ない`);
+  // T-704（企画書16.4。D-076 (2)）：声がけ会議のあとだけの種類（急上昇）は、opts.surge なしでは起きない（起きたときの確かめは promise-t704.test.mjs）
+  for (const k of config.momentumKinds) assert.equal(seen[k.key] > 0, !k.afterBooking, `${k.key} ${seen[k.key]}`);
   assert.ok(seen.world > 0);
 });
 

@@ -208,18 +208,20 @@ test('(3) 声がけ料 ＝ 年の初めの相場 × 0.3、残り ＝ 年の初�
   }
 });
 
-test('(3) 残りは発表の確定で払ったことになる：pending が外れて見出しが替わり、額は約束のまま、budget.left は動かない。年の途中で相場は動かない', () => {
+test('(3) 残りは発表の確定で払ったことになる：pending が外れて見出しが替わり、額は約束のまま、budget.left は動かない。年の途中で相場が動くのは急上昇した歌手だけ', () => {
   const E = QUIET.engine;
   for (const seed of [1, 4, 6]) {
     const start = E.create({ seed });
     let s = run(E, start, closed('booking'));
     const want = plain(s.bookings);
     let moved = 0;
+    const surged = new Set(); // T-704（企画書16.7。D-075 H1）：急上昇した歌手だけ相場が上がる（前の期待：だれの相場も動かない）
     s = run(E, s, (x) => x.phase === 'announce', (b, a, r) => {
+      for (const e of r.events) if (e.type === 'surged') surged.add(e.singerId);
       moved += r.events.filter((e) => e.type === 'momentum').length;
     });
     assert.ok(moved > 0, '足場：勢い・人気が動いた');
-    for (const x of s.singers) assert.equal(x.fee, singerOf(start, x.id).fee, '相場は動かない');
+    for (const x of s.singers) if (!surged.has(x.id)) assert.equal(x.fee, singerOf(start, x.id).fee, '相場は動かない');
     const before = E.view(s).budget;
     const r = step(E, s, { type: 'proceed' });
     const after = E.view(r.state).budget;

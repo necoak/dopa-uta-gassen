@@ -45,6 +45,10 @@
 // T-703 で足したもの（M7。企画書16.2・16.3・16.7。docs/api.md 12.2。D-073〜D-075）：声がけ会議（booking：pickBooking・clearBooking → proceed で
 // bookingClosed）、打診に入るときの合流（声がけした歌手を出場者に入れる）、発表の確定での残りの払い、view の booking・singers[].booked。
 // 16節の文 → 式の対応とお金の決まりは booking.js の頭の注、曲順の位置は show.js の slotIndex・initialOrder。どれも乱数を引かない
+// T-704 で足したもの（M7。企画書16.3・16.4・16.7。docs/api.md 12.3。D-074 (b7)(b8)・D-075 H1・D-076 (2)・D-077 (2)・D-078 (4)）：約束を破る
+// （打診の画面の releaseBooking＝外す → bookingReleased・fed、曲順の確定で枠を動かした歌手の調整費と機嫌 → bookingMoved）、その見込み（view の
+// offer.rows[].release・order.adjust・adjustCost・leftAfterAdjust）、state の grudges（約束を破られた歌手）、急上昇（surged。声がけ会議のあとだけ）、
+// イベント枠の印（order・show の featureIndex・featureFit、performed の feature）、booking.slots[].note。決まりは booking.js の頭の注
 //
 // state の形（JSON にできる素の値だけ）：
 //   { v, game: 'uta', seed, rng, mode,
@@ -58,6 +62,7 @@
 //                                                                // sponsors は不祥事で撤退したスポンサーを外し、見つかった代わりのスポンサーを足す（T-106）
 //     booking: { draft: { 枠のキー: singerId } } | null,          // 声がけ会議で選んでいる途中のもの（phase booking のあいだ。T-703、booking.js）
 //     bookings: [{ slot, singerId, base, deposit, rest, moved, mood }],  // 今年の声がけ（いま生きている約束。T-703、booking.js の頭の注）
+//     grudges: [{ singerId, year }],                              // 約束を破られた（声がけを外された）歌手と、その年（年をまたいで残す。翌年だけ効く。T-704、booking.js の頭の注）
 //     cast: [{ id, fee, feeKey, team, booked? }],                 // 今年の出場者（先頭に声がけした歌手（booked は枠のキー。fee 0。T-703）、続けて承諾した順。fee は提示した額。team は発表の前は null。T-105、casting.js）
 //     offers: { declined: [id], holds: { id: 回数 }, last: { singerId, answer } | null },  // 今年の打診の記録（T-105）
 //     money: money.js の形, budgetPenalty, lastYear: { avgRating, rivalDiff, rank } | null,
@@ -112,6 +117,10 @@
 //     - 5月26日（声がけ会議）は開いて止まるので (3)(4) を引かない
 //     - 打診の返事は、声がけした歌手の分だけ引く回数が減る（声がけした歌手は返事のスロットを回さない）
 //   1年目は5月18日まで T-701 までと同じ乱数・同じ state で、5月19日から先の全部（2年目からも）が変わった。1日の中で引く順・操作の中で引く順は変わらない
+//   T-704（企画書16.4・16.7。D-076 (2)）：声がけ会議を閉じたあと（5月27日から）の (4) rollAmbient だけが変わる。何か流れる日の「どれか」の重みに急上昇が
+//   入り（引く数は同じ1回だが、選ばれるものが変わる）、急上昇なら 歌手（pick）→ 人気の幅（between）→ 勢いの幅（between）と引く（ほかの上下より1つ多い）。
+//   1年目は5月26日まで T-703 までと同じ乱数・同じ state で、5月27日から先の全部（2年目からも）が変わった。
+//   releaseBooking・曲順の確定（調整費）・相場の決め直し・grudges の持ち越し（nextYear）：乱数を引かない
 //   searchSponsor：chance(news.search.prob) を1回
 //   inviteGuest・passGuest・cut・ケチ進行に入るとき・shrink・substitute：乱数を引かない
 //   spinBudget：money.spinBudget の順
@@ -199,6 +208,7 @@
       dropoutYears: [],
       farewellHints: [],
       farewells: [],
+      grudges: [],
       history: [],
       ending: null,
       finished: false,
@@ -238,10 +248,11 @@
   }
 
   // 声がけ会議の操作（T-703。docs/api.md 12.2 (v5)）。先頭は proceed（全部空けても進める）。続けて、枠ごと（config.booking.slots の並び）に
-  // その枠を空ける clearBooking（埋まっている枠だけ）と、その枠に入れる pickBooking（人気の高い順。いまその枠にいる歌手は出さない）
+  // その枠を空ける clearBooking（埋まっている枠だけ）と、その枠に入れる pickBooking（人気の高い順。いまその枠にいる歌手は出さない。
+  // T-704：去年の約束を破られた歌手（view の booking.rows の canPick が false）も出さない）
   function bookingActions(state) {
     const draft = state.booking.draft;
-    const list = byPopularity(state);
+    const list = byPopularity(state).filter((s) => !Dopa.booking.reasonOf(state, s.id));
     const out = [{ type: 'proceed' }];
     for (const slot of Dopa.config.booking.slots) {
       if (draft[slot.key]) out.push({ type: 'clearBooking', slot: slot.key });
@@ -259,17 +270,20 @@
   }
 
   // 歌手の打診の操作（docs/api.md 4節・5節）。先頭は、いちばん先へ進む操作：そろったら proceed（そろったあとは打診できない）、
-  // そろうまでは autoOffer。続けて、頼める歌手（view の singers の並び：人気の高い順）ごとに、提示の3つ
+  // そろうまでは autoOffer。続けて、頼める歌手（view の singers の並び：人気の高い順）ごとに、提示の3つ。
+  // T-704（企画書16.3・16.7。docs/api.md 12.3 (w4)）：いちばん後ろに、声がけした歌手の取り消し（releaseBooking。取り返せないので先頭にしない）。
+  // そろったあとも出す（空いた枠がないときに外して空けるため。企画書16.4）
   function offerActions(state) {
     const K = Dopa.casting;
-    if (state.cast.length >= K.need()) return [{ type: 'proceed' }];
+    const releases = state.bookings.filter((b) => Dopa.booking.canRelease(state, b.singerId)).map((b) => ({ type: 'releaseBooking', singerId: b.singerId }));
+    if (state.cast.length >= K.need()) return [{ type: 'proceed' }].concat(releases);
     const out = [{ type: 'autoOffer' }];
     const fees = Dopa.config.offer.fees;
     for (const s of byPopularity(state)) {
-      if (K.isCast(state, s.id) || state.offers.declined.includes(s.id)) continue;
+      if (!['free', 'held'].includes(K.statusOf(state, s.id))) continue;
       for (const f of fees) out.push({ type: 'offer', singerId: s.id, fee: f.key });
     }
-    return out;
+    return out.concat(releases);
   }
 
   // 出場歌手の発表の操作。先頭は proceed、続けて朱組の a と銀組の b の入れ替え（どちらも人気の高い順）
@@ -491,6 +505,7 @@
     const step = cal.stepTarget(from);
     const items = [];
     const momentum = [];
+    const surges = [];
     let opened = null;
     while (state.day < step.target) {
       state.day += 1;
@@ -515,15 +530,21 @@
         break;
       }
       // (4) 勢い・人気の上下と、他局・世の中の動き
-      const amb = cal.rollAmbient(rng, state.singers, day);
+      // T-704（企画書16.4。D-076 (2)）：急上昇は声がけ会議を閉じたあとだけ
+      const amb = cal.rollAmbient(rng, state.singers, day, { surge: state.done.includes('booking'), isBooked: (id) => Dopa.booking.isBooked(state, id) });
       if (amb.item) items.push(amb.item);
       if (amb.momentum) momentum.push(amb.momentum);
+      if (amb.surge) {
+        momentum.push(...amb.surge.moves);
+        surges.push({ singerId: amb.surge.singerId, day, booked: amb.surge.booked, fee: amb.surge.fee });
+      }
     }
     state.rng = rng.save();
     state.counts.steps[step.period] += 1;
     for (const item of items) state.feed.push(item);
     events.push({ type: 'advanced', from, to: state.day, period: step.period });
     for (const m of momentum) events.push(Object.assign({ type: 'momentum' }, m));
+    for (const x of surges) events.push(Object.assign({ type: 'surged' }, x)); // T-704：急上昇（momentum は人気・勢いで1つずつ、これは歌手ごとに1つ）
     if (items.length) events.push({ type: 'fed', items: items.map((x) => Object.assign({}, x)) });
     if (opened) openEvent(state, events, opened.key, opened.random, opened.detail);
   }
@@ -736,6 +757,18 @@
     state.rng = rng.save();
   }
 
+  // 声がけを取り消す（T-704。企画書16.3「声がけした歌手を外す」。docs/api.md 12.3 (w3)(w4)）：違約金を払い、残りは払わない。声がけ料は戻らない。
+  // bookingReleased → fed（履歴に1行。delta は予算の残りの増減＝払わなくなった残り − 違約金）。打診の画面のまま
+  function doReleaseBooking(state, events, action) {
+    const res = Dopa.booking.release(state, action.singerId);
+    const name = state.singers.find((s) => s.id === action.singerId).name;
+    const text = Dopa.calendar.fill(Dopa.config.feedTexts.bookingReleased, { name, penalty: res.penalty, rest: res.rest });
+    const item = Dopa.calendar.feedItem(state.day, 'money', text, res.delta);
+    state.feed.push(item);
+    events.push({ type: 'bookingReleased', singerId: action.singerId, slot: res.slot, penalty: res.penalty, delta: res.delta });
+    events.push({ type: 'fed', items: [Object.assign({}, item)] });
+  }
+
   function closeOffer(state, events) {
     const m = Dopa.money;
     // T-703（docs/api.md 12.2。D-075 H3）：額は打診で呼んだ歌手のギャラだけ（声がけした歌手の fee は 0。声がけの分は声がけ会議と発表の行に出る）
@@ -888,14 +921,24 @@
     events.push({ type: 'selected', what: 'order', value: [action.a, action.b] });
   }
 
+  // T-704（企画書16.3・16.4。docs/api.md 12.3 (w5)）：声がけした歌手が約束の枠の位置にいなければ、ここで調整費を払い、機嫌が下がる（booking.move。
+  // 判定はこの1回だけ）。bookingMoved → eventClosed（delta は −調整費）→ fed → 残りが0を割っていればケチ進行
   function closeOrder(state, events) {
     const n = state.order.length;
     const nameAt = (i) => {
       const s = i === null ? null : state.singers.find((x) => x.id === state.order[i]);
       return s ? s.name : '';
     };
-    const summary = Dopa.calendar.fill(Dopa.config.feedTexts.order, { tori: nameAt(Dopa.show.toriIndex(n)), ootori: nameAt(Dopa.show.ootoriIndex(n)) });
-    closeEvent(state, events, { kind: 'event', summary });
+    const texts = Dopa.config.feedTexts;
+    const moves = Dopa.booking.move(state);
+    const amount = Dopa.booking.moveCost(moves);
+    const vars = { tori: nameAt(Dopa.show.toriIndex(n)), ootori: nameAt(Dopa.show.ootoriIndex(n)), count: moves.length, amount };
+    if (!moves.length) {
+      closeEvent(state, events, { kind: 'event', summary: Dopa.calendar.fill(texts.order, vars) });
+      return;
+    }
+    events.push({ type: 'bookingMoved', moves: moves.map((x) => Object.assign({}, x)), cost: amount });
+    closeEvent(state, events, { kind: 'money', summary: Dopa.calendar.fill(texts.orderAdjusted, vars), delta: -amount });
   }
 
   // 次の1組が歌う（出来のスロット1回）。performed、最後の組なら続けて showEnded
@@ -977,6 +1020,8 @@
       doOffer(state, events, action);
     } else if (type === 'autoOffer') {
       doAutoOffer(state, events);
+    } else if (type === 'releaseBooking') {
+      doReleaseBooking(state, events, action);
     } else if (type === 'swapTeam') {
       doSwapTeam(state, events, action);
     } else if (type === 'searchSponsor') {
@@ -1138,16 +1183,18 @@
           key: x.key,
           label: x.label,
           short: x.short,
+          note: x.note, // T-704（D-078 (4)）：枠の意味の一言
           index: Dopa.show.slotIndex(x.key, full) + 1, // 出場者がそろったときの曲順の位置（1 から数える）
           singerId: b ? b.singerId : null,
           deposit: b ? b.deposit : null,
           rest: b ? b.rest : null,
         };
       }),
-      // canPick が false になる歌手（去年の約束を破られた）は T-704 で足す
+      // canPick が false なのは、去年の約束を破られた歌手（reason はその理由。T-704。D-074 (b7)）
       rows: byPopularity(state).map((s) => {
         const q = B.quote(s);
-        return { singerId: s.id, deposit: q.deposit, rest: q.rest, canPick: true, reason: null, slot: slotOf[s.id] || null };
+        const reason = B.reasonOf(state, s.id);
+        return { singerId: s.id, deposit: q.deposit, rest: q.rest, canPick: reason === null, reason, slot: slotOf[s.id] || null };
       }),
       totals: B.totals(entries),
       leftAfter: Dopa.money.left(B.withPicks(state, entries)),
@@ -1180,7 +1227,10 @@
           ref.over = ref.leftAfter < 0;
           refusal[f.key] = ref;
         }
-        return { singerId: s.id, state: K.statusOf(state, s.id), refusal };
+        // T-704（docs/api.md 12.3 (w3)）：booked は約束の枠のキー（なければ null）、release は「いま取り消したら」の違約金と残り（確定と同じ
+        // 関数。取り消せなければ null）、released は今年もう取り消した歌手か（state は 'declined'）
+        const id = s.id;
+        return { singerId: id, state: K.statusOf(state, id), refusal, booked: Dopa.booking.slotOfSinger(state, id), release: Dopa.booking.releaseOf(state, id), released: Dopa.booking.isReleased(state, id) };
       }),
       canProceed: blockers.length === 0,
       blockers,
@@ -1479,12 +1529,14 @@
     return Dopa.money.left(state.money) < 0;
   }
 
-  // いまの state が知らせだけの画面なら { only: true, holdSec }、ほかは null。actions が [proceed] だけのときに限る（選択が要る画面は止める）
+  // いまの state が知らせだけの画面なら { only: true, holdSec }、ほかは null。actions が [proceed] だけのときに限る（選択が要る画面は止める）。
+  // T-704：打診のそろったあとの releaseBooking（声がけの取り消し）は数えない。約束を守って進む人のタップを増やさないため（企画書15.3。
+  // 取り消しはそろう前にもでき、待っているあいだも押せる）
   function noticeOf(state) {
     const rows = (Dopa.config.notice && Dopa.config.notice.phases) || [];
     const hit = rows.some((r) => r.phase === state.phase && NOTICE_WHEN[r.when] && NOTICE_WHEN[r.when].test(state));
     if (!hit) return null;
-    const acts = uta.actions(state);
+    const acts = uta.actions(state).filter((a) => a.type !== 'releaseBooking');
     if (acts.length !== 1 || acts[0].type !== 'proceed') return null;
     return { only: true, holdSec: Dopa.config.timing.noticeHold };
   }

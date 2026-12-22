@@ -31,6 +31,7 @@ const YEAR_ROW_KEYS = [
   'rosterSize', 'rosterGenres', 'subCandidates', 'cutOpened', 'cutSingerOffered', // T-602（15.1。D-066）
   'rosterStars', // T-617（15.2a）：年の始めに残っている名物歌手の人数
   'booked', 'bookedAsRecommended', // T-703（企画書16.2。docs/api.md 12.7）：声がけした枠の数、おすすめと同じだったか
+  'bookingsMoved', 'bookingsReleased', 'surges', 'surgesBooked', 'surgesToInvite', // T-704（docs/api.md 12.3・12.7）：約束を破った数と急上昇
 ];
 // docs/api.md 9.5節の stats の項目（不変条件の5つと参考）
 const STATS_KEYS = [
@@ -40,6 +41,7 @@ const STATS_KEYS = [
   'retireYearRate', 'retireRunRate', // 参考（T-151。D-042）
   'rosterSizeMean', 'rosterSizeMin', 'rosterSizeMax', 'rosterGenreMean', 'subZeroRate', 'subShortRate', 'cutSingerRate', // 参考（T-602。15.1）
   'bookedMean', 'bookedSameFirstRate', // 参考（T-703。docs/api.md 12.7）
+  'movedYearRate', 'releasedYearRate', 'surgeMean', 'surgeBookedRate', 'surgeInviteYearRate', // 参考（T-704。docs/api.md 12.3・12.7）
 ];
 
 // AI で進める。onStep(state, action) を apply の前に呼ぶ（true を返したら止める）。maxYear の結果まで、または終わりまで
@@ -221,6 +223,7 @@ test('yearRow の項目は docs/api.md 9.5節のとおりで、値は result の
     let subs = [];
     let cutOpened = 0;
     let cutSinger = 0;
+    let promise = { bookingsMoved: 0, bookingsReleased: 0, surges: 0, surgesBooked: 0, surgesToInvite: 0 }; // T-704：約束を破った数と急上昇
     let bookedNow = null; // T-703：声がけ会議を閉じたときの声がけと、そのときのおすすめ
     let state = U.create({ seed });
     for (let i = 0; i < 40000 && state.phase !== 'ending'; i += 1) {
@@ -252,7 +255,9 @@ test('yearRow の項目は docs/api.md 9.5節のとおりで、値は result の
           cutSingerOffered: cutSinger,
           booked: Object.keys(bookedNow.picks).length,
           bookedAsRecommended: JSON.stringify(bookedNow.picks) === JSON.stringify(bookedNow.recommended),
+          ...promise,
         });
+        promise = { bookingsMoved: 0, bookingsReleased: 0, surges: 0, surgesBooked: 0, surgesToInvite: 0 };
         leftAtStage = null;
         subs = [];
         cutOpened = 0;
@@ -262,6 +267,14 @@ test('yearRow の項目は docs/api.md 9.5節のとおりで、値は result の
       const res = U.apply(state, S.decide(state, policy));
       if (state.phase === 'booking' && res.state.phase !== 'booking') bookedNow = { picks: plain(state.booking.draft), recommended: plain(U.view(state).booking.recommended.picks) };
       for (const e of res.events) if (e.type === 'eventOpened' && e.key === 'stage') leftAtStage = U.view(res.state).budget.left;
+      for (const e of res.events) {
+        if (e.type === 'surged') {
+          promise.surges += 1;
+          if (U.view(res.state).singers.find((x) => x.id === e.singerId).booked) promise.surgesBooked += 1;
+          else if (!res.state.done.includes('offer')) promise.surgesToInvite += 1;
+        }
+        assert.ok(!['bookingMoved', 'bookingReleased'].includes(e.type), 'AI は自分から約束を破らない（企画書16.7）');
+      }
       for (const e of res.events) if (e.type === 'eventOpened' && e.key === 'trouble') subs.push(U.view(res.state).trouble.candidates.length);
       for (const e of res.events) {
         if (e.type !== 'eventOpened' || e.key !== 'cut') continue;
@@ -351,9 +364,20 @@ test('stats の参考（T-602。15.1）：年の始めの顔ぶれの人数の�
   ]);
   assert.equal(b.bookedMean, 3, '声をかけた組の数の合計 ÷ すべての年');
   assert.equal(b.bookedSameFirstRate, 1 / 2, '1年目がおすすめと同じプレイ ÷ 1年目の年の数');
+  // T-704（docs/api.md 12.3・12.7）：約束を破った年・急上昇。数を持たない行は 0 と数える
+  for (const k of ['movedYearRate', 'releasedYearRate', 'surgeMean', 'surgeBookedRate', 'surgeInviteYearRate']) assert.equal(s[k], 0, k);
+  const q = S.stats([
+    { seed: 1, years: 2, ended: 'fired', yearRows: [y({ bookingsMoved: 2, surges: 3, surgesBooked: 1, surgesToInvite: 2 }), y({ year: 2, bookingsReleased: 1, surges: 1 })] },
+    { seed: 2, years: 1, ended: 'fired', yearRows: [y({ bookingsMoved: 1 })] },
+  ]);
+  assert.equal(q.movedYearRate, 2 / 3);
+  assert.equal(q.releasedYearRate, 1 / 3);
+  assert.equal(q.surgeMean, 4 / 3);
+  assert.equal(q.surgeBookedRate, 1 / 4, '声がけ済みの急上昇 ÷ 急上昇の回数');
+  assert.equal(q.surgeInviteYearRate, 1 / 3, '打診の前に声がけしていない歌手が急上昇した年 ÷ 年の数');
   // 行がなければ 0
   const z = S.stats([]);
-  for (const k of ['rosterSizeMean', 'rosterSizeMin', 'rosterSizeMax', 'subZeroRate', 'subShortRate', 'cutSingerRate', 'bookedMean', 'bookedSameFirstRate']) assert.equal(z[k], 0, k);
+  for (const k of ['rosterSizeMean', 'rosterSizeMin', 'rosterSizeMax', 'subZeroRate', 'subShortRate', 'cutSingerRate', 'bookedMean', 'bookedSameFirstRate', 'movedYearRate', 'releasedYearRate', 'surgeMean', 'surgeBookedRate', 'surgeInviteYearRate']) assert.equal(z[k], 0, k);
 });
 
 // T-151（D-042。docs/api.md 9.5節）：retireYearRate は canRetire の年 ÷ すべての年、retireRunRate は canRetire の年が1回でもあったプレイ ÷ プレイの数

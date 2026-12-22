@@ -35,7 +35,7 @@ const NAMES = {
   ],
   randomEvents: [['news', 'スポンサーのニュース'], ['guest', '急な話'], ['trouble', 'トラブル']],
   newsKinds: [['boom', '好調'], ['scandal', '不祥事']],
-  momentumKinds: [['hit', '新曲のヒット'], ['drama', 'ドラマの主題歌'], ['slump', 'ツアーの不調'], ['duet', '共演で話題']],
+  momentumKinds: [['hit', '新曲のヒット'], ['drama', 'ドラマの主題歌'], ['slump', 'ツアーの不調'], ['duet', '共演で話題'], ['surge', '急上昇']],
   feedKinds: [
     ['month', '月の見出し'], ['world', '他局・世の中の動き'], ['singer', '歌手の勢い・人気'],
     ['money', 'お金の動き'], ['event', 'イベント'], ['trouble', 'トラブル'],

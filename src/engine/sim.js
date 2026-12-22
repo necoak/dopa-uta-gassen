@@ -460,12 +460,22 @@
       // T-703（docs/api.md 12.7）：声がけ会議で声をかけた組の数（0〜6）と、それがおすすめ（booking.recommend）と全部同じ枠・同じ歌手だったか
       booked: track.booked,
       bookedAsRecommended: track.bookedAsRecommended,
+      // T-704（docs/api.md 12.3・12.7）：約束を破った数（曲順で枠を動かした組・打診で外した組。2つの AI は自分から破らないので 0 のはず）と、
+      // 急上昇の回数（そのうち声がけ済みの歌手、声がけしていない歌手で打診の前に起きた分）
+      bookingsMoved: track.bookingsMoved,
+      bookingsReleased: track.bookingsReleased,
+      surges: track.surges,
+      surgesBooked: track.surgesBooked,
+      surgesToInvite: track.surgesToInvite,
     };
   }
 
   // 年ごとに数え直すもの（yearRow の材料のうち、イベントから数えるもの）
   function newTrack() {
-    return { leftAtStage: null, guestInvited: false, subCandidates: [], cutOpened: 0, cutSingerOffered: 0, booked: 0, bookedAsRecommended: false };
+    return {
+      leftAtStage: null, guestInvited: false, subCandidates: [], cutOpened: 0, cutSingerOffered: 0, booked: 0, bookedAsRecommended: false,
+      bookingsMoved: 0, bookingsReleased: 0, surges: 0, surgesBooked: 0, surgesToInvite: 0,
+    };
   }
 
   sim.playRun = function (options) {
@@ -517,6 +527,13 @@
           track.booked = ev.picks.length;
           track.bookedAsRecommended = ev.picks.length === Object.keys(rec).length && ev.picks.every((p) => rec[p.slot] === p.singerId);
         }
+        else if (ev.type === 'bookingMoved') track.bookingsMoved += ev.moves.length;
+        else if (ev.type === 'bookingReleased') track.bookingsReleased += 1;
+        else if (ev.type === 'surged') {
+          track.surges += 1;
+          if (ev.booked) track.surgesBooked += 1;
+          else if (!res.state.done.includes('offer')) track.surgesToInvite += 1;
+        }
         else if (ev.type === 'rejected') ended = 'cap';
       }
       state = res.state;
@@ -558,6 +575,8 @@
     const subWant = Dopa.config.trouble.substitute.candidates;
     // 声がけ（T-703）：声をかけた組の数の合計と、1年目の声がけがおすすめと同じだったプレイの数
     const bk = { sum: 0, firstSame: 0 };
+    // 約束と急上昇（T-704）：枠を動かした年・外した年の数、急上昇の回数の合計とそのうち声がけ済みの歌手、打診の前に声がけしていない歌手に起きた年の数
+    const pr = { moved: 0, released: 0, surges: 0, surgesBooked: 0, invite: 0 };
     let yearsSum = 0;
     for (const r of rows) {
       yearsSum += r.years;
@@ -610,6 +629,11 @@
         }
         bk.sum += y.booked || 0;
         if (y.year === 1 && y.bookedAsRecommended) bk.firstSame += 1;
+        if (y.bookingsMoved) pr.moved += 1;
+        if (y.bookingsReleased) pr.released += 1;
+        pr.surges += y.surges || 0;
+        pr.surgesBooked += y.surgesBooked || 0;
+        if (y.surgesToInvite) pr.invite += 1;
         sc.cutOpened += y.cutOpened || 0;
         sc.cutSinger += y.cutSingerOffered || 0;
       }
@@ -670,6 +694,13 @@
       // （分母は1年目の年の数）。不変条件にしない
       bookedMean: per(bk.sum, t.years),
       bookedSameFirstRate: per(bk.firstSame, t.firstCount),
+      // 参考（T-704。docs/api.md 12.3・12.7）：声がけした歌手の枠を動かした年・声がけを外した年の割合、急上昇の回数（1年あたり）、
+      // 急上昇した歌手が声がけ済みだった割合（分母は急上昇の回数）、打診の前に声がけしていない歌手が急上昇した年の割合。不変条件にしない
+      movedYearRate: per(pr.moved, t.years),
+      releasedYearRate: per(pr.released, t.years),
+      surgeMean: per(pr.surges, t.years),
+      surgeBookedRate: per(pr.surgesBooked, pr.surges),
+      surgeInviteYearRate: per(pr.invite, t.years),
     };
   };
 

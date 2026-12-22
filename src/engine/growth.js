@@ -7,6 +7,7 @@
 //
 // state に入れる形（uta.js が持つ。JSON にできる素の値だけ。年をまたいで残す）：
 //   farewellHints = [singerId]            今年、引退のほのめかしが立っている歌手（view の singer.farewellHint。次の nextYear で引退する）
+//   grudges       = [{ singerId, year }]  約束を破られた歌手（booking.js の頭の注。T-704）
 //   farewells     = [{ id, name, year }]  引退した歌手（year は最後に顔ぶれにいた年）。名前をデビューの歌手に使い回さないために残す
 //
 // 決まり（数値は config.growth の頭の注。どれも仮）：
@@ -15,13 +16,15 @@
 //   (2) 数値の動き：顔ぶれの並びの順に、人気・歌唱力・話題性を目安へ戻し（＋ぶれ）、安定度を目安へ戻し、
 //       ギャラの相場を、動いたあとの人気・話題性と (1) のあとの格と、生まれのときの個人差（feeJitter）から決め直す
 //       （singers.feeAt。毎年の乱数で引き直さない。T-152・D-043。docs/api.md 4節「ギャラの相場が毎年動く決まり」）。
-//       年の途中（勢い・人気の上下、週刊誌の報道）では相場を動かさないので、相場が動くのはここと生まれのときだけ
+//       年の途中（勢い・人気の上下、週刊誌の報道）では相場を動かさない。例外は急上昇だけ（T-704。calendar.js の rollAmbient。上がるだけ）
 //   (3) 引退：ほのめかしが立っていた歌手が引退する（followThrough。1 なら乱数を引かない）。その歌手の相性も消える
 //   (4) 相性の入れかわり：残った相性を1つずつ fade の確率で消す
 //   (5) デビュー：人数を引き、顔ぶれの人数の幅に収める。1人ずつ ジャンル → 歌手の数値（singers.createSinger。出場回数 0）→ 名前。
 //       全員の名前のあとに持ち味（T-617。企画書15.2a）。名前は顔ぶれ・引退した歌手・名物歌手（config.singer.stars）の名前と重ならない
 //   (6) 相性を足す：仲よし・不仲の数が config.singer.relations に足りない分を singers.makeRelations で足す
 //   (7) 次の年のほのめかし：(5) でデビューした歌手を除いて、顔ぶれの並びの順に確率で立てる（maxPerYear 人まで）
+//   (8) 約束を破られた歌手（state.grudges。booking.js。T-704）：去年（終わった年）の分だけを残す（引退した歌手の分も消す）。乱数を引かない。
+//       企画書16.3「翌年の声がけ・打診で断りやすくなる」＝翌年だけ効き、その次の年には消えている（D-074 (b7)）
 //
 // 乱数を引く順（変えると、2年目からの結果が全部変わる。docs/api.md 1節）：
 //   (2) 歌手ごとに between（人気のぶれ）→ between（歌唱力のぶれ）→ between（話題性のぶれ）→ next（使わない。下の注）
@@ -72,6 +75,14 @@
     return Dopa.util.clamp(p, 0, f.max);
   };
 
+  // いまの人気・話題性・格と、生まれのときの個人差・持ち味から決めた相場（singers.feeAt。乱数を引かない）。年をまたぐ決め直し（drift）と、
+  // 年の途中の急上昇の決め直し（calendar.js の rollAmbient。上がるだけ。T-704。企画書16.7。D-075 H1）が同じ関数を使う。
+  // 個人差のない歌手（T-152 より前の形の state）は個人差 0、T-617 から持ち味（堅実で安い）の効き目も入れる
+  growth.feeNow = function (s) {
+    const jitter = typeof s.feeJitter === 'number' ? s.feeJitter : 0;
+    return Dopa.singers.feeAt(s.popularity, s.buzz, Dopa.singers.tierOf(s.appearances), jitter, s.trait);
+  };
+
   // (2) 歌手1人の数値を1年ぶん動かす（singer を書き換える）
   function drift(rng, s) {
     const d = cfg().drift;
@@ -91,9 +102,7 @@
     s.stability = clampStat(s.stability + d.stability.rate * (Dopa.singers.stabilityAnchor(s.buzz, tier, s.trait) - s.stability), 'stability');
     // T-151 までのギャラの spread の1つぶんを引いて使わない（上の「乱数を引く順」の (2)）
     rng.next();
-    // 個人差のない歌手（T-152 より前の形の state）は個人差 0 として決める
-    const jitter = typeof s.feeJitter === 'number' ? s.feeJitter : 0;
-    s.fee = Dopa.singers.feeAt(s.popularity, s.buzz, tier, jitter, s.trait); // T-617：持ち味（堅実で安い）の効き目も入れる
+    s.fee = growth.feeNow(s);
   }
 
   // (5) デビューの人数（引退のあとの人数 size から、顔ぶれの幅に収める）
@@ -190,6 +199,9 @@
       if (rng.chance(growth.hintChance(s)) && hints.length < g.farewell.maxPerYear) hints.push(s.id);
     }
     state.farewellHints = hints;
+
+    // (8) 約束を破られた歌手
+    state.grudges = Dopa.booking.carryGrudges(state);
 
     return { farewell, debuted };
   };

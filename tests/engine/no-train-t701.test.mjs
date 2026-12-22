@@ -219,6 +219,8 @@ test('(4) 年の中の歌手の数値：advance のほかの操作では動か�
           at(e.singerId)[e.field] += e.after - e.before;
           by.momentum += 1;
         }
+        // T-704（企画書16.7。D-075 H1）：急上昇した歌手だけ、相場も上がる（前の期待：相場は年の途中で動かない）
+        for (const e of r.events) if (e.type === 'surged') at(e.singerId).fee = e.fee.after;
         const announced = r.events.some((e) => e.type === 'eventOpened' && e.key === 'announce');
         for (const s of plain(r.state.singers)) {
           const w = at(s.id);
@@ -259,6 +261,8 @@ test('(5) 乱数の順：企画会議を閉じるまでは、育成スピンを�
     assert.deepEqual([s.booking, plain(s.bookings)], [null, []]);
     delete s.booking;
     delete s.bookings;
+    assert.deepEqual(plain(s.grudges), []); // T-704 で足したキー（約束を破られた歌手）も同じ
+    delete s.grudges;
     assert.equal(createHash('sha256').update(JSON.stringify(s)).digest('hex').slice(0, 16), want.hash, `seed ${seed}`);
   }
 });
@@ -283,7 +287,7 @@ test('(6) M6 の形の保存（1年目・3年目の始め）：broken でなく�
     delete run.train;
     delete run.counts.spins.train;
     assert.ok(!('bookings' in run) && !('booking' in run), '足場：M6 の形には声がけのキーがない');
-    Object.assign(run, { bookings: [], booking: null }); // T-703（docs/api.md 12.6）：足りないキーは年の始めの値で埋める
+    Object.assign(run, { bookings: [], booking: null, grudges: [] }); // T-703・T-704（docs/api.md 12.6）：足りないキーは年の始めの値で埋める
     assert.deepEqual(plain(s), run);
     // いちど書き直せば、いまの形の保存（train なし）になり、同じものに読める
     const again = Dopa.save.parse(Dopa.save.serialize({ best: parsed.best, run: Dopa.save.toRun(s) }));

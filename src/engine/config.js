@@ -431,11 +431,33 @@
   // weight はどれが起きるかの重み（ambient.worldWeight と並べて引く）、text は履歴の文のひな形
   // （{name} 歌手の名前、{field} 数値の名前（ambient.fieldLabels）、{before}・{after} 動く前と後）。
   // 動いたあとは config.singer.statRange の中に収める。数値はすべて仮（見本の AMBIENT の +6・+4・−5・+3 を幅にした。M1 で決める）
+  //
+  // 急上昇 surge（企画書16.4・16.7「急上昇」。docs/api.md 12.3。D-075 H1・D-076 (2)。T-704。式は calendar.js の rollAmbient）：
+  //   afterBooking … true なら、声がけ会議を閉じたあとだけに起きる（5月27日から）。その前は重みに入れない（引く順は T-703 までと同じ）
+  //   deltas … 動かす数値ごとの幅（両端を含む。並びの順に引く）。人気と勢いの両方が大きく上がる。field・delta は持たない
+  //   text … {name} 歌手の名前、{changes} 動いた数値を ambient.changeText の形で listSeparator（・）でつないだもの（最後に、相場が上がれば feeText）。
+  //          今年声がけした歌手なら後ろに bookedText を足す（約束の額のまま＝早く声をかけた得）
+  //   起きた歌手だけ、その場で相場（singer.fee）を生まれの式で決め直す（上がるだけ。growth.feeNow）
+  //   weight 0.3 の理由（仮。T-708 で決める）：声がけ会議のあとは1年に約33回ここで引くので、0.3 ÷ 6.3 で1年に約1.6回。打診（9月5日）の前に
+  //     声がけしていない歌手が急上昇する年が約4割＝「呼びたいのに枠とぶつかる」場面が年に時々起きる（毎年ではない）
+  //   deltas の理由（仮。T-708 で決める）：人気 ＋10〜16 はドラマの主題歌（＋2〜5）の約4倍、勢い ＋8〜12 は新曲のヒット（＋4〜8）の約2倍。
+  //     顔ぶれの真ん中（50前後）の歌手が、声がけした歌手の上のほう（65前後）に並ぶか追い越す。これより大きい・多いと、顔ぶれの人気と勢いの平均が
+  //     年ごとに上がっていく（growth.drift の shift は急上昇の前の値のまま。宿題 H-008 (2) のテスト＝1年目から3未満。余裕は小さい）
   const momentumKinds = [
     { key: 'hit', label: '新曲のヒット', field: 'buzz', delta: [4, 8], weight: 1, text: '{name} の新曲がネットで話題（{field} {before}→{after}）' },
     { key: 'drama', label: 'ドラマの主題歌', field: 'popularity', delta: [2, 5], weight: 1, text: '{name} がドラマの主題歌に決まった（{field} {before}→{after}）' },
     { key: 'slump', label: 'ツアーの不調', field: 'buzz', delta: [-7, -3], weight: 1, text: '{name} のツアーの客入りが今ひとつ（{field} {before}→{after}）' },
     { key: 'duet', label: '共演で話題', field: 'buzz', delta: [2, 4], weight: 1, text: '{name} が音楽番組の共演で話題（{field} {before}→{after}）' },
+    {
+      key: 'surge',
+      label: '急上昇',
+      weight: 0.3, // 仮（上の注）
+      afterBooking: true,
+      deltas: { popularity: [10, 16], buzz: [8, 12] }, // 仮（上の注）
+      text: '{name} の新曲が大ヒットし、人気急上昇！（{changes}）',
+      feeText: '相場 {before}→{after}億円',
+      bookedText: '。声がけ済みなので約束の額のまま',
+    },
   ];
 
   // 年の進行の裏側で、何も起きなかった日に流れるもの（企画書2節「時間の進み方」の履歴の例、docs/api.md 4.2節の (4)。T-103）。
@@ -445,6 +467,7 @@
     prob: 0.16,
     worldWeight: 2,
     fieldLabels: { buzz: '勢い', popularity: '人気' },
+    changeText: '{field} {before}→{after}', // 急上昇（momentumKinds の surge）の文の {changes} の1つ（T-704）
     world: [
       '他局が年末特番の出演者を少しずつ発表',
       '他局が年越し番組の目玉を予告',
@@ -565,6 +588,9 @@
       booking: '声がけ料（{name}）',
       bookingRest: '出演料の残り（{name}。発表で払う）',
       bookingRestPaid: '出演料の残り（{name}）',
+      // T-704 で足した行の見出し（企画書16.3「約束を破ると」）。どちらも使ったお金。{name} は歌手の名前
+      adjust: '調整費（{name}）', // 声がけした歌手の枠（曲順の位置）を動かした（曲順の確定で払う）
+      bookingPenalty: '違約金（{name}）', // 声がけした歌手を外した（打診の画面で取り消したときに払う）
       // T-106 で足した行の見出し。boom・scandal・reuseSet・borrow は合計の増減（boom・reuseSet・borrow は＋、scandal は−）、
       // guest・guestPenalty は使ったお金（−で見せる）。代わりのスポンサーの協賛は sponsor の見出しを使う。{name} はスポンサー・急な話の出演者の名前
       boom: '追加の協賛（{name}）', // スポンサーの好調（企画書2節「勝手に起きるもの」）
@@ -715,24 +741,38 @@
   //   (1) イベント枠（featureSlot）に、今年のテーマに合う歌手（Dopa.singers.themeFit）のうち、使える額に収まるいちばん人気の高い歌手
   //   (2) ほかの枠を後ろ（大トリ）から前へ順に、人気の高い順に見て、使える額の残りに収まる最初の歌手で埋める
   //       （(1) の歌手がいなくてイベント枠が空いていれば、イベント枠もこの順の中で埋める）。収まる歌手がいなくなったら、あとの枠は空けておく
+  //   去年の約束を破られた歌手（声がけで選べない）は入れない（T-704）
+  // slots の note：枠の意味の一言（企画書16.2「枠ごとの意味」。D-078 (4)。view の booking.slots[].note。T-704 で画面の定数から移した）
+  // 約束を破ると（企画書16.3・16.7。docs/api.md 12.3。T-704。式は booking.js。値はどれも仮＝T-708 で決める）：
+  //   動かす（move）：曲順の確定で、声がけした歌手が自分の枠の位置（show.slotIndex）にいなければ、その歌手ごとに
+  //     調整費 ＝ fixed ＋ rest × restRate（億円。money.decimals で丸める。rest は約束の残り＝企画書16.3「残りの払いが値上がりする」）と、機嫌 −1。
+  //     機嫌が負の歌手は、本番で 伝説の名演〜ふつう の確率を、それぞれ moodGrade × |機嫌| の割合だけ1つ下の出来へ寄せる（持ち味 clutch の逆の形。show.js の shiftDown）
+  //     fixed 0.3・restRate 0.5 の理由：残りは1組 0.2〜0.8億円なので、1組 0.4〜0.7億円＝出演料1組ぶんほど。いちばん安い演出（1.3億円）の3分の1〜半分で、払えるが痛い
+  //     moodGrade 0.2 の理由：イベント枠の寄せ（feature.grade 0.15）で得た分より、機嫌の下がりのほうが少し大きい
+  //   外す（release）：打診の画面で取り消すと、違約金 ＝ rest × rate（企画書16.3「残りの払いの一部」）。声がけ料は戻らない。残りは払わない。
+  //     翌年だけ：声がけで選べない・打診で断られる確率に ＋ refusal（理由の行 offer.texts.grudge）
+  //     rate 0.5 の理由：声がけ料（相場の3割）と合わせて相場の約6割を、出てもらわずに払う。refusal 0.25 は「不仲」の相手がいるときと同じ大きさ
   // =========================================================================
   const booking = {
     slots: [
-      { key: 'opener1', label: 'はじめの1組目', short: '1組目' },
-      { key: 'opener2', label: 'はじめの2組目', short: '2組目' },
-      { key: 'midpoint', label: '中締め', short: '中締め' },
-      { key: 'feature', label: 'イベント枠', short: 'イベント' },
-      { key: 'tori', label: 'トリ', short: 'トリ' },
-      { key: 'ootori', label: '大トリ', short: '大トリ' },
+      { key: 'opener1', label: 'はじめの1組目', short: '1組目', note: '番組の入り。視聴率の立ち上がり' },
+      { key: 'opener2', label: 'はじめの2組目', short: '2組目', note: '番組の入り。視聴率の立ち上がり' },
+      { key: 'midpoint', label: '中締め', short: '中締め', note: '前半の山' },
+      { key: 'feature', label: 'イベント枠', short: 'イベント', note: 'テーマの見せ場。★テーマの歌手だと効き目が大きい' },
+      { key: 'tori', label: 'トリ', short: 'トリ', note: 'いちばん見られる2組の1組目' },
+      { key: 'ootori', label: '大トリ', short: '大トリ', note: '最後の1組。いちばん見られる2組' },
     ],
     featureSlot: 'feature', // テーマの見せ場の枠（slots のキー）
     depositRate: 0.3, // 企画書16.3「3割ほど」。動かさない（D-075）
     totalRate: 0.9, // 企画書16.7「声がけの得」：声がけの合計 ÷ 年の初めの相場。仮（T-708 で決める）
     feature: { grade: 0.15, rating: 1.0 }, // イベント枠の効き目（上の注）。仮（T-708 で決める）
     share: 0.4, // おすすめが使う額の、予算の合計に対する割合。仮（T-708 で決める）
+    move: { fixed: 0.3, restRate: 0.5, moodGrade: 0.2 }, // 枠を動かしたとき（上の注）。仮（T-708 で決める）
+    release: { rate: 0.5, refusal: 0.25 }, // 声がけを外したとき（上の注）。仮（T-708 で決める）
     texts: {
       recommend: 'イベント枠はテーマに合う歌手、ほかは人気の高い順に大トリから（予算の範囲で）',
       recommendNone: '予算が少ないので、声がけは見送る',
+      grudge: '去年の約束を破られた', // 声がけで選べない理由（view の booking.rows[].reason。T-704。D-074 (b7)）
     },
   };
 
@@ -867,6 +907,10 @@
     // 声がけ会議を閉じたときの文（T-703）。{count} は声がけした組の数、{deposit} は声がけ料の合計、{rest} は取り分けた残りの合計（億円）
     booking: '{count}組に声をかけた（声がけ料 {deposit}億円・発表で払う残り {rest}億円）',
     bookingNone: '声がけはせずに進む',
+    // 約束を破ったときの文（T-704。企画書16.3）。bookingReleased は打診の画面で取り消したとき（{penalty} 違約金、{rest} 払わなくなった残り）、
+    // orderAdjusted は曲順の確定で枠を動かしたとき（order の代わり。{count} 動かした組の数、{amount} 調整費の合計。億円）
+    bookingReleased: '{name}への声がけを取り消した（違約金 {penalty}億円。残り {rest}億円は払わない）',
+    orderAdjusted: '曲順を発表した（トリは{tori}、大トリは{ootori}）。約束の枠から動かした{count}組に調整費 {amount}億円',
     // スポンサーのニュース・急な話・ケチ進行を閉じたときの文（T-106。見本の文）。{name} はスポンサー・出演者の名前、
     // {replacement} は代わりのスポンサーの名前、{what} は急な話の出演者の説明、{list} はケチ進行でやったこと（listSeparator でつなぐ）
     newsBoom: '{name}の新商品が大ヒット。追加の協賛',
@@ -1021,6 +1065,7 @@
       fee: { low: 'ギャラが相場より安い', high: 'ギャラを上乗せした' }, // 提示の分が 0 でない提示だけ
       relation: '{name} が出る（{reason}）', // {name} 相性の相手、{reason} 相性の理由
       soughtAfter: '引く手あまた（忙しい）', // 持ち味「引く手あまた」の分（singer.traits の soughtAfter の effect.refusal。T-617。docs/api.md 11.7 (u3)）
+      grudge: '去年、約束を破られた', // 去年声がけを外した歌手の分（booking.release.refusal。その翌年だけ。T-704。企画書16.3）
       // ほかに頼める歌手が残っていない（頼める歌手の数が残りの枠の数と同じ）ときは断らない（どんな打診の並びでもそろうように。T-105 で dev-engine が決めた）
       lastResort: 'ほかに頼める歌手が残っていない',
       pLabel: '{pct}%', // {pct} は確率の百分率（整数）

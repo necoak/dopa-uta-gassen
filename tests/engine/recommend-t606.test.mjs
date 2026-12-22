@@ -296,7 +296,9 @@ test('(5) notice：予算会議は回したあとだけ、ニュースは好調�
       if (s.phase === 'cut' && Dopa.money.left(s.money) >= 0) want = HOLD;
       if (s.phase === 'news' && s.news.kind === 'scandal') scandal += 1;
       assert.deepEqual(n, want, `seed ${seed} ${s.phase}`);
-      if (n) assert.deepEqual(plain(acts), [{ type: 'proceed' }], '知らせだけの画面は proceed しか出せない');
+      // T-704：打診のそろったあとは、声がけの取り消し（releaseBooking）も後ろに出る（前の期待：proceed だけ）
+      if (n) assert.deepEqual(plain(acts).filter((a) => !(s.phase === 'offer' && a.type === 'releaseBooking')), [{ type: 'proceed' }], '知らせだけの画面は proceed しか出せない');
+      if (n) assert.equal(acts[0].type, 'proceed');
       seen[s.phase + (n ? ':notice' : '')] = true;
       s = D.apply(s, Dopa.sim.decide(s, 'balanced') || acts[0]).state;
     }

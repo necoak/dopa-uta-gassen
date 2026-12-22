@@ -57,7 +57,9 @@ const CUTS = (() => {
 // (1) notice の境目
 // ---------------------------------------------------------------------------
 
-test('(1a) 打診：最後の1組が承諾する前は notice が null（判断の場面）、承諾してそろったあとは { only, holdSec } で actions は [proceed] だけ', () => {
+test('(1a) 打診：最後の1組が承諾する前は notice が null（判断の場面）、承諾してそろったあとは { only, holdSec } で actions は proceed（と、声がけの取り消し）だけ', () => {
+  // T-704（企画書16.3・16.4）：声がけした歌手の取り消し（releaseBooking）は、そろったあとも出る。約束を守って進む人のタップを増やさないため、
+  // 知らせだけの画面のまま（前の期待：actions は [proceed] だけ → 新しい期待：先頭が proceed で、ほかは releaseBooking だけ）
   let checked = 0;
   for (const seed of [1, 2, 3, 4, 5, 6]) {
     let s = until(U.create({ seed }), 'offer');
@@ -75,7 +77,7 @@ test('(1a) 打診：最後の1組が承諾する前は notice が null（判断�
         if (s.cast.length === Dopa.casting.need() && before === Dopa.casting.need() - 1) {
           // 最後の1組が承諾した直後
           assert.deepEqual(plain(U.view(s).notice), HOLD, `seed ${seed}：最後の1組が承諾したあと`);
-          assert.deepEqual(plain(U.actions(s)), [{ type: 'proceed' }]);
+          assert.deepEqual(plain(U.actions(s)), [{ type: 'proceed' }, ...s.bookings.map((b) => ({ type: 'releaseBooking', singerId: b.singerId }))]);
           checked += 1;
         }
       } else {

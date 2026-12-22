@@ -130,7 +130,8 @@ const isStart = (s) => s.phase === 'year' && s.day === 0;
 // 往復とその後の遊びを見るシード（balanced で3年目まで届く。足場で確かめる）
 // T-617（企画書15.2a）：最初の顔ぶれが名物歌手になり乱数の順が変わって、seed 7 は2年目で終わるようになったので、3年目より先まで届く seed 9 にした（足場）
 // T-703（企画書16.2）：暦が変わり AI が声がけをするようになって、seed 9 は2年目で終わるようになったので、6年目まで届く seed 7 に戻した（足場）
-const RT_SEED = 7;
+// T-704（企画書16.4）：急上昇が入って乱数の順が変わり、seed 7 は2年目で終わるようになったので、6年目まで届く seed 2 にした（足場）
+const RT_SEED = 2;
 const RT_PLAY = playAll(RT_SEED, 'balanced');
 const RT_STARTS = RT_PLAY.filter(isStart);
 const YEAR1 = RT_STARTS[0];
@@ -379,7 +380,7 @@ for (const [label, make] of UNREADABLE) {
 test('T-303 resume：create の state のキーが1つでも欠けるか、どのキーの値が文字列 "x" に替わっても null（resume が見るキーは create のキーと同じ）', () => {
   const keys = Object.keys(YEAR1);
   // T-703（docs/api.md 12.6）：声がけのキーは、M6 までの形の保存にはないので、欠けていれば年の始めの値で埋めて読む（前の期待：どのキーも欠けたら null）
-  const FILLED = ['booking', 'bookings'];
+  const FILLED = ['booking', 'bookings', 'grudges']; // grudges は T-704（T-703 までの形の保存にはない）
   assert.ok(S.resume(plain(YEAR1)), '足場：元の run が読めない');
   for (const k of keys) {
     if (FILLED.includes(k)) assert.equal(json(S.resume(badRun((r) => delete r[k]))[k]), json(YEAR1[k]), 'キー ' + k + ' を埋めて読む');

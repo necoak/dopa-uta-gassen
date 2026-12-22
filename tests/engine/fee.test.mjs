@@ -52,7 +52,7 @@ function checkFees(D, state, label) {
 }
 
 // actions の先頭で years 年目の結果まで回す。更迭の年は growth.test.mjs の playYears と同じく「目標に届かず」に書き換えて続ける。
-// onYearStart(state)：create の直後と nextYear の直後。onInYear(before, after)：nextYear 以外の操作の前後
+// onYearStart(state)：create の直後と nextYear の直後。onInYear(before, after, events)：nextYear 以外の操作の前後
 function playYears(E, seed, years, { onYearStart, onInYear } = {}) {
   let s = E.create({ seed });
   if (onYearStart) onYearStart(s);
@@ -72,7 +72,7 @@ function playYears(E, seed, years, { onYearStart, onInYear } = {}) {
     }
     const r = E.apply(s, E.actions(s)[0]);
     assert.notEqual(r.events[0] && r.events[0].type, 'rejected', s.phase);
-    if (onInYear) onInYear(s, r.state);
+    if (onInYear) onInYear(s, r.state, r.events);
     s = r.state;
   }
   throw new Error('歩数の上限');
@@ -288,18 +288,27 @@ test('通しで：相場は年の始めの（人気・話題性・格・個人�
 });
 
 // T-701（企画書16.1）：育成スピンがなくなったので、育成スピンの回数と動きの確かめ（trainSteps・trainMoved）を外した
-test('2 年の途中（勢い・人気の上下、週刊誌の報道、発表の話題性）では、人気・話題性が動いても相場は動かない（3 シード × 2年）', () => {
+// T-704（企画書16.7「急上昇では、その歌手の相場が上がる（上がるだけ）」。D-075 H1）：前の期待「年の途中で相場は動かない」→ 新しい期待「急上昇した歌手の
+// 相場だけが、生まれの式の額まで上がる。ほかは動かない」
+test('2 年の途中（勢い・人気の上下、週刊誌の報道、発表の話題性）では、人気・話題性が動いても相場は動かない。動くのは急上昇した歌手だけで、上がるだけ（6 シード × 2年）', () => {
   let movedStats = 0;
+  let surged = 0;
   let steps = 0;
-  for (const seed of [11, 12, 13]) {
+  for (const seed of [11, 12, 13, 14, 15, 16]) {
     playYears(U, seed, 2, {
-      onInYear: (before, after) => {
+      onInYear: (before, after, events) => {
+        const up = {};
+        for (const e of events) if (e.type === 'surged') up[e.singerId] = e.fee.after;
         const a = byId(before);
         for (const s of after.singers) {
           const x = a[s.id];
           assert.ok(x, '年の途中で顔ぶれは変わらない');
           if (x.popularity !== s.popularity || x.buzz !== s.buzz) movedStats += 1;
-          assert.equal(s.fee, x.fee, `${s.id}：${before.phase} で相場 ${x.fee}→${s.fee}`);
+          if (up[s.id] !== undefined) {
+            assert.equal(s.fee, up[s.id]);
+            assert.ok(s.fee >= x.fee, `${s.id}：急上昇で相場が下がった`);
+            surged += 1;
+          } else assert.equal(s.fee, x.fee, `${s.id}：${before.phase} で相場 ${x.fee}→${s.fee}`);
           assert.equal(s.feeJitter, x.feeJitter);
         }
         steps += 1;
@@ -308,6 +317,7 @@ test('2 年の途中（勢い・人気の上下、週刊誌の報道、発表の
   }
   assert.ok(steps > 0);
   assert.ok(movedStats > 0, '年の途中で人気・話題性が動いた歌手がいる（見ていることが空でない）');
+  assert.ok(surged > 0, '急上昇した歌手がいる（見ていることが空でない）');
 });
 
 test('2 打診の額は、年の途中で人気が上がっても、その年の始めの相場から出す（相場 × 提示の倍率）', () => {
@@ -360,6 +370,9 @@ test('3 create の state は T-151 と同じ（歌手の個人差のキー feeJi
     assert.deepEqual([s.booking, s.bookings], [null, []]);
     delete s.booking;
     delete s.bookings;
+    // T-704（企画書16.3）で足したキー（約束を破られた歌手。はじめは空）を除く
+    assert.deepEqual(s.grudges, []);
+    delete s.grudges;
     // T-617（企画書15.2a）で足したキー（star・trait・face。名物歌手の印・持ち味・顔）も除く。持ち味は名前の流れで名前のあとに引き、
     // 顔は乱数を引かないので、除けば T-151 と同じ
     for (const x of s.singers) {

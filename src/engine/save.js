@@ -10,6 +10,7 @@
 // M6（T-617。企画書15.2a）で resume が、持ち味・顔・名物歌手の印のない歌手（M5 の形の保存）に乱数を引かずに埋めるようにした。保存の形・版・RUN_SHAPE は変えていない。
 // M7（T-701。企画書16.1。docs/api.md 12.1）で create の state から train と counts.spins.train がなくなった。M6 までの形の保存にあれば resume が捨てる（dropOld）。版は変えていない。
 // M7（T-703。企画書16.2。docs/api.md 12.6）で create の state に bookings・booking が増えた。M6 までの形の保存になければ resume が年の始めの値で埋める（fillNew）。版は変えていない。
+// M7（T-704。企画書16.3。docs/api.md 12.6）で create の state に grudges（約束を破られた歌手。年をまたいで残す）が増えた。T-703 までの形の保存になければ空で埋める（fillNew）。版は変えていない。
 
 (function (global) {
   const Dopa = (global.Dopa = global.Dopa || {});
@@ -137,7 +138,7 @@
     choices: 'obj', money: 'obj', cast: 'arr', offers: 'obj', happened: 'obj', trouble: 'objOrNull', dropouts: 'arr',
     news: 'objOrNull', guestOffer: 'objOrNull', guest: 'objOrNull', reuseSet: 'bool', order: 'arrOrNull',
     show: 'objOrNull', borrow: 'num', cutting: 'objOrNull', cuts: 'arr', cutTimes: 'num', judged: 'objOrNull',
-    feed: 'arr', counts: 'obj', bookings: 'arr', booking: 'objOrNull',
+    feed: 'arr', counts: 'obj', bookings: 'arr', booking: 'objOrNull', grudges: 'arr',
   };
 
   function isKind(x, kind) {
@@ -162,6 +163,7 @@
   //   cast   ：[{ id: 文字列, fee: 数, … }]（uta.js の頭の注）
   //   choices：{ theme: 文字列 | null, host: 文字列 | null, sponsors: [文字列], stage: [文字列] }（M5。T-502。宿題 H-054 (2)。isChoicesShape）
   //   bookings：[{ slot: 文字列, singerId: 文字列, base・deposit・rest・mood: 数, … }]（T-703。booking.js の頭の注。年の始めは空）
+  //   grudges：[{ singerId: 文字列, year: 数 }]（T-704。同じ注。年の始めには去年の分が入っていることがある）
   // create がこれらの形を変えたら、ここも直す（tests/engine/save.test.mjs が create の形と同じかを見る）
   const COUNT_STEPS = ['month', 'week', 'day'];
   const COUNT_SPINS = ['budget', 'offer', 'search'];
@@ -186,6 +188,7 @@
     if (!(o.last === null || isRunShape(o.last))) return false;
     if (!s.cast.every((x) => isRunShape(x) && typeof x.id === 'string' && isNum(x.fee))) return false;
     if (!s.bookings.every((x) => isRunShape(x) && typeof x.slot === 'string' && typeof x.singerId === 'string' && ['base', 'deposit', 'rest', 'mood'].every((k) => isNum(x[k])))) return false; // T-703
+    if (!s.grudges.every((x) => isRunShape(x) && typeof x.singerId === 'string' && isNum(x.year))) return false; // T-704
     if (!isChoicesShape(s.choices)) return false; // M5（T-502。宿題 H-054 (2)）
     return true;
   }
@@ -233,6 +236,7 @@
     const has = (k) => Object.prototype.hasOwnProperty.call(state, k);
     if (!has('bookings')) state.bookings = [];
     if (!has('booking')) state.booking = null;
+    if (!has('grudges')) state.grudges = []; // T-704：T-703 までの形の保存には、約束を破られた歌手の記録がない
   }
 
   // state → 保存する run（年の始めの state の写し。JSON で往復できる素のオブジェクト）。年の始めでなければ null

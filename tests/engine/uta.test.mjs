@@ -147,7 +147,8 @@ test('1年：イベントが開いたら、その phase に入って止まる（
       plan: ['proceed', ...config.plan.themes.map(() => 'pickTheme'), ...Array(hostCount).fill('pickHost')],
       sponsor: ['proceed', ...config.sponsor.options.filter((x) => !x.spare).map(() => 'toggleSponsor')],
       // offer：開いたときは誰も決まっていないので、おまかせと、全員 × 提示の3つ。announce：決めて先へと、朱組 × 銀組の入れ替え
-      offer: ['autoOffer', ...Array(free * config.offer.fees.length).fill('offer')],
+      // T-704（企画書16.3）：いちばん後ろに、声がけした歌手の取り消し
+      offer: ['autoOffer', ...Array(free * config.offer.fees.length).fill('offer'), ...step.after.bookings.map(() => 'releaseBooking')],
       // T-107：発表の前に降板して枠を詰めると、組の数がそろわないことがある（docs/api.md 4.3節）ので、朱組の数 × 銀組の数
       announce: ['proceed', ...Array(open.key === 'announce' ? U.view(step.after).announce.teams.shu.length * U.view(step.after).announce.teams.gin.length : 0).fill('swapTeam')],
       // T-106：ニュースは proceed（不祥事は searchSponsor も）、急な話は見送る・呼ぶ（開くのは払えるときだけ）、ケチ進行は削り方だけ
@@ -440,7 +441,8 @@ test('履歴：勢い・人気の上下は momentum のイベントで歌手の�
         if (r.state.phase === 'result' && !atResult) atResult = r.state;
         const types = r.events.map((e) => e.type);
         // 並び：advanced → momentum（あれば）→ fed（あれば）→ eventOpened
-        const order = ['advanced', 'momentum', 'fed', 'eventOpened', 'slotsOpened', 'showStarted'];
+        const order = ['advanced', 'momentum', 'surged', 'fed', // surged は T-704
+          'eventOpened', 'slotsOpened', 'showStarted'];
         if (a.type === 'advance') {
           const idx = types.map((t) => order.indexOf(t));
           for (let i = 1; i < idx.length; i += 1) assert.ok(idx[i] >= idx[i - 1], types.join(','));
@@ -453,7 +455,7 @@ test('履歴：勢い・人気の上下は momentum のイベントで歌手の�
           }
           if (e.type !== 'momentum') continue;
           momentumCount += 1;
-          assert.ok(config.momentumKinds.some((k) => k.key === e.kind && k.field === e.field));
+          assert.ok(config.momentumKinds.some((k) => k.key === e.kind && (k.deltas ? e.field in k.deltas : k.field === e.field))); // T-704：急上昇は数値ごとに1つ
           assert.equal(values[e.singerId][e.field], e.before);
           values[e.singerId][e.field] = e.after;
           const range = config.singer.statRange[e.field];
@@ -463,7 +465,11 @@ test('履歴：勢い・人気の上下は momentum のイベントで歌手の�
         if (r.events.some((e) => e.type === 'slotsOpened')) {
           for (const c of r.state.cast) values[c.id].buzz = r.state.singers.find((x) => x.id === c.id).buzz;
         }
-        assert.equal(singerLines.length, r.events.filter((e) => e.type === 'momentum').length, '歌手の行1つに momentum 1つ');
+        // T-704（企画書16.4・16.7）：急上昇は行1つに surged 1つ（momentum は動いた数値ごと）。その歌手の相場も上がる
+        const surges = r.events.filter((e) => e.type === 'surged');
+        for (const e of surges) values[e.singerId].fee = e.fee.after;
+        const plainMoves = r.events.filter((e) => e.type === 'momentum' && e.kind !== 'surge');
+        assert.equal(singerLines.length, plainMoves.length + surges.length, '歌手の行1つに momentum 1つ（急上昇は surged 1つ）');
       },
     });
     // 1年のうち（結果まで）を見る。nextYear の年をまたぐ育ち（T-110）は result.test・growth.test で見る
