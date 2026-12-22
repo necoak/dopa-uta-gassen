@@ -17,7 +17,7 @@ import { PAGE, guard, waitReady } from './support.mjs';
 
 const SEED = 11; // 1年目の予算会議・打診・本番・結果と、2年目の4月1日の年をまたいだ知らせ
 const BOOM_SEED = 18; // 1年目にスポンサーの好調（news の notice.only）が出る
-const CUT_SEED = 6; // 2年目にケチ進行に入る（残り −4.3億円。「おまかせで削る」1回で7つ削って 2.1億円に戻る）。打診・本番は SEED で見る
+const CUT_SEED = 7; // 1年目の10月にスポンサーの不祥事でケチ進行に入る（残り −4.6億円。「おまかせで削る」1回で6つ削って 2.2億円に戻る。T-703 の声がけ会議のあとの数）。打診・本番は SEED で見る
 const LATE = 700; // 予定より遅れてよいミリ秒（タイマーと 10ms ごとの見回りの遅れ。WebKit・2並列でも収まる幅）
 const EARLY = 5; // 予定より早くてよいミリ秒（タイマーの丸め）。測り始めは、画面が待ちを始めた時刻（ui.notice.log・ui.motion.log の startedAt）か、
 // 押した瞬間（document の capture で記録）にする。evaluate の往復のあとから測ると、その分だけ短く出て揺れる
@@ -43,7 +43,7 @@ async function playTo(app, browser, want, seed = SEED) {
       budget: (v, s) => s.phase === 'budget',
       boom: (v, s) => nextIsBoom(s),
       result: (v, s) => s.phase === 'result',
-      offer: (v, s) => s.phase === 'offer', // 誰も決まっていない打診の始め
+      offer: (v, s) => s.phase === 'offer', // 打診の始め（決まっているのは声がけした6組だけ。T-703）
       offerLast: (v, s) => s.phase === 'offer' && v.offer.count === v.offer.need - 1, // あと1組
       showMid: (v, s) => s.phase === 'show' && v.show.index === 2, // 2組が歌ったあと
       showLast: (v, s) => s.phase === 'show' && v.show.index === v.show.total - 1, // 残りは大トリだけ
@@ -535,7 +535,7 @@ const offerCount = (browser) => browser.evaluate(() => (document.querySelector('
 async function autoFill(app, browser) {
   const { at, net } = await playTo(app, browser, 'offer');
   expect([at.screen, at.phase, at.year]).toEqual(['offer', 'offer', 1]);
-  expect(await offerCount(browser)).toBe('0／8組');
+  expect(await offerCount(browser)).toBe('6／8組'); // 声がけした6組は、打診の前から決まっている（企画書16.2）
   await browser.locator('.of-auto[data-auto]').click();
   const h = await waitHold(browser, 'offer', 'reel:offer');
   expectHold(h, 'offer');
@@ -557,10 +557,11 @@ test('notice offer touch', async ({ app, browser }) => {
   await noProblems(browser, net);
 });
 
-// そろったあとの「i」（くわしく見る）は戻る合図にならない。読んでいるあいだは戻らず、閉じたら待ち直した分で戻る
-test('notice offer info', async ({ app, browser }) => {
+// そろったあとの「i」（くわしく見る）は戻る合図にならない。読んでいるあいだは戻らず、閉じたら待ち直した分で戻る。
+// 打診の行の「i」と、声がけ済みの歌手の升（升そのものが「i」のボタン。T-709）の両方で見る
+for (const [name, sel] of [['notice offer info', '.of-list .of-item .sg-info'], ['notice offer info booked', '.of-list .of-bk-btn']]) test(name, async ({ app, browser }) => {
   const { h, net } = await autoFill(app, browser);
-  await browser.locator('.of-list .sg-info').first().click();
+  await browser.locator(sel).first().click();
   const o = await browser.evaluate(async (ms) => {
     const ui = globalThis.Dopa.ui;
     const at = () => [document.getElementById('app').getAttribute('data-screen'), ui.app.state.phase, !!ui.singerInfo.openId()];
@@ -659,7 +660,7 @@ const cutState = (browser) => browser.evaluate(() => {
 
 async function toCut(app, browser) {
   const { at, net } = await playTo(app, browser, 'cut', CUT_SEED);
-  expect([at.screen, at.phase, at.year]).toEqual(['cut', 'cut', 2]);
+  expect([at.screen, at.phase, at.year]).toEqual(['cut', 'cut', 1]);
   const c = await cutState(browser);
   expect(c.left).toBeLessThan(0);
   expect([c.auto, c.disabled, c.done]).toEqual(['おまかせで削る', true, 0]);

@@ -96,6 +96,26 @@
   "preset": "two"
  },
  {
+  "screen": "booking",
+  "preset": null
+ },
+ {
+  "screen": "booking",
+  "preset": "pick"
+ },
+ {
+  "screen": "booking",
+  "preset": "empty"
+ },
+ {
+  "screen": "booking",
+  "preset": "tight"
+ },
+ {
+  "screen": "booking",
+  "preset": "info"
+ },
+ {
   "screen": "stage",
   "preset": null
  },
