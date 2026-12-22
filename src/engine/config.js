@@ -226,7 +226,10 @@
     //     broad   { floor }          歌手を作るとき：どの世代の reach も、いちばん強い世代の × floor 以上にする
     //     thrifty { feeRate, stability }  singers.feeAt：相場 × feeRate。singers.stabilityAnchor（年をまたいで戻る先）と生まれの安定度に ＋ stability
     //     closer  { value }          show.gradeProbs：その歌手がトリか大トリのときだけ、clutch と同じ形で value
-    //     soughtAfter { refusal, buzz }  casting.refusal：断られる確率に ＋ refusal（理由の行 offer.texts.soughtAfter）。casting.announceBuzz：発表の話題性に ＋ buzz
+    //     soughtAfter { refusal, buzz, bookingRate }  casting.refusal：断られる確率に ＋ refusal（理由の行 offer.texts.soughtAfter）。casting.announceBuzz：発表の話題性に ＋ buzz。
+    //                                    booking.quote（T-703。企画書16.2・16.5・16.7）：声がけ料と残りを × bookingRate。仮（T-708 で決める）。
+    //                                    1.2 の理由：声がけの合計が 相場 × booking.totalRate × 1.2 ＝ 約1.08倍で、打診の上乗せ（1.3倍）より安く相場よりは高い
+    //                                    ＝「高いが、断られやすい人を確実に呼べる」になる。1.1 だと、相場の安い歌手では丸め（0.1億円）で消えて見えない
     //   持ち味のない歌手・知らないキー・effect にその項目がない（か効かない値：value 0、rate 1、weight 1 など）ときは効き目なし（singers.effectOf）
     traits: [
       { key: 'clutch', label: '本番で化ける', short: '化ける', text: '本番の出来が上に振れやすい（名演が出やすい）', debutWeight: 1, effect: { value: 0.1 } }, // 仮
@@ -236,7 +239,7 @@
       { key: 'broad', label: 'お茶の間の顔', short: 'お茶の間', text: 'どの世代にも少しずつ届く', debutWeight: 1, effect: { floor: 0.1 } }, // 仮（T-617 の2回目の調整1：0.4 → 0.1。I4 のため）
       { key: 'thrifty', label: '堅実で安い', short: '堅実', text: 'ギャラが相場より安く、安定度が高い（降板しにくい）', debutWeight: 1, effect: { feeRate: 0.8, stability: 10 } }, // 仮
       { key: 'closer', label: '大トリの貫禄', short: '貫禄', text: 'トリ・大トリで歌うとき、出来が上に振れやすい（ほかの出番では変わらない）', debutWeight: 1, effect: { value: 0.15 } }, // 仮
-      { key: 'soughtAfter', label: '引く手あまた', short: '多忙', text: '忙しくて打診を断られやすいが、出場が決まると発表で話題性が大きく上がる', debutWeight: 1, effect: { refusal: 0.1, buzz: 5 } }, // 仮
+      { key: 'soughtAfter', label: '引く手あまた', short: '多忙', text: '忙しくて打診を断られやすく声がけ料も高いが、出場が決まると発表で話題性が大きく上がる', debutWeight: 1, effect: { refusal: 0.1, buzz: 5, bookingRate: 1.2 } }, // 仮
     ],
     traitShortMax: 4, // 持ち味の札の字の上限（全角の字数。docs/api.md 11.7 (u2) の案）
     blurbMax: 24, // 紹介の一文の字の上限（全角の字数＝幅320で2行まで。docs/api.md 11.2 (q3) の案。名物歌手の stars[].blurb もこの中）
@@ -700,11 +703,18 @@
   // 声がけの額（年の初めの相場 base は歌手の相場 fee）：
   //   声がけ料 deposit ＝ base × depositRate（声がけ会議の確定で払う）
   //   残り     rest    ＝ base × totalRate − deposit（確定のときに取り分け、出場歌手の発表で払う）。どちらも money.decimals の桁で丸める
-  // おすすめ（開いたときに選ばれている声がけ。企画書16.2 の最後の行・15.3。config.sim と sim.js は読まない＝sim の balanced の AI と同じにしない）：
+  //   持ち味「引く手あまた」の歌手は、depositRate と totalRate の両方に singer.traits の effect.bookingRate を掛ける（D-074 (b15)）
+  // イベント枠の効き目（feature。企画書16.2「テーマに合う歌手をイベント枠に入れると、本番での効き目が大きい」。D-074 (b2)）：曲順のイベント枠の位置
+  //   （show.slotIndex の featureSlot）で歌う歌手がテーマに合う（Dopa.singers.themeFit）とき、声がけしていなくても効く。式は show.js の gradeProbs・stageFor：
+  //   grade  出来：失敗〜名演の確率を、それぞれこの割合だけ1つ上の出来へ寄せる（持ち味 closer の value と同じ形。テーマ・持ち味に重ねて効く）
+  //   rating 視聴率：その歌手の時間の数字に足す（%ポイント。演出の stage.options の effect.value と同じ物差し）
+  //   どちらも仮（値は T-708 で決める）。grade 0.15 の理由：「大トリの貫禄」（closer 0.15）と同じ強さ＝位置と歌手がかみ合ったときの寄せ。
+  //   rating 1.0 の理由：お金のかからない効き目なので、その歌手の時間に効くいちばん弱い演出（drone ＋1.2）より少し弱く
+  // おすすめ（開いたときに選ばれている声がけ。企画書16.2 の最後の行・15.3。D-076 (1)。config.sim と sim.js は読まない＝sim の balanced の AI と同じにしない）：
   //   使える額 ＝ 予算の合計 × share（予算の残りのほうが少なければ残り）。1組の額は 声がけ料 ＋ 残り
   //   (1) イベント枠（featureSlot）に、今年のテーマに合う歌手（Dopa.singers.themeFit）のうち、使える額に収まるいちばん人気の高い歌手
-  //   (2) ほかの枠を後ろ（大トリ）から順に、テーマに合う歌手を先に・人気の高い順に見て、使える額の残りに収まる最初の歌手で埋める
-  //       （合う歌手がいなくてイベント枠が空いていれば、イベント枠もこの順の中で埋める）。収まる歌手がいなくなったら、あとの枠は空けておく
+  //   (2) ほかの枠を後ろ（大トリ）から前へ順に、人気の高い順に見て、使える額の残りに収まる最初の歌手で埋める
+  //       （(1) の歌手がいなくてイベント枠が空いていれば、イベント枠もこの順の中で埋める）。収まる歌手がいなくなったら、あとの枠は空けておく
   // =========================================================================
   const booking = {
     slots: [
@@ -718,9 +728,10 @@
     featureSlot: 'feature', // テーマの見せ場の枠（slots のキー）
     depositRate: 0.3, // 企画書16.3「3割ほど」。動かさない（D-075）
     totalRate: 0.9, // 企画書16.7「声がけの得」：声がけの合計 ÷ 年の初めの相場。仮（T-708 で決める）
+    feature: { grade: 0.15, rating: 1.0 }, // イベント枠の効き目（上の注）。仮（T-708 で決める）
     share: 0.4, // おすすめが使う額の、予算の合計に対する割合。仮（T-708 で決める）
     texts: {
-      recommend: '今年のテーマに合う歌手から人気の高い順に、予算に無理のない範囲で',
+      recommend: 'イベント枠はテーマに合う歌手、ほかは人気の高い順に大トリから（予算の範囲で）',
       recommendNone: '予算が少ないので、声がけは見送る',
     },
   };

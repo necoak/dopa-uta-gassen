@@ -10,7 +10,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const { loadEngine, noBooking } = require('../helpers/engine.js');
+const { loadEngine } = require('../helpers/engine.js');
 
 const Dopa = loadEngine();
 const U = Dopa.engine;
@@ -28,8 +28,6 @@ function engineWith(patch) {
   patch(D.config);
   return D;
 }
-
-const NB = engineWith(noBooking); // 声がけなし（T-703）
 
 // ---------------------------------------------------------------------------
 // 道具
@@ -450,12 +448,10 @@ test('相性：fade が 0 なら、残った2人の相性は消えない（引�
 // 宿題 H-008 (2)：勢い・人気の平均が年ごとに上がり続けない
 // ---------------------------------------------------------------------------
 
-// T-703（企画書16.2）：声がけなしの年で回す（noBooking。前と同じ組み方で、年をまたぐ育ちの式の平均への戻りを見る）。おすすめの声がけのまま回すと、
-// テーマに合う歌手が毎年続けて出て発表の話題性（テーマの effect.buzz）が積み上がり、7年目の話題性の平均が1年目 ＋3.45 になる（T-703 の報告。目安の 3 は変えない）
 test('H-008 (2)：年の進行ごと何年回しても、顔ぶれの人気・話題性の平均（結果のとき）は1年目から大きく離れない（30 シード × 10 年）', () => {
   const sum = {};
   for (let seed = 1; seed <= 30; seed += 1) {
-    playYears(NB.engine, seed, 10, {
+    playYears(U, seed, 10, {
       onResult: (s) => {
         const x = (sum[s.year] = sum[s.year] || { pop: 0, buzz: 0, n: 0 });
         x.pop += s.singers.reduce((a, b) => a + b.popularity, 0) / s.singers.length;

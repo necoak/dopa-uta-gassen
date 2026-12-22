@@ -6,12 +6,9 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const { loadEngine, noBooking } = require('../helpers/engine.js');
+const { loadEngine } = require('../helpers/engine.js');
 
-// T-703：声がけなしの年で遊ぶ（noBooking。何年も続くプレイを足場にするため。AI の声がけの決め方が入る（T-703 の2回目）まで、おすすめのままでは
-// 2年目の終わりにほぼ更迭される）。声がけをした年をまたいだ保存の往復は booking-t703.test.mjs
 const Dopa = loadEngine();
-noBooking(Dopa.config);
 const E = Dopa.engine;
 const S = Dopa.save;
 const plain = (v) => JSON.parse(JSON.stringify(v));
@@ -132,7 +129,8 @@ const isStart = (s) => s.phase === 'year' && s.day === 0;
 
 // 往復とその後の遊びを見るシード（balanced で3年目まで届く。足場で確かめる）
 // T-617（企画書15.2a）：最初の顔ぶれが名物歌手になり乱数の順が変わって、seed 7 は2年目で終わるようになったので、3年目より先まで届く seed 9 にした（足場）
-const RT_SEED = 9;
+// T-703（企画書16.2）：暦が変わり AI が声がけをするようになって、seed 9 は2年目で終わるようになったので、6年目まで届く seed 7 に戻した（足場）
+const RT_SEED = 7;
 const RT_PLAY = playAll(RT_SEED, 'balanced');
 const RT_STARTS = RT_PLAY.filter(isStart);
 const YEAR1 = RT_STARTS[0];

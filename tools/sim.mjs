@@ -402,6 +402,9 @@ export const REFERENCE = [
   ['subZeroRate', '代役の候補が0人の降板', pct],
   ['subShortRate', '代役の候補が3人に満たない降板', pct],
   ['cutSingerRate', 'ケチ進行で「安い歌手に替える」が出せた割合', pct],
+  // T-703（企画書16.2。docs/api.md 12.7）：声がけした枠の数（1年あたり。最大6）、1年目の声がけがおすすめと全部同じだったプレイ（D-075：balanced は半分以下）
+  ['bookedMean', '声がけした枠の数（平均）', (x) => x.toFixed(2)],
+  ['bookedSameFirstRate', '1年目の声がけがおすすめと同じだったプレイ', pct],
 ];
 
 // 年目ごと（参考。T-602）：年の数、年の始めの人数、ジャンルの内訳、平均視聴率（balanced・popular）と差（その年目の I3 の読み）、

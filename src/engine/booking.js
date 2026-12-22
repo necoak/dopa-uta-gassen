@@ -19,6 +19,10 @@
 //   16.2「声がけは歌手1組につき1つの枠」 → pick（ほかの枠にいれば移す。その枠にいた歌手は外れる）
 //   16.2「打診のスロットは回さない」 → join（打診に入るときに出場者に入れるだけ）
 //   16.2「開いたときにおすすめの声がけが選ばれた状態」 → recommend
+//   16.2「『引く手あまた』など、声がけ料が高くなる持ち味」・16.7「持ち味」 → quote（effect.bookingRate）
+//   16.2「テーマに合う歌手をイベント枠に入れると、本番での効き目が大きい」・16.7「その位置で歌う歌手がテーマに合えば、声がけしていなくても効く」
+//        → config.booking.feature と show.js の isFeatureFit（出来は gradeProbs、視聴率は stageFor）
+//   16.7「sim の2つの AI：声がけをする。自分から約束を破らない」 → sim.js の bookingWant・balancedOrder
 //   16.3「声がけ料：年の初めの相場の3割ほど」・16.7「声がけの合計は年の初めの相場より少し安い」 → quote（depositRate・totalRate）
 //   16.3「残り：本番の前（出場歌手の発表のとき）に払う」 → settle（取り分けた行を払ったことにする）
 //   16.7「予算の残りは、発表で払う予定の残りを先に引いた数」 → withPicks（確定のときに bookingRest の行も使ったお金に入れる）
@@ -49,12 +53,15 @@
 
   // その歌手の声がけの額：{ base, deposit, rest }（億円。お金の桁で丸める）。
   //   base ＝ 年の初めの相場。相場は年の途中で動かない（D-043）ので、いまの singer.fee と同じ
-  //   deposit ＝ base × depositRate、rest ＝ base × totalRate − deposit（合計が年の初めの相場の約 totalRate 倍）
+  //   deposit ＝ base × depositRate、rest ＝ base × totalRate − deposit（合計が年の初めの相場の約 totalRate 倍）。
+  //   持ち味「引く手あまた」は depositRate・totalRate の両方に effect.bookingRate を掛ける（D-074 (b15)）
   booking.quote = function (singer) {
     const c = cfg();
     const base = singer.fee;
-    const deposit = round(base * c.depositRate);
-    const rest = Math.max(0, round(base * c.totalRate - deposit));
+    const sought = Dopa.singers.effectOf(singer, 'soughtAfter');
+    const rate = sought && sought.bookingRate > 0 ? sought.bookingRate : 1;
+    const deposit = round(base * c.depositRate * rate);
+    const rest = Math.max(0, round(base * c.totalRate * rate - deposit));
     return { base, deposit, rest };
   };
 
@@ -169,7 +176,7 @@
     state.singers.forEach((s, i) => {
       index[s.id] = i;
     });
-    const pool = state.singers.slice().sort((a, b) => fits(b) - fits(a) || b.popularity - a.popularity || index[a.id] - index[b.id]);
+    const pool = state.singers.slice().sort((a, b) => b.popularity - a.popularity || index[a.id] - index[b.id]);
     let room = Math.min(round(Dopa.money.total(state.money) * c.share), Dopa.money.left(state.money));
     const picks = {};
     const take = (slotKey, ok) => {

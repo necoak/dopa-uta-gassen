@@ -195,6 +195,9 @@
     if (clutch && clutch.value > 0) probs = shiftUp(probs, clutch.value);
     const closer = S.effectOf(singer, 'closer');
     if (closer && closer.value > 0 && isClosingSlot(state, singer)) probs = shiftUp(probs, closer.value);
+    // T-703（企画書16.2。config.booking.feature）：イベント枠の位置で歌う、テーマに合う歌手（声がけしていなくても効く）
+    const feature = Dopa.config.booking.feature;
+    if (feature && feature.grade > 0 && isFeatureFit(theme, singer, (state.order || []).indexOf(singer.id), (state.order || []).length)) probs = shiftUp(probs, feature.grade);
     const erratic = S.effectOf(singer, 'erratic');
     if (erratic && typeof erratic.rate === 'number' && erratic.rate !== 1) probs = widen(probs, erratic.rate);
     return probs;
@@ -233,6 +236,12 @@
     const i = order.indexOf(singer.id);
     if (i < 0) return false;
     return i === show.toriIndex(order.length) || i === show.ootoriIndex(order.length);
+  }
+
+  // その歌手が曲順の i 番目（0 から。n 組のうち）で歌うとき、イベント枠の効き目が出るか（T-703。企画書16.2・16.7。D-074 (b2)）：
+  // イベント枠の位置（slotIndex）で、今年のテーマに合う（themeFit）。声がけしたかどうかは見ない。曲順がなければ（i が負）false
+  function isFeatureFit(theme, singer, i, n) {
+    return i >= 0 && i === show.slotIndex(Dopa.config.booking.featureSlot, n) && Dopa.singers.themeFit(singer, theme);
   }
 
   // 出来の value の期待値（見込みに使う）
@@ -329,6 +338,7 @@
     const themeGens = theme && theme.effect && theme.effect.generations ? theme.effect.generations : {};
     return {
       flat,
+      theme,
       themeGens,
       stages,
       guest: guest && state.guest ? { at: state.guest.at, length: state.guest.length, boost: guest.boost } : null,
@@ -336,13 +346,15 @@
     };
   }
 
-  // 1つの組の時間の、その組だけに効く演出（ジャンルの演出と、大トリの演出）
+  // 1つの組の時間の、その組だけに効く演出（ジャンルの演出と、大トリの演出）と、イベント枠の効き目（T-703。config.booking.feature.rating）
   function stageFor(eff, singer, i, n) {
     let v = 0;
     for (const o of eff.stages) {
       if (o.effect.target === 'genres' && singer && o.effect.genres && o.effect.genres.includes(singer.genre)) v += o.effect.value;
       if (o.effect.target === 'ootori' && i === n - 1) v += o.effect.value;
     }
+    const feature = Dopa.config.booking.feature;
+    if (feature && feature.rating && singer && isFeatureFit(eff.theme, singer, i, n)) v += feature.rating;
     return v;
   }
 

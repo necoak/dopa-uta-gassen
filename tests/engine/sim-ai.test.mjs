@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const { loadEngine, noBooking } = require('../helpers/engine.js');
+const { loadEngine } = require('../helpers/engine.js');
 
 const Dopa = loadEngine();
 const U = Dopa.engine;
@@ -30,6 +30,7 @@ const YEAR_ROW_KEYS = [
   'canRetire', // T-151（D-042）
   'rosterSize', 'rosterGenres', 'subCandidates', 'cutOpened', 'cutSingerOffered', // T-602（15.1。D-066）
   'rosterStars', // T-617（15.2a）：年の始めに残っている名物歌手の人数
+  'booked', 'bookedAsRecommended', // T-703（企画書16.2。docs/api.md 12.7）：声がけした枠の数、おすすめと同じだったか
 ];
 // docs/api.md 9.5節の stats の項目（不変条件の5つと参考）
 const STATS_KEYS = [
@@ -38,6 +39,7 @@ const STATS_KEYS = [
   'boomYearRate', 'scandalYearRate', 'guestYearRate', 'declineRate',
   'retireYearRate', 'retireRunRate', // 参考（T-151。D-042）
   'rosterSizeMean', 'rosterSizeMin', 'rosterSizeMax', 'rosterGenreMean', 'subZeroRate', 'subShortRate', 'cutSingerRate', // 参考（T-602。15.1）
+  'bookedMean', 'bookedSameFirstRate', // 参考（T-703。docs/api.md 12.7）
 ];
 
 // AI で進める。onStep(state, action) を apply の前に呼ぶ（true を返したら止める）。maxYear の結果まで、または終わりまで
@@ -219,6 +221,7 @@ test('yearRow の項目は docs/api.md 9.5節のとおりで、値は result の
     let subs = [];
     let cutOpened = 0;
     let cutSinger = 0;
+    let bookedNow = null; // T-703：声がけ会議を閉じたときの声がけと、そのときのおすすめ
     let state = U.create({ seed });
     for (let i = 0; i < 40000 && state.phase !== 'ending'; i += 1) {
       if (state.phase === 'result') {
@@ -247,6 +250,8 @@ test('yearRow の項目は docs/api.md 9.5節のとおりで、値は result の
           subCandidates: subs,
           cutOpened,
           cutSingerOffered: cutSinger,
+          booked: Object.keys(bookedNow.picks).length,
+          bookedAsRecommended: JSON.stringify(bookedNow.picks) === JSON.stringify(bookedNow.recommended),
         });
         leftAtStage = null;
         subs = [];
@@ -255,6 +260,7 @@ test('yearRow の項目は docs/api.md 9.5節のとおりで、値は result の
         if (state.year >= config.sim.yearCap) break;
       }
       const res = U.apply(state, S.decide(state, policy));
+      if (state.phase === 'booking' && res.state.phase !== 'booking') bookedNow = { picks: plain(state.booking.draft), recommended: plain(U.view(state).booking.recommended.picks) };
       for (const e of res.events) if (e.type === 'eventOpened' && e.key === 'stage') leftAtStage = U.view(res.state).budget.left;
       for (const e of res.events) if (e.type === 'eventOpened' && e.key === 'trouble') subs.push(U.view(res.state).trouble.candidates.length);
       for (const e of res.events) {
@@ -336,9 +342,18 @@ test('stats の参考（T-602。15.1）：年の始めの顔ぶれの人数の�
   assert.equal(s.subZeroRate, 1 / 3, '0人の降板 ÷ 降板の回数');
   assert.equal(s.subShortRate, 2 / 3, 'substitute.candidates 人に満たない降板 ÷ 降板の回数');
   assert.equal(s.cutSingerRate, 2 / 3, '出せた回数 ÷ ケチ進行を開いた回数');
+  // T-703（docs/api.md 12.7）：声がけの数を持たない行は 0 と数える
+  assert.equal(s.bookedMean, 0);
+  assert.equal(s.bookedSameFirstRate, 0);
+  const b = S.stats([
+    { seed: 1, years: 2, ended: 'fired', yearRows: [y({ booked: 6, bookedAsRecommended: true }), y({ year: 2, booked: 3, bookedAsRecommended: true })] },
+    { seed: 2, years: 1, ended: 'fired', yearRows: [y({ booked: 0, bookedAsRecommended: false })] },
+  ]);
+  assert.equal(b.bookedMean, 3, '声をかけた組の数の合計 ÷ すべての年');
+  assert.equal(b.bookedSameFirstRate, 1 / 2, '1年目がおすすめと同じプレイ ÷ 1年目の年の数');
   // 行がなければ 0
   const z = S.stats([]);
-  for (const k of ['rosterSizeMean', 'rosterSizeMin', 'rosterSizeMax', 'subZeroRate', 'subShortRate', 'cutSingerRate']) assert.equal(z[k], 0, k);
+  for (const k of ['rosterSizeMean', 'rosterSizeMin', 'rosterSizeMax', 'subZeroRate', 'subShortRate', 'cutSingerRate', 'bookedMean', 'bookedSameFirstRate']) assert.equal(z[k], 0, k);
 });
 
 // T-151（D-042。docs/api.md 9.5節）：retireYearRate は canRetire の年 ÷ すべての年、retireRunRate は canRetire の年が1回でもあったプレイ ÷ プレイの数
@@ -366,14 +381,11 @@ test('stats の勇退の参考：retireYearRate は勇退を選べる年 ÷ す�
   assert.equal(empty.retireRunRate, 0);
 });
 
-// T-703：声がけなしの年で回す（noBooking。AI の声がけの決め方が入る（T-703 の2回目）まで、おすすめのままでは勇退を選べる年まで続かない。足場だけ）
 test('2つの AI は勇退しない：勇退を選べる年（yearRow.canRetire）があっても nextYear で続け、ended は retired にならない', () => {
   let retireYears = 0;
-  const NB = loadEngine();
-  noBooking(NB.config);
   for (const policy of POLICIES) {
     for (let seed = 1; seed <= 12; seed += 1) {
-      const r = NB.sim.playRun({ seed, mode: 'normal', policy });
+      const r = S.playRun({ seed, mode: 'normal', policy });
       assert.notEqual(r.ended, 'retired');
       r.yearRows.forEach((row, i) => {
         assert.equal(typeof row.canRetire, 'boolean');
@@ -588,8 +600,23 @@ test('出場歌手の発表：balanced は組の強さの差が小さくなる�
   for (const state of statesAt('popular', 'announce', { want: 1 })) assert.deepEqual(plain(S.decide(state, 'popular')), { type: 'proceed' });
 });
 
+// T-703（企画書16.2）：声がけした歌手は枠の位置から動かない（docs/api.md 12.7）ので、この決まりが曲順の全部に効くのは声がけなしの年。
+// 声がけ会議だけ手で全部空けて進めた年で見る（ほかは AI のまま）。声がけのある年の曲順は booking-ai-t703.test.mjs
+const emptyBooking = {
+  decide: (s, policy) => {
+    if (s.phase !== 'booking') return S.decide(s, policy);
+    const slot = Object.keys(s.booking.draft)[0];
+    return slot ? { type: 'clearBooking', slot } : { type: 'proceed' };
+  },
+};
 test('曲順の発表：balanced は組が交互で、各組の中の並びは同じ世代が続くのを避けるとき以外は歌唱力の低い順。popular はそのまま進む', () => {
-  for (const state of statesAt('balanced', 'order', { want: 3 })) {
+  const states = [1, 2, 3].map((seed) => {
+    let found = null;
+    drive(seed, 'balanced', { sim: emptyBooking, onStep: (s) => ((found = s.phase === 'order' ? s : null), !!found) });
+    assert.ok(found && !found.bookings.length, `足場：seed ${seed}`);
+    return found;
+  });
+  for (const state of states) {
     const { steps, after } = runPhase(state, 'balanced');
     assert.ok(steps.length <= state.order.length + 1, '入れ替えが多すぎる');
     const v = U.view(steps[steps.length - 1].state);

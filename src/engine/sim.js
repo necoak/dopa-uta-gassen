@@ -21,6 +21,20 @@
   //     - スポンサーの「条件を満たせそう」は view に文でしか出ないので、config.sim.balanced.sponsors に決め打ち
   //     - 代役の「残りが0以上」は、降板した歌手の出演料が戻る分（view に出ない）を入れずに、view の budget.left − 代役のギャラで見る
   //     - 打診の「届く世代の足りないところを埋める順」は、config.sim.balanced.offerWeights の頭の注の点（足りない世代ほど点が高い）
+  //
+  // 声がけ会議の決め方（T-703。docs/api.md 12.7。D-074 (b11)・D-075。このあとのタスクでは変えない）：開いたときのおすすめは見ず、
+  // 自分の6つの枠（bookingWant）を先に決めて、違う枠だけを選び直して確定する。
+  //   balanced：
+  //     1. 点 ＝ 打診と同じ（Σ 世代 g の（reach[g] ÷（1 ＋ すでに選んだ歌手の reach[g] の合計））× offerWeights の重み）。1組選ぶたびに、選んだ歌手の
+  //        reach を足して残りの全員の点を数え直し、払える歌手のうち点のいちばん高い人（同じなら人気の高い人）を次に選ぶ
+  //     2. 払える：予算の残り − 選んだ歌手とその歌手の全額（声がけ料＋残り）の合計 − まだ埋まらない出場の枠（perTeam × 2 − 選んだ数）を
+  //        顔ぶれの残りのいちばん安い歌手たち（相場の安い順）で埋めた額 が、予備費（予算の合計 × reserve）以上
+  //     3. 6組になるか、払える歌手がいなくなったら止める。断られる目安（refuseLimit）は使わない（声がけは断られない）
+  //     4. 枠：選んだ歌手のうちテーマに合う人がいれば、選んだときの点のいちばん高い人をイベント枠に。ほかは歌唱力
+  //        （orderKey の点。同じなら先に選んだ人）の高い人から順に、大トリ → トリ →（イベント枠が空いていれば）イベント枠 → 中締め → はじめの2組目 → はじめの1組目
+  //   popular：人気の高い順に6組（払えるかは見ない）。人気の高い人から順に、大トリから前の枠へ
+  //   どちらも、選べない歌手（rows の canPick が false）は選ばない。そのあと自分から約束を破らない：曲順の入れ替えは、声がけした歌手の位置を
+  //   動かさない（balancedOrder）
   // playRun({ seed, mode, policy })：1プレイを AI で更迭（か打ち切り）まで遊び、RunSummary を返す。年ごとの行（yearRow）は
   //   result の phase で（nextYear・toEnding の前に）作る。測るための読み取りなので state を読んでよい（AI の判断には使わない）
   // ===========================================================================
@@ -107,9 +121,75 @@
     return findAction(acts, { type: 'proceed' });
   }
 
-  // 声がけ会議（T-703 の1回目の暫定）：2つの AI とも、開いたときに選ばれているおすすめ（booking.recommend）のまま確定する。
-  // 2つの AI の決め方（docs/api.md 12.7）は T-703 の2回目で入れる
-  function decideBooking(acts) {
+  // 届き方の埋まり具合の点（打診と声がけで同じ式）：Σ 世代 g の（reach[g] ÷（1 ＋ cover[g]））× offerWeights の重み
+  function fillScore(s, cover) {
+    let fill = 0;
+    for (let g = 0; g < cover.length; g += 1) fill += s.reach[g] / (1 + cover[g]);
+    return fill * weightOf(s, simCfg().balanced.offerWeights);
+  }
+
+  // 声がけ会議で balanced が選ぶ歌手（選んだ順。頭の注の 1〜3）
+  function balancedPicks(v, cands) {
+    const need = Dopa.config.cast.perTeam * 2;
+    const max = v.booking.slots.length;
+    const room = v.budget.left - reserveOf(v);
+    const byFee = sortBy(v.singers, (a, b) => a.fee - b.fee);
+    const cover = v.generations.map(() => 0);
+    const chosen = [];
+    let paid = 0;
+    // x まで選んだとき、埋まらない出場の枠を、選んでいないいちばん安い歌手たちで埋めた額
+    const cheapest = (x) => {
+      let left = need - chosen.length - 1;
+      let sum = 0;
+      for (const s of byFee) {
+        if (left <= 0) break;
+        if (s === x.s || chosen.some((c) => c.s === s)) continue;
+        sum += s.fee;
+        left -= 1;
+      }
+      return sum;
+    };
+    while (chosen.length < max) {
+      const open = cands.filter((x) => !chosen.includes(x) && paid + x.cost + cheapest(x) <= room + 1e-9);
+      if (!open.length) break;
+      for (const x of open) x.score = fillScore(x.s, cover); // 選ばれた歌手には、選んだときの点が残る
+      const best = sortBy(open, (a, b) => b.score - a.score)[0];
+      chosen.push(best);
+      paid += best.cost;
+      for (let g = 0; g < cover.length; g += 1) cover[g] += best.s.reach[g];
+    }
+    return chosen;
+  }
+
+  // 声がけ会議で AI が決める枠（{ <枠のキー>: singerId }。空ける枠はキーがない）。頭の注の決め方。選んでいる途中の draft は見ない
+  function bookingWant(v, policy) {
+    const byId = {};
+    for (const s of v.singers) byId[s.id] = s;
+    const cands = v.booking.rows.filter((r) => r.canPick).map((r) => ({ s: byId[r.singerId], cost: r.deposit + r.rest }));
+    const back = v.booking.slots.map((x) => x.key).reverse(); // 後ろ（大トリ）から前への枠
+    const want = {};
+    if (policy !== 'balanced') {
+      sortBy(cands, (a, b) => b.s.popularity - a.s.popularity)
+        .slice(0, back.length)
+        .forEach((x, i) => (want[back[i]] = x.s.id));
+      return want;
+    }
+    const chosen = balancedPicks(v, cands);
+    const star = sortBy(chosen.filter((x) => x.s.themeFit), (a, b) => b.score - a.score)[0];
+    if (star) want[Dopa.config.booking.featureSlot] = star.s.id;
+    const w = simCfg().balanced.orderKey;
+    const slots = back.filter((k) => !want[k]);
+    sortBy(chosen.filter((x) => x !== star), (a, b) => weightOf(b.s, w) - weightOf(a.s, w)).forEach((x, i) => (want[slots[i]] = x.s.id));
+    return want;
+  }
+
+  // 声がけ会議：決めた枠と違うところを直して（空ける枠を空け、違う歌手の枠を選び直し）、確定する
+  function decideBooking(v, acts, policy) {
+    const want = bookingWant(v, policy);
+    for (const x of v.booking.slots) if (x.singerId && !want[x.key]) return findAction(acts, { type: 'clearBooking', slot: x.key });
+    for (const x of v.booking.slots) {
+      if (want[x.key] && x.singerId !== want[x.key]) return findAction(acts, { type: 'pickBooking', slot: x.key, singerId: want[x.key] });
+    }
     return findAction(acts, { type: 'proceed' });
   }
 
@@ -135,10 +215,8 @@
     const remain = o.need - o.count;
     const room = v.budget.left - reserveOf(v);
     const scored = cands.map((x) => {
-      let fill = 0;
-      for (let g = 0; g < gens; g += 1) fill += x.s.reach[g] / (1 + cover[g]);
       const st = x.row.refusal.standard;
-      return Object.assign({}, x, { amount: st.amount, p: st.p, score: fill * weightOf(x.s, c.balanced.offerWeights) });
+      return Object.assign({}, x, { amount: st.amount, p: st.p, score: fillScore(x.s, cover) });
     });
     // 予備費を残せる範囲：この歌手のあとの枠を、ほかのいちばん安い歌手の額で埋めても予備費が残る額まで
     let min1 = Infinity;
@@ -244,7 +322,9 @@
   }
 
   // balanced の曲順：組が交互（残りの多い組から。同じなら直前と違う組、最初は点の低い歌手のいる組）、
-  // 組の中では点（config.sim.balanced.orderKey）の低い順で、直前の歌手といちばん強く届く世代が同じでない人を先に
+  // 組の中では点（config.sim.balanced.orderKey）の低い順で、直前の歌手といちばん強く届く世代が同じでない人を先に。
+  // 声がけした歌手（view の booked）はいまの位置（枠の位置）のまま動かさず、ほかの歌手だけを空いた位置に前から置く（T-703。docs/api.md 12.7。
+  // 「直前」は声がけした歌手も入れた1つ前の位置）
   function balancedOrder(v) {
     const w = simCfg().balanced.orderKey;
     const byId = {};
@@ -252,13 +332,21 @@
     const slots = v.order.slots;
     const keyOf = (id) => (byId[id] ? weightOf(byId[id], w) : 0);
     const teams = {};
-    for (const x of slots) (teams[x.team] = teams[x.team] || []).push(x.singerId);
+    const booked = (id) => !!(byId[id] && byId[id].booked);
+    for (const x of slots) if (!booked(x.singerId)) (teams[x.team] = teams[x.team] || []).push(x.singerId);
     const teamKeys = Object.keys(teams);
     for (const k of teamKeys) teams[k] = sortBy(teams[k], (a, b) => keyOf(a) - keyOf(b));
     const out = [];
     let lastTeam = null;
     let lastGen = null;
     while (out.length < slots.length) {
+      const here = slots[out.length];
+      if (booked(here.singerId)) {
+        out.push(here.singerId);
+        lastTeam = here.team;
+        lastGen = mainGen(byId[here.singerId]);
+        continue;
+      }
       let pick = null;
       for (const k of teamKeys) {
         if (!teams[k].length) continue;
@@ -316,7 +404,7 @@
     if (phase === 'plan') a = decidePlan(v, acts, policy);
     else if (phase === 'sponsor') a = decideSponsor(v, acts, policy);
     else if (phase === 'news') a = decideNews(v, acts);
-    else if (phase === 'booking') a = decideBooking(acts);
+    else if (phase === 'booking') a = decideBooking(v, acts, policy);
     else if (phase === 'offer') a = decideOffer(v, acts, policy);
     else if (phase === 'stage') a = decideStage(v, acts, policy);
     else if (phase === 'guest') a = decideGuest(v, acts, policy);
@@ -369,12 +457,15 @@
       subCandidates: track.subCandidates.slice(),
       cutOpened: track.cutOpened,
       cutSingerOffered: track.cutSingerOffered,
+      // T-703（docs/api.md 12.7）：声がけ会議で声をかけた組の数（0〜6）と、それがおすすめ（booking.recommend）と全部同じ枠・同じ歌手だったか
+      booked: track.booked,
+      bookedAsRecommended: track.bookedAsRecommended,
     };
   }
 
   // 年ごとに数え直すもの（yearRow の材料のうち、イベントから数えるもの）
   function newTrack() {
-    return { leftAtStage: null, guestInvited: false, subCandidates: [], cutOpened: 0, cutSingerOffered: 0 };
+    return { leftAtStage: null, guestInvited: false, subCandidates: [], cutOpened: 0, cutSingerOffered: 0, booked: 0, bookedAsRecommended: false };
   }
 
   sim.playRun = function (options) {
@@ -421,6 +512,11 @@
           if (Dopa.money.cutOptions(res.state).some((o) => o.kind === 'singer')) track.cutSingerOffered += 1;
         }
         else if (ev.type === 'guestDecided' && ev.invited) track.guestInvited = true;
+        else if (ev.type === 'bookingClosed') {
+          const rec = Dopa.booking.recommend(state).picks;
+          track.booked = ev.picks.length;
+          track.bookedAsRecommended = ev.picks.length === Object.keys(rec).length && ev.picks.every((p) => rec[p.slot] === p.singerId);
+        }
         else if (ev.type === 'rejected') ended = 'cap';
       }
       state = res.state;
@@ -460,6 +556,8 @@
     const ro = { sum: 0, min: Infinity, max: -Infinity, genres: new Array(genreN).fill(0) };
     const sc = { troubles: 0, zero: 0, short: 0, cutOpened: 0, cutSinger: 0 };
     const subWant = Dopa.config.trouble.substitute.candidates;
+    // 声がけ（T-703）：声をかけた組の数の合計と、1年目の声がけがおすすめと同じだったプレイの数
+    const bk = { sum: 0, firstSame: 0 };
     let yearsSum = 0;
     for (const r of rows) {
       yearsSum += r.years;
@@ -510,6 +608,8 @@
           if (k === 0) sc.zero += 1;
           if (k < subWant) sc.short += 1;
         }
+        bk.sum += y.booked || 0;
+        if (y.year === 1 && y.bookedAsRecommended) bk.firstSame += 1;
         sc.cutOpened += y.cutOpened || 0;
         sc.cutSinger += y.cutSingerOffered || 0;
       }
@@ -566,6 +666,10 @@
       subZeroRate: per(sc.zero, sc.troubles),
       subShortRate: per(sc.short, sc.troubles),
       cutSingerRate: per(sc.cutSinger, sc.cutOpened),
+      // 参考（T-703。docs/api.md 12.7）：声がけした枠の数（1年あたり。0〜6）、1年目の声がけがおすすめと全部同じだったプレイの割合
+      // （分母は1年目の年の数）。不変条件にしない
+      bookedMean: per(bk.sum, t.years),
+      bookedSameFirstRate: per(bk.firstSame, t.firstCount),
     };
   };
 

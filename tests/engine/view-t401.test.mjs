@@ -12,7 +12,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const { loadEngine, noBooking } = require('../helpers/engine.js');
+const { loadEngine } = require('../helpers/engine.js');
 
 const Dopa = loadEngine();
 const U = Dopa.engine;
@@ -114,16 +114,14 @@ function singerShapes(v, out = []) {
   return out;
 }
 
-// T-703：声がけなしの年で回す（noBooking。AI の声がけの決め方が入る（T-703 の2回目）まで、おすすめのままでは3年目まで続かない。足場だけ）
 test('(ii) singer.tune：seed 1〜30 の1年目と3年目の顔ぶれ（デビューした歌手も）の全員で 1〜tunes、同じ歌手は年をまたいで同じ、7ジャンルのそれぞれで2つ以上の番号', () => {
   const tunes = config.sound.tunes;
   const byGenre = {};
   let debuted = 0;
   let third = 0;
-  const NB = engineWith(noBooking);
   for (let seed = 1; seed <= 30; seed += 1) {
     const seen = {}; // id → tune（このシードの中で）
-    let s = NB.engine.create({ seed });
+    let s = U.create({ seed });
     const initial = new Set(s.singers.map((x) => x.id));
     const look = (st) => {
       for (const sv of U.view(st).singers) {
@@ -137,7 +135,7 @@ test('(ii) singer.tune：seed 1〜30 の1年目と3年目の顔ぶれ（デビ�
     };
     look(s); // 1年目の始め
     for (let i = 0; i < 40000 && s.year < 3 && s.phase !== 'ending'; i += 1) {
-      s = NB.engine.apply(s, NB.sim.decide(s, seed % 2 ? 'balanced' : 'popular')).state;
+      s = U.apply(s, Dopa.sim.decide(s, seed % 2 ? 'balanced' : 'popular')).state;
       if (s.phase === 'year' && s.day === 0) look(s); // 年の始め（2年目・3年目）
     }
     if (s.year === 3) {
@@ -145,7 +143,7 @@ test('(ii) singer.tune：seed 1〜30 の1年目と3年目の顔ぶれ（デビ�
       // 3年目の途中（いろいろな phase）でも同じ
       for (let i = 0; i < 300 && s.phase !== 'ending' && s.year === 3; i += 1) {
         look(s);
-        s = NB.engine.apply(s, NB.sim.decide(s, 'balanced')).state;
+        s = U.apply(s, Dopa.sim.decide(s, 'balanced')).state;
       }
     }
   }

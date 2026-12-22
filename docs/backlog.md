@@ -3485,6 +3485,11 @@ M6 の節の「T-620 の完了条件」1〜10 をそのまま使う。前提を�
 - 回414 で「声がけなしの年で見る」形にしたテスト（growth の H-008 (2)・recommend (7)(8)・roster・sim-ai・stars・view-t401・save）は、回416 で本物のエンジン（声がけあり）に戻す。戻せないものは理由を書き、回422 の qa が判定する
 - `docs/api.md` に写すこと（回484 の PM）：12.2 (v6) の決まり、`slotIndex` は0から・view の `slots[].index` は1から、`selected { what: 'booking' }`、`feedTexts.booking・bookingNone・offerBooked・announceBooked`、`lineLabels.bookingRestPaid`、`Dopa.booking.drop(state, singerId, { refundDeposit })`、`state.bookings` は生きている約束だけ
 
+**回416 の報告から（2026-12-22、PO。D-077）**：
+- 関門は通った（回416-1・417-2 は飛ばす）。AI の声がけの決め方は `src/engine/sim.js` の頭の注のとおりで、このあと変えない
+- 見本 `trouble:nosub` が作れない（声がけで6組が決まっていて候補を0人にできない）。`offer`・`offer:info`・`offer:full` の自己テスト「状態の印」は画面が状態 `booked` を知らないため。どちらも T-709 で直す
+- `docs/api.md` に写すこと（回484 の PM）：12.2 の `feature: { grade, rating }`・`bookingRate`、12.7 の決め方の文、`yearRow` の `booked`・`bookedAsRecommended`、stats の `bookedMean`・`bookedSameFirstRate`
+
 ### T-704 の完了条件（約束を守る・破る・急上昇：エンジン。16.3・16.4。実装は dev-engine、検証は qa）
 
 前提：回422 のあと。企画書16.3・16.4・16.7、PO の判断 (b7)(b8)(b11)、D-075 H1・H3、`docs/api.md` 12.3・5節・7節、回414・416 の報告（決め方・名前）。共通の完了条件（エンジン）。
@@ -3497,6 +3502,7 @@ M6 の節の「T-620 の完了条件」1〜10 をそのまま使う。前提を�
 6. **急上昇**（12.3。16.4。D-075 H1）：**起きるのは声がけ会議のあと（5月27日から）だけ**（D-076 (2)）。`momentumKinds` に `surge`（人気・勢いの両方が大きく上がる）。**声がけした歌手にも起きる**（打診で出場が決まった歌手にも起きてよい）。**急上昇の歌手だけ、その場で相場（`singer.fee`）を生まれの式で決め直す・上がるだけ**（年をまたぐ決め直しと同じ式と `feeJitter`。乱数を引かない）。ふつうの勢い・人気の上下では相場は動かない（D-043 のまま）。**声がけ済みなら `deposit`・`rest` は約束の額のまま**、打診で決まったギャラも決まった額のまま。決め直した相場は、そのあとの打診の提示・代役・ケチ進行の額に効く。乱数の順の注
 7. sim：2つの AI は自分から破らない（T-703 の決め方のまま。変えない）。参考の行「声がけを動かした年」「外した年」「急上昇の回数」
 8. 7E2（値を動かさない。前と後）、7E4（M6 の形の保存）
+8a. **イベント枠の効き目の印**（D-077 (2)）：`order`・`show` の view にイベント枠の位置と、いまそこにいる歌手がテーマに合うか、`performed` に効いたか、を足す（読むだけ。乱数を引かない。画面は T-711）
 9. テスト：動かす・機嫌・外す（`bookingRest` の行が外れる）・翌年・急上昇（相場が上がる・下がらない・ふつうの上下では動かない・**声がけ済みの歌手が急上昇しても発表で払う残りが約束の額のまま**・打診の提示が決め直した相場で出る）・破ったことにしないとき・見込みが確定の結果と同じ額
 10. 6E5：見本の一覧（作れなくなった見本があれば先頭に。PO が T-710 の前に直しを挟む）
 11. 大きさ：`config.js`・`booking.js`・`casting.js`・`show.js`・`uta.js`・`growth.js`（年をまたぐ grudges）・`save.js`・`sim.js`・`tools/sim.mjs`・`tests/engine/` 2（10個まで。超えるなら `tools/sim.mjs` の参考の行を T-705 に回して報告）

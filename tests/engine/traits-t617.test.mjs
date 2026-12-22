@@ -66,6 +66,7 @@ test('効き目の大きさ：8種とも config.singer.traits[].effect にあり
   assert.ok(effectOf('thrifty').feeRate < 1 && effectOf('thrifty').stability > 0);
   assert.ok(effectOf('closer').value > 0);
   assert.ok(effectOf('soughtAfter').refusal > 0 && effectOf('soughtAfter').buzz > 0);
+  assert.ok(effectOf('soughtAfter').bookingRate > 1, 'T-703（企画書16.2「声がけ料が高くなる持ち味」）');
 });
 
 test('持ち味のない歌手・知らないキーは効き目なし（effectOf が null。gradeProbs・lightWeight・feeAt・traitReach が持ち味なしと同じ）', () => {
@@ -359,7 +360,9 @@ test('引く手あまた：断られる確率が高い（＋ refusal。理由の
   // ほかに頼める歌手が残っていない（slack 0）：断らない
   const t = plain(s);
   const need = Dopa.casting.need();
-  const keep = t.singers.slice(0, need).map((x) => x.id);
+  // T-703（企画書16.2）：声がけした歌手がもう出場者にいるので、残す8組は出場者を先に数える（前：顔ぶれの先頭の8組）
+  const cast = t.cast.map((x) => x.id);
+  const keep = cast.concat(t.singers.map((x) => x.id).filter((id) => !cast.includes(id))).slice(0, need);
   t.offers.declined = t.singers.filter((x) => !keep.includes(x.id)).map((x) => x.id);
   assert.equal(Dopa.casting.slack(t), 0);
   for (const id of keep) {

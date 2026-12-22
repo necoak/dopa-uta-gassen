@@ -273,6 +273,9 @@ dislike: [
 
 
 
+
+
+
 traits: [
 { key: 'clutch', label: '本番で化ける', short: '化ける', text: '本番の出来が上に振れやすい（名演が出やすい）', debutWeight: 1, effect: { value: 0.1 } },
 { key: 'erratic', label: 'ムラがある', short: 'ムラ', text: '出来の振れ幅が大きい（伝説の名演も失敗も出やすい）', debutWeight: 1, effect: { rate: 1.5 } },
@@ -281,7 +284,7 @@ traits: [
 { key: 'broad', label: 'お茶の間の顔', short: 'お茶の間', text: 'どの世代にも少しずつ届く', debutWeight: 1, effect: { floor: 0.1 } },
 { key: 'thrifty', label: '堅実で安い', short: '堅実', text: 'ギャラが相場より安く、安定度が高い（降板しにくい）', debutWeight: 1, effect: { feeRate: 0.8, stability: 10 } },
 { key: 'closer', label: '大トリの貫禄', short: '貫禄', text: 'トリ・大トリで歌うとき、出来が上に振れやすい（ほかの出番では変わらない）', debutWeight: 1, effect: { value: 0.15 } },
-{ key: 'soughtAfter', label: '引く手あまた', short: '多忙', text: '忙しくて打診を断られやすいが、出場が決まると発表で話題性が大きく上がる', debutWeight: 1, effect: { refusal: 0.1, buzz: 5 } },
+{ key: 'soughtAfter', label: '引く手あまた', short: '多忙', text: '忙しくて打診を断られやすく声がけ料も高いが、出場が決まると発表で話題性が大きく上がる', debutWeight: 1, effect: { refusal: 0.1, buzz: 5, bookingRate: 1.2 } },
 ],
 traitShortMax: 4,
 blurbMax: 24,
@@ -751,6 +754,13 @@ options: [
 
 
 
+
+
+
+
+
+
+
 const booking = {
 slots: [
 { key: 'opener1', label: 'はじめの1組目', short: '1組目' },
@@ -763,9 +773,10 @@ slots: [
 featureSlot: 'feature',
 depositRate: 0.3,
 totalRate: 0.9,
+feature: { grade: 0.15, rating: 1.0 },
 share: 0.4,
 texts: {
-recommend: '今年のテーマに合う歌手から人気の高い順に、予算に無理のない範囲で',
+recommend: 'イベント枠はテーマに合う歌手、ほかは人気の高い順に大トリから（予算の範囲で）',
 recommendNone: '予算が少ないので、声がけは見送る',
 },
 };
@@ -3100,6 +3111,10 @@ Dopa.money = money;
 
 
 
+
+
+
+
 (function (global) {
 const Dopa = (global.Dopa = global.Dopa || {});
 
@@ -3124,11 +3139,14 @@ return Dopa.util.find(cfg().slots, key);
 
 
 
+
 booking.quote = function (singer) {
 const c = cfg();
 const base = singer.fee;
-const deposit = round(base * c.depositRate);
-const rest = Math.max(0, round(base * c.totalRate - deposit));
+const sought = Dopa.singers.effectOf(singer, 'soughtAfter');
+const rate = sought && sought.bookingRate > 0 ? sought.bookingRate : 1;
+const deposit = round(base * c.depositRate * rate);
+const rest = Math.max(0, round(base * c.totalRate * rate - deposit));
 return { base, deposit, rest };
 };
 
@@ -3243,7 +3261,7 @@ const index = {};
 state.singers.forEach((s, i) => {
 index[s.id] = i;
 });
-const pool = state.singers.slice().sort((a, b) => fits(b) - fits(a) || b.popularity - a.popularity || index[a.id] - index[b.id]);
+const pool = state.singers.slice().sort((a, b) => b.popularity - a.popularity || index[a.id] - index[b.id]);
 let room = Math.min(round(Dopa.money.total(state.money) * c.share), Dopa.money.left(state.money));
 const picks = {};
 const take = (slotKey, ok) => {
@@ -4027,6 +4045,9 @@ const clutch = S.effectOf(singer, 'clutch');
 if (clutch && clutch.value > 0) probs = shiftUp(probs, clutch.value);
 const closer = S.effectOf(singer, 'closer');
 if (closer && closer.value > 0 && isClosingSlot(state, singer)) probs = shiftUp(probs, closer.value);
+
+const feature = Dopa.config.booking.feature;
+if (feature && feature.grade > 0 && isFeatureFit(theme, singer, (state.order || []).indexOf(singer.id), (state.order || []).length)) probs = shiftUp(probs, feature.grade);
 const erratic = S.effectOf(singer, 'erratic');
 if (erratic && typeof erratic.rate === 'number' && erratic.rate !== 1) probs = widen(probs, erratic.rate);
 return probs;
@@ -4065,6 +4086,12 @@ const order = state.order || [];
 const i = order.indexOf(singer.id);
 if (i < 0) return false;
 return i === show.toriIndex(order.length) || i === show.ootoriIndex(order.length);
+}
+
+
+
+function isFeatureFit(theme, singer, i, n) {
+return i >= 0 && i === show.slotIndex(Dopa.config.booking.featureSlot, n) && Dopa.singers.themeFit(singer, theme);
 }
 
 
@@ -4161,6 +4188,7 @@ if (state.reuseSet) flat -= config.cut.reuseSet.ratingLoss;
 const themeGens = theme && theme.effect && theme.effect.generations ? theme.effect.generations : {};
 return {
 flat,
+theme,
 themeGens,
 stages,
 guest: guest && state.guest ? { at: state.guest.at, length: state.guest.length, boost: guest.boost } : null,
@@ -4175,6 +4203,8 @@ for (const o of eff.stages) {
 if (o.effect.target === 'genres' && singer && o.effect.genres && o.effect.genres.includes(singer.genre)) v += o.effect.value;
 if (o.effect.target === 'ootori' && i === n - 1) v += o.effect.value;
 }
+const feature = Dopa.config.booking.feature;
+if (feature && feature.rating && singer && isFeatureFit(eff.theme, singer, i, n)) v += feature.rating;
 return v;
 }
 
@@ -6782,6 +6812,20 @@ const sim = {};
 
 
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 function U() {
 return Dopa.engine;
 }
@@ -6865,8 +6909,74 @@ return findAction(acts, { type: 'proceed' });
 }
 
 
+function fillScore(s, cover) {
+let fill = 0;
+for (let g = 0; g < cover.length; g += 1) fill += s.reach[g] / (1 + cover[g]);
+return fill * weightOf(s, simCfg().balanced.offerWeights);
+}
 
-function decideBooking(acts) {
+
+function balancedPicks(v, cands) {
+const need = Dopa.config.cast.perTeam * 2;
+const max = v.booking.slots.length;
+const room = v.budget.left - reserveOf(v);
+const byFee = sortBy(v.singers, (a, b) => a.fee - b.fee);
+const cover = v.generations.map(() => 0);
+const chosen = [];
+let paid = 0;
+
+const cheapest = (x) => {
+let left = need - chosen.length - 1;
+let sum = 0;
+for (const s of byFee) {
+if (left <= 0) break;
+if (s === x.s || chosen.some((c) => c.s === s)) continue;
+sum += s.fee;
+left -= 1;
+}
+return sum;
+};
+while (chosen.length < max) {
+const open = cands.filter((x) => !chosen.includes(x) && paid + x.cost + cheapest(x) <= room + 1e-9);
+if (!open.length) break;
+for (const x of open) x.score = fillScore(x.s, cover);
+const best = sortBy(open, (a, b) => b.score - a.score)[0];
+chosen.push(best);
+paid += best.cost;
+for (let g = 0; g < cover.length; g += 1) cover[g] += best.s.reach[g];
+}
+return chosen;
+}
+
+
+function bookingWant(v, policy) {
+const byId = {};
+for (const s of v.singers) byId[s.id] = s;
+const cands = v.booking.rows.filter((r) => r.canPick).map((r) => ({ s: byId[r.singerId], cost: r.deposit + r.rest }));
+const back = v.booking.slots.map((x) => x.key).reverse();
+const want = {};
+if (policy !== 'balanced') {
+sortBy(cands, (a, b) => b.s.popularity - a.s.popularity)
+.slice(0, back.length)
+.forEach((x, i) => (want[back[i]] = x.s.id));
+return want;
+}
+const chosen = balancedPicks(v, cands);
+const star = sortBy(chosen.filter((x) => x.s.themeFit), (a, b) => b.score - a.score)[0];
+if (star) want[Dopa.config.booking.featureSlot] = star.s.id;
+const w = simCfg().balanced.orderKey;
+const slots = back.filter((k) => !want[k]);
+sortBy(chosen.filter((x) => x !== star), (a, b) => weightOf(b.s, w) - weightOf(a.s, w)).forEach((x, i) => (want[slots[i]] = x.s.id));
+return want;
+}
+
+
+function decideBooking(v, acts, policy) {
+const want = bookingWant(v, policy);
+for (const x of v.booking.slots) if (x.singerId && !want[x.key]) return findAction(acts, { type: 'clearBooking', slot: x.key });
+for (const x of v.booking.slots) {
+if (want[x.key] && x.singerId !== want[x.key]) return findAction(acts, { type: 'pickBooking', slot: x.key, singerId: want[x.key] });
+}
 return findAction(acts, { type: 'proceed' });
 }
 
@@ -6892,10 +7002,8 @@ for (const s of v.singers) if (s.cast) for (let g = 0; g < gens; g += 1) cover[g
 const remain = o.need - o.count;
 const room = v.budget.left - reserveOf(v);
 const scored = cands.map((x) => {
-let fill = 0;
-for (let g = 0; g < gens; g += 1) fill += x.s.reach[g] / (1 + cover[g]);
 const st = x.row.refusal.standard;
-return Object.assign({}, x, { amount: st.amount, p: st.p, score: fill * weightOf(x.s, c.balanced.offerWeights) });
+return Object.assign({}, x, { amount: st.amount, p: st.p, score: fillScore(x.s, cover) });
 });
 
 let min1 = Infinity;
@@ -7002,6 +7110,8 @@ return findAction(acts, { type: 'substitute', singerId: pick.singerId });
 
 
 
+
+
 function balancedOrder(v) {
 const w = simCfg().balanced.orderKey;
 const byId = {};
@@ -7009,13 +7119,21 @@ for (const s of v.singers) byId[s.id] = s;
 const slots = v.order.slots;
 const keyOf = (id) => (byId[id] ? weightOf(byId[id], w) : 0);
 const teams = {};
-for (const x of slots) (teams[x.team] = teams[x.team] || []).push(x.singerId);
+const booked = (id) => !!(byId[id] && byId[id].booked);
+for (const x of slots) if (!booked(x.singerId)) (teams[x.team] = teams[x.team] || []).push(x.singerId);
 const teamKeys = Object.keys(teams);
 for (const k of teamKeys) teams[k] = sortBy(teams[k], (a, b) => keyOf(a) - keyOf(b));
 const out = [];
 let lastTeam = null;
 let lastGen = null;
 while (out.length < slots.length) {
+const here = slots[out.length];
+if (booked(here.singerId)) {
+out.push(here.singerId);
+lastTeam = here.team;
+lastGen = mainGen(byId[here.singerId]);
+continue;
+}
 let pick = null;
 for (const k of teamKeys) {
 if (!teams[k].length) continue;
@@ -7073,7 +7191,7 @@ let a = null;
 if (phase === 'plan') a = decidePlan(v, acts, policy);
 else if (phase === 'sponsor') a = decideSponsor(v, acts, policy);
 else if (phase === 'news') a = decideNews(v, acts);
-else if (phase === 'booking') a = decideBooking(acts);
+else if (phase === 'booking') a = decideBooking(v, acts, policy);
 else if (phase === 'offer') a = decideOffer(v, acts, policy);
 else if (phase === 'stage') a = decideStage(v, acts, policy);
 else if (phase === 'guest') a = decideGuest(v, acts, policy);
@@ -7126,12 +7244,15 @@ rosterStars: state.singers.filter((s) => s.star).length,
 subCandidates: track.subCandidates.slice(),
 cutOpened: track.cutOpened,
 cutSingerOffered: track.cutSingerOffered,
+
+booked: track.booked,
+bookedAsRecommended: track.bookedAsRecommended,
 };
 }
 
 
 function newTrack() {
-return { leftAtStage: null, guestInvited: false, subCandidates: [], cutOpened: 0, cutSingerOffered: 0 };
+return { leftAtStage: null, guestInvited: false, subCandidates: [], cutOpened: 0, cutSingerOffered: 0, booked: 0, bookedAsRecommended: false };
 }
 
 sim.playRun = function (options) {
@@ -7178,6 +7299,11 @@ track.cutOpened += 1;
 if (Dopa.money.cutOptions(res.state).some((o) => o.kind === 'singer')) track.cutSingerOffered += 1;
 }
 else if (ev.type === 'guestDecided' && ev.invited) track.guestInvited = true;
+else if (ev.type === 'bookingClosed') {
+const rec = Dopa.booking.recommend(state).picks;
+track.booked = ev.picks.length;
+track.bookedAsRecommended = ev.picks.length === Object.keys(rec).length && ev.picks.every((p) => rec[p.slot] === p.singerId);
+}
 else if (ev.type === 'rejected') ended = 'cap';
 }
 state = res.state;
@@ -7217,6 +7343,8 @@ const genreN = Dopa.config.genres.length;
 const ro = { sum: 0, min: Infinity, max: -Infinity, genres: new Array(genreN).fill(0) };
 const sc = { troubles: 0, zero: 0, short: 0, cutOpened: 0, cutSinger: 0 };
 const subWant = Dopa.config.trouble.substitute.candidates;
+
+const bk = { sum: 0, firstSame: 0 };
 let yearsSum = 0;
 for (const r of rows) {
 yearsSum += r.years;
@@ -7267,6 +7395,8 @@ sc.troubles += 1;
 if (k === 0) sc.zero += 1;
 if (k < subWant) sc.short += 1;
 }
+bk.sum += y.booked || 0;
+if (y.year === 1 && y.bookedAsRecommended) bk.firstSame += 1;
 sc.cutOpened += y.cutOpened || 0;
 sc.cutSinger += y.cutSingerOffered || 0;
 }
@@ -7323,6 +7453,10 @@ rosterGenreMean: ro.genres.map((x) => per(x, t.years)),
 subZeroRate: per(sc.zero, sc.troubles),
 subShortRate: per(sc.short, sc.troubles),
 cutSingerRate: per(sc.cutSinger, sc.cutOpened),
+
+
+bookedMean: per(bk.sum, t.years),
+bookedSameFirstRate: per(bk.firstSame, t.firstCount),
 };
 };
 

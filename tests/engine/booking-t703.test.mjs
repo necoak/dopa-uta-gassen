@@ -185,8 +185,10 @@ test('(3) 声がけ料 ＝ 年の初めの相場 × 0.3、残り ＝ 年の初�
     assert.ok(ev.picks.length > 0);
     for (const p of ev.picks) {
       const fee = singerOf(start, p.singerId).fee; // 4月1日の相場
-      assert.equal(p.deposit, r1(fee * 0.3));
-      assert.equal(p.rest, r1(fee * config.booking.totalRate - p.deposit));
+      // 「引く手あまた」は声がけ料も残りも高い（企画書16.7「持ち味」。× bookingRate。くわしくは booking-ai-t703.test.mjs）
+      const rate = singerOf(start, p.singerId).trait === 'soughtAfter' ? config.singer.traits.find((t) => t.key === 'soughtAfter').effect.bookingRate : 1;
+      assert.equal(p.deposit, r1(fee * 0.3 * rate));
+      assert.equal(p.rest, r1(fee * config.booking.totalRate * rate - p.deposit));
       const b = r.state.bookings.find((x) => x.singerId === p.singerId);
       assert.deepEqual(plain(b), { slot: p.slot, singerId: p.singerId, base: fee, deposit: p.deposit, rest: p.rest, moved: false, mood: 0 });
     }
@@ -484,7 +486,7 @@ test('(6) 開いたときにおすすめが選ばれていて、主ボタン1回
   }
 });
 
-test('(6) おすすめの決まり：イベント枠はテーマに合う歌手のうちいちばん人気の高い人。ほかはテーマに合う歌手を先に、人気の高い順に、大トリから', () => {
+test('(6) おすすめの決まり（D-076 (1)）：イベント枠はテーマに合う歌手のうちいちばん人気の高い人。ほかの枠は大トリから前へ、人気の高い順', () => {
   const D = engineWith((c) => {
     quiet(c);
     c.booking.share = 1; // 払える範囲で切れないようにして、並びだけを見る
@@ -494,9 +496,9 @@ test('(6) おすすめの決まり：イベント枠はテーマに合う歌手�
     const s = toPhase(D.engine, seed, 'booking');
     const v = D.engine.view(s);
     const byPop = v.singers; // 人気の高い順
-    const order = byPop.filter((x) => x.themeFit).concat(byPop.filter((x) => !x.themeFit)).map((x) => x.id);
-    assert.deepEqual(plain(v.booking.recommended.picks), { opener1: order[5], opener2: order[4], midpoint: order[3], feature: order[0], tori: order[2], ootori: order[1] }, `seed ${seed}`);
-    assert.ok(byPop.find((x) => x.id === order[0]).themeFit);
+    const feature = byPop.find((x) => x.themeFit).id;
+    const order = byPop.map((x) => x.id).filter((id) => id !== feature);
+    assert.deepEqual(plain(v.booking.recommended.picks), { opener1: order[4], opener2: order[3], midpoint: order[2], feature, tori: order[1], ootori: order[0] }, `seed ${seed}`);
   }
 });
 

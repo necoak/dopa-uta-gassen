@@ -71,6 +71,7 @@ function m5Values(c) {
   c.trouble.heavy.base = v.heavyBase;
   c.singer.stars = v.stars;
   if (!v.traitEffects) for (const t of c.singer.traits) t.effect = {};
+  c.booking.feature = {}; // T-703：イベント枠の効き目（企画書16.2）は M5 になかった
   c.recommend.preselect = v.recommendPreselect;
   beforeBooking(c);
   return c;
@@ -85,8 +86,9 @@ function beforeBooking(c) {
   return c;
 }
 
-// T-703：声がけ会議だけ、おすすめを選ばずに開く（config を書き換える）。actions()[0] や sim の AI で歩くと声がけなしの年になり、
-// 出場者はみな打診で決まる（T-701 までと同じ組み方）。打診・降板・何年も続くプレイを足場にするテストが使う（声がけそのものは booking-t703.test.mjs）
+// T-703：声がけ会議だけ、おすすめを選ばずに開く（config を書き換える）。actions()[0] で歩くと声がけなしの年になり、出場者はみな打診で決まる
+// （T-701 までと同じ組み方。sim の2つの AI は開いたときの選択を見ずに声がけをするので、AI で歩くと声がけなしにはならない）。
+// 打診で呼んだ歌手の降板・替えるを足場にするテストが使う（声がけそのものは booking-t703.test.mjs・booking-ai-t703.test.mjs）
 function noBooking(c) {
   c.recommend.preselect = c.recommend.preselect.filter((k) => k !== 'booking');
   return c;
