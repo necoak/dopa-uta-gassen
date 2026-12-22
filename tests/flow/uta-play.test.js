@@ -12,9 +12,8 @@
 //   (6) 必ず ending に着く（歩数の上限と年の上限で止めない。上限に当たったら失敗）
 //   (7) toBest・mergeBest が JSON で往復する。通しで遊んだ最高記録が save.serialize → parse で往復し（キーは format・best・run だけ、broken なし）、途中で切れた保存データは broken で知らせる（T-202）
 //   (8) apply は渡した state を書き換えない（25歩ごとに JSON で見る）、同じシードと同じ操作の並びは同じ結果（先頭の回だけ）
-//   (9) 育成スピン（D-041。T-153・回94）：毎年3回（春・夏・秋）開いて回し、ending までに ending の年数 × 3 回。
-//       trainSpun の勢い・人気は下がらず幅の中、ランクの文字は数値から決まり下がらない。役が4つとも出て、ランクが上がるスピンがある
-//       （春・夏・秋の順や日付、はずれ・当たりの効き目の細かい決まりは uta-train.test.js が見る）
+//   (9) 予定のイベントの数の整合（企画書2節・16.1）：予定の8つのイベントは、ending までに通った年の数ちょうどずつ開く。育成スピン（16.1 でなくなった）は1回も開かない。
+//       view の歌手のランクの文字は数値から決まる（3節・15.2。前は育成スピンのイベントで見ていた）。止まる画面の順や年の中の数値の動きの細かい決まりは uta-no-train.test.js が見る
 //
 //   (10) 保存の往復（T-305。docs/api.md 8.1節、企画書9節・D-004）：毎年の始め（create のすぐあとと nextYear のあと）の state を toRun → serialize → parse → resume に通し、
 //       例外がなく broken が false、resume した state が元と JSON で同じで、そのあとは resume した state で遊び続ける（毎年「続きから」で続ける遊び）。
@@ -54,7 +53,7 @@ function makeChecker(Dopa, E) {
   const stats = {
     runs: 0, steps: 0, years: 0, views: 0, cutEntered: 0, cutLeft: 0, cutMaxStreak: 0, troubles: 0, guests: 0, news: 0, declines: 0, holds: 0,
     momentum: 0, debuted: 0, farewell: 0, ended: { fired: 0, retired: 0 }, maxYear: 0, retireOffered: 0, negativeOffer: 0,
-    trainOpened: 0, trainSpun: 0, trainRankUps: 0, trainOutcomes: { jackpot: 0, win: 0, small: 0, miss: 0 },
+    trainOpened: 0, scheduled: Object.fromEntries(D.SCHEDULED.map((k) => [k, 0])), ranksChecked: 0,
   };
 
   const STAT_KEYS = ['popularity', 'skill', 'buzz', 'stability'];
@@ -76,6 +75,8 @@ function makeChecker(Dopa, E) {
       ok(Number.isInteger(s.appearances) && s.appearances >= 0, () => `${ctx()}：出場回数 ${s.appearances}`);
       ok(s.reach.length === 7, () => `${ctx()}：届く世代が7つでない`);
       for (const r of s.reach) ok(Number.isFinite(r) && r >= 0 && r <= 1, () => `${ctx()}：届く世代 ${r}`);
+      // ランクの文字は数値から決まる（3節。ランクの境目は config。企画書に数はない）
+      if (s.ranks) for (const k of Object.keys(s.ranks)) { stats.ranksChecked += 1; ok(s.ranks[k] === D.rankLetter(Dopa.config.singer.ranks, s[k]), () => `${ctx()}：${s.name} の ${k} のランク ${s.ranks[k]} が数値 ${s[k]} と合わない`); }
     }
   }
 
@@ -123,23 +124,10 @@ function makeChecker(Dopa, E) {
               else if (e.key === 'guest') stats.guests += 1;
               else if (e.key === 'news') stats.news += 1;
               else if (e.key === 'cut') stats.cutEntered += 1;
-              else if (e.key === 'train') stats.trainOpened += 1;
+              else if (/train/i.test(e.key)) stats.trainOpened += 1;
+              else if (e.key in stats.scheduled) stats.scheduled[e.key] += 1;
             } else if (e.type === 'trainSpun') {
-              // (9) 育成スピン：勢い・人気は下がらず幅の中。ランクは数値から決まり、下がらない
-              stats.trainSpun += 1;
-              ok(e.outcome in stats.trainOutcomes, () => `${ctxName()}：知らない役 ${e.outcome}`);
-              stats.trainOutcomes[e.outcome] += 1;
-              ok(e.changes.length === 2 && e.changes.some((c) => c.field === 'popularity') && e.changes.some((c) => c.field === 'buzz'), () => `${ctxName()}：trainSpun の changes が人気と話題性の2行でない`);
-              let up = false;
-              for (const c of e.changes) {
-                const r = range[c.field];
-                ok(c.after >= c.before, () => `${ctxName()}：育成スピンで ${c.field} が下がった ${c.before}→${c.after}（${e.outcome}）`);
-                ok(c.after >= r[0] && c.after <= r[1], () => `${ctxName()}：育成スピンの ${c.field}=${c.after}（幅 ${r}）`);
-                ok(c.rankBefore === D.rankLetter(Dopa.config.singer.ranks, c.before) && c.rankAfter === D.rankLetter(Dopa.config.singer.ranks, c.after), () => `${ctxName()}：ランクの文字が数値と合わない ${JSON.stringify(c)}`);
-                if (c.rankAfter !== c.rankBefore) up = true;
-                ok(e.outcome !== 'miss' || c.after === c.before, () => `${ctxName()}：はずれで数値が動いた ${JSON.stringify(c)}`);
-              }
-              if (up) stats.trainRankUps += 1;
+              ok(false, () => `${ctxName()}：育成スピンのイベント trainSpun が出た（16.1）`);
             } else if (e.type === 'offered') {
               if (e.answer === 'decline') stats.declines += 1;
               else if (e.answer === 'hold') stats.holds += 1;
@@ -251,15 +239,13 @@ test(`通常の config で ${RUNS_NORMAL} 回、ランダムな操作（先へ�
   assert.ok(s.declines >= 100 && s.holds >= 20, `お断り ${s.declines}、保留 ${s.holds}`);
   assert.ok(s.negativeOffer >= 20, `予算を超える打診が ${s.negativeOffer} 回`);
   assert.ok(s.momentum >= 1000, `勢い・人気の上下 ${s.momentum} 回`);
-  // (9) 育成スピンを通って終わりに着く：どの回も、ending までに通った年 × 3 回（春・夏・秋）開いて回した。役が4つとも出て、ランクが上がるスピンがある
-  assert.equal(s.trainOpened, s.years * 3, `育成スピンが開いた ${s.trainOpened} 回、年数 ${s.years} × 3`);
-  assert.equal(s.trainSpun, s.years * 3, `育成スピンを回した ${s.trainSpun} 回、年数 ${s.years} × 3`);
-  assert.ok(s.trainSpun >= RUNS_NORMAL * 3, `育成スピン ${s.trainSpun} 回（${RUNS_NORMAL} 回の遊びで、1回の遊びに最低 3 回）`);
-  for (const k of Object.keys(s.trainOutcomes)) assert.ok(s.trainOutcomes[k] >= 30, `育成スピンの役 ${k} が ${s.trainOutcomes[k]} 回`);
-  assert.ok(s.trainRankUps >= s.trainSpun * 0.05, `ランクが上がった育成スピンが ${s.trainRankUps} 回（全 ${s.trainSpun} 回）`);
+  // (9) 予定の8つのイベントが、通った年の数ちょうどずつ開いた（2節・16.1）。育成スピンは0回。ランクの文字は数値と合う（空回りでない）
+  assert.equal(s.trainOpened, 0, `育成スピンが開いた ${s.trainOpened} 回（16.1 でなくなった）`);
+  assert.deepStrictEqual(s.scheduled, Object.fromEntries(D.SCHEDULED.map((k) => [k, s.years])), `予定のイベントが開いた数（年数 ${s.years}）`);
+  assert.ok(s.ranksChecked >= 10000, `ランクの文字を確かめた数 ${s.ranksChecked}`);
   assert.ok(s.ended.fired >= RUNS_NORMAL * 0.9, `ランダムな操作はほとんど更迭で終わる想定 ${JSON.stringify(s.ended)}（勇退は次のテスト）`);
   checkBest(Dopa, E, finals);
-  console.log('uta-play 通常：', JSON.stringify({ 育成スピン: s.trainSpun, 育成でランクが上がった: s.trainRankUps, runs: s.runs, 平均歩数: Math.round(s.steps / s.runs), 平均年数: Math.round((s.years / s.runs) * 100) / 100, 最長年数: s.maxYear, cut: s.cutEntered, 降板: s.troubles, 急な話: s.guests, ニュース: s.news, お断り: s.declines, 保留: s.holds, 予算超え打診: s.negativeOffer, view: s.views }));
+  console.log('uta-play 通常：', JSON.stringify({ 予定のイベント: s.scheduled, runs: s.runs, 平均歩数: Math.round(s.steps / s.runs), 平均年数: Math.round((s.years / s.runs) * 100) / 100, 最長年数: s.maxYear, cut: s.cutEntered, 降板: s.troubles, 急な話: s.guests, ニュース: s.news, お断り: s.declines, 保留: s.holds, 予算超え打診: s.negativeOffer, view: s.views }));
 });
 
 test(`1年目の目標を低くした config で ${RUNS_LONG} 回（年の上限 ${LONG_YEAR_CAP} を超えたら retire を選びやすく）：勇退・引退・デビューまで通して ending に着く`, () => {
@@ -274,15 +260,14 @@ test(`1年目の目標を低くした config で ${RUNS_LONG} 回（年の上限
   assert.ok(s.ended.retired >= 10, `勇退で終わったのが ${s.ended.retired} 回（更迭 ${s.ended.fired}）`);
   assert.ok(s.retireOffered >= 10, `勇退を選べた年が ${s.retireOffered} 回`);
   assert.ok(s.debuted >= 10 && s.farewell >= 5, `デビュー ${s.debuted}、引退 ${s.farewell}`);
-  // (9) 長く続けても毎年3回の育成スピンを通る（年数 × 3）。役が4つとも出て、ランクが上がるスピンがある
-  assert.equal(s.trainOpened, s.years * 3, `育成スピンが開いた ${s.trainOpened} 回、年数 ${s.years} × 3`);
-  assert.equal(s.trainSpun, s.years * 3, `育成スピンを回した ${s.trainSpun} 回、年数 ${s.years} × 3`);
-  assert.ok(s.trainSpun >= RUNS_LONG * 3 * 4, `育成スピン ${s.trainSpun} 回（4年以上続く回が多い）`);
-  for (const k of Object.keys(s.trainOutcomes)) assert.ok(s.trainOutcomes[k] >= 10, `育成スピンの役 ${k} が ${s.trainOutcomes[k]} 回`);
-  assert.ok(s.trainRankUps >= s.trainSpun * 0.05, `ランクが上がった育成スピンが ${s.trainRankUps} 回（全 ${s.trainSpun} 回）`);
+  // (9) 長く続けても、毎年、予定の8つのイベントがちょうど1回ずつ（4年以上続く回が多い）
+  assert.equal(s.trainOpened, 0, `育成スピンが開いた ${s.trainOpened} 回（16.1 でなくなった）`);
+  assert.deepStrictEqual(s.scheduled, Object.fromEntries(D.SCHEDULED.map((k) => [k, s.years])), `予定のイベントが開いた数（年数 ${s.years}）`);
+  assert.ok(s.years >= RUNS_LONG * 4, `通った年 ${s.years}（4年以上続く回が多い）`);
+  assert.ok(s.ranksChecked >= 1000, `ランクの文字を確かめた数 ${s.ranksChecked}`);
   // 年が長いほど回の長さは伸びても、上限（歩数）に当たらず必ず終わる（run が上限で例外を投げるので、ここに来た時点で全部 ending）
   checkBest(Dopa, E, finals);
-  console.log('uta-play 長期：', JSON.stringify({ 育成スピン: s.trainSpun, 育成でランクが上がった: s.trainRankUps, runs: s.runs, 平均年数: Math.round((s.years / s.runs) * 100) / 100, 最長年数: s.maxYear, 終わり方: s.ended, 勇退を選べた年: s.retireOffered, デビュー: s.debuted, 引退: s.farewell }));
+  console.log('uta-play 長期：', JSON.stringify({ 予定のイベント: s.scheduled, runs: s.runs, 平均年数: Math.round((s.years / s.runs) * 100) / 100, 最長年数: s.maxYear, 終わり方: s.ended, 勇退を選べた年: s.retireOffered, デビュー: s.debuted, 引退: s.farewell }));
 });
 
 test('同じシードと同じ操作の並びなら、同じ結果になる（エンジンの乱数はシード付き）。違うシードなら顔ぶれが変わる', () => {

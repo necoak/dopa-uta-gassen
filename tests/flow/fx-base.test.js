@@ -148,7 +148,7 @@ test('ui.motion.ms：effectKeys は動きを減らす設定で reducedMotion 倍
     }
     ui.pace.reset(true);
     ui.pace.toggleFast();
-    for (const k of ['budgetSpin', 'reelStagger', 'trainSpin', 'month', 'perform']) {
+    for (const k of ['budgetSpin', 'reelStagger', 'gradeSpin', 'month', 'perform']) {
       const want = T[k] * 1000 * (reduced && T.effectKeys.includes(k) ? T.reducedMotion : 1) / T.fastForward;
       assert.ok(near(ui.motion.ms(k), want), `早送り ${k}（reduced ${reduced}）: ${ui.motion.ms(k)} ≠ ${want}`);
     }
@@ -454,7 +454,7 @@ test('src/ui に音のファイル・audio の要素・data の音・new Audio�
 
 // ---- T-506（回246。H-047 (3)）：M4 で増えた土台の使い方 ----
 // 作り物の DOM は最小のまま足りるか（見直し）：fx.js・sound.js が DOM に求めるのは、箱の setAttribute・getAttribute・textContent・classList（add・remove）だけで、
-// FakeNode はそれを持つ。M4 で増えた使い方は、(a) リール1本（打診・代わり探し・育成スピン・出来の4つ）、(b) 止めない演出（ui.motion.begin／end。年の知らせ flash:*）、
+// FakeNode はそれを持つ。M4 で増えた使い方は、(a) リール1本（打診・代わり探し・出来の3つ。育成スピンは企画書16.1でなくなった）、(b) 止めない演出（ui.motion.begin／end。年の知らせ flash:*）、
 // (c) 見本の静止画（ui.reel.freeze）、(d) data-fx を付ける画面の根が回るたびに替わる、の4つ。いまの実装が使うリールは1本か2本だけだが、spin は何本でも回せる約束
 // （2本目からは reelStagger ずつ遅れる）なので、3本も確かめる。下の4つのテストがそれ。
 function spinOf(n, opts) {
@@ -465,8 +465,8 @@ function spinOf(n, opts) {
 }
 const states = (f) => f.boxes.map((b) => b.getAttribute('data-reel'));
 
-test('ui.reel：1本のリール（打診の返事・代わり探し・育成スピン・出来）は reelStagger なしで、ms ちょうどに止まる。キーごとの長さ（動きを減らす設定・早送り）と、data-fx は演出のあいだだけ', () => {
-  for (const key of ['offerSpin', 'searchSpin', 'trainSpin', 'gradeSpin']) {
+test('ui.reel：1本のリール（打診の返事・代わり探し・出来）は reelStagger なしで、ms ちょうどに止まる。キーごとの長さ（動きを減らす設定・早送り）と、data-fx は演出のあいだだけ', () => {
+  for (const key of ['offerSpin', 'searchSpin', 'gradeSpin']) {
     for (const reduced of [false, true]) {
       for (const fast of [false, true]) {
         const f = spinOf(1, { reduced, active: true });
@@ -601,7 +601,7 @@ test('ui.reel.spin：回っている途中でもう一度 spin すると、前�
   const other = new FakeNode('div');
   const box2 = f.ui.reel.create();
   let first = 0;
-  f.ui.reel.spin(f.boxes, ['1'], 'trainSpin', () => { first++; }, { fx: 'reel:train', root: f.root });
+  f.ui.reel.spin(f.boxes, ['1'], 'searchSpin', () => { first++; }, { fx: 'reel:news', root: f.root });
   f.clock.advance(100);
   f.ui.reel.spin([box2], ['2'], 'offerSpin', null, { fx: 'reel:offer', root: other });
   assert.equal(first, 0, '前のリールの done が呼ばれた');

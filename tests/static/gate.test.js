@@ -254,7 +254,7 @@ const motionOf = (c) => (c.args.includes('--motion') ? c.args[c.args.indexOf('--
 const sizesOf = (c) => c.args[c.args.indexOf('--sizes') + 1];
 const RELEASE_KEYS = ['rsave', 'rfx', 'rmin', 'rresume', 'rplay'];
 // 企画の決めた総合テストの式（T-506 の完了条件 1）。gate の中の表を読まず、ここに別に書く
-const FX_MODES_SPEC = ['boot', 'budget', 'preset', 'real', 'title', 'titlereal', 'train', 'offer', 'trainpreset', 'offerpreset', 'news', 'newsreal', 'newspreset', 'year', 'yearpreset', 'show', 'showfast', 'showctl', 'showguest', 'showreopen', 'showpreset', 'result', 'resultpreset'];
+const FX_MODES_SPEC = ['boot', 'budget', 'preset', 'real', 'title', 'titlereal', 'offer', 'offerpreset', 'news', 'newsreal', 'newspreset', 'year', 'yearpreset', 'show', 'showfast', 'showctl', 'showguest', 'showreopen', 'showpreset', 'result', 'resultpreset'];
 
 test('gate --release：--help に --release と総合テストの5段が書いてあり、終了コードは 0', () => {
   const r = spawnSync(process.execPath, [path.join(ROOT, 'tools', 'gate.mjs'), '--help'], { encoding: 'utf8' });
@@ -354,7 +354,7 @@ test('gate --only rsave,rfx,rmin,rresume：ビルドの段がなくても最初�
     // rmin：2社・勇退（既定・normal）、0社 150 シードを 50 ずつ3回（既定・normal）、本物のタイマー1年（normal）、止める形（既定）
     const min = g.calls.filter((c) => c.head.includes('min-play'));
     assert.equal(min.length, 10, `min-play の回数 ${min.length}`);
-    const two = min.filter((c) => c.consts.SEEDS === '[302,621,7310]' && c.consts.STOP === '0');
+    const two = min.filter((c) => c.consts.SEEDS === '[17,654,1091]' && c.consts.STOP === '0');
     assert.deepEqual(two.map(motionOf).sort(), ['normal', 'reduce']);
     assert.ok(two.every((c) => c.consts.SPON === '2' && c.consts.RETIRE === '1' && c.consts.LIVE === '1' && c.consts.TIMER === '0'));
     const zero = min.filter((c) => c.consts.SPON === '0');
@@ -377,8 +377,9 @@ test('gate --only rsave,rfx,rmin,rresume：ビルドの段がなくても最初�
     assert.ok(res.every((c) => c.consts.EVERY === '1' && c.consts.STOP === '0'));
     assert.deepEqual(res.filter((c) => c.consts.SPON === '2').map(motionOf).sort(), ['normal', 'reduce']);
     assert.equal(res.filter((c) => c.consts.SPON === '0').length, 1);
-    // 0社の回は seed 1 を含む（ケチ進行を通り、続きからの通しで「おまかせで削る」を確かめる。T-620・回405。seed 4 だけでは通らない）
-    assert.ok(JSON.parse(res.find((c) => c.consts.SPON === '0').consts.SEEDS).includes(1));
+    // 0社の回は seed 6 を含む（1年目にケチ進行を通り、続きからの通しで「おまかせで削る」を確かめる。T-620・回405。
+    // 前は seed 1。育成スピンを外して（16.1）乱数の通り道が変わり、seed 1 はケチ進行を通らなくなったので、場面で探し直した＝回409）
+    assert.ok(JSON.parse(res.find((c) => c.consts.SPON === '0').consts.SEEDS).includes(6));
   });
 });
 

@@ -18,8 +18,10 @@
 //         単調な式なので、丸めと幅の端は「同じ値になる」だけで、逆向きにはならない）
 //   (2) 年の途中（nextYear 以外のすべての操作）ではギャラが動かない。そのあいだに人気・話題性が動いた歌手が実際にいる
 //   (3) 空回りでない：人気が上がった歌手・下がった歌手・同じだった歌手、格が上がった歌手が、実際にいる
-//   (4) 春・夏・秋の育成スピン（D-041。T-153・回94）も年の途中なので、スピンで人気・話題性が上がった歌手のギャラは、スピンのときも閉じるときも動かない
-//       （(2) は nextYear 以外のすべての操作を見るので、育成スピンもそこに入る。ここでは、育成スピンで人気・話題性が上がった歌手が実際にいることを数える）
+//   (4) 年の途中で人気か話題性（勢い）が**上がった**歌手のギャラも動かない（企画書16.7・D-075「ふつうの勢い・人気の上下では、相場は年の途中で動かない」）。
+//       (2) は nextYear 以外のすべての操作を見るので、上がった歌手もそこに入る。ここでは、上がった歌手が実際にいることを数える
+//       （前は育成スピンで上がった歌手を数えていた。16.1 で育成スピンがなくなったので、履歴の上下で上がった歌手に替えた。
+//        16.7 の急上昇＝相場が上がるのは T-704。入ったら、急上昇の歌手を (2) から除いて別に確かめる）
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -60,11 +62,9 @@ function collect(Dopa, E, seed, opts, acc) {
           acc.midChecked += 1;
           if (o.fee !== s.fee) acc.midMoved.push(`seed ${seed}・${before.phase}→${after.phase}・${action.type}：${s.name} のギャラ ${o.fee} → ${s.fee}`);
           if (o.popularity !== s.popularity || o.buzz !== s.buzz) acc.midStatMoved += 1;
-          // (4) 育成スピンで、選んだ歌手の人気か話題性が上がった（そのときもギャラは上の比べで動いていない）
-          if (before.phase === 'train' && action.type === 'spinTrain' && s.id === action.singerId) {
-            acc.trainSpins += 1;
-            if (s.popularity > o.popularity || s.buzz > o.buzz) acc.trainRaised += 1;
-          }
+          // (4) 年の途中で人気・話題性が上がった歌手（そのときもギャラは上の比べで動いていない）
+          if (s.popularity > o.popularity || s.buzz > o.buzz) acc.midRaised += 1;
+          if (s.popularity > o.popularity) acc.midPopRaised += 1;
         }
         return;
       }
@@ -109,7 +109,7 @@ function collect(Dopa, E, seed, opts, acc) {
 function newAcc() {
   const acc = {
     midChecked: 0, midMoved: [], midStatMoved: 0, pairs: 0, up: 0, upRose: 0, down: 0, downFell: 0, same: 0,
-    tierUps: 0, tierUpClean: 0, bothUp: 0, bothDown: 0, ranged: 0, years: 0, violations: [], trainSpins: 0, trainRaised: 0,
+    tierUps: 0, tierUpClean: 0, bothUp: 0, bothDown: 0, ranged: 0, years: 0, violations: [], midRaised: 0, midPopRaised: 0,
   };
   return acc;
 }
@@ -123,9 +123,9 @@ function assertAcc(acc, label) {
   assert.ok(acc.midStatMoved >= 20, `${label}：年の途中で人気・話題性が動いた歌手が ${acc.midStatMoved} 件（動かないとギャラが動かないことが言えない）`);
   assert.ok(acc.up >= 5, `${label}：話題性・格が変わらず人気が上がった歌手が ${acc.up} 人`);
   assert.ok(acc.down >= 5, `${label}：話題性・格が変わらず人気が下がった歌手が ${acc.down} 人`);
-  // (4) 育成スピンで人気か話題性が上がった歌手のギャラも、年の途中では動いていない（動いていれば上の midMoved に入る）
-  assert.ok(acc.trainSpins >= 20, `${label}：育成スピンの確認が ${acc.trainSpins} 回`);
-  assert.ok(acc.trainRaised >= acc.trainSpins * 0.5, `${label}：育成スピンで人気か話題性が上がった歌手が ${acc.trainRaised} 人（全 ${acc.trainSpins} 回）`);
+  // (4) 年の途中で人気か話題性が上がった歌手のギャラも動いていない（動いていれば上の midMoved に入る）
+  assert.ok(acc.midRaised >= 20, `${label}：年の途中で人気か話題性が上がった歌手が ${acc.midRaised} 件`);
+  assert.ok(acc.midPopRaised >= 10, `${label}：年の途中で人気が上がった歌手が ${acc.midPopRaised} 件（相場は人気で決まるので、人気の上がりを必ず含める）`);
   assert.ok(acc.upRose >= 1 && acc.downFell >= 1, `${label}：人気が上がって実際にギャラが上がった ${acc.upRose} 人、下がって実際に下がった ${acc.downFell} 人（ギャラが動いていない）`);
 }
 
@@ -149,8 +149,8 @@ test('企画書3節：通常の config のランダムな操作でも、年を�
   assert.deepEqual(acc.violations.slice(0, 5), [], `通常：年をまたいだ歌手のギャラの動きが企画書に合わない（${acc.violations.length} 件）`);
   assert.ok(acc.years >= 5, `通常：年をまたいだ回数が ${acc.years}（通常でも2年目に届く回がある）`);
   assert.ok(acc.midStatMoved >= 100, `通常：年の途中で人気・話題性が動いた歌手が ${acc.midStatMoved} 件`);
-  // (4) 育成スピンで人気か話題性が上がった歌手のギャラも、年の途中では動いていない（動いていれば上の midMoved に入る）
-  assert.ok(acc.trainSpins >= 300, `通常：育成スピンの確認が ${acc.trainSpins} 回`);
-  assert.ok(acc.trainRaised >= acc.trainSpins * 0.5, `通常：育成スピンで人気か話題性が上がった歌手が ${acc.trainRaised} 人（全 ${acc.trainSpins} 回）`);
-  console.log('uta-fee 通常：', JSON.stringify({ 年をまたいだ回数: acc.years, 比べた歌手: acc.pairs, 人気上: acc.up, 人気下: acc.down, 人気同じ: acc.same, 年の途中の確認: acc.midChecked, 年の途中で動いた: acc.midStatMoved, 育成スピン: acc.trainSpins, 育成で上がった: acc.trainRaised }));
+  // (4) 年の途中で人気か話題性が上がった歌手のギャラも動いていない（動いていれば上の midMoved に入る）
+  assert.ok(acc.midRaised >= 300, `通常：年の途中で人気か話題性が上がった歌手が ${acc.midRaised} 件`);
+  assert.ok(acc.midPopRaised >= 100, `通常：年の途中で人気が上がった歌手が ${acc.midPopRaised} 件`);
+  console.log('uta-fee 通常：', JSON.stringify({ 年をまたいだ回数: acc.years, 比べた歌手: acc.pairs, 人気上: acc.up, 人気下: acc.down, 人気同じ: acc.same, 年の途中の確認: acc.midChecked, 年の途中で動いた: acc.midStatMoved, 年の途中で上がった: acc.midRaised, うち人気: acc.midPopRaised }));
 });

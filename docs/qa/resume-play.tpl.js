@@ -9,9 +9,10 @@
 //   （押すと止まる）。year の1回の画面は知らせの有無にかかわらず 0 タップ。③おすすめが選ばれた状態で開く画面（T-606。plan のテーマ・司会、sponsor の既定の選び）は、開いたときの選びを見て最少を数える。
 // 回404-1（T-620 の新しい動きに合わせた。D-072 (k2)(k3)）：打診のそろったあと・本番の全員のあと・ケチ進行で0以上に戻ったあとも知らせだけの画面（押さない。0タップ）。最少は offer 1（おまかせ）、
 //   show 0、cut 1（「おまかせで削る」）。本番は「結果へ」を押さず、本物のタイマー（5ms）で自分で結果へ進むのを待つ（全員のあとで進まなければ不合格）。
+// 回409（T-701。M7）：企画書16.1 で育成スピンがなくなった。train の最少（1）を消し、train の画面が出たら不合格にする。2社のシードは 17・654・1091、0社は 4・6（どちらもケチ進行を通る）に探し直した。
 // 使い方（式のひな形。__SEEDS__・__SPON__・__RETIRE__・__EVERY__・__STOP__・__SEARCH__・__WANT__ を sed で替えて scratchpad に置き、shot の --eval に渡す）：
-//   sed -e "s/__SEEDS__/[302,621,7310]/" -e "s/__SPON__/2/" -e "s/__RETIRE__/0/" -e "s/__EVERY__/1/" -e "s/__STOP__/0/" -e "s/__SEARCH__/0/" \
-//       -e "s/__WANT__/['title','year','budget','plan','train','sponsor','news','offer','stage','guest','cut','announce','trouble','order','show','result','ending']/g" \
+//   sed -e "s/__SEEDS__/[17,654,1091]/" -e "s/__SPON__/2/" -e "s/__RETIRE__/0/" -e "s/__EVERY__/1/" -e "s/__STOP__/0/" -e "s/__SEARCH__/0/" \
+//       -e "s/__WANT__/['title','year','budget','plan','sponsor','news','offer','stage','guest','cut','announce','trouble','order','show','result','ending']/g" \
 //       docs/qa/resume-play.tpl.js > $SCRATCH/resume.js
 //   node tools/shot.mjs title --no-presets --no-build --sizes 390x844 --out $SCRATCH/shots --eval $SCRATCH/resume.js
 //
@@ -31,7 +32,7 @@
   const fail = (m) => { ok = false; if (fails.length < 40) fails.push(m); };
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const j = (x) => JSON.stringify(x);
-  const EXPECT = { budget: STOP ? 2 : 1, plan: 3, train: 1, sponsor: 1 + SPON, offer: 1, stage: 1, guest: 1, news: 1, announce: 1, trouble: 1, order: 1, show: 0, result: 1, ending: 1 };
+  const EXPECT = { budget: STOP ? 2 : 1, plan: 3, sponsor: 1 + SPON, offer: 1, stage: 1, guest: 1, news: 1, announce: 1, trouble: 1, order: 1, show: 0, result: 1, ending: 1 };
   const html = '<!DOCTYPE html>' + document.documentElement.outerHTML.replace(/^<html([^>]*)>/, (m, attrs) => '<html' + attrs.replace(/\sdata-(ready|selftest|preset|error)="[^"]*"/g, '') + '>');
   const PRE = 'window.__errs=[];addEventListener("error",function(e){__errs.push(String(e.message))});'
     + 'var __ce=console.error;console.error=function(){__errs.push("console.error "+Array.prototype.join.call(arguments," "));return __ce.apply(console,arguments)};'
@@ -228,7 +229,7 @@
   try { localStorage.removeItem(KEY); } catch (e) { /* */ }
   const missing = __WANT__.filter((s) => !all[s]);
   const sum = (SEARCH ? '代わり探し：探した ' + searchedN + ' 回\n' : '') + 'リール：待った ' + waitedReels + '・「止める」を押した ' + stopsPressed + '\n' + 'iframe を開いた数 ' + boots + '・続きからで続けた数 ' + reopens + '（そのうち知らせのある年の始め ' + reopenNoNotice + '）| Dopa.sim.decide の呼び出し：遊んでいる間 ' + simPlay + '（対照 ' + simControl + '）\n'
-    + '全体 通った画面 ' + Object.keys(all).length + '／17' + (missing.length ? '（出会わない ' + missing.join(',') + '）' : '') + ' | 何も起きない年 ' + plain.length + ' 回のタップ数の分布（r＝続きから・n＝知らせあり・-＝知らせなしで続けた） ' + JSON.stringify(plainHist)
+    + '全体 通った画面 ' + Object.keys(all).length + '／16' + (missing.length ? '（出会わない ' + missing.join(',') + '）' : '') + ' | 何も起きない年 ' + plain.length + ' 回のタップ数の分布（r＝続きから・n＝知らせあり・-＝知らせなしで続けた） ' + JSON.stringify(plainHist)
     + ' | 年をまたぐ知らせの年（押さずに進めた。0タップ） ' + noticeYears + ' | 知らせだけの画面（押さずに戻った） ' + JSON.stringify(holdSeen) + ' | 勇退の2回押し ' + retired + ' | 2年目以降の4月1日 ' + laterStarts + '（知らせあり ' + laterNotice + '）';
   const hist = Object.keys(visitHist).sort().map((k) => k + '×' + visitHist[k]).join(' ');
   return { ok, text: (ok ? 'ok' : 'NG') + '\n' + lines.join('\n') + '\n' + sum + '\n画面ごとのタップ数の分布 ' + hist + (fails.length ? '\n' + fails.join('\n') : '') };

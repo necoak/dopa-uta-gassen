@@ -25,7 +25,7 @@ const CAST = PER_TEAM * 2;
 const MAX_SPONSORS = 2; // 2節：スポンサー営業は2社まで
 const TEAM_LABELS = ['朱組', '銀組']; // D-003
 const GENRES = ['enka', 'kayo', 'y90', 'y00', 'y10', 'y20', 'now']; // 3節のジャンル7つ（docs/api.md 3節のキー）
-const SCHEDULED = D.SCHEDULED; // 2節「1年の流れ」の順（11個。D-041）：予算会議・企画会議・春の育成スピン・スポンサー営業・夏の育成スピン・歌手の打診・秋の育成スピン・演出の発注・出場歌手の発表・曲順の発表・本番（育成スピンの3つは eventOpened.key が train）
+const SCHEDULED = D.SCHEDULED; // 2節「1年の流れ」の順（8個。16.1 で育成スピンの3つがなくなった）：予算会議・企画会議・スポンサー営業・歌手の打診・演出の発注・出場歌手の発表・曲順の発表・本番
 const RANK_ORDER = ['D', 'C', 'B', 'A', 'S']; // 6節：最終評価 S〜D（右ほどよい）
 const rankIdx = (r) => RANK_ORDER.indexOf(r);
 const DEC24 = D.dayIndexOf(12, 24);
@@ -273,7 +273,7 @@ function getNewsRuns() {
 // 2節 1年の流れ・時間の進み方（D-014）
 // ---------------------------------------------------------------------------
 
-test('2節 1年の流れ：予定のイベントは毎年、予算会議→企画会議→春の育成スピン→スポンサー営業→夏の育成スピン→歌手の打診→秋の育成スピン→演出の発注→出場歌手の発表→曲順の発表→本番の順に1回ずつ開き、そのあとが結果（D-041）', () => {
+test('2節・16.1 1年の流れ：予定のイベントは毎年、予算会議→企画会議→スポンサー営業→歌手の打診→演出の発注→出場歌手の発表→曲順の発表→本番の順に1回ずつ開き、そのあとが結果（育成スピンはない）', () => {
   const runs = getNormalRuns();
   let years = 0;
   for (const run of runs) {
@@ -281,24 +281,18 @@ test('2節 1年の流れ：予定のイベントは毎年、予算会議→企�
       if (!Y.result) continue; // 結果まで行った年だけ
       years += 1;
       const sched = Y.opened.filter((x) => SCHEDULED.includes(x.key) && !x.random);
-      // 11個。育成スピンの3つは key が train で、春・夏・秋の順に3回（5節の表の「春・夏・秋に1回ずつ」）
-      assert.equal(sched.length, 11, `seed ${run.seed}・${Y.year}年目：予定のイベントは11個`);
+      // 8個（16.1 で育成スピンの3つがなくなった）
+      assert.equal(sched.length, 8, `seed ${run.seed}・${Y.year}年目：予定のイベントは8個`);
+      assert.deepEqual(Y.opened.filter((x) => /train/i.test(x.key)), [], `seed ${run.seed}・${Y.year}年目：育成スピンのイベントは開かない`);
       assert.deepEqual(sched.map((x) => x.key), SCHEDULED, `seed ${run.seed}・${Y.year}年目：予定のイベントの順`);
-      // 日付は企画書2節の表の時期：予算会議は4月上旬、企画会議は5月、春の育成スピンは5月下旬、スポンサー営業は6月、夏の育成スピンは8月、歌手の打診は9月、
-      // 秋の育成スピンは10月上旬、演出の発注は10月、出場歌手の発表は11月下旬、曲順の発表は12月下旬、本番は大晦日
-      const trains = sched.filter((x) => x.key === 'train').map((x) => dateOf(x.day));
-      const dates = Object.fromEntries(sched.filter((x) => x.key !== 'train').map((x) => [x.key, dateOf(x.day)]));
-      assert.equal(trains.length, 3, `seed ${run.seed}・${Y.year}年目：育成スピンは3回`);
+      // 日付は企画書2節の表の時期：予算会議は4月上旬、企画会議は5月、スポンサー営業は6月、歌手の打診は9月、演出の発注は10月、
+      // 出場歌手の発表は11月下旬、曲順の発表は12月下旬、本番は大晦日
+      const dates = Object.fromEntries(sched.map((x) => [x.key, dateOf(x.day)]));
       assert.equal(dates.budget.month, 4);
       assert.ok(dates.budget.dayOfMonth <= 10, `予算会議は4月上旬（${dates.budget.dayOfMonth}日）`);
       assert.equal(dates.plan.month, 5);
-      assert.equal(trains[0].month, 5, '春の育成スピンは5月');
-      assert.ok(trains[0].dayOfMonth >= 21, `春の育成スピンは5月下旬（${trains[0].dayOfMonth}日）`);
       assert.equal(dates.sponsor.month, 6);
-      assert.equal(trains[1].month, 8, '夏の育成スピンは8月');
       assert.equal(dates.offer.month, 9);
-      assert.equal(trains[2].month, 10, '秋の育成スピンは10月');
-      assert.ok(trains[2].dayOfMonth <= 10, `秋の育成スピンは10月上旬（${trains[2].dayOfMonth}日）`);
       assert.equal(dates.stage.month, 10);
       assert.equal(dates.announce.month, 11);
       assert.ok(dates.announce.dayOfMonth >= 20, `出場歌手の発表は11月下旬（${dates.announce.dayOfMonth}日。20日は中旬との境目なので含める）`);

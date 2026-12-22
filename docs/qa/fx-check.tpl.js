@@ -22,12 +22,11 @@
 //   # (E) titlereal：本物の AudioContext での試聴（iframe。タップの前は locked、タップのあと played、長さ、止める、画面を裏に回す）
 //   sed -e "s/__MODE__/titlereal/" docs/qa/fx-check.tpl.js > $SC/fx-titlereal.js
 //   node tools/shot.mjs title --no-presets --no-build --sizes 390x844 --out $SC/shots --eval $SC/fx-titlereal.js
-//   # (F)(G)(H) T-404（回198）：育成スピンの役のリール（train）・打診の返事のリール／おまかせ／試聴（offer）・見本 train:spinning／offer:spinning（trainpreset・offerpreset）。
+//   # (G)(H) T-404（回198）：打診の返事のリール／おまかせ／試聴（offer）・見本 offer:spinning（offerpreset）。（育成スピンの (F) train・trainpreset は、企画書16.1 で画面がなくなったので回409 で消した）
 //   #   既定（reduce）と --motion normal の両方で回す。式の説明は各節の頭
-//   for M in train offer; do sed -e "s/__MODE__/$M/" docs/qa/fx-check.tpl.js > $SC/fx-$M.js
-//     node tools/shot.mjs $M --no-presets --no-build --sizes 390x844 --out $SC/shots --eval $SC/fx-$M.js
-//     node tools/shot.mjs $M --no-presets --no-build --sizes 390x844 --motion normal --out $SC/shots --eval $SC/fx-$M.js; done
-//   sed -e "s/__MODE__/trainpreset/" docs/qa/fx-check.tpl.js > $SC/fx-trainpreset.js; node tools/shot.mjs train:spinning --no-build --sizes 390x844 --out $SC/shots --eval $SC/fx-trainpreset.js
+//   sed -e "s/__MODE__/offer/" docs/qa/fx-check.tpl.js > $SC/fx-offer.js
+//     node tools/shot.mjs offer --no-presets --no-build --sizes 390x844 --out $SC/shots --eval $SC/fx-offer.js
+//     node tools/shot.mjs offer --no-presets --no-build --sizes 390x844 --motion normal --out $SC/shots --eval $SC/fx-offer.js
 //   sed -e "s/__MODE__/offerpreset/" docs/qa/fx-check.tpl.js > $SC/fx-offerpreset.js; node tools/shot.mjs offer:spinning --no-build --sizes 390x844 --out $SC/shots --eval $SC/fx-offerpreset.js
 //   # (I)(J) T-405（回202）：代わり探しのリール・news／trouble を開いても音・振動を求めないこと（news）・見本 news:searching（newspreset）。既定（reduce）と --motion normal の両方
 //   sed -e "s/__MODE__/news/" docs/qa/fx-check.tpl.js > $SC/fx-news.js
@@ -487,7 +486,7 @@
       setReduce(red);
       if (ui.motion.reduced() !== red) fail('m3 作り物の matchMedia が効かない');
       const ratioMs = (k) => ui.motion.ms(k);
-      for (const k of ['budgetSpin', 'reelStagger', 'trainSpin', 'offerSpin', 'searchSpin', 'eventFlash', 'gradeSpin']) {
+      for (const k of ['budgetSpin', 'reelStagger', 'offerSpin', 'searchSpin', 'eventFlash', 'gradeSpin']) {
         if (!near(ratioMs(k), expMs(k, red, false), 1e-6)) fail('m3 ui.motion.ms(' + k + ') ' + ratioMs(k) + ' が ' + expMs(k, red, false) + ' と違う（' + (red ? 'reduce' : 'normal') + '）');
       }
       // 演出のキーに入らない秒数は倍率が掛からない（month・week・day・showOpen・perform・result）
@@ -537,206 +536,6 @@
     note('leave（回っている途中に title へ）：ui.reel.spinning() false・記録は skipped で閉じる・待っても音の求めなし・data-fx なし');
     ui.show('title'); ui.app.state = null;
     note('エンジンに出した操作は、予算会議の spinBudget と proceed 以外になし（applyCount は playSpin ごとに確かめた）');
-    ui.motion.live(false);
-    if (ui.sound.created()) fail('AudioContext を作った（見本のページでは作らない）');
-    return finish();
-  }
-  // ============ (F) train：育成スピンの役のリール（T-404 の m1・m4・m6。回198） ============
-  // 使い方：sed -e "s/__MODE__/train/" docs/qa/fx-check.tpl.js > $SC/fx-train.js
-  //         node tools/shot.mjs train --no-presets --no-build --sizes 390x844 --out $SC/shots --eval $SC/fx-train.js            （reduce）
-  //         node tools/shot.mjs train --no-presets --no-build --sizes 390x844 --motion normal --out $SC/shots --eval $SC/fx-train.js
-  // 見ること：m1 回す → 役のリール（data-reel idle → spinning → stopped、止まった字が trainSpun.outcome のラベル、箱の色 out-<役>、数値の行が
-  //   trainSpun.changes と同じ、ランクアップの札と光）・音と振動が FX8 の表のとおり、m4 「止める」で飛ばしても state が同じ・エンジンに出さない、
-  //   ms が config.timing.trainSpin × 倍率、リールが乱数を引かない（Math.random を数える）、回っているあいだは押す前の一覧（数値と並び）、leave で止まる。
-  if (MODE === 'train') {
-    if (document.documentElement.getAttribute('data-preset') || scr() !== 'train' || q.get('seed') !== null || !ui.still) return 'skip';
-    const prim = () => $('[data-primary]');
-    const reel = () => $('.tr-slot [data-reel]');
-    const reduceNow = () => ui.motion.reduced();
-    const labelOf = (o) => Dopa.config.train.outcomes.find((x) => x.key === o).label;
-    const toTrain = (seed) => { ui.newGame(seed); ui.drive(ui.at('train', 1)); ui.show('train'); };
-    // エンジンだけで同じ操作を出した結果（画面の選び＝actions()[0] の歌手）
-    const eventOf = (seed) => {
-      ui.newGame(seed); ui.drive(ui.at('train', 1));
-      const a = E.actions(ui.app.state)[0]; const v0 = E.view(ui.app.state);
-      const r = realApply.call(E, ui.app.state, a);
-      const ev = r.events.find((e) => e.type === 'trainSpun');
-      return { a, ev, after: j(r.state), rankUp: ev.changes.some((c) => c.rankBefore !== c.rankAfter), v0 };
-    };
-    const rowsOf = (v) => v.singers.map((s) => s.id).join(',');
-    const NUMS = (root) => $$('.tr-list [data-singer]', root).map((r) => r.getAttribute('data-singer') + ':' + $$('.tr-stat-num', r).map((n) => n.textContent).join('/')).join('|');
-    const wantNums = (v) => v.singers.map((s) => s.id + ':' + [s.popularity, s.buzz].join('/')).join('|');
-    if (ui.motion.reduced() !== matchMedia('(prefers-reduced-motion: reduce)').matches) fail('ui.motion.reduced() が matchMedia と違う');
-    ui.motion.live(true);
-    // シードを選ぶ（役ごと・ランクアップのありなし。エンジンだけで見つける）
-    const pick = {}; const seen = {};
-    for (let s = 1; s <= 120; s++) { const { ev, rankUp } = eventOf(s); const k = ev.outcome + (rankUp ? '+rank' : ''); if (!(k in pick)) pick[k] = s; seen[ev.outcome] = 1; }
-    note('シード（役＋ランクアップ → 最初のシード。1〜120）' + j(pick));
-    for (const k of ['jackpot', 'win', 'small', 'miss']) if (!seen[k]) fail('1〜120 に役 ' + k + ' がない');
-    const seeds = Object.keys(pick).map((k) => ({ k, s: pick[k] }));
-    const mathR = Math.random; let randCalls = 0;
-    async function playSpin(seed, opts) {
-      const o = opts || {};
-      const { a, ev, after, v0 } = eventOf(seed);
-      toTrain(seed);
-      const root = $('.screen'); const name = (E.view(ui.app.state).singers.find((x) => x.id === a.singerId) || {}).name;
-      if (reel().getAttribute('data-reel') !== 'idle' || reel().textContent !== '？') fail('seed ' + seed + ' 回す前のリールが idle・「？」でない（' + reel().getAttribute('data-reel') + '・' + reel().textContent + '）');
-      if (prim().textContent !== '回す') fail('seed ' + seed + ' 回す前の主ボタンが「回す」でない');
-      if (root.hasAttribute('data-fx') || $('.tr-result')) fail('seed ' + seed + ' 回す前に data-fx・結果がある');
-      if (!$('.tr-odds')) fail('seed ' + seed + ' 回す前に役の確率の目安がない');
-      if (o.fast) ui.pace.toggleFast();
-      resetApply();
-      ui.sound.log.length = 0; ui.vibe.log.length = 0; ui.motion.log.length = 0; const s0 = 0; const v0n = 0; const m0 = 0; // 記録は50件までなので、操作ごとに空にして数える（回198）
-      randCalls = 0; Math.random = function () { randCalls++; return mathR.apply(Math, arguments); };
-      const t0 = performance.now();
-      prim().click(); // 「回す」（本物のボタン）
-      // 押した直後（m1）
-      if (applyCount.spinTrain !== 1 || applyTotal !== 1) fail('seed ' + seed + ' 「回す」でエンジンに出した操作 ' + j(applyCount) + '（spinTrain 1回だけのはず）');
-      const r1 = reel();
-      if (r1.getAttribute('data-reel') !== 'spinning') fail('seed ' + seed + ' 押した直後の data-reel が spinning でない（' + r1.getAttribute('data-reel') + '）');
-      if ($('.screen').getAttribute('data-fx') !== 'reel:train') fail('seed ' + seed + ' data-fx が reel:train でない（' + $('.screen').getAttribute('data-fx') + '）');
-      if (prim().textContent !== '止める') fail('seed ' + seed + ' 回っているあいだの主ボタンが「止める」でない');
-      if ($('.tr-result') || $('.tr-rankup')) fail('seed ' + seed + ' 回っている途中に結果・ランクアップの札が出ている');
-      if (!$('.tr-odds')) fail('seed ' + seed + ' 回っている途中に役の確率の目安がない');
-      if (NUMS() !== wantNums(v0)) fail('seed ' + seed + ' 回っている途中の一覧の数値が押す前と違う（結果を先に見せている）');
-      if ($$('.tr-list [data-singer]').map((x) => x.getAttribute('data-singer')).join(',') !== rowsOf(v0)) fail('seed ' + seed + ' 回っている途中の並びが押す前と違う（並び直しを先に見せている）');
-      if ($('.tr-out-name').textContent !== name) fail('seed ' + seed + ' 回した歌手の名前が「' + $('.tr-out-name').textContent + '」（' + name + '）');
-      if (reduceNow() && r1.classList.contains('moving')) fail('seed ' + seed + ' 動きを減らす設定なのに .moving（揺れ）');
-      if (!reduceNow() && !r1.classList.contains('moving')) fail('seed ' + seed + ' 動きを減らさない設定なのに .moving がない');
-      if ($$('button.tr-row, .tr-list button').length) fail('seed ' + seed + ' 回っている途中に歌手を選べる');
-      const stSpin = j(ui.app.state);
-      await sleep(Math.max(40, Math.min(150, expMs('trainSpin', reduceNow(), !!o.fast) / 3)));
-      const labels = Dopa.config.train.outcomes.map((x) => x.label);
-      const mid = reel().textContent;
-      if (reduceNow()) { if (mid !== '？') fail('seed ' + seed + ' 動きを減らす設定なのに字が回っている「' + mid + '」'); }
-      else if (labels.indexOf(mid) < 0) fail('seed ' + seed + ' 回っている途中の字「' + mid + '」が役のラベルでない');
-      const lim = performance.now() + expMs('trainSpin', reduceNow(), !!o.fast) + 1500;
-      let seenDone = null;
-      while (reel().getAttribute('data-reel') !== 'stopped' && performance.now() < lim) await sleep(5);
-      seenDone = performance.now() - t0;
-      Math.random = mathR;
-      const entry = ui.motion.log[0];
-      if (ui.motion.log.length !== m0 + 1) fail('seed ' + seed + ' ui.motion.log が1行だけ増えていない（' + (ui.motion.log.length - m0) + '）');
-      // m1：止まったあと
-      if (reel().textContent !== labelOf(ev.outcome)) fail('seed ' + seed + ' 止まった字「' + reel().textContent + '」が trainSpun.outcome（' + ev.outcome + '＝' + labelOf(ev.outcome) + '）と違う');
-      if (reel().getAttribute('data-reel') !== 'stopped') fail('seed ' + seed + ' 止まったあとの data-reel が stopped でない');
-      if (!$('.tr-slot').classList.contains('out-' + ev.outcome)) fail('seed ' + seed + ' 箱の色が out-' + ev.outcome + ' でない（' + $('.tr-slot').className + '）');
-      if ($('.tr-result').getAttribute('data-outcome') !== ev.outcome) fail('seed ' + seed + ' 結果の data-outcome が違う');
-      const crows = $$('.tr-result .tr-change');
-      if (crows.length !== ev.changes.length) fail('seed ' + seed + ' 数値の行 ' + crows.length + '（trainSpun.changes は ' + ev.changes.length + '）');
-      ev.changes.forEach((c, i) => {
-        const r = crows[i]; if (!r) return;
-        if (r.getAttribute('data-field') !== c.field) fail('seed ' + seed + ' ' + i + '行目の field');
-        if (r.querySelector('.tr-change-num').textContent !== c.before + ' → ' + c.after) fail('seed ' + seed + ' ' + c.field + ' 「' + r.querySelector('.tr-change-num').textContent + '」が ' + c.before + ' → ' + c.after + ' と違う');
-        const rk = r.querySelector('.tr-change-rank');
-        if (c.rankBefore === null || c.rankBefore === undefined) { if (rk) fail('seed ' + seed + ' ランクがないのに表示'); }
-        else if (!rk || rk.textContent !== 'ランク ' + c.rankBefore + ' → ' + c.rankAfter) fail('seed ' + seed + ' ' + c.field + ' ランクの字「' + (rk && rk.textContent) + '」');
-        else if (rk.classList.contains('up') !== (c.rankBefore !== c.rankAfter)) fail('seed ' + seed + ' ' + c.field + ' ランクの up の印が rankBefore≠rankAfter と合わない');
-      });
-      { const rw = $('.tr-list [data-singer="' + ev.singerId + '"]'); ev.changes.forEach((c) => { const n = rw && rw.querySelector('[data-field="' + c.field + '"] .tr-stat-num'); if (!n || n.textContent !== String(c.after)) fail('seed ' + seed + ' 止まったあと一覧の ' + c.field + ' が ' + (n && n.textContent) + '（上がった数 ' + c.after + '）'); }); }
-      const ru = !!$('.tr-rankup');
-      const vr = E.view(ui.app.state).train.result;
-      if (ru !== vr.rankUp || ru !== ev.changes.some((c) => c.rankBefore !== c.rankAfter)) fail('seed ' + seed + ' ランクアップの札 ' + ru + '（view.rankUp ' + vr.rankUp + '）');
-      const glow = $$('.glow').length;
-      if (reduceNow() && glow) fail('seed ' + seed + ' 動きを減らす設定なのに光（.glow）がある');
-      if (!reduceNow() && ru && !$('.tr-rankup.glow')) fail('seed ' + seed + ' ランクアップ・動きを減らさない設定なのに光がない');
-      if (!ru && glow) fail('seed ' + seed + ' ランクアップでないのに光がある');
-      if (prim().textContent !== '決めて先へ') fail('seed ' + seed + ' 止まったあとの主ボタンが「決めて先へ」でない');
-      if ($('.screen').hasAttribute('data-fx')) fail('seed ' + seed + ' 止まったあとも data-fx が残る');
-      if (j(ui.app.state) !== stSpin) fail('seed ' + seed + ' 回っている間に state が変わった');
-      if (j(ui.app.state) !== after) fail('seed ' + seed + ' state がエンジンだけで spinTrain を出した結果と JSON で違う');
-      if (randCalls) fail('seed ' + seed + ' リールが Math.random を ' + randCalls + ' 回引いた');
-      if (applyTotal !== 1) fail('seed ' + seed + ' 回している間にエンジンへ ' + applyTotal + ' 回出した');
-      // ms・実際の長さ
-      const exp = expMs('trainSpin', reduceNow(), !!o.fast);
-      if (!entry || entry.name !== 'reel:train' || entry.key !== 'trainSpin') fail('seed ' + seed + ' ui.motion.log の name・key ' + j(entry));
-      else {
-        if (!near(entry.ms, exp, 1e-6)) fail('seed ' + seed + ' ms ' + entry.ms + ' が config の ' + exp + ' と違う');
-        const real = entry.endedAt - entry.startedAt;
-        if (entry.skipped) fail('seed ' + seed + ' 待ったのに skipped true');
-        if (real < exp - 5 || real > exp + 150) fail('seed ' + seed + ' 実際の長さ ' + real.toFixed(0) + 'ms が予定 ' + exp.toFixed(1) + 'ms から離れている（許す幅 −5〜＋150）');
-        if (entry.reduced !== reduceNow() || entry.fast !== !!o.fast) fail('seed ' + seed + ' log の reduced・fast が実際と違う');
-      }
-      // 音・振動（FX8 の表）
-      const sounds = ui.sound.log.slice(0, ui.sound.log.length - s0).reverse().map((e) => e.name).join(',');
-      const sWant = 'tick,stop,' + (ev.outcome === 'jackpot' ? 'jackpot' : ev.outcome === 'miss' ? 'miss' : 'win');
-      if (sounds !== sWant) fail('seed ' + seed + ' 音の並び ' + sounds + '（' + sWant + ' のはず）');
-      if (ui.sound.log.slice(0, ui.sound.log.length - s0).some((e) => e.played || e.why !== 'still')) fail('seed ' + seed + ' 見本のページなのに鳴らした／why が still でない');
-      const vibs = ui.vibe.log.slice(0, ui.vibe.log.length - v0n).reverse().map((e) => e.name).join(',');
-      const vWant = (ev.outcome === 'jackpot' ? ['jackpot'] : []).concat(vr.rankUp ? ['rank'] : []).join(',');
-      if (vibs !== vWant) fail('seed ' + seed + ' 振動の求め ' + (vibs || 'なし') + '（' + (vWant || 'なし') + ' のはず）');
-      if (ui.vibe.log.slice(0, ui.vibe.log.length - v0n).some((e) => e.done)) fail('seed ' + seed + ' 見本のページなのに振動した');
-      if (ui.sound.created()) fail('seed ' + seed + ' AudioContext を作った');
-      // 止まったあとに待っても、音・演出が増えない
-      const nS = ui.sound.log.length; await sleep(250);
-      if (ui.sound.log.length !== nS || ui.motion.log.length !== m0 + 1) fail('seed ' + seed + ' 止まったあとに音・演出が増えた');
-      // m6：決めて先へ
-      if (!o.keepOpen) { resetApply(); prim().click(); if (ui.app.state.phase === 'train' || applyCount.proceed !== 1) fail('seed ' + seed + ' 「決めて先へ」で先へ進まない／proceed が1回でない ' + j(applyCount)); }
-      if (o.fast) ui.pace.reset(true);
-      return { ev, entry, sounds, vibs, ru, seenDone };
-    }
-    // (m1・m6) 役ごと・ランクアップのありなし：回す → 待つ → 決めて先へ（タップは2）
-    for (const { k, s } of seeds) {
-      const r = await playSpin(s);
-      note('m1 seed ' + s + '（' + k + '）字 ' + labelOf(r.ev.outcome) + ' ms ' + r.entry.ms.toFixed(1) + ' 実際 ' + (r.entry.endedAt - r.entry.startedAt).toFixed(0) + ' 音 ' + r.sounds + ' 振動 ' + (r.vibs || '-') + (r.ru ? ' ランクアップの札あり' : ''));
-    }
-    note('m6 待った場合のタップは2（「回す」「決めて先へ」。エンジンに出したのは spinTrain と proceed が1回ずつ）');
-    // (m4) 「止める」：押した直後（10ms）、半分、止まる寸前。state が止めなかったときと同じ
-    const sk = pick['jackpot+rank'] || pick.jackpot || seeds[0].s;
-    for (const [tag, wait] of [['回し始めてすぐ', 10], ['半ばで', expMs('trainSpin', reduceNow(), false) / 2], ['止まる寸前', expMs('trainSpin', reduceNow(), false) - 30]]) {
-      const { ev, after } = eventOf(sk);
-      toTrain(sk); resetApply();
-      ui.sound.log.length = 0; ui.vibe.log.length = 0; ui.motion.log.length = 0; const s0 = 0; const v0n = 0; const m0 = 0; // 記録は50件までなので、操作ごとに空にして数える（回198）
-      prim().click(); const stSpin = j(ui.app.state);
-      await sleep(wait);
-      if (!ui.reel.spinning()) { fail('m4 ' + tag + ' の時点でもう止まっている（待ち ' + wait + 'ms）'); continue; }
-      if (prim().textContent !== '止める') fail('m4 ' + tag + ' 主ボタンが「止める」でない');
-      const before = applyTotal; const tp = performance.now();
-      prim().click(); // 止める
-      const e = ui.motion.log[0];
-      if (ui.motion.log.length !== m0 + 1 || !e.skipped || e.endedAt === null) fail('m4 ' + tag + ' skipped が true で閉じていない ' + j(e));
-      if (reel().getAttribute('data-reel') !== 'stopped' || reel().textContent !== labelOf(ev.outcome)) fail('m4 ' + tag + ' その場で止まった役の字になっていない（' + reel().textContent + '）');
-      if (applyTotal !== before) fail('m4 ' + tag + ' 「止める」でエンジンに操作を出した');
-      if (ui.app.state.phase !== 'train') fail('m4 ' + tag + ' 先へ進んだ');
-      if (j(ui.app.state) !== stSpin || j(ui.app.state) !== after) fail('m4 ' + tag + ' state が止めなかったときと JSON で違う');
-      if (prim().textContent !== '決めて先へ' || !$('.tr-result') || $('.screen').hasAttribute('data-fx')) fail('m4 ' + tag + ' 止めたあとの主ボタン・結果・data-fx');
-      const sn = ui.sound.log.slice(0, ui.sound.log.length - s0).reverse().map((x) => x.name).join(',');
-      const wantS = 'tick,stop,' + (ev.outcome === 'jackpot' ? 'jackpot' : ev.outcome === 'miss' ? 'miss' : 'win');
-      if (sn !== wantS) fail('m4 ' + tag + ' 音の並び ' + sn + '（' + wantS + ' のはず）');
-      const vn = ui.vibe.log.slice(0, ui.vibe.log.length - v0n).reverse().map((x) => x.name).join(',');
-      const rk = E.view(ui.app.state).train.result.rankUp;
-      const vw = (ev.outcome === 'jackpot' ? ['jackpot'] : []).concat(rk ? ['rank'] : []).join(',');
-      if (vn !== vw) fail('m4 ' + tag + ' 振動 ' + vn + '（' + vw + ' のはず）');
-      { const rw = $('.tr-list [data-singer="' + ev.singerId + '"]'); ev.changes.forEach((c) => { const n = rw && rw.querySelector('[data-field="' + c.field + '"] .tr-stat-num'); if (!n || n.textContent !== String(c.after)) fail('m4 ' + tag + ' 止めたあと一覧の ' + c.field + ' が ' + (n && n.textContent) + '（上がった数 ' + c.after + '）'); }); }
-      const nS = ui.sound.log.length; await sleep(expMs('trainSpin', reduceNow(), false) + 200);
-      if (ui.sound.log.length !== nS || ui.motion.log.length !== m0 + 1) fail('m4 ' + tag + ' 止めたあとに音・演出が増えた');
-      note('m4 「止める」（' + tag + '）：skipped true・実際 ' + (e.endedAt - e.startedAt).toFixed(0) + 'ms（予定 ' + e.ms.toFixed(0) + '）・字 ' + reel().textContent + '・state 同じ・エンジンに出さず・音 ' + sn + '・振動 ' + (vn || '-') + '・タップ 回す＋止める＋決めて先へ＝3');
-    }
-    // (m3) 倍率：reduce と normal（作り物）・早送りで、実際に回したときの ms
-    const meas = {};
-    for (const [tag, red, fast] of [['reduce', true, false], ['normal', false, false], ['reduce+早送り', true, true], ['normal+早送り', false, true]]) {
-      setReduce(red);
-      const r = await playSpin(pick.win || seeds[0].s, { fast, keepOpen: true });
-      meas[tag] = r.entry.ms;
-    }
-    setReduce(null);
-    if (!near(meas.reduce / meas.normal, T.reducedMotion, 1e-9)) fail('m3 reduce の ms ÷ normal の ms が reducedMotion でない ' + (meas.reduce / meas.normal));
-    if (!near(meas['normal+早送り'] / meas.normal, 1 / T.fastForward, 1e-9) || !near(meas['reduce+早送り'] / meas.reduce, 1 / T.fastForward, 1e-9)) fail('m3 早送りの比が 1/fastForward でない');
-    note('m3 trainSpin の ms：reduce ' + meas.reduce.toFixed(1) + '・normal ' + meas.normal.toFixed(1) + '（比 ' + (meas.reduce / meas.normal) + '）・normal+早送り ' + meas['normal+早送り'].toFixed(1) + '・reduce+早送り ' + meas['reduce+早送り'].toFixed(1) + '（config trainSpin ' + T.trainSpin + '秒）');
-    // leave：回っている途中に title へ
-    toTrain(sk);
-    const mL = ui.motion.log.length; prim().click(); await sleep(30);
-    if (!ui.reel.spinning()) fail('leave 前にリールが回っていない');
-    const nL = ui.sound.log.length;
-    ui.show('title');
-    if (ui.reel.spinning()) fail('leave のあとリールのタイマーが残る');
-    const eL = ui.motion.log[0];
-    if (ui.motion.log.length !== mL + 1 || eL.endedAt === null || !eL.skipped) fail('leave した演出の記録が閉じていない');
-    await sleep(expMs('trainSpin', reduceNow(), false) + 250);
-    if (ui.sound.log.length !== nL) fail('leave のあとに音を求めた ' + ui.sound.log.slice(0, ui.sound.log.length - nL).map((x) => x.name).join(','));
-    if (document.querySelector('[data-fx]')) fail('leave のあと data-fx が残る');
-    note('leave（回っている途中に title へ）：ui.reel.spinning() false・記録は skipped で閉じる・待っても音の求めなし・data-fx なし');
-    ui.show('title'); ui.app.state = null;
     ui.motion.live(false);
     if (ui.sound.created()) fail('AudioContext を作った（見本のページでは作らない）');
     return finish();
@@ -1003,17 +802,16 @@
     if (ui.sound.created()) fail('AudioContext を作った（見本のページでは作らない）');
     return finish();
   }
-  // ============ (H) trainpreset・offerpreset：見本 train:spinning・offer:spinning（T-404。回198） ============
-  // 使い方：sed -e "s/__MODE__/trainpreset/" docs/qa/fx-check.tpl.js > $SC/fx-trainpreset.js
-  //         node tools/shot.mjs train:spinning --no-build --sizes 390x844 --out $SC/shots --eval $SC/fx-trainpreset.js     （offerpreset は offer:spinning）
+  // ============ (H) offerpreset：見本 offer:spinning（T-404。回198） ============
+  // 使い方：sed -e "s/__MODE__/offerpreset/" docs/qa/fx-check.tpl.js > $SC/fx-offerpreset.js
+  //         node tools/shot.mjs offer:spinning --no-build --sizes 390x844 --out $SC/shots --eval $SC/fx-offerpreset.js
   // 見ること：静止画（字が変わらない・タイマーなし・揺れなし・data-fx なし・音も振動もなし）、字は config の2番目のラベル、主ボタン「止める」、
-  //   「止める」でエンジンに出さず state が同じまま止まった絵（役／一覧）に替わる。
-  if (MODE === 'trainpreset' || MODE === 'offerpreset') {
-    const isT = MODE === 'trainpreset';
-    if (document.documentElement.getAttribute('data-preset') !== 'spinning' || scr() !== (isT ? 'train' : 'offer')) return 'skip';
+  //   「止める」でエンジンに出さず state が同じまま止まった絵（一覧）に替わる。
+  if (MODE === 'offerpreset') {
+    if (document.documentElement.getAttribute('data-preset') !== 'spinning' || scr() !== 'offer') return 'skip';
     const prim = () => $('[data-primary]');
-    const reel = () => $(isT ? '.tr-slot [data-reel]' : '.of-spin [data-reel]');
-    const want = isT ? Dopa.config.train.outcomes[1].label : Dopa.config.offer.answers[1].label;
+    const reel = () => $('.of-spin [data-reel]');
+    const want = Dopa.config.offer.answers[1].label;
     const st0 = j(ui.app.state);
     if (reel().getAttribute('data-reel') !== 'spinning') fail('見本 spinning の data-reel が spinning でない');
     if (reel().textContent !== want) fail('見本 spinning の字「' + reel().textContent + '」が config の2番目のラベル「' + want + '」でない');
@@ -1023,32 +821,20 @@
     await sleep(700);
     if (reel().textContent !== want) fail('見本 spinning の字が変わった（静止画のはず）');
     if (ui.sound.log.some((e) => e.played) || ui.sound.created() || ui.vibe.log.some((e) => e.done) || ui.sound.log.length || ui.vibe.log.length) fail('見本 spinning で音・振動を求めた／AudioContext を作った');
-    if (isT) {
-      if (!E.view(ui.app.state).train.result) fail('見本 spinning は spinTrain を出したあとのはず（view.train.result がない）');
-      if ($('.tr-result') || $('.tr-rankup')) fail('見本 spinning に結果が出ている');
-    } else {
-      if ($('.of-list') || $('.screen').getAttribute('data-mode') !== 'spin') fail('見本 spinning が返事のリールの画面でない');
-    }
+    if ($('.of-list') || $('.screen').getAttribute('data-mode') !== 'spin') fail('見本 spinning が返事のリールの画面でない');
     note('見本 spinning：data-reel spinning・字「' + want + '」が 700ms 経っても同じ・主ボタン「止める」・data-fx なし・タイマーなし・揺れなし・音も振動も求めない');
     resetApply();
     prim().click();
     if (applyTotal !== 0) fail('見本の「止める」でエンジンに操作を出した ' + j(applyCount));
     if (j(ui.app.state) !== st0) fail('見本の「止める」で state が変わった');
     if (ui.sound.log.some((e) => e.played) || ui.sound.log.length || ui.motion.log.length) fail('見本の「止める」で演出・音が動いた');
-    if (isT) {
-      const r = E.view(ui.app.state).train.result;
-      if (reel().getAttribute('data-reel') !== 'stopped' || reel().textContent !== r.outcomeLabel) fail('見本の「止める」のあと役の字「' + reel().textContent + '」が view の ' + r.outcomeLabel + ' でない');
-      if (!$('.tr-result') || prim().textContent !== '決めて先へ') fail('見本の「止める」のあと結果・「決めて先へ」が出ない');
-      note('見本 train:spinning の「止める」：stopped・字「' + reel().textContent + '」（view と同じ）・結果が出る・主ボタン「決めて先へ」・エンジンに出さず・state 同じ');
-    } else {
-      if ($('.screen').getAttribute('data-mode') !== 'list' || !$('.of-list')) fail('見本の「止める」のあと一覧に戻らない');
-      const lr = $('.of-status [data-reel="stopped"]');
-      if (lr) fail('見本の「止める」のあと止まったリールの箱が出ている（見本では出さない約束）');
-      const last = E.view(ui.app.state).offer.last;
-      const row = last && $('.of-list [data-singer="' + last.singerId + '"]');
-      if (!row || row.getAttribute('data-state') !== ({ accept: 'cast', hold: 'held', decline: 'declined' })[last.answer]) fail('見本の「止める」のあと一覧の行の状態が offer.last と違う');
-      note('見本 offer:spinning の「止める」：一覧に戻る（data-mode list）・行の状態は offer.last（' + (last && last.answer) + '）と同じ・エンジンに出さず・state 同じ');
-    }
+    if ($('.screen').getAttribute('data-mode') !== 'list' || !$('.of-list')) fail('見本の「止める」のあと一覧に戻らない');
+    const lr = $('.of-status [data-reel="stopped"]');
+    if (lr) fail('見本の「止める」のあと止まったリールの箱が出ている（見本では出さない約束）');
+    const last = E.view(ui.app.state).offer.last;
+    const row = last && $('.of-list [data-singer="' + last.singerId + '"]');
+    if (!row || row.getAttribute('data-state') !== ({ accept: 'cast', hold: 'held', decline: 'declined' })[last.answer]) fail('見本の「止める」のあと一覧の行の状態が offer.last と違う');
+    note('見本 offer:spinning の「止める」：一覧に戻る（data-mode list）・行の状態は offer.last（' + (last && last.answer) + '）と同じ・エンジンに出さず・state 同じ');
     return finish();
   }
   // ============ (I) news：代わりのスポンサー探しのリール（T-405。回202）と、news・trouble を開いても音・振動を求めないこと ============
@@ -1314,7 +1100,7 @@
   //         node tools/shot.mjs year --no-presets --no-build --sizes 390x844 --out $SC/shots --eval $SC/fx-year.js            （reduce）
   //         node tools/shot.mjs year --no-presets --no-build --sizes 390x844 --motion normal --out $SC/shots --eval $SC/fx-year.js
   // 見ること（本物のタイマーで）：
-  //   m1 予定のイベント（予算会議・春の育成スピン・大晦日 本番）・好調のニュース・急な話：年の進行の1歩（timing.month/week/day）のあと、advance は1回だけ出て、
+  //   m1 予定のイベント（予算会議・歌手の打診・大晦日 本番）・好調のニュース・急な話：年の進行の1歩（timing.month/week/day）のあと、advance は1回だけ出て、
   //      根の data-fx が flash:event、.y-flash の名前が view の名前（config.events のラベル・news.kindLabel・guest.name）、音 event（振動なし）、
   //      ms ＝ timing.eventFlash × 倍率、実際の長さが ms 以上 ms＋150 以内、終わったらその phase の画面・state は advance だけの結果と同じ・data-fx なし・音が増えない。
   //   m2 知らせを押すとすぐその画面（skipped true・エンジンに出さない・state 同じ・音を止めない・待っても何も増えない）。止めているあいだに押しても同じ。
@@ -1322,7 +1108,7 @@
   //   m4 早送りで ms が 1/3、matchMedia の作り物で反対側の倍率（reducedMotion）。知らせの途中で早送りを切りかえても出ている知らせの長さは変わらない。
   //   止める：知らせも止まる（残りを持つ）→「▶ 進める」で残りから続く。leave（知らせの途中に title へ）：タイマーなし・skipped・音を止める・待っても画面が戻らない。
   //   音の切りかえ（data-sound）：ui.sound.on() と合う・押すと切りかわる・描き直さない（知らせのタイマーはそのまま）・44px 以上・主ボタンでない。
-  //   シードは式が（エンジンだけで）探す（dev-ui の手がかり：予算会議・春の育成スピン・大晦日 本番・好調は seed 1、急な話は seed 2、降板は seed 5、不祥事は seed 6）。
+  //   シードは式が（エンジンだけで）探す（dev-ui の手がかり：予算会議・大晦日 本番・好調は seed 1、急な話は seed 2、降板は seed 5、不祥事は seed 6）。
   if (MODE === 'year') {
     if (document.documentElement.getAttribute('data-preset') || scr() !== 'year' || q.get('seed') !== null || !ui.still) return 'skip';
     const clearLogs = () => { ui.sound.log.length = 0; ui.vibe.log.length = 0; ui.motion.log.length = 0; };
@@ -1345,7 +1131,7 @@
     const find = (want, from, to) => { for (let s = from || 1; s <= (to || 80); s++) if (toBefore(s, want)) return s; return null; };
     const CASES = {
       budget: { want: (ev) => !ev.random && ev.key === 'budget', kind: 'event' },
-      trainSpring: { want: (ev, st) => !ev.random && ev.key === 'train' && E.view(st).next.key === 'trainSpring', kind: 'event' },
+      offer: { want: (ev) => !ev.random && ev.key === 'offer', kind: 'event' }, // 回409：前は春の育成スピン（16.1 でなくなった）。予定のイベントの代わりの1つ
       show: { want: (ev) => !ev.random && ev.key === 'show', kind: 'event' },
       boom: { want: (ev) => ev.random && ev.key === 'news' && !!ev.detail && ev.detail.kind === 'boom', kind: 'event' },
       guest: { want: (ev) => ev.random && ev.key === 'guest', kind: 'event' },
@@ -1460,7 +1246,7 @@
     }
 
     const rep = [];
-    for (const k of ['budget', 'trainSpring', 'show', 'boom', 'guest', 'trouble', 'scandal']) { const r = await playFlash(k, k); if (r) rep.push(k + '[' + r.name + '／step ' + r.step + '／ms ' + r.ms + '／実際 ' + r.len + '／音 ' + r.sound + (r.vibe ? '／振動 ' + r.vibe : '') + ']'); }
+    for (const k of ['budget', 'offer', 'show', 'boom', 'guest', 'trouble', 'scandal']) { const r = await playFlash(k, k); if (r) rep.push(k + '[' + r.name + '／step ' + r.step + '／ms ' + r.ms + '／実際 ' + r.len + '／音 ' + r.sound + (r.vibe ? '／振動 ' + r.vibe : '') + ']'); }
     note('m1・m3 本物のタイマーで7種類：' + rep.join(' ') + '。advance 1回・data-fx flash:event|alarm・名前と中身が view と同じ・音 event（alarm は alarm＋振動 alarm）・ms=timing.eventFlash×倍率・終わったら phase の画面・state は advance だけの結果と同じ・音を止めない・待っても増えない');
     if (!reduceNow() && freshSeen === 0) fail('ふつうの設定なのに、7つの知らせのどれにも履歴の流れ方の飾り（.fresh）が付かなかった');
     note('履歴の流れ方の飾り（.fresh・.enter。知らせの出た描き直しで）：7つの知らせで ' + freshSeen + ' 個（' + (reduceNow() ? '動きを減らす設定なので 0 のはず' : 'ふつうの設定なので付く') + '）');

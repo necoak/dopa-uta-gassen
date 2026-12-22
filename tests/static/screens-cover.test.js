@@ -19,8 +19,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { loadEngine, ROOT } = require('../helpers/engine');
 
-// docs/api.md 4節の phase（タイトルは phase ではない）
-const PHASES = ['year', 'budget', 'plan', 'train', 'sponsor', 'news', 'offer', 'stage', 'guest', 'cut', 'announce', 'trouble', 'order', 'show', 'result', 'ending'];
+// docs/api.md 4節の phase（タイトルは phase ではない）。企画書16.1（D-073）で train（育成スピン）はなくなった（docs/api.md 12.1。4節の表への写しは PM の回413）
+const PHASES = ['year', 'budget', 'plan', 'sponsor', 'news', 'offer', 'stage', 'guest', 'cut', 'announce', 'trouble', 'order', 'show', 'result', 'ending'];
 
 const uiDir = path.join(ROOT, 'src', 'ui');
 const uiFiles = fs.readdirSync(uiDir).filter((f) => f.endsWith('.js')).sort();

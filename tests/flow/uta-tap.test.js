@@ -4,7 +4,7 @@
 // 確かめる文（docs/game-design.md 15.3・2節「ケチ進行」、D-072）：
 //   (1) 企画会議・スポンサー営業・演出の発注は、開いたときに「おすすめ」が選ばれた状態にし、主ボタン1回で進める（選び直しは自由）
 //   (2) 知らせだけの画面（「OK」「次へ」しか押せないもの）を止まる画面にしない。ただし取り返しのつかない知らせと、選択が要るもの（降板の手当てなど）は止める
-//       止めない知らせ：好調のニュース、回したあとの予算会議・育成スピン（T-606）、打診のそろったあと・本番の全員のあと・ケチ進行で0以上に戻ったあと（T-619。D-072 (k2)）
+//       止めない知らせ：好調のニュース、回したあとの予算会議（T-606。育成スピンは16.1でなくなった）、打診のそろったあと・本番の全員のあと・ケチ進行で0以上に戻ったあと（T-619。D-072 (k2)）
 //   (3) ケチ進行にも「おまかせで削る」を置く：0以上に戻るまでの削り方をおすすめで1タップで済ませ、0以上に戻ったら自分で次へ戻る（手で選んで削ることもできる。D-072 (k3)）
 //   (4) 減らしても、プレイヤーの判断（予算・打診・組み分け・曲順・降板の手当て）の場面はなくさない
 // 数は企画書にないもの（知らせを出す秒数）だけ config から読み、数秒（1〜5秒）の中にあることを見る。
@@ -72,10 +72,10 @@ function scan() {
   SD.config.news.boom.prob = 0.003;
   SD.config.news.scandal.prob = 0.003;
   const seen = {
-    opened: { plan: 0, sponsor: 0, stage: 0, train: 0 },
-    notice: { budget: 0, train: 0, news: 0, offer: 0, show: 0, cut: 0 }, // 知らせだけの印があった数
-    stopped: { budgetBefore: 0, trainBefore: 0, newsScandal: 0, offerNotFull: 0, showMiddle: 0, cutNegative: 0, plan: 0, sponsor: 0, stage: 0, trouble: 0, announce: 0, order: 0, guest: 0, result: 0 },
-    decisions: { offerAuto: 0, offerOne: 0, swapTeam: 0, swap: 0, shrink: 0, substitute: 0, cutOne: 0, autoCut: 0, pickTheme: 0, pickHost: 0, toggleSponsor: 0, spinBudget: 0, spinTrain: 0 },
+    opened: { plan: 0, sponsor: 0, stage: 0 },
+    notice: { budget: 0, news: 0, offer: 0, show: 0, cut: 0 }, // 知らせだけの印があった数
+    stopped: { budgetBefore: 0, newsScandal: 0, offerNotFull: 0, showMiddle: 0, cutNegative: 0, plan: 0, sponsor: 0, stage: 0, trouble: 0, announce: 0, order: 0, guest: 0, result: 0 },
+    decisions: { offerAuto: 0, offerOne: 0, swapTeam: 0, swap: 0, shrink: 0, substitute: 0, cutOne: 0, autoCut: 0, pickTheme: 0, pickHost: 0, toggleSponsor: 0, spinBudget: 0 },
     planUnaffordable: 0,
   };
   for (let seed = 1; seed <= SCAN_SEEDS; seed += 1) {
@@ -143,18 +143,10 @@ function scan() {
             assert.notEqual(next.state.phase, 'cut', 'おすすめの演出で発注を閉じたらケチ進行に入った');
             assert.ok(SE.view(next.state).budget.left >= -1e-9);
           }
-          if (e.key === 'train') seen.opened.train += 1;
         }
-        // 育成スピン：おすすめの歌手がいて、その歌手でスピンを回せる（育成スピンは state で選ばない。先頭は歌手を選ぶ操作）
-        if (st.phase === 'train') {
-          const rec = v.train.recommended;
-          assert.ok(rec && typeof rec.reason === 'string' && rec.reason.length > 0, '育成スピンのおすすめに理由がない');
-          assert.ok(v.train.rows.some((r) => r.singerId === rec.singerId), 'おすすめの歌手が候補にいない');
-          if (!v.train.spun) {
-            assert.ok(acts.some((a) => a.type === 'spinTrain' && a.singerId === rec.singerId), 'おすすめの歌手で回せない');
-            assert.ok(!isRejected(SE.apply(st, { type: 'spinTrain', singerId: rec.singerId })), 'おすすめの歌手で回せない');
-          }
-        }
+        // 育成スピンは16.1でなくなった（phase も操作もない）
+        assert.notEqual(st.phase, 'train', `seed ${seed}：phase train がある`);
+        assert.ok(!at.includes('spinTrain'), `seed ${seed}：spinTrain が出ている`);
         // おすすめの形は、その画面にいるあいだだけ view に出る
         if (st.phase !== 'plan') assert.ok(!v.plan || !v.plan.recommended, 'plan 以外で plan.recommended が出ている');
         if (st.phase === 'sponsor') assert.ok(v.sponsor.recommended && v.sponsor.recommended.reason.length > 0);
@@ -165,7 +157,6 @@ function scan() {
         const n = v.notice;
         const expect = only && (
           (st.phase === 'budget' && v.budgetMeeting.spun === true)
-          || (st.phase === 'train' && v.train.spun === true)
           || (st.phase === 'news' && v.news.kind === 'boom')
           || (st.phase === 'offer' && v.offer.count >= v.offer.need)
           || (st.phase === 'show' && v.show.done === true)
@@ -181,7 +172,6 @@ function scan() {
         }
         // 止める場面（判断・取り返しのつかない知らせ）に当たった数
         if (st.phase === 'budget' && !v.budgetMeeting.spun) { seen.stopped.budgetBefore += 1; if (at.includes('spinBudget')) seen.decisions.spinBudget += 1; }
-        if (st.phase === 'train' && !v.train.spun) { seen.stopped.trainBefore += 1; if (at.includes('spinTrain')) seen.decisions.spinTrain += 1; }
         if (st.phase === 'news' && v.news.kind === 'scandal') seen.stopped.newsScandal += 1;
         if (st.phase === 'offer' && v.offer.count < v.offer.need) {
           seen.stopped.offerNotFull += 1;
@@ -223,7 +213,6 @@ function scan() {
 test('15.3 各イベントの既定：企画会議・スポンサー営業・演出の発注は、開いたときにおすすめが選ばれていて、先頭の操作が proceed。おすすめは払える（主ボタン1回で進んでもケチ進行に入らない）', () => {
   const s = scan();
   assert.ok(s.opened.plan >= SCAN_SEEDS && s.opened.sponsor >= SCAN_SEEDS && s.opened.stage >= SCAN_SEEDS, `開いた数 ${JSON.stringify(s.opened)}`);
-  assert.ok(s.opened.train >= SCAN_SEEDS * 3, `育成スピンを開いた数 ${s.opened.train}`);
 });
 
 test('15.3 おすすめの選び直し：開いたあと、テーマ・司会・演出は別のものに選び直せて、選んだとおりに進む（企画書「選び直しは自由」）', () => {
@@ -303,14 +292,14 @@ test('15.3 おすすめを選んで開いた state は、何も選ばずに開�
 // (2) 知らせだけの画面（T-606・T-619）
 // ---------------------------------------------------------------------------
 
-test('15.3 知らせだけの画面：好調のニュース・回したあとの予算会議と育成スピン・打診のそろったあと・本番の全員のあと・ケチ進行で0以上に戻ったあと、にだけ印があり（押せるのは proceed だけ。数秒）、止める場面には印がない', () => {
+test('15.3 知らせだけの画面：好調のニュース・回したあとの予算会議・打診のそろったあと・本番の全員のあと・ケチ進行で0以上に戻ったあと、にだけ印があり（押せるのは proceed だけ。数秒）、止める場面には印がない', () => {
   const s = scan();
   for (const k of Object.keys(s.notice)) assert.ok(s.notice[k] >= 5, `知らせだけの印を見た数 ${k}=${s.notice[k]}（${JSON.stringify(s.notice)}）`);
   // 止める場面を、同じだけ見た（印がない側の検査が空振りでない）
   for (const k of Object.keys(s.stopped)) assert.ok(s.stopped[k] >= 3, `止める場面を見た数 ${k}=${s.stopped[k]}（${JSON.stringify(s.stopped)}）`);
 });
 
-test('15.3 判断の場面はなくならない：予算のスロット・育成スピンの歌手選び・企画会議の選び直し・スポンサーの選び直し・打診（おまかせと1人ずつ）・組み分けの入れ替え・曲順の入れ替え・降板の手当て・ケチ進行の削り方が、止まる画面に操作として残っている', () => {
+test('15.3 判断の場面はなくならない：予算のスロット・企画会議の選び直し・スポンサーの選び直し・打診（おまかせと1人ずつ）・組み分けの入れ替え・曲順の入れ替え・降板の手当て・ケチ進行の削り方が、止まる画面に操作として残っている', () => {
   const d = scan().decisions;
   for (const k of Object.keys(d)) assert.ok(d[k] >= 3, `操作を見た数 ${k}=${d[k]}（${JSON.stringify(d)}）`);
   // 降板の手当ては、詰めるか代役を立てるかを選べる（2節「勝手に起きるもの」）。代役の候補がない場面はあってもよいが、候補のある場面もある

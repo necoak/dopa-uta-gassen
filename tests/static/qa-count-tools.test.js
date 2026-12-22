@@ -24,9 +24,11 @@ test('tap-count.tpl.js：3つの通し方（auto・manual・manual-popular）と
   assert.ok(head.includes('何を1タップと数えるか'), '何を1タップと数えるかの表がない');
   assert.ok(head.includes('式が頼る画面の目印'), '画面の目印の一覧がない');
   // 表の画面の行（budget〜result・year）がそろっている
-  for (const sc of ['budget', 'plan', 'train', 'sponsor', 'news', 'offer', 'stage', 'guest', 'cut', 'announce', 'trouble', 'order', 'show', 'result', 'year']) {
+  for (const sc of ['budget', 'plan', 'sponsor', 'news', 'offer', 'stage', 'guest', 'cut', 'announce', 'trouble', 'order', 'show', 'result', 'year']) {
     assert.ok(new RegExp('//   \\| ' + sc + ' \\|').test(head), '表に ' + sc + ' の行がない');
   }
+  // M7（PO の判断 (b14)。企画書16.1）：育成スピンがなくなったので、表に train の行はない
+  assert.ok(!/\/\/   \| train \|/.test(head), '表に train の行が残っている');
 });
 
 test('tap-count.tpl.js：押せないとき・見つからないときは例外で止め、最後の行は「タップ: <mode> 1年あたり 平均 xx.x（n 年）」の形', () => {
