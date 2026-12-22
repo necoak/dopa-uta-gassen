@@ -1,9 +1,12 @@
 // 【動き】止まらない知らせと、自分で戻る画面（T-607・T-620。企画書15.3、docs/backlog.md「T-607 の完了条件」の7・「T-620 の完了条件」の7。持ち主：e2e）
-// - 知らせだけの画面（予算会議・育成スピンを回したあと＝ui.notice、ニュースの好調＝年の進行の上の知らせ .y-flash[data-flash-hold]）は、
+// - 知らせだけの画面（予算会議を回したあと＝ui.notice、ニュースの好調＝年の進行の上の知らせ .y-flash[data-flash-hold]）は、
 //   触らずに待つと notice.holdSec 秒で年の進行へ戻り、触ればすぐ戻る
 // - 年をまたいだ知らせ（.y-news）で年の進行が止まらない（最初の1歩の待ちが max(歩み, noticeHold) 秒に延びるだけ）
 // - 打診のそろったあと・ケチ進行で0以上に戻ったあとは年の進行へ、本番の全員のあとは結果の画面へ、同じ仕組みで進む（T-620）。
 //   「おまかせで削る」は1回押すだけで0以上に戻る。打診のそろう前・本番の歌っている途中・ケチ進行で0を割っているあいだは待ちが入らず止まる
+// - 二度押しの守り（H-065 (1)。T-702）：知らせが出て ui.notice.tapGuardMs までのタップは受けない（主ボタン・好調の知らせも同じ）。
+//   受けないのは指・マウスのタップ（click の detail が1以上）だけなので、ページの中の el.click()（detail 0）では確かめられない。
+//   押すのは locator.click() か browser.mouse（ブラウザに届く本物の入力。e2e は指を模擬しないのでマウス）にする
 //
 // 遊ぶ起動（?seed=…。?screen= でも見本でもないので ui.still でなく、本物のタイマーで動く）を開き、タイトルの「はじめる」から始めて、
 // 目的の場面の手前まではエンジンを ui.drive（見本と同じ決まった進め方）で進めてから、その画面を出す。乱数はシードで決まる。
@@ -12,8 +15,9 @@ import { test } from '@e2e-dev/web';
 import { expect } from 'e2e';
 import { PAGE, guard, waitReady } from './support.mjs';
 
-const SEED = 11; // 1年目に 予算会議 → 企画会議 → 育成スピン → … → スポンサーの好調（news の notice.only）が出る。2年目の4月1日に年をまたいだ知らせ
-const CUT_SEED = 6; // 2年目にケチ進行に入る（残り −4.4億円。「おまかせで削る」1回で7つ削って 1.8億円に戻る）。打診・本番は SEED で見る
+const SEED = 11; // 1年目の予算会議・打診・本番・結果と、2年目の4月1日の年をまたいだ知らせ
+const BOOM_SEED = 18; // 1年目にスポンサーの好調（news の notice.only）が出る
+const CUT_SEED = 6; // 2年目にケチ進行に入る（残り −4.3億円。「おまかせで削る」1回で7つ削って 2.1億円に戻る）。打診・本番は SEED で見る
 const LATE = 700; // 予定より遅れてよいミリ秒（タイマーと 10ms ごとの見回りの遅れ。WebKit・2並列でも収まる幅）
 const EARLY = 5; // 予定より早くてよいミリ秒（タイマーの丸め）。測り始めは、画面が待ちを始めた時刻（ui.notice.log・ui.motion.log の startedAt）か、
 // 押した瞬間（document の capture で記録）にする。evaluate の往復のあとから測ると、その分だけ短く出て揺れる
@@ -37,7 +41,6 @@ async function playTo(app, browser, want, seed = SEED) {
     };
     const until = {
       budget: (v, s) => s.phase === 'budget',
-      train: (v, s) => s.phase === 'train',
       boom: (v, s) => nextIsBoom(s),
       result: (v, s) => s.phase === 'result',
       offer: (v, s) => s.phase === 'offer', // 誰も決まっていない打診の始め
@@ -63,10 +66,10 @@ async function noProblems(browser, net) {
   expect([...problems, ...net]).toEqual([]);
 }
 
-// 予算会議・育成スピンの主ボタン（回す）を押し、知らせだけの画面になるまで待つ
-async function spinToHold(browser, phase) {
-  await browser.locator(`#app[data-screen="${phase}"] [data-primary]`).click();
-  return waitHold(browser, phase);
+// 予算会議の主ボタン（回す）を押し、知らせだけの画面になるまで待つ
+async function spinToHold(browser) {
+  await browser.locator('#app[data-screen="budget"] [data-primary]').click();
+  return waitHold(browser, 'budget', 'reel:budget');
 }
 
 // 知らせだけの画面になる（リールが止まって .screen[data-notice="hold"] が付く）まで待つ。reel は、その前に回ったリールの演出の名前
@@ -156,8 +159,68 @@ function expectWaited(r, h, phase, to = 'year') {
   expect(r.entry.len).toBeLessThanOrEqual(h.ms + LATE);
 }
 
-// 主ボタンでない所（「タップですぐ」の1行）を押すと、待ちの途中でもすぐ to の画面へ進む
+// 二度押しの守りの長さ（ui.notice.tapGuardMs）が過ぎるまで待つ。shown は知らせが出た時刻を持つ所（'notice'＝知らせだけの画面、'flash'＝年の進行の上の知らせ）
+async function waitGuard(browser, shown = 'notice') {
+  const g = await browser.evaluate(async (kind) => {
+    const ui = globalThis.Dopa.ui;
+    const f = ui.yearRun.state().flash;
+    const at = kind === 'flash' ? f && f.shownAt : ui.notice.shownAt();
+    const guard = ui.notice.tapGuardMs;
+    if (typeof at !== 'number' || !(guard > 0)) return { error: `知らせが出た時刻か守りの長さが読めない（${at}・${guard}）` };
+    while (performance.now() < at + guard + 10) await new Promise((r) => setTimeout(r, 10));
+    return { guard };
+  }, shown);
+  expect(g.error).toBeUndefined();
+  return g.guard;
+}
+
+// 届いたタップを全部記録する（capture なので、画面が受けるかどうかを決める前）。知らせが出てから何ミリ秒か・本物の入力か・どこに当たったか
+async function recordTaps(browser) {
+  await browser.evaluate(() => {
+    window.__taps = [];
+    document.addEventListener('click', (e) => {
+      const ui = globalThis.Dopa.ui;
+      const f = ui.yearRun.state().flash;
+      const at = f && f.hold ? f.shownAt : ui.notice.shownAt();
+      const b = e.target.closest('button');
+      window.__taps.push({
+        since: at === null ? null : Math.round((e.timeStamp - at) * 10) / 10,
+        real: e.isTrusted && e.detail > 0,
+        on: b ? (b.matches('.y-flash') ? 'flash' : b.textContent) : e.target.closest('.screen[data-notice="hold"]') ? 'ground' : 'other',
+      });
+    }, true);
+  });
+}
+const readTaps = (browser) => browser.evaluate(() => ({ taps: window.__taps, guard: globalThis.Dopa.ui.notice.tapGuardMs }));
+
+// 守りのあいだに届いた本物のタップか（ここが外れたら、守りを確かめたことにならない）
+function expectEarly(tap, guard) {
+  expect(tap.real).toBe(true);
+  expect(typeof tap.since).toBe('number');
+  expect(tap.since).toBeGreaterThanOrEqual(0);
+  expect(tap.since).toBeLessThan(guard);
+}
+
+// 要素の真ん中（窓の座標）
+const centerOf = (browser, sel) => browser.evaluate((q) => {
+  const r = document.querySelector(q).getBoundingClientRect();
+  return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+}, sel);
+
+// 同じ場所を、二度押しの間（約0.1秒）で2回押す。2回目に何があるかは見ない（指の二度押しと同じ）
+const DOUBLE_GAP = 100;
+async function doubleTap(browser, p) {
+  await browser.mouse.move(p.x, p.y);
+  await browser.mouse.down();
+  await browser.mouse.up();
+  await new Promise((r) => setTimeout(r, DOUBLE_GAP));
+  await browser.mouse.down();
+  await browser.mouse.up();
+}
+
+// 守りの長さが過ぎてから、主ボタンでない所（「タップですぐ」の1行）を押すと、待ちの途中でもすぐ to の画面へ進む
 async function touchBack(browser, h, phase, to = 'year') {
+  const guard = await waitGuard(browser);
   await browser.locator('[data-notice-hint]').click();
   const r = await browser.evaluate(() => {
     const ui = globalThis.Dopa.ui;
@@ -171,6 +234,7 @@ async function touchBack(browser, h, phase, to = 'year') {
   });
   expect([r.screen, r.phase, r.hold]).toEqual([to, to, null]); // 押したらすぐ（待ちの途中）
   expect(r.entry).toMatchObject({ name: `notice:${phase}`, ms: h.ms, skipped: true });
+  expect(r.entry.len).toBeGreaterThanOrEqual(guard);
   expect(r.entry.len).toBeLessThan(h.ms - 500); // holdSec を待たずに進んだ
 }
 
@@ -209,25 +273,45 @@ async function watchStop(browser, phase, { extraMs = 1000, tapAt = null } = {}) 
   return r;
 }
 
-for (const phase of ['budget', 'train']) {
-  test(`notice ${phase} wait`, async ({ app, browser }) => {
-    const { at, net } = await playTo(app, browser, phase);
-    expect([at.screen, at.phase, at.year]).toEqual([phase, phase, 1]);
-    const h = await spinToHold(browser, phase);
-    expectHold(h, phase);
-    expectWaited(await waitBack(browser, phase), h, phase);
-    await noProblems(browser, net);
-  });
+test('notice budget wait', async ({ app, browser }) => {
+  const { at, net } = await playTo(app, browser, 'budget');
+  expect([at.screen, at.phase, at.year]).toEqual(['budget', 'budget', 1]);
+  const h = await spinToHold(browser);
+  expectHold(h, 'budget');
+  expect(h.afterReel).toBeGreaterThanOrEqual(0); // リールが止まってから待ちを始める
+  expectWaited(await waitBack(browser, 'budget'), h, 'budget');
+  await noProblems(browser, net);
+});
 
-  test(`notice ${phase} touch`, async ({ app, browser }) => {
-    const { at, net } = await playTo(app, browser, phase);
-    expect([at.screen, at.phase, at.year]).toEqual([phase, phase, 1]);
-    const h = await spinToHold(browser, phase);
-    expectHold(h, phase);
-    await touchBack(browser, h, phase); // 画面のどこを押してもすぐ戻る
-    await noProblems(browser, net);
-  });
-}
+test('notice budget touch', async ({ app, browser }) => {
+  const { at, net } = await playTo(app, browser, 'budget');
+  expect([at.screen, at.phase, at.year]).toEqual(['budget', 'budget', 1]);
+  const h = await spinToHold(browser);
+  expectHold(h, 'budget');
+  await touchBack(browser, h, 'budget'); // 守りのあとなら、画面のどこを押してもすぐ戻る
+  await noProblems(browser, net);
+});
+
+// 主ボタンの守り：「回す」「止める」「決めて先へ」は同じ場所に出る。続けて押しても、最後の1回では進まず、額を見せたまま自分で戻る
+test('notice budget double tap', async ({ app, browser }) => {
+  const { at, net } = await playTo(app, browser, 'budget');
+  expect([at.screen, at.phase, at.year]).toEqual(['budget', 'budget', 1]);
+  await recordTaps(browser);
+  // 「回す」「止める」は間を置かずに（動きを減らす設定のリールは 0.25 秒で止まるので）。3回目は二度押しの間で、マウスを動かさずに押す
+  await browser.locator('#app[data-screen="budget"] [data-primary]').click({ count: 2 });
+  await new Promise((r) => setTimeout(r, DOUBLE_GAP));
+  await browser.mouse.down();
+  await browser.mouse.up();
+  const h = await waitHold(browser, 'budget');
+  expectHold(h, 'budget');
+  const { taps, guard } = await readTaps(browser);
+  expect(taps.map((t) => t.on)).toEqual(['回す', '止める', '決めて先へ']); // 3回目は主ボタンに当たっている
+  expectEarly(taps[2], guard);
+  const r = await waitBack(browser, 'budget', ['.actions [data-primary]']);
+  expectWaited(r, h, 'budget');
+  expect(r.shown).toEqual([['決めて先へ']]);
+  await noProblems(browser, net);
+});
 
 // ニュースの好調：年の進行の上の知らせ（.y-flash[data-flash-hold]）として出し、ニュースの画面へ移らずに年の進行を続ける
 async function waitBoomFlash(browser) {
@@ -252,6 +336,7 @@ async function waitBoomFlash(browser) {
       fx: (document.querySelector('#app > .screen') || { getAttribute: () => null }).getAttribute('data-fx'),
       notice: globalThis.Dopa.engine.view(ui.app.state).notice,
       noticeHold: globalThis.Dopa.config.timing.noticeHold,
+      center: box ? ((r) => ({ x: r.left + r.width / 2, y: r.top + r.height / 2 }))(box.getBoundingClientRect()) : null,
     };
   });
 }
@@ -265,11 +350,8 @@ function expectBoom(b) {
   expect(b.fx).toBe('flash:notice');
 }
 
-test('notice boom wait', async ({ app, browser }) => {
-  const { at, net } = await playTo(app, browser, 'boom');
-  expect([at.screen, at.phase, at.year]).toEqual(['year', 'year', 1]);
-  const b = await waitBoomFlash(browser);
-  expectBoom(b);
+// 触らずに待ったら、noticeHold 秒で知らせが消えて年の進行が続く（早すぎず遅すぎず、ニュースの画面を通らず、押して飛ばしたのでもない）
+async function expectBoomWaited(browser, b) {
   const r = await browser.evaluate(async () => {
     const ui = globalThis.Dopa.ui;
     const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -299,14 +381,38 @@ test('notice boom wait', async ({ app, browser }) => {
   expect(r.ms).toBeGreaterThanOrEqual(b.noticeHold * 1000 - EARLY);
   expect(r.ms).toBeLessThanOrEqual(b.noticeHold * 1000 + LATE);
   expect(r.entry).toMatchObject({ key: 'noticeHold', ms: b.noticeHold * 1000, skipped: false });
+}
+
+test('notice boom wait', async ({ app, browser }) => {
+  const { at, net } = await playTo(app, browser, 'boom', BOOM_SEED);
+  expect([at.screen, at.phase, at.year]).toEqual(['year', 'year', 1]);
+  const b = await waitBoomFlash(browser);
+  expectBoom(b);
+  await expectBoomWaited(browser, b);
+  await noProblems(browser, net);
+});
+
+// 好調の知らせも、出た直後の二度押しでは閉じない（どちらのタップも守りのあいだ）。触らなければ自分で消える
+test('notice boom double tap', async ({ app, browser }) => {
+  const { at, net } = await playTo(app, browser, 'boom', BOOM_SEED);
+  expect([at.screen, at.phase, at.year]).toEqual(['year', 'year', 1]);
+  await recordTaps(browser);
+  const b = await waitBoomFlash(browser);
+  expectBoom(b);
+  await doubleTap(browser, b.center);
+  const { taps, guard } = await readTaps(browser);
+  expect(taps.map((t) => t.on)).toEqual(['flash', 'flash']);
+  for (const t of taps) expectEarly(t, guard);
+  await expectBoomWaited(browser, b);
   await noProblems(browser, net);
 });
 
 test('notice boom touch', async ({ app, browser }) => {
-  const { at, net } = await playTo(app, browser, 'boom');
+  const { at, net } = await playTo(app, browser, 'boom', BOOM_SEED);
   expect([at.screen, at.phase, at.year]).toEqual(['year', 'year', 1]);
   const b = await waitBoomFlash(browser);
   expectBoom(b);
+  const guard = await waitGuard(browser, 'flash');
   await browser.locator('.y-flash[data-flash-hold]').click();
   const r = await browser.evaluate(() => {
     const ui = globalThis.Dopa.ui;
@@ -323,6 +429,7 @@ test('notice boom touch', async ({ app, browser }) => {
   expect([r.screen, r.phase, r.flash]).toEqual(['year', 'year', false]); // 押したらすぐ年の進行（ニュースの画面へ移らない）
   expect([r.ticking, r.paused]).toEqual([true, false]);
   expect(r.entry).toMatchObject({ key: 'noticeHold', skipped: true });
+  expect(r.entry.len).toBeGreaterThanOrEqual(guard - 1); // 測り始め（ui.motion.begin）は知らせを出した時刻のすぐあと
   expect(r.entry.len).toBeLessThan(b.noticeHold * 1000 - 500);
   await noProblems(browser, net);
 });
@@ -583,6 +690,50 @@ test('notice cut wait', async ({ app, browser }) => {
 
 test('notice cut touch', async ({ app, browser }) => {
   const { h, net } = await autoCut(app, browser);
+  await touchBack(browser, h, 'cut');
+  await noProblems(browser, net);
+});
+
+// 「おまかせで削る」を二度押ししたところまで（H-065 (1)）：2回目は知らせだけの画面に当たるが、受けない。削った行が全部残っている
+async function doubleAutoCut(app, browser) {
+  const net = await toCut(app, browser);
+  await recordTaps(browser);
+  await doubleTap(browser, await centerOf(browser, '.ct-auto[data-auto]'));
+  const h = await waitHold(browser, 'cut');
+  expectHold(h, 'cut');
+  const { taps, guard } = await readTaps(browser);
+  expect(taps.length).toBe(2);
+  expect(taps[0].on).toBe('おまかせで削る');
+  expect(taps[1].on).toBe('ground'); // 2回目は「タップですぐ」の側（地）に当たっている
+  expectEarly(taps[1], guard);
+  const c = await cutState(browser);
+  expect(c.left).toBeGreaterThanOrEqual(0);
+  expect(c.done).toBeGreaterThan(1);
+  expect(c.just).toBe(c.done); // 何を削ったかが残っている
+  return { h, net };
+}
+
+// 二度押しでも画面に残り、削った行が読め、触らなければ自分で戻る
+test('notice cut double tap', async ({ app, browser }) => {
+  const { h, net } = await doubleAutoCut(app, browser);
+  // 削った行がどれも、画面の中に見えている（はみ出したり、ほかのものに隠れたりしていない）
+  const rows = await browser.evaluate(() => ({
+    done: globalThis.Dopa.engine.view(globalThis.Dopa.ui.app.state).cut.done,
+    seen: [...document.querySelectorAll('.ct-done-item.just')].filter((el) => {
+      const r = el.getBoundingClientRect();
+      return el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+    }).map((el) => el.textContent),
+  }));
+  expect(rows.seen).toEqual(rows.done);
+  const r = await waitBack(browser, 'cut', ['.ct-done-list']);
+  expectWaited(r, h, 'cut');
+  expect(r.shown).toEqual([[rows.done.join('')]]); // 戻るまで、削った行が全部残っている
+  await noProblems(browser, net);
+});
+
+// 受けなかったタップのあとも、守りが過ぎてからもう1回押せばすぐ戻る
+test('notice cut double tap then touch', async ({ app, browser }) => {
+  const { h, net } = await doubleAutoCut(app, browser);
   await touchBack(browser, h, 'cut');
   await noProblems(browser, net);
 });

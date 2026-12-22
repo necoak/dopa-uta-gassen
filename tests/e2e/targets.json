@@ -96,26 +96,6 @@
   "preset": "two"
  },
  {
-  "screen": "train",
-  "preset": null
- },
- {
-  "screen": "train",
-  "preset": "spinning"
- },
- {
-  "screen": "train",
-  "preset": "spun"
- },
- {
-  "screen": "train",
-  "preset": "autumn"
- },
- {
-  "screen": "train",
-  "preset": "info"
- },
- {
   "screen": "stage",
   "preset": null
  },
