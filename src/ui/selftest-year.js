@@ -1,5 +1,5 @@
 // 画面 year の自己テスト（T-203。UC1）。検査用の1枚 dist/index.test.html にだけ入る。
-// T-607：年をまたいだ知らせ・好調の知らせを止めない形の項目と、知らせだけの画面（ui.notice。budget・train・news）の全画面の項目（いちばん下）。
+// T-607：年をまたいだ知らせ・好調の知らせを止めない形の項目と、知らせだけの画面（ui.notice。budget・train・news、T-620 から offer・show・cut）の全画面の項目（いちばん下）。
 // ui.bottomButtons は src/ui/selftest-title.js にある（order.json でこのファイルより前）。
 (function () {
   'use strict';
@@ -275,9 +275,10 @@
   // 画面を絞らずに登録する（全画面で動く。止める知らせ＝打診・本番・ケチ進行・不祥事などに目印が付かないことも見る）。
   // 全画面に共通の11項目（src/ui/selftest.js。tests/static/guards.test.js が数を見張る）には入れず、年の進行の自己テストのファイルに置いた
 
-  // 目印（.screen[data-notice="hold"]）と「まもなく年の進行へ戻る」の1行は、view の notice.only が true で、phase が ui.notice.phases に
-  // あり、リールが止まっている画面にだけ付く。notice.only でも phases にない phase（T-620 まで：打診のそろったあと・本番の全員のあと・
-  // ケチ進行で0以上に戻ったあと）と、notice が null の画面（不祥事・急な話・降板・結果など）には付かず、主ボタンで止まる。
+  // 目印（.screen[data-notice="hold"]）と「まもなく年の進行へ戻る」（本番の全員のあとは「まもなく結果へ進む」）の1行は、view の
+  // notice.only が true で、phase が ui.notice.phases にあり、リールが止まっている画面にだけ付く。T-620 で phases に offer（打診のそろった
+  // あと）・show（本番の全員のあと）・cut（ケチ進行で0以上に戻ったあと）を足した。notice が null の画面（打診のそろう前・本番の途中・
+  // ケチ進行の0を割っているあいだ・不祥事・急な話・降板・結果など）には付かず、主ボタンで止まる。
   // 待つミリ秒は view の notice.holdSec を ui.pace.wait にしたもの。見本と ?screen=（演出を動かさない）ではタイマーを入れない（FX6）
   ui.registerSelfTest('知らせだけの画面の目印が view の notice と合い、止める知らせには付かない', function (ctx) {
     if (!ui.notice || !ui.app.state) return { ok: true, detail: 'state なし（見ない）' };
@@ -293,6 +294,7 @@
     var st = ui.notice.state();
     if (marked !== want) return '目印 ' + marked + '（期待 ' + want + '。notice ' + JSON.stringify(n) + '・phase ' + ui.app.state.phase + '）';
     if (hints !== (want ? 1 : 0)) return '「まもなく年の進行へ戻る」の行が ' + hints + '個';
+    if (want && ctx.root.querySelector('[data-notice-hint] .nt-text').textContent !== ui.notice.text(ui.app.state.phase)) return '1行の字が phase（' + ui.app.state.phase + '）の文と違う';
     if (!want) {
       if (st) return '知らせだけの画面でないのに待ちがある（' + JSON.stringify(st) + '）';
       var why = !(n && n.only) ? '知らせだけの画面でない'

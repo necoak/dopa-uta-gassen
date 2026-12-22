@@ -5,6 +5,8 @@
 //   ▲▼で隣の組と入れ替える（swap { a, b }。a < b。ui.findActionWith で actions() から引く）。そのまま「決めて先へ」で進める（最少1タップ）
 // - show：本番は自動で進む（D-015）。config.timing の秒数ごとに perform を出す（最初の1組は showOpen、そのあとは perform 秒）。
 //   止める・早送りは年の進行と同じ状態（app.js の ui.pace）。全員のあと（done）は主ボタン「結果へ」（proceed）。
+//   T-620：全員のあとは知らせだけの画面（view の notice.only。docs/api.md 11.3 (r3) (b)）。最後の組のリールが止まって勝ち組を発表した
+//   画面で待ちを始め、触らずに notice.holdSec 秒か、画面を押せば結果の画面へ進む（ui.notice。src/ui/fx.js）
 //   見本と ?screen= で開いたときは止めて開く（UC5。タイマーを動かさない）
 // - 分ごとの視聴率のグラフは SVG の折れ線（外部の資源なし）。軸の文字は HTML で重ねる（SVG を縦横別に伸ばすので、文字を SVG に置かない）
 // 見出しは ui.eventHead（order）、主ボタンの行は ui.primaryRow、見本の作り方は ui.drive・ui.at・ui.findSeed（src/ui/app.js）。
@@ -575,6 +577,10 @@
     }
     var paused = ui.pace.paused();
     var fast = ui.pace.fast();
+    // T-620：全員のあとでリールが止まっていれば（勝ち組の発表）知らせだけの画面。「まもなく結果へ進む」の1行と減っていく帯を主ボタンの上に
+    // 出す（主ボタン「結果へ」は残す：押せばすぐ。T-607 の予算会議・育成スピンの「決めて先へ」と同じ形）。最後の組のリールが回っている
+    // 途中は今までどおり「結果へ」だけ（押すとリールと曲を止めて結果へ）
+    var finished = showDone && !spin;
     var actions = showDone
       ? ui.primaryRow('結果へ', ui.findAction('proceed'))
       : el('div', { class: 'actions row' }, [
@@ -594,6 +600,7 @@
           onclick: togglePause,
         }),
       ]);
+    if (finished) ui.notice.foot(actions);
     var screen = el('div', { class: 'screen show-live show fit' + (showDone ? ' is-done' : '') + (spin ? ' is-spin' : '') }, [
       el('header', { class: 'sh-head' }, [
         el('div', { class: 'sh-title' }, [
@@ -624,10 +631,13 @@
       return;
     }
     scheduleShow();
+    // T-620：勝ち組を発表した画面（最後の組のリールが止まった描き直し・見本・開き直し）で待ちを始める。勝ち組と組の得点は進むまで見える
+    if (finished) ui.notice.arm(screen);
   }
 
   // 画面を離れる：タイマーを止める。自分の描き直しでなければ、回っているリールと曲も止め、見せ方を捨てる（FX1）
   function leaveShow() {
+    ui.notice.cancel(); // T-620：全員のあとの待ちを止める（proceed は出さない。自分の描き直しでは、描いたあとの arm が入れ直す）
     stopTimer();
     if (showRun.keep) return;
     ui.reel.cancel();
@@ -746,7 +756,9 @@
         return true;
       },
       // 伝説の名演が出た直後（T-407）：1年目の本番を perform で進め、出来が伝説の名演（config.producer.legendGrade）の組が出た
-      // 最初のシードの、その組が歌ったところ（金の光の静止画）
+      // 最初のシードの、その組が歌ったところ（金の光の静止画）。
+      // T-620（宿題 H-064 (1)）：伝説の名演が最後の組に出た直後は全員が歌い終わった画面（view.show.done。勝ち組の発表）になり金の光・札が
+      // 出ないので、その組のあとにまだ歌う組がある（view.show.done が false）ときだけ着いたことにする。最後の組だけに出たシードは飛ばす
       legend: function (seed) {
         ui.pace.reset(true);
         var want = Dopa.config.producer.legendGrade;
@@ -755,7 +767,7 @@
           if (!ui.drive(ui.at('show', 1))) continue;
           for (var k = 0; k < STEP_CAP && !view().show.done; k++) {
             var perf = eventOf(ui.act(ui.findAction('perform')).events, 'performed');
-            if (perf && perf.grade === want) return true;
+            if (perf && perf.grade === want && !view().show.done) return true;
           }
         }
         return false;

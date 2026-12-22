@@ -344,6 +344,15 @@
 .ct-done-item {
   overflow-wrap: anywhere;
 }
+/* T-620：いま削った行（直前の操作の cutDone。「おまかせで削る」なら複数）。字を太くして残りの欄の色にそろえる（飾り。見本では付かない） */
+.ct-done-item.just {
+  font-weight: 700;
+  color: var(--win);
+}
+/* T-620：「おまかせで削る」（打診の「おまかせで残りを埋める」.of-auto と同じ形の ghost。主ボタンの上） */
+.ct-auto {
+  font-weight: 700;
+}
 .ct-label {
   font-size: var(--fs-label);
 }

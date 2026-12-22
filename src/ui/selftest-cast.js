@@ -117,6 +117,23 @@
     return { ok: true, detail: (o.canProceed ? '押せる' : '押せない：' + bl.textContent) + (auto ? '、おまかせあり' : '') };
   }, { screen: 'offer' });
 
+  // T-620（企画書15.3。docs/api.md 11.3 (r3) (a)。D-072 (k2)）：出場者がそろったあと（view の notice.only）は、一覧の画面が知らせだけの画面
+  // （目印・「まもなく年の進行へ戻る」の1行）になり、おまかせはなく、主ボタン「決めて先へ」は押せる（押せばすぐ）。そろう前は目印がない
+  ui.registerSelfTest('offer：そろったあと（view の notice.only）だけ知らせだけの画面で、そろう前は止める', function (ctx) {
+    if (sheetOpen(ctx.root) || spinOpen(ctx.root)) return { ok: true, detail: '詳細か返事のリール（見ない）' };
+    var v = view();
+    var only = !!(v.notice && v.notice.only);
+    var mark = !!ctx.root.querySelector('.screen[data-notice="hold"]');
+    if (mark !== only) return '目印 ' + mark + '（notice.only ' + only + '・そろった ' + v.offer.count + '／' + v.offer.need + '）';
+    if (!only) return v.offer.canProceed ? 'そろったのに notice.only でない（T-612 の breaks の前はない）' : { ok: true, detail: 'そろう前（' + v.offer.count + '／' + v.offer.need + '）は止める' };
+    var hint = ctx.root.querySelector('[data-notice-hint] .nt-text');
+    if (!hint || hint.textContent !== ui.notice.text('offer')) return '「' + ui.notice.text('offer') + '」の1行がない';
+    if (ctx.root.querySelector('[data-auto]')) return 'そろったあとにおまかせのボタンがある';
+    var p = ctx.root.querySelector('[data-primary]');
+    if (!p || p.disabled || p.textContent !== '決めて先へ') return '主ボタン「決めて先へ」が押せない';
+    return { ok: true, detail: 'そろった（' + v.offer.count + '／' + v.offer.need + '）。知らせだけの画面' };
+  }, { screen: 'offer' });
+
   ui.registerSelfTest('offer：詳細の提示・断られる確率・理由・承諾したときの残りが refusal と同じ', function (ctx) {
     var id = sheetOpen(ctx.root);
     if (!id) return { ok: true, detail: '詳細は開いていない' };

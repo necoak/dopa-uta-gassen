@@ -206,14 +206,18 @@
   // view の notice.only が true の画面（押せるのが「決めて先へ」だけ）を、触らずに notice.holdSec 秒（早送りなら ui.pace.wait で割る。
   // 演出ではなく読む待ちなので、動きを減らす設定でも短くしない＝config の注のとおり effectKeys に入れない）待つか、画面のどこかを
   // 押したら、画面が actions() の proceed を出して年の進行へ戻す。エンジンには proceed を1回出すだけ（主ボタンを押したのと同じ）。
-  // 効くのは PHASES の phase だけ（phase の名前で絞る。T-620 で offer・show・cut を足す。それまでその3つは主ボタンで止める）。
+  // 効くのは PHASES の phase だけ（phase の名前で絞る）。T-620 で offer（打診のそろったあと）・show（本番の全員のあと）・cut（ケチ進行で
+  // 0以上に戻ったあと）を足した（docs/api.md 11.3 (r3)。D-072 (k2)）。本番の全員のあとは、年の進行ではなく結果の画面へ進む（proceed）。
   // スポンサーの好調（news）は、遊んでいるときは年の進行の上の知らせ（screen-year.js）で出して戻すので、news の画面に来るのは
   // 演出を動かさないとき（見本・?screen=）だけ。
   // - 画面の根（.screen）に data-notice="hold"（目印。qa の道具・e2e が読む）と data-notice-ms（待つミリ秒）を付ける
   // - タイマーは1つ（arm で入れ、cancel・fire で止める）。演出を動かさないとき（ui.motion.active() が false：見本・?screen=）は入れない（FX6）
   // - くわしく見るシート（ui.singerInfo）が開いているあいだに時間が来たら、待ちをもう1回入れ直す（読んでいる途中で閉じない）
   // - ui.notice.fire() はタイマーが呼ぶのと同じ関数（自己テストが時刻を使わずに確かめる。FX6）
-  var NOTICE_PHASES = ['budget', 'train', 'news'];
+  var NOTICE_PHASES = ['budget', 'train', 'news', 'offer', 'show', 'cut'];
+  // 「まもなく〜・タップですぐ」の行の文（画面の言い方。proceed の行き先：本番の全員のあとは結果の画面、ほかは年の進行）
+  var NOTICE_TEXT = { show: 'まもなく結果へ進む・タップですぐ' };
+  var NOTICE_TEXT_DEFAULT = 'まもなく年の進行へ戻る・タップですぐ';
   var hold = null; // { phase, ms, root, timer, entry }
   var nlog = [];
   function noticeOf(state) {
@@ -311,10 +315,15 @@
       if (noticeOf(ui.app.state)) row.insertBefore(ui.notice.hint(), row.firstChild);
       return row;
     },
-    // 主ボタンの上の1行（自分で戻ることの説明と、減っていく帯。帯は演出を動かすときだけ減る。動きを減らす設定では減らさない）
-    hint: function () {
+    // 主ボタンの上の1行（自分で戻ることの説明と、減っていく帯。帯は演出を動かすときだけ減る。動きを減らす設定では減らさない）。
+    // 文は phase（省けばいまの state の phase）で決める（本番の全員のあとは「結果へ進む」。T-620）
+    text: function (phase) {
+      var ph = phase === undefined ? ui.app.state && ui.app.state.phase : phase;
+      return NOTICE_TEXT[ph] || NOTICE_TEXT_DEFAULT;
+    },
+    hint: function (phase) {
       return ui.el('p', { class: 'nt-hint', 'data-notice-hint': '1' }, [
-        ui.el('span', { class: 'nt-text', 'data-nowrap': true, text: 'まもなく年の進行へ戻る・タップですぐ' }),
+        ui.el('span', { class: 'nt-text', 'data-nowrap': true, text: ui.notice.text(phase) }),
         ui.el('span', { class: 'nt-bar', 'aria-hidden': 'true' }, [ui.el('span', { class: 'nt-fill' })]),
       ]);
     },

@@ -219,6 +219,48 @@
     return { ok: true, detail: '残り ' + left + '、足りない ' + need + '、' + (c.canProceed ? '押せる' : '押せない') };
   }, { screen: 'cut' });
 
+  // T-620（企画書15.3。docs/api.md 11.3 (r4)。D-072 (k3)）：「おまかせで削る」（[data-auto]）は actions() に autoCut があるときだけ出て、
+  // 主ボタンではなく（V1）、主ボタンと同じ行の箱（.actions）の主ボタンより上にある。押すと（ここで本物のボタンを押す）、state が
+  // actions() の autoCut を apply したものと JSON で同じになり、0以上に戻って（canProceed）知らせだけの画面（目印）になり、いま削った行
+  // （cutDone の数）に印（.just）が付く。確かめたら state を戻して描き直す（自己テストのあいだだけ。エンジンは純粋なので戻せる）
+  ui.registerSelfTest('cut：「おまかせで削る」が actions() の autoCut と合い、押すと autoCut と同じ state で0以上に戻る', function (ctx) {
+    var auto = ui.findAction('autoCut');
+    var b = ctx.root.querySelector('[data-auto]');
+    if (!!b !== !!auto) return 'おまかせのボタン ' + !!b + '（actions() の autoCut ' + !!auto + '）';
+    if (!b) return { ok: true, detail: 'autoCut なし（' + (view().cut.canProceed ? '0以上' : '0を割っている') + '）。ボタンなし' };
+    if (b.hasAttribute('data-primary')) return 'おまかせのボタンが主ボタンになっている';
+    if (b.textContent !== 'おまかせで削る') return 'おまかせのボタンの字が「' + b.textContent + '」';
+    var p = ctx.root.querySelector('[data-primary]');
+    if (!p || b.parentNode !== p.parentNode || b.getBoundingClientRect().bottom > p.getBoundingClientRect().top + 1) return 'おまかせのボタンが主ボタンの行の箱の、主ボタンより上にない';
+    var saved = ui.app.state;
+    var savedEvents = ui.app.events;
+    var r = Dopa.engine.apply(saved, auto);
+    var want = JSON.stringify(r.state);
+    var cuts = r.events.filter(function (e) { return e.type === 'cutDone'; }).length;
+    var bad = [];
+    try {
+      b.click();
+      var got = ui.app.state;
+      var c = Dopa.engine.view(got).cut;
+      if (JSON.stringify(got) !== want) bad.push('押したあとの state が autoCut を apply したものと違う');
+      else if (!c || !c.canProceed) bad.push('押したあと0以上に戻っていない');
+      else if (ctx.root.getAttribute('data-screen') !== 'cut') bad.push('押したあとの画面が ' + ctx.root.getAttribute('data-screen'));
+      else {
+        if (!ctx.root.querySelector('.screen[data-notice="hold"]') || !ctx.root.querySelector('[data-notice-hint]')) bad.push('0以上に戻ったのに知らせだけの画面（目印と1行）でない');
+        if (ctx.root.querySelector('[data-auto]')) bad.push('0以上に戻ったのにおまかせのボタンが残る');
+        var just = ctx.root.querySelectorAll('.ct-done-item.just').length;
+        if (cuts < 1 || just !== cuts) bad.push('いま削った行の印が ' + just + '行（cutDone ' + cuts + '）');
+        if (text(ctx.root, '.ct-left .ic-row-num') !== ui.fmt.money(c.left)) bad.push('戻った残りが view.cut.left と違う');
+      }
+    } finally {
+      ui.app.state = saved;
+      ui.app.events = savedEvents;
+      ui.show('cut');
+    }
+    if (ui.notice.state()) bad.push('戻したあと（0を割っている）に待ちがある');
+    return bad.length ? bad.join('、') : { ok: true, detail: '押すと ' + cuts + 'つ削って0以上（autoCut と同じ state）、知らせだけの画面' };
+  }, { screen: 'cut' });
+
   // ---- trouble ----
   // T-505（D-061）：候補の行の性格の札（.tb-cand-kind）の字が kindLabel、data-kind が kind と同じ（並びは view のまま）
   ui.registerSelfTest('trouble：代役の候補の行の数・並び・残り・性格の札が view.trouble.candidates と同じ', function (ctx) {

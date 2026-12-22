@@ -188,20 +188,24 @@
     ]);
     var auto = ui.findAction('autoOffer');
     var blockers = !o.canProceed && o.blockers.length ? el('p', { class: 'blockers', text: o.blockers.join('・') }) : null;
-    var actions = ui.primaryRow('決めて先へ', o.canProceed ? ui.findAction('proceed') : null);
+    // T-620：出場者がそろったあと（知らせだけの画面＝view の notice.only）なら「まもなく年の進行へ戻る」の1行（ui.notice。src/ui/fx.js）
+    var actions = ui.notice.foot(ui.primaryRow('決めて先へ', o.canProceed ? ui.findAction('proceed') : null));
     if (auto) {
       actions.insertBefore(el('button', { type: 'button', class: 'ghost of-auto', 'data-auto': '1', text: 'おまかせで残りを埋める', onclick: function () { sendOffer(auto, true); } }), actions.firstChild);
     }
-    root.appendChild(
-      el('div', { class: 'screen cast offer fit', 'data-mode': 'list' }, [
-        ui.eventHead(v, '歌手の打診', '歌手を選んでギャラを提示する。返事はスロットで決まる。'),
-        statusLine(v, reveal),
-        list,
-        blockers,
-        actions,
-      ]),
-    );
+    var screen = el('div', { class: 'screen cast offer fit', 'data-mode': 'list' }, [
+      ui.eventHead(v, '歌手の打診', '歌手を選んでギャラを提示する。返事はスロットで決まる。'),
+      statusLine(v, reveal),
+      list,
+      blockers,
+      actions,
+    ]);
+    root.appendChild(screen);
     list.scrollTop = sel.scroll;
+    // T-620（企画書15.3。docs/api.md 11.3 (r3) (a)。D-072 (k2)）：出場者がそろったあと（actions() が proceed だけ）は、最後の返事のリールが
+    // 止まって一覧に描き直したここで待ちを始める（そろったのを見せてから）。触らずに notice.holdSec 秒か、画面を押せば年の進行へ戻る。
+    // 回っている途中（renderOfferSpin）では待たない。「i」（くわしく見る）は押しても戻らない（押した音が根に届かない）
+    ui.notice.arm(screen);
   }
 
   function feeButton(row, f, chosen) {
@@ -608,6 +612,7 @@
     // 詳細で提示を替えた描き直し（sel.keepMusic）では止めない
     leave: function () {
       ui.reel.cancel();
+      ui.notice.cancel(); // T-620：そろったあとの待ちを止める（proceed は出さない）
       ui.singerInfo.close();
       if (!offerFx.keep && !sel.keepMusic) ui.sound.stopAll();
     },
@@ -647,11 +652,16 @@
           if (!ui.drive(ui.at('offer', 1))) continue;
           for (;;) {
             var v = view();
-            var hit = openRows(v).filter(function (row) {
-              return v.offer.fees.some(function (f) { return row.refusal[f.key].over; });
-            })[0];
+            // T-620：打診できる（actions() にその提示の offer がある）提示だけを見る。出場者がそろったあとは打診できず、詳細が開かない
+            // （sheetId が閉じる）ので、そろった一覧（T-620 から知らせだけの画面）になっていた
+            var overFees = function (row) {
+              return v.offer.fees.filter(function (f) {
+                return row.refusal[f.key].over && !!ui.findActionWith('offer', { singerId: row.singerId, fee: f.key });
+              });
+            };
+            var hit = openRows(v).filter(function (row) { return overFees(row).length > 0; })[0];
             if (hit) {
-              var fee = hit.refusal[DEFAULT_FEE].over ? DEFAULT_FEE : v.offer.fees.filter(function (f) { return hit.refusal[f.key].over; })[0].key;
+              var fee = overFees(hit).some(function (f) { return f.key === DEFAULT_FEE; }) ? DEFAULT_FEE : overFees(hit)[0].key;
               ui.app.events = [];
               openSheet(v, hit.singerId, fee);
               return true;
@@ -671,7 +681,8 @@
         ui.singerInfo.queue(id);
         return true;
       }),
-      // そろった：おまかせ（actions()[0] の autoOffer）で残りを埋めた
+      // そろった：おまかせ（actions()[0] の autoOffer）で残りを埋めた（T-620：知らせだけの画面。自分で戻る前の静止画。目印と
+      // 「まもなく年の進行へ戻る」の1行が出る。見本では演出を動かさないので待ちのタイマーは入れない＝FX6）
       full: ui.presetAt('offer', 1, function () {
         resetSel();
         var a = ui.findAction('autoOffer');

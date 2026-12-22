@@ -160,6 +160,39 @@
     return (!!ctx.root.querySelector('.sh-fast') && !ui.findAction('proceed')) || '早送りがない、か proceed が出せる';
   }, { screen: 'show' });
 
+  // T-620（企画書15.3。docs/api.md 11.3 (r3) (b)。D-072 (k2)）：全員のあとで最後の組のリールが止まっていれば（勝ち組の発表）、知らせだけの
+  // 画面（目印・「まもなく結果へ進む」の1行）。主ボタン「結果へ」は押せる（押せばすぐ）。歌っている途中と、最後の組のリールが回っている
+  // 途中は目印がない（止める・早送り、または「結果へ」だけ）
+  ui.registerSelfTest('show：全員のあと（発表の画面）だけ知らせだけの画面で「まもなく結果へ進む」、歌っている途中は止める', function (ctx) {
+    var v = view();
+    var st = ui.showRun.state().stage;
+    var spin = !!(st && (st.mode === 'spin' || st.mode === 'frozen'));
+    var want = v.show.done && !spin;
+    var mark = !!ctx.root.querySelector('.screen[data-notice="hold"]');
+    if (want !== !!(v.notice && v.notice.only) && !spin) return '全員のあと ' + v.show.done + ' と view の notice（' + JSON.stringify(v.notice) + '）が合わない';
+    if (mark !== want) return '目印 ' + mark + '（全員のあと ' + v.show.done + '・リール ' + spin + '）';
+    if (!want) return { ok: true, detail: v.show.done ? '最後の組のリールが回っている途中（待たない）' : '歌っている途中（' + v.show.index + '／' + v.show.total + '組。止める）' };
+    var hint = ctx.root.querySelector('[data-notice-hint] .nt-text');
+    if (!hint || hint.textContent !== ui.notice.text('show')) return '「' + ui.notice.text('show') + '」の1行がない';
+    if (!ctx.root.querySelector('.sh-now.is-done') || !ctx.root.querySelector('.sh-score')) return '勝ち組の発表か組の得点が見えない';
+    var p = ctx.root.querySelector('[data-primary]');
+    if (!p || p.disabled || p.textContent !== '結果へ') return '主ボタン「結果へ」が押せない';
+    return { ok: true, detail: '全員のあと（' + v.show.winnerLabel + '）。知らせだけの画面' };
+  }, { screen: 'show' });
+
+  // T-620（宿題 H-064 (1)）：見本 legend は、伝説の名演が出た組の直後で、まだ歌う組がある（view.show.done が false）。金の光と札が出ている
+  ui.registerSelfTest('show：見本 legend は伝説の名演の組の直後で、まだ歌う組があり、金の光と札が出ている', function (ctx) {
+    if (!(ctx.params && ctx.params.screen === 'show' && ctx.params.preset === 'legend')) return { ok: true, detail: '見本 legend でない（見ない）' };
+    var sh = view().show;
+    if (sh.done) return '全員が歌い終わっている（伝説の名演が最後の組）';
+    var slot = sh.slots[sh.index - 1];
+    if (!slot || slot.grade !== Dopa.config.producer.legendGrade) return '直前の組が伝説の名演でない（' + (slot && slot.grade) + '）';
+    var card = ctx.root.querySelector('.sh-now.grade-legend');
+    var tag = ctx.root.querySelector('.sh-legend-tag');
+    if (!card || !ctx.root.querySelector('.sh-legend-glow') || !tag || tag.textContent.indexOf(slot.gradeLabel) < 0) return '金の光か札がない';
+    return { ok: true, detail: 'seed ' + ui.app.seed + '・' + sh.index + '／' + sh.total + '組目が' + slot.gradeLabel };
+  }, { screen: 'show' });
+
   ui.registerSelfTest('show：いま歌った組（なければ次の組）の行が一覧の箱の中に見える', function (ctx) {
     var row = ctx.root.querySelector('.sh-row.current') || ctx.root.querySelector('.sh-row.next');
     if (!row) return shown().done || 'いまの組の行がない';

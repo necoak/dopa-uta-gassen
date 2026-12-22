@@ -192,6 +192,13 @@
   }
 
   // ---- cut（ケチ進行：削り方を選ぶ（1つずつ）→ 0以上に戻ったら決めて先へ） ----
+  // T-620（企画書15.3「ケチ進行にも『おまかせで削る』を置く」。docs/api.md 11.3 (r3) (c)・(r4)。D-072 (k2)(k3)）：
+  // - 0を割っているあいだは、主ボタン「決めて先へ」（押せない）の上に「おまかせで削る」（actions() に autoCut があるときだけ。打診の
+  //   「おまかせで残りを埋める」と同じ置き方・同じ形の ghost。[data-auto]）。押すと autoCut を1回だけ出す（どの削り方を何回するかは
+  //   エンジンが決める）。描き直した画面では、いま削った行（この操作の cutDone の数だけ、やったことの終わりから）に印（.just）を付け、
+  //   戻った残りは予算の残りの欄（view.cut.left）で見せる
+  // - 0以上に戻ったら（actions() が proceed だけ＝view の notice.only）知らせだけの画面：触らずに notice.holdSec 秒か、画面を押せば
+  //   年の進行へ戻る（ui.notice。src/ui/fx.js）。1つずつ削って戻したときも同じ
   function cutRow(o) {
     var action = ui.findAction('cut', 'id', o.id);
     return el('button', {
@@ -213,33 +220,42 @@
     ]);
   }
 
-  function renderCut(root) {
+  function renderCut(root, ctx) {
     var v = view();
     var c = v.cut;
+    // いま削った行の数（直前の操作の cutDone。おまかせなら複数）。見本と開き直し（イベントなし）では 0
+    var fresh = ((ctx && ctx.events) || []).filter(function (e) { return e.type === 'cutDone'; }).length;
     var done = c.done.length
       ? el('section', { class: 'ct-done' }, [
         el('h3', { class: 'ct-sub', 'data-nowrap': true, text: 'やったこと' }),
-        el('ul', { class: 'ct-done-list' }, c.done.map(function (d) { return el('li', { class: 'ct-done-item', text: d }); })),
+        el('ul', { class: 'ct-done-list' }, c.done.map(function (d, i) {
+          return el('li', { class: 'ct-done-item' + (i >= c.done.length - fresh ? ' just' : ''), text: d });
+        })),
       ])
       : null;
-    root.appendChild(
-      el('div', { class: 'screen incident cut fit', 'data-can-proceed': c.canProceed ? '1' : '0' }, [
-        ui.eventHead(v, 'ケチ進行'),
-        el('section', { class: 'ct-need' + (c.canProceed ? ' ok' : '') }, [
-          el('div', { class: 'ct-need-nums' }, [
-            moneyRow('ct-left', '予算の残り', ui.fmt.money(c.left), c.left < 0),
-            moneyRow('ct-short', '足りない額', ui.fmt.money(c.need), c.need > 0),
-          ]),
-          el('p', { class: 'ct-need-text', text: c.canProceed ? '0以上に戻った。先へ進める' : '予算が0を割った。削って0以上に戻すまで先へ進めない' }),
+    var auto = ui.findAction('autoCut');
+    var actions = ui.notice.foot(ui.primaryRow('決めて先へ', c.canProceed ? ui.findAction('proceed') : null));
+    if (auto) {
+      actions.insertBefore(el('button', { type: 'button', class: 'ghost ct-auto', 'data-auto': '1', text: 'おまかせで削る', onclick: function () { ui.run(auto); } }), actions.firstChild);
+    }
+    var screen = el('div', { class: 'screen incident cut fit', 'data-can-proceed': c.canProceed ? '1' : '0' }, [
+      ui.eventHead(v, 'ケチ進行'),
+      el('section', { class: 'ct-need' + (c.canProceed ? ' ok' : '') }, [
+        el('div', { class: 'ct-need-nums' }, [
+          moneyRow('ct-left', '予算の残り', ui.fmt.money(c.left), c.left < 0),
+          moneyRow('ct-short', '足りない額', ui.fmt.money(c.need), c.need > 0),
         ]),
-        el('div', { class: 'scroll pick-list ct-list', 'aria-label': '削り方' }, [
-          done,
-          c.options.length ? el('h3', { class: 'ct-sub', 'data-nowrap': true, text: '削り方（失うものの小さい順）' }) : null,
-          el('div', { class: 'pick-group ct-opts' }, c.options.map(cutRow)),
-        ]),
-        ui.primaryRow('決めて先へ', c.canProceed ? ui.findAction('proceed') : null),
+        el('p', { class: 'ct-need-text', text: c.canProceed ? '0以上に戻った。先へ進める' : '予算が0を割った。削って0以上に戻すまで先へ進めない' }),
       ]),
-    );
+      el('div', { class: 'scroll pick-list ct-list', 'aria-label': '削り方' }, [
+        done,
+        c.options.length ? el('h3', { class: 'ct-sub', 'data-nowrap': true, text: '削り方（失うものの小さい順）' }) : null,
+        el('div', { class: 'pick-group ct-opts' }, c.options.map(cutRow)),
+      ]),
+      actions,
+    ]);
+    root.appendChild(screen);
+    ui.notice.arm(screen); // T-620：0以上に戻ったあと（知らせだけの画面）なら待ちを始める。0を割っているあいだは何もしない
   }
 
   // ---- trouble（降板の知らせ：代役を立てる（substitute）か、枠を詰める（shrink）。どちらもイベントを閉じる1タップ） ----
@@ -519,6 +535,10 @@
 
   ui.defineScreen('cut', {
     render: renderCut,
+    // 画面を離れるとき：0以上に戻ったあとの待ちを止める（proceed は出さない。T-620）
+    leave: function () {
+      ui.notice.cancel();
+    },
     // （なし）＝削り方がいちばん多い（司会・歌手・演出・中継・使い回し）
     open: function (seed) {
       must(cutAt(seed), 'ケチ進行', seed);
