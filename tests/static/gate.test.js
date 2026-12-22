@@ -377,6 +377,8 @@ test('gate --only rsave,rfx,rmin,rresume：ビルドの段がなくても最初�
     assert.ok(res.every((c) => c.consts.EVERY === '1' && c.consts.STOP === '0'));
     assert.deepEqual(res.filter((c) => c.consts.SPON === '2').map(motionOf).sort(), ['normal', 'reduce']);
     assert.equal(res.filter((c) => c.consts.SPON === '0').length, 1);
+    // 0社の回は seed 1 を含む（ケチ進行を通り、続きからの通しで「おまかせで削る」を確かめる。T-620・回405。seed 4 だけでは通らない）
+    assert.ok(JSON.parse(res.find((c) => c.consts.SPON === '0').consts.SEEDS).includes(1));
   });
 });
 

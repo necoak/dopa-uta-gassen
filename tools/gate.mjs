@@ -23,7 +23,7 @@
 //            1回ずつ shot を起動し、式（__MODE__）を替える。演出の【動き】の回帰
 //   rmin     docs/qa/min-play.tpl.js の通しプレイ：seed 302・621・7310 の2社（勇退つき）と seed 1〜150 の0社（50ずつ3回）を既定と normal で、
 //            本物のタイマーで1年を通す __TIMER__ = 1 を1回、「止める」「代わりを探す」を押す形（止める形）を1回。1期＝最少のタップの確かめ
-//   rresume  docs/qa/resume-play.tpl.js：年の始めごとに保存から開き直して通す。seed 302・621・7310 の2社を既定と normal で、seed 4 の0社を既定で
+//   rresume  docs/qa/resume-play.tpl.js：年の始めごとに保存から開き直して通す。seed 302・621・7310 の2社を既定と normal で、seed 1・4 の0社を既定で（seed 1 はケチ進行を通る。T-620・回405）
 //   rplay    UTA_PLAY_RUNS=10000 node --test tests/flow/uta-play.test.js（通しプレイ1万回。約7分）
 //   式は shot の --eval で回す。式が 'skip' を返した・結果の行がなかった・NG の行があった・shot が不合格だった、のどれでも、その回は不合格（式の引数の間違いで「何も確かめていないのに合格」にならない）。
 //   式のひな形の __名前__ を替え残したら、その回は不合格（ひな形に目印を足して、ここに足し忘れたとき）。
@@ -176,7 +176,7 @@ const evalPlan = {
   rresume: () => [
     { label: 'resume-play seed 302・621・7310 の2社（既定）', tpl: 'docs/qa/resume-play.tpl.js', subs: resumeSubs({ seeds: [302, 621, 7310], spon: 2 }), targets: ['title'], noPresets: true, motion: 'reduce' },
     { label: 'resume-play seed 302・621・7310 の2社（normal）', tpl: 'docs/qa/resume-play.tpl.js', subs: resumeSubs({ seeds: [302, 621, 7310], spon: 2 }), targets: ['title'], noPresets: true, motion: 'normal' },
-    { label: 'resume-play seed 4 の0社（既定）', tpl: 'docs/qa/resume-play.tpl.js', subs: resumeSubs({ seeds: [4], spon: 0 }), targets: ['title'], noPresets: true, motion: 'reduce' },
+    { label: 'resume-play seed 1・4 の0社（既定。seed 1 はケチ進行を通る）', tpl: 'docs/qa/resume-play.tpl.js', subs: resumeSubs({ seeds: [1, 4], spon: 0 }), targets: ['title'], noPresets: true, motion: 'reduce' },
   ],
 };
 
