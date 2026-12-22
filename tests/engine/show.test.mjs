@@ -275,8 +275,8 @@ test('最初の曲順：組の数が1つ違う（降板で枠を詰めた）と�
 // ---------------------------------------------------------------------------
 
 test('show に入るとき：showStarted { slots（曲順のとおり）, extras（司会・演出・急な話・使い回しのキー） }。view.show の最初の形', () => {
-  // 司会だけの年（演出・急な話・使い回しのない年）を使う。T-153（D-041）で育成スピンが入り、シード 16 はケチ進行でセットを使い回す年になった
-  // （育成スピンで人気が上がった歌手をおまかせが選び、予算が変わる）。値が変わるたびに替えなくて済むよう、16 から順に司会だけの年を探す（足場だけ。見ていることは同じ）
+  // 司会だけの年（演出・急な話・使い回しのない年）を使う。シード 16 はケチ進行でセットを使い回す年になったことがある（T-153）。
+  // 値や乱数の順が変わるたびに替えなくて済むよう、16 から順に司会だけの年を探す（足場だけ。見ていることは同じ）
   let s0 = null;
   for (let seed = 16; seed < 200 && !s0; seed += 1) {
     const x = toPhase('order', seed);
@@ -824,12 +824,14 @@ test('同じ世代に強い歌手を続けると、ほかの世代が離れる�
   const b = performOnce(FORCED.normal.engine, tired);
   b.curve.forEach((p, k) => assert.ok(p.us < a.curve[k].us, `${p.minute}`));
   // 上限：cap を超えては引かない
+  // T-701（企画書16.1）：係数は、次に歌う歌手の届く世代を書き換えたあと（fresh）のものを使う（前の期待：書き換える前の st の係数。
+  // 書き換えで係数が変わらないシードでしか合わない式だった。乱数の順が変わり、シード37は 1.00 から下がる年になった）
   const veryTired = patched(tired, (x) => {
     for (const g of ['g10', 'g20', 'g30', 'g40', 'g50']) x.show.runs[g] = 1000;
   });
   const maxed = performOnce(FORCED.normal.engine, veryTired);
   const w = ['g10', 'g20', 'g30', 'g40', 'g50'].reduce((sum, g) => sum + config.show.generationWeights[g], 0);
-  maxed.curve.forEach((p, k) => assert.ok(near(a.curve[k].us - p.us, f.cap * w * sf(st), 0.11), `${p.minute}`));
+  maxed.curve.forEach((p, k) => assert.ok(near(a.curve[k].us - p.us, f.cap * w * sf(fresh), 0.11), `${p.minute}`));
 });
 
 test('後半ほど見ている人が多い：同じ歌手・同じ出来でも、後ろの時間ほど数字が高い（lateGain と土台の上がり）', () => {
@@ -860,7 +862,7 @@ test('H-012 (5)：曲順のあとのケチ進行で歌手を安い歌手に替�
     Object.assign(c.trouble.heavy, { base: 1, min: 1, max: 1, dayCap: 1, maxPerYear: 1 });
   }).engine;
   let checked = 0;
-  for (let seed = 40; seed <= 80 && checked < 3; seed += 1) {
+  for (let seed = 40; seed <= 400 && checked < 3; seed += 1) { // T-701（足場）：前は 80 まで。乱数の順が変わり、替えられる歌手のいる年が 80 までに1つになった
     // 曲順を閉じた日のあと（12月25日）に降板を起こし、残りを0にして代役でケチ進行に入る
     let s = play(QUIET.engine, QUIET.engine.create({ seed }), { stop: (x) => x.done.includes('order') && x.phase === 'year' });
     s = patched(s, (x) => {
@@ -869,6 +871,7 @@ test('H-012 (5)：曲順のあとのケチ進行で歌手を安い歌手に替�
     const t = E.apply(s, { type: 'advance' });
     assert.equal(t.state.phase, 'trouble');
     const cand = E.view(t.state).trouble.candidates[0];
+    if (!cand) continue; // T-701（足場）：乱数の順が変わり、代役の候補が0人の年に当たるシードがある。候補のいる年を3つ見る
     const outId = t.state.trouble.singerId;
     const pos = t.state.order.indexOf(outId);
     const c = E.apply(t.state, { type: 'substitute', singerId: cand.singerId }).state;

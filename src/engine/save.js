@@ -8,6 +8,7 @@
 // M4（T-409。宿題 H-043、D-052 (2)）で resume の入口に入れ子の形の検査（isNestedShape）を足した。保存の形・state・RUN_SHAPE は変えていない。
 // M5（T-502。宿題 H-054 (2)）で入れ子の形の検査に choices（isChoicesShape）を足した。保存の形・state・RUN_SHAPE は変えていない。
 // M6（T-617。企画書15.2a）で resume が、持ち味・顔・名物歌手の印のない歌手（M5 の形の保存）に乱数を引かずに埋めるようにした。保存の形・版・RUN_SHAPE は変えていない。
+// M7（T-701。企画書16.1。docs/api.md 12.1）で create の state から train と counts.spins.train がなくなった。M6 までの形の保存にあれば resume が捨てる（dropOld）。版は変えていない。
 
 (function (global) {
   const Dopa = (global.Dopa = global.Dopa || {});
@@ -131,7 +132,7 @@
     v: 'num', game: 'str', seed: 'num', rng: 'num', mode: 'str', year: 'num', target: 'num', missStreak: 'num',
     singers: 'arr', relations: 'arr', nextSingerId: 'num', budgetPenalty: 'num', lastYear: 'objOrNull',
     dropoutYears: 'arr', farewellHints: 'arr', farewells: 'arr', history: 'arr', ending: 'null', finished: 'bool',
-    phase: 'str', day: 'num', done: 'arr', event: 'null', meeting: 'objOrNull', train: 'objOrNull', draft: 'objOrNull',
+    phase: 'str', day: 'num', done: 'arr', event: 'null', meeting: 'objOrNull', draft: 'objOrNull',
     choices: 'obj', money: 'obj', cast: 'arr', offers: 'obj', happened: 'obj', trouble: 'objOrNull', dropouts: 'arr',
     news: 'objOrNull', guestOffer: 'objOrNull', guest: 'objOrNull', reuseSet: 'bool', order: 'arrOrNull',
     show: 'objOrNull', borrow: 'num', cutting: 'objOrNull', cuts: 'arr', cutTimes: 'num', judged: 'objOrNull',
@@ -161,7 +162,7 @@
   //   choices：{ theme: 文字列 | null, host: 文字列 | null, sponsors: [文字列], stage: [文字列] }（M5。T-502。宿題 H-054 (2)。isChoicesShape）
   // create がこれらの形を変えたら、ここも直す（tests/engine/save.test.mjs が create の形と同じかを見る）
   const COUNT_STEPS = ['month', 'week', 'day'];
-  const COUNT_SPINS = ['budget', 'offer', 'search', 'train'];
+  const COUNT_SPINS = ['budget', 'offer', 'search'];
 
   function isNumMap(o, keys) {
     return isRunShape(o) && keys.every((k) => Object.prototype.hasOwnProperty.call(o, k)) && Object.keys(o).every((k) => isNum(o[k]));
@@ -216,6 +217,13 @@
     );
   }
 
+  // M6 までの形の保存だけが持つキーを捨てる（T-701。企画書16.1・docs/api.md 12.1「読んだら捨てる」）。値は何でも読む（中を見ない）：
+  //   state の train（年の始めは null）、counts.spins の train（回した回数。年の始めは 0）
+  function dropOld(state) {
+    delete state.train;
+    if (isRunShape(state.counts) && isRunShape(state.counts.spins)) delete state.counts.spins.train;
+  }
+
   // state → 保存する run（年の始めの state の写し。JSON で往復できる素のオブジェクト）。年の始めでなければ null
   save.toRun = function (state) {
     if (!isYearStart(state)) return null;
@@ -238,6 +246,7 @@
       if (!isRunShape(run)) return null;
       const state = JSON.parse(JSON.stringify(run));
       if (!isYearStart(state)) return null;
+      dropOld(state); // T-701：M6 までの形の保存だけが持つキーを捨てる（形の検査の前。中を見ない）
       for (const k of Object.keys(RUN_SHAPE)) {
         if (!Object.prototype.hasOwnProperty.call(state, k) || !isKind(state[k], RUN_SHAPE[k])) return null;
       }

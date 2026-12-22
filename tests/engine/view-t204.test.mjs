@@ -1,9 +1,8 @@
 // 画面のための view の書き足しと longNames のテスト（T-204。D-048 (5)(6)。docs/api.md 2節「T-204 の部品」・3節「longNames の決まり」・
 // 7節「view の書き足し（T-204）」、docs/backlog.md「T-204 の完了条件」4）。
-// (v1) singer.dropped、(v2) train.rows、(v3) offer の refusal.<fee>.leftAfter・over、(v4) news.leftAfter・toCut、
+// (v1) singer.dropped、(v2) train.rows（T-701 で外した。企画書16.1）、(v3) offer の refusal.<fee>.leftAfter・over、(v4) news.leftAfter・toCut、
 // (v5) trouble.candidates[].leftAfter・countAfterShrink、(v6) cut.options[].leftAfter、(v7) create の longNames。
 // (v3)〜(v6) は「実際にその操作をしたあとの budget.left・出場者の数・phase と同じ」で確かめる（式を写すだけにしない）。
-// (v2) の rankUp.p は、手計算の値と、Dopa.train.spin を引きうるすべての乱数で回して数えた値の両方と比べる。
 // 共通の完了条件 C6（view・actions は乱数を引かず、何度呼んでもあとの結果が変わらない）と C7（actions は断られない）も、足した項目について見る。
 
 import test from 'node:test';
@@ -19,8 +18,6 @@ const config = structuredClone(Dopa.config);
 const plain = (v) => JSON.parse(JSON.stringify(v));
 const r1 = (v) => Math.round(v * 10) / 10 + 0; // お金は 0.1億円で丸める（config.money.decimals）
 const FEES = config.offer.fees.map((f) => f.key);
-const FIELDS = ['popularity', 'buzz'];
-const RANGE = config.singer.statRange;
 
 // 確率などを書き換えた別のエンジン（このテストの中だけ。本物の config は変えない）
 function engineWith(patch) {
@@ -134,183 +131,6 @@ test('(v1) singer.dropped：今年降板した歌手（shrink・substitute を�
     }
   }
   assert.ok(seen >= 6, `2年目まで見られたのは ${seen} 回`);
-});
-
-// ---------------------------------------------------------------------------
-// (v2) train.rows：rankUp.p（数え上げ）と capped
-// ---------------------------------------------------------------------------
-
-// 育成スピンを開いたところ（回す前）
-function toTrain(E, seed) {
-  const s = play(E, E.create({ seed }), { stop: (x) => x.phase === 'train' && !x.train.spun });
-  assert.equal(s.phase, 'train');
-  return s;
-}
-
-// state の歌手 id の数値を書き換えた state（新しいオブジェクト）
-function withStats(s, id, stats) {
-  const t = structuredClone(s);
-  Object.assign(t.singers.find((x) => x.id === id), stats);
-  return t;
-}
-
-function rowOf(E, s, id) {
-  return E.view(s).train.rows.find((r) => r.singerId === id);
-}
-
-// Dopa.train.spin を「引きうるすべての乱数」で回し、ランクが上がった場合の確率を足す（役 × 人気の幅の整数 × 話題性の幅の整数）。
-// spin が引くのは weighted（役）→ next（人気の幅）→ next（話題性の幅）の3つ（train.js の頭の注）。式を写さずに本物の spin で数える
-function bruteRankUp(D, state, id) {
-  const outs = D.config.train.outcomes;
-  const total = outs.reduce((a, o) => a + o.prob, 0);
-  let p = 0;
-  for (const o of outs) {
-    if (!(o.prob > 0)) continue;
-    const n = (w) => Math.max(w[0], w[1]) - w[0] + 1;
-    const np = n(o.popularity);
-    const nb = n(o.buzz);
-    for (let i = 0; i < np; i += 1) {
-      for (let j = 0; j < nb; j += 1) {
-        const draws = [(i + 0.5) / np, (j + 0.5) / nb];
-        const fake = { weighted: () => o, next: () => draws.shift() };
-        const t = structuredClone(state);
-        const res = D.train.spin(t, fake, id);
-        if (res.changes.some((c) => D.train.rankedUp(c))) p += o.prob / total / (np * nb);
-      }
-    }
-  }
-  return p;
-}
-
-test('(v2) train.rows：並びは view の singers と同じ（顔ぶれの全員）。行は { singerId, rankUp: { p, pLabel }, capped }。pLabel は「{pct}%」', () => {
-  for (const seed of [1, 2, 3]) {
-    const s = toTrain(U, seed);
-    const v = U.view(s);
-    assert.deepEqual(v.train.rows.map((r) => r.singerId), v.singers.map((x) => x.id));
-    for (const r of v.train.rows) {
-      assert.deepEqual(Object.keys(r), ['singerId', 'rankUp', 'capped']);
-      assert.deepEqual(Object.keys(r.rankUp), ['p', 'pLabel']);
-      assert.ok(r.rankUp.p >= 0 && r.rankUp.p <= 1);
-      assert.equal(r.rankUp.pLabel, `${Math.round(r.rankUp.p * 100)}%`);
-    }
-    // train でない phase では view.train は null（rows もない）
-    assert.equal(U.view(U.create({ seed })).train, null);
-  }
-});
-
-test('(v2) rankUp.p：手計算と同じ（境目のすぐ下・上限に届いた歌手・はずれだけの config・人気と話題性を別々に引く合わせ方）', () => {
-  const s = toTrain(U, 1);
-  const id = s.singers[0].id;
-  // いまの config の役（大当たり 0.1 人気+9〜13 勢い+4〜8／当たり 0.3 +4〜7 +2〜4／小当たり 0.4 +2〜4 +1〜2／はずれ 0.2）と、
-  // ランクの境目（S 85・A 75・B 65・C 55 …）、上限（人気 95・話題性 99）で手で数える
-  assert.deepEqual(config.train.outcomes.map((o) => [o.prob, o.popularity, o.buzz]), [[0.1, [9, 13], [4, 8]], [0.3, [4, 7], [2, 4]], [0.4, [2, 4], [1, 2]], [0.2, [0, 0], [0, 0]]]);
-  const near = (a, b, msg) => assert.ok(Math.abs(a - b) < 1e-12, `${msg}：${a} と ${b}`);
-  // 人気 84（S のすぐ下）・話題性 99（上限）：人気は当たりの役ならどれも上がる、話題性は上がらない → 0.1 + 0.3 + 0.4 = 0.8
-  let r = rowOf(U, withStats(s, id, { popularity: 84, buzz: 99 }), id);
-  near(r.rankUp.p, 0.8, '人気 84・話題性 99');
-  assert.equal(r.rankUp.pLabel, '80%');
-  assert.deepEqual(plain(r.capped), ['buzz']);
-  // 人気 82・話題性 99：小当たり +2〜4 → 84・85・86 のうち 2つ → 0.1 + 0.3 + 0.4 × 2/3
-  r = rowOf(U, withStats(s, id, { popularity: 82, buzz: 99 }), id);
-  near(r.rankUp.p, 0.1 + 0.3 + (0.4 * 2) / 3, '人気 82・話題性 99');
-  assert.equal(r.rankUp.pLabel, '67%');
-  // 人気 95（上限。S）・話題性 99（上限。S）：何も上がらない
-  r = rowOf(U, withStats(s, id, { popularity: 95, buzz: 99 }), id);
-  assert.equal(r.rankUp.p, 0);
-  assert.equal(r.rankUp.pLabel, '0%');
-  assert.deepEqual(plain(r.capped), ['popularity', 'buzz']);
-  // 人気 90（S。上限の手前）・話題性 60（C）：人気は S のままで上がらない。話題性は大当たり +4〜8 → 64〜68 のうち 4つ、当たり +2〜4 → 62〜64 は上がらない
-  r = rowOf(U, withStats(s, id, { popularity: 90, buzz: 60 }), id);
-  near(r.rankUp.p, (0.1 * 4) / 5, '人気 90・話題性 60');
-  assert.deepEqual(plain(r.capped), []);
-  // 人気 70（B）・話題性 60：大当たりは人気で必ず上がる、当たりは人気 74〜77 のうち 3つ、小当たりは 72〜74 で上がらない → 0.1 + 0.3 × 3/4
-  r = rowOf(U, withStats(s, id, { popularity: 70, buzz: 60 }), id);
-  near(r.rankUp.p, 0.1 + (0.3 * 3) / 4, '人気 70・話題性 60');
-
-  // はずれだけの config：誰でも 0
-  const MISS = engineWith((c) => {
-    for (const o of c.train.outcomes) o.prob = o.key === 'miss' ? 1 : 0;
-  });
-  for (const row of MISS.engine.view(toTrain(MISS.engine, 1)).train.rows) assert.equal(row.rankUp.p, 0);
-
-  // 人気と話題性を別々に引く合わせ方：役が1つ（人気 +0〜1・話題性 +0〜1）で、人気 64・話題性 64（どちらも B のすぐ下）なら
-  // 1 −（1 − 1/2）（1 − 1/2）＝ 0.75（足すと 1、大きいほうだけなら 0.5 になる）
-  const HALF = engineWith((c) => {
-    c.train.outcomes = [{ key: 'only', label: '一つ', prob: 1, popularity: [0, 1], buzz: [0, 1] }];
-  });
-  const h = toTrain(HALF.engine, 1);
-  const hid = h.singers[0].id;
-  r = rowOf(HALF.engine, withStats(h, hid, { popularity: 64, buzz: 64 }), hid);
-  assert.equal(r.rankUp.p, 0.75);
-  assert.equal(r.rankUp.pLabel, '75%');
-  // 上限で止まる：statRange の上が S の境目より下（84）なら、人気 83 から +0〜3（83・84・84・84）はどれも S に届かない → 0
-  const CAP = engineWith((c) => {
-    c.singer.statRange.popularity = [20, 84];
-    c.train.outcomes = [{ key: 'only', label: '一つ', prob: 1, popularity: [0, 3], buzz: [0, 0] }];
-  });
-  const cp = toTrain(CAP.engine, 1);
-  const cid = cp.singers[0].id;
-  r = rowOf(CAP.engine, withStats(cp, cid, { popularity: 83, buzz: 50 }), cid);
-  assert.equal(r.rankUp.p, 0);
-  assert.equal(bruteRankUp(CAP, withStats(cp, cid, { popularity: 83, buzz: 50 }), cid), 0);
-  assert.deepEqual(plain(rowOf(CAP.engine, withStats(cp, cid, { popularity: 84, buzz: 50 }), cid).capped), ['popularity']);
-  // 役の確率の合計が 1 でなくても、spin の weighted と同じく合計で割る（0.5 だけの役は確率 1）
-  const SCALED = engineWith((c) => {
-    c.train.outcomes = [{ key: 'only', label: '一つ', prob: 0.5, popularity: [0, 1], buzz: [0, 1] }];
-  });
-  const sc = toTrain(SCALED.engine, 1);
-  assert.equal(rowOf(SCALED.engine, withStats(sc, sc.singers[0].id, { popularity: 64, buzz: 64 }), sc.singers[0].id).rankUp.p, 0.75);
-});
-
-test('(v2) rankUp.p は、Dopa.train.spin を引きうるすべての乱数で回して数えた確率と同じ（いまの config。多数の歌手と数値）', () => {
-  let checked = 0;
-  // T-602（15.1）：顔ぶれが24 → 16組になり、1シードの歌手の数が減ったので、シードを4つ → 6つにした（数える歌手の数を前と同じくらいに保つ）
-  for (const seed of [1, 2, 3, 4, 5, 6]) {
-    const s = toTrain(U, seed);
-    for (const row of U.view(s).train.rows) {
-      const p = bruteRankUp(Dopa, s, row.singerId);
-      assert.ok(Math.abs(row.rankUp.p - p) < 1e-12, `seed ${seed} ${row.singerId}：${row.rankUp.p} と ${p}`);
-      checked += 1;
-    }
-  }
-  // 境目のまわりと上限のまわりの数値を全部
-  const s = toTrain(U, 5);
-  const id = s.singers[0].id;
-  for (let pop = RANGE.popularity[0]; pop <= RANGE.popularity[1]; pop += 1) {
-    const buzz = RANGE.buzz[0] + ((pop * 7) % (RANGE.buzz[1] - RANGE.buzz[0] + 1));
-    const t = withStats(s, id, { popularity: pop, buzz });
-    const row = rowOf(U, t, id);
-    const p = bruteRankUp(Dopa, t, id);
-    assert.ok(Math.abs(row.rankUp.p - p) < 1e-12, `人気 ${pop} 話題性 ${buzz}：${row.rankUp.p} と ${p}`);
-    assert.deepEqual(plain(row.capped), FIELDS.filter((f) => t.singers[0][f] >= RANGE[f][1]));
-    checked += 1;
-  }
-  assert.ok(checked > 150);
-});
-
-test('(v2) capped は上限に届いた数値だけ（人気 → 話題性の並び）。showRanks が false なら rankUp は null で、capped はそのまま。回したあとも、回したあとの数値で出す', () => {
-  const s = toTrain(U, 2);
-  const id = s.singers[0].id;
-  assert.deepEqual(plain(rowOf(U, withStats(s, id, { popularity: 95, buzz: 50 }), id).capped), ['popularity']);
-  assert.deepEqual(plain(rowOf(U, withStats(s, id, { popularity: 94, buzz: 98 }), id).capped), []);
-  assert.deepEqual(plain(rowOf(U, withStats(s, id, { popularity: 50, buzz: 99 }), id).capped), ['buzz']);
-  const NORANK = engineWith((c) => {
-    c.singer.showRanks = false;
-  });
-  const n = toTrain(NORANK.engine, 2);
-  const nid = n.singers[0].id;
-  const rows = NORANK.engine.view(withStats(n, nid, { popularity: 95, buzz: 99 })).train.rows;
-  for (const r of rows) assert.equal(r.rankUp, null);
-  assert.deepEqual(plain(rows.find((r) => r.singerId === nid).capped), ['popularity', 'buzz']);
-  // 回したあと：rows は回したあとの数値（view の singers と同じ人気の高い順に並び直る）
-  const spun = U.apply(s, { type: 'spinTrain', singerId: id }).state;
-  const v = U.view(spun);
-  assert.equal(v.train.spun, true);
-  assert.deepEqual(v.train.rows.map((r) => r.singerId), v.singers.map((x) => x.id));
-  const me = spun.singers.find((x) => x.id === id);
-  const r = v.train.rows.find((x) => x.singerId === id);
-  assert.ok(Math.abs(r.rankUp.p - bruteRankUp(Dopa, spun, id)) < 1e-12);
-  assert.deepEqual(plain(r.capped), FIELDS.filter((f) => me[f] >= RANGE[f][1]));
 });
 
 // ---------------------------------------------------------------------------
@@ -623,7 +443,7 @@ test('(v7) longNames：同じ操作の並びなら、名前のほかは longName
 // C6・C7：足した項目について
 // ---------------------------------------------------------------------------
 
-test('C6・C7：train・offer・news・trouble・cut と、どの phase の singers でも、view・actions を何度呼んでも state（rng）とあとの結果が変わらない。actions は断られない', () => {
+test('C6・C7：offer・news・trouble・cut と、どの phase の singers でも、view・actions を何度呼んでも state（rng）とあとの結果が変わらない。actions は断られない', () => {
   const seenPhases = new Set();
   const engines = [U, HEAVY1.engine, SCANDAL_FOUND.engine, BOOM.engine];
   for (const E of engines) {
@@ -638,7 +458,7 @@ test('C6・C7：train・offer・news・trouble・cut と、どの phase の sing
         assert.deepEqual(v2, v1);
         assert.deepEqual(plain(E.actions(s)), plain(acts));
         assert.equal(JSON.stringify(s), json, 'view・actions は state を書き換えない');
-        if (['train', 'offer', 'news', 'trouble', 'cut'].includes(s.phase)) seenPhases.add(s.phase);
+        if (['offer', 'news', 'trouble', 'cut'].includes(s.phase)) seenPhases.add(s.phase);
         const a = s.phase === 'year' ? acts[0] : acts[Math.floor(rand() * acts.length)];
         const r = E.apply(s, a);
         assert.notEqual(r.events[0].type, 'rejected', `${s.phase} ${JSON.stringify(a)}`);
@@ -650,5 +470,5 @@ test('C6・C7：train・offer・news・trouble・cut と、どの phase の sing
       }
     }
   }
-  for (const p of ['train', 'offer', 'news', 'trouble', 'cut']) assert.ok(seenPhases.has(p), `${p} を通った`);
+  for (const p of ['offer', 'news', 'trouble', 'cut']) assert.ok(seenPhases.has(p), `${p} を通った`);
 });

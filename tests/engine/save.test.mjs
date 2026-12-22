@@ -448,7 +448,7 @@ const NESTED_BAD = [
   ['money.decided がない', (r) => delete r.money.decided],
   ['money.meeting が null', (r) => (r.money.meeting = null)],
   ['money.meeting が文字列', (r) => (r.money.meeting = '0')],
-  // counts（uta.js の emptyCounts：{ steps: { month, week, day }, opened, spins: { budget, offer, search, train }, show, performs }）
+  // counts（uta.js の emptyCounts：{ steps: { month, week, day }, opened, spins: { budget, offer, search }, show, performs }）
   ['counts.steps がない', (r) => delete r.counts.steps],
   ['counts.steps が null', (r) => (r.counts.steps = null)],
   ['counts.steps が数', (r) => (r.counts.steps = 0)],
@@ -460,7 +460,7 @@ const NESTED_BAD = [
   ['counts.spins がない', (r) => delete r.counts.spins],
   ['counts.spins が文字列', (r) => (r.counts.spins = 'x')],
   ['counts.spins が {}', (r) => (r.counts.spins = {})],
-  ['counts.spins.train が null', (r) => (r.counts.spins.train = null)],
+  ['counts.spins.search が null', (r) => (r.counts.spins.search = null)], // T-701（企画書16.1）：前は counts.spins.train
   ['counts.spins.offer がない', (r) => delete r.counts.spins.offer],
   ['counts.opened が文字列', (r) => (r.counts.opened = '0')],
   ['counts.show がない', (r) => delete r.counts.show],

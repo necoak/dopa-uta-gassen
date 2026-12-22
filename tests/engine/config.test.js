@@ -28,15 +28,11 @@ const NAMES = {
     ['y10', 'J-POP 2010年代'], ['y20', 'J-POP 2020年代'], ['now', 'J-POP 今年'],
   ],
   periods: [['month', '月ごとに進む'], ['week', '週ごとに進む'], ['day', '日ごとに進む']],
-  // T-153（D-041）から11個（育成スピンの3つ。どれも phase train を開く。docs/api.md 3節の注）
+  // T-701（企画書16.1。D-073）から8個（前の期待：11個。育成スピンの3つがあった）
   events: [
-    ['budget', '予算会議'], ['plan', '企画会議'], ['trainSpring', '春の育成スピン'], ['sponsor', 'スポンサー営業'],
-    ['trainSummer', '夏の育成スピン'], ['offer', '歌手の打診'], ['trainAutumn', '秋の育成スピン'],
+    ['budget', '予算会議'], ['plan', '企画会議'], ['sponsor', 'スポンサー営業'], ['offer', '歌手の打診'],
     ['stage', '演出の発注'], ['announce', '出場歌手の発表'], ['order', '曲順の発表'], ['show', '大晦日 本番'],
   ],
-  // 育成スピン（T-153。D-041。docs/api.md 3節の表）
-  'train.seasons': [['spring', '春'], ['summer', '夏'], ['autumn', '秋']],
-  'train.outcomes': [['jackpot', '大当たり'], ['win', '当たり'], ['small', '小当たり'], ['miss', 'はずれ']],
   randomEvents: [['news', 'スポンサーのニュース'], ['guest', '急な話'], ['trouble', 'トラブル']],
   newsKinds: [['boom', '好調'], ['scandal', '不祥事']],
   momentumKinds: [['hit', '新曲のヒット'], ['drama', 'ドラマの主題歌'], ['slump', 'ツアーの不調'], ['duet', '共演で話題']],
@@ -107,29 +103,12 @@ test('ドパ歌：確率を置いたところは、どれも 0〜1 で合計1', 
   }
 });
 
-// 育成スピン（T-153。D-041。docs/api.md 3.1節の train）：役の確率は 0〜1 で合計1、上がる幅は 0 以上の整数で下 ≤ 上（下げない）、
-// はずれは [0, 0]。季節の予定のイベントは events にあり、日付の順。秒数は正
-test('ドパ歌：育成スピンの役の確率は合計1、上がる幅は 0 以上（はずれは変わらない）。季節は events の育成スピンと1つずつ', () => {
-  const t = config.train;
-  const sum = t.outcomes.reduce((a, o) => a + o.prob, 0);
-  assert.ok(Math.abs(sum - 1) < 1e-9, `合計 ${sum}`);
-  for (const o of t.outcomes) {
-    assert.ok(o.prob >= 0 && o.prob <= 1, `${o.key} の prob`);
-    for (const f of ['popularity', 'buzz']) {
-      const [lo, hi] = o[f];
-      assert.ok(Number.isInteger(lo) && Number.isInteger(hi) && lo >= 0 && lo <= hi, `${o.key}.${f} [${lo}, ${hi}]`);
-    }
-  }
-  const miss = t.outcomes.find((o) => o.key === 'miss');
-  assert.deepEqual([miss.popularity, miss.buzz], [[0, 0], [0, 0]]);
-  const keys = config.events.map((e) => e.key);
-  const idx = t.seasons.map((s) => keys.indexOf(s.event));
-  assert.deepEqual(t.seasons.map((s) => s.event), ['trainSpring', 'trainSummer', 'trainAutumn']);
-  for (let i = 0; i < idx.length; i += 1) {
-    assert.ok(idx[i] >= 0, `${t.seasons[i].event} が events にある`);
-    if (i) assert.ok(idx[i] > idx[i - 1]);
-  }
-  assert.ok(config.timing.trainSpin > 0);
+// T-701（企画書16.1。docs/api.md 12.1。D-073）：育成スピンの config はどこにもない（前の期待：役の確率は合計1・上がる幅は 0 以上・季節は events と1つずつ）
+test('T-701 ドパ歌：config に育成スピンの値・キー・文がない', () => {
+  assert.equal(config.train, undefined);
+  const json = JSON.stringify(config);
+  assert.ok(!/train/i.test(json), 'キーや値に train がない');
+  assert.ok(!json.includes('育成'), '文に「育成」がない');
 });
 
 test('ドパ歌：ギャラの提示の倍率は、安く < 相場どおり（1）< 上乗せ', () => {
@@ -222,9 +201,9 @@ test('ドパ歌：暦は4月〜12月で、月の長さは暦どおり（12月31�
   assert.equal(dayIndex({ month: 12, day: 31 }), 274);
 });
 
-// T-153（D-041）：8つ → 11（春・夏・秋の育成スピン）
-test('ドパ歌：予定のイベントの日は events と同じ11で、同じ並び、日付の昇順', () => {
-  const keys = ['budget', 'plan', 'trainSpring', 'sponsor', 'trainSummer', 'offer', 'trainAutumn', 'stage', 'announce', 'order', 'show'];
+// T-701（企画書16.1。D-073）：11 → 8つ（育成スピンの3つをなくした。5月26日・8月20日・10月5日には予定のイベントがない）
+test('ドパ歌：予定のイベントの日は events と同じ8つで、同じ並び、日付の昇順', () => {
+  const keys = ['budget', 'plan', 'sponsor', 'offer', 'stage', 'announce', 'order', 'show'];
   assert.deepEqual(Object.keys(config.calendar.eventDates), keys);
   const days = keys.map((k) => dayIndex(config.calendar.eventDates[k]));
   for (let i = 1; i < days.length; i += 1) assert.ok(days[i] > days[i - 1], `${keys[i]} が ${keys[i - 1]} より前か同じ日`);
@@ -254,8 +233,8 @@ test('ドパ歌：12月25日〜31日に、1日1つずつ日ごとの文がある
 // ---------------------------------------------------------------------------
 
 test('ドパ歌：秒数は docs/api.md 9.5節「秒数の数え方」のキーで、どれも正の数', () => {
-  // trainSpin は T-153（D-041）から（育成スピンのスロット）
-  const keys = ['month', 'week', 'day', 'eventFlash', 'budgetSpin', 'offerSpin', 'searchSpin', 'trainSpin', 'showOpen', 'perform', 'result'];
+  // T-701（企画書16.1）：育成スピンのスロットの trainSpin をなくした（前の期待：searchSpin と showOpen のあいだに trainSpin）
+  const keys = ['month', 'week', 'day', 'eventFlash', 'budgetSpin', 'offerSpin', 'searchSpin', 'showOpen', 'perform', 'result'];
   // M4（T-401。docs/api.md 3.1節の M4 の行）：倍率2つ・演出のキーの一覧・演出の秒数2つ。effectKeys のほかは正の数（tests/engine/view-t401.test.mjs）
   const m4 = ['fastForward', 'reducedMotion', 'effectKeys', 'reelStagger', 'gradeSpin'];
   // M6（T-606。docs/api.md 11.3 (r2)）：知らせだけの画面で自分で戻るまでの秒数（前の期待：m4 で終わり）
@@ -277,13 +256,12 @@ test('T-409 ドパ歌：秒数（config.timing）の値は M4 の仕上げの値
     budgetSpin: 1.0,
     offerSpin: 0.7,
     searchSpin: 0.8,
-    trainSpin: 1.0,
     showOpen: 1.8,
     perform: 4.2,
     result: 5,
     fastForward: 3,
     reducedMotion: 0.25,
-    effectKeys: ['eventFlash', 'budgetSpin', 'offerSpin', 'searchSpin', 'trainSpin', 'gradeSpin', 'reelStagger'],
+    effectKeys: ['eventFlash', 'budgetSpin', 'offerSpin', 'searchSpin', 'gradeSpin', 'reelStagger'], // T-701：trainSpin をなくした
     reelStagger: 0.28,
     gradeSpin: 1.2,
     // T-606（企画書15.3。PO の判断 (4) の案 2.5秒）：前の期待にはなかったキー。I5 は sim で測り直した（docs/backlog.md 回321 の報告）
@@ -298,7 +276,7 @@ test('T-606 ドパ歌：おすすめ（config.recommend）と知らせだけの�
   assert.deepEqual(Object.keys(r), ['preselect', 'host', 'stage', 'texts']);
   assert.deepEqual(r.preselect, ['plan', 'sponsor', 'stage'], '企画書15.3：企画会議・スポンサー営業・演出の発注（曲順は最初の並びがおすすめ）');
   for (const k of ['host', 'stage']) assert.ok(r[k].share > 0 && r[k].share <= 1, `${k}.share ${r[k].share}`);
-  assert.deepEqual(Object.keys(r.texts), ['plan', 'planCheap', 'sponsor', 'sponsorTop', 'stage', 'stageNone', 'train', 'trainCast']);
+  assert.deepEqual(Object.keys(r.texts), ['plan', 'planCheap', 'sponsor', 'sponsorTop', 'stage', 'stageNone']); // T-701：train・trainCast をなくした
   for (const [k, t] of Object.entries(r.texts)) {
     assert.ok(typeof t === 'string' && t.length > 0 && !/[{}]/.test(t), `texts.${k}`);
     assert.ok(Array.from(t).length <= 40, `texts.${k} は40字まで（${Array.from(t).length}）`);
@@ -309,7 +287,7 @@ test('T-606 ドパ歌：おすすめ（config.recommend）と知らせだけの�
   const n = config.notice;
   assert.deepEqual(plain(n.phases), [
     { phase: 'budget', when: 'spun' },
-    { phase: 'train', when: 'spun' },
+    // T-701（企画書16.1）：{ phase: 'train', when: 'spun' } をなくした
     { phase: 'news', when: 'boom' },
     // T-619（11.3 (r3)。D-072 (k2)）：打診のそろったあと・本番の全員のあと・ケチ進行で0以上に戻ったあと（前の期待：上の3行だけ）
     { phase: 'offer', when: 'full' },

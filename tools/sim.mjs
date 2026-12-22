@@ -393,10 +393,6 @@ export const REFERENCE = [
   // 勇退で終わる割合」と読む。目安 20〜40% は PO の判断（D-044 の (2)。企画書12節の表の下の文）。目安で見るのは balanced の列
   ['retireYearRate', '勇退を選べる年', pct],
   ['retireRunRate', '勇退を選べる年があったプレイ（最初に選べた年に勇退すれば勇退で終わる）（目安 20〜40%）', pct],
-  // T-153（D-041）：育成スピンの手ざわり。目安 30〜50% は PO の判断（D-044 の (4)）。目安で見るのは balanced の列。
-  // 役の出た割合は1行に並べる（並びは config.train.outcomes＝大当たり/当たり/小当たり/はずれ）
-  ['trainRankUpRate', '育成スピンでランクが上がった割合（目安 30〜50%）', pct],
-  ['trainOutcomeDist', '育成スピンの役 大当たり/当たり/小当たり/はずれ', (d) => ['jackpot', 'win', 'small', 'miss'].map((k) => (isNum(d && d[k]) ? (d[k] * 100).toFixed(1) : '?')).join('/') + '%'],
   // T-602（D-066。15.1）：顔ぶれを減らしたことの確かめ。年の始めの人数（平均・最小〜最大）、ジャンルごとの人数の平均
   // （演/歌/90/00/10/20/今＝config.genres の並び）、代役の候補が0人・3人に満たない降板の割合、ケチ進行で「安い歌手に替える」が出せた割合
   ['rosterSizeMean', '年の始めの顔ぶれの人数（平均）', (x) => x.toFixed(2)],
@@ -442,7 +438,7 @@ export function renderReference(byPolicy) {
   out.push('');
   const cell = (s, key, f) => {
     const x = s ? s[key] : undefined;
-    if (key === 'rankDist' || key === 'trainOutcomeDist' || key === 'rosterGenreMean') return x && typeof x === 'object' ? f(x) : 'なし';
+    if (key === 'rankDist' || key === 'rosterGenreMean') return x && typeof x === 'object' ? f(x) : 'なし';
     return isNum(x) ? f(x) : 'なし';
   };
   out.push(

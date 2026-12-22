@@ -1,10 +1,10 @@
 // おすすめの既定と「知らせだけ」の印のテスト（T-606。企画書15.3、docs/api.md 11.3 (r1)(r1')(r2)・9.5節「秒数の数え方」、
 // docs/backlog.md「T-606 の完了条件」の1〜6）。
-// (1) recommended の決まり（config.recommend の頭の注）を、このテストの中で config から自分で数えて比べる（企画会議・スポンサー・演出・育成スピン）
+// (1) recommended の決まり（config.recommend の頭の注）を、このテストの中で config から自分で数えて比べる（企画会議・スポンサー・演出。T-701 で育成スピンを外した）
 // (2) 開いたときの選択（11.3 (r1')）：plan・sponsor・stage は recommended を選んだ draft で始まり、actions()[0] は proceed、blockers は空。選び直せる
 // (3) 払える：おすすめのまま proceed しても cut に入らない（企画会議・演出の発注。スポンサーは予算を増やす）
 // (4) config.sim を読まない（sim の値を変えたエンジンでも同じおすすめ）。balanced の AI の選択と同じでない年がある
-// (5) notice（11.3 (r2)）：予算会議・育成スピンの回したあと、好調のニュースだけ { only: true, holdSec }。ほかは null。phase は config.notice で決まる
+// (5) notice（11.3 (r2)）：予算会議の回したあと、好調のニュースだけ { only: true, holdSec }。ほかは null。phase は config.notice で決まる
 //     T-619（11.3 (r3)）から、打診のそろったあと・本番の全員のあと・ケチ進行で0以上に戻ったあとも（tests/engine/notice-t619.test.mjs）
 // (6) yearSeconds（9.5節）：知らせだけの画面の回数 × noticeHold を足す
 // (7) 乱数を引かない：おすすめで開いても、おすすめを選ばずに開いたエンジン（noPreselect）と state.rng が同じ。view は state を変えず、同じ state で2回呼んで同じ
@@ -43,7 +43,7 @@ function lcg(seed) {
 
 // いろいろな歩き方（actions()[0]・balanced・popular・乱数）で、phase を開いた直後の state を集める（1〜3年目）
 const OPENED = (() => {
-  const out = { plan: [], sponsor: [], stage: [], train: [] };
+  const out = { plan: [], sponsor: [], stage: [] };
   const ways = ['first', 'balanced', 'popular', 'random'];
   for (let seed = 1; seed <= 24; seed += 1) {
     const way = ways[seed % ways.length];
@@ -64,7 +64,7 @@ const OPENED = (() => {
   return out;
 })();
 
-test('集めた場面：plan・sponsor・stage・train を開いた直後が十分にある', () => {
+test('集めた場面：plan・sponsor・stage を開いた直後が十分にある', () => {
   for (const k of Object.keys(OPENED)) assert.ok(OPENED[k].length >= 40, `${k} ${OPENED[k].length}`);
 });
 
@@ -122,17 +122,6 @@ function wantStage(s) {
   return { ids, reason: ids.length ? R.texts.stage : R.texts.stageNone };
 }
 
-function wantTrain(s) {
-  const v = U.view(s);
-  const castIds = s.cast.map((c) => c.id);
-  const all = v.singers.map((x) => s.singers.find((y) => y.id === x.id)); // view の並び（人気の高い順）
-  const inCast = all.filter((x) => castIds.includes(x.id));
-  const cands = inCast.length ? inCast : all;
-  let best = cands[0];
-  for (const x of cands) if (Dopa.train.rankUpChance(x) > Dopa.train.rankUpChance(best) + 1e-12) best = x;
-  return { singerId: best.id, reason: inCast.length ? R.texts.trainCast : R.texts.train };
-}
-
 test('(1) 企画会議のおすすめ：顔ぶれに合う歌手がいちばん多いテーマ、残り × host.share 以下でいちばん効く司会（いなければいちばん安い司会）', () => {
   const seen = { theme: new Set(), host: new Set() };
   for (const s of OPENED.plan) {
@@ -172,19 +161,6 @@ test('(1) 演出の発注のおすすめ：代金の安い順に、合計が残�
   assert.deepEqual(plain(at(20)), { ids: config.stage.options.map((o) => o.id), reason: R.texts.stage });
 });
 
-test('(1) 育成スピンのおすすめ：出場者がいればその中、いなければ全員から、ランクがいちばん上がりやすい歌手（state で選ばない）', () => {
-  let spring = 0;
-  let autumn = 0;
-  for (const s of OPENED.train) {
-    const v = U.view(s);
-    assert.deepEqual(plain(v.train.recommended), wantTrain(s));
-    assert.ok(U.actions(s).some((a) => a.type === 'spinTrain' && a.singerId === v.train.recommended.singerId), '回せる歌手');
-    if (s.cast.length) autumn += 1;
-    else spring += 1;
-  }
-  assert.ok(spring > 0 && autumn > 0, `春・夏 ${spring}・秋 ${autumn}`);
-});
-
 // ---------------------------------------------------------------------------
 // (2) 開いたときの選択・選び直し
 // ---------------------------------------------------------------------------
@@ -206,8 +182,6 @@ test('(2) plan・sponsor・stage は開いたときに recommended を選んだ�
       assert.deepEqual(plain(U.actions(s)[0]), { type: 'proceed' });
     }
   }
-  // 育成スピンは state で選ばない（spinTrain の並びは T-605 まで＝人気の高い順のまま）
-  for (const s of OPENED.train) assert.deepEqual(plain(U.actions(s)), plain(P0.engine.actions(s)));
 });
 
 test('(2) 選び直せる：別のテーマ・司会・スポンサー・演出を選ぶと、それで決まる（recommended は変わらない）', () => {
@@ -278,20 +252,16 @@ test('(4) config.sim を読まない：sim の値（予備費・テーマ・ス�
     c.sim.balanced.sponsors = ['s2'];
     c.sim.balanced.offerWeights = { popularity: 0, skill: 0, buzz: 9 };
   }).engine;
-  for (const k of ['plan', 'sponsor', 'stage', 'train']) {
+  for (const k of ['plan', 'sponsor', 'stage']) {
     for (const s of OPENED[k].slice(0, 15)) assert.deepEqual(plain(W.view(s)[k].recommended), plain(U.view(s)[k].recommended), k);
   }
 });
 
-test('(4) balanced の AI の選択と同じでない年がある（企画会議・スポンサー営業・演出の発注・育成スピン）', () => {
-  const diff = { plan: 0, sponsor: 0, stage: 0, train: 0 };
+test('(4) balanced の AI の選択と同じでない年がある（企画会議・スポンサー営業・演出の発注）', () => {
+  const diff = { plan: 0, sponsor: 0, stage: 0 };
   for (const k of Object.keys(diff)) {
     for (const s of OPENED[k]) {
       const rec = U.view(s)[k].recommended;
-      if (k === 'train') {
-        if (Dopa.sim.decide(s, 'balanced').singerId !== rec.singerId) diff[k] += 1;
-        continue;
-      }
       let t = s;
       for (let i = 0; i < 50 && t.phase === k; i += 1) t = U.apply(t, Dopa.sim.decide(t, 'balanced')).state;
       const ch = t.choices;
@@ -308,7 +278,7 @@ test('(4) balanced の AI の選択と同じでない年がある（企画会議
 
 const HOLD = { only: true, holdSec: config.timing.noticeHold };
 
-test('(5) notice：予算会議・育成スピンは回したあとだけ、ニュースは好調だけ { only: true, holdSec }。ほかの phase と回す前・不祥事は null（T-619 の3つの時を除く）', () => {
+test('(5) notice：予算会議は回したあとだけ、ニュースは好調だけ { only: true, holdSec }。ほかの phase と回す前・不祥事は null（T-619 の3つの時を除く）', () => {
   const seen = {};
   let scandal = 0;
   for (let seed = 1; seed <= 30; seed += 1) {
@@ -318,7 +288,7 @@ test('(5) notice：予算会議・育成スピンは回したあとだけ、ニ�
       const n = plain(D.view(s).notice);
       const acts = D.actions(s);
       let want = null;
-      if ((s.phase === 'budget' && s.meeting && s.meeting.spun) || (s.phase === 'train' && s.train && s.train.spun)) want = HOLD;
+      if (s.phase === 'budget' && s.meeting && s.meeting.spun) want = HOLD;
       if (s.phase === 'news' && s.news.kind === 'boom') want = HOLD;
       // T-619（11.3 (r3)）：打診のそろったあと・本番の全員のあと・ケチ進行で0以上に戻ったあとも（前の期待：この3つは null）
       if (s.phase === 'offer' && s.cast.length >= Dopa.casting.need()) want = HOLD;
@@ -331,7 +301,7 @@ test('(5) notice：予算会議・育成スピンは回したあとだけ、ニ�
       s = D.apply(s, Dopa.sim.decide(s, 'balanced') || acts[0]).state;
     }
   }
-  for (const k of ['budget', 'budget:notice', 'train', 'train:notice', 'news:notice', 'plan', 'sponsor', 'offer', 'offer:notice', 'stage', 'announce', 'order', 'show', 'show:notice', 'result', 'year']) assert.ok(seen[k], `${k} を通っていない`);
+  for (const k of ['budget', 'budget:notice', 'news:notice', 'plan', 'sponsor', 'offer', 'offer:notice', 'stage', 'announce', 'order', 'show', 'show:notice', 'result', 'year']) assert.ok(seen[k], `${k} を通っていない`);
   assert.ok(scandal > 0, '不祥事のニュースを通っていない');
 });
 
@@ -347,8 +317,8 @@ test('(5) notice の phase は config.notice で決まる（外せば null、知
   assert.equal(none.view(budget).notice, null);
   const odd = engineWith((c) => (c.notice.phases = [{ phase: 'budget', when: 'nope' }])).engine;
   assert.equal(odd.view(budget).notice, null);
-  const onlyTrain = engineWith((c) => (c.notice.phases = c.notice.phases.filter((r) => r.phase === 'train'))).engine;
-  assert.equal(onlyTrain.view(budget).notice, null);
+  const onlyNews = engineWith((c) => (c.notice.phases = c.notice.phases.filter((r) => r.phase === 'news'))).engine; // T-701：前の期待は train だけを残した
+  assert.equal(onlyNews.view(budget).notice, null);
   assert.equal(U.view(s0).notice, null);
 });
 
@@ -356,7 +326,7 @@ test('(5) notice の phase は config.notice で決まる（外せば null、知
 // (6) yearSeconds
 // ---------------------------------------------------------------------------
 
-test('(6) yearSeconds：知らせだけの画面の回数（予算会議・育成スピンの回したあと、好調）× noticeHold を足す', () => {
+test('(6) yearSeconds：知らせだけの画面の回数（予算会議の回したあと、好調）× noticeHold を足す', () => {
   const t = config.timing;
   let s = U.create({ seed: 5 });
   while (s.phase !== 'budget') s = U.apply(s, U.actions(s)[0]).state;

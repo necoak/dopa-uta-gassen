@@ -28,7 +28,6 @@ const YEAR_ROW_KEYS = [
   'cut', 'cutCount', 'borrowed', 'budgetTotal', 'leftAtStage', 'leftAtEnd',
   'offers', 'declines', 'boom', 'scandal', 'guestOffered', 'guestInvited', 'heavyTroubles',
   'canRetire', // T-151（D-042）
-  'trainSpins', 'trainRankUps', 'trainOutcomes', // T-153（D-041）
   'rosterSize', 'rosterGenres', 'subCandidates', 'cutOpened', 'cutSingerOffered', // T-602（15.1。D-066）
   'rosterStars', // T-617（15.2a）：年の始めに残っている名物歌手の人数
 ];
@@ -38,7 +37,6 @@ const STATS_KEYS = [
   'cutYearRate', 'richYearRate', 'borrowYearRate', 'metRate', 'rivalWinRate', 'rankDist',
   'boomYearRate', 'scandalYearRate', 'guestYearRate', 'declineRate',
   'retireYearRate', 'retireRunRate', // 参考（T-151。D-042）
-  'trainRankUpRate', 'trainOutcomeDist', // 参考（T-153。D-041）
   'rosterSizeMean', 'rosterSizeMin', 'rosterSizeMax', 'rosterGenreMean', 'subZeroRate', 'subShortRate', 'cutSingerRate', // 参考（T-602。15.1）
 ];
 
@@ -217,10 +215,6 @@ test('yearRow の項目は docs/api.md 9.5節のとおりで、値は result の
     const seed = 2;
     const want = [];
     let leftAtStage = null;
-    // 育成スピン（T-153。D-041）：その年の trainSpun の数、ランク（config.singer.ranks の並びで上が先）が1つ以上上がった数、役ごとの数
-    const rankIdx = (r) => config.singer.ranks.findIndex((x) => x.rank === r);
-    const newTrain = () => ({ spins: 0, ups: 0, outcomes: Object.fromEntries(config.train.outcomes.map((o) => [o.key, 0])) });
-    let tr = newTrain();
     // T-602（15.1）：降板のたびの代役の候補の人数、ケチ進行を開いた回数と「安い歌手に替える」が出せた回数
     let subs = [];
     let cutOpened = 0;
@@ -245,9 +239,6 @@ test('yearRow の項目は docs/api.md 9.5節のとおりで、値は result の
           leftAtStage,
           cutCount: state.cutTimes,
           canRetire: v.result.canRetire, // T-151（D-042）：その年の result の canRetire
-          trainSpins: tr.spins,
-          trainRankUps: tr.ups,
-          trainOutcomes: tr.outcomes,
           // T-602（15.1）：顔ぶれ（年の始めの人数とジャンルごとの人数。view の singers は顔ぶれの全員）
           rosterSize: v.singers.length,
           rosterGenres: config.genres.map((g) => v.singers.filter((x) => x.genre === g.key).length),
@@ -258,7 +249,6 @@ test('yearRow の項目は docs/api.md 9.5節のとおりで、値は result の
           cutSingerOffered: cutSinger,
         });
         leftAtStage = null;
-        tr = newTrain();
         subs = [];
         cutOpened = 0;
         cutSinger = 0;
@@ -272,19 +262,13 @@ test('yearRow の項目は docs/api.md 9.5節のとおりで、値は result の
         cutOpened += 1;
         if (U.view(res.state).cut.options.some((o) => o.kind === 'singer')) cutSinger += 1;
       }
-      for (const e of res.events) {
-        if (e.type !== 'trainSpun') continue;
-        tr.spins += 1;
-        if (e.changes.some((c) => rankIdx(c.rankAfter) < rankIdx(c.rankBefore))) tr.ups += 1;
-        tr.outcomes[e.outcome] += 1;
-      }
       state = res.state;
     }
     const r = S.playRun({ seed, mode: 'normal', policy });
     assert.equal(r.yearRows.length, want.length);
     r.yearRows.forEach((row, i) => {
       assert.deepEqual(Object.keys(row).sort(), YEAR_ROW_KEYS.slice().sort());
-      for (const k of Object.keys(want[i])) assert.deepEqual(['trainOutcomes', 'rosterGenres', 'subCandidates'].includes(k) ? plain(row[k]) : row[k], want[i][k], `${policy} ${i + 1}年目の ${k}`);
+      for (const k of Object.keys(want[i])) assert.deepEqual(['rosterGenres', 'subCandidates'].includes(k) ? plain(row[k]) : row[k], want[i][k], `${policy} ${i + 1}年目の ${k}`);
       assert.equal(row.cut, row.cutCount > 0);
       assert.ok(row.seconds > 0);
     });
@@ -311,6 +295,7 @@ test('stats（ドパ歌の形）：率の分母（年・プレイ・打診）、
   ];
   const s = S.stats(rows);
   for (const k of STATS_KEYS) assert.ok(k in s, `stats に ${k} がない`);
+  for (const k of Object.keys(s)) assert.ok(!/train/i.test(k), `T-701（企画書16.1）：stats に育成スピンの ${k} が残っている`);
   const years = sy + 2;
   assert.equal(s.n, 2);
   assert.equal(s.dropoutYearRate, 1 / years);

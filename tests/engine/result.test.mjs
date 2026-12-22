@@ -755,17 +755,9 @@ function t108Values(c) {
 // T-108 と同じ操作にするため、ここのエンジンはどれもおまかせの世代の分を 0（T-105 の選び方。T-120 の完了条件4 (d) で同じと確かめている）にする
 function t105Auto(c) {
   c.offer.auto.generationPicks = 0;
-  noTrain(c);
 }
-// T-153（D-041）で春・夏・秋の育成スピン（予定のイベント3つ）が入り、1年目から乱数の順が変わった（育成スピンの日は抽選をせず、
-// spinTrain が乱数を3つ引く。docs/api.md 4.2節）。ここの固定の値は育成スピンのない暦で測った値なので、比べるエンジンはどれも
-// 育成スピンを予定のイベントから外す（T-152 の暦。外せば T-152 と同じ値になることを、この固定の値で見ている）。
-// 見ていること（起きうる期間の前は乱数を引かない・固定の値と同じ）は同じ。育成スピンのある暦の固定の値は train.test.mjs の RNG_AT_T153
-function noTrain(c) {
-  const keys = c.train.seasons.map((s) => s.event);
-  c.events = c.events.filter((e) => !keys.includes(e.key));
-  for (const k of keys) delete c.calendar.eventDates[k];
-}
+// 固定の値は育成スピンのない暦（T-152 まで）で測った値。T-153〜T-700 のあいだは、育成スピンの予定のイベントを config から外して比べていた（noTrain）。
+// T-701（企画書16.1。D-073）で育成スピンがなくなったので、外さなくても固定の値と同じになる（乱数の引く順が T-152 の順に戻った）
 // T-602（15.1）：固定の値は顔ぶれ24組・出場12組で測った値なので、ここの3つのエンジンはどれも T-601 までの値（m5Values）を土台にする
 // （乱数の引く順は変えていない。「今の値」は、T-602 で動かした値のほかの今の値）
 const NO_SHORTFALL = engineWith((c) => {

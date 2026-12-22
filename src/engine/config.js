@@ -401,11 +401,8 @@
   const events = [
     { key: 'budget', label: '予算会議' },
     { key: 'plan', label: '企画会議' },
-    { key: 'trainSpring', label: '春の育成スピン' }, // T-153（D-041）：春・夏・秋の育成スピンは、どれも phase train を開く（docs/api.md 3節の注）
     { key: 'sponsor', label: 'スポンサー営業' },
-    { key: 'trainSummer', label: '夏の育成スピン' },
     { key: 'offer', label: '歌手の打診' },
-    { key: 'trainAutumn', label: '秋の育成スピン' },
     { key: 'stage', label: '演出の発注' },
     { key: 'announce', label: '出場歌手の発表' },
     { key: 'order', label: '曲順の発表' },
@@ -488,11 +485,8 @@
     eventDates: {
       budget: { month: 4, day: 3 }, // 4月上旬
       plan: { month: 5, day: 12 }, // 5月
-      trainSpring: { month: 5, day: 26 }, // 5月下旬（企画書2節。T-153。日は D-045 で決まった）
       sponsor: { month: 6, day: 2 }, // 6月
-      trainSummer: { month: 8, day: 20 }, // 8月（企画書2節。T-153。日は D-045 で決まった）
       offer: { month: 9, day: 5 }, // 9月
-      trainAutumn: { month: 10, day: 5 }, // 10月上旬（企画書2節。T-153。日は D-045 で決まった）
       stage: { month: 10, day: 18 }, // 10月
       announce: { month: 11, day: 20 }, // 11月下旬
       order: { month: 12, day: 24 }, // 12月下旬
@@ -696,8 +690,8 @@
   // =========================================================================
   // おすすめ（企画書15.3「各イベントに既定の選択を置く：企画会議・スポンサー営業・演出の発注・曲順は、開いたときに『おすすめ』が
   // 選ばれた状態にし、主ボタン1回で進める（選び直しは自由）」。docs/api.md 11.3 (r1)(r1')。T-606。PO の判断 (2)：sim の balanced の AI と
-  // 同じにしない簡単な決まり。config.sim と src/engine/sim.js は読まない）。決まりの式は money.js の recommend*（企画会議・スポンサー・演出）と
-  // train.js の recommended（育成スピン）。どれも乱数を引かず、残りの予算で払える（おすすめだけで cut に入らない）。
+  // 同じにしない簡単な決まり。config.sim と src/engine/sim.js は読まない）。決まりの式は money.js の recommend*（企画会議・スポンサー・演出）。
+  // どれも乱数を引かず、残りの予算で払える（おすすめだけで cut に入らない）。
   //   テーマ：顔ぶれ（年の始めの全員）のうち、そのテーマに合う歌手（Dopa.singers.themeFit。view の singers[].themeFit と同じ定義）が
   //           いちばん多いテーマ。同じなら plan.themes の並びで前
   //   司会：残りの予算 × host.share 以下の出演料の司会のうち、視聴率の上乗せ（boost）がいちばん大きい司会（同じなら安い司会）。
@@ -707,13 +701,11 @@
   //               avgRating・none は合わない）を、協賛（add）の大きい順に sponsor.max 社まで。1社もなければ協賛のいちばん大きい1社
   //               （急ぎの代わり spare は出さない）。スポンサーは予算を増やすので、いつも払える
   //   演出：代金の安い順に、合計が 残り × stage.share 以下に収まるあいだ足す（同じ代金なら stage.options の並びで前）
-  //   育成スピン：候補（出場が決まった歌手がいれば（秋）その中から、いなければ顔ぶれの全員）のうち、ランクが上がる確率
-  //               （Dopa.train.rankUpChance。view の train.rows[].rankUp と同じ）がいちばん高い歌手。同じなら人気の高い順で前
   // share の値は仮（M6 で決める）。reason は view の recommended.reason に出す一言（{…} の差し込みはない）
   // =========================================================================
   const recommend = {
     // 開いたときに、おすすめを選んだ状態で始める phase（企画書15.3 の「企画会議・スポンサー営業・演出の発注」。11.3 (r1')。
-    // 曲順と組み分けは T-605 までと同じくエンジンが最初の並びを作る。育成スピンは state で選ばない（画面がおすすめの歌手を選んで開く））。
+    // 曲順と組み分けは T-605 までと同じくエンジンが最初の並びを作る）。
     // tests/helpers/engine.js の m5Values（M5 の値のエンジン）は空にして、T-605 までの「何も選んでいない」開き方に戻す
     preselect: ['plan', 'sponsor', 'stage'],
     host: { share: 0.35 }, // 仮。予算 2〜6億円で、2・3億円は局アナ、4・5億円は人気アナ、6億円は大物（balanced の AI は 3億円から大物）
@@ -725,8 +717,6 @@
       sponsorTop: 'テーマに合う会社がないので、協賛のいちばん大きい1社',
       stage: '残りの半分までで、安い演出から',
       stageNone: '残りが少ないので、演出は見送る',
-      train: 'ランクがいちばん上がりやすい歌手',
-      trainCast: '出場者の中で、ランクがいちばん上がりやすい歌手',
     },
   };
 
@@ -734,7 +724,7 @@
   // 知らせだけの画面（企画書15.3「知らせだけの画面（『OK』『次へ』しか押せないもの）を止まる画面にしない」。docs/api.md 11.3 (r2)(r3)。
   // T-606。PO の判断 (4)(12)）。view の notice（{ only: true, holdSec } か null）を出す phase と、その phase のどの時か（when）。
   // when の意味と、1年の秒数（I5。yearSeconds が timing.noticeHold × 回数を足す）での数え方は uta.js の NOTICE_WHEN：
-  //   spun  … スロットを回したあと（budget は meeting.spun、train は train.spun）。回数は counts.spins の同じ phase の数
+  //   spun  … スロットを回したあと（budget の meeting.spun）。回数は counts.spins の同じ phase の数
   //   boom  … スポンサーのニュースが好調（news.kind が boom）。回数は今年の好調（happened.boom）の 0 か 1
   //   full  … 打診で出場者がそろったあと（T-619。11.3 (r3) (a)）。回数は今年の打診（done の offer。いま開いていてそろっていれば）の 0 か 1。
   //           T-612 で offer.breaks（縛りの見込み）があるときは止める（null）
@@ -746,7 +736,6 @@
   const notice = {
     phases: [
       { phase: 'budget', when: 'spun' }, // 予算会議の回したあと（PO の判断 (4)）
-      { phase: 'train', when: 'spun' }, // 育成スピンの回したあと（PO の判断 (4)）
       { phase: 'news', when: 'boom' }, // スポンサーの好調（PO の判断 (12)。不祥事は選択が要るので止める）
       // T-619（タップの手当て。回320-1。D-072 (k2)。docs/api.md 11.3 (r3)）
       { phase: 'offer', when: 'full' }, // 打診の出場者がそろったあと（そろう前は判断の場面なので止める）
@@ -837,49 +826,6 @@
     winners: { shu: '朱組の勝ち', gin: '銀組の勝ち', draw: '引き分け' }, // {winner} の言い方（組のキーと draw）
     closed: {
       stage: '演出の発注を終えた',
-    },
-  };
-
-  // =========================================================================
-  // 育成スピン（企画書2節「春・夏・秋に1回ずつ、注目する歌手を1組選んでスロットを回す」・5節「育成スピンの役」、D-041。T-153。
-  // docs/api.md 3節・3.1節・5節「育成スピンの決まり」）。src/engine/train.js が読む。
-  // seasons：季節（並びは日付の順）。event はその季節の予定のイベントのキー（events・calendar.eventDates）。3つとも phase train を開く。
-  // outcomes：役（企画書5節の「（仮）」の名前。並びは docs/api.md 3節の表）。prob は出る確率（合計 1。歌手によらない＝D-045）。
-  //   popularity・buzz は上がる幅（両端を含む整数。どれも 0 以上＝下げない。miss は [0, 0]）。上げるのは人気と話題性（勢い）だけ。
-  //   数値は T-154 の調整で決まった（D-046。目安は docs/api.md 9.5節の trainRankUpRate 30〜50%＝D-044 の (4)・D-045）
-  // T-154（調整。D-040「ドパ度が上がる感じ」・宿題 H-025 (2)）：T-153 の仮の値（大当たり 0.1 人気 6〜10・当たり 0.25 人気 3〜6・
-  //   小当たり 0.4 人気 1〜3・はずれ 0.25。人気の平均 +2.7）では、スピンを受けた歌手の人気が翌年の始めにスピンの前より平均 −0.40 だった
-  //   （balanced、シード1〜400、1〜3年目。選ばれるのは人気の高い歌手なので、年をまたぐ戻り growth.drift で目安へ引き戻される分を含む）。
-  //   人気の幅を上げ、はずれを 0.25 → 0.2 に減らした（話題性の幅はそのまま。話題性は打診のお断りと翌年の安定度に効くため）。
-  //   大当たりは人気 +9〜13 で、ランクの幅（10）を越えるので S でなければほぼランクが上がる。
-  //   測った値（balanced、シード1〜400、1〜3年目。前 → 後）：人気の上がり +2.66 → +3.69、翌年の始め − スピンの前 −0.40 → +0.17、
-  //   正味（同じ state から役の幅を全部 0 にした config と分けて進め、その歌手の人気を比べる）1年後 +1.83 → +2.44・2年後 +1.33 → +1.60
-  //   （残る割合は drift の rate 0.3 で決まり、約 0.66・約 0.45 のまま）。trainRankUpRate（policy ごと 4000人）は下の T-154 の報告の値
-  // texts：画面と履歴の文のひな形。数値の名前（「人気」「勢い」）は ambient.fieldLabels を使う
-  // =========================================================================
-  const train = {
-    seasons: [
-      { key: 'spring', label: '春', event: 'trainSpring' },
-      { key: 'summer', label: '夏', event: 'trainSummer' },
-      { key: 'autumn', label: '秋', event: 'trainAutumn' },
-    ],
-    outcomes: [
-      { key: 'jackpot', label: '大当たり', prob: 0.1, popularity: [9, 13], buzz: [4, 8] }, // T-154：人気 [6, 10] → [9, 13]
-      { key: 'win', label: '当たり', prob: 0.3, popularity: [4, 7], buzz: [2, 4] }, // T-154：prob 0.25 → 0.3、人気 [3, 6] → [4, 7]
-      { key: 'small', label: '小当たり', prob: 0.4, popularity: [2, 4], buzz: [1, 2] }, // T-154：人気 [1, 3] → [2, 4]
-      { key: 'miss', label: 'はずれ', prob: 0.2, popularity: [0, 0], buzz: [0, 0] }, // T-154：prob 0.25 → 0.2
-    ],
-    texts: {
-      pLabel: '{pct}%', // view の train.odds[].pLabel（{pct} は確率の百分率（整数）。打診の offer.texts.pLabel と同じ形）
-      gainRange: '{field} +{min}〜{max}', // view の train.odds[].gain の1つの数値（幅があるとき）
-      gainOne: '{field} +{min}', // 幅が1つの数のとき
-      gainSeparator: '・', // 人気と勢いの文をつなぐ
-      gainNone: '変わらない', // どの数値も上がらない役（はずれ）
-      blocker: 'スロットを回していない', // view の train.blockers（回す前）
-      // 履歴と eventClosed.summary（{season} 季節のラベル、{name} 歌手の名前、{outcome} 役のラベル、{changes} 動いた数値の文）
-      closed: '{season}の育成スピン：{name}は{outcome}（{changes}）',
-      closedNone: '{season}の育成スピン：{name}は{outcome}（変わらず）', // どの数値も動かなかったとき（はずれ、上限で止まった）
-      change: '{field} {before}→{after}', // {changes} の1つ（動いた数値だけ。gainSeparator でつなぐ）
     },
   };
 
@@ -1321,7 +1267,7 @@
     //   境目の下にある割合：3.0 未満 17.2%、6.0 未満 29.8%、6.5 未満 38.1%、8.0 未満 67.3%、9.5 未満 82.6%、10.0 未満 86.8%。
     //   届いた年の差は 最小 −0.1・中央 7.0・最大 12.9。B だけ 6.0 → 6.5 に上げた（B のままの 6.0 で測った 40% 点は 6.6）。
     //   S は 85% 点が 9.7〜9.8 で 9.5 と 10.0 の境目にあたる（S を 10.0 にして測ると 9.7）ので、動かさず 9.5 のまま。A・C もそのまま
-    // T-154（M1.5 の調整。勇退・ギャラ・育成スピンの規則（D-041〜D-043）と育成スピンの役を入れたあと）に、同じ決め方で測り直した
+    // T-154（M1.5 の調整。勇退・ギャラ・育成スピン（T-701 で外した）の規則（D-041〜D-043）を入れたあと）に、同じ決め方で測り直した
     //   （シード1〜1000、balanced の届いた年 約1730年）。T-153 の値（境目 S 9.5／A 8.0／B 6.5／C 3.0）のままで 17% 点 3.2・40% 点 6.8・70% 点 8.2・85% 点 9.8、
     //   役を T-154 の値にして 17% 点 3.3・40% 点 6.8・70% 点 8.3・85% 点 9.9。
     //   S 9.5 → 10.0、A 8.0 → 8.5 に上げた（境目をその値にして測り直しても 85% 点 9.9・70% 点 8.3 で、丸めると同じ）。
@@ -1379,7 +1325,6 @@
     budgetSpin: 1.0, // 予算会議のスロット（見本：リール2本、700ms ＋ 280ms）
     offerSpin: 0.7, // 打診の返事のスロット（見本：700ms）
     searchSpin: 0.8, // 代わりのスポンサー探しのスロット（見本：800ms）
-    trainSpin: 1.0, // 育成スピンのスロット（T-153。D-041。見本に育成スピンがないので予算会議の budgetSpin と同じ。仮）
     showOpen: 1.8, // 本番の始まり（見本：最初の1組までの 1800ms）
     perform: 4.2, // 本番の1組（見本：4200ms）
     result: 5, // 結果と続投の判定から次へ（見本に秒数がないので T-004 の仮の値のまま）
@@ -1391,7 +1336,7 @@
     // 年の進行の自動の進み（month・week・day）と本番の showOpen・perform、result には掛けない
     reducedMotion: 0.25,
     // 「演出」の秒数のキー（reducedMotion を掛けるもの）。画面とテストが同じ一覧を読む（2か所に持たない）
-    effectKeys: ['eventFlash', 'budgetSpin', 'offerSpin', 'searchSpin', 'trainSpin', 'gradeSpin', 'reelStagger'],
+    effectKeys: ['eventFlash', 'budgetSpin', 'offerSpin', 'searchSpin', 'gradeSpin', 'reelStagger'],
     // リールが2本以上のとき、1本目が止まってから次のリールが止まるまで（見本の 280ms）。各スロットの秒数（budgetSpin など）の中に
     // 収める（yearSeconds の式に足さない。docs/api.md 9.5節）
     reelStagger: 0.28,
@@ -1473,7 +1418,6 @@
     notice, // T-606（企画書15.3。docs/api.md 11.3 (r2)）
     news,
     guest,
-    train,
     feedTexts,
     yearView,
     trouble,

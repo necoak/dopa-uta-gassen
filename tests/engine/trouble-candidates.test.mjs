@@ -70,7 +70,14 @@ function engineCandidates(s) {
 
 // T-617（企画書15.2a）：最初の顔ぶれが名物歌手になり乱数の順が変わって、seed 5 のもと（頼める歌手）が4人になり、(d) と candidates 5 の形が
 // 組めなくなったので、もとが8人の seed 6 にした（足場。見ていることは同じ）
-const BASE = openAfter('offer', 6);
+// T-701（企画書16.1）：乱数の順がまた変わったので、6 から順に、もとが8人以上の最初のシードを使う（足場。前の期待：seed 6 に固定）
+const BASE = (() => {
+  for (let seed = 6; seed < 100; seed += 1) {
+    const s = openAfter('offer', seed);
+    if (poolOf(s).length >= 8) return s;
+  }
+  throw new Error('もとが8人以上の降板が見つからない');
+})();
 
 test('T-521 (a)(b)(c)(d)：3枠がそろうとき kind は cheap・popular・fill の順で3人は違う人。cheap は額の安い順の先頭、popular はもとでいちばん人気、fill は世代かジャンルが同じ', () => {
   let full = 0;

@@ -21,11 +21,8 @@
 // nextYear は次の年の目標・前の年の差し引き（budgetPenalty。条件を落とした分と前借り）・去年の結果（予算会議の当たりやすさ）を入れてから年を空にする。
 // T-110 で足したもの：nextYear の年をまたぐ育ち（出場回数と格・数値の動き・引退と引退のほのめかし・デビュー・相性の入れかわり。決まりは growth.js）。
 // yearStarted.farewell に引退した歌手、新人がいれば続けて debuted。view の singers[].farewellHint
-// T-153 で足したもの（D-041）：春・夏・秋の育成スピン（予定のイベント trainSpring・trainSummer・trainAutumn。どれも phase train を開く：
-// spinTrain → proceed。決まりは train.js）。予定のイベントのキーと phase の名前が違うので、state.event.scheduled に予定のイベントのキーを持ち、
-// done（今年閉じた予定のイベント）と view の next（開いているものを除く）はそのキーで数える（docs/api.md 3節の注）
 // T-204 で足したもの（D-048 (5)(6)。docs/api.md 7節「view の書き足し（T-204）」・3節「longNames の決まり」）：view の singers[].dropped、
-// train.rows（train.js）、offer の refusal.<fee>.leftAfter・over、news.leftAfter・toCut、trouble.candidates[].leftAfter・countAfterShrink、
+// offer の refusal.<fee>.leftAfter・over、news.leftAfter・toCut、trouble.candidates[].leftAfter・countAfterShrink、
 // cut.options[].leftAfter と、create の longNames（singers.js）。どれも乱数を引かず、本流の乱数の引く順は変えない
 // T-301 で足したもの（M3。docs/api.md 7節「view の書き足し（M3）」）：view の show.toriIndex・ootoriIndex（show.js の showView）、
 // plan.hosts[].leftAfter・plan.leftAfter。どれも乱数を引かず、state も乱数の引く順も変えない
@@ -34,23 +31,25 @@
 // T-603 で足したもの（M6。docs/api.md 11.2 (q1)〜(q6)・11.7 (u2)。企画書15.2・15.2a・15.5）：view の singers[] の genreShort・rank・blurb・themeFit・
 // star・trait・face（singers.js の view）、policy（policyView）、plan.themes[].favors。どれも乱数を引かず、state も乱数の引く順も変えない
 // T-303（M3。docs/api.md 8.1節）：create の v を config.storage.stateVersion から入れる（値は 1 のまま。save.js の toRun・resume と同じ定数）
-// T-606 で足したもの（M6。docs/api.md 11.3 (r1)(r1')(r2)・9.5節。企画書15.3）：view の plan・sponsor・stage・train の recommended（決まりは
-// money.js の recommend*・train.js の recommended。config.recommend）、企画会議・スポンサー営業・演出の発注を開くときにおすすめを選んだ draft で
+// T-606 で足したもの（M6。docs/api.md 11.3 (r1)(r1')(r2)・9.5節。企画書15.3）：view の plan・sponsor・stage の recommended（決まりは
+// money.js の recommend*。config.recommend）、企画会議・スポンサー営業・演出の発注を開くときにおすすめを選んだ draft で
 // 始める（config.recommend.preselect）、view の notice（知らせだけの画面。config.notice と NOTICE_WHEN）、yearSeconds の noticeHold × 回数。
 // どれも乱数を引かない（乱数の引く順は T-605 と同じ。開いたときの draft が変わるだけで、state の形も同じ）
 // T-619 で足したもの（M6。docs/api.md 11.3 (r3)(r4)。企画書15.3。D-072 (k2)(k3)）：知らせだけの画面を3つ（打診のそろったあと・本番の全員のあと・
 // ケチ進行で0以上に戻ったあと。config.notice と NOTICE_WHEN の full・done・recovered）、ケチ進行の autoCut（おまかせで削る。actions のいちばん後ろ）。
 // どれも乱数を引かず、state の形も乱数の引く順も変えない（sim の AI は autoCut を使わない）
+// T-701 で外したもの（M7。企画書16.1。docs/api.md 12.1。D-073）：歌手を育てるスロットの予定のイベント3つ（5月26日・8月20日・10月5日）と、その phase・
+// 操作・イベント・view・state。16.1 の文 → 式：「プレイヤーが歌手を直接育てる手段は持たない」＝操作がない。「歌手の数値は年の中のできごとと毎年の
+// 伸び・衰えだけで動く」＝doAdvance の (4) calendar.rollAmbient（勢い・人気の上下）・(3)(d) の週刊誌の報道・発表の話題性（casting.announceBuzz）と、
+// nextYear の growth.nextYear。どの式・値も変えていない。乱数の順は下の「乱数を引く順」の T-701 の行
 //
 // state の形（JSON にできる素の値だけ）：
 //   { v, game: 'uta', seed, rng, mode,
 //     year, target, missStreak, phase, day,
 //     singers: [singer], relations: [relation], nextSingerId,    // singers.js の形
-//     done: [予定のイベントのキー],                              // 今年閉じた予定のイベント（育成スピンは trainSpring など。phase の名前 train ではない）
-//     event: { key, day, random, scheduled? } | null,            // いま開いているイベント（key は phase の名前。scheduled は予定のイベントのキーが
-//                                                                // phase の名前と違うときだけ持つ＝育成スピンの trainSpring など。T-153）
+//     done: [予定のイベントのキー],                              // 今年閉じた予定のイベント（キーは phase の名前と同じ）
+//     event: { key, day, random } | null,                        // いま開いているイベント（key は phase の名前）
 //     meeting: { spun, amount, jackpot } | null,                 // 予算会議のスロット（phase budget のあいだ）
-//     train: { season, spun, singerId, outcome, changes: [{ field, before, after }] } | null,  // 育成スピン（phase train のあいだ。T-153、train.js）
 //     draft: { theme, host } | { sponsors: [id] } | { stage: [id] } | null,  // 企画会議・スポンサー営業・演出の発注で選んでいる途中のもの（そのイベントのあいだ）
 //     choices: { theme, host, sponsors: [id], stage: [id] },     // 今年決まったもの（proceed で決まる。ケチ進行で変わる。T-108 の本番・T-109 の判定が読む）
 //                                                                // sponsors は不祥事で撤退したスポンサーを外し、見つかった代わりのスポンサーを足す（T-106）
@@ -78,9 +77,9 @@
 //     ending: { reason } | null, finished,                        // 終わり（retire・toEnding で ending、finish で finished が true。T-109）
 //     feed: [feedItem],                                          // 今年の履歴（古い順。月の見出しは持たず、view で入れる）
 //     counts }                                                   // 今年の秒数の材料（企画書 I5。下の yearSeconds）
-//   counts = { steps: { month, week, day }, opened, spins: { budget, offer, search, train }, show, performs }
+//   counts = { steps: { month, week, day }, opened, spins: { budget, offer, search }, show, performs }
 //     steps：advance の歩みの回数を、その歩みの進み方ごとに。opened：eventOpened を出した回数（予定・勝手に起きたもの・ケチ進行）。
-//     spins：スロットの回数（予算会議・打診の返事・代わりのスポンサー探し・育成スピン（T-153））。show：本番に入ったら 1。performs：perform の回数
+//     spins：スロットの回数（予算会議・打診の返事・代わりのスポンサー探し）。show：本番に入ったら 1。performs：perform の回数
 //
 // 乱数を引く順（変えると、同じシードの結果が全部変わる。docs/api.md 1節）：
 //   create：singers.createRoster（singers.js の順）。Dopa.singers.fromSeed(seed) と同じ顔ぶれになる
@@ -98,9 +97,9 @@
 //     スポンサー営業より前と、スポンサーなしの年の演出の発注より前は、T-105 までと同じ（乱数を引かない）。
 //     T-107 で、打診を閉じた翌日からは (d)（と (e)）の乱数を毎日引くようになった。打診を閉じるまでの乱数の順は T-106 と同じ。
 //     chance は rng.chance の決まりどおり、確率が 0 以下か 1 以上なら乱数を引かない。pick は候補が1つでも1つ引く
-//   育成スピンの日（T-153）：(2) で開いて止まるので、その日は (3)(4) の乱数を引かない。spinTrain：train.js の spin の順
-//   （weighted（役）→ 人気の幅 → 話題性の幅の3つ。どの役でも3つ）。train の proceed は引かない。
-//   T-153 で、1年目から乱数の順が T-152 と変わった（春・夏・秋の日の抽選がなくなり、spinTrain の3つが入る）。create と nextYear の順は変わらない
+//   T-701（企画書16.1。D-073）：予定のイベントが3つ減り、その日だった5月26日・8月20日・10月5日も、ほかの日と同じく (3)(4) を引く（育成のスロットの
+//   3つの乱数はなくなった）。1年目は5月25日まで T-700 までと同じ乱数・同じ state で、5月26日から先の全部（2年目からも）が変わった。
+//   create・nextYear・ほかの操作の中で引く順は変わらない
 //   searchSponsor：chance(news.search.prob) を1回
 //   inviteGuest・passGuest・cut・ケチ進行に入るとき・shrink・substitute：乱数を引かない
 //   spinBudget：money.spinBudget の順
@@ -128,7 +127,7 @@
   }
 
   function emptyCounts() {
-    return { steps: { month: 0, week: 0, day: 0 }, opened: 0, spins: { budget: 0, offer: 0, search: 0, train: 0 }, show: 0, performs: 0 };
+    return { steps: { month: 0, week: 0, day: 0 }, opened: 0, spins: { budget: 0, offer: 0, search: 0 }, show: 0, performs: 0 };
   }
 
   // 年の始め（4月1日、day 0）の、年ごとに空にするもの
@@ -138,7 +137,6 @@
     state.done = [];
     state.event = null;
     state.meeting = null;
-    state.train = null;
     state.draft = null;
     state.choices = { theme: null, host: null, sponsors: [], stage: [] };
     state.money = Dopa.money.empty();
@@ -321,19 +319,11 @@
     return out;
   }
 
-  // 育成スピン（T-153。D-041。docs/api.md 5節）：回す前は顔ぶれの全員の spinTrain（view の singers と同じ人気の高い順。
-  // 秋も出場が決まった歌手を含む全員）、回したあとは proceed だけ
-  function trainActions(state) {
-    if (state.train && state.train.spun) return [{ type: 'proceed' }];
-    return byPopularity(state).map((s) => ({ type: 'spinTrain', singerId: s.id }));
-  }
-
   uta.actions = function (state) {
     const p = state.phase;
     if (p === 'year') return [{ type: 'advance' }];
     if (p === 'budget') return state.meeting && state.meeting.spun ? [{ type: 'proceed' }] : [{ type: 'spinBudget' }];
     if (p === 'plan') return planActions(state);
-    if (p === 'train') return trainActions(state);
     if (p === 'sponsor') return sponsorActions(state);
     if (p === 'stage') return stageActions(state);
     if (p === 'offer') return offerActions(state);
@@ -354,15 +344,12 @@
     return { state, events: [{ type: 'rejected', reason }] };
   }
 
-  // イベントを開く（eventOpened。docs/api.md 6節）。key は phase の名前。scheduled は予定のイベントのキーで、
-  // phase の名前と違うとき（育成スピンの trainSpring など。T-153）だけ渡し、state.event.scheduled に残す（done と view の next が使う）
-  function openEvent(state, events, key, random, detail, scheduled) {
+  // イベントを開く（eventOpened。docs/api.md 6節）。key は phase の名前（予定のイベントは config.events のキーと同じ）
+  function openEvent(state, events, key, random, detail) {
     state.phase = key;
     state.event = { key, day: state.day, random: !!random };
-    if (scheduled && scheduled !== key) state.event.scheduled = scheduled;
     state.counts.opened += 1;
     if (key === 'budget') state.meeting = { spun: false, amount: null, jackpot: false };
-    if (key === 'train') state.train = Dopa.train.open(Dopa.train.seasonOfEvent(scheduled).key);
     // T-606（企画書15.3。docs/api.md 11.3 (r1')）：企画会議・スポンサー営業・演出の発注は、おすすめ（money.js の recommend*）を選んだ draft で始める。
     // 乱数を引かない。選び直しは pickTheme・pickHost・toggleSponsor・toggleStage のまま（T-605 までは何も選んでいない draft で始めた）
     // 開いたときに選ぶ phase は config.recommend.preselect
@@ -400,11 +387,9 @@
   // イベントを閉じる（docs/api.md 6節の並び：その操作のイベント → eventClosed → fed → 残りが0を割っていれば eventOpened（cut））。
   // 残りが0を割っていたら、year ではなく cut に入る（docs/api.md 4.4節。show を閉じたときは result で、cut には入らない）。
   // cut は予定のイベントでも勝手に起きるものでもないので、done には入れない
-  // done に入れるのは予定のイベントのキー（育成スピンは trainSpring など。phase の名前 train ではない。T-153。docs/api.md 3.2節）
   function closeEvent(state, events, opts) {
     const key = state.event.key;
-    const doneKey = state.event.scheduled || key;
-    if (!state.event.random && key !== 'cut' && !state.done.includes(doneKey)) state.done.push(doneKey);
+    if (!state.event.random && key !== 'cut' && !state.done.includes(key)) state.done.push(key);
     state.event = null;
     state.draft = null;
     const delta = opts.delta === undefined || opts.delta === null ? null : opts.delta;
@@ -481,10 +466,10 @@
       // (1) 日ごとの予定の履歴
       const note = cal.dailyNoteOn(day);
       if (note) items.push(cal.feedItem(day, 'event', note));
-      // (2) 予定のイベントの日（育成スピンの3つは phase train を開く。T-153）
+      // (2) 予定のイベントの日（キーと同じ名前の phase を開く）
       const key = cal.eventOn(day);
       if (key && !state.done.includes(key)) {
-        opened = { key: Dopa.train.phaseOf(key), random: false, detail: null, scheduled: key };
+        opened = { key, random: false, detail: null };
         break;
       }
       // (3) 勝手に起きるもの
@@ -508,7 +493,7 @@
     events.push({ type: 'advanced', from, to: state.day, period: step.period });
     for (const m of momentum) events.push(Object.assign({ type: 'momentum' }, m));
     if (items.length) events.push({ type: 'fed', items: items.map((x) => Object.assign({}, x)) });
-    if (opened) openEvent(state, events, opened.key, opened.random, opened.detail, opened.scheduled);
+    if (opened) openEvent(state, events, opened.key, opened.random, opened.detail);
   }
 
   function doSpinBudget(state, events) {
@@ -537,25 +522,6 @@
     const texts = Dopa.config.feedTexts;
     const summary = Dopa.calendar.fill(penalty > 0 ? texts.budgetDecidedPenalty : texts.budgetDecided, { amount, penalty });
     closeEvent(state, events, { kind: 'money', summary, delta: m.round(amount - penalty) });
-  }
-
-  // ---------------------------------------------------------------------------
-  // 育成スピン（docs/api.md 5節「育成スピンの決まり」・6節。T-153。D-041。決まりは train.js）。
-  // spinTrain は trainSpun だけ（fed・momentum は出さない）。proceed は eventClosed（delta 0）→ fed（種類 singer）。お金を動かさない
-  // ---------------------------------------------------------------------------
-
-  function doSpinTrain(state, events, action) {
-    const rng = Dopa.rng.create(state.rng);
-    const res = Dopa.train.spin(state, rng, action.singerId);
-    state.rng = rng.save();
-    state.counts.spins.train += 1;
-    events.push(Object.assign({ type: 'trainSpun' }, res));
-  }
-
-  function closeTrain(state, events) {
-    const summary = Dopa.train.summary(state);
-    state.train = null;
-    closeEvent(state, events, { kind: 'singer', summary });
   }
 
   // ---------------------------------------------------------------------------
@@ -935,8 +901,6 @@
       doAdvance(state, events);
     } else if (type === 'spinBudget') {
       doSpinBudget(state, events);
-    } else if (type === 'spinTrain') {
-      doSpinTrain(state, events, action);
     } else if (type === 'pickTheme' || type === 'pickHost' || type === 'toggleSponsor' || type === 'toggleStage') {
       doPick(state, events, action);
     } else if (type === 'offer') {
@@ -962,7 +926,6 @@
     } else if (type === 'proceed') {
       if (state.phase === 'budget') closeBudget(state, events);
       else if (state.phase === 'plan') closePlan(state, events);
-      else if (state.phase === 'train') closeTrain(state, events);
       else if (state.phase === 'sponsor') closeSponsor(state, events);
       else if (state.phase === 'stage') closeStage(state, events);
       else if (state.phase === 'offer') closeOffer(state, events);
@@ -999,8 +962,7 @@
   function nextEvent(state) {
     if (state.phase === 'result' || state.phase === 'ending') return null;
     const cal = Dopa.calendar;
-    // いま開いているものは予定のイベントのキーで除く（育成スピンは event.scheduled。T-153）
-    const openKey = state.event ? state.event.scheduled || state.event.key : null;
+    const openKey = state.event ? state.event.key : null;
     for (const e of cal.eventDays()) {
       if (state.done.includes(e.key) || e.key === openKey || e.day < state.day) continue;
       return { key: e.key, label: e.label, day: e.day, dateLabel: cal.dateLabel(e.day), daysUntil: e.day - state.day };
@@ -1318,7 +1280,6 @@
 
       budgetMeeting: budgetMeetingView(state),
       plan: planView(state),
-      train: Dopa.train.view(state, byPopularity(state)), // 育成スピン（T-153。train.js）。rows の並びは singers と同じ（T-204）
       sponsor: sponsorView(state),
       news: newsView(state),
       offer: offerView(state),
@@ -1348,7 +1309,6 @@
     let sec = c.steps.month * t.month + c.steps.week * t.week + c.steps.day * t.day;
     sec += c.opened * t.eventFlash;
     sec += c.spins.budget * t.budgetSpin + c.spins.offer * t.offerSpin + c.spins.search * t.searchSpin;
-    sec += (c.spins.train || 0) * t.trainSpin; // 育成スピン（T-153。D-041）
     if (c.show) sec += t.showOpen + t.result;
     sec += c.performs * t.perform;
     // T-606（11.3 (r2)・9.5節）：知らせだけの画面で、触らずに自分で戻るまでの待ち（noticeHold × 回数）。回数は NOTICE_WHEN の count
@@ -1362,9 +1322,9 @@
   // yearSeconds の材料）を持つ。どれも乱数を引かず、state を書き換えない。T-619 で when を足した（full・done・recovered。offer・show・cut）
   // ---------------------------------------------------------------------------
   const NOTICE_WHEN = {
-    // スロットを回したあと（budget は meeting.spun、train は train.spun）。回数は counts.spins の同じ phase の数（budget・train）
+    // スロットを回したあと（budget の meeting.spun）。回数は counts.spins の同じ phase の数
     spun: {
-      test: (state) => (state.phase === 'budget' ? !!(state.meeting && state.meeting.spun) : state.phase === 'train' ? !!(state.train && state.train.spun) : false),
+      test: (state) => state.phase === 'budget' && !!(state.meeting && state.meeting.spun),
       count: (state, phase) => (state.counts.spins[phase] || 0),
     },
     // スポンサーのニュースの好調。回数は今年の好調（1年に1回まで）

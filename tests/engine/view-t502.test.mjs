@@ -62,10 +62,12 @@ function policy(acts) {
 // 7組：朱組 270・銀組 108・引き分け 22 シード。前のシード 8組 { shu: 1, gin: 3, draw: 62 }・7組 { shu: 1, gin: 9, draw: 7 }）
 // T-617 の2回目（15.2a の持ち味の効き目と名物歌手の数値の調整で、出来・相場・届く世代が変わった）で同じ探し方で探し直した：8組：朱組 191・銀組 176・
 // 引き分け 33 シード。7組：朱組 267・銀組 106・引き分け 27 シード。前のシード 8組 { shu: 1, gin: 5, draw: 2 }・7組 { shu: 2, gin: 1, draw: 71 }
+// T-701（企画書16.1。育成スピンがなくなり乱数の順が変わった）で同じ探し方で探し直した：8組：朱組 201・銀組 167・引き分け 32 シード。
+// 7組：朱組 277・銀組 100・引き分け 23 シード。前のシード 8組 { shu: 1, gin: 2, draw: 7 }・7組 { shu: 1, gin: 4, draw: 15 }
 const FULL = config.cast.perTeam * 2;
 const WINNER_SEEDS = {
-  [FULL]: { shu: 1, gin: 2, draw: 7 },
-  [FULL - 1]: { shu: 1, gin: 4, draw: 15 },
+  [FULL]: { shu: 3, gin: 1, draw: 25 },
+  [FULL - 1]: { shu: 2, gin: 1, draw: 5 },
 };
 
 // 1年目を本番の前まで進め、本番の1組ごとに view.show の winner・winnerLabel を見て、最後の組のあと showEnded と result と比べる
