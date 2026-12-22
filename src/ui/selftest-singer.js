@@ -1,6 +1,6 @@
 // 歌手の印とくわしく見るシート（src/ui/singer.js。T-604）の自己テスト。検査用の1枚 dist/index.test.html にだけ入る。
 // T-604 の完了条件6 の (a)〜(e) と、「i」のボタンが行とぶつからないこと、印の字と地のコントラスト。
-// 効く画面は SCREENS（T-604 は打診だけ。T-618 で train を足した。T-605 で announce・order・show・trouble を足した）。
+// 効く画面は SCREENS（T-604 は打診だけ。T-605 で announce・order・show・trouble を足した）。
 // 歌手の名前の目印は data-sname（歌手の id。T-605 で足した。data-name は他局・スポンサーなどの名前にも付くので数えない）。
 // T-605：全画面の確かめ（6U2。年の進行 year は勢いのある歌手を T-610 で足すので除く）＝歌手の名前と同じ字の要素には data-sname と印がある
 // T-605 の直し（回317-1）：発表の組の行・曲順の行の形は高さで決まる（PLACES の 'byHeight'）。高さ560以上では8組が送らずに全部見える（ALL_ROWS）
@@ -9,7 +9,7 @@
   var Dopa = globalThis.Dopa;
   var ui = Dopa.ui;
 
-  var SCREENS = ['offer', 'train', 'announce', 'order', 'show', 'trouble'];
+  var SCREENS = ['offer', 'announce', 'order', 'show', 'trouble'];
   var CONTRAST_MIN = 4.5; // 印の字と地のコントラストの下限（T-604 の完了条件1）
   // 宿題 H-063 (1)：画面ごと・場所ごとの印の形（full＝顔・ジャンルの印・ランク・持ち味の札・★テーマ、narrow＝顔・ジャンルの印・ランク。
   // 企画書15.2a）。印は、並びの先から見て最初に当てはまる場所（closest）の形でなければ不合格。どの場所にも当てはまらない印も不合格
@@ -24,11 +24,6 @@
       { sel: '.of-row', shape: 'full', what: '一覧の行' },
       { sel: '.of-who-head', shape: 'full', what: '詳細の名前の欄' },
       { sel: '.of-spin-tag', shape: 'full', what: '返事のリールの歌手' },
-    ],
-    train: [
-      { sel: '.tr-pick', shape: 'narrow', what: '選んだ歌手' },
-      { sel: '.tr-row', shape: 'full', what: '一覧の行' },
-      { sel: '.tr-out-tag', shape: 'full', what: '役の箱の歌手' },
     ],
     announce: [
       { sel: '.an-hint', shape: 'narrow', what: '選んだ歌手の案内' },
@@ -56,17 +51,12 @@
   // 表示領域の中にも入っていなければ不合格
   var ALL_ROWS = { announce: '.an-teams', order: '.od-list' };
   // 一覧の行ごとに「i」が1つある箱（行は [data-singer]。「i」は data-singer を持たない）
-  var INFO_LISTS = ['.of-list', '.tr-list', '.an-teams', '.tb-list'];
+  var INFO_LISTS = ['.of-list', '.an-teams', '.tb-list'];
   // 名前の目印を見ない画面（全画面の確かめ。年の進行は T-610 で足す）
   var NAME_SKIP = ['year'];
 
   function view() {
     return Dopa.engine.view(ui.app.state);
-  }
-  // 画面が印を描いた view：育成スピンが回っているあいだ（見本 train:spinning）は、押す前の view で描く（src/ui/screen-prep.js）
-  function shownView(ctx) {
-    var b = ctx.params && ctx.params.screen === 'train' && typeof ui.trainShownView === 'function' ? ui.trainShownView() : null;
-    return b || view();
   }
   function buttonText(b) {
     return (b.textContent || '').replace(/\s+/g, ' ').trim();
@@ -122,7 +112,7 @@
   SCREENS.forEach(function (screen) {
     // (a) 名前の数＝印の数＝顔の数。印と顔の目印が view と同じ
     ui.registerSelfTest(screen + '：歌手の名前の数と印・顔の数が同じで、印の data-genre・data-rank・data-trait と顔の番号が view と同じ（6U2）', function (ctx) {
-      var v = shownView(ctx);
+      var v = view();
       var names = ctx.root.querySelectorAll('[data-sname]');
       var tags = ctx.root.querySelectorAll('.stag[data-stag]');
       var faces = ctx.root.querySelectorAll('svg.sface');
@@ -344,16 +334,14 @@
         if (!hit || hit.closest('button') !== b) return '「i」の真ん中を押すと ' + (hit && hit.className) + ' に届く';
         seen++;
       }
-      // 一覧の行ごとに「i」が1つ（箱ごとに数える）。育成スピンが回っているあいだ（見本 train:spinning）は「i」を出さない（止まる前に結果を見せない）
-      var spinning = !!ctx.root.querySelector('.tr-slot[data-mode="spinning"], .tr-slot[data-mode="frozen"]');
+      // 一覧の行ごとに「i」が1つ（箱ごとに数える）
       var listed = 0;
       for (var l = 0; l < INFO_LISTS.length; l++) {
         var box2 = ctx.root.querySelector(INFO_LISTS[l]);
         if (!box2) continue;
         var rows = box2.querySelectorAll('[data-singer]');
         var infos = box2.querySelectorAll('button.sg-info');
-        var want = spinning ? 0 : rows.length;
-        if (infos.length !== want) return INFO_LISTS[l] + ' の行 ' + rows.length + '・「i」 ' + infos.length + (spinning ? '（回っているあいだは 0）' : '');
+        if (infos.length !== rows.length) return INFO_LISTS[l] + ' の行 ' + rows.length + '・「i」 ' + infos.length;
         listed += infos.length;
       }
       // 本番（show）はシートを開かない（自動で進む画面。T-605 で印だけにした）
@@ -441,7 +429,7 @@
     if (!ctx.root || NAME_SKIP.indexOf(ctx.screen) >= 0) return { ok: true, detail: (ctx.screen || '−') + ' は見ない（年の進行は T-610 で足す）' };
     var state = ui.app.state;
     if (!state) return { ok: true, detail: 'state がない（歌手の名前は出ない）' };
-    var v = ctx.screen === 'train' && typeof ui.trainShownView === 'function' && ui.trainShownView() ? ui.trainShownView() : view();
+    var v = view();
     var byName = {};
     (v.singers || []).forEach(function (s) { byName[s.name] = s.id; });
     var all = ctx.root.querySelectorAll('*');

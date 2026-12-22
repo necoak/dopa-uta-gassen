@@ -18,6 +18,8 @@
 //   エンジンには advance を1回出したきり（FX1）。知らせはタップを求めず自分で消え、押すとすぐその画面へ（エンジンに何も出さない）。
 //   止める：知らせも止まる（残りの時間を持ち、「▶ 進める」で残りから続ける）。早送り：出ている知らせの長さは変えない（次の知らせから）。
 //   見本と ?screen= では、ui.motion.live(true) のときだけ知らせを出す（それ以外は前と同じく、すぐその画面へ）
+// - 好調の知らせ（hold）は、出た直後の短いあいだ（ui.notice.tapGuardMs）のタップでは閉じない（H-065 (1)。知らせだけの画面と同じ
+//   ui.notice.tooSoon）。ほかの知らせは、押してもその画面が開いて中身が読めるので、今までどおりすぐ開く
 // - 履歴の流れ方（飾り）：新しい行が上から入る、予算が動いた行の増減の色の光、日付と月の帯の進み。見本と動きを減らす設定では付けない
 // - 音の切りかえ（data-sound）：目標の行の右。T-403 と同じ ui.store.togglePref('sound')。主ボタンにしない
 (function () {
@@ -42,7 +44,7 @@
   // timer：年の進行の1歩か、出ている知らせのタイマー（いつも1つだけ）。keep：自分で描き直すあいだ（leave で知らせを消さない）
   var run = { timer: null, keep: false, wait: null };
   // flash：出ている知らせ（なければ null）。{ kind: 'event'|'alarm', key, day, band, name, sub, frozen（見本の静止画）,
-  //   entry（ui.motion.begin の行）, left（残りのミリ秒）, resumedAt（タイマーを入れた時刻） }
+  //   shownAt（出した時刻）, entry（ui.motion.begin の行）, left（残りのミリ秒）, resumedAt（タイマーを入れた時刻） }
   var flash = null;
   // seen：履歴の流れ方の飾りのために、前に描いた年・履歴の行の数・日・月を覚える（画面の中だけ。ゲームの数ではない）
   var seen = { year: null, feed: 0, day: null, month: null };
@@ -58,7 +60,7 @@
         paused: ui.pace.paused(),
         fast: ui.pace.fast(),
         ticking: run.timer !== null,
-        flash: flash ? { kind: flash.kind, key: flash.key, name: flash.name, frozen: flash.frozen, left: flash.left, hold: !!flash.hold } : null,
+        flash: flash ? { kind: flash.kind, key: flash.key, name: flash.name, frozen: flash.frozen, left: flash.left, hold: !!flash.hold, shownAt: flash.shownAt } : null,
         wait: run.wait, // いま入れた1歩の待ち（ミリ秒。T-607：年をまたいだ知らせのある4月1日は知らせの秒数まで待つ）
       };
     },
@@ -136,6 +138,12 @@
     flash.resumedAt = null;
   }
 
+  // 知らせか地を押した。知らせだけの知らせ（hold）は、出た直後のタップでは閉じない（H-065 (1)）
+  function flashTap(e) {
+    if (flash && flash.hold && ui.notice.tooSoon(flash.shownAt, e)) return;
+    flashDone(true);
+  }
+
   // 知らせを終えて、その phase の画面へ（skipped：押して飛ばした）。エンジンには何も出さない
   // T-607：知らせだけの知らせ（hold。好調）は、その画面へ移らずに proceed を出して年の進行を続ける（主ボタンを押したのと同じ1回）
   function flashDone(skipped) {
@@ -201,9 +209,9 @@
     });
     if (!ev || !ui.app.state || ui.app.state.phase === 'year') return null;
     var v = Dopa.engine.view(ui.app.state);
-    var f = { kind: 'event', key: ev.key, day: ev.day, band: null, name: null, sub: null, frozen: false, entry: null, left: 0, resumedAt: null };
+    var f = { kind: 'event', key: ev.key, day: ev.day, band: null, name: null, sub: null, frozen: false, shownAt: now(), entry: null, left: 0, resumedAt: null };
     if (!ev.random) {
-      // 予定のイベント：advance の前の「次の予定」（config.events のラベル。育成スピンは「春の育成スピン」など）
+      // 予定のイベント：advance の前の「次の予定」（config.events のラベル）
       if (!before.next || before.next.day !== ev.day) return null;
       f.band = FLASH_BAND.scheduled;
       f.name = before.next.label;
@@ -251,9 +259,7 @@
       'data-flash-hold': f.hold ? '1' : null,
       'data-mode': f.frozen ? 'frozen' : 'live',
       'aria-live': 'assertive',
-      onclick: function () {
-        flashDone(true);
-      },
+      onclick: flashTap,
     }, [
       el('span', { class: 'y-flash-band', 'data-nowrap': true }, [el('span', { class: 'y-flash-mark', 'aria-hidden': 'true', text: f.hold ? '▲' : '!' }), f.band]),
       el('strong', { class: 'y-flash-name' }, ui.phrases(f.name)),
@@ -411,7 +417,7 @@
       news,
       feed,
       // 知らせだけの知らせ（hold）は、地を押しても閉じる（触ればすぐ戻る。T-607）
-      flash ? el('div', { class: 'y-flash-veil', 'aria-hidden': 'true', onclick: flash.hold ? function () { flashDone(true); } : null }) : null,
+      flash ? el('div', { class: 'y-flash-veil', 'aria-hidden': 'true', onclick: flash.hold ? flashTap : null }) : null,
       flashBox(),
       el('div', { class: 'actions row' }, [
         el('button', {
@@ -515,10 +521,10 @@
       ui.newGame(seed);
     },
     presets: {
-      // 7月20日ごろ（月ごと。履歴が流れ、予算の増減がある。次の予定は夏の育成スピン）。
+      // 7月20日ごろ（月ごと。履歴が流れ、予算の増減がある。次の予定は9月の歌手の打診）。
       // 月ごとの1歩は月の終わりまで進むので、7月の途中で止まる（勝手に起きるものが開いた）シードを探す
       july: preset(inYear(function (v) {
-        return v.date.month === 7 && v.date.dayOfMonth >= 17 && v.date.dayOfMonth <= 23 && v.budget.lastDelta !== null && v.next !== null && v.next.key === 'trainSummer';
+        return v.date.month === 7 && v.date.dayOfMonth >= 17 && v.date.dayOfMonth <= 23 && v.budget.lastDelta !== null && v.next !== null && v.next.key === 'offer';
       }), 200),
       // 12月上旬（週ごと。出場者が決まり、勢いのある歌手が出る）
       week: preset(inYear(function (v) {

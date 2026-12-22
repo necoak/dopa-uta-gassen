@@ -20,6 +20,11 @@
   var REEL_FRAME_MS = 60; // 回っているリールの字を替える間（見本 docs/mock/screen-flow.html の spinReels の 60ms）
   var REEL_GLYPHS = '0123456789'; // 回っている途中に出す字（決まった順に回す。乱数を使わない）
   var REEL_PHASE = 3; // リールごとに回る字をずらす数（並んだリールが同じ字にならないように）
+  // 知らせが出た直後のタップを受けない長さ（ミリ秒。H-065 (1)。T-702）。二度押しの2回目は、知らせを読んで押したタップではないので、
+  // これだけのあいだは進まない。長さの理由：指の二度押しの間はふつう 0.1〜0.3秒（端末の二度押しの判定も 0.3〜0.5秒）で、
+  // 新しい画面を見てからねらって押すには 0.5秒くらいかかる。その境い目に置く。早送りの待ち（noticeHold 2.5秒 ÷ 3 ＝ 約0.83秒）より短い。
+  // 指の速さは変わらないので、早送りでも動きを減らす設定でも縮めない
+  var TAP_GUARD_MS = 450;
   // 振動のパターン（ミリ秒。振動・休み・振動…。1回 400ms まで。docs/api.md 9節の ui.vibe）
   var VIBE_PATTERNS = {
     jackpot: [60, 40, 60, 40, 120], // 大当たり（合計 320ms）
@@ -214,7 +219,14 @@
   // - タイマーは1つ（arm で入れ、cancel・fire で止める）。演出を動かさないとき（ui.motion.active() が false：見本・?screen=）は入れない（FX6）
   // - くわしく見るシート（ui.singerInfo）が開いているあいだに時間が来たら、待ちをもう1回入れ直す（読んでいる途中で閉じない）
   // - ui.notice.fire() はタイマーが呼ぶのと同じ関数（自己テストが時刻を使わずに確かめる。FX6）
-  var NOTICE_PHASES = ['budget', 'train', 'news', 'offer', 'show', 'cut'];
+  // - 知らせが出た直後（TAP_GUARD_MS）のタップでは進まない（H-065 (1)）。画面の地も主ボタン（「決めて先へ」「結果へ」）も同じ：
+  //   「止める」と「決めて先へ」は同じ場所に出るので、主ボタンだけ通すと二度押しで結果を見ないまま進む。ねらって押したかどうかは
+  //   時刻で分ける（知らせが出たあとに見て押したタップは、これより遅い）。受けなかったタップは何もしない（待ちはそのまま続き、
+  //   もう1回押せばすぐ進む）。受けないのは指とマウスのタップだけで、そうでない押し方（click の detail が 0。
+  //   キーボードの Enter・Space、式の click()）はすぐ通す：描き直しでフォーカスが外れるので二度押しでは届かず、新しいボタンを
+  //   選び直して押した＝ねらって押したと分かる。「i」（くわしく見る）は進む操作ではないので止めない。年の進行の上の好調の知らせ（screen-year.js）も
+  //   同じ ui.notice.tooSoon を使う
+  var NOTICE_PHASES = ['budget', 'news', 'offer', 'show', 'cut'];
   // 「まもなく〜・タップですぐ」の行の文（画面の言い方。proceed の行き先：本番の全員のあとは結果の画面、ほかは年の進行）
   var NOTICE_TEXT = { show: 'まもなく結果へ進む・タップですぐ' };
   var NOTICE_TEXT_DEFAULT = 'まもなく年の進行へ戻る・タップですぐ';
@@ -255,6 +267,13 @@
   }
   ui.notice = {
     phases: NOTICE_PHASES,
+    tapGuardMs: TAP_GUARD_MS,
+    // 知らせが出た時刻 at（performance.now）から見て、このタップ（click のイベント）は早すぎるか（進む操作として受けない）。
+    // 出る前の時刻のものは押し方によらず早すぎる。出たあとは、指とマウス（detail が 1 以上）だけ TAP_GUARD_MS まで
+    tooSoon: function (at, e) {
+      if (!e || typeof e.timeStamp !== 'number') return false;
+      return e.timeStamp < at || (e.detail > 0 && e.timeStamp - at < TAP_GUARD_MS);
+    },
     // いまの state が、画面を止めない知らせだけの画面なら view の notice（{ only, holdSec }）、ほかは null
     of: function (state) {
       return noticeOf(state === undefined ? ui.app.state : state);
@@ -269,12 +288,17 @@
       hold = { phase: ui.app.state.phase, ms: ms, root: root, timer: null, entry: null, at: now() };
       root.setAttribute('data-notice', 'hold');
       root.setAttribute('data-notice-ms', String(ms));
-      // 押したらすぐ戻る。ただし待ちを始めた押し方そのもの（予算会議の「止める」で止まったときなど、同じクリックが根まで上がってくる）は数えない
+      // 押したらすぐ戻る。ただし知らせが出た直後のタップは数えない（ui.notice.tooSoon。待ちを始めた押し方そのもの＝予算会議の「止める」で
+      // 止まったときなど、同じクリックが根まで上がってくるものも、出る前の時刻なのでここで外れる）
       root.addEventListener('click', function (e) {
-        if (!hold || hold.root !== root) return;
-        if (e && typeof e.timeStamp === 'number' && e.timeStamp < hold.at) return;
+        if (!hold || hold.root !== root || ui.notice.tooSoon(hold.at, e)) return;
         holdEnd(true);
       });
+      // 主ボタンは自分の onclick で proceed を出すので、出た直後のタップはボタンに届く前（capture）に止める
+      root.addEventListener('click', function (e) {
+        if (!hold || hold.root !== root || !ui.notice.tooSoon(hold.at, e)) return;
+        if (e.target && e.target.closest && e.target.closest('[data-primary]')) e.stopPropagation();
+      }, true);
       if (ui.motion.active()) {
         hold.entry = { name: 'notice:' + hold.phase, holdSec: n.holdSec, ms: ms, fast: ui.pace.fast(), startedAt: now(), endedAt: null, skipped: false, waits: 1 };
         pushLog(nlog, hold.entry);
@@ -308,6 +332,10 @@
     // いまの待ち（なければ null）：{ phase, ms, ticking }
     state: function () {
       return hold ? { phase: hold.phase, ms: hold.ms, ticking: hold.timer !== null } : null;
+    },
+    // いまの知らせが出た時刻（performance.now。なければ null）。自己テストが、この時刻からの差でタップを作る（FX6）
+    shownAt: function () {
+      return hold ? hold.at : null;
     },
     log: nlog,
     // 主ボタンの行（.actions）に、知らせだけの画面なら hint の1行を先頭に足して返す（主ボタンの文字と働きは前のまま。押せばすぐ戻る）

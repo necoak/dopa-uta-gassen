@@ -261,7 +261,7 @@
   // ---- 状態（エンジンを呼ぶだけ） ----
 
   // 新しいゲームを作ったときに呼ぶ関数（画面の中だけの選択を捨てるため。宿題 H-036 の (1)）。
-  // 画面のファイルが ui.onNewGame(fn) で登録し、ui.newGame が state を作ったあとに登録の順に呼ぶ。T-208 で足した（offer・announce・train が使う）
+  // 画面のファイルが ui.onNewGame(fn) で登録し、ui.newGame が state を作ったあとに登録の順に呼ぶ。T-208 で足した（offer・announce などが使う）
   var newGameHooks = [];
   ui.onNewGame = function (fn) {
     newGameHooks.push(fn);

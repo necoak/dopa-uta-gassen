@@ -19,7 +19,7 @@
 // 画面の決まり（T-605）：歌手の名前だけを出す要素には data-sname（歌手の id）を付け、同じ歌手の印（singerTag）をそばに置く
 // （自己テスト src/ui/selftest-singer.js が全画面で、名前と同じ字の要素に data-sname があり、名前・印・顔の歌手が同じかを見る。
 // エンジンが作る文の中の名前には付けない＝宿題 H-062 (2)）。印の形（full・narrow）は場所ごとに決め、selftest-singer.js の PLACES に書く。
-// シートを開けるのは止まる画面（打診・育成スピン・発表・曲順・トラブル）だけ。本番（show）は自動で進むので印だけ（T-605）
+// シートを開けるのは止まる画面（打診・発表・曲順・トラブル）だけ。本番（show）は自動で進むので印だけ（T-605）
 (function () {
   'use strict';
   var Dopa = globalThis.Dopa;

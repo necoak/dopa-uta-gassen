@@ -4,7 +4,7 @@
 // キーが2つの操作（offer { singerId, fee }・swapTeam { a, b }）は ui.findActionWith で引く（src/ui/app.js）。
 // 見た目は src/styles/cast.css（選ぶカード .pick* は screens.css）。
 //
-// 打診の一覧の作り（T-206 の train に合わせた）：
+// 打診の一覧の作り：
 // - 顔ぶれの全員を view.offer.rows（view.singers と同じ人気の高い順）の並びで .scroll の箱（.of-list）に並べ、箱の中だけを縦に送る（UC4）。
 //   見出し・そろった数と返事・押せない理由・おまかせ・主ボタンは箱の外に置き、高さ560でも見える
 // - 行は、頼める歌手（state が free・held）なら button.pick.of-row、出場が決まった・断った歌手なら div.of-row.still（data-singer に id）

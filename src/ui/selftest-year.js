@@ -1,5 +1,5 @@
 // 画面 year の自己テスト（T-203。UC1）。検査用の1枚 dist/index.test.html にだけ入る。
-// T-607：年をまたいだ知らせ・好調の知らせを止めない形の項目と、知らせだけの画面（ui.notice。budget・train・news、T-620 から offer・show・cut）の全画面の項目（いちばん下）。
+// T-607：年をまたいだ知らせ・好調の知らせを止めない形の項目と、知らせだけの画面（ui.notice。budget・news、T-620 から offer・show・cut）の全画面の項目（いちばん下）。
 // ui.bottomButtons は src/ui/selftest-title.js にある（order.json でこのファイルより前）。
 (function () {
   'use strict';
@@ -8,6 +8,14 @@
 
   function view() {
     return Dopa.engine.view(ui.app.state);
+  }
+
+  // node を、時刻 at（performance.now の値）に指で押したことにする（click のイベントの timeStamp を決めて届ける。時刻を待たない＝FX6）。
+  // detail は押した回数（指とマウスは 1 から。キーボードの Enter・Space と式の click() は 0）
+  function tapAt(node, at, detail) {
+    var e = new MouseEvent('click', { bubbles: true, cancelable: true, detail: detail === undefined ? 1 : detail });
+    Object.defineProperty(e, 'timeStamp', { value: at });
+    node.dispatchEvent(e);
   }
 
   ui.registerSelfTest('年の進行：主ボタンがいちばん下にある', function (ctx) {
@@ -138,7 +146,7 @@
   }, { screen: 'year' });
 
   // 知らせが出ているのは、年の進行の advance でイベントが開いたあと（phase が year でない）だけ。
-  // 予定のイベントの知らせ（flash:event）の名前は、その phase の画面の名前と同じ（config.events のラベル。育成スピンは view.train.label）。
+  // 予定のイベントの知らせ（flash:event）の名前は、その phase の画面の名前と同じ（config.events のラベル）。
   // 勝手に起きたものは view から（降板・不祥事は赤い知らせ）。見本 flash は予算会議、見本 alarm はその日に勝手に起きた降板
   ui.registerSelfTest('年の進行：イベントの知らせの名前と色が、開いたイベントの view と合う', function (ctx) {
     var st = ui.app.state;
@@ -174,7 +182,7 @@
     } else {
       if (opened && (opened.key !== st.phase || opened.random)) return 'eventOpened が予定のイベントでない';
       var ev = Dopa.config.events.filter(function (e) { return e.key === st.phase; })[0];
-      want = st.phase === 'train' ? v.train.label : ev && ev.label;
+      want = ev && ev.label;
     }
     if (kind !== wantKind) return '知らせの色 ' + kind + '（期待 ' + wantKind + '）';
     if (name !== want) return '知らせの名前「' + name + '」（期待「' + want + '」）';
@@ -206,7 +214,8 @@
   }, { screen: 'year' });
 
   // T-607：知らせだけの知らせ（hold）を押すと、ニュースの画面へ移らずに proceed を出して年の進行のまま（時刻を使わない。FX6）。
-  // state が actions() の proceed を出したものと JSON で同じ。確かめたら state と知らせ（止めた静止画）を戻して描き直す
+  // state が actions() の proceed を出したものと JSON で同じ。確かめたら state と知らせ（止めた静止画）を戻して描き直す。
+  // H-065 (1)（T-702）：知らせが出た直後（ui.notice.tapGuardMs より前）のタップでは、知らせも地も閉じない
   ui.registerSelfTest('年の進行：好調の知らせを押すと、ニュースの画面へ移らずに proceed で年の進行が続く', function (ctx) {
     var f = ui.yearRun.state().flash;
     if (!f || !f.hold) return { ok: true, detail: '知らせだけの知らせでない（見ない）' };
@@ -216,14 +225,21 @@
     var got;
     var screen;
     var veil;
+    var early = [];
+    var guard = ui.notice.tapGuardMs;
     try {
-      ctx.root.querySelector('.y-flash').click();
+      ['.y-flash', '.y-flash-veil'].forEach(function (sel) {
+        tapAt(ctx.root.querySelector(sel), ui.yearRun.state().flash.shownAt + guard - 1);
+        if (ui.app.state !== saved || !ctx.root.querySelector('.y-flash')) early.push(sel);
+      });
+      if (early.length) return '知らせが出た直後（' + (guard - 1) + 'ms）のタップで閉じた：' + early.join('・');
+      tapAt(ctx.root.querySelector('.y-flash'), ui.yearRun.state().flash.shownAt + guard);
       got = ui.app.state;
       screen = ctx.root.getAttribute('data-screen');
       ui.app.state = saved;
       ui.app.events = savedEvents;
       ui.yearRun.freeze(Dopa.engine.view(saved), savedEvents);
-      ctx.root.querySelector('.y-flash-veil').click(); // 地を押しても同じ
+      tapAt(ctx.root.querySelector('.y-flash-veil'), ui.yearRun.state().flash.shownAt + guard); // 地を押しても同じ
       veil = JSON.stringify(ui.app.state) === want && ctx.root.getAttribute('data-screen') === 'year';
     } finally {
       ui.app.state = saved;
@@ -234,7 +250,7 @@
     if (screen !== 'year' || got.phase !== 'year') return '押したあと画面 ' + screen + '（phase ' + got.phase + '）';
     if (!veil) return '地を押しても年の進行に戻らない';
     if (!ui.yearRun.state().flash || !ui.yearRun.state().flash.hold) return '戻したあとに知らせがない';
-    return { ok: true, detail: '知らせを押す・地を押す → year のまま（phase year）' };
+    return { ok: true, detail: '知らせを押す・地を押す → year のまま（phase year）。出た直後の ' + guard + 'ms は閉じない' };
   }, { screen: 'year' });
 
   ui.registerSelfTest('年の進行：音の切りかえ（data-sound）が ui.sound.on() と合い、主ボタンでも2回押しでもない', function (ctx) {
@@ -324,7 +340,7 @@
     var bad = [];
     var ways = [
       ['タイマーの関数', function () { ui.notice.fire(); }],
-      ['画面を押す', function () { ctx.root.querySelector('.screen[data-notice="hold"]').click(); }],
+      ['画面を押す', function () { tapAt(ctx.root.querySelector('.screen[data-notice="hold"]'), ui.notice.shownAt() + ui.notice.tapGuardMs); }],
     ];
     ways.forEach(function (w) {
       try {
@@ -341,6 +357,49 @@
     });
     if (!ui.notice.state()) bad.push('戻したあとに待ちがない');
     return bad.length ? bad.join('、') : { ok: true, detail: screenName + ' → ' + JSON.parse(want).phase + '（2つの道とも）' };
+  });
+
+  // H-065 (1)（T-702）：知らせが出た直後のタップ（二度押しの2回目）では進まない。画面の地・「タップですぐ」の1行・主ボタンのどれも、
+  // ui.notice.tapGuardMs より前のタップでは state も画面も待ちも変わらず、ちょうどその長さからは proceed で進む（timeStamp を決めた
+  // タップを届けるので、時刻を待たない。FX6）。長さは早送りの待ち（noticeHold ÷ fastForward）より短い（早送りでも押して進める）
+  ui.registerSelfTest('知らせだけの画面は、知らせが出た直後のタップ（二度押しの2回目）では進まない（地・1行・主ボタン）', function (ctx) {
+    if (!ui.notice || !ui.notice.state()) return { ok: true, detail: '知らせだけの画面でない（見ない）' };
+    var t = Dopa.config.timing;
+    var guard = ui.notice.tapGuardMs;
+    var fastWait = (t.noticeHold * 1000) / t.fastForward;
+    if (!(guard > 0 && guard < fastWait)) return 'タップを受けない長さ ' + guard + 'ms が早送りの待ち ' + Math.round(fastWait) + 'ms より短くない';
+    var screenName = ctx.root.getAttribute('data-screen');
+    var saved = ui.app.state;
+    var savedEvents = ui.app.events;
+    var want = JSON.stringify(Dopa.engine.apply(saved, ui.findAction('proceed')).state);
+    var bad = [];
+    ['.screen[data-notice="hold"]', '[data-notice-hint]', '.actions [data-primary]'].forEach(function (sel) {
+      try {
+        var at = ui.notice.shownAt();
+        tapAt(ctx.root.querySelector(sel), at + guard - 1);
+        if (ui.app.state !== saved || ctx.root.getAttribute('data-screen') !== screenName || !ui.notice.state()) return bad.push(sel + '：' + (guard - 1) + 'ms のタップで進んだ');
+        tapAt(ctx.root.querySelector(sel), at + guard);
+        if (JSON.stringify(ui.app.state) !== want) bad.push(sel + '：' + guard + 'ms のタップで進まない');
+      } finally {
+        ui.app.state = saved;
+        ui.app.events = savedEvents;
+        ui.show(screenName);
+      }
+    });
+    // 知らせが出る前の時刻のタップ（待ちを始めた押し方そのもの）では、押し方によらず進まない。
+    // キーボードで主ボタンを押した（detail 0）なら、出た直後でも進む（二度押しではない）
+    try {
+      tapAt(ctx.root.querySelector('.screen[data-notice="hold"]'), ui.notice.shownAt() - 1, 0);
+      if (ui.app.state !== saved) bad.push('知らせが出る前の時刻のタップで進んだ');
+      else tapAt(ctx.root.querySelector('.actions [data-primary]'), ui.notice.shownAt() + 1, 0);
+      if (JSON.stringify(ui.app.state) !== want) bad.push('主ボタン：キーボードの押し方で進まない');
+    } finally {
+      ui.app.state = saved;
+      ui.app.events = savedEvents;
+      ui.show(screenName);
+    }
+    if (!ui.notice.state()) bad.push('戻したあとに待ちがない');
+    return bad.length ? bad.join('、') : { ok: true, detail: screenName + '：' + guard + 'ms までは進まず、それからは進む（早送りの待ち ' + Math.round(fastWait) + 'ms）' };
   });
 
 })();

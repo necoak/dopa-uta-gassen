@@ -113,7 +113,7 @@
   font-size: var(--fs-label);
 }
 
-/* 選ぶもののカード（.pick*）と押せない理由（.blockers）は、T-206 で screens.css に移した（stage・train でも使う） */
+/* 選ぶもののカード（.pick*）と押せない理由（.blockers）は、T-206 で screens.css に移した（stage でも使う） */
 
 /* ---- スポンサー営業 ---- */
 .sp-count {

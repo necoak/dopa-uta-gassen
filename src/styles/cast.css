@@ -1,6 +1,6 @@
 /* 画面 offer・announce（歌手の打診・出場歌手の発表。T-207）。
    どちらもプレイ中の画面なので高さ560でも1画面に収める。縦に長い一覧は .scroll の箱だけを送る（UC4）。
-   一覧の作りは prep.css の育成スピン（.tr-*）に合わせた。選ぶカード（.pick*）と押せない理由（.blockers）は screens.css。 */
+   選ぶカード（.pick*）と押せない理由（.blockers）は screens.css。 */
 
 /* ---- 打診：そろった数と返事（箱の外） ---- */
 .of-status {
@@ -100,7 +100,7 @@
   100% { transform: scale(1); }
 }
 
-/* ---- 打診：顔ぶれの一覧（.scroll の箱。train の .tr-list と同じ作り） ---- */
+/* ---- 打診：顔ぶれの一覧（.scroll の箱） ---- */
 .of-list {
   position: relative;
 }
