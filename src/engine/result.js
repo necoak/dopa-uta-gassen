@@ -209,6 +209,8 @@
       spending: state.money.decided ? state.money.spend.map((x) => ({ key: x.key, label: x.label, value: -m.round(x.value) })) : [],
       leftAtEnd: budget.left,
       cuts: (state.cuts || []).slice(),
+      // T-705（企画書16.5。docs/api.md 12.4）：この番組をラストステージにした歌手の id（本番で歌った順。いなければ空）
+      lastStage: state.show ? state.show.results.filter((x) => Dopa.growth.isLastStage(state, x.singerId)).map((x) => x.singerId) : [],
       sponsorChecks: j.sponsorChecks.map((x) => {
         const sp = m.sponsor(x.sponsorId);
         return { sponsorId: x.sponsorId, name: sp ? sp.name : '', met: x.met };

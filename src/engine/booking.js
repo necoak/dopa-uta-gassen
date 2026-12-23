@@ -44,6 +44,7 @@
 //        offer.rows[].release（uta.js の offerView）。どちらも確定と同じ関数から出す
 //   16.5・16.7「謹慎・降板はプレイヤーのせいでないので、約束を破ったことにはしない」 → drop は調整費・違約金・機嫌・grudges に触らない。
 //        枠が詰まっても、位置は曲順のいまの組の数で数えるので、動かしたことにならない
+//   16.5「引退宣言」（T-705） → growth.js の頭の注（来ないときは drop の refundDeposit。大トリを求められて動いた歌手は、ふつうに動かしたのと同じ moves）
 //   16.4「声がけしていない歌手が、年の途中で急に人気・勢いを上げる」 → calendar.js の rollAmbient（surge）
 //   16.4「今年の話題」の上乗せ → show.js の頭の注（D-079）
 
@@ -157,14 +158,20 @@
     return s ? s.name : id;
   }
 
+  // その声がけの枠を動かしたときの調整費（億円）：move.fixed ＋ 残り × move.restRate。曲順の見込み・確定と、引退を宣言した歌手が大トリを
+  // 求めたときの見込み（casting.displacesOf。T-705）が同じ式を使う
+  booking.adjustCostOf = function (b) {
+    const m = cfg().move;
+    return round(m.fixed + b.rest * m.restRate);
+  };
+
   // いまの曲順のまま確定したら「動かした」になる歌手：[{ singerId, slot, cost, mood }]（state.bookings の並び）。
-  // cost は調整費（億円。move.fixed ＋ rest × move.restRate）、mood は確定したあとの機嫌。曲順がなければ空
+  // cost は調整費（億円。adjustCostOf）、mood は確定したあとの機嫌。曲順がなければ空
   booking.moves = function (state) {
     const order = state.order || [];
-    const m = cfg().move;
     return state.bookings
       .filter((b) => order.includes(b.singerId) && order.indexOf(b.singerId) !== Dopa.show.slotIndex(b.slot, order.length))
-      .map((b) => ({ singerId: b.singerId, slot: b.slot, cost: round(m.fixed + b.rest * m.restRate), mood: b.mood - 1 }));
+      .map((b) => ({ singerId: b.singerId, slot: b.slot, cost: booking.adjustCostOf(b), mood: b.mood - 1 }));
   };
 
   booking.moveCost = function (moves) {

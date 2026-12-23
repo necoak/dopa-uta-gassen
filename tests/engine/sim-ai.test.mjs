@@ -32,6 +32,7 @@ const YEAR_ROW_KEYS = [
   'rosterStars', // T-617（15.2a）：年の始めに残っている名物歌手の人数
   'booked', 'bookedAsRecommended', // T-703（企画書16.2。docs/api.md 12.7）：声がけした枠の数、おすすめと同じだったか
   'bookingsMoved', 'bookingsReleased', 'surges', 'surgesBooked', 'surgesToInvite', // T-704（docs/api.md 12.3・12.7）：約束を破った数と急上昇
+  'retires', 'retiresBooked', 'retiresAway', 'lastStagesBooked', 'lastStagesInvited', // T-705（docs/api.md 12.4・12.7）：引退宣言とラストステージ
 ];
 // docs/api.md 9.5節の stats の項目（不変条件の5つと参考）
 const STATS_KEYS = [
@@ -42,6 +43,7 @@ const STATS_KEYS = [
   'rosterSizeMean', 'rosterSizeMin', 'rosterSizeMax', 'rosterGenreMean', 'subZeroRate', 'subShortRate', 'cutSingerRate', // 参考（T-602。15.1）
   'bookedMean', 'bookedSameFirstRate', // 参考（T-703。docs/api.md 12.7）
   'movedYearRate', 'releasedYearRate', 'surgeMean', 'surgeBookedRate', 'surgeInviteYearRate', // 参考（T-704。docs/api.md 12.3・12.7）
+  'retireAnnounceYearRate', 'lastStageYearRate', 'lastStageBookedYearRate', 'lastStageInvitedYearRate', 'retireAwayRate', 'retireInviteRate', // 参考（T-705）
 ];
 
 // AI で進める。onStep(state, action) を apply の前に呼ぶ（true を返したら止める）。maxYear の結果まで、または終わりまで
@@ -223,7 +225,9 @@ test('yearRow の項目は docs/api.md 9.5節のとおりで、値は result の
     let subs = [];
     let cutOpened = 0;
     let cutSinger = 0;
-    let promise = { bookingsMoved: 0, bookingsReleased: 0, surges: 0, surgesBooked: 0, surgesToInvite: 0 }; // T-704：約束を破った数と急上昇
+    // T-704：約束を破った数と急上昇、T-705：引退宣言とラストステージ
+    const zeros = () => ({ bookingsMoved: 0, bookingsReleased: 0, surges: 0, surgesBooked: 0, surgesToInvite: 0, retires: 0, retiresBooked: 0, retiresAway: 0, lastStagesBooked: 0, lastStagesInvited: 0 });
+    let promise = zeros();
     let bookedNow = null; // T-703：声がけ会議を閉じたときの声がけと、そのときのおすすめ
     let state = U.create({ seed });
     for (let i = 0; i < 40000 && state.phase !== 'ending'; i += 1) {
@@ -257,7 +261,7 @@ test('yearRow の項目は docs/api.md 9.5節のとおりで、値は result の
           bookedAsRecommended: JSON.stringify(bookedNow.picks) === JSON.stringify(bookedNow.recommended),
           ...promise,
         });
-        promise = { bookingsMoved: 0, bookingsReleased: 0, surges: 0, surgesBooked: 0, surgesToInvite: 0 };
+        promise = zeros();
         leftAtStage = null;
         subs = [];
         cutOpened = 0;
@@ -273,7 +277,18 @@ test('yearRow の項目は docs/api.md 9.5節のとおりで、値は result の
           if (U.view(res.state).singers.find((x) => x.id === e.singerId).booked) promise.surgesBooked += 1;
           else if (!res.state.done.includes('offer')) promise.surgesToInvite += 1;
         }
-        assert.ok(!['bookingMoved', 'bookingReleased'].includes(e.type), 'AI は自分から約束を破らない（企画書16.7）');
+        assert.ok(e.type !== 'bookingReleased', 'AI は自分から約束を破らない（企画書16.7）');
+        // T-705（企画書16.5）：枠が動くのは、打診で呼んだラストステージの歌手に大トリを譲ったときだけ
+        if (e.type === 'bookingMoved') {
+          promise.bookingsMoved += e.moves.length;
+          assert.ok(U.view(res.state).singers.some((x) => x.lastStage && !x.booked));
+        }
+        if (e.type === 'retireAnnounced') {
+          promise.retires += 1;
+          if (e.booked) promise.retiresBooked += 1;
+          if (U.view(res.state).singers.find((x) => x.id === e.singerId).retireAway) promise.retiresAway += 1;
+        }
+        if (e.type === 'performed' && e.lastStage) promise[U.view(res.state).singers.find((x) => x.id === e.singerId).booked ? 'lastStagesBooked' : 'lastStagesInvited'] += 1;
       }
       for (const e of res.events) if (e.type === 'eventOpened' && e.key === 'trouble') subs.push(U.view(res.state).trouble.candidates.length);
       for (const e of res.events) {
@@ -375,8 +390,18 @@ test('stats の参考（T-602。15.1）：年の始めの顔ぶれの人数の�
   assert.equal(q.surgeMean, 4 / 3);
   assert.equal(q.surgeBookedRate, 1 / 4, '声がけ済みの急上昇 ÷ 急上昇の回数');
   assert.equal(q.surgeInviteYearRate, 1 / 3, '打診の前に声がけしていない歌手が急上昇した年 ÷ 年の数');
+  // T-705（docs/api.md 12.4・12.7）：引退宣言とラストステージ。数を持たない行は 0 と数える
+  const FW = ['retireAnnounceYearRate', 'lastStageYearRate', 'lastStageBookedYearRate', 'lastStageInvitedYearRate', 'retireAwayRate', 'retireInviteRate'];
+  for (const k of FW) assert.equal(s[k], 0, k);
+  const f = S.stats([
+    { seed: 1, years: 2, ended: 'fired', yearRows: [y({ retires: 3, retiresBooked: 2, retiresAway: 1, lastStagesBooked: 1, lastStagesInvited: 1 }), y({ year: 2, retires: 2, retiresBooked: 0 })] },
+    { seed: 2, years: 1, ended: 'fired', yearRows: [y({ retires: 1, retiresBooked: 1, lastStagesBooked: 1 })] },
+    { seed: 3, years: 1, ended: 'fired', yearRows: [y({})] },
+  ]);
+  assert.deepEqual(FW.map((k) => f[k]), [3 / 4, 2 / 4, 2 / 4, 1 / 4, 1 / 3, 1 / 3]);
   // 行がなければ 0
   const z = S.stats([]);
+  for (const k of FW) assert.equal(z[k], 0, k);
   for (const k of ['rosterSizeMean', 'rosterSizeMin', 'rosterSizeMax', 'subZeroRate', 'subShortRate', 'cutSingerRate', 'bookedMean', 'bookedSameFirstRate', 'movedYearRate', 'releasedYearRate', 'surgeMean', 'surgeBookedRate', 'surgeInviteYearRate']) assert.equal(z[k], 0, k);
 });
 

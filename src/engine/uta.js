@@ -51,6 +51,11 @@
 // イベント枠の印（order・show の featureIndex・featureFit、performed の feature）、booking.slots[].note。決まりは booking.js の頭の注
 // T-704 の足し分「今年の話題」（企画書16.4。D-079）：state の surged（その年に急上昇した歌手。声がけ済みも）、view の singers[].surged、
 // order・show の slots[].surgedBoost・surgedClosing、show.extras の1行、performed の surged・surgedBoost。決まりは show.js の頭の注
+// T-705 で足したもの（M7。企画書16.5・16.7。docs/api.md 12.4。D-074 (b9)・D-075 H5）：引退宣言（advance の (1.5)。イベント retireAnnounced）、state の
+// retiring、引退を宣言した歌手の打診（提示 farewell と、操作 offerFarewellStage）、ラストステージ（打診で受けた歌手は最初の曲順で大トリ）。
+// view の singers[].retiring・lastStage・retireAway、offer の farewellFee・rows[].farewellStage・displaces（と refusal.farewell）、order・show の
+// slots[].lastStage・lastStageBoost・lastStageClosing、show.extras の1行、performed の lastStage・lastStageBoost、result.lastStage。
+// 16節の文 → 式の対応は growth.js・casting.js・show.js の頭の注
 //
 // state の形（JSON にできる素の値だけ）：
 //   { v, game: 'uta', seed, rng, mode,
@@ -66,6 +71,7 @@
 //     bookings: [{ slot, singerId, base, deposit, rest, moved, mood }],  // 今年の声がけ（いま生きている約束。T-703、booking.js の頭の注）
 //     grudges: [{ singerId, year }],                              // 約束を破られた（声がけを外された）歌手と、その年（年をまたいで残す。翌年だけ効く。T-704、booking.js の頭の注）
 //     surged: [singerId],                                         // 今年急上昇した歌手＝今年の話題（起きた順。1人1回。年の始めは空。D-079、show.js の頭の注）
+//     retiring: [{ singerId, day, lastStage, away }],             // 今年、引退を宣言した歌手（宣言した順。年の始めは空。T-705、growth.js の頭の注）
 //     cast: [{ id, fee, feeKey, team, booked? }],                 // 今年の出場者（先頭に声がけした歌手（booked は枠のキー。fee 0。T-703）、続けて承諾した順。fee は提示した額。team は発表の前は null。T-105、casting.js）
 //     offers: { declined: [id], holds: { id: 回数 }, last: { singerId, answer } | null },  // 今年の打診の記録（T-105）
 //     money: money.js の形, budgetPenalty, lastYear: { avgRating, rivalDiff, rank } | null,
@@ -96,7 +102,7 @@
 //
 // 乱数を引く順（変えると、同じシードの結果が全部変わる。docs/api.md 1節）：
 //   create：singers.createRoster（singers.js の順）。Dopa.singers.fromSeed(seed) と同じ顔ぶれになる
-//   advance：1日ごとに (1) 日ごとの予定の履歴（乱数なし）→ (2) 予定のイベントの日なら開いて止まる（乱数なし）
+//   advance：1日ごとに (1) 日ごとの予定の履歴（乱数なし）→ (1.5) 引退宣言（T-705。本筋の乱数なし）→ (2) 予定のイベントの日なら開いて止まる（乱数なし）
 //            → (3) 勝手に起きるものの抽選（rollRandom。下の順）→ (4) 何も起きなければ calendar.rollAmbient の順
 //   rollRandom（1日ごと。docs/api.md 4.3節の表の順。起きうる期間のものだけ引く。1つ起きたら、その日はそこで終わる）：
 //     (a) 好調：スポンサー営業を閉じたあと、契約したスポンサーがいて、今年まだなら chance(news.boom.prob)。起きたら pick（どのスポンサーか）
@@ -124,6 +130,10 @@
 //   入り（引く数は同じ1回だが、選ばれるものが変わる）、急上昇なら 歌手（pick）→ 人気の幅（between）→ 勢いの幅（between）と引く（ほかの上下より1つ多い）。
 //   1年目は5月26日まで T-703 までと同じ乱数・同じ state で、5月27日から先の全部（2年目からも）が変わった。
 //   releaseBooking・曲順の確定（調整費）・相場の決め直し・grudges の持ち越し（nextYear）・今年の話題（D-079）：乱数を引かない
+//   T-705（企画書16.5・16.7）：本筋の乱数を引く場所・順は T-704 までと同じ。引退宣言（するか・日・来るか）は、シードと年と歌手の id から作った
+//   別の流れで決める（growth.announcePlan。show.rivalYear と同じ作り）。offerFarewellStage は返事のスロットを回さないので引かない（そのぶん打診で引く
+//   回数が減る）。ほのめかしは2年目の始めから立つので、1年目は T-704 と同じ state（足した retiring の空の配列のほか）。2年目からは、宣言した歌手の
+//   お断り・ラストステージ・おまかせの選び方で結果が変わる
 //   searchSponsor：chance(news.search.prob) を1回
 //   inviteGuest・passGuest・cut・ケチ進行に入るとき・shrink・substitute：乱数を引かない
 //   spinBudget：money.spinBudget の順
@@ -167,6 +177,7 @@
     state.booking = null;
     state.bookings = [];
     state.surged = [];
+    state.retiring = [];
     state.cast = [];
     state.offers = { declined: [], holds: {}, last: null };
     state.happened = { boom: false, scandal: false, guest: false, heavy: 0 };
@@ -274,7 +285,8 @@
   }
 
   // 歌手の打診の操作（docs/api.md 4節・5節）。先頭は、いちばん先へ進む操作：そろったら proceed（そろったあとは打診できない）、
-  // そろうまでは autoOffer。続けて、頼める歌手（view の singers の並び：人気の高い順）ごとに、提示の3つ。
+  // そろうまでは autoOffer。続けて、頼める歌手（view の singers の並び：人気の高い順）ごとに、提示の3つ（T-705：引退を宣言した歌手には
+  // 特別な上乗せの提示と、無理な演出を約束する offerFarewellStage も）。
   // T-704（企画書16.3・16.7。docs/api.md 12.3 (w4)）：いちばん後ろに、声がけした歌手の取り消し（releaseBooking。取り返せないので先頭にしない）。
   // そろったあとも出す（空いた枠がないときに外して空けるため。企画書16.4）
   function offerActions(state) {
@@ -282,10 +294,10 @@
     const releases = state.bookings.filter((b) => Dopa.booking.canRelease(state, b.singerId)).map((b) => ({ type: 'releaseBooking', singerId: b.singerId }));
     if (state.cast.length >= K.need()) return [{ type: 'proceed' }].concat(releases);
     const out = [{ type: 'autoOffer' }];
-    const fees = Dopa.config.offer.fees;
     for (const s of byPopularity(state)) {
       if (!['free', 'held'].includes(K.statusOf(state, s.id))) continue;
-      for (const f of fees) out.push({ type: 'offer', singerId: s.id, fee: f.key });
+      for (const f of K.feesFor(state, s.id)) out.push({ type: 'offer', singerId: s.id, fee: f.key });
+      if (K.farewellStageOf(state, s)) out.push({ type: 'offerFarewellStage', singerId: s.id }); // T-705（企画書16.5「無理な演出」）
     }
     return out.concat(releases);
   }
@@ -510,6 +522,7 @@
     const items = [];
     const momentum = [];
     const surges = [];
+    const retired = [];
     let opened = null;
     while (state.day < step.target) {
       state.day += 1;
@@ -517,6 +530,11 @@
       // (1) 日ごとの予定の履歴
       const note = cal.dailyNoteOn(day);
       if (note) items.push(cal.feedItem(day, 'event', note));
+      // (1.5) 引退宣言（T-705。企画書16.5。止めない知らせ。予定のイベントが開く日・勝手に起きるものが出る日でも流れるように、先に見る）
+      for (const x of Dopa.growth.announceOn(state, day)) {
+        items.push(x.item);
+        retired.push({ singerId: x.singerId, day, booked: x.booked, lastStage: x.lastStage, away: x.away, delta: x.delta });
+      }
       // (2) 予定のイベントの日（キーと同じ名前の phase を開く）
       const key = cal.eventOn(day);
       if (key && !state.done.includes(key)) {
@@ -550,6 +568,7 @@
     events.push({ type: 'advanced', from, to: state.day, period: step.period });
     for (const m of momentum) events.push(Object.assign({ type: 'momentum' }, m));
     for (const x of surges) events.push(Object.assign({ type: 'surged' }, x)); // T-704：急上昇（momentum は人気・勢いで1つずつ、これは歌手ごとに1つ）
+    for (const x of retired) events.push(Object.assign({ type: 'retireAnnounced' }, x)); // T-705：引退宣言（delta は戻った声がけ料と払わなくなった残り）
     if (items.length) events.push({ type: 'fed', items: items.map((x) => Object.assign({}, x)) });
     if (opened) openEvent(state, events, opened.key, opened.random, opened.detail);
   }
@@ -713,6 +732,27 @@
   // お断りの確率・保留・おまかせの選び方・組み分けの決まりは casting.js
   // ---------------------------------------------------------------------------
 
+  // 承諾した歌手を出場者に入れ、ギャラを使ったお金に入れる（extra は一緒に払う行）。T-705（企画書16.5）：引退を宣言した歌手なら、どの提示で
+  // 受けても、この番組が引退の場（ラストステージ）になる
+  function accept(state, singer, amount, feeKey, extra) {
+    const label = Dopa.calendar.fill(Dopa.config.money.lineLabels.singer, { name: singer.name });
+    state.cast.push({ id: singer.id, fee: amount, feeKey, team: null });
+    state.money = Dopa.money.withLines(state.money, [], [{ key: 'singer', id: singer.id, label, value: amount }].concat(extra || []));
+    delete state.offers.holds[singer.id];
+    state.retiring = state.retiring.map((x) => (x.singerId === singer.id ? Object.assign({}, x, { lastStage: true }) : x));
+  }
+
+  // 無理な演出を約束して頼む（offerFarewellStage。T-705。企画書16.5。docs/api.md 12.4 (x5)）：相場どおりのギャラと演出の代金を払い、必ず承諾する。
+  // 返事のスロットを回さない（乱数を引かない・counts.spins.offer を増やさない）。イベントは offered（p 0・accept）に、演出の代金 farewellStage を足した形
+  function doFarewellStage(state, events, action) {
+    const singer = state.singers.find((s) => s.id === action.singerId);
+    const x = Dopa.casting.farewellStageOf(state, singer);
+    const label = Dopa.calendar.fill(Dopa.config.money.lineLabels.farewellStage, { name: singer.name });
+    accept(state, singer, x.fee, 'standard', [{ key: 'farewellStage', id: singer.id, label, value: x.cost }]);
+    state.offers.last = { singerId: singer.id, answer: 'accept' };
+    events.push({ type: 'offered', singerId: singer.id, fee: 'standard', amount: x.fee, p: 0, answer: 'accept', farewellStage: x.cost });
+  }
+
   // 打診1回（返事のスロット）。承諾した歌手の提示した額は、その場で使ったお金に入る（予算を超えてもよい。docs/api.md 4.4節）
   function offerOnce(state, events, rng, singer, feeKey) {
     const K = Dopa.casting;
@@ -721,10 +761,7 @@
     const answer = K.answerOf(rng.next(), ref.p, hold);
     state.counts.spins.offer += 1;
     if (answer === 'accept') {
-      state.cast.push({ id: singer.id, fee: ref.amount, feeKey, team: null });
-      const label = Dopa.calendar.fill(Dopa.config.money.lineLabels.singer, { name: singer.name });
-      state.money = Dopa.money.withLines(state.money, [], [{ key: 'singer', id: singer.id, label, value: ref.amount }]);
-      delete state.offers.holds[singer.id];
+      accept(state, singer, ref.amount, feeKey);
     } else if (answer === 'decline') {
       state.offers.declined.push(singer.id);
       delete state.offers.holds[singer.id];
@@ -780,8 +817,11 @@
     const amount = m.round(state.cast.reduce((a, c) => a + c.fee, 0));
     const booked = state.cast.filter((c) => c.booked).length;
     const texts = Dopa.config.feedTexts;
-    const summary = Dopa.calendar.fill(booked ? texts.offerBooked : texts.offer, { count: state.cast.length, booked, amount });
-    closeEvent(state, events, { kind: 'money', summary, delta: -amount });
+    // T-705：約束した無理な演出の代金も、打診で動いたお金に入れる
+    const cost = m.round(state.money.spend.filter((x) => x.key === 'farewellStage').reduce((a, x) => a + x.value, 0));
+    const text = cost > 0 ? (booked ? texts.offerBookedStage : texts.offerStage) : booked ? texts.offerBooked : texts.offer;
+    const summary = Dopa.calendar.fill(text, { count: state.cast.length, booked, amount, cost });
+    closeEvent(state, events, { kind: 'money', summary, delta: -m.round(amount + cost) });
   }
 
   // 朱組の a と銀組の b を入れ替える（各組の数は変わらない）。出すイベントは teamsSwapped だけ（docs/api.md 6節）
@@ -1023,6 +1063,8 @@
       doPickBooking(state, events, action);
     } else if (type === 'offer') {
       doOffer(state, events, action);
+    } else if (type === 'offerFarewellStage') {
+      doFarewellStage(state, events, action);
     } else if (type === 'autoOffer') {
       doAutoOffer(state, events);
     } else if (type === 'releaseBooking') {
@@ -1220,12 +1262,14 @@
     return {
       need,
       count,
+      // どの歌手にも出せる提示。T-705：引退を宣言した歌手だけの提示（特別な上乗せ）は farewellFee に分ける（rows[].refusal.farewell がある行だけ押せる）
       fees: config.offer.fees.map((f) => ({ key: f.key, label: f.label, rate: f.rate })),
+      farewellFee: Object.assign({}, config.offer.farewell.fee),
       last: last ? { singerId: last.singerId, answer: last.answer, answerLabel: labelOf(config.offer.answers, last.answer) } : null,
       // T-703（docs/api.md 12.2）：声がけした歌手（状態 booked）を先頭に、続けてほかの歌手（どちらも人気の高い順）
       rows: bookedFirst(state, byPopularity(state)).map((s) => {
         const refusal = {};
-        for (const f of config.offer.fees) {
+        for (const f of K.feesFor(state, s.id)) {
           // T-204（(v3)）：その提示で承諾したときの残り（お金が動くのは承諾したときだけ）と、それが0を割るか
           const ref = K.refusal(state, s, f.key);
           ref.leftAfter = Dopa.money.round(left - ref.amount);
@@ -1235,7 +1279,10 @@
         // T-704（docs/api.md 12.3 (w3)）：booked は約束の枠のキー（なければ null）、release は「いま取り消したら」の違約金と残り（確定と同じ
         // 関数。取り消せなければ null）、released は今年もう取り消した歌手か（state は 'declined'）
         const id = s.id;
-        return { singerId: id, state: K.statusOf(state, id), refusal, booked: Dopa.booking.slotOfSinger(state, id), release: Dopa.booking.releaseOf(state, id), released: Dopa.booking.isReleased(state, id) };
+        return { singerId: id, state: K.statusOf(state, id), refusal, booked: Dopa.booking.slotOfSinger(state, id), release: Dopa.booking.releaseOf(state, id), released: Dopa.booking.isReleased(state, id),
+          // T-705（docs/api.md 12.4 (x5)。企画書16.5・16.7）：無理な演出を約束して頼んだときの { fee, cost, leftAfter, over }（頼めなければ null）と、
+          // 受けてもらうと大トリから動く声がけした歌手の見込み { singerId, slot, cost（調整費） }（いなければ null）
+          farewellStage: K.farewellStageOf(state, s), displaces: K.displacesOf(state, s) };
       }),
       canProceed: blockers.length === 0,
       blockers,
@@ -1437,6 +1484,9 @@
           dropped: dropped.includes(s.id),
           booked: Dopa.booking.slotOfSinger(state, s.id), // T-703（(v3)）：今年声をかけた枠
           surged: state.surged.includes(s.id), // T-704（D-079）：今年急上昇した（今年の話題）
+          retiring: Dopa.growth.isRetiring(state, s.id), // T-705（(x3)）：今年、引退を宣言した
+          lastStage: Dopa.growth.isLastStage(state, s.id),
+          retireAway: Dopa.growth.isAway(state, s.id),
           theme,
         }),
       ),

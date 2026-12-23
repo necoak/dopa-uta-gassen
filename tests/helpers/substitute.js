@@ -3,7 +3,7 @@
 // docs/backlog.md「T-521 の完了条件」の 1 の文から書いた、テストのための別の数え方。state（JSON の素の値）と config から、
 // [{ singerId, fee, kind }] を返す（枠の順）。
 //
-// - もと：出場していない・断っていない・今年降板していない歌手（顔ぶれの並び）
+// - もと：出場していない・断っていない・今年降板していない・今年引退を宣言していない歌手（顔ぶれの並び）
 // - 額：相場 × substitute.fee の提示の倍率を 0.1億円で丸める
 // - cheap：額の安い順（同じなら人気の高い順、顔ぶれの並び）の先頭。popular：人気の高い順（同じなら額の安い順、顔ぶれの並び）の先頭。
 //   その人が先の枠ですでに選ばれていたら spare
@@ -29,9 +29,11 @@ function expectedCandidates(state, config) {
   const droppedIds = (state.dropouts || []).map((d) => d.singerId);
   // T-617（D-069 (1)）：ケチ進行の「安い歌手に替える」で外した歌手（offers.cutOut）は、その年は代役の候補に戻らない
   const cutOut = state.offers.cutOut || [];
+  // T-705（企画書16.5）：引退を宣言した歌手は、代役（相場どおりで必ず受ける）にはならない
+  const retiring = (state.retiring || []).map((r) => r.singerId);
   const pool = state.singers
     .map((x, i) => ({ x, i, fee: r1(x.fee * rate) }))
-    .filter(({ x }) => !castIds.includes(x.id) && !state.offers.declined.includes(x.id) && !droppedIds.includes(x.id) && !cutOut.includes(x.id));
+    .filter(({ x }) => !castIds.includes(x.id) && !state.offers.declined.includes(x.id) && !droppedIds.includes(x.id) && !cutOut.includes(x.id) && !retiring.includes(x.id));
   const cheapSort = (a, b) => a.fee - b.fee || b.x.popularity - a.x.popularity || a.i - b.i;
   const cheapList = pool.slice().sort(cheapSort);
   const popList = pool.slice().sort((a, b) => b.x.popularity - a.x.popularity || a.fee - b.fee || a.i - b.i);

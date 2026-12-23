@@ -405,12 +405,20 @@ export const REFERENCE = [
   // T-703（企画書16.2。docs/api.md 12.7）：声がけした枠の数（1年あたり。最大6）、1年目の声がけがおすすめと全部同じだったプレイ（D-075：balanced は半分以下）
   ['bookedMean', '声がけした枠の数（平均）', (x) => x.toFixed(2)],
   ['bookedSameFirstRate', '1年目の声がけがおすすめと同じだったプレイ', pct],
-  // T-704（docs/api.md 12.3・12.7。企画書16.3・16.4）。2つの AI は自分から約束を破らないので、動かした年・外した年は 0 のはず
+  // T-704（docs/api.md 12.3・12.7。企画書16.3・16.4）。2つの AI は自分から約束を破らないので、外した年は 0 のはず。
+  // 動かした年は、T-705 から、引退を宣言した歌手を打診で呼んで大トリを譲った年（企画書16.5 のしわ寄せ）だけ
   ['movedYearRate', '声がけした歌手の枠を動かした年', pct],
   ['releasedYearRate', '声がけを外した年', pct],
   ['surgeMean', '急上昇の回数（1年あたり）', (x) => x.toFixed(2)],
   ['surgeBookedRate', '急上昇した歌手が声がけ済みだった割合', pct],
   ['surgeInviteYearRate', '打診の前に、声がけしていない歌手が急上昇した年', pct],
+  // T-705（docs/api.md 12.4・12.7。企画書16.5・16.7）：引退宣言とラストステージ
+  ['retireAnnounceYearRate', '引退宣言のある年（目安 30〜40%）', pct],
+  ['lastStageYearRate', 'ラストステージになった年', pct],
+  ['lastStageBookedYearRate', 'ラストステージになった年（声がけした歌手）', pct],
+  ['lastStageInvitedYearRate', 'ラストステージになった年（打診で呼んだ歌手）', pct],
+  ['retireAwayRate', '声がけした歌手が引退を宣言して、来なかった割合', pct],
+  ['retireInviteRate', '声がけしていない歌手が引退を宣言して、ラストステージになった割合', pct],
 ];
 
 // 年目ごと（参考。T-602）：年の数、年の始めの人数、ジャンルの内訳、平均視聴率（balanced・popular）と差（その年目の I3 の読み）、

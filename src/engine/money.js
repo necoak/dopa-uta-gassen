@@ -21,8 +21,13 @@
 
   const money = {};
 
+  // お金の丸め（0.1億円）の、ただ1つの部品（宿題 H-069 (1)）。声がけ料・残り・調整費・違約金・提示の額・見込みは、みなこれを使う。
+  // ちょうど真ん中（0.65 など）は、いつも大きいほうへ丸める。0.3 ＋ 0.7 × 0.5 は浮動小数では 0.6499999999999999 になり、そのまま丸めると
+  // 0.6 に落ちていたので、丸める前に EDGE（計算の誤差より大きく、お金の刻みよりずっと小さい数。ゲームの数値ではない）を足す
+  const EDGE = 1e-6;
   function round(v) {
-    return Dopa.util.round(v, Dopa.config.money.decimals);
+    const p = Math.pow(10, Dopa.config.money.decimals);
+    return Math.round(v * p + EDGE) / p;
   }
   money.round = round;
 
@@ -255,7 +260,8 @@
   }
 
   // 「歌手を安い歌手に替える」の組（ギャラの高い出場者 singerOptions 人 × 安い歌手。見本の cutOptions）。
-  // T-703（企画書16.7。D-075 H3）：声がけした歌手は替えられる側に出さない（替わりの歌手に出さないのは casting.available）
+  // T-703（企画書16.7。D-075 H3）：声がけした歌手は替えられる側に出さない（替わりの歌手に出さないのは casting.available）。
+  // T-705（企画書16.5）：この番組を引退の場にした歌手も替えられる側に出さず、引退を宣言した歌手は替わりにも出さない（casting.standIns）
   function singerPairs(state) {
     const K = Dopa.casting;
     const c = Dopa.config.cut;
@@ -264,12 +270,12 @@
       index[s.id] = i;
     });
     const castList = state.cast
-      .filter((x) => !x.booked)
+      .filter((x) => !x.booked && !Dopa.growth.isLastStage(state, x.id))
       .map((x) => ({ x, s: state.singers.find((y) => y.id === x.id) }))
       .filter((p) => p.s)
       .sort((a, b) => b.x.fee - a.x.fee || index[a.s.id] - index[b.s.id])
       .slice(0, c.singerOptions);
-    const free = K.available(state)
+    const free = K.standIns(state)
       .map((s) => ({ s, amount: K.amountOf(s, 'standard') }))
       .sort((a, b) => a.amount - b.amount || b.s.popularity - a.s.popularity || index[a.s.id] - index[b.s.id]);
     const out = [];

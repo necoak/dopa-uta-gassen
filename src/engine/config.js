@@ -339,6 +339,16 @@
       max: 0.4, // 仮（M1 で決める）
       maxPerYear: 4, // 仮（M1 で決める）
       followThrough: 1, // 仮（M1 で決める）
+      // 引退宣言（企画書16.5・16.7。docs/api.md 12.4 (x2)。D-074 (b9)・D-075 H5。T-705。式は growth.js の announcePlan・announceOn）：
+      // ほのめかし（うわさ）の立った歌手のうち、rate の確率で、その年の from〜to（両端を含む）のある日に「今年で引退」と宣言する。
+      // 宣言した歌手は次の年の始めに必ず引退する（followThrough は効かない）。宣言しなかった歌手はいまどおり（followThrough のまま）。
+      //   lastStageBooked … 宣言のとき声がけしていれば、この番組を引退の場にしてくれる（ラストステージ）確率。外れたら来ない（声がけ料を戻す）
+      //   stream … 別の乱数の流れの名前（show.rivalYear の stream と同じ形。数値ではない）
+      //   from・to の理由：声がけ会議（5月26日）のあとで、歌手の打診（9月5日）の前の日まで。打診のあとに宣言すると、声がけしていない人は
+      //     呼ぶ手がなく、声がけした人に来ないと言われても埋める手がない（枠を選び直せる最後の場所が打診）ため、そこで切る。
+      //     from を声がけ会議より前に、to を打診の日より後ろにしない（tests/engine/farewell-t705.test.mjs が見る）
+      //   どれも仮（T-708 で決める）。rate 0.5・lastStageBooked 0.95 は企画書16.7・D-074 (b9)・D-075 H5 の数
+      announce: { rate: 0.5, from: { month: 6, day: 1 }, to: { month: 9, day: 4 }, lastStageBooked: 0.95, stream: 'farewell' },
     },
     // デビュー（docs/api.md 6節 debuted）。nextYear のたびに count の幅（両端を含む）から人数を引き、引退のあとの人数が roster の幅に入るように直す。
     // ジャンルは重み（genreBase ＋ deficit ×（singer.roster.perGenre の数 − いまの数。0 未満は0））で1人ずつ引く
@@ -591,6 +601,8 @@
       // T-704 で足した行の見出し（企画書16.3「約束を破ると」）。どちらも使ったお金。{name} は歌手の名前
       adjust: '調整費（{name}）', // 声がけした歌手の枠（曲順の位置）を動かした（曲順の確定で払う）
       bookingPenalty: '違約金（{name}）', // 声がけした歌手を外した（打診の画面で取り消したときに払う）
+      // T-705 で足した行の見出し（企画書16.5「無理な演出（特別なセットなど。高い）」）：引退を宣言した歌手に約束した演出の代金。{name} は歌手の名前
+      farewellStage: '特別なセット（{name}のラストステージ）',
       // T-106 で足した行の見出し。boom・scandal・reuseSet・borrow は合計の増減（boom・reuseSet・borrow は＋、scandal は−）、
       // guest・guestPenalty は使ったお金（−で見せる）。代わりのスポンサーの協賛は sponsor の見出しを使う。{name} はスポンサー・急な話の出演者の名前
       boom: '追加の協賛（{name}）', // スポンサーの好調（企画書2節「勝手に起きるもの」）
@@ -904,6 +916,9 @@
     offerBooked: '出場{count}組が決まった（声がけ{booked}組・打診のギャラ {amount}億円）',
     announce: '出場歌手を発表した（注目度 {buzz}）',
     announceBooked: '出場歌手を発表した（注目度 {buzz}）。出演料の残り {amount}億円を払った', // T-703：声がけした歌手がいるとき（取り分けてあるので予算の残りは動かない）
+    // T-705（企画書16.5）：無理な演出を約束した歌手がいるとき（offer・offerBooked の代わり）。{cost} はその代金の合計（億円）
+    offerStage: '出場{count}組が決まった（ギャラ {amount}億円・特別なセット {cost}億円）',
+    offerBookedStage: '出場{count}組が決まった（声がけ{booked}組・打診のギャラ {amount}億円・特別なセット {cost}億円）',
     // 声がけ会議を閉じたときの文（T-703）。{count} は声がけした組の数、{deposit} は声がけ料の合計、{rest} は取り分けた残りの合計（億円）
     booking: '{count}組に声をかけた（声がけ料 {deposit}億円・発表で払う残り {rest}億円）',
     bookingNone: '声がけはせずに進む',
@@ -923,6 +938,11 @@
     // 曲順の発表・本番を閉じたときの文（T-108。見本の文）。{tori}・{ootori} はトリ・大トリの歌手の名前、{avg} は平均視聴率（%）、{winner} は勝った組の言い方
     order: '曲順を発表した（トリは{tori}、大トリは{ootori}）',
     show: '本番が終わった（平均視聴率 {avg}%・{winner}）',
+    // 引退宣言（企画書16.5。T-705。{name} は歌手の名前、{amount} は戻る声がけ料と払わなくなる残りの合計。億円）。
+    // retireBooked は声がけしていてラストステージになるとき、retireAway は声がけしていたが来ないとき、retireFree は声がけしていないとき
+    retireBooked: '{name}が今年で引退すると発表。声がけ済みなので、この番組がラストステージになる',
+    retireAway: '{name}が今年で引退すると発表。最後の舞台はほかの場に決まり、この番組には出ない（声がけ料は戻り、残りも払わない。合わせて{amount}億円）',
+    retireFree: '{name}が今年で引退すると発表。最後の舞台はまだ決まっていない',
     winners: { shu: '朱組の勝ち', gin: '銀組の勝ち', draw: '引き分け' }, // {winner} の言い方（組のキーと draw）
     closed: {
       stage: '演出の発注を終えた',
@@ -1030,6 +1050,16 @@
       { key: 'standard', label: '相場どおり', rate: 1.0 },
       { key: 'high', label: '上乗せ', rate: 1.3 }, // 仮（見本の値。M1 で決める）
     ],
+    // 引退を宣言した・声がけしていない歌手の打診（企画書16.5「声がけしていなければ、かなり難しい」。docs/api.md 12.4 (x4)(x5)。D-074 (b9)。T-705）。
+    // 式は casting.js の refusal・farewellStageOf。どれも仮（T-708 で決める）：
+    //   fee … 引退を宣言した歌手だけに出せる提示（企画書16.5「ギャラを大きく上乗せする」）。fees（どの歌手にも出せる提示）には入れない。
+    //     view の offer.farewellFee と rows[].refusal.farewell に出る。rate は相場に掛ける倍率（D-074 (b9)「相場の約2倍」）
+    //   refusal … 断られる確率に足す（どの提示にも。理由の行 texts.farewell）。0.7 の理由：勢いの分（0.05〜0.45）と合わせて、相場どおりは
+    //     75〜90%（上の限り）、ふつうの上乗せでも 60〜90% 断られる＝「かなり難しい」。特別な上乗せは提示の分 refusal.fee.farewell（−0.8）で
+    //     打ち消して、ふつうの歌手に相場どおりで頼むより少し受けやすくなる（ほかの理由がなければ 2〜35%）＝「ギャラを大きく上乗せすれば受けやすい」
+    //   stageCost … 無理な演出（特別なセット）の代金（億円）。相場どおりのギャラのほかに払い、必ず承諾する（返事のスロットを回さない）。
+    //     1.5 の理由：いちばん安い演出（1.3億円）より高く、大御所（相場 0.8〜1.2億円）では特別な上乗せより高い＝確実さの値段
+    farewell: { fee: { key: 'farewell', label: '特別な上乗せ', rate: 2.0 }, refusal: 0.7, stageCost: 1.5 },
     // 打診の返事
     answers: [
       { key: 'accept', label: '承諾' },
@@ -1042,7 +1072,7 @@
       // 勢いの分 ＝（話題性 − from）× per を [min, max] に収める（見本：clamp((勢い − 40) / 100, 0.05, 0.45)）
       buzz: { from: 40, per: 0.01, min: 0.05, max: 0.45 },
       // 提示の分（fees のキーごと。安いほど断りやすく、上乗せするほど受けやすい）。0 の提示は理由の行を出さない
-      fee: { low: 0.2, standard: 0, high: -0.15 },
+      fee: { low: 0.2, standard: 0, high: -0.15, farewell: -0.8 }, // farewell は T-705（下の offer.farewell の注）
       // 相性の分（すでに出場が決まった歌手（承諾した歌手）の中に、相性の相手が1人いるごとに足す）
       relation: { like: -0.15, dislike: 0.25 },
       range: [0.02, 0.9], // 足したあとに収める幅（見本の値）
@@ -1062,10 +1092,11 @@
     // 画面に出す言葉（view の offer.rows[].refusal.<fee>.reasons[].text と pLabel、offer.blockers）
     texts: {
       buzz: '勢い {buzz}（勢いがあるほど忙しい）', // {buzz} は話題性
-      fee: { low: 'ギャラが相場より安い', high: 'ギャラを上乗せした' }, // 提示の分が 0 でない提示だけ
+      fee: { low: 'ギャラが相場より安い', high: 'ギャラを上乗せした', farewell: 'ギャラを大きく上乗せした' }, // 提示の分が 0 でない提示だけ
       relation: '{name} が出る（{reason}）', // {name} 相性の相手、{reason} 相性の理由
       soughtAfter: '引く手あまた（忙しい）', // 持ち味「引く手あまた」の分（singer.traits の soughtAfter の effect.refusal。T-617。docs/api.md 11.7 (u3)）
       grudge: '去年、約束を破られた', // 去年声がけを外した歌手の分（booking.release.refusal。その翌年だけ。T-704。企画書16.3）
+      farewell: '引退の場は選びたい', // 引退を宣言した歌手の分（offer.farewell.refusal。T-705。企画書16.5）
       // ほかに頼める歌手が残っていない（頼める歌手の数が残りの枠の数と同じ）ときは断らない（どんな打診の並びでもそろうように。T-105 で dev-engine が決めた）
       lastResort: 'ほかに頼める歌手が残っていない',
       pLabel: '{pct}%', // {pct} は確率の百分率（整数）
@@ -1243,6 +1274,12 @@
     //     約0.3〜0.4ポイント（目安 0.3〜0.8 の下の端。3.5 では balanced が 0.3 に届かない）。上がり幅は年ごとのばらつきが小さいので、
     //     呼べた年だけで数えると、ほぼいつも上がる（割合だけを下げることは、この2つの値ではできない）
     surged: { value: 1.0, closing: 4.0 },
+    // ラストステージ（企画書16.5「視聴率が大きく上がる（トリ・大トリならなおさら）」。docs/api.md 12.4。D-074 (b9)。T-705。式は surged と同じ slotBoost・stageFor）：
+    // 今年で引退すると宣言し、この番組を引退の場にした歌手の時間の数字に value を足し、トリか大トリなら ＋ closing（%ポイント）。
+    // 今年の話題とは別の値で、重なってよい（D-079 (1)）。仮（T-708 で決める）
+    //   value 4.0 の理由：どの位置でも、いちばん強い大トリの演出（fire ＋3.0）より大きい。8組なら年の平均に約0.5ポイント（目標の上がり方 0.5 と同じ）
+    //   closing 4.0 の理由：今年の話題（surged.closing）と同じ。トリ・大トリでは年の平均に約1ポイント
+    lastStage: { value: 4.0, closing: 4.0 },
     // 接戦ボーナス（企画書4節：後半、2つの組の得点差が小さいほど、全世代の数字が上がる。見本 max(0, 6 − 差) × 進み）。
     // ボーナス ＝ max(0, range − その組のあとの得点差) × per ×（その組の番号 ＋ 1）÷ 出場者の数。仮
     close: { range: 8, per: 0.8 },
@@ -1321,6 +1358,7 @@
         stage: '{name}',
         guest: '{what}の{name}が中継で出演',
         reuseSet: 'セットは去年の使い回し',
+        lastStage: 'ラストステージ：{names}', // {names} は本番に出る、ラストステージの歌手の名前（T-705）
         surged: '今年の話題：{names}', // {names} は本番に出る、今年急上昇した歌手の名前（listSeparator でつなぐ。D-079）
       },
     },

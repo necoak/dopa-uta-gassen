@@ -112,7 +112,7 @@
   };
 
   // 代役の候補（docs/api.md 5節「代役の候補（M5。T-521）」、企画書の「歌手のトラブル」の行、D-061〜D-063）。
-  // もと：出場していない・断っていない・今年降板していない歌手（Dopa.casting.available）。払えるかでは絞らない（残りが0を割ればケチ進行）。
+  // もと：出場していない・断っていない・今年降板していない・引退を宣言していない歌手（Dopa.casting.standIns。T-705）。払えるかでは絞らない（残りが0を割ればケチ進行）。
   // config.trouble.substitute.kinds の枠の順に1人ずつ選び、先の枠で選んだ人はあとの枠で選ばない：
   //   cheap   安く済む人：提示の額（substitute.fee）の安い順（同じなら人気の高い順、顔ぶれの並び）の先頭（T-521 より前の候補の1人目と同じ人）
   //   popular 人気のある人：人気のいちばん高い人（同じなら額の安い順、顔ぶれの並び）
@@ -132,7 +132,7 @@
     });
     const byCheap = (a, b) => a.fee - b.fee || b.singer.popularity - a.singer.popularity || index[a.singer.id] - index[b.singer.id];
     const byPopular = (a, b) => b.singer.popularity - a.singer.popularity || a.fee - b.fee || index[a.singer.id] - index[b.singer.id];
-    const pool = K.available(state).map((s) => ({ singer: s, fee: K.amountOf(s, sub.fee) }));
+    const pool = K.standIns(state).map((s) => ({ singer: s, fee: K.amountOf(s, sub.fee) }));
     const cheapOrder = pool.slice().sort(byCheap);
     const t = state.trouble;
     const out = t ? state.singers.find((s) => s.id === t.singerId) : null;
@@ -199,6 +199,7 @@
     // T-703（企画書16.7・16.5。D-075 H3）：声がけした歌手なら、声がけ料は戻らず、取り分けた残りは払わない（booking.drop の1か所の決まり）
     if (entry.booked) delta = Dopa.booking.drop(state, entry.id).delta;
     let money = state.money;
+    // T-705：引退を宣言した歌手に約束した無理な演出の代金（行 farewellStage）は戻らない（セットはもう作っている）。戻るのはギャラだけ
     if (c.refundDropped) {
       money = m.withoutLine(money, 'singer', entry.id);
       delta = m.round(delta + entry.fee);

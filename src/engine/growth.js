@@ -8,6 +8,8 @@
 // state に入れる形（uta.js が持つ。JSON にできる素の値だけ。年をまたいで残す）：
 //   farewellHints = [singerId]            今年、引退のほのめかしが立っている歌手（view の singer.farewellHint。次の nextYear で引退する）
 //   grudges       = [{ singerId, year }]  約束を破られた歌手（booking.js の頭の注。T-704）
+//   retiring      = [{ singerId, day, lastStage, away }]  今年、引退を宣言した歌手（宣言した順。年の始めに []。T-705）。day は宣言の日、
+//                                         lastStage はこの番組を引退の場にすると決めたか、away はほかの場で最後を迎える（今年はもう来ない）か
 //   farewells     = [{ id, name, year }]  引退した歌手（year は最後に顔ぶれにいた年）。名前をデビューの歌手に使い回さないために残す
 //
 // 決まり（数値は config.growth の頭の注。どれも仮）：
@@ -17,7 +19,8 @@
 //       ギャラの相場を、動いたあとの人気・話題性と (1) のあとの格と、生まれのときの個人差（feeJitter）から決め直す
 //       （singers.feeAt。毎年の乱数で引き直さない。T-152・D-043。docs/api.md 4節「ギャラの相場が毎年動く決まり」）。
 //       年の途中（勢い・人気の上下、週刊誌の報道）では相場を動かさない。例外は急上昇だけ（T-704。calendar.js の rollAmbient。上がるだけ）
-//   (3) 引退：ほのめかしが立っていた歌手が引退する（followThrough。1 なら乱数を引かない）。その歌手の相性も消える
+//   (3) 引退：ほのめかしが立っていた歌手が引退する（followThrough。1 なら乱数を引かない）。その歌手の相性も消える。
+//       T-705：年の途中に引退を宣言した歌手（state.retiring）は必ず引退する（followThrough を見ない・乱数を引かない）
 //   (4) 相性の入れかわり：残った相性を1つずつ fade の確率で消す
 //   (5) デビュー：人数を引き、顔ぶれの人数の幅に収める。1人ずつ ジャンル → 歌手の数値（singers.createSinger。出場回数 0）→ 名前。
 //       全員の名前のあとに持ち味（T-617。企画書15.2a）。名前は顔ぶれ・引退した歌手・名物歌手（config.singer.stars）の名前と重ならない
@@ -26,12 +29,24 @@
 //   (8) 約束を破られた歌手（state.grudges。booking.js。T-704）：去年（終わった年）の分だけを残す（引退した歌手の分も消す）。乱数を引かない。
 //       企画書16.3「翌年の声がけ・打診で断りやすくなる」＝翌年だけ効き、その次の年には消えている（D-074 (b7)）
 //
+// 引退宣言（年の途中。企画書16.5・16.7。docs/api.md 12.4 (x2)。D-074 (b9)・D-075 H5。T-705）。uta.js の doAdvance が1日ごとに announceOn を呼ぶ：
+//   16.5「年の途中で『今年で引退』と発表することがある（大御所ほど起きやすい）」 → announcePlan（大御所ほど起きやすいのは、ほのめかしの確率 hintChance のまま）
+//   16.7「うわさが出た歌手のうち、年の途中に宣言するのは半分ほど（宣言しなかった歌手は、いまどおり年の始めに引退）」 → announce.rate と nextYear の (3)
+//   16.5「声がけしていれば、ほぼ確実にこの番組を引退の場にしてくれる」・16.7「95% 前後」 → announceOn の coming（announce.lastStageBooked）
+//   16.7「来なかったときは声がけ料を戻す」 → booking.drop の refundDeposit（声がけ料と、取り分けた残りの両方の行を外す。grudges・違約金・機嫌に触らない）
+//   16.5「声がけしていなければ、かなり難しい」「ギャラを大きく上乗せ」「無理な演出」 → casting.js の refusal・farewellStageOf と uta.js の offerOnce・doFarewellStage
+//   16.5「その結果、ほかの歌手にしわ寄せ」・16.7「その歌手は大トリを求める」 → show.js の initialOrder（大トリに置く）と booking.moves（動いた歌手の調整費・機嫌）
+//   16.5「視聴率が大きく上がる（トリ・大トリならなおさら）」 → show.js の lastStageBoost（config.show.lastStage）
+//   宣言するか・宣言の日・（声がけしていたら）来るか は、本筋の乱数（state.rng）ではなく、シードと年と歌手の id から作った別の流れ
+//   （show.rivalYear と同じ作り）で決める。だから 本筋の乱数の引く順は T-704 までと同じで、宣言は遊び方（だれに声をかけたか）で変わらない。
+//   流れの中で引く順：chance(rate) → between(from の日, to の日) → chance(lastStageBooked)
+//
 // 乱数を引く順（変えると、2年目からの結果が全部変わる。docs/api.md 1節）：
 //   (2) 歌手ごとに between（人気のぶれ）→ between（歌唱力のぶれ）→ between（話題性のぶれ）→ next（使わない。下の注）
 //       T-152（D-043）から、ギャラの相場は乱数を引かずに決め直す。ただし T-151 まで引いていた float（ギャラの spread）の
 //       1つぶんは、引いて使わない（dev-engine の案（api.md 4節）：2年目からのほかの乱数を T-151 と同じにして、I1〜I7 の動きをギャラの決め方
 //       だけのせいと読めるようにする）。float(a, b) も next() を1回だけ呼ぶので、引く数と順は T-151 と同じ
-//   (3) ほのめかしの立っていた歌手ごとに chance(followThrough)（1 以上なら引かない）
+//   (3) ほのめかしの立っていた歌手ごとに chance(followThrough)（1 以上なら引かない。T-705：引退を宣言した歌手の分も引かない）
 //   (4) 相性ごとに chance(fade)（0 以下なら引かない）
 //   (5) between（人数）→ 1人以上なら int(SEED_SPACE)（名前の流れの種）→ 1人ごとに weighted（ジャンル）→ createSinger の順（singers.js）。
 //       名前は別の流れ（種から作る）で引くので、名前の部品を足し引きしても数値は変わらない。
@@ -81,6 +96,64 @@
   growth.feeNow = function (s) {
     const jitter = typeof s.feeJitter === 'number' ? s.feeJitter : 0;
     return Dopa.singers.feeAt(s.popularity, s.buzz, Dopa.singers.tierOf(s.appearances), jitter, s.trait);
+  };
+
+  // ---------------------------------------------------------------------------
+  // 引退宣言（T-705。頭の注）
+  // ---------------------------------------------------------------------------
+
+  // 今年その歌手が宣言するか：{ day（宣言の日）, coming（声がけしていたら、この番組に来るか） } か null（宣言しない）。
+  // ほのめかしの立っていない歌手は null。state.rng を引かない
+  growth.announcePlan = function (state, singerId) {
+    const a = cfg().farewell.announce;
+    if (!a || !(state.farewellHints || []).includes(singerId)) return null;
+    const rng = Dopa.rng.create(Dopa.rng.toSeed([a.stream, Number(state.seed) >>> 0, state.year, singerId].join(':')));
+    if (!rng.chance(a.rate)) return null;
+    const day = rng.between(Dopa.calendar.dayIndex(a.from), Dopa.calendar.dayIndex(a.to));
+    return { day, coming: rng.chance(a.lastStageBooked) };
+  };
+
+  growth.retiringOf = function (state, singerId) {
+    return (state.retiring || []).find((x) => x.singerId === singerId) || null;
+  };
+
+  // 今年、引退を宣言した歌手か
+  growth.isRetiring = function (state, singerId) {
+    return !!growth.retiringOf(state, singerId);
+  };
+
+  // 宣言して、ほかの場で最後を迎える（今年はもう来ない）歌手か
+  growth.isAway = function (state, singerId) {
+    const x = growth.retiringOf(state, singerId);
+    return !!x && x.away;
+  };
+
+  // この番組がラストステージになる歌手か：引退の場にすると決めていて、いまも出る予定（声がけが生きているか、出場者）。
+  // 声がけを取り消した・降板した歌手は false
+  growth.isLastStage = function (state, singerId) {
+    const x = growth.retiringOf(state, singerId);
+    return !!x && x.lastStage && (Dopa.booking.isBooked(state, singerId) || Dopa.casting.isCast(state, singerId));
+  };
+
+  // その日に引退を宣言する歌手を、顔ぶれの並びの順に state に入れる（呼んだ側は複製した state を渡す）。打診を閉じたあとは起きない
+  // （config の to は打診の前の日まで）。戻り：[{ singerId, booked, lastStage, away, delta, item }]（delta は予算の残りが増えた分。item は履歴の行）
+  growth.announceOn = function (state, day) {
+    if (!(state.farewellHints || []).length || state.done.includes('offer')) return [];
+    const texts = Dopa.config.feedTexts;
+    const out = [];
+    for (const s of state.singers) {
+      const plan = growth.announcePlan(state, s.id);
+      if (!plan || plan.day !== day || growth.isRetiring(state, s.id)) continue;
+      const booked = Dopa.booking.isBooked(state, s.id);
+      const lastStage = booked && plan.coming;
+      const away = booked && !plan.coming;
+      const delta = away ? Dopa.booking.drop(state, s.id, { refundDeposit: true }).delta : 0;
+      state.retiring.push({ singerId: s.id, day, lastStage, away });
+      const text = Dopa.calendar.fill(lastStage ? texts.retireBooked : away ? texts.retireAway : texts.retireFree, { name: s.name, amount: delta });
+      const item = Object.assign(Dopa.calendar.feedItem(day, 'singer', text, away ? delta : null), { alert: true });
+      out.push({ singerId: s.id, booked, lastStage, away, delta, item });
+    }
+    return out;
   };
 
   // (2) 歌手1人の数値を1年ぶん動かす（singer を書き換える）
@@ -142,7 +215,7 @@
     const hinted = state.farewellHints || [];
     const leaving = {};
     for (const s of state.singers) {
-      if (hinted.includes(s.id) && rng.chance(g.farewell.followThrough)) leaving[s.id] = true;
+      if (growth.isRetiring(state, s.id) || (hinted.includes(s.id) && rng.chance(g.farewell.followThrough))) leaving[s.id] = true;
     }
     const farewell = state.singers.filter((s) => leaving[s.id]).map((s) => s.id);
     state.farewells = (state.farewells || []).concat(state.singers.filter((s) => leaving[s.id]).map((s) => ({ id: s.id, name: s.name, year: lastYear })));

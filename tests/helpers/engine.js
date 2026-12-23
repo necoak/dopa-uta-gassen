@@ -58,6 +58,8 @@ const M5_VALUES = {
   recommendPreselect: [],
   // T-703（企画書16.2。D-074 (b3)）：声がけ会議のない暦（スポンサー営業は6月2日）。乱数を引く日が T-701 までと同じになる
   sponsorDate: { month: 6, day: 2 },
+  // T-705（企画書16.5）：引退宣言なし（ほのめかしの立った歌手は、次の年の始めに引退するだけ）
+  announceRate: 0,
 };
 function m5Values(c) {
   const v = structuredClone(M5_VALUES);
@@ -73,6 +75,7 @@ function m5Values(c) {
   if (!v.traitEffects) for (const t of c.singer.traits) t.effect = {};
   c.booking.feature = {}; // T-703：イベント枠の効き目（企画書16.2）は M5 になかった
   c.recommend.preselect = v.recommendPreselect;
+  c.growth.farewell.announce.rate = v.announceRate;
   beforeBooking(c);
   return c;
 }

@@ -133,6 +133,7 @@ test('view.result：docs/api.md 7節の項目。目標・他局・評価・組�
   const x = v.result;
   assert.deepEqual(Object.keys(x), ['avgRating', 'target', 'met', 'rivals', 'rivalTop', 'rivalDiff', 'rank', 'winner', 'winnerLabel', 'scores',
     'decidedAtLast', 'verdict', 'verdictLabel', 'verdictNote', 'missStreak', 'canRetire', 'nextTarget', 'spending', 'leftAtEnd', 'cuts',
+    'lastStage', // T-705（企画書16.5。docs/api.md 12.4）：この番組をラストステージにした歌手
     'sponsorChecks', 'nextBudgetPenalty']);
   const e = r.events[2];
   for (const k of ['avgRating', 'target', 'met', 'rivalTop', 'rivalDiff', 'rank', 'verdict', 'canRetire']) assert.equal(x[k], e[k], k);

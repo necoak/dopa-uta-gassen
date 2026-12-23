@@ -373,12 +373,18 @@ test('(5) 曲順のあとの降板で位置がずれても、調整費も機嫌�
   assert.ok(shifted > 0, '足場：位置がずれた歌手がいる');
 });
 
-test('(5) 2つの AI は自分から約束を破らない（企画書16.7。balanced・popular の各20プレイ）', () => {
+test('(5) 2つの AI は自分から約束を破らない（企画書16.7。balanced・popular の各20プレイ）。枠が動くのは、引退を宣言した歌手に大トリを譲った年だけ（16.5 のしわ寄せ。T-705）', () => {
   for (const policy of ['balanced', 'popular']) {
-    const st = Dopa.sim.stats(Dopa.sim.many({ n: 20, policy }));
-    assert.deepEqual([st.movedYearRate, st.releasedYearRate, st.unfinished], [0, 0, 0]);
+    const rows = Dopa.sim.many({ n: 20, policy });
+    const st = Dopa.sim.stats(rows);
+    assert.deepEqual([st.releasedYearRate, st.unfinished], [0, 0]);
+    // T-705（docs/api.md 12.7）：前の期待は、動かした年も 0。引退を宣言した歌手を打診で呼んだ年は、大トリの1組だけが動く
+    for (const y of rows.flatMap((r) => plain(r.yearRows))) assert.ok(y.bookingsMoved === 0 || (y.lastStagesInvited > 0 && y.bookingsMoved === 1), JSON.stringify(y));
     assert.ok(st.surgeMean > 0);
   }
+  // 引退宣言のないエンジンでは、どの年も動かさない
+  const NONE = engineWith((c) => (c.growth.farewell.announce.rate = 0));
+  for (const policy of ['balanced', 'popular']) assert.equal(NONE.sim.stats(NONE.sim.many({ n: 20, policy })).movedYearRate, 0);
 });
 
 // ---------------------------------------------------------------------------
@@ -607,7 +613,7 @@ test('(9) T-703 の形の保存（声がけあり・grudges なし）と M6 の�
       assert.ok(s, `${name} ${key}`);
       assert.deepEqual(plain(s.grudges), []);
       assert.equal(s.v, 1);
-      if (name === 'T-703') assert.deepEqual(plain(s), Object.assign(plain(parsed.run), { grudges: [], surged: [] }), 'ほかは変わらない');
+      if (name === 'T-703') assert.deepEqual(plain(s), Object.assign(plain(parsed.run), { grudges: [], surged: [], retiring: [] }), 'ほかは変わらない');
       for (const way of ['first', 'balanced', 'popular']) {
         let x = s;
         for (let i = 0; i < 20000 && x.year === s.year && x.phase !== 'ending'; i += 1) {
@@ -629,6 +635,8 @@ test('(9) T-703 の形の保存（声がけあり・grudges なし）と M6 の�
 // ---------------------------------------------------------------------------
 
 const SURGED = config.show.surged;
+// H-072（T-705）：view・performed の上乗せの数は、世代の取りこぼしの係数（浮動小数の端を落とした値）を掛けたあとの、実際に効く数
+const shown = (v, s) => v * Number(Dopa.show.shortfallFactor(s).toFixed(6));
 const surgedIds = (X, s) => plain(X.view(s).singers.filter((x) => x.surged).map((x) => x.id)).sort();
 
 test('(10) だれが今年の話題か：その年に急上昇した歌手だけ（声がけ済みも。2回急上昇しても1人）。声がけ・打診・発表・曲順・本番の singer.surged に出て、翌年は消える', () => {
@@ -688,7 +696,7 @@ test('(10) 本番：その歌手の時間の視聴率だけに value、トリ・
       got.out.forEach((e, i) => {
         const b = base.out[i];
         assert.deepEqual([e.singerId, e.grade, e.score, e.closeBonus], [b.singerId, b.grade, b.score, b.closeBonus]);
-        assert.deepEqual([e.surged, e.surgedBoost], i === k ? [true, want] : [false, 0]);
+        assert.deepEqual([e.surged, e.surgedBoost], i === k ? [true, shown(want, s0)] : [false, 0]); // H-072（T-705）。前の期待：係数を掛ける前の want
         e.curve.forEach((p, j) => {
           const up = p.us - b.curve[j].us;
           if (i !== k) assert.equal(up, 0);
@@ -717,7 +725,7 @@ test('(10) 曲順：slots の surgedBoost・surgedClosing はいまの位置の�
       const x = to === 2 ? s : step(CALM.engine, s, { type: 'swap', a: 2, b: to }).state;
       const want = SURGED.value + (to >= n - 2 ? SURGED.closing : 0);
       E.view(x).order.slots.forEach((q, i) => {
-        assert.deepEqual([q.singerId === id, q.surgedBoost, q.surgedClosing], i === to ? [true, want, to >= n - 2] : [false, 0, false]);
+        assert.deepEqual([q.singerId === id, q.surgedBoost, q.surgedClosing], i === to ? [true, shown(want, x), to >= n - 2] : [false, 0, false]); // H-072（T-705）
       });
       const none = Object.assign(plain(x), { surged: [] });
       const up = Dopa.show.expectedAvg(x) - Dopa.show.expectedAvg(none);
@@ -741,7 +749,7 @@ test('(10) 本番の理由の行（show.extras）：今年の話題の歌手を�
   const s = Object.assign(plain(s0), { surged: [b, gone, a] });
   assert.deepEqual(text(s), base.concat([`今年の話題：${singerOf(s, a).name}・${singerOf(s, b).name}`]));
   assert.deepEqual(plain(Dopa.show.extraKeys(s)).filter((x) => x.kind === 'surged'), [{ kind: 'surged', id: a }, { kind: 'surged', id: b }]);
-  assert.deepEqual(plain(E.view(s).show.slots.map((x) => x.surgedBoost).filter((x) => x > 0)), [SURGED.value, SURGED.value + SURGED.closing]);
+  assert.deepEqual(plain(E.view(s).show.slots.map((x) => x.surgedBoost).filter((x) => x > 0)), [SURGED.value, SURGED.value + SURGED.closing].map((x) => shown(x, s))); // H-072（T-705）
 });
 
 test('(10) 乱数を引く順は変えない：上乗せを 0 にしたエンジンと、1年目の本番に入るまで同じ state、本番のあとも同じ乱数・出来・得点', () => {
@@ -770,7 +778,7 @@ test('(10) 保存：surged は年の始めには空で入る。T-704 の1回目�
     assert.equal(parsed.broken, false);
     assert.ok('grudges' in parsed.run && !('surged' in parsed.run), '足場：T-704 の1回目の形');
     const s = Dopa.save.resume(parsed.run);
-    assert.deepEqual(plain(s), Object.assign(plain(parsed.run), { surged: [] }));
+    assert.deepEqual(plain(s), Object.assign(plain(parsed.run), { surged: [], retiring: [] })); // retiring は T-705
     for (const way of ['first', 'balanced', 'popular']) {
       const x = run({ actions: (q) => (way === 'first' ? Dopa.engine.actions(q) : [Dopa.sim.decide(q, way)]), apply: Dopa.engine.apply }, s, (q) => q.year > s.year || q.phase === 'ending');
       if (x.phase === 'ending') continue;

@@ -387,6 +387,16 @@ lowPopularity: { below: 40, add: 0.08 },
 max: 0.4,
 maxPerYear: 4,
 followThrough: 1,
+
+
+
+
+
+
+
+
+
+announce: { rate: 0.5, from: { month: 6, day: 1 }, to: { month: 9, day: 4 }, lastStageBooked: 0.95, stream: 'farewell' },
 },
 
 
@@ -639,6 +649,8 @@ bookingRestPaid: '出演料の残り（{name}）',
 
 adjust: '調整費（{name}）',
 bookingPenalty: '違約金（{name}）',
+
+farewellStage: '特別なセット（{name}のラストステージ）',
 
 
 boom: '追加の協賛（{name}）',
@@ -953,6 +965,9 @@ offerBooked: '出場{count}組が決まった（声がけ{booked}組・打診の
 announce: '出場歌手を発表した（注目度 {buzz}）',
 announceBooked: '出場歌手を発表した（注目度 {buzz}）。出演料の残り {amount}億円を払った',
 
+offerStage: '出場{count}組が決まった（ギャラ {amount}億円・特別なセット {cost}億円）',
+offerBookedStage: '出場{count}組が決まった（声がけ{booked}組・打診のギャラ {amount}億円・特別なセット {cost}億円）',
+
 booking: '{count}組に声をかけた（声がけ料 {deposit}億円・発表で払う残り {rest}億円）',
 bookingNone: '声がけはせずに進む',
 
@@ -971,6 +986,11 @@ cut: 'ケチ進行：{list}',
 
 order: '曲順を発表した（トリは{tori}、大トリは{ootori}）',
 show: '本番が終わった（平均視聴率 {avg}%・{winner}）',
+
+
+retireBooked: '{name}が今年で引退すると発表。声がけ済みなので、この番組がラストステージになる',
+retireAway: '{name}が今年で引退すると発表。最後の舞台はほかの場に決まり、この番組には出ない（声がけ料は戻り、残りも払わない。合わせて{amount}億円）',
+retireFree: '{name}が今年で引退すると発表。最後の舞台はまだ決まっていない',
 winners: { shu: '朱組の勝ち', gin: '銀組の勝ち', draw: '引き分け' },
 closed: {
 stage: '演出の発注を終えた',
@@ -1079,6 +1099,16 @@ fees: [
 { key: 'high', label: '上乗せ', rate: 1.3 },
 ],
 
+
+
+
+
+
+
+
+
+farewell: { fee: { key: 'farewell', label: '特別な上乗せ', rate: 2.0 }, refusal: 0.7, stageCost: 1.5 },
+
 answers: [
 { key: 'accept', label: '承諾' },
 { key: 'hold', label: '保留' },
@@ -1090,7 +1120,7 @@ refusal: {
 
 buzz: { from: 40, per: 0.01, min: 0.05, max: 0.45 },
 
-fee: { low: 0.2, standard: 0, high: -0.15 },
+fee: { low: 0.2, standard: 0, high: -0.15, farewell: -0.8 },
 
 relation: { like: -0.15, dislike: 0.25 },
 range: [0.02, 0.9],
@@ -1110,10 +1140,11 @@ auto: { generationPicks: 1 },
 
 texts: {
 buzz: '勢い {buzz}（勢いがあるほど忙しい）',
-fee: { low: 'ギャラが相場より安い', high: 'ギャラを上乗せした' },
+fee: { low: 'ギャラが相場より安い', high: 'ギャラを上乗せした', farewell: 'ギャラを大きく上乗せした' },
 relation: '{name} が出る（{reason}）',
 soughtAfter: '引く手あまた（忙しい）',
 grudge: '去年、約束を破られた',
+farewell: '引退の場は選びたい',
 
 lastResort: 'ほかに頼める歌手が残っていない',
 pLabel: '{pct}%',
@@ -1293,6 +1324,12 @@ shortfall: { need: 1.2, strength: 1.4, floor: 0.5 },
 surged: { value: 1.0, closing: 4.0 },
 
 
+
+
+
+lastStage: { value: 4.0, closing: 4.0 },
+
+
 close: { range: 8, per: 0.8 },
 
 
@@ -1369,6 +1406,7 @@ host: '司会：{name}',
 stage: '{name}',
 guest: '{what}の{name}が中継で出演',
 reuseSet: 'セットは去年の使い回し',
+lastStage: 'ラストステージ：{names}',
 surged: '今年の話題：{names}',
 },
 },
@@ -2482,6 +2520,9 @@ reach: s.reach.slice(),
 reachLabel: singers.reachLabel(s.reach),
 relations: singers.relationsOf(relations, s.id),
 farewellHint: !!x.farewellHint,
+retiring: !!x.retiring,
+lastStage: !!x.lastStage,
+retireAway: !!x.retireAway,
 cast: !!x.cast,
 team: x.team || null,
 dropped: !!x.dropped,
@@ -2734,8 +2775,13 @@ const Dopa = (global.Dopa = global.Dopa || {});
 
 const money = {};
 
+
+
+
+const EDGE = 1e-6;
 function round(v) {
-return Dopa.util.round(v, Dopa.config.money.decimals);
+const p = Math.pow(10, Dopa.config.money.decimals);
+return Math.round(v * p + EDGE) / p;
 }
 money.round = round;
 
@@ -2969,6 +3015,7 @@ return Dopa.config.plan.hosts.find((h) => h.anchor) || null;
 
 
 
+
 function singerPairs(state) {
 const K = Dopa.casting;
 const c = Dopa.config.cut;
@@ -2977,12 +3024,12 @@ state.singers.forEach((s, i) => {
 index[s.id] = i;
 });
 const castList = state.cast
-.filter((x) => !x.booked)
+.filter((x) => !x.booked && !Dopa.growth.isLastStage(state, x.id))
 .map((x) => ({ x, s: state.singers.find((y) => y.id === x.id) }))
 .filter((p) => p.s)
 .sort((a, b) => b.x.fee - a.x.fee || index[a.s.id] - index[b.s.id])
 .slice(0, c.singerOptions);
-const free = K.available(state)
+const free = K.standIns(state)
 .map((s) => ({ s, amount: K.amountOf(s, 'standard') }))
 .sort((a, b) => a.amount - b.amount || b.s.popularity - a.s.popularity || index[a.s.id] - index[b.s.id]);
 const out = [];
@@ -3220,6 +3267,7 @@ Dopa.money = money;
 
 
 
+
 (function (global) {
 const Dopa = (global.Dopa = global.Dopa || {});
 
@@ -3332,12 +3380,18 @@ return s ? s.name : id;
 
 
 
+booking.adjustCostOf = function (b) {
+const m = cfg().move;
+return round(m.fixed + b.rest * m.restRate);
+};
+
+
+
 booking.moves = function (state) {
 const order = state.order || [];
-const m = cfg().move;
 return state.bookings
 .filter((b) => order.includes(b.singerId) && order.indexOf(b.singerId) !== Dopa.show.slotIndex(b.slot, order.length))
-.map((b) => ({ singerId: b.singerId, slot: b.slot, cost: round(m.fixed + b.rest * m.restRate), mood: b.mood - 1 }));
+.map((b) => ({ singerId: b.singerId, slot: b.slot, cost: booking.adjustCostOf(b), mood: b.mood - 1 }));
 };
 
 booking.moveCost = function (moves) {
@@ -3531,6 +3585,14 @@ Dopa.booking = booking;
 
 
 
+
+
+
+
+
+
+
+
 (function (global) {
 const Dopa = (global.Dopa = global.Dopa || {});
 
@@ -3550,7 +3612,8 @@ return Dopa.config.cast.perTeam * 2;
 };
 
 casting.feeOf = function (key) {
-return Dopa.util.find(cfg().fees, key);
+const special = cfg().farewell.fee;
+return key === special.key ? special : Dopa.util.find(cfg().fees, key);
 };
 
 casting.isCast = function (state, id) {
@@ -3559,13 +3622,15 @@ return state.cast.some((c) => c.id === id);
 
 
 
+
 casting.statusOf = function (state, id) {
 if (state.cast.some((c) => c.id === id && c.booked)) return 'booked';
 if (casting.isCast(state, id)) return 'cast';
-if (state.offers.declined.includes(id) || Dopa.booking.isReleased(state, id)) return 'declined';
+if (state.offers.declined.includes(id) || Dopa.booking.isReleased(state, id) || Dopa.growth.isAway(state, id)) return 'declined';
 if (state.offers.holds[id]) return 'held';
 return 'free';
 };
+
 
 
 
@@ -3577,8 +3642,55 @@ casting.available = function (state) {
 const dropped = (state.dropouts || []).map((d) => d.singerId);
 const cutOut = state.offers.cutOut || [];
 return state.singers.filter(
-(s) => !casting.isCast(state, s.id) && !state.offers.declined.includes(s.id) && !dropped.includes(s.id) && !cutOut.includes(s.id) && !Dopa.booking.isBooked(state, s.id) && !Dopa.booking.isReleased(state, s.id),
+(s) => !casting.isCast(state, s.id) && !state.offers.declined.includes(s.id) && !dropped.includes(s.id) && !cutOut.includes(s.id) && !Dopa.booking.isBooked(state, s.id) && !Dopa.booking.isReleased(state, s.id) && !Dopa.growth.isAway(state, s.id),
 );
+};
+
+
+casting.standIns = function (state) {
+return casting.available(state).filter((s) => !Dopa.growth.isRetiring(state, s.id));
+};
+
+
+function autoPool(state) {
+const list = casting.standIns(state);
+return list.length ? list : casting.available(state);
+}
+
+
+casting.canAskFarewell = function (state, id) {
+return Dopa.growth.isRetiring(state, id) && ['free', 'held'].includes(casting.statusOf(state, id));
+};
+
+
+casting.feesFor = function (state, id) {
+return casting.canAskFarewell(state, id) ? cfg().fees.concat([cfg().farewell.fee]) : cfg().fees;
+};
+
+
+
+casting.farewellStageOf = function (state, singer) {
+if (!casting.canAskFarewell(state, singer.id) || state.cast.length >= casting.need()) return null;
+const fee = casting.amountOf(singer, 'standard');
+const cost = Dopa.money.round(cfg().farewell.stageCost);
+const leftAfter = Dopa.money.round(Dopa.money.left(state.money) - fee - cost);
+return { fee, cost, leftAfter, over: leftAfter < 0 };
+};
+
+
+
+casting.displacesOf = function (state, singer) {
+if (!casting.canAskFarewell(state, singer.id) || casting.farewellGuests(state).length) return null;
+const i = Dopa.show.ootoriIndex(casting.need());
+const b = state.bookings.find((x) => Dopa.show.slotIndex(x.slot, casting.need()) === i);
+return b ? { singerId: b.singerId, slot: b.slot, cost: Dopa.booking.adjustCostOf(b) } : null;
+};
+
+
+casting.farewellGuests = function (state) {
+return castSingers(state)
+.filter((x) => !x.c.booked && Dopa.growth.isLastStage(state, x.s.id))
+.map((x) => x.s);
 };
 
 
@@ -3612,6 +3724,8 @@ const sought = Dopa.singers.effectOf(singer, 'soughtAfter');
 if (sought && sought.refusal) reasons.push({ text: texts.soughtAfter, delta: round(sought.refusal, r.decimals) });
 
 if (Dopa.booking.holdsGrudge(state, singer.id)) reasons.push({ text: texts.grudge, delta: round(Dopa.config.booking.release.refusal, r.decimals) });
+
+if (Dopa.growth.isRetiring(state, singer.id) && !Dopa.booking.isBooked(state, singer.id)) reasons.push({ text: texts.farewell, delta: round(cfg().farewell.refusal, r.decimals) });
 for (const c of state.cast) {
 const rel = Dopa.singers.relationBetween(state.relations, singer.id, c.id);
 if (!rel) continue;
@@ -3662,7 +3776,7 @@ casting.outlookCoverage = function (state) {
 const cov = Dopa.show.coverage(state).slice();
 let left = Dopa.money.left(state.money);
 let slots = casting.need() - state.cast.length - 1;
-const pool = casting.available(state).slice().sort(byValue(indexOf(state)));
+const pool = autoPool(state).slice().sort(byValue(indexOf(state)));
 for (const s of pool) {
 if (slots <= 0) break;
 const amount = casting.amountOf(s, 'standard');
@@ -3696,7 +3810,7 @@ return cut;
 
 
 casting.autoPick = function (state) {
-const list = casting.available(state);
+const list = autoPool(state);
 if (!list.length) return null;
 const left = Dopa.money.left(state.money);
 const index = indexOf(state);
@@ -3711,7 +3825,7 @@ return list.slice().sort((a, b) => casting.amountOf(a, 'standard') - casting.amo
 casting.generationPick = function (state) {
 if (!casting.lacking(state).length) return null;
 const left = Dopa.money.left(state.money);
-const fits = casting.available(state).filter((s) => casting.amountOf(s, 'standard') <= left);
+const fits = autoPool(state).filter((s) => casting.amountOf(s, 'standard') <= left);
 if (!fits.length) return null;
 const value = byValue(indexOf(state));
 let best = null;
@@ -3970,7 +4084,7 @@ index[s.id] = i;
 });
 const byCheap = (a, b) => a.fee - b.fee || b.singer.popularity - a.singer.popularity || index[a.singer.id] - index[b.singer.id];
 const byPopular = (a, b) => b.singer.popularity - a.singer.popularity || a.fee - b.fee || index[a.singer.id] - index[b.singer.id];
-const pool = K.available(state).map((s) => ({ singer: s, fee: K.amountOf(s, sub.fee) }));
+const pool = K.standIns(state).map((s) => ({ singer: s, fee: K.amountOf(s, sub.fee) }));
 const cheapOrder = pool.slice().sort(byCheap);
 const t = state.trouble;
 const out = t ? state.singers.find((s) => s.id === t.singerId) : null;
@@ -4037,6 +4151,7 @@ let delta = 0;
 
 if (entry.booked) delta = Dopa.booking.drop(state, entry.id).delta;
 let money = state.money;
+
 if (c.refundDropped) {
 money = m.withoutLine(money, 'singer', entry.id);
 delta = m.round(delta + entry.fee);
@@ -4100,6 +4215,16 @@ Dopa.trouble = trouble;
 
 
 
+
+
+
+
+
+
+
+
+
+
 (function (global) {
 const Dopa = (global.Dopa = global.Dopa || {});
 
@@ -4126,6 +4251,11 @@ function isSurged(state, id) {
 return (state.surged || []).includes(id);
 }
 
+
+function isLastStage(state, id) {
+return Dopa.growth.isLastStage(state, id);
+}
+
 function genKeys() {
 return Dopa.config.generations.map((g) => g.key);
 }
@@ -4149,6 +4279,8 @@ return out;
 
 
 
+
+
 show.initialOrder = function (state) {
 const index = {};
 state.singers.forEach((s, i) => {
@@ -4159,7 +4291,10 @@ const lists = {};
 for (const k of keys) lists[k] = [];
 const members = state.cast.map((c) => ({ c, s: singerOf(state, c.id) })).filter((x) => x.s && lists[x.c.team]);
 const fixed = {};
+const guest = Dopa.casting.farewellGuests(state).find((s) => members.some((x) => x.s === s));
+if (guest) fixed[show.ootoriIndex(members.length)] = members.find((x) => x.s === guest);
 for (const x of members) {
+if (guest && x.s === guest) continue;
 const at = x.c.booked ? show.slotIndex(x.c.booked, members.length) : null;
 if (at !== null && !fixed[at]) fixed[at] = x;
 else lists[x.c.team].push(x.s);
@@ -4349,6 +4484,19 @@ return isSurged(state, singerId) ? slotBoost(cfg().surged, i, n) : 0;
 }
 
 
+function lastStageBoost(state, singerId, i, n) {
+return isLastStage(state, singerId) ? slotBoost(cfg().lastStage, i, n) : 0;
+}
+
+
+
+
+const FACTOR_DIGITS = 6;
+function viewBoost(boost, shortfall) {
+return boost * Dopa.util.round(shortfall, FACTOR_DIGITS);
+}
+
+
 
 function isFeatureFit(theme, singer, i, n) {
 return i >= 0 && i === show.slotIndex(Dopa.config.booking.featureSlot, n) && Dopa.singers.themeFit(singer, theme);
@@ -4459,7 +4607,7 @@ flat,
 theme,
 themeGens,
 stages,
-surged: (singer, i, n) => surgedBoost(state, singer.id, i, n),
+star: (singer, i, n) => surgedBoost(state, singer.id, i, n) + lastStageBoost(state, singer.id, i, n),
 guest: guest && state.guest ? { at: state.guest.at, length: state.guest.length, boost: guest.boost } : null,
 shortfall: show.shortfallFactor(state),
 };
@@ -4475,7 +4623,7 @@ if (o.effect.target === 'ootori' && i === n - 1) v += o.effect.value;
 }
 const feature = Dopa.config.booking.feature;
 if (feature && feature.rating && singer && isFeatureFit(eff.theme, singer, i, n)) v += feature.rating;
-if (singer) v += eff.surged(singer, i, n);
+if (singer) v += eff.star(singer, i, n);
 return v;
 }
 
@@ -4590,6 +4738,7 @@ if (ch.host) out.push({ kind: 'host', id: ch.host });
 for (const id of ch.stage || []) out.push({ kind: 'stage', id });
 if (state.guest) out.push({ kind: 'guest', id: state.guest.id });
 if (state.reuseSet) out.push({ kind: 'reuseSet', id: null });
+for (const id of state.order || []) if (isLastStage(state, id)) out.push({ kind: 'lastStage', id });
 for (const id of state.order || []) if (isSurged(state, id)) out.push({ kind: 'surged', id });
 return out;
 };
@@ -4599,9 +4748,12 @@ show.extraTexts = function (state) {
 const t = cfg().texts.extras;
 const fill = Dopa.calendar.fill;
 const keys = show.extraKeys(state);
-const names = keys.filter((x) => x.kind === 'surged').map((x) => singerOf(state, x.id).name);
-const surged = names.length ? [fill(t.surged, { names: names.join(Dopa.config.feedTexts.listSeparator) })] : [];
-const texts = keys.filter((x) => x.kind !== 'surged').map((x) => {
+const grouped = ['lastStage', 'surged'];
+const lines = grouped
+.map((kind) => ({ kind, names: keys.filter((x) => x.kind === kind).map((x) => singerOf(state, x.id).name) }))
+.filter((x) => x.names.length)
+.map((x) => fill(t[x.kind], { names: x.names.join(Dopa.config.feedTexts.listSeparator) }));
+const texts = keys.filter((x) => !grouped.includes(x.kind)).map((x) => {
 if (x.kind === 'host') return fill(t.host, { name: Dopa.money.host(x.id).name });
 if (x.kind === 'stage') return fill(t.stage, { name: Dopa.money.stageOption(x.id).name });
 if (x.kind === 'guest') {
@@ -4610,7 +4762,7 @@ return fill(t.guest, { name: g.name, what: g.what });
 }
 return t.reuseSet;
 });
-return texts.concat(surged);
+return texts.concat(lines);
 };
 
 
@@ -4669,7 +4821,9 @@ closeBonus,
 guestBoost,
 feature: isFeatureFit(eff.theme, singer, i, n),
 surged: isSurged(state, id),
-surgedBoost: surgedBoost(state, id, i, n),
+surgedBoost: viewBoost(surgedBoost(state, id, i, n), eff.shortfall),
+lastStage: isLastStage(state, id),
+lastStageBoost: viewBoost(lastStageBoost(state, id, i, n), eff.shortfall),
 };
 let ended = null;
 if (sh.index >= n) {
@@ -4739,9 +4893,12 @@ return { key, label: item ? item.label : '' };
 
 
 
+
+
 function slotViews(state) {
 const tl = Dopa.money.timeLabel;
 const list = show.slots(state);
+const shortfall = show.shortfallFactor(state);
 const keyAt = {};
 for (const s of Dopa.config.booking.slots) {
 const i = show.slotIndex(s.key, list.length);
@@ -4755,8 +4912,11 @@ timeLabel: tl(x.time),
 slotKey: keyAt[i] || null,
 booked: Dopa.booking.slotOfSinger(state, x.singerId),
 mood: Dopa.booking.moodOf(state, x.singerId),
-surgedBoost: surgedBoost(state, x.singerId, i, list.length),
+surgedBoost: viewBoost(surgedBoost(state, x.singerId, i, list.length), shortfall),
 surgedClosing: isSurged(state, x.singerId) && isClosingAt(i, list.length),
+lastStage: isLastStage(state, x.singerId),
+lastStageBoost: viewBoost(lastStageBoost(state, x.singerId, i, list.length), shortfall),
+lastStageClosing: isLastStage(state, x.singerId) && isClosingAt(i, list.length),
 }));
 }
 function guestAtView(state) {
@@ -4804,7 +4964,7 @@ total: sh.total,
 slots: slotViews(state).map((x, i) => {
 const res = sh.results[i] || null;
 const g = res ? Dopa.util.find(Dopa.config.grades, res.grade) : null;
-return { singerId: x.singerId, team: x.team, timeLabel: x.timeLabel, grade: res ? res.grade : null, gradeLabel: g ? g.label : null, score: res ? res.score : null, time: x.time, slotKey: x.slotKey, booked: x.booked, mood: x.mood, surgedBoost: x.surgedBoost, surgedClosing: x.surgedClosing };
+return { singerId: x.singerId, team: x.team, timeLabel: x.timeLabel, grade: res ? res.grade : null, gradeLabel: g ? g.label : null, score: res ? res.score : null, time: x.time, slotKey: x.slotKey, booked: x.booked, mood: x.mood, surgedBoost: x.surgedBoost, surgedClosing: x.surgedClosing, lastStage: x.lastStage, lastStageBoost: x.lastStageBoost, lastStageClosing: x.lastStageClosing };
 }),
 scores: Object.assign({}, sh.scores),
 curve: sh.curve.map((p) => Object.assign({}, p)),
@@ -5041,6 +5201,8 @@ nextTarget: j.nextTarget,
 spending: state.money.decided ? state.money.spend.map((x) => ({ key: x.key, label: x.label, value: -m.round(x.value) })) : [],
 leftAtEnd: budget.left,
 cuts: (state.cuts || []).slice(),
+
+lastStage: state.show ? state.show.results.filter((x) => Dopa.growth.isLastStage(state, x.singerId)).map((x) => x.singerId) : [],
 sponsorChecks: j.sponsorChecks.map((x) => {
 const sp = m.sponsor(x.sponsorId);
 return { sponsorId: x.sponsorId, name: sp ? sp.name : '', met: x.met };
@@ -5132,6 +5294,21 @@ Dopa.result = result;
 
 
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 (function (global) {
 const Dopa = (global.Dopa = global.Dopa || {});
 
@@ -5174,6 +5351,64 @@ return Dopa.util.clamp(p, 0, f.max);
 growth.feeNow = function (s) {
 const jitter = typeof s.feeJitter === 'number' ? s.feeJitter : 0;
 return Dopa.singers.feeAt(s.popularity, s.buzz, Dopa.singers.tierOf(s.appearances), jitter, s.trait);
+};
+
+
+
+
+
+
+
+growth.announcePlan = function (state, singerId) {
+const a = cfg().farewell.announce;
+if (!a || !(state.farewellHints || []).includes(singerId)) return null;
+const rng = Dopa.rng.create(Dopa.rng.toSeed([a.stream, Number(state.seed) >>> 0, state.year, singerId].join(':')));
+if (!rng.chance(a.rate)) return null;
+const day = rng.between(Dopa.calendar.dayIndex(a.from), Dopa.calendar.dayIndex(a.to));
+return { day, coming: rng.chance(a.lastStageBooked) };
+};
+
+growth.retiringOf = function (state, singerId) {
+return (state.retiring || []).find((x) => x.singerId === singerId) || null;
+};
+
+
+growth.isRetiring = function (state, singerId) {
+return !!growth.retiringOf(state, singerId);
+};
+
+
+growth.isAway = function (state, singerId) {
+const x = growth.retiringOf(state, singerId);
+return !!x && x.away;
+};
+
+
+
+growth.isLastStage = function (state, singerId) {
+const x = growth.retiringOf(state, singerId);
+return !!x && x.lastStage && (Dopa.booking.isBooked(state, singerId) || Dopa.casting.isCast(state, singerId));
+};
+
+
+
+growth.announceOn = function (state, day) {
+if (!(state.farewellHints || []).length || state.done.includes('offer')) return [];
+const texts = Dopa.config.feedTexts;
+const out = [];
+for (const s of state.singers) {
+const plan = growth.announcePlan(state, s.id);
+if (!plan || plan.day !== day || growth.isRetiring(state, s.id)) continue;
+const booked = Dopa.booking.isBooked(state, s.id);
+const lastStage = booked && plan.coming;
+const away = booked && !plan.coming;
+const delta = away ? Dopa.booking.drop(state, s.id, { refundDeposit: true }).delta : 0;
+state.retiring.push({ singerId: s.id, day, lastStage, away });
+const text = Dopa.calendar.fill(lastStage ? texts.retireBooked : away ? texts.retireAway : texts.retireFree, { name: s.name, amount: delta });
+const item = Object.assign(Dopa.calendar.feedItem(day, 'singer', text, away ? delta : null), { alert: true });
+out.push({ singerId: s.id, booked, lastStage, away, delta, item });
+}
+return out;
 };
 
 
@@ -5235,7 +5470,7 @@ for (const s of state.singers) drift(rng, s);
 const hinted = state.farewellHints || [];
 const leaving = {};
 for (const s of state.singers) {
-if (hinted.includes(s.id) && rng.chance(g.farewell.followThrough)) leaving[s.id] = true;
+if (growth.isRetiring(state, s.id) || (hinted.includes(s.id) && rng.chance(g.farewell.followThrough))) leaving[s.id] = true;
 }
 const farewell = state.singers.filter((s) => leaving[s.id]).map((s) => s.id);
 state.farewells = (state.farewells || []).concat(state.singers.filter((s) => leaving[s.id]).map((s) => ({ id: s.id, name: s.name, year: lastYear })));
@@ -5444,6 +5679,16 @@ Dopa.growth = growth;
 
 
 
+
+
+
+
+
+
+
+
+
+
 (function (global) {
 const Dopa = (global.Dopa = global.Dopa || {});
 
@@ -5474,6 +5719,7 @@ state.money = Dopa.money.empty();
 state.booking = null;
 state.bookings = [];
 state.surged = [];
+state.retiring = [];
 state.cast = [];
 state.offers = { declined: [], holds: {}, last: null };
 state.happened = { boom: false, scandal: false, guest: false, heavy: 0 };
@@ -5584,15 +5830,16 @@ return [{ type: 'proceed' }].concat(toggles);
 
 
 
+
 function offerActions(state) {
 const K = Dopa.casting;
 const releases = state.bookings.filter((b) => Dopa.booking.canRelease(state, b.singerId)).map((b) => ({ type: 'releaseBooking', singerId: b.singerId }));
 if (state.cast.length >= K.need()) return [{ type: 'proceed' }].concat(releases);
 const out = [{ type: 'autoOffer' }];
-const fees = Dopa.config.offer.fees;
 for (const s of byPopularity(state)) {
 if (!['free', 'held'].includes(K.statusOf(state, s.id))) continue;
-for (const f of fees) out.push({ type: 'offer', singerId: s.id, fee: f.key });
+for (const f of K.feesFor(state, s.id)) out.push({ type: 'offer', singerId: s.id, fee: f.key });
+if (K.farewellStageOf(state, s)) out.push({ type: 'offerFarewellStage', singerId: s.id });
 }
 return out.concat(releases);
 }
@@ -5817,6 +6064,7 @@ const step = cal.stepTarget(from);
 const items = [];
 const momentum = [];
 const surges = [];
+const retired = [];
 let opened = null;
 while (state.day < step.target) {
 state.day += 1;
@@ -5824,6 +6072,11 @@ const day = state.day;
 
 const note = cal.dailyNoteOn(day);
 if (note) items.push(cal.feedItem(day, 'event', note));
+
+for (const x of Dopa.growth.announceOn(state, day)) {
+items.push(x.item);
+retired.push({ singerId: x.singerId, day, booked: x.booked, lastStage: x.lastStage, away: x.away, delta: x.delta });
+}
 
 const key = cal.eventOn(day);
 if (key && !state.done.includes(key)) {
@@ -5857,6 +6110,7 @@ for (const item of items) state.feed.push(item);
 events.push({ type: 'advanced', from, to: state.day, period: step.period });
 for (const m of momentum) events.push(Object.assign({ type: 'momentum' }, m));
 for (const x of surges) events.push(Object.assign({ type: 'surged' }, x));
+for (const x of retired) events.push(Object.assign({ type: 'retireAnnounced' }, x));
 if (items.length) events.push({ type: 'fed', items: items.map((x) => Object.assign({}, x)) });
 if (opened) openEvent(state, events, opened.key, opened.random, opened.detail);
 }
@@ -6021,6 +6275,27 @@ closeEvent(state, events, { kind: 'money', summary, delta: -amount });
 
 
 
+
+function accept(state, singer, amount, feeKey, extra) {
+const label = Dopa.calendar.fill(Dopa.config.money.lineLabels.singer, { name: singer.name });
+state.cast.push({ id: singer.id, fee: amount, feeKey, team: null });
+state.money = Dopa.money.withLines(state.money, [], [{ key: 'singer', id: singer.id, label, value: amount }].concat(extra || []));
+delete state.offers.holds[singer.id];
+state.retiring = state.retiring.map((x) => (x.singerId === singer.id ? Object.assign({}, x, { lastStage: true }) : x));
+}
+
+
+
+function doFarewellStage(state, events, action) {
+const singer = state.singers.find((s) => s.id === action.singerId);
+const x = Dopa.casting.farewellStageOf(state, singer);
+const label = Dopa.calendar.fill(Dopa.config.money.lineLabels.farewellStage, { name: singer.name });
+accept(state, singer, x.fee, 'standard', [{ key: 'farewellStage', id: singer.id, label, value: x.cost }]);
+state.offers.last = { singerId: singer.id, answer: 'accept' };
+events.push({ type: 'offered', singerId: singer.id, fee: 'standard', amount: x.fee, p: 0, answer: 'accept', farewellStage: x.cost });
+}
+
+
 function offerOnce(state, events, rng, singer, feeKey) {
 const K = Dopa.casting;
 const ref = K.refusal(state, singer, feeKey);
@@ -6028,10 +6303,7 @@ const hold = K.holdChance(state, singer);
 const answer = K.answerOf(rng.next(), ref.p, hold);
 state.counts.spins.offer += 1;
 if (answer === 'accept') {
-state.cast.push({ id: singer.id, fee: ref.amount, feeKey, team: null });
-const label = Dopa.calendar.fill(Dopa.config.money.lineLabels.singer, { name: singer.name });
-state.money = Dopa.money.withLines(state.money, [], [{ key: 'singer', id: singer.id, label, value: ref.amount }]);
-delete state.offers.holds[singer.id];
+accept(state, singer, ref.amount, feeKey);
 } else if (answer === 'decline') {
 state.offers.declined.push(singer.id);
 delete state.offers.holds[singer.id];
@@ -6087,8 +6359,11 @@ const m = Dopa.money;
 const amount = m.round(state.cast.reduce((a, c) => a + c.fee, 0));
 const booked = state.cast.filter((c) => c.booked).length;
 const texts = Dopa.config.feedTexts;
-const summary = Dopa.calendar.fill(booked ? texts.offerBooked : texts.offer, { count: state.cast.length, booked, amount });
-closeEvent(state, events, { kind: 'money', summary, delta: -amount });
+
+const cost = m.round(state.money.spend.filter((x) => x.key === 'farewellStage').reduce((a, x) => a + x.value, 0));
+const text = cost > 0 ? (booked ? texts.offerBookedStage : texts.offerStage) : booked ? texts.offerBooked : texts.offer;
+const summary = Dopa.calendar.fill(text, { count: state.cast.length, booked, amount, cost });
+closeEvent(state, events, { kind: 'money', summary, delta: -m.round(amount + cost) });
 }
 
 
@@ -6330,6 +6605,8 @@ doPick(state, events, action);
 doPickBooking(state, events, action);
 } else if (type === 'offer') {
 doOffer(state, events, action);
+} else if (type === 'offerFarewellStage') {
+doFarewellStage(state, events, action);
 } else if (type === 'autoOffer') {
 doAutoOffer(state, events);
 } else if (type === 'releaseBooking') {
@@ -6527,12 +6804,14 @@ const blockers = count >= need ? [] : [Dopa.calendar.fill(config.offer.texts.nee
 return {
 need,
 count,
+
 fees: config.offer.fees.map((f) => ({ key: f.key, label: f.label, rate: f.rate })),
+farewellFee: Object.assign({}, config.offer.farewell.fee),
 last: last ? { singerId: last.singerId, answer: last.answer, answerLabel: labelOf(config.offer.answers, last.answer) } : null,
 
 rows: bookedFirst(state, byPopularity(state)).map((s) => {
 const refusal = {};
-for (const f of config.offer.fees) {
+for (const f of K.feesFor(state, s.id)) {
 
 const ref = K.refusal(state, s, f.key);
 ref.leftAfter = Dopa.money.round(left - ref.amount);
@@ -6542,7 +6821,10 @@ refusal[f.key] = ref;
 
 
 const id = s.id;
-return { singerId: id, state: K.statusOf(state, id), refusal, booked: Dopa.booking.slotOfSinger(state, id), release: Dopa.booking.releaseOf(state, id), released: Dopa.booking.isReleased(state, id) };
+return { singerId: id, state: K.statusOf(state, id), refusal, booked: Dopa.booking.slotOfSinger(state, id), release: Dopa.booking.releaseOf(state, id), released: Dopa.booking.isReleased(state, id),
+
+
+farewellStage: K.farewellStageOf(state, s), displaces: K.displacesOf(state, s) };
 }),
 canProceed: blockers.length === 0,
 blockers,
@@ -6744,6 +7026,9 @@ farewellHint: hints.includes(s.id),
 dropped: dropped.includes(s.id),
 booked: Dopa.booking.slotOfSinger(state, s.id),
 surged: state.surged.includes(s.id),
+retiring: Dopa.growth.isRetiring(state, s.id),
+lastStage: Dopa.growth.isLastStage(state, s.id),
+retireAway: Dopa.growth.isAway(state, s.id),
 theme,
 }),
 ),
@@ -6886,6 +7171,7 @@ Dopa.engine = uta;
 
 
 
+
 (function (global) {
 const Dopa = (global.Dopa = global.Dopa || {});
 
@@ -7012,7 +7298,7 @@ phase: 'str', day: 'num', done: 'arr', event: 'null', meeting: 'objOrNull', draf
 choices: 'obj', money: 'obj', cast: 'arr', offers: 'obj', happened: 'obj', trouble: 'objOrNull', dropouts: 'arr',
 news: 'objOrNull', guestOffer: 'objOrNull', guest: 'objOrNull', reuseSet: 'bool', order: 'arrOrNull',
 show: 'objOrNull', borrow: 'num', cutting: 'objOrNull', cuts: 'arr', cutTimes: 'num', judged: 'objOrNull',
-feed: 'arr', counts: 'obj', bookings: 'arr', booking: 'objOrNull', grudges: 'arr', surged: 'arr',
+feed: 'arr', counts: 'obj', bookings: 'arr', booking: 'objOrNull', grudges: 'arr', surged: 'arr', retiring: 'arr',
 };
 
 function isKind(x, kind) {
@@ -7026,6 +7312,7 @@ if (kind === 'arrOrNull') return x === null || Array.isArray(x);
 if (kind === 'null') return x === null;
 return false;
 }
+
 
 
 
@@ -7065,6 +7352,7 @@ if (!s.cast.every((x) => isRunShape(x) && typeof x.id === 'string' && isNum(x.fe
 if (!s.bookings.every((x) => isRunShape(x) && typeof x.slot === 'string' && typeof x.singerId === 'string' && ['base', 'deposit', 'rest', 'mood'].every((k) => isNum(x[k])))) return false;
 if (!s.grudges.every((x) => isRunShape(x) && typeof x.singerId === 'string' && isNum(x.year))) return false;
 if (!isStrList(s.surged)) return false;
+if (!s.retiring.every((x) => isRunShape(x) && typeof x.singerId === 'string' && isNum(x.day))) return false;
 if (!isChoicesShape(s.choices)) return false;
 return true;
 }
@@ -7114,6 +7402,7 @@ if (!has('bookings')) state.bookings = [];
 if (!has('booking')) state.booking = null;
 if (!has('grudges')) state.grudges = [];
 if (!has('surged')) state.surged = [];
+if (!has('retiring')) state.retiring = [];
 }
 
 
@@ -7184,6 +7473,13 @@ Dopa.save = save;
 const Dopa = (global.Dopa = global.Dopa || {});
 
 const sim = {};
+
+
+
+
+
+
+
 
 
 
@@ -7379,9 +7675,12 @@ const cands = o.rows
 .map((r) => ({ row: r, s: byId[r.singerId], act: findAction(acts, { type: 'offer', singerId: r.singerId, fee: 'standard' }) }))
 .filter((c) => c.s && c.act);
 if (!cands.length) return acts[0];
+
+const farewellAct = (x) => findAction(acts, { type: 'offer', singerId: x.row.singerId, fee: o.farewellFee.key });
 if (policy !== 'balanced') {
 
-return sortBy(cands, (a, b) => b.s.popularity - a.s.popularity)[0].act;
+const top = sortBy(cands, (a, b) => b.s.popularity - a.s.popularity)[0];
+return farewellAct(top) || top.act;
 }
 const c = simCfg();
 const gens = v.generations.length;
@@ -7402,11 +7701,15 @@ min2 = min1;
 min1 = x.amount;
 } else if (x.amount < min2) min2 = x.amount;
 }
-const fits = scored.filter((x) => {
+
+const affordable = (x, extra) => {
 const minOther = x.amount === min1 ? (Number.isFinite(min2) ? min2 : 0) : min1;
-return x.amount + (remain - 1) * minOther <= room + 1e-9;
-});
+return x.amount + extra + (remain - 1) * minOther <= room + 1e-9;
+};
+const fits = scored.filter((x) => affordable(x, 0));
 const best = (list) => sortBy(list, (a, b) => b.score - a.score)[0];
+const last = scored.filter((x) => farewellAct(x) && affordable(x, x.row.refusal[o.farewellFee.key].amount - x.amount + (x.row.displaces ? x.row.displaces.cost : 0)));
+if (last.length) return farewellAct(best(last));
 const easy = fits.filter((x) => x.p <= c.refuseLimit);
 if (easy.length) return best(easy).act;
 if (fits.length) return best(fits).act;
@@ -7507,7 +7810,7 @@ for (const s of v.singers) byId[s.id] = s;
 const slots = v.order.slots;
 const keyOf = (id) => (byId[id] ? weightOf(byId[id], w) : 0);
 const teams = {};
-const booked = (id) => !!(byId[id] && byId[id].booked);
+const booked = (id) => !!(byId[id] && (byId[id].booked || byId[id].lastStage));
 for (const x of slots) if (!booked(x.singerId)) (teams[x.team] = teams[x.team] || []).push(x.singerId);
 const teamKeys = Object.keys(teams);
 for (const k of teamKeys) teams[k] = sortBy(teams[k], (a, b) => keyOf(a) - keyOf(b));
@@ -7642,6 +7945,13 @@ bookingsReleased: track.bookingsReleased,
 surges: track.surges,
 surgesBooked: track.surgesBooked,
 surgesToInvite: track.surgesToInvite,
+
+
+retires: track.retires,
+retiresBooked: track.retiresBooked,
+retiresAway: track.retiresAway,
+lastStagesBooked: track.lastStagesBooked,
+lastStagesInvited: track.lastStagesInvited,
 };
 }
 
@@ -7650,6 +7960,7 @@ function newTrack() {
 return {
 leftAtStage: null, guestInvited: false, subCandidates: [], cutOpened: 0, cutSingerOffered: 0, booked: 0, bookedAsRecommended: false,
 bookingsMoved: 0, bookingsReleased: 0, surges: 0, surgesBooked: 0, surgesToInvite: 0,
+retires: 0, retiresBooked: 0, retiresAway: 0, lastStagesBooked: 0, lastStagesInvited: 0,
 };
 }
 
@@ -7709,6 +8020,15 @@ track.surges += 1;
 if (ev.booked) track.surgesBooked += 1;
 else if (!res.state.done.includes('offer')) track.surgesToInvite += 1;
 }
+else if (ev.type === 'retireAnnounced') {
+track.retires += 1;
+if (ev.booked) track.retiresBooked += 1;
+if (ev.away) track.retiresAway += 1;
+}
+else if (ev.type === 'performed' && ev.lastStage) {
+if (Dopa.booking.isBooked(res.state, ev.singerId)) track.lastStagesBooked += 1;
+else track.lastStagesInvited += 1;
+}
 else if (ev.type === 'rejected') ended = 'cap';
 }
 state = res.state;
@@ -7752,6 +8072,8 @@ const subWant = Dopa.config.trouble.substitute.candidates;
 const bk = { sum: 0, firstSame: 0 };
 
 const pr = { moved: 0, released: 0, surges: 0, surgesBooked: 0, invite: 0 };
+
+const fw = { years: 0, last: 0, lastBooked: 0, lastInvited: 0, booked: 0, away: 0, free: 0, invited: 0 };
 let yearsSum = 0;
 for (const r of rows) {
 yearsSum += r.years;
@@ -7809,6 +8131,14 @@ if (y.bookingsReleased) pr.released += 1;
 pr.surges += y.surges || 0;
 pr.surgesBooked += y.surgesBooked || 0;
 if (y.surgesToInvite) pr.invite += 1;
+if (y.retires) fw.years += 1;
+if (y.lastStagesBooked || y.lastStagesInvited) fw.last += 1;
+if (y.lastStagesBooked) fw.lastBooked += 1;
+if (y.lastStagesInvited) fw.lastInvited += 1;
+fw.booked += y.retiresBooked || 0;
+fw.away += y.retiresAway || 0;
+fw.free += (y.retires || 0) - (y.retiresBooked || 0);
+fw.invited += y.lastStagesInvited || 0;
 sc.cutOpened += y.cutOpened || 0;
 sc.cutSinger += y.cutSingerOffered || 0;
 }
@@ -7876,6 +8206,14 @@ releasedYearRate: per(pr.released, t.years),
 surgeMean: per(pr.surges, t.years),
 surgeBookedRate: per(pr.surgesBooked, pr.surges),
 surgeInviteYearRate: per(pr.invite, t.years),
+
+
+retireAnnounceYearRate: per(fw.years, t.years),
+lastStageYearRate: per(fw.last, t.years),
+lastStageBookedYearRate: per(fw.lastBooked, t.years),
+lastStageInvitedYearRate: per(fw.lastInvited, t.years),
+retireAwayRate: per(fw.away, fw.booked),
+retireInviteRate: per(fw.invited, fw.free),
 };
 };
 

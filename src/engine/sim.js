@@ -35,6 +35,13 @@
   //   popular：人気の高い順に6組（払えるかは見ない）。人気の高い人から順に、大トリから前の枠へ
   //   どちらも、選べない歌手（rows の canPick が false）は選ばない。そのあと自分から約束を破らない：曲順の入れ替えは、声がけした歌手の位置を
   //   動かさない（balancedOrder）
+  //
+  // 引退を宣言した、声がけしていない歌手への打診（T-705。企画書16.5。docs/api.md 12.7 の案。T-703 の決め方に足すだけで、声がけの決め方は変えない）：
+  //   balanced：ふつうの打診の前に見る。特別な上乗せの額 ＋ 大トリから動く声がけした歌手の調整費（view の displaces）を払い、残りの枠をほかの
+  //     いちばん安い歌手で埋めても予備費が残る人がいれば、頼む（2人以上なら打診と同じ点の高い人）。無理な演出は使わない
+  //   popular：人気の高い順に頼むなかで、その歌手なら相場どおりではなく特別な上乗せで頼む（予算を見ない）
+  //   受けてもらえば大トリに入るので、そこの声がけした歌手は動く（しわ寄せ）。2つの AI が枠を動かすのはこのときだけで、曲順ではその並びのまま
+  //   確定する（balancedOrder は、ラストステージの歌手の位置も動かさない）
   // playRun({ seed, mode, policy })：1プレイを AI で更迭（か打ち切り）まで遊び、RunSummary を返す。年ごとの行（yearRow）は
   //   result の phase で（nextYear・toEnding の前に）作る。測るための読み取りなので state を読んでよい（AI の判断には使わない）
   // ===========================================================================
@@ -204,9 +211,12 @@
       .map((r) => ({ row: r, s: byId[r.singerId], act: findAction(acts, { type: 'offer', singerId: r.singerId, fee: 'standard' }) }))
       .filter((c) => c.s && c.act);
     if (!cands.length) return acts[0];
+    // T-705：引退を宣言した歌手なら、特別な上乗せの打診（頭の注）
+    const farewellAct = (x) => findAction(acts, { type: 'offer', singerId: x.row.singerId, fee: o.farewellFee.key });
     if (policy !== 'balanced') {
       // 人気の高い順（同じなら view の並び）に、相場どおりで打診（予算を見ない）
-      return sortBy(cands, (a, b) => b.s.popularity - a.s.popularity)[0].act;
+      const top = sortBy(cands, (a, b) => b.s.popularity - a.s.popularity)[0];
+      return farewellAct(top) || top.act;
     }
     const c = simCfg();
     const gens = v.generations.length;
@@ -227,11 +237,15 @@
         min1 = x.amount;
       } else if (x.amount < min2) min2 = x.amount;
     }
-    const fits = scored.filter((x) => {
+    // extra：その歌手に相場どおりより多く払う分（T-705 の特別な上乗せと調整費）
+    const affordable = (x, extra) => {
       const minOther = x.amount === min1 ? (Number.isFinite(min2) ? min2 : 0) : min1;
-      return x.amount + (remain - 1) * minOther <= room + 1e-9;
-    });
+      return x.amount + extra + (remain - 1) * minOther <= room + 1e-9;
+    };
+    const fits = scored.filter((x) => affordable(x, 0));
     const best = (list) => sortBy(list, (a, b) => b.score - a.score)[0];
+    const last = scored.filter((x) => farewellAct(x) && affordable(x, x.row.refusal[o.farewellFee.key].amount - x.amount + (x.row.displaces ? x.row.displaces.cost : 0)));
+    if (last.length) return farewellAct(best(last));
     const easy = fits.filter((x) => x.p <= c.refuseLimit);
     if (easy.length) return best(easy).act;
     if (fits.length) return best(fits).act;
@@ -332,7 +346,7 @@
     const slots = v.order.slots;
     const keyOf = (id) => (byId[id] ? weightOf(byId[id], w) : 0);
     const teams = {};
-    const booked = (id) => !!(byId[id] && byId[id].booked);
+    const booked = (id) => !!(byId[id] && (byId[id].booked || byId[id].lastStage)); // T-705：ラストステージの歌手（大トリ）も動かさない
     for (const x of slots) if (!booked(x.singerId)) (teams[x.team] = teams[x.team] || []).push(x.singerId);
     const teamKeys = Object.keys(teams);
     for (const k of teamKeys) teams[k] = sortBy(teams[k], (a, b) => keyOf(a) - keyOf(b));
@@ -467,6 +481,13 @@
       surges: track.surges,
       surgesBooked: track.surgesBooked,
       surgesToInvite: track.surgesToInvite,
+      // T-705（docs/api.md 12.4・12.7）：引退を宣言した歌手の数（そのうち声がけ済み・声がけ済みで来なかった人）、
+      // 本番でラストステージになった歌手の数（声がけした人・打診で呼んだ人）
+      retires: track.retires,
+      retiresBooked: track.retiresBooked,
+      retiresAway: track.retiresAway,
+      lastStagesBooked: track.lastStagesBooked,
+      lastStagesInvited: track.lastStagesInvited,
     };
   }
 
@@ -475,6 +496,7 @@
     return {
       leftAtStage: null, guestInvited: false, subCandidates: [], cutOpened: 0, cutSingerOffered: 0, booked: 0, bookedAsRecommended: false,
       bookingsMoved: 0, bookingsReleased: 0, surges: 0, surgesBooked: 0, surgesToInvite: 0,
+      retires: 0, retiresBooked: 0, retiresAway: 0, lastStagesBooked: 0, lastStagesInvited: 0,
     };
   }
 
@@ -534,6 +556,15 @@
           if (ev.booked) track.surgesBooked += 1;
           else if (!res.state.done.includes('offer')) track.surgesToInvite += 1;
         }
+        else if (ev.type === 'retireAnnounced') {
+          track.retires += 1;
+          if (ev.booked) track.retiresBooked += 1;
+          if (ev.away) track.retiresAway += 1;
+        }
+        else if (ev.type === 'performed' && ev.lastStage) {
+          if (Dopa.booking.isBooked(res.state, ev.singerId)) track.lastStagesBooked += 1;
+          else track.lastStagesInvited += 1;
+        }
         else if (ev.type === 'rejected') ended = 'cap';
       }
       state = res.state;
@@ -577,6 +608,8 @@
     const bk = { sum: 0, firstSame: 0 };
     // 約束と急上昇（T-704）：枠を動かした年・外した年の数、急上昇の回数の合計とそのうち声がけ済みの歌手、打診の前に声がけしていない歌手に起きた年の数
     const pr = { moved: 0, released: 0, surges: 0, surgesBooked: 0, invite: 0 };
+    // 引退宣言（T-705）：宣言のあった年、ラストステージになった年（声がけした歌手・打診で呼んだ歌手）の数と、宣言・声がけ済み・来なかった人の数の合計
+    const fw = { years: 0, last: 0, lastBooked: 0, lastInvited: 0, booked: 0, away: 0, free: 0, invited: 0 };
     let yearsSum = 0;
     for (const r of rows) {
       yearsSum += r.years;
@@ -634,6 +667,14 @@
         pr.surges += y.surges || 0;
         pr.surgesBooked += y.surgesBooked || 0;
         if (y.surgesToInvite) pr.invite += 1;
+        if (y.retires) fw.years += 1;
+        if (y.lastStagesBooked || y.lastStagesInvited) fw.last += 1;
+        if (y.lastStagesBooked) fw.lastBooked += 1;
+        if (y.lastStagesInvited) fw.lastInvited += 1;
+        fw.booked += y.retiresBooked || 0;
+        fw.away += y.retiresAway || 0;
+        fw.free += (y.retires || 0) - (y.retiresBooked || 0);
+        fw.invited += y.lastStagesInvited || 0;
         sc.cutOpened += y.cutOpened || 0;
         sc.cutSinger += y.cutSingerOffered || 0;
       }
@@ -701,6 +742,14 @@
       surgeMean: per(pr.surges, t.years),
       surgeBookedRate: per(pr.surgesBooked, pr.surges),
       surgeInviteYearRate: per(pr.invite, t.years),
+      // 参考（T-705。docs/api.md 12.4・12.7）：引退宣言のある年（目安 30〜40%。企画書16.7）、ラストステージになった年（どちらか・声がけした歌手・打診で
+      // 呼んだ歌手）、声がけ済みで宣言した歌手のうち来なかった割合、声がけなしで宣言した歌手のうちラストステージになった割合。不変条件にしない
+      retireAnnounceYearRate: per(fw.years, t.years),
+      lastStageYearRate: per(fw.last, t.years),
+      lastStageBookedYearRate: per(fw.lastBooked, t.years),
+      lastStageInvitedYearRate: per(fw.lastInvited, t.years),
+      retireAwayRate: per(fw.away, fw.booked),
+      retireInviteRate: per(fw.invited, fw.free),
     };
   };
 

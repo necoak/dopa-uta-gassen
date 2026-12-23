@@ -12,6 +12,7 @@
 // M7（T-703。企画書16.2。docs/api.md 12.6）で create の state に bookings・booking が増えた。M6 までの形の保存になければ resume が年の始めの値で埋める（fillNew）。版は変えていない。
 // M7（T-704。企画書16.3。docs/api.md 12.6）で create の state に grudges（約束を破られた歌手。年をまたいで残す）が増えた。T-703 までの形の保存になければ空で埋める（fillNew）。版は変えていない。
 // M7（T-704 の足し分。企画書16.4。D-079）で create の state に surged（今年急上昇した歌手。年の始めは空）が増えた。なければ空で埋める（fillNew）。版は変えていない。
+// M7（T-705。企画書16.5。docs/api.md 12.6）で create の state に retiring（今年引退を宣言した歌手。年の始めは空）が増えた。なければ空で埋める（fillNew）。版は変えていない。
 
 (function (global) {
   const Dopa = (global.Dopa = global.Dopa || {});
@@ -139,7 +140,7 @@
     choices: 'obj', money: 'obj', cast: 'arr', offers: 'obj', happened: 'obj', trouble: 'objOrNull', dropouts: 'arr',
     news: 'objOrNull', guestOffer: 'objOrNull', guest: 'objOrNull', reuseSet: 'bool', order: 'arrOrNull',
     show: 'objOrNull', borrow: 'num', cutting: 'objOrNull', cuts: 'arr', cutTimes: 'num', judged: 'objOrNull',
-    feed: 'arr', counts: 'obj', bookings: 'arr', booking: 'objOrNull', grudges: 'arr', surged: 'arr',
+    feed: 'arr', counts: 'obj', bookings: 'arr', booking: 'objOrNull', grudges: 'arr', surged: 'arr', retiring: 'arr',
   };
 
   function isKind(x, kind) {
@@ -166,6 +167,7 @@
   //   bookings：[{ slot: 文字列, singerId: 文字列, base・deposit・rest・mood: 数, … }]（T-703。booking.js の頭の注。年の始めは空）
   //   grudges：[{ singerId: 文字列, year: 数 }]（T-704。同じ注。年の始めには去年の分が入っていることがある）
   //   surged：[文字列]（D-079。uta.js の頭の注。年の始めは空）
+  //   retiring：[{ singerId: 文字列, day: 数, … }]（T-705。growth.js の頭の注。年の始めは空）
   // create がこれらの形を変えたら、ここも直す（tests/engine/save.test.mjs が create の形と同じかを見る）
   const COUNT_STEPS = ['month', 'week', 'day'];
   const COUNT_SPINS = ['budget', 'offer', 'search'];
@@ -192,6 +194,7 @@
     if (!s.bookings.every((x) => isRunShape(x) && typeof x.slot === 'string' && typeof x.singerId === 'string' && ['base', 'deposit', 'rest', 'mood'].every((k) => isNum(x[k])))) return false; // T-703
     if (!s.grudges.every((x) => isRunShape(x) && typeof x.singerId === 'string' && isNum(x.year))) return false; // T-704
     if (!isStrList(s.surged)) return false; // D-079
+    if (!s.retiring.every((x) => isRunShape(x) && typeof x.singerId === 'string' && isNum(x.day))) return false; // T-705
     if (!isChoicesShape(s.choices)) return false; // M5（T-502。宿題 H-054 (2)）
     return true;
   }
@@ -241,6 +244,7 @@
     if (!has('booking')) state.booking = null;
     if (!has('grudges')) state.grudges = []; // T-704：T-703 までの形の保存には、約束を破られた歌手の記録がない
     if (!has('surged')) state.surged = []; // D-079：今年の話題の印がない保存（年の始めなので空でよい）
+    if (!has('retiring')) state.retiring = []; // T-705：引退宣言のない版の保存（farewellHints はそのままで、その年の途中の宣言になる。docs/api.md 12.6）
   }
 
   // state → 保存する run（年の始めの state の写し。JSON で往復できる素のオブジェクト）。年の始めでなければ null

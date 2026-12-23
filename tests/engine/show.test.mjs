@@ -172,7 +172,7 @@ test('view.order：slots（timeLabel つき）・toriIndex・ootoriIndex（最�
   assert.equal(v.ootoriIndex, n - 1);
   assert.equal(v.guestAt, null);
   v.slots.forEach((x, i) => {
-    assert.deepEqual(Object.keys(x), ['singerId', 'team', 'time', 'timeLabel', 'slotKey', 'booked', 'mood', 'surgedBoost', 'surgedClosing']); // 後ろの5つは T-704（surged は D-079）
+    assert.deepEqual(Object.keys(x), ['singerId', 'team', 'time', 'timeLabel', 'slotKey', 'booked', 'mood', 'surgedBoost', 'surgedClosing', 'lastStage', 'lastStageBoost', 'lastStageClosing']); // slotKey からの5つは T-704（surged は D-079）、lastStage からの3つは T-705
     assert.equal(x.singerId, s.order[i]);
     assert.equal(x.timeLabel, hhmm(x.time));
   });
@@ -314,7 +314,7 @@ test('show に入るとき：showStarted { slots（曲順のとおり）, extras
   assert.deepEqual(plain(v.rivals), config.show.rivals.map((r) => ({ key: r.key, name: r.name })));
   assert.deepEqual(plain(v.rivals.map((r) => r.key)), RIVAL_KEYS);
   for (const x of v.slots) {
-    assert.deepEqual(Object.keys(x), ['singerId', 'team', 'timeLabel', 'grade', 'gradeLabel', 'score', 'time', 'slotKey', 'booked', 'mood', 'surgedBoost', 'surgedClosing']); // time は T-401（(n2)）、後ろの5つは T-704（surged は D-079）
+    assert.deepEqual(Object.keys(x), ['singerId', 'team', 'timeLabel', 'grade', 'gradeLabel', 'score', 'time', 'slotKey', 'booked', 'mood', 'surgedBoost', 'surgedClosing', 'lastStage', 'lastStageBoost', 'lastStageClosing']); // time は T-401（(n2)）、slotKey からの5つは T-704（surged は D-079）、lastStage からの3つは T-705
     assert.equal(x.grade, null);
     assert.equal(x.gradeLabel, null);
     assert.equal(x.score, null);
@@ -344,7 +344,7 @@ test('perform：出場者の数だけ。performed の中身（docs/api.md 6節�
     let prevAfter = s.show.rating;
     const allCurve = [];
     performed.forEach((e, i) => {
-      assert.deepEqual(Object.keys(e), ['type', 'index', 'singerId', 'team', 'grade', 'score', 'scores', 'ratingBefore', 'ratingAfter', 'curve', 'closeBonus', 'guestBoost', 'feature', 'surged', 'surgedBoost']); // feature・surged・surgedBoost は T-704（D-077 (2)・D-079）
+      assert.deepEqual(Object.keys(e), ['type', 'index', 'singerId', 'team', 'grade', 'score', 'scores', 'ratingBefore', 'ratingAfter', 'curve', 'closeBonus', 'guestBoost', 'feature', 'surged', 'surgedBoost', 'lastStage', 'lastStageBoost']); // feature・surged・surgedBoost は T-704（D-077 (2)・D-079）、lastStage・lastStageBoost は T-705
       assert.equal(e.index, i);
       assert.equal(e.singerId, s.order[i]);
       assert.equal(e.team, teamOf(s, e.singerId));

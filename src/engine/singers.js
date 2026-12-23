@@ -715,6 +715,9 @@
       reachLabel: singers.reachLabel(s.reach),
       relations: singers.relationsOf(relations, s.id),
       farewellHint: !!x.farewellHint,
+      retiring: !!x.retiring, // T-705（企画書16.5。docs/api.md 12.4 (x3)）：今年、引退を宣言した
+      lastStage: !!x.lastStage, // T-705：この番組がラストステージになる（声がけが生きているか、出場者のあいだ）
+      retireAway: !!x.retireAway, // T-705：宣言したが、ほかの場で最後を迎える（今年はもう来ない）
       cast: !!x.cast,
       team: x.team || null,
       dropped: !!x.dropped,

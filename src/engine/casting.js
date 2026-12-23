@@ -11,6 +11,14 @@
 //            cutOut：ケチ進行の「安い歌手に替える」で外した歌手（T-617。D-069 (1)）。初めて替えたときに money.applyCut が作る（年の始めの形にはない。
 //            年の始めの offers の形と保存の形を変えないため）。頼める歌手（available）から外す
 //
+// 引退を宣言した歌手の打診（企画書16.5・16.7。docs/api.md 12.4 (x4)(x5)。D-074 (b9)。T-705。宣言そのものは growth.js）：
+//   16.5「声がけしていなければ、かなり難しい：打診はできるが受けてもらいにくく」 → refusal の offer.farewell.refusal の分
+//   16.5「ギャラを大きく上乗せする」 → 提示 farewell（config.offer.farewell.fee。canAskFarewell の歌手だけ）
+//   16.5「無理な演出（特別なセットなど。高い）」 → farewellStageOf（相場どおりのギャラ ＋ offer.farewell.stageCost。必ず承諾。uta.js の offerFarewellStage）
+//   16.7「その歌手は大トリを求める（ほかの歌手の曲順の調整＝しわ寄せ）」 → displacesOf（頼む前に見せる見込み。実際に置くのは show.js の initialOrder）
+//   おまかせ（autoOffer）は、ほかに頼める歌手がいるあいだ引退を宣言した歌手に頼まない（頼んだ覚えのない調整費を出さないため。autoPool）。
+//   代役・ケチ進行の替わりにもならない（standIns。安く頼める相手ではないため）
+//
 // どんな打診の並びでも出場者がそろう決まり（docs/api.md 5節「足りなくなりうるときの手当ては dev-engine が決める」）：
 //   頼める歌手（出場が決まっていない・断っていない歌手）の数が、残りの枠の数と同じになったら、その歌手たちは断らず保留にもしない
 //   （お断りの確率 0。理由の行に config.offer.texts.lastResort）。お断りは「頼める歌手 > 残りの枠」のときしか起きないので、
@@ -35,7 +43,8 @@
   };
 
   casting.feeOf = function (key) {
-    return Dopa.util.find(cfg().fees, key);
+    const special = cfg().farewell.fee; // T-705：引退を宣言した歌手だけの提示
+    return key === special.key ? special : Dopa.util.find(cfg().fees, key);
   };
 
   casting.isCast = function (state, id) {
@@ -43,11 +52,12 @@
   };
 
   // 打診の画面の行の state（docs/api.md 7節：'free'・'cast'・'declined'・'held'。T-703：声がけした出場者は 'booked'。
-  // T-704：今年声がけを取り消した歌手は、もう頼めないので 'declined'（offers.declined には入れない＝断った数には数えない））
+  // T-704：今年声がけを取り消した歌手は、もう頼めないので 'declined'（offers.declined には入れない＝断った数には数えない）。
+  // T-705：引退を宣言して、ほかの場で最後を迎える歌手も同じ）
   casting.statusOf = function (state, id) {
     if (state.cast.some((c) => c.id === id && c.booked)) return 'booked';
     if (casting.isCast(state, id)) return 'cast';
-    if (state.offers.declined.includes(id) || Dopa.booking.isReleased(state, id)) return 'declined';
+    if (state.offers.declined.includes(id) || Dopa.booking.isReleased(state, id) || Dopa.growth.isAway(state, id)) return 'declined';
     if (state.offers.holds[id]) return 'held';
     return 'free';
   };
@@ -58,12 +68,60 @@
   // （同じケチ進行・次のケチ進行の「替える」の相手にも、代役の候補にも戻らない）
   // T-703（D-075 H3）：声がけした歌手（state.bookings）も入れない（打診のあとは出場者なので isCast と重なる守り）
   // T-704（企画書16.3）：今年声がけを取り消した歌手も入れない（その年はもう頼めない。代役の候補・ケチ進行の替わりの歌手にもならない）
+  // T-705（企画書16.7）：引退を宣言して、ほかの場で最後を迎える歌手（growth.isAway）も入れない
   casting.available = function (state) {
     const dropped = (state.dropouts || []).map((d) => d.singerId);
     const cutOut = state.offers.cutOut || [];
     return state.singers.filter(
-      (s) => !casting.isCast(state, s.id) && !state.offers.declined.includes(s.id) && !dropped.includes(s.id) && !cutOut.includes(s.id) && !Dopa.booking.isBooked(state, s.id) && !Dopa.booking.isReleased(state, s.id),
+      (s) => !casting.isCast(state, s.id) && !state.offers.declined.includes(s.id) && !dropped.includes(s.id) && !cutOut.includes(s.id) && !Dopa.booking.isBooked(state, s.id) && !Dopa.booking.isReleased(state, s.id) && !Dopa.growth.isAway(state, s.id),
     );
+  };
+
+  // 代役（trouble.candidates）とケチ進行の替わり（money.js の singerPairs）になれる歌手：頼める歌手のうち、引退を宣言していない歌手（T-705）
+  casting.standIns = function (state) {
+    return casting.available(state).filter((s) => !Dopa.growth.isRetiring(state, s.id));
+  };
+
+  // おまかせが頼む歌手のもと（T-705）：引退を宣言していない歌手。それが1人も残っていなければ、頼める歌手の全員（必ずそろうように）
+  function autoPool(state) {
+    const list = casting.standIns(state);
+    return list.length ? list : casting.available(state);
+  }
+
+  // 引退を宣言した歌手への頼み方（特別な上乗せ・無理な演出）が出せる歌手か：宣言していて、声がけしておらず、今年まだ頼める（T-705）
+  casting.canAskFarewell = function (state, id) {
+    return Dopa.growth.isRetiring(state, id) && ['free', 'held'].includes(casting.statusOf(state, id));
+  };
+
+  // その歌手に出せる提示（config.offer.fees の並び。canAskFarewell の歌手には、後ろに特別な上乗せ config.offer.farewell.fee も）
+  casting.feesFor = function (state, id) {
+    return casting.canAskFarewell(state, id) ? cfg().fees.concat([cfg().farewell.fee]) : cfg().fees;
+  };
+
+  // 無理な演出を約束して頼んだときの { fee（相場どおりのギャラ）, cost（演出の代金）, leftAfter, over } | null（いま頼めない）。
+  // leftAfter は承諾したあとの budget.left（必ず承諾する）、over はそれが0を割るか。乱数を引かない
+  casting.farewellStageOf = function (state, singer) {
+    if (!casting.canAskFarewell(state, singer.id) || state.cast.length >= casting.need()) return null;
+    const fee = casting.amountOf(singer, 'standard');
+    const cost = Dopa.money.round(cfg().farewell.stageCost);
+    const leftAfter = Dopa.money.round(Dopa.money.left(state.money) - fee - cost);
+    return { fee, cost, leftAfter, over: leftAfter < 0 };
+  };
+
+  // 引退を宣言した歌手が受けると大トリから動く、声がけした歌手の見込み：{ singerId, slot, cost（調整費） } | null（いない・頼めない・
+  // もう別のラストステージの歌手が大トリを求めている）。調整費は曲順の確定で払う（曲順で元に戻せばかからない）
+  casting.displacesOf = function (state, singer) {
+    if (!casting.canAskFarewell(state, singer.id) || casting.farewellGuests(state).length) return null;
+    const i = Dopa.show.ootoriIndex(casting.need());
+    const b = state.bookings.find((x) => Dopa.show.slotIndex(x.slot, casting.need()) === i);
+    return b ? { singerId: b.singerId, slot: b.slot, cost: Dopa.booking.adjustCostOf(b) } : null;
+  };
+
+  // 打診で呼んだ、ラストステージの出場者（人気の高い順。同じなら顔ぶれの並び）。先頭の1人が大トリを求める（show.initialOrder）
+  casting.farewellGuests = function (state) {
+    return castSingers(state)
+      .filter((x) => !x.c.booked && Dopa.growth.isLastStage(state, x.s.id))
+      .map((x) => x.s);
   };
 
   // 頼める歌手の数 − 残りの枠の数（0 なら、頼める歌手はみんな要る）
@@ -97,6 +155,8 @@
     if (sought && sought.refusal) reasons.push({ text: texts.soughtAfter, delta: round(sought.refusal, r.decimals) });
     // T-704（企画書16.3・16.7）：去年声がけを外した歌手の分（翌年だけ）
     if (Dopa.booking.holdsGrudge(state, singer.id)) reasons.push({ text: texts.grudge, delta: round(Dopa.config.booking.release.refusal, r.decimals) });
+    // T-705（企画書16.5）：引退を宣言した歌手（声がけしていない）は、引退の場を選びたい
+    if (Dopa.growth.isRetiring(state, singer.id) && !Dopa.booking.isBooked(state, singer.id)) reasons.push({ text: texts.farewell, delta: round(cfg().farewell.refusal, r.decimals) });
     for (const c of state.cast) {
       const rel = Dopa.singers.relationBetween(state.relations, singer.id, c.id);
       if (!rel) continue;
@@ -147,7 +207,7 @@
     const cov = Dopa.show.coverage(state).slice();
     let left = Dopa.money.left(state.money);
     let slots = casting.need() - state.cast.length - 1;
-    const pool = casting.available(state).slice().sort(byValue(indexOf(state)));
+    const pool = autoPool(state).slice().sort(byValue(indexOf(state)));
     for (const s of pool) {
       if (slots <= 0) break;
       const amount = casting.amountOf(s, 'standard');
@@ -181,7 +241,7 @@
   // 収まる歌手がいなければ、いちばん安い歌手（同じなら人気の高い順、顔ぶれの並び。予算を超えてよい）。頼める歌手がいなければ null。
   // 世代の分の決め方は下の generationPick（どちらで選ぶかは uta.js の doAutoOffer が決める）。乱数を引かない
   casting.autoPick = function (state) {
-    const list = casting.available(state);
+    const list = autoPool(state);
     if (!list.length) return null;
     const left = Dopa.money.left(state.money);
     const index = indexOf(state);
@@ -196,7 +256,7 @@
   casting.generationPick = function (state) {
     if (!casting.lacking(state).length) return null;
     const left = Dopa.money.left(state.money);
-    const fits = casting.available(state).filter((s) => casting.amountOf(s, 'standard') <= left);
+    const fits = autoPool(state).filter((s) => casting.amountOf(s, 'standard') <= left);
     if (!fits.length) return null;
     const value = byValue(indexOf(state));
     let best = null;

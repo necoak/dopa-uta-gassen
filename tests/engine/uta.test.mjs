@@ -441,7 +441,7 @@ test('履歴：勢い・人気の上下は momentum のイベントで歌手の�
         if (r.state.phase === 'result' && !atResult) atResult = r.state;
         const types = r.events.map((e) => e.type);
         // 並び：advanced → momentum（あれば）→ fed（あれば）→ eventOpened
-        const order = ['advanced', 'momentum', 'surged', 'fed', // surged は T-704
+        const order = ['advanced', 'momentum', 'surged', 'retireAnnounced', 'fed', // surged は T-704、retireAnnounced は T-705
           'eventOpened', 'slotsOpened', 'showStarted'];
         if (a.type === 'advance') {
           const idx = types.map((t) => order.indexOf(t));
