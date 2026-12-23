@@ -244,6 +244,32 @@ test('16.3 機嫌が下がると本番の出来が下振れしやすい：同じ
   assert.ok(worse >= 30, `出来が下がった回 ${worse}/600（下振れしやすい、と言える数がない）`);
 });
 
+test('16.4 出来への響きは決める前の見込みに入る：曲順の画面の見込み（outlook）は、確定して機嫌が下がったあとの出来で数える', () => {
+  // 回426。見込みは3段の言い方なので、足場として目標だけを「機嫌が下がる前なら届く側・下がったあとなら届かない側」の境目に置く。
+  // 視聴率の期待値は、エンジンの内部の式（Dopa.show.expectedAvg）で同じ曲順の「確定の前（機嫌なし）」と「確定の後」を読んで境目を決める。
+  // このファイルでは、ここだけ view の外を読む
+  const x = load(noTrouble);
+  const even = x.Dopa.config.show.outlook.even;
+  let cases = 0;
+  for (let seed = 1; seed <= 20; seed += 1) {
+    let s = sixBooked(x.E, seed, 'order');
+    s = apply(x.E, s, { type: 'swap', a: 0, b: 7 }).state;
+    s = apply(x.E, s, { type: 'swap', a: 1, b: 6 }).state;
+    const after = apply(x.E, s, { type: 'proceed' }).state;
+    const calm = x.Dopa.show.expectedAvg(s);
+    const sad = x.Dopa.show.expectedAvg(after);
+    assert.ok(calm > sad, `seed ${seed}：機嫌が下がっても期待値が下がらない（${calm} → ${sad}）`);
+    const t = clone(s);
+    t.target = (calm + sad) / 2 - even;
+    const u = clone(t);
+    u.bookings = []; // 約束がなければ機嫌の下がりもない：同じ曲順・同じ目標の見込み
+    assert.equal(x.E.view(u).order.outlook.key, 'even', `seed ${seed}：足場（機嫌なしなら境目の上）`);
+    assert.equal(x.E.view(t).order.outlook.key, 'low', `seed ${seed}：枠を動かした機嫌の下がりが、決める前の見込みに入っていない`);
+    cases += 1;
+  }
+  assert.equal(cases, 20);
+});
+
 test('16.4・16.3 声がけの枠の位置（トリ・大トリなど）に打診の歌手を入れたいときは、そこにいる声がけの歌手を動かすことになり、調整費がかかる。どの位置でも同じ', () => {
   const x = load(noTrouble);
   let cases = 0;
