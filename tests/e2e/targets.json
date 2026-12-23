@@ -60,6 +60,14 @@
   "preset": "boom"
  },
  {
+  "screen": "year",
+  "preset": "retire"
+ },
+ {
+  "screen": "year",
+  "preset": "suspend"
+ },
+ {
   "screen": "budget",
   "preset": null
  },
@@ -153,6 +161,14 @@
  },
  {
   "screen": "offer",
+  "preset": "retire"
+ },
+ {
+  "screen": "offer",
+  "preset": "farewell"
+ },
+ {
+  "screen": "offer",
   "preset": "grudge"
  },
  {
@@ -205,6 +221,10 @@
  },
  {
   "screen": "trouble",
+  "preset": "suspend"
+ },
+ {
+  "screen": "trouble",
   "preset": "fill"
  },
  {
@@ -222,6 +242,10 @@
  {
   "screen": "order",
   "preset": "adjust"
+ },
+ {
+  "screen": "order",
+  "preset": "last"
  },
  {
   "screen": "order",
@@ -257,6 +281,10 @@
  },
  {
   "screen": "show",
+  "preset": "last"
+ },
+ {
+  "screen": "show",
   "preset": "guest"
  },
  {
@@ -274,6 +302,10 @@
  {
   "screen": "result",
   "preset": "retire"
+ },
+ {
+  "screen": "result",
+  "preset": "last"
  },
  {
   "screen": "result",
