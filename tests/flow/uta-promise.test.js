@@ -29,7 +29,8 @@ function load(configure) {
   return x;
 }
 // 足場（起きる回数だけを変える。規則は通常のまま）
-const noTrouble = (c) => { c.trouble.heavy.maxPerYear = 0; };
+// 活動自粛（T-706）も止める。約束の決まりを「出られなくなる」なしで見る（活動自粛が約束を破ったことにならないのは uta-suspend.test.js）
+const noTrouble = (c) => { c.trouble.heavy.maxPerYear = 0; c.trouble.suspension.rate = 0; };
 const manyTroubles = (c) => { c.trouble.heavy.base *= 25; };
 const manySurges = (c) => { c.momentumKinds.find((k) => k.key === 'surge').weight = 6; };
 const keepGoing = (c) => { c.producer.targetStart = 5; }; // 更迭されずに次の年へ

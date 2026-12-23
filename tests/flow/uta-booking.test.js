@@ -3,7 +3,9 @@
 //
 // 期待値は企画書の文（と PO の決定 D-074〜D-076）から決めた。実装の出力は写していない。数は企画書から写す
 // （声がけの枠6つ、曲順の 1・2・4・6・7・8番目、声がけ料は相場の3割ほど、合計は×0.9 前後）。config を読むのは足場（トラブルの確率を
-// 上げる・下げる、イベント枠の効き目を消した写しと比べる）だけで、そこに注を付けた。乱数はテスト側のシード付き。
+// 上げる・下げる、イベント枠の効き目を消した写しと比べる）だけで、そこに注を付けた。
+// T-705・T-706（回439）：「約束を守れば必ず出る」の例外は、降板・取り消しのほかに、打診の前の活動自粛と、引退を宣言して来ない歌手の2つ
+// （16.5・16.7。イベントで名指しする。例外そのものは uta-suspend.test.js・uta-farewell.test.js が見る）。乱数はテスト側のシード付き。
 // 読むのは view と actions と events。state を直接書き換えるのは「年の途中で相場が上がった」足場（16.3）だけ。
 
 const test = require('node:test');
@@ -31,7 +33,8 @@ function load(configure) {
   if (configure) configure(x.Dopa.config);
   return x;
 }
-const noTrouble = (c) => { c.trouble.heavy.maxPerYear = 0; }; // 足場：降板をなくす（曲順の位置・必ず出る、を降板なしで見る）
+// 足場：降板と活動自粛をなくす（曲順の位置・約束の額、を「出られなくなる」なしで見る。活動自粛は uta-suspend.test.js）
+const noTrouble = (c) => { c.trouble.heavy.maxPerYear = 0; c.trouble.suspension.rate = 0; };
 
 function apply(Eng, state, action) {
   const r = Eng.apply(state, action);
@@ -204,7 +207,8 @@ test('16.2 声がけは歌手1組につき1つの枠：同じ歌手を別の枠�
 // 16.2・16.3 断られない・必ず出る・曲順の位置
 // ---------------------------------------------------------------------------
 
-test('16.2 声がけでは打診のスロットを回さない：断られやすい（勢いの高い）6組でも、打診に入るとみな出場者にいて、返事の抽選も打診の操作もない', () => {
+test('16.2 声がけでは打診のスロットを回さない：断られやすい（勢いの高い）6組でも、打診に入るとみな（打診の前に活動自粛になった歌手を除く）出場者にいて、返事の抽選も打診の操作もない', () => {
+  let gone = 0;
   for (let seed = 1; seed <= 30; seed += 1) {
     let s = toBooking(E, seed);
     const hot = E.view(s).singers.slice().sort((a, b) => b.buzz - a.buzz).slice(0, SLOT_COUNT).map((x) => x.id);
@@ -220,12 +224,18 @@ test('16.2 声がけでは打診のスロットを回さない：断られやす
     assert.equal(byType(events, 'offered').length, 0, `seed ${seed}：返事の抽選があった`);
     assert.equal(s.counts.spins.offer, 0, `seed ${seed}：打診のスロットを回した`);
     const v = E.view(s);
-    assert.deepEqual(castOf(E, s).sort(), hot.slice().sort(), `seed ${seed}：声がけした歌手が出場者にいる`);
-    assert.equal(v.offer.count, SLOT_COUNT);
-    assert.deepEqual(plain(v.offer.rows.slice(0, SLOT_COUNT).map((x) => x.state)), Array(SLOT_COUNT).fill('booked'));
+    // 例外は活動自粛（16.5）だけ。イベントで名指しされた歌手を引いた残りが、出場者にいる
+    const suspended = byType(events, 'suspended').filter((e) => e.before).map((e) => e.singerId);
+    const stay = hot.filter((id) => !suspended.includes(id));
+    gone += SLOT_COUNT - stay.length;
+    assert.ok(suspended.every((id) => hot.includes(id)), `seed ${seed}：声がけしていない歌手の打診の前の活動自粛`);
+    assert.deepEqual(castOf(E, s).sort(), stay.slice().sort(), `seed ${seed}：声がけした歌手が出場者にいる`);
+    assert.equal(v.offer.count, stay.length);
+    assert.deepEqual(plain(v.offer.rows.slice(0, stay.length).map((x) => x.state)), Array(stay.length).fill('booked'));
     assert.ok(!E.actions(s).some((a) => (a.type === 'offer' && hot.includes(a.singerId))), '声がけした歌手を打診できる');
     for (const id of hot) assert.ok(isRejected(E.apply(s, { type: 'offer', singerId: id, fee: 'standard' })), '声がけした歌手への打診が通った');
   }
+  assert.ok(gone <= 5, `活動自粛で外れた ${gone}（例外がほとんどになっていないか）`);
 });
 
 test('16.2・16.7 枠は曲順の位置を決める：曲順の発表で、声がけした6組は1・2・4・6・7・8番目にいて、打診で呼んだ2組が3・5番目（声がけの枠でない位置）', () => {
@@ -248,13 +258,15 @@ test('16.2・16.7 枠は曲順の位置を決める：曲順の発表で、声�
   assert.equal(seen, 40);
 });
 
-test('16.3 約束を守れば必ず出る・16.2 空いた枠は打診で埋まる：ランダムに遊んでも、声がけした歌手は（降板・取り消しをしないかぎり）打診から本番まで出場者にいて本番で歌う。取り消した歌手はその年は出ない', () => {
+test('16.3 約束を守れば必ず出る・16.2 空いた枠は打診で埋まる：ランダムに遊んでも、声がけした歌手は（降板・取り消し・活動自粛・引退で来ない、のほかは）打診から本番まで出場者にいて本番で歌う。取り消した・活動自粛になった・来ないと言った歌手はその年は出ない', () => {
   const x = load((c) => { c.producer.targetStart = 20; }); // 足場：何年も続けて、年をまたいだ顔ぶれでも見る
   let years = 0;
   let bookedSung = 0;
   let dropped = 0;
   let cutSwaps = 0;
   let releasedCount = 0;
+  let suspendedBooked = 0;
+  let awayBooked = 0;
   for (let seed = 1; seed <= 150; seed += 1) {
     let booked = new Set();
     let sung = new Set();
@@ -273,6 +285,14 @@ test('16.3 約束を守れば必ず出る・16.2 空いた枠は打診で埋ま�
             released.add(e.singerId);
             releasedCount += 1;
           }
+          // 例外その1（16.5・16.7）：打診の前の活動自粛。声がけから外れ、その年は出ない（打診のあとの分は降板の画面＝troubleResolved）
+          else if (e.type === 'suspended') {
+            if (e.before) { assert.ok(booked.delete(e.singerId), `seed ${seed}：声がけしていない歌手の、打診の前の活動自粛`); released.add(e.singerId); suspendedBooked += 1; }
+          }
+          // 例外その2（16.5・16.7）：引退を宣言して、ほかの場で最後を迎える（声がけ料は戻る）。それ以外の引退宣言では約束は残る
+          else if (e.type === 'retireAnnounced') {
+            if (e.away) { assert.ok(booked.delete(e.singerId), `seed ${seed}：声がけしていない歌手が「来ない」`); released.add(e.singerId); awayBooked += 1; }
+          }
           else if (e.type === 'eventOpened' && e.key === 'offer') {
             offerOpen = true;
             const cast = new Set(castOf(x.E, result.state));
@@ -290,7 +310,7 @@ test('16.3 約束を守れば必ず出る・16.2 空いた枠は打診で埋ま�
           else if (e.type === 'showEnded') {
             years += 1;
             for (const id of booked) { assert.ok(sung.has(id), `seed ${seed}・${before.year}年目：声がけした歌手が歌わなかった`); bookedSung += 1; }
-            for (const id of released) assert.ok(!sung.has(id), `seed ${seed}・${before.year}年目：取り消した歌手が歌った`);
+            for (const id of released) assert.ok(!sung.has(id), `seed ${seed}・${before.year}年目：取り消した・活動自粛になった・来ないと言った歌手が歌った`);
           }
         }
         if (offerOpen && result.state.phase === 'offer') {
@@ -303,6 +323,8 @@ test('16.3 約束を守れば必ず出る・16.2 空いた枠は打診で埋ま�
   assert.ok(years >= 200 && bookedSung >= 800, `年 ${years}・声がけで歌った延べ ${bookedSung}`);
   assert.ok(dropped >= 5 && cutSwaps >= 20, `降板した声がけ ${dropped}・ケチ進行の歌手の入れ替え ${cutSwaps}（空回りでない）`);
   assert.ok(releasedCount >= 20, `取り消した声がけ ${releasedCount}（空回りでない）`);
+  // 例外は少ない（来ないは引退宣言の5%前後なので、ここでは起きないこともある。uta-farewell.test.js が多数で見る）
+  assert.ok(suspendedBooked >= 1 && suspendedBooked + awayBooked < bookedSung / 20, `例外：活動自粛 ${suspendedBooked}・来ない ${awayBooked}・歌った ${bookedSung}`);
 });
 
 test('16.7 組は自由：声がけした歌手も、出場歌手の発表で朱組・銀組を入れ替えられる', () => {
@@ -470,7 +492,9 @@ test('16.7 ケチ進行の「安い歌手に替える」の相手（替える歌
     const booked = filled(E, s).map((r) => r.singerId);
     s = apply(E, s, { type: 'proceed' }).state;
     if (s.phase === 'cut') continue;
-    s = reach(E, s, 'offer');
+    // 例外（16.5）：打診の前に活動自粛になった歌手は、約束から外れる（イベントで名指し。出場者に残らない）
+    const gone = [];
+    s = reach(E, s, 'offer', (b, a, r) => byType(r.events, 'suspended').forEach((e) => { if (e.before) gone.push(e.singerId); }));
     for (let n = 0; !E.actions(s).some((a) => a.type === 'proceed'); n += 1) {
       assert.ok(n < 200);
       const acts = E.actions(s);
@@ -493,7 +517,7 @@ test('16.7 ケチ進行の「安い歌手に替える」の相手（替える歌
       const pick = opts.find((q) => q.kind === 'singer') || opts[0];
       s = apply(E, s, { type: 'cut', id: pick.id }).state;
     }
-    for (const id of booked) assert.ok(castOf(E, s).includes(id), `seed ${seed}：ケチ進行で声がけの歌手が外れた`);
+    for (const id of booked) assert.equal(castOf(E, s).includes(id), !gone.includes(id), `seed ${seed}：ケチ進行で声がけの歌手が外れた（活動自粛を除く）`);
   }
   assert.ok(cuts >= 30 && pairs >= 50, `打診のあとのケチ進行 ${cuts}・「安い歌手に替える」${pairs}`);
 });

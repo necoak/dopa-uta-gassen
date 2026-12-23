@@ -125,7 +125,7 @@ function collect(seeds, opts) {
     let booked = []; // 今年の声がけ（16.3「約束を守って1年を過ごせば、必ず出てくれる」。打診に入ると出場者）
     const newYear = (n) => {
       Y = {
-        year: n, opened: [], advances: [], troubles: [], guests: [], news: [], lightBeforeOfferClosed: 0, performed: [], showEnded: null,
+        year: n, opened: [], advances: [], troubles: [], guests: [], news: [], lightBeforeOfferClosed: 0, suspendedBefore: [], performed: [], showEnded: null,
         judged: null, result: null, resultActions: null, cutEntered: 0, offered: [], shrinkBeforeAnnounce: 0, announceTeams: null, cutLeaveLeft: [],
         targetAtYear: null,
       };
@@ -183,8 +183,18 @@ function collect(seeds, opts) {
             const parts = String(e.id).split(':');
             if (parts.length === 3) { cast.delete(parts[1]); cast.add(parts[2]); }
           } else if (e.type === 'eventClosed' && e.key === 'offer') offerClosed = true;
+          // 2節・16.5・16.7：声がけした歌手の活動自粛だけは、打診の前にも起きる（約束から外れる）
+          else if (e.type === 'suspended' && e.before) {
+            Y.suspendedBefore.push({ singerId: e.singerId, wasBooked: booked.includes(e.singerId), name: Eng.view(after).singers.find((x) => x.id === e.singerId).name, lines: 0 });
+            booked = booked.filter((id) => id !== e.singerId);
+          } else if (e.type === 'retireAnnounced' && e.away) booked = booked.filter((id) => id !== e.singerId); // 16.7：引退で来ない
           else if (e.type === 'fed') {
-            for (const it of e.items) if (it.kind === 'trouble' && !offerClosed) Y.lightBeforeOfferClosed += 1;
+            for (const it of e.items) {
+              if (it.kind !== 'trouble' || offerClosed) continue;
+              // 打診の前に流れてよいのは、活動自粛の知らせ（そのイベントの歌手の名前と「活動自粛」の字）だけ
+              const hit = Y.suspendedBefore.find((x) => x.lines === 0 && it.text.includes(x.name) && it.text.includes('活動自粛'));
+              if (hit) hit.lines += 1; else Y.lightBeforeOfferClosed += 1;
+            }
           } else if (e.type === 'performed') Y.performed.push({ singerId: e.singerId, team: e.team, grade: e.grade });
           else if (e.type === 'showEnded') Y.showEnded = e;
           else if (e.type === 'yearJudged') Y.judged = e;
@@ -615,14 +625,21 @@ test('3節 打診とお断り：断られる確率の目安が打診の前に出
 test('3節 打診とお断り：すでに出る歌手に不仲の相手がいると断られやすくなり、仲よしがいると受けやすくなる（相性）', () => {
   let dislike = { up: 0, same: 0, down: 0 };
   let like = { up: 0, same: 0, down: 0 };
+  let skipped = 0;
   for (let seed = 1; seed <= 60; seed += 1) {
     const s0 = reach(E.create({ seed }), 'offer');
     const v0 = E.view(s0);
+    // 16.5：打診の前に活動自粛になった歌手は、打診の相手にならない（行はお断り、打診は通らない）
+    for (const x of v0.singers.filter((q) => q.suspended)) {
+      assert.equal(rowOf(v0, x.id).state, 'declined', `seed ${seed}：活動自粛の歌手の行`);
+      assert.ok(isRejected(offerTo(s0, x.id, 'high')), `seed ${seed}：活動自粛の歌手に打診できた`);
+    }
     for (const x of v0.singers) {
       for (const rel of x.relations) {
         const y = rel.singerId;
         if (!rowOf(v0, x.id) || !rowOf(v0, y)) continue;
         if (rowOf(v0, x.id).state === 'booked' || rowOf(v0, y).state === 'booked') continue; // 声がけした歌手は打診しない（16.2）
+        if (v0.singers.some((q) => (q.id === x.id || q.id === y) && q.suspended)) { skipped += 1; continue; } // 活動自粛の歌手（上で確かめた）
         const p0 = rowOf(v0, x.id).refusal.standard.p;
         // y を高い提示で打診して、出ることが決まった（承諾）あとの x の確率
         const r = offerTo(s0, y, 'high');
@@ -635,6 +652,7 @@ test('3節 打診とお断り：すでに出る歌手に不仲の相手がいる
       }
     }
   }
+  assert.ok(skipped <= 20, `活動自粛で飛ばした組 ${skipped}`);
   assert.ok(dislike.up + dislike.same + dislike.down >= 30 && like.up + like.same + like.down >= 30, `見た組 不仲 ${JSON.stringify(dislike)}、仲よし ${JSON.stringify(like)}`);
   assert.equal(dislike.down, 0, `不仲の相手が出るのに、確率が下がった ${JSON.stringify(dislike)}`);
   assert.ok(dislike.up > dislike.same, `不仲で確率が上がる ${JSON.stringify(dislike)}`);
@@ -765,15 +783,22 @@ test('2節 ケチ進行：予算が0を割ったら、どのイベントのあ�
 // D-013 トラブル
 // ---------------------------------------------------------------------------
 
-test('D-013 トラブル：歌手のトラブル（軽いものも重いものも）は、出場が決まったあと（打診を閉じたあと）にだけ起き、出場が決まった歌手に起きる。本番の前日までありうる', () => {
+test('D-013・2節 トラブル：歌手のトラブル（軽いものも重いものも）は、出場が決まったあと（打診を閉じたあと）にだけ起き、出場が決まった歌手に起きる。本番の前日までありうる。打診の前に起きるのは、声がけした歌手の活動自粛だけ（16.5）', () => {
   const runs = getNormalRuns();
   let heavy = 0;
   let beforeAnnounce = 0;
   let lastWeek = 0;
   let wasNotCast = 0;
+  let early = 0;
   for (const run of runs) {
     for (const Y of run.years) {
       assert.equal(Y.lightBeforeOfferClosed, 0, `seed ${run.seed}：打診を閉じる前にトラブルの履歴が流れた`);
+      assert.ok(Y.suspendedBefore.length <= 1, `seed ${run.seed}・${Y.year}年目：打診の前の活動自粛が2回（D-083：1年に1回まで）`);
+      for (const x of Y.suspendedBefore) {
+        early += 1;
+        assert.ok(x.wasBooked, `seed ${run.seed}・${Y.year}年目：声がけしていない歌手が打診の前に活動自粛`);
+        assert.equal(x.lines, 1, `seed ${run.seed}・${Y.year}年目：活動自粛の知らせの行`);
+      }
       const annDay = (Y.opened.find((x) => x.key === 'announce') || {}).day;
       for (const t of Y.troubles) {
         heavy += 1;
@@ -787,6 +812,7 @@ test('D-013 トラブル：歌手のトラブル（軽いものも重いもの�
     }
   }
   assert.equal(wasNotCast, 0, '出場が決まっていない歌手の降板');
+  assert.ok(early >= 1, `打診の前の活動自粛 ${early}`);
   assert.ok(heavy >= 100, `降板 ${heavy}`);
   assert.ok(beforeAnnounce >= 10, `出場歌手の発表より前の降板 ${beforeAnnounce}`);
   assert.ok(lastWeek >= 3, `12月最終週の降板 ${lastWeek}（本番の前日もありうる）`);

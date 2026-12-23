@@ -2,7 +2,9 @@
 // 曲順の画面の「はじめの順」の前提（持ち主：qa。回434-2。T-711 の再検証で足した）。
 // 画面（src/ui/screen-show.js）は、動かしたあとの「得」（今年の話題の上乗せの差し引き）を、曲順の画面を最初に描いたときの順からくらべる。
 // はじめの順は view になく、画面が覚えるだけ。これが嘘にならないのは、次の3つが成り立つあいだ。エンジンや保存を変えて崩れたら、ここで分かる。
-// - 企画書16.2・16.4：曲順は約束の枠どおりで始まる（開いた時点で調整なし）
+// - 企画書16.2・16.4：曲順は約束の枠どおりで始まる（開いた時点で調整なし）。例外は1つだけ（T-705。企画書16.7「（声がけしていない引退の歌手は）大トリを
+//   求める」）：打診で呼んだラストステージの歌手がいる年は、その歌手が大トリ（8番目）に入り、そこにいるはずだった声がけの歌手1組だけが「動かした」で始まる。
+//   画面（T-712）は、この形で開く曲順を前提にする
 // - docs/api.md 8.1節：続きの保存は年の始めだけ。曲順の途中（動かす前も、動かしたあとも）は保存できないので、「続きから」は年の始めに戻る
 // - 年の始めから同じ操作をたどると、同じ曲順に着く（開き直したあとの「はじめの順」が、開き直す前と同じ）
 
@@ -24,6 +26,7 @@ test('16.2・16.4・api.md 8.1 曲順は調整なしで始まり、曲順の途�
   let orders = 0;
   let moved = 0;
   let resumed = 0;
+  let bumped = 0; // ラストステージの歌手に大トリを譲った形で開いた曲順
   for (let seed = 1; seed <= SEEDS; seed += 1) {
     let state = x.E.create({ seed });
     let run = x.Dopa.save.toRun(state);
@@ -41,7 +44,13 @@ test('16.2・16.4・api.md 8.1 曲順は調整なしで始まり、曲順の途�
         seenYear = year;
         const label = `seed ${seed}・${year}年目`;
         const ids = Array.from(view.order.slots, (s) => s.singerId);
-        assert.equal(view.order.adjust.length, 0, `${label}：曲順の画面を開いた時点で調整がある`);
+        const guests = view.singers.filter((q) => q.lastStage && !q.booked);
+        const ootori = view.singers.find((q) => q.id === ids[ids.length - 1]);
+        // 大トリに声がけしていた歌手（打診で呼んだラストステージの歌手がいるときだけ、動かされていてよい）
+        const ousted = guests.length ? Array.from(view.singers).filter((q) => q.booked === 'ootori') : [];
+        assert.deepEqual(Array.from(view.order.adjust, (q) => q.singerId), ousted.map((q) => q.id), `${label}：曲順の画面を開いた時点の調整`);
+        if (guests.length) assert.ok(guests.some((q) => q.id === ootori.id), `${label}：打診で呼んだラストステージの歌手がいるのに大トリでない`);
+        if (ousted.length) bumped += 1;
         assert.equal(x.Dopa.save.toRun(state), null, `${label}：曲順の途中の state が保存できる（続きから、で動かした順に戻る）`);
         orders += 1;
         const swap = x.E.actions(state).find((a) => a.type === 'swap');
@@ -61,4 +70,5 @@ test('16.2・16.4・api.md 8.1 曲順は調整なしで始まり、曲順の途�
     }
   }
   assert.ok(orders >= SEEDS && moved >= SEEDS && resumed === orders, `見た曲順が少ない（${orders}・${moved}・${resumed}）`);
+  assert.ok(bumped >= 3, `大トリを譲った形で開いた曲順 ${bumped}（例外が空回り）`);
 });
