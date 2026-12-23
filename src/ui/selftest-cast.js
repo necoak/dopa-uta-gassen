@@ -83,16 +83,19 @@
     return { ok: true, detail: n.textContent + (o.last ? '、返事 ' + o.last.answerLabel : '') };
   }, { screen: 'offer' });
 
-  // T-710 の足し分：一覧の並び。view.offer.rows のうち、まだ頼める（free・held）今年の話題（singer.surged）の歌手だけを、声がけ済みのすぐ後ろに出す
+  // T-710 の足し分：一覧の並び。view.offer.rows のうち、まだ頼める（free・held）今年の話題（singer.surged）の歌手だけを、声がけ済みのすぐ後ろに出す。
+  // T-712：引退を宣言した歌手（retiring）は、それよりさらに前
   function listOrder(v) {
     var place = function (r) {
+      var s = findBy(v.singers, 'id', r.singerId);
       if (r.state === 'booked') return 0;
-      return (r.state === 'free' || r.state === 'held') && findBy(v.singers, 'id', r.singerId).surged ? 1 : 2;
+      if (r.state !== 'free' && r.state !== 'held') return 3;
+      return s.retiring ? 1 : s.surged ? 2 : 3;
     };
-    return [0, 1, 2].reduce(function (out, n) { return out.concat(v.offer.rows.filter(function (r) { return place(r) === n; })); }, []);
+    return [0, 1, 2, 3].reduce(function (out, n) { return out.concat(v.offer.rows.filter(function (r) { return place(r) === n; })); }, []);
   }
 
-  ui.registerSelfTest('offer：一覧の行の数・状態が view.offer.rows と同じで（並びは頼める今年の話題の歌手だけ先頭）、頼める歌手だけ押せる', function (ctx) {
+  ui.registerSelfTest('offer：一覧の行の数・状態が view.offer.rows と同じで（並びは頼める引退の歌手・今年の話題の歌手だけ先頭）、頼める歌手だけ押せる', function (ctx) {
     var v = view();
     var o = v.offer;
     if (sheetOpen(ctx.root) || spinOpen(ctx.root)) return { ok: true, detail: '詳細か返事のリール（一覧の項目は見ない）' };
@@ -113,12 +116,19 @@
       } else if ((want.state === 'free') !== !chip) return want.singerId + ' の状態の印';
       // T-710：今年声がけを取り消した歌手は、ふつうのお断りと違う字と理由。去年約束を破られた歌手の理由はエンジンの文のまま
       var decline = Dopa.config.offer.answers.filter(function (a) { return a.key === 'decline'; })[0].label;
-      if (want.state === 'declined' && (chip.hasAttribute('data-released') !== want.released || (chip.textContent === decline) === want.released)) return want.singerId + ' の「' + chip.textContent + '」が released（' + want.released + '）と合わない';
+      var ws = findBy(v.singers, 'id', want.singerId);
+      // T-712：活動自粛と、ほかの場で引退する歌手は「お断り」と言わない
+      var other = ws.suspended ? '活動自粛' : ws.retireAway ? '今年で引退' : null;
+      if (want.state === 'declined' && other && !want.released && chip.textContent !== other) return want.singerId + ' が「' + chip.textContent + '」（' + other + ' のはず）';
+      if (want.state === 'declined' && (chip.hasAttribute('data-released') !== want.released || (chip.textContent === decline) === (want.released || !!other))) return want.singerId + ' の「' + chip.textContent + '」が released（' + want.released + '）と合わない';
       if (want.state !== 'booked') {
         var why = rows[i].querySelector('[data-row-why]');
         var grudge = want.refusal.standard.reasons.some(function (x) { return x.text === Dopa.config.offer.texts.grudge; });
-        if ((why ? why.getAttribute('data-row-why') : null) !== (want.released ? 'released' : grudge ? 'grudge' : null)) return want.singerId + ' の理由の印が違う';
-        if (grudge && !want.released && why.textContent !== Dopa.config.offer.texts.grudge) return want.singerId + ' の理由が「' + why.textContent + '」';
+        var ask = want.state === 'free' || want.state === 'held';
+        var key = want.released ? 'released' : ws.suspended ? 'suspended' : ws.retireAway ? 'away' : grudge ? 'grudge' : ask && ws.retiring ? 'retiring' : null;
+        if ((why ? why.getAttribute('data-row-why') : null) !== key) return want.singerId + ' の理由の印が ' + (why && why.getAttribute('data-row-why')) + '（' + key + ' のはず）';
+        if (key && !(why.scrollWidth <= why.clientWidth + 1)) return want.singerId + ' の理由の字が切れている';
+        if (key === 'grudge' && why.textContent !== Dopa.config.offer.texts.grudge) return want.singerId + ' の理由が「' + why.textContent + '」';
       }
       var canOffer = !!ui.findActionWith('offer', { singerId: want.singerId, fee: 'standard' });
       if ((rows[i].tagName === 'BUTTON') !== canOffer) return want.singerId + ' の押せる／押せないが actions() と違う';
@@ -160,6 +170,26 @@
     return { ok: true, detail: 'そろった（' + v.offer.count + '／' + v.offer.need + '）。知らせだけの画面' };
   }, { screen: 'offer' });
 
+  function stageCosts(x) {
+    return ui.fmt.money(x.fee).replace('億円', '') + '＋' + ui.fmt.money(x.cost);
+  }
+  function seenIn(node) {
+    var r = node.getBoundingClientRect();
+    var box = node.closest('.scroll').getBoundingClientRect();
+    return r.height > 0 && r.top >= box.top - 1 && r.bottom <= box.bottom + 1;
+  }
+  // 無理な演出を選んだところ：残り・注意・主ボタンが view と同じで、代金が戻らないこと（D-082 (5)）が、頼む前に送らずに読める。悪ければその文
+  function stageProblem(root, id, row) {
+    var x = row.farewellStage;
+    if (root.querySelector('.of-after-num').textContent !== ui.fmt.money(x.leftAfter)) return '承諾したときの残りが farewellStage.leftAfter と違う';
+    if (!!root.querySelector('[data-over]') !== x.over) return '予算を超える注意が over と違う';
+    var no = root.querySelector('[data-noback]');
+    if (!no || no.innerText.indexOf('演出の代金は戻らない') < 0 || !seenIn(no)) return '演出の代金が戻らないことが見えない';
+    var b = root.querySelector('[data-primary]');
+    if (b.disabled || b.textContent.replace(/\s/g, '').indexOf(stageCosts(x)) < 0) return '主ボタンが「' + b.textContent + '」';
+    return { ok: true, detail: id + '・無理な演出 ' + stageCosts(x) };
+  }
+
   ui.registerSelfTest('offer：詳細の提示・断られる確率・理由・承諾したときの残りが refusal と同じ', function (ctx) {
     var id = sheetOpen(ctx.root);
     if (!id) return { ok: true, detail: '詳細は開いていない' };
@@ -167,10 +197,20 @@
     var row = findBy(o.rows, 'singerId', id);
     if (!row) return id + ' の行が view にない';
     var btns = ctx.root.querySelectorAll('[data-fee].of-feebtn');
-    if (btns.length !== o.fees.length) return '提示のボタンが ' + btns.length + '（view は ' + o.fees.length + '）';
+    // T-712：引退を宣言した歌手（特別な上乗せの見込みがある）だけ、特別な上乗せと無理な演出が足される
+    var fees = o.fees.concat(row.refusal[o.farewellFee.key] ? [o.farewellFee] : []);
+    var stage = ctx.root.querySelector('.of-stagebtn');
+    if (!!stage !== !!row.farewellStage) return '無理な演出のボタンの有無が違う';
+    if (!!row.farewellStage !== !!ui.findActionWith('offerFarewellStage', { singerId: id })) return '無理な演出が actions() と違う';
+    if (btns.length !== fees.length + (stage ? 1 : 0)) return '提示のボタンが ' + btns.length + '（view は ' + fees.length + '＋' + (stage ? 1 : 0) + '）';
+    if (stage && stage.innerText.replace(/\s/g, '').indexOf(stageCosts(row.farewellStage)) < 0) return '無理な演出の額が「' + stage.innerText + '」（' + stageCosts(row.farewellStage) + '）';
+    var push = ctx.root.querySelector('[data-push]');
+    if (!!push !== (fees.length > o.fees.length)) return 'しわ寄せの1行の有無が違う';
+    if (push && row.displaces && (push.innerText.indexOf(ui.fmt.money(row.displaces.cost)) < 0 || push.innerText.replace(/\s/g, '').indexOf(findBy(view().singers, 'id', row.displaces.singerId).name.replace(/\s/g, '')) < 0)) return 'しわ寄せの1行が「' + push.innerText + '」';
+    if (stage && stage.getAttribute('aria-pressed') === 'true') return stageProblem(ctx.root, id, row);
     var fee = null;
-    for (var i = 0; i < btns.length; i++) {
-      var f = o.fees[i];
+    for (var i = 0; i < fees.length; i++) {
+      var f = fees[i];
       var r = row.refusal[f.key];
       if (btns[i].getAttribute('data-fee') !== f.key) return i + '番目の提示が ' + btns[i].getAttribute('data-fee');
       if (btns[i].querySelector('.of-feebtn-amount').textContent !== ui.fmt.money(r.amount)) return f.key + ' の額が違う';
@@ -368,7 +408,7 @@
     return !!root.querySelector('.offer[data-mode="list"]');
   }
   function narrow() {
-    return window.innerHeight < ui.LIST_FULL_MIN_H;
+    return ui.listTagNarrow();
   }
   // fn を走らせ、state・イベント・確かめの途中・シート・一覧の送り位置を元に戻す
   function restoring(fn) {
@@ -561,8 +601,13 @@
       .map(function (r) { return findBy(v.singers, 'id', r.singerId); })
       .filter(function (s) { return s.surged; });
     var head = root.querySelector('[data-hot]');
+    if (!head) head = root.querySelector('[data-last]');
     if ((head ? head.getAttribute('data-hot') : '0') !== String(hot.length)) return '見出しの今年の話題が ' + (head && head.textContent) + '（頼める話題の歌手は ' + hot.length + '組）';
-    if (hot.length === 1 && head.textContent.indexOf(hot[0].name) < 0) return '見出しに名前がない';
+    // T-712：引退を宣言した歌手がいれば、その名前（話題の歌手もいれば、それぞれの数）
+    var last = v.offer.rows.filter(function (r) { return !!r.farewellStage; }).map(function (r) { return findBy(v.singers, 'id', r.singerId); });
+    if ((head ? head.getAttribute('data-last') : '0') !== String(last.length)) return '見出しの引退の歌手が ' + (head && head.textContent) + '（頼める引退の歌手は ' + last.length + '組）';
+    if (hot.length && last.length) return head.textContent === '引退 ' + last.length + '組・話題 ' + hot.length + '組' ? null : '見出しが「' + head.textContent + '」';
+    if (hot.length + last.length === 1 && head.textContent.indexOf(hot.concat(last)[0].name) < 0) return '見出しに名前がない';
     return null;
   }
 
@@ -591,11 +636,13 @@
       var v = view();
       var hot = [];
       var rest = [];
+      var last = [];
       v.offer.rows.forEach(function (r) {
         if (r.state === 'booked') return;
-        (['free', 'held'].indexOf(r.state) >= 0 && findBy(v.singers, 'id', r.singerId).surged ? hot : rest).push(r.singerId);
+        var s = findBy(v.singers, 'id', r.singerId);
+        (['free', 'held'].indexOf(r.state) < 0 ? rest : s.retiring ? last : s.surged ? hot : rest).push(r.singerId);
       });
-      return asks().join(',') === hot.concat(rest).join(',') ? null : when + '：並びが ' + asks().slice(0, 4).join(',') + '…（頼める話題の歌手は ' + (hot.join(',') || 'なし') + '）';
+      return asks().join(',') === last.concat(hot, rest).join(',') ? null : when + '：並びが ' + asks().slice(0, 4).join(',') + '…（頼める話題の歌手は ' + (hot.join(',') || 'なし') + '）';
     };
     return restoring(function () {
       ui.show('offer');
@@ -842,5 +889,115 @@
     for (var i = 0; i < rects.length; i++) if (rects[i].width > 0) tops[Math.round(rects[i].top)] = true;
     var lines = Object.keys(tops).length;
     return lines === 1 ? { ok: true, detail: '1行（注意の高さ ' + Math.round(box.getBoundingClientRect().height) + 'px）' } : '「ケチ進行」が ' + lines + '行にまたがる';
+  }, { screen: 'offer' });
+
+  // ---- T-712（企画書16.5・16.7。D-082〜D-084） ----
+  // view の戻りを一時的に替えて fn を走らせ、元に戻す（起きにくい組み合わせを、画面の描き方だけ確かめる）
+  function withView(change, fn) {
+    var real = Dopa.engine.view;
+    Dopa.engine.view = function (s) {
+      var v = real.call(Dopa.engine, s);
+      if (v && v.offer) change(v);
+      return v;
+    };
+    try {
+      return restoring(fn);
+    } finally {
+      Dopa.engine.view = real;
+      ui.show('offer');
+    }
+  }
+  ui.registerSelfTest('offer：活動自粛・ほかの場で引退・引退のうわさの行の字（「お断り」と言わない。活動自粛はラストステージより先）が、どの幅でも切れない', function (ctx) {
+    if (!listOpen(ctx.root)) return { ok: true, detail: '一覧でない' };
+    if (ui.singerInfo.openId() || ui.releaseAsk.id()) return { ok: true, detail: 'シートか確かめの途中（見ない）' };
+    var rows = view().offer.rows.filter(function (r) { return r.state === 'free'; });
+    if (rows.length < 5) return { ok: true, detail: '頼める歌手が少ない' };
+    var plan = [
+      { set: { suspended: true, lastStage: true, retiring: true }, state: 'declined', chip: '活動自粛', why: '週刊誌の報道で、今年は出られない' },
+      { set: { retiring: true, retireAway: true }, state: 'declined', chip: '今年で引退', why: 'ほかの場で最後を迎える' },
+      { set: { farewellHint: true }, state: 'free', chip: window.innerWidth < 340 ? '引退？' : '引退のうわさ', why: null },
+      { set: { farewellHint: true, surged: true }, state: 'free', chip: '引退？', why: null },
+      { set: { retiring: true, surged: true, farewellHint: true }, state: 'held', chip: '引退', why: '最後の舞台は未定。特別な頼み方がある' },
+    ];
+    return withView(function (v) {
+      plan.forEach(function (p, i) {
+        var r = findBy(v.offer.rows, 'singerId', rows[i].singerId);
+        if (r) r.state = p.state;
+        var s = findBy(v.singers, 'id', rows[i].singerId);
+        ['suspended', 'lastStage', 'retiring', 'retireAway', 'farewellHint', 'surged'].forEach(function (k) { s[k] = false; });
+        Object.keys(p.set).forEach(function (k) { s[k] = p.set[k]; });
+      });
+    }, function () {
+      ui.show('offer');
+      for (var i = 0; i < plan.length; i++) {
+        var row = ctx.root.querySelector('.of-row[data-singer="' + rows[i].singerId + '"]');
+        var chip = row.querySelector('[data-fate]');
+        if (!chip || chip.textContent !== plan[i].chip) return (i + 1) + '：札が「' + (chip && chip.textContent) + '」（「' + plan[i].chip + '」のはず）';
+        if (row.innerText.indexOf('お断り') >= 0) return (i + 1) + '：「お断り」と言っている';
+        var why = row.querySelector('[data-row-why]');
+        if ((why ? why.textContent : null) !== plan[i].why) return (i + 1) + '：理由が「' + (why && why.textContent) + '」';
+        if (why && why.scrollWidth > why.clientWidth + 1) return (i + 1) + '：理由の字が切れている';
+        var chips = row.querySelectorAll('.of-name-line > :not(.of-name)');
+        var box = row.querySelector('.of-name-line').getBoundingClientRect();
+        for (var k = 0; k < chips.length; k++) if (chips[k].getBoundingClientRect().right > box.right + 1) return (i + 1) + '：「' + chips[k].textContent + '」がはみ出す';
+        if (row.querySelector('.of-name').getBoundingClientRect().width < 40) return (i + 1) + '：名前の場所がない';
+      }
+      var first = ctx.root.querySelector('.of-list .of-row');
+      if (first.getAttribute('data-singer') !== rows[4].singerId) return '引退を宣言した歌手が先頭にいない（' + first.getAttribute('data-singer') + '）';
+      return { ok: true, detail: '5つの形' };
+    });
+  }, { screen: 'offer' });
+
+  // 無理な演出は必ず受ける：リールを回さず一覧に戻り、見込みどおりの残りになる。二度押しの2回目は、一覧の主ボタン・おまかせに届かない
+  ui.registerSelfTest('offer：無理な演出で頼むと、必ず受けて見込みどおりの残りになり、二度押しの続きでは先へ進まない', function (ctx) {
+    var id = sheetOpen(ctx.root);
+    var row = id ? findBy(view().offer.rows, 'singerId', id) : null;
+    if (!row || !row.farewellStage) return { ok: true, detail: '引退を宣言した歌手の詳細でない' };
+    var picked = ctx.root.querySelector('.of-feebtn[aria-pressed="true"]').getAttribute('data-fee');
+    var state = ui.app.state;
+    var events = ui.app.events;
+    // fill：出場者があと1組でそろう形にしてから頼む（受けると主ボタン「決めて先へ」が押せる）。しなければ「おまかせ」が押せるまま残る
+    function once(fill) {
+      ui.app.state = state;
+      openIt();
+      for (var i = 0; fill && i < 60 && view().offer.need - view().offer.count > 1; i++) {
+        var a = Dopa.engine.actions(ui.app.state).filter(function (x) { return x.type === 'offer' && x.fee === 'high' && x.singerId !== id; })[0];
+        if (!a) break;
+        ui.act(a);
+      }
+      var want = findBy(view().offer.rows, 'singerId', id).farewellStage;
+      ui.show('offer');
+      if (sheetOpen(ctx.root) !== id) return '詳細が閉じた';
+      if (!ctx.root.querySelector('.of-stagebtn[aria-pressed="true"]')) ctx.root.querySelector('.of-stagebtn').click();
+      ctx.root.querySelector('[data-primary]').click();
+      var v = view();
+      if (!listOpen(ctx.root) || !v.offer || v.offer.last.singerId !== id || v.offer.last.answer !== 'accept') return '受けて一覧に戻らない';
+      if (v.budget.left !== want.leftAfter) return '残りが ' + v.budget.left + '（見込みは ' + want.leftAfter + '）';
+      var s = findBy(v.singers, 'id', id);
+      if (!s.lastStage || ctx.root.querySelector('.of-row[data-singer="' + id + '"] [data-fate]').getAttribute('data-fate') !== 'last') return 'ラストステージの印がない';
+      var after = ui.app.state;
+      var at = performance.now();
+      ['[data-primary]', '[data-auto]'].forEach(function (sel) { var b = ctx.root.querySelector(sel); if (b && !b.disabled) tapAt(b, at, 1); });
+      if (ui.app.state !== after) return '二度押しの続きで先へ進んだ（そろった ' + v.offer.count + '／' + v.offer.need + '）';
+      seen.push(v.offer.count + '／' + v.offer.need + '・残り ' + ui.fmt.money(want.leftAfter));
+      return null;
+    }
+    // その歌手の詳細を、はじめに選んでいた頼み方で開く
+    function openIt() {
+      if (sheetOpen(ctx.root)) ctx.root.querySelector('[data-back]').click();
+      else ui.show('offer');
+      ctx.root.querySelector('.of-list [data-singer="' + id + '"]').click();
+      ctx.root.querySelector('.of-feebtn[data-fee="' + picked + '"]').click();
+    }
+    var seen = [];
+    try {
+      var bad = once(false) || once(true);
+      return bad || { ok: true, detail: 'そろった ' + seen.join('、') };
+    } finally {
+      ui.app.state = state;
+      openIt();
+      ui.app.events = events;
+      ui.show('offer');
+    }
   }, { screen: 'offer' });
 })();

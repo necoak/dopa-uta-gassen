@@ -299,12 +299,18 @@
     return span;
   }
 
+  // T-712（企画書16.5・16.7。D-083）：出場者の活動自粛（kind suspension）も同じ画面。言い方だけ「活動自粛」に替え、降板とのちがい（声がけした
+  // 歌手なら声がけ料が戻らない）を1行で出す。手当ては同じ（枠を詰める・代役の候補）
   // 降板の知らせ（T-405）：赤い帯と降板した歌手の印は飾り。音と振動はこの画面では出さない（年の進行の知らせ T-406 で出す）
   function renderTrouble(root) {
     var v = view();
     var t = v.trouble;
     var s = findBy(v.singers, 'id', t.singerId);
     var team = t.team ? findBy(v.teams, 'key', t.team) : null;
+    var suspended = t.kind === 'suspension';
+    // 引退する歌手だったとき（ラストステージがなくなる）・無理な演出を約束していたとき（代金は戻らない。D-082 (5)。予算の行 farewellStage）
+    var stage = v.budget.lines.filter(function (x) { return x.key === 'farewellStage' && s && x.label.indexOf(s.name) >= 0; })[0];
+    var lost = [s && s.lastStage ? 'ラストステージはなくなる。' : null, s && s.booked ? '声がけ料は戻らない。' : null, stage ? '演出の代金は戻らない。' : null].filter(Boolean);
     var remedies = Dopa.config.trouble.remedies;
     var shrink = ui.findAction('shrink');
     var cands = t.candidates.length
@@ -313,7 +319,7 @@
       : el('p', { class: 'tb-nosub', 'data-nosub': '1', 'data-nowrap': true, text: '代役に頼める歌手が残っていない' });
     root.appendChild(
       el('div', { class: 'screen incident trouble fit' }, [
-        ui.eventHead(v, '降板の知らせ'),
+        ui.eventHead(v, suspended ? '活動自粛の知らせ' : '降板の知らせ'),
         el('section', { class: 'tb-card' + (ui.still ? '' : ' enter'), 'data-singer': t.singerId }, [
           el('p', { class: 'tb-band', 'aria-hidden': 'true' }, [
             el('span', { class: 'tb-band-mark', text: '！' }),
@@ -339,12 +345,12 @@
             el('span', { class: 'tb-who' }, [
               el('strong', { class: 'tb-name', 'data-name': true, 'data-sname': s ? s.id : null, text: s ? s.name : t.singerId }),
               // 語の途中で折れないように区切りの箱にする（マイクの印のぶん幅が減り、幅360で「降／板」と折れたため。ui.phrases）
-              el('span', { class: 'tb-what' }, ui.phrases('が' + t.kindLabel + 'で降板')),
+              el('span', { class: 'tb-what' }, ui.phrases(suspended ? 'が週刊誌の報道を受けて活動自粛' : 'が' + t.kindLabel + 'で降板')),
             ]),
             s
-              ? el('span', { class: 'tb-who-tags' }, [ui.singerTag(s), el('span', { class: 'sg-info-i', 'aria-hidden': 'true', text: 'i' })])
-              : null,
+              && el('span', { class: 'tb-who-tags' }, [ui.singerTag(s), el('span', { class: 'sg-info-i', 'aria-hidden': 'true', text: 'i' })]),
           ]),
+          (suspended || (s && s.lastStage)) && lost.length ? el('p', { class: 'tb-lost', 'data-lost': String(lost.length) }, lost.map(function (x) { return el('span', { class: 'phrase', text: x }); })) : null,
         ]),
         el('h3', { class: 'tb-sub', 'data-nowrap': true, text: labelOf(remedies, 'substitute') + '（候補 ' + t.candidates.length + '人）' }),
         cands,
@@ -587,6 +593,12 @@
       // 代役の候補がいない（詰めるだけ）
       nosub: function (seed) {
         return troubleAt(seed, false);
+      },
+      // 出場者の活動自粛（T-712。1年目。声がけした歌手で、代役の候補がいる）
+      suspend: function (seed) {
+        return seedInYear1(seed, function (v, s) {
+          return s.phase === 'trouble' && v.year === 1 && v.trouble.kind === 'suspension' && v.trouble.candidates.length > 0 && !!findBy(v.singers, 'id', v.trouble.singerId).booked;
+        });
       },
       // 候補に「穴を埋める人」（kind fill）がいる（T-505。宿題 H-056 (1)）
       fill: function (seed) {

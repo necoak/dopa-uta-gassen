@@ -129,6 +129,15 @@
       ]),
       el('p', { class: 'rs-scores', 'data-nowrap': true, text: teamLabel(v, 'shu') + ' ' + r.scores.shu + '点 ／ ' + teamLabel(v, 'gin') + ' ' + r.scores.gin + '点' }),
     ]);
+    // T-712（企画書16.5）：この番組で引退した歌手（view.result.lastStage）。だれか分かるように印（顔・ジャンルの印・ランク）を付ける
+    var last = r.lastStage.length
+      ? block('lastStage', 'ラストステージ', [
+        el('ul', { class: 'rs-last' }, r.lastStage.map(function (id) {
+          var s = v.singers.filter(function (x) { return x.id === id; })[0];
+          return el('li', { 'data-last-stage': id }, [ui.singerTag(s, { narrow: true }), el('strong', { class: 'rs-last-name', 'data-name': 'clip', 'data-sname': id, text: s.name }), el('span', { class: 'rs-last-note', 'data-nowrap': true, text: 'この番組を最後に引退' })]);
+        })),
+      ])
+      : null;
     var rivals = block('rivals', '他局の平均視聴率', [
       el('ul', { class: 'rs-lines' }, [line('自局', ui.fmt.rating(r.avgRating), { cls: 'is-us' })].concat(r.rivals.map(function (x) {
         return line(x.name, ui.fmt.rating(x.avg), { name: true, cls: x.avg === r.rivalTop ? 'is-top' : null });
@@ -158,7 +167,7 @@
         line('翌年の予算会議で引く額', r.nextBudgetPenalty > 0 ? ui.fmt.money(r.nextBudgetPenalty) : 'なし', { valueCls: r.nextBudgetPenalty > 0 ? 'neg' : null }),
       ]),
     ]);
-    return el('div', { class: 'rs-detail scroll', 'aria-label': '結果の記録' }, [teams, rivals, money, cuts, sponsors, penalty]);
+    return el('div', { class: 'rs-detail scroll', 'aria-label': '結果の記録' }, [last, teams, rivals, money, cuts, sponsors, penalty]);
   }
 
   function retireButton(action) {
@@ -359,6 +368,8 @@
       fired: resultWhere(function (r) { return r.verdict === 'fired'; }),
       // 勇退を選べる（主ボタン「次の年へ」の上に「勇退する」。記録の文字がいちばん多い）
       retire: resultWhere(function (r) { return r.canRetire; }),
+      // ラストステージの歌手がいた年（T-712）：1つだけの年
+      last: resultWhere(function (r) { return r.lastStage.length === 1; }),
       // スポンサーの条件を落とし、翌年の予算会議で引く額（nextBudgetPenalty）が0でない（T-306。宿題 H-040 の (4)）
       penalty: resultWhere(function (r) {
         return r.nextBudgetPenalty > 0 && r.sponsorChecks.some(function (x) { return !x.met; });

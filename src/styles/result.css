@@ -460,3 +460,37 @@
 .ed-team.team-draw {
   color: var(--ink-weak);
 }
+
+/* T-712：この番組で引退した歌手 */
+.rs-block[data-block='lastStage'] {
+  border-left: 4px solid #8a6510;
+  padding: 4px 8px;
+  background: #fdf6e6;
+}
+.rs-last {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.rs-last li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  line-height: 28px;
+}
+.rs-last .stag {
+  flex: none;
+}
+.rs-last-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rs-last-note {
+  flex: none;
+  margin-left: auto;
+  color: #6b4a07;
+  font-size: var(--fs-min);
+}

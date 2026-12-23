@@ -113,6 +113,35 @@
   line-height: 18px;
   white-space: nowrap;
 }
+/* 引退・活動自粛の札（T-712。ui.fateChip）：引退は黒い地に金の字（#33291a と #ffe08a は 11:1）、うわさは枠だけ（#6b4a07 と #ffffff は 8:1）、
+   活動自粛は赤（var(--lose) と #ffffff） */
+.sg-fate,
+.stag > .sg-fate {
+  flex: none;
+  box-sizing: border-box;
+  height: 18px;
+  padding: 0 5px;
+  border: 1px solid #33291a;
+  border-radius: 4px;
+  background: #33291a;
+  color: #ffe08a;
+  font-size: var(--fs-min);
+  font-weight: 700;
+  line-height: 16px;
+  white-space: nowrap;
+}
+.sg-fate.f-rumor,
+.stag > .sg-fate.f-rumor {
+  border: 1px dashed #8a6510;
+  background: #ffffff;
+  color: #6b4a07;
+}
+.sg-fate.f-suspended,
+.stag > .sg-fate.f-suspended {
+  border-color: var(--lose);
+  background: var(--lose);
+  color: #ffffff;
+}
 .sg-booked::before {
   content: '声';
   display: inline-block;

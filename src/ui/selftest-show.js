@@ -161,7 +161,7 @@
       if (row.getAttribute('data-away') !== o.adjust[i].slot) return o.adjust[i].singerId + ' の行の印が view と違う';
     }
     // 印の行（低い画面は1行の高さで切る）から、大事な札が落ちていない
-    var keys = ctx.root.querySelectorAll('.od-row .sg-booked, .od-row .sg-surged, .od-row .fit-chip');
+    var keys = ctx.root.querySelectorAll('.od-row .sg-booked, .od-row .sg-surged, .od-row .sg-fate, .od-row .fit-chip');
     for (var k = 0; k < keys.length; k++) {
       var r = keys[k].getBoundingClientRect();
       var box = keys[k].parentNode.getBoundingClientRect();
@@ -170,23 +170,41 @@
     return { ok: true, detail: '位置の名前 ' + Dopa.config.booking.slots.length + '・動いた歌手 ' + gone.length + '・札 ' + keys.length };
   }, { screen: 'order' });
 
-  ui.registerSelfTest('order：今年の話題・上乗せ・イベント枠の効き目の印が view と同じ', function (ctx) {
+  ui.registerSelfTest('order：今年の話題・ラストステージ・上乗せ・イベント枠の効き目の印が view と同じ', function (ctx) {
     var o = view().order;
     var rows = ctx.root.querySelectorAll('.od-row');
     for (var i = 0; i < o.slots.length; i++) {
       var hot = rows[i].querySelectorAll('[data-surged]').length;
-      var boost = rows[i].querySelector('[data-boost]');
+      var boost = rows[i].querySelector('[data-surged] [data-boost]');
+      // T-712：ラストステージの札と上乗せ（うわさの札は曲順には出さない）
+      var last = rows[i].querySelectorAll('[data-fate]');
+      if (last.length !== (o.slots[i].lastStage ? 1 : 0) || (last.length && last[0].getAttribute('data-fate') !== 'last')) return (i + 1) + '番目のラストステージの印が ' + last.length + '個（lastStage ' + o.slots[i].lastStage + '）';
+      var lb = last.length ? last[0].querySelector('[data-boost]') : null;
+      if (last.length && (!lb || lb.textContent !== ui.fmt.points(o.slots[i].lastStageBoost))) return (i + 1) + '番目のラストステージの上乗せが「' + (lb && lb.textContent) + '」';
       if (hot !== (o.slots[i].surgedBoost > 0 ? 1 : 0)) return (i + 1) + '番目の話題の印が ' + hot + '個（surgedBoost ' + o.slots[i].surgedBoost + '）';
       if ((boost ? boost.textContent : null) !== (hot ? ui.fmt.points(o.slots[i].surgedBoost) : null)) return (i + 1) + '番目の上乗せが「' + (boost && boost.textContent) + '」';
       if (!!rows[i].querySelector('[data-feature]') !== (o.featureFit && i === o.featureIndex)) return (i + 1) + '番目のイベント枠の印が違う';
     }
     // 「得」：はじめの順なら話題の歌手を全部、動かしたあとは差し引きのいちばん大きい1組だけ
     var gains = ctx.root.querySelectorAll('[data-gain]');
-    var hots = o.slots.filter(function (x) { return x.surgedBoost > 0; }).length;
+    var hots = o.slots.filter(function (x) { return boostOf(x) > 0; }).length;
+    var rest = ctx.root.querySelector('[data-gain-rest]');
+    if (rest) hots -= Number(rest.getAttribute('data-gain-rest')) - 1; // 「ほかn組」の1行
+    if (rest) gains = ctx.root.querySelectorAll('[data-gain], [data-gain-rest]');
     var want = ctx.root.querySelector('.od-gain[data-diff]') ? 1 : hots;
     if (gains.length !== want) return '「得」の話題が ' + gains.length + '組（' + want + '組のはず）';
     return { ok: true, detail: '話題 ' + hots + '組・「得」に ' + gains.length + '組' };
   }, { screen: 'order' });
+
+  // 上乗せ：今年の話題とラストステージ（T-712）
+  function boostOf(x) {
+    return x.surgedBoost + x.lastStageBoost;
+  }
+  // 箱が入れ替えを勧める形か：ボタンだけ（go）か、払うものの右に1つ（.with-go。はじめから調整のある年）
+  function asksMove(root) {
+    var box = root.querySelector('.od-deal');
+    return box.getAttribute('data-deal') === 'go' || !!box.querySelector('.od-pay.with-go');
+  }
 
   // 上の箱の「払う」の側と、主ボタンの形（2回押しの印は調整があるときだけ）
   function dealProblem(root) {
@@ -227,7 +245,7 @@
       }
       var state = ui.app.state;
       var gos = ctx.root.querySelectorAll('[data-goto]');
-      if ((ctx.root.querySelector('.od-deal').getAttribute('data-deal') === 'go') !== (gos.length > 0)) return '入れ替えのボタンがない';
+      if (asksMove(ctx.root) !== (gos.length > 0)) return '入れ替えのボタンがない';
       for (var i = 0; i < gos.length; i++) {
         ui.app.state = state;
         ui.show('order');
@@ -238,12 +256,12 @@
         var before = boxes(ctx.root);
         b.click();
         var x = findBy(view().order.slots, 'singerId', id);
-        if (x.slotKey !== key || !x.surgedClosing) return id + ' が ' + key + ' に入らない（' + x.slotKey + '）';
+        if (x.slotKey !== key || !(x.surgedClosing || x.lastStageClosing)) return id + ' が ' + key + ' に入らない（' + x.slotKey + '）';
         var bad = dealProblem(ctx.root);
         if (bad) return bad;
         // 高い画面で印の行数が変わると行の高さは変わるので、位置を比べるのは低い画面だけ（高い画面は箱と一覧の上の端）
         var after = boxes(ctx.root);
-        if (window.innerHeight < ui.LIST_FULL_MIN_H ? before !== after : before.split(' ').slice(0, 2).join() !== after.split(' ').slice(0, 2).join()) return '入れ替えで位置が動いた（' + before + ' → ' + after + '）';
+        if (ui.listTagNarrow() ? before !== after : before.split(' ').slice(0, 2).join() !== after.split(' ').slice(0, 2).join()) return '入れ替えで位置が動いた（' + before + ' → ' + after + '）';
         var r = ctx.root.querySelector('[data-restore]');
         if (r) {
           r.click();
@@ -396,7 +414,7 @@
 
   // ---- 回434-1：得にならない入れ替えを勧めない・動かしたあとの「得」・動かしたあとの札・二度押し ----
   function boostSum(o) {
-    return o.slots.reduce(function (n, x) { return n + x.surgedBoost; }, 0);
+    return o.slots.reduce(function (n, x) { return n + boostOf(x); }, 0);
   }
   // 見せる桁に丸めた数（浮動小数の端を数えない）
   function points1(v) {
@@ -422,7 +440,7 @@
       };
       for (var y = 1; y <= YEAR_LAST; y++) {
         if (!ui.drive(at(y)) || app.state.phase !== 'order') break;
-        if (view().order.slots.some(function (x) { return x.surgedBoost > 0; })) yearStates.push({ name: 'seed ' + s + '・' + y + '年目', state: app.state });
+        if (view().order.slots.some(function (x) { return boostOf(x) > 0; })) yearStates.push({ name: 'seed ' + s + '・' + y + '年目', state: app.state });
       }
     });
     Object.keys(keep).forEach(function (k) { app[k] = keep[k]; });
@@ -438,6 +456,14 @@
     }
     return null;
   }
+  // 約束のない歌手どうしの入れ替え（動かしても調整の要らない組み合わせ）を1つずつ、動かす前の形から fn(a, b) に渡す
+  function draft(state, fn) {
+    var free = Dopa.engine.view(state).order.slots.map(function (x, i) { return x.booked || x.slotKey ? -1 : i; }).filter(function (i) { return i >= 0; });
+    for (var i = 0; i < free.length; i++) for (var j = i + 1; j < free.length; j++) {
+      draw(state);
+      fn(free[i], free[j]);
+    }
+  }
   function draw(state) {
     ui.app.state = state;
     ui.app.events = [];
@@ -448,7 +474,7 @@
     var o = Dopa.engine.view(state).order;
     var out = [];
     o.slots.forEach(function (x, i) {
-      if (!(x.surgedBoost > 0) || x.surgedClosing) return;
+      if (!(boostOf(x) > 0) || x.surgedClosing || x.lastStageClosing) return;
       [o.toriIndex, o.ootoriIndex].forEach(function (to) {
         var a = ui.findActionWith('swap', { a: Math.min(i, to), b: Math.max(i, to) });
         out.push({ pair: i + ':' + to, gain: points1(boostSum(Dopa.engine.view(Dopa.engine.apply(state, a).state).order) - boostSum(o)) });
@@ -469,7 +495,7 @@
         var up = all.filter(function (g) { return g.gain > 0; });
         var gos = ctx.root.querySelectorAll('[data-goto]');
         if ((gos.length > 0) !== (up.length > 0)) return '増える入れ替えが ' + up.length + '通りなのに、ボタンが ' + gos.length + '個';
-        if ((ctx.root.querySelector('.od-deal').getAttribute('data-deal') === 'go') !== (gos.length > 0)) return 'ボタンがないのに、勧める箱が出ている';
+        if (asksMove(ctx.root) !== (gos.length > 0)) return 'ボタンがないのに、勧める箱が出ている';
         if (all.length && !gos.length) none++;
         if (all.length > up.length) refused++;
         for (var i = 0; i < gos.length; i++) {
@@ -493,22 +519,26 @@
   function gainProblem(root, base) {
     var o = view().order;
     var box = root.querySelector('.od-gain');
-    var hots = o.slots.filter(function (x) { return x.surgedBoost > 0; });
-    var same = ui.orderAsk.baseIds().every(function (id, i) { return id === o.slots[i].singerId; });
+    var hots = o.slots.filter(function (x) { return boostOf(x) > 0; });
+    // H-073：並びが違っても、合計も調整もはじめと同じなら、動かす前と同じ形（差し引きを出さない）
+    var paid = o.adjust.map(function (a) { return a.singerId; }).sort().join(' ');
+    var same = ui.orderAsk.baseIds().every(function (id, i) { return id === o.slots[i].singerId; }) || (points1(boostSum(o) - base) === 0 && paid === ui.orderAsk.baseAdjust());
     if (box.hasAttribute('data-diff') !== (!same && hots.length > 0)) return '差し引きの印が ' + box.getAttribute('data-diff') + '（はじめの順 ' + same + '・話題 ' + hots.length + '組）';
     if (!hots.length) return null;
     var head = box.querySelector('[data-gain]');
     var who = findBy(o.slots, 'singerId', head.getAttribute('data-gain'));
     var name = findBy(view().singers, 'id', who.singerId).name;
-    if (!(who.surgedBoost > 0) || box.querySelector('.od-gain-who').innerText.indexOf(name) !== 0) return '「得」にだれの話題かがない（' + box.innerText + '）';
-    if (head.innerText.indexOf('話題') !== 0) return '「得」に「話題」の字がない（' + head.innerText + '）';
-    if (same) return head.innerText.indexOf(ui.fmt.points(who.surgedBoost)) >= 0 ? null : 'はじめの順の「得」が「' + head.innerText + '」';
+    if (!(boostOf(who) > 0) || box.querySelector('.od-gain-who').innerText.indexOf(name) !== 0) return '「得」にだれの話題かがない（' + box.innerText + '）';
+    var kind = who.lastStage ? 'ラスト' : '話題';
+    if (head.innerText.indexOf(kind) !== 0) return '「得」に「' + kind + '」の字がない（' + head.innerText + '）';
+    if (same) return head.innerText.indexOf(ui.fmt.points(boostOf(who))) >= 0 ? null : 'はじめの順の「得」が「' + head.innerText + '」';
     var diff = points1(boostSum(o) - base);
     if (Number(box.getAttribute('data-diff')) !== diff) return '差し引きが ' + box.getAttribute('data-diff') + '（合計の差は ' + diff + '）';
     var go = root.querySelector('.od-deal').getAttribute('data-deal') === 'go';
     var want = diff === 0 && !go ? '増えない' : ui.fmt.points(diff);
     if (head.innerText.indexOf(want) < 0) return '「得」が「' + head.innerText + '」（「' + want + '」のはず）';
-    if (diff !== 0 && go) return '合計が動いたのに、まだ勧めている';
+    // T-712：はじめから調整のある年に「約束に戻す」で減らしたあとは、もとに戻すボタンを出す（1回で戻れる）
+    if (diff !== 0 && go && !(ui.orderAsk.baseAdjust() && diff < 0 && !paid)) return '合計が動いたのに、まだ勧めている';
     return null;
   }
 
@@ -521,14 +551,17 @@
         for (var j = i; view().order.slots[j].singerId !== ids[i];) j++;
         for (; j > i; j--) ui.act(ui.findActionWith('swap', { a: j - 1, b: j }));
       }
-      if (view().order.adjust.length) return 'はじめの順に戻しても調整が ' + view().order.adjust.length + '件';
+      // T-712：はじめの順で調整があるのは、打診で呼んだラストステージの歌手が大トリに立っているときの1件だけ
+      var o0 = view().order;
+      var guest = o0.slots[o0.ootoriIndex].lastStage && !o0.slots[o0.ootoriIndex].booked;
+      if (o0.adjust.length !== (guest && ui.orderAsk.baseAdjust() ? 1 : 0)) return 'はじめの順に戻しても調整が ' + o0.adjust.length + '件（大トリはラストステージ ' + guest + '）';
       var bad = null;
       var base = boostSum(view().order);
       draw(now);
       bad = gainProblem(ctx.root, base);
       if (bad) return bad;
       if (ctx.params.preset) return { ok: true, detail: '見本の形（差し引き ' + ctx.root.querySelector('.od-gain').getAttribute('data-diff') + '）' };
-      var seen = { up: 0, zero: 0, down: 0 };
+      var seen = { up: 0, zero: 0, down: 0, asis: 0 };
       bad = eachYear(function (state) {
         var sum = boostSum(view().order);
         var e = gainProblem(ctx.root, sum);
@@ -544,6 +577,17 @@
           var d = ctx.root.querySelector('.od-gain').getAttribute('data-diff');
           if (d !== null) seen[Number(d) > 0 ? 'up' : Number(d) < 0 ? 'down' : 'zero']++;
         }
+        // H-073：約束のない歌手どうしを入れ替えて、合計も調整も変わらなければ、動かす前と同じ形（「±0.0pt」「増えない」と言わない）
+        draft(state, function (a, b) {
+          var was = ctx.root.querySelector('.od-deal').innerText;
+          ui.run(ui.findActionWith('swap', { a: a, b: b }));
+          if (points1(boostSum(view().order) - sum) !== 0) return;
+          e = e || gainProblem(ctx.root, sum) || (ctx.root.querySelector('.od-gain').hasAttribute('data-diff') ? '差し引きが出ている' : null);
+          var now = ctx.root.querySelector('.od-deal').innerText;
+          if (!e && now !== was) e = '箱が変わった（' + was.replace(/\s+/g, ' ') + ' → ' + now.replace(/\s+/g, ' ') + '）';
+          seen.asis++;
+        });
+        if (e) return '合計の変わらない入れ替えのあと、' + e;
         // 大トリの歌手を先頭へ（大トリが話題の歌手なら、合計が減る）
         draw(state);
         ui.run(ui.findActionWith('swap', { a: 0, b: view().order.ootoriIndex }));
@@ -553,8 +597,8 @@
         return null;
       });
       if (bad) return bad;
-      if (!seen.up || !seen.zero || !seen.down) return '見たい形がない（' + JSON.stringify(seen) + '）';
-      return { ok: true, detail: '増える ' + seen.up + '・増えない ' + seen.zero + '・減る ' + seen.down };
+      if (!seen.up || !seen.zero || !seen.down || !seen.asis) return '見たい形がない（' + JSON.stringify(seen) + '）';
+      return { ok: true, detail: '増える ' + seen.up + '・増えない ' + seen.zero + '・減る ' + seen.down + '・動かす前と同じ形 ' + seen.asis };
     });
   }, { screen: 'order' });
 
@@ -571,6 +615,7 @@
       var x = o.slots[i];
       var need = [];
       if (x.surgedBoost > 0) need.push(['[data-surged]', '話題']);
+      if (x.lastStage) need.push(['[data-fate]', 'ラスト']);
       if (o.featureFit && i === o.featureIndex) need.push(['[data-feature]', '★']);
       if (x.booked && x.booked !== x.slotKey) need.push(['[data-booked]', shortOf(x.booked)]);
       for (var k = 0; k < need.length; k++) {
@@ -643,6 +688,42 @@
       });
       if (bad) return bad;
       return again ? { ok: true, detail: '入れ替え ' + pushed + '回のうち、次のボタンが残る ' + again + '回' } : '入れ替えのあとにボタンが残る年がない';
+    });
+  }, { screen: 'order' });
+
+  // T-712（企画書16.5・16.7。D-082 (2)）：打診で呼んだラストステージの歌手が大トリに立つ年は、はじめから調整がある。箱で、だれのためかと、
+  // 払うものが1目で分かり、「約束に戻す」のボタンに大トリをだれに返すかがある。押すと約束の歌手が大トリに戻って払うものがなくなり、
+  // 上乗せが減ったら、1回でもとに戻せる
+  ui.registerSelfTest('order：はじめから調整のある年（見本 last）は、だれのラストステージのためかと「大トリをだれに返すか」が分かり、戻すと払うものがなくなる', function (ctx) {
+    var o = view().order;
+    var g = o.slots[o.ootoriIndex];
+    var push = g.lastStage && !g.booked && o.adjust.some(function (a) { return a.slot === g.slotKey; });
+    if (ctx.params.preset === 'last' && !push) return '見本 last なのに、打診で呼んだラストステージの歌手が大トリにいない';
+    if (ctx.root.querySelectorAll('[data-back-to]').length !== (push ? 1 : 0)) return '「大トリをだれに返すか」の有無が違う';
+    if (!push) return { ok: true, detail: 'はじめから調整のある形でない' };
+    var name = function (id) { return findBy(view().singers, 'id', id).name; };
+    var back = o.adjust.filter(function (a) { return a.slot === g.slotKey; })[0].singerId;
+    var box = ctx.root.querySelector('.od-deal');
+    if (box.getAttribute('data-push') !== g.singerId) return '箱の印が ' + box.getAttribute('data-push');
+    var gain = box.querySelector('.od-gain').innerText.replace(/\s+/g, '');
+    if (gain.indexOf(name(g.singerId).replace(/\s+/g, '') + 'が' + shortOf(g.slotKey)) < 0 || gain.indexOf('ラスト') !== 0) return '箱の左が「' + gain + '」';
+    if (!ui.listTagNarrow() && !/のラスト(ステージ)?のため/.test(box.innerText.replace(/\s+/g, ''))) return '調整の理由がない';
+    var to = ctx.root.querySelector('[data-restore]').innerText.replace(/\s+/g, '');
+    if (to.indexOf('約束に戻す') !== 0 || to.indexOf(shortOf(g.slotKey) + 'を' + name(back).replace(/\s+/g, '') + 'へ') < 0) return '「約束に戻す」のボタンが「' + to + '」';
+    return restoring(function () {
+      ui.show('order');
+      var sum = boostSum(view().order);
+      ctx.root.querySelector('[data-restore]').click();
+      var o2 = view().order;
+      if (o2.adjust.length || o2.slots[o2.ootoriIndex].singerId !== back) return '戻しても ' + back + ' が大トリにいない（調整 ' + o2.adjust.length + '件）';
+      var lost = points1(boostSum(o2) - sum);
+      if (lost < 0) {
+        var again = ctx.root.querySelector('[data-goto="ootori"]');
+        if (!again) return '上乗せが減ったのに、もとに戻すボタンがない';
+        again.click();
+        if (view().order.slots[o2.ootoriIndex].singerId !== g.singerId) return 'もとに戻らない';
+      }
+      return { ok: true, detail: name(g.singerId) + ' のために ' + name(back) + ' が動いた。戻すと上乗せ ' + ui.fmt.points(lost) };
     });
   }, { screen: 'order' });
 
@@ -821,6 +902,7 @@
     var rows = ctx.root.querySelectorAll('.sh-list .sh-row');
     for (var i = 0; i < rows.length; i++) {
       if (!!rows[i].querySelector('[data-surged]') !== (sh.slots[i].surgedBoost > 0)) return (i + 1) + '番目の話題の印が違う';
+      if (!!rows[i].querySelector('[data-fate="last"]') !== sh.slots[i].lastStage) return (i + 1) + '番目のラストステージの印が違う';
       if (!!rows[i].querySelector('[data-feature]') !== (sh.featureFit && i === sh.featureIndex)) return (i + 1) + '番目のイベント枠の印が違う';
     }
     var card = ctx.root.querySelector('.sh-now[data-singing]');
@@ -828,6 +910,10 @@
     if (at < 0) return { ok: true, detail: '始まる前か全員のあと' };
     var hot = card.querySelector('[data-effect="surged"]');
     if ((hot ? hot.textContent.replace('話題 ', '') : null) !== (sh.slots[at].surgedBoost > 0 ? ui.fmt.points(sh.slots[at].surgedBoost) : null)) return '札の上乗せが「' + (hot && hot.textContent) + '」（' + sh.slots[at].surgedBoost + '）';
+    // T-712：ラストステージの上乗せは show の値（曲順の画面の数と変わることがある）。札の見た目（明かり・「★ラスト」）も
+    var last = card.querySelector('[data-effect="lastStage"]');
+    if ((last ? last.textContent.replace('ラスト ', '') : null) !== (sh.slots[at].lastStage ? ui.fmt.points(sh.slots[at].lastStageBoost) : null)) return '札のラストステージの上乗せが「' + (last && last.textContent) + '」（' + sh.slots[at].lastStageBoost + '）';
+    if (card.classList.contains('is-last') !== sh.slots[at].lastStage || !!card.querySelector('.sh-now-last') !== sh.slots[at].lastStage) return '札のラストステージの見た目が違う';
     if (!!card.querySelector('[data-effect="feature"]') !== (sh.featureFit && at === sh.featureIndex)) return '札のイベント枠の印が違う';
     return { ok: true, detail: (at + 1) + '組目の上乗せ ' + sh.slots[at].surgedBoost };
   }, { screen: 'show' });
@@ -837,6 +923,15 @@
     var list = ctx.root.querySelectorAll('.sh-extras li');
     if (list.length !== sh.extras.length) return '札が ' + list.length + '（extras は ' + sh.extras.length + '）';
     var hot = sh.slots.filter(function (x) { return x.surgedBoost > 0; });
+    // T-712：ラストステージの歌手がいれば、その札がさらに前（名前が切れない）
+    var last = sh.slots.filter(function (x) { return x.lastStage; });
+    var nameOf = function (x) { return findBy(view().singers, 'id', x.singerId).name; };
+    if (last.length) {
+      if (list[0].hidden || !list[0].classList.contains('last') || !last.every(function (x) { return list[0].textContent.indexOf(nameOf(x)) >= 0; })) return '先頭の札にラストステージの歌手がいない（' + list[0].textContent + '）';
+      if (list[0].scrollWidth > list[0].clientWidth + 1) return '「' + list[0].textContent + '」が切れている';
+      list = Array.prototype.slice.call(list, 1);
+      if (!list.length || list[0].hidden) return { ok: true, detail: 'ラストステージの札だけ' }; // 低い画面は1段だけ
+    }
     var seen = 0;
     for (var i = 0; i < list.length; i++) {
       if (list[i].hidden) continue;

@@ -195,4 +195,12 @@
       return bad.length ? bad.join('、') : true;
     }, { screen: name });
   });
+
+  ui.registerSelfTest('result：ラストステージの歌手が view.result.lastStage と同じ（いなければ欄を出さない）', function (ctx) {
+    var ids = Dopa.engine.view(ui.app.state).result.lastStage;
+    if (ctx.params.preset === 'last' && !ids.length) return '見本 last なのにラストステージの歌手がいない';
+    var got = Array.prototype.map.call(ctx.root.querySelectorAll('[data-last-stage]'), function (n) { return n.getAttribute('data-last-stage'); });
+    if (!!ctx.root.querySelector('[data-block="lastStage"]') !== ids.length > 0) return '欄の有無が違う';
+    return got.join() === ids.join() ? { ok: true, detail: ids.length + '組' } : got.join() + '（view は ' + ids.join() + '）';
+  }, { screen: 'result' });
 })();

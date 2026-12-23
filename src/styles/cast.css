@@ -1041,6 +1041,126 @@ div.of-row.st-cast {
     font-size: var(--fs-min);
   }
 }
+/* ---- T-712：引退を宣言した歌手（一覧の先頭の行・詳細の特別な頼み方）と、活動自粛 ---- */
+.of-hot-who.last {
+  color: #6b4a07;
+}
+.screen .of-item > .of-row.last {
+  border-color: #8a6510;
+  border-width: 2px;
+  background: #fdf6e6;
+  padding: 4px 7px;
+}
+.of-row.last .of-row-why {
+  color: #6b4a07;
+  font-weight: 700;
+}
+.of-name-line .sg-fate {
+  flex: none;
+}
+/* 低い画面の声がけ済みの札：左上に「引」（宣言・うわさ。話題の「話」は右上） */
+.of-bkc-fate {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 16px;
+  border-radius: 8px 0 6px 0;
+  background: #33291a;
+  color: #ffe08a;
+  font-size: var(--fs-min);
+  font-weight: 700;
+  line-height: 16px;
+}
+.of-bkc-fate.f-rumor {
+  background: #ffffff;
+  color: #6b4a07;
+}
+/* 枠の札と同じ行に入れて、升を高くしない */
+.of-bk .stag > .sg-fate {
+  padding: 0 2px;
+  letter-spacing: -0.06em;
+}
+.of-bk.fated .sg-booked {
+  padding: 0 3px;
+}
+.of-bk.fated .sg-booked::before {
+  content: none;
+}
+.of-fees2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.of-fees2 .of-feebtn:not(.picked) {
+  border-color: #8a6510;
+  background: #fdf6e6;
+}
+.of-reason .delta:not(.up):not(.down) {
+  color: var(--ink);
+}
+.of-noback {
+  margin: 4px 0 0;
+  color: var(--lose);
+  font-size: var(--fs-label);
+  font-weight: 700;
+}
+.of-push {
+  flex: none;
+  margin: 0;
+  padding: 3px 10px;
+  border-left: 4px solid #8a6510;
+  background: #fdf6e6;
+  font-size: var(--fs-label);
+  line-height: 1.35;
+}
+/* 低い画面で1段増えるぶん、欄と提示の上下を詰める */
+@media (max-height: 739px) {
+  .screen .of-item > .of-row.last {
+    padding-top: 2px;
+    padding-bottom: 2px;
+  }
+  .special .of-who {
+    padding: 4px 10px;
+  }
+  .special .of-reach {
+    display: none; /* くわしく見るシートにある */
+  }
+  .screen.special button.of-feebtn {
+    padding-top: 1px;
+    padding-bottom: 1px;
+    line-height: 1.15;
+  }
+  .screen.special .of-feebtn.picked {
+    padding-top: 0;
+    padding-bottom: 0;
+  }
+  .special .of-why {
+    padding-top: 4px;
+    padding-bottom: 4px;
+  }
+  .special .of-reasons {
+    margin-top: 0;
+  }
+  .special .of-reason {
+    padding: 0;
+    line-height: 1.3;
+  }
+  .special .of-push {
+    padding: 1px 8px;
+    line-height: 1.3;
+  }
+  .special .of-push-head {
+    display: none;
+  }
+  .special .of-why-p {
+    font-size: 18px;
+  }
+  .special .of-noback {
+    margin-top: 0;
+  }
+  .special .of-after-num {
+    line-height: 1.1;
+  }
+}
+
 /* 幅320：升と印の行が狭いので、枠の札の前の「声」を省く（T-709。曲順は show.css）。発表の声がけした行は、勢いを出さない（枠の札と並ばない） */
 @media (max-width: 339px) {
   .od-row .stag {

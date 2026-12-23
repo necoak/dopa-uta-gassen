@@ -313,4 +313,24 @@
     if (!p || p.disabled !== !ui.findAction('shrink')) return '主ボタン（枠を詰める）が actions() の shrink と合わない';
     return { ok: true, detail: t.kindLabel + '、' + count };
   }, { screen: 'trouble' });
+
+  // T-712（企画書16.5。D-083）：活動自粛は、見出しと文が「活動自粛」で、手当てはいつもの2つ（枠を詰める・代役の候補）。声がけした歌手なら
+  // 声がけ料が戻らないこと。手当てを決めるまで lastStage が残っていても、シートは活動自粛を先に言う
+  ui.registerSelfTest('trouble：活動自粛（kind suspension）だけ見出しと文が「活動自粛」になり、手当てと戻らないものが出る', function (ctx) {
+    var v = view();
+    var t = v.trouble;
+    var s = v.singers.filter(function (x) { return x.id === t.singerId; })[0];
+    var on = t.kind === 'suspension';
+    if (ctx.params.preset === 'suspend' && !on) return '見本 suspend が活動自粛でない（' + t.kind + '）';
+    var head = ctx.root.querySelector('.ev-head h2, h2').textContent;
+    if ((head === '活動自粛の知らせ') !== on || (!on && head !== '降板の知らせ')) return '見出しが「' + head + '」';
+    var what = ctx.root.querySelector('.tb-what').textContent.replace(/[\u200b\u00ad]/g, '');
+    if (what !== (on ? 'が週刊誌の報道を受けて活動自粛' : 'が' + t.kindLabel + 'で降板')) return '文が「' + what + '」';
+    if (/謹慎|不祥事/.test(ctx.root.textContent)) return '10節で避けた言葉がある';
+    var lost = ctx.root.querySelector('[data-lost]');
+    if (on && s.booked && (!lost || lost.textContent.indexOf('声がけ料は戻らない') < 0)) return '声がけ料が戻らないことがない';
+    if (on && ui.fateOf(s) !== 'suspended') return '活動自粛より先に ' + ui.fateOf(s);
+    if (!ui.findAction('shrink') || ctx.root.querySelector('[data-primary]').disabled) return '枠を詰めるが押せない';
+    return { ok: true, detail: t.kindLabel + '・候補 ' + t.candidates.length + '人' + (lost ? '・' + lost.textContent : '') };
+  }, { screen: 'trouble' });
 })();

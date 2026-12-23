@@ -94,7 +94,7 @@
 }
 .bk-pos-rumor {
   display: none;
-  color: #7a3333;
+  color: #6b4a07;
   font-size: var(--fs-min);
   font-weight: 700;
 }
@@ -137,9 +137,13 @@
   gap: 2px 4px;
   min-width: 0;
 }
+/* T-712：打診のうわさの札（.sg-fate.f-rumor。singer.css）と同じ見た目 */
 .chip.bk-rumor {
-  background: #f3e3e3;
-  color: #7a3333;
+  padding: 0 5px;
+  border: 1px dashed #8a6510;
+  border-radius: 4px;
+  background: #ffffff;
+  color: #6b4a07;
   font-weight: 700;
 }
 .chip.bk-changed {
@@ -373,7 +377,7 @@
     height: 36px;
   }
 }
-@media (min-height: 740px) {
+@media (min-height: 740px) and (min-width: 340px) {
   .bk-name {
     font-size: var(--fs-body);
   }
@@ -436,5 +440,9 @@
   .bk-slot .bk-name,
   .bk-row .bk-name {
     font-size: var(--fs-label);
+  }
+  .bk-slot .bk-effect {
+    white-space: normal;
+    text-wrap: balance;
   }
 }

@@ -290,6 +290,72 @@
   font-size: var(--fs-label);
 }
 
+/* 年の途中の知らせ（引退宣言・活動自粛。T-712）：年をまたいだ知らせと同じ形で、履歴の上に出る。引退は金と黒、活動自粛は赤 */
+.y-mid {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  padding: 6px 10px;
+  border: 2px solid #8a6510;
+  border-radius: 10px;
+  background: #fdf6e6;
+  cursor: pointer;
+}
+.y-mid.kind-suspend {
+  border-color: var(--lose);
+  background: #fdf3f3;
+}
+.y-mid p {
+  margin: 0;
+}
+.y-mid-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.y-mid-label {
+  flex: none;
+  padding: 0 6px;
+  border-radius: 4px;
+  background: #33291a;
+  color: #ffe08a;
+  font-size: var(--fs-label);
+  font-weight: 800;
+  line-height: 22px;
+}
+[data-mid-kind='suspend'] .y-mid-label {
+  background: var(--lose);
+  color: #ffffff;
+}
+.y-mid-head .stag {
+  flex: none;
+}
+.y-mid-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--fs-body);
+}
+.y-mid-text {
+  font-size: var(--fs-label);
+  font-weight: 700;
+}
+/* 履歴の大事な行（feed の alert）：左の線と地の色 */
+.feed-line.alert {
+  padding-left: 6px;
+  border-left: 4px solid #8a6510;
+  background: #fdf6e6;
+  font-weight: 700;
+}
+.feed-line.alert.kind-trouble {
+  border-left-color: var(--lose);
+  background: #fdf3f3;
+}
+
 /* ---- 年の進行の流れ方（T-406。飾り。遊んでいるときだけ JS が class を付ける。見本と動きを減らす設定では付かない） ---- */
 .feed .fresh {
   animation: y-feed-in 0.32s ease-out 1;

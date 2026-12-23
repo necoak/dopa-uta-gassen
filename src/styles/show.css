@@ -71,6 +71,9 @@
   align-items: center;
   gap: 6px;
 }
+.od-sum-label {
+  flex: none;
+}
 .od-sum-label,
 .od-hint,
 .od-count,
@@ -140,8 +143,27 @@
 .od-gain .neg strong {
   color: var(--lose);
 }
+.od-pay-item {
+  white-space: nowrap;
+}
 .od-pay-item strong {
   font-variant-numeric: tabular-nums;
+}
+.od-gain-push {
+  display: flex;
+  font-weight: 700;
+}
+.od-push-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.od-gain-push > :last-child {
+  flex: none;
+}
+/* ラストステージは「視聴率」の字を省く（「ラスト ＋8.0pt」） */
+.od-gain-head > .sg-fate + .od-gain-value .od-gain-unit:not(.more) {
+  display: none;
 }
 .od-deal.pay .od-pay {
   background: #fdf3f3;
@@ -218,6 +240,93 @@
   font-size: var(--fs-min);
   font-weight: 400;
 }
+/* T-712：打診で呼んだラストステージの歌手が大トリに立っている（はじめから調整がある） */
+.od-gain-head .sg-fate {
+  flex: none;
+}
+.od-because {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  letter-spacing: -0.04em;
+  margin-left: auto;
+  font-size: var(--fs-min);
+  font-weight: 700;
+  color: #6b4a07;
+}
+.od-restore-name,
+.od-go-name {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.screen .od-actions .od-restore {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  max-width: 56%;
+  line-height: 1.2;
+}
+.od-restore-to {
+  display: flex;
+  max-width: 100%;
+  font-size: var(--fs-min);
+  font-weight: 700;
+  color: #1d6b43;
+}
+/* 払うものの右に、入れ替えのボタンを1つだけ出す形 */
+.od-pay.with-go {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  padding-right: 4px;
+}
+.od-pay-lines {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0;
+  min-width: 0;
+}
+.screen .with-go button.od-go {
+  flex: none;
+  max-width: 80px;
+  letter-spacing: -0.04em;
+  height: auto;
+  min-height: var(--tap-min);
+  line-height: 14px;
+}
+.show-order:not(.asking) .with-go .od-more {
+  display: none;
+}
+@media (max-width: 379px) {
+  .order:not(.rows-narrow) .od-deal[data-ask] {
+    grid-template-columns: minmax(0, 4fr) minmax(0, 7fr);
+  }
+  [data-ask] .od-gain-head .sg-fate {
+    padding: 0 2px;
+  }
+  [data-ask] .od-gain-head strong {
+    letter-spacing: -0.06em;
+  }
+  .od-because-more {
+    display: none;
+  }
+}
+.with-go .od-go-name,
+.with-go .od-go-to,
+.od-go-cost {
+  font-size: var(--fs-min);
+}
+/* 狭いので「→ケチ進行」は、確かめのあいだ（ボタンを引っこめる）に出す。残りの赤い字と主ボタンの調整費は出ている */
+.show-order:not(.asking) .with-go .od-cut,
+.show-order.asking .with-go .od-go {
+  display: none;
+}
 /* 1回目を押したあと（確かめのあいだ） */
 .show-order.asking .od-deal {
   border-color: var(--lose);
@@ -260,6 +369,12 @@
 }
 .od-row.hot {
   background: #ffe9db;
+}
+.od-row .stag > .sg-fate {
+  padding: 0 4px;
+}
+.od-row.last {
+  background: #f6e9c6;
 }
 /* 約束の枠から動いた歌手（機嫌が下がる）。直前に動かした印より先に見せる */
 .od-row.away {
@@ -344,7 +459,8 @@
   row-gap: 2px;
 }
 /* 今年の話題の上乗せの数：「話題」の札の中の白い所（札と数字が別の行に分かれない） */
-.sg-surged > .od-boost {
+.sg-surged > .od-boost,
+.sg-fate > .od-boost {
   display: inline-block;
   height: 14px;
   margin: 2px -2px 2px 4px;
@@ -354,6 +470,10 @@
   color: #b5420a;
   line-height: 14px;
   vertical-align: top;
+}
+.sg-fate > .od-boost {
+  margin-top: 1px;
+  color: #33291a;
 }
 /* 高い画面の印の付いた行も、印は1行だけ（行の高さをそろえる）。持ち味・★テーマをうしろに並べ、入らなければ省く（くわしく見るシートにある）。
    大事な札が2つ以上の行（.busy）と、1行に入りきらない幅320は、2行に折ってよい */
@@ -439,8 +559,8 @@
   height: 24px;
   overflow: hidden;
 }
-.order.rows-narrow .busy .stag > :not(.sface):not(.sg-booked):not(.sg-surged):not(.fit-chip),
-.order.tight .busy .stag > :not(.sface):not(.sg-booked):not(.sg-surged):not(.fit-chip) {
+.order.rows-narrow .busy .stag > :not(.sface):not(.sg-booked):not(.sg-surged):not(.sg-fate):not(.fit-chip),
+.order.tight .busy .stag > :not(.sface):not(.sg-booked):not(.sg-surged):not(.sg-fate):not(.fit-chip) {
   order: 1;
 }
 /* 大事な札が2つ以上で1行だけのときは、上乗せの数を省く（「話題」の札ごと落とさない） */
@@ -476,6 +596,7 @@
   height: 15px;
   line-height: 15px;
 }
+.order.rows-narrow .od-gain-head .sg-fate,
 .order.rows-narrow .od-gain-head .sg-surged {
   height: 14px;
   padding: 0 3px;
@@ -507,6 +628,9 @@
 /* 払うものの場所（「残り …→ケチ進行」が1行に入る幅）を先に取る（いちばん長い名前では、うしろの「の時間」から省く） */
 .order.rows-narrow .od-deal[data-deal="pay"] .od-gain {
   max-width: 145px;
+}
+.order.rows-narrow .od-deal[data-push][data-ask] .od-gain {
+  max-width: 122px;
 }
 .order.rows-narrow.asking .od-now,
 .order.rows-narrow.asking .od-gain {
@@ -578,6 +702,22 @@
   .order.rows-narrow .od-deal[data-deal="pay"] .od-gain {
     max-width: 118px;
   }
+  .order.rows-narrow .od-deal[data-push][data-ask] .od-now,
+  .order.rows-narrow .od-deal[data-push][data-ask] .od-gain {
+    max-width: 102px;
+  }
+  .order.rows-narrow .od-deal[data-push] .od-now {
+    gap: 3px;
+    letter-spacing: -0.05em;
+    white-space: nowrap;
+  }
+  .screen .with-go button.od-go {
+    max-width: 76px;
+  }
+  .order.rows-narrow .od-pay.with-go {
+    gap: 2px;
+    padding: 0 1px 0 3px;
+  }
   .order.rows-narrow .od-deal[data-deal="go"] .od-now {
     gap: 3px;
     white-space: nowrap;
@@ -598,6 +738,7 @@
     padding: 0;
   }
   .sh-row .sg-surged,
+  .sh-row .sg-fate,
   .sh-row .fit-chip {
     padding: 0 2px;
   }
@@ -658,6 +799,13 @@
   }
   .order .full .stag > .sg-booked {
     padding-left: 2px;
+  }
+  .order .busy .stag > .sg-fate {
+    padding: 0 1px;
+  }
+  .order .last.busy .sg-booked::before,
+  .order .last.full .stag > .sface {
+    display: none;
   }
 }
 
@@ -740,6 +888,38 @@
 .sh-now-fit {
   margin-left: 2px;
   color: #a9d3ff;
+  font-weight: 700;
+}
+/* T-712：ラストステージ。上からの明かりと金の縁（静止画でも分かる見た目。動きなし） */
+.sh-now.is-last:not(.grade-legend) {
+  background: linear-gradient(180deg, #4a3a12, #1f2a38 70%);
+  box-shadow: inset 0 0 0 1px #d9b24c;
+}
+.sh-last-light {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(ellipse 45% 90% at 32% 0%, rgba(255, 236, 170, 0.35), transparent 75%);
+}
+.sh-now.is-last .sh-now-body,
+.sh-now.is-last .sh-grade-box {
+  position: relative;
+}
+.sh-now-intro.both .sh-pt {
+  display: none;
+}
+@media (max-width: 339px) {
+  .sh-now-intro.both .sg-rank {
+    display: none;
+  }
+  .sh-now-intro.both > [data-effect] {
+    padding: 0 1px;
+    letter-spacing: -0.04em;
+  }
+}
+.sh-now-last {
+  margin-left: 6px;
+  color: #ffe08a;
   font-weight: 700;
 }
 .sh-next {
@@ -1108,6 +1288,10 @@
   background: #ffe9db;
   color: #8a3208;
   font-weight: 700;
+}
+.show .sh-extras .last {
+  background: #33291a;
+  color: #ffe08a;
 }
 .sh-extras li[hidden] {
   display: none;

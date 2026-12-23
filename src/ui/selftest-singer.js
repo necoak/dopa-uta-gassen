@@ -109,7 +109,10 @@
   function shapeByHeight() {
     var min = Number(ui.LIST_FULL_MIN_H);
     if (!(min > SHORT_H && min <= TALL_H)) return { error: '切り替えの高さ ui.LIST_FULL_MIN_H が ' + ui.LIST_FULL_MIN_H + '（' + SHORT_H + ' より大きく ' + TALL_H + ' 以下でない）' };
-    return { shape: window.innerHeight < min ? 'narrow' : 'full' };
+    // T-712：幅320 は高さによらず狭い形（切り替えの幅は 320 より大きく 360 以下）
+    var minW = Number(ui.LIST_FULL_MIN_W);
+    if (!(minW > 320 && minW <= 360)) return { error: '切り替えの幅 ui.LIST_FULL_MIN_W が ' + ui.LIST_FULL_MIN_W };
+    return { shape: window.innerHeight < min || window.innerWidth < minW ? 'narrow' : 'full' };
   }
   // 印の場所（PLACES の画面の並び → シートの中）。当てはまらなければ null
   function placeOf(screen, tag) {
@@ -217,6 +220,12 @@
         fee: ui.fmt.money(s.fee),
         theme: ui.singerThemeText(v, s),
         surged: s.surged ? '本番に出ると視聴率が上がる。トリ・大トリなら大きく上がる' : null, // T-710
+        // T-712：引退・活動自粛の行は1つだけ。活動自粛は、手当てを決めるまで残る lastStage より先
+        fate: s.suspended ? '週刊誌の報道を受けて休んでいる。今年は出られない'
+          : s.lastStage ? '今年で引退。この番組がラストステージ（視聴率が大きく上がる）'
+            : s.retireAway ? '今年で引退。最後の舞台はほかの場に決まった'
+              : s.retiring ? '今年で引退。最後の舞台は未定'
+                : s.farewellHint ? 'うわさがある（今年が最後かも）' : null,
         booked: null, // T-709：声がけの行（会議の途中は額、約束したあとは枠の名前、どちらでもなければ行がない）
       };
       var quote = v.booking ? findBy(v.booking.rows, 'singerId', s.id) : null;

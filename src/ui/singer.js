@@ -12,6 +12,7 @@
 //     opts.booked：声がけした歌手なら枠の札（span.sg-booked[data-booked="<枠のキー>"]。字は config.booking.slots[].short。前の「声」の字は CSS）を
 //       足す（T-709。7U1：打診・発表・曲順・本番の一覧の行）。opts.slot：枠のキーを渡して札を足す（声がけ会議の途中。booked はまだ無い）
 //     opts.surged：今年急上昇した歌手（singer.surged）なら「話題」の札（ui.surgedChip）を足す（T-710。打診）
+//     opts.fate：引退・活動自粛の短い札（ui.fateChip。T-712）。true なら全部、'last' ならラストステージだけ（曲順・本番）
 //     指名の札（T-613）は「★テーマ」のうしろに足す（slotNominee。いまは何も出さない）
 // - ui.singerSheet(v, singerId)：くわしく見るシートの中身（パネル）を作って返す（開け閉めはしない）
 // - ui.singerInfo：シートの開け閉め。open(id)・close()・openId()・queue(id)（見本用：次の flush で開く）・flush()（画面の render の最後に呼ぶ）。
@@ -23,7 +24,7 @@
 //     footWith(fn)（T-710）：画面がシートの「閉じる」の上に中身を足す。fn(view, singerId) → { node, onClose } か null（足さない）。
 //     onClose はシートを閉じたときに1回呼ぶ
 // - ui.singerInfoButton(singerId)：「i」のボタン（44px 以上。button.sg-info[data-info]）。押すとシートを開く
-// - ui.listTagNarrow()：発表・曲順の行の印を狭い形にするか（高さが ui.LIST_FULL_MIN_H より小さい画面。T-605 の直し）
+// - ui.listTagNarrow()：発表・曲順の行の印を狭い形にするか（高さが ui.LIST_FULL_MIN_H より小さいか、幅が ui.LIST_FULL_MIN_W より小さい画面。T-605 の直し・T-712）
 // 画面の決まり（T-605）：歌手の名前だけを出す要素には data-sname（歌手の id）を付け、同じ歌手の印（singerTag）をそばに置く
 // （自己テスト src/ui/selftest-singer.js が全画面で、名前と同じ字の要素に data-sname があり、名前・印・顔の歌手が同じかを見る。
 // エンジンが作る文の中の名前には付けない＝宿題 H-062 (2)）。印の形（full・narrow）は場所ごとに決め、selftest-singer.js の PLACES に書く。
@@ -182,6 +183,26 @@
     return s && s.surged ? el('span', { class: 'sg-surged', 'data-surged': s.id, 'data-nowrap': true, text: full ? '今年の話題' : '話題' }) : null;
   };
 
+  // ---- 引退・活動自粛の札（T-712。企画書16.5・16.7。D-082〜D-084） ----
+  // ui.fateOf(s)：その歌手のいまを1つだけ返す（なければ null）。活動自粛は打診のあとの手当てを決めるまで lastStage が立ったままなので、先に見る
+  //   suspended 活動自粛 ／ last この番組がラストステージ ／ away 引退するが、この番組には出ない ／ retiring 引退を宣言した（最後の舞台は未定）／ rumor 引退のうわさ
+  // ui.fateChip(s, short)：札 span.sg-fate[data-fate]。short なら短い字（狭い所・ほかの札と並ぶ所）
+  var FATE = {
+    suspended: { label: '活動自粛', short: '自粛', head: '活動自粛', text: '週刊誌の報道を受けて休んでいる。今年は出られない' },
+    last: { label: 'ラストステージ', short: 'ラスト', head: '引退', text: '今年で引退。この番組がラストステージ（視聴率が大きく上がる）' },
+    away: { label: '今年で引退', short: '引退', head: '引退', text: '今年で引退。最後の舞台はほかの場に決まった' },
+    retiring: { label: '今年で引退', short: '引退', head: '引退', text: '今年で引退。最後の舞台は未定' },
+    rumor: { label: '引退のうわさ', short: '引退？', head: '引退', text: 'うわさがある（今年が最後かも）' },
+  };
+  ui.fateOf = function (s) {
+    if (!s) return null;
+    return s.suspended ? 'suspended' : s.lastStage ? 'last' : s.retireAway ? 'away' : s.retiring ? 'retiring' : s.farewellHint ? 'rumor' : null;
+  };
+  ui.fateChip = function (s, short) {
+    var key = ui.fateOf(s);
+    return key ? el('span', { class: 'sg-fate f-' + key, 'data-fate': key, 'data-nowrap': true, text: short ? FATE[key].short : FATE[key].label }) : null;
+  };
+
   // ---- ひと目の印 ----
   ui.singerTag = function (s, opts) {
     var o = opts || {};
@@ -197,6 +218,7 @@
     // 声がけの枠の札（T-709。7U1）：opts.booked が true なら今年声をかけた枠（singer.booked）、opts.slot なら渡した枠（声がけ会議の途中）
     var slotKey = o.slot || (o.booked ? s.booked : null);
     if (slotKey) kids.push(ui.slotBadge(slotKey));
+    if (o.fate && ui.fateOf(s) && (o.fate === true || o.fate === ui.fateOf(s))) kids.push(ui.fateChip(s, true));
     if (o.surged && s.surged) kids.push(ui.surgedChip(s));
     // 指名の札（T-613 で足す）：ここ（「★テーマ」のうしろ）に置く
     return el('span', {
@@ -216,8 +238,11 @@
   // 切り替えは描くときの高さで決める（描いたあとに高さが変わっても描き直さない）。画面の数（UC6）で、ゲームの数ではない
   var LIST_FULL_MIN_H = 740;
   ui.LIST_FULL_MIN_H = LIST_FULL_MIN_H;
+  // T-712：幅320 の高い画面（320×740 など）は、升と行の幅が足りずに中身がはみ出すので、高さによらず狭い形にする
+  var LIST_FULL_MIN_W = 340;
+  ui.LIST_FULL_MIN_W = LIST_FULL_MIN_W;
   ui.listTagNarrow = function () {
-    return (Number(globalThis.innerHeight) || 0) < LIST_FULL_MIN_H;
+    return (Number(globalThis.innerHeight) || 0) < LIST_FULL_MIN_H || (Number(globalThis.innerWidth) || 0) < LIST_FULL_MIN_W;
   };
 
   // ---- くわしく見るシート ----
@@ -300,13 +325,14 @@
       ]);
     });
     var trait = s.trait;
+    var fate = ui.fateOf(s) ? FATE[ui.fateOf(s)] : null;
     return el('section', { class: 'sg-sheet', role: 'dialog', 'aria-modal': 'true', 'aria-label': s.name + 'のくわしい中身', 'data-sheet': s.id }, [
       el('header', { class: 'sg-head' }, [
         ui.singerFace(s, { size: 'l' }),
         el('div', { class: 'sg-head-main' }, [
           el('h3', { class: 'sg-name', 'data-name': 'sheet', 'data-sname': s.id, text: s.name }),
           el('p', { class: 'sg-head-tags' }, [
-            ui.singerTag(s, { face: false, booked: true, surged: true }), // T-710：声がけの枠と今年の話題も
+            ui.singerTag(s, { face: false, booked: true, surged: true, fate: true }), // T-710：声がけの枠と今年の話題も
             s.star ? el('span', { class: 'sg-star', 'data-star': '1', 'data-nowrap': true, text: '名物歌手' }) : null,
           ]),
         ]),
@@ -335,7 +361,7 @@
         el('dl', { class: 'sg-dl' }, [
           row('ギャラの相場', ui.fmt.money(s.fee), 'fee'),
           s.surged ? row('今年の話題', '本番に出ると視聴率が上がる。トリ・大トリなら大きく上がる', 'surged', 'hot') : null, // T-710（企画書16.4）
-          s.farewellHint ? row('引退', 'うわさがある（今年が最後かも）', 'rumor') : null, // T-709
+          fate ? row(fate.head, fate.text, 'fate', 'fate') : null, // T-709（うわさ）・T-712
           bookedText(v, s) ? row('声がけ', bookedText(v, s), 'booked') : null,
           row('今年のテーマ', ui.singerThemeText(v, s), 'theme', s.themeFit ? 'fit' : null),
         ]),

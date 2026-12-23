@@ -571,3 +571,12 @@
 .tb-count {
   font-size: var(--fs-body);
 }
+
+/* T-712：活動自粛・引退する歌手の降板で、戻らないもの */
+.tb-lost {
+  margin: 4px 0 0;
+  color: var(--lose);
+  font-size: var(--fs-label);
+  font-weight: 700;
+  line-height: 1.35;
+}

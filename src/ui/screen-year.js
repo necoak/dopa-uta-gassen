@@ -21,6 +21,10 @@
 // - 好調の知らせ（hold）は、出た直後の短いあいだ（ui.notice.tapGuardMs）のタップでは閉じない（H-065 (1)。知らせだけの画面と同じ
 //   ui.notice.tooSoon）。ほかの知らせは、押してもその画面が開いて中身が読めるので、今までどおりすぐ開く
 // - 履歴の流れ方（飾り）：新しい行が上から入る、予算が動いた行の増減の色の光、日付と月の帯の進み。見本と動きを減らす設定では付けない
+// - T-712（企画書16.5・16.7。D-082・D-083）：引退宣言（イベント retireAnnounced）と打診の前の活動自粛（suspended の before）は、年の進行を
+//   止めない知らせの箱（.y-mid[data-mid]。年をまたいだ知らせと同じ形）を履歴の上に出し、次の1歩の待ちを知らせの秒数（noticeHold）より短く
+//   しない。押せばすぐ、押さなければ次の1歩で消える。同じ1歩でイベントも開いたときは、箱を読めるだけ出してから、そのイベントの知らせを出す
+//   （queued）。履歴の行（feed の alert）は目立たせる。音は宣言 event、活動自粛 alarm と振動
 // - 音の切りかえ（data-sound）：目標の行の右。T-403 と同じ ui.store.togglePref('sound')。主ボタンにしない
 (function () {
   'use strict';
@@ -48,6 +52,33 @@
   var flash = null;
   // seen：履歴の流れ方の飾りのために、前に描いた年・履歴の行の数・日・月を覚える（画面の中だけ。ゲームの数ではない）
   var seen = { year: null, feed: 0, day: null, month: null };
+  // mid：年の途中の知らせ（T-712）。{ year, shownAt, items: [{ kind: 'retire'|'suspend', singerId, text }] }。queued：箱のあとに出すイベントの知らせ（flash の形）
+  var mid = null;
+  var queued = null;
+  var MID_LABEL = { retire: '引退宣言', suspend: '活動自粛' };
+  var MID_TEXT = {
+    last: 'この番組がラストステージになる',
+    away: 'ほかの場で最後を迎える。声がけ料は戻る',
+    free: '最後の舞台は未定。打診で頼める',
+    suspend: '今年は出られない。空いた枠は打診で埋める',
+  };
+  // advance のイベントから、年の途中の知らせを作る（なければ null）
+  function midOf(year, events) {
+    var items = [];
+    (events || []).forEach(function (e) {
+      if (e.type === 'retireAnnounced') items.push({ kind: 'retire', singerId: e.singerId, text: e.lastStage ? MID_TEXT.last : e.away ? MID_TEXT.away : MID_TEXT.free });
+      if (e.type === 'suspended' && e.before) items.push({ kind: 'suspend', singerId: e.singerId, text: MID_TEXT.suspend });
+    });
+    return items.length ? { year: year, shownAt: now(), items: items } : null;
+  }
+  // 箱を閉じる（押した・次の1歩）。待たせていたイベントの知らせがあれば、続けて出す
+  function closeMid() {
+    mid = null;
+    var f = queued;
+    queued = null;
+    if (f) showFlash(f);
+    return !!f;
+  }
   var FAST_FORWARD = ui.pace.fastForward;
   ui.yearRun = {
     reset: function (paused) {
@@ -61,11 +92,19 @@
         fast: ui.pace.fast(),
         ticking: run.timer !== null,
         flash: flash ? { kind: flash.kind, key: flash.key, name: flash.name, frozen: flash.frozen, left: flash.left, hold: !!flash.hold, shownAt: flash.shownAt } : null,
+        mid: mid ? { shownAt: mid.shownAt, items: mid.items.slice(), queued: queued ? queued.key : null } : null, // T-712：年の途中の知らせ
         enteredAt: enteredAt, // 年の進行に入った時刻（T-709。すぐのタップを受けない守り）
         wait: run.wait, // いま入れた1歩の待ち（ミリ秒。T-607：年をまたいだ知らせのある4月1日は知らせの秒数まで待つ）
       };
     },
     fastForward: FAST_FORWARD,
+    // 自己テスト（T-712）：いまの state とイベントから、年の途中の知らせの箱を出し直して止める（確かめて閉じたあと、見本の形に戻す）
+    remid: function () {
+      ui.pace.reset(true);
+      stop();
+      mid = midOf(ui.app.state.year, ui.app.events);
+      redraw();
+    },
     // 見本と自己テスト（T-607）：いまの state と advance のイベント（events）から、知らせを止めた静止画にして描く（before は advance の前の
     // view。予定のイベントの名前に使う）。知らせが作れなければ false。自己テストが好調の知らせを押して確かめたあと、元に戻すのに使う
     freeze: function (before, events) {
@@ -80,6 +119,8 @@
   };
   ui.onNewGame(function () {
     dropFlash();
+    mid = null;
+    queued = null;
     seen = { year: null, feed: 0, day: null, month: null };
   });
 
@@ -124,6 +165,14 @@
       return;
     }
     if (ui.pace.paused()) return;
+    if (queued) {
+      run.wait = ui.pace.wait(Dopa.config.timing.noticeHold);
+      run.timer = setTimeout(function () {
+        run.timer = null;
+        closeMid();
+      }, run.wait);
+      return;
+    }
     var v = Dopa.engine.view(ui.app.state);
     run.wait = ui.pace.wait(stepSeconds(v));
     run.timer = setTimeout(tick, run.wait);
@@ -134,12 +183,15 @@
   function stepSeconds(v) {
     var t = Dopa.config.timing;
     var sec = t[v.period.key];
-    if (newsShown(v)) sec = Math.max(sec, t.noticeHold);
+    if (newsShown(v) || midShown(v)) sec = Math.max(sec, t.noticeHold);
     return sec;
   }
   function newsShown(v) {
     var n = ui.newYearNotice.get();
     return !!n && n.year === v.year;
+  }
+  function midShown(v) {
+    return !!mid && mid.year === v.year;
   }
 
   // 止めたとき：知らせの残りを減らしておく（「▶ 進める」で残りから続ける）
@@ -192,6 +244,7 @@
   function tick() {
     run.timer = null;
     if (!ui.app.state || ui.app.state.phase !== 'year') return;
+    mid = null; // 年の途中の知らせも、次の1歩で消す（T-712）
     ui.newYearNotice.clear(); // 年をまたいだ知らせは、最初の1歩で消す（T-607。止めずに、知らせの秒数まで待ってから進む＝stepSeconds）
     // view はタイマーの中で呼ぶので、壊れた state の例外を ui.abandon に届けるため、例外なら知らせを出さずに ui.route へ落とす
     // （route → show の描くところで同じ例外が拾われ、タイトルに戻る。D-052 (1)。T-304 の守り）
@@ -210,8 +263,22 @@
         f = null;
       }
     }
+    if (r && ui.motion.active()) mid = midOf(before.year, r.events);
+    if (mid) {
+      queued = f; // 先に箱を読ませる（schedule が noticeHold のあとに closeMid で続ける）
+      redraw();
+      var bad = mid.items.some(function (x) { return x.kind === 'suspend'; });
+      ui.sound.cue(FLASH_CUE[bad ? 'alarm' : 'event']);
+      if (bad) ui.vibe.buzz(FLASH_BUZZ.alarm);
+      return;
+    }
     if (!f) return stepOn(); // year のままなら描き直し（schedule も呼ばれる）、イベントならその画面
-    // イベントが開いた：知らせを出す（ms('eventFlash') のあいだ。音・振動は始めに1回）
+    showFlash(f);
+  }
+
+  // イベントが開いた：知らせを出す（ms('eventFlash') のあいだ。音・振動は始めに1回）
+  function showFlash(f) {
+    f.shownAt = now();
     flash = f;
     // 知らせだけの知らせ（hold）は view の notice.holdSec（早送りなら ui.pace.wait で割る。読む待ちなので動きを減らす設定でも短くしない）
     f.left = f.hold ? ui.pace.wait(f.holdSec) : ui.motion.ms('eventFlash');
@@ -328,11 +395,37 @@
     return id;
   }
 
+  // 年の途中の知らせの箱（T-712）。歌手がだれか分かるように、名前に狭い形の印（顔・ジャンルの印・ランク）を付ける
+  function midBox(v) {
+    if (!midShown(v)) return null;
+    var many = mid.items.length > 1;
+    return el('section', {
+      class: 'y-mid kind-' + mid.items[mid.items.length - 1].kind,
+      'data-mid': String(mid.items.length),
+      'aria-live': 'polite',
+      onclick: function (e) {
+        if (ui.notice.tooSoon(mid.shownAt, e)) return; // 出た直後のタップ（ほかを押そうとした指）では閉じない
+        if (!closeMid()) redraw();
+      },
+    }, mid.items.map(function (x, i) {
+      var s = v.singers.filter(function (y) { return y.id === x.singerId; })[0];
+      return el('div', { class: 'y-mid-item', 'data-mid-kind': x.kind, 'data-mid-singer': x.singerId }, [
+        el('p', { class: 'y-mid-head' }, [
+          el('span', { class: 'y-mid-label', 'data-nowrap': true, text: MID_LABEL[x.kind] }),
+          ui.singerTag(s, { narrow: true }),
+          el('strong', { class: 'y-mid-name', 'data-name': 'clip', 'data-sname': s.id, text: s.name }),
+        ]),
+        el('p', { class: 'y-mid-text' }, ui.phrases(x.text)),
+        i === 0 && !many ? el('p', { class: 'y-news-hint', 'data-nowrap': true, text: NEWS_HINT }) : null,
+      ]);
+    }));
+  }
+
   // fresh：新しく入った行（飾り。上から入る動きと、予算が動いた行の増減の色の光）
   function feedRow(f, fresh) {
     var extra = fresh ? ' fresh' + (f.delta !== null && f.delta !== undefined ? (f.delta < 0 ? ' fresh-down' : ' fresh-up') : '') : '';
     if (f.kind === 'month') return el('li', { class: 'feed-month' + extra, 'data-kind': 'month', text: f.text });
-    return el('li', { class: 'feed-line kind-' + f.kind + extra, 'data-kind': f.kind }, [
+    return el('li', { class: 'feed-line kind-' + f.kind + (f.alert ? ' alert' : '') + extra, 'data-kind': f.kind, 'data-alert': f.alert ? '1' : null }, [
       el('span', { class: 'feed-date', 'data-nowrap': true, text: f.dateLabel }),
       el('span', { class: 'feed-text', text: f.text }),
       f.delta !== null && f.delta !== undefined ? el('span', { class: 'delta ' + (f.delta < 0 ? 'down' : 'up'), 'data-nowrap': true, text: ui.fmt.delta(f.delta) }) : null,
@@ -424,7 +517,7 @@
     if (!v.feed.length) feed.appendChild(el('li', { class: 'feed-empty', text: 'まだ履歴はありません' }));
 
     // 年をまたいだ知らせ（T-607 から止めない。T-302 の「知らせがあるあいだは止めておく」をやめた＝PO の判断 (11)、D-051 の置き換え）
-    var news = newYearBox(v);
+    var news = newYearBox(v) || midBox(v);
     var paused = ui.pace.paused();
     var fast = ui.pace.fast();
     var screen = el('div', { class: 'screen year fit' + (flash ? ' flashing' : '') }, [
@@ -481,11 +574,19 @@
     schedule();
   }
 
+  function view1(until) {
+    return until(Dopa.engine.view(ui.app.state), ui.app.state);
+  }
   // 見本：1年目を、決まったシードから順に試して作る（UC5）
   function preset(until, tries) {
     return function (seed) {
       ui.yearRun.reset(true);
-      return ui.findSeed(seed, tries, until) !== null;
+      // 1年目に合わなければ、2年目に入ったところで次のシードへ（プレイの終わりまで進めると、year:july が 20秒近くかかった。T-712）
+      for (var s = seed; s < seed + tries; s++) {
+        ui.newGame(s);
+        if (ui.drive(function (v, st) { return until(v, st) || v.year > 1; }) && view1(until)) return true;
+      }
+      return false;
     };
   }
   // 見本の知らせ（year:flash・year:alarm）：いまの state から ui.drive（year は advance、ほかは見本の決まった進め方）で1年目を進め、
@@ -513,6 +614,30 @@
     return true;
   }
 
+  // 見本 year:retire・year:suspend（T-712）：year の advance で want(知らせの1つ, view) に合う知らせが出た最初のシードの、箱が出ている静止画。
+  // 引退のうわさは2年目の始めから立つので、MID_YEARS 年目まで見る
+  var MID_YEARS = 3;
+  function midAt(want) {
+    return function (seed) {
+      ui.yearRun.reset(true);
+      for (var s = seed; s < seed + PRESET_TRIES; s++) {
+        ui.newGame(s);
+        var prev = null;
+        var hit = null;
+        ui.drive(function (v, st) {
+          var m = prev && st.phase === 'year' ? midOf(v.year, ui.app.events) : null;
+          if (m && m.items.length === 1 && want(m.items[0], v)) hit = m;
+          prev = st.phase === 'year';
+          return !!hit || v.year > MID_YEARS;
+        });
+        if (!hit) continue;
+        mid = hit;
+        return true;
+      }
+      return false;
+    };
+  }
+
   // 見本の知らせを、seed から順に試して作る（1年目に want に合う知らせが出た最初のシード）
   function flashAt(want) {
     return function (seed) {
@@ -538,6 +663,7 @@
     leave: function () {
       stop();
       if (run.keep) return;
+      queued = null;
       if (dropFlash()) ui.sound.stopAll();
     },
     open: function (seed) {
@@ -598,6 +724,10 @@
       // スポンサーの好調の知らせが年の進行の上に出ている（T-607。知らせだけの画面＝view の notice.only。止めた静止画）：
       // 1年目の年の進行で好調のニュースが開く最初のシード。ニュースの画面へ移らずに、この知らせのあと年の進行が続く
       boom: flashAt(function (f) { return f.key === 'news' && f.hold; }),
+      // 引退宣言の知らせ（T-712）：声がけしていない歌手（最後の舞台は未定）
+      retire: midAt(function (x) { return x.kind === 'retire' && x.text === MID_TEXT.free; }),
+      // 打診の前の活動自粛の知らせ（T-712）
+      suspend: midAt(function (x) { return x.kind === 'suspend'; }),
     },
   });
 })();
