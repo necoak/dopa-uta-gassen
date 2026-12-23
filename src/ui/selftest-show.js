@@ -294,6 +294,101 @@
     });
   }, { screen: 'order' });
 
+  // 差し戻し（回433）：曲順を変えると描き直した主ボタンが指の下に来る（「約束に戻す」は全幅の「決めて先へ」になる）。二度押しの2回目は
+  // どの変え方のあとでも曲順を決めず（調整ありは確かめが出るだけ）、守りが明ければ、調整なしは1タップで決まる。▲▼の続けての押しは止めない
+  ui.registerSelfTest('order：曲順を変えてすぐ（' + ui.notice.tapGuardMs + 'ms まで）の主ボタンでは決まらず、守りが明ければ調整なしは1タップで決まる', function (ctx) {
+    return restoring(function () {
+      ui.show('order');
+      var guard = ui.notice.tapGuardMs;
+      var prim = function () { return ctx.root.querySelector('[data-primary]'); };
+      var start = ui.app.state;
+      var done = [];
+      // 押した直後と、守りが明けたあとの主ボタン。悪ければその文
+      function check(name, sel) {
+        var b = ctx.root.querySelector(sel);
+        if (!b) return null;
+        b.click();
+        var moved = stateText();
+        var pay = view().order.adjust.length > 0;
+        var at = ui.orderAsk.movedAt();
+        [1, guard - 1].forEach(function (ms) { tapAt(prim(), at, ms); });
+        if (stateText() !== moved || ui.app.screen !== 'order') return '「' + name + '」のすぐあとの主ボタンで決まった';
+        if (!pay && ui.orderAsk.on()) return '「' + name + '」のあと、調整がないのに確かめになった';
+        tapAt(prim(), pay ? ui.orderAsk.at() : at, guard);
+        if (ui.app.state.phase === 'order') return '「' + name + '」の守りのあとの主ボタンが効かない（調整 ' + pay + '）';
+        done.push(name + (pay ? '（2回押し）' : '（1タップ）'));
+        return null;
+      }
+      var list = [['トリへ', '[data-goto="tori"]'], ['大トリへ', '[data-goto="ootori"]'], ['▼', '.od-move[data-swap="0:1"]'], ['▲', '.od-row[data-index="1"] .od-move']];
+      for (var i = 0; i < list.length; i++) {
+        ui.app.state = start;
+        ui.show('order');
+        var bad = check(list[i][0], list[i][1]);
+        if (bad) return bad;
+      }
+      ui.app.state = start;
+      ui.show('order');
+      if (!ctx.root.querySelector('[data-restore]')) ui.run(ui.findActionWith('swap', { a: view().order.toriIndex, b: view().order.ootoriIndex }));
+      var back = check('約束に戻す', '[data-restore]');
+      if (back) return back;
+      ui.app.state = start;
+      ui.show('order');
+      ctx.root.querySelector('.od-move[data-swap="0:1"]').click();
+      var once = stateText();
+      tapAt(ctx.root.querySelector('.od-move[data-swap="1:2"]'), ui.orderAsk.movedAt(), 1);
+      if (stateText() === once) return '▲▼の続けての押しが止まった';
+      return { ok: true, detail: done.join('・') };
+    });
+  }, { screen: 'order' });
+
+  ui.registerSelfTest('order：今年の話題の札と上乗せの数が離れず、印の行の高さがそろう', function (ctx) {
+    var chips = ctx.root.querySelectorAll('.od-row [data-surged]');
+    var shown = 0;
+    for (var i = 0; i < chips.length; i++) {
+      var boost = chips[i].querySelector('[data-boost]');
+      if (!boost) return chips[i].getAttribute('data-surged') + ' の札の中に上乗せの数がない';
+      var c = chips[i].getBoundingClientRect();
+      var b = boost.getBoundingClientRect();
+      if (b.width === 0) continue; // 印が1行だけの狭い所では数を省く
+      shown++;
+      if (c.height > 19 || b.top < c.top || b.bottom > c.bottom || b.right > c.right) return chips[i].getAttribute('data-surged') + ' の数が札から離れている';
+    }
+    if (chips.length && !shown && window.innerWidth >= 340 && !ctx.root.querySelector('.od-row.hot.busy')) return '上乗せの数がどの行にも出ていない';
+    // 幅380以上は全部の行（大事な札が2つ以上の行を除く）、それより狭い幅は印の付いた行どうし（持ち味と★テーマのある行は2行に折れる）
+    var rows = ctx.root.querySelectorAll('.od-row:not(.busy)' + (window.innerWidth >= 380 ? '' : '.marked'));
+    var hs = Array.prototype.map.call(rows, function (r) { return r.getBoundingClientRect().height; });
+    var gap = hs.length ? Math.max.apply(null, hs) - Math.min.apply(null, hs) : 0;
+    if (window.innerWidth >= 340 && gap > 1) return '行の高さが ' + Math.round(gap) + 'px 違う';
+    return { ok: true, detail: '札 ' + chips.length + '・数 ' + shown + '・高さの差 ' + gap.toFixed(1) + 'px' };
+  }, { screen: 'order' });
+
+  ui.registerSelfTest('order：「トリへ」「大トリへ」は、押すと調整費がかかるときだけ「調整費」と出し、字がボタンからはみ出さない', function (ctx) {
+    return restoring(function () {
+      ui.show('order');
+      var gos = ctx.root.querySelectorAll('[data-goto]');
+      var state = ui.app.state;
+      var seen = [];
+      for (var i = 0; i < gos.length; i++) {
+        ui.app.state = state;
+        ui.show('order');
+        var b = ctx.root.querySelectorAll('[data-goto]')[i];
+        var text = b.innerText;
+        var r = b.getBoundingClientRect();
+        var parts = b.querySelectorAll('.od-go-to, .od-go-plus');
+        for (var k = 0; k < parts.length; k++) {
+          var p = parts[k].getBoundingClientRect();
+          if (p.left < r.left || p.right > r.right || p.top < r.top || p.bottom > r.bottom) return '「' + parts[k].innerText + '」がボタンからはみ出す';
+        }
+        if (text.indexOf(ui.fmt.points(Dopa.config.show.surged.closing)) < 0) return '上乗せの数がない（' + text + '）';
+        b.click();
+        var pay = view().order.adjust.length > 0;
+        if ((text.indexOf('調整費') >= 0) !== pay) return '「' + text + '」なのに、押すと調整は ' + view().order.adjust.length + '件';
+        seen.push(pay ? '調整費' : '調整なし');
+      }
+      return { ok: true, detail: seen.join('・') || '入れ替えのボタンのない年' };
+    });
+  }, { screen: 'order' });
+
   // H-066：急な話のある年でも8組が入る（行が全部見えるかは selftest-singer.js の「高さ560以上では、一覧の行が…」が全部の見本で見る）
   ui.registerSelfTest('order：見本 hot は、急な話と声がけしていない今年の話題の歌手がいる8組の年', function (ctx) {
     if (ctx.params.preset !== 'hot') return { ok: true, detail: '見本 hot でない（見ない）' };
@@ -398,6 +493,20 @@
     var box = row.closest('.scroll').getBoundingClientRect();
     var r = row.getBoundingClientRect();
     return (r.top >= box.top - 1 && r.bottom <= box.bottom + 1) || '行が箱の外（' + Math.round(r.top) + '〜' + Math.round(r.bottom) + '、箱 ' + Math.round(box.top) + '〜' + Math.round(box.bottom) + '）';
+  }, { screen: 'show' });
+
+  // 差し戻し（回433）：高い画面では、次の組の名前を切らない（いちばん長い名前に替えても。入らなければトリ・大トリの札が次の行へ）
+  ui.registerSelfTest('show：高い画面（700以上）では、次の組の名前がいちばん長い名前でも切れない', function (ctx) {
+    var n = ctx.root.querySelector('.sh-next-name');
+    if (!n || window.innerHeight < 700) return { ok: true, detail: n ? '低い画面（見ない）' : '次の組の行がない' };
+    var cut = function () { return n.scrollWidth > n.clientWidth + 1; };
+    if (cut()) return '「' + n.textContent + '」が切れている';
+    var name = n.textContent;
+    var long = view().singers.map(function (x) { return x.name; }).sort(function (a, b) { return b.length - a.length; })[0];
+    n.textContent = long;
+    var bad = cut();
+    n.textContent = name;
+    return !bad ? { ok: true, detail: name + '・' + long } : '「' + long + '」だと切れる';
   }, { screen: 'show' });
 
   ui.registerSelfTest('show：グラフと主ボタンが表示領域に見える', function (ctx) {

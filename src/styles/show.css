@@ -188,6 +188,9 @@
 .od-go-plus {
   font-size: var(--fs-min);
 }
+.od-go-dot {
+  margin: 0 -3px;
+}
 /* 調整があるときの主ボタンの行 */
 .screen .od-actions .od-restore {
   flex: none;
@@ -332,11 +335,29 @@
   flex-wrap: wrap;
   row-gap: 2px;
 }
-/* 今年の話題の上乗せの数（印の中の札と同じ高さ） */
-.stag > .od-boost {
-  padding: 0 3px;
+/* 今年の話題の上乗せの数：「話題」の札の中の白い所（札と数字が別の行に分かれない） */
+.sg-surged > .od-boost {
+  display: inline-block;
+  height: 14px;
+  margin: 2px -2px 2px 4px;
+  padding: 0 2px;
+  border-radius: 2px;
   background: #ffffff;
   color: #b5420a;
+  line-height: 14px;
+  vertical-align: top;
+}
+/* 高い画面の印の付いた行も、印は1行だけ（行の高さをそろえる）。持ち味・★テーマをうしろに並べ、入らなければ省く（くわしく見るシートにある）。
+   大事な札が2つ以上の行（.busy）と、1行に入りきらない幅320は、2行に折ってよい */
+.order .marked .stag > .sg-trait,
+.order .marked .stag > .sg-theme {
+  order: 1;
+}
+@media (min-width: 340px) {
+  .order .marked:not(.busy) .od-tag-line .stag {
+    height: 24px;
+    overflow: hidden;
+  }
 }
 .stag > .fit-chip {
   background: #1d4f8a;
@@ -413,6 +434,11 @@
 .order.rows-narrow .busy .stag > :not(.sface):not(.sg-booked):not(.sg-surged):not(.fit-chip),
 .order.tight .busy .stag > :not(.sface):not(.sg-booked):not(.sg-surged):not(.fit-chip) {
   order: 1;
+}
+/* 大事な札が2つ以上で1行だけのときは、上乗せの数を省く（「話題」の札ごと落とさない） */
+.order.rows-narrow .busy .od-boost,
+.order.tight .busy .od-boost {
+  display: none;
 }
 .order.rows-narrow .od-deal {
   grid-template-columns: auto minmax(0, 1fr);
@@ -497,14 +523,32 @@
   .order.rows-narrow .od-pay {
     padding: 1px 3px;
   }
+  /* 印を1行にする画面では、上乗せの数の場所がない（「話題」の札は残す） */
+  .order.rows-narrow .od-boost,
+  .order.tight .od-boost {
+    display: none;
+  }
   .order:not(.rows-narrow) .od-deal {
     grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
   }
   .order:not(.rows-narrow) .od-gain-unit {
     display: none;
   }
+  /* ボタンに「＋4.0pt・調整費」が入るように、だれを動かすかだけにする（話題の印は行にもある） */
   .order.rows-narrow .od-deal[data-deal="go"] .od-gain {
-    max-width: 142px;
+    max-width: 110px;
+  }
+  .order.rows-narrow .od-deal[data-deal="go"] .od-gain-head {
+    display: none;
+  }
+  .screen button.od-go {
+    padding: 0;
+  }
+  .od-gos {
+    gap: 2px;
+  }
+  .order.rows-narrow .od-deal[data-deal="go"] .od-pay {
+    padding: 0;
   }
   .sh-row .sg-surged,
   .sh-row .fit-chip {
@@ -656,6 +700,23 @@
 }
 .chip.sh-next-tori {
   flex: none;
+}
+/* 次の組の名前の場所を広げる（幅320では、札が次の行に折れて名前に1行ぶんの場所があるので、そのまま） */
+@media (min-width: 340px) {
+  .chip.sh-next-tori {
+    padding-right: 4px;
+    padding-left: 4px;
+  }
+}
+/* 高い画面では名前を切らない（入らなければ、トリ・大トリの札が次の行へ） */
+@media (min-height: 700px) {
+  .sh-next {
+    column-gap: 4px;
+  }
+  .sh-next-name {
+    flex: 1 0 auto;
+    max-width: 100%;
+  }
 }
 .sh-grade-box {
   flex: none;

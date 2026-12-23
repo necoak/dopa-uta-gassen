@@ -58,11 +58,16 @@
   //   箱の高さはどれでも同じ（入れ替えても、行と▲▼が指の下で動かない）
   // - 確定：order.adjust がなければ1タップのまま。あれば2回押し（主ボタンに data-confirm。1回目は描き直さずに箱と字を変えるだけ、
   //   すぐの二度押しは ui.notice.tooSoon で受けない、ほかを押すとやめる）。左に「約束に戻す」（data-restore。1回で全部の歌手を枠に戻す）
+  // - 曲順を変えた（約束に戻す・トリへ・大トリへ・▲▼）直後のタップは、描き直して指の下に来た「1タップで決まる」主ボタンに当たっても
+  //   受けない（movedAt。同じ ui.notice.tooSoon。打診の取り消しの直後と同じ考え）。2回押しの主ボタンは、当たっても確かめが出るだけで、
+  //   続けて押しても1回目の守り（ask.at）で決まらないので止めない
   // - 急な話の時刻は見出しの上の行（1行増やさない。H-066）
   var orderKeep = { top: null }; // 入れ替えたあとに一覧の送り位置を戻す（画面の中だけ）
   var ask = { on: false, at: 0, queued: false, root: null }; // 調整の確定の確かめ。at：1回目の時刻、root：画面の根、queued：次に描いたとき1回目を押した形にする（見本）
+  var movedAt = null; // 曲順を変えて描き直した時刻（主ボタンの二度押しの守り）
   ui.onNewGame(function () {
     orderKeep.top = null;
+    movedAt = null;
     ask.on = false;
     ask.queued = false;
   });
@@ -104,6 +109,7 @@
       if (!ui.act(ui.findActionWith('swap', { a: Math.min(p[0], p[1]), b: Math.max(p[0], p[1]) }))) return;
     }
     ui.route();
+    movedAt = now();
   }
 
   // 「約束に戻す」：約束の枠にいない歌手を、1組ずつ自分の枠の位置へ入れ替える（1組ごとに必ず1組は戻るので、行の数より多くは回らない）
@@ -148,7 +154,8 @@
     var fit = null;
     if (s) {
       tag = ui.singerTag(s, { narrow: narrow, booked: away, surged: true });
-      if (slot.surgedBoost) tag.appendChild(el('span', { class: 'od-boost', 'data-boost': String(slot.surgedBoost), 'data-nowrap': true, text: ui.fmt.points(slot.surgedBoost) }));
+      // 上乗せの数は「話題」の札の中に入れる（札と数字が別の行に分かれない）
+      if (slot.surgedBoost) (tag.querySelector('[data-surged]') || tag).appendChild(el('span', { class: 'od-boost', 'data-boost': String(slot.surgedBoost), 'data-nowrap': true, text: ui.fmt.points(slot.surgedBoost) }));
       fit = fitChip(o, i);
       if (fit) tag.appendChild(fit);
     }
@@ -198,18 +205,28 @@
     return list.filter(function (z) { return !z.x.booked; })[0] || list[0] || null;
   }
 
+  // 押すと調整費がかかるか：入れ替えた形をエンジンに作らせて、その view の adjust を見る（state は変えない。画面で決まりを計算しない）
+  function costsToSwap(action) {
+    return Dopa.engine.view(Dopa.engine.apply(ui.app.state, action).state).order.adjust.length > 0;
+  }
+
   function goButton(o, hot, name, to, label) {
-    if (to === null || !ui.findActionWith('swap', { a: hot.i, b: to })) return null;
+    var action = to === null ? null : ui.findActionWith('swap', { a: Math.min(hot.i, to), b: Math.max(hot.i, to) });
+    if (!action) return null;
+    var costs = costsToSwap(action);
+    var plus = ui.fmt.points(Dopa.config.show.surged.closing);
     return el('button', {
       type: 'button',
       class: 'od-go',
       'data-goto': o.slots[to].slotKey,
       'data-pair': hot.i + ':' + to,
-      'aria-label': name + 'を' + label + 'へ（いまの' + label + 'と入れ替え）',
+      'aria-label': name + 'を' + label + 'へ（いまの' + label + 'と入れ替え' + (costs ? '。調整費がかかる' : '') + '）',
       onclick: function () { reorder([[hot.i, to]]); },
     }, [
       el('span', { class: 'od-go-to', 'data-nowrap': true, text: label + 'へ' }),
-      el('span', { class: 'od-go-plus', 'data-nowrap': true }, [el('span', { class: 'od-wide', text: 'さらに' }), ui.fmt.points(Dopa.config.show.surged.closing)]),
+      el('span', { class: 'od-go-plus', 'data-costs': costs ? '1' : null, 'data-nowrap': true }, costs
+        ? [plus, el('span', { class: 'od-go-dot', text: '・' }), '調整費']
+        : [el('span', { class: 'od-wide', text: 'さらに' }), plus]),
     ]);
   }
 
@@ -315,6 +332,7 @@
   ui.orderAsk = {
     on: function () { return ask.on; },
     at: function () { return ask.at; },
+    movedAt: function () { return movedAt; }, // 最後に曲順を変えた時刻（まだなら null）
     queue: function () { ask.queued = true; },
     open: function () {
       ask.queued = true;
@@ -350,6 +368,10 @@
     ask.on = false;
     ask.root = screen;
     screen.addEventListener('click', function () { if (ask.on) setAsk(false); }); // 確かめのあいだに、ほかを押したらやめる
+    // 曲順を変えた直後のタップ（二度押しの続き）が、描き直した1タップの主ボタンに当たっても、届く前に止める（▲▼の続けての押しは止めない）
+    screen.addEventListener('click', function (e) {
+      if (movedAt !== null && ui.notice.tooSoon(movedAt, e) && e.target.closest('[data-primary]:not([data-confirm])')) e.stopPropagation();
+    }, true);
     if (ask.queued) {
       ask.queued = false;
       setAsk(true);
@@ -602,7 +624,7 @@
     var s = singerOf(v, next.singerId);
     var t = toriOf(i, sh);
     return el('p', { class: 'sh-next', 'data-next': i }, [
-      el('span', { class: 'sh-next-label', 'data-nowrap': true }, ['次', el('span', { class: 'sh-next-time', text: ' ' + next.timeLabel })]), // 時刻は狭い画面では省く（名前を切らない）
+      el('span', { class: 'sh-next-label', 'data-nowrap': true }, ['次', t ? null : el('span', { class: 'sh-next-time', text: ' ' + next.timeLabel })]), // 時刻は、狭い画面と、トリ・大トリの札が付くときは省く（名前を切らない）
       s ? ui.singerTag(s, { narrow: true }) : null,
       el('span', { class: 'sh-next-name', 'data-name': 'clip', 'data-sname': s ? s.id : null, text: s ? s.name : next.singerId }),
       t ? el('span', { class: 'chip gold sh-next-tori', 'data-nowrap': true, text: t }) : null,
