@@ -100,6 +100,21 @@
     return { ok: true, detail: text('.bk-deposit') + '・' + text('.bk-rest') + '・' + text('.bk-after') + (over ? '（注意あり）' : '') };
   }, ON);
 
+  // T-710（H-068 (3)・D-078 (4)）：どちらの面にも額の読み方の見出しが1つあり、枠の意味の一言は view の slots[].note
+  ui.registerSelfTest('booking：2つの面のどちらにも額の見出し（いま＋発表（億円））があり、枠を押した面の一言が view の note と同じ', function (ctx) {
+    return restoring(ctx, function () {
+      var slots = view().booking.slots;
+      for (var i = -1; i < slots.length; i++) {
+        ui.bookingFace.open(i < 0 ? null : slots[i].key);
+        var h = ctx.root.querySelectorAll('.bk-cols-cost');
+        if (h.length !== 1 || h[0].textContent !== 'いま＋発表（億円）') return '額の見出しが ' + h.length + '個';
+        var n = ctx.root.querySelector('.bk-now-note');
+        if (i >= 0 && (!slots[i].note || n.textContent !== slots[i].note)) return slots[i].key + ' の一言が「' + n.textContent + '」（view は「' + slots[i].note + '」）';
+      }
+      return { ok: true, detail: '6つの枠の一言' };
+    });
+  }, ON);
+
   ui.registerSelfTest('booking：おすすめの印と理由（recommended.reason）が出て、変えた枠の数が view と合う', function (ctx) {
     if (mode(ctx.root) !== 'slots') return { ok: true, detail: '枠を押した面' };
     var b = view().booking;

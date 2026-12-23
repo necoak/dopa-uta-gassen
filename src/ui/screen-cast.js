@@ -17,6 +17,12 @@
 // 入れ替えのために選んだ歌手の案内には狭い形の印。見本 announce:info はシートを開いた静止画
 // T-605 の直し（回317-1）：高さが ui.LIST_FULL_MIN_H より小さい画面では、組の行の印を狭い形（顔・ジャンルの印・ランク）にし、
 // 「i」を行の右下に移して行を低くする（画面の根に .rows-narrow）。8組を送らずに全部見せる
+// T-710（企画書16.3・16.4。D-078・D-079）：声がけ済みの歌手は、高さで形が変わる（ui.listTagNarrow。発表・曲順と同じ切り替え）。
+// - 高い画面：2列の升（.of-bk）。左は名前・印・枠の札（押すとシート）、右は「取り消す／違約金」（[data-release]）
+// - 低い画面：1段の札（.of-bks > .of-bkc）。顔と枠の札だけ（名前は読み上げの字とシート）。押すとシートが開き、取り消しはシートの中
+// 取り消しは2回押し（[data-confirm]）。1回目（ui.releaseAsk）は描き直さずにその場で、違約金と取り消したあとの残り（rows[].release の値）を
+// 出し、ボタンを「もう一度押す」に変えるだけ（エンジンに何も出さない）。ほかを押すか、シートを閉じるとやめる。確かめのあいだは
+// 知らせだけの画面の待ちを止め（ui.notice.pause）、やめたら待ちを初めから。2回目（1回目のすぐあと＝ui.notice.tooSoon は受けない）で releaseBooking
 (function () {
   'use strict';
   var Dopa = globalThis.Dopa;
@@ -96,6 +102,9 @@
     resetSel();
     resetSwap();
     resetOfferFx();
+    rel.id = null;
+    rel.queued = null;
+    rel.doneAt = null;
   });
 
   function openSheet(v, id, fee) {
@@ -112,46 +121,172 @@
   }
 
   function stateChip(row) {
+    // T-710：今年声がけを取り消した歌手（state は declined）は、ふつうのお断りと違う字
+    if (row.released) return el('span', { class: 'chip of-state st-declined', 'data-state': 'declined', 'data-released': '1', text: '取り消した' });
     if (row.state === 'cast') return el('span', { class: 'chip of-state st-cast', 'data-state': 'cast', text: '出場' });
     if (row.state === 'declined') return el('span', { class: 'chip of-state st-declined', 'data-state': 'declined', text: answerLabel('decline') });
     if (row.state === 'held') return el('span', { class: 'chip of-state st-held', 'data-state': 'held', text: answerLabel('hold') });
     return null;
   }
 
+  // ---- 声がけ済みの歌手と、声がけの取り消し（T-710。企画書16.3。頭の注） ----
+  // id：1回目を押した歌手（確かめのあいだだけ）、at：1回目の時刻、doneAt：取り消した時刻、queued：次に描いたとき1回目を押した形にする歌手
+  var rel = { id: null, at: 0, doneAt: null, queued: null };
+  function now() {
+    var p = globalThis.performance;
+    return p && typeof p.now === 'function' ? p.now() : Date.now();
+  }
+  function canReleaseAny(v) {
+    return v.offer.rows.some(function (r) { return !!r.release; });
+  }
+  // 声がけ済みの見出し。確かめのあいだ（升の1回目のあと）は、次に何が起きるかの1行
+  function bookedTitle(v, asking) {
+    if (asking) return 'もう一度押すと取り消す（来年は断られやすい）';
+    var n = v.offer.rows.filter(function (r) { return r.state === 'booked'; }).length;
+    return '声がけ済み ' + n + '組・' + (ui.listTagNarrow() && canReleaseAny(v) ? '押すと取り消せる' : '打診なしで出る');
+  }
+  // 1回目を押した形・もとの形に、その場で直す（描き直さない＝一覧の送り位置と待ちを残す）。箱は [data-release-box]
+  function paintRelease() {
+    if (!ui.app.state) return; // 壊れたプレイを捨てたあと（ui.abandon）
+    var v = view();
+    var boxes = document.querySelectorAll('[data-release-box]');
+    for (var i = 0; i < boxes.length; i++) {
+      var on = boxes[i].getAttribute('data-release-box') === rel.id;
+      boxes[i].classList.toggle('armed', on);
+      var b = boxes[i].querySelector('[data-release]');
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    }
+    var title = document.querySelector('.of-bk-title');
+    if (title && v.offer) title.textContent = bookedTitle(v, !!rel.id && !ui.listTagNarrow());
+  }
+  function armRelease(id) {
+    rel.id = id;
+    rel.at = now();
+    ui.notice.pause(true);
+    paintRelease();
+  }
+  function disarmRelease() {
+    if (!rel.id) return;
+    rel.id = null;
+    ui.notice.pause(false);
+    paintRelease();
+  }
+  function pressRelease(id, e) {
+    if (e && e.stopPropagation) e.stopPropagation();
+    if (rel.id !== id) return armRelease(id);
+    if (ui.notice.tooSoon(rel.at, e)) return; // 1回目の二度押しでは取り消さない
+    var a = ui.findActionWith('releaseBooking', { singerId: id });
+    if (!a) return;
+    var list = document.querySelector('.of-list');
+    sel.scroll = list ? list.scrollTop : 0;
+    rel.id = null;
+    if (!ui.act(a)) return;
+    rel.doneAt = now();
+    ui.route();
+    if (ui.motion.active()) ui.sound.cue('miss');
+  }
+  // 1回目で出す見込み（rows[].release の値のまま）：違約金と、取り消したあとの予算の残り
+  function releaseAsk(row) {
+    var cell = function (label, value, cls) {
+      return el('span', { class: 'rl-item', 'data-nowrap': true }, [label + ' ', el('strong', { class: cls + (value < 0 ? ' neg' : ''), text: ui.fmt.money(value) })]);
+    };
+    return el('span', { class: 'rl-ask' }, [cell('違約金', row.release.penalty, 'rl-penalty'), cell('残り', row.release.leftAfter, 'rl-left')]);
+  }
+  // 取り消しのボタン。字は2つとも入れておき、箱の .armed で切り替える（cast.css）
+  function releaseButton(row, off, on, cls) {
+    return el('button', {
+      type: 'button',
+      class: 'rl-btn' + cls,
+      'data-release': row.singerId,
+      'data-confirm': true,
+      'aria-pressed': 'false',
+      onclick: function (e) { pressRelease(row.singerId, e); },
+    }, [el('span', { class: 'rl-off' }, off), el('span', { class: 'rl-on' }, on)]);
+  }
+  // シートの「閉じる」の上に足す中身（どの高さでも）：打診の画面で、取り消せる歌手のときだけ
+  ui.singerInfo.footWith(function (v, id) {
+    var row = v.offer ? findBy(v.offer.rows, 'singerId', id) : null;
+    if (!row || !row.release) return null;
+    return {
+      onClose: disarmRelease,
+      node: el('div', { class: 'rl-sheet', 'data-release-box': id }, [
+        el('div', { class: 'rl-box' }, [releaseAsk(row), el('span', { class: 'rl-note', text: '声がけ料は戻らない。来年は断られやすい' })]),
+        releaseButton(row, ['声がけを取り消す（違約金 ' + ui.fmt.money(row.release.penalty) + '）'], ['もう一度押すと取り消す'], ''),
+      ]),
+    };
+  });
+  // 自己テストと見本が使う：いま確かめている歌手、1回目の時刻、1回目を押した形で描く（低い画面はシートを開く）
+  ui.releaseAsk = {
+    id: function () { return rel.id; },
+    at: function () { return rel.at; },
+    open: function (id) {
+      rel.queued = id;
+      ui.show('offer');
+    },
+  };
+
+  // 高い画面の升：左（押すとシート。確かめのあいだは、押すとやめる）と、右の「取り消す」。取り消せないときは右を出さない
+  function bookedCell(row, s) {
+    var can = !!row.release;
+    return el('div', { class: 'of-bk' + (s.surged ? ' hot' : ''), 'data-singer': row.singerId, 'data-state': 'booked', 'data-release-box': can ? row.singerId : null }, [
+      el('button', {
+        type: 'button',
+        class: 'sg-info of-bk-btn',
+        'data-info': s.id,
+        'aria-label': s.name + 'をくわしく見る',
+        // 「i」（ui.singerInfoButton）と同じく、押したことを画面の根に届けない（そろったあとの知らせだけの画面で、戻ってしまわないように）
+        onclick: function (e) {
+          if (e && e.stopPropagation) e.stopPropagation();
+          var asked = rel.id;
+          disarmRelease();
+          if (asked !== s.id) ui.singerInfo.open(s.id);
+        },
+      }, [
+        el('strong', { class: 'of-bk-name', 'data-name': 'clip', 'data-sname': s.id, text: s.name }),
+        ui.singerTag(s, { narrow: true, booked: true, surged: true }),
+        el('span', { class: 'sg-info-i', 'aria-hidden': 'true', text: 'i' }),
+        can ? releaseAsk(row) : null,
+      ]),
+      can ? releaseButton(row, ['取り消す', el('span', { class: 'rl-cost', text: '違約金' + ui.fmt.money(row.release.penalty).replace(/億円$/, '') })], ['もう一度', el('span', { text: '押す' })], ' of-bk-release') : null,
+    ]);
+  }
+  // 低い画面の札：顔と枠の札だけ。押すとシート（取り消しもそこから）。名前が見えないので data-face-only の印を付け、読み上げの字に名前を入れる
+  function bookedChip(s) {
+    var slot = findBy(Dopa.config.booking.slots, 'key', s.booked);
+    return el('div', { class: 'of-bkc' + (s.surged ? ' hot' : ''), 'data-singer': s.id, 'data-state': 'booked', 'data-face-only': s.id }, [
+      el('button', {
+        type: 'button',
+        class: 'sg-info of-bk-btn',
+        'data-info': s.id,
+        'aria-label': s.name + '（' + slot.label + (s.surged ? '・今年の話題' : '') + '）をくわしく見る',
+        onclick: function (e) {
+          if (e && e.stopPropagation) e.stopPropagation();
+          ui.singerInfo.open(s.id);
+        },
+      }, [ui.singerFace(s, { size: 'm' }), ui.slotBadge(s.booked), s.surged ? el('span', { class: 'of-bkc-hot', 'data-surged': s.id, 'aria-hidden': 'true', text: '話' }) : null]),
+    ]);
+  }
+
+  // 一覧の行の3行目：ふだんは届く世代と格。今年取り消した歌手と、去年約束を破られた歌手は、その理由（後のほうはエンジンの文のまま）
+  function subLine(row, s) {
+    var grudge = row.refusal[DEFAULT_FEE].reasons.filter(function (x) { return x.text === Dopa.config.offer.texts.grudge; })[0];
+    var why = row.released ? '声がけを取り消した。今年は頼めない' : grudge ? grudge.text : null;
+    return el('span', { class: 'of-sub' + (why ? ' of-row-why' : ''), 'data-row-why': row.released ? 'released' : grudge ? 'grudge' : null, 'data-nowrap': true, text: why || '届く世代 ' + s.reachLabel + '・' + s.tierLabel });
+  }
+
   function offerRow(v, row) {
     var s = findBy(v.singers, 'id', row.singerId);
     // 押せるのは、actions() にその歌手の打診があるときだけ（そろったあとは打診はもうできない）
     var open = !!ui.findActionWith('offer', { singerId: row.singerId });
-    // T-709：声がけ済みの歌手は小さな升（2列。打診する歌手の行を早く見せる）にして、枠の札（状態の印を兼ねる）を付ける。打診はできず、
-    // 押すとくわしく見るシート（升そのものが「i」のボタン）。取り消しは T-710
-    if (row.state === 'booked') {
-      return el('div', { class: 'of-bk', 'data-singer': row.singerId, 'data-state': 'booked' }, [
-        el('button', {
-          type: 'button',
-          class: 'sg-info of-bk-btn',
-          'data-info': s.id,
-          'aria-label': s.name + 'をくわしく見る',
-          // 「i」（ui.singerInfoButton）と同じく、押したことを画面の根に届けない（そろったあとの知らせだけの画面で、戻ってしまわないように）
-          onclick: function (e) {
-            if (e && e.stopPropagation) e.stopPropagation();
-            ui.singerInfo.open(s.id);
-          },
-        }, [
-          el('span', { class: 'of-bk-line' }, [
-            el('strong', { class: 'of-bk-name', 'data-name': 'clip', 'data-sname': s.id, text: s.name }),
-            el('span', { class: 'sg-info-i', 'aria-hidden': 'true', text: 'i' }),
-          ]),
-          ui.singerTag(s, { narrow: true, booked: true }),
-        ]),
-      ]);
-    }
+    if (row.state === 'booked') return ui.listTagNarrow() ? bookedChip(s) : bookedCell(row, s);
     var std = row.refusal[DEFAULT_FEE];
+    var chip = stateChip(row);
     // T-604：左に顔（大きめ）、右上は「i」のぶん空ける（名前の行と印の行）。届く世代・数と相場はその下
     var body = [
       ui.singerFace(s, { size: 'm' }),
-      el('span', { class: 'of-name-line' }, [el('strong', { class: 'pick-name of-name', 'data-name': 'clip', 'data-sname': s.id, text: s.name }), stateChip(row)]),
+      el('span', { class: 'of-name-line' }, [el('strong', { class: 'pick-name of-name', 'data-name': 'clip', 'data-sname': s.id, text: s.name }), ui.surgedChip(s, !chip), chip]),
       el('span', { class: 'of-tag-line' }, [ui.singerTag(s, { face: false })]),
-      el('span', { class: 'of-sub', 'data-nowrap': true, text: '届く世代 ' + s.reachLabel + '・' + s.tierLabel }),
+      subLine(row, s),
       el('span', { class: 'of-stats' }, [
         el('span', { class: 'of-stat', 'data-nowrap': true }, [el('span', { class: 'of-stat-label', text: '人気' }), el('strong', { text: String(s.popularity) })]),
         el('span', { class: 'of-stat', 'data-nowrap': true }, [el('span', { class: 'of-stat-label', text: '勢い' }), el('strong', { text: String(s.buzz) })]),
@@ -162,7 +297,7 @@
         el('strong', { class: 'of-fee-num', 'data-nowrap': true, text: ui.fmt.money(s.fee) }),
       ]),
     ];
-    var cls = 'pick of-row st-' + row.state + (offerFx.reveal && offerFx.answered && offerFx.answered.indexOf(row.singerId) >= 0 ? ' just' : '');
+    var cls = 'pick of-row st-' + row.state + (s.surged ? ' hot' : '') + (offerFx.reveal && offerFx.answered && offerFx.answered.indexOf(row.singerId) >= 0 ? ' just' : '');
     var main = !open
       ? el('div', { class: cls + ' still', 'data-singer': row.singerId, 'data-state': row.state }, body)
       : el('button', {
@@ -180,17 +315,29 @@
     return el('div', { class: 'of-item' }, [main, ui.singerInfoButton(row.singerId)]);
   }
 
-  // 一覧の中身：声がけ済みの歌手がいれば（offer.rows の先頭に並ぶ）、見出しを2つ入れて打診する歌手と分ける（T-709）
+  // 一覧の中身：声がけ済みの歌手がいれば（offer.rows の先頭に並ぶ）、見出しを2つ入れて打診する歌手と分ける（T-709・T-710）
   function offerItems(v) {
     var rows = v.offer.rows;
     var isBooked = function (r) { return r.state === 'booked'; };
     var booked = rows.filter(isBooked);
-    var rest = rows.filter(function (r) { return !isBooked(r); }).map(function (row) { return offerRow(v, row); });
+    var others = rows.filter(function (r) { return !isBooked(r); });
+    var rest = others.map(function (row) { return offerRow(v, row); });
     if (!booked.length) return rest;
+    var narrow = ui.listTagNarrow();
+    // まだ頼める歌手のうちの今年の話題（一覧を送らなくても、だれかが分かる。1組なら名前、2組からは数）
+    var hot = others.filter(function (r) { return r.state === 'free' || r.state === 'held'; })
+      .map(function (r) { return findBy(v.singers, 'id', r.singerId); })
+      .filter(function (s) { return s.surged; });
     return [
-      el('h3', { class: 'pick-head of-group', 'data-nowrap': true, text: '声がけ済み ' + booked.length + '組（必ず出る）' }),
-      el('div', { class: 'of-booked' }, booked.map(function (row) { return offerRow(v, row); })),
-      el('h3', { class: 'pick-head of-group', 'data-nowrap': true, text: '打診する歌手' }),
+      el('h3', { class: 'pick-head of-group of-bk-head' }, [
+        el('span', { class: 'of-bk-title', 'data-nowrap': true, text: bookedTitle(v, false) }),
+        !narrow && canReleaseAny(v) ? el('span', { class: 'of-bk-unit', 'data-nowrap': true, text: '（億円）' }) : null,
+      ]),
+      el('div', { class: narrow ? 'of-bks' : 'of-booked' }, booked.map(function (row) { return offerRow(v, row); })),
+      el('h3', { class: 'pick-head of-group' }, [
+        el('span', { 'data-nowrap': true, text: '打診する歌手' }),
+        hot.length ? el('span', { class: 'of-hot-who', 'data-hot': String(hot.length), 'data-name': 'clip', text: '今年の話題：' + (hot.length > 1 ? hot.length + '組' : hot[0].name) }) : null,
+      ]),
     ].concat(rest);
   }
 
@@ -218,6 +365,13 @@
     ]);
   }
 
+  // 声がけを取り消した直後の1行（イベント bookingReleased の値。次の操作まで出す）
+  function releasedNote(v) {
+    var e = (ui.app.events || []).filter(function (x) { return x.type === 'bookingReleased'; })[0];
+    var s = e ? findBy(v.singers, 'id', e.singerId) : null;
+    return s ? s.name + 'を取り消した（違約金 ' + ui.fmt.money(e.penalty) + '）' : null;
+  }
+
   function renderOfferList(root, v, reveal) {
     var o = v.offer;
     var list = el('div', { class: 'scroll pick-list of-list', 'aria-label': '顔ぶれ' }, [
@@ -231,7 +385,7 @@
       actions.insertBefore(el('button', { type: 'button', class: 'ghost of-auto', 'data-auto': '1', text: 'おまかせで残りを埋める', onclick: function () { sendOffer(auto, true); } }), actions.firstChild);
     }
     var screen = el('div', { class: 'screen cast offer fit', 'data-mode': 'list' }, [
-      ui.eventHead(v, '歌手の打診', '歌手を選んでギャラを提示する。返事はスロットで決まる。'),
+      ui.eventHead(v, '歌手の打診', releasedNote(v) || (o.canProceed ? '出場者がそろった' : '空いた枠に歌手を呼ぶ。返事はスロット')),
       statusLine(v, reveal),
       list,
       blockers,
@@ -243,6 +397,12 @@
     // 止まって一覧に描き直したここで待ちを始める（そろったのを見せてから）。触らずに notice.holdSec 秒か、画面を押せば年の進行へ戻る。
     // 回っている途中（renderOfferSpin）では待たない。「i」（くわしく見る）は押しても戻らない（押した音が根に届かない）
     ui.notice.arm(screen);
+    // T-710：確かめのあいだに、ほかを押したらやめる（取り消しのボタン・シートのボタンの click は根まで上がってこない。主ボタンは自分で進む）
+    screen.addEventListener('click', disarmRelease);
+    // 取り消した直後のタップ（二度押しの続き）が、描き直した画面の同じ場所のボタンに当たらないように、ここで止める
+    screen.addEventListener('click', function (e) {
+      if (rel.doneAt !== null && ui.notice.tooSoon(rel.doneAt, e)) e.stopPropagation();
+    }, true);
   }
 
   function feeButton(row, f, chosen) {
@@ -287,7 +447,7 @@
             onclick: function () { ui.singerInfo.open(id); },
           }, [
             el('strong', { class: 'of-who-name', 'data-name': 'clip', 'data-sname': s.id, text: s.name }),
-            el('span', { class: 'of-who-tags' }, [ui.singerTag(s), el('span', { class: 'sg-info-i', 'aria-hidden': 'true', text: 'i' })]),
+            el('span', { class: 'of-who-tags' }, [ui.singerTag(s, { surged: true }), el('span', { class: 'sg-info-i', 'aria-hidden': 'true', text: 'i' })]),
           ]),
           el('div', { class: 'of-who-body' }, [
             el('div', { class: 'of-who-main' }, [
@@ -466,10 +626,17 @@
       return renderOfferSpin(root, v, offerFx.mode);
     }
     offerFx.mode = null;
+    var ask = rel.queued; // 見本 release・ui.releaseAsk.open：描いたら1回目を押した形にする歌手
+    rel.queued = null;
+    rel.id = null;
     var id = sheetId(v);
     if (id) renderOfferSheet(root, v, id);
     else renderOfferList(root, v, offerFx.reveal);
     ui.singerInfo.flush(); // 見本 info：くわしく見るシートを開いた形（ui.singerInfo.queue）
+    if (ask) {
+      if (ui.listTagNarrow()) ui.singerInfo.open(ask);
+      armRelease(ask);
+    }
   }
 
   // ---- announce（出場歌手の発表：組み分け・注目度・他局の反応。入れ替えは swapTeam。そのまま決めて先へで1タップ） ----
@@ -618,6 +785,14 @@
     return v.offer.rows.filter(function (r) { return r.state === 'free' || r.state === 'held'; });
   }
 
+  // 取り消せる声がけのうち、いちばん後ろの枠の歌手（なければ null）
+  function lastBooked(v) {
+    var keys = Dopa.config.booking.slots.map(function (x) { return x.key; });
+    var best = null;
+    v.offer.rows.forEach(function (r) { if (r.release && (!best || keys.indexOf(r.booked) > keys.indexOf(best.booked))) best = r; });
+    return best ? best.singerId : null;
+  }
+
   // 見本 sheet の作り（spinning も使う）
   function pickSheet() {
     resetSel();
@@ -651,6 +826,7 @@
     leave: function () {
       ui.reel.cancel();
       ui.notice.cancel(); // T-620：そろったあとの待ちを止める（proceed は出さない）
+      disarmRelease();
       ui.singerInfo.close();
       if (!offerFx.keep && !sel.keepMusic) ui.sound.stopAll();
     },
@@ -719,6 +895,40 @@
         ui.singerInfo.queue(id);
         return true;
       }),
+      // 声がけの取り消しの見込み（T-710）：1回目を押した形（違約金と取り消したあとの残り）。高い画面は一覧の升、低い画面はシートの中。
+      // seed から順に、声がけしていない歌手に今年の話題がいる（＝割り込ませたくなる）1年目の打診の始めを探し、いちばん後ろの枠の歌手を選ぶ
+      release: function (seed) {
+        resetSel();
+        for (var s = seed; s < seed + PRESET_TRIES; s++) {
+          ui.newGame(s);
+          if (!ui.drive(ui.at('offer', 1))) continue;
+          var v = view();
+          var hot = v.singers.some(function (x) { return x.surged && !x.booked; });
+          var id = lastBooked(v);
+          if (!hot || !id) continue;
+          ui.app.events = [];
+          rel.queued = id;
+          return true;
+        }
+        return false;
+      },
+      // 去年約束を破られた歌手（T-710）：1年目の打診でいちばん後ろの枠の声がけを取り消し、2年目の打診でその歌手の詳細を開く
+      // （理由の行に「去年、約束を破られた」）。その歌手を2年目の打診で頼める最初のシード
+      grudge: function (seed) {
+        resetSel();
+        for (var s = seed; s < seed + PRESET_TRIES; s++) {
+          ui.newGame(s);
+          if (!ui.drive(ui.at('offer', 1))) continue;
+          var id = lastBooked(view());
+          if (!id) continue;
+          ui.act(ui.findActionWith('releaseBooking', { singerId: id }));
+          if (!ui.drive(ui.at('offer', 2)) || !ui.findActionWith('offer', { singerId: id, fee: DEFAULT_FEE })) continue;
+          ui.app.events = [];
+          openSheet(view(), id, DEFAULT_FEE);
+          return true;
+        }
+        return false;
+      },
       // そろった：おまかせ（actions()[0] の autoOffer）で残りを埋めた（T-620：知らせだけの画面。自分で戻る前の静止画。目印と
       // 「まもなく年の進行へ戻る」の1行が出る。見本では演出を動かさないので待ちのタイマーは入れない＝FX6）
       full: ui.presetAt('offer', 1, function () {

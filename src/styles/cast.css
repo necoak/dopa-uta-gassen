@@ -126,10 +126,23 @@ div.of-row.st-cast {
   background: var(--canvas);
   border-left: 4px solid var(--win);
 }
-/* 声がけ済みの歌手（T-709）：2列の小さな升（名前／印と枠の札）。升そのものがくわしく見るシートのボタン */
+/* 声がけ済みの歌手（T-709・T-710）。高い画面は2列の升：左は名前／印と枠の札（押すとシート）、右は「取り消す／違約金」 */
 .of-group {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
   margin: 2px 0 0;
   font-size: var(--fs-min);
+  white-space: nowrap;
+}
+.of-hot-who {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: #b5420a;
+}
+.of-bk-unit {
+  font-weight: 400;
 }
 .of-booked {
   display: grid;
@@ -137,29 +150,30 @@ div.of-row.st-cast {
   gap: 4px;
 }
 .of-bk {
+  display: flex;
   min-width: 0;
-}
-.screen .of-bk button.of-bk-btn {
-  flex-direction: column;
-  align-items: stretch;
-  justify-content: center;
-  gap: 1px;
-  width: 100%;
-  height: auto;
-  padding: 2px 6px;
   border: 1px solid var(--line);
   border-left: 4px solid #1d6b43;
   border-radius: 10px;
   background: var(--canvas);
+}
+.screen .of-bk button.of-bk-btn {
+  flex: 1 1 0;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: center;
+  position: relative;
+  gap: 1px;
+  width: auto;
+  min-width: 0;
+  height: auto;
+  padding: 2px 3px 2px 5px;
   text-align: left;
   line-height: 1.3;
 }
-.of-bk-line {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 4px;
-  min-width: 0;
+.of-bk .stag {
+  flex-wrap: wrap;
+  row-gap: 2px;
 }
 .of-bk-name {
   min-width: 0;
@@ -168,12 +182,175 @@ div.of-row.st-cast {
   white-space: nowrap;
   font-size: var(--fs-label);
 }
+/* 「i」は顔の行の右端 */
 .of-bk .sg-info-i {
-  flex: none;
+  position: absolute;
+  top: 23px;
+  right: 3px;
   width: 18px;
   height: 18px;
   border-width: 1px;
   font-size: 12px;
+}
+/* 取り消しのボタン：字は2つ（.rl-off・.rl-on）入れておき、1回目を押したら（箱の .armed）切り替える */
+.rl-btn .rl-on,
+.armed .rl-btn .rl-off {
+  display: none;
+}
+.armed .rl-btn .rl-on {
+  display: block;
+}
+.screen .of-bk button.of-bk-release {
+  flex: none;
+  width: 58px;
+  height: auto;
+  padding: 2px 0;
+  border: none;
+  border-left: 1px dashed var(--line);
+  border-radius: 0 9px 9px 0;
+  background: transparent;
+  color: var(--lose);
+  font-size: var(--fs-min);
+  line-height: 1.35;
+}
+.of-bk-release .rl-off > span,
+.of-bk-release .rl-on > span {
+  display: block;
+}
+.of-bk.armed {
+  border-color: var(--lose);
+  background: #fdf3f3;
+}
+.screen .of-bk.armed button.of-bk-btn {
+  gap: 0;
+}
+.screen .of-bk.armed button.of-bk-release,
+.rl-sheet.armed .rl-btn {
+  background: var(--lose);
+  color: #ffffff;
+  font-weight: 700;
+}
+/* 確かめのあいだは、顔・ジャンル・ランクの場所に違約金と残りを出す（枠の札は残す。升の高さは変えない） */
+.rl-ask,
+.of-bk.armed .stag > :not(.sg-booked),
+.of-bk.armed .sg-info-i {
+  display: none;
+}
+.armed .rl-ask {
+  display: flex;
+  flex-direction: column;
+  font-size: var(--fs-min);
+  line-height: 1.1;
+}
+.rl-ask strong {
+  color: var(--lose);
+  font-variant-numeric: tabular-nums;
+}
+.rl-ask .rl-left:not(.neg) {
+  color: var(--ink);
+}
+/* 低い画面（高さ740未満）は1段：顔と枠の札だけ。押すとシート */
+.of-bks {
+  display: flex;
+  gap: 4px;
+  padding: 1px;
+}
+.of-bkc {
+  position: relative;
+  flex: 1 1 auto;
+  max-width: 72px;
+  border-radius: 8px;
+  box-shadow: 0 0 0 1px #1d6b43;
+}
+.screen .of-bkc button.of-bk-btn {
+  flex-direction: column;
+  gap: 1px;
+  width: 100%;
+  height: auto;
+  padding: 0;
+}
+.of-bkc .sg-booked {
+  align-self: stretch;
+}
+/* 狭い所の枠の札：前の「声」を省き、緑の地にする（発表の低い画面・低い画面の打診） */
+.of-bkc .sg-booked,
+.announce.rows-narrow .sg-booked {
+  padding: 0 1px;
+  background: #1d6b43;
+  color: #ffffff;
+  text-align: center;
+}
+.of-bkc .sg-booked {
+  border-radius: 0 0 6px 6px;
+}
+.of-bkc .sg-booked::before,
+.announce.rows-narrow .sg-booked::before {
+  content: none;
+}
+/* 今年の話題（T-710）：札（singer.css）と、行・升の橙の線 */
+.of-bkc.hot {
+  box-shadow: 0 0 0 2px #b5420a;
+}
+.of-bk.hot:not(.armed),
+.screen .of-item > .of-row.hot {
+  border-color: #b5420a;
+}
+.screen .of-item > .of-row.hot {
+  border-width: 2px;
+  padding: 4px 7px;
+}
+.of-bkc-hot {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 16px;
+  border-radius: 0 8px 0 6px;
+  background: #b5420a;
+  color: #ffffff;
+  font-size: var(--fs-min);
+  font-weight: 700;
+  line-height: 16px;
+}
+.of-sub.of-row-why {
+  color: var(--lose);
+}
+/* シートの中の取り消し（.sg-foot の「閉じる」の上） */
+.rl-sheet {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+.rl-box {
+  display: none;
+}
+.armed > .rl-box {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: #fdf3f3;
+  font-size: var(--fs-label);
+}
+.rl-box .rl-ask {
+  flex-direction: row;
+  justify-content: space-between;
+  font-size: var(--fs-body);
+}
+.rl-note {
+  color: var(--ink-weak);
+}
+.sg-sheet .rl-btn {
+  width: 100%;
+  min-height: var(--tap-min);
+  padding: 8px 12px;
+  border: 1px solid var(--lose);
+  border-radius: 10px;
+  background: var(--canvas);
+  color: var(--lose);
+  font: inherit;
+  font-size: var(--fs-label);
 }
 .of-name-line {
   display: flex;
@@ -634,15 +811,19 @@ div.of-row.st-cast {
   align-items: flex-end; /* T-709：枠の札（人気の行の右）と「i」の丸が重ならないように、丸を下に寄せる（押す場所の44pxは同じ） */
   padding-bottom: 3px;
 }
-/* T-709：声がけした歌手の行では、勢いの場所に枠の札を置く（勢いは「i」のシートで見る） */
-.announce.rows-narrow .is-booked .an-buzz-num {
-  display: none;
+/* T-709：声がけした歌手の行では、勢いの右に枠の札を置く（T-710：札の「声」を省いて、勢いも残す） */
+.announce.rows-narrow .an-sub {
+  flex-wrap: nowrap;
+  column-gap: 3px;
+  word-spacing: -2px;
+}
+.announce.rows-narrow .an-buzz-num {
+  min-width: 0;
+  overflow: hidden;
 }
 .announce.rows-narrow .an-sub .sg-booked {
   height: 16px;
-  line-height: 14px;
-}
-.announce.rows-narrow .an-sub .sg-booked::before {
+  margin-left: auto;
   line-height: 14px;
 }
 /* 選んだ歌手の案内：名前の前の狭い形の印 */
@@ -740,6 +921,17 @@ div.of-row.st-cast {
   grid-area: fee;
   align-self: end;
 }
+/* 低い画面では行の上下の余白を詰め、打診する歌手が2組以上見えるようにする（T-710。D-078 (3)） */
+@media (max-height: 739px) {
+  .screen .of-item > .of-row {
+    padding-top: 3px;
+    padding-bottom: 3px;
+  }
+  .screen .of-item > .of-row.hot {
+    padding-top: 2px;
+    padding-bottom: 2px;
+  }
+}
 /* 「i」は行の右上に重ねる（行のボタンの外。押す場所が行とぶつからない） */
 .of-item > .sg-info {
   position: absolute;
@@ -794,19 +986,17 @@ div.of-row.st-cast {
   margin-left: auto;
 }
 
-/* 幅320：升と印の行が狭いので、枠の札の前の「声」を省く（T-709） */
+/* 幅320：升と印の行が狭いので、枠の札の前の「声」を省く（T-709）。発表の声がけした行は、勢いを出さない（枠の札と並ばない） */
 @media (max-width: 339px) {
-  .screen .of-bk button.of-bk-btn {
-    padding: 2px 4px;
-  }
-  .of-bk .stag,
   .od-row .stag {
     gap: 2px;
   }
   .of-bk .sg-booked,
-  .od-row .sg-booked,
-  .an-row .sg-booked {
+  .od-row .sg-booked {
     padding: 0 2px;
+  }
+  .announce.rows-narrow .is-booked .an-buzz-num {
+    display: none;
   }
   .an-row .sg-booked::before,
   .of-bk .sg-booked::before,

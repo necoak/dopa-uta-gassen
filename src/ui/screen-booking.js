@@ -24,16 +24,6 @@
   // 画面だけの数（UC6。ゲームの数ではない）
   var PRESET_TRIES = 200; // 見本 booking:tight を探すシードの数
 
-  // 枠の意味の一言（企画書16.2「枠ごとの意味」の言い方。画面の言葉）
-  var SLOT_NOTES = {
-    opener1: '番組の入り。視聴率の立ち上がり',
-    opener2: '番組の入り。視聴率の立ち上がり',
-    midpoint: '前半の山',
-    feature: 'テーマの見せ場。★テーマの歌手だと効き目が大きい',
-    tori: 'いちばん見られる2組の1組目',
-    ootori: '最後の1組。いちばん見られる2組',
-  };
-
   // 画面の中だけの選択：選んでいる枠（null なら slots の面）と、直前に変えた枠（小さな動きを付ける）
   // at：いまの面を出した時刻（performance.now）。二度押しの2回目が、替わった面の同じ場所のボタンに当たるのを ui.notice.tooSoon で受けない
   // （H-065 の (1)(5) と同じ守り。枠を二度押しすると、2回目が一覧の歌手に当たって知らずに替わるため。主ボタンは同じ場所のままなので守らない）
@@ -74,11 +64,6 @@
   function costText(x) {
     return num(x.deposit) + '＋' + num(x.rest);
   }
-  // 声がけ料の割合の言い方（config.booking.depositRate。0.3 →「3割」）
-  function depositWords() {
-    return Math.round(Dopa.config.booking.depositRate * 10) + '割';
-  }
-
   function openSlot(key) {
     var v = view();
     sel.key = screenKey(v);
@@ -139,7 +124,7 @@
         el('span', { class: 'bk-main bk-vacant' }, [
           el('strong', { class: 'bk-vacant-name', 'data-nowrap': true, text: '空き' }),
           el('span', { class: 'bk-sub', 'data-nowrap': true, text: '打診で埋める（押すと選べる）' }),
-          el('span', { class: 'bk-sub bk-blurb', text: SLOT_NOTES[slot.key] || '' }),
+          el('span', { class: 'bk-sub bk-blurb', text: slot.note }),
         ]),
       ];
     return el('div', { class: 'bk-item' + (s ? '' : ' vacant') }, [
@@ -164,16 +149,22 @@
     ]);
   }
 
+  // 一覧の上の見出し：左に押すとどうなるか、右に額の読み方（2つの面で同じ。T-710。H-068 (3)）
+  function costHead(text) {
+    return el('p', { class: 'bk-cols' }, [
+      el('span', { 'data-nowrap': true, text: text }),
+      el('span', { class: 'bk-cols-cost', 'data-nowrap': true, text: 'いま＋発表（億円）' }),
+    ]);
+  }
+
   function renderSlots(root, v) {
     var b = v.booking;
     root.appendChild(
       el('div', { class: 'screen booking fit', 'data-mode': 'slots' }, [
-        ui.eventHead(v, '声がけ会議', '約束すれば必ず出る。いま' + depositWords() + '、残りは発表で払う'),
+        // T-710（H-068 (1)(2)）：「必ず」と言わない（降板はある）。声がけの得＝相場より少し安い（多忙の歌手だけは高いので「安め」）・値上がりしない
+        ui.eventHead(v, '声がけ会議', '打診なしで出る。相場より安めで、値上がりしない'),
         recLine(b),
-        el('p', { class: 'bk-cols' }, [
-          el('span', { 'data-nowrap': true, text: '曲順の枠（押すと変えられる）' }),
-          el('span', { class: 'bk-cols-cost', 'data-nowrap': true, text: 'いま＋発表（億円）' }),
-        ]),
+        costHead('曲順の枠（押すと変えられる）'),
         el('div', { class: 'scroll bk-slots', role: 'group', 'aria-label': '声がけの枠' }, b.slots.map(function (x) { return slotRow(v, x); })),
       ].concat(foot(b))),
     );
@@ -222,7 +213,7 @@
       el('p', { class: 'bk-now-head' }, [
         el('strong', { class: 'bk-now-slot', 'data-nowrap': true, text: slot.label }),
         el('span', { class: 'bk-now-no', 'data-nowrap': true, text: slot.index + '番目' }),
-        el('span', { class: 'bk-now-note' }, ui.phrases(SLOT_NOTES[slot.key] || '')),
+        el('span', { class: 'bk-now-note' }, ui.phrases(slot.note)),
       ]),
       el('div', { class: 'bk-now-row' }, [
         el('div', { class: 'bk-now-who' }, s
@@ -301,6 +292,7 @@
         ui.eventHead(v, '声がけ会議'),
         el('div', { class: 'bk-tabs', role: 'group', 'aria-label': '声がけの枠' }, b.slots.map(slotTab)),
         nowBox(v, slot),
+        costHead('歌手を押すと決まる'),
         list,
       ].concat(foot(b))),
     );

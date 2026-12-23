@@ -230,7 +230,8 @@
   // 「まもなく〜・タップですぐ」の行の文（画面の言い方。proceed の行き先：本番の全員のあとは結果の画面、ほかは年の進行）
   var NOTICE_TEXT = { show: 'まもなく結果へ進む・タップですぐ' };
   var NOTICE_TEXT_DEFAULT = 'まもなく年の進行へ戻る・タップですぐ';
-  var hold = null; // { phase, ms, root, timer, entry }
+  var NOTICE_TEXT_PAUSED = '確かめているあいだは進まない'; // ui.notice.pause のあいだ（T-710）
+  var hold = null; // { phase, ms, root, timer, entry, at, paused }
   var nlog = [];
   function noticeOf(state) {
     if (!state || NOTICE_PHASES.indexOf(state.phase) < 0) return null;
@@ -291,7 +292,7 @@
       // 押したらすぐ戻る。ただし知らせが出た直後のタップは数えない（ui.notice.tooSoon。待ちを始めた押し方そのもの＝予算会議の「止める」で
       // 止まったときなど、同じクリックが根まで上がってくるものも、出る前の時刻なのでここで外れる）
       root.addEventListener('click', function (e) {
-        if (!hold || hold.root !== root || ui.notice.tooSoon(hold.at, e)) return;
+        if (!hold || hold.root !== root || hold.paused || ui.notice.tooSoon(hold.at, e)) return;
         holdEnd(true);
       });
       // 主ボタンは自分の onclick で proceed を出すので、出た直後のタップはボタンに届く前（capture）に止める
@@ -309,9 +310,32 @@
       }
       return true;
     },
+    // 2回押しの確かめのあいだ、待ちを止める（T-710。打診のそろったあとの「声がけを取り消す」）：on のあいだはタイマーも地を押すのも
+    // 効かない（主ボタンは、押した人が選んだ道なので効く）。off で待ちを初めから入れ直し、帯も初めから減らす。
+    // off にしたタップそのもの（根まで上がってくる）では進まない（hold.at を今にするので tooSoon で外れる）
+    pause: function (on) {
+      if (!hold || !!hold.paused === !!on) return false;
+      hold.paused = !!on;
+      hold.root.classList.toggle('notice-paused', hold.paused);
+      var t = hold.root.querySelector('.nt-text');
+      if (t) t.textContent = hold.paused ? NOTICE_TEXT_PAUSED : ui.notice.text(hold.phase);
+      if (hold.paused) holdStop();
+      else {
+        hold.at = now();
+        if (ui.motion.active()) {
+          if (hold.entry) hold.entry.waits++;
+          holdStart();
+        }
+      }
+      return true;
+    },
+    paused: function () {
+      return !!(hold && hold.paused);
+    },
+    pausedText: NOTICE_TEXT_PAUSED,
     // タイマーが呼ぶ（時間が来た）。シートが開いていれば待ちを入れ直す
     fire: function () {
-      if (!hold) return false;
+      if (!hold || hold.paused) return false;
       if (ui.singerInfo && ui.singerInfo.openId() && ui.motion.active()) {
         if (hold.entry) hold.entry.waits++;
         holdStart();

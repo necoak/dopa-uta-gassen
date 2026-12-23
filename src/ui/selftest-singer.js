@@ -81,6 +81,26 @@
   function wrap(root) {
     return root.querySelector('.sg-sheet-wrap');
   }
+  // T-710（D-078 (3)）：顔と枠の札だけの所（名前と印がない）。低い画面の打診の声がけ済みの1段だけ。名前は読み上げの字に入れる。
+  // 顔の数を名前と比べるときは除き、代わりにここで、置き場所・顔の番号・読み上げの字を確かめる
+  var FACE_ONLY = { offer: '.of-bks > .of-bkc' };
+  function facesWithName(root) {
+    return Array.prototype.filter.call(root.querySelectorAll('svg.sface'), function (f) { return !f.closest('[data-face-only]'); });
+  }
+  function faceOnlyProblem(root, screen, v) {
+    var boxes = root.querySelectorAll('[data-face-only]');
+    for (var i = 0; i < boxes.length; i++) {
+      var id = boxes[i].getAttribute('data-face-only');
+      if (!FACE_ONLY[screen] || !boxes[i].matches(FACE_ONLY[screen])) return id + ' が顔だけなのは、決めた所でない（' + boxes[i].className + '）';
+      if (shapeByHeight().shape !== 'narrow') return '高さ ' + window.innerHeight + ' なのに、顔だけの札がある';
+      var s = findBy(v.singers, 'id', id);
+      var f = boxes[i].querySelectorAll('svg.sface');
+      if (!s || f.length !== 1 || f[0].getAttribute('data-sid') !== id || f[0].getAttribute('data-face') !== ui.faceCode(s.face)) return id + ' の顔が view と違う';
+      var b = boxes[i].querySelector('button[data-info="' + id + '"]');
+      if (!b || String(b.getAttribute('aria-label')).indexOf(s.name) !== 0) return id + ' の読み上げの字に名前がない';
+    }
+    return null;
+  }
   function center(n) {
     var r = n.getBoundingClientRect();
     return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
@@ -121,7 +141,9 @@
       var v = view();
       var names = ctx.root.querySelectorAll('[data-sname]');
       var tags = ctx.root.querySelectorAll('.stag[data-stag]');
-      var faces = ctx.root.querySelectorAll('svg.sface');
+      var faces = facesWithName(ctx.root);
+      var only = faceOnlyProblem(ctx.root, screen, v);
+      if (only) return only;
       // T-709：声がけ会議で6つの枠を全部空けたとき（見本 booking:empty）だけは、名前が1つもなくてよい
       var vacant = screen === 'booking' && !ctx.root.querySelector('.bk-list') && v.booking.slots.every(function (x) { return !x.singerId; });
       if (vacant && !names.length && !tags.length && !faces.length) return { ok: true, detail: '枠が全部空き（名前・印・顔 0）' };
@@ -194,6 +216,7 @@
         reach: s.reachLabel,
         fee: ui.fmt.money(s.fee),
         theme: ui.singerThemeText(v, s),
+        surged: s.surged ? '本番に出ると視聴率が上がる。トリ・大トリなら大きく上がる' : null, // T-710
         booked: null, // T-709：声がけの行（会議の途中は額、約束したあとは枠の名前、どちらでもなければ行がない）
       };
       var quote = v.booking ? findBy(v.booking.rows, 'singerId', s.id) : null;
@@ -259,6 +282,8 @@
     ui.registerSelfTest(screen + '：シートは1タップで閉じて消え、開け閉めで state が変わらず、裏の押せた主ボタンは開くと押せなくなり閉じると戻る（6U4）', function (ctx) {
       var before = stateText();
       var w = wrap(ctx.root);
+      var wasOpen = !!w;
+      var asked = ui.releaseAsk ? ui.releaseAsk.id() : null; // T-710：取り消しの確かめの途中（見本 offer:release）
       var id;
       var how = [];
       var outside = function () {
@@ -287,7 +312,7 @@
         stay = outside().filter(function (b) { return b.disabled && !b.hasAttribute('data-sheet-held'); });
         how.push('開いた見本');
       } else {
-        var opener = Array.prototype.filter.call(ctx.root.querySelectorAll('[data-info]'), visible)[0];
+        var opener = Array.prototype.filter.call(ctx.root.querySelectorAll('[data-info]'), function (n) { return visible(n) && !n.closest('.armed'); })[0]; // 取り消しの確かめの途中の升は、押すとやめるだけ（T-710）
         if (!opener) return { ok: true, detail: '「i」も開いたシートもない' };
         id = opener.getAttribute('data-info');
         held = outside().filter(function (b) { return !b.disabled; });
@@ -321,7 +346,8 @@
       how.push('シートの外');
       if (stateText() !== before) return '開け閉めで state が変わった';
       // 見本の形に戻す（開いた見本なら開き直す）
-      if (ctx.params && ctx.params.preset === 'info') ui.singerInfo.open(id);
+      if (asked) ui.releaseAsk.open(asked);
+      else if (wasOpen) ui.singerInfo.open(id);
       return { ok: true, detail: id + '：' + how.join('・') + 'で閉じた。裏の押せた主ボタン ' + held.length + '個は開くと押せず閉じると戻り、押せなかった ' + stay.length + '個は押せないまま' };
     }, { screen: screen });
 
@@ -490,7 +516,9 @@
     var ids = function (sel, attr) { return Array.prototype.map.call(ctx.root.querySelectorAll(sel), function (x) { return x.getAttribute(attr); }).sort().join(','); };
     var names = ids('[data-sname]', 'data-sname');
     var tags = ids('.stag[data-stag]', 'data-sid');
-    var faces = ids('svg.sface', 'data-sid');
+    var faces = facesWithName(ctx.root).map(function (x) { return x.getAttribute('data-sid'); }).sort().join(',');
+    var only = faceOnlyProblem(ctx.root, ctx.screen, v);
+    if (only) return only;
     if (names !== tags) return '名前の歌手と印の歌手が違う（名前 ' + (names ? names.split(',').length : 0) + '・印 ' + (tags ? tags.split(',').length : 0) + '）';
     if (names !== faces) return '名前の歌手と顔の歌手が違う（名前 ' + (names ? names.split(',').length : 0) + '・顔 ' + (faces ? faces.split(',').length : 0) + '）';
     return { ok: true, detail: '名前 ' + (names ? names.split(',').length : 0) + '（名前だけの要素 ' + seen + '）・印と顔も同じ歌手' };

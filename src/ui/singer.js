@@ -11,11 +11,14 @@
 //     opts.face === false：顔を印の中に入れない（行の左に大きな顔を別に置くとき。顔の数は名前の数と同じにする）。
 //     opts.booked：声がけした歌手なら枠の札（span.sg-booked[data-booked="<枠のキー>"]。字は config.booking.slots[].short。前の「声」の字は CSS）を
 //       足す（T-709。7U1：打診・発表・曲順・本番の一覧の行）。opts.slot：枠のキーを渡して札を足す（声がけ会議の途中。booked はまだ無い）
+//     opts.surged：今年急上昇した歌手（singer.surged）なら「話題」の札（ui.surgedChip）を足す（T-710。打診）
 //     指名の札（T-613）は「★テーマ」のうしろに足す（slotNominee。いまは何も出さない）
 // - ui.singerSheet(v, singerId)：くわしく見るシートの中身（パネル）を作って返す（開け閉めはしない）
 // - ui.singerInfo：シートの開け閉め。open(id)・close()・openId()・queue(id)（見本用：次の flush で開く）・flush()（画面の render の最後に呼ぶ）。
 //     開くと #app の最後に .sg-sheet-wrap を足し、裏の画面に inert を付け、裏の主ボタン（[data-primary]）を押せなくする。
 //     閉じるのは「閉じる」（シートの主ボタン）とシートの外（地の部分）の1タップ。開け閉めはエンジンに何も出さない（state は変わらない。11.6）
+//     footWith(fn)（T-710）：画面がシートの「閉じる」の上に中身を足す。fn(view, singerId) → { node, onClose } か null（足さない）。
+//     onClose はシートを閉じたときに1回呼ぶ
 // - ui.singerInfoButton(singerId)：「i」のボタン（44px 以上。button.sg-info[data-info]）。押すとシートを開く
 // - ui.listTagNarrow()：発表・曲順の行の印を狭い形にするか（高さが ui.LIST_FULL_MIN_H より小さい画面。T-605 の直し）
 // 画面の決まり（T-605）：歌手の名前だけを出す要素には data-sname（歌手の id）を付け、同じ歌手の印（singerTag）をそばに置く
@@ -175,6 +178,12 @@
     return slot && slot.short === text ? slot.key : null;
   };
 
+  // ---- 今年の話題の札（T-710。企画書16.4。D-079）：今年急上昇した歌手（view の singer.surged） ----
+  // span.sg-surged[data-surged]。full なら「今年の話題」、狭い所は「話題」
+  ui.surgedChip = function (s, full) {
+    return s && s.surged ? el('span', { class: 'sg-surged', 'data-surged': s.id, 'data-nowrap': true, text: full ? '今年の話題' : '話題' }) : null;
+  };
+
   // ---- ひと目の印 ----
   ui.singerTag = function (s, opts) {
     var o = opts || {};
@@ -190,6 +199,7 @@
     // 声がけの枠の札（T-709。7U1）：opts.booked が true なら今年声をかけた枠（singer.booked）、opts.slot なら渡した枠（声がけ会議の途中）
     var slotKey = o.slot || (o.booked ? s.booked : null);
     if (slotKey) kids.push(ui.slotBadge(slotKey));
+    if (o.surged && s.surged) kids.push(ui.surgedChip(s));
     // 指名の札（T-613 で足す）：ここ（「★テーマ」のうしろ）に置く
     return el('span', {
       class: 'stag' + (narrow ? ' narrow' : ''),
@@ -259,7 +269,8 @@
     return slot ? slot.label + 'の約束済み' : null;
   }
 
-  ui.singerSheet = function (v, singerId) {
+  // foot（T-710）：「閉じる」の上に足す中身（なければ null）
+  ui.singerSheet = function (v, singerId, foot) {
     var s = findBy(v.singers, 'id', singerId);
     if (!s) return null;
     var stars = STAT_ROWS.map(function (r) {
@@ -297,7 +308,7 @@
         el('div', { class: 'sg-head-main' }, [
           el('h3', { class: 'sg-name', 'data-name': 'sheet', 'data-sname': s.id, text: s.name }),
           el('p', { class: 'sg-head-tags' }, [
-            ui.singerTag(s, { face: false }),
+            ui.singerTag(s, { face: false, booked: true, surged: true }), // T-710：声がけの枠と今年の話題も
             s.star ? el('span', { class: 'sg-star', 'data-star': '1', 'data-nowrap': true, text: '名物歌手' }) : null,
           ]),
         ]),
@@ -325,6 +336,7 @@
         reach,
         el('dl', { class: 'sg-dl' }, [
           row('ギャラの相場', ui.fmt.money(s.fee), 'fee'),
+          s.surged ? row('今年の話題', '本番に出ると視聴率が上がる。トリ・大トリなら大きく上がる', 'surged', 'hot') : null, // T-710（企画書16.4）
           s.farewellHint ? row('引退', 'うわさがある（今年が最後かも）', 'rumor') : null, // T-709
           bookedText(v, s) ? row('声がけ', bookedText(v, s), 'booked') : null,
           row('今年のテーマ', ui.singerThemeText(v, s), 'theme', s.themeFit ? 'fit' : null),
@@ -335,13 +347,14 @@
         ]),
       ]),
       el('div', { class: 'actions sg-foot' }, [
+        foot || null,
         el('button', { type: 'button', class: 'primary sg-close', 'data-primary': true, 'data-close': '1', text: '閉じる', onclick: function () { ui.singerInfo.close(); } }),
       ]),
     ]);
   };
 
   // ---- 開け閉め（画面だけの操作。エンジンに何も出さない） ----
-  var info = { id: null, node: null, queued: null, held: [] };
+  var info = { id: null, node: null, queued: null, held: [], foot: null, onClose: null };
 
   function root() {
     return document.getElementById('app');
@@ -365,8 +378,11 @@
       ui.singerInfo.close();
       var r = root();
       if (!r || !ui.app.state) return null;
-      var panel = ui.singerSheet(Dopa.engine.view(ui.app.state), singerId);
+      var v = Dopa.engine.view(ui.app.state);
+      var extra = info.foot ? info.foot(v, singerId) : null;
+      var panel = ui.singerSheet(v, singerId, extra ? extra.node : null);
       if (!panel) return null;
+      info.onClose = extra ? extra.onClose : null;
       // 裏の画面：押せる主ボタンを押せなくし（閉じたら戻す）、画面ごと inert にする（6U4）
       var prim = r.querySelectorAll('[data-primary]');
       for (var i = 0; i < prim.length; i++) {
@@ -392,6 +408,12 @@
       if (info.node || info.held.length) release();
       info.node = null;
       info.id = null;
+      var done = info.onClose;
+      info.onClose = null;
+      if (done) done();
+    },
+    footWith: function (fn) {
+      info.foot = fn;
     },
     // いま開いているシートの歌手（描き直しで消えていれば null）
     openId: function () {
@@ -412,6 +434,7 @@
       info.node = null;
       info.id = null;
       info.held = [];
+      info.onClose = null;
       if (id) ui.singerInfo.open(id);
     },
   };

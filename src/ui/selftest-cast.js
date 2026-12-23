@@ -101,6 +101,15 @@
         var slot = Dopa.config.booking.slots.filter(function (x) { return x.key === bs.booked; })[0];
         if (!slot || !badge || badge.textContent !== slot.short) return want.singerId + ' の枠の札が「' + (badge && badge.textContent) + '」（view は ' + bs.booked + '）';
       } else if ((want.state === 'free') !== !chip) return want.singerId + ' の状態の印';
+      // T-710：今年声がけを取り消した歌手は、ふつうのお断りと違う字と理由。去年約束を破られた歌手の理由はエンジンの文のまま
+      var decline = Dopa.config.offer.answers.filter(function (a) { return a.key === 'decline'; })[0].label;
+      if (want.state === 'declined' && (chip.hasAttribute('data-released') !== want.released || (chip.textContent === decline) === want.released)) return want.singerId + ' の「' + chip.textContent + '」が released（' + want.released + '）と合わない';
+      if (want.state !== 'booked') {
+        var why = rows[i].querySelector('[data-row-why]');
+        var grudge = want.refusal.standard.reasons.some(function (x) { return x.text === Dopa.config.offer.texts.grudge; });
+        if ((why ? why.getAttribute('data-row-why') : null) !== (want.released ? 'released' : grudge ? 'grudge' : null)) return want.singerId + ' の理由の印が違う';
+        if (grudge && !want.released && why.textContent !== Dopa.config.offer.texts.grudge) return want.singerId + ' の理由が「' + why.textContent + '」';
+      }
       var canOffer = !!ui.findActionWith('offer', { singerId: want.singerId, fee: 'standard' });
       if ((rows[i].tagName === 'BUTTON') !== canOffer) return want.singerId + ' の押せる／押せないが actions() と違う';
       if (canOffer && rows[i].querySelector('.of-p-num').textContent !== want.refusal.standard.pLabel) return want.singerId + ' の断られる確率が pLabel と違う';
@@ -341,6 +350,202 @@
       if (Math.abs(a - z) > 1) bad.push('「' + s + '」');
     }
     return bad.length ? '括弧の部分が割れている: ' + bad.join('、') : { ok: true, detail: '括弧のある理由 ' + seen + '件' };
+  }, { screen: 'offer' });
+
+  // ---- 声がけの取り消し・今年の話題（T-710） ----
+  var SHORT_H = 560; // 打診する歌手が2組以上見える高さの下限（D-078 (3)）
+  function listOpen(root) {
+    return !!root.querySelector('.offer[data-mode="list"]');
+  }
+  function narrow() {
+    return window.innerHeight < ui.LIST_FULL_MIN_H;
+  }
+  // fn を走らせ、state・イベント・確かめの途中・シートを元に戻す
+  function restoring(fn) {
+    var state = ui.app.state;
+    var events = ui.app.events;
+    var asked = ui.releaseAsk.id();
+    var sheet = ui.singerInfo.openId();
+    try {
+      return fn();
+    } finally {
+      ui.app.state = state;
+      ui.app.events = events;
+      if (asked) ui.releaseAsk.open(asked);
+      else {
+        ui.show('offer');
+        if (sheet) ui.singerInfo.open(sheet);
+      }
+    }
+  }
+  function stateText() {
+    return JSON.stringify(ui.app.state);
+  }
+  // 時刻 at から ms あとに指で押したことにする（時刻を待たない）
+  function tapAt(node, at, ms) {
+    var e = new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 });
+    Object.defineProperty(e, 'timeStamp', { value: at + ms });
+    node.dispatchEvent(e);
+  }
+  // 取り消しのボタン（高い画面は升、低い画面は札を押して開くシートの中）
+  function releaseBtn(root, id) {
+    if (narrow() && !root.querySelector('.sg-sheet-wrap')) root.querySelector('.of-bkc[data-singer="' + id + '"] [data-info]').click();
+    return root.querySelector((narrow() ? '.sg-sheet-wrap ' : '.of-list ') + '[data-release="' + id + '"]');
+  }
+  function shownText(box, sel) {
+    var n = box.querySelector(sel);
+    return n && n.getBoundingClientRect().width > 0 ? n.textContent : null;
+  }
+  function releasable(v) {
+    return v.offer.rows.filter(function (r) { return !!r.release; });
+  }
+
+  ui.registerSelfTest('offer：声がけ済みの行の数が bookings と同じで、取り消しのボタンは取り消せる歌手（rows[].release）だけにあり、2回押し・44px以上・主ボタンでない', function (ctx) {
+    if (!listOpen(ctx.root)) return { ok: true, detail: '一覧でない' };
+    return restoring(function () {
+      ui.show('offer');
+      var v = view();
+      var n = ctx.root.querySelectorAll('.of-list [data-singer][data-state="booked"]').length;
+      if (n !== ui.app.state.bookings.length) return '声がけ済みの行が ' + n + '（bookings は ' + ui.app.state.bookings.length + '）';
+      var booked = v.offer.rows.filter(function (r) { return r.state === 'booked'; });
+      for (var i = 0; i < booked.length; i++) {
+        ui.singerInfo.open(booked[i].singerId);
+        var places = [['.sg-sheet-wrap', true], ['.of-list', !narrow()]];
+        for (var p = 0; p < places.length; p++) {
+          var b = ctx.root.querySelector(places[p][0] + ' [data-release="' + booked[i].singerId + '"]');
+          if (!!b !== (places[p][1] && !!booked[i].release)) return booked[i].singerId + ' の取り消しのボタンが ' + places[p][0] + ' に' + (b ? 'ある' : 'ない');
+          if (!b) continue;
+          var r = b.getBoundingClientRect();
+          if (r.width < 43.5 || r.height < 43.5) return '取り消しのボタンが ' + Math.round(r.width) + '×' + Math.round(r.height);
+          if (!b.hasAttribute('data-confirm') || b.hasAttribute('data-primary')) return '取り消しのボタンが2回押しでないか、主ボタン';
+          if (b.getAttribute('aria-pressed') !== 'false') return '押していないのに確かめの途中';
+        }
+        ui.singerInfo.close();
+      }
+      return { ok: true, detail: n + '組（取り消せる ' + releasable(v).length + '組）・' + (narrow() ? '1段の札' : '2列の升') };
+    });
+  }, { screen: 'offer' });
+
+  ui.registerSelfTest('offer：声がけの取り消しは2回押し（1回目は見込みを出すだけ、すぐの二度押しも取り消さない、2回目で見込みどおりの残り）', function (ctx) {
+    if (!listOpen(ctx.root)) return { ok: true, detail: '一覧でない' };
+    if (!releasable(view()).length) return { ok: true, detail: '取り消せる歌手がいない' };
+    return restoring(function () {
+      ui.show('offer');
+      var row = releasable(view()).pop();
+      var id = row.singerId;
+      var count = view().offer.count;
+      var before = stateText();
+      var b = releaseBtn(ctx.root, id);
+      b.click();
+      if (stateText() !== before || ui.app.screen !== 'offer') return '1回目で state か画面が変わった';
+      if (ui.releaseAsk.id() !== id || b.getAttribute('aria-pressed') !== 'true' || !b.isConnected) return '1回目で確かめにならない';
+      var box = b.closest('[data-release-box]');
+      var got = [shownText(box, '.rl-penalty'), shownText(box, '.rl-left')];
+      if (got[0] !== ui.fmt.money(row.release.penalty) || got[1] !== ui.fmt.money(row.release.leftAfter)) return '見込みが ' + got.join('・') + '（view は ' + row.release.penalty + '・' + row.release.leftAfter + '）';
+      if (!shownText(b, '.rl-on') || shownText(b, '.rl-off')) return 'ボタンの字が「もう一度」に変わらない';
+      tapAt(b, ui.releaseAsk.at(), ui.notice.tapGuardMs - 1);
+      if (stateText() !== before) return 'すぐの二度押しで取り消した';
+      // やめる：高い画面はほかの所を押す、低い画面はシートを閉じる
+      (narrow() ? ctx.root.querySelector('[data-close]') : ctx.root.querySelector('.of-status')).click();
+      if (ui.releaseAsk.id() || stateText() !== before || ui.app.screen !== 'offer') return 'ほかを押してもやめない';
+      b = releaseBtn(ctx.root, id);
+      b.click();
+      tapAt(b, ui.releaseAsk.at(), ui.notice.tapGuardMs);
+      var v = view();
+      if (v.budget.left !== row.release.leftAfter) return '取り消したあとの残りが ' + v.budget.left + '（見込みは ' + row.release.leftAfter + '）';
+      if (v.offer.count !== count - 1 || ctx.root.querySelector('.of-count-num').textContent.indexOf(String(count - 1)) !== 0) return 'そろった数が1つ減らない';
+      if (ui.singerInfo.openId() || ui.releaseAsk.id()) return '取り消したあとにシートか確かめが残った';
+      var after = ctx.root.querySelector('.of-list [data-singer="' + id + '"]');
+      if (!after || !after.querySelector('[data-released]') || after.tagName === 'BUTTON') return '取り消した歌手の行が違う';
+      if (after.querySelector('[data-released]').textContent === Dopa.config.offer.answers.filter(function (x) { return x.key === 'decline'; })[0].label || !after.querySelector('[data-row-why="released"]')) return '取り消した歌手の字が、ふつうのお断りと同じ';
+      if (ctx.root.querySelector('.ev-desc').textContent.indexOf(ui.fmt.money(row.release.penalty)) < 0) return '払った違約金の1行がない';
+      if (!ui.findAction('autoOffer') || !ctx.root.querySelector('[data-auto]')) return '空いた枠を打診で埋められない';
+      return { ok: true, detail: id + '：違約金 ' + got[0] + '・残り ' + got[1] };
+    });
+  }, { screen: 'offer' });
+
+  ui.registerSelfTest('offer：そろったあとの知らせだけの画面で、取り消しの確かめのあいだは自分で進まず、やめると待ちに戻る', function (ctx) {
+    if (!listOpen(ctx.root)) return { ok: true, detail: '一覧でない' };
+    return restoring(function () {
+      var auto = ui.findAction('autoOffer');
+      if (auto) ui.app.state = Dopa.engine.apply(ui.app.state, auto).state;
+      var rows = releasable(view());
+      if (!rows.length) return { ok: true, detail: '取り消せる歌手がいない' };
+      var before = stateText();
+      var live = ui.motion.live();
+      ui.motion.live(true); // 待ちのタイマーを本物で入れる（この項目は待たないので、鳴る前に止める）
+      try {
+        ui.show('offer');
+        if (!ui.notice.state() || !ui.notice.state().ticking) return 'そろったのに待ちがない';
+        releaseBtn(ctx.root, rows[0].singerId).click();
+        if (!ui.notice.paused() || ui.notice.state().ticking) return '確かめのあいだも待ちが進んでいる';
+        if (ctx.root.querySelector('.nt-text').textContent !== ui.notice.pausedText) return '確かめのあいだの1行が違う';
+        ui.notice.fire();
+        if (stateText() !== before || ui.app.screen !== 'offer') return '確かめのあいだに時間で進んだ';
+        if (narrow()) ctx.root.querySelector('[data-close]').click();
+        else tapAt(ctx.root.querySelector('.of-status'), ui.notice.shownAt(), ui.notice.tapGuardMs + 100);
+        if (stateText() !== before || ui.app.screen !== 'offer') return 'やめるタップで画面が進んだ';
+        if (ui.releaseAsk.id() || ui.notice.paused() || !ui.notice.state().ticking) return 'やめても待ちに戻らない';
+        if (ctx.root.querySelector('.nt-text').textContent !== ui.notice.text('offer')) return 'やめたあとの1行が違う';
+        tapAt(ctx.root.querySelector('.of-status'), ui.notice.shownAt(), ui.notice.tapGuardMs);
+        return ui.app.state.phase !== 'offer' ? { ok: true, detail: '確かめで止まり、やめたあとは地を押すと進む' } : 'やめたあと、地を押しても進まない';
+      } finally {
+        ui.notice.cancel();
+        ui.motion.live(live);
+      }
+    });
+  }, { screen: 'offer' });
+
+  // 去年約束を破られた歌手（見本 offer:grudge）：詳細の理由の行と、一覧の行の3行目に、エンジンの文のまま出る
+  ui.registerSelfTest('offer：去年約束を破られた歌手は、詳細の理由と一覧の行に、エンジンの文のまま出る', function (ctx) {
+    var id = sheetOpen(ctx.root);
+    var text = Dopa.config.offer.texts.grudge;
+    var row = id ? findBy(view().offer.rows, 'singerId', id) : null;
+    var has = !!row && row.refusal.standard.reasons.some(function (x) { return x.text === text; });
+    if (!has) return ctx.params.preset === 'grudge' ? '見本 grudge の歌手に「' + text + '」の理由がない' : { ok: true, detail: '約束を破られた歌手の詳細でない' };
+    var lines = Array.prototype.map.call(ctx.root.querySelectorAll('.of-reason-text'), function (n) { return n.textContent; });
+    if (lines.indexOf(text) < 0) return '詳細の理由に「' + text + '」がない';
+    ctx.root.querySelector('[data-back]').click();
+    var item = ctx.root.querySelector('.of-list [data-singer="' + id + '"]');
+    var why = item.querySelector('[data-row-why="grudge"]');
+    var got = why ? why.textContent : null;
+    item.click(); // 詳細に戻る（提示は相場どおり＝見本と同じ）
+    if (sheetOpen(ctx.root) !== id) return '詳細に戻れない';
+    return got === text ? { ok: true, detail: '「' + text + '」' } : '一覧の行の理由が「' + got + '」';
+  }, { screen: 'offer' });
+
+  ui.registerSelfTest('offer：今年の話題の印が、singer.surged の歌手の行にだけある（頼める歌手にいれば、見出しでも分かる）', function (ctx) {
+    if (!listOpen(ctx.root)) return { ok: true, detail: '一覧でない' };
+    var v = view();
+    var rows = ctx.root.querySelectorAll('.of-list [data-singer]');
+    var hot = [];
+    for (var i = 0; i < rows.length; i++) {
+      var s = findBy(v.singers, 'id', rows[i].getAttribute('data-singer'));
+      var m = rows[i].querySelectorAll('[data-surged]');
+      if (m.length !== (s.surged ? 1 : 0)) return s.id + ' の話題の印が ' + m.length + '個（surged は ' + s.surged + '）';
+      if (s.surged && ['free', 'held'].indexOf(rows[i].getAttribute('data-state')) >= 0) hot.push(s);
+    }
+    var head = ctx.root.querySelector('[data-hot]');
+    if ((head ? head.getAttribute('data-hot') : '0') !== String(hot.length)) return '見出しの今年の話題が ' + (head && head.textContent) + '（頼める話題の歌手は ' + hot.length + '組）';
+    if (hot.length === 1 && head.textContent.indexOf(hot[0].name) < 0) return '見出しに名前がない';
+    return { ok: true, detail: '頼める話題の歌手 ' + hot.length + '組' };
+  }, { screen: 'offer' });
+
+  ui.registerSelfTest('offer：高さ' + SHORT_H + '以上なら、一覧を送らずに、声がけ済みの全員と、打診する歌手の行が2つ以上見える（D-078 (3)）', function (ctx) {
+    var list = ctx.root.querySelector('.of-list');
+    if (!list || list.scrollTop > 0) return { ok: true, detail: list ? '一覧を送っている' : '一覧でない' };
+    if (window.innerHeight < SHORT_H) return { ok: true, detail: '高さ ' + window.innerHeight + ' は約束の外' };
+    var box = list.getBoundingClientRect();
+    var seen = function (sel) {
+      return Array.prototype.filter.call(list.querySelectorAll(sel), function (n) {
+        var r = n.getBoundingClientRect();
+        return r.top >= box.top - 1 && r.bottom <= box.bottom + 1;
+      }).length;
+    };
+    var b = seen('[data-state="booked"]');
+    var n = seen('.of-row');
+    if (b !== list.querySelectorAll('[data-state="booked"]').length) return '声がけ済みが ' + b + '組しか見えない';
+    return n >= 2 ? { ok: true, detail: '声がけ済み ' + b + '組・打診する歌手 ' + n + '組' } : '打診する歌手が ' + n + '組しか見えない';
   }, { screen: 'offer' });
 
   // ---- announce ----
