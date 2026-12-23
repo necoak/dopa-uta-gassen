@@ -12064,6 +12064,7 @@ presets: {},
 
 
 
+
 (function () {
 'use strict';
 var Dopa = globalThis.Dopa;
@@ -12148,6 +12149,20 @@ rel.queued = null;
 rel.doneAt = null;
 });
 
+
+function keepScroll() {
+var list = document.querySelector('.of-list');
+sheetId(view());
+sel.key = offerKey(view());
+sel.scroll = list ? list.scrollTop : 0;
+}
+
+
+ui.offerScroll = function (px) {
+if (px !== undefined) sel.scroll = px;
+return sel.scroll;
+};
+
 function openSheet(v, id, fee) {
 sel.key = offerKey(v);
 sel.id = id;
@@ -12218,8 +12233,7 @@ if (rel.id !== id) return armRelease(id);
 if (ui.notice.tooSoon(rel.at, e)) return;
 var a = ui.findActionWith('releaseBooking', { singerId: id });
 if (!a) return;
-var list = document.querySelector('.of-list');
-sel.scroll = list ? list.scrollTop : 0;
+keepScroll();
 rel.id = null;
 if (!ui.act(a)) return;
 rel.doneAt = now();
@@ -12347,8 +12361,7 @@ class: cls,
 'data-singer': row.singerId,
 'data-state': row.state,
 onclick: function () {
-var list = document.querySelector('.of-list');
-sel.scroll = list ? list.scrollTop : 0;
+keepScroll();
 openSheet(view(), row.singerId, DEFAULT_FEE);
 ui.show('offer');
 },
@@ -12361,14 +12374,15 @@ function offerItems(v) {
 var rows = v.offer.rows;
 var isBooked = function (r) { return r.state === 'booked'; };
 var booked = rows.filter(isBooked);
-var others = rows.filter(function (r) { return !isBooked(r); });
-var rest = others.map(function (row) { return offerRow(v, row); });
+
+
+var singerOf = function (r) { return findBy(v.singers, 'id', r.singerId); };
+var isHot = function (r) { return (r.state === 'free' || r.state === 'held') && !!singerOf(r).surged; };
+var asks = rows.filter(function (r) { return !isBooked(r) && isHot(r); });
+var hot = asks.map(singerOf);
+var rest = asks.concat(rows.filter(function (r) { return !isBooked(r) && !isHot(r); })).map(function (row) { return offerRow(v, row); });
 if (!booked.length) return rest;
 var narrow = ui.listTagNarrow();
-
-var hot = others.filter(function (r) { return r.state === 'free' || r.state === 'held'; })
-.map(function (r) { return findBy(v.singers, 'id', r.singerId); })
-.filter(function (s) { return s.surged; });
 return [
 el('h3', { class: 'pick-head of-group of-bk-head' }, [
 el('span', { class: 'of-bk-title', 'data-nowrap': true, text: bookedTitle(v, false) }),
@@ -12423,7 +12437,7 @@ var blockers = !o.canProceed && o.blockers.length ? el('p', { class: 'blockers',
 
 var actions = ui.notice.foot(ui.primaryRow('決めて先へ', o.canProceed ? ui.findAction('proceed') : null));
 if (auto) {
-actions.insertBefore(el('button', { type: 'button', class: 'ghost of-auto', 'data-auto': '1', text: 'おまかせで残りを埋める', onclick: function () { sendOffer(auto, true); } }), actions.firstChild);
+actions.insertBefore(el('button', { type: 'button', class: 'ghost of-auto', 'data-auto': '1', text: 'おまかせで残りを埋める', onclick: function () { keepScroll(); sendOffer(auto, true); } }), actions.firstChild);
 }
 var screen = el('div', { class: 'screen cast offer fit', 'data-mode': 'list' }, [
 ui.eventHead(v, '歌手の打診', releasedNote(v) || (o.canProceed ? '出場者がそろった' : '空いた枠に歌手を呼ぶ。返事はスロット')),

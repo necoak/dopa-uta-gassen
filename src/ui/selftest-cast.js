@@ -83,15 +83,25 @@
     return { ok: true, detail: n.textContent + (o.last ? '、返事 ' + o.last.answerLabel : '') };
   }, { screen: 'offer' });
 
-  ui.registerSelfTest('offer：一覧の行の数・並び・状態が view.offer.rows と同じで、頼める歌手だけ押せる', function (ctx) {
+  // T-710 の足し分：一覧の並び。view.offer.rows のうち、まだ頼める（free・held）今年の話題（singer.surged）の歌手だけを、声がけ済みのすぐ後ろに出す
+  function listOrder(v) {
+    var place = function (r) {
+      if (r.state === 'booked') return 0;
+      return (r.state === 'free' || r.state === 'held') && findBy(v.singers, 'id', r.singerId).surged ? 1 : 2;
+    };
+    return [0, 1, 2].reduce(function (out, n) { return out.concat(v.offer.rows.filter(function (r) { return place(r) === n; })); }, []);
+  }
+
+  ui.registerSelfTest('offer：一覧の行の数・状態が view.offer.rows と同じで（並びは頼める今年の話題の歌手だけ先頭）、頼める歌手だけ押せる', function (ctx) {
     var v = view();
     var o = v.offer;
     if (sheetOpen(ctx.root) || spinOpen(ctx.root)) return { ok: true, detail: '詳細か返事のリール（一覧の項目は見ない）' };
     var rows = ctx.root.querySelectorAll('.of-list [data-singer]');
     if (rows.length !== o.rows.length) return '行が ' + rows.length + '（view.offer.rows は ' + o.rows.length + '）';
+    var order = listOrder(v);
     for (var i = 0; i < rows.length; i++) {
-      var want = o.rows[i];
-      if (rows[i].getAttribute('data-singer') !== want.singerId) return i + '行目が ' + rows[i].getAttribute('data-singer') + '（view は ' + want.singerId + '）';
+      var want = order[i];
+      if (rows[i].getAttribute('data-singer') !== want.singerId) return i + '行目が ' + rows[i].getAttribute('data-singer') + '（決めた並びでは ' + want.singerId + '）';
       if (rows[i].getAttribute('data-state') !== want.state) return want.singerId + ' の状態が ' + rows[i].getAttribute('data-state') + '（view は ' + want.state + '）';
       var chip = rows[i].querySelector('[data-state]');
       if (want.state === 'booked') {
@@ -360,17 +370,19 @@
   function narrow() {
     return window.innerHeight < ui.LIST_FULL_MIN_H;
   }
-  // fn を走らせ、state・イベント・確かめの途中・シートを元に戻す
+  // fn を走らせ、state・イベント・確かめの途中・シート・一覧の送り位置を元に戻す
   function restoring(fn) {
     var state = ui.app.state;
     var events = ui.app.events;
     var asked = ui.releaseAsk.id();
     var sheet = ui.singerInfo.openId();
+    var scroll = ui.offerScroll();
     try {
       return fn();
     } finally {
       ui.app.state = state;
       ui.app.events = events;
+      ui.offerScroll(scroll);
       if (asked) ui.releaseAsk.open(asked);
       else {
         ui.show('offer');
@@ -529,6 +541,75 @@
     if ((head ? head.getAttribute('data-hot') : '0') !== String(hot.length)) return '見出しの今年の話題が ' + (head && head.textContent) + '（頼める話題の歌手は ' + hot.length + '組）';
     if (hot.length === 1 && head.textContent.indexOf(hot[0].name) < 0) return '見出しに名前がない';
     return { ok: true, detail: '頼める話題の歌手 ' + hot.length + '組' };
+  }, { screen: 'offer' });
+
+  // T-710 の足し分：約束を破ってでも呼ぶかを迷う相手なので、一覧を送らなくても行が見える所に出す
+  ui.registerSelfTest('offer：まだ頼める今年の話題の歌手が打診する歌手の先頭に並び、返事・取り消しのあとも、ほかの行の順と送り位置が変わらない', function (ctx) {
+    if (!listOpen(ctx.root)) return { ok: true, detail: '一覧でない' };
+    var asks = function () { // 打診する歌手（見出しの下）の行の id
+      return Array.prototype.map.call(ctx.root.querySelectorAll('.of-list .of-row'), function (n) { return n.getAttribute('data-singer'); });
+    };
+    // いまの一覧が決めた並びか：話題（まだ頼める）→ ほか（view のまま）。違えば、その文
+    var wrong = function (when) {
+      var v = view();
+      var hot = [];
+      var rest = [];
+      v.offer.rows.forEach(function (r) {
+        if (r.state === 'booked') return;
+        (['free', 'held'].indexOf(r.state) >= 0 && findBy(v.singers, 'id', r.singerId).surged ? hot : rest).push(r.singerId);
+      });
+      return asks().join(',') === hot.concat(rest).join(',') ? null : when + '：並びが ' + asks().slice(0, 4).join(',') + '…（頼める話題の歌手は ' + (hot.join(',') || 'なし') + '）';
+    };
+    return restoring(function () {
+      ui.show('offer');
+      var bad = wrong('はじめ');
+      if (bad) return bad;
+      var v = view();
+      var hot = v.offer.rows.filter(function (r) { return ['free', 'held'].indexOf(r.state) >= 0 && findBy(v.singers, 'id', r.singerId).surged; });
+      if (!hot.length) return { ok: true, detail: '頼める話題の歌手がいない' };
+      var row = function () { return ctx.root.querySelector('.of-list .of-row[data-singer="' + hot[0].singerId + '"]'); };
+      var box = ctx.root.querySelector('.of-list');
+      box.scrollTop = 0;
+      var rb = row().getBoundingClientRect();
+      if (window.innerHeight >= SHORT_H && (rb.top < box.getBoundingClientRect().top - 1 || rb.bottom > box.getBoundingClientRect().bottom + 1)) return '一覧を送らないと、話題の歌手の行が全部は見えない';
+      var out = ['先頭 ' + hot.map(function (r) { return r.singerId; }).join(',')];
+      var state = ui.app.state;
+      // 打診して返事が出たあと（行を押す → 打診する → 一覧）
+      if (row().tagName === 'BUTTON') {
+        box.scrollTop = 20;
+        row().click();
+        ctx.root.querySelector('[data-primary]').click();
+        if (!listOpen(ctx.root)) return '打診のあと一覧に戻らない';
+        bad = wrong('返事（' + view().offer.last.answer + '）のあと');
+        if (bad) return bad;
+        if (ctx.root.querySelector('.of-list').scrollTop !== 20) return '返事のあとで送り位置が変わった';
+        out.push('返事 ' + view().offer.last.answerLabel);
+      }
+      // 声がけを取り消したあと
+      ui.app.state = state;
+      ui.show('offer');
+      var rel = releasable(view()).pop();
+      if (rel) {
+        ctx.root.querySelector('.of-list').scrollTop = 20;
+        var b = releaseBtn(ctx.root, rel.singerId);
+        b.click();
+        tapAt(b, ui.releaseAsk.at(), ui.notice.tapGuardMs);
+        bad = wrong('取り消しのあと');
+        if (bad) return bad;
+        if (ctx.root.querySelector('.of-list').scrollTop !== 20) return '取り消しのあとで送り位置が変わった';
+        out.push('取り消し ' + rel.singerId);
+      }
+      // おまかせのあと
+      if (ui.findAction('autoOffer')) {
+        ctx.root.querySelector('.of-list').scrollTop = 35;
+        ctx.root.querySelector('[data-auto]').click();
+        bad = wrong('おまかせのあと');
+        if (bad) return bad;
+        if (ctx.root.querySelector('.of-list').scrollTop !== 35) return 'おまかせのあとで送り位置が変わった';
+        out.push('おまかせ');
+      }
+      return { ok: true, detail: out.join('・') };
+    });
   }, { screen: 'offer' });
 
   ui.registerSelfTest('offer：高さ' + SHORT_H + '以上なら、一覧を送らずに、声がけ済みの全員と、打診する歌手の行が2つ以上見える（D-078 (3)）', function (ctx) {

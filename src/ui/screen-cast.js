@@ -5,7 +5,8 @@
 // 見た目は src/styles/cast.css（選ぶカード .pick* は screens.css）。
 //
 // 打診の一覧の作り：
-// - 顔ぶれの全員を view.offer.rows（view.singers と同じ人気の高い順）の並びで .scroll の箱（.of-list）に並べ、箱の中だけを縦に送る（UC4）。
+// - 顔ぶれの全員を view.offer.rows（声がけ済み → 人気の高い順）の並びで .scroll の箱（.of-list）に並べ、箱の中だけを縦に送る（UC4）。
+//   まだ頼める（free・held）「今年の話題」の歌手だけは、打診する歌手の先頭に出す（offerItems。T-710 の足し分）
 //   見出し・そろった数と返事・押せない理由・おまかせ・主ボタンは箱の外に置き、高さ560でも見える
 // - 行は、頼める歌手（state が free・held）なら button.pick.of-row、出場が決まった・断った歌手なら div.of-row.still（data-singer に id）
 // - 行を押すと、その歌手の詳細（提示3つ・断られる確率と理由・承諾したときの残り）に替わる。一覧の送り位置は覚えておき、戻ったら戻す
@@ -107,6 +108,20 @@
     rel.doneAt = null;
   });
 
+  // 一覧の送り位置を覚える（描き直したら renderOfferList が戻す）。この年でまだ詳細を開いていなくても、sheetId に捨てさせない（sel.key も合わせる）
+  function keepScroll() {
+    var list = document.querySelector('.of-list');
+    sheetId(view());
+    sel.key = offerKey(view());
+    sel.scroll = list ? list.scrollTop : 0;
+  }
+
+  // 自己テストが使う：覚えている一覧の送り位置（px を渡すと替える。次の描き直しで効く）
+  ui.offerScroll = function (px) {
+    if (px !== undefined) sel.scroll = px;
+    return sel.scroll;
+  };
+
   function openSheet(v, id, fee) {
     sel.key = offerKey(v);
     sel.id = id;
@@ -177,8 +192,7 @@
     if (ui.notice.tooSoon(rel.at, e)) return; // 1回目の二度押しでは取り消さない
     var a = ui.findActionWith('releaseBooking', { singerId: id });
     if (!a) return;
-    var list = document.querySelector('.of-list');
-    sel.scroll = list ? list.scrollTop : 0;
+    keepScroll();
     rel.id = null;
     if (!ui.act(a)) return;
     rel.doneAt = now();
@@ -306,8 +320,7 @@
         'data-singer': row.singerId,
         'data-state': row.state,
         onclick: function () {
-          var list = document.querySelector('.of-list');
-          sel.scroll = list ? list.scrollTop : 0;
+          keepScroll();
           openSheet(view(), row.singerId, DEFAULT_FEE);
           ui.show('offer');
         },
@@ -320,14 +333,15 @@
     var rows = v.offer.rows;
     var isBooked = function (r) { return r.state === 'booked'; };
     var booked = rows.filter(isBooked);
-    var others = rows.filter(function (r) { return !isBooked(r); });
-    var rest = others.map(function (row) { return offerRow(v, row); });
+    // まだ頼める歌手のうちの今年の話題は、約束を破ってでも呼ぶかを迷う相手なので先頭に出す（見た目の並べ替えだけ。view の順は変えない）。
+    // 承諾・お断りのあとは、view の順の場所に戻る。見出しにも、1組なら名前、2組からは数
+    var singerOf = function (r) { return findBy(v.singers, 'id', r.singerId); };
+    var isHot = function (r) { return (r.state === 'free' || r.state === 'held') && !!singerOf(r).surged; };
+    var asks = rows.filter(function (r) { return !isBooked(r) && isHot(r); });
+    var hot = asks.map(singerOf);
+    var rest = asks.concat(rows.filter(function (r) { return !isBooked(r) && !isHot(r); })).map(function (row) { return offerRow(v, row); });
     if (!booked.length) return rest;
     var narrow = ui.listTagNarrow();
-    // まだ頼める歌手のうちの今年の話題（一覧を送らなくても、だれかが分かる。1組なら名前、2組からは数）
-    var hot = others.filter(function (r) { return r.state === 'free' || r.state === 'held'; })
-      .map(function (r) { return findBy(v.singers, 'id', r.singerId); })
-      .filter(function (s) { return s.surged; });
     return [
       el('h3', { class: 'pick-head of-group of-bk-head' }, [
         el('span', { class: 'of-bk-title', 'data-nowrap': true, text: bookedTitle(v, false) }),
@@ -382,7 +396,7 @@
     // T-620：出場者がそろったあと（知らせだけの画面＝view の notice.only）なら「まもなく年の進行へ戻る」の1行（ui.notice。src/ui/fx.js）
     var actions = ui.notice.foot(ui.primaryRow('決めて先へ', o.canProceed ? ui.findAction('proceed') : null));
     if (auto) {
-      actions.insertBefore(el('button', { type: 'button', class: 'ghost of-auto', 'data-auto': '1', text: 'おまかせで残りを埋める', onclick: function () { sendOffer(auto, true); } }), actions.firstChild);
+      actions.insertBefore(el('button', { type: 'button', class: 'ghost of-auto', 'data-auto': '1', text: 'おまかせで残りを埋める', onclick: function () { keepScroll(); sendOffer(auto, true); } }), actions.firstChild);
     }
     var screen = el('div', { class: 'screen cast offer fit', 'data-mode': 'list' }, [
       ui.eventHead(v, '歌手の打診', releasedNote(v) || (o.canProceed ? '出場者がそろった' : '空いた枠に歌手を呼ぶ。返事はスロット')),
