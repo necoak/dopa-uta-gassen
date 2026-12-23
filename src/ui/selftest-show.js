@@ -727,6 +727,35 @@
     });
   }, { screen: 'order' });
 
+  // 回440-1：箱の「○○が大トリ」は、入らない長さの名前でも「大トリは○…」の並びになり、助詞が消えない
+  ui.registerSelfTest('order：箱の「○○が大トリ」が、長い名前でも意味の通る字のまま（見本 last）', function (ctx) {
+    if (!ctx.root.querySelector('.od-push-name')) return { ok: true, detail: '打診で呼んだラストステージの歌手が大トリにいない' };
+    var look = function () {
+      var n = ctx.root.querySelector('.od-push-name');
+      var pos = n.nextElementSibling;
+      var ga = n.querySelector('.od-push-ga');
+      if (n.classList.contains('cut')) return pos.getBoundingClientRect().left < n.getBoundingClientRect().left && getComputedStyle(pos, '::after').content === '"は"' ? null : '切れているのに「大トリは…」の並びでない';
+      if (ui.textCut(n)) return '「' + n.textContent + '」が切れて、うしろの字が消えている';
+      return !ga || pos.getBoundingClientRect().left >= ga.getBoundingClientRect().right - 1 ? null : '並びが違う';
+    };
+    var bad = look();
+    if (bad) return bad;
+    var o = view().order;
+    var id = o.slots[o.ootoriIndex].singerId;
+    var long = ui.longestNames();
+    [long.roster[0], long.made, '水琴 しぐれ'].forEach(function (name) {
+      bad = bad || ui.withView(function (v) { findBy(v.singers, 'id', id).name = name; }, function () {
+        return restoring(function () {
+          ui.show('order');
+          var b = look();
+          return b ? name + '：' + b : null;
+        });
+      });
+    });
+    ui.show('order');
+    return bad || { ok: true, detail: '長い名前でも通る' };
+  }, { screen: 'order' });
+
   // H-066：急な話のある年でも8組が入る（行が全部見えるかは selftest-singer.js の「高さ560以上では、一覧の行が…」が全部の見本で見る）
   ui.registerSelfTest('order：見本 hot は、急な話と声がけしていない今年の話題の歌手がいる8組の年', function (ctx) {
     if (ctx.params.preset !== 'hot') return { ok: true, detail: '見本 hot でない（見ない）' };
@@ -940,6 +969,123 @@
     }
     if (hot.length && (list[0].hidden || !hot.every(function (x) { return list[0].textContent.indexOf(findBy(view().singers, 'id', x.singerId).name) >= 0; }))) return '先頭の札に今年の話題の歌手がいない（' + list[0].textContent + '）';
     return { ok: true, detail: '出ている札 ' + seen + '／' + list.length + '・話題 ' + hot.length + '組' };
+  }, { screen: 'show' });
+
+  // 回440-1（e2e の差し戻し）：見本の歌手は名前が短く、札のはみ出しと名前の切れが見つからなかった。名簿のいちばん長い名前と、印の重なり
+  // （ラスト＋★＋話題＋約束の枠から動いた＋伝説の名演）を全部の組に当てて描き、枠に入るかを見る（state は変えない）
+  function crowd(mix, at, spin) {
+    var long = ui.longestNames();
+    return function (v) {
+      var sh = v.show;
+      var ids = {};
+      var legend = Dopa.config.grades.filter(function (g) { return g.key === Dopa.config.producer.legendGrade; })[0];
+      sh.slots.forEach(function (x, i) {
+        // 名前は、はじめの名簿の長い順と、デビューする歌手のいちばん長い名前
+        ids[x.singerId] = i % 4 === 3 ? long.made : long.roster[i % 4];
+        x.lastStage = mix.last;
+        x.lastStageBoost = mix.last ? 8 : 0;
+        x.surgedBoost = mix.hot ? 5 : 0;
+        x.booked = mix.away && !x.slotKey ? Dopa.config.booking.slots[i % 6].key : x.booked;
+        x.grade = i <= at ? legend.key : null;
+        x.gradeLabel = i <= at ? legend.label : null;
+        x.score = i <= at ? 12 : null;
+      });
+      v.singers.forEach(function (s) { if (ids[s.id]) s.name = ids[s.id]; });
+      sh.featureFit = mix.fit;
+      if (mix.fit) sh.featureIndex = at; // 効き目の印は、札に出ている組に付ける
+      sh.index = spin ? at : at + 1;
+      sh.done = false;
+      var names = sh.slots.map(function (x) { return ids[x.singerId]; });
+      var texts = Dopa.config.show.texts.extras;
+      sh.extras = [];
+      if (mix.last) sh.extras.push(texts.lastStage.replace('{names}', names.slice(0, 4).join('・')));
+      if (mix.hot) sh.extras.push(texts.surged.replace('{names}', names.slice(4, 7).join('・')));
+      if (mix.last) sh.slots.forEach(function (x, i) { if (i > 3) x.lastStage = i === at; }); // 札に名前の出る4組と、いまの組
+    };
+  }
+  var MIXES = [
+    { last: true, hot: true, fit: true, away: true, label: 'ラスト＋話題＋★' },
+    { last: true, hot: false, fit: true, away: true, label: 'ラスト＋★' },
+    { last: true, hot: false, fit: false, away: true, label: 'ラスト' },
+    { last: false, hot: true, fit: true, away: true, label: '話題＋★' },
+  ];
+  // 札と一覧と番組の札の形を見る。悪ければその文
+  function crowdProblem(root, mix) {
+    var card = root.querySelector('.sh-now');
+    var body = card.querySelector('.sh-now-body').getBoundingClientRect();
+    var lines = card.querySelectorAll('.sh-now-kicker, .sh-now-intro, .sh-legend-tag');
+    for (var i = 0; i < lines.length; i++) {
+      if (lines[i].scrollWidth > lines[i].clientWidth + 1) return '札の「' + lines[i].innerText.replace(/\s+/g, ' ') + '」が枠からはみ出す（' + lines[i].scrollWidth + ' > ' + lines[i].clientWidth + '）';
+      if (lines[i].getBoundingClientRect().right > body.right + 1) return '札の行が枠の外';
+    }
+    var word = function (sel) { var n = card.querySelector(sel); return n && n.getClientRects().length ? n.innerText : ''; };
+    if (mix.last && (word('.sh-now-last').indexOf('★ラスト') !== 0 || word('[data-effect="lastStage"]').indexOf('+8.0') < 0)) return '札に「★ラスト」か上乗せが見えない';
+    if (mix.fit && word('[data-effect="feature"]').indexOf('★') !== 0) return '札に「★」が見えない';
+    var rows = root.querySelectorAll('.sh-row');
+    var wide = window.innerWidth >= ui.LIST_FULL_MIN_W;
+    for (var k = 0; k < rows.length; k++) {
+      var name = rows[k].querySelector('.sh-row-name');
+      if (wide && ui.textCut(name)) return (k + 1) + '行目の「' + name.textContent + '」が切れている（' + rows[k].innerText.replace(/\s+/g, ' ') + '）';
+      var box = rows[k].getBoundingClientRect();
+      var last = rows[k].querySelector('[data-fate="last"]');
+      if (last && !last.getClientRects().length) return (k + 1) + '行目の「ラスト」が見えない';
+      var marks = rows[k].querySelectorAll('.sg-surged, .fit-chip, .sg-fate, .sg-booked, .sh-row-grade');
+      for (var m = 0; m < marks.length; m++) {
+        var r = marks[m].getBoundingClientRect();
+        // 省いてよいのは、ラストステージの行の★・話題（上の札に出る）と、幅320の約束の枠の札だけ
+        if (!r.width && !(last && (marks[m].classList.contains('sg-surged') || marks[m].classList.contains('fit-chip'))) && !(marks[m].classList.contains('sg-booked') && !wide)) return (k + 1) + '行目の「' + marks[m].textContent + '」が見えない';
+        if (r.width && (r.right > box.right + 1 || r.left < name.getBoundingClientRect().left && r.top < name.getBoundingClientRect().bottom - 2)) return (k + 1) + '行目の「' + marks[m].textContent + '」が枠の外か名前の上';
+      }
+    }
+    return extrasProblem(root);
+  }
+  // 番組の札の中の歌手の名前が、途中で折れていない・切れていない
+  function extrasProblem(root) {
+    var chips = root.querySelectorAll('.sh-extras .hot');
+    var names = view().singers.map(function (x) { return x.name; });
+    for (var i = 0; i < chips.length; i++) {
+      if (chips[i].hidden) continue;
+      if (chips[i].scrollWidth > chips[i].clientWidth + 1) return '番組の札が横に切れている（' + chips[i].textContent + '）';
+      var nodes = document.createTreeWalker(chips[i], 4);
+      for (var t = nodes.nextNode(); t; t = nodes.nextNode()) {
+        for (var n = 0; n < names.length; n++) {
+          var at = t.nodeValue.indexOf(names[n]);
+          if (at < 0) continue;
+          var g = document.createRange();
+          g.setStart(t, at);
+          g.setEnd(t, at + names[n].length);
+          var tops = Array.prototype.map.call(g.getClientRects(), function (q) { return Math.round(q.top); });
+          if (tops.some(function (y) { return y !== tops[0]; })) return '番組の札の「' + names[n] + '」が名前の途中で折れている';
+        }
+      }
+    }
+    return null;
+  }
+  ui.registerSelfTest('show：いちばん長い名前と印の重なり（ラスト＋★＋話題＋伝説の名演）でも、札が枠に入り、一覧の名前（幅340以上）が切れず、番組の札は名前の途中で折れない', function (ctx) {
+    var own = extrasProblem(ctx.root);
+    if (own) return own;
+    var saved = ui.showRun.saved();
+    var total = view().show.slots.length;
+    var drawn = 0;
+    try {
+      for (var m = 0; m < MIXES.length; m++) {
+        for (var at = 0; at < total; at++) {
+          for (var spin = 0; spin < 2; spin++) {
+            var bad = ui.withView(crowd(MIXES[m], at, !!spin), function () {
+              var v = view();
+              var x = v.show.slots[at];
+              ui.showRun.draw(spin ? { index: at, singerId: x.singerId, grade: Dopa.config.producer.legendGrade, before: v, mode: 'frozen', started: true, fresh: false, announced: false } : null);
+              return crowdProblem(ctx.root, MIXES[m]);
+            });
+            if (bad) return (at + 1) + '組目' + (spin ? '（リール中）' : '') + '・' + MIXES[m].label + '：' + bad;
+            drawn++;
+          }
+        }
+      }
+    } finally {
+      ui.showRun.draw(saved);
+    }
+    return { ok: true, detail: drawn + '通り' };
   }, { screen: 'show' });
 
   // T-407 の完了条件2：最後の組の伝説の名演でも金の飾りが出る（全員のあとの勝ち組の札に、光と「★伝説の名演★ 歌手」）

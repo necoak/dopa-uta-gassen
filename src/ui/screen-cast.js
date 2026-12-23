@@ -538,11 +538,13 @@
     ]);
   }
   // 受けると大トリを求める（D-082 (2)）：そこを約束した歌手（rows[].displaces）と調整費を、頼む前に出す。約束の歌手がいなければ、ラストステージのことだけ
+  // 狭くて低い画面（高い画面の見た目は変えない）では1行に入るように「受けると大トリの○○に調整費 …」と短くする。「受けると」は省かない（いま払う額に読めるため）
   function pushNote(v, row) {
+    var brief = ui.listTagNarrow() && globalThis.innerWidth < 380;
     var d = row.displaces;
     if (!d) return el('p', { class: 'of-push', 'data-push': '0' }, ui.phrases('受ければ、この番組がラストステージになる'));
     var slot = findBy(Dopa.config.booking.slots, 'key', d.slot);
-    return el('p', { class: 'of-push', 'data-push': d.singerId }, [el('span', { class: 'of-push-head', text: '受けると、' }), el('span', { class: 'phrase', text: slot.short + 'の' + findBy(v.singers, 'id', d.singerId).name + 'を' }), el('span', { class: 'phrase', text: '動かす調整費 ' + ui.fmt.money(d.cost) })]);
+    return el('p', { class: 'of-push', 'data-push': d.singerId }, [el('span', { class: 'of-push-head' }, ['受けると', el('span', { class: 'of-push-sep', text: '、' })]), el('span', { class: 'phrase', text: slot.short + 'の' + findBy(v.singers, 'id', d.singerId).name + (brief ? 'に' : 'を') }), el('span', { class: 'phrase', text: (brief ? '' : '動かす') + '調整費 ' + ui.fmt.money(d.cost) })]);
   }
   function pickFee(key) {
     sel.fee = key;

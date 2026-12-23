@@ -434,7 +434,7 @@
 
   // ---- T-712：年の途中の知らせ（引退宣言・打診の前の活動自粛）と、履歴の目立つ行 ----
   // いまの state の直前の advance（ui.app.events）に知らせのイベントがあれば箱があり、中身（種類・歌手・字）が合う。なければ箱はない
-  var MID_WORDS = { last: 'この番組がラストステージになる', away: 'ほかの場で最後を迎える。声がけ料は戻る', free: '最後の舞台は未定。打診で頼める', suspend: '今年は出られない。空いた枠は打診で埋める' };
+  var MID_WORDS = { last: 'この番組がラストステージになる', away: 'ほかの場で最後を迎える。声がけ料は戻る', free: '最後の舞台は未定。打診で頼める', suspend: '今年は出られない。空いた枠は打診で埋める', lost: '今年は出られない。声がけ料は戻らない。空いた枠は打診で埋める' };
   function midWant() {
     return (ui.app.events || []).filter(function (e) { return e.type === 'retireAnnounced' || (e.type === 'suspended' && e.before); });
   }
@@ -444,7 +444,7 @@
     for (var i = 0; i < want.length; i++) {
       var e = want[i];
       var s = view().singers.filter(function (x) { return x.id === e.singerId; })[0];
-      var word = e.type === 'suspended' ? MID_WORDS.suspend : e.lastStage ? MID_WORDS.last : e.away ? MID_WORDS.away : MID_WORDS.free;
+      var word = e.type === 'suspended' ? (e.booked ? MID_WORDS.lost : MID_WORDS.suspend) : e.lastStage ? MID_WORDS.last : e.away ? MID_WORDS.away : MID_WORDS.free;
       if (items[i].getAttribute('data-mid-singer') !== e.singerId || flatText(items[i].querySelector('.y-mid-name')) !== s.name) return '歌手が違う';
       if (items[i].querySelector('.y-mid-label').textContent !== (e.type === 'suspended' ? '活動自粛' : '引退宣言')) return '種類の字が違う';
       if (flatText(items[i].querySelector('.y-mid-text')) !== word) return '「' + flatText(items[i].querySelector('.y-mid-text')) + '」（「' + word + '」のはず）';
@@ -494,6 +494,30 @@
       ui.yearRun.remid(preset);
     }
     return ctx.root.querySelector('.y-mid') ? { ok: true, detail: '止めずに ' + want + 'ms 待つ' } : '見本に戻らない';
+  }, { screen: 'year' });
+
+  // 回440-1：箱が2つでも「まもなく消える・タップで閉じる」が1回出て、全部見える。声がけした歌手の活動自粛には「声がけ料は戻らない」がある
+  ui.registerSelfTest('年の進行：知らせが2つでも「まもなく消える・タップで閉じる」が1回出て、箱が全部見える', function (ctx) {
+    var preset = ctx.params && ctx.params.preset;
+    if (preset !== 'retire' && preset !== 'suspend') return { ok: true, detail: '知らせの見本でない（見ない）' };
+    var saved = ui.app.events;
+    var e = midWant()[0];
+    var other = view().singers.filter(function (x) { return x.id !== e.singerId; })[0];
+    var look = function (n) {
+      var box = ctx.root.querySelector('.y-mid');
+      if (box.querySelectorAll('.y-mid-item').length !== n) return '知らせが ' + n + 'つでない';
+      if (box.innerText.split('まもなく消える・タップで閉じる').length !== 2) return n + 'つのとき、閉じ方の1行が1回でない';
+      return box.getBoundingClientRect().bottom <= ctx.root.querySelector('.actions').getBoundingClientRect().top ? null : n + 'つのとき、箱が全部は見えない';
+    };
+    try {
+      var bad = look(1);
+      ui.app.events = [{ type: 'suspended', before: true, booked: true, singerId: other.id }, { type: 'suspended', before: true, booked: true, singerId: e.singerId }];
+      ui.yearRun.remid();
+      return bad || look(2) || midProblem(ctx.root, midWant()) || { ok: true, detail: '1つ・2つ' };
+    } finally {
+      ui.app.events = saved;
+      ui.yearRun.remid();
+    }
   }, { screen: 'year' });
 
   ui.registerSelfTest('年の進行：履歴の大事な行（feed の alert）だけが目立つ', function (ctx) {

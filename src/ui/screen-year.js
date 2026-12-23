@@ -61,13 +61,14 @@
     away: 'ほかの場で最後を迎える。声がけ料は戻る',
     free: '最後の舞台は未定。打診で頼める',
     suspend: '今年は出られない。空いた枠は打診で埋める',
+    lost: '今年は出られない。声がけ料は戻らない。空いた枠は打診で埋める', // 声がけした歌手
   };
   // advance のイベントから、年の途中の知らせを作る（なければ null）
   function midOf(year, events) {
     var items = [];
     (events || []).forEach(function (e) {
       if (e.type === 'retireAnnounced') items.push({ kind: 'retire', singerId: e.singerId, text: e.lastStage ? MID_TEXT.last : e.away ? MID_TEXT.away : MID_TEXT.free });
-      if (e.type === 'suspended' && e.before) items.push({ kind: 'suspend', singerId: e.singerId, text: MID_TEXT.suspend });
+      if (e.type === 'suspended' && e.before) items.push({ kind: 'suspend', singerId: e.singerId, text: e.booked ? MID_TEXT.lost : MID_TEXT.suspend });
     });
     return items.length ? { year: year, shownAt: now(), items: items } : null;
   }
@@ -398,7 +399,6 @@
   // 年の途中の知らせの箱（T-712）。歌手がだれか分かるように、名前に狭い形の印（顔・ジャンルの印・ランク）を付ける
   function midBox(v) {
     if (!midShown(v)) return null;
-    var many = mid.items.length > 1;
     return el('section', {
       class: 'y-mid kind-' + mid.items[mid.items.length - 1].kind,
       'data-mid': String(mid.items.length),
@@ -416,7 +416,7 @@
           el('strong', { class: 'y-mid-name', 'data-name': 'clip', 'data-sname': s.id, text: s.name }),
         ]),
         el('p', { class: 'y-mid-text' }, ui.phrases(x.text)),
-        i === 0 && !many ? el('p', { class: 'y-news-hint', 'data-nowrap': true, text: NEWS_HINT }) : null,
+        i === mid.items.length - 1 ? el('p', { class: 'y-news-hint', 'data-nowrap': true, text: NEWS_HINT }) : null,
       ]);
     }));
   }

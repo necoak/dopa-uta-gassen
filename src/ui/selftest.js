@@ -315,6 +315,37 @@
     return listResult(bad, count + '個、最小 ' + min + 'px');
   });
 
+  // ---- 字が切れていないか（回440-1。画面ごとの自己テストが使う） ----
+  // 名簿でいちばん長い名前（はじめの名簿と、デビューする歌手のグループ名のいちばん長い組み合わせ）
+  ui.longestNames = function () {
+    var by = function (a, b) { return b.length - a.length; };
+    var g = Dopa.config.names.group;
+    var first = Dopa.config.singer.stars.map(function (x) { return x.name; }).sort(by);
+    var pat = g.patterns.slice().sort(by)[0];
+    var made = pat.replace('{h}', g.head.slice().sort(by)[0]).replace('{t}', g.tail.slice().sort(by)[0]);
+    return { roster: first, made: made };
+  };
+  // 1行の字が「…」になっているか（scrollWidth は1px に丸められて、1px 未満の切れを見逃すので、字の幅を測る）
+  ui.textCut = function (node) {
+    var g = document.createRange();
+    g.selectNodeContents(node);
+    return g.getBoundingClientRect().width > node.getBoundingClientRect().width + 0.01;
+  };
+  // engine.view の戻りを change(v) で直した形で fn を走らせる（state は変えない。終わったら必ず元に戻す。描き直しは呼んだ側）
+  ui.withView = function (change, fn) {
+    var real = Dopa.engine.view;
+    Dopa.engine.view = function (state) {
+      var v = JSON.parse(JSON.stringify(real(state)));
+      change(v);
+      return v;
+    };
+    try {
+      return fn();
+    } finally {
+      Dopa.engine.view = real;
+    }
+  };
+
   // ---- 実行 ----
 
   // 画面が分けて計算している途中なら（ui.screenBusy に Promise を置く。バランス検証など）、終わるのを待ってから測る。

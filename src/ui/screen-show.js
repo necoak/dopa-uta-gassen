@@ -332,7 +332,7 @@
         el('span', { class: 'od-gain-value' + (change && change.value < 0 ? ' neg' : '') }, [el('span', { class: 'od-gain-unit' + (change && change.value > 0 ? ' more' : ''), text: value[0] }), el('strong', { text: value[1] })]),
       ]),
       push && main === push.x
-        ? el('span', { class: 'od-gain-who od-gain-push' }, [el('span', { class: 'od-push-name', 'data-name': 'clip', text: nameOf(main) + 'が' }), el('span', { 'data-nowrap': true, text: slotShort(main.slotKey) })])
+        ? el('span', { class: 'od-gain-who od-gain-push' }, [el('span', { class: 'od-push-name', 'data-name': 'clip' }, [nameOf(main), el('span', { class: 'od-push-ga', text: 'が' })]), el('span', { 'data-nowrap': true, text: slotShort(main.slotKey) })])
         : el('span', { class: 'od-gain-who', 'data-name': 'clip', text: nameOf(main) + (asking ? 'を' : 'の時間') }),
     ];
     if (change) return lines.concat(el('span', { class: 'od-more od-gain-from', 'data-nowrap': true, text: change.value === 0 ? 'はじめの順と同じ' : 'はじめの順から' }));
@@ -482,6 +482,9 @@
     root.appendChild(screen);
     // 高い画面でも、印が2行に折れて8組が入らないときは、印を1行だけにする（大事な札から並べる。show.css の .tight）
     if (!narrow && listBox.scrollHeight > listBox.clientHeight) screen.classList.add('tight');
+    // 箱の「○○が大トリ」が1行に入らないときは「大トリは○○」の並びにする（うしろが「…」になっても意味が通る。show.css の .cut）
+    var pushName = screen.querySelector('.od-push-name');
+    if (pushName && textCut(pushName)) pushName.classList.add('cut');
     ask.on = false;
     ask.root = screen;
     screen.addEventListener('click', function () { if (ask.on) setAsk(false); }); // 確かめのあいだに、ほかを押したらやめる
@@ -694,6 +697,15 @@
   }
 
   ui.showRun = {
+    // 自己テスト：見せ方（saved() で取るか、mode 'frozen' の形で作る。なければ止まった形）を決めて、いまの state を描き直す
+    draw: function (keep) {
+      leaveShow();
+      stage = keep || null;
+      redraw();
+    },
+    saved: function () {
+      return stage;
+    },
     state: function () {
       return {
         paused: ui.pace.paused(),
@@ -709,6 +721,13 @@
       return CHART_TOP;
     },
   };
+
+  // 1行の字が枠に入らず「…」になっているか。scrollWidth は1px に丸められて、1px 未満の切れ（それでも「…」は出る）を見逃すので、字の幅を測る
+  function textCut(node) {
+    var g = document.createRange();
+    g.selectNodeContents(node);
+    return g.getBoundingClientRect().width > node.getBoundingClientRect().width + 0.01;
+  }
 
   // 曲順の位置の呼び名：トリと大トリは view.show.toriIndex・ootoriIndex で決める（T-302。宿題 H-039 の (1)。UI で位置を数えない＝UC2）
   function toriOf(i, sh) {
@@ -798,6 +817,7 @@
     var s = singerOf(v, cur.singerId);
     var tori = toriOf(singing, sh);
     var posName = slotShort(cur.slotKey);
+    var hit = sh.featureFit && singing === sh.featureIndex;
     var fresh = !!stage && stage.fresh && stage.index === singing;
     var deco = fresh && !ui.motion.reduced();
     var gradeKey = reel ? null : cur.grade;
@@ -818,11 +838,14 @@
       gradeKey === 'legend' ? el('span', { class: 'sh-legend-glow', 'aria-hidden': 'true' }) : null,
       el('div', { class: 'sh-now-body' }, [
         // T-711：位置の名前（声がけの枠の位置だけ）。イベント枠の効き目が出る歌手なら「★効く」
-        el('p', { class: 'sh-now-kicker', 'data-nowrap': true }, [
+        // 1行に入れるため、ラストステージで位置の名前か「★効く」もあるときは字を短くする（.named・.both。show.css。数の行にも「ラスト」がある）
+        el('p', { class: 'sh-now-kicker' + (cur.lastStage && posName ? ' named' : '') + (cur.lastStage && hit ? ' both' : '') + (hit ? ' hit' : ''), 'data-nowrap': true }, [
           // ラストステージなら、時刻の場所を札に使う（時刻はグラフと一覧で分かる）
-          (cur.lastStage ? '' : cur.timeLabel + '　') + (singing + 1) + '／' + sh.total + '組目' + (posName ? '　' + posName : ''),
+          (cur.lastStage ? '' : cur.timeLabel + '　') + (singing + 1) + '／' + sh.total,
+          el('span', { class: 'sh-now-unit', text: '組目' }),
+          posName ? '　' + posName : null,
           cur.lastStage ? el('span', { class: 'sh-now-last', 'data-nowrap': true }, ['★ラスト', el('span', { class: 'od-wide', text: 'ステージ' })]) : null,
-          sh.featureFit && singing === sh.featureIndex ? el('span', { class: 'sh-now-fit', 'data-effect': 'feature' }, ['★', el('span', { class: 'od-wide', text: '効く' })]) : null,
+          hit ? el('span', { class: 'sh-now-fit', 'data-effect': 'feature' }, ['★', el('span', { class: 'od-wide', text: '効く' })]) : null,
         ]),
         el('p', { class: 'sh-now-name', 'data-name': 'clip', 'data-sname': s ? s.id : null, text: s ? s.name : cur.singerId }),
         introLine(v, cur, s),
@@ -929,6 +952,38 @@
     ]);
   }
 
+  // 一覧の歌手の名前を切らない（T-712 の直し）：名前が切れる行だけ、まず詰める（.lean。出来の欄の空きをなくす。ラストステージの行は
+  // 「ラスト」だけ残し、★・話題を省く＝どちらも上の札に出る）。それでも切れれば2段にする（.two。札は全部出し、入らないものが下の段へ）。
+  // 幅320（ui.LIST_FULL_MIN_W より小さい画面）は一覧が低いので詰めるだけ
+  function fitRows(list) {
+    var wide = globalThis.innerWidth >= ui.LIST_FULL_MIN_W;
+    Array.prototype.forEach.call(list.children, function (row) {
+      var name = row.querySelector('.sh-row-name');
+      var cut = function () { return textCut(name); };
+      if (!cut()) return;
+      row.classList.add('lean');
+      if (wide && cut()) {
+        row.classList.remove('lean');
+        row.classList.add('two');
+      }
+    });
+  }
+
+  // 番組の札の字：名前の途中で折らない。札は折れない字にして、頭（「：」まで）と名前（うしろの「・」まで）の切れ目にだけ、折ってよい印（wbr）を
+  // 置く（字は変えない。show.css の .hot wbr）
+  function nameParts(text, names) {
+    var out = [];
+    names.forEach(function (n) {
+      var at = text.indexOf(n);
+      if (at < 0) return;
+      var end = at + n.length + (text.charAt(at + n.length) === '・' ? 1 : 0);
+      if (at > 0) out.push(text.slice(0, at), el('wbr'));
+      out.push(text.slice(at, end), end < text.length ? el('wbr') : null);
+      text = text.slice(end);
+    });
+    return out.concat(text || null);
+  }
+
   function renderShow(root) {
     var v = view();
     // 回っている途中なのに描き直された（回し始めたあと）：その場で止まったことにする（リールは1つだけ）
@@ -951,12 +1006,13 @@
     var isLast = function (x) { return x.indexOf(lastHead) === 0; };
     // T-711：今年の話題の札（歌手の名前が入る。D-079）は先頭に置き、名前を切らない（1行に入らなければ、この札だけ2行に折る）
     var isHot = function (x) { return x.indexOf(hotHead) === 0; };
+    var namesOf = function (key) { return sh.slots.filter(function (x) { return x[key]; }).map(function (x) { var s = singerOf(v, x.singerId); return s ? s.name : x.singerId; }); };
     var extras = sh.extras.length
       ? el('ul', { class: 'sh-extras', 'aria-label': '番組の顔ぶれ' }, sh.extras.filter(isLast).concat(sh.extras.filter(isHot), sh.extras.filter(function (x) { return !isHot(x) && !isLast(x); })).map(function (x) {
         return isLast(x)
-          ? el('li', { class: 'chip hot last', text: x })
+          ? el('li', { class: 'chip hot last' }, nameParts(x, namesOf('lastStage')))
           : isHot(x)
-          ? el('li', { class: 'chip hot' }, [el('span', { class: 'od-wide', text: x.slice(0, x.indexOf('話題')) }), x.slice(x.indexOf('話題'))]) // 幅320では「今年の」を省く
+          ? el('li', { class: 'chip hot' }, [el('span', { class: 'od-wide', text: x.slice(0, x.indexOf('話題')) })].concat(nameParts(x.slice(x.indexOf('話題')), namesOf('surgedBoost')))) // 幅320では「今年の」を省く
           : el('li', { class: 'chip', 'data-name': 'clip', text: x });
       }))
       : null;
@@ -1019,6 +1075,7 @@
         if (li.offsetTop >= firstLi.offsetTop + firstLi.offsetHeight) li.hidden = true;
       });
     }
+    fitRows(list);
     // いま歌っている・歌った組（なければ次の組。全員のあとは大トリ）が一覧の箱の中に見えるように送る（決まった位置なので見本でも同じ絵）
     var focus = list.querySelector('.sh-row.current') || list.querySelector('.sh-row.next') || (sh.done ? list.lastElementChild : null);
     if (focus) list.scrollTop = Math.max(0, focus.offsetTop - list.clientHeight / 2 + focus.offsetHeight / 2);

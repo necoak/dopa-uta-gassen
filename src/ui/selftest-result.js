@@ -203,4 +203,23 @@
     if (!!ctx.root.querySelector('[data-block="lastStage"]') !== ids.length > 0) return '欄の有無が違う';
     return got.join() === ids.join() ? { ok: true, detail: ids.length + '組' } : got.join() + '（view は ' + ids.join() + '）';
   }, { screen: 'result' });
+
+  // 回440-1：ラストステージの欄は、4組いて名前がいちばん長くても名前を切らず、「この番組を最後に引退」は1回だけ
+  ui.registerSelfTest('result：ラストステージの欄の名前が、いちばん長い名前の4組でも切れず、引退の文は1回だけ', function (ctx) {
+    var long = ui.longestNames();
+    var names = long.roster.slice(0, 3).concat(long.made);
+    var bad = ui.withView(function (v) {
+      v.singers.slice(0, names.length).forEach(function (s, i) { s.name = names[i]; });
+      v.result.lastStage = v.singers.slice(0, names.length).map(function (s) { return s.id; });
+    }, function () {
+      ui.show('result');
+      var box = ctx.root.querySelector('[data-block="lastStage"]');
+      var cut = Array.prototype.filter.call(box.querySelectorAll('.rs-last-name'), ui.textCut)[0];
+      if (cut) return '「' + cut.textContent + '」が切れている';
+      if (box.querySelectorAll('.rs-last-name').length !== names.length) return '名前の数が違う';
+      return box.innerText.split('この番組を最後に引退').length === 2 ? null : '「この番組を最後に引退」が1回でない';
+    });
+    ui.show('result');
+    return bad || { ok: true, detail: names.join('・') };
+  }, { screen: 'result' });
 })();

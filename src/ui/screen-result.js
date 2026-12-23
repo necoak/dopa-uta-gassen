@@ -118,7 +118,7 @@
   }
 
   function block(key, title, children) {
-    return el('section', { class: 'rs-block', 'data-block': key }, [el('h3', { 'data-nowrap': true, text: title })].concat(children));
+    return el('section', { class: 'rs-block', 'data-block': key }, [el('h3', { 'data-nowrap': true }, [].concat(title))].concat(children));
   }
 
   function details(v, r) {
@@ -129,12 +129,12 @@
       ]),
       el('p', { class: 'rs-scores', 'data-nowrap': true, text: teamLabel(v, 'shu') + ' ' + r.scores.shu + '点 ／ ' + teamLabel(v, 'gin') + ' ' + r.scores.gin + '点' }),
     ]);
-    // T-712（企画書16.5）：この番組で引退した歌手（view.result.lastStage）。だれか分かるように印（顔・ジャンルの印・ランク）を付ける
+    // T-712（企画書16.5）：この番組で引退した歌手（view.result.lastStage）。名前を切らないように、文は見出しに1回だけ。だれか分かるように印（顔・ジャンルの印・ランク）を付ける
     var last = r.lastStage.length
-      ? block('lastStage', 'ラストステージ', [
+      ? block('lastStage', ['ラストステージ', el('span', { class: 'rs-last-note', text: 'この番組を最後に引退' })], [
         el('ul', { class: 'rs-last' }, r.lastStage.map(function (id) {
           var s = v.singers.filter(function (x) { return x.id === id; })[0];
-          return el('li', { 'data-last-stage': id }, [ui.singerTag(s, { narrow: true }), el('strong', { class: 'rs-last-name', 'data-name': 'clip', 'data-sname': id, text: s.name }), el('span', { class: 'rs-last-note', 'data-nowrap': true, text: 'この番組を最後に引退' })]);
+          return el('li', { 'data-last-stage': id }, [ui.singerTag(s, { narrow: true }), el('strong', { class: 'rs-last-name', 'data-name': 'clip', 'data-sname': id, text: s.name })]);
         })),
       ])
       : null;

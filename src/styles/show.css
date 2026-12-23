@@ -161,6 +161,17 @@
 .od-gain-push > :last-child {
   flex: none;
 }
+/* 「○○が大トリ」が1行に入らないとき：「大トリは○○」の並び（「が」は見た目だけ消す） */
+.od-push-name.cut {
+  order: 1;
+}
+.od-push-name.cut > .od-push-ga {
+  position: absolute;
+  clip-path: inset(50%);
+}
+.od-push-name.cut + span::after {
+  content: 'は';
+}
 /* ラストステージは「視聴率」の字を省く（「ラスト ＋8.0pt」） */
 .od-gain-head > .sg-fate + .od-gain-value .od-gain-unit:not(.more) {
   display: none;
@@ -704,7 +715,14 @@
   }
   .order.rows-narrow .od-deal[data-push][data-ask] .od-now,
   .order.rows-narrow .od-deal[data-push][data-ask] .od-gain {
-    max-width: 102px;
+    max-width: 106px;
+  }
+  .order.rows-narrow .od-deal[data-push][data-ask] {
+    gap: 0 4px;
+    padding: 4px 5px;
+  }
+  .od-gain-push {
+    letter-spacing: -0.07em;
   }
   .order.rows-narrow .od-deal[data-push] .od-now {
     gap: 3px;
@@ -908,8 +926,20 @@
 .sh-now-intro.both .sh-pt {
   display: none;
 }
+/* 札の1行目：イベント枠の「★効く」と並ぶときは「★ラスト」。幅の狭い画面では、位置の名前と並ぶときも短くし、「★効く」と並べば
+   「組目」も省く。数の行は、狭い画面ではランクを省く（一覧の行にある） */
+.sh-now-kicker.both .sh-now-last .od-wide {
+  display: none;
+}
+@media (max-width: 379px) {
+  .sh-now-kicker.named .sh-now-last .od-wide,
+  .sh-now-kicker.both .sh-now-unit,
+  .sh-now.is-last .sh-now-intro .sg-rank {
+    display: none;
+  }
+}
 @media (max-width: 339px) {
-  .sh-now-intro.both .sg-rank {
+  .is-spin .sh-now-kicker.hit .sh-now-unit {
     display: none;
   }
   .sh-now-intro.both > [data-effect] {
@@ -1257,6 +1287,30 @@
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
+/* 名前が切れる行（screen-show.js の fitRows）：.lean は詰める、.two は2段 */
+.sh-row.lean {
+  gap: 3px;
+}
+.sh-row.lean .sh-row-grade {
+  min-width: 0;
+}
+.sh-row.lean .sh-row-last,
+.sh-row.lean .sh-row-hot {
+  padding: 0 3px;
+}
+.sh-row.lean .sh-row-last ~ .sh-row-hot,
+.sh-row.lean .sh-row-last ~ .fit-chip {
+  display: none;
+}
+.sh-row.two {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  row-gap: 0;
+}
+.sh-row.two .sh-row-name {
+  flex: 1 0 auto;
+  max-width: 100%;
+}
 .sh-row-grade.none {
   color: var(--ink-weak);
 }
@@ -1282,8 +1336,11 @@
   gap: 4px;
   flex: none;
 }
-.show .sh-extras .hot {
+.show .sh-extras .hot wbr {
   white-space: normal;
+}
+.show .sh-extras .hot {
+  white-space: nowrap;
   border-radius: 11px;
   background: #ffe9db;
   color: #8a3208;

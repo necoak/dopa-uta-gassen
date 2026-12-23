@@ -1000,4 +1000,16 @@
       ui.show('offer');
     }
   }, { screen: 'offer' });
+
+  // 回440-1：引退の歌手の詳細で、大トリの約束の歌手を動かす調整費の行は「受けると」で始まり、見える（いま払う額に読めない）
+  ui.registerSelfTest('offer：引退の歌手の詳細の調整費の行に「受けると」が見える（低い画面でも）', function (ctx) {
+    var note = ctx.root.querySelector('.of-push');
+    if (!note) return { ok: true, detail: '引退を宣言した歌手の詳細でない' };
+    var row = findBy(view().offer.rows, 'singerId', sheetOpen(ctx.root));
+    var text = note.innerText.replace(/\s+/g, '');
+    var want = row.displaces ? ['受けると', '大トリの' + findBy(view().singers, 'id', row.displaces.singerId).name.replace(/\s+/g, ''), '調整費' + ui.fmt.money(row.displaces.cost)] : ['受ければ'];
+    if (text.indexOf(want[0]) !== 0) return '「' + want[0] + '」で始まらない（' + text + '）';
+    var miss = want.filter(function (w) { return text.indexOf(w) < 0; });
+    return miss.length ? '「' + miss.join('・') + '」がない（' + text + '）' : { ok: true, detail: text };
+  }, { screen: 'offer' });
 })();

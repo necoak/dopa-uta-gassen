@@ -489,8 +489,7 @@
   white-space: nowrap;
 }
 .rs-last-note {
-  flex: none;
-  margin-left: auto;
+  margin-left: 8px;
   color: #6b4a07;
   font-size: var(--fs-min);
 }
