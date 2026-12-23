@@ -7,7 +7,7 @@
 // - 降板の画面が活動自粛でも開き、枠を詰める・代役のどちらでも先へ進める。引退を宣言した歌手でも、ラストステージの印を出さない
 // - 曲順がはじめから調整ありの年：理由・調整費・返す相手の名前が見え、「約束に戻す」→「大トリへ」1タップでもとに戻る。連打では決まらない。
 //   見せた額だけ払い、見せた上乗せが本番に出る
-// - 本番の札・一覧・番組の札と、結果の「ラストステージ」の欄が view と合う
+// - 本番の札・一覧・番組の札と、結果の「ラストステージ」の欄が view と合う。名簿の歌手の名前が切れない（一覧は幅360以上）
 //
 // 場面は、遊ぶ起動（本物のタイマーで動く）を ui.drive（見本と同じ決まった進め方）で進め、前提を満たすシードを順に探して作る。
 // 押すのは全部 locator.click() か browser.mouse（本物の入力。守りは click の detail で見分けるので、式の click() では確かめられない）。
@@ -864,4 +864,209 @@ sized('farewell none', async (t) => {
     return !!document.querySelector('[data-block="lastStage"], [data-last-stage]');
   });
   expect(r).toBe(false);
+});
+
+// ---- 名前が切れない（T-712 の差し戻し (2)(3)） ----
+// 約束：名簿の歌手の名前は、幅360以上の本番の一覧と、すべての幅の結果の「ラストステージ」の欄・番組の札で「…」にならず、
+// 番組の札では名前の途中で折れない。どれが切れるかは字と印の幅で決まるので、いちばん込み合う年を view の値（名前の長さと印）だけで探す。
+// 切れは字の幅（Range）で測る：scrollWidth は1px に丸められ、1px 未満の切れ（それでも「…」になる）を見逃す
+const NAME_YEARS = { // 探し始めるシード（FROM と同じ役目）
+  lastFit: 78, // ラストステージ＋イベント枠の効き目（どちらも印が付く）で、名前が7字以上
+  lastHotFit: 72, // その上に今年の話題も付く（印が3つ）
+  threeLast: 20, // ラストステージ3組（番組の札がいちばん長い）。名前を足して17字以上
+  threeHot: 27, // 今年の話題3組。同じく17字以上
+  resultLast: 183, // 結果の欄に4組以上、うち1組は8字以上
+};
+const FULL_NAME_W = 360; // 本番の一覧で名前を切らない約束の幅（下限。幅320は切れてよい＝PO の判断。回441）
+
+// want の年の本番の始まり（resultLast なら結果）まで進める
+async function playToNames({ app, browser, label }, want) {
+  const from = NAME_YEARS[want];
+  await app.open(`${PAGE}?seed=${from}`);
+  await waitReady(browser);
+  const at = await browser.evaluate(([w, seed0, tries, years]) => {
+    const ui = globalThis.Dopa.ui;
+    const E = globalThis.Dopa.engine;
+    document.querySelector('#app[data-screen="title"] [data-primary]').click();
+    const nameOf = (v, id) => v.singers.find((x) => x.id === id).name;
+    const total = (v, key) => v.show.slots.filter((x) => x[key]).map((x) => nameOf(v, x.singerId));
+    const long = (list) => list.length === 3 && list.join('').length >= 17;
+    const fit = (v, hot) => {
+      const x = v.show.slots[v.show.featureIndex];
+      return v.show.featureFit && x.lastStage && (!hot || x.surgedBoost > 0) && nameOf(v, x.singerId).length >= 7;
+    };
+    const ok = {
+      lastFit: (v) => fit(v, false),
+      lastHotFit: (v) => fit(v, true),
+      threeLast: (v) => long(total(v, 'lastStage')),
+      threeHot: (v) => long(total(v, 'surgedBoost')),
+      resultLast: (v) => v.result.lastStage.length >= 4 && v.result.lastStage.some((id) => nameOf(v, id).length >= 8),
+    }[w];
+    const phase = w === 'resultLast' ? 'result' : 'show';
+    let found = false;
+    for (let n = 0; n < tries && !found; n++) {
+      if (n > 0) ui.startGame(seed0 + n);
+      found = ui.drive((v, s) => s.year > years || (s.phase === phase && ok(v))) && ui.app.state.year <= years;
+    }
+    if (!found) return { error: `${w} の年になるシードがない（seed ${seed0} から ${tries} 個）` };
+    ui.app.events = [];
+    ui.route();
+    return { seed: ui.app.seed, year: ui.app.state.year, width: innerWidth, total: phase === 'show' ? E.view(ui.app.state).show.total : null };
+  }, [want, from, TRIES, YEARS]);
+  expect(at.error).toBeUndefined();
+  logSeed(`${label}（${want}、${at.year}年目）`, from, at.seed);
+  return at;
+}
+
+// いまの画面の sel の名前のうち、「…」になっている・枠（box）からはみ出しているもの。count は見た名前の数
+const namesCut = (browser, sel, box) => browser.evaluate(([q, b]) => {
+  const all = [...document.querySelectorAll(q)];
+  const bad = all.filter((n) => {
+    const g = document.createRange();
+    g.selectNodeContents(n);
+    const t = g.getBoundingClientRect();
+    const css = getComputedStyle(n);
+    const room = n.getBoundingClientRect().width - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight);
+    const out = n.closest(b).getBoundingClientRect();
+    return t.width > room + 0.02 || t.left < out.left || t.right > out.right + 0.02; // 0.02：WebKit の長さの刻み（1/64px）
+  }).map((n) => `「${n.textContent}」（${n.closest(b).innerText.replace(/\s+/g, ' ')}）`);
+  return { count: all.length, bad };
+}, [sel, box]);
+
+// 番組の札（見えているもの）の名前のうち、途中で折れている・札からはみ出して消えているもの
+const chipNamesBroken = (browser) => browser.evaluate(() => {
+  const ui = globalThis.Dopa.ui;
+  const names = globalThis.Dopa.engine.view(ui.app.state).singers.map((x) => x.name);
+  const out = { seen: [], bad: [] };
+  for (const chip of document.querySelectorAll('.sh-extras .hot')) {
+    if (!chip.getClientRects().length) continue;
+    // 「…」になるのは、字が内側の幅（余白を除いた幅）を超えたとき。余白の中まではみ出しただけでも名前は消える
+    const css = getComputedStyle(chip);
+    const box = chip.getBoundingClientRect();
+    const right = box.right - parseFloat(css.paddingRight) - parseFloat(css.borderRightWidth);
+    const walk = document.createTreeWalker(chip, NodeFilter.SHOW_TEXT);
+    for (let t = walk.nextNode(); t; t = walk.nextNode()) {
+      for (const n of names) {
+        const at = t.nodeValue.indexOf(n);
+        if (at < 0) continue;
+        out.seen.push(n);
+        const g = document.createRange();
+        g.setStart(t, at);
+        g.setEnd(t, at + n.length);
+        const q = [...g.getClientRects()];
+        if (new Set(q.map((x) => Math.round(x.top))).size !== 1) out.bad.push(`「${n}」が名前の途中で折れている`);
+        else if (q.some((x) => x.right > right + 0.02 || x.bottom > box.bottom + 0.02)) out.bad.push(`「${n}」が札に入らず「…」になっている（入る右端 ${Math.round(right - box.left)}px、字の右 ${Math.round(q[q.length - 1].right - box.left)}px）`);
+      }
+    }
+  }
+  return out;
+});
+
+// 本番の始まりから全員のあとまで、1組ずつ進めて（出来が入ると行の字が増える）、一覧の名前を全部見る
+sized('farewell show names', async (t) => {
+  const { browser } = t;
+  for (const want of ['lastFit', 'lastHotFit', 'threeLast', 'threeHot']) {
+    const at = await playToNames(t, want);
+    if (at.width < FULL_NAME_W) return; // 幅320では一覧の名前は切れてよい（結果と番組の札は下の2つで見る）
+    const bad = [];
+    for (let i = 0; i <= at.total; i++) {
+      const moved = await browser.evaluate((n) => {
+        const ui = globalThis.Dopa.ui;
+        const ok = ui.drive((v, s) => s.phase !== 'show' || v.show.index === n) && ui.app.state.phase === 'show';
+        ui.app.events = [];
+        ui.route();
+        return ok;
+      }, i);
+      expect(moved).toBe(true);
+      const r = await namesCut(browser, '.sh-row .sh-row-name', '.sh-row');
+      expect(r.count).toBe(at.total);
+      bad.push(...r.bad.map((x) => `${i}組のあと：${x}`));
+    }
+    expect.soft(bad).toEqual([]);
+  }
+});
+
+// 番組の札：名前が3組並んでも、名前の途中で折れず、うしろの名前も消えない
+sized('farewell show chip names', async (t) => {
+  for (const [want, key] of [['threeLast', 'lastStage'], ['threeHot', 'surgedBoost']]) {
+    await playToNames(t, want);
+    const names = await t.browser.evaluate((k) => {
+      const v = globalThis.Dopa.engine.view(globalThis.Dopa.ui.app.state);
+      return v.show.slots.filter((x) => x[k]).map((x) => v.singers.find((y) => y.id === x.singerId).name);
+    }, key);
+    const r = await chipNamesBroken(t.browser);
+    for (const n of names) expect(r.seen).toContain(n); // 札が出ている
+    expect.soft(r.bad).toEqual([]);
+  }
+});
+
+// 結果の「ラストステージ」の欄
+sized('farewell result names', async (t) => {
+  await playToNames(t, 'resultLast');
+  const r = await namesCut(t.browser, '[data-block="lastStage"] [data-sname]', '[data-last-stage]');
+  expect(r.count).toBeGreaterThanOrEqual(4);
+  expect(r.bad).toEqual([]);
+});
+
+// 本物の時計で：出来が決まって行の字が増え、名前を切らないために行が2段になる瞬間も、名前は一度も切れず、いまの組の行は一覧の中に全部見える
+sized('farewell show row grows', async (t) => {
+  const { app, browser } = t;
+  await app.open(`${PAGE}?seed=8`);
+  await waitReady(browser);
+  await browser.emulateMedia({ reducedMotion: 'no-preference' }); // ふつうの設定（リールが回って止まるまで見る）
+  const at = await browser.evaluate(([tries, years]) => {
+    const ui = globalThis.Dopa.ui;
+    const E = globalThis.Dopa.engine;
+    document.querySelector('#app[data-screen="title"] [data-primary]').click();
+    // 次に歌う組が、話題かラストステージの印つきで、出来がいちばん長い字（伝説の名演）になる
+    const next = (v, s) => {
+      const x = v.show.slots[v.show.index];
+      if (!x || v.show.index < 3 || !(x.surgedBoost || x.lastStage) || v.singers.find((y) => y.id === x.singerId).name.length < 6) return false;
+      return E.view(E.apply(s, E.actions(s)[0]).state).show.slots[v.show.index].grade === 'legend';
+    };
+    let found = false;
+    for (let n = 0; n < tries && !found; n++) {
+      if (n > 0) ui.startGame(8 + n);
+      found = ui.drive((v, s) => s.year > years || (s.phase === 'show' && next(v, s))) && ui.app.state.year <= years;
+    }
+    if (!found) return { error: '場面になるシードがない' };
+    const index = E.view(ui.app.state).show.index;
+    ui.app.events = [];
+    ui.route();
+    window.__rows = { frames: 0, spin: false, legend: false, moved: [], cut: [], hidden: [] };
+    const log = window.__rows;
+    const look = () => {
+      const list = document.querySelector('.sh-list');
+      const now = document.querySelector('.sh-now[data-singing]');
+      if (!list || !now || Number(now.getAttribute('data-singing')) > index) { log.done = true; return; }
+      log.frames++;
+      const box = list.getBoundingClientRect();
+      const row = list.querySelector('.current');
+      if (Number(now.getAttribute('data-singing')) === index) {
+        if (document.querySelector('.show.is-spin')) log.spin = true;
+        else log.legend = !!row.querySelector('.g-legend');
+        const r = row.getBoundingClientRect();
+        if (r.top < box.top - 0.5 || r.bottom > box.bottom + 0.5) log.hidden.push(`${Math.round(r.top - box.top)}〜${Math.round(r.bottom - box.top)}／${Math.round(box.height)}`);
+      }
+      for (const n of list.querySelectorAll('.sh-row-name')) {
+        const g = document.createRange();
+        g.selectNodeContents(n);
+        if (g.getBoundingClientRect().width > n.getBoundingClientRect().width + 0.02) log.cut.push(n.textContent);
+      }
+      requestAnimationFrame(look);
+    };
+    look();
+    return { seed: ui.app.seed, year: ui.app.state.year, width: innerWidth };
+  }, [TRIES, YEARS]);
+  expect(at.error).toBeUndefined();
+  logSeed(`${t.label}（${at.year}年目）`, 8, at.seed);
+  const log = await browser.evaluate(async () => {
+    const lim = performance.now() + 15000;
+    while (!window.__rows.done && performance.now() < lim) await new Promise((r) => setTimeout(r, 50));
+    return { ...window.__rows, cut: [...new Set(window.__rows.cut)], hidden: [...new Set(window.__rows.hidden)] };
+  });
+  expect([log.done, log.spin, log.legend]).toEqual([true, true, true]); // 回って止まるところまで見た
+  expect(log.frames).toBeGreaterThan(30);
+  if (at.width >= FULL_NAME_W) expect.soft(log.cut).toEqual([]);
+  expect(log.hidden).toEqual([]);
 });
