@@ -10,50 +10,91 @@
 //
 // 遊ぶ起動（?seed=…。?screen= でも見本でもないので ui.still でなく、本物のタイマーで動く）を開き、タイトルの「はじめる」から始めて、
 // 目的の場面の手前まではエンジンを ui.drive（見本と同じ決まった進め方）で進めてから、その画面を出す。乱数はシードで決まる。
+// シードの中身（だれが承諾する・いつ不祥事が起きる）を当てにしない：エンジンの乱数の道はタスクごとに変わるので、場面の前提（playTo の
+// scenes の ready）を満たすシードを、下のシードから順に探す。前提に書くのは場面の条件だけで、確かめる中身（1回で0以上に戻る、そろう、など）は書かない
 // 待ちは本物の時間（動きを減らす設定でも noticeHold は縮まない）。ページの中で画面の目印と Dopa.ui の状態を 10ms ごとに見て測る
 import { test } from '@e2e-dev/web';
 import { expect } from 'e2e';
 import { PAGE, guard, waitReady } from './support.mjs';
 
-const SEED = 11; // 1年目の予算会議・打診・本番・結果と、2年目の4月1日の年をまたいだ知らせ
-const BOOM_SEED = 18; // 1年目にスポンサーの好調（news の notice.only）が出る
-const CUT_SEED = 7; // 1年目の10月にスポンサーの不祥事でケチ進行に入る（残り −4.6億円。「おまかせで削る」1回で6つ削って 2.2億円に戻る。T-703 の声がけ会議のあとの数）。打診・本番は SEED で見る
+const SEED = 11; // 予算会議・打診・本番・結果と、2年目の4月1日の年をまたいだ知らせを探し始めるシード
+const BOOM_SEED = 18; // 1年目のスポンサーの好調（news の notice.only）を探し始めるシード
+const CUT_SEED = 7; // 1年目のケチ進行を探し始めるシード
+const TRIES = 100; // 探すシードの数（1年を進めるのは1つ 20 ミリ秒ほど。好調は約5つに1つ、ケチ進行は約8つに1つのシードで起きる）
 const LATE = 700; // 予定より遅れてよいミリ秒（タイマーと 10ms ごとの見回りの遅れ。WebKit・2並列でも収まる幅）
 const EARLY = 5; // 予定より早くてよいミリ秒（タイマーの丸め）。測り始めは、画面が待ちを始めた時刻（ui.notice.log・ui.motion.log の startedAt）か、
 // 押した瞬間（document の capture で記録）にする。evaluate の往復のあとから測ると、その分だけ短く出て揺れる
 
-// 遊ぶ起動を開き、「はじめる」を押して、want の場面まで進めてその画面を出す。返すのは着いた場面の様子
+// 遊ぶ起動を開き、「はじめる」を押して、want の場面（1年目）まで進めてその画面を出す。返すのは着いた場面の様子。
+// 前提を満たさないシードなら、次のシードで始め直して探す
 async function playTo(app, browser, want, seed = SEED) {
   const net = await guard(browser);
   await app.open(`${PAGE}?seed=${seed}`);
   await waitReady(browser);
-  const at = await browser.evaluate((w) => {
+  const at = await browser.evaluate(([w, from, tries]) => {
     const ui = globalThis.Dopa.ui;
     const E = globalThis.Dopa.engine;
     const start = document.querySelector('#app[data-screen="title"] [data-primary]');
     if (!start || start.textContent !== 'はじめる') return { error: 'タイトルの「はじめる」がない' };
     start.click(); // 遊ぶ形で始める（ui.startGame・ui.yearRun.reset(false)）。年の進行のタイマーはこの evaluate の中では動かない
+    // エンジンは純粋なので、先を見るだけ（state は変えない）
     const nextIsBoom = (s) => {
       if (s.phase !== 'year') return false;
-      const r = E.apply(s, E.actions(s)[0]); // エンジンは純粋なので、先を見るだけ（state は変えない）
+      const r = E.apply(s, E.actions(s)[0]);
       const n = r.state.phase === 'news' ? E.view(r.state).notice : null;
       return !!(n && n.only);
     };
-    const until = {
-      budget: (v, s) => s.phase === 'budget',
-      boom: (v, s) => nextIsBoom(s),
-      result: (v, s) => s.phase === 'result',
-      offer: (v, s) => s.phase === 'offer', // 打診の始め（決まっているのは声がけした6組だけ。T-703）
-      offerLast: (v, s) => s.phase === 'offer' && v.offer.count === v.offer.need - 1, // あと1組
-      showMid: (v, s) => s.phase === 'show' && v.show.index === 2, // 2組が歌ったあと
-      showLast: (v, s) => s.phase === 'show' && v.show.index === v.show.total - 1, // 残りは大トリだけ
-      cut: (v, s) => s.phase === 'cut', // ケチ進行で0を割っている
-    }[w];
-    if (!ui.drive(until)) return { error: `${w} に着かない（seed ${ui.app.seed}）` };
+    // 手で打診する相手：相場どおりで予算に収まり、断られる確率がいちばん低い歌手（いなければ null）。
+    // 収まる歌手にするのは、そろったあとケチ進行でなく年の進行へ戻る場面にするため
+    window.__pickOffer = (s) => {
+      const can = new Set(E.actions(s).filter((a) => a.type === 'offer' && a.fee === 'standard').map((a) => a.singerId));
+      const rows = E.view(s).offer.rows.filter((r) => can.has(r.singerId) && !r.refusal.standard.over);
+      rows.sort((a, b) => a.refusal.standard.p - b.refusal.standard.p);
+      return rows.length ? rows[0].singerId : null;
+    };
+    // at：場面に着いたか。ready：着いた場面の前提（なければ、着けばよい）。1年目に限る
+    const scenes = {
+      budget: { at: (v, s) => s.phase === 'budget' },
+      boom: { at: (v, s) => nextIsBoom(s) },
+      // 結果のあと、次の年に引退かデビューがある（エンジンのイベントで見る。画面の知らせが出るかはテストが確かめる）
+      result: {
+        at: (v, s) => s.phase === 'result',
+        ready: (s) => E.actions(s).some((a) => a.type === 'nextYear')
+          && E.apply(s, { type: 'nextYear' }).events.some((e) => (e.type === 'yearStarted' && (e.farewell || []).length > 0) || (e.type === 'debuted' && e.singerIds.length > 0)),
+      },
+      // 打診の始め：声がけした歌手が6組いて（T-703）、おまかせで埋めても予算に収まる
+      offer: {
+        at: (v, s) => s.phase === 'offer',
+        ready: (s) => E.view(s).singers.filter((x) => x.booked).length === 6 && E.view(E.apply(s, { type: 'autoOffer' }).state).budget.left >= 0,
+      },
+      // あと1組：__pickOffer の相手に承諾まで打診し続けても、予算に収まる相手がいなくならない（何回目で承諾かは問わない）
+      offerLast: {
+        at: (v, s) => s.phase === 'offer' && v.offer.count === v.offer.need - 1,
+        ready: (s) => {
+          for (let t = s; !E.view(t).offer.canProceed;) {
+            const singerId = window.__pickOffer(t);
+            if (singerId === null) return false;
+            t = E.apply(t, { type: 'offer', singerId, fee: 'standard' }).state;
+          }
+          return true;
+        },
+      },
+      showMid: { at: (v, s) => s.phase === 'show' && v.show.index === 2 }, // 2組が歌ったあと
+      showLast: { at: (v, s) => s.phase === 'show' && v.show.index === v.show.total - 1 }, // 残りは大トリだけ
+      // ケチ進行で0を割っていて、並びの先頭の1つを削っただけでは戻らない（いくつも削る場面）
+      cut: { at: (v, s) => s.phase === 'cut', ready: (s) => E.view(s).cut.options[0].leftAfter < 0 },
+    };
+    const scene = scenes[w];
+    let found = false;
+    for (let n = 0; n < tries && !found; n++) {
+      if (n > 0) ui.startGame(from + n); // 「はじめる」と同じ始め方で、次のシードへ
+      found = ui.drive((v, s) => s.year > 1 || scene.at(v, s)) && ui.app.state.year === 1 && (!scene.ready || scene.ready(ui.app.state));
+    }
+    if (!found) return { error: `${w} の場面になるシードがない（seed ${from} から ${tries} 個）` };
     ui.route();
     const s = ui.app.state;
-    return { screen: document.getElementById('app').getAttribute('data-screen'), phase: s.phase, year: s.year, still: !!ui.still, active: ui.motion.active() };
-  }, want);
+    return { screen: document.getElementById('app').getAttribute('data-screen'), phase: s.phase, year: s.year, seed: ui.app.seed, still: !!ui.still, active: ui.motion.active() };
+  }, [want, seed, TRIES]);
   expect(at.error).toBeUndefined();
   expect(at.still).toBe(false); // 遊ぶ起動（本物のタイマーが動く）
   expect(at.active).toBe(true);
@@ -584,22 +625,46 @@ for (const [name, sel] of [['notice offer info', '.of-list .of-item .sg-info'], 
   await noProblems(browser, net);
 });
 
-// あと1組：触らなければ止まったまま（地を押しても）。最後の1組を手で打診し、承諾したら同じように自分で戻る
+// 返事のリールが止まって一覧に描き直されるまで待ち、返事・そろったか・待ち（知らせだけの画面）が入っているかを読む
+const waitAnswer = (browser) => browser.evaluate(async () => {
+  const ui = globalThis.Dopa.ui;
+  const lim = performance.now() + 8000;
+  while (!document.querySelector('.offer[data-mode="list"]') && performance.now() < lim) await new Promise((r) => setTimeout(r, 10));
+  if (!document.querySelector('.offer[data-mode="list"]')) return { error: '8 秒待っても打診の一覧に戻らない' };
+  const v = globalThis.Dopa.engine.view(ui.app.state);
+  return {
+    answer: v.offer.last && v.offer.last.answer,
+    full: v.offer.canProceed,
+    shown: document.querySelector('.of-count-num').textContent,
+    held: !!(ui.notice.state() || document.querySelector('[data-notice="hold"]') || document.querySelector('[data-notice-hint]')),
+  };
+});
+
+// あと1組：触らなければ止まったまま（地を押しても）。最後の1組を手で打診し、承諾したら同じように自分で戻る。
+// お断り・保留なら、返事のリールが止まってもそろっていないので止まったまま。次の歌手に、承諾されるまで打診する（何回目で承諾かは決めない）
 test('notice offer stops until full', async ({ app, browser }) => {
   const { at, net } = await playTo(app, browser, 'offerLast');
   expect([at.screen, at.phase, at.year]).toEqual(['offer', 'offer', 1]);
   expect(await offerCount(browser)).toBe('7／8組');
   const s = await watchStop(browser, 'offer', { tapAt: '.of-status' });
   expect(s.same).toBe(true);
-  // 相場どおりで断られる確率がいちばん低い歌手の行を押し、「この条件で打診する」を押す（seed 11 では1回目で承諾）
-  const id = await browser.evaluate(() => {
-    const v = globalThis.Dopa.engine.view(globalThis.Dopa.ui.app.state);
-    const open = v.offer.rows.filter((r) => globalThis.Dopa.ui.findActionWith('offer', { singerId: r.singerId, fee: 'standard' }));
-    open.sort((a, b) => a.refusal.standard.p - b.refusal.standard.p);
-    return open[0].singerId;
-  });
-  await browser.locator(`.of-row[data-singer="${id}"]`).click();
-  await browser.locator('.offer[data-mode="sheet"] [data-primary]').click();
+  for (let n = 1; ; n++) {
+    expect(n).toBeLessThan(20); // 頼める歌手は残りの枠より少なくならない（最後の相手は必ず承諾する）ので、必ずそろう
+    // 相場どおりで断られる確率がいちばん低い歌手の行を押し、「この条件で打診する」を押す
+    const id = await browser.evaluate(() => window.__pickOffer(globalThis.Dopa.ui.app.state));
+    expect(typeof id).toBe('string');
+    await browser.locator(`.of-row[data-singer="${id}"]`).click();
+    await browser.locator('.offer[data-mode="sheet"] [data-primary]').click();
+    const a = await waitAnswer(browser);
+    expect(a.error).toBeUndefined();
+    if (a.answer === 'accept') {
+      expect(a).toEqual({ answer: 'accept', full: true, shown: '8／8組', held: true }); // そろったら、すぐ待ちが始まる
+      break;
+    }
+    expect(['decline', 'hold']).toContain(a.answer);
+    expect([a.full, a.shown, a.held]).toEqual([false, '7／8組', false]);
+    if (n === 1) expect((await watchStop(browser, 'offer', { tapAt: '.of-status' })).same).toBe(true); // 断られたあとも、待っても地を押しても動かない
+  }
   const h = await waitHold(browser, 'offer', 'reel:offer');
   expectHold(h, 'offer');
   expect(h.afterReel).toBeGreaterThanOrEqual(0);

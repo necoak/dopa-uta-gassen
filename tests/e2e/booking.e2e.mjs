@@ -11,7 +11,9 @@ import { test } from '@e2e-dev/web';
 import { expect } from 'e2e';
 import { PAGE, guard, pathOf, waitReady } from './support.mjs';
 
-const SEED = 11; // 1年目の声がけ会議：残り 13億円、おすすめの6組で いま 1.4億円・発表で 2.7億円・両方引いた残り 8.9億円
+const SEED = 11; // 1年目の声がけ会議を探し始めるシード。額や歌手は決め打ちにせず、画面から読む（エンジンの乱数の道はタスクごとに変わる）
+const TRIES = 100; // 探すシードの数
+const ROOM = 1; // おすすめのまま決めたあとに残っていてほしい額（億円）。予算に余裕のある会議で確かめる（足りない会議は見本 booking:tight）
 const DOUBLE_GAP = 100; // 指の二度押しの間（ミリ秒）
 
 // 画面の字（枠・合計・注意・主ボタン）と、エンジンの残り
@@ -75,20 +77,26 @@ async function waitGuard(browser) {
   expect(err).toBe(null);
 }
 
-// 遊ぶ起動（?seed=…。本物のタイマーで動く）を「はじめる」から始め、1年目の声がけ会議まで決まった進め方で進めて、開いた画面を読む
+// 遊ぶ起動（?seed=…。本物のタイマーで動く）を「はじめる」から始め、1年目の声がけ会議まで決まった進め方で進めて、開いた画面を読む。
+// おすすめのままで予算に ROOM 億円以上の余裕が残る会議でなければ、次のシードで始め直して探す
 async function toBooking(app, browser) {
   const net = await guard(browser);
   await app.open(`${PAGE}?seed=${SEED}`);
   await waitReady(browser);
-  const at = await browser.evaluate(() => {
+  const at = await browser.evaluate(([from, tries, room]) => {
     const ui = globalThis.Dopa.ui;
     const start = document.querySelector('#app[data-screen="title"] [data-primary]');
     if (!start || start.textContent !== 'はじめる') return { error: 'タイトルの「はじめる」がない' };
     start.click();
-    if (!ui.drive((v, s) => s.phase === 'booking')) return { error: `声がけ会議に着かない（seed ${ui.app.seed}）` };
+    let found = false;
+    for (let n = 0; n < tries && !found; n++) {
+      if (n > 0) ui.startGame(from + n); // 「はじめる」と同じ始め方で、次のシードへ
+      found = ui.drive((v, s) => s.year > 1 || s.phase === 'booking') && ui.app.state.year === 1 && globalThis.Dopa.engine.view(ui.app.state).booking.leftAfter >= room;
+    }
+    if (!found) return { error: `余裕のある声がけ会議になるシードがない（seed ${from} から ${tries} 個）` };
     ui.route();
     return { still: !!ui.still, year: ui.app.state.year };
-  });
+  }, [SEED, TRIES, ROOM]);
   expect(at).toEqual({ still: false, year: 1 });
   await waitGuard(browser);
   const s = await read(browser);
@@ -153,15 +161,15 @@ test('booking pick', async ({ app, browser }) => {
   expect(p.mode).toBe('pick');
   expect([p.deposit, p.rest, p.after]).toEqual([s.deposit, s.rest, s.after]); // 枠を押しただけでは変わらない
   await waitGuard(browser);
-  // ほかの枠に入っていなくて、額が「いま」も「発表」もいまの歌手と違う歌手（どちらの合計の字も変わるはず）
-  const pick = await browser.evaluate((cost) => {
-    const [d, r] = cost.split('＋');
-    const row = [...document.querySelectorAll('[data-group="free"] .bk-row[data-singer]:not([disabled])')].find((b) => {
-      const c = b.querySelector('[data-cost]').textContent.split('＋');
-      return c[0] !== d && c[1] !== r;
-    });
-    return row ? { id: row.getAttribute('data-singer'), name: row.querySelector('.bk-name').textContent, cost: row.querySelector('[data-cost]').textContent } : null;
-  }, target.cost);
+  // ほかの枠に入っていなくて、額が「いま」も「発表」も足した額もいまの歌手と違い（合計と残りの字が3つとも変わるはず）、
+  // 替えても予算に収まる歌手（決めたあとケチ進行でなく年の進行へ戻る）
+  const rows = await browser.evaluate(() => [...document.querySelectorAll('[data-group="free"] .bk-row[data-singer]:not([disabled])')]
+    .map((b) => ({ id: b.getAttribute('data-singer'), name: b.querySelector('.bk-name').textContent, cost: b.querySelector('[data-cost]').textContent })));
+  const [d, r] = costOf(target.cost);
+  const pick = rows.find((x) => {
+    const [a, b] = costOf(x.cost);
+    return a !== d && b !== r && a + b !== d + r && tenths(s.after) + d + r - a - b >= 0;
+  }) || null;
   expect(pick === null).toBe(false);
   await browser.locator(`.bk-row[data-singer="${pick.id}"]`).click(); // 1回押すだけ（確かめの2段目はない）
   const q = await read(browser);
@@ -169,11 +177,10 @@ test('booking pick', async ({ app, browser }) => {
   expect(q.slots[5]).toEqual({ key: target.key, singer: pick.id, name: pick.name, cost: pick.cost });
   expect(q.slots.slice(0, 5)).toEqual(s.slots.slice(0, 5)); // ほかの枠は変わらない
   // 合計と残りの字は、替えた2人の額の差だけ変わる
-  const [d0, r0] = costOf(target.cost);
   const [d1, r1] = costOf(pick.cost);
   expect([q.deposit === s.deposit, q.rest === s.rest, q.after === s.after]).toEqual([false, false, false]);
-  expect([tenths(q.deposit), tenths(q.rest)]).toEqual([tenths(s.deposit) - d0 + d1, tenths(s.rest) - r0 + r1]);
-  expect(tenths(q.after)).toBe(tenths(s.after) + d0 + r0 - d1 - r1);
+  expect([tenths(q.deposit), tenths(q.rest)]).toEqual([tenths(s.deposit) - d + d1, tenths(s.rest) - r + r1]);
+  expect(tenths(q.after)).toBe(tenths(s.after) + d + r - d1 - r1);
   expectTotals(q);
   // 選び直したまま決めると、見せた残りのとおりに減る
   await browser.locator('#app[data-screen="booking"] [data-primary]').click();
