@@ -20,8 +20,10 @@
 //   (3) 空回りでない：人気が上がった歌手・下がった歌手・同じだった歌手、格が上がった歌手が、実際にいる
 //   (4) 年の途中で人気か話題性（勢い）が**上がった**歌手のギャラも動かない（企画書16.7・D-075「ふつうの勢い・人気の上下では、相場は年の途中で動かない」）。
 //       (2) は nextYear 以外のすべての操作を見るので、上がった歌手もそこに入る。ここでは、上がった歌手が実際にいることを数える
-//       （前は育成スピンで上がった歌手を数えていた。16.1 で育成スピンがなくなったので、履歴の上下で上がった歌手に替えた。
-//        16.7 の急上昇＝相場が上がるのは T-704。入ったら、急上昇の歌手を (2) から除いて別に確かめる）
+//       （前は育成スピンで上がった歌手を数えていた。16.1 で育成スピンがなくなったので、履歴の上下で上がった歌手に替えた）
+//   (5) 例外は急上昇だけ（企画書16.7。D-075・D-076。T-704）：急上昇（イベント surged）の起きた歌手だけ、年の途中でギャラが上がる（上がるだけ）。
+//       動いた分はイベントの fee.before → fee.after と同じで、ほかの歌手は1円も動かない。急上昇は声がけ会議（5月26日）より後だけ。
+//       (4) の「上がった歌手」は、急上昇でない歌手だけを数える
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -31,6 +33,7 @@ const RUNS_NORMAL = 300;
 const RUNS_LONG = 40;
 const LONG_YEAR_CAP = 9;
 const LOW_TARGET = 5; // uta-play.test.js と同じ足場：更迭されずに何年も続けるため、1年目の目標を低くする（このテストだけ）
+const BOOKING_DAY = D.dayIndexOf(5, 26); // 16.2「声がけ会議 5/26」。急上昇はこのあとだけ（16.7。D-076 (2)）
 
 // 1回の遊びを通して、年の始めごとの歌手の値と、年の途中のギャラの動きを集める
 function collect(Dopa, E, seed, opts, acc) {
@@ -54,15 +57,35 @@ function collect(Dopa, E, seed, opts, acc) {
       const { before, action, result } = ctx;
       const after = result.state;
       if (action.type !== 'nextYear') {
-        // (2) 年の途中：顔ぶれが同じなら、ギャラは1円も動かない
+        // (2) 年の途中：顔ぶれが同じなら、急上昇の歌手を除いてギャラは1円も動かない
         const b = fees(before);
+        // この1歩の急上昇（歌手ごとに、起きた順）。ギャラは before→after の順につながり、下がらない
+        const surges = new Map();
+        for (const e of result.events) {
+          if (e.type !== 'surged') continue;
+          assert.ok(e.day > BOOKING_DAY, `seed ${seed}：声がけ会議の日までに急上昇した（day ${e.day}）`);
+          if (!surges.has(e.singerId)) surges.set(e.singerId, []);
+          surges.get(e.singerId).push(e.fee);
+        }
         for (const s of after.singers) {
           const o = b.get(s.id);
           if (!o) continue;
           acc.midChecked += 1;
-          if (o.fee !== s.fee) acc.midMoved.push(`seed ${seed}・${before.phase}→${after.phase}・${action.type}：${s.name} のギャラ ${o.fee} → ${s.fee}`);
+          const chain = surges.get(s.id);
           if (o.popularity !== s.popularity || o.buzz !== s.buzz) acc.midStatMoved += 1;
-          // (4) 年の途中で人気・話題性が上がった歌手（そのときもギャラは上の比べで動いていない）
+          if (chain) {
+            let fee = o.fee;
+            for (const f of chain) {
+              if (f.before !== fee || f.after < f.before) acc.midMoved.push(`seed ${seed}：${s.name} の急上昇のギャラ ${fee} → イベント ${f.before} → ${f.after}`);
+              fee = f.after;
+              acc.surges += 1;
+              if (f.after > f.before) acc.surgeRose += 1;
+            }
+            if (s.fee !== fee) acc.midMoved.push(`seed ${seed}：${s.name} の急上昇のあとのギャラ ${s.fee} がイベントの ${fee} と違う`);
+            continue;
+          }
+          if (o.fee !== s.fee) acc.midMoved.push(`seed ${seed}・${before.phase}→${after.phase}・${action.type}：${s.name} のギャラ ${o.fee} → ${s.fee}`);
+          // (4) 年の途中でふつうに人気・話題性が上がった歌手（そのときもギャラは上の比べで動いていない）
           if (s.popularity > o.popularity || s.buzz > o.buzz) acc.midRaised += 1;
           if (s.popularity > o.popularity) acc.midPopRaised += 1;
         }
@@ -109,7 +132,7 @@ function collect(Dopa, E, seed, opts, acc) {
 function newAcc() {
   const acc = {
     midChecked: 0, midMoved: [], midStatMoved: 0, pairs: 0, up: 0, upRose: 0, down: 0, downFell: 0, same: 0,
-    tierUps: 0, tierUpClean: 0, bothUp: 0, bothDown: 0, ranged: 0, years: 0, violations: [], midRaised: 0, midPopRaised: 0,
+    tierUps: 0, tierUpClean: 0, bothUp: 0, bothDown: 0, ranged: 0, years: 0, violations: [], midRaised: 0, midPopRaised: 0, surges: 0, surgeRose: 0,
   };
   return acc;
 }
@@ -126,6 +149,7 @@ function assertAcc(acc, label) {
   // (4) 年の途中で人気か話題性が上がった歌手のギャラも動いていない（動いていれば上の midMoved に入る）
   assert.ok(acc.midRaised >= 20, `${label}：年の途中で人気か話題性が上がった歌手が ${acc.midRaised} 件`);
   assert.ok(acc.midPopRaised >= 10, `${label}：年の途中で人気が上がった歌手が ${acc.midPopRaised} 件（相場は人気で決まるので、人気の上がりを必ず含める）`);
+  assert.ok(acc.surges >= 10 && acc.surgeRose >= 5, `${label}：急上昇 ${acc.surges} 件、そのうちギャラが上がった ${acc.surgeRose} 件（例外の側が空振りでない）`);
   assert.ok(acc.upRose >= 1 && acc.downFell >= 1, `${label}：人気が上がって実際にギャラが上がった ${acc.upRose} 人、下がって実際に下がった ${acc.downFell} 人（ギャラが動いていない）`);
 }
 
@@ -152,5 +176,6 @@ test('企画書3節：通常の config のランダムな操作でも、年を�
   // (4) 年の途中で人気か話題性が上がった歌手のギャラも動いていない（動いていれば上の midMoved に入る）
   assert.ok(acc.midRaised >= 300, `通常：年の途中で人気か話題性が上がった歌手が ${acc.midRaised} 件`);
   assert.ok(acc.midPopRaised >= 100, `通常：年の途中で人気が上がった歌手が ${acc.midPopRaised} 件`);
-  console.log('uta-fee 通常：', JSON.stringify({ 年をまたいだ回数: acc.years, 比べた歌手: acc.pairs, 人気上: acc.up, 人気下: acc.down, 人気同じ: acc.same, 年の途中の確認: acc.midChecked, 年の途中で動いた: acc.midStatMoved, 年の途中で上がった: acc.midRaised, うち人気: acc.midPopRaised }));
+  assert.ok(acc.surges >= 100 && acc.surgeRose >= 50, `通常：急上昇 ${acc.surges} 件、ギャラが上がった ${acc.surgeRose} 件`);
+  console.log('uta-fee 通常：', JSON.stringify({ 年をまたいだ回数: acc.years, 比べた歌手: acc.pairs, 人気上: acc.up, 人気下: acc.down, 人気同じ: acc.same, 年の途中の確認: acc.midChecked, 年の途中で動いた: acc.midStatMoved, 年の途中で上がった: acc.midRaised, うち人気: acc.midPopRaised, 急上昇: acc.surges, 急上昇でギャラ上: acc.surgeRose }));
 });

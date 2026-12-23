@@ -558,11 +558,15 @@ test('3節 打診とお断り：断られた歌手は、その年はもう頼め
       while (t.phase !== 'result' && guard++ < 1500) t = E.apply(t, substituteFirst(t, E.actions(t))).state;
       if (t.phase === 'result' && E.view(t).result.verdict !== 'fired') {
         t = E.apply(t, { type: 'nextYear' }).state;
-        t = reach(t, 'offer', substituteFirst);
+        // 次の年も声がけ会議の枠を全部空ける（前の期待：free か cast。おすすめの声がけにその歌手が入ると booked になるので、
+        // 空けて打診の状態そのものを見る。新しい期待：free で、打診の操作がある）
+        t = reach(t, 'booking', substituteFirst);
+        for (const x of E.view(t).booking.slots) if (x.singerId) t = E.apply(t, { type: 'clearBooking', slot: x.key }).state;
+        t = reach(E.apply(t, { type: 'proceed' }).state, 'offer', substituteFirst);
         const row = rowOf(E.view(t), declinedId);
         if (row) {
-          assert.ok(row.state === 'free' || row.state === 'cast', `次の年に ${declinedId} が ${row.state}`);
-          assert.ok(row.state !== 'declined', '次の年も断られたままになっている');
+          assert.equal(row.state, 'free', `次の年に ${declinedId} が ${row.state}`);
+          assert.ok(E.actions(t).some((a) => a.type === 'offer' && a.singerId === declinedId), '次の年に打診できない');
           nextYearChecked += 1;
         }
       }

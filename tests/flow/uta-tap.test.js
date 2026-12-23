@@ -21,6 +21,9 @@ const isRejected = (r) => r.events.length === 1 && r.events[0].type === 'rejecte
 const types = (acts) => Array.from(acts, (a) => a.type);
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const plain = (v) => JSON.parse(JSON.stringify(v));
+// 打診の画面の「声がけを取り消す」（releaseBooking。企画書16.3・16.4）は、そろったあとも出たままで、知らせだけで進む（D-079 (5)。タップを増やさない）。
+// だから「知らせだけ＝押せる先へ進む操作が proceed だけ」は、この取り消しを除いて数える（取り消しそのものは別に確かめる）
+const forwardOf = (acts) => acts.filter((a) => a.type !== 'releaseBooking');
 const PICK_TYPES = ['pickTheme', 'pickHost', 'toggleSponsor', 'pickBooking', 'clearBooking', 'toggleStage'];
 
 // 先頭の操作だけで、phase が目的に着くまで進める
@@ -75,7 +78,7 @@ function scan() {
     opened: { plan: 0, sponsor: 0, booking: 0, stage: 0 },
     notice: { budget: 0, news: 0, offer: 0, show: 0, cut: 0 }, // 知らせだけの印があった数
     stopped: { budgetBefore: 0, newsScandal: 0, offerNotFull: 0, showMiddle: 0, cutNegative: 0, plan: 0, sponsor: 0, booking: 0, stage: 0, trouble: 0, announce: 0, order: 0, guest: 0, result: 0 },
-    decisions: { offerAuto: 0, offerOne: 0, swapTeam: 0, swap: 0, shrink: 0, substitute: 0, cutOne: 0, autoCut: 0, pickTheme: 0, pickHost: 0, toggleSponsor: 0, pickBooking: 0, clearBooking: 0, spinBudget: 0 },
+    decisions: { releaseFull: 0, offerAuto: 0, offerOne: 0, swapTeam: 0, swap: 0, shrink: 0, substitute: 0, cutOne: 0, autoCut: 0, pickTheme: 0, pickHost: 0, toggleSponsor: 0, pickBooking: 0, clearBooking: 0, spinBudget: 0 },
     planUnaffordable: 0,
   };
   for (let seed = 1; seed <= SCAN_SEEDS; seed += 1) {
@@ -86,7 +89,13 @@ function scan() {
         const v = SE.view(st);
         const acts = SE.actions(st);
         const at = types(acts);
-        const only = acts.length === 1 && acts[0].type === 'proceed';
+        const fwd = forwardOf(acts);
+        const only = fwd.length === 1 && fwd[0].type === 'proceed';
+        if (at.includes('releaseBooking')) {
+          assert.equal(st.phase, 'offer', `seed ${seed}：打診の画面でないのに声がけを取り消せる`);
+          assert.notEqual(acts[0].type, 'releaseBooking', `seed ${seed}：取り返せない取り消しが主ボタン`);
+          if (v.offer.count >= v.offer.need) seen.decisions.releaseFull += 1; // そろったあとも外せる（企画書16.4「空いた枠がないとき」）
+        }
         // 同じ state で2回呼んでも同じ。state は動かない（乱数を引かない）
         const before = JSON.stringify(st);
         assert.deepStrictEqual(plain(SE.view(st)), plain(v), `seed ${seed}：同じ state の view が2回で違う（${st.phase}）`);
@@ -338,12 +347,25 @@ test('15.3 打診：出場者がそろう前は止まる（印なし。おまか
     assert.equal(E.view(lastBefore).notice, null);
     const fv = E.view(full);
     assert.ok(fv.offer.count >= fv.offer.need);
-    assert.deepStrictEqual(plain(E.actions(full)), [{ type: 'proceed' }], 'そろったあとは proceed だけ');
+    // 前の期待：[proceed] だけ。新しい期待：先頭が proceed、ほかは声がけした歌手の取り消しだけ（声がけした出場者の全員ぶん。D-079 (5)）
+    const booked = plain(fv.singers.filter((x) => x.booked && x.cast).map((x) => x.id)).sort();
+    assert.ok(booked.length >= 1, `seed ${seed}：声がけした出場者がいない（おすすめの声がけがあるはず）`);
+    assert.deepStrictEqual(plain(E.actions(full)[0]), { type: 'proceed' });
+    assert.deepStrictEqual(types(E.actions(full).slice(1)), booked.map(() => 'releaseBooking'), 'そろったあとに proceed と取り消しのほかの操作がある');
+    assert.deepStrictEqual(plain(E.actions(full).slice(1).map((a) => a.singerId)).sort(), booked);
     assert.deepStrictEqual(plain(fv.notice), { only: true, holdSec: Dopa.config.timing.noticeHold });
     // おまかせで一度にそろえても同じ
     const auto = E.apply(s0, { type: 'autoOffer' }).state;
-    assert.deepStrictEqual(plain(E.actions(auto)), [{ type: 'proceed' }]);
+    assert.deepStrictEqual(plain(forwardOf(E.actions(auto))), [{ type: 'proceed' }]);
+    assert.deepStrictEqual(plain(E.actions(auto)[0]), { type: 'proceed' });
+    assert.deepStrictEqual(plain(E.actions(auto).slice(1).map((a) => a.singerId)).sort(), booked, `seed ${seed}：おまかせでそろえたあとの取り消しが、声がけした歌手と違う`);
     assert.equal(E.view(auto).notice && E.view(auto).notice.only, true);
+    // 声がけがない年（全部空けた）は、そろったあとは proceed だけ
+    let none = reach(E.create({ seed }), 'booking');
+    for (const x of E.view(none).booking.slots) if (x.singerId) none = E.apply(none, { type: 'clearBooking', slot: x.key }).state;
+    none = E.apply(reach(E.apply(none, { type: 'proceed' }).state, 'offer'), { type: 'autoOffer' }).state;
+    assert.deepStrictEqual(plain(E.actions(none)), [{ type: 'proceed' }]);
+    assert.equal(E.view(none).notice && E.view(none).notice.only, true);
     // 進むと印は消える（次の画面は年の進行）
     const next = E.apply(full, { type: 'proceed' }).state;
     assert.notEqual(next.phase, 'offer');

@@ -157,9 +157,10 @@ test('(2) キーを消す：format → 全部読めない／best・run のキー
     delete noMode.best.mode;
     assert.equal(parseSafe(JSON.stringify(noMode)).broken, false, 'best.mode がなくても broken にしない');
     // run の中のキーを1つずつ消す：parse は通り、resume は null。
-    // ただし T-703 で足した bookings・booking は別（前の期待：全部のキーが null → 新しい期待：この2つは年の始めの値で埋めて読む。
-    // 企画書16.7「古い保存：そのまま続けられる」・docs/api.md 12.6。声がけのない版の保存にはこの2つがない）
-    const FILLED = { bookings: [], booking: null };
+    // ただし T-703 で足した bookings・booking と、T-704 で足した grudges（外した歌手）・surged（今年の話題）は別（前の期待：全部のキーが
+    // null → 新しい期待：この4つは年の始めの既定の値で埋めて読む。企画書16.7「古い保存：そのまま続けられる」・docs/api.md 12.6。
+    // 足す前の版の保存にはこのキーがない）
+    const FILLED = { bookings: [], booking: null, grudges: [], surged: [] };
     let n = 0;
     for (const k of Object.keys(r.run)) {
       const o = clone(obj);

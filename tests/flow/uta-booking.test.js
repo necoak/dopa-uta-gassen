@@ -248,15 +248,17 @@ test('16.2・16.7 枠は曲順の位置を決める：曲順の発表で、声�
   assert.equal(seen, 40);
 });
 
-test('16.3 約束を守れば必ず出る・16.2 空いた枠は打診で埋まる：ランダムに遊んでも、声がけした歌手は（降板しないかぎり）打診から本番まで出場者にいて本番で歌う', () => {
+test('16.3 約束を守れば必ず出る・16.2 空いた枠は打診で埋まる：ランダムに遊んでも、声がけした歌手は（降板・取り消しをしないかぎり）打診から本番まで出場者にいて本番で歌う。取り消した歌手はその年は出ない', () => {
   const x = load((c) => { c.producer.targetStart = 20; }); // 足場：何年も続けて、年をまたいだ顔ぶれでも見る
   let years = 0;
   let bookedSung = 0;
   let dropped = 0;
   let cutSwaps = 0;
+  let releasedCount = 0;
   for (let seed = 1; seed <= 150; seed += 1) {
     let booked = new Set();
     let sung = new Set();
+    let released = new Set(); // 今年、声がけを取り消した歌手（16.3「外す」＝約束を破った。D-079 (4)：その年はもう頼めない）
     let offerOpen = false;
     D.playOne(x.E, {
       seed: 9000 + seed,
@@ -264,7 +266,13 @@ test('16.3 約束を守れば必ず出る・16.2 空いた枠は打診で埋ま�
       maxSteps: D.STEP_CAP_LONG,
       onStep({ before, result }) {
         for (const e of result.events) {
-          if (e.type === 'bookingClosed') { booked = new Set(e.picks.map((p) => p.singerId)); sung = new Set(); }
+          if (e.type === 'bookingClosed') { booked = new Set(e.picks.map((p) => p.singerId)); sung = new Set(); released = new Set(); }
+          else if (e.type === 'bookingReleased') {
+            assert.ok(offerOpen, `seed ${seed}：打診の画面でないところで取り消せた`);
+            assert.ok(booked.delete(e.singerId), `seed ${seed}：声がけしていない歌手の取り消し`);
+            released.add(e.singerId);
+            releasedCount += 1;
+          }
           else if (e.type === 'eventOpened' && e.key === 'offer') {
             offerOpen = true;
             const cast = new Set(castOf(x.E, result.state));
@@ -282,6 +290,7 @@ test('16.3 約束を守れば必ず出る・16.2 空いた枠は打診で埋ま�
           else if (e.type === 'showEnded') {
             years += 1;
             for (const id of booked) { assert.ok(sung.has(id), `seed ${seed}・${before.year}年目：声がけした歌手が歌わなかった`); bookedSung += 1; }
+            for (const id of released) assert.ok(!sung.has(id), `seed ${seed}・${before.year}年目：取り消した歌手が歌った`);
           }
         }
         if (offerOpen && result.state.phase === 'offer') {
@@ -293,6 +302,7 @@ test('16.3 約束を守れば必ず出る・16.2 空いた枠は打診で埋ま�
   }
   assert.ok(years >= 200 && bookedSung >= 800, `年 ${years}・声がけで歌った延べ ${bookedSung}`);
   assert.ok(dropped >= 5 && cutSwaps >= 20, `降板した声がけ ${dropped}・ケチ進行の歌手の入れ替え ${cutSwaps}（空回りでない）`);
+  assert.ok(releasedCount >= 20, `取り消した声がけ ${releasedCount}（空回りでない）`);
 });
 
 test('16.7 組は自由：声がけした歌手も、出場歌手の発表で朱組・銀組を入れ替えられる', () => {
