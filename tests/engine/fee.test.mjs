@@ -379,6 +379,9 @@ test('3 create の state は T-151 と同じ（歌手の個人差のキー feeJi
     // T-705（企画書16.5）で足したキー（引退を宣言した歌手。年の始めは空）を除く
     assert.deepEqual(s.retiring, []);
     delete s.retiring;
+    // T-706（企画書16.5）で足したキー（活動自粛になった歌手。年の始めは空）を除く
+    assert.deepEqual(s.suspended, []);
+    delete s.suspended;
     // T-617（企画書15.2a）で足したキー（star・trait・face。名物歌手の印・持ち味・顔）も除く。持ち味は名前の流れで名前のあとに引き、
     // 顔は乱数を引かないので、除けば T-151 と同じ
     for (const x of s.singers) {

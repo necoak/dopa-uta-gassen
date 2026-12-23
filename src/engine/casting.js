@@ -53,11 +53,11 @@
 
   // 打診の画面の行の state（docs/api.md 7節：'free'・'cast'・'declined'・'held'。T-703：声がけした出場者は 'booked'。
   // T-704：今年声がけを取り消した歌手は、もう頼めないので 'declined'（offers.declined には入れない＝断った数には数えない）。
-  // T-705：引退を宣言して、ほかの場で最後を迎える歌手も同じ）
+  // T-705：引退を宣言して、ほかの場で最後を迎える歌手も同じ。T-706：今年、活動自粛になった歌手も同じ）
   casting.statusOf = function (state, id) {
     if (state.cast.some((c) => c.id === id && c.booked)) return 'booked';
     if (casting.isCast(state, id)) return 'cast';
-    if (state.offers.declined.includes(id) || Dopa.booking.isReleased(state, id) || Dopa.growth.isAway(state, id)) return 'declined';
+    if (state.offers.declined.includes(id) || Dopa.booking.isReleased(state, id) || Dopa.growth.isAway(state, id) || Dopa.trouble.isSuspended(state, id)) return 'declined';
     if (state.offers.holds[id]) return 'held';
     return 'free';
   };
@@ -69,11 +69,12 @@
   // T-703（D-075 H3）：声がけした歌手（state.bookings）も入れない（打診のあとは出場者なので isCast と重なる守り）
   // T-704（企画書16.3）：今年声がけを取り消した歌手も入れない（その年はもう頼めない。代役の候補・ケチ進行の替わりの歌手にもならない）
   // T-705（企画書16.7）：引退を宣言して、ほかの場で最後を迎える歌手（growth.isAway）も入れない
+  // T-706（企画書16.5）：今年、活動自粛になった歌手（trouble.isSuspended）も入れない（打診の前に声がけから外れた歌手に、打診で頼み直せないように）
   casting.available = function (state) {
     const dropped = (state.dropouts || []).map((d) => d.singerId);
     const cutOut = state.offers.cutOut || [];
     return state.singers.filter(
-      (s) => !casting.isCast(state, s.id) && !state.offers.declined.includes(s.id) && !dropped.includes(s.id) && !cutOut.includes(s.id) && !Dopa.booking.isBooked(state, s.id) && !Dopa.booking.isReleased(state, s.id) && !Dopa.growth.isAway(state, s.id),
+      (s) => !casting.isCast(state, s.id) && !state.offers.declined.includes(s.id) && !dropped.includes(s.id) && !cutOut.includes(s.id) && !Dopa.booking.isBooked(state, s.id) && !Dopa.booking.isReleased(state, s.id) && !Dopa.growth.isAway(state, s.id) && !Dopa.trouble.isSuspended(state, s.id),
     );
   };
 

@@ -488,6 +488,9 @@
       retiresAway: track.retiresAway,
       lastStagesBooked: track.lastStagesBooked,
       lastStagesInvited: track.lastStagesInvited,
+      // T-706（docs/api.md 12.4 (x1)・12.7）：活動自粛になった歌手の数（打診の前・打診のあと。あとの分は dropout・heavyTroubles にも入る）
+      suspendedBefore: track.suspendedBefore,
+      suspendedAfter: track.suspendedAfter,
     };
   }
 
@@ -497,6 +500,7 @@
       leftAtStage: null, guestInvited: false, subCandidates: [], cutOpened: 0, cutSingerOffered: 0, booked: 0, bookedAsRecommended: false,
       bookingsMoved: 0, bookingsReleased: 0, surges: 0, surgesBooked: 0, surgesToInvite: 0,
       retires: 0, retiresBooked: 0, retiresAway: 0, lastStagesBooked: 0, lastStagesInvited: 0,
+      suspendedBefore: 0, suspendedAfter: 0,
     };
   }
 
@@ -561,6 +565,7 @@
           if (ev.booked) track.retiresBooked += 1;
           if (ev.away) track.retiresAway += 1;
         }
+        else if (ev.type === 'suspended') track[ev.before ? 'suspendedBefore' : 'suspendedAfter'] += 1;
         else if (ev.type === 'performed' && ev.lastStage) {
           if (Dopa.booking.isBooked(res.state, ev.singerId)) track.lastStagesBooked += 1;
           else track.lastStagesInvited += 1;
@@ -610,6 +615,8 @@
     const pr = { moved: 0, released: 0, surges: 0, surgesBooked: 0, invite: 0 };
     // 引退宣言（T-705）：宣言のあった年、ラストステージになった年（声がけした歌手・打診で呼んだ歌手）の数と、宣言・声がけ済み・来なかった人の数の合計
     const fw = { years: 0, last: 0, lastBooked: 0, lastInvited: 0, booked: 0, away: 0, free: 0, invited: 0 };
+    // 活動自粛（T-706）：あった年（どちらか・打診の前・打診のあと）の数
+    const sp = { years: 0, before: 0, after: 0 };
     let yearsSum = 0;
     for (const r of rows) {
       yearsSum += r.years;
@@ -675,6 +682,9 @@
         fw.away += y.retiresAway || 0;
         fw.free += (y.retires || 0) - (y.retiresBooked || 0);
         fw.invited += y.lastStagesInvited || 0;
+        if (y.suspendedBefore || y.suspendedAfter) sp.years += 1;
+        if (y.suspendedBefore) sp.before += 1;
+        if (y.suspendedAfter) sp.after += 1;
         sc.cutOpened += y.cutOpened || 0;
         sc.cutSinger += y.cutSingerOffered || 0;
       }
@@ -750,6 +760,11 @@
       lastStageInvitedYearRate: per(fw.lastInvited, t.years),
       retireAwayRate: per(fw.away, fw.booked),
       retireInviteRate: per(fw.invited, fw.free),
+      // 参考（T-706。docs/api.md 12.4 (x1)・12.7）：活動自粛のあった年（どちらか・打診の前・打診のあと）。打診のあとの年は降板の年（dropoutYearRate）にも
+      // 入る（D-074 (b10)）。不変条件にしない
+      suspendYearRate: per(sp.years, t.years),
+      suspendBeforeYearRate: per(sp.before, t.years),
+      suspendAfterYearRate: per(sp.after, t.years),
     };
   };
 

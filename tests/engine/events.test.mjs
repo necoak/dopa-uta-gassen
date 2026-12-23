@@ -46,6 +46,7 @@ function engineWith(patch) {
 function noTrouble(c) {
   c.trouble.light.prob = 0;
   c.trouble.heavy.dayCap = 0;
+  c.trouble.suspension.rate = 0; // T-706：活動自粛も止める
 }
 
 // テストの中だけで使う、決まった並びの乱数（エンジンの乱数とは別）

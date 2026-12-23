@@ -441,7 +441,7 @@ test('履歴：勢い・人気の上下は momentum のイベントで歌手の�
         if (r.state.phase === 'result' && !atResult) atResult = r.state;
         const types = r.events.map((e) => e.type);
         // 並び：advanced → momentum（あれば）→ fed（あれば）→ eventOpened
-        const order = ['advanced', 'momentum', 'surged', 'retireAnnounced', 'fed', // surged は T-704、retireAnnounced は T-705
+        const order = ['advanced', 'momentum', 'surged', 'retireAnnounced', 'suspended', 'fed', // surged は T-704、retireAnnounced は T-705、suspended は T-706
           'eventOpened', 'slotsOpened', 'showStarted'];
         if (a.type === 'advance') {
           const idx = types.map((t) => order.indexOf(t));
@@ -460,6 +460,15 @@ test('履歴：勢い・人気の上下は momentum のイベントで歌手の�
           values[e.singerId][e.field] = e.after;
           const range = config.singer.statRange[e.field];
           assert.ok(e.after >= range[0] && e.after <= range[1]);
+        }
+        // 週刊誌の報道で動く話題性は、momentum を出さない（履歴の行だけ。docs/api.md 4.3節）。行の「勢い 前→後」を写す
+        // （T-706 で暦の乱数がずれて、報道のあとに勢いが動く歌手がこのシードに出た）
+        for (const e of r.events) if (e.type === 'fed') for (const it of e.items) {
+          const m = it.kind === 'trouble' && /勢い (\d+)→(\d+)/.exec(it.text);
+          if (!m) continue;
+          const who = r.state.singers.find((x) => it.text.startsWith(x.name + 'に'));
+          assert.equal(values[who.id].buzz, Number(m[1]));
+          values[who.id].buzz = Number(m[2]);
         }
         // 出場歌手の発表に入るとき、出場者の話題性が動く（T-105。中身は casting.test.mjs で確かめる）。ここでは写すだけ
         if (r.events.some((e) => e.type === 'slotsOpened')) {

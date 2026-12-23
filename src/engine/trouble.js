@@ -9,11 +9,25 @@
 //   dropouts    = [{ singerId, kind, day, choice, subId }]   今年の降板（手当てを決めた順）。降板した歌手は、その年はもう出ない
 //                                                           （出場者・組・曲順から外れ、代役の候補・ケチ進行の替わりの歌手にもならない）
 //   dropoutYears = [year]                                   降板が起きた年（年をまたいで残す。企画書 I1。sim は今年の dropouts でも数えられる）
-//   happened.heavy                                          今年の重いトラブルの回数（config.trouble.heavy.maxPerYear まで）
+//   happened.heavy                                          今年の重いトラブルの回数（config.trouble.heavy.maxPerYear まで。打診のあとの活動自粛も数える）
+//   suspended   = [{ singerId, day, before }]                今年、活動自粛になった歌手（起きた順。年の始めは []。T-706）。before は打診の前か
+//
+// 活動自粛（企画書16.5・16.7 の「謹慎」。docs/api.md 12.4 (x1)。D-074 (b10)(b15)・D-075 H3。T-706）。16節の文 → 式（7E7）：
+//   16.7「起きる相手は声がけした歌手と出場が決まった歌手」 → suspendOn（打診の前は state.bookings、打診のあとは state.cast の歌手だけを見る）
+//   16.5「『お騒がせ』の持ち味ほど起きやすい」 → suspendPlan の確率 × traits の effect.suspension
+//   16.7「打診の前は止めない知らせ（枠が空く）」 → suspendBefore（uta.js の doAdvance の (1.4)）と、頼める歌手から外す casting.available・statusOf
+//   16.7「打診のあとは降板の画面（代役の候補3人）」 → suspendAfter（state.trouble を書く。手当ては降板と同じ candidates・resolve）
+//   16.5「払った声がけ料は戻らない」・16.7「残りは払わない」 → booking.drop（refundDeposit なし。打診の前は suspendBefore、あとは resolve が呼ぶ）
+//   16.5「約束を破ったことにはしない」 → 調整費・違約金・機嫌・grudges に触らない（booking.release を通らない）
+//   16.7「I1 に数えるのは打診のあとだけ」 → dropoutYears・happened.heavy・dropouts に入れるのは suspendAfter・resolve だけ
+//   活動自粛になった歌手は、その年はもう引退宣言をしない（growth.announceOn。うわさのとおり次の年の始めに引退する）・勢いの上下が起きない（uta.js の (4)）
 //
 // 乱数を引く順（uta.js の rollRandom の (d)(e)。どちらかが起きたら、その日はそこで終わる）：
 //   (d) 軽いトラブル：chance(light.prob) → 起きたら weighted（出場者の誰か。重み lightWeight。T-616 までは pick で、重みがみな 1 なら同じ人）→ weighted（kinds.light の prob）→ tabloid なら between（lightBuzzDelta）
-//   (e) 重いトラブル：今年 maxPerYear 回より少なければ chance(dayChance) → 起きたら weighted（誰に。risk の重み）→ weighted（kinds.heavy の prob）
+//   (e) 重いトラブル：今年 maxPerYear 回より少なければ chance(dayChance) → 起きたら weighted（誰に。risk の重み）→ weighted（kinds.heavy の prob。0 のもの＝活動自粛は除く）
+//   活動自粛（T-706）：本筋の乱数（state.rng）を引かない。シードと年と歌手の id から作った別の流れ（growth.announcePlan と同じ作り）で、
+//       引く順は chance(rate × 持ち味) → pick（起きる日）。だから遊び方で変わるのは「その日に声がけしているか・出場者か」だけ。
+//       打診の前の分は、本筋の乱数の引く順を変えない。打診のあとの分は、画面が開くので、その日の (a)〜(e) と勢いの上下を引かない
 //   shrink・substitute：乱数を引かない
 //
 // 曲順（T-108）が state.order にあれば、降板した歌手の枠を消す（shrink）か、代役に替える（substitute）。
@@ -102,17 +116,78 @@
     if ((state.happened.heavy || 0) >= c.heavy.maxPerYear) return null;
     if (!rng.chance(trouble.dayChance(state))) return null;
     const s = rng.weighted(trouble.castSingers(state), (x) => trouble.risk(x));
-    const kind = rng.weighted(c.kinds.heavy);
-    const entry = state.cast.find((x) => x.id === s.id);
-    const team = entry.team || null;
+    const kind = rng.weighted(c.kinds.heavy.filter((k) => k.prob > 0)); // 活動自粛（prob 0）はここでは出ない（T-706。suspendOn）
+    return openTrouble(state, s.id, kind.key);
+  };
+
+  // 降板の画面を開く（重いトラブルと、打診のあとの活動自粛）。state.trouble・happened.heavy・dropoutYears を書き、{ key: 'trouble', detail } を返す
+  function openTrouble(state, singerId, kind) {
+    const team = state.cast.find((x) => x.id === singerId).team || null;
     state.happened.heavy = (state.happened.heavy || 0) + 1;
-    state.trouble = { singerId: s.id, team, kind: kind.key };
+    state.trouble = { singerId, team, kind };
     if (!state.dropoutYears.includes(state.year)) state.dropoutYears.push(state.year);
-    return { key: 'trouble', detail: { singerId: s.id, team, kind: kind.key } };
+    return { key: 'trouble', detail: { singerId, team, kind } };
+  }
+
+  // ---------------------------------------------------------------------------
+  // 活動自粛（T-706。頭の注）
+  // ---------------------------------------------------------------------------
+
+  // その歌手が今年活動自粛になる確率（config の rate。お騒がせなら × effect.suspension）
+  trouble.suspendChance = function (singer) {
+    const e = Dopa.singers.effectOf(singer, 'scandal');
+    return cfg().suspension.rate * (e && typeof e.suspension === 'number' ? e.suspension : 1);
+  };
+
+  // 今年その歌手が活動自粛になる日（ならなければ null）。声がけ・出場にかかわらず決まる。予定のイベントの日は選ばない。state.rng を引かない
+  trouble.suspendPlan = function (state, singer) {
+    const c = cfg().suspension;
+    const rng = Dopa.rng.create(Dopa.rng.toSeed([c.stream, Number(state.seed) >>> 0, state.year, singer.id].join(':')));
+    if (!rng.chance(trouble.suspendChance(singer))) return null;
+    const cal = Dopa.calendar;
+    const days = [];
+    for (let day = cal.dayIndex(c.from); day <= cal.dayIndex(c.to); day += 1) if (!cal.eventOn(day)) days.push(day);
+    return rng.pick(days);
+  };
+
+  // 今年、活動自粛になった歌手か（今年はもう出ない）
+  trouble.isSuspended = function (state, singerId) {
+    return (state.suspended || []).some((x) => x.singerId === singerId);
+  };
+
+  // その日に活動自粛になる歌手（ids の中。1日に1人まで：同じ日に2人が当たったら、顔ぶれの並びの先頭の1人だけ）を state.suspended に入れて返す。いない・今年の上限に届いていれば null
+  function suspendOn(state, day, ids, before) {
+    if (state.suspended.length >= cfg().suspension.maxPerYear) return null;
+    const s = state.singers.find((x) => ids.includes(x.id) && !trouble.isSuspended(state, x.id) && trouble.suspendPlan(state, x) === day);
+    if (s) state.suspended.push({ singerId: s.id, day, before });
+    return s || null;
+  }
+
+  // 打診の前（声がけ会議を閉じたあと、打診の日の前の日まで）：声がけした歌手が活動自粛になる。声がけから外し（声がけ料は戻らない・残りは払わない）、
+  // 止めない知らせを返す。戻り：{ item（履歴の行。目立たせる）, event（suspended の中身） } | null。state を書き換える（呼んだ側は複製した state を渡す）
+  trouble.suspendBefore = function (state, day) {
+    const offerDay = Dopa.calendar.dayIndex(Dopa.config.calendar.eventDates.offer);
+    if (!state.done.includes('booking') || state.done.includes('offer') || day >= offerDay) return null;
+    const s = suspendOn(state, day, state.bookings.map((b) => b.singerId), true);
+    if (!s) return null;
+    const { booking, delta } = Dopa.booking.drop(state, s.id);
+    const text = Dopa.calendar.fill(cfg().texts.suspended, { name: s.name, deposit: booking.deposit, rest: booking.rest });
+    const item = Object.assign(Dopa.calendar.feedItem(day, 'trouble', text, delta), { alert: true });
+    return { item, event: { singerId: s.id, day, booked: true, before: true, delta } };
+  };
+
+  // 打診のあと（重いトラブルと同じ期間・同じ年の上限）：出場者が活動自粛になり、降板の画面を開く。お金が動くのは手当て（resolve）のとき。
+  // 戻り：{ key: 'trouble', detail, event } | null。state を書き換える（呼んだ側は複製した state を渡す）
+  trouble.suspendAfter = function (state, day) {
+    if (!trouble.inPeriod(state, day) || (state.happened.heavy || 0) >= cfg().heavy.maxPerYear) return null;
+    const s = suspendOn(state, day, state.cast.map((c) => c.id), false);
+    if (!s) return null;
+    const event = { singerId: s.id, day, booked: Dopa.booking.isBooked(state, s.id), before: false, delta: 0 };
+    return Object.assign(openTrouble(state, s.id, 'suspension'), { event });
   };
 
   // 代役の候補（docs/api.md 5節「代役の候補（M5。T-521）」、企画書の「歌手のトラブル」の行、D-061〜D-063）。
-  // もと：出場していない・断っていない・今年降板していない・引退を宣言していない歌手（Dopa.casting.standIns。T-705）。払えるかでは絞らない（残りが0を割ればケチ進行）。
+  // もと：出場していない・断っていない・今年降板していない・活動自粛（T-706）でない・引退を宣言していない歌手（Dopa.casting.standIns。T-705）。払えるかでは絞らない（残りが0を割ればケチ進行）。
   // config.trouble.substitute.kinds の枠の順に1人ずつ選び、先の枠で選んだ人はあとの枠で選ばない：
   //   cheap   安く済む人：提示の額（substitute.fee）の安い順（同じなら人気の高い順、顔ぶれの並び）の先頭（T-521 より前の候補の1人目と同じ人）
   //   popular 人気のある人：人気のいちばん高い人（同じなら額の安い順、顔ぶれの並び）

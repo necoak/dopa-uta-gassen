@@ -380,7 +380,7 @@ for (const [label, make] of UNREADABLE) {
 test('T-303 resume：create の state のキーが1つでも欠けるか、どのキーの値が文字列 "x" に替わっても null（resume が見るキーは create のキーと同じ）', () => {
   const keys = Object.keys(YEAR1);
   // T-703（docs/api.md 12.6）：声がけのキーは、M6 までの形の保存にはないので、欠けていれば年の始めの値で埋めて読む（前の期待：どのキーも欠けたら null）
-  const FILLED = ['booking', 'bookings', 'grudges', 'surged', 'retiring']; // grudges は T-704（T-703 までの形の保存にはない）、surged は D-079（今年の話題）、retiring は T-705（引退宣言）
+  const FILLED = ['booking', 'bookings', 'grudges', 'surged', 'retiring', 'suspended']; // grudges は T-704（T-703 までの形の保存にはない）、surged は D-079（今年の話題）、retiring は T-705（引退宣言）、suspended は T-706（活動自粛）
   assert.ok(S.resume(plain(YEAR1)), '足場：元の run が読めない');
   for (const k of keys) {
     if (FILLED.includes(k)) assert.equal(json(S.resume(badRun((r) => delete r[k]))[k]), json(YEAR1[k]), 'キー ' + k + ' を埋めて読む');

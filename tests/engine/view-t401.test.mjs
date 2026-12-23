@@ -33,6 +33,7 @@ function noNews(c) {
 function noTrouble(c) {
   c.trouble.light.prob = 0;
   c.trouble.heavy.dayCap = 0;
+  c.trouble.suspension.rate = 0; // T-706：活動自粛も止める
 }
 // 急な話が必ず来て、出演料 0 なので必ず呼べる（見るのは時刻だけ）
 function alwaysGuest(c) {

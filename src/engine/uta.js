@@ -56,6 +56,9 @@
 // view の singers[].retiring・lastStage・retireAway、offer の farewellFee・rows[].farewellStage・displaces（と refusal.farewell）、order・show の
 // slots[].lastStage・lastStageBoost・lastStageClosing、show.extras の1行、performed の lastStage・lastStageBoost、result.lastStage。
 // 16節の文 → 式の対応は growth.js・casting.js・show.js の頭の注
+// T-706 で足したもの（M7。企画書16.5・16.7。docs/api.md 12.4 (x1)。D-074 (b10)(b15)・D-075 H3）：活動自粛（企画書の「謹慎」。advance の (1.4) 打診の前は
+// 止めない知らせ、(3) の先頭 打診のあとは画面 trouble。イベント suspended）、state の suspended、view の singers[].suspended。
+// 16節の文 → 式の対応は trouble.js の頭の注
 //
 // state の形（JSON にできる素の値だけ）：
 //   { v, game: 'uta', seed, rng, mode,
@@ -72,6 +75,7 @@
 //     grudges: [{ singerId, year }],                              // 約束を破られた（声がけを外された）歌手と、その年（年をまたいで残す。翌年だけ効く。T-704、booking.js の頭の注）
 //     surged: [singerId],                                         // 今年急上昇した歌手＝今年の話題（起きた順。1人1回。年の始めは空。D-079、show.js の頭の注）
 //     retiring: [{ singerId, day, lastStage, away }],             // 今年、引退を宣言した歌手（宣言した順。年の始めは空。T-705、growth.js の頭の注）
+//     suspended: [{ singerId, day, before }],                     // 今年、活動自粛になった歌手（起きた順。年の始めは空。T-706、trouble.js の頭の注）
 //     cast: [{ id, fee, feeKey, team, booked? }],                 // 今年の出場者（先頭に声がけした歌手（booked は枠のキー。fee 0。T-703）、続けて承諾した順。fee は提示した額。team は発表の前は null。T-105、casting.js）
 //     offers: { declined: [id], holds: { id: 回数 }, last: { singerId, answer } | null },  // 今年の打診の記録（T-105）
 //     money: money.js の形, budgetPenalty, lastYear: { avgRating, rivalDiff, rank } | null,
@@ -102,8 +106,8 @@
 //
 // 乱数を引く順（変えると、同じシードの結果が全部変わる。docs/api.md 1節）：
 //   create：singers.createRoster（singers.js の順）。Dopa.singers.fromSeed(seed) と同じ顔ぶれになる
-//   advance：1日ごとに (1) 日ごとの予定の履歴（乱数なし）→ (1.5) 引退宣言（T-705。本筋の乱数なし）→ (2) 予定のイベントの日なら開いて止まる（乱数なし）
-//            → (3) 勝手に起きるものの抽選（rollRandom。下の順）→ (4) 何も起きなければ calendar.rollAmbient の順
+//   advance：1日ごとに (1) 日ごとの予定の履歴（乱数なし）→ (1.4) 打診の前の活動自粛（T-706。本筋の乱数なし）→ (1.5) 引退宣言（T-705。本筋の乱数なし）→ (2) 予定のイベントの日なら開いて止まる（乱数なし）
+//            → (3) 打診のあとの活動自粛（T-706。本筋の乱数なし。起きたら画面 trouble で、その日はここで終わる）→ 勝手に起きるものの抽選（rollRandom。下の順）→ (4) 何も起きなければ calendar.rollAmbient の順
 //   rollRandom（1日ごと。docs/api.md 4.3節の表の順。起きうる期間のものだけ引く。1つ起きたら、その日はそこで終わる）：
 //     (a) 好調：スポンサー営業を閉じたあと、契約したスポンサーがいて、今年まだなら chance(news.boom.prob)。起きたら pick（どのスポンサーか）
 //     (b) 不祥事：スポンサー営業を閉じたあと、代わりでないスポンサーがいて、今年まだなら chance(news.scandal.prob)（撤退するのは協賛のいちばん大きいスポンサー。乱数なし）
@@ -134,6 +138,10 @@
 //   別の流れで決める（growth.announcePlan。show.rivalYear と同じ作り）。offerFarewellStage は返事のスロットを回さないので引かない（そのぶん打診で引く
 //   回数が減る）。ほのめかしは2年目の始めから立つので、1年目は T-704 と同じ state（足した retiring の空の配列のほか）。2年目からは、宣言した歌手の
 //   お断り・ラストステージ・おまかせの選び方で結果が変わる
+//   T-706（企画書16.5・16.7）：本筋の乱数を引く場所は足していない。活動自粛（なるか・日）は、シードと年と歌手の id から作った別の流れで決める
+//   （trouble.suspendPlan）。活動自粛になった歌手がいない年は、T-705 と同じ乱数・同じ state（足した suspended の空の配列のほか。1年目から）。
+//   いる年は、打診の前なら引く順はそのままで、勢いの上下の pick の候補からその歌手が抜け、打診で引く回数が（空いた枠の分）増える。
+//   打診のあとなら、画面が開くのでその日の (3)(4) を引かず、次の日からの引く順が1日ぶんずれる
 //   searchSponsor：chance(news.search.prob) を1回
 //   inviteGuest・passGuest・cut・ケチ進行に入るとき・shrink・substitute：乱数を引かない
 //   spinBudget：money.spinBudget の順
@@ -178,6 +186,7 @@
     state.bookings = [];
     state.surged = [];
     state.retiring = [];
+    state.suspended = [];
     state.cast = [];
     state.offers = { declined: [], holds: {}, last: null };
     state.happened = { boom: false, scandal: false, guest: false, heavy: 0 };
@@ -523,6 +532,7 @@
     const momentum = [];
     const surges = [];
     const retired = [];
+    const suspended = [];
     let opened = null;
     while (state.day < step.target) {
       state.day += 1;
@@ -530,6 +540,12 @@
       // (1) 日ごとの予定の履歴
       const note = cal.dailyNoteOn(day);
       if (note) items.push(cal.feedItem(day, 'event', note));
+      // (1.4) 打診の前の活動自粛（T-706。企画書16.7。止めない知らせ）。引退宣言より先に見る（活動自粛になった歌手は、同じ日にも宣言しない）
+      const out = Dopa.trouble.suspendBefore(state, day);
+      if (out) {
+        items.push(out.item);
+        suspended.push(out.event);
+      }
       // (1.5) 引退宣言（T-705。企画書16.5。止めない知らせ。予定のイベントが開く日・勝手に起きるものが出る日でも流れるように、先に見る）
       for (const x of Dopa.growth.announceOn(state, day)) {
         items.push(x.item);
@@ -541,7 +557,13 @@
         opened = { key, random: false, detail: null };
         break;
       }
-      // (3) 勝手に起きるもの
+      // (3) 打診のあとの活動自粛（T-706。降板の画面）→ 勝手に起きるもの
+      const hit = Dopa.trouble.suspendAfter(state, day);
+      if (hit) {
+        suspended.push(hit.event);
+        opened = { key: hit.key, random: true, detail: hit.detail };
+        break;
+      }
       const random = rollRandom(state, rng, day);
       if (random && random.item) {
         items.push(random.item);
@@ -553,7 +575,9 @@
       }
       // (4) 勢い・人気の上下と、他局・世の中の動き
       // T-704（企画書16.4。D-076 (2)）：急上昇は声がけ会議を閉じたあとだけ
-      const amb = cal.rollAmbient(rng, state.singers, day, { surge: state.done.includes('booking'), isBooked: (id) => Dopa.booking.isBooked(state, id) });
+      // T-706：活動自粛になった歌手には、勢い・人気の上下（新曲のヒットなど）も急上昇も起きない
+      const active = state.singers.filter((s) => !Dopa.trouble.isSuspended(state, s.id));
+      const amb = cal.rollAmbient(rng, active, day, { surge: state.done.includes('booking'), isBooked: (id) => Dopa.booking.isBooked(state, id) });
       if (amb.item) items.push(amb.item);
       if (amb.momentum) momentum.push(amb.momentum);
       if (amb.surge) {
@@ -569,6 +593,7 @@
     for (const m of momentum) events.push(Object.assign({ type: 'momentum' }, m));
     for (const x of surges) events.push(Object.assign({ type: 'surged' }, x)); // T-704：急上昇（momentum は人気・勢いで1つずつ、これは歌手ごとに1つ）
     for (const x of retired) events.push(Object.assign({ type: 'retireAnnounced' }, x)); // T-705：引退宣言（delta は戻った声がけ料と払わなくなった残り）
+    for (const x of suspended) events.push(Object.assign({ type: 'suspended' }, x)); // T-706：活動自粛（delta は払わなくなった残り。打診のあとは 0 で、手当てのときに動く）
     if (items.length) events.push({ type: 'fed', items: items.map((x) => Object.assign({}, x)) });
     if (opened) openEvent(state, events, opened.key, opened.random, opened.detail);
   }
@@ -1487,6 +1512,7 @@
           retiring: Dopa.growth.isRetiring(state, s.id), // T-705（(x3)）：今年、引退を宣言した
           lastStage: Dopa.growth.isLastStage(state, s.id),
           retireAway: Dopa.growth.isAway(state, s.id),
+          suspended: Dopa.trouble.isSuspended(state, s.id), // T-706：今年、活動自粛になった
           theme,
         }),
       ),

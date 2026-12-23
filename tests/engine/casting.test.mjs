@@ -894,8 +894,8 @@ test('announce：view（teams・buzz・rookieCount・rivalReaction・outlook）�
 });
 
 test('swapTeam：朱組の a と銀組の b を入れ替える。出すイベントは teamsSwapped だけ（selected は出さない）。各組の数は変わらない', () => {
-  // 宿題 H-013 (1)：発表の前に降板がないシード（シード26は降板2件で、perTeam の確認が実行されなかった）
-  const { s } = toAnnounce(25);
+  // 宿題 H-013 (1)：発表の前に降板がないシード（シード26は降板2件で、perTeam の確認が実行されなかった。T-706：シード25は活動自粛が起きるので24に替えた）
+  const { s } = toAnnounce(24);
   assert.equal(s.dropouts.length, 0, 'このシードは発表の前に降板がない');
   const v = U.view(s).announce;
   const acts = plain(U.actions(s));

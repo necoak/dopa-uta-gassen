@@ -34,6 +34,7 @@ function quiet(c) {
   c.guest.prob = 0;
   c.trouble.light.prob = 0;
   c.trouble.heavy.dayCap = 0;
+  c.trouble.suspension.rate = 0; // T-706：活動自粛も止める
   c.momentumKinds.find((k) => k.key === 'surge').weight = 0;
 }
 const announceOf = (c) => c.growth.farewell.announce;
@@ -619,7 +620,7 @@ test('(9) M6・T-704・T-711 の形の保存（retiring なし）は空で埋め
       assert.ok(s, `${name} ${key}`);
       assert.deepEqual([plain(s.retiring), s.v], [[], 1]);
       assert.deepEqual(plain(s.farewellHints), plain(parsed.run.farewellHints));
-      if (name === 'T-711') assert.deepEqual(plain(s), Object.assign(plain(parsed.run), { retiring: [] }), 'ほかは変わらない');
+      if (name === 'T-711') assert.deepEqual(plain(s), Object.assign(plain(parsed.run), { retiring: [], suspended: [] }), 'ほかは変わらない'); // suspended は T-706
       const plan = plain(s.farewellHints).filter((id) => Dopa.growth.announcePlan(s, id));
       for (const way of ['first', 'balanced', 'popular']) {
         const heard = [];

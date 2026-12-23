@@ -34,6 +34,7 @@ function quiet(c) {
   c.guest.prob = 0;
   c.trouble.light.prob = 0;
   c.trouble.heavy.dayCap = 0;
+  c.trouble.suspension.rate = 0; // T-706：活動自粛も止める
 }
 function lcg(seed) {
   let x = seed >>> 0 || 1;
@@ -401,7 +402,7 @@ test('(5) 合流：打診に入ると、声がけした歌手がもう出場者�
   }
 });
 
-test('(5) 約束を守って過ごせば必ず出る：降板のほかで出場者から外れない（seed 1〜40、AI 2つと先頭の操作）', () => {
+test('(5) 約束を守って過ごせば必ず出る：降板・活動自粛のほかで出場者から外れない（seed 1〜40、AI 2つと先頭の操作）', () => {
   let years = 0;
   for (let seed = 1; seed <= 40; seed += 1) {
     let s = U.create({ seed });
@@ -413,6 +414,7 @@ test('(5) 約束を守って過ごせば必ず出る：降板のほかで出場�
       for (const e of r.events) {
         if (e.type === 'bookingClosed') booked = e.picks.map((p) => p.singerId);
         if (e.type === 'troubleResolved') dropped.add(e.singerId);
+        if (e.type === 'suspended' && e.before) dropped.add(e.singerId); // T-706（企画書16.5）：打診の前の活動自粛（プレイヤーのせいでない）
       }
       s = r.state;
     }

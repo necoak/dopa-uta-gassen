@@ -402,6 +402,8 @@ test('予算：合計 ＝ 予算会議の額 − 前の年の差し引き ＋ �
         // T-704（企画書16.3）：声がけを外すと違約金を払い、取り分けた残りは払わない（delta は残りの増減）。枠を動かすと調整費
         if (e.type === 'bookingReleased') castSpent -= e.delta;
         if (e.type === 'bookingMoved') castSpent += e.cost;
+        // T-706（企画書16.7）：打診の前の活動自粛は、取り分けた残りを払わない（delta。声がけ料は戻らない）。打診のあとは下の trouble
+        if (e.type === 'suspended') castSpent -= e.delta;
         if (e.type === 'eventClosed' && e.key === 'news') newsAdj += e.delta;
         if (e.type === 'guestDecided') otherSpent += e.cost;
         // T-107：降板の手当て（代役のギャラ、降板した歌手の出演料の戻り）は eventClosed（trouble）の delta だけ使ったお金が減る

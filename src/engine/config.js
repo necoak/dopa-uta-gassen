@@ -221,7 +221,9 @@
     //   effect：効き目の大きさ（docs/api.md 11.7 (u3) の表の形。T-617 の2回目で式に足した。値はどれも仮で、sim で決める）。
     //     clutch  { value }          show.gradeProbs：失敗〜名演の確率を、それぞれ value の割合だけ1つ上の出来へ寄せる（テーマの effect.grade と同じ形。重ねて効く）
     //     erratic { rate }           show.gradeProbs：失敗と伝説の名演の確率を × rate（残りの出来を同じ比で縮めて合計1に直す）
-    //     scandal { weight, buzz }   trouble.rollLight：軽いトラブルが誰に起きるかの重みを × weight。週刊誌の報道のとき、話題性の上がり幅に ＋ buzz。降板（trouble.risk）には効かない
+    //     scandal { weight, buzz, suspension }  trouble.rollLight：軽いトラブルが誰に起きるかの重みを × weight。週刊誌の報道のとき、話題性の上がり幅に ＋ buzz。
+    //                                trouble.suspendPlan（T-706。企画書16.5・16.7）：活動自粛になる確率（trouble.suspension.rate）を × suspension。体調などの降板（trouble.risk）には効かない。
+    //                                suspension 3 の理由：3倍なら、お騒がせの歌手が1年に4〜5%（ほかは 1.5%）で「選ぶときに気になる」差になり、毎年のようには起きない。仮（T-708）
     //     youth   { add }            歌手を作るとき（singers.applyBirthTrait）：reach の 10代・20代に ＋ add（1 まで）
     //     broad   { floor }          歌手を作るとき：どの世代の reach も、いちばん強い世代の × floor 以上にする
     //     thrifty { feeRate, stability }  singers.feeAt：相場 × feeRate。singers.stabilityAnchor（年をまたいで戻る先）と生まれの安定度に ＋ stability
@@ -234,7 +236,7 @@
     traits: [
       { key: 'clutch', label: '本番で化ける', short: '化ける', text: '本番の出来が上に振れやすい（名演が出やすい）', debutWeight: 1, effect: { value: 0.1 } }, // 仮
       { key: 'erratic', label: 'ムラがある', short: 'ムラ', text: '出来の振れ幅が大きい（伝説の名演も失敗も出やすい）', debutWeight: 1, effect: { rate: 1.5 } }, // 仮
-      { key: 'scandal', label: 'お騒がせ', short: 'お騒がせ', text: '出場が決まると週刊誌などの軽いトラブルが起きやすく、報道のたび話題性が大きく上がる（降板のしやすさは同じ）', debutWeight: 1, effect: { weight: 2, buzz: 5 } }, // 仮
+      { key: 'scandal', label: 'お騒がせ', short: 'お騒がせ', text: '週刊誌などの軽いトラブルが起きやすく、報道のたび話題性が大きく上がる。活動自粛で出られなくなることもほかの歌手より多い', debutWeight: 1, effect: { weight: 2, buzz: 5, suspension: 3 } }, // 仮
       { key: 'youth', label: '若者に刺さる', short: '若者', text: '10代・20代への届き方が上乗せされる', debutWeight: 1, effect: { add: 0.05, gens: ['g10', 'g20'] } }, // 仮（T-617 の2回目の調整1：0.2 → 0.05。I4 のため）
       { key: 'broad', label: 'お茶の間の顔', short: 'お茶の間', text: 'どの世代にも少しずつ届く', debutWeight: 1, effect: { floor: 0.1 } }, // 仮（T-617 の2回目の調整1：0.4 → 0.1。I4 のため）
       { key: 'thrifty', label: '堅実で安い', short: '堅実', text: 'ギャラが相場より安く、安定度が高い（降板しにくい）', debutWeight: 1, effect: { feeRate: 0.8, stability: 10 } }, // 仮
@@ -974,6 +976,8 @@
       heavy: [
         { key: 'health', label: '体調不良', prob: 0.5 }, // 仮（M1 で決める）
         { key: 'throat', label: '喉の不調', prob: 0.5 }, // 仮（M1 で決める）
+        // T-706（企画書16.5「謹慎」。D-074 (b10)。画面の字は「活動自粛」）：この表の抽選では出ない（prob 0）。起きるかは下の suspension で別に決める
+        { key: 'suspension', label: '活動自粛', prob: 0 },
       ],
     },
     // 軽いトラブルで話題性が上がる幅（企画書2節「騒がれたぶん話題性が上がることも」）。両端を含む
@@ -1008,6 +1012,19 @@
       dayCap: 0.05, // その日に起きる確率の上限。仮
       maxPerYear: 2, // 1年の回数の上限（見本の2回）。仮
     },
+    // 活動自粛（企画書16.5・16.7 の「謹慎」。docs/api.md 12.4 (x1)。D-074 (b10)(b15)・D-075 H3。T-706。式は trouble.js の suspendPlan・suspendOn）：
+    // 歌手ごとに、その年の from〜to（両端を含む。予定のイベントの日を除く）のどこかで活動自粛になる確率が rate（お騒がせは × traits の effect.suspension）。
+    // 番組にかかわるのは、その日に声がけした歌手（打診の前）か出場者（打診のあと）だったときだけ。
+    //   rate 0.015 の理由（4000人ずつの sim。balanced / popular）：不変条件 I1（降板する年 20〜40%）は 22.1% / 19.7% → 27.2% / 25.8% になり、
+    //     2つの AI とも端から5ポイント以上内側に入る。活動自粛のある年は約12%（打診の前5%・後7%）で、8年に1回ほど。
+    //     0.01 だと popular の I1 が 24.0%、0.02 だと活動自粛のある年が 15〜16%
+    //   from・to の理由：声がけ会議（5月26日）の次の日から、本番の前の日まで（16.7「起きる相手は声がけした歌手と出場が決まった歌手」）。
+    //     間に打診の日（9月5日）があり、その前と後で扱いが変わる（前は止めない知らせ、後は降板の画面）
+    //   maxPerYear … 1年の回数の上限（打診の前と後を合わせて）。1 の理由：声がけの枠が続けて空くと、打診と予算の立て直しが1年に2回になって疲れる。
+    //     打診のあとの分は、上の heavy.maxPerYear（降板の回数の上限）にも数える（出場者が最少の6組を下回らないように。show.slotIndex）
+    //   stream … 別の乱数の流れの名前（growth.farewell.announce の stream と同じ形。数値ではない）
+    //   どれも仮（T-708 で決める）
+    suspension: { rate: 0.015, from: { month: 5, day: 27 }, to: { month: 12, day: 30 }, maxPerYear: 1, stream: 'suspension' },
     // 代役（docs/api.md 5節「代役の候補（M5。T-521）」、企画書の「歌手のトラブル」の行、D-061）：出場していない・断っていない・今年降板していない
     // 歌手から、性格の違う枠（kinds の順）で1人ずつ candidates 人。先の枠で選んだ人はあとの枠で選ばない。重なり・該当なしは spare
     // （まだ選ばれていない人のうちギャラの安い順の先頭）で埋める。払えるかでは絞らない。代役は断らない。乱数を引かない（trouble.candidates）。
@@ -1037,6 +1054,8 @@
       agency: '{name}に事務所とのトラブルの報道',
       shrink: '{name}が{kind}で降板。枠を詰めた',
       substitute: '{name}が{kind}で降板。代役は{sub}（{amount}億円）',
+      // T-706：打診の前の活動自粛の知らせ（{deposit} 戻らない声がけ料、{rest} 払わなくなった残り。億円）。打診のあとは上の shrink・substitute
+      suspended: '{name}が週刊誌の報道を受けて活動自粛。この番組には出ず、枠が1つ空いた（声がけ料 {deposit}億円は戻らない。残り {rest}億円は払わない）',
     },
   };
 

@@ -151,7 +151,7 @@ test('(1) traits[].text：効き目の一文が名前どおりの効き目を言
   assert.match(text.erratic, /伝説の名演/);
   assert.match(text.scandal, /軽いトラブル/);
   assert.match(text.scandal, /話題性/);
-  assert.match(text.scandal, /降板のしやすさは同じ/); // 降板（trouble.risk）には効かない
+  assert.match(text.scandal, /活動自粛.*ほかの歌手より多い/); // T-706（企画書16.5・16.7。(b15)）：活動自粛になりやすい（T-705 までの「降板のしやすさは同じ」は事実でなくなった）
   assert.match(text.youth, /10代・20代/);
   assert.match(text.broad, /どの世代/);
   assert.match(text.thrifty, /ギャラ/);

@@ -33,6 +33,7 @@ function noNews(c) {
 function noTrouble(c) {
   c.trouble.light.prob = 0;
   c.trouble.heavy.dayCap = 0;
+  c.trouble.suspension.rate = 0; // T-706：活動自粛も止める
 }
 // 重いトラブルが毎日必ず起きる（1年に1回まで）。軽いトラブルは止める
 function heavyOnce(c) {

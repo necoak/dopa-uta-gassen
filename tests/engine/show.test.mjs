@@ -47,6 +47,7 @@ function quiet(c) {
   c.guest.prob = 0;
   c.trouble.light.prob = 0;
   c.trouble.heavy.dayCap = 0;
+  c.trouble.suspension.rate = 0; // T-706：活動自粛も止める
 }
 const QUIET = engineWith(quiet);
 

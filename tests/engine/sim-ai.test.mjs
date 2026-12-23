@@ -33,6 +33,7 @@ const YEAR_ROW_KEYS = [
   'booked', 'bookedAsRecommended', // T-703（企画書16.2。docs/api.md 12.7）：声がけした枠の数、おすすめと同じだったか
   'bookingsMoved', 'bookingsReleased', 'surges', 'surgesBooked', 'surgesToInvite', // T-704（docs/api.md 12.3・12.7）：約束を破った数と急上昇
   'retires', 'retiresBooked', 'retiresAway', 'lastStagesBooked', 'lastStagesInvited', // T-705（docs/api.md 12.4・12.7）：引退宣言とラストステージ
+  'suspendedBefore', 'suspendedAfter', // T-706（docs/api.md 12.4 (x1)・12.7）：活動自粛
 ];
 // docs/api.md 9.5節の stats の項目（不変条件の5つと参考）
 const STATS_KEYS = [
@@ -44,6 +45,7 @@ const STATS_KEYS = [
   'bookedMean', 'bookedSameFirstRate', // 参考（T-703。docs/api.md 12.7）
   'movedYearRate', 'releasedYearRate', 'surgeMean', 'surgeBookedRate', 'surgeInviteYearRate', // 参考（T-704。docs/api.md 12.3・12.7）
   'retireAnnounceYearRate', 'lastStageYearRate', 'lastStageBookedYearRate', 'lastStageInvitedYearRate', 'retireAwayRate', 'retireInviteRate', // 参考（T-705）
+  'suspendYearRate', 'suspendBeforeYearRate', 'suspendAfterYearRate', // 参考（T-706）
 ];
 
 // AI で進める。onStep(state, action) を apply の前に呼ぶ（true を返したら止める）。maxYear の結果まで、または終わりまで
@@ -226,7 +228,7 @@ test('yearRow の項目は docs/api.md 9.5節のとおりで、値は result の
     let cutOpened = 0;
     let cutSinger = 0;
     // T-704：約束を破った数と急上昇、T-705：引退宣言とラストステージ
-    const zeros = () => ({ bookingsMoved: 0, bookingsReleased: 0, surges: 0, surgesBooked: 0, surgesToInvite: 0, retires: 0, retiresBooked: 0, retiresAway: 0, lastStagesBooked: 0, lastStagesInvited: 0 });
+    const zeros = () => ({ bookingsMoved: 0, bookingsReleased: 0, surges: 0, surgesBooked: 0, surgesToInvite: 0, retires: 0, retiresBooked: 0, retiresAway: 0, lastStagesBooked: 0, lastStagesInvited: 0, suspendedBefore: 0, suspendedAfter: 0 });
     let promise = zeros();
     let bookedNow = null; // T-703：声がけ会議を閉じたときの声がけと、そのときのおすすめ
     let state = U.create({ seed });
@@ -288,6 +290,8 @@ test('yearRow の項目は docs/api.md 9.5節のとおりで、値は result の
           if (e.booked) promise.retiresBooked += 1;
           if (U.view(res.state).singers.find((x) => x.id === e.singerId).retireAway) promise.retiresAway += 1;
         }
+        // T-706：打診の前の活動自粛は年の進行のまま、あとは降板の画面が開く
+        if (e.type === 'suspended') promise[res.state.phase === 'trouble' && res.state.trouble.singerId === e.singerId ? 'suspendedAfter' : 'suspendedBefore'] += 1;
         if (e.type === 'performed' && e.lastStage) promise[U.view(res.state).singers.find((x) => x.id === e.singerId).booked ? 'lastStagesBooked' : 'lastStagesInvited'] += 1;
       }
       for (const e of res.events) if (e.type === 'eventOpened' && e.key === 'trouble') subs.push(U.view(res.state).trouble.candidates.length);
@@ -399,8 +403,17 @@ test('stats の参考（T-602。15.1）：年の始めの顔ぶれの人数の�
     { seed: 3, years: 1, ended: 'fired', yearRows: [y({})] },
   ]);
   assert.deepEqual(FW.map((k) => f[k]), [3 / 4, 2 / 4, 2 / 4, 1 / 4, 1 / 3, 1 / 3]);
+  // T-706（docs/api.md 12.4 (x1)・12.7）：活動自粛のあった年（どちらか・打診の前・打診のあと）
+  const SP = ['suspendYearRate', 'suspendBeforeYearRate', 'suspendAfterYearRate'];
+  for (const k of SP) assert.equal(s[k], 0, k);
+  const g = S.stats([
+    { seed: 1, years: 3, ended: 'fired', yearRows: [y({ suspendedBefore: 1, suspendedAfter: 1 }), y({ year: 2, suspendedAfter: 2 }), y({ year: 3, suspendedAfter: 1 })] },
+    { seed: 2, years: 1, ended: 'fired', yearRows: [y({})] },
+  ]);
+  assert.deepEqual(SP.map((k) => g[k]), [3 / 4, 1 / 4, 3 / 4]);
   // 行がなければ 0
   const z = S.stats([]);
+  for (const k of SP) assert.equal(z[k], 0, k);
   for (const k of FW) assert.equal(z[k], 0, k);
   for (const k of ['rosterSizeMean', 'rosterSizeMin', 'rosterSizeMax', 'subZeroRate', 'subShortRate', 'cutSingerRate', 'bookedMean', 'bookedSameFirstRate', 'movedYearRate', 'releasedYearRate', 'surgeMean', 'surgeBookedRate', 'surgeInviteYearRate']) assert.equal(z[k], 0, k);
 });

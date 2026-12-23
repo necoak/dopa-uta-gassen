@@ -419,6 +419,10 @@ export const REFERENCE = [
   ['lastStageInvitedYearRate', 'ラストステージになった年（打診で呼んだ歌手）', pct],
   ['retireAwayRate', '声がけした歌手が引退を宣言して、来なかった割合', pct],
   ['retireInviteRate', '声がけしていない歌手が引退を宣言して、ラストステージになった割合', pct],
+  // T-706（docs/api.md 12.4 (x1)・12.7。企画書16.5・16.7）：活動自粛（企画書の「謹慎」）。打診のあとの年は、不変条件 I1 の降板の年にも入る
+  ['suspendYearRate', '活動自粛のあった年', pct],
+  ['suspendBeforeYearRate', '活動自粛のあった年（打診の前。声がけから外れる）', pct],
+  ['suspendAfterYearRate', '活動自粛のあった年（打診のあと。降板の年にも入る）', pct],
 ];
 
 // 年目ごと（参考。T-602）：年の数、年の始めの人数、ジャンルの内訳、平均視聴率（balanced・popular）と差（その年目の I3 の読み）、

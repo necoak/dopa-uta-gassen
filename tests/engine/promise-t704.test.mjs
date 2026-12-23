@@ -33,6 +33,7 @@ function quiet(c) {
   c.guest.prob = 0;
   c.trouble.light.prob = 0;
   c.trouble.heavy.dayCap = 0;
+  c.trouble.suspension.rate = 0; // T-706：活動自粛も止める
 }
 const surgeOf = (c) => c.momentumKinds.find((k) => k.key === 'surge');
 const QUIET = engineWith(quiet); // 勝手に起きるもの（ニュース・急な話・トラブル）なし
@@ -613,7 +614,7 @@ test('(9) T-703 の形の保存（声がけあり・grudges なし）と M6 の�
       assert.ok(s, `${name} ${key}`);
       assert.deepEqual(plain(s.grudges), []);
       assert.equal(s.v, 1);
-      if (name === 'T-703') assert.deepEqual(plain(s), Object.assign(plain(parsed.run), { grudges: [], surged: [], retiring: [] }), 'ほかは変わらない');
+      if (name === 'T-703') assert.deepEqual(plain(s), Object.assign(plain(parsed.run), { grudges: [], surged: [], retiring: [], suspended: [] }), 'ほかは変わらない');
       for (const way of ['first', 'balanced', 'popular']) {
         let x = s;
         for (let i = 0; i < 20000 && x.year === s.year && x.phase !== 'ending'; i += 1) {
@@ -778,7 +779,7 @@ test('(10) 保存：surged は年の始めには空で入る。T-704 の1回目�
     assert.equal(parsed.broken, false);
     assert.ok('grudges' in parsed.run && !('surged' in parsed.run), '足場：T-704 の1回目の形');
     const s = Dopa.save.resume(parsed.run);
-    assert.deepEqual(plain(s), Object.assign(plain(parsed.run), { surged: [], retiring: [] })); // retiring は T-705
+    assert.deepEqual(plain(s), Object.assign(plain(parsed.run), { surged: [], retiring: [], suspended: [] })); // retiring は T-705、suspended は T-706
     for (const way of ['first', 'balanced', 'popular']) {
       const x = run({ actions: (q) => (way === 'first' ? Dopa.engine.actions(q) : [Dopa.sim.decide(q, way)]), apply: Dopa.engine.apply }, s, (q) => q.year > s.year || q.phase === 'ending');
       if (x.phase === 'ending') continue;

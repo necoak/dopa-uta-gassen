@@ -279,10 +279,12 @@ dislike: [
 
 
 
+
+
 traits: [
 { key: 'clutch', label: '本番で化ける', short: '化ける', text: '本番の出来が上に振れやすい（名演が出やすい）', debutWeight: 1, effect: { value: 0.1 } },
 { key: 'erratic', label: 'ムラがある', short: 'ムラ', text: '出来の振れ幅が大きい（伝説の名演も失敗も出やすい）', debutWeight: 1, effect: { rate: 1.5 } },
-{ key: 'scandal', label: 'お騒がせ', short: 'お騒がせ', text: '出場が決まると週刊誌などの軽いトラブルが起きやすく、報道のたび話題性が大きく上がる（降板のしやすさは同じ）', debutWeight: 1, effect: { weight: 2, buzz: 5 } },
+{ key: 'scandal', label: 'お騒がせ', short: 'お騒がせ', text: '週刊誌などの軽いトラブルが起きやすく、報道のたび話題性が大きく上がる。活動自粛で出られなくなることもほかの歌手より多い', debutWeight: 1, effect: { weight: 2, buzz: 5, suspension: 3 } },
 { key: 'youth', label: '若者に刺さる', short: '若者', text: '10代・20代への届き方が上乗せされる', debutWeight: 1, effect: { add: 0.05, gens: ['g10', 'g20'] } },
 { key: 'broad', label: 'お茶の間の顔', short: 'お茶の間', text: 'どの世代にも少しずつ届く', debutWeight: 1, effect: { floor: 0.1 } },
 { key: 'thrifty', label: '堅実で安い', short: '堅実', text: 'ギャラが相場より安く、安定度が高い（降板しにくい）', debutWeight: 1, effect: { feeRate: 0.8, stability: 10 } },
@@ -1022,6 +1024,8 @@ light: [
 heavy: [
 { key: 'health', label: '体調不良', prob: 0.5 },
 { key: 'throat', label: '喉の不調', prob: 0.5 },
+
+{ key: 'suspension', label: '活動自粛', prob: 0 },
 ],
 },
 
@@ -1060,6 +1064,19 @@ maxPerYear: 2,
 
 
 
+
+
+
+
+
+
+
+
+suspension: { rate: 0.015, from: { month: 5, day: 27 }, to: { month: 12, day: 30 }, maxPerYear: 1, stream: 'suspension' },
+
+
+
+
 substitute: {
 candidates: 3,
 fee: 'standard',
@@ -1085,6 +1102,8 @@ tabloidBuzz: '{name}に週刊誌の報道。騒がれたぶん注目される（
 agency: '{name}に事務所とのトラブルの報道',
 shrink: '{name}が{kind}で降板。枠を詰めた',
 substitute: '{name}が{kind}で降板。代役は{sub}（{amount}億円）',
+
+suspended: '{name}が週刊誌の報道を受けて活動自粛。この番組には出ず、枠が1つ空いた（声がけ料 {deposit}億円は戻らない。残り {rest}億円は払わない）',
 },
 };
 
@@ -2526,6 +2545,7 @@ retireAway: !!x.retireAway,
 cast: !!x.cast,
 team: x.team || null,
 dropped: !!x.dropped,
+suspended: !!x.suspended,
 booked: x.booked || null,
 surged: !!x.surged,
 tune: singers.tuneOf(s.id),
@@ -3626,10 +3646,11 @@ return state.cast.some((c) => c.id === id);
 casting.statusOf = function (state, id) {
 if (state.cast.some((c) => c.id === id && c.booked)) return 'booked';
 if (casting.isCast(state, id)) return 'cast';
-if (state.offers.declined.includes(id) || Dopa.booking.isReleased(state, id) || Dopa.growth.isAway(state, id)) return 'declined';
+if (state.offers.declined.includes(id) || Dopa.booking.isReleased(state, id) || Dopa.growth.isAway(state, id) || Dopa.trouble.isSuspended(state, id)) return 'declined';
 if (state.offers.holds[id]) return 'held';
 return 'free';
 };
+
 
 
 
@@ -3642,7 +3663,7 @@ casting.available = function (state) {
 const dropped = (state.dropouts || []).map((d) => d.singerId);
 const cutOut = state.offers.cutOut || [];
 return state.singers.filter(
-(s) => !casting.isCast(state, s.id) && !state.offers.declined.includes(s.id) && !dropped.includes(s.id) && !cutOut.includes(s.id) && !Dopa.booking.isBooked(state, s.id) && !Dopa.booking.isReleased(state, s.id) && !Dopa.growth.isAway(state, s.id),
+(s) => !casting.isCast(state, s.id) && !state.offers.declined.includes(s.id) && !dropped.includes(s.id) && !cutOut.includes(s.id) && !Dopa.booking.isBooked(state, s.id) && !Dopa.booking.isReleased(state, s.id) && !Dopa.growth.isAway(state, s.id) && !Dopa.trouble.isSuspended(state, s.id),
 );
 };
 
@@ -3973,6 +3994,20 @@ Dopa.casting = casting;
 
 
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 (function (global) {
 const Dopa = (global.Dopa = global.Dopa || {});
 
@@ -4054,13 +4089,74 @@ const c = cfg();
 if ((state.happened.heavy || 0) >= c.heavy.maxPerYear) return null;
 if (!rng.chance(trouble.dayChance(state))) return null;
 const s = rng.weighted(trouble.castSingers(state), (x) => trouble.risk(x));
-const kind = rng.weighted(c.kinds.heavy);
-const entry = state.cast.find((x) => x.id === s.id);
-const team = entry.team || null;
+const kind = rng.weighted(c.kinds.heavy.filter((k) => k.prob > 0));
+return openTrouble(state, s.id, kind.key);
+};
+
+
+function openTrouble(state, singerId, kind) {
+const team = state.cast.find((x) => x.id === singerId).team || null;
 state.happened.heavy = (state.happened.heavy || 0) + 1;
-state.trouble = { singerId: s.id, team, kind: kind.key };
+state.trouble = { singerId, team, kind };
 if (!state.dropoutYears.includes(state.year)) state.dropoutYears.push(state.year);
-return { key: 'trouble', detail: { singerId: s.id, team, kind: kind.key } };
+return { key: 'trouble', detail: { singerId, team, kind } };
+}
+
+
+
+
+
+
+trouble.suspendChance = function (singer) {
+const e = Dopa.singers.effectOf(singer, 'scandal');
+return cfg().suspension.rate * (e && typeof e.suspension === 'number' ? e.suspension : 1);
+};
+
+
+trouble.suspendPlan = function (state, singer) {
+const c = cfg().suspension;
+const rng = Dopa.rng.create(Dopa.rng.toSeed([c.stream, Number(state.seed) >>> 0, state.year, singer.id].join(':')));
+if (!rng.chance(trouble.suspendChance(singer))) return null;
+const cal = Dopa.calendar;
+const days = [];
+for (let day = cal.dayIndex(c.from); day <= cal.dayIndex(c.to); day += 1) if (!cal.eventOn(day)) days.push(day);
+return rng.pick(days);
+};
+
+
+trouble.isSuspended = function (state, singerId) {
+return (state.suspended || []).some((x) => x.singerId === singerId);
+};
+
+
+function suspendOn(state, day, ids, before) {
+if (state.suspended.length >= cfg().suspension.maxPerYear) return null;
+const s = state.singers.find((x) => ids.includes(x.id) && !trouble.isSuspended(state, x.id) && trouble.suspendPlan(state, x) === day);
+if (s) state.suspended.push({ singerId: s.id, day, before });
+return s || null;
+}
+
+
+
+trouble.suspendBefore = function (state, day) {
+const offerDay = Dopa.calendar.dayIndex(Dopa.config.calendar.eventDates.offer);
+if (!state.done.includes('booking') || state.done.includes('offer') || day >= offerDay) return null;
+const s = suspendOn(state, day, state.bookings.map((b) => b.singerId), true);
+if (!s) return null;
+const { booking, delta } = Dopa.booking.drop(state, s.id);
+const text = Dopa.calendar.fill(cfg().texts.suspended, { name: s.name, deposit: booking.deposit, rest: booking.rest });
+const item = Object.assign(Dopa.calendar.feedItem(day, 'trouble', text, delta), { alert: true });
+return { item, event: { singerId: s.id, day, booked: true, before: true, delta } };
+};
+
+
+
+trouble.suspendAfter = function (state, day) {
+if (!trouble.inPeriod(state, day) || (state.happened.heavy || 0) >= cfg().heavy.maxPerYear) return null;
+const s = suspendOn(state, day, state.cast.map((c) => c.id), false);
+if (!s) return null;
+const event = { singerId: s.id, day, booked: Dopa.booking.isBooked(state, s.id), before: false, delta: 0 };
+return Object.assign(openTrouble(state, s.id, 'suspension'), { event });
 };
 
 
@@ -5397,6 +5493,7 @@ if (!(state.farewellHints || []).length || state.done.includes('offer')) return 
 const texts = Dopa.config.feedTexts;
 const out = [];
 for (const s of state.singers) {
+if (Dopa.trouble.isSuspended(state, s.id)) continue;
 const plan = growth.announcePlan(state, s.id);
 if (!plan || plan.day !== day || growth.isRetiring(state, s.id)) continue;
 const booked = Dopa.booking.isBooked(state, s.id);
@@ -5689,6 +5786,14 @@ Dopa.growth = growth;
 
 
 
+
+
+
+
+
+
+
+
 (function (global) {
 const Dopa = (global.Dopa = global.Dopa || {});
 
@@ -5720,6 +5825,7 @@ state.booking = null;
 state.bookings = [];
 state.surged = [];
 state.retiring = [];
+state.suspended = [];
 state.cast = [];
 state.offers = { declined: [], holds: {}, last: null };
 state.happened = { boom: false, scandal: false, guest: false, heavy: 0 };
@@ -6065,6 +6171,7 @@ const items = [];
 const momentum = [];
 const surges = [];
 const retired = [];
+const suspended = [];
 let opened = null;
 while (state.day < step.target) {
 state.day += 1;
@@ -6072,6 +6179,12 @@ const day = state.day;
 
 const note = cal.dailyNoteOn(day);
 if (note) items.push(cal.feedItem(day, 'event', note));
+
+const out = Dopa.trouble.suspendBefore(state, day);
+if (out) {
+items.push(out.item);
+suspended.push(out.event);
+}
 
 for (const x of Dopa.growth.announceOn(state, day)) {
 items.push(x.item);
@@ -6084,6 +6197,12 @@ opened = { key, random: false, detail: null };
 break;
 }
 
+const hit = Dopa.trouble.suspendAfter(state, day);
+if (hit) {
+suspended.push(hit.event);
+opened = { key: hit.key, random: true, detail: hit.detail };
+break;
+}
 const random = rollRandom(state, rng, day);
 if (random && random.item) {
 items.push(random.item);
@@ -6095,7 +6214,9 @@ break;
 }
 
 
-const amb = cal.rollAmbient(rng, state.singers, day, { surge: state.done.includes('booking'), isBooked: (id) => Dopa.booking.isBooked(state, id) });
+
+const active = state.singers.filter((s) => !Dopa.trouble.isSuspended(state, s.id));
+const amb = cal.rollAmbient(rng, active, day, { surge: state.done.includes('booking'), isBooked: (id) => Dopa.booking.isBooked(state, id) });
 if (amb.item) items.push(amb.item);
 if (amb.momentum) momentum.push(amb.momentum);
 if (amb.surge) {
@@ -6111,6 +6232,7 @@ events.push({ type: 'advanced', from, to: state.day, period: step.period });
 for (const m of momentum) events.push(Object.assign({ type: 'momentum' }, m));
 for (const x of surges) events.push(Object.assign({ type: 'surged' }, x));
 for (const x of retired) events.push(Object.assign({ type: 'retireAnnounced' }, x));
+for (const x of suspended) events.push(Object.assign({ type: 'suspended' }, x));
 if (items.length) events.push({ type: 'fed', items: items.map((x) => Object.assign({}, x)) });
 if (opened) openEvent(state, events, opened.key, opened.random, opened.detail);
 }
@@ -7029,6 +7151,7 @@ surged: state.surged.includes(s.id),
 retiring: Dopa.growth.isRetiring(state, s.id),
 lastStage: Dopa.growth.isLastStage(state, s.id),
 retireAway: Dopa.growth.isAway(state, s.id),
+suspended: Dopa.trouble.isSuspended(state, s.id),
 theme,
 }),
 ),
@@ -7298,7 +7421,7 @@ phase: 'str', day: 'num', done: 'arr', event: 'null', meeting: 'objOrNull', draf
 choices: 'obj', money: 'obj', cast: 'arr', offers: 'obj', happened: 'obj', trouble: 'objOrNull', dropouts: 'arr',
 news: 'objOrNull', guestOffer: 'objOrNull', guest: 'objOrNull', reuseSet: 'bool', order: 'arrOrNull',
 show: 'objOrNull', borrow: 'num', cutting: 'objOrNull', cuts: 'arr', cutTimes: 'num', judged: 'objOrNull',
-feed: 'arr', counts: 'obj', bookings: 'arr', booking: 'objOrNull', grudges: 'arr', surged: 'arr', retiring: 'arr',
+feed: 'arr', counts: 'obj', bookings: 'arr', booking: 'objOrNull', grudges: 'arr', surged: 'arr', retiring: 'arr', suspended: 'arr',
 };
 
 function isKind(x, kind) {
@@ -7312,6 +7435,7 @@ if (kind === 'arrOrNull') return x === null || Array.isArray(x);
 if (kind === 'null') return x === null;
 return false;
 }
+
 
 
 
@@ -7353,6 +7477,7 @@ if (!s.bookings.every((x) => isRunShape(x) && typeof x.slot === 'string' && type
 if (!s.grudges.every((x) => isRunShape(x) && typeof x.singerId === 'string' && isNum(x.year))) return false;
 if (!isStrList(s.surged)) return false;
 if (!s.retiring.every((x) => isRunShape(x) && typeof x.singerId === 'string' && isNum(x.day))) return false;
+if (!s.suspended.every((x) => isRunShape(x) && typeof x.singerId === 'string' && isNum(x.day))) return false;
 if (!isChoicesShape(s.choices)) return false;
 return true;
 }
@@ -7403,6 +7528,7 @@ if (!has('booking')) state.booking = null;
 if (!has('grudges')) state.grudges = [];
 if (!has('surged')) state.surged = [];
 if (!has('retiring')) state.retiring = [];
+if (!has('suspended')) state.suspended = [];
 }
 
 
@@ -7952,6 +8078,9 @@ retiresBooked: track.retiresBooked,
 retiresAway: track.retiresAway,
 lastStagesBooked: track.lastStagesBooked,
 lastStagesInvited: track.lastStagesInvited,
+
+suspendedBefore: track.suspendedBefore,
+suspendedAfter: track.suspendedAfter,
 };
 }
 
@@ -7961,6 +8090,7 @@ return {
 leftAtStage: null, guestInvited: false, subCandidates: [], cutOpened: 0, cutSingerOffered: 0, booked: 0, bookedAsRecommended: false,
 bookingsMoved: 0, bookingsReleased: 0, surges: 0, surgesBooked: 0, surgesToInvite: 0,
 retires: 0, retiresBooked: 0, retiresAway: 0, lastStagesBooked: 0, lastStagesInvited: 0,
+suspendedBefore: 0, suspendedAfter: 0,
 };
 }
 
@@ -8025,6 +8155,7 @@ track.retires += 1;
 if (ev.booked) track.retiresBooked += 1;
 if (ev.away) track.retiresAway += 1;
 }
+else if (ev.type === 'suspended') track[ev.before ? 'suspendedBefore' : 'suspendedAfter'] += 1;
 else if (ev.type === 'performed' && ev.lastStage) {
 if (Dopa.booking.isBooked(res.state, ev.singerId)) track.lastStagesBooked += 1;
 else track.lastStagesInvited += 1;
@@ -8074,6 +8205,8 @@ const bk = { sum: 0, firstSame: 0 };
 const pr = { moved: 0, released: 0, surges: 0, surgesBooked: 0, invite: 0 };
 
 const fw = { years: 0, last: 0, lastBooked: 0, lastInvited: 0, booked: 0, away: 0, free: 0, invited: 0 };
+
+const sp = { years: 0, before: 0, after: 0 };
 let yearsSum = 0;
 for (const r of rows) {
 yearsSum += r.years;
@@ -8139,6 +8272,9 @@ fw.booked += y.retiresBooked || 0;
 fw.away += y.retiresAway || 0;
 fw.free += (y.retires || 0) - (y.retiresBooked || 0);
 fw.invited += y.lastStagesInvited || 0;
+if (y.suspendedBefore || y.suspendedAfter) sp.years += 1;
+if (y.suspendedBefore) sp.before += 1;
+if (y.suspendedAfter) sp.after += 1;
 sc.cutOpened += y.cutOpened || 0;
 sc.cutSinger += y.cutSingerOffered || 0;
 }
@@ -8214,6 +8350,11 @@ lastStageBookedYearRate: per(fw.lastBooked, t.years),
 lastStageInvitedYearRate: per(fw.lastInvited, t.years),
 retireAwayRate: per(fw.away, fw.booked),
 retireInviteRate: per(fw.invited, fw.free),
+
+
+suspendYearRate: per(sp.years, t.years),
+suspendBeforeYearRate: per(sp.before, t.years),
+suspendAfterYearRate: per(sp.after, t.years),
 };
 };
 

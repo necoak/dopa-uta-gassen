@@ -8,7 +8,7 @@
 //              proceed で入る。並びは config.booking.slots の並び）。base は年の初めの相場、deposit は声がけ料、rest は残り（どちらも億円。
 //              約束の額で、あとから変えない＝急上昇で相場が上がっても同じ）。moved は枠を動かしたか、mood は機嫌の下がり（0 か負の数。
 //              どちらも曲順の確定の move が書く。T-704）。
-//              出られなくなった歌手（降板・取り消し（release）・T-705 の来ない引退・T-706 の謹慎）は drop がここから外す
+//              出られなくなった歌手（降板・取り消し（release）・T-705 の来ない引退・T-706 の活動自粛）は drop がここから外す
 //   grudges  = [{ singerId, year }]                                     約束を破られた（外された）歌手と、その年（T-704。年をまたいで残す）。
 //              その年は、もう頼めない（casting.available）。翌年は、声がけで選べず（holdsGrudge）打診も断りやすい（casting.refusal）。
 //              その次の年には効かず、年をまたぐときに消す（carryGrudges。growth.nextYear が呼ぶ）
@@ -42,7 +42,7 @@
 //   16.3「翌年の声がけ・打診で断りやすくなる」・16.7「翌年は声がけで選べず、打診も断りやすい」 → holdsGrudge（reasonOf・recommend・casting.refusal）
 //   16.4「調整のお金と本番の出来への響きを、決める前に見せる」 → view の order.adjust・leftAfterAdjust・outlook（show.js の orderView）と
 //        offer.rows[].release（uta.js の offerView）。どちらも確定と同じ関数から出す
-//   16.5・16.7「謹慎・降板はプレイヤーのせいでないので、約束を破ったことにはしない」 → drop は調整費・違約金・機嫌・grudges に触らない。
+//   16.5・16.7「謹慎・降板はプレイヤーのせいでないので、約束を破ったことにはしない」 → drop は調整費・違約金・機嫌・grudges に触らない（T-706：trouble.js の suspendBefore・resolve）。
 //        枠が詰まっても、位置は曲順のいまの組の数で数えるので、動かしたことにならない
 //   16.5「引退宣言」（T-705） → growth.js の頭の注（来ないときは drop の refundDeposit。大トリを求められて動いた歌手は、ふつうに動かしたのと同じ moves）
 //   16.4「声がけしていない歌手が、年の途中で急に人気・勢いを上げる」 → calendar.js の rollAmbient（surge）
@@ -136,7 +136,7 @@
     return opts && opts.refundDeposit ? Dopa.money.withoutLine(m, 'booking', singerId) : m;
   };
 
-  // 声がけした歌手が出られなくなった（降板・T-704 の取り消し・T-705 の来ない引退・T-706 の謹慎）：お金の行（withoutBooking）と
+  // 声がけした歌手が出られなくなった（降板・T-704 の取り消し・T-705 の来ない引退・T-706 の活動自粛）：お金の行（withoutBooking）と
   // state.bookings から外す。出場者（state.cast）・曲順・違約金は呼んだ側が扱う。state を書き換える（呼んだ側は複製した state を渡す）。
   // 戻り：{ booking（外した行。声がけしていなければ null）, delta（budget.left が増えた分） }
   booking.drop = function (state, singerId, opts) {

@@ -31,9 +31,11 @@ function expectedCandidates(state, config) {
   const cutOut = state.offers.cutOut || [];
   // T-705（企画書16.5）：引退を宣言した歌手は、代役（相場どおりで必ず受ける）にはならない
   const retiring = (state.retiring || []).map((r) => r.singerId);
+  // T-706（企画書16.5）：今年、活動自粛になった歌手は、もう出ない
+  const suspended = (state.suspended || []).map((r) => r.singerId);
   const pool = state.singers
     .map((x, i) => ({ x, i, fee: r1(x.fee * rate) }))
-    .filter(({ x }) => !castIds.includes(x.id) && !state.offers.declined.includes(x.id) && !droppedIds.includes(x.id) && !cutOut.includes(x.id) && !retiring.includes(x.id));
+    .filter(({ x }) => !castIds.includes(x.id) && !state.offers.declined.includes(x.id) && !droppedIds.includes(x.id) && !cutOut.includes(x.id) && !retiring.includes(x.id) && !suspended.includes(x.id));
   const cheapSort = (a, b) => a.fee - b.fee || b.x.popularity - a.x.popularity || a.i - b.i;
   const cheapList = pool.slice().sort(cheapSort);
   const popList = pool.slice().sort((a, b) => b.x.popularity - a.x.popularity || a.fee - b.fee || a.i - b.i);

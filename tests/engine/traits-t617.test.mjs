@@ -39,6 +39,7 @@ const QUIET = engineWith((c) => {
   c.news.scandal.prob = 0;
   c.trouble.light.prob = 0;
   c.trouble.heavy.dayCap = 0;
+  c.trouble.suspension.rate = 0; // T-706：活動自粛も止める
 });
 
 // 1つ目の操作で phase まで進める（QUIET のエンジン）
@@ -191,6 +192,7 @@ test('お騒がせ：rollLight を多数の乱数で回すと、お騒がせの�
     c.news.scandal.prob = 0;
     c.trouble.light.prob = 1;
     c.trouble.heavy.dayCap = 0;
+    c.trouble.suspension.rate = 0; // T-706：活動自粛も止める
   });
   const s = toPhase('show', 9);
   // 出場者の1人目だけをお騒がせ、ほかを持ち味なしにする

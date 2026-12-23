@@ -42,7 +42,7 @@ const NAMES = {
   ],
   'trouble.levels': [['light', '軽いトラブル'], ['heavy', '降板']],
   'trouble.kinds.light': [['tabloid', '週刊誌の報道'], ['agency', '事務所とのトラブル']],
-  'trouble.kinds.heavy': [['health', '体調不良'], ['throat', '喉の不調']],
+  'trouble.kinds.heavy': [['health', '体調不良'], ['throat', '喉の不調'], ['suspension', '活動自粛']], // suspension は T-706（docs/api.md 12.4 (x1)。D-074 (b10)）
   'trouble.remedies': [['shrink', '枠を詰める'], ['substitute', '代役を立てる']],
   // T-521（D-061）：代役の候補の枠（docs/api.md 3.1節の trouble.substitute.kinds。先頭は cheap＝下のテスト）
   'trouble.substitute.kinds': [['cheap', '安く済む人'], ['popular', '人気のある人'], ['fill', '穴を埋める人']],

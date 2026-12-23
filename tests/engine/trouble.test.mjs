@@ -30,6 +30,8 @@ const NEED = config.cast.perTeam * 2;
 // docs/api.md 3節「トラブルの重さ」「トラブルの中身」「降板の手当て」。企画書10節：言い方はここまで
 const LIGHT = [['tabloid', '週刊誌の報道'], ['agency', '事務所とのトラブル']];
 const HEAVY_KINDS = [['health', '体調不良'], ['throat', '喉の不調']];
+// T-706（企画書16.7。D-074 (b10)）：打診のあとの活動自粛も降板の画面。ここは重いトラブルの抽選とは別（くわしくは suspend-t706.test.mjs）
+const SUSPENSION = ['suspension', '活動自粛'];
 const ALLOWED_WORDS = ['週刊誌の報道', '事務所とのトラブル', '体調不良', '喉の不調'];
 const SUB_RATE = config.offer.fees.find((f) => f.key === config.trouble.substitute.fee).rate;
 
@@ -52,12 +54,14 @@ function noNews(c) {
 function noTrouble(c) {
   c.trouble.light.prob = 0;
   c.trouble.heavy.dayCap = 0;
+  c.trouble.suspension.rate = 0; // T-706：活動自粛も止める
 }
 // 重いトラブルが毎日必ず起きる（1年に max 回まで）。軽いトラブルは止める
 function alwaysHeavy(max) {
   return (c) => {
     c.trouble.light.prob = 0;
     Object.assign(c.trouble.heavy, { base: 1, min: 1, max: 1, dayCap: 1, maxPerYear: max });
+    c.trouble.suspension.rate = 0; // T-706：活動自粛は止める（suspend-t706.test.mjs で見る）
   };
 }
 
@@ -139,7 +143,7 @@ function yearTroubles(E, seed, policy) {
       for (const e of opened) if (e.key === 'trouble') log.heavy.push({ day: e.day, detail: e.detail, cast: castIds(before), teams: plain(before.cast) });
       for (const e of r.events) {
         if (e.type !== 'fed') continue;
-        for (const it of e.items) if (it.kind === 'trouble') log.light.push({ day: it.day, text: it.text });
+        for (const it of e.items) if (it.kind === 'trouble' && !it.text.includes(SUSPENSION[1])) log.light.push({ day: it.day, text: it.text });
       }
     },
   });
@@ -162,7 +166,7 @@ test('期間：軽い・重いトラブルは打診を閉じた翌日から12月
     }
     for (const x of log.heavy) {
       assert.ok(x.cast.includes(x.detail.singerId), '出場者の誰か');
-      assert.ok(HEAVY_KINDS.map((k) => k[0]).includes(x.detail.kind));
+      assert.ok(HEAVY_KINDS.concat([SUSPENSION]).map((k) => k[0]).includes(x.detail.kind));
       heavyDays.add(x.day);
     }
     if (log.heavy.length) heavyYears += 1;
@@ -258,9 +262,9 @@ test('軽いトラブル：画面は開かず、履歴（kind trouble）だけ�
   assert.ok(seen.tabloid > 0 && seen.tabloidBuzz > 0 && seen.agency > 0, JSON.stringify(seen));
 });
 
-test('言い方：トラブルの中身のラベルは企画書10節の4つだけ。履歴・summary の文は config にあり、4つの言い方のどれか1つを含む（ほかの言葉で中身を書かない）', () => {
+test('言い方：トラブルの中身のラベルは企画書10節の4つと活動自粛（16.7）だけ。履歴・summary の文は config にあり、4つの言い方のどれか1つを含む（ほかの言葉で中身を書かない）', () => {
   assert.deepEqual(config.trouble.kinds.light.map((k) => [k.key, k.label]), LIGHT);
-  assert.deepEqual(config.trouble.kinds.heavy.map((k) => [k.key, k.label]), HEAVY_KINDS);
+  assert.deepEqual(config.trouble.kinds.heavy.map((k) => [k.key, k.label]), HEAVY_KINDS.concat([SUSPENSION]));
   assert.deepEqual(config.trouble.levels.map((k) => k.key), ['light', 'heavy']);
   assert.deepEqual(config.trouble.remedies.map((k) => [k.key, k.label]), [['shrink', '枠を詰める'], ['substitute', '代役を立てる']]);
   const texts = [];
@@ -274,7 +278,13 @@ test('言い方：トラブルの中身のラベルは企画書10節の4つだ�
     });
   }
   assert.ok(texts.length > 100);
-  for (const t of texts) assert.equal(ALLOWED_WORDS.filter((w) => t.includes(w)).length, 1, t);
+  // 活動自粛の行は、理由を書くなら10節の「週刊誌の報道」「事務所とのトラブル」まで（D-074 (b10)）
+  for (const t of texts) {
+    const words = ALLOWED_WORDS.filter((w) => t.includes(w));
+    if (t.includes(SUSPENSION[1])) assert.ok(words.length <= 1 && words.every((w) => LIGHT.some((k) => k[1] === w)), t);
+    else assert.equal(words.length, 1, t);
+    assert.ok(!/謹慎|不祥事/.test(t), t);
+  }
 });
 
 // ---------------------------------------------------------------------------

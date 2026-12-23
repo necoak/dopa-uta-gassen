@@ -721,6 +721,7 @@
       cast: !!x.cast,
       team: x.team || null,
       dropped: !!x.dropped,
+      suspended: !!x.suspended, // T-706（企画書16.5）：今年、活動自粛になった（打診の前は声がけから外れ、打診のあとは降板の画面）
       booked: x.booked || null, // T-703（docs/api.md 12.2 (v3)）：今年声をかけた枠のキー（config.booking.slots）
       surged: !!x.surged, // T-704（企画書16.4。D-079）：今年急上昇した（今年の話題）
       tune: singers.tuneOf(s.id), // M4（T-401。(n1)）：曲の番号

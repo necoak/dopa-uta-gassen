@@ -38,6 +38,7 @@ function quiet(c) {
   c.guest.prob = 0;
   c.trouble.light.prob = 0;
   c.trouble.heavy.dayCap = 0;
+  c.trouble.suspension.rate = 0; // T-706：活動自粛も止める
 }
 function lcg(seed) {
   let x = seed >>> 0 || 1;
@@ -267,6 +268,8 @@ test('(5) 乱数の順：企画会議を閉じるまでは、育成スピンを�
     delete s.surged;
     assert.deepEqual(plain(s.retiring), []); // T-705 で足したキー（引退を宣言した歌手）も同じ
     delete s.retiring;
+    assert.deepEqual(plain(s.suspended), []); // T-706 で足したキー（活動自粛になった歌手）も同じ
+    delete s.suspended;
     assert.equal(createHash('sha256').update(JSON.stringify(s)).digest('hex').slice(0, 16), want.hash, `seed ${seed}`);
   }
 });
@@ -291,7 +294,7 @@ test('(6) M6 の形の保存（1年目・3年目の始め）：broken でなく�
     delete run.train;
     delete run.counts.spins.train;
     assert.ok(!('bookings' in run) && !('booking' in run), '足場：M6 の形には声がけのキーがない');
-    Object.assign(run, { bookings: [], booking: null, grudges: [], surged: [], retiring: [] }); // T-703・T-704・D-079・T-705（docs/api.md 12.6）：足りないキーは年の始めの値で埋める
+    Object.assign(run, { bookings: [], booking: null, grudges: [], surged: [], retiring: [], suspended: [] }); // T-703・T-704・D-079・T-705・T-706（docs/api.md 12.6）：足りないキーは年の始めの値で埋める
     assert.deepEqual(plain(s), run);
     // いちど書き直せば、いまの形の保存（train なし）になり、同じものに読める
     const again = Dopa.save.parse(Dopa.save.serialize({ best: parsed.best, run: Dopa.save.toRun(s) }));

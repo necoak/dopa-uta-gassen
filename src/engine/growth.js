@@ -129,19 +129,20 @@
   };
 
   // この番組がラストステージになる歌手か：引退の場にすると決めていて、いまも出る予定（声がけが生きているか、出場者）。
-  // 声がけを取り消した・降板した歌手は false
+  // 声がけを取り消した・降板した・活動自粛になった歌手は false
   growth.isLastStage = function (state, singerId) {
     const x = growth.retiringOf(state, singerId);
     return !!x && x.lastStage && (Dopa.booking.isBooked(state, singerId) || Dopa.casting.isCast(state, singerId));
   };
 
   // その日に引退を宣言する歌手を、顔ぶれの並びの順に state に入れる（呼んだ側は複製した state を渡す）。打診を閉じたあとは起きない
-  // （config の to は打診の前の日まで）。戻り：[{ singerId, booked, lastStage, away, delta, item }]（delta は予算の残りが増えた分。item は履歴の行）
+  // （config の to は打診の前の日まで）。今年、活動自粛になった歌手は宣言しない（T-706。うわさのとおり、次の年の始めに引退する）。戻り：[{ singerId, booked, lastStage, away, delta, item }]（delta は予算の残りが増えた分。item は履歴の行）
   growth.announceOn = function (state, day) {
     if (!(state.farewellHints || []).length || state.done.includes('offer')) return [];
     const texts = Dopa.config.feedTexts;
     const out = [];
     for (const s of state.singers) {
+      if (Dopa.trouble.isSuspended(state, s.id)) continue;
       const plan = growth.announcePlan(state, s.id);
       if (!plan || plan.day !== day || growth.isRetiring(state, s.id)) continue;
       const booked = Dopa.booking.isBooked(state, s.id);
