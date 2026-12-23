@@ -89,9 +89,9 @@
 .of-last.ans-decline .of-last-reel {
   color: #f3c1c1;
 }
-/* 打診した直後だけ、返事が出る小さな動き（見本と ?screen= では付けない。動きを減らす設定では短くなる） */
+/* 打診した直後だけ、返事が出る小さな動き（見本と ?screen= では付けない。動きを減らす設定では短くなる）。
+   display は書かない：.reel（screens.css）の中央寄せが消えて、字が箱の上に寄って欠ける（H-070 (1)） */
 .of-last.reveal .of-last-ans {
-  display: inline-block;
   animation: of-pop 0.45s ease-out 1;
 }
 @keyframes of-pop {
@@ -340,6 +340,9 @@ div.of-row.st-cast {
 }
 .rl-note {
   color: var(--ink-weak);
+}
+.rl-note > span {
+  display: block;
 }
 .sg-sheet .rl-btn {
   width: 100%;
@@ -811,6 +814,12 @@ div.of-row.st-cast {
   align-items: flex-end; /* T-709：枠の札（人気の行の右）と「i」の丸が重ならないように、丸を下に寄せる（押す場所の44pxは同じ） */
   padding-bottom: 3px;
 }
+/* 丸を小さくして、枠の札とのあいだを空ける（H-070 (2)） */
+.announce.rows-narrow .sg-info-i {
+  width: 22px;
+  height: 22px;
+  font-size: 13px;
+}
 /* T-709：声がけした歌手の行では、勢いの右に枠の札を置く（T-710：札の「声」を省いて、勢いも残す） */
 .announce.rows-narrow .an-sub {
   flex-wrap: nowrap;
@@ -966,9 +975,11 @@ div.of-row.st-cast {
 }
 .of-who-tags .sg-info-i {
   flex: none;
-  width: 24px;
-  height: 24px;
-  font-size: 14px;
+  position: relative;
+  top: -3px; /* 下の「一覧へ」とのあいだを空ける（H-070 (2)。箱の高さは変えない） */
+  width: 22px;
+  height: 22px;
+  font-size: 13px;
 }
 /* 返事のリールの画面：打診した歌手の印（名前の下） */
 .of-spin-tag {
@@ -976,16 +987,58 @@ div.of-row.st-cast {
   justify-content: center;
   margin: 4px 0 0 !important;
 }
-/* 返事の札に印を足したぶん、狭い幅（320）では名前がほとんど見えなくなるので、札が 190px より狭くなるなら次の行に送る */
-.of-status {
-  flex-wrap: wrap;
-  row-gap: 4px;
-}
+/* 返事の札は次の行に送らない（折れると一覧が32px 低くなり、打診する歌手が1組しか見えなくなる。D-081 (1)）。
+   狭い幅では、そろった数を2段（見出し／数）にして幅を半分にし、札の余白を詰めて、印・名前・返事を1行に入れる */
 .of-last[data-answer] {
-  min-width: min(190px, 100%);
   margin-left: auto;
 }
+@media (max-width: 379px) {
+  .of-count {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0;
+  }
+  .of-count-label {
+    font-size: var(--fs-min);
+    line-height: 12px;
+  }
+  .of-count-num {
+    font-size: 17px;
+    line-height: 18px;
+  }
+  .of-last[data-answer] {
+    gap: 4px;
+    padding: 2px 6px;
+  }
+  .of-last .of-last-reel {
+    padding: 0 4px;
+  }
+}
+/* 取り消しの確かめの見出し：いちばん後ろの「・断られやすい」は、1行に入る幅のときだけ（シートには全部書く） */
+@media (max-width: 385px) {
+  .rl-warn-more {
+    display: none;
+  }
+}
+.of-bk-head.asking .of-bk-unit {
+  display: none;
+}
 
+/* 取り消した直後の1行（名前と違約金）：2行に折れると一覧が低くなり、打診する歌手が1組しか見えなくなるので、名前を「…」で省く */
+.of-gone {
+  display: flex;
+  white-space: nowrap;
+}
+.of-gone-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@media (max-width: 339px) {
+  .offer .ev-desc {
+    font-size: var(--fs-min);
+  }
+}
 /* 幅320：升と印の行が狭いので、枠の札の前の「声」を省く（T-709）。発表の声がけした行は、勢いを出さない（枠の札と並ばない） */
 @media (max-width: 339px) {
   .od-row .stag {

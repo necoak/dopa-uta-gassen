@@ -161,8 +161,8 @@
     var b = v.booking;
     root.appendChild(
       el('div', { class: 'screen booking fit', 'data-mode': 'slots' }, [
-        // T-710（H-068 (1)(2)）：「必ず」と言わない（降板はある）。声がけの得＝相場より少し安い（多忙の歌手だけは高いので「安め」）・値上がりしない
-        ui.eventHead(v, '声がけ会議', '打診なしで出る。相場より安めで、値上がりしない'),
+        // T-710（H-068 (1)(2)）：「必ず」と言わない（降板はある）。声がけの得＝打診なし・値上がりしない（「安い」は引く手あまたの歌手に合わないので書かない。D-081 (3)）
+        ui.eventHead(v, '声がけ会議', '打診なしで出る。あとで人気が出ても値上がりしない'),
         recLine(b),
         costHead('曲順の枠（押すと変えられる）'),
         el('div', { class: 'scroll bk-slots', role: 'group', 'aria-label': '声がけの枠' }, b.slots.map(function (x) { return slotRow(v, x); })),

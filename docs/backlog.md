@@ -3653,7 +3653,7 @@ M6 の節の「T-620 の完了条件」1〜10 をそのまま使う。前提を�
 10. **PO が足した分**（D-078・H-067 (3)・H-068）：高さ740未満で声がけ済みを1段（顔と枠の札だけの横並び。押すとシート。取り消しもそこからできる）に縮め、打診できる歌手が2組以上見える／枠の意味の一言を `config.booking.slots[].note` に替える／「必ず出る」の文と降板のときの声がけ料／声がけの得が分かる一言／枠を押した面の額の見出し／打診の説明を短い文に。このため触るファイルに `screen-booking.js`・`selftest-booking.js`・`screen-title.js`・`booking.css` を足す
 11. **回425 の報告から**：打診がそろったあとの画面でも、取り消しの1回目で画面が進まず、確認中は自動で進まない（自己テストか【動き】で確かめる）。取り消した歌手の行はふつうのお断りと違う文。打診の行に「今年の話題」の印（回423）
 12. **回428・428-1 の報告から（2026-12-23、PO）**：`src/` のファイルが11個（目安10）になるのは認める（`fx.js` の待ち止めと `selftest-singer.js`）。幅320 で声がけした行の勢いが発表に出ないのも認める（H-068 (4) は「直せれば」）。頼める「今年の話題」の歌手は一覧の先頭。`offer:spinning` が `--seed 166` で「知らない見本」になるのは、qa が原因と前からかどうかを見る
-    - T-712 への申し送り：引退のうわさの歌手を先頭に出すなら `offerItems` の `asks`。T-714：取り消しの縛りの見込みは `releaseAsk(row)`。api.md に写すもの（回484）：`ui.surgedChip`、`ui.singerTag` の `surged`、`ui.singerInfo.footWith`、`ui.notice.pause`・`paused`・`pausedText`、`ui.releaseAsk`、`ui.offerScroll`、打診の一覧の並び
+    - T-712 への申し送り：引退のうわさの歌手を先頭に出すなら `offerItems` の `asks`。T-714：取り消しの縛りの見込みは `releaseAsk(row)`。api.md に写すもの（回484）：`ui.surgedChip`、`ui.singerTag` の `surged`、`ui.singerInfo.footWith`、`ui.notice.pause`・`paused`・`pausedText`、`ui.releaseAsk`、`ui.offerScroll`、`ui.offerReveal`、打診の一覧の並び
 
 ### T-711 の完了条件（曲順・本番の声がけ。16.2・16.3・16.4。実装は dev-ui、検証は e2e → qa）
 

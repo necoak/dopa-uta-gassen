@@ -121,7 +121,7 @@
           el('strong', { class: 'ev-left' + (b.decided && b.left < 0 ? ' neg' : ''), 'data-nowrap': true, text: b.decided ? ui.fmt.money(b.left) : '未定' }),
         ]),
       ]),
-      desc ? el('p', { class: 'ev-desc', text: desc }) : null,
+      desc ? el('p', { class: 'ev-desc' }, [].concat(desc)) : null,
     ]);
   };
 
