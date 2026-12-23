@@ -216,6 +216,18 @@
   "preset": "after-dropout"
  },
  {
+  "screen": "order",
+  "preset": "hot"
+ },
+ {
+  "screen": "order",
+  "preset": "adjust"
+ },
+ {
+  "screen": "order",
+  "preset": "confirm"
+ },
+ {
   "screen": "show",
   "preset": null
  },
@@ -238,6 +250,10 @@
  {
   "screen": "show",
   "preset": "legend"
+ },
+ {
+  "screen": "show",
+  "preset": "hot"
  },
  {
   "screen": "show",
