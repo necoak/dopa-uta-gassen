@@ -1,8 +1,9 @@
 // 画面 order・show（曲順の発表・本番。T-209。企画書2節「1年の流れ」・4節「視聴率のしくみ」・11節、
 // docs/api.md 4節・4.1節・5節（swap・perform・proceed）・6節（performed）・7節の order・show、9.5節の秒数。D-015）。
 // どちらも view を描き、actions() が出した操作をそのまま出すだけ（UC2）。押せるかどうかは actions() で決める。
-// - order：出る順（時刻・組・名前）、トリと大トリ（toriIndex・ootoriIndex）、急な話の時刻（guestAt）、見込み（outlook.label）。
-//   ▲▼で隣の組と入れ替える（swap { a, b }。a < b。ui.findActionWith で actions() から引く）。そのまま「決めて先へ」で進める（最少1タップ）
+// - order：出る順（位置の名前・時刻・組・名前）、急な話の時刻（guestAt）、見込み（outlook.label）、約束を守る・破るの見込み（T-711。
+//   order.adjust・adjustCost・leftAfterAdjust・slots[].surgedBoost）。▲▼で隣の組と入れ替える（swap { a, b }。a < b。ui.findActionWith で
+//   actions() から引く）。そのまま「決めて先へ」で進める（最少1タップ。調整があるときだけ2回押し）
 // - show：本番は自動で進む（D-015）。config.timing の秒数ごとに perform を出す（最初の1組は showOpen、そのあとは perform 秒）。
 //   止める・早送りは年の進行と同じ状態（app.js の ui.pace）。全員のあと（done）は主ボタン「結果へ」（proceed）。
 //   T-620：全員のあとは知らせだけの画面（view の notice.only。docs/api.md 11.3 (r3) (b)）。最後の組のリールが止まって勝ち組を発表した
@@ -24,6 +25,7 @@
   // 画面だけの数（UC6。ゲームの数ではない）
   var PRESET_TRIES = 200; // 見本を探すシードの数
   var MID_AFTER = 6; // 見本 show:mid：この組数が歌ったあと（完了条件「6組目のあと」）
+  var EXTRAS_ALL_MIN_H = 700; // 本番の番組の札を全部出す高さ（これより低い画面は1段だけ。グラフを高くする show.css の min-height と同じ）
   var CHART_TOP = 60; // グラフの縦軸の上（%）。下は 0
   var CHART_LINES = [20, 40]; // グラフの横の目盛り（%）
   var CHART_W = 1000; // SVG の座標の幅（viewBox。preserveAspectRatio none で枠に合わせて伸ばす）
@@ -47,12 +49,80 @@
   // ======================================================================
   // order（曲順の発表）
   // ======================================================================
+  // T-711（企画書16.2〜16.4。D-077〜D-080）：約束を守るか、今年の話題をトリ・大トリに割り込ませるかを迷う画面
+  // - 行の左に位置の名前（slots[].slotKey。声がけの枠でない位置は名前なし）。約束の枠どおりの位置にいる歌手は、位置の札が緑の「声」の札を
+  //   兼ねる（ui.slotOnChip と同じ考え）。枠から動いた歌手（slotKey が booked と違う）は行を赤くし、名前の下に「約束 大トリ」の赤い札
+  // - 上の箱（.od-deal）は左が「得」（見込み・今年の話題の上乗せ surgedBoost）、右が「払う」。右は次の3つのどれか（data-deal）：
+  //     keep：約束どおりで払うものなし／ go：話題の歌手をトリ・大トリへ1回で入れ替えるボタン（▲▼を何度も押さなくてよい）／
+  //     pay：order.adjust があるとき。調整費・残り・機嫌の下がり（エンジンの見込みのまま）
+  //   箱の高さはどれでも同じ（入れ替えても、行と▲▼が指の下で動かない）
+  // - 確定：order.adjust がなければ1タップのまま。あれば2回押し（主ボタンに data-confirm。1回目は描き直さずに箱と字を変えるだけ、
+  //   すぐの二度押しは ui.notice.tooSoon で受けない、ほかを押すとやめる）。左に「約束に戻す」（data-restore。1回で全部の歌手を枠に戻す）
+  // - 急な話の時刻は見出しの上の行（1行増やさない。H-066）
   var orderKeep = { top: null }; // 入れ替えたあとに一覧の送り位置を戻す（画面の中だけ）
+  var ask = { on: false, at: 0, queued: false, root: null }; // 調整の確定の確かめ。at：1回目の時刻、root：画面の根、queued：次に描いたとき1回目を押した形にする（見本）
   ui.onNewGame(function () {
     orderKeep.top = null;
+    ask.on = false;
+    ask.queued = false;
   });
 
-  function swapButton(label, mark, a, b, listBox) {
+  function findBy(list, key, id) {
+    for (var i = 0; i < list.length; i++) if (list[i][key] === id) return list[i];
+    return null;
+  }
+
+  function slotShort(key) {
+    var s = key ? findBy(Dopa.config.booking.slots, 'key', key) : null;
+    return s ? s.short : null;
+  }
+
+  // 約束の枠から動いているか（曲順の確定の前も、本番の途中も同じ見分け方）
+  function isAway(slot) {
+    return !!slot.booked && slot.booked !== slot.slotKey;
+  }
+
+  // 位置の札：slotKey の短い名前。約束の枠どおりの歌手なら、枠の札（data-booked）を兼ねて緑の「声」にする。名前のない位置は null
+  function posChip(slot, cls) {
+    var text = slotShort(slot.slotKey);
+    if (!text) return null;
+    var kept = !!slot.booked && !isAway(slot);
+    return el('span', { class: 'pos-chip ' + cls + (kept ? ' kept' : ''), 'data-pos': slot.slotKey, 'data-booked': kept ? slot.booked : null, 'data-nowrap': true, text: text });
+  }
+
+  // イベント枠で、いまそこにいる歌手がテーマに合う（featureFit）ときの印（★テーマの札の代わり。効き目が出る）
+  function fitChip(o, i) {
+    return o.featureFit && i === o.featureIndex ? el('span', { class: 'fit-chip', 'data-feature': '1', 'data-nowrap': true, text: '★効く' }) : null;
+  }
+
+  // 1回のタップで曲順を変える（actions() の swap を順に出す）。送り位置は残す
+  function reorder(pairs) {
+    var box = document.querySelector('.od-list');
+    orderKeep.top = box ? box.scrollTop : null;
+    for (var i = 0; i < pairs.length; i++) {
+      var p = pairs[i];
+      if (!ui.act(ui.findActionWith('swap', { a: Math.min(p[0], p[1]), b: Math.max(p[0], p[1]) }))) return;
+    }
+    ui.route();
+  }
+
+  // 「約束に戻す」：約束の枠にいない歌手を、1組ずつ自分の枠の位置へ入れ替える（1組ごとに必ず1組は戻るので、行の数より多くは回らない）
+  function restorePairs(o) {
+    var slots = o.slots.map(function (s) { return { key: s.slotKey, booked: s.booked }; });
+    var out = [];
+    for (var i = 0; i < slots.length; i++) {
+      for (var j = 0; j < slots.length; j++) {
+        if (!slots[i].key || slots[j].booked !== slots[i].key || i === j) continue;
+        out.push([i, j]);
+        var b = slots[i].booked;
+        slots[i].booked = slots[j].booked;
+        slots[j].booked = b;
+      }
+    }
+    return out;
+  }
+
+  function swapButton(label, mark, a, b) {
     var action = a >= 0 ? ui.findActionWith('swap', { a: a, b: b }) : null;
     return el('button', {
       type: 'button',
@@ -61,49 +131,196 @@
       'aria-label': label,
       disabled: !action,
       text: mark,
-      onclick: function () {
-        orderKeep.top = listBox.scrollTop;
-        ui.run(action);
-      },
+      onclick: function () { reorder([[a, b]]); },
     });
   }
 
-  function orderRow(v, o, slot, i, moved, listBox, narrow) {
+  function orderRow(v, o, slot, i, moved, narrow) {
     var s = singerOf(v, slot.singerId);
     var tori = i === o.ootoriIndex ? 'ootori' : i === o.toriIndex ? 'tori' : null;
     var n = o.slots.length;
-    // T-605：左の列は 時刻／組。真ん中は 名前（＋トリ・大トリ）／ 印（顔・ジャンルの印・ランク・持ち味の札・★テーマ。入らなければ折る）で、
-    // 1つのボタン（押すとくわしく見るシート。名前の右の小さな「i」が目印）。ジャンルの名前の字は印（ジャンルの印）に替えた
-    // 狭い形（T-605 の直し）では、トリ・大トリの札を印の行（狭い形の印のうしろ）に移し、名前の行を名前に使う（幅320でも名前を切らない）
-    var toriText = tori === 'ootori' ? '大トリ' : 'トリ';
-    var onChip = tori ? ui.slotOnChip(s, toriText) : null; // T-709：声がけの枠どおりの位置なら、位置の札が枠の札を兼ねる
-    var toriChip = tori ? el('span', { class: 'chip gold od-tori' + (onChip ? ' with-voice' : ''), 'data-tori': tori, 'data-booked': onChip, 'data-nowrap': true, text: toriText }) : null;
+    var away = isAway(slot);
+    var pos = posChip(slot, 'od-pos');
+    if (pos && tori) pos.setAttribute('data-tori', tori);
+    // T-605：真ん中は 名前 ／ 印（顔・ジャンルの印・ランク・持ち味の札・★テーマ。低い画面は狭い形）で、1つのボタン（押すとくわしく見るシート。
+    // 名前の右の小さな「i」が目印）。印のうしろに、動いた歌手の約束の枠・今年の話題と上乗せ・イベント枠の効き目
+    var tag = null;
+    var fit = null;
+    if (s) {
+      tag = ui.singerTag(s, { narrow: narrow, booked: away, surged: true });
+      if (slot.surgedBoost) tag.appendChild(el('span', { class: 'od-boost', 'data-boost': String(slot.surgedBoost), 'data-nowrap': true, text: ui.fmt.points(slot.surgedBoost) }));
+      fit = fitChip(o, i);
+      if (fit) tag.appendChild(fit);
+    }
+    var marks = (away ? 1 : 0) + (s && s.surged ? 1 : 0) + (fit ? 1 : 0);
     var main = s
       ? el('button', {
         type: 'button',
         class: 'od-main od-who',
         'data-info': s.id,
         'aria-label': s.name + 'をくわしく見る',
-        onclick: function () { ui.singerInfo.open(s.id); },
+        // シートを開いても、確定の確かめ（1回目）は残す（画面の根の「ほかを押すとやめる」に届けない）
+        onclick: function (e) {
+          if (e && e.stopPropagation) e.stopPropagation();
+          ui.singerInfo.open(s.id);
+        },
       }, [
         el('span', { class: 'od-name-line' }, [
           el('span', { class: 'od-name', 'data-name': 'clip', 'data-sname': s.id, text: s.name }),
-          narrow || onChip ? null : toriChip,
           el('span', { class: 'sg-info-i od-i', 'aria-hidden': 'true', text: 'i' }),
         ]),
-        el('span', { class: 'od-tag-line' }, [ui.singerTag(s, { narrow: narrow, booked: !onChip }), narrow || onChip ? toriChip : null]),
+        el('span', { class: 'od-tag-line' }, [tag]),
       ])
       : el('span', { class: 'od-main' }, [el('span', { class: 'od-name', 'data-name': 'clip', text: slot.singerId })]);
-    return el('li', { class: 'od-row team-' + slot.team + (moved ? ' moved' : '') + (tori ? ' is-' + tori : ''), 'data-index': i, 'data-singer': slot.singerId }, [
+    return el('li', {
+      class: 'od-row team-' + slot.team + (moved ? ' moved' : '') + (tori ? ' is-' + tori : '') + (s && s.surged ? ' hot' : '') + (away ? ' away' : '') + (fit ? ' fits' : '') + (marks ? ' marked' : '') + (marks > 1 ? ' busy' : ''),
+      'data-index': i,
+      'data-singer': slot.singerId,
+      'data-away': away ? slot.booked : null,
+    }, [
       el('span', { class: 'od-left' }, [
-        el('span', { class: 'od-time', 'data-nowrap': true, text: slot.timeLabel }),
-        el('span', { class: 'chip od-team team-' + slot.team, 'data-nowrap': true, text: teamLabel(v, slot.team) }),
+        pos,
+        el('span', { class: 'od-when' }, [
+          el('span', { class: 'chip od-team team-' + slot.team, 'aria-label': teamLabel(v, slot.team), 'data-nowrap': true, text: teamLabel(v, slot.team).charAt(0) }),
+          el('span', { class: 'od-time', 'data-nowrap': true, text: slot.timeLabel }),
+        ]),
       ]),
       main,
-      swapButton('ひとつ前へ', '▲', i - 1, i, listBox),
-      swapButton('ひとつ後ろへ', '▼', i, i + 1 < n ? i + 1 : -1, listBox),
+      swapButton('ひとつ前へ', '▲', i - 1, i),
+      swapButton('ひとつ後ろへ', '▼', i, i + 1 < n ? i + 1 : -1),
     ]);
   }
+
+  // トリ・大トリへ1回で入れ替えられる話題の歌手（払うものがまだないとき）：上乗せの大きい2つの位置（surgedClosing）にいない歌手。
+  // 2組いれば、自分の約束のない歌手を先に
+  function hotToMove(o) {
+    var list = o.slots.map(function (x, i) { return { x: x, i: i }; }).filter(function (z) { return z.x.surgedBoost > 0 && !z.x.surgedClosing; });
+    return list.filter(function (z) { return !z.x.booked; })[0] || list[0] || null;
+  }
+
+  function goButton(o, hot, name, to, label) {
+    if (to === null || !ui.findActionWith('swap', { a: hot.i, b: to })) return null;
+    return el('button', {
+      type: 'button',
+      class: 'od-go',
+      'data-goto': o.slots[to].slotKey,
+      'data-pair': hot.i + ':' + to,
+      'aria-label': name + 'を' + label + 'へ（いまの' + label + 'と入れ替え）',
+      onclick: function () { reorder([[hot.i, to]]); },
+    }, [
+      el('span', { class: 'od-go-to', 'data-nowrap': true, text: label + 'へ' }),
+      el('span', { class: 'od-go-plus', 'data-nowrap': true }, [el('span', { class: 'od-wide', text: 'さらに' }), ui.fmt.points(Dopa.config.show.surged.closing)]),
+    ]);
+  }
+
+  // 機嫌が下がる歌手：1組なら名前、2組からは数（どの行かは赤い行で分かる。狭い箱で名前を途中で切らない）
+  function moodWho(v, o) {
+    return o.adjust.length > 1 ? '赤い行の' + o.adjust.length + '組' : singerOf(v, o.adjust[0].singerId).name;
+  }
+
+  function dealBox(v, o, narrow) {
+    var hots = o.slots.filter(function (x) { return x.surgedBoost > 0; });
+    var nameOf = function (x) { return singerOf(v, x.singerId).name; };
+    var pay = o.adjust.length > 0;
+    var hot = pay ? null : hotToMove(o);
+    var item = function (label, value, cls) {
+      return el('span', { class: 'od-pay-item', 'data-nowrap': true }, [label + ' ', el('strong', { class: cls, text: value })]);
+    };
+    // 「得」に大きく出す話題の歌手：入れ替えを勧めている歌手、なければトリ・大トリにいる歌手、なければ先頭の歌手
+    var main = hot ? hot.x : hots.filter(function (x) { return x.surgedClosing; }).pop() || hots[0] || null;
+    var right;
+    if (pay) {
+      var neg = o.leftAfterAdjust < 0;
+      right = [
+        item('調整費', ui.fmt.money(o.adjustCost), 'od-cost'),
+        el('span', { class: 'od-pay-item', 'data-nowrap': true }, ['残り ', el('strong', { class: 'od-left-after' + (neg ? ' neg' : ''), text: ui.fmt.money(o.leftAfterAdjust) }), neg ? el('span', { class: 'od-cut', text: '→ケチ進行' }) : null]),
+        el('span', { class: 'od-pay-item od-mood', 'data-name': 'clip', 'data-mood': String(o.adjust.length), text: '機嫌↓ ' + moodWho(v, o) }),
+        el('span', { class: 'od-more', text: '出来が下振れしやすい' }),
+      ];
+    } else if (hot) {
+      var name = nameOf(hot.x);
+      right = [
+        el('span', { class: 'od-more od-go-who', 'data-name': 'clip', text: name + 'を動かす？' }),
+        el('span', { class: 'od-gos' }, [goButton(o, hot, name, o.toriIndex, 'トリ'), goButton(o, hot, name, o.ootoriIndex, '大トリ')]),
+      ];
+    } else {
+      right = o.slots.some(function (x) { return !!x.booked; })
+        ? [el('span', { class: 'od-keep', 'data-nowrap': true, text: '緑は約束の枠' }), el('span', { class: 'od-keep-sub', 'data-nowrap': true, text: '動かすと調整費' })]
+        : [el('span', { class: 'od-keep-sub', 'data-nowrap': true, text: '約束した歌手はいない' })];
+    }
+    return el('section', { class: 'od-deal' + (pay ? ' pay' : ''), 'data-deal': pay ? 'pay' : hot ? 'go' : 'keep' }, [
+      el('p', { class: 'od-now' }, [
+        el('span', { class: 'od-sum-label', 'data-nowrap': true, text: '見込み' }),
+        el('strong', { class: 'chip od-outlook outlook-' + o.outlook.key, 'data-nowrap': true, text: o.outlook.label }),
+        el('span', { class: 'od-more od-count', 'data-nowrap': true, text: '出場 ' + o.slots.length + '組' }),
+      ]),
+      el('p', { class: 'od-gain' }, main
+        ? [
+          el('span', { class: 'od-gain-head' + (main.surgedClosing ? ' big' : ''), 'data-gain': main.singerId, 'data-nowrap': true }, [
+            el('span', { class: 'sg-surged', text: '話題' }),
+            el('span', { class: 'od-gain-value' }, [el('span', { class: 'od-gain-unit', text: '視聴率 ' }), el('strong', { text: ui.fmt.points(main.surgedBoost) })]),
+          ]),
+          el('span', { class: 'od-gain-who', 'data-name': 'clip', text: nameOf(main) + (hot && narrow ? 'を' : 'の時間') }),
+        ].concat(hots.filter(function (x) { return x !== main; }).map(function (x) {
+          return el('span', { class: 'od-more od-gain-other', 'data-gain': x.singerId, 'data-name': 'clip', text: nameOf(x) + ' ' + ui.fmt.points(x.surgedBoost) });
+        }))
+        : [el('span', { class: 'od-hint', text: '▲▼で隣と入れ替え' })]),
+      // 確かめのあいだだけ、低い画面では「得」の場所に出す（高い画面は「払う」の側に元から出ている）
+      pay ? el('p', { class: 'od-warn', text: '機嫌が下がると出来が下振れしやすい' }) : null,
+      el('div', { class: 'od-pay' }, right),
+    ]);
+  }
+
+  // 主ボタンの行：約束どおりなら「決めて先へ」だけ（1タップ）。調整があれば「約束に戻す」と、2回押しの「決めて先へ」
+  function orderActions(o) {
+    var go = ui.findAction('proceed');
+    if (!o.adjust.length) return ui.primaryRow('決めて先へ', go);
+    return el('div', { class: 'actions row od-actions' }, [
+      el('button', { type: 'button', class: 'ghost od-restore', 'data-restore': '1', text: '約束に戻す', onclick: function () { reorder(restorePairs(view().order)); } }),
+      el('button', {
+        type: 'button',
+        class: 'primary od-decide',
+        'data-primary': true,
+        'data-confirm': true,
+        'aria-pressed': 'false',
+        disabled: !go,
+        onclick: function (e) {
+          if (!ask.on) {
+            if (e && e.stopPropagation) e.stopPropagation(); // 画面の根の「ほかを押すとやめる」に届けない
+            return setAsk(true);
+          }
+          if (ui.notice.tooSoon(ask.at, e)) return e.stopPropagation(); // 1回目の二度押しでは決めない
+          ask.on = false;
+          ui.run(ui.findAction('proceed'));
+        },
+      }, [
+        el('span', { class: 'od-decide-text', 'data-nowrap': true, text: '決めて先へ' }),
+        el('span', { class: 'od-decide-cost', 'data-nowrap': true, text: '調整費 ' + ui.fmt.money(o.adjustCost) }),
+      ]),
+    ]);
+  }
+
+  // 1回目を押した形・もとの形に、その場で直す（描き直さない）
+  function setAsk(on) {
+    ask.on = on;
+    if (on) ask.at = now();
+    var root = ask.root;
+    var b = root ? root.querySelector('.od-decide') : null;
+    if (!b) return;
+    root.classList.toggle('asking', on);
+    b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    b.querySelector('.od-decide-text').textContent = on ? 'もう一度押す' : '決めて先へ';
+  }
+  // 自己テストと見本が使う：確かめの途中か、1回目の時刻、1回目を押した形で描く
+  ui.orderAsk = {
+    on: function () { return ask.on; },
+    at: function () { return ask.at; },
+    queue: function () { ask.queued = true; },
+    open: function () {
+      ask.queued = true;
+      ui.show('order');
+    },
+  };
 
   function renderOrder(root, ctx) {
     var v = view();
@@ -117,30 +334,26 @@
     var narrow = ui.listTagNarrow();
     var listBox = el('ol', { class: 'od-list scroll', 'aria-label': '曲順' });
     o.slots.forEach(function (slot, i) {
-      listBox.appendChild(orderRow(v, o, slot, i, moved.indexOf(i) >= 0, listBox, narrow));
+      listBox.appendChild(orderRow(v, o, slot, i, moved.indexOf(i) >= 0, narrow));
     });
-    root.appendChild(
-      el('div', { class: 'screen show-order order fit' + (narrow ? ' rows-narrow' : '') }, [
-        ui.eventHead(v, '曲順の発表', '後半ほど見ている人が多い。最後の2組がトリと大トリ。'),
-        el('section', { class: 'od-sum' }, [
-          el('p', { class: 'od-sum-row' }, [
-            el('span', { class: 'od-sum-label', 'data-nowrap': true, text: '見込み' }),
-            el('strong', { class: 'chip od-outlook outlook-' + o.outlook.key, 'data-nowrap': true, text: o.outlook.label }),
-            el('span', { class: 'od-sum-label', 'data-nowrap': true, text: '出場' }),
-            el('strong', { class: 'od-count', 'data-nowrap': true, text: o.slots.length + '組' }),
-          ]),
-          o.guestAt
-            ? el('p', { class: 'od-sum-row od-guest', 'data-guest': o.guestAt.timeLabel }, [
-              el('span', { class: 'od-sum-label', 'data-nowrap': true, text: '急な話' }),
-              el('strong', { class: 'chip gold', 'data-nowrap': true, text: o.guestAt.timeLabel + ' に中継' }),
-            ])
-            : null,
-          el('p', { class: 'od-hint', text: '▲▼で隣と入れ替え。そのままでも進める。' }),
-        ]),
-        listBox,
-        ui.primaryRow('決めて先へ', ui.findAction('proceed')),
-      ]),
-    );
+    var head = ui.eventHead(v, '曲順の発表');
+    if (o.guestAt) head.querySelector('.ev-kicker').appendChild(el('span', { class: 'od-guest', 'data-guest': o.guestAt.timeLabel, 'data-nowrap': true, text: '急な話 ' + o.guestAt.timeLabel }));
+    var screen = el('div', { class: 'screen show-order order fit' + (narrow ? ' rows-narrow' : '') }, [
+      head,
+      dealBox(v, o, narrow),
+      listBox,
+      orderActions(o),
+    ]);
+    root.appendChild(screen);
+    // 高い画面でも、印が2行に折れて8組が入らないときは、印を1行だけにする（大事な札から並べる。show.css の .tight）
+    if (!narrow && listBox.scrollHeight > listBox.clientHeight) screen.classList.add('tight');
+    ask.on = false;
+    ask.root = screen;
+    screen.addEventListener('click', function () { if (ask.on) setAsk(false); }); // 確かめのあいだに、ほかを押したらやめる
+    if (ask.queued) {
+      ask.queued = false;
+      setAsk(true);
+    }
     if (orderKeep.top !== null) {
       listBox.scrollTop = orderKeep.top;
       orderKeep.top = null;
@@ -372,11 +585,14 @@
 
   // 歌手の紹介の行（組と印とジャンル）。T-605：本番は狭い形の印（顔・ジャンルの印・ランク。企画書15.2a）。本番ではシートを開かない
   // （自動で進む画面なので、印だけにした）
+  // T-711：今年の話題の歌手は、ジャンルの名前の代わりに上乗せを出す（行を増やさない）
   function introLine(v, slot, singer) {
     return el('p', { class: 'sh-now-intro' }, [
       el('span', { class: 'chip sh-now-team team-' + slot.team, 'data-nowrap': true, text: teamLabel(v, slot.team) }),
       singer ? ui.singerTag(singer, { narrow: true }) : null,
-      singer ? el('span', { class: 'sh-now-genre', 'data-name': 'clip', text: singer.genreLabel }) : null,
+      slot.surgedBoost
+        ? el('span', { class: 'sg-surged', 'data-effect': 'surged', 'data-nowrap': true }, [el('span', { class: 'od-wide', text: '話題 ' }), ui.fmt.points(slot.surgedBoost)])
+        : singer ? el('span', { class: 'sh-now-genre', 'data-name': 'clip', text: singer.genreLabel }) : null,
     ]);
   }
 
@@ -386,7 +602,7 @@
     var s = singerOf(v, next.singerId);
     var t = toriOf(i, sh);
     return el('p', { class: 'sh-next', 'data-next': i }, [
-      el('span', { class: 'sh-next-label', 'data-nowrap': true, text: '次 ' + next.timeLabel }),
+      el('span', { class: 'sh-next-label', 'data-nowrap': true }, ['次', el('span', { class: 'sh-next-time', text: ' ' + next.timeLabel })]), // 時刻は狭い画面では省く（名前を切らない）
       s ? ui.singerTag(s, { narrow: true }) : null,
       el('span', { class: 'sh-next-name', 'data-name': 'clip', 'data-sname': s ? s.id : null, text: s ? s.name : next.singerId }),
       t ? el('span', { class: 'chip gold sh-next-tori', 'data-nowrap': true, text: t }) : null,
@@ -394,11 +610,17 @@
   }
 
   // 全員のあと：勝ち組の発表（view.show.winner・winnerLabel。組の名前は view.teams）。sh は全員のあとの view.show
+  // T-711（T-407 の完了条件2）：最後の組が伝説の名演なら、この札に金の光と「★伝説の名演★ 歌手」の札も出す（発表の時刻と待ちは変えない）
   function doneCard(v, sh) {
     var w = sh.winner || null;
+    var last = sh.slots[sh.slots.length - 1];
+    var gold = !!last && last.grade === Dopa.config.producer.legendGrade;
+    var star = gold ? singerOf(v, last.singerId) : null;
     var fresh = !!stage && stage.announced && !ui.motion.reduced();
-    return el('section', { class: 'sh-now is-done' + (w ? ' win-' + w : '') + (fresh ? ' enter' : ''), 'data-winner': w || '' }, [
+    return el('section', { class: 'sh-now is-done' + (w ? ' win-' + w : '') + (gold ? ' grade-legend' : '') + (fresh ? ' enter' : ''), 'data-winner': w || '' }, [
+      gold ? el('span', { class: 'sh-legend-glow', 'aria-hidden': 'true' }) : null,
       el('div', { class: 'sh-now-body' }, [
+        gold ? el('p', { class: 'sh-legend-tag', 'data-name': 'clip', text: '★' + last.gradeLabel + '★ ' + (star ? star.name : '') }) : null,
         el('p', { class: 'sh-now-kicker', 'data-nowrap': true, text: '放送終了　全' + sh.total + '組が歌い終えた' }),
         el('p', { class: 'sh-now-name sh-winner', 'data-nowrap': true, text: w ? sh.winnerLabel : '結果発表へ' }),
       ]),
@@ -432,6 +654,7 @@
     }
     var s = singerOf(v, cur.singerId);
     var tori = toriOf(singing, sh);
+    var posName = slotShort(cur.slotKey);
     var fresh = !!stage && stage.fresh && stage.index === singing;
     var deco = fresh && !ui.motion.reduced();
     var gradeKey = reel ? null : cur.grade;
@@ -450,7 +673,11 @@
     return el('section', { class: cls, 'data-singing': singing }, [
       gradeKey === 'legend' ? el('span', { class: 'sh-legend-glow', 'aria-hidden': 'true' }) : null,
       el('div', { class: 'sh-now-body' }, [
-        el('p', { class: 'sh-now-kicker', 'data-nowrap': true, text: cur.timeLabel + '　' + (singing + 1) + '／' + sh.total + '組目' + (tori ? '　' + tori : '') }),
+        // T-711：位置の名前（声がけの枠の位置だけ）。イベント枠の効き目が出る歌手なら「★効く」
+        el('p', { class: 'sh-now-kicker', 'data-nowrap': true }, [
+          cur.timeLabel + '　' + (singing + 1) + '／' + sh.total + '組目' + (posName ? '　' + posName : ''),
+          sh.featureFit && singing === sh.featureIndex ? el('span', { class: 'sh-now-fit', 'data-effect': 'feature' }, ['★', el('span', { class: 'od-wide', text: '効く' })]) : null,
+        ]),
         el('p', { class: 'sh-now-name', 'data-name': 'clip', 'data-sname': s ? s.id : null, text: s ? s.name : cur.singerId }),
         introLine(v, cur, s),
         gradeKey === 'legend' ? el('p', { class: 'sh-legend-tag', 'data-nowrap': true, text: '★ ' + cur.gradeLabel + ' ★' }) : nextLine(v, sh, singing + 1),
@@ -537,16 +764,20 @@
     var cur = i === curIndex;
     var isNext = i === nextIndex;
     var t = toriOf(i, sh);
-    var onChip = t ? ui.slotOnChip(s, t) : null;
+    var away = isAway(slot);
+    // T-711：左の列は、声がけの枠の位置なら位置の名前（約束の枠どおりの歌手なら緑で、枠の札を兼ねる）、ほかの位置は時刻
+    var pos = posChip(slot, 'sh-row-pos' + (t ? ' sh-row-tori' : ''));
+    var hit = sh.featureFit && i === sh.featureIndex;
     var gradeCell;
     if (slot.grade) gradeCell = el('span', { class: 'sh-row-grade g-' + slot.grade, 'data-grade': slot.grade, 'data-nowrap': true, text: slot.gradeLabel + ' +' + slot.score });
     else gradeCell = el('span', { class: 'sh-row-grade none', 'data-nowrap': true, text: cur && singing ? '歌唱中' : isNext ? '次' : '—' });
-    return el('li', { class: 'sh-row team-' + slot.team + (slot.grade ? ' sung' : '') + (cur ? ' current' : '') + (isNext ? ' next' : ''), 'data-index': i, 'data-singer': slot.singerId }, [
-      el('span', { class: 'sh-row-time', 'data-nowrap': true, text: slot.timeLabel }),
+    return el('li', { class: 'sh-row team-' + slot.team + (slot.grade ? ' sung' : '') + (cur ? ' current' : '') + (isNext ? ' next' : ''), 'data-index': i, 'data-singer': slot.singerId, 'data-away': away ? slot.booked : null }, [
+      el('span', { class: 'sh-row-left', title: slot.timeLabel }, [pos || el('span', { class: 'sh-row-time', 'data-nowrap': true, text: slot.timeLabel })]),
       s ? ui.singerTag(s, { narrow: true }) : null, // T-605：狭い形の印（顔・ジャンルの印・ランク）
       el('span', { class: 'sh-row-name', 'data-name': 'clip', 'data-sname': s ? s.id : null, text: s ? s.name : slot.singerId }),
-      s && !onChip ? ui.slotBadge(s.booked) : null, // T-709：声がけの枠の札（幅320では出さない。show.css）
-      t ? el('span', { class: 'chip gold sh-row-tori' + (onChip ? ' with-voice' : ''), 'data-booked': onChip, 'data-nowrap': true, text: t }) : null,
+      away ? ui.slotBadge(slot.booked) : null, // T-709：約束の枠から動かした歌手の、約束の枠の札（赤。幅320では出さない。show.css）
+      slot.surgedBoost ? el('span', { class: 'sg-surged sh-row-hot', 'data-surged': slot.singerId, 'data-nowrap': true }, ['話', el('span', { class: 'od-wide', text: '題' })]) : null,
+      hit ? el('span', { class: 'fit-chip', 'data-feature': '1', 'data-nowrap': true, text: '★' }) : null,
       gradeCell,
     ]);
   }
@@ -568,9 +799,14 @@
     var list = el('ol', { class: 'sh-list scroll', 'aria-label': '出来の一覧' }, sh.slots.map(function (slot, i) {
       return slotRow(v, sh, slot, i, curIndex, nextIndex, spin);
     }));
+    var hotHead = Dopa.config.show.texts.extras.surged.split('{')[0];
+    // T-711：今年の話題の札（歌手の名前が入る。D-079）は先頭に置き、名前を切らない（1行に入らなければ、この札だけ2行に折る）
+    var isHot = function (x) { return x.indexOf(hotHead) === 0; };
     var extras = sh.extras.length
-      ? el('ul', { class: 'sh-extras', 'aria-label': '番組の顔ぶれ' }, sh.extras.map(function (x) {
-        return el('li', { class: 'chip', 'data-name': 'clip', text: x });
+      ? el('ul', { class: 'sh-extras', 'aria-label': '番組の顔ぶれ' }, sh.extras.filter(isHot).concat(sh.extras.filter(function (x) { return !isHot(x); })).map(function (x) {
+        return isHot(x)
+          ? el('li', { class: 'chip hot' }, [el('span', { class: 'od-wide', text: x.slice(0, x.indexOf('話題')) }), x.slice(x.indexOf('話題'))]) // 幅320では「今年の」を省く
+          : el('li', { class: 'chip', 'data-name': 'clip', text: x });
       }))
       : null;
     // 線が伸びる飾り：止まった直後で、この組の前の線があるとき（動きを減らす設定では付けない）
@@ -625,6 +861,13 @@
       actions,
     ]);
     root.appendChild(screen);
+    // 低い画面の番組の札は1段だけ：入らずに次の段へ折れた札は出さない（「…」だけの札を並べない）
+    if (extras && globalThis.innerHeight < EXTRAS_ALL_MIN_H) {
+      var firstLi = extras.firstElementChild;
+      Array.prototype.forEach.call(extras.children, function (li) {
+        if (li.offsetTop >= firstLi.offsetTop + firstLi.offsetHeight) li.hidden = true;
+      });
+    }
     // いま歌っている・歌った組（なければ次の組。全員のあとは大トリ）が一覧の箱の中に見えるように送る（決まった位置なので見本でも同じ絵）
     var focus = list.querySelector('.sh-row.current') || list.querySelector('.sh-row.next') || (sh.done ? list.lastElementChild : null);
     if (focus) list.scrollTop = Math.max(0, focus.offsetTop - list.clientHeight / 2 + focus.offsetHeight / 2);
@@ -690,6 +933,28 @@
     };
   }
 
+  // 見本 order:hot・adjust・confirm（T-711）：声がけしていない今年の話題の歌手がトリ・大トリでない位置にいる、1年目の8組の曲順の発表。
+  // ok(state) が true になる最初のシード。急な話は guest が true なら呼ぶ
+  function hotOrder(seed, guest, ok) {
+    var full = Dopa.config.cast.perTeam * 2;
+    for (var s = seed; s < seed + PRESET_TRIES; s++) {
+      ui.pace.reset(true);
+      ui.newGame(s);
+      if (!driveWith(function (v, st) { return ui.at('order', 1)(v, st) || v.year > 1; }, function (st, acts) {
+        return guest && st.phase === 'guest' ? firstOf(acts, 'inviteGuest') : null;
+      }) || ui.app.state.phase !== 'order') continue;
+      var o = view().order;
+      var hot = hotToMove(o);
+      if (o.slots.length !== full || !hot || hot.x.booked || (guest && !o.guestAt)) continue;
+      if (!ok || ok(hot, o)) return true;
+    }
+    return false;
+  }
+  function hotTo(hot, index) {
+    ui.act(ui.findActionWith('swap', { a: hot.i, b: index }));
+    return view().order;
+  }
+
   ui.defineScreen('order', {
     render: renderOrder,
     // 画面を離れるとき：くわしく見るシートを閉じる（T-605）
@@ -716,6 +981,26 @@
           if (ok && ui.app.state.phase === 'order' && v.year === 1 && v.order.slots.length === full - 1 && v.order.guestAt) return true;
         }
         return false;
+      },
+      // 今年の話題の歌手がいて、急な話もある年（動かす前。「トリへ」「大トリへ」が出ている。H-066 の「急な話の行が出る年の8組」もこれで見る）
+      hot: function (seed) {
+        return hotOrder(seed, true);
+      },
+      // 話題の歌手を大トリに入れて、調整の見込みが出ている（払ったあとの残りが0以上の最初のシード）
+      adjust: function (seed) {
+        return hotOrder(seed, false, function (hot, o) {
+          var after = hotTo(hot, o.ootoriIndex);
+          return after.adjust.length > 0 && after.leftAfterAdjust >= 0;
+        });
+      },
+      // 確定の1回目を押したところ（払うと残りが0を割って、ケチ進行になる年。字がいちばん多い）
+      confirm: function (seed) {
+        var ok = hotOrder(seed, true, function (hot, o) {
+          var after = hotTo(hot, o.ootoriIndex);
+          return after.adjust.length > 0 && after.leftAfterAdjust < 0;
+        });
+        if (ok) ui.orderAsk.queue();
+        return ok;
       },
     },
   });
@@ -775,6 +1060,16 @@
           }
         }
         return false;
+      },
+      // T-711：約束を破って話題の歌手をトリに入れた年の、トリが歌ったところ（order:adjust と同じ年。上乗せの印と、動かした歌手の赤い札）
+      hot: function (seed) {
+        if (!hotOrder(seed, false, function (hot, o) {
+          var after = hotTo(hot, o.toriIndex);
+          return after.adjust.length > 0 && after.leftAfterAdjust >= 0;
+        })) return false;
+        ui.act(ui.findAction('proceed'));
+        if (!ui.drive(ui.at('show', 1))) return false;
+        return performTo(view().show.toriIndex + 1);
       },
       // 急な話を呼んだ年の本番の途中（T-503。D-057 (2)）：急な話は呼ぶ（inviteGuest）決まった操作（ほかは ui.drive の見本の進め方）で、
       // 1年目の本番に急な話の時刻（view.show.guestAt）がある最初のシード。自局の線が急な話の時刻を越える組まで歌ったところの静止画

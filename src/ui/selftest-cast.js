@@ -454,9 +454,9 @@
       var box = b.closest('[data-release-box]');
       var got = [shownText(box, '.rl-penalty'), shownText(box, '.rl-left')];
       if (got[0] !== ui.fmt.money(row.release.penalty) || got[1] !== ui.fmt.money(row.release.leftAfter)) return '見込みが ' + got.join('・') + '（view は ' + row.release.penalty + '・' + row.release.leftAfter + '）';
-      // 取り返しのつかないこと（D-081 (2)）：高い画面は見出しの1行、低い画面はシートに全部
-      var warn = narrow() ? box.querySelector('.rl-note').textContent : ctx.root.querySelector('.of-bk-title').textContent;
-      var miss = ['声がけ料は戻ら', '今年は', '頼め', '来年は声がけ', '断られやすい'].filter(function (w) { return warn.indexOf(w) < 0; });
+      // 取り返しのつかないこと（D-081 (2)）：高い画面は見出しの1行（要点）、低い画面はシートに全部。見えている字だけを数える（H-071 (3)）
+      var warn = (narrow() ? box.querySelector('.rl-note') : ctx.root.querySelector('.of-bk-title')).innerText;
+      var miss = ['声がけ料は戻ら', '今年は', '頼め', '来年は声がけ'].concat(narrow() ? ['断られやすい'] : []).filter(function (w) { return warn.indexOf(w) < 0; });
       if (miss.length) return '確かめの字「' + warn + '」に ' + miss.join('・') + ' がない';
       if (!shownText(b, '.rl-on') || shownText(b, '.rl-off')) return 'ボタンの字が「もう一度」に変わらない';
       tapAt(b, ui.releaseAsk.at(), ui.notice.tapGuardMs - 1);
@@ -477,6 +477,30 @@
       if (ctx.root.querySelector('.ev-desc').textContent.indexOf(ui.fmt.money(row.release.penalty)) < 0) return '払った違約金の1行がない';
       if (!ui.findAction('autoOffer') || !ctx.root.querySelector('[data-auto]')) return '空いた枠を打診で埋められない';
       return { ok: true, detail: id + '：違約金 ' + got[0] + '・残り ' + got[1] };
+    });
+  }, { screen: 'offer' });
+
+  // H-071 (1)：高い画面で一覧をいちばん下の声がけ済みの升まで送っていても、確かめの見出しが一覧の箱の中に見え、升に重ならない。
+  // 出したり消したりで、升の位置はずれない
+  ui.registerSelfTest('offer：高い画面で一覧を送っていても、取り消しの確かめの見出しが見える（H-071）', function (ctx) {
+    if (!listOpen(ctx.root) || narrow()) return { ok: true, detail: '一覧でないか、低い画面（シートで確かめる）' };
+    if (!releasable(view()).length) return { ok: true, detail: '取り消せる歌手がいない' };
+    return restoring(function () {
+      ui.show('offer');
+      var box = ctx.root.querySelector('.of-list');
+      var all = box.querySelectorAll('.of-bk [data-release]');
+      var b = all[all.length - 1];
+      var cell = b.closest('.of-bk');
+      box.scrollTop = cell.getBoundingClientRect().top - box.getBoundingClientRect().top - 24; // 升のすぐ上に見出しの分だけ残す
+      if (box.scrollTop < 40) return { ok: true, detail: '一覧を送れない（' + box.scrollTop + 'px）' };
+      var top0 = b.getBoundingClientRect().top;
+      b.click();
+      var t = ctx.root.querySelector('.of-bk-title').getBoundingClientRect();
+      var r = box.getBoundingClientRect();
+      if (t.top < r.top - 1 || t.bottom > r.bottom + 1) return '見出しが箱の外（' + Math.round(t.top) + '、箱は ' + Math.round(r.top) + 'から）';
+      if (Math.abs(b.getBoundingClientRect().top - top0) > 1) return '確かめで升が ' + Math.round(b.getBoundingClientRect().top - top0) + 'px ずれた';
+      if (t.bottom > cell.getBoundingClientRect().top + 2) return '見出しが押した升に重なる';
+      return { ok: true, detail: '一覧を ' + Math.round(box.scrollTop) + 'px 送っても見える' };
     });
   }, { screen: 'offer' });
 

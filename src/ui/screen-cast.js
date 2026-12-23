@@ -173,9 +173,8 @@
     var title = document.querySelector('.of-bk-title');
     if (title && v.offer) {
       var asking = !!rel.id && !ui.listTagNarrow();
-      title.textContent = '';
-      (asking ? ['声がけ料は戻らず今年は頼めず、来年は声がけ不可', el('span', { class: 'rl-warn-more', text: '・断られやすい' })] : [bookedTitle(v)])
-        .forEach(function (x) { title.appendChild(typeof x === 'string' ? document.createTextNode(x) : x); });
+      // H-071：どの幅でも同じ1行。一覧を送っていても見えるように、確かめのあいだは一覧の上の端に留める（cast.css の .asking）
+      title.textContent = asking ? '声がけ料は戻らず今年は頼めず、来年は声がけ不可' : bookedTitle(v);
       title.parentNode.classList.toggle('asking', asking);
     }
   }

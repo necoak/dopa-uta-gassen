@@ -1014,11 +1014,13 @@ div.of-row.st-cast {
     padding: 0 4px;
   }
 }
-/* 取り消しの確かめの見出し：いちばん後ろの「・断られやすい」は、1行に入る幅のときだけ（シートには全部書く） */
-@media (max-width: 385px) {
-  .rl-warn-more {
-    display: none;
-  }
+/* 取り消しの確かめの見出し：一覧を送っていても、箱の上の端に留める（H-071 (1)） */
+.of-bk-head.asking {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--canvas);
+  box-shadow: 0 2px 0 var(--canvas); /* 余白を足すと一覧の行がずれるので、下の地だけ広げる */
 }
 .of-bk-head.asking .of-bk-unit {
   display: none;
@@ -1039,22 +1041,19 @@ div.of-row.st-cast {
     font-size: var(--fs-min);
   }
 }
-/* 幅320：升と印の行が狭いので、枠の札の前の「声」を省く（T-709）。発表の声がけした行は、勢いを出さない（枠の札と並ばない） */
+/* 幅320：升と印の行が狭いので、枠の札の前の「声」を省く（T-709。曲順は show.css）。発表の声がけした行は、勢いを出さない（枠の札と並ばない） */
 @media (max-width: 339px) {
   .od-row .stag {
     gap: 2px;
   }
-  .of-bk .sg-booked,
-  .od-row .sg-booked {
+  .of-bk .sg-booked {
     padding: 0 2px;
   }
   .announce.rows-narrow .is-booked .an-buzz-num {
     display: none;
   }
   .an-row .sg-booked::before,
-  .of-bk .sg-booked::before,
-  .od-row .sg-booked::before,
-  .od-row .chip.with-voice::before {
+  .of-bk .sg-booked::before {
     content: none;
   }
 }

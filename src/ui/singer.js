@@ -172,11 +172,6 @@
     var slot = slotOf(key);
     return slot ? el('span', { class: 'sg-booked', 'data-booked': slot.key, 'data-nowrap': true, text: slot.short }) : null;
   };
-  // 位置の札（曲順・本番の「トリ」「大トリ」）と同じ字の枠の札は、2つ並べずに位置の札へ「声」を付ける：その枠のキーを返す（違えば null）
-  ui.slotOnChip = function (s, text) {
-    var slot = s ? slotOf(s.booked) : null;
-    return slot && slot.short === text ? slot.key : null;
-  };
 
   // ---- 今年の話題の札（T-710。企画書16.4。D-079）：今年急上昇した歌手（view の singer.surged） ----
   // span.sg-surged[data-surged]。full なら「今年の話題」、狭い所は「話題」

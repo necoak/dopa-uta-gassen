@@ -49,8 +49,8 @@
       if (!low.length) return 'ボタンがない';
       var p = low.filter(function (b) { return b.hasAttribute('data-primary'); });
       if (p.length !== 1) return 'いちばん下の行に主ボタンがない（' + low.length + '個、主ボタン ' + p.length + '個）';
-      var others = low.filter(function (b) { return b !== p[0] && !b.classList.contains('sh-fast'); });
-      return others.length === 0 || 'いちばん下の行に主ボタンと早送りのほかのボタンがある（' + others.length + '個）';
+      var others = low.filter(function (b) { return b !== p[0] && !b.classList.contains('sh-fast') && !b.hasAttribute('data-restore'); });
+      return others.length === 0 || 'いちばん下の行に主ボタンと早送り・約束に戻すのほかのボタンがある（' + others.length + '個）';
     }, { screen: name });
   });
 
@@ -100,6 +100,205 @@
     }
     if (!ui.findAction('proceed')) bad.push('proceed がない');
     return bad.length ? '食い違い: ' + bad.join(', ') : { ok: true, detail: '押せる ' + on + '個' };
+  }, { screen: 'order' });
+
+  // ---- 声がけの枠・調整の見込み・今年の話題（T-711） ----
+  function findBy(list, key, id) {
+    for (var i = 0; i < list.length; i++) if (list[i][key] === id) return list[i];
+    return null;
+  }
+  function shortOf(key) {
+    return key ? findBy(Dopa.config.booking.slots, 'key', key).short : null;
+  }
+  function stateText() {
+    return JSON.stringify(ui.app.state);
+  }
+  // fn を走らせ、state・イベント・確かめの途中・シートを元に戻す
+  function restoring(fn) {
+    var state = ui.app.state;
+    var events = ui.app.events;
+    var asked = ui.orderAsk.on();
+    var sheet = ui.singerInfo.openId();
+    try {
+      return fn();
+    } finally {
+      ui.app.state = state;
+      ui.app.events = events;
+      if (asked) ui.orderAsk.open();
+      else ui.show('order');
+      if (sheet) ui.singerInfo.open(sheet);
+    }
+  }
+  function tapAt(node, at, ms) {
+    var e = new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 });
+    Object.defineProperty(e, 'timeStamp', { value: at + ms });
+    node.dispatchEvent(e);
+  }
+  // 位置の名前と、約束の枠の札（曲順・本番の一覧の行に共通）。悪ければその文
+  function slotMarks(rows, slots) {
+    var n = 0;
+    for (var i = 0; i < slots.length; i++) {
+      var pos = rows[i].querySelectorAll('[data-pos]');
+      if (pos.length !== (slots[i].slotKey ? 1 : 0)) return (i + 1) + '番目の位置の名前が ' + pos.length + '個（slotKey ' + slots[i].slotKey + '）';
+      if (pos.length && (pos[0].getAttribute('data-pos') !== slots[i].slotKey || pos[0].textContent !== shortOf(slots[i].slotKey))) return (i + 1) + '番目の位置の名前が「' + pos[0].textContent + '」';
+      var away = !!slots[i].booked && slots[i].booked !== slots[i].slotKey;
+      if (pos.length && pos[0].classList.contains('kept') !== (!!slots[i].booked && !away)) return (i + 1) + '番目の緑の札（約束の枠どおり）が違う';
+      if (rows[i].getAttribute('data-away') !== (away ? slots[i].booked : null)) return (i + 1) + '番目の「枠から動いた」印が違う';
+      n += pos.length;
+    }
+    return n === Dopa.config.booking.slots.length ? null : '位置の名前が ' + n + '個（枠は ' + Dopa.config.booking.slots.length + '）';
+  }
+
+  ui.registerSelfTest('order：位置の名前が6つの枠の位置にだけあり、動いた歌手の行に約束の枠の印（切れずに見える）', function (ctx) {
+    var o = view().order;
+    var rows = ctx.root.querySelectorAll('.od-row');
+    var bad = slotMarks(rows, o.slots);
+    if (bad) return bad;
+    var gone = ctx.root.querySelectorAll('.od-row[data-away]');
+    if (gone.length !== o.adjust.length) return '動いた印が ' + gone.length + '行（view.order.adjust は ' + o.adjust.length + '）';
+    for (var i = 0; i < o.adjust.length; i++) {
+      var row = ctx.root.querySelector('.od-row[data-singer="' + o.adjust[i].singerId + '"]');
+      if (row.getAttribute('data-away') !== o.adjust[i].slot) return o.adjust[i].singerId + ' の行の印が view と違う';
+    }
+    // 印の行（低い画面は1行の高さで切る）から、大事な札が落ちていない
+    var keys = ctx.root.querySelectorAll('.od-row .sg-booked, .od-row .sg-surged, .od-row .fit-chip');
+    for (var k = 0; k < keys.length; k++) {
+      var r = keys[k].getBoundingClientRect();
+      var box = keys[k].parentNode.getBoundingClientRect();
+      if (r.width < 1 || r.bottom > box.bottom + 1 || r.right > box.right + 1) return keys[k].closest('.od-row').getAttribute('data-singer') + ' の「' + keys[k].textContent + '」が見えない';
+    }
+    return { ok: true, detail: '位置の名前 ' + Dopa.config.booking.slots.length + '・動いた歌手 ' + gone.length + '・札 ' + keys.length };
+  }, { screen: 'order' });
+
+  ui.registerSelfTest('order：今年の話題・上乗せ・イベント枠の効き目の印が view と同じ', function (ctx) {
+    var o = view().order;
+    var rows = ctx.root.querySelectorAll('.od-row');
+    for (var i = 0; i < o.slots.length; i++) {
+      var hot = rows[i].querySelectorAll('[data-surged]').length;
+      var boost = rows[i].querySelector('[data-boost]');
+      if (hot !== (o.slots[i].surgedBoost > 0 ? 1 : 0)) return (i + 1) + '番目の話題の印が ' + hot + '個（surgedBoost ' + o.slots[i].surgedBoost + '）';
+      if ((boost ? boost.textContent : null) !== (hot ? ui.fmt.points(o.slots[i].surgedBoost) : null)) return (i + 1) + '番目の上乗せが「' + (boost && boost.textContent) + '」';
+      if (!!rows[i].querySelector('[data-feature]') !== (o.featureFit && i === o.featureIndex)) return (i + 1) + '番目のイベント枠の印が違う';
+    }
+    var gains = ctx.root.querySelectorAll('[data-gain]');
+    if (gains.length !== o.slots.filter(function (x) { return x.surgedBoost > 0; }).length) return '「得」の話題が ' + gains.length + '組';
+    return { ok: true, detail: '話題 ' + gains.length + '組' };
+  }, { screen: 'order' });
+
+  // 上の箱の「払う」の側と、主ボタンの形（2回押しの印は調整があるときだけ）
+  function dealProblem(root) {
+    var o = view().order;
+    var box = root.querySelector('.od-deal');
+    var b = root.querySelector('[data-primary]');
+    var pay = o.adjust.length > 0;
+    if ((box.getAttribute('data-deal') === 'pay') !== pay) return '箱が ' + box.getAttribute('data-deal') + '（adjust は ' + o.adjust.length + '件）';
+    if (b.hasAttribute('data-confirm') !== pay) return '2回押しの印が ' + b.hasAttribute('data-confirm') + '（adjust は ' + o.adjust.length + '件）';
+    if (!!root.querySelector('[data-restore]') !== pay) return '「約束に戻す」の有無が違う';
+    if (!pay) return null;
+    var text = function (sel) { var n = box.querySelector(sel); return n ? n.innerText : null; };
+    if (text('.od-cost') !== ui.fmt.money(o.adjustCost) || text('.od-left-after') !== ui.fmt.money(o.leftAfterAdjust)) return '見込みが ' + text('.od-cost') + '・' + text('.od-left-after') + '（view は ' + o.adjustCost + '・' + o.leftAfterAdjust + '）';
+    if (!!box.querySelector('.od-cut') !== (o.leftAfterAdjust < 0)) return '残りが0を割るときの「ケチ進行」が違う';
+    var who = o.adjust.length > 1 ? o.adjust.length + '組' : findBy(view().singers, 'id', o.adjust[0].singerId).name;
+    if (text('.od-mood').indexOf('機嫌↓') !== 0 || text('.od-mood').indexOf(who) < 0) return '機嫌の下がりが「' + text('.od-mood') + '」（' + who + '）';
+    if (b.innerText.indexOf(ui.fmt.money(o.adjustCost)) < 0) return '主ボタンに調整費がない';
+    return null;
+  }
+  function boxes(root) {
+    var h = function (sel) { var r = root.querySelector(sel).getBoundingClientRect(); return Math.round(r.top) + '+' + Math.round(r.height); };
+    return [h('.od-deal'), h('.od-list'), h('.od-row'), h('.actions')].join(' ');
+  }
+
+  ui.registerSelfTest('order：調整の見込み（調整費・残り・機嫌）が view.order と同じで、2回押しの印は調整があるときだけ', function (ctx) {
+    return dealProblem(ctx.root) || { ok: true, detail: ctx.root.querySelector('.od-deal').getAttribute('data-deal') + '（adjust ' + view().order.adjust.length + '件）' };
+  }, { screen: 'order' });
+
+  // 話題の歌手を1タップでトリ・大トリへ → 見込みが出る → 「約束に戻す」の1タップで払うものなし。箱・行・ボタンの位置は変わらない
+  ui.registerSelfTest('order：「トリへ」「大トリへ」の1タップで上乗せの位置に入り、「約束に戻す」の1タップで調整がなくなる。行の位置は動かない', function (ctx) {
+    return restoring(function () {
+      ui.show('order');
+      var done = [];
+      if (ctx.root.querySelector('[data-restore]')) {
+        ctx.root.querySelector('[data-restore]').click();
+        if (view().order.adjust.length) return '「約束に戻す」で adjust が ' + view().order.adjust.length + '件残る';
+        done.push('戻す');
+      }
+      var state = ui.app.state;
+      var gos = ctx.root.querySelectorAll('[data-goto]');
+      if ((ctx.root.querySelector('.od-deal').getAttribute('data-deal') === 'go') !== (gos.length > 0)) return '入れ替えのボタンがない';
+      for (var i = 0; i < gos.length; i++) {
+        ui.app.state = state;
+        ui.show('order');
+        var b = ctx.root.querySelectorAll('[data-goto]')[i];
+        var key = b.getAttribute('data-goto');
+        var id = view().order.slots[Number(b.getAttribute('data-pair').split(':')[0])].singerId;
+        if (b.getBoundingClientRect().height < 43.5) return '入れ替えのボタンが低い';
+        var before = boxes(ctx.root);
+        b.click();
+        var x = findBy(view().order.slots, 'singerId', id);
+        if (x.slotKey !== key || !x.surgedClosing) return id + ' が ' + key + ' に入らない（' + x.slotKey + '）';
+        var bad = dealProblem(ctx.root);
+        if (bad) return bad;
+        // 高い画面で印の行数が変わると行の高さは変わるので、位置を比べるのは低い画面だけ（高い画面は箱と一覧の上の端）
+        var after = boxes(ctx.root);
+        if (window.innerHeight < ui.LIST_FULL_MIN_H ? before !== after : before.split(' ').slice(0, 2).join() !== after.split(' ').slice(0, 2).join()) return '入れ替えで位置が動いた（' + before + ' → ' + after + '）';
+        var r = ctx.root.querySelector('[data-restore]');
+        if (r) {
+          r.click();
+          if (view().order.adjust.length || dealProblem(ctx.root)) return '戻しても調整が残る';
+        }
+        done.push(key);
+      }
+      return { ok: true, detail: done.join('・') || '話題の歌手を動かすボタンのない年' };
+    });
+  }, { screen: 'order' });
+
+  ui.registerSelfTest('order：調整のある確定は2回押し（1回目・すぐの二度押し・ほかを押したときは進まない。2回目で見込みどおり払う）、調整のない確定は1タップ', function (ctx) {
+    return restoring(function () {
+      ui.show('order');
+      var prim = function () { return ctx.root.querySelector('[data-primary]'); };
+      var go = ctx.root.querySelector('[data-goto="ootori"]');
+      var detail = [];
+      if (!view().order.adjust.length) {
+        var left = view().budget.left;
+        var kept = ui.app.state;
+        prim().click();
+        if (ui.app.state.phase === 'order') return '調整がないのに1タップで進まない';
+        if (view().budget.left !== left) return '調整がないのに残りが変わった';
+        detail.push('調整なしは1タップ');
+        ui.app.state = kept;
+        ui.show('order');
+        go = ctx.root.querySelector('[data-goto="ootori"]');
+        if (go) go.click();
+        else ui.run(ui.findActionWith('swap', { a: view().order.toriIndex, b: view().order.ootoriIndex }));
+        if (!view().order.adjust.length) return { ok: true, detail: detail.concat('動かしても調整の要らない年').join('・') };
+      }
+      var o = view().order;
+      var before = stateText();
+      prim().click();
+      if (stateText() !== before || ui.app.screen !== 'order') return '1回目で進んだ';
+      if (!ui.orderAsk.on() || prim().getAttribute('aria-pressed') !== 'true' || prim().innerText.indexOf('もう一度') < 0) return '1回目で確かめにならない';
+      var seen = ctx.root.querySelector('.od-deal').innerText;
+      var miss = [ui.fmt.money(o.adjustCost), ui.fmt.money(o.leftAfterAdjust), '機嫌', '出来が下振れしやすい'].filter(function (w) { return seen.indexOf(w) < 0; });
+      if (miss.length) return '確かめのあいだに見えない字：' + miss.join('・');
+      if (!inViewport(ctx.root.querySelector('.od-deal')) || ctx.root.querySelector('.od-deal').closest('.scroll')) return '確かめの箱が、一覧を送ると隠れる所にある';
+      tapAt(prim(), ui.orderAsk.at(), ui.notice.tapGuardMs - 1);
+      if (stateText() !== before) return 'すぐの二度押しで決まった';
+      ctx.root.querySelector('.od-deal').click();
+      if (ui.orderAsk.on() || prim().innerText.indexOf('決めて先へ') < 0) return 'ほかを押してもやめない';
+      prim().click();
+      tapAt(prim(), ui.orderAsk.at(), ui.notice.tapGuardMs);
+      if (ui.app.state.phase === 'order') return '2回目で決まらない';
+      if (view().budget.left !== o.leftAfterAdjust) return '払ったあとの残りが ' + view().budget.left + '（見込みは ' + o.leftAfterAdjust + '）';
+      if (!ui.app.events.some(function (e) { return e.type === 'bookingMoved' && e.cost === o.adjustCost && e.moves.length === o.adjust.length; })) return 'イベント bookingMoved が見込みと違う';
+      return { ok: true, detail: detail.concat('調整費 ' + ui.fmt.money(o.adjustCost) + ' は2回押し').join('・') };
+    });
+  }, { screen: 'order' });
+
+  // H-066：急な話のある年でも8組が入る（行が全部見えるかは selftest-singer.js の「高さ560以上では、一覧の行が…」が全部の見本で見る）
+  ui.registerSelfTest('order：見本 hot は、急な話と声がけしていない今年の話題の歌手がいる8組の年', function (ctx) {
+    if (ctx.params.preset !== 'hot') return { ok: true, detail: '見本 hot でない（見ない）' };
+    var o = view().order;
+    return (!!o.guestAt && o.slots.length === Dopa.config.cast.perTeam * 2 && !!ctx.root.querySelector('[data-goto]')) || '急な話 ' + JSON.stringify(o.guestAt) + '・' + o.slots.length + '組';
   }, { screen: 'order' });
 
   // ---- show ----
@@ -237,6 +436,61 @@
       if (has !== cw) bad.push('札の大きさが ' + has + '（' + cw + '）');
     }
     return bad.length ? bad.join('、') : { ok: true, detail: 'トリ ' + sh.toriIndex + '・大トリ ' + sh.ootoriIndex + '（' + sh.slots.length + '組）' };
+  }, { screen: 'show' });
+
+  // ---- T-711（位置の名前・今年の話題・イベント枠の効き目・最後の組の伝説の名演） ----
+  ui.registerSelfTest('show：一覧の位置の名前と約束の枠の印、いまの組の札の位置の名前が view と同じ', function (ctx) {
+    var sh = shown();
+    var bad = slotMarks(ctx.root.querySelectorAll('.sh-list .sh-row'), sh.slots);
+    if (bad) return bad;
+    var card = ctx.root.querySelector('.sh-now[data-singing]');
+    var i = card ? Number(card.getAttribute('data-singing')) : -1;
+    var name = i >= 0 ? shortOf(sh.slots[i].slotKey) : null;
+    if (name && card.querySelector('.sh-now-kicker').textContent.indexOf(name) < 0) return '札に「' + name + '」がない';
+    return { ok: true, detail: i >= 0 ? (i + 1) + '組目 ' + (name || '（名前のない位置）') : '始まる前か全員のあと' };
+  }, { screen: 'show' });
+
+  ui.registerSelfTest('show：今年の話題の上乗せとイベント枠の効き目の印が view と同じ', function (ctx) {
+    var sh = shown();
+    var rows = ctx.root.querySelectorAll('.sh-list .sh-row');
+    for (var i = 0; i < rows.length; i++) {
+      if (!!rows[i].querySelector('[data-surged]') !== (sh.slots[i].surgedBoost > 0)) return (i + 1) + '番目の話題の印が違う';
+      if (!!rows[i].querySelector('[data-feature]') !== (sh.featureFit && i === sh.featureIndex)) return (i + 1) + '番目のイベント枠の印が違う';
+    }
+    var card = ctx.root.querySelector('.sh-now[data-singing]');
+    var at = card ? Number(card.getAttribute('data-singing')) : -1;
+    if (at < 0) return { ok: true, detail: '始まる前か全員のあと' };
+    var hot = card.querySelector('[data-effect="surged"]');
+    if ((hot ? hot.textContent.replace('話題 ', '') : null) !== (sh.slots[at].surgedBoost > 0 ? ui.fmt.points(sh.slots[at].surgedBoost) : null)) return '札の上乗せが「' + (hot && hot.textContent) + '」（' + sh.slots[at].surgedBoost + '）';
+    if (!!card.querySelector('[data-effect="feature"]') !== (sh.featureFit && at === sh.featureIndex)) return '札のイベント枠の印が違う';
+    return { ok: true, detail: (at + 1) + '組目の上乗せ ' + sh.slots[at].surgedBoost };
+  }, { screen: 'show' });
+
+  ui.registerSelfTest('show：番組の札「今年の話題」が先頭で、歌手の名前が切れない（入らない札は出さない）', function (ctx) {
+    var sh = shown();
+    var list = ctx.root.querySelectorAll('.sh-extras li');
+    if (list.length !== sh.extras.length) return '札が ' + list.length + '（extras は ' + sh.extras.length + '）';
+    var hot = sh.slots.filter(function (x) { return x.surgedBoost > 0; });
+    var seen = 0;
+    for (var i = 0; i < list.length; i++) {
+      if (list[i].hidden) continue;
+      seen++;
+      if (hot.length && i === 0 && list[i].scrollWidth > list[i].clientWidth + 1) return '「' + list[i].textContent + '」が切れている';
+    }
+    if (hot.length && (list[0].hidden || !hot.every(function (x) { return list[0].textContent.indexOf(findBy(view().singers, 'id', x.singerId).name) >= 0; }))) return '先頭の札に今年の話題の歌手がいない（' + list[0].textContent + '）';
+    return { ok: true, detail: '出ている札 ' + seen + '／' + list.length + '・話題 ' + hot.length + '組' };
+  }, { screen: 'show' });
+
+  // T-407 の完了条件2：最後の組の伝説の名演でも金の飾りが出る（全員のあとの勝ち組の札に、光と「★伝説の名演★ 歌手」）
+  ui.registerSelfTest('show：全員のあとの札の金の飾りは、最後の組が伝説の名演のときだけ', function (ctx) {
+    var card = ctx.root.querySelector('.sh-now.is-done');
+    if (!card) return { ok: true, detail: '全員のあとでない' };
+    var last = view().show.slots[view().show.slots.length - 1];
+    var want = last.grade === Dopa.config.producer.legendGrade;
+    var tag = card.querySelector('.sh-legend-tag');
+    if (card.classList.contains('grade-legend') !== want || !!card.querySelector('.sh-legend-glow') !== want || !!tag !== want) return '金の飾りが ' + !!tag + '（最後の組は ' + last.gradeLabel + '）';
+    if (want && (tag.textContent.indexOf(last.gradeLabel) < 0 || tag.textContent.indexOf(findBy(view().singers, 'id', last.singerId).name) < 0)) return '札の字が「' + tag.textContent + '」';
+    return { ok: true, detail: '最後の組は ' + last.gradeLabel };
   }, { screen: 'show' });
 
   // ---- T-407（本番の演出） ----

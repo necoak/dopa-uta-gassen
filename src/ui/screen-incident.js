@@ -465,6 +465,17 @@
     return false;
   }
 
+  // 代役の候補に、その性格（config.trouble.substitute.kinds の key）の歌手がいる降板。seed から順に探す（着いたシードは ui.app.seed）
+  function troubleWith(seed, kind) {
+    var s = seed;
+    while (s < seed + PRESET_TRIES) {
+      if (!troubleAt(s, true)) return false; // troubleAt は s から順に、候補のいる降板のシードを探す
+      if (view().trouble.candidates.some(function (c) { return c.kind === kind; })) return true;
+      s = ui.app.seed + 1;
+    }
+    return false;
+  }
+
   function must(ok, what, seed) {
     if (!ok) throw new Error(what + 'のシードがありません（seed ' + seed + ' から ' + PRESET_TRIES + '個）');
   }
@@ -567,25 +578,19 @@
     leave: function () {
       ui.singerInfo.close();
     },
-    // （なし）＝降板の知らせと代役の候補：1年目に降板が起き、代役の候補がいる最初のシード
+    // （なし）＝降板の知らせと代役の候補：1年目に降板が起き、候補に「控えの歌手」（kind spare）がいる最初のシード。
+    // 見本 fill（cheap・popular・fill）と合わせて、札の4種類が全部見られる（H-067 (2)）
     open: function (seed) {
-      must(troubleAt(seed, true), '降板', seed);
+      must(troubleWith(seed, 'spare'), '降板', seed);
     },
     presets: {
       // 代役の候補がいない（詰めるだけ）
       nosub: function (seed) {
         return troubleAt(seed, false);
       },
-      // 候補に「穴を埋める人」（kind fill）がいる（T-505。宿題 H-056 (1)。既定の trouble は cheap・popular・spare なので、2つで札の
-      // 4種類が見られる）：seed から順に、1年目の最初の降板で候補に fill がいるシードを探す（既定の seed 1 からなら seed 7）
+      // 候補に「穴を埋める人」（kind fill）がいる（T-505。宿題 H-056 (1)）
       fill: function (seed) {
-        var s = seed;
-        while (s < seed + PRESET_TRIES) {
-          if (!troubleAt(s, true)) return false; // troubleAt は s から順に、候補のいる降板のシードを探す（着いたシードは ui.app.seed）
-          if (view().trouble.candidates.some(function (c) { return c.kind === 'fill'; })) return true;
-          s = ui.app.seed + 1;
-        }
-        return false;
+        return troubleWith(seed, 'fill');
       },
     },
   });
