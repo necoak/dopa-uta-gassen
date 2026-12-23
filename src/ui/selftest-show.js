@@ -180,9 +180,12 @@
       if ((boost ? boost.textContent : null) !== (hot ? ui.fmt.points(o.slots[i].surgedBoost) : null)) return (i + 1) + '番目の上乗せが「' + (boost && boost.textContent) + '」';
       if (!!rows[i].querySelector('[data-feature]') !== (o.featureFit && i === o.featureIndex)) return (i + 1) + '番目のイベント枠の印が違う';
     }
+    // 「得」：はじめの順なら話題の歌手を全部、動かしたあとは差し引きのいちばん大きい1組だけ
     var gains = ctx.root.querySelectorAll('[data-gain]');
-    if (gains.length !== o.slots.filter(function (x) { return x.surgedBoost > 0; }).length) return '「得」の話題が ' + gains.length + '組';
-    return { ok: true, detail: '話題 ' + gains.length + '組' };
+    var hots = o.slots.filter(function (x) { return x.surgedBoost > 0; }).length;
+    var want = ctx.root.querySelector('.od-gain[data-diff]') ? 1 : hots;
+    if (gains.length !== want) return '「得」の話題が ' + gains.length + '組（' + want + '組のはず）';
+    return { ok: true, detail: '話題 ' + hots + '組・「得」に ' + gains.length + '組' };
   }, { screen: 'order' });
 
   // 上の箱の「払う」の側と、主ボタンの形（2回押しの印は調整があるときだけ）
@@ -379,13 +382,267 @@
           var p = parts[k].getBoundingClientRect();
           if (p.left < r.left || p.right > r.right || p.top < r.top || p.bottom > r.bottom) return '「' + parts[k].innerText + '」がボタンからはみ出す';
         }
-        if (text.indexOf(ui.fmt.points(Dopa.config.show.surged.closing)) < 0) return '上乗せの数がない（' + text + '）';
+        var sum = boostSum(view().order);
         b.click();
+        var plus = points1(boostSum(view().order) - sum);
+        if (!(plus > 0) || text.indexOf(ui.fmt.points(plus)) < 0) return '「' + text + '」なのに、押すと上乗せの合計は ' + ui.fmt.points(plus);
         var pay = view().order.adjust.length > 0;
         if ((text.indexOf('調整費') >= 0) !== pay) return '「' + text + '」なのに、押すと調整は ' + view().order.adjust.length + '件';
         seen.push(pay ? '調整費' : '調整なし');
       }
       return { ok: true, detail: seen.join('・') || '入れ替えのボタンのない年' };
+    });
+  }, { screen: 'order' });
+
+  // ---- 回434-1：得にならない入れ替えを勧めない・動かしたあとの「得」・動かしたあとの札・二度押し ----
+  function boostSum(o) {
+    return o.slots.reduce(function (n, x) { return n + x.surgedBoost; }, 0);
+  }
+  // 見せる桁に丸めた数（浮動小数の端を数えない）
+  function points1(v) {
+    return Number(v.toFixed(Dopa.config.rating.decimals)) || 0;
+  }
+  // 決まったシードの 1〜3年目の、今年の話題の歌手がいる曲順の発表（見本と同じ進め方 ui.drive。1回作ったら使い回す）。見本では1年目の1つに限られる
+  // 「行き先に別の話題の歌手がいる」「印が2つ以上の行」などを、ここで見る。見本なしで開いた order だけが使う（見本ごとに同じことを繰り返さない）
+  // シード 2 は3年目に大トリも別の話題の歌手（トリへだけ勧める）、5 は1年目に1組目とイベント枠を入れ替えると約束・話題・★効くが1行にそろう、
+  // 8 は2年目に2と同じ形で約束のない歌手が2組、10 は1年目にイベント枠で「★効く」の
+  // 話題の歌手がいる（qa が回434 で落ちるのを見つけた年）。多くのシードでは、作った人と qa が shot の --eval で見る
+  var YEAR_SEEDS = [2, 5, 8, 10];
+  var YEAR_LAST = 3;
+  var yearStates = null;
+  function orderYears() {
+    if (yearStates) return yearStates;
+    yearStates = [];
+    var app = ui.app;
+    var keep = { state: app.state, events: app.events, seed: app.seed, live: app.live, record: app.record };
+    YEAR_SEEDS.forEach(function (s) {
+      ui.newGame(s);
+      var at = function (y) {
+        return function (v, st) { return (st.phase === 'order' && v.year === y) || v.year > YEAR_LAST; };
+      };
+      for (var y = 1; y <= YEAR_LAST; y++) {
+        if (!ui.drive(at(y)) || app.state.phase !== 'order') break;
+        if (view().order.slots.some(function (x) { return x.surgedBoost > 0; })) yearStates.push({ name: 'seed ' + s + '・' + y + '年目', state: app.state });
+      }
+    });
+    Object.keys(keep).forEach(function (k) { app[k] = keep[k]; });
+    return yearStates;
+  }
+  // どの年も、動かす前の形で描いてから fn(state, name) を呼ぶ。fn が文を返したら、年を付けて返す
+  function eachYear(fn) {
+    var list = orderYears();
+    for (var i = 0; i < list.length; i++) {
+      draw(list[i].state);
+      var bad = fn(list[i].state, list[i].name);
+      if (bad) return list[i].name + '：' + bad;
+    }
+    return null;
+  }
+  function draw(state) {
+    ui.app.state = state;
+    ui.app.events = [];
+    ui.show('order');
+  }
+  // 話題の歌手をトリ・大トリへ入れ替えたときの、上乗せの合計の差し引き（全部の組み合わせ。エンジンに作らせる）
+  function closingGains(state) {
+    var o = Dopa.engine.view(state).order;
+    var out = [];
+    o.slots.forEach(function (x, i) {
+      if (!(x.surgedBoost > 0) || x.surgedClosing) return;
+      [o.toriIndex, o.ootoriIndex].forEach(function (to) {
+        var a = ui.findActionWith('swap', { a: Math.min(i, to), b: Math.max(i, to) });
+        out.push({ pair: i + ':' + to, gain: points1(boostSum(Dopa.engine.view(Dopa.engine.apply(state, a).state).order) - boostSum(o)) });
+      });
+    });
+    return out;
+  }
+
+  ui.registerSelfTest('order：「トリへ」「大トリへ」の数字は押したあとの上乗せの合計の差し引きと同じで、増えない入れ替えは勧めない（いろいろな年）', function (ctx) {
+    if (ctx.params.preset) return { ok: true, detail: '見本では見ない（見本なしの order で見る）' };
+    var buttons = 0;
+    var none = 0;
+    var refused = 0;
+    return restoring(function () {
+      var bad = eachYear(function (state) {
+        var before = boostSum(view().order);
+        var all = closingGains(state);
+        var up = all.filter(function (g) { return g.gain > 0; });
+        var gos = ctx.root.querySelectorAll('[data-goto]');
+        if ((gos.length > 0) !== (up.length > 0)) return '増える入れ替えが ' + up.length + '通りなのに、ボタンが ' + gos.length + '個';
+        if ((ctx.root.querySelector('.od-deal').getAttribute('data-deal') === 'go') !== (gos.length > 0)) return 'ボタンがないのに、勧める箱が出ている';
+        if (all.length && !gos.length) none++;
+        if (all.length > up.length) refused++;
+        for (var i = 0; i < gos.length; i++) {
+          draw(state);
+          var b = ctx.root.querySelectorAll('[data-goto]')[i];
+          var plus = b.querySelector('.od-go-plus').innerText;
+          b.click();
+          var diff = points1(boostSum(view().order) - before);
+          if (!(diff > 0) || plus.indexOf(ui.fmt.points(diff)) < 0) return '「' + plus + '」を押すと、上乗せの合計は ' + ui.fmt.points(diff);
+          buttons++;
+        }
+        return null;
+      });
+      if (bad) return bad;
+      if (!buttons || !refused) return '見たい年がない（ボタン ' + buttons + '・増えない入れ替えのある年 ' + refused + '）';
+      return { ok: true, detail: orderYears().length + '年・ボタン ' + buttons + '個。増えない入れ替えのある年 ' + refused + '（どちらも増えず勧めない年 ' + none + '）' };
+    });
+  }, { screen: 'order' });
+
+  // 「得」の箱が、はじめの順（ui.orderAsk.baseIds）からの差し引きと同じか。base ははじめの順の合計
+  function gainProblem(root, base) {
+    var o = view().order;
+    var box = root.querySelector('.od-gain');
+    var hots = o.slots.filter(function (x) { return x.surgedBoost > 0; });
+    var same = ui.orderAsk.baseIds().every(function (id, i) { return id === o.slots[i].singerId; });
+    if (box.hasAttribute('data-diff') !== (!same && hots.length > 0)) return '差し引きの印が ' + box.getAttribute('data-diff') + '（はじめの順 ' + same + '・話題 ' + hots.length + '組）';
+    if (!hots.length) return null;
+    var head = box.querySelector('[data-gain]');
+    var who = findBy(o.slots, 'singerId', head.getAttribute('data-gain'));
+    var name = findBy(view().singers, 'id', who.singerId).name;
+    if (!(who.surgedBoost > 0) || box.querySelector('.od-gain-who').innerText.indexOf(name) !== 0) return '「得」にだれの話題かがない（' + box.innerText + '）';
+    if (head.innerText.indexOf('話題') !== 0) return '「得」に「話題」の字がない（' + head.innerText + '）';
+    if (same) return head.innerText.indexOf(ui.fmt.points(who.surgedBoost)) >= 0 ? null : 'はじめの順の「得」が「' + head.innerText + '」';
+    var diff = points1(boostSum(o) - base);
+    if (Number(box.getAttribute('data-diff')) !== diff) return '差し引きが ' + box.getAttribute('data-diff') + '（合計の差は ' + diff + '）';
+    var go = root.querySelector('.od-deal').getAttribute('data-deal') === 'go';
+    var want = diff === 0 && !go ? '増えない' : ui.fmt.points(diff);
+    if (head.innerText.indexOf(want) < 0) return '「得」が「' + head.innerText + '」（「' + want + '」のはず）';
+    if (diff !== 0 && go) return '合計が動いたのに、まだ勧めている';
+    return null;
+  }
+
+  ui.registerSelfTest('order：動かしたあとの「得」は、ボタンでも▲▼でも、はじめの順からの上乗せの差し引き（増えなければ「増えない」）', function (ctx) {
+    return restoring(function () {
+      // いまの見本の状態：はじめの順まで隣どうしの入れ替えで戻して、合計をくらべる
+      var now = ui.app.state;
+      var ids = ui.orderAsk.baseIds();
+      for (var i = 0; i < ids.length; i++) {
+        for (var j = i; view().order.slots[j].singerId !== ids[i];) j++;
+        for (; j > i; j--) ui.act(ui.findActionWith('swap', { a: j - 1, b: j }));
+      }
+      if (view().order.adjust.length) return 'はじめの順に戻しても調整が ' + view().order.adjust.length + '件';
+      var bad = null;
+      var base = boostSum(view().order);
+      draw(now);
+      bad = gainProblem(ctx.root, base);
+      if (bad) return bad;
+      if (ctx.params.preset) return { ok: true, detail: '見本の形（差し引き ' + ctx.root.querySelector('.od-gain').getAttribute('data-diff') + '）' };
+      var seen = { up: 0, zero: 0, down: 0 };
+      bad = eachYear(function (state) {
+        var sum = boostSum(view().order);
+        var e = gainProblem(ctx.root, sum);
+        if (e) return e;
+        var n = ctx.root.querySelectorAll('[data-goto], .od-move:not([disabled])').length;
+        for (var k = 0; k < n; k++) {
+          draw(state);
+          var b = ctx.root.querySelectorAll('[data-goto], .od-move:not([disabled])')[k];
+          var what = b.innerText.replace(/\s+/g, ' ') + '（' + (b.getAttribute('data-swap') || b.getAttribute('data-pair')) + '）';
+          b.click();
+          e = gainProblem(ctx.root, sum);
+          if (e) return what + 'のあと、' + e;
+          var d = ctx.root.querySelector('.od-gain').getAttribute('data-diff');
+          if (d !== null) seen[Number(d) > 0 ? 'up' : Number(d) < 0 ? 'down' : 'zero']++;
+        }
+        // 大トリの歌手を先頭へ（大トリが話題の歌手なら、合計が減る）
+        draw(state);
+        ui.run(ui.findActionWith('swap', { a: 0, b: view().order.ootoriIndex }));
+        e = gainProblem(ctx.root, sum);
+        if (e) return '大トリを先頭と入れ替えたあと、' + e;
+        if (Number(ctx.root.querySelector('.od-gain').getAttribute('data-diff')) < 0) seen.down++;
+        return null;
+      });
+      if (bad) return bad;
+      if (!seen.up || !seen.zero || !seen.down) return '見たい形がない（' + JSON.stringify(seen) + '）';
+      return { ok: true, detail: '増える ' + seen.up + '・増えない ' + seen.zero + '・減る ' + seen.down };
+    });
+  }, { screen: 'order' });
+
+  // 動かしたあとの行：話題の歌手に「話題」、イベント枠の効き目に「★」、枠から動いた歌手に約束の枠の札が見え、箱の字が箱からはみ出さない
+  function chipProblem(root) {
+    var o = view().order;
+    var rows = root.querySelectorAll('.od-row');
+    var inside = function (n, box) {
+      var r = n.getBoundingClientRect();
+      var b = box.getBoundingClientRect();
+      return r.width >= 1 && r.height >= 1 && r.top >= b.top - 1 && r.bottom <= b.bottom + 1 && r.left >= b.left - 1 && r.right <= b.right + 1;
+    };
+    for (var i = 0; i < o.slots.length; i++) {
+      var x = o.slots[i];
+      var need = [];
+      if (x.surgedBoost > 0) need.push(['[data-surged]', '話題']);
+      if (o.featureFit && i === o.featureIndex) need.push(['[data-feature]', '★']);
+      if (x.booked && x.booked !== x.slotKey) need.push(['[data-booked]', shortOf(x.booked)]);
+      for (var k = 0; k < need.length; k++) {
+        var chip = rows[i].querySelector('.od-tag-line ' + need[k][0]);
+        if (!chip || chip.innerText.indexOf(need[k][1]) < 0) return (i + 1) + '番目に「' + need[k][1] + '」の札がない';
+        if (!inside(chip, rows[i].querySelector('.stag')) || !inside(chip, rows[i].querySelector('.od-main'))) return (i + 1) + '番目の「' + need[k][1] + '」が見えない';
+      }
+    }
+    var parts = root.querySelectorAll('.od-deal .chip, .od-deal .sg-surged, .od-deal strong, .od-deal .od-gain > span, .od-deal .od-pay > span');
+    for (var p = 0; p < parts.length; p++) {
+      if (parts[p].getBoundingClientRect().width && !inside(parts[p], root.querySelector('.od-deal'))) return '箱の「' + parts[p].innerText + '」がはみ出す';
+    }
+    return null;
+  }
+
+  ui.registerSelfTest('order：動かしたあとの行でも「話題」「★」「約束の枠」の札が落ちない（いろいろな年。どの幅でも）', function (ctx) {
+    var bad = chipProblem(ctx.root);
+    if (bad || ctx.params.preset) return bad || { ok: true, detail: '見本の形' };
+    var forms = 0;
+    return restoring(function () {
+      var e0 = eachYear(function (state) {
+        var o = view().order;
+        // ボタン・▲▼のほかに、印の重なりやすい入れ替え（イベント枠・トリ・大トリと、全部の行）
+        var pairs = {};
+        [o.featureIndex, o.toriIndex, o.ootoriIndex].forEach(function (to) {
+          for (var i = 0; to !== null && i < o.slots.length; i++) if (i !== to) pairs[Math.min(i, to) + ':' + Math.max(i, to)] = 1;
+        });
+        for (var i = 0; i + 1 < o.slots.length; i++) pairs[i + ':' + (i + 1)] = 1;
+        return Object.keys(pairs).reduce(function (err, key) {
+          if (err) return err;
+          draw(state);
+          ui.run(ui.findActionWith('swap', { a: Number(key.split(':')[0]), b: Number(key.split(':')[1]) }));
+          forms++;
+          var e = chipProblem(ctx.root);
+          return e ? key + ' を入れ替えると、' + e : null;
+        }, chipProblem(ctx.root));
+      });
+      return e0 || { ok: true, detail: '動かした形 ' + forms + '通り' };
+    });
+  }, { screen: 'order' });
+
+  ui.registerSelfTest('order：曲順を変えてすぐ（' + ui.notice.tapGuardMs + 'ms まで）の「トリへ」「大トリへ」では2組目が動かず、守りが明ければ動く', function (ctx) {
+    if (ctx.params.preset) return { ok: true, detail: '見本では見ない（見本なしの order で見る）' };
+    var guard = ui.notice.tapGuardMs;
+    var again = 0;
+    var pushed = 0;
+    return restoring(function () {
+      var bad = eachYear(function (state) {
+        // 勧めるボタンと、約束のない歌手どうしの▼（ほかは調整費がかかって、次のボタンは出ない）
+        var slots = view().order.slots;
+        var list = Array.prototype.map.call(ctx.root.querySelectorAll('[data-goto]'), function (b) { return '[data-pair="' + b.getAttribute('data-pair') + '"]'; });
+        if (!list.length) return null;
+        for (var i = 0; i + 1 < slots.length; i++) if (!slots[i].booked && !slots[i + 1].booked) list.push('.od-move[data-swap="' + i + ':' + (i + 1) + '"]');
+        for (var k = 0; k < list.length; k++) {
+          draw(state);
+          ctx.root.querySelector(list[k]).click();
+          pushed++;
+          var moved = ui.app.state;
+          var at = ui.orderAsk.movedAt();
+          var next = ctx.root.querySelector('[data-goto]');
+          if (!next) continue;
+          again++;
+          tapAt(next, at, 1);
+          tapAt(next, at, guard - 1);
+          if (ui.app.state !== moved) return '入れ替えのすぐあとのボタンで、もう1組動いた';
+          tapAt(next, at, guard);
+          if (ui.app.state === moved) return '守りが明けてもボタンが効かない';
+        }
+        return null;
+      });
+      if (bad) return bad;
+      return again ? { ok: true, detail: '入れ替え ' + pushed + '回のうち、次のボタンが残る ' + again + '回' } : '入れ替えのあとにボタンが残る年がない';
     });
   }, { screen: 'order' });
 

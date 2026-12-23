@@ -129,8 +129,16 @@
   white-space: nowrap;
   font-size: var(--fs-min);
 }
-.od-gain-other {
+.od-gain-other,
+.od-gain-from {
   color: var(--ink-weak);
+}
+.od-gain-from {
+  font-size: var(--fs-min);
+  white-space: nowrap;
+}
+.od-gain .neg strong {
+  color: var(--lose);
 }
 .od-pay-item strong {
   font-variant-numeric: tabular-nums;
@@ -440,9 +448,10 @@
 .order.tight .busy .od-boost {
   display: none;
 }
+/* 低い画面の箱（中身 44px）：左は3行（見込み／話題と上乗せの数／だれの話題か）、右は払うもの3行か入れ替えのボタン */
 .order.rows-narrow .od-deal {
   grid-template-columns: auto minmax(0, 1fr);
-  grid-template-rows: 20px 24px;
+  grid-template-rows: 15px 29px;
   gap: 0 8px;
   height: 54px;
   padding: 4px 8px;
@@ -450,14 +459,31 @@
 .order.rows-narrow .od-now {
   grid-column: 1;
 }
+.order.rows-narrow .od-outlook {
+  padding: 0 6px;
+  font-size: var(--fs-min);
+  line-height: 15px;
+}
 .order.rows-narrow .od-gain {
   grid-column: 1;
-  flex-flow: row wrap;
-  justify-content: flex-start;
-  align-items: center;
-  gap: 0 4px;
+  justify-content: flex-end;
+  gap: 0;
   padding: 0;
   background: none;
+  line-height: 14px;
+}
+.order.rows-narrow .od-gain-head {
+  height: 15px;
+  line-height: 15px;
+}
+.order.rows-narrow .od-gain-head .sg-surged {
+  height: 14px;
+  padding: 0 3px;
+  line-height: 14px;
+}
+.order.rows-narrow .od-gain-head strong {
+  font-size: var(--fs-label);
+  line-height: 15px;
 }
 .order.rows-narrow .od-pay {
   padding: 1px 6px;
@@ -467,21 +493,20 @@
   line-height: 14px;
   gap: 0;
 }
-.order.rows-narrow .od-more,
-.order.rows-narrow .od-deal:not([data-deal="go"]) .od-gain-who,
-.order.rows-narrow .od-deal[data-deal="go"] .od-gain-value {
+.order.rows-narrow .od-more {
   display: none;
 }
-/* 入れ替えを勧めるあいだ、低い画面では上乗せの数（行にもある）の代わりに、だれを動かすかを出す */
+/* 入れ替えを勧めるあいだは、ボタンの場所を先に取る（長い名前はうしろを省く） */
+.order.rows-narrow .od-deal[data-deal="go"] .od-now,
 .order.rows-narrow .od-deal[data-deal="go"] .od-gain {
-  flex-wrap: nowrap;
   max-width: 130px;
 }
 .order.rows-narrow .od-deal[data-deal="go"] .od-gain-who {
   font-weight: 700;
 }
-.order.rows-narrow .od-gain-head {
-  flex: none;
+/* 払うものの場所（「残り …→ケチ進行」が1行に入る幅）を先に取る（いちばん長い名前では、うしろの「の時間」から省く） */
+.order.rows-narrow .od-deal[data-deal="pay"] .od-gain {
+  max-width: 145px;
 }
 .order.rows-narrow.asking .od-now,
 .order.rows-narrow.asking .od-gain {
@@ -507,6 +532,17 @@
 @media (max-width: 380px) {
   .od-gain {
     padding: 2px 4px;
+  }
+  /* 「上乗せ 増えない」「さらに ＋4.0pt」の前半を省く */
+  .order:not(.rows-narrow) .od-gain[data-diff] .od-gain-unit {
+    display: none;
+  }
+  .order:not(.rows-narrow) .od-go-plus {
+    letter-spacing: -0.05em;
+  }
+  /* 約束・話題・★効くの3つがそろう行は、印を1行にすると入らない */
+  .order .full .fit-word {
+    display: none;
   }
   .od-gain .big strong {
     font-size: 16px;
@@ -534,11 +570,22 @@
   .order:not(.rows-narrow) .od-gain-unit {
     display: none;
   }
-  /* ボタンに「＋4.0pt・調整費」が入るように、だれを動かすかだけにする（話題の印は行にもある） */
+  /* ボタンに「＋4.0pt・調整費」が入るように、左の幅を詰める */
+  .order.rows-narrow .od-deal[data-deal="go"] .od-now,
   .order.rows-narrow .od-deal[data-deal="go"] .od-gain {
-    max-width: 110px;
+    max-width: 100px;
   }
-  .order.rows-narrow .od-deal[data-deal="go"] .od-gain-head {
+  .order.rows-narrow .od-deal[data-deal="pay"] .od-gain {
+    max-width: 118px;
+  }
+  .order.rows-narrow .od-deal[data-deal="go"] .od-now {
+    gap: 3px;
+    white-space: nowrap;
+  }
+  .order.rows-narrow .od-deal[data-deal="go"] .od-outlook {
+    padding: 0 4px;
+  }
+  .order.rows-narrow .od-gain-unit:not(.more) {
     display: none;
   }
   .screen button.od-go {
@@ -591,8 +638,26 @@
     margin-right: 2px;
     padding: 0 1px;
   }
-  .order.rows-narrow .away .stag > .sg-rank {
+  .order.rows-narrow .away .stag > .sg-rank,
+  .order.tight .away .stag > .sg-rank {
     order: 1;
+  }
+  /* 大事な札が2つ以上の行：札を短くして1行に入れる（3つそろう行では「約」も省く。行と札の赤で分かる） */
+  .order .busy .stag {
+    gap: 2px;
+  }
+  .order .busy .stag > .sg-surged {
+    padding: 0 2px;
+  }
+  .order .busy .sg-booked::before {
+    margin-right: 1px;
+    padding: 0;
+  }
+  .order .full .sg-booked::before {
+    display: none;
+  }
+  .order .full .stag > .sg-booked {
+    padding-left: 2px;
   }
 }
 

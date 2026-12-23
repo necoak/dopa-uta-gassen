@@ -16,6 +16,9 @@
 // - ui.singerSheet(v, singerId)：くわしく見るシートの中身（パネル）を作って返す（開け閉めはしない）
 // - ui.singerInfo：シートの開け閉め。open(id)・close()・openId()・queue(id)（見本用：次の flush で開く）・flush()（画面の render の最後に呼ぶ）。
 //     開くと #app の最後に .sg-sheet-wrap を足し、裏の画面に inert を付け、裏の主ボタン（[data-primary]）を押せなくする。
+//     閉じた直後（ui.notice.tapGuardMs まで。ui.notice.tooSoon）は、下の画面のタップを受けない：「閉じる」の二度押しの2回目が、同じ場所に
+//     ある下の主ボタンに当たって進まないように（回434-1。シートを開ける全部の画面で同じ。シートの外を押して閉じたときも）。
+//     離れた所の「i」だけは受ける（ねらって別の歌手を見に行くタップで、進む操作ではない。ui.notice と同じ考え）
 //     閉じるのは「閉じる」（シートの主ボタン）とシートの外（地の部分）の1タップ。開け閉めはエンジンに何も出さない（state は変わらない。11.6）
 //     footWith(fn)（T-710）：画面がシートの「閉じる」の上に中身を足す。fn(view, singerId) → { node, onClose } か null（足さない）。
 //     onClose はシートを閉じたときに1回呼ぶ
@@ -343,13 +346,14 @@
       ]),
       el('div', { class: 'actions sg-foot' }, [
         foot || null,
-        el('button', { type: 'button', class: 'primary sg-close', 'data-primary': true, 'data-close': '1', text: '閉じる', onclick: function () { ui.singerInfo.close(); } }),
+        el('button', { type: 'button', class: 'primary sg-close', 'data-primary': true, 'data-close': '1', text: '閉じる', onclick: closeByTap }),
       ]),
     ]);
   };
 
   // ---- 開け閉め（画面だけの操作。エンジンに何も出さない） ----
-  var info = { id: null, node: null, queued: null, held: [], foot: null, onClose: null };
+  var info = { id: null, node: null, queued: null, held: [], foot: null, onClose: null, closedAt: null, closedAtXY: [0, 0], guarded: null };
+  var SAME_PLACE_PX = 44; // 閉じたタップとこれより離れていれば、二度押しの2回目ではない（タップする場所の大きさと同じ）
 
   function root() {
     return document.getElementById('app');
@@ -368,11 +372,34 @@
     info.held = [];
   }
 
+  // 指かマウスのタップ（detail が 1 以上）で閉じる。キーボードと式の click() では、二度押しが下の画面に届かないので守りを入れない
+  function closeByTap(e) {
+    ui.singerInfo.close();
+    if (!e || !(e.detail > 0)) return;
+    info.closedAt = globalThis.performance.now();
+    info.closedAtXY = [e.clientX, e.clientY];
+  }
+
+  // 閉じた直後の守り：#app（画面を描き直しても同じ要素）で、下の画面に届く前に止める。開き直したシートの中のタップは止めない
+  function guardTaps(r) {
+    if (info.guarded === r) return;
+    info.guarded = r;
+    r.addEventListener('click', function (e) {
+      if (info.closedAt === null || !ui.notice.tooSoon(info.closedAt, e)) return;
+      if (info.node && info.node.contains(e.target)) return;
+      var far = Math.max(Math.abs(e.clientX - info.closedAtXY[0]), Math.abs(e.clientY - info.closedAtXY[1])) > SAME_PLACE_PX;
+      if (far && e.target.closest && e.target.closest('[data-info]')) return;
+      e.preventDefault();
+      e.stopPropagation();
+    }, true);
+  }
+
   ui.singerInfo = {
     open: function (singerId) {
       ui.singerInfo.close();
       var r = root();
       if (!r || !ui.app.state) return null;
+      guardTaps(r);
       var v = Dopa.engine.view(ui.app.state);
       var extra = info.foot ? info.foot(v, singerId) : null;
       var panel = ui.singerSheet(v, singerId, extra ? extra.node : null);
@@ -389,7 +416,7 @@
       for (var k = 0; k < r.children.length; k++) r.children[k].setAttribute('inert', '');
       var wrap = el('div', { class: 'sg-sheet-wrap' + (ui.still ? ' still' : ''), 'data-sheet-wrap': singerId }, [
         // シートの外（地）を押しても閉じる
-        el('div', { class: 'sg-backdrop', 'data-backdrop': '1', onclick: function () { ui.singerInfo.close(); } }),
+        el('div', { class: 'sg-backdrop', 'data-backdrop': '1', onclick: closeByTap }),
         panel,
       ]);
       r.appendChild(wrap);
@@ -409,6 +436,13 @@
     },
     footWith: function (fn) {
       info.foot = fn;
+    },
+    // 最後にタップで閉じた時刻（performance.now。まだなら null）と、その守りをやめる（どちらも自己テストが使う）
+    closedAt: function () {
+      return info.closedAt;
+    },
+    endGuard: function () {
+      info.closedAt = null;
     },
     // いま開いているシートの歌手（描き直しで消えていれば null）
     openId: function () {
@@ -437,6 +471,7 @@
   // 新しいゲームでは開きかけを捨てる
   ui.onNewGame(function () {
     info.queued = null;
+    info.closedAt = null;
   });
 
   ui.singerInfoButton = function (singerId) {

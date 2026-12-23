@@ -351,6 +351,70 @@
       return { ok: true, detail: id + '：' + how.join('・') + 'で閉じた。裏の押せた主ボタン ' + held.length + '個は開くと押せず閉じると戻り、押せなかった ' + stay.length + '個は押せないまま' };
     }, { screen: screen });
 
+    // (d2) 回434-1：「閉じる」の二度押しの2回目が、同じ場所にある下の主ボタンに当たって進まない。閉じて ui.notice.tapGuardMs までの指・マウスの
+    // タップは、下の画面（.screen）に届かず、そのあとは届く。届いたかは .screen の手前で数えて止める（画面は動かさない）
+    ui.registerSelfTest(screen + '：シートをタップで閉じてすぐ（' + ui.notice.tapGuardMs + 'ms まで）のタップは下の画面に届かず（離れた所の「i」は別）、そのあとは届く', function (ctx) {
+      var under = ctx.root.querySelector('.screen');
+      var w = wrap(ctx.root);
+      var wasOpen = w ? w.getAttribute('data-sheet-wrap') : null;
+      var asked = ui.releaseAsk ? ui.releaseAsk.id() : null;
+      var orderAsked = screen === 'order' && ui.orderAsk.on();
+      var opener = ctx.root.querySelector('[data-info]');
+      var id = wasOpen || (opener ? opener.getAttribute('data-info') : null);
+      if (!id) return { ok: true, detail: '「i」も開いたシートもない' };
+      var before = stateText();
+      var reached = 0;
+      var count = function (e) {
+        reached++;
+        e.stopPropagation();
+      };
+      var tap = function (node, time, x) {
+        var e = new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1, clientX: x || 0 });
+        if (time !== undefined) Object.defineProperty(e, 'timeStamp', { value: time });
+        node.dispatchEvent(e);
+      };
+      var check = function (sel) {
+        ui.singerInfo.open(id);
+        ui.singerInfo.endGuard();
+        tap(wrap(ctx.root).querySelector(sel));
+        if (wrap(ctx.root)) return sel + ' のタップで閉じない';
+        var at = ui.singerInfo.closedAt();
+        if (at === null) return sel + ' で閉じた時刻がない';
+        var list = [under, ctx.root.querySelector('[data-primary]'), ctx.root.querySelector('[data-info]')].filter(function (n) { return n && !n.disabled; });
+        for (var i = 0; i < list.length; i++) {
+          reached = 0;
+          tap(list[i], at + 1);
+          tap(list[i], at + ui.notice.tapGuardMs - 1);
+          if (reached) return sel + ' で閉じてすぐのタップが、下の「' + (buttonText(list[i]).slice(0, 12) || '画面') + '」に届いた';
+          tap(list[i], at + ui.notice.tapGuardMs);
+          if (reached !== 1) return sel + ' で閉じて守りが明けても、下の画面に届かない';
+        }
+        // 離れた所：「i」だけは受け、主ボタンなどは受けない
+        for (var k = 0; k < list.length; k++) {
+          reached = 0;
+          tap(list[k], at + 1, window.innerWidth);
+          if (reached !== (list[k].hasAttribute('data-info') ? 1 : 0)) return sel + ' で閉じてすぐ、離れた所の「' + (buttonText(list[k]).slice(0, 12) || '画面') + '」が' + (reached ? '届いた' : '届かない');
+        }
+        // 閉じてすぐ別の歌手を開いたとき（キーボードなど）も、シートの中のタップは止めない
+        ui.singerInfo.open(id);
+        tap(wrap(ctx.root).querySelector('[data-close]'), at + 1);
+        return wrap(ctx.root) ? '開き直したシートの「閉じる」まで止まった' : null;
+      };
+      under.addEventListener('click', count, true);
+      try {
+        var bad = check('[data-close]') || check('[data-backdrop]');
+        if (bad) return bad;
+      } finally {
+        under.removeEventListener('click', count, true);
+        ui.singerInfo.close();
+        ui.singerInfo.endGuard();
+        if (asked) ui.releaseAsk.open(asked);
+        else if (wasOpen) ui.singerInfo.open(wasOpen);
+        if (orderAsked && !ui.orderAsk.on()) ui.orderAsk.open();
+      }
+      return stateText() === before ? { ok: true, detail: '「閉じる」・シートの外' } : 'state が変わった';
+    }, { screen: screen });
+
     // 「i」は44px以上で、押す場所が行と重ならない（真ん中を押すと「i」に届く）
     ui.registerSelfTest(screen + '：「i」のボタンは44px以上で、行の選ぶ操作とぶつからない', function (ctx) {
       var w = wrap(ctx.root);
