@@ -9,7 +9,7 @@
 // 額は画面の字から読む。億円の小数1けたの足し算なので、0.1億円の整数にして比べる
 import { test } from '@e2e-dev/web';
 import { expect } from 'e2e';
-import { PAGE, guard, pathOf, waitReady } from './support.mjs';
+import { PAGE, guard, logSeed, pathOf, waitReady } from './support.mjs';
 
 const SEED = 11; // 1年目の声がけ会議を探し始めるシード。額や歌手は決め打ちにせず、画面から読む（エンジンの乱数の道はタスクごとに変わる）
 const TRIES = 100; // 探すシードの数
@@ -95,9 +95,11 @@ async function toBooking(app, browser) {
     }
     if (!found) return { error: `余裕のある声がけ会議になるシードがない（seed ${from} から ${tries} 個）` };
     ui.route();
-    return { still: !!ui.still, year: ui.app.state.year };
+    return { still: !!ui.still, year: ui.app.state.year, seed: ui.app.seed };
   }, [SEED, TRIES, ROOM]);
-  expect(at).toEqual({ still: false, year: 1 });
+  expect(at.error).toBeUndefined();
+  logSeed('booking', SEED, at.seed);
+  expect([at.still, at.year]).toEqual([false, 1]);
   await waitGuard(browser);
   const s = await read(browser);
   expect([s.screen, s.phase, s.mode, s.primary]).toEqual(['booking', 'booking', 'slots', '決めて先へ']);

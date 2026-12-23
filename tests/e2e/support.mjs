@@ -121,3 +121,9 @@ export async function settle(browser) {
     requestAnimationFrame(() => requestAnimationFrame(() => done(true)));
   }));
 }
+
+// 場面のシードを探すテストが、使ったシードを出力に残す（H-069 (4)）。エンジンの乱数の道が変わると別のシードに替わるので、
+// 落ちたときに同じ場面を開き直せるように（?seed=<used>）、また前提が起きにくくなってきたこと（tried が増える）に気づけるように出す
+export function logSeed(label, from, used) {
+  console.log(`[シード] ${label}：seed ${used}（${from} から ${used - from + 1} 個目）`);
+}

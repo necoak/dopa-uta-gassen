@@ -149,6 +149,14 @@
  },
  {
   "screen": "offer",
+  "preset": "release"
+ },
+ {
+  "screen": "offer",
+  "preset": "grudge"
+ },
+ {
+  "screen": "offer",
   "preset": "full"
  },
  {
