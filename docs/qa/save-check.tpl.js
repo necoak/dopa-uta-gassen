@@ -167,6 +167,8 @@
   //   （offer は data-mode="spin" で [data-auto] がない）で、下の最後の else-if（主ボタンが押せれば押す）が「止める」を押す。play の同期の道ではリールが回り始めた直後に
   //   止め、autopilot は本物のタイマー（5ms）で止まるのを待たずに止める。どちらも state は止めずに待った道と同じ（FX1）なので、保存の確かめ（m2〜m5）は前のまま合格する。
   //   「止める」を押す数はここでは数えない（タップの数は min-play・resume-play が見る）。
+  //   回506b（16.8）：出演交渉（booking）もスロットが回る（回っているあいだの主ボタンは「結果を全部見る」、打診は「返事を全部見る」）。同じ最後の else-if が押して飛ばし、
+  //   そのあとの知らせだけの画面も主ボタン「先へ進む」で進む。打診は「おまかせで残りを埋める」（data-auto）で、歌手の一覧はなくなった（[data-back] もない）。
   function clickStep(f, sc) {
     const primary = () => qs(f, '[data-primary]');
     if (sc === 'plan') {
@@ -180,7 +182,7 @@
       else primary().click();
     } else if (sc === 'offer') {
       const a = qs(f, '[data-auto]');
-      if (a && !a.disabled) a.click(); else if (primary() && !primary().disabled) primary().click(); else qs(f, '[data-back]').click();
+      if (a && !a.disabled) a.click(); else if (primary() && !primary().disabled) primary().click(); else return false;
     } else if (sc === 'cut') {
       if (primary().disabled) qsa(f, '[data-cut]:not([disabled])')[0].click(); else primary().click();
     } else if (sc === 'result' && qs(f, '.rs-retire') && f.__retire) {

@@ -25,6 +25,8 @@
 // ending に着いた直後（「タイトルへ」の前）に保存の run が null、タイトルに戻ったら「続きから」がないことも見る。終わりに保存を消す。
 // 回451（T-714。企画書15.6・16.7「確定の前に見込みを見せて2回押し」）：発表は、開いたときの view の announce.breaks（出演の要求が足りないまま確定すると降りる会社）があるときだけ、
 //   最少が 2（2回押し）。ないときは 1 のまま（2回要れば不合格。あるのに1回で進んでも不合格）。声がけ会議・曲順の breaks は最少の道では出ないはずなので、緩めていない。
+// 回506b（T-718・T-719。16.8）：回っているあいだの主ボタンは、出演交渉が「結果を全部見る」、打診が「返事を全部見る」、ほかは「止める」。組と組のあいだはリールがないので、
+//   画面の目印（.screen.booking[data-spin="run"]・.screen.offer[data-mode="spin"]）でも回っていると見る。待つ上限は 40 秒（出演交渉は6組で最大15秒ほど）。
 (async () => {
   const q = new URLSearchParams(location.search);
   if (innerWidth !== 390 || q.get('screen') !== 'title' || q.has('seed') || q.has('preset')) return 'skip';
@@ -68,10 +70,15 @@
   const qsa = (f, s) => Array.from(f.contentDocument.querySelectorAll(s));
   const stateOf = (f) => f.contentWindow.Dopa.ui.app.state;
 
+  // 回っている（リールを見せている）：主ボタンが「止める」か、出演交渉・打診の途中の目印がある
+  const midRoll = (f) => !!qs(f, '.screen.booking[data-spin="run"], .screen.offer[data-mode="spin"]');
+  const rolling = (f) => midRoll(f) || (!!primary0(f) && primary0(f).textContent === '止める');
+  const SKIP_TEXT = { booking: '結果を全部見る', offer: '返事を全部見る' };
   // 1つの画面で本物のボタンを1つ押す。押したら true
   function clickStep(f, sc) {
     const primary = () => qs(f, '[data-primary]');
-    if (primary() && primary().textContent === '止める') { // 回っている（リール）。待つか、押すか
+    if (rolling(f)) { // 待つか、押すか
+      if (midRoll(f) && (!primary() || primary().textContent !== SKIP_TEXT[sc])) fail(sc + ' 回っているあいだの主ボタンが「' + (primary() && primary().textContent) + '」（「' + SKIP_TEXT[sc] + '」のはず）');
       if (STOP) { primary().click(); return 'stopclick'; }
       return false;
     }
@@ -85,8 +92,9 @@
       if (qsa(f, '[data-sponsor][aria-pressed="true"]').length < SPON && qs(f, '[data-sponsor]:not([disabled]):not([aria-pressed="true"])')) qs(f, '[data-sponsor]:not([disabled]):not([aria-pressed="true"])').click();
       else primary().click();
     } else if (sc === 'offer') {
+      // 16.8：何も選ばずに開くので、主ボタンが「おまかせで残りを埋める」（data-auto）。そろったあとは知らせだけの画面（上の分岐が拾う）
       const a = qs(f, '[data-auto]');
-      if (a && !a.disabled) a.click(); else if (primary() && !primary().disabled) primary().click(); else qs(f, '[data-back]').click();
+      if (a && !a.disabled) a.click(); else return false;
     } else if (sc === 'cut') {
       // 回404-1（T-620・D-072 (k3)）：最少は「おまかせで削る」。0以上に戻ったら知らせだけの画面（上の分岐が拾う）。主ボタンは押さない
       const a = qs(f, '[data-auto]');
@@ -192,7 +200,11 @@
           const r = clickStep(f, sc);
           if (r && wasWaiting) { waitedReels++; visit.waits = 0; } // リールが止まるのを待ってから、次のボタンを押した
           if (r === 'cutclick') { visit.cutClicks++; did = 1; } else if (r === 'searchclick') { visit.searches = (visit.searches || 0) + 1; searchedN++; did = 1; } else if (r === 'stopclick') { visit.stops++; stopsPressed++; did = 1; } else if (r) did = 1;
-          else if (primary0(f) && primary0(f).textContent === '止める') { if (++visit.waits > 800) { fail('seed ' + seed + ' ' + sc + ' リールが止まらない'); break; } }
+          else if (rolling(f)) { // 時間で切る（出演交渉は本物の秒数で最大15秒ほど）
+            if (!visit.waits) visit.waitFrom = Date.now();
+            visit.waits++;
+            if (Date.now() - visit.waitFrom > 40000) { fail('seed ' + seed + ' ' + sc + ' リールが止まらない'); break; }
+          }
         }
         if (did) {
           visit.taps += did; taps += did;

@@ -49,6 +49,10 @@
 //   EV7 の記録の書き方（H-047 (5)・H-053 (6)）：出力の「画面ごとのタップ数の分布」と「何も起きない年」を、待つ形（最少。その画面・その年に「止める」を押していない）と止める形（押した）に分けて出す。
 //   result・sponsor・plan など「止める」のない画面は、__STOP__ = 1 の回でもいつも待つ形に出る（止める形の行には出ない）。止めると M4 のたびに1タップ増える（budget・train・offer・news の探し・本番のリール）ので、
 //   最少の数（待つ形）と混ぜない。値を替えて回すときは、待つ形の行が前と同じ数であることを見る。
+// 回506b（T-718・T-719。16.8）：出演交渉（booking）はスロットが回る。回っているあいだの主ボタンは「結果を全部見る」、打診（offer）は「返事を全部見る」（予算会議・代わり探しは「止める」のまま）。
+//   組と組のあいだはリールも data-fx もないので、画面の目印（.screen.booking[data-spin="run"]・.screen.offer[data-mode="spin"]）で回っていると見る。__STOP__ = 0 は終わるまで待つ
+//   （上限は view の spins と config.timing から足し合わせた秒数 ＋ 4.5 秒）、__STOP__ = 1 は押して飛ばす（booking・offer とも1回の画面で1タップ増える）。出演交渉の回ったリールは組の数（view の spins）と同じ。
+//   最少のタップは booking 1（おすすめのまま「声をかけて回す」。結果は知らせだけの画面）・offer 1（「おまかせで残りを埋める」）。開いたときの選びは、行ごとの札（aria-pressed）が view の recommended.picks と同じことを見る。
 (async () => {
   // qa 回151：title の「はじめる」から終わりまで、最少の操作（docs/api.md 4.1節）で、本物のボタン（click()）だけを押す。
   // 主ボタンが押せるなら主ボタン。押せないときだけ、その理由を解く最少の1つ（plan：テーマ→司会、offer：おまかせ、cut：削り方）。
@@ -86,8 +90,21 @@
   const all = {}; const plain = []; // 何も起きない年のタップ数
   const visitHist = {}; const visitHistStop = {}; // 回246（T-506）：「待つ形（最少）」と「止める形」を分けて数える。止められない画面（result・sponsor・plan など）はいつも待つ形
   let taps = 0; let noticeYearsSeen = 0; const holdSeen = {}; const holdReal = {}; const holdRealMs = []; let laterStarts = 0, laterNotice = 0; const noticeYears = []; const quietYears = [];
-  // 声がけ会議を開いたときの選択が、おすすめ（view の recommended）と同じ（回418。16.2）
-  const bookingPre = (st) => { const v = E.view(st).booking; const rec = v.recommended.picks; return v.slots.every((x) => (x.singerId || null) === (rec[x.key] || null)); };
+  // 出演交渉を開いたときの選択（view の札の picked と、画面の aria-pressed の両方）が、行ごとにおすすめ（view の recommended.picks）と同じ（16.2・16.8）
+  const bookingPre = (st) => {
+    const v = E.view(st).booking; const rec = v.recommended.picks;
+    return v.rows.every((r) => {
+      const want = (rec[r.key] || []).slice().sort().join();
+      const dom = $$('.screen.booking [data-row="' + r.key + '"] [data-singer][aria-pressed="true"]').map((n) => n.getAttribute('data-singer')).sort().join();
+      return r.cards.filter((c) => c.picked).map((c) => c.singerId).sort().join() === want && dom === want;
+    });
+  };
+  // 出演交渉・打診の返事を見せている途中（画面の目印。組と組のあいだはリールが止まっている）
+  const midRoll = () => !!$('.screen.booking[data-spin="run"], .screen.offer[data-mode="spin"]');
+  const rolling = () => ui.reel.spinning() || !!$('.screen[data-fx]') || midRoll();
+  const SKIP_TEXT = { booking: '結果を全部見る', offer: '返事を全部見る' }; // ほかの画面は「止める」
+  // 出演交渉を全部回し終わるまでの秒数（config.timing から。動きを減らす設定の倍率を掛けない上限）
+  const bookingSec = (st) => { const t = Dopa.config.timing; return (E.view(st).booking.spins || []).reduce((a, x) => a + t.bookingSpin + (x.reels[0] === x.reels[1] ? t.bookingReach : 0) + Math.max(t.bookingGap, t.eventFlash), 0); };
   const click = (b, why) => { if (!b || b.disabled) throw new Error('押せない: ' + why + '（' + scr() + '）'); b.click(); taps++; };
   for (const seed of SEEDS) {
     const seen = {}; const yearTaps = []; let ended = false; let years = 0;
@@ -132,16 +149,19 @@
         if (sc === 'budget' && (!cur || cur.closed)) { cur = { taps: lead.taps, events: [], closed: false, y: st.year, notice: lead.notice, seq: lead.seq.slice() }; lead = { taps: 0, notice: 0, seq: [] }; }
         const t0 = taps;
         const pbn = $('[data-primary]');
-        const spinningNow = LIVE && pbn && pbn.textContent === '止める' && (ui.reel.spinning() || !!document.querySelector('.screen[data-fx]'));
+        const spinningNow = LIVE && pbn && (midRoll() || (pbn.textContent === '止める' && rolling()));
         if (spinningNow) {
           const fxn = document.querySelector('.screen').getAttribute('data-fx');
-          if (!fxn) fail('seed ' + seed + ' ' + sc + ' リールが回っているのに data-fx がない');
-          if (STOP) { click(pbn, '止める'); visit.stops++; stopsPressed++; if (cur) cur.stops = (cur.stops || 0) + 1; if (ui.reel.spinning()) fail('seed ' + seed + ' 「止める」を押してもリールが回っている'); }
+          if (!fxn && (!midRoll() || ui.reel.spinning())) fail('seed ' + seed + ' ' + sc + ' リールが回っているのに data-fx がない');
+          const skipText = SKIP_TEXT[sc] || '止める';
+          if (pbn.textContent !== skipText) fail('seed ' + seed + ' ' + sc + ' 回っているあいだの主ボタンが「' + pbn.textContent + '」（「' + skipText + '」のはず）');
+          const groups = sc === 'booking' ? (E.view(st).booking.spins || []).length : 1; // 回るリールの組の数
+          if (STOP) { click(pbn, skipText); visit.stops++; stopsPressed++; if (cur) cur.stops = (cur.stops || 0) + 1; if (rolling()) fail('seed ' + seed + ' ' + sc + ' 「' + skipText + '」を押してもまだ回っている'); }
           else {
-            const w0 = performance.now(); const lim = w0 + 4500;
-            while ((ui.reel.spinning() || document.querySelector('.screen[data-fx]')) && performance.now() < lim) await sleep(10);
-            if (ui.reel.spinning() || document.querySelector('.screen[data-fx]')) { fail('seed ' + seed + ' ' + sc + ' リールが止まらない'); break; }
-            waited++; waitMs.push(Math.round(performance.now() - w0));
+            const w0 = performance.now(); const lim = w0 + 4500 + (sc === 'booking' ? bookingSec(st) * 1000 : 0);
+            while (rolling() && performance.now() < lim) await sleep(10);
+            if (rolling()) { fail('seed ' + seed + ' ' + sc + ' リールが止まらない'); break; }
+            waited += groups; waitMs.push(Math.round(performance.now() - w0));
           }
         } else if (sc !== 'year' && $('.screen[data-notice="hold"]')) {
           // 回324-1（T-607）：知らせだけの画面（予算会議を回したあと、ニュースの好調。view の notice.only）は押さない（0タップ）。
@@ -154,7 +174,7 @@
           if (nt && nt.ticking !== ui.motion.active()) fail('seed ' + seed + ' ' + sc + ' タイマーの有無が演出を動かすかと合わない（ticking ' + nt.ticking + '・active ' + ui.motion.active() + '）');
           holdSeen[sc] = (holdSeen[sc] || 0) + 1; if (sc === 'news' && visit.taps === 0) visit.holdOnly = 1;
           { // 回404-1（T-620）：1行の字と、残っている主ボタン
-            const ht = $('[data-notice-hint]'); const want = sc === 'show' ? '結果へ進む' : '年の進行へ戻る';
+            const ht = $('[data-notice-hint]'); const want = sc === 'show' ? '結果へ進む' : sc === 'booking' ? '先へ進む' : '年の進行へ戻る'; // booking：残りが0を割ればケチ進行へ進むので「先へ」
             if (ht && ht.textContent.indexOf(want) < 0) fail('seed ' + seed + ' ' + sc + ' 知らせの1行が「' + ht.textContent + '」（「' + want + '」のはず）');
             const pm = $('[data-primary]');
             if (!pm || pm.disabled) fail('seed ' + seed + ' ' + sc + ' 知らせだけの画面に押せる主ボタンがない');
@@ -232,7 +252,11 @@
           const p = $('[data-primary]');
           if (sc === 'news' && SEARCH && $('[data-search]')) { click($('[data-search]'), '代わりを探す'); visit.searches++; searchedN++; if (!ui.reel.spinning() && LIVE) fail('seed ' + seed + ' 探したのにリールが回っていない'); const ev = (ui.app.events || []).filter((e) => e.type === 'sponsorSearched').pop(); if (ev && ev.found) foundN++; }
           else if (sc === 'sponsor' && $$('[data-sponsor][aria-pressed="true"]').length < SPON) click($('[data-sponsor]:not([disabled]):not([aria-pressed="true"])'), 'スポンサー');
-          else if (p && !p.disabled) click(p, sc);
+          else if (p && !p.disabled) {
+            // 打診の最少は「おまかせで残りを埋める」1（何も選ばずに開く。主ボタンに data-auto が付く）
+            if (sc === 'offer' && !p.hasAttribute('data-auto')) fail('seed ' + seed + ' offer の主ボタンが「おまかせ」でない（' + p.textContent + '）');
+            click(p, sc);
+          }
           else if (sc === 'plan') {
             if (!$('[data-theme][aria-pressed="true"]')) click($('[data-theme]:not([disabled])'), 'テーマ');
             else click($('[data-host]:not([disabled])'), '司会');
