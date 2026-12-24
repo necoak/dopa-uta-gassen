@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>企画会議の見本</title>
+<style>
+:root{color-scheme:light;--ink:#1b2430;--weak:#4d5a68;--line:#c9d2dc;--blue:#1f5fa8;--green:#1d6b43;--red:#b3261e;--gold:#f0b400;--pick:#ffeeb4;--night:#1b2430}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:#e6ebf0;color:var(--ink);font:14px/1.4 -apple-system,BlinkMacSystemFont,"Hiragino Sans","Noto Sans JP",sans-serif}
+main{max-width:420px;min-height:100vh;min-height:100dvh;margin:auto;padding:12px 12px 10px;background:#fff;display:flex;flex-direction:column;gap:10px}
+header{display:flex;align-items:baseline;gap:10px}
+h1{margin:0;font-size:22px}
+header span{color:var(--weak);font-size:12px}
+header b{margin-left:auto;font-size:16px}
+.air{border-radius:12px;background:var(--night);color:#fff;padding:12px 14px}
+.air small{color:#c4d0dc;font-size:12px}
+.air h2{margin:2px 0 4px;font-size:21px;line-height:1.25;text-wrap:balance}
+.air p{margin:0;font-size:13px;color:#e8eef4}
+.air .ura{margin-top:8px;padding-top:8px;border-top:1px solid #46525f;font-size:13px}
+.air .ura b{color:#ffb4a8}
+h3{margin:2px 0 -4px;font-size:14px;display:flex;gap:8px;align-items:baseline}
+h3 span{font-weight:400;font-size:12px;color:var(--weak)}
+.plans{display:grid;gap:8px}
+button{font:inherit;color:inherit;cursor:pointer}
+.plan{position:relative;display:grid;grid-template-columns:1fr auto;gap:2px 10px;text-align:left;border:2px solid var(--line);border-radius:12px;background:#fff;padding:10px 12px;min-height:84px}
+.plan[aria-pressed=true]{background:var(--pick);border-color:var(--ink);box-shadow:0 0 0 2px var(--gold)}
+.plan .nm{font-size:17px;font-weight:700}
+.plan .rule{grid-column:1/-1;font-size:14px}
+.plan .big{font-size:21px;font-weight:800;line-height:1.1;color:var(--red);text-align:right;white-space:nowrap}
+.tags{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:5px;margin-top:3px}
+.tag{border-radius:4px;padding:1px 7px;font-size:12px;font-weight:700;background:#e8edf2;color:var(--ink)}
+.tag.hot{background:var(--red);color:#fff}.tag.old{background:#fff;box-shadow:inset 0 0 0 1.5px var(--ink)}
+.hosts{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.host{border:2px solid var(--line);border-radius:10px;background:#fff;padding:7px 6px;text-align:center;font-size:12px;line-height:1.35}
+.host b{display:block;font-size:13px}
+.host[aria-pressed=true]{background:var(--pick);border-color:var(--ink);box-shadow:0 0 0 2px var(--gold)}
+.eff{border-radius:12px;background:#f1f4f7;padding:9px 12px;font-size:13px}
+.eff b{font-size:13px}
+.odds{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:6px;text-align:center}
+.odds div{border-radius:8px;color:#fff;padding:5px 2px;font-size:12px;line-height:1.3}
+.odds div strong{display:block;font-size:17px;font-variant-numeric:tabular-nums}
+.o0{background:var(--blue)}.o1{background:var(--green)}.o2{background:var(--red)}
+.odds .off{background:#77828e}
+.chg{color:#ffe08a}
+.go{margin-top:auto;border:0;border-radius:12px;background:var(--blue);color:#fff;font-weight:700;font-size:17px;padding:12px}
+.go small{display:block;font-weight:400;font-size:12px}
+button:focus-visible{outline:3px solid #6aa9f0;outline-offset:2px}
+@media (prefers-reduced-motion:no-preference){.in{animation:in .28s ease-out both}@keyframes in{from{transform:translateY(8px);opacity:0}}}
+</style></head><body><main id="m"></main>
+<script>
+// 企画：n 名前 / r 決まり / b 大きい字 / t 合う空気 / o 出演交渉の当たり [確率,上乗せ]×3 / x ほかに変わること
+const O=[[70,1],[40,2.5],[15,8]];
+const P={
+ tear:{n:'涙と感動の名曲',r:'演歌・歌謡曲の歌手は、当たりの上乗せが2倍',b:'演歌×2',t:['showa','family'],x:'演歌・歌謡曲の歌手だけ、上乗せが2倍'},
+ heisei:{n:'平成リバイバル',r:'90年代・2000年代の歌手は、当たりの上乗せが2倍',b:'平成×2',t:['heisei'],x:'90年代・2000年代の歌手だけ、上乗せが2倍'},
+ rookie:{n:'次世代ブレイク',r:'初出場の歌手は、当たりの確率が2倍',b:'初出場2倍',t:['oshi','viral'],x:'初出場の歌手だけ、当たりの確率が2倍'},
+ finale:{n:'大トリ一本勝負',r:'大トリの上乗せが3倍。ほかの枠は当たりなし',b:'大トリ×3',t:['music'],o:[[70,3],[40,7.5],[15,24]],x:'回すのは大トリの1回だけ'},
+ longshot:{n:'大穴まつり',r:'大穴の当たりが2倍。本命は当たりなし',b:'大穴30%',t:['viral','music'],o:[[0,1],[40,2.5],[30,8]],x:'手堅い本命が使えない年'},
+ all:{n:'全員が主役',r:'4組以上当たると、番組全体に +5',b:'4組で+5',t:['family','oshi'],x:'当たりの数をそろえる年。本命が光る'},
+ rivalry:{n:'朱銀ガチ対決',r:'組の勝負が接戦になるほど、最後の視聴率が上がる',b:'接戦 +6',t:['music'],x:'朱組と銀組の力をそろえると大きい'},
+ set:{n:'豪華セット大作戦',r:'演出の代金が半額。3つまで買いやすい',b:'演出 半額',t:['rich'],x:'歌手より演出にお金を使う年'},
+ hand:{n:'手作りの年越し',r:'演出は使えない。そのかわり予算 +3億円',b:'+3億円',t:['poor','family'],x:'浮いたお金で歌手をそろえる年'},
+ surprise:{n:'サプライズ中継',r:'急な話が2回来る。呼ぶと上乗せが2倍',b:'急な話×2',t:['viral','rich'],x:'秋までお金を残しておく年'},
+ farewell:{n:'さよならステージ',r:'引退宣言が起きやすく、ラストステージの上乗せが2倍',b:'引退×2',t:['showa'],x:'引退のうわさがある歌手に声をかける年'},
+ open:{n:'歌い出し勝負',r:'はじめの2組は、当たりの確率が2倍',b:'はじめ2倍',t:['oshi','heisei'],x:'はじめの2組で大穴をねらう年'}
+};
+const A={
+ showa:['昭和レトロが大流行','純喫茶に行列、歌謡曲のレコードが売れている'],
+ heisei:['平成ブームが止まらない','厚底の靴と着メロが帰ってきた'],
+ oshi:['推し活の年','10代・20代がテレビの前に戻ってきた'],
+ viral:['短い動画から大ヒットが続出','無名の歌手が一晩で有名になる'],
+ family:['家族でテレビを見る年','三世代で楽しめる番組が人気'],
+ poor:['どこも財布のひもが固い','派手な番組は「もったいない」と言われがち'],
+ rich:['景気がいい年','スポンサーもお客も、派手なものを待っている'],
+ music:['歌番組の当たり年','各局の歌番組が軒並み好調']
+};
+const U=[['裏は若者向けの格闘特番','10代・20代を取られやすい'],['裏は大御所のお笑い特番','50代以上を取られやすい'],['裏は話題のドラマ一挙放送','前半の数字を取られやすい'],['裏は静かな年','他局は様子見。勝負をかけやすい']];
+const H={big:['天野まさる','2.0億','全体 +1.5'],pop:['早瀬あかり','0.8億','全体 +0.7'],ana:['若手の局アナ','0.2億','上乗せなし'],doku:['毒舌芸人 黒部','1.0億','当たると +4<br>外すと −1'],actress:['女優 白石のぞみ','1.4億','50代以上 +3'],idol:['元アイドル 月野','1.1億','若い世代 +3'],twin:['双子の漫才師','0.6億','接戦に強い']};
+const S=[['showa',0,['tear','finale','set'],['big','pop','ana']],['viral',1,['longshot','rookie','tear'],['doku','pop','ana']],['poor',2,['hand','all','longshot'],['twin','actress','ana']],['music',3,['rivalry','finale','open'],['big','idol','ana']],['oshi',1,['open','rookie','surprise'],['idol','doku','ana']]];
+let y=0,cur,pick,host,last=null;
+const sh=a=>a.map(v=>[Math.random(),v]).sort((p,q)=>p[0]-q[0]).map(v=>v[1]);
+function year(){
+ if(y<S.length)cur=S[y];
+ else{const a=sh(Object.keys(A).filter(k=>k!==cur[0]))[0],fit=sh(Object.keys(P).filter(k=>P[k].t.includes(a)&&k!==last))[0];
+  cur=[a,Math.floor(Math.random()*U.length),sh([fit,...sh(Object.keys(P).filter(k=>k!==fit&&k!==last)).slice(0,2)]),[...sh(Object.keys(H).filter(k=>k!=='ana')).slice(0,2),'ana']]}
+ pick=cur[2].find(k=>P[k].t.includes(cur[0])&&k!==last)||cur[2][0];host=cur[3][1];draw(true)}
+function draw(fresh){
+ const a=A[cur[0]],u=U[cur[1]],p=P[pick],o=p.o||O,in_=fresh?' in':'';
+ document.getElementById('m').innerHTML=
+ '<header><h1>企画会議</h1><span>'+(y+1)+'年目 5月12日</span></header>'+
+ '<section class="air'+in_+'"><small>今年の空気</small><h2>'+a[0]+'</h2><p>'+a[1]+'</p><p class="ura"><b>'+u[0]+'</b>　'+u[1]+'</p></section>'+
+ '<h3>今年の企画<span>毎年ちがう3つから1つ。ルールが変わる</span></h3><div class="plans'+in_+'">'+cur[2].map(k=>{const q=P[k],hot=q.t.includes(cur[0]),old=k===last;
+  return '<button class="plan" data-p="'+k+'" aria-pressed="'+(k===pick)+'"><span class="nm">'+q.n+'</span><span class="big">'+q.b+'</span><span class="rule">'+q.r+'</span>'+(hot||old?'<span class="tags">'+(hot?'<i class="tag hot" style="font-style:normal">今年の空気に合う +3</i>':'')+(old?'<i class="tag old" style="font-style:normal">去年と同じ −2（飽きられる）</i>':'')+'</span>':'')+'</button>'}).join('')+'</div>'+
+ '<h3>司会<span>顔ぶれも毎年変わる</span></h3><div class="hosts'+in_+'">'+cur[3].map(k=>'<button class="host" data-h="'+k+'" aria-pressed="'+(k===host)+'"><b>'+H[k][0]+'</b>'+H[k][1]+'円<br>'+H[k][2]+'</button>').join('')+'</div>'+
+ '<section class="eff"><b>この企画の年の出演交渉</b>　'+p.x+'<div class="odds">'+['本命','対抗','大穴'].map((n,i)=>{const c=o[i],d=c[0]!==O[i][0]||c[1]!==O[i][1];return '<div class="'+(c[0]?'o'+i:'off')+'">'+n+'<strong'+(d&&c[0]?' class="chg"':'')+'>'+(c[0]?'+'+c[1]:'なし')+'</strong>'+(c[0]?'当たり'+c[0]+'%':'当たりなし')+'</div>'}).join('')+'</div></section>'+
+ '<button class="go" id="go">この企画で行く<small>（見本）押すと次の年の企画会議へ</small></button>';
+}
+document.getElementById('m').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+ if(b.dataset.p){pick=b.dataset.p;draw();document.querySelector('[data-p="'+pick+'"]').focus({preventScroll:true})}
+ else if(b.dataset.h){host=b.dataset.h;draw();document.querySelector('[data-h="'+host+'"]').focus({preventScroll:true})}
+ else{last=pick;y++;year();scrollTo(0,0)}});
+year();
+</script></body></html>

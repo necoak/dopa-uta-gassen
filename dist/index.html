@@ -404,7 +404,8 @@ followThrough: 1,
 
 
 
-announce: { rate: 0.5, from: { month: 6, day: 1 }, to: { month: 9, day: 4 }, lastStageBooked: 0.95, stream: 'farewell' },
+
+announce: { rate: 0.45, from: { month: 6, day: 1 }, to: { month: 9, day: 4 }, lastStageBooked: 0.95, stream: 'farewell' },
 },
 
 
@@ -798,8 +799,12 @@ industryFit: {
 
 
 
-飲料: { genres: ['y00', 'y10'], tiers: [] },
-自動車: { genres: ['y90', 'y00'], tiers: [] },
+
+飲料: { genres: ['y00', 'y10'], tiers: ['veteran'] },
+
+
+
+自動車: { genres: ['y90', 'y00', 'y20'], tiers: [] },
 化粧品: { genres: ['y20', 'now'], tiers: ['rookie'] },
 食品: { genres: ['enka', 'kayo'], tiers: ['veteran'] },
 保険: { genres: ['kayo', 'y90'], tiers: ['veteran'] },
@@ -810,10 +815,11 @@ industryFit: {
 
 
 
+
 nominate: {
 stream: 'nominate',
 weights: { fee: 1, instability: 0.02 },
-place: ['midpoint', 'opener2', 'opener1', 'feature', 'tori', 'ootori'],
+place: ['opener2', 'opener1', 'midpoint', 'feature', 'tori', 'ootori'],
 },
 
 
@@ -896,6 +902,8 @@ options: [
 
 
 
+
+
 const booking = {
 slots: [
 { key: 'opener1', label: 'はじめの1組目', short: '1組目', note: '番組の入り。視聴率の立ち上がり' },
@@ -929,7 +937,7 @@ spin: { symbols: ['note', 'star', 'seven', 'heart'], reachRate: 0.45 },
 labelMax: 2,
 labels: [
 { key: 'scandal', label: 'お騒がせ', text: '話題は大きいが、活動自粛で来られなくなることもある', when: { traits: ['scandal'] } },
-{ key: 'surge', label: '急上昇の予感', text: '年の途中で急上昇しやすい。先に決めておけば値上がりしない', when: { traits: ['soughtAfter'], buzz: 60 } },
+{ key: 'surge', label: '急上昇の予感', text: '年の途中で急上昇しやすい。先に決めておけば値上がりしない', offerText: '年末までに、急に人気が出ることがある。ほかの歌手より起きやすい', when: { traits: ['soughtAfter'], buzz: 60 } },
 { key: 'swing', label: '化けるかも', text: '本番の出来が大きく上に振れることがある', when: { traits: ['clutch', 'erratic'] } },
 { key: 'young', label: '若者に人気', text: '10代・20代によく届く', when: { traits: ['youth'], gens: ['g10', 'g20'] } },
 { key: 'everyone', label: '全世代に人気', text: 'どの世代にも少しずつ届く', when: { traits: ['broad'] } },
@@ -939,7 +947,7 @@ labels: [
 ],
 depositRate: 0.3,
 totalRate: 0.9,
-feature: { grade: 0.15, rating: 1.0 },
+feature: { grade: 0.1, rating: 0.5 },
 share: 0.4,
 move: { fixed: 0.3, restRate: 0.5, moodGrade: 0.2 },
 release: { rate: 0.5, refusal: 0.25 },
@@ -967,20 +975,22 @@ recommendNone: '予算が少ないので、声がけは見送る',
 
 
 
+
 const recommend = {
 
 
 
 
 preselect: ['plan', 'sponsor', 'booking', 'stage'],
+theme: { stream: 'recommendTheme' },
 host: { share: 0.35 },
-stage: { share: 0.5 },
+sponsor: { weakFrom: 0.5, weakCost: 3.5 },
+stage: { share: 0.9 },
 texts: {
-plan: '顔ぶれに合う歌手がいちばん多いテーマと、予算の3分の1ほどで呼べる司会',
-planCheap: '顔ぶれに合う歌手がいちばん多いテーマと、いちばん安い司会（予算が少ない）',
-sponsor: '今年のテーマと条件の向きが合う会社',
-sponsorTop: 'テーマに合う会社がないので、協賛のいちばん大きい1社',
-stage: '残りの半分までで、安い演出から',
+plan: '合う歌手がいちばん多いテーマ（同じ数ならくじ）と、予算の3分の1ほどで呼べる司会',
+planCheap: '合う歌手がいちばん多いテーマ（同じ数ならくじ）と、安い司会（予算が少ない）',
+sponsor: '協賛の大きい2社。人気の低い歌手を指名する会社は後回し',
+stage: '残りの9割までで、安い演出から',
 stageNone: '残りが少ないので、演出は見送る',
 },
 };
@@ -1569,7 +1579,7 @@ perTeam: 4,
 
 const producer = {
 missLimit: 2,
-targetStart: 31.5,
+targetStart: 33.0,
 targetStep: 0.5,
 
 
@@ -3085,10 +3095,18 @@ return list
 }
 
 
+function recommendTheme(state) {
+const themes = Dopa.config.plan.themes;
+const fitCount = themes.map((t) => state.singers.filter((s) => Dopa.singers.themeFit(s, t)).length);
+const top = themes.filter((t, i) => fitCount[i] === Math.max(...fitCount));
+const key = [Dopa.config.recommend.theme.stream, Number(state.seed) >>> 0, state.year].join(':');
+return Dopa.rng.create(Dopa.rng.toSeed(key)).pick(top);
+}
+
+
 money.recommendPlan = function (state) {
 const p = Dopa.config.plan;
-const fitCount = (t) => state.singers.filter((s) => Dopa.singers.themeFit(s, t)).length;
-const theme = sortStable(p.themes, (a, b) => fitCount(b) - fitCount(a))[0];
+const theme = recommendTheme(state);
 const left = money.left(state.money);
 const limit = round(left * Dopa.config.recommend.host.share);
 const fits = p.hosts.filter((h) => h.cost <= limit);
@@ -3105,28 +3123,20 @@ return { theme: theme.id, host: host.id, reason };
 };
 
 
-function sponsorFitsTheme(sp, theme) {
-if (!theme || !theme.effect) return false;
-const e = theme.effect;
-const parts = [e.grade, e.buzz].filter(Boolean);
-const inTheme = (field, key) => parts.some((x) => Array.isArray(x[field]) && x[field].includes(key));
-const reaches = (genre) => {
-const gen = Dopa.config.generations[Math.round(Dopa.config.singer.genres[genre].reachCenter)];
-return !!e.generations && !!gen && Object.prototype.hasOwnProperty.call(e.generations, gen.key);
-};
-return sp.binds.some((b) => b.key === 'castCount' && ((b.genres || []).some((g) => inTheme('genres', g) || reaches(g)) || (b.tiers || []).some((t) => inTheme('tiers', t))));
+function sponsorWorth(state, sponsor) {
+const r = Dopa.config.recommend.sponsor;
+const nominee = Dopa.binds.nomineeOf(state, sponsor.id);
+if (!nominee) return sponsor.add;
+const popularity = state.singers.find((s) => s.id === nominee.singerId).popularity;
+const above = state.singers.filter((s) => s.popularity > popularity).length;
+return sponsor.add - (above >= state.singers.length * r.weakFrom ? r.weakCost : 0);
 }
 
 
 money.recommendSponsors = function (state) {
-const c = Dopa.config.sponsor;
-const theme = state.choices && state.choices.theme ? money.theme(state.choices.theme) : null;
-const pool = c.options.filter((x) => !x.spare);
-const byAdd = (list) => sortStable(list, (a, b) => b.add - a.add);
-const fit = byAdd(pool.filter((x) => sponsorFitsTheme(x, theme))).slice(0, c.max);
-const picked = fit.length ? fit : byAdd(pool).slice(0, 1);
-const ids = pool.filter((x) => picked.includes(x)).map((x) => x.id);
-return { ids, reason: recText(fit.length ? 'sponsor' : 'sponsorTop') };
+const pool = Dopa.config.sponsor.options.filter((x) => !x.spare);
+const picked = sortStable(pool, (a, b) => sponsorWorth(state, b) - sponsorWorth(state, a)).slice(0, Dopa.config.sponsor.max);
+return { ids: pool.filter((x) => picked.includes(x)).map((x) => x.id), reason: recText('sponsor') };
 };
 
 
@@ -4052,13 +4062,14 @@ return state.choices && state.choices.theme ? Dopa.money.theme(state.choices.the
 
 
 
+
 booking.labelsOf = function (state, singer, rowKey) {
 const c = cfg();
 const theme = themeOf(state);
 const row = Dopa.util.find(c.rows, rowKey);
 const list = c.labels.filter((x) => matches(x.when, singer, theme));
 if (row && row.slots.includes(c.featureSlot)) list.sort((a, b) => (b.when.themeFit ? 1 : 0) - (a.when.themeFit ? 1 : 0));
-return list.slice(0, c.labelMax).map((x) => ({ key: x.key, label: x.label, text: x.text }));
+return list.slice(0, c.labelMax).map((x) => ({ key: x.key, label: x.label, text: (state.phase === 'offer' && x.offerText) || x.text }));
 };
 
 
@@ -4882,6 +4893,7 @@ open,
 asks,
 canAsk: (id) => !!byId[id],
 hidden: () => pool.filter((s) => !open.some((r) => r.cards.includes(s.id))),
+holes: [],
 };
 }
 
@@ -5004,7 +5016,17 @@ at.r.cards.splice(i, 1);
 
 const subs = at.shift ? b.hidden().filter((s) => s !== at.s && swapOk(state, b, pairs, at.r, null, s)) : [];
 if (subs.length) at.r.cards.splice(i, 0, nextOf(state, want, subs, []).id);
+else if (at.shift) b.holes.push({ r: at.r, i });
 return at.s;
+}
+
+
+function fillHoles(state, want, b, pairs) {
+for (const { r, i } of b.holes) {
+if (r.cards.length >= limit() || !r.cards.slice(i).some((id) => !b.canAsk(id))) continue;
+const subs = b.hidden().filter((s) => swapOk(state, b, pairs, r, null, s));
+if (subs.length) r.cards.splice(i, 0, nextOf(state, want, subs, []).id);
+}
 }
 
 
@@ -5083,6 +5105,7 @@ seatFirst(state, want, b, pairs);
 topUp();
 fitBudget(state, want, b, pairs);
 topUp();
+fillHoles(state, want, b, pairs);
 return true;
 }
 
@@ -9444,7 +9467,11 @@ return findAction(acts, { type: 'nextYear' }) || findAction(acts, { type: 'toEnd
 sim.policies = ['balanced', 'popular'];
 
 
-sim.styles = [RECOMMENDED, 'favorite', 'longshot'];
+
+const MAIN_BUTTON = 'mainButton';
+
+
+sim.styles = [MAIN_BUTTON, RECOMMENDED, 'favorite', 'longshot'];
 
 
 sim.decide = function (state, policy, style) {
@@ -9454,6 +9481,7 @@ if (!acts.length) return null;
 if (acts.length === 1) return acts[0];
 const phase = state.phase;
 if (phase === 'result') return decideResult(acts);
+if (style === MAIN_BUTTON) return acts[0];
 const v = E.view(state);
 let a = null;
 if (phase === 'plan') a = decidePlan(v, acts, policy);
