@@ -439,10 +439,14 @@
 
   sim.policies = ['balanced', 'popular'];
 
-  // 参考の行で測る遊び方（decideStyled）。どれも balanced のほかの決め方のまま
-  sim.styles = [RECOMMENDED, 'favorite', 'longshot'];
+  // 「主ボタンだけの人」（T-708）：どの画面でも actions の先頭を選ぶ。先頭は、開いたときのおすすめのまま決めて先へ・打診はおまかせ・曲順と組み分けは
+  // エンジンの最初の並び・急な話は断る・降板は代役なし・ケチ進行は失うものの小さい順
+  const MAIN_BUTTON = 'mainButton';
 
-  // style：出演交渉だけの遊び方（sim.styles。省けば policy の決め方）
+  // 参考の行で測る遊び方。mainButton のほかは出演交渉だけの遊び方（decideStyled）で、balanced のほかの決め方のまま
+  sim.styles = [MAIN_BUTTON, RECOMMENDED, 'favorite', 'longshot'];
+
+  // style：遊び方（sim.styles。省けば policy の決め方）
   sim.decide = function (state, policy, style) {
     const E = U();
     const acts = E.actions(state);
@@ -450,6 +454,7 @@
     if (acts.length === 1) return acts[0];
     const phase = state.phase;
     if (phase === 'result') return decideResult(acts);
+    if (style === MAIN_BUTTON) return acts[0];
     const v = E.view(state);
     let a = null;
     if (phase === 'plan') a = decidePlan(v, acts, policy);
@@ -550,7 +555,7 @@
     };
   }
 
-  // options: { seed, mode, policy, style }（style は出演交渉だけの遊び方。省けば policy の決め方。sim.decide）
+  // options: { seed, mode, policy, style }（style は遊び方。省けば policy の決め方。sim.decide）
   sim.playRun = function (options) {
     const E = U();
     const c = simCfg();

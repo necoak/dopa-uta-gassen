@@ -646,7 +646,8 @@ test('(6) 今年の方針（policy.binds）：契約した会社の縛りが、�
 test('(6) 出演の要求の count は、いまの組数（発表の判定と同じ数え方）：打診で1組そろうごとに増え、count が value に足りないときだけ、発表で降りられる見込みが出る', () => {
   const countOf = (s) => Q.view(s).policy.binds.find((b) => b.key === 'castCount');
   let [short, enough, grew] = [0, 0, 0];
-  for (let seed = 1; seed <= 12; seed += 1) {
+  // T-708：12 → 40（おすすめのテーマが変わり、足りないまま発表まで行く年が 1〜12 になくなった）
+  for (let seed = 1; seed <= 40; seed += 1) {
     let s = toPhase(Q, contract(QUIET, seed, ['s4']), 'offer');
     while (s.phase === 'offer') {
       const row = countOf(s);

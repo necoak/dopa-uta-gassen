@@ -148,7 +148,7 @@
 
   // ---------------------------------------------------------------------------
   // おすすめ（企画書15.3「各イベントに既定の選択を置く」。docs/api.md 11.3 (r1)(r1')。T-606）。決まりは config.recommend の頭の注。
-  // config.sim と sim.js は読まない（PO の判断 (2)：balanced の AI と同じにしない）。乱数を引かず、state を書き換えない。
+  // config.sim と sim.js は読まない（PO の判断 (2)：balanced の AI と同じにしない）。本筋の乱数を引かず、state を書き換えない。
   // 企画会議・スポンサー営業・演出の発注を開くとき（uta.js の openEvent）に draft に入れ、view の recommended にも同じものを出す
   // ---------------------------------------------------------------------------
 
@@ -164,11 +164,19 @@
       .map((e) => e.x);
   }
 
+  // おすすめのテーマ：合う歌手の人数がいちばん多いテーマ。同じ人数が並んだら、シードと年で決まるくじ（本筋の乱数は引かない。binds.js の指名と同じ作り）
+  function recommendTheme(state) {
+    const themes = Dopa.config.plan.themes;
+    const fitCount = themes.map((t) => state.singers.filter((s) => Dopa.singers.themeFit(s, t)).length);
+    const top = themes.filter((t, i) => fitCount[i] === Math.max(...fitCount));
+    const key = [Dopa.config.recommend.theme.stream, Number(state.seed) >>> 0, state.year].join(':');
+    return Dopa.rng.create(Dopa.rng.toSeed(key)).pick(top);
+  }
+
   // 企画会議：{ theme, host, reason }
   money.recommendPlan = function (state) {
     const p = Dopa.config.plan;
-    const fitCount = (t) => state.singers.filter((s) => Dopa.singers.themeFit(s, t)).length;
-    const theme = sortStable(p.themes, (a, b) => fitCount(b) - fitCount(a))[0];
+    const theme = recommendTheme(state);
     const left = money.left(state.money);
     const limit = round(left * Dopa.config.recommend.host.share);
     const fits = p.hosts.filter((h) => h.cost <= limit);
@@ -184,29 +192,21 @@
     return { theme: theme.id, host: host.id, reason };
   };
 
-  // スポンサーの縛り（出演の要求）がテーマと同じ向きか（config.recommend の頭の注。T-707 で条件から縛りに替えた）
-  function sponsorFitsTheme(sp, theme) {
-    if (!theme || !theme.effect) return false;
-    const e = theme.effect;
-    const parts = [e.grade, e.buzz].filter(Boolean);
-    const inTheme = (field, key) => parts.some((x) => Array.isArray(x[field]) && x[field].includes(key));
-    const reaches = (genre) => {
-      const gen = Dopa.config.generations[Math.round(Dopa.config.singer.genres[genre].reachCenter)];
-      return !!e.generations && !!gen && Object.prototype.hasOwnProperty.call(e.generations, gen.key);
-    };
-    return sp.binds.some((b) => b.key === 'castCount' && ((b.genres || []).some((g) => inTheme('genres', g) || reaches(g)) || (b.tiers || []).some((t) => inTheme('tiers', t))));
+  // おすすめで比べるときの協賛の額：人気の低い歌手（人気の順位が顔ぶれの後ろのほう）を指名する会社は、weakCost だけ少なく見る
+  function sponsorWorth(state, sponsor) {
+    const r = Dopa.config.recommend.sponsor;
+    const nominee = Dopa.binds.nomineeOf(state, sponsor.id);
+    if (!nominee) return sponsor.add;
+    const popularity = state.singers.find((s) => s.id === nominee.singerId).popularity;
+    const above = state.singers.filter((s) => s.popularity > popularity).length;
+    return sponsor.add - (above >= state.singers.length * r.weakFrom ? r.weakCost : 0);
   }
 
   // スポンサー営業：{ ids: [id]（config の並び）, reason }
   money.recommendSponsors = function (state) {
-    const c = Dopa.config.sponsor;
-    const theme = state.choices && state.choices.theme ? money.theme(state.choices.theme) : null;
-    const pool = c.options.filter((x) => !x.spare);
-    const byAdd = (list) => sortStable(list, (a, b) => b.add - a.add);
-    const fit = byAdd(pool.filter((x) => sponsorFitsTheme(x, theme))).slice(0, c.max);
-    const picked = fit.length ? fit : byAdd(pool).slice(0, 1);
-    const ids = pool.filter((x) => picked.includes(x)).map((x) => x.id);
-    return { ids, reason: recText(fit.length ? 'sponsor' : 'sponsorTop') };
+    const pool = Dopa.config.sponsor.options.filter((x) => !x.spare);
+    const picked = sortStable(pool, (a, b) => sponsorWorth(state, b) - sponsorWorth(state, a)).slice(0, Dopa.config.sponsor.max);
+    return { ids: pool.filter((x) => picked.includes(x)).map((x) => x.id), reason: recText('sponsor') };
   };
 
   // 演出の発注：{ ids: [id]（config の並び）, reason }

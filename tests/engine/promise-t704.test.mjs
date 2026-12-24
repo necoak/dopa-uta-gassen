@@ -8,7 +8,7 @@ import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 const { withSpins } = require('../helpers/booking.js');
-const { loadEngine } = require('../helpers/engine.js');
+const { loadEngine, noBinds } = require('../helpers/engine.js');
 const { cardOf, cardsOf, deal, withCard } = require('../helpers/offer.js'); // T-717：頼めるのは札の歌手だけ（企画書16.8）
 const M6 = require('./fixtures/m6-save.json');
 const T703 = require('./fixtures/t703-save.json'); // T-703 の版（1a69643）で書いた保存（声がけあり・grudges なし。seed 3 の1年目と balanced の3年目の始め）
@@ -36,6 +36,7 @@ function quiet(c) {
   c.trouble.light.prob = 0;
   c.trouble.heavy.dayCap = 0;
   c.trouble.suspension.rate = 0; // T-706：活動自粛も止める
+  noBinds(c); // T-708：会社の縛りもない（actions の先頭で歩くと、指名を出す会社と契約するようになった）
 }
 const surgeOf = (c) => c.momentumKinds.find((k) => k.key === 'surge');
 const QUIET = engineWith(quiet); // 勝手に起きるもの（ニュース・急な話・トラブル）なし

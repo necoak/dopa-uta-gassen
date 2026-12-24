@@ -10,7 +10,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const { loadEngine, noBooking } = require('../helpers/engine.js');
+const { loadEngine, noBooking, noBinds } = require('../helpers/engine.js');
 const { expectedCandidates } = require('../helpers/substitute.js');
 
 const Dopa = loadEngine();
@@ -40,6 +40,7 @@ const SUB_RATE = config.offer.fees.find((f) => f.key === config.trouble.substitu
 function engineWith(patch) {
   const D = loadEngine();
   noBooking(D.config);
+  noBinds(D.config); // T-708：会社の縛りもない（おすすめの会社が指名を出すようになり、声がけなしの年は必ず破って降りられる）
   patch(D.config);
   return D;
 }

@@ -111,4 +111,11 @@ function noPreselect(c) {
   return c;
 }
 
-module.exports = { loadEngine, loadConfig, engineFiles, ROOT, ENGINE_DIR, M5_VALUES, m5Values, noPreselect, noBooking, beforeBooking };
+// T-708：どの会社にも縛りがない（config を書き換える）。actions()[0] で歩くと、おすすめの会社（T-708 から、指名を出す会社も選ぶ）と契約するので、
+// 約束を破る・外す・動かすときの調整費や違約金だけを見るテストが、会社の撤退と混ざらないように使う（縛りそのものは binds-t707・breaks-t707 のテスト）
+function noBinds(c) {
+  for (const x of c.sponsor.options) x.binds = [];
+  return c;
+}
+
+module.exports = { loadEngine, loadConfig, engineFiles, ROOT, ENGINE_DIR, M5_VALUES, m5Values, noPreselect, noBooking, beforeBooking, noBinds };

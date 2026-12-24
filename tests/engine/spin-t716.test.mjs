@@ -187,7 +187,7 @@ test('(3) 札に出した確率どおりに当たり、外れのうち reachRate
     const t = { n: 0, hit: 0, reach: 0 };
     for (const s0 of start) {
       const s = plain(step(s0, { type: 'pickTier', tier: tier.key }).state);
-      for (let k = 0; k < 14; k += 1) {
+      for (let k = 0; k < 15; k += 1) { // T-708：14 → 15（おすすめの会社の指名の歌手が、列でまとめて選んでも残るぶん、その列の札が減った）
         s.rng = (s0.rng + k * 2654435761) >>> 0;
         for (const x of step(s, { type: 'proceed' }).state.booking.spins) {
           if (x.tier !== tier.key) continue;
@@ -451,7 +451,7 @@ test('(8) スロットのない版の保存（counts.spins に booking がない
 // ---------------------------------------------------------------------------
 
 test('(9) sim：年の行の当たりの数と上乗せの合計はイベントのとおり。遊び方（おすすめのまま・全部本命・全部大穴）は出演交渉の選び方だけを替える', () => {
-  assert.deepEqual(plain(Dopa.sim.styles), ['recommended', 'favorite', 'longshot']);
+  assert.deepEqual(plain(Dopa.sim.styles), ['mainButton', 'recommended', 'favorite', 'longshot']); // T-708：主ボタンだけの人（tests/engine/recommend-t606.test.mjs の (9)）を足した
   const tiersOf = (style, seed) => {
     let s = opened(seed);
     for (let i = 0; i < 20 && s.booking.stage === 'pick'; i += 1) s = step(s, Dopa.sim.decide(s, 'balanced', style)).state;

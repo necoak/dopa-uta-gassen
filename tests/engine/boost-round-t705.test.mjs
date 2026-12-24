@@ -8,7 +8,7 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const { loadEngine, engineFiles } = require('../helpers/engine.js');
+const { loadEngine, engineFiles, noBinds } = require('../helpers/engine.js');
 const { cardOf, deal } = require('../helpers/offer.js'); // T-717：頼めるのは札の歌手だけ（企画書16.8）
 
 const Dopa = loadEngine();
@@ -17,9 +17,9 @@ const plain = (v) => JSON.parse(JSON.stringify(v));
 const near = (a, b, eps = 1e-9) => Math.abs(a - b) < eps;
 const E = Dopa.engine;
 
-function run(state, stop) {
+function run(state, stop, X = E) {
   let s = state;
-  for (let i = 0; i < 20000 && !stop(s); i += 1) s = E.apply(s, E.actions(s)[0]).state;
+  for (let i = 0; i < 20000 && !stop(s); i += 1) s = X.apply(s, X.actions(s)[0]).state;
   assert.ok(stop(s));
   return s;
 }
@@ -44,6 +44,10 @@ test('H-069 (1) 0.1億円の丸め：ちょうど真ん中（0.05 刻み）は�
 });
 
 test('H-069 (1) 調整費・違約金：どの残りの額でも、整数で数えた切り上げの額と同じで、見込み（displaces・release・adjust）と払う額が同じ', () => {
+  // T-708：会社の縛りのないエンジンで見る（違約金・調整費の見込みに、会社の撤退が混ざらない。おすすめの会社が指名を出すようになった）
+  const Dopa = loadEngine();
+  noBinds(Dopa.config);
+  const E = Dopa.engine;
   const move = config.booking.move;
   const release = config.booking.release;
   const tenths = (v) => Math.round(v * 10);
@@ -56,7 +60,7 @@ test('H-069 (1) 調整費・違約金：どの残りの額でも、整数で数�
     const penalty = (k * 10 * Math.round(release.rate * 100)) / 100;
     if (adjust % 10 === 5) edges += 1;
     assert.equal(tenths(Dopa.booking.adjustCostOf({ rest })), up(adjust), `調整費 残り ${rest}`);
-    const s0 = plain(toPhase(1, 'offer'));
+    const s0 = plain(run(E.create({ seed: 1 }), (s) => s.phase === 'offer', E));
     const b = s0.bookings[s0.bookings.length - 1];
     assert.equal(b.slot, 'ootori');
     b.rest = rest;

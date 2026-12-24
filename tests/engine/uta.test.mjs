@@ -148,7 +148,8 @@ test('1年：イベントが開いたら、その phase に入って止まる（
     const want = {
       budget: ['spinBudget'],
       plan: ['proceed', ...config.plan.themes.map(() => 'pickTheme'), ...Array(hostCount).fill('pickHost')],
-      sponsor: ['proceed', ...config.sponsor.options.filter((x) => !x.spare).map(() => 'toggleSponsor')],
+      // T-708：おすすめで2社まで選ばれて開くので、出るのは外す2つだけ（前の期待：1社だけ選ばれて開き、全社の分）
+      sponsor: ['proceed', ...Array(config.sponsor.max).fill('toggleSponsor')],
       // offer：おまかせと、札の歌手 × 提示の3つ。announce：決めて先へと、朱組 × 銀組の入れ替え
       // T-704（企画書16.3）：いちばん後ろに、声がけした歌手の取り消し
       offer: ['autoOffer', ...Array(free * config.offer.fees.length).fill('offer'), ...step.after.bookings.map(() => 'releaseBooking')],
@@ -217,7 +218,8 @@ test('1年：仮の素通りは proceed で閉じ（eventClosed → fed）、yea
     assert.equal(step.after.phase, closed.next);
     assert.ok(typeof closed.summary === 'string' && closed.summary.length > 0);
     const fed = step.events.find((e) => e.type === 'fed');
-    assert.equal(fed.items.length, 1);
+    // T-708：スポンサー営業は、契約した会社の指名の行が続く（T-707。おすすめの会社が指名を出すようになった）
+    assert.equal(fed.items.length, 1 + (key === 'sponsor' ? step.after.binds.filter((b) => b.key === 'nominate').length : 0));
     assert.equal(fed.items[0].text, closed.summary, 'fed にも同じ行');
   }
   const resultStep = all.find((s) => s.before.phase === 'result');
@@ -398,7 +400,8 @@ test('予算会議：去年の結果がよいほど当たりやすい（去年�
 // ---------------------------------------------------------------------------
 
 test('履歴：view の feed は新しい順、月の見出しはそのかたまりの上、種類は docs/api.md 3節のどれか。delta は予算の行だけ', () => {
-  const { all } = playYear(8);
+  // T-708：トラブルの行にお金の動きのない（降板・活動自粛のない）年を探して使う（前：シード 8。契約する会社が変わり、声がけした歌手が活動自粛になる年になった）
+  const { all } = playYear(firstSeed(8, (y) => !y.all.some((x) => x.events.some((e) => e.type === 'suspended' || (e.type === 'eventOpened' && e.key === 'trouble')))));
   const beforeShow = all.find((s) => s.after.phase === 'show').after;
   const feed = U.view(beforeShow).feed;
   assert.ok(feed.length > 10);

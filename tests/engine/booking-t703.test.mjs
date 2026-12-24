@@ -9,7 +9,7 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const { loadEngine, noBooking, ENGINE_DIR } = require('../helpers/engine.js');
+const { loadEngine, noBooking, ENGINE_DIR, noBinds } = require('../helpers/engine.js');
 const { cardsOf: offerCards } = require('../helpers/offer.js'); // T-717：頼めるのは札の歌手だけ（企画書16.8）
 const { draftOf, unpick, pickAt, closeBooking } = require('../helpers/booking.js');
 const M6 = require('./fixtures/m6-save.json');
@@ -46,6 +46,7 @@ function lcg(seed) {
   };
 }
 const QUIET = engineWith(quiet);
+const FREE = engineWith((c) => (quiet(c), noBinds(c))); // T-708：会社の縛りもない（声がけを空ける・替えるときのお金だけを見る）
 // 重いトラブルが毎日必ず起きる（1年に1回）
 const HEAVY = engineWith((c) => {
   quiet(c);
@@ -113,7 +114,7 @@ test('(1) 位置：8組なら 1・2・4・6・7・8番目（企画書16.7）。6
 // ---------------------------------------------------------------------------
 
 test('(2) 全部空けても進める：お金は動かず、bookings は空、打診は8組とも打診で呼ぶ（お金の行は出演料だけ）', () => {
-  const E = QUIET.engine;
+  const E = FREE.engine;
   const s = unpick(E, toPhase(E, 3, 'booking'));
   assert.deepEqual(plain(E.view(s).booking.blockers), []);
   const left = E.view(s).budget.left;
@@ -133,21 +134,22 @@ test('(2) 全部空けても進める：お金は動かず、bookings は空、�
 
 test('(2) 声がけの操作は phase booking だけ。でたらめに選んでも、出した操作は断られず、1組は1つの枠まで・枠は6つまで', () => {
   for (const type of ['toggleCandidate', 'pickTier']) assert.equal(U.apply(U.create({ seed: 1 }), { type, tier: 'longshot', singerId: 'sg1' }).events[0].type, 'rejected');
+  const E = FREE.engine;
   for (let seed = 1; seed <= 20; seed += 1) {
     const rand = lcg(seed);
-    let s = toPhase(U, seed, 'booking');
+    let s = toPhase(E, seed, 'booking');
     for (let i = 0; i < 40; i += 1) {
-      const acts = U.actions(s).slice(1);
-      s = step(U, s, acts[Math.floor(rand() * acts.length)]).state;
-      const draft = draftOf(U, s);
+      const acts = E.actions(s).slice(1);
+      s = step(E, s, acts[Math.floor(rand() * acts.length)]).state;
+      const draft = draftOf(E, s);
       const ids = Object.values(draft);
       assert.equal(new Set(ids).size, ids.length);
       assert.equal(ids.length, s.booking.rows.reduce((a, r) => a + r.picks.length, 0), '選んだ歌手はみな枠に入る');
       assert.ok(Object.keys(draft).every((k) => SLOTS.includes(k)));
     }
-    const left = U.view(s).booking.leftAfter;
-    const r = closeBooking(U, s);
-    assert.equal(U.view(r.state).budget.left, left, `seed ${seed}：leftAfter は確定したあとの budget.left`);
+    const left = E.view(s).booking.leftAfter;
+    const r = closeBooking(E, s);
+    assert.equal(E.view(r.state).budget.left, left, `seed ${seed}：leftAfter は確定したあとの budget.left`);
     assert.equal(r.state.phase, left < 0 ? 'cut' : 'year', `seed ${seed}：0を割れば、すぐケチ進行`);
   }
 });
@@ -411,7 +413,7 @@ test('(5) 約束を守って過ごせば必ず出る：降板・活動自粛の�
 });
 
 test('(5) 最初の曲順：声がけした歌手は枠の位置、打診の歌手はその行の枠の位置（空いた声がけの枠も。T-717）。お金はかからない', () => {
-  const E = QUIET.engine;
+  const E = FREE.engine;
   for (let seed = 1; seed <= 20; seed += 1) {
     let s = toPhase(E, seed, 'booking');
     const pool = s.singers.slice().sort((a, b) => a.popularity - b.popularity).map((x) => x.id);

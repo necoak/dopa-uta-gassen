@@ -63,6 +63,7 @@ function stageWithLeft(seed, left) {
   let s = until(withLeft(seed, r1(left + hostOf('ana').cost)), 'plan');
   s = U.apply(s, { type: 'pickTheme', theme: 'tear' }).state;
   s = U.apply(s, { type: 'pickHost', host: 'ana' }).state;
+  s = unpick(until(U.apply(s, { type: 'proceed' }).state, 'sponsor')); // T-708：おすすめの会社を外す（花火を禁止する会社も選ばれるようになった）
   s = until(U.apply(s, { type: 'proceed' }).state, 'stage');
   // T-105：歌手の打診（演出の発注の前）で、承諾した歌手の出演料が使ったお金に入る（docs/api.md 4.4節）。
   // 演出の発注を開いたときの残りを left にするため、予算会議の額をその分だけ足し引きする

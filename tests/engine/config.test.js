@@ -278,11 +278,12 @@ test('T-409 ドパ歌：秒数（config.timing）の値は M4 の仕上げの値
 // おすすめの決まりは config.sim を使わない（PO の判断 (2)。回301 の推奨）ので、recommend のキーに sim の値の名前が入らないことも見る
 test('T-606 ドパ歌：おすすめ（config.recommend）と知らせだけの画面（config.notice）の形', () => {
   const r = config.recommend;
-  assert.deepEqual(Object.keys(r), ['preselect', 'host', 'stage', 'texts']);
+  assert.deepEqual(Object.keys(r), ['preselect', 'theme', 'host', 'sponsor', 'stage', 'texts']); // T-708：theme（同じ人数のときのくじの流れの名前）と sponsor（人気の低い指名の見方）を足した
   // T-703（企画書16.2 の最後の行）：声がけ会議も（前の期待：plan・sponsor・stage の3つ）
   assert.deepEqual(r.preselect, ['plan', 'sponsor', 'booking', 'stage'], '企画書15.3：企画会議・スポンサー営業・演出の発注（曲順は最初の並びがおすすめ）。16.2：声がけ会議');
   for (const k of ['host', 'stage']) assert.ok(r[k].share > 0 && r[k].share <= 1, `${k}.share ${r[k].share}`);
-  assert.deepEqual(Object.keys(r.texts), ['plan', 'planCheap', 'sponsor', 'sponsorTop', 'stage', 'stageNone']); // T-701：train・trainCast をなくした
+  assert.deepEqual(Object.keys(r.texts), ['plan', 'planCheap', 'sponsor', 'stage', 'stageNone']); // T-701：train・trainCast をなくした。T-708：sponsorTop（テーマに合う会社がないとき）をなくした
+  assert.ok(r.sponsor.weakFrom > 0 && r.sponsor.weakFrom < 1 && r.sponsor.weakCost > 0, 'T-708：人気の低い指名の見方');
   for (const [k, t] of Object.entries(r.texts)) {
     assert.ok(typeof t === 'string' && t.length > 0 && !/[{}]/.test(t), `texts.${k}`);
     assert.ok(Array.from(t).length <= 40, `texts.${k} は40字まで（${Array.from(t).length}）`);

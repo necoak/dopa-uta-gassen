@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const { loadEngine } = require('../helpers/engine.js');
+const { loadEngine, noBinds } = require('../helpers/engine.js');
 const { askable, cardOf, cardsOf, deal } = require('../helpers/offer.js'); // T-717：頼めるのは札の歌手だけ（企画書16.8）
 const { withSpins, draftOf, unpick } = require('../helpers/booking.js');
 const M6 = require('./fixtures/m6-save.json');
@@ -37,6 +37,7 @@ function quiet(c) {
   c.trouble.light.prob = 0;
   c.trouble.heavy.dayCap = 0;
   c.trouble.suspension.rate = 0; // T-706：活動自粛も止める
+  noBinds(c); // T-708：会社の縛りもない（actions の先頭で歩くと、指名を出す会社と契約するようになった）
   c.momentumKinds.find((k) => k.key === 'surge').weight = 0;
 }
 const announceOf = (c) => c.growth.farewell.announce;
@@ -521,7 +522,8 @@ test('(7) balanced は、特別な上乗せと調整費を払っても予備費�
   for (let seed = 1; seed <= 30; seed += 1) {
     const s0 = rumored(X, seed, (s) => [notBooked(s)]);
     const id = s0.farewellHints[0];
-    const s = toOffer(X, s0);
+    const s = plain(toOffer(X, s0));
+    if (seed % 2) s.money.meeting -= COMES.money.left(s.money) - 1.5; // T-708：奇数のシードは残りを 1.5億円にする（おすすめの協賛が増え、残らない年がなくなったため）
     const v = X.view(s);
     const pop = (r) => viewOf(X, s, r.singerId).popularity;
     const first = askable(v).sort((a, b) => pop(b) - pop(a))[0].singerId; // T-717：札の中でいちばん人気の高い人

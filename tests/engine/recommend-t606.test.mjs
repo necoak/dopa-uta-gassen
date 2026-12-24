@@ -9,6 +9,8 @@
 // (6) yearSeconds（9.5節）：知らせだけの画面の回数 × noticeHold を足す
 // (7) 乱数を引かない：おすすめで開いても、おすすめを選ばずに開いたエンジン（noPreselect）と state.rng が同じ。view は state を変えず、同じ state で2回呼んで同じ
 // (8) sim の AI（11.3 確かめ方）：開いたときのおすすめを自分の選び方に合わせて外し・足すので、決まるものと1プレイの結果は、おすすめを選ばずに開いたときと同じ
+// (9) 主ボタンだけの人（T-708）：sim の遊び方 mainButton は、どの画面でも actions の先頭を選ぶ
+// T-708 で、テーマ（同じ人数ならくじ）・スポンサー（協賛の大きい2社。人気の低い指名は後回し）の決まりを替えた。(1) はその決まり
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -79,33 +81,33 @@ function sortStable(list, cmp) {
     .map((e) => e.x);
 }
 
+// T-708：合う歌手の人数がいちばん多いテーマ（1つとは限らない。同じ人数ならくじ）。前の期待：同じなら plan.themes の並びで前（1年目はいつも涙と感動だった）
+function topThemes(s) {
+  const n = config.plan.themes.map((t) => s.singers.filter((x) => Dopa.singers.themeFit(x, t)).length);
+  return config.plan.themes.filter((t, i) => n[i] === Math.max(...n)).map((t) => t.id);
+}
+
 function wantPlan(s) {
-  const fit = (t) => s.singers.filter((x) => Dopa.singers.themeFit(x, t)).length;
-  const theme = sortStable(config.plan.themes, (a, b) => fit(b) - fit(a))[0];
+  const top = topThemes(s);
+  const lot = Dopa.rng.create(Dopa.rng.toSeed(`${R.theme.stream}:${s.seed}:${s.year}`)).pick(top);
   const left = U.view(s).budget.left;
   const limit = r1(left * R.host.share);
   const fits = config.plan.hosts.filter((h) => h.cost <= limit);
   const host = fits.length ? sortStable(fits, (a, b) => b.boost - a.boost || a.cost - b.cost)[0] : sortStable(config.plan.hosts, (a, b) => a.cost - b.cost)[0];
-  return { theme: theme.id, host: host.id, reason: fits.length ? R.texts.plan : R.texts.planCheap };
+  return { theme: lot, host: host.id, reason: fits.length ? R.texts.plan : R.texts.planCheap };
 }
 
-// T-707（企画書15.6）：条件が縛りに替わったので、出演の要求（castCount）の向きで見る（前の期待：条件の世代・ジャンル・初出場の向き）
-function fitsTheme(sp, theme) {
-  const e = theme.effect;
-  const parts = [e.grade, e.buzz].filter(Boolean);
-  const genOf = (genre) => config.generations[Math.round(config.singer.genres[genre].reachCenter)].key; // そのジャンルがいちばん届く世代
-  return sp.binds
-    .filter((b) => b.key === 'castCount')
-    .some((b) => (b.genres || []).some((g) => parts.some((p) => (p.genres || []).includes(g)) || genOf(g) in (e.generations || {})) || (b.tiers || []).some((t) => parts.some((p) => (p.tiers || []).includes(t))));
-}
-
+// T-708：協賛の大きい順に2社。顔ぶれの人気の下半分の歌手を指名する会社は、協賛を weakCost だけ少なく見る（前の期待：テーマと向きの合う会社。なければ1社）
 function wantSponsors(s) {
-  const theme = config.plan.themes.find((t) => t.id === s.choices.theme);
   const pool = config.sponsor.options.filter((x) => !x.spare);
-  const byAdd = (l) => sortStable(l, (a, b) => b.add - a.add);
-  const fit = byAdd(pool.filter((x) => fitsTheme(x, theme))).slice(0, config.sponsor.max);
-  const picked = fit.length ? fit : byAdd(pool).slice(0, 1);
-  return { ids: pool.filter((x) => picked.includes(x)).map((x) => x.id), reason: fit.length ? R.texts.sponsor : R.texts.sponsorTop };
+  const worth = (x) => {
+    const b = s.binds.find((y) => y.sponsorId === x.id && y.key === 'nominate');
+    if (!b) return x.add;
+    const rank = sortStable(s.singers, (p, q) => q.popularity - p.popularity).findIndex((y) => y.popularity === s.singers.find((z) => z.id === b.singerId).popularity);
+    return x.add - (rank >= s.singers.length * R.sponsor.weakFrom ? R.sponsor.weakCost : 0);
+  };
+  const picked = sortStable(pool, (p, q) => worth(q) - worth(p)).slice(0, config.sponsor.max);
+  return { ids: pool.filter((x) => picked.includes(x)).map((x) => x.id), reason: R.texts.sponsor };
 }
 
 function wantStage(s) {
@@ -139,17 +141,54 @@ test('(1) 企画会議のおすすめ：顔ぶれに合う歌手がいちばん�
   assert.deepEqual(plain(U.view(poor).plan.recommended), Object.assign(wantPlan(poor), { host: 'ana', reason: R.texts.planCheap }));
 });
 
-test('(1) スポンサー営業のおすすめ：テーマと縛り（出演の要求）の向きが合う会社を協賛の大きい順に2社まで、なければ協賛のいちばん大きい1社', () => {
-  for (const s of OPENED.sponsor) assert.deepEqual(plain(U.view(s).sponsor.recommended), wantSponsors(s));
-  // テーマごと（config の値で）：涙と感動＝演歌・歌謡曲の会社、平成＝30代に届く2010年代の歌手を求める会社（T-706 までは「合う会社がないので、いちばん大きい1社」。選ばれる会社は同じ）、次世代＝若い世代と初出場の会社
-  const s = OPENED.sponsor[0];
-  const by = (theme) => plain(U.view(Object.assign({}, s, { choices: Object.assign({}, s.choices, { theme }) })).sponsor.recommended);
-  assert.deepEqual(by('tear'), { ids: ['s4'], reason: R.texts.sponsor });
-  assert.deepEqual(by('heisei'), { ids: ['s1'], reason: R.texts.sponsor });
-  assert.deepEqual(by('next'), { ids: ['s1', 's3'], reason: R.texts.sponsor });
-  // 合う会社がなければ、協賛のいちばん大きい1社（出演の要求を外した config で）
-  const D = engineWith((c) => c.sponsor.options.forEach((x) => (x.binds = x.binds.filter((b) => b.key !== 'castCount'))));
-  assert.deepEqual(plain(D.engine.view(plain(s)).sponsor.recommended), { ids: ['s1'], reason: R.texts.sponsorTop });
+test('(1) テーマのくじ（T-708）：1年目は3つのテーマの人数が並ぶので、シードごとに変わる（どのテーマも2割以上）。人数が1つだけ多ければ、くじにならない', () => {
+  const seen = {};
+  for (let seed = 1; seed <= 90; seed += 1) {
+    let s = U.create({ seed });
+    while (s.phase !== 'plan') s = U.apply(s, U.actions(s)[0]).state;
+    assert.equal(topThemes(s).length, config.plan.themes.length);
+    const id = U.view(s).plan.recommended.theme;
+    seen[id] = (seen[id] || 0) + 1;
+  }
+  for (const t of config.plan.themes) assert.ok(seen[t.id] >= 18, `${t.id} ${seen[t.id]}`);
+  const single = OPENED.plan.filter((s) => topThemes(s).length === 1);
+  assert.ok(single.length >= 10, `${single.length}`);
+  for (const s of single) assert.equal(U.view(s).plan.recommended.theme, topThemes(s)[0]);
+});
+
+test('(1) スポンサー営業のおすすめ（T-708）：協賛の大きい2社。人気の低い歌手を指名する会社は後回し', () => {
+  const seen = {};
+  for (const s of OPENED.sponsor) {
+    const rec = plain(U.view(s).sponsor.recommended);
+    assert.deepEqual(rec, wantSponsors(s));
+    seen[rec.ids.join('+')] = true;
+  }
+  assert.ok(Object.keys(seen).length >= 3, Object.keys(seen).join(' / '));
+  // 指名の歌手を決めて見る：s1（協賛6）・s2（4）が指名、s3（2）・s4（3）は出演の要求だけ
+  const s = plain(OPENED.sponsor[0]);
+  const byPop = sortStable(s.singers, (a, b) => b.popularity - a.popularity).map((x) => x.id);
+  const last = byPop.length - 1;
+  const by = (a, b) => {
+    const binds = s.binds.map((x) => (x.key === 'nominate' ? Object.assign({}, x, { singerId: byPop[x.sponsorId === 's1' ? a : b] }) : x));
+    return plain(U.view(Object.assign({}, s, { binds })).sponsor.recommended.ids);
+  };
+  assert.deepEqual(by(0, 1), ['s1', 's2'], 'どちらも人気が高い');
+  assert.deepEqual(by(0, last), ['s1', 's4'], 's2 の指名の人気が低い');
+  assert.deepEqual(by(last, 0), ['s2', 's4'], 's1 の指名の人気が低い');
+  assert.deepEqual(by(last, last - 1), ['s1', 's4'], 'どちらも低い：後回しにしても、協賛の大きい s1 は s3 より前');
+});
+
+test('(1) おすすめのスポンサーの縛りは、春の候補の中から選んで必ず果たせる（企画書16.8 の K4。T-708）', () => {
+  for (const s of OPENED.sponsor) {
+    let t = U.apply(s, { type: 'proceed' }).state;
+    for (let i = 0; i < 50 && t.phase !== 'booking'; i += 1) t = U.apply(t, U.actions(t)[0]).state;
+    const v = U.view(t).booking;
+    for (const b of Dopa.binds.active(t)) {
+      if (b.key === 'nominate') assert.ok(t.booking.rows.some((r) => r.picks.includes(b.singerId)), '指名の歌手が選ばれている');
+    }
+    assert.ok(v.demands.every((d) => d.ok), `seed ${s.seed} ${s.year}年目`);
+    assert.deepEqual(plain(v.breaks), []);
+  }
 });
 
 test('(1) 演出の発注のおすすめ：代金の安い順に、合計が残り × stage.share 以下に収まるあいだ足す（収まらなければなし）', () => {
@@ -412,4 +451,35 @@ test('(8) sim の AI：おすすめで開いても、おすすめを選ばずに
       assert.deepEqual(plain(a), plain(b), `${policy} seed ${seed}`);
     }
   }
+});
+
+// ---------------------------------------------------------------------------
+// (9) 主ボタンだけの人（T-708。sim の遊び方 mainButton）
+// ---------------------------------------------------------------------------
+
+test('(9) sim の遊び方 mainButton：1プレイの全部の画面で actions の先頭を選ぶ（開いたときのおすすめのまま）。縛りを破る年は5%以下、テーマも会社も1つに偏らない', () => {
+  const rows = plain(Dopa.sim.many({ n: 60, policy: 'balanced', style: 'mainButton' }));
+  const years = rows.flatMap((r) => r.yearRows);
+  assert.ok(years.every((y) => y.booked === 0 || y.bookedAsRecommended));
+  assert.ok(years.filter((y) => y.sponsorsBroken).length <= years.length * 0.05);
+  const seen = { themes: {}, sponsors: {} };
+  let n = 0;
+  for (let seed = 1; seed <= 20; seed += 1) {
+    let s = U.create({ seed });
+    const got = [];
+    while (s.phase !== 'ending') {
+      const acts = U.actions(s);
+      const a = s.phase === 'result' ? acts.find((x) => x.type === 'nextYear') || acts.find((x) => x.type === 'toEnding') : acts[0];
+      if (s.phase === 'sponsor') {
+        const ids = U.view(s).sponsor.recommended.ids.join('+');
+        seen.themes[s.choices.theme] = (seen.themes[s.choices.theme] || 0) + 1;
+        seen.sponsors[ids] = (seen.sponsors[ids] || 0) + 1;
+        n += 1;
+      }
+      if (s.phase === 'result') got.push(s.judged.avgRating);
+      s = U.apply(s, a).state;
+    }
+    assert.deepEqual(rows[seed - 1].yearRows.map((y) => y.avgRating), got, `seed ${seed}`);
+  }
+  for (const [k, x] of Object.entries(seen)) assert.ok(Object.keys(x).length >= 3 && Math.max(...Object.values(x)) <= n * 0.7, `${k} ${JSON.stringify(x)}`);
 });
