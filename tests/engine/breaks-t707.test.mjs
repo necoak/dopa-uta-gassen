@@ -10,6 +10,7 @@ import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 const { loadEngine } = require('../helpers/engine.js');
+const { askable, cardsOf, deal } = require('../helpers/offer.js'); // T-717：頼めるのは札の歌手だけ（企画書16.8）
 const { draftOf, dropOne, unpick, pickAt, moveTo, closeBooking } = require('../helpers/booking.js');
 const T706 = require('./fixtures/t706-save.json');
 
@@ -105,7 +106,7 @@ test('(1) ②打診での声がけの取り消し：指名の歌手を取り消�
   for (let seed = 1; seed <= 12; seed += 1) {
     const s = toPhase(Q, contract(QUIET, seed, ['s1', 's2']), 'offer');
     const nominees = { [QUIET.binds.nomineeOf(s, 's1').singerId]: 's1', [QUIET.binds.nomineeOf(s, 's2').singerId]: 's2' };
-    for (const row of Q.view(s).offer.rows.filter((x) => x.release)) {
+    for (const row of Q.view(s).offer.booked.filter((x) => x.release)) {
       const want = nominees[row.singerId] || null;
       assert.deepEqual(plain(row.release.breaks).map((b) => [b.sponsorId, b.bindKey]), want ? [[want, 'nominate']] : []);
       const r = step(Q, s, { type: 'releaseBooking', singerId: row.singerId });
@@ -216,7 +217,7 @@ test('(2) 降りられたスポンサーは今年のスポンサーから外れ�
     release: () => {
       const s = toPhase(Q, contract(QUIET, 5, ['s1', 's4']), 'offer');
       const id = QUIET.binds.nomineeOf(s, 's1').singerId;
-      return [s, { type: 'releaseBooking', singerId: id }, 's1', (v) => v.offer.rows.find((x) => x.singerId === id).release];
+      return [s, { type: 'releaseBooking', singerId: id }, 's1', (v) => v.offer.booked.find((x) => x.singerId === id).release];
     },
     announce: () => {
       const s = toPhase(Q, contract(QUIET, 5, ['s1', 's4']), 'announce');
@@ -300,7 +301,7 @@ test('(2) 見込みと確定は、どの選び方でも同じ（でたらめに�
       const v = U.view(s);
       // 出演交渉は回すだけの決定では何も起きず（下の else）、閉じる決定で見込みのとおりになる（T-716）
       const spinning = s.phase === 'booking' && s.booking.stage === 'pick' && s.booking.rows.some((q) => q.picks.length);
-      const look = a.type === 'releaseBooking' ? v.offer.rows.find((x) => x.singerId === a.singerId).release : a.type === 'proceed' && ['booking', 'announce', 'order'].includes(s.phase) && !spinning ? v[s.phase] : null;
+      const look = a.type === 'releaseBooking' ? v.offer.booked.find((x) => x.singerId === a.singerId).release : a.type === 'proceed' && ['booking', 'announce', 'order'].includes(s.phase) && !spinning ? v[s.phase] : null;
       const r = step(U, s, a);
       if (look) {
         assert.deepEqual(brokenOf(r), plain(look.breaks), `seed ${seed} ${s.phase}`);
@@ -507,7 +508,8 @@ test('(5) おまかせの打診は、出演の要求に足りない組がある�
       if (hit(e.singerId) && e.answer === 'accept') have += 1;
     }
     // 縛りがなければ T-706 までと同じ並び（契約だけ外して比べる）
-    const free = Object.assign(plain(s), { binds: [] });
+    // T-717：おまかせは札の中から頼むので、札も配り直して比べる
+    const free = deal(QUIET, Object.assign(plain(s), { binds: [] }));
     assert.equal(QUIET.casting.demandPick(free), null);
     if (bind.value - s.cast.filter((c) => hit(c.id)).length <= 0) {
       assert.equal(QUIET.casting.demandPick(s), null);
@@ -535,7 +537,9 @@ test('(5) おまかせの出演の要求の分：残りに収まる人がいな�
   const pick = (patch) => {
     const s = Object.assign(plain(base), {});
     patch(s);
-    const x = QUIET.casting.demandPick(s);
+    // T-717：行を、いまの出場者で残っている枠の数にして札を配る（おまかせは札の中から頼む）
+    s.offers.rows = QUIET.show.placeKeys(8).slice(s.cast.length).map((key) => ({ key, cards: [], filledBy: null }));
+    const x = QUIET.casting.demandPick(deal(QUIET, s));
     return x && x.id;
   };
   const broke = (s) => (s.money.meeting = r1(s.money.meeting - left(s) - 1));
@@ -599,7 +603,7 @@ test('(5) 最初の曲順：指名の歌手は求められた枠にいる。引�
     const n = D.binds.nomineeOf(s, 's1');
     const guest = s.singers.find((x) => !s.bookings.some((b) => b.singerId === x.id));
     s.retiring = [{ singerId: guest.id, day: s.day - 20, lastStage: false, away: false }];
-    const x = run(Q, step(Q, s, { type: 'offerFarewellStage', singerId: guest.id }).state, (q) => q.phase === 'order');
+    const x = run(Q, step(Q, deal(D, s), { type: 'offerFarewellStage', singerId: guest.id }).state, (q) => q.phase === 'order');
     const v = Q.view(x).order;
     // 指名の歌手が出演の要求に当てはまらない年は、特別なセットの代金で残りが足りず、発表で要求のほうを破って先に降りられることがある（曲順では判定しない。決まりの穴 (b)）
     if (x.broken.length) {
@@ -776,18 +780,20 @@ test('(7) 枠を求められた指名の歌手が大トリにいるとき、2つ
       s.money.meeting = r1(s.money.meeting + 20); // 特別な上乗せも払える
       const n = QUIET.binds.nomineeOf(s, 's1');
       // 頼める歌手の中でいちばん人気の高い1人が、引退を宣言している
-      const guest = Q.view(s).offer.rows.find((x) => x.state === 'free').singerId;
+      const guest = QUIET.casting.available(s).sort((x, y) => y.popularity - x.popularity)[0].id;
       s.retiring = [{ singerId: guest, day: s.day - 20, lastStage: false, away: false }];
+      s = deal(QUIET, s); // T-717：引退を宣言した歌手は先に札に入る
+      assert.ok(askable(Q.view(s)).some((c) => c.singerId === guest));
       const rest = s;
       while (s.phase === 'offer' && s.cast.length < 8) {
         const a = QUIET.sim.decide(s, policy);
-        if (a.singerId === guest) asked[n.slot] += 1;
+        if (a.singerId === guest && askable(Q.view(s)).length > 1) asked[n.slot] += 1; // T-717：「ほかに頼める人」は札の中の人（札が guest だけなら頼む）
         s = step(Q, s, a).state;
       }
       // ほかに頼める人がいなければ、相場どおりで頼む
       if (n.slot !== 'ootori') continue;
       const x = plain(rest);
-      x.offers.declined = Q.view(x).offer.rows.filter((r) => r.state === 'free' && r.singerId !== guest).map((r) => r.singerId);
+      x.offers.declined = cardsOf(Q.view(x)).filter((r) => r.singerId !== guest).map((r) => r.singerId); // 札の中で、頼めるのは guest だけ
       assert.deepEqual(plain(QUIET.sim.decide(x, policy)), { type: 'offer', singerId: guest, fee: 'standard' });
       only += 1;
     }

@@ -61,7 +61,7 @@
 //   16.3「声がけした歌手を外す → 違約金（残りの払いの一部）」・16.7「外せるのは打診の画面だけ」 → releaseOf・release（uta.js の releaseBooking は phase offer だけ）
 //   16.3「翌年の声がけ・打診で断りやすくなる」・16.7「翌年は声がけで選べず、打診も断りやすい」 → holdsGrudge（candidates・binds の指名の抽選・casting.refusal）
 //   16.4「調整のお金と本番の出来への響きを、決める前に見せる」 → view の order.adjust・leftAfterAdjust・outlook（show.js の orderView）と
-//        offer.rows[].release（uta.js の offerView）。どちらも確定と同じ関数から出す
+//        offer.booked[].release（uta.js の offerView）。どちらも確定と同じ関数から出す
 //   16.5・16.7「謹慎・降板はプレイヤーのせいでないので、約束を破ったことにはしない」 → drop は調整費・違約金・機嫌・grudges に触らない（T-706：trouble.js の suspendBefore・resolve）。
 //        枠が詰まっても、位置は曲順のいまの組の数で数えるので、動かしたことにならない
 //   16.5「引退宣言」（T-705） → growth.js の頭の注（来ないときは drop の refundDeposit。大トリを求められて動いた歌手は、ふつうに動かしたのと同じ moves）
@@ -245,7 +245,7 @@
     return { penalty, money: Dopa.money.withLines(booking.withoutBooking(state.money, b.singerId), [], [line]) };
   }
 
-  // 「いま取り消したら」の見込み（view の offer.rows[].release）：{ penalty, leftAfter, breaks, leftAfterBreaks } | null（取り消せない）。
+  // 「いま取り消したら」の見込み（view の offer.booked[].release）：{ penalty, leftAfter, breaks, leftAfterBreaks } | null（取り消せない）。
   // 取り消し（release）と同じ関数を浅い写しにかけて数える（release は state の中身を差し替えるだけで、中を書き換えない）。
   // leftAfter は違約金まで、breaks・leftAfterBreaks はスポンサーの縛りを破って降りられる分まで（T-707。binds.preview）
   booking.releaseOf = function (state, singerId) {

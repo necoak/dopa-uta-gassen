@@ -9,6 +9,7 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const { withSpins } = require('../helpers/booking.js');
 const { loadEngine } = require('../helpers/engine.js');
+const { cardOf } = require('../helpers/offer.js'); // T-717：頼めるのは札の歌手だけ（企画書16.8）
 const { expectedCandidates } = require('../helpers/substitute.js');
 const M6 = require('./fixtures/m6-save.json');
 const T705 = require('./fixtures/t705-save.json'); // T-705 の版（928929e）で書いた保存（suspended なし。seed 2 の1年目と balanced の3年目の始め）
@@ -78,7 +79,6 @@ function run(X, state, stop, onStep) {
 const toPhase = (X, s, phase, onStep) => run(X, s, (x) => x.phase === phase, onStep);
 const afterEvent = (X, s, key) => run(X, s, (x) => x.phase === 'year' && x.done.includes(key));
 const viewOf = (X, s, id) => X.view(s).singers.find((x) => x.id === id);
-const rowOf = (X, s, id) => X.view(s).offer.rows.find((x) => x.singerId === id);
 const linesOf = (X, s, key, id) => plain(s.money.spend.filter((x) => x.key === key && (!id || x.id === id)));
 const nameOf = (s, id) => s.singers.find((x) => x.id === id).name;
 const start = (seed) => afterEvent(QUIET.engine, QUIET.engine.create({ seed }), 'booking');
@@ -195,7 +195,9 @@ test('(2) 打診の前：画面を止めず、イベント suspended と目立�
     assert.deepEqual(plain(s.suspended), [{ singerId: id, day: d(7, 10), before: true }]);
     assert.equal(s.bookings.length, s0.bookings.length - 1);
     // 枠が空き、もう頼めない（打診で埋める）
-    assert.deepEqual([rowOf(X, s, id).state, rowOf(X, s, id).booked, rowOf(X, s, id).release], ['declined', null, null]);
+    // T-717（前：rows に declined で残る）：声がけ済みの並びにも札にも出ず、空いた枠の行がある
+    assert.ok(!X.view(s).offer.booked.some((x) => x.singerId === id) && !cardOf(X.view(s), id));
+    assert.ok(X.view(s).offer.rows.some((r) => r.key === b.slot));
     assert.ok(!X.actions(s).some((a) => a.singerId === id));
     for (const fee of ['standard', 'high']) assert.equal(X.apply(s, { type: 'offer', singerId: id, fee }).events[0].type, 'rejected');
     assert.ok(!JULY.casting.available(s).some((x) => x.id === id));
@@ -347,8 +349,7 @@ test('(5) 引退を宣言した歌手（ラストステージ）が活動自粛�
     assert.deepEqual([viewOf(X, s, id).retiring, viewOf(X, s, id).lastStage, viewOf(X, s, id).suspended], [true, false, true]);
     assert.deepEqual([linesOf(X, s, 'booking', id).length, linesOf(X, s, 'bookingRest', id).length], [1, 0]);
     if (s.phase === 'offer') {
-      const row = rowOf(X, s, id);
-      assert.deepEqual([row.state, row.refusal.farewell, row.farewellStage, row.displaces], ['declined', undefined, null, null]);
+      assert.equal(cardOf(X.view(s), id), undefined); // T-717：札に出ない（前：declined の行）
       assert.equal(X.apply(s, { type: 'offerFarewellStage', singerId: id }).events[0].type, 'rejected');
       assert.equal(X.apply(s, { type: 'offer', singerId: id, fee: 'farewell' }).events[0].type, 'rejected');
     }

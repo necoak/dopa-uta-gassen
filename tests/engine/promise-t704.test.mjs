@@ -9,6 +9,7 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const { withSpins } = require('../helpers/booking.js');
 const { loadEngine } = require('../helpers/engine.js');
+const { cardOf, cardsOf, deal, withCard } = require('../helpers/offer.js'); // T-717：頼めるのは札の歌手だけ（企画書16.8）
 const M6 = require('./fixtures/m6-save.json');
 const T703 = require('./fixtures/t703-save.json'); // T-703 の版（1a69643）で書いた保存（声がけあり・grudges なし。seed 3 の1年目と balanced の3年目の始め）
 const T704 = require('./fixtures/t704-save.json'); // T-704 の1回目の版（a24d1bd）で書いた保存（grudges あり・surged なし。同じく seed 3 の1年目と3年目の始め）
@@ -185,16 +186,16 @@ test('(2) ムラがある歌手でも、機嫌が下がると出来の期待値�
 // (3) 外す（企画書16.3「外す → 違約金（残りの払いの一部）」・16.7「外せるのは打診の画面だけ」）
 // ---------------------------------------------------------------------------
 
-test('(3) 外す：違約金 ＝ 残り × rate。声がけ料は戻らず、残りの行は外れる。見込み（rows[].release）は結果と同じ額。出場者から外れ、空いた枠は打診で埋められる', () => {
+test('(3) 外す：違約金 ＝ 残り × rate。声がけ料は戻らず、残りの行は外れる。見込み（offer.booked[].release。T-717）は結果と同じ額。出場者から外れ、空いた枠は打診で埋められる', () => {
   for (const seed of [1, 2, 3, 4, 5, 6]) {
     const s = toPhase(E, seed, 'offer');
     const n = s.bookings.length;
     for (const b of s.bookings) {
       const v = E.view(s);
-      const row = v.offer.rows.find((x) => x.singerId === b.singerId);
+      const row = v.offer.booked.find((x) => x.singerId === b.singerId);
       const penalty = r1(b.rest * RELEASE.rate);
       const left = r1(v.budget.left + b.rest - penalty);
-      assert.equal(row.booked, b.slot);
+      assert.equal(row.slot, b.slot);
       assert.deepEqual(plain(row.release), { penalty, leftAfter: left, breaks: [], leftAfterBreaks: left }); // T-707：縛りの見込みは breaks-t707.test.mjs
       const r = step(E, s, { type: 'releaseBooking', singerId: b.singerId });
       const name = singerOf(s, b.singerId).name;
@@ -214,8 +215,11 @@ test('(3) 外す：違約金 ＝ 残り × rate。声がけ料は戻らず、残
       assert.ok(!r.state.bookings.some((x) => x.singerId === b.singerId) && !r.state.cast.some((x) => x.id === b.singerId));
       assert.deepEqual(plain(r.state.grudges), [{ singerId: b.singerId, year: 1 }]);
       // 今年はもう頼めない。ほかの歌手で埋めて進める
-      const gone = w.offer.rows.find((x) => x.singerId === b.singerId);
-      assert.deepEqual([gone.state, gone.booked, gone.release, gone.released], ['declined', null, null, true]);
+      // T-717（前：rows に declined・released で残る）：booked からも札からも消え、空いた枠の行が曲順の位置に増える
+      assert.ok(!w.offer.booked.some((x) => x.singerId === b.singerId) && !cardOf(w, b.singerId));
+      assert.deepEqual([w.offer.rows.length, w.offer.rows.find((x) => x.key === b.slot).filledBy], [v.offer.rows.length + 1, null]);
+      const at = w.offer.rows.map((x) => QUIET.show.placeIndex(x.key, NEED));
+      assert.deepEqual(plain(at), plain(at).sort((x, y) => x - y));
       assert.ok(!E.actions(r.state).some((a) => a.singerId === b.singerId));
       assert.equal(E.apply(r.state, { type: 'releaseBooking', singerId: b.singerId }).events[0].type, 'rejected');
       const full = step(E, r.state, { type: 'autoOffer' }).state;
@@ -261,10 +265,12 @@ test('(3) 頼める歌手が残りの枠と同じ数まで減ったら外せな�
   const free = QUIET.casting.available(s).map((x) => x.id);
   const need = NEED - s.cast.length;
   s.offers.declined = free.slice(need); // 頼める歌手 ＝ 残りの枠
+  s = deal(QUIET, s);
   assert.equal(QUIET.casting.slack(s), 0);
   assert.ok(!E.actions(s).some((a) => a.type === 'releaseBooking'));
-  assert.ok(E.view(s).offer.rows.every((x) => x.release === null));
+  assert.ok(E.view(s).offer.booked.every((x) => x.release === null));
   s.offers.declined = free.slice(need + 1);
+  s = deal(QUIET, s);
   const rel = E.actions(s).find((a) => a.type === 'releaseBooking');
   s = step(E, s, rel).state;
   assert.equal(step(E, s, { type: 'autoOffer' }).state.cast.length, NEED);
@@ -304,11 +310,12 @@ test('(4) 外した歌手は、翌年は声がけで選べず（理由つき。�
     for (const id of here) assert.equal(E.apply(s, { type: 'toggleCandidate', singerId: id }).events[0].type, 'rejected');
     s = run(E, s, (x) => x.phase === 'offer');
     for (const id of here) {
-      const ref = E.view(s).offer.rows.find((x) => x.singerId === id).refusal.standard;
+      const asked = withCard(QUIET, s, id); // T-717：札にいなければ入れて見る
+      const ref = cardOf(E.view(asked), id).refusal.standard;
       const line = ref.reasons.find((x) => x.text === config.offer.texts.grudge);
       assert.deepEqual(plain(line), { text: '去年、約束を破られた', delta: RELEASE.refusal });
-      const calm = Object.assign(plain(s), { grudges: [] });
-      const base = E.view(calm).offer.rows.find((x) => x.singerId === id).refusal.standard;
+      const calm = Object.assign(plain(asked), { grudges: [] });
+      const base = cardOf(E.view(calm), id).refusal.standard;
       // T-707（足場）：前の年の条件の差し引きがなくなって2年目の展開が変わり、もとから断る確率が上限の歌手（引退を宣言した人など）が入った。上限なら上限のまま
       const max = config.offer.refusal.range[1];
       assert.ok(base.p === max ? ref.p === max : ref.p > base.p, `${ref.p} > ${base.p}`);
@@ -316,7 +323,7 @@ test('(4) 外した歌手は、翌年は声がけで選べず（理由つき。�
       assert.equal(ref.reasons.length, base.reasons.length + 1);
       refused += 1;
     }
-    assert.ok(E.view(s).offer.rows.every((x) => here.includes(x.singerId) || !x.refusal.standard.reasons.some((q) => q.text === config.offer.texts.grudge)));
+    assert.ok(cardsOf(E.view(s)).every((x) => here.includes(x.singerId) || !x.refusal.standard.reasons.some((q) => q.text === config.offer.texts.grudge)));
     s = nextYearOf(E, s);
     assert.deepEqual(plain(s.grudges), [], 'その次の年には残らない');
     s = run(E, s, (x) => x.phase === 'booking');
@@ -497,8 +504,7 @@ test('(6) 声がけしていない歌手が急上昇すると、打診の提示�
   for (let seed = 1; seed <= 6; seed += 1) {
     const start = X.create({ seed });
     const s = run(X, start, (x) => x.phase === 'offer');
-    for (const row of X.view(s).offer.rows) {
-      if (row.booked) continue;
+    for (const row of cardsOf(X.view(s))) {
       const now = singerOf(s, row.singerId).fee;
       if (now > singerOf(start, row.singerId).fee) n += 1;
       for (const f of config.offer.fees) assert.equal(row.refusal[f.key].amount, r1(now * f.rate));

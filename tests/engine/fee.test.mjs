@@ -19,6 +19,7 @@ import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 const { loadEngine, m5Values } = require('../helpers/engine.js');
+const { beforeCards, withCard } = require('../helpers/offer.js'); // T-717：頼めるのは札の歌手だけ（企画書16.8）
 
 const Dopa = loadEngine();
 const U = Dopa.engine;
@@ -332,7 +333,7 @@ test('2 打診の額は、年の途中で人気が上がっても、その年の
   // 年の途中の上下のかわりに、人気と話題性を手で上げる（相場は動かさない）
   one.popularity = config.singer.statRange.popularity[1];
   one.buzz = config.singer.statRange.buzz[1];
-  const r = U.apply(x, { type: 'offer', singerId: id, fee: 'standard' });
+  const r = U.apply(withCard(Dopa, x, id), { type: 'offer', singerId: id, fee: 'standard' });
   const offered = r.events.find((e) => e.type === 'offered');
   assert.ok(offered, JSON.stringify(r.events[0]));
   assert.equal(offered.amount, amount0);
@@ -357,7 +358,7 @@ const CREATE_AT_00FE99F = {
 const sha16 = (v) => createHash('sha256').update(JSON.stringify(v)).digest('hex').slice(0, 16);
 
 // T-602（15.1）：固定の値は顔ぶれ24組で測った値なので、T-601 までの値（m5Values）のエンジンで create する（乱数の引く順は変えていない）
-const M5 = engineWith(m5Values);
+const M5 = beforeCards(engineWith(m5Values)); // T-717：固定の値は、どの頼める歌手にも頼めたころの値
 
 test('3 create の state は T-151 と同じ（歌手の個人差のキー feeJitter を除く）。相場は生まれの個人差の式どおり', () => {
   for (const [seed, want] of Object.entries(CREATE_AT_00FE99F)) {

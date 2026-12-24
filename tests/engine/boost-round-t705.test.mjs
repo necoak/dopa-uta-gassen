@@ -9,6 +9,7 @@ import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 const { loadEngine, engineFiles } = require('../helpers/engine.js');
+const { cardOf, deal } = require('../helpers/offer.js'); // T-717：頼めるのは札の歌手だけ（企画書16.8）
 
 const Dopa = loadEngine();
 const config = structuredClone(Dopa.config);
@@ -67,7 +68,7 @@ test('H-069 (1) 調整費・違約金：どの残りの額でも、整数で数�
     assert.equal(E.view(paid.state).budget.left, seen.leftAfter);
     // 引退を宣言した歌手が大トリを求めたときの見込みも同じ額
     s0.retiring = [{ singerId: s0.singers.find((x) => !s0.bookings.some((y) => y.singerId === x.id)).id, day: 100, lastStage: false, away: false }];
-    assert.equal(E.view(s0).offer.rows.find((x) => x.singerId === s0.retiring[0].singerId).displaces.cost, Dopa.booking.adjustCostOf({ rest }));
+    assert.equal(cardOf(E.view(deal(Dopa, s0)), s0.retiring[0].singerId).displaces.cost, Dopa.booking.adjustCostOf({ rest }));
   }
   assert.ok(edges > 5, `真ん中にあたる残り ${edges}`);
 });

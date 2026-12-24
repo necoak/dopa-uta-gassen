@@ -8,6 +8,7 @@ import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 const { loadEngine } = require('../helpers/engine.js');
+const { cardsOf } = require('../helpers/offer.js'); // T-717：頼めるのは札の歌手だけ（企画書16.8）
 
 const Dopa = loadEngine();
 const U = Dopa.engine;
@@ -141,12 +142,14 @@ test('1年：イベントが開いたら、その phase に入って止まる（
     // （前の期待：選ぶ前なので proceed は出ない＝テーマ3つ・払える司会）
     const hostCount = config.plan.hosts.filter((h) => h.cost <= U.view(step.after).budget.left).length;
     // T-703（企画書16.2）：offer は声がけした歌手がもう出場者にいるので、残りの歌手 × 提示の3つ（前の期待：全員 × 提示の3つ）
-    const free = step.after.singers.length - step.after.cast.length;
+    // T-717（企画書16.8）：頼めるのは札の歌手だけ（前の期待：残りの歌手の全員）
+    const free = open.key === 'offer' ? cardsOf(U.view(step.after)).length : 0;
+    if (open.key === 'offer') assert.ok(free <= 3 * (config.cast.perTeam * 2 - step.after.cast.length));
     const want = {
       budget: ['spinBudget'],
       plan: ['proceed', ...config.plan.themes.map(() => 'pickTheme'), ...Array(hostCount).fill('pickHost')],
       sponsor: ['proceed', ...config.sponsor.options.filter((x) => !x.spare).map(() => 'toggleSponsor')],
-      // offer：開いたときは誰も決まっていないので、おまかせと、全員 × 提示の3つ。announce：決めて先へと、朱組 × 銀組の入れ替え
+      // offer：おまかせと、札の歌手 × 提示の3つ。announce：決めて先へと、朱組 × 銀組の入れ替え
       // T-704（企画書16.3）：いちばん後ろに、声がけした歌手の取り消し
       offer: ['autoOffer', ...Array(free * config.offer.fees.length).fill('offer'), ...step.after.bookings.map(() => 'releaseBooking')],
       // T-107：発表の前に降板して枠を詰めると、組の数がそろわないことがある（docs/api.md 4.3節）ので、朱組の数 × 銀組の数

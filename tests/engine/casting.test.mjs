@@ -10,6 +10,8 @@ import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 const { loadEngine, noPreselect } = require('../helpers/engine.js');
+// T-717（企画書16.8）：頼めるのは札の歌手だけ。「この歌手に頼む」足場は、withCard で札に入れてから頼む
+const { cardsOf, cardOf, askable, withCard } = require('../helpers/offer.js');
 
 // T-606（企画書15.3。docs/api.md 11.3 (r1')）：このファイルは actions()[0] で歩いて、T-605 までに決めたシードの場面（スポンサーなしの年・降板やケチ進行のある年など）を使う。
 // おすすめを選んだ状態で開くと歩き方が変わるので、おすすめを選ばずに開くエンジンにする（noPreselect。見ていることは同じ。開いたときのおすすめは recommend-t606.test.mjs）
@@ -46,11 +48,12 @@ function lcg(seed) {
 }
 
 const singerOf = (s, id) => s.singers.find((x) => x.id === id);
-const rowOf = (s, id) => U.view(s).offer.rows.find((r) => r.singerId === id);
+const rowOf = (s, id) => cardOf(U.view(withCard(Dopa, s, id)), id); // その歌手の札
 const withRng = (s, k) => Object.assign({}, s, { rng: k });
 
 // 乱数の状態を 1, 2, … と変えて、answer が出る最初の状態で打診した結果（返事を決めて状態を作るため）
-function offerWith(s, singerId, fee, answer) {
+function offerWith(s0, singerId, fee, answer) {
+  const s = withCard(Dopa, s0, singerId);
   for (let k = 1; k < 5000; k += 1) {
     const r = U.apply(withRng(s, k), { type: 'offer', singerId, fee });
     if (r.events[0].answer === answer) return r;
@@ -75,7 +78,8 @@ function expectedP(s, singer, fee) {
 }
 
 // 乱数の状態を n 通り変えて打診し、お断り・保留・承諾を数える
-function tally(s, singerId, fee, n = 3000) {
+function tally(s0, singerId, fee, n = 3000) {
+  const s = withCard(Dopa, s0, singerId);
   const out = { decline: 0, hold: 0, accept: 0, p: null };
   for (let k = 1; k <= n; k += 1) {
     const e = U.apply(withRng(s, k * 2654435761 >>> 0), { type: 'offer', singerId, fee }).events[0];
@@ -106,16 +110,17 @@ test('offer：開いたときの view（need・count・fees・last・rows・canP
   assert.equal(v.offer.last, null);
   assert.equal(v.offer.canProceed, false);
   assert.deepEqual(plain(v.offer.blockers), [config.offer.texts.need.replace('{n}', String(NEED))]);
-  // rows は view の singers の並び（人気の高い順）で、全員
-  assert.deepEqual(plain(v.offer.rows.map((r) => r.singerId)), plain(v.singers.map((x) => x.id)));
-  for (const row of v.offer.rows) {
-    assert.equal(row.state, 'free');
-    assert.deepEqual(Object.keys(row.refusal), FEES);
+  // T-717（企画書16.8。docs/api.md 12.9）：rows は空いている枠ごとに1行。札は1行に3枚まで（決まりは autumn-rows-*.test.mjs）
+  assert.equal(v.offer.rows.length, NEED);
+  for (const row of v.offer.rows) assert.ok(row.cards.length >= 1 && row.cards.length <= 3);
+  for (const c of cardsOf(v)) {
+    assert.equal(c.state, 'free');
+    assert.deepEqual(Object.keys(c.refusal), FEES);
   }
   const acts = plain(U.actions(s));
   assert.deepEqual(acts[0], { type: 'autoOffer' });
   const want = [];
-  for (const x of v.singers) for (const f of FEES) want.push({ type: 'offer', singerId: x.id, fee: f });
+  for (const c of cardsOf(v)) for (const f of FEES) want.push({ type: 'offer', singerId: c.singerId, fee: f });
   assert.deepEqual(acts.slice(1), want);
   assert.equal(U.apply(s, { type: 'proceed' }).events[0].type, 'rejected', 'そろう前の proceed は断られる');
 });
@@ -130,10 +135,11 @@ test('offer：承諾 → 出場者に入る（組は null）。提示した額�
     const e = r.events[0];
     const amount = r1(singerOf(s, id).fee * RATE[fee]);
     assert.deepEqual(plain(e), { type: 'offered', singerId: id, fee, amount, p: rowOf(s, id).refusal[fee].p, answer: 'accept' });
-    assert.deepEqual(plain(r.state.cast), [{ id, fee: amount, feeKey: fee, team: null }]);
+    const row = withCard(Dopa, s, id).offers.rows.find((x) => x.cards.includes(id));
+    assert.deepEqual(plain(r.state.cast), [{ id, fee: amount, feeKey: fee, team: null, place: row.key }]); // place は T-717（札の行の位置）
     const v = U.view(r.state);
     assert.equal(v.offer.count, 1);
-    assert.equal(v.offer.rows.find((x) => x.singerId === id).state, 'cast');
+    assert.equal(cardOf(v, id).state, 'cast');
     assert.deepEqual(plain(v.offer.last), { singerId: id, answer: 'accept', answerLabel: '承諾' });
     assert.equal(v.budget.spent, r1(before.spent + amount));
     assert.equal(v.budget.left, r1(before.left - amount));
@@ -154,7 +160,7 @@ test('offer：保留 → もう一度頼める（actions に残る）。お断�
   const id = U.view(s).singers[0].id;
   const held = offerWith(s, id, 'standard', 'hold');
   assert.equal(held.state.cast.length, 0);
-  assert.equal(rowOf(held.state, id).state, 'held');
+  assert.equal(cardOf(U.view(held.state), id).state, 'held', '保留の札は残る');
   assert.equal(U.view(held.state).offer.last.answerLabel, '保留');
   assert.equal(U.view(held.state).budget.spent, U.view(s).budget.spent, '保留ではお金は動かない');
   for (const f of FEES) assert.ok(U.actions(held.state).some((a) => a.type === 'offer' && a.singerId === id && a.fee === f));
@@ -162,7 +168,7 @@ test('offer：保留 → もう一度頼める（actions に残る）。お断�
   assert.equal(again.events[0].type, 'offered');
 
   const declined = offerWith(s, id, 'low', 'decline');
-  assert.equal(rowOf(declined.state, id).state, 'declined');
+  assert.equal(cardOf(U.view(declined.state), id).state, 'declined', '断られた札もその場に残る');
   assert.equal(U.view(declined.state).offer.last.answerLabel, 'お断り');
   assert.ok(!U.actions(declined.state).some((a) => a.singerId === id));
   for (const f of FEES) assert.equal(U.apply(declined.state, { type: 'offer', singerId: id, fee: f }).events[0].type, 'rejected');
@@ -194,7 +200,7 @@ test('お断りの確率：rows[].refusal.<fee> は { amount, p, pLabel, reasons
     // 何人か承諾させて、相性の分も入る状態にする
     const ids = U.view(s).singers.slice(0, 6).map((x) => x.id);
     for (const id of ids.slice(0, 3)) s = offerWith(s, id, 'high', 'accept').state;
-    for (const row of U.view(s).offer.rows) {
+    for (const row of askable(U.view(s))) {
       const singer = singerOf(s, row.singerId);
       for (const fee of FEES) {
         const ref = row.refusal[fee];
@@ -237,7 +243,7 @@ test('お断りの確率：view と actions は乱数を引かない（何度呼
   }
   assert.equal(JSON.stringify(s), json);
   assert.deepEqual(plain(U.view(s)), v1);
-  for (const row of v1.offer.rows.slice(0, 6)) {
+  for (const row of cardsOf(v1).slice(0, 6)) {
     for (const fee of FEES) {
       const e = U.apply(s, { type: 'offer', singerId: row.singerId, fee }).events[0];
       assert.equal(e.p, row.refusal[fee].p);
@@ -248,7 +254,7 @@ test('お断りの確率：view と actions は乱数を引かない（何度呼
 test('お断りの抽選：多数の乱数の状態で、断られた割合が目安の p の近く（4σ の幅）', () => {
   const s = toOffer(9);
   let checked = 0;
-  for (const row of U.view(s).offer.rows.slice(0, 8)) {
+  for (const row of cardsOf(U.view(s)).slice(0, 8)) {
     for (const fee of FEES) {
       const n = 2000;
       const t = tally(s, row.singerId, fee, n);
@@ -263,20 +269,21 @@ test('お断りの抽選：多数の乱数の状態で、断られた割合が�
 test('お断りの向き：上乗せすると下がり、安くすると上がる（目安の p と、数えた割合の両方）', () => {
   const s = toOffer(10);
   let strict = 0;
-  for (const row of U.view(s).offer.rows) {
+  for (const row of cardsOf(U.view(s))) {
     const p = Object.fromEntries(FEES.map((f) => [f, row.refusal[f].p]));
     assert.ok(p.high <= p.standard && p.standard <= p.low, `${row.singerId} ${JSON.stringify(p)}`);
     if (p.high < p.standard && p.standard < p.low) strict += 1;
   }
   assert.ok(strict > 0);
-  const id = U.view(s).offer.rows.find((r) => r.refusal.high.p < r.refusal.standard.p && r.refusal.standard.p < r.refusal.low.p).singerId;
+  const id = cardsOf(U.view(s)).find((r) => r.refusal.high.p < r.refusal.standard.p && r.refusal.standard.p < r.refusal.low.p).singerId;
   const rate = Object.fromEntries(FEES.map((f) => [f, tally(s, id, f, 3000).rate]));
   assert.ok(rate.high < rate.standard && rate.standard < rate.low, JSON.stringify(rate));
 });
 
 test('お断りの向き：勢い（話題性）が高いほど断られやすい（目安の p と、数えた割合）', () => {
-  const base = toOffer(11);
-  const id = U.view(base).singers[5].id;
+  const s0 = toOffer(11);
+  const id = U.view(s0).singers[5].id;
+  const base = withCard(Dopa, s0, id);
   const withBuzz = (b) => Object.assign({}, base, { singers: base.singers.map((x) => (x.id === id ? Object.assign({}, x, { buzz: b }) : x)) });
   const lo = withBuzz(35);
   const hi = withBuzz(80);
@@ -305,7 +312,8 @@ function relationCase(kind) {
 
 for (const kind of ['dislike', 'like']) {
   test(`お断りの向き：${kind === 'dislike' ? '不仲の相手が出ると上がる' : '仲よしが出ると下がる'}（すでに出場が決まった歌手との相性。目安の p・理由の行・数えた割合）`, () => {
-    const { s, x, y, rel } = relationCase(kind);
+    const { s: s0, x, y, rel } = relationCase(kind);
+    const s = withCard(Dopa, s0, [x, y]);
     const before = rowOf(s, x).refusal.standard;
     const after1 = offerWith(s, y, 'high', 'accept').state;
     const after = rowOf(after1, x).refusal.standard;
@@ -329,13 +337,14 @@ for (const kind of ['dislike', 'like']) {
 // 完了条件3：autoOffer（おまかせ）
 // ---------------------------------------------------------------------------
 
+// T-717（企画書16.8）：下の写しの「頼める歌手」は、頼める札の歌手だけ（askable）。
 // おまかせのふつうの決め方（docs/api.md 5節の T-105 の中身）を view の数だけで写したもの：残りに収まる相場どおりの額の中で 人気 ÷ ギャラ の高い順、
 // 収まらなければいちばん安い歌手。同じなら人気の高い順、顔ぶれの並び
 function autoPickFrom(s) {
   const v = U.view(s);
   const left = v.budget.left;
   const index = Object.fromEntries(s.singers.map((x, i) => [x.id, i]));
-  const free = v.offer.rows.filter((r) => r.state === 'free' || r.state === 'held').map((r) => Object.assign({ amount: r.refusal.standard.amount }, v.singers.find((x) => x.id === r.singerId)));
+  const free = askable(v).map((r) => Object.assign({ amount: r.refusal.standard.amount }, v.singers.find((x) => x.id === r.singerId)));
   const fits = free.filter((x) => x.amount <= left);
   if (fits.length) return fits.sort((a, b) => b.popularity / b.fee - a.popularity / a.fee || b.popularity - a.popularity || index[a.id] - index[b.id])[0].id;
   return free.sort((a, b) => a.amount - b.amount || b.popularity - a.popularity || index[a.id] - index[b.id])[0].id;
@@ -372,8 +381,8 @@ const lackingOf = (s) => belowNeed(coverageOf(s));
 // 頼める歌手（state.singers のオブジェクトに、相場どおりの額 amount を添えて。顔ぶれの並び）
 function freeOf(s) {
   const v = U.view(s);
-  const rows = Object.fromEntries(v.offer.rows.map((r) => [r.singerId, r]));
-  return s.singers.filter((x) => rows[x.id] && (rows[x.id].state === 'free' || rows[x.id].state === 'held')).map((x) => ({ x, amount: rows[x.id].refusal.standard.amount }));
+  const rows = Object.fromEntries(askable(v).map((r) => [r.singerId, r]));
+  return s.singers.filter((x) => rows[x.id]).map((x) => ({ x, amount: rows[x.id].refusal.standard.amount }));
 }
 const valueOrder = (s) => {
   const index = Object.fromEntries(s.singers.map((x, i) => [x.id, i]));
@@ -443,7 +452,7 @@ test('autoOffer：1回で残りの枠を埋める（返事の抽選はある）�
   for (let seed = 1; seed <= 40; seed += 1) {
     let s = toOffer(seed);
     // 途中から：何人か手で打診してから、おまかせ
-    if (seed % 2 === 0) s = U.apply(s, { type: 'offer', singerId: U.view(s).singers[0].id, fee: 'low' }).state;
+    if (seed % 2 === 0) s = U.apply(s, { type: 'offer', singerId: cardsOf(U.view(s))[0].singerId, fee: 'low' }).state;
     const r = U.apply(s, { type: 'autoOffer' });
     assert.ok(r.events.length >= NEED - s.cast.length);
     assert.ok(r.events.every((e) => e.type === 'offered' && e.fee === 'standard'));
@@ -513,7 +522,7 @@ test('autoOffer（D-034 (b)）：押したときに届いていない世代が�
     const x = plain(s0);
     const ids = U.view(s0).singers.slice(-2).map((y) => y.id);
     for (const y of x.singers) if (ids.includes(y.id)) y.reach = y.reach.map(() => 1);
-    let s = x;
+    let s = withCard(Dopa, x, ids);
     for (const id of ids) s = offerWith(s, id, 'standard', 'accept').state;
     assert.equal(lackingOf(s).length, 0, '届いていない世代がない');
     const a = U.apply(s, { type: 'autoOffer' });
@@ -568,7 +577,7 @@ test('autoOffer（D-034 (c)）：世代の分の歌手に断られた・保留�
 test('autoOffer（D-034 (d)）：generationPicks を 0 にすると T-105 の選び方（人気 ÷ ギャラ）と同じ。同じ打診を1つずつ出したのと同じ events と state', () => {
   for (let seed = 1; seed <= 40; seed += 1) {
     let s = toOffer(seed);
-    if (seed % 2 === 0) s = U.apply(s, { type: 'offer', singerId: U.view(s).singers[0].id, fee: 'low' }).state;
+    if (seed % 2 === 0) s = U.apply(s, { type: 'offer', singerId: cardsOf(U.view(s))[0].singerId, fee: 'low' }).state;
     const r = G0.apply(s, { type: 'autoOffer' });
     assert.equal(r.state.cast.length, NEED, `seed ${seed}`);
     let t = s;
@@ -669,7 +678,7 @@ test('autoOffer：残りの予算に収まる歌手がいなければ、いち�
   s = Object.assign({}, s, { money: Object.assign({}, s.money, { meeting: r1(s.money.meeting - U.view(s).budget.left) }) });
   assert.equal(U.view(s).budget.left, 0);
   const r = U.apply(s, { type: 'autoOffer' });
-  const amounts = U.view(s).offer.rows.map((x) => x.refusal.standard.amount);
+  const amounts = cardsOf(U.view(s)).map((x) => x.refusal.standard.amount);
   const cheapest = Math.min(...amounts);
   assert.equal(r.events[0].amount, cheapest);
   assert.equal(r.state.cast.length, NEED);
@@ -686,7 +695,7 @@ test('どんな打診の並びでもそろう：ランダムな打診（歌手�
     let s = toOffer(seed);
     for (let i = 0; i < 400 && s.cast.length < NEED; i += 1) {
       const acts = U.actions(s).filter((a) => a.type === 'offer');
-      const rows = Object.fromEntries(U.view(s).offer.rows.map((x) => [x.singerId, x]));
+      const rows = Object.fromEntries(cardsOf(U.view(s)).map((x) => [x.singerId, x]));
       // ときどき、いちばん断られやすい打診（安い提示）を選ぶ
       const a = rand() < 0.4 ? acts.filter((x) => x.fee === 'low').sort((x, y) => rows[y.singerId].refusal.low.p - rows[x.singerId].refusal.low.p)[0] : acts[Math.floor(rand() * acts.length)];
       const r = U.apply(s, a);
@@ -707,11 +716,10 @@ test('そろえるための手当て：頼める歌手の数が残りの枠と�
   // みんな勢いを最大にして、断られやすくする
   let s = toOffer(13);
   s = Object.assign({}, s, { singers: s.singers.map((x) => Object.assign({}, x, { buzz: config.singer.statRange.buzz[1] })) });
-  const order = U.view(s).singers.map((x) => x.id);
   let sawLast = false;
   while (s.cast.length < NEED) {
-    // 頼める歌手の先頭（人気の高い順）に、安い提示で頼み続ける
-    const id = order.find((x) => !s.cast.some((c) => c.id === x) && !s.offers.declined.includes(x));
+    // 頼める札の先頭に、安い提示で頼み続ける
+    const id = askable(U.view(s))[0].singerId;
     const free = s.singers.length - s.cast.length - s.offers.declined.length;
     const row = rowOf(s, id);
     if (free === NEED - s.cast.length) {
@@ -732,7 +740,7 @@ test('そろえるための手当て：頼める歌手の数が残りの枠と�
 
 test('proceed：出場者がそろったら eventClosed（delta は −出演料の合計）→ fed（お金の行）。そろう前は blockers に「あと n 組」', () => {
   let s = toOffer(14);
-  s = U.apply(s, { type: 'offer', singerId: U.view(s).singers[1].id, fee: 'high' }).state;
+  s = U.apply(s, { type: 'offer', singerId: cardsOf(U.view(s))[1].singerId, fee: 'high' }).state;
   const v0 = U.view(s).offer;
   assert.equal(v0.canProceed, false);
   assert.deepEqual(plain(v0.blockers), [config.offer.texts.need.replace('{n}', String(NEED - s.cast.length))]);
@@ -766,10 +774,9 @@ test('予算を超えても打診できる。残りが0を割ったまま閉じ�
   let s = toOffer(15);
   s = Object.assign({}, s, { money: Object.assign({}, s.money, { meeting: r1(s.money.meeting - U.view(s).budget.left + 0.5) }) });
   assert.equal(U.view(s).budget.left, 0.5);
-  // 上乗せで高い順に打診していく
-  const order = U.view(s).singers.slice().sort((a, b) => b.fee - a.fee).map((x) => x.id);
-  for (const id of order) {
-    if (s.cast.length >= NEED) break;
+  // 札の中の相場の高い人から、上乗せで打診していく
+  for (let i = 0; i < 100 && s.cast.length < NEED; i += 1) {
+    const id = askable(U.view(s)).sort((a, b) => b.refusal.high.amount - a.refusal.high.amount)[0].singerId;
     if (U.view(s).budget.left < 0) assert.ok(U.actions(s).some((a) => a.type === 'offer' && a.singerId === id), '0を割っても打診は出せる');
     const r = U.apply(s, { type: 'offer', singerId: id, fee: 'high' });
     assert.equal(r.events[0].type, 'offered');
@@ -988,7 +995,7 @@ test('C6・C7：打診と発表で、出せる操作はどれも断られず、a
 
 test('C7：打診と発表で出せない操作は rejected（例外を投げない）', () => {
   const s = toOffer(28);
-  const id = U.view(s).singers[0].id;
+  const id = cardsOf(U.view(s))[0].singerId;
   const bads = [
     { type: 'offer', singerId: id, fee: 'premium' },
     { type: 'offer', singerId: 'nobody', fee: 'standard' },
@@ -1002,8 +1009,12 @@ test('C7：打診と発表で出せない操作は rejected（例外を投げな
     assert.equal(r.events[0].type, 'rejected', JSON.stringify(bad));
     assert.equal(r.state, s);
   }
+  // T-717：頼める歌手でも、札にいなければ頼めない（行が決まると、その行のほかの頼める歌手の札はなくなる）
+  const one = offerWith(s, id, 'high', 'accept').state;
+  const hidden = Dopa.casting.available(one).find((x) => !cardOf(U.view(one), x.id)).id;
+  assert.equal(U.apply(one, { type: 'offer', singerId: hidden, fee: 'standard' }).events[0].type, 'rejected');
   const full = U.apply(s, { type: 'autoOffer' }).state;
-  for (const bad of [{ type: 'autoOffer' }, { type: 'offer', singerId: U.view(full).offer.rows.find((x) => x.state !== 'cast').singerId, fee: 'standard' }]) {
+  for (const bad of [{ type: 'autoOffer' }, { type: 'offer', singerId: U.view(full).singers.find((x) => !x.cast).id, fee: 'standard' }]) {
     assert.equal(U.apply(full, bad).events[0].type, 'rejected', JSON.stringify(bad));
   }
   const { s: ann } = toAnnounce(28);

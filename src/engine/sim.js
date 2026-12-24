@@ -34,6 +34,8 @@
   //   popular：選べる数の残る行の札のうち、人気の高い順に（払えるかは見ない）
   //   そのあと自分から約束を破らない：曲順の入れ替えは、声がけした歌手の位置を動かさない（balancedOrder）
   //
+  // 打診（T-717。企画書16.8）：相手は決まっていない行の頼める札の歌手だけ。決め方は T-703 までのまま
+  //
   // 引退を宣言した、声がけしていない歌手への打診（T-705。企画書16.5。docs/api.md 12.7 の案。T-703 の決め方に足すだけで、声がけの決め方は変えない）：
   //   balanced：ふつうの打診の前に見る。特別な上乗せの額 ＋ 大トリから動く声がけした歌手の調整費（view の displaces）を払い、残りの枠をほかの
   //     いちばん安い歌手で埋めても予備費が残る人がいれば、頼む（2人以上なら打診と同じ点の高い人）。無理な演出は使わない
@@ -226,8 +228,9 @@
     if (o.canProceed) return findAction(acts, { type: 'proceed' });
     const byId = {};
     for (const s of v.singers) byId[s.id] = s;
-    // 打診できる行（出場が決まっていない・断っていない。保留はもう一度頼める）で、相場どおりの打診が actions にあるもの
+    // 打診できる札（T-717：決まっていない行の、断っていない歌手。保留はもう一度頼める）で、相場どおりの打診が actions にあるもの
     let cands = o.rows
+      .flatMap((r) => r.cards)
       .filter((r) => r.state === 'free' || r.state === 'held')
       .map((r) => ({ row: r, s: byId[r.singerId], act: findAction(acts, { type: 'offer', singerId: r.singerId, fee: 'standard' }) }))
       .filter((c) => c.s && c.act);

@@ -549,8 +549,13 @@ for (const period of PERIODS) {
         assert.equal(end.show.total, n);
         if (period.key !== 'order') {
           // 曲順の発表の前の降板なら、最初の曲順は残りの出場者で作る（組の数の差が1以内なら交互）
+          // T-717（企画書16.8）：代役で8組のままなら、打診の歌手は行の枠の位置で、代役は空いた位置（前の期待：交互）。詰めて7組なら前と同じ
           const teams = plain(end.order).map((id) => end.cast.find((c) => c.id === id).team);
-          for (let i = 1; i < teams.length; i += 1) assert.notEqual(teams[i], teams[i - 1]);
+          if (choice === 'shrink') for (let i = 1; i < teams.length; i += 1) assert.notEqual(teams[i], teams[i - 1]);
+          else {
+            for (const c of end.cast) if (c.id !== subId) assert.equal(end.order.indexOf(c.id), Dopa.show.placeIndex(c.place, NEED));
+            assert.equal(end.order.indexOf(subId), Dopa.show.placeIndex(out.place, NEED));
+          }
         }
         if (period.teamNull) {
           // 最初の組み分けは残りの出場者で作る（両組の差は1まで）

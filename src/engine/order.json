@@ -8,6 +8,7 @@
   "binds.js",
   "booking.js",
   "casting.js",
+  "cards.js",
   "trouble.js",
   "show.js",
   "result.js",

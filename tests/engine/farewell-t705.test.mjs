@@ -9,6 +9,7 @@ import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 const { loadEngine } = require('../helpers/engine.js');
+const { askable, cardOf, cardsOf, deal } = require('../helpers/offer.js'); // T-717：頼めるのは札の歌手だけ（企画書16.8）
 const { withSpins, draftOf, unpick } = require('../helpers/booking.js');
 const M6 = require('./fixtures/m6-save.json');
 const T704 = require('./fixtures/t704-save.json');
@@ -60,7 +61,7 @@ function run(X, state, stop, onStep) {
   return s;
 }
 const viewOf = (X, s, id) => X.view(s).singers.find((x) => x.id === id);
-const rowOf = (X, s, id) => X.view(s).offer.rows.find((x) => x.singerId === id);
+const rowOf = (X, s, id) => cardOf(X.view(s), id);
 const linesOf = (X, s, key) => plain(X.view(s).budget.lines.filter((x) => x.key === key));
 const d = (month, day) => Dopa.calendar.dayIndex({ month, day });
 // 声がけ会議を閉じたすぐあとの state（1年目）に、うわさを立てる。pick(s) がうわさの歌手の id を選ぶ
@@ -166,9 +167,9 @@ test('(2) 声がけした歌手が宣言すると、ラストステージにな�
     assert.equal(X.view(s).budget.left, X.view(s0).budget.left);
     const v = viewOf(X, s, id);
     assert.deepEqual([v.retiring, v.lastStage, v.retireAway, v.cast], [true, true, false, true]);
-    const row = rowOf(X, s, id);
-    assert.deepEqual([row.state, row.farewellStage, row.displaces, row.refusal.farewell], ['booked', null, null, undefined]);
-    assert.ok(!row.refusal.standard.reasons.some((x) => x.text === config.offer.texts.farewell));
+    // T-717：声がけ済みなので札にはいない（前：rows の booked の行）。特別な頼み方もない
+    assert.ok(X.view(s).offer.booked.some((x) => x.singerId === id) && !rowOf(X, s, id));
+    assert.deepEqual([COMES.casting.farewellStageOf(s, v), COMES.casting.displacesOf(s, v), COMES.casting.feesFor(s, id).some((x) => x.key === 'farewell')], [null, null, false]);
     const o = toPhase(X, s, 'order');
     const slot = s0.bookings[s0.bookings.length - 1].slot;
     assert.equal(o.order.indexOf(id), Dopa.show.slotIndex(slot, NEED));
@@ -200,8 +201,7 @@ test('(2) 来ないとき：声がけから外れ、声がけ料も残りも戻�
     assert.ok(!s.bookings.some((x) => x.singerId === id) && !s.cast.some((x) => x.id === id));
     const v = viewOf(X, s, id);
     assert.deepEqual([v.retiring, v.lastStage, v.retireAway, v.booked, v.cast], [true, false, true, null, false]);
-    const row = rowOf(X, s, id);
-    assert.deepEqual([row.state, row.released, row.farewellStage, row.displaces], ['declined', false, null, null]);
+    assert.ok(!rowOf(X, s, id) && !X.view(s).offer.booked.some((x) => x.singerId === id)); // T-717：札に出ない（前：declined の行）
     assert.ok(!X.actions(s).some((a) => a.singerId === id));
     // 頼める歌手にも数えない（残りの枠と同じ数まで減ったら断らない、の数え方が狂って8組そろわなくならないように）
     assert.ok(!AWAY.casting.available(s).some((x) => x.id === id));
@@ -242,7 +242,7 @@ test('(3) 打診は受けてもらいにくい：相場・安く・上乗せの�
     const v = X.view(s);
     assert.deepEqual(plain(v.offer.fees.map((f) => f.key)), config.offer.fees.map((f) => f.key), 'どの歌手にも出せる提示の並びは変わらない');
     assert.deepEqual(plain(v.offer.farewellFee), FAREWELL.fee);
-    const row = v.offer.rows.find((x) => x.singerId === id);
+    const row = cardOf(v, id);
     const calm = plain(s);
     calm.retiring = [];
     const was = rowOf(X, calm, id);
@@ -262,7 +262,7 @@ test('(3) 打診は受けてもらいにくい：相場・安く・上乗せの�
     assert.ok(special.p <= was.refusal.standard.p && special.p < row.refusal.high.p, `${special.p}`); // 宣言していない歌手に相場どおりで頼むくらいには受けやすい
     assert.equal(special.leftAfter, r1(v.budget.left - special.amount));
     if (special.p <= 0.2) low += 1;
-    for (const x of v.offer.rows) if (x.singerId !== id) assert.deepEqual([x.refusal.farewell, x.farewellStage, x.displaces], [undefined, null, null]);
+    for (const x of cardsOf(v)) if (x.singerId !== id) assert.deepEqual([x.refusal.farewell, x.farewellStage, x.displaces], [undefined, null, null]);
     const acts = X.actions(s).filter((a) => a.type === 'offerFarewellStage' || a.fee === 'farewell');
     assert.deepEqual(plain(acts), [{ type: 'offer', singerId: id, fee: 'farewell' }, { type: 'offerFarewellStage', singerId: id }]);
   }
@@ -324,7 +324,7 @@ test('(3) 無理な演出：必ず受ける（返事のスロットを回さな�
   // 出場者がそろったあとは頼めない
   const s0 = rumored(X, 3, (s) => [notBooked(s)]);
   const full = step(X, toOffer(X, s0), { type: 'autoOffer' }).state;
-  assert.equal(rowOf(X, full, s0.farewellHints[0]).farewellStage, null);
+  assert.equal(COMES.casting.farewellStageOf(full, viewOf(X, full, s0.farewellHints[0])), null); // T-717：行が決まると札は残らない（前：rows の行）
   assert.ok(!X.actions(full).some((a) => a.type === 'offerFarewellStage'));
 });
 
@@ -523,11 +523,12 @@ test('(7) balanced は、特別な上乗せと調整費を払っても予備費�
     const id = s0.farewellHints[0];
     const s = toOffer(X, s0);
     const v = X.view(s);
-    const first = v.offer.rows.find((r) => r.state === 'free').singerId; // 行は人気の高い順
+    const pop = (r) => viewOf(X, s, r.singerId).popularity;
+    const first = askable(v).sort((a, b) => pop(b) - pop(a))[0].singerId; // T-717：札の中でいちばん人気の高い人
     assert.deepEqual(plain(S.decide(s, 'popular')), { type: 'offer', singerId: first, fee: first === id ? 'farewell' : 'standard' });
     if (first === id) top += 1;
     const row = rowOf(X, s, id);
-    const others = v.offer.rows.filter((r) => r.state === 'free' && r.singerId !== id).map((r) => r.refusal.standard.amount).sort((a, b) => a - b);
+    const others = askable(v).filter((r) => r.singerId !== id).map((r) => r.refusal.standard.amount).sort((a, b) => a - b);
     const total = row.refusal.farewell.amount + row.displaces.cost + (v.offer.need - v.offer.count - 1) * others[0];
     const can = total <= v.budget.left - v.budget.total * config.sim.reserve + 1e-9;
     const a = plain(S.decide(s, 'balanced'));
@@ -564,7 +565,9 @@ test('(8) 宣言は本筋の乱数を引かない：宣言のないエンジン�
     assert.equal(b.retiring.length, 0);
     assert.equal(a.rng, b.rng);
     assert.deepEqual(plain(a.singers), plain(b.singers));
-    assert.deepEqual(plain(Object.assign(plain(a), { retiring: [], feed: a.feed.filter((x) => !(x.kind === 'singer' && x.alert)) })), plain(b));
+    // T-717：打診の札は、引退を宣言した歌手を先に出すので、配り直してから比べる
+    const same = Object.assign(plain(a), { retiring: [], feed: a.feed.filter((x) => !(x.kind === 'singer' && x.alert)) });
+    assert.deepEqual(plain(deal(COMES, same)), plain(b));
     const other = plain(s0);
     other.bookings = [];
     assert.deepEqual(plain(COMES.growth.announcePlan(other, s0.farewellHints[0])), plain(COMES.growth.announcePlan(s0, s0.farewellHints[0])));

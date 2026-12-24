@@ -132,7 +132,7 @@ function patched(s, fn) {
 // 完了条件1：order（最初の曲順・時刻・トリと大トリ・急な話の時刻・見込み・swap・proceed）
 // ---------------------------------------------------------------------------
 
-test('order に入るとき：eventOpened → slotsOpened { slots: [{ singerId, team, time }] }。最初の曲順は人気の低い順で組が交互。時刻は 19:15〜23:45 を人数で割る', () => {
+test('order に入るとき：eventOpened → slotsOpened { slots: [{ singerId, team, time }] }。最初の曲順は、打診の歌手がその行の枠の位置（T-717 の place）、place がなければ人気の低い順で組が交互。時刻は 19:15〜23:45 を人数で割る', () => {
   for (const seed of [1, 2, 3, 4, 5, 6]) {
     let s = play(QUIET.engine, QUIET.engine.create({ seed }), { stop: (x) => x.done.includes('announce') && x.phase === 'year' });
     let step = null;
@@ -149,17 +149,23 @@ test('order に入るとき：eventOpened → slotsOpened { slots: [{ singerId, 
     assert.deepEqual(slots.map((x) => x.singerId).slice().sort(), plain(s.cast.map((c) => c.id)).slice().sort(), '出場者がちょうど1回ずつ');
     assert.deepEqual(slots.map((x) => x.time), times(n));
     for (const x of slots) assert.equal(x.team, teamOf(s, x.singerId));
+    assert.deepEqual(plain(s.order), slots.map((x) => x.singerId), 'state.order は出る順の歌手の id');
+    // T-717（企画書16.8「秋に決まった歌手は、最初の曲順でその枠の位置に置く」）
+    for (const c of s.cast) if (c.place) assert.equal(s.order.indexOf(c.id), Dopa.show.placeIndex(c.place, n), c.place); // ケチ進行で替わった歌手には place がない
+    assert.ok(s.cast.filter((c) => c.place).length >= n - 3);
+    // 位置の決まっていない出場者だけなら（降板のあとなど）、T-108 からの決まりのまま
+    const free = patched(s, (x) => x.cast.forEach((c) => delete c.place));
+    const old = plain(Dopa.show.initialOrder(free)).map((singerId) => ({ singerId, team: teamOf(s, singerId) }));
     // 組が交互（組の数がそろっているので）
-    for (let i = 1; i < n; i += 1) assert.notEqual(slots[i].team, slots[i - 1].team, `seed ${seed} ${i}`);
+    for (let i = 1; i < n; i += 1) assert.notEqual(old[i].team, old[i - 1].team, `seed ${seed} ${i}`);
     // 組の中では人気の低い順
     for (const t of ['shu', 'gin']) {
-      const pops = slots.filter((x) => x.team === t).map((x) => singerOf(s, x.singerId).popularity);
+      const pops = old.filter((x) => x.team === t).map((x) => singerOf(s, x.singerId).popularity);
       for (let i = 1; i < pops.length; i += 1) assert.ok(pops[i] >= pops[i - 1], `seed ${seed} ${t} ${pops}`);
     }
     // 最初の1組は、組ごとのいちばん人気の低い歌手のうち、人気の低いほう
     const lowest = (t) => Math.min(...s.cast.filter((c) => c.team === t).map((c) => singerOf(s, c.id).popularity));
-    assert.equal(singerOf(s, slots[0].singerId).popularity, Math.min(lowest('shu'), lowest('gin')));
-    assert.deepEqual(plain(s.order), slots.map((x) => x.singerId), 'state.order は出る順の歌手の id');
+    assert.equal(singerOf(s, old[0].singerId).popularity, Math.min(lowest('shu'), lowest('gin')));
   }
 });
 

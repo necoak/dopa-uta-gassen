@@ -71,10 +71,12 @@ function policy(acts) {
 // 7組：朱組 283・銀組 96・引き分け 21 シード。前のシード 8組 { shu: 5, gin: 1, draw: 13 }・7組 { shu: 2, gin: 1, draw: 5 }
 // T-716（企画書16.8。急上昇の相手の引き方が変わった）で同じ探し方で探し直した：8組：朱組 182・銀組 187・引き分け 31 シード。
 // 7組：朱組 274・銀組 102・引き分け 24 シード。前のシード 8組 { shu: 1, gin: 4, draw: 26 }・7組 { shu: 1, gin: 3, draw: 20 }
+// T-717（企画書16.8。おまかせが頼む相手が札の中だけになり、最初の曲順が行の位置になった）で同じ探し方で探し直した：8組：朱組 180・銀組 183・引き分け 37 シード。
+// 7組：朱組 269・銀組 101・引き分け 30 シード。前のシード 8組 { shu: 3, gin: 1, draw: 2 }・7組 { shu: 2, gin: 1, draw: 20 }
 const FULL = config.cast.perTeam * 2;
 const WINNER_SEEDS = {
-  [FULL]: { shu: 3, gin: 1, draw: 2 },
-  [FULL - 1]: { shu: 2, gin: 1, draw: 20 },
+  [FULL]: { shu: 3, gin: 1, draw: 8 },
+  [FULL - 1]: { shu: 1, gin: 3, draw: 15 },
 };
 
 // 1年目を本番の前まで進め、本番の1組ごとに view.show の winner・winnerLabel を見て、最後の組のあと showEnded と result と比べる

@@ -11,6 +11,7 @@ import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 const { loadEngine, m5Values, noPreselect } = require('../helpers/engine.js');
+const { beforeCards } = require('../helpers/offer.js'); // T-717：頼めるのは札の歌手だけ（企画書16.8）
 
 // T-606（企画書15.3。docs/api.md 11.3 (r1')）：このファイルは actions()[0] で歩いて、T-605 までに決めたシードの場面（スポンサーなしの年・降板やケチ進行のある年など）を使う。
 // おすすめを選んだ状態で開くと歩き方が変わるので、おすすめを選ばずに開くエンジンにする（noPreselect。見ていることは同じ。開いたときのおすすめは recommend-t606.test.mjs）
@@ -718,23 +719,24 @@ function t105Auto(c) {
 // 固定の値は育成スピンのない暦（T-152 まで）で測った値。T-153〜T-700 のあいだは、育成スピンの予定のイベントを config から外して比べていた（noTrain）。
 // T-701（企画書16.1。D-073）で育成スピンがなくなったので、外さなくても固定の値と同じになる（乱数の引く順が T-152 の順に戻った）
 // T-602（15.1）：固定の値は顔ぶれ24組・出場12組で測った値なので、ここの3つのエンジンはどれも T-601 までの値（m5Values）を土台にする
+// T-717：頼む相手の範囲も、固定の値を測ったころ（どの頼める歌手にも頼める）に戻す（beforeCards）
 // （乱数の引く順は変えていない。「今の値」は、T-602 で動かした値のほかの今の値）
-const NO_SHORTFALL = engineWith((c) => {
+const NO_SHORTFALL = beforeCards(engineWith((c) => {
   m5Values(c);
   c.show.shortfall.strength = 0;
   t108Values(c);
-});
+}));
 // 今の値のまま、取りこぼしの強さだけを 0 にしたエンジン（今の config で顔ぶれ・曲順・出来が同じときの、係数を掛ける前の平均）
-const NO_SHORTFALL_NOW = engineWith((c) => {
+const NO_SHORTFALL_NOW = beforeCards(engineWith((c) => {
   m5Values(c);
   c.show.shortfall.strength = 0;
   t105Auto(c);
-});
+}));
 // 今の値のまま、おまかせの世代の分だけ 0 にしたエンジン
-const NOW_T105_AUTO = engineWith((c) => {
+const NOW_T105_AUTO = beforeCards(engineWith((c) => {
   m5Values(c);
   t105Auto(c);
-});
+}));
 
 test('乱数の順：1年目の result までは T-108（43a2f5f）と同じ。結果の判定・nextYear・retire・toEnding・finish は乱数を引かない', () => {
   for (const [seed, want] of Object.entries(RNG_AT_43A2F5F)) {

@@ -11,6 +11,7 @@ import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 const { loadEngine, m5Values, noPreselect } = require('../helpers/engine.js');
+const { beforeCards, withCard } = require('../helpers/offer.js'); // T-717：頼めるのは札の歌手だけ（企画書16.8）
 
 // T-606（企画書15.3。docs/api.md 11.3 (r1')）：このファイルは actions()[0] で歩いて、T-605 までに決めたシードの場面（スポンサーなしの年・降板やケチ進行のある年など）を使う。
 // おすすめを選んだ状態で開くと歩き方が変わるので、おすすめを選ばずに開くエンジンにする（noPreselect。見ていることは同じ。開いたときのおすすめは recommend-t606.test.mjs）
@@ -226,24 +227,25 @@ function t105Auto(c) {
 test('乱数の順：起きうる期間の前は乱数を引かない（確率を0にしたエンジンと同じ state。止めた点の state.rng が 98b0ba9 の固定の値と同じ）', () => {
   // Z：勝手に起きるものをすべて確率0（乱数を引かない）。T0：トラブルだけ確率0（T-107 のトラブルの抽選は打診を閉じた翌日から）
   // T-602（15.1）：固定の値は顔ぶれ24組・出場12組で測った値なので、どのエンジンも T-601 までの値（m5Values）で回す（乱数の引く順は変えていない）
-  const Z = engineWith((c) => {
+  // T-717（企画書16.8）：固定の値は、どの頼める歌手にも頼めたころの値なので、beforeCards で頼む相手の範囲だけを戻す（下の「今の値」は戻さない）
+  const Z = beforeCards(engineWith((c) => {
     m5Values(c);
     c.news.boom.prob = 0;
     c.news.scandal.prob = 0;
     c.guest.prob = 0;
     noTrouble(c);
     t105Auto(c);
-  }).engine;
-  const T0 = engineWith((c) => {
+  })).engine;
+  const T0 = beforeCards(engineWith((c) => {
     m5Values(c);
     noTrouble(c);
     t105Auto(c);
-  }).engine;
+  })).engine;
   // 本物の config のエンジン（おまかせの世代の分だけ 0。T-602 からは T-601 までの値）
-  const U = engineWith((c) => {
+  const U = beforeCards(engineWith((c) => {
     m5Values(c);
     t105Auto(c);
-  }).engine;
+  })).engine;
   const stopOffer = (s) => s.done.includes('offer') && s.phase === 'year';
   const stopStage = (s) => s.done.includes('stage') && s.phase === 'year';
   const stopS = (s) => s.done.includes('sponsor') && s.phase === 'year';
@@ -554,7 +556,7 @@ function toCut(D, seed, { stage = 0, host = null, extra = 0 } = {}) {
   });
   // 相場の高い歌手から4人に相場どおりで打診し（返事は抽選）、残りはおまかせで埋める（ギャラの高い出場者がいるように）
   const pricey = s.singers.slice().sort((a, b) => b.fee - a.fee).slice(0, 4);
-  for (const x of pricey) s = E.apply(s, { type: 'offer', singerId: x.id, fee: 'standard' }).state;
+  for (const x of pricey) s = E.apply(withCard(D, s, x.id), { type: 'offer', singerId: x.id, fee: 'standard' }).state;
   s = E.apply(s, { type: 'autoOffer' }).state;
   // 残りが −0.1 − extra になるように予算会議の額を書き換えてから閉じる
   s = addMeeting(s, -E.view(s).budget.left - 0.1 - extra);

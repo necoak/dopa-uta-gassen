@@ -10,6 +10,7 @@ import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 const { loadEngine, noBooking, ENGINE_DIR } = require('../helpers/engine.js');
+const { cardsOf: offerCards } = require('../helpers/offer.js'); // T-717：頼めるのは札の歌手だけ（企画書16.8）
 const { draftOf, unpick, pickAt, closeBooking } = require('../helpers/booking.js');
 const M6 = require('./fixtures/m6-save.json');
 
@@ -359,7 +360,7 @@ test('(4) 打診を閉じる行：額は打診で呼んだ歌手のギャラだ�
 // (5) 打診への合流と最初の曲順（企画書16.2・16.3）
 // ---------------------------------------------------------------------------
 
-test('(5) 合流：打診に入ると、声がけした歌手がもう出場者にいる（返事のスロットを回さず、乱数を引かない）。打診は残りの枠だけ。offer.rows の先頭に booked で並ぶ', () => {
+test('(5) 合流：打診に入ると、声がけした歌手がもう出場者にいる（返事のスロットを回さず、乱数を引かない）。打診は残りの枠だけ。offer.booked に曲順の並びで出る', () => {
   const E = QUIET.engine;
   for (const seed of [1, 2, 3, 4, 5]) {
     let before = null;
@@ -372,10 +373,10 @@ test('(5) 合流：打診に入ると、声がけした歌手がもう出場者�
     assert.equal(E.apply(Object.assign(plain(before), { bookings: [] }), { type: 'advance' }).state.rng, s.rng);
     const v = E.view(s).offer;
     assert.deepEqual([v.need, v.count], [NEED, n]);
-    const pop = (id) => singerOf(s, id).popularity;
-    assert.ok(v.rows.slice(0, n).every((r) => r.state === 'booked') && v.rows.slice(n).every((r) => r.state !== 'booked'));
-    for (const part of [v.rows.slice(0, n), v.rows.slice(n)]) for (let i = 1; i < part.length; i += 1) assert.ok(pop(part[i - 1].singerId) >= pop(part[i].singerId), '人気の高い順');
-    assert.equal(v.rows.length, s.singers.length);
+    // T-717（docs/api.md 12.9。前の期待：rows の先頭に状態 booked で並ぶ）：声がけ済みは booked に、行は残りの枠だけ
+    assert.deepEqual(plain(v.booked.map((x) => [x.slot, x.singerId])), plain(s.bookings).map((b) => [b.slot, b.singerId]));
+    assert.equal(v.rows.length, NEED - n);
+    assert.ok(offerCards({ offer: v }).every((c) => c.state === 'free' && !B.isBooked(s, c.singerId)));
     const acts = E.actions(s);
     assert.ok(!acts.some((a) => a.type === 'offer' && B.isBooked(s, a.singerId)));
     const r = step(E, s, { type: 'autoOffer' });
@@ -409,7 +410,7 @@ test('(5) 約束を守って過ごせば必ず出る：降板・活動自粛の�
   assert.equal(years, 40);
 });
 
-test('(5) 最初の曲順：声がけした歌手は枠の位置、ほかは残りの位置（空いた声がけの枠にも置き、お金はかからない）。組は人気の高い順に交互のまま', () => {
+test('(5) 最初の曲順：声がけした歌手は枠の位置、打診の歌手はその行の枠の位置（空いた声がけの枠も。T-717）。お金はかからない', () => {
   const E = QUIET.engine;
   for (let seed = 1; seed <= 20; seed += 1) {
     let s = toPhase(E, seed, 'booking');
@@ -429,20 +430,18 @@ test('(5) 最初の曲順：声がけした歌手は枠の位置、ほかは残�
     assert.equal(s.order.length, NEED);
     assert.deepEqual(plain(s.order).sort(), plain(s.cast.map((c) => c.id)).sort());
     for (const [slot, id] of Object.entries(picks)) assert.equal(s.order.indexOf(id), Dopa.show.slotIndex(slot, NEED), `seed ${seed} ${slot}`);
-    // ほかの出場者は、組ごとに人気の低い順で前から
-    const rest = s.order.filter((id) => !Object.values(picks).includes(id));
-    for (const team of ['shu', 'gin']) {
-      const pops = rest.filter((id) => s.cast.find((c) => c.id === id).team === team).map((id) => singerOf(s, id).popularity);
-      assert.deepEqual(pops, pops.slice().sort((a, b) => a - b), `seed ${seed} ${team}`);
-    }
+    // T-717（企画書16.8。前の期待：組ごとに人気の低い順で前から）：打診で入った出場者は、その行の枠の位置
+    for (const c of s.cast.filter((x) => !x.booked)) assert.equal(s.order.indexOf(c.id), Dopa.show.placeIndex(c.place, NEED), `seed ${seed} ${c.place}`);
     assert.equal(E.view(s).budget.left, left, '曲順に置くのにお金はかからない');
   }
 });
 
-test('(5) 最初の曲順：声がけがなければ T-701 までの決まりのまま（人気の低い順で組が交互）', () => {
+test('(5) 最初の曲順：声がけも打診の行の位置（T-717 の place）もなければ T-701 までの決まりのまま（人気の低い順で組が交互）', () => {
   const NB = engineWith((c) => (quiet(c), noBooking(c)));
   for (let seed = 1; seed <= 10; seed += 1) {
-    const s = toPhase(NB.engine, seed, 'order');
+    const s = plain(toPhase(NB.engine, seed, 'order'));
+    for (const c of s.cast) delete c.place;
+    s.order = NB.show.initialOrder(s);
     const teams = s.order.map((id) => s.cast.find((c) => c.id === id).team);
     for (let i = 1; i < teams.length; i += 1) assert.notEqual(teams[i], teams[i - 1], `seed ${seed}`);
     for (const team of ['shu', 'gin']) {

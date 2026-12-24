@@ -101,6 +101,8 @@
   // ほかの出場者を空いた位置に前から、上と同じ決まりで置く（「直前に出た組」は、声がけした歌手も入れた1つ前の位置の組）。声がけがなければ前と同じ
   // T-705（企画書16.7「その歌手は大トリを求める」）：打診で呼んだラストステージの歌手がいれば、いちばん人気の高い1人（casting.farewellGuests の
   // 先頭）を大トリの位置に先に置く。そこの声がけした歌手は、ほかの出場者と一緒に空いた位置に置く（2人目からのラストステージの歌手もふつうに置く）
+  // T-717（企画書16.8「秋に決まった歌手は、最初の曲順でその枠の位置に置く」）：打診で入った歌手（cast の place）も、その行の位置に置く。出場者がそろって
+  // いるときだけ（降板で減ったあとは上の決まりだけ）。約束ではないので、動かしても調整費はない（booking.moves は声がけだけを見る）
   show.initialOrder = function (state) {
     const index = {};
     state.singers.forEach((s, i) => {
@@ -110,12 +112,13 @@
     const lists = {};
     for (const k of keys) lists[k] = [];
     const members = state.cast.map((c) => ({ c, s: singerOf(state, c.id) })).filter((x) => x.s && lists[x.c.team]);
-    const fixed = {}; // 位置 → 声がけした出場者（と、大トリを求めたラストステージの歌手）
+    const full = members.length === Dopa.casting.need();
+    const fixed = {}; // 位置 → 声がけした・打診の行が決まっている出場者（と、大トリを求めたラストステージの歌手）
     const guest = Dopa.casting.farewellGuests(state).find((s) => members.some((x) => x.s === s));
     if (guest) fixed[show.ootoriIndex(members.length)] = members.find((x) => x.s === guest);
     for (const x of members) {
       if (guest && x.s === guest) continue;
-      const at = x.c.booked ? show.slotIndex(x.c.booked, members.length) : null;
+      const at = x.c.booked ? show.slotIndex(x.c.booked, members.length) : full && x.c.place ? show.placeIndex(x.c.place, members.length) : null;
       if (at !== null && !fixed[at]) fixed[at] = x;
       else lists[x.c.team].push(x.s);
     }
@@ -189,6 +192,22 @@
     else if (slotKey === 'tori') i = show.toriIndex(n);
     else if (slotKey === 'ootori') i = show.ootoriIndex(n);
     return i !== null && i >= 0 && i < n ? i : null;
+  };
+
+  // n 組のときの、曲順の前からの位置のキー（T-717。docs/api.md 12.9 の打診の行）：声がけの枠の位置なら枠のキー、ほかは config.offer.openSlots の key（pos3 など）
+  show.placeKeys = function (n) {
+    const keys = Array.from({ length: n }, (x, i) => Dopa.calendar.fill(Dopa.config.offer.openSlots.key, { n: i + 1 }));
+    for (const slot of Dopa.config.booking.slots) {
+      const i = show.slotIndex(slot.key, n);
+      if (i !== null) keys[i] = slot.key;
+    }
+    return keys;
+  };
+
+  // placeKeys のキー → 位置（0 から。なければ null）
+  show.placeIndex = function (key, n) {
+    const i = show.placeKeys(n).indexOf(key);
+    return i < 0 ? null : i;
   };
 
   // 曲順の発表の操作の swap（a < b の組すべて。a・b は 0 から数える位置）
@@ -302,6 +321,13 @@
   function surgedBoost(state, singerId, i, n) {
     return isSurged(state, singerId) ? slotBoost(cfg().surged, i, n) : 0;
   }
+
+  // 打診の札に出す、その歌手がその行（placeKeys のキー）の位置で歌うときの今年の話題の上乗せ（T-717。出場者がそろったときの位置。急上昇していなければ null）。
+  // 世代の取りこぼしの係数は、出場者がそろうまで決まらないので掛けない（実際に効く分は曲順の surgedBoost）
+  show.surgedAt = function (state, singerId, placeKey) {
+    const n = Dopa.casting.need();
+    return isSurged(state, singerId) ? surgedBoost(state, singerId, show.placeIndex(placeKey, n), n) : null;
+  };
 
   // ラストステージの上乗せ（企画書16.5。T-705）：この番組を引退の場にした歌手が、曲順の i 番目（n 組のうち）で歌うときの分。ほかの歌手は 0
   function lastStageBoost(state, singerId, i, n) {

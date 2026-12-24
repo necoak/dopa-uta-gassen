@@ -437,7 +437,7 @@ test('D-069 (1)：替えて外した歌手は、同じケチ進行のほかの�
   // T-703：乱数の順が変わり、シード 1〜12 では替えた回数が1回だけになったので、1〜40 を見る（足場。替えた回数の目安 3 は変えない）
   for (let seed = 1; seed <= 40; seed += 1) {
     const s = deficitState(seed);
-    const outs = [];
+    const outs = plain(s.offers.cutOut || []); // T-717（足場）：打診の相手が変わり、演出の発注の前にもう替えた年（seed 31）が入った
     for (let k = 0; k < 4; k += 1) {
       const opt = Dopa.money.cutOptions(s).find((o) => o.kind === 'singer');
       if (!opt) break;

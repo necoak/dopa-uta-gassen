@@ -8,6 +8,7 @@ import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 const { loadEngine } = require('../helpers/engine.js');
+const { askable, cardOf } = require('../helpers/offer.js'); // T-717：頼めるのは札の歌手だけ（企画書16.8）
 const { draftOf, dropOne } = require('../helpers/booking.js');
 
 const Dopa = loadEngine();
@@ -540,12 +541,12 @@ test('打診：どちらも1人ずつ相場どおりで打診し、おまかせ�
         assert.equal(action.type, 'offer');
         assert.equal(action.fee, 'standard');
         const v = U.view(s);
-        const row = v.offer.rows.find((r) => r.singerId === action.singerId);
+        const row = cardOf(v, action.singerId);
         assert.ok(row.state === 'free' || row.state === 'held');
         if (policy === 'popular') {
           const singer = (id) => v.singers.find((x) => x.id === id);
           const pop = (id) => singer(id).popularity;
-          const free = v.offer.rows.filter((r) => r.state === 'free' || r.state === 'held').map((r) => r.singerId);
+          const free = askable(v).map((r) => r.singerId); // T-717：札の中から
           // T-707（企画書16.6・16.7）：契約した会社の出演の要求を、残りの席で埋められなくなる歌手は選ばない（当てはまる人がいるあいだ）
           const cast = v.singers.filter((x) => x.cast || x.dropped);
           const lack = (id) => v.policy.binds.filter((b) => b.key === 'castCount').reduce((a, b) => a + Math.max(0, b.value - cast.concat(singer(id)).filter((x) => (!b.genres.length || b.genres.includes(x.genre)) && (!b.tiers.length || b.tiers.includes(x.tier))).length), 0);
@@ -595,7 +596,7 @@ test('打診：balanced は世代が偏った状況で、足りない世代に�
     const setReach = (x, ids, reach) => {
       for (const y of x.singers) if (ids.includes(y.id)) y.reach = reach.slice();
     };
-    const cands = U.view(s).offer.rows.filter((r) => (r.state === 'free' || r.state === 'held') && U.actions(s).some((a) => a.type === 'offer' && a.singerId === r.singerId && a.fee === 'standard'));
+    const cands = askable(U.view(s)).filter((r) => U.actions(s).some((a) => a.type === 'offer' && a.singerId === r.singerId && a.fee === 'standard'));
     const candIds = cands.map((r) => r.singerId);
     // 決まった出場者も候補も若い世代にだけ届く → 届き方が同じなので重みで決まる
     const same = patched(s, (x) => {

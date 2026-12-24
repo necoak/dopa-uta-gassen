@@ -1186,13 +1186,16 @@
     // 引退を宣言した・声がけしていない歌手の打診（企画書16.5「声がけしていなければ、かなり難しい」。docs/api.md 12.4 (x4)(x5)。D-074 (b9)。T-705）。
     // 式は casting.js の refusal・farewellStageOf。どれも仮（T-708 で決める）：
     //   fee … 引退を宣言した歌手だけに出せる提示（企画書16.5「ギャラを大きく上乗せする」）。fees（どの歌手にも出せる提示）には入れない。
-    //     view の offer.farewellFee と rows[].refusal.farewell に出る。rate は相場に掛ける倍率（D-074 (b9)「相場の約2倍」）
+    //     view の offer.farewellFee と rows[].cards[].refusal.farewell に出る。rate は相場に掛ける倍率（D-074 (b9)「相場の約2倍」）
     //   refusal … 断られる確率に足す（どの提示にも。理由の行 texts.farewell）。0.7 の理由：勢いの分（0.05〜0.45）と合わせて、相場どおりは
     //     75〜90%（上の限り）、ふつうの上乗せでも 60〜90% 断られる＝「かなり難しい」。特別な上乗せは提示の分 refusal.fee.farewell（−0.8）で
     //     打ち消して、ふつうの歌手に相場どおりで頼むより少し受けやすくなる（ほかの理由がなければ 2〜35%）＝「ギャラを大きく上乗せすれば受けやすい」
     //   stageCost … 無理な演出（特別なセット）の代金（億円）。相場どおりのギャラのほかに払い、必ず承諾する（返事のスロットを回さない）。
     //     1.5 の理由：いちばん安い演出（1.3億円）より高く、大御所（相場 0.8〜1.2億円）では特別な上乗せより高い＝確実さの値段
     farewell: { fee: { key: 'farewell', label: '特別な上乗せ', rate: 2.0 }, refusal: 0.7, stageCost: 1.5 },
+    // 打診の画面の行（企画書16.8「空いている枠ごとに1行」。docs/api.md 12.9。T-717。式は show.js の placeKeys・cards.js）：声がけの枠（booking.slots）でない
+    // 位置の行のキーと見出し。{n} は曲順の位置（1 から数える。8組なら 3 と 5）。声がけの枠の行は、枠の label・note を使う。1行の札の上限は booking.cards
+    openSlots: { key: 'pos{n}', label: '{n}番目', note: '声がけの枠ではない位置' },
     // 打診の返事
     answers: [
       { key: 'accept', label: '承諾' },
@@ -1222,7 +1225,7 @@
     //   残りの打診は人気 ÷ ギャラ（T-105 のまま）。0 にすると T-105 の選び方と同じ。
     //   自分で世代を考えて組む（sim の balanced）ほうが上手に組める差を残すため、世代を見るのはこの人数だけ。仮（M1 で決める）
     auto: { generationPicks: 1 },
-    // 画面に出す言葉（view の offer.rows[].refusal.<fee>.reasons[].text と pLabel、offer.blockers）
+    // 画面に出す言葉（view の offer.rows[].cards[].refusal.<fee>.reasons[].text と pLabel、offer.blockers）
     texts: {
       buzz: '勢い {buzz}（勢いがあるほど忙しい）', // {buzz} は話題性
       fee: { low: 'ギャラが相場より安い', high: 'ギャラを上乗せした', farewell: 'ギャラを大きく上乗せした' }, // 提示の分が 0 でない提示だけ
@@ -1232,6 +1235,8 @@
       farewell: '引退の場は選びたい', // 引退を宣言した歌手の分（offer.farewell.refusal。T-705。企画書16.5）
       // ほかに頼める歌手が残っていない（頼める歌手の数が残りの枠の数と同じ）ときは断らない（どんな打診の並びでもそろうように。T-105 で dev-engine が決めた）
       lastResort: 'ほかに頼める歌手が残っていない',
+      // 出演の要求に当てはまる頼める歌手が、足りない組数ぎりぎり（cards.isNeeded）のときも断らない（企画書16.8。D-087 (3)。T-717）
+      promise: 'スポンサーとの約束のため',
       pLabel: '{pct}%', // {pct} は確率の百分率（整数）
       need: 'あと{n}組そろっていない', // proceed が出せない理由（{n} は足りない組の数）
     },
@@ -1656,7 +1661,7 @@
     // 2つの AI（docs/api.md 9.5節「2つの AI の決め方」）。どちらも view に出ている数だけを見る（src/engine/sim.js の頭の注）
     // 予備費：balanced が残しておく額の、予算の合計（view の budget.total）に対する割合。仮（M1 で決める）
     reserve: 0.1,
-    // balanced が後回しにする、断られる目安（view の offer.rows[].refusal.standard.p）の上限。仮（M1 で決める）
+    // balanced が後回しにする、断られる目安（view の offer.rows[].cards[].refusal.standard.p）の上限。仮（M1 で決める）
     refuseLimit: 0.4,
     balanced: {
       // 企画会議のテーマ（届く世代が偏らないもの。決め打ち）。plan.themes の id。仮（M1 で決める）

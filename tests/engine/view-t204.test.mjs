@@ -11,6 +11,7 @@ import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 const { loadEngine } = require('../helpers/engine.js');
+const { askable, cardsOf } = require('../helpers/offer.js'); // T-717：頼めるのは札の歌手だけ（企画書16.8）
 
 const Dopa = loadEngine();
 const U = Dopa.engine;
@@ -157,12 +158,13 @@ test('(v3) offer：leftAfter ＝ いまの残り − 提示の額（提示ごと
   let overs = 0;
   let accepted = 0;
   let distinct = 0;
-  for (const seed of [1, 2, 3, 4]) {
+  // T-717（足場）：見る行が札の歌手だけになったので、シードを増やす（前：1〜4。下の目安は変えない）
+  for (const seed of [1, 2, 3, 4, 5, 6, 7, 8]) {
     let s = toOffer(QUIET.engine, seed);
     for (let round = 0; round < 3; round += 1) {
       const v = U.view(s);
       const left = v.budget.left;
-      for (const row of v.offer.rows) {
+      for (const row of cardsOf(v)) {
         // 提示ごとの額（安く ≤ 相場どおり ≤ 上乗せ。ギャラの安い歌手は丸めで同じ額になることがある）と、それぞれの leftAfter
         const amounts = FEES.map((f) => row.refusal[f].amount);
         for (let k = 1; k < amounts.length; k += 1) assert.ok(amounts[k - 1] <= amounts[k], `${row.singerId}：${amounts}`);
@@ -178,7 +180,7 @@ test('(v3) offer：leftAfter ＝ いまの残り − 提示の額（提示ごと
         }
       }
       // 頼める歌手の何人かに、3つの提示で承諾させて、残りが leftAfter になることを見る
-      const free = v.offer.rows.filter((r) => r.state === 'free' || r.state === 'held');
+      const free = askable(v);
       for (const row of free.slice(0, 3)) {
         for (const f of FEES) {
           const acc = offerWith(U, s, row.singerId, f, 'accept');
@@ -191,7 +193,7 @@ test('(v3) offer：leftAfter ＝ いまの残り − 提示の額（提示ごと
         }
       }
       // 残りを小さくして、0 を割る提示が出るようにする
-      s = addMeeting(s, -left + 1);
+      s = addMeeting(s, -left + 0.5); // T-717（足場）：見る行が札の歌手だけになったので、前の 1 より小さくする
     }
   }
   assert.ok(overs > 0, 'over が true の提示がある');
