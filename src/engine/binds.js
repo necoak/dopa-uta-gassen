@@ -124,11 +124,19 @@
     return state.binds.filter((b) => state.choices.sponsors.includes(b.sponsorId));
   };
 
-  // 今年「出る（出るはずだった）」歌手：出場者と、プレイヤーのせいでなく来なくなった歌手＝降板した歌手（D-065 (8)）・打診の前に活動自粛になった
-  // 声がけの歌手・引退宣言でほかの場を選んだ声がけの歌手（企画書15.6・16.7）。取り消した歌手・ケチ進行で替えた歌手は入らない
+  // プレイヤーのせいでなく、今年はもう来なくなった歌手か（企画書15.6・16.7。D-065 (8)）：'suspended'（活動自粛。打診のあとなら降板にもなるが、こちらを返す）
+  // ・'retired'（引退宣言でほかの場を選んだ）・'dropout'（降板）・null。取り消した歌手・ケチ進行で替えた歌手は入らない
+  binds.awayOf = function (state, singerId) {
+    const has = (list) => (list || []).some((x) => x.singerId === singerId);
+    if (has(state.suspended)) return 'suspended';
+    if (has((state.retiring || []).filter((x) => x.away))) return 'retired';
+    return has(state.dropouts) ? 'dropout' : null;
+  };
+
+  // 今年「出る（出るはずだった）」歌手：出場者と、プレイヤーのせいでなく来なくなった歌手（awayOf）
   function comers(state) {
-    const ids = state.cast.map((c) => c.id).concat((state.dropouts || []).map((d) => d.singerId), (state.suspended || []).map((x) => x.singerId), (state.retiring || []).filter((x) => x.away).map((x) => x.singerId));
-    return state.singers.filter((s) => ids.includes(s.id));
+    const ids = state.cast.map((c) => c.id);
+    return state.singers.filter((s) => ids.includes(s.id) || binds.awayOf(state, s.id) !== null);
   }
 
   // 出演の要求に、いま何組当てはまるか（extra はこれから出る歌手：声がけ会議で選んだ歌手など）
@@ -265,12 +273,17 @@
   };
 
   // 今年の方針に出す、いま効いている縛り（view の policy.binds）：{ sponsorId, key, text, screens（その縛りが効く画面の phase）} と、
-  // 指名なら singerId・slot（枠を問わなければ null）、出演の要求なら genres・tiers（条件がなければ空）・value
+  // 指名なら singerId・slot（枠を問わなければ null）・off（指名の歌手がプレイヤーのせいでなく来なくなったので、もう判定しない）・offText（その短い文。
+  // off でなければ null）、出演の要求なら genres・tiers（条件がなければ空）・value・count（いま当てはまる組数。発表の判定と同じ countOf。声がけした歌手は
+  // 打診を開いたときに出場者に入るので、それより前は数に入らない）
   binds.policyRows = function (state) {
     return binds.active(state).map((b) => {
       const row = { sponsorId: b.sponsorId, key: b.key, text: binds.textOf(state, b), screens: cfg().bindScreens[b.key].slice() };
-      if (b.key === 'nominate') Object.assign(row, { singerId: b.singerId, slot: b.slot });
-      if (b.key === 'castCount') Object.assign(row, { genres: b.genres.slice(), tiers: b.tiers.slice(), value: b.value });
+      if (b.key === 'nominate') {
+        const away = binds.awayOf(state, b.singerId);
+        Object.assign(row, { singerId: b.singerId, slot: b.slot, off: away !== null, offText: away ? cfg().bindTexts.off[away] : null });
+      }
+      if (b.key === 'castCount') Object.assign(row, { genres: b.genres.slice(), tiers: b.tiers.slice(), value: b.value, count: binds.countOf(state, b) });
       return row;
     });
   };

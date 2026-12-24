@@ -268,14 +268,25 @@ test('(iii) show.slots[].time・guestAt：出場者がそろった年（perTeam 
   }
 });
 
-test('(iii) 本物の config でも、本番の view.show の slots[].time・guestAt は view.order と同じ（seed 1〜8）', () => {
-  for (let seed = 1; seed <= 8; seed += 1) {
+test('(iii) 本物の config でも、本番の view.show の slots[].time・guestAt は view.order と同じ（曲順のあとに降板のない年を8つ）', () => {
+  // 曲順を決めたあとに降板があると、組が減る・代役に替わるので、直前に見た view.order とは変わる（その年は数えずに次のシードへ。T-707：指名の歌手が
+  // 変わって抽選の流れが変わり、seed 1 がその年になった。減った年の時刻は上のテストが見る）
+  let checked = 0;
+  for (let seed = 1; checked < 8; seed += 1) {
+    assert.ok(seed <= 16, `曲順のあとに降板のない年が足りない（${checked}）`);
     let s = U.create({ seed });
     let vo = null;
     let shows = 0;
+    let orderDay = null;
+    let changed = false;
     for (let i = 0; i < 20000 && s.year === 1; i += 1) {
-      if (s.phase === 'order') vo = plain(U.view(s).order);
+      if (s.phase === 'order') {
+        vo = plain(U.view(s).order);
+        orderDay = s.day;
+      }
       if (s.phase === 'show') {
+        changed = s.dropouts.some((d) => d.day > orderDay);
+        if (changed) break;
         const vs = plain(U.view(s).show);
         assert.deepEqual(vs.slots.map((x) => [x.singerId, x.time, x.timeLabel]), vo.slots.map((x) => [x.singerId, x.time, x.timeLabel]), `seed ${seed}`);
         assert.deepEqual(vs.guestAt, vo.guestAt, `seed ${seed}`);
@@ -283,7 +294,9 @@ test('(iii) 本物の config でも、本番の view.show の slots[].time・gue
       }
       s = U.apply(s, Dopa.sim.decide(s, 'popular')).state;
     }
+    if (changed) continue;
     assert.ok(shows > CAST - 2, `seed ${seed} の本番を見た回数 ${shows}`);
+    checked += 1;
   }
 });
 

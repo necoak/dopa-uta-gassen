@@ -131,7 +131,8 @@ const isStart = (s) => s.phase === 'year' && s.day === 0;
 // T-617（企画書15.2a）：最初の顔ぶれが名物歌手になり乱数の順が変わって、seed 7 は2年目で終わるようになったので、3年目より先まで届く seed 9 にした（足場）
 // T-703（企画書16.2）：暦が変わり AI が声がけをするようになって、seed 9 は2年目で終わるようになったので、6年目まで届く seed 7 に戻した（足場）
 // T-704（企画書16.4）：急上昇が入って乱数の順が変わり、seed 7 は2年目で終わるようになったので、6年目まで届く seed 2 にした（足場）
-const RT_SEED = 2;
+// T-707（企画書15.6・16.6。回446-1）：指名の歌手が少し損になる人に変わって、seed 2 は2年目で終わるようになったので、7年目まで届く seed 3 にした（足場）
+const RT_SEED = 3;
 const RT_PLAY = playAll(RT_SEED, 'balanced');
 const RT_STARTS = RT_PLAY.filter(isStart);
 const YEAR1 = RT_STARTS[0];

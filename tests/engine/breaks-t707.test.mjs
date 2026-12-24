@@ -346,6 +346,7 @@ test('(3)(c) 指名の歌手が打診の前に活動自粛・引退宣言（ほ�
       s.farewellHints = [n.singerId];
       s = toPhase(E, s, 'offer');
       assert.equal(s.bookings.length, 0, `${name}：足場`);
+      assert.equal(E.view(s).policy.binds.find((b) => b.key === 'nominate').off, true, name);
       const end = run(E, s, (x) => x.phase === 'show', (x, acts) => {
         if (x.phase === 'order') assert.deepEqual(plain(E.view(x).order.breaks), []);
         return acts[0];
@@ -586,6 +587,11 @@ test('(5) 最初の曲順：指名の歌手は求められた枠にいる。引�
     s.retiring = [{ singerId: guest.id, day: s.day - 20, lastStage: false, away: false }];
     const x = run(Q, step(Q, s, { type: 'offerFarewellStage', singerId: guest.id }).state, (q) => q.phase === 'order');
     const v = Q.view(x).order;
+    // 指名の歌手が出演の要求に当てはまらない年は、特別なセットの代金で残りが足りず、発表で要求のほうを破って先に降りられることがある（曲順では判定しない。決まりの穴 (b)）
+    if (x.broken.length) {
+      assert.deepEqual([plain(x.broken).map((b) => b.bindKey), plain(v.breaks)], [['castCount'], []], `seed ${seed}`);
+      continue;
+    }
     if (n.slot !== 'ootori') {
       assert.deepEqual(plain(v.breaks), []);
       continue;
@@ -610,13 +616,68 @@ test('(6) 今年の方針（policy.binds）：契約した会社の縛りが、�
   const cast = sponsorOf('s1').binds.find((b) => b.key === 'castCount');
   const name = (id) => singerOf(s, slot(id).singerId).name;
   assert.deepEqual(rows, [
-    { sponsorId: 's1', key: 'nominate', text: `${name('s1')}を${config.booking.slots.find((x) => x.key === slot('s1').slot).label}に声がけ`, screens: ['booking', 'offer', 'order'], ...slot('s1') },
-    { sponsorId: 's1', key: 'castCount', text: `${cast.label}を${rows[1].value}組以上`, screens: ['offer', 'announce'], genres: cast.genres, tiers: [], value: Math.min(cast.value, s.singers.filter((x) => cast.genres.includes(x.genre)).length - 1) },
-    { sponsorId: 's2', key: 'nominate', text: `${name('s2')}に声がけ（枠は自由）`, screens: ['booking', 'offer', 'order'], ...slot('s2') },
+    { sponsorId: 's1', key: 'nominate', text: `${name('s1')}を${config.booking.slots.find((x) => x.key === slot('s1').slot).label}に声がけ`, screens: ['booking', 'offer', 'order'], ...slot('s1'), off: false, offText: null },
+    { sponsorId: 's1', key: 'castCount', text: `${cast.label}を${rows[1].value}組以上`, screens: ['offer', 'announce'], genres: cast.genres, tiers: [], value: Math.min(cast.value, s.singers.filter((x) => cast.genres.includes(x.genre)).length - 1), count: 0 },
+    { sponsorId: 's2', key: 'nominate', text: `${name('s2')}に声がけ（枠は自由）`, screens: ['booking', 'offer', 'order'], ...slot('s2'), off: false, offText: null },
     { sponsorId: 's2', key: 'stageBan', text: '年越しの花火は使わない', screens: ['stage'] },
   ]);
   for (const row of rows) for (const p of row.screens) assert.ok(config.events.some((e) => e.key === p), p);
   assert.deepEqual(plain(Q.view(toPhase(Q, Q.create({ seed: 8 }), 'sponsor')).policy.binds), [], '契約の前');
+});
+
+test('(6) 出演の要求の count は、いまの組数（発表の判定と同じ数え方）：打診で1組そろうごとに増え、count が value に足りないときだけ、発表で降りられる見込みが出る', () => {
+  const countOf = (s) => Q.view(s).policy.binds.find((b) => b.key === 'castCount');
+  let [short, enough, grew] = [0, 0, 0];
+  for (let seed = 1; seed <= 12; seed += 1) {
+    let s = toPhase(Q, contract(QUIET, seed, ['s4']), 'offer');
+    while (s.phase === 'offer') {
+      const row = countOf(s);
+      assert.equal(row.count, s.singers.filter((x) => row.genres.includes(x.genre) && s.cast.some((c) => c.id === x.id)).length, `seed ${seed}`);
+      const before = row.count;
+      const acts = Q.actions(s);
+      // 偶数のシードは、当てはまらない歌手から頼む（足りないまま発表まで行く年を作る）。奇数はおすすめのまま
+      const other = seed % 2 === 0 && acts.find((a) => a.type === 'offer' && !row.genres.includes(singerOf(s, a.singerId).genre));
+      s = step(Q, s, other || acts[0]).state;
+      if (countOf(s).count > before) grew += 1;
+    }
+    s = toPhase(Q, s, 'announce');
+    const row = countOf(s);
+    assert.equal(Q.view(s).announce.breaks.length, row.count < row.value ? 1 : 0, `seed ${seed}`);
+    if (row.count < row.value) short += 1;
+    else enough += 1;
+    // 来なくなった歌手も、判定と同じく数える（企画書15.6「プレイヤーのせいでないとき」）
+    const out = s.singers.find((x) => row.genres.includes(x.genre) && !s.cast.some((c) => c.id === x.id));
+    if (!out) continue;
+    const x = Object.assign(plain(s), { dropouts: [{ singerId: out.id, kind: 'health', day: s.day, choice: 'shrink', subId: null }] });
+    assert.equal(countOf(x).count, row.count + 1);
+  }
+  assert.ok(short > 0 && enough > 0 && grew > 0, JSON.stringify({ short, enough, grew }));
+});
+
+test('(6) 来なくなった指名の歌手の行：降板・活動自粛・引退宣言でほかの場、のときだけ off が true で、理由の短い文が付く（判定しない）。宣言しただけなら false', () => {
+  const base = plain(toPhase(Q, contract(QUIET, 4, ['s1', 's2']), 'order'));
+  const id = QUIET.binds.nomineeOf(base, 's1').singerId;
+  const other = QUIET.binds.nomineeOf(base, 's2').singerId;
+  const day = base.day - 10;
+  const texts = config.sponsor.bindTexts.off;
+  const drop = { singerId: id, kind: 'health', day, choice: 'shrink', subId: null };
+  for (const [patch, text] of [
+    [{}, null],
+    [{ retiring: [{ singerId: id, day, lastStage: true, away: false }] }, null],
+    [{ dropouts: [drop] }, texts.dropout],
+    [{ suspended: [{ singerId: id, day, before: true }] }, texts.suspended],
+    [{ suspended: [{ singerId: id, day, before: false }], dropouts: [drop] }, texts.suspended], // 打診のあとの活動自粛は降板にもなる
+    [{ retiring: [{ singerId: id, day, lastStage: false, away: true }] }, texts.retired],
+  ]) {
+    const x = Object.assign(plain(base), patch);
+    if (text) Object.assign(x, { cast: x.cast.filter((c) => c.id !== id), order: x.order.filter((y) => y !== id) });
+    const v = Q.view(x);
+    const rows = plain(v.policy.binds).filter((b) => b.key === 'nominate').map((b) => [b.singerId, b.off, b.offText]);
+    assert.deepEqual(rows, [[id, text !== null, text], [other, false, null]], text || 'そのまま');
+    if (text) assert.ok(!v.order.breaks.some((b) => b.sponsorId === 's1'), text);
+  }
+  assert.equal(new Set(Object.values(texts)).size, 3);
+  for (const t of Object.values(texts)) assert.ok(t && t.length <= 24, t);
 });
 
 test('(6) 履歴：契約したときに指名の行（どの会社が、だれを、どの枠に）が残る。指名のない会社だけなら出ない。結果（result.sponsorBroken）に降りられた会社が残り、翌年は空に戻る', () => {

@@ -194,6 +194,32 @@ test('(3) ギャラが高い人・安定度が低い人ほど指名されやす�
   assert.ok(singerOf(none, Dopa.binds.draw(none).find((y) => y.sponsorId === 's2').singerId));
 });
 
+test('(3) 指名の歌手は少し損（企画書15.6「使うと損もある」）：指名のあるスポンサーと契約した1年目は、指名だけを外した同じ年より、曲順までの視聴率の見込みが平均で低い（balanced）', () => {
+  const D = QUIET;
+  const E = D.engine;
+  const end = (s) => {
+    let x = s;
+    while (x.phase !== 'show') {
+      const a = D.sim.decide(x, 'balanced');
+      if (x.phase === 'order' && a.type === 'proceed') break;
+      x = step(E, x, a).state;
+    }
+    return D.show.expectedAvg(x);
+  };
+  for (const id of NOMINATING) {
+    let sum = 0;
+    const n = 150;
+    for (let seed = 1; seed <= n; seed += 1) {
+      const s = toPhase(E, contract(D, seed, [id, 's4']), 'booking');
+      const free = plain(s);
+      free.binds = free.binds.filter((b) => b.key !== 'nominate');
+      free.booking.draft = plain(D.booking.recommend(free).picks);
+      sum += end(s) - end(free);
+    }
+    assert.ok(sum / n < 0, `${id} ${sum / n}`);
+  }
+});
+
 test('(3) 声がけで選べない歌手（去年の約束を破られた人）は指名しない＝守れない指名を出さない（企画書15.6「プレイヤーのせいでないとき」）', () => {
   const s = toPhase(U, U.create({ seed: 1 }), 'sponsor');
   const id = Dopa.binds.nomineeOf(s, 's1').singerId;

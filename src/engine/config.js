@@ -732,7 +732,10 @@
     // 業種に合いそうな歌手（企画書15.6「そのスポンサーの業種に合いそうな歌手から抽選」。指名の歌手のもと）。キーは options の industry。
     // genres のジャンルか tiers の格の、どちらかに当てはまる歌手。1人もいなければ顔ぶれの全員から選ぶ。仮（T-708 で決める）
     industryFit: {
-      飲料: { genres: ['y10', 'y20', 'now'], tiers: [] }, // 若い人向けの広告
+      // 若者にも親の世代にも顔が知られた、いまの売れっ子（2000年代・2010年代）。T-707（回446-1）で y10・y20・now → y00・y10：いちばん新しい歌（now・y20 の初出場）は、
+      // 空けがちな10代を1組で埋めるので、指名を入れた年のほうが番組が強くなっていた（企画書15.6「使うと損もある」とずれる。見込みの差は1年目の平均で
+      // balanced ＋1.07 → −0.51pt、おすすめのまま ＋2.75 → −0.42pt。s1・s4 と契約した年と、指名だけを外した同じ年の比べ。シード1000個）
+      飲料: { genres: ['y00', 'y10'], tiers: [] },
       自動車: { genres: ['y90', 'y00'], tiers: [] }, // 車を買う世代の青春の曲
       化粧品: { genres: ['y20', 'now'], tiers: ['rookie'] }, // これから売れる顔
       食品: { genres: ['enka', 'kayo'], tiers: ['veteran'] }, // 茶の間の顔
@@ -750,7 +753,8 @@
       place: ['midpoint', 'opener2', 'opener1', 'feature', 'tori', 'ootori'],
     },
     // 縛りの文（view の sponsor.options[].binds[].text など）。{name} は指名の歌手、{slot} は枠の名前、{label}・{value} は出演の要求、{stage} は演出の名前。
-    // banReason は禁止の演出が選べない理由（{name} はスポンサー）
+    // banReason は禁止の演出が選べない理由（{name} はスポンサー）。off は、指名の歌手がプレイヤーのせいでなく来なくなったとき（企画書15.6・16.7）に、
+    // その約束を判定しないことの短い文（view の policy.binds[].offText。キーは binds.awayOf の戻り）
     bindTexts: {
       nominate: '{name}に声がけ（枠は自由）',
       nominateSlot: '{name}を{slot}に声がけ',
@@ -759,6 +763,7 @@
       none: 'なし',
       sep: '・',
       banReason: '{name}との約束で使えない',
+      off: { dropout: '降板したので、この約束は問われない', suspended: '活動自粛になったので、この約束は問われない', retired: 'ほかの場で引退するので、この約束は問われない' },
     },
     // その縛りが効く画面（phase のキー。view の policy.binds[].screens。docs/api.md 12.5）
     bindScreens: {
