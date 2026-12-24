@@ -436,13 +436,18 @@
   // いまの state の直前の advance（ui.app.events）に知らせのイベントがあれば箱があり、中身（種類・歌手・字）が合う。なければ箱はない
   var MID_WORDS = { last: 'この番組がラストステージになる', away: 'ほかの場で最後を迎える。声がけ料は戻る', free: '最後の舞台は未定。打診で頼める', suspend: '今年は出られない。空いた枠は打診で埋める', lost: '今年は出られない。声がけ料は戻らない。空いた枠は打診で埋める' };
   function midWant() {
-    return (ui.app.events || []).filter(function (e) { return e.type === 'retireAnnounced' || (e.type === 'suspended' && e.before); });
+    return (ui.app.events || []).filter(function (e) { return e.type === 'retireAnnounced' || e.type === 'sponsorBroken' || (e.type === 'suspended' && e.before); });
   }
   function midProblem(root, want) {
     var items = root.querySelectorAll('.y-mid [data-mid-kind]');
     if (items.length !== want.length) return '知らせが ' + items.length + '件（イベントは ' + want.length + '件）';
     for (var i = 0; i < want.length; i++) {
       var e = want[i];
+      if (e.type === 'sponsorBroken') { // T-714：撤退（社の名前・減った額・守れなかった約束）
+        if (items[i].getAttribute('data-mid-sponsor') !== e.sponsorId || items[i].querySelector('.y-mid-label').textContent !== '撤退') return '撤退の知らせが違う';
+        if (items[i].querySelector('.y-mid-name').textContent !== e.name || items[i].querySelector('.delta').textContent !== ui.fmt.delta(-e.amount) || items[i].querySelector('.y-mid-text').textContent.indexOf(e.text) < 0) return '「' + items[i].textContent + '」';
+        continue;
+      }
       var s = view().singers.filter(function (x) { return x.id === e.singerId; })[0];
       var word = e.type === 'suspended' ? (e.booked ? MID_WORDS.lost : MID_WORDS.suspend) : e.lastStage ? MID_WORDS.last : e.away ? MID_WORDS.away : MID_WORDS.free;
       if (items[i].getAttribute('data-mid-singer') !== e.singerId || flatText(items[i].querySelector('.y-mid-name')) !== s.name) return '歌手が違う';
@@ -453,26 +458,26 @@
     }
     return null;
   }
-  ui.registerSelfTest('年の進行：引退宣言・打診の前の活動自粛の知らせの箱が、イベントと同じ歌手・同じ中身（見本 retire・suspend）', function (ctx) {
+  ui.registerSelfTest('年の進行：引退宣言・打診の前の活動自粛・スポンサーの撤退の知らせの箱が、イベントと同じ相手・同じ中身（見本 retire・suspend・broken）', function (ctx) {
     var preset = ctx.params && ctx.params.preset;
-    var mine = preset === 'retire' || preset === 'suspend';
+    var mine = preset === 'retire' || preset === 'suspend' || preset === 'broken';
     var box = ctx.root.querySelector('.y-mid');
     if (!mine) return !box || '知らせの見本でないのに箱が出ている';
     var want = midWant();
-    if (want.length !== 1 || want[0].type !== (preset === 'retire' ? 'retireAnnounced' : 'suspended')) return '見本 ' + preset + ' のイベントが違う';
+    if (want.length !== (preset === 'broken' ? 2 : 1) || want[0].type !== { retire: 'retireAnnounced', suspend: 'suspended', broken: 'sponsorBroken' }[preset]) return '見本 ' + preset + ' のイベントが違う';
     var bad = midProblem(ctx.root, want);
     if (bad) return bad;
     if (ctx.root.querySelector('.y-flash')) return 'イベントの知らせと重なっている';
     var r = box.getBoundingClientRect();
     var b = ctx.root.querySelector('.actions').getBoundingClientRect();
     if (r.top < 0 || r.bottom > b.top) return '箱が全部は見えない';
-    return { ok: true, detail: 'seed ' + ui.app.seed + '・' + view().year + '年目・' + want[0].singerId };
+    return { ok: true, detail: 'seed ' + ui.app.seed + '・' + view().year + '年目・' + (want[0].singerId || want[0].sponsorId) };
   }, { screen: 'year' });
 
   // 止めない：進める状態で描くとタイマーが入り、待ちは知らせの秒数より短くない。出た直後のタップでは閉じず、そのあとのタップで閉じて進みが続く
   ui.registerSelfTest('年の進行：年の途中の知らせは進みを止めず、知らせの秒数まで待つ。出た直後のタップでは閉じず、そのあとは1回で閉じる', function (ctx) {
     var preset = ctx.params && ctx.params.preset;
-    if (preset !== 'retire' && preset !== 'suspend') return { ok: true, detail: '知らせの見本でない（見ない）' };
+    if (preset !== 'retire' && preset !== 'suspend' && preset !== 'broken') return { ok: true, detail: '知らせの見本でない（見ない）' };
     if (!ui.still) return { ok: true, detail: '遊んでいるとき（見ない）' };
     var state = JSON.stringify(ui.app.state);
     var t = Dopa.config.timing;

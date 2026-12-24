@@ -55,7 +55,8 @@
   // mid：年の途中の知らせ（T-712）。{ year, shownAt, items: [{ kind: 'retire'|'suspend', singerId, text }] }。queued：箱のあとに出すイベントの知らせ（flash の形）
   var mid = null;
   var queued = null;
-  var MID_LABEL = { retire: '引退宣言', suspend: '活動自粛' };
+  // T-714：broken はスポンサーの撤退（縛りを破った確定の直後。{ kind, sponsorId, name, text, amount }）
+  var MID_LABEL = { retire: '引退宣言', suspend: '活動自粛', broken: '撤退' };
   var MID_TEXT = {
     last: 'この番組がラストステージになる',
     away: 'ほかの場で最後を迎える。声がけ料は戻る',
@@ -67,6 +68,7 @@
   function midOf(year, events) {
     var items = [];
     (events || []).forEach(function (e) {
+      if (e.type === 'sponsorBroken') items.push({ kind: 'broken', sponsorId: e.sponsorId, name: e.name, text: '約束を守れなかった：' + e.text, amount: e.amount });
       if (e.type === 'retireAnnounced') items.push({ kind: 'retire', singerId: e.singerId, text: e.lastStage ? MID_TEXT.last : e.away ? MID_TEXT.away : MID_TEXT.free });
       if (e.type === 'suspended' && e.before) items.push({ kind: 'suspend', singerId: e.singerId, text: e.booked ? MID_TEXT.lost : MID_TEXT.suspend });
     });
@@ -409,13 +411,17 @@
       },
     }, mid.items.map(function (x, i) {
       var s = v.singers.filter(function (y) { return y.id === x.singerId; })[0];
-      return el('div', { class: 'y-mid-item', 'data-mid-kind': x.kind, 'data-mid-singer': x.singerId }, [
+      return el('div', { class: 'y-mid-item', 'data-mid-kind': x.kind, 'data-mid-singer': x.singerId, 'data-mid-sponsor': x.sponsorId }, [
         el('p', { class: 'y-mid-head' }, [
           el('span', { class: 'y-mid-label', 'data-nowrap': true, text: MID_LABEL[x.kind] }),
+        ].concat(s ? [
           ui.singerTag(s, { narrow: true }),
           el('strong', { class: 'y-mid-name', 'data-name': 'clip', 'data-sname': s.id, text: s.name }),
-        ]),
-        el('p', { class: 'y-mid-text' }, ui.phrases(x.text)),
+        ] : [
+          el('strong', { class: 'y-mid-name', 'data-name': 'clip', text: x.name }),
+          el('span', { class: 'delta down', 'data-nowrap': true, text: ui.fmt.delta(-x.amount) }),
+        ])),
+        el('p', { class: 'y-mid-text' }, s ? ui.phrases(x.text) : [x.text]),
         i === mid.items.length - 1 ? el('p', { class: 'y-news-hint', 'data-nowrap': true, text: NEWS_HINT }) : null,
       ]);
     }));
@@ -465,8 +471,18 @@
   }
 
   function render(root) {
-    if (!run.keep && !stepping) enteredAt = now();
+    var entered = !run.keep && !stepping;
+    if (entered) enteredAt = now();
     var v = Dopa.engine.view(ui.app.state);
+    // T-714：縛りを破った確定のあと、はじめて年の進行に入ったとき：撤退の知らせの箱（止めない。次の1歩まで）
+    var broken = entered ? midOf(v.year, ui.brokenNews.take(v.year)) : null;
+    if (broken) {
+      mid = broken;
+      if (ui.motion.active()) {
+        ui.sound.cue(FLASH_CUE.alarm);
+        ui.vibe.buzz(FLASH_BUZZ.alarm);
+      }
+    }
     var b = v.budget;
     // 履歴の流れ方の飾り（前に描いたときより増えた行・進んだ日と月）。描き直し（止める・早送り）では増えないので付かない
     var deco = decorate();
@@ -729,6 +745,14 @@
       boom: flashAt(function (f) { return f.key === 'news' && f.hold; }),
       // 引退宣言の知らせ（T-712）：声がけしていない歌手（最後の舞台は未定）
       retire: midAt(function (x) { return x.kind === 'retire' && x.text === MID_TEXT.free; }),
+      // スポンサーの撤退の知らせ（T-714）：見本 booking:breaks と同じ決まった操作で、2社の指名を守らずに声がけを決めた直後（残りは0以上）
+      broken: function (seed) {
+        ui.yearRun.reset(true);
+        if (!ui.breakNominees(seed, PRESET_TRIES, function (b) { return b.breaks.length > 1 && b.leftAfterBreaks >= 0; })) return false;
+        ui.act(ui.findAction('proceed'));
+        mid = midOf(ui.app.state.year, ui.app.events);
+        return !!mid && ui.app.state.phase === 'year';
+      },
       // 打診の前の活動自粛の知らせ（T-712）
       suspend: midAt(function (x) { return x.kind === 'suspend'; }),
     },

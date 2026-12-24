@@ -1202,6 +1202,11 @@ div.of-row.st-cast {
 .of-bk.nominated .sg-booked::before {
   content: none;
 }
+/* 短い枠の札（トリなど）が顔の行に入ると「i」の下に隠れるので、「i」のぶん空けて次の行に送る */
+.of-bk.nominated .stag > .sg-rank,
+.of-bk.fated .stag > .sg-rank {
+  margin-right: 24px;
+}
 .of-bk.armed .stag > .sg-nominee {
   display: none;
 }
@@ -1219,4 +1224,35 @@ div.of-row.st-cast {
   .bd-bar + .an-rival .an-rival-label {
     display: none;
   }
+}
+/* 降りる社の箱（T-714）が出ているあいだ：低い画面では、8組を送らずに見せるため、同じ約束の行と、選んでいないときの案内、他局の反応を省く */
+.announce.rows-narrow.has-br .an-card .bd-bar,
+.announce.rows-narrow.has-br .an-rival,
+.announce.rows-narrow.has-br:not(.swapping):not(.more) .an-hint {
+  display: none;
+}
+@media (max-height: 600px) {
+  .announce.has-br .an-card {
+    padding-top: 2px;
+    padding-bottom: 2px;
+  }
+  .announce.has-br .an-stats {
+    display: flex;
+    justify-content: space-around;
+  }
+  .announce.has-br .an-stat {
+    flex: none;
+    flex-direction: row;
+    align-items: baseline;
+    gap: 4px;
+  }
+  .announce.has-br .an-stat strong {
+    font-size: var(--fs-body);
+  }
+}
+.of-last.br-done {
+  display: block;
+  background: #f3e3e3;
+  color: var(--lose);
+  white-space: nowrap;
 }

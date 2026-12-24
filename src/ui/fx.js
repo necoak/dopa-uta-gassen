@@ -268,6 +268,7 @@
   }
   ui.notice = {
     phases: NOTICE_PHASES,
+    now: now, // 押した時刻を覚えるときの時計（tooSoon に渡す at と同じ）
     tapGuardMs: TAP_GUARD_MS,
     // 知らせが出た時刻 at（performance.now）から見て、このタップ（click のイベント）は早すぎるか（進む操作として受けない）。
     // 出る前の時刻のものは押し方によらず早すぎる。出たあとは、指とマウス（detail が 1 以上）だけ TAP_GUARD_MS まで

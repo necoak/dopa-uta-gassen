@@ -468,3 +468,33 @@
     text-wrap: balance;
   }
 }
+/* 降りる社の箱（T-714）が出ているあいだ：低い画面では、6つの枠を送らずに見せるため、見出しの説明とおすすめの行を省く */
+@media (max-height: 739px) {
+  .booking.has-br .ev-desc,
+  .booking.has-br .bk-rec {
+    display: none;
+  }
+}
+/* 高さ560：合計を1行にする（両方引いた残りは、箱の中の残りと同じ数なので省く） */
+@media (max-height: 600px) {
+  .booking.has-br .bk-slots {
+    gap: 3px;
+  }
+  .booking.has-br .bk-totals {
+    justify-content: space-around;
+    padding: 1px 10px;
+  }
+  .booking.has-br .bk-total {
+    flex-direction: row;
+    align-items: baseline;
+    gap: 6px;
+  }
+  .booking.has-br .bk-after {
+    display: none;
+  }
+}
+@media (max-width: 339px) and (max-height: 600px) {
+  .booking.has-br .bk-slots {
+    gap: 2px;
+  }
+}

@@ -16,6 +16,7 @@
 //   いまその枠にいる歌手は、一覧の上の欄に出すので一覧に入れない
 // T-713（企画書15.6・16.6）：契約した社の指名の歌手には「○○の指名」の札（slots[].nominatedBy・singer.nominatedBy）。高い画面は枠の行の3行目
 // （紹介の一文の代わり）、低い画面は左の列（「8番目」の代わりに「指名」）、歌手の一覧といまの歌手は印の中。残りは降りる社の分も引いた leftAfterBreaks
+// T-714：指名の歌手を外した・枠を変えた（booking.breaks）あいだだけ、主ボタンの上に降りる社の箱（ui.breakBox）を出し、主ボタンが2回押しになる
 // 歌手の名前には印（ui.singerTag）を付ける（6U2）。「i」はくわしく見るシート（ui.singerInfo）
 (function () {
   'use strict';
@@ -166,18 +167,19 @@
   function renderSlots(root, v) {
     var b = v.booking;
     root.appendChild(
-      el('div', { class: 'screen booking fit', 'data-mode': 'slots' }, [
+      el('div', { class: 'screen booking fit' + (b.breaks.length ? ' has-br' : ''), 'data-mode': 'slots' }, [
         // T-710（H-068 (1)(2)）：「必ず」と言わない（降板はある）。声がけの得＝打診なし・値上がりしない（「安い」は引く手あまたの歌手に合わないので書かない。D-081 (3)）
         ui.eventHead(v, '声がけ会議', '打診なしで出る。あとで人気が出ても値上がりしない'),
         recLine(b),
         costHead('曲順の枠（押すと変えられる）'),
         el('div', { class: 'scroll bk-slots', role: 'group', 'aria-label': '声がけの枠' }, b.slots.map(function (x) { return slotRow(v, x); })),
-      ].concat(foot(b))),
+      ].concat(foot(v))),
     );
   }
 
   // ---- 合計・決めたあとの残り・主ボタン（2つの面に共通） ----
-  function foot(b) {
+  function foot(v) {
+    var b = v.booking;
     var cell = function (label, value, cls) {
       return el('span', { class: 'bk-total ' + cls }, [
         el('span', { class: 'bk-total-label', 'data-nowrap': true, text: label }),
@@ -191,8 +193,9 @@
         cell('発表で払う', b.totals.rest, 'bk-rest'),
         cell('両方引いた残り', b.leftAfterBreaks, 'bk-after' + (over ? ' neg' : '')),
       ]),
-      over ? el('p', { class: 'bk-over', 'data-over': '1' }, ui.phrases('予算を超える。').concat(['決めると、すぐ', el('span', { class: 'phrase', text: 'ケチ進行' }), 'になる'])) : null,
-      ui.primaryRow('決めて先へ', ui.findAction('proceed')),
+      // T-714：いまのまま決めると降りる社があれば、ケチ進行のことも同じ箱で言う（箱は1つだけ）
+      ui.breakBox(v, b.breaks, b.leftAfterBreaks) || (over ? el('p', { class: 'bk-over', 'data-over': '1' }, ui.phrases('予算を超える。').concat(['決めると、すぐ', el('span', { class: 'phrase', text: 'ケチ進行' }), 'になる'])) : null),
+      ui.breakRow('決めて先へ', b.breaks),
     ];
   }
 
@@ -294,13 +297,13 @@
       ]);
     }));
     root.appendChild(
-      el('div', { class: 'screen booking fit', 'data-mode': 'pick', 'data-open-slot': slot.key }, [
+      el('div', { class: 'screen booking fit' + (b.breaks.length ? ' has-br' : ''), 'data-mode': 'pick', 'data-open-slot': slot.key }, [
         ui.eventHead(v, '声がけ会議'),
         el('div', { class: 'bk-tabs', role: 'group', 'aria-label': '声がけの枠' }, b.slots.map(slotTab)),
         nowBox(v, slot),
         costHead('歌手を押すと決まる'),
         list,
-      ].concat(foot(b))),
+      ].concat(foot(v))),
     );
   }
 
@@ -381,6 +384,10 @@
         ui.newGame(seed);
         return ui.drive(ui.at('booking', 1), ui.signWith(function (o) { return !!o.nominee; })) &&
           view().booking.slots.filter(function (x) { return !!x.nominatedBy; }).length > 1;
+      },
+      // 降りる社の箱（T-714）：2社の指名を守らず、残りも0を割る（字がいちばん多い形）
+      breaks: function (seed) {
+        return ui.breakNominees(seed, PRESET_TRIES, function (b) { return b.breaks.length > 1 && b.leftAfterBreaks < 0; });
       },
       // 予算が少なく、声がけで残りが0を割る見込み：seed から順に、spendPick の決まった操作で進めた1年目の声がけ会議で、大トリから前へ
       // 額の大きい歌手を入れ、決めたあとの残り（leftAfterBreaks）が0を割った最初のシード

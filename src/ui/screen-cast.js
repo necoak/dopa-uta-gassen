@@ -189,6 +189,7 @@
       var b = boxes[i].querySelector('[data-release]');
       b.setAttribute('aria-pressed', on ? 'true' : 'false');
     }
+    paintBreaks(v);
     var title = document.querySelector('.of-bk-title');
     if (title && v.offer) {
       var asking = !!rel.id && !ui.listTagNarrow();
@@ -222,6 +223,15 @@
     ui.route();
     if (ui.motion.active()) ui.sound.cue('miss');
   }
+  // T-714：指名の歌手を取り消すと降りる社の箱。シートでは取り消しのボタンの上、高い画面の一覧では確かめのあいだだけ、一覧の下の端に重ねる
+  // （升を動かさない。1回目を押した指の下のボタンがずれないように）
+  function paintBreaks(v) {
+    var dock = document.querySelector('.offer > .br-dock');
+    if (dock) dock.remove();
+    var row = rel.id && v.offer && !ui.listTagNarrow() && !ui.singerInfo.openId() ? findBy(v.offer.rows, 'singerId', rel.id) : null;
+    var list = document.querySelector('.of-list');
+    if (row && row.release && row.release.breaks.length && list) list.parentNode.insertBefore(ui.breakDock(ui.breakBox(v, row.release.breaks, row.release.leftAfterBreaks)), list.nextSibling);
+  }
   // 1回目で出す見込み（rows[].release の値のまま）：違約金と、取り消したあとの予算の残り
   function releaseAsk(row) {
     var cell = function (label, value, cls) {
@@ -247,7 +257,7 @@
     return {
       onClose: disarmRelease,
       node: el('div', { class: 'rl-sheet', 'data-release-box': id }, [
-        el('div', { class: 'rl-box' }, [releaseAsk(row), el('span', { class: 'rl-note' }, [
+        el('div', { class: 'rl-box' }, [ui.breakBox(v, row.release.breaks, row.release.leftAfterBreaks), releaseAsk(row), el('span', { class: 'rl-note' }, [
           el('span', { 'data-nowrap': true, text: '声がけ料は戻らない。今年はもう頼めない。' }),
           el('span', { 'data-nowrap': true, text: '来年は声がけできず、打診も断られやすい' }),
         ])]),
@@ -413,6 +423,12 @@
     ], rest);
   }
 
+  // T-714：取り消しで降りた社（イベント sponsorBroken の値）。次の操作まで、直前の返事の場所に出す（行を増やさない）。年の進行ではくり返さない
+  function brokenNote() {
+    var x = (ui.app.events || []).filter(function (e) { return e.type === 'sponsorBroken'; })[0];
+    return x ? el('p', { class: 'of-last br-done', 'data-broken': x.sponsorId, 'data-nowrap': true }, [x.name + 'が撤退（', el('strong', { text: ui.fmt.delta(-x.amount) }), '）']) : null;
+  }
+
   // そろった数と、直前の返事（offer.last）
   function statusLine(v, reveal) {
     var o = v.offer;
@@ -425,7 +441,7 @@
       ]),
       // 返事のリールが止まった直後（reveal）は、返事を止まったリールの箱（data-reel="stopped"）で出す（T-404。リールの止まった字が
       // 描き直しのあとも見える。見本では出さない）
-      last
+      brokenNote() || (last
         ? el('p', { class: 'of-last ans-' + last.answer + (reveal ? ' reveal' : ''), 'data-answer': last.answer }, [
           who ? ui.singerTag(who, { narrow: true }) : null, // T-604：狭い形の印（顔・ジャンルの印・ランク）
           el('span', { class: 'of-last-name', 'data-name': 'clip', 'data-sname': who ? who.id : null, text: who ? who.name : last.singerId }),
@@ -433,7 +449,7 @@
             ? el('strong', { class: 'reel of-last-ans of-last-reel', 'data-reel': 'stopped', 'data-nowrap': true, text: last.answerLabel })
             : el('strong', { class: 'of-last-ans', 'data-nowrap': true, text: last.answerLabel }),
         ])
-        : el('p', { class: 'of-last none', 'data-nowrap': true, text: '返事はまだない' }),
+        : el('p', { class: 'of-last none', 'data-nowrap': true, text: '返事はまだない' })),
     ]);
   }
 
@@ -890,7 +906,8 @@
     // 箱の下で切れた行があるときは、すぐ下の案内の行の頭に「下に続く」の札を出す（送らないと見えない行があると分かるように。
     // 札は箱の外に置き、行の字を隠さない。宿題 H-036 の (2)）
     var more = el('span', { class: 'an-more', 'data-nowrap': true, text: '▼ 下に続く' });
-    var screen = el('div', { class: 'screen cast announce fit' + (narrow ? ' rows-narrow' : '') }, [
+    // T-714：出演の要求が足りないまま決めると降りる社の箱と、2回押しの主ボタン
+    var screen = el('div', { class: 'screen cast announce fit' + (narrow ? ' rows-narrow' : '') + (an.breaks.length ? ' has-br' : '') + (swapSel.id ? ' swapping' : '') }, [
       ui.eventHead(v, '出場歌手の発表'),
       el('section', { class: 'an-card' }, [
         el('div', { class: 'an-stats' }, [
@@ -903,7 +920,8 @@
       ]),
       teams,
       el('p', { class: 'an-hint' }, [more].concat(hint)),
-      ui.primaryRow('決めて先へ', ui.findAction('proceed')),
+      ui.breakBox(v, an.breaks, an.leftAfterBreaks),
+      ui.breakRow('決めて先へ', an.breaks),
     ]);
     root.appendChild(screen);
     // 描いた直後に箱の高さを測り、送ると下に続く行があるかで札を出す（送ったら付け直す）
@@ -1074,6 +1092,22 @@
         }
         return false;
       },
+      // 指名の歌手の声がけを取り消すところ（T-714）：release と同じ1回目を押した形に、降りる社の箱が出ている。指名のある社の全部と
+      // 契約した1年目の、枠を求められた指名の歌手（協賛のいちばん大きい社）
+      breaks: function (seed) {
+        resetSel();
+        for (var s = seed; s < seed + PRESET_TRIES; s++) {
+          ui.newGame(s);
+          if (!ui.drive(ui.at('offer', 1), ui.signWith(function (o) { return !!o.nominee; }))) continue;
+          var b = view().policy.binds.filter(function (x) { return x.key === 'nominate' && x.slot && !x.off; })[0];
+          var row = b ? findBy(view().offer.rows, 'singerId', b.singerId) : null;
+          if (!row || !row.release || !row.release.breaks.length) continue;
+          ui.app.events = [];
+          rel.queued = b.singerId;
+          return true;
+        }
+        return false;
+      },
       // 引退を宣言した、声がけしていない歌手が一覧の先頭にいる（T-712）：seed から順に、2〜3年目の打診の始めを探す
       retire: function (seed) {
         resetSel();
@@ -1129,6 +1163,21 @@
     return best ? best.id : null;
   }
 
+  // 見本 announce:breaks の決まった操作（ui.drive の pick）
+  function missCasts(state, acts) {
+    var v = Dopa.engine.view(state);
+    var pick = ui.signWith(function (o) { return !o.nominee && o.binds.some(function (b) { return b.key === 'castCount'; }); })(state, acts);
+    if (pick) return pick;
+    if (state.phase === 'booking') return acts.filter(function (a) { return a.type === 'clearBooking'; })[0] || acts.filter(function (a) { return a.type === 'proceed'; })[0];
+    if (state.phase !== 'offer' || v.offer.canProceed) return null;
+    var casts = v.policy.binds.filter(function (b) { return b.key === 'castCount'; });
+    var wanted = function (id) {
+      var x = findBy(v.singers, 'id', id);
+      return casts.some(function (b) { return (!b.genres.length || b.genres.indexOf(x.genre) >= 0) && (!b.tiers.length || b.tiers.indexOf(x.tier) >= 0); });
+    };
+    return acts.filter(function (a) { return a.type === 'offer' && a.fee === DEFAULT_FEE && !wanted(a.singerId); })[0] || null;
+  }
+
   ui.defineScreen('announce', {
     render: renderAnnounce,
     // 画面を離れるとき：くわしく見るシートを閉じる（T-605）
@@ -1141,6 +1190,16 @@
       ui.openAt('announce', 1)(seed);
     },
     presets: {
+      // 出演の要求が2社とも足りない（T-714。降りる社の箱が2社ぶん）：出演の要求だけの2社と契約し、声がけは指名のほかを空け、打診は
+      // 要求に当てはまらない歌手に相場どおりで頼む決まった操作で、発表で2社とも降りる見込みになる最初のシード
+      breaks: function (seed) {
+        resetSwap();
+        for (var s = seed; s < seed + PRESET_TRIES; s++) {
+          ui.newGame(s);
+          if (ui.drive(ui.at('announce', 1), missCasts) && view().announce.breaks.length > 1) return true;
+        }
+        return false;
+      },
       // くわしく見るシートを開いた静止画（T-605）：1年目の出場歌手の発表（既定と同じ）で、出場歌手（朱組・銀組の並び）のうち
       // いちばん文字が多い歌手のシートを開く（決め方は offer:info と同じ）
       info: function (seed) {

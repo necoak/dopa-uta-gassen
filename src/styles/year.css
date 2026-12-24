@@ -310,7 +310,8 @@
   background: #fdf6e6;
   cursor: pointer;
 }
-.y-mid.kind-suspend {
+.y-mid.kind-suspend,
+.y-mid.kind-broken {
   border-color: var(--lose);
   background: #fdf3f3;
 }
@@ -333,7 +334,8 @@
   font-weight: 800;
   line-height: 22px;
 }
-[data-mid-kind='suspend'] .y-mid-label {
+[data-mid-kind='suspend'] .y-mid-label,
+[data-mid-kind='broken'] .y-mid-label {
   background: var(--lose);
   color: #ffffff;
 }
@@ -358,7 +360,8 @@
   background: #fdf6e6;
   font-weight: 700;
 }
-.feed-line.alert.kind-trouble {
+.feed-line.alert.kind-trouble,
+.feed-line.alert.kind-money {
   border-left-color: var(--lose);
   background: #fdf3f3;
 }

@@ -11,6 +11,13 @@
 //     出演の要求は「演歌・歌謡曲 2/3組」（count / value。足りれば ✓）、問われなくなった指名（off）は offText。
 //     opts.quiet：札を付けた歌手がその画面にいるとき、問われている指名の行を省く（打診：声がけ済みの升に「指名」の札がある）
 // - ui.nomineeText(v, singerId)：シートの「指名」の行の字（なければ null）
+// 縛りを破る操作の前と後（T-714。企画書15.6）。何を破るか・いくら減るか・残りは、どれも view の breaks と leftAfterBreaks のまま：
+// - ui.breakBox(v, breaks, left)：押す前の知らせの箱 div.br[data-breaks="<社の数>"]。「このままだと○○が撤退し、予算が○億円減ります（残り ○億円）」と、
+//     破ることになる約束（1社1行）。breaks が空なら null。ui.breakDock(box) は、並びを動かさずに重ねて出す台（高さ0。下の端が、台を置いた所）
+// - ui.breakRow(label, breaks)：主ボタンの行。breaks が空なら ui.primaryRow のまま（1タップ）、あれば2回押し（data-confirm。1回目は字と色が
+//     変わるだけ、すぐの二度押しは ui.notice.tooSoon で受けない、ほかを押すとやめる）。ui.breakAsk は自己テストが読む
+// - ui.breakRun(action)：確定を出して、降りた社を ui.brokenNews に覚えてから画面を替える。年の進行（screen-year.js）が入ったときに
+//     ui.brokenNews.take(year) で受け取り、知らせの箱に1回だけ出す（間にケチ進行の画面が入っても残る）
 (function () {
   'use strict';
   var Dopa = globalThis.Dopa;
@@ -88,6 +95,88 @@
     return el('div', { class: 'bd-bar', role: 'group', 'aria-label': 'スポンサーとの約束' }, lines);
   };
 
+  function sum(breaks) {
+    return breaks.reduce(function (a, x) { return a + x.amount; }, 0);
+  }
+  // 破ることになる約束の1行：印（指名・出演）と縛りの文。出演の要求は、いま何組か（policy.binds の count）も
+  function brokenLine(v, x) {
+    var b = v.policy.binds.filter(function (y) { return y.sponsorId === x.sponsorId && y.key === x.bindKey; })[0];
+    return ui.bindLine(x.bindKey, [el('span', { class: 'bd-text', text: x.text + (b && b.key === 'castCount' ? '（いま' + b.count + '組）' : '') })], 'br-line');
+  }
+  ui.breakBox = function (v, breaks, left) {
+    if (!breaks.length) return null;
+    var phrase = function (kids, cls) { return el('span', { class: 'phrase' + (cls || '') }, kids); };
+    var over = left < 0;
+    return el('div', { class: 'br', role: 'note', 'data-breaks': String(breaks.length) }, [
+      el('p', { class: 'br-head' }, [phrase(['このままだと'])].concat(
+        breaks.map(function (x, i) { return phrase([el('strong', { class: 'br-name', 'data-broken': x.sponsorId, text: x.name }), i < breaks.length - 1 ? 'と' : 'が']); }),
+        [
+          phrase(['撤退し、']),
+          phrase(['予算が', el('strong', { class: 'br-amount', text: ui.fmt.money(sum(breaks)) }), '減ります'], ' br-cost'),
+          phrase(['（残り ', el('strong', { class: 'br-left' + (over ? ' neg' : ''), text: ui.fmt.money(left) }), over ? el('span', { class: 'br-cut', text: '→ケチ進行' }) : null, '）']),
+        ])),
+    ].concat(breaks.map(function (x) { return brokenLine(v, x); })));
+  };
+  ui.breakDock = function (box) {
+    return box ? el('div', { class: 'br-dock' }, [box]) : null;
+  };
+
+  // 縛りを破る確定の2回押し。at：1回目の時刻、b：1回目を押したボタン（描き直せば消える）
+  var ask = { at: 0, b: null };
+  function setAsk(b, on, label) {
+    ask.b = on ? b : null;
+    b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    b.textContent = on ? 'もう一度押す' : label;
+    b.closest('.screen').classList.toggle('br-asking', on);
+  }
+  ui.breakAsk = {
+    on: function () { return !!ask.b && ask.b.isConnected; },
+    at: function () { return ask.at; },
+  };
+  ui.breakRow = function (label, breaks) {
+    var go = ui.findAction('proceed');
+    if (!breaks.length) return ui.primaryRow(label, go);
+    return ui.primaryRow(label, go, {
+      'data-confirm': true,
+      'aria-pressed': 'false',
+      onclick: function (e) {
+        var b = e.currentTarget;
+        if (ask.b !== b) {
+          e.stopPropagation(); // 下の「ほかを押すとやめる」に、このタップを届けない
+          ask.at = ui.notice.now();
+          setAsk(b, true, label);
+          b.closest('.screen').addEventListener('click', function () { if (ask.b === b) setAsk(b, false, label); }, { once: true });
+          return;
+        }
+        if (ui.notice.tooSoon(ask.at, e)) return e.stopPropagation(); // 1回目の二度押しでは決めない
+        ask.b = null;
+        ui.breakRun(go);
+      },
+    });
+  };
+
+  // 降りた社の知らせ（年の進行に入るまで覚える）：{ year, items: [イベント sponsorBroken] }
+  var gone = null;
+  ui.onNewGame(function () {
+    gone = null;
+    ask.b = null;
+  });
+  ui.breakRun = function (action) {
+    if (!action) return;
+    var year = ui.app.state.year;
+    var r = ui.act(action);
+    var items = r ? r.events.filter(function (e) { return e.type === 'sponsorBroken'; }) : [];
+    if (items.length) gone = { year: year, items: items };
+    ui.route();
+  };
+  ui.brokenNews = {
+    take: function (year) {
+      var g = gone;
+      gone = null;
+      return g && g.year === year ? g.items : [];
+    },
+  };
+
   // 見本の決まった操作（ui.drive の pick）：スポンサー営業で、want(options の1社) が真の社だけを選んだ形にして進む（上限まで。並びの先から）
   ui.signWith = function (want) {
     return function (state, acts) {
@@ -97,6 +186,25 @@
       var next = sp.options.filter(function (o) { return o.picked && ids.indexOf(o.id) < 0; })[0] || sp.options.filter(function (o) { return !o.picked && ids.indexOf(o.id) >= 0; })[0];
       return acts.filter(function (a) { return next ? a.type === 'toggleSponsor' && a.sponsor === next.id : a.type === 'proceed'; })[0] || null;
     };
+  };
+
+  // 見本 booking:breaks・year:broken：指名のある社の全部と契約した1年目の声がけ会議で、枠を求められた指名の歌手の枠に、まだどの枠にも
+  // いないいちばん人気の歌手を入れ、枠は自由の指名の歌手の枠は空ける（どちらも破ることになる）。ok(view.booking) に合う最初のシード
+  ui.breakNominees = function (seed, tries, ok) {
+    for (var s = seed; s < seed + tries; s++) {
+      ui.newGame(s);
+      if (!ui.drive(ui.at('booking', 1), ui.signWith(function (o) { return !!o.nominee; }))) continue;
+      Dopa.engine.view(ui.app.state).policy.binds.forEach(function (b) {
+        if (b.key !== 'nominate') return;
+        var bk = Dopa.engine.view(ui.app.state).booking;
+        var free = bk.rows.filter(function (r) { return r.canPick && !r.slot; })[0];
+        var at = findBy(bk.rows, 'singerId', b.singerId).slot;
+        ui.act(b.slot ? ui.findActionWith('pickBooking', { slot: at, singerId: free.singerId }) : ui.findAction('clearBooking', 'slot', at));
+      });
+      ui.app.events = [];
+      if (ok(Dopa.engine.view(ui.app.state).booking)) return true;
+    }
+    return false;
   };
 
   // スポンサー営業のあいだは契約の前なので sponsor.options から、あとは policy.binds から引く

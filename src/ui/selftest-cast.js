@@ -1047,26 +1047,27 @@
     var n = view().policy.binds.length;
     var real = Dopa.engine.view;
     var away = view().singers[0].id;
-    Dopa.engine.view = function (st) {
-      var v = real(st);
-      var on = ['offer', 'announce'];
-      v.policy.binds = [
-        { sponsorId: 's1', key: 'nominate', text: '', screens: ['booking', 'offer', 'order'], singerId: away, slot: 'tori', off: true, offText: Dopa.config.sponsor.bindTexts.off.suspended },
-        { sponsorId: 's1', key: 'castCount', text: '2010年代からのJ-POPを2組以上', screens: on, count: 2, value: 2 },
-        { sponsorId: 's4', key: 'castCount', text: '演歌・歌謡曲を3組以上', screens: on, count: 2, value: 3 },
-      ];
-      return v;
-    };
-    try {
-      ui.show('offer');
-      bad = bindProblem(ctx.root, 'offer');
-      if (!bad && document.documentElement.scrollWidth > window.innerWidth) bad = '横にはみ出す';
-      var c = ctx.root.querySelectorAll('.bd-cast');
-      if (!bad && Math.abs(c[0].getBoundingClientRect().top - c[1].getBoundingClientRect().top) > 1) bad = '2社ぶんの出演の要求が1行に入らない';
-    } finally {
-      Dopa.engine.view = real;
-      ui.show('offer');
-    }
+    restoring(function () { // 見本 release・breaks は、1回目を押した形に戻す（T-714）
+      Dopa.engine.view = function (st) {
+        var v = real(st);
+        var on = ['offer', 'announce'];
+        v.policy.binds = [
+          { sponsorId: 's1', key: 'nominate', text: '', screens: ['booking', 'offer', 'order'], singerId: away, slot: 'tori', off: true, offText: Dopa.config.sponsor.bindTexts.off.suspended },
+          { sponsorId: 's1', key: 'castCount', text: '2010年代からのJ-POPを2組以上', screens: on, count: 2, value: 2 },
+          { sponsorId: 's4', key: 'castCount', text: '演歌・歌謡曲を3組以上', screens: on, count: 2, value: 3 },
+        ];
+        return v;
+      };
+      try {
+        ui.show('offer');
+        bad = bindProblem(ctx.root, 'offer');
+        if (!bad && document.documentElement.scrollWidth > window.innerWidth) bad = '横にはみ出す';
+        var c = ctx.root.querySelectorAll('.bd-cast');
+        if (!bad && Math.abs(c[0].getBoundingClientRect().top - c[1].getBoundingClientRect().top) > 1) bad = '2社ぶんの出演の要求が1行に入らない';
+      } finally {
+        Dopa.engine.view = real;
+      }
+    });
     return bad ? '2社の形：' + bad : { ok: true, detail: '約束 ' + n + '行' };
   }, { screen: 'offer' });
   ui.registerSelfTest('announce：出演の要求の数（count／value）が view.policy.binds と同じ', function (ctx) {
@@ -1081,6 +1082,14 @@
       var box = ctx.root.querySelector('.of-list [data-singer="' + s.id + '"][data-state="booked"]');
       if (!box) continue;
       var chip = box.querySelector('[data-nominee]');
+      // 枠の札も「i」の下に隠れない（T-714 で気づいた直し）
+      var slotChip = box.querySelector('.sg-booked');
+      var mark = box.querySelector('.sg-info-i');
+      if (slotChip && mark && mark.getBoundingClientRect().width) {
+        var c1 = slotChip.getBoundingClientRect();
+        var m1 = mark.getBoundingClientRect();
+        if (c1.right > m1.left && c1.left < m1.right && c1.bottom > m1.top && c1.top < m1.bottom) return s.id + ' の枠の札が「i」と重なる';
+      }
       if ((chip ? chip.getAttribute('data-nominee') : null) !== s.nominatedBy) return s.id + ' の指名の札が ' + (chip && chip.getAttribute('data-nominee')) + '（view は ' + s.nominatedBy + '）';
       if (!chip) continue;
       n++;

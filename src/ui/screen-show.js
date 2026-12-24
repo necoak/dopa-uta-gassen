@@ -24,6 +24,7 @@
 
   // 画面だけの数（UC6。ゲームの数ではない）
   var PRESET_TRIES = 200; // 見本を探すシードの数
+  var BREAK_GAP = 4; // 降りる社の箱（T-714）と、いちばん下の行のすき間（px）
   var MID_AFTER = 6; // 見本 show:mid：この組数が歌ったあと（完了条件「6組目のあと」）
   var EXTRAS_ALL_MIN_H = 700; // 本番の番組の札を全部出す高さ（これより低い画面は1段だけ。グラフを高くする show.css の min-height と同じ）
   var CHART_TOP = 60; // グラフの縦軸の上（%）。下は 0
@@ -403,7 +404,7 @@
   function orderActions(v, o) {
     var go = ui.findAction('proceed');
     var push = pushOf(o);
-    if (!o.adjust.length) return ui.primaryRow('決めて先へ', go);
+    if (!o.adjust.length && !o.breaks.length) return ui.primaryRow('決めて先へ', go);
     return el('div', { class: 'actions row od-actions' }, [
       el('button', { type: 'button', class: 'ghost od-restore', 'data-restore': '1', onclick: function () { reorder(restorePairs(view().order)); } }, [
         el('span', { 'data-nowrap': true, text: '約束に戻す' }),
@@ -423,7 +424,7 @@
           }
           if (ui.notice.tooSoon(ask.at, e)) return e.stopPropagation(); // 1回目の二度押しでは決めない
           ask.on = false;
-          ui.run(ui.findAction('proceed'));
+          ui.breakRun(ui.findAction('proceed'));
         },
       }, [
         el('span', { class: 'od-decide-text', 'data-nowrap': true, text: '決めて先へ' }),
@@ -457,6 +458,18 @@
     },
   };
 
+  // T-714：枠を求められた指名の歌手が、その枠にいないと降りる社の箱。調整の確かめ（箱と主ボタンの2回押し）と同じ1回の確かめで、3回押しにしない。
+  // 並びを動かさない台に重ねる：一覧の下の空いた所（行に当たらない）か、なければ見出しの上（いまの残りの代わりに、決めたあとの残りが出る）
+  function placeBreaks(v, o, screen, listBox) {
+    var box = ui.breakBox(v, o.breaks, o.leftAfterBreaks);
+    if (!box) return;
+    var dock = ui.breakDock(box);
+    screen.insertBefore(dock, listBox.nextSibling);
+    if (box.getBoundingClientRect().top >= listBox.lastChild.getBoundingClientRect().bottom + BREAK_GAP) return;
+    dock.classList.add('top');
+    screen.insertBefore(dock, screen.firstChild);
+  }
+
   function renderOrder(root, ctx) {
     var v = view();
     var o = v.order;
@@ -480,6 +493,7 @@
       orderActions(v, o),
     ]);
     root.appendChild(screen);
+    placeBreaks(v, o, screen, listBox);
     // 高い画面でも、印が2行に折れて8組が入らないときは、印を1行だけにする（大事な札から並べる。show.css の .tight）
     if (!narrow && listBox.scrollHeight > listBox.clientHeight) screen.classList.add('tight');
     // 箱の「○○が大トリ」が1行に入らないときは「大トリは○○」の並びにする（うしろが「…」になっても意味が通る。show.css の .cut）
@@ -1143,13 +1157,14 @@
 
   // 見本 order:hot・adjust・confirm（T-711）：声がけしていない今年の話題の歌手がトリ・大トリでない位置にいる、1年目の8組の曲順の発表。
   // ok(state) が true になる最初のシード。急な話は guest が true なら呼ぶ
-  function hotOrder(seed, guest, ok) {
+  // sign：スポンサー営業の決まった操作（ui.signWith。見本 breaks）
+  function hotOrder(seed, guest, ok, sign) {
     var full = Dopa.config.cast.perTeam * 2;
     for (var s = seed; s < seed + PRESET_TRIES; s++) {
       ui.pace.reset(true);
       ui.newGame(s);
       if (!driveWith(function (v, st) { return ui.at('order', 1)(v, st) || v.year > 1; }, function (st, acts) {
-        return guest && st.phase === 'guest' ? firstOf(acts, 'inviteGuest') : null;
+        return (sign && sign(st, acts)) || (guest && st.phase === 'guest' ? firstOf(acts, 'inviteGuest') : null);
       }) || ui.app.state.phase !== 'order') continue;
       var o = view().order;
       noteBase(view()); // 見本は動かしてから描くので、動かす前の順を覚えておく
@@ -1215,6 +1230,16 @@
           var after = hotTo(hot, o.ootoriIndex);
           return after.adjust.length > 0 && after.leftAfterBreaks >= 0;
         });
+      },
+      // 降りる社の箱（T-714）：指名の歌手がいるトリ・大トリに、話題の歌手を入れて、その社が降り、残りも0を割る見込み（字がいちばん多い）
+      breaks: function (seed) {
+        return hotOrder(seed, false, function (hot, o) {
+          var by = findBy(view().policy.binds, 'key', 'nominate');
+          var at = by ? o.slots.findIndex(function (x) { return x.singerId === by.singerId; }) : -1;
+          if (at < 0 || at === hot.i || !ui.findActionWith('swap', { a: Math.min(hot.i, at), b: Math.max(hot.i, at) })) return false;
+          var after = hotTo(hot, at);
+          return after.breaks.length > 0 && after.leftAfterBreaks < 0;
+        }, ui.signWith(function (o) { return !!o.nominee && !!o.nominee.slot; }));
       },
       // 打診で呼んだラストステージの歌手が大トリに立ち、はじめから調整がある（動かす前。T-712）。大トリを約束した歌手は引退でなく（戻すと
       // 上乗せが減る）、ほかに合計の増える入れ替えもある年（字がいちばん多い形）

@@ -567,3 +567,101 @@
   color: #4a2f7a;
   font-weight: 700;
 }
+
+/* 縛りを破る前の知らせ（T-714。src/ui/binds.js の ui.breakBox）：降りる社・減る額・残りと、破ることになる約束を1つの箱に */
+.br {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  padding: 5px 9px;
+  border: 1px solid var(--lose);
+  border-radius: 10px;
+  background: #fdf3f3;
+  color: var(--ink);
+  font-size: var(--fs-label);
+  line-height: 1.35;
+}
+.br p {
+  margin: 0;
+}
+.br-name,
+.br-amount,
+.br-left.neg,
+.br-cut {
+  color: var(--lose);
+}
+.br-amount,
+.br-left,
+.br-cut {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.br .bd {
+  flex-wrap: nowrap;
+  font-size: var(--fs-min);
+}
+/* 並びを動かさずに重ねて出す台（高さ0。.screen.fit の間 8px を打ち消す） */
+.br-dock {
+  flex: none;
+  position: relative;
+  z-index: 3;
+  height: 0;
+  margin-bottom: -8px;
+}
+.br-dock > .br {
+  position: absolute;
+  right: 0;
+  bottom: 10px;
+  left: 0;
+  box-shadow: 0 0 0 3px var(--canvas);
+}
+.br-dock.top > .br {
+  top: -7px;
+  bottom: auto;
+}
+/* 1回目を押したあと（確かめのあいだ） */
+.br-asking > .br {
+  box-shadow: inset 0 0 0 1px var(--lose);
+}
+.screen.br-asking button.primary[data-confirm] {
+  border-color: var(--lose);
+  background: var(--lose);
+}
+.rl-box > .br {
+  padding: 0;
+  border: none;
+}
+/* 幅360まで：言い切りの文を2行に収める */
+@media (max-width: 379px) {
+  .br-head {
+    font-size: var(--fs-min);
+  }
+}
+/* 幅320：「予算が」と額の間では折ってよい（2行に収める） */
+@media (max-width: 339px) {
+  .br-cost {
+    display: inline;
+  }
+  .br-dock.top > .br {
+    right: -6px;
+    left: -6px;
+  }
+}
+@media (max-height: 600px) {
+  .br {
+    gap: 2px;
+    padding: 3px 8px;
+  }
+}
+/* 見出しの上に重ねるとき（低い画面の曲順）は、見出しの高さ（下の箱に当たらない）に収める */
+.br-dock.top .br {
+  gap: 1px;
+  padding: 2px 8px;
+  font-size: var(--fs-min);
+  line-height: 1.3;
+}
+.br-dock.top .bd-kind {
+  line-height: 16px;
+}

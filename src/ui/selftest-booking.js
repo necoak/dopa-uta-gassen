@@ -59,7 +59,7 @@
   ui.registerSelfTest('booking：主ボタン「決めて先へ」がいちばん下にあり、押せる（シートを開いているあいだは押せない）', function (ctx) {
     var b = ctx.root.querySelector('.screen.booking [data-primary]');
     if (!b || b.textContent !== '決めて先へ') return '主ボタンが「決めて先へ」でない';
-    if (b.hasAttribute('data-confirm')) return '主ボタンが2回押し';
+    if (b.hasAttribute('data-confirm') !== view().booking.breaks.length > 0) return '主ボタンの2回押しの印が ' + b.hasAttribute('data-confirm') + '（降りる社 ' + view().booking.breaks.length + '）'; // T-714
     if (b.disabled !== sheetOpen(ctx.root)) return '主ボタンの押せる／押せないが違う（シート ' + sheetOpen(ctx.root) + '）';
     var bottom = b.getBoundingClientRect().bottom;
     var all = ctx.root.querySelectorAll('.screen.booking button');
@@ -95,6 +95,9 @@
     if (text('.bk-rest') !== ui.fmt.money(b.totals.rest)) return '発表で払う額が ' + text('.bk-rest');
     if (text('.bk-after') !== ui.fmt.money(b.leftAfterBreaks)) return '残りが ' + text('.bk-after');
     var over = ctx.root.querySelector('[data-over]');
+    // T-714：降りる社があるときは、降りる社の箱（.br）の中で言う（箱は1つだけ）
+    if (b.breaks.length) over = ctx.root.querySelector('.br .br-cut');
+    if (b.breaks.length && ctx.root.querySelector('[data-over]')) return '注意が2つ出ている';
     if (!!over !== b.leftAfterBreaks < 0) return '注意の出方が leftAfterBreaks（' + b.leftAfterBreaks + '）と違う';
     if (over && over.textContent.indexOf('ケチ進行') < 0) return '注意に「ケチ進行」がない';
     return { ok: true, detail: text('.bk-deposit') + '・' + text('.bk-rest') + '・' + text('.bk-after') + (over ? '（注意あり）' : '') };
