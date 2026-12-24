@@ -1814,6 +1814,13 @@
       ui.show('show');
       P.length = 0; songs.length = 0; proceeds.length = 0; reelStops.length = 0; resetApply(); clearLogs(); ui.motion.log.length = 0;
     };
+    // 早送りのボタン（回451-1）：字はいつも「早送り ×3」。早送りのあいだだけ「オン」が足され aria-pressed="true"。実際の速さ（ui.pace.fast）と合う
+    const fastBtnIs = (fast, what) => {
+      const b = $('.sh-fast');
+      const want = '早送り ×' + T.fastForward + (fast ? 'オン' : '');
+      const got = b ? [b.textContent, b.getAttribute('aria-pressed'), ui.pace.fast()] : null;
+      if (!got || got[0] !== want || got[1] !== String(fast) || got[2] !== fast) fail('早送りのボタン（' + what + '）：字・aria-pressed・速さが ' + JSON.stringify(got) + '（期待 ' + JSON.stringify([want, String(fast), fast]) + '）');
+    };
     // エンジンだけで、いまの state から全員が歌って proceed したときの state（JSON）
     const refEnd = (st0json, nPerform, withProceed) => {
       let st = JSON.parse(st0json);
@@ -1833,7 +1840,7 @@
       const total = E.view(ui.app.state).show.total;
       if (fastStart) $('.sh-fast').click();
       if (ui.pace.fast() !== fastStart) fail('早送りが ' + fastStart + ' でない');
-      if (fastStart && $('.sh-fast').textContent !== 'ふつう ×1') fail('早送りのボタンの字');
+      fastBtnIs(fastStart, '本番の始め');
       const t0 = performance.now();
       $('.sh-pause').click(); // ▶ 進める
       if (ui.pace.paused()) fail('進めても paused のまま');
@@ -2030,6 +2037,7 @@
         await sleep(Math.max(20, expMs('gradeSpin', reduced, startFast) * 0.3));
         $('.sh-fast').click(); await sleep(25); $('.sh-fast').click(); await sleep(25); $('.sh-fast').click();
         const nowFast = ui.pace.fast();
+        fastBtnIs(!startFast, '途中で3回切りかえたあと');
         await waitFor(() => P.length >= 3, 12000, 3);
         const g12 = P[2].t - tp; const wantG = expWait(startFast);
         if (g12 < wantG - 5 || g12 > wantG + 90) fail('早送りの切りかえ（始め ' + (startFast ? '早送り' : 'ふつう') + '）：切りかえた組の間が ' + g12.toFixed(0) + '（予定 ' + wantG.toFixed(0) + '）。待ちが延びた／縮んだ');
@@ -2050,6 +2058,7 @@
         const tp = P[0].t; await sleep(expMs('gradeSpin', reduced, false) + 200);
         $('.sh-pause').click(); const tPause = performance.now(); const left0 = SS().waitLeft;
         $('.sh-fast').click(); $('.sh-fast').click(); $('.sh-fast').click();
+        fastBtnIs(true, '止めているあいだに3回切りかえたあと');
         const left1 = SS().waitLeft;
         if (Math.abs(left1 - left0) > 1) fail('止めている切りかえで残りが変わった ' + left0 + '→' + left1);
         await sleep(500);
