@@ -22,7 +22,7 @@
 //   15.6「その演出は選べない（理由を出す）。破りようのない縛り」 → stageBan・banReason（money.stageChoices・recommendStage が見る）
 //   「満たせない縛りを出さない」（docs/api.md 11.5「castCount の値の上限」） → draw の castCount（T-716：去年の約束を破られた歌手は春の候補に
 //     出ないので、その人たちを除いた人数も上限にする。いない年は T-707 と同じ値）
-//   16.8「春に約束の歌手を選ばず、秋の空きだけでは足りなくなるときは、その場で知らせる」 → demands の ok（lacks・leavesRoom と同じ物差し）
+//   16.8「春に約束の歌手を選ばず、秋の空きだけでは足りなくなるときは、その場で知らせる」 → demands の ok（秋の約束の行と同じ物差し cards.plan）
 //   16.7「声がけの確定・声がけの取り消し・出場歌手の発表の確定・曲順の確定のその場で判定」 → BROKEN の4つ（この表だけが判定。ほかの場面で破ったことにしない）：
 //     booking  声がけ会議の確定：指名の歌手がどの枠にもいない、または求められた枠（slot）にいない
 //     release  打診での声がけの取り消し：指名の歌手の声がけを取り消した
@@ -163,15 +163,15 @@
     return binds.lacks(state, chosen.concat([singer])).reduce((a, x) => a + x.lack, 0) <= seats;
   };
 
-  // 契約した会社の出演の要求の、いまの選び方での見込み（T-716。docs/api.md 12.9 の demand）：[{ sponsorId, text, value, count, lack, ok }]。
-  // chosen は選んだ歌手、seats は残りの席（あとから決まる組数）。ok は、足りていないか、足りない組数の合計を残りの席で埋められるか
-  binds.demands = function (state, chosen, seats) {
-    const list = binds.active(state).filter((b) => b.key === 'castCount');
-    const rows = list.map((b) => ({ b, count: binds.countOf(state, b, chosen) }));
-    const short = rows.reduce((a, x) => a + Math.max(0, x.b.value - x.count), 0);
-    return rows.map(({ b, count }) => {
+  // 契約した会社の出演の要求の、いまの選び方での見込み（T-716・T-717。docs/api.md 12.9 の demand）：[{ sponsorId, text, value, count, lack, ok }]。
+  // 春（出演交渉）は chosen に選んだ歌手を渡し、秋（打診）は空。ok は、足りているか、残りの席（出場者の数 − 決まった組 − chosen）と、これから頼める
+  // 歌手（chosen のほか）で本当に果たせるか（cards.plan。1人が2社の要求に当てはまる場合も数える。全部は無理なら、協賛の大きい会社の1つだけ true）
+  binds.demands = function (state, chosen) {
+    const { want } = Dopa.cards.plan(state, Dopa.casting.available(state).filter((s) => !chosen.includes(s)), chosen);
+    return binds.active(state).filter((b) => b.key === 'castCount').map((b) => {
+      const count = binds.countOf(state, b, chosen);
       const lack = Math.max(0, b.value - count);
-      return { sponsorId: b.sponsorId, text: binds.textOf(state, b), value: b.value, count, lack, ok: lack === 0 || short <= seats };
+      return { sponsorId: b.sponsorId, text: binds.textOf(state, b), value: b.value, count, lack, ok: lack === 0 || want.some((x) => x.bind === b) };
     });
   };
 

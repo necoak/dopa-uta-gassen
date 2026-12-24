@@ -13,7 +13,7 @@
 // M7（T-704。企画書16.3。docs/api.md 12.6）で create の state に grudges（約束を破られた歌手。年をまたいで残す）が増えた。T-703 までの形の保存になければ空で埋める（fillNew）。版は変えていない。
 // M7（T-704 の足し分。企画書16.4。D-079）で create の state に surged（今年急上昇した歌手。年の始めは空）が増えた。なければ空で埋める（fillNew）。版は変えていない。
 // M7（T-705。企画書16.5。docs/api.md 12.6）で create の state に retiring（今年引退を宣言した歌手。年の始めは空）が増えた。なければ空で埋める（fillNew）。版は変えていない。
-// M7（T-716。企画書16.8。docs/api.md 12.9）で counts.spins に booking・bookingReach（出演交渉のスロットを回した組・リーチの組の数。年の始めは 0）が増えた。なければ 0 で埋める（fillNew）。版は変えていない。
+// M7（T-716。企画書16.8。docs/api.md 12.9）で counts.spins に booking・bookingReach（出演交渉のスロットを回した組・はじめの2つがそろった組の数。年の始めは 0）が増えた。なければ 0 で埋める（fillNew）。版は変えていない。
 
 (function (global) {
   const Dopa = (global.Dopa = global.Dopa || {});

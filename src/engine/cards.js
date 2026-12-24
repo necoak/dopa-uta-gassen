@@ -12,20 +12,24 @@
 //
 // 守ること（settle のあと、いつも成り立つ。tests/helpers/autumn-rows.js が式を使わずに確かめる）：
 //   F1 1行に3枚まで（booking.cards）、1人は1行だけ。決まっていない行には、頼める札が1枚以上
-//   F2 断られた札はその場に残る。行に頼める札がなくなったら、その行の札を全部入れかえる
+//   F2 断られた札はその場に残る（位置も動かさない）。行に頼める札がなくなったら、その行の札を全部入れかえる。断られた札が動く・替わるのは、(a) 約束の行に
+//      当てはまる札を足すとき（F3）、(b) F4 の人を入れるのに、替えてよい頼める札（保留のほか）がどこにもないとき、(c) 控えがいなくて、断られた札より
+//      前の札を、頼める札のなくなった行へ移すとき（1つ前へずれる）だけ
 //   F3 契約した会社の出演の要求に足りない組は、足りない分の行（約束の行）に、当てはまる頼める札が1枚以上ずつある。約束の行の札は、当てはまる歌手が2枚以上
 //      （控えにいるだけ）、ほかの頼める歌手は1枚まで
 //   F4 予算の残りに収まる（相場どおり）頼める歌手がいれば、頼める札のどれかに1人はいる
+//   P  保留・引退を宣言した歌手・今年の話題は、頼める状態で席に収まるかぎり、必ずどれかの行の札にいる（回504-1。企画書16.8「候補の優先順」）。席は、行 × 3枚から
+//      断られた札を引いた数。約束の行は、当てはまらない人の席が1つだけ（F3）。F1〜F4 が先。行が決まって控えに戻ったときも、ほかの行の「ほか」の札と入れかわる
 //   約束の最後の1人は断らない（isNeeded。casting.refusal・holdChance が見る）
 //
 // なぜ破れないか：
 //   - 頼める歌手 ≧ 残りの枠（casting.js の頭の注）なので、全部の行を空にして1枚ずつ配れば F1 は必ず作れる
 //   - 約束の行の割り当て（unitsOf）は「残りの枠と頼める歌手で、足りない組を全部埋められる」ときだけ作り、そのとき頼める歌手の中に、行の数だけ別々の
 //     当てはまる人がいる（Hall の条件）。だから、全部の行を空にして約束の行から先に配れば F3 も必ず作れる
-//   - settle は、残っている札をなるべく動かさずに直し（控え → ほかの行の余った札の順に1枚移す）、それで足りなければ全部の行を配り直す
+//   - settle は、残っている札をなるべく動かさずに直し（控え → ほかの行の余った札の順に1枚移す）、それで足りなければ全部の行を配り直す（まれ。断られた札は残す）
 //   - 断る歌手は「抜けても約束を全部果たせる人」だけなので、果たせる約束が、お断りで果たせなくなることはない
 //
-// 札を選ぶ順（docs/api.md 12.9）：保留 → 引退を宣言した歌手 → 今年の話題 → 約束に要る歌手 → ほか（人気・勢い・安さで1枚ずつ）。同じ種類は1行に1枚が先。
+// 札を選ぶ順（docs/api.md 12.9）：保留 → 引退を宣言した歌手 → 今年の話題 → 約束に要る歌手 → ほか。「1行に同じ種類を固めない」（人気・勢い・安さで1枚ずつ）は「ほか」の中だけ。
 // 行へは1枚ずつ順に、後ろの行から配る（引退を宣言した歌手・今年の話題は、トリ・大トリで歌うほど得なので）。約束の行は前から取る
 
 (function (global) {
@@ -68,11 +72,12 @@
     return null;
   }
 
-  // いまから果たせる約束：{ want: [{ bind, lack }], units }。全部は無理なら、協賛の大きい会社の1つだけ。どれも無理・足りない組がなければ空
-  cards.plan = function (state, pool) {
+  // いまから果たせる約束：{ want: [{ bind, lack }], units }。全部は無理なら、協賛の大きい会社の1つだけ。どれも無理・足りない組がなければ空。
+  // chosen は、これから出場者になる歌手（春の出演交渉で選んだ歌手。pool には入れない。binds.demands）
+  cards.plan = function (state, pool, chosen) {
     const add = (x) => Dopa.money.sponsor(x.bind.sponsorId).add;
-    const lacks = Dopa.binds.lacks(state).sort((x, y) => add(y) - add(x));
-    const seats = K().need() - state.cast.length;
+    const lacks = Dopa.binds.lacks(state, chosen).sort((x, y) => add(y) - add(x));
+    const seats = K().need() - state.cast.length - (chosen || []).length;
     const tries = lacks.length ? [lacks.slice(0, 2)].concat(lacks.map((x) => [x])) : [];
     for (const want of tries) {
       const units = unitsOf(want, pool, seats);
@@ -119,7 +124,7 @@
 
   // 約束の行の割り当て：[{ unit, row }]。ok(行, 要求) が true の組だけで、増やせるだけ増やす（二部グラフの最大の組）。pairs は先に決まっている分
   function assign(units, rows, pairs, ok) {
-    const at = units.map((u, i) => (pairs[i] === undefined ? null : pairs[i]));
+    const at = units.map((u, i) => pairs[i] || null);
     const reach = (i, seen) =>
       rows.some((r) => {
         if (seen.includes(r) || !ok(r, units[i])) return false;
@@ -169,40 +174,40 @@
   // 札を選ぶ・置く
   // ---------------------------------------------------------------------------
 
+  const FIRST = 3; // 大事さがこれより小さい歌手（保留・引退宣言・今年の話題）は、席に収まるかぎり必ず札に出す（P）
+  const OTHER = 4;
+
   // 大事さ（小さいほど先に出し、あとまで残す）：0 保留・1 引退を宣言した歌手・2 今年の話題・3 約束に要る歌手・4 ほか
   function rankOf(state, want, s) {
     if (state.offers.holds[s.id]) return 0;
     if (Dopa.growth.isRetiring(state, s.id)) return 1;
     if ((state.surged || []).includes(s.id)) return 2;
-    return want.some((x) => Dopa.binds.counts(x.bind, s)) ? 3 : 4;
+    return want.some((x) => Dopa.binds.counts(x.bind, s)) ? 3 : OTHER;
   }
 
   const byPop = (state) => (a, b) => b.popularity - a.popularity || indexIn(state, a) - indexIn(state, b);
 
-  // list から次の札を選ぶ：大事さの順。約束に要る歌手とほかの歌手は、人気・勢い・安さのうち、その行にまだない種類の人。used はその行で使った種類（足す）
+  // list から次の札を選ぶ：大事さの順（同じなら人気の高い順）。「ほか」だけになったら、人気・勢い・安さのうち、その行にまだない種類の人。used はその行で
+  // 使った種類（足す）
   function nextOf(state, want, list, used) {
-    const sorted = list.slice().sort(byPop(state));
-    const plain = sorted.filter((s) => rankOf(state, want, s) === 4);
-    const rest = plain.length ? plain : sorted;
-    const kinds = [0, 1, 2, 3].map((k) => [k, () => sorted.find((s) => rankOf(state, want, s) === k)]).concat([
-      ['popular', () => rest[0]],
-      ['buzz', () => rest.reduce((a, s) => (s.buzz > a.buzz ? s : a))],
-      ['cheap', () => rest.reduce((a, s) => (s.fee < a.fee ? s : a))],
-    ]);
-    for (const again of [false, true]) {
-      for (const [kind, find] of kinds) {
-        const s = used.includes(kind) === again && find();
-        if (!s) continue;
-        used.push(kind);
-        return s;
-      }
-    }
-    return sorted[0];
+    const rest = list.slice().sort((a, b) => rankOf(state, want, a) - rankOf(state, want, b) || byPop(state)(a, b));
+    if (rankOf(state, want, rest[0]) < OTHER) return rest[0];
+    const kinds = {
+      popular: () => rest[0],
+      buzz: () => rest.reduce((a, s) => (s.buzz > a.buzz ? s : a)),
+      cheap: () => rest.reduce((a, s) => (s.fee < a.fee ? s : a)),
+    };
+    const kind = Object.keys(kinds).find((k) => !used.includes(k)) || 'popular';
+    used.push(kind);
+    return kinds[kind]();
   }
+
+  // 大事でない順（同じなら人気の低い順）：入れかえる札・移す札を選ぶ
+  const byWorst = (state, want) => (x, y) => rankOf(state, want, y) - rankOf(state, want, x) || byPop(state)(y, x);
 
   // 行に札を1枚置く：空きがあれば後ろへ。なければ、断られた札 → いちばん大事でない札（drop に当てはまる人から）と、その場で入れかえる
   function put(state, want, b, r, s, drop) {
-    const worst = (list) => list.slice().sort((x, y) => rankOf(state, want, y) - rankOf(state, want, x) || byPop(state)(y, x))[0];
+    const worst = (list) => list.slice().sort(byWorst(state, want))[0];
     let i = r.cards.length;
     const out = drop ? worst(b.asks(r).filter(drop)) : null;
     if (out) i = r.cards.indexOf(out.id);
@@ -213,27 +218,33 @@
     r.cards[i] = s.id;
   }
 
-  // ほかの行の余った札を1枚抜く（頼める札のいちばん多い行から。抜いても頼める札が残り、約束の行なら当てはまる札も残る行だけ）。なければ undefined
+  // ほかの行の余った札を1枚抜く（抜いても断られた札の位置が動かない札を先に、頼める札のいちばん多い行から。抜いても頼める札が残り、約束の行なら
+  // 当てはまる札も残る行だけ）。なければ undefined
   function steal(state, want, b, pairs, to, ok) {
     const spare = (r, s) => {
       const unit = pairs.find((p) => p.row === r);
       const rest = b.asks(r).filter((x) => x !== s);
       return rest.length > 0 && (!unit || !b.asks(r).some((x) => match(unit.unit, x)) || rest.some((x) => match(unit.unit, x)));
     };
-    for (const r of b.open.filter((x) => x !== to).sort((x, y) => b.asks(y).length - b.asks(x).length)) {
-      const s = b.asks(r).filter((x) => ok(x) && spare(r, x)).sort((x, y) => rankOf(state, want, y) - rankOf(state, want, x) || byPop(state)(y, x))[0];
-      if (!s) continue;
-      r.cards = r.cards.filter((id) => id !== s.id);
-      return s;
-    }
-    return undefined;
+    const shifts = (r, s) => (r.cards.slice(r.cards.indexOf(s.id)).some((id) => !b.canAsk(id)) ? 1 : 0);
+    const at = b.open
+      .filter((r) => r !== to)
+      .flatMap((r) => b.asks(r).filter((s) => ok(s) && spare(r, s)).map((s) => ({ r, s, shift: shifts(r, s), n: b.asks(r).length })))
+      .sort((x, y) => x.shift - y.shift || y.n - x.n || b.open.indexOf(x.r) - b.open.indexOf(y.r) || byWorst(state, want)(x.s, y.s))[0];
+    if (!at) return undefined;
+    const i = at.r.cards.indexOf(at.s.id);
+    at.r.cards.splice(i, 1);
+    // 抜いた所より後ろに断られた札があれば、控えの人で穴を埋める（位置を動かさない）
+    const subs = at.shift ? b.hidden().filter((s) => s !== at.s && swapOk(state, b, pairs, at.r, null, s)) : [];
+    if (subs.length) at.r.cards.splice(i, 0, nextOf(state, want, subs, []).id);
+    return at.s;
   }
 
   // ---------------------------------------------------------------------------
   // 札を直す
   // ---------------------------------------------------------------------------
 
-  // 残っている札をなるべく動かさずに F1〜F4 にする。1枚ずつ移すだけでは足りなければ false
+  // 残っている札をなるべく動かさずに F1〜F4 と P にする。1枚ずつ移すだけでは足りなければ false
   function repair(state) {
     const b = board(state);
     if (!b.open.length) return true;
@@ -242,12 +253,15 @@
     const fresh = b.open.filter((r) => !r.cards.length);
     const used = new Map(b.open.map((r) => [r, []]));
     const next = (r, list) => nextOf(state, want, list, used.get(r));
-    // 約束の行：いまの札で足りる行、続けて空の行、残りは前から
-    const rows = demandRows(state, b, units);
-    const free = (list) => list.find((r) => !rows.includes(r));
-    units.forEach((u, i) => {
-      if (!rows[i]) rows[i] = free(fresh) || free(b.open);
-    });
+    // 約束の行：いまの札で足りる行、断られた札をつぶさずに足せる行、空の行、当てはまる頼める札のある行、残りは前から
+    const hasHit = (r, u) => b.asks(r).some((s) => match(u, s));
+    let rows = assign(units, b.open, [], (r, u) => isGood(state, b, r, u));
+    rows = assign(units, b.open, rows, (r, u) => hasHit(r, u) && (r.cards.length < limit() || r.cards.every(b.canAsk)));
+    const free = (list) => list.find((r) => !rows.includes(r)) || null;
+    const fill = (list) => units.forEach((u, i) => (rows[i] = rows[i] || free(list)));
+    fill(fresh);
+    rows = assign(units, b.open, rows, hasHit);
+    fill(b.open);
     const pairs = units.map((unit, i) => ({ unit, row: rows[i] }));
     // F3：約束の行に、当てはまる札を1枚ずつ。まだの行がほかの要求を待っているあいだは、両方に当てはまる人を取っておく
     const lacking = pairs.filter((p) => !b.asks(p.row).some((s) => match(p.unit, s)));
@@ -257,7 +271,9 @@
       const others = lacking.slice(i + 1).flatMap((q) => q.unit).filter((x) => !p.unit.includes(x));
       const own = list.filter((s) => !others.some((x) => Dopa.binds.counts(x, s)));
       p.card = list.length ? next(p.row, own.length ? own : list) : steal(state, want, b, pairs, p.row, (s) => match(p.unit, s));
-      if (p.card) put(state, want, b, p.row, p.card);
+      if (!p.card) return;
+      const other = (s) => !match(p.unit, s);
+      put(state, want, b, p.row, p.card, b.asks(p.row).filter(other).length > 1 ? other : null); // ほかの頼める札が2枚あるなら、断られた札を残してそちらを替える
     });
     if (lacking.some((p) => !p.card)) return false;
     // F1：空の行に1枚ずつ（後ろの行から）。約束の行の2枚目に要る人は、ほかにいれば取らない
@@ -277,7 +293,7 @@
       while (b.asks(p.row).filter(other).length > 1) {
         const list = b.hidden().filter((s) => !other(s));
         if (list.length) put(state, want, b, p.row, next(p.row, list), other);
-        else p.row.cards = p.row.cards.filter((id) => id !== b.asks(p.row).filter(other).sort((x, y) => rankOf(state, want, y) - rankOf(state, want, x) || byPop(state)(y, x))[0].id);
+        else p.row.cards = p.row.cards.filter((id) => id !== b.asks(p.row).filter(other).sort(byWorst(state, want))[0].id);
       }
     }
     const topUp = () => {
@@ -296,30 +312,96 @@
         if (r.cards.length <= k && list.length) put(state, want, b, r, next(r, list));
       }
     }
+    seatFirst(state, want, b, pairs);
+    topUp(); // 抜けた札が、約束の行の2枚目になることがある
     fitBudget(state, want, b, pairs);
-    topUp(); // F4 で抜けた札が、約束の行の2枚目になることがある
+    topUp();
     return true;
   }
 
-  // F4：予算の残りに収まる人が札に1人もいなければ、控えのいちばん安い人を入れる（約束の行でない行を先に）
+  // 行 r の頼める札 c を s に替えても（c が null なら、空きに s を足しても）、F3 と F4 が崩れないか
+  function swapOk(state, b, pairs, r, c, s) {
+    const p = pairs.find((x) => x.row === r);
+    if (p) {
+      const hit = (x) => match(p.unit, x);
+      const now = b.asks(r);
+      const next = now.filter((x) => x !== c).concat([s]);
+      const shown = r.cards.filter((id) => hit(state.singers.find((x) => x.id === id))).length;
+      if (next.filter((x) => !hit(x)).length > 1 || !next.some(hit)) return false;
+      if (c && hit(c) && !hit(s) && shown <= 2) return false; // 2枚目までの当てはまる札
+    }
+    const left = Dopa.money.left(state.money);
+    const fits = (x) => K().amountOf(x, 'standard') <= left;
+    return !c || !fits(c) || fits(s) || b.open.some((x) => b.asks(x).some((y) => y !== c && fits(y)));
+  }
+
+  // P：控えの大事な歌手（FIRST より小さい）を、大事さの順に札に出す。行の空き → いちばん大事でない札との入れかえ（同じなら後ろの行）→ 大事な歌手を
+  // ほかの行へ移して作った席 → より大事でない大事な歌手との入れかえ。断られた札と保留の札は動かさない
+  function seatFirst(state, want, b, pairs) {
+    const rank = (s) => rankOf(state, want, s);
+    // lost は、押し出してよい大事な歌手の大事さ（これより大きい人だけ。はじめに席を探した歌手の大事さ）
+    const seat = (s, seen, lost) => {
+      const rows = b.open.slice().reverse();
+      const room = rows.find((r) => r.cards.length < limit() && swapOk(state, b, pairs, r, null, s));
+      if (room) return !!room.cards.push(s.id);
+      const at = swaps(state, want, b, pairs, rows, s);
+      const swap = (x) => (x.r.cards[x.r.cards.indexOf(x.c.id)] = s.id);
+      if (at.length && rank(at[0].c) >= FIRST) return !!swap(at[0]);
+      for (const x of at) {
+        if (seen.includes(x.c.id)) continue;
+        seen.push(x.c.id);
+        swap(x);
+        if (seat(x.c, seen, lost)) return true;
+        x.r.cards[x.r.cards.indexOf(s.id)] = x.c.id;
+      }
+      return at.length > 0 && rank(at[0].c) > lost && !!swap(at[0]);
+    };
+    for (const s of b.hidden().filter((x) => rank(x) < FIRST).sort((x, y) => byWorst(state, want)(y, x))) seat(s, [s.id], rank(s));
+  }
+
+  // s と入れかえてよい頼める札：[{ r（行）, c（歌手） }]。いちばん大事でない札から（同じなら rows の順の早い行）。保留の札は動かさない
+  function swaps(state, want, b, pairs, rows, s) {
+    return rows
+      .flatMap((r) => b.asks(r).map((c) => ({ r, c })))
+      .filter((x) => !state.offers.holds[x.c.id] && swapOk(state, b, pairs, x.r, x.c, s))
+      .sort((x, y) => rankOf(state, want, y.c) - rankOf(state, want, x.c) || rows.indexOf(x.r) - rows.indexOf(y.r) || byPop(state)(y.c, x.c));
+  }
+
+  // F4：予算の残りに収まる人が札に1人もいなければ、控えの収まる人（大事な歌手 → 安い順）のうち、断られた札を残したまま入れられる最初の人を入れる：
+  // 約束の行でない行の空き → まだ頼める札（いちばん大事でない札。同じなら約束の行でない行）。だれも入れられなければ（頼める札が保留だけなど）、断られた札と替える
   function fitBudget(state, want, b, pairs) {
     const left = Dopa.money.left(state.money);
     const fits = (s) => K().amountOf(s, 'standard') <= left;
     if (b.open.some((r) => b.asks(r).some(fits))) return;
-    const s = b.hidden().filter(fits).sort((x, y) => x.fee - y.fee || byPop(state)(x, y))[0];
-    if (!s) return;
-    const pairOf = (r) => pairs.find((p) => p.row === r);
-    const room = (r) => (r.cards.length < limit() ? 0 : r.cards.some((id) => !b.canAsk(id)) ? 1 : 2);
-    const r = b.open.slice().sort((x, y) => (pairOf(x) ? 1 : 0) - (pairOf(y) ? 1 : 0) || room(x) - room(y))[0];
-    const p = pairOf(r);
-    const other = (x) => p && !match(p.unit, x);
-    put(state, want, b, r, s, p && other(s) && b.asks(r).some(other) ? other : null);
+    const first = (s) => Math.min(rankOf(state, want, s), FIRST);
+    const list = b.hidden().filter(fits).sort((x, y) => first(x) - first(y) || x.fee - y.fee || byPop(state)(x, y));
+    const inPair = (r) => (pairs.some((p) => p.row === r) ? 1 : 0);
+    const rows = b.open.slice().sort((x, y) => inPair(x) - inPair(y));
+    for (const s of list) {
+      const room = rows.find((r) => r.cards.length < limit() && swapOk(state, b, pairs, r, null, s));
+      const at = room ? null : swaps(state, want, b, pairs, rows, s)[0];
+      if (room) room.cards.push(s.id);
+      else if (at) at.r.cards[at.r.cards.indexOf(at.c.id)] = s.id;
+      if (room || at) return;
+    }
+    if (list.length) put(state, want, b, rows.find((r) => r.cards.some((id) => !b.canAsk(id)) && swapOk(state, b, pairs, r, null, list[0])) || rows[0], list[0]);
   }
 
   // 打診の画面の札を直す（開いたとき・頼んだあと・取り消したあと）。state.offers.rows を書き換える（呼んだ側は複製した state を渡す）
   cards.settle = function (state) {
+    const b = board(state);
+    const before = b.open.map((r) => r.cards.slice());
     if (repair(state)) return;
-    for (const r of state.offers.rows) if (!r.filledBy) r.cards = [];
+    // 1枚ずつ移すだけでは足りない：全部の行を空にして配り直してから、頼める札のあった行の断られた札を、もとの位置へ戻す（配った札は、先に置いた分から
+    // 席の数だけ残す。約束の行の1枚目は当てはまる札なので、F1 と約束の行の1枚目は残る）
+    for (const r of b.open) r.cards = [];
+    repair(state);
+    b.open.forEach((r, i) => {
+      if (!before[i].some(b.canAsk)) return;
+      const dealt = r.cards.slice();
+      const kept = before[i].map((id) => (b.canAsk(id) ? dealt.shift() : id)).filter(Boolean);
+      r.cards = kept.concat(dealt).slice(0, limit());
+    });
     repair(state);
   };
 

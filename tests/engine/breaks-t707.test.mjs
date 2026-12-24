@@ -287,7 +287,7 @@ test('(2) 降りられて残りが0を割れば、確定のすぐあとにケチ
 test('(2) 見込みと確定は、どの選び方でも同じ（でたらめに選んだ2年：4つの場面の breaks・leftAfterBreaks ＝ 押したあとのイベントと残り。見込みは空も含めていつも出る）', () => {
   const seen = { booking: 0, offer: 0, announce: 0, order: 0 };
   const quietYears = { n: 0 };
-  for (let seed = 1; seed <= 60; seed += 1) {
+  for (let seed = 1; seed <= 120; seed += 1) { // 回504-1：60 → 120（約束に要る歌手が先に札に出るようになり、発表で約束を破る年が減ったので、見る年を増やした）
     const rng = Dopa.rng.create(seed * 7919);
     let s = U.create({ seed });
     while (s.phase !== 'ending' && s.year <= 2) {

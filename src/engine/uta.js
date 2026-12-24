@@ -117,7 +117,7 @@
 //     counts }                                                   // 今年の秒数の材料（企画書 I5。下の yearSeconds）
 //   counts = { steps: { month, week, day }, opened, spins: { budget, booking, bookingReach, offer, search }, show, performs }
 //     steps：advance の歩みの回数を、その歩みの進み方ごとに。opened：eventOpened を出した回数（予定・勝手に起きたもの・ケチ進行）。
-//     spins：スロットの回数（予算会議・出演交渉で回した組・打診の返事・代わりのスポンサー探し）。bookingReach は出演交渉でリーチになった組の数。show：本番に入ったら 1。performs：perform の回数
+//     spins：スロットの回数（予算会議・出演交渉で回した組・打診の返事・代わりのスポンサー探し）。bookingReach は出演交渉で、はじめの2つがそろった組の数（当たり・リーチ）。show：本番に入ったら 1。performs：perform の回数
 //
 // 乱数を引く順（変えると、同じシードの結果が全部変わる。docs/api.md 1節）：
 //   create：singers.createRoster（singers.js の順）。Dopa.singers.fromSeed(seed) と同じ顔ぶれになる
@@ -787,7 +787,7 @@
     const spins = B.spin(state, rng);
     state.rng = rng.save();
     state.counts.spins.booking += spins.length;
-    state.counts.spins.bookingReach += spins.filter((x) => x.reach).length;
+    state.counts.spins.bookingReach += spins.filter((x) => x.hit || x.reach).length; // はじめの2つがそろった組（当たりも、最後のリールがおそく止まる）
     events.push(Object.assign({ type: 'bookingSpun', spins: Dopa.util.clone(spins) }, B.hitsOf(B.entriesOf(state))));
   }
 
@@ -1379,7 +1379,7 @@
       }),
       spins: state.booking.spins ? Dopa.util.clone(state.booking.spins) : null, // スロットの結果（回る順）。回す前は null
       hits: state.booking.spins ? B.hitsOf(entries) : null, // 当たった組の数と上乗せの合計 { count, total }
-      demands: Dopa.binds.demands(state, entries.map((b) => byId[b.singerId]), full - entries.length),
+      demands: Dopa.binds.demands(state, entries.map((b) => byId[b.singerId])),
       slots: c.slots.map((x) => {
         const b = entries.find((y) => y.slot === x.key);
         return {
@@ -1437,7 +1437,6 @@
     const last = state.offers.last;
     const left = Dopa.money.left(state.money);
     const blockers = count >= need ? [] : [Dopa.calendar.fill(config.offer.texts.need, { n: need - count })];
-    const { want } = Dopa.cards.plan(state, K.available(state));
     const demandKeys = Dopa.cards.demandKeys(state);
     return {
       need,
@@ -1446,8 +1445,8 @@
       fees: config.offer.fees.map((f) => ({ key: f.key, label: f.label, rate: f.rate })),
       farewellFee: Object.assign({}, config.offer.farewell.fee),
       last: last ? { singerId: last.singerId, answer: last.answer, answerLabel: labelOf(config.offer.answers, last.answer) } : null,
-      // T-717（企画書16.8。docs/api.md 12.9）：出演の要求の見込み。ok は「いまの札と残りの枠で、まだ果たせる」（cards.plan。頼める歌手が足りなくなっても false）
-      demands: Dopa.binds.demands(state, [], need - count).map((x) => Object.assign(x, { ok: x.lack === 0 || want.some((w) => w.bind.sponsorId === x.sponsorId) })),
+      // T-717（企画書16.8。docs/api.md 12.9）：出演の要求の見込み。ok は「残りの枠と頼める歌手で、まだ果たせる」（cards.plan。頼める歌手が足りなくなっても false）
+      demands: Dopa.binds.demands(state, []),
       // 声がけ済みの歌手（曲順の並び）。release は「いま取り消したら」の違約金と残り（T-704。確定と同じ関数。取り消せなければ null）
       booked: state.bookings.map((b) => ({ singerId: b.singerId, slot: b.slot, release: Dopa.booking.releaseOf(state, b.singerId) })),
       rows: state.offers.rows.map((r) => {
@@ -1713,8 +1712,8 @@
     let sec = c.steps.month * t.month + c.steps.week * t.week + c.steps.day * t.day;
     sec += c.opened * t.eventFlash;
     sec += c.spins.budget * t.budgetSpin + c.spins.offer * t.offerSpin + c.spins.search * t.searchSpin;
-    // T-716（12.9）：出演交渉は、選んだ組が1組ずつ順に回る。リーチの組は長い
-    sec += c.spins.booking * t.bookingSpin + c.spins.bookingReach * t.bookingReach;
+    // T-716（12.9）：出演交渉は、選んだ組が1組ずつ順に回る。はじめの2つがそろった組（当たり・リーチ）は長い。組と組のあいだに短い間がある
+    sec += c.spins.booking * t.bookingSpin + c.spins.bookingReach * t.bookingReach + Math.max(0, c.spins.booking - 1) * t.bookingGap;
     if (c.show) sec += t.showOpen + t.result;
     sec += c.performs * t.perform;
     // T-606（11.3 (r2)・9.5節）：知らせだけの画面で、触らずに自分で戻るまでの待ち（noticeHold × 回数）。回数は NOTICE_WHEN の count

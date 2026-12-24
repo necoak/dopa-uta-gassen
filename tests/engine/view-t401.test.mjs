@@ -56,7 +56,7 @@ function heavy1(c) {
 test('(i) timing.effectKeys：どれも timing にある正の数。重なりがなく、自動の進み（month・week・day）と showOpen・perform・result を含まない', () => {
   const t = config.timing;
   assert.ok(Array.isArray(t.effectKeys) && t.effectKeys.length > 0);
-  assert.deepEqual(plain(t.effectKeys), ['eventFlash', 'budgetSpin', 'offerSpin', 'searchSpin', 'bookingSpin', 'bookingReach', 'gradeSpin', 'reelStagger']); // T-716（企画書16.8）：出演交渉のスロットの2つを足した。T-701（企画書16.1）：trainSpin をなくした
+  assert.deepEqual(plain(t.effectKeys), ['eventFlash', 'budgetSpin', 'offerSpin', 'searchSpin', 'bookingSpin', 'bookingReach', 'bookingGap', 'gradeSpin', 'reelStagger']); // T-716（企画書16.8）：出演交渉のスロットの3つを足した。T-701（企画書16.1）：trainSpin をなくした
   assert.equal(new Set(t.effectKeys).size, t.effectKeys.length);
   for (const k of t.effectKeys) {
     assert.equal(typeof k, 'string');

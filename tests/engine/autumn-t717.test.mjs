@@ -136,7 +136,7 @@ test('決まった行：歌手の札と断られた札だけがその場に残�
   assert.ok(back >= 5, `${back}`);
 });
 
-test('札を選ぶ順：保留 → 引退を宣言した歌手 → 今年の話題 → 約束に要る歌手 → ほか（人気・勢い・安い人を1枚ずつ）。1行に同じ種類を固めない', () => {
+test('札を選ぶ順：保留 → 引退を宣言した歌手 → 今年の話題 → 約束に要る歌手 → ほか（人気・勢い・安い人を1枚ずつ。1行に同じ種類を固めないのは「ほか」の中だけ）', () => {
   for (let seed = 1; seed <= 10; seed += 1) {
     const s = start(E, seed);
     Object.assign(s, { binds: [], surged: [] });
@@ -157,6 +157,59 @@ test('札を選ぶ順：保留 → 引退を宣言した歌手 → 今年の話�
     assert.deepEqual([rows[1].cards[0], rows[0].cards[0]], [h, q], `seed ${seed}`);
     assert.ok(rows[1].cards.includes(u1) !== rows[1].cards.includes(u2) && rows[0].cards.includes(u1) !== rows[0].cards.includes(u2), '今年の話題は、1行に1人ずつ');
   }
+});
+
+test('保留・引退を宣言した歌手・今年の話題は、席（行 × 3枚）に収まるかぎり全員が札に出る。1行に同じ種類が並んでもよい。収まらなければ、大事さの順に出す（企画書16.8「候補の優先順」。回504-1）', () => {
+  for (let seed = 1; seed <= 20; seed += 1) {
+    const s = start(E, seed);
+    Object.assign(s, { binds: [], surged: [], retiring: [] });
+    s.money.meeting += 20; // F4 が起きないように
+    const free = D.casting.available(s).sort((a, b) => a.popularity - b.popularity || a.buzz - b.buzz).map((x) => x.id); // 人気の低い人から
+    const seats = s.offers.rows.length * 3;
+    const away = (id) => ({ singerId: id, day: s.day - 20, lastStage: false, away: false });
+    for (const [q, u] of [[seats, 0], [0, seats], [2, 3], [seats - 1, 3]]) {
+      s.retiring = free.slice(0, q).map(away);
+      s.surged = free.slice(q, q + u);
+      const shown = rowsOf(deal(D, s)).flatMap((r) => r.cards);
+      const first = s.retiring.map((x) => x.singerId).filter((id) => free.includes(id));
+      for (const id of first) assert.ok(shown.includes(id), `seed ${seed} 引退を宣言した ${id}`);
+      assert.equal(s.surged.filter((id) => shown.includes(id)).length, Math.min(s.surged.length, seats - first.length), `seed ${seed} 今年の話題`);
+    }
+    // 行が決まって控えに戻った大事な歌手は、残りの行の「ほか」の札と入れかわる
+    s.retiring = free.slice(0, 4).map(away);
+    s.surged = [];
+    const x = deal(D, s);
+    if (x.offers.rows.length !== 2) continue;
+    const [r0, r1] = rowsOf(x);
+    const y = ask(E, x, r0.cards.find((id) => free.slice(0, 4).includes(id)), 'accept', 'high');
+    assert.deepEqual(rowsOf(y)[1].cards.slice().sort(), free.slice(0, 4).filter((id) => !y.cast.some((c) => c.id === id)).sort(), `seed ${seed}：${r1.cards}`);
+  }
+});
+
+test('予算の残りに収まる人を入れるときは、まだ頼める札のほうを替え、断られた札は残す（F4。企画書16.8「断られた歌手の札はその場に残して」。回504-1）', () => {
+  let seen = 0;
+  for (let seed = 1; seed <= 20; seed += 1) {
+    const s = Object.assign(start(E, seed), { binds: [], surged: [], retiring: [] });
+    if (s.offers.rows.length !== 2) continue;
+    const [r0] = rowsOf(s);
+    const x = ask(E, s, r0.cards[0], 'decline', 'low');
+    if (!rowsOf(x)[0].cards.includes(r0.cards[0])) continue;
+    // 札の人だけ高くして、控えの1人しか収まらない残りにする
+    const shown = rowsOf(x).flatMap((r) => r.cards);
+    const y = plain(x);
+    for (const q of y.singers) q.fee = shown.includes(q.id) ? 9 : 5;
+    const cheap = D.casting.available(y).find((q) => !shown.includes(q.id));
+    if (!cheap) continue;
+    cheap.fee = 0.1;
+    singerOf(y, cheap.id).fee = 0.1;
+    y.money.meeting -= D.money.left(y.money) - 1;
+    D.cards.settle(y);
+    const now = rowsOf(y);
+    assert.ok(now.some((r) => r.cards.includes(cheap.id)), `seed ${seed}：収まる人が札にいない`);
+    assert.equal(now[0].cards[0], r0.cards[0], `seed ${seed}：断られた札が消えた`);
+    seen += 1;
+  }
+  assert.ok(seen >= 10, `${seen}`);
 });
 
 test('約束の行：出演の要求に足りない組の数だけ demand が立ち、当てはまる歌手が2枚・ほかは1枚。札の demandedBy は、まだ足りない要求の会社だけ。足りたら印は消える', () => {

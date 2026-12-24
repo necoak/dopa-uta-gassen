@@ -10,6 +10,7 @@ const require = createRequire(import.meta.url);
 const { loadEngine } = require('../helpers/engine.js');
 const { checkRows, plain, lcg } = require('../helpers/spring-rows.js');
 const { draftOf, unpick, closeBooking } = require('../helpers/booking.js');
+const { canKeep } = require('../helpers/autumn-rows.js');
 const T609 = require('./fixtures/t609-save.json'); // 作り替えの前の版（5563eaa）で書いた保存（seed 2 の1年目の始めと、1年目に声がけを2組取り消した2年目の始め）
 
 const Dopa = loadEngine();
@@ -18,6 +19,7 @@ const B = Dopa.booking;
 const config = structuredClone(Dopa.config);
 const C = config.booking;
 const NEED = config.cast.perTeam * 2;
+const addOf = (b) => config.sponsor.options.find((x) => x.id === b.sponsorId).add;
 
 function engineWith(patch) {
   const D = loadEngine();
@@ -183,9 +185,9 @@ test('(4) はじめの2組は、2人なら人気の低いほうが1組目、1人
   }
 });
 
-test('(4) demands：出演の要求ごとに、いま当てはまる組数と足りない組数。ok は「秋の空きまで使えばまだ果たせる」（足りない組数の合計 ≦ 残りの席）。false でも進めて、その場では降りられない', () => {
-  const seen = { ok: 0, bad: 0, done: 0 };
-  for (let seed = 1; seed <= 30; seed += 1) {
+test('(4) demands：出演の要求ごとに、いま当てはまる組数と足りない組数。ok は「秋の空きで本当に果たせる」（1人が2社の要求に当てはまる数え方も。回504-1）。全部は無理なら協賛の大きい会社だけ。false でも進めて、その場では降りられない', () => {
+  const seen = { ok: 0, bad: 0, done: 0, both: 0 };
+  for (let seed = 1; seed <= 60; seed += 1) {
     const rand = lcg(seed);
     let s = open(seed, [['s1', 's4'], ['s3', 's4'], ['s1', 's3']][seed % 3]);
     for (let i = 0; i < 12; i += 1) {
@@ -194,14 +196,20 @@ test('(4) demands：出演の要求ごとに、いま当てはまる組数と足
       const binds = v.policy.binds.filter((b) => b.key === 'castCount');
       const lacks = binds.map((b) => Math.max(0, b.value - chosen.filter((x) => (!b.genres.length || b.genres.includes(x.genre)) && (!b.tiers.length || b.tiers.includes(x.tier))).length));
       const total = lacks.reduce((a, x) => a + x, 0);
-      assert.deepEqual(plain(v.booking.demands), plain(binds.map((b, k) => ({ sponsorId: b.sponsorId, text: b.text, value: b.value, count: v.booking.demands[k].count, lack: lacks[k], ok: lacks[k] === 0 || total <= NEED - chosen.length }))));
+      // 秋に、選んでいない歌手から残りの席の分だけ呼んで果たせるか（選び方を全部たどる）
+      const pool = v.singers.filter((x) => !chosen.includes(x));
+      const can = (ks) => canKeep(ks.map((k) => ({ lack: lacks[k], fits: (x) => (!binds[k].genres.length || binds[k].genres.includes(x.genre)) && (!binds[k].tiers.length || binds[k].tiers.includes(x.tier)) })), pool, NEED - chosen.length);
+      const short = binds.map((b, k) => k).filter((k) => lacks[k] > 0).sort((a, b) => addOf(binds[b]) - addOf(binds[a]));
+      const kept = can(short) ? short : short.filter((k) => can([k])).slice(0, 1);
+      assert.deepEqual(plain(v.booking.demands), plain(binds.map((b, k) => ({ sponsorId: b.sponsorId, text: b.text, value: b.value, count: v.booking.demands[k].count, lack: lacks[k], ok: lacks[k] === 0 || kept.includes(k) }))));
       for (const [k, d] of v.booking.demands.entries()) assert.equal(Math.max(0, binds[k].value - d.count), lacks[k]);
       for (const card of v.booking.rows.flatMap((r) => r.cards)) {
         const x = v.singers.find((y) => y.id === card.singerId);
         assert.deepEqual(plain(card.demandedBy), plain(binds.filter((b) => (!b.genres.length || b.genres.includes(x.genre)) && (!b.tiers.length || b.tiers.includes(x.tier))).map((b) => b.sponsorId)));
       }
-      seen[total === 0 ? 'done' : total <= NEED - chosen.length ? 'ok' : 'bad'] += 1;
-      if (total > NEED - chosen.length) {
+      seen[total === 0 ? 'done' : kept.length === short.length ? 'ok' : 'bad'] += 1;
+      if (total > NEED - chosen.length && kept.length === short.length) seen.both += 1;
+      if (kept.length < short.length) {
         const r = step(s, { type: 'proceed' });
         assert.ok(!r.events.some((e) => e.type === 'sponsorBroken' && e.bindKey === 'castCount'), '判定は発表の確定');
       }
@@ -209,7 +217,7 @@ test('(4) demands：出演の要求ごとに、いま当てはまる組数と足
       s = step(s, acts[Math.floor(rand(acts.length))]).state;
     }
   }
-  assert.ok(seen.ok > 20 && seen.bad > 5 && seen.done > 20, JSON.stringify(seen));
+  assert.ok(seen.ok > 20 && seen.bad > 5 && seen.done > 20 && seen.both > 0, JSON.stringify(seen));
 });
 
 test('(4) 要求の値は、春の候補に出られる人数（去年の約束を破られた歌手を除く）を超えない（企画書16.8「候補の中から選んで必ず果たせる」）。破られた歌手がいなければ前と同じ「当てはまる人数 − 1」まで', () => {

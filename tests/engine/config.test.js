@@ -236,7 +236,7 @@ test('ドパ歌：12月25日〜31日に、1日1つずつ日ごとの文がある
 
 test('ドパ歌：秒数は docs/api.md 9.5節「秒数の数え方」のキーで、どれも正の数', () => {
   // T-701（企画書16.1）：育成スピンのスロットの trainSpin をなくした（前の期待：searchSpin と showOpen のあいだに trainSpin）
-  const keys = ['month', 'week', 'day', 'eventFlash', 'budgetSpin', 'offerSpin', 'searchSpin', 'bookingSpin', 'bookingReach', 'showOpen', 'perform', 'result'];
+  const keys = ['month', 'week', 'day', 'eventFlash', 'budgetSpin', 'offerSpin', 'searchSpin', 'bookingSpin', 'bookingReach', 'bookingGap', 'showOpen', 'perform', 'result'];
   // M4（T-401。docs/api.md 3.1節の M4 の行）：倍率2つ・演出のキーの一覧・演出の秒数2つ。effectKeys のほかは正の数（tests/engine/view-t401.test.mjs）
   const m4 = ['fastForward', 'reducedMotion', 'effectKeys', 'reelStagger', 'gradeSpin'];
   // M6（T-606。docs/api.md 11.3 (r2)）：知らせだけの画面で自分で戻るまでの秒数（前の期待：m4 で終わり）
@@ -259,13 +259,14 @@ test('T-409 ドパ歌：秒数（config.timing）の値は M4 の仕上げの値
     offerSpin: 0.7,
     searchSpin: 0.8,
     bookingSpin: 1.2, // T-716（企画書16.8）：出演交渉のスロット1組。仮
-    bookingReach: 0.8, // リーチの組で延びる分。仮
+    bookingReach: 0.8, // はじめの2つがそろった組（当たり・リーチ）で延びる分。仮
+    bookingGap: 0.28, // 回504-1：組と組のあいだ（画面の値と同じ）
     showOpen: 1.8,
     perform: 4.2,
     result: 5,
     fastForward: 3,
     reducedMotion: 0.25,
-    effectKeys: ['eventFlash', 'budgetSpin', 'offerSpin', 'searchSpin', 'bookingSpin', 'bookingReach', 'gradeSpin', 'reelStagger'], // T-701：trainSpin をなくした
+    effectKeys: ['eventFlash', 'budgetSpin', 'offerSpin', 'searchSpin', 'bookingSpin', 'bookingReach', 'bookingGap', 'gradeSpin', 'reelStagger'], // T-701：trainSpin をなくした
     reelStagger: 0.28,
     gradeSpin: 1.2,
     // T-606（企画書15.3。PO の判断 (4) の案 2.5秒）：前の期待にはなかったキー。I5 は sim で測り直した（docs/backlog.md 回321 の報告）

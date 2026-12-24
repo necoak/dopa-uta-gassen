@@ -83,7 +83,7 @@ test('(1) 1回目の決定で回る：bookingSpun だけが出て、選んだ歌
     assert.equal(back.booking.stage, 'spun');
     assert.deepEqual(back.booking.spins, plain(e.spins));
     assert.equal(back.counts.spins.booking, e.spins.length);
-    assert.equal(back.counts.spins.bookingReach, e.spins.filter((x) => x.reach).length);
+    assert.equal(back.counts.spins.bookingReach, e.spins.filter((x) => x.reels[0] === x.reels[1]).length, 'はじめの2つがそろった組（当たり・リーチ）');
     back.booking.stage = 'pick';
     back.booking.spins = null;
     back.rng = s.rng;
@@ -383,16 +383,16 @@ test('(7) 結果の段は知らせだけの画面（触らなければ数秒で�
   assert.deepEqual(plain(U.view(a).notice), { only: true, holdSec: config.timing.noticeHold });
 });
 
-test('(7) 1年の秒数：回した組の数と、リーチの組の延びる分と、結果を見せる待ちだけ増える。だれも選ばなければ増えない', () => {
+test('(7) 1年の秒数：回した組の数と、はじめの2つがそろった組（当たり・リーチ）の延びる分と、組と組の間と、結果を見せる待ちだけ増える。だれも選ばなければ増えない', () => {
   const t = config.timing;
   let reach = 0;
   for (let seed = 1; seed <= 20; seed += 1) {
     const s = opened(seed);
     const a = step(s, { type: 'proceed' }).state;
     const n = a.booking.spins.length;
-    const k = a.booking.spins.filter((x) => x.reach).length;
+    const k = a.booking.spins.filter((x) => x.reels[0] === x.reels[1]).length;
     reach += k;
-    const want = n * t.bookingSpin + k * t.bookingReach + t.noticeHold;
+    const want = n * t.bookingSpin + k * t.bookingReach + (n - 1) * t.bookingGap + t.noticeHold;
     assert.ok(Math.abs(U.yearSeconds(a) - U.yearSeconds(s) - want) < 1e-9);
     const done = step(a, { type: 'proceed' }).state;
     if (done.phase === 'year') assert.ok(Math.abs(U.yearSeconds(done) - U.yearSeconds(s) - want) < 1e-9, '閉じても同じ');

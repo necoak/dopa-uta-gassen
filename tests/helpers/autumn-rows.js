@@ -1,5 +1,5 @@
 'use strict';
-// 秋の候補（打診の画面の札。企画書16.8。docs/api.md 12.9。T-717）の約束 F1〜F4 と「約束の最後の1人は断らない」を、エンジンの式（cards.js・binds.js）を
+// 秋の候補（打診の画面の札。企画書16.8。docs/api.md 12.9。T-717）の約束 F1〜F4・P（大事な歌手は、席に収まるかぎり札にいる）と「約束の最後の1人は断らない」を、エンジンの式（cards.js・binds.js）を
 // 使わずに、config と state から確かめる道具（tests/engine/autumn-*.test.mjs）。
 
 const assert = require('node:assert/strict');
@@ -96,6 +96,28 @@ function checkOffer(D, state, label) {
   const left = D.money.left(state.money);
   const fits = (s) => Math.round(s.fee * 10) / 10 <= left + 1e-9;
   if (seats && pool.some(fits)) assert.ok(asks.flat().some(fits), `${label}：残り ${left} に収まる歌手が札にいない`);
+  // P：控えに大事な歌手（保留・引退宣言・今年の話題）がいるのは、空きを足しても、より大事でない頼める札と替えても、F3・F4 のどちらかが崩れるときだけ
+  const at = (s) => rankOf(state, s);
+  now.first = pool.filter((s) => at(s) < 3).length;
+  now.waiting = hidden.filter((s) => at(s) < 3).length;
+  for (const h of seats ? hidden.filter((s) => at(s) < 3) : []) {
+    open.forEach((r, i) => {
+      for (const c of asks[i].filter((x) => at(x) > at(h)).concat(r.cards.length < 3 ? [null] : [])) {
+        const swap = (list) => (c ? list.map((x) => (x === (typeof x === 'string' ? c.id : c) ? (typeof x === 'string' ? h.id : h) : x)) : list.concat([typeof list[0] === 'string' ? h.id : h]));
+        const asks2 = asks.map((x, j) => (j === i ? swap(x) : x));
+        if (pool.some(fits) && !asks2.flat().some(fits)) continue; // F4
+        if (keys.includes(r.key)) {
+          if (!now.full) continue; // 1人が2社に当てはまる席がある年：行の割り当てが1通りでないので、約束の行は見ない
+          const hidden2 = pool.filter((s) => !asks2.flat().includes(s));
+          const need = lacks.flatMap((x) => Array.from({ length: x.lack }, () => x));
+          const flagged = open.map((x, j) => ({ cards: j === i ? swap(plain(x.cards)) : x.cards, ask: asks2[j], key: x.key })).filter((x) => keys.includes(x.key));
+          const good = (x, n) => x.ask.some(n.fits) && x.ask.filter((s) => !n.fits(s)).length <= 1 && (x.cards.filter((id) => n.fits(all.get(id))).length >= 2 || !hidden2.some(n.fits));
+          if (!anyOrder(need, flagged, good)) continue; // F3
+        }
+        assert.fail(`${label}：${h.id}（大事さ ${at(h)}）が札にいない（${r.key} の ${c ? c.id : '空き'} の所に出せる）${JSON.stringify(open)}`);
+      }
+    });
+  }
   // 約束の最後の1人は断らない：断る（保留する）ことのある札は、抜けても約束を果たせる人だけ
   for (const s of seats ? asks.flat() : []) {
     const tight = lacks.some((x) => x.fits(s) && pool.filter(x.fits).length <= x.lack);
@@ -109,8 +131,47 @@ function checkOffer(D, state, label) {
   return now;
 }
 
-// F2：1手の前後で、頼める札が残っている行の札が動いていないか。約束の行を作り直すとき（F3）と、残りに収まる人を入れるとき（F4）は動いてよいので、そのどちらでも
-// ない手だけを見る。控えがいないとき（頼める歌手がみんな札にいるとき）は、頼める札のなくなった行へ、余った札が1枚だけ移ってよい。戻り：見たか・1枚移ったか
+// 札の大事さ：0 保留・1 引退を宣言した歌手・2 今年の話題・3 ほか
+function rankOf(state, s) {
+  if (state.offers.holds[s.id]) return 0;
+  if (state.retiring.some((x) => x.singerId === s.id)) return 1;
+  return state.surged.includes(s.id) ? 2 : 3;
+}
+
+// 断られた札はその場に残る：1手の前後で、頼める札が残っている行の、断られた札の位置と中身が同じか。動いてよいのは、
+//   demand  約束の行で、まだ足りない要求に当てはまる頼める歌手に替わった（F3）
+//   budget  残りに収まる人を入れるのに、ほかに替えてよい頼める札がない：入った人のほかの頼める札は、みんな保留か約束の行の札（F4）
+//   steal   頼める歌手がみんな札にいて、前の札がほかの行へ移った分だけ前へずれた（札は残っている）
+// 戻り：{ declined, stay, demand, budget, steal }（数）
+function checkDeclined(D, before, after, label) {
+  const out = { declined: 0, stay: 0, demand: 0, budget: 0, steal: 0 };
+  const { pool, lacks, seats } = situation(D, after);
+  if (!seats) return out;
+  const byId = new Map(pool.map((s) => [s.id, s]));
+  const view = D.engine.view(after).offer.rows;
+  const open = after.offers.rows.filter((r) => r.filledBy === null);
+  const asks = open.flatMap((r) => r.cards.filter((id) => byId.has(id)));
+  const left = D.money.left(after.money);
+  const fits = (id) => Math.round(byId.get(id).fee * 10) / 10 <= left + 1e-9;
+  for (const old of before.offers.rows) {
+    const now = open.find((r) => r.key === old.key);
+    if (!now || !old.cards.some((id) => byId.has(id))) continue;
+    old.cards.forEach((id, i) => {
+      if (!after.offers.declined.includes(id)) return;
+      out.declined += 1;
+      const to = now.cards[i];
+      if (to === id) out.stay += 1;
+      else if (byId.has(to) && view.find((r) => r.key === old.key).demand && lacks.some((x) => x.fits(byId.get(to)))) out.demand += 1;
+      else if (byId.has(to) && fits(to) && asks.every((x) => x === to || (!fits(x) && (after.offers.holds[x] || view.some((r) => r.demand && r.cards.some((c) => c.singerId === x)))))) out.budget += 1;
+      else if (now.cards.includes(id) && pool.every((s) => asks.includes(s.id))) out.steal += 1;
+      else assert.fail(`${label} ${old.key}：断られた札 ${id} が消えた・動いた：${old.cards} → ${now.cards}`);
+    });
+  }
+  return out;
+}
+
+// F2：1手の前後で、頼める札が残っている行の札が動いていないか。約束の行を作り直すとき（F3）と、残りに収まる人を入れるとき（F4）と、控えの大事な歌手を札に
+// 出すとき（P）は動いてよいので、そのどれでもない手だけを見る。控えがいないとき（頼める歌手がみんな札にいるとき）は、頼める札のなくなった行へ、余った札が1枚だけ移ってよい。戻り：見たか・1枚移ったか
 function checkStill(D, before, after, label) {
   const a = situation(D, before);
   const b = situation(D, after);
@@ -119,6 +180,8 @@ function checkStill(D, before, after, label) {
   const kept = before.offers.rows.filter((r, i) => after.offers.rows[i].filledBy === null && r.cards.some((id) => byId.has(id)));
   const left = D.money.left(after.money);
   if (!kept.some((r) => r.cards.some((id) => byId.has(id) && Math.round(byId.get(id).fee * 10) / 10 <= left + 1e-9))) return { seen: false };
+  const stay = new Set(kept.flatMap((r) => r.cards));
+  if (b.pool.some((s) => rankOf(after, s) < 3 && !stay.has(s.id))) return { seen: false };
   const short = kept.length < b.seats && b.pool.every((s) => kept.some((r) => r.cards.includes(s.id))); // 控えがいないのに、尽きた行がある
   let moved = 0;
   for (const r of kept) {
@@ -170,6 +233,9 @@ function walkOffer(D, state, walk, roll, label, seen) {
     const answer = a.type === 'offer' ? next.offers.last.answer : null;
     if (answer && answer !== 'accept') assert.ok(!before.keep || now.keep, `${at}：お断りで、果たせる約束が果たせなくなった`);
     if (answer) seen.answers[answer] += 1;
+    for (const [k, n] of Object.entries(checkDeclined(D, s, next, at))) seen.cards[k] = (seen.cards[k] || 0) + n;
+    if (now.first) seen.first += now.first;
+    if (now.waiting) seen.waiting += now.waiting;
     const still = checkStill(D, s, next, at);
     if (still.seen) seen.still += 1;
     if (still.moved) seen.moved += 1;
@@ -198,12 +264,12 @@ const AUTUMN_PARTS = [[1, 50], [51, 100], [101, 150], [151, 200]];
 // 歩き方で、秋を1回ずつ歩く。みんな決まった乱数で、同じ seed なら同じ歩き
 function registerAutumnRows(test, part, years) {
   const [from, to] = AUTUMN_PARTS[part];
-  test(`秋の候補 F1〜F4・約束の最後の1人は断らない・必ずそろう：seed ${from}〜${to} × ${years}年、契約の組み合わせの全部 × 約束を破られた歌手 × 春の選び方 × 打診の歩き方（企画書16.8）`, () => {
+  test(`秋の候補 F1〜F4・大事な歌手は札にいる・断られた札は残る・約束の最後の1人は断らない・必ずそろう：seed ${from}〜${to} × ${years}年、契約の組み合わせの全部 × 約束を破られた歌手 × 春の選び方 × 打診の歩き方（企画書16.8）`, () => {
     const D = loadEngine();
     const E = D.engine;
     const combos = contracts(D.config);
     assert.equal(combos.length, 11);
-    const seen = { walks: 0, small: 0, steps: 0, still: 0, moved: 0, needed: 0, demand: 0, release: 0, promise: 0, answers: { accept: 0, hold: 0, decline: 0 }, rows: {}, combos: {} };
+    const seen = { walks: 0, small: 0, steps: 0, still: 0, moved: 0, needed: 0, demand: 0, release: 0, promise: 0, first: 0, waiting: 0, cards: {}, answers: { accept: 0, hold: 0, decline: 0 }, rows: {}, combos: {} };
     for (let seed = from; seed <= to; seed += 1) {
       const roll = lcg(seed);
       let s = E.create({ seed });
@@ -245,6 +311,8 @@ function registerAutumnRows(test, part, years) {
     assert.equal(Object.keys(seen.combos).length, 11);
     assert.ok(seen.rows[8] > 0 && seen.rows[2] > 0 && seen.small > 0, '8行の年・2行の年・顔ぶれがいちばん少ない年を見ていない');
     for (const k of ['still', 'needed', 'demand', 'release', 'promise']) assert.ok(seen[k] >= 50, `${k} ${seen[k]}`);
+    assert.ok(seen.first >= 200, `大事な歌手 ${seen.first}`);
+    assert.ok(seen.cards.stay >= 500 && seen.cards.budget + seen.cards.steal <= seen.cards.declined * 0.005, `断られた札 ${JSON.stringify(seen.cards)}`);
     assert.ok(seen.moved >= 50, `余った札を移した手 ${seen.moved}`);
     assert.ok(seen.answers.hold >= 50 && seen.answers.decline >= 500, JSON.stringify(seen.answers));
   });

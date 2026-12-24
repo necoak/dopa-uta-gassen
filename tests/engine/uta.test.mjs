@@ -629,7 +629,7 @@ test('I5 の数：歩みの回数（進み方ごと）・開いたイベント�
     assert.equal(c.opened, opened, '開いた数は、勝手に起きたものとケチ進行も入れる（T-106）');
     assert.equal(scheduled, EVENT_ORDER.length, '予定のイベントは9つ（T-701 で8つ、T-703 で声がけ会議が増えた。企画書16.1・16.2）');
     assert.deepEqual(Object.keys(c.spins), ['budget', 'booking', 'bookingReach', 'offer', 'search'], 'スロットは4種類と、出演交渉のリーチの数（T-701：train をなくした。T-716：出演交渉を足した）');
-    const reach = bookingSpins.filter((x) => x.reach).length;
+    const reach = bookingSpins.filter((x) => x.reels[0] === x.reels[1]).length; // 当たりの組も、最後のリールがおそく止まる（回504-1。前の期待：リーチの組だけ）
     assert.ok(bookingSpins.length > 0);
     assert.deepEqual([c.spins.booking, c.spins.bookingReach], [bookingSpins.length, reach]);
     assert.equal(c.spins.search, searchSpins);
@@ -649,7 +649,7 @@ test('I5 の数：歩みの回数（進み方ごと）・開いたイベント�
     // （前の期待：spins + trainSpins + booms。T-701 で trainSpins をなくした）
     // T-716（企画書16.8。docs/api.md 12.9）：出演交渉の結果（回した画面は1つなので1回）も足した
     const notices = spins + 1 + booms + 1 + 1 + cuts;
-    const sec = want.month * t.month + want.week * t.week + want.day * t.day + opened * t.eventFlash + spins * t.budgetSpin + offerSpins * t.offerSpin + searchSpins * t.searchSpin + bookingSpins.length * t.bookingSpin + reach * t.bookingReach + t.showOpen + performs * t.perform + t.result + notices * t.noticeHold;
+    const sec = want.month * t.month + want.week * t.week + want.day * t.day + opened * t.eventFlash + spins * t.budgetSpin + offerSpins * t.offerSpin + searchSpins * t.searchSpin + bookingSpins.length * t.bookingSpin + reach * t.bookingReach + (bookingSpins.length - 1) * t.bookingGap + t.showOpen + performs * t.perform + t.result + notices * t.noticeHold;
     assert.ok(Math.abs(U.yearSeconds(atResult) - sec) < 1e-9, `${U.yearSeconds(atResult)} ${sec}`);
     assert.ok(U.yearSeconds(atResult) < 300, '素通りの年は5分より短い');
   }

@@ -1615,7 +1615,8 @@
     searchSpin: 0.8, // 代わりのスポンサー探しのスロット（見本：800ms）
     // 出演交渉のスロット（企画書16.8。T-716。見本 docs/mock/singer-pick.html：リール3本と結果で約1.2秒、リーチは最後のリールが約0.8秒おそい）。仮（T-708）
     bookingSpin: 1.2, // 1組の回る秒数（結果を出すまで）
-    bookingReach: 0.8, // リーチの組で、最後のリールが止まるまでに延びる秒数
+    bookingReach: 0.8, // はじめの2つがそろった組（当たり・リーチ）で、最後のリールが止まるまでに延びる秒数
+    bookingGap: 0.28, // 1組が止まってから、次の組が回り始めるまで
     showOpen: 1.8, // 本番の始まり（見本：最初の1組までの 1800ms）
     perform: 4.2, // 本番の1組（見本：4200ms）
     result: 5, // 結果と続投の判定から次へ（見本に秒数がないので T-004 の仮の値のまま）
@@ -1627,7 +1628,7 @@
     // 年の進行の自動の進み（month・week・day）と本番の showOpen・perform、result には掛けない
     reducedMotion: 0.25,
     // 「演出」の秒数のキー（reducedMotion を掛けるもの）。画面とテストが同じ一覧を読む（2か所に持たない）
-    effectKeys: ['eventFlash', 'budgetSpin', 'offerSpin', 'searchSpin', 'bookingSpin', 'bookingReach', 'gradeSpin', 'reelStagger'],
+    effectKeys: ['eventFlash', 'budgetSpin', 'offerSpin', 'searchSpin', 'bookingSpin', 'bookingReach', 'bookingGap', 'gradeSpin', 'reelStagger'],
     // リールが2本以上のとき、1本目が止まってから次のリールが止まるまで（見本の 280ms）。各スロットの秒数（budgetSpin など）の中に
     // 収める（yearSeconds の式に足さない。docs/api.md 9.5節）
     reelStagger: 0.28,
