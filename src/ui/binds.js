@@ -6,6 +6,7 @@
 // - ui.nomineeChip(sponsorId, full)：指名の札 span.sg-nominee[data-nominee="<社の id>"]。字は「指名」、full なら「○○の指名」。社がなければ null
 //     歌手の印に付けるとき：ui.singerTag(s, { nominee: true | 'full' })（singer.nominatedBy を見る。src/ui/singer.js）
 // - ui.nomineeLine(v, { sponsorId, singerId, slot }, extra)：指名の1行＝札・歌手（狭い形の印と名前）・枠（「枠は自由」も）。extra はうしろに足す要素
+// - ui.slotNominee(v, singerId)：枠を求められた指名の行（policy.binds の1つ）。曲順の行の「指名」の札に使う（枠が自由・off なら null＝札を出さない）
 // - ui.bindLine(kind, body)：印つきの1行 span.bd[data-bind="<縛りのキー>"]
 // - ui.bindBar(v, phase, opts)：いまの方針の縛り（view.policy.binds）の帯 div.bd-bar。phase の画面に効く行だけ（省くと全部）。なければ null
 //     出演の要求は「演歌・歌謡曲 2/3組」（count / value。足りれば ✓）、問われなくなった指名（off）は offText。
@@ -42,6 +43,11 @@
   ui.nomineeChip = function (sponsorId, full) {
     var sp = sponsorId ? sponsorOf(sponsorId) : null;
     return sp ? el('span', { class: 'sg-nominee', 'data-nominee': sp.id, 'data-nowrap': true, text: (full ? sp.name + 'の' : '') + KIND.nominate }) : null;
+  };
+
+  // いまの方針で、その枠にいることまで約束した指名（枠は自由の指名と、問われなくなった指名（off）は入れない）。なければ null
+  ui.slotNominee = function (v, singerId) {
+    return v.policy.binds.filter(function (b) { return b.key === 'nominate' && b.singerId === singerId && b.slot && !b.off; })[0] || null;
   };
 
   ui.bindLine = function (key, body, cls) {

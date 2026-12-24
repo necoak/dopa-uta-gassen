@@ -256,6 +256,20 @@
     wait: function (seconds) {
       return (seconds * 1000) / (pace.fast ? FAST_FORWARD : 1);
     },
+    // 早送りのボタン（年の進行・本番に共通）。字はいつも「早送り ×3」（「ふつう」に替えると、いまの状態に見える）。早送りのあいだは
+    // aria-pressed="true" で塗り、字の下に小さく「オン」を足す（screens.css の .fast-btn。高さは同じで、字の幅の中に収まるので、隣の主ボタンは動かない）
+    fastButton: function (cls, onclick) {
+      var b = el('button', { type: 'button', class: 'ghost fast-btn ' + cls, onclick: onclick }, [el('span', { 'data-nowrap': true, text: '早送り ×' + FAST_FORWARD })]);
+      ui.pace.paintFast(b);
+      return b;
+    },
+    // ボタンの見た目を、いまの速さに合わせる（描き直さない）。「オン」は aria-pressed と同じことなので読み上げない
+    paintFast: function (b) {
+      b.setAttribute('aria-pressed', pace.fast ? 'true' : 'false');
+      var on = b.querySelector('.fast-on');
+      if (on) b.removeChild(on);
+      if (pace.fast) b.appendChild(el('span', { class: 'fast-on', 'aria-hidden': 'true', text: 'オン' }));
+    },
   };
 
   // ---- 状態（エンジンを呼ぶだけ） ----

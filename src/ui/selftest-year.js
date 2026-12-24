@@ -402,6 +402,51 @@
     return bad.length ? bad.join('、') : { ok: true, detail: screenName + '：' + guard + 'ms までは進まず、それからは進む（早送りの待ち ' + Math.round(fastWait) + 'ms）' };
   });
 
+  // 早送りのボタン（年の進行・本番）：字はいつも「早送り ×3」。早送りのあいだだけ塗り・「オン」・aria-pressed="true" で、実際の速さと合う。
+  // 切りかえても、ボタンと隣の主ボタンの場所と大きさが変わらない
+  [['year', '.y-fast'], ['show', '.sh-fast']].forEach(function (z) {
+    ui.registerSelfTest(z[0] + '：早送りのボタンの字は変わらず、早送りのあいだだけ塗りと「オン」。隣のボタンが動かない', function (ctx) {
+      var b = function () { return ctx.root.querySelector(z[1]); };
+      if (!b()) return z[0] === 'show' && view().show.done ? { ok: true, detail: '全員のあと（ボタンなし）' } : '早送りのボタンがない';
+      var second = Dopa.config.timing.perform;
+      var look = function () {
+        var on = b().querySelector('.fast-on');
+        var fast = ui.pace.fast();
+        if (ui.pace.wait(second) !== (second * 1000) / (fast ? ui.pace.fastForward : 1)) return '速さが早送りの状態と合わない';
+        if (b().firstChild.innerText !== '早送り ×' + ui.pace.fastForward) return '字が「' + b().firstChild.innerText + '」';
+        if (b().getAttribute('aria-pressed') !== String(fast)) return 'aria-pressed が ' + b().getAttribute('aria-pressed') + '（早送り ' + fast + '）';
+        if (!!on !== fast || (on && (on.innerText !== 'オン' || !on.getBoundingClientRect().height))) return '「オン」の印が ' + !!on + '（早送り ' + fast + '）';
+        var r = b().getBoundingClientRect();
+        if (on && (on.getBoundingClientRect().bottom > r.bottom || b().firstChild.getBoundingClientRect().top < r.top)) return '字がボタンからはみ出す';
+        return null;
+      };
+      var box = function () {
+        return [b(), ctx.root.querySelector('.screen > .actions [data-primary]')].map(function (n) {
+          var r = n.getBoundingClientRect();
+          return [r.left, r.top, r.width, r.height].join(' ');
+        }).join(' / ');
+      };
+      var bad = look();
+      if (bad) return bad;
+      if (ui.app.screen === 'year' && ui.yearRun.state().flash) return { ok: true, detail: '知らせの見本（切りかえは、ほかの見本で見る）' };
+      var was = ui.pace.fast();
+      var boxes = [];
+      var fills = [];
+      for (var i = 0; i < 2 && !bad; i++) {
+        boxes.push(box());
+        fills.push(getComputedStyle(b()).backgroundColor);
+        b().click();
+        if (ui.pace.fast() !== (i ? was : !was)) bad = '押しても切りかわらない';
+        bad = bad || look();
+      }
+      if (ui.pace.fast() !== was) b().click();
+      if (bad) return bad;
+      if (boxes[0] !== boxes[1]) return '切りかえるとボタンの場所か大きさが変わる（' + boxes.join('　') + '）';
+      if (fills[0] === fills[1]) return '早送りのあいだも色が同じ';
+      return { ok: true, detail: '字は同じ・場所も同じ' };
+    }, { screen: z[0] });
+  });
+
   // H-065 (5)（T-709）：ほかの画面から年の進行に入ってすぐ（ui.notice.tapGuardMs より前）のタップでは、止める・早送りが効かない。
   // ちょうどその長さからは効く。キーボードの押し方（detail 0）はすぐ効く。止める・早送りの描き直しでは、入った時刻が変わらない
   ui.registerSelfTest('year：入ってすぐのタップでは「止める」「早送り」が効かず、そのあとは効く（H-065 (5)）', function (ctx) {

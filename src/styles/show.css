@@ -506,6 +506,15 @@
 .od-row.fits .sg-theme {
   display: none;
 }
+/* 指名の札（T-714）：求められた枠の字は、ほかに大事な札がなく、幅のある行だけ（ない行は、左の位置の札か「約束」の札で分かる） */
+.od-nom-to {
+  display: none;
+}
+@media (min-width: 340px) {
+  .od-row:not(.busy) .od-nom-to {
+    display: inline;
+  }
+}
 /* 高い画面で8組が入らないとき（screen-show.js が付ける）：印は1行だけ。動いた印・話題・効き目を持ち味より先に並べる */
 .order.tight .od-tag-line .stag {
   height: 24px;
@@ -570,8 +579,8 @@
   height: 24px;
   overflow: hidden;
 }
-.order.rows-narrow .busy .stag > :not(.sface):not(.sg-booked):not(.sg-surged):not(.sg-fate):not(.fit-chip),
-.order.tight .busy .stag > :not(.sface):not(.sg-booked):not(.sg-surged):not(.sg-fate):not(.fit-chip) {
+.order.rows-narrow .busy .stag > :not(.sface):not(.sg-nominee):not(.sg-booked):not(.sg-surged):not(.sg-fate):not(.fit-chip),
+.order.tight .busy .stag > :not(.sface):not(.sg-nominee):not(.sg-booked):not(.sg-surged):not(.sg-fate):not(.fit-chip) {
   order: 1;
 }
 /* 大事な札が3つそろう行（約束の枠・ラスト・★効くなど）は、ジャンルとランクの次に譲る前に、札どうしを詰めて1行に入れる（T-713） */
@@ -579,6 +588,8 @@
 .order.tight .full .stag {
   gap: 2px;
 }
+.order.rows-narrow .full .stag > .sg-nominee,
+.order.tight .full .stag > .sg-nominee,
 .order.rows-narrow .full .stag > .sg-booked,
 .order.tight .full .stag > .sg-booked,
 .order.rows-narrow .full .stag > .sg-surged,
@@ -839,8 +850,18 @@
     padding: 0 1px;
   }
   .order .last.busy .sg-booked::before,
-  .order .last.full .stag > .sface {
+  .order .last.full .stag > .sface,
+  .order .nominated.full .stag > .sface {
     display: none;
+  }
+  /* 指名・約束の枠・ラスト・★ の4つが並ぶ行（いちばん多い形）も1行に入れる */
+  .order .nominated.full .stag > .sg-nominee,
+  .order .nominated.full .stag > .sg-booked,
+  .order .nominated.full .stag > .sg-fate,
+  .order .nominated.full .stag > .sg-surged,
+  .order .nominated.full .stag > .fit-chip {
+    padding: 0;
+    letter-spacing: -0.03em;
   }
 }
 
@@ -1378,11 +1399,6 @@
   max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-
-.show .actions .sh-fast {
-  flex: none;
-  padding: 8px 12px;
 }
 
 /* 高さが小さい端末では、グラフを低くして組の一覧の箱を残す */

@@ -66,6 +66,26 @@
   background: var(--bg);
 }
 
+/* 早送りのボタン（年の進行・本番。app.js の ui.pace.fastButton）。早送りのあいだは塗って、字の下に「オン」。
+   字の太さは変えない（幅が変わって隣の主ボタンが動く）。2行でも 44px に収める。#33291a と #f3c04b は 8.5:1 */
+.screen button.fast-btn {
+  flex: none;
+  padding: 0 12px;
+  line-height: 1.2;
+}
+.fast-btn > span {
+  display: block;
+}
+.screen .fast-btn[aria-pressed="true"] {
+  border-color: #8a5a06;
+  background: #f3c04b;
+  color: #33291a;
+}
+.fast-btn > .fast-on {
+  font-size: var(--fs-min);
+  font-weight: 700;
+}
+
 .chip {
   display: inline-block;
   padding: 1px 8px;

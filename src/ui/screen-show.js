@@ -161,6 +161,7 @@
     var tori = i === o.ootoriIndex ? 'ootori' : i === o.toriIndex ? 'tori' : null;
     var n = o.slots.length;
     var away = isAway(slot);
+    var nominee = ui.slotNominee(v, slot.singerId);
     var pos = posChip(slot, 'od-pos');
     if (pos && tori) pos.setAttribute('data-tori', tori);
     // T-605：真ん中は 名前 ／ 印（顔・ジャンルの印・ランク・持ち味の札・★テーマ。低い画面は狭い形）で、1つのボタン（押すとくわしく見るシート。
@@ -175,8 +176,10 @@
       });
       fit = fitChip(o, i);
       if (fit) tag.appendChild(fit);
+      // T-714：枠を求められた指名の歌手の「指名」（動いても残る）。枠どおりのあいだは、入る所では「→大トリ」と求められた枠も書く
+      if (nominee) tag.insertBefore(ui.nomineeChip(nominee.sponsorId), tag.querySelector('.sg-booked, .sg-fate, .sg-surged, .fit-chip')).appendChild(el('span', { class: 'od-nom-to', text: '→' + slotShort(nominee.slot) }));
     }
-    var marks = (away ? 1 : 0) + (s && s.surged ? 1 : 0) + (slot.lastStage ? 1 : 0) + (fit ? 1 : 0);
+    var marks = (nominee ? 1 : 0) + (away ? 1 : 0) + (s && s.surged ? 1 : 0) + (slot.lastStage ? 1 : 0) + (fit ? 1 : 0);
     var main = s
       ? el('button', {
         type: 'button',
@@ -197,10 +200,11 @@
       ])
       : el('span', { class: 'od-main' }, [el('span', { class: 'od-name', 'data-name': 'clip', text: slot.singerId })]);
     return el('li', {
-      class: 'od-row team-' + slot.team + (moved ? ' moved' : '') + (tori ? ' is-' + tori : '') + (s && s.surged ? ' hot' : '') + (slot.lastStage ? ' last' : '') + (away ? ' away' : '') + (fit ? ' fits' : '') + (marks ? ' marked' : '') + (marks > 1 ? ' busy' : '') + (marks > 2 ? ' full' : ''),
+      class: 'od-row team-' + slot.team + (moved ? ' moved' : '') + (tori ? ' is-' + tori : '') + (s && s.surged ? ' hot' : '') + (slot.lastStage ? ' last' : '') + (away ? ' away' : '') + (fit ? ' fits' : '') + (nominee ? ' nominated' : '') + (marks ? ' marked' : '') + (marks > 1 ? ' busy' : '') + (marks > 2 ? ' full' : ''),
       'data-index': i,
       'data-singer': slot.singerId,
       'data-away': away ? slot.booked : null,
+      'data-nominee-slot': nominee ? nominee.slot : null,
     }, [
       el('span', { class: 'od-left' }, [
         pos,
@@ -535,7 +539,7 @@
   //   見本・開き直しなどイベントのない描き直しでも同じ発表を出す）と音 fanfare。
   //   見本と、演出を動かさないとき（ui.still）は、全員のあとすぐ発表
   // - 止める：リールをその場で止め、待ちの残りを覚え、曲を止める（「▶ 進める」で残りから続ける。曲は次の組から）。
-  //   早送りの切りかえ：いまの待ちの残りは変えない（次の組の待ちから新しい速さ）。描き直さず、ボタンの字だけを直す
+  //   早送りの切りかえ：いまの待ちの残りは変えない（次の組の待ちから新しい速さ）。描き直さず、ボタンの見た目だけを直す
   // - タイマーはいつも1つ：リールが回っているあいだはリールのタイマー（ui.reel）だけ、止まったら待ちの残りのタイマー（showRun.timer）
   // - 見本（ui.still）では、ui.motion.live(true) を呼ぶまで演出を動かさず、音を求めない
   var GRADE_FX = 'reel:grade'; // 出来のリールの演出の名前（ui.motion.log の name・data-fx）
@@ -691,18 +695,10 @@
     redraw();
   }
 
-  function fastLabel(fast) {
-    return fast ? 'ふつう ×1' : '早送り ×' + ui.pace.fastForward;
-  }
-
-  // 早送りの切りかえ：いまの待ちの残りとリールはそのまま（次の組から新しい速さ）。描き直さずにボタンの字を直す
+  // 早送りの切りかえ：いまの待ちの残りとリールはそのまま（次の組から新しい速さ）。描き直さずにボタンの見た目を直す
   function toggleFast(e) {
     ui.pace.toggleFast();
-    var b = e && e.currentTarget;
-    if (!b) return;
-    var fast = ui.pace.fast();
-    b.setAttribute('aria-pressed', fast ? 'true' : 'false');
-    b.textContent = fastLabel(fast);
+    ui.pace.paintFast(e.currentTarget);
   }
 
   // 画面に描いている本番の値（リールが回っているあいだは perform の前の view.show。そのほかは view.show）
@@ -1037,7 +1033,6 @@
       grow = { from: prev[prev.length - 1].minute, to: sh.curve[sh.curve.length - 1].minute };
     }
     var paused = ui.pace.paused();
-    var fast = ui.pace.fast();
     // T-620：全員のあとでリールが止まっていれば（勝ち組の発表）知らせだけの画面。「まもなく結果へ進む」の1行と減っていく帯を主ボタンの上に
     // 出す（主ボタン「結果へ」は残す：押せばすぐ。T-607 の予算会議の「決めて先へ」と同じ形）。最後の組のリールが回っている
     // 途中は今までどおり「結果へ」だけ（押すとリールと曲を止めて結果へ）
@@ -1045,13 +1040,7 @@
     var actions = showDone
       ? ui.primaryRow('結果へ', ui.findAction('proceed'))
       : el('div', { class: 'actions row' }, [
-        el('button', {
-          type: 'button',
-          class: 'ghost sh-fast',
-          'aria-pressed': fast ? 'true' : 'false',
-          text: fastLabel(fast),
-          onclick: toggleFast,
-        }),
+        ui.pace.fastButton('sh-fast', toggleFast),
         el('button', {
           type: 'button',
           class: 'primary sh-pause',

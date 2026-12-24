@@ -535,7 +535,6 @@
     // 年をまたいだ知らせ（T-607 から止めない。T-302 の「知らせがあるあいだは止めておく」をやめた＝PO の判断 (11)、D-051 の置き換え）
     var news = newYearBox(v) || midBox(v);
     var paused = ui.pace.paused();
-    var fast = ui.pace.fast();
     var screen = el('div', { class: 'screen year fit' + (flash ? ' flashing' : '') }, [
       el('div', { class: 'y-top' }, [when, budget]),
       el('div', { class: 'y-target-row' }, [
@@ -554,19 +553,13 @@
       flash ? el('div', { class: 'y-flash-veil', 'aria-hidden': 'true', onclick: flash.hold ? flashTap : null }) : null,
       flashBox(),
       el('div', { class: 'actions row' }, [
-        el('button', {
-          type: 'button',
-          class: 'ghost y-fast',
-          'aria-pressed': fast ? 'true' : 'false',
-          text: fast ? 'ふつう ×1' : '早送り ×' + FAST_FORWARD,
-          onclick: function (e) {
-            if (tooSoon(e)) return;
-            // 出ている知らせの長さは変えない（次の知らせから新しい速さ）。描き直しの schedule が残りでタイマーを入れ直すので、
-            // 切りかえの前に残りを減らしておく（止めているあいだは holdFlash 済み。T-406）
-            if (!ui.pace.paused()) holdFlash();
-            ui.pace.toggleFast();
-            redraw();
-          },
+        ui.pace.fastButton('y-fast', function (e) {
+          if (tooSoon(e)) return;
+          // 出ている知らせの長さは変えない（次の知らせから新しい速さ）。描き直しの schedule が残りでタイマーを入れ直すので、
+          // 切りかえの前に残りを減らしておく（止めているあいだは holdFlash 済み。T-406）
+          if (!ui.pace.paused()) holdFlash();
+          ui.pace.toggleFast();
+          redraw();
         }),
         el('button', {
           type: 'button',
@@ -703,6 +696,13 @@
       daily: preset(inYear(function (v) {
         return v.date.month === 12 && v.date.dayOfMonth === 28;
       }), 50),
+      // 早送りのあいだ（左下のボタンに色が付き「オン」）。進みは止めた静止画
+      fast: function (seed) {
+        ui.yearRun.reset(true);
+        ui.newGame(seed);
+        ui.pace.toggleFast();
+        return true;
+      },
       // 1年目の4月の、予算会議の知らせが出ている途中（予定のイベントの知らせ。止めた静止画）
       flash: function (seed) {
         ui.yearRun.reset(true);

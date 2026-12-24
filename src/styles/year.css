@@ -213,11 +213,6 @@
   font-size: var(--fs-label);
 }
 
-.year .actions .y-fast {
-  flex: none;
-  padding: 8px 12px;
-}
-
 /* 年をまたいだ知らせ（引退・デビュー。T-210）。知らせがある 4月1日だけ出る（ほかの日の見た目は変わらない） */
 .y-news {
   flex: none;
