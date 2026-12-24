@@ -2,6 +2,8 @@
 
 持ち主：PM（変えるときは PM の承認が要る。`CLAUDE.md`）。
 
+更新：2026-12-24（**M7 の計画：歌手選びは1枠3人まで**。PM。企画書16.8（ユーザーの決定 D-086）の約束の**案**を 12.9 に足した。12.2・12.3・12.7 と7節の `offer`・`booking` の選び方を置き換える【変える】。10節の終わりに変えるところをまとめた）
+
 更新：2026-12-22（**M7 の計画：声がけ制**。PM。企画書16節（ユーザーの決定 D-073）の約束の**案**を、新しい12節「声がけ制の約束の案」にまとめて足した（どれも「案」の印付き。実装はまだない）。育成スピンを外す（【変える】12.1）、声がけ会議（12.2）、約束を守る・破る（12.3）、謹慎と引退宣言（12.4）、スポンサーの縛りを声がけに寄せる（12.5。11.5 を置き換える）、保存（12.6）、sim の2つの AI（12.7）、タップ（12.8）。11.3 の `train` の行と 11.5 は12節で置き換える。PO の判断（`docs/backlog.md` の「PO の判断（回400）」）で推奨と違うものが決まったら、回402 の pm が直す。実装のあと回484 の pm が「案」を外して各節に写す）
 
 更新：2026-12-20（**回320-1 タップの手当て**。PM。11.3 に (r3)（知らせだけの画面に、打診のそろったあと・本番の全員のあと・ケチ進行で0以上に戻ったあとを足す）と (r4)（操作 `autoCut`＝おまかせで削る）の**案**を足し、(r2) の `cut` の注と秒数の行を合わせた。どれも【足す】（いまある操作・view の意味は変えない。`autoCut` は `actions()` の並びのいちばん後ろ）。実装は T-619（dev-engine）・T-620（dev-ui）。PO の判断 (k2)(k3)（`docs/backlog.md` の M6「タップの手当て（回320-1）」）が (b) なら、その分を消す。回362 の pm が実装に合わせて案の印を外し、4節・5節・9.5節に写す）
@@ -851,7 +853,7 @@ T-152 で決まった中身（回85 では「暫定。dev-engine が決めてよ
   sponsor:  { max, options: [{ id, name, industry, add, condition, picked, canPick }], addTotal } | null,  // phase sponsor
   news:     { kind, kindLabel, sponsorId, sponsorName, headline, delta,
               canSearch, searched, found, replacement: { id, name, add } | null } | null,  // phase news
-  offer:    { need, count, fees: [{ key, label, rate }], last: { singerId, answer, answerLabel } | null,
+  offer:    { need, count, fees: [{ key, label, rate }], last: { singerId, answer, answerLabel } | null,   // rows は T-717 から 12.9 の形
               rows: [{ singerId, state, refusal: { low, standard, high } }],   // state は 'free'・'cast'・'declined'・'held'
               canProceed, blockers: [文] } | null,                                   // phase offer
               // refusal.<fee> = { amount, p, pLabel, reasons: [{ text, delta }] }（U9。乱数を引かない）
@@ -1690,6 +1692,8 @@ Dopa.sim.stats(rows) -> { n, dropoutYearRate, decidedAtLastRate, avgRatingMean, 
 
 2026-12-19 M6 の計画の11節の書き足し（案。実装はまだない）：**約束の意味を変える案**が2つある。(1) 11.3 の (r1') `plan`・`sponsor`・`stage` を開いたときにおすすめを選んだ state で始める（4.1節の `plan` 3タップと5節の `actions()` の `plan` の行の意味が変わる）。(2) 11.5 のスポンサーの縛り（`condition` を `binds` に替える、`missPenaltyRate`・`sponsorChecks` をなくす、指名の歌手への打診は必ず承諾、`offer.rows` の並びで指名の歌手が先、`stageBan` の演出は選べない、発表・曲順の `proceed` で撤退が起きる、スポンサー営業から先の乱数の順が変わる）。理由：企画書15.3・15.6（ユーザーの issue #1・#7。PO 2026-12-19）。ほかの案（11.1 の値、11.2・11.4 の view、11.3 の `recommended`・`notice`、11.5 の `nominatedBy`・`breaks`・`policy.binds`・`sponsorBroken`）は足すだけと PM は読んだ。PO がシニアPM に相談して決める（`docs/backlog.md` の M6 の回301）
 
+2026-12-24 の 12.9 の書き足し（企画書16.8・D-086。案。実装はまだない）：**約束の意味を変える**。(1) 春：操作 `pickBooking`・`clearBooking` をなくして `toggleCandidate`・`pickTier` に、`booking.rows` を顔ぶれの全員から5行×3枚に、`proceed` を2段（回す → 閉じる）に。(2) 秋：`offer.rows` を顔ぶれの全員から空いた枠ごとの3枚に、`release` を `offer.booked` へ。頼めるのは札の歌手だけ。(3) sim の2つの AI の選び方（T-703 で「変えない」とした決め方）。(4) 乱数を引く順（会議の1回目の `proceed` で組の数だけ増える）。理由：ユーザーの決定 D-086。
+
 ## 11. M6 の約束の案（テストプレイからの改善。2026-12-19 PM。**案**）
 
 企画書15節（issue #1〜#7。2026-12-19 PO）のための約束の**案**。実装はまだない。実装のあと、M6 の記録の回（`docs/backlog.md` の M6 の割り当て表の回362）の pm が実装と報告に合わせて「案」の印を外し、関係する節（3.1節・4.1節・5節・7節・9節・9.5節）に書き写す。名前は案で、dev-engine が変えたら報告に書く。
@@ -1865,6 +1869,8 @@ view  singer = { …（7節・11.2）, star: bool, trait: { key, label, short, t
 
 ### 12.2 声がけ会議（企画書16.2・16.3。T-703）
 
+> **選び方は 12.9 が正**（企画書16.8。D-086）：(v1) の `config.booking.slots`・お金・残りの取り分け・合流・イベント枠の効き目はこの節のまま。(v4) の `rows`、(v5) の `pickBooking`・`clearBooking`、(v6) のおすすめの選び方、`state.booking` の形は 12.9 で置き換える。
+
 ```js
 config.events: [budget, plan, sponsor, booking, offer, stage, announce, order, show]   // (v0) sponsor → booking の順（PO の判断 (b3)。D-074）
 config.calendar.eventDates.booking = { month: 5, day: 26 }                           //     sponsor は 5月19日へ（(b3)。企画書16.2）
@@ -1907,6 +1913,8 @@ budget(view).lines[] = { key, label, value, pending? }                  // (v7) 
 - 【変える】4.1節の1年の最少タップに `booking` の 1（おすすめのまま「決めて先へ」）を足し、`train` の 3 を消す
 
 ### 12.3 約束を守る・破る（企画書16.3・16.4。T-704）
+
+> (w3) の `offer.rows` の形は 12.9 で置き換える（`release` は `offer.booked[]` へ移る。中身は同じ）。
 
 ```js
 state.bookings[].moved, mood                                             // (w1) 動かした・機嫌の下がり（0 か負の数）
@@ -1984,6 +1992,8 @@ policy.binds: [{ sponsorId, key, text, screens: [phase] }]   result.sponsorBroke
 
 ### 12.7 sim の2つの AI（9.5節。T-703〜T-707）
 
+> 声がけと打診の選び方は 12.9 の終わりで置き換える（候補の札の中から選ぶ）。
+
 - **balanced**（声がけ。D-075 で書き直した）：
     - **1組選ぶたびに数え直す**（いまの `decideOffer` と同じ）：選んだ歌手の届き方（届く世代）をいまの届き方に足してから、残りの歌手の点（届く世代の埋まり具合 × 重み。`decideOffer` と同じ点）を数え直し、点のいちばん高い歌手を次に選ぶ。最初にまとめて点を数えて上から取る形にしない（シニアPM の近似で、この違いで I3 が約3.6 と約0.8 に分かれた）
     - **払える範囲は全額で数える**：その歌手の声がけ料＋残り（12.2 の `deposit ＋ rest`）を足していき、「`budget.left` − 選んだ歌手の全額の合計 − 声がけで埋まらない出場の枠（`perTeam × 2` − 選んだ数）を顔ぶれのいちばん安い歌手たち（相場の安い順。選んだ歌手を除く）で埋めた額」が予備費（`config.sim.reserve` × 予算の合計）以上に残るあいだだけ選ぶ。収まる歌手がいなくなるか6組で止める
@@ -1999,3 +2009,114 @@ policy.binds: [{ sponsorId, key, text, screens: [phase] }]   result.sponsorBroke
 
 - 1年の最少のタップ：`train` の 3 をなくし、`booking` の 1 を足す（おすすめを選んだ状態で開くので「決めて先へ」1つ）
 - T-601 の道具（`docs/qa/tap-count.tpl.js`）の「何を1タップと数えるか」の表：育成スピンの行を消し、声がけ会議の行を足す（**PO の判断 (b14)**。おまかせ：主ボタン1。手で決める：balanced の AI の声がけを、開いたときの選択から変えた枠ごとに「枠を押す1＋歌手を押す1」、決めて先へ1）。**手で決める通し方では、声がけ会議を閉じたときの声がけ（枠と歌手）が balanced の AI の声がけと同じことを道具が確かめる**（違えば道具の誤りとして止まる。D-075）。**M7 で足した止まる画面**（声がけ会議・取り消しや調整の2回押し・引退の歌手の提示・謹慎の降板の画面など）は、**押した数で数える**、の1行を表に足す（D-075）。目標（M6 の前の基準から手で決める3割・おまかせ4割）は変えない（企画書16.6）
+
+### 12.9 歌手選びは1枠3人まで（企画書16.8。D-086。T-716 春・T-717 秋。2026-12-24 PM。**案**）
+
+12.2 の操作と `booking.rows`、12.3 (w3) と 7節の `offer.rows`、12.7 の AI の選び方を**この節で置き換える**【変える】。お金・約束・引退宣言・活動自粛・急上昇・スポンサーの判定（12.2〜12.5 のほか）は変えない。数値はどれも仮（T-708）。
+
+```js
+// ---- config ----
+config.booking.rows  = [ { key, label, note, slots: [枠のキー] } ]          // openers［opener1・opener2］・midpoint・feature・tori・ootori の5行。選べる数 take ＝ slots の数
+config.booking.cards = 3                                                  // 1行の札の上限（秋・ケチ進行の相手も同じ 3 を見る）
+config.booking.tiers = [ { key, label, prob, value, symbol } ]            // favorite 本命 0.7・1／rival 対抗 0.4・2.5／longshot 大穴 0.15・8
+config.booking.spin  = { symbols: [キー], reachRate }                     // リールの目の種類と、外れたときにリーチ（2つそろって外れる）になる割合
+config.booking.labels = [ { key, label, text, when } ]                    // ひと言の札。並びが優先順
+config.timing.bookingSpin・bookingReach                                   // 1組の回る秒数・リーチで延びる秒数（演出なので effectKeys に入れる）
+// ---- state ----
+state.booking  = { stage: 'pick'|'spun', rows: [{ key, cards: [{ singerId, tier }], picks: [singerId（選んだ順）] }], spins: [spin] | null } | null
+state.bookings[] += { tier, prob, hit: bool, boost }                      // 12.2 (v2) の行に足す。boost は当たれば tiers の value、外れれば 0
+state.offers.rows = [{ key, cards: [singerId], filledBy: singerId|null }] // 打診を開いたときに作る（年の始めの形にはない。cutOut と同じ扱い）
+state.cast[] += { place }                                                 // 打診で入った歌手の行のキー（約束ではない。最初の曲順だけに使う）
+counts.spins.booking                                                      // 回した組の数
+// ---- 操作 ----
+{ type: 'toggleCandidate', singerId }  { type: 'pickTier', tier }  { type: 'proceed' }   // 春。pickBooking・clearBooking はなくす
+{ type: 'offer', … }・autoOffer・offerFarewellStage・releaseBooking・proceed              // 秋は前のまま（頼めるのは札の歌手だけ）
+// ---- view ----
+booking(view) = { stage, rows: [{ key, label, note, take, cards: [card] }], spins: [spin] | null, hits: { count, total } | null,
+                  demands: [demand], slots（12.2 (v4) のまま）, totals, leftAfter, breaks, leftAfterBreaks,
+                  recommended: { picks: { <行のキー>: [singerId] }, reason }, blockers: [] }
+card   = { singerId, tier, prob, value, labels: [{ key, label, text }]（1〜2）, deposit, rest, picked, slot, nominatedBy, demandedBy: [sponsorId] }
+demand = { sponsorId, text, value, count, lack, ok }                      // 出演の要求。count はいまの選び方で当てはまる組数、ok は「秋の空きまで使えばまだ果たせる」
+spin   = { slot, singerId, tier, prob, value, hit, reach, reels: [目のキー ×3] }   // 並びは回る順＝曲順の前から
+offer(view)   = { need, count, fees, farewellFee, last, canProceed, blockers（前のまま）, demands: [demand],
+                  booked: [{ singerId, slot, release }],                  // 声がけ済み（曲順の並び）。release は 12.3 (w3) のまま
+                  rows: [{ key, label, note, filledBy, demand: bool, cards: [ocard] }] }
+ocard  = { singerId, state: 'free'|'held'|'declined'|'cast', refusal, farewellStage, displaces, labels, demandedBy, boost: number|null }
+singer(view)  += hit: { tier, boost } | null      show・order の行 += hitBoost     performed += hit・hitBoost     show.extras の kind += 'hit'
+// ---- イベント ----
+bookingSpun { spins: [spin], count, total }       selected { what: 'booking', value: { row, picks } }
+```
+
+**春の候補（T-716）**
+
+- **開いたときに1回だけ決めて `state.booking.rows` に持つ**（乱数を引かない。選んでいる途中で変わらない。同じ state なら同じ候補）。保存は年の始めだけ（8.1節）なので、会議の途中の保存はなく、古い保存の手当ては要らない（年の始めの `booking` は null のまま）
+- 必ず守ること（テストで見る）：
+    - **K1** 1行に3枚まで、1人は1行だけ、どの行も1枚以上（`openers` は2枚以上）。去年の約束を破られた歌手（`canPick` false だった歌手）は出さない
+    - **K2** 行の中は人気の高い順（同じなら顔ぶれの並び）で、前から本命・対抗・大穴
+    - **K3** 契約した会社の指名の歌手は、`binds.nominations` の `place` の枠がある行にいる
+    - **K4 出演の要求を必ず果たせる**：指名を守ったまま、**春の6枠の選び方だけで**、契約した会社の出演の要求を全部果たせる組み合わせが1つ以上ある（いまの縛りでは指名＋要求の合計が最大6なので足りる。config を変えて6を超えたら、秋の分も入れた8枠で）
+    - **K5** `feature` の行に、テーマに合う歌手がいれば1人以上（指名・約束の歌手で3枚が埋まる年を除く）
+- 作り方（dev-engine が変えてよい。K1〜K5 が決まり）：①指名の歌手をその行へ → ②要求に足りない分を、多くの要求に当てはまる人・人気の高い人から選び、**選べる数の空いた行に1人ずつ**置く（②までで「約束どおりの組み合わせ」が1つできる＝K4 の保証はこの1か所） → ③1枚目を イベント枠（テーマに合う人）→大トリ→トリ→中締め→はじめの2組 の順に人気の高い人で埋める → ④2枚目は残りの人気の上半分、3枚目は下半分から、その行にまだいない「いちばん届く世代」の人を先に → ⑤行の中を人気順に並べて段を付ける。PM の試し（この作り方。2つの AI で、のべ約2.9万年。去年約束を破った歌手がいない年だけ）：K4 が破れた年 0、札は 15枚が98%・14枚が2%
+- **札が15枚に足りない年**（顔ぶれは14〜18人。去年約束を破った数だけ減る）：3枚目を 中締め → イベント枠 → トリ → 大トリ → はじめの2組 の順に減らし、それでも足りなければ2枚目を同じ順に。K4 の札は減らさない。2枚の行は本命・対抗
+- **おすすめ**（12.2 (v6) を行の中に当てはめる）：指名 → イベント枠のテーマに合う人 → 大トリから前へ、行の中の人気の高い順に、使える額（`share`）に収まり、要求の席を残せる人。使える額に収まらなければ、その行のいちばん安い人が予算の残りに収まるならその人、収まらなければ空き
+
+**春の操作**
+
+- `toggleCandidate`：選んでいる札なら外す（空き＝9月に探す）。選んでいない札なら入れる。満杯なら入れ替わる（`openers` は先に選んだほうと。指名の歌手は後回し）。`pickTier`：全部の行でその段の札を選ぶ（指名の歌手は残す。その段がない行は1つ左の段。`openers` の2人目は、本命→対抗、対抗→本命、大穴→対抗）。どちらも元に戻せる
+- `openers` で2人選んだら人気の低いほうが `opener1`、1人なら `opener1`
+- `actions()`：`pick` では `proceed` → 札ごとの `toggleCandidate` → `pickTier` ×3。`spun` では `proceed` だけ
+- **`demands`**：`ok` が false（選んだ歌手と残りの席では足りない）でも進める。判定はいまどおり発表の確定（12.5）。画面が選ぶ場面で知らせるための値。計算は `binds.lacks`・`leavesRoom` と同じ物差し
+
+**出演交渉のスロット**
+
+- 1回目の `proceed`（`pick`）：札を固め、選んだ歌手ごとに**乱数を1つずつ**（回る順）引いて `spins` を決め、`stage: 'spun'` にする。イベントは `bookingSpun`。**お金・縛りはまだ動かさない**。選んだ歌手が0人なら、回さずにそのまま閉じる
+- 2回目の `proceed`（`spun`）：**いまの `closeBooking` をそのまま**行い（`bookingClosed` → `sponsorBroken` → `eventClosed` → `fed` → 0を割ればケチ進行）、`spins` の結果を `bookings` の行に写す。取り返しのつかない確定は1回目（ここで2回押しと見込みを出す。もう選び直せない）。PO の案（1回目でお金まで動かす）から変えた理由：イベントの順・履歴・ケチ進行の道が前のままで済み、結果の段は見せるだけにできる
+- 1つの乱数 r から全部決める：r < `prob` なら当たり（3つ同じ＝その段の `symbol`）。外れのうち `reachRate` の割合はリーチ（はじめの2つが同じ、3つ目が違う）、残りはばらばら（はじめの2つが違う）。違う目は `symbols` の並びから決まった順で選ぶ（乱数を足さない）
+- `spun` は**知らせだけの画面**（11.3 (r2)。`config.notice.phases` に `{ phase: 'booking', when: 'spun' }`）：触らなければ数秒で年の進行へ戻る。だから1年の最少タップは増えない
+- `yearSeconds`（9.5節）に 回した組の数 × `bookingSpin`（リーチの組は ＋`bookingReach`）と `noticeHold` を足す
+
+**本番の上乗せ**
+
+- 当たった歌手（`bookings` の `boost`）が歌う時間の自局の数字に `boost` を足す。`show.surged` と同じく声がけの行だけで決まり、乱数を引かない。位置では変わらない。**世代の取りこぼしの係数（`shortfall`）は掛けない**（掛けたあとに足す）。札に出した「+8」がそのとおり効くようにするため（係数は popular の半分の年で 0.85 以下、低い年は 0.5。PO の判断 (c1)）
+- 活動自粛・ほかの場での引退・取り消し・降板では `booking.drop` が行を外すので、上乗せも消える。枠を動かしただけなら残る（調整費と機嫌は前のとおり）
+- `performed`・曲順の行・`show.extras`（文は `show.texts.extras.hit`「出演交渉の当たり：{names}」）に出す
+
+**ひと言の札**（`labels`。条件は config。上から見て当てはまるものを2つまで。`feature` の行だけ「テーマに合う」を先頭に）
+
+| 並び | 札 | 当てはまる歌手（仮） |
+| --- | --- | --- |
+| 1 | お騒がせ | 持ち味 `scandal` |
+| 2 | 急上昇の予感 | 勢いが60以上、または持ち味 `soughtAfter` |
+| 3 | 化けるかも | 持ち味 `clutch`・`erratic` |
+| 4 | 若者に人気 | 持ち味 `youth`、またはいちばん届く世代が10代・20代 |
+| 5 | 全世代に人気 | 持ち味 `broad` |
+| 6 | 重鎮 | 格が大御所、または持ち味 `closer` |
+| 7 | テーマに合う | `themeFit` |
+| 8 | 安定感 | 持ち味 `thrifty`、または安定度が70以上 |
+
+持ち味8つがどれかの札に当たるので、どの歌手にも1つ以上付く。**「急上昇の予感」を本当にする**：いまの急上昇は全員が同じ確率なので、`rollSurge` の相手を選ぶときだけ、この札の条件に当てはまる歌手の重みを `momentumKinds` の `surge.likely`（仮 3倍）にする（起きる回数は変えない。引く数も1つのまま）。
+
+**秋の候補（T-717）**
+
+- 打診に入ったとき、空いている位置ごとに1行（曲順の前から）。声がけの枠の空きは枠のキー、声がけの枠でない3・5番目は `pos3`・`pos5`（見出しは「3番目」「5番目」。`config.offer.openSlots`）。取り消し（`releaseBooking`）で空いた枠は、その位置の行が増える。歌手が決まった行は `filledBy` を持って**その場に残る**
+- 必ず守ること：
+    - **F1** 1行に3枚まで、1人は1行だけ。決まっていないどの行にも、頼める札（`free`・`held`）が1枚以上ある（「頼める歌手 ≧ 残りの枠」は `casting.js` の頭の注のまま。足りなければ、頼める札のいちばん多い行から1枚移す）
+    - **F2** 断られた札はその場に残る。行に頼める札がなくなったら、その行の札を次の3人に入れかえる
+    - **F3 約束を必ず果たせる**：出演の要求の足りない組数の合計 L が残りの行の数以下で、当てはまる頼める歌手が足りるあいだは、**L 行（`demand: true`）に当てはまる頼める札が1枚以上ずつある**。約束の行の札は、当てはまる歌手を2枚以上（いるだけ）、ほかの歌手は1枚まで。約束の行に当てはまる頼める札がなくなったら、断られた札を次の当てはまる歌手に替える
+    - **F4** 予算の残りに収まる頼める歌手がいれば、決まっていない行のどれかに1人は出ている
+- 札を選ぶ順：保留 → 引退を宣言した歌手 → 今年の話題（急上昇）→ 約束に要る歌手 → ほか（人気の高い人・勢いの高い人・相場の安い人を1枚ずつ）。行へは1枚ずつ順に配り（全部の行の1枚目 → 2枚目 → 3枚目）、1行に同じ種類を固めない。空きが多い年（最大8行）は1行の枚数が減る。乱数は引かない
+- **約束の最後の1人は断らない**【足す】：出演の要求に当てはまる頼める歌手の数が、足りない組数以下になったら、その歌手たちのお断りと保留を 0 にする（いまの `lastResort` と同じ形。理由の行「スポンサーとの約束のため」）。F3 と合わせて、秋に入ったときに果たせる約束は、断られて果たせなくなることがない（PO の判断 (c3)）
+- `autoOffer`：決まっていない行の頼める札の中から、いまの順（約束 → 届いていない世代 → 人気÷ギャラ。引退を宣言した歌手は、ほかに頼める札があるあいだ頼まない）で選ぶ。札の補充をはさんで、そろうまで続ける
+- **最初の曲順**：打診で入った歌手は `place` の位置に置く（8組そろっているとき。降板で減ったあとは前の決まり）。約束ではないので、動かしても調整費はない。ラストステージの歌手が大トリを求める決まりはそのまま（入れ替わった人が空いた位置へ）
+- `boost`：今年の話題の歌手がその行の位置で歌うときの上乗せ（`show.surged`）。春の当たりの上乗せは秋にはない。3つの提示・特別な上乗せ・無理な演出・違約金・`displaces` は前のまま（`refusal`・`farewellStage`・`displaces` に入る）
+- **ケチ進行の「安い歌手に替える」**：いまも替えられる人が最大 `cut.singerOptions` 3人・相手は1人ずつなので、選べる相手は3人まで。変えずにテストで固定する
+
+**保存**：版 `v` は 1 のまま。`counts.spins.booking` を足すので、`save.js` の `fillNew` が古い保存に 0 を入れる（形の検査の前）。ほかは年の始めの形が変わらない。
+
+**sim の2つの AI**（12.7 の「声がけ」を置き換える。**T-716・T-717 のあとは変えない**。どちらも指名の歌手を先に入れ、要求の席を残す決まりは前のまま）
+
+- balanced：1組選ぶたびに点（いまの式）を数え直し、**選べる数の残る行の札**のうち、払える範囲（いまの式）で点のいちばん高い人。`openers` の中の順は春の決まりのまま（歌唱力で枠を決める分はなくなる）
+- popular：選べる数の残る行の札のうち、人気の高い順（払えるかは見ない）
+- どちらも**スロットの期待値は見ない**：期待値は 0.7・1.0・1.2 で差が小さく、AI を賭けに合わせると I3 が測るもの（世代を考えて組む得）が濁る。遊び方ごとの差（全部本命・全部大穴）は参考の行で測る
+- 打診：いまの決め方のまま、相手を決まっていない行の頼める札に限る
+- 参考の行：1年に当たった組の数、当たりの上乗せの合計、「全部本命」「全部大穴」で選んだ年の平均視聴率（balanced のほかの決め方のまま。測り方は dev-engine）
