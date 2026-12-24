@@ -68,6 +68,7 @@ test('歌手：view は docs/api.md 7節の singer の項目をすべて持つ',
     'tune', // T-401（(n1)。docs/api.md 7節「view の書き足し（M4）」）
     'genreShort', 'rank', 'blurb', 'themeFit', // T-603（docs/api.md 11.2 (q1)〜(q4)。企画書15.2・15.5）
     'booked', // T-703（docs/api.md 12.2 (v3)。企画書16.2）：今年声をかけた枠のキー
+    'nominatedBy', // T-707（docs/api.md 11.5 (t3)。企画書15.6）：契約したスポンサーの指名の歌手なら、そのスポンサーの id
     'surged', // T-704（企画書16.4。D-079）：今年急上昇した（今年の話題）
     'suspended', // T-706（企画書16.5。docs/api.md 12.4 (x1)）：今年、活動自粛になった
     'retiring', 'lastStage', 'retireAway', // T-705（docs/api.md 12.4 (x3)。企画書16.5）：引退を宣言した・ラストステージになる・ほかの場で最後を迎える

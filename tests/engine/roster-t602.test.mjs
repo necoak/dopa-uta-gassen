@@ -3,7 +3,7 @@
 // (1) 足りなくならない手当て (a)：どんな打診の並び（でたらめな歌手・提示）でも、断りで止まらずに8組そろう。おまかせでも8組そろう
 // (2) 年の始めの顔ぶれ（D-070）：seed 1〜1000 の1〜5年目（2つの AI）で、人数は全部の年で growth.roster の幅の中。古いジャンル寄りは
 //     ①年目ごと（1〜5年目、AI ごと）の平均で 演歌・歌謡曲・90年代の合計 ＞ 2020年代・今年の合計、②外れる年（古い ＜ 新しい）は全部の年の 1% 以下、
-//     ③1年目は必ず16組・必ず古いジャンル寄り（古い ＞ 新しい）
+//     ③1年目は必ず16組・必ず古いジャンル寄り（古い ＞ 新しい）。中身は tests/helpers/roster-years.js、回すのは roster-years-1〜4.test.mjs（T-707 で分けた）
 // (3) 代役の候補（足りなくならない手当て (b)）：降板のとき、候補は substitute.candidates 人と頼める歌手の数の小さいほう。ケチ進行の
 //     「安い歌手に替える」（(c)）は、頼める歌手のうち安い歌手と組になる
 // (4) 本番の時刻（完了条件9）：8組でも放送の時間を等分し、トリ・大トリと急な話の時刻が放送の時間に収まる
@@ -11,16 +11,19 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
 
 const require = createRequire(import.meta.url);
 const { loadEngine, m5Values } = require('../helpers/engine.js');
+const { ROSTER_PARTS } = require('../helpers/roster-years.js');
 
 const Dopa = loadEngine();
 const U = Dopa.engine;
 const config = Dopa.config;
 const NEED = config.cast.perTeam * 2;
-const GENRES = config.genres.map((g) => g.key);
 
 function engineWith(patch) {
   const D = loadEngine();
@@ -84,55 +87,17 @@ test('(1) 打診：おまかせ（autoOffer）を押せば、1回で8組そろ�
 // (2) 年の始めの顔ぶれ（人数と内訳）
 // ---------------------------------------------------------------------------
 
-// seed 1〜1000 × 2つの AI を1回ずつ遊ぶので重い（このテストだけで約1分半）。①②③と人数の幅は同じ1回の通しから数える
-const ROSTER_SEEDS = 1000;
-const OFF_RATE_MAX = 0.01; // ② 外れる年の割合の上限（D-070：1% 以下）
-
-test(`(2) 年の始めの顔ぶれ：seed 1〜${ROSTER_SEEDS} の1〜5年目（2つの AI）で、人数は全部の年で growth.roster の幅の中。古いジャンル寄りは年目ごとの平均で守り、外れる年は ${OFF_RATE_MAX * 100}% 以下、1年目は必ず16組・必ず古いジャンル寄り（D-070）`, () => {
-  const r = config.growth.roster;
-  const idx = (k) => GENRES.indexOf(k);
-  let years = 0;
-  const off = [];
-  const sums = {}; // `${policy} ${year}` → { old, young, n }
-  for (const policy of ['balanced', 'popular']) {
-    for (let seed = 1; seed <= ROSTER_SEEDS; seed += 1) {
-      const run = Dopa.sim.playRun({ seed, mode: 'normal', policy });
-      for (const y of run.yearRows) {
-        if (y.year > 5) break;
-        const label = `${policy} seed ${seed} ${y.year}年目`;
-        assert.ok(y.rosterSize >= r.min && y.rosterSize <= r.max, `${label}：人数 ${y.rosterSize}`);
-        const g = y.rosterGenres;
-        assert.equal(g.reduce((a, n) => a + n, 0), y.rosterSize, label);
-        const old = g[idx('enka')] + g[idx('kayo')] + g[idx('y90')];
-        const young = g[idx('y20')] + g[idx('now')];
-        if (y.year === 1) {
-          // ③ 1年目は必ず16組、必ず古いジャンル寄り
-          assert.equal(y.rosterSize, 16, label);
-          assert.ok(old > young, `${label}：1年目の演歌・歌謡曲・90年代 ${old} が 2020年代・今年 ${young} より多くない`);
-        }
-        if (old < young) off.push(`${label}（古い ${old}・新しい ${young}）`);
-        const key = `${policy} ${y.year}年目`;
-        const sum = sums[key] || (sums[key] = { old: 0, young: 0, n: 0 });
-        sum.old += old;
-        sum.young += young;
-        sum.n += 1;
-        years += 1;
-      }
-    }
-  }
-  assert.ok(years > 5000, `見た年 ${years}`);
-  // ① 年目ごと（AI ごと）の平均で、古い3ジャンルの合計 ＞ 2020年代・今年の合計
-  for (const policy of ['balanced', 'popular']) {
-    for (let year = 1; year <= 5; year += 1) {
-      const sum = sums[`${policy} ${year}年目`];
-      assert.ok(sum && sum.n > 0, `${policy} ${year}年目：見た年がない`);
-      const avgOld = sum.old / sum.n;
-      const avgYoung = sum.young / sum.n;
-      assert.ok(avgOld > avgYoung, `${policy} ${year}年目（${sum.n}年）：平均の演歌・歌謡曲・90年代 ${avgOld.toFixed(2)} が 2020年代・今年 ${avgYoung.toFixed(2)} より多くない`);
-    }
-  }
-  // ② 外れる年（古い ＜ 新しい）は全部の年の 1% 以下
-  assert.ok(off.length <= years * OFF_RATE_MAX, `外れた年 ${off.length}/${years}（上限 ${OFF_RATE_MAX * 100}%）：${off.slice(0, 5).join('、')}${off.length > 5 ? ' ほか' : ''}`);
+// seed 1〜1000 × 2つの AI を1回ずつ遊ぶので重い（1つのファイルで約4分）。T-707 で seed の範囲を4つに分け、別のファイル（roster-years-1〜4.test.mjs）で
+// 並べて回す。確かめの中身は tests/helpers/roster-years.js の1か所。seed の範囲（1〜1000）・しきい値は変えていない。どの組も ①② を自分の範囲だけで満たすので、
+// 1〜1000 をまとめた平均・割合も必ず満たす（前より緩くならない）。ここでは、4つの組が 1〜1000 をすき間も重なりもなく覆い、ファイルがそろっていることを見る
+test(`(2) 年の始めの顔ぶれ：seed 1〜1000 を分けた組（roster-years-1〜${ROSTER_PARTS.length}.test.mjs）が、すき間も重なりもなく全部を覆う`, () => {
+  assert.equal(ROSTER_PARTS[0][0], 1);
+  for (let i = 1; i < ROSTER_PARTS.length; i += 1) assert.equal(ROSTER_PARTS[i][0], ROSTER_PARTS[i - 1][1] + 1);
+  assert.equal(ROSTER_PARTS[ROSTER_PARTS.length - 1][1], 1000);
+  const dir = path.dirname(fileURLToPath(import.meta.url));
+  const files = fs.readdirSync(dir).filter((f) => /^roster-years-\d+\.test\.mjs$/.test(f)).sort();
+  assert.deepEqual(files, ROSTER_PARTS.map((_, i) => `roster-years-${i + 1}.test.mjs`));
+  files.forEach((f, i) => assert.ok(fs.readFileSync(path.join(dir, f), 'utf8').includes(`registerRosterYears(test, ${i});`), f));
 });
 
 // ---------------------------------------------------------------------------

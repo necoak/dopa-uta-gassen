@@ -108,7 +108,7 @@ test('show の proceed：eventClosed（next result）→ fed → yearJudged。ye
     assert.equal(r.state.phase, 'result');
     assert.equal(r.state.rng, s.rng, '結果の判定は乱数を引かない');
     const e = r.events[2];
-    assert.deepEqual(Object.keys(e), ['type', 'avgRating', 'target', 'met', 'rivalTop', 'rivalDiff', 'rank', 'verdict', 'canRetire', 'sponsorChecks']);
+    assert.deepEqual(Object.keys(e), ['type', 'avgRating', 'target', 'met', 'rivalTop', 'rivalDiff', 'rank', 'verdict', 'canRetire']); // sponsorChecks は T-707 でなくした
     assert.equal(e.avgRating, ended.avgRating);
     assert.equal(e.target, s.target);
     assert.equal(e.met, ended.avgRating >= s.target);
@@ -119,7 +119,6 @@ test('show の proceed：eventClosed（next result）→ fed → yearJudged。ye
     assert.ok(VERDICTS.includes(e.verdict));
     assert.equal(e.verdict, e.met ? 'continue' : 'warned', '1年目は更迭にならない');
     assert.equal(e.canRetire, false, '1年目は勇退を選べない');
-    assert.deepEqual(plain(e.sponsorChecks), []);
     assert.equal(r.state.missStreak, e.met ? 0 : 1);
   }
 });
@@ -547,75 +546,33 @@ test('予算会議の当たりやすさに去年の結果を使う：2年目の 
 });
 
 // ---------------------------------------------------------------------------
-// スポンサーの条件と翌年の予算の減り（企画書2節：条件を落とすと翌年の予算が減る。宿題 H-013 (2)・(3)）
+// 翌年の予算の減りは前借りの分だけ（企画書15.6「結果を見てから判定する条件はやめる」「翌年の予算を減らす仕組みは、なくす」。D-065 (9)。T-707）
 // ---------------------------------------------------------------------------
 
-test('スポンサーの条件：genRating（世代の genTotals ÷ curve.length の平均）・avgRating・rookieCount・genreCount・none。落とした分 × missPenaltyRate を翌年の予算から引く', () => {
+// 前の期待（T-706 まで。企画書2節の古い文）：genRating・avgRating・rookieCount・genreCount を結果のときに判定し、落とした分 × missPenaltyRate を翌年の予算から引く
+test('T-707：結果のときにスポンサーの条件を判定しない。視聴率・出場者がどうでも、契約した会社がどれでも、翌年の予算の減りは今年の前借りの分だけ', () => {
   const E = QUIET.engine;
   const s = done1(15);
-  const n = s.show.curve.length;
-  const cond = Object.fromEntries(config.sponsor.options.map((o) => [o.id, o.condition]));
-  const add = Object.fromEntries(config.sponsor.options.map((o) => [o.id, o.add]));
-  const ids = config.sponsor.options.map((o) => o.id);
-  const tierOf = (app) => {
-    let k = config.tiers[0].key;
-    for (const t of config.tiers) if (app >= t.minAppearances) k = t.key;
-    return k;
-  };
-  // 条件ちょうどの state を作る：pass なら全部満たす、fail なら全部落とす
-  const make = (pass) => patched(s, (x) => {
-    x.choices.sponsors = ids.slice();
-    // genRating：世代の平均 ＝ value（ちょうどは満たす）か value − 0.2
-    const gr = cond.s1;
-    for (const g of gr.generations) x.show.genTotals[g] = (pass ? gr.value : gr.value - 0.2) * n;
-    // avgRating
-    x.show.ended.avgRating = pass ? cond.s2.value : cond.s2.value - 0.1;
-    // rookieCount・genreCount：出場者の出場回数とジャンルを書き換える
-    const rookies = pass ? cond.s3.value : cond.s3.value - 1;
-    const genre = pass ? cond.s4.value : cond.s4.value - 1;
-    x.cast.forEach((c, i) => {
-      const sg = x.singers.find((y) => y.id === c.id);
-      sg.appearances = i < rookies ? 0 : 99;
-      sg.genre = i >= x.cast.length - genre ? cond.s4.genres[0] : 'now';
-    });
-  });
-  const okState = make(true);
-  assert.equal(okState.cast.filter((c) => tierOf(okState.singers.find((y) => y.id === c.id).appearances) === 'rookie').length, cond.s3.value);
-  const ok = proceedShow(E, okState);
-  assert.deepEqual(plain(ok.events[2].sponsorChecks), ids.map((id) => ({ sponsorId: id, met: true })));
-  assert.equal(E.view(ok.state).result.nextBudgetPenalty, 0);
-  assert.deepEqual(plain(E.view(ok.state).result.sponsorChecks), config.sponsor.options.map((o) => ({ sponsorId: o.id, name: o.name, met: true })));
-  const ng = proceedShow(E, make(false));
-  assert.deepEqual(plain(ng.events[2].sponsorChecks), ids.map((id) => ({ sponsorId: id, met: cond[id].key === 'none' })));
-  const want = ids.filter((id) => cond[id].key !== 'none').reduce((a, id) => a + r1(add[id] * config.sponsor.missPenaltyRate), 0);
-  assert.equal(E.view(ng.state).result.nextBudgetPenalty, r1(want));
-  // 前借りと足し合わせる
-  const both = proceedShow(E, patched(make(false), (x) => (x.borrow = 0.7)));
-  assert.equal(E.view(both.state).result.nextBudgetPenalty, r1(want + 0.7));
-  assert.equal(E.apply(both.state, { type: 'nextYear' }).events[0].budgetPenalty, r1(want + 0.7));
-  // genRating は genTotals ÷ curve.length（curve の点の数で割る）
-  const g = cond.s1.generations;
-  const avgOf = (x) => g.reduce((a, k) => a + x.show.genTotals[k] / x.show.curve.length, 0) / g.length;
-  assert.ok(near(Dopa.result.genRating(okState, g[0]), okState.show.genTotals[g[0]] / n));
-  assert.ok(near(avgOf(okState), cond.s1.value, 1e-9));
-});
-
-test('スポンサーの条件：判定するのは結果のときの今年のスポンサー（不祥事で撤退したものは外れ、代わりは入る）。0社なら空', () => {
-  const E = QUIET.engine;
-  const s = done1(16);
-  assert.deepEqual(plain(proceedShow(E, s).events[2].sponsorChecks), []);
-  const two = proceedShow(E, patched(s, (x) => (x.choices.sponsors = ['s3', 's5']))).events[2].sponsorChecks;
-  assert.deepEqual(plain(two.map((x) => x.sponsorId)), ['s3', 's5']);
-  assert.equal(two[1].met, true, '代わりのスポンサーは条件なし');
-  // 本物の流れ：スポンサーを2社選んだ年の結果は、その2社を判定する
-  const pick2 = (st, acts) => {
-    if (st.phase === 'sponsor' && st.draft.sponsors.length < 2) return acts.find((a) => a.type === 'toggleSponsor' && !st.draft.sponsors.includes(a.sponsor));
-    return acts[0];
-  };
-  const d = play(E, E.create({ seed: 16 }), { stop: showDone, policy: pick2 });
-  const r = proceedShow(E, d);
-  assert.deepEqual(plain(r.events[2].sponsorChecks.map((x) => x.sponsorId)), plain(d.choices.sponsors));
-  assert.equal(d.choices.sponsors.length, 2);
+  assert.ok(!('missPenaltyRate' in config.sponsor));
+  for (const k of ['conditionMet', 'sponsorChecks', 'genRating']) assert.ok(!(k in Dopa.result), k);
+  for (const ids of [[], ['s1'], ['s1', 's2'], ['s3', 's4'], ['s5']]) {
+    for (const [avg, genre, appearances] of [[0, 'now', 99], [60, 'enka', 0]]) {
+      const x = patched(s, (y) => {
+        y.choices.sponsors = ids;
+        y.show.ended.avgRating = avg;
+        for (const g of Object.keys(y.show.genTotals)) y.show.genTotals[g] = avg * y.show.curve.length;
+        for (const c of y.cast) Object.assign(y.singers.find((q) => q.id === c.id), { genre, appearances });
+      });
+      const r = proceedShow(E, x);
+      assert.ok(!('sponsorChecks' in r.events[2]) && !('sponsorChecks' in r.state.judged));
+      const v = E.view(r.state).result;
+      assert.equal(v.nextBudgetPenalty, 0, `${ids} ${avg}`);
+      assert.deepEqual(plain(v.sponsorChecks), [], '画面がまだ読むキーは、いつも空（T-713 まで）');
+      const owed = proceedShow(E, patched(x, (y) => (y.borrow = 0.7)));
+      assert.equal(E.view(owed.state).result.nextBudgetPenalty, 0.7);
+      assert.equal(E.apply(owed.state, { type: 'nextYear' }).events[0].budgetPenalty, 0.7);
+    }
+  }
 });
 
 // ---------------------------------------------------------------------------

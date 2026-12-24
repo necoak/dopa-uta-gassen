@@ -212,7 +212,14 @@ test('スポンサー営業：選ぶ前から proceed が出る（0社でよい�
   const v = U.view(s);
   assert.equal(v.sponsor.max, config.sponsor.max);
   assert.equal(config.sponsor.max, 2, '企画書2節「2社まで」');
-  assert.deepEqual(plain(v.sponsor.options), visibleSponsors.map((x) => ({ id: x.id, name: x.name, industry: x.industry, add: x.add, condition: x.condition.text, picked: false, canPick: true })));
+  // T-707（docs/api.md 12.5）：条件の文 condition が、縛り binds と指名の歌手 nominee に替わった（中身は binds-t707.test.mjs）。condition は画面が替わる T-713 まで、縛りの文をつないで残す
+  assert.deepEqual(
+    plain(v.sponsor.options),
+    visibleSponsors.map((x, i) => {
+      const { binds, nominee } = plain(v.sponsor.options[i]);
+      return { id: x.id, name: x.name, industry: x.industry, add: x.add, binds, nominee, condition: binds.map((b) => b.text).join('・'), picked: false, canPick: true };
+    }),
+  );
   assert.equal(v.sponsor.addTotal, 0);
   assert.deepEqual(plain(U.actions(s)[0]), { type: 'proceed' });
   assert.ok(config.sponsor.options.some((x) => x.spare), '代わりのスポンサーが config にある（T-106 が使う）');
@@ -274,10 +281,11 @@ test('スポンサー営業：0社で proceed すると予算は変わらず、e
   assert.deepEqual(plain(U.view(r.state).budget), plain(before));
 });
 
-test('スポンサー：条件は config に文と、判定に使うキーと値で持つ（判定は T-109）', () => {
-  const KEYS = { genRating: ['generations'], avgRating: [], rookieCount: [], genreCount: ['genres'], none: [] }; // config.js のコメントの表
-  const gens = config.generations.map((g) => g.key);
+// 前の期待（T-706 まで）：条件 condition を genRating・avgRating・rookieCount・genreCount・none のキーと値で持つ
+test('スポンサー：縛りは config に、種類のキーと値で持つ（企画書15.6・16.7 の3種類。1社に2つまで）', () => {
   const genres = config.genres.map((g) => g.key);
+  const tiers = config.tiers.map((t) => t.key);
+  const slots = config.booking.slots.map((x) => x.key);
   const ids = new Set();
   for (const x of config.sponsor.options) {
     assert.ok(!ids.has(x.id), x.id);
@@ -285,13 +293,20 @@ test('スポンサー：条件は config に文と、判定に使うキーと値
     assert.ok(typeof x.name === 'string' && x.name && typeof x.industry === 'string' && x.industry, x.id);
     assert.ok(typeof x.add === 'number' && x.add > 0, x.id);
     assert.equal(typeof x.spare, 'boolean');
-    const c = x.condition;
-    assert.ok(typeof c.text === 'string' && c.text.length > 0, x.id);
-    assert.ok(c.key in KEYS, `${x.id} ${c.key}`);
-    assert.ok(typeof c.value === 'number', x.id);
-    for (const k of KEYS[c.key]) assert.ok(Array.isArray(c[k]) && c[k].length > 0, `${x.id} ${k}`);
-    if (c.generations) assert.ok(c.generations.every((g) => gens.includes(g)));
-    if (c.genres) assert.ok(c.genres.every((g) => genres.includes(g)));
+    assert.ok(!('condition' in x), x.id);
+    assert.ok(x.binds.length <= 2 && (x.spare ? x.binds.length === 0 : x.binds.length >= 1), x.id);
+    for (const b of x.binds) {
+      assert.ok(['nominate', 'castCount', 'stageBan'].includes(b.key), `${x.id} ${b.key}`);
+      if (b.key === 'nominate' && b.slots) assert.ok(b.slots.length && b.slots.every((k) => slots.includes(k)), x.id);
+      if (b.key === 'castCount') {
+        assert.ok(Number.isInteger(b.value) && b.value >= 1 && b.value <= config.cast.perTeam * 2 && b.label, x.id);
+        assert.ok((b.genres || []).length + (b.tiers || []).length > 0, x.id);
+        assert.ok((b.genres || []).every((g) => genres.includes(g)) && (b.tiers || []).every((t) => tiers.includes(t)), x.id);
+      }
+      if (b.key === 'stageBan') assert.ok(config.stage.options.some((o) => o.id === b.stage), x.id);
+    }
+    const fit = config.sponsor.industryFit[x.industry];
+    assert.ok(fit && fit.genres.every((g) => genres.includes(g)) && fit.tiers.every((t) => tiers.includes(t)), x.industry);
   }
   // docs/api.md 3節の見本の id（s1〜s4 と代わりの s5）
   assert.deepEqual(visibleSponsors.map((x) => x.id), ['s1', 's2', 's3', 's4']);

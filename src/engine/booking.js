@@ -23,6 +23,7 @@
 //   16.2「声がけは歌手1組につき1つの枠」 → pick（ほかの枠にいれば移す。その枠にいた歌手は外れる）
 //   16.2「打診のスロットは回さない」 → join（打診に入るときに出場者に入れるだけ）
 //   16.2「開いたときにおすすめの声がけが選ばれた状態」 → recommend
+//   16.6「スポンサーのゴリ押しは『この歌手をこの枠に声がけしろ』」 → recommend の (0)（だれをどの枠には binds.js の nominations。T-707）
 //   16.2「『引く手あまた』など、声がけ料が高くなる持ち味」・16.7「持ち味」 → quote（effect.bookingRate）
 //   16.2「テーマに合う歌手をイベント枠に入れると、本番での効き目が大きい」・16.7「その位置で歌う歌手がテーマに合えば、声がけしていなくても効く」
 //        → config.booking.feature と show.js の isFeatureFit（出来は gradeProbs、視聴率は stageFor）
@@ -314,7 +315,17 @@
       .sort((a, b) => b.popularity - a.popularity || index[a.id] - index[b.id]);
     let room = Math.min(round(Dopa.money.total(state.money) * c.share), Dopa.money.left(state.money));
     const picks = {};
+    // (0) T-707（企画書16.6。docs/api.md 12.5「おすすめより先」）：契約したスポンサーの指名の歌手を、その枠に
+    const nominees = Dopa.binds.nominations(state);
+    for (const x of nominees) {
+      const i = pool.findIndex((s) => s.id === x.singerId);
+      if (i < 0) continue;
+      const q = booking.quote(pool.splice(i, 1)[0]);
+      room = round(room - q.deposit - q.rest);
+      picks[x.place] = x.singerId;
+    }
     const take = (slotKey, ok) => {
+      if (picks[slotKey]) return;
       const i = pool.findIndex((s) => {
         const q = booking.quote(s);
         return ok(s) && round(q.deposit + q.rest) <= room;
@@ -326,9 +337,9 @@
       picks[slotKey] = s.id;
     };
     take(c.featureSlot, fits);
-    for (const slot of c.slots.slice().reverse()) if (!picks[slot.key]) take(slot.key, () => true);
+    for (const slot of c.slots.slice().reverse()) take(slot.key, () => true);
     const out = ordered(picks);
-    return { picks: out, reason: c.texts[Object.keys(out).length ? 'recommend' : 'recommendNone'] };
+    return { picks: out, reason: c.texts[nominees.length ? 'recommendNominee' : Object.keys(out).length ? 'recommend' : 'recommendNone'] };
   };
 
   // ---------------------------------------------------------------------------

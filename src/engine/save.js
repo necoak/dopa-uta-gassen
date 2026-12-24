@@ -140,7 +140,7 @@
     choices: 'obj', money: 'obj', cast: 'arr', offers: 'obj', happened: 'obj', trouble: 'objOrNull', dropouts: 'arr',
     news: 'objOrNull', guestOffer: 'objOrNull', guest: 'objOrNull', reuseSet: 'bool', order: 'arrOrNull',
     show: 'objOrNull', borrow: 'num', cutting: 'objOrNull', cuts: 'arr', cutTimes: 'num', judged: 'objOrNull',
-    feed: 'arr', counts: 'obj', bookings: 'arr', booking: 'objOrNull', grudges: 'arr', surged: 'arr', retiring: 'arr', suspended: 'arr',
+    feed: 'arr', counts: 'obj', bookings: 'arr', booking: 'objOrNull', grudges: 'arr', surged: 'arr', retiring: 'arr', suspended: 'arr', binds: 'arr',
   };
 
   function isKind(x, kind) {
@@ -169,6 +169,7 @@
   //   surged：[文字列]（D-079。uta.js の頭の注。年の始めは空）
   //   retiring：[{ singerId: 文字列, day: 数, … }]（T-705。growth.js の頭の注。年の始めは空）
   //   suspended：[{ singerId: 文字列, day: 数, … }]（T-706。trouble.js の頭の注。年の始めは空）
+  //   binds：[{ sponsorId: 文字列, key: 文字列, … }]（T-707。binds.js の頭の注。年の始めは空）
   // create がこれらの形を変えたら、ここも直す（tests/engine/save.test.mjs が create の形と同じかを見る）
   const COUNT_STEPS = ['month', 'week', 'day'];
   const COUNT_SPINS = ['budget', 'offer', 'search'];
@@ -197,6 +198,7 @@
     if (!isStrList(s.surged)) return false; // D-079
     if (!s.retiring.every((x) => isRunShape(x) && typeof x.singerId === 'string' && isNum(x.day))) return false; // T-705
     if (!s.suspended.every((x) => isRunShape(x) && typeof x.singerId === 'string' && isNum(x.day))) return false; // T-706
+    if (!s.binds.every((x) => isRunShape(x) && typeof x.sponsorId === 'string' && typeof x.key === 'string')) return false; // T-707
     if (!isChoicesShape(s.choices)) return false; // M5（T-502。宿題 H-054 (2)）
     return true;
   }
@@ -248,6 +250,7 @@
     if (!has('surged')) state.surged = []; // D-079：今年の話題の印がない保存（年の始めなので空でよい）
     if (!has('retiring')) state.retiring = []; // T-705：引退宣言のない版の保存（farewellHints はそのままで、その年の途中の宣言になる。docs/api.md 12.6）
     if (!has('suspended')) state.suspended = []; // T-706：活動自粛のない版の保存（年の始めなので空でよい）
+    if (!has('binds')) state.binds = []; // T-707：スポンサーの縛りのない版の保存（年の始めなので空でよい。budgetPenalty に条件を落とした分が入っていても、そのまま引く＝D-065 (9)）
   }
 
   // state → 保存する run（年の始めの state の写し。JSON で往復できる素のオブジェクト）。年の始めでなければ null

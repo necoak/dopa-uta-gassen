@@ -200,8 +200,8 @@ test('(3) 声がけ料 ＝ 年の初めの相場 × 0.3、残り ＝ 年の初�
     assert.equal(v1.budget.left, v0.booking.leftAfter);
     assert.deepEqual(plain(v0.booking.totals), { deposit: ev.deposit, rest: ev.rest });
     const names = ev.picks.map((p) => singerOf(s, p.singerId).name);
-    assert.deepEqual(linesOf(E, r.state, 'booking'), ev.picks.map((p, i) => ({ key: 'booking', label: `声がけ料（${names[i]}）`, value: -p.deposit })));
-    assert.deepEqual(linesOf(E, r.state, 'bookingRest'), ev.picks.map((p, i) => ({ key: 'bookingRest', label: `出演料の残り（${names[i]}。発表で払う）`, value: -p.rest, pending: true })));
+    assert.deepEqual(linesOf(E, r.state, 'booking'), ev.picks.map((p, i) => ({ key: 'booking', label: `声がけ料（${names[i]}）`, value: -p.deposit, singerId: p.singerId }))); // singerId は T-707
+    assert.deepEqual(linesOf(E, r.state, 'bookingRest'), ev.picks.map((p, i) => ({ key: 'bookingRest', label: `出演料の残り（${names[i]}。発表で払う）`, value: -p.rest, singerId: p.singerId, pending: true })));
     assert.ok(v1.budget.lines.every((x) => x.key === 'bookingRest' || !('pending' in x)), 'ほかの行に pending を付けない');
     assert.equal(r.events[1].type, 'eventClosed');
     assert.equal(r.events[1].delta, -r1(ev.deposit + ev.rest));
@@ -228,7 +228,7 @@ test('(3) 残りは発表の確定で払ったことになる：pending が外�
     const after = E.view(r.state).budget;
     assert.equal(after.left, before.left);
     assert.deepEqual(plain(r.state.bookings), want, '約束の額は変わらない');
-    assert.deepEqual(linesOf(E, r.state, 'bookingRest'), want.map((b) => ({ key: 'bookingRest', label: `出演料の残り（${singerOf(s, b.singerId).name}）`, value: -b.rest })));
+    assert.deepEqual(linesOf(E, r.state, 'bookingRest'), want.map((b) => ({ key: 'bookingRest', label: `出演料の残り（${singerOf(s, b.singerId).name}）`, value: -b.rest, singerId: b.singerId })));
     assert.deepEqual(linesOf(E, r.state, 'booking'), linesOf(E, s, 'booking'));
     const close = r.events.find((e) => e.type === 'eventClosed');
     assert.equal(close.delta, 0);

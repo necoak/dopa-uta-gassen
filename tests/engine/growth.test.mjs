@@ -11,6 +11,7 @@ import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 const { loadEngine } = require('../helpers/engine.js');
+const { playYears } = require('../helpers/play-years.js');
 
 const Dopa = loadEngine();
 const U = Dopa.engine;
@@ -32,36 +33,6 @@ function engineWith(patch) {
 // ---------------------------------------------------------------------------
 // 道具
 // ---------------------------------------------------------------------------
-
-// actions の先頭で年を進め、結果に着くたびに onResult(state)。更迭の年も続けて見るため、結果の判定を「目標に届かず」に書き換えて nextYear を出す
-// （更迭までで終わると何十年も見られないので。書き換えるのは judged.verdict と missStreak だけで、育ちの決まりには関わらない）。
-// onNextYear(before, result)：nextYear の前の state と apply の戻り。onStep(before, action, result)：それ以外の操作
-function playYears(E, seed, years, { onResult, onNextYear, onStep } = {}) {
-  let s = E.create({ seed });
-  for (let i = 0; i < 200000 && s.year <= years; i += 1) {
-    if (s.phase === 'result') {
-      if (onResult) onResult(s);
-      if (s.year === years) return s;
-      const x = plain(s);
-      if (x.judged.verdict === 'fired') {
-        x.judged.verdict = 'warned';
-        x.missStreak = 1;
-      }
-      const r = E.apply(x, { type: 'nextYear' });
-      assert.notEqual(r.events[0].type, 'rejected', JSON.stringify(r.events[0]));
-      if (onNextYear) onNextYear(x, r);
-      s = r.state;
-      continue;
-    }
-    const acts = E.actions(s);
-    assert.ok(acts.length, `${s.phase} で操作がない`);
-    const r = E.apply(s, acts[0]);
-    assert.notEqual(r.events[0] && r.events[0].type, 'rejected', `${s.phase} ${JSON.stringify(r.events[0])}`);
-    if (onStep) onStep(s, acts[0], r);
-    s = r.state;
-  }
-  return s;
-}
 
 // 年の進行を回さずに、育ちだけを何年も回す（growth.nextYear を直に呼ぶ。今年の本番で歌ったのは、顔ぶれから乱数で選んだ NEED 組）。
 // 1年のうちの勢い・人気の上下は入らないので、数値の平均ではなく、人数・名前・範囲・相性の決まりを見るのに使う
@@ -448,28 +419,8 @@ test('相性：fade が 0 なら、残った2人の相性は消えない（引�
 // 宿題 H-008 (2)：勢い・人気の平均が年ごとに上がり続けない
 // ---------------------------------------------------------------------------
 
-test('H-008 (2)：年の進行ごと何年回しても、顔ぶれの人気・話題性の平均（結果のとき）は1年目から大きく離れない（600 シード × 10 年）', () => {
-  // シードは 1〜600（D-080 (2)。しきい値3は変えていない）。30 個では合否がシードの偶然で決まる
-  // （「今年の話題」を足す前の版でも、30 個ずつ 20 組のうち 10 組が3を超えていた）ので、平均の離れを測れる数にした
-  const sum = {};
-  for (let seed = 1; seed <= 600; seed += 1) {
-    playYears(U, seed, 10, {
-      onResult: (s) => {
-        const x = (sum[s.year] = sum[s.year] || { pop: 0, buzz: 0, n: 0 });
-        x.pop += s.singers.reduce((a, b) => a + b.popularity, 0) / s.singers.length;
-        x.buzz += s.singers.reduce((a, b) => a + b.buzz, 0) / s.singers.length;
-        x.n += 1;
-      },
-    });
-  }
-  const avg = (y, k) => sum[y][k] / sum[y].n;
-  // T-109 まで（平均へ戻りがなかった）は、10年目に人気 約 +9、話題性 約 +21 上がっていた
-  for (let y = 2; y <= 10; y += 1) {
-    assert.ok(Math.abs(avg(y, 'pop') - avg(1, 'pop')) < 3, `${y}年目の人気 ${avg(y, 'pop')}（1年目 ${avg(1, 'pop')}）`);
-    assert.ok(Math.abs(avg(y, 'buzz') - avg(1, 'buzz')) < 3, `${y}年目の話題性 ${avg(y, 'buzz')}（1年目 ${avg(1, 'buzz')}）`);
-  }
-});
-
+// 「年の進行ごと何年回しても、顔ぶれの平均が1年目から大きく離れない」（600 シード × 10 年。約1分半）は growth-mean.test.mjs（T-707 でファイルを分けた。
+// 中身は同じ。全体の平均でしか確かめられないので、シードの範囲では分けない）
 test('H-008 (2)：数値の目安は、生まれの幅の真ん中 ＋ 格の上乗せ ＋ shift（config.growth.drift）', () => {
   const s = { genre: 'now', appearances: 0 };
   const mid = (r) => (r[0] + r[1]) / 2;

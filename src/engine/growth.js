@@ -157,6 +157,13 @@
     return out;
   };
 
+  // 宣言を取り消す（H-074 (1)）：宣言したのと同じ歩み（advance 1回）の中で、その歌手が活動自粛になったとき。知らせは活動自粛だけにする
+  // （企画書16.5：出られないので、この番組はラストステージにならない。D-083 (3) の「活動自粛の歌手には引退宣言が起きない」を同じ歩みの中に広げる）。
+  // 声がけが生きている歌手だけが活動自粛になるので、取り消す宣言は「来る」（お金は動いていない）。うわさのとおり、次の年の始めに引退する。乱数を引かない
+  growth.unannounce = function (state, singerId) {
+    state.retiring = state.retiring.filter((x) => x.singerId !== singerId);
+  };
+
   // (2) 歌手1人の数値を1年ぶん動かす（singer を書き換える）
   function drift(rng, s) {
     const d = cfg().drift;

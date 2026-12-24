@@ -105,7 +105,7 @@ test('(1) 動かした歌手ごとに 調整費 ＝ fixed ＋ 残り × restRate
       assert.equal(close.delta + 0, -total + 0);
       if (!want.length) continue;
       assert.deepEqual(plain(r.events[0]), { type: 'bookingMoved', moves: want, cost: total });
-      assert.deepEqual(linesOf(E, r.state, 'adjust'), want.map((x) => ({ key: 'adjust', label: `調整費（${singerOf(s, x.singerId).name}）`, value: -x.cost })));
+      assert.deepEqual(linesOf(E, r.state, 'adjust'), want.map((x) => ({ key: 'adjust', label: `調整費（${singerOf(s, x.singerId).name}）`, value: -x.cost, singerId: x.singerId }))); // singerId は T-707
       assert.ok(close.summary.includes(`調整費 ${total}億円`), close.summary);
       for (const x of r.state.bookings) {
         const was = s.bookings.find((y) => y.singerId === x.singerId);
@@ -208,7 +208,7 @@ test('(3) 外す：違約金 ＝ 残り × rate。声がけ料は戻らず、残
       assert.equal(w.budget.left, left);
       assert.ok(linesOf(E, r.state, 'booking').some((x) => x.label.includes(name)), '声がけ料は戻らない');
       assert.ok(!linesOf(E, r.state, 'bookingRest').some((x) => x.label.includes(name)), '残りは払わない');
-      assert.deepEqual(linesOf(E, r.state, 'bookingPenalty'), [{ key: 'bookingPenalty', label: `違約金（${name}）`, value: -penalty }]);
+      assert.deepEqual(linesOf(E, r.state, 'bookingPenalty'), [{ key: 'bookingPenalty', label: `違約金（${name}）`, value: -penalty, singerId: b.singerId }]);
       assert.equal(w.offer.count, n - 1);
       assert.ok(!r.state.bookings.some((x) => x.singerId === b.singerId) && !r.state.cast.some((x) => x.id === b.singerId));
       assert.deepEqual(plain(r.state.grudges), [{ singerId: b.singerId, year: 1 }]);
@@ -287,6 +287,7 @@ function nextYearOf(X, s) {
 test('(4) 外した歌手は、翌年は声がけで選べず（理由つき。おすすめにも入らない）、打診は断りやすい（理由の行）。その次の年は元どおり', () => {
   let seen = 0;
   let refused = 0;
+  let raised = 0;
   for (let seed = 1; seed <= 12; seed += 1) {
     let s = toPhase(E, seed, 'offer');
     const ids = plain(s.bookings).slice(0, 2).map((b) => b.singerId);
@@ -311,7 +312,10 @@ test('(4) 外した歌手は、翌年は声がけで選べず（理由つき。�
       assert.deepEqual(plain(line), { text: '去年、約束を破られた', delta: RELEASE.refusal });
       const calm = Object.assign(plain(s), { grudges: [] });
       const base = E.view(calm).offer.rows.find((x) => x.singerId === id).refusal.standard;
-      assert.ok(ref.p > base.p, `${ref.p} > ${base.p}`);
+      // T-707（足場）：前の年の条件の差し引きがなくなって2年目の展開が変わり、もとから断る確率が上限の歌手（引退を宣言した人など）が入った。上限なら上限のまま
+      const max = config.offer.refusal.range[1];
+      assert.ok(base.p === max ? ref.p === max : ref.p > base.p, `${ref.p} > ${base.p}`);
+      if (base.p < max) raised += 1;
       assert.equal(ref.reasons.length, base.reasons.length + 1);
       refused += 1;
     }
@@ -322,7 +326,7 @@ test('(4) 外した歌手は、翌年は声がけで選べず（理由つき。�
     assert.ok(E.view(s).booking.rows.every((x) => x.canPick && x.reason === null));
     seen += here.length;
   }
-  assert.ok(seen >= 12 && refused === seen, `${seen}`);
+  assert.ok(seen >= 12 && refused === seen && raised >= 12, `${seen} ${raised}`);
 });
 
 // ---------------------------------------------------------------------------
@@ -614,7 +618,7 @@ test('(9) T-703 の形の保存（声がけあり・grudges なし）と M6 の�
       assert.ok(s, `${name} ${key}`);
       assert.deepEqual(plain(s.grudges), []);
       assert.equal(s.v, 1);
-      if (name === 'T-703') assert.deepEqual(plain(s), Object.assign(plain(parsed.run), { grudges: [], surged: [], retiring: [], suspended: [] }), 'ほかは変わらない');
+      if (name === 'T-703') assert.deepEqual(plain(s), Object.assign(plain(parsed.run), { grudges: [], surged: [], retiring: [], suspended: [], binds: [] }), 'ほかは変わらない');
       for (const way of ['first', 'balanced', 'popular']) {
         let x = s;
         for (let i = 0; i < 20000 && x.year === s.year && x.phase !== 'ending'; i += 1) {
@@ -779,7 +783,7 @@ test('(10) 保存：surged は年の始めには空で入る。T-704 の1回目�
     assert.equal(parsed.broken, false);
     assert.ok('grudges' in parsed.run && !('surged' in parsed.run), '足場：T-704 の1回目の形');
     const s = Dopa.save.resume(parsed.run);
-    assert.deepEqual(plain(s), Object.assign(plain(parsed.run), { surged: [], retiring: [], suspended: [] })); // retiring は T-705、suspended は T-706
+    assert.deepEqual(plain(s), Object.assign(plain(parsed.run), { surged: [], retiring: [], suspended: [], binds: [] })); // retiring は T-705、suspended は T-706、binds は T-707
     for (const way of ['first', 'balanced', 'popular']) {
       const x = run({ actions: (q) => (way === 'first' ? Dopa.engine.actions(q) : [Dopa.sim.decide(q, way)]), apply: Dopa.engine.apply }, s, (q) => q.year > s.year || q.phase === 'ending');
       if (x.phase === 'ending') continue;

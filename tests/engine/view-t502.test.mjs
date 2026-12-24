@@ -168,6 +168,8 @@ test('(o2) budgetMeeting.leftAfter：回す前は null、回したあとはそ�
     const pol = seed % 2 ? 'balanced' : 'popular';
     let s = U.create({ seed });
     for (let i = 0; i < 60000 && !s.finished; i += 1) {
+      // T-707（企画書15.6）：罰の行は前借りの年の次の年だけになり、めったに出ない（前は条件を落とした年の次の年も）。足場として、2年目に去年の前借りを持たせる
+      if (s.phase === 'budget' && s.year === 2 && !s.meeting.spun && !s.budgetPenalty) s = Object.assign(plain(s), { budgetPenalty: 1.3 });
       if (s.phase === 'budget') {
         const bm = U.view(s).budgetMeeting;
         assert.equal(Object.keys(bm)[Object.keys(bm).length - 1], 'leftAfter', 'leftAfter は budgetMeeting の最後のキー');

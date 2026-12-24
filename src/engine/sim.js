@@ -18,7 +18,7 @@
   //   （操作が1つしかないときは view を作らずにそれを返す。year の advance、本番の perform など）。
   //   2つの AI の決め方は docs/api.md 9.5節の表のとおり。表と違うところ・表に書いていないところ（どれも view に数が出ていないため）：
   //     - 司会の「視聴率に効く」と演出の「効き目」は view に数がない（memo・effect は文）ので、ギャラ・代金の高さで読む（大物ほど効く）
-  //     - スポンサーの「条件を満たせそう」は view に文でしか出ないので、config.sim.balanced.sponsors に決め打ち
+  //     - balanced が契約するスポンサーは、config.sim.balanced.sponsors に決め打ち（T-707 で条件が縛りに替わっても変えない）
   //     - 代役の「残りが0以上」は、降板した歌手の出演料が戻る分（view に出ない）を入れずに、view の budget.left − 代役のギャラで見る
   //     - 打診の「届く世代の足りないところを埋める順」は、config.sim.balanced.offerWeights の頭の注の点（足りない世代ほど点が高い）
   //
@@ -255,7 +255,7 @@
 
   // 演出の発注。何も選んでいないところから「代金の高い順に、（balanced は予備費を残した）残りに収まるものを足す」を続けたときの組（want）を
   // 先に数え、選ばれているもののうち want にないものを外し、want にあって選ばれていないものを足す（T-606：開いたときにおすすめが選ばれているので、
-  // それを自分の選び方に合わせて外し・足す。決まる組は T-605 までと同じ）。restAfter・canPick と同じ丸め（Dopa.money.round）で数える
+  // それを自分の選び方に合わせて外し・足す。決まる組は T-605 までと同じ。T-707：スポンサーに禁止された演出は数えない）。restAfter・canPick と同じ丸め（Dopa.money.round）で数える
   function stageWant(v, policy) {
     const st = v.stage;
     const round = Dopa.money.round;
@@ -265,7 +265,7 @@
     for (;;) {
       const cost = round(chosen.reduce((a, id) => a + st.options.find((x) => x.id === id).cost, 0));
       const rest = round(left - cost);
-      const open = st.options.filter((x) => !chosen.includes(x.id) && x.cost <= rest && x.cost <= rest - reserve + 1e-9);
+      const open = st.options.filter((x) => !chosen.includes(x.id) && !x.banned && x.cost <= rest && x.cost <= rest - reserve + 1e-9);
       if (!open.length) break;
       chosen.push(sortBy(open, (a, b) => b.cost - a.cost)[0].id);
     }

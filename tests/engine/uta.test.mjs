@@ -187,9 +187,9 @@ function firstSeed(from, ok) {
   for (let seed = from; seed < from + 100; seed += 1) if (ok(playYear(seed))) return seed;
   throw new Error(`シード ${from} から100個に条件に合う年がない`);
 }
-// ケチ進行に入らず、スポンサーの条件を全部満たした年（T-701：乱数の順が変わり、条件を落とした年（翌年の予算が引かれる）に当たったので足した。
-// 下のテストの budgetPenalty 0 は、条件を満たした・前借りのない年の決まり）
-const NO_CUT_SEED = firstSeed(4, ({ all }) => !all.some((x) => x.after.phase === 'cut') && all.some((x) => x.after.phase === 'result' && x.after.judged.sponsorChecks.every((c) => c.met)));
+// ケチ進行に入らず、前借りのない年（T-701 で足した条件。T-707：翌年の予算が引かれるのは前借りの分だけになった。
+// 前の書き方は「スポンサーの条件を全部満たした年」）
+const NO_CUT_SEED = firstSeed(4, ({ all }) => !all.some((x) => x.after.phase === 'cut') && all.some((x) => x.after.phase === 'result' && x.after.judged.nextBudgetPenalty === 0));
 // 発表の日までに勝手に起きるもの（eventOpened の random）とケチ進行が開かない年
 // T-606（企画書15.3。docs/api.md 11.3 (r1')）：開いたときにおすすめのスポンサーが選ばれ、先頭の操作の年にもスポンサーのニュースが起きうる
 // （週ごとの期間に開くと週ごとの歩みが1つ増える）。12月24日まで、勝手に起きるものとケチ進行が開かない年にした（見ていること＝歩みの区切りと数は同じ）

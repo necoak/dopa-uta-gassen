@@ -17,8 +17,8 @@
 // T-108 で足したもの：曲順の発表（order：入るときに最初の曲順 → swap → proceed）、本番（show：入るときに showStarted、
 // perform を出場者の数だけ → 最後に showEnded → proceed で result）。曲順・出来・視聴率・他局・審査の決まりは show.js。
 // T-109 で足したもの：結果（show の proceed で yearJudged → result：nextYear・retire・toEnding）と終わり（ending：finish）。
-// 評価・続投・勇退・スポンサーの条件・翌年の予算の減り・目標の上がり方・終わりの結果カードの決まりは result.js。
-// nextYear は次の年の目標・前の年の差し引き（budgetPenalty。条件を落とした分と前借り）・去年の結果（予算会議の当たりやすさ）を入れてから年を空にする。
+// 評価・続投・勇退・翌年の予算の減り・目標の上がり方・終わりの結果カードの決まりは result.js。
+// nextYear は次の年の目標・前の年の差し引き（budgetPenalty。前借りの分。条件を落とした分は T-707 でなくした）・去年の結果（予算会議の当たりやすさ）を入れてから年を空にする。
 // T-110 で足したもの：nextYear の年をまたぐ育ち（出場回数と格・数値の動き・引退と引退のほのめかし・デビュー・相性の入れかわり。決まりは growth.js）。
 // yearStarted.farewell に引退した歌手、新人がいれば続けて debuted。view の singers[].farewellHint
 // T-204 で足したもの（D-048 (5)(6)。docs/api.md 7節「view の書き足し（T-204）」・3節「longNames の決まり」）：view の singers[].dropped、
@@ -59,6 +59,10 @@
 // T-706 で足したもの（M7。企画書16.5・16.7。docs/api.md 12.4 (x1)。D-074 (b10)(b15)・D-075 H3）：活動自粛（企画書の「謹慎」。advance の (1.4) 打診の前は
 // 止めない知らせ、(3) の先頭 打診のあとは画面 trouble。イベント suspended）、state の suspended、view の singers[].suspended。
 // 16節の文 → 式の対応は trouble.js の頭の注
+// T-707 で足したもの（M7。企画書15.6・16.6・16.7。docs/api.md 12.5。D-065・D-074 (b3)(b4)）：スポンサーの縛り。1回目は縛りの形と指名：state の binds、
+// view の sponsor.options[].binds・nominee、booking.slots[].nominatedBy、singers[].nominatedBy、stage.options[].banned・banReason、声がけ会議の draft に指名の歌手。
+// 決まりは binds.js の頭の注。結果を見てから判定する条件（sponsorChecks）はなくした（result.js）。
+// H-074 (1)：同じ歩みの中で引退宣言のあとに活動自粛になったら、宣言をなかったことにする（growth.unannounce）
 //
 // state の形（JSON にできる素の値だけ）：
 //   { v, game: 'uta', seed, rng, mode,
@@ -73,6 +77,7 @@
 //     booking: { draft: { 枠のキー: singerId } } | null,          // 声がけ会議で選んでいる途中のもの（phase booking のあいだ。T-703、booking.js）
 //     bookings: [{ slot, singerId, base, deposit, rest, moved, mood }],  // 今年の声がけ（いま生きている約束。T-703、booking.js の頭の注）
 //     grudges: [{ singerId, year }],                              // 約束を破られた（声がけを外された）歌手と、その年（年をまたいで残す。翌年だけ効く。T-704、booking.js の頭の注）
+//     binds: [{ sponsorId, key, … }],                             // 今年のスポンサーの縛り（スポンサー営業のあいだは全社、閉じたあとは契約した社だけ。年の始めは空。T-707、binds.js の頭の注）
 //     surged: [singerId],                                         // 今年急上昇した歌手＝今年の話題（起きた順。1人1回。年の始めは空。D-079、show.js の頭の注）
 //     retiring: [{ singerId, day, lastStage, away }],             // 今年、引退を宣言した歌手（宣言した順。年の始めは空。T-705、growth.js の頭の注）
 //     suspended: [{ singerId, day, before }],                     // 今年、活動自粛になった歌手（起きた順。年の始めは空。T-706、trouble.js の頭の注）
@@ -142,6 +147,8 @@
 //   （trouble.suspendPlan）。活動自粛になった歌手がいない年は、T-705 と同じ乱数・同じ state（足した suspended の空の配列のほか。1年目から）。
 //   いる年は、打診の前なら引く順はそのままで、勢いの上下の pick の候補からその歌手が抜け、打診で引く回数が（空いた枠の分）増える。
 //   打診のあとなら、画面が開くのでその日の (3)(4) を引かず、次の日からの引く順が1日ぶんずれる
+//   T-707（企画書15.6・16.6）：本筋の乱数を引く場所・順は T-706 までと同じ。指名の歌手と枠は、シードと年とスポンサーの id から作った別の流れで決める
+//   （binds.draw）。結果が変わるのは、翌年の予算の減りがなくなった分（2年目から）と、開いたときの声がけ・禁止の演出で選び方が変わった分だけ
 //   searchSponsor：chance(news.search.prob) を1回
 //   inviteGuest・passGuest・cut・ケチ進行に入るとき・shrink・substitute：乱数を引かない
 //   spinBudget：money.spinBudget の順
@@ -181,6 +188,7 @@
     state.meeting = null;
     state.draft = null;
     state.choices = { theme: null, host: null, sponsors: [], stage: [] };
+    state.binds = [];
     state.money = Dopa.money.empty();
     state.booking = null;
     state.bookings = [];
@@ -287,7 +295,7 @@
 
   function stageActions(state) {
     const toggles = Dopa.money
-      .stageChoices(state.money, state.draft.stage)
+      .stageChoices(state, state.draft.stage)
       .filter((x) => x.canPick)
       .map((x) => ({ type: 'toggleStage', stage: x.option.id }));
     return [{ type: 'proceed' }].concat(toggles);
@@ -425,6 +433,8 @@
       const rec = pre ? Dopa.money.recommendPlan(state) : { theme: null, host: null };
       state.draft = { theme: rec.theme, host: rec.host };
     }
+    // T-707（企画書15.6・16.6。docs/api.md 12.5）：スポンサー営業を開いたときに、今年の縛り（指名の歌手と枠・出演の要求の値）を決める。本筋の乱数は引かない
+    if (key === 'sponsor') state.binds = Dopa.binds.draw(state);
     if (key === 'sponsor') state.draft = { sponsors: pre ? Dopa.money.recommendSponsors(state).ids.slice() : [] };
     // T-703（企画書16.2 の最後の行。docs/api.md 12.2 (v6)）：声がけ会議も、おすすめ（booking.js の recommend）を選んだ draft で始める
     if (key === 'booking') state.booking = { draft: pre ? Dopa.booking.recommend(state).picks : {} };
@@ -543,13 +553,20 @@
       // (1.4) 打診の前の活動自粛（T-706。企画書16.7。止めない知らせ）。引退宣言より先に見る（活動自粛になった歌手は、同じ日にも宣言しない）
       const out = Dopa.trouble.suspendBefore(state, day);
       if (out) {
+        // H-074 (1)：この歩みの中で先に引退を宣言していたら、その宣言をなかったことにする（同じ知らせの箱に「ラストステージになる」と「出られない」が並ばない）
+        const i = retired.findIndex((x) => x.event.singerId === out.event.singerId);
+        if (i >= 0) {
+          const [gone] = retired.splice(i, 1);
+          items.splice(items.indexOf(gone.item), 1);
+          Dopa.growth.unannounce(state, out.event.singerId);
+        }
         items.push(out.item);
         suspended.push(out.event);
       }
       // (1.5) 引退宣言（T-705。企画書16.5。止めない知らせ。予定のイベントが開く日・勝手に起きるものが出る日でも流れるように、先に見る）
       for (const x of Dopa.growth.announceOn(state, day)) {
         items.push(x.item);
-        retired.push({ singerId: x.singerId, day, booked: x.booked, lastStage: x.lastStage, away: x.away, delta: x.delta });
+        retired.push({ item: x.item, event: { singerId: x.singerId, day, booked: x.booked, lastStage: x.lastStage, away: x.away, delta: x.delta } });
       }
       // (2) 予定のイベントの日（キーと同じ名前の phase を開く）
       const key = cal.eventOn(day);
@@ -592,7 +609,7 @@
     events.push({ type: 'advanced', from, to: state.day, period: step.period });
     for (const m of momentum) events.push(Object.assign({ type: 'momentum' }, m));
     for (const x of surges) events.push(Object.assign({ type: 'surged' }, x)); // T-704：急上昇（momentum は人気・勢いで1つずつ、これは歌手ごとに1つ）
-    for (const x of retired) events.push(Object.assign({ type: 'retireAnnounced' }, x)); // T-705：引退宣言（delta は戻った声がけ料と払わなくなった残り）
+    for (const x of retired) events.push(Object.assign({ type: 'retireAnnounced' }, x.event)); // T-705：引退宣言（delta は戻った声がけ料と払わなくなった残り）
     for (const x of suspended) events.push(Object.assign({ type: 'suspended' }, x)); // T-706：活動自粛（delta は払わなくなった残り。打診のあとは 0 で、手当てのときに動く）
     if (items.length) events.push({ type: 'fed', items: items.map((x) => Object.assign({}, x)) });
     if (opened) openEvent(state, events, opened.key, opened.random, opened.detail);
@@ -689,6 +706,7 @@
     // 並びは config の並び（選んだ順によらない）
     const picked = Dopa.config.sponsor.options.filter((x) => state.draft.sponsors.includes(x.id));
     state.choices.sponsors = picked.map((x) => x.id);
+    state.binds = Dopa.binds.active(state); // T-707：契約しなかったスポンサーの縛り（指名も）は消える
     if (!picked.length) {
       closeEvent(state, events, { kind: 'event', summary: texts.sponsorNone });
       return;
@@ -903,6 +921,7 @@
     } else {
       const adjust = [{ key: 'scandal', id: sp.id, label: fill(labels.scandal, { name: sp.name }), value: n.delta }];
       state.choices.sponsors = state.choices.sponsors.filter((x) => x !== sp.id);
+      state.binds = Dopa.binds.active(state); // T-707（docs/api.md 11.5「決まりの穴」）：撤退したスポンサーの縛りは、その場で消える
       const rep = n.found ? m.sponsor(n.replacementId) : null;
       if (rep) {
         adjust.push({ key: 'sponsor', id: rep.id, label: fill(labels.sponsor, { name: rep.name }), value: rep.add });
@@ -1036,8 +1055,8 @@
     events.push(Object.assign({ type: 'yearJudged' }, R.event(judged)));
   }
 
-  // 次の年へ（続投・目標に届かず）。去年の結果（予算会議の当たりやすさ）・次の年の目標・前の年の差し引き（スポンサーの条件を落とした分と
-  // 前借りの分。state.borrow は startYear で 0 に戻るので、その前に移す。宿題 H-011 (5)）を入れてから、年ごとのものを空にする
+  // 次の年へ（続投・目標に届かず）。去年の結果（予算会議の当たりやすさ）・次の年の目標・前の年の差し引き（前借りの分。
+  // state.borrow は startYear で 0 に戻るので、その前に移す。宿題 H-011 (5)）を入れてから、年ごとのものを空にする
   function doNextYear(state, events) {
     const j = state.judged;
     state.year += 1;
@@ -1209,7 +1228,11 @@
         name: x.sponsor.name,
         industry: x.sponsor.industry,
         add: x.sponsor.add,
-        condition: x.sponsor.condition.text,
+        // T-707（docs/api.md 12.5）：今年の縛りと、指名の歌手（{ singerId, slot（枠を問わなければ null） } | null）。契約の前に見せる（企画書15.6）
+        binds: Dopa.binds.of(state, x.sponsor.id).map((b) => ({ key: b.key, text: Dopa.binds.textOf(state, b) })),
+        nominee: Dopa.binds.nomineeOf(state, x.sponsor.id),
+        // T-713 で画面が binds を読むまで残す、前のキー（縛りの文をつないだ1行）
+        condition: Dopa.binds.lineOf(state, x.sponsor.id),
         picked: x.picked,
         canPick: x.canPick,
       })),
@@ -1222,13 +1245,16 @@
     if (state.phase !== 'stage' || !state.draft) return null;
     const picked = state.draft.stage;
     return {
-      options: Dopa.money.stageChoices(state.money, picked).map((x) => ({
+      options: Dopa.money.stageChoices(state, picked).map((x) => ({
         id: x.option.id,
         name: x.option.name,
         cost: x.option.cost,
         effect: x.option.effectText,
         picked: x.picked,
         canPick: x.canPick,
+        // T-707（docs/api.md 11.5 (t5)）：契約したスポンサーの縛りで選べないか、その理由
+        banned: !!x.ban,
+        banReason: x.ban ? Dopa.binds.banReason(x.ban) : null,
       })),
       restAfter: Dopa.money.restAfter(state.money, picked),
       recommended: Dopa.money.recommendStage(state), // T-606（11.3 (r1)）：{ ids, reason }。開いたときの draft と同じ
@@ -1260,6 +1286,7 @@
           singerId: b ? b.singerId : null,
           deposit: b ? b.deposit : null,
           rest: b ? b.rest : null,
+          nominatedBy: b ? Dopa.binds.nominatedBy(state, b.singerId) : null, // T-707（docs/api.md 12.5）：いまこの枠にいる歌手を指名した、契約したスポンサーの id
         };
       }),
       // canPick が false なのは、去年の約束を破られた歌手（reason はその理由。T-704。D-074 (b7)）
@@ -1513,6 +1540,7 @@
           lastStage: Dopa.growth.isLastStage(state, s.id),
           retireAway: Dopa.growth.isAway(state, s.id),
           suspended: Dopa.trouble.isSuspended(state, s.id), // T-706：今年、活動自粛になった
+          nominatedBy: Dopa.binds.nominatedBy(state, s.id), // T-707（docs/api.md 11.5 (t3)）
           theme,
         }),
       ),

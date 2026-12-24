@@ -135,12 +135,14 @@
     return round(money.left(m) - money.stageCost(picked));
   };
 
-  // 演出ごとに選べるか：[{ option, picked, canPick }]（config の並び）
-  money.stageChoices = function (m, picked) {
-    const rest = money.restAfter(m, picked);
+  // 演出ごとに選べるか：[{ option, picked, canPick, ban }]（config の並び）。ban は、契約したスポンサーの縛りで選べないときの縛り（binds.stageBan）か
+  // null（T-707。企画書15.6「その演出は選べない」）。state は money と、縛りの表（binds.js）を読む
+  money.stageChoices = function (state, picked) {
+    const rest = money.restAfter(state.money, picked);
     return Dopa.config.stage.options.map((option) => {
       const on = picked.includes(option.id);
-      return { option, picked: on, canPick: on || option.cost <= rest };
+      const ban = Dopa.binds.stageBan(state, option.id);
+      return { option, picked: on, canPick: !ban && (on || option.cost <= rest), ban };
     });
   };
 
@@ -182,16 +184,17 @@
     return { theme: theme.id, host: host.id, reason };
   };
 
-  // スポンサーの条件がテーマと同じ向きか（config.recommend の頭の注）
+  // スポンサーの縛り（出演の要求）がテーマと同じ向きか（config.recommend の頭の注。T-707 で条件から縛りに替えた）
   function sponsorFitsTheme(sp, theme) {
     if (!theme || !theme.effect) return false;
     const e = theme.effect;
-    const cond = sp.condition || {};
     const parts = [e.grade, e.buzz].filter(Boolean);
-    if (cond.key === 'genRating') return !!e.generations && (cond.generations || []).some((g) => Object.prototype.hasOwnProperty.call(e.generations, g));
-    if (cond.key === 'genreCount') return parts.some((x) => Array.isArray(x.genres) && x.genres.some((g) => (cond.genres || []).includes(g)));
-    if (cond.key === 'rookieCount') return parts.some((x) => Array.isArray(x.tiers) && x.tiers.includes('rookie'));
-    return false;
+    const inTheme = (field, key) => parts.some((x) => Array.isArray(x[field]) && x[field].includes(key));
+    const reaches = (genre) => {
+      const gen = Dopa.config.generations[Math.round(Dopa.config.singer.genres[genre].reachCenter)];
+      return !!e.generations && !!gen && Object.prototype.hasOwnProperty.call(e.generations, gen.key);
+    };
+    return sp.binds.some((b) => b.key === 'castCount' && ((b.genres || []).some((g) => inTheme('genres', g) || reaches(g)) || (b.tiers || []).some((t) => inTheme('tiers', t))));
   }
 
   // スポンサー営業：{ ids: [id]（config の並び）, reason }
@@ -208,7 +211,7 @@
 
   // 演出の発注：{ ids: [id]（config の並び）, reason }
   money.recommendStage = function (state) {
-    const opts = Dopa.config.stage.options;
+    const opts = Dopa.config.stage.options.filter((o) => !Dopa.binds.stageBan(state, o.id)); // T-707：スポンサーに禁止された演出は選ばない
     const limit = round(money.left(state.money) * Dopa.config.recommend.stage.share);
     const chosen = [];
     for (const o of sortStable(opts, (a, b) => a.cost - b.cost)) {
@@ -428,6 +431,17 @@
     state.money = { decided: m.decided, meeting: m.meeting, adjust, spend };
   };
 
+  // 歌手ごとに払う行のキー（行の id が歌手の id）
+  const SINGER_LINES = ['singer', 'booking', 'bookingRest', 'adjust', 'bookingPenalty', 'farewellStage'];
+
+  // 使ったお金の行を画面に出す形（使った額を負の数で）。budget.lines と result.spending が使う。
+  // T-707：歌手ごとの行だけに singerId（画面が見出しの名前で見分けなくて済むように）
+  money.spendLine = function (x) {
+    const line = { key: x.key, label: x.label, value: -round(x.value) };
+    if (SINGER_LINES.includes(x.key) && x.id) line.singerId = x.id;
+    return line;
+  };
+
   // view の budget（docs/api.md 7節）。lastDelta は履歴でいちばん新しい、予算が動いた行の増減（なければ null）。
   // lines：合計の内訳（予算会議の額と増減。＋も−も）と、使ったお金の内訳（使った額を負の数で）
   money.view = function (m, feed) {
@@ -443,7 +457,7 @@
       lines.push({ key: 'meeting', label: Dopa.config.money.lineLabels.meeting, value: round(m.meeting) });
       for (const x of m.adjust) lines.push({ key: x.key, label: x.label, value: round(x.value) });
       for (const x of m.spend) {
-        const line = { key: x.key, label: x.label, value: -round(x.value) };
+        const line = money.spendLine(x);
         if (x.pending) line.pending = true; // T-703（docs/api.md 12.2 (v7)）：払う予定で取り分けた行だけに付ける
         lines.push(line);
       }

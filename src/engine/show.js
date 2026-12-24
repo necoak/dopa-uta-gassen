@@ -15,7 +15,7 @@
 //     index：次に歌う組の番号（＝歌った組の数）。total：本番に入ったときの出場者の数。curve：分ごとの視聴率（config.show.curveStep 分ごと）。
 //     runs：世代ごとに、続けて届いていない組の数（企画書4節「同じ世代に強い歌手を続けると、ほかの世代が離れる」）。
 //     lastGrade：前の組の出来（目玉の押し上げ）。rating：いまの自局の数字。
-//     genTotals：世代ごとの数字を curve の点ごとに足したもの（世代の平均視聴率 ＝ genTotals[g] ÷ curve.length。スポンサーの条件 genRating の判定に T-109 が使う）
+//     genTotals：世代ごとの数字を curve の点ごとに足したもの（世代の平均視聴率 ＝ genTotals[g] ÷ curve.length。T-707 でスポンサーの条件の判定がなくなり、エンジンの中では読むところがない）
 //
 // 乱数を引く順：
 //   曲順の発表に入るとき・swap・proceed・本番に入るとき：乱数を引かない

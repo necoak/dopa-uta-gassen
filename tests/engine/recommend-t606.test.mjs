@@ -89,14 +89,14 @@ function wantPlan(s) {
   return { theme: theme.id, host: host.id, reason: fits.length ? R.texts.plan : R.texts.planCheap };
 }
 
+// T-707（企画書15.6）：条件が縛りに替わったので、出演の要求（castCount）の向きで見る（前の期待：条件の世代・ジャンル・初出場の向き）
 function fitsTheme(sp, theme) {
   const e = theme.effect;
-  const c = sp.condition;
   const parts = [e.grade, e.buzz].filter(Boolean);
-  if (c.key === 'genRating') return c.generations.some((g) => e.generations && g in e.generations);
-  if (c.key === 'genreCount') return parts.some((p) => (p.genres || []).some((g) => c.genres.includes(g)));
-  if (c.key === 'rookieCount') return parts.some((p) => (p.tiers || []).includes('rookie'));
-  return false;
+  const genOf = (genre) => config.generations[Math.round(config.singer.genres[genre].reachCenter)].key; // そのジャンルがいちばん届く世代
+  return sp.binds
+    .filter((b) => b.key === 'castCount')
+    .some((b) => (b.genres || []).some((g) => parts.some((p) => (p.genres || []).includes(g)) || genOf(g) in (e.generations || {})) || (b.tiers || []).some((t) => parts.some((p) => (p.tiers || []).includes(t))));
 }
 
 function wantSponsors(s) {
@@ -110,9 +110,11 @@ function wantSponsors(s) {
 
 function wantStage(s) {
   const limit = r1(U.view(s).budget.left * R.stage.share);
+  // T-707（企画書15.6「その演出は選べない」）：契約したスポンサーが禁止した演出は除く
+  const banned = config.sponsor.options.filter((x) => s.choices.sponsors.includes(x.id)).flatMap((x) => x.binds.filter((b) => b.key === 'stageBan').map((b) => b.stage));
   let sum = 0;
   const chosen = [];
-  for (const o of sortStable(config.stage.options, (a, b) => a.cost - b.cost)) {
+  for (const o of sortStable(config.stage.options.filter((x) => !banned.includes(x.id)), (a, b) => a.cost - b.cost)) {
     if (r1(sum + o.cost) <= limit) {
       chosen.push(o.id);
       sum = r1(sum + o.cost);
@@ -137,14 +139,17 @@ test('(1) 企画会議のおすすめ：顔ぶれに合う歌手がいちばん�
   assert.deepEqual(plain(U.view(poor).plan.recommended), Object.assign(wantPlan(poor), { host: 'ana', reason: R.texts.planCheap }));
 });
 
-test('(1) スポンサー営業のおすすめ：テーマと条件の向きが合う会社を協賛の大きい順に2社まで、なければ協賛のいちばん大きい1社', () => {
+test('(1) スポンサー営業のおすすめ：テーマと縛り（出演の要求）の向きが合う会社を協賛の大きい順に2社まで、なければ協賛のいちばん大きい1社', () => {
   for (const s of OPENED.sponsor) assert.deepEqual(plain(U.view(s).sponsor.recommended), wantSponsors(s));
-  // テーマごと（config の値で）：涙と感動＝演歌・歌謡曲の会社、平成＝合う会社がない、次世代＝若い世代と初出場の会社
+  // テーマごと（config の値で）：涙と感動＝演歌・歌謡曲の会社、平成＝30代に届く2010年代の歌手を求める会社（T-706 までは「合う会社がないので、いちばん大きい1社」。選ばれる会社は同じ）、次世代＝若い世代と初出場の会社
   const s = OPENED.sponsor[0];
   const by = (theme) => plain(U.view(Object.assign({}, s, { choices: Object.assign({}, s.choices, { theme }) })).sponsor.recommended);
   assert.deepEqual(by('tear'), { ids: ['s4'], reason: R.texts.sponsor });
-  assert.deepEqual(by('heisei'), { ids: ['s1'], reason: R.texts.sponsorTop });
+  assert.deepEqual(by('heisei'), { ids: ['s1'], reason: R.texts.sponsor });
   assert.deepEqual(by('next'), { ids: ['s1', 's3'], reason: R.texts.sponsor });
+  // 合う会社がなければ、協賛のいちばん大きい1社（出演の要求を外した config で）
+  const D = engineWith((c) => c.sponsor.options.forEach((x) => (x.binds = x.binds.filter((b) => b.key !== 'castCount'))));
+  assert.deepEqual(plain(D.engine.view(plain(s)).sponsor.recommended), { ids: ['s1'], reason: R.texts.sponsorTop });
 });
 
 test('(1) 演出の発注のおすすめ：代金の安い順に、合計が残り × stage.share 以下に収まるあいだ足す（収まらなければなし）', () => {

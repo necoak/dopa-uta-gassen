@@ -138,7 +138,7 @@ test('offer：承諾 → 出場者に入る（組は null）。提示した額�
     assert.equal(v.budget.spent, r1(before.spent + amount));
     assert.equal(v.budget.left, r1(before.left - amount));
     const line = v.budget.lines[v.budget.lines.length - 1];
-    assert.deepEqual(plain(line), { key: 'singer', label: config.money.lineLabels.singer.replace('{name}', singerOf(s, id).name), value: -amount });
+    assert.deepEqual(plain(line), { key: 'singer', label: config.money.lineLabels.singer.replace('{name}', singerOf(s, id).name), value: -amount, singerId: id }); // singerId は T-707
     const sv = v.singers.find((x) => x.id === id);
     assert.equal(sv.cast, true);
     assert.equal(sv.team, null, 'D-020：打診では組を決めない');

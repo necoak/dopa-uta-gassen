@@ -691,32 +691,74 @@
   };
 
   // =========================================================================
-  // スポンサー営業（企画書2節「1年の流れ」：2社まで。予算が増えるかわりに条件がつく。条件を落とすと翌年の予算が減る。T-104）。
-  // id・名前・数値は見本の SPONSORS（会社名は架空）。add は協賛（億円。予算の合計に入る）、industry は業種。
-  // condition：text は画面に出す文、key と value（と、key によって generations・genres）は条件の判定に使う（判定は T-109）：
-  //   genRating   … generations の世代の平均視聴率（%）が value 以上
-  //   avgRating   … 平均視聴率（%）が value 以上
-  //   rookieCount … 初出場（格 rookie）の出場者が value 組以上
-  //   genreCount  … genres のジャンルの出場者が value 組以上
-  //   none        … 条件なし（いつも満たす）
+  // スポンサー営業（企画書2節「1年の流れ」：2社まで。予算が増えるかわりに縛りがつく。T-104、縛りは T-707）。
+  // id・名前・業種・協賛は見本の SPONSORS（会社名は架空）。add は協賛（億円。予算の合計に入る）、industry は業種。
+  // 縛り binds（企画書15.6・16.6・16.7「スポンサーの縛り」。docs/api.md 12.5。D-065・D-074 (b4)。式は src/engine/binds.js）。3種類：
+  //   nominate  … 指名（ゴリ押し）：「この歌手を（この枠に）声がけしろ」。歌手はスポンサー営業を開いたときに抽選で決まる（下の nominate・industryFit）。
+  //               slots（config.booking.slots のキー）があれば、その中のどれか1つの枠（これも抽選）。なければ枠は問わない
+  //   castCount … 出演の要求：当てはまる出場者が value 組以上。genres はジャンル、tiers は格（両方あれば両方に当てはまる歌手）。label は文に出す呼び名。
+  //               その年の値は「いまの顔ぶれで当てはまる歌手の人数 − 1」まで下げ、0 以下になる年はその縛りを付けない（満たせない縛りを出さない）
+  //   stageBan  … 演出の禁止：stage（config.stage.options の id）を選べない。破りようがない
+  // 協賛が大きいほどきつい（企画書15.6。1社に1つか2つ）：s1（6億）＝トリか大トリの指名 ＋ 出演の要求、s2（4億）＝枠を問わない指名 ＋ 演出の禁止、
+  // s4（3億）・s3（2億）＝出演の要求だけ、急ぎの代わりの s5 は縛りなし。どの社に何を付けるか・値はどれも仮（T-708 で決める）。
+  // 出演の要求の s3・s4 は、T-706 までの条件（初出場を2組以上・演歌・歌謡曲を3組以上）と同じ。s1 は前の条件「10代〜20代の視聴率」の代わりに、
+  // 若い世代に届くジャンルの出場にした。結果を見てから判定する条件（世代の視聴率・平均視聴率）と、翌年の予算を減らす割合は T-707 でなくした（企画書15.6）
   // spare：不祥事のときの代わりのスポンサー（searchSponsor。T-106）。スポンサー営業の画面には出さない。
   // T-121（調整2。D-033）：s1 の協賛を 3 → 6億円に上げた。不祥事で撤退するのは協賛のいちばん大きいスポンサーなので、不祥事の年を減らしても、
   // 起きた年に撤退の穴が大きく、ケチ進行になりやすい（I6）。s4 も 4 に上げる案は、予算の合計が増えて演出を全部買える年（I7）が増えるわりに
   // 撤退の穴が大きくならないので採らなかった（policy ごと 1000人で I6 10.3%。s1 6・s4 3 なら 13.0%）
-  // 条件を落としたときに翌年の予算会議の額から引く分は missPenaltyRate（T-109）。数値はすべて仮（M1 で決める）
   // =========================================================================
   const sponsor = {
     max: 2, // 企画書2節「2社まで」
-    // 条件を落としたスポンサーごとに、協賛（add）× この割合を、翌年の予算会議の額から引く（企画書2節「条件を落とすと翌年の予算が減る」。T-109）。
-    // 判定は結果（1月1日）のときの今年のスポンサー（不祥事で撤退したものは外れ、見つかった代わりは入る）。仮（M1 で決める）
-    missPenaltyRate: 0.5,
     options: [
-      { id: 's1', name: 'ミナト飲料', industry: '飲料', add: 6, spare: false, condition: { text: '10代〜20代の視聴率 15% 以上', key: 'genRating', generations: ['g10', 'g20'], value: 15 } }, // 仮（見本の値。見本の文「若い世代」を世代で書いた）。add は T-121 で 3 → 6
-      { id: 's2', name: 'ひかり自動車', industry: '自動車', add: 4, spare: false, condition: { text: '平均視聴率 30% 以上', key: 'avgRating', value: 30 } }, // 仮（見本の値）
-      { id: 's3', name: 'あさなぎ化粧品', industry: '化粧品', add: 2, spare: false, condition: { text: '初出場を2組以上', key: 'rookieCount', value: 2 } }, // 仮（見本の値）
-      { id: 's4', name: 'こがね食品', industry: '食品', add: 3, spare: false, condition: { text: '演歌・歌謡曲を3組以上', key: 'genreCount', genres: ['enka', 'kayo'], value: 3 } }, // 仮（見本の値）
-      { id: 's5', name: 'しおさい保険', industry: '保険', add: 1, spare: true, condition: { text: 'なし（急ぎの代わり）', key: 'none', value: 0 } }, // 仮（見本の 2 を T-113 で 1 に。急ぎの代わりは撤退の穴を埋めきれない。I6）
+      // add は T-121 で 3 → 6
+      {
+        id: 's1',
+        name: 'ミナト飲料',
+        industry: '飲料',
+        add: 6,
+        spare: false,
+        binds: [
+          { key: 'nominate', slots: ['tori', 'ootori'] },
+          { key: 'castCount', genres: ['y10', 'y20', 'now'], label: '2010年代からのJ-POP', value: 2 },
+        ],
+      },
+      { id: 's2', name: 'ひかり自動車', industry: '自動車', add: 4, spare: false, binds: [{ key: 'nominate' }, { key: 'stageBan', stage: 'fire' }] },
+      { id: 's3', name: 'あさなぎ化粧品', industry: '化粧品', add: 2, spare: false, binds: [{ key: 'castCount', tiers: ['rookie'], label: '初出場', value: 2 }] },
+      { id: 's4', name: 'こがね食品', industry: '食品', add: 3, spare: false, binds: [{ key: 'castCount', genres: ['enka', 'kayo'], label: '演歌・歌謡曲', value: 3 }] },
+      { id: 's5', name: 'しおさい保険', industry: '保険', add: 1, spare: true, binds: [] }, // 仮（見本の 2 を T-113 で 1 に。急ぎの代わりは撤退の穴を埋めきれない。I6）
     ],
+    // 業種に合いそうな歌手（企画書15.6「そのスポンサーの業種に合いそうな歌手から抽選」。指名の歌手のもと）。キーは options の industry。
+    // genres のジャンルか tiers の格の、どちらかに当てはまる歌手。1人もいなければ顔ぶれの全員から選ぶ。仮（T-708 で決める）
+    industryFit: {
+      飲料: { genres: ['y10', 'y20', 'now'], tiers: [] }, // 若い人向けの広告
+      自動車: { genres: ['y90', 'y00'], tiers: [] }, // 車を買う世代の青春の曲
+      化粧品: { genres: ['y20', 'now'], tiers: ['rookie'] }, // これから売れる顔
+      食品: { genres: ['enka', 'kayo'], tiers: ['veteran'] }, // 茶の間の顔
+      保険: { genres: ['kayo', 'y90'], tiers: ['veteran'] }, // 長く続いている安心感
+    },
+    // 指名の歌手の抽選（企画書15.6「ギャラが高め、または安定度が低めの人に寄せる＝使うと損もある」）。
+    //   重み ＝ ギャラの相場（億円）× weights.fee ＋（100 − 安定度）× weights.instability
+    //   相場は 0.2〜1.5億円、安定度は 10〜95 なので、0.02 で2つがほぼ同じ強さになる。仮（T-708 で決める）
+    //   stream：別の乱数の流れの名前（show.rivalYear の stream と同じ形。数値ではない）。本筋の乱数は引かない
+    //   place：枠を問わない指名の歌手を、声がけ会議を開いたときに入れておく枠（前から順に、空いている最初の枠）。テーマに合う歌手なら、先にイベント枠を見る。
+    //     中締めから始めるのは、トリ・大トリの「人気の高い順」のおすすめを崩さないため
+    nominate: {
+      stream: 'nominate',
+      weights: { fee: 1, instability: 0.02 },
+      place: ['midpoint', 'opener2', 'opener1', 'feature', 'tori', 'ootori'],
+    },
+    // 縛りの文（view の sponsor.options[].binds[].text など）。{name} は指名の歌手、{slot} は枠の名前、{label}・{value} は出演の要求、{stage} は演出の名前。
+    // banReason は禁止の演出が選べない理由（{name} はスポンサー）
+    bindTexts: {
+      nominate: '{name}に声がけ（枠は自由）',
+      nominateSlot: '{name}を{slot}に声がけ',
+      castCount: '{label}を{value}組以上',
+      stageBan: '{stage}は使わない',
+      none: 'なし',
+      sep: '・',
+      banReason: '{name}との約束で使えない',
+    },
   };
 
   // =========================================================================
@@ -752,7 +794,8 @@
   //   rating 1.0 の理由：お金のかからない効き目なので、その歌手の時間に効くいちばん弱い演出（drone ＋1.2）より少し弱く
   // おすすめ（開いたときに選ばれている声がけ。企画書16.2 の最後の行・15.3。D-076 (1)。config.sim と sim.js は読まない＝sim の balanced の AI と同じにしない）：
   //   使える額 ＝ 予算の合計 × share（予算の残りのほうが少なければ残り）。1組の額は 声がけ料 ＋ 残り
-  //   (1) イベント枠（featureSlot）に、今年のテーマに合う歌手（Dopa.singers.themeFit）のうち、使える額に収まるいちばん人気の高い歌手
+  //   (0) 契約したスポンサーの指名の歌手を、その枠に（使える額に収まらなくても入れる。枠を問わない指名は sponsor.nominate.place。T-707。binds.js の nominations）
+  //   (1) イベント枠（featureSlot。(0) で埋まっていなければ）に、今年のテーマに合う歌手（Dopa.singers.themeFit）のうち、使える額に収まるいちばん人気の高い歌手
   //   (2) ほかの枠を後ろ（大トリ）から前へ順に、人気の高い順に見て、使える額の残りに収まる最初の歌手で埋める
   //       （(1) の歌手がいなくてイベント枠が空いていれば、イベント枠もこの順の中で埋める）。収まる歌手がいなくなったら、あとの枠は空けておく
   //   去年の約束を破られた歌手（声がけで選べない）は入れない（T-704）
@@ -785,6 +828,7 @@
     release: { rate: 0.5, refusal: 0.25 }, // 声がけを外したとき（上の注）。仮（T-708 で決める）
     texts: {
       recommend: 'イベント枠はテーマに合う歌手、ほかは人気の高い順に大トリから（予算の範囲で）',
+      recommendNominee: 'スポンサーの指名の歌手を先に、ほかはテーマと人気から（予算の範囲で）', // T-707：指名の歌手がいる年
       recommendNone: '予算が少ないので、声がけは見送る',
       grudge: '去年の約束を破られた', // 声がけで選べない理由（view の booking.rows[].reason。T-704。D-074 (b7)）
     },
@@ -799,9 +843,10 @@
   //           いちばん多いテーマ。同じなら plan.themes の並びで前
   //   司会：残りの予算 × host.share 以下の出演料の司会のうち、視聴率の上乗せ（boost）がいちばん大きい司会（同じなら安い司会）。
   //         1人もいなければ、いちばん安い司会（plan.hosts の cost の最小）
-  //   スポンサー：今年のテーマ（choices.theme）と条件の向きが合う会社（genRating は条件の世代がテーマの effect.generations に入る、
-  //               genreCount は条件のジャンルがテーマの grade・buzz の genres に入る、rookieCount はテーマの grade・buzz の tiers に rookie がある。
-  //               avgRating・none は合わない）を、協賛（add）の大きい順に sponsor.max 社まで。1社もなければ協賛のいちばん大きい1社
+  //   スポンサー：今年のテーマ（choices.theme）と縛りの向きが合う会社（出演の要求 castCount の genres が、テーマの grade・buzz の genres に入るか、
+  //               届く世代の真ん中（singer.genres の reachCenter）がテーマの effect.generations に入る。tiers がテーマの grade・buzz の tiers に入る。
+  //               指名・演出の禁止は見ない）を、協賛（add）の大きい順に sponsor.max 社まで。1社もなければ協賛のいちばん大きい1社。
+  //               T-707 で条件が縛りに替わったが、選ばれる会社はテーマごとに T-706 までと同じ（涙と感動＝s4、平成＝s1、次世代＝s1・s3）
   //               （急ぎの代わり spare は出さない）。スポンサーは予算を増やすので、いつも払える
   //   演出：代金の安い順に、合計が 残り × stage.share 以下に収まるあいだ足す（同じ代金なら stage.options の並びで前）
   // share の値は仮（M6 で決める）。reason は view の recommended.reason に出す一言（{…} の差し込みはない）
@@ -1543,8 +1588,8 @@
     balanced: {
       // 企画会議のテーマ（届く世代が偏らないもの。決め打ち）。plan.themes の id。仮（M1 で決める）
       theme: 'heisei',
-      // 条件を満たせそうだと読むスポンサー（view には条件が文でしか出ないので決め打ち）。この中で協賛の大きい順に選ぶ。
-      // s2（平均視聴率 30% 以上）は目標と同じ高さで五分五分なので外した。仮（M1 で決める）
+      // 契約してよいスポンサー（決め打ち）。この中で協賛の大きい順に選ぶ。s2 は T-706 までの条件（平均視聴率 30% 以上）が五分五分なので外した。
+      // T-707 で条件が縛りに替わっても、この一覧は変えない（docs/backlog.md「T-707 の完了条件」の6）
       sponsors: ['s1', 's3', 's4'],
       // 打診で選ぶ歌手の点 ＝ 届く世代の埋まり具合 × 歌手の重み。
       //   埋まり具合 ＝ Σ 世代 g の（歌手の reach[g] ÷（1 ＋ すでに決まった出場者の reach[g] の合計））（足りない世代ほど点が高い）

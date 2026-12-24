@@ -311,7 +311,7 @@ test('(3) 無理な演出：必ず受ける（返事のスロットを回さな�
     assert.equal(r.state.counts.spins.offer, s.counts.spins.offer);
     assert.equal(X.view(r.state).budget.left, row.farewellStage.leftAfter);
     const name = viewOf(X, s, id).name;
-    assert.deepEqual(linesOf(X, r.state, 'farewellStage'), [{ key: 'farewellStage', label: `特別なセット（${name}のラストステージ）`, value: -FAREWELL.stageCost }]);
+    assert.deepEqual(linesOf(X, r.state, 'farewellStage'), [{ key: 'farewellStage', label: `特別なセット（${name}のラストステージ）`, value: -FAREWELL.stageCost, singerId: id }]); // singerId は T-707
     assert.deepEqual([viewOf(X, r.state, id).lastStage, viewOf(X, r.state, id).cast], [true, true]);
     assert.equal(X.apply(r.state, { type: 'offerFarewellStage', singerId: id }).events[0].type, 'rejected', '2回は頼めない');
     let close = null;
@@ -620,7 +620,7 @@ test('(9) M6・T-704・T-711 の形の保存（retiring なし）は空で埋め
       assert.ok(s, `${name} ${key}`);
       assert.deepEqual([plain(s.retiring), s.v], [[], 1]);
       assert.deepEqual(plain(s.farewellHints), plain(parsed.run.farewellHints));
-      if (name === 'T-711') assert.deepEqual(plain(s), Object.assign(plain(parsed.run), { retiring: [], suspended: [] }), 'ほかは変わらない'); // suspended は T-706
+      if (name === 'T-711') assert.deepEqual(plain(s), Object.assign(plain(parsed.run), { retiring: [], suspended: [], binds: [] }), 'ほかは変わらない'); // suspended は T-706、binds は T-707
       const plan = plain(s.farewellHints).filter((id) => Dopa.growth.announcePlan(s, id));
       for (const way of ['first', 'balanced', 'popular']) {
         const heard = [];
