@@ -1670,6 +1670,7 @@ searchSpin: 0.8,
 
 bookingSpin: 1.2,
 bookingReach: 0.8,
+bookingGap: 0.28,
 showOpen: 1.8,
 perform: 4.2,
 result: 5,
@@ -1681,7 +1682,7 @@ fastForward: 3,
 
 reducedMotion: 0.25,
 
-effectKeys: ['eventFlash', 'budgetSpin', 'offerSpin', 'searchSpin', 'bookingSpin', 'bookingReach', 'gradeSpin', 'reelStagger'],
+effectKeys: ['eventFlash', 'budgetSpin', 'offerSpin', 'searchSpin', 'bookingSpin', 'bookingReach', 'bookingGap', 'gradeSpin', 'reelStagger'],
 
 
 reelStagger: 0.28,
@@ -3564,13 +3565,13 @@ return binds.lacks(state, chosen.concat([singer])).reduce((a, x) => a + x.lack, 
 
 
 
-binds.demands = function (state, chosen, seats) {
-const list = binds.active(state).filter((b) => b.key === 'castCount');
-const rows = list.map((b) => ({ b, count: binds.countOf(state, b, chosen) }));
-const short = rows.reduce((a, x) => a + Math.max(0, x.b.value - x.count), 0);
-return rows.map(({ b, count }) => {
+
+binds.demands = function (state, chosen) {
+const { want } = Dopa.cards.plan(state, Dopa.casting.available(state).filter((s) => !chosen.includes(s)), chosen);
+return binds.active(state).filter((b) => b.key === 'castCount').map((b) => {
+const count = binds.countOf(state, b, chosen);
 const lack = Math.max(0, b.value - count);
-return { sponsorId: b.sponsorId, text: binds.textOf(state, b), value: b.value, count, lack, ok: lack === 0 || short <= seats };
+return { sponsorId: b.sponsorId, text: binds.textOf(state, b), value: b.value, count, lack, ok: lack === 0 || want.some((x) => x.bind === b) };
 });
 };
 
@@ -4794,6 +4795,10 @@ Dopa.casting = casting;
 
 
 
+
+
+
+
 (function (global) {
 const Dopa = (global.Dopa = global.Dopa || {});
 
@@ -4835,10 +4840,11 @@ return null;
 }
 
 
-cards.plan = function (state, pool) {
+
+cards.plan = function (state, pool, chosen) {
 const add = (x) => Dopa.money.sponsor(x.bind.sponsorId).add;
-const lacks = Dopa.binds.lacks(state).sort((x, y) => add(y) - add(x));
-const seats = K().need() - state.cast.length;
+const lacks = Dopa.binds.lacks(state, chosen).sort((x, y) => add(y) - add(x));
+const seats = K().need() - state.cast.length - (chosen || []).length;
 const tries = lacks.length ? [lacks.slice(0, 2)].concat(lacks.map((x) => [x])) : [];
 for (const want of tries) {
 const units = unitsOf(want, pool, seats);
@@ -4885,7 +4891,7 @@ return unit.every((b) => Dopa.binds.counts(b, s));
 
 
 function assign(units, rows, pairs, ok) {
-const at = units.map((u, i) => (pairs[i] === undefined ? null : pairs[i]));
+const at = units.map((u, i) => pairs[i] || null);
 const reach = (i, seen) =>
 rows.some((r) => {
 if (seen.includes(r) || !ok(r, units[i])) return false;
@@ -4935,40 +4941,40 @@ return b.open.flatMap(b.asks);
 
 
 
+const FIRST = 3;
+const OTHER = 4;
+
 
 function rankOf(state, want, s) {
 if (state.offers.holds[s.id]) return 0;
 if (Dopa.growth.isRetiring(state, s.id)) return 1;
 if ((state.surged || []).includes(s.id)) return 2;
-return want.some((x) => Dopa.binds.counts(x.bind, s)) ? 3 : 4;
+return want.some((x) => Dopa.binds.counts(x.bind, s)) ? 3 : OTHER;
 }
 
 const byPop = (state) => (a, b) => b.popularity - a.popularity || indexIn(state, a) - indexIn(state, b);
 
 
+
 function nextOf(state, want, list, used) {
-const sorted = list.slice().sort(byPop(state));
-const plain = sorted.filter((s) => rankOf(state, want, s) === 4);
-const rest = plain.length ? plain : sorted;
-const kinds = [0, 1, 2, 3].map((k) => [k, () => sorted.find((s) => rankOf(state, want, s) === k)]).concat([
-['popular', () => rest[0]],
-['buzz', () => rest.reduce((a, s) => (s.buzz > a.buzz ? s : a))],
-['cheap', () => rest.reduce((a, s) => (s.fee < a.fee ? s : a))],
-]);
-for (const again of [false, true]) {
-for (const [kind, find] of kinds) {
-const s = used.includes(kind) === again && find();
-if (!s) continue;
+const rest = list.slice().sort((a, b) => rankOf(state, want, a) - rankOf(state, want, b) || byPop(state)(a, b));
+if (rankOf(state, want, rest[0]) < OTHER) return rest[0];
+const kinds = {
+popular: () => rest[0],
+buzz: () => rest.reduce((a, s) => (s.buzz > a.buzz ? s : a)),
+cheap: () => rest.reduce((a, s) => (s.fee < a.fee ? s : a)),
+};
+const kind = Object.keys(kinds).find((k) => !used.includes(k)) || 'popular';
 used.push(kind);
-return s;
+return kinds[kind]();
 }
-}
-return sorted[0];
-}
+
+
+const byWorst = (state, want) => (x, y) => rankOf(state, want, y) - rankOf(state, want, x) || byPop(state)(y, x);
 
 
 function put(state, want, b, r, s, drop) {
-const worst = (list) => list.slice().sort((x, y) => rankOf(state, want, y) - rankOf(state, want, x) || byPop(state)(y, x))[0];
+const worst = (list) => list.slice().sort(byWorst(state, want))[0];
 let i = r.cards.length;
 const out = drop ? worst(b.asks(r).filter(drop)) : null;
 if (out) i = r.cards.indexOf(out.id);
@@ -4980,19 +4986,25 @@ r.cards[i] = s.id;
 }
 
 
+
 function steal(state, want, b, pairs, to, ok) {
 const spare = (r, s) => {
 const unit = pairs.find((p) => p.row === r);
 const rest = b.asks(r).filter((x) => x !== s);
 return rest.length > 0 && (!unit || !b.asks(r).some((x) => match(unit.unit, x)) || rest.some((x) => match(unit.unit, x)));
 };
-for (const r of b.open.filter((x) => x !== to).sort((x, y) => b.asks(y).length - b.asks(x).length)) {
-const s = b.asks(r).filter((x) => ok(x) && spare(r, x)).sort((x, y) => rankOf(state, want, y) - rankOf(state, want, x) || byPop(state)(y, x))[0];
-if (!s) continue;
-r.cards = r.cards.filter((id) => id !== s.id);
-return s;
-}
-return undefined;
+const shifts = (r, s) => (r.cards.slice(r.cards.indexOf(s.id)).some((id) => !b.canAsk(id)) ? 1 : 0);
+const at = b.open
+.filter((r) => r !== to)
+.flatMap((r) => b.asks(r).filter((s) => ok(s) && spare(r, s)).map((s) => ({ r, s, shift: shifts(r, s), n: b.asks(r).length })))
+.sort((x, y) => x.shift - y.shift || y.n - x.n || b.open.indexOf(x.r) - b.open.indexOf(y.r) || byWorst(state, want)(x.s, y.s))[0];
+if (!at) return undefined;
+const i = at.r.cards.indexOf(at.s.id);
+at.r.cards.splice(i, 1);
+
+const subs = at.shift ? b.hidden().filter((s) => s !== at.s && swapOk(state, b, pairs, at.r, null, s)) : [];
+if (subs.length) at.r.cards.splice(i, 0, nextOf(state, want, subs, []).id);
+return at.s;
 }
 
 
@@ -5009,11 +5021,14 @@ const fresh = b.open.filter((r) => !r.cards.length);
 const used = new Map(b.open.map((r) => [r, []]));
 const next = (r, list) => nextOf(state, want, list, used.get(r));
 
-const rows = demandRows(state, b, units);
-const free = (list) => list.find((r) => !rows.includes(r));
-units.forEach((u, i) => {
-if (!rows[i]) rows[i] = free(fresh) || free(b.open);
-});
+const hasHit = (r, u) => b.asks(r).some((s) => match(u, s));
+let rows = assign(units, b.open, [], (r, u) => isGood(state, b, r, u));
+rows = assign(units, b.open, rows, (r, u) => hasHit(r, u) && (r.cards.length < limit() || r.cards.every(b.canAsk)));
+const free = (list) => list.find((r) => !rows.includes(r)) || null;
+const fill = (list) => units.forEach((u, i) => (rows[i] = rows[i] || free(list)));
+fill(fresh);
+rows = assign(units, b.open, rows, hasHit);
+fill(b.open);
 const pairs = units.map((unit, i) => ({ unit, row: rows[i] }));
 
 const lacking = pairs.filter((p) => !b.asks(p.row).some((s) => match(p.unit, s)));
@@ -5023,7 +5038,9 @@ const list = b.hidden().filter((s) => match(p.unit, s));
 const others = lacking.slice(i + 1).flatMap((q) => q.unit).filter((x) => !p.unit.includes(x));
 const own = list.filter((s) => !others.some((x) => Dopa.binds.counts(x, s)));
 p.card = list.length ? next(p.row, own.length ? own : list) : steal(state, want, b, pairs, p.row, (s) => match(p.unit, s));
-if (p.card) put(state, want, b, p.row, p.card);
+if (!p.card) return;
+const other = (s) => !match(p.unit, s);
+put(state, want, b, p.row, p.card, b.asks(p.row).filter(other).length > 1 ? other : null);
 });
 if (lacking.some((p) => !p.card)) return false;
 
@@ -5043,7 +5060,7 @@ const other = (s) => !match(p.unit, s);
 while (b.asks(p.row).filter(other).length > 1) {
 const list = b.hidden().filter((s) => !other(s));
 if (list.length) put(state, want, b, p.row, next(p.row, list), other);
-else p.row.cards = p.row.cards.filter((id) => id !== b.asks(p.row).filter(other).sort((x, y) => rankOf(state, want, y) - rankOf(state, want, x) || byPop(state)(y, x))[0].id);
+else p.row.cards = p.row.cards.filter((id) => id !== b.asks(p.row).filter(other).sort(byWorst(state, want))[0].id);
 }
 }
 const topUp = () => {
@@ -5062,30 +5079,96 @@ const list = b.hidden().filter((s) => !full || match(p.unit, s));
 if (r.cards.length <= k && list.length) put(state, want, b, r, next(r, list));
 }
 }
+seatFirst(state, want, b, pairs);
+topUp();
 fitBudget(state, want, b, pairs);
 topUp();
 return true;
 }
 
 
+function swapOk(state, b, pairs, r, c, s) {
+const p = pairs.find((x) => x.row === r);
+if (p) {
+const hit = (x) => match(p.unit, x);
+const now = b.asks(r);
+const next = now.filter((x) => x !== c).concat([s]);
+const shown = r.cards.filter((id) => hit(state.singers.find((x) => x.id === id))).length;
+if (next.filter((x) => !hit(x)).length > 1 || !next.some(hit)) return false;
+if (c && hit(c) && !hit(s) && shown <= 2) return false;
+}
+const left = Dopa.money.left(state.money);
+const fits = (x) => K().amountOf(x, 'standard') <= left;
+return !c || !fits(c) || fits(s) || b.open.some((x) => b.asks(x).some((y) => y !== c && fits(y)));
+}
+
+
+
+function seatFirst(state, want, b, pairs) {
+const rank = (s) => rankOf(state, want, s);
+
+const seat = (s, seen, lost) => {
+const rows = b.open.slice().reverse();
+const room = rows.find((r) => r.cards.length < limit() && swapOk(state, b, pairs, r, null, s));
+if (room) return !!room.cards.push(s.id);
+const at = swaps(state, want, b, pairs, rows, s);
+const swap = (x) => (x.r.cards[x.r.cards.indexOf(x.c.id)] = s.id);
+if (at.length && rank(at[0].c) >= FIRST) return !!swap(at[0]);
+for (const x of at) {
+if (seen.includes(x.c.id)) continue;
+seen.push(x.c.id);
+swap(x);
+if (seat(x.c, seen, lost)) return true;
+x.r.cards[x.r.cards.indexOf(s.id)] = x.c.id;
+}
+return at.length > 0 && rank(at[0].c) > lost && !!swap(at[0]);
+};
+for (const s of b.hidden().filter((x) => rank(x) < FIRST).sort((x, y) => byWorst(state, want)(y, x))) seat(s, [s.id], rank(s));
+}
+
+
+function swaps(state, want, b, pairs, rows, s) {
+return rows
+.flatMap((r) => b.asks(r).map((c) => ({ r, c })))
+.filter((x) => !state.offers.holds[x.c.id] && swapOk(state, b, pairs, x.r, x.c, s))
+.sort((x, y) => rankOf(state, want, y.c) - rankOf(state, want, x.c) || rows.indexOf(x.r) - rows.indexOf(y.r) || byPop(state)(y.c, x.c));
+}
+
+
+
 function fitBudget(state, want, b, pairs) {
 const left = Dopa.money.left(state.money);
 const fits = (s) => K().amountOf(s, 'standard') <= left;
 if (b.open.some((r) => b.asks(r).some(fits))) return;
-const s = b.hidden().filter(fits).sort((x, y) => x.fee - y.fee || byPop(state)(x, y))[0];
-if (!s) return;
-const pairOf = (r) => pairs.find((p) => p.row === r);
-const room = (r) => (r.cards.length < limit() ? 0 : r.cards.some((id) => !b.canAsk(id)) ? 1 : 2);
-const r = b.open.slice().sort((x, y) => (pairOf(x) ? 1 : 0) - (pairOf(y) ? 1 : 0) || room(x) - room(y))[0];
-const p = pairOf(r);
-const other = (x) => p && !match(p.unit, x);
-put(state, want, b, r, s, p && other(s) && b.asks(r).some(other) ? other : null);
+const first = (s) => Math.min(rankOf(state, want, s), FIRST);
+const list = b.hidden().filter(fits).sort((x, y) => first(x) - first(y) || x.fee - y.fee || byPop(state)(x, y));
+const inPair = (r) => (pairs.some((p) => p.row === r) ? 1 : 0);
+const rows = b.open.slice().sort((x, y) => inPair(x) - inPair(y));
+for (const s of list) {
+const room = rows.find((r) => r.cards.length < limit() && swapOk(state, b, pairs, r, null, s));
+const at = room ? null : swaps(state, want, b, pairs, rows, s)[0];
+if (room) room.cards.push(s.id);
+else if (at) at.r.cards[at.r.cards.indexOf(at.c.id)] = s.id;
+if (room || at) return;
+}
+if (list.length) put(state, want, b, rows.find((r) => r.cards.some((id) => !b.canAsk(id)) && swapOk(state, b, pairs, r, null, list[0])) || rows[0], list[0]);
 }
 
 
 cards.settle = function (state) {
+const b = board(state);
+const before = b.open.map((r) => r.cards.slice());
 if (repair(state)) return;
-for (const r of state.offers.rows) if (!r.filledBy) r.cards = [];
+
+
+for (const r of b.open) r.cards = [];
+repair(state);
+b.open.forEach((r, i) => {
+if (!before[i].some(b.canAsk)) return;
+const dealt = r.cards.slice();
+const kept = before[i].map((id) => (b.canAsk(id) ? dealt.shift() : id)).filter(Boolean);
+r.cards = kept.concat(dealt).slice(0, limit());
+});
 repair(state);
 };
 
@@ -7590,7 +7673,7 @@ const rng = Dopa.rng.create(state.rng);
 const spins = B.spin(state, rng);
 state.rng = rng.save();
 state.counts.spins.booking += spins.length;
-state.counts.spins.bookingReach += spins.filter((x) => x.reach).length;
+state.counts.spins.bookingReach += spins.filter((x) => x.hit || x.reach).length;
 events.push(Object.assign({ type: 'bookingSpun', spins: Dopa.util.clone(spins) }, B.hitsOf(B.entriesOf(state))));
 }
 
@@ -8182,7 +8265,7 @@ return { key: r.key, label: row.label, note: row.note, take: row.slots.length, c
 }),
 spins: state.booking.spins ? Dopa.util.clone(state.booking.spins) : null,
 hits: state.booking.spins ? B.hitsOf(entries) : null,
-demands: Dopa.binds.demands(state, entries.map((b) => byId[b.singerId]), full - entries.length),
+demands: Dopa.binds.demands(state, entries.map((b) => byId[b.singerId])),
 slots: c.slots.map((x) => {
 const b = entries.find((y) => y.slot === x.key);
 return {
@@ -8240,7 +8323,6 @@ const count = state.cast.length;
 const last = state.offers.last;
 const left = Dopa.money.left(state.money);
 const blockers = count >= need ? [] : [Dopa.calendar.fill(config.offer.texts.need, { n: need - count })];
-const { want } = Dopa.cards.plan(state, K.available(state));
 const demandKeys = Dopa.cards.demandKeys(state);
 return {
 need,
@@ -8250,7 +8332,7 @@ fees: config.offer.fees.map((f) => ({ key: f.key, label: f.label, rate: f.rate }
 farewellFee: Object.assign({}, config.offer.farewell.fee),
 last: last ? { singerId: last.singerId, answer: last.answer, answerLabel: labelOf(config.offer.answers, last.answer) } : null,
 
-demands: Dopa.binds.demands(state, [], need - count).map((x) => Object.assign(x, { ok: x.lack === 0 || want.some((w) => w.bind.sponsorId === x.sponsorId) })),
+demands: Dopa.binds.demands(state, []),
 
 booked: state.bookings.map((b) => ({ singerId: b.singerId, slot: b.slot, release: Dopa.booking.releaseOf(state, b.singerId) })),
 rows: state.offers.rows.map((r) => {
@@ -8517,7 +8599,7 @@ let sec = c.steps.month * t.month + c.steps.week * t.week + c.steps.day * t.day;
 sec += c.opened * t.eventFlash;
 sec += c.spins.budget * t.budgetSpin + c.spins.offer * t.offerSpin + c.spins.search * t.searchSpin;
 
-sec += c.spins.booking * t.bookingSpin + c.spins.bookingReach * t.bookingReach;
+sec += c.spins.booking * t.bookingSpin + c.spins.bookingReach * t.bookingReach + Math.max(0, c.spins.booking - 1) * t.bookingGap;
 if (c.show) sec += t.showOpen + t.result;
 sec += c.performs * t.perform;
 
