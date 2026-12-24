@@ -595,3 +595,35 @@ test('でたらめな操作（声がけの入れ外し・取り消し・打診�
   t.diagnostic(JSON.stringify(got));
   assert.ok(got.booking >= 30 && got.release >= 10 && got.announce >= 10 && got.order >= 10 && got.years >= 250 && got.cutAfter >= 5 && got.two >= 3, JSON.stringify(got));
 });
+
+// ---------------------------------------------------------------------------
+// (10) 打診の前の「いま何組」（回451。企画書15.5「方針」・15.6 出演の要求）
+// ---------------------------------------------------------------------------
+
+test('15.5・15.6 出演の要求の「いま何組」は、打診の前でも声がけした歌手を数え、打診を開いたときの数と同じ（声がけ済みなのに 0組と出ない）', () => {
+  const x = load();
+  let years = 0;
+  let counted = 0;
+  for (let seed = 1; seed <= 40; seed += 1) {
+    const s = go(x.E, x.E.create({ seed }), 'booking', ['s3', 's4']);
+    let t = apply(x.E, s, { type: 'proceed' }).state;
+    if (t.phase !== 'year') continue;
+    const v = x.E.view(t);
+    const booked = v.singers.filter((q) => q.booked);
+    const rows = v.policy.binds.filter((b) => b.key === 'castCount');
+    for (const b of rows) {
+      const hit = booked.filter((q) => (!b.genres.length || b.genres.includes(q.genre)) && (!b.tiers.length || b.tiers.includes(q.tier))).length;
+      // 活動自粛になった声がけの歌手は booked から外れるが数には残る（プレイヤーのせいでない）ので、少なくとも booked の分
+      assert.ok(b.count >= hit, `seed ${seed}：声がけ ${hit} 組が当てはまるのに ${b.count} 組`);
+      counted += hit;
+    }
+    t = go(x.E, t, 'offer');
+    const after = x.E.view(t).policy.binds.filter((b) => b.key === 'castCount');
+    for (const b of after) {
+      const was = rows.find((q) => q.sponsorId === b.sponsorId);
+      assert.equal(b.count, was.count, `seed ${seed}：打診を開いたときの数 ${b.count} が、その前の ${was.count} と違う`);
+    }
+    years += 1;
+  }
+  assert.ok(years >= 30 && counted >= 30, `見た年 ${years}・声がけで当てはまった組 ${counted}`);
+});
