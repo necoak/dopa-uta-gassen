@@ -275,15 +275,16 @@
   // 今年の方針に出す、いま効いている縛り（view の policy.binds）：{ sponsorId, key, text, screens（その縛りが効く画面の phase）} と、
   // 指名なら singerId・slot（枠を問わなければ null）・off（指名の歌手がプレイヤーのせいでなく来なくなったので、もう判定しない）・offText（その短い文。
   // off でなければ null）、出演の要求なら genres・tiers（条件がなければ空）・value・count（いま当てはまる組数。発表の判定と同じ countOf。声がけした歌手は
-  // 打診を開いたときに出場者に入るので、それより前は数に入らない）
+  // 打診を開いたときに出場者に入るので、それより前（出場者がまだいない）は、声がけした歌手を足して数える）
   binds.policyRows = function (state) {
+    const booked = state.cast.length ? [] : state.singers.filter((s) => Dopa.booking.isBooked(state, s.id));
     return binds.active(state).map((b) => {
       const row = { sponsorId: b.sponsorId, key: b.key, text: binds.textOf(state, b), screens: cfg().bindScreens[b.key].slice() };
       if (b.key === 'nominate') {
         const away = binds.awayOf(state, b.singerId);
         Object.assign(row, { singerId: b.singerId, slot: b.slot, off: away !== null, offText: away ? cfg().bindTexts.off[away] : null });
       }
-      if (b.key === 'castCount') Object.assign(row, { genres: b.genres.slice(), tiers: b.tiers.slice(), value: b.value, count: binds.countOf(state, b) });
+      if (b.key === 'castCount') Object.assign(row, { genres: b.genres.slice(), tiers: b.tiers.slice(), value: b.value, count: binds.countOf(state, b, booked) });
       return row;
     });
   };

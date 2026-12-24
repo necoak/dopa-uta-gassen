@@ -25,7 +25,7 @@ const TRIES = 200; // 探すシードの数
 const FROM = {
   midFree: 1, midLast: 1, midAway: 1, midSuspend: 1, midTwo: 1, midEvent: 60,
   special: 1, stage: 1, stageFull: 1, offerSuspended: 1, offerAway: 1,
-  shrink: 1, substitute: 1, lostStage: 255,
+  shrink: 1, substitute: 1, lostStage: 660,
   pushed: 10, same: 10, showLast: 1, showFit: 1, showNone: 1,
 };
 const COMMON = ['横スクロールなし', '縦に1画面に収まる', 'はみ出しなし', '名前が1行で枠に収まる', '1行の文字が折れていない', 'いちばん下のボタンが主ボタン（V1）', 'タップ領域が最小値以上', '文字が最小の大きさ以上（U6）'];

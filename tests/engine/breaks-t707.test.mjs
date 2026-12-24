@@ -654,6 +654,25 @@ test('(6) 出演の要求の count は、いまの組数（発表の判定と同
   assert.ok(short > 0 && enough > 0 && grew > 0, JSON.stringify({ short, enough, grew }));
 });
 
+test('(6) 出演の要求の count は、打診の前は声がけした歌手を数える（声がけした当てはまる歌手がいるのに 0 に見えない）：打診を開いたときの数と続く', () => {
+  let some = 0;
+  for (let seed = 1; seed <= 12; seed += 1) {
+    const s = toPhase(Q, contract(QUIET, seed, ['s4']), 'offer');
+    const before = Object.assign(plain(s), { cast: [] }); // 打診を開く前の形（声がけは済み、出場者はまだいない）
+    const row = Q.view(before).policy.binds.find((b) => b.key === 'castCount');
+    const booked = s.bookings.filter((b) => row.genres.includes(singerOf(s, b.singerId).genre)).length;
+    assert.equal(row.count, booked, `seed ${seed}`);
+    assert.equal(Q.view(s).policy.binds.find((b) => b.key === 'castCount').count, booked, `seed ${seed}：打診を開いたとき`);
+    if (booked > 0) some += 1;
+    // 声がけした歌手が活動自粛になっても、二重には数えない
+    const hit = s.bookings.find((b) => row.genres.includes(singerOf(s, b.singerId).genre));
+    if (!hit) continue;
+    const gone = Object.assign(plain(before), { suspended: [{ singerId: hit.singerId, day: s.day }] });
+    assert.equal(Q.view(gone).policy.binds.find((b) => b.key === 'castCount').count, booked, `seed ${seed}：活動自粛`);
+  }
+  assert.ok(some > 0);
+});
+
 test('(6) 来なくなった指名の歌手の行：降板・活動自粛・引退宣言でほかの場、のときだけ off が true で、理由の短い文が付く（判定しない）。宣言しただけなら false', () => {
   const base = plain(toPhase(Q, contract(QUIET, 4, ['s1', 's2']), 'order'));
   const id = QUIET.binds.nomineeOf(base, 's1').singerId;

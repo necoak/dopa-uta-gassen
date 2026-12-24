@@ -65,6 +65,10 @@
  },
  {
   "screen": "year",
+  "preset": "broken"
+ },
+ {
+  "screen": "year",
   "preset": "suspend"
  },
  {
@@ -117,6 +121,14 @@
  },
  {
   "screen": "booking",
+  "preset": "nominee"
+ },
+ {
+  "screen": "booking",
+  "preset": "breaks"
+ },
+ {
+  "screen": "booking",
   "preset": "tight"
  },
  {
@@ -130,6 +142,10 @@
  {
   "screen": "stage",
   "preset": "poor"
+ },
+ {
+  "screen": "stage",
+  "preset": "banned"
  },
  {
   "screen": "guest",
@@ -161,6 +177,10 @@
  },
  {
   "screen": "offer",
+  "preset": "breaks"
+ },
+ {
+  "screen": "offer",
   "preset": "retire"
  },
  {
@@ -178,6 +198,10 @@
  {
   "screen": "announce",
   "preset": null
+ },
+ {
+  "screen": "announce",
+  "preset": "breaks"
  },
  {
   "screen": "announce",
@@ -242,6 +266,10 @@
  {
   "screen": "order",
   "preset": "adjust"
+ },
+ {
+  "screen": "order",
+  "preset": "breaks"
  },
  {
   "screen": "order",

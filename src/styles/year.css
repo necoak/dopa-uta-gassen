@@ -349,6 +349,16 @@
   white-space: nowrap;
   font-size: var(--fs-body);
 }
+/* 幅320：いちばん長い名前（9字）を切らない（だれの知らせかが大事） */
+@media (max-width: 339px) {
+  .y-mid-head {
+    gap: 4px;
+  }
+  .y-mid-name {
+    font-size: 13px;
+    letter-spacing: -0.02em;
+  }
+}
 .y-mid-text {
   font-size: var(--fs-label);
   font-weight: 700;

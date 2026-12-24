@@ -969,7 +969,7 @@
     sponsorNone: 'スポンサーなしで進む',
     // T-707（企画書15.6）。{name} はスポンサー、{text} は縛りの文（sponsor.bindTexts）。sponsorNominee は契約したときの指名の行、sponsorBroken は縛りを破って降りられたときの行
     sponsorNominee: '{name}の指名：{text}',
-    sponsorBroken: '約束を守れず、{name}が番組を降りた（{text}）',
+    sponsorBroken: '約束を守れず、{name}が番組を降りた：{text}',
     stage: '演出：{names}（{amount}億円）',
     stageNone: '演出は最低限で',
     listSeparator: '・', // 名前を並べるときの区切り
