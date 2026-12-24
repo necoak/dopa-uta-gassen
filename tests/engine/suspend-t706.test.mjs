@@ -327,7 +327,7 @@ test('(5) 約束を破ったことにしない：違約金・調整費・grudges
       if (n.phase === 'ending') continue;
       assert.deepEqual([plain(n.suspended), viewOf(X, n, id).suspended], [[], false], '年が変われば消える');
       const m = toPhase(QUIET.engine, n, 'booking');
-      assert.equal(QUIET.engine.view(m).booking.rows.find((r) => r.singerId === id).canPick, true);
+      assert.equal(QUIET.booking.holdsGrudge(m, id), false, 'T-716：翌年の候補に出られる');
     }
   }
 });

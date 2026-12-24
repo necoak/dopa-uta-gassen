@@ -9,7 +9,7 @@
 //   (3) 勢い・人気の上下なら、歌手（pick）→ 動く幅（between） ／ 他局・世の中の動きなら、文（pick）
 //   上限・下限で止まって数値が動かなかったときは、(3) まで引いたうえで何も流さない（宿題 H-008 (1)。T-110）
 //   T-704（企画書16.4・16.7。docs/api.md 12.3。D-076 (2)）：声がけ会議のあと（opts.surge が true）だけ、(2) の重みに急上昇（surge）が入る
-//   （(2) で引く数は同じ1回。重みの合計が変わるので選ばれるものが変わる）。急上昇なら (3) は 歌手（pick）→ 人気の幅（between）→ 勢いの幅（between）。
+//   （(2) で引く数は同じ1回。重みの合計が変わるので選ばれるものが変わる）。急上昇なら (3) は 歌手（T-716 から weighted。前は pick。引く数は同じ1つ）→ 人気の幅（between）→ 勢いの幅（between）。
 //   相場の決め直しは乱数を引かない
 
 (function (global) {
@@ -194,7 +194,9 @@
       return { item: calendar.feedItem(day, 'world', rng.pick(amb.world)), momentum: null };
     }
     const k = picked.kind;
-    const s = rng.pick(singers);
+    // T-716（企画書16.8「『急上昇の予感』の札が付いた歌手は、本当に急上昇しやすい」）：急上昇の相手だけ、その札の条件に当てはまる歌手の重みを
+    // k.likely 倍にして引く（引く数は pick と同じ1つ。起きる回数は変わらない）
+    const s = k.deltas ? rng.weighted(singers, (x) => (Dopa.booking.hasLabel(x, k.key) ? k.likely : 1)) : rng.pick(singers);
     if (k.deltas) return rollSurge(rng, k, s, day, !!(opts && opts.isBooked && opts.isBooked(s.id)));
     const range = config.singer.statRange[k.field];
     const before = s[k.field];

@@ -69,10 +69,12 @@ function policy(acts) {
 // 引き分け 29 シード。7組：朱組 282・銀組 100・引き分け 18 シード。前のシード 8組 { shu: 3, gin: 1, draw: 25 }・7組は同じ
 // T-704（企画書16.4。声がけ会議のあとの抽選に急上昇が入って乱数の順が変わった）で同じ探し方で探し直した：8組：朱組 175・銀組 194・引き分け 31 シード。
 // 7組：朱組 283・銀組 96・引き分け 21 シード。前のシード 8組 { shu: 5, gin: 1, draw: 13 }・7組 { shu: 2, gin: 1, draw: 5 }
+// T-716（企画書16.8。急上昇の相手の引き方が変わった）で同じ探し方で探し直した：8組：朱組 182・銀組 187・引き分け 31 シード。
+// 7組：朱組 274・銀組 102・引き分け 24 シード。前のシード 8組 { shu: 1, gin: 4, draw: 26 }・7組 { shu: 1, gin: 3, draw: 20 }
 const FULL = config.cast.perTeam * 2;
 const WINNER_SEEDS = {
-  [FULL]: { shu: 1, gin: 4, draw: 26 },
-  [FULL - 1]: { shu: 1, gin: 3, draw: 20 },
+  [FULL]: { shu: 3, gin: 1, draw: 2 },
+  [FULL - 1]: { shu: 2, gin: 1, draw: 20 },
 };
 
 // 1年目を本番の前まで進め、本番の1組ごとに view.show の winner・winnerLabel を見て、最後の組のあと showEnded と result と比べる

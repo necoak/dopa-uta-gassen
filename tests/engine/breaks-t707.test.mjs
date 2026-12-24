@@ -10,6 +10,7 @@ import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 const { loadEngine } = require('../helpers/engine.js');
+const { draftOf, dropOne, unpick, pickAt, moveTo } = require('../helpers/booking.js');
 const T706 = require('./fixtures/t706-save.json');
 
 const Dopa = loadEngine();
@@ -62,7 +63,7 @@ function contract(D, seed, ids) {
 const PROCEED = { type: 'proceed' };
 const brokenOf = (r) => plain(r.events.filter((e) => e.type === 'sponsorBroken')).map(({ type, ...x }) => x);
 // 声がけ会議で、この歌手がいる枠
-const at = (s, id) => Object.keys(s.booking.draft).find((k) => s.booking.draft[k] === id) || null;
+const at = (s, id) => Object.entries(draftOf(Q, s)).find(([, x]) => x === id)?.[0] || null;
 // 曲順の発表を、指名の歌手が求められた枠にいるまま開く
 const toOrder = (seed, ids = ['s1']) => toPhase(Q, contract(QUIET, seed, ids), 'order');
 
@@ -77,12 +78,13 @@ test('(1) ①声がけ会議の確定：指名の歌手に声がけしない・�
     const n2 = QUIET.binds.nomineeOf(s, 's2');
     const ids = (x) => plain(Q.view(x).booking.breaks).map((b) => b.sponsorId);
     assert.deepEqual(ids(s), [], '開いたときのおすすめのままなら守っている');
-    const clear = (x, id) => step(Q, x, { type: 'clearBooking', slot: at(x, id) }).state;
+    const clear = (x, id) => unpick(Q, x, [id]);
     assert.deepEqual(ids(clear(s, n1.singerId)), ['s1']);
     assert.deepEqual(ids(clear(s, n2.singerId)), ['s2']);
     assert.deepEqual(ids(clear(clear(s, n1.singerId), n2.singerId)), ['s1', 's2']);
     for (const slot of config.booking.slots.map((x) => x.key)) {
-      const put = (x, id) => (x.booking.draft[slot] === id ? x : step(Q, x, { type: 'pickBooking', slot, singerId: id }).state);
+      if (slot === 'opener2') continue; // T-716（企画書16.8）：はじめの2組のどちらに入るかは、2人の人気で決まる（opener1 で両方を見る）
+      const put = (x, id) => (at(x, id) === slot ? x : moveTo(Q, x, slot, id));
       const a = put(s, n1.singerId);
       assert.equal(ids(a).includes('s1'), slot !== n1.slot, `s1 は ${n1.slot}、入れたのは ${slot}`);
       const b = put(s, n2.singerId);
@@ -189,7 +191,7 @@ test('(1) 判定はこの4か所だけ：ほかの場面で縛りを満たして
   assert.deepEqual(brokenOf(step(Q, s, PROCEED)).length, 1);
   // 声がけ会議・曲順：選び直しの途中では何も起きない
   const b = toPhase(Q, contract(QUIET, 4, ['s1']), 'booking');
-  const c = step(Q, b, { type: 'clearBooking', slot: QUIET.binds.nomineeOf(b, 's1').slot });
+  const c = step(Q, b, { type: 'toggleCandidate', singerId: QUIET.binds.nomineeOf(b, 's1').singerId });
   assert.deepEqual([brokenOf(c), plain(c.state.choices.sponsors), left(c.state)], [[], ['s1'], left(b)]);
   const o = toOrder(4);
   const d = step(Q, o, { type: 'swap', a: 6, b: 7 });
@@ -204,7 +206,7 @@ test('(2) 降りられたスポンサーは今年のスポンサーから外れ�
   const scenes = {
     booking: () => {
       const s = toPhase(Q, contract(QUIET, 5, ['s1', 's4']), 'booking');
-      return [step(Q, s, { type: 'clearBooking', slot: QUIET.binds.nomineeOf(s, 's1').slot }).state, PROCEED, 's1', (v) => v.booking];
+      return [unpick(Q, s, [QUIET.binds.nomineeOf(s, 's1').singerId]), PROCEED, 's1', (v) => v.booking];
     },
     release: () => {
       const s = toPhase(Q, contract(QUIET, 5, ['s1', 's4']), 'offer');
@@ -253,7 +255,7 @@ test('(2) 降りられて残りが0を割れば、確定のすぐあとにケチ
   let seen = { cut: 0, year: 0 };
   for (let seed = 1; seed <= 20; seed += 1) {
     const s = toPhase(Q, contract(QUIET, seed, ['s1']), 'booking');
-    const x = step(Q, s, { type: 'clearBooking', slot: QUIET.binds.nomineeOf(s, 's1').slot }).state;
+    const x = unpick(Q, s, [QUIET.binds.nomineeOf(s, 's1').singerId]);
     for (const less of [0, 6]) {
       const y = plain(x);
       y.money.meeting = r1(y.money.meeting - less);
@@ -285,7 +287,7 @@ test('(2) 見込みと確定は、どの選び方でも同じ（でたらめに�
     while (s.phase !== 'ending' && s.year <= 2) {
       const acts = U.actions(s);
       let a = acts[0];
-      const others = acts.filter((x) => ['toggleSponsor', 'pickBooking', 'clearBooking', 'releaseBooking', 'swap', 'offer', 'offerFarewellStage', 'swapTeam'].includes(x.type));
+      const others = acts.filter((x) => ['toggleSponsor', 'toggleCandidate', 'pickTier', 'releaseBooking', 'swap', 'offer', 'offerFarewellStage', 'swapTeam'].includes(x.type));
       if (others.length && rng.next() < (s.phase === 'offer' ? 0.6 : 0.5)) {
         const rel = others.filter((x) => x.type === 'releaseBooking');
         a = rel.length && rng.next() < 0.15 ? rng.pick(rel) : rng.pick(others);
@@ -341,7 +343,7 @@ test('(3)(c) 指名の歌手が打診の前に活動自粛・引退宣言（ほ�
       // 指名の歌手だけに声がけして、その歌手に引退のうわさを立てる
       let s = toPhase(E, contract(D, seed, ['s1']), 'booking');
       const n = D.binds.nomineeOf(s, 's1');
-      for (const k of Object.keys(s.booking.draft)) if (s.booking.draft[k] !== n.singerId) s = step(E, s, { type: 'clearBooking', slot: k }).state;
+      s = pickAt(E, s, { [n.slot]: n.singerId });
       s = step(E, s, PROCEED).state;
       s.farewellHints = [n.singerId];
       s = toPhase(E, s, 'offer');
@@ -412,7 +414,7 @@ test('(3)(c) 出演の要求は、降板・活動自粛・引退宣言で来な�
 test('(3)(b) 降りられた会社・不祥事で先に降りた会社の縛りは、あとの場面で判定しない。協賛の額も二重に引かない', () => {
   // 声がけ会議で指名を破って s1 に降りられたあと、出演の要求（s1 の2010年代から）が足りなくても、もう何も起きない
   let s = toPhase(Q, contract(QUIET, 6, ['s1']), 'booking');
-  s = step(Q, s, { type: 'clearBooking', slot: QUIET.binds.nomineeOf(s, 's1').slot }).state;
+  s = unpick(Q, s, [QUIET.binds.nomineeOf(s, 's1').singerId]);
   s = step(Q, s, PROCEED).state;
   s.singers.forEach((x) => (x.genre = 'enka'));
   const end = run(Q, s, (x) => x.phase === 'result', (x, acts) => {
@@ -426,7 +428,7 @@ test('(3)(b) 降りられた会社・不祥事で先に降りた会社の縛り�
   const news = Object.assign(plain(c), { phase: 'news', event: { key: 'news', day: c.day, random: true }, news: { kind: 'scandal', sponsorId: 's1', delta: -6, searched: false, found: null, replacementId: null } });
   let x = step(Q, news, PROCEED).state;
   x = toPhase(Q, x, 'booking');
-  for (const k of Object.keys(x.booking.draft)) x = step(Q, x, { type: 'clearBooking', slot: k }).state;
+  x = unpick(Q, x);
   assert.deepEqual(plain(Q.view(x).booking.breaks), []);
   assert.equal(brokenOf(step(Q, x, PROCEED)).length, 0);
 });
@@ -549,12 +551,17 @@ test('(5) おすすめの声がけは、出演の要求の足りない組の分�
     // 人気の低いほうから5人だけが当てはまる
     const byPop = s.singers.slice().sort((a, b) => b.popularity - a.popularity);
     byPop.forEach((x, i) => (x.genre = i < byPop.length - 5 ? 'y00' : 'enka'));
-    const short = (picks) => bind.value - Object.values(picks).filter((id) => singerOf(s, id).genre === 'enka').length;
-    const picks = QUIET.booking.recommend(s).picks;
-    assert.equal(Object.keys(picks).length, 6);
-    assert.ok(short(picks) <= 8 - 6, `seed ${seed} ${short(picks)}`);
-    // 縛りがなければ、人気の高い順のまま（残りの2席では埋まらない）
-    assert.ok(short(QUIET.booking.recommend(Object.assign({}, s, { binds: [] })).picks) > 2, `seed ${seed}`);
+    const picksIn = (state) => {
+      const x = Object.assign({}, state, { booking: QUIET.booking.open(state, true) }); // T-716：候補も組み直す（企画書16.8）
+      return Object.values(draftOf(Q, x));
+    };
+    const short = (ids) => bind.value - ids.filter((id) => singerOf(s, id).genre === 'enka').length;
+    const picks = picksIn(s);
+    assert.ok(picks.length >= 5, `seed ${seed}`);
+    assert.ok(short(picks) <= 8 - picks.length, `seed ${seed} ${short(picks)}`);
+    // 縛りがなければ、人気の高い順のまま（残りの席では埋まらない）
+    const free = picksIn(Object.assign({}, s, { binds: [] }));
+    assert.ok(short(free) > 8 - free.length, `seed ${seed}`);
   }
 });
 
@@ -705,7 +712,7 @@ test('(6) 履歴：契約したときに指名の行（どの会社が、だれ�
   assert.deepEqual(lines, ['s1', 's2'].map((id) => `${sponsorOf(id).name}の指名：${QUIET.binds.textOf(s, s.binds.find((b) => b.sponsorId === id && b.key === 'nominate'))}`));
   assert.ok(!contract(QUIET, 8, ['s4']).feed.some((x) => x.text.includes('の指名：')));
   let x = toPhase(Q, s, 'booking');
-  for (const k of Object.keys(x.booking.draft)) x = step(Q, x, { type: 'clearBooking', slot: k }).state;
+  x = unpick(Q, x);
   const want = plain(Q.view(x).booking.breaks);
   assert.equal(want.length, 2);
   const end = run(Q, x, (q) => q.phase === 'result');
@@ -735,7 +742,7 @@ test('(7) 2つの AI は縛りを守る：指名の歌手を求められた枠�
         for (const e of brokenOf(r)) {
           ev += 1;
           // popular は指名の歌手を必ず呼ぶ。balanced が指名を破るのは、払えなくて呼ばないときだけ（別の枠には入れない）
-          if (s.phase === 'booking') assert.ok(policy === 'balanced' && !Object.values(s.booking.draft).includes(QUIET.binds.nomineeOf(s, e.sponsorId).singerId), `${policy} seed ${seed} ${s.year}年目`);
+          if (s.phase === 'booking') assert.ok(policy === 'balanced' && !Object.values(draftOf(U, s)).includes(QUIET.binds.nomineeOf(s, e.sponsorId).singerId), `${policy} seed ${seed} ${s.year}年目`);
         }
         if (s.phase === 'booking' && a.type === 'proceed') held += s.binds.filter((b) => b.key === 'nominate' && r.state.choices.sponsors.includes(b.sponsorId)).length;
         if (r.state.phase === 'result' && s.phase === 'show') {
@@ -796,7 +803,7 @@ test('(7) 参考の数 brokenYearRate は、降りられたスポンサーのい
 
 test('(8) 見込みは state を書き換えず、判定・撤退は本筋の乱数を引かない（守っても破っても rng は同じ）', () => {
   const s = toPhase(Q, contract(QUIET, 7, ['s1', 's4']), 'booking');
-  const bad = step(Q, s, { type: 'clearBooking', slot: QUIET.binds.nomineeOf(s, 's1').slot }).state;
+  const bad = unpick(Q, s, [QUIET.binds.nomineeOf(s, 's1').singerId]);
   const o = toOrder(7, ['s1', 's4']);
   const badOrder = step(Q, o, { type: 'swap', a: 6, b: 7 }).state;
   const f = toPhase(Q, contract(QUIET, 7, ['s1', 's4']), 'offer');
@@ -820,7 +827,7 @@ test('(9) 記録（broken）のない形の保存は空で埋めて読み、破�
   const s = Dopa.save.resume(parsed.run);
   assert.deepEqual(plain(s.broken), []);
   // ミナト飲料とも契約して、声がけを全部空ける（指名を破る）
-  const spoil = (x, acts) => (x.phase === 'sponsor' && !x.draft.sponsors.includes('s1') && acts.find((a) => a.sponsor === 's1')) || (x.phase === 'booking' && acts.find((a) => a.type === 'clearBooking')) || acts[0];
+  const spoil = (x, acts) => (x.phase === 'sponsor' && !x.draft.sponsors.includes('s1') && acts.find((a) => a.sponsor === 's1')) || (x.phase === 'booking' && dropOne(x)) || acts[0];
   let broke = 0;
   for (const start of [s].concat([1, 2, 3, 4, 5, 6].map((seed) => U.create({ seed })))) {
     let hit = 0;

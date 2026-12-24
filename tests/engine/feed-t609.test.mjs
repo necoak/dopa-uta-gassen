@@ -9,6 +9,7 @@ import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 const { loadEngine } = require('../helpers/engine.js');
+const { dropOne, unpick } = require('../helpers/booking.js');
 
 const Dopa = loadEngine();
 const U = Dopa.engine;
@@ -126,10 +127,9 @@ test('(3) 声がけしていない歌手でも急上昇は主な話。何も選�
   const E = D.engine;
   // 何も選ばずに進む
   const empty = run(E, E.create({ seed: 3 }), (s) => s.phase === 'result', () => {}, (s, acts) => {
-    const t = (type) => acts.find((a) => a.type === type);
     if (s.phase === 'sponsor' && s.draft.sponsors.length) return { type: 'toggleSponsor', sponsor: s.draft.sponsors[0] };
     if (s.phase === 'stage' && s.draft.stage.length) return { type: 'toggleStage', stage: s.draft.stage[0] };
-    return (s.phase === 'booking' && t('clearBooking')) || acts[0];
+    return (s.phase === 'booking' && dropOne(s)) || acts[0];
   });
   const T = config.feedTexts;
   const line = (s, text) => plain(s.feed.find((x) => x.text.includes(text)) || {});
@@ -144,7 +144,7 @@ test('(3) 声がけしていない歌手でも急上昇は主な話。何も選�
   s = run(U, s, (x) => x.phase === 'booking');
   const nominee = s.binds.find((b) => b.key === 'nominate' && b.sponsorId === 's1').singerId;
   assert.deepEqual(flags(line(s, 'の指名：')), [true, false]);
-  s = step(U, s, { type: 'clearBooking', slot: Object.keys(s.booking.draft).find((k) => s.booking.draft[k] === nominee) }).state;
+  s = unpick(U, s, [nominee]);
   s = step(U, s, { type: 'proceed' }).state;
   const broken = line(s, '約束を守れず');
   assert.ok(broken.delta < 0);

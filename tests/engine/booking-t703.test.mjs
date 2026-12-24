@@ -1,6 +1,6 @@
 // 声がけ会議（エンジン）のテスト（T-703 の1回目。企画書16.2・16.3・16.7・15.3、D-073〜D-075、docs/api.md 12.2・12.6、
 // docs/backlog.md「T-703 の完了条件」1〜10）。期待する決まりは企画書の文から写す。率（totalRate・share）は仮の値なので config から読む。
-// (1) config と位置　(2) 選ぶ（1組1枠・全部空けても進める）　(3) お金（声がけ料・取り分けた残り・発表の払い・ケチ進行）
+// (1) config と位置　(2) 選ぶ（全部空けても進める。札の押し方は candidates-t716.test.mjs）　(3) お金（声がけ料・取り分けた残り・発表の払い・ケチ進行）
 // (4) 出られなくなったとき・ケチ進行の「替える」・打診を閉じる行　(5) 合流と最初の曲順　(6) おすすめ　(7) view・純粋・乱数　(8) 保存
 
 import test from 'node:test';
@@ -10,6 +10,7 @@ import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 const { loadEngine, noBooking, ENGINE_DIR } = require('../helpers/engine.js');
+const { draftOf, unpick, pickAt } = require('../helpers/booking.js');
 const M6 = require('./fixtures/m6-save.json');
 
 const Dopa = loadEngine();
@@ -69,13 +70,8 @@ function run(E, state, stop, onStep) {
 }
 const toPhase = (E, seed, phase) => run(E, E.create({ seed }), (s) => s.phase === phase);
 const closed = (key) => (s) => s.done.includes(key) && s.phase === 'year';
-// 声がけを全部空けて、picks だけにする
-function choose(E, state, picks) {
-  let s = state;
-  for (const k of Object.keys(s.booking.draft)) s = step(E, s, { type: 'clearBooking', slot: k }).state;
-  for (const [slot, singerId] of Object.entries(picks)) s = step(E, s, { type: 'pickBooking', slot, singerId }).state;
-  return s;
-}
+// 声がけを picks（{ 枠: 歌手 }。候補の札にいなくてもよい）だけにする
+const choose = (E, state, picks) => pickAt(E, state, picks);
 const singerOf = (s, id) => s.singers.find((x) => x.id === id);
 const linesOf = (E, s, key) => plain(E.view(s).budget.lines.filter((x) => x.key === key));
 
@@ -115,27 +111,9 @@ test('(1) 位置：8組なら 1・2・4・6・7・8番目（企画書16.7）。6
 // (2) 選ぶ（企画書16.2「歌手1組につき1つの枠」「全部埋めなくてよい」）
 // ---------------------------------------------------------------------------
 
-test('(2) 1組は1つの枠・1つの枠に1組：ほかの枠にいた歌手は移り、その枠にいた歌手は外れる。clearBooking で空く。selected が出る', () => {
-  let s = toPhase(U, 2, 'booking');
-  const [a, b] = s.singers.map((x) => x.id);
-  s = choose(U, s, { ootori: a });
-  let r = step(U, s, { type: 'pickBooking', slot: 'tori', singerId: a });
-  assert.deepEqual(plain(r.events), [{ type: 'selected', what: 'booking', value: { slot: 'tori', singerId: a } }]);
-  assert.deepEqual(plain(r.state.booking.draft), { tori: a });
-  r = step(U, r.state, { type: 'pickBooking', slot: 'tori', singerId: b });
-  assert.deepEqual(plain(r.state.booking.draft), { tori: b });
-  assert.equal(U.apply(r.state, { type: 'pickBooking', slot: 'tori', singerId: b }).events[0].type, 'rejected', 'いまいる歌手は選び直せない');
-  assert.equal(U.apply(r.state, { type: 'clearBooking', slot: 'ootori' }).events[0].type, 'rejected', '空いている枠は空けられない');
-  r = step(U, r.state, { type: 'clearBooking', slot: 'tori' });
-  assert.deepEqual(plain(r.events), [{ type: 'selected', what: 'booking', value: { slot: 'tori', singerId: null } }]);
-  assert.deepEqual(plain(r.state.booking.draft), {});
-  // 選んだ順によらず同じ state
-  assert.equal(JSON.stringify(choose(U, s, { ootori: a, opener1: b })), JSON.stringify(choose(U, s, { opener1: b, ootori: a })));
-});
-
 test('(2) 全部空けても進める：お金は動かず、bookings は空、打診は8組とも打診で呼ぶ（お金の行は出演料だけ）', () => {
   const E = QUIET.engine;
-  const s = choose(E, toPhase(E, 3, 'booking'), {});
+  const s = unpick(E, toPhase(E, 3, 'booking'));
   assert.deepEqual(plain(E.view(s).booking.blockers), []);
   const left = E.view(s).budget.left;
   const r = step(E, s, { type: 'proceed' });
@@ -153,16 +131,18 @@ test('(2) 全部空けても進める：お金は動かず、bookings は空、�
 });
 
 test('(2) 声がけの操作は phase booking だけ。でたらめに選んでも、出した操作は断られず、1組は1つの枠まで・枠は6つまで', () => {
-  for (const type of ['pickBooking', 'clearBooking']) assert.equal(U.apply(U.create({ seed: 1 }), { type, slot: 'tori', singerId: 'sg1' }).events[0].type, 'rejected');
+  for (const type of ['toggleCandidate', 'pickTier']) assert.equal(U.apply(U.create({ seed: 1 }), { type, tier: 'longshot', singerId: 'sg1' }).events[0].type, 'rejected');
   for (let seed = 1; seed <= 20; seed += 1) {
     const rand = lcg(seed);
     let s = toPhase(U, seed, 'booking');
     for (let i = 0; i < 40; i += 1) {
       const acts = U.actions(s).slice(1);
       s = step(U, s, acts[Math.floor(rand() * acts.length)]).state;
-      const ids = Object.values(s.booking.draft);
+      const draft = draftOf(U, s);
+      const ids = Object.values(draft);
       assert.equal(new Set(ids).size, ids.length);
-      assert.ok(Object.keys(s.booking.draft).every((k) => SLOTS.includes(k)));
+      assert.equal(ids.length, s.booking.rows.reduce((a, r) => a + r.picks.length, 0), '選んだ歌手はみな枠に入る');
+      assert.ok(Object.keys(draft).every((k) => SLOTS.includes(k)));
     }
     const left = U.view(s).booking.leftAfter;
     const r = step(U, s, { type: 'proceed' });
@@ -191,7 +171,9 @@ test('(3) 声がけ料 ＝ 年の初めの相場 × 0.3、残り ＝ 年の初�
       assert.equal(p.deposit, r1(fee * 0.3 * rate));
       assert.equal(p.rest, r1(fee * config.booking.totalRate * rate - p.deposit));
       const b = r.state.bookings.find((x) => x.singerId === p.singerId);
-      assert.deepEqual(plain(b), { slot: p.slot, singerId: p.singerId, base: fee, deposit: p.deposit, rest: p.rest, moved: false, mood: 0 });
+      // T-716（docs/api.md 12.9）：札の段と当たりの確率も持つ。スロットは2回目なので、まだ当たらない
+      const card = v0.booking.rows.flatMap((x) => x.cards).find((x) => x.singerId === p.singerId);
+      assert.deepEqual(plain(b), { slot: p.slot, singerId: p.singerId, base: fee, deposit: p.deposit, rest: p.rest, moved: false, mood: 0, tier: card.tier, prob: card.prob, hit: false, boost: 0 });
     }
     assert.equal(ev.deposit, r1(ev.picks.reduce((a, p) => a + p.deposit, 0)));
     assert.equal(ev.rest, r1(ev.picks.reduce((a, p) => a + p.rest, 0)));
@@ -432,9 +414,12 @@ test('(5) 最初の曲順：声がけした歌手は枠の位置、ほかは残�
     const pool = s.singers.slice().sort((a, b) => a.popularity - b.popularity).map((x) => x.id);
     // seed ごとに枠の数を変える（0〜6）。人気の低い歌手から後ろの枠に入れる（人気の順と逆＝枠が効いていることが見える）
     const k = seed % 7;
-    const picks = {};
-    SLOTS.slice().reverse().slice(0, k).forEach((slot, i) => (picks[slot] = pool[i]));
-    s = step(E, choose(E, s, picks), { type: 'proceed' }).state;
+    const asked = {};
+    SLOTS.slice().reverse().slice(0, k).forEach((slot, i) => (asked[slot] = pool[i]));
+    s = choose(E, s, asked);
+    const picks = draftOf(E, s); // はじめの2組の中の順だけは、人気の低いほうが前（企画書16.8・docs/api.md 12.9）
+    assert.deepEqual([picks.ootori, picks.tori, picks.feature, picks.midpoint, Object.keys(picks).length], [asked.ootori, asked.tori, asked.feature, asked.midpoint, k]);
+    s = step(E, s, { type: 'proceed' }).state;
     let left = null;
     s = run(E, s, (x) => x.phase === 'order', (b, a, r) => {
       if (r.state.phase === 'order') left = E.view(b).budget.left;
@@ -477,51 +462,79 @@ test('(5) 降板で7組になっても、声がけした歌手は枠の位置（
 // (6) おすすめ（企画書16.2 の最後の行・15.3。docs/api.md 12.2 (v6)）
 // ---------------------------------------------------------------------------
 
+// 行のキーごとの { cards: [view の歌手（人気の高い順）], cost }
+const cardsOf = (v) => v.booking.rows.map((r) => ({ key: r.key, take: r.take, cards: r.cards.map((c) => Object.assign({ cost: r1(c.deposit + c.rest) }, v.singers.find((x) => x.id === c.singerId))) }));
+
 test('(6) 開いたときにおすすめが選ばれていて、主ボタン1回（actions の先頭の proceed）で進める。理由の一言がある。おすすめのままならケチ進行にならない', () => {
   for (let seed = 1; seed <= 60; seed += 1) {
     const s = toPhase(U, seed, 'booking');
     const v = U.view(s).booking;
     assert.deepEqual(plain(U.actions(s)[0]), { type: 'proceed' });
-    assert.deepEqual(plain(s.booking.draft), plain(v.recommended.picks), `seed ${seed}`);
+    assert.deepEqual(plain(v.recommended.picks), Object.fromEntries(s.booking.rows.filter((r) => r.picks.length).map((r) => [r.key, plain(r.picks)])), `seed ${seed}`);
     assert.ok(v.recommended.reason.length > 0 && Array.from(v.recommended.reason).length <= 40 && !/[{}]/.test(v.recommended.reason));
     assert.equal(U.view(s).notice, null, '選択の画面なので、知らせだけの印は出ない');
     assert.ok(v.leftAfter >= 0, `seed ${seed}`);
-    assert.ok(r1(v.totals.deposit + v.totals.rest) <= r1(U.view(s).budget.total * config.booking.share) + 1e-9, `seed ${seed}：予算の合計 × share まで`);
+    assert.ok(v.demands.every((d) => d.ok), `seed ${seed}：おすすめのままなら、出演の要求はまだ果たせる`);
   }
 });
 
-test('(6) おすすめの決まり（D-076 (1)）：イベント枠はテーマに合う歌手のうちいちばん人気の高い人。ほかの枠は大トリから前へ、人気の高い順', () => {
+test('(6) おすすめの決まり（企画書16.8・D-076 (1)）：イベント枠はテーマに合う歌手のうちいちばん人気の高い人、ほかの行は人気の高い順に選べる数まで（払える範囲で切れず、契約がないとき）', () => {
   const D = engineWith((c) => {
     quiet(c);
     c.booking.share = 1; // 払える範囲で切れないようにして、並びだけを見る
     c.budgetMeeting.amounts = c.budgetMeeting.amounts.map(() => 40);
   });
   for (let seed = 1; seed <= 30; seed += 1) {
-    const s = toPhase(D.engine, seed, 'booking');
+    let s = toPhase(D.engine, seed, 'sponsor');
+    for (const id of s.draft.sponsors.slice()) s = step(D.engine, s, { type: 'toggleSponsor', sponsor: id }).state;
+    s = run(D.engine, step(D.engine, s, { type: 'proceed' }).state, (x) => x.phase === 'booking');
     const v = D.engine.view(s);
-    const byPop = v.singers; // 人気の高い順
-    const feature = byPop.find((x) => x.themeFit).id;
-    const order = byPop.map((x) => x.id).filter((id) => id !== feature);
-    assert.deepEqual(plain(v.booking.recommended.picks), { opener1: order[4], opener2: order[3], midpoint: order[2], feature, tori: order[1], ootori: order[0] }, `seed ${seed}`);
+    const want = {};
+    for (const r of cardsOf(v)) want[r.key] = (r.key === 'feature' ? [r.cards.find((x) => x.themeFit)] : r.cards.slice(0, r.take)).map((x) => x.id);
+    assert.deepEqual(plain(v.booking.recommended.picks), plain(want), `seed ${seed}`);
+    assert.deepEqual([want.openers.length, want.ootori.length], [2, 1]);
   }
 });
 
-test('(6) 予算が足りないときは、収まる歌手だけを選び、1組も収まらなければ見送る（理由の文が替わる）', () => {
+test('(6) 使える額（予算の合計 × share）に収まる人がいない行は、いちばん安い人が予算の残りに収まればその人、収まらなければ空ける。1組も収まらなければ見送る（理由の文が替わる）', () => {
   const E = QUIET.engine;
-  const base = plain(toPhase(E, 7, 'booking'));
-  const total = E.view(base).budget.total;
-  for (const cut of [0.3, 0.6, 1]) {
-    const s = plain(base);
-    s.money.meeting = r1(s.money.meeting - total * cut);
-    const v = E.view(s);
-    const rec = v.booking.recommended;
-    const cost = Object.values(rec.picks).reduce((a, id) => a + v.booking.rows.find((r) => r.singerId === id).deposit + v.booking.rows.find((r) => r.singerId === id).rest, 0);
-    assert.ok(cost <= Math.max(0, Math.min(v.budget.left, v.budget.total * config.booking.share)) + 0.05 + 1e-9);
-    if (cut === 1) {
-      assert.deepEqual(plain(rec.picks), {});
-      assert.equal(rec.reason, config.booking.texts.recommendNone);
-    } else assert.equal(rec.reason, config.booking.texts.recommend);
+  const seen = { over: 0, empty: 0, none: 0 };
+  for (let seed = 1; seed <= 20; seed += 1) {
+    const base = plain(toPhase(E, seed, 'booking'));
+    base.binds = []; // 指名・出演の要求のない年の決め方だけを見る
+    for (const rest of [8, 4, 3, 2.4, 1.8, 1.2, 0.6, 0]) {
+      const s = plain(base);
+      s.money.meeting = r1(s.money.meeting - E.view(s).budget.left + rest);
+      const v = E.view(s);
+      const share = Math.min(r1(v.budget.total * config.booking.share), v.budget.left);
+      const rows = cardsOf(v);
+      const want = {};
+      let paid = 0;
+      const take = (r, x) => {
+        want[r.key] = (want[r.key] || []).concat([x.id]);
+        paid = r1(paid + x.cost);
+      };
+      const feature = rows.find((r) => r.key === 'feature');
+      const star = feature.cards.find((x) => x.themeFit && r1(paid + x.cost) <= share);
+      if (star) take(feature, star);
+      for (const r of rows.slice().reverse()) {
+        for (let k = (want[r.key] || []).length; k < r.take; k += 1) {
+          const list = r.cards.filter((x) => !(want[r.key] || []).includes(x.id));
+          const x = list.find((y) => r1(paid + y.cost) <= share);
+          const cheap = list.reduce((a, b) => (b.cost < a.cost ? b : a));
+          if (x) take(r, x);
+          else if (r1(paid + cheap.cost) <= v.budget.left) {
+            take(r, cheap);
+            seen.over += 1;
+          } else seen.empty += 1;
+        }
+      }
+      assert.deepEqual(plain(v.booking.recommended.picks), Object.fromEntries(rows.filter((r) => want[r.key]).map((r) => [r.key, want[r.key]])), `seed ${seed} 残り ${rest}`);
+      assert.equal(v.booking.recommended.reason, config.booking.texts[Object.keys(want).length ? 'recommend' : 'recommendNone']);
+      if (!Object.keys(want).length) seen.none += 1;
+    }
   }
+  assert.ok(seen.over > 10 && seen.empty > 10 && seen.none >= 20, JSON.stringify(seen));
 });
 
 test('(6) おすすめは sim の AI の決め方（config.sim・sim.js）を読まない', () => {
@@ -538,23 +551,31 @@ test('(6) おすすめは sim の AI の決め方（config.sim・sim.js）を読
 // (7) view・純粋・乱数
 // ---------------------------------------------------------------------------
 
-test('(7) view.booking と singers[].booked の形（docs/api.md 12.2 (v3)(v4)）。phase booking のほかでは null', () => {
+test('(7) view.booking と singers[].booked の形（docs/api.md 12.9）。phase booking のほかでは null', () => {
   let s = toPhase(U, 6, 'booking');
   const [a, b] = s.singers.map((x) => x.id);
   s = choose(U, s, { ootori: a, opener1: b });
   const v = U.view(s);
-  assert.deepEqual(Object.keys(v.booking), ['slots', 'rows', 'totals', 'leftAfter', 'breaks', 'leftAfterBreaks', 'recommended', 'blockers']);
+  assert.deepEqual(Object.keys(v.booking), ['stage', 'rows', 'spins', 'hits', 'demands', 'slots', 'totals', 'leftAfter', 'breaks', 'leftAfterBreaks', 'recommended', 'blockers']);
+  assert.deepEqual([v.booking.stage, v.booking.spins, v.booking.hits], ['pick', null, null]);
   assert.deepEqual(plain(v.booking.slots.map((x) => [x.key, x.index, x.singerId])), [['opener1', 1, b], ['opener2', 2, null], ['midpoint', 4, null], ['feature', 6, null], ['tori', 7, null], ['ootori', 8, a]]);
+  const cards = v.booking.rows.flatMap((r) => r.cards);
   for (const [i, x] of v.booking.slots.entries()) {
     assert.deepEqual([x.label, x.short], [config.booking.slots[i].label, config.booking.slots[i].short]);
-    const row = v.booking.rows.find((r) => r.singerId === x.singerId);
-    assert.deepEqual([x.deposit, x.rest], row ? [row.deposit, row.rest] : [null, null]);
+    const card = cards.find((r) => r.singerId === x.singerId);
+    assert.deepEqual([x.deposit, x.rest], card ? [card.deposit, card.rest] : [null, null]);
   }
-  assert.deepEqual(plain(v.booking.rows.map((r) => r.singerId)), plain(v.singers.map((x) => x.id)), '顔ぶれの全員。人気の高い順');
   for (const r of v.booking.rows) {
-    assert.deepEqual(Object.keys(r), ['singerId', 'deposit', 'rest', 'canPick', 'reason', 'slot']);
-    assert.deepEqual([r.canPick, r.reason], [true, null]);
-    assert.equal(r.slot, r.singerId === a ? 'ootori' : r.singerId === b ? 'opener1' : null);
+    assert.deepEqual(Object.keys(r), ['key', 'label', 'note', 'take', 'cards']);
+    for (const [i, c] of r.cards.entries()) {
+      assert.deepEqual(Object.keys(c), ['singerId', 'tier', 'prob', 'value', 'labels', 'deposit', 'rest', 'picked', 'slot', 'nominatedBy', 'demandedBy']);
+      const t = config.booking.tiers[i];
+      assert.deepEqual([c.tier, c.prob, c.value], [t.key, t.prob, t.value]);
+      const q = B.quote(singerOf(s, c.singerId));
+      assert.deepEqual([c.deposit, c.rest], [q.deposit, q.rest]);
+      assert.equal(c.slot, c.singerId === a ? 'ootori' : c.singerId === b ? 'opener1' : null);
+      assert.equal(c.picked, c.slot !== null);
+    }
   }
   assert.ok(v.singers.every((x) => x.booked === null), '確定の前は booked は null');
   const after = step(U, s, { type: 'proceed' }).state;
@@ -579,19 +600,18 @@ test('(7) C6：声がけ会議の操作はどれも、渡した state を書き�
   }
 });
 
-test('(7) 乱数：おすすめを選んで開いても選ばずに開いても、開いた直後の state は draft のほか同じ。だれに声をかけても、打診に入るまでの乱数は同じ', () => {
+test('(7) 乱数：おすすめを選んで開いても選ばずに開いても、開いた直後の state は picks のほか同じ（候補の札も）。だれに声をかけても、打診に入るまでの乱数は同じ', () => {
   const NB = engineWith(noBooking);
   for (const seed of [1, 2, 3, 4]) {
     const a = plain(toPhase(U, seed, 'booking'));
     const b = plain(toPhase(NB.engine, seed, 'booking'));
-    assert.deepEqual(b.booking, { draft: {} });
-    delete a.booking;
-    delete b.booking;
+    assert.ok(b.booking.rows.every((r) => r.picks.length === 0) && a.booking.rows.some((r) => r.picks.length > 0));
+    for (const x of [a, b]) for (const r of x.booking.rows) delete r.picks;
     assert.deepEqual(a, b, `seed ${seed}`);
     const E = QUIET.engine;
     const x = toPhase(E, seed, 'booking');
     const rngAt = (st) => run(E, step(E, st, { type: 'proceed' }).state, (y) => y.phase === 'offer').rng;
-    assert.equal(rngAt(x), rngAt(choose(E, x, {})), `seed ${seed}`);
+    assert.equal(rngAt(x), rngAt(unpick(E, x)), `seed ${seed}`);
   }
 });
 

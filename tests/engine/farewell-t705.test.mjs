@@ -9,6 +9,7 @@ import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 const { loadEngine } = require('../helpers/engine.js');
+const { draftOf, unpick } = require('../helpers/booking.js');
 const M6 = require('./fixtures/m6-save.json');
 const T704 = require('./fixtures/t704-save.json');
 const T711 = require('./fixtures/t711-save.json'); // T-711 の版（3fd9943）で書いた保存（retiring なし。seed 2 の1年目と balanced の3年目の始め。うわさが3人）
@@ -367,7 +368,7 @@ test('(3) 2人が受けたら、人気の高い1人だけが大トリを求め�
     assert.ok(o.order.includes(lower) && o.order.includes(higher));
   }
   const base = run(X, X.create({ seed: 1 }), (x) => x.phase === 'booking');
-  const open = plain(run(X, step(X, base, { type: 'clearBooking', slot: 'ootori' }).state, (x) => x.phase === 'year'));
+  const open = plain(run(X, unpick(X, base, [draftOf(X, base).ootori]), (x) => x.phase === 'year'));
   open.farewellHints = [notBooked(open)];
   const s = toOffer(X, open);
   assert.equal(rowOf(X, s, open.farewellHints[0]).displaces, null);

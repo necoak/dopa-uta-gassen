@@ -22,19 +22,17 @@
   //     - 代役の「残りが0以上」は、降板した歌手の出演料が戻る分（view に出ない）を入れずに、view の budget.left − 代役のギャラで見る
   //     - 打診の「届く世代の足りないところを埋める順」は、config.sim.balanced.offerWeights の頭の注の点（足りない世代ほど点が高い）
   //
-  // 声がけ会議の決め方（T-703。docs/api.md 12.7。D-074 (b11)・D-075。このあとのタスクでは変えない）：開いたときのおすすめは見ず、
-  // 自分の6つの枠（bookingWant）を先に決めて、違う枠だけを選び直して確定する。
+  // 出演交渉（春の声がけ）の決め方（T-716。企画書16.8。docs/api.md 12.9。D-074 (b11)・D-075。T-717 までのあとは変えない）：開いたときのおすすめは見ず、
+  // 行ごとに選ぶ歌手（bookingWant）を先に決めて、違う札だけを押して確定する。どちらも、選べる数の残る行の札の中から選ぶ。スロットの期待値は見ない
+  // （段ごとの差が小さく、AI を賭けに合わせると I3 が測るもの＝世代を考えて組む得が濁る）。枠は行で決まる
   //   balanced：
   //     1. 点 ＝ 打診と同じ（Σ 世代 g の（reach[g] ÷（1 ＋ すでに選んだ歌手の reach[g] の合計））× offerWeights の重み）。1組選ぶたびに、選んだ歌手の
   //        reach を足して残りの全員の点を数え直し、払える歌手のうち点のいちばん高い人（同じなら人気の高い人）を次に選ぶ
   //     2. 払える：予算の残り − 選んだ歌手とその歌手の全額（声がけ料＋残り）の合計 − まだ埋まらない出場の枠（perTeam × 2 − 選んだ数）を
   //        顔ぶれの残りのいちばん安い歌手たち（相場の安い順）で埋めた額 が、予備費（予算の合計 × reserve）以上
-  //     3. 6組になるか、払える歌手がいなくなったら止める。断られる目安（refuseLimit）は使わない（声がけは断られない）
-  //     4. 枠：選んだ歌手のうちテーマに合う人がいれば、選んだときの点のいちばん高い人をイベント枠に。ほかは歌唱力
-  //        （orderKey の点。同じなら先に選んだ人）の高い人から順に、大トリ → トリ →（イベント枠が空いていれば）イベント枠 → 中締め → はじめの2組目 → はじめの1組目
-  //   popular：人気の高い順に6組（払えるかは見ない）。人気の高い人から順に、大トリから前の枠へ
-  //   どちらも、選べない歌手（rows の canPick が false）は選ばない。そのあと自分から約束を破らない：曲順の入れ替えは、声がけした歌手の位置を
-  //   動かさない（balancedOrder）
+  //     3. 全部の行が埋まるか、払える歌手がいなくなったら止める。断られる目安（refuseLimit）は使わない（声がけは断られない）
+  //   popular：選べる数の残る行の札のうち、人気の高い順に（払えるかは見ない）
+  //   そのあと自分から約束を破らない：曲順の入れ替えは、声がけした歌手の位置を動かさない（balancedOrder）
   //
   // 引退を宣言した、声がけしていない歌手への打診（T-705。企画書16.5。docs/api.md 12.7 の案。T-703 の決め方に足すだけで、声がけの決め方は変えない）：
   //   balanced：ふつうの打診の前に見る。特別な上乗せの額 ＋ 大トリから動く声がけした歌手の調整費（view の displaces）を払い、残りの枠をほかの
@@ -45,7 +43,7 @@
   //
   // スポンサーの縛りの守り方（T-707。企画書16.6・16.7。docs/api.md 12.5・12.7。view の policy.binds を読む。T-703・T-705 の決め方に、縛りを守る分だけを足す）：
   //   (1) 声がけ会議で、指名の歌手をいちばん先に選ぶ。balanced は上の「払える」の決まりに収まるときだけ（収まらなければ呼ばない＝破る）、popular は必ず
-  //   (2) 枠を求められた指名の歌手は、その枠に置く。枠を問わない指名の歌手は、いまの置き方（balanced の 4・popular の人気順）に混ぜる
+  //   (2) 指名の歌手は、求められた枠の行の候補に必ずいるので、選べば枠も守れる（booking.candidates の K3）
   //   (3) 声がけ会議と打診で、選ぶと残りの席が、出演の要求の足りない組数の合計を下回る歌手は選ばない（降板した歌手も数える。打診で当てはまる歌手がもう
   //       いなければ、この決まりを外す）
   //   (4) 枠を求められた指名の歌手が大トリにいるとき、そこへ動かす引退宣言の歌手にはどの提示でも頼まない（ほかに頼める人がいるあいだ）
@@ -158,10 +156,16 @@
     return fill * weightOf(s, simCfg().balanced.offerWeights);
   }
 
-  // 声がけ会議で balanced が選ぶ歌手（選んだ順。頭の注の 1〜3 と、縛りの守り方の (1)(3)）。枠を求められた指名の歌手には slot を付ける
-  function balancedPicks(v, cands) {
+  // 出演交渉で AI が選ぶ歌手（{ <行のキー>: [singerId] }）。頭の注の決め方と、縛りの守り方の (1)(3)。選んでいる途中の picks は見ない
+  function bookingWant(v, policy) {
+    const balanced = policy === 'balanced';
+    const byId = {};
+    for (const s of v.singers) byId[s.id] = s;
+    const want = {};
+    for (const r of v.booking.rows) want[r.key] = [];
+    const cards = v.booking.rows.flatMap((r) => r.cards.map((x) => ({ s: byId[x.singerId], cost: x.deposit + x.rest, row: r.key, take: r.take })));
+    const byPop = sortBy(cards, (a, b) => b.s.popularity - a.s.popularity);
     const need = Dopa.config.cast.perTeam * 2;
-    const max = v.booking.slots.length;
     const room = v.budget.left - reserveOf(v);
     const byFee = sortBy(v.singers, (a, b) => a.fee - b.fee);
     const cover = v.generations.map(() => 0);
@@ -173,78 +177,36 @@
       let sum = 0;
       for (const s of byFee) {
         if (left <= 0) break;
-        if (s === x.s || chosen.some((c) => c.s === s)) continue;
+        if (s === x.s || chosen.includes(s)) continue;
         sum += s.fee;
         left -= 1;
       }
       return sum;
     };
-    const payable = (x) => !chosen.includes(x) && paid + x.cost + cheapest(x) <= room + 1e-9;
+    const open = (x) => !chosen.includes(x.s) && want[x.row].length < x.take && (!balanced || paid + x.cost + cheapest(x) <= room + 1e-9);
     const take = (x) => {
-      chosen.push(x);
+      want[x.row].push(x.s.id);
+      chosen.push(x.s);
       paid += x.cost;
       for (let g = 0; g < cover.length; g += 1) cover[g] += x.s.reach[g];
     };
     for (const b of nomineesOf(v)) {
-      const x = cands.find((c) => c.s.id === b.singerId);
-      if (!x || !payable(x)) continue;
-      x.score = fillScore(x.s, cover);
-      x.slot = b.slot;
-      take(x);
+      const x = cards.find((c) => c.s.id === b.singerId);
+      if (x && open(x)) take(x);
     }
-    while (chosen.length < max) {
-      const open = cands.filter((x) => payable(x) && keepsDemands(v, chosen.map((c) => c.s), x.s, need - chosen.length - 1));
-      if (!open.length) break;
-      for (const x of open) x.score = fillScore(x.s, cover); // 選ばれた歌手には、選んだときの点が残る
-      take(sortBy(open, (a, b) => b.score - a.score)[0]);
+    for (;;) {
+      const list = byPop.filter((x) => open(x) && keepsDemands(v, chosen, x.s, need - chosen.length - 1));
+      if (!list.length) return want;
+      take(balanced ? sortBy(list, (a, b) => fillScore(b.s, cover) - fillScore(a.s, cover))[0] : list[0]);
     }
-    return chosen;
   }
 
-  // 声がけ会議で AI が決める枠（{ <枠のキー>: singerId }。空ける枠はキーがない）。頭の注の決め方。選んでいる途中の draft は見ない
-  function bookingWant(v, policy) {
-    const byId = {};
-    for (const s of v.singers) byId[s.id] = s;
-    const cands = v.booking.rows.filter((r) => r.canPick).map((r) => ({ s: byId[r.singerId], cost: r.deposit + r.rest }));
-    const back = v.booking.slots.map((x) => x.key).reverse(); // 後ろ（大トリ）から前への枠
-    const want = {};
-    if (policy !== 'balanced') {
-      const byPop = (list) => sortBy(list, (a, b) => b.s.popularity - a.s.popularity);
-      const picked = [];
-      for (const b of nomineesOf(v)) {
-        const x = cands.find((c) => c.s.id === b.singerId);
-        if (!x) continue;
-        picked.push(x);
-        if (b.slot) want[b.slot] = x.s.id;
-      }
-      const need = Dopa.config.cast.perTeam * 2;
-      for (const x of byPop(cands)) {
-        if (picked.length >= back.length) break;
-        if (!picked.includes(x) && keepsDemands(v, picked.map((c) => c.s), x.s, need - picked.length - 1)) picked.push(x);
-      }
-      const free = back.filter((k) => !want[k]);
-      byPop(cands.filter((x) => picked.includes(x) && !Object.values(want).includes(x.s.id))).forEach((x, i) => (want[free[i]] = x.s.id));
-      return want;
-    }
-    const chosen = balancedPicks(v, cands);
-    for (const x of chosen) if (x.slot) want[x.slot] = x.s.id;
-    const free = chosen.filter((x) => !x.slot);
-    const star = sortBy(free.filter((x) => x.s.themeFit), (a, b) => b.score - a.score)[0];
-    if (star) want[Dopa.config.booking.featureSlot] = star.s.id;
-    const w = simCfg().balanced.orderKey;
-    const slots = back.filter((k) => !want[k]);
-    sortBy(free.filter((x) => x !== star), (a, b) => weightOf(b.s, w) - weightOf(a.s, w)).forEach((x, i) => (want[slots[i]] = x.s.id));
-    return want;
-  }
-
-  // 声がけ会議：決めた枠と違うところを直して（空ける枠を空け、違う歌手の枠を選び直し）、確定する
+  // 出演交渉：決めた歌手と違う札だけを押して（外す札を先に）、確定する
   function decideBooking(v, acts, policy) {
     const want = bookingWant(v, policy);
-    for (const x of v.booking.slots) if (x.singerId && !want[x.key]) return findAction(acts, { type: 'clearBooking', slot: x.key });
-    for (const x of v.booking.slots) {
-      if (want[x.key] && x.singerId !== want[x.key]) return findAction(acts, { type: 'pickBooking', slot: x.key, singerId: want[x.key] });
-    }
-    return findAction(acts, { type: 'proceed' });
+    const cards = v.booking.rows.flatMap((r) => r.cards.map((x) => ({ id: x.singerId, picked: x.picked, on: want[r.key].includes(x.singerId) })));
+    const x = cards.find((c) => c.picked && !c.on) || cards.find((c) => c.on && !c.picked);
+    return findAction(acts, x ? { type: 'toggleCandidate', singerId: x.id } : { type: 'proceed' });
   }
 
   function decideOffer(v, acts, policy) {
@@ -607,7 +569,7 @@
         }
         else if (ev.type === 'guestDecided' && ev.invited) track.guestInvited = true;
         else if (ev.type === 'bookingClosed') {
-          const rec = Dopa.booking.recommend(state).picks;
+          const rec = Dopa.booking.recommendedSlots(state);
           track.booked = ev.picks.length;
           track.bookedAsRecommended = ev.picks.length === Object.keys(rec).length && ev.picks.every((p) => rec[p.slot] === p.singerId);
         }

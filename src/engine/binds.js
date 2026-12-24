@@ -18,9 +18,11 @@
 //   15.6「協賛が大きいほどきつい」「協賛のいちばん大きいスポンサーに付ける（トリか大トリ）」 → config.sponsor の頭の注（s1 だけ slots がある）
 //   15.6「業種に合いそうな歌手から抽選で決まる（ギャラが高め、または安定度が低めの人に寄せる）」 → drawNominee（industryFit・nominate.weights）
 //   15.6「指名の歌手の名前も契約の前に見せる」 → 抽選は契約のときではなく、スポンサー営業を開いたとき（D-065 (13)）
-//   16.6「この歌手をこの枠に声がけしろ」 → nominations（契約した社 → 歌手 → 枠の表。ここの1か所）。声がけ会議を開いたときの選択は booking.recommend が引く
+//   16.6「この歌手をこの枠に声がけしろ」 → nominations（契約した社 → 歌手 → 枠の表。ここの1か所）。春の候補の行は booking.candidates が引く
 //   15.6「その演出は選べない（理由を出す）。破りようのない縛り」 → stageBan・banReason（money.stageChoices・recommendStage が見る）
-//   「満たせない縛りを出さない」（docs/api.md 11.5「castCount の値の上限」） → draw の castCount
+//   「満たせない縛りを出さない」（docs/api.md 11.5「castCount の値の上限」） → draw の castCount（T-716：去年の約束を破られた歌手は春の候補に
+//     出ないので、その人たちを除いた人数も上限にする。いない年は T-707 と同じ値）
+//   16.8「春に約束の歌手を選ばず、秋の空きだけでは足りなくなるときは、その場で知らせる」 → demands の ok（lacks・leavesRoom と同じ物差し）
 //   16.7「声がけの確定・声がけの取り消し・出場歌手の発表の確定・曲順の確定のその場で判定」 → BROKEN の4つ（この表だけが判定。ほかの場面で破ったことにしない）：
 //     booking  声がけ会議の確定：指名の歌手がどの枠にもいない、または求められた枠（slot）にいない
 //     release  打診での声がけの取り消し：指名の歌手の声がけを取り消した
@@ -74,10 +76,10 @@
     return (!genres.length || genres.includes(singer.genre)) && (!tiers.length || tiers.includes(Dopa.singers.tierOf(singer.appearances)));
   };
 
-  // 指名の歌手と枠：{ singerId, slot } | null（指名できる歌手がいない）。声がけで選べない歌手（去年の約束を破られた歌手）は指名しない
+  // 指名の歌手と枠：{ singerId, slot } | null（指名できる歌手がいない）。春の候補に出ない歌手（去年の約束を破られた歌手）は指名しない
   // （企画書15.6「プレイヤーのせいでないときは破ったことにしない」：守れない指名を出さない）
   function drawNominee(state, sponsor, bind, taken) {
-    const free = state.singers.filter((s) => !taken.some((x) => x.singerId === s.id) && Dopa.booking.reasonOf(state, s.id) === null);
+    const free = state.singers.filter((s) => !taken.some((x) => x.singerId === s.id) && !Dopa.booking.holdsGrudge(state, s.id));
     const fits = free.filter((s) => binds.fitsIndustry(s, sponsor.industry));
     const pool = fits.length ? fits : free;
     if (!pool.length) return null;
@@ -100,7 +102,9 @@
           taken.push(x);
           out.push({ sponsorId: sponsor.id, key: b.key, singerId: x.singerId, slot: x.slot });
         } else if (b.key === 'castCount') {
-          const value = Math.min(b.value, state.singers.filter((s) => binds.counts(b, s)).length - 1);
+          // T-716（企画書16.8「候補の中から選んで必ず果たせる」）：春の候補に出られる人数（去年の約束を破られた歌手を除く）も超えない
+          const fits = state.singers.filter((s) => binds.counts(b, s));
+          const value = Math.min(b.value, fits.length - 1, fits.filter((s) => !Dopa.booking.holdsGrudge(state, s.id)).length);
           if (value > 0) out.push({ sponsorId: sponsor.id, key: b.key, genres: (b.genres || []).slice(), tiers: (b.tiers || []).slice(), label: b.label, value });
         } else if (b.key === 'stageBan') {
           out.push({ sponsorId: sponsor.id, key: b.key, stage: b.stage });
@@ -159,6 +163,23 @@
     return binds.lacks(state, chosen.concat([singer])).reduce((a, x) => a + x.lack, 0) <= seats;
   };
 
+  // 契約した会社の出演の要求の、いまの選び方での見込み（T-716。docs/api.md 12.9 の demand）：[{ sponsorId, text, value, count, lack, ok }]。
+  // chosen は選んだ歌手、seats は残りの席（あとから決まる組数）。ok は、足りていないか、足りない組数の合計を残りの席で埋められるか
+  binds.demands = function (state, chosen, seats) {
+    const list = binds.active(state).filter((b) => b.key === 'castCount');
+    const rows = list.map((b) => ({ b, count: binds.countOf(state, b, chosen) }));
+    const short = rows.reduce((a, x) => a + Math.max(0, x.b.value - x.count), 0);
+    return rows.map(({ b, count }) => {
+      const lack = Math.max(0, b.value - count);
+      return { sponsorId: b.sponsorId, text: binds.textOf(state, b), value: b.value, count, lack, ok: lack === 0 || short <= seats };
+    });
+  };
+
+  // その歌手が当てはまる出演の要求を出した、契約した会社の id（config の並び。札の「約束」の印）
+  binds.demandedBy = function (state, singer) {
+    return binds.active(state).filter((b) => b.key === 'castCount' && binds.counts(b, singer)).map((b) => b.sponsorId);
+  };
+
   // そのスポンサーの指名の歌手：{ singerId, slot } | null（view の sponsor.options[].nominee）
   binds.nomineeOf = function (state, sponsorId) {
     const b = binds.of(state, sponsorId).find((x) => x.key === 'nominate');
@@ -166,7 +187,7 @@
   };
 
   // 契約した社 → 歌手 → 枠の表：[{ sponsorId, singerId, slot, place }]（config の社の並び）。**指名をどの枠に入れるかは、ここだけで決める**
-  // （声がけ会議を開いたときの選択（booking.recommend）が引く。枠ごとに候補を出す画面を作るときも、ここから引く）。
+  // （春の候補の行（booking.candidates）が引く）。
   //   slot  … 縛りの枠（守らないと破ったことになる枠。枠を問わなければ null）
   //   place … 入れておく枠：slot があればその枠。なければ、テーマに合う歌手はイベント枠、ほか（とイベント枠が埋まっていたとき）は nominate.place の空いている最初の枠
   binds.nominations = function (state) {

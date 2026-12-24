@@ -8,6 +8,7 @@ import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 const { loadEngine } = require('../helpers/engine.js');
+const { draftOf, dropOne } = require('../helpers/booking.js');
 
 const Dopa = loadEngine();
 const U = Dopa.engine;
@@ -273,7 +274,7 @@ test('yearRow の項目は docs/api.md 9.5節のとおりで、値は result の
         if (state.year >= config.sim.yearCap) break;
       }
       const res = U.apply(state, S.decide(state, policy));
-      if (state.phase === 'booking' && res.state.phase !== 'booking') bookedNow = { picks: plain(state.booking.draft), recommended: plain(U.view(state).booking.recommended.picks) };
+      if (state.phase === 'booking' && res.state.phase !== 'booking') bookedNow = { picks: Object.values(draftOf(U, state)).sort(), recommended: Object.values(U.view(state).booking.recommended.picks).flat().sort() };
       for (const e of res.events) if (e.type === 'eventOpened' && e.key === 'stage') leftAtStage = U.view(res.state).budget.left;
       for (const e of res.events) {
         if (e.type === 'surged') {
@@ -676,8 +677,7 @@ test('出場歌手の発表：balanced は組の強さの差が小さくなる�
 const emptyBooking = {
   decide: (s, policy) => {
     if (s.phase !== 'booking') return S.decide(s, policy);
-    const slot = Object.keys(s.booking.draft)[0];
-    return slot ? { type: 'clearBooking', slot } : { type: 'proceed' };
+    return dropOne(s) || { type: 'proceed' };
   },
 };
 test('曲順の発表：balanced は組が交互で、各組の中の並びは同じ世代が続くのを避けるとき以外は歌唱力の低い順。popular はそのまま進む', () => {

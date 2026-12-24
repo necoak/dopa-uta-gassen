@@ -455,6 +455,9 @@
   //   deltas の理由（仮。T-708 で決める）：人気 ＋10〜16 はドラマの主題歌（＋2〜5）の約4倍、勢い ＋8〜12 は新曲のヒット（＋4〜8）の約2倍。
   //     顔ぶれの真ん中（50前後）の歌手が、声がけした歌手の上のほう（65前後）に並ぶか追い越す。これより大きい・多いと、顔ぶれの人気と勢いの平均が
   //     年ごとに上がっていく（growth.drift の shift は急上昇の前の値のまま。宿題 H-008 (2) のテスト＝1年目から3未満。余裕は小さい）
+  //   likely … 急上昇の相手を引くとき、「急上昇の予感」の札（config.booking.labels の surge）の条件に当てはまる歌手の重み（ほかの歌手は 1）。
+  //     企画書16.8「本当に急上昇しやすい」。T-716。3 の理由：札の付く歌手は顔ぶれの3分の1ほどなので、急上昇の約6割が札の付いた歌手に起きる
+  //     ＝札を信じてよいが、いつもではない。起きる回数は変わらない。仮（T-708 で決める）
   const momentumKinds = [
     { key: 'hit', label: '新曲のヒット', field: 'buzz', delta: [4, 8], weight: 1, text: '{name} の新曲がネットで話題（{field} {before}→{after}）' },
     { key: 'drama', label: 'ドラマの主題歌', field: 'popularity', delta: [2, 5], weight: 1, text: '{name} がドラマの主題歌に決まった（{field} {before}→{after}）' },
@@ -466,6 +469,7 @@
       weight: 0.3, // 仮（上の注）
       afterBooking: true,
       deltas: { popularity: [10, 16], buzz: [8, 12] }, // 仮（上の注）
+      likely: 3, // 仮（上の注）
       text: '{name} の新曲が大ヒットし、人気急上昇！（{changes}）',
       feeText: '相場 {before}→{after}億円',
       bookedText: '。声がけ済みなので約束の額のまま',
@@ -809,13 +813,23 @@
   //   rating 視聴率：その歌手の時間の数字に足す（%ポイント。演出の stage.options の effect.value と同じ物差し）
   //   どちらも仮（値は T-708 で決める）。grade 0.15 の理由：「大トリの貫禄」（closer 0.15）と同じ強さ＝位置と歌手がかみ合ったときの寄せ。
   //   rating 1.0 の理由：お金のかからない効き目なので、その歌手の時間に効くいちばん弱い演出（drone ＋1.2）より少し弱く
-  // おすすめ（開いたときに選ばれている声がけ。企画書16.2 の最後の行・15.3。D-076 (1)。config.sim と sim.js は読まない＝sim の balanced の AI と同じにしない）：
+  // 春の候補（企画書16.8「1画面に5行。本命・対抗・大穴」。D-086・D-087。docs/api.md 12.9。T-716。式は booking.js の candidates）：
+  //   rows … 画面の5行。slots がその行で決まる枠（slots のキー）で、選べる数 ＝ 枠の数。note は行の見出しの補足
+  //   cards … 1行の札の上限（「各枠で3人まで」）
+  //   tiers … 札の段（行の中の人気の高い順）。prob は当たりの確率、value は当たりの上乗せ（%ポイント）、symbol はそのときのリールの目。どちらも仮（T-708 で決める）
+  //   build … 候補の作り方の行の並び。first は1枚目を入れる順（人気の高い人から。イベント枠はテーマに合う人なのでいちばん先）、shrink は顔ぶれが足りない年に札を減らす順
+  //   spin … スロットの目の種類と、外れたときにリーチになる割合（仮。見本 docs/mock/singer-pick.html の値。使うのは T-716 の2回目）
+  //   labels … ひと言の札。並びが優先順で、当てはまるものを labelMax 個まで（イベント枠の行だけ「テーマに合う」を先頭に）。text は「くわしく」の説明。
+  //     when は書いてある条件のどれか1つに当てはまれば付く：traits 持ち味、buzz 勢いがこれ以上、gens いちばん届く世代、tiers 格、themeFit 今年のテーマに合う、
+  //     stability 安定度がこれ以上。持ち味8つがどれかの札に入るので、どの歌手にも1つ以上付く。数は仮
+  //     急上昇の予感（surge）の条件は、急上昇の相手の重み（momentumKinds の surge.likely）も見る
+  // おすすめ（開いたときに選ばれている声がけ。企画書16.2 の最後の行・15.3・16.8。D-076 (1)。config.sim と sim.js は読まない＝sim の balanced の AI と同じにしない）。
+  //   どの行も、その行の札の中から選ぶ：
   //   使える額 ＝ 予算の合計 × share（予算の残りのほうが少なければ残り）。1組の額は 声がけ料 ＋ 残り
-  //   (0) 契約したスポンサーの指名の歌手を、その枠に（使える額に収まらなくても入れる。枠を問わない指名は sponsor.nominate.place。T-707。binds.js の nominations）
-  //   (1) イベント枠（featureSlot。(0) で埋まっていなければ）に、今年のテーマに合う歌手（Dopa.singers.themeFit）のうち、使える額に収まるいちばん人気の高い歌手
-  //   (2) ほかの枠を後ろ（大トリ）から前へ順に、人気の高い順に見て、使える額の残りに収まる最初の歌手で埋める
-  //       （(1) の歌手がいなくてイベント枠が空いていれば、イベント枠もこの順の中で埋める）。収まる歌手がいなくなったら、あとの枠は空けておく
-  //   去年の約束を破られた歌手（声がけで選べない）は入れない（T-704）
+  //   (0) 契約したスポンサーの指名の歌手（使える額に収まらなくても入れる。T-707。どの行にいるかは binds.js の nominations）
+  //   (1) イベント枠（(0) で埋まっていなければ）に、今年のテーマに合う歌手（Dopa.singers.themeFit）のうち、使える額に収まるいちばん人気の高い歌手
+  //   (2) ほかの行を後ろ（大トリ）から前へ順に、行の中の人気の高い順に見て、使える額の残りに収まる最初の歌手（(1) の歌手がいないイベント枠も同じ）。
+  //       収まる人がいない行は、その行のいちばん安い人が予算の残りに収まるならその人、収まらなければ空けておく
   //   (1)(2) では、選ぶと残りの席が、契約した会社の出演の要求の足りない組数の合計を下回る歌手は飛ばす（T-707。おすすめのまま進めれば約束を守れるように）
   // slots の note：枠の意味の一言（企画書16.2「枠ごとの意味」。D-078 (4)。view の booking.slots[].note。T-704 で画面の定数から移した）
   // 約束を破ると（企画書16.3・16.7。docs/api.md 12.3。T-704。式は booking.js。値はどれも仮＝T-708 で決める）：
@@ -838,6 +852,37 @@
       { key: 'ootori', label: '大トリ', short: '大トリ', note: '最後の1組。いちばん見られる2組' },
     ],
     featureSlot: 'feature', // テーマの見せ場の枠（slots のキー）
+    // 企画書16.8「はじめの2組（3人から2人）・中締め・イベント枠・トリ・大トリ（3人から1人）」（上の注。T-716）
+    rows: [
+      { key: 'openers', label: 'はじめの2組', note: '3組から2組', slots: ['opener1', 'opener2'] },
+      { key: 'midpoint', label: '中締め', note: '前半の山', slots: ['midpoint'] },
+      { key: 'feature', label: 'イベント枠', note: 'テーマの見せ場', slots: ['feature'] },
+      { key: 'tori', label: 'トリ', note: '最後から2組目', slots: ['tori'] },
+      { key: 'ootori', label: '大トリ', note: 'いちばん見られる', slots: ['ootori'] },
+    ],
+    cards: 3, // 企画書16.8「1枠3人まで」
+    // 企画書16.8「仮の値：本命 70%・+1、対抗 40%・+2.5、大穴 15%・+8」。仮（T-708 で決める）
+    tiers: [
+      { key: 'favorite', label: '本命', prob: 0.7, value: 1, symbol: 'note' },
+      { key: 'rival', label: '対抗', prob: 0.4, value: 2.5, symbol: 'star' },
+      { key: 'longshot', label: '大穴', prob: 0.15, value: 8, symbol: 'seven' },
+    ],
+    build: {
+      first: ['feature', 'ootori', 'tori', 'midpoint', 'openers'],
+      shrink: ['midpoint', 'feature', 'tori', 'ootori', 'openers'],
+    },
+    spin: { symbols: ['note', 'star', 'seven', 'heart'], reachRate: 0.45 }, // 仮（上の注）
+    labelMax: 2, // 企画書16.8「ひと言の札（2つまで）」
+    labels: [
+      { key: 'scandal', label: 'お騒がせ', text: '話題は大きいが、活動自粛で来られなくなることもある', when: { traits: ['scandal'] } },
+      { key: 'surge', label: '急上昇の予感', text: '年の途中で急上昇しやすい。先に決めておけば値上がりしない', when: { traits: ['soughtAfter'], buzz: 60 } },
+      { key: 'swing', label: '化けるかも', text: '本番の出来が大きく上に振れることがある', when: { traits: ['clutch', 'erratic'] } },
+      { key: 'young', label: '若者に人気', text: '10代・20代によく届く', when: { traits: ['youth'], gens: ['g10', 'g20'] } },
+      { key: 'everyone', label: '全世代に人気', text: 'どの世代にも少しずつ届く', when: { traits: ['broad'] } },
+      { key: 'veteran', label: '重鎮', text: '出場を重ねた大御所か、大トリの貫禄がある歌手', when: { traits: ['closer'], tiers: ['veteran'] } },
+      { key: 'theme', label: 'テーマに合う', text: '今年のテーマに合う。イベント枠なら効き目が大きい', when: { themeFit: true } },
+      { key: 'steady', label: '安定感', text: '安定度が高く、降板しにくい', when: { traits: ['thrifty'], stability: 70 } },
+    ],
     depositRate: 0.3, // 企画書16.3「3割ほど」。動かさない（D-075）
     totalRate: 0.9, // 企画書16.7「声がけの得」：声がけの合計 ÷ 年の初めの相場。仮（T-708 で決める）
     feature: { grade: 0.15, rating: 1.0 }, // イベント枠の効き目（上の注）。仮（T-708 で決める）
@@ -845,10 +890,9 @@
     move: { fixed: 0.3, restRate: 0.5, moodGrade: 0.2 }, // 枠を動かしたとき（上の注）。仮（T-708 で決める）
     release: { rate: 0.5, refusal: 0.25 }, // 声がけを外したとき（上の注）。仮（T-708 で決める）
     texts: {
-      recommend: 'イベント枠はテーマに合う歌手、ほかは人気の高い順に大トリから（予算の範囲で）',
+      recommend: 'イベント枠はテーマに合う歌手、ほかはその行の人気の高い歌手（予算の範囲で）',
       recommendNominee: 'スポンサーの指名の歌手を先に、ほかはテーマと人気から（予算の範囲で）', // T-707：指名の歌手がいる年
       recommendNone: '予算が少ないので、声がけは見送る',
-      grudge: '去年の約束を破られた', // 声がけで選べない理由（view の booking.rows[].reason。T-704。D-074 (b7)）
     },
   };
 
@@ -873,7 +917,7 @@
     // 開いたときに、おすすめを選んだ状態で始める phase（企画書15.3 の「企画会議・スポンサー営業・演出の発注」。11.3 (r1')。
     // 曲順と組み分けは T-605 までと同じくエンジンが最初の並びを作る）。
     // tests/helpers/engine.js の m5Values（M5 の値のエンジン）は空にして、T-605 までの「何も選んでいない」開き方に戻す
-    // T-703：声がけ会議（企画書16.2 の最後の行「開いたときにおすすめの声がけが選ばれた状態にし、主ボタン1回で進める」）。決まりは config.booking の頭の注
+    // T-703：声がけ（企画書16.2 の最後の行「開いたときにおすすめの声がけが選ばれた状態にし、主ボタン1回で進める」・16.8）。決まりは config.booking の頭の注
     preselect: ['plan', 'sponsor', 'booking', 'stage'],
     host: { share: 0.35 }, // 仮。予算 2〜6億円で、2・3億円は局アナ、4・5億円は人気アナ、6億円は大物（balanced の AI は 3億円から大物）
     stage: { share: 0.5 }, // 仮。残りの半分を、急な話・代役・ケチ進行の備えに残す

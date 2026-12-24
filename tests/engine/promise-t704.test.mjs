@@ -297,14 +297,10 @@ test('(4) 外した歌手は、翌年は声がけで選べず（理由つき。�
     assert.deepEqual(plain(s.grudges), here.map((id) => ({ singerId: id, year: 1 })));
     s = run(E, s, (x) => x.phase === 'booking');
     const v = E.view(s).booking;
-    for (const row of v.rows) {
-      const on = here.includes(row.singerId);
-      assert.equal(row.canPick, !on);
-      assert.equal(row.reason, on ? config.booking.texts.grudge : null);
-    }
-    assert.ok(!Object.values(v.recommended.picks).some((id) => here.includes(id)) && !Object.values(s.booking.draft).some((id) => here.includes(id)));
-    assert.ok(!E.actions(s).some((a) => a.type === 'pickBooking' && here.includes(a.singerId)));
-    if (here[0]) assert.equal(E.apply(s, { type: 'pickBooking', slot: 'tori', singerId: here[0] }).events[0].type, 'rejected');
+    // T-716（企画書16.8）：候補に出ない（前の期待：一覧に出るが、理由つきで選べない）
+    const cards = v.rows.flatMap((r) => r.cards.map((c) => c.singerId));
+    assert.ok(cards.length >= 12 && !cards.some((id) => here.includes(id)) && !Object.values(v.recommended.picks).flat().some((id) => here.includes(id)));
+    for (const id of here) assert.equal(E.apply(s, { type: 'toggleCandidate', singerId: id }).events[0].type, 'rejected');
     s = run(E, s, (x) => x.phase === 'offer');
     for (const id of here) {
       const ref = E.view(s).offer.rows.find((x) => x.singerId === id).refusal.standard;
@@ -323,7 +319,7 @@ test('(4) 外した歌手は、翌年は声がけで選べず（理由つき。�
     s = nextYearOf(E, s);
     assert.deepEqual(plain(s.grudges), [], 'その次の年には残らない');
     s = run(E, s, (x) => x.phase === 'booking');
-    assert.ok(E.view(s).booking.rows.every((x) => x.canPick && x.reason === null));
+    assert.ok(s.singers.every((x) => !Dopa.booking.holdsGrudge(s, x.id)), 'その次の年は、また候補に出られる');
     seen += here.length;
   }
   assert.ok(seen >= 12 && refused === seen && raised >= 12, `${seen} ${raised}`);

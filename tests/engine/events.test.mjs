@@ -81,11 +81,12 @@ function withSponsors(n) {
   };
 }
 
-// 声がけ会議（T-707。企画書15.6）：指名の歌手だけを求められた枠に入れて確定する。ここを空けたり、でたらめに選んだりすると、指名を破って
+// 出演交渉（T-707・T-716。企画書15.6・16.8）：指名の歌手（必ずその枠の候補にいる）を選んで確定する。ここを空けたり、でたらめに選んだりすると、指名を破って
 // スポンサーがみな降り、このファイルが見るニュース・急な話（お金が要る）がほとんど起きなくなる
 function keepNominees(s, acts) {
-  const next = Dopa.binds.nominations(s).find((x) => s.booking.draft[x.place] !== x.singerId);
-  return next ? acts.find((a) => a.type === 'pickBooking' && a.slot === next.place && a.singerId === next.singerId) : acts[0];
+  const picked = s.booking.rows.flatMap((r) => r.picks);
+  const next = Dopa.binds.nominations(s).find((x) => !picked.includes(x.singerId));
+  return next ? acts.find((a) => a.type === 'toggleCandidate' && a.singerId === next.singerId) : acts[0];
 }
 
 // 予算会議を閉じたあとの残りを動かす（予算会議の額を書き換える）

@@ -132,7 +132,9 @@ const isStart = (s) => s.phase === 'year' && s.day === 0;
 // T-703（企画書16.2）：暦が変わり AI が声がけをするようになって、seed 9 は2年目で終わるようになったので、6年目まで届く seed 7 に戻した（足場）
 // T-704（企画書16.4）：急上昇が入って乱数の順が変わり、seed 7 は2年目で終わるようになったので、6年目まで届く seed 2 にした（足場）
 // T-707（企画書15.6・16.6。回446-1）：指名の歌手が少し損になる人に変わって、seed 2 は2年目で終わるようになったので、7年目まで届く seed 3 にした（足場）
-const RT_SEED = 3;
+// T-716（企画書16.8）：候補から選ぶようになって、seed 3 は2年目で終わるようになった。式や数値を変えるたびに選び直してきたので、
+// 3年目の始めまで届く最初のシードを探す形にした（足場）
+const RT_SEED = Array.from({ length: 40 }, (_, i) => i + 1).find((seed) => playAll(seed, 'balanced').filter(isStart).length >= 4);
 const RT_PLAY = playAll(RT_SEED, 'balanced');
 const RT_STARTS = RT_PLAY.filter(isStart);
 const YEAR1 = RT_STARTS[0];

@@ -164,12 +164,10 @@ test('1年：イベントが開いたら、その phase に入って止まる（
       // T-619（11.3 (r4)）：削り方のあと、いちばん後ろに autoCut（前の期待：どれも cut）
       assert.ok(acts.length >= 2 && acts.slice(0, -1).every((t) => t === 'cut') && acts[acts.length - 1] === 'autoCut', acts.join(','));
     } else if (open.key === 'booking') {
-      // T-703（docs/api.md 12.2 (v5)）：決めて先へ、枠ごとに入れる操作（いまその枠にいる歌手を除く全員）、埋まっている枠を空ける操作
-      const filled = Object.keys(step.after.booking.draft).length;
-      assert.equal(acts[0], 'proceed');
-      assert.equal(acts.filter((t) => t === 'pickBooking').length, config.booking.slots.length * step.after.singers.length - filled);
-      assert.equal(acts.filter((t) => t === 'clearBooking').length, filled);
-      assert.equal(acts.length, 1 + config.booking.slots.length * step.after.singers.length);
+      // T-716（企画書16.8。docs/api.md 12.9）：決めて先へ、札ごとに1つ、列でまとめて選ぶ3つ（前の期待：枠 × 顔ぶれの全員）
+      const cards = step.after.booking.rows.reduce((a, r) => a + r.cards.length, 0);
+      assert.ok(cards <= config.booking.rows.length * 3);
+      assert.deepEqual(acts, ['proceed', ...Array(cards).fill('toggleCandidate'), 'pickTier', 'pickTier', 'pickTier']);
     } else if (open.key === 'stage') {
       assert.equal(acts[0], 'proceed');
       assert.ok(acts.slice(1).every((t) => t === 'toggleStage'));
@@ -448,6 +446,7 @@ test('履歴：勢い・人気の上下は momentum のイベントで歌手の�
           for (let i = 1; i < idx.length; i += 1) assert.ok(idx[i] >= idx[i - 1], types.join(','));
         }
         const singerLines = [];
+        const moves = []; // この歩みで動いた数値（{ id, field, before, after }）
         for (const e of r.events) {
           if (e.type === 'fed') for (const it of e.items) {
             if (it.kind === 'singer') singerLines.push(it);
@@ -456,8 +455,7 @@ test('履歴：勢い・人気の上下は momentum のイベントで歌手の�
           if (e.type !== 'momentum') continue;
           momentumCount += 1;
           assert.ok(config.momentumKinds.some((k) => k.key === e.kind && (k.deltas ? e.field in k.deltas : k.field === e.field))); // T-704：急上昇は数値ごとに1つ
-          assert.equal(values[e.singerId][e.field], e.before);
-          values[e.singerId][e.field] = e.after;
+          moves.push({ id: e.singerId, field: e.field, before: e.before, after: e.after });
           const range = config.singer.statRange[e.field];
           assert.ok(e.after >= range[0] && e.after <= range[1]);
         }
@@ -467,8 +465,15 @@ test('履歴：勢い・人気の上下は momentum のイベントで歌手の�
           const m = it.kind === 'trouble' && /勢い (\d+)→(\d+)/.exec(it.text);
           if (!m) continue;
           const who = r.state.singers.find((x) => it.text.startsWith(x.name + 'に'));
-          assert.equal(values[who.id].buzz, Number(m[1]));
-          values[who.id].buzz = Number(m[2]);
+          moves.push({ id: who.id, field: 'buzz', before: Number(m[1]), after: Number(m[2]) });
+        }
+        // 1つの歩みの中では報道と上下のどちらが先の日か分からないので、いまの値から続くものを順にたどる（T-716 で暦の乱数がずれて、同じ歩みで
+        // 報道のあとに勢いが動く歌手がこのシードに出た。前は momentum を先に写していた）
+        while (moves.length) {
+          const k = moves.findIndex((m) => values[m.id][m.field] === m.before);
+          assert.ok(k >= 0, `前の値から続かない：${JSON.stringify(moves)}`);
+          const [m] = moves.splice(k, 1);
+          values[m.id][m.field] = m.after;
         }
         // 出場歌手の発表に入るとき、出場者の話題性が動く（T-105。中身は casting.test.mjs で確かめる）。ここでは写すだけ
         if (r.events.some((e) => e.type === 'slotsOpened')) {

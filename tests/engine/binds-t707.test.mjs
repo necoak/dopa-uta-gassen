@@ -10,6 +10,7 @@ import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 const { loadEngine } = require('../helpers/engine.js');
+const { draftOf, unpick, pickAt } = require('../helpers/booking.js');
 const M6 = require('./fixtures/m6-save.json');
 const T706 = require('./fixtures/t706-save.json'); // T-706 の版（23683ec）で書いた保存（binds なし。seed 2 の1年目・balanced の3年目の始めと、seed 1・popular で条件を落とした年の次の年の始め）
 
@@ -213,7 +214,7 @@ test('(3) 指名の歌手は少し損（企画書15.6「使うと損もある」
       const s = toPhase(E, contract(D, seed, [id, 's4']), 'booking');
       const free = plain(s);
       free.binds = free.binds.filter((b) => b.key !== 'nominate');
-      free.booking.draft = plain(D.booking.recommend(free).picks);
+      free.booking = plain(D.booking.open(free, true));
       sum += end(s) - end(free);
     }
     assert.ok(sum / n < 0, `${id} ${sum / n}`);
@@ -244,7 +245,7 @@ test('(3) 契約しなかった会社の指名は消える。不祥事で撤退�
 // (4) 声がけ会議（企画書16.6「この歌手をこの枠に声がけしろ」。docs/api.md 12.5「おすすめより先」）
 // ---------------------------------------------------------------------------
 
-test('(4) 声がけ会議を開くと、契約した会社の指名の歌手が、求められた枠に入っている（枠を問わない指名もどこかの枠に）。だれの指名かが見える。おすすめ（recommended）と同じで、払える', () => {
+test('(4) 声がけ会議を開くと、契約した会社の指名の歌手が、求められた枠に入っている（枠を問わない指名もどこかの枠に）。だれの指名かが見える（枠にも札にも）。おすすめ（recommended）と同じで、払える', () => {
   const E = QUIET.engine;
   const reached = new Set();
   for (let seed = 1; seed <= 60; seed += 1) {
@@ -257,18 +258,19 @@ test('(4) 声がけ会議を開くと、契約した会社の指名の歌手が�
       const at = v.slots.filter((x) => x.singerId === w.singerId);
       assert.equal(at.length, 1, `seed ${seed} ${w.id}`);
       assert.equal(at[0].nominatedBy, w.id);
+      assert.equal(v.rows.flatMap((r) => r.cards).find((c) => c.singerId === w.singerId).nominatedBy, w.id);
       if (w.slot) assert.equal(at[0].key, w.slot);
       reached.add(at[0].key);
     }
     assert.equal(v.slots.filter((x) => x.nominatedBy).length, want.length);
-    assert.deepEqual(plain(v.recommended.picks), plain(s.booking.draft));
+    assert.deepEqual(plain(v.recommended.picks), Object.fromEntries(s.booking.rows.filter((r) => r.picks.length).map((r) => [r.key, plain(r.picks)])));
     assert.equal(v.recommended.reason, config.booking.texts.recommendNominee);
-    assert.equal(new Set(Object.values(s.booking.draft)).size, Object.keys(s.booking.draft).length);
+    assert.equal(new Set(Object.values(draftOf(E, s))).size, 6, '1人は1つの枠');
     assert.ok(v.leftAfter >= 0, `seed ${seed}：${v.leftAfter}`);
     assert.deepEqual(plain(E.actions(s)[0]), { type: 'proceed' });
     // 指名の歌手を外す・動かすのは自由（何が起きるかは breaks-t707.test.mjs）
-    const key = v.slots.find((x) => x.nominatedBy).key;
-    assert.equal(slotOf(E, step(E, s, { type: 'clearBooking', slot: key }).state, key).nominatedBy, null);
+    const { key, singerId } = v.slots.find((x) => x.nominatedBy);
+    assert.notEqual(slotOf(E, unpick(E, s, [singerId]), key).singerId, singerId);
   }
   assert.ok(['tori', 'ootori', 'midpoint', 'feature'].every((k) => reached.has(k)), [...reached].join());
 });
@@ -287,16 +289,22 @@ test('(4) 指名の表（契約した社 → 歌手 → 枠）は nominations �
   assert.deepEqual(at([['s3', c, null]]), [], '契約していない会社の分は出ない');
 });
 
-test('(4) 指名の歌手が高くて予算の割合（booking.share）に収まらなくても、指名は入れ、ほかの枠を減らす。スポンサーのない年のおすすめは T-706 までと同じ決め方', () => {
+test('(4) 指名の歌手が高くて使える額（booking.share）と予算の残りに収まらなくても、指名は入れ、ほかの枠は空ける。スポンサーのない年は見送る', () => {
   const D = engineWith((c) => {
     quiet(c);
     c.booking.share = 0.001;
   });
-  const s = toPhase(D.engine, contract(D, 4, ['s1', 's2']), 'booking');
-  assert.equal(Object.keys(s.booking.draft).length, 2);
+  // T-716（企画書16.8）：使える額に収まる人がいない行は、いちばん安い人が予算の残りに収まればその人になるので、残りもなくしてから開く
+  const broke = (ids) => {
+    const x = plain(contract(D, 4, ids));
+    x.money.meeting = r1(x.money.meeting - D.engine.view(x).budget.left);
+    return toPhase(D.engine, x, 'booking');
+  };
+  const s = broke(['s1', 's2']);
+  assert.equal(Object.keys(draftOf(D.engine, s)).length, 2);
   assert.deepEqual(plain(D.engine.view(s).booking.slots.filter((x) => x.singerId).map((x) => x.nominatedBy)).sort(), ['s1', 's2']);
-  const none = toPhase(D.engine, contract(D, 4, []), 'booking');
-  assert.deepEqual(plain(none.booking.draft), {});
+  const none = broke([]);
+  assert.deepEqual(draftOf(D.engine, none), {});
   assert.equal(D.engine.view(none).booking.recommended.reason, config.booking.texts.recommendNone);
 });
 
@@ -334,7 +342,7 @@ test('(5) 禁止の演出は選べない（理由が出る・操作に出ない�
 test('(6) 縛りを破った罰はその年のうち（撤退と協賛の差し引き）だけで、翌年の予算は減らない（前借りの分だけ。企画書15.6）', () => {
   const E = QUIET.engine;
   let s = toPhase(E, contract(QUIET, 6, ['s1', 's4']), 'booking');
-  for (const x of E.view(s).booking.slots) if (x.singerId) s = step(E, s, { type: 'clearBooking', slot: x.key }).state;
+  s = unpick(E, s);
   const left = E.view(s).budget.left;
   s = step(E, s, { type: 'proceed' }).state;
   assert.deepEqual([E.view(s).budget.left, plain(s.choices.sponsors)], [r1(left - SP.options.find((x) => x.id === 's1').add), ['s4']]);
@@ -468,7 +476,7 @@ test('(10) 同じ歩みの中で、引退を宣言した歌手がそのあと活
   const start = (D, seed) => {
     const E = D.engine;
     let s = toPhase(E, E.create({ seed }), 'booking');
-    for (const x of E.view(s).booking.slots) if (x.key !== 'tori' && x.singerId) s = step(E, s, { type: 'clearBooking', slot: x.key }).state;
+    s = pickAt(E, s, { tori: draftOf(E, s).tori });
     s = step(E, s, { type: 'proceed' }).state;
     const id = s.bookings[0].singerId;
     s.farewellHints = [id];

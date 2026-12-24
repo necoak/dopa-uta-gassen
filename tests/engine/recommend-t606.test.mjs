@@ -362,8 +362,8 @@ test('(7) 乱数を引かない：おすすめで開いても、おすすめを�
       const pb = plain(b);
       delete pa.draft;
       delete pb.draft;
-      // T-703：声がけ会議の選んでいる途中は state.booking.draft（docs/api.md 12.2）
-      if (a.phase === 'booking') for (const p of [pa, pb]) delete p.booking.draft;
+      // T-716：出演交渉の選んでいる途中は state.booking.rows[].picks（docs/api.md 12.9。候補の札は同じ）
+      if (a.phase === 'booking') for (const p of [pa, pb]) for (const r of p.booking.rows) delete r.picks;
       assert.deepEqual(pa, pb, `seed ${seed} ${a.phase} ${i}`);
       // 選ぶ画面では、両方とも balanced の AI でその phase を抜けるまで進めてから比べる（decide は draft に合わせて外し・足す）
       if (PRE.includes(b.phase)) {
