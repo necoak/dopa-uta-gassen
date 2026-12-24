@@ -122,6 +122,7 @@ const readYear = (browser) => browser.evaluate(() => {
     delta: text('.y-budget .delta'),
     pause: text('.y-pause'),
     fast: text('.y-fast'),
+    fastOn: (document.querySelector('.y-fast') || { getAttribute: () => null }).getAttribute('aria-pressed'),
     state: { paused: ys.paused, fast: ys.fast, ticking: ys.ticking },
   };
 });
@@ -295,7 +296,7 @@ for (const [name, on, side] of [['booking decide double tap pause', '止める',
     await doubleTap(browser, p);
     expectSecond(await readTaps(browser), '決めて先へ', 'year', on);
     const y = await expectDecided(browser, s, s); // 止まっていない・速くなっていない
-    expect(y.fast).toContain('早送り'); // 「ふつう」に替わっていない
+    expect([y.fast, y.fastOn]).toEqual(['早送り ×3', 'false']); // 「オン」が付いていない（字は早送りのあいだも「早送り ×3」で始まるので、ちょうどの字で見る）
     await expectGoesOn(browser, y.day);
     // 守りが明けたら、同じ点を押すと効く（守りが残り続けていない）
     await waitGuard(browser);
@@ -303,6 +304,7 @@ for (const [name, on, side] of [['booking decide double tap pause', '止める',
     await browser.mouse.up();
     const z = await readYear(browser);
     expect([z.state.paused, z.state.fast]).toEqual([on === '止める', on === '早送り']);
+    expect([z.fast, z.fastOn]).toEqual(on === '早送り' ? ['早送り ×3オン', 'true'] : ['早送り ×3', 'false']);
     await noProblems(browser, net);
   });
 }

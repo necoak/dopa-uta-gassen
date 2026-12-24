@@ -151,6 +151,12 @@
         var r = keys[k].getBoundingClientRect();
         if (r.width < 1 || r.top < line.top - 1 || r.bottom > line.bottom + 1 || r.right > line.right + 1) return b.singerId + ' の「' + keys[k].innerText + '」が見えない（札 ' + keys.length + '個）';
       }
+      // 省いた札（次の行に折れたもの）の端が、行の下からのぞかない
+      var all = row.querySelector('.stag').children;
+      for (var m = 0; m < all.length; m++) {
+        var q = all[m].getBoundingClientRect();
+        if (q.width >= 1 && q.top < line.bottom - 0.5 && q.bottom > line.bottom + 1) return b.singerId + ' の「' + all[m].innerText + '」の端だけがのぞく（札 ' + keys.length + '個）';
+      }
     }
     var list = root.querySelector('.od-list');
     if (list.scrollHeight > list.clientHeight + 1) return '一覧を送らないと全部見えない（' + list.scrollHeight + ' / ' + list.clientHeight + '）';

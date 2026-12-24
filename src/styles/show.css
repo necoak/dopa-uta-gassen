@@ -495,6 +495,7 @@
 @media (min-width: 340px) {
   .order .marked:not(.busy) .od-tag-line .stag {
     height: 24px;
+    row-gap: 24px;
     overflow: hidden;
   }
 }
@@ -515,9 +516,11 @@
     display: inline;
   }
 }
-/* 高い画面で8組が入らないとき（screen-show.js が付ける）：印は1行だけ。動いた印・話題・効き目を持ち味より先に並べる */
+/* 高い画面で8組が入らないとき（screen-show.js が付ける）：印は1行だけ。動いた印・話題・効き目を持ち味より先に並べる。
+   折れた2行目は行の高さ（24px）より下へ送る（顔のない低い1行目でも、2行目の札の端がのぞかない） */
 .order.tight .od-tag-line .stag {
   height: 24px;
+  row-gap: 24px;
   overflow: hidden;
 }
 .order.tight .stag > .sg-trait,
@@ -577,6 +580,7 @@
 /* 印の行は1行（24px）だけ。入らない札は次の行に折れて見えなくなるので、大事な札から並べる */
 .order.rows-narrow .od-tag-line .stag {
   height: 24px;
+  row-gap: 24px;
   overflow: hidden;
 }
 .order.rows-narrow .busy .stag > :not(.sface):not(.sg-nominee):not(.sg-booked):not(.sg-surged):not(.sg-fate):not(.fit-chip),
@@ -586,7 +590,7 @@
 /* 大事な札が3つそろう行（約束の枠・ラスト・★効くなど）は、ジャンルとランクの次に譲る前に、札どうしを詰めて1行に入れる（T-713） */
 .order.rows-narrow .full .stag,
 .order.tight .full .stag {
-  gap: 2px;
+  gap: 24px 2px;
 }
 .order.rows-narrow .full .stag > .sg-nominee,
 .order.tight .full .stag > .sg-nominee,

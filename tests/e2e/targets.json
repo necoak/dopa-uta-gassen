@@ -37,6 +37,10 @@
  },
  {
   "screen": "year",
+  "preset": "fast"
+ },
+ {
+  "screen": "year",
   "preset": "flash"
  },
  {

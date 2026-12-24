@@ -4,6 +4,7 @@
 // - 破る決め方（声がけ会議・発表・曲順の確定、声がけの取り消し）は2回押し。1回目では画面も state も変わらず、ほかを押すとやめる。
 //   2回目で決まり（3回にならない）、残りの字は押す前の箱の「残り」と同じ。すぐの連打では決まらない。破らない決め方は1タップ
 // - 指名の枠を空ける・替えると箱が出て、戻すと消える
+// - 曲順では、枠を求められた指名の歌手の行に、動かす前から「指名」の札が見え、動かしても残って約束の枠が「約束」の札で分かる
 // - 破って決めると、次に年の進行へ入ったときに1回だけ撤退の箱が出る（間にケチ進行が入っても）。止めない。履歴に目立つ行が残る
 // - 禁止の演出は、押しても選ばれず、理由が見える
 //
@@ -216,6 +217,92 @@ sized('binds order restore', async (t) => {
   const b = await read(browser);
   expect([b.screen, b.phase, b.left]).toEqual(['year', 'year', s.left]); // 何も引かれない
   expect(b.binds).toEqual(expect.arrayContaining(s.want.ids)); // 降りていない
+});
+
+// 曲順の行の「指名」の札（切れず・隠れずに見えているものだけ）と、約束の枠の札（枠どおりなら左の位置の札、動いていれば「約束」の札）
+const orderMarks = (browser) => browser.evaluate(() => {
+  const D = globalThis.Dopa;
+  const v = D.engine.view(D.ui.app.state);
+  const seen = (el, within) => {
+    if (!el || !el.getClientRects().length) return false;
+    const r = el.getBoundingClientRect();
+    const o = within.getBoundingClientRect();
+    const cy = r.top + r.height / 2;
+    return r.left >= o.left - 1 && r.right <= o.right + 1 && r.top >= o.top - 1 && r.bottom <= o.bottom + 1 && el.scrollWidth <= el.clientWidth + 1
+      && [r.left + 2, r.left + r.width / 2, r.right - 2].every((x) => el.contains(document.elementFromPoint(x, cy)));
+  };
+  const short = (key) => D.config.booking.slots.find((x) => x.key === key).short;
+  const binds = v.policy.binds.filter((b) => b.key === 'nominate');
+  return {
+    want: binds.filter((b) => b.slot && !b.off).map((b) => ({ singer: b.singerId, sponsor: b.sponsorId, slot: b.slot, short: short(b.slot) })),
+    free: binds.filter((b) => !b.slot && v.order.slots.some((x) => x.singerId === b.singerId)).map((b) => b.singerId),
+    rows: [...document.querySelectorAll('.od-row')].filter((row) => row.querySelector('.sg-nominee')).map((row) => {
+      const chip = row.querySelector('.sg-nominee');
+      const at = row.querySelector('[data-booked]');
+      return {
+        singer: row.getAttribute('data-singer'),
+        sponsor: chip.getAttribute('data-nominee'),
+        seen: seen(chip, row.querySelector('.stag')),
+        text: chip.innerText.replace(/→.*/, ''),
+        slot: at && at.getAttribute('data-booked'),
+        slotText: at && at.textContent,
+        slotSeen: seen(at, row),
+        away: row.classList.contains('away') && !!at && at.matches('.sg-booked'), // 「約束」の札
+        index: Number(row.getAttribute('data-index')),
+      };
+    }),
+  };
+});
+
+// 遊ぶ起動で、指名のある社の全部と契約した1年目の曲順。枠を求められた指名と、枠は自由の指名の両方の歌手が出ている年
+sized('binds order nominee', async ({ app, browser, label }) => {
+  await app.open(`${PAGE}?seed=${SEED}`);
+  await waitReady(browser);
+  const at = await browser.evaluate(([from, tries]) => {
+    const ui = globalThis.Dopa.ui;
+    const E = globalThis.Dopa.engine;
+    const start = document.querySelector('#app[data-screen="title"] [data-primary]');
+    if (!start || start.textContent !== 'はじめる') return { error: 'タイトルの「はじめる」がない' };
+    start.click();
+    const sign = ui.signWith((o) => !!o.nominee);
+    for (let n = 0; n < tries; n++) {
+      if (n > 0) ui.startGame(from + n);
+      if (!ui.drive((v, s) => s.year > 1 || s.phase === 'order', sign) || ui.app.state.year > 1) continue;
+      const v = E.view(ui.app.state);
+      const on = v.policy.binds.filter((b) => b.key === 'nominate' && !b.off && v.order.slots.some((x) => x.singerId === b.singerId));
+      if (v.order.adjust.length || !on.some((b) => b.slot) || !on.some((b) => !b.slot)) continue;
+      ui.app.events = [];
+      ui.route();
+      return { seed: ui.app.seed };
+    }
+    return { error: `場面になるシードがない（seed ${from} から ${tries} 個）` };
+  }, [SEED, TRIES]);
+  expect(at.error).toBeUndefined();
+  logSeed(label, SEED, at.seed);
+  await recordTaps(browser);
+  // 動かす前：枠を求められた指名の歌手の行にだけ札があり（枠は自由の指名には出さない）、約束の枠の名前も見える
+  const s = await orderMarks(browser);
+  expect([s.want.length > 0, s.free.length > 0]).toEqual([true, true]);
+  const rows = (m, away) => m.want.map((w) => ({ singer: w.singer, sponsor: w.sponsor, seen: true, text: '指名', slot: w.slot, slotText: w.short, slotSeen: true, away: away === w.singer }));
+  const strip = (m) => m.rows.map(({ index, ...r }) => r);
+  expect(strip(s)).toEqual(rows(s, null));
+  expectNoBox(await read(browser));
+  await expectFits(browser);
+  // ▲で動かす：「指名」は残り、「約束」の札が付いて、その社の箱が出る
+  const r = s.rows[0];
+  expect(r.index).toBeGreaterThan(0);
+  await browser.locator(`.od-row[data-singer="${r.singer}"] [data-swap="${r.index - 1}:${r.index}"]`).click();
+  const a = await orderMarks(browser);
+  expect(a.rows.find((x) => x.singer === r.singer).index).toBe(r.index - 1);
+  expect(strip(a)).toEqual(rows(a, r.singer));
+  const box = await read(browser);
+  expectBox(box);
+  expect(box.want.ids).toEqual([r.sponsor]);
+  await expectFits(browser);
+  // 「約束に戻す」と、動かす前と同じ札に戻る
+  await browser.locator('[data-restore]').click();
+  expect(await orderMarks(browser)).toEqual(s);
+  expectNoBox(await read(browser));
 });
 
 // ---- 声がけの取り消し ----
