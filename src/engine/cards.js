@@ -115,6 +115,7 @@
       asks,
       canAsk: (id) => !!byId[id],
       hidden: () => pool.filter((s) => !open.some((r) => r.cards.includes(s.id))), // 控え
+      holes: [], // 断られた札より前の札を移したときに、控えがいなくて埋められなかった所：[{ r（行）, i（札の位置） }]（steal が足し、fillHoles が埋める）
     };
   }
 
@@ -237,7 +238,17 @@
     // 抜いた所より後ろに断られた札があれば、控えの人で穴を埋める（位置を動かさない）
     const subs = at.shift ? b.hidden().filter((s) => s !== at.s && swapOk(state, b, pairs, at.r, null, s)) : [];
     if (subs.length) at.r.cards.splice(i, 0, nextOf(state, want, subs, []).id);
+    else if (at.shift) b.holes.push({ r: at.r, i });
     return at.s;
+  }
+
+  // steal で空いたままの所を、あとの直しで控えに戻った人で埋める（断られた札を、もとの位置に戻す。F2。T-708）。控えがいないままなら、そのまま
+  function fillHoles(state, want, b, pairs) {
+    for (const { r, i } of b.holes) {
+      if (r.cards.length >= limit() || !r.cards.slice(i).some((id) => !b.canAsk(id))) continue;
+      const subs = b.hidden().filter((s) => swapOk(state, b, pairs, r, null, s));
+      if (subs.length) r.cards.splice(i, 0, nextOf(state, want, subs, []).id);
+    }
   }
 
   // ---------------------------------------------------------------------------
@@ -316,6 +327,7 @@
     topUp(); // 抜けた札が、約束の行の2枚目になることがある
     fitBudget(state, want, b, pairs);
     topUp();
+    fillHoles(state, want, b, pairs);
     return true;
   }
 

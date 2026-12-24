@@ -272,7 +272,8 @@ test('(4) 声がけ会議を開くと、契約した会社の指名の歌手が�
     const { key, singerId } = v.slots.find((x) => x.nominatedBy);
     assert.notEqual(slotOf(E, unpick(E, s, [singerId]), key).singerId, singerId);
   }
-  assert.ok(['tori', 'ootori', 'midpoint', 'feature'].every((k) => reached.has(k)), [...reached].join());
+  // T-708：枠を問わない指名が入る枠の先頭は config.sponsor.nominate.place から読む（中締め → はじめの2組目）
+  assert.ok(['tori', 'ootori', SP.nominate.place[0], 'feature'].every((k) => reached.has(k)), [...reached].join());
 });
 
 test('(4) 指名の表（契約した社 → 歌手 → 枠）は nominations の1か所：枠がぶつからず、テーマに合う人はイベント枠、ほかは config の順の空いている枠', () => {

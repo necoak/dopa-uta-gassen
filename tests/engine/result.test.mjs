@@ -413,7 +413,8 @@ test('勇退：retireNeedsMet を false・retireNeedsBest を true・retireMinYe
 // T-109 の条件に戻したエンジン（T109_RETIRE）でも同じ式で確かめる
 // T-617（企画書15.2a）：最初の顔ぶれが名物歌手になり乱数の順が変わって、seed 1〜10 では retire が出る年が 0 になった（seen 0・notSeen 53）。
 // 見るシードを 10 → 20 に増やした（足場。15 で seen > 0 になる。判定の中身＝retire が出る年の条件は同じ）
-const RETIRE_SEEDS = 20;
+// T-708（指名の歌手・イベント枠の効き目を動かした）で、T-109 の条件のほうが 20シードで seen 0 になったので 20 → 30（足場。30 で seen 41・4。判定の中身は同じ）
+const RETIRE_SEEDS = 30;
 function retireLongRun(D) {
   const E = D.engine;
   const p = D.config.producer;

@@ -254,6 +254,8 @@ const PLAN_AT_29F7936 = {
   4: { rng: 360918286, hash: '7d6f7aaeca9ce675' },
 };
 
+const TARGET_M6 = 31.5; // T-708 より前の1年目の目標（producer.targetStart。いまは 33.0）
+
 test('(5) 乱数の順：企画会議を閉じるまでは、育成スピンを外す前と同じ state', () => {
   for (const [seed, want] of Object.entries(PLAN_AT_29F7936)) {
     const s = play(Dopa, U.create({ seed: Number(seed) }), { stop: (x) => x.done.includes('plan') && x.phase === 'year' });
@@ -280,6 +282,8 @@ test('(5) 乱数の順：企画会議を閉じるまでは、育成スピンを�
     delete s.counts.spins.bookingReach;
     // T-609 で足した履歴の行の大事さ（major・alert）を除けば、行も前と同じ
     s.feed = s.feed.map(({ major, alert, ...x }) => (assert.deepEqual([typeof major, typeof alert], ['boolean', 'boolean']), x));
+    assert.equal(s.target, config.producer.targetStart);
+    s.target = TARGET_M6; // T-708 で動いたのは値だけなので、前の値に戻して比べる
     assert.equal(createHash('sha256').update(JSON.stringify(s)).digest('hex').slice(0, 16), want.hash, `seed ${seed}`);
   }
 });
@@ -314,8 +318,8 @@ test('(6) M6 の形の保存（1年目・3年目の始め）：broken でなく�
     assert.deepEqual(plain(again.best), plain(parsed.best), '最高記録はそのまま');
     assert.deepEqual(plain(Dopa.save.resume(again.run)), run);
   }
-  // 1年目の始めの保存は、いまのエンジンの create と同じ state になる
-  assert.deepEqual(plain(Dopa.save.resume(Dopa.save.parse(M6.year1).run)), plain(U.create({ seed: 3 })));
+  // 1年目の始めの保存は、いまのエンジンの create と同じ state になる（目標だけは、保存したときの値のまま。T-708）
+  assert.deepEqual(plain(Dopa.save.resume(Dopa.save.parse(M6.year1).run)), Object.assign(plain(U.create({ seed: 3 })), { target: TARGET_M6 }));
 });
 
 test('(6) M6 の形の保存から続けて1年遊べる（4つの歩き方）：断られず、次の年の始めも保存でき、育成スピンに一度も入らない', () => {

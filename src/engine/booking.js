@@ -329,13 +329,14 @@
 
   // 札に出すひと言（[{ key, label, text }]）：config.booking.labels の並びで、当てはまるものを labelMax 個まで。
   // イベント枠の行（featureSlot のある行）だけ「テーマに合う」を先頭に
+  // text は「くわしく」の説明。打診のあいだ（phase offer）は、秋の文 offerText があればそれ
   booking.labelsOf = function (state, singer, rowKey) {
     const c = cfg();
     const theme = themeOf(state);
     const row = Dopa.util.find(c.rows, rowKey);
     const list = c.labels.filter((x) => matches(x.when, singer, theme));
     if (row && row.slots.includes(c.featureSlot)) list.sort((a, b) => (b.when.themeFit ? 1 : 0) - (a.when.themeFit ? 1 : 0));
-    return list.slice(0, c.labelMax).map((x) => ({ key: x.key, label: x.label, text: x.text }));
+    return list.slice(0, c.labelMax).map((x) => ({ key: x.key, label: x.label, text: (state.phase === 'offer' && x.offerText) || x.text }));
   };
 
   // 今年の候補（docs/api.md 12.9 の K1〜K5）：[{ key, cards: [{ singerId, tier }] }]（config.booking.rows の並び）。乱数を引かず、同じ state なら同じ候補。

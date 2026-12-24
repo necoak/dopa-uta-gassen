@@ -62,6 +62,8 @@ const M5_VALUES = {
   announceRate: 0,
   // T-706（企画書16.5）：活動自粛なし
   suspendRate: 0,
+  // T-708（12節）：1年目の目標（31.5 → 33.0 に上げた）
+  targetStart: 31.5,
 };
 function m5Values(c) {
   const v = structuredClone(M5_VALUES);
@@ -79,6 +81,7 @@ function m5Values(c) {
   c.recommend.preselect = v.recommendPreselect;
   c.growth.farewell.announce.rate = v.announceRate;
   c.trouble.suspension.rate = v.suspendRate;
+  c.producer.targetStart = v.targetStart;
   beforeBooking(c);
   return c;
 }

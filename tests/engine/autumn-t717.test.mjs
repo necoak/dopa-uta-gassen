@@ -92,6 +92,39 @@ test('view.offer の形：キーの並び。札の labels は1〜2つ、値は s
   assert.equal(E.apply(s, { type: 'offer', singerId: other.id, fee: 'standard' }).events[0].type, 'rejected', '札にいない歌手には頼めない');
 });
 
+test('ひと言の札の説明：秋は秋の文（offerText）で、「先に決めておけば」と言わない。ほかの札は春と同じ文（T-708）。急上昇は打診のあとも年末まで起きる', () => {
+  const surge = config.booking.labels.find((x) => x.key === 'surge');
+  assert.deepEqual(config.booking.labels.filter((x) => x.offerText).map((x) => x.key), ['surge']);
+  assert.ok(!surge.offerText.includes('先に') && surge.offerText !== surge.text);
+  const seen = new Set();
+  for (let seed = 1; seed <= 20; seed += 1) {
+    const s = start(E, seed);
+    for (const c of cardsOf(E.view(s))) {
+      for (const l of c.labels) {
+        const x = config.booking.labels.find((y) => y.key === l.key);
+        assert.equal(l.text, x.offerText || x.text);
+        seen.add(l.key);
+      }
+    }
+    const x = s.singers.find((y) => D.booking.hasLabel(y, 'surge'));
+    if (x) {
+      const spring = D.booking.labelsOf(Object.assign({}, s, { phase: 'booking' }), Object.assign({}, x, { trait: 'soughtAfter' }), 'tori');
+      assert.equal(spring.find((l) => l.key === 'surge').text, surge.text);
+    }
+  }
+  assert.ok(seen.has('surge'));
+  let late = 0; // 打診のあとの日に起きた急上昇
+  for (let seed = 1; seed <= 20 && !late; seed += 1) {
+    let s = start(E, seed);
+    for (let i = 0; i < 2000 && s.phase !== 'show'; i += 1) {
+      const r = E.apply(s, E.actions(s)[0]);
+      late += r.events.filter((ev) => ev.type === 'surged').length;
+      s = r.state;
+    }
+  }
+  assert.ok(late > 0);
+});
+
 test('断られた札はその場に残り、押せない。行に頼める札がなくなったら、次の3人に入れかわる。ほかの行は動かない。保留の札は残ってもう一度頼める', () => {
   for (let seed = 1; seed <= 10; seed += 1) {
     let s = Object.assign(start(E, seed), { binds: [] });
