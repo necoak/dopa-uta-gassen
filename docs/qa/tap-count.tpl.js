@@ -27,6 +27,7 @@
 //   前の版（育成スピンのある dist）を同じ式で数えるときは、その版の AI の spinTrain を「一覧で歌手を選ぶ1（選んでいる歌手と違うときだけ）＋回す1」で出す（下の gesture の spinTrain。回したあとの知らせは0タップ）。
 //   M7 で足したところ（PO の判断 (b14)・D-074・D-075。回418。企画書16.2・16.6「声がけ会議が1回増える（おまかせは1タップ）」）：表に booking の行と「M7 で足した止まる画面は押した数で数える」の行を足した。
 //     ほかの行は変えていない。目標（M6 の前の基準から手で決める3割・おまかせ4割）も変えない。前の版（声がけ会議のない dist）を数えるときは booking の画面が出ないので、この行は使われない。
+//   回442（T-712）：曲順がはじめから調整ありの年は、手で決める通し方でも「決めて先へ」が2回押しになる（上の決まりのとおり2タップ）。式が2回目を押すようにした。表は変えていない。
 //   数える：本物のボタンを click() した1回が1タップ。2回押し（data-confirm）は2タップ。
 //   | 画面 | 操作 | タップ |
 //   | budget | 「回す」1。回したあとは知らせだけの画面（0。下の注） | 1 |
@@ -130,7 +131,13 @@
   const gesture = async (a, st) => {
     const q = (s, id) => s + '[data-singer="' + id + '"]';
     switch (a.type) {
-      case 'proceed': await primary('proceed'); break;
+      case 'proceed': {
+        // 曲順がはじめから調整ありの年（打診で呼んだラストステージの歌手が大トリ。T-705・T-712）は、主ボタンが2回押し（data-confirm）。2タップと数える
+        const twice = !!$('[data-primary][data-confirm]');
+        await primary('proceed');
+        if (twice && ui.app.state.phase === st.phase) await primary('proceed');
+        break;
+      }
       case 'spinBudget': await primary('spinBudget'); break;
       case 'pickTheme': await tap('[data-theme="' + a.theme + '"]', 'pickTheme'); break;
       case 'pickHost': await tap('[data-host="' + a.host + '"]', 'pickHost'); break;
