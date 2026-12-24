@@ -20,7 +20,6 @@
 
   // ---- 画面だけの数（UC6。ゲームの数ではない） ----
   var PRESET_TRIES = 300; // 見本を探すシードの数
-  var DEMAND_KEY = 'castCount';
   var GLYPH = { note: '♪', star: '★', seven: '7', heart: '♥\uFE0E' }; // リールの目の見た目（目のキーは config.booking.spin.symbols）
   var STOP_AT = [0.53, 0.77]; // 1本目・2本目の止まる時（1組の回る秒数 bookingSpin に対する割合）
   var STOP_AT_LONG = [0.3, 0.52]; // 大穴だけは早く2本止めて、3本目を長く待たせる（1組の長さは変えない）
@@ -97,11 +96,12 @@
     }
   }
 
-  // 札の印とひと言：指名 → 約束 → ひと言（合わせて2つまで。企画書16.8）
-  function tagsOf(card) {
+  // 札の印とひと言：指名 → 約束 → ひと言（合わせて2つまで。企画書16.8）。「約束」は、いまの選び方でまだ足りない出演の要求に当たる札だけ
+  // （足りたら消え、外して足りなくなればまた出る。T-719 の回で直した：足りた要求の印まで出すと、ほとんどの札の顔が隠れる）
+  function tagsOf(v, card) {
     var out = [];
     if (card.nominatedBy) out.push({ mark: true, key: 'nominee', label: '指名' });
-    if (card.demandedBy.length) out.push({ mark: true, key: 'demand', label: '約束' });
+    if (v.booking.demands.some(function (d) { return d.lack > 0 && card.demandedBy.indexOf(d.sponsorId) >= 0; })) out.push({ mark: true, key: 'demand', label: '約束' });
     card.labels.forEach(function (x) { out.push({ mark: false, key: x.key, label: x.label }); });
     return out.slice(0, Dopa.config.booking.labelMax);
   }
@@ -110,7 +110,7 @@
       tone: card.tier,
       big: plus(card.value),
       sub: '当たり' + percent(card.prob),
-      tags: tagsOf(card),
+      tags: tagsOf(v, card),
       pressed: card.picked,
       disabled: still,
       onclick: still ? null : function (e) { toggle(card.singerId, e); },
@@ -131,34 +131,9 @@
   }
 
   // ---- 見出し：画面の名前・決めたあとの残り・スポンサーとの約束（なければテーマ） ----
-  function demandLine(v) {
-    var list = v.booking.demands;
-    if (!list.length) {
-      return el('p', { class: 'bk-sub bk-theme' }, ['今年のテーマ「' + v.policy.theme.name + '」']);
-    }
-    var bad = list.filter(function (d) { return !d.ok; });
-    var show = bad.length ? bad : list;
-    return el('p', { class: 'bk-sub bk-demand' + (bad.length ? ' bad' : ''), 'data-demand-ok': bad.length ? '0' : '1' }, [
-      el('span', { class: 'bd-kind', 'data-nowrap': true, text: '約束' }),
-    ].concat(show.map(function (d) {
-      var full = d.count >= d.value;
-      return el('span', { class: 'bk-dm' + (full ? ' ok' : ''), 'data-demand': d.sponsorId, 'data-nowrap': true }, [
-        ui.bindLabel(d.sponsorId, DEMAND_KEY) + ' ',
-        el('strong', { text: d.count + '/' + d.value + '組' }),
-        full ? el('span', { class: 'bk-dm-ok', text: '✓' }) : null,
-      ]);
-    }), bad.length ? [el('strong', { class: 'bk-short', 'data-nowrap': true, text: 'このままだと足りなくなる' })] : []));
-  }
   function head(v) {
-    var left = v.booking.leftAfterBreaks;
-    return el('header', { class: 'bk-head' }, [
-      el('div', { class: 'bk-title' }, [
-        el('h2', { 'data-nowrap': true, text: '出演交渉' }),
-        el('span', { class: 'bk-date', 'data-nowrap': true, text: v.year + '年目 ' + v.date.label }),
-        el('span', { class: 'bk-left', 'data-nowrap': true }, ['残り ', el('strong', { class: left < 0 ? 'neg' : null, 'data-left': '1', text: ui.fmt.money(left) })]),
-      ]),
-      demandLine(v),
-    ]);
+    var sub = ui.demandLine(v.booking.demands, 'このままだと足りなくなる') || el('p', { class: 'bk-sub bk-theme' }, ['今年のテーマ「' + v.policy.theme.name + '」']);
+    return ui.cardHead(v, '出演交渉', v.booking.leftAfterBreaks, sub);
   }
 
   // ---- 選ぶ場面 ----
@@ -166,17 +141,6 @@
     var all = [];
     b.rows.forEach(function (r) { all = all.concat(r.cards); });
     return findBy(all, 'singerId', sel.last) || all.filter(function (c) { return c.picked; }).pop() || all[all.length - 1];
-  }
-  function lastLine(v, card) {
-    var s = singerOf(v, card.singerId);
-    return el('div', { class: 'bk-info', 'data-last': s.id }, [
-      el('p', { class: 'bk-info-who' }, [
-        ui.singerTag(s, { narrow: true }),
-        ui.fitName(s),
-        el('span', { class: 'bk-info-cost', 'data-nowrap': true, text: ui.fmt.money(card.deposit + card.rest) }),
-      ]),
-      el('p', { class: 'bk-info-text' }, ui.phrases(card.labels[0].text)),
-    ]);
   }
   function renderPick(root, v) {
     var b = v.booking;
@@ -189,7 +153,7 @@
         n ? ['声がけ ' + ui.fmt.money(sumOf(b)) + (over ? '・すぐケチ進行になる' : '・外れても出てくれる')] : ['全部の枠を9月に探す']));
     });
     foot.classList.add('row', 'bk-foot');
-    foot.insertBefore(el('button', { type: 'button', class: 'ghost bk-more', 'data-info': card.singerId, onclick: function () { ui.singerInfo.open(card.singerId); } }, [el('span', { 'data-nowrap': true, text: 'くわしく' })]), foot.firstChild);
+    foot.insertBefore(ui.cardMore(card.singerId), foot.firstChild);
     root.appendChild(el('div', { class: 'screen booking fit' + (box ? ' has-br' : '') }, [
       head(v),
       el('div', { class: 'bk-cols', role: 'group', 'aria-label': 'まとめて選ぶ' }, Dopa.config.booking.tiers.map(function (t) {
@@ -202,7 +166,7 @@
       el('div', { class: 'bk-rows' + (box ? ' scroll' : '') }, b.rows.map(function (r) {
         return rowNode(v, r, r.cards.map(function (c) { return cardNode(v, c, false); }));
       })),
-      lastLine(v, card),
+      ui.cardInfo(singerOf(v, card.singerId), card.deposit + card.rest, card.labels[0].text),
       foot,
     ]));
     if (sel.just) {

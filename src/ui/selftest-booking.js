@@ -54,6 +54,10 @@
       if (sheet) ui.singerInfo.open(sheet);
     }
   }
+  // 「約束」の印が出る札：まだ足りない出演の要求（demands の lack > 0）に当たる
+  function wanted(v, c) {
+    return v.booking.demands.some(function (d) { return d.lack > 0 && c.demandedBy.indexOf(d.sponsorId) >= 0; });
+  }
   function card(root, id) {
     return root.querySelector('.sc[data-singer="' + id + '"]');
   }
@@ -99,7 +103,7 @@
     for (var i = 0; i < list.length; i++) {
       var c = findBy(cards, 'singerId', list[i].getAttribute('data-singer'));
       var s = findBy(v.singers, 'id', c.singerId);
-      var tags = (c.nominatedBy ? ['指名'] : []).concat(c.demandedBy.length ? ['約束'] : [], c.labels.map(function (x) { return x.label; })).slice(0, 2);
+      var tags = (c.nominatedBy ? ['指名'] : []).concat(wanted(v, c) ? ['約束'] : [], c.labels.map(function (x) { return x.label; })).slice(0, 2);
       var got = all(list[i], '.sc-mark').concat(all(list[i], '.sc-lb')).map(function (n) { return n.textContent; });
       if (list[i].getAttribute('data-tier') !== c.tier) return s.name + ' の段が違う';
       if (list[i].getAttribute('aria-pressed') !== String(c.picked)) return s.name + ' の選択が違う';
@@ -133,29 +137,11 @@
     }
     var cells = all(ctx.root, '.sc, .bk-play');
     for (var k = 0; k < cells.length; k++) {
-      var q = cells[k].getBoundingClientRect();
-      var own = cells[k].closest('[data-row]').getBoundingClientRect();
-      if (q.bottom > own.bottom + 1) return cells[k].textContent + ' の札が行からはみ出す';
-      var parts = all(cells[k], '.fitn, .sc-big, .sc-sub, .sc-tags > *, .bk-play-body').filter(shown).map(function (n) { return { t: n.textContent, r: n.getBoundingClientRect() }; });
-      for (var m = 0; m < parts.length; m++) {
-        if (parts[m].r.bottom > q.bottom + 0.5 || parts[m].r.top < q.top - 0.5) return '「' + parts[m].t + '」が札からはみ出す（' + Math.round(parts[m].r.bottom - q.bottom) + 'px）';
-        for (var n = m + 1; n < parts.length; n++) {
-          var x = Math.min(parts[m].r.right, parts[n].r.right) - Math.max(parts[m].r.left, parts[n].r.left);
-          var y = Math.min(parts[m].r.bottom, parts[n].r.bottom) - Math.max(parts[m].r.top, parts[n].r.top);
-          if (x > 1 && y > 2) return '「' + parts[m].t + '」と「' + parts[n].t + '」が ' + Math.round(y) + 'px 重なる';
-        }
-      }
-      var mark = cells[k].querySelector('.sc-face > .sc-mark');
-      var sub = cells[k].querySelector('.sc-sub');
-      if (mark && mark.getBoundingClientRect().right > sub.getBoundingClientRect().right - textWidth(sub) + 0.5) return '「' + mark.textContent + '」が確率の字に重なる（' + cells[k].textContent + '）';
+      var bad = ui.cardProblem(cells[k]);
+      if (bad) return bad;
     }
     return { ok: true, detail: '行 ' + hs.join('・') + 'px・箱 ' + box.clientHeight + 'px・中身 ' + box.scrollHeight + 'px' };
   }, ON);
-  function textWidth(n) {
-    var g = document.createRange();
-    g.selectNodeContents(n);
-    return g.getBoundingClientRect().width;
-  }
 
   // 名前：いちばん長い名前でも「…」にせず、字の幅を詰めて全部見せる
   ui.registerSelfTest('booking：いちばん長い名前（名簿・デビューするグループ）でも、札の名前が切れずに全部見える', function (ctx) {
@@ -347,21 +333,49 @@
     });
   }, ON);
 
-  ui.registerSelfTest('booking：指名の歌手の札にだけ「指名」、出演の要求に当てはまる歌手の札に「約束」がある（見本 nominee では指名が2つ以上）', function (ctx) {
+  ui.registerSelfTest('booking：指名の歌手の札にだけ「指名」、まだ足りない出演の要求に当たる札にだけ「約束」がある（足りれば消え、足りなくなればまた出る。見本 nominee では指名が2つ以上）', function (ctx) {
     if (stage(ctx.root) !== 'pick') return { ok: true, detail: 'スロットの面' };
     var n = 0;
-    var bad = null;
-    view().booking.rows.forEach(function (r) {
-      r.cards.forEach(function (c) {
-        var node = card(ctx.root, c.singerId);
-        var by = node.querySelector('[data-mark="nominee"]');
-        var dm = node.querySelector('[data-mark="demand"]');
-        if (!!by !== !!c.nominatedBy || !!dm !== c.demandedBy.length > 0 || (by && !shown(by)) || (dm && !shown(dm))) bad = c.singerId + ' の印が view と違うか、見えない';
-        if (by) n++;
+    var marks = 0;
+    var look = function () {
+      var v = view();
+      var bad = null;
+      n = marks = 0;
+      v.booking.rows.forEach(function (r) {
+        r.cards.forEach(function (c) {
+          var node = card(ctx.root, c.singerId);
+          var by = node.querySelector('[data-mark="nominee"]');
+          var dm = node.querySelector('[data-mark="demand"]');
+          if (!!by !== !!c.nominatedBy || !!dm !== wanted(v, c) || (by && !shown(by)) || (dm && !shown(dm))) bad = c.singerId + ' の印が view と違うか、見えない';
+          if (by) n++;
+          if (dm) marks++;
+        });
       });
-    });
+      return bad;
+    };
+    var bad = look();
     if (bad) return bad;
+    var now = [n, marks];
+    // 全部外してから1枚ずつ選び、そのたびに印を見る（足りたら消える）
+    if (!ui.singerInfo.openId() && view().booking.demands.length) {
+      bad = restoring(function () {
+        ui.clearAllBookings();
+        ui.show('booking');
+        var most = 0;
+        for (var i = 0; i < ROWS; i++) {
+          var b = look();
+          if (b) return '外してから：' + b;
+          most = Math.max(most, marks);
+          var want = view().booking.rows[i].cards.filter(function (c) { return wanted(view(), c); })[0];
+          if (want) card(ctx.root, want.singerId).click();
+        }
+        return most ? look() : '全部外しても「約束」が1つもない';
+      });
+      if (bad) return bad;
+    }
+    n = now[0];
+    marks = now[1];
     if (preset(ctx) === 'nominee' && n < 2) return '見本 nominee なのに指名が ' + n + '組';
-    return { ok: true, detail: '指名 ' + n + '組' };
+    return { ok: true, detail: '指名 ' + n + '組・約束 ' + marks + '枚' };
   }, ON);
 })();

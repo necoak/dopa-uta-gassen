@@ -1,0 +1,493 @@
+/* 画面 offer（歌手の打診。T-719。企画書16.8「秋」）。札・行は cards.css、見出し・最後に押した歌手の1行・いちばん下は booking.css
+   （画面の根に .booking も付く）。ここは秋だけの見た目。高さの区切り：780以上（2行までなら顔を上に大きく）・690・640（最後に押した歌手の1行。春と同じ） */
+
+/* ---- 行：ふつうは2行なので、空いた高さの分だけ札を大きくする ---- */
+.offer .bk-rows {
+  grid-auto-rows: minmax(min-content, 146px);
+  align-content: start;
+  gap: 8px;
+}
+.offer .sc .sc-face,
+.offer .sc .sc-num {
+  align-self: center;
+}
+.offer .sc .sface {
+  width: 44px;
+  height: 44px;
+}
+.offer .sc-big {
+  font-size: 24px;
+}
+/* 印とひと言の数や「決定」で札の高さが変わると、返事のあとで下の行がずれるので、いつも同じだけ空ける */
+.offer .sc-num {
+  justify-content: center;
+  min-height: 52px;
+}
+.offer .sc-tags {
+  height: 34px;
+}
+.offer .of-status {
+  flex: none;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: var(--fs-min);
+  line-height: 18px;
+}
+.of-count strong {
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+}
+.of-hint {
+  color: var(--ink-weak);
+}
+.of-note {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 8px;
+  padding: 2px 8px;
+  border-radius: 8px;
+  background: #f3e3e3;
+  color: var(--lose);
+  font-size: var(--fs-min);
+  line-height: 18px;
+}
+.cr-head > .of-demand {
+  align-self: center;
+  background: #1b2430;
+  line-height: 15px;
+}
+.cr.fresh > .cr-head .cr-right {
+  font-weight: 700;
+}
+
+/* ---- 札の形 ---- */
+.sc-cap {
+  color: var(--ink-weak);
+  font-size: var(--fs-min);
+  line-height: 14px;
+}
+.sc-tags > .sc-mark.wide {
+  border: 0;
+  color: #ffffff;
+  line-height: 16px;
+}
+.sc-mark.m-held { background: #8a5a00; }
+.sc-mark.m-retiring { background: #33291a; }
+.sc-mark.m-boost { background: #b5420a; }
+.sc-mark.m-fee { background: var(--accent); }
+.sc[data-state="declined"] {
+  border-style: dashed;
+  background: var(--bg);
+}
+.sc[data-state="declined"] .sface,
+.sc[data-state="declined"] .fitn {
+  opacity: 0.55;
+}
+.sc[data-state="declined"] .sc-big {
+  color: var(--lose);
+  font-size: 14px;
+  letter-spacing: 0;
+}
+.screen .offer .sc:disabled,
+.offer .sc:disabled {
+  opacity: 1;
+  color: var(--ink);
+}
+.screen.offer button.sc[data-state="cast"] {
+  border-color: var(--win);
+  background: #e3f1e9;
+}
+.sc[data-state="cast"] .sc-big {
+  color: var(--win);
+}
+
+/* ---- 返事のリール（札の場所）。おまかせは、空いた行に1本ずつ重ねる ---- */
+.offer[data-mode="spin"] .sc:not(.asking):not([data-state="cast"]) {
+  opacity: 0.4;
+}
+.offer .of-reel {
+  width: 100%;
+  min-width: 56px;
+  height: 30px;
+  padding: 0;
+  border-radius: 8px;
+  font-size: 16px;
+}
+.offer .sc.asking {
+  border-color: #f2b705;
+  box-shadow: 0 0 0 2px #f2b705;
+}
+.offer .sc.done {
+  border-color: var(--line);
+  box-shadow: none;
+}
+.sc.done .of-reel {
+  background: var(--lose);
+  color: #ffffff;
+}
+.sc.done[data-answer="accept"] .of-reel {
+  background: var(--win);
+}
+.sc.done[data-answer="hold"] .of-reel {
+  background: #8a5a00;
+}
+.offer .cr-cards {
+  position: relative;
+}
+.of-band {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+}
+.offer .of-band .of-reel {
+  width: 60%;
+  height: 56px;
+  font-size: 28px;
+}
+
+/* ---- 声がけ済みの顔（1段） ---- */
+.of-bks {
+  flex: none;
+  display: flex;
+  gap: 4px;
+  padding: 1px;
+}
+.of-bkc {
+  position: relative;
+  flex: 1 1 0;
+  max-width: 72px;
+  min-width: 0;
+  border-radius: 8px;
+  box-shadow: 0 0 0 1px #1d6b43;
+}
+.screen .of-bkc button.of-bk-btn {
+  flex-direction: column;
+  gap: 1px;
+  width: 100%;
+  height: auto;
+  padding: 0;
+}
+.of-bkc .sg-booked {
+  align-self: stretch;
+  padding: 0 1px;
+  border-radius: 0 0 6px 6px;
+  background: #1d6b43;
+  color: #ffffff;
+  text-align: center;
+}
+.of-bkc .sg-booked::before {
+  content: none;
+}
+/* 右上の「話」＝今年の話題、左上の「引」「？」＝引退の宣言・うわさ */
+.of-bkc.hot {
+  box-shadow: 0 0 0 2px #b5420a;
+}
+.of-bkc-hot,
+.of-bkc-fate {
+  position: absolute;
+  top: 0;
+  width: 16px;
+  color: #ffffff;
+  font-size: var(--fs-min);
+  font-weight: 700;
+  line-height: 16px;
+}
+.of-bkc-hot {
+  right: 0;
+  border-radius: 0 8px 0 6px;
+  background: #b5420a;
+}
+.of-bkc-fate {
+  left: 0;
+  border-radius: 8px 0 6px 0;
+  background: #33291a;
+  color: #ffe08a;
+}
+.of-bkc-fate.f-rumor {
+  background: #ffffff;
+  color: #6b4a07;
+}
+
+/* ---- いちばん下 ---- */
+.screen button.of-auto {
+  flex: none;
+  padding: 0 8px;
+  font-size: var(--fs-label);
+}
+
+/* ---- シート：頼み方（送る中身の先頭） ---- */
+.of-terms {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--line);
+}
+.of-terms-head {
+  font-weight: 700;
+}
+.of-fees {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+.of-fees2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.sg-sheet button.of-feebtn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  min-width: 0;
+  padding: 5px 2px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--canvas);
+  color: var(--ink);
+  font: inherit;
+  line-height: 1.25;
+}
+.sg-sheet .of-fees2 button.of-feebtn:not([aria-pressed="true"]) {
+  background: #fdf6e6;
+}
+.sg-sheet button.of-feebtn[aria-pressed="true"] {
+  border-color: var(--ink);
+  background: #fff0b8;
+  box-shadow: 0 0 0 2px #f2b705;
+}
+.of-feebtn-label {
+  font-size: var(--fs-label);
+}
+.of-feebtn-amount {
+  font-size: var(--fs-body);
+  font-variant-numeric: tabular-nums;
+}
+.of-feebtn.over .of-feebtn-amount {
+  color: var(--lose);
+}
+.of-feebtn-p {
+  color: var(--ink-weak);
+  font-size: var(--fs-min);
+}
+.of-noback {
+  color: var(--lose);
+  font-weight: 700;
+}
+.of-push {
+  padding: 3px 10px;
+  border-left: 4px solid #8a6510;
+  background: #fdf6e6;
+  line-height: 1.35;
+}
+.of-after {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.of-after-text > span {
+  display: block;
+}
+.of-after-num {
+  font-size: 17px;
+  font-variant-numeric: tabular-nums;
+}
+.of-after-num.neg,
+.of-over {
+  color: var(--lose);
+}
+.of-over {
+  font-weight: 700;
+}
+.sg-sheet button.of-listen {
+  flex: none;
+  min-height: var(--tap-min);
+  padding: 6px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--canvas);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 700;
+}
+.sg-sheet button.of-listen.on {
+  border-color: var(--accent);
+  background: #eaf1fa;
+  color: var(--accent);
+}
+.of-why {
+  padding: 4px 10px 6px;
+  border-radius: 10px;
+  background: var(--bg);
+}
+.of-why-head,
+.of-reason {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+.of-why-p {
+  font-size: 18px;
+  font-variant-numeric: tabular-nums;
+}
+.of-reasons {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.of-reason-text {
+  min-width: 0;
+  color: var(--ink-weak);
+  /* 空白と括弧の前で折る（T-504。宿題 H-049 (5)）。それでも入らない語だけ中で折れる */
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+/* ---- シート：声がけの取り消し（「閉じる」の上） ---- */
+.rl-sheet {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+.rl-box,
+.rl-btn .rl-on,
+.armed .rl-btn .rl-off {
+  display: none;
+}
+.armed .rl-btn .rl-on {
+  display: block;
+}
+.armed > .rl-box {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: #fdf3f3;
+  font-size: var(--fs-label);
+}
+.rl-ask {
+  display: flex;
+  justify-content: space-between;
+  font-size: var(--fs-body);
+}
+.rl-ask strong {
+  color: var(--lose);
+  font-variant-numeric: tabular-nums;
+}
+.rl-ask .rl-left:not(.neg) {
+  color: var(--ink);
+}
+.rl-note {
+  color: var(--ink-weak);
+}
+.rl-note > span {
+  display: block;
+}
+.sg-sheet .rl-btn {
+  width: 100%;
+  min-height: var(--tap-min);
+  padding: 8px 12px;
+  border: 1px solid var(--lose);
+  border-radius: 10px;
+  background: var(--canvas);
+  color: var(--lose);
+  font: inherit;
+  font-size: var(--fs-label);
+}
+.rl-sheet.armed .rl-btn {
+  background: var(--lose);
+  color: #ffffff;
+  font-weight: 700;
+}
+
+@media (max-height: 689px) {
+  .offer .bk-rows {
+    gap: 5px;
+  }
+  .offer .sc-tags {
+    height: 30px;
+  }
+}
+/* ---- 高い画面は札を大きく、幅320 は小さく ---- */
+@media (min-height: 780px) {
+  .offer .bk-rows {
+    grid-auto-rows: minmax(min-content, 250px);
+    gap: 12px;
+  }
+  /* 2行までなら、顔を上に大きく、確率をその下に */
+  .offer.few .sc {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr) auto auto;
+    justify-items: center;
+  }
+  .offer.few .sc > .fitn,
+  .offer.few .sc-tags {
+    width: 100%;
+  }
+  .offer.few .sc .sface {
+    width: 72px;
+    height: 72px;
+  }
+  .offer.few .sc-num {
+    align-items: center;
+    width: 100%;
+    height: 60px;
+  }
+  .offer.few .sc-big {
+    font-size: 30px;
+  }
+  .offer.few [data-state="declined"] .sc-big {
+    font-size: 18px;
+  }
+  .offer.few .sc-face > .sc-mark {
+    left: 18px;
+    width: 36px;
+  }
+}
+@media (max-width: 339px) {
+  .offer .sc .sface {
+    width: 36px;
+    height: 36px;
+  }
+  .offer .sc-big {
+    font-size: 22px;
+  }
+  .of-bks {
+    gap: 3px;
+  }
+  /* 説明が2行になる歌手とならない歌手で、上の行の高さが変わらないように */
+  .offer .bk-info {
+    min-height: 65px;
+  }
+  .of-bkc .sg-booked {
+    padding: 0;
+    letter-spacing: -0.06em;
+  }
+}
+
+/* ---- 動き（動きを減らす設定では出さない。字は同じ） ---- */
+@media (prefers-reduced-motion: no-preference) {
+  .offer .cr.fresh .sc.new {
+    animation: of-in 0.36s ease-out 1;
+  }
+  .offer .sc.done .of-reel {
+    animation: of-pop 0.3s ease-out 1;
+  }
+}
+@keyframes of-in {
+  0% { transform: rotateY(90deg); }
+  100% { transform: rotateY(0); }
+}
+@keyframes of-pop {
+  0% { transform: scale(0.8); }
+  60% { transform: scale(1.1); }
+  100% { transform: scale(1); }
+}

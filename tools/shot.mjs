@@ -680,8 +680,9 @@ async function main() {
   return problems.length === 0 ? 0 : 1;
 }
 
+// 出力を書き切ってから終わる（パイプの読み手が遅いと、process.exit で後ろの表と「結果:」の行が落ち、ゲートの「中身」が空になる）
 main().then(
-  (code) => process.exit(code),
+  (code) => process.stdout.write('', () => process.exit(code)),
   (e) => {
     console.error(`shot.mjs の失敗: ${e && e.stack ? e.stack : e}`);
     process.exit(2);

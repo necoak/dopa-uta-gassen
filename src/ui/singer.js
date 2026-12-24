@@ -22,7 +22,8 @@
 //     ある下の主ボタンに当たって進まないように（回434-1。シートを開ける全部の画面で同じ。シートの外を押して閉じたときも）。
 //     離れた所の「i」だけは受ける（ねらって別の歌手を見に行くタップで、進む操作ではない。ui.notice と同じ考え）
 //     閉じるのは「閉じる」（シートの主ボタン）とシートの外（地の部分）の1タップ。開け閉めはエンジンに何も出さない（state は変わらない。11.6）
-//     footWith(fn)（T-710）：画面がシートの「閉じる」の上に中身を足す。fn(view, singerId) → { node, onClose } か null（足さない）。
+//     footWith(fn)（T-710）：画面がシートの「閉じる」の上に中身を足す。fn(view, singerId) → { node, top, onClose } か null（足さない）。
+//     top（T-719）は、送る中身の先頭に足す（打診の頼み方）。
 //     onClose はシートを閉じたときに1回呼ぶ
 // - ui.singerInfoButton(singerId)：「i」のボタン（44px 以上。button.sg-info[data-info]）。押すとシートを開く
 // - ui.listTagNarrow()：発表・曲順の行の印を狭い形にするか（高さが ui.LIST_FULL_MIN_H より小さいか、幅が ui.LIST_FULL_MIN_W より小さい画面。T-605 の直し・T-712）
@@ -305,8 +306,8 @@
     return tier.label + 'で当たり。本番で、歌っている時間の視聴率が +' + Math.round(hit.boost * 10) / 10;
   }
 
-  // foot（T-710）：「閉じる」の上に足す中身（なければ null）
-  ui.singerSheet = function (v, singerId, foot) {
+  // foot（T-710）：「閉じる」の上に足す中身、top（T-719）：送る中身の先頭に足す中身（なければ null）
+  ui.singerSheet = function (v, singerId, foot, top) {
     var s = findBy(v.singers, 'id', singerId);
     if (!s) return null;
     var stars = STAT_ROWS.map(function (r) {
@@ -351,6 +352,7 @@
         ]),
       ]),
       el('div', { class: 'scroll sg-body' }, [
+        top || null,
         el('p', { class: 'sg-blurb', 'data-k': 'blurb', text: s.blurb }),
         trait
           ? el('div', { class: 'sg-traitbox', 'data-trait': trait.key }, [
@@ -443,7 +445,7 @@
       guardTaps(r);
       var v = Dopa.engine.view(ui.app.state);
       var extra = info.foot ? info.foot(v, singerId) : null;
-      var panel = ui.singerSheet(v, singerId, extra ? extra.node : null);
+      var panel = ui.singerSheet(v, singerId, extra ? extra.node : null, extra ? extra.top : null);
       if (!panel) return null;
       info.onClose = extra ? extra.onClose : null;
       // 裏の画面：押せる主ボタンを押せなくし（閉じたら戻す）、画面ごと inert にする（6U4）

@@ -210,15 +210,15 @@
     return bad || { ok: true, detail: '動かした形 ' + forms + '通り・枠が自由な指名 ' + free };
   }, { screen: 'order' });
 
-  // 打診での声がけの取り消し：1回目を押すと、違約金の確かめといっしょに箱が出る（高い画面は一覧の下の端、低い画面はシートの中）
+  // 打診での声がけの取り消し：1回目を押すと、違約金の確かめといっしょに箱が出る（シートの中。T-719）
   ui.registerSelfTest('offer：指名の歌手の取り消しの確かめにだけ、降りる社の箱が view のとおり出て、取り消すとその場で撤退の知らせが出る', function (ctx) {
-    if (!ctx.root.querySelector('.offer[data-mode="list"]')) return { ok: true, detail: '一覧でない' };
+    if (!ctx.root.querySelector('.offer[data-mode="list"]')) return { ok: true, detail: '選ぶ面でない' };
     var state = ui.app.state;
     var events = ui.app.events;
     var asked = ui.releaseAsk.id();
     var sheet = ui.singerInfo.openId();
-    var low = ui.listTagNarrow();
-    var rows = view().offer.rows.filter(function (r) { return !!r.release; });
+    var back = ui.offerRun.save();
+    var rows = view().offer.booked.filter(function (r) { return !!r.release; });
     var out = 0;
     if (preset(ctx) === 'breaks' && !(asked && rows.some(function (r) { return r.singerId === asked && r.release.breaks.length; }))) return '見本 breaks なのに、降りる社のある確かめでない';
     try {
@@ -233,8 +233,8 @@
         if (bad) return rows[i].singerId + '：' + bad;
         if (!y.breaks.length) continue;
         out++;
-        var b = ctx.root.querySelector((low ? '.sg-sheet-wrap' : '.of-list') + ' [data-release="' + rows[i].singerId + '"]');
-        if (hits(box[0].getBoundingClientRect(), b.getBoundingClientRect()) || hits(box[0].getBoundingClientRect(), ctx.root.querySelector('.offer [data-primary]').getBoundingClientRect()) && !low) return '箱がボタンに重なる';
+        var b = ctx.root.querySelector('.sg-sheet-wrap [data-release="' + rows[i].singerId + '"]');
+        if (hits(box[0].getBoundingClientRect(), b.getBoundingClientRect())) return '箱がボタンに重なる';
         tapAt(b, ui.releaseAsk.at(), ui.notice.tapGuardMs);
         if (view().budget.left !== y.leftAfterBreaks) return '取り消したあとの残りが ' + view().budget.left + '（見込みは ' + y.leftAfterBreaks + '）';
         if (find().length) return '取り消したあとに箱が残った';
@@ -246,6 +246,7 @@
     } finally {
       ui.app.state = state;
       ui.app.events = events;
+      back();
       if (asked) ui.releaseAsk.open(asked);
       else {
         ui.show('offer');

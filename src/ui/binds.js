@@ -10,8 +10,9 @@
 // - ui.bindLine(kind, body)：印つきの1行 span.bd[data-bind="<縛りのキー>"]
 // - ui.bindBar(v, phase, opts)：いまの方針の縛り（view.policy.binds）の帯 div.bd-bar。phase の画面に効く行だけ（省くと全部）。なければ null
 //     出演の要求は「演歌・歌謡曲 2/3組」（count / value。足りれば ✓）、問われなくなった指名（off）は offText。
-//     opts.quiet：札を付けた歌手がその画面にいるとき、問われている指名の行を省く（打診：声がけ済みの升に「指名」の札がある）
+//     opts.offOnly：問われなくなった指名の行だけ（打診。出演の要求は見出しの ui.demandLine にある）
 // - ui.bindLabel(sponsorId, key)：縛りの呼び名（出演の要求の「演歌・歌謡曲」）。なければ null
+// - ui.demandLine(demands, short)：出演の要求の1行（出演交渉・打診の見出しの2行目。T-719）
 // - ui.nomineeText(v, singerId)：シートの「指名」の行の字（なければ null）
 // 縛りを破る操作の前と後（T-714。企画書15.6）。何を破るか・いくら減るか・残りは、どれも view の breaks と leftAfterBreaks のまま：
 // - ui.breakBox(v, breaks, left)：押す前の知らせの箱 div.br[data-breaks="<社の数>"]。「このままだと○○が撤退し、予算が○億円減ります（残り ○億円）」と、
@@ -79,7 +80,7 @@
   ui.bindBar = function (v, phase, opts) {
     var rows = v.policy.binds.filter(function (b) {
       if (phase && b.screens.indexOf(phase) < 0) return false;
-      return !(opts && opts.quiet && b.key === 'nominate' && !b.off);
+      return !(opts && opts.offOnly && !(b.key === 'nominate' && b.off));
     });
     if (!rows.length) return null;
     var casts = rows.filter(function (b) { return b.key === 'castCount'; });
@@ -103,6 +104,22 @@
       })));
     }
     return el('div', { class: 'bd-bar', role: 'group', 'aria-label': 'スポンサーとの約束' }, lines);
+  };
+
+  // 出演の要求（view の booking.demands・offer.demands）の1行。無ければ null。ok が false の社があれば、その社だけを short の字で知らせる
+  ui.demandLine = function (list, short) {
+    if (!list.length) return null;
+    var bad = list.filter(function (d) { return !d.ok; });
+    return el('p', { class: 'bk-sub bk-demand' + (bad.length ? ' bad' : ''), 'data-demand-ok': bad.length ? '0' : '1' }, [
+      el('span', { class: 'bd-kind', 'data-nowrap': true, text: '約束' }),
+    ].concat((bad.length ? bad : list).map(function (d) {
+      var full = d.count >= d.value;
+      return el('span', { class: 'bk-dm' + (full ? ' ok' : ''), 'data-demand': d.sponsorId, 'data-nowrap': true }, [
+        ui.bindLabel(d.sponsorId, 'castCount') + ' ',
+        el('strong', { text: d.count + '/' + d.value + '組' }),
+        full ? el('span', { class: 'bk-dm-ok', text: '✓' }) : null,
+      ]);
+    }), bad.length ? [el('strong', { class: 'bk-short', 'data-nowrap': true, text: short })] : []));
   };
 
   function sum(breaks) {

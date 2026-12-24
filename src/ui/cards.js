@@ -1,14 +1,16 @@
 // 歌手の札の共通部品（T-718。企画書16.8「歌手選びは1枠3人まで」、docs/api.md 12.9、見本 docs/mock/singer-pick.html）。
-// 春の出演交渉（screen-booking.js）が使う。秋の打診（T-719）も同じ札を使えるように、出す字は呼ぶ側が渡す（ここにはルールも数もない）。
+// 春の出演交渉（screen-booking.js）と秋の打診（screen-offer.js。T-719）が使う。出す字は呼ぶ側が渡す（ここにはルールも数もない）。
 // 見た目は src/styles/cards.css。
 //
 // - ui.singerCard(singer, opts)：札（button.sc[data-singer]）。上から 名前 → 顔と数（大きい字と、その下の小さい字） → 印・ひと言（tags）
-//     opts.tone：数の色（favorite・rival・longshot。クラス t-<tone>）／ opts.big・opts.sub：大きい字と小さい字
-//     opts.tags：[{ mark: true | false, key, label }]（mark は「指名」「約束」の印。並べる順。先頭の印は顔の胸に付ける。
-//       高さの小さい画面では、ひと言は先頭の1つだけ＝cards.css）／ opts.pressed：選んでいるか（aria-pressed と ✓）／ opts.disabled ／ opts.onclick
+//     opts.tone：数の色（favorite・rival・longshot。クラス t-<tone>）／ opts.big・opts.sub：大きい字と小さい字 ／ opts.cap：大きい字の上の見出し
+//     opts.tags：[{ mark: true | false, key, label, wide }]（mark は「指名」「約束」などの印。並べる順。先頭の印は顔の胸に付ける。wide の印は、
+//       胸に入らない長い字なので下の段に置く。高さの小さい画面では、ひと言は先頭の1つだけ＝cards.css）／ opts.pressed：選んでいるか（aria-pressed と ✓）／ opts.disabled ／ opts.onclick
 //     opts.attrs：足す属性（data-tier など）
 // - ui.cardRow(opts, kids)：1つの行（section.cr[data-row="<行のキー>"]）。opts.label・opts.note（見出しの補足）・opts.keepNote（低い画面でも補足を
-//     残す）・opts.right（見出しの右の字）。kids は札（3列に並ぶ）か、行の中身を1つ（opts.wide）
+//     残す）・opts.badge（見出しの右どなりに置く要素）・opts.right（見出しの右の字）。kids は札（3列に並ぶ）か、行の中身を1つ（opts.wide）
+// - ui.cardHead(v, title, left, sub)：見出し（画面の名前・日付・残り left（億円）と、2行目 sub）
+// - ui.cardInfo(singer, cost, text)：最後に押した歌手の1行（[data-last]。高さ640以上）／ ui.cardMore(singerId)：「くわしく」のボタン（[data-info]）
 // - ui.fitName(singer)：歌手の名前。入れ物の幅より長いときは「…」で切らずに字の幅を詰める（ui.fitNames(root) が描いたあとに測る）
 (function () {
   'use strict';
@@ -48,9 +50,11 @@
     };
     Object.keys(o.attrs || {}).forEach(function (k) { attrs[k] = o.attrs[k]; });
     var tags = (o.tags || []).map(function (t) {
-      return el('span', { class: t.mark ? 'sc-mark m-' + t.key : 'sc-lb l-' + t.key, 'data-mark': t.mark ? t.key : null, 'data-label': t.mark ? null : t.key, 'data-nowrap': true, text: t.label });
+      return el('span', { class: t.mark ? 'sc-mark m-' + t.key + (t.wide ? ' wide' : '') : 'sc-lb l-' + t.key, 'data-mark': t.mark ? t.key : null, 'data-label': t.mark ? null : t.key, 'data-nowrap': true, text: t.label });
     });
-    var chest = tags.length && o.tags[0].mark ? tags.shift() : null;
+    var chest = null;
+    (o.tags || []).forEach(function (t, i) { if (!chest && t.mark && !t.wide) chest = tags[i]; });
+    if (chest) tags.splice(tags.indexOf(chest), 1);
     return el('button', attrs, [
       ui.fitName(s),
       el('span', { class: 'sc-face' }, [
@@ -58,8 +62,9 @@
         chest,
       ]),
       el('span', { class: 'sc-num' }, [
+        o.cap ? el('span', { class: 'sc-cap', 'data-nowrap': true, text: o.cap }) : null,
         el('strong', { class: 'sc-big', 'data-nowrap': true, text: o.big }),
-        el('span', { class: 'sc-sub', 'data-nowrap': true, text: o.sub }),
+        o.sub ? el('span', { class: 'sc-sub', 'data-nowrap': true, text: o.sub }) : null,
       ]),
       el('span', { class: 'sc-tags' }, tags),
       o.pressed ? el('span', { class: 'sc-ok', 'aria-hidden': 'true', text: '✓' }) : null,
@@ -71,10 +76,31 @@
     return el('section', { class: 'cr' + (o.cls ? ' ' + o.cls : ''), 'data-row': o.key }, [
       el('h3', { class: 'cr-head' }, [
         el('strong', { 'data-nowrap': true, text: o.label }),
+        o.badge || null,
         o.note ? el('span', { class: 'cr-note' + (o.keepNote ? ' keep' : ''), 'data-nowrap': true, text: o.note }) : null,
         o.right ? el('span', { class: 'cr-right', 'data-nowrap': true, text: o.right }) : null,
       ]),
       el('div', { class: o.wide ? 'cr-wide' : 'cr-cards' }, kids),
     ]);
+  };
+
+  ui.cardHead = function (v, title, left, sub) {
+    return el('header', { class: 'bk-head' }, [
+      el('div', { class: 'bk-title' }, [
+        el('h2', { 'data-nowrap': true, text: title }),
+        el('span', { class: 'bk-date', 'data-nowrap': true, text: v.year + '年目 ' + v.date.label }),
+        el('span', { class: 'bk-left', 'data-nowrap': true }, ['残り ', el('strong', { class: left < 0 ? 'neg' : null, 'data-left': '1', text: ui.fmt.money(left) })]),
+      ]),
+      sub,
+    ]);
+  };
+  ui.cardInfo = function (s, cost, text) {
+    return el('div', { class: 'bk-info', 'data-last': s.id }, [
+      el('p', { class: 'bk-info-who' }, [ui.singerTag(s, { narrow: true }), ui.fitName(s), el('span', { class: 'bk-info-cost', 'data-nowrap': true, text: ui.fmt.money(cost) })]),
+      el('p', { class: 'bk-info-text' }, ui.phrases(text)),
+    ]);
+  };
+  ui.cardMore = function (singerId) {
+    return el('button', { type: 'button', class: 'ghost bk-more', 'data-info': singerId, onclick: function () { ui.singerInfo.open(singerId); } }, [el('span', { 'data-nowrap': true, text: 'くわしく' })]);
   };
 })();

@@ -28,11 +28,7 @@
     ],
     offer: [
       BIND_BAR,
-      { sel: '.of-bk', shape: 'narrow', what: '声がけ済みの歌手' },
-      { sel: '.of-last', shape: 'narrow', what: '直前の返事' },
-      { sel: '.of-row', shape: 'full', what: '一覧の行' },
-      { sel: '.of-who-head', shape: 'full', what: '詳細の名前の欄' },
-      { sel: '.of-spin-tag', shape: 'full', what: '返事のリールの歌手' },
+      { sel: '.bk-info', shape: 'narrow', what: '最後に押した歌手の1行' },
     ],
     announce: [
       { sel: '.an-hint', shape: 'narrow', what: '選んだ歌手の案内' },
@@ -60,7 +56,7 @@
   // 表示領域の中にも入っていなければ不合格
   var ALL_ROWS = { announce: '.an-teams', order: '.od-list' };
   // 一覧の行ごとに「i」が1つある箱（行は [data-singer]。「i」は data-singer を持たない）
-  var INFO_LISTS = ['.of-list', '.an-teams', '.tb-list'];
+  var INFO_LISTS = ['.an-teams', '.tb-list'];
   // 名前の目印を見ない画面（全画面の確かめ。年の進行は T-610 で足す）
   var NAME_SKIP = ['year'];
 
@@ -84,7 +80,7 @@
   function wrap(root) {
     return root.querySelector('.sg-sheet-wrap');
   }
-  // T-710（D-078 (3)）：顔と枠の札だけの所（名前と印がない）。低い画面の打診の声がけ済みの1段だけ。名前は読み上げの字に入れる。
+  // T-710・T-719：顔と枠の札だけの所（名前と印がない）。打診の声がけ済みの1段だけ。名前は読み上げの字に入れる。
   // 顔の数を名前と比べるときは除き、代わりにここで、置き場所・顔の番号・読み上げの字を確かめる
   var FACE_ONLY = { offer: '.of-bks > .of-bkc' };
   function facesWithName(root) {
@@ -95,7 +91,6 @@
     for (var i = 0; i < boxes.length; i++) {
       var id = boxes[i].getAttribute('data-face-only');
       if (!FACE_ONLY[screen] || !boxes[i].matches(FACE_ONLY[screen])) return id + ' が顔だけなのは、決めた所でない（' + boxes[i].className + '）';
-      if (shapeByHeight().shape !== 'narrow') return '高さ ' + window.innerHeight + ' なのに、顔だけの札がある';
       var s = findBy(v.singers, 'id', id);
       var f = boxes[i].querySelectorAll('svg.sface');
       if (!s || f.length !== 1 || f[0].getAttribute('data-sid') !== id || f[0].getAttribute('data-face') !== ui.faceCode(s.face)) return id + ' の顔が view と違う';
@@ -104,7 +99,7 @@
     }
     return null;
   }
-  // T-718（企画書16.8）：出演交渉の札とスロットには、顔と名前だけを出す（ジャンル・ランク・持ち味はシートで見る）。印の数を名前と比べるときは、
+  // T-718・T-719（企画書16.8）：出演交渉・打診の札とスロットには、顔と名前だけを出す（ジャンル・ランク・持ち味はシートで見る）。印の数を名前と比べるときは、
   // この中の名前を除く（顔の数は、ここも名前と同じ）
   var NO_TAG = '.sc, .bk-play';
   function namesWithTag(root) {
@@ -552,10 +547,10 @@
     }, { screen: screen });
   });
 
-  // T-709（7U1）：打診・発表・曲順・本番の一覧の行で、声がけした歌手（view の singer.booked）に枠の札が1つあり、字が config の short と同じ。
+  // T-709（7U1）：発表・曲順・本番の一覧の行で（打診の顔の1段は selftest-offer.js）、声がけした歌手（view の singer.booked）に枠の札が1つあり、字が config の short と同じ。
   // 声がけしていない歌手の行には札がない。幅 BADGE_MIN_W より狭い本番の一覧だけは、トリ・大トリの札のほかは見せなくてよい（名前を優先）
   var BADGE_MIN_W = 340;
-  var BADGE_ROWS = { offer: '.of-list', announce: '.an-teams', order: '.od-list', show: '.sh-list' };
+  var BADGE_ROWS = { announce: '.an-teams', order: '.od-list', show: '.sh-list' };
   Object.keys(BADGE_ROWS).forEach(function (screen) {
     ui.registerSelfTest(screen + '：声がけした歌手の行にだけ枠の札があり、字が枠の名前（7U1）', function (ctx) {
       var box = ctx.root.querySelector(BADGE_ROWS[screen]);

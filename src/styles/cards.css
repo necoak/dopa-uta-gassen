@@ -252,6 +252,9 @@
   }
 }
 @media (max-width: 339px) {
+  .sc > .fitn {
+    font-size: var(--fs-min);
+  }
   .sc-sub {
     letter-spacing: -0.06em;
   }
