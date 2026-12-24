@@ -355,16 +355,38 @@
   font-size: var(--fs-min);
 }
 
+/* 指名の札（T-713）：高い画面は3行目に「○○の指名」、低い画面は左の列に「指名」（「8番目」の代わり） */
+.bk-by {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.bk-pos-nominee {
+  display: none;
+}
+.bk-item .bk-slot.nominated {
+  border-color: #7a5bb5;
+}
+
 /* 高さの小さい画面：枠の行を2行（名前と額・印）にする */
 @media (max-height: 739px) {
   .bk-slot .bk-sub.bk-blurb,
   .bk-slot .bk-sub.bk-effect,
   .bk-slot .bk-rumor,
+  .bk-slot .bk-by,
+  .bk-pos.has-nominee .bk-pos-no,
   .bk-pos.has-rumor .bk-pos-no {
     display: none;
   }
-  .bk-pos-rumor {
+  .bk-pos-rumor,
+  .bk-pos-nominee {
     display: block;
+  }
+  .bk-pos-nominee {
+    line-height: 1;
+  }
+  .bk-pos.has-nominee.has-rumor {
+    line-height: 1.1;
   }
 }
 @media (max-height: 600px) {

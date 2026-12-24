@@ -73,36 +73,50 @@
     if (count('rivals', '.rs-line') !== r.rivals.length + 1) bad.push('他局 ' + count('rivals', '.rs-line') + '（' + (r.rivals.length + 1) + '）');
     if (count('spending', '.rs-line') !== r.spending.length + 1) bad.push('お金 ' + count('spending', '.rs-line') + '（' + (r.spending.length + 1) + '）');
     if (count('cuts', 'li') !== r.cuts.length) bad.push('ケチ進行 ' + count('cuts', 'li') + '（' + r.cuts.length + '）');
-    if (count('sponsors', '.rs-line') !== r.sponsorChecks.length) bad.push('スポンサー ' + count('sponsors', '.rs-line') + '（' + r.sponsorChecks.length + '）');
+    if (count('sponsors', '.rs-line') !== r.sponsorBroken.length) bad.push('スポンサー ' + count('sponsors', '.rs-line') + '（' + r.sponsorBroken.length + '）');
     var total = ctx.root.querySelector('[data-block="spending"] .is-total .rs-line-value');
     if (!total || total.textContent !== ui.fmt.money(r.leftAtEnd)) bad.push('年末の残り');
-    return bad.length ? '食い違い: ' + bad.join('、') : { ok: true, detail: 'お金 ' + r.spending.length + '行・ケチ進行 ' + r.cuts.length + '行・スポンサー ' + r.sponsorChecks.length + '行' };
+    return bad.length ? '食い違い: ' + bad.join('、') : { ok: true, detail: 'お金 ' + r.spending.length + '行・ケチ進行 ' + r.cuts.length + '行・降りたスポンサー ' + r.sponsorBroken.length + '行' };
   }, { screen: 'result' });
 
-  // T-307（D-054 (1)。回174 の qa）：行の数だけでなく、スポンサーの達成・未達の字と翌年の差し引きの額を view と比べる。
-  // 見本 penalty では、未達が1社以上あり、差し引きが0でないこと（上の比べが「なし」と「なし」の空振りにならない）も見る
-  ui.registerSelfTest('result：スポンサーの達成・未達と翌年の差し引きの額が view と同じ（見本 penalty では未達と差し引きがある）', function (ctx) {
+  // T-307（D-054 (1)。回174 の qa）・T-713（企画書15.6）：約束を破って降りたスポンサーの名前・減った協賛・破った約束と、翌年の差し引きの額を
+  // view と比べる。見本 penalty では、差し引きが0でないこと（比べが「なし」と「なし」の空振りにならない）も見る。降りた社のいる年は見本に
+  // ないので（見本は T-714）、view の戻りを差し替えて行の形も見る
+  function sponsorProblem(root, r) {
+    var rows = root.querySelectorAll('[data-block="sponsors"] .rs-line');
+    if (rows.length !== r.sponsorBroken.length) return 'スポンサーの行 ' + rows.length + '（' + r.sponsorBroken.length + '）';
+    for (var i = 0; i < rows.length; i++) {
+      var x = r.sponsorBroken[i];
+      if (text(rows[i], '.rs-line-label') !== x.name || text(rows[i], '.rs-line-value') !== ui.fmt.delta(-x.amount) || text(rows[i], '.rs-line-note') !== x.text) return (i + 1) + '社目が「' + rows[i].textContent + '」';
+    }
+    return null;
+  }
+  ui.registerSelfTest('result：約束を破って降りたスポンサーと翌年の差し引きの額が view と同じ（見本 penalty では差し引きがある）', function (ctx) {
     var r = view().result;
-    var bad = [];
-    var rows = ctx.root.querySelectorAll('[data-block="sponsors"] .rs-line');
-    var miss = 0;
-    r.sponsorChecks.forEach(function (x, i) {
-      var row = rows[i];
-      var label = row ? text(row, '.rs-line-label') : null;
-      var value = row ? row.querySelector('.rs-line-value') : null;
-      var want = x.met ? '達成' : '未達';
-      if (label !== x.name) bad.push((i + 1) + '社目の名前「' + label + '」（' + x.name + '）');
-      if (!value || value.textContent !== want) bad.push(x.name + 'が「' + (value ? value.textContent : null) + '」（' + want + '）');
-      else if (!value.classList.contains(x.met ? 'ok' : 'ng')) bad.push(x.name + 'の色（' + want + '）');
-      if (!x.met) miss++;
-    });
-    if (rows.length !== r.sponsorChecks.length) bad.push('スポンサーの行 ' + rows.length + '（' + r.sponsorChecks.length + '）');
+    var bad = [sponsorProblem(ctx.root, r)].filter(Boolean);
     var pen = ctx.root.querySelector('[data-block="penalty"] .rs-line-value');
     var wantPen = r.nextBudgetPenalty > 0 ? ui.fmt.money(r.nextBudgetPenalty) : 'なし';
     if (!pen || pen.textContent !== wantPen) bad.push('翌年の差し引きが「' + (pen ? pen.textContent : null) + '」（' + wantPen + '）');
     else if (pen.classList.contains('neg') !== r.nextBudgetPenalty > 0) bad.push('翌年の差し引きの色');
-    if (ctx.params && ctx.params.preset === 'penalty' && (miss === 0 || !(r.nextBudgetPenalty > 0))) bad.push('見本 penalty なのに未達 ' + miss + '社・差し引き ' + wantPen);
-    return bad.length ? '食い違い: ' + bad.join('、') : { ok: true, detail: 'スポンサー ' + r.sponsorChecks.length + '社（未達 ' + miss + '）・差し引き ' + wantPen };
+    if (ctx.params && ctx.params.preset === 'penalty' && !(r.nextBudgetPenalty > 0)) bad.push('見本 penalty なのに差し引き ' + wantPen);
+    if (bad.length) return '食い違い: ' + bad.join('、');
+    var real = Dopa.engine.view;
+    var fake = [{ sponsorId: 's1', name: 'ミナト飲料', bindKey: 'castCount', text: '（確かめ）2010年代からのJ-POPを2組以上', amount: 6 }];
+    Dopa.engine.view = function (st) {
+      var v = real(st);
+      if (v.result) v.result.sponsorBroken = fake;
+      return v;
+    };
+    try {
+      ui.show('result');
+      var e = sponsorProblem(ctx.root, view().result);
+      if (e) return '降りた社のいる形：' + e;
+      if (document.documentElement.scrollWidth > window.innerWidth) return '降りた社のいる形で横にはみ出す';
+    } finally {
+      Dopa.engine.view = real;
+      ui.show('result');
+    }
+    return { ok: true, detail: '降りたスポンサー ' + r.sponsorBroken.length + '社・差し引き ' + wantPen };
   }, { screen: 'result' });
 
   ui.registerSelfTest('result：記録の箱と主ボタンが表示領域に見える', function (ctx) {

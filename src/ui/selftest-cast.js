@@ -493,7 +493,7 @@
       if (ui.releaseAsk.id() !== id || b.getAttribute('aria-pressed') !== 'true' || !b.isConnected) return '1回目で確かめにならない';
       var box = b.closest('[data-release-box]');
       var got = [shownText(box, '.rl-penalty'), shownText(box, '.rl-left')];
-      if (got[0] !== ui.fmt.money(row.release.penalty) || got[1] !== ui.fmt.money(row.release.leftAfter)) return '見込みが ' + got.join('・') + '（view は ' + row.release.penalty + '・' + row.release.leftAfter + '）';
+      if (got[0] !== ui.fmt.money(row.release.penalty) || got[1] !== ui.fmt.money(row.release.leftAfterBreaks)) return '見込みが ' + got.join('・') + '（view は ' + row.release.penalty + '・' + row.release.leftAfterBreaks + '）';
       // 取り返しのつかないこと（D-081 (2)）：高い画面は見出しの1行（要点）、低い画面はシートに全部。見えている字だけを数える（H-071 (3)）
       var warn = (narrow() ? box.querySelector('.rl-note') : ctx.root.querySelector('.of-bk-title')).innerText;
       var miss = ['声がけ料は戻ら', '今年は', '頼め', '来年は声がけ'].concat(narrow() ? ['断られやすい'] : []).filter(function (w) { return warn.indexOf(w) < 0; });
@@ -508,7 +508,7 @@
       b.click();
       tapAt(b, ui.releaseAsk.at(), ui.notice.tapGuardMs);
       var v = view();
-      if (v.budget.left !== row.release.leftAfter) return '取り消したあとの残りが ' + v.budget.left + '（見込みは ' + row.release.leftAfter + '）';
+      if (v.budget.left !== row.release.leftAfterBreaks) return '取り消したあとの残りが ' + v.budget.left + '（見込みは ' + row.release.leftAfterBreaks + '）';
       if (v.offer.count !== count - 1 || ctx.root.querySelector('.of-count-num').textContent.indexOf(String(count - 1)) !== 0) return 'そろった数が1つ減らない';
       if (ui.singerInfo.openId() || ui.releaseAsk.id()) return '取り消したあとにシートか確かめが残った';
       var after = ctx.root.querySelector('.of-list [data-singer="' + id + '"]');
@@ -1011,5 +1011,86 @@
     if (text.indexOf(want[0]) !== 0) return '「' + want[0] + '」で始まらない（' + text + '）';
     var miss = want.filter(function (w) { return text.indexOf(w) < 0; });
     return miss.length ? '「' + miss.join('・') + '」がない（' + text + '）' : { ok: true, detail: text };
+  }, { screen: 'offer' });
+
+  // T-713（企画書15.6・16.7）：出演の要求はいま何組か（count／value）、問われなくなった指名は offText が、送らなくても見える所に出る
+  function bindProblem(root, phase) {
+    var v = view();
+    var rows = v.policy.binds.filter(function (b) { return b.screens.indexOf(phase) >= 0; });
+    var casts = rows.filter(function (b) { return b.key === 'castCount'; });
+    var offs = rows.filter(function (b) { return b.key === 'nominate' && b.off; });
+    var bar = root.querySelector('.bd-bar');
+    if (!!bar !== casts.length + offs.length > 0) return '約束の行の有無が違う（出演 ' + casts.length + '・問われない指名 ' + offs.length + '）';
+    if (!bar) return null;
+    var shown = bar.querySelectorAll('.bd-cast');
+    if (shown.length !== casts.length) return '出演の要求が ' + shown.length + '（view は ' + casts.length + '）';
+    for (var i = 0; i < casts.length; i++) {
+      var t = shown[i].textContent;
+      if (t.indexOf(casts[i].count + '/' + casts[i].value + '組') < 0) return '「' + t + '」（view は ' + casts[i].count + '/' + casts[i].value + '）';
+      if (casts[i].text.indexOf(t.split(' ')[0]) !== 0) return '「' + t + '」の呼び名が縛りの文「' + casts[i].text + '」と違う';
+      if (shown[i].querySelector('.bd-num').classList.contains('ok') !== casts[i].count >= casts[i].value) return '「' + t + '」の足りた印が違う';
+    }
+    for (var k = 0; k < offs.length; k++) {
+      var o = bar.querySelector('[data-off="' + offs[k].singerId + '"]');
+      if (!o || o.textContent !== offs[k].offText) return '問われない指名の字が「' + (o && o.textContent) + '」（' + offs[k].offText + '）';
+    }
+    var r = bar.getBoundingClientRect();
+    if (bar.closest('.scroll') || r.top < 0 || r.bottom > window.innerHeight) return '約束の行が、送ると隠れる所にある';
+    return null;
+  }
+  ui.registerSelfTest('offer：出演の要求の数（count／value）が view.policy.binds と同じで、2社ぶん・問われなくなった指名でもはみ出さない', function (ctx) {
+    // 詳細・返事のリールと、取り消した直後の低い画面（同じ場所に違約金の1行を出す）では出さない
+    var list = ctx.root.querySelector('.screen.offer[data-mode="list"]');
+    if (!list) return { ok: true, detail: '一覧でない' };
+    var bad = bindProblem(ctx.root, 'offer');
+    if (bad) return bad;
+    var n = view().policy.binds.length;
+    var real = Dopa.engine.view;
+    var away = view().singers[0].id;
+    Dopa.engine.view = function (st) {
+      var v = real(st);
+      var on = ['offer', 'announce'];
+      v.policy.binds = [
+        { sponsorId: 's1', key: 'nominate', text: '', screens: ['booking', 'offer', 'order'], singerId: away, slot: 'tori', off: true, offText: Dopa.config.sponsor.bindTexts.off.suspended },
+        { sponsorId: 's1', key: 'castCount', text: '2010年代からのJ-POPを2組以上', screens: on, count: 2, value: 2 },
+        { sponsorId: 's4', key: 'castCount', text: '演歌・歌謡曲を3組以上', screens: on, count: 2, value: 3 },
+      ];
+      return v;
+    };
+    try {
+      ui.show('offer');
+      bad = bindProblem(ctx.root, 'offer');
+      if (!bad && document.documentElement.scrollWidth > window.innerWidth) bad = '横にはみ出す';
+      var c = ctx.root.querySelectorAll('.bd-cast');
+      if (!bad && Math.abs(c[0].getBoundingClientRect().top - c[1].getBoundingClientRect().top) > 1) bad = '2社ぶんの出演の要求が1行に入らない';
+    } finally {
+      Dopa.engine.view = real;
+      ui.show('offer');
+    }
+    return bad ? '2社の形：' + bad : { ok: true, detail: '約束 ' + n + '行' };
+  }, { screen: 'offer' });
+  ui.registerSelfTest('announce：出演の要求の数（count／value）が view.policy.binds と同じ', function (ctx) {
+    return bindProblem(ctx.root, 'announce') || { ok: true, detail: '約束 ' + ctx.root.querySelectorAll('.bd-cast').length + '件' };
+  }, { screen: 'announce' });
+  ui.registerSelfTest('offer：声がけ済みの指名の歌手にだけ「指名」の札が見える', function (ctx) {
+    if (!ctx.root.querySelector('.screen.offer[data-mode="list"]') || ctx.root.querySelector('.armed')) return { ok: true, detail: '一覧でないか、確かめの途中' };
+    var v = view();
+    var n = 0;
+    for (var i = 0; i < v.singers.length; i++) {
+      var s = v.singers[i];
+      var box = ctx.root.querySelector('.of-list [data-singer="' + s.id + '"][data-state="booked"]');
+      if (!box) continue;
+      var chip = box.querySelector('[data-nominee]');
+      if ((chip ? chip.getAttribute('data-nominee') : null) !== s.nominatedBy) return s.id + ' の指名の札が ' + (chip && chip.getAttribute('data-nominee')) + '（view は ' + s.nominatedBy + '）';
+      if (!chip) continue;
+      n++;
+      var r = chip.getBoundingClientRect();
+      var b = box.getBoundingClientRect();
+      if (!r.width || r.left < b.left || r.right > b.right || r.bottom > b.bottom) return s.id + ' の指名の札がはみ出す';
+      var icon = box.querySelector('.sg-info-i');
+      var q = icon ? icon.getBoundingClientRect() : null;
+      if (q && q.width && r.right > q.left && r.left < q.right && r.bottom > q.top && r.top < q.bottom) return s.id + ' の指名の札が「i」と重なる';
+    }
+    return { ok: true, detail: '指名 ' + n + '組' };
   }, { screen: 'offer' });
 })();

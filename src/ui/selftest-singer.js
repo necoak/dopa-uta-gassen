@@ -9,7 +9,7 @@
   var Dopa = globalThis.Dopa;
   var ui = Dopa.ui;
 
-  var SCREENS = ['booking', 'offer', 'announce', 'order', 'show', 'trouble'];
+  var SCREENS = ['sponsor', 'booking', 'offer', 'announce', 'order', 'show', 'trouble'];
   var CONTRAST_MIN = 4.5; // 印の字と地のコントラストの下限（T-604 の完了条件1）
   // 宿題 H-063 (1)：画面ごと・場所ごとの印の形（full＝顔・ジャンルの印・ランク・持ち味の札・★テーマ、narrow＝顔・ジャンルの印・ランク。
   // 企画書15.2a）。印は、並びの先から見て最初に当てはまる場所（closest）の形でなければ不合格。どの場所にも当てはまらない印も不合格
@@ -18,13 +18,18 @@
     { sel: '.sg-rel', shape: 'narrow', what: 'シートの仲よし・不仲の相手' },
     { sel: '.sg-head-tags', shape: 'full', what: 'シートの見出し' },
   ];
+  var BIND_BAR = { sel: '.bd-bar', shape: 'narrow', what: 'スポンサーとの約束の指名の歌手' }; // T-713（問われなくなった指名）
   var PLACES = {
+    sponsor: [
+      { sel: '.sp-item', shape: 'narrow', what: '指名の歌手' },
+    ],
     booking: [
       { sel: '.bk-slot', shape: 'full', what: '6つの枠の行' },
       { sel: '.bk-now', shape: 'narrow', what: '選んでいる枠のいまの歌手' },
       { sel: '.bk-row', shape: 'full', what: '歌手の一覧の行' },
     ],
     offer: [
+      BIND_BAR,
       { sel: '.of-bk', shape: 'narrow', what: '声がけ済みの歌手' },
       { sel: '.of-last', shape: 'narrow', what: '直前の返事' },
       { sel: '.of-row', shape: 'full', what: '一覧の行' },
@@ -226,12 +231,16 @@
             : s.retireAway ? '今年で引退。最後の舞台はほかの場に決まった'
               : s.retiring ? '今年で引退。最後の舞台は未定'
                 : s.farewellHint ? 'うわさがある（今年が最後かも）' : null,
+        nominee: null, // T-713：指名の行（スポンサー営業のあいだは契約の前なので sponsor.options から）
         booked: null, // T-709：声がけの行（会議の途中は額、約束したあとは枠の名前、どちらでもなければ行がない）
       };
       var quote = v.booking ? findBy(v.booking.rows, 'singerId', s.id) : null;
       var slotOfS = findBy(Dopa.config.booking.slots, 'key', s.booked);
       if (quote) want.booked = 'いま ' + ui.fmt.money(quote.deposit) + '＋発表 ' + ui.fmt.money(quote.rest);
       else if (slotOfS) want.booked = slotOfS.label + 'の約束済み';
+      var deal = v.sponsor ? null : v.policy.binds.filter(function (b) { return b.key === 'nominate' && b.singerId === s.id; })[0];
+      if (v.sponsor) want.nominee = k('nominee');
+      else if (deal) want.nominee = findBy(Dopa.config.sponsor.options, 'id', deal.sponsorId).name + '：' + (deal.off ? deal.offText : deal.slot ? findBy(Dopa.config.booking.slots, 'key', deal.slot).label + 'に声がけする約束' : '声がけする約束（枠は自由）');
       var keys = Object.keys(want);
       for (var i = 0; i < keys.length; i++) if (k(keys[i]) !== want[keys[i]]) return keys[i] + ' が「' + k(keys[i]) + '」（view は「' + want[keys[i]] + '」）';
       var name = w.querySelector('.sg-name');

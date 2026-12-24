@@ -523,7 +523,10 @@
     var screen = el('div', { class: 'screen year fit' + (flash ? ' flashing' : '') }, [
       el('div', { class: 'y-top' }, [when, budget]),
       el('div', { class: 'y-target-row' }, [
-        el('p', { class: 'y-target', 'data-nowrap': true, text: '今年の目標 視聴率 ' + ui.fmt.rating(v.target) }),
+        el('div', { class: 'y-policy' }, [
+          el('p', { class: 'y-target', 'data-nowrap': true, text: '今年の目標 視聴率 ' + ui.fmt.rating(v.target) }),
+          ui.bindBar(v), // T-713：スポンサーとの約束（契約したあと。守れているか）。テーマ・司会を足した方針の行は T-610
+        ]),
         soundButton(),
       ]),
       months,

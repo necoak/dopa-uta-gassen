@@ -93,9 +93,9 @@
     var text = function (sel) { var n = ctx.root.querySelector(sel + ' .bk-total-num'); return n ? n.textContent : null; };
     if (text('.bk-deposit') !== ui.fmt.money(b.totals.deposit)) return 'いま払う額が ' + text('.bk-deposit');
     if (text('.bk-rest') !== ui.fmt.money(b.totals.rest)) return '発表で払う額が ' + text('.bk-rest');
-    if (text('.bk-after') !== ui.fmt.money(b.leftAfter)) return '残りが ' + text('.bk-after');
+    if (text('.bk-after') !== ui.fmt.money(b.leftAfterBreaks)) return '残りが ' + text('.bk-after');
     var over = ctx.root.querySelector('[data-over]');
-    if (!!over !== b.leftAfter < 0) return '注意の出方が leftAfter（' + b.leftAfter + '）と違う';
+    if (!!over !== b.leftAfterBreaks < 0) return '注意の出方が leftAfterBreaks（' + b.leftAfterBreaks + '）と違う';
     if (over && over.textContent.indexOf('ケチ進行') < 0) return '注意に「ケチ進行」がない';
     return { ok: true, detail: text('.bk-deposit') + '・' + text('.bk-rest') + '・' + text('.bk-after') + (over ? '（注意あり）' : '') };
   }, ON);
@@ -186,7 +186,7 @@
       if (ui.app.state.booking.draft[slot.key] !== id) return 'draft に入っていない';
       var name = slotBtn(ctx.root, slot.key).querySelector('[data-sname]');
       if (!name || name.getAttribute('data-sname') !== id) return '枠の歌手が替わっていない';
-      if (ctx.root.querySelector('.bk-after .bk-total-num').textContent !== ui.fmt.money(view().booking.leftAfter)) return '残りが view と違う';
+      if (ctx.root.querySelector('.bk-after .bk-total-num').textContent !== ui.fmt.money(view().booking.leftAfterBreaks)) return '残りが view と違う';
       if (ctx.root.querySelector('[data-primary]').disabled) return '選んだあと主ボタンが押せない';
       slotBtn(ctx.root, slot.key).click();
       ctx.root.querySelector('[data-clear-slot]').click();
@@ -266,5 +266,28 @@
     var e = ctx.root.querySelector('[data-effect]');
     if ((e ? e.getAttribute('data-effect') : null) !== (s ? (want ? '1' : '0') : null)) return '一言が違う';
     return { ok: true, detail: want ? 'テーマに合う' : s ? '合わない' : '空き' };
+  }, ON);
+
+  // T-713（企画書15.6・16.6）：契約した社の指名の歌手の枠に、見える指名の札が1つ（高い画面は「○○の指名」、低い画面は左の列の「指名」）
+  ui.registerSelfTest('booking：指名の歌手の枠にだけ、見える指名の札が1つあり、社が view.booking.slots[].nominatedBy と同じ（見本 nominee では2つ）', function (ctx) {
+    var slots = view().booking.slots;
+    var n = 0;
+    if (mode(ctx.root) === 'slots') {
+      for (var i = 0; i < slots.length; i++) {
+        var by = slots[i].nominatedBy;
+        var chips = Array.prototype.filter.call(slotBtn(ctx.root, slots[i].key).querySelectorAll('[data-nominee]'), function (c) { return c.getBoundingClientRect().width > 0; });
+        if (chips.length !== (by ? 1 : 0)) return slots[i].key + ' の指名の札が ' + chips.length + '個（nominatedBy ' + by + '）';
+        if (!by) continue;
+        n++;
+        var name = findBy(Dopa.config.sponsor.options, 'id', by).name;
+        var full = window.innerHeight >= ui.LIST_FULL_MIN_H;
+        if (chips[0].getAttribute('data-nominee') !== by || chips[0].textContent !== (full ? name + 'の指名' : '指名')) return slots[i].key + ' の札が「' + chips[0].textContent + '」（' + name + '）';
+        var r = chips[0].getBoundingClientRect();
+        var box = slotBtn(ctx.root, slots[i].key).getBoundingClientRect();
+        if (r.bottom > box.bottom || r.top < box.top || r.right > box.right) return slots[i].key + ' の札が行からはみ出す';
+      }
+    }
+    if (ctx.params && ctx.params.preset === 'nominee' && n < 2) return '見本 nominee なのに指名が ' + n + '組';
+    return { ok: true, detail: '指名 ' + n + '組' };
   }, ON);
 })();

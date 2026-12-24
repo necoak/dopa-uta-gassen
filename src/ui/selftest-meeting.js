@@ -204,4 +204,42 @@
     if (!b || b.disabled) bad.push('決めて先へが押せない');
     return bad.length ? bad.join('、') : { ok: true, detail: sp.options.length + '社' };
   }, { screen: 'sponsor' });
+
+  // T-713（企画書15.6）：契約の前に、協賛の額・縛り・指名の歌手（印と「i」）・枠が見える。どれも view.sponsor.options と同じ
+  ui.registerSelfTest('sponsor：協賛の額・縛り・指名の歌手と枠が view と同じで、「i」のシートに指名の行が出る', function (ctx) {
+    var v = view();
+    var kinds = { nominate: '指名', castCount: '出演', stageBan: '禁止' };
+    var seen = [];
+    for (var i = 0; i < v.sponsor.options.length; i++) {
+      var o = v.sponsor.options[i];
+      var item = ctx.root.querySelector('[data-sponsor="' + o.id + '"]').parentNode;
+      if (item.querySelector('.pick-cost').textContent !== ui.fmt.delta(o.add)) return o.id + ' の額が違う';
+      var lines = item.querySelectorAll('[data-bind]');
+      if (lines.length !== o.binds.length) return o.id + ' の縛りが ' + lines.length + '行（view は ' + o.binds.length + '）';
+      for (var k = 0; k < lines.length; k++) {
+        var b = o.binds[k];
+        if (lines[k].getAttribute('data-bind') !== b.key || lines[k].querySelector('.bd-kind').textContent !== kinds[b.key]) return o.id + ' の ' + (k + 1) + '行目の印が ' + lines[k].textContent;
+        if (b.key !== 'nominate') {
+          if (lines[k].querySelector('.bd-text').textContent !== b.text) return o.id + ' の縛りが「' + lines[k].textContent + '」（' + b.text + '）';
+          continue;
+        }
+        if (lines[k].querySelector('[data-sname]').getAttribute('data-sname') !== o.nominee.singerId) return o.id + ' の指名の歌手が違う';
+        var slot = Dopa.config.booking.slots.filter(function (x) { return x.key === o.nominee.slot; })[0];
+        if (lines[k].querySelector('.bd-slot').textContent !== (slot ? '→' + slot.short : '枠は自由')) return o.id + ' の枠が「' + lines[k].querySelector('.bd-slot').textContent + '」';
+        var info = item.querySelector('[data-info="' + o.nominee.singerId + '"]');
+        if (!info || info.closest('[data-sponsor]')) return o.id + ' の「i」がないか、選ぶボタンの中にある';
+        var before = JSON.stringify(ui.app.state);
+        info.click();
+        var row = ctx.root.querySelector('.sg-sheet [data-k="nominee"]');
+        var text = row ? row.textContent : '';
+        ui.singerInfo.close();
+        if (JSON.stringify(ui.app.state) !== before) return '「i」で state が変わった';
+        if (text.indexOf(o.name) !== 0 || (slot && text.indexOf(slot.label) < 0)) return 'シートの指名の行が「' + text + '」';
+        seen.push(o.name);
+      }
+      if (!o.nominee && item.querySelector('[data-info]')) return o.id + ' に指名がないのに「i」がある';
+    }
+    if (/翌年|条件を落と/.test(ctx.root.textContent)) return '翌年の予算の古い文が残っている';
+    return { ok: true, detail: v.sponsor.options.length + '社・指名 ' + seen.join('・') };
+  }, { screen: 'sponsor' });
 })();

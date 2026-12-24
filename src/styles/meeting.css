@@ -146,3 +146,30 @@
 .pl-rest-num.neg {
   color: var(--lose);
 }
+
+/* スポンサーのカード（T-713）：社名と協賛の額の行、その下に縛りを1つ1行（印は singer.css の .bd）。「i」は指名の行の右に重ねる */
+.sp-item {
+  position: relative;
+}
+.screen .sp-item > button.pick {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+}
+.sp-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.sp-top .pick-title {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.sp-item .has-info .bd {
+  padding-right: 34px;
+}
+.sp-item > .sg-info {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+}

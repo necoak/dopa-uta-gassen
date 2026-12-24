@@ -458,3 +458,112 @@
   font-size: var(--fs-body);
   font-weight: 700;
 }
+
+/* ---- スポンサーの縛り（T-713。src/ui/binds.js。企画書15.6） ----
+   指名の札 #4a2f7a と #ece4f8 は 8.5:1。1行の印（指名・出演・禁止）は同じ形の小さな箱で、中身はひと言だけ */
+.sg-nominee,
+.stag > .sg-nominee {
+  flex: none;
+  box-sizing: border-box;
+  display: inline-block;
+  height: 18px;
+  padding: 0 4px;
+  border: 1px solid #7a5bb5;
+  border-radius: 4px;
+  background: #ece4f8;
+  color: #4a2f7a;
+  font-size: var(--fs-min);
+  font-weight: 700;
+  line-height: 16px;
+  white-space: nowrap;
+}
+.bd {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 6px;
+  min-width: 0;
+  color: var(--ink);
+  font-size: var(--fs-label);
+  font-weight: 400;
+  line-height: 1.35;
+}
+.bd-kind {
+  flex: none;
+  padding: 0 4px;
+  border-radius: 4px;
+  background: #4a2f7a;
+  color: #ffffff;
+  font-size: var(--fs-min);
+  font-weight: 700;
+  line-height: 18px;
+}
+.bd-castCount .bd-kind {
+  background: #34465c;
+}
+.bd-stageBan .bd-kind {
+  background: var(--lose);
+}
+.bd-name {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bd-text {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+.bd-slot {
+  flex: none;
+  color: #4a2f7a;
+  font-weight: 700;
+}
+.bd-num {
+  flex: none;
+  color: #6b4a07;
+  font-variant-numeric: tabular-nums;
+}
+.bd-num.ok {
+  color: var(--win);
+}
+.bd-off {
+  color: var(--ink-weak);
+  font-size: var(--fs-min);
+}
+.bd-cast {
+  flex: none;
+}
+.bd-bar {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+.bd-bar .bd {
+  font-size: var(--fs-min);
+}
+/* 出演の要求が2社ぶんでも1行に入れる：狭い幅では、足りたあとの「組」を省く。幅320は「組」と ✓ を省く（色と数で分かる） */
+@media (max-width: 379px) {
+  .bd-bar .bd {
+    gap: 2px 5px;
+  }
+  .bd-num.ok > .bd-unit {
+    display: none;
+  }
+}
+@media (max-width: 339px) {
+  .bd-cast .bd-unit,
+  .bd-cast .bd-ok {
+    display: none;
+  }
+  .bd-bar .bd-castCount {
+    letter-spacing: -0.02em;
+  }
+}
+.sg-row.nominee .sg-dd {
+  color: #4a2f7a;
+  font-weight: 700;
+}

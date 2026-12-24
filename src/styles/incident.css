@@ -580,3 +580,10 @@
   font-weight: 700;
   line-height: 1.35;
 }
+
+/* 幅320で「ほかに頼める人」の札と額が並ぶ行（T-713。回448）：札の幅（99px）を先に取り、額の2つを2段にする */
+@media (max-width: 339px) {
+  .screen button.pick.tb-cand {
+    grid-template-columns: minmax(100px, 1fr) auto;
+  }
+}

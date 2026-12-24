@@ -574,6 +574,23 @@
 .order.tight .busy .stag > :not(.sface):not(.sg-booked):not(.sg-surged):not(.sg-fate):not(.fit-chip) {
   order: 1;
 }
+/* 大事な札が3つそろう行（約束の枠・ラスト・★効くなど）は、ジャンルとランクの次に譲る前に、札どうしを詰めて1行に入れる（T-713） */
+.order.rows-narrow .full .stag,
+.order.tight .full .stag {
+  gap: 2px;
+}
+.order.rows-narrow .full .stag > .sg-booked,
+.order.tight .full .stag > .sg-booked,
+.order.rows-narrow .full .stag > .sg-surged,
+.order.tight .full .stag > .sg-surged,
+.order.rows-narrow .full .stag > .sg-fate,
+.order.tight .full .stag > .sg-fate {
+  padding: 0 2px;
+}
+.order.rows-narrow .full .sg-booked::before,
+.order.tight .full .sg-booked::before {
+  display: none;
+}
 /* 大事な札が2つ以上で1行だけのときは、上乗せの数を省く（「話題」の札ごと落とさない） */
 .order.rows-narrow .busy .od-boost,
 .order.tight .busy .od-boost {

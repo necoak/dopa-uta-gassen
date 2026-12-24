@@ -227,7 +227,7 @@
     var cell = function (label, value, cls) {
       return el('span', { class: 'rl-item', 'data-nowrap': true }, [label + ' ', el('strong', { class: cls + (value < 0 ? ' neg' : ''), text: ui.fmt.money(value) })]);
     };
-    return el('span', { class: 'rl-ask' }, [cell('違約金', row.release.penalty, 'rl-penalty'), cell('残り', row.release.leftAfter, 'rl-left')]);
+    return el('span', { class: 'rl-ask' }, [cell('違約金', row.release.penalty, 'rl-penalty'), cell('残り', row.release.leftAfterBreaks, 'rl-left')]);
   }
   // 取り消しのボタン。字は2つとも入れておき、箱の .armed で切り替える（cast.css）
   function releaseButton(row, off, on, cls) {
@@ -268,7 +268,7 @@
   // 高い画面の升：左（押すとシート。確かめのあいだは、押すとやめる）と、右の「取り消す」。取り消せないときは右を出さない
   function bookedCell(row, s) {
     var can = !!row.release;
-    return el('div', { class: 'of-bk' + (s.surged ? ' hot' : '') + (ui.fateOf(s) ? ' fated' : ''), 'data-singer': row.singerId, 'data-state': 'booked', 'data-release-box': can ? row.singerId : null }, [
+    return el('div', { class: 'of-bk' + (s.nominatedBy ? ' nominated' : '') + (s.surged ? ' hot' : '') + (ui.fateOf(s) ? ' fated' : ''), 'data-singer': row.singerId, 'data-state': 'booked', 'data-release-box': can ? row.singerId : null }, [
       el('button', {
         type: 'button',
         class: 'sg-info of-bk-btn',
@@ -283,7 +283,7 @@
         },
       }, [
         el('strong', { class: 'of-bk-name', 'data-name': 'clip', 'data-sname': s.id, text: s.name }),
-        ui.singerTag(s, { narrow: true, booked: true, surged: true, fate: true }),
+        ui.singerTag(s, { narrow: true, booked: true, surged: true, fate: true, nominee: true }),
         el('span', { class: 'sg-info-i', 'aria-hidden': 'true', text: 'i' }),
         can ? releaseAsk(row) : null,
       ]),
@@ -299,12 +299,12 @@
         type: 'button',
         class: 'sg-info of-bk-btn',
         'data-info': s.id,
-        'aria-label': s.name + '（' + slot.label + (s.surged ? '・今年の話題' : '') + (fate ? '・' + fate.textContent : '') + '）をくわしく見る',
+        'aria-label': s.name + '（' + slot.label + (s.nominatedBy ? '・指名' : '') + (s.surged ? '・今年の話題' : '') + (fate ? '・' + fate.textContent : '') + '）をくわしく見る',
         onclick: function (e) {
           if (e && e.stopPropagation) e.stopPropagation();
           ui.singerInfo.open(s.id);
         },
-      }, [ui.singerFace(s, { size: 'm' }), ui.slotBadge(s.booked), s.surged ? el('span', { class: 'of-bkc-hot', 'data-surged': s.id, 'aria-hidden': 'true', text: '話' }) : null,
+      }, [ui.singerFace(s, { size: 'm' }), s.nominatedBy ? el('span', { class: 'of-bkc-nominee', 'aria-hidden': 'true' }, [ui.nomineeChip(s.nominatedBy)]) : null, ui.slotBadge(s.booked), s.surged ? el('span', { class: 'of-bkc-hot', 'data-surged': s.id, 'aria-hidden': 'true', text: '話' }) : null,
         fate ? el('span', { class: 'of-bkc-fate f-' + fate.getAttribute('data-fate'), 'data-fate': fate.getAttribute('data-fate'), 'aria-hidden': 'true', text: ui.fateOf(s) === 'rumor' ? '？' : '引' }) : null]),
     ]);
   }
@@ -459,9 +459,14 @@
     if (auto) {
       actions.insertBefore(el('button', { type: 'button', class: 'ghost of-auto', 'data-auto': '1', text: 'おまかせで残りを埋める', onclick: function () { keepScroll(); sendOffer(auto, true); } }), actions.firstChild);
     }
+    // T-713：出演の要求（いま何組か）と、問われなくなった指名（守っている指名は、声がけ済みの升の札）。低い画面は、打診する歌手を
+    // 2組見せるため、見出しの説明の場所に出す
+    var bar = ui.bindBar(v, 'offer', { quiet: true });
+    var tight = !!bar && ui.listTagNarrow();
     var screen = el('div', { class: 'screen cast offer fit', 'data-mode': 'list' }, [
-      ui.eventHead(v, '歌手の打診', releasedNote(v) || (o.canProceed ? '出場者がそろった' : '空いた枠に歌手を呼ぶ。返事はスロット')),
+      ui.eventHead(v, '歌手の打診', releasedNote(v) || (tight ? bar : o.canProceed ? '出場者がそろった' : '空いた枠に歌手を呼ぶ。返事はスロット')),
       statusLine(v, reveal),
+      tight ? null : bar,
       list,
       blockers,
       actions,
@@ -893,6 +898,7 @@
           stat('初出場', an.rookieCount + '組', 'an-rookie'),
           stat('見込み', an.outlook.label, 'an-outlook outlook-' + an.outlook.key),
         ]),
+        ui.bindBar(v, 'announce'), // T-713：出演の要求（この画面の確定で判定される）
         el('p', { class: 'an-rival' }, [el('span', { class: 'an-rival-label', text: '他局の反応' }), el('span', { class: 'an-rival-text' }, ui.phrases(an.rivalReaction))]),
       ]),
       teams,

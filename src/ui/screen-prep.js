@@ -25,7 +25,7 @@
       var off = !action || (!o.picked && !o.canPick);
       return el('button', {
         type: 'button',
-        class: 'pick stage' + (o.picked ? ' picked' : '') + (off ? ' off' : ''),
+        class: 'pick stage' + (o.picked ? ' picked' : '') + (off ? ' off' : '') + (o.banned ? ' banned' : ''),
         'data-stage': o.id,
         'aria-pressed': o.picked ? 'true' : 'false',
         disabled: off,
@@ -34,8 +34,9 @@
         el('span', { class: 'pick-main' }, [
           el('strong', { class: 'pick-name', text: o.name }),
           el('span', { class: 'pick-memo', text: o.effect }),
+          o.banned ? ui.bindLine('stageBan', [el('span', { class: 'bd-text', 'data-ban': '1' }, ui.phrases(o.banReason))]) : null, // T-713（企画書15.6）
         ]),
-        ui.pickCost(ui.fmt.money(o.cost), !o.picked && !o.canPick),
+        ui.pickCost(ui.fmt.money(o.cost), !o.picked && !o.canPick && !o.banned),
         el('span', { class: 'pick-mark', 'aria-hidden': 'true', text: o.picked ? '✓' : '' }),
       ]);
     });
@@ -96,8 +97,13 @@
       // 予算が少なく、買えないものが多い：1年目の演出の発注で、押せない演出が POOR_OFF_MIN 個以上のシードを seed から順に探す
       poor: function (seed) {
         return ui.findSeed(seed, PRESET_TRIES, function (v, s) {
-          return s.phase === 'stage' && v.year === 1 && v.stage.options.filter(function (o) { return !o.canPick; }).length >= POOR_OFF_MIN;
+          return s.phase === 'stage' && v.year === 1 && v.stage.options.filter(function (o) { return !o.canPick && !o.banned; }).length >= POOR_OFF_MIN;
         }) !== null;
+      },
+      // スポンサーの縛りで使えない演出がある（T-713。企画書15.6）：指名のある社の全部（1社は演出の禁止つき）と契約した1年目
+      banned: function (seed) {
+        ui.newGame(seed);
+        return ui.drive(ui.at('stage', 1), ui.signWith(function (o) { return !!o.nominee; })) && view().stage.options.some(function (o) { return o.banned; });
       },
     },
   });

@@ -493,3 +493,15 @@
   color: #6b4a07;
   font-size: var(--fs-min);
 }
+
+/* T-713：降りたスポンサーの行（名前の下に、破った約束） */
+.rs-line-both {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.rs-line-note {
+  color: var(--ink-weak);
+  font-size: var(--fs-min);
+  line-height: 1.35;
+}

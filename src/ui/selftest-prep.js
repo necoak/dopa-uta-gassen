@@ -78,10 +78,28 @@
       var c = ctx.root.querySelector('[data-stage="' + o.id + '"]');
       var has = !!(c && c.querySelector('.pick-short'));
       if (has) short++;
-      if (has !== (!o.picked && !o.canPick)) bad.push(o.id);
+      if (has !== (!o.picked && !o.canPick && !o.banned)) bad.push(o.id);
     });
     if (ctx.params && ctx.params.preset === 'poor' && short === 0) bad.push('見本 poor なのに「予算が足りない」がない');
     return bad.length ? bad.join('、') : { ok: true, detail: '予算が足りない ' + short + ' 個' };
+  }, { screen: 'stage' });
+
+  // T-713（企画書15.6）：スポンサーの縛りで使えない演出（banned）は押せず、理由（banReason）が出る。ほかの演出には出ない
+  ui.registerSelfTest('stage：禁止の演出にだけ理由（view の banReason）が出て、押せない（見本 banned では1つ以上）', function (ctx) {
+    var st = view().stage;
+    var n = 0;
+    for (var i = 0; i < st.options.length; i++) {
+      var o = st.options[i];
+      var c = ctx.root.querySelector('[data-stage="' + o.id + '"]');
+      var why = c.querySelector('[data-ban]');
+      if ((why ? why.textContent : null) !== (o.banned ? o.banReason : null)) return o.id + ' の理由が「' + (why && why.textContent) + '」（view は「' + o.banReason + '」）';
+      if (!o.banned) continue;
+      n++;
+      if (!c.disabled || c.querySelector('.bd-kind').textContent !== '禁止') return o.id + ' が押せるか、「禁止」の印がない';
+      if (Number(getComputedStyle(c).opacity) < 1) return o.id + ' の理由が薄い';
+    }
+    if (ctx.params && ctx.params.preset === 'banned' && !n) return '見本 banned なのに禁止の演出がない';
+    return { ok: true, detail: '禁止 ' + n + '個' };
   }, { screen: 'stage' });
 
   // ---- guest ----

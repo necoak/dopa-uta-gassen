@@ -14,6 +14,8 @@
 //   その枠のおすすめの歌手（recommended.picks。いま入っていなければ）→ イベント枠（config.booking.featureSlot）では テーマに合う歌手（singer.themeFit）→ ほかの歌手、ほかの枠では 歌手（人気の高い順）。
 //   そのあとに、ほかの枠に入れた歌手（押すと移る）、声がけできない歌手（canPick false。理由つき。押せない）。
 //   いまその枠にいる歌手は、一覧の上の欄に出すので一覧に入れない
+// T-713（企画書15.6・16.6）：契約した社の指名の歌手には「○○の指名」の札（slots[].nominatedBy・singer.nominatedBy）。高い画面は枠の行の3行目
+// （紹介の一文の代わり）、低い画面は左の列（「8番目」の代わりに「指名」）、歌手の一覧といまの歌手は印の中。残りは降りる社の分も引いた leftAfterBreaks
 // 歌手の名前には印（ui.singerTag）を付ける（6U2）。「i」はくわしく見るシート（ui.singerInfo）
 (function () {
   'use strict';
@@ -95,9 +97,11 @@
     var changed = (slot.singerId || null) !== (b.recommended.picks[slot.key] || null);
     var feature = slot.key === Dopa.config.booking.featureSlot;
     var hit = feature && !!s && s.themeFit;
-    var pos = el('span', { class: 'bk-pos' + (s && s.farewellHint ? ' has-rumor' : '') }, [
+    var by = slot.nominatedBy;
+    var pos = el('span', { class: 'bk-pos' + (s && s.farewellHint ? ' has-rumor' : '') + (by ? ' has-nominee' : '') }, [
       el('strong', { class: 'bk-pos-name', 'data-nowrap': true, text: slot.short }),
       el('span', { class: 'bk-pos-no', 'data-nowrap': true, text: slot.index + '番目' }),
+      by ? el('span', { class: 'bk-pos-nominee' }, [ui.nomineeChip(by)]) : null,
       s && s.farewellHint ? el('span', { class: 'bk-pos-rumor', 'data-nowrap': true, text: '引退？' }) : null,
     ]);
     var body = s
@@ -114,7 +118,9 @@
             rumor(s),
             changed ? el('span', { class: 'chip bk-changed', 'data-changed': '1', 'data-nowrap': true, text: '変更' }) : null,
           ]),
-          feature
+          by
+            ? el('span', { class: 'bk-sub bk-by' }, [ui.nomineeChip(by, true), feature ? el('span', { class: 'bk-effect' + (hit ? ' on' : ''), 'data-effect': hit ? '1' : '0', 'data-nowrap': true, text: hit ? '★効き目 大' : '★なら効き目 大' }) : null])
+            : feature
             ? el('span', { class: 'bk-sub bk-effect' + (hit ? ' on' : ''), 'data-effect': hit ? '1' : '0', text: hit ? 'テーマに合うので効き目が大きい' : 'テーマに合う歌手だと効き目が大きい' })
             : el('span', { class: 'bk-sub bk-blurb', text: s.blurb }),
         ]),
@@ -130,7 +136,7 @@
     return el('div', { class: 'bk-item' + (s ? '' : ' vacant') }, [
       el('button', {
         type: 'button',
-        class: 'bk-slot' + (s ? '' : ' vacant') + (hit ? ' hit' : '') + (changed ? ' changed' : '') + (sel.just === slot.key ? ' just' : ''),
+        class: 'bk-slot' + (s ? '' : ' vacant') + (hit ? ' hit' : '') + (by ? ' nominated' : '') + (changed ? ' changed' : '') + (sel.just === slot.key ? ' just' : ''),
         'data-slot': slot.key,
         'data-slot-singer': slot.singerId || '',
         'aria-pressed': 'false',
@@ -178,12 +184,12 @@
         el('strong', { class: 'bk-total-num', 'data-nowrap': true, text: ui.fmt.money(value) }),
       ]);
     };
-    var over = b.leftAfter < 0;
+    var over = b.leftAfterBreaks < 0;
     return [
       el('p', { class: 'bk-totals' }, [
         cell('いま払う', b.totals.deposit, 'bk-deposit'),
         cell('発表で払う', b.totals.rest, 'bk-rest'),
-        cell('両方引いた残り', b.leftAfter, 'bk-after' + (over ? ' neg' : '')),
+        cell('両方引いた残り', b.leftAfterBreaks, 'bk-after' + (over ? ' neg' : '')),
       ]),
       over ? el('p', { class: 'bk-over', 'data-over': '1' }, ui.phrases('予算を超える。').concat(['決めると、すぐ', el('span', { class: 'phrase', text: 'ケチ進行' }), 'になる'])) : null,
       ui.primaryRow('決めて先へ', ui.findAction('proceed')),
@@ -219,7 +225,7 @@
         el('div', { class: 'bk-now-who' }, s
           ? [
             el('strong', { class: 'bk-now-name', 'data-name': 'clip', 'data-sname': s.id, text: s.name }),
-            el('span', { class: 'bk-now-tag' }, [ui.singerTag(s, { narrow: true }), el('span', { class: 'bk-cost', 'data-nowrap': true, text: costText(slot) })]),
+            el('span', { class: 'bk-now-tag' }, [ui.singerTag(s, { narrow: true, nominee: true }), el('span', { class: 'bk-cost', 'data-nowrap': true, text: costText(slot) })]),
           ]
           : [el('span', { class: 'bk-now-none', text: 'いまは空き。空けたままなら、打診で埋める' })]),
         clear ? el('button', { type: 'button', class: 'ghost bk-clear', 'data-clear-slot': slot.key, text: '空ける', onclick: tap(function () { change(clear, slot.key); }) }) : null,
@@ -247,7 +253,7 @@
             row.canPick ? el('span', { class: 'bk-cost', 'data-cost': '1', 'data-nowrap': true, text: costText(row) }) : null,
           ]),
           el('span', { class: 'bk-tags' }, [
-            ui.singerTag(s, { face: false, slot: row.slot }),
+            ui.singerTag(s, { face: false, slot: row.slot, nominee: true }),
             rumor(s),
             row.slot ? null : el('span', { class: 'bk-pop', 'data-nowrap': true, text: '人気' + s.popularity }),
           ]),
@@ -370,8 +376,14 @@
         ui.app.events = [];
         return ok;
       }),
+      // 指名の歌手が2組入っている（T-713）：指名のある社の全部と契約した1年目の、開いた直後（枠を求められた指名と、枠は自由の指名）
+      nominee: function (seed) {
+        ui.newGame(seed);
+        return ui.drive(ui.at('booking', 1), ui.signWith(function (o) { return !!o.nominee; })) &&
+          view().booking.slots.filter(function (x) { return !!x.nominatedBy; }).length > 1;
+      },
       // 予算が少なく、声がけで残りが0を割る見込み：seed から順に、spendPick の決まった操作で進めた1年目の声がけ会議で、大トリから前へ
-      // 額の大きい歌手を入れ、決めたあとの残り（leftAfter）が0を割った最初のシード
+      // 額の大きい歌手を入れ、決めたあとの残り（leftAfterBreaks）が0を割った最初のシード
       tight: function (seed) {
         for (var s = seed; s < seed + PRESET_TRIES; s++) {
           ui.newGame(s);
@@ -383,7 +395,7 @@
             if (a) ui.act(a);
           });
           ui.app.events = [];
-          if (view().booking.leftAfter < 0) return true;
+          if (view().booking.leftAfterBreaks < 0) return true;
         }
         return false;
       },

@@ -13,7 +13,8 @@
 //       足す（T-709。7U1：打診・発表・曲順・本番の一覧の行）。opts.slot：枠のキーを渡して札を足す（声がけ会議の途中。booked はまだ無い）
 //     opts.surged：今年急上昇した歌手（singer.surged）なら「話題」の札（ui.surgedChip）を足す（T-710。打診）
 //     opts.fate：引退・活動自粛の短い札（ui.fateChip。T-712）。true なら全部、'last' ならラストステージだけ（曲順・本番）
-//     指名の札（T-613）は「★テーマ」のうしろに足す（slotNominee。いまは何も出さない）
+//     opts.nominee：契約したスポンサーが指名した歌手（singer.nominatedBy）なら指名の札（ui.nomineeChip。src/ui/binds.js）を「★テーマ」のうしろに
+//       足す（T-713。声がけ会議・打診・シート）。true なら「指名」、'full' なら「○○の指名」
 // - ui.singerSheet(v, singerId)：くわしく見るシートの中身（パネル）を作って返す（開け閉めはしない）
 // - ui.singerInfo：シートの開け閉め。open(id)・close()・openId()・queue(id)（見本用：次の flush で開く）・flush()（画面の render の最後に呼ぶ）。
 //     開くと #app の最後に .sg-sheet-wrap を足し、裏の画面に inert を付け、裏の主ボタン（[data-primary]）を押せなくする。
@@ -215,12 +216,12 @@
     if (s.rank) kids.push(el('span', { class: 'sg-rank', 'data-nowrap': true, text: s.rank }));
     if (trait) kids.push(el('span', { class: 'sg-trait', 'data-nowrap': true, text: trait.short }));
     if (theme) kids.push(el('span', { class: 'sg-theme', 'data-nowrap': true, text: '★テーマ' }));
+    if (o.nominee && s.nominatedBy) kids.push(ui.nomineeChip(s.nominatedBy, o.nominee === 'full')); // T-713
     // 声がけの枠の札（T-709。7U1）：opts.booked が true なら今年声をかけた枠（singer.booked）、opts.slot なら渡した枠（声がけ会議の途中）
     var slotKey = o.slot || (o.booked ? s.booked : null);
     if (slotKey) kids.push(ui.slotBadge(slotKey));
     if (o.fate && ui.fateOf(s) && (o.fate === true || o.fate === ui.fateOf(s))) kids.push(ui.fateChip(s, true));
     if (o.surged && s.surged) kids.push(ui.surgedChip(s));
-    // 指名の札（T-613 で足す）：ここ（「★テーマ」のうしろ）に置く
     return el('span', {
       class: 'stag' + (narrow ? ' narrow' : ''),
       'data-stag': narrow ? 'narrow' : 'full',
@@ -332,7 +333,7 @@
         el('div', { class: 'sg-head-main' }, [
           el('h3', { class: 'sg-name', 'data-name': 'sheet', 'data-sname': s.id, text: s.name }),
           el('p', { class: 'sg-head-tags' }, [
-            ui.singerTag(s, { face: false, booked: true, surged: true, fate: true }), // T-710：声がけの枠と今年の話題も
+            ui.singerTag(s, { face: false, booked: true, surged: true, fate: true, nominee: true }), // T-710：声がけの枠と今年の話題も
             s.star ? el('span', { class: 'sg-star', 'data-star': '1', 'data-nowrap': true, text: '名物歌手' }) : null,
           ]),
         ]),
@@ -363,6 +364,7 @@
           s.surged ? row('今年の話題', '本番に出ると視聴率が上がる。トリ・大トリなら大きく上がる', 'surged', 'hot') : null, // T-710（企画書16.4）
           fate ? row(fate.head, fate.text, 'fate', 'fate') : null, // T-709（うわさ）・T-712
           bookedText(v, s) ? row('声がけ', bookedText(v, s), 'booked') : null,
+          ui.nomineeText(v, s.id) ? row('指名', ui.nomineeText(v, s.id), 'nominee', 'nominee') : null, // T-713（企画書15.2・15.6）
           row('今年のテーマ', ui.singerThemeText(v, s), 'theme', s.themeFit ? 'fit' : null),
         ]),
         el('div', { class: 'sg-rels' }, [

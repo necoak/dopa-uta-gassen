@@ -2,7 +2,7 @@
 // docs/api.md 4節（result の actions の並び、finish のあと）・5節（nextYear・retire・toEnding・finish）・7節の result・ending。D-008・D-016・D-042）。
 // どちらも view を描き、actions() が出した操作をそのまま出すだけ（UC2）。続投・更迭・勇退の判定はエンジンの view（verdict・canRetire）を読む。
 // - result：平均視聴率と目標・届いたか、他局トップとの差、最終評価、続投の判定と次の目標、組の勝ち負け、他局、お金の使いみち、
-//   ケチ進行の記録、スポンサーの条件、翌年の差し引き（長い部分は .scroll の箱）。
+//   ケチ進行の記録、縛りを破って降りたスポンサー（sponsorBroken。T-713）、翌年の差し引き（前借りの分だけ。長い部分は .scroll の箱）。
 //   主ボタンは actions() のとおり：続投・目標に届かず＝「次の年へ」（nextYear）、更迭＝「結果カードへ」（toEnding）。
 //   勇退を選べる年（canRetire）だけ「勇退する」（retire）を出す。取り返せない選択なので data-confirm の2回押しにし、主ボタンの上に置く（V1）。
 //   「次の年へ」を押したら、引退・デビューの知らせを作る（ui.newYearNotice。次の年の 4月1日の year の画面が出す）
@@ -112,7 +112,9 @@
 
   function line(label, value, attrs) {
     return el('li', { class: 'rs-line' + (attrs && attrs.cls ? ' ' + attrs.cls : '') }, [
-      el('span', { class: 'rs-line-label', 'data-name': attrs && attrs.name ? 'clip' : null, text: label }),
+      attrs && attrs.note
+        ? el('span', { class: 'rs-line-both' }, [el('span', { class: 'rs-line-label', 'data-name': 'clip', text: label }), el('span', { class: 'rs-line-note', text: attrs.note })])
+        : el('span', { class: 'rs-line-label', 'data-name': attrs && attrs.name ? 'clip' : null, text: label }),
       el('strong', { class: 'rs-line-value' + (attrs && attrs.valueCls ? ' ' + attrs.valueCls : ''), 'data-nowrap': true, text: value }),
     ]);
   }
@@ -155,16 +157,17 @@
         })),
       ])
       : null;
-    var sponsors = r.sponsorChecks.length
-      ? block('sponsors', 'スポンサーの条件', [
-        el('ul', { class: 'rs-lines' }, r.sponsorChecks.map(function (x) {
-          return line(x.name, x.met ? '達成' : '未達', { name: true, valueCls: x.met ? 'ok' : 'ng' });
+    // T-713（企画書15.6）：約束を破られて降りた社と、減った協賛。いなければ出さない
+    var sponsors = r.sponsorBroken.length
+      ? block('sponsors', '約束を破って降りたスポンサー', [
+        el('ul', { class: 'rs-lines' }, r.sponsorBroken.map(function (x) {
+          return line(x.name, ui.fmt.delta(-x.amount), { name: true, valueCls: 'delta down', note: x.text });
         })),
       ])
       : null;
     var penalty = block('penalty', '翌年の差し引き', [
       el('ul', { class: 'rs-lines' }, [
-        line('翌年の予算会議で引く額', r.nextBudgetPenalty > 0 ? ui.fmt.money(r.nextBudgetPenalty) : 'なし', { valueCls: r.nextBudgetPenalty > 0 ? 'neg' : null }),
+        line('前借りの分（翌年の予算会議で引く）', r.nextBudgetPenalty > 0 ? ui.fmt.money(r.nextBudgetPenalty) : 'なし', { valueCls: r.nextBudgetPenalty > 0 ? 'neg' : null }),
       ]),
     ]);
     return el('div', { class: 'rs-detail scroll', 'aria-label': '結果の記録' }, [last, teams, rivals, money, cuts, sponsors, penalty]);
@@ -370,10 +373,9 @@
       retire: resultWhere(function (r) { return r.canRetire; }),
       // ラストステージの歌手がいた年（T-712）：1つだけの年
       last: resultWhere(function (r) { return r.lastStage.length === 1; }),
-      // スポンサーの条件を落とし、翌年の予算会議で引く額（nextBudgetPenalty）が0でない（T-306。宿題 H-040 の (4)）
-      penalty: resultWhere(function (r) {
-        return r.nextBudgetPenalty > 0 && r.sponsorChecks.some(function (x) { return !x.met; });
-      }),
+      // 前借りをして、翌年の予算会議で引く額（nextBudgetPenalty）が0でない（T-306。宿題 H-040 の (4)。T-713：スポンサーの条件の分がなくなり、
+      // 前借りの年だけになった）
+      penalty: resultWhere(function (r) { return r.nextBudgetPenalty > 0; }),
     },
   });
 

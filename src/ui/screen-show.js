@@ -2,7 +2,7 @@
 // docs/api.md 4節・4.1節・5節（swap・perform・proceed）・6節（performed）・7節の order・show、9.5節の秒数。D-015）。
 // どちらも view を描き、actions() が出した操作をそのまま出すだけ（UC2）。押せるかどうかは actions() で決める。
 // - order：出る順（位置の名前・時刻・組・名前）、急な話の時刻（guestAt）、見込み（outlook.label）、約束を守る・破るの見込み（T-711。
-//   order.adjust・adjustCost・leftAfterAdjust・slots[].surgedBoost）。▲▼で隣の組と入れ替える（swap { a, b }。a < b。ui.findActionWith で
+//   order.adjust・adjustCost・leftAfterBreaks（枠を破られて降りる社の協賛も引いた残り。T-713）・slots[].surgedBoost）。▲▼で隣の組と入れ替える（swap { a, b }。a < b。ui.findActionWith で
 //   actions() から引く）。そのまま「決めて先へ」で進める（最少1タップ。調整があるときだけ2回押し）
 // - show：本番は自動で進む（D-015）。config.timing の秒数ごとに perform を出す（最初の1組は showOpen、そのあとは perform 秒）。
 //   止める・早送りは年の進行と同じ状態（app.js の ui.pace）。全員のあと（done）は主ボタン「結果へ」（proceed）。
@@ -361,10 +361,10 @@
     var main = push && !change ? push.x : hot ? hot.x : change ? change.who : hots.filter(closingOf).pop() || hots[0] || null;
     var right;
     if (pay) {
-      var neg = o.leftAfterAdjust < 0;
+      var neg = o.leftAfterBreaks < 0;
       right = [
         item('調整費', ui.fmt.money(o.adjustCost), 'od-cost'),
-        el('span', { class: 'od-pay-item', 'data-nowrap': true }, ['残り ', el('strong', { class: 'od-left-after' + (neg ? ' neg' : ''), text: ui.fmt.money(o.leftAfterAdjust) }), neg ? el('span', { class: 'od-cut', text: '→ケチ進行' }) : null]),
+        el('span', { class: 'od-pay-item', 'data-nowrap': true }, ['残り ', el('strong', { class: 'od-left-after' + (neg ? ' neg' : ''), text: ui.fmt.money(o.leftAfterBreaks) }), neg ? el('span', { class: 'od-cut', text: '→ケチ進行' }) : null]),
         el('span', { class: 'od-pay-item od-mood', 'data-name': 'clip', 'data-mood': String(o.adjust.length), text: '機嫌↓ ' + moodWho(v, o) }),
         el('span', { class: 'od-more', text: '出来が下振れしやすい' }),
       ];
@@ -1213,7 +1213,7 @@
       adjust: function (seed) {
         return hotOrder(seed, false, function (hot, o) {
           var after = hotTo(hot, o.ootoriIndex);
-          return after.adjust.length > 0 && after.leftAfterAdjust >= 0;
+          return after.adjust.length > 0 && after.leftAfterBreaks >= 0;
         });
       },
       // 打診で呼んだラストステージの歌手が大トリに立ち、はじめから調整がある（動かす前。T-712）。大トリを約束した歌手は引退でなく（戻すと
@@ -1221,14 +1221,14 @@
       last: function (seed) {
         return lastOrder(seed, function (o) {
           var p = pushOf(o);
-          return !!p && o.leftAfterAdjust >= 0 && !findBy(o.slots, 'singerId', p.back).lastStage && !!hotToMove(o);
+          return !!p && o.leftAfterBreaks >= 0 && !findBy(o.slots, 'singerId', p.back).lastStage && !!hotToMove(o);
         });
       },
       // 確定の1回目を押したところ（払うと残りが0を割って、ケチ進行になる年。字がいちばん多い）
       confirm: function (seed) {
         var ok = hotOrder(seed, true, function (hot, o) {
           var after = hotTo(hot, o.ootoriIndex);
-          return after.adjust.length > 0 && after.leftAfterAdjust < 0;
+          return after.adjust.length > 0 && after.leftAfterBreaks < 0;
         });
         if (ok) ui.orderAsk.queue();
         return ok;
@@ -1296,7 +1296,7 @@
       hot: function (seed) {
         if (!hotOrder(seed, false, function (hot, o) {
           var after = hotTo(hot, o.toriIndex);
-          return after.adjust.length > 0 && after.leftAfterAdjust >= 0;
+          return after.adjust.length > 0 && after.leftAfterBreaks >= 0;
         })) return false;
         ui.act(ui.findAction('proceed'));
         if (!ui.drive(ui.at('show', 1))) return false;

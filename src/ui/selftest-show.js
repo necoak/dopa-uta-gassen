@@ -217,8 +217,8 @@
     if (!!root.querySelector('[data-restore]') !== pay) return '「約束に戻す」の有無が違う';
     if (!pay) return null;
     var text = function (sel) { var n = box.querySelector(sel); return n ? n.innerText : null; };
-    if (text('.od-cost') !== ui.fmt.money(o.adjustCost) || text('.od-left-after') !== ui.fmt.money(o.leftAfterAdjust)) return '見込みが ' + text('.od-cost') + '・' + text('.od-left-after') + '（view は ' + o.adjustCost + '・' + o.leftAfterAdjust + '）';
-    if (!!box.querySelector('.od-cut') !== (o.leftAfterAdjust < 0)) return '残りが0を割るときの「ケチ進行」が違う';
+    if (text('.od-cost') !== ui.fmt.money(o.adjustCost) || text('.od-left-after') !== ui.fmt.money(o.leftAfterBreaks)) return '見込みが ' + text('.od-cost') + '・' + text('.od-left-after') + '（view は ' + o.adjustCost + '・' + o.leftAfterBreaks + '）';
+    if (!!box.querySelector('.od-cut') !== (o.leftAfterBreaks < 0)) return '残りが0を割るときの「ケチ進行」が違う';
     var who = o.adjust.length > 1 ? o.adjust.length + '組' : findBy(view().singers, 'id', o.adjust[0].singerId).name;
     if (text('.od-mood').indexOf('機嫌↓') !== 0 || text('.od-mood').indexOf(who) < 0) return '機嫌の下がりが「' + text('.od-mood') + '」（' + who + '）';
     if (b.innerText.indexOf(ui.fmt.money(o.adjustCost)) < 0) return '主ボタンに調整費がない';
@@ -299,7 +299,7 @@
       if (stateText() !== before || ui.app.screen !== 'order') return '1回目で進んだ';
       if (!ui.orderAsk.on() || prim().getAttribute('aria-pressed') !== 'true' || prim().innerText.indexOf('もう一度') < 0) return '1回目で確かめにならない';
       var seen = ctx.root.querySelector('.od-deal').innerText;
-      var miss = [ui.fmt.money(o.adjustCost), ui.fmt.money(o.leftAfterAdjust), '機嫌', '出来が下振れしやすい'].filter(function (w) { return seen.indexOf(w) < 0; });
+      var miss = [ui.fmt.money(o.adjustCost), ui.fmt.money(o.leftAfterBreaks), '機嫌', '出来が下振れしやすい'].filter(function (w) { return seen.indexOf(w) < 0; });
       if (miss.length) return '確かめのあいだに見えない字：' + miss.join('・');
       if (!inViewport(ctx.root.querySelector('.od-deal')) || ctx.root.querySelector('.od-deal').closest('.scroll')) return '確かめの箱が、一覧を送ると隠れる所にある';
       tapAt(prim(), ui.orderAsk.at(), ui.notice.tapGuardMs - 1);
@@ -309,7 +309,7 @@
       prim().click();
       tapAt(prim(), ui.orderAsk.at(), ui.notice.tapGuardMs);
       if (ui.app.state.phase === 'order') return '2回目で決まらない';
-      if (view().budget.left !== o.leftAfterAdjust) return '払ったあとの残りが ' + view().budget.left + '（見込みは ' + o.leftAfterAdjust + '）';
+      if (view().budget.left !== o.leftAfterBreaks) return '払ったあとの残りが ' + view().budget.left + '（見込みは ' + o.leftAfterBreaks + '）';
       if (!ui.app.events.some(function (e) { return e.type === 'bookingMoved' && e.cost === o.adjustCost && e.moves.length === o.adjust.length; })) return 'イベント bookingMoved が見込みと違う';
       return { ok: true, detail: detail.concat('調整費 ' + ui.fmt.money(o.adjustCost) + ' は2回押し').join('・') };
     });
@@ -424,8 +424,9 @@
   // 「行き先に別の話題の歌手がいる」「印が2つ以上の行」などを、ここで見る。見本なしで開いた order だけが使う（見本ごとに同じことを繰り返さない）
   // シード 2 は3年目に大トリも別の話題の歌手（トリへだけ勧める）、5 は1年目に1組目とイベント枠を入れ替えると約束・話題・★効くが1行にそろう、
   // 8 は2年目に2と同じ形で約束のない歌手が2組、10 は1年目にイベント枠で「★効く」の
-  // 話題の歌手がいる（qa が回434 で落ちるのを見つけた年）。多くのシードでは、作った人と qa が shot の --eval で見る
-  var YEAR_SEEDS = [2, 5, 8, 10];
+  // 話題の歌手がいる（qa が回434 で落ちるのを見つけた年）、7 は2年目に、約束のない歌手どうしが隣り合い、入れ替えても「トリへ」「大トリへ」が残る
+  // （T-713 で足した。スポンサーの縛りで声がけの顔ぶれが変わり、上の4つではその形がなくなったため）。多くのシードでは、作った人と qa が shot の --eval で見る
+  var YEAR_SEEDS = [2, 5, 7, 8, 10];
   var YEAR_LAST = 3;
   var yearStates = null;
   function orderYears() {

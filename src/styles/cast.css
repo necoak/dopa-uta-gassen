@@ -1178,3 +1178,45 @@ div.of-row.st-cast {
     content: none;
   }
 }
+
+/* T-713（企画書15.6）：指名の歌手の札。低い画面の顔だけの札では、枠の札のすぐ上に「指名」 */
+.of-bkc-nominee {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 18px;
+  display: flex;
+  justify-content: center;
+}
+/* 高い画面の升：枠の札と同じ行に入れて、升を高くしない（引退の歌手 .fated と同じく「声」を省く） */
+.of-bk .stag > .sg-nominee {
+  order: 2;
+  padding: 0 2px;
+}
+.of-bk.nominated .stag > .sg-surged {
+  padding: 0 2px;
+}
+.of-bk.nominated .sg-booked {
+  padding: 0 3px;
+}
+.of-bk.nominated .sg-booked::before {
+  content: none;
+}
+.of-bk.armed .stag > .sg-nominee {
+  display: none;
+}
+.an-card .bd-bar {
+  margin: 2px 0;
+}
+.announce.rows-narrow .an-card .bd-bar {
+  margin: 0;
+}
+/* 幅320：約束の行を1行に入れ、8組を送らずに見せるため、反応は見出し（「他局の反応」）を省いて1行にする（文が「他局は…」で始まる） */
+@media (max-width: 339px) {
+  .announce.rows-narrow .an-card .bd-bar {
+    margin: 0 -7px;
+  }
+  .bd-bar + .an-rival .an-rival-label {
+    display: none;
+  }
+}

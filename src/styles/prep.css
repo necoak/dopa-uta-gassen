@@ -63,3 +63,16 @@
   color: #6b4a07;
   font-weight: 700;
 }
+
+/* スポンサーとの約束で使えない演出（T-713）：理由は薄くしない（押せない形は地と字の色で見せる） */
+.screen button.pick.banned {
+  opacity: 1;
+  background: var(--bg);
+}
+.banned .pick-name,
+.banned .pick-cost {
+  color: var(--ink-weak);
+}
+.banned .bd {
+  flex-wrap: nowrap;
+}

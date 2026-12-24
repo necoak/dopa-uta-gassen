@@ -225,28 +225,31 @@
     var v = view();
     var sp = v.sponsor;
     var picked = sp.options.filter(function (o) { return o.picked; }).length;
+    // T-713（企画書15.6）：1社に、社名・協賛の額と、縛りを1つ1行（印＋ひと言）。指名の歌手は契約の前に、共通の印と枠を見せる。
+    // くわしく見る「i」は、選ぶボタンの中に入れず右に重ねる（押す場所がぶつからない）
     var cards = sp.options.map(function (o) {
       var action = ui.findAction('toggleSponsor', 'sponsor', o.id);
       var off = !action || (!o.picked && !o.canPick);
-      return el('button', {
+      return el('div', { class: 'sp-item' }, [el('button', {
         type: 'button',
-        class: 'pick sponsor' + (o.picked ? ' picked' : '') + (off ? ' off' : ''),
+        class: 'pick sponsor' + (o.picked ? ' picked' : '') + (off ? ' off' : '') + (o.nominee ? ' has-info' : ''),
         'data-sponsor': o.id,
         'aria-pressed': o.picked ? 'true' : 'false',
         disabled: off,
         onclick: function () { run(action); },
       }, [
-        el('span', { class: 'pick-main' }, [
+        el('span', { class: 'sp-top' }, [
           el('span', { class: 'pick-title' }, [el('strong', { class: 'pick-name', text: o.name }), el('span', { class: 'chip', text: o.industry })]),
-          el('span', { class: 'pick-memo', text: '条件：' + o.condition }),
+          el('span', { class: 'pick-cost add', 'data-nowrap': true, text: ui.fmt.delta(o.add) }),
+          el('span', { class: 'pick-mark', 'aria-hidden': 'true', text: o.picked ? '✓' : '' }),
         ]),
-        el('span', { class: 'pick-cost add', 'data-nowrap': true, text: ui.fmt.delta(o.add) }),
-        el('span', { class: 'pick-mark', 'aria-hidden': 'true', text: o.picked ? '✓' : '' }),
-      ]);
+      ].concat(o.binds.map(function (b) {
+        return b.key === 'nominate' ? ui.nomineeLine(v, o.nominee) : ui.bindLine(b.key, [el('span', { class: 'bd-text', text: b.text })]);
+      }))), o.nominee ? ui.singerInfoButton(o.nominee.singerId) : null]);
     });
     root.appendChild(
       el('div', { class: 'screen meeting sponsor fit' }, [
-        ui.eventHead(v, 'スポンサー営業', '予算が増えるかわりに条件がつく。条件を落とすと翌年の予算が減る。'),
+        ui.eventHead(v, 'スポンサー営業', '約束を破ると、その場で降りて協賛の分が減る'),
         el('p', { class: 'sp-count' }, [
           el('span', { 'data-nowrap': true }, ['選んだ ', el('strong', { class: 'sp-picked', text: String(picked) }), ' / ' + sp.max + '社']),
           el('span', { 'data-nowrap': true }, ['協賛の合計 ', el('strong', { class: 'sp-total', text: ui.fmt.delta(sp.addTotal) })]),
@@ -255,6 +258,7 @@
         primary('決めて先へ', ui.findAction('proceed')),
       ]),
     );
+    ui.singerInfo.flush(); // 描き直したら、開いていたシートを閉じた形にそろえる（T-713）
   }
 
   // ---- 見本（決まったシードと決まった操作。UC5） ----
@@ -275,22 +279,6 @@
 
   var JACKPOT_TRIES = 200; // 大当たりの見本を探すシードの数（ゲームの数ではない）
   var TIGHT_TRIES = 200; // plan:tight を探すシードの数（ゲームの数ではない。T-306）
-  var TIGHT_SKIP = 1; // plan:tight の決まった操作：スポンサー営業で、view.sponsor.options の並びの先頭から飛ばす数（T-306）
-
-  // plan:tight の決まった操作（T-306）：スポンサー営業では、並びの先頭 TIGHT_SKIP 社を飛ばし、選べるものを順に上限まで選んで進む。
-  // ほかの phase は見本の決まった進め方（ui.drive の既定）。条件を落とすと翌年の予算が減り、企画会議で払えない司会が出る年がある
-  function tightPick(state, acts) {
-    if (state.phase !== 'sponsor') return null;
-    var sp = Dopa.engine.view(state).sponsor;
-    var picked = sp.options.filter(function (o) { return o.picked; }).length;
-    for (var i = TIGHT_SKIP; i < sp.options.length && picked < sp.max; i++) {
-      var o = sp.options[i];
-      if (o.picked || !o.canPick) continue;
-      for (var j = 0; j < acts.length; j++) if (acts[j].type === 'toggleSponsor' && acts[j].sponsor === o.id) return acts[j];
-    }
-    for (var k = 0; k < acts.length; k++) if (acts[k].type === 'proceed') return acts[k];
-    return null;
-  }
 
   ui.defineScreen('budget', {
     render: renderBudget,
@@ -341,15 +329,16 @@
         return p.canProceed && p.themes.some(function (t) { return t.picked && t.id !== rec.theme; }) &&
           p.hosts.some(function (h) { return h.picked && h.id !== rec.host; });
       }),
-      // 残りが少なく、払えない司会（canPick false）がある企画会議（T-306。宿題 H-034 の (1)(2)）。seed から順に、tightPick の決まった操作で
-      // 進めて、そうなる最初の企画会議を探す。T-607 から：着いたときにおすすめのテーマと司会（払える司会）が選ばれているので、そのまま
+      // 残りが少なく、払えない司会（canPick false）がある企画会議（T-306。宿題 H-034 の (1)(2)）。seed から順に、見本の決まった
+      // 進め方（ui.drive）で、そうなる最初の企画会議を探す。T-713 から：条件を落として翌年の予算が減ることがなくなったので、払えない司会が出るのは
+      // 前の年に前借りをした年（スポンサーを決まった選び方で落とす tightPick はやめた）。T-607 から：着いたときにおすすめのテーマと司会（払える司会）が選ばれているので、そのまま
       // （選んだあとの残りが出る。前の「はじめのテーマと、はじめの選べる司会を選ぶ」は T-606 から作れない）
       tight: function (seed) {
         for (var s = seed; s < seed + TIGHT_TRIES; s++) {
           ui.newGame(s);
           var ok = ui.drive(function (v, st) {
             return st.phase === 'ending' || (st.phase === 'plan' && v.plan.hosts.some(function (h) { return !h.canPick; }));
-          }, tightPick);
+          });
           if (!ok || ui.app.state.phase !== 'plan') continue;
           return view().plan.canProceed && view().plan.hosts.some(function (h) { return !h.canPick; });
         }
@@ -360,6 +349,9 @@
 
   ui.defineScreen('sponsor', {
     render: renderSponsor,
+    leave: function () {
+      ui.singerInfo.close(); // T-713：指名の歌手のシート
+    },
     // （なし）＝1年目の開いた直後（T-606 から、おすすめの社が選ばれた状態で始まる＝docs/api.md 11.3 (r1')）
     open: openAt('sponsor', 1),
     presets: {
