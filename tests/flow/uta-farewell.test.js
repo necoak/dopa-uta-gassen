@@ -17,7 +17,6 @@ const { D, plain, r1, EPS, byType, clone, load, scaffold, apply, stepAction, rea
 
 const JUNE1 = D.dayIndexOf(6, 1); // D-082 (1)：宣言は6月1日から
 const BEFORE_OFFER = D.dayIndexOf(9, 4); // D-082 (1)：打診（9月5日）の前の日まで
-const OOTORI = 8; // 16.7：大トリ＝8番目
 
 // ---------------------------------------------------------------------------
 // 16.5 宣言の時期・知らせ・だれが宣言するか
@@ -387,6 +386,7 @@ test('16.5・16.7 大トリのしわ寄せ：受けてもらった引退の歌�
   let moved = 0;
   let empty = 0;
   let back = 0;
+  let dropped = 0; // 大トリを指名していた会社が降りる場面
   farewellOffers(x, 300, (seed, s, v, rows) => {
     const r = rows[seed % rows.length];
     const special = seed % 2 === 0;
@@ -399,7 +399,8 @@ test('16.5・16.7 大トリのしわ寄せ：受けてもらった引退の歌�
     if (x.E.actions(t).some((a) => a.type === 'autoOffer')) t = apply(x.E, t, { type: 'autoOffer' }).state;
     t = reach(x.E, t, 'order');
     const order = x.E.view(t).order;
-    assert.equal(order.slots[OOTORI - 1].singerId, r.singerId, `seed ${seed}：引退の歌手が大トリでない`);
+    // 大トリは最後の1組（2節。降板で7組になった年は7番目）
+    assert.equal(order.slots[order.slots.length - 1].singerId, r.singerId, `seed ${seed}：引退の歌手が大トリでない`);
     assert.deepEqual(plain(order.adjust.map((q) => q.singerId)), ootori ? [ootori.id] : [], `seed ${seed}：曲順の調整`);
     if (!ootori) { empty += 1; assert.equal(order.adjustCost, 0); return; }
     moved += 1;
@@ -407,9 +408,17 @@ test('16.5・16.7 大トリのしわ寄せ：受けてもらった引退の歌�
     assert.equal(adj.cost, r.displaces.cost, `seed ${seed}：調整費が頼む前に見えた額と違う`);
     assert.ok(adj.cost > 0 && adj.mood < 0);
     assert.equal(order.leftAfterAdjust, r1(x.E.view(t).budget.left - adj.cost));
-    // そのまま確定：調整費を払い、動かされた歌手の機嫌が下がる
+    // 15.6・D-074 (b4)・docs/api.md 12.3：引退の歌手に大トリを譲るのはプレイヤーの選択なので、大トリを指名していた会社は「曲順で動かした」で降りる。確定の前に見える
+    const owed = x.E.view(t).policy.binds.filter((q) => q.key === 'nominate' && q.slot === 'ootori' && q.singerId === ootori.id && !q.off).map((q) => q.sponsorId);
+    assert.deepEqual(plain(order.breaks.map((q) => q.sponsorId)), plain(owed), `seed ${seed}：確定の前に見える撤退`);
+    const lost = order.breaks.reduce((a, q) => a + q.amount, 0);
+    for (const q of order.breaks) assert.equal(q.amount, x.Dopa.config.sponsor.options.find((o) => o.id === q.sponsorId).add, `seed ${seed}：引く額`);
+    assert.ok(Math.abs(order.leftAfterBreaks - (order.leftAfterAdjust - lost)) < 1e-9, `seed ${seed}：撤退のあとの残りの見込み`);
+    if (owed.length) dropped += 1;
+    // そのまま確定：調整費を払い、動かされた歌手の機嫌が下がる（指名の会社があれば降りて、協賛の額も引かれる）
     const fixed = apply(x.E, t, { type: 'proceed' });
-    assert.equal(x.E.view(fixed.state).budget.left, order.leftAfterAdjust, `seed ${seed}：確定の残り`);
+    assert.equal(x.E.view(fixed.state).budget.left, order.leftAfterBreaks, `seed ${seed}：確定の残り`);
+    assert.deepEqual(plain(byType(fixed.events, 'sponsorBroken').map((q) => q.sponsorId)), plain(owed), `seed ${seed}：降りた会社`);
     assert.deepEqual(M.starting(M.linesOf(x.E, fixed.state, ootori.name), '調整費').map((l) => l.value), [-adj.cost]);
     if (fixed.state.phase !== 'cut') {
       const live = reach(x.E, fixed.state, 'show');
@@ -417,15 +426,17 @@ test('16.5・16.7 大トリのしわ寄せ：受けてもらった引退の歌�
     }
     // 元に戻す：大トリの約束の歌手と入れ替える
     const at = order.slots.findIndex((q) => q.singerId === ootori.id);
-    const u = apply(x.E, t, { type: 'swap', a: Math.min(at, OOTORI - 1), b: Math.max(at, OOTORI - 1) }).state;
+    const end = order.slots.length - 1;
+    const u = apply(x.E, t, { type: 'swap', a: Math.min(at, end), b: Math.max(at, end) }).state;
     assert.deepEqual(plain(x.E.view(u).order.adjust), [], `seed ${seed}：戻しても調整が残る`);
     assert.equal(x.E.view(u).order.adjustCost, 0);
+    assert.deepEqual(plain(x.E.view(u).order.breaks), [], `seed ${seed}：戻しても撤退の見込みが残る`);
     const kept = apply(x.E, u, { type: 'proceed' });
     assert.equal(x.E.view(kept.state).budget.left, x.E.view(u).budget.left, `seed ${seed}：戻したのに払った`);
     assert.equal(byType(kept.events, 'bookingMoved').length, 0);
     back += 1;
   });
-  assert.ok(moved >= 30 && back === moved, `大トリを譲った ${moved}・大トリに声がけなし ${empty}・戻した ${back}`);
+  assert.ok(moved >= 30 && back === moved && dropped >= 1, `大トリを譲った ${moved}・大トリに声がけなし ${empty}・戻した ${back}・指名の会社が降りる ${dropped}`);
 });
 
 // ---------------------------------------------------------------------------
@@ -446,7 +457,8 @@ test('16.7・D-074 (b11)・D-082 sim の2つの AI が声がけの歌手を動�
         for (const e of byType(r.events, 'bookingMoved')) {
           const v = x.E.view(before);
           const ootori = v.singers.find((q) => q.booked === 'ootori');
-          const last = v.order.slots[OOTORI - 1] && v.singers.find((q) => q.id === v.order.slots[OOTORI - 1].singerId);
+          // 大トリは最後の1組（2節。降板で7組になった年は7番目。前の期待は8番目の決め打ち）
+          const last = v.singers.find((q) => q.id === v.order.slots[v.order.slots.length - 1].singerId);
           assert.ok(last && last.lastStage && !last.booked, `${policy} seed ${seed}・${before.year}年目：大トリが打診のラストステージの歌手でないのに動かした`);
           assert.ok(ootori, `${policy} seed ${seed}：大トリの声がけがないのに動かした`);
           assert.deepEqual(plain(e.moves.map((m) => m.singerId)), [ootori.id], `${policy} seed ${seed}：大トリ以外の約束の歌手を動かした`);

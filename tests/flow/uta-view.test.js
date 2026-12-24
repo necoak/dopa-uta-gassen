@@ -175,13 +175,28 @@ test('15.5 今年の方針：1行の形（テーマ（だれに効くか）｜�
   const themeById = Object.fromEntries(C.plan.themes.map((t) => [t.id, t]));
   let withTheme = 0;
   let replaced = 0;
+  let binds = 0;
   for (let seed = 1; seed <= 30; seed += 1) {
     let s = E.create({ seed });
     let host = null;
     for (let i = 0; i < 40000 && s.phase !== 'ending' && s.year <= 3; i += 1) {
       const v = E.view(s);
       const p = v.policy;
-      assert.deepEqual(D.plain(p.binds), [], 'binds は T-612 まで空');
+      // 15.5「スポンサーの縛りがあれば」・16.7「縛りは3種類」・15.6「撤退」：いま契約している会社の縛りだけが出る（契約がなければ空。前の期待は「T-612 まで空」）
+      {
+        const signed = (s.choices && s.choices.sponsors) || [];
+        const want = D.plain(C.sponsor.options.filter((o) => signed.includes(o.id)).flatMap((o) => o.binds.map((b) => `${o.id} ${b.key}`)));
+        const rows = D.plain(p.binds);
+        assert.deepEqual(rows.map((b) => `${b.sponsorId} ${b.key}`).sort(), want.sort(), `seed ${seed} ${s.phase}：契約した社の縛りがそろわない`);
+        for (const b of rows) {
+          assert.ok(['nominate', 'castCount', 'stageBan'].includes(b.key));
+          assert.ok(b.text.length > 0 && b.screens.length > 0, `${b.sponsorId} ${b.key}`);
+          // 15.5「打診・演出の発注・曲順の画面の上にも…その画面に効く縛りを先に」：出演の要求は打診、演出の禁止は演出の発注、指名は打診と曲順に効く
+          const need = { nominate: ['offer', 'order'], castCount: ['offer'], stageBan: ['stage'] }[b.key];
+          assert.ok(need.every((ph) => b.screens.includes(ph)), `${b.key} が効く画面：${b.screens}`);
+          binds += 1;
+        }
+      }
       assert.ok(p.line.endsWith(`目標 ${Number(s.target).toFixed(C.rating.decimals)}%`), `行の終わりは目標：${p.line}`);
       if (s.phase === 'year' && s.day === 0) host = null;
       const ch = s.choices || {};
@@ -206,6 +221,7 @@ test('15.5 今年の方針：1行の形（テーマ（だれに効くか）｜�
     }
   }
   assert.ok(withTheme > 1000, `テーマを決めたあとの view を確かめた数 ${withTheme}`);
+  assert.ok(binds > 1000, `縛りのある view を確かめた数 ${binds}`);
   assert.ok(replaced >= 1, 'ケチ進行で司会が替わった場面が1つもなかった（このシード・方針では起きない）');
 });
 

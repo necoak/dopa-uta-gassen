@@ -26,10 +26,10 @@
 //   rfx      docs/qa/fx-check.tpl.js の全節（boot・budget・preset・real・title・titlereal・offer・offerpreset・news・newsreal・newspreset・year・yearpreset・
 //            show・showfast・showctl・showguest・showreopen・showpreset・result・resultpreset）を既定（reduce）と --motion normal の両方で（newsreal は幅320も）。
 //            1回ずつ shot を起動し、式（__MODE__）を替える。演出の【動き】の回帰
-//   rmin     docs/qa/min-play.tpl.js の通しプレイ：seed 6・43・75 の2社（勇退つき。回418 で探し直した）と seed 1〜150 の0社（50ずつ3回）を既定と normal で、
+//   rmin     docs/qa/min-play.tpl.js の通しプレイ：seed 125・172・225 の2社（勇退つき。回448 で探し直した）と seed 1〜150 の0社（50ずつ3回）を既定と normal で、
 //            本物のタイマーで1年を通す __TIMER__ = 1 を1回、「止める」「代わりを探す」を押す形（止める形）を1回。1期＝最少のタップの確かめ
 //   rresume  docs/qa/resume-play.tpl.js：年の始めごとに保存から開き直して通す。seed 17・654・1091 の2社を既定と normal で、seed 4・6 の0社を既定で（どちらもケチ進行を通る。T-620・回405。回409 で育成スピンを外したあとの乱数の通り道で探し直した）
-//   rplay    UTA_PLAY_RUNS=10000 node --test tests/flow/uta-play.test.js（通しプレイ1万回。約7分）
+//   rplay    UTA_PLAY_RUNS=10000 node --test tests/flow/uta-play.test.js tests/flow/uta-play-save.test.js（通しプレイ1万回。ランダムな操作と保存の往復。回448 で2ファイルに分けた）
 //   式は shot の --eval で回す。式が 'skip' を返した・結果の行がなかった・NG の行があった・shot が不合格だった、のどれでも、その回は不合格（式の引数の間違いで「何も確かめていないのに合格」にならない）。
 //   式のひな形の __名前__ を替え残したら、その回は不合格（ひな形に目印を足して、ここに足し忘れたとき）。
 //   --release と一緒に付けたもの：--quick はバランス（sim）だけを省く（総合テストの5段は省かない）。--shot は画面の段だけに効く（総合テストの5段は、もともと e2e でなく shot で回す）。
@@ -172,11 +172,11 @@ const evalPlan = {
     const runs = [];
     for (const motion of ['reduce', 'normal']) {
       const m = motion === 'reduce' ? '既定' : 'normal';
-      runs.push({ label: `min-play seed 6・43・75 の2社・勇退（${m}）`, tpl: 'docs/qa/min-play.tpl.js', subs: minSubs({ seeds: [6, 43, 75], spon: 2, retire: 1 }), targets: ['title'], noPresets: true, motion });
+      runs.push({ label: `min-play seed 125・172・225 の2社・勇退（${m}）`, tpl: 'docs/qa/min-play.tpl.js', subs: minSubs({ seeds: [125, 172, 225], spon: 2, retire: 1 }), targets: ['title'], noPresets: true, motion });
       for (const [a, b] of [[1, 50], [51, 100], [101, 150]]) runs.push({ label: `min-play seed ${a}〜${b} の0社（${m}）`, tpl: 'docs/qa/min-play.tpl.js', subs: minSubs({ seeds: range(a, b), spon: 0, live: 0 }), targets: ['title'], noPresets: true, motion });
     }
     runs.push({ label: 'min-play 本物のタイマーで1年（__TIMER__ = 1。seed 18・24（1年目に好調の知らせ）・2社。normal）', tpl: 'docs/qa/min-play.tpl.js', subs: minSubs({ seeds: [18, 24], spon: 2, timer: 1 }), targets: ['title'], noPresets: true, motion: 'normal' });
-    runs.push({ label: 'min-play 止める形・代わりを探す（seed 6・43・75 の2社・勇退。既定）', tpl: 'docs/qa/min-play.tpl.js', subs: minSubs({ seeds: [6, 43, 75], spon: 2, retire: 1, stop: 1, search: 1 }), targets: ['title'], noPresets: true, motion: 'reduce' });
+    runs.push({ label: 'min-play 止める形・代わりを探す（seed 125・172・225 の2社・勇退。既定）', tpl: 'docs/qa/min-play.tpl.js', subs: minSubs({ seeds: [125, 172, 225], spon: 2, retire: 1, stop: 1, search: 1 }), targets: ['title'], noPresets: true, motion: 'reduce' });
     return runs;
   },
   rresume: () => [
@@ -421,12 +421,14 @@ const gates = {
   rresume: () => evalStage('rresume', '続きからの通しプレイ（resume-play）', 'node tools/shot.mjs title --eval docs/qa/resume-play.tpl.js'),
   rplay() {
     // 通しプレイ1万回（企画書どおりの 2000 回より多い。ふだんのテストは 1000 回）。環境変数が効いていることを、出力の runs で確かめる
-    const r = run(process.execPath, ['--test', 'tests/flow/uta-play.test.js'], { env: { UTA_PLAY_RUNS: '10000' }, echo: verbose });
+    const files = ['tests/flow/uta-play.test.js', 'tests/flow/uta-play-save.test.js'];
+    const r = run(process.execPath, ['--test', ...files], { env: { UTA_PLAY_RUNS: '10000' }, echo: verbose });
     const n = (k) => pick(r.out, new RegExp(`^# ${k} (\\d+)`, 'm'));
     const skipped = Number(n('skipped') ?? 0);
     const todo = Number(n('todo') ?? 0);
-    const ran10000 = /"runs":10000\b/.test(r.out);
-    const g = { name: '通しプレイ1万回（uta-play）', cmd: 'UTA_PLAY_RUNS=10000 node --test tests/flow/uta-play.test.js', ...r, notes: [] };
+    // 2つのファイルの両方が 10000 で回ったこと（片方だけが回った・環境変数が効かない、を合格にしない）
+    const ran10000 = /uta-play 通常：.*"runs":10000\b/.test(r.out) && /uta-play 保存の往復：.*"runs":10000\b/.test(r.out);
+    const g = { name: '通しプレイ1万回（uta-play）', cmd: `UTA_PLAY_RUNS=10000 node --test ${files.join(' ')}`, ...r, notes: [] };
     if (r.status === 0 && !ran10000) {
       g.status = 1;
       g.detail = 'UTA_PLAY_RUNS=10000 が効いていない（出力の runs が 10000 でない）';

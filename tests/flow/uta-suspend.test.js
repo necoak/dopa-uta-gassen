@@ -5,41 +5,18 @@
 // 期待値は企画書の文と PO の決定から決めた。実装の出力は写していない（「1年に1回まで」「打診の前は声がけした歌手、あとは出場者」
 // 「声がけ料は戻らない・残りは払わない」「代役の候補3人」「画面の字は活動自粛」）。
 // config を読むのは足場（起きる回数を変える・ほかのできごとを止める）だけ。読むのは view と actions と events。state は書き換えない。
+// 前の半分（16.5 の決まり）がこのファイル。重なる組み合わせは uta-suspend-mix.test.js と uta-suspend-min.test.js。
+// 回448：並べて回すと縮むように、3つのファイルに分けた（uta-suspend・uta-suspend-mix・uta-suspend-min。seed の範囲・回数・しきい値は同じ。道具は uta-suspend-driver.js）。
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const M = require('./uta-m7-driver.js');
+const { suspendedIds, playYear } = require('./uta-suspend-driver.js');
 
-const { D, plain, r1, byType, load, scaffold, apply, stepAction, reach, isRejected } = M;
+const { D, plain, r1, byType, load, scaffold, apply, reach, isRejected } = M;
 
 const CAST = 8;
-const MIN_CAST = 6; // 降板は1年に2回まで（D-083 (1)「6組を割らないため」）
 const NG_WORDS = ['謹慎', '不祥事']; // 16.7・D-074 (b10)：歌手の活動自粛の言い方には使わない
-
-const suspendedIds = (Eng, s) => Eng.view(s).singers.filter((q) => q.suspended).map((q) => q.id);
-
-// 1年を、打診はおまかせ・降板は rnd で選んで進め、活動自粛の起きた所を1件ずつ fn に渡す。戻り：年の終わり（result）の state と、歌った歌手
-function playYear(x, start, rnd, fn) {
-  let s = start;
-  const events = [];
-  const sung = new Map();
-  for (let n = 0; s.phase !== 'result'; n += 1) {
-    assert.ok(n < D.STEP_CAP, `結果に着かない（${s.phase}）`);
-    let a = stepAction(x.E, s);
-    if (s.phase === 'trouble') {
-      const acts = x.E.actions(s);
-      a = acts[Math.floor(rnd() * acts.length)];
-    }
-    const r = apply(x.E, s, a);
-    for (const e of r.events) {
-      events.push({ e, before: s, after: r.state });
-      if (e.type === 'performed') sung.set(e.singerId, e);
-      if (fn) fn(e, s, r);
-    }
-    s = r.state;
-  }
-  return { state: s, events, sung };
-}
 
 test('16.5・2節 活動自粛の起きる相手と形：打診の前は声がけした歌手だけに、止めない知らせ（目立つ行）。打診のあとは出場者だけに、降板の画面（代役の候補3人）。字は活動自粛で、1年に1回まで', () => {
   const x = load(scaffold.manySuspend, scaffold.keepGoing);
@@ -186,165 +163,4 @@ test('16.5 「お騒がせ」の持ち味の歌手ほど活動自粛になりや
   const rate = (k) => by[k].hit / by[k].n;
   assert.ok(by.scandal.n >= 200 && by.other.n >= 2000, JSON.stringify(by));
   assert.ok(rate('scandal') > rate('other') * 2, `お騒がせ ${rate('scandal').toFixed(3)}、ほか ${rate('other').toFixed(3)}`);
-});
-
-// ---------------------------------------------------------------------------
-// 重なる組み合わせ
-// ---------------------------------------------------------------------------
-
-test('組み合わせ：引退を宣言した歌手の活動自粛。ラストステージはなくなり、歌わず、特別な上乗せ・無理な演出でも頼み直せず、次の年には引退している。うわさの歌手が先に活動自粛になったら宣言しない', () => {
-  // 足場：活動自粛を必ず起こす。半分の回は打診のあと（9月6日から）に起こして、宣言したあとの出場者にも当てる
-  const early = load(scaffold.quiet, scaffold.keepGoing, scaffold.allAnnounce, scaffold.alwaysComes, scaffold.alwaysSuspend);
-  const late = load(scaffold.quiet, scaffold.keepGoing, scaffold.allAnnounce, scaffold.alwaysComes, scaffold.alwaysSuspend, (c) => { c.trouble.suspension.from = { month: 9, day: 6 }; });
-  const seen = { announcedThenSuspended: 0, hintedSuspendedFirst: 0, after: 0, next: 0 };
-  for (let seed = 1; seed <= 300; seed += 1) {
-    const x = seed % 2 ? early : late;
-    let s = M.yearStart(x.E, seed, 2);
-    if (!s) continue;
-    const hinted = new Set(x.E.view(s).singers.filter((q) => q.farewellHint).map((q) => q.id));
-    s = reach(x.E, s, 'booking');
-    s = M.bookHinted(x.E, s, seed);
-    const announced = new Set();
-    let target = null;
-    const got = playYear(x, apply(x.E, s, { type: 'proceed' }).state, D.mulberry32(seed), (e, before, r) => {
-      // 打診のあとの活動自粛は、手当て（詰める・代役）を決めたところで出場者から外れる
-      if (e.type === 'troubleResolved' && e.singerId === target) assert.equal(M.singerOf(x.E, r.state, e.singerId).lastStage, false, `seed ${seed}：手当てのあともラストステージ`);
-      if (e.type === 'retireAnnounced') {
-        assert.ok(!target || target !== e.singerId, `seed ${seed}：活動自粛のあとに宣言した`);
-        announced.add(e.singerId);
-      }
-      if (e.type !== 'suspended') return;
-      target = e.singerId;
-      const q = M.singerOf(x.E, r.state, e.singerId);
-      if (e.before) assert.equal(q.lastStage, false, `seed ${seed}：活動自粛なのにラストステージ`);
-      else seen.after += 1;
-      if (announced.has(e.singerId)) {
-        seen.announcedThenSuspended += 1;
-        if (r.state.phase === 'year') {
-          assert.equal(q.booked, null);
-          assert.ok(!x.E.actions(r.state).some((a) => a.singerId === e.singerId));
-        }
-      } else if (hinted.has(e.singerId)) seen.hintedSuspendedFirst += 1;
-    });
-    if (!target || !hinted.has(target)) continue;
-    assert.ok(!got.sung.has(target), `seed ${seed}：活動自粛の歌手が歌った`);
-    const q = M.singerOf(x.E, got.state, target);
-    assert.equal(q.lastStage, false);
-    for (const { e, after } of got.events) {
-      if (e.type !== 'eventOpened' || e.key !== 'offer') continue;
-      if (!suspendedIds(x.E, after).includes(target)) continue;
-      const row = x.E.view(after).offer.rows.find((r) => r.singerId === target);
-      assert.equal(row.state, 'declined', `seed ${seed}`);
-      assert.equal(row.farewellStage, null, `seed ${seed}：無理な演出で頼み直せる`);
-      for (const a of [{ type: 'offer', singerId: target, fee: 'farewell' }, { type: 'offerFarewellStage', singerId: target }]) assert.ok(isRejected(x.E.apply(after, a)), `seed ${seed}：${a.type} が通った`);
-    }
-    if (!x.E.actions(got.state).some((a) => a.type === 'nextYear')) continue;
-    const next = apply(x.E, got.state, { type: 'nextYear' }).state;
-    assert.equal(M.singerOf(x.E, next, target), undefined, `seed ${seed}：引退していない`);
-    seen.next += 1;
-  }
-  assert.ok(seen.announcedThenSuspended >= 15 && seen.hintedSuspendedFirst >= 15 && seen.after >= 1 && seen.next >= 30, JSON.stringify(seen));
-});
-
-test('組み合わせ：今年の話題の歌手の活動自粛。上乗せは残らず（代役にも付かない）、本番の理由の行にも名前が出ない', () => {
-  const early = load(scaffold.quiet, scaffold.manySurges, scaffold.alwaysSuspend);
-  const late = load(scaffold.quiet, scaffold.manySurges, scaffold.alwaysSuspend, (c) => { c.trouble.suspension.from = { month: 9, day: 6 }; }); // 足場：打診のあと（代役が立つ）
-  let n = 0;
-  let sub = 0;
-  for (let seed = 1; seed <= 300; seed += 1) {
-    const x = seed % 2 ? early : late;
-    let target = null;
-    let subId = null;
-    let subSurgedBefore = false;
-    let extrasChecked = false;
-    playYear(x, x.E.create({ seed }), D.mulberry32(seed), (e, before, r) => {
-      if (e.type === 'suspended' && M.singerOf(x.E, before, e.singerId).surged) target = M.singerOf(x.E, before, e.singerId);
-      if (e.type === 'troubleResolved' && target && e.singerId === target.id && e.subId) {
-        subId = e.subId;
-        subSurgedBefore = M.singerOf(x.E, before, e.subId).surged;
-      }
-      if (e.type === 'showStarted' && target) {
-        const v = x.E.view(r.state).show;
-        assert.ok(!v.extras.some((t) => t.includes(target.name)), `seed ${seed}：理由の行に活動自粛の歌手 ${v.extras.join('／')}`);
-        assert.ok(!v.slots.some((q) => q.singerId === target.id), `seed ${seed}：曲順に残った`);
-        extrasChecked = true;
-      }
-      if (e.type === 'performed' && target) {
-        assert.notEqual(e.singerId, target.id);
-        if (e.singerId === subId && !subSurgedBefore && !e.surged) { assert.equal(e.surgedBoost, 0); sub += 1; }
-      }
-    });
-    if (target) { assert.ok(extrasChecked, `seed ${seed}`); n += 1; }
-  }
-  assert.ok(n >= 25 && sub >= 3, `今年の話題の歌手の活動自粛 ${n}・代役が歌った ${sub}`);
-});
-
-test('組み合わせ：取り消した歌手には活動自粛もラストステージも起きず、その年は歌わない。宣言した歌手の声がけを取り消すとラストステージでなくなり、頼み直せない', () => {
-  const x = load(scaffold.quiet, scaffold.keepGoing, scaffold.allAnnounce, scaffold.alwaysComes, scaffold.alwaysSuspend, (c) => { c.trouble.suspension.from = { month: 9, day: 6 }; }); // 足場：取り消しのあと（打診のあと）に起こす
-  let released = 0;
-  let farewell = 0;
-  for (let seed = 1; seed <= 200; seed += 1) {
-    let s = M.yearStart(x.E, seed, 2);
-    if (!s) continue;
-    s = reach(x.E, s, 'booking');
-    s = M.bookHinted(x.E, s, seed);
-    s = apply(x.E, s, { type: 'proceed' }).state;
-    s = reach(x.E, s, 'offer');
-    const v = x.E.view(s);
-    const rel = x.E.actions(s).filter((a) => a.type === 'releaseBooking').map((a) => a.singerId);
-    const target = rel.find((id) => v.singers.find((q) => q.id === id).retiring) || rel[seed % Math.max(rel.length, 1)];
-    if (!target) continue;
-    const was = v.singers.find((q) => q.id === target);
-    s = apply(x.E, s, { type: 'releaseBooking', singerId: target }).state;
-    released += 1;
-    const now = M.singerOf(x.E, s, target);
-    assert.equal(now.lastStage, false, `seed ${seed}：取り消したのにラストステージ`);
-    const row = x.E.view(s).offer.rows.find((r) => r.singerId === target);
-    assert.equal(row.state, 'declined');
-    assert.equal(row.farewellStage, null);
-    for (const a of [{ type: 'offer', singerId: target, fee: 'farewell' }, { type: 'offerFarewellStage', singerId: target }]) assert.ok(isRejected(x.E.apply(s, a)), `seed ${seed}：取り消した歌手に ${a.type}`);
-    if (was.retiring) farewell += 1;
-    const got = playYear(x, s, D.mulberry32(seed), (e) => {
-      if (e.type === 'suspended') assert.notEqual(e.singerId, target, `seed ${seed}：取り消した歌手が活動自粛`);
-    });
-    assert.ok(!got.sung.has(target), `seed ${seed}：取り消した歌手が歌った`);
-    assert.equal(M.singerOf(x.E, got.state, target).lastStage, false);
-  }
-  assert.ok(released >= 100 && farewell >= 40, `取り消し ${released}（うち引退を宣言した歌手 ${farewell}）`);
-});
-
-test('組み合わせ：出場が最少の年でも番組が成り立つ。活動自粛・降板が重なり、引退の歌手がみな来ず、取り消しもして、ランダムに遊んでも、操作がなくならず、打診で8組そろい、本番は6組以上が歌って終わる', (t) => {
-  const x = load(scaffold.keepGoing, scaffold.allAnnounce, scaffold.neverComes, scaffold.alwaysSuspend, scaffold.manyTroubles, scaffold.manySurges);
-  const sizes = {};
-  let shows = 0;
-  let suspended = 0;
-  let away = 0;
-  for (let seed = 1; seed <= 150; seed += 1) {
-    let sung = 0;
-    D.playOne(x.E, {
-      seed: 7000 + seed,
-      yearCap: 3,
-      maxSteps: D.STEP_CAP_LONG,
-      // 降板は半分を「枠を詰める」にして、少ない年を作る
-      chooser: (state, actions, rnd) => (state.phase === 'trouble' && rnd() < 0.7 ? actions.find((a) => a.type === 'shrink') : D.pickAction(actions, rnd)),
-      onStep({ before, result }) {
-        assert.ok(!(result.events.length === 1 && result.events[0].type === 'rejected'), `seed ${seed}：出た操作が断られた`);
-        for (const e of result.events) {
-          if (e.type === 'suspended') suspended += 1;
-          else if (e.type === 'retireAnnounced' && e.away) away += 1;
-          else if (e.type === 'eventClosed' && e.key === 'offer') assert.equal(M.castOf(x.E, result.state).length, CAST, `seed ${seed}：打診で8組そろわない`);
-          else if (e.type === 'performed') sung += 1;
-          else if (e.type === 'showEnded') {
-            assert.ok(sung >= MIN_CAST && sung <= CAST, `seed ${seed}・${before.year}年目：歌った組 ${sung}`);
-            assert.equal(sung, M.castOf(x.E, result.state).length);
-            sizes[sung] = (sizes[sung] || 0) + 1;
-            sung = 0;
-            shows += 1;
-          }
-        }
-      },
-    });
-  }
-  t.diagnostic(`本番 ${shows}回。歌った組の数 ${JSON.stringify(sizes)}、活動自粛 ${suspended}、引退で来ない ${away}`);
-  assert.ok(shows >= 250 && sizes[MIN_CAST] >= 20 && suspended >= 200 && away >= 30, `${shows}・${JSON.stringify(sizes)}・${suspended}・${away}`);
 });

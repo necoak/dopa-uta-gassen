@@ -158,9 +158,9 @@ test('(2) キーを消す：format → 全部読めない／best・run のキー
     assert.equal(parseSafe(JSON.stringify(noMode)).broken, false, 'best.mode がなくても broken にしない');
     // run の中のキーを1つずつ消す：parse は通り、resume は null。
     // ただし T-703 で足した bookings・booking と、T-704 で足した grudges（外した歌手）・surged（今年の話題）、T-705 の retiring（引退を宣言した歌手）、
-    // T-706 の suspended（活動自粛になった歌手）は別（前の期待：全部のキーが null → 新しい期待：この6つは年の始めの既定の値で埋めて読む。企画書16.7「古い保存：そのまま続けられる」・docs/api.md 12.6。
-    // 足す前の版の保存にはこのキーがない）
-    const FILLED = { bookings: [], booking: null, grudges: [], surged: [], retiring: [], suspended: [] };
+    // T-706 の suspended（活動自粛になった歌手）、T-707 の binds（今年の縛り）・broken（今年降りたスポンサー）は別（前の期待：全部のキーが null → 新しい期待：この8つは年の始めの
+    // 既定の値で埋めて読む。企画書16.7「古い保存：そのまま続けられる」・docs/api.md 12.6・T-707 の完了条件の15。足す前の版の保存にはこのキーがない）
+    const FILLED = { bookings: [], booking: null, grudges: [], surged: [], retiring: [], suspended: [], binds: [], broken: [] };
     let n = 0;
     for (const k of Object.keys(r.run)) {
       const o = clone(obj);

@@ -1,6 +1,6 @@
 // docs/qa/min-play.tpl.js（qa 回151。T-211 の通しプレイの式。e2e が回せないセッションで、完了条件 1・7（10 の (a)(b)）を確かめる）
 // 使い方（式のひな形。__SEEDS__・__SPON__・__RETIRE__・__LIVE__・__STOP__・__SEARCH__・__WANT__ を sed で替えて scratchpad に置き、shot の --eval に渡す）：
-//   sed -e "s/__SEEDS__/[6,43,75]/" -e "s/__SPON__/2/" -e "s/__RETIRE__/1/" -e "s/__LIVE__/1/" -e "s/__STOP__/0/" -e "s/__SEARCH__/0/" -e "s/__TIMER__/0/" \
+//   sed -e "s/__SEEDS__/[125,172,225]/" -e "s/__SPON__/2/" -e "s/__RETIRE__/1/" -e "s/__LIVE__/1/" -e "s/__STOP__/0/" -e "s/__SEARCH__/0/" -e "s/__TIMER__/0/" \
 //       -e "s/__WANT__/['title','year','budget','plan','sponsor','booking','news','offer','stage','guest','cut','announce','trouble','order','show','result','ending']/g" \
 //       docs/qa/min-play.tpl.js > $SCRATCH/min.js
 //   node tools/shot.mjs title --no-presets --no-build --sizes 390x844 --out $SCRATCH/shots --eval $SCRATCH/min.js
@@ -33,6 +33,8 @@
 //   全画面は title を入れて16。2社・勇退のシードは、乱数の通り道が変わったので場面で探し直した（17・654・1091。勇退を選べる年に着き、3つで全画面に出会う。探し方は docs/qa/log.md の回409）。
 // 回418（T-703。企画書16.2・16.6「声がけ会議が1回増える（おまかせは1タップ）」）：声がけ会議（booking）の最少は主ボタン 1。開いたときにおすすめが選ばれていなければ不合格。__WANT__ に booking を足した。
 // 回418：声がけ会議で乱数の通り道が変わり、17・654・1091 は勇退を選べなくなった。2社・勇退のシードを 6・43・75 に探し直した（どれも勇退を選べる年に着き、3つで全画面に出会う）。
+// 回448（T-707。指名の歌手とスポンサーの縛り）：6・43・75 は勇退に着かなくなった（式は合格のまま、勇退の確かめが空だった）。2社・勇退のシードを 125・172・225 に探し直し、
+//   勇退に着かないシードは不合格にした。探し方：__SEEDS__ に 1〜200 などを入れ（__LIVE__ = 0）、勇退の年があり「出会わない」が空のシードを拾う（200シードで約2分半）。
 // __SPON__：スポンサー営業で選ぶ社数（0 が最少の操作。news の画面は、スポンサーを選ばないと出ない）。__RETIRE__：1 なら勇退を選べる年に「勇退する」を2回押す。
 // 押すのは本物のボタン（click()）だけ。タイマーの代わりに出すのは year の advance（tick と同じ。ただし知らせを自分で消さない）と show の perform（tickShow と同じ）だけ。
 // 回160（T-302 の検証）で直した：年をまたいだ知らせ（引退・デビュー）がある4月1日は year が止まって始まる（宿題 H-040 の (1)）ので、
@@ -253,6 +255,8 @@
       else if (scr() === 'title') ended = true; else fail('seed ' + seed + ' 終わりが title でない ' + scr());
       if (ui.app.state !== null) fail('seed ' + seed + ' title に戻ったのに state が残る');
     } catch (e) { fail('seed ' + seed + ' 例外 ' + e.message); }
+    // 回448：勇退の回は、どのシードも勇退に着く（着かなくなると「勇退する」の確かめが黙って空になる。回418 からの 6・43・75 が T-707 でそうなった）
+    if (RETIRE && !yearTaps.some((a) => String(a[1]).indexOf('勇退') === 0)) fail('seed ' + seed + ' 勇退を選べる年に着かなかった（シードを探し直す）');
     lines.push('seed ' + seed + ' ' + (ended ? 'title' : 'NG') + ' ' + years + '年 画面' + Object.keys(seen).length + ' [' + yearTaps.map((a) => a[0] + (a[1] ? '(' + a[1] + ')' : '')).join(',') + '] 出会わない:' + __WANT__.filter((s) => !seen[s]).join(','));
   }
   ui.startSeed = null;

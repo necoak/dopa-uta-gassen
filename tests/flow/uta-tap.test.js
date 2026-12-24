@@ -80,6 +80,7 @@ function scan() {
     stopped: { budgetBefore: 0, newsScandal: 0, offerNotFull: 0, showMiddle: 0, cutNegative: 0, plan: 0, sponsor: 0, booking: 0, stage: 0, trouble: 0, announce: 0, order: 0, guest: 0, result: 0 },
     decisions: { releaseFull: 0, offerAuto: 0, offerOne: 0, swapTeam: 0, swap: 0, shrink: 0, substitute: 0, cutOne: 0, autoCut: 0, pickTheme: 0, pickHost: 0, toggleSponsor: 0, pickBooking: 0, clearBooking: 0, spinBudget: 0 },
     planUnaffordable: 0,
+    bookingNone: 0, // 呼べる歌手がいないので、何も選ばなかった声がけ会議
   };
   for (let seed = 1; seed <= SCAN_SEEDS; seed += 1) {
     D.playOne(SE, {
@@ -144,7 +145,14 @@ function scan() {
             seen.opened.booking += 1;
             assert.equal(acts[0].type, 'proceed', `seed ${seed}：声がけ会議を開いたとき、先頭の操作が proceed でない`);
             const picked = Object.fromEntries(v.booking.slots.filter((o) => o.singerId).map((o) => [o.key, o.singerId]));
-            assert.ok(Object.keys(picked).length >= 1, `seed ${seed}：何も選ばれていない`);
+            // 16.2「全部埋めなくてよい」：残りで呼べる歌手が1人もいない年は、何も選ばないのがおすすめ（前の期待は「いつも1組以上」。T-707 で乱数の流れが変わり、
+            // 残りが0の年に当たった）。呼べる歌手がいるのに空、は許さない
+            if (Object.keys(picked).length === 0) {
+              const cheapest = Math.min(...v.booking.rows.filter((q) => q.canPick).map((q) => q.deposit + q.rest));
+              assert.ok(v.budget.left < cheapest - 1e-9, `seed ${seed}：何も選ばれていない（残り ${v.budget.left}、いちばん安い声がけ ${cheapest}）`);
+              assert.notEqual(SE.apply(st, { type: 'proceed' }).state.phase, 'cut', `seed ${seed}：声がけなしで進んだのにケチ進行`);
+              seen.bookingNone += 1;
+            }
             assert.deepStrictEqual(picked, plain(v.booking.recommended.picks), 'おすすめの声がけが選ばれている');
             assert.ok(!isRejected(SE.apply(st, { type: 'proceed' })), '主ボタン1回で進めない');
           }
@@ -231,6 +239,7 @@ function scan() {
 test('15.3 各イベントの既定：企画会議・スポンサー営業・演出の発注は、開いたときにおすすめが選ばれていて、先頭の操作が proceed。おすすめは払える（主ボタン1回で進んでもケチ進行に入らない）', () => {
   const s = scan();
   assert.ok(s.opened.plan >= SCAN_SEEDS && s.opened.sponsor >= SCAN_SEEDS && s.opened.booking >= SCAN_SEEDS && s.opened.stage >= SCAN_SEEDS, `開いた数 ${JSON.stringify(s.opened)}`);
+  assert.ok(s.bookingNone <= s.opened.booking * 0.02, `何も選ばない声がけ会議が多すぎる ${s.bookingNone}/${s.opened.booking}`);
 });
 
 test('15.3 おすすめの選び直し：開いたあと、テーマ・司会・演出は別のものに選び直せて、選んだとおりに進む（企画書「選び直しは自由」）', () => {

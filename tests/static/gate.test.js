@@ -205,6 +205,17 @@ test('偽の通しプレイ', { skip: mode === 'skip' }, () => {
 });
 `,
   );
+  // 回448：通しプレイは2ファイル（保存の往復を分けた）。片方だけ環境変数が効かない形も見る
+  w(
+    'tests/flow/uta-play-save.test.js',
+    `const test = require('node:test');
+const mode = process.env.FAKE_PLAY || '';
+test('偽の保存の往復', () => {
+  console.log('uta-play 保存の往復：' + JSON.stringify({ runs: mode === 'ignoreenv' || mode === 'ignoresave' ? 1000 : Number(process.env.UTA_PLAY_RUNS) || 1000 }));
+  if (mode === 'failsave') throw new Error('わざと落とす');
+});
+`,
+  );
   w(
     'tools/shot.mjs',
     `import { appendFileSync, readFileSync } from 'node:fs';
@@ -354,9 +365,9 @@ test('gate --only rsave,rfx,rmin,rresume：ビルドの段がなくても最初�
 
     // rmin：2社・勇退（既定・normal）、0社 150 シードを 50 ずつ3回（既定・normal）、本物のタイマー1年（normal）、止める形（既定）
     const min = g.calls.filter((c) => c.head.includes('min-play'));
-    // 2社・勇退のシードは場面で選ぶ。回418 で 17・654・1091 → 6・43・75（声がけ会議で乱数の通り道が変わり、勇退を選べなくなった）
+    // 2社・勇退のシードは場面で選ぶ。回418 で 17・654・1091 → 6・43・75（声がけ会議で乱数の通り道が変わり、勇退を選べなくなった）。回448 で 6・43・75 → 125・172・225（T-707 で勇退を選べなくなった）
     assert.equal(min.length, 10, `min-play の回数 ${min.length}`);
-    const two = min.filter((c) => c.consts.SEEDS === '[6,43,75]' && c.consts.STOP === '0');
+    const two = min.filter((c) => c.consts.SEEDS === '[125,172,225]' && c.consts.STOP === '0');
     assert.deepEqual(two.map(motionOf).sort(), ['normal', 'reduce']);
     assert.ok(two.every((c) => c.consts.SPON === '2' && c.consts.RETIRE === '1' && c.consts.LIVE === '1' && c.consts.TIMER === '0'));
     const zero = min.filter((c) => c.consts.SPON === '0');
@@ -432,6 +443,13 @@ test('gate --release：rplay は UTA_PLAY_RUNS=10000 で通しプレイを回し
     const ignored = runReleaseGate(dir, ['--only', 'rplay'], { FAKE_PLAY: 'ignoreenv' });
     assert.equal(ignored.status, 1, ignored.out);
     assert.match(ignored.json.results[0].detail, /UTA_PLAY_RUNS=10000 が効いていない/);
+    // 2つ目のファイル（保存の往復）だけが落ちる・1000回で回る・ない、も不合格
+    for (const mode of ['failsave', 'ignoresave']) assert.equal(runReleaseGate(dir, ['--only', 'rplay'], { FAKE_PLAY: mode }).status, 1, mode);
+    const file = path.join(dir, 'tests', 'flow', 'uta-play-save.test.js');
+    const kept = fs.readFileSync(file, 'utf8');
+    fs.rmSync(file);
+    assert.equal(runReleaseGate(dir, ['--only', 'rplay']).status, 1, '保存の往復のファイルがないのに合格した');
+    fs.writeFileSync(file, kept);
     const skipped = runReleaseGate(dir, ['--only', 'rplay'], { FAKE_PLAY: 'skip' });
     assert.ok(skipped.json.notes.some((n) => /skip/.test(n)), `skip が注意の行に出ていない\n${skipped.out}`);
   });
