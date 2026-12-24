@@ -1336,11 +1336,13 @@
   gap: 4px;
   flex: none;
 }
-.show .sh-extras .hot wbr {
-  white-space: normal;
+/* 名前の途中では折らず、名前と名前のあいだで折る（screen-show.js の nameParts。WebKit は nowrap の中の wbr で折らないので、箱にする） */
+.sh-extras .sh-ex-name {
+  display: inline-block;
+  white-space: nowrap;
 }
 .show .sh-extras .hot {
-  white-space: nowrap;
+  white-space: normal;
   border-radius: 11px;
   background: #ffe9db;
   color: #8a3208;

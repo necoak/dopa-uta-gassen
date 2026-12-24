@@ -969,16 +969,16 @@
     });
   }
 
-  // 番組の札の字：名前の途中で折らない。札は折れない字にして、頭（「：」まで）と名前（うしろの「・」まで）の切れ目にだけ、折ってよい印（wbr）を
-  // 置く（字は変えない。show.css の .hot wbr）
+  // 番組の札の字：名前の途中で折らない。札は折れる字のまま、名前（うしろの「・」まで）を1つずつ折れない箱（.sh-ex-name。show.css）に入れる
+  // （字は変えない）。折れない札に折ってよい印（wbr）を置く形は、WebKit（iPhone）が折らず、最後の名前が「…」で消えた（回440-2）
   function nameParts(text, names) {
     var out = [];
     names.forEach(function (n) {
       var at = text.indexOf(n);
       if (at < 0) return;
       var end = at + n.length + (text.charAt(at + n.length) === '・' ? 1 : 0);
-      if (at > 0) out.push(text.slice(0, at), el('wbr'));
-      out.push(text.slice(at, end), end < text.length ? el('wbr') : null);
+      if (at > 0) out.push(text.slice(0, at));
+      out.push(el('span', { class: 'sh-ex-name', text: text.slice(at, end) }));
       text = text.slice(end);
     });
     return out.concat(text || null);

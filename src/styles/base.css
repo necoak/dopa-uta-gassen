@@ -59,11 +59,12 @@ body {
   font-size: var(--fs-body);
 }
 
-/* 動きを減らす設定では演出を短くする（品質ゲートの「画面」で見る） */
+/* 動きを減らす設定では演出を短くする（品質ゲートの「画面」で見る）。transition は長さを縮めるのではなく、なくす：長さがあると、
+   transition を書いていない要素でも（初期値が all なので）一瞬の transition が起き、WebKit では描いた直後に測った幅が1コマ古くなる（回440-2） */
 @media (prefers-reduced-motion: reduce) {
   * {
     animation-duration: 0.001ms !important;
     animation-iteration-count: 1 !important;
-    transition-duration: 0.001ms !important;
+    transition: none !important;
   }
 }

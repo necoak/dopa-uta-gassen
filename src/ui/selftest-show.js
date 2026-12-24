@@ -1039,18 +1039,22 @@
     }
     return extrasProblem(root);
   }
-  // 番組の札の中の歌手の名前が、途中で折れていない・切れていない
+  // 番組の札の中の歌手の名前が、途中で折れていない・切れていない。名前は1つずつ折れない箱に入り、札そのものは折れる
+  // （折れない札に wbr を置く形は WebKit で折れなかった。Chrome だけで見ても分かるように、形も見る。回440-2）
   function extrasProblem(root) {
     var chips = root.querySelectorAll('.sh-extras .hot');
     var names = view().singers.map(function (x) { return x.name; });
     for (var i = 0; i < chips.length; i++) {
       if (chips[i].hidden) continue;
       if (chips[i].scrollWidth > chips[i].clientWidth + 1) return '番組の札が横に切れている（' + chips[i].textContent + '）';
+      if (getComputedStyle(chips[i]).whiteSpace !== 'normal') return '番組の札が折れない字になっている（' + chips[i].textContent + '）';
       var nodes = document.createTreeWalker(chips[i], 4);
       for (var t = nodes.nextNode(); t; t = nodes.nextNode()) {
         for (var n = 0; n < names.length; n++) {
           var at = t.nodeValue.indexOf(names[n]);
           if (at < 0) continue;
+          var box = getComputedStyle(t.parentElement);
+          if (names.indexOf(t.nodeValue.replace(/・$/, '')) < 0 || box.display !== 'inline-block' || box.whiteSpace !== 'nowrap') return '番組の札の「' + names[n] + '」が1人ずつの折れない箱に入っていない';
           var g = document.createRange();
           g.setStart(t, at);
           g.setEnd(t, at + names[n].length);
