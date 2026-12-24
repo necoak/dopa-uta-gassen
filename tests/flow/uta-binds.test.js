@@ -12,10 +12,13 @@
 //   (7) プレイヤーのせいでないとき（活動自粛・降板・引退）は、破ったことにしない
 //   (8) おすすめのまま進めると、指名は守られる
 //   (9) でたらめな操作で遊んでも、行き止まり・例外がなく、(5)(6)(4) がいつも成り立つ
+// 回506a（企画書16.8・D-086）：出演交渉は「札を押す」で選び、「回す」「次へ」の2回の proceed で閉じる。判定（お金と縛り）は閉じる2回目で、
+//   見込みは回す前（押す前）の画面が見せる。1人は1つの行の札にだけ出るので、「指名の歌手を別の枠へ移す」はなくなり、「指名の行で別の人に入れ替える」にした
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const M = require('./uta-m7-driver.js');
+const P = require('./uta-pick-driver.js');
 
 const { D, plain, r1, EPS, byType, clone, load, scaffold, apply, stepAction } = M;
 
@@ -64,8 +67,8 @@ function foreseen(E, s, action) {
     return { scene: 'booking', breaks: plain(v.breaks), after: v.leftAfterBreaks, base: v.leftAfter };
   }
   if (action.type === 'releaseBooking') {
-    const row = E.view(s).offer.rows.find((q) => q.singerId === action.singerId);
-    return { scene: 'release', breaks: plain(row.release.breaks), after: row.release.leftAfterBreaks, base: row.release.leftAfter };
+    const release = P.releaseOf(E, s, action.singerId);
+    return { scene: 'release', breaks: plain(release.breaks), after: release.leftAfterBreaks, base: release.leftAfter };
   }
   if (action.type === 'proceed' && s.phase === 'announce') {
     const v = E.view(s);
@@ -84,6 +87,14 @@ function checkStep(x, before, action, result, label) {
   const f = foreseen(E, before, action);
   const broken = plain(byType(result.events, 'sponsorBroken'));
   const at = `${label} ${before.year}年目 ${before.phase} ${action.type}`;
+  // 16.8「回す」：お金と縛りはまだ動かない。結果の画面の見込みは、押す前と同じ
+  if (before.phase === 'booking' && action.type === 'proceed' && result.state.phase === 'booking') {
+    assert.equal(broken.length, 0, `${at}：回しただけでスポンサーが降りた`);
+    assert.equal(E.view(result.state).budget.left, E.view(before).budget.left, `${at}：回しただけでお金が動いた`);
+    const g = foreseen(E, result.state, action);
+    assert.deepEqual([g.breaks, g.after, g.base], [f.breaks, f.after, f.base], `${at}：回したら見込みが変わった`);
+    return { f: null, broken };
+  }
   if (!f) {
     assert.equal(broken.length, 0, `${at}：判定の4つの場面でないのに、スポンサーが降りた`);
     return { f, broken };
@@ -96,6 +107,12 @@ function checkStep(x, before, action, result, label) {
   assert.ok(Math.abs(f.after - (f.base - sum)) < EPS, `${at}：見込みの残り ${f.after} が、撤退なしの残り ${f.base} − 協賛 ${sum} でない`);
   assert.equal(E.view(result.state).budget.left, f.after, `${at}：押したあとの残りが、見込みと違う`);
   return { f, broken };
+}
+
+// 操作を1つする。出演交渉の proceed は、閉じるまで（回す → 次へ）をまとめて1つにする
+function act(E, s, action) {
+  if (s.phase === 'booking' && action.type === 'proceed') return P.closeBooking(E, s);
+  return apply(E, s, action);
 }
 
 // ---------------------------------------------------------------------------
@@ -221,7 +238,7 @@ test('16.6 声がけ会議を開くと、指名の歌手がその枠に入って
       if (seed % 7 === 0) { s = withLeft(E, s, 0.1); seen.poor += 1; }
       s = go(E, s, 'booking');
       check(s, `seed ${seed} ${year}年目`);
-      assert.equal(byType(apply(E, s, { type: 'proceed' }).events, 'sponsorBroken').length, 0);
+      assert.equal(byType(P.closeBooking(E, s).events, 'sponsorBroken').length, 0);
       s = go(E, s, 'result', want);
       if (!E.actions(s).some((a) => a.type === 'nextYear')) break;
       s = apply(E, s, { type: 'nextYear' }).state;
@@ -300,19 +317,24 @@ function mustCut(x, state, label) {
 
 // 4つの場面の作り方：{ 契約する社, 操作の直前の state を作る }。poor は残りを少なくして、撤退で0を割る足場
 const SCENES = {
-  // ①指名の歌手を声がけから外す（枠を求められた指名は、別の枠へ移すのも）
+  // ①指名の歌手の札を外す（16.8「もう一度押すと空き」）。指名の行で別の人に入れ替えるのも
   bookingClear(x, seed) {
     const E = x.E;
     let s = go(E, E.create({ seed }), 'booking', ['s1']);
     const b = bindsOf(E, s).find((q) => q.key === 'nominate');
-    s = apply(E, s, { type: 'clearBooking', slot: E.view(s).booking.slots.find((q) => q.singerId === b.singerId).key }).state;
+    assert.ok(P.bookingCard(E, s, b.singerId).picked, `seed ${seed}：指名の歌手が選ばれて開いていない`);
+    s = P.toggle(E, s, b.singerId);
     return { s, sponsorId: 's1', action: { type: 'proceed' } };
   },
-  bookingMove(x, seed) {
+  bookingSwap(x, seed) {
     const E = x.E;
     let s = go(E, E.create({ seed }), 'booking', ['s1']);
     const b = bindsOf(E, s).find((q) => q.key === 'nominate');
-    s = apply(E, s, { type: 'pickBooking', slot: b.slot === 'tori' ? 'ootori' : 'tori', singerId: b.singerId }).state;
+    const card = P.bookingCard(E, s, b.singerId);
+    const other = P.bookingCards(E, s).find((c) => c.row === card.row && c.singerId !== b.singerId);
+    if (!other) return null; // 指名の行に、指名の歌手だけの年（顔ぶれが足りない年）
+    s = P.toggle(E, s, other.singerId);
+    if (P.bookingCard(E, s, b.singerId).picked) s = P.toggle(E, s, b.singerId); // 2組選ぶ行は、指名を外してから
     return { s, sponsorId: 's1', action: { type: 'proceed' } };
   },
   // ②打診で指名の歌手の声がけを取り消す
@@ -326,8 +348,7 @@ const SCENES = {
   announce(x, seed) {
     const E = x.E;
     let s = go(E, E.create({ seed }), 'booking', ['s4']);
-    for (const q of E.view(s).booking.slots) if (q.singerId) s = apply(E, s, { type: 'clearBooking', slot: q.key }).state;
-    s = apply(E, s, { type: 'proceed' }).state;
+    s = P.closeBooking(E, P.clearPicks(E, s)).state;
     s = go(E, s, 'offer');
     const bind = bindsOf(E, s).find((q) => q.key === 'castCount');
     for (let n = 0; !E.actions(s).some((a) => a.type === 'proceed'); n += 1) {
@@ -376,7 +397,7 @@ for (const [name, make] of Object.entries(SCENES)) {
       assert.deepEqual(f.breaks.map((b) => b.sponsorId), [sponsorId], `seed ${seed} ${name}：押す前の見込みがない`);
       const low = seed % 2 === 0;
       if (low) s = withLeft(E, s, r1(E.view(s).budget.left - foreseen(E, s, action).after - 0.5));
-      const r = apply(E, s, action);
+      const r = act(E, s, action);
       const got = checkStep(x, s, action, r, `seed ${seed} ${name}`);
       assert.equal(got.broken.length, 1);
       afterBroken(x, r.state, sponsorId, `seed ${seed} ${name}`);
@@ -407,8 +428,7 @@ test('15.6 撤退した社の縛りは消える：声がけで降りた社は、
   let n = 0;
   for (let seed = 1; seed <= 20; seed += 1) {
     let s = go(E, E.create({ seed }), 'booking', ['s1', 's2']);
-    for (const q of E.view(s).booking.slots) if (q.singerId) s = apply(E, s, { type: 'clearBooking', slot: q.key }).state;
-    const r = apply(E, s, { type: 'proceed' });
+    const r = P.closeBooking(E, P.clearPicks(E, s));
     assert.deepEqual(plain(byType(r.events, 'sponsorBroken')).map((b) => b.sponsorId).sort(), ['s1', 's2'], `seed ${seed}`);
     s = go(E, r.state, 'stage', null, (before, a, q) => assert.equal(byType(q.events, 'sponsorBroken').length, 0));
     const fire = x.Dopa.config.sponsor.options.find((o) => o.id === 's2').binds.find((b) => b.key === 'stageBan').stage;
@@ -500,7 +520,8 @@ test('16.6 おすすめのまま（主ボタン・おまかせ）で進めれば
     let s = E.create({ seed });
     for (let year = 1; year <= 3; year += 1) {
       s = go(E, s, 'result', want, (before, a, r) => {
-        if (before.phase === 'booking' && a.type === 'proceed') nominated += bindsOf(E, before).filter((q) => q.key === 'nominate').length;
+        // 出演交渉は2回の proceed なので、閉じた歩（bookingClosed）で1回だけ数える
+        if (byType(r.events, 'bookingClosed').length) nominated += bindsOf(E, before).filter((q) => q.key === 'nominate').length;
         for (const b of byType(r.events, 'sponsorBroken')) {
           assert.notEqual(b.bindKey, 'nominate', `seed ${seed} ${year}年目 ${before.phase}：おすすめのまま進めて、指名を破った`);
           other.push(b.bindKey);
@@ -521,7 +542,7 @@ test('16.6 おすすめのまま（主ボタン・おまかせ）で進めれば
 // (9) でたらめな操作
 // ---------------------------------------------------------------------------
 
-test('でたらめな操作（声がけの入れ外し・取り消し・打診・曲順の入れ替え・降板・ケチ進行）で4年遊んでも、例外・行き止まりがなく、判定は4つの場面だけで、見込みと同じ・1社1回・撤退した社の縛りは残らない', (t) => {
+test('でたらめな操作（出演交渉の札の入れ外し・列でまとめて選ぶ・取り消し・打診・曲順の入れ替え・降板・ケチ進行）で4年遊んでも、例外・行き止まりがなく、判定は4つの場面だけで、見込みと同じ・1社1回・撤退した社の縛りは残らない', (t) => {
   const x = load(scaffold.keepGoing);
   const { E } = x;
   const FORWARD = ['advance', 'spinBudget', 'proceed', 'nextYear', 'toEnding', 'finish', 'perform'];
@@ -606,7 +627,7 @@ test('15.5・15.6 出演の要求の「いま何組」は、打診の前でも�
   let counted = 0;
   for (let seed = 1; seed <= 40; seed += 1) {
     const s = go(x.E, x.E.create({ seed }), 'booking', ['s3', 's4']);
-    let t = apply(x.E, s, { type: 'proceed' }).state;
+    let t = P.closeBooking(x.E, s).state;
     if (t.phase !== 'year') continue;
     const v = x.E.view(t);
     const booked = v.singers.filter((q) => q.booked);

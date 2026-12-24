@@ -4,6 +4,7 @@
 
 const assert = require('node:assert/strict');
 const D = require('./uta-driver.js');
+const P = require('./uta-pick-driver.js');
 
 const plain = D.plain;
 const r1 = (v) => Math.round(v * 10) / 10;
@@ -89,28 +90,27 @@ const castOf = (Eng, s) => Eng.view(s).singers.filter((x) => x.cast).map((x) => 
 const linesOf = (Eng, s, name) => plain(Eng.view(s).budget.lines).filter((l) => l.label.includes(name));
 const starting = (lines, head) => lines.filter((l) => l.label.startsWith(head));
 
-// 声がけ会議で、うわさ（farewellHint）の歌手を枠に入れる（turn で枠の順を回す）。ほかの枠はおすすめのまま
+// 出演交渉で、札に出ているうわさ（farewellHint）の歌手を選ぶ（企画書16.8：選べるのは候補の札だけ。1行に選べる数まで。turn で、同じ行に何人も
+// いるときの選ぶ人を回す）。ほかの行はおすすめのまま
 function bookHinted(Eng, s, turn) {
-  const v = Eng.view(s);
-  const keys = v.booking.slots.map((q) => q.key);
-  const can = new Set(v.booking.rows.filter((q) => q.canPick).map((q) => q.singerId));
-  const hinted = v.singers.filter((q) => q.farewellHint && can.has(q.id)).map((q) => q.id);
+  const hinted = new Set(Eng.view(s).singers.filter((q) => q.farewellHint).map((q) => q.id));
   let t = s;
-  hinted.slice(0, keys.length).forEach((id, i) => {
-    const slot = keys[(turn + 5 - i + 6) % 6];
-    if (Eng.view(t).booking.slots.find((q) => q.key === slot).singerId === id) return; // もう入っている
-    t = apply(Eng, t, { type: 'pickBooking', slot, singerId: id }).state;
-  });
+  for (const row of Eng.view(s).booking.rows) {
+    const ids = Array.from(row.cards, (c) => c.singerId).filter((id) => hinted.has(id));
+    if (!ids.length) continue;
+    const from = turn % ids.length;
+    for (const id of ids.slice(from).concat(ids.slice(0, from)).slice(0, row.take)) {
+      if (!P.bookingCard(Eng, t, id).picked) t = P.toggle(Eng, t, id);
+      assert.ok(P.bookingCard(Eng, t, id).picked, 'うわさの歌手が選ばれない');
+    }
+  }
   return t;
 }
 
-// 声がけ会議で、うわさの歌手を枠から外す
+// 出演交渉で、うわさの歌手の札を外す（空き＝9月に探す）
 function unbookHinted(Eng, s) {
-  const v = Eng.view(s);
-  const hinted = new Set(v.singers.filter((q) => q.farewellHint).map((q) => q.id));
-  let t = s;
-  for (const q of v.booking.slots) if (q.singerId && hinted.has(q.singerId)) t = apply(Eng, t, { type: 'clearBooking', slot: q.key }).state;
-  return t;
+  const hinted = new Set(Eng.view(s).singers.filter((q) => q.farewellHint).map((q) => q.id));
+  return P.pickedIds(Eng, s).filter((id) => hinted.has(id)).reduce((t, id) => P.toggle(Eng, t, id), s);
 }
 
 module.exports = {

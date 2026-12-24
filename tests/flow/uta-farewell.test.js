@@ -8,10 +8,12 @@
 //
 // ここで見ていないもの：企画書16.7「引退が近い歌手は、年の途中で宣言の前にうわさとして履歴に出る」の「履歴の行」。
 // うわさは view の farewellHint（声がけ会議の札）にだけ出て、履歴には流れない（回439 の報告。PO の判断待ち）。
+// 回506a（企画書16.8）：声をかけられるのは候補の札の歌手だけ、打診で頼めるのも打診の札の歌手だけになった。
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const M = require('./uta-m7-driver.js');
+const P = require('./uta-pick-driver.js');
 
 const { D, plain, r1, EPS, byType, clone, load, scaffold, apply, stepAction, reach, isRejected } = M;
 
@@ -162,9 +164,12 @@ test('16.5・16.7 声がけしていれば95%前後でラストステージ。�
     }
     if (!gone.length && !stay.length) continue;
     for (const id of gone) {
-      const row = x.E.view(s).offer.rows.find((r) => r.singerId === id);
-      assert.equal(row.state, 'declined', `seed ${seed}：ほかの場に決まった歌手の行`);
-      assert.equal(row.farewellStage, null);
+      // 16.8：打診の札にないか、「断られた」の札（頼めない）
+      const card = P.offerCard(x.E, s, id);
+      if (card) {
+        assert.equal(card.state, 'declined', `seed ${seed}：ほかの場に決まった歌手の札`);
+        assert.equal(card.farewellStage, null);
+      }
       for (const a of [{ type: 'offer', singerId: id, fee: 'high' }, { type: 'offer', singerId: id, fee: 'farewell' }, { type: 'offerFarewellStage', singerId: id }]) {
         assert.ok(isRejected(x.E.apply(s, a)), `seed ${seed}：来ないと言った歌手に ${a.type} が通った`);
       }
@@ -296,7 +301,7 @@ function farewellOffers(x, seeds, fn) {
     s = apply(x.E, s, { type: 'proceed' }).state;
     s = reach(x.E, s, 'offer');
     const v = x.E.view(s);
-    const rows = v.offer.rows.filter((r) => ['free', 'held'].includes(r.state) && v.singers.find((q) => q.id === r.singerId).retiring);
+    const rows = P.offerCards(x.E, s).filter((r) => ['free', 'held'].includes(r.state) && v.singers.find((q) => q.id === r.singerId).retiring);
     if (!rows.length || !x.E.actions(s).some((a) => a.type === 'autoOffer')) continue;
     n += 1;
     fn(seed, s, v, rows);
@@ -312,7 +317,7 @@ test('16.5 声がけしていない引退の歌手は、ふつうの打診では
   farewellOffers(x, 250, (seed, s, v, rows) => {
     const acts = x.E.actions(s);
     const retiring = new Set(rows.map((r) => r.singerId));
-    for (const r of v.offer.rows) {
+    for (const r of P.offerCards(x.E, s)) {
       if (retiring.has(r.singerId)) continue;
       assert.equal(r.refusal.farewell, undefined, `seed ${seed}：引退でない歌手に特別な上乗せ`);
       assert.equal(r.farewellStage, null, `seed ${seed}：引退でない歌手に無理な演出`);
@@ -322,7 +327,7 @@ test('16.5 声がけしていない引退の歌手は、ふつうの打診では
       assert.ok(acts.some((a) => a.type === 'offer' && a.singerId === r.singerId && a.fee === 'farewell'), `seed ${seed}：特別な上乗せの操作がない`);
       const calm = clone(s);
       calm.retiring = calm.retiring.filter((q) => q.singerId !== r.singerId);
-      const plainRow = x.E.view(calm).offer.rows.find((q) => q.singerId === r.singerId);
+      const plainRow = P.offerCard(x.E, calm, r.singerId);
       const { standard, high, farewell } = r.refusal;
       assert.ok(standard.p >= plainRow.refusal.standard.p - EPS, `seed ${seed}：引退の歌手のほうが断りにくい`);
       assert.ok(standard.reasons.some((q) => q.text.includes('引退') && q.delta > 0), `seed ${seed}：理由の行がない`);
@@ -363,7 +368,8 @@ test('16.5 無理な演出は必ず承諾：返事の抽選をせず（乱数が
     for (const r of rows) {
       const want = r.farewellStage;
       assert.ok(want && want.cost > 0 && want.fee === r.refusal.standard.amount, `seed ${seed}：無理な演出の見込み ${JSON.stringify(want)}`);
-      assert.equal(want.leftAfter, r1(v.budget.left - want.fee - want.cost), `seed ${seed}：残りの見込み`);
+      // ＋0 は、残りがちょうど 0 のときに数え直した値が -0 になるのをそろえるだけ
+      assert.equal(want.leftAfter, r1(v.budget.left - want.fee - want.cost) + 0, `seed ${seed}：残りの見込み`);
       assert.equal(want.over, want.leftAfter < 0);
       const got = apply(x.E, s, { type: 'offerFarewellStage', singerId: r.singerId });
       assert.equal(got.state.rng, s.rng, `seed ${seed}：返事の抽選をした`);

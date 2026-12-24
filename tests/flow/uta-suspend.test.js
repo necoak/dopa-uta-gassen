@@ -6,11 +6,13 @@
 // 「声がけ料は戻らない・残りは払わない」「代役の候補3人」「画面の字は活動自粛」）。
 // config を読むのは足場（起きる回数を変える・ほかのできごとを止める）だけ。読むのは view と actions と events。state は書き換えない。
 // 前の半分（16.5 の決まり）がこのファイル。重なる組み合わせは uta-suspend-mix.test.js と uta-suspend-min.test.js。
+// 回506a（企画書16.8）：声をかけられるのは候補の札の歌手だけ、打診の画面は行と札になった。
 // 回448：並べて回すと縮むように、3つのファイルに分けた（uta-suspend・uta-suspend-mix・uta-suspend-min。seed の範囲・回数・しきい値は同じ。道具は uta-suspend-driver.js）。
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const M = require('./uta-m7-driver.js');
+const P = require('./uta-pick-driver.js');
 const { suspendedIds, playYear } = require('./uta-suspend-driver.js');
 
 const { D, plain, r1, byType, load, scaffold, apply, reach, isRejected } = M;
@@ -20,7 +22,13 @@ const NG_WORDS = ['謹慎', '不祥事']; // 16.7・D-074 (b10)：歌手の活�
 
 test('16.5・2節 活動自粛の起きる相手と形：打診の前は声がけした歌手だけに、止めない知らせ（目立つ行）。打診のあとは出場者だけに、降板の画面（代役の候補3人）。字は活動自粛で、1年に1回まで', () => {
   const x = load(scaffold.manySuspend, scaffold.keepGoing);
-  const seen = { before: 0, after: 0, booked: 0, invited: 0 };
+  const seen = { before: 0, after: 0, booked: 0, invited: 0, short: 0 };
+  // 代役になれる歌手の数（テストの側で数える）：出場者・この年に断った／ケチ進行で替えた／声がけを外した／引退を宣言した／活動自粛／降板した歌手を除く
+  const spare = (st) => {
+    const ids = (list) => (list || []).map((q) => q.singerId);
+    const gone = new Set([...st.cast.map((c) => c.id), ...st.offers.declined, ...(st.offers.cutOut || []), ...ids(st.grudges.filter((g) => g.year === st.year)), ...ids(st.retiring), ...ids(st.suspended), ...ids(st.dropouts)]);
+    return st.singers.filter((q) => !gone.has(q.id)).length;
+  };
   for (let seed = 1; seed <= 150; seed += 1) {
     let s = x.E.create({ seed });
     for (let year = 1; year <= 2; year += 1) {
@@ -55,11 +63,14 @@ test('16.5・2節 活動自粛の起きる相手と形：打診の前は声が�
           const t = x.E.view(r.state).trouble;
           assert.equal(t.singerId, e.singerId);
           assert.equal(t.kindLabel, '活動自粛');
-          assert.equal(t.candidates.length, 3, `${where}：代役の候補`);
-          assert.equal(new Set(t.candidates.map((c) => c.singerId)).size, 3);
+          // 「代役の候補3人」（2節・16.8）。出られる歌手が3人に足りない年だけ、いるだけ
+          const n = Math.min(3, spare(r.state));
+          if (n < 3) seen.short += 1;
+          assert.equal(t.candidates.length, n, `${where}：代役の候補`);
+          assert.equal(new Set(t.candidates.map((c) => c.singerId)).size, n);
           assert.ok(!t.candidates.some((c) => who.has(c.singerId)), `${where}：活動自粛の歌手が代役の候補`);
           const acts = x.E.actions(r.state);
-          assert.ok(acts.some((a) => a.type === 'shrink') && acts.filter((a) => a.type === 'substitute').length === 3, `${where}：手当ての操作`);
+          assert.ok(acts.some((a) => a.type === 'shrink') && acts.filter((a) => a.type === 'substitute').length === n, `${where}：手当ての操作`);
         }
       });
       assert.ok(count <= 1, `seed ${seed}・${year}年目：活動自粛が ${count} 回`);
@@ -69,6 +80,7 @@ test('16.5・2節 活動自粛の起きる相手と形：打診の前は声が�
     }
   }
   assert.ok(seen.before >= 50 && seen.after >= 50 && seen.booked >= 30 && seen.invited >= 5, JSON.stringify(seen));
+  assert.ok(seen.short <= seen.after * 0.05, `代役の候補が3人に足りない年が多い ${JSON.stringify(seen)}`);
 });
 
 test('16.5・16.7 活動自粛で出られなくなると、払った声がけ料は戻らず、残りは払わない（打診の前も、発表のあとも）。打診で呼んだ歌手のギャラは戻る。約束を破ったことにはしない（翌年も声がけできる）', () => {
@@ -114,10 +126,14 @@ test('16.5・16.7 活動自粛で出られなくなると、払った声がけ�
     assert.ok(!lines.some((l) => l.pending), `seed ${seed}：取り分けた行が残った`);
     if (!x.E.actions(got.state).some((a) => a.type === 'nextYear')) continue;
     const next = reach(x.E, apply(x.E, got.state, { type: 'nextYear' }).state, 'booking');
-    const row = x.E.view(next).booking.rows.find((q) => q.singerId === t.id);
-    if (!row) continue; // 引退した
-    assert.deepEqual([row.canPick, row.reason], [true, null], `seed ${seed}：活動自粛の翌年に声がけできない`);
+    if (!M.singerOf(x.E, next, t.id)) continue; // 引退した
     assert.equal(M.singerOf(x.E, next, t.id).suspended, false);
+    // 約束を破った扱いでない（外した歌手の記録に入らない）。16.8：候補の札に出た年は、押して選べる
+    assert.ok(!next.grudges.some((g) => g.singerId === t.id), `seed ${seed}：活動自粛が約束を破った扱い`);
+    const card = P.bookingCard(x.E, next, t.id);
+    if (!card) continue;
+    const picked = card.picked ? next : P.toggle(x.E, next, t.id);
+    assert.ok(P.bookingCard(x.E, picked, t.id).picked, `seed ${seed}：活動自粛の翌年に声がけできない`);
     seen.nextYear += 1;
   }
   assert.ok(seen.before >= 40 && seen.afterBooked >= 40 && seen.afterPaid >= 10 && seen.invited >= 5 && seen.nextYear >= 80 && seen.substitute >= 20 && seen.shrink >= 5, JSON.stringify(seen));
@@ -130,8 +146,8 @@ test('16.5 打診の前に空いた枠は打診で埋まる。活動自粛にな
     let s = reach(x.E, x.E.create({ seed }), 'offer');
     const gone = suspendedIds(x.E, s);
     assert.equal(gone.length, 1, `seed ${seed}`);
-    const row = x.E.view(s).offer.rows.find((r) => r.singerId === gone[0]);
-    assert.equal(row.state, 'declined');
+    const card = P.offerCard(x.E, s, gone[0]);
+    assert.ok(!card || card.state === 'declined', `seed ${seed}：活動自粛の歌手が打診の札で頼める`);
     assert.ok(isRejected(x.E.apply(s, { type: 'offer', singerId: gone[0], fee: 'high' })), `seed ${seed}：打診できた`);
     s = apply(x.E, s, { type: 'autoOffer' }).state;
     assert.equal(M.castOf(x.E, s).length, CAST, `seed ${seed}：8組そろわない`);
@@ -146,14 +162,14 @@ test('16.5 「お騒がせ」の持ち味の歌手ほど活動自粛になりや
   const by = { scandal: { n: 0, hit: 0 }, other: { n: 0, hit: 0 } };
   for (let seed = 1; seed <= 500; seed += 1) {
     let s = reach(x.E, x.E.create({ seed }), 'booking');
-    // お騒がせの歌手を声がけに入れる（いれば）
+    // お騒がせの歌手を声がけに入れる（候補の札にいれば。16.8）
     const v = x.E.view(s);
-    const hot = v.singers.find((q) => q.trait && q.trait.key === 'scandal');
-    if (hot && !v.booking.slots.some((q) => q.singerId === hot.id)) s = apply(x.E, s, { type: 'pickBooking', slot: v.booking.slots[0].key, singerId: hot.id }).state;
+    const hot = v.singers.find((q) => q.trait && q.trait.key === 'scandal' && P.bookingCard(x.E, s, q.id));
+    if (hot && !P.bookingCard(x.E, s, hot.id).picked) s = P.toggle(x.E, s, hot.id);
     const booked = x.E.view(s).booking.slots.filter((q) => q.singerId).map((q) => q.singerId);
     const key = (id) => { const q = M.singerOf(x.E, s, id); return q.trait && q.trait.key === 'scandal' ? 'scandal' : 'other'; };
     const kinds = new Map(booked.map((id) => [id, key(id)]));
-    s = apply(x.E, s, { type: 'proceed' }).state;
+    s = P.closeBooking(x.E, s).state;
     // 打診の日まで（この間に当たりうるのは声がけした歌手だけ）
     s = reach(x.E, s, 'offer');
     const gone = new Set(suspendedIds(x.E, s));

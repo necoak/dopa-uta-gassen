@@ -21,6 +21,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const D = require('./uta-driver.js');
+const P = require('./uta-pick-driver.js');
 
 const { Dopa, E } = D.load();
 const NONE = 'none'; // 表にないキー＝持ち味なし（効き目なし）
@@ -287,8 +288,9 @@ test('15.2a 引く手あまた：持ち味のない同じ歌手より、断ら�
   let sumGap = 0;
   let down = 0;
   for (const st of offerStates) {
-    const a = E.view(withTraits(st, NONE)).offer.rows;
-    const b = E.view(withTraits(st, 'soughtAfter')).offer.rows;
+    // 16.8：打診の画面の数は札にある（札は開いたときに state に入るので、持ち味を付け替えても同じ歌手の同じ並び）
+    const a = P.offerCards(E, withTraits(st, NONE));
+    const b = P.offerCards(E, withTraits(st, 'soughtAfter'));
     assert.equal(a.length, b.length);
     a.forEach((ra, k) => {
       const rb = b[k];

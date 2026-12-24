@@ -7,10 +7,13 @@
 // T-705・T-706（回439）：「約束を守れば必ず出る」の例外は、降板・取り消しのほかに、打診の前の活動自粛と、引退を宣言して来ない歌手の2つ
 // （16.5・16.7。イベントで名指しする。例外そのものは uta-suspend.test.js・uta-farewell.test.js が見る）。乱数はテスト側のシード付き。
 // 読むのは view と actions と events。state を直接書き換えるのは「年の途中で相場が上がった」足場（16.3）だけ。
+// 回506a（企画書16.8・D-086・D-087）：選び方は「枠ごとに3人までの札を押す」になった。ここで選ぶ歌手は、すべて候補の札から（足場で札を差し替えない）。
+// 出演交渉を閉じるのは「回す」「次へ」の2回の proceed（だれも選ばなければ1回）。お金の決まり（16.3・16.7）は変わらない。
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const D = require('./uta-driver.js');
+const P = require('./uta-pick-driver.js');
 
 const { Dopa, E } = D.load();
 
@@ -67,24 +70,15 @@ const toBooking = (Eng, seed) => reach(Eng, Eng.create({ seed }), 'booking');
 const slotsOf = (Eng, s) => Eng.view(s).booking.slots;
 const filled = (Eng, s) => slotsOf(Eng, s).filter((x) => x.singerId);
 
-function clearAll(Eng, s) {
-  let t = s;
-  for (const x of filled(Eng, t)) t = apply(Eng, t, { type: 'clearBooking', slot: x.key }).state;
-  return t;
-}
-
-// 6つの枠に ids を前の枠から入れた state
-function fill(Eng, s, ids) {
-  let t = clearAll(Eng, s);
-  const keys = slotsOf(Eng, t).map((x) => x.key);
-  ids.forEach((id, i) => { t = apply(Eng, t, { type: 'pickBooking', slot: keys[i], singerId: id }).state; });
-  return t;
-}
+// 札の相場（声がけ料＋残り）の安い順・高い順
+const cheapFirst = (a, b) => a.deposit + a.rest - (b.deposit + b.rest);
+const dearFirst = (a, b) => cheapFirst(b, a);
+const closeBooking = (Eng, s) => P.closeBooking(Eng, s);
 
 const feesAtStart = (Eng, s) => new Map(Eng.view(s).singers.map((x) => [x.id, x.fee]));
 const nameOf = (Eng, s, id) => Eng.view(s).singers.find((x) => x.id === id).name;
-const castOf = (Eng, s) => Eng.view(s).singers.filter((x) => x.cast).map((x) => x.id);
-const bookedOf = (Eng, s) => Eng.view(s).singers.filter((x) => x.booked).map((x) => x.id);
+const castOf = (Eng, s) => plain(Eng.view(s).singers.filter((x) => x.cast).map((x) => x.id));
+const bookedOf = (Eng, s) => plain(Eng.view(s).singers.filter((x) => x.booked).map((x) => x.id));
 
 // 予算の行のうち、その歌手の「声がけ料」と「出演料の残り」（16.7「予算の行は『声がけ料（払った）』と『出演料の残り（発表で払う）』に分けて見せる」）
 function linesOf(Eng, s, name) {
@@ -138,13 +132,18 @@ test('16.2・16.7 声がけの枠は6つ（はじめの2組・中締め・イベ
     assert.equal(labels.filter((l) => l.startsWith('はじめの')).length, 2, 'はじめの2組');
     assert.deepEqual(labels.slice(2), ['中締め', 'イベント枠', 'トリ', '大トリ']);
     assert.equal(new Set(slots.map((x) => x.key)).size, SLOT_COUNT);
-    // 6つより多くは選べない：知らない枠は断られ、state は変わらない
-    const extra = E.apply(s, { type: 'pickBooking', slot: 'seventh', singerId: E.view(s).singers[0].id });
-    assert.ok(isRejected(extra), '7つ目の枠に入った');
-    assert.deepEqual(plain(extra.state), plain(s));
-    s = fill(E, s, E.view(s).booking.rows.slice(-SLOT_COUNT).map((x) => x.singerId));
+    // 6つより多くは選べない：札にない歌手（16.8「番組が枠ごとに3人まで候補を出す」）は断られ、state は変わらない
+    const carded = new Set(P.bookingCards(E, s).map((c) => c.singerId));
+    const others = E.view(s).singers.filter((q) => !carded.has(q.id));
+    assert.ok(others.length >= 1, `${theme}：札にない歌手がいない`);
+    for (const q of others) {
+      const extra = E.apply(s, { type: 'toggleCandidate', singerId: q.id });
+      assert.ok(isRejected(extra), `${theme}：札にない ${q.name} を選べた`);
+      assert.deepEqual(plain(extra.state), plain(s));
+    }
+    s = P.pickBest(E, s, dearFirst);
     assert.equal(filled(E, s).length, SLOT_COUNT, `${theme}：6つ全部埋まる`);
-    assert.equal(E.view(apply(E, s, { type: 'proceed' }).state).singers.filter((x) => x.booked).length, SLOT_COUNT);
+    assert.equal(E.view(closeBooking(E, s).state).singers.filter((x) => x.booked).length, SLOT_COUNT);
   }
 });
 
@@ -152,13 +151,13 @@ test('16.2 全部埋めなくてよい：全部空けても1つだけでも主�
   for (let seed = 1; seed <= 10; seed += 1) {
     const s0 = toBooking(E, seed);
     for (const keep of [0, 1, 3]) {
-      let s = clearAll(E, s0);
-      const ids = E.view(s).booking.rows.slice(-keep || 24).slice(0, keep).map((x) => x.singerId);
-      const keys = slotsOf(E, s).map((x) => x.key);
-      ids.forEach((id, i) => { s = apply(E, s, { type: 'pickBooking', slot: keys[5 - i], singerId: id }).state; });
+      // 大トリの行から前へ、1行に1組ずつ keep 組
+      const ids = Array.from(E.view(s0).booking.rows).reverse().slice(0, keep).map((x) => x.cards[x.cards.length - 1].singerId);
+      let s = P.choose(E, s0, ids);
+      assert.equal(filled(E, s).length, keep);
       assert.equal(E.actions(s)[0].type, 'proceed', `seed ${seed}：${keep} 組でも進める`);
       const b = E.view(s).budget;
-      const r = apply(E, s, { type: 'proceed' });
+      const r = closeBooking(E, s);
       const a = E.view(r.state).budget;
       const paid = a.lines.filter((l) => /^(声がけ料|出演料の残り)/.test(l.label));
       assert.equal(paid.length, keep * 2, `seed ${seed}：${keep} 組の行`);
@@ -174,33 +173,49 @@ test('16.2 全部埋めなくてよい：全部空けても1つだけでも主�
   }
 });
 
-test('16.2 声がけは歌手1組につき1つの枠：同じ歌手を別の枠に入れると移り、枠にいた歌手は外れる。どう選んでも1枠1組・1組1枠', () => {
-  let moved = 0;
+test('16.2・16.8 声がけは歌手1組につき1つの枠、選べるのは行の枠の数まで：札を押す・もう一度押す・列でまとめて選ぶを繰り返しても、1枠1組・1組1枠。満杯の行で別の人を押すと、その行の中で入れ替わる', () => {
+  // 前の期待（T-705 まで）：歌手を別の枠に入れると移る。新しい決まり（16.8）：1人は1つの行の札にだけ出るので、別の枠へ移す操作はない
+  let off = 0;
   let replaced = 0;
+  let tiers = 0;
   for (let seed = 1; seed <= 12; seed += 1) {
     const rnd = D.mulberry32(seed * 13);
     let s = toBooking(E, seed);
-    const ids = E.view(s).booking.rows.slice(0, 9).map((x) => x.singerId);
     for (let i = 0; i < 120; i += 1) {
-      const keys = slotsOf(E, s).map((x) => x.key);
-      const key = keys[Math.floor(rnd() * keys.length)];
-      const id = ids[Math.floor(rnd() * ids.length)];
-      const before = new Map(slotsOf(E, s).map((x) => [x.key, x.singerId]));
-      if (before.get(key) === id) continue;
-      const wasAt = keys.find((k) => before.get(k) === id);
-      s = apply(E, s, { type: 'pickBooking', slot: key, singerId: id }).state;
-      const after = new Map(slotsOf(E, s).map((x) => [x.key, x.singerId]));
-      assert.equal(after.get(key), id);
-      if (wasAt) { moved += 1; assert.ok(!after.get(wasAt), `seed ${seed}：元の枠に残った`); }
-      if (before.get(key)) { replaced += 1; assert.ok(!Array.from(after.values()).includes(before.get(key)), '外れた歌手が残った'); }
-      const on = Array.from(after.values()).filter(Boolean);
+      const cards = P.bookingCards(E, s);
+      const before = new Set(P.pickedIds(E, s));
+      if (rnd() < 0.1) {
+        s = apply(E, s, { type: 'pickTier', tier: ['favorite', 'rival', 'longshot'][Math.floor(rnd() * 3)] }).state;
+        tiers += 1;
+      } else {
+        const c = cards[Math.floor(rnd() * cards.length)];
+        const inRow = cards.filter((q) => q.row === c.row && before.has(q.singerId)).map((q) => q.singerId);
+        s = P.toggle(E, s, c.singerId);
+        const after = new Set(P.pickedIds(E, s));
+        for (const q of cards) if (q.row !== c.row) assert.equal(after.has(q.singerId), before.has(q.singerId), `seed ${seed}：ほかの行が動いた`);
+        if (before.has(c.singerId)) {
+          off += 1;
+          assert.ok(!after.has(c.singerId), `seed ${seed}：もう一度押しても空かない`);
+          assert.equal(after.size, before.size - 1);
+        } else {
+          assert.ok(after.has(c.singerId), `seed ${seed}：押した札が選ばれない`);
+          if (inRow.length >= c.take) {
+            replaced += 1;
+            assert.equal(after.size, before.size, `seed ${seed}：満杯の行で、数が変わった`);
+            assert.equal(inRow.filter((id) => !after.has(id)).length, 1, `seed ${seed}：入れ替わったのが1人でない`);
+          } else assert.equal(after.size, before.size + 1);
+        }
+      }
+      for (const row of E.view(s).booking.rows) assert.ok(row.cards.filter((q) => q.picked).length <= row.take, `seed ${seed} ${row.key}：選びすぎ`);
+      const on = filled(E, s).map((x) => x.singerId);
       assert.equal(new Set(on).size, on.length, `seed ${seed}：1組が2つの枠に入った`);
+      assert.deepEqual(plain(on).sort(), P.pickedIds(E, s).sort(), `seed ${seed}：枠と選んだ札が違う`);
     }
     const want = filled(E, s).map((x) => [x.singerId, x.key]).sort();
-    s = apply(E, s, { type: 'proceed' }).state;
+    s = closeBooking(E, s).state;
     assert.deepEqual(plain(E.view(s).singers.filter((x) => x.booked).map((x) => [x.id, x.booked]).sort()), plain(want), '確定した枠が選んだとおり');
   }
-  assert.ok(moved >= 50 && replaced >= 100, `移した ${moved}・外れた ${replaced}`);
+  assert.ok(off >= 100 && replaced >= 100 && tiers >= 50, `外した ${off}・入れ替わった ${replaced}・列で選んだ ${tiers}`);
 });
 
 // ---------------------------------------------------------------------------
@@ -211,10 +226,15 @@ test('16.2 声がけでは打診のスロットを回さない：断られやす
   let gone = 0;
   for (let seed = 1; seed <= 30; seed += 1) {
     let s = toBooking(E, seed);
-    const hot = E.view(s).singers.slice().sort((a, b) => b.buzz - a.buzz).slice(0, SLOT_COUNT).map((x) => x.id);
-    s = fill(E, s, hot);
+    // 行ごとに、札の中の勢いの高い順
+    const buzz = new Map(E.view(s).singers.map((x) => [x.id, x.buzz]));
+    s = P.pickBest(E, s, (a, b) => buzz.get(b.singerId) - buzz.get(a.singerId));
+    const hot = P.pickedIds(E, s);
+    assert.equal(hot.length, SLOT_COUNT);
     const events = [];
-    s = apply(E, s, { type: 'proceed' }).state;
+    const closed = closeBooking(E, s);
+    events.push(...closed.events);
+    s = closed.state;
     for (let n = 0; s.phase !== 'offer'; n += 1) {
       assert.ok(n < D.STEP_CAP);
       const r = apply(E, s, stepAction(E, s));
@@ -231,7 +251,9 @@ test('16.2 声がけでは打診のスロットを回さない：断られやす
     assert.ok(suspended.every((id) => hot.includes(id)), `seed ${seed}：声がけしていない歌手の打診の前の活動自粛`);
     assert.deepEqual(castOf(E, s).sort(), stay.slice().sort(), `seed ${seed}：声がけした歌手が出場者にいる`);
     assert.equal(v.offer.count, stay.length);
-    assert.deepEqual(plain(v.offer.rows.slice(0, stay.length).map((x) => x.state)), Array(stay.length).fill('booked'));
+    // 16.8「声がけ済みの歌手は、上に小さく顔を並べるだけ」：打診の行の札には出ない
+    assert.deepEqual(plain(v.offer.booked.map((x) => x.singerId)).sort(), stay.slice().sort(), `seed ${seed}：声がけ済みの顔`);
+    assert.ok(!P.offerCards(E, s).some((c) => hot.includes(c.singerId)), `seed ${seed}：声がけした歌手が打診の札にいる`);
     assert.ok(!E.actions(s).some((a) => (a.type === 'offer' && hot.includes(a.singerId))), '声がけした歌手を打診できる');
     for (const id of hot) assert.ok(isRejected(E.apply(s, { type: 'offer', singerId: id, fee: 'standard' })), '声がけした歌手への打診が通った');
   }
@@ -243,10 +265,10 @@ test('16.2・16.7 枠は曲順の位置を決める：曲順の発表で、声�
   let seen = 0;
   for (let seed = 1; seed <= 40; seed += 1) {
     let s = toBooking(x.E, seed);
-    // 安い6組（予算に収まりやすい組）。並びは歌手の人気と関係なくなる
-    s = fill(x.E, s, x.E.view(s).booking.rows.slice(-SLOT_COUNT).map((r) => r.singerId));
+    // 行ごとの安い6組（予算に収まりやすい組）
+    s = P.pickBest(x.E, s, cheapFirst);
     const want = filled(x.E, s).map((r) => [r.index, r.singerId]);
-    s = apply(x.E, s, { type: 'proceed' }).state;
+    s = closeBooking(x.E, s).state;
     s = reach(x.E, s, 'order');
     const ids = x.E.view(s).order.slots.map((r) => r.singerId);
     assert.equal(ids.length, CAST, `seed ${seed}`);
@@ -350,8 +372,7 @@ test('16.3・16.7 声がけ料は年の初めの相場の3割ほど、残りと�
       const fees = feesAtStart(E, s);
       const b = reach(E, s, 'booking');
       const v = E.view(b);
-      assert.equal(v.booking.rows.length, v.singers.length, '顔ぶれの全員に声をかけられる');
-      for (const row of v.booking.rows) {
+      for (const row of P.bookingCards(E, b)) {
         const fee = fees.get(row.singerId);
         const trait = v.singers.find((q) => q.id === row.singerId).trait;
         const total = r1(row.deposit + row.rest);
@@ -370,7 +391,11 @@ test('16.3・16.7 声がけ料は年の初めの相場の3割ほど、残りと�
       }
       // 確定で払うのは声がけ料。選んだ歌手ごとに「声がけ料」の行が deposit の額
       const picks = filled(E, b).map((q) => ({ name: nameOf(E, b, q.singerId), deposit: q.deposit, rest: q.rest }));
-      const after = apply(E, b, { type: 'proceed' }).state;
+      for (const q of filled(E, b)) {
+        const card = P.bookingCard(E, b, q.singerId);
+        assert.deepEqual([q.deposit, q.rest], [card.deposit, card.rest], `seed ${seed}：札の額と枠の額が違う`);
+      }
+      const after = closeBooking(E, b).state;
       for (const p of picks) assert.deepEqual(linesOf(E, after, p.name).deposit.map((l) => l.value), [-p.deposit], `seed ${seed}：${p.name} の声がけ料`);
       if (year === 2) break;
       s = reach(E, after, 'result');
@@ -394,7 +419,7 @@ test('16.7 予算の残りは、発表で払う予定の残りを先に引いた
     const v = E.view(s);
     const picks = filled(E, s);
     const total = picks.reduce((a, p) => a + p.deposit + p.rest, 0);
-    const after = apply(E, s, { type: 'proceed' }).state;
+    const after = closeBooking(E, s).state;
     const a = E.view(after).budget;
     assert.equal(a.left, r1(v.budget.left - total), `seed ${seed}：残りが声がけ料と残りの両方を引いた数でない`);
     assert.equal(a.left, v.booking.leftAfter, `seed ${seed}：見込みと違う`);
@@ -419,7 +444,7 @@ test('16.3 残りは出場歌手の発表のとき、約束の額（年の初め
   for (let seed = 1; seed <= 30; seed += 1) {
     let s = toBooking(x.E, seed);
     const picks = filled(x.E, s).map((p) => ({ id: p.singerId, name: nameOf(x.E, s, p.singerId), rest: p.rest }));
-    s = apply(x.E, s, { type: 'proceed' }).state;
+    s = closeBooking(x.E, s).state;
     // 足場：声がけのあと、声がけした歌手の相場が上がった（年の途中の急上昇は T-704。ここは相場を直接上げる）
     s = JSON.parse(JSON.stringify(s));
     for (const q of s.singers) if (picks.some((p) => p.id === q.id)) q.fee = r1(q.fee + 1);
@@ -455,12 +480,17 @@ test('16.7 予算を超えても声がけはでき、払えない声がけをす
   let over = 0;
   let within = 0;
   for (let seed = 1; seed <= 120; seed += 1) {
-    let s = leanBooking(seed);
-    const dear = E.view(s).booking.rows.slice().sort((a, b) => b.deposit + b.rest - (a.deposit + a.rest)).slice(0, SLOT_COUNT).map((r) => r.singerId);
-    s = fill(E, s, dear);
+    let s = P.pickBest(E, leanBooking(seed), dearFirst); // 行ごとの高い6組
+    const dear = P.pickedIds(E, s);
     const leftAfter = E.view(s).booking.leftAfter;
+    const left0 = E.view(s).budget.left;
     assert.equal(E.actions(s)[0].type, 'proceed', `seed ${seed}：予算を超える声がけが確定できない`);
-    const r = apply(E, s, { type: 'proceed' });
+    // 1回目の proceed は回すだけ（お金は動かず、ケチ進行にならない）。2回目で閉じる
+    const spun = apply(E, s, { type: 'proceed' });
+    assert.equal(spun.state.phase, 'booking', `seed ${seed}：回したあとに結果を見せない`);
+    assert.equal(E.view(spun.state).budget.left, left0, `seed ${seed}：回しただけでお金が動いた`);
+    assert.equal(E.view(spun.state).booking.leftAfter, leftAfter, `seed ${seed}：回したら見込みが変わった`);
+    const r = apply(E, spun.state, { type: 'proceed' });
     if (leftAfter >= 0) {
       within += 1;
       assert.notEqual(r.state.phase, 'cut', `seed ${seed}：払えるのにケチ進行`);
@@ -488,9 +518,9 @@ test('16.7 ケチ進行の「安い歌手に替える」の相手（替える歌
   for (let seed = 1; seed <= 300; seed += 1) {
     let s = toBooking(E, seed);
     // 足場：安い6組に声をかけ、残り2組は人気の高い順に上乗せで打診して、打診のあとのケチ進行を作る
-    s = fill(E, s, E.view(s).booking.rows.slice(-SLOT_COUNT).map((r) => r.singerId));
+    s = P.pickBest(E, s, cheapFirst);
     const booked = filled(E, s).map((r) => r.singerId);
-    s = apply(E, s, { type: 'proceed' }).state;
+    s = closeBooking(E, s).state;
     if (s.phase === 'cut') continue;
     // 例外（16.5）：打診の前に活動自粛になった歌手は、約束から外れる（イベントで名指し。出場者に残らない）
     const gone = [];
@@ -565,7 +595,8 @@ test('16.7 声がけした歌手が降板したら、声がけ料は戻らず、
 // 16.2 おすすめ・イベント枠
 // ---------------------------------------------------------------------------
 
-test('16.2・D-076 開いたときにおすすめの声がけが選ばれていて、主ボタン1回で進める。イベント枠はテーマに合う歌手、ほかは大トリから前へ人気の高い順（収まる人）', () => {
+test('16.2・16.8・D-076 開いたときにおすすめが選ばれていて、主ボタンで進める。イベント枠はテーマに合う歌手、どの行も人気の高い順に、収まる人', () => {
+  // 回506a：16.8 で選ぶ範囲が行の札になったので、「ほかは大トリから前へ人気の高い順」は行の中の順に読み替える（行をまたぐ人気の順はもう決まらない）
   let opens = 0;
   let featured = 0;
   let skippedDear = 0;
@@ -573,32 +604,35 @@ test('16.2・D-076 開いたときにおすすめの声がけが選ばれてい�
     const s = toBooking(E, seed);
     const v = E.view(s);
     assert.equal(E.actions(s)[0].type, 'proceed', `seed ${seed}：主ボタンが先へ進む操作でない`);
-    const slots = v.booking.slots;
-    const got = Object.fromEntries(slots.filter((q) => q.singerId).map((q) => [q.key, q.singerId]));
-    assert.ok(Object.keys(got).length >= 1, `seed ${seed}：何も選ばれていない`);
-    assert.deepEqual(plain(got), plain(v.booking.recommended.picks), `seed ${seed}：開いたときの選択がおすすめと違う`);
-    assert.ok(v.booking.recommended.reason.length > 0);
-    assert.notEqual(apply(E, s, { type: 'proceed' }).state.phase, 'booking');
-    opens += 1;
-    const singer = new Map(v.singers.map((q) => [q.id, q]));
-    const cost = new Map(v.booking.rows.map((q) => [q.singerId, q.deposit + q.rest]));
-    const feature = slots.find((q) => q.label === 'イベント枠').singerId;
-    const taken = new Set();
-    const skipped = (id, ok) => v.singers.filter((q) => !taken.has(q.id) && q.id !== id && ok(q) && q.popularity > singer.get(id).popularity);
-    if (feature) {
-      featured += 1;
-      assert.ok(singer.get(feature).themeFit, `seed ${seed}：イベント枠の歌手がテーマに合わない`);
-      for (const q of skipped(feature, (y) => y.themeFit)) { skippedDear += 1; assert.ok(cost.get(q.id) > cost.get(feature) + EPS, `seed ${seed}：テーマに合ういちばん人気の収まる歌手でない（${q.name}）`); }
-      taken.add(feature);
+    assert.ok(P.pickedIds(E, s).length >= 1, `seed ${seed}：何も選ばれていない`);
+    for (const row of v.booking.rows) {
+      assert.deepEqual(plain(row.cards.filter((c) => c.picked).map((c) => c.singerId)).sort(), plain(v.booking.recommended.picks[row.key] || []).sort(), `seed ${seed} ${row.key}：開いたときの選択がおすすめと違う`);
     }
-    let prev = Infinity;
-    for (const slot of slots.slice().reverse()) {
-      if (slot.label === 'イベント枠' || !slot.singerId) continue;
-      const me = singer.get(slot.singerId);
-      assert.ok(me.popularity <= prev, `seed ${seed}：大トリから前へ人気の高い順でない`);
-      prev = me.popularity;
-      for (const q of skipped(slot.singerId, () => true)) { skippedDear += 1; assert.ok(cost.get(q.id) > cost.get(slot.singerId) + EPS, `seed ${seed}：${slot.label} より人気で収まる歌手 ${q.name} を飛ばした`); }
-      taken.add(slot.singerId);
+    assert.ok(v.booking.recommended.reason.length > 0);
+    assert.notEqual(closeBooking(E, s).state.phase, 'booking');
+    opens += 1;
+    const fit = new Map(v.singers.map((q) => [q.id, q.themeFit]));
+    const cost = (c) => c.deposit + c.rest;
+    const spent = v.booking.rows.flatMap((r) => r.cards).filter((c) => c.picked).reduce((a, c) => a + cost(c), 0);
+    for (const row of v.booking.rows) {
+      const cards = plain(row.cards); // 人気の高い順
+      const picked = cards.filter((c) => c.picked);
+      if (row.key === 'feature' && picked.length) {
+        featured += 1;
+        assert.ok(fit.get(picked[0].singerId), `seed ${seed}：イベント枠の歌手がテーマに合わない`);
+      }
+      // おすすめが空けた席があるのは、札のいちばん安い人でも残りに収まらないとき
+      if (picked.length < row.take && row.key !== 'feature') {
+        const rest = cards.filter((c) => !c.picked);
+        assert.ok(Math.min(...rest.map(cost)) > v.budget.left - spent + EPS, `seed ${seed} ${row.key}：収まる人がいるのに空き`);
+      }
+      for (const p of picked) {
+        const at = cards.findIndex((c) => c.singerId === p.singerId);
+        for (const q of cards.slice(0, at).filter((c) => !c.picked && (row.key !== 'feature' || fit.get(c.singerId)))) {
+          skippedDear += 1;
+          assert.ok(cost(q) > cost(p) + EPS, `seed ${seed} ${row.key}：人気が上で収まる歌手を飛ばした`);
+        }
+      }
     }
   }
   assert.ok(opens === 100 && featured >= 80 && skippedDear >= 20, `開いた ${opens}・イベント枠 ${featured}・高くて飛ばした ${skippedDear}`);
@@ -608,7 +642,7 @@ test('D-075 おすすめは balanced の AI の声がけと別の決まり：6�
   let same = 0;
   for (let seed = 1; seed <= 100; seed += 1) {
     const s = toBooking(E, seed);
-    const rec = plain(E.view(s).booking.recommended.picks);
+    const rec = Object.fromEntries(filled(E, s).map((q) => [q.key, q.singerId]));
     let t = s;
     for (let n = 0; t.phase === 'booking'; n += 1) {
       assert.ok(n < 40);
@@ -629,8 +663,8 @@ test('16.2・16.7 テーマに合う歌手がイベント枠（6番目）で歌�
   const seen = { fit: 0, other: 0, better: 0, gradeUp: 0, sumOn: 0, sumOff: 0, booked: 0 };
   const play = (seed, wantFit, book) => {
     let s = toBooking(on.E, seed);
-    if (!book) s = clearAll(on.E, s);
-    s = apply(on.E, s, { type: 'proceed' }).state;
+    if (!book) s = P.clearPicks(on.E, s);
+    s = closeBooking(on.E, s).state;
     s = reach(on.E, s, 'order');
     const v = on.E.view(s);
     const fit = (id) => v.singers.find((q) => q.id === id).themeFit;

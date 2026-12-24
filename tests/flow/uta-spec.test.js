@@ -11,6 +11,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const D = require('./uta-driver.js');
+const P = require('./uta-pick-driver.js');
 const { noPreselect } = require('../helpers/engine.js');
 
 const { Dopa, E } = D.load();
@@ -76,7 +77,10 @@ function reach(state, phase, chooser) {
 const isRejected = (r) => r.events.length === 1 && r.events[0].type === 'rejected';
 const types = (acts) => Array.from(acts, (a) => a.type);
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-const rowOf = (view, id) => view.offer.rows.find((r) => r.singerId === id);
+// 打診の画面の札（企画書16.8：空いた枠ごとに1行、3人まで。頼めるのは札の歌手だけ）
+const rowOf = (view, id) => view.offer.rows.flatMap((r) => Array.from(r.cards)).find((c) => c.singerId === id);
+// 出演交渉の札を全部空けて閉じ、打診まで（8行になり、出られる歌手がいちばん多く札に出る）
+const offerWithNoBooking = (state) => reach(P.closeBooking(E, P.clearPicks(E, reach(state, 'booking'))).state, 'offer', substituteFirst);
 
 // 降板は代役を立てる（立てられなければ詰める）。出場者を CAST 組に保つ
 function substituteFirst(state, acts) {
@@ -524,10 +528,8 @@ test('3節 打診とお断り：断られた歌手は、その年はもう頼め
   let nextYearChecked = 0;
   // 顔ぶれが 24→16 組に減った（15.1）ぶん、保留に出会う回が減った（40 年で 5→3）ので、見る年を 40→120 に増やした（下限 20・5 は下げていない）
   for (let seed = 1; seed <= 120; seed += 1) {
-    // 声がけ会議の枠を全部空けて、打診の枠を8つ残す（16.2「全部埋めなくてよい」。声がけ6組だと打診は2組で埋まり、断られる例が足りない）
-    let s0 = reach(E.create({ seed }), 'booking');
-    for (const x of E.view(s0).booking.slots) if (x.singerId) s0 = E.apply(s0, { type: 'clearBooking', slot: x.key }).state;
-    s0 = reach(E.apply(s0, { type: 'proceed' }).state, 'offer');
+    // 出演交渉の札を全部空けて、打診の枠を8つ残す（16.2「全部埋めなくてよい」。声がけ6組だと打診は2組で埋まり、断られる例が足りない）
+    const s0 = offerWithNoBooking(E.create({ seed }));
     assert.equal(E.view(s0).offer.count, 0, `seed ${seed}：声がけなしなのに出場者がいる`);
     const v0 = E.view(s0);
     // 勢いの高い歌手に相場より安い提示：断られやすい
@@ -535,6 +537,8 @@ test('3節 打診とお断り：断られた歌手は、その年はもう頼め
     let s = s0;
     let declinedId = null;
     for (const id of order) {
+      const now = rowOf(E.view(s), id);
+      if (!now || now.state !== 'free') continue; // 16.8：頼めるのは札の歌手だけ
       const r = offerTo(s, id, 'low');
       assert.ok(!isRejected(r));
       const ans = answerOf(r);
@@ -549,7 +553,9 @@ test('3節 打診とお断り：断られた歌手は、その年はもう頼め
           assert.ok(isRejected(bad), `お断りの歌手に ${fee} で打診できた`);
           assert.ok(same(bad.state, s));
         }
-        assert.equal(rowOf(E.view(s), id).state, 'declined');
+        // 16.8「断られた歌手の札はその場に残して『断られた』」。行に頼める人がいなくなれば、次の3人に入れかわる
+        const card = rowOf(E.view(s), id);
+        assert.ok(!card || card.state === 'declined', `seed ${seed}：お断りの歌手の札が ${card && card.state}`);
         break;
       }
       if (ans === 'hold') {
@@ -568,11 +574,9 @@ test('3節 打診とお断り：断られた歌手は、その年はもう頼め
       while (t.phase !== 'result' && guard++ < 1500) t = E.apply(t, substituteFirst(t, E.actions(t))).state;
       if (t.phase === 'result' && E.view(t).result.verdict !== 'fired') {
         t = E.apply(t, { type: 'nextYear' }).state;
-        // 次の年も声がけ会議の枠を全部空ける（前の期待：free か cast。おすすめの声がけにその歌手が入ると booked になるので、
+        // 次の年も出演交渉の札を全部空ける（前の期待：free か cast。おすすめの声がけにその歌手が入ると booked になるので、
         // 空けて打診の状態そのものを見る。新しい期待：free で、打診の操作がある）
-        t = reach(t, 'booking', substituteFirst);
-        for (const x of E.view(t).booking.slots) if (x.singerId) t = E.apply(t, { type: 'clearBooking', slot: x.key }).state;
-        t = reach(E.apply(t, { type: 'proceed' }).state, 'offer', substituteFirst);
+        t = offerWithNoBooking(t);
         const row = rowOf(E.view(t), declinedId);
         if (row) {
           assert.equal(row.state, 'free', `次の年に ${declinedId} が ${row.state}`);
@@ -593,7 +597,7 @@ test('3節 打診とお断り：断られる確率の目安が打診の前に出
   const ys = [];
   for (let seed = 1; seed <= 40; seed += 1) {
     const v = E.view(reach(E.create({ seed }), 'offer'));
-    for (const row of v.offer.rows) {
+    for (const row of v.offer.rows.flatMap((r) => Array.from(r.cards))) {
       const lo = row.refusal.low.p;
       const st = row.refusal.standard.p;
       const hi = row.refusal.high.p;
@@ -626,19 +630,20 @@ test('3節 打診とお断り：すでに出る歌手に不仲の相手がいる
   let dislike = { up: 0, same: 0, down: 0 };
   let like = { up: 0, same: 0, down: 0 };
   let skipped = 0;
+  // 16.8 で打診の相手は札の歌手だけなので、出演交渉を全部空けて札を多くする（組の数の下限はそのまま）
   for (let seed = 1; seed <= 60; seed += 1) {
-    const s0 = reach(E.create({ seed }), 'offer');
+    const s0 = offerWithNoBooking(E.create({ seed }));
     const v0 = E.view(s0);
-    // 16.5：打診の前に活動自粛になった歌手は、打診の相手にならない（行はお断り、打診は通らない）
+    // 16.5：打診の前に活動自粛になった歌手は、打診の相手にならない（札にないか「断られた」、打診は通らない）
     for (const x of v0.singers.filter((q) => q.suspended)) {
-      assert.equal(rowOf(v0, x.id).state, 'declined', `seed ${seed}：活動自粛の歌手の行`);
+      const card = rowOf(v0, x.id);
+      assert.ok(!card || card.state === 'declined', `seed ${seed}：活動自粛の歌手の札`);
       assert.ok(isRejected(offerTo(s0, x.id, 'high')), `seed ${seed}：活動自粛の歌手に打診できた`);
     }
     for (const x of v0.singers) {
       for (const rel of x.relations) {
         const y = rel.singerId;
         if (!rowOf(v0, x.id) || !rowOf(v0, y)) continue;
-        if (rowOf(v0, x.id).state === 'booked' || rowOf(v0, y).state === 'booked') continue; // 声がけした歌手は打診しない（16.2）
         if (v0.singers.some((q) => (q.id === x.id || q.id === y) && q.suspended)) { skipped += 1; continue; } // 活動自粛の歌手（上で確かめた）
         const p0 = rowOf(v0, x.id).refusal.standard.p;
         // y を高い提示で打診して、出ることが決まった（承諾）あとの x の確率
@@ -679,8 +684,8 @@ test('3節・16.2 打診：出場者は各組4組、合計8組そろうまで先
   }
   // D-071（T-617 の回309-5a）：おまかせの選び方を見るテストと、全部のシードでの割合を数えるだけの部分に分けた。
   // 見るシードは 300（30 → 300 は回309-5。数のぶれ 標準偏差 約2.7 を ±3 ポイントに抑える）。置き方は回309-5 と同じ：スポンサー0社の1年目、reach の先頭の操作で打診の始めまで進める。
-  // 「収まる見込みのある」シードの数え方（回309-5 で天井 174/300 を出した式と同じ）：打診の始めの view で、頼める歌手（offer.rows の state が cast でも booked でも declined でもない。booked は声がけした歌手＝16.2）の
-  // 相場どおりの額（refusal.standard.amount）を安い順に並べ、残りの枠（offer.need − offer.count）の数だけ足した合計が、残りの予算（budget.left）以下。
+  // 「収まる見込みのある」シードの数え方（16.8 で頼めるのは札の歌手だけになったので、回506a で札で数えるように直した）：打診の始めの view で、
+  // 空いた行ごとに、頼める札の相場どおりの額（refusal.standard.amount）のいちばん安いものを足した合計が、残りの予算（budget.left）以下。
   // ① 見込みのあるシードだけで、おまかせで予算の中に収まった（打診のあと budget.left >= 0）割合が半分以上（下限は前と同じ半分＝T-120 から）。分母が小さすぎないことも見る
   // ② 全部のシードでの割合は合否にせず、数を出す（t.diagnostic。T-612 の報告で同じ数を出して、半分を下回るなら PO が budgetMeeting か試験の置き方を決める）
   const SEEDS_BUDGET = 300;
@@ -691,8 +696,10 @@ test('3節・16.2 打診：出場者は各組4組、合計8組そろうまで先
   for (let seed = 1; seed <= SEEDS_BUDGET; seed += 1) {
     const s = reach(E.create({ seed }), 'offer');
     const v0 = E.view(s);
-    const cheapest = v0.offer.rows.filter((x) => x.state !== 'cast' && x.state !== 'booked' && x.state !== 'declined').map((x) => x.refusal.standard.amount).sort((p, q) => p - q);
-    const canFit = cheapest.slice(0, v0.offer.need - v0.offer.count).reduce((a, b) => a + b, 0) <= v0.budget.left + 1e-9;
+    const open = v0.offer.rows.filter((r) => !r.filledBy);
+    assert.equal(open.length, v0.offer.need - v0.offer.count, `seed ${seed}：空いた枠の行の数`);
+    const cheapest = open.map((r) => Math.min(...Array.from(r.cards).filter((c) => c.state !== 'declined').map((c) => c.refusal.standard.amount)));
+    const canFit = cheapest.reduce((a, b) => a + b, 0) <= v0.budget.left + 1e-9;
     const r = E.apply(s, { type: 'autoOffer' });
     assert.ok(!isRejected(r));
     assert.equal(E.view(r.state).offer.count, CAST, '1回のおまかせでそろわない');
@@ -708,7 +715,8 @@ test('3節・16.2 打診：出場者は各組4組、合計8組そろうまで先
 
 test('3節 打診：予算を超えても打診はできる。そのあとはケチ進行になる（2節）', () => {
   let overCases = 0;
-  for (let seed = 1; seed <= 40; seed += 1) {
+  // 16.8 で頼めるのは札の歌手だけになり、予算を超える年が減ったので、見るシードを 40 → 150 に広げた（下限はそのまま）
+  for (let seed = 1; seed <= 150; seed += 1) {
     let s = reach(E.create({ seed }), 'offer');
     let sawOver = false;
     s = castOneByOne(s, 'high', (r) => {
@@ -724,7 +732,7 @@ test('3節 打診：予算を超えても打診はできる。そのあとはケ
     const closed = E.apply(s, { type: 'proceed' });
     assert.equal(closed.state.phase, 'cut', '予算を超えたのでケチ進行になる');
   }
-  assert.ok(overCases >= 10, `予算を超えた例 ${overCases}/40`);
+  assert.ok(overCases >= 10, `予算を超えた例 ${overCases}/150`);
 });
 
 // ---------------------------------------------------------------------------
@@ -734,7 +742,8 @@ test('3節 打診：予算を超えても打診はできる。そのあとはケ
 test('2節 ケチ進行：予算の残りが0以上に戻るまで先へ進めない（proceed が出ず、断られる）。削り方は必ず1つはあり、削ると残りが増える', () => {
   let cases = 0;
   let sawProceedAtEnd = 0;
-  for (let seed = 1; seed <= 40; seed += 1) {
+  // 16.8 でケチ進行になる年が減ったので、40 → 150 に広げた（下限はそのまま）
+  for (let seed = 1; seed <= 150; seed += 1) {
     let s = castOneByOne(reach(E.create({ seed }), 'offer'), 'high');
     s = E.apply(s, { type: 'proceed' }).state;
     if (s.phase !== 'cut') continue;

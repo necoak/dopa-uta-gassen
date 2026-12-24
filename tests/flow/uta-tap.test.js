@@ -9,10 +9,12 @@
 //   (4) 減らしても、プレイヤーの判断（予算・打診・組み分け・曲順・降板の手当て）の場面はなくさない
 // 数は企画書にないもの（知らせを出す秒数）だけ config から読み、数秒（1〜5秒）の中にあることを見る。
 // 画面（`notice` の見せ方）は T-607・T-620 の持ち場。ここはエンジンの view と actions の約束だけを見る（docs/api.md 11.3 (r1)〜(r4)）。
+// 回506a（企画書16.8）：出演交渉の「回したあと」の結果の段も知らせだけ（「結果を見せてから先へ進む（飛ばせる）」。D-087）。選ぶ操作は札を押す・列でまとめて選ぶ。
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const D = require('./uta-driver.js');
+const P = require('./uta-pick-driver.js');
 const { noPreselect } = require('../helpers/engine.js');
 
 const { Dopa, E } = D.load();
@@ -24,7 +26,7 @@ const plain = (v) => JSON.parse(JSON.stringify(v));
 // 打診の画面の「声がけを取り消す」（releaseBooking。企画書16.3・16.4）は、そろったあとも出たままで、知らせだけで進む（D-079 (5)。タップを増やさない）。
 // だから「知らせだけ＝押せる先へ進む操作が proceed だけ」は、この取り消しを除いて数える（取り消しそのものは別に確かめる）
 const forwardOf = (acts) => acts.filter((a) => a.type !== 'releaseBooking');
-const PICK_TYPES = ['pickTheme', 'pickHost', 'toggleSponsor', 'pickBooking', 'clearBooking', 'toggleStage'];
+const PICK_TYPES = ['pickTheme', 'pickHost', 'toggleSponsor', 'toggleCandidate', 'pickTier', 'toggleStage'];
 
 // 先頭の操作だけで、phase が目的に着くまで進める
 function reachWith(Eng, state, phase) {
@@ -76,9 +78,9 @@ function scan() {
   SD.config.news.scandal.prob = 0.003;
   const seen = {
     opened: { plan: 0, sponsor: 0, booking: 0, stage: 0 },
-    notice: { budget: 0, news: 0, offer: 0, show: 0, cut: 0 }, // 知らせだけの印があった数
+    notice: { budget: 0, booking: 0, news: 0, offer: 0, show: 0, cut: 0 }, // 知らせだけの印があった数
     stopped: { budgetBefore: 0, newsScandal: 0, offerNotFull: 0, showMiddle: 0, cutNegative: 0, plan: 0, sponsor: 0, booking: 0, stage: 0, trouble: 0, announce: 0, order: 0, guest: 0, result: 0 },
-    decisions: { releaseFull: 0, offerAuto: 0, offerOne: 0, swapTeam: 0, swap: 0, shrink: 0, substitute: 0, cutOne: 0, autoCut: 0, pickTheme: 0, pickHost: 0, toggleSponsor: 0, pickBooking: 0, clearBooking: 0, spinBudget: 0 },
+    decisions: { releaseFull: 0, offerAuto: 0, offerOne: 0, swapTeam: 0, swap: 0, shrink: 0, substitute: 0, cutOne: 0, autoCut: 0, pickTheme: 0, pickHost: 0, toggleSponsor: 0, toggleCandidate: 0, pickTier: 0, spinBudget: 0 },
     planUnaffordable: 0,
     bookingNone: 0, // 呼べる歌手がいないので、何も選ばなかった声がけ会議
   };
@@ -144,17 +146,22 @@ function scan() {
           if (e.key === 'booking') {
             seen.opened.booking += 1;
             assert.equal(acts[0].type, 'proceed', `seed ${seed}：声がけ会議を開いたとき、先頭の操作が proceed でない`);
-            const picked = Object.fromEntries(v.booking.slots.filter((o) => o.singerId).map((o) => [o.key, o.singerId]));
+            const cards = P.bookingCards(SE, st);
+            const picked = cards.filter((c) => c.picked);
             // 16.2「全部埋めなくてよい」：残りで呼べる歌手が1人もいない年は、何も選ばないのがおすすめ（前の期待は「いつも1組以上」。T-707 で乱数の流れが変わり、
             // 残りが0の年に当たった）。呼べる歌手がいるのに空、は許さない
-            if (Object.keys(picked).length === 0) {
-              const cheapest = Math.min(...v.booking.rows.filter((q) => q.canPick).map((q) => q.deposit + q.rest));
+            if (picked.length === 0) {
+              const cheapest = Math.min(...cards.map((c) => c.deposit + c.rest));
               assert.ok(v.budget.left < cheapest - 1e-9, `seed ${seed}：何も選ばれていない（残り ${v.budget.left}、いちばん安い声がけ ${cheapest}）`);
-              assert.notEqual(SE.apply(st, { type: 'proceed' }).state.phase, 'cut', `seed ${seed}：声がけなしで進んだのにケチ進行`);
+              assert.notEqual(P.closeBooking(SE, st).state.phase, 'cut', `seed ${seed}：声がけなしで進んだのにケチ進行`);
               seen.bookingNone += 1;
             }
-            assert.deepStrictEqual(picked, plain(v.booking.recommended.picks), 'おすすめの声がけが選ばれている');
-            assert.ok(!isRejected(SE.apply(st, { type: 'proceed' })), '主ボタン1回で進めない');
+            for (const row of v.booking.rows) {
+              assert.deepStrictEqual(plain(row.cards.filter((c) => c.picked).map((c) => c.singerId)).sort(), plain(v.booking.recommended.picks[row.key] || []).sort(), 'おすすめの声がけが選ばれている');
+            }
+            const next = SE.apply(st, { type: 'proceed' });
+            assert.ok(!isRejected(next), '主ボタン1回で進めない');
+            assert.ok(picked.length === 0 ? next.state.phase !== 'booking' : next.state.booking.stage === 'spun', '主ボタン1回で回らない・閉じない');
           }
           if (e.key === 'stage') {
             seen.opened.stage += 1;
@@ -182,6 +189,7 @@ function scan() {
         const n = v.notice;
         const expect = only && (
           (st.phase === 'budget' && v.budgetMeeting.spun === true)
+          || (st.phase === 'booking' && v.booking.stage === 'spun')
           || (st.phase === 'news' && v.news.kind === 'boom')
           || (st.phase === 'offer' && v.offer.count >= v.offer.need)
           || (st.phase === 'show' && v.show.done === true)
@@ -214,7 +222,7 @@ function scan() {
         if (st.phase === 'plan') { seen.stopped.plan += 1; if (at.includes('pickTheme')) seen.decisions.pickTheme += 1; if (at.includes('pickHost')) seen.decisions.pickHost += 1; }
         if (st.phase === 'sponsor') { seen.stopped.sponsor += 1; if (at.includes('toggleSponsor')) seen.decisions.toggleSponsor += 1; }
         if (st.phase === 'stage') seen.stopped.stage += 1;
-        if (st.phase === 'booking') { seen.stopped.booking += 1; if (at.includes('pickBooking')) seen.decisions.pickBooking += 1; if (at.includes('clearBooking')) seen.decisions.clearBooking += 1; }
+        if (st.phase === 'booking' && v.booking.stage === 'pick') { seen.stopped.booking += 1; if (at.includes('toggleCandidate')) seen.decisions.toggleCandidate += 1; if (at.includes('pickTier')) seen.decisions.pickTier += 1; }
         if (st.phase === 'trouble') { seen.stopped.trouble += 1; if (at.includes('shrink')) seen.decisions.shrink += 1; if (at.includes('substitute')) seen.decisions.substitute += 1; }
         if (st.phase === 'announce') { seen.stopped.announce += 1; if (at.includes('swapTeam')) seen.decisions.swapTeam += 1; }
         if (st.phase === 'order') { seen.stopped.order += 1; if (at.includes('swap')) seen.decisions.swap += 1; }
@@ -290,8 +298,8 @@ test('15.3 おすすめを選んで開いた state は、何も選ばずに開�
   const A = D.load();
   const B = D.load();
   noPreselect(B.Dopa.config); // T-605 までの開き方（何も選ばずに開く）
-  // 声がけ会議の選んでいる途中のものは state.booking.draft（16.2）。どちらの選び方の記録も比べない
-  const strip = (x) => JSON.stringify(Object.assign({}, x, { draft: null, booking: x.booking ? { draft: null } : x.booking }));
+  // 出演交渉の選んでいる途中のものは state.booking.rows の picks（16.8）。どちらの選び方の記録も比べない（候補の札は比べる）
+  const strip = (x) => JSON.stringify(Object.assign({}, x, { draft: null, booking: x.booking ? Object.assign({}, x.booking, { rows: x.booking.rows.map((r) => Object.assign({}, r, { picks: null })) }) : x.booking }));
   let opens = 0;
   for (let seed = 1; seed <= 12; seed += 1) {
     let a = A.E.create({ seed });
@@ -300,13 +308,16 @@ test('15.3 おすすめを選んで開いた state は、何も選ばずに開�
       assert.ok(i < D.STEP_CAP, `seed ${seed}：本番に着かない`);
       assert.equal(strip(a), strip(b), `seed ${seed}：${a.phase} を開いたところで、選び方のほかが違う（乱数が動いた）`);
       const act = A.E.actions(a)[0];
-      if (['plan', 'sponsor', 'booking', 'stage'].includes(a.phase)) {
+      if (['plan', 'sponsor', 'booking', 'stage'].includes(a.phase) && !(a.phase === 'booking' && a.booking.stage !== 'pick')) {
         opens += 1;
         assert.equal(act.type, 'proceed');
         const d = a.draft;
         if (a.phase === 'plan') { b = B.E.apply(b, { type: 'pickTheme', theme: d.theme }).state; b = B.E.apply(b, { type: 'pickHost', host: d.host }).state; }
         if (a.phase === 'sponsor') for (const id of d.sponsors) b = B.E.apply(b, { type: 'toggleSponsor', sponsor: id }).state;
-        if (a.phase === 'booking') for (const [slot, id] of Object.entries(a.booking.draft)) b = B.E.apply(b, { type: 'pickBooking', slot, singerId: id }).state;
+        if (a.phase === 'booking') {
+          assert.deepStrictEqual(P.pickedIds(B.E, b), [], `seed ${seed}：何も選ばずに開いていない`);
+          for (const row of a.booking.rows) for (const id of row.picks) b = B.E.apply(b, { type: 'toggleCandidate', singerId: id }).state;
+        }
         if (a.phase === 'stage') for (const id of d.stage) b = B.E.apply(b, { type: 'toggleStage', stage: id }).state;
         assert.equal(JSON.stringify(a), JSON.stringify(b), `seed ${seed}：${a.phase} のおすすめと、手で同じものを選んだ state が違う`);
       }
@@ -371,8 +382,8 @@ test('15.3 打診：出場者がそろう前は止まる（印なし。おまか
     assert.equal(E.view(auto).notice && E.view(auto).notice.only, true);
     // 声がけがない年（全部空けた）は、そろったあとは proceed だけ
     let none = reach(E.create({ seed }), 'booking');
-    for (const x of E.view(none).booking.slots) if (x.singerId) none = E.apply(none, { type: 'clearBooking', slot: x.key }).state;
-    none = E.apply(reach(E.apply(none, { type: 'proceed' }).state, 'offer'), { type: 'autoOffer' }).state;
+    none = P.closeBooking(E, P.clearPicks(E, none)).state;
+    none = E.apply(reach(none, 'offer'), { type: 'autoOffer' }).state;
     assert.deepStrictEqual(plain(E.actions(none)), [{ type: 'proceed' }]);
     assert.equal(E.view(none).notice && E.view(none).notice.only, true);
     // 進むと印は消える（次の画面は年の進行）
@@ -434,7 +445,8 @@ test('15.3 スポンサーのニュース：好調は知らせだけ（印あり
 
 test('2節・15.3 ケチ進行：0を割っているあいだは止まる（印なし。削り方を選べる。先頭は点のいちばん小さい削り方、autoCut はいちばん後ろ）。0以上に戻ったあとは知らせだけ（proceed だけ）', () => {
   let cases = 0;
-  for (let seed = 1; seed <= 60; seed += 1) {
+  // 16.8 で打診の相手が札の歌手だけになり、高い提示でそろえてもケチ進行になる年が減ったので、見るシードを 60 → 200 に広げた（下限はそのまま）
+  for (let seed = 1; seed <= 200; seed += 1) {
     const c = toCut(E, seed);
     if (!c) continue;
     cases += 1;
@@ -457,14 +469,15 @@ test('2節・15.3 ケチ進行：0を割っているあいだは止まる（印�
     assert.equal(out.phase, 'year');
     assert.equal(E.view(out).notice, null);
   }
-  assert.ok(cases >= 15, `ケチ進行の例 ${cases}/60`);
+  assert.ok(cases >= 15, `ケチ進行の例 ${cases}/200`);
 });
 
 test('15.3・D-072 (k3) おまかせで削る：1回で残りが0以上に戻り、先頭の削り方を1つずつ続けたときと同じ（state・予算の行・イベント・乱数）。前借りが入る例も同じ。0以上のときと、ケチ進行以外では出せない', (t) => {
   let cases = 0;
   let withBorrow = 0;
   let multi = 0;
-  for (let seed = 1; seed <= 80; seed += 1) {
+  // 16.8 でケチ進行になる年が減ったので、80 → 250 に広げた（下限はそのまま）
+  for (let seed = 1; seed <= 250; seed += 1) {
     const c = toCut(E, seed);
     if (!c) continue;
     cases += 1;
@@ -496,7 +509,7 @@ test('15.3・D-072 (k3) おまかせで削る：1回で残りが0以上に戻り
     assert.ok(isRejected(E.apply(r.state, { type: 'autoCut' })), '0以上なのに autoCut が通った');
     assert.ok(same(E.apply(r.state, { type: 'autoCut' }).state, r.state));
   }
-  assert.ok(cases >= 20, `ケチ進行の例 ${cases}/80`);
+  assert.ok(cases >= 20, `ケチ進行の例 ${cases}/250`);
   assert.ok(multi >= 5, `2つ以上削って戻った例 ${multi}`);
   // 前借りは、前借りしか残っていないときの最後の手。そうなる例があれば、同じ結果であることを上で見ている（例の数は合否にしない）
   t.diagnostic(`おまかせで削る：ケチ進行の例 ${cases}、2つ以上削って戻った ${multi}、前借りが入った ${withBorrow}`);

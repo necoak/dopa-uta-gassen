@@ -8,6 +8,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const M = require('./uta-m7-driver.js');
+const P = require('./uta-pick-driver.js');
 
 const { plain, byType, clone, load, scaffold, apply, reach } = M;
 
@@ -18,10 +19,11 @@ test('16.3・16.7 声がけ料（相場の×0.3）と合計（×0.9）は、端�
   const x = load(scaffold.quiet);
   let n = 0;
   let edges = 0;
-  for (let seed = 1; seed <= 150; seed += 1) {
+  // 16.8 で見える額は候補の札（1年に15枚まで）の分だけになったので、見るシードを 150 → 200 に広げた（下限はそのまま）
+  for (let seed = 1; seed <= 200; seed += 1) {
     const s = reach(x.E, x.E.create({ seed }), 'booking');
     const v = x.E.view(s);
-    for (const row of v.booking.rows) {
+    for (const row of P.bookingCards(x.E, s)) { // 16.8：見える額は候補の札の額
       const q = v.singers.find((y) => y.id === row.singerId);
       if (q.trait && q.trait.key === 'soughtAfter') continue;
       const t = tenths(q.fee);
@@ -30,7 +32,7 @@ test('16.3・16.7 声がけ料（相場の×0.3）と合計（×0.9）は、端�
       if ((t * 3) % 10 === 5 || (t * 9) % 10 === 5) edges += 1;
       n += 1;
     }
-    const after = apply(x.E, s, { type: 'proceed' }).state;
+    const after = P.closeBooking(x.E, s).state;
     assert.equal(x.E.view(after).budget.left, v.booking.leftAfter, `seed ${seed}：見込みと確定`);
   }
   assert.ok(n >= 2000 && edges >= 100, `見た歌手 ${n}・端 ${edges}`);
@@ -51,7 +53,7 @@ test('16.3 違約金と調整費は、どの残りの額でも端を切り上げ
     b.rest = rest;
     const want = up(Math.round(k * 10 * rate));
     if (Math.round(k * 10 * rate) % 10 === 5) edges.penalty += 1;
-    const seen = x.E.view(s).offer.rows.find((r) => r.singerId === b.singerId).release;
+    const seen = P.releaseOf(x.E, s, b.singerId);
     assert.equal(seen.penalty, want, `残り ${rest} の違約金`);
     const r = apply(x.E, s, { type: 'releaseBooking', singerId: b.singerId });
     assert.equal(x.E.view(r.state).budget.left, seen.leftAfter, `残り ${rest}：違約金のあとの残り`);

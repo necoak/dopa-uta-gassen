@@ -5,6 +5,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const M = require('./uta-m7-driver.js');
+const P = require('./uta-pick-driver.js');
 const { suspendedIds, playYear } = require('./uta-suspend-driver.js');
 
 const { D, load, scaffold, apply, reach, isRejected } = M;
@@ -50,9 +51,12 @@ test('組み合わせ：引退を宣言した歌手の活動自粛。ラスト�
     for (const { e, after } of got.events) {
       if (e.type !== 'eventOpened' || e.key !== 'offer') continue;
       if (!suspendedIds(x.E, after).includes(target)) continue;
-      const row = x.E.view(after).offer.rows.find((r) => r.singerId === target);
-      assert.equal(row.state, 'declined', `seed ${seed}`);
-      assert.equal(row.farewellStage, null, `seed ${seed}：無理な演出で頼み直せる`);
+      // 16.8：打診の札にないか、「断られた」の札（頼めない）
+      const card = P.offerCard(x.E, after, target);
+      if (card) {
+        assert.equal(card.state, 'declined', `seed ${seed}`);
+        assert.equal(card.farewellStage, null, `seed ${seed}：無理な演出で頼み直せる`);
+      }
       for (const a of [{ type: 'offer', singerId: target, fee: 'farewell' }, { type: 'offerFarewellStage', singerId: target }]) assert.ok(isRejected(x.E.apply(after, a)), `seed ${seed}：${a.type} が通った`);
     }
     if (!x.E.actions(got.state).some((a) => a.type === 'nextYear')) continue;
@@ -116,9 +120,11 @@ test('組み合わせ：取り消した歌手には活動自粛もラストス�
     released += 1;
     const now = M.singerOf(x.E, s, target);
     assert.equal(now.lastStage, false, `seed ${seed}：取り消したのにラストステージ`);
-    const row = x.E.view(s).offer.rows.find((r) => r.singerId === target);
-    assert.equal(row.state, 'declined');
-    assert.equal(row.farewellStage, null);
+    const card = P.offerCard(x.E, s, target);
+    if (card) {
+      assert.equal(card.state, 'declined');
+      assert.equal(card.farewellStage, null);
+    }
     for (const a of [{ type: 'offer', singerId: target, fee: 'farewell' }, { type: 'offerFarewellStage', singerId: target }]) assert.ok(isRejected(x.E.apply(s, a)), `seed ${seed}：取り消した歌手に ${a.type}`);
     if (was.retiring) farewell += 1;
     const got = playYear(x, s, D.mulberry32(seed), (e) => {
