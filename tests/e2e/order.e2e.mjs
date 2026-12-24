@@ -48,10 +48,12 @@ async function playTo({ app, browser, label }, want) {
       const hots = o.slots.map((x, i) => ({ x, i })).filter((z) => z.x.surgedBoost > 0 && !z.x.surgedClosing);
       const hot = hots.find((z) => !z.x.booked) || hots[0];
       if (!hot || o.adjust.length || o.slots.length !== 8) return null;
-      return { hot, after: E.view(E.apply(s, { type: 'swap', a: hot.i, b: o.ootoriIndex }).state).order };
+      const after = E.view(E.apply(s, { type: 'swap', a: hot.i, b: o.ootoriIndex }).state).order;
+      return { hot, after };
     };
     const lastGrade = (s) => E.apply(s, { type: 'perform' }).events.find((e) => e.type === 'performed').grade;
-    const order = (ok) => ({ at: (v, s) => s.phase === 'order', ready: (s) => { const r = toOotori(s); return !!r && ok(r); } });
+    // 指名の歌手がいる年は除く（動かすと会社も降りて、残りの見込みに協賛の額も入る。binds.e2e.mjs が見る）
+    const order = (ok) => ({ at: (v, s) => s.phase === 'order' && !v.policy.binds.some((b) => b.key === 'nominate'), ready: (s) => { const r = toOotori(s); return !!r && ok(r); } });
     const last = (ok) => ({ at: (v, s) => s.phase === 'show' && v.show.index === v.show.total - 1, ready: ok });
     const scene = {
       hot: order((r) => !r.hot.x.booked && r.after.adjust.length === 1 && r.after.leftAfterAdjust >= 0),

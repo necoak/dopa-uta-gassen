@@ -1,12 +1,13 @@
-// 【動き】声がけの取り消し（画面 offer。T-710。企画書16.3、docs/backlog.md「T-710 の完了条件」の2・7・11・12。持ち主：e2e）
-// - 取り消しは2回押し：1回目はエンジンに何も出さず、違約金と取り消したあとの残りを見せるだけ。2回目でそのとおりの額が引かれ、
-//   行が「取り消した」に移り、そろった数が1減る。すぐの二度押し（ui.notice.tapGuardMs まで）では取り消さない
-// - ほかを押す・シートを閉じるとやめる（次の1回は、また1回目）
+// 【動き】声がけの取り消し（画面 offer。T-710・T-719。企画書16.3・16.8、docs/backlog.md「T-710 の完了条件」の2・7・11・12、「T-719 の
+// 完了条件」の6・12。持ち主：e2e）
+// - 取り消しは、上に並ぶ声がけ済みの歌手の顔を押したシートの中だけ（どの大きさでも）。2回押し：1回目はエンジンに何も出さず、違約金と
+//   取り消したあとの残りを見せるだけ。2回目でそのとおりの額が引かれ、顔が消え、空いた枠の行ができ、そろった数が1減る。
+//   すぐの二度押し（ui.notice.tapGuardMs まで）では取り消さない
+// - シートを閉じるとやめる（次の1回は、また1回目）
 // - 打診がそろったあとの「知らせだけ」の画面でも、確かめているあいだは待ちが止まって進まない。やめると待ちが初めから入り、自動で進む
-// - 頼める「今年の話題」の歌手は、打診の一覧の先頭で、送らなくても見える
+// - 頼める「今年の話題」の歌手は札に出て、上乗せの数の印が、送らなくても見える
 //
-// 高さで形が変わる：740 以上は升（.of-bk。その場で押す）、低い画面は1段の札（.of-bkc。押すとシートが開き、取り消しはシートの中）。
-// どちらの形かは画面から読み、360×640 の環境では 360×560（SHORT_VIEWPORT）でも同じことを回す。
+// 360×640 の環境では 360×560（SHORT_VIEWPORT）でも同じことを回す。
 // 押すのは全部 locator.click() か browser.mouse（本物の入力。守りは click の detail で見分けるので、式の click() では確かめられない）
 import { test } from '@e2e-dev/web';
 import { expect } from 'e2e';
@@ -37,7 +38,7 @@ function sized(name, body) {
 
 // 遊ぶ起動（本物のタイマーで動く）を「はじめる」から始め、1年目の打診の始めまで決まった進め方で進める。前提を満たさなければ次のシードへ。
 // 前提：release＝取り消せる歌手がいる／full＝おまかせで埋めても予算に収まり、そのあとも取り消せる歌手がいる／
-// hot＝頼める「今年の話題」がいて、ふつうの並びでは先頭でない
+// hot＝まだ頼める「今年の話題」がいる
 async function toOffer({ app, browser, label }, want) {
   await app.open(`${PAGE}?seed=${SEED}`);
   await waitReady(browser);
@@ -47,19 +48,14 @@ async function toOffer({ app, browser, label }, want) {
     const start = document.querySelector('#app[data-screen="title"] [data-primary]');
     if (!start || start.textContent !== 'はじめる') return { error: 'タイトルの「はじめる」がない' };
     start.click();
-    const releasable = (v) => v.offer.rows.some((r) => r.release && r.release.penalty > 0);
+    const releasable = (v) => v.offer.booked.some((r) => r.release && r.release.penalty > 0);
     const ready = {
       release: (s) => releasable(E.view(s)),
       full: (s) => {
         const v = E.view(E.apply(s, { type: 'autoOffer' }).state);
         return v.budget.left >= 0 && v.offer.canProceed && releasable(v);
       },
-      hot: (s) => {
-        const v = E.view(s);
-        const surged = (r) => v.singers.find((x) => x.id === r.singerId).surged;
-        const asks = v.offer.rows.filter((r) => r.state !== 'booked');
-        return !surged(asks[0]) && asks.some((r) => r.state === 'free' && surged(r));
-      },
+      hot: (s) => E.view(s).singers.some((x) => x.surged && !x.booked && !x.suspended && !x.retireAway),
     }[w];
     let found = false;
     for (let n = 0; n < tries && !found; n++) {
@@ -68,12 +64,13 @@ async function toOffer({ app, browser, label }, want) {
     }
     if (!found) return { error: `${w} の場面になるシードがない（seed ${from} から ${tries} 個）` };
     ui.route();
-    return { seed: ui.app.seed, still: !!ui.still, tall: !ui.listTagNarrow(), sheetShape: !!document.querySelector('.of-bks'), height: innerHeight };
+    return { seed: ui.app.seed, still: !!ui.still, faces: document.querySelectorAll('.of-bks [data-booked]').length, releases: document.querySelectorAll('[data-release]').length };
   }, [want, SEED, TRIES]);
   expect(at.error).toBeUndefined();
   logSeed(label, SEED, at.seed);
   expect(at.still).toBe(false);
-  expect([at.tall, at.sheetShape]).toEqual([at.height >= 740, at.height < 740]); // 高い画面は升、低い画面は1段の札
+  expect(at.faces).toBe(6); // 声がけ済みは、上に顔が並ぶだけ
+  expect(at.releases).toBe(0); // 取り消しは、シートの外には出ていない
   return at;
 }
 
@@ -87,18 +84,19 @@ const read = (browser, id = null) => browser.evaluate((who) => {
     const r = el.getBoundingClientRect();
     return el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)) ? el.textContent : null;
   };
-  const row = (el) => el && { tag: el.tagName, state: el.getAttribute('data-state'), chip: (el.querySelector('[data-released]') || {}).textContent ?? null, why: (el.querySelector('[data-row-why]') || { getAttribute: () => null }).getAttribute('data-row-why') };
-  const box = who && (document.querySelector(`.sg-sheet-wrap [data-release-box="${who}"]`) || document.querySelector(`.of-list [data-release-box="${who}"]`));
+  const box = who && document.querySelector(`.sg-sheet-wrap [data-release-box="${who}"]`);
   const v = globalThis.Dopa.engine.view(ui.app.state);
   return {
     screen: document.getElementById('app').getAttribute('data-screen'),
     state: JSON.stringify(ui.app.state),
-    left: text('.ev-left'),
+    left: text('.offer [data-left]'),
     count: text('.of-count-num'),
-    desc: text('.ev-desc'),
-    title: text('.of-bk-title'),
-    booked: [...document.querySelectorAll('.of-list [data-state="booked"]')].map((x) => x.getAttribute('data-singer')),
-    row: who ? row(document.querySelector(`.of-list .of-item > [data-singer="${who}"]`)) : null,
+    gone: seen(document.querySelector('.of-gone')),
+    name: who ? v.singers.find((x) => x.id === who).name : null,
+    booked: [...document.querySelectorAll('.offer [data-booked]')].map((x) => x.getAttribute('data-info')),
+    rows: [...document.querySelectorAll('.offer [data-row]')].map((x) => ({ key: x.getAttribute('data-row'), cards: x.querySelectorAll('[data-singer]').length, open: x.querySelectorAll('button[data-singer]:not([disabled])').length })),
+    onCard: !!(who && document.querySelector(`.offer [data-row] [data-singer="${who}"]`)),
+    slot: who ? (document.querySelector(`.offer [data-booked][data-info="${who}"]`) || { getAttribute: () => null }).getAttribute('data-booked') : null,
     armed: [...document.querySelectorAll('.armed')].map((x) => x.getAttribute('data-release-box')),
     asking: ui.releaseAsk.id(),
     sheet: ui.singerInfo.openId(),
@@ -110,17 +108,15 @@ const read = (browser, id = null) => browser.evaluate((who) => {
 // 取り消せる歌手（違約金の高い順）と、見込みの額の字（エンジンの値を画面と同じ書き方にしたもの）
 const releasable = (browser) => browser.evaluate(() => {
   const ui = globalThis.Dopa.ui;
-  return globalThis.Dopa.engine.view(ui.app.state).offer.rows.filter((r) => r.release).sort((a, b) => b.release.penalty - a.release.penalty)
-    .map((r) => ({ id: r.singerId, ask: [ui.fmt.money(r.release.penalty), ui.fmt.money(r.release.leftAfter)] }));
+  return globalThis.Dopa.engine.view(ui.app.state).offer.booked.filter((r) => r.release).sort((a, b) => b.release.penalty - a.release.penalty)
+    .map((r) => ({ id: r.singerId, slot: r.slot, ask: [ui.fmt.money(r.release.penalty), ui.fmt.money(r.release.leftAfter)] }));
 });
 
-const BUTTON = { tall: (id) => `.of-bk[data-singer="${id}"] [data-release="${id}"][data-confirm]`, low: (id) => `.sg-sheet-wrap [data-release="${id}"][data-confirm]` };
-const buttonOf = (at, id) => (at.tall ? BUTTON.tall : BUTTON.low)(id);
+const buttonOf = (id) => `.sg-sheet-wrap [data-release="${id}"][data-confirm]`;
 
-// 取り消しのボタンが見える所まで（低い画面は、1段の札を押してシートを開く）
-async function reach(browser, at, id) {
-  if (at.tall) return;
-  await browser.locator(`.of-bkc[data-singer="${id}"] [data-info]`).click();
+// 顔を押してシートを開く（取り消しのボタンはこの中だけ）
+async function reach(browser, id) {
+  await browser.locator(`.offer [data-booked][data-info="${id}"]`).click();
   expect((await read(browser)).sheet).toBe(id);
 }
 
@@ -143,17 +139,21 @@ function expectDisarmed(s, before) {
   expect(s.state === before.state).toBe(true);
   expect([s.screen, s.count, s.asking, s.armed]).toEqual([before.screen, before.count, null, []]);
 }
-// 取り消した形：見せた見込みのとおりに予算が減り（増え）、行が「取り消した」に移り、そろった数が1減る
+// 取り消した形：見せた見込みのとおりに予算が減り（増え）、顔が消えて空いた枠の行が1つ増え、そろった数が1減る。もう頼めない
 function expectReleased(s, before, target) {
   expect(s.screen).toBe('offer');
   expect(s.left).toBe(target.ask[1]); // 残りは見せたとおり
-  expect(s.desc).toContain(`違約金 ${target.ask[0]}）`); // 違約金も見せたとおり
+  expect(s.gone).toBe(`${s.name}を取り消した（違約金 ${target.ask[0]}）`); // 違約金も見せたとおり。見えている
   const [n, need] = before.count.replace('組', '').split('／').map(Number);
   expect(s.count).toBe(`${n - 1}／${need}組`);
   expect(s.booked).toEqual(before.booked.filter((x) => x !== target.id));
   expect(s.engineBooked).toEqual(before.engineBooked.filter((x) => x !== target.id));
-  expect(s.title).toContain(`声がけ済み ${before.booked.length - 1}組`);
-  expect(s.row).toEqual({ tag: 'DIV', state: 'declined', chip: '取り消した', why: 'released' }); // 打診する側の、押せない行
+  expect(s.rows.length).toBe(before.rows.length + 1); // 空いた枠の行
+  const row = s.rows.find((x) => !before.rows.some((y) => y.key === x.key));
+  expect(row.key).toBe(target.slot);
+  expect(row.open).toBeGreaterThan(0);
+  expect(row.cards).toBeLessThanOrEqual(3);
+  expect(s.onCard).toBe(false); // 取り消した歌手は、どの札にも出ない
   expect([s.asking, s.armed, s.sheet]).toEqual([null, [], null]);
 }
 
@@ -190,52 +190,50 @@ async function doubleTap(browser, sel) {
 
 sized('release two taps', async (t) => {
   const { browser } = t;
-  const at = await toOffer(t, 'release');
+  await toOffer(t, 'release');
   const before = await read(browser);
   expect(before.count).toBe('6／8組');
   expect(before.booked.length).toBe(6);
   const target = (await releasable(browser))[0];
-  await reach(browser, at, target.id);
+  await reach(browser, target.id);
   expect((await read(browser, target.id)).ask).toEqual([null, null]); // 押す前は、見込みは見えていない
   await recordTaps(browser);
   // 1回目と、すぐの二度押し：2回目は同じボタンに守りのあいだに届いているが、取り消さない
-  const d = await doubleTap(browser, buttonOf(at, target.id));
+  const d = await doubleTap(browser, buttonOf(target.id));
   expect(d.taps.map((x) => [x.real, x.release])).toEqual([[true, target.id], [true, target.id]]);
   expect(d.taps[1].at - d.askAt).toBeGreaterThanOrEqual(0);
   expect(d.taps[1].at - d.askAt).toBeLessThan(d.guard);
   expectArmed(await read(browser, target.id), before, target);
   // 待ってからの2回目で取り消す。その続きの二度押しは、描き直した画面の同じ場所に来たほかの歌手のボタンに効かない
   await waitGuard(browser);
-  await doubleTap(browser, buttonOf(at, target.id));
+  await doubleTap(browser, buttonOf(target.id));
   expectReleased(await read(browser, target.id), before, target);
   await noProblems(browser);
 });
 
 sized('release cancel', async (t) => {
   const { browser } = t;
-  const at = await toOffer(t, 'release');
+  await toOffer(t, 'release');
   const before = await read(browser);
   const [target, other] = await releasable(browser);
   expect(typeof (other && other.id)).toBe('string');
-  const button = buttonOf(at, target.id);
-  // やめ方：高い画面はほかの所を押す・その歌手の升の左を押す、低い画面はシートの「閉じる」・シートの外
-  const ways = at.tall
-    ? [() => browser.locator('.of-status').click(), () => browser.locator(`.of-bk[data-singer="${target.id}"] [data-info]`).click()]
-    : [() => browser.locator('.sg-sheet-wrap [data-close]').click(), async () => {
-      const p = await browser.evaluate(() => {
-        const r = document.querySelector('.sg-backdrop').getBoundingClientRect();
-        const x = Math.round(r.left + r.width / 2);
-        const y = Math.round(r.top + 8);
-        const el = document.elementFromPoint(x, y);
-        return { x, y, on: el && el.className };
-      });
-      expect(p.on).toBe('sg-backdrop');
-      await browser.mouse.move(p.x, p.y);
-      await browser.mouse.down();
-      await browser.mouse.up();
-    }];
+  const button = buttonOf(target.id);
+  // やめ方：シートの「閉じる」・シートの外
+  const ways = [() => browser.locator('.sg-sheet-wrap [data-close]').click(), async () => {
+    const p = await browser.evaluate(() => {
+      const r = document.querySelector('.sg-backdrop').getBoundingClientRect();
+      const x = Math.round(r.left + r.width / 2);
+      const y = Math.round(r.top + 8);
+      const el = document.elementFromPoint(x, y);
+      return { x, y, on: el && el.className };
+    });
+    expect(p.on).toBe('sg-backdrop');
+    await browser.mouse.move(p.x, p.y);
+    await browser.mouse.down();
+    await browser.mouse.up();
+  }];
   for (const cancel of ways) {
-    await reach(browser, at, target.id);
+    await reach(browser, target.id);
     await browser.locator(button).click(); // やめたあとの1回は、また1回目（取り消さない）
     expectArmed(await read(browser, target.id), before, target);
     await waitGuard(browser);
@@ -244,20 +242,12 @@ sized('release cancel', async (t) => {
     expectDisarmed(s, before);
     expect(s.sheet).toBe(null);
   }
-  if (at.tall) {
-    // 確かめのあいだにほかの歌手の「取り消す」を押すと、確かめがそちらへ移るだけ（どちらも取り消さない）
-    await browser.locator(button).click();
-    await waitGuard(browser);
-    await browser.locator(buttonOf(at, other.id)).click();
-    expectArmed(await read(browser, other.id), before, other);
-  } else {
-    // 確かめのままシートを閉じ、ほかの歌手のシートを開いても、確かめは残っていない
-    await reach(browser, at, target.id);
-    await browser.locator(button).click();
-    await browser.locator('.sg-sheet-wrap [data-close]').click();
-    await reach(browser, at, other.id);
-    expectDisarmed(await read(browser), before);
-  }
+  // 確かめのままシートを閉じ、ほかの歌手のシートを開いても、確かめは残っていない
+  await reach(browser, target.id);
+  await browser.locator(button).click();
+  await browser.locator('.sg-sheet-wrap [data-close]').click();
+  await reach(browser, other.id);
+  expectDisarmed(await read(browser), before);
   await noProblems(browser);
 });
 
@@ -282,8 +272,8 @@ const holdOf = (browser) => browser.evaluate(() => {
 // おまかせで埋め、そろって待ちが始まったところで、取り消しの1回目を押したところまで
 async function armOnHold(t) {
   const { browser } = t;
-  const at = await toOffer(t, 'full');
-  await browser.locator('.of-auto[data-auto]').click();
+  await toOffer(t, 'full');
+  await browser.locator('#app[data-screen="offer"] [data-primary][data-auto]').click();
   const ms = await browser.evaluate(async () => {
     const lim = performance.now() + 8000;
     while (!document.querySelector('.offer[data-mode="list"][data-notice="hold"]') && performance.now() < lim) await new Promise((r) => setTimeout(r, 10));
@@ -294,23 +284,27 @@ async function armOnHold(t) {
   const before = await read(browser);
   expect(before.count).toBe('8／8組');
   const target = (await releasable(browser))[0];
-  await reach(browser, at, target.id);
-  await browser.locator(buttonOf(at, target.id)).click();
+  await browser.evaluate(async () => { // 返事が出た直後のタップは、画面のどこでも受けない（二度押しの守り）。明けるのを待つ
+    const ui = globalThis.Dopa.ui;
+    while (performance.now() < ui.notice.shownAt() + ui.notice.tapGuardMs + 10) await new Promise((r) => setTimeout(r, 10));
+  });
+  await reach(browser, target.id);
+  await browser.locator(buttonOf(target.id)).click();
   const asked = { screen: 'offer', phase: 'offer', paused: true, mark: true, text: PAUSED, hold: { phase: 'offer', ms, ticking: false }, count: '8／8組' };
   expectArmed(await read(browser, target.id), before, target); // 1回目で画面が進まない
   expect(await holdOf(browser)).toMatchObject(asked); // 待ちが止まっている
   await new Promise((r) => setTimeout(r, ms + 700)); // 待ちの長さを過ぎても、進まず、確かめのまま
   expectArmed(await read(browser, target.id), before, target);
   expect(await holdOf(browser)).toMatchObject(asked);
-  return { at, before, target, ms };
+  return { before, target, ms };
 }
 
 sized('release on hold cancel', async (t) => {
   const { browser } = t;
-  const { at, before, ms } = await armOnHold(t);
-  // やめる（高い画面は地を押す。守りの明けた「画面を押す」だが、進む合図にはならない）。押した時刻から測る
+  const { before, ms } = await armOnHold(t);
+  // やめる（シートを閉じる。進む合図にはならない）。押した時刻から測る
   await browser.evaluate(() => document.addEventListener('click', (e) => { window.__cancelAt = e.timeStamp; }, { capture: true, once: true }));
-  await browser.locator(at.tall ? '.of-status' : '.sg-sheet-wrap [data-close]').click();
+  await browser.locator('.sg-sheet-wrap [data-close]').click();
   const h = await holdOf(browser);
   expect(h).toMatchObject({ screen: 'offer', phase: 'offer', paused: false, mark: false, text: RUNNING, hold: { phase: 'offer', ms, ticking: true } });
   expectDisarmed(await read(browser), before);
@@ -330,47 +324,37 @@ sized('release on hold cancel', async (t) => {
 
 sized('release on hold confirm', async (t) => {
   const { browser } = t;
-  const { at, before, target, ms } = await armOnHold(t);
-  await browser.locator(buttonOf(at, target.id)).click(); // 2回目
+  const { before, target, ms } = await armOnHold(t);
+  await browser.locator(buttonOf(target.id)).click(); // 2回目
   expectReleased(await read(browser, target.id), before, target);
   // そろっていないので、待ちはなくなり、触らなければこの画面のまま（空いた枠を打診で埋められる）
   await new Promise((r) => setTimeout(r, ms + 700));
   const h = await holdOf(browser);
   expect([h.screen, h.phase, h.paused, h.hold, h.text, h.count]).toEqual(['offer', 'offer', false, null, null, '7／8組']);
-  expect(await browser.locator('.of-list button.of-row').count()).toBeGreaterThan(0);
+  expect(await browser.locator('.offer button[data-singer]:not([disabled])').count()).toBeGreaterThan(0);
   await noProblems(browser);
 });
 
-sized('offer hot first', async (t) => {
+// 今年の話題の歌手（声がけしていない・頼める）は、打診を開いたときに札に出ている。印「今年の話題 +○」はエンジンの上乗せの数で、
+// その歌手だけに付き、行の箱を送らなくても見える
+sized('offer hot card', async (t) => {
   const { browser } = t;
   await toOffer(t, 'hot');
   const r = await browser.evaluate(() => {
     const v = globalThis.Dopa.engine.view(globalThis.Dopa.ui.app.state);
-    const singer = (x) => v.singers.find((s) => s.id === x.singerId);
-    const asks = v.offer.rows.filter((x) => x.state !== 'booked');
-    const hot = asks.filter((x) => singer(x).surged); // 打診の始めなので、どの行もまだ頼める
-    const els = [...document.querySelectorAll('.of-list .of-item > [data-singer][data-state]')];
-    const list = document.querySelector('.of-list');
-    const seen = (el) => {
-      const q = el.getBoundingClientRect();
-      const p = list.getBoundingClientRect();
-      return q.top >= p.top && q.bottom <= p.bottom + 0.5 && el.contains(document.elementFromPoint(q.left + q.width / 2, q.top + q.height / 2));
-    };
-    const who = document.querySelector('.of-hot-who[data-hot]');
+    const cards = v.offer.rows.flatMap((x) => x.cards);
+    const seen = (el) => { const q = el.getBoundingClientRect(); return el.contains(document.elementFromPoint(q.left + q.width / 2, q.top + q.height / 2)) && el.scrollWidth <= el.clientWidth + 1; };
     return {
-      want: hot.concat(asks.filter((x) => !singer(x).surged)).map((x) => x.singerId),
-      got: els.map((x) => x.getAttribute('data-singer')),
-      names: hot.map((x) => singer(x).name),
-      marked: els.filter((x) => x.querySelector('[data-surged]')).map((x) => x.getAttribute('data-singer')),
-      hotIds: hot.map((x) => x.singerId),
-      head: who && [who.getAttribute('data-hot'), who.textContent],
-      scroll: list.scrollTop,
-      nameSeen: seen(els[0].querySelector('.of-name')),
+      hot: v.singers.filter((x) => x.surged && !x.booked && !x.suspended && !x.retireAway).map((x) => x.id).sort(),
+      want: cards.filter((c) => c.boost !== null).map((c) => [c.singerId, `今年の話題 +${c.boost}`]),
+      got: [...document.querySelectorAll('.offer [data-row] [data-mark="boost"]')].map((m) => [m.closest('[data-singer]').getAttribute('data-singer'), m.textContent]),
+      seen: [...document.querySelectorAll('.offer [data-row] [data-mark="boost"]')].map(seen),
+      scroll: document.querySelector('.offer .bk-rows').scrollTop,
     };
   });
-  expect(r.got).toEqual(r.want); // 今年の話題が先頭、あとはふつうの並び
-  expect(r.marked).toEqual(r.hotIds); // 印はその歌手だけ
-  expect(r.head).toEqual([String(r.names.length), `今年の話題：${r.names.length > 1 ? `${r.names.length}組` : r.names[0]}`]);
-  expect([r.scroll, r.nameSeen]).toEqual([0, true]); // 一覧を送らなくても名前が見える
+  expect(r.hot.length).toBeGreaterThan(0);
+  expect(r.want.map((x) => x[0]).sort()).toEqual(r.hot); // 頼める話題の歌手は、もれなく札に出ている
+  expect(r.got).toEqual(r.want);
+  expect([r.scroll, r.seen]).toEqual([0, r.want.map(() => true)]);
   await noProblems(browser);
 });

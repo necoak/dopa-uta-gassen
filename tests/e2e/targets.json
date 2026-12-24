@@ -117,7 +117,7 @@
  },
  {
   "screen": "booking",
-  "preset": "pick"
+  "preset": "longshot"
  },
  {
   "screen": "booking",
@@ -140,6 +140,14 @@
   "preset": "info"
  },
  {
+  "screen": "booking",
+  "preset": "spinning"
+ },
+ {
+  "screen": "booking",
+  "preset": "spun"
+ },
+ {
   "screen": "stage",
   "preset": null
  },
@@ -158,6 +166,10 @@
  {
   "screen": "offer",
   "preset": null
+ },
+ {
+  "screen": "offer",
+  "preset": "picked"
  },
  {
   "screen": "offer",
@@ -194,6 +206,22 @@
  {
   "screen": "offer",
   "preset": "grudge"
+ },
+ {
+  "screen": "offer",
+  "preset": "declined"
+ },
+ {
+  "screen": "offer",
+  "preset": "fresh"
+ },
+ {
+  "screen": "offer",
+  "preset": "demand"
+ },
+ {
+  "screen": "offer",
+  "preset": "many"
  },
  {
   "screen": "offer",
@@ -314,6 +342,10 @@
  {
   "screen": "show",
   "preset": "last"
+ },
+ {
+  "screen": "show",
+  "preset": "hit"
  },
  {
   "screen": "show",

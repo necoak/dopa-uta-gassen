@@ -1,9 +1,10 @@
 // 【動き】スポンサーの縛り（画面 sponsor・booking・stage・offer・announce・order・cut・year。T-713・T-714。企画書15.6・16.7、
 // docs/backlog.md の M6「T-613・T-614 の完了条件」と M7「T-713・T-714 の完了条件」。持ち主：e2e）
 // - 営業：契約の前に、協賛の額・縛り・指名の歌手と枠が見える。「i」でくわしく見るシートが開く。契約も外すのも1タップ
-// - 破る決め方（声がけ会議・発表・曲順の確定、声がけの取り消し）は2回押し。1回目では画面も state も変わらず、ほかを押すとやめる。
-//   2回目で決まり（3回にならない）、残りの字は押す前の箱の「残り」と同じ。すぐの連打では決まらない。破らない決め方は1タップ
-// - 指名の枠を空ける・替えると箱が出て、戻すと消える
+// - 破る決め方（出演交渉・発表・曲順の確定、声がけの取り消し）は2回押し。1回目では画面も state も変わらず、ほかを押すとやめる。
+//   2回目で決まり（3回にならない）、残りの字は押す前の箱の「残り」と同じ。すぐの連打では決まらない。破らない決め方は1タップ。
+//   出演交渉（T-718）は、2回目でスロットが回り（選びはここで固まる）、結果を見せたあとの「先へ進む」で、お金と会社が動く
+// - 出演交渉で指名の歌手の札を外す・同じ行の別の人に替えると箱が出て、戻すと消える
 // - 曲順では、枠を求められた指名の歌手の行に、動かす前から「指名」の札が見え、動かしても残って約束の枠が「約束」の札で分かる
 // - 破って決めると、次に年の進行へ入ったときに1回だけ撤退の箱が出る（間にケチ進行が入っても）。止めない。履歴に目立つ行が残る
 // - 禁止の演出は、押しても選ばれず、理由が見える
@@ -60,11 +61,11 @@ async function expectFits(browser) {
 }
 
 const waitMs = (ms) => new Promise((r) => setTimeout(r, ms));
-// 時刻 what（breakAsk・orderAsk・releaseAsk の1回目、bookingFace の面）の二度押しの守りが明けるまで待つ
+// 時刻 what（breakAsk・orderAsk・releaseAsk の1回目、notice＝知らせだけの画面）の二度押しの守りが明けるまで待つ
 async function waitGuard(browser, what) {
   const err = await browser.evaluate(async (key) => {
     const ui = globalThis.Dopa.ui;
-    const at = { ask: () => ui.breakAsk.at(), order: () => ui.orderAsk.at(), moved: () => ui.orderAsk.movedAt(), release: () => ui.releaseAsk.at(), face: () => ui.bookingFace.shownAt(), closed: () => ui.singerInfo.closedAt(), mid: () => ui.yearRun.state().mid.shownAt }[key]();
+    const at = { ask: () => ui.breakAsk.at(), order: () => ui.orderAsk.at(), moved: () => ui.orderAsk.movedAt(), release: () => ui.releaseAsk.at(), notice: () => ui.notice.shownAt(), closed: () => ui.singerInfo.closedAt(), mid: () => ui.yearRun.state().mid.shownAt }[key]();
     if (typeof at !== 'number' || !(ui.notice.tapGuardMs > 0)) return `${key} の時刻か守りの長さが読めない（${at}・${ui.notice.tapGuardMs}）`;
     while (performance.now() < at + ui.notice.tapGuardMs + 10) await new Promise((r) => setTimeout(r, 10));
     return null;
@@ -106,7 +107,7 @@ const read = (browser) => browser.evaluate(() => {
     return [[cx, cy], [r.left + 3, cy], [r.right - 3, cy], [cx, r.top + 3], [cx, r.bottom - 3]].every(([x, y]) => el.contains(document.elementFromPoint(x, y)));
   };
   const v = D.engine.view(ui.app.state);
-  const row = v.offer && ui.releaseAsk.id() ? v.offer.rows.find((r) => r.singerId === ui.releaseAsk.id()) : null;
+  const row = v.offer && ui.releaseAsk.id() ? v.offer.booked.find((r) => r.singerId === ui.releaseAsk.id()) : null;
   const src = v.booking || v.announce || v.order || (row && row.release) || { breaks: [] };
   const add = (id) => D.config.sponsor.options.find((o) => o.id === id).add;
   const boxes = [...document.querySelectorAll('.br')].filter((b) => b.getClientRects().length);
@@ -117,7 +118,7 @@ const read = (browser) => browser.evaluate(() => {
     phase: ui.app.state.phase,
     state: JSON.stringify(ui.app.state),
     left: v.budget.left,
-    leftText: text(document, '.y-left') || text(document, '.ev-left') || text(document, '.ct-left strong'),
+    leftText: text(document, '.y-left') || text(document, '.bk-head [data-left]') || text(document, '.ev-left') || text(document, '.ct-left strong'),
     leftWant: ui.fmt.money(v.budget.left),
     boxes: boxes.length,
     box: b ? { seen: seen(b), top: Math.round(b.getBoundingClientRect().top), names: [...b.querySelectorAll('.br-name')].map((x) => x.textContent), amount: text(b, '.br-amount'), left: text(b, '.br-left'), cut: !!b.querySelector('.br-cut'), lines: b.querySelectorAll('.br-line').length, head: text(b, '.br-head') } : null,
@@ -138,8 +139,10 @@ function expectBox(s) {
   expect(s.boxes).toBe(1);
   expect([s.box.seen, s.box.names, s.box.amount, s.box.left, s.box.cut, s.box.lines]).toEqual([true, s.want.names, s.want.amount, s.want.left, s.want.under, s.want.ids.length]);
 }
+const LABEL = /^(決めて先へ|声をかけて回す|声をかけずに進む)/; // 主ボタンの字の始め。出演交渉は合計、曲順は調整費が続く
 function expectNoBox(s) {
-  expect([s.want.ids, s.boxes, s.confirm, s.primary, s.primarySeen]).toEqual([[], 0, false, '決めて先へ', true]);
+  expect([s.want.ids, s.boxes, s.confirm, s.primarySeen]).toEqual([[], 0, false, true]);
+  expect(s.primary).toMatch(s.screen === 'booking' ? /^声をかけて回す声がけ / : /^決めて先へ$/);
 }
 // 決まった：残りの字は、押す前の箱の「残り」と同じ。降りた社の約束はもうない
 function expectDecided(s, before) {
@@ -148,12 +151,31 @@ function expectDecided(s, before) {
   expect([s.leftText, s.leftWant]).toEqual([before.box.left, before.box.left]);
   expect(s.binds.filter((x) => before.want.ids.includes(x))).toEqual([]);
 }
+// 出演交渉：決めたあとの結果の場面。全部の結果が出るまで待つ。まだお金も会社も動いていない（残りの字は、もう箱の「残り」）。箱は出ない
+async function expectSpun(browser, before) {
+  expect(await browser.evaluate(async () => {
+    const lim = performance.now() + 20000;
+    while (!document.querySelector('.screen.booking[data-spin="done"][data-notice="hold"]') && performance.now() < lim) await new Promise((r) => setTimeout(r, 10));
+    return document.getElementById('app').getAttribute('data-stage');
+  })).toBe('spun');
+  const s = await read(browser);
+  expect([s.screen, s.phase, s.primary, s.primarySeen, s.confirm, s.boxes]).toEqual(['booking', 'booking', '先へ進む', true, false, 0]);
+  expect([s.left, s.binds]).toEqual([before.left, before.binds]);
+  if (before.box) expect(s.leftText).toBe(before.box.left);
+  await waitGuard(browser, 'notice');
+}
+// 決めたあと、次の画面まで（出演交渉だけは、結果を見て「先へ進む」）
+async function settle(browser, before) {
+  if (before.screen !== 'booking') return;
+  await expectSpun(browser, before);
+  await browser.locator(PRIMARY).click();
+}
 
-// ---- 確定の2回押し（声がけ会議・発表・曲順） ----
+// ---- 確定の2回押し（出演交渉・発表・曲順） ----
 
 // others：1回目のあとに押す「ほか」（画面を替えないもの）
 const CONFIRMS = [
-  { screen: 'booking', ask: 'ask', others: ['.br-head', '.ev-head h2'] },
+  { screen: 'booking', ask: 'ask', others: ['.br-head', '.bk-head h2'] },
   { screen: 'announce', ask: 'ask', others: ['.br-head', '.ev-head h2'] },
   { screen: 'order', ask: 'order', others: ['.br-head', '.od-deal'] }, // 低い画面では、箱が見出しの上に重なる。歌手の名前（シートを開く）は、確かめを残す作り
 ];
@@ -163,8 +185,8 @@ for (const z of CONFIRMS) {
     await openPreset(t, z.screen, 'breaks');
     const s = await read(browser);
     expectBox(s);
-    const cost = s.primary.replace(/^決めて先へ/, ''); // 曲順は「調整費 ○億円」が続く
-    expect([s.confirm, s.pressed, s.primarySeen, /^決めて先へ/.test(s.primary)]).toEqual([true, 'false', true, true]);
+    const cost = s.primary.replace(LABEL, ''); // 曲順は「調整費 ○億円」、出演交渉は「声がけ ○億円…」が続く
+    expect([s.confirm, s.pressed, s.primarySeen, LABEL.test(s.primary)]).toEqual([true, 'false', true, true]);
     for (const other of z.others) {
       await browser.locator(PRIMARY).click();
       const a = await read(browser);
@@ -184,6 +206,7 @@ for (const z of CONFIRMS) {
     await waitGuard(browser, z.ask);
     expect((await read(browser)).state === s.state).toBe(true);
     await browser.locator(PRIMARY).click(); // 2回目で決まる（3回にならない）
+    await settle(browser, s);
     expectDecided(await read(browser), s);
   });
 
@@ -199,6 +222,7 @@ for (const z of CONFIRMS) {
     expect([a.screen, a.pressed, /^もう一度押す/.test(a.primary)]).toEqual([z.screen, 'true', true]);
     await waitGuard(browser, z.ask);
     await browser.locator(PRIMARY).click();
+    await settle(browser, s);
     expectDecided(await read(browser), s);
   });
 }
@@ -305,12 +329,9 @@ sized('binds order nominee', async ({ app, browser, label }) => {
   expectNoBox(await read(browser));
 });
 
-// ---- 声がけの取り消し ----
+// ---- 声がけの取り消し（どの大きさでも、顔を押したシートの中だけ。T-719） ----
 
-const releaseButton = (browser) => browser.evaluate(() => {
-  const id = globalThis.Dopa.ui.releaseAsk.id();
-  return `${globalThis.Dopa.ui.listTagNarrow() ? '.sg-sheet-wrap' : '.of-list'} [data-release="${id}"]`;
-});
+const releaseButton = (browser) => browser.evaluate(() => `.sg-sheet-wrap [data-release="${globalThis.Dopa.ui.releaseAsk.id()}"]`);
 
 sized('binds release', async (t) => {
   const { browser } = t;
@@ -337,11 +358,9 @@ sized('binds release rapid taps', async (t) => {
   await openPreset(t, 'offer', 'breaks');
   const s = await read(browser);
   const btn = await releaseButton(browser);
-  if (/sheet/.test(btn)) { // シートを閉じるとやめる → 開き直すと、もとの字
-    await browser.locator('.sg-sheet-wrap [data-close]').click();
-    await waitGuard(browser, 'closed');
-    await browser.locator(`.of-bkc[data-singer="${/"(.+)"/.exec(btn)[1]}"] [data-info]`).click();
-  } else await browser.locator('.of-bk.armed .of-bk-btn').click();
+  await browser.locator('.sg-sheet-wrap [data-close]').click(); // シートを閉じるとやめる → 開き直すと、もとの字
+  await waitGuard(browser, 'closed');
+  await browser.locator(`.offer [data-booked][data-info="${/"(.+)"/.exec(btn)[1]}"]`).click();
   expect(await browser.evaluate(() => globalThis.Dopa.ui.releaseAsk.id())).toBe(null);
   expect((await read(browser)).state === s.state).toBe(true);
   await tapTimes(browser, btn, 3);
@@ -361,61 +380,67 @@ sized('binds kept one tap', async (t) => {
     const s = await read(t.browser);
     expectNoBox(s);
     await t.browser.locator(PRIMARY).click();
+    await settle(t.browser, s); // 出演交渉は、1タップで回る
     const a = await read(t.browser);
     expect([a.phase, a.screen]).toEqual(['year', 'year']);
     expect(a.binds).toEqual(expect.arrayContaining(s.binds)); // だれも降りていない
   }
 });
 
-const nominees = (browser) => browser.evaluate(() => globalThis.Dopa.engine.view(globalThis.Dopa.ui.app.state).booking.slots.filter((x) => x.nominatedBy).map((x) => ({ key: x.key, singer: x.singerId, by: x.nominatedBy })));
-async function openSlot(browser, key) {
-  await waitGuard(browser, 'face');
-  await browser.locator(`.bk-slot[data-slot="${key}"]`).click();
-  await waitGuard(browser, 'face');
-}
+// 出演交渉の指名の歌手：いる行、同じ行の指名でない歌手、選んでいる札（画面の印）
+const nominees = (browser) => browser.evaluate(() => {
+  const v = globalThis.Dopa.engine.view(globalThis.Dopa.ui.app.state);
+  return v.policy.binds.filter((b) => b.key === 'nominate').map((b) => {
+    const row = v.booking.rows.find((r) => r.cards.some((c) => c.singerId === b.singerId));
+    return { by: b.sponsorId, singer: b.singerId, row: row.key, others: row.cards.filter((c) => !c.nominatedBy).map((c) => c.singerId) };
+  });
+});
+const pressed = (browser) => browser.evaluate(() => [...document.querySelectorAll('.booking [data-singer][aria-pressed="true"]')].map((c) => c.getAttribute('data-singer')));
+const cardOf = (id) => `.booking [data-singer="${id}"]`;
 
-sized('binds booking slots', async (t) => {
+sized('binds booking cards', async (t) => {
   const { browser } = t;
   await openPreset(t, 'booking', 'nominee');
   const s0 = await read(browser);
+  const p0 = await pressed(browser);
   expectNoBox(s0);
   const list = await nominees(browser);
   expect(list.length).toBe(2);
-  for (const n of list) {
-    // 空ける → その社の箱
-    await openSlot(browser, n.key);
-    await browser.locator('[data-clear-slot]').click();
-    const a = await read(browser);
-    expectBox(a);
-    expect([a.want.ids, a.confirm]).toEqual([[n.by], true]);
-    await expectFits(browser);
-    // 戻す → 消えて、額ももとどおり。1タップの形
-    await openSlot(browser, n.key);
-    await browser.locator(`.bk-row[data-singer="${n.singer}"]`).click();
+  // 指名の歌手の札には「指名」の印が見える
+  for (const n of list) expect(await browser.evaluate((q) => { const m = document.querySelector(`${q} [data-mark="nominee"]`); const r = m && m.getBoundingClientRect(); return m && m.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)) ? m.textContent : null; }, cardOf(n.singer))).toBe('指名');
+  const back = async () => {
     const b = await read(browser);
     expectNoBox(b);
-    expect(b.state === s0.state).toBe(true);
+    expect([b.primary, b.leftText, (await pressed(browser)).sort()]).toEqual([s0.primary, s0.leftText, [...p0].sort()]);
+  };
+  for (const n of list) {
+    // 外す → その社の箱
+    await browser.locator(cardOf(n.singer)).click();
+    const a = await read(browser);
+    expectBox(a);
+    expect([a.want.ids, a.confirm, a.primarySeen]).toEqual([[n.by], true, true]);
+    await expectFits(browser);
+    // 戻す → 消えて、額ももとどおり。1タップの形
+    await browser.locator(cardOf(n.singer)).click();
+    await back();
   }
-  // 枠を求められた指名の歌手を、ほかの枠へ移しても箱が出る（枠を選んだ面でも、箱と主ボタンは見えている）
-  const s1 = list.find((x) => x.by === 's1');
-  await openSlot(browser, 'opener1');
-  await browser.locator(`.bk-row[data-singer="${s1.singer}"]`).click();
+  // 1人の行で、指名の歌手を別の人に入れ替えても箱が出る。戻すと消える
+  const one = list.find((n) => n.row !== 'openers');
+  expect(one === undefined).toBe(false);
+  await browser.locator(cardOf(one.others[0])).click();
   const c = await read(browser);
   expectBox(c);
-  expect(c.want.ids).toEqual(['s1']);
-  await openSlot(browser, s1.key);
-  const d = await read(browser);
-  expectBox(d);
-  expect([d.confirm, d.primarySeen]).toEqual([true, true]);
+  expect(c.want.ids).toEqual([one.by]);
+  expect(await pressed(browser)).not.toContain(one.singer);
   await expectFits(browser);
-  await browser.locator(`.bk-row[data-singer="${s1.singer}"]`).click();
-  expectNoBox(await read(browser));
+  await browser.locator(cardOf(one.singer)).click();
+  await back();
 });
 
 // ---- 撤退の知らせ（年の進行） ----
 
-// 遊ぶ起動（本物のタイマーで動く）で、指名のある2社と契約した1年目の声がけ会議まで進め、指名の歌手の枠を画面で空ける。
-// under なら2社とも空けて残りが0を割る会議、ちがえば枠を求められた1社だけ空けて残りが0以上の会議。返すのは、箱が出ている画面の様子
+// 遊ぶ起動（本物のタイマーで動く）で、指名のある2社と契約した1年目の出演交渉まで進め、指名の歌手の札を画面で外す。
+// under なら2社とも外して残りが0を割る会議、ちがえば枠を求められた1社だけ外して残りが0以上の会議。返すのは、箱が出ている画面の様子
 async function toBroken({ app, browser, label }, under) {
   await app.open(`${PAGE}?seed=${SEED}`);
   await waitReady(browser);
@@ -429,9 +454,9 @@ async function toBroken({ app, browser, label }, under) {
     for (let n = 0; n < tries; n++) {
       if (n > 0) ui.startGame(from + n);
       if (!ui.drive((v, s) => s.year > 1 || s.phase === 'booking', sign) || ui.app.state.year > 1) continue;
-      const keys = E.view(ui.app.state).booking.slots.filter((x) => (want ? x.nominatedBy : x.nominatedBy === 's1')).map((x) => x.key);
+      const keys = E.view(ui.app.state).booking.slots.filter((x) => (want ? x.nominatedBy : x.nominatedBy === 's1')).map((x) => x.singerId);
       if (keys.length !== (want ? 2 : 1)) continue;
-      const v = E.view(keys.reduce((s, slot) => E.apply(s, { type: 'clearBooking', slot }).state, ui.app.state));
+      const v = E.view(keys.reduce((s, singerId) => E.apply(s, { type: 'toggleCandidate', singerId }).state, ui.app.state));
       if (v.booking.breaks.length !== keys.length || v.booking.leftAfterBreaks < 0 !== want) continue;
       ui.app.events = [];
       ui.route();
@@ -443,19 +468,18 @@ async function toBroken({ app, browser, label }, under) {
   logSeed(label, SEED, at.seed);
   expect(at.still).toBe(false);
   await recordTaps(browser);
-  for (const key of at.keys) {
-    await openSlot(browser, key);
-    await browser.locator('[data-clear-slot]').click();
-  }
+  for (const id of at.keys) await browser.locator(cardOf(id)).click();
   const s = await read(browser);
   expectBox(s);
   expect(s.want.under).toBe(under);
   return s;
 }
-async function confirmBroken(browser) {
+// 2回押しで決めて、結果の場面の、主ボタンを押せるところまで（会社はまだ降りていない）
+async function confirmSpun(browser, s) {
   await browser.locator(PRIMARY).click();
   await waitGuard(browser, 'ask');
   await browser.locator(PRIMARY).click();
+  await expectSpun(browser, s);
 }
 
 // 年の進行の撤退の箱と、履歴の目立つ行
@@ -500,7 +524,8 @@ const watchGone = (browser) => browser.evaluate(async () => {
 sized('binds broken news', async (t) => {
   const { browser } = t;
   const s = await toBroken(t, false);
-  await confirmBroken(browser);
+  await confirmSpun(browser, s);
+  await browser.locator(PRIMARY).click();
   const y = await readYear(browser);
   expectNews(y, s);
   expect(y.run).toEqual([false, true]); // 年の進行は止まっていない
@@ -526,13 +551,12 @@ sized('binds broken news', async (t) => {
   expect([z.screen, z.items]).toEqual(['year', []]);
 });
 
-// ケチ進行が間に入っても、年の進行へ戻ったときに1回出る。決めた2回目がそのまま二度押しになっても、ケチ進行は進まない・削らない
+// ケチ進行が間に入っても、年の進行へ戻ったときに1回出る。「先へ進む」がそのまま二度押しになっても、ケチ進行は進まない・削らない
 // （余分の1回は、まだ押せない「決めて先へ」に当たって届かない）
 sized('binds broken news after cut', async (t) => {
   const { browser } = t;
   const s = await toBroken(t, true);
-  await browser.locator(PRIMARY).click();
-  await waitGuard(browser, 'ask');
+  await confirmSpun(browser, s);
   const { taps } = await tapTimes(browser, PRIMARY, 2, 1);
   expect(taps[0].screen).toBe('booking');
   const c = await read(browser);
@@ -552,8 +576,7 @@ sized('binds broken news after cut', async (t) => {
 sized('binds broken news tap', async (t) => {
   const { browser } = t;
   const s = await toBroken(t, false);
-  await browser.locator(PRIMARY).click();
-  await waitGuard(browser, 'ask');
+  await confirmSpun(browser, s);
   await tapTimes(browser, PRIMARY, 1);
   const st = (await read(browser)).state;
   const { taps, ms } = await tapTimes(browser, '.y-mid', 2);

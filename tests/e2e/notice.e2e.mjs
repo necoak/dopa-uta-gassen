@@ -48,7 +48,7 @@ async function playTo(app, browser, want, seed = SEED) {
     // 収まる歌手にするのは、そろったあとケチ進行でなく年の進行へ戻る場面にするため
     window.__pickOffer = (s, risky = false) => {
       const can = new Set(E.actions(s).filter((a) => a.type === 'offer' && a.fee === 'standard').map((a) => a.singerId));
-      const rows = E.view(s).offer.rows.filter((r) => can.has(r.singerId) && !r.refusal.standard.over);
+      const rows = E.view(s).offer.rows.flatMap((r) => r.cards).filter((r) => can.has(r.singerId) && !r.refusal.standard.over);
       rows.sort((a, b) => a.refusal.standard.p - b.refusal.standard.p);
       return rows.length ? rows[risky ? rows.length - 1 : 0].singerId : null;
     };
@@ -583,7 +583,7 @@ async function autoFill(app, browser) {
   const { at, net } = await playTo(app, browser, 'offer');
   expect([at.screen, at.phase, at.year]).toEqual(['offer', 'offer', 1]);
   expect(await offerCount(browser)).toBe('6／8組'); // 声がけした6組は、打診の前から決まっている（企画書16.2）
-  await browser.locator('.of-auto[data-auto]').click();
+  await browser.locator('#app[data-screen="offer"] [data-primary][data-auto]').click(); // 何も選んでいない主ボタン「おまかせで残りを埋める」
   const h = await waitHold(browser, 'offer', 'reel:offer');
   expectHold(h, 'offer');
   expect(h.afterReel).toBeGreaterThanOrEqual(0); // 返事のリールが止まってから待ちを始める
@@ -604,11 +604,14 @@ test('notice offer touch', async ({ app, browser }) => {
   await noProblems(browser, net);
 });
 
-// そろったあとの「i」（くわしく見る）は戻る合図にならない。読んでいるあいだは戻らず、閉じたら待ち直した分で戻る。
-// 打診の行の「i」と、声がけ済みの歌手の升（升そのものが「i」のボタン。T-709）の両方で見る
-for (const [name, sel] of [['notice offer info', '.of-list .of-item .sg-info'], ['notice offer info booked', '.of-list .of-bk-btn']]) test(name, async ({ app, browser }) => {
+// そろったあとの、くわしく見るシートは戻る合図にならない。読んでいるあいだは戻らず、閉じたら待ち直した分で戻る。
+// そろったあとにシートを開けるのは、上に並ぶ声がけ済みの顔だけ（T-719。行の札はもう押せない）。端の2つで見る
+for (const [name, at] of [['notice offer info first', 'first'], ['notice offer info last', 'last']]) test(name, async ({ app, browser }) => {
   const { h, net } = await autoFill(app, browser);
-  await browser.locator(sel).first().click();
+  const faces = browser.locator('.offer .of-bks [data-booked]');
+  expect(await faces.count()).toBe(6);
+  await waitGuard(browser); // 返事が出た直後のタップは、画面のどこでも受けない
+  await faces.nth(at === 'first' ? 0 : 5).click();
   const o = await browser.evaluate(async (ms) => {
     const ui = globalThis.Dopa.ui;
     const at = () => [document.getElementById('app').getAttribute('data-screen'), ui.app.state.phase, !!ui.singerInfo.openId()];
@@ -658,12 +661,13 @@ test('notice offer stops until full', async ({ app, browser }) => {
   const asked = [];
   for (let n = 1; ; n++) {
     expect(n).toBeLessThan(20); // 頼める歌手は残りの枠より少なくならない（最後の相手は必ず承諾する）ので、必ずそろう
-    // 1回目は断られやすい歌手、そのあとは断られにくい歌手の行を押し、「この条件で打診する」（相場どおり）を押す
+    // 1回目は断られやすい歌手、そのあとは断られにくい歌手の札を押し、「選んだ1組に頼む」（相場どおり）を押す
     const id = await browser.evaluate((first) => window.__pickOffer(globalThis.Dopa.ui.app.state, first), n === 1);
     expect(typeof id).toBe('string');
     asked.push({ id });
-    await browser.locator(`.of-row[data-singer="${id}"]`).click();
-    await browser.locator('.offer[data-mode="sheet"] [data-primary]').click();
+    await browser.locator(`.offer [data-singer="${id}"]`).click();
+    expect(await browser.evaluate(() => document.querySelector('.offer [data-primary]').textContent)).toMatch(/^選んだ1組に頼む/);
+    await browser.locator('.offer[data-mode="list"] [data-primary]').click();
     const a = await waitAnswer(browser);
     expect(a.error).toBeUndefined();
     asked[n - 1].answer = a.answer;
