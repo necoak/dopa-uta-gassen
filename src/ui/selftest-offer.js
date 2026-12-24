@@ -129,6 +129,7 @@
   }
   // 札の字：断られる確率（いちばん大きい字）・相場・名前・印とひと言だけ。悪ければその文
   function textProblem(root) {
+    ui.endMotion(root);
     var v = view();
     var list = cardsOf(v);
     var picks = ui.offerRun.picks();
@@ -177,6 +178,7 @@
   // ---- 大きさ ----
   // 札の字の重なり・主ボタン・押せる場所。whole なら、行の箱を送らずに全部見えるか。悪ければその文
   function fitProblem(root, whole) {
+    ui.endMotion(root);
     var box = root.querySelector('.bk-rows');
     var go = primary(root).getBoundingClientRect();
     if (go.bottom > window.innerHeight + 1 || go.height < TAP - 0.5) return '主ボタンが画面の外か、低い';
@@ -231,6 +233,7 @@
       var bad = [names.roster[0], names.made].map(function (name) {
         return ui.withView(function (v) { v.singers.forEach(function (s) { s.name = name; }); }, function () {
           ui.show('offer');
+          ui.endMotion(ctx.root);
           var list = all(ctx.root, '.offer .fitn:not(.bk-info-text)');
           for (var i = 0; i < list.length; i++) {
             if (!shown(list[i])) continue;
@@ -308,6 +311,7 @@
   // ---- 選ぶ・頼む ----
   // 行ごとの札の場所（{ 行: { 歌手: [x, y] } }。行の箱の送り位置を足す＝入れかわった行を見せるために送ることはある）
   function places(root) {
+    ui.endMotion(root);
     var out = {};
     var y = root.querySelector('.offer .bk-rows').scrollTop;
     all(root, '.offer [data-row]').forEach(function (r) {

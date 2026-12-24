@@ -1339,7 +1339,7 @@
         }
         return false;
       },
-      // T-711：約束を破って話題の歌手をトリに入れた年の、トリが歌ったところ（order:adjust と同じ年。上乗せの印と、動かした歌手の赤い札）
+      // T-711：約束を破って話題の歌手をトリに入れた年の、トリが歌ったところ（order:adjust と同じ作り方で、入れる先がトリ。上乗せの印と、動かした歌手の赤い札）
       hot: function (seed) {
         if (!hotOrder(seed, false, function (hot, o) {
           var after = hotTo(hot, o.toriIndex);

@@ -348,12 +348,12 @@
 
   // ---- 見本（UC5：決まったシードと決まった操作で作る） ----
 
-  // 結果の画面で、view.result が cond を満たす最初のシード（seed から PRESET_TRIES 個）。ほかの操作は見本の決まった進め方（ui.drive）
-  function resultWhere(cond) {
+  // 結果の画面で、view.result が cond を満たす最初のシード（seed から PRESET_TRIES 個）。ほかの操作は見本の決まった進め方（ui.drive。pick は途中の決まった操作）
+  function resultWhere(cond, pick) {
     return function (seed) {
       return ui.findSeed(seed, PRESET_TRIES, function (v, s) {
         return s.phase === 'result' && cond(v.result);
-      }) !== null;
+      }, pick) !== null;
     };
   }
 
@@ -371,11 +371,12 @@
       fired: resultWhere(function (r) { return r.verdict === 'fired'; }),
       // 勇退を選べる（主ボタン「次の年へ」の上に「勇退する」。記録の文字がいちばん多い）
       retire: resultWhere(function (r) { return r.canRetire; }),
-      // ラストステージの歌手がいた年（T-712）：1つだけの年
-      last: resultWhere(function (r) { return r.lastStage.length === 1; }),
+      // ラストステージの歌手がいた年（T-712）：1つだけの、続投の年（更迭の年でもよいと、見本 fired と同じ年になる。回455-1）
+      last: resultWhere(function (r) { return r.verdict === 'continue' && r.lastStage.length === 1; }),
       // 前借りをして、翌年の予算会議で引く額（nextBudgetPenalty）が0でない（T-306。宿題 H-040 の (4)。T-713：スポンサーの条件の分がなくなり、
-      // 前借りの年だけになった）
-      penalty: resultWhere(function (r) { return r.nextBudgetPenalty > 0; }),
+      // 前借りの年だけになった）。引かれる翌年がある年＝更迭でない年に限り、お金の残らない決まった操作（ui.spendPick）で進める
+      // （回455-1：AI の進め方では前借りがほとんど起きず、シードを64個探して更迭の年に着いていた）
+      penalty: resultWhere(function (r) { return r.verdict !== 'fired' && r.nextBudgetPenalty > 0; }, ui.spendPick),
     },
   });
 

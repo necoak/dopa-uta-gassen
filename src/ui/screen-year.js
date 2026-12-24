@@ -589,14 +589,14 @@
   function view1(until) {
     return until(Dopa.engine.view(ui.app.state), ui.app.state);
   }
-  // 見本：1年目を、決まったシードから順に試して作る（UC5）
-  function preset(until, tries) {
+  // 見本：1年目を、決まったシードから順に試して作る（UC5）。past(view)（任意）は、その年ではもう合わないところ（次のシードへ進む）
+  function preset(until, tries, past) {
     return function (seed) {
       ui.yearRun.reset(true);
       // 1年目に合わなければ、2年目に入ったところで次のシードへ（プレイの終わりまで進めると、year:july が 20秒近くかかった。T-712）
       for (var s = seed; s < seed + tries; s++) {
         ui.newGame(s);
-        if (ui.drive(function (v, st) { return until(v, st) || v.year > 1; }) && view1(until)) return true;
+        if (ui.drive(function (v, st) { return until(v, st) || v.year > 1 || (!!past && past(v)); }) && view1(until)) return true;
       }
       return false;
     };
@@ -687,7 +687,7 @@
       // 月ごとの1歩は月の終わりまで進むので、7月の途中で止まる（勝手に起きるものが開いた）シードを探す
       july: preset(inYear(function (v) {
         return v.date.month === 7 && v.date.dayOfMonth >= 17 && v.date.dayOfMonth <= 23 && v.budget.lastDelta !== null && v.next !== null && v.next.key === 'offer';
-      }), 200),
+      }), 200, function (v) { return v.date.month > 7; }),
       // 12月上旬（週ごと。出場者が決まり、勢いのある歌手が出る）
       week: preset(inYear(function (v) {
         return v.date.month === 12 && v.date.dayOfMonth <= 10 && v.period.key === 'week';

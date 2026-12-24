@@ -350,6 +350,17 @@
     g.selectNodeContents(node);
     return g.getBoundingClientRect().width > node.getBoundingClientRect().width + 0.01;
   };
+  // 終わりのある動き（入れかわりの回転・決定の拡大など）のうち、まだ動いているもの。終わらない動き（点滅など）は数えない
+  function moving(root) {
+    return root.getAnimations({ subtree: true }).filter(function (a) {
+      return a.playState === 'running' && isFinite(a.effect.getComputedTiming().endTime);
+    });
+  }
+  // 動きを終わりまで進めてから測る（回455-1）：項目の中で押して描き直した直後の、大きさと場所を測る前に呼ぶ。測る側だけの道具で、
+  // 画面の演出は変えない（終わったあとの形＝プレイヤーが読んで押す形を測る。演出が残したままにした形は、そのまま不合格になる）
+  ui.endMotion = function (root) {
+    moving(root).forEach(function (a) { a.finish(); });
+  };
   // 歌手の札（.sc・.bk-play）の中の字が、札と行からはみ出さず、互いに重ならないか（出演交渉・打診。T-719 で selftest-booking.js から移した）。悪ければその文
   ui.cardProblem = function (cell) {
     var shown = function (n) { var r = n.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
@@ -416,6 +427,15 @@
     return Promise.race([settle, new Promise(function (resolve) { setTimeout(resolve, SETTLE_WAIT_MS); })]).then(nextFrame);
   }
 
+  // 開いた直後の動きが終わるのを待つ（回455-1）。待つのは SETTLE_WAIT_MS まで
+  function waitMotion() {
+    var root = document.getElementById('app');
+    var list = root ? moving(root) : [];
+    if (!list.length) return null;
+    var ends = list.map(function (a) { return a.finished.catch(function () {}); }); // 描き直しで消えた動きも、終わったのと同じ
+    return Promise.race([Promise.all(ends), new Promise(function (resolve) { setTimeout(resolve, SETTLE_WAIT_MS); })]).then(nextFrame);
+  }
+
   function nextFrame() {
     return new Promise(function (resolve) {
       if (typeof requestAnimationFrame === 'function') requestAnimationFrame(function () { resolve(); });
@@ -472,6 +492,7 @@
       .then(nextFrame)
       .then(nextFrame)
       .then(waitBusy)
+      .then(waitMotion)
       .then(function () {
         var chain = Promise.resolve();
         tests.forEach(function (t) {

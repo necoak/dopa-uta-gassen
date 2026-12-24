@@ -10561,10 +10561,10 @@ return false;
 };
 
 
-ui.findSeed = function (from, count, until) {
+ui.findSeed = function (from, count, until, pick) {
 for (var s = from; s < from + count; s++) {
 ui.newGame(s);
-if (ui.drive(until)) return s;
+if (ui.drive(until, pick)) return s;
 }
 return null;
 };
@@ -12587,13 +12587,18 @@ ui.fitName = function (s) {
 return el('span', { class: 'fitn' }, [el('span', { class: 'fitn-in', 'data-name': 'fit', 'data-sname': s.id, text: s.name })]);
 };
 
+
+function layoutWidth(node) {
+return parseFloat(getComputedStyle(node).width) || 0;
+}
+
 ui.fitNames = function (root) {
 var list = root ? root.querySelectorAll('.fitn') : [];
 var i;
 for (i = 0; i < list.length; i++) list[i].firstChild.style.cssText = '';
 var fit = Array.prototype.map.call(list, function (n) {
-var w = n.firstChild.getBoundingClientRect().width;
-return { w: w, k: w > 0 ? Math.floor(Math.min(1, n.getBoundingClientRect().width / w) * 1000) / 1000 : 1 };
+var w = layoutWidth(n.firstChild);
+return { w: w, k: w > 0 ? Math.floor(Math.min(1, layoutWidth(n) / w) * 1000) / 1000 : 1 };
 });
 for (i = 0; i < list.length; i++) {
 if (fit[i].k >= 1) continue;
@@ -13580,13 +13585,13 @@ function view1(until) {
 return until(Dopa.engine.view(ui.app.state), ui.app.state);
 }
 
-function preset(until, tries) {
+function preset(until, tries, past) {
 return function (seed) {
 ui.yearRun.reset(true);
 
 for (var s = seed; s < seed + tries; s++) {
 ui.newGame(s);
-if (ui.drive(function (v, st) { return until(v, st) || v.year > 1; }) && view1(until)) return true;
+if (ui.drive(function (v, st) { return until(v, st) || v.year > 1 || (!!past && past(v)); }) && view1(until)) return true;
 }
 return false;
 };
@@ -13677,7 +13682,7 @@ presets: {
 
 july: preset(inYear(function (v) {
 return v.date.month === 7 && v.date.dayOfMonth >= 17 && v.date.dayOfMonth <= 23 && v.budget.lastDelta !== null && v.next !== null && v.next.key === 'offer';
-}), 200),
+}), 200, function (v) { return v.date.month > 7; }),
 
 week: preset(inYear(function (v) {
 return v.date.month === 12 && v.date.dayOfMonth <= 10 && v.period.key === 'week';
@@ -14113,14 +14118,13 @@ presets: {
 
 
 two: presetAt('sponsor', 1, function () {
-for (var i = 0; i < 2; i++) {
-var sp0 = view().sponsor;
-if (sp0.options.filter(function (o) { return o.picked; }).length >= sp0.max) break;
-var o = sp0.options.filter(function (x) { return !x.picked && x.canPick; })[0];
-var next = o ? ui.findAction('toggleSponsor', 'sponsor', o.id) : null;
-if (!next) return false;
-ui.act(next);
-}
+var first = view().sponsor.options.filter(function (o) { return o.picked; }).map(function (o) { return o.id; });
+var next = function (test) {
+var o = view().sponsor.options.filter(test)[0];
+return !!o && !!ui.act(ui.findAction('toggleSponsor', 'sponsor', o.id));
+};
+while (next(function (o) { return o.picked; }));
+while (next(function (o) { return !o.picked && o.canPick && first.indexOf(o.id) < 0; }));
 var sp = view().sponsor;
 return sp.options.filter(function (x) { return x.picked; }).length === 2 && sp.options.some(function (x) { return !x.picked && !x.canPick; });
 }),
@@ -18414,11 +18418,11 @@ ui.sound.cue(RECORD_CUE);
 
 
 
-function resultWhere(cond) {
+function resultWhere(cond, pick) {
 return function (seed) {
 return ui.findSeed(seed, PRESET_TRIES, function (v, s) {
 return s.phase === 'result' && cond(v.result);
-}) !== null;
+}, pick) !== null;
 };
 }
 
@@ -18437,10 +18441,11 @@ fired: resultWhere(function (r) { return r.verdict === 'fired'; }),
 
 retire: resultWhere(function (r) { return r.canRetire; }),
 
-last: resultWhere(function (r) { return r.lastStage.length === 1; }),
+last: resultWhere(function (r) { return r.verdict === 'continue' && r.lastStage.length === 1; }),
 
 
-penalty: resultWhere(function (r) { return r.nextBudgetPenalty > 0; }),
+
+penalty: resultWhere(function (r) { return r.verdict !== 'fired' && r.nextBudgetPenalty > 0; }, ui.spendPick),
 },
 });
 

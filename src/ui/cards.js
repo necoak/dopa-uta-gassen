@@ -21,14 +21,19 @@
   ui.fitName = function (s) {
     return el('span', { class: 'fitn' }, [el('span', { class: 'fitn-in', 'data-name': 'fit', 'data-sname': s.id, text: s.name })]);
   };
+  // 配置の上の幅（小数つき）。札が回ったり縮んだりしている途中（秋の入れかわり・選んだ直後）でも、終わったあとと同じ幅で測るために、
+  // 動きの効く getBoundingClientRect は使わない（回455-1：真横を向いた札で幅が0になり、長い名前が詰まらずに切れていた）
+  function layoutWidth(node) {
+    return parseFloat(getComputedStyle(node).width) || 0;
+  }
   // 入れ物（.fitn）より長い名前を、入る幅まで横に詰める。文書に入れたあとに呼ぶ。幅が変わったとき（回転など）も測り直す
   ui.fitNames = function (root) {
     var list = root ? root.querySelectorAll('.fitn') : [];
     var i;
     for (i = 0; i < list.length; i++) list[i].firstChild.style.cssText = '';
     var fit = Array.prototype.map.call(list, function (n) {
-      var w = n.firstChild.getBoundingClientRect().width;
-      return { w: w, k: w > 0 ? Math.floor(Math.min(1, n.getBoundingClientRect().width / w) * 1000) / 1000 : 1 };
+      var w = layoutWidth(n.firstChild);
+      return { w: w, k: w > 0 ? Math.floor(Math.min(1, layoutWidth(n) / w) * 1000) / 1000 : 1 };
     });
     for (i = 0; i < list.length; i++) {
       if (fit[i].k >= 1) continue;

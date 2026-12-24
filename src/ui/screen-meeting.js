@@ -356,17 +356,16 @@
     // （なし）＝1年目の開いた直後（T-606 から、おすすめの社が選ばれた状態で始まる＝docs/api.md 11.3 (r1')）
     open: openAt('sponsor', 1),
     presets: {
-      // 2社選んで、ほかが選べない（T-607 で作り直した：T-606 から開いた直後におすすめの社が選ばれているので、前の「toggleSponsor の
-      // 並びの先頭を2回」では1回目でおすすめが外れる）。選んでいない社のうち選べるものを、view.sponsor.options の並びの先頭から上限まで選ぶ
+      // おすすめと違う2社を選んで、ほかが選べない：開いたときに選ばれている社を全部外してから、選ばれていなかった社を view.sponsor.options の
+      // 並びの先頭から上限まで選ぶ（回455-1：T-708 から、おすすめがはじめから2社なので、足りない分だけ選ぶ前の作り方では「なし」と同じ絵になった）
       two: presetAt('sponsor', 1, function () {
-        for (var i = 0; i < 2; i++) {
-          var sp0 = view().sponsor;
-          if (sp0.options.filter(function (o) { return o.picked; }).length >= sp0.max) break;
-          var o = sp0.options.filter(function (x) { return !x.picked && x.canPick; })[0];
-          var next = o ? ui.findAction('toggleSponsor', 'sponsor', o.id) : null;
-          if (!next) return false;
-          ui.act(next);
-        }
+        var first = view().sponsor.options.filter(function (o) { return o.picked; }).map(function (o) { return o.id; });
+        var next = function (test) {
+          var o = view().sponsor.options.filter(test)[0];
+          return !!o && !!ui.act(ui.findAction('toggleSponsor', 'sponsor', o.id));
+        };
+        while (next(function (o) { return o.picked; }));
+        while (next(function (o) { return !o.picked && o.canPick && first.indexOf(o.id) < 0; }));
         var sp = view().sponsor;
         return sp.options.filter(function (x) { return x.picked; }).length === 2 && sp.options.some(function (x) { return !x.picked && !x.canPick; });
       }),

@@ -422,11 +422,12 @@
   }
   // 決まったシードの 1〜3年目の、今年の話題の歌手がいる曲順の発表（見本と同じ進め方 ui.drive。1回作ったら使い回す）。見本では1年目の1つに限られる
   // 「行き先に別の話題の歌手がいる」「印が2つ以上の行」などを、ここで見る。見本なしで開いた order だけが使う（見本ごとに同じことを繰り返さない）
-  // シード 2 は3年目に大トリも別の話題の歌手（トリへだけ勧める）、5 は1年目に1組目とイベント枠を入れ替えると約束・話題・★効くが1行にそろう、
-  // 8 は2年目に2と同じ形で約束のない歌手が2組、10 は1年目にイベント枠で「★効く」の
-  // 話題の歌手がいる（qa が回434 で落ちるのを見つけた年）、7 は2年目に、約束のない歌手どうしが隣り合い、入れ替えても「トリへ」「大トリへ」が残る
-  // （T-713 で足した。スポンサーの縛りで声がけの顔ぶれが変わり、上の4つではその形がなくなったため）。多くのシードでは、作った人と qa が shot の --eval で見る
-  var YEAR_SEEDS = [2, 5, 7, 8, 10];
+  // どの形をどの年で見るか（回455-1 で、エンジンの値とおすすめが変わったので選び直した。シード 1〜30 から）：
+  // 10 の2年目＝大トリも別の話題の歌手（トリへだけ勧める）、27 の2年目＝トリも別の話題の歌手（大トリへだけ勧める）で、もう1組をイベント枠と入れ替えると
+  // 約束・話題・★効くが1行にそろう、13 の3年目＝イベント枠で「★効く」の話題の歌手がいる、18 の2年目＝話題の歌手がはじめから最後の枠にいて、勧めない、
+  // 21 の2年目＝約束のない歌手どうしが隣り合い、入れ替えても「トリへ」「大トリへ」が残る。
+  // 多くのシードでは、作った人と qa が shot の --eval で見る
+  var YEAR_SEEDS = [10, 13, 18, 21, 27];
   var YEAR_LAST = 3;
   var yearStates = null;
   function orderYears() {
@@ -974,6 +975,8 @@
 
   // 回440-1（e2e の差し戻し）：見本の歌手は名前が短く、札のはみ出しと名前の切れが見つからなかった。名簿のいちばん長い名前と、印の重なり
   // （ラスト＋★＋話題＋約束の枠から動いた＋伝説の名演）を全部の組に当てて描き、枠に入るかを見る（state は変えない）
+  // 出演交渉の当たりの上乗せのうち、いちばん字が多い数（config.booking.tiers から。回455-1）
+  var HIT_WIDEST = Dopa.config.booking.tiers.map(function (t) { return t.value; }).sort(function (a, b) { return String(b).length - String(a).length; })[0];
   function crowd(mix, at, spin) {
     var long = ui.longestNames();
     return function (v) {
@@ -986,7 +989,7 @@
         x.lastStage = mix.last;
         x.lastStageBoost = mix.last ? 8 : 0;
         x.surgedBoost = mix.hot ? 5 : 0;
-        x.hitBoost = mix.hit ? 2.5 : 0; // T-718：出演交渉の当たり（いちばん字が多い数）
+        x.hitBoost = mix.hit ? HIT_WIDEST : 0; // T-718：出演交渉の当たり
         x.booked = mix.away && !x.slotKey ? Dopa.config.booking.slots[i % 6].key : x.booked;
         x.grade = i <= at ? legend.key : null;
         x.gradeLabel = i <= at ? legend.label : null;
@@ -1079,7 +1082,7 @@
     }
     var word = function (sel) { var n = card.querySelector(sel); return n && n.getClientRects().length ? n.innerText : ''; };
     if (mix.last && (word('.sh-now-last').indexOf('★ラスト') !== 0 || word('[data-effect="lastStage"]').indexOf('+8.0') < 0)) return '札に「★ラスト」か上乗せが見えない';
-    if (mix.hit && word('.sg-hit').replace(/\s/g, '').indexOf('当') !== 0 || mix.hit && word('.sg-hit').indexOf('+2.5') < 0) return '札に「当たり +2.5」が見えない（' + word('.sg-hit') + '）';
+    if (mix.hit && word('.sg-hit').replace(/\s/g, '').indexOf('当') !== 0 || mix.hit && word('.sg-hit').indexOf('+' + HIT_WIDEST) < 0) return '札に「当たり +' + HIT_WIDEST + '」が見えない（' + word('.sg-hit') + '）';
     if (mix.fit && word('[data-effect="feature"]').indexOf('★') !== 0) return '札に「★」が見えない';
     var rows = root.querySelectorAll('.sh-row');
     var wide = window.innerWidth >= ui.LIST_FULL_MIN_W;
@@ -1090,7 +1093,7 @@
       var last = rows[k].querySelector('[data-fate="last"]');
       if (last && !last.getClientRects().length) return (k + 1) + '行目の「ラスト」が見えない';
       var chip = rows[k].querySelector('.sg-hit');
-      if (!!mix.hit !== !!chip || chip && chip.innerText.replace(/\s/g, '').replace('当たり', '当') !== '当+2.5') return (k + 1) + '行目の当たりの札が「' + (chip && chip.innerText) + '」';
+      if (!!mix.hit !== !!chip || chip && chip.innerText.replace(/\s/g, '').replace('当たり', '当') !== '当+' + HIT_WIDEST) return (k + 1) + '行目の当たりの札が「' + (chip && chip.innerText) + '」';
       var marks = rows[k].querySelectorAll('.sg-hit, .sg-surged, .fit-chip, .sg-fate, .sg-booked, .sh-row-grade');
       for (var m = 0; m < marks.length; m++) {
         var r = marks[m].getBoundingClientRect();

@@ -449,11 +449,11 @@
     return false;
   };
 
-  // 決まった範囲のシード（from から count 個）を順に試し、ui.drive(until) で着いた最初のシードを返す（なければ null）
-  ui.findSeed = function (from, count, until) {
+  // 決まった範囲のシード（from から count 個）を順に試し、ui.drive(until, pick) で着いた最初のシードを返す（なければ null）
+  ui.findSeed = function (from, count, until, pick) {
     for (var s = from; s < from + count; s++) {
       ui.newGame(s);
-      if (ui.drive(until)) return s;
+      if (ui.drive(until, pick)) return s;
     }
     return null;
   };
