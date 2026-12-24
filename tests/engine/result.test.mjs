@@ -134,7 +134,7 @@ test('view.result：docs/api.md 7節の項目。目標・他局・評価・組�
   assert.deepEqual(Object.keys(x), ['avgRating', 'target', 'met', 'rivals', 'rivalTop', 'rivalDiff', 'rank', 'winner', 'winnerLabel', 'scores',
     'decidedAtLast', 'verdict', 'verdictLabel', 'verdictNote', 'missStreak', 'canRetire', 'nextTarget', 'spending', 'leftAtEnd', 'cuts',
     'lastStage', // T-705（企画書16.5。docs/api.md 12.4）：この番組をラストステージにした歌手
-    'sponsorChecks', 'nextBudgetPenalty']);
+    'sponsorChecks', 'sponsorBroken', 'nextBudgetPenalty']); // sponsorBroken は T-707（breaks-t707.test.mjs）
   const e = r.events[2];
   for (const k of ['avgRating', 'target', 'met', 'rivalTop', 'rivalDiff', 'rank', 'verdict', 'canRetire']) assert.equal(x[k], e[k], k);
   assert.deepEqual(plain(x.rivals), config.show.rivals.map((rv) => ({ key: rv.key, name: rv.name, avg: s.show.ended.rivalAvg[rv.key] })));
@@ -146,7 +146,7 @@ test('view.result：docs/api.md 7節の項目。目標・他局・評価・組�
   assert.equal(x.verdictNote, config.verdictNotes[x.verdict] || null);
   assert.equal(x.missStreak, v.missStreak);
   // お金の使いみち：budget.lines の使ったお金の行と同じ（負の数）。年末の残りは budget.left
-  const spendLines = v.budget.lines.filter((l) => l.value < 0 && !['penalty', 'scandal'].includes(l.key));
+  const spendLines = v.budget.lines.filter((l) => l.value < 0 && !['penalty', 'scandal', 'broken'].includes(l.key));
   assert.deepEqual(plain(x.spending), plain(spendLines));
   assert.ok(x.spending.length >= 1 + config.cast.perTeam * 2 - 2, '司会と出場者の行がある');
   assert.equal(x.leftAtEnd, v.budget.left);

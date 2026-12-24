@@ -543,7 +543,7 @@ test('(7) view.booking と singers[].booked の形（docs/api.md 12.2 (v3)(v4)�
   const [a, b] = s.singers.map((x) => x.id);
   s = choose(U, s, { ootori: a, opener1: b });
   const v = U.view(s);
-  assert.deepEqual(Object.keys(v.booking), ['slots', 'rows', 'totals', 'leftAfter', 'recommended', 'blockers']);
+  assert.deepEqual(Object.keys(v.booking), ['slots', 'rows', 'totals', 'leftAfter', 'breaks', 'leftAfterBreaks', 'recommended', 'blockers']);
   assert.deepEqual(plain(v.booking.slots.map((x) => [x.key, x.index, x.singerId])), [['opener1', 1, b], ['opener2', 2, null], ['midpoint', 4, null], ['feature', 6, null], ['tori', 7, null], ['ootori', 8, a]]);
   for (const [i, x] of v.booking.slots.entries()) {
     assert.deepEqual([x.label, x.short], [config.booking.slots[i].label, config.booking.slots[i].short]);

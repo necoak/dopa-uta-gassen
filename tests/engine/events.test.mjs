@@ -81,6 +81,13 @@ function withSponsors(n) {
   };
 }
 
+// 声がけ会議（T-707。企画書15.6）：指名の歌手だけを求められた枠に入れて確定する。ここを空けたり、でたらめに選んだりすると、指名を破って
+// スポンサーがみな降り、このファイルが見るニュース・急な話（お金が要る）がほとんど起きなくなる
+function keepNominees(s, acts) {
+  const next = Dopa.binds.nominations(s).find((x) => s.booking.draft[x.place] !== x.singerId);
+  return next ? acts.find((a) => a.type === 'pickBooking' && a.slot === next.place && a.singerId === next.singerId) : acts[0];
+}
+
 // 予算会議を閉じたあとの残りを動かす（予算会議の額を書き換える）
 function addMeeting(s, diff) {
   return Object.assign({}, s, { money: Object.assign({}, s.money, { meeting: r1(s.money.meeting + diff) }) });
@@ -100,6 +107,7 @@ function randomPolicy(seed) {
       return acts[0];
     }
     if (s.phase === 'year' || s.phase === 'budget') return acts[0];
+    if (s.phase === 'booking') return keepNominees(s, acts);
     return rand() < 0.4 ? acts[0] : acts[Math.floor(rand() * acts.length)];
   };
 }
@@ -830,6 +838,7 @@ test('C6・C7：news・guest・cut で、出せる操作はどれも断られず
         const acts = E.actions(s);
         let a = s.phase === 'year' ? acts[0] : acts[Math.floor(rand() * acts.length)];
         if (s.phase === 'sponsor' && rand() < 0.6) a = acts[acts.length - 1];
+        if (s.phase === 'booking') a = keepNominees(s, acts);
         // 宿題 H-012 (1)：残りが0を割っているケチ進行で proceed が出たら、すぐ落とす（先へ進めない決まり。壊れていると止まらずに遅くなるだけなので、先に見る）
         if (s.phase === 'cut' && E.view(s).budget.left < 0) assert.ok(!acts.some((x) => x.type === 'proceed'), `seed ${seed}：残りが0を割ったケチ進行で proceed が出た`);
         const json = JSON.stringify(s);

@@ -62,6 +62,9 @@
 // T-707 で足したもの（M7。企画書15.6・16.6・16.7。docs/api.md 12.5。D-065・D-074 (b3)(b4)）：スポンサーの縛り。1回目は縛りの形と指名：state の binds、
 // view の sponsor.options[].binds・nominee、booking.slots[].nominatedBy、singers[].nominatedBy、stage.options[].banned・banReason、声がけ会議の draft に指名の歌手。
 // 決まりは binds.js の頭の注。結果を見てから判定する条件（sponsorChecks）はなくした（result.js）。
+// 2回目はその場の判定：声がけ会議の確定・打診での取り消し・発表の確定・曲順の確定で縛りを破ったら、そのスポンサーが撤退する（イベント sponsorBroken、
+// state の broken、履歴の目立つ行）。押す前の見込みは view の booking・offer.rows[].release・announce・order の breaks・leftAfterBreaks で、確定と同じ関数
+// （binds.preview・settle）。view の policy.binds・result.sponsorBroken、おまかせの打診の出演の要求の分（casting.demandPick）。どれも本筋の乱数を引かない
 // H-074 (1)：同じ歩みの中で引退宣言のあとに活動自粛になったら、宣言をなかったことにする（growth.unannounce）
 //
 // state の形（JSON にできる素の値だけ）：
@@ -78,6 +81,7 @@
 //     bookings: [{ slot, singerId, base, deposit, rest, moved, mood }],  // 今年の声がけ（いま生きている約束。T-703、booking.js の頭の注）
 //     grudges: [{ singerId, year }],                              // 約束を破られた（声がけを外された）歌手と、その年（年をまたいで残す。翌年だけ効く。T-704、booking.js の頭の注）
 //     binds: [{ sponsorId, key, … }],                             // 今年のスポンサーの縛り（スポンサー営業のあいだは全社、閉じたあとは契約した社だけ。年の始めは空。T-707、binds.js の頭の注）
+//     broken: [{ sponsorId, name, bindKey, text, amount }],       // 今年、縛りを破って降りられたスポンサー（破った順。年の始めは空。T-707、binds.js の頭の注）
 //     surged: [singerId],                                         // 今年急上昇した歌手＝今年の話題（起きた順。1人1回。年の始めは空。D-079、show.js の頭の注）
 //     retiring: [{ singerId, day, lastStage, away }],             // 今年、引退を宣言した歌手（宣言した順。年の始めは空。T-705、growth.js の頭の注）
 //     suspended: [{ singerId, day, before }],                     // 今年、活動自粛になった歌手（起きた順。年の始めは空。T-706、trouble.js の頭の注）
@@ -148,7 +152,9 @@
 //   いる年は、打診の前なら引く順はそのままで、勢いの上下の pick の候補からその歌手が抜け、打診で引く回数が（空いた枠の分）増える。
 //   打診のあとなら、画面が開くのでその日の (3)(4) を引かず、次の日からの引く順が1日ぶんずれる
 //   T-707（企画書15.6・16.6）：本筋の乱数を引く場所・順は T-706 までと同じ。指名の歌手と枠は、シードと年とスポンサーの id から作った別の流れで決める
-//   （binds.draw）。結果が変わるのは、翌年の予算の減りがなくなった分（2年目から）と、開いたときの声がけ・禁止の演出で選び方が変わった分だけ
+//   （binds.draw）。結果が変わるのは、翌年の予算の減りがなくなった分（2年目から）と、開いたときの声がけ・禁止の演出で選び方が変わった分だけ。
+//   2回目（その場の判定・おまかせの出演の要求の分）も引く場所・順は同じ。撤退でスポンサーが1社もいなくなった年は、不祥事で降りたときと同じく、
+//   そのあとの (a)(b) を引かない。おまかせは打診1回に1つのままで、だれに頼むかが変わる
 //   searchSponsor：chance(news.search.prob) を1回
 //   inviteGuest・passGuest・cut・ケチ進行に入るとき・shrink・substitute：乱数を引かない
 //   spinBudget：money.spinBudget の順
@@ -189,6 +195,7 @@
     state.draft = null;
     state.choices = { theme: null, host: null, sponsors: [], stage: [] };
     state.binds = [];
+    state.broken = [];
     state.money = Dopa.money.empty();
     state.booking = null;
     state.bookings = [];
@@ -468,6 +475,7 @@
   // イベントを閉じる（docs/api.md 6節の並び：その操作のイベント → eventClosed → fed → 残りが0を割っていれば eventOpened（cut））。
   // 残りが0を割っていたら、year ではなく cut に入る（docs/api.md 4.4節。show を閉じたときは result で、cut には入らない）。
   // cut は予定のイベントでも勝手に起きるものでもないので、done には入れない
+  // opts.extra：閉じたときに続けて流す履歴の行（T-707：指名・縛りを破った知らせ）。fed はもとの行と合わせて1つ
   function closeEvent(state, events, opts) {
     const key = state.event.key;
     if (!state.event.random && key !== 'cut' && !state.done.includes(key)) state.done.push(key);
@@ -475,13 +483,24 @@
     state.draft = null;
     const delta = opts.delta === undefined || opts.delta === null ? null : opts.delta;
     const item = Dopa.calendar.feedItem(state.day, opts.kind || 'event', opts.summary, delta);
-    state.feed.push(item);
+    const items = [item].concat(opts.extra || []);
+    state.feed.push(...items);
     const left = Dopa.money.left(state.money);
     const next = key === 'show' ? 'result' : left < 0 ? 'cut' : 'year';
     state.phase = next;
     events.push({ type: 'eventClosed', key, next, summary: opts.summary, delta: delta === null ? 0 : delta });
-    events.push({ type: 'fed', items: [Object.assign({}, item)] });
+    events.push({ type: 'fed', items: items.map((x) => Object.assign({}, x)) });
     if (next === 'cut') openEvent(state, events, 'cut', false, { need: Dopa.money.round(-left) });
+  }
+
+  // スポンサーの縛りを、決めたその場で判定する（T-707。企画書15.6・16.7。docs/api.md 12.5。scene は binds.js の BROKEN のキー）：破られたスポンサーが
+  // 撤退し（binds.settle）、sponsorBroken を1社に1つ出す。戻り：履歴の目立つ行（kind money・alert。delta は −協賛）。破っていなければ空
+  function breakBinds(state, events, scene) {
+    return Dopa.binds.settle(state, scene).map((x) => {
+      events.push(Object.assign({ type: 'sponsorBroken' }, x));
+      const text = Dopa.calendar.fill(Dopa.config.feedTexts.sponsorBroken, { name: x.name, text: x.text });
+      return Object.assign(Dopa.calendar.feedItem(state.day, 'money', text, -x.amount), { alert: true });
+    });
   }
 
   // 勝手に起きるものの抽選（docs/api.md 4.3節。乱数を引く順は頭の注の rollRandom）。
@@ -718,7 +737,12 @@
     );
     const amount = m.sponsorAdd(state.choices.sponsors);
     const summary = Dopa.calendar.fill(texts.sponsor, { names: names(picked.map((x) => x.name)), amount });
-    closeEvent(state, events, { kind: 'money', summary, delta: amount });
+    // T-707（企画書15.4「主な話：…指名の歌手（15.6）に関わる行」）：だれをどの枠に求められたかも、履歴に残す
+    const extra = Dopa.binds
+      .active(state)
+      .filter((b) => b.key === 'nominate')
+      .map((b) => Dopa.calendar.feedItem(state.day, 'event', Dopa.calendar.fill(texts.sponsorNominee, { name: m.sponsor(b.sponsorId).name, text: Dopa.binds.textOf(state, b) })));
+    closeEvent(state, events, { kind: 'money', summary, delta: amount, extra });
   }
 
   // 声がけ会議で枠に入れる・空ける（T-703）。selected の value は { slot, singerId }（空けたら singerId が null）
@@ -731,7 +755,8 @@
   }
 
   // 声がけ会議を閉じる（T-703。企画書16.3・16.7。docs/api.md 12.2）：声がけ料を払い、発表で払う残りを取り分ける（booking.withPicks）。
-  // bookingClosed → eventClosed → fed（→ 残りが0を割っていれば、すぐケチ進行。closeEvent のいまの決まり）
+  // bookingClosed →（T-707：指名を守っていなければ sponsorBroken →）eventClosed → fed（→ 残りが0を割っていれば、すぐケチ進行。closeEvent のいまの決まり）。
+  // eventClosed の delta は声がけの分だけ（撤退で減った分は sponsorBroken の amount と、その履歴の行の delta。発表・曲順の確定も同じ）
   function closeBooking(state, events) {
     const B = Dopa.booking;
     const texts = Dopa.config.feedTexts;
@@ -742,12 +767,13 @@
     state.booking = null;
     const picks = entries.map((b) => ({ slot: b.slot, singerId: b.singerId, deposit: b.deposit, rest: b.rest }));
     events.push({ type: 'bookingClosed', picks, deposit: t.deposit, rest: t.rest });
+    const extra = breakBinds(state, events, 'booking');
     if (!entries.length) {
-      closeEvent(state, events, { kind: 'event', summary: texts.bookingNone });
+      closeEvent(state, events, { kind: 'event', summary: texts.bookingNone, extra });
       return;
     }
     const summary = Dopa.calendar.fill(texts.booking, { count: entries.length, deposit: t.deposit, rest: t.rest });
-    closeEvent(state, events, { kind: 'money', summary, delta: -Dopa.money.round(t.deposit + t.rest) });
+    closeEvent(state, events, { kind: 'money', summary, delta: -Dopa.money.round(t.deposit + t.rest), extra });
   }
 
   function closeStage(state, events) {
@@ -826,15 +852,17 @@
   // 保留は1人に holdLimit 回までなので、必ずそろう（casting.js の頭の注）。
   // T-120（D-034）：届いていない世代があるあいだ、承諾した「世代の分」の歌手が config.offer.auto.generationPicks 人になるまでは、
   // 世代の分の決め方（casting.generationPick。選べなければふつうの決め方）で選ぶ。断られた・保留のときは数え直して、また世代の分の決め方で選ぶ。
-  // 選び方のために乱数を引かない（打診1回で1つ）
+  // 選び方のために乱数を引かない（打診1回で1つ）。
+  // T-707（D-065 (6)）：契約したスポンサーの出演の要求に足りない組があるあいだは、当てはまる歌手を先に頼む（casting.demandPick）
   function doAutoOffer(state, events) {
     const K = Dopa.casting;
     const rng = Dopa.rng.create(state.rng);
     const picks = Dopa.config.offer.auto.generationPicks;
     let genAccepted = 0;
     while (state.cast.length < K.need()) {
-      const gen = genAccepted < picks ? K.generationPick(state) : null;
-      const singer = gen || K.autoPick(state);
+      const demand = K.demandPick(state);
+      const gen = !demand && genAccepted < picks ? K.generationPick(state) : null;
+      const singer = demand || gen || K.autoPick(state);
       if (!singer) break;
       offerOnce(state, events, rng, singer, 'standard');
       if (gen && state.offers.last.answer === 'accept') genAccepted += 1;
@@ -843,15 +871,16 @@
   }
 
   // 声がけを取り消す（T-704。企画書16.3「声がけした歌手を外す」。docs/api.md 12.3 (w3)(w4)）：違約金を払い、残りは払わない。声がけ料は戻らない。
-  // bookingReleased → fed（履歴に1行。delta は予算の残りの増減＝払わなくなった残り − 違約金）。打診の画面のまま
+  // bookingReleased →（T-707：指名の歌手なら sponsorBroken →）fed（履歴に1行。delta は予算の残りの増減＝払わなくなった残り − 違約金。撤退はもう1行）。
+  // 打診の画面のまま。撤退で残りが0を割ったら、ギャラで割ったときと同じく、打診を閉じたときにケチ進行
   function doReleaseBooking(state, events, action) {
     const res = Dopa.booking.release(state, action.singerId);
     const name = state.singers.find((s) => s.id === action.singerId).name;
     const text = Dopa.calendar.fill(Dopa.config.feedTexts.bookingReleased, { name, penalty: res.penalty, rest: res.rest });
-    const item = Dopa.calendar.feedItem(state.day, 'money', text, res.delta);
-    state.feed.push(item);
     events.push({ type: 'bookingReleased', singerId: action.singerId, slot: res.slot, penalty: res.penalty, delta: res.delta });
-    events.push({ type: 'fed', items: [Object.assign({}, item)] });
+    const items = [Dopa.calendar.feedItem(state.day, 'money', text, res.delta)].concat(breakBinds(state, events, 'release'));
+    state.feed.push(...items);
+    events.push({ type: 'fed', items: items.map((x) => Object.assign({}, x)) });
   }
 
   function closeOffer(state, events) {
@@ -883,7 +912,7 @@
     const booked = state.bookings.length > 0;
     const amount = Dopa.booking.settle(state);
     const summary = Dopa.calendar.fill(booked ? texts.announceBooked : texts.announce, { buzz: Dopa.casting.attention(state), amount });
-    closeEvent(state, events, { kind: 'event', summary });
+    closeEvent(state, events, { kind: 'event', summary, extra: breakBinds(state, events, 'announce') }); // T-707：出演の要求の判定（sponsorBroken → eventClosed → fed）
   }
 
   // ---------------------------------------------------------------------------
@@ -1011,7 +1040,8 @@
   }
 
   // T-704（企画書16.3・16.4。docs/api.md 12.3 (w5)）：声がけした歌手が約束の枠の位置にいなければ、ここで調整費を払い、機嫌が下がる（booking.move。
-  // 判定はこの1回だけ）。bookingMoved → eventClosed（delta は −調整費）→ fed → 残りが0を割っていればケチ進行
+  // 判定はこの1回だけ）。bookingMoved →（T-707：枠を求められた指名の歌手を動かしていれば sponsorBroken →）eventClosed（delta は −調整費）→ fed →
+  // 残りが0を割っていればケチ進行
   function closeOrder(state, events) {
     const n = state.order.length;
     const nameAt = (i) => {
@@ -1022,12 +1052,13 @@
     const moves = Dopa.booking.move(state);
     const amount = Dopa.booking.moveCost(moves);
     const vars = { tori: nameAt(Dopa.show.toriIndex(n)), ootori: nameAt(Dopa.show.ootoriIndex(n)), count: moves.length, amount };
+    if (moves.length) events.push({ type: 'bookingMoved', moves: moves.map((x) => Object.assign({}, x)), cost: amount });
+    const extra = breakBinds(state, events, 'order');
     if (!moves.length) {
-      closeEvent(state, events, { kind: 'event', summary: Dopa.calendar.fill(texts.order, vars) });
+      closeEvent(state, events, { kind: 'event', summary: Dopa.calendar.fill(texts.order, vars), extra });
       return;
     }
-    events.push({ type: 'bookingMoved', moves: moves.map((x) => Object.assign({}, x)), cost: amount });
-    closeEvent(state, events, { kind: 'money', summary: Dopa.calendar.fill(texts.orderAdjusted, vars), delta: -amount });
+    closeEvent(state, events, { kind: 'money', summary: Dopa.calendar.fill(texts.orderAdjusted, vars), delta: -amount, extra });
   }
 
   // 次の1組が歌う（出来のスロット1回）。performed、最後の組なら続けて showEnded
@@ -1261,7 +1292,9 @@
     };
   }
 
-  // 声がけ会議（T-703。docs/api.md 12.2 (v4)）。leftAfter は確定と同じ行（booking.withPicks）を足した money の残り＝proceed したあとの budget.left
+  // 声がけ会議（T-703。docs/api.md 12.2 (v4)）。leftAfter は確定と同じ行（booking.withPicks）を足した money の残り。
+  // T-707（docs/api.md 12.5）：breaks は「いまのまま確定したら」降りるスポンサー、leftAfterBreaks はその協賛も引いた残り＝proceed したあとの budget.left
+  // （breaks が空なら leftAfter と同じ）
   function bookingView(state) {
     if (state.phase !== 'booking' || !state.booking) return null;
     const B = Dopa.booking;
@@ -1274,6 +1307,8 @@
       entryAt[b.slot] = b;
       slotOf[b.singerId] = b.slot;
     }
+    const after = Object.assign({}, state, { bookings: entries, money: B.withPicks(state, entries) });
+    const broken = Dopa.binds.preview(after, 'booking');
     return {
       slots: Dopa.config.booking.slots.map((x) => {
         const b = entryAt[x.key];
@@ -1296,7 +1331,9 @@
         return { singerId: s.id, deposit: q.deposit, rest: q.rest, canPick: reason === null, reason, slot: slotOf[s.id] || null };
       }),
       totals: B.totals(entries),
-      leftAfter: Dopa.money.left(B.withPicks(state, entries)),
+      leftAfter: Dopa.money.left(after.money),
+      breaks: broken.breaks,
+      leftAfterBreaks: broken.leftAfterBreaks,
       recommended: B.recommend(state), // 開いたときの draft と同じ
       blockers: [],
     };
@@ -1345,12 +1382,15 @@
     if (state.phase !== 'announce') return null;
     const K = Dopa.casting;
     const buzz = K.attention(state);
+    const broken = Dopa.binds.preview(state, 'announce'); // T-707（docs/api.md 12.5）：出演の要求が足りないまま確定したら降りるスポンサーと、そのあとの残り
     return {
       teams: K.teams(state),
       buzz,
       rookieCount: K.rookieCount(state),
       rivalReaction: K.rivalReaction(buzz),
       outlook: K.outlook(state),
+      breaks: broken.breaks,
+      leftAfterBreaks: broken.leftAfterBreaks,
     };
   }
 
@@ -1460,7 +1500,7 @@
 
   // 今年の方針（view.policy。T-603。docs/api.md 11.2 (q5)。企画書15.5）。どの phase でも出す。
   // theme・host は今年決まったもの（choices。企画会議を閉じたあと。ケチ進行で司会が替われば替わった司会）。企画会議の前（plan のあいだも）は null。
-  // line は config.plan.policyTexts の部品（テーマ｜司会｜目標）を sep でつないだ1行。binds はスポンサーの縛り（T-612 で埋める。いまは空）
+  // line は config.plan.policyTexts の部品（テーマ｜司会｜目標）を sep でつないだ1行。binds は契約しているスポンサーの縛り（T-707。binds.policyRows）
   function policyView(state) {
     const p = Dopa.config.plan;
     const tx = p.policyTexts;
@@ -1476,7 +1516,7 @@
       host: host ? { id: host.id, name: host.name } : null,
       target: state.target,
       line: parts.join(tx.sep),
-      binds: [],
+      binds: Dopa.binds.policyRows(state),
     };
   }
 
@@ -1611,7 +1651,7 @@
       count: (state) => (state.happened && state.happened.boom ? 1 : 0),
     },
     // T-619（11.3 (r3) (a)）：打診で出場者がそろったあと。回数は今年の打診が閉じたか、いま開いていてそろっているかの 0 か 1
-    // （閉じたあとに降板で出場者が減っても数は変わらない）。T-612 で offer.breaks があるときは test を false にする
+    // （閉じたあとに降板で出場者が減っても数は変わらない）。出演の要求が足りないままそろっても true（T-707。D-074 (b4)：縛りの判定は発表の確定）
     full: {
       test: (state) => state.phase === 'offer' && offerFull(state),
       count: (state) => (state.done.includes('offer') || (state.phase === 'offer' && offerFull(state)) ? 1 : 0),
@@ -1661,6 +1701,8 @@
 
   // 知らせだけの画面の when の名前（tests/engine が config.notice の when がどれも知っている名前か確かめる）
   uta.noticeWhens = Object.keys(NOTICE_WHEN);
+  // その when の条件だけの答え（actions の守りを通さない。宿題 H-064 (2)：when を甘くしたら tests/engine が落ちるように）
+  uta.noticeWhen = (when, state) => NOTICE_WHEN[when].test(state);
 
   Dopa.engine = uta;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

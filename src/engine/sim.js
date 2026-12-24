@@ -42,6 +42,14 @@
   //   popular：人気の高い順に頼むなかで、その歌手なら相場どおりではなく特別な上乗せで頼む（予算を見ない）
   //   受けてもらえば大トリに入るので、そこの声がけした歌手は動く（しわ寄せ）。2つの AI が枠を動かすのはこのときだけで、曲順ではその並びのまま
   //   確定する（balancedOrder は、ラストステージの歌手の位置も動かさない）
+  //
+  // スポンサーの縛りの守り方（T-707。企画書16.6・16.7。docs/api.md 12.5・12.7。view の policy.binds を読む。T-703・T-705 の決め方に、縛りを守る分だけを足す）：
+  //   (1) 声がけ会議で、指名の歌手をいちばん先に選ぶ。balanced は上の「払える」の決まりに収まるときだけ（収まらなければ呼ばない＝破る）、popular は必ず
+  //   (2) 枠を求められた指名の歌手は、その枠に置く。枠を問わない指名の歌手は、いまの置き方（balanced の 4・popular の人気順）に混ぜる
+  //   (3) 声がけ会議と打診で、選ぶと残りの席が、出演の要求の足りない組数の合計を下回る歌手は選ばない（降板した歌手も数える。打診で当てはまる歌手がもう
+  //       いなければ、この決まりを外す）
+  //   (4) 枠を求められた指名の歌手が大トリにいるとき、そこへ動かす引退宣言の歌手にはどの提示でも頼まない（ほかに頼める人がいるあいだ）
+  //   (5) 声がけを取り消さず、曲順でも動かさない（balancedOrder のまま）
   // playRun({ seed, mode, policy })：1プレイを AI で更迭（か打ち切り）まで遊び、RunSummary を返す。年ごとの行（yearRow）は
   //   result の phase で（nextYear・toEnding の前に）作る。測るための読み取りなので state を読んでよい（AI の判断には使わない）
   // ===========================================================================
@@ -84,6 +92,21 @@
       .map((x, i) => ({ x, i }))
       .sort((a, b) => cmp(a.x, b.x) || a.i - b.i)
       .map((e) => e.x);
+  }
+
+  // ---- スポンサーの縛り（頭の注の守り方。view の policy.binds だけを見る） ----
+
+  function nomineesOf(v) {
+    return v.policy.binds.filter((b) => b.key === 'nominate');
+  }
+
+  // (3)：list（出る歌手。view の singers の要素）に x を足しても、残りの席 seats（x の分を除く）で出演の要求の足りない組数の合計を埋められるか
+  function keepsDemands(v, list, x, seats) {
+    let lack = 0;
+    for (const b of v.policy.binds) {
+      if (b.key === 'castCount') lack += Math.max(0, b.value - list.concat([x]).filter((s) => Dopa.binds.counts(b, s)).length);
+    }
+    return lack <= seats;
   }
 
   // ---- 場面ごと（どれも v は view、acts は actions(state)） ----
@@ -135,7 +158,7 @@
     return fill * weightOf(s, simCfg().balanced.offerWeights);
   }
 
-  // 声がけ会議で balanced が選ぶ歌手（選んだ順。頭の注の 1〜3）
+  // 声がけ会議で balanced が選ぶ歌手（選んだ順。頭の注の 1〜3 と、縛りの守り方の (1)(3)）。枠を求められた指名の歌手には slot を付ける
   function balancedPicks(v, cands) {
     const need = Dopa.config.cast.perTeam * 2;
     const max = v.booking.slots.length;
@@ -156,14 +179,24 @@
       }
       return sum;
     };
+    const payable = (x) => !chosen.includes(x) && paid + x.cost + cheapest(x) <= room + 1e-9;
+    const take = (x) => {
+      chosen.push(x);
+      paid += x.cost;
+      for (let g = 0; g < cover.length; g += 1) cover[g] += x.s.reach[g];
+    };
+    for (const b of nomineesOf(v)) {
+      const x = cands.find((c) => c.s.id === b.singerId);
+      if (!x || !payable(x)) continue;
+      x.score = fillScore(x.s, cover);
+      x.slot = b.slot;
+      take(x);
+    }
     while (chosen.length < max) {
-      const open = cands.filter((x) => !chosen.includes(x) && paid + x.cost + cheapest(x) <= room + 1e-9);
+      const open = cands.filter((x) => payable(x) && keepsDemands(v, chosen.map((c) => c.s), x.s, need - chosen.length - 1));
       if (!open.length) break;
       for (const x of open) x.score = fillScore(x.s, cover); // 選ばれた歌手には、選んだときの点が残る
-      const best = sortBy(open, (a, b) => b.score - a.score)[0];
-      chosen.push(best);
-      paid += best.cost;
-      for (let g = 0; g < cover.length; g += 1) cover[g] += best.s.reach[g];
+      take(sortBy(open, (a, b) => b.score - a.score)[0]);
     }
     return chosen;
   }
@@ -176,17 +209,31 @@
     const back = v.booking.slots.map((x) => x.key).reverse(); // 後ろ（大トリ）から前への枠
     const want = {};
     if (policy !== 'balanced') {
-      sortBy(cands, (a, b) => b.s.popularity - a.s.popularity)
-        .slice(0, back.length)
-        .forEach((x, i) => (want[back[i]] = x.s.id));
+      const byPop = (list) => sortBy(list, (a, b) => b.s.popularity - a.s.popularity);
+      const picked = [];
+      for (const b of nomineesOf(v)) {
+        const x = cands.find((c) => c.s.id === b.singerId);
+        if (!x) continue;
+        picked.push(x);
+        if (b.slot) want[b.slot] = x.s.id;
+      }
+      const need = Dopa.config.cast.perTeam * 2;
+      for (const x of byPop(cands)) {
+        if (picked.length >= back.length) break;
+        if (!picked.includes(x) && keepsDemands(v, picked.map((c) => c.s), x.s, need - picked.length - 1)) picked.push(x);
+      }
+      const free = back.filter((k) => !want[k]);
+      byPop(cands.filter((x) => picked.includes(x) && !Object.values(want).includes(x.s.id))).forEach((x, i) => (want[free[i]] = x.s.id));
       return want;
     }
     const chosen = balancedPicks(v, cands);
-    const star = sortBy(chosen.filter((x) => x.s.themeFit), (a, b) => b.score - a.score)[0];
+    for (const x of chosen) if (x.slot) want[x.slot] = x.s.id;
+    const free = chosen.filter((x) => !x.slot);
+    const star = sortBy(free.filter((x) => x.s.themeFit), (a, b) => b.score - a.score)[0];
     if (star) want[Dopa.config.booking.featureSlot] = star.s.id;
     const w = simCfg().balanced.orderKey;
     const slots = back.filter((k) => !want[k]);
-    sortBy(chosen.filter((x) => x !== star), (a, b) => weightOf(b.s, w) - weightOf(a.s, w)).forEach((x, i) => (want[slots[i]] = x.s.id));
+    sortBy(free.filter((x) => x !== star), (a, b) => weightOf(b.s, w) - weightOf(a.s, w)).forEach((x, i) => (want[slots[i]] = x.s.id));
     return want;
   }
 
@@ -206,13 +253,22 @@
     const byId = {};
     for (const s of v.singers) byId[s.id] = s;
     // 打診できる行（出場が決まっていない・断っていない。保留はもう一度頼める）で、相場どおりの打診が actions にあるもの
-    const cands = o.rows
+    let cands = o.rows
       .filter((r) => r.state === 'free' || r.state === 'held')
       .map((r) => ({ row: r, s: byId[r.singerId], act: findAction(acts, { type: 'offer', singerId: r.singerId, fee: 'standard' }) }))
       .filter((c) => c.s && c.act);
     if (!cands.length) return acts[0];
+    // T-707（縛りの守り方の (3)(4)）。当てはまる人が1人も残らなければ、その決まりを外す
+    const narrow = (ok) => {
+      const list = cands.filter(ok);
+      if (list.length) cands = list;
+    };
+    const coming = v.singers.filter((s) => s.cast || s.dropped);
+    narrow((x) => keepsDemands(v, coming, x.s, o.need - o.count - 1));
+    const pushesNominee = (x) => !!x.row.displaces && nomineesOf(v).some((b) => b.slot && b.singerId === x.row.displaces.singerId);
+    narrow((x) => !pushesNominee(x));
     // T-705：引退を宣言した歌手なら、特別な上乗せの打診（頭の注）
-    const farewellAct = (x) => findAction(acts, { type: 'offer', singerId: x.row.singerId, fee: o.farewellFee.key });
+    const farewellAct = (x) => (pushesNominee(x) ? null : findAction(acts, { type: 'offer', singerId: x.row.singerId, fee: o.farewellFee.key }));
     if (policy !== 'balanced') {
       // 人気の高い順（同じなら view の並び）に、相場どおりで打診（予算を見ない）
       const top = sortBy(cands, (a, b) => b.s.popularity - a.s.popularity)[0];
@@ -491,6 +547,8 @@
       // T-706（docs/api.md 12.4 (x1)・12.7）：活動自粛になった歌手の数（打診の前・打診のあと。あとの分は dropout・heavyTroubles にも入る）
       suspendedBefore: track.suspendedBefore,
       suspendedAfter: track.suspendedAfter,
+      // T-707（docs/api.md 12.5・12.7）：縛りを破って降りられたスポンサーの数（0〜2）
+      sponsorsBroken: track.sponsorsBroken,
     };
   }
 
@@ -500,7 +558,7 @@
       leftAtStage: null, guestInvited: false, subCandidates: [], cutOpened: 0, cutSingerOffered: 0, booked: 0, bookedAsRecommended: false,
       bookingsMoved: 0, bookingsReleased: 0, surges: 0, surgesBooked: 0, surgesToInvite: 0,
       retires: 0, retiresBooked: 0, retiresAway: 0, lastStagesBooked: 0, lastStagesInvited: 0,
-      suspendedBefore: 0, suspendedAfter: 0,
+      suspendedBefore: 0, suspendedAfter: 0, sponsorsBroken: 0,
     };
   }
 
@@ -555,6 +613,7 @@
         }
         else if (ev.type === 'bookingMoved') track.bookingsMoved += ev.moves.length;
         else if (ev.type === 'bookingReleased') track.bookingsReleased += 1;
+        else if (ev.type === 'sponsorBroken') track.sponsorsBroken += 1;
         else if (ev.type === 'surged') {
           track.surges += 1;
           if (ev.booked) track.surgesBooked += 1;
@@ -617,6 +676,8 @@
     const fw = { years: 0, last: 0, lastBooked: 0, lastInvited: 0, booked: 0, away: 0, free: 0, invited: 0 };
     // 活動自粛（T-706）：あった年（どちらか・打診の前・打診のあと）の数
     const sp = { years: 0, before: 0, after: 0 };
+    // スポンサーの縛り（T-707）：破って降りられた年の数
+    let brokenYears = 0;
     let yearsSum = 0;
     for (const r of rows) {
       yearsSum += r.years;
@@ -685,6 +746,7 @@
         if (y.suspendedBefore || y.suspendedAfter) sp.years += 1;
         if (y.suspendedBefore) sp.before += 1;
         if (y.suspendedAfter) sp.after += 1;
+        if (y.sponsorsBroken) brokenYears += 1;
         sc.cutOpened += y.cutOpened || 0;
         sc.cutSinger += y.cutSingerOffered || 0;
       }
@@ -765,6 +827,8 @@
       suspendYearRate: per(sp.years, t.years),
       suspendBeforeYearRate: per(sp.before, t.years),
       suspendAfterYearRate: per(sp.after, t.years),
+      // 参考（T-707。docs/api.md 12.5・12.7）：スポンサーの縛りを破って降りられた年（balanced の目安 5% 以下）。不変条件にしない
+      brokenYearRate: per(brokenYears, t.years),
     };
   };
 

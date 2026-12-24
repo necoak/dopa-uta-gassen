@@ -272,6 +272,8 @@ test('(5) 乱数の順：企画会議を閉じるまでは、育成スピンを�
     delete s.suspended;
     assert.deepEqual(plain(s.binds), []); // T-707 で足したキー（スポンサーの縛り）も同じ
     delete s.binds;
+    assert.deepEqual(plain(s.broken), []); // T-707（縛りを破って降りられたスポンサー）も同じ
+    delete s.broken;
     assert.equal(createHash('sha256').update(JSON.stringify(s)).digest('hex').slice(0, 16), want.hash, `seed ${seed}`);
   }
 });
@@ -296,7 +298,7 @@ test('(6) M6 の形の保存（1年目・3年目の始め）：broken でなく�
     delete run.train;
     delete run.counts.spins.train;
     assert.ok(!('bookings' in run) && !('booking' in run), '足場：M6 の形には声がけのキーがない');
-    Object.assign(run, { bookings: [], booking: null, grudges: [], surged: [], retiring: [], suspended: [], binds: [] }); // T-703・T-704・D-079・T-705・T-706・T-707（docs/api.md 12.6）：足りないキーは年の始めの値で埋める
+    Object.assign(run, { bookings: [], booking: null, grudges: [], surged: [], retiring: [], suspended: [], binds: [], broken: [] }); // T-703・T-704・D-079・T-705・T-706・T-707（docs/api.md 12.6）：足りないキーは年の始めの値で埋める
     assert.deepEqual(plain(s), run);
     // いちど書き直せば、いまの形の保存（train なし）になり、同じものに読める
     const again = Dopa.save.parse(Dopa.save.serialize({ best: parsed.best, run: Dopa.save.toRun(s) }));

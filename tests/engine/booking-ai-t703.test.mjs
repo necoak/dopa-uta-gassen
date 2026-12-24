@@ -241,19 +241,35 @@ const offerWeight = (s) => {
   const w = config.sim.balanced.offerWeights;
   return s.popularity * w.popularity + s.skill * w.skill + s.buzz * w.buzz;
 };
-// docs/api.md 12.7 の文から書いた、balanced の6組（選んだ順。[{ s, score }]）。recount を false にすると、最初の点のまま上から取る（してはいけない形）
+// T-707（企画書16.6・16.7。docs/api.md 12.5・12.7）：契約した会社の縛りの守り方。view の policy.binds を読む。
+// 指名の歌手（{ singerId, slot }）と、出る歌手 list で出演の要求に足りない組数の合計
+const nominees = (v) => v.policy.binds.filter((b) => b.key === 'nominate');
+const lackOf = (v, list) =>
+  v.policy.binds
+    .filter((b) => b.key === 'castCount')
+    .reduce((a, b) => a + Math.max(0, b.value - list.filter((s) => (!b.genres.length || b.genres.includes(s.genre)) && (!b.tiers.length || b.tiers.includes(s.tier))).length), 0);
+// 縛りのある state（契約のまま）と、縛りを外した state（T-703 の決め方のまま）の両方で確かめる
+const tiedAndFree = (s) => [s, Object.assign(plain(s), { binds: [] })];
+
+// docs/api.md 12.7 の文から書いた、balanced の6組（選んだ順。[{ s, score, slot }]）。T-707：指名の歌手をいちばん先に（払えるときだけ）、
+// ほかは残りの席で出演の要求を埋められる人だけから。recount を false にすると、最初の点のまま上から取る（してはいけない形）
 function expectBalanced(v, recount = true) {
   const cost = Object.fromEntries(v.booking.rows.map((r) => [r.singerId, r.deposit + r.rest]));
   const chosen = [];
   const scoreOf = (s, with_) => s.reach.reduce((a, x, g) => a + x / (1 + with_.reduce((b, c) => b + c.s.reach[g], 0)), 0) * offerWeight(s);
-  while (chosen.length < SLOTS.length) {
-    const open = v.singers.filter((s) => {
+  const payable = (s) => {
       if (chosen.some((c) => c.s === s)) return false;
       const all = chosen.map((c) => c.s).concat(s);
       const fill = v.singers.filter((x) => !all.includes(x)).map((x) => x.fee).sort((a, b) => a - b).slice(0, NEED - all.length);
       const left = v.budget.left - all.reduce((a, x) => a + cost[x.id], 0) - fill.reduce((a, b) => a + b, 0);
       return left >= v.budget.total * config.sim.reserve - 1e-9;
-    });
+  };
+  for (const n of nominees(v)) {
+    const s = v.singers.find((x) => x.id === n.singerId);
+    if (payable(s)) chosen.push({ s, score: scoreOf(s, recount ? chosen : []), slot: n.slot });
+  }
+  while (chosen.length < SLOTS.length) {
+    const open = v.singers.filter((s) => payable(s) && lackOf(v, chosen.map((c) => c.s).concat(s)) <= NEED - chosen.length - 1);
     if (!open.length) break;
     const scored = open.map((s) => ({ s, score: scoreOf(s, recount ? chosen : []) }));
     const top = Math.max(...scored.map((x) => x.score));
@@ -261,14 +277,16 @@ function expectBalanced(v, recount = true) {
   }
   return chosen;
 }
-// 枠への置き方（12.7）：テーマに合う人のうち点のいちばん高い人をイベント枠、ほかは歌唱力の高い順に後ろの枠から（歌唱力が同じなら先に選んだ人が後ろ）
+// 枠への置き方（12.7。T-707：枠を求められた指名の歌手はその枠に）：テーマに合う人のうち点のいちばん高い人をイベント枠、ほかは歌唱力の高い順に後ろの枠から（歌唱力が同じなら先に選んだ人が後ろ）
 function expectSlots(v, chosen) {
   const want = {};
-  const fits = chosen.filter((x) => x.s.themeFit);
+  for (const x of chosen) if (x.slot) want[x.slot] = x.s.id;
+  const free = chosen.filter((x) => !x.slot);
+  const fits = free.filter((x) => x.s.themeFit);
   const star = fits.find((x) => x.score === Math.max(...fits.map((y) => y.score)));
   if (star) want.feature = star.s.id;
   const back = SLOTS.slice().reverse().filter((k) => !want[k]);
-  chosen
+  free
     .filter((x) => x !== star)
     .sort((a, b) => b.s.skill - a.s.skill || chosen.indexOf(a) - chosen.indexOf(b))
     .forEach((x, i) => (want[back[i]] = x.s.id));
@@ -279,7 +297,7 @@ test('(13) balanced：1組選ぶたびに届き方を足して点を数え直し
   const sizes = {};
   let recountMatters = 0;
   for (let seed = 1; seed <= 40; seed += 1) {
-    const opened = toPhase(U, seed, 'booking', ai('balanced'));
+    for (const opened of tiedAndFree(toPhase(U, seed, 'booking', ai('balanced'))))
     for (const [D, left] of [[Dopa, null], ...TIGHT.map((x) => [Dopa, x]), ...TIGHT.map((x) => [DEAR, x])]) {
       const s = left === null ? opened : withLeft(opened, left);
       const v = D.engine.view(s);
@@ -290,7 +308,8 @@ test('(13) balanced：1組選ぶたびに届き方を足して点を数え直し
       const ids = (list) => list.map((x) => x.s.id).sort().join();
       if (ids(expectBalanced(v, false)) !== ids(chosen)) recountMatters += 1;
       // 声がけのあと、埋まらない枠をいちばん安い歌手で埋めても予備費が残る＝声がけではケチ進行にならない
-      if (chosen.length) {
+      // （指名の歌手を払えずに呼ばなければ、会社に降りられるので、そのときは見ない。T-707）
+      if (chosen.length && !got.after.broken.length) {
         const fill = v.singers.filter((x) => !Object.values(got.picks).includes(x.id)).map((x) => x.fee).sort((a, b) => a - b).slice(0, NEED - chosen.length);
         assert.ok(U.view(got.after).budget.left - fill.reduce((a, b) => a + b, 0) >= v.budget.total * config.sim.reserve - 0.05 - 1e-9);
         assert.notEqual(got.after.phase, 'cut');
@@ -305,7 +324,7 @@ test('(13) balanced：選んだ数が6より少なければ後ろの枠から埋
   let few = 0;
   let noFit = 0;
   for (let seed = 1; seed <= 40; seed += 1) {
-    const opened = toPhase(U, seed, 'booking', ai('balanced'));
+    for (const opened of tiedAndFree(toPhase(U, seed, 'booking', ai('balanced'))))
     for (const [i, left] of TIGHT.entries()) {
       const s = withLeft(opened, left);
       s.choices.theme = config.plan.themes[(seed + i) % config.plan.themes.length].id; // テーマに合う人のいない場面も作る
@@ -314,10 +333,11 @@ test('(13) balanced：選んだ数が6より少なければ後ろの枠から埋
       const k = Object.keys(picks).length;
       if (!k || k === 6) continue;
       few += 1;
-      const fit = Object.values(picks).some((id) => v.singers.find((x) => x.id === id).themeFit);
+      const held = nominees(v).filter((n) => n.slot && picks[n.slot] === n.singerId).map((n) => n.slot); // T-707：枠を求められた指名の歌手
+      const fit = Object.entries(picks).some(([slot, id]) => !held.includes(slot) && v.singers.find((x) => x.id === id).themeFit);
       if (!fit) noFit += 1;
-      const others = SLOTS.slice().reverse().filter((x) => !fit || x !== 'feature').slice(0, k - (fit ? 1 : 0));
-      assert.deepEqual(Object.keys(picks).sort(), others.concat(fit ? ['feature'] : []).sort(), `seed ${seed} ${left}`);
+      const others = SLOTS.slice().reverse().filter((x) => (!fit || x !== 'feature') && !held.includes(x)).slice(0, k - (fit ? 1 : 0) - held.length);
+      assert.deepEqual(Object.keys(picks).sort(), others.concat(fit ? ['feature'] : [], held).sort(), `seed ${seed} ${left}`);
       if (fit) assert.ok(v.singers.find((x) => x.id === picks.feature).themeFit);
     }
   }
@@ -339,10 +359,18 @@ test('(13) popular：人気の高い順に6組（払えなくても選ぶ）。�
   let over = 0;
   for (let seed = 1; seed <= 30; seed += 1) {
     const opened = toPhase(U, seed, 'booking', ai('popular'));
-    for (const s of [opened, withLeft(opened, 1)]) {
-      const top = U.view(s).singers.slice(0, 6).map((x) => x.id); // view の singers は人気の高い順
+    for (const s of [opened, withLeft(opened, 1)].flatMap(tiedAndFree)) {
+      // T-707：指名の歌手は払えなくても必ず呼び、求められた枠に。ほかは人気の高い順（view の singers の並び）で、出演の要求の席を残す
+      const v = U.view(s);
+      const list = v.singers.filter((x) => nominees(v).some((n) => n.singerId === x.id));
+      for (const x of v.singers) if (list.length < 6 && !list.includes(x) && lackOf(v, list.concat(x)) <= NEED - list.length - 1) list.push(x);
+      if (!s.binds.length) assert.deepEqual(plain(list.map((x) => x.id)), plain(v.singers.slice(0, 6).map((x) => x.id)));
+      const want = {};
+      for (const n of nominees(v)) if (n.slot) want[n.slot] = n.singerId;
+      const rest = v.singers.filter((x) => list.includes(x) && !Object.values(want).includes(x.id));
+      SLOTS.slice().reverse().filter((k) => !want[k]).forEach((k, i) => (want[k] = rest[i].id));
       const got = bookBy('popular', s);
-      assert.deepEqual(got.picks, Object.fromEntries(SLOTS.map((k, i) => [k, top[5 - i]])), `seed ${seed}`);
+      assert.deepEqual(got.picks, Object.fromEntries(SLOTS.map((k) => [k, want[k]])), `seed ${seed}`);
       if (got.after.phase === 'cut') over += 1;
     }
   }

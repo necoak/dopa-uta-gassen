@@ -167,7 +167,7 @@ test('view.order：slots（timeLabel つき）・toriIndex・ootoriIndex（最�
   const s = toPhase('order', 7);
   const v = U.view(s).order;
   // T-704（docs/api.md 12.3 (w5)。D-077 (2)）：イベント枠の位置と印、動かした歌手の見込み。中身は promise-t704.test.mjs
-  assert.deepEqual(Object.keys(v), ['slots', 'toriIndex', 'ootoriIndex', 'guestAt', 'outlook', 'featureIndex', 'featureFit', 'adjust', 'adjustCost', 'leftAfterAdjust']);
+  assert.deepEqual(Object.keys(v), ['slots', 'toriIndex', 'ootoriIndex', 'guestAt', 'outlook', 'featureIndex', 'featureFit', 'adjust', 'adjustCost', 'leftAfterAdjust', 'breaks', 'leftAfterBreaks']); // 後ろの2つは T-707（breaks-t707.test.mjs）
   const n = s.order.length;
   assert.equal(v.toriIndex, n - 2);
   assert.equal(v.ootoriIndex, n - 1);

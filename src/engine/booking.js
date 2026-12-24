@@ -221,12 +221,14 @@
     return { penalty, money: Dopa.money.withLines(booking.withoutBooking(state.money, b.singerId), [], [line]) };
   }
 
-  // 「いま取り消したら」の見込み（view の offer.rows[].release）：{ penalty, leftAfter, breaks } | null（取り消せない）。
-  // breaks はスポンサーの縛りの見込み（T-707 で入れる。いまは空）
+  // 「いま取り消したら」の見込み（view の offer.rows[].release）：{ penalty, leftAfter, breaks, leftAfterBreaks } | null（取り消せない）。
+  // 取り消し（release）と同じ関数を浅い写しにかけて数える（release は state の中身を差し替えるだけで、中を書き換えない）。
+  // leftAfter は違約金まで、breaks・leftAfterBreaks はスポンサーの縛りを破って降りられる分まで（T-707。binds.preview）
   booking.releaseOf = function (state, singerId) {
     if (!booking.canRelease(state, singerId)) return null;
-    const r = released(state, state.bookings.find((b) => b.singerId === singerId));
-    return { penalty: r.penalty, leftAfter: Dopa.money.left(r.money), breaks: [] };
+    const after = Object.assign({}, state);
+    const { penalty } = booking.release(after, singerId);
+    return Object.assign({ penalty, leftAfter: Dopa.money.left(after.money) }, Dopa.binds.preview(after, 'release'));
   };
 
   // 声がけを取り消す：お金（released）・約束（drop）・出場者から外し、grudges に入れる。state を書き換える（呼んだ側は複製した state を渡す）。
@@ -315,26 +317,31 @@
       .sort((a, b) => b.popularity - a.popularity || index[a.id] - index[b.id]);
     let room = Math.min(round(Dopa.money.total(state.money) * c.share), Dopa.money.left(state.money));
     const picks = {};
+    const chosen = [];
     // (0) T-707（企画書16.6。docs/api.md 12.5「おすすめより先」）：契約したスポンサーの指名の歌手を、その枠に
     const nominees = Dopa.binds.nominations(state);
     for (const x of nominees) {
       const i = pool.findIndex((s) => s.id === x.singerId);
       if (i < 0) continue;
-      const q = booking.quote(pool.splice(i, 1)[0]);
+      const s = pool.splice(i, 1)[0];
+      const q = booking.quote(s);
       room = round(room - q.deposit - q.rest);
       picks[x.place] = x.singerId;
+      chosen.push(s);
     }
+    const seats = () => Dopa.casting.need() - chosen.length - 1;
     const take = (slotKey, ok) => {
       if (picks[slotKey]) return;
       const i = pool.findIndex((s) => {
         const q = booking.quote(s);
-        return ok(s) && round(q.deposit + q.rest) <= room;
+        return ok(s) && round(q.deposit + q.rest) <= room && Dopa.binds.leavesRoom(state, chosen, s, seats());
       });
       if (i < 0) return;
       const s = pool.splice(i, 1)[0];
       const q = booking.quote(s);
       room = round(room - q.deposit - q.rest);
       picks[slotKey] = s.id;
+      chosen.push(s);
     };
     take(c.featureSlot, fits);
     for (const slot of c.slots.slice().reverse()) take(slot.key, () => true);

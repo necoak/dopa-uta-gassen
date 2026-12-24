@@ -620,7 +620,7 @@ test('(9) M6・T-704・T-711 の形の保存（retiring なし）は空で埋め
       assert.ok(s, `${name} ${key}`);
       assert.deepEqual([plain(s.retiring), s.v], [[], 1]);
       assert.deepEqual(plain(s.farewellHints), plain(parsed.run.farewellHints));
-      if (name === 'T-711') assert.deepEqual(plain(s), Object.assign(plain(parsed.run), { retiring: [], suspended: [], binds: [] }), 'ほかは変わらない'); // suspended は T-706、binds は T-707
+      if (name === 'T-711') assert.deepEqual(plain(s), Object.assign(plain(parsed.run), { retiring: [], suspended: [], binds: [], broken: [] }), 'ほかは変わらない'); // suspended は T-706、binds・broken は T-707
       const plan = plain(s.farewellHints).filter((id) => Dopa.growth.announcePlan(s, id));
       for (const way of ['first', 'balanced', 'popular']) {
         const heard = [];

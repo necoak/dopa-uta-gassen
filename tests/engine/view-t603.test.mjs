@@ -377,7 +377,7 @@ test('(5) policy：どの phase でも出る。企画会議の前（plan のあ�
           host: host ? { id: host.id, name: host.name } : null,
           target: x.target,
           line: expectedLine(theme, host, x.target),
-          binds: [],
+          binds: plain(Dopa.binds.policyRows(x)), // T-707（docs/api.md 12.5）：契約した会社の縛り。中身は breaks-t707.test.mjs
         }, `seed ${seed} ${x.phase}`);
         if (theme) seen += 1;
       },

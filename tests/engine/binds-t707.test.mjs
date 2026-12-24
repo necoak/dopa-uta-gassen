@@ -1,8 +1,8 @@
 // スポンサーの縛りの形と指名のテスト（T-707 の1回目。企画書15.6・16.6・16.7「スポンサーの縛り」、D-065 (6)(9)(13)・D-074 (b3)(b4)、
 // docs/api.md 12.5・11.5、docs/backlog.md「T-707 の完了条件」の1〜7）。期待する決まりは企画書の文から写す。どの社に何が付くか・値は仮なので config から読む。
-// (1) 縛りの形　(2) 出演の要求の上限　(3) 指名の抽選　(4) 声がけ会議　(5) 演出の禁止　(6) まだ罰はない　(7) お金の行の歌手の id　(8) 純粋・乱数　(9) 保存
+// (1) 縛りの形　(2) 出演の要求の上限　(3) 指名の抽選　(4) 声がけ会議　(5) 演出の禁止　(6) 翌年の予算は減らない　(7) お金の行の歌手の id　(8) 純粋・乱数　(9) 保存
 // (10) 宿題 H-074 (1)：同じ歩みの中の引退宣言と活動自粛
-// 縛りを破ったときのその場の判定（撤退と予算の差し引き）は2回目（回446）で足す。結果で判定する条件をなくしたことは result.test.mjs
+// 縛りを破ったときのその場の判定（撤退と予算の差し引き）と守り方は breaks-t707.test.mjs。結果で判定する条件をなくしたことは result.test.mjs
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -240,7 +240,7 @@ test('(4) 声がけ会議を開くと、契約した会社の指名の歌手が�
     assert.equal(new Set(Object.values(s.booking.draft)).size, Object.keys(s.booking.draft).length);
     assert.ok(v.leftAfter >= 0, `seed ${seed}：${v.leftAfter}`);
     assert.deepEqual(plain(E.actions(s)[0]), { type: 'proceed' });
-    // 指名の歌手を外す・動かすのは自由（何が起きるかの判定は2回目）
+    // 指名の歌手を外す・動かすのは自由（何が起きるかは breaks-t707.test.mjs）
     const key = v.slots.find((x) => x.nominatedBy).key;
     assert.equal(slotOf(E, step(E, s, { type: 'clearBooking', slot: key }).state, key).nominatedBy, null);
   }
@@ -305,15 +305,15 @@ test('(5) 禁止の演出は選べない（理由が出る・操作に出ない�
 // (6) 罰
 // ---------------------------------------------------------------------------
 
-test('(6) 1回目の時点では、縛りを守らなくても何も起きない（撤退・差し引きの判定は2回目）。指名は約束の枠を外しても、出演の要求が足りなくても、お金は同じ式', () => {
+test('(6) 縛りを破った罰はその年のうち（撤退と協賛の差し引き）だけで、翌年の予算は減らない（前借りの分だけ。企画書15.6）', () => {
   const E = QUIET.engine;
   let s = toPhase(E, contract(QUIET, 6, ['s1', 's4']), 'booking');
   for (const x of E.view(s).booking.slots) if (x.singerId) s = step(E, s, { type: 'clearBooking', slot: x.key }).state;
   const left = E.view(s).budget.left;
   s = step(E, s, { type: 'proceed' }).state;
-  assert.deepEqual([E.view(s).budget.left, plain(s.choices.sponsors)], [left, ['s1', 's4']]);
+  assert.deepEqual([E.view(s).budget.left, plain(s.choices.sponsors)], [r1(left - SP.options.find((x) => x.id === 's1').add), ['s4']]);
   const end = run(E, s, (x) => x.phase === 'result');
-  assert.deepEqual(plain(end.choices.sponsors), ['s1', 's4']);
+  assert.ok(end.broken.some((b) => b.sponsorId === 's1') && !end.choices.sponsors.includes('s1'));
   assert.equal(E.view(end).result.nextBudgetPenalty, r1(end.borrow));
 });
 
@@ -402,7 +402,7 @@ test('(9) M6・T-706 の形の保存（binds なし）は空で埋めて読み�
       const s = Dopa.save.resume(parsed.run);
       assert.ok(s, `${name} ${key}`);
       assert.deepEqual([plain(s.binds), s.v], [[], 1]);
-      if (name === 'T-706') assert.deepEqual(plain(s), Object.assign(plain(parsed.run), { binds: [] }), 'ほかは変わらない');
+      if (name === 'T-706') assert.deepEqual(plain(s), Object.assign(plain(parsed.run), { binds: [], broken: [] }), 'ほかは変わらない');
       for (const way of ['first', 'balanced', 'popular']) {
         const x = run(U, s, (q) => q.year > s.year || q.phase === 'ending', (q, acts) => (way === 'first' ? acts[0] : Dopa.sim.decide(q, way)));
         if (x.phase === 'ending') continue;

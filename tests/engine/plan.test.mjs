@@ -417,6 +417,8 @@ test('予算：合計 ＝ 予算会議の額 − 前の年の差し引き ＋ �
         // T-704（企画書16.3）：声がけを外すと違約金を払い、取り分けた残りは払わない（delta は残りの増減）。枠を動かすと調整費
         if (e.type === 'bookingReleased') castSpent -= e.delta;
         if (e.type === 'bookingMoved') castSpent += e.cost;
+        // T-707（企画書15.6）：縛りを破って降りられたスポンサーの協賛は、合計から引く（行 broken）
+        if (e.type === 'sponsorBroken') newsAdj -= e.amount;
         // T-706（企画書16.7）：打診の前の活動自粛は、取り分けた残りを払わない（delta。声がけ料は戻らない）。打診のあとは下の trouble
         if (e.type === 'suspended') castSpent -= e.delta;
         if (e.type === 'eventClosed' && e.key === 'news') newsAdj += e.delta;
@@ -446,12 +448,12 @@ test('予算：合計 ＝ 予算会議の額 − 前の年の差し引き ＋ �
       for (const x of v.lines) {
         if (SPEND.includes(x.key)) assert.ok(x.value < 0);
         if (['sponsor', 'meeting', 'boom', 'reuseSet', 'borrow'].includes(x.key)) assert.ok(x.value > 0, x.key);
-        if (x.key === 'penalty' || x.key === 'scandal') assert.ok(x.value < 0, x.key);
+        if (['penalty', 'scandal', 'broken'].includes(x.key)) assert.ok(x.value < 0, x.key);
       }
       // + 0：小数の足し算が −0 に丸まることがある（出演料の行が増えて起きるようになった）ので、0 にそろえて比べる
       assert.equal(r1(v.lines.reduce((a2, x) => a2 + x.value, 0)) + 0, v.left + 0, `seed ${seed} lines の合計`);
-      // 負の行のうち、合計の増減（前の年の差し引き・不祥事の撤退（T-106））でないものが使ったお金
-      assert.equal(r1(v.lines.filter((x) => x.value < 0 && x.key !== 'penalty' && x.key !== 'scandal').reduce((a2, x) => a2 - x.value, 0)) + 0, v.spent + 0);
+      // 負の行のうち、合計の増減（前の年の差し引き・不祥事の撤退（T-106）・縛りを破って撤退（T-707））でないものが使ったお金
+      assert.equal(r1(v.lines.filter((x) => x.value < 0 && !['penalty', 'scandal', 'broken'].includes(x.key)).reduce((a2, x) => a2 - x.value, 0)) + 0, v.spent + 0);
     }
     assert.equal(s.phase, 'show');
   }

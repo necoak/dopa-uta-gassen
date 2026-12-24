@@ -876,7 +876,7 @@ test('announce：view（teams・buzz・rookieCount・rivalReaction・outlook）�
     const { s } = toAnnounce(seed);
     const json = JSON.stringify(s);
     const v = U.view(s);
-    assert.deepEqual(Object.keys(v.announce), ['teams', 'buzz', 'rookieCount', 'rivalReaction', 'outlook']);
+    assert.deepEqual(Object.keys(v.announce), ['teams', 'buzz', 'rookieCount', 'rivalReaction', 'outlook', 'breaks', 'leftAfterBreaks']); // 後ろの2つは T-707（breaks-t707.test.mjs）
     const cast = s.cast.map((c) => singerOf(s, c.id));
     const buzz = Math.round(cast.reduce((a, x) => a + x.buzz, 0) / cast.length);
     assert.equal(v.announce.buzz, buzz);

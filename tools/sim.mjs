@@ -423,6 +423,8 @@ export const REFERENCE = [
   ['suspendYearRate', '活動自粛のあった年', pct],
   ['suspendBeforeYearRate', '活動自粛のあった年（打診の前。声がけから外れる）', pct],
   ['suspendAfterYearRate', '活動自粛のあった年（打診のあと。降板の年にも入る）', pct],
+  // T-707（docs/api.md 12.5・12.7。企画書15.6「参考の値として、縛りを破った年の割合も測る」）
+  ['brokenYearRate', 'スポンサーの縛りを破った年（目安 5% 以下）', pct],
 ];
 
 // 年目ごと（参考。T-602）：年の数、年の始めの人数、ジャンルの内訳、平均視聴率（balanced・popular）と差（その年目の I3 の読み）、

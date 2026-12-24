@@ -741,11 +741,13 @@
 
   // view の order（docs/api.md 7節）。T-704（docs/api.md 12.3 (w5)。企画書16.4「決める前に見せる」）：adjust は「いまのまま確定したら」動かしたことになる
   // 歌手 [{ singerId, slot, cost, mood }]、adjustCost はその調整費の合計、leftAfterAdjust は確定したあとの budget.left（なければいまの残り）。
-  // outlook も、確定したあとの機嫌で数える。どれも確定（uta.js の closeOrder）と同じ booking.moves・withMoves から出す
+  // outlook も、確定したあとの機嫌で数える。どれも確定（uta.js の closeOrder）と同じ booking.moves・withMoves から出す。
+  // T-707（docs/api.md 12.5）：breaks・leftAfterBreaks はスポンサーの縛りの見込み（調整費を払ったあとの state から binds.preview）
   show.orderView = function (state) {
     const n = (state.order || []).length;
     const moves = Dopa.booking.moves(state);
     const after = Dopa.booking.withMoves(state, moves);
+    const broken = Dopa.binds.preview(after, 'order');
     return {
       slots: slotViews(state),
       toriIndex: show.toriIndex(n),
@@ -757,6 +759,8 @@
       adjust: moves,
       adjustCost: Dopa.booking.moveCost(moves),
       leftAfterAdjust: Dopa.money.left(after.money),
+      breaks: broken.breaks,
+      leftAfterBreaks: broken.leftAfterBreaks,
     };
   };
 

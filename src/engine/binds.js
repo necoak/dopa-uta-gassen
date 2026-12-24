@@ -1,7 +1,7 @@
 'use strict';
 // スポンサーの縛り（企画書15.6・16.6・16.7「スポンサーの縛り」、docs/api.md 12.5・11.5。D-065・D-074 (b3)(b4)。T-707）。Dopa.binds。
 // 純粋な関数：DOM、localStorage、Date.now()、Math.random() に触らない。本筋の乱数（state.rng）を引かない。
-// 数値と文はすべて config.sponsor（options[].binds・industryFit・nominate・bindTexts）から読む。
+// 数値と文はすべて config.sponsor（options[].binds・industryFit・nominate・bindTexts・bindScreens）から読む。
 //
 // state に入れる形（uta.js が持つ。JSON にできる素の値だけ）：
 //   binds = [{ sponsorId, key, … }]   今年の縛り（並びは config.sponsor.options の並び、社の中は binds の並び。年の始めに []）
@@ -9,7 +9,9 @@
 //     { sponsorId, key: 'castCount', genres, tiers, label, value }   出演の要求（value は今年の値。genres・tiers は条件がなければ空の配列）
 //     { sponsorId, key: 'stageBan', stage }                     演出の禁止
 //   スポンサー営業を開いたとき draw が全社の分（急ぎの代わり spare を除く）を入れ、閉じるときに契約した社の分だけを残す（active）。
-//   撤退したスポンサー（不祥事）の分は、その場で消える
+//   撤退したスポンサー（不祥事・縛りを破った）の分は、その場で消える
+//   broken = [{ sponsorId, name, bindKey, text, amount }]   今年、縛りを破られて撤退したスポンサー（破った順。1社1行。年の始めに []）。
+//     bindKey・text は破った縛り、amount は予算から減った協賛の額（億円。正の数）。view の breaks・result.sponsorBroken、イベント sponsorBroken と同じ形（brk）
 //
 // 企画書の文 → 式（7E7）：
 //   16.7「縛りは3種類。指名・出演の要求・演出の禁止」 → config.sponsor.options[].binds の key
@@ -19,7 +21,17 @@
 //   16.6「この歌手をこの枠に声がけしろ」 → nominations（契約した社 → 歌手 → 枠の表。ここの1か所）。声がけ会議を開いたときの選択は booking.recommend が引く
 //   15.6「その演出は選べない（理由を出す）。破りようのない縛り」 → stageBan・banReason（money.stageChoices・recommendStage が見る）
 //   「満たせない縛りを出さない」（docs/api.md 11.5「castCount の値の上限」） → draw の castCount
-//   破ったかの判定（声がけの確定・取り消し・発表・曲順）と、撤退・予算の差し引きは T-707 の2回目で足す（いまは縛りを破っても何も起きない）
+//   16.7「声がけの確定・声がけの取り消し・出場歌手の発表の確定・曲順の確定のその場で判定」 → BROKEN の4つ（この表だけが判定。ほかの場面で破ったことにしない）：
+//     booking  声がけ会議の確定：指名の歌手がどの枠にもいない、または求められた枠（slot）にいない
+//     release  打診での声がけの取り消し：指名の歌手の声がけを取り消した
+//     announce 出場歌手の発表の確定：出演の要求に当てはまる歌手が value 組に足りない（countOf）
+//     order    曲順の確定：指名の歌手が、求められた枠の位置（show.slotIndex。いまの組の数で数える）にいない
+//   16.7「確定の前に見込みを見せて」 → preview（breaks・leftAfterBreaks）。確定（settle）と同じ breaks・withBreaks から出す。どちらも「その操作をしたあとの state」を渡す
+//   15.6「そのスポンサーは撤退し、協賛の額を予算から引く」 → withBreaks（予算の行 broken。引くのは契約の協賛 add だけで、好調の追加の協賛は引かない。
+//     1社が同じ場面で2つ破っても、降りるのは1回なので引くのも1回）。残りが0を割れば、そのイベントを閉じたときにケチ進行（uta.js の closeEvent）
+//   15.6「プレイヤーのせいでないときは、破ったことにしない」：指名の歌手が活動自粛・引退宣言・降板で来ないとき、release・order のどちらの式にも当てはまらない
+//     （取り消していない、曲順にいない）。出演の要求は、来るはずだったのに来なかった歌手も数える（countOf）。枠は降板で組が減ったあとの位置で数える
+//   決まりの穴：撤退したスポンサーの縛りは active から外れるので、あとの場面で判定しない（不祥事で先に降りた会社も同じ）
 //
 // 乱数：指名の歌手と枠は、シードと年とスポンサーの id から作った別の流れ（growth.announcePlan と同じ作り）で決める。
 //   流れの中で引く順：weighted（だれを。候補は顔ぶれの並び）→ 枠の候補があれば pick（どの枠）。
@@ -112,6 +124,33 @@
     return state.binds.filter((b) => state.choices.sponsors.includes(b.sponsorId));
   };
 
+  // 今年「出る（出るはずだった）」歌手：出場者と、プレイヤーのせいでなく来なくなった歌手＝降板した歌手（D-065 (8)）・打診の前に活動自粛になった
+  // 声がけの歌手・引退宣言でほかの場を選んだ声がけの歌手（企画書15.6・16.7）。取り消した歌手・ケチ進行で替えた歌手は入らない
+  function comers(state) {
+    const ids = state.cast.map((c) => c.id).concat((state.dropouts || []).map((d) => d.singerId), (state.suspended || []).map((x) => x.singerId), (state.retiring || []).filter((x) => x.away).map((x) => x.singerId));
+    return state.singers.filter((s) => ids.includes(s.id));
+  }
+
+  // 出演の要求に、いま何組当てはまるか（extra はこれから出る歌手：声がけ会議で選んだ歌手など）
+  binds.countOf = function (state, bind, extra) {
+    const list = comers(state);
+    return list.concat((extra || []).filter((s) => !list.includes(s))).filter((s) => binds.counts(bind, s)).length;
+  };
+
+  // 契約した会社の出演の要求のうち、まだ足りないもの：[{ bind, lack }]（lack は足りない組数）
+  binds.lacks = function (state, extra) {
+    return binds
+      .active(state)
+      .filter((b) => b.key === 'castCount')
+      .map((bind) => ({ bind, lack: bind.value - binds.countOf(state, bind, extra) }))
+      .filter((x) => x.lack > 0);
+  };
+
+  // chosen（選んだ歌手）に singer を足しても、残りの席 seats（singer の分を除く）で出演の要求の足りない組数の合計を埋められるか
+  binds.leavesRoom = function (state, chosen, singer, seats) {
+    return binds.lacks(state, chosen.concat([singer])).reduce((a, x) => a + x.lack, 0) <= seats;
+  };
+
   // そのスポンサーの指名の歌手：{ singerId, slot } | null（view の sponsor.options[].nominee）
   binds.nomineeOf = function (state, sponsorId) {
     const b = binds.of(state, sponsorId).find((x) => x.key === 'nominate');
@@ -147,6 +186,63 @@
   };
 
   // ---------------------------------------------------------------------------
+  // 破ったかの判定と、撤退（頭の注。その操作をしたあとの state を渡す。乱数を引かない）
+  // ---------------------------------------------------------------------------
+
+  const BROKEN = {
+    booking: (state, b) => {
+      if (b.key !== 'nominate') return false;
+      const at = Dopa.booking.slotOfSinger(state, b.singerId);
+      return at === null || (b.slot !== null && at !== b.slot);
+    },
+    release: (state, b) => b.key === 'nominate' && Dopa.booking.isReleased(state, b.singerId),
+    announce: (state, b) => b.key === 'castCount' && binds.countOf(state, b) < b.value,
+    order: (state, b) => {
+      if (b.key !== 'nominate' || b.slot === null) return false;
+      const i = state.order.indexOf(b.singerId);
+      return i >= 0 && i !== Dopa.show.slotIndex(b.slot, state.order.length);
+    },
+  };
+
+  // その場面（BROKEN のキー）で破った縛り：[{ sponsorId, name, bindKey, text, amount }]（1社1行。2つ破っていれば先に書いた縛り）
+  binds.breaks = function (state, scene) {
+    const out = [];
+    for (const b of binds.active(state)) {
+      if (out.some((x) => x.sponsorId === b.sponsorId) || !BROKEN[scene](state, b)) continue;
+      const sp = Dopa.money.sponsor(b.sponsorId);
+      out.push({ sponsorId: sp.id, name: sp.name, bindKey: b.key, text: binds.textOf(state, b), amount: Dopa.money.round(sp.add) });
+    }
+    return out;
+  };
+
+  // 破られた会社が降りたあとの state（浅い写し。もとの state は書き換えない）：協賛を引く行 broken を足し、今年のスポンサーと縛りから外し、broken に残す
+  binds.withBreaks = function (state, breaks) {
+    if (!breaks.length) return state;
+    const label = Dopa.config.money.lineLabels.broken;
+    const gone = breaks.map((x) => x.sponsorId);
+    const next = Object.assign({}, state, {
+      money: Dopa.money.withLines(state.money, breaks.map((x) => ({ key: 'broken', id: x.sponsorId, label: Dopa.calendar.fill(label, { name: x.name }), value: -x.amount })), []),
+      choices: Object.assign({}, state.choices, { sponsors: state.choices.sponsors.filter((id) => !gone.includes(id)) }),
+      broken: (state.broken || []).concat(breaks),
+    });
+    next.binds = binds.active(next);
+    return next;
+  };
+
+  // 押す前の見込み：{ breaks, leftAfterBreaks（撤退の分も引いたあとの budget.left。破らなければ、その操作のあとの残り） }
+  binds.preview = function (state, scene) {
+    const breaks = binds.breaks(state, scene);
+    return { breaks, leftAfterBreaks: Dopa.money.left(binds.withBreaks(state, breaks).money) };
+  };
+
+  // 確定：撤退を state に入れる。state を書き換える（呼んだ側は複製した state を渡す）。戻り：breaks
+  binds.settle = function (state, scene) {
+    const breaks = binds.breaks(state, scene);
+    Object.assign(state, binds.withBreaks(state, breaks));
+    return breaks;
+  };
+
+  // ---------------------------------------------------------------------------
   // 文
   // ---------------------------------------------------------------------------
 
@@ -166,6 +262,17 @@
   binds.lineOf = function (state, sponsorId) {
     const t = cfg().bindTexts;
     return binds.of(state, sponsorId).map((b) => binds.textOf(state, b)).join(t.sep) || t.none;
+  };
+
+  // 今年の方針に出す、いま効いている縛り（view の policy.binds）：{ sponsorId, key, text, screens（その縛りが効く画面の phase）} と、
+  // 指名なら singerId・slot（枠を問わなければ null）、出演の要求なら genres・tiers（条件がなければ空）・value
+  binds.policyRows = function (state) {
+    return binds.active(state).map((b) => {
+      const row = { sponsorId: b.sponsorId, key: b.key, text: binds.textOf(state, b), screens: cfg().bindScreens[b.key].slice() };
+      if (b.key === 'nominate') Object.assign(row, { singerId: b.singerId, slot: b.slot });
+      if (b.key === 'castCount') Object.assign(row, { genres: b.genres.slice(), tiers: b.tiers.slice(), value: b.value });
+      return row;
+    });
   };
 
   // 禁止の演出が選べない理由

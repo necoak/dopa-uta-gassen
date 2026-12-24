@@ -163,6 +163,8 @@
       lastStage: state.show ? state.show.results.filter((x) => Dopa.growth.isLastStage(state, x.singerId)).map((x) => x.singerId) : [],
       // T-707：条件の判定はなくなったので、いつも空。結果の画面がまだこのキーを読むので、T-713 で画面を直すまで残す
       sponsorChecks: [],
+      // T-707（docs/api.md 12.5）：今年、縛りを破って降りられたスポンサー（破った順。形は binds.js の頭の注の broken）
+      sponsorBroken: (state.broken || []).map((x) => Object.assign({}, x)),
       nextBudgetPenalty: j.nextBudgetPenalty,
     };
   };

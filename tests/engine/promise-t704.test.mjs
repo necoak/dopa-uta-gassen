@@ -194,7 +194,7 @@ test('(3) 外す：違約金 ＝ 残り × rate。声がけ料は戻らず、残
       const penalty = r1(b.rest * RELEASE.rate);
       const left = r1(v.budget.left + b.rest - penalty);
       assert.equal(row.booked, b.slot);
-      assert.deepEqual(plain(row.release), { penalty, leftAfter: left, breaks: [] });
+      assert.deepEqual(plain(row.release), { penalty, leftAfter: left, breaks: [], leftAfterBreaks: left }); // T-707：縛りの見込みは breaks-t707.test.mjs
       const r = step(E, s, { type: 'releaseBooking', singerId: b.singerId });
       const name = singerOf(s, b.singerId).name;
       assert.deepEqual(plain(r.events.map((e) => e.type)), ['bookingReleased', 'fed']);
@@ -618,7 +618,7 @@ test('(9) T-703 の形の保存（声がけあり・grudges なし）と M6 の�
       assert.ok(s, `${name} ${key}`);
       assert.deepEqual(plain(s.grudges), []);
       assert.equal(s.v, 1);
-      if (name === 'T-703') assert.deepEqual(plain(s), Object.assign(plain(parsed.run), { grudges: [], surged: [], retiring: [], suspended: [], binds: [] }), 'ほかは変わらない');
+      if (name === 'T-703') assert.deepEqual(plain(s), Object.assign(plain(parsed.run), { grudges: [], surged: [], retiring: [], suspended: [], binds: [], broken: [] }), 'ほかは変わらない');
       for (const way of ['first', 'balanced', 'popular']) {
         let x = s;
         for (let i = 0; i < 20000 && x.year === s.year && x.phase !== 'ending'; i += 1) {
@@ -783,7 +783,7 @@ test('(10) 保存：surged は年の始めには空で入る。T-704 の1回目�
     assert.equal(parsed.broken, false);
     assert.ok('grudges' in parsed.run && !('surged' in parsed.run), '足場：T-704 の1回目の形');
     const s = Dopa.save.resume(parsed.run);
-    assert.deepEqual(plain(s), Object.assign(plain(parsed.run), { surged: [], retiring: [], suspended: [], binds: [] })); // retiring は T-705、suspended は T-706、binds は T-707
+    assert.deepEqual(plain(s), Object.assign(plain(parsed.run), { surged: [], retiring: [], suspended: [], binds: [], broken: [] })); // retiring は T-705、suspended は T-706、binds は T-707
     for (const way of ['first', 'balanced', 'popular']) {
       const x = run({ actions: (q) => (way === 'first' ? Dopa.engine.actions(q) : [Dopa.sim.decide(q, way)]), apply: Dopa.engine.apply }, s, (q) => q.year > s.year || q.phase === 'ending');
       if (x.phase === 'ending') continue;

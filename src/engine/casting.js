@@ -242,13 +242,35 @@
   // 収まる歌手がいなければ、いちばん安い歌手（同じなら人気の高い順、顔ぶれの並び。予算を超えてよい）。頼める歌手がいなければ null。
   // 世代の分の決め方は下の generationPick（どちらで選ぶかは uta.js の doAutoOffer が決める）。乱数を引かない
   casting.autoPick = function (state) {
-    const list = autoPool(state);
+    return pickFrom(state, autoPool(state));
+  };
+
+  function pickFrom(state, list) {
     if (!list.length) return null;
     const left = Dopa.money.left(state.money);
     const index = indexOf(state);
     const fits = list.filter((s) => casting.amountOf(s, 'standard') <= left);
     if (fits.length) return fits.slice().sort(byValue(index))[0];
     return list.slice().sort((a, b) => casting.amountOf(a, 'standard') - casting.amountOf(b, 'standard') || b.popularity - a.popularity || index[a.id] - index[b.id])[0];
+  }
+
+  // 出演の要求の分（T-707。企画書15.6・D-065 (6)「おまかせの打診は、出演の要求も見る」）：契約した会社の出演の要求にまだ足りない組があるとき、
+  // 当てはまる歌手の中からふつうの決め方で選ぶ（残りに収まる人がいなければ、その中のいちばん安い人。協賛を失うより安い）。
+  // 見る要求は、協賛の大きい会社から順に、残りの枠と頼める歌手の数で満たせるものだけ。2つ以上に当てはまる歌手がいれば、その人たちから選ぶ。
+  // 足りない要求がない・もう満たせないときは null（ふつうの決め方で選ぶ）。乱数を引かない
+  casting.demandPick = function (state) {
+    const pool = autoPool(state);
+    let seats = casting.need() - state.cast.length;
+    const want = [];
+    const byAdd = Dopa.binds.lacks(state).sort((a, b) => Dopa.money.sponsor(b.bind.sponsorId).add - Dopa.money.sponsor(a.bind.sponsorId).add);
+    for (const { bind, lack } of byAdd) {
+      if (lack > seats || pool.filter((s) => Dopa.binds.counts(bind, s)).length < lack) continue;
+      seats -= lack;
+      want.push(bind);
+    }
+    const hits = (s) => want.filter((b) => Dopa.binds.counts(b, s)).length;
+    const most = Math.max(0, ...pool.map(hits));
+    return most ? pickFrom(state, pool.filter((s) => hits(s) === most)) : null;
   };
 
   // 世代の分の決め方で選ぶ歌手（D-034・T-120）：いまの出場者で届いていない世代（lacking）があるとき、残りに収まる頼める歌手のうち、
