@@ -258,6 +258,31 @@ function runChunk(chunk) {
 export async function measureStatsParallel(Dopa, n, workers) {
   const tasks = [];
   for (const policy of POLICIES) for (const c of splitSeeds(n, workers)) tasks.push({ policy, mode: MODE, seedFrom: c.seedFrom, n: c.n });
+  const results = await runTasks(tasks, workers);
+  const byPolicy = {};
+  for (const policy of POLICIES) {
+    const rows = [];
+    tasks.forEach((t, i) => {
+      if (t.policy === policy) for (const r of results[i]) rows.push(r);
+    });
+    byPolicy[policy] = withYears(Dopa.sim.stats(rows), rows);
+  }
+  return byPolicy;
+}
+
+// 出演交渉の遊び方ごとの stats（参考。T-716。renderStyles）：{ <遊び方>: stats }
+export async function measureStyles(Dopa, n, workers) {
+  const styles = Dopa.sim.styles || [];
+  const tasks = [];
+  for (const style of styles) for (const c of splitSeeds(n, workers)) tasks.push({ policy: 'balanced', style, mode: MODE, seedFrom: c.seedFrom, n: c.n });
+  const results = await runTasks(tasks, workers);
+  const out = {};
+  for (const style of styles) out[style] = Dopa.sim.stats(results.filter((r, i) => tasks[i].style === style).flat());
+  return out;
+}
+
+// 仕事（runChunk の chunk）を workers 本のスレッドで順に片付け、結果を tasks の並びで返す
+async function runTasks(tasks, workers) {
   const results = new Array(tasks.length);
   let next = 0;
   async function lane() {
@@ -268,15 +293,7 @@ export async function measureStatsParallel(Dopa, n, workers) {
     }
   }
   await Promise.all(Array.from({ length: Math.min(workers, tasks.length) }, lane));
-  const byPolicy = {};
-  for (const policy of POLICIES) {
-    const rows = [];
-    tasks.forEach((t, i) => {
-      if (t.policy === policy) for (const r of results[i]) rows.push(r);
-    });
-    byPolicy[policy] = withYears(Dopa.sim.stats(rows), rows);
-  }
-  return byPolicy;
+  return results;
 }
 
 function unmeasured() {
@@ -405,6 +422,12 @@ export const REFERENCE = [
   // T-703（企画書16.2。docs/api.md 12.7）：声がけした枠の数（1年あたり。最大6）、1年目の声がけがおすすめと全部同じだったプレイ（D-075：balanced は半分以下）
   ['bookedMean', '声がけした枠の数（平均）', (x) => x.toFixed(2)],
   ['bookedSameFirstRate', '1年目の声がけがおすすめと同じだったプレイ', pct],
+  // T-716（企画書16.8。docs/api.md 12.9）：出演交渉のスロット。1年に当たった組の数・当たった割合・上乗せの合計（%ポイント）と、そのうち本番で歌った分
+  ['hitsMean', '出演交渉で当たった組の数（1年あたり）', (x) => x.toFixed(2)],
+  ['hitRate', '出演交渉で回した組のうち、当たった割合', pct],
+  ['hitBoostMean', '当たりの上乗せの合計（1年あたり・ポイント）', (x) => x.toFixed(2)],
+  ['hitsPlayedMean', '当たった組のうち、本番で歌った組の数（1年あたり）', (x) => x.toFixed(2)],
+  ['hitBoostPlayedMean', '本番で歌った組の、当たりの上乗せの合計（1年あたり・ポイント）', (x) => x.toFixed(2)],
   // T-704（docs/api.md 12.3・12.7。企画書16.3・16.4）。2つの AI は自分から約束を破らないので、外した年は 0 のはず。
   // 動かした年は、T-705 から、引退を宣言した歌手を打診で呼んで大トリを譲った年（企画書16.5 のしわ寄せ）だけ
   ['movedYearRate', '声がけした歌手の枠を動かした年', pct],
@@ -453,6 +476,19 @@ export function renderByYear(byPolicy) {
   out.push(table(rows, ['年目', '年の数 b/p', '人数 balanced', '内訳 balanced 演/歌/90/00/10/20/今', '人数 popular', '内訳 popular', '平均視聴率 b/p', '差', '名物歌手 b/p']));
   out.push('');
   return out.join('\n');
+}
+
+// 出演交渉の遊び方ごと（参考。T-716。企画書16.8「プロデューサーは勝負の仕方を選ぶ」。docs/api.md 12.9）：balanced のほかの決め方のまま、出演交渉だけを
+// 「おすすめのまま」「全部本命」「全部大穴」で通したときの数。人数は不変条件の STYLE_SHARE 分の1（目安を見るだけなので少なくてよい。道具の数）
+export const STYLE_SHARE = 4;
+const STYLE_LABEL = { recommended: 'おすすめのまま', favorite: '全部本命', longshot: '全部大穴' };
+export function renderStyles(byStyle, n) {
+  const names = Object.keys(byStyle || {});
+  if (!names.length) return '';
+  const f2 = (x) => x.toFixed(2);
+  const cols = [['avgRatingMean', '平均視聴率', f2], ['survive5Rate', '5年続投', pct], ['metRate', '目標に届いた年', pct], ['rivalWinRate', '他局トップに勝った年', pct], ['hitsMean', '当たった組（1年）', f2], ['hitBoostMean', '上乗せの合計（1年）', f2], ['cutYearRate', 'ケチ進行の年', pct], ['brokenYearRate', '縛りを破った年', pct], ['yearSecondsMax', '1年の最長秒', (x) => x.toFixed(1)]];
+  const rows = names.map((k) => [(STYLE_LABEL[k] || k) + '（' + k + '）'].concat(cols.map(([key, , f]) => (isNum(byStyle[k][key]) ? f(byStyle[k][key]) : 'なし'))));
+  return ['## 出演交渉の遊び方ごと（参考。balanced のほかの決め方のまま。それぞれ ' + n + '人）', '', table(rows, ['遊び方'].concat(cols.map((c) => c[1]))), ''].join('\n');
 }
 
 export function renderReference(byPolicy) {
@@ -506,6 +542,7 @@ export function render(evaluation, options) {
     const by = renderByYear(evaluation.byPolicy);
     if (by) out.push(by);
   }
+  if (evaluation.byStyle) out.push(renderStyles(evaluation.byStyle, options.styleN));
   if (evaluation.reason) out.push('未測定の理由: ' + evaluation.reason);
   if (evaluation.error) out.push('不合格の理由: ' + evaluation.error);
   else {
@@ -578,17 +615,19 @@ async function main() {
   }
   const started = Date.now();
   const evaluation = await evaluateParallel(Dopa, { n: opts.n, workers: opts.workers });
+  const styleN = Math.max(10, Math.round(opts.n / STYLE_SHARE));
+  if (evaluation.byPolicy && !opts.only) evaluation.byStyle = await measureStyles(Dopa, styleN, opts.workers);
   const elapsed = ((Date.now() - started) / 1000).toFixed(1);
-  const { text, exitCode } = render(evaluation, { n: opts.n, only: opts.only, elapsed });
+  const { text, exitCode } = render(evaluation, { n: opts.n, only: opts.only, elapsed, styleN });
   process.stdout.write(text);
   process.exit(exitCode);
 }
 
 // 並べて回すスレッド（measureStatsParallel が作る）：受け取ったシードの範囲を回し、行を返す
 function chunkMain() {
-  const { policy, mode, seedFrom, n } = workerData.simChunk;
+  const { policy, style, mode, seedFrom, n } = workerData.simChunk;
   const Dopa = loadEngine();
-  parentPort.postMessage(Dopa.sim.many({ n, mode, policy, seedFrom }));
+  parentPort.postMessage(Dopa.sim.many({ n, mode, policy, style, seedFrom }));
 }
 
 if (!isMainThread && workerData && workerData.simChunk) chunkMain();

@@ -9,7 +9,7 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const { loadEngine } = require('../helpers/engine.js');
 const { checkRows, plain, lcg } = require('../helpers/spring-rows.js');
-const { draftOf, unpick } = require('../helpers/booking.js');
+const { draftOf, unpick, closeBooking } = require('../helpers/booking.js');
 const T609 = require('./fixtures/t609-save.json'); // 作り替えの前の版（5563eaa）で書いた保存（seed 2 の1年目の始めと、1年目に声がけを2組取り消した2年目の始め）
 
 const Dopa = loadEngine();
@@ -238,7 +238,7 @@ test('(5) 同じ state なら同じ候補で、選んでいる途中で札が変
       assert.deepEqual([s.rng, s.booking.stage, s.booking.spins], [rng, 'pick', null]);
       assert.deepEqual(plain(U.view(s).booking.recommended), plain(U.view(open(seed, seed % 2 ? ['s1'] : ['s3', 's4'])).booking.recommended));
     }
-    assert.equal(step(s, { type: 'proceed' }).state.booking, null);
+    assert.equal(closeBooking(U, s).state.booking, null);
   }
 });
 

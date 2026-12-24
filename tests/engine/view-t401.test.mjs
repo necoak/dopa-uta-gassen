@@ -56,7 +56,7 @@ function heavy1(c) {
 test('(i) timing.effectKeys：どれも timing にある正の数。重なりがなく、自動の進み（month・week・day）と showOpen・perform・result を含まない', () => {
   const t = config.timing;
   assert.ok(Array.isArray(t.effectKeys) && t.effectKeys.length > 0);
-  assert.deepEqual(plain(t.effectKeys), ['eventFlash', 'budgetSpin', 'offerSpin', 'searchSpin', 'gradeSpin', 'reelStagger']); // T-701（企画書16.1）：trainSpin をなくした
+  assert.deepEqual(plain(t.effectKeys), ['eventFlash', 'budgetSpin', 'offerSpin', 'searchSpin', 'bookingSpin', 'bookingReach', 'gradeSpin', 'reelStagger']); // T-716（企画書16.8）：出演交渉のスロットの2つを足した。T-701（企画書16.1）：trainSpin をなくした
   assert.equal(new Set(t.effectKeys).size, t.effectKeys.length);
   for (const k of t.effectKeys) {
     assert.equal(typeof k, 'string');
@@ -69,7 +69,7 @@ test('(i) timing.effectKeys：どれも timing にある正の数。重なりが
 test('(i) timing.gradeSpin は perform の中、reelStagger は各スロットの秒数（budgetSpin・offerSpin・searchSpin）より短い', () => {
   const t = config.timing;
   assert.ok(t.gradeSpin > 0 && t.gradeSpin <= t.perform, `gradeSpin ${t.gradeSpin} perform ${t.perform}`);
-  for (const k of ['budgetSpin', 'offerSpin', 'searchSpin']) {
+  for (const k of ['budgetSpin', 'offerSpin', 'searchSpin', 'bookingSpin']) {
     assert.ok(t.reelStagger > 0 && t.reelStagger < t[k], `reelStagger ${t.reelStagger} ${k} ${t[k]}`);
   }
 });

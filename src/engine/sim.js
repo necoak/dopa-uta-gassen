@@ -201,7 +201,19 @@
     }
   }
 
-  // 出演交渉：決めた歌手と違う札だけを押して（外す札を先に）、確定する
+  // 出演交渉の選び方だけを替えて測る「遊び方」（参考の行。企画書16.8「勝負の仕方を選ぶ」。docs/api.md 12.9。T-716）。ほかの決め方は policy のまま：
+  //   recommended … おすすめのまま回す　段のキー（favorite・longshot など） … その列でまとめて選んで回す（pickTier。指名の歌手は残る）
+  const RECOMMENDED = 'recommended';
+  function decideStyled(state, acts, style) {
+    const want = style === RECOMMENDED ? [] : Dopa.booking.pickTier(state, style);
+    const same = want.every((x) => {
+      const picks = Dopa.util.find(state.booking.rows, x.row).picks;
+      return picks.length === x.picks.length && picks.every((id) => x.picks.includes(id));
+    });
+    return findAction(acts, same ? { type: 'proceed' } : { type: 'pickTier', tier: style });
+  }
+
+  // 出演交渉：決めた歌手と違う札だけを押して（外す札を先に）、確定する（回したあとは操作が proceed だけなので、ここに来ない）
   function decideBooking(v, acts, policy) {
     const want = bookingWant(v, policy);
     const cards = v.booking.rows.flatMap((r) => r.cards.map((x) => ({ id: x.singerId, picked: x.picked, on: want[r.key].includes(x.singerId) })));
@@ -424,7 +436,11 @@
 
   sim.policies = ['balanced', 'popular'];
 
-  sim.decide = function (state, policy) {
+  // 参考の行で測る遊び方（decideStyled）。どれも balanced のほかの決め方のまま
+  sim.styles = [RECOMMENDED, 'favorite', 'longshot'];
+
+  // style：出演交渉だけの遊び方（sim.styles。省けば policy の決め方）
+  sim.decide = function (state, policy, style) {
     const E = U();
     const acts = E.actions(state);
     if (!acts.length) return null;
@@ -436,7 +452,7 @@
     if (phase === 'plan') a = decidePlan(v, acts, policy);
     else if (phase === 'sponsor') a = decideSponsor(v, acts, policy);
     else if (phase === 'news') a = decideNews(v, acts);
-    else if (phase === 'booking') a = decideBooking(v, acts, policy);
+    else if (phase === 'booking') a = style ? decideStyled(state, acts, style) : decideBooking(v, acts, policy);
     else if (phase === 'offer') a = decideOffer(v, acts, policy);
     else if (phase === 'stage') a = decideStage(v, acts, policy);
     else if (phase === 'guest') a = decideGuest(v, acts, policy);
@@ -492,6 +508,12 @@
       // T-703（docs/api.md 12.7）：声がけ会議で声をかけた組の数（0〜6）と、それがおすすめ（booking.recommend）と全部同じ枠・同じ歌手だったか
       booked: track.booked,
       bookedAsRecommended: track.bookedAsRecommended,
+      // T-716（docs/api.md 12.9）：出演交渉で回した組・当たった組の数と、当たりの上乗せの合計（%ポイント）。hitsPlayed・hitBoostPlayed は、そのうち本番で歌った分
+      spun: track.spun,
+      hits: track.hits,
+      hitBoost: track.hitBoost,
+      hitsPlayed: track.hitsPlayed,
+      hitBoostPlayed: track.hitBoostPlayed,
       // T-704（docs/api.md 12.3・12.7）：約束を破った数（曲順で枠を動かした組・打診で外した組。2つの AI は自分から破らないので 0 のはず）と、
       // 急上昇の回数（そのうち声がけ済みの歌手、声がけしていない歌手で打診の前に起きた分）
       bookingsMoved: track.bookingsMoved,
@@ -518,12 +540,14 @@
   function newTrack() {
     return {
       leftAtStage: null, guestInvited: false, subCandidates: [], cutOpened: 0, cutSingerOffered: 0, booked: 0, bookedAsRecommended: false,
+      spun: 0, hits: 0, hitBoost: 0, hitsPlayed: 0, hitBoostPlayed: 0,
       bookingsMoved: 0, bookingsReleased: 0, surges: 0, surgesBooked: 0, surgesToInvite: 0,
       retires: 0, retiresBooked: 0, retiresAway: 0, lastStagesBooked: 0, lastStagesInvited: 0,
       suspendedBefore: 0, suspendedAfter: 0, sponsorsBroken: 0,
     };
   }
 
+  // options: { seed, mode, policy, style }（style は出演交渉だけの遊び方。省けば policy の決め方。sim.decide）
   sim.playRun = function (options) {
     const E = U();
     const c = simCfg();
@@ -553,7 +577,7 @@
         ended = 'cap';
         break;
       }
-      const action = sim.decide(state, policy);
+      const action = sim.decide(state, policy, options.style);
       if (!action) {
         ended = 'cap';
         break;
@@ -573,6 +597,11 @@
           track.booked = ev.picks.length;
           track.bookedAsRecommended = ev.picks.length === Object.keys(rec).length && ev.picks.every((p) => rec[p.slot] === p.singerId);
         }
+        else if (ev.type === 'bookingSpun') {
+          track.spun = ev.spins.length;
+          track.hits = ev.count;
+          track.hitBoost = ev.total;
+        }
         else if (ev.type === 'bookingMoved') track.bookingsMoved += ev.moves.length;
         else if (ev.type === 'bookingReleased') track.bookingsReleased += 1;
         else if (ev.type === 'sponsorBroken') track.sponsorsBroken += 1;
@@ -587,9 +616,12 @@
           if (ev.away) track.retiresAway += 1;
         }
         else if (ev.type === 'suspended') track[ev.before ? 'suspendedBefore' : 'suspendedAfter'] += 1;
-        else if (ev.type === 'performed' && ev.lastStage) {
-          if (Dopa.booking.isBooked(res.state, ev.singerId)) track.lastStagesBooked += 1;
-          else track.lastStagesInvited += 1;
+        else if (ev.type === 'performed') {
+          if (ev.lastStage) track[Dopa.booking.isBooked(res.state, ev.singerId) ? 'lastStagesBooked' : 'lastStagesInvited'] += 1;
+          if (ev.hit) {
+            track.hitsPlayed += 1;
+            track.hitBoostPlayed += ev.hitBoost;
+          }
         }
         else if (ev.type === 'rejected') ended = 'cap';
       }
@@ -601,7 +633,7 @@
   const utaMany = function (options) {
     const rows = [];
     const from = options.seedFrom || 1;
-    for (let i = 0; i < options.n; i += 1) rows.push(sim.playRun({ seed: from + i, mode: options.mode, policy: options.policy }));
+    for (let i = 0; i < options.n; i += 1) rows.push(sim.playRun({ seed: from + i, mode: options.mode, policy: options.policy, style: options.style }));
     return rows;
   };
 
@@ -632,6 +664,8 @@
     const subWant = Dopa.config.trouble.substitute.candidates;
     // 声がけ（T-703）：声をかけた組の数の合計と、1年目の声がけがおすすめと同じだったプレイの数
     const bk = { sum: 0, firstSame: 0 };
+    // 出演交渉のスロット（T-716）：回した組・当たった組の数、上乗せの合計、そのうち本番で歌った分
+    const ht = { spun: 0, hits: 0, boost: 0, played: 0, playedBoost: 0 };
     // 約束と急上昇（T-704）：枠を動かした年・外した年の数、急上昇の回数の合計とそのうち声がけ済みの歌手、打診の前に声がけしていない歌手に起きた年の数
     const pr = { moved: 0, released: 0, surges: 0, surgesBooked: 0, invite: 0 };
     // 引退宣言（T-705）：宣言のあった年、ラストステージになった年（声がけした歌手・打診で呼んだ歌手）の数と、宣言・声がけ済み・来なかった人の数の合計
@@ -692,6 +726,11 @@
         }
         bk.sum += y.booked || 0;
         if (y.year === 1 && y.bookedAsRecommended) bk.firstSame += 1;
+        ht.spun += y.spun || 0;
+        ht.hits += y.hits || 0;
+        ht.boost += y.hitBoost || 0;
+        ht.played += y.hitsPlayed || 0;
+        ht.playedBoost += y.hitBoostPlayed || 0;
         if (y.bookingsMoved) pr.moved += 1;
         if (y.bookingsReleased) pr.released += 1;
         pr.surges += y.surges || 0;
@@ -769,6 +808,13 @@
       // （分母は1年目の年の数）。不変条件にしない
       bookedMean: per(bk.sum, t.years),
       bookedSameFirstRate: per(bk.firstSame, t.firstCount),
+      // 参考（T-716。docs/api.md 12.9）：1年に当たった組の数（回した組のうち何割か）と上乗せの合計（%ポイント）、そのうち本番で歌った分
+      // （活動自粛・来ない引退・降板で消えた分を引いたもの）。不変条件にしない
+      hitsMean: per(ht.hits, t.years),
+      hitRate: per(ht.hits, ht.spun),
+      hitBoostMean: per(ht.boost, t.years),
+      hitsPlayedMean: per(ht.played, t.years),
+      hitBoostPlayedMean: per(ht.playedBoost, t.years),
       // 参考（T-704。docs/api.md 12.3・12.7）：声がけした歌手の枠を動かした年・声がけを外した年の割合、急上昇の回数（1年あたり）、
       // 急上昇した歌手が声がけ済みだった割合（分母は急上昇の回数）、打診の前に声がけしていない歌手が急上昇した年の割合。不変条件にしない
       movedYearRate: per(pr.moved, t.years),
@@ -794,7 +840,7 @@
     };
   };
 
-  // n 人分。options: { n, mode, policy, seedFrom }（シードは seedFrom から順に。seedFrom を省くと 1）
+  // n 人分。options: { n, mode, policy, seedFrom, style }（シードは seedFrom から順に。seedFrom を省くと 1）
   sim.many = utaMany;
 
   // RunSummary の配列 → 数（docs/api.md 9.5節）。行がなければ率はどれも 0

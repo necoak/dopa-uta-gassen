@@ -53,4 +53,18 @@ function moveTo(E, state, slot, singerId) {
   return pickAt(E, state, Object.assign(picks, { [slot]: singerId }));
 }
 
-module.exports = { draftOf, dropOne, unpick, pickAt, moveTo };
+// 出演交渉を閉じる：回して（1回目の proceed。だれも選んでいなければ回らずに閉じる）、閉じる（2回目）。閉じた操作の apply の戻り { state, events } を返す
+function closeBooking(E, state) {
+  let r = { state, events: [] };
+  for (let i = 0; i < 2 && r.state.phase === 'booking'; i += 1) r = E.apply(r.state, { type: 'proceed' });
+  assert.equal(r.events[0].type, 'bookingClosed');
+  return r;
+}
+
+// スロットのない版（T-716 の2回目より前）の保存の run に、読んだときに埋まる数（出演交渉で回した組・リーチの組。0）を足す。run を書き換えて返す
+function withSpins(run) {
+  Object.assign(run.counts.spins, { booking: 0, bookingReach: 0 });
+  return run;
+}
+
+module.exports = { withSpins, draftOf, dropOne, unpick, pickAt, moveTo, closeBooking };

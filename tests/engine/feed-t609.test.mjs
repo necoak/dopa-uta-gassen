@@ -9,7 +9,7 @@ import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 const { loadEngine } = require('../helpers/engine.js');
-const { dropOne, unpick } = require('../helpers/booking.js');
+const { dropOne, unpick, closeBooking } = require('../helpers/booking.js');
 
 const Dopa = loadEngine();
 const U = Dopa.engine;
@@ -145,7 +145,7 @@ test('(3) 声がけしていない歌手でも急上昇は主な話。何も選�
   const nominee = s.binds.find((b) => b.key === 'nominate' && b.sponsorId === 's1').singerId;
   assert.deepEqual(flags(line(s, 'の指名：')), [true, false]);
   s = unpick(U, s, [nominee]);
-  s = step(U, s, { type: 'proceed' }).state;
+  s = closeBooking(U, s).state;
   const broken = line(s, '約束を守れず');
   assert.ok(broken.delta < 0);
   assert.deepEqual(flags(broken), [true, true]);

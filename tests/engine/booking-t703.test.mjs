@@ -10,7 +10,7 @@ import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 const { loadEngine, noBooking, ENGINE_DIR } = require('../helpers/engine.js');
-const { draftOf, unpick, pickAt } = require('../helpers/booking.js');
+const { draftOf, unpick, pickAt, closeBooking } = require('../helpers/booking.js');
 const M6 = require('./fixtures/m6-save.json');
 
 const Dopa = loadEngine();
@@ -145,7 +145,7 @@ test('(2) 声がけの操作は phase booking だけ。でたらめに選んで�
       assert.ok(Object.keys(draft).every((k) => SLOTS.includes(k)));
     }
     const left = U.view(s).booking.leftAfter;
-    const r = step(U, s, { type: 'proceed' });
+    const r = closeBooking(U, s);
     assert.equal(U.view(r.state).budget.left, left, `seed ${seed}：leftAfter は確定したあとの budget.left`);
     assert.equal(r.state.phase, left < 0 ? 'cut' : 'year', `seed ${seed}：0を割れば、すぐケチ進行`);
   }
@@ -161,7 +161,8 @@ test('(3) 声がけ料 ＝ 年の初めの相場 × 0.3、残り ＝ 年の初�
     const start = E.create({ seed });
     const s = run(E, start, (x) => x.phase === 'booking');
     const v0 = E.view(s);
-    const r = step(E, s, { type: 'proceed' });
+    const spins = step(E, s, { type: 'proceed' }).state.booking.spins; // T-716：1回目の決定で回った結果
+    const r = closeBooking(E, s);
     const ev = plain(r.events[0]);
     assert.ok(ev.picks.length > 0);
     for (const p of ev.picks) {
@@ -171,9 +172,10 @@ test('(3) 声がけ料 ＝ 年の初めの相場 × 0.3、残り ＝ 年の初�
       assert.equal(p.deposit, r1(fee * 0.3 * rate));
       assert.equal(p.rest, r1(fee * config.booking.totalRate * rate - p.deposit));
       const b = r.state.bookings.find((x) => x.singerId === p.singerId);
-      // T-716（docs/api.md 12.9）：札の段と当たりの確率も持つ。スロットは2回目なので、まだ当たらない
+      // T-716（docs/api.md 12.9）：札の段と当たりの確率と、スロットの結果も持つ
+      const spin = spins.find((x) => x.singerId === p.singerId);
       const card = v0.booking.rows.flatMap((x) => x.cards).find((x) => x.singerId === p.singerId);
-      assert.deepEqual(plain(b), { slot: p.slot, singerId: p.singerId, base: fee, deposit: p.deposit, rest: p.rest, moved: false, mood: 0, tier: card.tier, prob: card.prob, hit: false, boost: 0 });
+      assert.deepEqual(plain(b), { slot: p.slot, singerId: p.singerId, base: fee, deposit: p.deposit, rest: p.rest, moved: false, mood: 0, tier: card.tier, prob: card.prob, hit: spin.hit, boost: spin.hit ? card.value : 0 });
     }
     assert.equal(ev.deposit, r1(ev.picks.reduce((a, p) => a + p.deposit, 0)));
     assert.equal(ev.rest, r1(ev.picks.reduce((a, p) => a + p.rest, 0)));
@@ -229,7 +231,7 @@ test('(3) 払えない声がけ：確定すると、声がけ会議のすぐあ�
   s.money.meeting = r1(s.money.meeting - E.view(s).budget.left); // 残りを 0 にする
   assert.equal(E.view(s).budget.left, 0);
   assert.ok(E.view(s).booking.leftAfter < 0);
-  const r = step(E, s, { type: 'proceed' });
+  const r = closeBooking(E, s);
   assert.deepEqual(plain(r.events.map((e) => e.type)), ['bookingClosed', 'eventClosed', 'fed', 'eventOpened']);
   assert.equal(r.events[1].next, 'cut');
   assert.deepEqual(plain(r.events[3]), { type: 'eventOpened', key: 'cut', day: s.day, random: false, detail: { need: r1(-E.view(s).booking.leftAfter) } });
@@ -578,14 +580,14 @@ test('(7) view.booking と singers[].booked の形（docs/api.md 12.9）。phase
     }
   }
   assert.ok(v.singers.every((x) => x.booked === null), '確定の前は booked は null');
-  const after = step(U, s, { type: 'proceed' }).state;
+  const after = closeBooking(U, s).state;
   assert.equal(U.view(after).booking, null);
   const booked = Object.fromEntries(U.view(after).singers.filter((x) => x.booked).map((x) => [x.id, x.booked]));
   assert.deepEqual(booked, { [a]: 'ootori', [b]: 'opener1' });
   assert.equal(U.view(U.create({ seed: 1 })).booking, null);
 });
 
-test('(7) C6：声がけ会議の操作はどれも、渡した state を書き換えず、乱数を引かず、同じ操作なら同じ結果で、JSON で往復できる。view・actions も', () => {
+test('(7) C6：出演交渉の操作はどれも、渡した state を書き換えず、乱数を引かず（引くのは回す決定だけ。T-716）、同じ操作なら同じ結果で、JSON で往復できる。view・actions も', () => {
   const s = toPhase(U, 8, 'booking');
   const json = JSON.stringify(s);
   U.view(s);
@@ -595,12 +597,12 @@ test('(7) C6：声がけ会議の操作はどれも、渡した state を書き�
   for (const a of U.actions(s)) {
     const r = step(U, s, a);
     assert.equal(JSON.stringify(s), json);
-    assert.equal(r.state.rng, s.rng);
+    assert.equal(r.state.rng === s.rng, a.type !== 'proceed');
     assert.deepEqual(plain(U.apply(JSON.parse(json), a)), plain(r));
   }
 });
 
-test('(7) 乱数：おすすめを選んで開いても選ばずに開いても、開いた直後の state は picks のほか同じ（候補の札も）。だれに声をかけても、打診に入るまでの乱数は同じ', () => {
+test('(7) 乱数：おすすめを選んで開いても選ばずに開いても、開いた直後の state は picks のほか同じ（候補の札も）。だれに声をかけても、閉じてから打診に入るまでに引く乱数の数は同じ', () => {
   const NB = engineWith(noBooking);
   for (const seed of [1, 2, 3, 4]) {
     const a = plain(toPhase(U, seed, 'booking'));
@@ -610,7 +612,8 @@ test('(7) 乱数：おすすめを選んで開いても選ばずに開いても�
     assert.deepEqual(a, b, `seed ${seed}`);
     const E = QUIET.engine;
     const x = toPhase(E, seed, 'booking');
-    const rngAt = (st) => run(E, step(E, st, { type: 'proceed' }).state, (y) => y.phase === 'offer').rng;
+    // T-716（企画書16.8）：回すときに選んだ組の数だけ引くので、閉じたところで乱数をそろえて比べる（前の期待：そろえずに同じ）
+    const rngAt = (st) => run(E, Object.assign(plain(closeBooking(E, st).state), { rng: x.rng }), (y) => y.phase === 'offer').rng;
     assert.equal(rngAt(x), rngAt(unpick(E, x)), `seed ${seed}`);
   }
 });

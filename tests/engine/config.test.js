@@ -30,7 +30,7 @@ const NAMES = {
   periods: [['month', '月ごとに進む'], ['week', '週ごとに進む'], ['day', '日ごとに進む']],
   // T-701（企画書16.1。D-073）から8個（前の期待：11個。育成スピンの3つがあった）
   events: [
-    ['budget', '予算会議'], ['plan', '企画会議'], ['sponsor', 'スポンサー営業'], ['booking', '声がけ会議'], ['offer', '歌手の打診'],
+    ['budget', '予算会議'], ['plan', '企画会議'], ['sponsor', 'スポンサー営業'], ['booking', '出演交渉'], ['offer', '歌手の打診'],
     ['stage', '演出の発注'], ['announce', '出場歌手の発表'], ['order', '曲順の発表'], ['show', '大晦日 本番'],
   ],
   randomEvents: [['news', 'スポンサーのニュース'], ['guest', '急な話'], ['trouble', 'トラブル']],
@@ -236,7 +236,7 @@ test('ドパ歌：12月25日〜31日に、1日1つずつ日ごとの文がある
 
 test('ドパ歌：秒数は docs/api.md 9.5節「秒数の数え方」のキーで、どれも正の数', () => {
   // T-701（企画書16.1）：育成スピンのスロットの trainSpin をなくした（前の期待：searchSpin と showOpen のあいだに trainSpin）
-  const keys = ['month', 'week', 'day', 'eventFlash', 'budgetSpin', 'offerSpin', 'searchSpin', 'showOpen', 'perform', 'result'];
+  const keys = ['month', 'week', 'day', 'eventFlash', 'budgetSpin', 'offerSpin', 'searchSpin', 'bookingSpin', 'bookingReach', 'showOpen', 'perform', 'result'];
   // M4（T-401。docs/api.md 3.1節の M4 の行）：倍率2つ・演出のキーの一覧・演出の秒数2つ。effectKeys のほかは正の数（tests/engine/view-t401.test.mjs）
   const m4 = ['fastForward', 'reducedMotion', 'effectKeys', 'reelStagger', 'gradeSpin'];
   // M6（T-606。docs/api.md 11.3 (r2)）：知らせだけの画面で自分で戻るまでの秒数（前の期待：m4 で終わり）
@@ -258,12 +258,14 @@ test('T-409 ドパ歌：秒数（config.timing）の値は M4 の仕上げの値
     budgetSpin: 1.0,
     offerSpin: 0.7,
     searchSpin: 0.8,
+    bookingSpin: 1.2, // T-716（企画書16.8）：出演交渉のスロット1組。仮
+    bookingReach: 0.8, // リーチの組で延びる分。仮
     showOpen: 1.8,
     perform: 4.2,
     result: 5,
     fastForward: 3,
     reducedMotion: 0.25,
-    effectKeys: ['eventFlash', 'budgetSpin', 'offerSpin', 'searchSpin', 'gradeSpin', 'reelStagger'], // T-701：trainSpin をなくした
+    effectKeys: ['eventFlash', 'budgetSpin', 'offerSpin', 'searchSpin', 'bookingSpin', 'bookingReach', 'gradeSpin', 'reelStagger'], // T-701：trainSpin をなくした
     reelStagger: 0.28,
     gradeSpin: 1.2,
     // T-606（企画書15.3。PO の判断 (4) の案 2.5秒）：前の期待にはなかったキー。I5 は sim で測り直した（docs/backlog.md 回321 の報告）
@@ -290,6 +292,7 @@ test('T-606 ドパ歌：おすすめ（config.recommend）と知らせだけの�
   const n = config.notice;
   assert.deepEqual(plain(n.phases), [
     { phase: 'budget', when: 'spun' },
+    { phase: 'booking', when: 'spun' }, // T-716（企画書16.8。docs/api.md 12.9）：出演交渉のスロットの結果
     // T-701（企画書16.1）：{ phase: 'train', when: 'spun' } をなくした
     { phase: 'news', when: 'boom' },
     // T-619（11.3 (r3)。D-072 (k2)）：打診のそろったあと・本番の全員のあと・ケチ進行で0以上に戻ったあと（前の期待：上の3行だけ）

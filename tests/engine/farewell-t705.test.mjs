@@ -9,7 +9,7 @@ import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 const { loadEngine } = require('../helpers/engine.js');
-const { draftOf, unpick } = require('../helpers/booking.js');
+const { withSpins, draftOf, unpick } = require('../helpers/booking.js');
 const M6 = require('./fixtures/m6-save.json');
 const T704 = require('./fixtures/t704-save.json');
 const T711 = require('./fixtures/t711-save.json'); // T-711 の版（3fd9943）で書いた保存（retiring なし。seed 2 の1年目と balanced の3年目の始め。うわさが3人）
@@ -387,6 +387,7 @@ test('(4) ラストステージの歌手の時間の視聴率だけに value、�
   const count = { closing: 0, other: 0, both: 0 };
   for (const seed of [1, 2, 3]) {
     const s0 = toPhase(X, X.create({ seed }), 'show');
+    for (const b of s0.bookings) Object.assign(b, { hit: false, boost: 0 }); // 出演交渉の当たり（T-716）は別に足されるので、ここでは外れにそろえる
     const n = s0.order.length;
     const play = (s) => {
       const out = [];
@@ -621,7 +622,7 @@ test('(9) M6・T-704・T-711 の形の保存（retiring なし）は空で埋め
       assert.ok(s, `${name} ${key}`);
       assert.deepEqual([plain(s.retiring), s.v], [[], 1]);
       assert.deepEqual(plain(s.farewellHints), plain(parsed.run.farewellHints));
-      if (name === 'T-711') assert.deepEqual(plain(s), Object.assign(plain(parsed.run), { retiring: [], suspended: [], binds: [], broken: [] }), 'ほかは変わらない'); // suspended は T-706、binds・broken は T-707
+      if (name === 'T-711') assert.deepEqual(plain(s), withSpins(Object.assign(plain(parsed.run), { retiring: [], suspended: [], binds: [], broken: [] })), 'ほかは変わらない'); // suspended は T-706、binds・broken は T-707、counts.spins の2つは T-716
       const plan = plain(s.farewellHints).filter((id) => Dopa.growth.announcePlan(s, id));
       for (const way of ['first', 'balanced', 'popular']) {
         const heard = [];

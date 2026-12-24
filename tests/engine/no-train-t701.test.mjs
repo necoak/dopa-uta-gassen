@@ -15,6 +15,7 @@ import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 const { loadEngine, engineFiles } = require('../helpers/engine.js');
+const { withSpins } = require('../helpers/booking.js');
 const M6 = require('./fixtures/m6-save.json');
 
 const Dopa = loadEngine();
@@ -274,6 +275,9 @@ test('(5) 乱数の順：企画会議を閉じるまでは、育成スピンを�
     delete s.binds;
     assert.deepEqual(plain(s.broken), []); // T-707（縛りを破って降りられたスポンサー）も同じ
     delete s.broken;
+    assert.deepEqual([s.counts.spins.booking, s.counts.spins.bookingReach], [0, 0]); // T-716 で足した数（出演交渉で回した組・リーチの組）も同じ
+    delete s.counts.spins.booking;
+    delete s.counts.spins.bookingReach;
     // T-609 で足した履歴の行の大事さ（major・alert）を除けば、行も前と同じ
     s.feed = s.feed.map(({ major, alert, ...x }) => (assert.deepEqual([typeof major, typeof alert], ['boolean', 'boolean']), x));
     assert.equal(createHash('sha256').update(JSON.stringify(s)).digest('hex').slice(0, 16), want.hash, `seed ${seed}`);
@@ -300,7 +304,9 @@ test('(6) M6 の形の保存（1年目・3年目の始め）：broken でなく�
     delete run.train;
     delete run.counts.spins.train;
     assert.ok(!('bookings' in run) && !('booking' in run), '足場：M6 の形には声がけのキーがない');
-    Object.assign(run, { bookings: [], booking: null, grudges: [], surged: [], retiring: [], suspended: [], binds: [], broken: [] }); // T-703・T-704・D-079・T-705・T-706・T-707（docs/api.md 12.6）：足りないキーは年の始めの値で埋める
+    Object.assign(run, { bookings: [], booking: null, grudges: [], surged: [], retiring: [], suspended: [], binds: [], broken: [] });
+    withSpins(run); // T-716（counts.spins の2つ）
+    // T-703・T-704・D-079・T-705・T-706・T-707（docs/api.md 12.6）：足りないキーは年の始めの値で埋める
     assert.deepEqual(plain(s), run);
     // いちど書き直せば、いまの形の保存（train なし）になり、同じものに読める
     const again = Dopa.save.parse(Dopa.save.serialize({ best: parsed.best, run: Dopa.save.toRun(s) }));

@@ -465,7 +465,7 @@ const events = [
 { key: 'budget', label: '予算会議' },
 { key: 'plan', label: '企画会議' },
 { key: 'sponsor', label: 'スポンサー営業' },
-{ key: 'booking', label: '声がけ会議' },
+{ key: 'booking', label: '出演交渉' },
 { key: 'offer', label: '歌手の打診' },
 { key: 'stage', label: '演出の発注' },
 { key: 'announce', label: '出場歌手の発表' },
@@ -992,9 +992,11 @@ stageNone: '残りが少ないので、演出は見送る',
 
 
 
+
 const notice = {
 phases: [
 { phase: 'budget', when: 'spun' },
+{ phase: 'booking', when: 'spun' },
 { phase: 'news', when: 'boom' },
 
 { phase: 'offer', when: 'full' },
@@ -1080,7 +1082,9 @@ announceBooked: '出場歌手を発表した（注目度 {buzz}）。出演料�
 offerStage: '出場{count}組が決まった（ギャラ {amount}億円・特別なセット {cost}億円）',
 offerBookedStage: '出場{count}組が決まった（声がけ{booked}組・打診のギャラ {amount}億円・特別なセット {cost}億円）',
 
+
 booking: '{count}組に声をかけた（声がけ料 {deposit}億円・発表で払う残り {rest}億円）',
+bookingHit: '{count}組に声をかけ、{hits}組が当たり（視聴率の上乗せは合わせて +{boost}）。声がけ料 {deposit}億円・発表で払う残り {rest}億円',
 bookingNone: '声がけはせずに進む',
 
 
@@ -1537,6 +1541,7 @@ guest: '{what}の{name}が中継で出演',
 reuseSet: 'セットは去年の使い回し',
 lastStage: 'ラストステージ：{names}',
 surged: '今年の話題：{names}',
+hit: '出演交渉の当たり：{names}',
 },
 },
 };
@@ -1651,6 +1656,9 @@ eventFlash: 1.0,
 budgetSpin: 1.0,
 offerSpin: 0.7,
 searchSpin: 0.8,
+
+bookingSpin: 1.2,
+bookingReach: 0.8,
 showOpen: 1.8,
 perform: 4.2,
 result: 5,
@@ -1662,7 +1670,7 @@ fastForward: 3,
 
 reducedMotion: 0.25,
 
-effectKeys: ['eventFlash', 'budgetSpin', 'offerSpin', 'searchSpin', 'gradeSpin', 'reelStagger'],
+effectKeys: ['eventFlash', 'budgetSpin', 'offerSpin', 'searchSpin', 'bookingSpin', 'bookingReach', 'gradeSpin', 'reelStagger'],
 
 
 reelStagger: 0.28,
@@ -2659,6 +2667,7 @@ suspended: !!x.suspended,
 booked: x.booked || null,
 nominatedBy: x.nominatedBy || null,
 surged: !!x.surged,
+hit: x.hit || null,
 tune: singers.tuneOf(s.id),
 
 genreShort: genre && genre.short ? genre.short : '',
@@ -3765,6 +3774,11 @@ Dopa.binds = binds;
 
 
 
+
+
+
+
+
 (function (global) {
 const Dopa = (global.Dopa = global.Dopa || {});
 
@@ -3813,7 +3827,9 @@ for (const slot of cfg().slots) {
 const s = state.singers.find((x) => x.id === draft[slot.key]);
 if (!s) continue;
 const tier = Dopa.util.find(cfg().tiers, cardOf(state, s.id).tier);
-out.push(Object.assign({ slot: slot.key, singerId: s.id }, booking.quote(s), { moved: false, mood: 0, tier: tier.key, prob: tier.prob, hit: false, boost: 0 }));
+const spin = (state.booking.spins || []).find((x) => x.singerId === s.id);
+const hit = !!spin && spin.hit;
+out.push(Object.assign({ slot: slot.key, singerId: s.id }, booking.quote(s), { moved: false, mood: 0, tier: tier.key, prob: tier.prob, hit, boost: hit ? tier.value : 0 }));
 }
 return out;
 };
@@ -4243,6 +4259,64 @@ return recommendIn(state, state.booking.rows);
 booking.recommendedSlots = function (state) {
 const picks = booking.recommend(state).picks;
 return assign(state, Object.keys(picks).map((key) => ({ key, picks: picks[key] })));
+};
+
+
+
+
+
+
+function slice(list, u) {
+const x = u * list.length;
+const i = Math.min(list.length - 1, Math.floor(x));
+return { item: list[i], u: x - i };
+}
+
+
+
+
+
+
+booking.spinOf = function (tier, r) {
+if (r < tier.prob) return { hit: true, reach: false, reels: [tier.symbol, tier.symbol, tier.symbol] };
+const { symbols, reachRate } = cfg().spin;
+const others = (key) => symbols.filter((x) => x !== key);
+const miss = (r - tier.prob) / (1 - tier.prob);
+if (miss < reachRate) return { hit: false, reach: true, reels: [tier.symbol, tier.symbol, slice(others(tier.symbol), miss / reachRate).item] };
+const a = slice(symbols, (miss - reachRate) / (1 - reachRate));
+const b = slice(others(a.item), a.u);
+const c = slice(others(b.item), b.u);
+return { hit: false, reach: false, reels: [a.item, b.item, c.item] };
+};
+
+
+
+booking.spin = function (state, rng) {
+const spins = booking.entriesOf(state).map((b) => {
+const tier = Dopa.util.find(cfg().tiers, b.tier);
+return Object.assign({ slot: b.slot, singerId: b.singerId, tier: tier.key, prob: tier.prob, value: tier.value }, booking.spinOf(tier, rng.next()));
+});
+state.booking.spins = spins;
+state.booking.stage = 'spun';
+return spins;
+};
+
+
+booking.hitsOf = function (rows) {
+const hits = rows.filter((b) => b.hit);
+return { count: hits.length, total: Dopa.util.round(hits.reduce((a, b) => a + b.boost, 0), Dopa.config.rating.decimals) };
+};
+
+
+booking.hitOf = function (state, singerId) {
+const b = (state.bookings || []).find((x) => x.singerId === singerId);
+return b && b.hit ? { tier: b.tier, boost: b.boost } : null;
+};
+
+
+booking.boostOf = function (state, singerId) {
+const hit = booking.hitOf(state, singerId);
+return hit ? hit.boost : 0;
 };
 
 
@@ -5017,6 +5091,11 @@ Dopa.trouble = trouble;
 
 
 
+
+
+
+
+
 (function (global) {
 const Dopa = (global.Dopa = global.Dopa || {});
 
@@ -5400,6 +5479,7 @@ theme,
 themeGens,
 stages,
 star: (singer, i, n) => surgedBoost(state, singer.id, i, n) + lastStageBoost(state, singer.id, i, n),
+hit: (singer) => Dopa.booking.boostOf(state, singer.id),
 guest: guest && state.guest ? { at: state.guest.at, length: state.guest.length, boost: guest.boost } : null,
 shortfall: show.shortfallFactor(state),
 };
@@ -5457,6 +5537,7 @@ us += (c.generationWeights[g] || 0) * v;
 });
 
 us *= eff.shortfall;
+if (act) us += eff.hit(act.singer);
 return { us: Dopa.util.clamp(us, c.clamp[0], c.clamp[1]), gens };
 }
 
@@ -5532,6 +5613,7 @@ if (state.guest) out.push({ kind: 'guest', id: state.guest.id });
 if (state.reuseSet) out.push({ kind: 'reuseSet', id: null });
 for (const id of state.order || []) if (isLastStage(state, id)) out.push({ kind: 'lastStage', id });
 for (const id of state.order || []) if (isSurged(state, id)) out.push({ kind: 'surged', id });
+for (const id of state.order || []) if (Dopa.booking.hitOf(state, id)) out.push({ kind: 'hit', id });
 return out;
 };
 
@@ -5540,7 +5622,7 @@ show.extraTexts = function (state) {
 const t = cfg().texts.extras;
 const fill = Dopa.calendar.fill;
 const keys = show.extraKeys(state);
-const grouped = ['lastStage', 'surged'];
+const grouped = ['lastStage', 'surged', 'hit'];
 const lines = grouped
 .map((kind) => ({ kind, names: keys.filter((x) => x.kind === kind).map((x) => singerOf(state, x.id).name) }))
 .filter((x) => x.names.length)
@@ -5616,6 +5698,8 @@ surged: isSurged(state, id),
 surgedBoost: viewBoost(surgedBoost(state, id, i, n), eff.shortfall),
 lastStage: isLastStage(state, id),
 lastStageBoost: viewBoost(lastStageBoost(state, id, i, n), eff.shortfall),
+hit: !!Dopa.booking.hitOf(state, id),
+hitBoost: Dopa.booking.boostOf(state, id),
 };
 let ended = null;
 if (sh.index >= n) {
@@ -5709,6 +5793,7 @@ surgedClosing: isSurged(state, x.singerId) && isClosingAt(i, list.length),
 lastStage: isLastStage(state, x.singerId),
 lastStageBoost: viewBoost(lastStageBoost(state, x.singerId, i, list.length), shortfall),
 lastStageClosing: isLastStage(state, x.singerId) && isClosingAt(i, list.length),
+hitBoost: Dopa.booking.boostOf(state, x.singerId),
 }));
 }
 function guestAtView(state) {
@@ -5760,7 +5845,7 @@ total: sh.total,
 slots: slotViews(state).map((x, i) => {
 const res = sh.results[i] || null;
 const g = res ? Dopa.util.find(Dopa.config.grades, res.grade) : null;
-return { singerId: x.singerId, team: x.team, timeLabel: x.timeLabel, grade: res ? res.grade : null, gradeLabel: g ? g.label : null, score: res ? res.score : null, time: x.time, slotKey: x.slotKey, booked: x.booked, mood: x.mood, surgedBoost: x.surgedBoost, surgedClosing: x.surgedClosing, lastStage: x.lastStage, lastStageBoost: x.lastStageBoost, lastStageClosing: x.lastStageClosing };
+return { singerId: x.singerId, team: x.team, timeLabel: x.timeLabel, grade: res ? res.grade : null, gradeLabel: g ? g.label : null, score: res ? res.score : null, time: x.time, slotKey: x.slotKey, booked: x.booked, mood: x.mood, surgedBoost: x.surgedBoost, surgedClosing: x.surgedClosing, lastStage: x.lastStage, lastStageBoost: x.lastStageBoost, lastStageClosing: x.lastStageClosing, hitBoost: x.hitBoost };
 }),
 scores: Object.assign({}, sh.scores),
 curve: sh.curve.map((p) => Object.assign({}, p)),
@@ -6469,6 +6554,9 @@ Dopa.growth = growth;
 
 
 
+
+
+
 (function (global) {
 const Dopa = (global.Dopa = global.Dopa || {});
 
@@ -6483,7 +6571,7 @@ return Dopa.util.find(Dopa.config.modes, 'normal') || Dopa.config.modes[0];
 }
 
 function emptyCounts() {
-return { steps: { month: 0, week: 0, day: 0 }, opened: 0, spins: { budget: 0, offer: 0, search: 0 }, show: 0, performs: 0 };
+return { steps: { month: 0, week: 0, day: 0 }, opened: 0, spins: { budget: 0, booking: 0, bookingReach: 0, offer: 0, search: 0 }, show: 0, performs: 0 };
 }
 
 
@@ -6589,7 +6677,9 @@ return [{ type: 'proceed' }].concat(toggles);
 
 
 
+
 function bookingActions(state) {
+if (state.booking.stage === 'spun') return [{ type: 'proceed' }];
 const cards = state.booking.rows.flatMap((r) => r.cards.map((x) => ({ type: 'toggleCandidate', singerId: x.singerId })));
 return [{ type: 'proceed' }].concat(cards, Dopa.config.booking.tiers.map((x) => ({ type: 'pickTier', tier: x.key })));
 }
@@ -7061,6 +7151,22 @@ events.push({ type: 'selected', what: 'booking', value: { row: x.row, picks: x.p
 
 
 
+function spinBooking(state, events) {
+const B = Dopa.booking;
+if (!B.entriesOf(state).length) {
+closeBooking(state, events);
+return;
+}
+const rng = Dopa.rng.create(state.rng);
+const spins = B.spin(state, rng);
+state.rng = rng.save();
+state.counts.spins.booking += spins.length;
+state.counts.spins.bookingReach += spins.filter((x) => x.reach).length;
+events.push(Object.assign({ type: 'bookingSpun', spins: Dopa.util.clone(spins) }, B.hitsOf(B.entriesOf(state))));
+}
+
+
+
 
 function closeBooking(state, events) {
 const B = Dopa.booking;
@@ -7077,7 +7183,8 @@ if (!entries.length) {
 closeEvent(state, events, { kind: 'event', summary: texts.bookingNone, extra });
 return;
 }
-const summary = Dopa.calendar.fill(texts.booking, { count: entries.length, deposit: t.deposit, rest: t.rest });
+const hits = B.hitsOf(entries);
+const summary = Dopa.calendar.fill(hits.count ? texts.bookingHit : texts.booking, { count: entries.length, deposit: t.deposit, rest: t.rest, hits: hits.count, boost: hits.total });
 closeEvent(state, events, { kind: 'money', summary, delta: -Dopa.money.round(t.deposit + t.rest), extra });
 }
 
@@ -7470,7 +7577,7 @@ closeTrouble(state, events, type === 'substitute' ? action.singerId : null);
 if (state.phase === 'budget') closeBudget(state, events);
 else if (state.phase === 'plan') closePlan(state, events);
 else if (state.phase === 'sponsor') closeSponsor(state, events);
-else if (state.phase === 'booking') closeBooking(state, events);
+else if (state.phase === 'booking') (state.booking.stage === 'spun' ? closeBooking : spinBooking)(state, events);
 else if (state.phase === 'stage') closeStage(state, events);
 else if (state.phase === 'offer') closeOffer(state, events);
 else if (state.phase === 'announce') closeAnnounce(state, events);
@@ -7636,8 +7743,8 @@ rows: state.booking.rows.map((r) => {
 const row = Dopa.util.find(c.rows, r.key);
 return { key: r.key, label: row.label, note: row.note, take: row.slots.length, cards: r.cards.map((x) => card(r.key, x)) };
 }),
-spins: null,
-hits: null,
+spins: state.booking.spins ? Dopa.util.clone(state.booking.spins) : null,
+hits: state.booking.spins ? B.hitsOf(entries) : null,
 demands: Dopa.binds.demands(state, entries.map((b) => byId[b.singerId]), full - entries.length),
 slots: c.slots.map((x) => {
 const b = entries.find((y) => y.slot === x.key);
@@ -7899,6 +8006,7 @@ farewellHint: hints.includes(s.id),
 dropped: dropped.includes(s.id),
 booked: Dopa.booking.slotOfSinger(state, s.id),
 surged: state.surged.includes(s.id),
+hit: Dopa.booking.hitOf(state, s.id),
 retiring: Dopa.growth.isRetiring(state, s.id),
 lastStage: Dopa.growth.isLastStage(state, s.id),
 retireAway: Dopa.growth.isAway(state, s.id),
@@ -7950,6 +8058,8 @@ const c = state.counts;
 let sec = c.steps.month * t.month + c.steps.week * t.week + c.steps.day * t.day;
 sec += c.opened * t.eventFlash;
 sec += c.spins.budget * t.budgetSpin + c.spins.offer * t.offerSpin + c.spins.search * t.searchSpin;
+
+sec += c.spins.booking * t.bookingSpin + c.spins.bookingReach * t.bookingReach;
 if (c.show) sec += t.showOpen + t.result;
 sec += c.performs * t.perform;
 
@@ -7964,9 +8074,10 @@ return sec;
 
 const NOTICE_WHEN = {
 
+
 spun: {
-test: (state) => state.phase === 'budget' && !!(state.meeting && state.meeting.spun),
-count: (state, phase) => (state.counts.spins[phase] || 0),
+test: (state) => (state.phase === 'budget' && !!(state.meeting && state.meeting.spun)) || (state.phase === 'booking' && !!state.booking && state.booking.stage === 'spun'),
+count: (state, phase) => (phase === 'booking' ? Math.min(1, state.counts.spins.booking) : state.counts.spins[phase] || 0),
 },
 
 boom: {
@@ -8034,6 +8145,7 @@ Dopa.engine = uta;
 <script>
 /* ---- src/engine/save.js ---- */
 'use strict';
+
 
 
 
@@ -8208,7 +8320,7 @@ return false;
 
 
 const COUNT_STEPS = ['month', 'week', 'day'];
-const COUNT_SPINS = ['budget', 'offer', 'search'];
+const COUNT_SPINS = ['budget', 'booking', 'bookingReach', 'offer', 'search'];
 
 function isNumMap(o, keys) {
 return isRunShape(o) && keys.every((k) => Object.prototype.hasOwnProperty.call(o, k)) && Object.keys(o).every((k) => isNum(o[k]));
@@ -8289,6 +8401,8 @@ if (!has('retiring')) state.retiring = [];
 if (!has('suspended')) state.suspended = [];
 if (!has('binds')) state.binds = [];
 if (!has('broken')) state.broken = [];
+const spins = isRunShape(state.counts) ? state.counts.spins : null;
+if (isRunShape(spins)) for (const k of ['booking', 'bookingReach']) if (!Object.prototype.hasOwnProperty.call(spins, k)) spins[k] = 0;
 }
 
 
@@ -8552,6 +8666,18 @@ take(balanced ? sortBy(list, (a, b) => fillScore(b.s, cover) - fillScore(a.s, co
 }
 
 
+
+const RECOMMENDED = 'recommended';
+function decideStyled(state, acts, style) {
+const want = style === RECOMMENDED ? [] : Dopa.booking.pickTier(state, style);
+const same = want.every((x) => {
+const picks = Dopa.util.find(state.booking.rows, x.row).picks;
+return picks.length === x.picks.length && picks.every((id) => x.picks.includes(id));
+});
+return findAction(acts, same ? { type: 'proceed' } : { type: 'pickTier', tier: style });
+}
+
+
 function decideBooking(v, acts, policy) {
 const want = bookingWant(v, policy);
 const cards = v.booking.rows.flatMap((r) => r.cards.map((x) => ({ id: x.singerId, picked: x.picked, on: want[r.key].includes(x.singerId) })));
@@ -8774,7 +8900,11 @@ return findAction(acts, { type: 'nextYear' }) || findAction(acts, { type: 'toEnd
 
 sim.policies = ['balanced', 'popular'];
 
-sim.decide = function (state, policy) {
+
+sim.styles = [RECOMMENDED, 'favorite', 'longshot'];
+
+
+sim.decide = function (state, policy, style) {
 const E = U();
 const acts = E.actions(state);
 if (!acts.length) return null;
@@ -8786,7 +8916,7 @@ let a = null;
 if (phase === 'plan') a = decidePlan(v, acts, policy);
 else if (phase === 'sponsor') a = decideSponsor(v, acts, policy);
 else if (phase === 'news') a = decideNews(v, acts);
-else if (phase === 'booking') a = decideBooking(v, acts, policy);
+else if (phase === 'booking') a = style ? decideStyled(state, acts, style) : decideBooking(v, acts, policy);
 else if (phase === 'offer') a = decideOffer(v, acts, policy);
 else if (phase === 'stage') a = decideStage(v, acts, policy);
 else if (phase === 'guest') a = decideGuest(v, acts, policy);
@@ -8843,6 +8973,12 @@ cutSingerOffered: track.cutSingerOffered,
 booked: track.booked,
 bookedAsRecommended: track.bookedAsRecommended,
 
+spun: track.spun,
+hits: track.hits,
+hitBoost: track.hitBoost,
+hitsPlayed: track.hitsPlayed,
+hitBoostPlayed: track.hitBoostPlayed,
+
 
 bookingsMoved: track.bookingsMoved,
 bookingsReleased: track.bookingsReleased,
@@ -8868,11 +9004,13 @@ sponsorsBroken: track.sponsorsBroken,
 function newTrack() {
 return {
 leftAtStage: null, guestInvited: false, subCandidates: [], cutOpened: 0, cutSingerOffered: 0, booked: 0, bookedAsRecommended: false,
+spun: 0, hits: 0, hitBoost: 0, hitsPlayed: 0, hitBoostPlayed: 0,
 bookingsMoved: 0, bookingsReleased: 0, surges: 0, surgesBooked: 0, surgesToInvite: 0,
 retires: 0, retiresBooked: 0, retiresAway: 0, lastStagesBooked: 0, lastStagesInvited: 0,
 suspendedBefore: 0, suspendedAfter: 0, sponsorsBroken: 0,
 };
 }
+
 
 sim.playRun = function (options) {
 const E = U();
@@ -8903,7 +9041,7 @@ if (steps >= c.yearStepCap) {
 ended = 'cap';
 break;
 }
-const action = sim.decide(state, policy);
+const action = sim.decide(state, policy, options.style);
 if (!action) {
 ended = 'cap';
 break;
@@ -8923,6 +9061,11 @@ const rec = Dopa.booking.recommendedSlots(state);
 track.booked = ev.picks.length;
 track.bookedAsRecommended = ev.picks.length === Object.keys(rec).length && ev.picks.every((p) => rec[p.slot] === p.singerId);
 }
+else if (ev.type === 'bookingSpun') {
+track.spun = ev.spins.length;
+track.hits = ev.count;
+track.hitBoost = ev.total;
+}
 else if (ev.type === 'bookingMoved') track.bookingsMoved += ev.moves.length;
 else if (ev.type === 'bookingReleased') track.bookingsReleased += 1;
 else if (ev.type === 'sponsorBroken') track.sponsorsBroken += 1;
@@ -8937,9 +9080,12 @@ if (ev.booked) track.retiresBooked += 1;
 if (ev.away) track.retiresAway += 1;
 }
 else if (ev.type === 'suspended') track[ev.before ? 'suspendedBefore' : 'suspendedAfter'] += 1;
-else if (ev.type === 'performed' && ev.lastStage) {
-if (Dopa.booking.isBooked(res.state, ev.singerId)) track.lastStagesBooked += 1;
-else track.lastStagesInvited += 1;
+else if (ev.type === 'performed') {
+if (ev.lastStage) track[Dopa.booking.isBooked(res.state, ev.singerId) ? 'lastStagesBooked' : 'lastStagesInvited'] += 1;
+if (ev.hit) {
+track.hitsPlayed += 1;
+track.hitBoostPlayed += ev.hitBoost;
+}
 }
 else if (ev.type === 'rejected') ended = 'cap';
 }
@@ -8951,7 +9097,7 @@ return { seed: options.seed, mode, policy, years: yearRows.length, ended, yearRo
 const utaMany = function (options) {
 const rows = [];
 const from = options.seedFrom || 1;
-for (let i = 0; i < options.n; i += 1) rows.push(sim.playRun({ seed: from + i, mode: options.mode, policy: options.policy }));
+for (let i = 0; i < options.n; i += 1) rows.push(sim.playRun({ seed: from + i, mode: options.mode, policy: options.policy, style: options.style }));
 return rows;
 };
 
@@ -8982,6 +9128,8 @@ const sc = { troubles: 0, zero: 0, short: 0, cutOpened: 0, cutSinger: 0 };
 const subWant = Dopa.config.trouble.substitute.candidates;
 
 const bk = { sum: 0, firstSame: 0 };
+
+const ht = { spun: 0, hits: 0, boost: 0, played: 0, playedBoost: 0 };
 
 const pr = { moved: 0, released: 0, surges: 0, surgesBooked: 0, invite: 0 };
 
@@ -9042,6 +9190,11 @@ if (k < subWant) sc.short += 1;
 }
 bk.sum += y.booked || 0;
 if (y.year === 1 && y.bookedAsRecommended) bk.firstSame += 1;
+ht.spun += y.spun || 0;
+ht.hits += y.hits || 0;
+ht.boost += y.hitBoost || 0;
+ht.played += y.hitsPlayed || 0;
+ht.playedBoost += y.hitBoostPlayed || 0;
 if (y.bookingsMoved) pr.moved += 1;
 if (y.bookingsReleased) pr.released += 1;
 pr.surges += y.surges || 0;
@@ -9119,6 +9272,13 @@ cutSingerRate: per(sc.cutSinger, sc.cutOpened),
 
 bookedMean: per(bk.sum, t.years),
 bookedSameFirstRate: per(bk.firstSame, t.firstCount),
+
+
+hitsMean: per(ht.hits, t.years),
+hitRate: per(ht.hits, ht.spun),
+hitBoostMean: per(ht.boost, t.years),
+hitsPlayedMean: per(ht.played, t.years),
+hitBoostPlayedMean: per(ht.playedBoost, t.years),
 
 
 movedYearRate: per(pr.moved, t.years),

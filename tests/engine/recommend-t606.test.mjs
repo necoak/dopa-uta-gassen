@@ -295,6 +295,7 @@ test('(5) notice：予算会議は回したあとだけ、ニュースは好調�
       let want = null;
       if (s.phase === 'budget' && s.meeting && s.meeting.spun) want = HOLD;
       if (s.phase === 'news' && s.news.kind === 'boom') want = HOLD;
+      if (s.phase === 'booking' && s.booking.stage === 'spun') want = HOLD; // T-716（企画書16.8）：出演交渉のスロットの結果
       // T-619（11.3 (r3)）：打診のそろったあと・本番の全員のあと・ケチ進行で0以上に戻ったあとも（前の期待：この3つは null）
       if (s.phase === 'offer' && s.cast.length >= Dopa.casting.need()) want = HOLD;
       if (s.phase === 'show' && s.show.index >= s.show.total) want = HOLD;
@@ -308,7 +309,7 @@ test('(5) notice：予算会議は回したあとだけ、ニュースは好調�
       s = D.apply(s, Dopa.sim.decide(s, 'balanced') || acts[0]).state;
     }
   }
-  for (const k of ['budget', 'budget:notice', 'news:notice', 'plan', 'sponsor', 'offer', 'offer:notice', 'stage', 'announce', 'order', 'show', 'show:notice', 'result', 'year']) assert.ok(seen[k], `${k} を通っていない`);
+  for (const k of ['budget', 'budget:notice', 'news:notice', 'plan', 'sponsor', 'booking', 'booking:notice', 'offer', 'offer:notice', 'stage', 'announce', 'order', 'show', 'show:notice', 'result', 'year']) assert.ok(seen[k], `${k} を通っていない`);
   assert.ok(scandal > 0, '不祥事のニュースを通っていない');
 });
 

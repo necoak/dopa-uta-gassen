@@ -24,6 +24,7 @@
 //   世代の取りこぼしの係数（shortfallFactor。T-117）は、本番に出る出場者の reach から決まる（乱数を引かない）
 //   今年の話題（state.surged。D-079。T-704）の上乗せは、だれが急上昇したかと曲順の位置だけで決まる（乱数を引かない）
 //   ラストステージ（state.retiring。T-705）の上乗せも、だれが引退の場にしたかと曲順の位置だけで決まる（乱数を引かない）
+//   出演交渉の当たり（state.bookings の boost。T-716）の上乗せは、だれが当たったかだけで決まる（位置によらない。乱数を引かない。引くのは春の spin）
 //
 // 企画書16節の文 → 式（7E7。ほかは booking.js の頭の注）：
 //   16.4「本番に出ると、その歌手の時間の視聴率に上乗せがあり、トリ・大トリに置くと上乗せが大きい」 → surgedBoost・slotBoost（config.show.surged）。
@@ -35,10 +36,14 @@
 //   16.7「（打診で受けてもらった）その歌手は大トリを求める（ほかの歌手の曲順の調整＝しわ寄せ）」 → initialOrder（大トリの位置に置く。そこにいた
 //        声がけした歌手はほかの出場者と同じ決まりで置き直され、確定すれば booking.moves の「動かした」になる）
 //
+//   16.8「当たれば、本番でその歌手の時間の視聴率に上乗せ」「世代の取りこぼしで減らさない」 → pointAt（その歌手が歌う時間の自局の数字に、取りこぼしの
+//        係数を掛けたあとで booking.boostOf を足す。世代ごとの数字（gens）には足さない）。expectedAvg・outlook にも同じ額が入る
+//
 // view と performed に出す上乗せの数（surgedBoost・lastStageBoost。宿題 H-072）：自局の数字には、足したあとで世代の取りこぼしの係数
 // （shortfallFactor）が掛かる。だから、掛けたあとの「実際に効く数」（viewBoost）を出す。係数は出場者の届き方だけで決まり、曲順・出来・乱数に
 // よらないので、曲順を決める前の見込みと本番が同じ数になる（あとで降板・代役があれば、そのときの出場者で変わる）。
-// 視聴率の計算（stageFor）は、いままでどおり掛ける前の数を足してから掛ける（本番の値は変わらない）
+// 視聴率の計算（stageFor）は、いままでどおり掛ける前の数を足してから掛ける（本番の値は変わらない）。
+// 出演交渉の当たり（hitBoost。T-716）は係数の外で足すので、札に出した数がそのまま「実際に効く数」
 
 (function (global) {
   const Dopa = (global.Dopa = global.Dopa || {});
@@ -423,6 +428,7 @@
       themeGens,
       stages,
       star: (singer, i, n) => surgedBoost(state, singer.id, i, n) + lastStageBoost(state, singer.id, i, n), // 今年の話題とラストステージ
+      hit: (singer) => Dopa.booking.boostOf(state, singer.id), // 出演交渉の当たり（T-716。取りこぼしの係数の外で足す）
       guest: guest && state.guest ? { at: state.guest.at, length: state.guest.length, boost: guest.boost } : null,
       shortfall: show.shortfallFactor(state),
     };
@@ -480,6 +486,7 @@
     });
     // 世代の取りこぼし：自局の数字（世代ごとの数字を重みで足したもの）に掛ける。世代ごとの数字（gens）にはかけない
     us *= eff.shortfall;
+    if (act) us += eff.hit(act.singer); // 出演交渉の当たりは、掛けたあとに足す（札の数字のとおりに効く。D-087 (c1)）
     return { us: Dopa.util.clamp(us, c.clamp[0], c.clamp[1]), gens };
   }
 
@@ -544,8 +551,8 @@
     return { slots: show.slots(state), extras: show.extraKeys(state) };
   };
 
-  // 本番の効き目のキー（showStarted.extras。[{ kind, id }]。kind は host・stage・guest・reuseSet・lastStage・surged、id は reuseSet では null、
-  // surged（今年の話題。D-079）と lastStage（ラストステージ。T-705）では曲順にいる歌手の id で、出る順に1人1つ）
+  // 本番の効き目のキー（showStarted.extras。[{ kind, id }]。kind は host・stage・guest・reuseSet・lastStage・surged・hit、id は reuseSet では null、
+  // surged（今年の話題。D-079）と lastStage（ラストステージ。T-705）と hit（出演交渉の当たり。T-716）では曲順にいる歌手の id で、出る順に1人1つ）
   show.extraKeys = function (state) {
     const ch = state.choices || { stage: [] };
     const out = [];
@@ -555,15 +562,16 @@
     if (state.reuseSet) out.push({ kind: 'reuseSet', id: null });
     for (const id of state.order || []) if (isLastStage(state, id)) out.push({ kind: 'lastStage', id });
     for (const id of state.order || []) if (isSurged(state, id)) out.push({ kind: 'surged', id });
+    for (const id of state.order || []) if (Dopa.booking.hitOf(state, id)) out.push({ kind: 'hit', id });
     return out;
   };
 
-  // 本番の効き目の文（view の show.extras）。ラストステージと今年の話題は、何人いてもそれぞれ1つの文にまとめる
+  // 本番の効き目の文（view の show.extras）。ラストステージ・今年の話題・出演交渉の当たりは、何人いてもそれぞれ1つの文にまとめる
   show.extraTexts = function (state) {
     const t = cfg().texts.extras;
     const fill = Dopa.calendar.fill;
     const keys = show.extraKeys(state);
-    const grouped = ['lastStage', 'surged'];
+    const grouped = ['lastStage', 'surged', 'hit'];
     const lines = grouped
       .map((kind) => ({ kind, names: keys.filter((x) => x.kind === kind).map((x) => singerOf(state, x.id).name) }))
       .filter((x) => x.names.length)
@@ -639,6 +647,8 @@
       surgedBoost: viewBoost(surgedBoost(state, id, i, n), eff.shortfall), // その上乗せ（実際に効く分。%ポイント。なければ 0。H-072）
       lastStage: isLastStage(state, id), // T-705（企画書16.5）：ラストステージだったか
       lastStageBoost: viewBoost(lastStageBoost(state, id, i, n), eff.shortfall), // その上乗せ（同じ）
+      hit: !!Dopa.booking.hitOf(state, id), // T-716（企画書16.8）：出演交渉のスロットが当たった歌手か
+      hitBoost: Dopa.booking.boostOf(state, id), // その上乗せ（係数を掛けないので、札の数字のまま。なければ 0）
     };
     let ended = null;
     if (sh.index >= n) {
@@ -704,7 +714,7 @@
   };
 
   // view の曲順の枠（[{ singerId, team, time, timeLabel, slotKey, booked, mood, surgedBoost, surgedClosing,
-  // lastStage, lastStageBoost, lastStageClosing }]）と、呼んだ急な話の時刻（{ time, timeLabel } | null）。
+  // lastStage, lastStageBoost, lastStageClosing, hitBoost }]）と、呼んだ急な話の時刻（{ time, timeLabel } | null）。
   // view の order と show が同じ関数から出す（式を2か所に持たない。docs/api.md 7節「view の書き足し（M4。T-401）」の (n2)）
   // T-704（docs/api.md 12.3 (w5)）：slotKey はその位置の枠のキー（声がけの枠でない位置は null）、booked はその歌手の約束の枠のキー（声がけしていなければ
   // null）、mood はその歌手のいまの機嫌（0 か負の数。曲順を確定する前は 0）。
@@ -732,6 +742,7 @@
       lastStage: isLastStage(state, x.singerId),
       lastStageBoost: viewBoost(lastStageBoost(state, x.singerId, i, list.length), shortfall),
       lastStageClosing: isLastStage(state, x.singerId) && isClosingAt(i, list.length),
+      hitBoost: Dopa.booking.boostOf(state, x.singerId), // T-716：出演交渉の当たりの上乗せ（位置によらない。なければ 0）
     }));
   }
   function guestAtView(state) {
@@ -783,7 +794,7 @@
       slots: slotViews(state).map((x, i) => {
         const res = sh.results[i] || null;
         const g = res ? Dopa.util.find(Dopa.config.grades, res.grade) : null;
-        return { singerId: x.singerId, team: x.team, timeLabel: x.timeLabel, grade: res ? res.grade : null, gradeLabel: g ? g.label : null, score: res ? res.score : null, time: x.time, slotKey: x.slotKey, booked: x.booked, mood: x.mood, surgedBoost: x.surgedBoost, surgedClosing: x.surgedClosing, lastStage: x.lastStage, lastStageBoost: x.lastStageBoost, lastStageClosing: x.lastStageClosing };
+        return { singerId: x.singerId, team: x.team, timeLabel: x.timeLabel, grade: res ? res.grade : null, gradeLabel: g ? g.label : null, score: res ? res.score : null, time: x.time, slotKey: x.slotKey, booked: x.booked, mood: x.mood, surgedBoost: x.surgedBoost, surgedClosing: x.surgedClosing, lastStage: x.lastStage, lastStageBoost: x.lastStageBoost, lastStageClosing: x.lastStageClosing, hitBoost: x.hitBoost };
       }),
       scores: Object.assign({}, sh.scores),
       curve: sh.curve.map((p) => Object.assign({}, p)),

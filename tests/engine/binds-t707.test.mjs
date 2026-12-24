@@ -10,7 +10,7 @@ import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 const { loadEngine } = require('../helpers/engine.js');
-const { draftOf, unpick, pickAt } = require('../helpers/booking.js');
+const { withSpins, draftOf, unpick, pickAt, closeBooking } = require('../helpers/booking.js');
 const M6 = require('./fixtures/m6-save.json');
 const T706 = require('./fixtures/t706-save.json'); // T-706 の版（23683ec）で書いた保存（binds なし。seed 2 の1年目・balanced の3年目の始めと、seed 1・popular で条件を落とした年の次の年の始め）
 
@@ -436,7 +436,7 @@ test('(9) M6・T-706 の形の保存（binds なし）は空で埋めて読み�
       const s = Dopa.save.resume(parsed.run);
       assert.ok(s, `${name} ${key}`);
       assert.deepEqual([plain(s.binds), s.v], [[], 1]);
-      if (name === 'T-706') assert.deepEqual(plain(s), Object.assign(plain(parsed.run), { binds: [], broken: [] }), 'ほかは変わらない');
+      if (name === 'T-706') assert.deepEqual(plain(s), withSpins(Object.assign(plain(parsed.run), { binds: [], broken: [] })), 'ほかは変わらない');
       for (const way of ['first', 'balanced', 'popular']) {
         const x = run(U, s, (q) => q.year > s.year || q.phase === 'ending', (q, acts) => (way === 'first' ? acts[0] : Dopa.sim.decide(q, way)));
         if (x.phase === 'ending') continue;
@@ -477,7 +477,7 @@ test('(10) 同じ歩みの中で、引退を宣言した歌手がそのあと活
     const E = D.engine;
     let s = toPhase(E, E.create({ seed }), 'booking');
     s = pickAt(E, s, { tori: draftOf(E, s).tori });
-    s = step(E, s, { type: 'proceed' }).state;
+    s = closeBooking(E, s).state;
     const id = s.bookings[0].singerId;
     s.farewellHints = [id];
     return [s, id];

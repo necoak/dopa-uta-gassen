@@ -681,7 +681,7 @@
   };
 
   // extra: { cast, team, farewellHint, dropped, theme, booked, surged }（今年の出場者か・組・引退のほのめかし・今年降板したか（T-204。(v1)）・
-  // テーマに合うかを見るテーマ（config.plan.themes の1つか null。T-603。(q4)）。今年声をかけた枠のキー（T-703）、今年急上昇したか（D-079）。
+  // テーマに合うかを見るテーマ（config.plan.themes の1つか null。T-603。(q4)）。今年声をかけた枠のキー（T-703）、今年急上昇したか（D-079）、出演交渉の当たり hit（T-716）。
   // 年の進行のエンジンが渡す。省けば false / null / false / false / null / null / false）
   singers.view = function (s, relations, extra) {
     const config = Dopa.config;
@@ -725,6 +725,7 @@
       booked: x.booked || null, // T-703（docs/api.md 12.2 (v3)）：今年声をかけた枠のキー（config.booking.slots）
       nominatedBy: x.nominatedBy || null, // T-707（docs/api.md 11.5 (t3)）：今年、契約したスポンサーの指名の歌手なら、そのスポンサーの id
       surged: !!x.surged, // T-704（企画書16.4。D-079）：今年急上昇した（今年の話題）
+      hit: x.hit || null, // T-716（企画書16.8。docs/api.md 12.9）：今年の出演交渉のスロットの当たり { tier, boost } | null
       tune: singers.tuneOf(s.id), // M4（T-401。(n1)）：曲の番号
       // T-603（docs/api.md 11.2 (q1)〜(q4)・11.7 (u2)。足すだけ。乱数を引かない）
       genreShort: genre && genre.short ? genre.short : '', // (q1) ジャンルの短い字

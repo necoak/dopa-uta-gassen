@@ -13,6 +13,7 @@
 // M7（T-704。企画書16.3。docs/api.md 12.6）で create の state に grudges（約束を破られた歌手。年をまたいで残す）が増えた。T-703 までの形の保存になければ空で埋める（fillNew）。版は変えていない。
 // M7（T-704 の足し分。企画書16.4。D-079）で create の state に surged（今年急上昇した歌手。年の始めは空）が増えた。なければ空で埋める（fillNew）。版は変えていない。
 // M7（T-705。企画書16.5。docs/api.md 12.6）で create の state に retiring（今年引退を宣言した歌手。年の始めは空）が増えた。なければ空で埋める（fillNew）。版は変えていない。
+// M7（T-716。企画書16.8。docs/api.md 12.9）で counts.spins に booking・bookingReach（出演交渉のスロットを回した組・リーチの組の数。年の始めは 0）が増えた。なければ 0 で埋める（fillNew）。版は変えていない。
 
 (function (global) {
   const Dopa = (global.Dopa = global.Dopa || {});
@@ -173,7 +174,7 @@
   //   broken：[{ sponsorId: 文字列, amount: 数, … }]（T-707。同じ注。年の始めは空）
   // create がこれらの形を変えたら、ここも直す（tests/engine/save.test.mjs が create の形と同じかを見る）
   const COUNT_STEPS = ['month', 'week', 'day'];
-  const COUNT_SPINS = ['budget', 'offer', 'search'];
+  const COUNT_SPINS = ['budget', 'booking', 'bookingReach', 'offer', 'search'];
 
   function isNumMap(o, keys) {
     return isRunShape(o) && keys.every((k) => Object.prototype.hasOwnProperty.call(o, k)) && Object.keys(o).every((k) => isNum(o[k]));
@@ -254,6 +255,8 @@
     if (!has('suspended')) state.suspended = []; // T-706：活動自粛のない版の保存（年の始めなので空でよい）
     if (!has('binds')) state.binds = []; // T-707：スポンサーの縛りのない版の保存（年の始めなので空でよい。budgetPenalty に条件を落とした分が入っていても、そのまま引く＝D-065 (9)）
     if (!has('broken')) state.broken = []; // T-707 の2回目：縛りを破って降りられたスポンサーの記録のない版の保存（年の始めなので空でよい）
+    const spins = isRunShape(state.counts) ? state.counts.spins : null;
+    if (isRunShape(spins)) for (const k of ['booking', 'bookingReach']) if (!Object.prototype.hasOwnProperty.call(spins, k)) spins[k] = 0; // T-716：出演交渉のスロットのない版の保存
   }
 
   // state → 保存する run（年の始めの state の写し。JSON で往復できる素のオブジェクト）。年の始めでなければ null

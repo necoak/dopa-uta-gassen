@@ -456,7 +456,7 @@ const NESTED_BAD = [
   ['money.decided がない', (r) => delete r.money.decided],
   ['money.meeting が null', (r) => (r.money.meeting = null)],
   ['money.meeting が文字列', (r) => (r.money.meeting = '0')],
-  // counts（uta.js の emptyCounts：{ steps: { month, week, day }, opened, spins: { budget, offer, search }, show, performs }）
+  // counts（uta.js の emptyCounts：{ steps: { month, week, day }, opened, spins: { budget, booking, bookingReach, offer, search }, show, performs }）
   ['counts.steps がない', (r) => delete r.counts.steps],
   ['counts.steps が null', (r) => (r.counts.steps = null)],
   ['counts.steps が数', (r) => (r.counts.steps = 0)],
@@ -519,13 +519,16 @@ test('T-409 resume：money.adjust が文字列の run は null（D-052 (2)。T-3
   assert.equal(S.resume(run), null);
 });
 
-test('T-409 resume：入れ子の検査が見る counts のキーは create の counts と同じ（steps・spins のキーを1つ消すと null）', () => {
+test('T-409 resume：入れ子の検査が見る counts のキーは create の counts と同じ（steps・spins のキーを1つ消すと null。T-716 で足した2つは、前の版の保存のために 0 で埋めて読む）', () => {
   const c = YEAR1.counts;
+  const FILLED = ['booking', 'bookingReach'];
   assert.deepEqual(Object.keys(c), ['steps', 'opened', 'spins', 'show', 'performs']);
   for (const k of Object.keys(c)) assert.equal(S.resume(badRun((r) => delete r.counts[k])), null, 'counts.' + k + ' がなくても読めた');
   for (const group of ['steps', 'spins']) {
     for (const k of Object.keys(c[group])) {
-      assert.equal(S.resume(badRun((r) => delete r.counts[group][k])), null, 'counts.' + group + '.' + k + ' がなくても読めた');
+      const less = S.resume(badRun((r) => delete r.counts[group][k]));
+      if (group === 'spins' && FILLED.includes(k)) assert.deepEqual(plain(less), plain(YEAR1));
+      else assert.equal(less, null, 'counts.' + group + '.' + k + ' がなくても読めた');
       assert.equal(S.resume(badRun((r) => (r.counts[group][k] = 'x'))), null, 'counts.' + group + '.' + k + ' が "x" でも読めた');
     }
   }

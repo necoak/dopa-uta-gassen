@@ -66,8 +66,9 @@
 // state の broken、履歴の目立つ行）。押す前の見込みは view の booking・offer.rows[].release・announce・order の breaks・leftAfterBreaks で、確定と同じ関数
 // （binds.preview・settle）。view の policy.binds・result.sponsorBroken、おまかせの打診の出演の要求の分（casting.demandPick）。どれも本筋の乱数を引かない
 // T-716 で変えたもの（M7。企画書16.8。docs/api.md 12.9。D-086・D-087）：出演交渉（phase booking）は、枠ごとに3人までの候補（state.booking.rows）から選ぶ。
-// 操作 toggleCandidate・pickTier、view の booking（rows・demands・recommended）。決まりは booking.js・binds.js の頭の注。1回目は候補と選び方だけで、
-// スロット（stage 'spun'・spins・hits）と本番の上乗せは2回目
+// 操作 toggleCandidate・pickTier、view の booking（rows・demands・recommended）。決まりは booking.js・binds.js の頭の注。2回目は出演交渉のスロット：
+// 1回目の proceed で回して（bookingSpun。stage 'spun'。知らせだけの画面）、2回目の proceed で閉じる（いままでの bookingClosed の並び）。だれも選んでいなければ回さずに
+// 閉じる。view の booking.spins・hits、singers[].hit、order・show の slots[].hitBoost、performed の hit・hitBoost、counts.spins の booking・bookingReach
 // H-074 (1)：同じ歩みの中で引退宣言のあとに活動自粛になったら、宣言をなかったことにする（growth.unannounce）
 //
 // state の形（JSON にできる素の値だけ）：
@@ -112,9 +113,9 @@
 //     ending: { reason } | null, finished,                        // 終わり（retire・toEnding で ending、finish で finished が true。T-109）
 //     feed: [feedItem],                                          // 今年の履歴（古い順。月の見出しは持たず、view で入れる）。行の大事さ（major・alert）は行を作ったときに決めて変えない（T-609）
 //     counts }                                                   // 今年の秒数の材料（企画書 I5。下の yearSeconds）
-//   counts = { steps: { month, week, day }, opened, spins: { budget, offer, search }, show, performs }
+//   counts = { steps: { month, week, day }, opened, spins: { budget, booking, bookingReach, offer, search }, show, performs }
 //     steps：advance の歩みの回数を、その歩みの進み方ごとに。opened：eventOpened を出した回数（予定・勝手に起きたもの・ケチ進行）。
-//     spins：スロットの回数（予算会議・打診の返事・代わりのスポンサー探し）。show：本番に入ったら 1。performs：perform の回数
+//     spins：スロットの回数（予算会議・出演交渉で回した組・打診の返事・代わりのスポンサー探し）。bookingReach は出演交渉でリーチになった組の数。show：本番に入ったら 1。performs：perform の回数
 //
 // 乱数を引く順（変えると、同じシードの結果が全部変わる。docs/api.md 1節）：
 //   create：singers.createRoster（singers.js の順）。Dopa.singers.fromSeed(seed) と同じ顔ぶれになる
@@ -160,6 +161,8 @@
 //   そのあとの (a)(b) を引かない。おまかせは打診1回に1つのままで、だれに頼むかが変わる
 //   T-716 の1回目（企画書16.8）：引く場所・数は変えていない（候補もおすすめも乱数を引かない）。変わったのは、(4) rollAmbient の急上昇の「だれに」が pick から
 //   weighted になったこと（引く数は同じ1つ）と、開いたときに選ばれている歌手。1年目は5月26日まで T-707 までと同じ乱数・同じ state
+//   T-716 の2回目（企画書16.8）：出演交渉の1回目の proceed で、選んだ歌手の数だけ next を引く（枠の並び＝曲順の前から。booking.spin。だれも選んで
+//   いなければ引かない）。2回目の proceed（閉じる）は引かない。1年目は5月26日の proceed の前まで T-716 の1回目と同じ乱数・同じ state（足した counts の0のほか）
 //   searchSponsor：chance(news.search.prob) を1回
 //   inviteGuest・passGuest・cut・ケチ進行に入るとき・shrink・substitute：乱数を引かない
 //   spinBudget：money.spinBudget の順
@@ -187,7 +190,7 @@
   }
 
   function emptyCounts() {
-    return { steps: { month: 0, week: 0, day: 0 }, opened: 0, spins: { budget: 0, offer: 0, search: 0 }, show: 0, performs: 0 };
+    return { steps: { month: 0, week: 0, day: 0 }, opened: 0, spins: { budget: 0, booking: 0, bookingReach: 0, offer: 0, search: 0 }, show: 0, performs: 0 };
   }
 
   // 年の始め（4月1日、day 0）の、年ごとに空にするもの
@@ -293,7 +296,9 @@
 
   // 出演交渉の操作（T-716。企画書16.8。docs/api.md 12.9）。先頭は proceed（全部空けても進める）。続けて、札ごとの toggleCandidate（行・札の並び）、
   // 列でまとめて選ぶ pickTier（config.booking.tiers の並び）
+  // 回したあと（stage 'spun'）は proceed だけ（もう選び直せない）
   function bookingActions(state) {
+    if (state.booking.stage === 'spun') return [{ type: 'proceed' }];
     const cards = state.booking.rows.flatMap((r) => r.cards.map((x) => ({ type: 'toggleCandidate', singerId: x.singerId })));
     return [{ type: 'proceed' }].concat(cards, Dopa.config.booking.tiers.map((x) => ({ type: 'pickTier', tier: x.key })));
   }
@@ -763,7 +768,23 @@
     }
   }
 
-  // 声がけ会議を閉じる（T-703。企画書16.3・16.7。docs/api.md 12.2）：声がけ料を払い、発表で払う残りを取り分ける（booking.withPicks）。
+  // 出演交渉で回す（1回目の proceed。T-716。企画書16.8。docs/api.md 12.9）：札を固め、選んだ歌手ごとのスロットの結果を決める（booking.spin。乱数は1組に1つ）。
+  // お金・約束・スポンサーの縛りはまだ動かない（動くのは2回目の proceed の closeBooking）。だれも選んでいなければ、回さずにそのまま閉じる
+  function spinBooking(state, events) {
+    const B = Dopa.booking;
+    if (!B.entriesOf(state).length) {
+      closeBooking(state, events);
+      return;
+    }
+    const rng = Dopa.rng.create(state.rng);
+    const spins = B.spin(state, rng);
+    state.rng = rng.save();
+    state.counts.spins.booking += spins.length;
+    state.counts.spins.bookingReach += spins.filter((x) => x.reach).length;
+    events.push(Object.assign({ type: 'bookingSpun', spins: Dopa.util.clone(spins) }, B.hitsOf(B.entriesOf(state))));
+  }
+
+  // 出演交渉を閉じる（回したあとの proceed。T-703。企画書16.3・16.7。docs/api.md 12.2）：声がけ料を払い、発表で払う残りを取り分ける（booking.withPicks）。
   // bookingClosed →（T-707：指名を守っていなければ sponsorBroken →）eventClosed → fed（→ 残りが0を割っていれば、すぐケチ進行。closeEvent のいまの決まり）。
   // eventClosed の delta は声がけの分だけ（撤退で減った分は sponsorBroken の amount と、その履歴の行の delta。発表・曲順の確定も同じ）
   function closeBooking(state, events) {
@@ -781,7 +802,8 @@
       closeEvent(state, events, { kind: 'event', summary: texts.bookingNone, extra });
       return;
     }
-    const summary = Dopa.calendar.fill(texts.booking, { count: entries.length, deposit: t.deposit, rest: t.rest });
+    const hits = B.hitsOf(entries); // T-716：当たりがあれば、組の数と上乗せの合計も文に入れる
+    const summary = Dopa.calendar.fill(hits.count ? texts.bookingHit : texts.booking, { count: entries.length, deposit: t.deposit, rest: t.rest, hits: hits.count, boost: hits.total });
     closeEvent(state, events, { kind: 'money', summary, delta: -Dopa.money.round(t.deposit + t.rest), extra });
   }
 
@@ -1174,7 +1196,7 @@
       if (state.phase === 'budget') closeBudget(state, events);
       else if (state.phase === 'plan') closePlan(state, events);
       else if (state.phase === 'sponsor') closeSponsor(state, events);
-      else if (state.phase === 'booking') closeBooking(state, events);
+      else if (state.phase === 'booking') (state.booking.stage === 'spun' ? closeBooking : spinBooking)(state, events);
       else if (state.phase === 'stage') closeStage(state, events);
       else if (state.phase === 'offer') closeOffer(state, events);
       else if (state.phase === 'announce') closeAnnounce(state, events);
@@ -1340,8 +1362,8 @@
         const row = Dopa.util.find(c.rows, r.key);
         return { key: r.key, label: row.label, note: row.note, take: row.slots.length, cards: r.cards.map((x) => card(r.key, x)) };
       }),
-      spins: null, // スロットの結果と当たりの合計は T-716 の2回目
-      hits: null,
+      spins: state.booking.spins ? Dopa.util.clone(state.booking.spins) : null, // スロットの結果（回る順）。回す前は null
+      hits: state.booking.spins ? B.hitsOf(entries) : null, // 当たった組の数と上乗せの合計 { count, total }
       demands: Dopa.binds.demands(state, entries.map((b) => byId[b.singerId]), full - entries.length),
       slots: c.slots.map((x) => {
         const b = entries.find((y) => y.slot === x.key);
@@ -1603,6 +1625,7 @@
           dropped: dropped.includes(s.id),
           booked: Dopa.booking.slotOfSinger(state, s.id), // T-703（(v3)）：今年声をかけた枠
           surged: state.surged.includes(s.id), // T-704（D-079）：今年急上昇した（今年の話題）
+          hit: Dopa.booking.hitOf(state, s.id), // T-716（12.9）：出演交渉のスロットの当たり
           retiring: Dopa.growth.isRetiring(state, s.id), // T-705（(x3)）：今年、引退を宣言した
           lastStage: Dopa.growth.isLastStage(state, s.id),
           retireAway: Dopa.growth.isAway(state, s.id),
@@ -1654,6 +1677,8 @@
     let sec = c.steps.month * t.month + c.steps.week * t.week + c.steps.day * t.day;
     sec += c.opened * t.eventFlash;
     sec += c.spins.budget * t.budgetSpin + c.spins.offer * t.offerSpin + c.spins.search * t.searchSpin;
+    // T-716（12.9）：出演交渉は、選んだ組が1組ずつ順に回る。リーチの組は長い
+    sec += c.spins.booking * t.bookingSpin + c.spins.bookingReach * t.bookingReach;
     if (c.show) sec += t.showOpen + t.result;
     sec += c.performs * t.perform;
     // T-606（11.3 (r2)・9.5節）：知らせだけの画面で、触らずに自分で戻るまでの待ち（noticeHold × 回数）。回数は NOTICE_WHEN の count
@@ -1667,10 +1692,11 @@
   // yearSeconds の材料）を持つ。どれも乱数を引かず、state を書き換えない。T-619 で when を足した（full・done・recovered。offer・show・cut）
   // ---------------------------------------------------------------------------
   const NOTICE_WHEN = {
-    // スロットを回したあと（budget の meeting.spun）。回数は counts.spins の同じ phase の数
+    // スロットを回したあと（budget の meeting.spun、booking の stage 'spun'）。回数は counts.spins の同じ phase の数。
+    // booking（T-716）は1つの画面で選んだ組の分だけ回すので、回した年なら 1
     spun: {
-      test: (state) => state.phase === 'budget' && !!(state.meeting && state.meeting.spun),
-      count: (state, phase) => (state.counts.spins[phase] || 0),
+      test: (state) => (state.phase === 'budget' && !!(state.meeting && state.meeting.spun)) || (state.phase === 'booking' && !!state.booking && state.booking.stage === 'spun'),
+      count: (state, phase) => (phase === 'booking' ? Math.min(1, state.counts.spins.booking) : state.counts.spins[phase] || 0),
     },
     // スポンサーのニュースの好調。回数は今年の好調（1年に1回まで）
     boom: {

@@ -366,6 +366,10 @@ test('3 create の state は T-151 と同じ（歌手の個人差のキー feeJi
     assert.equal(s.rng, want.rng, `シード ${seed}：create のあとの乱数`);
     // T-701（企画書16.1）：T-153 で足したキー（state.train と counts.spins.train）がなくなった（前の期待：null と 0 で、除いて比べた）
     assert.ok(!('train' in s) && !('train' in s.counts.spins));
+    // T-716（企画書16.8）で足したキー（出演交渉で回した組・リーチの組の数。年の始めは 0）を除く
+    assert.deepEqual([s.counts.spins.booking, s.counts.spins.bookingReach], [0, 0]);
+    delete s.counts.spins.booking;
+    delete s.counts.spins.bookingReach;
     // T-703（企画書16.2）で足したキー（声がけ。年の始めは空）を除く
     assert.deepEqual([s.booking, s.bookings], [null, []]);
     delete s.booking;

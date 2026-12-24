@@ -417,7 +417,7 @@
     { key: 'budget', label: '予算会議' },
     { key: 'plan', label: '企画会議' },
     { key: 'sponsor', label: 'スポンサー営業' },
-    { key: 'booking', label: '声がけ会議' }, // T-703（企画書16.2。スポンサー営業のあと。D-074 (b3)）
+    { key: 'booking', label: '出演交渉' }, // T-703（企画書16.2。スポンサー営業のあと。D-074 (b3)）。名前は T-716（16.8）で「声がけ会議」から替えた
     { key: 'offer', label: '歌手の打診' },
     { key: 'stage', label: '演出の発注' },
     { key: 'announce', label: '出場歌手の発表' },
@@ -818,7 +818,7 @@
   //   cards … 1行の札の上限（「各枠で3人まで」）
   //   tiers … 札の段（行の中の人気の高い順）。prob は当たりの確率、value は当たりの上乗せ（%ポイント）、symbol はそのときのリールの目。どちらも仮（T-708 で決める）
   //   build … 候補の作り方の行の並び。first は1枚目を入れる順（人気の高い人から。イベント枠はテーマに合う人なのでいちばん先）、shrink は顔ぶれが足りない年に札を減らす順
-  //   spin … スロットの目の種類と、外れたときにリーチになる割合（仮。見本 docs/mock/singer-pick.html の値。使うのは T-716 の2回目）
+  //   spin … スロットの目の種類（reels の決め方は booking.js の spinOf）と、外れたときにリーチ（はじめの2つがその段の目でそろう）になる割合（仮。見本 docs/mock/singer-pick.html の値）
   //   labels … ひと言の札。並びが優先順で、当てはまるものを labelMax 個まで（イベント枠の行だけ「テーマに合う」を先頭に）。text は「くわしく」の説明。
   //     when は書いてある条件のどれか1つに当てはまれば付く：traits 持ち味、buzz 勢いがこれ以上、gens いちばん届く世代、tiers 格、themeFit 今年のテーマに合う、
   //     stability 安定度がこれ以上。持ち味8つがどれかの札に入るので、どの歌手にも1つ以上付く。数は仮
@@ -935,7 +935,8 @@
   // 知らせだけの画面（企画書15.3「知らせだけの画面（『OK』『次へ』しか押せないもの）を止まる画面にしない」。docs/api.md 11.3 (r2)(r3)。
   // T-606。PO の判断 (4)(12)）。view の notice（{ only: true, holdSec } か null）を出す phase と、その phase のどの時か（when）。
   // when の意味と、1年の秒数（I5。yearSeconds が timing.noticeHold × 回数を足す）での数え方は uta.js の NOTICE_WHEN：
-  //   spun  … スロットを回したあと（budget の meeting.spun）。回数は counts.spins の同じ phase の数
+  //   spun  … スロットを回したあと（budget の meeting.spun、booking の stage 'spun'）。回数は counts.spins の同じ phase の数（booking は
+  //           1回の画面で選んだ組の分だけ回すので、回した年なら 1）
   //   boom  … スポンサーのニュースが好調（news.kind が boom）。回数は今年の好調（happened.boom）の 0 か 1
   //   full  … 打診で出場者がそろったあと（T-619。11.3 (r3) (a)）。回数は今年の打診（done の offer。いま開いていてそろっていれば）の 0 か 1。
   //           出演の要求が足りないままそろっても止めない（T-707。D-074 (b4)：縛りの判定は発表の確定）
@@ -947,6 +948,7 @@
   const notice = {
     phases: [
       { phase: 'budget', when: 'spun' }, // 予算会議の回したあと（PO の判断 (4)）
+      { phase: 'booking', when: 'spun' }, // 出演交渉のスロットの結果（企画書16.8。T-716。選び直せないので知らせだけ。D-087）
       { phase: 'news', when: 'boom' }, // スポンサーの好調（PO の判断 (12)。不祥事は選択が要るので止める）
       // T-619（タップの手当て。回320-1。D-072 (k2)。docs/api.md 11.3 (r3)）
       { phase: 'offer', when: 'full' }, // 打診の出場者がそろったあと（そろう前は判断の場面なので止める）
@@ -1032,7 +1034,9 @@
     offerStage: '出場{count}組が決まった（ギャラ {amount}億円・特別なセット {cost}億円）',
     offerBookedStage: '出場{count}組が決まった（声がけ{booked}組・打診のギャラ {amount}億円・特別なセット {cost}億円）',
     // 声がけ会議を閉じたときの文（T-703）。{count} は声がけした組の数、{deposit} は声がけ料の合計、{rest} は取り分けた残りの合計（億円）
+    // T-716（企画書16.8）：bookingHit は出演交渉のスロットが当たった組があるとき。{hits} は当たった組の数、{boost} は本番の視聴率への上乗せの合計（%ポイント）
     booking: '{count}組に声をかけた（声がけ料 {deposit}億円・発表で払う残り {rest}億円）',
+    bookingHit: '{count}組に声をかけ、{hits}組が当たり（視聴率の上乗せは合わせて +{boost}）。声がけ料 {deposit}億円・発表で払う残り {rest}億円',
     bookingNone: '声がけはせずに進む',
     // 約束を破ったときの文（T-704。企画書16.3）。bookingReleased は打診の画面で取り消したとき（{penalty} 違約金、{rest} 払わなくなった残り）、
     // orderAdjusted は曲順の確定で枠を動かしたとき（order の代わり。{count} 動かした組の数、{amount} 調整費の合計。億円）
@@ -1489,6 +1493,7 @@
         reuseSet: 'セットは去年の使い回し',
         lastStage: 'ラストステージ：{names}', // {names} は本番に出る、ラストステージの歌手の名前（T-705）
         surged: '今年の話題：{names}', // {names} は本番に出る、今年急上昇した歌手の名前（listSeparator でつなぐ。D-079）
+        hit: '出演交渉の当たり：{names}', // {names} は本番に出る、出演交渉のスロットが当たった歌手の名前（企画書16.8。T-716）
       },
     },
   };
@@ -1603,6 +1608,9 @@
     budgetSpin: 1.0, // 予算会議のスロット（見本：リール2本、700ms ＋ 280ms）
     offerSpin: 0.7, // 打診の返事のスロット（見本：700ms）
     searchSpin: 0.8, // 代わりのスポンサー探しのスロット（見本：800ms）
+    // 出演交渉のスロット（企画書16.8。T-716。見本 docs/mock/singer-pick.html：リール3本と結果で約1.2秒、リーチは最後のリールが約0.8秒おそい）。仮（T-708）
+    bookingSpin: 1.2, // 1組の回る秒数（結果を出すまで）
+    bookingReach: 0.8, // リーチの組で、最後のリールが止まるまでに延びる秒数
     showOpen: 1.8, // 本番の始まり（見本：最初の1組までの 1800ms）
     perform: 4.2, // 本番の1組（見本：4200ms）
     result: 5, // 結果と続投の判定から次へ（見本に秒数がないので T-004 の仮の値のまま）
@@ -1614,7 +1622,7 @@
     // 年の進行の自動の進み（month・week・day）と本番の showOpen・perform、result には掛けない
     reducedMotion: 0.25,
     // 「演出」の秒数のキー（reducedMotion を掛けるもの）。画面とテストが同じ一覧を読む（2か所に持たない）
-    effectKeys: ['eventFlash', 'budgetSpin', 'offerSpin', 'searchSpin', 'gradeSpin', 'reelStagger'],
+    effectKeys: ['eventFlash', 'budgetSpin', 'offerSpin', 'searchSpin', 'bookingSpin', 'bookingReach', 'gradeSpin', 'reelStagger'],
     // リールが2本以上のとき、1本目が止まってから次のリールが止まるまで（見本の 280ms）。各スロットの秒数（budgetSpin など）の中に
     // 収める（yearSeconds の式に足さない。docs/api.md 9.5節）
     reelStagger: 0.28,

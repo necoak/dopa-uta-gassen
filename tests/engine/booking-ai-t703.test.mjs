@@ -8,7 +8,7 @@ import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 const { loadEngine } = require('../helpers/engine.js');
-const { draftOf, pickAt } = require('../helpers/booking.js');
+const { draftOf, pickAt, closeBooking } = require('../helpers/booking.js');
 
 const Dopa = loadEngine();
 const U = Dopa.engine;
@@ -46,7 +46,7 @@ function run(E, s, stop, decide = (x) => E.actions(x)[0]) {
 const toPhase = (E, seed, phase, decide) => run(E, E.create({ seed }), (s) => s.phase === phase, decide);
 const ai = (policy) => (s) => S.decide(s, policy);
 // 声がけを picks（{ 枠: 歌手 }）どおりにして確定する
-const book = (E, s, picks) => step(E, pickAt(E, s, picks), { type: 'proceed' });
+const book = (E, s, picks) => closeBooking(E, pickAt(E, s, picks)).state;
 
 // ---------------------------------------------------------------------------
 // (11) イベント枠の効き目（企画書16.2「テーマに合う歌手をイベント枠に入れると、本番での効き目が大きい」、
@@ -201,7 +201,7 @@ test('(12) 出演交渉の札・確定した額・効き目の文にも出る', 
     const card = v.booking.rows.flatMap((r) => r.cards).find((c) => c.singerId === x.id);
     assert.deepEqual([card.deposit, card.rest], [q.deposit, q.rest]);
     assert.match(v.singers.find((y) => y.id === x.id).trait.text, /声がけ料/);
-    const after = step(U, t, { type: 'proceed' });
+    const after = closeBooking(U, t).state;
     assert.equal(after.bookings[0].deposit + after.bookings[0].rest, q.deposit + q.rest);
   }
 });
@@ -225,7 +225,7 @@ function bookBy(policy, s, D = Dopa) {
     const a = D.sim.decide(x, policy);
     acts.push(plain(a));
     x = step(D.engine, x, a);
-    assert.ok(acts.length <= SLOTS.length * 2 + 1, '声がけ会議が終わらない');
+    assert.ok(acts.length <= SLOTS.length * 2 + 2, '出演交渉が終わらない');
   }
   return { after: x, acts, picks: Object.fromEntries(x.bookings.map((b) => [b.slot, b.singerId])) };
 }
@@ -353,8 +353,10 @@ test('(13) どちらの AI も、開いたときのおすすめやそれまで�
       assert.deepEqual(bookBy(policy, x).picks, want.picks, `${policy} seed ${seed}`);
       const [now, then] = [Object.values(draftOf(U, s)), Object.values(want.picks)];
       const differ = now.filter((id) => !then.includes(id)).length + then.filter((id) => !now.includes(id)).length;
-      assert.equal(want.acts.length - 1, differ, `${policy} seed ${seed}：押した回数 ${want.acts.length - 1}・違う札 ${differ}`);
-      assert.equal(want.acts[want.acts.length - 1].type, 'proceed');
+      // T-716（企画書16.8）：だれか選んでいれば、最後は「回す」と「閉じる」の2回（前の期待：1回）
+      const tail = then.length ? 2 : 1;
+      assert.equal(want.acts.length - tail, differ, `${policy} seed ${seed}：押した回数 ${want.acts.length - tail}・違う札 ${differ}`);
+      assert.ok(want.acts.slice(-tail).every((a) => a.type === 'proceed'));
     }
   }
 });

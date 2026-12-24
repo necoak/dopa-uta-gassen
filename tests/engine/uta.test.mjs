@@ -198,6 +198,11 @@ test('1年：仮の素通りは proceed で閉じ（eventClosed → fed）、yea
   for (const step of all) {
     if (step.action.type !== 'proceed') continue;
     const key = step.before.phase;
+    // T-716（企画書16.8）：出演交渉の1回目は回すだけで、2回目で閉じる
+    if (key === 'booking' && step.before.booking.stage === 'pick') {
+      assert.deepEqual([plain(step.events.map((e) => e.type)), step.after.phase], [['bookingSpun'], 'booking']);
+      continue;
+    }
     let types = plain(step.events.map((e) => e.type));
     // T-703（docs/api.md 12.2）：声がけ会議は先頭に bookingClosed が出る。そのあとは同じ
     if (key === 'booking') assert.equal(types.shift(), 'bookingClosed');
@@ -597,6 +602,7 @@ test('I5 の数：歩みの回数（進み方ごと）・開いたイベント�
     let spins = 0;
     let offerSpins = 0; // 打診の返事のスロット（T-105 から数える。docs/api.md 9.5節）
     let searchSpins = 0; // 代わりのスポンサー探しのスロット（T-106 から数える）
+    let bookingSpins = []; // 出演交渉のスロット（T-716 から数える。企画書16.8）
     let performs = 0; // 本番の1組（T-108 から数える）
     let booms = 0; // スポンサーの好調（T-606 から、知らせだけの画面の待ち noticeHold に数える。docs/api.md 11.3 (r2)）
     let cuts = 0; // ケチ進行に入った回数（T-619 から、0以上に戻ったあとの知らせだけの画面の待ちに数える。11.3 (r3) (c)）
@@ -610,6 +616,7 @@ test('I5 の数：歩みの回数（進み方ごと）・開いたイベント�
         if (isScheduled(e)) scheduled += 1;
         if (e.type === 'budgetSpun') spins += 1;
         if (e.type === 'offered') offerSpins += 1;
+        if (e.type === 'bookingSpun') bookingSpins = bookingSpins.concat(e.spins);
         if (e.type === 'sponsorSearched') searchSpins += 1;
         if (e.type === 'performed') performs += 1;
       }
@@ -618,7 +625,10 @@ test('I5 の数：歩みの回数（進み方ごと）・開いたイベント�
     assert.deepEqual(plain(c.steps), want);
     assert.equal(c.opened, opened, '開いた数は、勝手に起きたものとケチ進行も入れる（T-106）');
     assert.equal(scheduled, EVENT_ORDER.length, '予定のイベントは9つ（T-701 で8つ、T-703 で声がけ会議が増えた。企画書16.1・16.2）');
-    assert.deepEqual(Object.keys(c.spins), ['budget', 'offer', 'search'], 'スロットは3種類（T-701：train をなくした）');
+    assert.deepEqual(Object.keys(c.spins), ['budget', 'booking', 'bookingReach', 'offer', 'search'], 'スロットは4種類と、出演交渉のリーチの数（T-701：train をなくした。T-716：出演交渉を足した）');
+    const reach = bookingSpins.filter((x) => x.reach).length;
+    assert.ok(bookingSpins.length > 0);
+    assert.deepEqual([c.spins.booking, c.spins.bookingReach], [bookingSpins.length, reach]);
     assert.equal(c.spins.search, searchSpins);
     assert.equal(c.spins.budget, spins);
     assert.equal(c.spins.budget, 1);
@@ -634,8 +644,9 @@ test('I5 の数：歩みの回数（進み方ごと）・開いたイベント�
     // （前の期待：noticeHold の項なし）
     // T-619（11.3 (r3)）：打診のそろったあと（1回）・本番の全員のあと（1回）・ケチ進行で0以上に戻ったあと（入った回数）も足した
     // （前の期待：spins + trainSpins + booms。T-701 で trainSpins をなくした）
-    const notices = spins + booms + 1 + 1 + cuts;
-    const sec = want.month * t.month + want.week * t.week + want.day * t.day + opened * t.eventFlash + spins * t.budgetSpin + offerSpins * t.offerSpin + searchSpins * t.searchSpin + t.showOpen + performs * t.perform + t.result + notices * t.noticeHold;
+    // T-716（企画書16.8。docs/api.md 12.9）：出演交渉の結果（回した画面は1つなので1回）も足した
+    const notices = spins + 1 + booms + 1 + 1 + cuts;
+    const sec = want.month * t.month + want.week * t.week + want.day * t.day + opened * t.eventFlash + spins * t.budgetSpin + offerSpins * t.offerSpin + searchSpins * t.searchSpin + bookingSpins.length * t.bookingSpin + reach * t.bookingReach + t.showOpen + performs * t.perform + t.result + notices * t.noticeHold;
     assert.ok(Math.abs(U.yearSeconds(atResult) - sec) < 1e-9, `${U.yearSeconds(atResult)} ${sec}`);
     assert.ok(U.yearSeconds(atResult) < 300, '素通りの年は5分より短い');
   }

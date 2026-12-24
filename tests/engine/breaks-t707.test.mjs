@@ -10,7 +10,7 @@ import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 const { loadEngine } = require('../helpers/engine.js');
-const { draftOf, dropOne, unpick, pickAt, moveTo } = require('../helpers/booking.js');
+const { draftOf, dropOne, unpick, pickAt, moveTo, closeBooking } = require('../helpers/booking.js');
 const T706 = require('./fixtures/t706-save.json');
 
 const Dopa = loadEngine();
@@ -61,6 +61,8 @@ function contract(D, seed, ids) {
   return step(E, x, { type: 'proceed' }).state;
 }
 const PROCEED = { type: 'proceed' };
+// 決めて閉じる：出演交渉は回して閉じるまで（T-716。企画書16.8。判定は閉じるとき＝前と同じ）、ほかの画面は proceed 1回
+const decide = (E, s) => (s.phase === 'booking' ? closeBooking(E, s) : step(E, s, PROCEED));
 const brokenOf = (r) => plain(r.events.filter((e) => e.type === 'sponsorBroken')).map(({ type, ...x }) => x);
 // 声がけ会議で、この歌手がいる枠
 const at = (s, id) => Object.entries(draftOf(Q, s)).find(([, x]) => x === id)?.[0] || null;
@@ -90,7 +92,10 @@ test('(1) ①声がけ会議の確定：指名の歌手に声がけしない・�
       const b = put(s, n2.singerId);
       assert.ok(!ids(b).includes('s2'), `枠は自由（${slot}）`);
       assert.equal(ids(b).includes('s1'), slot === n1.slot, 's1 の枠に入れたら、s1 の指名の歌手が外れる');
-      for (const x of [a, b]) assert.deepEqual(brokenOf(step(Q, x, PROCEED)).map((y) => y.sponsorId), ids(x));
+      for (const x of [a, b]) {
+        if (x.booking.rows.some((r) => r.picks.length)) assert.deepEqual(brokenOf(step(Q, x, PROCEED)), [], '回しただけでは降りられない');
+        assert.deepEqual(brokenOf(decide(Q, x)).map((y) => y.sponsorId), ids(x));
+      }
     }
   }
 });
@@ -229,7 +234,7 @@ test('(2) 降りられたスポンサーは今年のスポンサーから外れ�
     const v = plain(pick(Q.view(s)));
     const add = sponsorOf(id).add;
     assert.deepEqual(v.breaks.map((b) => [b.sponsorId, b.name, b.amount]), [[id, sponsorOf(id).name, add]], name);
-    const r = step(Q, s, action);
+    const r = action === PROCEED ? decide(Q, s) : step(Q, s, action);
     const x = r.state;
     assert.deepEqual(brokenOf(r), v.breaks, name);
     assert.equal(left(x), v.leftAfterBreaks, `${name}：押す前に見えた残りと同じ`);
@@ -260,7 +265,7 @@ test('(2) 降りられて残りが0を割れば、確定のすぐあとにケチ
       const y = plain(x);
       y.money.meeting = r1(y.money.meeting - less);
       const after = Q.view(y).booking.leftAfterBreaks;
-      const r = step(Q, y, PROCEED);
+      const r = decide(Q, y);
       assert.equal(r.state.phase, after < 0 ? 'cut' : 'year', `seed ${seed} ${after}`);
       if (after < 0) assert.deepEqual(plain(r.events.at(-1)), { type: 'eventOpened', key: 'cut', day: y.day, random: false, detail: { need: r1(-after) } });
       seen[r.state.phase] += 1;
@@ -293,7 +298,9 @@ test('(2) 見込みと確定は、どの選び方でも同じ（でたらめに�
         a = rel.length && rng.next() < 0.15 ? rng.pick(rel) : rng.pick(others);
       }
       const v = U.view(s);
-      const look = a.type === 'releaseBooking' ? v.offer.rows.find((x) => x.singerId === a.singerId).release : a.type === 'proceed' && ['booking', 'announce', 'order'].includes(s.phase) ? v[s.phase] : null;
+      // 出演交渉は回すだけの決定では何も起きず（下の else）、閉じる決定で見込みのとおりになる（T-716）
+      const spinning = s.phase === 'booking' && s.booking.stage === 'pick' && s.booking.rows.some((q) => q.picks.length);
+      const look = a.type === 'releaseBooking' ? v.offer.rows.find((x) => x.singerId === a.singerId).release : a.type === 'proceed' && ['booking', 'announce', 'order'].includes(s.phase) && !spinning ? v[s.phase] : null;
       const r = step(U, s, a);
       if (look) {
         assert.deepEqual(brokenOf(r), plain(look.breaks), `seed ${seed} ${s.phase}`);
@@ -457,9 +464,9 @@ test('(4) 宿題 H-064 (2)：知らせだけの画面の when の条件だけを
   for (let seed = 1; seed <= 25; seed += 1) {
     let s = U.create({ seed });
     while (s.phase !== 'ending' && s.year <= 3) {
-      // どの when も、企画書15.3 の「知らせだけ」になる時だけ true：予算会議を回したあと・好調のニュース・打診で8組そろったあと・全員が歌ったあと・
+      // どの when も、企画書15.3 の「知らせだけ」になる時だけ true：予算会議・出演交渉（T-716。企画書16.8）を回したあと・好調のニュース・打診で8組そろったあと・全員が歌ったあと・
       // ケチ進行で残りが0以上に戻ったあと
-      check('spun', s, s.phase === 'budget' && s.meeting.spun);
+      check('spun', s, (s.phase === 'budget' && s.meeting.spun) || (s.phase === 'booking' && s.booking.spins !== null));
       check('boom', s, s.phase === 'news' && s.news.kind === 'boom');
       check('full', s, s.phase === 'offer' && s.cast.length === 8);
       check('done', s, s.phase === 'show' && s.show.results.length === s.order.length);
@@ -801,13 +808,13 @@ test('(7) 参考の数 brokenYearRate は、降りられたスポンサーのい
 // (8) 純粋・乱数
 // ---------------------------------------------------------------------------
 
-test('(8) 見込みは state を書き換えず、判定・撤退は本筋の乱数を引かない（守っても破っても rng は同じ）', () => {
+test('(8) 見込みは state を書き換えず、判定・撤退は本筋の乱数を引かない（守っても破っても rng は同じ。出演交渉は回したあとの、閉じる決定で見る）', () => {
   const s = toPhase(Q, contract(QUIET, 7, ['s1', 's4']), 'booking');
   const bad = unpick(Q, s, [QUIET.binds.nomineeOf(s, 's1').singerId]);
   const o = toOrder(7, ['s1', 's4']);
   const badOrder = step(Q, o, { type: 'swap', a: 6, b: 7 }).state;
   const f = toPhase(Q, contract(QUIET, 7, ['s1', 's4']), 'offer');
-  for (const x of [s, bad, o, badOrder, f]) {
+  for (const x of [step(Q, s, PROCEED).state, step(Q, bad, PROCEED).state, o, badOrder, f]) {
     const json = JSON.stringify(x);
     const one = JSON.stringify(Q.view(x));
     assert.equal(JSON.stringify(Q.view(x)), one);

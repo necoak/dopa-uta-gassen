@@ -1,22 +1,23 @@
 'use strict';
 // 声がけ（企画書16.2・16.3・16.4・16.7、docs/api.md 12.2・12.3。D-073〜D-078。T-703・T-704）。Dopa.booking。
-// 純粋な関数：DOM、localStorage、Date.now()、Math.random() に触らない。**乱数を引かない**（声がけは断られない。返事のスロットがない）。
+// 純粋な関数：DOM、localStorage、Date.now()、Math.random() に触らない。乱数を引くのは出演交渉のスロット（spin。渡された rng から、選んだ歌手ごとに1つ）だけ（声がけは断られない。返事のスロットがない）。
 // 数値と文はすべて config（booking・recommend.preselect・money.lineLabels・feedTexts）から読む。config.sim と sim.js は読まない。
 //
 // state に入れる形（uta.js が持つ。JSON にできる素の値だけ）：
 //   bookings = [{ slot, singerId, base, deposit, rest, moved, mood, tier, prob, hit, boost }]   今年の声がけのうち、いま生きている約束（年の始めに []。
-//              出演交渉（phase booking）の確定で入る。並びは config.booking.slots の並び）。base は年の初めの相場、deposit は声がけ料、rest は残り
+//              出演交渉（phase booking）を閉じるときに入る。並びは config.booking.slots の並び）。base は年の初めの相場、deposit は声がけ料、rest は残り
 //              （どちらも億円。約束の額で、あとから変えない＝急上昇で相場が上がっても同じ）。moved は枠を動かしたか、mood は機嫌の下がり（0 か負の数。
 //              どちらも曲順の確定の move が書く。T-704）。tier は札の段（config.booking.tiers のキー）、prob はその段の当たりの確率、hit は当たったか、
-//              boost は当たりの上乗せ（%ポイント。外れは 0）。T-716 の1回目はスロットを回さないので hit は false・boost は 0（回すのは2回目）。
+//              boost は当たりの上乗せ（%ポイント。外れは 0）。どちらもスロットの結果（spins）の写し。
 //              出られなくなった歌手（降板・取り消し（release）・T-705 の来ない引退・T-706 の活動自粛）は drop がここから外す
 //   grudges  = [{ singerId, year }]                                     約束を破られた（外された）歌手と、その年（T-704。年をまたいで残す）。
 //              その年は、もう頼めない（casting.available）。翌年は、声がけで選べず（holdsGrudge）打診も断りやすい（casting.refusal）。
 //              その次の年には効かず、年をまたぐときに消す（carryGrudges。growth.nextYear が呼ぶ）
-//   booking  = { stage: 'pick', rows: [{ key, cards: [{ singerId, tier }], picks: [singerId] }], spins: null } | null
+//   booking  = { stage: 'pick' | 'spun', rows: [{ key, cards: [{ singerId, tier }], picks: [singerId] }], spins: [spin] | null } | null
 //              phase booking のあいだだけ（T-716。企画書16.8。docs/api.md 12.9）。rows は開いたときに1回だけ決める今年の候補（candidates。
 //              選んでいる途中で変わらない）で、並びは config.booking.rows、cards は行の中の人気の高い順、picks は選んだ順。
-//              stage の 'spun' と spins（スロットの結果）は T-716 の2回目
+//              stage は、1回目の proceed で回すと 'spun'（もう選び直せない）。spins はそのときに決めた結果で、選んだ歌手ごとに1つ、回る順（枠の並び＝曲順の前から）：
+//              spin = { slot, singerId, tier, prob, value, hit, reach, reels: [目のキー ×3] }（spinOf）。お金・約束が動くのは2回目の proceed（閉じるとき）
 //   money.spend の行（money.js）：booking（声がけ料）と bookingRest（残り）。どちらも id は歌手の id。
 //              bookingRest は発表で払うまで pending: true（取り分け）。T-704：adjust（調整費）と bookingPenalty（違約金）も id は歌手の id
 //
@@ -27,6 +28,10 @@
 //   16.2「打診のスロットは回さない」 → join（打診に入るときに出場者に入れるだけ）
 //   16.2・16.8「開いたときに、おすすめが選ばれている」 → open・recommend
 //   （ここから T-716。16.8「歌手選びは1枠3人まで」）
+//   「選んだ歌手の分だけスロットが順に回る」 → spin（枠の並びで、乱数を1組に1つ。呼ぶのは uta.js の spinBooking）
+//   「当たれば、本番でその歌手の時間の視聴率に上乗せ」「札の数字のとおりに効く（世代の取りこぼしで減らさない）」 → boostOf と show.js の pointAt（取りこぼしの係数を掛けたあとに足す）
+//   「外れても損はなく、出演は決まる」 → 外れは boost が 0 なだけ（お金・約束・出場は当たりと同じ）
+//   「上乗せは今年だけ。その歌手が来られなくなったら消える」 → bookings は年の始めに空、drop が行ごと外す。枠を動かしただけなら残る（withMoves は moved・mood だけ変える）
 //   「1画面に5行。はじめの2組（3人から2人）・中締め・イベント枠・トリ・大トリ（3人から1人）」 → config.booking.rows（選べる数 ＝ 行の slots の数）と cards
 //   「候補は、行の中で人気の高い順に本命・対抗・大穴。1人は1つの行にだけ出る。足りない年は3人より少なくてよい（どの行も1人以上）」 → candidates（K1・K2）
 //   「ひと言の札（決め方は config。どの歌手にも1つ以上）」 → labelsOf・hasLabel（config.booking.labels）
@@ -103,7 +108,7 @@
     return Dopa.calendar.fill(Dopa.config.money.lineLabels[key], { name });
   }
 
-  // 選んだ歌手（draftOf）→ 声がけの行（頭の注の bookings の形。config.booking.slots の並び）
+  // 選んだ歌手（draftOf）→ 声がけの行（頭の注の bookings の形。config.booking.slots の並び）。回したあとなら、スロットの結果（hit・boost）も入る
   booking.entriesOf = function (state) {
     const draft = booking.draftOf(state);
     const out = [];
@@ -111,7 +116,9 @@
       const s = state.singers.find((x) => x.id === draft[slot.key]);
       if (!s) continue;
       const tier = Dopa.util.find(cfg().tiers, cardOf(state, s.id).tier);
-      out.push(Object.assign({ slot: slot.key, singerId: s.id }, booking.quote(s), { moved: false, mood: 0, tier: tier.key, prob: tier.prob, hit: false, boost: 0 }));
+      const spin = (state.booking.spins || []).find((x) => x.singerId === s.id);
+      const hit = !!spin && spin.hit;
+      out.push(Object.assign({ slot: slot.key, singerId: s.id }, booking.quote(s), { moved: false, mood: 0, tier: tier.key, prob: tier.prob, hit, boost: hit ? tier.value : 0 }));
     }
     return out;
   };
@@ -541,6 +548,64 @@
   booking.recommendedSlots = function (state) {
     const picks = booking.recommend(state).picks;
     return assign(state, Object.keys(picks).map((key) => ({ key, picks: picks[key] })));
+  };
+
+  // ---------------------------------------------------------------------------
+  // 出演交渉のスロット（企画書16.8。docs/api.md 12.9。T-716）
+  // ---------------------------------------------------------------------------
+
+  // u（0以上1未満）を list の1つに割り当てる：{ item, u（その1つの中での位置。0以上1未満） }。1つの乱数から続けて選ぶための道具
+  function slice(list, u) {
+    const x = u * list.length;
+    const i = Math.min(list.length - 1, Math.floor(x));
+    return { item: list[i], u: x - i };
+  }
+
+  // 1つの乱数 r（0以上1未満）→ その段のスロットの結果 { hit, reach, reels }：
+  //   r < prob           当たり：3つともその段の目（symbol）
+  //   残りの reachRate   リーチ：はじめの2つがその段の目、3つ目がほかの目（あと1つで当たり）
+  //   それ以外           ばらばら：となりあう目がどれも違う
+  // 何の目が出るかも r の残りから決める（乱数を足さない）
+  booking.spinOf = function (tier, r) {
+    if (r < tier.prob) return { hit: true, reach: false, reels: [tier.symbol, tier.symbol, tier.symbol] };
+    const { symbols, reachRate } = cfg().spin;
+    const others = (key) => symbols.filter((x) => x !== key);
+    const miss = (r - tier.prob) / (1 - tier.prob);
+    if (miss < reachRate) return { hit: false, reach: true, reels: [tier.symbol, tier.symbol, slice(others(tier.symbol), miss / reachRate).item] };
+    const a = slice(symbols, (miss - reachRate) / (1 - reachRate));
+    const b = slice(others(a.item), a.u);
+    const c = slice(others(b.item), b.u);
+    return { hit: false, reach: false, reels: [a.item, b.item, c.item] };
+  };
+
+  // 選んだ歌手の分だけ回す：結果を state.booking.spins に入れて stage を 'spun' にする。乱数は選んだ歌手ごとに1つ（枠の並び）。
+  // state を書き換える（呼んだ側は複製した state を渡す）。戻り：spins
+  booking.spin = function (state, rng) {
+    const spins = booking.entriesOf(state).map((b) => {
+      const tier = Dopa.util.find(cfg().tiers, b.tier);
+      return Object.assign({ slot: b.slot, singerId: b.singerId, tier: tier.key, prob: tier.prob, value: tier.value }, booking.spinOf(tier, rng.next()));
+    });
+    state.booking.spins = spins;
+    state.booking.stage = 'spun';
+    return spins;
+  };
+
+  // 当たった組の数と、上乗せの合計（%ポイント）：{ count, total }。rows は boost を持つ行（bookings・entriesOf）
+  booking.hitsOf = function (rows) {
+    const hits = rows.filter((b) => b.hit);
+    return { count: hits.length, total: Dopa.util.round(hits.reduce((a, b) => a + b.boost, 0), Dopa.config.rating.decimals) };
+  };
+
+  // その歌手のスロットの当たり：{ tier, boost } | null（外れ・声がけしていない・約束がなくなった）
+  booking.hitOf = function (state, singerId) {
+    const b = (state.bookings || []).find((x) => x.singerId === singerId);
+    return b && b.hit ? { tier: b.tier, boost: b.boost } : null;
+  };
+
+  // 本番で、その歌手の時間の自局の数字に足す分（%ポイント。当たっていなければ 0。show.js）
+  booking.boostOf = function (state, singerId) {
+    const hit = booking.hitOf(state, singerId);
+    return hit ? hit.boost : 0;
   };
 
   // ---------------------------------------------------------------------------

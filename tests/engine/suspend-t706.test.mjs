@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
+const { withSpins } = require('../helpers/booking.js');
 const { loadEngine } = require('../helpers/engine.js');
 const { expectedCandidates } = require('../helpers/substitute.js');
 const M6 = require('./fixtures/m6-save.json');
@@ -602,7 +603,7 @@ test('(9) M6・T-705 の形の保存（suspended なし）は空で埋めて読�
       const s = Dopa.save.resume(parsed.run);
       assert.ok(s, `${name} ${key}`);
       assert.deepEqual([plain(s.suspended), s.v], [[], 1]);
-      if (name === 'T-705') assert.deepEqual(plain(s), Object.assign(plain(parsed.run), { suspended: [], binds: [], broken: [] }), 'ほかは変わらない');
+      if (name === 'T-705') assert.deepEqual(plain(s), withSpins(Object.assign(plain(parsed.run), { suspended: [], binds: [], broken: [] })), 'ほかは変わらない');
       for (const way of ['first', 'balanced', 'popular']) {
         const X = { actions: (q) => (way === 'first' ? Dopa.engine.actions(q) : [Dopa.sim.decide(q, way)]), apply: Dopa.engine.apply };
         const x = run(X, s, (q) => q.year > s.year || q.phase === 'ending', (b, a, r) => Dopa.engine.view(r.state));

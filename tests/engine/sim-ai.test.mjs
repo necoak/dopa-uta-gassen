@@ -32,6 +32,7 @@ const YEAR_ROW_KEYS = [
   'rosterSize', 'rosterGenres', 'subCandidates', 'cutOpened', 'cutSingerOffered', // T-602（15.1。D-066）
   'rosterStars', // T-617（15.2a）：年の始めに残っている名物歌手の人数
   'booked', 'bookedAsRecommended', // T-703（企画書16.2。docs/api.md 12.7）：声がけした枠の数、おすすめと同じだったか
+  'spun', 'hits', 'hitBoost', 'hitsPlayed', 'hitBoostPlayed', // T-716（企画書16.8。docs/api.md 12.9）：出演交渉で回した組・当たった組・上乗せの合計
   'bookingsMoved', 'bookingsReleased', 'surges', 'surgesBooked', 'surgesToInvite', // T-704（docs/api.md 12.3・12.7）：約束を破った数と急上昇
   'retires', 'retiresBooked', 'retiresAway', 'lastStagesBooked', 'lastStagesInvited', // T-705（docs/api.md 12.4・12.7）：引退宣言とラストステージ
   'suspendedBefore', 'suspendedAfter', // T-706（docs/api.md 12.4 (x1)・12.7）：活動自粛
@@ -45,6 +46,7 @@ const STATS_KEYS = [
   'retireYearRate', 'retireRunRate', // 参考（T-151。D-042）
   'rosterSizeMean', 'rosterSizeMin', 'rosterSizeMax', 'rosterGenreMean', 'subZeroRate', 'subShortRate', 'cutSingerRate', // 参考（T-602。15.1）
   'bookedMean', 'bookedSameFirstRate', // 参考（T-703。docs/api.md 12.7）
+  'hitsMean', 'hitRate', 'hitBoostMean', 'hitsPlayedMean', 'hitBoostPlayedMean', // 参考（T-716。docs/api.md 12.9）
   'movedYearRate', 'releasedYearRate', 'surgeMean', 'surgeBookedRate', 'surgeInviteYearRate', // 参考（T-704。docs/api.md 12.3・12.7）
   'retireAnnounceYearRate', 'lastStageYearRate', 'lastStageBookedYearRate', 'lastStageInvitedYearRate', 'retireAwayRate', 'retireInviteRate', // 参考（T-705）
   'suspendYearRate', 'suspendBeforeYearRate', 'suspendAfterYearRate', // 参考（T-706）
@@ -231,7 +233,7 @@ test('yearRow の項目は docs/api.md 9.5節のとおりで、値は result の
     let cutOpened = 0;
     let cutSinger = 0;
     // T-704：約束を破った数と急上昇、T-705：引退宣言とラストステージ
-    const zeros = () => ({ bookingsMoved: 0, bookingsReleased: 0, surges: 0, surgesBooked: 0, surgesToInvite: 0, retires: 0, retiresBooked: 0, retiresAway: 0, lastStagesBooked: 0, lastStagesInvited: 0, suspendedBefore: 0, suspendedAfter: 0, sponsorsBroken: 0 });
+    const zeros = () => ({ bookingsMoved: 0, bookingsReleased: 0, surges: 0, surgesBooked: 0, surgesToInvite: 0, retires: 0, retiresBooked: 0, retiresAway: 0, lastStagesBooked: 0, lastStagesInvited: 0, suspendedBefore: 0, suspendedAfter: 0, sponsorsBroken: 0, spun: 0, hits: 0, hitBoost: 0, hitsPlayed: 0, hitBoostPlayed: 0 });
     let promise = zeros();
     let bookedNow = null; // T-703：声がけ会議を閉じたときの声がけと、そのときのおすすめ
     let state = U.create({ seed });
@@ -294,6 +296,15 @@ test('yearRow の項目は docs/api.md 9.5節のとおりで、値は result の
           if (U.view(res.state).singers.find((x) => x.id === e.singerId).retireAway) promise.retiresAway += 1;
         }
         if (e.type === 'sponsorBroken') promise.sponsorsBroken += 1; // T-707
+        // T-716（企画書16.8）：閉じる前の view の結果と、本番の曲順の行の上乗せから
+        if (e.type === 'bookingSpun') {
+          const b = U.view(res.state).booking;
+          Object.assign(promise, { spun: b.spins.length, hits: b.hits.count, hitBoost: b.hits.total });
+        }
+        if (e.type === 'performed' && e.hit) {
+          promise.hitsPlayed += 1;
+          promise.hitBoostPlayed += U.view(res.state).singers.find((x) => x.id === e.singerId).hit.boost;
+        }
         // T-706：打診の前の活動自粛は年の進行のまま、あとは降板の画面が開く
         if (e.type === 'suspended') promise[res.state.phase === 'trouble' && res.state.trouble.singerId === e.singerId ? 'suspendedAfter' : 'suspendedBefore'] += 1;
         if (e.type === 'performed' && e.lastStage) promise[U.view(res.state).singers.find((x) => x.id === e.singerId).booked ? 'lastStagesBooked' : 'lastStagesInvited'] += 1;

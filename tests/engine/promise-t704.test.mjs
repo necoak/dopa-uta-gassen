@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
+const { withSpins } = require('../helpers/booking.js');
 const { loadEngine } = require('../helpers/engine.js');
 const M6 = require('./fixtures/m6-save.json');
 const T703 = require('./fixtures/t703-save.json'); // T-703 の版（1a69643）で書いた保存（声がけあり・grudges なし。seed 3 の1年目と balanced の3年目の始め）
@@ -614,7 +615,7 @@ test('(9) T-703 の形の保存（声がけあり・grudges なし）と M6 の�
       assert.ok(s, `${name} ${key}`);
       assert.deepEqual(plain(s.grudges), []);
       assert.equal(s.v, 1);
-      if (name === 'T-703') assert.deepEqual(plain(s), Object.assign(plain(parsed.run), { grudges: [], surged: [], retiring: [], suspended: [], binds: [], broken: [] }), 'ほかは変わらない');
+      if (name === 'T-703') assert.deepEqual(plain(s), withSpins(Object.assign(plain(parsed.run), { grudges: [], surged: [], retiring: [], suspended: [], binds: [], broken: [] })), 'ほかは変わらない');
       for (const way of ['first', 'balanced', 'popular']) {
         let x = s;
         for (let i = 0; i < 20000 && x.year === s.year && x.phase !== 'ending'; i += 1) {
@@ -748,7 +749,9 @@ test('(10) 本番の理由の行（show.extras）：今年の話題の歌手を�
   const [a, b] = [s0.order[1], s0.order[s0.order.length - 1]];
   const gone = s0.singers.find((x) => !s0.order.includes(x.id)).id;
   const s = Object.assign(plain(s0), { surged: [b, gone, a] });
-  assert.deepEqual(text(s), base.concat([`今年の話題：${singerOf(s, a).name}・${singerOf(s, b).name}`]));
+  // T-716（企画書16.8）：出演交渉の当たりの文は、今年の話題のあとに出る
+  const hits = base.filter((x) => x.startsWith('出演交渉の当たり'));
+  assert.deepEqual(text(s), base.filter((x) => !hits.includes(x)).concat([`今年の話題：${singerOf(s, a).name}・${singerOf(s, b).name}`], hits));
   assert.deepEqual(plain(Dopa.show.extraKeys(s)).filter((x) => x.kind === 'surged'), [{ kind: 'surged', id: a }, { kind: 'surged', id: b }]);
   assert.deepEqual(plain(E.view(s).show.slots.map((x) => x.surgedBoost).filter((x) => x > 0)), [SURGED.value, SURGED.value + SURGED.closing].map((x) => shown(x, s))); // H-072（T-705）
 });
@@ -779,7 +782,7 @@ test('(10) 保存：surged は年の始めには空で入る。T-704 の1回目�
     assert.equal(parsed.broken, false);
     assert.ok('grudges' in parsed.run && !('surged' in parsed.run), '足場：T-704 の1回目の形');
     const s = Dopa.save.resume(parsed.run);
-    assert.deepEqual(plain(s), Object.assign(plain(parsed.run), { surged: [], retiring: [], suspended: [], binds: [], broken: [] })); // retiring は T-705、suspended は T-706、binds は T-707
+    assert.deepEqual(plain(s), withSpins(Object.assign(plain(parsed.run), { surged: [], retiring: [], suspended: [], binds: [], broken: [] }))); // retiring は T-705、suspended は T-706、binds は T-707
     for (const way of ['first', 'balanced', 'popular']) {
       const x = run({ actions: (q) => (way === 'first' ? Dopa.engine.actions(q) : [Dopa.sim.decide(q, way)]), apply: Dopa.engine.apply }, s, (q) => q.year > s.year || q.phase === 'ending');
       if (x.phase === 'ending') continue;
