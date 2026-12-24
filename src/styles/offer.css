@@ -408,9 +408,28 @@
   font-weight: 700;
 }
 
+/* そろうと、最後に押した歌手の1行が消えて知らせの1行に替わる。行の箱の高さ（＝札の場所）が変わらないように、減った分だけ空ける */
+@media (min-height: 640px) {
+  .offer.full > .bk-foot {
+    margin-top: 23px;
+  }
+}
+@media (max-height: 739px) and (min-height: 640px) {
+  .offer.full > .bk-foot {
+    margin-top: 22px;
+  }
+}
+@media (max-height: 639px) {
+  .offer:not(.few) .bk-rows {
+    grid-auto-rows: max-content;
+  }
+}
 @media (max-height: 689px) {
   .offer .bk-rows {
     gap: 5px;
+  }
+  .offer .sc-tags > .sc-mark.wide {
+    line-height: 14px;
   }
   .offer .sc-tags {
     height: 30px;
@@ -447,10 +466,6 @@
   .offer.few [data-state="declined"] .sc-big {
     font-size: 18px;
   }
-  .offer.few .sc-face > .sc-mark {
-    left: 18px;
-    width: 36px;
-  }
 }
 @media (max-width: 339px) {
   .offer .sc .sface {
@@ -462,10 +477,6 @@
   }
   .of-bks {
     gap: 3px;
-  }
-  /* 説明が2行になる歌手とならない歌手で、上の行の高さが変わらないように */
-  .offer .bk-info {
-    min-height: 65px;
   }
   .of-bkc .sg-booked {
     padding: 0;

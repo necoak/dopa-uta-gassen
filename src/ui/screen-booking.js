@@ -196,7 +196,7 @@
       r.setAttribute('aria-hidden', 'true');
       return r;
     });
-    return el('div', { class: 'bk-play t-' + x.tier, 'data-play': x.singerId, 'data-play-no': String(k), 'data-state': 'wait' }, [
+    return el('div', { class: 'bk-play t-' + x.tier, 'data-play': x.singerId, 'data-play-no': String(k), 'data-state': 'wait', 'data-clip': true }, [
       el('div', { class: 'bk-play-head' }, [
         ui.fitName(singerOf(v, x.singerId)),
         el('span', { class: 'bk-odds', 'data-nowrap': true, text: tierOf(x.tier).label + percent(x.prob) }),
@@ -319,7 +319,7 @@
     run.timer = setTimeout(function () {
       run.timer = null;
       spinOne(v);
-    }, ui.motion.ms(x.hit && isLong(x.tier) ? 'eventFlash' : 'reelStagger'));
+    }, ui.motion.ms(x.hit && isLong(x.tier) ? 'eventFlash' : 'bookingGap'));
   }
   function stopTimers() {
     if (run && run.timer !== null) clearTimeout(run.timer);

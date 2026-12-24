@@ -1054,10 +1054,17 @@
     var cur = name ? sh.slots.filter(function (x) { return x.singerId === name.getAttribute('data-sname'); })[0] : null;
     if ((chip ? chip.textContent : null) !== (cur ? hitText(cur) : null)) return '札の当たりが「' + (chip && chip.textContent) + '」（' + (cur && hitText(cur)) + '）';
     if (ctx.params && ctx.params.preset === 'hit' && !chip) return '見本 hit なのに、当たりの札がない';
+    // 一覧の行：当たった歌手の行にだけ、同じ数の札が見えている
+    var row = sh.slots.map(function (x) {
+      var c = ctx.root.querySelector('.sh-row[data-singer="' + x.singerId + '"] .sg-hit');
+      return (c ? c.textContent : null) === hitText(x) && (!c || c.getBoundingClientRect().width > 0) ? null : x.singerId;
+    }).filter(Boolean)[0];
+    if (row) return '一覧の行（' + row + '）の当たりの札が、view の hitBoost と違うか見えない';
     var names = sh.slots.filter(function (x) { return x.hitBoost > 0; }).map(function (x) { return view().singers.filter(function (s) { return s.id === x.singerId; })[0].name; });
     var li = ctx.root.querySelector('.sh-extras .hit');
     if (!!li !== names.length > 0) return '番組の顔ぶれの当たりの札が ' + !!li + '（当たり ' + names.length + '組）';
-    if (li && !names.every(function (x) { return li.textContent.indexOf(x) >= 0; })) return '番組の顔ぶれに、当たった歌手がそろっていない（' + li.textContent + '）';
+    if (li && (li.hidden || li.innerText.indexOf('当たり') < 0 || li.hasAttribute('aria-label') && li.innerText !== '当たり ' + names.length + '組' || li.getBoundingClientRect().bottom > ctx.root.querySelector('.actions').getBoundingClientRect().top)) return '番組の顔ぶれの当たりの札が見えない';
+    if (li && !names.every(function (x) { return (li.getAttribute('aria-label') || li.textContent).indexOf(x) >= 0; })) return '番組の顔ぶれに、当たった歌手がそろっていない（' + li.textContent + '）';
     return { ok: true, detail: '当たり ' + names.length + '組' };
   }, { screen: 'show' });
 
@@ -1082,11 +1089,13 @@
       var box = rows[k].getBoundingClientRect();
       var last = rows[k].querySelector('[data-fate="last"]');
       if (last && !last.getClientRects().length) return (k + 1) + '行目の「ラスト」が見えない';
-      var marks = rows[k].querySelectorAll('.sg-surged, .fit-chip, .sg-fate, .sg-booked, .sh-row-grade');
+      var chip = rows[k].querySelector('.sg-hit');
+      if (!!mix.hit !== !!chip || chip && chip.innerText.replace(/\s/g, '').replace('当たり', '当') !== '当+2.5') return (k + 1) + '行目の当たりの札が「' + (chip && chip.innerText) + '」';
+      var marks = rows[k].querySelectorAll('.sg-hit, .sg-surged, .fit-chip, .sg-fate, .sg-booked, .sh-row-grade');
       for (var m = 0; m < marks.length; m++) {
         var r = marks[m].getBoundingClientRect();
-        // 省いてよいのは、ラストステージの行の★・話題（上の札に出る）と、幅320の約束の枠の札だけ
-        if (!r.width && !(last && (marks[m].classList.contains('sg-surged') || marks[m].classList.contains('fit-chip'))) && !(marks[m].classList.contains('sg-booked') && !wide)) return (k + 1) + '行目の「' + marks[m].textContent + '」が見えない';
+        // 省いてよいのは、ラストステージの行と幅320の当たりの行の★・話題（上の札に出る）と、幅320の約束の枠の札だけ
+        if (!r.width && !((last || !wide && mix.hit) && (marks[m].classList.contains('sg-surged') || marks[m].classList.contains('fit-chip'))) && !(marks[m].classList.contains('sg-booked') && !wide)) return (k + 1) + '行目の「' + marks[m].textContent + '」が見えない';
         if (r.width && (r.right > box.right + 1 || r.left < name.getBoundingClientRect().left && r.top < name.getBoundingClientRect().bottom - 2)) return (k + 1) + '行目の「' + marks[m].textContent + '」が枠の外か名前の上';
       }
     }

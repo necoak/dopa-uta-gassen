@@ -62,11 +62,11 @@
   }
 
   // ---- 画面の中だけの選択（ルールではない） ----
-  // picks：{ 歌手: 提示のキー }、last：最後に押した歌手（くわしくの相手）、cols：{ 行: { 歌手: 列 } }、fresh：札が入れかわった行 { 行: [歌手] }、
+  // picks：{ 歌手: 提示のキー }、at：{ 歌手: 選んだときの行 }、last：最後に押した歌手（くわしくの相手）、cols：{ 行: { 歌手: 列 } }、fresh：札が入れかわった行 { 行: [歌手] }、
   // scroll：行の箱の送り位置、just：直前に押した札
   var sel = {};
   function resetSel() {
-    sel = { key: null, picks: {}, last: null, cols: {}, fresh: {}, scroll: 0, just: null };
+    sel = { key: null, picks: {}, at: {}, last: null, cols: {}, fresh: {}, scroll: 0, just: null };
   }
   // 返事を見せている途中：mode null／'spin'／'frozen'（見本の静止画）。before は押す前の view、list は offered（出した順）、i はいま回している番号
   var fx = {};
@@ -88,8 +88,11 @@
       resetSel();
       sel.key = key;
     }
-    // 頼めなくなった歌手の選びは捨てる
-    Object.keys(sel.picks).forEach(function (id) { if (!askAction(id, sel.picks[id])) delete sel.picks[id]; });
+    // 頼めなくなった歌手・札が入れかわって消えた歌手（ほかの行へ移った歌手も）の選びは捨てる
+    Object.keys(sel.picks).forEach(function (id) {
+      var row = rowOf(v, id);
+      if (!row || row.key !== sel.at[id] || !askAction(id, sel.picks[id])) delete sel.picks[id];
+    });
   }
   function askAction(id, fee) {
     return fee === STAGE ? ui.findActionWith('offerFarewellStage', { singerId: id }) : ui.findActionWith('offer', { singerId: id, fee: fee });
@@ -108,6 +111,7 @@
     var row = rowOf(v, id);
     row.cards.forEach(function (c) { delete sel.picks[c.singerId]; });
     if (fee) sel.picks[id] = fee;
+    sel.at[id] = row.key;
     sel.last = id;
   }
   // 選んだ歌手（行の並び）：[{ id, fee, card }]
@@ -196,7 +200,7 @@
       label: row.label,
       badge: row.demand ? el('span', { class: 'bd-kind of-demand', 'data-demand-row': row.key, 'data-nowrap': true, text: '約束' }) : null,
       note: fresh ? null : noteOf(row.key),
-      right: fresh && !row.filledBy ? '次の候補に入れかわった' : null,
+      right: fresh && !row.filledBy ? (fresh.length < row.cards.length ? fresh.length + '枚入れかわった' : '次の候補に入れかわった') : null,
       cls: row.filledBy ? 'filled' : fresh ? 'fresh' : '',
     }, columns(row).map(function (x) {
       var n = cardNode(v, x.card, x.col, still);
@@ -254,7 +258,7 @@
   function screenOf(v, mode, count, still, foot) {
     var o = v.offer;
     var hint = !still && o.booked.length;
-    return el('div', { class: 'screen booking offer fit' + (o.rows.length < 3 ? ' few' : ''), 'data-mode': mode }, [
+    return el('div', { class: 'screen booking offer fit' + (o.rows.length < 3 ? ' few' : '') + (o.canProceed ? ' full' : ''), 'data-mode': mode }, [
       head(v),
       // 問われなくなった指名（休みなどで約束がなくなった）だけは、ここで知らせる
       v.policy.binds.some(function (b) { return b.key === 'nominate' && b.off; }) ? ui.bindBar(v, 'offer', { offOnly: true }) : null,
@@ -499,8 +503,10 @@
     if (!a) return;
     keepScroll();
     rel.id = null;
+    var before = view();
     sel.fresh = {};
     if (!ui.act(a)) return;
+    sel.fresh = freshOf(before, view()); // 行が増えて、ほかの行の札が入れかわることがある
     fx.doneAt = ui.notice.now();
     ui.route();
     if (ui.motion.active()) ui.sound.cue('miss');

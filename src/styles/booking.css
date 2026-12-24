@@ -1,5 +1,5 @@
 /* 画面 booking（出演交渉。T-718。企画書16.8）。プレイ中の画面：高さ560・幅320 まで、5行と主ボタンを送らずに見せる（6U3）。
-   札と行の見た目は cards.css。高さの区切り：740以上（2段のひと言）・640以上（最後に押した歌手の1行あり）・それより低い（なし） */
+   札と行の見た目は cards.css。高さの区切り：840以上（2段のひと言。cards.css）・640以上（最後に押した歌手の1行あり）・それより低い（なし） */
 
 .screen.booking.fit {
   gap: 5px;
@@ -259,6 +259,7 @@
   flex: 1 1 auto;
   display: grid;
   grid-template-columns: auto repeat(3, minmax(0, 1fr)) 74px;
+  grid-template-rows: minmax(0, 1fr); /* 結果の字が大きくなっても、目（リール）を枠の下へ伸ばさない */
   gap: 5px;
   align-items: center;
   min-height: 0;
@@ -451,7 +452,12 @@
   100% { transform: scale(1); }
 }
 
-/* ---- 高さの小さい画面 ---- */
+/* ---- 幅・高さの小さい画面 ---- */
+@media (max-width: 389px) {
+  .cr.two .bk-reel {
+    font-size: 20px;
+  }
+}
 @media (max-height: 739px) {
   .screen.booking.fit {
     gap: 4px;
@@ -469,6 +475,17 @@
   }
   .cr.two .bk-reel {
     font-size: 20px;
+  }
+}
+@media (max-height: 689px) {
+  .bk-play .bk-res,
+  .bk-play .bk-res strong {
+    line-height: 1.1;
+  }
+  .bk-play[data-state="win"] .bk-res strong,
+  .bk-play[data-state="big"] .bk-res strong {
+    font-size: 22px;
+    line-height: 1;
   }
 }
 @media (max-height: 639px) {

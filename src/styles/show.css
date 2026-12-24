@@ -1349,7 +1349,40 @@
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
-/* 名前が切れる行（screen-show.js の fitRows）：.lean は詰める、.two は2段 */
+/* 名前が切れる行（screen-show.js の fitRows）：.hs は「当+8」、.lean は詰める、.two は2段 */
+.sh-row .sg-hit {
+  padding: 0 4px;
+}
+/* 幅320 では、名前が切れる当たりの行のランク・★・話題を省く（上の札と番組の札に出る）。当たりの数は省かない */
+@media (max-width: 339px) {
+  .sh-row {
+    gap: 3px;
+  }
+  .sh-row-left {
+    width: 54px;
+  }
+  .sh-row .sh-row-left > .sh-row-pos {
+    padding: 0;
+  }
+  .sh-row.lean.hs .sg-rank,
+  .sh-row.lean.hs .sh-row-hot,
+  .sh-row.lean.hs .fit-chip {
+    display: none;
+  }
+  .sh-row.lean .sg-hit {
+    padding: 0 2px;
+  }
+  .sh-row.lean .sh-row-grade {
+    letter-spacing: -0.04em;
+  }
+}
+.sh-row.hs .hit-wide {
+  display: none;
+}
+.sh-row.hs .sg-hit {
+  word-spacing: -3px;
+  letter-spacing: -0.03em;
+}
 .sh-row.lean {
   gap: 3px;
 }
@@ -1413,6 +1446,9 @@
 .show .sh-extras .hit {
   background: #ffe68a;
   color: #5e1510;
+}
+.sh-extras.low .hot > .od-wide {
+  display: none;
 }
 .sh-now-intro.both .hit-wide,
 .sh-now-intro.three .sg-genre,

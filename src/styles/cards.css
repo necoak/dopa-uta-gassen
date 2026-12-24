@@ -1,5 +1,6 @@
 /* 歌手の札の共通部品（src/ui/cards.js。T-718。企画書16.8）：札（.sc）・行（.cr）・幅に詰める名前（.fitn）。
-   大きさの切りかえ：高さ740以上はひと言を2段まで、それより低い画面は1段。「指名」「約束」は、どの大きさでも顔の胸に付ける */
+   大きさの切りかえ：春は高さ840以上（5行で2段が入る高さ）、秋は740以上なら、下の段が2つまで（「指名」「約束」が先、残りにひと言）。それより低い画面の春は下の段が1つなので、
+   「指名」「約束」を顔と数の間に置く（2文字が入らない幅では1文字）。どの大きさでも、顔には何も重ねない */
 
 /* 名前：入れ物より長ければ字の幅を詰める（ui.fitNames） */
 .fitn {
@@ -26,6 +27,7 @@
   display: flex;
   align-items: baseline;
   gap: 6px;
+  height: 17px; /* 印や補足の有無で高さが変わると、下の札が1px 動く（WebKit） */
   margin: 0;
   padding: 0 2px;
   font-size: var(--fs-label);
@@ -65,7 +67,7 @@
   width: 100%;
   min-width: 0;
   min-height: var(--tap-min);
-  padding: 2px 5px 4px;
+  padding: 2px 5px 3px;
   border: 2px solid var(--line);
   border-radius: 10px;
   text-align: left;
@@ -114,7 +116,7 @@
   display: flex;
   flex-direction: column;
   justify-content: flex-end;
-  gap: 2px;
+  gap: 1px;
   min-width: 0;
 }
 .sc-lb,
@@ -136,27 +138,19 @@
 .l-swing { background: #6b3fa0; }
 .l-scandal { background: #33394a; }
 .l-steady { background: #566271; }
-/* 印（指名・約束）：先頭の1つは顔の胸に名札のように付ける。ひと言と間違えないように、白地に太い枠 */
+/* 印（指名・約束）：ひと言と間違えないように、白地に太い枠 */
 .sc-mark {
   border: 2px solid #4a2f7a;
   background: #ffffff;
   color: #4a2f7a;
-  line-height: 14px;
+  line-height: 12px;
 }
 .sc-mark.m-demand {
   border-color: #1b2430;
   color: #1b2430;
 }
-.sc-face > .sc-mark {
-  position: absolute;
-  bottom: -5px;
-  left: -2px;
-  width: 32px;
-  border-width: 1px;
-  line-height: 14px;
-}
 
-/* 選んでいる札：太い枠・黄色の地・左の端の ✓ */
+/* 選んでいる札：太い枠・黄色の地・左下の角の ✓（名前と顔に重ねない） */
 .screen button.sc[aria-pressed="true"] {
   border-color: var(--ink);
   background: #fff0b8;
@@ -165,7 +159,7 @@
 .sc-ok {
   position: absolute;
   z-index: 1;
-  top: 17px;
+  bottom: 0;
   left: -8px;
   width: 17px;
   height: 17px;
@@ -186,6 +180,53 @@
   100% { transform: scale(1); }
 }
 
+/* 春の低い画面：顔 ／ 印 ／ 数 の3列。印は大きい数の左どなり（高さをそろえる）。ひと言は1つだけ */
+@media (max-height: 839px) {
+  .booking:not(.offer) .sc {
+    grid-template-columns: auto auto minmax(0, 1fr);
+    gap: 0 4px;
+    padding: 1px 4px 2px;
+  }
+  .booking:not(.offer) .sc-num {
+    grid-area: 2 / 3;
+  }
+  .booking:not(.offer) .sc .sface {
+    width: 32px;
+    height: 32px;
+  }
+  .booking:not(.offer) .sc-big {
+    font-size: 22px;
+  }
+  .booking:not(.offer) .sc-tags {
+    display: contents;
+  }
+  .booking:not(.offer) .sc-mark {
+    grid-area: 2 / 2;
+    align-self: center;
+    min-width: 12px;
+    margin-bottom: 14px;
+    padding: 0 1px;
+    border-width: 1px;
+    line-height: 15px;
+    letter-spacing: -0.04em;
+  }
+  .booking:not(.offer) .sc-lb {
+    grid-area: 3 / 1 / auto / -1;
+  }
+  .booking:not(.offer) .sc-lb ~ .sc-lb,
+  .booking:not(.offer) .mk-rest {
+    display: none;
+  }
+}
+@media (max-height: 839px) and (max-width: 389px) {
+  .booking:not(.offer) .sc .sface {
+    width: 28px;
+    height: 28px;
+  }
+  .booking:not(.offer) .sc-big {
+    font-size: 20px;
+  }
+}
 /* 高さの小さい画面：ひと言は1つだけにして、字と顔を小さくする */
 @media (max-height: 739px) {
   .screen button.sc {
@@ -195,25 +236,16 @@
   .sc > .fitn {
     line-height: 16px;
   }
-  .sc-face .sface {
-    width: 32px;
-    height: 32px;
-  }
-  .sc-big {
-    font-size: 22px;
-  }
   .sc-lb ~ .sc-lb {
     display: none;
   }
   .sc-lb {
     line-height: 16px;
   }
-  .sc-tags > .sc-mark {
-    line-height: 12px;
-  }
 }
 @media (max-height: 689px) {
-  .screen button.sc {
+  .screen button.sc,
+  .booking:not(.offer) .sc {
     gap: 0 3px;
     padding: 0 3px 1px;
   }
@@ -224,25 +256,22 @@
   .sc-face {
     align-self: start;
   }
-  .sc-face .sface {
+  .booking:not(.offer) .sc .sface {
     width: 28px;
     height: 28px;
   }
-  .sc-face > .sc-mark {
-    bottom: -3px;
-    width: 30px;
-    line-height: 12px;
-  }
-  .sc-big {
+  .booking:not(.offer) .sc-big {
     font-size: 19px;
   }
   .sc-lb {
     line-height: 14px;
   }
-  .sc-tags > .sc-mark {
-    line-height: 10px;
+  .offer .sc-tags > .sc-mark:not(.wide) {
+    border-width: 1px;
+    line-height: 12px;
   }
   .cr-head {
+    height: 15px;
     line-height: 15px;
   }
 }
@@ -251,7 +280,18 @@
     display: none;
   }
 }
+/* 幅360 以上なら、顔を小さくする高さでは2文字とも入る */
+@media (max-height: 689px) and (min-width: 360px) {
+  .booking:not(.offer) .mk-rest {
+    display: inline;
+  }
+}
 @media (max-width: 339px) {
+  .screen button.sc,
+  .booking:not(.offer) .sc {
+    padding-right: 3px;
+    padding-left: 3px;
+  }
   .sc > .fitn {
     font-size: var(--fs-min);
   }

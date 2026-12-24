@@ -15,6 +15,7 @@
 //   data-confirm        : 2回押しのボタン（引退する・勇退する・返上する・削除など取り返せない選択）。いちばん下には置かない（企画書 V1）
 //   data-nowrap         : 1行で見せる文字（能力名など）。折れたら不合格
 //   data-name           : 選手の名前。"clip" は末尾を「…」で省いてよい小さな枠
+//   data-clip           : 中身を切る枠（overflow: hidden）。「はみ出しなし」が、中の物が縦に全部入っているかも見る
 //   data-allow-overflow : この要素とその子孫は「はみ出し」の検査から外す（意図した飾りなど）
 //   data-allow-scroll   : #app の中にこの属性があれば「縦に1画面に収まる」の検査を外す（名鑑など、縦に長い画面）
 //   .scroll             : 中だけが縦に動く箱。箱の中の要素は「縦に1画面に収まる」で比べない（箱そのものは比べる）
@@ -133,6 +134,20 @@
     return listResult(ui.fitProblems(ctx.root), detail + '、要素はすべて #app の枠の中');
   });
 
+  // 中身を切る枠（[data-clip]。overflow: hidden）の内側に、中の物が縦に全部入っているか。悪ければその文（出演交渉のスロットの札）
+  function clipProblem(box) {
+    var cs = getComputedStyle(box);
+    var q = box.getBoundingClientRect();
+    var top = q.top + (parseFloat(cs.borderTopWidth) || 0) - 0.5;
+    var bottom = q.bottom - (parseFloat(cs.borderBottomWidth) || 0) + 0.5;
+    var nodes = box.hasAttribute('data-clip') ? box.querySelectorAll('*') : [];
+    for (var i = 0; i < nodes.length; i++) {
+      var r = nodes[i].getBoundingClientRect();
+      if (isVisible(nodes[i]) && (r.bottom > bottom || r.top < top)) return describe(nodes[i]) + ' が枠の' + (r.bottom > bottom ? '下で ' + (r.bottom - bottom).toFixed(1) : '上で ' + (top - r.top).toFixed(1)) + 'px 切れている';
+    }
+    return null;
+  }
+
   ui.registerSelfTest('はみ出しなし', function (ctx) {
     var root = ctx.root;
     var box = root.getBoundingClientRect();
@@ -153,6 +168,10 @@
         bad.push(describe(node) + ' 中身の幅 ' + node.scrollWidth + ' > ' + node.clientWidth);
       }
     }
+    Array.prototype.forEach.call(root.querySelectorAll('[data-clip]'), function (n) {
+      var cut = clipProblem(n);
+      if (cut) bad.push(cut);
+    });
     return listResult(bad, '枠 ' + Math.round(box.left) + '〜' + Math.round(box.right));
   });
 
@@ -345,10 +364,15 @@
         if (x > 1 && y > 2) return '「' + parts[m].t + '」と「' + parts[n].t + '」が ' + Math.round(y) + 'px 重なる';
       }
     }
-    // 顔の胸の印（指名・約束）は、大きい数と小さい字（どちらも字の幅で測る）に重ならない
-    var mark = cell.querySelector('.sc-face > .sc-mark');
+    // スロットの札：目・結果・顔が、枠の内側で切れていない（枠は overflow: hidden なので、はみ出した分は見えない）
+    var cut = clipProblem(cell);
+    if (cut) return cut;
+    // 印（指名・約束）は、顔・大きい数・小さい字（どちらも字の幅で測る）に重ならない
+    var mark = cell.querySelector('.sc-mark');
     if (!mark) return null;
     var a = mark.getBoundingClientRect();
+    var f = cell.querySelector('.sface').getBoundingClientRect();
+    if (a.left < f.right && a.right > f.left && a.top < f.bottom && a.bottom > f.top) return '「' + mark.textContent + '」が顔に重なる（' + cell.textContent + '）';
     var hit = Array.prototype.filter.call(cell.querySelectorAll('.sc-cap, .sc-big, .sc-sub'), function (k) {
       var g = document.createRange();
       g.selectNodeContents(k);

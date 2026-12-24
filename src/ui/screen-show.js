@@ -973,11 +973,12 @@
       slot.lastStage ? el('span', { class: 'sg-fate f-last sh-row-last', 'data-fate': 'last', 'data-nowrap': true }, ['ラ', el('span', { class: 'od-wide', text: 'スト' })]) : null, // T-712
       slot.surgedBoost ? el('span', { class: 'sg-surged sh-row-hot', 'data-surged': slot.singerId, 'data-nowrap': true }, ['話', el('span', { class: 'od-wide', text: '題' })]) : null,
       hit ? el('span', { class: 'fit-chip', 'data-feature': '1', 'data-nowrap': true, text: '★' }) : null,
+      ui.hitChip(slot.hitBoost), // T-718：出演交渉の当たり（名前が切れる行・幅320 では「当+8」。fitRows・show.css）
       gradeCell,
     ]);
   }
 
-  // 一覧の歌手の名前を切らない（T-712 の直し）：名前が切れる行だけ、まず詰める（.lean。出来の欄の空きをなくす。ラストステージの行は
+  // 一覧の歌手の名前を切らない（T-712 の直し）：名前が切れる行だけ、まず「当たり +8」を「当+8」にし（.hs）、詰める（.lean。出来の欄の空きをなくす。ラストステージの行は
   // 「ラスト」だけ残し、★・話題を省く＝どちらも上の札に出る）。それでも切れれば2段にする（.two。札は全部出し、入らないものが下の段へ）。
   // 幅320（ui.LIST_FULL_MIN_W より小さい画面）は一覧が低いので詰めるだけ
   function fitRows(list) {
@@ -985,6 +986,8 @@
     Array.prototype.forEach.call(list.children, function (row) {
       var name = row.querySelector('.sh-row-name');
       var cut = function () { return textCut(name); };
+      if (!cut()) return;
+      if (row.querySelector('.sg-hit')) row.classList.add('hs');
       if (!cut()) return;
       row.classList.add('lean');
       if (wide && cut()) {
@@ -1007,6 +1010,13 @@
       text = text.slice(end);
     });
     return out.concat(text || null);
+  }
+
+  // 出演交渉の当たりの札：「出演交渉の当たり：名前・名前」。低い画面では「当たり 4組」（だれの当たりかは一覧の行の札。全文は読み上げの字）
+  function hitExtra(text, names, low) {
+    return low
+      ? el('li', { class: 'chip hot hit', 'data-nowrap': true, 'aria-label': text, text: '当たり ' + names.length + '組' })
+      : el('li', { class: 'chip hot hit' }, nameParts(text, names));
   }
 
   function renderShow(root) {
@@ -1035,6 +1045,7 @@
     var hitHead = Dopa.config.show.texts.extras.hit.split('{')[0];
     var isHit = function (x) { return x.indexOf(hitHead) === 0; };
     var namesOf = function (key) { return sh.slots.filter(function (x) { return x[key]; }).map(function (x) { var s = singerOf(v, x.singerId); return s ? s.name : x.singerId; }); };
+    var lowExtras = globalThis.innerHeight < EXTRAS_ALL_MIN_H; // 番組の札は1段だけ
     var extras = sh.extras.length
       ? el('ul', { class: 'sh-extras', 'aria-label': '番組の顔ぶれ' }, sh.extras.filter(isLast).concat(sh.extras.filter(isHot), sh.extras.filter(isHit), sh.extras.filter(function (x) { return !isHot(x) && !isLast(x) && !isHit(x); })).map(function (x) {
         return isLast(x)
@@ -1042,7 +1053,7 @@
           : isHot(x)
           ? el('li', { class: 'chip hot' }, [el('span', { class: 'od-wide', text: x.slice(0, x.indexOf('話題')) })].concat(nameParts(x.slice(x.indexOf('話題')), namesOf('surgedBoost')))) // 幅320では「今年の」を省く
           : isHit(x)
-          ? el('li', { class: 'chip hot hit' }, nameParts(x, namesOf('hitBoost')))
+          ? hitExtra(x, namesOf('hitBoost'), lowExtras)
           : el('li', { class: 'chip', 'data-name': 'clip', text: x });
       }))
       : null;
@@ -1091,11 +1102,13 @@
       actions,
     ]);
     root.appendChild(screen);
-    // 低い画面の番組の札は1段だけ：入らずに次の段へ折れた札は出さない（「…」だけの札を並べない）
-    if (extras && globalThis.innerHeight < EXTRAS_ALL_MIN_H) {
+    // 低い画面の番組の札は1段だけ：入らずに次の段へ折れた札は出さない（「…」だけの札を並べない）。出演交渉の当たりだけは、短い形
+    // （hitExtra）にして、入らなければ次の段に必ず出す（賭けの結果なので）
+    if (extras && lowExtras) {
+      extras.classList.add('low');
       var firstLi = extras.firstElementChild;
       Array.prototype.forEach.call(extras.children, function (li) {
-        if (li.offsetTop >= firstLi.offsetTop + firstLi.offsetHeight) li.hidden = true;
+        if (li.offsetTop >= firstLi.offsetTop + firstLi.offsetHeight && !li.classList.contains('hit')) li.hidden = true;
       });
     }
     fitRows(list);

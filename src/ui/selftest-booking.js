@@ -201,6 +201,26 @@
     });
   }, ON);
 
+  // 説明の長さで、最後に押した歌手の1行が2行になったり、行の札が動いたりしない
+  ui.registerSelfTest('booking：どの札を押しても、最後に押した歌手の1行の説明が1行に全部入り、行と札の場所が動かない', function (ctx) {
+    if (stage(ctx.root) !== 'pick' || ui.singerInfo.openId() || view().booking.breaks.length) return { ok: true, detail: 'この見本では見ない' };
+    return restoring(function () {
+      var at = function () { return all(ctx.root, '[data-row], .bk-info').map(function (n) { var r = n.getBoundingClientRect(); return [r.top, r.height].map(function (x) { return x.toFixed(1); }).join('/'); }).join(); };
+      var list = view().booking.rows.reduce(function (a, r) { return a.concat(r.cards); }, []);
+      var first = null;
+      for (var i = 0; i < list.length; i++) {
+        card(ctx.root, list[i].singerId).click();
+        if (view().booking.breaks.length) { card(ctx.root, list[i].singerId).click(); continue; } // 降りる会社の箱が出る選び方は見ない
+        var text = ctx.root.querySelector('.bk-info-text');
+        var a = text.getBoundingClientRect();
+        if (a.width && text.firstChild.getBoundingClientRect().right > a.right + 1) return '説明が切れる：' + text.textContent;
+        first = first || at();
+        if (at() !== first) return list[i].singerId + ' を押すと動いた（' + first + ' → ' + at() + '）';
+      }
+      return { ok: true, detail: list.length + '枚' };
+    });
+  }, ON);
+
   ui.registerSelfTest('booking：列の見出しが3つあり、押すとその列でまとめて選ぶ（pickTier のとおり）', function (ctx) {
     if (stage(ctx.root) !== 'pick' || ui.singerInfo.openId()) return { ok: true, detail: 'この見本では見ない' };
     var tiers = Dopa.config.booking.tiers;

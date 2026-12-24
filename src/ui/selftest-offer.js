@@ -231,7 +231,7 @@
       var bad = [names.roster[0], names.made].map(function (name) {
         return ui.withView(function (v) { v.singers.forEach(function (s) { s.name = name; }); }, function () {
           ui.show('offer');
-          var list = all(ctx.root, '.offer .fitn');
+          var list = all(ctx.root, '.offer .fitn:not(.bk-info-text)');
           for (var i = 0; i < list.length; i++) {
             if (!shown(list[i])) continue;
             var a = list[i].getBoundingClientRect();
@@ -642,6 +642,8 @@
       var x = list[list.length - 1];
       var id = x.singerId;
       var v = view();
+      Object.keys(ui.offerRun.picks()).forEach(function (x) { ui.offerRun.pick(x, null); });
+      v.offer.rows.forEach(function (r) { var c = r.filledBy ? null : r.cards.filter(isOpen).pop(); if (c) ui.offerRun.pick(c.singerId, 'standard'); });
       ui.show('offer');
       var before = stateText();
       var press = function () {
@@ -670,6 +672,16 @@
       if (ui.singerInfo.openId() || ui.releaseAsk.id()) return '取り消したあとにシートか確かめが残った';
       if (w.offer.rows.length !== v.offer.rows.length + 1) return '空いた枠の行が増えない';
       var bad = rowsProblem(ctx.root);
+      if (bad) return '取り消したあと：' + bad;
+      // 前からあった行の札が入れかわっていれば字で分かり、消えた札の選びは残らない（残った札の選びは残る）
+      v.offer.rows.forEach(function (r) {
+        var now = findBy(w.offer.rows, 'key', r.key);
+        var n = now.filledBy ? 0 : now.cards.filter(function (c) { return !findBy(r.cards, 'singerId', c.singerId); }).length;
+        if ((ctx.root.querySelector('[data-row="' + r.key + '"] .cr-head').textContent.indexOf('入れかわった') >= 0) !== n > 0) bad = r.key + ' の「入れかわった」の出方が違う（新しい札 ' + n + '枚）';
+        var was = r.filledBy ? null : r.cards.filter(isOpen).pop();
+        var stay = was && now.cards.filter(isOpen).some(function (c) { return c.singerId === was.singerId; });
+        if (was && !!stay !== !!ui.offerRun.picks()[was.singerId]) bad = was.singerId + ' の選びが、札の入れかわりと合わない';
+      });
       if (bad) return '取り消したあと：' + bad;
       var note = ctx.root.querySelector('.of-gone');
       if (!shown(note) || note.textContent.indexOf(ui.fmt.money(x.release.penalty)) < 0 || note.getBoundingClientRect().right > window.innerWidth) return '払った違約金の1行がないか、はみ出す';
