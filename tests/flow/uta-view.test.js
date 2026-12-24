@@ -176,7 +176,8 @@ test('15.5 今年の方針：1行の形（テーマ（だれに効くか）｜�
   let withTheme = 0;
   let replaced = 0;
   let binds = 0;
-  for (let seed = 1; seed <= 30; seed += 1) {
+  // ケチ進行で司会が替わる年は少ない。T-708 で予算の足りない年が減ったので 30 → 90（下限はそのまま）
+  for (let seed = 1; seed <= 90; seed += 1) {
     let s = E.create({ seed });
     let host = null;
     for (let i = 0; i < 40000 && s.phase !== 'ending' && s.year <= 3; i += 1) {

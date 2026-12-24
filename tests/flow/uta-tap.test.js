@@ -59,9 +59,17 @@ function castOneByOne(Eng, state, onEach) {
   throw new Error('そろわない');
 }
 
-// ケチ進行に入った state を返す（打診を高い提示でそろえて閉じる。ならなければ null）
+// ケチ進行に入った state を返す（打診を高い提示でそろえて閉じる。ならなければ null）。
+// 打診までは、開いたときに選ばれているスポンサーを外して歩く（遊ぶ人ができる操作）。T-708 でおすすめが協賛の大きい2社になり、そのままでは
+// ケチ進行になる年がほとんどないため
 function toCut(Eng, seed) {
-  const s = castOneByOne(Eng, reachWith(Eng, Eng.create({ seed }), 'offer'));
+  let t = Eng.create({ seed });
+  for (let n = 0; t.phase !== 'offer'; n += 1) {
+    assert.ok(n <= D.STEP_CAP, `offer に着かない（今 ${t.phase}）`);
+    const off = t.phase === 'sponsor' && Eng.view(t).sponsor.options.find((o) => o.picked);
+    t = Eng.apply(t, off ? { type: 'toggleSponsor', sponsor: off.id } : Eng.actions(t)[0]).state;
+  }
+  const s = castOneByOne(Eng, t);
   const c = Eng.apply(s, { type: 'proceed' }).state;
   return c.phase === 'cut' ? c : null;
 }

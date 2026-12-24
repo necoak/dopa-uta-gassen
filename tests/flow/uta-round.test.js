@@ -9,6 +9,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const M = require('./uta-m7-driver.js');
 const P = require('./uta-pick-driver.js');
+const { noBinds } = require('../helpers/engine.js');
 
 const { plain, byType, clone, load, scaffold, apply, reach } = M;
 
@@ -39,7 +40,8 @@ test('16.3・16.7 声がけ料（相場の×0.3）と合計（×0.9）は、端�
 });
 
 test('16.3 違約金と調整費は、どの残りの額でも端を切り上げ、決める前に見える額・払う行・予算の残りが同じ', () => {
-  const x = load(scaffold.quiet);
+  // 足場（T-708）：指名の歌手を外す・動かすと会社の撤退が混ざるので、どの会社にも縛りがないようにする
+  const x = load(scaffold.quiet, noBinds);
   const rate = x.Dopa.config.booking.release.rate; // 企画書に数がない（「残りの払いの一部」）
   const move = x.Dopa.config.booking.move; // 企画書に数がない（調整費）
   const offer = reach(x.E, x.E.create({ seed: 1 }), 'offer');

@@ -257,7 +257,8 @@ test('16.8 「回す」は選んだ歌手の分だけ、1人に1回（連チャ�
 test('16.8 当たる割合は札の確率のとおり（本命 70%・対抗 40%・大穴 15%）', () => {
   const x = load();
   const count = Object.fromEntries(TIERS.map((t) => [t.key, { n: 0, hit: 0 }]));
-  for (let seed = 1; seed <= 500; seed += 1) {
+  // 指名の歌手は列でまとめて選ぶときも残る。指名を出す会社が開いたときに選ばれる年が増えた（T-708）ので 500 → 700（下限はそのまま）
+  for (let seed = 1; seed <= 700; seed += 1) {
     const s = go(x.E, x.E.create({ seed }), 'booking');
     for (const t of TIERS) {
       const picked = apply(x.E, s, { type: 'pickTier', tier: t.key }).state;

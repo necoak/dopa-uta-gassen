@@ -14,6 +14,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const D = require('./uta-driver.js');
 const P = require('./uta-pick-driver.js');
+const { noBinds } = require('../helpers/engine.js');
 
 const { Dopa, E } = D.load();
 
@@ -148,6 +149,9 @@ test('16.2・16.7 声がけの枠は6つ（はじめの2組・中締め・イベ
 });
 
 test('16.2 全部埋めなくてよい：全部空けても1つだけでも主ボタンで進める。空けた枠にはお金がかからず（16.7）、打診で8組そろえる', () => {
+  // 足場（T-708）：おすすめの会社に指名を出す会社が入るので、全部空けると「指名を破った」撤退で協賛が引かれる（15.6・16.6）。この試験は枠のお金だけを
+  // 見るので、どの会社にも縛りがないようにする（撤退の見込みと確定は uta-binds.test.js が見る）
+  const { E } = load(noBinds);
   for (let seed = 1; seed <= 10; seed += 1) {
     const s0 = toBooking(E, seed);
     for (const keep of [0, 1, 3]) {
@@ -595,13 +599,18 @@ test('16.7 声がけした歌手が降板したら、声がけ料は戻らず、
 // 16.2 おすすめ・イベント枠
 // ---------------------------------------------------------------------------
 
-test('16.2・16.8・D-076 開いたときにおすすめが選ばれていて、主ボタンで進める。イベント枠はテーマに合う歌手、どの行も人気の高い順に、収まる人', () => {
+test('16.2・16.8・D-076 開いたときにおすすめが選ばれていて、主ボタンで進める。指名の歌手は入る。イベント枠はテーマに合う歌手、どの行も人気の高い順に、収まる人', () => {
   // 回506a：16.8 で選ぶ範囲が行の札になったので、「ほかは大トリから前へ人気の高い順」は行の中の順に読み替える（行をまたぐ人気の順はもう決まらない）
   let opens = 0;
   let featured = 0;
   let skippedDear = 0;
-  for (let seed = 1; seed <= 100; seed += 1) {
-    const s = toBooking(E, seed);
+  let nominated = 0;
+  // 2通りで見る（T-708）：おすすめのまま歩いた年（指名の歌手が入る）と、スポンサー営業で外して歩いた年（予算が少なく、高くて飛ばす場面が出る。
+  // おすすめが協賛の大きい2社になって、外さないと使える額に余裕があり、1度も飛ばさない）
+  for (const [seed, drop] of Array.from({ length: 100 }, (_, i) => [[i + 1, false], [i + 1, true]]).flat()) {
+    let s = reach(E, E.create({ seed }), 'sponsor');
+    if (drop) for (const o of E.view(s).sponsor.options.filter((q) => q.picked)) s = apply(E, s, { type: 'toggleSponsor', sponsor: o.id }).state;
+    s = reach(E, s, 'booking');
     const v = E.view(s);
     assert.equal(E.actions(s)[0].type, 'proceed', `seed ${seed}：主ボタンが先へ進む操作でない`);
     assert.ok(P.pickedIds(E, s).length >= 1, `seed ${seed}：何も選ばれていない`);
@@ -626,7 +635,10 @@ test('16.2・16.8・D-076 開いたときにおすすめが選ばれていて、
         const rest = cards.filter((c) => !c.picked);
         assert.ok(Math.min(...rest.map(cost)) > v.budget.left - spent + EPS, `seed ${seed} ${row.key}：収まる人がいるのに空き`);
       }
+      // 指名の歌手は、人気の順より先に入る（15.6「この歌手を出場させろ」・16.6「この歌手をこの枠に声がけしろ」。T-708 でおすすめが指名を出す会社も選ぶ）
+      for (const c of cards.filter((q) => q.nominatedBy)) assert.ok(c.picked, `seed ${seed} ${row.key}：指名の歌手がおすすめに入っていない`);
       for (const p of picked) {
+        if (p.nominatedBy) { nominated += 1; continue; }
         const at = cards.findIndex((c) => c.singerId === p.singerId);
         for (const q of cards.slice(0, at).filter((c) => !c.picked && (row.key !== 'feature' || fit.get(c.singerId)))) {
           skippedDear += 1;
@@ -635,7 +647,7 @@ test('16.2・16.8・D-076 開いたときにおすすめが選ばれていて、
       }
     }
   }
-  assert.ok(opens === 100 && featured >= 80 && skippedDear >= 20, `開いた ${opens}・イベント枠 ${featured}・高くて飛ばした ${skippedDear}`);
+  assert.ok(opens === 200 && featured >= 160 && skippedDear >= 20 && nominated >= 100, `開いた ${opens}・イベント枠 ${featured}・高くて飛ばした ${skippedDear}・指名 ${nominated}`);
 });
 
 test('D-075 おすすめは balanced の AI の声がけと別の決まり：6つの枠が全部同じになる1年目は seed 1〜100 の半分以下', () => {

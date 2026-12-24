@@ -86,7 +86,8 @@ test('16.5・2節 活動自粛の起きる相手と形：打診の前は声が�
 test('16.5・16.7 活動自粛で出られなくなると、払った声がけ料は戻らず、残りは払わない（打診の前も、発表のあとも）。打診で呼んだ歌手のギャラは戻る。約束を破ったことにはしない（翌年も声がけできる）', () => {
   const x = load(scaffold.quiet, scaffold.keepGoing, (c) => { c.trouble.suspension.rate = 0.3; });
   const seen = { before: 0, afterBooked: 0, afterPaid: 0, invited: 0, nextYear: 0, substitute: 0, shrink: 0 };
-  for (let seed = 1; seed <= 500; seed += 1) {
+  // 発表のあと（残りを払ったあと）の活動自粛は少ない。T-708 で 500 → 700（下限はそのまま）
+  for (let seed = 1; seed <= 700; seed += 1) {
     const rnd = D.mulberry32(seed * 11);
     const hit = [];
     let pendingLines = null;

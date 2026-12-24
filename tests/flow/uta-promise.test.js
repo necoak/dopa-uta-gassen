@@ -12,6 +12,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const D = require('./uta-driver.js');
 const P = require('./uta-pick-driver.js');
+const { noBinds } = require('../helpers/engine.js');
 
 const plain = D.plain;
 const r1 = (v) => Math.round(v * 10) / 10;
@@ -37,6 +38,9 @@ const noTrouble = (c) => { c.trouble.heavy.maxPerYear = 0; c.trouble.suspension.
 const manyTroubles = (c) => { c.trouble.heavy.base *= 25; };
 const manySurges = (c) => { c.momentumKinds.find((k) => k.key === 'surge').weight = 6; };
 const keepGoing = (c) => { c.producer.targetStart = 5; }; // 更迭されずに次の年へ
+// 調整費・違約金のお金だけを見る足場（T-708）：おすすめの会社に指名を出す会社が入るので、指名の歌手を外す・動かすと会社の撤退（15.6・16.6）が混ざる。
+// どの会社にも縛りがないようにする（撤退の見込みと確定は uta-binds.test.js が見る）
+const moneyOnly = (c) => { noTrouble(c); noBinds(c); };
 
 function apply(Eng, state, action) {
   const r = Eng.apply(state, action);
@@ -147,7 +151,7 @@ test('16.3 約束を守れば調整費も違約金もかからない：声がけ
 // ---------------------------------------------------------------------------
 
 test('16.3・16.4 声がけした歌手の枠を動かすと調整費がかかり機嫌が下がる。お金と出来への響きは確定の前に view に出て、確定の結果と同じ。払うのは確定のときだけ', () => {
-  const x = load(noTrouble);
+  const x = load(moneyOnly);
   const pairs = []; // [rest, 調整費]
   let cases = 0;
   let cutAfter = 0;
@@ -301,7 +305,7 @@ test('16.4・16.3 声がけの枠の位置（トリ・大トリなど）に打�
 // ---------------------------------------------------------------------------
 
 test('16.3・16.7 声がけを外すと違約金（残りの払いの一部）がかかり、声がけ料は戻らず、残りは払わない。外す前に見えた違約金と残りが、そのとおりになる', () => {
-  const x = load(noTrouble);
+  const x = load(moneyOnly);
   let cases = 0;
   let penaltySum = 0;
   let restSum = 0;

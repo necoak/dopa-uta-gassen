@@ -88,6 +88,13 @@ function substituteFirst(state, acts) {
   return acts[0];
 }
 
+// ケチ進行を作る足場：開いたときに選ばれているスポンサーを外してから歩く（遊ぶ人ができる操作）。T-708 でおすすめが協賛の大きい2社になり、
+// そのままでは予算を超える年がほとんどないため
+function dropSponsors(state, acts) {
+  const off = state.phase === 'sponsor' && E.view(state).sponsor.options.find((o) => o.picked);
+  return off ? { type: 'toggleSponsor', sponsor: off.id } : acts[0];
+}
+
 // 歌手を1人、ギャラの提示 fee で打診する
 function offerTo(state, singerId, fee) {
   return E.apply(state, { type: 'offer', singerId, fee });
@@ -717,7 +724,7 @@ test('3節 打診：予算を超えても打診はできる。そのあとはケ
   let overCases = 0;
   // 16.8 で頼めるのは札の歌手だけになり、予算を超える年が減ったので、見るシードを 40 → 150 に広げた（下限はそのまま）
   for (let seed = 1; seed <= 150; seed += 1) {
-    let s = reach(E.create({ seed }), 'offer');
+    let s = reach(E.create({ seed }), 'offer', dropSponsors);
     let sawOver = false;
     s = castOneByOne(s, 'high', (r) => {
       const left = E.view(r.state).budget.left;
@@ -744,7 +751,7 @@ test('2節 ケチ進行：予算の残りが0以上に戻るまで先へ進め�
   let sawProceedAtEnd = 0;
   // 16.8 でケチ進行になる年が減ったので、40 → 150 に広げた（下限はそのまま）
   for (let seed = 1; seed <= 150; seed += 1) {
-    let s = castOneByOne(reach(E.create({ seed }), 'offer'), 'high');
+    let s = castOneByOne(reach(E.create({ seed }), 'offer', dropSponsors), 'high');
     s = E.apply(s, { type: 'proceed' }).state;
     if (s.phase !== 'cut') continue;
     cases += 1;
