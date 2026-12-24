@@ -6591,7 +6591,8 @@ return null;
 
 
 function isFollowed(state, singerId) {
-if (Dopa.booking.isBooked(state, singerId) || Dopa.casting.isCast(state, singerId) || state.offers.holds[singerId] > 0) return true;
+if (Dopa.booking.isBooked(state, singerId) || Dopa.casting.isCast(state, singerId)) return true;
+if (!state.done.includes('offer') && state.offers.holds[singerId] > 0) return true;
 return Dopa.binds.nominatedBy(state, singerId) !== null && Dopa.binds.awayOf(state, singerId) === null;
 }
 
@@ -6703,7 +6704,7 @@ state.meeting = null;
 const texts = Dopa.config.feedTexts;
 const summary = Dopa.calendar.fill(penalty > 0 ? texts.budgetDecidedPenalty : texts.budgetDecided, { amount, penalty });
 const delta = m.round(amount - penalty);
-closeEvent(state, events, { kind: 'money', summary, delta, alert: delta < 0 });
+closeEvent(state, events, { kind: 'money', summary, delta, alert: penalty > 0 });
 }
 
 

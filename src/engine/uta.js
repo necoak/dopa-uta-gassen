@@ -553,10 +553,11 @@
     return null;
   }
 
-  // その歌手の勢い・人気の上下を主な話にするか（T-609。企画書15.4・16節。docs/api.md 11.4）：声がけした歌手、出場が決まった歌手、保留の歌手、
+  // その歌手の勢い・人気の上下を主な話にするか（T-609。企画書15.4・16節。docs/api.md 11.4）：声がけした歌手、出場が決まった歌手、保留の歌手（打診を閉じるまで）、
   // 契約したスポンサーの指名の歌手（活動自粛・引退宣言・降板で、今年はもう来なくなった歌手は除く）
   function isFollowed(state, singerId) {
-    if (Dopa.booking.isBooked(state, singerId) || Dopa.casting.isCast(state, singerId) || state.offers.holds[singerId] > 0) return true;
+    if (Dopa.booking.isBooked(state, singerId) || Dopa.casting.isCast(state, singerId)) return true;
+    if (!state.done.includes('offer') && state.offers.holds[singerId] > 0) return true; // 打診を閉じたら、呼ばなかった歌手
     return Dopa.binds.nominatedBy(state, singerId) !== null && Dopa.binds.awayOf(state, singerId) === null;
   }
 
@@ -668,7 +669,7 @@
     const texts = Dopa.config.feedTexts;
     const summary = Dopa.calendar.fill(penalty > 0 ? texts.budgetDecidedPenalty : texts.budgetDecided, { amount, penalty });
     const delta = m.round(amount - penalty);
-    closeEvent(state, events, { kind: 'money', summary, delta, alert: delta < 0 });
+    closeEvent(state, events, { kind: 'money', summary, delta, alert: penalty > 0 });
   }
 
   // ---------------------------------------------------------------------------

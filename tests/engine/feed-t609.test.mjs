@@ -47,7 +47,7 @@ function followed(s) {
   const gone = s.suspended.concat(s.dropouts, s.retiring.filter((x) => x.away)).map((x) => x.singerId);
   return new Set(
     s.bookings.map((b) => b.singerId)
-      .concat(s.cast.map((c) => c.id), Object.keys(s.offers.holds))
+      .concat(s.cast.map((c) => c.id), s.done.includes('offer') ? [] : Object.keys(s.offers.holds))
       .concat(s.binds.filter((b) => b.key === 'nominate' && s.choices.sponsors.includes(b.sponsorId) && !gone.includes(b.singerId)).map((b) => b.singerId)),
   );
 }
@@ -87,11 +87,11 @@ test('(2) 遊んだ年の全部の行：お金・決めたこと・トラブル�
           assert.deepEqual(Object.keys(x), KEYS);
           let want;
           if (x.kind === 'money') {
-            // 目立たせるのは、自分で決めていないのに起きた困りごとだけ（D-085）：縛りを破った撤退、スポンサーの不祥事、予算会議で差し引かれて減ったとき
+            // 目立たせるのは、自分で決めていないのに起きた困りごとだけ（D-085）：縛りを破った撤退、スポンサーの不祥事、予算会議で前の年の差し引きがあったとき
             const closed = r.events.find((e) => e.type === 'eventClosed' && e.summary === x.text);
             const broke = r.events.some((e) => e.type === 'sponsorBroken' && x.text.includes(e.name)) && x.text.startsWith('約束を守れず');
             const scandal = !!closed && closed.key === 'news' && b.news.kind === 'scandal';
-            const cut = !!closed && closed.key === 'budget' && x.delta < 0;
+            const cut = !!closed && closed.key === 'budget' && b.budgetPenalty > 0;
             const bad = broke || scandal || cut;
             want = note(bad ? 'money!' : x.delta < 0 ? 'money-' : 'money+') && [true, bad];
           }
