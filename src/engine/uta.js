@@ -107,7 +107,7 @@
 //     judged: result.js の形 | null,                              // 今年の結果の判定（本番を閉じたときに作り、result のあいだ残す。T-109）
 //     history: [result.js の形],                                  // 年ごとの結果（年をまたいで残す。T-109）
 //     ending: { reason } | null, finished,                        // 終わり（retire・toEnding で ending、finish で finished が true。T-109）
-//     feed: [feedItem],                                          // 今年の履歴（古い順。月の見出しは持たず、view で入れる）
+//     feed: [feedItem],                                          // 今年の履歴（古い順。月の見出しは持たず、view で入れる）。行の大事さ（major・alert）は行を作ったときに決めて変えない（T-609）
 //     counts }                                                   // 今年の秒数の材料（企画書 I5。下の yearSeconds）
 //   counts = { steps: { month, week, day }, opened, spins: { budget, offer, search }, show, performs }
 //     steps：advance の歩みの回数を、その歩みの進み方ごとに。opened：eventOpened を出した回数（予定・勝手に起きたもの・ケチ進行）。
@@ -475,6 +475,7 @@
   // イベントを閉じる（docs/api.md 6節の並び：その操作のイベント → eventClosed → fed → 残りが0を割っていれば eventOpened（cut））。
   // 残りが0を割っていたら、year ではなく cut に入る（docs/api.md 4.4節。show を閉じたときは result で、cut には入らない）。
   // cut は予定のイベントでも勝手に起きるものでもないので、done には入れない
+  // opts.alert：目立たせる行か（省けば種類の既定。T-609・D-085）
   // opts.extra：閉じたときに続けて流す履歴の行（T-707：指名・縛りを破った知らせ）。fed はもとの行と合わせて1つ
   function closeEvent(state, events, opts) {
     const key = state.event.key;
@@ -482,7 +483,7 @@
     state.event = null;
     state.draft = null;
     const delta = opts.delta === undefined || opts.delta === null ? null : opts.delta;
-    const item = Dopa.calendar.feedItem(state.day, opts.kind || 'event', opts.summary, delta);
+    const item = Dopa.calendar.feedItem(state.day, opts.kind || 'event', opts.summary, delta, opts.alert ? { alert: true } : null);
     const items = [item].concat(opts.extra || []);
     state.feed.push(...items);
     const left = Dopa.money.left(state.money);
@@ -499,7 +500,7 @@
     return Dopa.binds.settle(state, scene).map((x) => {
       events.push(Object.assign({ type: 'sponsorBroken' }, x));
       const text = Dopa.calendar.fill(Dopa.config.feedTexts.sponsorBroken, { name: x.name, text: x.text });
-      return Object.assign(Dopa.calendar.feedItem(state.day, 'money', text, -x.amount), { alert: true });
+      return Dopa.calendar.feedItem(state.day, 'money', text, -x.amount, { alert: true });
     });
   }
 
@@ -552,6 +553,13 @@
     return null;
   }
 
+  // その歌手の勢い・人気の上下を主な話にするか（T-609。企画書15.4・16節。docs/api.md 11.4）：声がけした歌手、出場が決まった歌手、保留の歌手、
+  // 契約したスポンサーの指名の歌手（活動自粛・引退宣言・降板で、今年はもう来なくなった歌手は除く）
+  function isFollowed(state, singerId) {
+    if (Dopa.booking.isBooked(state, singerId) || Dopa.casting.isCast(state, singerId) || state.offers.holds[singerId] > 0) return true;
+    return Dopa.binds.nominatedBy(state, singerId) !== null && Dopa.binds.awayOf(state, singerId) === null;
+  }
+
   function doAdvance(state, events) {
     const cal = Dopa.calendar;
     const rng = Dopa.rng.create(state.rng);
@@ -568,7 +576,7 @@
       const day = state.day;
       // (1) 日ごとの予定の履歴
       const note = cal.dailyNoteOn(day);
-      if (note) items.push(cal.feedItem(day, 'event', note));
+      if (note) items.push(cal.feedItem(day, 'event', note, null, { major: false })); // T-609：決めたことではないので小さな動き
       // (1.4) 打診の前の活動自粛（T-706。企画書16.7。止めない知らせ）。引退宣言より先に見る（活動自粛になった歌手は、同じ日にも宣言しない）
       const out = Dopa.trouble.suspendBefore(state, day);
       if (out) {
@@ -613,7 +621,7 @@
       // T-704（企画書16.4。D-076 (2)）：急上昇は声がけ会議を閉じたあとだけ
       // T-706：活動自粛になった歌手には、勢い・人気の上下（新曲のヒットなど）も急上昇も起きない
       const active = state.singers.filter((s) => !Dopa.trouble.isSuspended(state, s.id));
-      const amb = cal.rollAmbient(rng, active, day, { surge: state.done.includes('booking'), isBooked: (id) => Dopa.booking.isBooked(state, id) });
+      const amb = cal.rollAmbient(rng, active, day, { surge: state.done.includes('booking'), isBooked: (id) => Dopa.booking.isBooked(state, id), isFollowed: (id) => isFollowed(state, id) });
       if (amb.item) items.push(amb.item);
       if (amb.momentum) momentum.push(amb.momentum);
       if (amb.surge) {
@@ -659,7 +667,8 @@
     state.meeting = null;
     const texts = Dopa.config.feedTexts;
     const summary = Dopa.calendar.fill(penalty > 0 ? texts.budgetDecidedPenalty : texts.budgetDecided, { amount, penalty });
-    closeEvent(state, events, { kind: 'money', summary, delta: m.round(amount - penalty) });
+    const delta = m.round(amount - penalty);
+    closeEvent(state, events, { kind: 'money', summary, delta, alert: delta < 0 });
   }
 
   // ---------------------------------------------------------------------------
@@ -943,6 +952,7 @@
     const n = state.news;
     const sp = m.sponsor(n.sponsorId);
     let summary;
+    const alert = n.kind !== 'boom'; // 不祥事は、代わりの社が見つかっても目立たせる（D-085）
     let delta = n.delta;
     if (n.kind === 'boom') {
       state.money = m.withLines(state.money, [{ key: 'boom', id: sp.id, label: fill(labels.boom, { name: sp.name }), value: n.delta }], []);
@@ -963,7 +973,7 @@
       state.money = m.withLines(state.money, adjust, []);
     }
     state.news = null;
-    closeEvent(state, events, { kind: 'money', summary, delta });
+    closeEvent(state, events, { kind: 'money', summary, delta, alert });
   }
 
   // 急な話を呼ぶ・見送る（どちらもイベントを閉じる）。呼んだら出演料が使ったお金に入り、時刻と長さを state.guest に残す（T-108）

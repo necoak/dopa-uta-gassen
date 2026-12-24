@@ -417,7 +417,7 @@ test('shrink：troubleResolved（choice shrink、subId null）→ eventClosed（
   assert.deepEqual(plain(r.events[0]), { type: 'troubleResolved', singerId: out.id, choice: 'shrink', subId: null });
   const summary = config.trouble.texts.shrink.replace('{name}', name).replace('{kind}', kindLabel);
   assert.deepEqual(plain(r.events[1]), { type: 'eventClosed', key: 'trouble', next: 'year', summary, delta: out.fee });
-  assert.deepEqual(plain(r.events[2].items), [{ day: s.day, dateLabel: C.dateLabel(s.day), kind: 'trouble', text: summary, delta: out.fee }]);
+  assert.deepEqual(plain(r.events[2].items), [{ day: s.day, dateLabel: C.dateLabel(s.day), kind: 'trouble', text: summary, delta: out.fee, major: true, alert: true }]); // major・alert は T-609（企画書15.4：トラブル）
   const after1 = r.state;
   assert.equal(after1.phase, 'year');
   assert.equal(after1.cast.length, s.cast.length - 1);

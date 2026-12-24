@@ -238,7 +238,7 @@ test('(2) 降りられたスポンサーは今年のスポンサーから外れ�
     assert.deepEqual(plain(Q.view(x).budget.lines.filter((l) => l.key === 'broken')), [{ key: 'broken', label: `約束を破って撤退（${sponsorOf(id).name}）`, value: -add }]);
     assert.equal(Q.view(x).budget.lines.filter((l) => l.key === 'sponsor').length, 2, '協賛の行は残り、撤退の行で引く');
     const fed = plain(r.events.find((e) => e.type === 'fed').items);
-    const alerts = fed.filter((i) => i.alert);
+    const alerts = fed.filter((i) => i.alert && i.text.startsWith('約束を守れず'));
     assert.equal(alerts.length, 1);
     assert.equal(alerts[0].delta, -add);
     assert.ok(alerts[0].text.includes(sponsorOf(id).name) && alerts[0].text.includes(v.breaks[0].text), alerts[0].text);

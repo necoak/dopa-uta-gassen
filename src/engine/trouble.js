@@ -172,7 +172,7 @@
     if (!s) return null;
     const { booking, delta } = Dopa.booking.drop(state, s.id);
     const text = Dopa.calendar.fill(cfg().texts.suspended, { name: s.name, deposit: booking.deposit, rest: booking.rest });
-    const item = Object.assign(Dopa.calendar.feedItem(day, 'trouble', text, delta), { alert: true });
+    const item = Dopa.calendar.feedItem(day, 'trouble', text, delta);
     return { item, event: { singerId: s.id, day, booked: true, before: true, delta } };
   };
 

@@ -120,25 +120,36 @@
     return cal().months.map((m, i) => ({ month: m.month, label: m.label, state: i < now ? 'done' : i === now ? 'now' : 'later' }));
   };
 
-  // 履歴の1行（docs/api.md 6節 feedItem）
-  calendar.feedItem = function (day, kind, text, delta) {
-    return { day, dateLabel: calendar.dateLabel(day), kind, text, delta: delta === undefined || delta === null ? null : delta };
+  // 履歴の1行（docs/api.md 6節 feedItem、11.4）。大事さ（T-609。企画書15.4）は、行を作ったときに決めて変えない：
+  //   major（主な話か）：opts.major があればそれ、なければ種類の既定（config.feedKinds）。予算が動いた行（delta が null でない）はいつも true
+  //   alert（目立たせるか）：opts.alert があればそれ、なければ種類の既定。major が false の行はいつも false。
+  //   予算が減っただけでは true にしない（自分で決めた支払いは目立たせない。D-085）
+  calendar.feedItem = function (day, kind, text, delta, opts) {
+    const base = Dopa.util.find(Dopa.config.feedKinds, kind);
+    const o = Object.assign({ major: base.major, alert: base.alert }, opts);
+    const d = delta === undefined || delta === null ? null : delta;
+    const major = d !== null || o.major;
+    return { day, dateLabel: calendar.dateLabel(day), kind, text, delta: d, major, alert: major && o.alert };
   };
 
   // 履歴（古い順に state に持つ）→ view の形（新しい順。各月の行のかたまりの上に月の見出し（kind 'month'）を入れる）。
-  // 月の見出しは state に持たず、ここで作る（行のない月には見出しも出さない）
+  // 月の見出しは state に持たず、ここで作る（行のない月には見出しも出さない）。見出しの minorCount は、その月の小さな動き（major が false の行）の数
+  // （企画書15.4「ほか○件」。T-609）
   calendar.feedView = function (feed) {
     const out = [];
     let lastMonth = null;
+    let head = null;
     for (let i = feed.length - 1; i >= 0; i -= 1) {
       const item = feed[i];
       const t = calendar.dateOf(item.day);
       if (t.monthIndex !== lastMonth) {
         const m = cal().months[t.monthIndex];
         const first = calendar.monthStarts()[t.monthIndex];
-        out.push({ day: first, dateLabel: m.label, kind: 'month', text: m.label, delta: null });
+        head = Object.assign(calendar.feedItem(first, 'month', m.label), { dateLabel: m.label, minorCount: 0 });
+        out.push(head);
         lastMonth = t.monthIndex;
       }
+      if (!item.major) head.minorCount += 1;
       out.push(Object.assign({}, item));
     }
     return out;
@@ -164,12 +175,13 @@
     const parts = moves.map((m) => calendar.fill(amb.changeText, { field: amb.fieldLabels[m.field], before: m.before, after: m.after }));
     if (fee.after !== fee.before) parts.push(calendar.fill(k.feeText, fee));
     const changes = parts.join(Dopa.config.feedTexts.listSeparator) + (booked ? k.bookedText : '');
-    return { item: calendar.feedItem(day, 'singer', calendar.fill(k.text, { name: s.name, changes })), momentum: null, surge: { singerId: s.id, booked, moves, fee } };
+    return { item: calendar.feedItem(day, 'singer', calendar.fill(k.text, { name: s.name, changes }), null, { major: true }), momentum: null, surge: { singerId: s.id, booked, moves, fee } };
   }
 
   // 何も起きなかった日の抽選（docs/api.md 4.2節の (4)）。勢い・人気の上下（歌手の数値を動かす。D-017）か、他局・世の中の動き（数値は動かさない）。
   // singers は state の歌手の配列（ここで数値を書き換えるので、呼んだ側は複製した state を渡す）。
-  // opts（省けばどちらもなし。T-704）：surge … 急上昇も起きうるか（声がけ会議を閉じたあとか）、isBooked(id) … 今年声がけした歌手か（文だけに使う）
+  // opts（省けばどれもなし。T-704）：surge … 急上昇も起きうるか（声がけ会議を閉じたあとか）、isBooked(id) … 今年声がけした歌手か（文だけに使う）、
+  // isFollowed(id) … その歌手の勢い・人気の上下が主な話か（T-609。大事さだけに使う。急上昇はだれでも主な話）
   // 戻り：{ item: feedItem | null, momentum: { singerId, kind, field, before, after } | null, surge?: 下の rollSurge の戻り }
   calendar.rollAmbient = function (rng, singers, day, opts) {
     const config = Dopa.config;
@@ -193,7 +205,7 @@
     s[k.field] = after;
     const text = calendar.fill(k.text, { name: s.name, field: amb.fieldLabels[k.field], before, after });
     return {
-      item: calendar.feedItem(day, 'singer', text),
+      item: calendar.feedItem(day, 'singer', text, null, { major: !!(opts && opts.isFollowed && opts.isFollowed(s.id)) }),
       momentum: { singerId: s.id, kind: k.key, field: k.field, before, after },
     };
   };

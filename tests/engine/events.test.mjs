@@ -519,7 +519,7 @@ test('guest：残りが出演料に足りなければ、画面は開かず履歴
   const text = config.feedTexts.guestMissed.replace('{what}', GUEST.what).replace('{name}', GUEST.name);
   const fed = r.events.find((e) => e.type === 'fed');
   const lines = fed.items.filter((it) => it.day === STAGE_DAY + 1);
-  assert.deepEqual(plain(lines), [{ day: STAGE_DAY + 1, dateLabel: C.dateLabel(STAGE_DAY + 1), kind: 'event', text, delta: null }]);
+  assert.deepEqual(plain(lines), [{ day: STAGE_DAY + 1, dateLabel: C.dateLabel(STAGE_DAY + 1), kind: 'event', text, delta: null, major: true, alert: false }]); // major・alert は T-609（企画書15.4：急な話は主な話）
   assert.equal(r.state.happened.guest, true);
   const rest = yearLog(E, 14, (x, acts) => acts[0]);
   assert.ok(rest.guest.length + rest.missed.length <= 1);

@@ -274,6 +274,8 @@ test('(5) 乱数の順：企画会議を閉じるまでは、育成スピンを�
     delete s.binds;
     assert.deepEqual(plain(s.broken), []); // T-707（縛りを破って降りられたスポンサー）も同じ
     delete s.broken;
+    // T-609 で足した履歴の行の大事さ（major・alert）を除けば、行も前と同じ
+    s.feed = s.feed.map(({ major, alert, ...x }) => (assert.deepEqual([typeof major, typeof alert], ['boolean', 'boolean']), x));
     assert.equal(createHash('sha256').update(JSON.stringify(s)).digest('hex').slice(0, 16), want.hash, `seed ${seed}`);
   }
 });

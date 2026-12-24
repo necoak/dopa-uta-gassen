@@ -151,7 +151,7 @@
       const delta = away ? Dopa.booking.drop(state, s.id, { refundDeposit: true }).delta : 0;
       state.retiring.push({ singerId: s.id, day, lastStage, away });
       const text = Dopa.calendar.fill(lastStage ? texts.retireBooked : away ? texts.retireAway : texts.retireFree, { name: s.name, amount: delta });
-      const item = Object.assign(Dopa.calendar.feedItem(day, 'singer', text, away ? delta : null), { alert: true });
+      const item = Dopa.calendar.feedItem(day, 'singer', text, away ? delta : null, { major: true, alert: true });
       out.push({ singerId: s.id, booked, lastStage, away, delta, item });
     }
     return out;

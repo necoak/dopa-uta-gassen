@@ -119,7 +119,7 @@ test('(1) 宣言は止めない知らせ：年の進行のまま、イベント 
     const seen = [];
     toOffer(X, s0, (b, a, r) => {
       const news = r.events.filter((e) => e.type === 'retireAnnounced');
-      const items = r.events.filter((e) => e.type === 'fed').flatMap((e) => e.items).filter((x) => x.alert);
+      const items = r.events.filter((e) => e.type === 'fed').flatMap((e) => e.items).filter((x) => x.kind === 'singer' && x.alert); // T-609 から、予算が減った行・トラブルの行も alert
       assert.equal(items.length, news.length);
       news.forEach((e, i) => {
         assert.equal(e.day, plan.get(e.singerId));
@@ -186,7 +186,7 @@ test('(2) 来ないとき：声がけから外れ、声がけ料も残りも戻�
     let line = null;
     const s = toOffer(X, s0, (b, a, r) => {
       for (const e of r.events) if (e.type === 'retireAnnounced') event = plain(e);
-      if (event && !line) line = r.events.find((e) => e.type === 'fed').items.find((x) => x.alert);
+      if (event && !line) line = r.events.find((e) => e.type === 'fed').items.find((x) => x.kind === 'singer' && x.alert);
     });
     const back = r1(b0.deposit + b0.rest);
     assert.deepEqual(event, { type: 'retireAnnounced', singerId: id, day: event.day, booked: true, lastStage: false, away: true, delta: back });
@@ -562,7 +562,7 @@ test('(8) 宣言は本筋の乱数を引かない：宣言のないエンジン�
     assert.equal(b.retiring.length, 0);
     assert.equal(a.rng, b.rng);
     assert.deepEqual(plain(a.singers), plain(b.singers));
-    assert.deepEqual(plain(Object.assign(plain(a), { retiring: [], feed: a.feed.filter((x) => !x.alert) })), plain(b));
+    assert.deepEqual(plain(Object.assign(plain(a), { retiring: [], feed: a.feed.filter((x) => !(x.kind === 'singer' && x.alert)) })), plain(b));
     const other = plain(s0);
     other.bookings = [];
     assert.deepEqual(plain(COMES.growth.announcePlan(other, s0.farewellHints[0])), plain(COMES.growth.announcePlan(s0, s0.farewellHints[0])));

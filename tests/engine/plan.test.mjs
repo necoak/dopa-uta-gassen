@@ -161,7 +161,7 @@ test('企画会議：proceed で司会のギャラが使ったお金に入る。
   assert.equal(closed.delta, -hostOf('big').cost);
   assert.ok(closed.summary.includes(config.plan.themes.find((t) => t.id === 'next').name));
   assert.ok(closed.summary.includes(hostOf('big').name));
-  assert.deepEqual(plain(r.events[1].items), [{ day: s.day, dateLabel: C.dateLabel(s.day), kind: 'money', text: closed.summary, delta: -hostOf('big').cost }]);
+  assert.deepEqual(plain(r.events[1].items), [{ day: s.day, dateLabel: C.dateLabel(s.day), kind: 'money', text: closed.summary, delta: -hostOf('big').cost, major: true, alert: false }]); // major・alert は T-609（自分で決めた支払いは目立たせない。D-085）
   const v = U.view(r.state);
   assert.equal(v.phase, 'year');
   assert.equal(v.plan, null);

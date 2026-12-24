@@ -541,13 +541,18 @@ world: [
 };
 
 
+
+
+
+
+
 const feedKinds = [
-{ key: 'month', label: '月の見出し' },
-{ key: 'world', label: '他局・世の中の動き' },
-{ key: 'singer', label: '歌手の勢い・人気' },
-{ key: 'money', label: 'お金の動き' },
-{ key: 'event', label: 'イベント' },
-{ key: 'trouble', label: 'トラブル' },
+{ key: 'month', label: '月の見出し', major: true, alert: false },
+{ key: 'world', label: '他局・世の中の動き', major: false, alert: false },
+{ key: 'singer', label: '歌手の勢い・人気', major: false, alert: false },
+{ key: 'money', label: 'お金の動き', major: true, alert: false },
+{ key: 'event', label: 'イベント', major: true, alert: false },
+{ key: 'trouble', label: 'トラブル', major: true, alert: true },
 ];
 
 
@@ -2751,24 +2756,35 @@ return cal().months.map((m, i) => ({ month: m.month, label: m.label, state: i < 
 };
 
 
-calendar.feedItem = function (day, kind, text, delta) {
-return { day, dateLabel: calendar.dateLabel(day), kind, text, delta: delta === undefined || delta === null ? null : delta };
+
+
+
+calendar.feedItem = function (day, kind, text, delta, opts) {
+const base = Dopa.util.find(Dopa.config.feedKinds, kind);
+const o = Object.assign({ major: base.major, alert: base.alert }, opts);
+const d = delta === undefined || delta === null ? null : delta;
+const major = d !== null || o.major;
+return { day, dateLabel: calendar.dateLabel(day), kind, text, delta: d, major, alert: major && o.alert };
 };
+
 
 
 
 calendar.feedView = function (feed) {
 const out = [];
 let lastMonth = null;
+let head = null;
 for (let i = feed.length - 1; i >= 0; i -= 1) {
 const item = feed[i];
 const t = calendar.dateOf(item.day);
 if (t.monthIndex !== lastMonth) {
 const m = cal().months[t.monthIndex];
 const first = calendar.monthStarts()[t.monthIndex];
-out.push({ day: first, dateLabel: m.label, kind: 'month', text: m.label, delta: null });
+head = Object.assign(calendar.feedItem(first, 'month', m.label), { dateLabel: m.label, minorCount: 0 });
+out.push(head);
 lastMonth = t.monthIndex;
 }
+if (!item.major) head.minorCount += 1;
 out.push(Object.assign({}, item));
 }
 return out;
@@ -2794,8 +2810,9 @@ s.fee = fee.after;
 const parts = moves.map((m) => calendar.fill(amb.changeText, { field: amb.fieldLabels[m.field], before: m.before, after: m.after }));
 if (fee.after !== fee.before) parts.push(calendar.fill(k.feeText, fee));
 const changes = parts.join(Dopa.config.feedTexts.listSeparator) + (booked ? k.bookedText : '');
-return { item: calendar.feedItem(day, 'singer', calendar.fill(k.text, { name: s.name, changes })), momentum: null, surge: { singerId: s.id, booked, moves, fee } };
+return { item: calendar.feedItem(day, 'singer', calendar.fill(k.text, { name: s.name, changes }), null, { major: true }), momentum: null, surge: { singerId: s.id, booked, moves, fee } };
 }
+
 
 
 
@@ -2823,7 +2840,7 @@ if (after === before) return { item: null, momentum: null };
 s[k.field] = after;
 const text = calendar.fill(k.text, { name: s.name, field: amb.fieldLabels[k.field], before, after });
 return {
-item: calendar.feedItem(day, 'singer', text),
+item: calendar.feedItem(day, 'singer', text, null, { major: !!(opts && opts.isFollowed && opts.isFollowed(s.id)) }),
 momentum: { singerId: s.id, kind: k.key, field: k.field, before, after },
 };
 };
@@ -4563,7 +4580,7 @@ const s = suspendOn(state, day, state.bookings.map((b) => b.singerId), true);
 if (!s) return null;
 const { booking, delta } = Dopa.booking.drop(state, s.id);
 const text = Dopa.calendar.fill(cfg().texts.suspended, { name: s.name, deposit: booking.deposit, rest: booking.rest });
-const item = Object.assign(Dopa.calendar.feedItem(day, 'trouble', text, delta), { alert: true });
+const item = Dopa.calendar.feedItem(day, 'trouble', text, delta);
 return { item, event: { singerId: s.id, day, booked: true, before: true, delta } };
 };
 
@@ -5874,7 +5891,7 @@ const away = booked && !plan.coming;
 const delta = away ? Dopa.booking.drop(state, s.id, { refundDeposit: true }).delta : 0;
 state.retiring.push({ singerId: s.id, day, lastStage, away });
 const text = Dopa.calendar.fill(lastStage ? texts.retireBooked : away ? texts.retireAway : texts.retireFree, { name: s.name, amount: delta });
-const item = Object.assign(Dopa.calendar.feedItem(day, 'singer', text, away ? delta : null), { alert: true });
+const item = Dopa.calendar.feedItem(day, 'singer', text, away ? delta : null, { major: true, alert: true });
 out.push({ singerId: s.id, booked, lastStage, away, delta, item });
 }
 return out;
@@ -6494,13 +6511,14 @@ events.push({ type: 'showStarted', slots: started.slots, extras: started.extras 
 
 
 
+
 function closeEvent(state, events, opts) {
 const key = state.event.key;
 if (!state.event.random && key !== 'cut' && !state.done.includes(key)) state.done.push(key);
 state.event = null;
 state.draft = null;
 const delta = opts.delta === undefined || opts.delta === null ? null : opts.delta;
-const item = Dopa.calendar.feedItem(state.day, opts.kind || 'event', opts.summary, delta);
+const item = Dopa.calendar.feedItem(state.day, opts.kind || 'event', opts.summary, delta, opts.alert ? { alert: true } : null);
 const items = [item].concat(opts.extra || []);
 state.feed.push(...items);
 const left = Dopa.money.left(state.money);
@@ -6517,7 +6535,7 @@ function breakBinds(state, events, scene) {
 return Dopa.binds.settle(state, scene).map((x) => {
 events.push(Object.assign({ type: 'sponsorBroken' }, x));
 const text = Dopa.calendar.fill(Dopa.config.feedTexts.sponsorBroken, { name: x.name, text: x.text });
-return Object.assign(Dopa.calendar.feedItem(state.day, 'money', text, -x.amount), { alert: true });
+return Dopa.calendar.feedItem(state.day, 'money', text, -x.amount, { alert: true });
 });
 }
 
@@ -6570,6 +6588,13 @@ if (heavy) return heavy;
 return null;
 }
 
+
+
+function isFollowed(state, singerId) {
+if (Dopa.booking.isBooked(state, singerId) || Dopa.casting.isCast(state, singerId) || state.offers.holds[singerId] > 0) return true;
+return Dopa.binds.nominatedBy(state, singerId) !== null && Dopa.binds.awayOf(state, singerId) === null;
+}
+
 function doAdvance(state, events) {
 const cal = Dopa.calendar;
 const rng = Dopa.rng.create(state.rng);
@@ -6586,7 +6611,7 @@ state.day += 1;
 const day = state.day;
 
 const note = cal.dailyNoteOn(day);
-if (note) items.push(cal.feedItem(day, 'event', note));
+if (note) items.push(cal.feedItem(day, 'event', note, null, { major: false }));
 
 const out = Dopa.trouble.suspendBefore(state, day);
 if (out) {
@@ -6631,7 +6656,7 @@ break;
 
 
 const active = state.singers.filter((s) => !Dopa.trouble.isSuspended(state, s.id));
-const amb = cal.rollAmbient(rng, active, day, { surge: state.done.includes('booking'), isBooked: (id) => Dopa.booking.isBooked(state, id) });
+const amb = cal.rollAmbient(rng, active, day, { surge: state.done.includes('booking'), isBooked: (id) => Dopa.booking.isBooked(state, id), isFollowed: (id) => isFollowed(state, id) });
 if (amb.item) items.push(amb.item);
 if (amb.momentum) momentum.push(amb.momentum);
 if (amb.surge) {
@@ -6677,7 +6702,8 @@ state.budgetPenalty = 0;
 state.meeting = null;
 const texts = Dopa.config.feedTexts;
 const summary = Dopa.calendar.fill(penalty > 0 ? texts.budgetDecidedPenalty : texts.budgetDecided, { amount, penalty });
-closeEvent(state, events, { kind: 'money', summary, delta: m.round(amount - penalty) });
+const delta = m.round(amount - penalty);
+closeEvent(state, events, { kind: 'money', summary, delta, alert: delta < 0 });
 }
 
 
@@ -6961,6 +6987,7 @@ const labels = config.money.lineLabels;
 const n = state.news;
 const sp = m.sponsor(n.sponsorId);
 let summary;
+const alert = n.kind !== 'boom';
 let delta = n.delta;
 if (n.kind === 'boom') {
 state.money = m.withLines(state.money, [{ key: 'boom', id: sp.id, label: fill(labels.boom, { name: sp.name }), value: n.delta }], []);
@@ -6981,7 +7008,7 @@ summary = fill(config.feedTexts.newsScandal, { name: sp.name });
 state.money = m.withLines(state.money, adjust, []);
 }
 state.news = null;
-closeEvent(state, events, { kind: 'money', summary, delta });
+closeEvent(state, events, { kind: 'money', summary, delta, alert });
 }
 
 

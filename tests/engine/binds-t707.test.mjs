@@ -480,7 +480,7 @@ test('(10) 同じ歩みの中で、引退を宣言した歌手がそのあと活
     const x = run(E, s, (q) => q.phase === 'offer', (q, acts) => {
       const r = E.apply(q, acts[0]);
       out.push(...r.events.filter((e) => ['retireAnnounced', 'suspended'].includes(e.type)).map((e) => e.type));
-      alerts.push(...r.events.filter((e) => e.type === 'fed').flatMap((e) => e.items).filter((i) => i.alert).map((i) => i.text));
+      alerts.push(...r.events.filter((e) => e.type === 'fed').flatMap((e) => e.items).filter((i) => i.alert && i.kind !== 'money').map((i) => i.text));
       return acts[0];
     });
     return { x, out, alerts };
