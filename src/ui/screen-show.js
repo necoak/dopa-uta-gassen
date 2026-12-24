@@ -156,6 +156,16 @@
     });
   }
 
+  // 当たりの札で名前が切れる行は、「当たり」を「当」にする。それでも切れれば「i」を省く（欄のどこを押してもシートは開く）、数を省く（シートにある）、
+  // 名前の字を詰める、の順に、名前が全部見えるまで
+  function fitHits(list) {
+    Array.prototype.forEach.call(list.querySelectorAll('.od-name-line'), function (line) {
+      if (!line.querySelector('.sg-hit')) return;
+      var name = line.querySelector('.od-name');
+      ['short', 'no-i', 'bare', 'dense'].forEach(function (c) { if (textCut(name)) line.classList.add(c); });
+    });
+  }
+
   function orderRow(v, o, slot, i, moved, narrow) {
     var s = singerOf(v, slot.singerId);
     var tori = i === o.ootoriIndex ? 'ootori' : i === o.toriIndex ? 'tori' : null;
@@ -194,6 +204,7 @@
       }, [
         el('span', { class: 'od-name-line' }, [
           el('span', { class: 'od-name', 'data-name': 'clip', 'data-sname': s.id, text: s.name }),
+          ui.hitChip(slot.hitBoost), // T-718：出演交渉の当たり（名前の右。入らなければ fitHits が「たり」を省く）
           el('span', { class: 'sg-info-i od-i', 'aria-hidden': 'true', text: 'i' }),
         ]),
         el('span', { class: 'od-tag-line' }, [tag]),
@@ -497,6 +508,7 @@
       orderActions(v, o),
     ]);
     root.appendChild(screen);
+    fitHits(listBox);
     placeBreaks(v, o, screen, listBox);
     // 高い画面でも、印が2行に折れて8組が入らないときは、印を1行だけにする（大事な札から並べる。show.css の .tight）
     if (!narrow && listBox.scrollHeight > listBox.clientHeight) screen.classList.add('tight');
@@ -756,15 +768,18 @@
   // （自動で進む画面なので、印だけにした）
   // T-711：今年の話題の歌手は、ジャンルの名前の代わりに上乗せを出す（行を増やさない）
   function introLine(v, slot, singer) {
-    var both = !!(slot.lastStageBoost && slot.surgedBoost); // どちらもの歌手（まれ）：1行に入るように、「pt」とランクを省く（show.css）
-    return el('p', { class: 'sh-now-intro' + (both ? ' both' : '') }, [
+    // 上乗せが2つ以上の歌手：1行に入るように、「pt」とランクと「たり」を省く（show.css）
+    var n = [slot.lastStageBoost, slot.surgedBoost, slot.hitBoost].filter(Boolean).length;
+    var both = n > 1;
+    return el('p', { class: 'sh-now-intro' + (both ? ' both' : '') + (n > 2 ? ' three' : '') }, [
       el('span', { class: 'chip sh-now-team team-' + slot.team, 'data-nowrap': true, text: teamLabel(v, slot.team) }),
       singer ? ui.singerTag(singer, { narrow: true }) : null,
       // T-712：ラストステージの上乗せ（show の値。曲順の画面の数と変わることがある）。話題と重なれば、どちらも数だけにする
       slot.lastStageBoost ? el('span', { class: 'sg-fate f-last', 'data-effect': 'lastStage', 'data-nowrap': true }, [both ? null : el('span', { class: 'od-wide', text: 'ラスト ' }), ui.fmt.points(slot.lastStageBoost).replace('pt', ''), el('span', { class: 'sh-pt', text: 'pt' })]) : null,
+      ui.hitChip(slot.hitBoost), // T-718
       slot.surgedBoost
-        ? el('span', { class: 'sg-surged', 'data-effect': 'surged', 'data-nowrap': true }, [both ? null : el('span', { class: 'od-wide', text: '話題 ' }), ui.fmt.points(slot.surgedBoost)])
-        : singer && !slot.lastStageBoost ? el('span', { class: 'sh-now-genre', 'data-name': 'clip', text: singer.genreLabel }) : null,
+        ? el('span', { class: 'sg-surged', 'data-effect': 'surged', 'data-nowrap': true }, [both ? null : el('span', { class: 'od-wide', text: '話題 ' }), ui.fmt.points(slot.surgedBoost).replace('pt', ''), el('span', { class: 'sh-pt', text: 'pt' })])
+        : singer && !slot.lastStageBoost && !slot.hitBoost ? el('span', { class: 'sh-now-genre', 'data-name': 'clip', text: singer.genreLabel }) : null,
     ]);
   }
 
@@ -1016,13 +1031,18 @@
     var isLast = function (x) { return x.indexOf(lastHead) === 0; };
     // T-711：今年の話題の札（歌手の名前が入る。D-079）は先頭に置き、名前を切らない（1行に入らなければ、この札だけ2行に折る）
     var isHot = function (x) { return x.indexOf(hotHead) === 0; };
+    // T-718：出演交渉の当たりの札は、その次（歌手の名前が入る）
+    var hitHead = Dopa.config.show.texts.extras.hit.split('{')[0];
+    var isHit = function (x) { return x.indexOf(hitHead) === 0; };
     var namesOf = function (key) { return sh.slots.filter(function (x) { return x[key]; }).map(function (x) { var s = singerOf(v, x.singerId); return s ? s.name : x.singerId; }); };
     var extras = sh.extras.length
-      ? el('ul', { class: 'sh-extras', 'aria-label': '番組の顔ぶれ' }, sh.extras.filter(isLast).concat(sh.extras.filter(isHot), sh.extras.filter(function (x) { return !isHot(x) && !isLast(x); })).map(function (x) {
+      ? el('ul', { class: 'sh-extras', 'aria-label': '番組の顔ぶれ' }, sh.extras.filter(isLast).concat(sh.extras.filter(isHot), sh.extras.filter(isHit), sh.extras.filter(function (x) { return !isHot(x) && !isLast(x) && !isHit(x); })).map(function (x) {
         return isLast(x)
           ? el('li', { class: 'chip hot last' }, nameParts(x, namesOf('lastStage')))
           : isHot(x)
           ? el('li', { class: 'chip hot' }, [el('span', { class: 'od-wide', text: x.slice(0, x.indexOf('話題')) })].concat(nameParts(x.slice(x.indexOf('話題')), namesOf('surgedBoost')))) // 幅320では「今年の」を省く
+          : isHit(x)
+          ? el('li', { class: 'chip hot hit' }, nameParts(x, namesOf('hitBoost')))
           : el('li', { class: 'chip', 'data-name': 'clip', text: x });
       }))
       : null;
@@ -1321,6 +1341,25 @@
         if (!lastOrder(seed, function (o) { return o.slots[o.toriIndex].lastStage; })) return false;
         if (!ui.drive(function (v, st) { return st.phase === 'show'; })) return false;
         return performTo(view().show.toriIndex + 1) && view().show.slots[view().show.toriIndex].lastStage;
+      },
+      // 出演交渉で当たった歌手が歌ったところ（T-718）：1年目に大穴の列でまとめて回し、大穴で当たった歌手（いちばん大きい上乗せ）が、
+      // 最後の組より前で歌った最初のシード
+      hit: function (seed) {
+        ui.pace.reset(true);
+        var top = Math.max.apply(null, Dopa.config.booking.tiers.map(function (t) { return t.value; }));
+        for (var s = seed; s < seed + PRESET_TRIES; s++) {
+          ui.newGame(s);
+          var columned = false;
+          if (!driveWith(ui.at('show', 1), function (st, acts) {
+            if (st.phase !== 'booking' || columned) return null;
+            columned = true;
+            return acts.filter(function (a) { return a.type === 'pickTier'; }).pop();
+          })) continue;
+          var slots = view().show.slots;
+          var at = slots.findIndex(function (x) { return x.hitBoost === top; });
+          if (at >= 0 && at < slots.length - 1) return performTo(at + 1);
+        }
+        return false;
       },
       // 急な話を呼んだ年の本番の途中（T-503。D-057 (2)）：急な話は呼ぶ（inviteGuest）決まった操作（ほかは ui.drive の見本の進め方）で、
       // 1年目の本番に急な話の時刻（view.show.guestAt）がある最初のシード。自局の線が急な話の時刻を越える組まで歌ったところの静止画

@@ -336,9 +336,10 @@
       tight: function (seed) {
         for (var s = seed; s < seed + TIGHT_TRIES; s++) {
           ui.newGame(s);
+          // T-718：おすすめのままでは、前借りをする年がほとんどなくなったので、お金の残らない決まった操作（ui.spendPick）で進める
           var ok = ui.drive(function (v, st) {
             return st.phase === 'ending' || (st.phase === 'plan' && v.plan.hosts.some(function (h) { return !h.canPick; }));
-          });
+          }, ui.spendPick);
           if (!ok || ui.app.state.phase !== 'plan') continue;
           return view().plan.canProceed && view().plan.hosts.some(function (h) { return !h.canPick; });
         }

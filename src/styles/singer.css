@@ -113,6 +113,20 @@
   line-height: 18px;
   white-space: nowrap;
 }
+/* 出演交渉の当たりの札（T-718。ui.hitChip）。#5e1510 と #ffd84d は 9:1 */
+.sg-hit {
+  flex: none;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 4px;
+  background: #ffd84d;
+  color: #5e1510;
+  font-size: var(--fs-min);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  line-height: 18px;
+  white-space: nowrap;
+}
 /* 引退・活動自粛の札（T-712。ui.fateChip）：引退は黒い地に金の字（#33291a と #ffe08a は 11:1）、うわさは枠だけ（#6b4a07 と #ffffff は 8:1）、
    活動自粛は赤（var(--lose) と #ffffff） */
 .sg-fate,

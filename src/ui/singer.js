@@ -184,6 +184,12 @@
     return s && s.surged ? el('span', { class: 'sg-surged', 'data-surged': s.id, 'data-nowrap': true, text: full ? '今年の話題' : '話題' }) : null;
   };
 
+  // ---- 出演交渉の当たり（T-718。企画書16.8）：当たった歌手に、本番で足される数の札 ----
+  // span.sg-hit[data-hit="<上乗せ>"]「当たり +2.5」。0 なら null。せまい所では「たり」（.hit-wide）を省く
+  ui.hitChip = function (boost) {
+    return boost ? el('span', { class: 'sg-hit', 'data-hit': String(boost), 'data-nowrap': true }, ['当', el('span', { class: 'hit-wide', text: 'たり' }), el('span', { class: 'hit-num', text: ' +' + Math.round(boost * 10) / 10 })]) : null;
+  };
+
   // ---- 引退・活動自粛の札（T-712。企画書16.5・16.7。D-082〜D-084） ----
   // ui.fateOf(s)：その歌手のいまを1つだけ返す（なければ null）。活動自粛は打診のあとの手当てを決めるまで lastStage が立ったままなので、先に見る
   //   suspended 活動自粛 ／ last この番組がラストステージ ／ away 引退するが、この番組には出ない ／ retiring 引退を宣言した（最後の舞台は未定）／ rumor 引退のうわさ
@@ -285,12 +291,18 @@
     ]);
   }
 
-  // 声がけの行（T-709。企画書16.3）：声がけ会議の途中なら、その歌手の声がけ料と残り（view.booking.rows）。約束したあとは枠の名前（singer.booked）
+  // 声がけの行（T-709。企画書16.3）：声がけ会議の途中なら、その歌手の声がけ料と残り（view.booking.rows の札）。約束したあとは枠の名前（singer.booked）
   function bookedText(v, s) {
-    var r = v.booking ? findBy(v.booking.rows, 'singerId', s.id) : null;
+    var r = v.booking ? v.booking.rows.map(function (x) { return findBy(x.cards, 'singerId', s.id); }).filter(Boolean)[0] : null;
     if (r) return 'いま ' + ui.fmt.money(r.deposit) + '＋発表 ' + ui.fmt.money(r.rest);
     var slot = slotOf(s.booked);
     return slot ? slot.label + 'の約束済み' : null;
+  }
+
+  // 出演交渉で当たった歌手の行（singer.hit）
+  function hitText(hit) {
+    var tier = findBy(Dopa.config.booking.tiers, 'key', hit.tier);
+    return tier.label + 'で当たり。本番で、歌っている時間の視聴率が +' + Math.round(hit.boost * 10) / 10;
   }
 
   // foot（T-710）：「閉じる」の上に足す中身（なければ null）
@@ -364,6 +376,7 @@
           s.surged ? row('今年の話題', '本番に出ると視聴率が上がる。トリ・大トリなら大きく上がる', 'surged', 'hot') : null, // T-710（企画書16.4）
           fate ? row(fate.head, fate.text, 'fate', 'fate') : null, // T-709（うわさ）・T-712
           bookedText(v, s) ? row('声がけ', bookedText(v, s), 'booked') : null,
+          s.hit ? row('出演交渉', hitText(s.hit), 'hit', 'hot') : null, // T-718
           ui.nomineeText(v, s.id) ? row('指名', ui.nomineeText(v, s.id), 'nominee', 'nominee') : null, // T-713（企画書15.2・15.6）
           row('今年のテーマ', ui.singerThemeText(v, s), 'theme', s.themeFit ? 'fit' : null),
         ]),

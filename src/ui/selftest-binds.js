@@ -50,7 +50,7 @@
 
   // 確定の3つの画面。box：箱の場所、clear：箱が重なってはいけないもの
   [
-    { screen: 'booking', at: '.screen.booking', clear: '.bk-slot, .bk-row, .bk-tab, .bk-total', restore: true },
+    { screen: 'booking', at: '.screen.booking', clear: '.sc, .bk-foot, .bk-head', label: '声をかけ' },
     { screen: 'announce', at: '.screen.announce', clear: '.an-stat, .an-hint' },
     { screen: 'order', at: '.screen.order', clear: '.od-row, .od-deal, [data-restore]' },
   ].forEach(function (z) {
@@ -81,17 +81,20 @@
       var prim = function () { return ctx.root.querySelector(z.at + ' [data-primary]'); };
       if (ui.singerInfo.openId()) return { ok: true, detail: 'シートを開いている（見ない）' };
       if (prim().hasAttribute('data-confirm') !== (x.breaks.length > 0 || !!(x.adjust && x.adjust.length))) return '2回押しの印が ' + prim().hasAttribute('data-confirm') + '（降りる社 ' + x.breaks.length + '）';
+      if (z.screen === 'booking' && view().booking.stage === 'spun') return { ok: true, detail: 'スロットの面（2回押しは回す前）' };
       var state = ui.app.state;
       var events = ui.app.events;
       var asked = z.screen === 'order' && ui.orderAsk.on();
       var before = stateText();
+      // T-718：出演交渉は、確定（1回目の proceed）のあとスロットの結果を見せてから先へ進む。お金と縛りが動くのは先へ進んだとき
+      var spun = function () { return z.screen === 'booking' && ui.app.state.phase === 'booking' && view().booking.stage === 'spun'; };
       var ask = z.screen === 'order' ? ui.orderAsk : ui.breakAsk;
       try {
         ui.show(z.screen);
         if (!x.breaks.length) {
           if (z.screen === 'order') return { ok: true, detail: '破る縛りなし（調整の確かめは別の項目）' };
           prim().click();
-          return ui.app.state.phase === z.screen ? '破る縛りがないのに1タップで進まない' : { ok: true, detail: '破る縛りなしは1タップ' };
+          return ui.app.state.phase === z.screen && !spun() ? '破る縛りがないのに1タップで進まない' : { ok: true, detail: '破る縛りなしは1タップ' };
         }
         var top = ctx.root.querySelector('.br').getBoundingClientRect().top;
         prim().click();
@@ -101,9 +104,10 @@
         tapAt(prim(), ask.at(), ui.notice.tapGuardMs - 1);
         if (stateText() !== before) return 'すぐの二度押しで決まった';
         ctx.root.querySelector('.br').click();
-        if (ask.on() || prim().innerText.indexOf('決めて先へ') !== 0) return 'ほかを押してもやめない';
+        if (ask.on() || prim().innerText.indexOf(z.label || '決めて先へ') !== 0) return 'ほかを押してもやめない';
         prim().click();
         tapAt(prim(), ask.at(), ui.notice.tapGuardMs);
+        if (spun()) prim().click();
         if (ui.app.state.phase === z.screen) return '2回目で決まらない（3回押しになっている）';
         var got = ui.app.events.filter(function (e) { return e.type === 'sponsorBroken'; });
         if (got.map(function (e) { return e.sponsorId + e.amount; }).join() !== x.breaks.map(function (e) { return e.sponsorId + e.amount; }).join()) return 'イベント sponsorBroken が見込みと違う';

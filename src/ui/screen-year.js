@@ -749,7 +749,7 @@
       broken: function (seed) {
         ui.yearRun.reset(true);
         if (!ui.breakNominees(seed, PRESET_TRIES, function (b) { return b.breaks.length > 1 && b.leftAfterBreaks >= 0; })) return false;
-        ui.act(ui.findAction('proceed'));
+        while (ui.app.state.phase === 'booking') ui.act(ui.findAction('proceed')); // スロットの結果のあと、もう1回で閉じる（T-718）
         mid = midOf(ui.app.state.year, ui.app.events);
         return !!mid && ui.app.state.phase === 'year';
       },

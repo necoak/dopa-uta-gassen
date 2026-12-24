@@ -1168,7 +1168,18 @@
     var v = Dopa.engine.view(state);
     var pick = ui.signWith(function (o) { return !o.nominee && o.binds.some(function (b) { return b.key === 'castCount'; }); })(state, acts);
     if (pick) return pick;
-    if (state.phase === 'booking') return acts.filter(function (a) { return a.type === 'clearBooking'; })[0] || acts.filter(function (a) { return a.type === 'proceed'; })[0];
+if (state.phase === 'booking') {
+      // 出演交渉（T-718）：どの会社の約束にも当てはまらない札だけで、行を埋められるだけ埋める（秋の空きだけでは要求に足りなくなる）
+      var flip = null;
+      v.booking.rows.forEach(function (r) {
+        var on = r.cards.filter(function (c) { return c.picked; });
+        r.cards.forEach(function (c) {
+          if (flip || (c.demandedBy.length ? !c.picked : c.picked || on.length >= r.take)) return;
+          flip = c.singerId;
+        });
+      });
+      return acts.filter(function (a) { return flip ? a.type === 'toggleCandidate' && a.singerId === flip : a.type === 'proceed'; })[0];
+    }
     if (state.phase !== 'offer' || v.offer.canProceed) return null;
     var casts = v.policy.binds.filter(function (b) { return b.key === 'castCount'; });
     var wanted = function (id) {
@@ -1190,7 +1201,7 @@
       ui.openAt('announce', 1)(seed);
     },
     presets: {
-      // 出演の要求が2社とも足りない（T-714。降りる社の箱が2社ぶん）：出演の要求だけの2社と契約し、声がけは指名のほかを空け、打診は
+      // 出演の要求が2社とも足りない（T-714。降りる社の箱が2社ぶん）：出演の要求だけの2社と契約し、声がけも打診も
       // 要求に当てはまらない歌手に相場どおりで頼む決まった操作で、発表で2社とも降りる見込みになる最初のシード
       breaks: function (seed) {
         resetSwap();

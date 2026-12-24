@@ -1,0 +1,261 @@
+/* 歌手の札の共通部品（src/ui/cards.js。T-718。企画書16.8）：札（.sc）・行（.cr）・幅に詰める名前（.fitn）。
+   大きさの切りかえ：高さ740以上はひと言を2段まで、それより低い画面は1段。「指名」「約束」は、どの大きさでも顔の胸に付ける */
+
+/* 名前：入れ物より長ければ字の幅を詰める（ui.fitNames） */
+.fitn {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.fitn-in {
+  display: inline-block;
+  transform-origin: left center;
+  vertical-align: top;
+}
+
+/* ---- 行 ---- */
+.cr {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.cr-head {
+  flex: none;
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  margin: 0;
+  padding: 0 2px;
+  font-size: var(--fs-label);
+  font-weight: 400;
+  line-height: 17px;
+}
+.cr-note,
+.cr-right {
+  color: var(--ink-weak);
+  font-size: var(--fs-min);
+  white-space: nowrap;
+}
+.cr-right {
+  margin-left: auto;
+  color: var(--lose);
+}
+.cr-cards {
+  flex: 1 1 auto;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
+  min-height: 0;
+}
+.cr-wide {
+  flex: 1 1 auto;
+  display: grid;
+  min-height: 0;
+}
+
+/* ---- 札 ---- */
+.screen button.sc {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: 1px 4px;
+  width: 100%;
+  min-width: 0;
+  min-height: var(--tap-min);
+  padding: 2px 5px 4px;
+  border: 2px solid var(--line);
+  border-radius: 10px;
+  text-align: left;
+  line-height: 1.2;
+}
+.sc > .fitn {
+  grid-column: 1 / -1;
+  font-size: var(--fs-label);
+  font-weight: 700;
+  line-height: 17px;
+}
+.sc-face {
+  position: relative;
+  align-self: center;
+  line-height: 0;
+}
+.sc-face .sface {
+  width: 36px;
+  height: 36px;
+}
+.sc-num {
+  align-self: center;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  min-width: 0;
+  line-height: 1;
+}
+.sc-big {
+  font-size: 24px;
+  font-weight: 800;
+  letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums;
+}
+.sc-sub {
+  color: var(--ink-weak);
+  font-size: var(--fs-min);
+  line-height: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.t-favorite .sc-big { color: #1f5fa8; }
+.t-rival .sc-big { color: #1d6b43; }
+.t-longshot .sc-big { color: #b3261e; }
+.sc-tags {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 2px;
+  min-width: 0;
+}
+.sc-lb,
+.sc-mark {
+  overflow: hidden;
+  border-radius: 4px;
+  color: #ffffff;
+  font-size: var(--fs-min);
+  font-weight: 700;
+  line-height: 16px;
+  text-align: center;
+  white-space: nowrap;
+}
+.l-veteran { background: #7a5a00; }
+.l-theme { background: #2456a6; }
+.l-young,
+.l-everyone { background: #1d6b43; }
+.l-surge { background: #b93a0a; }
+.l-swing { background: #6b3fa0; }
+.l-scandal { background: #33394a; }
+.l-steady { background: #566271; }
+/* 印（指名・約束）：先頭の1つは顔の胸に名札のように付ける。ひと言と間違えないように、白地に太い枠 */
+.sc-mark {
+  border: 2px solid #4a2f7a;
+  background: #ffffff;
+  color: #4a2f7a;
+  line-height: 14px;
+}
+.sc-mark.m-demand {
+  border-color: #1b2430;
+  color: #1b2430;
+}
+.sc-face > .sc-mark {
+  position: absolute;
+  bottom: -5px;
+  left: -2px;
+  width: 32px;
+  border-width: 1px;
+  line-height: 14px;
+}
+
+/* 選んでいる札：太い枠・黄色の地・左の端の ✓ */
+.screen button.sc[aria-pressed="true"] {
+  border-color: var(--ink);
+  background: #fff0b8;
+  box-shadow: 0 0 0 2px #f2b705;
+}
+.sc-ok {
+  position: absolute;
+  z-index: 1;
+  top: 17px;
+  left: -8px;
+  width: 17px;
+  height: 17px;
+  border-radius: 50%;
+  background: var(--ink);
+  color: #ffd23f;
+  font-size: var(--fs-min);
+  font-weight: 800;
+  line-height: 17px;
+  text-align: center;
+}
+.screen button.sc.just {
+  animation: sc-just 0.22s ease-out 1;
+}
+@keyframes sc-just {
+  0% { transform: scale(0.94); }
+  60% { transform: scale(1.04); }
+  100% { transform: scale(1); }
+}
+
+/* 高さの小さい画面：ひと言は1つだけにして、字と顔を小さくする */
+@media (max-height: 739px) {
+  .screen button.sc {
+    gap: 0 4px;
+    padding: 1px 4px 2px;
+  }
+  .sc > .fitn {
+    line-height: 16px;
+  }
+  .sc-face .sface {
+    width: 32px;
+    height: 32px;
+  }
+  .sc-big {
+    font-size: 22px;
+  }
+  .sc-lb ~ .sc-lb {
+    display: none;
+  }
+  .sc-lb {
+    line-height: 16px;
+  }
+  .sc-tags > .sc-mark {
+    line-height: 12px;
+  }
+}
+@media (max-height: 689px) {
+  .screen button.sc {
+    gap: 0 3px;
+    padding: 0 3px 1px;
+  }
+  .sc > .fitn {
+    font-size: var(--fs-min);
+    line-height: 15px;
+  }
+  .sc-face {
+    align-self: start;
+  }
+  .sc-face .sface {
+    width: 28px;
+    height: 28px;
+  }
+  .sc-face > .sc-mark {
+    bottom: -3px;
+    width: 30px;
+    line-height: 12px;
+  }
+  .sc-big {
+    font-size: 19px;
+  }
+  .sc-lb {
+    line-height: 14px;
+  }
+  .sc-tags > .sc-mark {
+    line-height: 10px;
+  }
+  .cr-head {
+    line-height: 15px;
+  }
+}
+@media (max-height: 639px) {
+  .cr-note:not(.keep) {
+    display: none;
+  }
+}
+@media (max-width: 339px) {
+  .sc-sub {
+    letter-spacing: -0.06em;
+  }
+  .sc-lb {
+    letter-spacing: -0.02em;
+  }
+}

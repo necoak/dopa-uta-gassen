@@ -190,7 +190,9 @@
   // action が null（押せない）なら何もしない。T-205 の screen-meeting.js の run を、T-206 でここに移した
   ui.run = function (action) {
     if (!action) return;
-    ui.act(action);
+    var year = app.state.year;
+    var r = ui.act(action);
+    ui.brokenNews.note(year, r); // 降りた社があれば、次に年の進行へ入ったときに知らせる（binds.js。T-718）
     ui.route();
   };
 

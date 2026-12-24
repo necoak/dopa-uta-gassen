@@ -105,9 +105,12 @@
   function settle(i) {
     var c = current;
     var box = c.boxes[i];
-    box.textContent = c.finals[i];
+    c.paint(box, c.finals[i]);
     box.classList.remove('moving');
     setReel(box, 'stopped');
+  }
+  function paintText(box, glyph) {
+    box.textContent = glyph;
   }
 
   function finish(skipped) {
@@ -132,11 +135,12 @@
       if (elapsed >= c.stopAt[i]) {
         settle(i);
         ui.sound.cue('stop');
+        if (c.onStop) c.onStop(i);
         continue;
       }
       left++;
       next = Math.min(next, c.stopAt[i] - elapsed);
-      if (!c.reduced) c.boxes[i].textContent = c.glyphs[(c.frame + i * REEL_PHASE) % c.glyphs.length];
+      if (!c.reduced) c.paint(c.boxes[i], c.glyphs[(c.frame + i * REEL_PHASE) % c.glyphs.length]);
     }
     if (left === 0) return finish(false);
     c.timer = setTimeout(step, Math.max(0, Math.min(REEL_FRAME_MS, next)));
@@ -152,13 +156,15 @@
     // ui.motion.ms('reelStagger') ずつ遅れて止まる（config の注のとおり、reelStagger は key の秒数の中に収める）。
     // opts.fx：演出の名前（ui.motion.log の name・data-fx）、opts.root：data-fx を付ける画面の根、
     // opts.glyphs：回っている途中に決まった順で出す字の並び（文字列か配列。既定は数字。T-404 の役・返事のリールは config のラベル）。
+    // opts.stopAt：1本ずつの止まる時（ミリ秒。渡すと全体の長さはそのいちばん遅いもので、記録の ms もその長さ）、opts.onStop(i)：1本止まるごとに、
+    // opts.paint(box, glyph)：字の描き方（既定は字をそのまま入れる。T-718 の出演交渉は目のキーを絵にする）。
     // 止まったら done({ skipped })。回る音 tick を1回求め（長さは回る長さ）、1本止まるごとに stop を求める
     spin: function (boxes, finals, key, done, opts) {
       var o = opts || {};
       ui.reel.cancel();
       var total = ui.motion.ms(key);
       var stagger = boxes.length > 1 ? ui.motion.ms('reelStagger') : 0;
-      var stopAt = boxes.map(function (b, i) {
+      var stopAt = o.stopAt || boxes.map(function (b, i) {
         return Math.max(0, total - (boxes.length - 1 - i) * stagger);
       });
       var reduced = ui.motion.reduced();
@@ -167,8 +173,9 @@
         if (!reduced) b.classList.add('moving');
       });
       var glyphs = o.glyphs && o.glyphs.length ? o.glyphs : REEL_GLYPHS;
-      current = { boxes: boxes, finals: finals.map(String), glyphs: glyphs, stopAt: stopAt, start: now(), frame: 0, timer: null, reduced: reduced, done: done || null, entry: null, tick: null };
+      current = { boxes: boxes, finals: finals.map(String), glyphs: glyphs, stopAt: stopAt, start: now(), frame: 0, timer: null, reduced: reduced, done: done || null, onStop: o.onStop || null, paint: o.paint || paintText, entry: null, tick: null };
       current.entry = ui.motion.begin(o.fx || 'reel', key, o.root || null);
+      if (o.stopAt) current.entry.ms = Math.max.apply(null, stopAt);
       current.tick = ui.sound.cue('tick', { seconds: total / 1000 });
       step();
     },
@@ -213,6 +220,7 @@
   // 押したら、画面が actions() の proceed を出して年の進行へ戻す。エンジンには proceed を1回出すだけ（主ボタンを押したのと同じ）。
   // 効くのは PHASES の phase だけ（phase の名前で絞る）。T-620 で offer（打診のそろったあと）・show（本番の全員のあと）・cut（ケチ進行で
   // 0以上に戻ったあと）を足した（docs/api.md 11.3 (r3)。D-072 (k2)）。本番の全員のあとは、年の進行ではなく結果の画面へ進む（proceed）。
+  // T-718 で booking（出演交渉のスロットの結果）を足した（arm は回し終わってから画面が呼ぶので、待ちはそこから数える）。
   // スポンサーの好調（news）は、遊んでいるときは年の進行の上の知らせ（screen-year.js）で出して戻すので、news の画面に来るのは
   // 演出を動かさないとき（見本・?screen=）だけ。
   // - 画面の根（.screen）に data-notice="hold"（目印。qa の道具・e2e が読む）と data-notice-ms（待つミリ秒）を付ける
@@ -226,9 +234,9 @@
   //   キーボードの Enter・Space、式の click()）はすぐ通す：描き直しでフォーカスが外れるので二度押しでは届かず、新しいボタンを
   //   選び直して押した＝ねらって押したと分かる。「i」（くわしく見る）は進む操作ではないので止めない。年の進行の上の好調の知らせ（screen-year.js）も
   //   同じ ui.notice.tooSoon を使う
-  var NOTICE_PHASES = ['budget', 'news', 'offer', 'show', 'cut'];
+  var NOTICE_PHASES = ['budget', 'booking', 'news', 'offer', 'show', 'cut'];
   // 「まもなく〜・タップですぐ」の行の文（画面の言い方。proceed の行き先：本番の全員のあとは結果の画面、ほかは年の進行）
-  var NOTICE_TEXT = { show: 'まもなく結果へ進む・タップですぐ' };
+  var NOTICE_TEXT = { show: 'まもなく結果へ進む・タップですぐ', booking: 'まもなく先へ進む・タップですぐ' }; // booking は、残りが0を割っていればケチ進行へ進む
   var NOTICE_TEXT_DEFAULT = 'まもなく年の進行へ戻る・タップですぐ';
   var NOTICE_TEXT_PAUSED = '確かめているあいだは進まない'; // ui.notice.pause のあいだ（T-710）
   var hold = null; // { phase, ms, root, timer, entry, at, paused }

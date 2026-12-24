@@ -460,6 +460,20 @@
   border-width: 2px;
   font-size: 13px;
 }
+/* 出演交渉の当たり（T-718）：名前の右。名前を切らないように、入らなければ「たり」、それでも足りなければ「i」を省く */
+.od-name-line.short .hit-wide,
+.od-name-line.no-i .od-i,
+.od-name-line.bare .hit-num {
+  display: none;
+}
+.od-name-line.dense .od-name {
+  font-size: var(--fs-min);
+  letter-spacing: -0.12em;
+}
+.od-name-line.short .sg-hit {
+  padding: 0 3px;
+  letter-spacing: -0.03em;
+}
 .od-tag-line {
   display: flex;
   min-width: 0;
@@ -976,7 +990,9 @@
 @media (max-width: 379px) {
   .sh-now-kicker.named .sh-now-last .od-wide,
   .sh-now-kicker.both .sh-now-unit,
-  .sh-now.is-last .sh-now-intro .sg-rank {
+  .sh-now.is-last .sh-now-intro .sg-rank,
+  .sh-now-intro.both .sg-rank,
+  .sh-now-intro.three .sh-now-team {
     display: none;
   }
 }
@@ -987,6 +1003,10 @@
   .sh-now-intro.both > [data-effect] {
     padding: 0 1px;
     letter-spacing: -0.04em;
+  }
+  .sh-now-intro.both .sg-genre,
+  .sh-now-intro .hit-wide {
+    display: none;
   }
 }
 .sh-now-last {
@@ -1389,6 +1409,19 @@
   background: #ffe9db;
   color: #8a3208;
   font-weight: 700;
+}
+.show .sh-extras .hit {
+  background: #ffe68a;
+  color: #5e1510;
+}
+.sh-now-intro.both .hit-wide,
+.sh-now-intro.three .sg-genre,
+.sh-now-intro.three .sg-rank {
+  display: none;
+}
+.sh-now-intro.three > .sg-hit,
+.sh-now-intro.three > [data-effect] {
+  padding: 0 2px;
 }
 .show .sh-extras .last {
   background: #33291a;

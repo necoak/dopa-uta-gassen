@@ -986,6 +986,7 @@
         x.lastStage = mix.last;
         x.lastStageBoost = mix.last ? 8 : 0;
         x.surgedBoost = mix.hot ? 5 : 0;
+        x.hitBoost = mix.hit ? 2.5 : 0; // T-718：出演交渉の当たり（いちばん字が多い数）
         x.booked = mix.away && !x.slotKey ? Dopa.config.booking.slots[i % 6].key : x.booked;
         x.grade = i <= at ? legend.key : null;
         x.gradeLabel = i <= at ? legend.label : null;
@@ -1001,15 +1002,65 @@
       sh.extras = [];
       if (mix.last) sh.extras.push(texts.lastStage.replace('{names}', names.slice(0, 4).join('・')));
       if (mix.hot) sh.extras.push(texts.surged.replace('{names}', names.slice(4, 7).join('・')));
+      if (mix.hit) sh.extras.push(texts.hit.replace('{names}', names.slice(0, 6).join('・')));
       if (mix.last) sh.slots.forEach(function (x, i) { if (i > 3) x.lastStage = i === at; }); // 札に名前の出る4組と、いまの組
     };
   }
   var MIXES = [
+    { last: true, hot: true, fit: true, away: true, hit: true, label: 'ラスト＋話題＋当たり＋★' },
+    { last: false, hot: true, fit: true, away: true, hit: true, label: '話題＋当たり＋★' },
     { last: true, hot: true, fit: true, away: true, label: 'ラスト＋話題＋★' },
     { last: true, hot: false, fit: true, away: true, label: 'ラスト＋★' },
     { last: true, hot: false, fit: false, away: true, label: 'ラスト' },
     { last: false, hot: true, fit: true, away: true, label: '話題＋★' },
   ];
+  // T-718（企画書16.8）：出演交渉で当たった歌手の曲順の行・本番の札に「当たり +○」、番組の顔ぶれに「出演交渉の当たり」
+  function hitText(x) {
+    return x.hitBoost > 0 ? '当たり +' + Math.round(x.hitBoost * 10) / 10 : null;
+  }
+  // 当たりの札のせいで名前が切れているか（札がなくても入らない、幅320のいちばん長い名前は数えない）
+  function cutByChip(row) {
+    var line = row.querySelector('.od-name-line');
+    var name = line.querySelector('.od-name');
+    if (!ui.textCut(name)) return false;
+    var cls = line.className;
+    var chip = line.querySelector('.sg-hit');
+    line.className = 'od-name-line';
+    chip.style.display = 'none';
+    var alone = ui.textCut(name);
+    chip.style.display = '';
+    line.className = cls;
+    return !alone;
+  }
+  ui.registerSelfTest('order：出演交渉で当たった歌手の行にだけ「当たり +○」があり、数が view.order の hitBoost と同じ。札のせいで名前が切れない', function (ctx) {
+    var slots = view().order.slots;
+    var n = 0;
+    for (var i = 0; i < slots.length; i++) {
+      var row = ctx.root.querySelector('.od-row[data-singer="' + slots[i].singerId + '"]');
+      var chip = row.querySelectorAll('.sg-hit');
+      if ((chip.length ? chip[0].textContent : null) !== hitText(slots[i]) || chip.length > 1) return (i + 1) + '番目の札が「' + (chip[0] && chip[0].textContent) + '」（' + hitText(slots[i]) + '）';
+      if (!chip.length) continue;
+      n++;
+      if (!chip[0].getBoundingClientRect().width) return (i + 1) + '番目の当たりの札が見えない';
+      if (cutByChip(row)) return (i + 1) + '番目の「' + row.querySelector('.od-name').textContent + '」が、当たりの札で切れている';
+    }
+    return { ok: true, detail: '当たり ' + n + '組' };
+  }, { screen: 'order' });
+  ui.registerSelfTest('show：札に出ている歌手が出演交渉で当たっていれば「当たり +○」があり、番組の顔ぶれに当たった歌手の名前がある（見本 hit では必ず）', function (ctx) {
+    var sh = ui.showRun.shown();
+    var card = ctx.root.querySelector('.sh-now');
+    var chip = card.querySelector('.sg-hit');
+    var name = card.querySelector('.sh-now-name[data-sname]');
+    var cur = name ? sh.slots.filter(function (x) { return x.singerId === name.getAttribute('data-sname'); })[0] : null;
+    if ((chip ? chip.textContent : null) !== (cur ? hitText(cur) : null)) return '札の当たりが「' + (chip && chip.textContent) + '」（' + (cur && hitText(cur)) + '）';
+    if (ctx.params && ctx.params.preset === 'hit' && !chip) return '見本 hit なのに、当たりの札がない';
+    var names = sh.slots.filter(function (x) { return x.hitBoost > 0; }).map(function (x) { return view().singers.filter(function (s) { return s.id === x.singerId; })[0].name; });
+    var li = ctx.root.querySelector('.sh-extras .hit');
+    if (!!li !== names.length > 0) return '番組の顔ぶれの当たりの札が ' + !!li + '（当たり ' + names.length + '組）';
+    if (li && !names.every(function (x) { return li.textContent.indexOf(x) >= 0; })) return '番組の顔ぶれに、当たった歌手がそろっていない（' + li.textContent + '）';
+    return { ok: true, detail: '当たり ' + names.length + '組' };
+  }, { screen: 'show' });
+
   // 札と一覧と番組の札の形を見る。悪ければその文
   function crowdProblem(root, mix) {
     var card = root.querySelector('.sh-now');
@@ -1021,6 +1072,7 @@
     }
     var word = function (sel) { var n = card.querySelector(sel); return n && n.getClientRects().length ? n.innerText : ''; };
     if (mix.last && (word('.sh-now-last').indexOf('★ラスト') !== 0 || word('[data-effect="lastStage"]').indexOf('+8.0') < 0)) return '札に「★ラスト」か上乗せが見えない';
+    if (mix.hit && word('.sg-hit').replace(/\s/g, '').indexOf('当') !== 0 || mix.hit && word('.sg-hit').indexOf('+2.5') < 0) return '札に「当たり +2.5」が見えない（' + word('.sg-hit') + '）';
     if (mix.fit && word('[data-effect="feature"]').indexOf('★') !== 0) return '札に「★」が見えない';
     var rows = root.querySelectorAll('.sh-row');
     var wide = window.innerWidth >= ui.LIST_FULL_MIN_W;

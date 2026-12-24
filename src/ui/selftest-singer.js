@@ -24,9 +24,7 @@
       { sel: '.sp-item', shape: 'narrow', what: '指名の歌手' },
     ],
     booking: [
-      { sel: '.bk-slot', shape: 'full', what: '6つの枠の行' },
-      { sel: '.bk-now', shape: 'narrow', what: '選んでいる枠のいまの歌手' },
-      { sel: '.bk-row', shape: 'full', what: '歌手の一覧の行' },
+      { sel: '.bk-info', shape: 'narrow', what: '最後に押した歌手の1行' },
     ],
     offer: [
       BIND_BAR,
@@ -62,7 +60,7 @@
   // 表示領域の中にも入っていなければ不合格
   var ALL_ROWS = { announce: '.an-teams', order: '.od-list' };
   // 一覧の行ごとに「i」が1つある箱（行は [data-singer]。「i」は data-singer を持たない）
-  var INFO_LISTS = ['.bk-list', '.of-list', '.an-teams', '.tb-list'];
+  var INFO_LISTS = ['.of-list', '.an-teams', '.tb-list'];
   // 名前の目印を見ない画面（全画面の確かめ。年の進行は T-610 で足す）
   var NAME_SKIP = ['year'];
 
@@ -105,6 +103,17 @@
       if (!b || String(b.getAttribute('aria-label')).indexOf(s.name) !== 0) return id + ' の読み上げの字に名前がない';
     }
     return null;
+  }
+  // T-718（企画書16.8）：出演交渉の札とスロットには、顔と名前だけを出す（ジャンル・ランク・持ち味はシートで見る）。印の数を名前と比べるときは、
+  // この中の名前を除く（顔の数は、ここも名前と同じ）
+  var NO_TAG = '.sc, .bk-play';
+  function namesWithTag(root) {
+    return Array.prototype.filter.call(root.querySelectorAll('[data-sname]'), function (n) { return !n.closest(NO_TAG); });
+  }
+  // 札・スロットの中に印があれば、その文
+  function noTagProblem(root) {
+    var t = Array.prototype.filter.call(root.querySelectorAll('.stag[data-stag]'), function (n) { return !!n.closest(NO_TAG); })[0];
+    return t ? t.getAttribute('data-sid') + ' の札に、ジャンル・ランクの印がある' : null;
   }
   function center(n) {
     var r = n.getBoundingClientRect();
@@ -152,11 +161,9 @@
       var faces = facesWithName(ctx.root);
       var only = faceOnlyProblem(ctx.root, screen, v);
       if (only) return only;
-      // T-709：声がけ会議で6つの枠を全部空けたとき（見本 booking:empty）だけは、名前が1つもなくてよい
-      var vacant = screen === 'booking' && !ctx.root.querySelector('.bk-list') && v.booking.slots.every(function (x) { return !x.singerId; });
-      if (vacant && !names.length && !tags.length && !faces.length) return { ok: true, detail: '枠が全部空き（名前・印・顔 0）' };
       if (!names.length) return '歌手の名前がない';
-      if (tags.length !== names.length || faces.length !== names.length) return '名前 ' + names.length + '・印 ' + tags.length + '・顔 ' + faces.length;
+      if (noTagProblem(ctx.root)) return noTagProblem(ctx.root);
+      if (tags.length !== namesWithTag(ctx.root).length || faces.length !== names.length) return '名前 ' + names.length + '・印 ' + tags.length + '・顔 ' + faces.length;
       var shapes = {};
       for (var i = 0; i < tags.length; i++) {
         var t = tags[i];
@@ -199,7 +206,7 @@
       }
       // 名前・印・顔の歌手の並び（id の組）が同じ
       var ids = function (list, attr) { return Array.prototype.map.call(list, function (n) { return n.getAttribute(attr); }).sort().join(','); };
-      if (ids(names, 'data-sname') !== ids(tags, 'data-sid')) return '名前の歌手と印の歌手が違う';
+      if (ids(namesWithTag(ctx.root), 'data-sname') !== ids(tags, 'data-sid')) return '名前の歌手と印の歌手が違う';
       if (ids(names, 'data-sname') !== ids(faces, 'data-sid')) return '名前の歌手と顔の歌手が違う';
       var where = Object.keys(shapes).map(function (w) { return w + '=' + shapes[w]; }).join('・');
       return { ok: true, detail: '名前・印・顔 ' + names.length + 'ずつ（' + where + '）' };
@@ -231,10 +238,11 @@
             : s.retireAway ? '今年で引退。最後の舞台はほかの場に決まった'
               : s.retiring ? '今年で引退。最後の舞台は未定'
                 : s.farewellHint ? 'うわさがある（今年が最後かも）' : null,
+        hit: s.hit ? Dopa.config.booking.tiers.filter(function (x) { return x.key === s.hit.tier; })[0].label + 'で当たり。本番で、歌っている時間の視聴率が +' + s.hit.boost : null, // T-718
         nominee: null, // T-713：指名の行（スポンサー営業のあいだは契約の前なので sponsor.options から）
         booked: null, // T-709：声がけの行（会議の途中は額、約束したあとは枠の名前、どちらでもなければ行がない）
       };
-      var quote = v.booking ? findBy(v.booking.rows, 'singerId', s.id) : null;
+      var quote = v.booking ? v.booking.rows.map(function (r) { return findBy(r.cards, 'singerId', s.id); }).filter(Boolean)[0] : null;
       var slotOfS = findBy(Dopa.config.booking.slots, 'key', s.booked);
       if (quote) want.booked = 'いま ' + ui.fmt.money(quote.deposit) + '＋発表 ' + ui.fmt.money(quote.rest);
       else if (slotOfS) want.booked = slotOfS.label + 'の約束済み';
@@ -608,7 +616,8 @@
     var faces = facesWithName(ctx.root).map(function (x) { return x.getAttribute('data-sid'); }).sort().join(',');
     var only = faceOnlyProblem(ctx.root, ctx.screen, v);
     if (only) return only;
-    if (names !== tags) return '名前の歌手と印の歌手が違う（名前 ' + (names ? names.split(',').length : 0) + '・印 ' + (tags ? tags.split(',').length : 0) + '）';
+    var named = namesWithTag(ctx.root).map(function (x) { return x.getAttribute('data-sname'); }).sort().join(',');
+    if (named !== tags) return '名前の歌手と印の歌手が違う（名前 ' + (names ? names.split(',').length : 0) + '・印 ' + (tags ? tags.split(',').length : 0) + '）';
     if (names !== faces) return '名前の歌手と顔の歌手が違う（名前 ' + (names ? names.split(',').length : 0) + '・顔 ' + (faces ? faces.split(',').length : 0) + '）';
     return { ok: true, detail: '名前 ' + (names ? names.split(',').length : 0) + '（名前だけの要素 ' + seen + '）・印と顔も同じ歌手' };
   });

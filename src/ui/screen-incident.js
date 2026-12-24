@@ -433,42 +433,31 @@
     return false;
   }
 
-  // 打診で、断られる確率（相場より安く）のいちばん高い歌手に「相場より安く」を出し続け、断った歌手で顔ぶれを埋める
-  // （代役の候補＝出場していない・断っていない歌手が残らないようにする。trouble:nosub）
-  function offerLowToRefusers() {
-    for (var i = 0; i < STEP_CAP; i++) {
-      var v = view();
-      var best = null;
-      Dopa.engine.actions(ui.app.state).forEach(function (a) {
-        if (a.type !== 'offer' || a.fee !== 'low') return;
-        var row = findBy(v.offer.rows, 'singerId', a.singerId);
-        if (!best || row.refusal.low.p > best.p) best = { a: a, p: row.refusal.low.p };
-      });
-      if (!best) return;
-      ui.act(best.a);
-    }
-  }
-
   function troubleAt(seed, wantSub) {
     var at = function (v, s) {
-      return s.phase === 'trouble' && v.year === 1 && (wantSub ? v.trouble.candidates.length > 0 : v.trouble.candidates.length === 0);
+      return s.phase === 'trouble' && v.year === 1 && v.trouble.candidates.length > 0;
     };
     var past = function (v) { return v.year > 1; };
     for (var s = seed; s < seed + PRESET_TRIES; s++) {
       ui.newGame(s);
-      if (!wantSub) {
-        // T-709：声がけで6組が決まっていると候補を0人にできないので、声がけ会議で全部の枠を空ける（企画書16.2「全部埋めなくてよい」）
-        if (!ui.drive(ui.at('booking', 1)) || !ui.clearAllBookings()) continue;
-        ui.act(ui.findAction('proceed'));
-        if (!ui.drive(ui.at('offer', 1))) continue;
-        offerLowToRefusers();
-      }
       if (ui.drive(function (v, st) { return at(v, st) || past(v); }) && at(view(), ui.app.state)) {
+        if (!wantSub) refuseAll();
         ui.app.events = [];
         return true;
       }
     }
     return false;
+  }
+
+  // 見本 nosub の足場（T-718）：声がけも打診も枠ごとの候補からになり、代役が1人も残らない1年目は、遊び方を選んでもまず起きない。
+  // 降板の画面で、出場していない歌手の全員が打診で断っていたことにする（代役の候補＝出場していない・断っていない歌手）
+  function refuseAll() {
+    var state = JSON.parse(JSON.stringify(ui.app.state));
+    state.singers.forEach(function (s) {
+      var out = !state.cast.some(function (c) { return c.id === s.id; });
+      if (out && state.offers.declined.indexOf(s.id) < 0) state.offers.declined.push(s.id);
+    });
+    ui.app.state = state;
   }
 
   // 代役の候補に、その性格（config.trouble.substitute.kinds の key）の歌手がいる降板。seed から順に探す（着いたシードは ui.app.seed）

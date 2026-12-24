@@ -148,7 +148,7 @@
     return t + len;
   }
 
-  // ---- 効果音（10個。名前は docs/api.md 9節の案のまま）。どれも (ctx, out, t, opts) で鳴らし、終わる時刻を返す ----
+  // ---- 効果音（11個。名前は docs/api.md 9節の案のままと、T-718 の reach）。どれも (ctx, out, t, opts) で鳴らし、終わる時刻を返す ----
   var CUES = {
     // リールが回る：カチカチ（短い矩形波）を TICK_GAP_S ごと。長さは回る長さ（opts.seconds。上限 MAX_CUE_S）
     tick: function (ctx, out, t, o) {
@@ -161,6 +161,12 @@
     stop: function (ctx, out, t) {
       hit(ctx, out, t, 'wood', 0.35);
       return voice(ctx, out, t, 0.05, 45, { type: 'sine', vol: 0.3, a: 0.003, r: 0.08, glide: 38 });
+    },
+    // リーチ（出演交渉で2つそろった）：半音ずつせり上がる短い音。3本目が止まるまで鳴る
+    reach: function (ctx, out, t) {
+      var end = t;
+      for (var i = 0; i < 10; i++) end = voice(ctx, out, t + i * 0.09, 0.05, 72 + i, { type: 'square', vol: 0.05 + i * 0.004, a: 0.003, r: 0.03, cut: 3600 });
+      return end;
     },
     // 当たり・承諾・見つかった：上がる2音
     win: function (ctx, out, t) {

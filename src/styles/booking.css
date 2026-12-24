@@ -1,500 +1,585 @@
-/* 画面 booking（声がけ会議。T-709）。プレイ中の画面なので高さ560でも1画面に収める（UC4・6U3）。
-   6つの枠の面（data-mode="slots"）は6行を送らずに全部見せ、枠を押した面（data-mode="pick"）は歌手の一覧だけを箱の中で送る。
-   高さ 740px 以上（src/ui/singer.js の LIST_FULL_MIN_H と同じ境い目）では、枠の行に紹介の一文も出す */
+/* 画面 booking（出演交渉。T-718。企画書16.8）。プレイ中の画面：高さ560・幅320 まで、5行と主ボタンを送らずに見せる（6U3）。
+   札と行の見た目は cards.css。高さの区切り：740以上（2段のひと言）・640以上（最後に押した歌手の1行あり）・それより低い（なし） */
 
-.screen.booking {
-  gap: 6px;
+.screen.booking.fit {
+  gap: 5px;
+  padding: 8px 10px 10px;
 }
 .booking p {
   margin: 0;
 }
 
-/* ---- おすすめの印と理由・列の見出し ---- */
-.bk-rec {
+/* ---- 見出し ---- */
+.bk-head {
   flex: none;
-  font-size: var(--fs-min);
-  line-height: 1.45;
 }
-.chip.bk-rec-chip {
-  margin-right: 6px;
-  padding: 0 8px;
-  background: #e3f1e9;
-  color: #1d6b43;
-  font-weight: 700;
-}
-.bk-cols {
-  flex: none;
-  display: flex;
-  justify-content: space-between;
-  gap: 8px;
-  color: var(--ink-weak);
-  font-size: var(--fs-min);
-  line-height: 1.3;
-}
-
-/* ---- 6つの枠 ---- */
-.bk-slots {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-.bk-item {
-  position: relative;
-  min-width: 0;
-}
-.bk-slots > .bk-item {
-  flex: 1 0 auto;
-  display: flex;
-  min-height: var(--tap-min);
-  max-height: 104px;
-}
-.screen button.bk-slot {
-  flex: 1 1 auto;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  width: 100%;
-  min-width: 0;
-  padding: 2px 44px 2px 6px;
-  border-radius: 12px;
-  text-align: left;
-  line-height: 1.3;
-}
-.screen button.bk-slot.vacant {
-  padding-right: 6px;
-  border-style: dashed;
-  background: var(--bg);
-}
-.screen button.bk-slot.hit {
-  border-color: #1d4f8a;
-  background: #f5f9fe;
-}
-.screen button.bk-slot.changed {
-  border-color: var(--gold);
-}
-.bk-item > .sg-info {
-  position: absolute;
-  top: 50%;
-  right: 0;
-  transform: translateY(-50%);
-}
-.bk-pos {
-  flex: none;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  width: 52px;
-}
-.bk-pos-name {
-  font-size: var(--fs-label);
-}
-.bk-pos-no {
-  color: var(--ink-weak);
-  font-size: var(--fs-min);
-}
-.bk-pos-rumor {
-  display: none;
-  color: #6b4a07;
-  font-size: var(--fs-min);
-  font-weight: 700;
-}
-.bk-main {
-  flex: 1 1 auto;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-.bk-line {
+.bk-title {
   display: flex;
   align-items: baseline;
-  justify-content: space-between;
-  gap: 6px;
-  min-width: 0;
-}
-.bk-name {
-  flex: 0 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  gap: 8px;
   white-space: nowrap;
-  font-size: 14px;
 }
-.bk-line > .chip {
-  flex: none;
+.bk-title h2 {
+  margin: 0;
+  font-size: 22px;
+  line-height: 1.2;
 }
-.bk-cost {
-  flex: none;
-  color: #6b4a07;
-  font-size: var(--fs-label);
-  font-weight: 800;
+.bk-date {
+  color: var(--ink-weak);
+  font-size: var(--fs-min);
+}
+.bk-left {
+  margin-left: auto;
+  color: var(--ink-weak);
+  font-size: var(--fs-min);
+}
+.bk-left strong {
+  color: var(--ink);
+  font-size: 18px;
   font-variant-numeric: tabular-nums;
 }
-.bk-tags {
+.bk-left strong.neg {
+  color: var(--lose);
+}
+.bk-sub {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 2px 4px;
-  min-width: 0;
-}
-/* T-712：打診のうわさの札（.sg-fate.f-rumor。singer.css）と同じ見た目 */
-.chip.bk-rumor {
-  padding: 0 5px;
-  border: 1px dashed #8a6510;
-  border-radius: 4px;
-  background: #ffffff;
-  color: #6b4a07;
-  font-weight: 700;
-}
-.chip.bk-changed {
-  background: #f6e7c4;
-  color: #6b4a07;
-  font-weight: 700;
-}
-.bk-sub {
+  gap: 0 8px;
+  min-height: 18px;
   color: var(--ink-weak);
   font-size: var(--fs-min);
-  line-height: 1.3;
+  line-height: 18px;
 }
-.bk-effect.on {
-  color: #1d4f8a;
-  font-weight: 700;
+.bk-demand .bd-kind {
+  background: #1b2430;
+  line-height: 16px;
 }
-.bk-vacant-name {
-  font-size: 14px;
-  color: var(--ink-weak);
-}
-.bk-main.bk-vacant {
-  padding-left: 2px;
-}
-/* 変えた直後だけの小さな動き（見本・動きを減らす設定では付けない） */
-.bk-slot.just {
-  animation: bk-just 0.6s ease-out 1;
-}
-@keyframes bk-just {
-  0% { box-shadow: 0 0 0 4px rgba(168, 115, 10, 0.45); }
-  100% { box-shadow: 0 0 0 0 rgba(168, 115, 10, 0); }
-}
-
-/* ---- 合計と、どちらも引いた残り ---- */
-.bk-totals {
-  flex: none;
-  display: grid;
-  grid-template-columns: auto auto auto;
-  justify-content: space-between;
-  gap: 4px 8px;
-  padding: 4px 10px;
-  border-radius: 10px;
-  background: var(--bg);
-}
-.bk-total {
-  display: flex;
-  flex-direction: column;
-  line-height: 1.3;
-}
-.bk-total-label {
-  color: var(--ink-weak);
-  font-size: var(--fs-min);
-}
-.bk-total-num {
-  font-size: var(--fs-body);
+.bk-dm strong {
+  color: var(--ink);
   font-variant-numeric: tabular-nums;
 }
-.bk-after {
-  text-align: right;
+.bk-dm.ok strong,
+.bk-dm.ok {
+  color: var(--win);
 }
-.bk-after .bk-total-num {
-  font-size: 17px;
+.bk-demand.bad .bd-kind {
+  background: var(--lose);
 }
-.bk-after.neg .bk-total-num {
+.bk-demand.bad .bk-dm,
+.bk-demand.bad .bk-dm strong,
+.bk-short {
   color: var(--lose);
-}
-.bk-over {
-  flex: none;
-  color: var(--lose);
-  font-size: var(--fs-label);
   font-weight: 700;
-  text-align: center;
 }
 
-/* ---- 枠を押した面 ---- */
-.bk-tabs {
+/* ---- 列の見出し（まとめて選ぶ） ---- */
+.bk-cols {
   flex: none;
   display: grid;
-  grid-template-columns: 1fr 1fr 1fr 51px 1fr 1fr;
-  gap: 3px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
 }
-.screen button.bk-tab {
+.screen button.bk-col {
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  min-width: 0;
   padding: 0;
-  border-radius: 8px;
-  line-height: 1.25;
+  border: 0;
+  color: #ffffff;
+  line-height: 1.15;
 }
-.bk-tab-name {
+.bk-col strong {
+  font-size: 17px;
+}
+.bk-col small {
   font-size: var(--fs-min);
+}
+.screen .bk-col.t-favorite { background: #1f5fa8; }
+.screen .bk-col.t-rival { background: #1d6b43; }
+.screen .bk-col.t-longshot { background: #b3261e; }
+
+/* ---- 5行 ---- */
+.bk-rows {
+  flex: 1 1 0;
+  display: grid;
+  grid-auto-rows: minmax(0, 1fr);
+  gap: 4px;
+  min-height: 0;
+}
+/* 降りる会社の箱が出ているあいだだけ、入らなければ縦に送ってよい */
+.bk-rows.scroll {
+  grid-auto-rows: minmax(min-content, 1fr);
+  margin: 0 -4px;
+  padding: 0 4px 2px;
+}
+
+/* ---- 最後に押した歌手の1行（高さ640以上） ---- */
+.bk-info {
+  flex: none;
+  padding: 3px 9px 4px;
+  border-radius: 9px;
+  background: var(--bg);
+  font-size: var(--fs-min);
+  line-height: 18px;
+}
+.bk-info-who {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.bk-info-who > .fitn {
+  flex: 1 1 0;
+  font-size: 14px;
   font-weight: 700;
 }
-.bk-tab-state {
+.bk-info-cost {
+  flex: none;
+  color: #6b4a07;
+  font-size: var(--fs-label);
+  font-weight: 700;
+}
+.bk-info-text {
+  color: var(--ink-weak);
+}
+
+/* ---- いちばん下 ---- */
+.screen .bk-foot {
+  gap: 6px;
+  margin: 0;
+}
+.screen .bk-foot button {
+  min-height: 50px;
+}
+.screen button.bk-more {
+  flex: none;
+  padding: 0 10px;
+  font-size: var(--fs-label);
+}
+.screen .bk-foot .primary {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 0 4px;
+  font-size: 18px;
+  line-height: 1.25;
+}
+.bk-go-sub {
+  font-size: var(--fs-min);
+  font-weight: 400;
+}
+.bk-go-sub.warn {
+  padding: 0 6px;
+  border-radius: 4px;
+  background: #ffe27a;
+  color: #6d1712;
+  font-weight: 700;
+}
+
+/* ---- スロット ---- */
+.bk-banner {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  height: 44px;
+  border-radius: 10px;
+  background: var(--bg);
+  line-height: 1.2;
+}
+.bk-banner-text {
+  font-size: 16px;
+}
+.bk-banner-sub {
   color: var(--ink-weak);
   font-size: var(--fs-min);
 }
-.screen button.bk-tab.vacant {
-  border-style: dashed;
-  background: var(--bg);
+.bk-banner.hot {
+  background: #ffe27a;
 }
-.screen button.bk-tab.on {
-  border-color: var(--accent);
-  background: var(--accent);
-  color: #ffffff;
+.bk-banner.hot .bk-banner-text {
+  font-size: 18px;
 }
-.bk-tab.on .bk-tab-state {
-  color: #ffffff;
+.bk-banner .nt-hint {
+  gap: 0;
 }
-.bk-now {
-  flex: none;
+.bk-banner .nt-text {
+  color: var(--ink);
+  font-weight: 400;
+}
+.bk-banner .nt-bar {
+  background: rgba(27, 36, 48, 0.2);
+}
+.spun .sc:disabled {
+  opacity: 0.35;
+}
+.spun .sc[aria-pressed="true"]:disabled {
+  opacity: 1;
+}
+.cr.two > .cr-wide {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px;
+}
+.bk-play {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 2px;
-  padding: 6px 8px;
-  border: 2px solid var(--accent);
-  border-radius: 12px;
-  background: #eaf1fa;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  padding: 3px 6px 4px;
+  border: 2px solid var(--line);
+  border-radius: 10px;
+  background: var(--canvas);
 }
-.bk-now-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0 6px;
-  font-size: var(--fs-min);
-  line-height: 1.35;
-}
-.bk-now-slot {
-  font-size: var(--fs-label);
-}
-.bk-now-no,
-.bk-now-note {
-  color: var(--ink-weak);
-}
-.bk-now-row {
+.bk-play-head {
+  flex: none;
   display: flex;
   align-items: center;
   gap: 6px;
+  font-size: var(--fs-label);
+  font-weight: 700;
+  line-height: 17px;
 }
-.bk-now-who {
+.bk-play-head > .fitn {
+  flex: 1 1 0;
+}
+.bk-odds {
+  flex: none;
+  white-space: nowrap;
+  color: var(--ink-weak);
+  font-size: var(--fs-min);
+}
+.bk-play-body {
   flex: 1 1 auto;
+  display: grid;
+  grid-template-columns: auto repeat(3, minmax(0, 1fr)) 74px;
+  gap: 5px;
+  align-items: center;
+  min-height: 0;
+}
+.bk-play .sface {
+  width: 40px;
+  height: 40px;
+}
+.bk-play .bk-reel {
+  align-self: stretch;
+  min-width: 0;
+  padding: 0;
+  border-radius: 8px;
+  font-size: 34px;
+}
+.bk-reel[data-symbol="seven"] { color: #ff6b5e; }
+.bk-reel[data-symbol="star"] { color: #ffd23f; }
+.bk-reel[data-symbol="note"] { color: #7fe0a5; }
+.bk-reel[data-symbol="heart"] { color: #ff9ccb; }
+.bk-reel[data-reel="idle"] { background: #3c4857; }
+.bk-res {
   display: flex;
   flex-direction: column;
-  gap: 1px;
-  min-width: 0;
-  line-height: 1.3;
-}
-.bk-now-name {
-  overflow: hidden;
-  text-overflow: ellipsis;
+  align-items: center;
+  color: var(--ink-weak);
+  font-size: var(--fs-min);
+  font-weight: 700;
+  line-height: 1.2;
   white-space: nowrap;
 }
-.bk-now-tag {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-.bk-now-none {
-  color: var(--ink-weak);
-  font-size: var(--fs-label);
-}
-.screen .bk-now button.ghost {
-  flex: none;
-  padding: 4px 8px;
-  background: var(--canvas);
-  font-size: var(--fs-label);
-}
-.bk-group + .bk-group {
-  margin-top: 8px;
-}
-.bk-group .pick-group {
-  gap: 4px;
-}
-.bk-group-head {
-  margin: 0 0 3px;
-  font-size: var(--fs-min);
-  line-height: 1.4;
-}
-.g-rec > .bk-group-head {
-  color: #1d6b43;
-}
-.g-fit > .bk-group-head {
-  color: #1d4f8a;
-}
-.screen button.bk-row {
-  padding: 5px 44px 5px 8px;
-  line-height: 1.3;
-}
-.g-fit button.bk-row {
-  border-color: #1d4f8a;
-}
-.screen button.bk-row.off {
-  background: var(--bg);
-}
-/* ほかの枠の札が付いて1行に入らないときは、札を次の行に送る */
-.bk-row .stag {
-  flex-wrap: wrap;
-  row-gap: 2px;
-}
-.bk-pop {
-  margin-left: auto;
-  color: var(--ink-weak);
-  font-size: var(--fs-min);
+.bk-res strong {
+  font-size: 22px;
   font-variant-numeric: tabular-nums;
 }
-.bk-reason {
-  color: var(--lose);
-  font-size: var(--fs-min);
+.bk-play[data-state="wait"] {
+  opacity: 0.6;
 }
-
-/* 指名の札（T-713）：高い画面は3行目に「○○の指名」、低い画面は左の列に「指名」（「8番目」の代わり） */
-.bk-by {
+.bk-play[data-state="miss"] .bk-reel {
+  opacity: 0.45;
+}
+.bk-play[data-state="reach"] {
+  border-color: #f2b705;
+  background: #fff0b8;
+  box-shadow: 0 0 0 2px #f2b705;
+}
+.bk-play[data-state="reach"] .bk-reel[data-reel="stopped"] {
+  box-shadow: 0 0 0 3px #f2b705;
+}
+.bk-play[data-state="win"],
+.bk-play[data-state="big"] {
+  border-color: #f2b705;
+  background: #ffe27a;
+}
+.bk-play[data-state="win"] .bk-res,
+.bk-play[data-state="big"] .bk-res {
+  color: #8f1f16;
+}
+.bk-play[data-state="win"] .bk-res strong {
+  font-size: 26px;
+}
+.bk-play[data-state="big"] {
+  border-color: #b3261e;
+  background: repeating-conic-gradient(from 0deg at 50% 60%, #ffd23f 0 12deg, #ffb37a 12deg 24deg);
+  box-shadow: 0 0 0 3px #b3261e;
+}
+.bk-play[data-state="big"] .bk-res {
+  padding: 2px 0;
+  border-radius: 8px;
+  background: #b3261e;
+  color: #ffffff;
+}
+.bk-play[data-state="big"] .bk-res strong {
+  color: #ffe27a;
+  font-size: 30px;
+}
+.bk-play[data-state="big"] .bk-odds {
+  color: var(--ink);
+}
+.cr.two .bk-play-body {
+  grid-template-columns: auto repeat(3, minmax(0, 1fr)) 48px;
+  gap: 3px;
+}
+.cr.two .bk-play .sface {
+  width: 30px;
+  height: 30px;
+}
+.cr.two .bk-reel {
+  font-size: 24px;
+}
+.cr.two .bk-res strong {
+  font-size: 20px;
+}
+.bk-vacant {
+  display: grid;
+  place-items: center;
+  border: 2px dashed var(--line);
+  border-radius: 10px;
+  color: var(--ink-weak);
+  font-size: var(--fs-label);
+}
+.bk-sum {
+  flex: 1 1 0;
   display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 6px;
+  justify-content: center;
+  border-radius: 10px;
+  background: var(--ink);
+  color: #ffffff;
+  font-size: var(--fs-min);
+  line-height: 1.15;
+  white-space: nowrap;
 }
-.bk-pos-nominee {
-  display: none;
+.bk-sum strong {
+  color: #ffffff;
+  font-size: 24px;
+  font-variant-numeric: tabular-nums;
 }
-.bk-item .bk-slot.nominated {
-  border-color: #7a5bb5;
+.bk-sum.on strong {
+  color: #ffd23f;
 }
 
-/* 高さの小さい画面：枠の行を2行（名前と額・印）にする */
+/* 高さ640以上：上乗せの合計は、主ボタンの上に大きく出す（選ぶ場面の「最後に押した歌手」の1行と同じ場所） */
+@media (min-height: 640px) {
+  .screen.spun .bk-foot {
+    flex-wrap: wrap;
+  }
+  .screen.spun .bk-sum {
+    flex: 1 0 100%;
+    height: 48px;
+  }
+  .screen.spun .bk-sum strong {
+    font-size: 28px;
+  }
+}
+
+/* ---- 動き（動きを減らす設定では出さない） ---- */
+@media (prefers-reduced-motion: no-preference) {
+  .bk-play[data-state="reach"] {
+    animation: bk-glow 0.24s ease-in-out infinite alternate;
+  }
+  .bk-play[data-state="reach"] .bk-reel[data-reel="spinning"] {
+    animation: bk-shake 0.1s linear infinite alternate;
+  }
+  .bk-play[data-state="win"] {
+    animation: bk-win 0.3s ease-out 1;
+  }
+  .bk-play[data-state="big"] {
+    animation: bk-win 0.3s ease-out 1, bk-flash 0.2s linear 8 alternate;
+  }
+  .bk-play[data-state="win"] .bk-reel,
+  .bk-play[data-state="big"] .bk-reel {
+    animation: bk-hop 0.3s ease-out 1;
+  }
+  .bk-play[data-state="big"] .bk-res {
+    animation: bk-hop 0.36s ease-in-out 4;
+  }
+  .bk-sum strong.pop {
+    animation: bk-pop 0.36s ease-out 1;
+  }
+  .notice-live .bk-banner.hot {
+    animation: bk-win 0.36s ease-out 1;
+  }
+}
+@keyframes bk-glow {
+  from { background: #fff0b8; }
+  to { background: #ffd98a; }
+}
+@keyframes bk-shake {
+  from { transform: translateX(-3px); }
+  to { transform: translateX(3px); }
+}
+@keyframes bk-win {
+  0% { transform: scale(0.97); }
+  50% { transform: scale(1.02); }
+  100% { transform: scale(1); }
+}
+@keyframes bk-flash {
+  from { filter: none; }
+  to { filter: brightness(1.18) saturate(1.5); }
+}
+@keyframes bk-hop {
+  0% { transform: translateY(0); }
+  40% { transform: translateY(-5px); }
+  100% { transform: translateY(0); }
+}
+@keyframes bk-pop {
+  0% { transform: scale(1); }
+  35% { transform: scale(1.45); }
+  100% { transform: scale(1); }
+}
+
+/* ---- 高さの小さい画面 ---- */
 @media (max-height: 739px) {
-  .bk-slot .bk-sub.bk-blurb,
-  .bk-slot .bk-sub.bk-effect,
-  .bk-slot .bk-rumor,
-  .bk-slot .bk-by,
-  .bk-pos.has-nominee .bk-pos-no,
-  .bk-pos.has-rumor .bk-pos-no {
+  .screen.booking.fit {
+    gap: 4px;
+    padding: 5px 8px 7px;
+  }
+  .bk-title h2 {
+    font-size: 19px;
+  }
+  .bk-play .sface {
+    width: 34px;
+    height: 34px;
+  }
+  .bk-play .bk-reel {
+    font-size: 28px;
+  }
+  .cr.two .bk-reel {
+    font-size: 20px;
+  }
+}
+@media (max-height: 639px) {
+  .screen.booking.fit {
+    gap: 3px;
+    padding: 3px 7px 5px;
+  }
+  .bk-title h2 {
+    font-size: 17px;
+  }
+  .bk-left strong {
+    font-size: 16px;
+  }
+  .bk-sub {
+    min-height: 16px;
+    line-height: 16px;
+  }
+  .bk-theme,
+  .bk-info {
     display: none;
   }
-  .bk-pos-rumor,
-  .bk-pos-nominee {
-    display: block;
+  .bk-rows {
+    gap: 2px;
   }
-  .bk-pos-nominee {
-    line-height: 1;
+  .screen .bk-foot button {
+    min-height: 46px;
   }
-  .bk-pos.has-nominee.has-rumor {
-    line-height: 1.1;
+  .bk-play {
+    gap: 1px;
+    padding: 1px 5px 2px;
   }
-}
-@media (max-height: 600px) {
-  .screen button.bk-slot {
-    padding-top: 0;
-    padding-bottom: 0;
+  .bk-play-head {
+    font-size: var(--fs-min);
+    line-height: 15px;
   }
-  .bk-slot .sface-m {
-    width: 36px;
-    height: 36px;
+  .bk-play .sface,
+  .cr.two .bk-play .sface {
+    width: 28px;
+    height: 28px;
   }
-}
-@media (min-height: 740px) and (min-width: 340px) {
-  .bk-name {
+  .bk-play .bk-reel {
+    font-size: 24px;
+  }
+  .cr.two .bk-reel {
+    font-size: 19px;
+  }
+  .screen.spun .bk-foot .primary {
+    flex-grow: 1.4;
     font-size: var(--fs-body);
   }
-  /* 「i」は右上に置き、紹介の一文は「i」の下まで使う */
-  .screen button.bk-slot {
-    padding-right: 6px;
-  }
-  .bk-slot .bk-line,
-  .bk-slot .bk-tags {
-    padding-right: 38px;
-  }
-  .bk-slots > .bk-item > .sg-info {
-    top: 4px;
-    transform: none;
-  }
 }
-/* 幅が狭くて高い画面（360×800 など）：紹介の一文は右で切れるので折る。高さが足りなければ出さない（T-710 で気づいた直し） */
-@media (max-width: 379px) {
-  .bk-slot .bk-blurb {
-    white-space: normal;
-  }
+/* 降りる会社の箱：高さ740以上では最後に押した歌手の1行の場所、低い画面では列の見出しの場所に出す（選び直すあいだは札を1枚ずつ押す） */
+.booking.has-br > .br {
+  order: 1;
 }
-@media (max-width: 379px) and (max-height: 799px) {
-  .bk-slot .bk-blurb {
+.booking.has-br > .bk-foot {
+  order: 2;
+}
+.booking.has-br > .bk-info,
+.booking.has-br .sc-lb ~ .sc-lb {
+  display: none;
+}
+@media (max-height: 739px) {
+  .booking.has-br > .bk-cols {
+    display: none;
+  }
+  .booking.has-br > .br {
+    order: 0;
+  }
+  .booking.has-br .bk-demand:not(.bad),
+  .booking.has-br > .br[data-breaks="1"] .br-line {
     display: none;
   }
 }
-/* 変えた枠の「変更」の札は、印の札と同じ行に入る幅のときだけ（入らない幅では金色の枠線で分かる） */
-@media (max-width: 379px) {
-  .bk-slot .bk-changed {
-    display: none;
-  }
-}
-/* 幅320：顔を小さくして、印の札（持ち味・★テーマ）を1行に収める */
 @media (max-width: 339px) {
-  .bk-slot .sface-m,
-  .bk-row .sface-m {
-    width: 24px;
-    height: 24px;
-  }
-  .bk-pos {
-    width: 48px;
-  }
-  .bk-pos-name {
-    font-size: var(--fs-min);
-  }
-  .screen button.bk-slot {
-    gap: 4px;
-    padding-right: 40px;
-    padding-left: 3px;
-  }
-  .screen button.bk-row {
-    gap: 6px;
-    padding-right: 42px;
+  .screen.booking.fit {
+    padding-right: 6px;
     padding-left: 6px;
   }
-  .booking .ev-desc {
-    font-size: var(--fs-min);
+  .bk-cols,
+  .cr-cards {
+    gap: 4px;
   }
-  .bk-slot .bk-name,
-  .bk-row .bk-name {
-    font-size: var(--fs-label);
+  .bk-date {
+    letter-spacing: -0.03em;
   }
-  .bk-slot .bk-effect {
-    white-space: normal;
-    text-wrap: balance;
+  .bk-title,
+  .bk-sub {
+    column-gap: 5px;
   }
-}
-/* 降りる社の箱（T-714）が出ているあいだ：低い画面では、6つの枠を送らずに見せるため、見出しの説明とおすすめの行を省く */
-@media (max-height: 739px) {
-  .booking.has-br .ev-desc,
-  .booking.has-br .bk-rec {
+  .bk-sub {
+    letter-spacing: -0.05em;
+  }
+  .bk-dm-ok {
     display: none;
   }
-}
-/* 高さ560：合計を1行にする（両方引いた残りは、箱の中の残りと同じ数なので省く） */
-@media (max-height: 600px) {
-  .booking.has-br .bk-slots {
-    gap: 3px;
+  .bk-play-body {
+    grid-template-columns: auto repeat(3, minmax(0, 1fr)) 62px;
   }
-  .booking.has-br .bk-totals {
-    justify-content: space-around;
-    padding: 1px 10px;
+  .cr.two .bk-play {
+    padding-right: 3px;
+    padding-left: 3px;
   }
-  .booking.has-br .bk-total {
-    flex-direction: row;
-    align-items: baseline;
-    gap: 6px;
-  }
-  .booking.has-br .bk-after {
-    display: none;
-  }
-}
-@media (max-width: 339px) and (max-height: 600px) {
-  .booking.has-br .bk-slots {
+  .cr.two .bk-play-body {
+    grid-template-columns: auto repeat(3, minmax(0, 1fr)) 45px;
     gap: 2px;
+  }
+  .cr.two .bk-res {
+    letter-spacing: -0.06em;
+  }
+  .cr.two .bk-reel {
+    font-size: 16px;
   }
 }

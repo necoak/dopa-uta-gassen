@@ -11,13 +11,14 @@
 // - ui.bindBar(v, phase, opts)：いまの方針の縛り（view.policy.binds）の帯 div.bd-bar。phase の画面に効く行だけ（省くと全部）。なければ null
 //     出演の要求は「演歌・歌謡曲 2/3組」（count / value。足りれば ✓）、問われなくなった指名（off）は offText。
 //     opts.quiet：札を付けた歌手がその画面にいるとき、問われている指名の行を省く（打診：声がけ済みの升に「指名」の札がある）
+// - ui.bindLabel(sponsorId, key)：縛りの呼び名（出演の要求の「演歌・歌謡曲」）。なければ null
 // - ui.nomineeText(v, singerId)：シートの「指名」の行の字（なければ null）
 // 縛りを破る操作の前と後（T-714。企画書15.6）。何を破るか・いくら減るか・残りは、どれも view の breaks と leftAfterBreaks のまま：
 // - ui.breakBox(v, breaks, left)：押す前の知らせの箱 div.br[data-breaks="<社の数>"]。「このままだと○○が撤退し、予算が○億円減ります（残り ○億円）」と、
 //     破ることになる約束（1社1行）。breaks が空なら null。ui.breakDock(box) は、並びを動かさずに重ねて出す台（高さ0。下の端が、台を置いた所）
-// - ui.breakRow(label, breaks)：主ボタンの行。breaks が空なら ui.primaryRow のまま（1タップ）、あれば2回押し（data-confirm。1回目は字と色が
+// - ui.breakRow(label, breaks, paint)：主ボタンの行（paint(ボタン) は字の下に足すもの。字が変わるたびに呼ぶ）。breaks が空なら ui.primaryRow のまま（1タップ）、あれば2回押し（data-confirm。1回目は字と色が
 //     変わるだけ、すぐの二度押しは ui.notice.tooSoon で受けない、ほかを押すとやめる）。ui.breakAsk は自己テストが読む
-// - ui.breakRun(action)：確定を出して、降りた社を ui.brokenNews に覚えてから画面を替える。年の進行（screen-year.js）が入ったときに
+// - ui.breakRun(action)：確定を出して画面を替える（ui.run と同じ）。降りた社は ui.run が ui.brokenNews.note に渡して覚える。年の進行（screen-year.js）が入ったときに
 //     ui.brokenNews.take(year) で受け取り、知らせの箱に1回だけ出す（間にケチ進行の画面が入っても残る）
 (function () {
   'use strict';
@@ -36,9 +37,12 @@
   }
   // 出演の要求の呼び名（「演歌・歌謡曲」）
   function castLabel(b) {
-    var x = findBy(sponsorOf(b.sponsorId).binds, 'key', b.key);
-    return x ? x.label : b.text;
+    return ui.bindLabel(b.sponsorId, b.key) || b.text;
   }
+  ui.bindLabel = function (sponsorId, key) {
+    var x = findBy(sponsorOf(sponsorId).binds, 'key', key);
+    return x ? x.label : null;
+  };
 
   ui.nomineeChip = function (sponsorId, full) {
     var sp = sponsorId ? sponsorOf(sponsorId) : null;
@@ -129,18 +133,24 @@
 
   // 縛りを破る確定の2回押し。at：1回目の時刻、b：1回目を押したボタン（描き直せば消える）
   var ask = { at: 0, b: null };
-  function setAsk(b, on, label) {
+  function setAsk(b, on, label, paint) {
     ask.b = on ? b : null;
     b.setAttribute('aria-pressed', on ? 'true' : 'false');
     b.textContent = on ? 'もう一度押す' : label;
+    if (paint) paint(b);
     b.closest('.screen').classList.toggle('br-asking', on);
   }
   ui.breakAsk = {
     on: function () { return !!ask.b && ask.b.isConnected; },
     at: function () { return ask.at; },
   };
-  ui.breakRow = function (label, breaks) {
+  ui.breakRow = function (label, breaks, paint) {
     var go = ui.findAction('proceed');
+    var row = breakRow(label, breaks, paint, go);
+    if (paint) paint(row.querySelector('button'));
+    return row;
+  };
+  function breakRow(label, breaks, paint, go) {
     if (!breaks.length) return ui.primaryRow(label, go);
     return ui.primaryRow(label, go, {
       'data-confirm': true,
@@ -150,8 +160,8 @@
         if (ask.b !== b) {
           e.stopPropagation(); // 下の「ほかを押すとやめる」に、このタップを届けない
           ask.at = ui.notice.now();
-          setAsk(b, true, label);
-          b.closest('.screen').addEventListener('click', function () { if (ask.b === b) setAsk(b, false, label); }, { once: true });
+          setAsk(b, true, label, paint);
+          b.closest('.screen').addEventListener('click', function () { if (ask.b === b) setAsk(b, false, label, paint); }, { once: true });
           return;
         }
         if (ui.notice.tooSoon(ask.at, e)) return e.stopPropagation(); // 1回目の二度押しでは決めない
@@ -159,7 +169,7 @@
         ui.breakRun(go);
       },
     });
-  };
+  }
 
   // 降りた社の知らせ（年の進行に入るまで覚える）：{ year, items: [イベント sponsorBroken] }
   var gone = null;
@@ -168,14 +178,14 @@
     ask.b = null;
   });
   ui.breakRun = function (action) {
-    if (!action) return;
-    var year = ui.app.state.year;
-    var r = ui.act(action);
-    var items = r ? r.events.filter(function (e) { return e.type === 'sponsorBroken'; }) : [];
-    if (items.length) gone = { year: year, items: items };
-    ui.route();
+    ui.run(action);
   };
   ui.brokenNews = {
+    // 操作の戻り r に降りた社があれば覚える（ui.run が呼ぶ。出演交渉では、降りるのは2回押しのあとの2回目の proceed。T-718）
+    note: function (year, r) {
+      var items = r ? r.events.filter(function (e) { return e.type === 'sponsorBroken'; }) : [];
+      if (items.length) gone = { year: year, items: items };
+    },
     take: function (year) {
       var g = gone;
       gone = null;
@@ -194,18 +204,19 @@
     };
   };
 
-  // 見本 booking:breaks・year:broken：指名のある社の全部と契約した1年目の声がけ会議で、枠を求められた指名の歌手の枠に、まだどの枠にも
-  // いないいちばん人気の歌手を入れ、枠は自由の指名の歌手の枠は空ける（どちらも破ることになる）。ok(view.booking) に合う最初のシード
+  // 見本 booking:breaks・year:broken：指名のある社の全部と契約した1年目の出演交渉で、指名の歌手を外す。枠を求められた指名の歌手の行では、
+  // 代わりに同じ行のほかの札を選ぶ（どちらも破ることになる）。ok(view.booking) に合う最初のシード
   ui.breakNominees = function (seed, tries, ok) {
+    var toggle = function (id) { ui.act(ui.findAction('toggleCandidate', 'singerId', id)); };
     for (var s = seed; s < seed + tries; s++) {
       ui.newGame(s);
       if (!ui.drive(ui.at('booking', 1), ui.signWith(function (o) { return !!o.nominee; }))) continue;
       Dopa.engine.view(ui.app.state).policy.binds.forEach(function (b) {
         if (b.key !== 'nominate') return;
-        var bk = Dopa.engine.view(ui.app.state).booking;
-        var free = bk.rows.filter(function (r) { return r.canPick && !r.slot; })[0];
-        var at = findBy(bk.rows, 'singerId', b.singerId).slot;
-        ui.act(b.slot ? ui.findActionWith('pickBooking', { slot: at, singerId: free.singerId }) : ui.findAction('clearBooking', 'slot', at));
+        var row = Dopa.engine.view(ui.app.state).booking.rows.filter(function (r) { return !!findBy(r.cards, 'singerId', b.singerId); })[0];
+        if (findBy(row.cards, 'singerId', b.singerId).picked) toggle(b.singerId);
+        var other = row.cards.filter(function (c) { return !c.picked && !c.nominatedBy; })[0];
+        if (b.slot && other) toggle(other.singerId);
       });
       ui.app.events = [];
       if (ok(Dopa.engine.view(ui.app.state).booking)) return true;
