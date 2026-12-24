@@ -193,7 +193,8 @@ function writeFakeRoot() {
   w('tools/check.mjs', `console.log('結果: 全1項目に合格');\n`);
   w('tools/e2e.mjs', `console.log('e2e: 偽の環境（回せない）');\nprocess.exit(3);\n`);
   w('tools/sim.mjs', `console.log('結果: 7/7 合格');\n`);
-  w('tests/index.js', `require('node:test')('偽', () => {});\n`);
+  fs.mkdirSync(path.join(dir, 'tests'));
+  fs.copyFileSync(path.join(ROOT, 'tests', 'index.js'), path.join(dir, 'tests', 'index.js')); // テストの段は、この一覧のファイルを回す
   w(
     'tests/flow/uta-play.test.js',
     `const test = require('node:test');
@@ -445,4 +446,148 @@ test('gate --release：ビルドが通らなければ、総合テストの段も
     assert.ok(g.json.notRun.some((n) => /rsave・rfx・rmin・rresume・rplay.*ビルドが通らない/.test(n)), JSON.stringify(g.json.notRun));
     assert.equal(g.calls.length, 0);
   });
+});
+
+// ---- 単体・通しテストの段（ファイルごとに並べて回す）----
+// 本物の gate と本物の tests/index.js を、偽のテストのファイルを置いた作業場所で `--only test` で回す。
+// 守ること：一覧（*.test.js・*.test.mjs）の全部を回す。1つでも回らない・0件・読み込みで落ちる・途中で終わる・落ちる、なら不合格。
+const okTest = (name) => `require('node:test')('${name}', () => {});\n`;
+function runTestStage(files, { patchGate = null } = {}) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dopa-gate-test-stage-'));
+  try {
+    fs.mkdirSync(path.join(dir, 'tools'));
+    let gate = fs.readFileSync(path.join(ROOT, 'tools', 'gate.mjs'), 'utf8');
+    if (patchGate) {
+      const [from, to] = patchGate;
+      assert.ok(gate.includes(from), `gate.mjs を壊す場所が見つからない（書き方が変わったら、ここを合わせる）: ${from}`);
+      gate = gate.replace(from, to);
+    }
+    fs.writeFileSync(path.join(dir, 'tools', 'gate.mjs'), gate);
+    fs.mkdirSync(path.join(dir, 'tests'));
+    fs.copyFileSync(path.join(ROOT, 'tests', 'index.js'), path.join(dir, 'tests', 'index.js'));
+    for (const [rel, text] of Object.entries(files)) {
+      fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true });
+      fs.writeFileSync(path.join(dir, rel), text);
+    }
+    const g = runReleaseGate(dir, ['--only', 'test']);
+    return { ...g, row: g.out.split('\n').find((l) => l.startsWith('| 単体・通しテスト |')) || '' };
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+const GOOD_FILES = {
+  'tests/engine/a.test.js': okTest('a1') + okTest('a2'),
+  'tests/engine/deep/b.test.mjs': `import test from 'node:test';\ntest('b1', () => {});\n`,
+  'tests/build/c.test.js': okTest('c1'),
+  'tests/helpers/not-a-test.js': `throw new Error('テストでないファイルは回さない');\n`,
+};
+
+test('gate test の段：*.test.js と *.test.mjs を全部（下の階層も）回し、件数は組を足した数。コマンドの欄は実際の回し方', () => {
+  const g = runTestStage(GOOD_FILES);
+  assert.equal(g.status, 0, g.out);
+  assert.equal(g.row.split('|')[3].trim(), '合格', g.row);
+  assert.match(g.row, /4件合格 \/ 0件不合格（全4件）、ファイル 3\/3本/);
+  assert.match(g.row, /node --test --test-concurrency=\d+ <tests\/ の 2本> → node --test --test-concurrency=1 <dist を使う 1本>/);
+  assert.deepEqual(g.json.results[0].files.map((f) => f.file).sort(), ['tests/build/c.test.js', 'tests/engine/a.test.js', 'tests/engine/deep/b.test.mjs']);
+});
+
+test('gate test の段：skip と todo は、これまでどおり「注意」に件数が出る（不合格にはしない）', () => {
+  const g = runTestStage({ ...GOOD_FILES, 'tests/flow/s.test.js': `const test = require('node:test');\ntest('s', { skip: true }, () => {});\ntest('t', { todo: true }, () => { throw new Error('x'); });\n` });
+  assert.equal(g.status, 0, g.out);
+  assert.match(g.row, /skip 1件 \/ todo 1件/);
+  assert.ok(g.json.notes.some((n) => /テスト 1件が skip/.test(n)), g.out);
+  assert.ok(g.json.notes.some((n) => /テスト 1件が todo/.test(n)), g.out);
+});
+
+test('gate test の段：空・テストが0件・読み込みで落ちる・途中で process.exit・実行されないファイルは、どれも不合格で、名前が出る', () => {
+  const cases = {
+    空のファイル: ['tests/engine/empty.test.js', ''],
+    '中身が空の describe だけ': ['tests/engine/suite.test.js', `require('node:test').describe('空', () => {});\n`],
+    読み込みで落ちる: ['tests/engine/load.test.js', `throw new Error('読み込みで落とす');\n`],
+    '構文の誤り（mjs）': ['tests/engine/syntax.test.mjs', `import {\n`],
+    '読み込みで process.exit(0)': ['tests/engine/exit.test.js', `process.exit(0);\n`],
+    '途中で process.exit(0)': ['tests/engine/midexit.test.js', `const test = require('node:test');\ntest('一つ目', () => {});\ntest('二つ目', () => process.exit(0));\ntest('三つ目', () => { throw new Error('回らない'); });\n`],
+    // node --test は引数を glob として読むので、名前に [1] があるファイルは一覧にあっても実行されない
+    実行されない名前: ['tests/engine/g[1].test.js', okTest('g')],
+  };
+  for (const [label, [rel, text]] of Object.entries(cases)) {
+    const g = runTestStage({ ...GOOD_FILES, [rel]: text });
+    assert.equal(g.status, 1, `${label}：不合格にならない\n${g.out}`);
+    assert.match(g.row.split('|')[3], /不合格/, `${label}：${g.row}`);
+    assert.ok(g.row.includes(`回っていない：${rel}`), `${label}：回っていないファイルの名前が出ない\n${g.row}`);
+    assert.equal(g.json.results[0].verdict, 'fail');
+  }
+});
+
+test('gate test の段：1件でも落ちれば不合格（並べて回す組でも、順に回す組でも）。落ちたテストの名前とファイルを出す', () => {
+  for (const rel of ['tests/engine/ng.test.js', 'tests/build/ng.test.js']) {
+    const g = runTestStage({ ...GOOD_FILES, [rel]: `require('node:test')('わざと落ちる', () => { throw new Error('理由の文'); });\n` });
+    assert.equal(g.status, 1, g.out);
+    assert.match(g.row.split('|')[3], /不合格/, g.row);
+    assert.match(g.row, /4件合格 \/ 1件不合格（全5件）/);
+    assert.ok(g.out.includes(`NG わざと落ちる（${rel}:1）：理由の文`), g.out);
+  }
+});
+
+test('gate test の段：テストのファイルが1つもなければ不合格', () => {
+  const g = runTestStage({});
+  assert.equal(g.status, 1, g.out);
+  assert.match(g.row.split('|')[3], /不合格/, g.row);
+  assert.ok(g.out.includes('テストのファイルが1つもない'), g.out);
+});
+
+test('gate test の段：gate が回すファイルを1つ落とす形に壊れても、「回っていない」で不合格になる', () => {
+  const g = runTestStage(GOOD_FILES, { patchGate: ['{ files: parallel, concurrency: CONCURRENCY }', '{ files: parallel.slice(1), concurrency: CONCURRENCY }'] });
+  assert.equal(g.status, 1, g.out);
+  assert.match(g.row, /ファイル 2\/3本。回っていない：tests\/engine\/a\.test\.js/);
+});
+
+// tests/ の下の実物のテストのファイル（tests/index.js と同じ決まりを、ここで別に数える）
+function walkTests(dir = path.join(ROOT, 'tests'), out = []) {
+  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+    if (e.name.startsWith('.') || e.name === 'node_modules') continue;
+    const full = path.join(dir, e.name);
+    if (e.isDirectory()) walkTests(full, out);
+    else if (/\.test\.(js|mjs)$/.test(e.name)) out.push(path.relative(ROOT, full).split(path.sep).join('/'));
+  }
+  return out.sort();
+}
+
+test('gate test の段の一覧（tests/index.js の listTestFiles）は、tests/ の下の *.test.js・*.test.mjs の全部', () => {
+  const listed = require('../index.js').listTestFiles().map((f) => path.relative(ROOT, f).split(path.sep).join('/')).sort();
+  assert.deepEqual(listed, walkTests());
+});
+
+// dist/ を書く・読むテストが並ぶ組に混じると、書きかけの dist を読んで、ときどき落ちる。
+// 実物の全ファイルの名前で偽のテストを置き、dist を使うファイルの偽物には「同時に2本入ったら落ちる」鍵を持たせて回す
+test('gate test の段：dist/ や build.mjs・shot.mjs を使うテストは、1本ずつ順に回す（新しく足したファイルも gate の SERIAL_TESTS に入れる）', () => {
+  const real = walkTests();
+  const usesDist = (rel) =>
+    fs
+      .readFileSync(path.join(ROOT, rel), 'utf8')
+      .split('\n')
+      .filter((l) => !/^\s*\/\//.test(l))
+      .some((l) => /\bROOT,\s*['"](dist['"]|tools['"],\s*['"](build|shot)\.mjs['"])/.test(l));
+  const users = real.filter(usesDist);
+  assert.ok(users.includes('tests/build/build.test.js') && users.includes('tests/flow/selftest-power.test.js') && users.includes('tests/static/check.test.js'), `dist を使うテストの見つけ方が壊れている: ${users.join(', ')}`);
+  // 鍵は偽の helpers に置き、偽物から読み込む（.js は require、.mjs は import。同じ組の別のプロセスが同時に持つと 'wx' で落ちる）
+  const lock = `const fs = require('node:fs');
+const path = require('node:path');
+require('node:test')('鍵', async () => {
+  const file = path.join(__dirname, '..', '..', 'dist.lock');
+  fs.writeFileSync(file, '', { flag: 'wx' });
+  await new Promise((r) => setTimeout(r, 300));
+  fs.rmSync(file);
+});
+`;
+  const fake = (rel) => {
+    if (!users.includes(rel)) return rel.endsWith('.mjs') ? `import test from 'node:test';\ntest('x', () => {});\n` : okTest('x');
+    const to = path.posix.relative(path.posix.dirname(rel), 'tests/helpers/lock.js');
+    return rel.endsWith('.mjs') ? `import '${to}';\n` : `require('${to}');\n`;
+  };
+  const files = { 'tests/helpers/lock.js': lock, ...Object.fromEntries(real.map((rel) => [rel, fake(rel)])) };
+  const g = runTestStage(files);
+  assert.equal(g.status, 0, `dist を使うテストが同時に回った（gate の SERIAL_TESTS に足す。dist を使うファイル: ${users.join(', ')}）\n${g.out}`);
+  // tests/build/ はまとめて順の組なので、dist を使わないファイルが混じってよい（少なければ、足りていない）
+  assert.ok(Number((g.row.match(/<dist を使う (\d+)本>/) || [])[1]) >= users.length, g.row);
 });

@@ -10,6 +10,11 @@
 //   node tools/gate.mjs --json PATH    結果を JSON でも書く（既定は書かない。置き場は .gate/ を勧める）
 //   node tools/gate.mjs --verbose      各コマンドの出力を、終わるたびに全部出す（既定は不合格のものだけ末尾を出す）
 //
+// 単体・通しテストの段：tests/ の下の *.test.js・*.test.mjs（一覧は tests/index.js の listTestFiles）を、ファイルごとに別のプロセスで並べて回す
+//   （node --test --test-concurrency=<コア数>。1つのプロセスで順に回す node --test tests/ は約25分かかる）。
+//   dist/ を書く・読むテスト（下の SERIAL_TESTS）は、書きかけの dist を読まないように、そのあとで1本ずつ順に回す。
+//   **一覧のファイルを全部回したことを確かめる**：ファイルごとの集計（node の test:summary）がない・テストが0件のファイルは不合格
+//   （実行されなかった・空・読み込みで落ちた・途中で process.exit した）。
 // 画面のゲートのあとに、tools/shot.mjs で回す2つの段がある（M4 の終わり。D-052・H-050・H-051）：
 //   long  選手の名前を8文字にして幅320で全画面と全見本を撮り、自己テストと折れ・はみ出しを見る（`--name long --sizes 320x568`。約30秒）。
 //         ふつうの名前では落とせない名前の自己テスト（offer・trouble など）を、いつも効かせる
@@ -40,10 +45,11 @@
 // （e2e は基準画像のない画面を見つけると、その回の画像を書き足して不合格にし、次の回からは合格にする。
 //   書き足された画像は、テストエージェントと qa が見るまで「確かめた」ことにならない）。
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { availableParallelism, tmpdir } from 'node:os';
+import { dirname, join, relative, resolve, sep } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const argv = process.argv.slice(2);
@@ -261,6 +267,33 @@ function evalStage(key, name, cmd) {
   return { name, cmd, status: bad.length ? 1 : 0, seconds: (Date.now() - started) / 1000, out, detail, runs: runs.map((r) => ({ label: r.label, ok: r.ok, seconds: r.seconds, why: r.why })) };
 }
 
+// ---- 単体・通しテストの段 ----
+const CONCURRENCY = availableParallelism(); // 並べて回すファイルの数（使えるコア数。親の node --test は待つだけ）
+// dist/ を書く・読むテスト（ファイル名の先頭の一致）。並べると書きかけや --no-minify の dist を読むので、1本ずつ順に回す。
+// 足し忘れは tests/static/gate.test.js が見つける
+const SERIAL_TESTS = ['tests/build/', 'tests/static/check.test.js', 'tests/flow/selftest-power.test.js'];
+// node --test に足す2つ目の報告役：ファイルごとの集計（test:summary。最後まで回ったファイルにだけ出る）と、落ちたテストの名前を1行ずつ書く
+const FILE_REPORTER = `export default async function* (source) {
+  for await (const e of source) {
+    const d = e.data || {};
+    if (e.type === 'test:summary' && d.file) yield JSON.stringify({ type: 'file', file: d.file, tests: d.counts.tests, ms: d.duration_ms }) + '\\n';
+    else if (e.type === 'test:fail' && !d.todo) yield JSON.stringify({ type: 'fail', name: d.name, file: d.file, line: d.line, why: String(d.details?.error?.cause?.message ?? d.details?.error?.message ?? '').split('\\n')[0].slice(0, 160) }) + '\\n';
+  }
+}
+`;
+const posix = (file) => relative(root, file).split(sep).join('/');
+const real = (file) => (existsSync(file) ? realpathSync(file) : resolve(file));
+
+// 1組のファイルを node --test で回す。{ status, out, seconds, events }
+function testBatch(dir, i, files, concurrency) {
+  const reporter = join(dir, 'file-reporter.mjs');
+  const log = join(dir, `files-${i}.jsonl`);
+  writeFileSync(reporter, FILE_REPORTER);
+  const r = node('--test', `--test-concurrency=${concurrency}`, '--test-reporter=tap', '--test-reporter-destination=stdout', `--test-reporter=${pathToFileURL(reporter).href}`, `--test-reporter-destination=${log}`, ...files);
+  const events = existsSync(log) ? readFileSync(log, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)) : [];
+  return { ...r, events };
+}
+
 const gates = {
   build() {
     const r = node('tools/build.mjs');
@@ -268,19 +301,69 @@ const gates = {
     return { name: 'ビルド', cmd: 'node tools/build.mjs', ...r, detail: size ? `dist/index.html ${size}` : '' };
   },
   test() {
-    const r = node('--test', 'tests/');
-    const n = (k) => pick(r.out, new RegExp(`^# ${k} (\\d+)`, 'm'));
-    const skipped = Number(n('skipped') ?? 0);
-    const todo = Number(n('todo') ?? 0);
+    let listed = [];
+    let listError = '';
+    try {
+      listed = createRequire(import.meta.url)(join(root, 'tests', 'index.js')).listTestFiles().map(posix);
+    } catch (e) {
+      listError = `tests/index.js から一覧を作れない：${String(e.message).split('\n')[0]}`;
+    }
+    const serial = listed.filter((f) => SERIAL_TESTS.some((p) => f.startsWith(p)));
+    const parallel = listed.filter((f) => !serial.includes(f));
+    // ファイルを1つも渡さない node --test は、既定のパターンを勝手に探すので、空の組は回さない
+    const batches = [
+      { files: parallel, concurrency: CONCURRENCY },
+      { files: serial, concurrency: 1 },
+    ].filter((b) => b.files.length);
+    const dir = mkdtempSync(join(tmpdir(), 'dopa-gate-test-'));
+    let done;
+    try {
+      done = batches.map((b, i) => testBatch(dir, i, b.files, b.concurrency));
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+    const events = done.flatMap((r) => r.events);
+    const summaries = new Map(events.filter((e) => e.type === 'file').map((e) => [real(e.file), e]));
+    // 回っていないファイル：一覧にあるのに、集計がない（実行されていない・読み込みで落ちた・途中で終わった・テストがない）か、テストが0件
+    const missing = listed.filter((f) => !((summaries.get(real(join(root, f)))?.tests ?? 0) >= 1));
+    const failed = events.filter((e) => e.type === 'fail');
+    // 組ごとの TAP の集計を足す。どれかの組で読めなければ '?'
+    const n = (k) => {
+      const each = done.map((r) => pick(r.out, new RegExp(`^# ${k} (\\d+)`, 'm')));
+      return each.length && each.every((v) => v !== null) ? each.reduce((a, v) => a + Number(v), 0) : '?';
+    };
+    const skipped = Number(n('skipped')) || 0;
+    const todo = Number(n('todo')) || 0;
     const notes = [];
     if (skipped) notes.push(`テスト ${skipped}件が skip（確かめていない。合格ではない）`);
     if (todo) notes.push(`テスト ${todo}件が todo（差し戻し中の確かめ。合格ではない。docs/qa/log.md）`);
+    const status = !listed.length || missing.length || done.some((r) => r.status !== 0) ? 1 : 0;
+    const detail = `${n('pass')}件合格 / ${n('fail')}件不合格${skipped ? ` / skip ${skipped}件` : ''}${todo ? ` / todo ${todo}件` : ''}（全${n('tests')}件）、ファイル ${listed.length - missing.length}/${listed.length}本${missing.length ? `。回っていない：${missing.slice(0, 3).join('、')}${missing.length > 3 ? ` ほか${missing.length - 3}本` : ''}` : ''}`;
+    // 不合格のときは末尾だけを出すので、落ちたテストと回っていないファイルを最後に並べる
+    const tail = status
+      ? [
+          '',
+          ...failed.slice(0, 20).map((e) => `NG ${e.name}${e.file ? `（${posix(e.file)}${e.line ? `:${e.line}` : ''}）` : ''}${e.why ? `：${e.why}` : ''}`),
+          ...(failed.length > 20 ? [`NG ほか${failed.length - 20}件`] : []),
+          ...missing.slice(0, 15).map((f) => `NG 回っていないファイル（テストが0件・読み込みで落ちた・途中で終わった・実行されていない）：${f}`),
+          ...(listed.length ? [] : [`NG ${listError || 'tests/ の下にテストのファイルが1つもない'}`]),
+          detail,
+        ]
+      : [];
+    const cmd = [
+      parallel.length ? `node --test --test-concurrency=${CONCURRENCY} <tests/ の ${parallel.length}本>` : '',
+      serial.length ? `node --test --test-concurrency=1 <dist を使う ${serial.length}本>` : '',
+    ].filter(Boolean).join(' → ');
+    const files = events.filter((e) => e.type === 'file').map((e) => ({ file: posix(e.file), tests: e.tests, seconds: Math.round(e.ms / 100) / 10 })).sort((a, b) => b.seconds - a.seconds);
     return {
       name: '単体・通しテスト',
-      cmd: 'node --test tests/',
-      ...r,
-      detail: `${n('pass') ?? '?'}件合格 / ${n('fail') ?? '?'}件不合格${skipped ? ` / skip ${skipped}件` : ''}${todo ? ` / todo ${todo}件` : ''}（全${n('tests') ?? '?'}件）`,
+      cmd: cmd || 'node --test（ファイルがない）',
+      status,
+      seconds: done.reduce((a, r) => a + r.seconds, 0),
+      out: [...done.map((r) => r.out.trimEnd()), ...tail].join('\n'),
+      detail,
       notes,
+      files,
     };
   },
   check() {
@@ -379,7 +462,7 @@ for (const key of KEYS) {
   const g = gates[key]();
   // verdict：'pass'（合格）／ 'fail'（不合格）／ 'unmeasured'（未測定。合格ではない）。ok は 'pass' のときだけ true
   const verdict = g.unmeasured ? 'unmeasured' : g.status === 0 ? 'pass' : 'fail';
-  results.push({ key, name: g.name, cmd: g.cmd, ok: verdict === 'pass', verdict, status: g.status, seconds: g.seconds, detail: g.detail, ...(g.runs ? { runs: g.runs } : {}) });
+  results.push({ key, name: g.name, cmd: g.cmd, ok: verdict === 'pass', verdict, status: g.status, seconds: g.seconds, detail: g.detail, ...(g.runs ? { runs: g.runs } : {}), ...(g.files ? { files: g.files } : {}) });
   if (g.notRun) notRun.push(...g.notRun);
   if (g.notes) notes.push(...g.notes);
   if (verdict === 'fail' && !verbose) {
