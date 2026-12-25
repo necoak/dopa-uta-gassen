@@ -323,7 +323,7 @@
 .bk-play[data-state="big"] {
   border-color: #b3261e;
   background: repeating-conic-gradient(from 0deg at 50% 60%, #ffd23f 0 12deg, #ffb37a 12deg 24deg);
-  box-shadow: 0 0 0 3px #b3261e;
+  box-shadow: 0 0 0 2px #b3261e;
 }
 .bk-play[data-state="big"] .bk-res {
   padding: 2px 0;
@@ -535,6 +535,11 @@
   .screen.spun .bk-foot .primary {
     flex-grow: 1.4;
     font-size: var(--fs-body);
+  }
+  /* 字の幅より狭くしない（幅320で、字が黒い箱の端に付かないように） */
+  .screen.spun .bk-sum {
+    flex: 1 0 auto;
+    padding: 0 9px;
   }
 }
 /* 降りる会社の箱：高さ740以上では最後に押した歌手の1行の場所、低い画面では列の見出しの場所に出す（選び直すあいだは札を1枚ずつ押す） */

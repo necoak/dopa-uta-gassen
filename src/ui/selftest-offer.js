@@ -207,7 +207,7 @@
     if (!plain(ctx.root)) return { ok: true, detail: n + '行' };
     return restoring(function () {
       var out = [n + '行'];
-      // 声がけを1組・2組取り消した3行・4行（取り消した直後の1行が出ている形と、出ていない形）
+      // 声がけを1組・2組取り消した3行・4行（取り消した直後の知らせが出ている形と、出ていない形）
       for (var i = 0; i < 2; i++) {
         var b = view().offer.booked.filter(function (x) { return !!x.release; })[0];
         if (!b) break;
@@ -215,7 +215,7 @@
         for (var e = 0; e < 2; e++) {
           ui.show('offer');
           var m = view().offer.rows.length;
-          var wrong = fitProblem(ctx.root, promised(m) && e === 1);
+          var wrong = fitProblem(ctx.root, promised(m));
           if (wrong) return m + '行' + (e ? '' : '（取り消した直後）') + '：' + wrong;
           ui.app.events = [];
         }
@@ -239,7 +239,7 @@
             if (!shown(list[i])) continue;
             var a = list[i].getBoundingClientRect();
             var b = list[i].firstChild.getBoundingClientRect();
-            if (list[i].textContent !== name || b.right > a.right + 1 || b.left < a.left - 1) return name + ' が切れる（' + Math.round(b.width) + ' / ' + Math.round(a.width) + '）';
+            if (list[i].textContent.indexOf(name) !== 0 || b.right > a.right + 1 || b.left < a.left - 1) return name + ' が切れる（' + Math.round(b.width) + ' / ' + Math.round(a.width) + '）';
             if (list[i].closest('.sc')) worst = Math.min(worst, b.width / list[i].firstChild.offsetWidth);
           }
           return null;
@@ -410,6 +410,65 @@
         if (bad) return seen.turns + '回目のあと：' + bad;
       }
       return { ok: true, detail: seen.turns + '回で全員（断られた ' + seen.decline + '・保留 ' + seen.hold + '・入れかわった行 ' + seen.fresh + '）' };
+    });
+  }, ON);
+
+  // H-077 (1)：2行で1人ずつ選んで頼み、1人目が受けて2人目が札から外れたら、まだ頼んでいないことを名前で知らせる
+  ui.registerSelfTest('offer：選んで頼んだ歌手が前の返事で候補から外れたら、名前と「まだ頼んでいない」が主ボタンの上に出る。札は動かず、次に頼むと消える', function (ctx) {
+    var at = preset(ctx);
+    if (at === 'missed' && ui.offerRun.missed().length !== 1) return '見本 missed で、外れた歌手がいない';
+    if (at && at !== 'missed') return ui.offerRun.missed().length ? '外れた歌手の知らせが、この見本に出ている' : { ok: true, detail: 'この見本では見ない' };
+    var note = function () { return ctx.root.querySelector('.of-missed'); };
+    // 知らせの字と場所。悪ければその文
+    var look = function (ids, text) {
+      var n = note();
+      if (!shown(n) || n.getAttribute('data-missed') !== ids.join()) return '知らせが見えない';
+      if (n.textContent !== text) return '知らせが「' + n.textContent + '」（' + text + ' のはず）';
+      var r = n.getBoundingClientRect();
+      var box = ctx.root.querySelector('.bk-rows').getBoundingClientRect();
+      if (r.top < box.bottom - 1 || r.bottom > primary(ctx.root).getBoundingClientRect().top + 1) return '知らせが、行の箱と主ボタンの間にない';
+      for (var i = 0; i < n.children.length; i++) {
+        var q = (n.children[i].querySelector('.fitn-in') || n.children[i]).getBoundingClientRect();
+        if (q.left < r.left - 1 || q.right > r.right + 1 || q.top < r.top - 1 || q.bottom > r.bottom + 1) return '知らせの字がはみ出す';
+      }
+      return shown(ctx.root.querySelector('.bk-info')) ? '知らせと、最後に押した歌手の1行が両方出ている' : null;
+    };
+    var tail = 'は候補から外れた。まだ頼んでいない';
+    var name = function (id) { return findBy(view().singers, 'id', id).name; };
+    return restoring(function () {
+      var list = ui.offerRun.seekMissed(ui.app.seed);
+      if (!list) return '候補から外れる組が見つからない';
+      ui.show('offer');
+      list.forEach(function (x) { node(ctx.root, x.id).click(); });
+      if (note()) return '頼む前から知らせが出ている';
+      var was = places(ctx.root);
+      primary(ctx.root).click();
+      var out = list[1].id;
+      var asked = ui.app.events.filter(function (e) { return e.type === 'offered'; }).map(function (e) { return e.singerId; });
+      if (asked.join() !== list[0].id || ui.offerRun.missed().join() !== out) return '頼んだのが ' + asked.join() + '、外れたのが ' + ui.offerRun.missed().join();
+      var bad = look([out], name(out) + tail) || fitProblem(ctx.root, promised(view().offer.rows.length));
+      if (bad) return bad;
+      var moved = function () {
+        var now = places(ctx.root);
+        return Object.keys(now).some(function (r) { return Object.keys(now[r]).some(function (id) { return was[r][id] && was[r][id].join() !== now[r][id].join(); }); });
+      };
+      if (moved()) return '知らせで札が動いた';
+      was = places(ctx.root);
+      var next = openCards(view())[0].singerId;
+      node(ctx.root, next).click();
+      if (moved()) return '知らせのあとに札を選ぶと、札が動いた';
+      if (shown(note()) === shown(ctx.root.querySelector('.bk-info'))) return '札を選んだあと、知らせが、最後に押した歌手の1行に戻らない';
+      primary(ctx.root).click();
+      if (note()) return '次に頼んでも知らせが消えない';
+      // いちばん長い名前で、1組・3組
+      return ui.withView(function (v) { v.singers.forEach(function (s) { s.name = ui.longestNames().roster[0]; }); }, function () {
+        var ids = view().singers.slice(0, 3).map(function (s) { return s.id; });
+        ui.offerRun.miss(ids.slice(0, 1));
+        bad = look(ids.slice(0, 1), name(ids[0]) + tail);
+        ui.offerRun.miss(ids);
+        bad = bad || look(ids, name(ids[0]) + '・' + name(ids[1]) + ' ほか1組' + tail);
+        return bad ? '長い名前：' + bad : { ok: true, detail: list[0].id + ' が受け、' + out + ' が外れる（seed ' + ui.app.seed + '）' };
+      });
     });
   }, ON);
 

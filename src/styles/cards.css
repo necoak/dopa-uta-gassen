@@ -27,12 +27,12 @@
   display: flex;
   align-items: baseline;
   gap: 6px;
-  height: 17px; /* 印や補足の有無で高さが変わると、下の札が1px 動く（WebKit） */
-  margin: 0;
+  height: 15px; /* 印や補足の有無で高さが変わると、下の札が1px 動く（WebKit） */
+  margin: 0 0 2px; /* 選んだ札・当たりの外枠（2px）の場所。見出しにかぶせない */
   padding: 0 2px;
   font-size: var(--fs-label);
   font-weight: 400;
-  line-height: 17px;
+  line-height: 15px;
 }
 .cr-note,
 .cr-right {
@@ -140,10 +140,15 @@
 .l-steady { background: #566271; }
 /* 印（指名・約束）：ひと言と間違えないように、白地に太い枠 */
 .sc-mark {
-  border: 2px solid #4a2f7a;
+  border: solid #4a2f7a;
+  border-width: 1px 2px; /* 上下を太くすると、WebKit で字の下が切れる（字の箱が行より高い） */
   background: #ffffff;
+  padding-bottom: 1px;
   color: #4a2f7a;
-  line-height: 12px;
+  line-height: 13px;
+}
+.sc-mark:not(.wide) {
+  overflow: visible;
 }
 .sc-mark.m-demand {
   border-color: #1b2430;
@@ -267,12 +272,13 @@
     line-height: 14px;
   }
   .offer .sc-tags > .sc-mark:not(.wide) {
+    padding-bottom: 0;
     border-width: 1px;
     line-height: 12px;
   }
   .cr-head {
-    height: 15px;
-    line-height: 15px;
+    height: 13px;
+    line-height: 13px;
   }
 }
 @media (max-height: 639px) {

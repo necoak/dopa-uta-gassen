@@ -42,17 +42,39 @@
 .of-hint {
   color: var(--ink-weak);
 }
+/* 知らせ：最後に押した歌手の1行（.bk-info）の代わりに、同じ場所・同じ高さで出す（札を動かさない）。その1行がない低い画面（高さ639以下）では、
+   札を選んだあとも残す（消すと、送る画面で札が動く） */
 .of-note {
   flex: none;
   display: flex;
-  flex-wrap: wrap;
-  gap: 0 8px;
-  padding: 2px 8px;
-  border-radius: 8px;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  box-sizing: border-box;
+  height: 49px;
+  padding: 0 9px;
+  border-radius: 9px;
   background: #f3e3e3;
   color: var(--lose);
   font-size: var(--fs-min);
   line-height: 18px;
+}
+.of-note:not(.read) + .bk-info {
+  display: none;
+}
+@media (min-height: 640px) {
+  .of-note.read {
+    display: none;
+  }
+}
+.of-missed {
+  background: #ffe27a;
+  color: #6d1712;
+  font-size: 14px;
+  line-height: 20px;
+}
+.of-missed > .fitn {
+  max-width: 100%;
 }
 .cr-head > .of-demand {
   align-self: center;
@@ -71,6 +93,7 @@
 }
 .sc-tags > .sc-mark.wide {
   border: 0;
+  padding-bottom: 0;
   color: #ffffff;
   line-height: 16px;
 }
@@ -430,6 +453,9 @@
   }
   .offer .sc-tags > .sc-mark.wide {
     line-height: 14px;
+  }
+  .cr-head > .of-demand {
+    line-height: 13px;
   }
   .offer .sc-tags {
     height: 30px;

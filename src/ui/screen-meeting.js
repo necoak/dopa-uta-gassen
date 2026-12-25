@@ -356,6 +356,12 @@
     // （なし）＝1年目の開いた直後（T-606 から、おすすめの社が選ばれた状態で始まる＝docs/api.md 11.3 (r1')）
     open: openAt('sponsor', 1),
     presets: {
+      // 1社だけ選んで、ほかの社をまだ選べる：開いたときに選ばれている社を、後ろから1社になるまで外す
+      one: presetAt('sponsor', 1, function () {
+        var on = function () { return view().sponsor.options.filter(function (o) { return o.picked; }); };
+        while (on().length > 1 && ui.act(ui.findAction('toggleSponsor', 'sponsor', on()[on().length - 1].id)));
+        return on().length === 1 && view().sponsor.options.some(function (o) { return !o.picked && o.canPick; });
+      }),
       // おすすめと違う2社を選んで、ほかが選べない：開いたときに選ばれている社を全部外してから、選ばれていなかった社を view.sponsor.options の
       // 並びの先頭から上限まで選ぶ（回455-1：T-708 から、おすすめがはじめから2社なので、足りない分だけ選ぶ前の作り方では「なし」と同じ絵になった）
       two: presetAt('sponsor', 1, function () {

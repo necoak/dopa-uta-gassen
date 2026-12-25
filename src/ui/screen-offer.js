@@ -10,7 +10,8 @@
 // - 「くわしく」のシート（src/ui/singer.js）の先頭に頼み方（.of-terms）：提示を押すと、その提示で選んだことになる。閉じて主ボタンで頼む
 //
 // 頼む：主ボタンを押した瞬間に、選んだ歌手の分の操作を行の並びで全部出し（返事はそこで決まる）、返事のリールは押す前の view（fx.before）の札の場所で
-// 1人ずつ見せるだけ（乱数を引かない）。前の返事で札から外れて頼めなくなった歌手だけ飛ばす。無理な演出は必ず受けるので回さない。
+// 1人ずつ見せるだけ（乱数を引かない）。前の返事で札から外れて頼めなくなった歌手だけ飛ばし、返事のあとに名前で知らせる（sel.missed・.of-missed）。
+// 無理な演出は必ず受けるので回さない。知らせ（取り消しも）は、最後に押した歌手の1行の場所に同じ高さで出すので、札は動かない。
 // おまかせはリールを1回（空いた行ごとに1本ずつ）。途中で押すと残りの返事が全部出る。どちらも、終わったら新しい view に描き直す。
 // 札の場所：前に描いたときの列を覚え（sel.cols）、残った札は動かさない（決まった行で札が減っても同じ列。新しい札は空いた列へ）
 //
@@ -27,6 +28,7 @@
   var FAREWELL_YEARS = 3; // 引退を宣言した歌手の見本を探す年
   var TAGS_MAX = 2; // 札の印とひと言の数（企画書16.8）
   var STANDARD = 'standard'; // 札を押して選んだときの提示（相場どおり）
+  var MISSED_NAMES = 2; // 候補から外れた歌手の知らせに出す名前の数（3組目からは「ほか○組」）
   var STAGE = 'stage'; // 「無理な演出」を選んでいる印（提示のキーではない）
   var FX = 'reel:offer'; // 返事のリールの演出の名前（ui.motion.log の name・画面の根の data-fx）
   var FREEZE = 1; // 見本 spinning の、回っている途中で止めた字（config.offer.answers の番号）
@@ -63,10 +65,11 @@
 
   // ---- 画面の中だけの選択（ルールではない） ----
   // picks：{ 歌手: 提示のキー }、at：{ 歌手: 選んだときの行 }、last：最後に押した歌手（くわしくの相手）、cols：{ 行: { 歌手: 列 } }、fresh：札が入れかわった行 { 行: [歌手] }、
-  // scroll：行の箱の送り位置、just：直前に押した札
+  // scroll：行の箱の送り位置、just：直前に押した札、missed：選んで頼んだのに、前の返事で札から外れて頼めなかった歌手（次に頼む・取り消すまで）、
+  // read：知らせ（missed・取り消し）のあとに札を選んだ（高さ640以上では、知らせを最後に押した歌手の1行に戻す）
   var sel = {};
   function resetSel() {
-    sel = { key: null, picks: {}, at: {}, last: null, cols: {}, fresh: {}, scroll: 0, just: null };
+    sel = { key: null, picks: {}, at: {}, last: null, cols: {}, fresh: {}, scroll: 0, just: null, missed: [], read: false };
   }
   // 返事を見せている途中：mode null／'spin'／'frozen'（見本の静止画）。before は押す前の view、list は offered（出した順）、i はいま回している番号
   var fx = {};
@@ -113,6 +116,7 @@
     if (fee) sel.picks[id] = fee;
     sel.at[id] = row.key;
     sel.last = id;
+    sel.read = true;
   }
   // 選んだ歌手（行の並び）：[{ id, fee, card }]
   function picked(v) {
@@ -244,13 +248,26 @@
   function countNode(v, count) {
     return el('p', { class: 'of-count', 'data-nowrap': true }, ['そろった ', el('strong', { class: 'of-count-num', text: count + '／' + v.offer.need + '組' })]);
   }
-  // 取り消した直後の1行（イベント bookingReleased・sponsorBroken の値。次の操作まで）
+  // 知らせの箱（次の操作まで）：頼んだのに候補から外れた歌手か、取り消した直後（イベント bookingReleased・sponsorBroken の値）
+  function noteNode(v) {
+    var node = sel.missed.length ? missedNote(v) : eventNote(v);
+    if (node && sel.read) node.classList.add('read');
+    return node;
+  }
+  function missedNote(v) {
+    var names = sel.missed.slice(0, MISSED_NAMES).map(function (id) { return singerOf(v, id).name; }).join('・');
+    var rest = sel.missed.length - MISSED_NAMES;
+    return el('div', { class: 'of-note of-missed', role: 'status', 'data-missed': sel.missed.join(',') }, [
+      el('strong', { class: 'fitn' }, [el('span', { class: 'fitn-in', 'data-nowrap': true, text: names + (rest > 0 ? ' ほか' + rest + '組' : '') + 'は' })]),
+      el('strong', { 'data-nowrap': true, text: '候補から外れた。まだ頼んでいない' }),
+    ]);
+  }
   function eventNote(v) {
     var ev = function (type) { return (ui.app.events || []).filter(function (e) { return e.type === type; })[0]; };
     var gone = ev('bookingReleased');
     var broken = ev('sponsorBroken');
     if (!gone) return null;
-    return el('p', { class: 'of-note' }, [
+    return el('div', { class: 'of-note', role: 'status' }, [
       el('span', { class: 'of-gone', 'data-nowrap': true, text: singerOf(v, gone.singerId).name + 'を取り消した（違約金 ' + ui.fmt.money(gone.penalty) + '）' }),
       broken ? el('span', { class: 'br-done', 'data-broken': broken.sponsorId, 'data-nowrap': true }, [broken.name + 'が撤退（', el('strong', { text: ui.fmt.delta(-broken.amount) }), '）']) : null,
     ]);
@@ -263,7 +280,6 @@
       // 問われなくなった指名（休みなどで約束がなくなった）だけは、ここで知らせる
       v.policy.binds.some(function (b) { return b.key === 'nominate' && b.off; }) ? ui.bindBar(v, 'offer', { offOnly: true }) : null,
       el('div', { class: 'of-status' }, [countNode(v, count), hint ? el('span', { class: 'of-hint', 'data-nowrap': true, text: '声がけ済み。押すと取り消しも' }) : null]),
-      still ? null : eventNote(v),
       o.booked.length ? el('div', { class: 'of-bks', role: 'group', 'aria-label': '声がけ済みの歌手' }, o.booked.map(function (b) { return bookedFace(v, b); })) : null,
       el('div', { class: 'bk-rows scroll' }, o.rows.map(function (r) { return rowNode(v, r, still); })),
       foot,
@@ -310,6 +326,8 @@
     var o = v.offer;
     var row = foot(v);
     var scr = screenOf(v, 'list', o.count, false, row);
+    var note = noteNode(v);
+    if (note) scr.insertBefore(note, row);
     if (!o.canProceed) scr.insertBefore(infoNode(v), row);
     row.classList.add('bk-foot');
     root.appendChild(scr);
@@ -322,31 +340,36 @@
   }
 
   // ---- 頼む ----
-  // list：選んだ歌手（[{ id, fee }]）。null ならおまかせ
-  function send(list) {
-    var auto = !list;
+  // list（選んだ歌手 [{ id, fee }]。null ならおまかせ）の分の操作を全部出し、画面の中の選びを替える。返すのは { before（押す前の view）, asked（offered） }
+  function askAll(list) {
     var before = view();
-    var asked = [];
-    keepScroll();
     var out = [];
-    (auto ? [null] : list).forEach(function (x) {
+    var missed = [];
+    (list || [null]).forEach(function (x) {
       if (!ui.app.state || ui.app.state.phase !== 'offer') return;
-      var a = auto ? ui.findAction('autoOffer') : askAction(x.id, x.fee); // 前の返事で札から外れた歌手は飛ばす
+      var a = x ? askAction(x.id, x.fee) : ui.findAction('autoOffer');
+      if (x && !a) missed.push(x.id); // 前の返事で札から外れた歌手は飛ばす（返事のあとに名前で知らせる）
       var r = a ? ui.act(a) : null;
-      if (!r) return;
-      out = out.concat(r.events);
-      asked = asked.concat(r.events.filter(function (e) { return e.type === 'offered'; }));
+      if (r) out = out.concat(r.events);
     });
-    if (!ui.app.state) return; // 壊れたプレイを捨てた（ui.abandon）
+    if (!ui.app.state) return null; // 壊れたプレイを捨てた（ui.abandon）
     ui.app.events = out;
     sel.picks = {};
     sel.fresh = freshOf(before, view());
+    sel.missed = missed;
+    sel.read = false;
+    return { before: before, asked: out.filter(function (e) { return e.type === 'offered'; }) };
+  }
+  function send(list) {
+    keepScroll();
+    var r = askAll(list);
+    if (!r) return;
     resetFx();
-    if (!asked.length || !ui.motion.active()) return ui.route();
+    if (!r.asked.length || !ui.motion.active()) return ui.route();
     fx.mode = 'spin';
-    fx.before = before;
-    fx.list = asked;
-    fx.auto = auto;
+    fx.before = r.before;
+    fx.list = r.asked;
+    fx.auto = !list;
     fx.at = ui.notice.now();
     ui.show('offer');
   }
@@ -505,6 +528,8 @@
     rel.id = null;
     var before = view();
     sel.fresh = {};
+    sel.missed = [];
+    sel.read = false;
     if (!ui.act(a)) return;
     sel.fresh = freshOf(before, view()); // 行が増えて、ほかの行の札が入れかわることがある
     fx.doneAt = ui.notice.now();
@@ -705,6 +730,14 @@
     doneAt: function () { return fx.doneAt; },
     picks: function () { return JSON.parse(JSON.stringify(sel.picks)); },
     pick: function (id, fee) { pick(view(), id, fee); },
+    missed: function () { return sel.missed.slice(); },
+    // 「頼んだのに候補から外れた」知らせを ids で描く（いちばん長い形の確かめ用）
+    miss: function (ids) {
+      sel.missed = ids;
+      sel.read = false;
+      ui.show('offer');
+    },
+    seekMissed: seekMissed,
     // いまの選びと途中の形を写しておき、戻す（restoring）
     save: function () {
       var a = JSON.stringify(sel);
@@ -752,6 +785,21 @@
       if (!best || score > best.score) best = { score: score, id: id };
     });
     return best ? best.id : null;
+  }
+  // 1年目の打診の始めで、2行で1人ずつ選んで頼むと、1人目が受けて2人目が札から外れる組（[{ id, fee }]。前の行が先）。state は頼む前のまま
+  function seekMissed(seed) {
+    var hit = null;
+    seek(seed, 1, function (v) {
+      var rows = v.offer.rows;
+      rows[0].cards.some(function (a) {
+        var next = Dopa.engine.actions(Dopa.engine.apply(ui.app.state, askAction(a.singerId, STANDARD)).state);
+        var out = rows[1].cards.filter(function (b) { return !next.some(function (x) { return x.type === 'offer' && x.singerId === b.singerId; }); })[0];
+        if (out) hit = [a, out].map(function (c) { return { id: c.singerId, fee: STANDARD }; });
+        return !!out;
+      });
+      return !!hit;
+    });
+    return hit;
   }
   // 引退を宣言した歌手の札がある打診の始め（2〜FAREWELL_YEARS 年目）を探し、その札を返す（ok(card) で絞る。なければ null）
   function farewellAt(seed, ok) {
@@ -946,6 +994,14 @@
             return true;
           }
         });
+      },
+      // 2組選んで頼み、1人目が受けて、2人目が候補から外れた（まだ頼んでいないという知らせ）
+      missed: function (seed) {
+        var list = seekMissed(seed);
+        if (!list) return false;
+        sync(view());
+        askAll(list);
+        return sel.missed.length === 1;
       },
       // 秋に果たす約束（出演の要求）が残っている
       demand: function (seed) {
