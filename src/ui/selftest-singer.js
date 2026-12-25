@@ -2,7 +2,7 @@
 // T-604 の完了条件6 の (a)〜(e) と、「i」のボタンが行とぶつからないこと、印の字と地のコントラスト。
 // 効く画面は SCREENS（T-604 は打診だけ。T-605 で announce・order・show・trouble を足した）。
 // 歌手の名前の目印は data-sname（歌手の id。T-605 で足した。data-name は他局・スポンサーなどの名前にも付くので数えない）。
-// T-605：全画面の確かめ（6U2。年の進行 year は勢いのある歌手を T-610 で足すので除く）＝歌手の名前と同じ字の要素には data-sname と印がある
+// T-605：全画面の確かめ（6U2。年の進行は T-610 から）＝歌手の名前と同じ字の要素には data-sname と印がある
 // T-605 の直し（回317-1）：発表の組の行・曲順の行の形は高さで決まる（PLACES の 'byHeight'）。高さ560以上では8組が送らずに全部見える（ALL_ROWS）
 (function () {
   'use strict';
@@ -57,8 +57,6 @@
   var ALL_ROWS = { announce: '.an-teams', order: '.od-list' };
   // 一覧の行ごとに「i」が1つある箱（行は [data-singer]。「i」は data-singer を持たない）
   var INFO_LISTS = ['.an-teams', '.tb-list'];
-  // 名前の目印を見ない画面（全画面の確かめ。年の進行は T-610 で足す）
-  var NAME_SKIP = ['year'];
 
   function view() {
     return Dopa.engine.view(ui.app.state);
@@ -101,7 +99,8 @@
   }
   // T-718・T-719（企画書16.8）：出演交渉・打診の札とスロットには、顔と名前だけを出す（ジャンル・ランク・持ち味はシートで見る）。印の数を名前と比べるときは、
   // この中の名前を除く（顔の数は、ここも名前と同じ）
-  var NO_TAG = '.sc, .bk-play';
+  // T-610：年の進行の勢いのある歌手・年表・引退とデビューの知らせも、顔と名前だけ（1行に収める）
+  var NO_TAG = '.sc, .bk-play, .y-hot, .feed, .y-news';
   function namesWithTag(root) {
     return Array.prototype.filter.call(root.querySelectorAll('[data-sname]'), function (n) { return !n.closest(NO_TAG); });
   }
@@ -575,7 +574,7 @@
 
   // T-605 の完了条件3（6U2。全画面の確かめ）：歌手の名前と同じ字だけの要素（いちばん内側）には data-sname（その歌手の id）が付き、
   // 名前・印・顔の歌手の組が同じ。エンジンが作る文の中の名前（理由の行・ケチ進行の文など）には印を付けない（宿題 H-062 (2)）ので、
-  // 名前だけの要素を見る。年の進行（year）は勢いのある歌手を T-610 で足すので除く。
+  // 名前だけの要素を見る。
   // 例外は1つだけ（inSentence）：本番の番組の札は、折る場所を決めるために文の中の名前を1つずつ箱（.sh-ex-name）に入れるので、最後の名前
   // （うしろに「・」がない）の箱が名前だけの要素になる。箱の入った札の字の全部が、エンジンの作った文（show.extras）と同じで、名前より長いときだけ外す
   function inSentence(n, text) {
@@ -584,7 +583,7 @@
     return chip.textContent !== text && ui.showRun.shown().extras.indexOf(chip.textContent) >= 0;
   }
   ui.registerSelfTest('全画面：歌手の名前を出すところに印（顔・ジャンルの印・ランク）があり、名前と印・顔の数が同じ（6U2）', function (ctx) {
-    if (!ctx.root || NAME_SKIP.indexOf(ctx.screen) >= 0) return { ok: true, detail: (ctx.screen || '−') + ' は見ない（年の進行は T-610 で足す）' };
+    if (!ctx.root) return { ok: true, detail: '画面がない（見ない）' };
     var state = ui.app.state;
     if (!state) return { ok: true, detail: 'state がない（歌手の名前は出ない）' };
     var v = view();

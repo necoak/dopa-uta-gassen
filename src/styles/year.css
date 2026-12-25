@@ -1,4 +1,4 @@
-/* 画面 year（年の進行。T-203）。1画面（高さ560でも）に収め、履歴だけを .scroll の箱で縦に送る（UC4）。 */
+/* 画面 year（年の進行。T-203）。1画面（高さ560でも）に収め、年表だけを .scroll の箱で縦に送る（UC4）。 */
 
 .y-top {
   display: flex;
@@ -32,11 +32,6 @@
   gap: 6px;
   white-space: nowrap;
 }
-.y-week {
-  font-size: var(--fs-min);
-  color: var(--ink-weak);
-}
-
 .y-budget {
   display: flex;
   flex-direction: column;
@@ -61,34 +56,19 @@
   font-size: var(--fs-label);
 }
 
-.y-target {
-  margin: 0;
-  font-size: var(--fs-label);
-  white-space: nowrap;
-  flex: none;
-}
-/* 目標の行の右に音の切りかえ（data-sound。T-406。見た目は screens.css の .tt-pref と同じ。主ボタンにしない） */
-.y-target-row {
+/* 次の予定（いつも2段）と音の切りかえを1行に並べる（T-610） */
+.y-next-row {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
+  align-items: stretch;
+  justify-content: flex-end;
   gap: 8px;
   flex: none;
   min-width: 0;
 }
-.y-policy {
-  flex: 1 1 auto;
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  min-width: 0;
-}
-.y-target-row .y-target {
-  min-width: 0;
-}
 .screen .y-sound {
   flex: none;
-  padding: 4px 12px;
+  padding: 4px 10px;
+  font-size: var(--fs-label);
 }
 
 .y-months {
@@ -122,90 +102,223 @@
 }
 
 .y-next {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 10px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  flex: none;
-}
-.y-next-body {
+  flex: 1 1 0;
   display: flex;
   flex-direction: column;
-  flex: 1 1 auto;
+  justify-content: center;
   min-width: 0;
-  line-height: 1.3;
+  padding: 3px 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  line-height: 18px;
 }
-.y-next-label {
+.y-next p {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.y-next-main {
   font-size: var(--fs-label);
-  overflow-wrap: anywhere;
+}
+.y-next-sub {
+  justify-content: space-between;
+  color: var(--ink-weak);
+  font-size: var(--fs-min);
+}
+.y-next-days {
+  padding: 0 6px;
+}
+/* 日ごとの予定がある日：今日のことを大きく */
+.y-next.has-today {
+  border-color: #e7cf98;
+  background: #fdf6e6;
+}
+.y-next-tag {
+  flex: none;
+  padding: 0 5px;
+  border-radius: 4px;
+  background: #6b4a07;
+  color: #ffffff;
+  font-size: var(--fs-min);
+  font-weight: 700;
+}
+.y-today {
+  font-size: var(--fs-body);
 }
 
 .y-hot {
   display: flex;
-  flex-direction: column;
-  gap: 2px;
+  align-items: center;
+  gap: 6px;
   flex: none;
   min-width: 0;
 }
 .y-hot-list {
-  list-style: none;
+  flex: 1 1 auto;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  min-width: 0;
   margin: 0;
   padding: 0;
-  display: flex;
-  gap: 4px;
-  flex: 1 1 auto;
-  min-width: 0;
+  list-style: none;
 }
 .y-hot-list li {
-  flex: 0 1 auto;
+  display: flex;
+  align-items: center;
+  gap: 3px;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  font-size: var(--fs-min);
+  font-weight: 700;
+}
+.y-hot-list .sface,
+.y-news-list .sface {
+  width: 20px;
+  height: 20px;
+}
+.y-hot-list .fitn {
+  flex: 1 1 0;
 }
 
+/* ---- 年表（T-610）：主な話だけ。1行は 日・顔か印・短い文・数の札。押すとまとめて全文（.detail） ---- */
 .feed {
   list-style: none;
   margin: 0;
   padding: 0 4px 0 0;
   border-top: 1px solid var(--line);
   border-bottom: 1px solid var(--line);
+  cursor: pointer;
 }
 .feed-month {
-  margin: 6px 0 0;
-  padding-bottom: 1px;
-  font-size: var(--fs-min);
-  font-weight: 800;
-  color: var(--accent);
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0;
+  padding: 2px 0 1px;
   border-bottom: 2px solid #d6e3f2;
+  font-size: var(--fs-min);
+}
+.feed-month-name {
+  color: var(--accent);
+  font-size: var(--fs-label);
+  font-weight: 800;
+}
+.feed-minor,
+.feed-hint {
+  color: var(--ink-weak);
+}
+.feed-hint {
+  margin-left: auto;
 }
 .feed-line {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   gap: 6px;
-  padding: 4px 0;
+  min-height: 30px;
+  padding: 2px 0;
   border-bottom: 1px dashed var(--line);
   font-size: var(--fs-label);
-  line-height: 1.45;
+  line-height: 1.35;
 }
 .feed-date {
   flex: none;
-  width: 4.6em;
+  width: 2.7em; /* 左の4px は、困りごとの行の太い線の場所 */
   color: var(--ink-weak);
   font-size: var(--fs-min);
+  text-align: right;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
+.feed-ic {
+  position: relative;
+  flex: none;
+  width: 24px;
+  height: 24px;
+}
+.feed-mark {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  margin: 2px;
+  border-radius: 50%;
+  background: #e4edf8;
+  color: #1d4f8a;
+  font-size: var(--fs-min);
+  font-weight: 800;
+  line-height: 1;
+}
+.kind-money .feed-mark {
+  background: #f6e7c4;
+  color: #6b4a07;
+}
+.feed-short,
 .feed-text {
-  flex: 1 1 auto;
+  flex: 1 1 0;
   min-width: 0;
   overflow-wrap: anywhere;
 }
-.feed-line.kind-money .feed-text,
-.feed-line.kind-event .feed-text,
-.feed-line.kind-trouble .feed-text {
+.feed-short {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
   font-weight: 700;
+}
+.feed-who {
+  display: inline-block;
+  max-width: calc(100% - 6px);
+  margin-right: 6px;
+  vertical-align: top;
+}
+.feed-rest {
+  margin-left: -6px;
+}
+.feed-what {
+  display: inline-block;
+  white-space: nowrap;
+  color: var(--ink-weak);
+  font-size: var(--fs-min);
+  font-weight: 400;
+}
+.feed-text,
+.feed.detail .feed-short,
+.feed.detail .feed-chgs {
+  display: none;
+}
+.feed.detail .feed-text {
+  display: block;
+}
+.feed-chgs {
+  flex: none;
+  display: flex;
+  gap: 4px;
+}
+@media (max-width: 339px) {
+  .feed-chgs {
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 2px;
+  }
+}
+.feed-chg {
+  padding: 0 5px;
+  border-radius: 4px;
+  font-size: var(--fs-min);
+  font-weight: 700;
+  line-height: 18px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.feed-chg.up {
+  background: #dff1e7;
+  color: var(--win);
+}
+.feed-chg.down {
+  background: #f7e6e6;
+  color: var(--lose);
 }
 .feed-empty {
   padding: 8px 0;
@@ -287,9 +400,18 @@
   overflow: hidden;
   text-overflow: ellipsis;
   line-height: 18px;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  padding-left: 3px;
   background: var(--canvas);
   color: var(--ink);
   font-size: var(--fs-label);
+}
+.y-news-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* 年の途中の知らせ（引退宣言・活動自粛。T-712）：年をまたいだ知らせと同じ形で、履歴の上に出る。引退は金と黒、活動自粛は赤 */
@@ -358,17 +480,41 @@
   font-size: var(--fs-label);
   font-weight: 700;
 }
-/* 履歴の大事な行（feed の alert）：左の線と地の色 */
+/* 年表の困りごとの行（feed の alert。1年に約3行）：赤い地と太い左の線、「!」の印。引退宣言だけは金と黒 */
 .feed-line.alert {
-  padding-left: 6px;
-  border-left: 4px solid #8a6510;
-  background: #fdf6e6;
-  font-weight: 700;
+  box-shadow: inset 4px 0 0 var(--lose);
+  background: #fbe3e1;
 }
-.feed-line.alert.kind-trouble,
-.feed-line.alert.kind-money {
-  border-left-color: var(--lose);
-  background: #fdf3f3;
+.alert .feed-date {
+  color: var(--ink);
+}
+.alert .feed-short {
+  display: block;
+}
+.alert .feed-mark,
+.feed-bang {
+  background: var(--lose);
+  color: #ffffff;
+}
+.feed-bang {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  font-size: var(--fs-min);
+  font-weight: 800;
+  line-height: 14px;
+  text-align: center;
+}
+.feed-line.alert.kind-singer {
+  box-shadow: inset 4px 0 0 #8a6510;
+  background: #fbeecb;
+}
+.alert.kind-singer .feed-bang {
+  background: #33291a;
+  color: #ffe08a;
 }
 
 /* ---- 年の進行の流れ方（T-406。飾り。遊んでいるときだけ JS が class を付ける。見本と動きを減らす設定では付かない） ---- */
@@ -380,6 +526,13 @@
 }
 .feed .fresh-down {
   animation: y-feed-in 0.32s ease-out 1, y-glow-down 0.9s ease-out 1;
+}
+.feed-minor.fresh {
+  animation: y-minor 0.6s ease-out 1;
+}
+@keyframes y-minor {
+  from { color: var(--accent); background: #d6e3f2; }
+  to { background: transparent; }
 }
 .y-date.fresh {
   animation: y-date-tick 0.3s ease-out 1;

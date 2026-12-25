@@ -499,8 +499,8 @@
     o.slots.forEach(function (slot, i) {
       listBox.appendChild(orderRow(v, o, slot, i, moved.indexOf(i) >= 0, narrow));
     });
-    var head = ui.eventHead(v, '曲順の発表');
-    if (o.guestAt) head.querySelector('.ev-kicker').appendChild(el('span', { class: 'od-guest', 'data-guest': o.guestAt.timeLabel, 'data-nowrap': true, text: '急な話 ' + o.guestAt.timeLabel }));
+    var head = ui.eventHead(v, '曲順の発表', null, true); // T-611：日付の行の場所に今年の方針
+    if (o.guestAt) head.querySelector('.ev-title').appendChild(el('span', { class: 'od-guest', 'data-guest': o.guestAt.timeLabel, 'data-nowrap': true, text: '急な話 ' + o.guestAt.timeLabel }));
     var screen = el('div', { class: 'screen show-order order fit' + (narrow ? ' rows-narrow' : '') }, [
       head,
       dealBox(v, o),
@@ -508,6 +508,7 @@
       orderActions(v, o),
     ]);
     root.appendChild(screen);
+    ui.fitNames(head); // 方針の1行
     fitHits(listBox);
     placeBreaks(v, o, screen, listBox);
     // 高い画面でも、印が2行に折れて8組が入らないときは、印を1行だけにする（大事な札から並べる。show.css の .tight）

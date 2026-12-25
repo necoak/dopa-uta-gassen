@@ -130,10 +130,9 @@
     return ui.cardRow(o, kids);
   }
 
-  // ---- 見出し：画面の名前・決めたあとの残り・スポンサーとの約束（なければテーマ） ----
+  // ---- 見出し：画面の名前・テーマ・決めたあとの残りと、スポンサーとの約束・司会・目標（T-611） ----
   function head(v) {
-    var sub = ui.demandLine(v.booking.demands, 'このままだと足りなくなる') || el('p', { class: 'bk-sub bk-theme' }, ['今年のテーマ「' + v.policy.theme.name + '」']);
-    return ui.cardHead(v, '出演交渉', v.booking.leftAfterBreaks, sub);
+    return ui.cardHead(v, '出演交渉', v.booking.leftAfterBreaks, ui.cardSub(v, ui.demandLine(v.booking.demands, 'このままだと足りなくなる')));
   }
 
   // ---- 選ぶ場面 ----

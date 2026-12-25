@@ -10,7 +10,12 @@
 // - ui.bindLine(kind, body)：印つきの1行 span.bd[data-bind="<縛りのキー>"]
 // - ui.bindBar(v, phase, opts)：いまの方針の縛り（view.policy.binds）の帯 div.bd-bar。phase の画面に効く行だけ（省くと全部）。なければ null
 //     出演の要求は「演歌・歌謡曲 2/3組」（count / value。足りれば ✓）、問われなくなった指名（off）は offText。
-//     opts.offOnly：問われなくなった指名の行だけ（打診。出演の要求は見出しの ui.demandLine にある）
+//     opts.offOnly：問われなくなった指名の行だけ（打診。出演の要求は見出しの ui.demandLine にある）。opts.openOnly：まだ果たしていない行だけ（年の進行）
+// 今年の方針（T-610・T-611。企画書15.5、docs/api.md 11.2 (q5)）。字は view.policy.line を区切りで分けて並べるだけ：
+// - ui.policyParts(v)：line を分けた [{ key: 'theme'|'host'|'target', label, value, favors }]
+// - ui.policyBox(v)：年の進行の箱（.pl-box）。1段目にテーマとだれに効くか、2段目に司会・目標・約束、まだ果たしていない約束だけ3段目から大きく
+// - ui.policyLine(v, keys)：1行の形（.pl-line。長ければ ui.fitNames が字の幅を詰める）。keys を渡すと、その部品だけ
+// - ui.policyTheme(v)：テーマの名前だけの札（出演交渉・打診の見出し。決まる前は null）
 // - ui.bindLabel(sponsorId, key)：縛りの呼び名（出演の要求の「演歌・歌謡曲」）。なければ null
 // - ui.demandLine(demands, short)：出演の要求の1行（出演交渉・打診の見出しの2行目。T-719）
 // - ui.nomineeText(v, singerId)：シートの「指名」の行の字（なければ null）
@@ -77,9 +82,55 @@
     ].concat(extra || slotSpan(n.slot)));
   };
 
+  // もう気にしなくてよい約束か：出演の要求は足りた、指名は声がけした（か、問われなくなった）、演出の禁止は選べないので破りようがない
+  function kept(v, b) {
+    if (b.key === 'castCount') return b.count >= b.value;
+    return b.key !== 'nominate' || b.off || !!findBy(v.singers, 'id', b.singerId).booked;
+  }
+
+  var POLICY_KEYS = ['theme', 'host', 'target'];
+  ui.policyParts = function (v) {
+    var texts = v.policy.line.split(Dopa.config.plan.policyTexts.sep);
+    return texts.map(function (t, i) {
+      var m = /^([^：\s]+)[：\s](.+)$/.exec(t) || [t, null, t];
+      var key = i === 0 ? POLICY_KEYS[0] : i === texts.length - 1 ? POLICY_KEYS[2] : POLICY_KEYS[1];
+      var tail = key === 'theme' && v.policy.theme && v.policy.theme.favors ? '（' + v.policy.theme.favors + '）' : '';
+      var cut = tail && m[2].slice(-tail.length) === tail;
+      return { key: key, label: m[1], value: cut ? m[2].slice(0, -tail.length) : m[2], favors: cut ? v.policy.theme.favors : null };
+    });
+  };
+  function policyPart(p, favors) {
+    return el('span', { class: 'pl pl-' + p.key, 'data-policy': p.key }, [
+      p.label ? el('span', { class: 'pl-k', 'data-nowrap': true, text: p.label }) : null,
+      el('strong', { class: 'pl-v', 'data-nowrap': true, text: p.value }),
+      favors && p.favors ? el('span', { class: 'pl-f fitn' }, [el('span', { class: 'fitn-in', 'data-nowrap': true, text: p.favors })]) : null,
+    ]);
+  }
+  ui.policyBox = function (v) {
+    var parts = ui.policyParts(v);
+    var open = ui.bindBar(v, null, { openOnly: true });
+    return el('section', { class: 'pl-box', 'aria-label': '今年の方針' }, [
+      policyPart(parts[0], true),
+      el('div', { class: 'pl-row' }, parts.slice(1).map(function (p) { return policyPart(p); }).concat([
+        v.policy.binds.length ? el('span', { class: 'pl-bind' + (open ? '' : ' ok'), 'data-kept': open ? '0' : '1', 'data-nowrap': true, text: open ? '約束 まだ' : '約束 ✓' }) : null,
+      ])),
+      open,
+    ]);
+  };
+  ui.policyLine = function (v, keys) {
+    var parts = ui.policyParts(v).filter(function (p) { return !keys || keys.indexOf(p.key) >= 0; });
+    return el('p', { class: 'pl-line fitn', 'aria-label': '今年の方針' }, [
+      el('span', { class: 'fitn-in' }, parts.map(function (p) { return policyPart(p); })),
+    ]);
+  };
+  ui.policyTheme = function (v) {
+    return v.policy.theme ? el('strong', { class: 'pl-chip', 'data-policy': 'theme', 'data-nowrap': true, text: v.policy.theme.name }) : null;
+  };
+
   ui.bindBar = function (v, phase, opts) {
     var rows = v.policy.binds.filter(function (b) {
       if (phase && b.screens.indexOf(phase) < 0) return false;
+      if (opts && opts.openOnly && kept(v, b)) return false;
       return !(opts && opts.offOnly && !(b.key === 'nominate' && b.off));
     });
     if (!rows.length) return null;

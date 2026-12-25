@@ -473,6 +473,84 @@
   font-weight: 700;
 }
 
+/* 今年の方針（T-610・T-611。src/ui/binds.js の ui.policyBox・policyLine・policyTheme） */
+.pl-box {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: 4px 8px;
+  border-radius: 8px;
+  background: #eaf1f9;
+  font-size: var(--fs-label);
+  line-height: 19px;
+}
+.pl {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  min-width: 0;
+}
+.pl-k {
+  flex: none;
+  color: #1d4f8a;
+  font-size: var(--fs-min);
+}
+.pl-v {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+.pl-f {
+  flex: 1 1 0;
+  margin-left: 2px;
+  color: var(--ink-weak);
+  font-size: var(--fs-min);
+}
+.pl-row {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+.pl-bind {
+  margin-left: auto;
+  padding: 0 6px;
+  border-radius: 4px;
+  background: #fff1cc;
+  color: #6b4a00;
+  font-size: var(--fs-min);
+  font-weight: 700;
+  line-height: 18px;
+  white-space: nowrap;
+}
+.pl-bind.ok {
+  background: #dff1e7;
+  color: var(--win);
+}
+.pl-line {
+  margin: 0;
+  color: var(--ink);
+  font-size: var(--fs-min);
+  line-height: 18px;
+}
+.pl-line .pl {
+  display: inline-flex;
+  margin-right: 8px;
+}
+.pl-line .pl:last-child {
+  margin-right: 0;
+}
+.pl-chip {
+  flex: none;
+  padding: 0 5px;
+  border-radius: 4px;
+  background: #e4edf8;
+  color: #1d4f8a;
+  font-size: var(--fs-min);
+  line-height: 18px;
+  white-space: nowrap;
+}
+
 /* ---- スポンサーの縛り（T-713。src/ui/binds.js。企画書15.6） ----
    指名の札 #4a2f7a と #ece4f8 は 8.5:1。1行の印（指名・出演・禁止）は同じ形の小さな箱で、中身はひと言だけ */
 .sg-nominee,

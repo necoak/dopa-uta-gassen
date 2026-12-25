@@ -107,17 +107,19 @@
   }
 
   // イベントの画面に共通の見出し（T-205）：何年目と日付、画面の名前、予算の残り、ひとことの説明。
-  // 予算の残りは view.budget.left をそのまま出す（決まる前は「未定」）
-  ui.eventHead = function (v, title, desc) {
+  // 予算の残りは view.budget.left をそのまま出す（決まる前は「未定」）。
+  // policy（T-611。演出の発注・曲順）：日付の行の代わりに、今年の方針の1行（ui.policyLine）を幅いっぱいに出す（高さは同じ）
+  ui.eventHead = function (v, title, desc, policy) {
     var b = v.budget;
-    return el('header', { class: 'ev-head' }, [
+    return el('header', { class: 'ev-head' + (policy ? ' with-policy' : '') }, [
+      policy ? ui.policyLine(v) : null,
       el('div', { class: 'ev-top' }, [
         el('div', { class: 'ev-title' }, [
-          el('p', { class: 'ev-kicker', 'data-nowrap': true, text: v.year + '年目　' + v.date.label }),
+          policy ? null : el('p', { class: 'ev-kicker', 'data-nowrap': true, text: v.year + '年目　' + v.date.label }),
           el('h2', { 'data-nowrap': true, text: title }),
         ]),
         el('div', { class: 'ev-budget' }, [
-          el('span', { class: 'ev-label', 'data-nowrap': true, text: '予算 残り' }),
+          el('span', { class: 'ev-label', 'data-nowrap': true, text: policy ? '残り' : '予算 残り' }),
           el('strong', { class: 'ev-left' + (b.decided && b.left < 0 ? ' neg' : ''), 'data-nowrap': true, text: b.decided ? ui.fmt.money(b.left) : '未定' }),
         ]),
       ]),
@@ -293,15 +295,16 @@
     take: function (before, events) {
       if (!app.state) return null; // 壊れたプレイを捨てたあと（ui.abandon）
       var after = Dopa.engine.view(app.state);
-      function nameIn(v, id) {
-        for (var i = 0; i < v.singers.length; i++) if (v.singers[i].id === id) return v.singers[i].name;
-        return null;
+      // singer は顔を描くためのその歌手の view（引退した歌手は nextYear の前のもの）
+      function item(id, views) {
+        var s = views.map(function (v) { return v.singers.filter(function (x) { return x.id === id; })[0]; }).filter(Boolean)[0];
+        return { id: id, name: s ? s.name : id, singer: s || null };
       }
       var farewell = [];
       var debuted = [];
       (events || []).forEach(function (e) {
-        if (e.type === 'yearStarted') (e.farewell || []).forEach(function (id) { farewell.push({ id: id, name: nameIn(before, id) || nameIn(after, id) || id }); });
-        if (e.type === 'debuted') (e.singerIds || []).forEach(function (id) { debuted.push({ id: id, name: nameIn(after, id) || id }); });
+        if (e.type === 'yearStarted') (e.farewell || []).forEach(function (id) { farewell.push(item(id, [before, after])); });
+        if (e.type === 'debuted') (e.singerIds || []).forEach(function (id) { debuted.push(item(id, [after])); });
       });
       notice.value = farewell.length || debuted.length ? { year: after.year, farewell: farewell, debuted: debuted } : null;
       return notice.value;

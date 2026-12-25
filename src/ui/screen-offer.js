@@ -243,7 +243,7 @@
 
   // ---- 見出し・そろった数・取り消しの知らせ ----
   function head(v) {
-    return ui.cardHead(v, '歌手の打診', v.budget.left, ui.demandLine(v.offer.demands, '発表で会社が降りる'));
+    return ui.cardHead(v, '歌手の打診', v.budget.left, ui.cardSub(v, ui.demandLine(v.offer.demands, '発表で会社が降りる')));
   }
   function countNode(v, count) {
     return el('p', { class: 'of-count', 'data-nowrap': true }, ['そろった ', el('strong', { class: 'of-count-num', text: count + '／' + v.offer.need + '組' })]);

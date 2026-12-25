@@ -71,7 +71,21 @@
     }
     var bad = [];
     if (count('rivals', '.rs-line') !== r.rivals.length + 1) bad.push('他局 ' + count('rivals', '.rs-line') + '（' + (r.rivals.length + 1) + '）');
-    if (count('spending', '.rs-line') !== r.spending.length + 1) bad.push('お金 ' + count('spending', '.rs-line') + '（' + (r.spending.length + 1) + '）');
+    // T-611：お金はまとめの行（1行だけの種類はその行のまま）。まとめを開くと、エンジンの行が全部ある。まとめの額は中の行の合計
+    var tops = ctx.root.querySelectorAll('[data-block="spending"] > .rs-lines > li');
+    if (tops.length > 5) bad.push('お金のまとめが ' + tops.length + '行');
+    var all = Array.prototype.map.call(ctx.root.querySelectorAll('[data-block="spending"] li.rs-line:not(.is-total)'), function (n) { return n.textContent; }).sort().join('|');
+    if (all !== r.spending.map(function (x) { return x.label + ui.fmt.delta(x.value); }).sort().join('|')) bad.push('お金の内訳');
+    Array.prototype.forEach.call(ctx.root.querySelectorAll('.rs-group'), function (g) {
+      var sum = Array.prototype.reduce.call(g.querySelector('ul').querySelectorAll('.rs-line-label'), function (a, n) { return a + r.spending.filter(function (x) { return x.label === n.textContent; })[0].value; }, 0);
+      if (g.querySelector('summary .rs-line-value').textContent !== ui.fmt.delta(sum)) bad.push('まとめ「' + g.querySelector('summary').textContent + '」の額');
+      var d = g.querySelector('details');
+      var first = d.open;
+      if (first !== (ctx.params && ctx.params.preset === 'spending' && g.getAttribute('data-group') === 'singer')) bad.push('はじめの内訳の開き方');
+      g.querySelector('summary').click();
+      if (d.open === first || document.documentElement.scrollWidth > window.innerWidth) bad.push('押しても内訳が開かないか、はみ出す');
+      g.querySelector('summary').click();
+    });
     if (count('cuts', 'li') !== r.cuts.length) bad.push('ケチ進行 ' + count('cuts', 'li') + '（' + r.cuts.length + '）');
     if (count('sponsors', '.rs-line') !== r.sponsorBroken.length) bad.push('スポンサー ' + count('sponsors', '.rs-line') + '（' + r.sponsorBroken.length + '）');
     var total = ctx.root.querySelector('[data-block="spending"] .is-total .rs-line-value');

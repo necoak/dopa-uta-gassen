@@ -395,6 +395,19 @@
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
+/* 方針の1行を上に出す形（T-611）：予算の残りは題と同じ段に並べる（高さは前と同じ） */
+.with-policy .ev-top {
+  align-items: baseline;
+}
+.with-policy .ev-title {
+  display: flex;
+  align-items: center;
+}
+.with-policy .ev-budget {
+  flex-direction: row;
+  align-items: baseline;
+  gap: 4px;
+}
 .ev-left.neg {
   color: var(--lose);
 }

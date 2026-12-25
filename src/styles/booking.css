@@ -24,10 +24,6 @@
   font-size: 22px;
   line-height: 1.2;
 }
-.bk-date {
-  color: var(--ink-weak);
-  font-size: var(--fs-min);
-}
 .bk-left {
   margin-left: auto;
   color: var(--ink-weak);
@@ -54,6 +50,20 @@
 .bk-demand .bd-kind {
   background: #1b2430;
   line-height: 16px;
+}
+/* 約束のうしろに、今年の方針の残り（司会・目標）を入る分だけ（T-611。入らない部品は ui.fitNames が隠す） */
+.bk-rest {
+  flex: 1 1 0;
+  display: flex;
+  margin-left: -8px; /* 前との間は .pl の余白で取る（何も入らないときに、これだけで2行に折れないように） */
+  min-width: 0;
+}
+.bk-rest .pl {
+  flex: none;
+  margin-left: 8px;
+}
+.bk-rest .pl[hidden] {
+  display: none;
 }
 .bk-dm strong {
   color: var(--ink);
@@ -335,6 +345,9 @@
   color: #ffe27a;
   font-size: 30px;
 }
+.cr.two .bk-play[data-state="big"] .bk-res > span {
+  letter-spacing: -0.06em; /* 4字が赤い箱の幅いっぱいになり、左の端からはみ出していた */
+}
 .bk-play[data-state="big"] .bk-odds {
   color: var(--ink);
 }
@@ -503,7 +516,7 @@
     min-height: 16px;
     line-height: 16px;
   }
-  .bk-theme,
+  .bk-policy,
   .bk-info {
     display: none;
   }
@@ -573,9 +586,6 @@
   .bk-cols,
   .cr-cards {
     gap: 4px;
-  }
-  .bk-date {
-    letter-spacing: -0.03em;
   }
   .bk-title,
   .bk-sub {

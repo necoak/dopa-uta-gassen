@@ -1,5 +1,6 @@
 // 画面 year（年の進行。T-203。企画書2節「時間の進み方」・11節、docs/api.md 4.2節・7節）：
-// 何年目、日付、大晦日まで あと何日、今年の目標、予算の残りと増減、月の帯、次の予定、勢いのある歌手、履歴（.scroll の箱）。
+// 何年目、日付、大晦日まで あと何日、予算の残りと増減、今年の方針（ui.policyBox）、月の帯、次の予定（12月の終わりは今日の予定も）、
+// 勢いのある歌手、年表（主な話だけ。.scroll の箱。T-610）。
 // 自動の進み：config.timing の進み方の秒数（view.period.key）ごとに actions() の advance を出して描き直す。
 // 止める・早送りは画面だけの操作で、エンジンには届かない（docs/api.md 4.1節）。
 // 見本と ?screen= で開いたときは止めて開く（UC5。タイマーを動かさない）。
@@ -50,8 +51,8 @@
   // flash：出ている知らせ（なければ null）。{ kind: 'event'|'alarm', key, day, band, name, sub, frozen（見本の静止画）,
   //   shownAt（出した時刻）, entry（ui.motion.begin の行）, left（残りのミリ秒）, resumedAt（タイマーを入れた時刻） }
   var flash = null;
-  // seen：履歴の流れ方の飾りのために、前に描いた年・履歴の行の数・日・月を覚える（画面の中だけ。ゲームの数ではない）
-  var seen = { year: null, feed: 0, day: null, month: null };
+  // seen：履歴の流れ方の飾りのために、前に描いた年・年表の主な話の行の数・小さな動きの数・日・月を覚える（画面の中だけ。ゲームの数ではない）
+  var seen = { year: null, feed: 0, minor: 0, day: null, month: null };
   // mid：年の途中の知らせ（T-712）。{ year, shownAt, items: [{ kind: 'retire'|'suspend', singerId, text }] }。queued：箱のあとに出すイベントの知らせ（flash の形）
   var mid = null;
   var queued = null;
@@ -124,7 +125,8 @@
     dropFlash();
     mid = null;
     queued = null;
-    seen = { year: null, feed: 0, day: null, month: null };
+    seen = { year: null, feed: 0, minor: 0, day: null, month: null };
+    detail = false;
   });
 
   function now() {
@@ -427,15 +429,100 @@
     }));
   }
 
+  // ---- 年表（T-610。企画書15.4、docs/api.md 11.4）：主な話（feed の major）の行だけを、だれに・何が、の短い形で流す ----
+  // 1行：日 ／ 顔（歌手の話）か種類の印 ／ 短い文 ／ 右端に数の札（人気↑77）か予算の増減。短い文はエンジンの text から（かっこの中と2文目からを省く。
+  // 歌手の勢い・人気の行は config.momentumKinds の label）。全文は .feed-text にあり、年表を押すとまとめて切りかわる（もう一度押すと短い形）
+  var detail = false;
+  var FEED_MARK = { money: '円', event: '♪', singer: '♪', world: '♪', trouble: '!' };
+  function majorRows(v) {
+    return v.feed.filter(function (f) { return f.major; });
+  }
+  function headline(text) {
+    return text.replace(/（[^（）]*）/g, '').split('。')[0];
+  }
+  // 文の頭が顔ぶれの名前なら、その歌手（長い名前を先に見る）
+  function leadSinger(v, text) {
+    return v.singers.filter(function (s) { return text.indexOf(s.name) === 0; }).sort(function (a, b) { return b.name.length - a.name.length; })[0] || null;
+  }
+  // 「人気 72→77」の形（config.ambient.changeText）を、うしろの値だけの札にする
+  function changeChips(text) {
+    var labels = Dopa.config.ambient.fieldLabels;
+    return Object.keys(labels).map(function (k) {
+      var m = new RegExp(labels[k] + ' (\\d+)→(\\d+)').exec(text);
+      if (!m) return null;
+      var up = Number(m[2]) > Number(m[1]);
+      return el('span', { class: 'feed-chg ' + (up ? 'up' : 'down'), 'data-change': k, 'data-nowrap': true, text: labels[k] + (up ? '↑' : '↓') + m[2] });
+    }).filter(Boolean);
+  }
+  function kindLabel(rest) {
+    var k = Dopa.config.momentumKinds.filter(function (x) {
+      var t = x.text.replace('{name}', '').trim().split('（')[0];
+      return rest.indexOf(t) === 0;
+    })[0];
+    return k ? k.label : null;
+  }
+
   // fresh：新しく入った行（飾り。上から入る動きと、予算が動いた行の増減の色の光）
-  function feedRow(f, fresh) {
+  function feedRow(v, f, fresh, first) {
     var extra = fresh ? ' fresh' + (f.delta !== null && f.delta !== undefined ? (f.delta < 0 ? ' fresh-down' : ' fresh-up') : '') : '';
-    if (f.kind === 'month') return el('li', { class: 'feed-month' + extra, 'data-kind': 'month', text: f.text });
+    if (f.kind === 'month') {
+      return el('li', { class: 'feed-month' + extra, 'data-kind': 'month' }, [
+        el('span', { class: 'feed-month-name', 'data-nowrap': true, text: f.text }),
+        f.minorCount ? el('span', { class: 'feed-minor', 'data-minor': String(f.minorCount), 'data-nowrap': true, text: 'ほか' + f.minorCount + '件' }) : null,
+        first ? el('span', { class: 'feed-hint', 'data-nowrap': true, text: detail ? '押すと短く' : '押すと全文' }) : null,
+      ]);
+    }
+    var s = f.kind === 'singer' || f.kind === 'trouble' ? leadSinger(v, f.text) : null;
+    var rest = s ? f.text.slice(s.name.length).trim() : f.text;
+    var label = s ? kindLabel(rest) : null;
     return el('li', { class: 'feed-line kind-' + f.kind + (f.alert ? ' alert' : '') + extra, 'data-kind': f.kind, 'data-alert': f.alert ? '1' : null }, [
-      el('span', { class: 'feed-date', 'data-nowrap': true, text: f.dateLabel }),
+      el('span', { class: 'feed-date', 'data-nowrap': true, text: f.dateLabel.replace(/^.*月/, '') }),
+      el('span', { class: 'feed-ic', 'aria-hidden': 'true' }, s ? [ui.singerFace(s, { size: 's' }), f.alert ? el('span', { class: 'feed-bang', text: '!' }) : null] : [el('span', { class: 'feed-mark', text: f.alert ? '!' : FEED_MARK[f.kind] })]),
+      el('span', { class: 'feed-short' }, s
+        ? [el('strong', { class: 'feed-who' }, [ui.fitName(s)]), el('span', { class: label ? 'feed-what' : 'feed-rest', 'data-nowrap': label ? true : null, text: label || headline(rest) })]
+        : [f.alert ? headline(f.text).split('：')[0] : headline(f.text)]), // 困りごとは「何が起きたか」まで（守れなかった約束の中身は全文で）
       el('span', { class: 'feed-text', text: f.text }),
+      s ? el('span', { class: 'feed-chgs' }, changeChips(f.text)) : null,
       f.delta !== null && f.delta !== undefined ? el('span', { class: 'delta ' + (f.delta < 0 ? 'down' : 'up'), 'data-nowrap': true, text: ui.fmt.delta(f.delta) }) : null,
     ]);
+  }
+  function feedList(v, freshRows, minorMoved) {
+    var rows = majorRows(v);
+    var list = el('ol', {
+      class: 'feed scroll' + (detail ? ' detail' : ''),
+      'aria-label': '年表',
+      onclick: function () {
+        // 描き直さない（送った位置と進みのタイマーをそのままにする）
+        detail = !detail;
+        list.classList.toggle('detail', detail);
+        list.querySelector('.feed-hint').textContent = detail ? '押すと短く' : '押すと全文';
+      },
+    }, rows.map(function (f, i) { return feedRow(v, f, i < freshRows, i === 0); }));
+    if (!rows.length) list.appendChild(el('li', { class: 'feed-empty', text: 'まだ何も起きていない' }));
+    if (minorMoved && list.querySelector('.feed-minor')) list.querySelector('.feed-minor').classList.add('fresh');
+    return list;
+  }
+
+  // 日ごとの予定（リハーサルなど。feed の小さな動きのうち kind が event の今日の行。docs/api.md 11.4 の (c)）。1文目だけ。なければ null
+  function todayNote(v) {
+    var f = v.feed.filter(function (x) { return x.kind === 'event' && !x.major && x.day === v.date.day; })[0];
+    return f ? headline(f.text) : null;
+  }
+  // 次の予定の箱（いつも2段。高さは変わらない）。日ごとの予定がある日は、上の段に今日のこと、下の段に次の予定
+  function nextBox(v) {
+    var note = todayNote(v);
+    if (!v.next && !note) return null;
+    var days = v.next ? el('span', { class: 'chip y-next-days', 'data-nowrap': true, text: 'あと' + v.next.daysUntil + '日' }) : null;
+    var what = v.next ? v.next.dateLabel + '　' + v.next.label : '';
+    return el('div', { class: 'y-next' + (note ? ' has-today' : '') }, note
+      ? [
+        el('p', { class: 'y-next-main' }, [el('span', { class: 'y-next-tag', 'data-nowrap': true, text: '今日' }), el('strong', { class: 'y-today', 'data-today': '1', 'data-nowrap': true, text: note })]),
+        v.next ? el('p', { class: 'y-next-sub' }, [el('span', { class: 'y-next-label', 'data-nowrap': true, text: what }), days]) : null,
+      ]
+      : [
+        el('p', { class: 'y-next-sub' }, [el('span', { 'data-nowrap': true, text: '次の予定' }), days]),
+        el('p', { class: 'y-next-main' }, [el('strong', { class: 'y-next-label', 'data-nowrap': true, text: what })]),
+      ]);
   }
 
   // 年をまたいだ知らせ（引退・デビュー）。知らせがないか、別の年のものなら null
@@ -447,7 +534,10 @@
       return el('div', { class: 'y-news-row', 'data-notice': kind }, [
         el('span', { class: 'y-news-label ' + kind, 'data-nowrap': true, text: label }),
         el('ul', { class: 'y-news-list' }, list.map(function (x) {
-          return el('li', { class: 'chip', 'data-notice-singer': x.id, 'data-name': 'clip', text: x.name });
+          return el('li', { class: 'chip', 'data-notice-singer': x.id }, [
+            x.singer ? ui.singerFace(x.singer, { size: 's' }) : null,
+            el('span', { class: 'y-news-name', 'data-name': 'clip', 'data-sname': x.singer ? x.id : null, text: x.name }),
+          ]);
         })),
       ]);
     }
@@ -486,10 +576,12 @@
     var b = v.budget;
     // 履歴の流れ方の飾り（前に描いたときより増えた行・進んだ日と月）。描き直し（止める・早送り）では増えないので付かない
     var deco = decorate();
-    var freshRows = deco && seen.year === v.year ? Math.max(0, v.feed.length - seen.feed) : 0;
+    var freshRows = deco && seen.year === v.year ? Math.max(0, majorRows(v).length - seen.feed) : 0;
+    var minor = v.feed.length - majorRows(v).length;
+    var minorMoved = deco && seen.year === v.year && minor > seen.minor;
     var dayMoved = deco && seen.year === v.year && seen.day !== null && seen.day !== v.date.day;
     var monthMoved = deco && seen.year === v.year && seen.month !== null && seen.month !== v.date.month;
-    seen = { year: v.year, feed: v.feed.length, day: v.date.day, month: v.date.month };
+    seen = { year: v.year, feed: majorRows(v).length, minor: minor, day: v.date.day, month: v.date.month };
     var budget = el('div', { class: 'y-budget' }, [
       el('span', { class: 'y-label', 'data-nowrap': true, text: '予算 残り' }),
       el('strong', { class: 'y-left' + (b.decided && b.left < 0 ? ' neg' : ''), 'data-nowrap': true, text: b.decided ? ui.fmt.money(b.left) : '未定' }),
@@ -500,7 +592,6 @@
       el('p', { class: 'y-date' + (dayMoved ? ' fresh' : ''), 'data-nowrap': true, text: v.date.label }),
       el('p', { class: 'y-period', 'data-nowrap': true }, [
         el('span', { class: 'chip', text: v.period.label }),
-        v.period.key !== 'month' ? el('span', { class: 'y-week', text: v.date.weekLabel }) : null,
       ]),
     ]);
     var months = el(
@@ -510,42 +601,24 @@
         return el('li', { class: 'm-' + m.state + (monthMoved && m.state === 'now' ? ' fresh' : ''), 'data-state': m.state, 'data-nowrap': true, text: m.label });
       }),
     );
-    var next = v.next
-      ? el('div', { class: 'y-next' }, [
-          el('div', { class: 'y-next-body' }, [
-            el('span', { class: 'y-label', 'data-nowrap': true, text: '次の予定' }),
-            el('strong', { class: 'y-next-label', text: v.next.dateLabel + '　' + v.next.label }),
-          ]),
-          el('span', { class: 'chip y-next-days', 'data-nowrap': true, text: 'あと' + v.next.daysUntil + '日' }),
-        ])
-      : null;
+    // 勢いのある歌手（T-610）：1行に、顔と名前だけ（ジャンル・ランクはほかの画面のシートで見る。本番と同じく、ここではシートを開かない）
     var hot = el('div', { class: 'y-hot' }, [
-      el('span', { class: 'y-label', 'data-nowrap': true, text: '勢いのある歌手' }),
-      el(
-        'ul',
-        { class: 'y-hot-list' },
-        v.hot.map(function (id) {
-          return el('li', { class: 'chip gold', 'data-name': 'clip', text: singerName(v, id) });
-        }),
-      ),
+      el('span', { class: 'y-label', 'data-nowrap': true, text: '勢い' }),
+      el('ul', { class: 'y-hot-list', 'aria-label': '勢いのある歌手' }, v.hot.map(function (id) {
+        var s = v.singers.filter(function (x) { return x.id === id; })[0];
+        return el('li', { 'data-hot': id }, [ui.singerFace(s, { size: 's' }), ui.fitName(s)]);
+      })),
     ]);
-    var feed = el('ol', { class: 'feed scroll', 'aria-label': '履歴' }, v.feed.map(function (f, i) { return feedRow(f, i < freshRows); }));
-    if (!v.feed.length) feed.appendChild(el('li', { class: 'feed-empty', text: 'まだ履歴はありません' }));
+    var feed = feedList(v, freshRows, minorMoved);
 
     // 年をまたいだ知らせ（T-607 から止めない。T-302 の「知らせがあるあいだは止めておく」をやめた＝PO の判断 (11)、D-051 の置き換え）
     var news = newYearBox(v) || midBox(v);
     var paused = ui.pace.paused();
     var screen = el('div', { class: 'screen year fit' + (flash ? ' flashing' : '') }, [
       el('div', { class: 'y-top' }, [when, budget]),
-      el('div', { class: 'y-target-row' }, [
-        el('div', { class: 'y-policy' }, [
-          el('p', { class: 'y-target', 'data-nowrap': true, text: '今年の目標 視聴率 ' + ui.fmt.rating(v.target) }),
-          ui.bindBar(v), // T-713：スポンサーとの約束（契約したあと。守れているか）。テーマ・司会を足した方針の行は T-610
-        ]),
-        soundButton(),
-      ]),
+      ui.policyBox(v), // T-610（企画書15.5）：今年の方針（テーマ・司会・目標・約束）。いつも同じ場所
       months,
-      next,
+      el('div', { class: 'y-next-row' }, [nextBox(v), soundButton()]),
       hot,
       news,
       feed,
@@ -578,6 +651,7 @@
       ]),
     ]);
     root.appendChild(screen);
+    ui.fitNames(screen);
     // 知らせが出ている途中の描き直し（止める・早送り）：新しい根に data-fx を付け直す
     if (flash && flash.entry && flash.entry.endedAt === null) {
       flash.entry.root = screen;
@@ -668,6 +742,10 @@
     };
   }
 
+  var dailyPreset = preset(inYear(function (v) {
+    return v.date.month === 12 && v.date.dayOfMonth === 28;
+  }), 50);
+
   ui.defineScreen('year', {
     render: render,
     // 画面を離れる：タイマーを止める。自分の描き直し（redraw）でなければ、出ている知らせも捨てて音を止める（FX1）。
@@ -692,10 +770,14 @@
       week: preset(inYear(function (v) {
         return v.date.month === 12 && v.date.dayOfMonth <= 10 && v.period.key === 'week';
       }), 50),
-      // 12月28日（日ごと。履歴がいちばん長い）
-      daily: preset(inYear(function (v) {
-        return v.date.month === 12 && v.date.dayOfMonth === 28;
-      }), 50),
+      // 12月28日（日ごと。年表がいちばん長い）
+      daily: dailyPreset,
+      // 12月28日の年表を押して、全文にした形（T-610。字がいちばん多い）
+      full: function (seed) {
+        var ok = dailyPreset(seed);
+        detail = true; // 新しいゲームで短い形に戻るので、作ったあとで
+        return ok;
+      },
       // 早送りのあいだ（左下のボタンに色が付き「オン」）。進みは止めた静止画
       fast: function (seed) {
         ui.yearRun.reset(true);

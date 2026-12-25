@@ -42,7 +42,7 @@
     });
     root.appendChild(
       el('div', { class: 'screen prep stage fit' }, [
-        ui.eventHead(v, '演出の発注', '残りの予算で買えるものだけ選べる。\n選ばずに進んでもよい。'), // 文の切れ目で折る（幅320・360で1〜2字だけこぼれないように。prep.css。T-306）
+        ui.eventHead(v, '演出の発注', '残りの予算で買えるものだけ選べる。\n選ばずに進んでもよい。', true), // 文の切れ目で折る（幅320・360で1〜2字だけこぼれないように。prep.css。T-306）
         el('p', { class: 'st-rest' }, [
           el('span', { 'data-nowrap': true, text: '選んだあとの残り' }),
           el('strong', { class: 'st-rest-num' + (st.restAfter < 0 ? ' neg' : ''), 'data-nowrap': true, text: ui.fmt.money(st.restAfter) }),
@@ -51,6 +51,7 @@
         ui.primaryRow('決めて先へ', ui.findAction('proceed')),
       ]),
     );
+    ui.fitNames(root); // 方針の1行（T-611）
   }
 
   // ---- guest（急な話：呼ぶ（inviteGuest）か見送る（passGuest）。どちらもイベントを閉じる1タップ） ----

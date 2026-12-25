@@ -9,7 +9,8 @@
 //     opts.attrs：足す属性（data-tier など）
 // - ui.cardRow(opts, kids)：1つの行（section.cr[data-row="<行のキー>"]）。opts.label・opts.note（見出しの補足）・opts.keepNote（低い画面でも補足を
 //     残す）・opts.badge（見出しの右どなりに置く要素）・opts.right（見出しの右の字）。kids は札（3列に並ぶ）か、行の中身を1つ（opts.wide）
-// - ui.cardHead(v, title, left, sub)：見出し（画面の名前・日付・残り left（億円）と、2行目 sub）
+// - ui.cardHead(v, title, left, sub)：見出し（画面の名前・今年のテーマ・残り left（億円）と、2行目 sub）。T-611 で日付をテーマに替えた。
+//     2行目は ui.cardSub(v, line)：約束の行 line のうしろ（なければその場所）に、今年の方針の残り（司会・目標）を入る分だけ
 // - ui.cardInfo(singer, cost, text)：最後に押した歌手の1行（[data-last]。高さ640以上）／ ui.cardMore(singerId)：「くわしく」のボタン（[data-info]）
 // - ui.fitName(singer)：歌手の名前。入れ物の幅より長いときは「…」で切らずに字の幅を詰める（ui.fitNames(root) が描いたあとに測る）
 (function () {
@@ -30,6 +31,15 @@
   ui.fitNames = function (root) {
     var list = root ? root.querySelectorAll('.fitn') : [];
     var i;
+    // 約束のうしろの方針（ui.cardSub）：入らない部品は出さない（字を切らない。司会・目標は年の進行でいつも見える）
+    Array.prototype.forEach.call(root ? root.querySelectorAll('.bk-rest') : [], function (n) {
+      var parts = Array.prototype.slice.call(n.children);
+      parts.forEach(function (p) { p.hidden = true; });
+      parts.forEach(function (p) {
+        p.hidden = false;
+        if (n.scrollWidth > n.clientWidth) p.hidden = true;
+      });
+    });
     for (i = 0; i < list.length; i++) list[i].firstChild.style.cssText = '';
     var fit = Array.prototype.map.call(list, function (n) {
       var w = layoutWidth(n.firstChild);
@@ -91,11 +101,17 @@
     return el('header', { class: 'bk-head' }, [
       el('div', { class: 'bk-title' }, [
         el('h2', { 'data-nowrap': true, text: title }),
-        el('span', { class: 'bk-date', 'data-nowrap': true, text: v.year + '年目 ' + v.date.label }),
+        ui.policyTheme(v),
         el('span', { class: 'bk-left', 'data-nowrap': true }, ['残り ', el('strong', { class: left < 0 ? 'neg' : null, 'data-left': '1', text: ui.fmt.money(left) })]),
       ]),
       sub,
     ]);
+  };
+  ui.cardSub = function (v, line) {
+    var rest = ui.policyLine(v, ['host', 'target']);
+    if (!line) return el('div', { class: 'bk-sub bk-policy' }, [rest]);
+    line.appendChild(el('span', { class: 'bk-rest' }, Array.prototype.slice.call(rest.firstChild.childNodes)));
+    return line;
   };
   // 説明の1行：入れ物より長ければ字の幅を詰める（ui.fitNames）。1行と2行が入れかわって、下の行が動かないように
   ui.cardInfo = function (s, cost, text) {

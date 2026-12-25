@@ -45,7 +45,20 @@
   border-radius: 99px;
   background: #a0569c;
   color: #ffffff;
+  font-size: var(--fs-min);
+  line-height: 18px;
   font-weight: 700;
+}
+/* 幅320：題と急な話の札と残りを1段に入れる（T-611。上の段は今年の方針） */
+@media (max-width: 339px) {
+  .order .ev-title h2 {
+    font-size: 20px;
+    line-height: 29px;
+  }
+  .od-guest {
+    margin-left: 4px;
+    padding: 0 4px;
+  }
 }
 /* T-711：左が得（見込み・今年の話題の上乗せ）、右が払うもの。どの中身でも高さは同じ（入れ替えても行が動かない） */
 .od-deal {

@@ -225,6 +225,36 @@
   font-size: var(--fs-label);
   line-height: 1.5;
 }
+/* お金の使いみちのまとめの行（T-611）：押すと内訳 */
+.rs-group summary {
+  align-items: center;
+  min-height: var(--tap-min);
+  cursor: pointer;
+  list-style: none;
+}
+.rs-group summary::-webkit-details-marker {
+  display: none;
+}
+.rs-group summary .rs-line-label {
+  flex: none;
+}
+.rs-more {
+  margin-right: auto;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: 99px;
+  color: var(--accent);
+  font-size: var(--fs-min);
+}
+.rs-more::after {
+  content: " ▾";
+}
+.rs-group details[open] .rs-more::after {
+  content: " ▴";
+}
+.rs-group .rs-lines {
+  padding: 0 0 4px 12px;
+}
 .rs-line-label {
   flex: 1 1 auto;
   min-width: 0;

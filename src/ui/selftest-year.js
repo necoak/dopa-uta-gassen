@@ -25,10 +25,143 @@
     return primary.length === 1 || 'いちばん下の行に主ボタンがない（' + low.length + '個）';
   }, { screen: 'year' });
 
-  ui.registerSelfTest('年の進行：履歴の行の数が view.feed の数と同じ', function (ctx) {
-    var n = ctx.root.querySelectorAll('.feed [data-kind]').length;
-    var want = view().feed.length;
-    return n === want ? { ok: true, detail: n + '行' } : '履歴が ' + n + ' 行（view.feed は ' + want + ' 行）';
+  // ---- T-610：年表（主な話だけ）・今年の方針・勢いのある歌手・今日の予定 ----
+  function shown(n) {
+    var r = n ? n.getBoundingClientRect() : null;
+    return !!r && r.width > 0 && r.height > 0;
+  }
+  function major() {
+    return view().feed.filter(function (f) { return f.major; });
+  }
+  function rowsOf(ctx) {
+    return ctx.root.querySelectorAll('.feed [data-kind]');
+  }
+  ui.registerSelfTest('年の進行：年表に流れるのは view.feed の major の行だけで、数・並び・全文・増減が同じ。月の見出しの「ほか○件」が minorCount と同じ（0なら出ない）', function (ctx) {
+    var want = major();
+    var rows = rowsOf(ctx);
+    if (rows.length !== want.length) return '年表が ' + rows.length + ' 行（major は ' + want.length + ' 行）';
+    for (var i = 0; i < want.length; i++) {
+      var f = want[i];
+      var n = rows[i];
+      if (n.getAttribute('data-kind') !== f.kind) return (i + 1) + '行目の種類が違う';
+      if (f.kind === 'month') {
+        var m = n.querySelector('.feed-minor');
+        if (n.querySelector('.feed-month-name').textContent !== f.text) return '月の見出しが「' + n.textContent + '」';
+        if (f.minorCount ? !m || m.textContent !== 'ほか' + f.minorCount + '件' : !!m) return f.text + ' の「ほか○件」が ' + (m && m.textContent) + '（minorCount ' + f.minorCount + '）';
+        continue;
+      }
+      var d = n.querySelector('.delta');
+      if (n.querySelector('.feed-text').textContent !== f.text) return (i + 1) + '行目の全文が違う';
+      if ((d ? d.textContent : null) !== (f.delta === null ? null : ui.fmt.delta(f.delta))) return (i + 1) + '行目の増減が ' + (d && d.textContent);
+    }
+    return { ok: true, detail: '主な話 ' + want.length + '／' + view().feed.length + '行' };
+  }, { screen: 'year' });
+
+  // 短い形：歌手の行は顔と名前が文の頭の歌手と同じ。数の札は文の中の「人気 72→77」のうしろの値。字はどれも、エンジンの文か config の label にある
+  ui.registerSelfTest('年の進行：年表の短い形の「だれに・何が・いくつ」が、その行の文と食い違わない', function (ctx) {
+    var want = major();
+    var rows = rowsOf(ctx);
+    var labels = Dopa.config.momentumKinds.map(function (k) { return k.label; });
+    var who = 0;
+    for (var i = 0; i < want.length; i++) {
+      var f = want[i];
+      if (f.kind === 'month') continue;
+      var name = rows[i].querySelector('.feed-who');
+      var face = rows[i].querySelector('.sface');
+      var lead = f.kind === 'singer' || f.kind === 'trouble' ? view().singers.filter(function (s) { return f.text.indexOf(s.name) === 0; })[0] : null;
+      if (!!name !== !!lead || !!face !== !!lead) return '「' + f.text + '」の顔か名前';
+      if (lead) {
+        who++;
+        if (name.textContent !== lead.name || face.getAttribute('data-sid') !== lead.id) return '「' + f.text + '」の歌手が ' + name.textContent;
+        var what = rows[i].querySelector('.feed-what');
+        if (f.kind === 'singer' && !f.alert && (!what || labels.indexOf(what.textContent) < 0)) return '「' + f.text + '」に、何があったかの短い字がない';
+      } else if (f.text.replace(/（[^（）]*）/g, '').indexOf(rows[i].querySelector('.feed-short').textContent) !== 0) return '「' + rows[i].querySelector('.feed-short').textContent + '」が文「' + f.text + '」の頭でない';
+      var chips = rows[i].querySelectorAll('.feed-chg');
+      var pairs = f.text.match(/(人気|勢い) \d+→\d+/g) || [];
+      if (chips.length !== pairs.length) return '「' + f.text + '」の数の札が ' + chips.length;
+      for (var k = 0; k < chips.length; k++) {
+        var m = /^(人気|勢い)(↑|↓)(\d+)$/.exec(chips[k].textContent);
+        var hit = m && pairs.filter(function (p) { var q = /(\d+)→(\d+)/.exec(p); return p.indexOf(m[1]) === 0 && q[2] === m[3] && (m[2] === '↑') === Number(q[2]) > Number(q[1]); }).length;
+        if (!hit) return '「' + f.text + '」の札「' + chips[k].textContent + '」';
+      }
+    }
+    return { ok: true, detail: '歌手の行 ' + who };
+  }, { screen: 'year' });
+
+  ui.registerSelfTest('年の進行：年表を押すと全文と短い形が入れかわり、state も進みも変わらない', function (ctx) {
+    if (ctx.root.querySelector('.y-flash') || !major().length) return { ok: true, detail: '知らせの見本か、行がない（見ない）' };
+    var list = ctx.root.querySelector('.feed');
+    var row = ctx.root.querySelector('.feed-line');
+    var state = JSON.stringify(ui.app.state);
+    var ticking = ui.yearRun.state().ticking;
+    var look = function () { return row ? [shown(row.querySelector('.feed-short')), shown(row.querySelector('.feed-text'))].join() : ''; };
+    var before = look();
+    list.click();
+    var after = look();
+    var over = document.documentElement.scrollWidth > window.innerWidth;
+    list.click();
+    if (row && ([before, after].sort().join('/') !== 'false,true/true,false' || look() !== before || (before === 'false,true') !== (ctx.params && ctx.params.preset === 'full'))) return '入れかわらない（' + [before, after, look()].join('／') + '）';
+    if (over) return '全文で横にはみ出す';
+    if (JSON.stringify(ui.app.state) !== state || ui.yearRun.state().ticking !== ticking || ctx.root.querySelector('.feed') !== list) return '押したら state か進みが変わった';
+    return { ok: true, detail: '押すたびに入れかわる' };
+  }, { screen: 'year' });
+
+  // 方針：箱の字をつなぐと view.policy.line と同じ（区切りの記号は箱の形にする）。約束は、まだ果たしていないものだけが行で出る
+  function plainLine(t) {
+    return t.replace(/[｜：（）\s]/g, '');
+  }
+  function boxText(root) {
+    return Array.prototype.map.call(root.querySelectorAll('[data-policy]'), function (n) { return n.textContent; }).join('');
+  }
+  ui.registerSelfTest('年の進行：今年の方針の字が view.policy.line と同じで、切れずに見える。約束は残っているものだけが行で出る', function (ctx) {
+    var v = view();
+    var box = ctx.root.querySelector('.pl-box');
+    if (!shown(box)) return '方針の箱がない';
+    if (plainLine(boxText(box)) !== plainLine(v.policy.line)) return '「' + boxText(box) + '」（view は「' + v.policy.line + '」）';
+    var open = v.policy.binds.filter(function (b) {
+      if (b.key === 'castCount') return b.count < b.value;
+      return b.key === 'nominate' && !b.off && !v.singers.filter(function (s) { return s.id === b.singerId; })[0].booked;
+    });
+    var chip = box.querySelector('.pl-bind');
+    if (!!chip !== v.policy.binds.length > 0 || (chip && chip.textContent !== (open.length ? '約束 まだ' : '約束 ✓'))) return '約束の札が「' + (chip && chip.textContent) + '」（残り ' + open.length + '）';
+    var noms = box.querySelectorAll('[data-bind="nominate"]').length;
+    var casts = box.querySelectorAll('[data-sponsor-of]').length;
+    if (noms + casts !== open.length) return '約束の行が ' + (noms + casts) + '（残りは ' + open.length + '）';
+    return { ok: true, detail: (chip ? chip.textContent : '約束なし') + '・残り ' + open.length };
+  }, { screen: 'year' });
+
+  // 演出の発注・曲順の見出しの1行と、出演交渉・打診の見出し（テーマの札と、約束のうしろの司会・目標）
+  ['stage', 'order', 'booking', 'offer'].forEach(function (z) {
+    ui.registerSelfTest(z + '：見出しに今年の方針があり、字が view.policy.line と同じ（だれに効くかは省く）。テーマが切れずに見える', function (ctx) {
+      var v = view();
+      var head = ctx.root.querySelector('.ev-head, .bk-head');
+      var want = v.policy.line.replace('（' + v.policy.theme.favors + '）', '');
+      if (z === 'booking' || z === 'offer') want = want.replace('テーマ：', ''); // 題の右の札
+      var cut = Array.prototype.filter.call(ctx.root.querySelectorAll('.bk-rest .pl'), function (n) { return shown(n) && n.getBoundingClientRect().right > n.parentElement.getBoundingClientRect().right + 1; });
+      if (cut.length) return '「' + cut[0].textContent + '」が切れている';
+      if (!head || plainLine(boxText(head)) !== plainLine(want)) return '「' + (head && boxText(head)) + '」（view は「' + want + '」）';
+      var t = head.querySelector('[data-policy="theme"]');
+      var r = t.getBoundingClientRect();
+      if (!shown(t) || r.right > window.innerWidth || r.left < 0) return 'テーマが見えない';
+      var line = head.querySelector('.ev-head > .pl-line');
+      if (line && line.scrollWidth > line.clientWidth + 1) return '方針の行が切れている';
+      return { ok: true, detail: boxText(head) };
+    }, { screen: z });
+  });
+
+  ui.registerSelfTest('年の進行：勢いのある歌手の顔と名前が view.hot と同じ。日ごとの予定がある日は、今日のことが次の予定の箱に出る', function (ctx) {
+    var v = view();
+    var hot = ctx.root.querySelectorAll('.y-hot [data-hot]');
+    if (Array.prototype.map.call(hot, function (n) { return n.getAttribute('data-hot'); }).join() !== v.hot.join()) return '勢いのある歌手が違う';
+    for (var i = 0; i < hot.length; i++) {
+      var s = v.singers.filter(function (x) { return x.id === v.hot[i]; })[0];
+      if (hot[i].textContent !== s.name || hot[i].querySelector('.sface').getAttribute('data-sid') !== s.id || !shown(hot[i].querySelector('.sface'))) return s.name + ' の顔か名前が違う';
+    }
+    var note = v.feed.filter(function (f) { return f.kind === 'event' && !f.major && f.day === v.date.day; })[0];
+    var today = ctx.root.querySelector('[data-today]');
+    if (!!today !== !!note || (note && (!shown(today) || note.text.indexOf(today.textContent) !== 0))) return '今日の予定が「' + (today && today.textContent) + '」';
+    if (ctx.params && ctx.params.preset === 'daily' && !today) return '見本 daily に今日の予定がない';
+    return { ok: true, detail: hot.length + '人・' + (today ? today.textContent : '日ごとの予定なし') };
   }, { screen: 'year' });
 
   ui.registerSelfTest('年の進行：次の予定の「あと○日」が view.next.daysUntil と同じ', function (ctx) {
@@ -570,14 +703,16 @@
     }
   }, { screen: 'year' });
 
-  ui.registerSelfTest('年の進行：履歴の大事な行（feed の alert）だけが目立つ', function (ctx) {
-    var feed = view().feed;
-    var rows = ctx.root.querySelectorAll('.feed [data-kind]');
+  ui.registerSelfTest('年の進行：年表で目立つのは view.feed の alert の行だけ（地の色と「!」の印）', function (ctx) {
+    var feed = major();
+    var rows = rowsOf(ctx);
     var n = 0;
     for (var i = 0; i < feed.length; i++) {
-      if (rows[i].hasAttribute('data-alert') !== !!feed[i].alert) return (i + 1) + '行目の印が違う';
+      var bang = (rows[i].querySelector('.feed-ic') || { textContent: '' }).textContent === '!';
+      if (rows[i].hasAttribute('data-alert') !== !!feed[i].alert || bang !== !!feed[i].alert) return (i + 1) + '行目の印が違う';
+      if (feed[i].kind !== 'month' && (getComputedStyle(rows[i]).backgroundColor !== 'rgba(0, 0, 0, 0)') !== !!feed[i].alert) return (i + 1) + '行目の地の色が違う';
       if (feed[i].alert) n++;
     }
-    return { ok: true, detail: '大事な行 ' + n + '／' + feed.length };
+    return { ok: true, detail: '目立つ行 ' + n + '／' + feed.length };
   }, { screen: 'year' });
 })();
