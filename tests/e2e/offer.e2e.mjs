@@ -459,10 +459,31 @@ sized('offer skip', async (t) => {
 // ある歌手が受けると、頼んでいない札が替わるとき。ほかの札は動かず、選びも残らない
 // - swap：控えに戻った急上昇（引退宣言）の歌手が、ほかの行の札と入れかわる
 // - skipped：約束の行の札が替わり、いっしょに選んでいた2人目が、頼む前に札から消える：2人目には頼まない（頼んだことにもならない）
+//   返事のあとに「○○は候補から外れた。まだ頼んでいない」と名前で知らせる（H-077）。回っているあいだは出さない。札は動かない。
+//   札を選び直しただけでは札は動かず（高さ640以上では知らせが最後に押した歌手の1行に戻る）、次に頼む・取り消すと消える。1組だけ頼む回（swap）では出ない
 // 名前が切れないことも、ふつうの動きの設定で見る（動きを減らす設定だけで見ると、入れかわりの枠の太さを見落とす）
+const missedNote = (browser) => browser.evaluate(() => {
+  const st = globalThis.Dopa.ui.offerRun.state();
+  const n = document.querySelector('.of-missed[data-missed]');
+  const info = document.querySelector('.offer .bk-info');
+  const out = { spin: !!st && st.mode === 'spin', info: !!info && info.getClientRects().length > 0, exists: !!n, seen: false };
+  if (!n || !n.getClientRects().length) return out;
+  const b = n.getBoundingClientRect();
+  const lines = [...n.children].map((c) => {
+    const g = document.createRange();
+    g.selectNodeContents(c);
+    return g.getBoundingClientRect();
+  });
+  // 見えている：どの行の真ん中も、ほかのものに隠れず、字が箱と画面に収まる
+  out.seen = b.left >= 0 && b.right <= innerWidth + 0.5 && b.bottom <= innerHeight + 0.5 && lines.length === 2
+    && lines.every((q) => q.width > 0 && q.left >= b.left && q.right <= b.right && q.top >= b.top - 0.5 && q.bottom <= b.bottom + 0.5 && n.contains(document.elementFromPoint(q.left + q.width / 2, q.top + q.height / 2)));
+  return { ...out, ids: n.getAttribute('data-missed'), text: n.textContent };
+});
+// 前 s とあと a の両方にある札の、画面の中の場所（送りも高さも含めて、同じはず）
+const spots = (s, a) => a.rows.flatMap((r) => r.cards.filter((c) => cardOf(s, c.id) && rowOf(s, c.id).key === r.key).map((c) => [c.id, ...c.at, c.y]));
 sized('offer swapped card', async (t) => {
   const { browser } = t;
-  for (const want of ['swap', 'skipped']) {
+  for (const [want, then] of [['swap', null], ['skipped', 'ask'], ['skipped', 'release']]) {
     const [yes, out] = await toOffer(t, want);
     await browser.emulateMedia({ reducedMotion: 'no-preference' });
     const s = await read(browser);
@@ -470,9 +491,13 @@ sized('offer swapped card', async (t) => {
     if (want === 'skipped') await browser.locator(card(out)).click();
     await browser.locator(card(yes)).click();
     expect((await read(browser)).primary).toMatch(want === 'skipped' ? /^選んだ2組に頼む/ : /^選んだ1組に頼む/);
+    expect((await missedNote(browser)).exists).toBe(false);
     await browser.locator(PRIMARY).click();
+    const spin = await missedNote(browser);
+    expect([spin.spin, spin.exists]).toEqual([true, false]); // 返事が出る前に、外れたことを見せない
     expect(await waitList(browser)).toBe(true);
     const a = await read(browser);
+    const note = await missedNote(browser);
     expectList(a);
     expect(a.events).toEqual([{ id: yes, fee: 'standard', answer: 'accept' }]);
     expect(cardOf(a, out) && rowOf(a, out).key === rowOf(s, out).key).toBeFalsy();
@@ -489,6 +514,37 @@ sized('offer swapped card', async (t) => {
     expect(names.length).toBeGreaterThan(0);
     expect(names.filter((n) => n.over).map((n) => n.name)).toEqual([]);
     await browser.emulateMedia({ reducedMotion: 'reduce' });
+    if (want === 'swap') {
+      expect(note.exists).toBe(false); // 1組だけ頼んだ回：頼んでいない札が替わっても、この知らせは出ない
+      continue;
+    }
+    const name = await browser.evaluate((id) => globalThis.Dopa.engine.view(globalThis.Dopa.ui.app.state).singers.find((x) => x.id === id).name, out);
+    expect([note.seen, note.ids, note.text, note.info]).toEqual([true, out, `${name}は候補から外れた。まだ頼んでいない`, false]);
+    expect(spots(s, a).length).toBeGreaterThan(0);
+    expect(spots(s, a)).toEqual(spots(a, s)); // 知らせが出ても、札は動かない
+    await waitGuard(browser);
+    if (then === 'ask') {
+      const next = a.rows.flatMap((r) => r.cards).find((c) => !c.off).id;
+      await browser.locator(card(next)).click();
+      const b = await read(browser);
+      expect(cardOf(b, next).picked).toBe(true);
+      expect(spots(a, b)).toEqual(a.rows.flatMap((r) => r.cards.map((c) => [c.id, ...c.at, c.y]))); // 札を選んでも、札は動かない
+      const [picked, high] = [await missedNote(browser), await browser.evaluate(() => innerHeight >= 640)];
+      expect([picked.seen, picked.info]).toEqual([!high, high]);
+      await browser.locator(PRIMARY).click();
+      expect(await waitList(browser)).toBe(true);
+      expect((await read(browser)).events.map((x) => x.id)).toEqual([next]);
+    } else {
+      const id = await browser.evaluate(() => (globalThis.Dopa.engine.view(globalThis.Dopa.ui.app.state).offer.booked.find((b) => b.release) || { singerId: null }).singerId);
+      expect(id).not.toBe(null);
+      await browser.locator(`.offer [data-booked][data-info="${id}"]`).click();
+      const button = `.sg-sheet-wrap [data-release="${id}"][data-confirm]`;
+      await browser.locator(button).click();
+      await browser.evaluate(async () => { const ui = globalThis.Dopa.ui; while (performance.now() < ui.releaseAsk.at() + ui.notice.tapGuardMs + 10) await new Promise((r) => setTimeout(r, 10)); });
+      await browser.locator(button).click();
+      expect(await browser.evaluate((x) => globalThis.Dopa.engine.view(globalThis.Dopa.ui.app.state).offer.booked.some((b) => b.singerId === x), id)).toBe(false);
+    }
+    expect((await missedNote(browser)).exists).toBe(false); // 次に頼む・取り消すと消える
   }
 });
 

@@ -109,6 +109,10 @@
  },
  {
   "screen": "sponsor",
+  "preset": "one"
+ },
+ {
+  "screen": "sponsor",
   "preset": "two"
  },
  {
@@ -214,6 +218,10 @@
  {
   "screen": "offer",
   "preset": "fresh"
+ },
+ {
+  "screen": "offer",
+  "preset": "missed"
  },
  {
   "screen": "offer",
