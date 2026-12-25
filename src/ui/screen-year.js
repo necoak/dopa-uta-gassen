@@ -449,7 +449,9 @@
     return rows.filter(function (f) { return f.kind !== 'month'; }).length;
   }
   function headline(text) {
-    return text.replace(/（[^（）]*）/g, '').split('。')[0];
+    // かっこは内側から省く（「局アナ（若手）」のように、かっこの中にかっこがあっても残さない）
+    for (var next = text.replace(/（[^（）]*）/g, ''); next !== text; next = text.replace(/（[^（）]*）/g, '')) text = next;
+    return text.split('。')[0];
   }
   // 文の頭が顔ぶれの名前なら、その歌手（長い名前を先に見る）
   function leadSinger(v, text) {

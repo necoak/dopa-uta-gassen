@@ -33,6 +33,16 @@
   function major() {
     return view().feed.filter(function (f) { return f.major; });
   }
+  // かっこの中を省いた文（かっこの中のかっこも）
+  function bare(text) {
+    for (var next = text.replace(/（[^（）]*）/g, ''); next !== text; next = text.replace(/（[^（）]*）/g, '')) text = next;
+    return text;
+  }
+  // 短い行が「…」で切れているか
+  function clipped(row) {
+    var n = row.querySelector('.feed-short');
+    return n.offsetHeight > 0 && n.scrollHeight > n.clientHeight + 1;
+  }
   function rowsOf(ctx) {
     return ctx.root.querySelectorAll('.feed [data-kind]');
   }
@@ -57,6 +67,39 @@
     return { ok: true, detail: '主な話 ' + want.length + '／' + view().feed.length + '行' };
   }, { screen: 'year' });
 
+  ui.registerSelfTest('年の進行：いちばん長くなる行（ケチ進行の一覧・取り消し・調整費）も、短い形が切れず、一覧は出ない', function (ctx) {
+    if (ctx.params && ctx.params.preset) return { ok: true, detail: '見本では見ない' };
+    var app = ui.app;
+    var keep = app.state;
+    var F = Dopa.config.feedTexts;
+    var fill = Dopa.calendar.fill;
+    var names = keep.singers.map(function (s) { return s.name; }).sort(function (a, b) { return b.length - a.length; });
+    var hosts = Dopa.config.plan.hosts;
+    var list = [fill(Dopa.config.cut.texts.host, { from: hosts[0].name, to: hosts[hosts.length - 1].name }), fill(Dopa.config.cut.texts.singer, { from: names[0], to: names[1] })].join(F.listSeparator);
+    var texts = [
+      fill(F.cut, { count: 2, list: list }),
+      fill(F.bookingReleased, { name: names[0], penalty: 1.3, rest: 2.5 }),
+      fill(F.orderAdjusted, { count: 8, amount: 10.4, tori: names[0], ootori: names[1] }),
+      fill(F.plan, { theme: Dopa.config.plan.themes[0].name, host: hosts[0].name }),
+    ];
+    var bad = null;
+    try {
+      app.state = Object.assign({}, keep, { feed: texts.map(function (t) { return Dopa.calendar.feedItem(keep.day, 'money', t, -10.4); }) });
+      ui.show('year');
+      var rows = ctx.root.querySelectorAll('.feed-line');
+      if (rows.length !== texts.length) bad = '行が ' + rows.length;
+      for (var i = 0; i < rows.length && !bad; i++) {
+        var short = rows[i].querySelector('.feed-short').textContent;
+        if (clipped(rows[i])) bad = '「' + short + '」が切れている';
+        else if (/[（）]/.test(short)) bad = '「' + short + '」にかっこの中が残っている';
+      }
+    } finally {
+      app.state = keep;
+      ui.show('year');
+    }
+    return bad || { ok: true, detail: texts.length + '行' };
+  });
+
   // 短い形：歌手の行は顔と名前が文の頭の歌手と同じ。数の札は文の中の「人気 72→77」のうしろの値。字はどれも、エンジンの文か config の label にある
   ui.registerSelfTest('年の進行：年表の短い形の「だれに・何が・いくつ」が、その行の文と食い違わない', function (ctx) {
     var want = major();
@@ -75,7 +118,8 @@
         if (name.textContent !== lead.name || face.getAttribute('data-sid') !== lead.id) return '「' + f.text + '」の歌手が ' + name.textContent;
         var what = rows[i].querySelector('.feed-what');
         if (f.kind === 'singer' && !f.alert && (!what || labels.indexOf(what.textContent) < 0)) return '「' + f.text + '」に、何があったかの短い字がない';
-      } else if (f.text.replace(/（[^（）]*）/g, '').indexOf(rows[i].querySelector('.feed-short').textContent) !== 0) return '「' + rows[i].querySelector('.feed-short').textContent + '」が文「' + f.text + '」の頭でない';
+      } else if (bare(f.text).indexOf(rows[i].querySelector('.feed-short').textContent) !== 0) return '「' + rows[i].querySelector('.feed-short').textContent + '」が文「' + f.text + '」の頭でない';
+      if (clipped(rows[i])) return '「' + rows[i].querySelector('.feed-short').textContent + '」が切れている';
       var chips = rows[i].querySelectorAll('.feed-chg');
       var pairs = f.text.match(/(人気|勢い) \d+→\d+/g) || [];
       if (chips.length !== pairs.length) return '「' + f.text + '」の数の札が ' + chips.length;

@@ -13520,7 +13520,9 @@ function storyCount(rows) {
 return rows.filter(function (f) { return f.kind !== 'month'; }).length;
 }
 function headline(text) {
-return text.replace(/（[^（）]*）/g, '').split('。')[0];
+
+for (var next = text.replace(/（[^（）]*）/g, ''); next !== text; next = text.replace(/（[^（）]*）/g, '')) text = next;
+return text.split('。')[0];
 }
 
 function leadSinger(v, text) {
