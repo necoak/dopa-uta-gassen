@@ -37,6 +37,10 @@
  },
  {
   "screen": "year",
+  "preset": "full"
+ },
+ {
+  "screen": "year",
   "preset": "fast"
  },
  {
@@ -374,6 +378,10 @@
  {
   "screen": "result",
   "preset": "retire"
+ },
+ {
+  "screen": "result",
+  "preset": "spending"
  },
  {
   "screen": "result",
