@@ -98,7 +98,7 @@
       ui.show('year');
     }
     return bad || { ok: true, detail: texts.length + '行' };
-  });
+  }, { screen: 'year' });
 
   // 短い形：歌手の行は顔と名前が文の頭の歌手と同じ。数の札は文の中の「人気 72→77」のうしろの値。字はどれも、エンジンの文か config の label にある
   ui.registerSelfTest('年の進行：年表の短い形の「だれに・何が・いくつ」が、その行の文と食い違わない', function (ctx) {
