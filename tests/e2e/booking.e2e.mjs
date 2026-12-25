@@ -319,7 +319,12 @@ const record = (browser) => browser.evaluate(() => {
   };
   look();
 });
-const readRecord = (browser) => browser.evaluate(() => window.__spin);
+// 全部止まった形が DOM に出てから、次の描画でまだ記録されていないことがある（機械が混んでいるとき）。記録が追いつくのを待ってから読む
+const readRecord = (browser) => browser.evaluate(async () => {
+  const end = performance.now() + 2000;
+  while (!window.__spin.some((x) => x.spin === 'done') && performance.now() < end) await new Promise((r) => requestAnimationFrame(r));
+  return window.__spin;
+});
 
 // エンジンが決めた結果（画面の字にしたもの）と、秒数の設定
 const spinsOf = (browser) => browser.evaluate(() => {

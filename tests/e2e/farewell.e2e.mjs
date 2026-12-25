@@ -1063,12 +1063,14 @@ sized('farewell show row grows', async (t) => {
     const log = window.__rows;
     const look = () => {
       const list = document.querySelector('.sh-list');
-      const now = document.querySelector('.sh-now[data-singing]');
-      if (!list || !now || Number(now.getAttribute('data-singing')) > index) { log.done = true; return; }
+      const now = document.querySelector('.sh-now');
+      // 大トリの出来が決まると、札は勝ち組の発表に替わる（data-singing がない）。その画面を離れるまで、大トリの行を見続ける
+      const singing = !now || !list ? null : now.hasAttribute('data-singing') ? Number(now.getAttribute('data-singing')) : list.children.length - 1;
+      if (singing === null || singing > index) { log.done = true; return; }
       log.frames++;
       const box = list.getBoundingClientRect();
-      const row = list.querySelector('.current');
-      if (Number(now.getAttribute('data-singing')) === index) {
+      const row = list.querySelector(`[data-index="${index}"]`);
+      if (singing === index) {
         if (document.querySelector('.show.is-spin')) log.spin = true;
         else log.legend = !!row.querySelector('.g-legend');
         const r = row.getBoundingClientRect();

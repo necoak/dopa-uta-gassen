@@ -2,6 +2,9 @@
 // - 空いた枠ごとに1行・札は3枚まで。札を押すと選ぶ／外す、1行に1人（別の札を押すと替わる）。主ボタンの組数とギャラは、選んだ札のとおり
 // - 「選んだ○組に頼む」→ 返事のリールが札の場所で1人ずつ回る。まだの人の返事・数・残りは、止まるまで出ない
 // - 断られた札は、その場に「断られた」で残る（押せない）。その行に頼める歌手がいなくなったら、次の候補に入れかわる
+// - 頼んでいない札が替わるのは、引退宣言・急上昇の歌手が控えに戻ったとき・予算に収まる人を出すとき・スポンサーの約束の行に要る人を出すときだけ
+//   （企画書16.8。docs/api.md 12.9 の F2〜F4）。
+//   残った札は動かない。替わった札の選びは消え、残った札の選びは残る（expectKept、offer swapped card・offer picks after release）
 // - 「くわしく」のシートで提示を替え、閉じて頼むと、その提示で頼む。取り消しは release、引退の歌手は farewell、そろったあとの待ちは notice の .e2e.mjs
 // - 回っている途中に押すと、残りの返事が全部出る。すぐの二度押しでは飛ばさない
 //
@@ -38,6 +41,9 @@ function sized(name, body) {
 // - two：約束のない2行で、1人目が断られ、2人目が受ける。予算に収まる
 // - three：約束のない1行の3人が、続けて断られる
 // - held：始めの札の1人が保留になる
+// - swap：約束のない2行で、1人目が受けて、その行の急上昇（か引退宣言）の歌手（名前が8字以上）が、ほかの行の2人目の札と入れかわる
+// - skipped：スポンサーの約束の行がある打診で、前の行の1人目が受けると、後ろの行の2人目が札から消える（頼む前に消える）
+// - release：取り消せる声がけ済みの歌手がいる。返すのは、空いた行ごとの1枚目
 async function toOffer({ app, browser, label }, want) {
   await app.open(`${PAGE}?seed=${SEED}`);
   await waitReady(browser);
@@ -57,7 +63,7 @@ async function toOffer({ app, browser, label }, want) {
       }
       return { out, t };
     };
-    const find = {
+    const find = (k) => ({
       two: (s, rows) => {
         for (const a of rows[0].cards) for (const b of rows[1].cards) {
           const r = ask(s, [a.singerId, b.singerId]);
@@ -73,14 +79,31 @@ async function toOffer({ app, browser, label }, want) {
         const c = rows.flatMap((r) => r.cards).find((x) => ask(s, [x.singerId]).out[0] === 'hold');
         return c ? [c.singerId] : null;
       },
-    }[w];
+      swap: (s, rows, skipped) => {
+        for (const row of rows) for (const a of row.cards) {
+          const r = ask(s, [a.singerId]);
+          if (r.out[0] !== 'accept') continue;
+          const v = E.view(r.t);
+          const left = v.offer.rows.filter((x) => !x.filledBy);
+          const now = left.flatMap((x) => x.cards.map((c) => c.singerId));
+          const long = left.some((x) => x.cards.some((c) => !rows.find((y) => y.key === x.key).cards.some((y) => y.singerId === c.singerId) && v.singers.find((y) => y.id === c.singerId).name.length >= 8));
+          if (!skipped && !long) continue;
+          const out = rows.slice(skipped ? rows.indexOf(row) + 1 : 0).filter((x) => x !== row).flatMap((x) => x.cards).find((c) => !now.includes(c.singerId));
+          if (out) return [a.singerId, out.singerId];
+        }
+        return null;
+      },
+      release: (s, rows) => (E.view(s).offer.booked.some((b) => b.release) ? rows.map((r) => r.cards[0].singerId) : null),
+      skipped: (s, rows) => find('swap')(s, rows, true),
+    })[k];
+    const need = { skipped: true }[w] || false; // 約束の行があってほしいか
     let ids = null;
     for (let n = 0; n < tries && !ids; n++) {
       if (n > 0) ui.startGame(from + n);
       if (!ui.drive((v, s) => s.year > 1 || s.phase === 'offer') || ui.app.state.year > 1) continue;
       const rows = E.view(ui.app.state).offer.rows;
-      if (rows.length < 2 || rows.some((r) => r.demand)) continue;
-      ids = find(ui.app.state, rows);
+      if (rows.length < 2 || rows.some((r) => r.demand) !== need) continue;
+      ids = find(w)(ui.app.state, rows);
     }
     if (!ids) return { error: `${w} の打診になるシードがない（seed ${from} から ${tries} 個）` };
     ui.app.events = [];
@@ -124,7 +147,7 @@ const read = (browser) => browser.evaluate(async () => {
         return { id: c.getAttribute('data-singer'), state: c.getAttribute('data-state'), picked: c.getAttribute('aria-pressed') === 'true', mark: !!c.querySelector('.sc-ok'), off: c.disabled, seen: seen(c), big: text('.sc-big', c), sub: text('.sc-sub', c), fee: c.getAttribute('data-fee'), marks: [...c.querySelectorAll('[data-mark]')].map((m) => m.textContent), at: [Math.round(b.left), Math.round(b.width)], y: Math.round(b.top), up: b.top - r.getBoundingClientRect().top };
       }),
     })),
-    engine: v.offer && v.offer.rows.map((r) => ({ key: r.key, filledBy: r.filledBy, cards: r.cards.map((c) => ({ id: c.singerId, state: c.state, std: c.refusal && { p: c.refusal.standard.pLabel, amount: ui.fmt.money(c.refusal.standard.amount), tenths: Math.round(c.refusal.standard.amount * 10) } })) })),
+    engine: v.offer && v.offer.rows.map((r) => ({ key: r.key, filledBy: r.filledBy, demand: r.demand, cards: r.cards.map((c) => ({ id: c.singerId, state: c.state, first: c.state === 'held' || c.boost !== null || !!(c.refusal && c.refusal.farewell), std: c.refusal && { p: c.refusal.standard.pLabel, amount: ui.fmt.money(c.refusal.standard.amount), tenths: Math.round(c.refusal.standard.amount * 10) } })) })),
     primary: text('.offer [data-primary]'),
     primarySeen: seen(document.querySelector('.offer [data-primary]')),
     auto: [...document.querySelectorAll('.offer [data-auto]')].map((b) => b.textContent),
@@ -159,6 +182,38 @@ function expectList(s) {
 const cardOf = (s, id) => s.rows.flatMap((r) => r.cards).find((c) => c.id === id);
 const rowOf = (s, id) => s.rows.find((r) => r.cards.some((c) => c.id === id));
 const place = (c) => [c.id, ...c.at, Math.round(c.up)];
+
+// 頼む（取り消す）前 s とあと a で、決まっていない行の札の残り方を見る（企画書16.8）。ids は頼んだ歌手。返すのは替わった札の数
+// - 残った札（断られた札も）は、同じ行の同じ場所。断られた札・保留の札は消えない
+// - 替わって入った札は、どれも訳がある：引退宣言・急上昇（・保留）の歌手が別の札から移った（決まった行から控えに戻った）か、
+//   ほかに予算に収まる頼める札がないので、収まる人が入ったか、スポンサーの約束の行に当てはまる人が入った（その行へ移った人のあとに入った）か
+// - 札が替わった行だけに「○枚入れかわった」と出る
+function expectKept(s, a, ids = []) {
+  const eng = (q, id) => q.engine.flatMap((r) => r.cards).find((c) => c.id === id);
+  const old = new Set(s.rows.flatMap((r) => r.cards.map((c) => c.id)));
+  const open = a.rows.filter((r) => !a.engine.find((e) => e.key === r.key).filledBy);
+  const isNew = (r, c) => !s.rows.find((x) => x.key === r.key)?.cards.some((x) => x.id === c.id);
+  const tenthsLeft = Math.round(a.left * 10);
+  const stayFit = open.some((r) => r.cards.some((c) => !isNew(r, c) && ['free', 'held'].includes(c.state) && eng(a, c.id).std.tenths <= tenthsLeft));
+  let changed = 0;
+  for (const r of open) {
+    const was = s.rows.find((x) => x.key === r.key);
+    if (!was) continue; // 取り消して増えた行
+    const fresh = r.cards.filter((c) => isNew(r, c));
+    const gone = was.cards.filter((c) => !r.cards.some((x) => x.id === c.id));
+    expect(r.cards.filter((c) => !fresh.includes(c)).map(place)).toEqual(was.cards.filter((c) => !gone.includes(c)).map(place));
+    for (const c of gone) expect([c.id, ids.includes(c.id), c.state]).toEqual([c.id, false, 'free']);
+    for (const c of fresh) {
+      const moved = eng(a, c.id).first && old.has(c.id);
+      const budget = !stayFit && eng(a, c.id).std.tenths <= tenthsLeft;
+      const promise = a.engine.some((e) => e.demand && (e.key === r.key || e.cards.some((x) => gone.some((g) => g.id === x.id))));
+      expect([c.id, moved || budget || promise]).toEqual([c.id, true]);
+    }
+    expect(r.right).toBe(!fresh.length ? null : fresh.length < r.cards.length ? `${fresh.length}枚入れかわった` : '次の候補に入れかわった');
+    changed += fresh.length;
+  }
+  return changed;
+}
 
 // 返事が全部出て、選ぶ場面に戻るまで待つ
 const waitList = (browser) => browser.evaluate(async () => {
@@ -245,7 +300,7 @@ sized('offer pick and ask', async (t) => {
   expect([cardOf(a, no).state, cardOf(a, no).big, cardOf(a, no).off]).toEqual(['declined', '断られた', true]);
   expect([cardOf(a, yes).state, cardOf(a, yes).big]).toEqual(['cast', '決定']);
   for (const id of [no, yes]) expect(place(cardOf(a, id))).toEqual(place(cardOf(s, id)));
-  expect(rowOf(a, no).cards.map(place)).toEqual(rowOf(s, no).cards.map(place)); // 断られた行は、だれも動かない・替わらない
+  expectKept(s, a, [no, yes]); // 頼んでいない札が替わるのは、訳のあるときだけ
   expect(Math.round(a.left * 10)).toBe(Math.round(s.left * 10) - s.engine.flatMap((r) => r.cards).find((c) => c.id === yes).std.tenths);
   expect(a.rows.flatMap((r) => r.cards).some((c) => c.picked)).toBe(false);
   // 断られた札を押しても、選ばれない
@@ -277,7 +332,7 @@ sized('offer row changes after three', async (t) => {
     expect([a.left, a.count]).toEqual([s.left, s.count]);
     const now = a.rows.find((r) => r.key === row.key);
     if (i < 2) {
-      expect(now.cards.map(place)).toEqual(row.cards.map(place));
+      expect(now.cards.map(place)).toEqual(row.cards.map(place)); // だれも受けていないので、控えに戻る人も予算の動きもない＝替わらない
       expect(now.cards.filter((c) => c.state === 'declined').map((c) => c.id).sort()).toEqual(ids.slice(0, i + 1).sort());
       expect(now.right).toBe(null);
       continue;
@@ -285,7 +340,7 @@ sized('offer row changes after three', async (t) => {
     expect(now.cards.filter((c) => ids.includes(c.id))).toEqual([]); // 3人とも入れかわった
     expect(now.cards.some((c) => c.state === 'free')).toBe(true); // また頼める
     expect(now.right).toBe('次の候補に入れかわった');
-    expect(a.rows.filter((r) => r.key !== row.key).map((r) => r.cards.map(place))).toEqual(s.rows.filter((r) => r.key !== row.key).map((r) => r.cards.map(place))); // ほかの行はそのまま
+    for (const r of s.rows) if (r.key !== row.key) expect(a.rows.find((x) => x.key === r.key).cards.map(place)).toEqual(r.cards.map(place)); // だれも受けていないので、ほかの行はそのまま
   }
 });
 
@@ -397,7 +452,68 @@ sized('offer skip', async (t) => {
   expect(taps.length).toBe(4);
   expect(taps[3].on).toMatch(/^おまかせ/);
   expect(taps[3].at - taps[3].doneAt).toBeLessThan(st[2]);
-  expect(rowOf(a, ids[0]).cards.map(place)).toEqual(rowOf(s, ids[0]).cards.map(place));
+  expect(place(cardOf(a, ids[0]))).toEqual(place(cardOf(s, ids[0])));
+  expectKept(s, a, ids);
+});
+
+// ある歌手が受けると、頼んでいない札が替わるとき。ほかの札は動かず、選びも残らない
+// - swap：控えに戻った急上昇（引退宣言）の歌手が、ほかの行の札と入れかわる
+// - skipped：約束の行の札が替わり、いっしょに選んでいた2人目が、頼む前に札から消える：2人目には頼まない（頼んだことにもならない）
+// 名前が切れないことも、ふつうの動きの設定で見る（動きを減らす設定だけで見ると、入れかわりの枠の太さを見落とす）
+sized('offer swapped card', async (t) => {
+  const { browser } = t;
+  for (const want of ['swap', 'skipped']) {
+    const [yes, out] = await toOffer(t, want);
+    await browser.emulateMedia({ reducedMotion: 'no-preference' });
+    const s = await read(browser);
+    expectList(s);
+    if (want === 'skipped') await browser.locator(card(out)).click();
+    await browser.locator(card(yes)).click();
+    expect((await read(browser)).primary).toMatch(want === 'skipped' ? /^選んだ2組に頼む/ : /^選んだ1組に頼む/);
+    await browser.locator(PRIMARY).click();
+    expect(await waitList(browser)).toBe(true);
+    const a = await read(browser);
+    expectList(a);
+    expect(a.events).toEqual([{ id: yes, fee: 'standard', answer: 'accept' }]);
+    expect(cardOf(a, out) && rowOf(a, out).key === rowOf(s, out).key).toBeFalsy();
+    expect(expectKept(s, a, [yes])).toBeGreaterThan(want === 'swap' ? 0 : -1); // 約束の行では、消えるだけで足りることがある
+    expect(a.rows.flatMap((r) => r.cards).filter((c) => c.picked)).toEqual([]);
+    expect(a.primary).toMatch(/^おまかせ/);
+    const names = await browser.evaluate(() => [...document.querySelectorAll('.offer [data-row] [data-singer] [data-sname]')].map((n) => {
+      const g = document.createRange();
+      g.selectNodeContents(n);
+      const q = g.getBoundingClientRect();
+      const b = n.closest('.fitn').getBoundingClientRect(); // 名前を切り取る箱（長い名前は、この幅まで字を詰める）
+      return { name: n.textContent, over: b.width < 1 || q.left < b.left - 0.5 || q.right > b.right + 0.5 };
+    }));
+    expect(names.length).toBeGreaterThan(0);
+    expect(names.filter((n) => n.over).map((n) => n.name)).toEqual([]);
+    await browser.emulateMedia({ reducedMotion: 'reduce' });
+  }
+});
+
+// 選んだまま、声がけを取り消す（行が増えて、ほかの札が替わることがある）：残った札の選びは残り、消えた札の選びだけが消える
+sized('offer picks after release', async (t) => {
+  const { browser } = t;
+  const ids = await toOffer(t, 'release');
+  for (const id of ids) await browser.locator(card(id)).click();
+  const s = await read(browser);
+  expectList(s);
+  const pickedOf = (q) => q.rows.flatMap((r) => r.cards).filter((c) => c.picked).map((c) => c.id);
+  expect(pickedOf(s).sort()).toEqual([...ids].sort());
+  const id = await browser.evaluate(() => globalThis.Dopa.engine.view(globalThis.Dopa.ui.app.state).offer.booked.find((b) => b.release).singerId);
+  await browser.locator(`.offer [data-booked][data-info="${id}"]`).click();
+  const button = `.sg-sheet-wrap [data-release="${id}"][data-confirm]`;
+  await browser.locator(button).click();
+  await browser.evaluate(async () => { const ui = globalThis.Dopa.ui; while (performance.now() < ui.releaseAsk.at() + ui.notice.tapGuardMs + 10) await new Promise((r) => setTimeout(r, 10)); });
+  await browser.locator(button).click();
+  const a = await read(browser);
+  expectList(a);
+  expect(a.rows.length).toBe(s.rows.length + 1);
+  expectKept(s, a);
+  const stay = ids.filter((x) => rowOf(a, x) && rowOf(a, x).key === rowOf(s, x).key);
+  expect(pickedOf(a).sort()).toEqual(stay.sort());
+  expect(a.primary).toMatch(stay.length ? new RegExp(`^選んだ${stay.length}組に頼む`) : /^おまかせ/);
 });
 
 // どの年・どの状態でも、1行の札は3枚まで（ユーザーの決定。画面の札を数える）。始めと、1人ずつ頼んでいった途中の全部で見る。
