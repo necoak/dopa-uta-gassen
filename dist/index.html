@@ -1075,9 +1075,10 @@ timeLabel: '{h}:{mm}',
 
 
 
+
 const feedTexts = {
 budgetDecided: '今年の予算 {amount}億円が下りた',
-budgetDecidedPenalty: '今年の予算 {amount}億円が下りた（前の年の差し引き {penalty}億円）',
+budgetDecidedPenalty: '今年の予算 {amount}億円、前の年の差し引き −{penalty}億円',
 
 plan: '企画「{theme}」・司会は{host}',
 sponsor: '{names}と契約（協賛 {amount}億円）',
@@ -1104,8 +1105,8 @@ bookingHit: '{count}組に声をかけ、{hits}組が当たり（視聴率の上
 bookingNone: '声がけはせずに進む',
 
 
-bookingReleased: '{name}への声がけを取り消した（違約金 {penalty}億円。残り {rest}億円は払わない）',
-orderAdjusted: '曲順を発表した（トリは{tori}、大トリは{ootori}）。約束の枠から動かした{count}組に調整費 {amount}億円',
+bookingReleased: '{name}への声がけを取り消し、違約金 {penalty}億円・払わずに済む残り {rest}億円',
+orderAdjusted: '曲順を発表し、約束の枠から動かした{count}組に調整費 {amount}億円（トリは{tori}、大トリは{ootori}）',
 
 
 newsBoom: '{name}の新商品が大ヒット。追加の協賛',
@@ -1117,12 +1118,12 @@ guestMissed: '{what}の{name}の中継出演の話が来たが、予算が足り
 cut: 'ケチ進行：{list}',
 
 order: '曲順を発表した（トリは{tori}、大トリは{ootori}）',
-show: '本番が終わった（平均視聴率 {avg}%・{winner}）',
+show: '本番が終わり、平均視聴率 {avg}%・{winner}',
 
 
-retireBooked: '{name}が今年で引退すると発表。声がけ済みなので、この番組がラストステージになる',
-retireAway: '{name}が今年で引退すると発表。最後の舞台はほかの場に決まり、この番組には出ない（声がけ料は戻り、残りも払わない。合わせて{amount}億円）',
-retireFree: '{name}が今年で引退すると発表。最後の舞台はまだ決まっていない',
+retireBooked: '{name}が今年で引退すると発表、この番組がラストステージに。声がけ済みなので、ここを最後の舞台に選んでくれた',
+retireAway: '{name}が今年で引退すると発表、この番組には出ない。最後の舞台はほかの場に決まった（声がけ料は戻り、残りも払わない。合わせて{amount}億円）',
+retireFree: '{name}が今年で引退すると発表、最後の舞台はまだ決まっていない',
 winners: { shu: '朱組の勝ち', gin: '銀組の勝ち', draw: '引き分け' },
 closed: {
 stage: '演出の発注を終えた',
@@ -11915,12 +11916,16 @@ return String(v === null || v === undefined ? '' : v).replace(/[^A-Za-z0-9-]/g, 
 }
 
 
+
+var faceCache = {};
 ui.singerFace = function (s, opts) {
 var o = opts || {};
 var sizeKey = SIZES[o.size] ? o.size : 's';
 var size = SIZES[sizeKey];
 var face = s && s.face && typeof s.face === 'object' ? s.face : null;
 var genre = safe(s && s.genre);
+var cacheKey = [sizeKey, genre, ui.faceCode(face), safe(s && s.id)].join('|');
+if (faceCache[cacheKey]) return faceCache[cacheKey].cloneNode(true);
 var grid = paint(face);
 
 var rects = ['<rect class="px-b" x="0" y="0" width="' + GRID + '" height="' + GRID + '"></rect>'];
@@ -11940,7 +11945,8 @@ x = end;
 var box = document.createElement('span');
 box.innerHTML = '<svg class="sface sface-' + sizeKey + ' g-' + (genre || 'none') + '" viewBox="0 0 ' + GRID + ' ' + GRID + '" width="' + size + '" height="' + size +
 '" shape-rendering="crispEdges" aria-hidden="true" focusable="false" data-face="' + safe(ui.faceCode(face)) + '" data-genre="' + genre + '" data-sid="' + safe(s && s.id) + '">' + rects.join('') + '</svg>';
-return box.firstChild;
+faceCache[cacheKey] = box.firstChild;
+return box.firstChild.cloneNode(true);
 };
 
 
@@ -13208,6 +13214,7 @@ return p && typeof p.now === 'function' ? p.now() : Date.now();
 
 var enteredAt = null;
 var stepping = false;
+var tickAt = null;
 function tooSoon(e) {
 return enteredAt !== null && ui.notice.tooSoon(enteredAt, e);
 }
@@ -13248,7 +13255,9 @@ return;
 }
 var v = Dopa.engine.view(ui.app.state);
 run.wait = ui.pace.wait(stepSeconds(v));
-run.timer = setTimeout(tick, run.wait);
+
+var used = stepping && tickAt !== null ? Math.min(now() - tickAt, run.wait / 2) : 0;
+run.timer = setTimeout(tick, run.wait - used);
 }
 
 
@@ -13316,6 +13325,7 @@ stepping = false;
 
 function tick() {
 run.timer = null;
+tickAt = now();
 if (!ui.app.state || ui.app.state.phase !== 'year') return;
 mid = null;
 ui.newYearNotice.clear();

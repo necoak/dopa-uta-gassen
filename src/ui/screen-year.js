@@ -143,6 +143,7 @@
   // 自動の1歩（tick）と、止める・早送りの描き直し（redraw）では変えない
   var enteredAt = null;
   var stepping = false;
+  var tickAt = null; // いまの1歩を始めた時刻
   function tooSoon(e) {
     return enteredAt !== null && ui.notice.tooSoon(enteredAt, e);
   }
@@ -183,7 +184,9 @@
     }
     var v = Dopa.engine.view(ui.app.state);
     run.wait = ui.pace.wait(stepSeconds(v));
-    run.timer = setTimeout(tick, run.wait);
+    // 自動の1歩のあとは、その1歩の計算と描き直しにかかった分を引く（年表が長くなっても、歩みの間が予定より延びていかない）
+    var used = stepping && tickAt !== null ? Math.min(now() - tickAt, run.wait / 2) : 0;
+    run.timer = setTimeout(tick, run.wait - used);
   }
 
   // 1歩の待ち（秒）：config.timing の進み方の秒数。年をまたいだ知らせが出ているあいだ（4月1日）は、知らせの秒数
@@ -251,6 +254,7 @@
 
   function tick() {
     run.timer = null;
+    tickAt = now();
     if (!ui.app.state || ui.app.state.phase !== 'year') return;
     mid = null; // 年の途中の知らせも、次の1歩で消す（T-712）
     ui.newYearNotice.clear(); // 年をまたいだ知らせは、最初の1歩で消す（T-607。止めずに、知らせの秒数まで待ってから進む＝stepSeconds）

@@ -141,12 +141,16 @@
   }
 
   // SVG は文字列から作る（HTML の解析が SVG の要素にする。名前空間の URL を成果物に書かない＝外部参照の検査に通す）
+  // 同じ顔・大きさの絵は使い回す（年表は1歩ごとに描き直すので、毎回作ると重い）
+  var faceCache = {};
   ui.singerFace = function (s, opts) {
     var o = opts || {};
     var sizeKey = SIZES[o.size] ? o.size : 's';
     var size = SIZES[sizeKey];
     var face = s && s.face && typeof s.face === 'object' ? s.face : null;
     var genre = safe(s && s.genre);
+    var cacheKey = [sizeKey, genre, ui.faceCode(face), safe(s && s.id)].join('|');
+    if (faceCache[cacheKey]) return faceCache[cacheKey].cloneNode(true);
     var grid = paint(face);
     // 同じ色の横の並びを1つの rect にする（行ごと）。地（b）は全体を1枚で先に塗る
     var rects = ['<rect class="px-b" x="0" y="0" width="' + GRID + '" height="' + GRID + '"></rect>'];
@@ -166,7 +170,8 @@
     var box = document.createElement('span');
     box.innerHTML = '<svg class="sface sface-' + sizeKey + ' g-' + (genre || 'none') + '" viewBox="0 0 ' + GRID + ' ' + GRID + '" width="' + size + '" height="' + size +
       '" shape-rendering="crispEdges" aria-hidden="true" focusable="false" data-face="' + safe(ui.faceCode(face)) + '" data-genre="' + genre + '" data-sid="' + safe(s && s.id) + '">' + rects.join('') + '</svg>';
-    return box.firstChild;
+    faceCache[cacheKey] = box.firstChild;
+    return box.firstChild.cloneNode(true);
   };
 
   // ---- 声がけの枠の札（T-709。7U1。企画書16.2） ----

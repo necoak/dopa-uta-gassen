@@ -1021,9 +1021,10 @@
   // 履歴の文のひな形（docs/api.md 6節 eventClosed.summary・feedItem.text。T-103）。{amount}・{penalty} は億円の数。
   // closed は、中身をまだ作っていないイベントの仮の素通り（T-103）で閉じたときの文。各タスクで中身を入れたら、そのタスクの文に替える
   // =========================================================================
+  // 年表の短い形（企画書15.4。T-610）は「かっこの中と2文目から」を省く。だから、1文目のかっこの外だけで意味が変わらないように書く
   const feedTexts = {
     budgetDecided: '今年の予算 {amount}億円が下りた',
-    budgetDecidedPenalty: '今年の予算 {amount}億円が下りた（前の年の差し引き {penalty}億円）',
+    budgetDecidedPenalty: '今年の予算 {amount}億円、前の年の差し引き −{penalty}億円',
     // 企画会議・スポンサー営業・演出の発注を閉じたときの文（T-104。見本の文）。{theme}・{host}・{names} は名前、{amount} は億円
     plan: '企画「{theme}」・司会は{host}',
     sponsor: '{names}と契約（協賛 {amount}億円）',
@@ -1050,8 +1051,8 @@
     bookingNone: '声がけはせずに進む',
     // 約束を破ったときの文（T-704。企画書16.3）。bookingReleased は打診の画面で取り消したとき（{penalty} 違約金、{rest} 払わなくなった残り）、
     // orderAdjusted は曲順の確定で枠を動かしたとき（order の代わり。{count} 動かした組の数、{amount} 調整費の合計。億円）
-    bookingReleased: '{name}への声がけを取り消した（違約金 {penalty}億円。残り {rest}億円は払わない）',
-    orderAdjusted: '曲順を発表した（トリは{tori}、大トリは{ootori}）。約束の枠から動かした{count}組に調整費 {amount}億円',
+    bookingReleased: '{name}への声がけを取り消し、違約金 {penalty}億円・払わずに済む残り {rest}億円',
+    orderAdjusted: '曲順を発表し、約束の枠から動かした{count}組に調整費 {amount}億円（トリは{tori}、大トリは{ootori}）',
     // スポンサーのニュース・急な話・ケチ進行を閉じたときの文（T-106。見本の文）。{name} はスポンサー・出演者の名前、
     // {replacement} は代わりのスポンサーの名前、{what} は急な話の出演者の説明、{list} はケチ進行でやったこと（listSeparator でつなぐ）
     newsBoom: '{name}の新商品が大ヒット。追加の協賛',
@@ -1063,12 +1064,12 @@
     cut: 'ケチ進行：{list}',
     // 曲順の発表・本番を閉じたときの文（T-108。見本の文）。{tori}・{ootori} はトリ・大トリの歌手の名前、{avg} は平均視聴率（%）、{winner} は勝った組の言い方
     order: '曲順を発表した（トリは{tori}、大トリは{ootori}）',
-    show: '本番が終わった（平均視聴率 {avg}%・{winner}）',
+    show: '本番が終わり、平均視聴率 {avg}%・{winner}',
     // 引退宣言（企画書16.5。T-705。{name} は歌手の名前、{amount} は戻る声がけ料と払わなくなる残りの合計。億円）。
     // retireBooked は声がけしていてラストステージになるとき、retireAway は声がけしていたが来ないとき、retireFree は声がけしていないとき
-    retireBooked: '{name}が今年で引退すると発表。声がけ済みなので、この番組がラストステージになる',
-    retireAway: '{name}が今年で引退すると発表。最後の舞台はほかの場に決まり、この番組には出ない（声がけ料は戻り、残りも払わない。合わせて{amount}億円）',
-    retireFree: '{name}が今年で引退すると発表。最後の舞台はまだ決まっていない',
+    retireBooked: '{name}が今年で引退すると発表、この番組がラストステージに。声がけ済みなので、ここを最後の舞台に選んでくれた',
+    retireAway: '{name}が今年で引退すると発表、この番組には出ない。最後の舞台はほかの場に決まった（声がけ料は戻り、残りも払わない。合わせて{amount}億円）',
+    retireFree: '{name}が今年で引退すると発表、最後の舞台はまだ決まっていない',
     winners: { shu: '朱組の勝ち', gin: '銀組の勝ち', draw: '引き分け' }, // {winner} の言い方（組のキーと draw）
     closed: {
       stage: '演出の発注を終えた',
