@@ -486,7 +486,8 @@
     f = await boot(run1);
     qs(f, '[data-resume]').click();
     f.contentWindow.Storage.prototype.setItem = function () { throw new Error('QuotaExceededError'); };
-    const pm = await autopilot(f, null, 60000);
+    // 上限は止まったままを見つけるためのもの（回512 で 60秒 → 120秒。出演交渉のスロット（16.8）が増え、動きあり（normal）の7年の通しが 62秒かかる）
+    const pm = await autopilot(f, null, 120000);
     if (pm !== 'title' || errs(f).length) fail('m7 遊んでいる最中に書けなくなった：' + pm + ' ' + errs(f).join('|'));
     else note('m7 続きから始めて、途中から setItem が例外 → ending・タイトルへ まで例外なし');
     f.remove();

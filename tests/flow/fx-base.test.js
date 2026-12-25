@@ -182,11 +182,12 @@ test('ui.pace.fastForward は config.timing.fastForward（画面だけの定数�
 });
 
 // ---- ui.sound ----
-const TEN = ['tick', 'stop', 'win', 'jackpot', 'miss', 'event', 'alarm', 'cheer', 'fanfare', 'low'];
+// api.md 9節の案の10個と、出演交渉のリーチの音 reach（企画書16.8・T-718。回512 で足した。足りないのも余るのも不合格のまま）
+const NAMES = ['tick', 'stop', 'win', 'jackpot', 'miss', 'event', 'alarm', 'cheer', 'fanfare', 'low', 'reach'];
 
-test('ui.sound：10の効果音の名前は案のとおり。知らない名前は例外', () => {
+test('ui.sound：効果音の名前は案の10個と出演交渉の reach。知らない名前は例外', () => {
   const { ui } = loadFx({ active: true });
-  assert.deepEqual([...ui.sound.names].sort(), [...TEN].sort());
+  assert.deepEqual([...ui.sound.names].sort(), [...NAMES].sort());
   assert.throws(() => ui.sound.cue('nope'), /効果音/);
 });
 
@@ -251,10 +252,10 @@ test('ui.sound：見本（ui.still）と ?selftest では、タップがあっ�
   assert.equal(ui.sound.log[0].played, true);
 });
 
-test('ui.sound：10の効果音はどれも鳴らせて（played）、鳴らす長さは 1.5 秒以内（発振器の止める時刻。余白 0.06 を許す）。tick は長さを渡しても 1.5 秒で切る', () => {
+test('ui.sound：効果音はどれも鳴らせて（played）、鳴らす長さは 1.5 秒以内（発振器の止める時刻。余白 0.06 を許す）。tick は長さを渡しても 1.5 秒で切る', () => {
   const { ui, log, fire } = loadFx({ active: true });
   fire('pointerdown');
-  for (const n of TEN) {
+  for (const n of NAMES) {
     log.stops.length = 0;
     ui.sound.cue(n, n === 'tick' ? { seconds: 6 } : {});
     const e = ui.sound.log[0];

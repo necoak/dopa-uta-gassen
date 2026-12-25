@@ -10,6 +10,7 @@
 // 回404-1（T-620 の新しい動きに合わせた。D-072 (k2)(k3)）：打診のそろったあと・本番の全員のあと・ケチ進行で0以上に戻ったあとも知らせだけの画面（押さない。0タップ）。最少は offer 1（おまかせ）、
 //   show 0、cut 1（「おまかせで削る」）。本番は「結果へ」を押さず、本物のタイマー（5ms）で自分で結果へ進むのを待つ（全員のあとで進まなければ不合格）。
 // 回409（T-701。M7）：企画書16.1 で育成スピンがなくなった。train の最少（1）を消し、train の画面が出たら不合格にする。2社のシードは 17・654・1091、0社は 4・6（どちらもケチ進行を通る）に探し直した。
+// 回512：T-708 の値で 4・6 がケチ進行を通らなくなった（合格のまま、「おまかせで削る」の確かめが空だった）ので、0社は 57・59（どちらも1年目にケチ進行。2つで全画面に出会う）に探し直した。
 // 使い方（式のひな形。__SEEDS__・__SPON__・__RETIRE__・__EVERY__・__STOP__・__SEARCH__・__WANT__ を sed で替えて scratchpad に置き、shot の --eval に渡す）：
 //   sed -e "s/__SEEDS__/[17,654,1091]/" -e "s/__SPON__/2/" -e "s/__RETIRE__/0/" -e "s/__EVERY__/1/" -e "s/__STOP__/0/" -e "s/__SEARCH__/0/" \
 //       -e "s/__WANT__/['title','year','budget','plan','sponsor','booking','news','offer','stage','guest','cut','announce','trouble','order','show','result','ending']/g" \
@@ -160,7 +161,9 @@
       qs(f, '[data-primary]').click();
       await atStart();
       let guard = 0; const t0 = Date.now();
-      while (Date.now() - t0 < 120000 && guard++ < 200000) {
+      // 1シードの上限は止まったままを見つけるためのもの（回512 で 120秒 → 240秒。春の出演交渉のスロット（16.8。1回約13秒）が増え、動きあり（normal）の6年の
+      // 通しが 139秒かかる。1リールの待ちの上限 40秒はそのまま）
+      while (Date.now() - t0 < 240000 && guard++ < 200000) {
         const sc = scr(f); const st = stateOf(f);
         seen[sc] = 1; all[sc] = (all[sc] || 0) + 1;
         if (sc === 'title') break;
