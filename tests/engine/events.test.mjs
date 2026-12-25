@@ -724,7 +724,7 @@ test('cut の proceed：残りが0以上のときだけ。eventClosed（key cut�
   assert.deepEqual(plain(r.events.map((e) => e.type)), ['eventClosed', 'fed']);
   assert.equal(r.events[0].key, 'cut');
   assert.equal(r.events[0].next, 'year');
-  assert.equal(r.events[0].summary, config.feedTexts.cut.replace('{list}', labels.join(config.feedTexts.listSeparator)));
+  assert.equal(r.events[0].summary, config.feedTexts.cut.replace('{count}', String(labels.length)).replace('{list}', labels.join(config.feedTexts.listSeparator)));
   assert.equal(r.events[0].delta, gain);
   assert.equal(r.events[1].items[0].kind, 'money');
   assert.equal(r.state.phase, 'year');

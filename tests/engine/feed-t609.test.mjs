@@ -151,7 +151,7 @@ test('(3) 声がけしていない歌手でも急上昇は主な話。何も選�
   assert.deepEqual(flags(broken), [true, true]);
   s = run(U, s, (x) => x.phase === 'offer');
   const r = step(U, s, U.actions(s).find((a) => a.type === 'releaseBooking'));
-  const released = fedOf(r).find((x) => x.text.includes('声がけを取り消し'));
+  const released = fedOf(r).find((x) => x.text.includes('声がけ取り消し'));
   assert.deepEqual(flags(released), [true, false]);
 });
 

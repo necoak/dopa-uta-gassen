@@ -830,7 +830,7 @@
       picked.map((x) => ({ key: 'stage', id: x.id, label: Dopa.calendar.fill(labels.stage, { name: x.name }), value: x.cost })),
     );
     const amount = m.stageCost(state.choices.stage);
-    const summary = Dopa.calendar.fill(texts.stage, { names: names(picked.map((x) => x.name)), amount });
+    const summary = Dopa.calendar.fill(texts.stage, { count: picked.length, names: names(picked.map((x) => x.name)), amount });
     closeEvent(state, events, { kind: 'money', summary, delta: -amount });
   }
 
@@ -1061,7 +1061,7 @@
     const config = Dopa.config;
     const c = state.cutting;
     state.cutting = null;
-    const summary = Dopa.calendar.fill(config.feedTexts.cut, { list: names(c.done) });
+    const summary = Dopa.calendar.fill(config.feedTexts.cut, { count: c.done.length, list: names(c.done) });
     closeEvent(state, events, { kind: 'money', summary, delta: c.gain });
   }
 

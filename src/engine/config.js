@@ -1032,7 +1032,7 @@
     // T-707（企画書15.6）。{name} はスポンサー、{text} は縛りの文（sponsor.bindTexts）。sponsorNominee は契約したときの指名の行、sponsorBroken は縛りを破って降りられたときの行
     sponsorNominee: '{name}の指名：{text}',
     sponsorBroken: '約束を守れず、{name}が番組を降りた：{text}',
-    stage: '演出：{names}（{amount}億円）',
+    stage: '演出を{count}つ発注（{names}。{amount}億円）',
     stageNone: '演出は最低限で',
     listSeparator: '・', // 名前を並べるときの区切り
     // 歌手の打診・出場歌手の発表を閉じたときの文（T-105。見本の文）。{count} は組の数、{amount} は億円、{buzz} は注目度
@@ -1051,17 +1051,17 @@
     bookingNone: '声がけはせずに進む',
     // 約束を破ったときの文（T-704。企画書16.3）。bookingReleased は打診の画面で取り消したとき（{penalty} 違約金、{rest} 払わなくなった残り）、
     // orderAdjusted は曲順の確定で枠を動かしたとき（order の代わり。{count} 動かした組の数、{amount} 調整費の合計。億円）
-    bookingReleased: '{name}への声がけを取り消し、違約金 {penalty}億円・払わずに済む残り {rest}億円',
-    orderAdjusted: '曲順を発表し、約束の枠から動かした{count}組に調整費 {amount}億円（トリは{tori}、大トリは{ootori}）',
+    bookingReleased: '{name}の声がけ取り消し、違約金 {penalty}億円。払わずに済む残りは {rest}億円',
+    orderAdjusted: '{count}組の枠を動かし、調整費 {amount}億円。曲順を発表した（トリは{tori}、大トリは{ootori}）',
     // スポンサーのニュース・急な話・ケチ進行を閉じたときの文（T-106。見本の文）。{name} はスポンサー・出演者の名前、
     // {replacement} は代わりのスポンサーの名前、{what} は急な話の出演者の説明、{list} はケチ進行でやったこと（listSeparator でつなぐ）
     newsBoom: '{name}の新商品が大ヒット。追加の協賛',
-    newsScandal: '{name}で不祥事。番組のスポンサーを降りた',
-    newsScandalFound: '{name}で不祥事。番組のスポンサーを降りた（代わりに{replacement}）',
-    guestInvited: '{what}の{name}を中継で呼ぶ',
-    guestPassed: '{what}の{name}の話は見送った',
-    guestMissed: '{what}の{name}の中継出演の話が来たが、予算が足りず見送った', // 残りが出演料に足りないとき（画面は開かない）
-    cut: 'ケチ進行：{list}',
+    newsScandal: '{name}が不祥事で降りた。番組のスポンサーが1社減った',
+    newsScandalFound: '{name}が不祥事で降り、代わりに{replacement}',
+    guestInvited: '{name}を中継で呼ぶ（{what}）',
+    guestPassed: '{name}の中継の話は見送った（{what}）',
+    guestMissed: '予算が足りず見送った：{name}の中継（{what}の話が来ていた）', // 残りが出演料に足りないとき（画面は開かない）
+    cut: 'ケチ進行で{count}つ削った（{list}）',
     // 曲順の発表・本番を閉じたときの文（T-108。見本の文）。{tori}・{ootori} はトリ・大トリの歌手の名前、{avg} は平均視聴率（%）、{winner} は勝った組の言い方
     order: '曲順を発表した（トリは{tori}、大トリは{ootori}）',
     show: '本番が終わり、平均視聴率 {avg}%・{winner}',
@@ -1178,9 +1178,9 @@
       tabloidBuzz: '{name}に週刊誌の報道。騒がれたぶん注目される（勢い {before}→{after}）',
       agency: '{name}に事務所とのトラブルの報道',
       shrink: '{name}が{kind}で降板。枠を詰めた',
-      substitute: '{name}が{kind}で降板。代役は{sub}（{amount}億円）',
+      substitute: '{name}が{kind}で降板、代役は{sub}（{amount}億円）',
       // T-706：打診の前の活動自粛の知らせ（{deposit} 戻らない声がけ料、{rest} 払わなくなった残り。億円）。打診のあとは上の shrink・substitute
-      suspended: '{name}が週刊誌の報道を受けて活動自粛。この番組には出ず、枠が1つ空いた（声がけ料 {deposit}億円は戻らない。残り {rest}億円は払わない）',
+      suspended: '{name}が活動自粛、この番組には出ない。週刊誌の報道を受けたもので、枠が1つ空いた（声がけ料 {deposit}億円は戻らない。残り {rest}億円は払わない）',
     },
   };
 
