@@ -225,10 +225,21 @@
   font-size: var(--fs-label);
   line-height: 1.5;
 }
-/* お金の使いみちのまとめの行（T-611）：押すと内訳 */
+/* お金の使いみち（T-611）：「内訳」の行を押す高さにするので、ほかの行も同じ高さにそろえる（H-078） */
+.rs-block[data-block="spending"] > .rs-lines > .rs-line,
 .rs-group summary {
   align-items: center;
   min-height: var(--tap-min);
+}
+.rs-block[data-block="spending"] > .rs-lines > li:not(.is-total):not(:first-child) {
+  border-top: 1px solid var(--line);
+}
+.rs-block[data-block="spending"] > .rs-lines > .is-total {
+  margin-top: 0;
+  padding-top: 1px;
+}
+/* まとめの行：押すと内訳 */
+.rs-group summary {
   cursor: pointer;
   list-style: none;
 }

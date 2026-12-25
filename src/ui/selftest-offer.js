@@ -281,6 +281,7 @@
       for (var i = 0; i < nodes.length; i++) {
         var d = findBy(list, 'sponsorId', nodes[i].getAttribute('data-demand'));
         if (nodes[i].textContent.indexOf(d.count + '/' + d.value + '組') < 0 || (nodes[i].textContent.indexOf('✓') >= 0) !== d.count >= d.value) return '「' + nodes[i].textContent + '」が view と違う';
+        if (ui.demandHidden(nodes[i])) return ui.demandHidden(nodes[i]);
       }
       var warn = ctx.root.querySelector('.bk-short');
       if (!!warn !== bad.length > 0 || (warn && (!shown(warn) || warn.textContent.indexOf('会社が降りる') < 0))) return '「会社が降りる」の出方が違う';

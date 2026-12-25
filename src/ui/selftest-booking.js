@@ -246,6 +246,7 @@
         var d = findBy(list, 'sponsorId', nodes[i].getAttribute('data-demand'));
         if (nodes[i].textContent.indexOf(d.count + '/' + d.value) < 0) return '組数が「' + nodes[i].textContent + '」';
         if ((nodes[i].textContent.indexOf('✓') >= 0) !== d.count >= d.value) return '✓ の出方が違う';
+        if (ui.demandHidden(nodes[i])) return ui.demandHidden(nodes[i]);
       }
       var warn = ctx.root.querySelector('.bk-short');
       if (!!warn !== bad.length > 0 || (warn && (!shown(warn) || warn.textContent.indexOf('足りなくなる') < 0))) return '「足りなくなる」の出方が違う';

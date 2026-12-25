@@ -22,6 +22,7 @@
 // - 好調の知らせ（hold）は、出た直後の短いあいだ（ui.notice.tapGuardMs）のタップでは閉じない（H-065 (1)。知らせだけの画面と同じ
 //   ui.notice.tooSoon）。ほかの知らせは、押してもその画面が開いて中身が読めるので、今までどおりすぐ開く
 // - 履歴の流れ方（飾り）：新しい行が上から入る、予算が動いた行の増減の色の光、日付と月の帯の進み。見本と動きを減らす設定では付けない
+// - H-078：年表を送って読んでいるあいだは、描き直しても読んでいた行を画面の同じ高さに残す（holdFeed・restoreFeed）
 // - T-712（企画書16.5・16.7。D-082・D-083）：引退宣言（イベント retireAnnounced）と打診の前の活動自粛（suspended の before）は、年の進行を
 //   止めない知らせの箱（.y-mid[data-mid]。年をまたいだ知らせと同じ形）を履歴の上に出し、次の1歩の待ちを知らせの秒数（noticeHold）より短く
 //   しない。押せばすぐ、押さなければ次の1歩で消える。同じ1歩でイベントも開いたときは、箱を読めるだけ出してから、そのイベントの知らせを出す
@@ -127,6 +128,8 @@
     queued = null;
     seen = { year: null, feed: 0, minor: 0, day: null, month: null };
     detail = false;
+    held = null;
+    unread = 0;
   });
 
   function now() {
@@ -437,6 +440,10 @@
   function majorRows(v) {
     return v.feed.filter(function (f) { return f.major; });
   }
+  // 月の見出しを除いた、話の行の数
+  function storyCount(rows) {
+    return rows.filter(function (f) { return f.kind !== 'month'; }).length;
+  }
   function headline(text) {
     return text.replace(/（[^（）]*）/g, '').split('。')[0];
   }
@@ -486,18 +493,73 @@
       f.delta !== null && f.delta !== undefined ? el('span', { class: 'delta ' + (f.delta < 0 ? 'down' : 'up'), 'data-nowrap': true, text: ui.fmt.delta(f.delta) }) : null,
     ]);
   }
+  // 年表を送って読んでいるあいだの描き直し（1歩・止める・早送り・知らせ）：箱の真ん中の行を、画面の同じ高さに残す（H-078 (1)）。
+  // 新しい行は上にだけ増えるので、行は下からの数で覚える（月の見出しは、下に行が入ることがあるので数えない）。
+  // ほかの画面へ移って戻ったときは覚えない（一番上から）。unread：送って読んでいるあいだに上に増えた行の数（「↑新しい話 ○件」）
+  var READ_FROM = 8; // これより送ってあれば「読んでいる」（画面だけの数。px）
+  var held = null; // { year, y, below, rows }
+  var unread = 0;
+  function topOf(node) {
+    return node.getBoundingClientRect().top;
+  }
+  function holdFeed() {
+    held = null;
+    var list = document.querySelector('#app .feed');
+    if (!list || list.scrollTop <= READ_FROM) return;
+    var rows = list.querySelectorAll('.feed-line');
+    if (!rows.length) return;
+    var mid = topOf(list) + list.clientHeight / 2;
+    var i = 0;
+    while (i < rows.length - 1 && rows[i].getBoundingClientRect().bottom < mid) i++;
+    held = { year: seen.year, y: topOf(rows[i]), below: rows.length - i, rows: rows.length };
+  }
+  // 描いたあと（文書に入れて、名前の幅も決まってから）
+  function restoreFeed(v, screen, list, boxed) {
+    var h = held;
+    held = null;
+    var rows = list.querySelectorAll('.feed-line');
+    if (!h || h.year !== v.year || rows.length < h.below) {
+      unread = 0;
+      return;
+    }
+    list.scrollTop += topOf(rows[rows.length - h.below]) - h.y;
+    unread = list.scrollTop > READ_FROM ? unread + Math.max(0, rows.length - h.rows) : 0;
+    if (!unread || boxed) return; // 知らせの箱が年表のすぐ上にあるあいだは出さない（数は覚えておく）
+    var more = el('div', { class: 'y-more' }, [
+      el('button', {
+        type: 'button',
+        class: 'y-more-btn',
+        'data-unread': String(unread),
+        onclick: function () { list.scrollTop = 0; readTop(); },
+      }, [el('span', { class: 'y-more-tag', 'data-nowrap': true, text: '↑新しい話 ' + unread + '件' })]),
+    ]);
+    function readTop() {
+      if (list.scrollTop > READ_FROM) return;
+      unread = 0;
+      more.remove();
+    }
+    list.addEventListener('scroll', readTop);
+    screen.insertBefore(more, list);
+  }
+
   function feedList(v, freshRows, minorMoved) {
     var rows = majorRows(v);
     var list = el('ol', {
       class: 'feed scroll' + (detail ? ' detail' : ''),
       'aria-label': '年表',
-      onclick: function () {
-        // 描き直さない（送った位置と進みのタイマーをそのままにする）
+      onclick: function (e) {
+        // 描き直さない（進みのタイマーをそのままにする）。送って読んでいるときは、押した行を同じ高さに残す
+        var row = list.scrollTop > READ_FROM && e.target.closest ? e.target.closest('.feed-line') : null;
+        var y = row && topOf(row);
         detail = !detail;
         list.classList.toggle('detail', detail);
+        if (row) list.scrollTop += topOf(row) - y;
         list.querySelector('.feed-hint').textContent = detail ? '押すと短く' : '押すと全文';
       },
-    }, rows.map(function (f, i) { return feedRow(v, f, i < freshRows, i === 0); }));
+    }, rows.map(function (f, i) {
+      // 光るのは新しい話の行だけ（月の見出しは数えない）
+      return feedRow(v, f, f.kind !== 'month' && storyCount(rows.slice(0, i)) < freshRows, i === 0);
+    }));
     if (!rows.length) list.appendChild(el('li', { class: 'feed-empty', text: 'まだ何も起きていない' }));
     if (minorMoved && list.querySelector('.feed-minor')) list.querySelector('.feed-minor').classList.add('fresh');
     return list;
@@ -576,12 +638,12 @@
     var b = v.budget;
     // 履歴の流れ方の飾り（前に描いたときより増えた行・進んだ日と月）。描き直し（止める・早送り）では増えないので付かない
     var deco = decorate();
-    var freshRows = deco && seen.year === v.year ? Math.max(0, majorRows(v).length - seen.feed) : 0;
+    var freshRows = deco && seen.year === v.year ? Math.max(0, storyCount(majorRows(v)) - seen.feed) : 0;
     var minor = v.feed.length - majorRows(v).length;
     var minorMoved = deco && seen.year === v.year && minor > seen.minor;
     var dayMoved = deco && seen.year === v.year && seen.day !== null && seen.day !== v.date.day;
     var monthMoved = deco && seen.year === v.year && seen.month !== null && seen.month !== v.date.month;
-    seen = { year: v.year, feed: majorRows(v).length, minor: minor, day: v.date.day, month: v.date.month };
+    seen = { year: v.year, feed: storyCount(majorRows(v)), minor: minor, day: v.date.day, month: v.date.month };
     var budget = el('div', { class: 'y-budget' }, [
       el('span', { class: 'y-label', 'data-nowrap': true, text: '予算 残り' }),
       el('strong', { class: 'y-left' + (b.decided && b.left < 0 ? ' neg' : ''), 'data-nowrap': true, text: b.decided ? ui.fmt.money(b.left) : '未定' }),
@@ -652,6 +714,7 @@
     ]);
     root.appendChild(screen);
     ui.fitNames(screen);
+    restoreFeed(v, screen, feed, !!news);
     // 知らせが出ている途中の描き直し（止める・早送り）：新しい根に data-fx を付け直す
     if (flash && flash.entry && flash.entry.endedAt === null) {
       flash.entry.root = screen;
@@ -752,6 +815,8 @@
     // 知らせが終わって（押して）その画面へ移るときは、flashDone が先に知らせを外すので、音は止めない（短い知らせで音が切れないように）
     leave: function () {
       stop();
+      // 描き直しと、年の進行のまま続くとき（1歩・好調の知らせのあと）だけ、読んでいた所を覚える
+      if (run.keep || (ui.app.state && ui.app.state.phase === 'year')) holdFeed();
       if (run.keep) return;
       queued = null;
       if (dropFlash()) ui.sound.stopAll();

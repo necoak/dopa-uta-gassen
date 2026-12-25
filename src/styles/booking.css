@@ -594,8 +594,12 @@
   .bk-sub {
     letter-spacing: -0.05em;
   }
+  /* 足りた約束の「✓」：2社とも足りても1行に入るだけ、間を詰める（色だけにしない。H-078） */
   .bk-dm-ok {
-    display: none;
+    margin-left: -1.5px;
+  }
+  .bk-dm.ok ~ .bk-dm.ok {
+    margin-left: -3px;
   }
   .bk-play-body {
     grid-template-columns: auto repeat(3, minmax(0, 1fr)) 62px;

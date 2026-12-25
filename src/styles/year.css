@@ -190,6 +190,38 @@
   border-top: 1px solid var(--line);
   border-bottom: 1px solid var(--line);
   cursor: pointer;
+  overflow-anchor: none; /* 読んでいる行は screen-year.js が残す（ブラウザのずらしと二重にしない） */
+}
+/* 送って読んでいるあいだに上へ増えた行の数（H-078）。場所を取らない：年表の上の端に重ねる。押す高さの上の半分は「勢い」の行の上（見えない） */
+.y-more {
+  position: relative;
+  z-index: 1;
+  flex: none;
+  height: 0;
+  margin-top: -8px; /* .screen.fit の行の間の分 */
+}
+.screen .y-more-btn {
+  position: absolute;
+  bottom: -28px;
+  left: 50%;
+  display: flex;
+  align-items: flex-end;
+  min-height: var(--tap-min);
+  padding: 0 8px;
+  border: 0;
+  background: none;
+  transform: translateX(-50%);
+}
+.y-more-tag {
+  padding: 0 10px;
+  border-radius: 99px;
+  background: var(--accent);
+  color: #ffffff;
+  box-shadow: 0 1px 4px rgba(27, 36, 48, 0.35);
+  font-size: var(--fs-min);
+  font-weight: 700;
+  line-height: 24px;
+  white-space: nowrap;
 }
 .feed-month {
   display: flex;

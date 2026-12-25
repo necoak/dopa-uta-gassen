@@ -392,6 +392,12 @@
     })[0];
     return hit ? '「' + mark.textContent + '」が「' + hit.textContent + '」に重なる（' + cell.textContent + '）' : null;
   };
+  // 見出しの約束（[data-demand]。ui.demandLine）：出ている約束が足りているなら「✓」が見える（幅320 でも色だけにしない。H-078）。悪ければその文
+  ui.demandHidden = function (node) {
+    var ok = node.querySelector('.bk-dm-ok');
+    var seen = function (n) { var r = n.getBoundingClientRect(); return r.width > 0 && r.height > 0 && r.right <= window.innerWidth; };
+    return ok && node.getClientRects().length && !seen(ok) ? '「' + node.textContent + '」の「✓」が見えない' : null;
+  };
   // engine.view の戻りを change(v) で直した形で fn を走らせる（state は変えない。終わったら必ず元に戻す。描き直しは呼んだ側）
   ui.withView = function (change, fn) {
     var real = Dopa.engine.view;

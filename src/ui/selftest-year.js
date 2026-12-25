@@ -106,6 +106,58 @@
     return { ok: true, detail: '押すたびに入れかわる' };
   }, { screen: 'year' });
 
+  // H-078：送って読んでいるあいだの描き直し（止める・早送り・新しい行が増える1歩）で、読んでいる行が画面の同じ高さに残る。
+  // 上に増えた数の印「↑新しい話 ○件」は、押すと一番上へ行って消える。一番上にいるときは送らず、印も出ない（見本 daily は短い形、full は全文）
+  ui.registerSelfTest('年の進行：年表を送って読んでいると、描き直しても行が動かず、増えた数の印が出て、押すと一番上へ行く', function (ctx) {
+    if (ctx.params.preset !== 'daily' && ctx.params.preset !== 'full') return { ok: true, detail: '年表の長い見本（daily・full）で見る' };
+    var MORE = 2;
+    var $ = function (s) { return ctx.root.querySelector(s); };
+    var rowTop = function (t) {
+      return Array.prototype.filter.call(ctx.root.querySelectorAll('.feed-line'), function (n) { return n.querySelector('.feed-text').textContent === t; })[0].getBoundingClientRect().top;
+    };
+    // 新しい月の見出しと、主な話を MORE 行足す（1歩で増えた形）
+    var grow = function (v) {
+      var line = v.feed.filter(function (f) { return f.major && f.kind !== 'month'; })[0];
+      var add = [Object.assign({}, v.feed[0], { text: '翌月' })];
+      for (var i = 0; i < MORE; i++) add.push(Object.assign({}, line, { text: '新しい話その' + i + '。' }));
+      v.feed = add.concat(v.feed);
+    };
+    var step = function () { ui.withView(grow, function () { ui.show('year'); }); };
+    var run = function () {
+      var list = $('.feed');
+      list.scrollTop = (list.scrollHeight - list.clientHeight) / 2;
+      var from = list.scrollTop;
+      if (from < 20) return '送れる長さがない（' + from + '）';
+      var o = list.getBoundingClientRect();
+      var row = Array.prototype.filter.call(list.querySelectorAll('.feed-line'), function (n) { return n.getBoundingClientRect().bottom > o.top + o.height / 2; })[0];
+      var t = row.querySelector('.feed-text').textContent;
+      var y = rowTop(t);
+      var off = function () { return Math.abs(rowTop(t) - y) > 1.5 ? Math.round(rowTop(t) - y) + 'px 動く' : null; };
+      $('.y-fast').click();
+      if (off()) return '早送りで ' + off();
+      $('.y-fast').click();
+      if (off()) return '早送りを戻して ' + off();
+      if ($('.y-more')) return '増えていないのに印が出る';
+      step();
+      if (off()) return '行が増えると ' + off();
+      var tag = $('.y-more-btn');
+      if (!shown(tag) || tag.textContent !== '↑新しい話 ' + MORE + '件') return '印が「' + (tag && tag.textContent) + '」';
+      if (Math.abs($('.feed').getBoundingClientRect().top - o.top) > 0.5) return '印が年表の場所をずらす';
+      tag.click();
+      if ($('.feed').scrollTop !== 0 || $('.y-more')) return '印を押しても一番上に行かないか、印が残る';
+      $('.y-fast').click();
+      $('.y-fast').click();
+      step();
+      if ($('.feed').scrollTop !== 0 || $('.y-more')) return '一番上にいるのに送られるか、印が出る';
+      return null;
+    };
+    var bad = run();
+    ui.show('year');
+    $('.feed').scrollTop = 0;
+    ui.show('year');
+    return bad || { ok: true, detail: '増えた行 ' + MORE };
+  }, { screen: 'year' });
+
   // 方針：箱の字をつなぐと view.policy.line と同じ（区切りの記号は箱の形にする）。約束は、まだ果たしていないものだけが行で出る
   function plainLine(t) {
     return t.replace(/[｜：（）\s]/g, '');
