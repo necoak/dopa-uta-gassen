@@ -1061,7 +1061,7 @@ move:{fixed:0.3,restRate:0.5,moodGrade:0.2},
 release:{rate:0.5,refusal:0.25},
 texts:{
 recommend:'目標に届く見込みがいちばん高い組み合わせ（予算の範囲で）',
-recommendNominee:'スポンサーの指名の歌手を入れたうえで、目標に届く見込みがいちばん高い組み合わせ',
+recommendNominee:'スポンサーの指名の歌手を先に、ほかは目標に届く見込みの高い組み合わせ',
 recommendSolo:'回すのは1枠だけ。そこは対抗で勝負し、ほかは見込みのいちばん高い組み合わせ',
 recommendNone:'予算が少ないので、声がけは見送る',
 },
@@ -4779,7 +4779,7 @@ const nominated=Dopa.binds.nominations(state).length>0;
 const none=Object.keys(picks).every((k)=>!picks[k].length);
 const own=Dopa.plan.ownSlots(state);
 const solo=own.length===1&&state.booking.rows.some((r)=>takesSlot(r.key,own[0])&&r.cards.some((x)=>x.tier===Dopa.config.forecast.solo&&picks[r.key].includes(x.singerId)));
-return{picks:Dopa.util.clone(picks),reason:none?t.recommendNone:solo?t.recommendSolo:nominated?t.recommendNominee:t.recommend};
+return{picks:Dopa.util.clone(picks),reason:none?t.recommendNone:nominated?t.recommendNominee:solo?t.recommendSolo:t.recommend};
 };
 
 
@@ -7618,7 +7618,7 @@ const waysOf=(part)=>
 rows.map(({list})=>{
 const take=Math.min(list.length,list[0].row.slots.length);
 const sizes=Array.from({length:part?take+1:1},(x,k)=>take-k);
-const must=list.filter((x)=>x.must);
+const must=list.filter((x)=>x.must).slice(0,take);
 return sizes.flatMap((n)=>combos(list,n)).filter((c)=>must.every((x)=>c.includes(x)));
 });
 
