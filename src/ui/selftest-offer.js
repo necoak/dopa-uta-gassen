@@ -9,27 +9,14 @@
   var CARDS = 3; // 1行の札の数（企画書16.8）
   var TAP = 44;
   var GUARD = ui.notice.tapGuardMs;
+  var view = ui.T.view;
+  var findBy = ui.T.findBy;
+  var all = ui.T.all;
+  var shown = ui.T.shown;
+  var stateText = ui.T.stateText;
+  var preset = ui.T.preset;
+  var tapAt = ui.T.tapAt;
 
-  function view() {
-    return Dopa.engine.view(ui.app.state);
-  }
-  function findBy(list, key, id) {
-    for (var i = 0; i < list.length; i++) if (list[i][key] === id) return list[i];
-    return null;
-  }
-  function all(root, sel) {
-    return Array.prototype.slice.call(root.querySelectorAll(sel));
-  }
-  function shown(n) {
-    var r = n ? n.getBoundingClientRect() : null;
-    return !!r && r.width > 0 && r.height > 0;
-  }
-  function stateText() {
-    return JSON.stringify(ui.app.state);
-  }
-  function preset(ctx) {
-    return ctx.params && ctx.params.preset;
-  }
   function cardsOf(v) {
     return v.offer.rows.reduce(function (a, r) { return a.concat(r.cards); }, []);
   }
@@ -52,21 +39,15 @@
   function plain(root) {
     return mode(root) === 'list' && !ui.singerInfo.openId();
   }
-  function tapAt(n, at, ms) {
-    var e = new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 });
-    Object.defineProperty(e, 'timeStamp', { value: at + ms });
-    n.dispatchEvent(e);
-  }
   function restoring(fn) {
-    var app = ui.app;
-    var keep = { state: app.state, events: app.events, seed: app.seed, live: app.live, record: app.record };
+    var putBack = ui.T.keepPlay();
     var asked = ui.releaseAsk.id();
     var sheet = ui.singerInfo.openId();
     var back = ui.offerRun.save();
     try {
       return fn();
     } finally {
-      Object.keys(keep).forEach(function (k) { app[k] = keep[k]; });
+      putBack();
       back();
       if (asked) ui.releaseAsk.open(asked);
       else {

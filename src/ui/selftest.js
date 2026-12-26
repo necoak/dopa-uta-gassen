@@ -30,6 +30,86 @@
   // 登録された項目（src/ui/testapi.js の ui.registerSelfTest が溜める）
   var tests = (ui.selfTests = ui.selfTests || []);
 
+  // 画面ごとの自己テスト（selftest-*.js）が使う小さな道具
+  ui.T = {
+    view: function () {
+      return Dopa.engine.view(ui.app.state);
+    },
+    findBy: function (list, key, id) {
+      for (var i = 0; i < (list || []).length; i++) if (list[i][key] === id) return list[i];
+      return null;
+    },
+    all: function (root, sel) {
+      return Array.prototype.slice.call(root.querySelectorAll(sel));
+    },
+    shown: function (n) {
+      var r = n ? n.getBoundingClientRect() : null;
+      return !!r && r.width > 0 && r.height > 0;
+    },
+    // 表示領域と .scroll の箱の中に、少しでも見えているか
+    inView: function (node) {
+      var r = node.getBoundingClientRect();
+      if (r.width === 0 || r.height === 0) return false;
+      if (r.top < -1 || r.bottom > window.innerHeight + 1) return false;
+      var box = node.parentElement && node.parentElement.closest('.scroll');
+      if (box) {
+        var b = box.getBoundingClientRect();
+        if (r.bottom <= b.top + 1 || r.top >= b.bottom - 1) return false;
+      }
+      return true;
+    },
+    text: function (box, sel) {
+      var n = box.querySelector(sel);
+      return n ? n.textContent : null;
+    },
+    stateText: function () {
+      return JSON.stringify(ui.app.state);
+    },
+    // いまの遊び（state・イベント・シードなど）を残し、元に戻す関数を返す（描き直しは呼んだ側）
+    keepPlay: function () {
+      var app = ui.app;
+      var keep = { state: app.state, events: app.events, seed: app.seed, live: app.live, record: app.record };
+      return function () {
+        Object.keys(keep).forEach(function (k) { app[k] = keep[k]; });
+      };
+    },
+    preset: function (ctx) {
+      return ctx.params && ctx.params.preset;
+    },
+    tapAt: function (node, at, ms) {
+      var e = new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 });
+      Object.defineProperty(e, 'timeStamp', { value: at + ms });
+      node.dispatchEvent(e);
+    },
+    // 見えているボタンの下の端（見えていなければ null）。.scroll の箱の中のボタンは、箱の見えている範囲で切った下の端
+    shownBottom: function (node) {
+      var r = node.getBoundingClientRect();
+      if (r.width === 0 || r.height === 0) return null;
+      var box = node.parentElement && node.parentElement.closest('.scroll');
+      var bottom = r.bottom;
+      if (box) {
+        var b = box.getBoundingClientRect();
+        if (r.bottom <= b.top + 1 || r.top >= b.bottom - 1) return null;
+        bottom = Math.min(r.bottom, b.bottom);
+      }
+      if (r.top < -1 || bottom > window.innerHeight + 1) return null;
+      return bottom;
+    },
+    // いちばん下の行のボタン（押せないもの＝disabled も入れる）。live なら、シートの下（inert）のボタンは数えない
+    lowestRow: function (root, live) {
+      var list = [];
+      var low = null;
+      var nodes = root.querySelectorAll('button');
+      for (var i = 0; i < nodes.length; i++) {
+        var bottom = ui.T.shownBottom(nodes[i]);
+        if (bottom === null || (live && nodes[i].closest('[inert]'))) continue;
+        list.push({ node: nodes[i], bottom: bottom });
+        if (low === null || bottom > low) low = bottom;
+      }
+      return list.filter(function (x) { return x.bottom >= low - 1; }).map(function (x) { return x.node; });
+    },
+  };
+
   // 誤差の許し（サブピクセルの丸め）
   var EPSILON_PX = 1;
   // detail に並べる違反の数の上限

@@ -300,21 +300,20 @@
     );
     fitPlan(root);
   }
-  // 送らずに1画面に入れる：年ごとに札の文の行数がちがうので、入るまで1段ずつ詰める（d1〜d4。見た目は meeting.css）。
+  // 送らずに1画面に入れる：年ごとに札の文の行数がちがうので、入るまで1段ずつ詰める（d1〜d5。見た目は meeting.css）。
   // 同じ年の中では、選び直しても中身の高さが変わらないので、詰め方も変わらない
-  var PLAN_DENSE = ['d1', 'd2', 'd3', 'd4'];
+  var PLAN_DENSE = ['d1', 'd2', 'd3', 'd4', 'd5'];
   function fitPlan(root) {
     var screen = root.querySelector('.screen.plan');
     if (!screen) return;
-    PLAN_DENSE.concat('with-last').forEach(function (c) { screen.classList.remove(c); });
+    PLAN_DENSE.forEach(function (c) { screen.classList.remove(c); });
     var foot = screen.lastElementChild;
     var over = function () {
       return foot.offsetTop + foot.offsetHeight > screen.offsetTop + screen.clientHeight - parseFloat(getComputedStyle(screen).paddingBottom) + 0.5;
     };
-    for (var i = 0; i < PLAN_DENSE.length && over(); i++) screen.classList.add(PLAN_DENSE[i]);
-    // 詰めた形（d2 から）では見出しごと消えるので、去年の企画の1行は、入る高さが残っているときだけ戻す
+    // 詰めた形（d2 から）では「今年の企画」の見出しが消えるが、去年の企画の1行がある年（2年目から）は残す（毎年替えたくなるように。H-079 (4)）
     if (screen.querySelector('.pl-last')) screen.classList.add('with-last');
-    if (over()) screen.classList.remove('with-last');
+    for (var i = 0; i < PLAN_DENSE.length && over(); i++) screen.classList.add(PLAN_DENSE[i]);
     ui.fitNames(root);
   }
   if (globalThis.addEventListener) globalThis.addEventListener('resize', function () { fitPlan(document.getElementById('app')); });

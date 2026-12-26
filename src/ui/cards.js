@@ -43,7 +43,7 @@
         if (n.scrollWidth > n.clientWidth) p.hidden = true;
       });
     });
-    for (i = 0; i < list.length; i++) list[i].firstChild.style.cssText = '';
+    for (i = 0; i < list.length; i++) if (list[i].firstChild.style.cssText) list[i].firstChild.style.cssText = ''; // 描いたばかりなら触らない（配置のやり直しを減らす）
     var fit = Array.prototype.map.call(list, function (n) {
       var w = layoutWidth(n.firstChild);
       return { w: w, k: w > 0 ? Math.floor(Math.min(1, layoutWidth(n) / w) * 1000) / 1000 : 1 };

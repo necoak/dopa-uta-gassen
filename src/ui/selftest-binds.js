@@ -5,26 +5,12 @@
   'use strict';
   var Dopa = globalThis.Dopa;
   var ui = Dopa.ui;
+  var view = ui.T.view;
+  var shown = ui.T.shown;
+  var stateText = ui.T.stateText;
+  var preset = ui.T.preset;
+  var tapAt = ui.T.tapAt; // 時刻 at から ms あとに指で押したことにする（時刻を待たない。FX6）
 
-  function view() {
-    return Dopa.engine.view(ui.app.state);
-  }
-  function stateText() {
-    return JSON.stringify(ui.app.state);
-  }
-  function preset(ctx) {
-    return ctx.params && ctx.params.preset;
-  }
-  // 時刻 at から ms あとに指で押したことにする（時刻を待たない。FX6）
-  function tapAt(node, at, ms) {
-    var e = new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 });
-    Object.defineProperty(e, 'timeStamp', { value: at + ms });
-    node.dispatchEvent(e);
-  }
-  function shown(node) {
-    var r = node ? node.getBoundingClientRect() : null;
-    return !!r && r.width > 0 && r.height > 0;
-  }
   function hits(a, b) {
     return a.left < b.right - 1 && a.right > b.left + 1 && a.top < b.bottom - 1 && a.bottom > b.top + 1;
   }
@@ -170,7 +156,7 @@
     var bad = nomineeProblem(ctx.root, view());
     if (bad || preset(ctx)) return bad || { ok: true, detail: '札 ' + ctx.root.querySelectorAll('.od-row .sg-nominee').length };
     var app = ui.app;
-    var keep = { state: app.state, events: app.events, seed: app.seed, live: app.live, record: app.record };
+    var putBack = ui.T.keepPlay();
     var asked = ui.orderAsk.on();
     var forms = 0;
     var free = 0;
@@ -202,7 +188,7 @@
         if (bad) bad = 'seed ' + seed + '：' + bad;
       }
     } finally {
-      Object.keys(keep).forEach(function (k) { app[k] = keep[k]; });
+      putBack();
       if (asked) ui.orderAsk.open();
       else ui.show('order');
     }

@@ -481,7 +481,7 @@
 }
 
 /* 詰め方（screen-meeting.js の fitPlan が、入るまで1段ずつ足す）：d1 企画の札の高さを中身に合わせ、すき間を少し減らす、d2 字と余白を詰めて見出しと主ボタンの説明をやめる、
-   d3 出演交渉を1段1行に、d4 「今年の空気」の字と司会の肩書をやめて、企画の印を決まりの文の後ろに続ける */
+   d3 出演交渉を1段1行に、d4 「今年の空気」の字をやめて、企画の印を決まりの文の後ろに続ける、d5 司会の肩書をやめる */
 .screen.plan:not(.d1) button.pc {
   align-content: center;
   min-height: 82px;
@@ -635,9 +635,13 @@
   line-height: 16px;
 }
 
+.screen.plan.d4 {
+  gap: 4px;
+  padding: 4px 10px;
+}
 .d4 .pa-k,
-.d4 .ho-role,
-.d4 .ho.off .ho-eff {
+.d5 .ho-role,
+.d5 .ho.off .ho-eff {
   display: none;
 }
 .d4 .pc-body {

@@ -9,21 +9,13 @@
   var SHORT_H = 560; // 5行と主ボタンを送らずに見せる高さの下限（6U3）
   var ROWS = 5;
   var CARDS = 3;
+  var view = ui.T.view;
+  var findBy = ui.T.findBy;
+  var all = ui.T.all;
+  var shown = ui.T.shown;
+  var preset = ui.T.preset;
+  var tapAt = ui.T.tapAt;
 
-  function view() {
-    return Dopa.engine.view(ui.app.state);
-  }
-  function findBy(list, key, id) {
-    for (var i = 0; i < list.length; i++) if (list[i][key] === id) return list[i];
-    return null;
-  }
-  function all(root, sel) {
-    return Array.prototype.slice.call(root.querySelectorAll(sel));
-  }
-  function shown(n) {
-    var r = n.getBoundingClientRect();
-    return r.width > 0 && r.height > 0;
-  }
   function stage(root) {
     return root.getAttribute('data-stage');
   }
@@ -48,20 +40,16 @@
   function pct(x) {
     return Math.round(x * 100) + '%';
   }
-  function preset(ctx) {
-    return ctx.params && ctx.params.preset;
-  }
   // fn を走らせ、state・イベント・スロットの途中・シートを元に戻す
   function restoring(fn) {
-    var app = ui.app;
-    var keep = { state: app.state, events: app.events, seed: app.seed, live: app.live, record: app.record };
+    var putBack = ui.T.keepPlay();
     var frozen = ui.bookingRun.frozen();
     var half = (ui.bookingRun.state() || {}).running;
     var sheet = ui.singerInfo.openId();
     try {
       return fn();
     } finally {
-      Object.keys(keep).forEach(function (k) { app[k] = keep[k]; });
+      putBack();
       ui.bookingRun.freeze(half ? frozen : null);
       if (half) ui.bookingRun.replay();
       ui.bookingRun.forget();
@@ -78,11 +66,6 @@
   }
   function picks() {
     return JSON.stringify(ui.app.state.booking.rows.map(function (r) { return r.picks; }));
-  }
-  function tapAt(node, at, ms) {
-    var e = new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 });
-    Object.defineProperty(e, 'timeStamp', { value: at + ms });
-    node.dispatchEvent(e);
   }
 
   ui.registerSelfTest('booking：#app の data-stage が view.booking.stage と同じで、主ボタンがいちばん下にあって押せる', function (ctx) {

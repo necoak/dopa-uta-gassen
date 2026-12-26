@@ -8,6 +8,9 @@
   'use strict';
   var Dopa = globalThis.Dopa;
   var ui = Dopa.ui;
+  var view = ui.T.view;
+  var findBy = ui.T.findBy;
+  var stateText = ui.T.stateText;
 
   var SCREENS = ['sponsor', 'booking', 'offer', 'announce', 'order', 'show', 'trouble'];
   var CONTRAST_MIN = 4.5; // 印の字と地のコントラストの下限（T-604 の完了条件1）
@@ -58,18 +61,8 @@
   // 一覧の行ごとに「i」が1つある箱（行は [data-singer]。「i」は data-singer を持たない）
   var INFO_LISTS = ['.an-teams', '.tb-list'];
 
-  function view() {
-    return Dopa.engine.view(ui.app.state);
-  }
   function buttonText(b) {
     return (b.textContent || '').replace(/\s+/g, ' ').trim();
-  }
-  function findBy(list, key, id) {
-    for (var i = 0; i < (list || []).length; i++) if (list[i][key] === id) return list[i];
-    return null;
-  }
-  function stateText() {
-    return JSON.stringify(ui.app.state);
   }
   function visible(n) {
     var r = n.getBoundingClientRect();
@@ -238,7 +231,7 @@
       };
       var quote = v.booking ? v.booking.rows.map(function (r) { return findBy(r.cards, 'singerId', s.id); }).filter(Boolean)[0] : null;
       var slotOfS = findBy(Dopa.config.booking.slots, 'key', s.booked);
-      if (quote) want.booked = 'いま ' + ui.fmt.money(quote.deposit) + '＋発表 ' + ui.fmt.money(quote.rest);
+      if (quote) want.booked = ui.fmt.money(quote.cost) + '（いま ' + ui.fmt.money(quote.deposit) + '＋発表 ' + ui.fmt.money(quote.rest) + '）';
       else if (slotOfS) want.booked = slotOfS.label + 'の約束済み';
       var deal = v.sponsor ? null : v.policy.binds.filter(function (b) { return b.key === 'nominate' && b.singerId === s.id; })[0];
       if (v.sponsor) want.nominee = k('nominee');

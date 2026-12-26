@@ -5,10 +5,8 @@
   'use strict';
   var Dopa = globalThis.Dopa;
   var ui = Dopa.ui;
-
-  function view() {
-    return Dopa.engine.view(ui.app.state);
-  }
+  var view = ui.T.view;
+  var shown = ui.T.shown;
 
   // node を、時刻 at（performance.now の値）に指で押したことにする（click のイベントの timeStamp を決めて届ける。時刻を待たない＝FX6）。
   // detail は押した回数（指とマウスは 1 から。キーボードの Enter・Space と式の click() は 0）
@@ -26,10 +24,6 @@
   }, { screen: 'year' });
 
   // ---- T-610：年表（主な話だけ）・今年の方針・勢いのある歌手・今日の予定 ----
-  function shown(n) {
-    var r = n ? n.getBoundingClientRect() : null;
-    return !!r && r.width > 0 && r.height > 0;
-  }
   function major() {
     return view().feed.filter(function (f) { return f.major; });
   }

@@ -3,39 +3,12 @@
   'use strict';
   var Dopa = globalThis.Dopa;
   var ui = Dopa.ui;
-
-  function view() {
-    return Dopa.engine.view(ui.app.state);
-  }
-
-  // 見えているボタンの下の端（見えていなければ null）。.scroll の箱の中のボタンは、箱の見えている範囲で切った下の端
-  function shownBottom(node) {
-    var r = node.getBoundingClientRect();
-    if (r.width === 0 || r.height === 0) return null;
-    var box = node.parentElement && node.parentElement.closest('.scroll');
-    var bottom = r.bottom;
-    if (box) {
-      var b = box.getBoundingClientRect();
-      if (r.bottom <= b.top + 1 || r.top >= b.bottom - 1) return null;
-      bottom = Math.min(r.bottom, b.bottom);
-    }
-    if (r.top < -1 || bottom > window.innerHeight + 1) return null;
-    return bottom;
-  }
-
-  // いちばん下の行のボタン（押せないもの＝disabled も入れる）
-  function lowestRow(root) {
-    var list = [];
-    var low = null;
-    var nodes = root.querySelectorAll('button');
-    for (var i = 0; i < nodes.length; i++) {
-      var bottom = shownBottom(nodes[i]);
-      if (bottom === null) continue;
-      list.push({ node: nodes[i], bottom: bottom });
-      if (low === null || bottom > low) low = bottom;
-    }
-    return list.filter(function (x) { return x.bottom >= low - 1; }).map(function (x) { return x.node; });
-  }
+  var view = ui.T.view;
+  var findBy = ui.T.findBy;
+  var stateText = ui.T.stateText;
+  var tapAt = ui.T.tapAt;
+  var shownBottom = ui.T.shownBottom;
+  var lowestRow = ui.T.lowestRow;
 
   function inViewport(node) {
     if (!node) return false;
@@ -103,15 +76,8 @@
   }, { screen: 'order' });
 
   // ---- 声がけの枠・調整の見込み・今年の話題（T-711） ----
-  function findBy(list, key, id) {
-    for (var i = 0; i < list.length; i++) if (list[i][key] === id) return list[i];
-    return null;
-  }
   function shortOf(key) {
     return key ? findBy(Dopa.config.booking.slots, 'key', key).short : null;
-  }
-  function stateText() {
-    return JSON.stringify(ui.app.state);
   }
   // fn を走らせ、state・イベント・確かめの途中・シートを元に戻す
   function restoring(fn) {
@@ -128,11 +94,6 @@
       else ui.show('order');
       if (sheet) ui.singerInfo.open(sheet);
     }
-  }
-  function tapAt(node, at, ms) {
-    var e = new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 });
-    Object.defineProperty(e, 'timeStamp', { value: at + ms });
-    node.dispatchEvent(e);
   }
   // 位置の名前と、約束の枠の札（曲順・本番の一覧の行に共通）。悪ければその文
   function slotMarks(rows, slots) {
@@ -434,7 +395,7 @@
     if (yearStates) return yearStates;
     yearStates = [];
     var app = ui.app;
-    var keep = { state: app.state, events: app.events, seed: app.seed, live: app.live, record: app.record };
+    var putBack = ui.T.keepPlay();
     YEAR_SEEDS.forEach(function (s) {
       ui.newGame(s);
       var at = function (y) {
@@ -445,7 +406,7 @@
         if (view().order.slots.some(function (x) { return boostOf(x) > 0; })) yearStates.push({ name: 'seed ' + s + '・' + y + '年目', state: app.state });
       }
     });
-    Object.keys(keep).forEach(function (k) { app[k] = keep[k]; });
+    putBack();
     return yearStates;
   }
   // どの年も、動かす前の形で描いてから fn(state, name) を呼ぶ。fn が文を返したら、年を付けて返す
@@ -804,14 +765,48 @@
     return { ok: true, detail: lines.length + '本 × ' + sh.curve.length + '点' };
   }, { screen: 'show' });
 
-  ui.registerSelfTest('show：視聴率と組の得点が view と同じ', function (ctx) {
+  ui.registerSelfTest('show：いまの視聴率・ここまでの平均と目標（届いていなければ ＜）・組の得点が view と同じ。最後の組のあとの平均は結果と同じ', function (ctx) {
     var sh = shown();
     var r = ctx.root.querySelector('.sh-rating-num');
     if (!r || r.textContent !== ui.fmt.rating(sh.rating)) return '視聴率が「' + (r && r.textContent) + '」（' + sh.rating + '）';
+    var line = ctx.root.querySelector('.sh-avg');
+    var target = view().target;
+    var want = '平均 ' + (sh.avg === null ? '—　' : ui.fmt.rating(sh.avg) + (sh.avg < target ? ' ＜ ' : ' ≧ ')) + '目標 ' + ui.fmt.rating(target);
+    if (line.textContent.slice(-want.length) !== want) return '平均が「' + line.textContent + '」（' + want + '）';
+    var q = line.getBoundingClientRect();
+    var goal = line.querySelector('.sh-target').getBoundingClientRect();
+    if (goal.right > q.right || goal.bottom > q.bottom || q.right > window.innerWidth || q.left < ctx.root.querySelector('.sh-title').getBoundingClientRect().right || q.height > 21) return '平均の行が入らない';
+    if (sh.done) {
+      var end = Dopa.engine.view(Dopa.engine.apply(ui.app.state, ui.findAction('proceed')).state).result;
+      if (sh.avg !== end.avgRating) return '最後の組のあとの平均が ' + sh.avg + '（結果は ' + end.avgRating + '）';
+    }
     var shu = ctx.root.querySelector('.sh-pts-shu');
     var gin = ctx.root.querySelector('.sh-pts-gin');
     if (!shu || !gin || shu.textContent !== String(sh.scores.shu) || gin.textContent !== String(sh.scores.gin)) return '得点が食い違う';
     return { ok: true, detail: ui.fmt.rating(sh.rating) + '、' + sh.scores.shu + '−' + sh.scores.gin };
+  }, { screen: 'show' });
+
+  // 結果を先に見せない（H-079 (3)）：次の組のリールを回したことにして描き、数が前のまま変わらないことを見る
+  ui.registerSelfTest('show：次の組のリールが回っているあいだ、いまの視聴率と平均は前の数のまま（止まると view のとおり）', function (ctx) {
+    if (view().show.done) return { ok: true, detail: '全員のあと' };
+    var saved = ui.showRun.saved();
+    var state = ui.app.state;
+    var before = view().show;
+    var nums = function () { return ui.T.text(ctx.root, '.sh-rating-num') + '／' + ui.T.text(ctx.root, '.sh-avg'); };
+    try {
+      ui.showRun.draw(null); // 見本 grade は回っている途中なので、止まった形から始める
+      var was = nums();
+      ui.app.state = Dopa.engine.apply(state, ui.findAction('perform')).state;
+      var next = view().show;
+      ui.showRun.draw({ index: before.index, singerId: next.slots[before.index].singerId, grade: next.slots[before.index].grade, before: { show: before }, mode: 'frozen', started: true, fresh: false, announced: false });
+      if (nums() !== was) return '回っている途中に「' + was + '」が「' + nums() + '」に変わった';
+      ui.showRun.draw(null);
+      if (ui.T.text(ctx.root, '.sh-avg-num') !== ui.fmt.rating(next.avg)) return '止まったあとの平均が「' + nums() + '」（' + next.avg + '）';
+      return { ok: true, detail: was + ' → ' + nums() };
+    } finally {
+      ui.app.state = state;
+      ui.showRun.draw(saved);
+    }
   }, { screen: 'show' });
 
   ui.registerSelfTest('show：全員のあとだけ「結果へ」（proceed）が出て、その前は止める・早送り', function (ctx) {

@@ -4,15 +4,8 @@
   'use strict';
   var Dopa = globalThis.Dopa;
   var ui = Dopa.ui;
-
-  function view() {
-    return Dopa.engine.view(ui.app.state);
-  }
-
-  function text(root, sel) {
-    var n = root.querySelector(sel);
-    return n ? n.textContent : null;
-  }
+  var view = ui.T.view;
+  var text = ui.T.text;
 
   ['result', 'ending'].forEach(function (name) {
     ui.registerSelfTest(name + '：主ボタンがいちばん下にあり、その行にほかのボタンがない', function (ctx) {

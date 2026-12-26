@@ -558,10 +558,26 @@
     cardsOf(view().booking).forEach(function (c) { if (c.picked) ui.act(ui.findAction('toggleCandidate', 'singerId', c.singerId)); });
     return pickCount(view().booking) === 0;
   };
-  // 大穴の列でまとめて選ぶ
+  // 見本の決まった操作（ui.drive の pick。show:hit も使う）：どの行も指名の歌手、次に当たりにくいほうの札から選んで進む
+  ui.longPick = function (state, acts) {
+    if (state.phase !== 'booking') return null;
+    var b = Dopa.engine.view(state).booking;
+    var next = null;
+    if (b.stage === 'pick') {
+      b.rows.forEach(function (r) {
+        var want = r.cards.slice().reverse().sort(function (a, c) { return !!c.nominatedBy - !!a.nominatedBy; }).slice(0, r.take);
+        next = next || r.cards.filter(function (c) { return c.picked && want.indexOf(c) < 0; })[0] || want.filter(function (c) { return !c.picked; })[0];
+      });
+    }
+    return acts.filter(function (a) { return next ? a.type === 'toggleCandidate' && a.singerId === next.singerId : a.type === 'proceed'; })[0];
+  };
+  // 大穴から選んだところまで
   function allLong() {
-    var t = Dopa.config.booking.tiers;
-    ui.act(ui.findAction('pickTier', 'tier', t[t.length - 1].key));
+    for (;;) {
+      var a = ui.longPick(ui.app.state, Dopa.engine.actions(ui.app.state));
+      if (a.type === 'proceed') return;
+      ui.act(a);
+    }
   }
   // お金の残らない決まった操作（見本 booking:tight・plan:tight）：企画会議はいちばん高い（選べる）司会、スポンサー営業は選ばれている社を外して
   // 0社で進む
@@ -590,7 +606,7 @@
     });
     return best ? best.id : null;
   }
-  // 1年目に大穴の列でまとめて回した結果が ok(spins) に合う最初のシードで止める。ok の戻り（組の番号か true）を返す（なければ null）
+  // 1年目に大穴から選んで（ui.longPick）回した結果が ok(spins) に合う最初のシードで止める。ok の戻り（組の番号か true）を返す（なければ null）
   function spunWith(seed, ok) {
     for (var s = seed; s < seed + PRESET_TRIES; s++) {
       ui.newGame(s);
@@ -617,7 +633,7 @@
     // （なし）＝1年目の開いた直後（おすすめが選ばれている）
     open: ui.openAt('booking', 1),
     presets: {
-      // 大穴の列でまとめて選んだ
+      // どの行も大穴から選んだ（ui.longPick）
       longshot: ui.presetAt('booking', 1, function () {
         allLong();
         ui.app.events = [];

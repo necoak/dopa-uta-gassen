@@ -3,45 +3,10 @@
   'use strict';
   var Dopa = globalThis.Dopa;
   var ui = Dopa.ui;
-
-  function view() {
-    return Dopa.engine.view(ui.app.state);
-  }
-
-  // 見えているボタンの下の端（見えていなければ null）。.scroll の箱の中のボタンは、箱の見えている範囲で切った下の端
-  // （箱の下で一部が隠れた行は、指から見て箱の下の端まで）
-  function shownBottom(node) {
-    var r = node.getBoundingClientRect();
-    if (r.width === 0 || r.height === 0) return null;
-    var box = node.parentElement && node.parentElement.closest('.scroll');
-    var bottom = r.bottom;
-    if (box) {
-      var b = box.getBoundingClientRect();
-      if (r.bottom <= b.top + 1 || r.top >= b.bottom - 1) return null;
-      bottom = Math.min(r.bottom, b.bottom);
-    }
-    if (r.top < -1 || bottom > window.innerHeight + 1) return null;
-    return bottom;
-  }
-
-  // いちばん下の行のボタン（押せないもの＝disabled も入れる。cut の「決めて先へ」は押せないことがあるため）
-  function lowestRow(root) {
-    var list = [];
-    var low = null;
-    var nodes = root.querySelectorAll('button');
-    for (var i = 0; i < nodes.length; i++) {
-      var bottom = shownBottom(nodes[i]);
-      if (bottom === null) continue;
-      list.push({ node: nodes[i], bottom: bottom });
-      if (low === null || bottom > low) low = bottom;
-    }
-    return list.filter(function (x) { return x.bottom >= low - 1; }).map(function (x) { return x.node; });
-  }
-
-  function text(root, sel) {
-    var n = root.querySelector(sel);
-    return n ? n.textContent : null;
-  }
+  var view = ui.T.view;
+  var text = ui.T.text;
+  var shownBottom = ui.T.shownBottom;
+  var lowestRow = ui.T.lowestRow;
 
   ['news', 'cut', 'trouble'].forEach(function (name) {
     ui.registerSelfTest(name + '：主ボタンがいちばん下にある', function (ctx) {
