@@ -7,6 +7,39 @@
 .stage .ev-desc {
   white-space: pre-line;
 }
+/* 演出が安い年（T-726）：今年の企画の帯と、線を引いた元の代金 */
+.st-plan {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0;
+  padding: 6px 10px;
+  border-radius: 9px;
+  background: var(--air, #1b2430);
+  color: #ffffff;
+}
+.st-plan .pl-big {
+  font-size: 14px;
+  line-height: 22px;
+}
+.pick-price.cheap .pick-cost {
+  padding: 0 6px;
+  border-radius: 5px;
+  background: #ffd23f;
+  color: #4a2c00;
+}
+.off .pick-price.cheap .pick-cost {
+  background: var(--bg);
+  color: var(--ink-weak);
+}
+.st-was {
+  color: var(--ink-weak);
+  font-size: var(--fs-min);
+  line-height: 1.2;
+  text-decoration: line-through;
+}
 .st-rest {
   flex: none;
   margin: 0;

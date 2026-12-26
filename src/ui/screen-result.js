@@ -164,6 +164,20 @@
     ]);
   }
 
+  // 今年の企画と、効いた分（T-726。企画書16.9）：1行目に企画の名前と大きい字、2行目に本番で全体に足された分（本番の view.show.extras。ui.yearEffects）と、
+  // 出演交渉の当たり（本番の歌手の view の hit）。どれも、なければその札を出さない
+  function planBox(v) {
+    var t = v.policy.theme;
+    var hits = v.singers.filter(function (s) { return !!s.hit; });
+    var chips = ui.showEffects(ui.yearEffects.take(v)).map(function (x) { return ui.effectChip(x); });
+    if (hits.length) chips.push(el('span', { class: 'chip fx-chip', 'data-hits': String(hits.length), 'data-nowrap': true }, ['出演交渉の当たり ', el('strong', { text: hits.length + '組 +' + Math.round(hits.reduce(function (a, s) { return a + s.hit.boost; }, 0) * 10) / 10 })]));
+    return el('section', { class: 'rs-plan', 'data-air': v.air.key, 'aria-label': '今年の企画' }, [
+      ui.airArt(v.air.key, 'rs-plan-art'),
+      el('p', { class: 'rs-plan-name' }, [el('span', { class: 'rs-plan-k', 'data-nowrap': true, text: '今年の企画' }), el('strong', { 'data-nowrap': true, text: t.name }), ui.planBig(t)]),
+      el('p', { class: 'rs-plan-fx' }, chips.length ? chips : [el('span', { class: 'rs-plan-none', text: '番組全体への上乗せはなかった' })]),
+    ]);
+  }
+
   function details(v, r) {
     var teams = block('teams', '組の勝ち負け', [
       el('p', { class: 'rs-winner' }, [
@@ -298,6 +312,7 @@
       el('div', { class: 'screen result-screen result fit' }, [
         head(v, '結果発表', rank),
         sum,
+        planBox(v),
         verdict,
         details(v, r),
         el('div', { class: 'actions' }, buttons),

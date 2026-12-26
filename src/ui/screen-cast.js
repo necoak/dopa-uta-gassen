@@ -78,7 +78,7 @@
         ? !!ui.findActionWith('swapTeam', key === 'shu' ? { a: id, b: swapSel.id } : { a: swapSel.id, b: id })
         : true;
       // T-605：行は .an-item（行のボタンと「i」）に入れ、「i」は行の右上に重ねる（打診の .of-item と同じ作り）。
-      // 行の中は 名前（右は「i」のぶん空ける）／ 人気・勢い（同じ）／ 印（顔・ジャンルの印・ランク・持ち味の札・★テーマ。入らなければ折る）
+      // 行の中は 名前（右は「i」のぶん空ける）／ 人気・勢い（同じ）／ 印（顔・ジャンルの印・ランク・持ち味の札・★企画。入らなければ折る）
       var row = el('button', {
         type: 'button',
         class: 'pick an-row' + (s.booked ? ' is-booked' : '') + (chosen ? ' picked' : '') + (swapped.indexOf(id) >= 0 ? ' swapped' : ''),

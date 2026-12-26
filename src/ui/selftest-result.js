@@ -93,6 +93,26 @@
     return bad.length ? '食い違い: ' + bad.join('、') : { ok: true, detail: 'お金 ' + r.spending.length + '行・ケチ進行 ' + r.cuts.length + '行・降りたスポンサー ' + r.sponsorBroken.length + '行' };
   }, { screen: 'result' });
 
+  // T-726（企画書16.9）：今年の企画と、効いた分（本番の番組全体への上乗せ・出演交渉の当たり）
+  ui.registerSelfTest('result：今年の企画の名前と大きい字が view.policy.theme、効いた分の札が本番の文（ui.yearEffects）と歌手の当たりのとおりで、はみ出さない', function (ctx) {
+    var v = view();
+    var box = ctx.root.querySelector('.rs-plan');
+    if (!box || text(box, '.rs-plan-name strong') !== v.policy.theme.name || text(box, '.pl-big') !== v.policy.theme.big || box.getAttribute('data-air') !== v.air.key) return '企画の帯が違う';
+    var extras = ui.yearEffects.take(v);
+    if (!extras.length) return '本番の文を覚えていない';
+    var want = ui.showEffects(extras).map(function (x) { return x.text; });
+    var got = Array.prototype.map.call(box.querySelectorAll('[data-effect-kind]'), function (n) { return n.getAttribute('aria-label'); });
+    if (want.join('|') !== got.join('|')) return '効いた分が「' + got.join('|') + '」（' + want.join('|') + '）';
+    var hits = v.singers.filter(function (s) { return !!s.hit; });
+    var chip = box.querySelector('[data-hits]');
+    var sum = Math.round(hits.reduce(function (a, s) { return a + s.hit.boost; }, 0) * 10) / 10;
+    if ((chip ? chip.textContent : null) !== (hits.length ? '出演交渉の当たり ' + hits.length + '組 +' + sum : null)) return '当たりの札が「' + (chip && chip.textContent) + '」';
+    var q = box.getBoundingClientRect();
+    var out = Array.prototype.filter.call(box.querySelectorAll('.fx-chip, .rs-plan-name > *'), function (n) { return n.getBoundingClientRect().right > q.right - 4; })[0];
+    if (out) return '「' + out.textContent + '」が帯からはみ出す';
+    return { ok: true, detail: v.policy.theme.name + '・効いた分 ' + got.length + '・当たり ' + hits.length + '組' };
+  }, { screen: 'result' });
+
   // T-307（D-054 (1)。回174 の qa）・T-713（企画書15.6）：約束を破って降りたスポンサーの名前・減った協賛・破った約束と、翌年の差し引きの額を
   // view と比べる。見本 penalty では、差し引きが0でないこと（比べが「なし」と「なし」の空振りにならない）も見る。降りた社のいる年は見本に
   // ないので（見本は T-714）、view の戻りを差し替えて行の形も見る

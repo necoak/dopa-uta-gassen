@@ -163,17 +163,7 @@
   // 上から：今年の空気と裏番組（view.air）→ 今年の企画3つ → 司会3人 → この企画の年の出演交渉（view.plan.odds）→ 主ボタン。
   // 開いた直後におすすめが選ばれているので、最少は proceed の1タップ。選び直すと、その場で出演交渉の数が替わる。
   // 数と文は view のまま出す（上乗せの足し算も、いつもの年との比べもしない。変わったかは tiers[].changed）。
-  // 年ごとの景色：空気の札は、空気ごとに地の色（meeting.css の [data-air]）と絵（AIR_ART）が替わる。知らないキーなら、ふつうの地で絵なし
-  var AIR_ART = {
-    showa: '<circle cx="24" cy="24" r="20"/><circle cx="24" cy="24" r="14"/><circle cx="24" cy="24" r="6"/><circle cx="24" cy="24" r="1"/>', // レコード
-    heisei: '<path d="M14 8V2"/><rect x="11" y="6" width="22" height="19" rx="3"/><rect x="15" y="10" width="14" height="10"/><rect x="11" y="27" width="22" height="19" rx="3"/><path d="M16 33h2M21 33h2M26 33h2M16 39h2M21 39h2M26 39h2"/>', // 折りたたみの電話
-    oshi: '<path d="M24 41C10 31 5 24 5 16a9.5 9.5 0 0 1 19-3 9.5 9.5 0 0 1 19 3c0 8-5 15-19 25z"/><path d="M17 20l7 6 7-6"/>', // ハート
-    viral: '<rect x="12" y="3" width="24" height="42" rx="4"/><path d="M20 17v14l11-7z"/><path d="M5 14v20M43 14v20"/>', // 縦の動画
-    family: '<path d="M16 3l8 9 8-9"/><rect x="4" y="12" width="40" height="28" rx="4"/><rect x="9" y="17" width="23" height="18" rx="2"/><path d="M38 20v1M38 27v1M12 40v5M36 40v5"/>', // テレビ
-    poor: '<path d="M9 19c-6 9-5 25 6 25h18c11 0 12-16 6-25z"/><path d="M7 19h34M12 19c0-9 24-9 24 0"/><circle cx="21" cy="9" r="3"/><circle cx="27" cy="9" r="3"/>', // がま口
-    rich: '<path d="M13 8h22l9 12-20 24L4 20z"/><path d="M4 20h40M13 8l5 12 6 24 6-24 5-12M18 20l6-12 6 12"/>', // 宝石
-    music: '<rect x="16" y="2" width="16" height="26" rx="8"/><path d="M9 20v3a15 15 0 0 0 30 0v-3M24 38v8M15 46h18M16 11h16M16 18h16"/>', // マイク
-  };
+  // 年ごとの景色：空気の札は、空気ごとに地の色（air.css の [data-air]）と絵（ui.airArt。src/ui/air.js）が替わる
   // 画面の中だけの見せ方：shown は出し終えた年（プレイと年）、just は選び直した直後か（出演交渉の、替わった数だけを弾ませる）
   var planFx = { shown: null, just: null };
   ui.onNewGame(function () {
@@ -190,12 +180,8 @@
     return el('span', { class: cls + ' fitn' }, [el('span', { class: 'fitn-in', 'data-nowrap': true, text: text })]);
   }
   function airBox(air) {
-    var art = AIR_ART[air.key]
-      ? el('span', { class: 'pa-art', 'aria-hidden': 'true' })
-      : null;
-    if (art) art.innerHTML = '<svg viewBox="0 0 48 48" focusable="false" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">' + AIR_ART[air.key] + '</svg>';
     return el('section', { class: 'pa', 'data-air': air.key, 'aria-label': '今年の空気' }, [
-      art,
+      ui.airArt(air.key, 'pa-art'),
       el('p', { class: 'pa-k', 'data-nowrap': true, text: '今年の空気' }),
       el('h3', { class: 'pa-name fitn' }, [el('span', { class: 'fitn-in', 'data-nowrap': true, text: air.label })]),
       el('p', { class: 'pa-text fitn' }, [el('span', { class: 'fitn-in', 'data-nowrap': true, text: air.text })]),

@@ -11,6 +11,12 @@
 //     回っているあいだにどこかを押すと残りの結果が全部出る（エンジンには何も出さない）。全部出たら ui.notice.arm（触らなければ自分で進む。
 //     待ちはここから数える。すぐの二度押しは受けない）。2回目の proceed は ui.notice か主ボタンが出す
 // - 約束（view.booking.demands）は見出しの2行目。ok が false なら「足りなくなる」。指名を外して降りる会社が出るときは T-714 の箱と2回押し
+// - 今年の企画（T-726。企画書16.9）：見出しに企画の帯（ui.planStrip）。札の数は view が企画の決まりを入れた数で、いつもの年（config.booking.tiers）より
+//     大きい数は金色の地（企画の大きい字と同じ色）、当たりなしの札・列（prob が 0・tiers[].off）は灰色で「当たりなし」（選べる）。当たりのある行が1つだけの
+//     年（大トリ一本勝負）は、その行を金の枠で囲む（.solo）。回す組がなければ主ボタンは「声をかける」（回さずに閉じる）
+//     スロット：選んでいて回らない組は「出演は決定」のまま。回す組が1つだけなら、ほかの行を顔だけの行（.mini）に畳んで、1つのスロットを大きく出す（.one）
+//     「○組以上当たると」の年（view.booking.bonus）は、上の知らせに ★ と「あと○組で」、合計の右に「全体 +○」。届いた時に大きく出す（burst）。どれも、
+//     止まった組だけで数える（まだの組の結果を先に出さない）
 //   （1回目の proceed に付ける。箱の場所は booking.css：高さ740より低い画面では列の見出しの場所、ほかは最後に押した歌手の1行の場所）
 (function () {
   'use strict';
@@ -68,6 +74,15 @@
   function pickCount(b) {
     return b.slots.filter(function (x) { return !!x.singerId; }).length;
   }
+  // 選んでいて、スロットを回す組の数（当たりなしの札は回さない）
+  function spinCount(b) {
+    return cardsOf(b).filter(function (c) { return c.picked && c.prob > 0; }).length;
+  }
+  // 当たりのある行が1つだけの年の、その行のキー（なければ null）
+  function soloRow(b) {
+    var open = b.rows.filter(function (r) { return r.cards.some(function (c) { return c.prob > 0; }); });
+    return open.length === 1 ? open[0].key : null;
+  }
 
   // ---- 選ぶ ----
   function toggle(id, e) {
@@ -106,10 +121,14 @@
     return out.slice(0, Dopa.config.booking.labelMax);
   }
   function cardNode(v, card, still) {
+    var off = !card.prob;
+    var usual = tierOf(card.tier);
     return ui.singerCard(singerOf(v, card.singerId), {
       tone: card.tier,
-      big: plus(card.value),
-      sub: '当たり' + percent(card.prob),
+      off: off,
+      up: off ? null : { big: card.value > usual.value, sub: card.prob > usual.prob },
+      big: off ? 'なし' : plus(card.value),
+      sub: off ? '当たりなし' : '当たり' + percent(card.prob),
       tags: tagsOf(v, card),
       pressed: card.picked,
       disabled: still,
@@ -124,15 +143,17 @@
       label: row.label,
       note: row.take > 1 ? row.cards.length + '組から' + row.take + '組' : row.note,
       keepNote: row.take > 1,
+      cls: soloRow(v.booking) === row.key ? 'solo' : '',
+      badge: soloRow(v.booking) === row.key && v.booking.stage === 'pick' ? el('span', { class: 'cr-solo', 'data-nowrap': true, text: '回すのはここだけ' }) : null,
       right: !miss ? null : miss < row.take ? 'あと' + miss + '組は9月に探す' : '空きは9月に探す',
     };
     Object.keys(opts || {}).forEach(function (k) { o[k] = opts[k]; });
     return ui.cardRow(o, kids);
   }
 
-  // ---- 見出し：画面の名前・テーマ・決めたあとの残りと、スポンサーとの約束・司会・目標（T-611） ----
+  // ---- 見出し：画面の名前・今年の企画の帯・決めたあとの残りと、スポンサーとの約束・司会・目標（T-611） ----
   function head(v) {
-    return ui.cardHead(v, '出演交渉', v.booking.leftAfterBreaks, ui.cardSub(v, ui.demandLine(v.booking.demands, 'このままだと足りなくなる')));
+    return ui.cardHead(v, '出演交渉', v.booking.leftAfterBreaks, ui.cardSub(v, ui.demandLine(v.booking.demands, 'このままだと足りなくなる')), true);
   }
 
   // ---- 選ぶ場面 ----
@@ -144,21 +165,23 @@
   function renderPick(root, v) {
     var b = v.booking;
     var n = pickCount(b);
+    var spin = spinCount(b);
     var over = b.leftAfterBreaks < 0;
     var card = lastCard(b);
     var box = ui.breakBox(v, b.breaks, b.leftAfterBreaks);
-    var foot = ui.breakRow(n ? '声をかけて回す' : '声をかけずに進む', b.breaks, function (btn) {
+    var foot = ui.breakRow(!n ? '声をかけずに進む' : spin ? '声をかけて回す' : '声をかける', b.breaks, function (btn) {
       btn.appendChild(el('small', { class: 'bk-go-sub' + (over ? ' warn' : ''), 'data-over': over ? '1' : null, 'data-nowrap': true },
-        n ? ['声がけ ' + ui.fmt.money(sumOf(b)) + (over ? '・すぐケチ進行になる' : '・外れても出てくれる')] : ['全部の枠を9月に探す']));
+        n ? ['声がけ ' + ui.fmt.money(sumOf(b)) + (over ? '・すぐケチ進行になる' : !spin ? '・回さずに決まる' : spin < n ? '・回すのは' + spin + '組' : '・外れても出てくれる')] : ['全部の枠を9月に探す']));
     });
     foot.classList.add('row', 'bk-foot');
     foot.insertBefore(ui.cardMore(card.singerId), foot.firstChild);
     root.appendChild(el('div', { class: 'screen booking fit' + (box ? ' has-br' : '') }, [
       head(v),
       el('div', { class: 'bk-cols', role: 'group', 'aria-label': 'まとめて選ぶ' }, Dopa.config.booking.tiers.map(function (t) {
-        return el('button', { type: 'button', class: 'bk-col t-' + t.key, 'data-tier-all': t.key, onclick: function (e) { pickTier(t.key, e); } }, [
+        var off = findBy(b.tiers, 'key', t.key).off;
+        return el('button', { type: 'button', class: 'bk-col t-' + t.key + (off ? ' off' : ''), 'data-off': off ? '1' : null, 'data-tier-all': t.key, onclick: function (e) { pickTier(t.key, e); } }, [
           el('strong', { 'data-nowrap': true, text: t.label }),
-          el('small', { 'data-nowrap': true, text: 'まとめて選ぶ' }),
+          el('small', { 'data-nowrap': true, text: off ? '当たりなし' : 'まとめて選ぶ' }),
         ]);
       })),
       box,
@@ -227,7 +250,7 @@
   // いま見せてよいところまでの、当たった組の数と上乗せの合計（まだの組の結果は足さない）
   function shownHits() {
     var h = { count: 0, total: 0 };
-    run.spins.forEach(function (x, k) {
+    if (run) run.spins.forEach(function (x, k) {
       if (k >= run.i || !x.hit) return;
       h.count++;
       h.total += x.value;
@@ -240,10 +263,48 @@
     if (!n) return;
     n.textContent = plus(h.total);
     n.parentNode.classList.toggle('on', h.count > 0);
+    paintBonus();
     if (!pop) return;
     n.classList.remove('pop');
     void n.offsetWidth; // 続けて当たったときも、もう一度はねさせる
     n.classList.add('pop');
+  }
+  // 「○組以上当たると」の年の、いままでの進み（止まった組だけで数える）：{ need, value, count, more（あと何組）, got, can（まだ届きうるか） } か null
+  function bonusNow() {
+    var b = run.bonus;
+    if (!b) return null;
+    var count = shownHits().count;
+    var more = Math.max(0, b.need - count);
+    return { need: b.need, value: b.value, count: count, more: more, got: more === 0, can: more <= run.spins.length - run.i };
+  }
+  // 上の知らせの下の段：当たった数だけ ★ を付け、「あと○組で 番組全体 +○」
+  function bonusLine(x) {
+    var stars = [];
+    for (var i = 0; i < x.need; i++) stars.push(el('i', { class: i < x.count ? 'on' : null, 'aria-hidden': 'true', text: i < x.count ? '★' : '☆' }));
+    return el('span', { class: 'bk-bonus' + (x.got ? ' got' : !x.can ? ' lost' : x.more === 1 ? ' near' : ''), 'data-bonus-more': String(x.more), 'data-nowrap': true }, [
+      el('span', { class: 'bk-stars' }, stars),
+      x.got ? x.need + '組そろった！ 番組全体 ' : x.can ? 'あと' + x.more + '組で 番組全体 ' : x.need + '組には届かない',
+      x.got || x.can ? el('strong', { text: plus(x.value) }) : null,
+    ]);
+  }
+  // 合計の右の枠
+  function paintBonus() {
+    var n = document.querySelector('.bk-all');
+    if (!n) return;
+    var x = bonusNow();
+    n.className = 'bk-all' + (x.got ? ' got' : x.can ? '' : ' lost');
+    n.textContent = '';
+    n.appendChild(el('span', { 'data-nowrap': true, text: x.got ? x.need + '組達成' : x.can ? 'あと' + x.more + '組で' : '届かず' }));
+    n.appendChild(el('strong', { 'data-nowrap': true, text: '全体' + plus(x.value) }));
+  }
+  // 届いた時：画面いっぱいに大きく出して、自分で消える（エンジンには何も出さない。動きを減らす設定では出さず、知らせと合計の金色だけ）
+  function burst() {
+    var scr = screenNode();
+    if (!scr || ui.motion.reduced()) return;
+    var x = bonusNow();
+    var n = el('div', { class: 'bk-burst', 'aria-hidden': 'true' }, [el('span', { text: x.need + '組達成！' }), el('strong', { text: '番組全体 ' + plus(x.value) })]);
+    n.addEventListener('animationend', function (e) { if (e.target === n) n.remove(); });
+    scr.appendChild(n);
   }
   function paintBanner() {
     var box = document.querySelector('.bk-banner');
@@ -252,10 +313,13 @@
     var end = run.i >= n;
     var h = shownHits();
     box.textContent = '';
+    var x = bonusNow();
+    paintBonus();
     box.classList.toggle('end', end);
-    box.classList.toggle('hot', end && h.count > 0);
-    box.appendChild(el('strong', { class: 'bk-banner-text', 'data-nowrap': true, text: !end ? '返事を待っています　' + (run.i + 1) + '/' + n + '組' : h.count ? h.count + '組が当たり！　上乗せ ' + plus(h.total) : n + '組とも、出演が決まった' }));
-    box.appendChild(end ? ui.notice.hint('booking') : el('span', { class: 'bk-banner-sub', 'data-nowrap': true, text: '押すと、残りの結果がすぐ出る' }));
+    box.classList.toggle('hot', (end && h.count > 0) || !!(x && x.got));
+    box.classList.toggle('near', !!x && !x.got && x.can && x.more === 1 && !end);
+    box.appendChild(el('strong', { class: 'bk-banner-text', 'data-nowrap': true, text: !end ? (n > 1 ? '返事を待っています　' + (run.i + 1) + '/' + n + '組' : '返事を待っています　1回勝負') : h.count ? h.count + '組が当たり！　上乗せ ' + plus(h.total) + (x && x.got ? '・全体 ' + plus(x.value) : '') : (n > 1 ? n + '組とも、' : '外れ。でも') + '出演が決まった' }));
+    box.appendChild(end ? ui.notice.hint('booking') : x ? bonusLine(x) : el('span', { class: 'bk-banner-sub', 'data-nowrap': true, text: '押すと、残りの結果がすぐ出る' }));
   }
   // 行の中身を、選んだ組のスロットに替える（その行の番が来たとき）
   function openRow(v, k) {
@@ -272,7 +336,26 @@
   function playRow(v, row) {
     var kids = [];
     run.spins.forEach(function (x, k) { if (rowOf(v, x.singerId).key === row.key) kids.push(playNode(v, x, k)); });
-    return rowNode(v, row, kids, { wide: true, cls: kids.length > 1 ? 'two' : '' });
+    // 同じ行で選んでいて、回らない組（当たりなし）
+    row.cards.forEach(function (c) { if (c.picked && !c.prob) kids.push(restNode(v, c)); });
+    return rowNode(v, row, kids, { wide: true, cls: (kids.length > 1 ? 'two' : '') + (one() ? ' one' : '') });
+  }
+  function restNode(v, c) {
+    return el('div', { class: 'bk-play bk-restp', 'data-rest': c.singerId, 'data-clip': true }, [
+      el('div', { class: 'bk-play-head' }, [ui.fitName(singerOf(v, c.singerId)), el('span', { class: 'bk-odds', 'data-nowrap': true, text: '当たりなし' })]),
+      el('div', { class: 'bk-play-body' }, [ui.singerFace(singerOf(v, c.singerId), { size: 'm' }), el('span', { class: 'bk-res', 'data-nowrap': true, text: '出演は決定' })]),
+    ]);
+  }
+  // 回す組が1つだけ（1回勝負）
+  function one() {
+    return run.spins.length === 1;
+  }
+  // 1回勝負のときの、ほかの行：顔と名前だけの低い行
+  function miniRow(v, row) {
+    var who = row.cards.filter(function (c) { return c.picked; });
+    return rowNode(v, row, [el('div', { class: 'bk-mini' }, who.length
+      ? who.map(function (c) { return el('span', { class: 'bk-mini-who', 'data-rest': c.singerId }, [ui.singerFace(singerOf(v, c.singerId), { size: 's' }), ui.fitName(singerOf(v, c.singerId))]); })
+      : [el('span', { class: 'bk-mini-none', 'data-nowrap': true, text: '空き。9月に探す' })])], { wide: true, cls: 'mini', note: null, right: null });
   }
   function screenNode() {
     return document.querySelector('#app .screen.booking');
@@ -287,7 +370,7 @@
     var boxes = reelsOf(playAt(k));
     var spinMs = ui.motion.ms('bookingSpin');
     var close = x.reels[0] === x.reels[1]; // はじめの2つがそろった（当たりも外れも。ここで見分けが付かないように、同じ見せ方にする）
-    var at = (isLong(x.tier) ? STOP_AT_LONG : STOP_AT).map(function (r) { return r * spinMs; });
+    var at = (isLong(x.tier) || one() ? STOP_AT_LONG : STOP_AT).map(function (r) { return r * spinMs; });
     at.push(spinMs + (close ? ui.motion.ms('bookingReach') : 0));
     ui.reel.spin(boxes, x.reels, 'bookingSpin', function () { settle(v, k); }, {
       fx: 'booking',
@@ -306,19 +389,28 @@
     var x = run.spins[k];
     if (run.reach) run.reach.stop();
     run.reach = null;
+    var had = bonusNow();
     run.i = k + 1;
     setState(k, endState(x));
     paintSum(x.hit);
-    if (x.hit) {
-      ui.sound.cue(isLong(x.tier) ? 'jackpot' : 'win');
-      if (isLong(x.tier)) ui.vibe.buzz('jackpot');
+    var now = bonusNow();
+    var got = !!now && now.got && !had.got; // いま届いた
+    if (got) {
+      burst();
+      ui.sound.cue('jackpot');
+      ui.vibe.buzz('jackpot');
+    }
+    if (x.hit && !got) {
+      ui.sound.cue(isLong(x.tier) || one() ? 'jackpot' : 'win');
+      if (isLong(x.tier) || one()) ui.vibe.buzz('jackpot');
     }
     if (run.i >= run.spins.length) return finish();
+    if (now) paintBanner(); // 「あと○組で」を、次を回す前に直す
     // 大穴の当たりだけは、次を回す前に間を取る。ほかは少しだけ
     run.timer = setTimeout(function () {
       run.timer = null;
       spinOne(v);
-    }, ui.motion.ms(x.hit && isLong(x.tier) ? 'eventFlash' : 'bookingGap'));
+    }, ui.motion.ms(got || (x.hit && isLong(x.tier)) ? 'eventFlash' : 'bookingGap'));
   }
   function stopTimers() {
     if (run && run.timer !== null) clearTimeout(run.timer);
@@ -334,6 +426,7 @@
     var v = view();
     var from = run.i;
     var hits = 0;
+    var had = bonusNow();
     run.i = run.spins.length;
     for (var k = from; k < run.i; k++) {
       openRow(v, k);
@@ -344,6 +437,11 @@
     run.still = false;
     paintSum(hits > 0 && !quiet && ui.motion.active());
     paintBanner();
+    var now = bonusNow();
+    if (now && now.got && !had.got && !quiet && ui.motion.active()) {
+      hits = 2;
+      burst();
+    }
     if (hits && !quiet && ui.motion.active()) {
       ui.sound.cue(hits > 1 ? 'jackpot' : 'win');
       if (hits > 1) ui.vibe.buzz('jackpot');
@@ -360,20 +458,26 @@
   function renderSpun(root, v) {
     var b = v.booking;
     var key = screenKey(v);
-    run = { key: key, spins: b.spins, i: 0, at: ui.notice.now(), timer: null, reach: null, still: false };
+    run = { key: key, spins: b.spins, bonus: b.bonus, i: 0, at: ui.notice.now(), timer: null, reach: null, still: false };
     var go = ui.findAction('proceed');
     var foot = ui.primaryRow('結果を全部見る', go, { onclick: function () { if (!running()) ui.run(go); } });
     foot.classList.add('row', 'bk-foot');
     foot.insertBefore(el('p', { class: 'bk-sum' }, [el('span', { 'data-nowrap': true, text: '視聴率の上乗せ' }), el('strong', { 'data-nowrap': true, text: plus(0) })]), foot.firstChild);
-    var scr = el('div', { class: 'screen booking fit spun', 'data-spin': 'run' }, [
+    if (b.bonus) {
+      var sums = el('div', { class: 'bk-sums' }, [foot.firstChild, el('p', { class: 'bk-all' })]);
+      foot.insertBefore(sums, foot.firstChild);
+    }
+    var scr = el('div', { class: 'screen booking fit spun' + (one() ? ' one-shot' : ''), 'data-spin': 'run' }, [
       head(v),
       el('div', { class: 'bk-banner', role: 'status' }),
       el('div', { class: 'bk-rows' }, b.rows.map(function (r) {
         var any = r.cards.some(function (c) { return c.picked; });
+        if (one()) return rowOf(v, run.spins[0].singerId).key === r.key ? playRow(v, r) : miniRow(v, r);
         return any ? rowNode(v, r, r.cards.map(function (c) { return cardNode(v, c, true); })) : rowNode(v, r, [el('p', { class: 'bk-vacant', text: '空き。9月に探す' })], { wide: true, right: null });
       })),
       foot,
     ]);
+    if (one()) scr.querySelector('.bk-rows').style.gridTemplateRows = b.rows.map(function (r) { return r.key === rowOf(v, run.spins[0].singerId).key ? 'minmax(0, 1fr)' : 'auto'; }).join(' ');
     root.appendChild(scr);
     // 回っているあいだに押すと、残りの結果が全部出る。回し始めた直後の二度押しでは飛ばさない（主ボタンの2回目が当たるため）
     scr.addEventListener('click', function (e) {
@@ -532,6 +636,30 @@
           if (view().booking.leftAfterBreaks < 0) return true;
         }
         return false;
+      },
+      // 大トリ一本勝負の年（T-726）：大トリの行だけに当たりの数、ほかの行はどれも「当たりなし」
+      finale: function (seed) {
+        return ui.planPreset(seed, PRESET_TRIES, 'finale', 'booking', 1, function (v) { return spinCount(v.booking) === 1; });
+      },
+      // 大トリ一本勝負の、1回だけのスロットの途中（2つそろって、3本目を待っている。結果は当たり）
+      'finale-spin': function (seed) {
+        if (!ui.planPreset(seed, PRESET_TRIES, 'finale', 'booking', 1, function () {
+          ui.act(ui.findAction('proceed'));
+          var spins = view().booking && view().booking.spins;
+          return !!spins && spins.length === 1 && spins[0].hit;
+        })) return false;
+        ui.app.events = [];
+        sel.freeze = 0;
+        return true;
+      },
+      // 全員が主役の年（T-726）：要る組数が当たって、番組全体の上乗せが出た（全部止まったところ）
+      'all-hit': function (seed) {
+        var ok = ui.planPreset(seed, PRESET_TRIES, 'all', 'booking', 1, function () {
+          ui.act(ui.findAction('proceed'));
+          return view().booking.bonus.got;
+        });
+        ui.app.events = [];
+        return ok;
       },
       // くわしく見るシートを開いた静止画：選んでいる歌手のうち、いちばん文字が多い歌手
       info: ui.presetAt('booking', 1, function () {

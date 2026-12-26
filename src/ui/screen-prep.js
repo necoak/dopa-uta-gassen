@@ -17,9 +17,20 @@
   }
 
   // ---- stage（演出の発注：選ぶ／外す。選ばずに proceed してよい。最少1タップ） ----
+  // 代金（T-726。企画書16.9）：今年の企画で安くなっている年は、元の代金（baseCost）に線を引いて、今年払う額を金色で出す
+  function priceOf(o) {
+    var short = !o.picked && !o.canPick && !o.banned;
+    if (o.cost === o.baseCost) return ui.pickCost(ui.fmt.money(o.cost), short);
+    var cost = ui.pickCost(ui.fmt.money(o.cost), short);
+    var box = short ? cost : el('span', { class: 'pick-price' }, [cost]);
+    box.insertBefore(el('s', { class: 'st-was', 'data-was': o.id, 'data-nowrap': true, 'aria-label': 'いつもは ' + ui.fmt.money(o.baseCost), text: ui.fmt.money(o.baseCost) }), box.firstChild);
+    box.classList.add('cheap');
+    return box;
+  }
   function renderStage(root) {
     var v = view();
     var st = v.stage;
+    var cheap = st.options.some(function (o) { return o.cost !== o.baseCost; });
     var cards = st.options.map(function (o) {
       var action = ui.findAction('toggleStage', 'stage', o.id);
       var off = !action || (!o.picked && !o.canPick);
@@ -36,13 +47,14 @@
           el('span', { class: 'pick-memo', text: o.effect }),
           o.banned ? ui.bindLine('stageBan', [el('span', { class: 'bd-text', 'data-ban': '1' }, ui.phrases(o.banReason))]) : null, // T-713（企画書15.6）
         ]),
-        ui.pickCost(ui.fmt.money(o.cost), !o.picked && !o.canPick && !o.banned),
+        priceOf(o),
         el('span', { class: 'pick-mark', 'aria-hidden': 'true', text: o.picked ? '✓' : '' }),
       ]);
     });
     root.appendChild(
       el('div', { class: 'screen prep stage fit' }, [
         ui.eventHead(v, '演出の発注', '残りの予算で買えるものだけ選べる。\n選ばずに進んでもよい。', true), // 文の切れ目で折る（幅320・360で1〜2字だけこぼれないように。prep.css。T-306）
+        cheap ? el('p', { class: 'st-plan', 'data-air': v.air.key }, [el('strong', { 'data-nowrap': true, text: v.policy.theme.name }), el('span', { class: 'pl-big', 'data-nowrap': true, text: v.policy.theme.text })]) : null,
         el('p', { class: 'st-rest' }, [
           el('span', { 'data-nowrap': true, text: '選んだあとの残り' }),
           el('strong', { class: 'st-rest-num' + (st.restAfter < 0 ? ' neg' : ''), 'data-nowrap': true, text: ui.fmt.money(st.restAfter) }),
@@ -100,6 +112,10 @@
         return ui.findSeed(seed, PRESET_TRIES, function (v, s) {
           return s.phase === 'stage' && v.year === 1 && v.stage.options.filter(function (o) { return !o.canPick && !o.banned; }).length >= POOR_OFF_MIN;
         }) !== null;
+      },
+      // 豪華セット大作戦の年（T-726）：元の代金に線を引いて、今年の代金が出ている
+      half: function (seed) {
+        return ui.planPreset(seed, PRESET_TRIES, 'set', 'stage', 1, function (v) { return v.stage.options.every(function (o) { return o.cost < o.baseCost; }); });
       },
       // スポンサーの縛りで使えない演出がある（T-713。企画書15.6）：指名のある社の全部（1社は演出の禁止つき）と契約した1年目
       banned: function (seed) {

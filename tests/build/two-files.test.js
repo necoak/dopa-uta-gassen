@@ -57,6 +57,9 @@ test('検査用の1枚から自己テストの <script> を取り除くと本番
   assert.equal(stripped.html, main, '自己テストの塊を除いた中身が本番の1枚と違います');
 });
 
+// 自己テストを走らせる仕組みの目印（小さくする変換で、記号のとなりの空白がなくなっても見つける）
+const RUNNER = /ui\.runSelfTest\s*=\s*function/;
+
 test('本番の1枚に自己テストのファイルが入っていない', { skip: !built }, () => {
   const main = read(MAIN);
   assert.equal(stripSelfTestScripts(main).count, 0);
@@ -66,7 +69,7 @@ test('本番の1枚に自己テストのファイルが入っていない', { sk
   // 走らせる仕組み（selftest.js）は入らないが、登録口（testapi.js）は入る
   assert.ok(main.includes('/* ---- src/ui/testapi.js ---- */'), '本番の1枚に登録口（testapi.js）がありません');
   assert.ok(main.includes('registerSelfTest'), '本番の1枚に ui.registerSelfTest がありません');
-  assert.ok(!main.includes('ui.runSelfTest = function'), '本番の1枚に自己テストを走らせる仕組みが入っています');
+  assert.ok(!RUNNER.test(main), '本番の1枚に自己テストを走らせる仕組みが入っています');
 });
 
 test('検査用の1枚は自己テストのファイルを全部入れている', { skip: !built }, () => {
@@ -74,7 +77,7 @@ test('検査用の1枚は自己テストのファイルを全部入れている'
   for (const name of selfTestEntries()) {
     assert.ok(page.includes(`/* ---- src/ui/${name} ---- */`), `検査用の1枚に ${name} がありません`);
   }
-  assert.ok(page.includes('ui.runSelfTest = function'), '検査用の1枚に自己テストを走らせる仕組みがありません');
+  assert.ok(RUNNER.test(page), '検査用の1枚に自己テストを走らせる仕組みがありません');
 });
 
 test('src/ui/order.json は登録口（testapi.js）を自己テストと画面より前に置いている', () => {

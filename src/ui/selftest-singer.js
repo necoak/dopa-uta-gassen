@@ -11,7 +11,7 @@
 
   var SCREENS = ['sponsor', 'booking', 'offer', 'announce', 'order', 'show', 'trouble'];
   var CONTRAST_MIN = 4.5; // 印の字と地のコントラストの下限（T-604 の完了条件1）
-  // 宿題 H-063 (1)：画面ごと・場所ごとの印の形（full＝顔・ジャンルの印・ランク・持ち味の札・★テーマ、narrow＝顔・ジャンルの印・ランク。
+  // 宿題 H-063 (1)：画面ごと・場所ごとの印の形（full＝顔・ジャンルの印・ランク・持ち味の札・★企画、narrow＝顔・ジャンルの印・ランク。
   // 企画書15.2a）。印は、並びの先から見て最初に当てはまる場所（closest）の形でなければ不合格。どの場所にも当てはまらない印も不合格
   // （場所を足すときはここにも足す）。シートの中（SHEET_PLACES）はどの画面でも同じ
   var SHEET_PLACES = [
@@ -100,7 +100,7 @@
   // T-718・T-719（企画書16.8）：出演交渉・打診の札とスロットには、顔と名前だけを出す（ジャンル・ランク・持ち味はシートで見る）。印の数を名前と比べるときは、
   // この中の名前を除く（顔の数は、ここも名前と同じ）
   // T-610：年の進行の勢いのある歌手・年表・引退とデビューの知らせも、顔と名前だけ（1行に収める）
-  var NO_TAG = '.sc, .bk-play, .y-hot, .feed, .y-news';
+  var NO_TAG = '.sc, .bk-play, .bk-mini, .y-hot, .feed, .y-news';
   function namesWithTag(root) {
     return Array.prototype.filter.call(root.querySelectorAll('[data-sname]'), function (n) { return !n.closest(NO_TAG); });
   }
@@ -184,11 +184,11 @@
         var tr = t.querySelector('.sg-trait');
         var th = t.querySelector('.sg-theme');
         if (narrow) {
-          if (tr || th || t.hasAttribute('data-trait')) return s.id + ' の狭い形の印に持ち味か★テーマがある';
+          if (tr || th || t.hasAttribute('data-trait')) return s.id + ' の狭い形の印に持ち味か★企画がある';
         } else {
           if (t.getAttribute('data-trait') !== (s.trait ? s.trait.key : null)) return s.id + ' の data-trait ' + t.getAttribute('data-trait') + '（view は ' + (s.trait && s.trait.key) + '）';
           if ((tr ? tr.textContent : null) !== (s.trait ? s.trait.short : null)) return s.id + ' の持ち味の札の字が ' + (tr && tr.textContent) + '（view は ' + (s.trait && s.trait.short) + '）';
-          if (!!th !== !!s.themeFit || t.hasAttribute('data-themefit') !== !!s.themeFit) return s.id + ' の★テーマが themeFit（' + s.themeFit + '）と違う';
+          if (!!th !== !!s.themeFit || t.hasAttribute('data-themefit') !== !!s.themeFit) return s.id + ' の★企画が themeFit（' + s.themeFit + '）と違う';
         }
       }
       for (var k = 0; k < faces.length; k++) {
@@ -473,7 +473,7 @@
       return { ok: true, detail: '「i」 ' + btns.length + '個（一覧の行の ' + listed + '個を含む。見えている ' + seen + '個を押して確かめた）' };
     }, { screen: screen });
 
-    // 印の字と地のコントラストが 4.5:1 以上（ジャンルの印・ランク・持ち味の札・★テーマ）
+    // 印の字と地のコントラストが 4.5:1 以上（ジャンルの印・ランク・持ち味の札・★企画）
     ui.registerSelfTest(screen + '：印の字と地のコントラストが 4.5:1 以上', function (ctx) {
       var chips = ctx.root.querySelectorAll('.stag > span');
       var low = null;

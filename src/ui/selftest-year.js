@@ -213,7 +213,14 @@
     var v = view();
     var box = ctx.root.querySelector('.pl-box');
     if (!shown(box)) return '方針の箱がない';
-    if (plainLine(boxText(box)) !== plainLine(v.policy.line)) return '「' + boxText(box) + '」（view は「' + v.policy.line + '」）';
+    // T-726：目標は日付の下（.y-period）、ほかは箱の中
+    var goal = ctx.root.querySelector('.y-period [data-policy="target"]');
+    if (!shown(goal)) return '目標が見えない';
+    if (plainLine(boxText(box) + goal.textContent) !== plainLine(v.policy.line)) return '「' + boxText(box) + '・' + goal.textContent + '」（view は「' + v.policy.line + '」）';
+    // 今年の空気：4月1日からいつも。色と絵のキーと字が view.air のまま
+    var air = box.querySelector('.as');
+    if (!shown(air) || air.getAttribute('data-air') !== v.air.key || air.querySelector('.as-name').textContent !== v.air.label || !air.querySelector('svg')) return '今年の空気の1行が view.air と違う';
+    if (ctx.params && ctx.params.preset === 'air' && (v.year !== 2 || !v.policy.theme)) return '見本 air が2年目の企画会議のあとでない';
     var open = v.policy.binds.filter(function (b) {
       if (b.key === 'castCount') return b.count < b.value;
       return b.key === 'nominate' && !b.off && !v.singers.filter(function (s) { return s.id === b.singerId; })[0].booked;
@@ -226,19 +233,20 @@
     return { ok: true, detail: (chip ? chip.textContent : '約束なし') + '・残り ' + open.length };
   }, { screen: 'year' });
 
-  // 演出の発注・曲順の見出しの1行と、出演交渉・打診の見出し（テーマの札と、約束のうしろの司会・目標）
+  // 演出の発注・曲順の見出しの1行と、出演交渉・打診の見出し（企画の札と、約束のうしろの司会・目標）。打診の札は企画の名前だけ、ほかは大きい字も
   ['stage', 'order', 'booking', 'offer'].forEach(function (z) {
-    ui.registerSelfTest(z + '：見出しに今年の方針があり、字が view.policy.line と同じ（だれに効くかは省く）。テーマが切れずに見える', function (ctx) {
+    ui.registerSelfTest(z + '：見出しに今年の方針があり、字が view.policy.line と同じ。企画の名前が切れずに見える', function (ctx) {
       var v = view();
       var head = ctx.root.querySelector('.ev-head, .bk-head');
-      var want = v.policy.line.replace('（' + v.policy.theme.favors + '）', '');
-      if (z === 'booking' || z === 'offer') want = want.replace('テーマ：', ''); // 題の右の札
+      var want = v.policy.line;
+      if (z === 'offer') want = want.replace('（' + v.policy.theme.big + '）', '');
+      if (z === 'booking' || z === 'offer') want = want.replace('企画：', ''); // 題の右の札
       var cut = Array.prototype.filter.call(ctx.root.querySelectorAll('.bk-rest .pl'), function (n) { return shown(n) && n.getBoundingClientRect().right > n.parentElement.getBoundingClientRect().right + 1; });
       if (cut.length) return '「' + cut[0].textContent + '」が切れている';
       if (!head || plainLine(boxText(head)) !== plainLine(want)) return '「' + (head && boxText(head)) + '」（view は「' + want + '」）';
       var t = head.querySelector('[data-policy="theme"]');
       var r = t.getBoundingClientRect();
-      if (!shown(t) || r.right > window.innerWidth || r.left < 0) return 'テーマが見えない';
+      if (!shown(t) || r.right > window.innerWidth || r.left < 0) return '企画の名前が見えない';
       var line = head.querySelector('.ev-head > .pl-line');
       if (line && line.scrollWidth > line.clientWidth + 1) return '方針の行が切れている';
       return { ok: true, detail: boxText(head) };

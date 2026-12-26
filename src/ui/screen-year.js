@@ -660,6 +660,7 @@
       el('p', { class: 'y-date' + (dayMoved ? ' fresh' : ''), 'data-nowrap': true, text: v.date.label }),
       el('p', { class: 'y-period', 'data-nowrap': true }, [
         el('span', { class: 'chip', text: v.period.label }),
+        ui.policyTarget(v), // T-726：目標は日付の下（方針の箱の1段目を、今年の空気に使う）
       ]),
     ]);
     var months = el(
@@ -684,7 +685,7 @@
     var paused = ui.pace.paused();
     var screen = el('div', { class: 'screen year fit' + (flash ? ' flashing' : '') }, [
       el('div', { class: 'y-top' }, [when, budget]),
-      ui.policyBox(v), // T-610（企画書15.5）：今年の方針（テーマ・司会・目標・約束）。いつも同じ場所
+      ui.policyBox(v), // T-610・T-726（企画書15.5・16.9）：今年の空気・企画・司会・約束。いつも同じ場所
       months,
       el('div', { class: 'y-next-row' }, [nextBox(v), soundButton()]),
       hot,
@@ -896,6 +897,12 @@
       // スポンサーの好調の知らせが年の進行の上に出ている（T-607。知らせだけの画面＝view の notice.only。止めた静止画）：
       // 1年目の年の進行で好調のニュースが開く最初のシード。ニュースの画面へ移らずに、この知らせのあと年の進行が続く
       boom: flashAt(function (f) { return f.key === 'news' && f.hold; }),
+      // 今年の空気と企画（T-726）：2年目の企画会議を閉じた直後の年の進行。1年目と、空気の1行の色と絵がちがう
+      air: function (seed) {
+        ui.yearRun.reset(true);
+        ui.newGame(seed);
+        return ui.drive(function (v, st) { return v.year === 2 && st.phase === 'year' && !!v.policy.theme; });
+      },
       // 引退宣言の知らせ（T-712）：声がけしていない歌手（最後の舞台は未定）
       retire: midAt(function (x) { return x.kind === 'retire' && x.text === MID_TEXT.free; }),
       // スポンサーの撤退の知らせ（T-714）：見本 booking:breaks と同じ決まった操作で、2社の指名を守らずに声がけを決めた直後（残りは0以上）

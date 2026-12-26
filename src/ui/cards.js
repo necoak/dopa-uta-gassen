@@ -6,11 +6,14 @@
 //     opts.tone：数の色（favorite・rival・longshot。クラス t-<tone>）／ opts.big・opts.sub：大きい字と小さい字 ／ opts.cap：大きい字の上の見出し
 //     opts.tags：[{ mark: true | false, key, label, wide }]（mark は「指名」「約束」などの印。並べる順。wide は色を塗る長い字の印。どれも
 //       下の段に置き、顔には重ねない。高さの小さい画面の春だけ、「指名」「約束」を顔と数の間に置き、ひと言は先頭の1つだけ＝cards.css）／ opts.pressed：選んでいるか（aria-pressed と ✓）／ opts.disabled ／ opts.onclick
+//     opts.off：当たりなしの札（数を灰色に。T-726）／ opts.up：{ big, sub } 今年の企画の決まりで強くなった数（金色の地。企画の大きい字と同じ色）
 //     opts.attrs：足す属性（data-tier など）
 // - ui.cardRow(opts, kids)：1つの行（section.cr[data-row="<行のキー>"]）。opts.label・opts.note（見出しの補足）・opts.keepNote（低い画面でも補足を
 //     残す）・opts.badge（見出しの右どなりに置く要素）・opts.right（見出しの右の字）。kids は札（3列に並ぶ）か、行の中身を1つ（opts.wide）
-// - ui.cardHead(v, title, left, sub)：見出し（画面の名前・今年のテーマ・残り left（億円）と、2行目 sub）。T-611 で日付をテーマに替えた。
+// - ui.cardHead(v, title, left, sub)：見出し（画面の名前・今年の企画・残り left（億円）と、2行目 sub）。T-611 で日付を企画に替えた。
+//     plan を true にすると、企画の札の代わりに企画の帯（ui.planStrip。出演交渉。T-726）
 //     2行目は ui.cardSub(v, line)：約束の行 line のうしろ（なければその場所）に、今年の方針の残り（司会・目標）を入る分だけ
+// - ui.planStrip(v)：今年の企画の帯（.bk-plan。地の色は今年の空気）：名前・大きい字・決まりの文（.bk-rule。低い画面では、約束の行があれば出さない）
 // - ui.cardInfo(singer, cost, text)：最後に押した歌手の1行（[data-last]。高さ640以上）／ ui.cardMore(singerId)：「くわしく」のボタン（[data-info]）
 // - ui.fitName(singer)：歌手の名前。入れ物の幅より長いときは「…」で切らずに字の幅を詰める（ui.fitNames(root) が描いたあとに測る）
 (function () {
@@ -61,7 +64,7 @@
     var o = opts || {};
     var attrs = {
       type: 'button',
-      class: 'sc' + (o.tone ? ' t-' + o.tone : ''),
+      class: 'sc' + (o.tone ? ' t-' + o.tone : '') + (o.off ? ' none' : ''),
       'data-singer': s.id,
       'aria-pressed': o.pressed ? 'true' : 'false',
       disabled: !!o.disabled,
@@ -76,8 +79,8 @@
       el('span', { class: 'sc-face' }, [ui.singerFace(s, { size: 'm' })]),
       el('span', { class: 'sc-num' }, [
         o.cap ? el('span', { class: 'sc-cap', 'data-nowrap': true, text: o.cap }) : null,
-        el('strong', { class: 'sc-big', 'data-nowrap': true, text: o.big }),
-        o.sub ? el('span', { class: 'sc-sub', 'data-nowrap': true, text: o.sub }) : null,
+        el('strong', { class: 'sc-big' + (o.up && o.up.big ? ' up' : ''), 'data-nowrap': true, text: o.big }),
+        o.sub ? el('span', { class: 'sc-sub' + (o.up && o.up.sub ? ' up' : ''), 'data-nowrap': true, text: o.sub }) : null,
       ]),
       el('span', { class: 'sc-tags' }, tags),
       o.pressed ? el('span', { class: 'sc-ok', 'aria-hidden': 'true', text: '✓' }) : null,
@@ -97,13 +100,22 @@
     ]);
   };
 
-  ui.cardHead = function (v, title, left, sub) {
-    return el('header', { class: 'bk-head' }, [
+  ui.planStrip = function (v) {
+    var t = v.policy.theme;
+    if (!t) return null;
+    return el('div', { class: 'bk-plan', 'data-air': v.air.key }, [
+      el('p', { class: 'bk-plan-name', 'data-policy': 'theme' }, [el('strong', { class: 'fitn' }, [el('span', { class: 'fitn-in', 'data-nowrap': true, text: t.name })]), ui.planBig(t)]),
+      el('p', { class: 'bk-rule' }, ui.phrases(t.text)),
+    ]);
+  };
+  ui.cardHead = function (v, title, left, sub, plan) {
+    return el('header', { class: 'bk-head' + (plan ? ' with-plan' : '') }, [
       el('div', { class: 'bk-title' }, [
         el('h2', { 'data-nowrap': true, text: title }),
-        ui.policyTheme(v),
+        plan ? null : ui.policyTheme(v),
         el('span', { class: 'bk-left', 'data-nowrap': true }, ['残り ', el('strong', { class: left < 0 ? 'neg' : null, 'data-left': '1', text: ui.fmt.money(left) })]),
       ]),
+      plan ? ui.planStrip(v) : null,
       sub,
     ]);
   };

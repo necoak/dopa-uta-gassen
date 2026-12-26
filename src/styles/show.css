@@ -23,7 +23,7 @@
   background: #1d6b43;
   color: #ffffff;
 }
-/* イベント枠の効き目が出ている歌手の印（featureFit）。★テーマの札と同じ色 */
+/* イベント枠の効き目が出ている歌手の印（featureFit）。★企画の札と同じ色 */
 .fit-chip {
   flex: none;
   height: 18px;
@@ -513,7 +513,7 @@
   margin-top: 1px;
   color: #33291a;
 }
-/* 高い画面の印の付いた行も、印は1行だけ（行の高さをそろえる）。持ち味・★テーマをうしろに並べ、入らなければ省く（くわしく見るシートにある）。
+/* 高い画面の印の付いた行も、印は1行だけ（行の高さをそろえる）。持ち味・★企画をうしろに並べ、入らなければ省く（くわしく見るシートにある）。
    大事な札が2つ以上の行（.busy）と、1行に入りきらない幅320は、2行に折ってよい */
 .order .marked .stag > .sg-trait,
 .order .marked .stag > .sg-theme {
@@ -530,7 +530,7 @@
   background: #1d4f8a;
   color: #ffffff;
 }
-/* 効き目が出ているイベント枠の歌手は「★テーマ」の代わりに「★効く」 */
+/* 効き目が出ているイベント枠の歌手は「★企画」の代わりに「★効く」 */
 .od-row.fits .sg-theme {
   display: none;
 }
@@ -1113,6 +1113,44 @@
   }
 }
 
+/* 放送の前（T-726）：今年の企画と、番組全体への上乗せの札 */
+.sh-now.is-open {
+  border-left-color: #ffd23f;
+}
+.sh-open-plan {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.sh-now p.sh-open-fx {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px 4px;
+  margin: 2px 0;
+}
+.sh-now.roll-hit {
+  background: linear-gradient(100deg, #7a4a00, #1f2a38 85%);
+  box-shadow: inset 0 0 0 2px #ffd23f;
+}
+.sh-now.roll-miss {
+  background: linear-gradient(100deg, #6b1f1a, #1f2a38 85%);
+}
+.sh-open-roll {
+  color: #ffd23f;
+}
+.roll-miss .sh-open-roll {
+  color: #ffb9b0;
+}
+.sh-open-roll strong {
+  font-size: 22px;
+}
+.sh-now.is-open.enter .sh-now-name,
+.sh-now.is-open.enter .fx-chip {
+  animation: sh-reveal 0.5s ease-out 1 both;
+}
+.sh-now.is-open.enter .fx-chip {
+  animation-delay: 0.25s;
+}
 .sh-chart {
   flex: none;
   display: flex;

@@ -102,6 +102,25 @@
     return { ok: true, detail: '禁止 ' + n + '個' };
   }, { screen: 'stage' });
 
+  // T-726（企画書16.9）：演出が安い年は、元の代金（baseCost）に線を引いて、今年の代金（cost）を出す。ふつうの年は代金だけ
+  ui.registerSelfTest('stage：代金が view の cost と同じで、安い年だけ元の代金に線が引いてある（見本 half では全部）', function (ctx) {
+    var v = view();
+    var n = 0;
+    for (var i = 0; i < v.stage.options.length; i++) {
+      var o = v.stage.options[i];
+      var c = ctx.root.querySelector('[data-stage="' + o.id + '"]');
+      var was = c.querySelector('[data-was]');
+      if (c.querySelector('.pick-cost').textContent !== ui.fmt.money(o.cost)) return o.id + ' の代金が違う';
+      if ((was ? was.textContent : null) !== (o.cost !== o.baseCost ? ui.fmt.money(o.baseCost) : null)) return o.id + ' の元の代金が「' + (was && was.textContent) + '」';
+      if (was && getComputedStyle(was).textDecorationLine !== 'line-through') return o.id + ' の元の代金に線がない';
+      if (was) n++;
+    }
+    var strip = ctx.root.querySelector('.st-plan');
+    if (!!strip !== n > 0 || (strip && strip.textContent !== v.policy.theme.name + v.policy.theme.text)) return '企画の帯の出方が違う';
+    if (ctx.params && ctx.params.preset === 'half' && n !== v.stage.options.length) return '見本 half なのに、安い演出が ' + n;
+    return { ok: true, detail: '安い演出 ' + n + '個' };
+  }, { screen: 'stage' });
+
   // ---- guest ----
   ui.registerSelfTest('guest：呼んだあとの残りの文字が view.guest.leftAfter を含む', function (ctx) {
     var g = view().guest;

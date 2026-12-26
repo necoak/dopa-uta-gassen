@@ -375,7 +375,7 @@
       if (c.height > 19 || b.top < c.top || b.bottom > c.bottom || b.right > c.right) return chips[i].getAttribute('data-surged') + ' の数が札から離れている';
     }
     if (chips.length && !shown && window.innerWidth >= 340 && !ctx.root.querySelector('.od-row.hot.busy')) return '上乗せの数がどの行にも出ていない';
-    // 幅380以上は全部の行（大事な札が2つ以上の行を除く）、それより狭い幅は印の付いた行どうし（持ち味と★テーマのある行は2行に折れる）
+    // 幅380以上は全部の行（大事な札が2つ以上の行を除く）、それより狭い幅は印の付いた行どうし（持ち味と★企画のある行は2行に折れる）
     var rows = ctx.root.querySelectorAll('.od-row:not(.busy)' + (window.innerWidth >= 380 ? '' : '.marked'));
     var hs = Array.prototype.map.call(rows, function (r) { return r.getBoundingClientRect().height; });
     var gap = hs.length ? Math.max.apply(null, hs) - Math.min.apply(null, hs) : 0;
@@ -1181,9 +1181,96 @@
     if (goals.length !== 1) return '目標の線が ' + goals.length + '本';
     if (Number(goals[0].getAttribute('data-target')) !== v.target) return '目標の線の値が ' + goals[0].getAttribute('data-target') + '（view は ' + v.target + '）';
     var b = plotBox(ctx);
-    var want = b.top + (1 - Math.min(v.target, ui.showRun.chartTop()) / ui.showRun.chartTop()) * b.height;
+    var rg = ui.showRun.chartRange();
+    var want = b.top + ((rg.hi - v.target) / (rg.hi - rg.lo)) * b.height;
     var got = goals[0].getBoundingClientRect().top;
     return Math.abs(got - want) <= 1.5 || '目標の線が ' + got.toFixed(1) + 'px（' + want.toFixed(1) + 'px のはず）';
+  }, { screen: 'show' });
+
+  // T-726：いちばん高い数字（config.show.clamp の上限）の年でも線が枠からはみ出さず、ふつうの年は縦の幅の広い目盛りにする（平らに見えない）
+  ui.registerSelfTest('show：グラフの縦の幅に、線と目標が全部入る（視聴率の上限でも）。目盛りの字が重ならない', function (ctx) {
+    var saved = ui.showRun.saved();
+    var look = function () {
+      var b = plotBox(ctx);
+      var rg = ui.showRun.chartRange();
+      var sh = ui.showRun.shown();
+      var all = [view().target];
+      sh.curve.forEach(function (c) { all.push(c.us, c.r1, c.r2, c.r3); });
+      if (Math.min.apply(null, all) < rg.lo || Math.max.apply(null, all) > rg.hi) return '線が ' + rg.lo + '〜' + rg.hi + '% に入らない';
+      var pts = Array.prototype.map.call(ctx.root.querySelectorAll('.sh-plot polyline'), function (p) { return p.getAttribute('points').split(' '); }).reduce(function (a, x) { return a.concat(x); }, []);
+      if (pts.some(function (p) { var y = Number(p.split(',')[1]); return y < 0 || y > 600; })) return '線が枠の外';
+      var labs = Array.prototype.map.call(ctx.root.querySelectorAll('.sh-ylab'), function (n) { return n.getBoundingClientRect(); });
+      if (labs.length < 2) return '目盛りが ' + labs.length + '本';
+      for (var i = 0; i < labs.length; i++) {
+        if (labs[i].top < b.top - 7 || labs[i].bottom > b.bottom + 7) return '目盛りの字が枠の外';
+        if (i && labs[i].bottom > labs[i - 1].top + 0.5) return '目盛りの字が重なる';
+      }
+      return null;
+    };
+    var bad = look();
+    if (bad) return bad;
+    var usual = ui.showRun.chartRange();
+    try {
+      bad = ui.withView(function (v) {
+        var max = Dopa.config.show.clamp[1];
+        if (!v.show.curve.length) v.show.curve = [{ minute: Dopa.config.show.start, us: 30, r1: 20, r2: 15, r3: 15 }];
+        v.show.curve.forEach(function (c, i) { if (i % 2) c.us = max; });
+        v.show.curve[v.show.curve.length - 1].us = max;
+      }, function () {
+        ui.showRun.draw(null);
+        return look();
+      });
+    } finally {
+      ui.showRun.draw(saved);
+    }
+    return bad ? '上限の年：' + bad : { ok: true, detail: usual.lo + '〜' + usual.hi + '%' };
+  }, { screen: 'show' });
+
+  // T-726：番組全体への上乗せ（空気に合う・去年と同じ・○組以上・司会の当たり外れ）が、放送の前の札と番組の顔ぶれに、view の文のとおり出る。
+  // 当たり外れのある司会の年は、放送の前の札の名前の場所に大きく出る。いちばん多い組み合わせも、札からはみ出さずに入る
+  ui.registerSelfTest('show：番組全体への上乗せの札が view.show.extras と同じで、放送の前の札に大きく出る（司会の当たり・外れも）', function (ctx) {
+    var saved = ui.showRun.saved();
+    var tx = Dopa.config.show.texts.extras;
+    var P = Dopa.config.plan;
+    var fill = Dopa.calendar.fill;
+    var look = function () {
+      var sh = ui.showRun.shown();
+      var list = ui.showEffects(sh.extras);
+      var lis = Array.prototype.map.call(ctx.root.querySelectorAll('.sh-extras [data-effect-kind]'), function (n) { return n.getAttribute('aria-label'); });
+      if (lis.join('|') !== list.map(function (x) { return x.text; }).join('|')) return '番組の顔ぶれの上乗せが「' + lis.join('|') + '」';
+      var card = ctx.root.querySelector('.sh-now');
+      if (!card.classList.contains('is-open')) return null;
+      var got = Array.prototype.map.call(card.querySelectorAll('[data-effect-kind]'), function (n) { return n.getAttribute('data-effect-kind') + n.querySelector('strong').textContent; }).sort().join('|');
+      if (got !== list.map(function (x) { return x.kind + x.value; }).sort().join('|')) return '放送の前の札が「' + got + '」';
+      var q = card.getBoundingClientRect();
+      var bad = Array.prototype.filter.call(card.querySelectorAll('.sh-now-body > *, .fx-chip'), function (n) { var r = n.getBoundingClientRect(); return r.right > q.right + 1 || r.bottom > q.bottom + 1 || n.scrollWidth > n.clientWidth + 1; })[0];
+      return bad ? '「' + bad.textContent + '」が札からはみ出す' : null;
+    };
+    var bad = look();
+    if (bad) return bad;
+    var roll = P.hosts.reduce(function (a, h) { return a || h.rules.filter(function (r) { return r.kind === 'roll'; })[0]; }, null);
+    var who = P.hosts.filter(function (h) { return h.rules.indexOf(roll) >= 0; })[0].short;
+    var hits = P.themes.reduce(function (a, t) { return a || t.rules.filter(function (r) { return r.kind === 'hits'; })[0]; }, null);
+    var rest = [fill(tx.air, { value: P.bonus.air }), fill(tx.repeat, { value: -P.bonus.repeat }), fill(tx.hits, { need: hits.atLeast, value: hits.value })];
+    try {
+      [fill(tx.roll, { host: who, value: roll.hit }), fill(tx.rollMiss, { host: who, value: -roll.miss })].forEach(function (first) {
+        bad = bad || ui.withView(function (v) {
+          v.show.index = 0;
+          v.show.done = false;
+          v.show.curve = [];
+          v.show.extras = rest.concat(first);
+        }, function () {
+          ui.showRun.draw(null);
+          var main = ctx.root.querySelector('.sh-open-roll');
+          if (!main || first.indexOf(main.querySelector('strong').textContent) < 0) return first + ' が大きく出ない';
+          var list = ctx.root.querySelector('.sh-list').getBoundingClientRect();
+          return look() || (list.height < 40 ? '出来の一覧が ' + Math.round(list.height) + 'px' : null);
+        });
+      });
+    } finally {
+      ui.showRun.draw(saved);
+    }
+    return bad || { ok: true, detail: ui.showEffects(ui.showRun.shown().extras).map(function (x) { return x.label + ' ' + x.value; }).join('・') || '上乗せなし' };
   }, { screen: 'show' });
 
   ui.registerSelfTest('show：急な話の印は view.show.guestAt があるときだけ、その時刻の位置', function (ctx) {

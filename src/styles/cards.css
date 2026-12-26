@@ -155,6 +155,33 @@
   color: #1b2430;
 }
 
+/* 当たりなしの札（T-726。企画会議の .pt-t.none と同じ灰色）：選べる。大きい字は「なし」 */
+.screen button.sc.none {
+  background: #eceff3;
+}
+.sc.none .sc-big {
+  color: #5b6672;
+  font-size: 17px;
+}
+.sc.none .sc-sub {
+  color: #5b6672;
+}
+/* 今年の企画の決まりで強くなった数（T-726）：企画の大きい字（.pl-big）と同じ金の地。字の色は段の色のまま */
+.sc-big.up,
+.sc-sub.up {
+  padding: 0 3px;
+  border-radius: 5px;
+  background: #ffd23f;
+  color: #7a1c14;
+}
+.sc-sub.up {
+  font-weight: 700;
+}
+.booking:not(.offer) .l-theme {
+  background: #ffd23f;
+  color: #4a2c00;
+}
+
 /* 選んでいる札：太い枠・黄色の地・左下の角の ✓（名前と顔に重ねない） */
 .screen button.sc[aria-pressed="true"] {
   border-color: var(--ink);
@@ -185,6 +212,23 @@
   100% { transform: scale(1); }
 }
 
+/* 春の高い画面（2段のひと言）：企画の文の1段（T-726）が入っても、顔と印が重ならない高さに詰める */
+@media (min-height: 840px) {
+  .booking:not(.offer) .sc {
+    gap: 0 4px;
+    padding: 1px 5px 2px;
+  }
+  .booking:not(.offer) .sc > .fitn {
+    line-height: 16px;
+  }
+  .booking:not(.offer) .sc .sface {
+    width: 34px;
+    height: 34px;
+  }
+  .booking:not(.offer) .sc-lb {
+    line-height: 15px;
+  }
+}
 /* 春の低い画面：顔 ／ 印 ／ 数 の3列。印は大きい数の左どなり（高さをそろえる）。ひと言は1つだけ */
 @media (max-height: 839px) {
   .booking:not(.offer) .sc {
@@ -214,6 +258,25 @@
     border-width: 1px;
     line-height: 15px;
     letter-spacing: -0.04em;
+  }
+  /* 「指名」と「約束」の両方がある札：1文字ずつを横に並べる（同じ場所に重なっていた。T-726） */
+  .booking:not(.offer) .sc-mark:has(~ .sc-mark),
+  .booking:not(.offer) .sc-mark ~ .sc-mark {
+    justify-self: start;
+  }
+  .booking:not(.offer) .sc-mark ~ .sc-mark {
+    margin-left: 17px;
+  }
+  /* 金の地の数は幅を取るので、印は1文字（T-726） */
+  .booking:not(.offer) .sc:has(.sc-big.up) .sc-mark > .mk-rest {
+    display: none;
+  }
+  .sc-big.up {
+    padding: 0 2px;
+  }
+  .booking:not(.offer) .sc.none .sc-big {
+    font-size: 15px;
+    line-height: 14px;
   }
   .booking:not(.offer) .sc-lb {
     grid-area: 3 / 1 / auto / -1;
@@ -290,6 +353,40 @@
 @media (max-height: 689px) and (min-width: 360px) {
   .booking:not(.offer) .mk-rest {
     display: inline;
+  }
+  .booking:not(.offer) .sc-mark:has(~ .sc-mark) > .mk-rest,
+  .booking:not(.offer) .sc-mark ~ .sc-mark > .mk-rest,
+  .booking:not(.offer) .sc:has(.sc-big.up) .sc-mark > .mk-rest {
+    display: none;
+  }
+}
+/* いちばん混む札（印2つと、金の地の数）：数と顔を小さく */
+@media (max-height: 839px) {
+  .booking:not(.offer) .sc:has(.sc-mark ~ .sc-mark) .sc-big {
+    font-size: 18px;
+  }
+}
+@media (max-height: 839px) and (max-width: 389px) {
+  .booking:not(.offer) .sc:has(.sc-mark ~ .sc-mark) .sc-big {
+    font-size: 15px;
+  }
+}
+@media (max-height: 839px) and (max-width: 339px) {
+  .booking:not(.offer) .sc:has(.sc-mark ~ .sc-mark) .sface {
+    width: 22px;
+    height: 22px;
+  }
+  .booking:not(.offer) .sc:has(.sc-mark ~ .sc-mark) .sc-big {
+    font-size: 14px;
+  }
+}
+@media (max-height: 639px) {
+  .booking:not(.offer) .sc-big.up {
+    font-size: 17px;
+    line-height: 16px;
+  }
+  .booking:not(.offer) .sc-sub.up {
+    line-height: 13px;
   }
 }
 @media (max-width: 339px) {

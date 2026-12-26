@@ -1,7 +1,7 @@
 /* 歌手の印とくわしく見るシート（T-604。src/ui/singer.js の部品）。企画書15.2・15.2a。
    ジャンルの色はここで決める（view に色を入れない。docs/api.md 11.2 (q1)）。印の字と地の色のコントラストは 4.5:1 以上：
    ジャンルの印は白い字（#ffffff）に対して、enka 8.5・kayo 5.9・y90 7.4・y00 6.1・y10 5.3・y20 6.8・now 6.0。
-   持ち味の札 #6b4a00 / #fff1cc は 7.2、★テーマ #1d4f8a / #e4edf8 は 7.0、ランク #1b2430 / #ffffff は 15.7、名物歌手 #8e2440 / #fbe4ea は 7.0、
+   持ち味の札 #6b4a00 / #fff1cc は 7.2、★企画 #1d4f8a / #e4edf8 は 7.0、ランク #1b2430 / #ffffff は 15.7、名物歌手 #8e2440 / #fbe4ea は 7.0、
    相性の札 仲よし #1d6b43 / #e3f1e9 は 5.6・不仲 #7a3333 / #f3e3e3 は 7.2。 */
 
 /* ジャンルの色（--g-main：印の地・服、--g-bg：顔の地） */
@@ -501,18 +501,33 @@
   flex: none;
   font-variant-numeric: tabular-nums;
 }
-.pl-f {
-  flex: 1 1 0;
-  margin-left: 2px;
-  color: var(--ink-weak);
-  font-size: var(--fs-min);
-}
 .pl-row {
   display: flex;
   align-items: baseline;
   gap: 10px;
 }
+/* 方針の箱（T-726）：1段目は今年の空気の帯（箱の上の端まで）。2段目は企画が先に場所を取り、司会は残りに詰める */
+.pl-box > .as {
+  margin: -4px -8px 1px;
+  border-radius: 8px 8px 0 0;
+}
+.pl-row .pl-theme {
+  flex: 0 1 auto;
+}
+.pl-row .pl-host {
+  flex: 1 1 0;
+}
+.pl-row .pl-v.fitn {
+  flex: 0 1 auto;
+}
+.pl-row .pl-host .pl-v.fitn {
+  flex: 1 1 0;
+}
+.pl-line .pl-big {
+  line-height: 16px;
+}
 .pl-bind {
+  flex: none;
   margin-left: auto;
   padding: 0 6px;
   border-radius: 4px;

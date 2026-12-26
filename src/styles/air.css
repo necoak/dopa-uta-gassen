@@ -1,0 +1,78 @@
+/* 今年の空気と企画（T-726。src/ui/air.js。企画書16.9） */
+
+/* 空気ごとの地の色：企画会議の空気の札・年の進行の1行・出演交渉の企画の帯・結果の企画の帯が使う（字は白） */
+[data-air="showa"] { --air: #55301a; }
+[data-air="heisei"] { --air: #43307a; }
+[data-air="oshi"] { --air: #7a1f55; }
+[data-air="viral"] { --air: #0d4a5a; }
+[data-air="family"] { --air: #2a5228; }
+[data-air="poor"] { --air: #3b424c; }
+[data-air="rich"] { --air: #634a06; }
+[data-air="music"] { --air: #1e3580; }
+
+/* 今年の空気の1行（年の進行の方針の箱のいちばん上） */
+.as {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 2px 8px;
+  background: var(--air, #1b2430);
+  color: #ffffff;
+  font-size: var(--fs-label);
+  line-height: 20px;
+}
+.as-art {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  line-height: 0;
+}
+.as-art svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.as-k {
+  flex: none;
+  color: #dbe3ea;
+  font-size: var(--fs-min);
+}
+.as-name {
+  flex: 1 1 0;
+}
+@media (max-width: 339px) {
+  .as-k {
+    display: none;
+  }
+}
+
+/* 企画の大きい字と、企画の決まりで強くなった数は、同じ金色（#4a2c00 と #ffd23f は 8.9:1） */
+.pl-big {
+  flex: none;
+  padding: 0 6px;
+  border-radius: 5px;
+  background: #ffd23f;
+  color: #4a2c00;
+  font-size: var(--fs-min);
+  font-weight: 800;
+  line-height: 18px;
+  white-space: nowrap;
+}
+
+/* 番組全体への上乗せの札（本番のはじまり・番組の顔ぶれ・結果） */
+.chip.fx-chip {
+  background: #ffd23f;
+  color: #4a2c00;
+  font-size: var(--fs-min);
+  font-weight: 700;
+  white-space: nowrap;
+}
+.chip.fx-chip strong {
+  font-size: var(--fs-label);
+  font-variant-numeric: tabular-nums;
+}
+.chip.fx-chip.down {
+  background: #f9d9d5;
+  color: #7a1c14;
+}

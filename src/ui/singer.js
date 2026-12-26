@@ -6,14 +6,14 @@
 //     色はジャンルのキー（クラス g-<genre>。色の値は src/styles/singer.css）。同じ番号・同じジャンルなら同じ絵（同じ SVG の中身）。
 //     opts.size：'s'（24px。印の中）・'m'（40px。一覧の行）・'l'（56px。シート）。目印 svg.sface[data-face="髪-髪の色-目-口-飾り"]
 // - ui.singerTag(singer, opts)：ひと目の印 span.stag[data-stag]＝顔・ジャンルの印（genreShort）・ランク（rank）・持ち味の札（trait.short）・
-//     テーマに合えば「★テーマ」。目印 data-sid（歌手の id）・data-genre・data-rank・data-trait・data-themefit。
+//     企画に合えば「★企画」。目印 data-sid（歌手の id）・data-genre・data-rank・data-trait・data-themefit。
 //     opts.narrow：狭い画面の形（顔・ジャンルの印・ランク まで。企画書15.2a。T-605 の本番のグラフ・結果の表。高さの小さい画面の発表・曲順の行）。
 //     opts.face === false：顔を印の中に入れない（行の左に大きな顔を別に置くとき。顔の数は名前の数と同じにする）。
 //     opts.booked：声がけした歌手なら枠の札（span.sg-booked[data-booked="<枠のキー>"]。字は config.booking.slots[].short。前の「声」の字は CSS）を
 //       足す（T-709。7U1：打診・発表・曲順・本番の一覧の行）。opts.slot：枠のキーを渡して札を足す（声がけ会議の途中。booked はまだ無い）
 //     opts.surged：今年急上昇した歌手（singer.surged）なら「話題」の札（ui.surgedChip）を足す（T-710。打診）
 //     opts.fate：引退・活動自粛の短い札（ui.fateChip。T-712）。true なら全部、'last' ならラストステージだけ（曲順・本番）
-//     opts.nominee：契約したスポンサーが指名した歌手（singer.nominatedBy）なら指名の札（ui.nomineeChip。src/ui/binds.js）を「★テーマ」のうしろに
+//     opts.nominee：契約したスポンサーが指名した歌手（singer.nominatedBy）なら指名の札（ui.nomineeChip。src/ui/binds.js）を「★企画」のうしろに
 //       足す（T-713。声がけ会議・打診・シート）。true なら「指名」、'full' なら「○○の指名」
 // - ui.singerSheet(v, singerId)：くわしく見るシートの中身（パネル）を作って返す（開け閉めはしない）
 // - ui.singerInfo：シートの開け閉め。open(id)・close()・openId()・queue(id)（見本用：次の flush で開く）・flush()（画面の render の最後に呼ぶ）。
@@ -227,7 +227,7 @@
     kids.push(el('span', { class: 'sg-genre g-' + s.genre, 'data-nowrap': true, text: s.genreShort }));
     if (s.rank) kids.push(el('span', { class: 'sg-rank', 'data-nowrap': true, text: s.rank }));
     if (trait) kids.push(el('span', { class: 'sg-trait', 'data-nowrap': true, text: trait.short }));
-    if (theme) kids.push(el('span', { class: 'sg-theme', 'data-nowrap': true, text: '★テーマ' }));
+    if (theme) kids.push(el('span', { class: 'sg-theme', 'data-nowrap': true, text: '★企画' }));
     if (o.nominee && s.nominatedBy) kids.push(ui.nomineeChip(s.nominatedBy, o.nominee === 'full')); // T-713
     // 声がけの枠の札（T-709。7U1）：opts.booked が true なら今年声をかけた枠（singer.booked）、opts.slot なら渡した枠（声がけ会議の途中）
     var slotKey = o.slot || (o.booked ? s.booked : null);
@@ -247,7 +247,7 @@
 
   // ---- 一覧の行の印の形（T-605 の直し。回317-1） ----
   // 発表（組の行）・曲順（各行）は8組を送らずに全部見せる（完了条件5・6U3）。高さが LIST_FULL_MIN_H より小さい画面では、行の印を
-  // 狭い形（顔・ジャンルの印・ランク）にし、行を低くする（持ち味の札・★テーマは「i」のシートで見る）。高さのある画面は全部の印（full）。
+  // 狭い形（顔・ジャンルの印・ランク）にし、行を低くする（持ち味の札・★企画は「i」のシートで見る）。高さのある画面は全部の印（full）。
   // 切り替えは描くときの高さで決める（描いたあとに高さが変わっても描き直さない）。画面の数（UC6）で、ゲームの数ではない
   var LIST_FULL_MIN_H = 740;
   ui.LIST_FULL_MIN_H = LIST_FULL_MIN_H;
@@ -264,11 +264,13 @@
     return null;
   }
 
-  // 今年のテーマに合うか（view の themeFit と policy.theme。企画会議の最中は選んでいるテーマ＝plan.themes の picked）の文
+  // T-726：相手のいない企画（favors が空）の年は null（行を出さない）
+  // 今年の企画に合うか（view の themeFit と policy.theme。企画会議の最中は選んでいる企画＝plan.themes の picked）の文
   ui.singerThemeText = function (v, s) {
     var t = v.policy && v.policy.theme ? v.policy.theme : null;
     if (!t && v.plan && v.plan.themes) t = findBy(v.plan.themes, 'picked', true);
     if (!t) return Dopa.config.plan.policyTexts.none;
+    if (t.favors === '' || t.fitCount === null) return null;
     return (s.themeFit ? '合う' : '合わない') + '：' + t.name + (t.favors ? '（' + t.favors + '）' : '');
   };
 
@@ -385,7 +387,7 @@
           bookedText(v, s) ? row('声がけ', bookedText(v, s), 'booked') : null,
           s.hit ? row('出演交渉', hitText(s.hit), 'hit', 'hot') : null, // T-718
           ui.nomineeText(v, s.id) ? row('指名', ui.nomineeText(v, s.id), 'nominee', 'nominee') : null, // T-713（企画書15.2・15.6）
-          row('今年のテーマ', ui.singerThemeText(v, s), 'theme', s.themeFit ? 'fit' : null),
+          ui.singerThemeText(v, s) ? row('今年の企画', ui.singerThemeText(v, s), 'theme', s.themeFit ? 'fit' : null) : null,
         ]),
         el('div', { class: 'sg-rels' }, [
           el('p', { class: 'sg-dt sg-rels-head', 'data-nowrap': true, text: '仲よし・不仲' }),

@@ -83,6 +83,82 @@
   font-weight: 700;
 }
 
+/* ---- 今年の企画（ui.planStrip。T-726） ----
+   題と残りの間に、名前と大きい字（地の色は今年の空気）。その下に決まりの文の1段。高さ740より低い画面では、文は約束の行がない年だけ（司会・目標の代わりに）出す */
+.with-plan {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 2px 8px;
+}
+.with-plan .bk-title,
+.with-plan .bk-plan {
+  display: contents;
+}
+.with-plan h2 {
+  grid-area: 1 / 1;
+}
+.with-plan .bk-left {
+  grid-area: 1 / 3;
+}
+.with-plan .bk-rule {
+  grid-area: 2 / 1 / auto / -1;
+}
+.with-plan .bk-sub {
+  grid-area: 3 / 1 / auto / -1;
+}
+.bk-plan-name {
+  grid-area: 1 / 2;
+  justify-self: start;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  padding: 2px 3px 2px 7px;
+  border-radius: 7px;
+  background: var(--air, #1b2430);
+  color: #ffffff;
+  line-height: 20px;
+}
+.bk-plan-name strong {
+  flex: 0 1 auto;
+  font-size: var(--fs-label);
+}
+.bk-plan-name .pl-big {
+  padding: 0 4px;
+}
+.bk-rule {
+  padding: 1px 8px 2px;
+  border-radius: 6px;
+  background: #f3e6c8;
+  color: #4a2c00;
+  font-size: var(--fs-min);
+  font-weight: 700;
+  line-height: 16px;
+}
+@media (max-height: 739px) {
+  .with-plan {
+    gap: 0 7px;
+  }
+  .bk-plan-name {
+    padding: 1px 2px 1px 6px;
+    line-height: 18px;
+  }
+  .bk-plan-name strong {
+    font-size: var(--fs-min);
+  }
+  .bk-plan-name .pl-big {
+    line-height: 17px;
+  }
+  .bk-rule {
+    padding: 0 6px;
+  }
+  .with-plan .bk-policy,
+  .with-plan:not(:has(.bk-policy)) .bk-rule {
+    display: none;
+  }
+}
+
 /* ---- 列の見出し（まとめて選ぶ） ---- */
 .bk-cols {
   flex: none;
@@ -109,6 +185,8 @@
 .screen .bk-col.t-favorite { background: #1f5fa8; }
 .screen .bk-col.t-rival { background: #1d6b43; }
 .screen .bk-col.t-longshot { background: #b3261e; }
+/* 今年は当たりなしの列（T-726。企画会議の「当たりなし」と同じ灰色）：まとめて選ぶことはできる */
+.screen .bk-col.off { background: #6b7682; }
 
 /* ---- 5行 ---- */
 .bk-rows {
@@ -123,6 +201,29 @@
   grid-auto-rows: minmax(min-content, 1fr);
   margin: 0 -4px;
   padding: 0 4px 2px;
+}
+
+/* 当たりのある行が1つだけの年（大トリ一本勝負。T-726）の、その行 */
+.booking .cr.solo {
+  border-radius: 8px;
+  background: #1b2430;
+  box-shadow: 0 0 0 3px #1b2430, 0 0 0 5px #ffd23f;
+}
+.solo > .cr-head strong,
+.solo > .cr-head .cr-note {
+  color: #ffffff;
+}
+.solo > .cr-head .cr-right {
+  color: #ffc9c0;
+}
+.cr-solo {
+  padding: 0 5px;
+  border-radius: 4px;
+  background: #ffd23f;
+  color: #4a2c00;
+  font-size: var(--fs-min);
+  font-weight: 700;
+  white-space: nowrap;
 }
 
 /* ---- 最後に押した歌手の1行（高さ640以上） ---- */
@@ -365,6 +466,216 @@
 .cr.two .bk-res strong {
   font-size: 20px;
 }
+/* 選んでいて、回らない組（当たりなし。T-726） */
+.bk-restp .bk-play-body {
+  grid-template-columns: auto minmax(0, 1fr);
+}
+.bk-restp .bk-odds {
+  font-weight: 400;
+}
+/* 1回勝負（回す組が1つだけ）：ほかの行は顔と名前だけに畳み、1つのスロットを画面いっぱいに出す */
+.one-shot .bk-rows {
+  gap: 5px;
+}
+.one-shot .cr.one {
+  min-height: 0;
+}
+.cr.mini {
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+}
+.cr.mini > .cr-head {
+  width: 80px;
+  margin: 0;
+  white-space: nowrap;
+}
+.bk-mini {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  height: 30px;
+  padding: 0 8px;
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--ink-weak);
+  font-size: var(--fs-label);
+}
+.bk-mini-who {
+  flex: 0 1 auto;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+.bk-mini-who .fitn {
+  flex: 0 1 auto;
+}
+.one .bk-play {
+  gap: 6px;
+  padding: 10px 14px 12px;
+  border-width: 3px;
+}
+.one .bk-play-head {
+  font-size: 20px;
+  line-height: 28px;
+}
+.one .bk-odds {
+  font-size: 15px;
+}
+.one .bk-play-body {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: 8px;
+}
+.one .bk-play .sface {
+  grid-column: 1 / -1;
+  justify-self: center;
+  width: 76px;
+  height: 76px;
+}
+.one .bk-play .bk-reel {
+  font-size: 76px;
+  border-radius: 12px;
+}
+.one .bk-play .bk-res {
+  grid-column: 1 / -1;
+  flex-direction: row;
+  align-items: baseline;
+  justify-content: center;
+  gap: 10px;
+  min-height: 46px;
+  font-size: 18px;
+}
+.one .bk-play .bk-res strong {
+  font-size: 38px;
+  line-height: 1.15;
+}
+.one .bk-play:not([data-state="win"]):not([data-state="big"]):not([data-state="miss"]) {
+  border-color: #ffd23f;
+  background: radial-gradient(ellipse 80% 55% at 50% 8%, #5b6fb0, #1b2430 78%);
+  color: #ffffff;
+}
+.one .bk-play:not([data-state="win"]):not([data-state="big"]):not([data-state="miss"]) .bk-odds,
+.one .bk-play:not([data-state="win"]):not([data-state="big"]):not([data-state="miss"]) .bk-res {
+  color: #ffe27a;
+}
+
+@media (min-height: 840px) {
+  .one .bk-play .sface {
+    width: 108px;
+    height: 108px;
+  }
+  .one .bk-play .bk-reel {
+    font-size: 100px;
+  }
+}
+@media (max-width: 339px) {
+  .bk-banner.hot .bk-banner-text {
+    font-size: 14px;
+  }
+}
+/* 「○組以上当たると」の年（T-726）：上の知らせの下の段（★ と「あと○組で」）と、合計の右の枠 */
+.bk-banner.near {
+  background: #fff0b8;
+  box-shadow: inset 0 0 0 2px #f2b705;
+}
+.bk-bonus {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+  color: var(--ink);
+  font-size: var(--fs-label);
+  white-space: nowrap;
+}
+.bk-bonus.near,
+.bk-bonus.got {
+  color: #8f1f16;
+  font-weight: 700;
+}
+.bk-bonus.lost {
+  color: var(--ink-weak);
+}
+.bk-bonus strong {
+  font-size: 15px;
+}
+.bk-stars i {
+  color: #b0b9c2;
+  font-size: 15px;
+  font-style: normal;
+}
+.bk-stars i.on {
+  color: #b5420a;
+}
+.bk-sums {
+  flex: 1 0 auto;
+  display: flex;
+  gap: 5px;
+}
+.bk-sums > .bk-sum {
+  flex: 1 1 0;
+}
+.bk-all {
+  flex: 1 1 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 0 7px;
+  border: 2px dashed #8a949f;
+  border-radius: 10px;
+  color: var(--ink-weak);
+  font-size: var(--fs-min);
+  line-height: 1.2;
+  white-space: nowrap;
+}
+.bk-all strong {
+  font-size: 18px;
+  font-variant-numeric: tabular-nums;
+}
+.bk-all.got {
+  border: 2px solid #b3261e;
+  background: #ffd23f;
+  color: #7a1c14;
+  font-weight: 700;
+}
+.bk-all.lost strong {
+  text-decoration: line-through;
+}
+.bk-burst {
+  position: absolute;
+  z-index: 5;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  background: radial-gradient(circle at 50% 50%, rgba(255, 226, 122, 0.96) 0 32%, rgba(255, 210, 63, 0.7) 60%, rgba(255, 210, 63, 0.25));
+  color: #7a1c14;
+  font-size: 30px;
+  font-weight: 800;
+  line-height: 1.2;
+  white-space: nowrap;
+  pointer-events: none;
+  animation: bk-burst 1.3s ease-out 1 both;
+}
+.bk-burst strong {
+  font-size: 46px;
+}
+@media (max-width: 339px) {
+  .bk-burst strong {
+    font-size: 38px;
+  }
+}
+@keyframes bk-burst {
+  0% { opacity: 0; transform: scale(0.6); }
+  16% { opacity: 1; transform: scale(1.08); }
+  26% { transform: scale(1); }
+  78% { opacity: 1; transform: scale(1); }
+  100% { opacity: 0; transform: scale(1.05); }
+}
 .bk-vacant {
   display: grid;
   place-items: center;
@@ -406,6 +717,15 @@
   }
   .screen.spun .bk-sum strong {
     font-size: 28px;
+  }
+  .screen.spun .bk-sums {
+    flex: 1 0 100%;
+  }
+  .screen.spun .bk-sums > .bk-sum {
+    flex: 1 1 0;
+  }
+  .screen.spun .bk-all strong {
+    font-size: 22px;
   }
 }
 
@@ -506,6 +826,27 @@
     gap: 3px;
     padding: 3px 7px 5px;
   }
+  /* 1回勝負：低い画面では、顔と目を小さく */
+  .one .bk-play {
+    gap: 2px;
+    padding: 5px 10px 6px;
+  }
+  .one .bk-play .sface {
+    width: 52px;
+    height: 52px;
+  }
+  .one .bk-play .bk-reel {
+    font-size: 56px;
+  }
+  .one .bk-play .bk-res {
+    min-height: 36px;
+  }
+  .one .bk-play .bk-res strong {
+    font-size: 30px;
+  }
+  .cr.mini .bk-mini {
+    height: 26px;
+  }
   .bk-title h2 {
     font-size: 17px;
   }
@@ -558,6 +899,9 @@
 /* 降りる会社の箱：高さ740以上では最後に押した歌手の1行の場所、低い画面では列の見出しの場所に出す（選び直すあいだは札を1枚ずつ押す） */
 .booking.has-br > .br {
   order: 1;
+}
+.booking.has-br .bk-rule {
+  display: none;
 }
 .booking.has-br > .bk-foot {
   order: 2;

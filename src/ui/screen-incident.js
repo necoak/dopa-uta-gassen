@@ -332,7 +332,7 @@
               ? el('span', { class: 'chip tb-team team-' + team.key, 'data-team': team.key, 'data-nowrap': true, text: team.label })
               : el('span', { class: 'chip tb-team', 'data-team': '', 'data-nowrap': true, text: '組は発表の前' }),
           ]),
-          // T-605：降板した歌手の名前と印（顔・ジャンルの印・ランク・持ち味の札・★テーマ）の欄は1つのボタンで、押すとくわしく見るシートを
+          // T-605：降板した歌手の名前と印（顔・ジャンルの印・ランク・持ち味の札・★企画）の欄は1つのボタンで、押すとくわしく見るシートを
           // 開く（印の行の右の小さな「i」が目印）。見た目は欄のまま（枠なし）
           el('button', {
             type: 'button',

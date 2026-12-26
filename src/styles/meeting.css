@@ -157,23 +157,14 @@
 
 /* 今年の空気の札：地の色と絵が、空気ごとに替わる（去年とちがう年だと、ひと目で分かるように） */
 .pa {
-  --air: #1b2430;
   position: relative;
   flex: none;
   overflow: hidden;
   padding: 10px 14px;
   border-radius: 12px;
-  background: var(--air);
+  background: var(--air, #1b2430);
   color: #ffffff;
 }
-.pa[data-air="showa"] { --air: #55301a; }
-.pa[data-air="heisei"] { --air: #43307a; }
-.pa[data-air="oshi"] { --air: #7a1f55; }
-.pa[data-air="viral"] { --air: #0d4a5a; }
-.pa[data-air="family"] { --air: #2a5228; }
-.pa[data-air="poor"] { --air: #3b424c; }
-.pa[data-air="rich"] { --air: #634a06; }
-.pa[data-air="music"] { --air: #1e3580; }
 .pa p,
 .pa h3 {
   position: relative;

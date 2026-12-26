@@ -410,6 +410,7 @@
     // 保存（docs/api.md 8.1節の書く時点 2・3。保存してよい起動だけ。ui.store が見る）
     r.events.forEach(function (e) {
       if (e.type === 'yearStarted') ui.store.saveRun(Dopa.save.toRun(app.state));
+      if (e.type === 'showStarted') ui.yearEffects.note(); // 結果の画面が「今年の企画の効いた分」に使う（air.js。T-726）
       if (e.type === 'gameOver') {
         var best = Dopa.save.toBest(app.state);
         // 最高記録の更新の知らせ（T-408。docs/api.md 8.2節）：前の最高記録は、書く「前」に読む（書いたあとでは今回と同じになる）

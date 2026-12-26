@@ -132,6 +132,59 @@
   font-size: var(--fs-body);
 }
 
+/* 今年の企画と、効いた分（T-726） */
+.rs-plan {
+  position: relative;
+  flex: none;
+  overflow: hidden;
+  padding: 6px 10px 7px;
+  border-radius: 10px;
+  background: var(--air, #1b2430);
+  color: #ffffff;
+}
+.rs-plan p {
+  position: relative;
+  margin: 0;
+}
+.rs-plan-art {
+  position: absolute;
+  top: 4px;
+  right: 8px;
+  width: 44px;
+  height: 44px;
+  opacity: 0.32;
+}
+.rs-plan-name {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.rs-plan-k {
+  color: #dbe3ea;
+  font-size: var(--fs-min);
+}
+@media (max-width: 379px) {
+  .rs-plan .fx-chip {
+    padding: 1px 5px;
+    letter-spacing: -0.02em;
+  }
+}
+.rs-plan-fx {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  min-height: 22px;
+}
+.rs-plan-none {
+  color: #dbe3ea;
+  font-size: var(--fs-min);
+}
+@media (max-width: 339px) {
+  .rs-plan-k {
+    display: none;
+  }
+}
+
 .rs-verdict {
   flex: none;
   display: flex;

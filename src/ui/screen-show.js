@@ -27,8 +27,11 @@
   var BREAK_GAP = 4; // 降りる社の箱（T-714）と、いちばん下の行のすき間（px）
   var MID_AFTER = 6; // 見本 show:mid：この組数が歌ったあと（完了条件「6組目のあと」）
   var EXTRAS_ALL_MIN_H = 700; // 本番の番組の札を全部出す高さ（これより低い画面は1段だけ。グラフを高くする show.css の min-height と同じ）
-  var CHART_TOP = 60; // グラフの縦軸の上（%）。下は 0
-  var CHART_LINES = [20, 40]; // グラフの横の目盛り（%）
+  // グラフの縦の幅（%。T-726）：いままでに描いた線（自局と他局）と目標が入る、10 刻みの幅。ふつうの年は CHART_BASE で動かず（低い数字の年でも平らに見えない）、
+  // 上の端まで CHART_ROOM より近づいたら、そのときだけ 10 ずつ広げる（これから先の数字を、幅から読めないように）
+  var CHART_BASE = [10, 50];
+  var CHART_ROOM = 2;
+  var CHART_STEP = 10;
   var CHART_W = 1000; // SVG の座標の幅（viewBox。preserveAspectRatio none で枠に合わせて伸ばす）
   var CHART_H = 600; // SVG の座標の高さ
   var STEP_CAP = 20000; // 見本を作るときに1回に出す操作の上限（止まらない作りの見張り。app.js の DRIVE_CAP と同じ役）
@@ -110,7 +113,7 @@
     return el('span', { class: 'pos-chip ' + cls + (kept ? ' kept' : ''), 'data-pos': slot.slotKey, 'data-booked': kept ? slot.booked : null, 'data-nowrap': true, text: text });
   }
 
-  // イベント枠で、いまそこにいる歌手がテーマに合う（featureFit）ときの印（★テーマの札の代わり。効き目が出る）
+  // イベント枠で、いまそこにいる歌手が企画に合う（featureFit）ときの印（★企画の札の代わり。効き目が出る）
   function fitChip(o, i) {
     return o.featureFit && i === o.featureIndex ? el('span', { class: 'fit-chip', 'data-feature': '1', 'data-nowrap': true }, ['★', el('span', { class: 'fit-word', text: '効く' })]) : null;
   }
@@ -174,7 +177,7 @@
     var nominee = ui.slotNominee(v, slot.singerId);
     var pos = posChip(slot, 'od-pos');
     if (pos && tori) pos.setAttribute('data-tori', tori);
-    // T-605：真ん中は 名前 ／ 印（顔・ジャンルの印・ランク・持ち味の札・★テーマ。低い画面は狭い形）で、1つのボタン（押すとくわしく見るシート。
+    // T-605：真ん中は 名前 ／ 印（顔・ジャンルの印・ランク・持ち味の札・★企画。低い画面は狭い形）で、1つのボタン（押すとくわしく見るシート。
     // 名前の右の小さな「i」が目印）。印のうしろに、動いた歌手の約束の枠・今年の話題と上乗せ・イベント枠の効き目
     var tag = null;
     var fit = null;
@@ -574,6 +577,7 @@
     wait = null;
     stage = null;
     lastSong.value = null;
+    opened = null;
   });
 
   function now() {
@@ -751,8 +755,9 @@
       };
     },
     shown: shownShow,
-    chartTop: function () {
-      return CHART_TOP;
+    // グラフの縦の幅 { lo, hi }（いま描いている値から）
+    chartRange: function () {
+      return chartRange(view(), shownShow());
     },
   };
 
@@ -833,24 +838,44 @@
     ]);
   }
 
+  // 放送の前（T-726）：今年の企画と、番組全体への上乗せ（空気に合う・去年と同じ・○組以上・司会の当たり外れ）の札。当たり外れのある司会は、ここで
+  // はじめて分かるので、その文を名前の場所に大きく出す（地の色も、当たれば金、外れれば赤）
+  function openCard(v, sh) {
+    var t = v.policy.theme;
+    var list = ui.showEffects(sh.extras);
+    var roll = list.filter(function (x) { return x.kind === 'roll' || x.kind === 'rollMiss'; })[0] || null;
+    var chips = list.filter(function (x) { return x !== roll; });
+    var deco = ui.motion.active() && !ui.motion.reduced();
+    return el('section', { class: 'sh-now is-open' + (roll ? ' roll-' + (roll.down ? 'miss' : 'hit') : '') + (deco ? ' enter' : ''), 'data-singing': -1 }, [
+      el('div', { class: 'sh-now-body' }, [
+        el('p', { class: 'sh-now-kicker', 'data-nowrap': true }, ['放送開始　', el('span', { class: 'sh-open-k', text: roll ? '司会は…' : '今年の企画' })]),
+        roll
+          ? el('p', { class: 'sh-now-name sh-open-roll', 'data-effect-kind': roll.kind, 'data-nowrap': true }, [roll.label + ' ', el('strong', { text: roll.value })])
+          : el('p', { class: 'sh-now-name sh-open-plan', 'data-nowrap': true }, [t.name, ui.planBig(t)]),
+        chips.length ? el('p', { class: 'sh-open-fx' }, chips.map(function (x) { return ui.effectChip(x); })) : null,
+        nextLine(v, sh, 0),
+      ]),
+    ]);
+  }
+  // 放送のはじめの音：当たり外れのある司会なら、当たりか外れの音と振動。ほかは、上乗せの札があれば軽い音（1年に1回。見本では出さない）
+  var opened = null;
+  function openCue(v, sh) {
+    var key = ui.app.seed + ':' + v.year;
+    if (sh.index > 0 || opened === key || !ui.motion.active()) return;
+    opened = key;
+    var list = ui.showEffects(sh.extras);
+    if (!list.length) return;
+    var roll = list[0].kind === 'roll' || list[0].kind === 'rollMiss' ? list[0] : null;
+    ui.sound.cue(roll ? (roll.down ? 'miss' : 'jackpot') : 'event');
+    if (roll && !roll.down) ui.vibe.buzz('jackpot');
+  }
+
   // いま歌っている・歌った組の札。reel：回っている出来のリールの箱（回っているあいだ）
   function nowCard(v, sh, reel) {
     if (sh.done) return doneCard(v, sh);
     var singing = reel ? stage.index : sh.index - 1; // 札に出す組の位置
     var cur = singing >= 0 ? sh.slots[singing] : null;
-    if (!cur) {
-      return el('section', { class: 'sh-now is-open', 'data-singing': -1 }, [
-        el('div', { class: 'sh-now-body' }, [
-          el('p', { class: 'sh-now-kicker', 'data-nowrap': true, text: '放送開始の前' }),
-          el('p', { class: 'sh-now-name', 'data-name': 'clip', text: 'オープニング' }),
-          nextLine(v, sh, 0),
-        ]),
-        el('div', { class: 'sh-grade-box' }, [
-          el('span', { class: 'sh-grade-label', 'data-nowrap': true, text: '出来' }),
-          el('strong', { class: 'sh-grade', 'data-nowrap': true, text: '—' }),
-        ]),
-      ]);
-    }
+    if (!cur) return openCard(v, sh);
     var s = singerOf(v, cur.singerId);
     var tori = toriOf(singing, sh);
     var posName = slotShort(cur.slotKey);
@@ -892,16 +917,31 @@
     ]);
   }
 
-  // 分ごとの視聴率のグラフ（自局と他局3つ）。横は放送の始まりから終わり（config.show.start・end）、縦は 0〜CHART_TOP %。
+  function chartRange(v, sh) {
+    var lo = v.target;
+    var hi = v.target;
+    sh.curve.forEach(function (c) {
+      ['us', 'r1', 'r2', 'r3'].forEach(function (k) {
+        lo = Math.min(lo, c[k]);
+        hi = Math.max(hi, c[k]);
+      });
+    });
+    return {
+      lo: Math.max(0, Math.min(CHART_BASE[0], Math.floor((lo - 1) / CHART_STEP) * CHART_STEP)),
+      hi: Math.max(CHART_BASE[1], Math.ceil((hi + CHART_ROOM) / CHART_STEP) * CHART_STEP),
+    };
+  }
+  // 分ごとの視聴率のグラフ（自局と他局3つ）。横は放送の始まりから終わり（config.show.start・end）、縦は chartRange。
   // 目標の線（view.target）と急な話の時刻の印（view.show.guestAt）。grow：いま伸びた線の範囲 { from, to }（分。飾り）
   function chart(v, sh, grow) {
     var cfg = Dopa.config.show;
     var span = cfg.end - cfg.start;
+    var rg = chartRange(v, sh);
     function x(minute) {
       return ((minute - cfg.start) / span) * CHART_W;
     }
     function y(value) {
-      return (1 - Math.min(value, CHART_TOP) / CHART_TOP) * CHART_H;
+      return (1 - (value - rg.lo) / (rg.hi - rg.lo)) * CHART_H;
     }
     function pct(value) {
       return (value * 100).toFixed(2) + '%';
@@ -912,10 +952,12 @@
       parts.push('<line class="sh-grid" vector-effect="non-scaling-stroke" x1="' + x1.toFixed(1) + '" y1="' + y1.toFixed(1) + '" x2="' + x2.toFixed(1) + '" y2="' + y2.toFixed(1) + '"></line>');
     }
     var labels = [];
-    CHART_LINES.forEach(function (val) {
+    // 横の目盛り：幅が広い年は1つおき（字が重ならないように）
+    var every = CHART_STEP * (rg.hi - rg.lo > CHART_BASE[1] ? 2 : 1);
+    for (var val = Math.ceil((rg.lo + 1) / every) * every; val < rg.hi; val += every) {
       line(0, y(val), CHART_W, y(val));
-      labels.push(el('span', { class: 'sh-ylab', style: 'top:' + pct(1 - val / CHART_TOP), 'data-nowrap': true, text: String(val) }));
-    });
+      labels.push(el('span', { class: 'sh-ylab', style: 'top:' + pct(y(val) / CHART_H), 'data-nowrap': true, text: String(val) }));
+    }
     for (var h = Math.ceil(cfg.start / 60) * 60; h < cfg.end; h += 60) {
       line(x(h), 0, x(h), CHART_H);
       labels.push(el('span', { class: 'sh-xlab', style: 'left:' + pct((h - cfg.start) / span), 'data-nowrap': true, text: h / 60 + '時' }));
@@ -950,7 +992,7 @@
       return el('li', { class: 'lg-' + r.key, 'data-legend': r.key }, [el('i', { class: 'line-' + r.key }), el('span', { class: 'lg-name', 'data-name': 'clip', text: r.name })]);
     })));
     var plot = el('div', { class: 'sh-plot' }, [holder, target, guest, cover].concat(labels, [dot, sh.curve.length ? null : el('p', { class: 'sh-empty', text: '放送が始まると、分ごとの視聴率が出る' })]));
-    return el('section', { class: 'sh-chart', 'aria-label': '分ごとの視聴率' }, [legend, plot]);
+    return el('section', { class: 'sh-chart', 'aria-label': '分ごとの視聴率', 'data-range': rg.lo + '-' + rg.hi }, [legend, plot]);
   }
 
   function scoreBar(v, sh) {
@@ -1056,16 +1098,21 @@
     // T-718：出演交渉の当たりの札は、その次（歌手の名前が入る）
     var hitHead = Dopa.config.show.texts.extras.hit.split('{')[0];
     var isHit = function (x) { return x.indexOf(hitHead) === 0; };
+    // T-726：番組全体への上乗せの札（空気に合う・去年と同じ・○組以上・司会の当たり外れ）は、その次。金（下がるものは赤）で、短い形
+    var fx = ui.showEffects(sh.extras);
+    var fxOf = function (x) { return fx.filter(function (y) { return y.text === x; })[0] || null; };
     var namesOf = function (key) { return sh.slots.filter(function (x) { return x[key]; }).map(function (x) { var s = singerOf(v, x.singerId); return s ? s.name : x.singerId; }); };
     var lowExtras = globalThis.innerHeight < EXTRAS_ALL_MIN_H; // 番組の札は1段だけ
     var extras = sh.extras.length
-      ? el('ul', { class: 'sh-extras', 'aria-label': '番組の顔ぶれ' }, sh.extras.filter(isLast).concat(sh.extras.filter(isHot), sh.extras.filter(isHit), sh.extras.filter(function (x) { return !isHot(x) && !isLast(x) && !isHit(x); })).map(function (x) {
+      ? el('ul', { class: 'sh-extras', 'aria-label': '番組の顔ぶれ' }, sh.extras.filter(isLast).concat(sh.extras.filter(isHot), sh.extras.filter(isHit), fx.map(function (x) { return x.text; }), sh.extras.filter(function (x) { return !isHot(x) && !isLast(x) && !isHit(x) && !fxOf(x); })).map(function (x) {
         return isLast(x)
           ? el('li', { class: 'chip hot last' }, nameParts(x, namesOf('lastStage')))
           : isHot(x)
           ? el('li', { class: 'chip hot' }, [el('span', { class: 'od-wide', text: x.slice(0, x.indexOf('話題')) })].concat(nameParts(x.slice(x.indexOf('話題')), namesOf('surgedBoost')))) // 幅320では「今年の」を省く
           : isHit(x)
           ? hitExtra(x, namesOf('hitBoost'), lowExtras)
+          : fxOf(x)
+          ? ui.effectChip(fxOf(x), 'li')
           : el('li', { class: 'chip', 'data-name': 'clip', text: x });
       }))
       : null;
@@ -1124,6 +1171,7 @@
       });
     }
     fitRows(list);
+    openCue(v, sh);
     // いま歌っている・歌った組（なければ次の組。全員のあとは大トリ）が一覧の箱の中に見えるように送る（決まった位置なので見本でも同じ絵）
     var focus = list.querySelector('.sh-row.current') || list.querySelector('.sh-row.next') || (sh.done ? list.lastElementChild : null);
     if (focus) list.scrollTop = Math.max(0, focus.offsetTop - list.clientHeight / 2 + focus.offsetHeight / 2);
