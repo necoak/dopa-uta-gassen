@@ -197,29 +197,23 @@ test('(3) ギャラが高い人・安定度が低い人ほど指名されやす�
   assert.ok(singerOf(none, Dopa.binds.draw(none).find((y) => y.sponsorId === 's2').singerId));
 });
 
-test('(3) 指名の歌手は少し損（企画書15.6「使うと損もある」）：指名のあるスポンサーと契約した1年目は、指名だけを外した同じ年より、曲順までの視聴率の見込みが平均で低い（balanced）', () => {
+// T-730（D-092 (1)）：balanced も出演交渉をおすすめで選ぶので、損は「目標に届く見込み」（画面に出る数）で見る。前の物差し（曲順までの視聴率の見込み）の差は、1400シードで
+// s2 −0.05（±0.03）と小さく、前の150シードでは誤差に隠れる
+test('(3) 指名の歌手は少し損（企画書15.6「使うと損もある」）：指名のあるスポンサーと契約した1年目は、指名だけを外した同じ年より、出演交渉を開いたとき（おすすめのまま）の目標に届く見込みが平均で低い', () => {
   const D = QUIET;
   const E = D.engine;
-  const end = (s) => {
-    let x = s;
-    while (x.phase !== 'show') {
-      const a = D.sim.decide(x, 'balanced');
-      if (x.phase === 'order' && a.type === 'proceed') break;
-      x = step(E, x, a).state;
-    }
-    return D.show.expectedAvg(x);
-  };
   for (const id of NOMINATING) {
-    let sum = 0;
-    const n = 150;
-    for (let seed = 1; seed <= n; seed += 1) {
+    const list = [];
+    for (let seed = 1; seed <= 400; seed += 1) {
       const s = toPhase(E, contract(D, seed, [id, 's4']), 'booking');
       const free = plain(s);
       free.binds = free.binds.filter((b) => b.key !== 'nominate');
       free.booking = plain(D.booking.open(free, true));
-      sum += end(s) - end(free);
+      list.push(E.board(s).chance - E.board(free).chance);
     }
-    assert.ok(sum / n < 0, `${id} ${sum / n}`);
+    const mean = list.reduce((a, x) => a + x, 0) / list.length;
+    const se = Math.sqrt(list.reduce((a, x) => a + (x - mean) ** 2, 0)) / list.length;
+    assert.ok(mean < -2 * se, `${id} ${mean} ±${se}`); // 誤差の2倍より大きく損
   }
 });
 

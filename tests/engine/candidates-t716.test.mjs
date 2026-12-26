@@ -169,7 +169,7 @@ test('(4) はじめの2組は、2人なら人気の低いほうが1組目、1人
 
 test('(4) demands：出演の要求ごとに、いま当てはまる組数と足りない組数。ok は「秋の空きで本当に果たせる」（1人が2社の要求に当てはまる数え方も。回504-1）。全部は無理なら協賛の大きい会社だけ。false でも進めて、その場では降りられない', () => {
   const seen = { ok: 0, bad: 0, done: 0, both: 0 };
-  for (let seed = 1; seed <= 60; seed += 1) {
+  for (let seed = 1; seed <= 90; seed += 1) {
     const rand = lcg(seed);
     let s = open(seed, [['s1', 's4'], ['s3', 's4'], ['s1', 's3']][seed % 3]);
     for (let i = 0; i < 12; i += 1) {

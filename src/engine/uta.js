@@ -181,6 +181,7 @@
 //   proceed で、企画の決まりで当たりなしになった札の分は引かない。1年目は5月26日の proceed の前まで、引く数と順は T-717 までと同じ（選ぶ企画と候補は変わる）
 //   T-729（企画書16.10）：引く場所・数は変えていない（見込み・作戦・おすすめは本筋の乱数を引かない。秋を試すくじは別の流れ forecast）。変わったのは、開いたときに選ばれて
 //   いる歌手と、おまかせがだれに頼むか。1年目は5月26日に開くまで、T-721 と同じ乱数・同じ state（足した booking.tactics のほか）
+//   T-730（D-092・企画書16.10）：引く場所・数は変えていない。変わったのは、予算会議で出る額（budgetMeeting.odds の重み。引くのは前と同じ1回）・目標・おすすめの演出（share 1）・おすすめの声がけ
 //   searchSponsor：chance(news.search.prob) を1回
 //   inviteGuest・passGuest・cut・ケチ進行に入るとき・shrink・substitute：乱数を引かない
 //   spinBudget：money.spinBudget の順

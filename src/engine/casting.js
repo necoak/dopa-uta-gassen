@@ -371,13 +371,26 @@
     });
   };
 
-  // 打診の行ごとの、おまかせが決めるつもりの歌手（全員が受けたとき。{ <行のキー>: singerId }。決まった行は入らない。view の offer.rows[].recommended。T-729）
+  // 打診の行ごとの、おまかせが決めるつもりの歌手（全員が受けたとき。{ <行のキー>: singerId }。決まった行は入らない。view の offer.rows[].recommended。T-729）。
+  // T-730：いつも、いまその行の札にいる頼める歌手（画面で選べる人）。おまかせが途中で札を入れかえて、いまの札にいない人で決める行では、いまの札の中から、ほかの行の
+  // つもりの歌手が来たときに足りない世代の減りがいちばん大きい人（同じならふつうの決め方。引退を宣言した歌手は、ほかにいなければ）
   casting.autoPlan = function (state) {
     const s = casting.draftState(state);
     casting.autoOffer(s, { next: () => 1 }); // 1 はどの確率にも当たらない＝全員が承諾する
-    const out = {};
-    for (const r of state.offers.rows) if (!r.filledBy) out[r.key] = s.offers.rows.find((x) => x.key === r.key).filledBy;
-    return out;
+    const rows = state.offers.rows.filter((r) => !r.filledBy);
+    const asks = Dopa.cards.askRows(state);
+    const plan = rows.map((r, i) => {
+      const id = s.offers.rows.find((x) => x.key === r.key).filledBy;
+      return asks[i].some((x) => x.id === id) ? id : null;
+    });
+    const coming = Object.assign({}, state, { cast: state.cast.concat(plan.filter(Boolean).map((id) => ({ id }))) });
+    return Object.fromEntries(
+      rows.map((r, i) => {
+        if (plan[i] || !asks[i].length) return [r.key, plan[i]]; // 頼める札のない行（settle のあとにはない）は null
+        const others = asks[i].filter(isStandIn(state));
+        return [r.key, pickFrom(state, topCut(coming, others.length ? others : asks[i])).id];
+      }),
+    );
   };
 
   function indexOf(state) {

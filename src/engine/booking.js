@@ -511,14 +511,16 @@
     return out;
   }
 
+  // 行 rowKey で picks を選んだときの、歌手 singerId の枠（札の予想。forecast.js。T-730）
+  booking.slotIn = function (state, rowKey, picks, singerId) {
+    const at = assign(state, [{ key: rowKey, picks }]);
+    return Object.keys(at).find((slot) => at[slot] === singerId);
+  };
+
   // いま選んでいる歌手と、その枠（出演交渉のあいだだけ）
   booking.draftOf = function (state) {
     return assign(state, state.booking.rows);
   };
-
-  function takesSlot(rowKey, slot) {
-    return Dopa.util.find(cfg().rows, rowKey).slots.includes(slot);
-  }
 
   // おすすめ（企画書16.2 の最後の行・15.3・16.10。docs/api.md 12.11）：作戦の「おすすめ」と同じ { picks: { <行のキー>: [singerId] }, reason }
   booking.recommend = function (state) {
@@ -526,8 +528,7 @@
     const t = cfg().texts;
     const nominated = Dopa.binds.nominations(state).length > 0;
     const none = Object.keys(picks).every((k) => !picks[k].length);
-    const own = Dopa.plan.ownSlots(state);
-    const solo = own.length === 1 && state.booking.rows.some((r) => takesSlot(r.key, own[0]) && r.cards.some((x) => x.tier === Dopa.config.forecast.solo && picks[r.key].includes(x.singerId)));
+    const solo = Dopa.plan.ownSlots(state).length === 1; // 回す枠が1つだけの年（大トリ一本勝負）
     return { picks: Dopa.util.clone(picks), reason: none ? t.recommendNone : nominated ? t.recommendNominee : solo ? t.recommendSolo : t.recommend };
   };
 

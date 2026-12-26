@@ -519,39 +519,30 @@ test('(8) 出演交渉のおすすめ：大穴まつりで本命（当たりな�
   }
 });
 
-test('(8) 回す枠が1つだけの年（大トリ一本勝負）は、その枠のおすすめも勝負に出る：払えて約束を守れるなら対抗（大穴にはしない）。指名の歌手が先。ほかの企画のおすすめには効かない', () => {
+// T-730（D-092 (3)。前の期待：この年だけ、大トリは対抗を先に見る）
+test('(8) 回す枠が1つだけの年（大トリ一本勝負）のおすすめも、ほかの年と同じ決まり：3つの作戦の中で見込みがいちばん高い。指名の歌手が先で、払えて約束を守れる', () => {
   const D = pinned('finale');
   const E = D.engine;
-  const tierOf = (v, key) => v.rows.find((r) => r.key === key).cards.filter((c) => c.picked).map((c) => c.tier).join();
-  const seen = {};
   for (let seed = 1; seed <= 80; seed += 1) {
     const s = opened(D, seed, 'booking');
     const v = E.view(s).booking;
     const nominee = v.rows.find((r) => r.key === 'ootori').cards.find((c) => c.nominatedBy);
-    const tier = tierOf(v, 'ootori');
     if (nominee) assert.ok(nominee.picked, `seed ${seed}：指名が先`);
-    else {
-      seen[tier] = (seen[tier] || 0) + 1;
-      assert.notEqual(tier, 'longshot', `seed ${seed}`);
-    }
     assert.ok(v.leftAfter >= 0 && v.demands.every((d) => d.ok), `seed ${seed}：払えて、約束を守れる`);
-    assert.equal(v.recommended.reason, C.texts[v.rows.some((r) => r.cards.some((c) => c.nominatedBy)) ? 'recommendNominee' : tier === 'rival' ? 'recommendSolo' : 'recommend']);
+    assert.equal(v.recommended.reason, C.texts[v.rows.some((r) => r.cards.some((c) => c.nominatedBy)) ? 'recommendNominee' : 'recommendSolo']);
     assert.deepEqual(plain(v.rows.flatMap((r) => r.cards.filter((c) => c.picked).map((c) => c.singerId))).sort(), plain(Object.values(v.recommended.picks).flat()).sort(), '開いたときに選ばれている');
+    const chance = (tactic) => E.board(E.apply(s, { type: 'pickTactic', tactic }).state).chance;
+    assert.ok(chance('rec') >= Math.max(chance('safe'), chance('big')), `seed ${seed}：ほかの作戦のほうが見込みが高い`);
   }
-  assert.ok(seen.rival >= 40 && seen.rival > 9 * (seen.favorite || 0), JSON.stringify(seen));
-  // 対抗が払えないときは、ほかの2枚から。それも1枚しか払えなければその人
+  // 選んだ大トリが高すぎて払えないときは、ほかの2枚から。それも1枚しか払えなければその人
   const s = plain(opened(pinned('finale', (c) => c.sponsor.options.forEach((x) => (x.binds = []))), 3, 'booking'));
-  const cards = s.booking.rows.find((r) => r.key === 'ootori').cards;
-  const pick = () => D.booking.open(s, true).rows.find((r) => r.key === 'ootori').picks;
-  assert.deepEqual(plain(pick()), [cards[1].singerId]);
-  s.singers.find((x) => x.id === cards[1].singerId).fee = 90;
-  assert.ok([cards[0].singerId, cards[2].singerId].includes(pick()[0]));
-  s.singers.find((x) => x.id === cards[0].singerId).fee = 90;
-  assert.deepEqual(plain(pick()), [cards[2].singerId]);
-  // ほかの企画の年には、この決まりが効かない（段を替えても同じおすすめ）
-  for (const id of P.themes.map((t) => t.id).filter((x) => x !== 'finale')) {
-    const [a, b] = [pinned(id), pinned(id, (c) => (c.forecast.solo = 'longshot'))];
-    for (let seed = 1; seed <= 8; seed += 1) assert.deepEqual(plain(opened(a, seed, 'booking').booking), plain(opened(b, seed, 'booking').booking), id);
+  const cards = plain(s.booking.rows.find((r) => r.key === 'ootori').cards.map((c) => c.singerId));
+  const left = cards.slice();
+  while (left.length) {
+    const [id] = D.booking.open(s, true).rows.find((r) => r.key === 'ootori').picks;
+    assert.ok(left.includes(id), `${id} ${left}`);
+    left.splice(left.indexOf(id), 1);
+    s.singers.find((x) => x.id === id).fee = 90;
   }
 });
 

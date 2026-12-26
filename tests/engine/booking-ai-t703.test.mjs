@@ -213,8 +213,7 @@ test('(12) 出演交渉の札・確定した額・効き目の文にも出る', 
 // (13) sim の2つの AI（docs/api.md 12.7）
 // ---------------------------------------------------------------------------
 
-// 声がけの合計は相場より安い（totalRate 0.9）ので、いまの値では1組でも払えれば6組まで払える（0組か6組になる）。
-// 途中で止まる場面は、声がけの合計が相場より高い値のエンジンで作る（決め方の式は同じ）
+// 予算の少ない年の足場。声がけの合計が相場より高い値のエンジンでも見る
 const DEAR = engineWith((c) => {
   c.booking.totalRate = 1.4;
 });
@@ -238,10 +237,6 @@ function withLeft(s, left) {
   x.money.meeting = r1(x.money.meeting - (Dopa.money.left(x.money) - left));
   return x;
 }
-const offerWeight = (s) => {
-  const w = config.sim.balanced.offerWeights;
-  return s.popularity * w.popularity + s.skill * w.skill + s.buzz * w.buzz;
-};
 // T-707（企画書16.6・16.7。docs/api.md 12.5・12.7）：契約した会社の縛りの守り方。view の policy.binds を読む。
 // 指名の歌手（{ singerId, slot }）と、出る歌手 list で出演の要求に足りない組数の合計
 const nominees = (v) => v.policy.binds.filter((b) => b.key === 'nominate');
@@ -257,57 +252,28 @@ const listOf = (v) => v.booking.rows.flatMap((r) => r.cards.map((c) => ({ s: v.s
 const roomIn = (chosen, x) => chosen.filter((c) => c.row === x.row).length < x.take;
 const membersOf = (chosen) => plain(chosen.map((x) => x.s.id)).sort();
 
-// docs/api.md 12.9・12.7 の文から書いた、balanced の選ぶ歌手（選んだ順）。指名の歌手をいちばん先に（払えるときだけ）、ほかは、選べる数の残る行の札のうち、
-// 払える範囲・残りの席で出演の要求を埋められる人から、点のいちばん高い人。recount を false にすると、最初の点のまま上から取る（してはいけない形）
-function expectBalanced(v, recount = true) {
-  const cards = listOf(v);
-  const chosen = [];
-  const scoreOf = (s, with_) => s.reach.reduce((a, x, g) => a + x / (1 + with_.reduce((b, c) => b + c.s.reach[g], 0)), 0) * offerWeight(s);
-  const payable = (x) => {
-    if (chosen.includes(x) || !roomIn(chosen, x)) return false;
-    const all = chosen.concat(x);
-    const fill = v.singers.filter((y) => !all.some((c) => c.s === y)).map((y) => y.fee).sort((a, b) => a - b).slice(0, NEED - all.length);
-    const left = v.budget.left - all.reduce((a, c) => a + c.cost, 0) - fill.reduce((a, b) => a + b, 0);
-    return left >= v.budget.total * config.sim.reserve - 1e-9;
-  };
-  for (const n of nominees(v)) {
-    const x = cards.find((c) => c.s.id === n.singerId);
-    if (payable(x)) chosen.push(x);
-  }
-  for (;;) {
-    const open = v.singers.map((s) => cards.find((x) => x.s === s)).filter((x) => x && payable(x) && lackOf(v, chosen.concat(x).map((c) => c.s)) <= NEED - chosen.length - 1);
-    if (!open.length) return chosen;
-    const scored = open.map((x) => ({ x, score: scoreOf(x.s, recount ? chosen : []) }));
-    const top = Math.max(...scored.map((y) => y.score));
-    chosen.push(scored.find((y) => y.score === top).x);
-  }
-}
-
-test('(13) balanced：選べる数の残る行の札から、1組選ぶたびに届き方を足して点を数え直し、払える範囲は全額（声がけ料＋残り）で、残りの出場の枠をいちばん安い歌手で埋めても予備費が残るまで', () => {
+// T-730（D-092 (1)。前の期待：見込みを見ずに、届き方の点で1組ずつ選ぶ）
+test('(13) balanced：作戦の「おすすめ」（目標に届く見込みのいちばん高い組）で選ぶ。違う選び方からなら、おすすめを1回押して回すだけ。予算の少ない年・縛りのない年も同じ', () => {
   const sizes = {};
-  let recountMatters = 0;
+  let pressed = 0;
   for (let seed = 1; seed <= 40; seed += 1) {
     for (const opened of tiedAndFree(toPhase(U, seed, 'booking', ai('balanced'))))
     for (const [D, left] of [[Dopa, null], ...TIGHT.map((x) => [Dopa, x]), ...TIGHT.map((x) => [DEAR, x])]) {
       const s = left === null ? opened : withLeft(opened, left);
-      const v = D.engine.view(s);
-      const chosen = expectBalanced(v);
-      const got = bookBy('balanced', s, D);
-      assert.deepEqual(Object.values(got.picks).sort(), membersOf(chosen), `seed ${seed} left ${left}`);
-      for (const [slot, id] of Object.entries(got.picks)) assert.equal(slot.startsWith('opener') ? 'openers' : slot, chosen.find((x) => x.s.id === id).row, '枠は行で決まる');
-      sizes[chosen.length] = (sizes[chosen.length] || 0) + 1;
-      if (membersOf(expectBalanced(v, false)).join() !== membersOf(chosen).join()) recountMatters += 1;
-      // 声がけのあと、埋まらない枠をいちばん安い歌手で埋めても予備費が残る＝声がけではケチ進行にならない
-      // （指名の歌手を払えずに呼ばなければ、会社に降りられるので、そのときは見ない。T-707）
-      if (chosen.length && !got.after.broken.length) {
-        const fill = v.singers.filter((x) => !Object.values(got.picks).includes(x.id)).map((x) => x.fee).sort((a, b) => a - b).slice(0, NEED - chosen.length);
-        assert.ok(U.view(got.after).budget.left - fill.reduce((a, b) => a + b, 0) >= v.budget.total * config.sim.reserve - 0.05 - 1e-9);
-        assert.notEqual(got.after.phase, 'cut');
+      s.booking = plain(D.booking.open(s, true)); // その予算・縛りで開いたところ
+      const want = Object.values(s.booking.tactics.find((x) => x.key === 'rec').picks).flat();
+      const other = step(D.engine, s, { type: 'pickTactic', tactic: 'big' });
+      for (const x of [s, other]) {
+        const got = bookBy('balanced', x, D);
+        assert.deepEqual(Object.values(got.picks).sort(), plain(want).sort(), `seed ${seed} left ${left}`);
+        const moves = got.acts.filter((a) => a.type !== 'proceed');
+        assert.ok(moves.length <= 1 && moves.every((a) => a.type === 'pickTactic' && a.tactic === 'rec'), JSON.stringify(got.acts));
+        pressed += moves.length;
       }
+      sizes[want.length] = (sizes[want.length] || 0) + 1;
     }
   }
-  assert.ok(recountMatters > 20, `足場：数え直しで変わる場面 ${recountMatters}`);
-  assert.ok(sizes[6] > 20 && Object.keys(sizes).some((k) => k > 0 && k < 6) && sizes[0] > 0, `足場：選んだ組の数のばらつき ${JSON.stringify(sizes)}`);
+  assert.ok(pressed > 100 && sizes[6] > 20 && Object.keys(sizes).some((k) => k > 0 && k < 6), `足場：${pressed} ${JSON.stringify(sizes)}`);
 });
 
 test('(13) balanced は断られる目安（config.sim.refuseLimit）を声がけでは使わない', () => {

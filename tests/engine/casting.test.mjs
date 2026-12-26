@@ -442,9 +442,9 @@ test('autoOffer：1回で残りの枠を埋める（返事の抽選はある）�
   assert.ok(seen.differs > 5 && seen.gens > 60 && seen.normal > 60, JSON.stringify(seen));
 });
 
-test('autoOffer：世代を見ない選び方より、そろったあとの「足りなさ」が小さい（予算の少ない、8行の打診でも。seed 1〜60）', () => {
+test('autoOffer：世代を見ない選び方より、そろったあとの「足りなさ」が小さい（予算の少ない、8行の打診でも。seed 1〜200）', () => {
   const sum = { now: 0, before: 0, holes: 0, holesBefore: 0 };
-  for (let seed = 1; seed <= 60; seed += 1) {
+  for (let seed = 1; seed <= 200; seed += 1) {
     const s = toOffer(seed);
     const [a, b] = [U, G0].map((E) => lackSum(coverageOf(E.apply(s, { type: 'autoOffer' }).state)));
     sum.now += a;
@@ -479,7 +479,7 @@ test('autoOffer：足りない世代がなければ、ふつうの決め方（�
 
 test('autoOffer：世代の分の歌手に断られた・保留されたとき、組を考え直して、また世代の分の決め方で選ぶ', () => {
   const seen = { decline: 0, hold: 0, changed: 0 };
-  for (let seed = 1; seed <= 20; seed += 1) {
+  for (let seed = 1; seed <= 40; seed += 1) {
     const s0 = toOffer(seed);
     for (const answer of ['decline', 'hold']) {
       // 最初の打診（世代の分）の返事が answer になる乱数の状態を探す（1回だけの offer で探してから、おまかせにかける）

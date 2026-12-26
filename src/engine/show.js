@@ -879,19 +879,25 @@
     });
   };
 
-  // 札の「予想」（docs/api.md 12.11。T-729）：rate(singer, i, boost, raw)＝その歌手が、出場者がそろったときの曲順の i 番目（0 から）で歌うあいだの、自局の数字の平均。
+  // 札の「予想」（docs/api.md 12.11。T-729・T-730）：rate(singer, i, boost, raw)＝その歌手が、出場者がそろったときの曲順の i 番目（0 から）で歌うあいだの、自局の数字の平均。
   // boost は当たりの上乗せ（当たっていなければ 0）。ほかの出場者によらない分だけで数える：取りこぼしの係数は 1（どの世代にも届いているとき）、前の組の影響
-  // （離れた世代・目玉）・接戦・演出は入れず、空気・司会・裏番組・イベント枠・今年の話題・ラストステージは入れる。raw が true なら係数の前の数字（番組全体への上乗せの前）
-  show.rater = function (state) {
+  // （離れた世代）は入れず、空気・司会・裏番組・イベント枠・今年の話題・ラストステージは入れる。raw が true なら係数の前の数字（番組全体への上乗せの前）。
+  // usual { gap, stage }（D-092 (2)）：その枠で本番にふつう付く分も入れる＝組の得点差が gap のときの接戦ボーナス・前の組が顔ぶれの平均の歌手のときの目玉・演出 stage（id の並び）。
+  // 省けばどれも 0（作戦の軽い点は、組の全体で別に足す）
+  show.rater = function (state, usual) {
     const n = Dopa.casting.need();
-    const plain = Object.assign({}, state, { choices: Object.assign({}, state.choices, { stage: [] }), guest: null });
+    const plain = Object.assign({}, state, { choices: Object.assign({}, state.choices, { stage: usual ? usual.stage : [] }), guest: null });
     const eff = Object.assign(effects(plain, true), { shortfall: 1 });
     const guarded = !!eff.ura && eff.ura.guard === 'hit';
     const times = show.times(n).concat([cfg().end]);
+    const close = usual ? Dopa.plan.times(state, 'close') : 0;
+    const gradeMean = (singer, of) => show.gradeProbs(plain, singer).reduce((a, p) => a + p.prob * of(p.key), 0);
+    const highlight = usual ? state.singers.reduce((a, s) => a + gradeMean(s, highlightOf), 0) / state.singers.length : 0;
     const cache = {}; // 歌手・位置・（当たりで裏番組に取られなくなる年だけ）当たったかごとの、係数の前の数字の平均
     const rawOf = (singer, i, hit) => {
       const order = Array.from({ length: n }, (x, k) => (k === i ? singer.id : null));
-      const act = { singer, value: expectedValue(Object.assign({}, plain, { order }), singer), t0: times[i], t1: times[i + 1], i, n, closeBonus: 0, highlight: 0, runs: nextRuns({}, singer) };
+      const closeBonus = usual ? closeBonusAt(usual.gap, i, n, close) : 0;
+      const act = { singer, value: expectedValue(Object.assign({}, plain, { order }), singer), t0: times[i], t1: times[i + 1], i, n, closeBonus, highlight: i > 0 ? highlight : 0, runs: nextRuns({}, singer) };
       const e = Object.assign({}, eff, { hit: () => hit });
       const minutes = minutesOf(act.t0, act.t1);
       return minutes.reduce((a, m) => a + rawAt(e, m, act).us, 0) / minutes.length;

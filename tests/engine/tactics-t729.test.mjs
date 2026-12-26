@@ -10,6 +10,7 @@ const require = createRequire(import.meta.url);
 const { loadEngine } = require('../helpers/engine.js');
 const { plain } = require('../helpers/spring-rows.js');
 const { canKeep } = require('../helpers/autumn-rows.js');
+const { pinTheme } = require('../helpers/plan.js');
 
 const Dopa = loadEngine();
 const U = Dopa.engine;
@@ -51,7 +52,8 @@ function tableOf(s) {
   const cost = (ids) => r1(sum(cards.flatMap((r) => r.cards).filter((c) => ids.includes(c.singerId)).map((c) => c.cost)));
   const holes = (ids) => {
     const line = (config.show.shortfall.need * Math.max(6, ids.length)) / NEED;
-    return config.generations.filter((g, k) => sum(ids.map((id) => byId[id].reach[k])) < line * F.half).length;
+    const r6 = (x) => Math.round(x * 1e6) / 1e6; // 足し算の誤差を落とす（T-730）
+    return config.generations.filter((g, k) => r6(sum(ids.map((id) => byId[id].reach[k]))) < r6(line * F.half)).length;
   };
   return { v, cards, kept, cost, holes, demands };
 }
@@ -107,23 +109,25 @@ test('(2) 開いたときに「おすすめ」が選ばれている。乱数を�
   }
 });
 
-test('(3) board で数えて：おすすめの見込みは3つの中でいちばん高いか3ポイント以内の年が 80% 以上、一発狙いの最高はいちばん高いか 0.1 以内の年が 90% 以上。手堅くは全部はずれのときに強い', () => {
-  const seen = { years: 0, rec: 0, big: 0, safe: 0 };
-  for (const { s } of openings(1, 90)) {
+// T-730（PO の決定。前の期待：おすすめは、いちばん高いか3ポイント以内の年が 80% 以上）
+test('(3) board で数えて：おすすめの見込みは、手堅く・一発狙いの見込みより低くならない（画面に出る整数の %。全部の年。seed 1〜100 × 1〜3年目）。一発狙いの最高はいちばん高いか 0.1 以内の年が 90% 以上。手堅くは全部はずれのときに強い', () => {
+  const seen = { years: 0, better: 0, big: 0, safe: 0 };
+  for (const { s, label } of openings(1, 100)) {
     const b = Object.fromEntries(s.booking.tactics.map((x) => [x.key, U.board(U.apply(s, { type: 'pickTactic', tactic: x.key }).state)]));
     const top = (key) => Math.max(...Object.values(b).map((x) => x[key]));
     seen.years += 1;
-    if (b.rec.chance >= top('chance') - 3) seen.rec += 1;
+    assert.ok(b.rec.chance >= top('chance'), `${label}：おすすめ ${b.rec.chance}・手堅く ${b.safe.chance}・一発狙い ${b.big.chance}`);
+    if (b.rec.chance > Math.max(b.safe.chance, b.big.chance)) seen.better += 1;
     if (b.big.high >= top('high') - 0.1 - 1e-9) seen.big += 1;
     if (b.safe.low >= top('low') - 0.1 - 1e-9) seen.safe += 1;
   }
-  assert.ok(seen.years > 220 && seen.rec >= seen.years * 0.8 && seen.big >= seen.years * 0.9 && seen.safe >= seen.years * 0.7, JSON.stringify(seen));
+  assert.ok(seen.years > 220 && seen.better > 50 && seen.big >= seen.years * 0.9 && seen.safe >= seen.years * 0.7, JSON.stringify(seen));
 });
 
 test('(4) 一発狙いは、全部はずれたときに目標を bigLoss より大きく下回る組を避ける（ほかに組があるとき）。おすすめより最高が低くならない', () => {
   // bigLoss を小さくすると、最高より「はずれても大きく下がらない」ことを先に見る
   const strict = loadEngine();
-  strict.config.forecast.bigLoss = 0;
+  strict.config.forecast.bigLoss = 2; // 0 だと、目標 34.0（T-730）では当てはまる組がほとんどなく、決まりが外れる
   let changed = 0;
   let years = 0;
   for (const { s } of openings(1, 40, 1)) {
@@ -134,4 +138,32 @@ test('(4) 一発狙いは、全部はずれたときに目標を bigLoss より�
     years += 1;
   }
   assert.ok(changed >= 5, `${changed}/${years}`);
+});
+
+// T-730（qa の報告）
+test('(5) 予算の少ない年に行を空けるとき、当たりのある行を先に残す：スポンサーのない大トリ一本勝負の1年目でも、払えるかぎり大トリの札を選ぶ（3つの作戦とも）。見込みが下の端にはりついても、期待の平均の高い組', () => {
+  const D = loadEngine();
+  pinTheme(D.config, 'finale');
+  const E = D.engine;
+  let [years, vacant, stuck] = [0, 0, 0];
+  for (let seed = 1; seed <= 350; seed += 1) {
+    let s = E.create({ seed });
+    while (s.phase !== 'booking') {
+      const off = s.phase === 'sponsor' && E.view(s).sponsor.options.find((o) => o.picked);
+      s = E.apply(s, off ? { type: 'toggleSponsor', sponsor: off.id } : E.actions(s)[0]).state;
+    }
+    const v = E.view(s);
+    const cheapest = Math.min(...v.booking.rows.find((r) => r.key === 'ootori').cards.map((c) => c.cost));
+    years += 1;
+    for (const x of s.booking.tactics) {
+      if (Object.values(x.picks).some((p) => !p.length)) vacant += 1;
+      if (cheapest <= v.budget.left) assert.equal(x.picks.ootori.length, 1, `seed ${seed} ${x.key}：大トリが空き`);
+    }
+    const [rec, safe, big] = ['rec', 'safe', 'big'].map((tactic) => E.board(E.apply(s, { type: 'pickTactic', tactic }).state));
+    if (rec.chance === F.chance[0] && safe.chance === rec.chance && big.chance === rec.chance) {
+      stuck += 1;
+      assert.ok(rec.mid >= Math.max(safe.mid, big.mid) - 0.5, `seed ${seed}：${rec.mid} ${safe.mid} ${big.mid}`);
+    }
+  }
+  assert.ok(years === 350 && vacant > 50 && stuck > 5, `${years} ${vacant} ${stuck}`);
 });

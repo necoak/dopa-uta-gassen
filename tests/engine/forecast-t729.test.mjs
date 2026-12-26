@@ -53,6 +53,10 @@ function shaken(E, s, seed, n) {
   return x;
 }
 
+// 世代の升：足し算の誤差を落としてから線と比べる（T-730。線ちょうどは ○）
+const r6 = (v) => Math.round(v * 1e6) / 1e6;
+const stateOf = (v, line) => (r6(v) >= r6(line) ? 'ok' : r6(v) >= r6(line * F.half) ? 'half' : 'no');
+
 // ---------------------------------------------------------------------------
 // (1) 口の形と場面・純粋（完了条件1）
 // ---------------------------------------------------------------------------
@@ -280,7 +284,7 @@ test('(4) gens・fills・reach・fit・cost は、素の reach と札の数か�
     const chosen = picksOf(s);
     const line = (config.show.shortfall.need * Math.max(6, chosen.length)) / 8;
     const cover = GENS.map((k, g) => sum(chosen.map((id) => singerOf(s, id).reach[g])));
-    const states = cover.map((x) => (x >= line ? 'ok' : x >= line * F.half ? 'half' : 'no'));
+    const states = cover.map((x) => stateOf(x, line));
     assert.deepEqual(plain(b.gens.map((g) => g.state)), states, `seed ${seed}`);
     states.forEach((x) => (seen[x] += 1));
     const cards = v.booking.rows.flatMap((r) => r.cards);
@@ -301,6 +305,17 @@ test('(4) gens・fills・reach・fit・cost は、素の reach と札の数か�
     }
   }
   assert.ok(seen.ok > 100 && seen.half > 50 && seen.no > 20 && seen.fills > 20 && seen.fit > 100, JSON.stringify(seen));
+});
+
+test('(4) 世代の升：届き方の合計が線ちょうどなら ○（小数の誤差で △ にならない。T-730）', () => {
+  // 7組までの線 1.05 ちょうどの届き方。この順に足すと 1.0499999999999998 になる
+  const parts = [0.26, 0.1, 0.1, 0.02, 0.08, 0.24, 0.25];
+  assert.ok(near((config.show.shortfall.need * parts.length) / NEED, 1.05) && sum(parts) < 1.05, '足場（need を変えたら、足す数も選び直す）');
+  let s = at(Dopa, 2, 'offer');
+  while (s.cast.length < parts.length) s = step(U, s, U.actions(s).find((a) => a.type === 'offer' && a.fee === 'standard'));
+  const x = plain(s);
+  x.singers.filter((y) => x.cast.some((c) => c.id === y.id)).forEach((y, i) => (y.reach = y.reach.map(() => parts[i])));
+  assert.deepEqual(plain(U.board(x, []).gens.map((g) => g.state)), GENS.map(() => 'ok'));
 });
 
 test('(4) 札の予想は、どの札を選んでも変わらない。当たったときは、その札の上乗せだけ高い（当たった歌手の時間が裏番組に取られない年は、それより高い）', () => {
@@ -336,6 +351,52 @@ test('(4) 札の予想：同じ歌手なら後ろの枠ほど高く、同じ枠�
   assert.equal(Dopa.show.rater(hole)(s.singers[0], 3, 0), rate(s.singers[0], 3, 0));
 });
 
+// T-730（D-092 (2)「札の『予想』は、本番のその枠の数字とそろえる」）
+test('(4) 札の予想は、本番のその枠の数字とそろう：その枠で歌った組の、歌うあいだの平均との差が、枠ごとに平均 ±1.0 ポイント以内（穴のない年。春の当たりなし・当たり、秋の決めていない位置。主ボタンだけ・seed 1〜300・3年目まで）', () => {
+  const seen = {};
+  for (let seed = 1; seed <= 300; seed += 1) {
+    let spring = null;
+    let autumn = null;
+    for (let s = U.create({ seed }); s.phase !== 'ending' && s.year <= 3; ) {
+      if (s.phase === 'booking' && s.booking.stage === 'pick') [spring, autumn] = [U.board(s).cards, null];
+      if (s.phase === 'offer' && !autumn) autumn = U.board(s, []).cards;
+      const r = U.apply(s, U.actions(s)[0]);
+      const e = r.events.find((x) => x.type === 'performed');
+      if (e && s.show.total === NEED && Dopa.show.shortfallFactor(s) === 1) {
+        const booked = s.bookings.find((b) => b.singerId === e.singerId);
+        const place = Dopa.show.placeKeys(NEED)[e.index];
+        const card = (booked ? spring : autumn)[e.singerId];
+        const c = s.cast.find((x) => x.id === e.singerId);
+        if (card && (booked ? booked.slot : c.place) === place) {
+          const key = `${booked ? (booked.hit ? '春・当たり' : '春') : '秋'} ${place}`;
+          (seen[key] = seen[key] || []).push(sum(e.curve.map((p) => p.us)) / e.curve.length - (booked && booked.hit ? card.hitRating : card.rating));
+        }
+      }
+      s = r.state;
+    }
+  }
+  const many = Object.entries(seen).filter(([, list]) => list.length >= 100);
+  for (const [key, list] of many) assert.ok(Math.abs(sum(list) / list.length) <= 1, `${key}：${(sum(list) / list.length).toFixed(2)}（${list.length}件）`);
+  for (const slot of config.booking.slots) assert.ok(many.some(([key]) => key === `春 ${slot.key}`), slot.key);
+  for (const key of ['秋 pos3', '秋 pos5']) assert.ok(many.some(([k]) => k === key), key);
+});
+
+test('(4) はじめの2組の札の予想は、歌うことになる枠の数：人気のいちばん低い札は1組目、高い札は2組目、まん中は2つの平均', () => {
+  for (let seed = 1; seed <= 15; seed += 1) {
+    const s = at(engineWith((c) => c.sponsor.options.forEach((x) => (x.binds = []))), seed, 'booking');
+    const cards = s.booking.rows.find((r) => r.key === 'openers').cards.map((c) => singerOf(s, c.singerId)).sort((a, b) => b.popularity - a.popularity);
+    if (cards.length < 3) continue;
+    const shown = U.board(s).cards;
+    // どの札にも同じだけ付く分（接戦・目玉・演出）を外して、枠のちがいを見る
+    const rate = Dopa.show.rater(s, { gap: F.gap, stage: [] });
+    const gain = (x, of) => shown[x.id].rating - of;
+    const [high, mid, low] = [gain(cards[0], rate(cards[0], 1, 0)), gain(cards[1], (rate(cards[1], 0, 0) + rate(cards[1], 1, 0)) / 2), gain(cards[2], rate(cards[2], 0, 0))];
+    const stages = config.stage.options.map((o) => o.effect.value);
+    for (const x of [high, mid, low]) assert.ok(x >= -0.051 && x <= sum(stages) + 0.051, `seed ${seed}：${[high, mid, low]}`);
+    assert.ok(rate(cards[0], 1, 0) > rate(cards[0], 0, 0) + 0.5);
+  }
+});
+
 // ---------------------------------------------------------------------------
 // (5) 秋の asks（docs/api.md 12.11「秋：asks ＝ 画面で選んでいる歌手への操作そのもの」）
 // ---------------------------------------------------------------------------
@@ -357,7 +418,7 @@ test('(5) 秋：選んだ歌手は決まった歌手として世代の升に入�
       const b = E.board(s, [ask]);
       const chosen = cast.concat([singer.id]);
       const line = (config.show.shortfall.need * Math.max(6, chosen.length)) / 8;
-      assert.deepEqual(plain(b.gens.map((g) => g.state)), GENS.map((k, g) => sum(chosen.map((id) => singerOf(s, id).reach[g]))).map((x) => (x >= line ? 'ok' : x >= line * F.half ? 'half' : 'no')));
+      assert.deepEqual(plain(b.gens.map((g) => g.state)), GENS.map((k, g) => sum(chosen.map((id) => singerOf(s, id).reach[g]))).map((x) => stateOf(x, line)));
       assert.ok(!(singer.id in b.fills));
       // だれも断らないので、頼んでからおまかせで埋めた打診の board と同じ
       const after = step(E, s, ask);
@@ -419,13 +480,14 @@ test('(5) 秋：無理な演出の約束（offerFarewellStage）も asks に入�
 // (6) おまかせのつもり（view の offer.rows[].recommended。完了条件7）
 // ---------------------------------------------------------------------------
 
-test('(6) rows[].recommended は、全員が受けるくじで autoOffer を回した結果と同じ。決まった行は null。state は変わらない', () => {
+// T-730（qa の報告。前の期待：いつも autoOffer の結果と同じ＝いまの札にいない歌手のこともあった）
+test('(6) rows[].recommended は、いまその行の札にいる頼める歌手（決まっていない行には必ず1人。決まった行は null）。全員が受けるくじの autoOffer がいまの札の歌手で決める行では、その歌手。state は変わらない', () => {
   const sure = engineWith((c) => {
     c.offer.refusal.range = [0, 0];
     c.offer.hold = 0;
   }).engine;
-  let rows = 0;
-  for (let seed = 1; seed <= 30; seed += 1) {
+  const seen = { rows: 0, other: 0 };
+  for (let seed = 1; seed <= 90; seed += 1) {
     let s = at(Dopa, seed, 'offer');
     if (seed % 3 === 0) s = Object.assign(plain(s), { cast: [], bookings: [] }); // 8行の年
     if (seed % 3 === 0) Dopa.cards.open(s);
@@ -435,13 +497,22 @@ test('(6) rows[].recommended は、全員が受けるくじで autoOffer を回�
       assert.equal(JSON.stringify(s), json);
       const end = step(sure, s, { type: 'autoOffer' });
       for (const r of v.rows) {
-        assert.equal(r.recommended, r.filledBy ? null : end.offers.rows.find((x) => x.key === r.key).filledBy, `seed ${seed} ${r.key}`);
-        rows += r.recommended ? 1 : 0;
+        const label = `seed ${seed} ${i}手目 ${r.key}`;
+        if (r.filledBy) {
+          assert.equal(r.recommended, null, label);
+          continue;
+        }
+        const asks = r.cards.filter((c) => c.state === 'free' || c.state === 'held').map((c) => c.singerId);
+        assert.ok(asks.includes(r.recommended), `${label}：${r.recommended} ${asks}`);
+        const { filledBy } = end.offers.rows.find((x) => x.key === r.key);
+        if (asks.includes(filledBy)) assert.equal(r.recommended, filledBy, label);
+        else seen.other += 1;
+        seen.rows += 1;
       }
       s = step(U, s, U.actions(s).find((a) => a.type === 'offer' && a.fee === 'standard'));
     }
   }
-  assert.ok(rows > 100, `${rows}`);
+  assert.ok(seen.rows > 300 && seen.other > 5, JSON.stringify(seen));
 });
 
 test('(6) おまかせのあとに世代の穴が残る年が、世代の分を外したおまかせより少ない（主ボタンだけ。1年目。seed 1〜200）。必ずそろい、果たせる約束は破らない', () => {

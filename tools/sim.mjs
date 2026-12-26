@@ -481,7 +481,7 @@ export function renderByYear(byPolicy) {
 }
 
 // 遊び方ごと（参考。T-716。企画書16.8「プロデューサーは勝負の仕方を選ぶ」。docs/api.md 12.9）：どの画面もおすすめのまま進める
-// 「主ボタンだけの人」（T-708。sim.js の MAIN_BUTTON）と、balanced のほかの決め方のまま、出演交渉だけを作戦の「おすすめのまま」「手堅く」「一発狙い」（T-729。企画書16.10）で通したときの数。人数は不変条件の STYLE_SHARE 分の1（目安を見るだけなので少なくてよい。道具の数）
+// 「主ボタンだけの人」（T-708。sim.js の MAIN_BUTTON）と、balanced のほかの決め方のまま、出演交渉だけを作戦の「おすすめのまま」「手堅く」「一発狙い」（T-729。企画書16.10）で通したときの数（「おすすめのまま」は、D-092 (1) から balanced と同じ）。人数は不変条件の STYLE_SHARE 分の1（目安を見るだけなので少なくてよい。道具の数）
 export const STYLE_SHARE = 4;
 const STYLE_LABEL = { mainButton: '主ボタンだけの人', recommended: 'おすすめのまま', safe: '手堅く', big: '一発狙い' };
 // 企画の選び方だけを替えた遊び方（T-722。sim.js の planStyles）の見出し。names は { <企画の id>: 名前 }（themeNames）
@@ -500,7 +500,7 @@ export function renderStyles(byStyle, n, labels) {
   const f2 = (x) => x.toFixed(2);
   const cols = [['avgRatingMean', '平均視聴率', f2], ['survive5Rate', '5年続投', pct], ['metRate', '目標に届いた年', pct], ['rivalWinRate', '他局トップに勝った年', pct], ['hitsMean', '当たった組（1年）', f2], ['hitBoostMean', '上乗せの合計（1年）', f2], ['cutYearRate', 'ケチ進行の年', pct], ['brokenYearRate', '縛りを破った年', pct], ['yearSecondsMax', '1年の最長秒', (x) => x.toFixed(1)]];
   const rows = names.map((k) => [styleLabel(k, labels) + '（' + k + '）'].concat(cols.map(([key, , f]) => (isNum(byStyle[k][key]) ? f(byStyle[k][key]) : 'なし'))));
-  return ['## 遊び方ごと（参考。それぞれ ' + n + '人）', '', '主ボタンだけの人は、どの画面もおすすめのまま・打診はおまかせ・曲順もそのまま（5年続投の目安 20〜35%）。ほかは出演交渉だけ、または企画だけの遊び方で、ほかの場面は balanced の決め方のまま（企画の遊び方は、その企画が出ない年は空気に合うものを選ぶ）。', '', table(rows, ['遊び方'].concat(cols.map((c) => c[1]))), ''].join('\n');
+  return ['## 遊び方ごと（参考。それぞれ ' + n + '人）', '', '主ボタンだけの人は、どの画面もおすすめのまま・打診はおまかせ・曲順もそのまま（5年続投の目安 20〜35%）。ほかは出演交渉だけ、または企画だけの遊び方で、ほかの場面は balanced の決め方のまま（「おすすめのまま」は balanced と同じ。企画の遊び方は、その企画が出ない年は空気に合うものを選ぶ）。', '', table(rows, ['遊び方'].concat(cols.map((c) => c[1]))), ''].join('\n');
 }
 
 export function renderReference(byPolicy) {

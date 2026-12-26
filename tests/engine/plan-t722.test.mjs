@@ -418,32 +418,32 @@ test('(5) balanced の企画：空気 ＋ 去年と同じ ＋ themeWorth のい�
   assert.ok(near(hostOf('doku').worth, r.prob * r.hit + (1 - r.prob) * r.miss, 0.06), '毒舌芸人の worth は期待値');
 });
 
-test('(5) balanced の出演交渉：企画で数の変わらない年は hitWeight によらず同じ選び。変わる年は、変わった分の大きい札に寄る。popular は企画を見ない', () => {
-  const total = (id, weight, policy) => {
-    const D = engineWith((c) => (quiet(c), pinTheme(c, id), (c.sim.balanced.hitWeight = weight)));
-    let gain = 0;
-    const picks = [];
-    for (let seed = 1; seed <= 25; seed += 1) {
-      const s = at(D, seed, 'booking');
-      const cards = Object.fromEntries(D.engine.view(s).booking.rows.flatMap((r) => r.cards.map((c) => [c.singerId, c])));
-      let x = s;
-      for (let i = 0; i < 40; i += 1) {
-        const a = D.sim.decide(x, policy);
-        if (a.type === 'proceed') break;
-        x = step(D.engine, x, a).state;
-      }
-      const ids = plain(x.booking.rows).flatMap((r) => r.picks);
-      picks.push(ids);
-      gain += sum(ids.map((k) => cards[k].prob * cards[k].value));
+// T-730（D-092 (1)。前の期待：balanced は、企画で変わった分 × hitWeight だけ点を足して選ぶ）
+test('(5) 出演交渉：balanced はどの企画の年も作戦の「おすすめ」のまま（企画の決まりは見込みに入っている）。popular は人気の順で、企画の確率・上乗せを変えても同じ選び', () => {
+  const picksOf = (D, s, policy) => {
+    let x = s;
+    for (let i = 0; i < 40; i += 1) {
+      const a = D.sim.decide(x, policy);
+      if (a.type === 'proceed') break;
+      x = step(D.engine, x, a).state;
     }
-    return { gain, picks };
+    return plain(x.booking.rows.map((r) => r.picks.slice().sort()));
   };
-  for (const id of ['all', 'set', 'rivalry']) assert.deepEqual(total(id, 0.4, 'balanced').picks, total(id, 0, 'balanced').picks, id);
-  for (const id of ['tear', 'longshot', 'finale']) {
-    const [a, b] = [total(id, 0.4, 'balanced'), total(id, 0, 'balanced')];
-    assert.ok(a.gain > b.gain * 1.05, `${id}：${a.gain} ${b.gain}`);
-    assert.deepEqual(total(id, 0.4, 'popular').picks, total(id, 0, 'popular').picks);
+  let moved = 0;
+  for (const { id } of P.themes) {
+    const D = engineWith((c) => (quiet(c), pinTheme(c, id)));
+    // 札の確率の上限と上乗せだけを変えたエンジン（札の並びは同じ）
+    const Q = engineWith((c) => (quiet(c), pinTheme(c, id), (c.plan.probMax = 0.5), c.booking.tiers.forEach((t) => (t.value *= 3))));
+    for (let seed = 1; seed <= 12; seed += 1) {
+      const s = at(D, seed, 'booking');
+      const rec = plain(D.forecast.tactics(s).find((x) => x.key === 'rec').picks);
+      assert.deepEqual(picksOf(D, s, 'balanced'), Object.values(rec).map((r) => r.slice().sort()), `${id} seed ${seed}`);
+      assert.deepEqual(picksOf(D, s, 'popular'), picksOf(Q, s, 'popular'), `${id} seed ${seed}`);
+      const other = plain(Q.forecast.tactics(s).find((x) => x.key === 'rec').picks);
+      if (JSON.stringify(other) !== JSON.stringify(rec)) moved += 1;
+    }
   }
+  assert.ok(moved > 10, `おすすめは札の数で動く：${moved}`);
 });
 
 test('(5) 遊び方：theme:<id> は出た年に必ずその企画（ほかの年は空気に合うもの）、planAir はいつも空気に合うもの、planRandom はくじ。どれも、企画のほかは balanced と同じ', () => {

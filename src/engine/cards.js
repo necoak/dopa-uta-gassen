@@ -261,9 +261,10 @@
   // 札を直す
   // ---------------------------------------------------------------------------
 
-  // 残っている札をなるべく動かさずに F1〜F4 と P にする。1枚ずつ移すだけでは足りなければ false
-  function repair(state) {
+  // 残っている札をなるべく動かさずに F1〜F4 と P にする。1枚ずつ移すだけでは足りなければ false。gaps は、断られた札より前で札の足りない所（board の holes と同じ形）
+  function repair(state, gaps) {
     const b = board(state);
+    b.holes.push(...(gaps || []));
     if (!b.open.length) return true;
     const { want, units } = cards.plan(state, b.pool);
     for (const r of b.open) if (!b.asks(r).length) r.cards = []; // F2
@@ -414,13 +415,15 @@
     // 席の数だけ残す。約束の行の1枚目は当てはまる札なので、F1 と約束の行の1枚目は残る）
     for (const r of b.open) r.cards = [];
     repair(state);
+    const gaps = []; // 配った札が足りず、断られた札が前へずれた所（控えの人で埋めて、もとの位置に戻す。F2。T-730）
     b.open.forEach((r, i) => {
       if (!before[i].some(b.canAsk)) return;
       const dealt = r.cards.slice();
-      const kept = before[i].map((id) => (b.canAsk(id) ? dealt.shift() : id)).filter(Boolean);
-      r.cards = kept.concat(dealt).slice(0, limit());
+      const kept = before[i].map((id) => (b.canAsk(id) ? dealt.shift() : id));
+      kept.forEach((id, k) => id || gaps.push({ r, i: k }));
+      r.cards = kept.filter(Boolean).concat(dealt).slice(0, limit());
     });
-    repair(state);
+    repair(state, gaps);
   };
 
   // 打診に入ったとき（声がけした歌手を出場者に入れたあと）：空いている位置ごとに1行
