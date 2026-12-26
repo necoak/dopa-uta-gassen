@@ -852,15 +852,13 @@ test('announce：入るときに最初の組み分け（人気の高い順に朱
   }
 });
 
-test('announce：発表で出場者の話題性が動く（全員に all、初出場に rookie、テーマの effect.buzz、引く手あまたに effect.buzz（T-617））。出ない歌手は動かない。乱数を引かない', () => {
+test('announce：発表で出場者の話題性が動く（全員に all、初出場に rookie、引く手あまたに effect.buzz（T-617））。出ない歌手は動かない。乱数を引かない', () => {
   for (const seed of [16, 20, 21]) {
     const { s, all } = toAnnounce(seed);
     const before = all[all.length - 1].before;
     // 開く前の歩みの途中の勢い・人気の上下は momentum のとおりなので、開いた歩みの momentum を先に当てる
     const moved = Object.fromEntries(before.singers.map((x) => [x.id, x.buzz]));
     for (const e of all[all.length - 1].events) if (e.type === 'momentum' && e.field === 'buzz') moved[e.singerId] = e.after;
-    const theme = config.plan.themes.find((t) => t.id === before.choices.theme);
-    const tb = theme.effect.buzz;
     const range = config.singer.statRange.buzz;
     for (const x of s.singers) {
       const c = s.cast.find((y) => y.id === x.id);
@@ -870,7 +868,6 @@ test('announce：発表で出場者の話題性が動く（全員に all、初�
       }
       const rookie = x.appearances < config.tiers[1].minAppearances;
       let d = config.announce.buzz.all + (rookie ? config.announce.buzz.rookie : 0);
-      if (tb && ((tb.genres && tb.genres.includes(x.genre)) || (tb.tiers && tb.tiers.includes(rookie ? 'rookie' : 'x')))) d += tb.value;
       if (x.trait === 'soughtAfter') d += SOUGHT.buzz; // T-617：引く手あまた（企画書15.2a。11.7 (u3)）
       assert.equal(x.buzz, clamp(moved[x.id] + d, range[0], range[1]), x.id);
     }

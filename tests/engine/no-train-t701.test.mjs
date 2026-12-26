@@ -16,6 +16,7 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const { loadEngine, engineFiles } = require('../helpers/engine.js');
 const { withSpins } = require('../helpers/booking.js');
+const { offerPlan, withPlan, dropPlan } = require('../helpers/plan.js'); // T-721（企画書16.9）
 const M6 = require('./fixtures/m6-save.json');
 
 const Dopa = loadEngine();
@@ -258,7 +259,13 @@ const TARGET_M6 = 31.5; // T-708 より前の1年目の目標（producer.targetS
 
 test('(5) 乱数の順：企画会議を閉じるまでは、育成スピンを外す前と同じ state', () => {
   for (const [seed, want] of Object.entries(PLAN_AT_29F7936)) {
-    const s = play(Dopa, U.create({ seed: Number(seed) }), { stop: (x) => x.done.includes('plan') && x.phase === 'year' });
+    // T-721（企画書16.9）：前と同じ3つずつの企画と司会を、前の balanced と同じ選び方（平成リバイバルと、払える中でいちばん高い司会）で決める
+    const p = play(Dopa, offerPlan(U.create({ seed: Number(seed) })), { stop: (x) => x.phase === 'plan' });
+    p.draft = { theme: 'heisei', host: p.draft.host };
+    const host = U.view(p).plan.hosts.find((h) => h.cost <= U.view(p).budget.left - U.view(p).budget.total * config.sim.reserve);
+    p.draft.host = host.id;
+    const s = play(Dopa, U.apply(p, { type: 'proceed' }).state, { stop: (x) => x.phase === 'year' });
+    dropPlan(s);
     assert.equal(s.day, d(5, 12));
     assert.equal(s.rng, want.rng, `seed ${seed}`);
     // T-703 で足したキー（声がけ。企画会議のあとはまだ空）を除いて比べる
@@ -309,7 +316,7 @@ test('(6) M6 の形の保存（1年目・3年目の始め）：broken でなく�
     delete run.counts.spins.train;
     assert.ok(!('bookings' in run) && !('booking' in run), '足場：M6 の形には声がけのキーがない');
     Object.assign(run, { bookings: [], booking: null, grudges: [], surged: [], retiring: [], suspended: [], binds: [], broken: [] });
-    withSpins(run); // T-716（counts.spins の2つ）
+    withPlan(Dopa, withSpins(run)); // T-716（counts.spins の2つ）・T-721（企画会議の3つのキー）
     // T-703・T-704・D-079・T-705・T-706・T-707（docs/api.md 12.6）：足りないキーは年の始めの値で埋める
     assert.deepEqual(plain(s), run);
     // いちど書き直せば、いまの形の保存（train なし）になり、同じものに読める

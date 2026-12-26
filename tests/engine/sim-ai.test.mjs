@@ -12,6 +12,7 @@ const { askable, cardOf } = require('../helpers/offer.js'); // T-717：頼める
 const { draftOf, dropOne } = require('../helpers/booking.js');
 
 const Dopa = loadEngine();
+const r1 = (v) => Math.round(v * 10) / 10; // お金の桁
 const U = Dopa.engine;
 const S = Dopa.sim;
 const config = structuredClone(Dopa.config);
@@ -27,7 +28,7 @@ const POLICIES = ['balanced', 'popular'];
 // docs/api.md 9.5節の yearRow の項目
 const YEAR_ROW_KEYS = [
   'year', 'dropout', 'decidedAtLast', 'avgRating', 'target', 'met', 'rivalTop', 'rivalDiff', 'rank', 'seconds',
-  'cut', 'cutCount', 'borrowed', 'budgetTotal', 'leftAtStage', 'leftAtEnd',
+  'cut', 'cutCount', 'borrowed', 'budgetTotal', 'leftAtStage', 'stageAll', 'leftAtEnd',
   'offers', 'declines', 'boom', 'scandal', 'guestOffered', 'guestInvited', 'heavyTroubles',
   'canRetire', // T-151（D-042）
   'rosterSize', 'rosterGenres', 'subCandidates', 'cutOpened', 'cutSingerOffered', // T-602（15.1。D-066）
@@ -229,6 +230,7 @@ test('yearRow の項目は docs/api.md 9.5節のとおりで、値は result の
     const seed = 2;
     const want = [];
     let leftAtStage = null;
+    let stageAll = null; // T-721：その年に演出を全部買う額
     // T-602（15.1）：降板のたびの代役の候補の人数、ケチ進行を開いた回数と「安い歌手に替える」が出せた回数
     let subs = [];
     let cutOpened = 0;
@@ -255,6 +257,7 @@ test('yearRow の項目は docs/api.md 9.5節のとおりで、値は result の
           leftAtEnd: v.result.leftAtEnd,
           budgetTotal: v.budget.total,
           leftAtStage,
+          stageAll,
           cutCount: state.cutTimes,
           canRetire: v.result.canRetire, // T-151（D-042）：その年の result の canRetire
           // T-602（15.1）：顔ぶれ（年の始めの人数とジャンルごとの人数。view の singers は顔ぶれの全員）
@@ -271,6 +274,7 @@ test('yearRow の項目は docs/api.md 9.5節のとおりで、値は result の
         });
         promise = zeros();
         leftAtStage = null;
+        stageAll = null;
         subs = [];
         cutOpened = 0;
         cutSinger = 0;
@@ -278,7 +282,10 @@ test('yearRow の項目は docs/api.md 9.5節のとおりで、値は result の
       }
       const res = U.apply(state, S.decide(state, policy));
       if (state.phase === 'booking' && res.state.phase !== 'booking') bookedNow = { picks: Object.values(draftOf(U, state)).sort(), recommended: Object.values(U.view(state).booking.recommended.picks).flat().sort() };
-      for (const e of res.events) if (e.type === 'eventOpened' && e.key === 'stage') leftAtStage = U.view(res.state).budget.left;
+      for (const e of res.events) if (e.type === 'eventOpened' && e.key === 'stage') {
+        leftAtStage = U.view(res.state).budget.left;
+        stageAll = r1(U.view(res.state).stage.options.reduce((a, o) => a + o.cost, 0));
+      }
       for (const e of res.events) {
         if (e.type === 'surged') {
           promise.surges += 1;
@@ -334,7 +341,7 @@ test('stats（ドパ歌の形）：率の分母（年・プレイ・打診）、
   const y = (o) =>
     Object.assign(
       { year: 1, dropout: false, decidedAtLast: false, avgRating: 30, target: 30, met: true, rivalTop: 18, rivalDiff: 12, rank: 'B', seconds: 100,
-        cut: false, cutCount: 0, borrowed: false, budgetTotal: 10, leftAtStage: 0, leftAtEnd: 0, offers: 10, declines: 0,
+        cut: false, cutCount: 0, borrowed: false, budgetTotal: 10, leftAtStage: 0, stageAll: allStage, leftAtEnd: 0, offers: 10, declines: 0,
         boom: false, scandal: false, guestOffered: false, guestInvited: false, heavyTroubles: 0 },
       o,
     );
@@ -344,7 +351,7 @@ test('stats（ドパ歌の形）：率の分母（年・プレイ・打診）、
     { seed: 1, mode: 'normal', policy: 'balanced', years: sy, ended: 'fired', yearRows: long },
     { seed: 2, mode: 'normal', policy: 'balanced', years: 2, ended: 'cap', yearRows: [
       y({ dropout: true, decidedAtLast: true, avgRating: 20, met: false, rivalDiff: -1, rank: 'D', seconds: 250, cut: true, cutCount: 2, borrowed: true, leftAtStage: allStage, offers: 15, declines: 3, boom: true, scandal: true, guestOffered: true, guestInvited: true, heavyTroubles: 2 }),
-      y({ year: 2, avgRating: 26, seconds: 120, leftAtStage: allStage - 0.1 }),
+      y({ year: 2, avgRating: 26, seconds: 120, leftAtStage: allStage / 2, stageAll: allStage / 2 + 0.1 }), // T-721：半額の年は、半額の合計で数える
     ] },
   ];
   const s = S.stats(rows);
@@ -502,16 +509,20 @@ test('結果：続投なら nextYear（勇退を選べる年も勇退しない�
   for (const policy of POLICIES) assert.deepEqual(plain(S.decide(fired, policy)), { type: 'toEnding' });
 });
 
-test('企画会議：balanced はテーマ config.sim.balanced.theme・司会は予備費を残して払える中でいちばん高い。popular はテーマが最初・司会は払える中でいちばん高い', () => {
+// T-721（docs/api.md 12.10。前の期待：balanced のテーマは決め打ち、司会はどちらもいちばん高い人）
+test('企画会議：balanced は 空気＋去年と同じ＋themeWorth のいちばん大きい企画と、予備費を残して払える中で worth のいちばん大きい司会。popular は並びの先頭の企画と、払える中でいちばん高い司会', () => {
   for (const policy of POLICIES) {
     for (const state of statesAt(policy, 'plan', { want: 4 })) {
       const v = U.view(state);
       const room = v.budget.left - v.budget.total * config.sim.reserve;
       const pickable = v.plan.hosts.filter((h) => h.canPick);
       const fits = policy === 'balanced' ? pickable.filter((h) => h.cost <= room) : pickable;
-      const wantHost = fits.length ? fits.reduce((a, h) => (h.cost > a.cost ? h : a)) : pickable.reduce((a, h) => (h.cost < a.cost ? h : a));
+      const worth = (h) => (policy === 'balanced' ? config.plan.hosts.find((x) => x.id === h.id).worth : h.cost);
+      const wantHost = fits.length ? fits.reduce((a, h) => (worth(h) > worth(a) || (worth(h) === worth(a) && h.cost < a.cost) ? h : a)) : pickable.reduce((a, h) => (h.cost < a.cost ? h : a));
       const { after } = runPhase(state, policy);
-      assert.equal(after.choices.theme, policy === 'balanced' ? config.sim.balanced.theme : config.plan.themes[0].id);
+      const score = (t) => t.air + t.repeat + (config.sim.balanced.themeWorth[t.id] || 0);
+      const wantTheme = policy === 'balanced' ? v.plan.themes.reduce((a, t) => (score(t) > score(a) ? t : a)) : v.plan.themes[0];
+      assert.equal(after.choices.theme, wantTheme.id);
       assert.equal(after.choices.host, wantHost.id);
     }
   }

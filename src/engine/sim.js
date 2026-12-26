@@ -17,7 +17,9 @@
   //   乱数を引かない純粋な関数。AI は view（Dopa.engine.view）に出ている数だけを見て、state の中を覗かない
   //   （操作が1つしかないときは view を作らずにそれを返す。year の advance、本番の perform など）。
   //   2つの AI の決め方は docs/api.md 9.5節の表のとおり。表と違うところ・表に書いていないところ（どれも view に数が出ていないため）：
-  //     - 司会の「視聴率に効く」と演出の「効き目」は view に数がない（memo・effect は文）ので、ギャラ・代金の高さで読む（大物ほど効く）
+  //     - 企画と司会の「だいたい何ポイント分か」は view に数がない。balanced は知識の人なので config.sim.balanced.themeWorth・config.plan.hosts の worth を読む（T-721）。
+  //       popular は企画は並びの先頭、司会は出演料の高さで読む（大物ほど効く）
+  //     - 演出の「効き目」も view に数がない（effect は文）ので、代金の高さで読む
   //     - balanced が契約するスポンサーは、config.sim.balanced.sponsors に決め打ち（T-707 で条件が縛りに替わっても変えない）
   //     - 代役の「残りが0以上」は、降板した歌手の出演料が戻る分（view に出ない）を入れずに、view の budget.left − 代役のギャラで見る
   //     - 打診の「届く世代の足りないところを埋める順」は、config.sim.balanced.offerWeights の頭の注の点（足りない世代ほど点が高い）
@@ -113,17 +115,19 @@
 
   function decidePlan(v, acts, policy) {
     const p = v.plan;
-    const themeId = policy === 'balanced' ? simCfg().balanced.theme : p.themes[0].id;
     const pickable = p.hosts.filter((h) => h.canPick);
     let host;
     if (policy === 'balanced') {
       const room = v.budget.left - reserveOf(v);
       const fits = pickable.filter((h) => h.cost <= room);
-      host = fits.length ? sortBy(fits, (a, b) => b.cost - a.cost)[0] : sortBy(pickable, (a, b) => a.cost - b.cost)[0];
+      const worth = (h) => Dopa.plan.host(h.id).worth;
+      host = fits.length ? sortBy(fits, (a, b) => worth(b) - worth(a) || a.cost - b.cost)[0] : sortBy(pickable, (a, b) => a.cost - b.cost)[0];
     } else {
       host = sortBy(pickable, (a, b) => b.cost - a.cost)[0];
     }
-    const theme = p.themes.find((t) => t.id === themeId) || p.themes[0];
+    // T-721（docs/api.md 12.10）：balanced は 空気 ＋ 去年と同じ ＋ その企画の themeWorth のいちばん大きい企画（同じなら並びの前）、popular は並びの先頭（企画を見ない人）
+    const score = (t) => t.air + t.repeat + (simCfg().balanced.themeWorth[t.id] || 0);
+    const theme = policy === 'balanced' ? sortBy(p.themes, (a, b) => score(b) - score(a))[0] : p.themes[0];
     if (!theme.picked) return findAction(acts, { type: 'pickTheme', theme: theme.id });
     if (host && !host.picked) return findAction(acts, { type: 'pickHost', host: host.id });
     return findAction(acts, { type: 'proceed' });
@@ -493,6 +497,7 @@
       borrowed: (state.borrow || 0) > 0,
       budgetTotal: m.total(state.money),
       leftAtStage: track.leftAtStage,
+      stageAll: track.stageAll, // T-721：その年に演出を全部買う額（企画の決まりを入れた代金の合計。I7）
       leftAtEnd: m.left(state.money),
       offers: state.counts.spins.offer,
       declines: state.offers.declined.length,
@@ -547,7 +552,7 @@
   // 年ごとに数え直すもの（yearRow の材料のうち、イベントから数えるもの）
   function newTrack() {
     return {
-      leftAtStage: null, guestInvited: false, subCandidates: [], cutOpened: 0, cutSingerOffered: 0, booked: 0, bookedAsRecommended: false,
+      leftAtStage: null, stageAll: null, guestInvited: false, subCandidates: [], cutOpened: 0, cutSingerOffered: 0, booked: 0, bookedAsRecommended: false,
       spun: 0, hits: 0, hitBoost: 0, hitsPlayed: 0, hitBoostPlayed: 0,
       bookingsMoved: 0, bookingsReleased: 0, surges: 0, surgesBooked: 0, surgesToInvite: 0,
       retires: 0, retiresBooked: 0, retiresAway: 0, lastStagesBooked: 0, lastStagesInvited: 0,
@@ -593,7 +598,10 @@
       const res = E.apply(state, action);
       steps += 1;
       for (const ev of res.events) {
-        if (ev.type === 'eventOpened' && ev.key === 'stage') track.leftAtStage = Dopa.money.left(res.state.money);
+        if (ev.type === 'eventOpened' && ev.key === 'stage') {
+          track.leftAtStage = Dopa.money.left(res.state.money);
+          track.stageAll = Dopa.money.stageCost(res.state, Dopa.config.stage.options.map((o) => o.id));
+        }
         else if (ev.type === 'eventOpened' && ev.key === 'trouble') track.subCandidates.push(Dopa.trouble.candidates(res.state).length);
         else if (ev.type === 'eventOpened' && ev.key === 'cut') {
           track.cutOpened += 1;
@@ -652,8 +660,6 @@
     const ranks = Dopa.config.finalRanks.map((r) => r.key);
     const rankCount = {};
     for (const k of ranks) rankCount[k] = 0;
-    // 予算が潤沢な年：演出の発注を開いたときの残りで、演出を全部買える（config.stage.options の代金の合計以上）
-    const richLeft = Dopa.config.stage.options.reduce((a, o) => a + o.cost, 0);
     const t = { years: 0, dropout: 0, decided: 0, rating: 0, firstRating: 0, firstCount: 0, cut: 0, rich: 0, borrow: 0, met: 0, rivalWin: 0 };
     const u = { boom: 0, scandal: 0, guest: 0, guestInvited: 0, offers: 0, declines: 0, seconds: 0, leftAtStage: 0, leftCount: 0, heavy: 0 };
     // 他局トップの平均（yearRow.rivalTop）の年ごとのばらつき（T-117。D-026 で他局の強さが年ごとに変わる）
@@ -699,7 +705,7 @@
           t.firstCount += 1;
         }
         if (y.cut) t.cut += 1;
-        if (y.leftAtStage !== null && y.leftAtStage >= richLeft - 1e-9) t.rich += 1;
+        if (y.leftAtStage !== null && y.leftAtStage >= y.stageAll - 1e-9) t.rich += 1; // 予算が潤沢な年：演出の発注を開いたときの残りで、演出を全部買える（その年の代金で。T-721）
         if (y.leftAtStage !== null) {
           u.leftAtStage += y.leftAtStage;
           u.leftCount += 1;

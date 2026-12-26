@@ -12,6 +12,7 @@ import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 const { loadEngine, noPreselect } = require('../helpers/engine.js');
+const { noRules } = require('../helpers/plan.js'); // T-721（企画書16.9）
 
 // T-606（企画書15.3。docs/api.md 11.3 (r1')）：このファイルは actions()[0] で歩いて、T-605 までに決めたシードの場面（スポンサーなしの年・降板やケチ進行のある年など）を使う。
 // おすすめを選んだ状態で開くと歩き方が変わるので、おすすめを選ばずに開くエンジンにする（noPreselect。見ていることは同じ。開いたときのおすすめは recommend-t606.test.mjs）
@@ -57,7 +58,7 @@ function forced(grade) {
   return engineWith((c) => {
     quiet(c);
     for (const g of c.grades) g.prob = g.key === grade ? 1 : 0;
-    for (const t of c.plan.themes) t.effect.grade = null;
+    noRules(c); // T-721：イベント枠の効き目のほか、企画の決まりは止める
     for (const t of c.singer.traits) if (t.key === 'clutch' || t.key === 'closer') t.effect = {};
     c.booking.feature.grade = 0;
   });
@@ -472,20 +473,13 @@ test('出来の確率：合計1。歌唱力が中くらい（skillMid）なら c
   }
 });
 
-test('出来の確率：テーマの effect.grade に合う歌手は、よい出来に寄る（失敗が減り伝説の名演が増える）。合わない歌手は変わらない', () => {
+// T-721（企画書16.9・D-088 (d3)）：企画の効き目は決まりだけになり、出来の確率は変えない（前の期待：テーマの effect.grade に合う歌手はよい出来に寄る）。
+// 残るのはイベント枠の寄せだけ（booking-ai-t703.test.mjs）
+test('出来の確率：イベント枠のほかでは、どの企画でも変わらない', () => {
   const s = toPhase('show', 22);
-  const theme = config.plan.themes.find((t) => t.effect.grade);
-  const withTheme = patched(s, (x) => (x.choices.theme = theme.id));
-  const noTheme = patched(s, (x) => (x.choices.theme = null));
-  const base = Object.assign({}, singerOf(s, s.order[0]), { trait: null }); // T-617：持ち味なしの歌手で比べる
-  const fit = Object.assign({}, base, { genre: theme.effect.grade.genres[0] });
-  const unfit = Object.assign({}, base, { genre: config.genres.map((g) => g.key).find((k) => !theme.effect.grade.genres.includes(k)) });
-  const a = Dopa.show.gradeProbs(withTheme, fit);
-  const b = Dopa.show.gradeProbs(noTheme, fit);
-  assert.ok(near(a.reduce((x, p) => x + p.prob, 0), 1));
-  assert.ok(a[0].prob < b[0].prob && a[4].prob > b[4].prob);
-  assert.ok(near(a[0].prob, b[0].prob * (1 - theme.effect.grade.value)));
-  assert.deepEqual(plain(Dopa.show.gradeProbs(withTheme, unfit)), plain(Dopa.show.gradeProbs(noTheme, unfit)));
+  const singer = Object.assign({}, singerOf(s, s.order[0]), { trait: null }); // 先頭で歌う
+  const want = plain(Dopa.show.gradeProbs(patched(s, (x) => (x.choices.theme = null)), singer));
+  for (const t of config.plan.themes) assert.deepEqual(plain(Dopa.show.gradeProbs(patched(s, (x) => (x.choices.theme = t.id)), singer)), want, t.id);
 });
 
 test('出来の抽選：実際に出る出来の割合が gradeProbs の近く（4σ）。perform は乱数を1つだけ引く', () => {
@@ -671,7 +665,7 @@ test('lateGain：土台の上がりを0にしても、同じ歌手・同じ出�
   const flatEngine = (lateGain) => engineWith((c) => {
     quiet(c);
     for (const g of c.grades) g.prob = g.key === 'normal' ? 1 : 0;
-    for (const t of c.plan.themes) t.effect.grade = null;
+    noRules(c); // T-721：イベント枠の効き目のほか、企画の決まりは止める
     c.show.base.rise = 0;
     c.show.grade.decay = 0;
     if (lateGain !== undefined) c.show.singer.lateGain = lateGain;
@@ -755,7 +749,7 @@ test('演出：オーケストラは演歌・歌謡曲の組の時間だけ、�
   assert.equal(opt('fire').effect.target, 'ootori');
 });
 
-test('セットの使い回しで少し下がる（全部の点が ratingLoss だけ下がる）。司会の上乗せは全部の点に乗る。テーマはその世代の数字に乗る', () => {
+test('セットの使い回しで少し下がる（全部の点が ratingLoss だけ下がる）。司会の上乗せは全部の点に乗る。世代に強い司会はその世代の数字に乗る', () => {
   // T-602（15.1。予算会議の額を 2〜6億円に下げた）：先頭の操作で進めると、シード35はケチ進行でセットを使い回した年になるので、
   // 使い回していない形にそろえてから比べる（見ていること＝使い回しの分だけ下がる、は同じ）
   const s = patched(toPhase('show', 35), (x) => (x.reuseSet = false));
@@ -764,20 +758,20 @@ test('セットの使い回しで少し下がる（全部の点が ratingLoss �
   const host = (id) => runShow(FORCED.normal.engine, patched(s, (x) => (x.choices.host = id))).performed;
   const big = host('big');
   const ana = host('ana');
-  const boost = (id) => config.plan.hosts.find((h) => h.id === id).boost;
+  const boost = (id) => config.plan.hosts.find((h) => h.id === id).rules[0].value;
   base.forEach((e, i) =>
     e.curve.forEach((p, k) => {
       assert.ok(near(p.us - reuse[i].curve[k].us, config.cut.reuseSet.ratingLoss * sf(s), 0.11));
-      assert.ok(near(big[i].curve[k].us - ana[i].curve[k].us, (boost('big') - boost('ana')) * sf(s), 0.11));
+      assert.ok(near(big[i].curve[k].us - ana[i].curve[k].us, boost('big') * sf(s), 0.11));
     }),
   );
   assert.ok(config.cut.reuseSet.ratingLoss > 0 && config.cut.reuseSet.ratingLoss <= 2, '少し');
   assert.ok(Dopa.show.expectedAvg(patched(s, (x) => (x.reuseSet = true))) < Dopa.show.expectedAvg(s), '見込みも下がる');
-  // テーマ：その世代の数字に value を足す（自局の数字は世代の重みの分だけ上がる）
-  const theme = config.plan.themes[0];
-  const w = Object.entries(theme.effect.generations).reduce((a, [g, v]) => a + v * config.show.generationWeights[g], 0);
-  const t1 = runShow(FORCED.normal.engine, patched(s, (x) => (x.choices.theme = theme.id))).performed;
-  const t0 = runShow(FORCED.normal.engine, patched(s, (x) => (x.choices.theme = null))).performed;
+  // 世代に強い司会（T-721。前の期待：テーマ）：その世代の数字に value を足す（自局の数字は世代の重みの分だけ上がる）
+  const rule = config.plan.hosts.find((h) => h.id === 'actress').rules[0];
+  const w = rule.gens.reduce((a, g) => a + rule.value * config.show.generationWeights[g], 0);
+  const t1 = host('actress');
+  const t0 = ana;
   t1.forEach((e, i) => e.curve.forEach((p, k) => assert.ok(near(p.us - t0[i].curve[k].us, w * sf(s), 0.11))));
 });
 
@@ -1024,7 +1018,7 @@ function normalEngine(strength, floor) {
   return engineWith((c) => {
     quiet(c);
     for (const g of c.grades) g.prob = g.key === 'normal' ? 1 : 0;
-    for (const t of c.plan.themes) t.effect.grade = null;
+    noRules(c); // T-721：イベント枠の効き目のほか、企画の決まりは止める
     if (strength !== undefined) c.show.shortfall.strength = strength;
     if (floor !== undefined) c.show.shortfall.floor = floor;
   });

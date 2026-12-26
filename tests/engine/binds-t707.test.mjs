@@ -11,6 +11,7 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const { loadEngine } = require('../helpers/engine.js');
 const { withSpins, draftOf, unpick, pickAt, closeBooking } = require('../helpers/booking.js');
+const { noRules, withPlan } = require('../helpers/plan.js'); // T-721（企画書16.9）
 const M6 = require('./fixtures/m6-save.json');
 const T706 = require('./fixtures/t706-save.json'); // T-706 の版（23683ec）で書いた保存（binds なし。seed 2 の1年目・balanced の3年目の始めと、seed 1・popular で条件を落とした年の次の年の始め）
 
@@ -164,6 +165,7 @@ test('(3) 指名の歌手は業種に合いそうな歌手から決まる。同�
 
 test('(3) 合う歌手や枠が重なる会社どうしでも、同じ人・同じ枠を2社に出さない（全社がトリか大トリを求め、同じ業種の合い方をする config で）', () => {
   const D = engineWith((c) => {
+    noRules(c); // 大トリ一本勝負の年は、大トリを指名に選ばない（T-721。spring-rows・plan-t721.test.mjs）
     c.sponsor.options.forEach((x) => (x.binds = x.spare ? [] : [{ key: 'nominate', slots: ['tori', 'ootori'] }]));
     for (const k of Object.keys(c.sponsor.industryFit)) c.sponsor.industryFit[k] = { genres: ['enka', 'kayo'], tiers: [] };
   });
@@ -437,7 +439,7 @@ test('(9) M6・T-706 の形の保存（binds なし）は空で埋めて読み�
       const s = Dopa.save.resume(parsed.run);
       assert.ok(s, `${name} ${key}`);
       assert.deepEqual([plain(s.binds), s.v], [[], 1]);
-      if (name === 'T-706') assert.deepEqual(plain(s), withSpins(Object.assign(plain(parsed.run), { binds: [], broken: [] })), 'ほかは変わらない');
+      if (name === 'T-706') assert.deepEqual(plain(s), withPlan(Dopa, withSpins(Object.assign(plain(parsed.run), { binds: [], broken: [] }))), 'ほかは変わらない');
       for (const way of ['first', 'balanced', 'popular']) {
         const x = run(U, s, (q) => q.year > s.year || q.phase === 'ending', (q, acts) => (way === 'first' ? acts[0] : Dopa.sim.decide(q, way)));
         if (x.phase === 'ending') continue;

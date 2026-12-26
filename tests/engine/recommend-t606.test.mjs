@@ -23,7 +23,7 @@ const Dopa = loadEngine();
 const U = Dopa.engine;
 const config = structuredClone(Dopa.config);
 const plain = (v) => JSON.parse(JSON.stringify(v));
-const r1 = (v) => Math.round(v * 10) / 10 + 0; // お金は 0.1億円で丸める（config.money.decimals）
+const r1 = (v) => Math.round(v * 10 + 1e-6) / 10 + 0; // お金は 0.1億円で丸める（config.money.decimals。ちょうど真ん中は大きいほうへ＝money.round と同じ。3億円の 35% など）
 const R = config.recommend;
 const PRE = ['plan', 'sponsor', 'booking', 'stage']; // T-703（企画書16.2）で booking（声がけ会議）が増えた
 
@@ -81,20 +81,22 @@ function sortStable(list, cmp) {
     .map((e) => e.x);
 }
 
-// T-708：合う歌手の人数がいちばん多いテーマ（1つとは限らない。同じ人数ならくじ）。前の期待：同じなら plan.themes の並びで前（1年目はいつも涙と感動だった）
-function topThemes(s) {
-  const n = config.plan.themes.map((t) => s.singers.filter((x) => Dopa.singers.themeFit(x, t)).length);
-  return config.plan.themes.filter((t, i) => n[i] === Math.max(...n)).map((t) => t.id);
+// T-721（企画書16.9。docs/api.md 12.10）：今年の空気に合う企画。2つあれば、去年と同じでないほう → 合う相手の多いほう → 並びの前。前の期待（T-708）：合う歌手のいちばん多いテーマ
+function wantTheme(s) {
+  const air = config.plan.airs.find((a) => a.key === s.air.key).themes;
+  const count = (id) => s.singers.filter((x) => Dopa.singers.themeFit(x, config.plan.themes.find((t) => t.id === id))).length;
+  const old = (id) => (s.lastPlan && s.lastPlan.theme === id ? 1 : 0);
+  return sortStable(plain(s.air.themes).filter((id) => air.includes(id)), (a, b) => old(a) - old(b) || count(b) - count(a))[0];
 }
 
 function wantPlan(s) {
-  const top = topThemes(s);
-  const lot = Dopa.rng.create(Dopa.rng.toSeed(`${R.theme.stream}:${s.seed}:${s.year}`)).pick(top);
   const left = U.view(s).budget.left;
   const limit = r1(left * R.host.share);
-  const fits = config.plan.hosts.filter((h) => h.cost <= limit);
-  const host = fits.length ? sortStable(fits, (a, b) => b.boost - a.boost || a.cost - b.cost)[0] : sortStable(config.plan.hosts, (a, b) => a.cost - b.cost)[0];
-  return { theme: lot, host: host.id, reason: fits.length ? R.texts.plan : R.texts.planCheap };
+  // 今年の3人のうち、当たり外れのある司会（roll）のほか
+  const hosts = plain(s.air.hosts).map((id) => config.plan.hosts.find((h) => h.id === id)).filter((h) => !h.rules.some((r) => r.kind === 'roll'));
+  const fits = hosts.filter((h) => h.cost <= limit);
+  const host = fits.length ? sortStable(fits, (a, b) => b.worth - a.worth || a.cost - b.cost)[0] : sortStable(hosts, (a, b) => a.cost - b.cost)[0];
+  return { theme: wantTheme(s), host: host.id, reason: fits.length ? R.texts.plan : R.texts.planCheap };
 }
 
 // T-708：協賛の大きい順に2社。顔ぶれの人気の下半分の歌手を指名する会社は、協賛を weakCost だけ少なく見る（前の期待：テーマと向きの合う会社。なければ1社）
@@ -116,17 +118,20 @@ function wantStage(s) {
   const banned = config.sponsor.options.filter((x) => s.choices.sponsors.includes(x.id)).flatMap((x) => x.binds.filter((b) => b.key === 'stageBan').map((b) => b.stage));
   let sum = 0;
   const chosen = [];
-  for (const o of sortStable(config.stage.options.filter((x) => !banned.includes(x.id)), (a, b) => a.cost - b.cost)) {
-    if (r1(sum + o.cost) <= limit) {
+  // T-721（企画書16.9）：豪華セット大作戦の年は、半額の代金で数える
+  const set = config.plan.themes.find((t) => t.id === 'set');
+  const price = (o) => r1(o.cost * (s.choices.theme === 'set' ? set.rules[0].times : 1));
+  for (const o of sortStable(config.stage.options.filter((x) => !banned.includes(x.id)), (a, b) => price(a) - price(b))) {
+    if (r1(sum + price(o)) <= limit) {
       chosen.push(o.id);
-      sum = r1(sum + o.cost);
+      sum = r1(sum + price(o));
     }
   }
   const ids = config.stage.options.filter((o) => chosen.includes(o.id)).map((o) => o.id);
   return { ids, reason: ids.length ? R.texts.stage : R.texts.stageNone };
 }
 
-test('(1) 企画会議のおすすめ：顔ぶれに合う歌手がいちばん多いテーマ、残り × host.share 以下でいちばん効く司会（いなければいちばん安い司会）', () => {
+test('(1) 企画会議のおすすめ：今年の空気に合う企画、残り × host.share 以下でいちばん効く司会（いなければいちばん安い司会。当たり外れのある司会は選ばない）', () => {
   const seen = { theme: new Set(), host: new Set() };
   for (const s of OPENED.plan) {
     const rec = plain(U.view(s).plan.recommended);
@@ -134,26 +139,11 @@ test('(1) 企画会議のおすすめ：顔ぶれに合う歌手がいちばん�
     seen.theme.add(rec.theme);
     seen.host.add(rec.host);
   }
-  assert.ok(seen.theme.size >= 2 && seen.host.size >= 2, `テーマ ${[...seen.theme]}・司会 ${[...seen.host]}`);
+  assert.ok(seen.theme.size >= 6 && seen.host.size >= 4 && !seen.host.has('doku'), `企画 ${[...seen.theme]}・司会 ${[...seen.host]}`);
   // 予算が少なく、share の中に司会がいないとき：いちばん安い司会（理由も替わる）
   const s = OPENED.plan[0];
   const poor = Object.assign({}, s, { money: Object.assign({}, s.money, { meeting: 0.3, adjust: [], spend: [] }) });
   assert.deepEqual(plain(U.view(poor).plan.recommended), Object.assign(wantPlan(poor), { host: 'ana', reason: R.texts.planCheap }));
-});
-
-test('(1) テーマのくじ（T-708）：1年目は3つのテーマの人数が並ぶので、シードごとに変わる（どのテーマも2割以上）。人数が1つだけ多ければ、くじにならない', () => {
-  const seen = {};
-  for (let seed = 1; seed <= 90; seed += 1) {
-    let s = U.create({ seed });
-    while (s.phase !== 'plan') s = U.apply(s, U.actions(s)[0]).state;
-    assert.equal(topThemes(s).length, config.plan.themes.length);
-    const id = U.view(s).plan.recommended.theme;
-    seen[id] = (seen[id] || 0) + 1;
-  }
-  for (const t of config.plan.themes) assert.ok(seen[t.id] >= 18, `${t.id} ${seen[t.id]}`);
-  const single = OPENED.plan.filter((s) => topThemes(s).length === 1);
-  assert.ok(single.length >= 10, `${single.length}`);
-  for (const s of single) assert.equal(U.view(s).plan.recommended.theme, topThemes(s)[0]);
 });
 
 test('(1) スポンサー営業のおすすめ（T-708）：協賛の大きい2社。人気の低い歌手を指名する会社は後回し', () => {
@@ -199,7 +189,7 @@ test('(1) 演出の発注のおすすめ：代金の安い順に、合計が残�
     seen.add(rec.ids.join('+'));
   }
   assert.ok(seen.size >= 2, [...seen].join(' / '));
-  const s = OPENED.stage[0];
+  const s = OPENED.stage.find((x) => x.choices.theme !== 'set');
   const at = (left) => U.view(Object.assign({}, s, { money: { decided: true, meeting: left, adjust: [], spend: [] } })).stage.recommended;
   assert.deepEqual(plain(at(1.0)), { ids: [], reason: R.texts.stageNone });
   assert.deepEqual(plain(at(20)), { ids: config.stage.options.map((o) => o.id), reason: R.texts.stage });
@@ -232,7 +222,7 @@ test('(2) 選び直せる：別のテーマ・司会・スポンサー・演出�
   let plans = 0;
   for (const s of OPENED.plan.slice(0, 10)) {
     const v = U.view(s).plan;
-    const other = config.plan.themes.find((t) => t.id !== v.recommended.theme);
+    const other = v.themes.find((t) => t.id !== v.recommended.theme);
     const host = v.hosts.find((h) => h.canPick && h.id !== v.recommended.host);
     let t = U.apply(s, { type: 'pickTheme', theme: other.id }).state;
     if (host) t = U.apply(t, { type: 'pickHost', host: host.id }).state;
@@ -268,7 +258,7 @@ test('(3) 払える：おすすめのまま proceed しても cut に入らな�
   for (const s of OPENED.plan) {
     const left = U.view(s).budget.left;
     const host = config.plan.hosts.find((h) => h.id === U.view(s).plan.recommended.host);
-    if (config.plan.hosts.some((h) => h.cost <= left)) {
+    if (s.air.hosts.some((id) => config.plan.hosts.find((h) => h.id === id).cost <= left)) {
       assert.ok(host.cost <= left, `残り ${left} 司会 ${host.cost}`);
       assert.notEqual(U.apply(s, { type: 'proceed' }).state.phase, 'cut');
     }
@@ -292,7 +282,7 @@ test('(4) config.sim を読まない：sim の値（予備費・テーマ・ス�
   const W = engineWith((c) => {
     c.sim.reserve = 0.9;
     c.sim.refuseLimit = 0;
-    c.sim.balanced.theme = 'next';
+    c.sim.balanced.themeWorth = { set: 99, next: 98, all: 97 };
     c.sim.balanced.sponsors = ['s2'];
     c.sim.balanced.offerWeights = { popularity: 0, skill: 0, buzz: 9 };
   }).engine;

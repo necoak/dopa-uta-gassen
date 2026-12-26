@@ -278,7 +278,7 @@ test('T-409 ドパ歌：秒数（config.timing）の値は M4 の仕上げの値
 // おすすめの決まりは config.sim を使わない（PO の判断 (2)。回301 の推奨）ので、recommend のキーに sim の値の名前が入らないことも見る
 test('T-606 ドパ歌：おすすめ（config.recommend）と知らせだけの画面（config.notice）の形', () => {
   const r = config.recommend;
-  assert.deepEqual(Object.keys(r), ['preselect', 'theme', 'host', 'sponsor', 'stage', 'texts']); // T-708：theme（同じ人数のときのくじの流れの名前）と sponsor（人気の低い指名の見方）を足した
+  assert.deepEqual(Object.keys(r), ['preselect', 'host', 'sponsor', 'stage', 'texts']); // T-708：sponsor（人気の低い指名の見方）を足した。T-721：theme（くじの流れの名前）をなくした
   // T-703（企画書16.2 の最後の行）：声がけ会議も（前の期待：plan・sponsor・stage の3つ）
   assert.deepEqual(r.preselect, ['plan', 'sponsor', 'booking', 'stage'], '企画書15.3：企画会議・スポンサー営業・演出の発注（曲順は最初の並びがおすすめ）。16.2：声がけ会議');
   for (const k of ['host', 'stage']) assert.ok(r[k].share > 0 && r[k].share <= 1, `${k}.share ${r[k].share}`);
@@ -341,12 +341,11 @@ test('T-521：代役の候補の枠の先頭は cheap（actions() の先頭の�
 });
 
 // T-603（企画書15.2・15.5。docs/api.md 11.2 (q1)・(q3)・(q5)・(q6)）：歌手の見せ方とテーマの文の config の形（中身は tests/engine/view-t603.test.mjs）
-test('T-603：genres[].short・singer.blurbs・plan.themes[].favors・plan.policyTexts・plan.hosts[].short がある', () => {
+test('T-603：genres[].short・singer.blurbs・plan.policyTexts・plan.hosts[].short がある', () => {
   for (const g of config.genres) assert.ok(typeof g.short === 'string' && g.short.length > 0 && Array.from(g.short).length <= 2, g.key);
   const b = config.singer.blurbs;
   for (const k of ['main', 'withLow', 'statOrder', 'highMin', 'lowMax', 'high', 'plain', 'low', 'genre', 'tier']) assert.ok(b[k] !== undefined, `blurbs.${k}`);
   assert.ok(Number.isInteger(config.singer.blurbMax) && config.singer.blurbMax > 0);
-  for (const t of config.plan.themes) assert.ok(typeof t.favors === 'string' && t.favors.length > 0, t.id);
   for (const k of ['theme', 'none', 'host', 'target', 'sep']) assert.ok(typeof config.plan.policyTexts[k] === 'string', `policyTexts.${k}`);
   for (const h of config.plan.hosts) assert.ok(typeof h.short === 'string' && h.short.length > 0, h.id);
 });

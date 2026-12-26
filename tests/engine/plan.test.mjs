@@ -9,6 +9,7 @@ import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 const { loadEngine, noPreselect } = require('../helpers/engine.js');
+const { offerPlan } = require('../helpers/plan.js'); // T-721（企画書16.9）：企画3つ・司会3人を決めた足場（出し方は plan-t721.test.mjs）
 
 const Dopa = loadEngine();
 const U = Dopa.engine;
@@ -60,7 +61,7 @@ function withLeft(seed, left) {
 
 // 演出の発注まで進め、そのときの残りを left にする（企画会議では局アナを選び、スポンサーは選ばない）
 function stageWithLeft(seed, left) {
-  let s = until(withLeft(seed, r1(left + hostOf('ana').cost)), 'plan');
+  let s = until(offerPlan(withLeft(seed, r1(left + hostOf('ana').cost))), 'plan');
   s = U.apply(s, { type: 'pickTheme', theme: 'tear' }).state;
   s = U.apply(s, { type: 'pickHost', host: 'ana' }).state;
   s = unpick(until(U.apply(s, { type: 'proceed' }).state, 'sponsor')); // T-708：おすすめの会社を外す（花火を禁止する会社も選ばれるようになった）
@@ -104,14 +105,17 @@ function randomRun(seed, { untilYear = 1, steps = 3000, onStep } = {}) {
 // ---------------------------------------------------------------------------
 
 // T-606：「選ぶ前」は、おすすめを選ばずに開くエンジン（P0）で見る（前の期待：本物の config のエンジンで開いた直後が「選ぶ前」）
-test('企画会議：テーマ3つと司会3つ（config）。選ぶ前は proceed が出ず、blockers に2つの理由。view の plan の形', () => {
+test('企画会議：今年の企画3つと司会3人（state.air の並び）。選ぶ前は proceed が出ず、blockers に2つの理由。view の plan の形', () => {
   const U = P0;
   const s = until(U.create({ seed: 3 }), 'plan', 500, P0);
   const v = U.view(s);
-  assert.equal(config.plan.themes.length, 3);
-  assert.equal(config.plan.hosts.length, 3);
-  assert.deepEqual(plain(v.plan.themes), config.plan.themes.map((t) => ({ id: t.id, name: t.name, effects: t.effectTexts, picked: false, favors: t.favors }))); // favors は T-603（11.2 (q6)）
-  assert.deepEqual(plain(v.plan.hosts.map((h) => [h.id, h.name, h.cost, h.memo, h.picked, h.canPick])), config.plan.hosts.map((h) => [h.id, h.name, h.cost, h.memo, false, true]));
+  // T-721（docs/api.md 12.10。前の期待：毎年同じ3つずつ）
+  assert.deepEqual(Object.keys(v.plan), ['themes', 'hosts', 'odds', 'leftAfter', 'canProceed', 'blockers', 'recommended']);
+  assert.deepEqual([s.air.themes.length, s.air.hosts.length], [3, 3]);
+  for (const t of v.plan.themes) assert.deepEqual(Object.keys(t), ['id', 'name', 'big', 'text', 'note', 'picked', 'air', 'repeat', 'fitCount']);
+  assert.deepEqual(plain(v.plan.themes.map((t) => [t.id, t.name, t.picked])), plain(s.air.themes).map((id) => [id, config.plan.themes.find((t) => t.id === id).name, false]));
+  for (const h of v.plan.hosts) assert.deepEqual(Object.keys(h), ['id', 'name', 'cost', 'text', 'picked', 'canPick', 'leftAfter']);
+  assert.deepEqual(plain(v.plan.hosts.map((h) => [h.id, h.name, h.cost, h.picked, h.canPick])), plain(s.air.hosts).map(hostOf).map((h) => [h.id, h.name, h.cost, false, true]));
   assert.equal(v.plan.canProceed, false);
   assert.deepEqual(plain(v.plan.blockers), [config.plan.blockers.theme, config.plan.blockers.host]);
   assert.ok(!U.actions(s).some((a) => a.type === 'proceed'));
@@ -123,7 +127,7 @@ test('企画会議：テーマ3つと司会3つ（config）。選ぶ前は proce
 // T-606：片方だけ選んだ状態は、おすすめを選ばずに開くエンジン（P0）で見る（前の期待：本物の config のエンジン）
 test('企画会議：pickTheme・pickHost は selected を出し、選び直せる。両方を選ぶと proceed が出る。片方だけなら blockers は残りの1つ', () => {
   const U = P0;
-  let s = until(U.create({ seed: 4 }), 'plan', 500, P0);
+  let s = until(offerPlan(U.create({ seed: 4 })), 'plan', 500, P0);
   let r = U.apply(s, { type: 'pickTheme', theme: 'heisei' });
   assert.deepEqual(plain(r.events), [{ type: 'selected', what: 'theme', value: 'heisei' }]);
   s = r.state;
@@ -144,13 +148,13 @@ test('企画会議：pickTheme・pickHost は selected を出し、選び直せ�
   assert.deepEqual(plain(U.actions(s)[0]), { type: 'proceed' });
   assert.equal(v.budget.spent, 0, '選んでいるあいだは、まだ使ったお金に入らない（決まるのは proceed のとき）');
   // テーマだけ選ばずに司会を選んだときの blockers
-  const s2 = U.apply(until(U.create({ seed: 4 }), 'plan', 500, P0), { type: 'pickHost', host: 'ana' }).state;
+  const s2 = U.apply(until(offerPlan(U.create({ seed: 4 })), 'plan', 500, P0), { type: 'pickHost', host: 'ana' }).state;
   assert.deepEqual(plain(U.view(s2).plan.blockers), [config.plan.blockers.theme]);
   assert.equal(U.actions(s2)[0].type, 'pickTheme');
 });
 
 test('企画会議：proceed で司会のギャラが使ったお金に入る。eventClosed（summary・delta −ギャラ）→ fed、履歴にお金の行', () => {
-  let s = until(U.create({ seed: 5 }), 'plan');
+  let s = until(offerPlan(U.create({ seed: 5 })), 'plan');
   const before = U.view(s).budget;
   s = U.apply(s, { type: 'pickTheme', theme: 'next' }).state;
   s = U.apply(s, { type: 'pickHost', host: 'big' }).state;
@@ -176,19 +180,21 @@ test('企画会議：proceed で司会のギャラが使ったお金に入る。
 });
 
 test('企画会議：司会は残りで払えるものだけ canPick（払えない司会の pickHost は断られる）。1つも払えないときは、いちばん安い司会だけ', () => {
-  const s = until(withLeft(6, 1.0), 'plan');
+  const offered = ['big', 'pop', 'ana'];
+  const s = until(offerPlan(withLeft(6, 1.0), { hosts: offered }), 'plan');
   const v = U.view(s);
   for (const h of v.plan.hosts) assert.equal(h.canPick, h.cost <= 1.0, h.id);
   const hostActs = U.actions(s).filter((a) => a.type === 'pickHost').map((a) => a.host);
-  assert.deepEqual(plain(hostActs), config.plan.hosts.filter((h) => h.cost <= 1.0).map((h) => h.id));
+  assert.deepEqual(plain(hostActs), offered.filter((id) => hostOf(id).cost <= 1.0));
+  for (const id of ['doku', 'actress']) assert.equal(U.apply(s, { type: 'pickHost', host: id }).events[0].type, 'rejected', '今年の3人でない司会');
   const r = U.apply(s, { type: 'pickHost', host: 'big' });
   assert.equal(r.events[0].type, 'rejected');
   assert.equal(r.state, s);
   // ちょうど払える額は選べる
-  const exact = until(withLeft(6, hostOf('pop').cost), 'plan');
+  const exact = until(offerPlan(withLeft(6, hostOf('pop').cost)), 'plan');
   assert.ok(U.view(exact).plan.hosts.find((h) => h.id === 'pop').canPick);
   // 1つも払えない：いちばん安い司会だけ（先へ進めなくならない）
-  const poor = until(withLeft(6, 0.1), 'plan');
+  const poor = until(offerPlan(withLeft(6, 0.1)), 'plan');
   const cheapest = Math.min(...config.plan.hosts.map((h) => h.cost));
   assert.deepEqual(plain(U.view(poor).plan.hosts.filter((h) => h.canPick).map((h) => h.id)), config.plan.hosts.filter((h) => h.cost === cheapest).map((h) => h.id));
 });
@@ -386,6 +392,8 @@ test('演出の発注：proceed で代金が使ったお金に入る。eventClos
 // 完了条件4：予算の view が docs/api.md 4.4節の式どおり（選んだものの値を config から足して確かめる）
 // ---------------------------------------------------------------------------
 
+const HALF = config.plan.themes.find((t) => t.id === 'set').rules[0].times; // T-721（企画書16.9）：豪華セット大作戦の年は、演出の代金が半額
+
 test('予算：合計 ＝ 予算会議の額 − 前の年の差し引き ＋ 協賛、使ったお金 ＝ 司会 ＋ 声がけ料と残り（T-703）＋ 出場者のギャラ（T-105）＋ 演出、残り ＝ 合計 − 使ったお金。lines の並びと符号', () => {
   for (let seed = 1; seed <= 60; seed += 1) {
     let amount = null;
@@ -436,7 +444,7 @@ test('予算：合計 ＝ 予算会議の額 − 前の年の差し引き ＋ �
       if (!v.decided) continue;
       const done = s.done;
       const total = r1(amount - penalty + newsAdj + (done.includes('sponsor') ? picked.sponsors.reduce((x, id) => x + sponsorOf(id).add, 0) : 0));
-      const spent = r1((done.includes('plan') ? hostOf(picked.host).cost : 0) + castSpent + otherSpent + (done.includes('stage') ? picked.stage.reduce((x, id) => x + stageOf(id).cost, 0) : 0));
+      const spent = r1((done.includes('plan') ? hostOf(picked.host).cost : 0) + castSpent + otherSpent + (done.includes('stage') ? picked.stage.reduce((x, id) => x + r1(stageOf(id).cost * (s.choices.theme === 'set' ? HALF : 1)), 0) : 0));
       assert.equal(v.total, total, `seed ${seed} total`);
       assert.equal(v.spent, spent, `seed ${seed} spent`);
       assert.equal(v.left, r1(total - spent), `seed ${seed} left`);
@@ -464,35 +472,11 @@ test('予算：合計 ＝ 予算会議の額 − 前の年の差し引き ＋ �
 // 完了条件6：効き目の値は config（使うのは T-108）
 // ---------------------------------------------------------------------------
 
-test('効き目：テーマ・司会・演出の効き目の数値が config にある（世代・ジャンル・格のキーは config の表のもの）', () => {
-  const gens = config.generations.map((g) => g.key);
+test('効き目：演出の効き目の数値が config にある（ジャンルのキーは config の表のもの）。司会は大物ほど効いてギャラが高い（企画の決まりと司会の文は plan-t721.test.mjs）', () => {
   const genres = config.genres.map((g) => g.key);
-  const tiers = config.tiers.map((t) => t.key);
-  const scope = (x) => {
-    if (x === null) return;
-    assert.ok(typeof x.value === 'number' && x.value > 0);
-    assert.ok(x.genres !== null || x.tiers !== null, 'ジャンルか格のどちらか');
-    if (x.genres) assert.ok(x.genres.every((g) => genres.includes(g)));
-    if (x.tiers) assert.ok(x.tiers.every((t) => tiers.includes(t)));
-  };
-  assert.deepEqual(config.plan.themes.map((t) => t.id), ['tear', 'heisei', 'next']); // docs/api.md 3節の見本の id
-  for (const t of config.plan.themes) {
-    assert.ok(Array.isArray(t.effectTexts) && t.effectTexts.length > 0);
-    const keys = Object.keys(t.effect.generations);
-    assert.ok(keys.length > 0 && keys.every((g) => gens.includes(g)), t.id);
-    for (const g of keys) assert.ok(t.effect.generations[g] > 0);
-    scope(t.effect.grade);
-    scope(t.effect.buzz);
-  }
-  assert.deepEqual(config.plan.hosts.map((h) => h.id), ['big', 'pop', 'ana']);
-  for (const h of config.plan.hosts) {
-    assert.ok(typeof h.cost === 'number' && h.cost > 0);
-    assert.ok(typeof h.boost === 'number' && h.boost >= 0);
-    assert.ok(typeof h.memo === 'string' && h.memo);
-  }
   // 大物ほど視聴率に効くがギャラが高い（企画書2節）
   const byCost = config.plan.hosts.slice().sort((a, b) => a.cost - b.cost);
-  for (let i = 1; i < byCost.length; i += 1) assert.ok(byCost[i].boost > byCost[i - 1].boost);
+  for (let i = 1; i < byCost.length; i += 1) assert.ok(byCost[i].worth >= byCost[i - 1].worth);
   assert.equal(config.plan.hosts.filter((h) => h.anchor).length, 1, 'ケチ進行で替える先の局アナが1人');
   assert.deepEqual(config.stage.options.map((o) => o.id), ['led', 'orch', 'fire', 'drone']);
   for (const o of config.stage.options) {

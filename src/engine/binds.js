@@ -85,7 +85,8 @@
     if (!pool.length) return null;
     const rng = Dopa.rng.create(Dopa.rng.toSeed([cfg().nominate.stream, Number(state.seed) >>> 0, state.year, sponsor.id].join(':')));
     const singerId = rng.weighted(pool, binds.weightOf).id;
-    const slots = (bind.slots || []).filter((k) => !taken.some((x) => x.slot === k));
+    const own = Dopa.plan.ownSlots(state); // T-721（docs/api.md 12.10）：当たりのある行が1つだけの企画の年は、その行の枠を選ばない
+    const slots = (bind.slots || []).filter((k) => !taken.some((x) => x.slot === k) && !own.includes(k));
     return { singerId, slot: slots.length ? rng.pick(slots) : null };
   }
 
@@ -189,10 +190,10 @@
   // 契約した社 → 歌手 → 枠の表：[{ sponsorId, singerId, slot, place }]（config の社の並び）。**指名をどの枠に入れるかは、ここだけで決める**
   // （春の候補の行（booking.candidates）が引く）。
   //   slot  … 縛りの枠（守らないと破ったことになる枠。枠を問わなければ null）
-  //   place … 入れておく枠：slot があればその枠。なければ、テーマに合う歌手はイベント枠、ほか（とイベント枠が埋まっていたとき）は nominate.place の空いている最初の枠
+  //   place … 入れておく枠：slot があればその枠。なければ、今年の企画に合う歌手はイベント枠、ほか（とイベント枠が埋まっていたとき）は nominate.place の空いている最初の枠
   binds.nominations = function (state) {
     const rows = binds.active(state).filter((b) => b.key === 'nominate').map((b) => ({ sponsorId: b.sponsorId, singerId: b.singerId, slot: b.slot, place: b.slot }));
-    const theme = state.choices.theme ? Dopa.money.theme(state.choices.theme) : null;
+    const theme = Dopa.plan.themeOf(state);
     const feature = Dopa.config.booking.featureSlot;
     const used = (key) => rows.some((x) => x.place === key);
     for (const x of rows) {

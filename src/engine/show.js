@@ -222,17 +222,6 @@
   // 本番の出来（企画書5節。config.show.grade の頭の注の式）
   // ---------------------------------------------------------------------------
 
-  function matches(target, singer) {
-    if (!target) return false;
-    if (target.genres && target.genres.includes(singer.genre)) return true;
-    if (target.tiers && target.tiers.includes(Dopa.singers.tierOf(singer.appearances))) return true;
-    return false;
-  }
-
-  function themeOf(state) {
-    return state.choices && state.choices.theme ? Dopa.money.theme(state.choices.theme) : null;
-  }
-
   // 出来の確率（[{ key, label, prob }]。grades の並び、合計1）。乱数を引かない
   show.gradeProbs = function (state, singer) {
     const g = cfg().grade;
@@ -240,17 +229,15 @@
     let probs = Dopa.config.grades.map((k) => ({ key: k.key, label: k.label, prob: k.prob * Math.exp((g.tilt[k.key] || 0) * x) }));
     const sum = probs.reduce((a, p) => a + p.prob, 0);
     probs = probs.map((p) => Object.assign(p, { prob: p.prob / sum }));
-    const theme = themeOf(state);
-    const tg = theme && theme.effect ? theme.effect.grade : null;
-    if (tg && matches(tg, singer)) probs = shiftUp(probs, tg.value);
-    // T-617（企画書15.2a。docs/api.md 11.7 (u3)）：持ち味の効き目。本番で化ける・大トリの貫禄（トリか大トリのときだけ）はテーマと同じ形で重ねて寄せ、
+    const theme = Dopa.plan.themeOf(state);
+    // T-617（企画書15.2a。docs/api.md 11.7 (u3)）：持ち味の効き目。本番で化ける・大トリの貫禄（トリか大トリのときだけ）は1つ上へ寄せ、
     // ムラがあるは最後に失敗と伝説の名演を × rate
     const S = Dopa.singers;
     const clutch = S.effectOf(singer, 'clutch');
     if (clutch && clutch.value > 0) probs = shiftUp(probs, clutch.value);
     const closer = S.effectOf(singer, 'closer');
     if (closer && closer.value > 0 && isClosingSlot(state, singer)) probs = shiftUp(probs, closer.value);
-    // T-703（企画書16.2。config.booking.feature）：イベント枠の位置で歌う、テーマに合う歌手（声がけしていなくても効く）
+    // T-703（企画書16.2。config.booking.feature）：イベント枠の位置で歌う、今年の企画に合う歌手（声がけしていなくても効く）
     const feature = Dopa.config.booking.feature;
     if (feature && feature.grade > 0 && isFeatureFit(theme, singer, (state.order || []).indexOf(singer.id), (state.order || []).length)) probs = shiftUp(probs, feature.grade);
     // T-704（企画書16.3「本番の出来が下振れしやすい」。config.booking.move.moodGrade）：約束の枠を動かされて機嫌の下がった歌手
@@ -261,7 +248,7 @@
     return probs;
   };
 
-  // 失敗〜名演の確率を value の割合だけ1つ上の出来へ寄せる（テーマの effect.grade と持ち味の clutch・closer。合計は1のまま）
+  // 失敗〜名演の確率を value の割合だけ1つ上の出来へ寄せる（持ち味の clutch・closer とイベント枠。合計は1のまま）
   function shiftUp(probs, value) {
     const moved = probs.map((p) => p.prob);
     for (let i = 0; i < probs.length - 1; i += 1) {
@@ -343,7 +330,7 @@
   }
 
   // その歌手が曲順の i 番目（0 から。n 組のうち）で歌うとき、イベント枠の効き目が出るか（T-703。企画書16.2・16.7。D-074 (b2)）：
-  // イベント枠の位置（slotIndex）で、今年のテーマに合う（themeFit）。声がけしたかどうかは見ない。曲順がなければ（i が負）false
+  // イベント枠の位置（slotIndex）で、今年の企画に合う（themeFit）。声がけしたかどうかは見ない。曲順がなければ（i が負）false
   function isFeatureFit(theme, singer, i, n) {
     return i >= 0 && i === show.slotIndex(Dopa.config.booking.featureSlot, n) && Dopa.singers.themeFit(singer, theme);
   }
@@ -353,7 +340,7 @@
     const order = state.order || [];
     const i = show.slotIndex(Dopa.config.booking.featureSlot, order.length);
     const singer = i === null ? null : singerOf(state, order[i]);
-    return { featureIndex: i, featureFit: !!singer && isFeatureFit(themeOf(state), singer, i, order.length) };
+    return { featureIndex: i, featureFit: !!singer && isFeatureFit(Dopa.plan.themeOf(state), singer, i, order.length) };
   }
 
   // 出来の value の期待値（見込みに使う）
@@ -377,13 +364,18 @@
   // そのプレイのシード（state.seed）と年だけで決まる：本筋の乱数（state.rng）は引かず、シードと年から作った別の乱数の流れを使う
   // （乱数の引く順を変えない。プレイヤーの操作・出場者・曲順・出来では変わらない）
   show.rivalYear = function (seed, year) {
+    const levels = show.rivalLevels(seed, year);
+    const out = {};
+    for (const r of cfg().rivals) out[r.key] = r1(cfg().rivalYear.lift + levels[r.key].shift);
+    return out;
+  };
+
+  // その年の、局ごとの強さの段（{ r1, r2, r3 }。config.show.rivalYear.levels の1つ）。目玉の裏番組（plan.rivalOf。T-721）も同じこの段から決める
+  show.rivalLevels = function (seed, year) {
     const ry = cfg().rivalYear;
     const rng = Dopa.rng.create(Dopa.rng.toSeed(ry.stream + ':' + (Number(seed) >>> 0) + ':' + year));
     const out = {};
-    for (const r of cfg().rivals) {
-      const level = rng.weighted(ry.levels, (l) => l.rate);
-      out[r.key] = r1(ry.lift + level.shift);
-    }
+    for (const r of cfg().rivals) out[r.key] = rng.weighted(ry.levels, (l) => l.rate);
     return out;
   };
 
@@ -436,22 +428,23 @@
     return Math.max(sf.floor, 1 - sf.strength * lack);
   };
 
-  // 本番の効き目のうち、組によらないもの（司会・演出・テーマ・急な話・使い回し・世代の取りこぼし）
+  // 本番の効き目のうち、組によらないもの（司会・企画の決まり・演出・急な話・使い回し・世代の取りこぼし）
   function effects(state) {
     const config = Dopa.config;
     const ch = state.choices || { stage: [] };
-    const host = ch.host ? Dopa.money.host(ch.host) : null;
-    const theme = themeOf(state);
+    const theme = Dopa.plan.themeOf(state);
     const stages = (ch.stage || []).map((id) => Dopa.money.stageOption(id)).filter(Boolean);
     const guest = state.guest ? Dopa.money.guestOption(state.guest.id) : null;
-    let flat = host ? host.boost : 0;
+    let flat = Dopa.plan.rules(state, 'rating').reduce((a, r) => a + r.value, 0);
     for (const o of stages) if (o.effect.target === 'all') flat += o.effect.value;
     if (state.reuseSet) flat -= config.cut.reuseSet.ratingLoss;
-    const themeGens = theme && theme.effect && theme.effect.generations ? theme.effect.generations : {};
+    const ruleGens = {};
+    for (const r of Dopa.plan.rules(state, 'gens')) for (const g of r.gens) ruleGens[g] = (ruleGens[g] || 0) + r.value;
     return {
       flat,
       theme,
-      themeGens,
+      ruleGens,
+      after: Dopa.plan.flat(state), // 番組全体に、取りこぼしの係数の外で足す分（「○組以上当たると」。T-721）
       stages,
       star: (singer, i, n) => surgedBoost(state, singer.id, i, n) + lastStageBoost(state, singer.id, i, n), // 今年の話題とラストステージ
       hit: (singer) => Dopa.booking.boostOf(state, singer.id), // 出演交渉の当たり（T-716。取りこぼしの係数の外で足す）
@@ -498,7 +491,7 @@
       perf = act.value * (1 - c.grade.decay * frac);
     }
     keys.forEach((g, k) => {
-      let v = common + (eff.themeGens[g] || 0);
+      let v = common + (eff.ruleGens[g] || 0);
       if (act) {
         const reach = act.singer.reach[k] || 0;
         v += scale * reach * appeal;
@@ -513,6 +506,7 @@
     // 世代の取りこぼし：自局の数字（世代ごとの数字を重みで足したもの）に掛ける。世代ごとの数字（gens）にはかけない
     us *= eff.shortfall;
     if (act) us += eff.hit(act.singer); // 出演交渉の当たりは、掛けたあとに足す（札の数字のとおりに効く。D-087 (c1)）
+    us += eff.after;
     return { us: Dopa.util.clamp(us, c.clamp[0], c.clamp[1]), gens };
   }
 
@@ -535,11 +529,12 @@
     return out;
   }
 
-  function closeBonusOf(scores, i, n) {
+  // times は企画と司会の決まり close の倍率（plan.times。T-721）
+  function closeBonusOf(scores, i, n, times) {
     const c = cfg().close;
     const keys = Dopa.config.teams.map((t) => t.key);
     const diff = Math.abs((scores[keys[0]] || 0) - (scores[keys[1]] || 0));
-    return r1(Math.max(0, c.range - diff) * c.per * ((i + 1) / n));
+    return r1(Math.max(0, c.range - diff) * c.per * times * ((i + 1) / n));
   }
 
   // 歌の前の自局の数字（放送開始の点）
@@ -603,7 +598,7 @@
       .filter((x) => x.names.length)
       .map((x) => fill(t[x.kind], { names: x.names.join(Dopa.config.feedTexts.listSeparator) }));
     const texts = keys.filter((x) => !grouped.includes(x.kind)).map((x) => {
-      if (x.kind === 'host') return fill(t.host, { name: Dopa.money.host(x.id).name });
+      if (x.kind === 'host') return fill(t.host, { name: Dopa.plan.host(x.id).name });
       if (x.kind === 'stage') return fill(t.stage, { name: Dopa.money.stageOption(x.id).name });
       if (x.kind === 'guest') {
         const g = Dopa.money.guestOption(x.id);
@@ -632,7 +627,7 @@
     const times = show.times(n);
     const t0 = times[i];
     const t1 = i + 1 < n ? times[i + 1] : c.end;
-    const closeBonus = closeBonusOf(sh.scores, i, n);
+    const closeBonus = closeBonusOf(sh.scores, i, n, Dopa.plan.times(state, 'close'));
     const eff = effects(state);
     const runs = nextRuns(sh.runs, singer);
     const highlight = sh.lastGrade && c.highlight.grades.includes(sh.lastGrade) ? (c.grade.value[sh.lastGrade] || 0) * c.highlight.rate : 0;

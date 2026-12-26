@@ -1,0 +1,284 @@
+'use strict';
+// 毎年ちがう企画会議（企画書16.9・D-088。docs/api.md 12.10。T-721）。Dopa.plan。
+// 純粋な関数：DOM、localStorage、Date.now()、Math.random() に触らない。本筋の乱数（state.rng）を引かない。
+// 数値と文はすべて config（plan・show.rivals[].ura・show.rivalYear.quiet・booking）から読む。config.sim と sim.js は読まない。
+//
+// state に入れる形（uta.js が持つ。JSON にできる素の値だけ）：
+//   air      = { key, themes: [企画の id ×3], hosts: [司会の id ×3] }   今年の空気と、企画会議に出る3つずつ（並びは画面の並び）。年の始め（create・nextYear の
+//              最後）に draw が決めて、そのまま持つ（続きから・config の直しで変わらないため）
+//   lastPlan = { theme, themes, hosts } | null                          去年の企画と、去年出た3つずつ（1年目は null）
+//   hitCount = 数                                                       出演交渉で当たった組の数。回したときに決まり、そのあと歌手が来なくなっても変えない（booking.spin が書く）
+//
+// 企画書16.9の文 → 式（7E7）：
+//   「今年の空気：毎年、年の始めに1つ決まる（8種ほど）」 → airKey（8年で1回ずつ。同じ空気が2年続かない）
+//   「企画は毎年ちがう3つから1つ」「1つは必ず空気に合う」 → drawThemes（A1〜A4）
+//   「去年と同じ企画が出ることもあるが、選ぶと『飽きられる』」 → bonusFor の repeat（出ることがあるのは A3 の決まりのとおり）
+//   「司会も毎年ちがう3人から（1人は安い局アナ）」 → drawHosts（A5）
+//   「裏番組も毎年ちがう」 → rivalOf（いまの rivalYear の、いちばん強い局）
+//   「企画は決まりを変える」 → rulesOf（企画と司会の決まりを合わせた並び。式の側は決まりの種類 kind だけを見て、企画の id で分けない）：
+//     odds       → odds（出演交渉の札・スロット・上乗せ。booking.js の entriesOf・spin・recommend、uta.js の bookingView）
+//     hits       → hitBonus・flat（show.js の pointAt が、取りこぼしの係数を掛けたあとに足す）
+//     close      → times（show.js の closeBonusOf）
+//     stagePrice → stagePrice（演出の代金。money.js の stageCost・restAfter・stageChoices・recommendStage・cutOptions、uta.js の closeStage・stageView、sim.js の I7）
+//     rating・gens → show.js の effects（司会の上乗せ。取りこぼしの係数の前）
+//     roll       → まだ効かない（T-722）
+//   「この企画の年の出演交渉を見せる」「札の数字は、企画の決まりを入れたあとの数」 → oddsPanel・odds
+//   空気・去年と同じの上乗せ（bonusFor）・裏番組の数（ura.drain）が本番で効くのは T-722 から
+//
+// 乱数の流れ：「stream:何の:シード:年」の文字から作る（空気だけは年の代わりに何巡目か）。show.rivalYear と同じ作り。
+//   air：shuffle（8つの空気）　themes：pick（空気に合う企画をいくつ出すか）→ pick（3つの組）→ shuffle（並び）　hosts：pick（局アナのほかの2人の組）
+//   ura：静かな年になりうる年だけ chance → 目玉の候補が2局以上でも1局でも pick
+
+(function (global) {
+  const Dopa = (global.Dopa = global.Dopa || {});
+
+  const plan = {};
+
+  function cfg() {
+    return Dopa.config.plan;
+  }
+
+  function byId(list, id) {
+    return list.find((x) => x.id === id) || null;
+  }
+
+  plan.theme = (id) => byId(cfg().themes, id);
+  plan.host = (id) => byId(cfg().hosts, id);
+
+  // 今年の企画（config.plan.themes の1つか null）。企画会議のあいだは、いま選んでいる企画（選び直すと変わる）。ほかは今年決まった企画（企画会議の前は null）
+  plan.themeOf = function (state) {
+    if (state.phase === 'plan' && state.draft) return plan.theme(state.draft.theme);
+    return state.choices ? plan.theme(state.choices.theme) : null;
+  };
+
+  function streamOf(what, seed, at) {
+    return Dopa.rng.create(Dopa.rng.toSeed([cfg().offer.stream, what, Number(seed) >>> 0, at].join(':')));
+  }
+
+  // ---------------------------------------------------------------------------
+  // 今年の空気・3つの企画・3人の司会（年の始めに1回）
+  // ---------------------------------------------------------------------------
+
+  // 年 year（1から）の空気のキー。空気の数だけの年で1巡し、1巡の中では1回ずつ。巡の変わり目で同じ空気が続くときは、次の巡の1つ目と2つ目を入れかえる
+  function airKey(seed, year) {
+    const keys = cfg().airs.map((a) => a.key);
+    const round = (k) => streamOf('air', seed, k).shuffle(keys);
+    const k = Math.floor((year - 1) / keys.length);
+    const order = round(k);
+    if (k > 0) {
+      const prev = round(k - 1); // 入れかえるのは前の2つなので、前の巡の最後は変わらない
+      if (prev[prev.length - 1] === order[0]) order.splice(0, 2, order[1], order[0]);
+    }
+    return order[(year - 1) % keys.length];
+  }
+
+  // list から n 個を選ぶ組の全部（並びは list のまま）
+  function combos(list, n) {
+    if (n === 0) return [[]];
+    return list.flatMap((x, i) => combos(list.slice(i + 1), n - 1).map((c) => [x].concat(c)));
+  }
+
+  const sameSet = (a, b) => a.length === b.length && a.every((x) => b.includes(x));
+
+  // その企画の相手が顔ぶれに何人いるか（相手のない企画は null）
+  plan.fitCount = function (state, theme) {
+    return theme.who ? state.singers.filter((s) => Dopa.singers.themeFit(s, theme)).length : null;
+  };
+
+  // 今年出る3つの企画（docs/api.md 12.10）：
+  //   A1 全部ちがい、空気に合うものが offer.fits のどれかの数（1つか2つ）　A2 合うもののうち1つ以上は去年選んだ企画でない（合うほかの企画が出せない年だけは、去年の企画でよい）
+  //   A3 去年と同じ3つの組にしない　A4 need を満たす企画だけ
+  function drawThemes(state, air) {
+    const c = cfg();
+    const rng = streamOf('themes', state.seed, state.year);
+    const last = state.lastPlan;
+    const able = c.themes.filter((t) => t.need <= (plan.fitCount(state, t) || 0)).map((t) => t.id);
+    const fits = able.filter((id) => air.themes.includes(id));
+    const fresh = fits.filter((id) => !last || id !== last.theme);
+    const all = combos(able, c.offer.themes)
+      .map((ids) => ({ ids, n: ids.filter((id) => fits.includes(id)).length }))
+      .filter((x) => c.offer.fits.includes(x.n) && (!fresh.length || x.ids.some((id) => fresh.includes(id))) && !(last && sameSet(x.ids, last.themes)));
+    const n = rng.pick(c.offer.fits.filter((k) => all.some((x) => x.n === k)));
+    return rng.shuffle(rng.pick(all.filter((x) => x.n === n)).ids);
+  }
+
+  // 今年出る3人の司会（A5）：局アナと、ほかの2人。2人のうち1人は出演料が offer.cheapHost 以下で、去年と同じ2人にしない。並びは出演料の高い順
+  function drawHosts(state) {
+    const c = cfg();
+    const last = state.lastPlan;
+    const anchor = c.hosts.find((h) => h.anchor);
+    const pairs = combos(c.hosts.filter((h) => h !== anchor), c.offer.hosts - 1).filter(
+      (list) => list.some((h) => h.cost <= c.offer.cheapHost) && !(last && list.every((h) => last.hosts.includes(h.id))),
+    );
+    const picked = streamOf('hosts', state.seed, state.year).pick(pairs).concat([anchor]);
+    return picked.sort((a, b) => b.cost - a.cost).map((h) => h.id);
+  }
+
+  // 今年の空気と、出る企画・司会（頭の注の state.air）。state の seed・year・singers（年の始めの顔ぶれ）・lastPlan だけで決まる。state を書き換えない
+  plan.draw = function (state) {
+    const air = Dopa.util.find(cfg().airs, airKey(state.seed, state.year));
+    return { key: air.key, themes: drawThemes(state, air), hosts: drawHosts(state) };
+  };
+
+  // state.air の形か：空気のキーと、config にある企画・司会の id が決まった数（保存を読むとき。save.js）
+  plan.isAir = function (air) {
+    const c = cfg();
+    const ids = (list, n, of) => Array.isArray(list) && list.length === n && new Set(list).size === n && list.every((id) => of(id));
+    return !!air && !!Dopa.util.find(c.airs, air.key) && ids(air.themes, c.offer.themes, plan.theme) && ids(air.hosts, c.offer.hosts, plan.host);
+  };
+
+  // その企画を今年選んだときの、番組全体への上乗せ（%ポイント。なければ 0）：{ air 今年の空気に合う, repeat 去年と同じ }
+  plan.bonusFor = function (state, themeId) {
+    const b = cfg().bonus;
+    return {
+      air: Dopa.util.find(cfg().airs, state.air.key).themes.includes(themeId) ? b.air : 0,
+      repeat: state.lastPlan && state.lastPlan.theme === themeId ? b.repeat : 0,
+    };
+  };
+
+  // 今年の目玉の裏番組：{ key: 局のキー | null（静かな年）, label, text }。年ごとの他局の強さ（show.rivalLevels）から、いちばん強い段の局を目玉にする
+  // （同じ段ならくじ）。強い段（rivalYear.levels のいちばん強いもの）の局がない年は、quiet.rate の割合で静かな年。だから、見出しと本番の他局の強さが食いちがわない
+  plan.rivalOf = function (state) {
+    const c = Dopa.config.show;
+    const q = c.rivalYear.quiet;
+    const levels = Dopa.show.rivalLevels(state.seed, state.year);
+    const shifts = c.rivals.map((r) => levels[r.key].shift);
+    const top = Math.max(...shifts);
+    const rng = streamOf('ura', state.seed, state.year);
+    if (top < Math.max(...c.rivalYear.levels.map((l) => l.shift)) && rng.chance(q.rate)) return { key: null, label: q.label, text: q.text };
+    const r = rng.pick(c.rivals.filter((x, i) => shifts[i] === top));
+    const until = r.ura.until === undefined ? '' : r.ura.until / 60;
+    return { key: r.key, label: r.ura.label, text: Dopa.calendar.fill(r.ura.text, { drain: r.ura.drain, until }) };
+  };
+
+  // view の air（どの phase でも）
+  plan.airView = function (state) {
+    const a = Dopa.util.find(cfg().airs, state.air.key);
+    return { key: a.key, label: a.label, text: a.text, rival: plan.rivalOf(state) };
+  };
+
+  // ---------------------------------------------------------------------------
+  // 決まり（頭の注の種類）
+  // ---------------------------------------------------------------------------
+
+  // いま効いている決まり：今年の企画と司会（ケチ進行で局アナに替えれば、局アナの分）の rules を合わせた並び
+  function rulesOf(state) {
+    const theme = plan.themeOf(state);
+    const host = state.choices ? plan.host(state.choices.host) : null;
+    return (theme ? theme.rules : []).concat(host ? host.rules : []);
+  }
+
+  plan.rules = (state, kind) => rulesOf(state).filter((r) => r.kind === kind);
+
+  // 「○倍」の決まり（close・stagePrice）の倍率を掛け合わせた数（なければ 1）
+  plan.times = (state, kind) => plan.rules(state, kind).reduce((a, r) => a * r.times, 1);
+
+  // 決まり rules を入れたあとの、段 tier の札の { prob, value }（当たりなしなら両方 0）。fits(who) は、その札の歌手が決まりの相手か。
+  // 小数は計算の端を落とすだけ（PROB_DIGITS は計算の誤差を落とす桁で、ゲームの数値ではない）
+  const PROB_DIGITS = 6;
+  function applyOdds(rules, tier, rowKey, fits) {
+    let prob = tier.prob;
+    let value = tier.value;
+    for (const r of rules) {
+      if (r.kind !== 'odds' || (r.who && !fits(r.who)) || (r.rows && !r.rows.includes(rowKey)) || (r.tiers && !r.tiers.includes(tier.key))) continue;
+      if (r.prob !== undefined) prob *= r.prob;
+      if (r.value !== undefined) value *= r.value;
+    }
+    if (prob <= 0) return { prob: 0, value: 0 };
+    return { prob: Dopa.util.round(Math.min(cfg().probMax, prob), PROB_DIGITS), value: Dopa.util.round(value, Dopa.config.rating.decimals) };
+  }
+
+  // 今年の決まりを入れた、その歌手がその行の、その段（config.booking.tiers の1つ）の札にいるときの { prob, value }。札（view）・スロット・上乗せ・おすすめが同じこの数を使う
+  plan.odds = function (state, singer, rowKey, tier) {
+    return applyOdds(rulesOf(state), tier, rowKey, (who) => Dopa.singers.fits(singer, who));
+  };
+
+  // 企画会議の「この企画の年の出演交渉」（view の plan.odds）：決まりの効く相手（決まりの who の歌手・はじめの決まりの行）の、段ごとの数。
+  // changed は、いつもの年と数がちがうか
+  function oddsPanel(theme) {
+    const tiers = Dopa.config.booking.tiers;
+    const rules = theme ? theme.rules : [];
+    const first = rules.find((r) => r.kind === 'odds' && r.rows);
+    return {
+      note: theme ? theme.oddsNote : '',
+      tiers: tiers.map((t) => {
+        const o = applyOdds(rules, t, first ? first.rows[0] : null, () => true);
+        return { key: t.key, label: t.label, prob: o.prob, value: o.value, changed: o.prob !== t.prob || o.value !== t.value };
+      }),
+    };
+  }
+
+  // 当たりのありうる行のキー（だれの札かによらない決まりだけで見る）
+  function openRows(state) {
+    const c = Dopa.config.booking;
+    const rules = plan.rules(state, 'odds').filter((r) => !r.who);
+    return c.rows.filter((row) => c.tiers.some((t) => applyOdds(rules, t, row.key, () => false).prob > 0)).map((row) => row.key);
+  }
+
+  // スポンサーの指名の枠に選ばない枠のキー：当たりのある行が1つだけの企画の年の、その行の枠（1回だけの勝負の相手をスポンサーが決めてしまわないように。docs/api.md 12.10）
+  plan.ownSlots = function (state) {
+    const open = openRows(state);
+    return open.length === 1 ? Dopa.util.find(Dopa.config.booking.rows, open[0]).slots.slice() : [];
+  };
+
+  // 「○組以上当たると」の決まり（なければ null）：{ need, value, got }。got は届いたか（出演交渉を回す前は null）。hits は当たった組の数か null（回す前）
+  plan.hitBonus = function (state, hits) {
+    const r = plan.rules(state, 'hits')[0];
+    return r ? { need: r.atLeast, value: r.value, got: hits === null ? null : hits >= r.atLeast } : null;
+  };
+
+  // 本番で番組全体に、世代の取りこぼしの係数を掛けたあとに足す分（%ポイント。札の数がそのまま効く）
+  plan.flat = function (state) {
+    const b = plan.hitBonus(state, state.hitCount);
+    return b && b.got ? b.value : 0;
+  };
+
+  // その演出（config.stage.options の1つ）の、今年払う代金（億円）
+  plan.stagePrice = function (state, option) {
+    return Dopa.money.round(option.cost * plan.times(state, 'stagePrice'));
+  };
+
+  // ---------------------------------------------------------------------------
+  // 文（数は rules・need から埋める。config.plan の頭の注）
+  // ---------------------------------------------------------------------------
+
+  function priceText(times) {
+    const t = cfg().texts;
+    return times === 0.5 ? t.half : Dopa.calendar.fill(t.off, { n: Dopa.util.round((1 - times) * 10, 1) });
+  }
+
+  // 企画・司会（item）の文 key（big・text・note など）
+  plan.textOf = function (item, key) {
+    const vars = { need: item.need };
+    for (const r of item.rules) for (const k of Object.keys(r)) if (typeof r[k] === 'number' && vars[k] === undefined) vars[k] = r[k];
+    if (vars.prob !== undefined) {
+      const odds = item.rules.find((r) => r.kind === 'odds' && r.tiers);
+      const tier = odds ? Dopa.util.find(Dopa.config.booking.tiers, odds.tiers[0]) : null;
+      vars.pct = Math.round((tier ? applyOdds(item.rules, tier, null, () => true).prob : vars.prob) * 100);
+    }
+    if (vars.miss !== undefined) vars.miss = -vars.miss;
+    if (vars.times !== undefined) vars.price = priceText(vars.times);
+    return Dopa.calendar.fill(item[key], vars);
+  };
+
+  // 企画会議の画面（view の plan）の themes・hosts・odds の部分。draft は選んでいる途中のもの
+  plan.themesView = function (state, draft) {
+    return state.air.themes.map(plan.theme).map((t) => {
+      const b = plan.bonusFor(state, t.id);
+      return {
+        id: t.id,
+        name: t.name,
+        big: plan.textOf(t, 'big'),
+        text: plan.textOf(t, 'text'),
+        note: plan.textOf(t, 'note'),
+        picked: draft.theme === t.id,
+        air: b.air,
+        repeat: b.repeat,
+        fitCount: plan.fitCount(state, t),
+      };
+    });
+  };
+  plan.oddsView = (draft) => oddsPanel(plan.theme(draft.theme));
+
+  Dopa.plan = plan;
+})(typeof globalThis !== 'undefined' ? globalThis : this);

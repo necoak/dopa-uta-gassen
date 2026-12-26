@@ -11,6 +11,7 @@ const require = createRequire(import.meta.url);
 const { loadEngine, noBinds } = require('../helpers/engine.js');
 const { askable, cardOf, cardsOf, deal } = require('../helpers/offer.js'); // T-717：頼めるのは札の歌手だけ（企画書16.8）
 const { withSpins, draftOf, unpick } = require('../helpers/booking.js');
+const { withPlan } = require('../helpers/plan.js'); // T-721（企画書16.9）
 const M6 = require('./fixtures/m6-save.json');
 const T704 = require('./fixtures/t704-save.json');
 const T711 = require('./fixtures/t711-save.json'); // T-711 の版（3fd9943）で書いた保存（retiring なし。seed 2 の1年目と balanced の3年目の始め。うわさが3人）
@@ -364,7 +365,9 @@ test('(3) 2人が受けたら、人気の高い1人だけが大トリを求め�
     s = step(X, s, { type: 'offerFarewellStage', singerId: higher }).state;
     const o = toPhase(X, s, 'order');
     const pop = (id) => viewOf(X, o, id).popularity;
-    assert.equal(o.order[NEED - 1], pop(higher) >= pop(lower) ? higher : lower);
+    // 同じ人気なら顔ぶれの並び（casting.farewellGuests。T-721 の顔ぶれで、同じ人気になる年が出た）
+    const first = o.singers.find((x) => [lower, higher].includes(x.id) && x.popularity === Math.max(pop(higher), pop(lower)));
+    assert.equal(o.order[NEED - 1], first.id);
     assert.equal(X.view(o).order.adjust.length, 1);
     assert.ok(o.order.includes(lower) && o.order.includes(higher));
   }
@@ -627,7 +630,7 @@ test('(9) M6・T-704・T-711 の形の保存（retiring なし）は空で埋め
       assert.ok(s, `${name} ${key}`);
       assert.deepEqual([plain(s.retiring), s.v], [[], 1]);
       assert.deepEqual(plain(s.farewellHints), plain(parsed.run.farewellHints));
-      if (name === 'T-711') assert.deepEqual(plain(s), withSpins(Object.assign(plain(parsed.run), { retiring: [], suspended: [], binds: [], broken: [] })), 'ほかは変わらない'); // suspended は T-706、binds・broken は T-707、counts.spins の2つは T-716
+      if (name === 'T-711') assert.deepEqual(plain(s), withPlan(Dopa, withSpins(Object.assign(plain(parsed.run), { retiring: [], suspended: [], binds: [], broken: [] }))), 'ほかは変わらない'); // suspended は T-706、binds・broken は T-707、counts.spins の2つは T-716
       const plan = plain(s.farewellHints).filter((id) => Dopa.growth.announcePlan(s, id));
       for (const way of ['first', 'balanced', 'popular']) {
         const heard = [];

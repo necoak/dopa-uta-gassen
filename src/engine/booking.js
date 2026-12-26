@@ -7,7 +7,7 @@
 //   bookings = [{ slot, singerId, base, deposit, rest, moved, mood, tier, prob, hit, boost }]   今年の声がけのうち、いま生きている約束（年の始めに []。
 //              出演交渉（phase booking）を閉じるときに入る。並びは config.booking.slots の並び）。base は年の初めの相場、deposit は声がけ料、rest は残り
 //              （どちらも億円。約束の額で、あとから変えない＝急上昇で相場が上がっても同じ）。moved は枠を動かしたか、mood は機嫌の下がり（0 か負の数。
-//              どちらも曲順の確定の move が書く。T-704）。tier は札の段（config.booking.tiers のキー）、prob はその段の当たりの確率、hit は当たったか、
+//              どちらも曲順の確定の move が書く。T-704）。tier は札の段（config.booking.tiers のキー）、prob は当たりの確率（企画の決まりを入れたあとの、その札の数。当たりなしは 0）、hit は当たったか、
 //              boost は当たりの上乗せ（%ポイント。外れは 0）。どちらもスロットの結果（spins）の写し。
 //              出られなくなった歌手（降板・取り消し（release）・T-705 の来ない引退・T-706 の活動自粛）は drop がここから外す
 //   grudges  = [{ singerId, year }]                                     約束を破られた（外された）歌手と、その年（T-704。年をまたいで残す）。
@@ -16,7 +16,7 @@
 //   booking  = { stage: 'pick' | 'spun', rows: [{ key, cards: [{ singerId, tier }], picks: [singerId] }], spins: [spin] | null } | null
 //              phase booking のあいだだけ（T-716。企画書16.8。docs/api.md 12.9）。rows は開いたときに1回だけ決める今年の候補（candidates。
 //              選んでいる途中で変わらない）で、並びは config.booking.rows、cards は行の中の人気の高い順、picks は選んだ順。
-//              stage は、1回目の proceed で回すと 'spun'（もう選び直せない）。spins はそのときに決めた結果で、選んだ歌手ごとに1つ、回る順（枠の並び＝曲順の前から）：
+//              stage は、1回目の proceed で回すと 'spun'（もう選び直せない）。spins はそのときに決めた結果で、選んだ歌手ごとに1つ（当たりなしの札の歌手は回さないので、ない。T-721）、回る順（枠の並び＝曲順の前から）：
 //              spin = { slot, singerId, tier, prob, value, hit, reach, reels: [目のキー ×3] }（spinOf）。お金・約束が動くのは2回目の proceed（閉じるとき）
 //   money.spend の行（money.js）：booking（声がけ料）と bookingRest（残り）。どちらも id は歌手の id。
 //              bookingRest は発表で払うまで pending: true（取り分け）。T-704：adjust（調整費）と bookingPenalty（違約金）も id は歌手の id
@@ -47,6 +47,8 @@
 //   16.2「テーマに合う歌手をイベント枠に入れると、本番での効き目が大きい」・16.7「その位置で歌う歌手がテーマに合えば、声がけしていなくても効く」
 //        → config.booking.feature と show.js の isFeatureFit（出来は gradeProbs、視聴率は stageFor）
 //   16.7「sim の2つの AI：声がけをする。自分から約束を破らない」 → sim.js の bookingWant・balancedOrder
+//   16.9「企画は決まりを変える」「札の数字は、企画の決まりを入れたあとの数で出す」 → plan.js の odds（札・スロット・本番の上乗せが同じ数を使う）
+//   16.9「ほかの枠は当たりなし」「本命は当たりなし」 → spin（当たりなしの札は回さず、乱数も引かない。出演はいつもどおり決まる）
 //   16.3「声がけ料：年の初めの相場の3割ほど」・16.7「声がけの合計は年の初めの相場より少し安い」 → quote（depositRate・totalRate）
 //   16.3「残り：本番の前（出場歌手の発表のとき）に払う」 → settle（取り分けた行を払ったことにする）
 //   16.7「予算の残りは、発表で払う予定の残りを先に引いた数」 → withPicks（確定のときに bookingRest の行も使ったお金に入れる）
@@ -115,10 +117,11 @@
     for (const slot of cfg().slots) {
       const s = state.singers.find((x) => x.id === draft[slot.key]);
       if (!s) continue;
-      const tier = Dopa.util.find(cfg().tiers, cardOf(state, s.id).tier);
+      const card = cardOf(state, s.id);
+      const odds = Dopa.plan.odds(state, s, rowWith(state, s.id).key, Dopa.util.find(cfg().tiers, card.tier)); // 企画の決まりを入れたあとの数（T-721）
       const spin = (state.booking.spins || []).find((x) => x.singerId === s.id);
       const hit = !!spin && spin.hit;
-      out.push(Object.assign({ slot: slot.key, singerId: s.id }, booking.quote(s), { moved: false, mood: 0, tier: tier.key, prob: tier.prob, hit, boost: hit ? tier.value : 0 }));
+      out.push(Object.assign({ slot: slot.key, singerId: s.id }, booking.quote(s), { moved: false, mood: 0, tier: card.tier, prob: odds.prob, hit, boost: hit ? odds.value : 0 }));
     }
     return out;
   };
@@ -307,7 +310,7 @@
     return row.slots.length;
   }
 
-  // ひと言の札の条件（config.booking.labels の when）に当てはまるか。書いてある条件のどれか1つに当てはまればよい。theme は config.plan.themes の1つか null
+  // ひと言の札の条件（config.booking.labels の when）に当てはまるか。書いてある条件のどれか1つに当てはまればよい。theme は今年の企画（config.plan.themes の1つ）か null
   function matches(when, s, theme) {
     if (when.traits && when.traits.includes(s.trait)) return true;
     if (when.buzz !== undefined && s.buzz >= when.buzz) return true;
@@ -323,34 +326,33 @@
     return !!label && matches(label.when, singer, null);
   };
 
-  function themeOf(state) {
-    return state.choices && state.choices.theme ? Dopa.money.theme(state.choices.theme) : null;
-  }
-
   // 札に出すひと言（[{ key, label, text }]）：config.booking.labels の並びで、当てはまるものを labelMax 個まで。
-  // イベント枠の行（featureSlot のある行）だけ「テーマに合う」を先頭に
+  // イベント枠の行（featureSlot のある行）だけ「企画に合う」を先頭に
   // text は「くわしく」の説明。打診のあいだ（phase offer）は、秋の文 offerText があればそれ
   booking.labelsOf = function (state, singer, rowKey) {
     const c = cfg();
-    const theme = themeOf(state);
+    const theme = Dopa.plan.themeOf(state);
     const row = Dopa.util.find(c.rows, rowKey);
     const list = c.labels.filter((x) => matches(x.when, singer, theme));
     if (row && row.slots.includes(c.featureSlot)) list.sort((a, b) => (b.when.themeFit ? 1 : 0) - (a.when.themeFit ? 1 : 0));
     return list.slice(0, c.labelMax).map((x) => ({ key: x.key, label: x.label, text: (state.phase === 'offer' && x.offerText) || x.text }));
   };
 
-  // 今年の候補（docs/api.md 12.9 の K1〜K5）：[{ key, cards: [{ singerId, tier }] }]（config.booking.rows の並び）。乱数を引かず、同じ state なら同じ候補。
+  // 今年の候補（docs/api.md 12.9 の K1〜K5、12.10 の K6）：[{ key, cards: [{ singerId, tier }] }]（config.booking.rows の並び）。乱数を引かず、同じ state なら同じ候補。
   //   ① 契約した会社の指名の歌手を、その枠の行へ（K3）
   //   ② 出演の要求に足りない分を、足りない要求に多く当てはまる人・人気の高い人から選び、選べる数の空いた行に1人ずつ。①と②を全部選べば
-  //      約束どおりになる（K4 の保証はこの1か所）。テーマに合う人がいれば、いちばん人気の高い1人をイベント枠へ、ほかは build.first の並びの行へ
+  //      約束どおりになる（K4 の保証はこの1か所）。企画に合う人がいれば、いちばん人気の高い1人をイベント枠へ、ほかは first の並びの行へ
   //      （イベント枠は最後）
-  //   ③ イベント枠にテーマに合う人がいなければ1人（K5。いなければふつうの人）、続けてまだ1人もいない行に1人ずつ。build.first の並びで、人気の高い人から
-  //   ④ 2枚目は残りの人気の上半分、3枚目は下半分から、その行にまだいない「いちばん届く世代」の人を先に（その中は人気の高い順）
+  //   ③ イベント枠に企画に合う人がいなければ1人（K5。いなければふつうの人）、続けてまだ1人もいない行に1人ずつ。first の並びで、人気の高い人から
+  //   ④ 2枚目は残りの人気の上半分、3枚目は下半分から、その行にまだいない「いちばん届く世代」の人を先に（その中は人気の高い順）。
+  //      ただし、強く届く歌手（reach が show.fatigue.strongAt 以上）がまだどの札にもいない世代があれば、その世代のいちばん多くに強く届く人を先に入れる
+  //      （K6。春の札の全部で、どの世代にも強く届く人が1人以上。3枚目では、下半分にいなければ上半分からも。T-721）
   //   ⑤ 行の中を人気の高い順に並べ、前から config.booking.tiers の段を付ける（K2）
+  // first は build.first。企画に合う相手がいない企画の年は build.firstFree（イベント枠を先に埋めない。T-721）
   // 顔ぶれが足りない年は、3枚目から build.shrink の並びで1枚ずつ減らす（①〜③ の札と、はじめの2組の2枚は減らさない）
   booking.candidates = function (state) {
     const c = cfg();
-    const theme = themeOf(state);
+    const theme = Dopa.plan.themeOf(state);
     const fits = (s) => Dopa.singers.themeFit(s, theme);
     const index = {};
     state.singers.forEach((s, i) => {
@@ -361,7 +363,7 @@
     const total = pool.length;
     const rows = c.rows.map((r) => ({ key: r.key, take: takeOf(r), slots: r.slots, feature: r.slots.includes(c.featureSlot), list: [] }));
     const rowAt = (key) => rows.find((r) => r.key === key);
-    const first = c.build.first.map(rowAt);
+    const first = (theme && !theme.who ? c.build.firstFree : c.build.first).map(rowAt);
     // pool から s を抜いて行に入れる
     const put = (row, s) => {
       pool.splice(pool.indexOf(s), 1);
@@ -403,6 +405,13 @@
         if (rows.reduce((a, x) => a + x.size, 0) > total && r.size === k && k > Math.max(r.take, r.list.length)) r.size -= 1;
       }
     }
+    const strongIn = (s) => s.reach.flatMap((v, g) => (v >= Dopa.config.show.fatigue.strongAt ? [g] : []));
+    const reached = new Set(rows.flatMap((r) => r.list).flatMap(strongIn)); // 札のだれかが強く届く世代
+    // list の中で、まだだれも強く届いていない世代にいちばん多く強く届く人（いなければ undefined。同じ数なら list の並び＝人気の高い順）
+    const filler = (list) => {
+      const gain = (s) => strongIn(s).filter((g) => !reached.has(g)).length;
+      return list.filter((s) => gain(s) > 0).sort((a, b) => gain(b) - gain(a))[0];
+    };
     const upper = pool.slice(0, Math.ceil(pool.length / 2));
     for (let k = 2; k <= c.cards; k += 1) {
       for (const r of first) {
@@ -410,7 +419,9 @@
         const half = pool.filter((s) => upper.includes(s) === (k === 2));
         const list = half.length ? half : pool;
         const gens = r.list.map((s) => Dopa.singers.mainGen(s));
-        put(r, list.find((s) => !gens.includes(Dopa.singers.mainGen(s))) || list[0]);
+        const s = filler(list) || (k === c.cards && filler(pool)) || list.find((x) => !gens.includes(Dopa.singers.mainGen(x))) || list[0];
+        put(r, s);
+        for (const g of strongIn(s)) reached.add(g);
       }
     }
     // ⑤
@@ -495,7 +506,7 @@
   // おすすめ（企画書16.2 の最後の行・15.3・16.8。docs/api.md 12.9）：{ picks: { <行のキー>: [singerId] }, reason }。決まりの文は config.booking の頭の注
   function recommendIn(state, rows) {
     const c = cfg();
-    const theme = themeOf(state);
+    const theme = Dopa.plan.themeOf(state);
     const byId = {};
     for (const s of state.singers) byId[s.id] = s;
     const cost = (s) => {
@@ -523,9 +534,13 @@
       nominated = true;
     }
     const take = (row, ok, fallback) => {
-      const list = rows
-        .find((r) => r.key === row.key)
-        .cards.map((k) => byId[k.singerId])
+      const cards = rows.find((r) => r.key === row.key).cards;
+      // T-721（docs/api.md 12.10）：企画の決まりで当たりなしになった札は後回し
+      const wins = (k) => Dopa.plan.odds(state, byId[k.singerId], row.key, Dopa.util.find(c.tiers, k.tier)).prob > 0;
+      const list = cards
+        .filter(wins)
+        .concat(cards.filter((k) => !wins(k)))
+        .map((k) => byId[k.singerId])
         .filter((s) => !chosen.includes(s) && ok(s) && Dopa.binds.leavesRoom(state, chosen, s, seats()));
       const s = list.find((x) => round(paid + cost(x)) <= share);
       if (s) return add(row.key, s);
@@ -533,12 +548,12 @@
       const cheap = list.reduce((a, b) => (cost(b) < cost(a) ? b : a));
       return round(paid + cost(cheap)) <= left ? add(row.key, cheap) : undefined;
     };
-    // (1) イベント枠のテーマに合う歌手 (2) 大トリの行から前へ
+    // (1) イベント枠の、企画に合う歌手 (2) 大トリの行から前へ
     for (const row of c.rows) if (row.slots.includes(c.featureSlot) && open(row)) take(row, (s) => Dopa.singers.themeFit(s, theme), false);
     for (const row of c.rows.slice().reverse()) for (let k = (picks[row.key] || []).length; k < takeOf(row); k += 1) take(row, () => true, true);
     const out = {};
     for (const row of c.rows) if (picks[row.key]) out[row.key] = picks[row.key];
-    return { picks: out, reason: c.texts[nominated ? 'recommendNominee' : chosen.length ? 'recommend' : 'recommendNone'] };
+    return { picks: out, reason: c.texts[nominated ? 'recommendNominee' : !chosen.length ? 'recommendNone' : theme && !theme.who ? 'recommendFree' : 'recommend'] };
   }
 
   booking.recommend = function (state) {
@@ -562,7 +577,7 @@
     return { item: list[i], u: x - i };
   }
 
-  // 1つの乱数 r（0以上1未満）→ その段のスロットの結果 { hit, reach, reels }：
+  // 1つの乱数 r（0以上1未満）→ 札（{ prob 当たりの確率, symbol その段の目 }）のスロットの結果 { hit, reach, reels }：
   //   r < prob           当たり：3つともその段の目（symbol）
   //   残りの reachRate   リーチ：はじめの2つがその段の目、3つ目がほかの目（あと1つで当たり）
   //   それ以外           ばらばら：となりあう目がどれも違う
@@ -579,16 +594,29 @@
     return { hit: false, reach: false, reels: [a.item, b.item, c.item] };
   };
 
-  // 選んだ歌手の分だけ回す：結果を state.booking.spins に入れて stage を 'spun' にする。乱数は選んだ歌手ごとに1つ（枠の並び）。
+  // 回す組（entriesOf の行のうち、当たりのある札。T-721：当たりなしの札は回さない）
+  booking.spinners = function (state) {
+    return booking.entriesOf(state).filter((b) => b.prob > 0);
+  };
+
+  // 選んだ歌手の分だけ回す：結果を state.booking.spins に、当たった組の数を state.hitCount に入れて、stage を 'spun' にする。乱数は回す組ごとに1つ（枠の並び）。
   // state を書き換える（呼んだ側は複製した state を渡す）。戻り：spins
   booking.spin = function (state, rng) {
-    const spins = booking.entriesOf(state).map((b) => {
+    const spins = booking.spinners(state).map((b) => {
       const tier = Dopa.util.find(cfg().tiers, b.tier);
-      return Object.assign({ slot: b.slot, singerId: b.singerId, tier: tier.key, prob: tier.prob, value: tier.value }, booking.spinOf(tier, rng.next()));
+      const odds = Dopa.plan.odds(state, state.singers.find((s) => s.id === b.singerId), rowWith(state, b.singerId).key, tier);
+      return Object.assign({ slot: b.slot, singerId: b.singerId, tier: tier.key, prob: odds.prob, value: odds.value }, booking.spinOf({ prob: odds.prob, symbol: tier.symbol }, rng.next()));
     });
     state.booking.spins = spins;
+    state.hitCount = spins.filter((x) => x.hit).length;
     state.booking.stage = 'spun';
     return spins;
+  };
+
+  // 枠・行（config.booking.slots・rows の1つ）の一言。企画に合う相手がいない企画の年は noteFree（あれば。T-721）
+  booking.noteOf = function (state, item) {
+    const theme = Dopa.plan.themeOf(state);
+    return (theme && !theme.who && item.noteFree) || item.note;
   };
 
   // 当たった組の数と、上乗せの合計（%ポイント）：{ count, total }。rows は boost を持つ行（bookings・entriesOf）

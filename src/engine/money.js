@@ -96,15 +96,13 @@
   function byId(list, id) {
     return list.find((x) => x.id === id) || null;
   }
-  money.theme = (id) => byId(Dopa.config.plan.themes, id);
-  money.host = (id) => byId(Dopa.config.plan.hosts, id);
   money.sponsor = (id) => byId(Dopa.config.sponsor.options, id);
   money.stageOption = (id) => byId(Dopa.config.stage.options, id);
 
-  // 司会ごとに選べるか：[{ host, canPick }]（config の並び）
-  money.hostChoices = function (m) {
-    const left = money.left(m);
-    const hosts = Dopa.config.plan.hosts;
+  // 今年の3人の司会（state.air。T-721）ごとに選べるか：[{ host, canPick }]（state.air.hosts の並び＝出演料の高い順）
+  money.hostChoices = function (state) {
+    const left = money.left(state.money);
+    const hosts = state.air.hosts.map(Dopa.plan.host);
     const payable = hosts.map((h) => h.cost <= left);
     if (payable.some(Boolean)) return hosts.map((host, i) => ({ host, canPick: payable[i] }));
     const cheapest = Math.min(...hosts.map((h) => h.cost));
@@ -127,22 +125,23 @@
     return round(picked.reduce((a, id) => a + money.sponsor(id).add, 0));
   };
 
-  // 選んだ演出の代金の合計と、選んだあとの残り
-  money.stageCost = function (picked) {
-    return round(picked.reduce((a, id) => a + money.stageOption(id).cost, 0));
+  // 選んだ演出の、今年払う代金（plan.stagePrice。半額の企画の年は半額。T-721）の合計と、選んだあとの残り
+  money.stageCost = function (state, picked) {
+    return round(picked.reduce((a, id) => a + Dopa.plan.stagePrice(state, money.stageOption(id)), 0));
   };
-  money.restAfter = function (m, picked) {
-    return round(money.left(m) - money.stageCost(picked));
+  money.restAfter = function (state, picked) {
+    return round(money.left(state.money) - money.stageCost(state, picked));
   };
 
-  // 演出ごとに選べるか：[{ option, picked, canPick, ban }]（config の並び）。ban は、契約したスポンサーの縛りで選べないときの縛り（binds.stageBan）か
-  // null（T-707。企画書15.6「その演出は選べない」）。state は money と、縛りの表（binds.js）を読む
+  // 演出ごとに選べるか：[{ option, cost（今年払う代金）, picked, canPick, ban }]（config の並び）。ban は、契約したスポンサーの縛りで選べないときの縛り（binds.stageBan）か
+  // null（T-707。企画書15.6「その演出は選べない」）
   money.stageChoices = function (state, picked) {
-    const rest = money.restAfter(state.money, picked);
+    const rest = money.restAfter(state, picked);
     return Dopa.config.stage.options.map((option) => {
       const on = picked.includes(option.id);
       const ban = Dopa.binds.stageBan(state, option.id);
-      return { option, picked: on, canPick: !ban && (on || option.cost <= rest), ban };
+      const cost = Dopa.plan.stagePrice(state, option);
+      return { option, cost, picked: on, canPick: !ban && (on || cost <= rest), ban };
     });
   };
 
@@ -164,29 +163,27 @@
       .map((e) => e.x);
   }
 
-  // おすすめのテーマ：合う歌手の人数がいちばん多いテーマ。同じ人数が並んだら、シードと年で決まるくじ（本筋の乱数は引かない。binds.js の指名と同じ作り）
+  // おすすめの企画（docs/api.md 12.10。T-721）：今年の空気に合う企画（必ず1つ以上ある）。2つあれば、去年と同じでないほう → 合う相手の多いほう → 並びの前
   function recommendTheme(state) {
-    const themes = Dopa.config.plan.themes;
-    const fitCount = themes.map((t) => state.singers.filter((s) => Dopa.singers.themeFit(s, t)).length);
-    const top = themes.filter((t, i) => fitCount[i] === Math.max(...fitCount));
-    const key = [Dopa.config.recommend.theme.stream, Number(state.seed) >>> 0, state.year].join(':');
-    return Dopa.rng.create(Dopa.rng.toSeed(key)).pick(top);
+    const P = Dopa.plan;
+    const rows = state.air.themes.map((id) => Object.assign({ theme: P.theme(id), fit: P.fitCount(state, P.theme(id)) || 0 }, P.bonusFor(state, id)));
+    return sortStable(rows, (a, b) => b.air - a.air || b.repeat - a.repeat || b.fit - a.fit)[0].theme;
   }
 
   // 企画会議：{ theme, host, reason }
   money.recommendPlan = function (state) {
-    const p = Dopa.config.plan;
     const theme = recommendTheme(state);
+    const hosts = state.air.hosts.map(Dopa.plan.host).filter((h) => !h.rules.some((r) => r.kind === 'roll')); // 当たり外れのある司会は、自分で選ぶもの
     const left = money.left(state.money);
     const limit = round(left * Dopa.config.recommend.host.share);
-    const fits = p.hosts.filter((h) => h.cost <= limit);
+    const fits = hosts.filter((h) => h.cost <= limit);
     let host;
     let reason;
     if (fits.length) {
-      host = sortStable(fits, (a, b) => b.boost - a.boost || a.cost - b.cost)[0];
+      host = sortStable(fits, (a, b) => b.worth - a.worth || a.cost - b.cost)[0];
       reason = recText('plan');
     } else {
-      host = sortStable(p.hosts, (a, b) => a.cost - b.cost)[0];
+      host = sortStable(hosts, (a, b) => a.cost - b.cost)[0];
       reason = recText('planCheap');
     }
     return { theme: theme.id, host: host.id, reason };
@@ -214,8 +211,9 @@
     const opts = Dopa.config.stage.options.filter((o) => !Dopa.binds.stageBan(state, o.id)); // T-707：スポンサーに禁止された演出は選ばない
     const limit = round(money.left(state.money) * Dopa.config.recommend.stage.share);
     const chosen = [];
-    for (const o of sortStable(opts, (a, b) => a.cost - b.cost)) {
-      if (money.stageCost(chosen.concat([o.id])) <= limit) chosen.push(o.id);
+    const price = (o) => Dopa.plan.stagePrice(state, o);
+    for (const o of sortStable(opts, (a, b) => price(a) - price(b))) {
+      if (money.stageCost(state, chosen.concat([o.id])) <= limit) chosen.push(o.id);
     }
     const ids = opts.filter((o) => chosen.includes(o.id)).map((o) => o.id);
     return { ids, reason: recText(ids.length ? 'stage' : 'stageNone') };
@@ -303,18 +301,17 @@
     const out = [];
     // 司会を局アナに替える
     const anchor = anchorHost();
-    const host = state.choices.host ? money.host(state.choices.host) : null;
+    const host = Dopa.plan.host(state.choices.host);
     if (host && anchor && host.id !== anchor.id) {
       const gain = round(host.cost - anchor.cost);
-      const boost = round(host.boost - anchor.boost);
       if (gain > 0) {
         out.push({
           id: 'host',
           kind: 'host',
           label: fill(c.texts.host, { from: host.name, to: anchor.name }),
           gain,
-          loss: fill(c.texts.hostLoss, { boost }),
-          score: Math.max(0, boost) * c.loss.host,
+          loss: fill(c.texts.hostLoss, { effect: Dopa.plan.textOf(host, 'text') }),
+          score: Math.max(0, host.worth - anchor.worth) * c.loss.host,
           ref: { from: host.id, to: anchor.id },
         });
       }
@@ -340,7 +337,7 @@
         id: 'stage:' + o.id,
         kind: 'stage',
         label: fill(c.texts.stage, { name: o.name }),
-        gain: round(o.cost),
+        gain: Dopa.plan.stagePrice(state, o), // 払った額（T-721）
         loss: fill(c.texts.stageLoss, { effect: o.effectText }),
         score: o.effect.value * (c.loss.stage[o.effect.target] === undefined ? 1 : c.loss.stage[o.effect.target]),
         ref: { id: o.id },
@@ -398,7 +395,7 @@
     let adjust = m.adjust.slice();
     let spend = m.spend.slice();
     if (opt.kind === 'host') {
-      const to = money.host(opt.ref.to);
+      const to = Dopa.plan.host(opt.ref.to);
       spend = withoutLine(spend, 'host', opt.ref.from);
       spend.push({ key: 'host', id: to.id, label: fill(labels.host, { name: to.name }), value: round(to.cost) });
       state.choices.host = to.id;

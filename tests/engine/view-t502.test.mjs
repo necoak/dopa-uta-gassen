@@ -14,6 +14,7 @@ import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 const { loadEngine, noPreselect } = require('../helpers/engine.js');
+const { noRules } = require('../helpers/plan.js'); // T-721（企画書16.9）
 
 // T-606（企画書15.3。docs/api.md 11.3 (r1')）：このファイルは actions()[0] で歩いて、T-605 までに決めたシードの場面（スポンサーなしの年・降板やケチ進行のある年など）を使う。
 // おすすめを選んだ状態で開くと歩き方が変わるので、おすすめを選ばずに開くエンジンにする（noPreselect。見ていることは同じ。開いたときのおすすめは recommend-t606.test.mjs）
@@ -73,10 +74,12 @@ function policy(acts) {
 // 7組：朱組 274・銀組 102・引き分け 24 シード。前のシード 8組 { shu: 1, gin: 4, draw: 26 }・7組 { shu: 1, gin: 3, draw: 20 }
 // T-717（企画書16.8。おまかせが頼む相手が札の中だけになり、最初の曲順が行の位置になった）で同じ探し方で探し直した：8組：朱組 180・銀組 183・引き分け 37 シード。
 // 7組：朱組 269・銀組 101・引き分け 30 シード。前のシード 8組 { shu: 3, gin: 1, draw: 2 }・7組 { shu: 2, gin: 1, draw: 20 }
+// T-721（企画書16.9。企画の決まり（noRules で止める）と司会・春の候補が変わった）で同じ探し方で探し直した：8組：朱組 183・銀組 186・引き分け 31 シード。
+// 7組：朱組 272・銀組 98・引き分け 30 シード。前のシード 8組 { shu: 3, gin: 1, draw: 8 }・7組 { shu: 1, gin: 3, draw: 15 }
 const FULL = config.cast.perTeam * 2;
 const WINNER_SEEDS = {
-  [FULL]: { shu: 3, gin: 1, draw: 8 },
-  [FULL - 1]: { shu: 1, gin: 3, draw: 15 },
+  [FULL]: { shu: 3, gin: 1, draw: 4 },
+  [FULL - 1]: { shu: 1, gin: 3, draw: 22 },
 };
 
 // 1年目を本番の前まで進め、本番の1組ごとに view.show の winner・winnerLabel を見て、最後の組のあと showEnded と result と比べる
@@ -116,8 +119,8 @@ function checkWinner(D, seed, label) {
 
 test('(o1) show.winner・winnerLabel：出場者がそろった年（perTeam × 2 組。T-602 から8組、前は12組）・1人降板して詰めた年、朱組の勝ち・銀組の勝ち・引き分けのそれぞれで、歌い終えたあとは showEnded・result と同じ、途中は null', () => {
   const engines = {
-    [FULL]: engineWith((c) => (noNews(c), noTrouble(c))),
-    [FULL - 1]: engineWith((c) => (noNews(c), heavy1(c))),
+    [FULL]: engineWith((c) => (noNews(c), noTrouble(c), noRules(c))),
+    [FULL - 1]: engineWith((c) => (noNews(c), heavy1(c), noRules(c))),
   };
   for (const [count, D] of Object.entries(engines)) {
     for (const [winner, seed] of Object.entries(WINNER_SEEDS[count])) {

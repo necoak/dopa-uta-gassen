@@ -1,5 +1,5 @@
 'use strict';
-// 春の候補（企画書16.8。docs/api.md 12.9。T-716）の約束 K1〜K5 を、エンジンの式を使わずに config と state から確かめる道具（tests/engine/spring-*.test.mjs）。
+// 春の候補（企画書16.8。docs/api.md 12.9。T-716）の約束 K1〜K5 と、K6（docs/api.md 12.10。T-721）を、エンジンの式を使わずに config と state から確かめる道具（tests/engine/spring-*.test.mjs）。
 
 const assert = require('node:assert/strict');
 const { loadEngine } = require('./engine.js');
@@ -24,7 +24,7 @@ function subsets(list, max) {
 const tierOf = (config, s) => config.tiers.filter((t) => s.appearances >= t.minAppearances).slice(-1)[0].key;
 const fitsBind = (config, b, s) => (!b.genres.length || b.genres.includes(s.genre)) && (!b.tiers.length || b.tiers.includes(tierOf(config, s)));
 
-// state（契約が済んで、今年の縛りが state.binds にある）と rows（[{ key, cards: [{ singerId, tier }] }]）が K1〜K5 を守っているか。戻り：札の数
+// state（契約が済んで、今年の縛りが state.binds にある）と rows（[{ key, cards: [{ singerId, tier }] }]）が K1〜K6 を守っているか。戻り：札の数
 function checkRows(D, state, rows, label) {
   const config = D.config;
   const c = config.booking;
@@ -70,11 +70,16 @@ function checkRows(D, state, rows, label) {
     reach = next;
   });
   assert.ok([...reach].some((x) => demands.every((b, k) => Number(x.split(',')[k]) >= b.value)), `${label}：出演の要求を果たせる選び方がない（${binds.map((b) => JSON.stringify(b)).join(' ')}）`);
-  // K5：指名でほかの行にいる人を除いて、テーマに合う歌手がいれば、イベント枠の行に1人以上
-  const theme = config.plan.themes.find((t) => t.id === state.choices.theme);
-  const fits = (id) => D.singers.themeFit(byId.get(id).s, theme);
+  // K5：指名でほかの行にいる人を除いて、企画に合う歌手がいれば、イベント枠の行に1人以上（T-721：合う相手のいない企画の年は、だれも合わない）
+  const { who } = config.plan.themes.find((t) => t.id === state.choices.theme);
+  const fits = (id) => !!who && ((who.genres || []).includes(byId.get(id).s.genre) || (who.tiers || []).includes(tierOf(config, byId.get(id).s)));
   const feature = cardIds[rows.findIndex((r) => r.key === 'feature')];
-  if (pool.some((s) => fits(s.id) && !(nominees.includes(s.id) && !feature.includes(s.id)))) assert.ok(feature.some(fits), `${label}：イベント枠にテーマに合う歌手がいない`);
+  if (pool.some((s) => fits(s.id) && !(nominees.includes(s.id) && !feature.includes(s.id)))) assert.ok(feature.some(fits), `${label}：イベント枠に企画に合う歌手がいない`);
+  // K6：出せる歌手にいるかぎり、どの世代にも強く届く歌手が、春の札の全部のどこかに1人以上
+  config.generations.forEach((g, k) => {
+    const strong = (s) => s.reach[k] >= config.show.fatigue.strongAt;
+    if (pool.some(strong)) assert.ok(all.some((id) => strong(byId.get(id).s)), `${label}：${g.key} に強く届く歌手がどの札にもいない`);
+  });
   // ひと言の札：1〜2つ
   rows.forEach((r) => r.cards.forEach((x) => {
     const n = D.booking.labelsOf(state, byId.get(x.singerId).s, r.key).length;
@@ -90,15 +95,16 @@ function contracts(config) {
 
 const SPRING_PARTS = [[1, 100], [101, 200]];
 
-// seed の範囲 × 2つの AI × years 年：年の始めの顔ぶれごとに、契約の全部の組み合わせ × 去年の約束を破られた歌手 0〜6 人で候補を作り、checkRows にかける
+// seed の範囲 × 2つの AI × years 年：年の始めの顔ぶれごとに、企画の全部 × 契約の全部の組み合わせ × 去年の約束を破られた歌手 0〜6 人で候補を作り、checkRows にかける
+// （T-721：企画は9つ。破られた歌手の人数は、企画ごとに1つをくじで決める。0人の年は企画の全部で見る）
 function registerSpringRows(test, part, years) {
   const [from, to] = SPRING_PARTS[part];
-  test(`春の候補 K1〜K5：seed ${from}〜${to} × 2つの AI × ${years}年、契約の組み合わせの全部 × 去年の約束を破られた歌手 0〜6 人（全探索。企画書16.8）`, () => {
+  test(`春の候補 K1〜K6：seed ${from}〜${to} × 2つの AI × ${years}年、企画9つ × 契約の組み合わせの全部 × 去年の約束を破られた歌手 0〜6 人（全探索。企画書16.8）`, () => {
     const D = loadEngine();
     const E = D.engine;
     const combos = contracts(D.config);
     assert.equal(combos.length, 11);
-    const seen = { rows: 0, years: 0, small: 0, cut: 0, cards: {} };
+    const seen = { rows: 0, years: 0, small: 0, cut: 0, ootori: 0, cards: {} };
     for (const policy of ['balanced', 'popular']) {
       for (let seed = from; seed <= to; seed += 1) {
         const roll = lcg(seed * 2 + (policy === 'popular' ? 1 : 0));
@@ -118,18 +124,22 @@ function registerSpringRows(test, part, years) {
             checkRows(D, r.state, r.state.booking.rows, label); // 遊んだとおりの年
             seen.years += 1;
             if (s.singers.length === D.config.growth.roster.min) seen.small += 1;
-            for (let k = 0; k <= 6; k += 1) {
-              const ids = s.singers.map((x) => x.id);
-              const grudges = [];
-              while (grudges.length < k) grudges.push({ singerId: ids.splice(roll(ids.length), 1)[0], year: s.year - 1 });
-              const t = Object.assign({}, r.state, { grudges });
-              const drawn = D.binds.draw(t);
-              for (const sponsors of combos) {
-                const x = Object.assign({}, t, { choices: Object.assign({}, t.choices, { sponsors, theme: D.config.plan.themes[roll(D.config.plan.themes.length)].id }), binds: drawn.filter((b) => sponsors.includes(b.sponsorId)) });
-                const n = checkRows(D, x, D.booking.candidates(x), `${label} 契約 ${sponsors} 破られた ${grudges.map((g) => g.singerId)} テーマ ${x.choices.theme}`);
-                seen.rows += 1;
-                if (n < 15) seen.cut += 1;
-                seen.cards[n] = (seen.cards[n] || 0) + 1;
+            for (const { id: theme } of D.config.plan.themes) {
+              for (const k of [0, 1 + roll(6)]) {
+                const ids = s.singers.map((x) => x.id);
+                const grudges = [];
+                while (grudges.length < k) grudges.push({ singerId: ids.splice(roll(ids.length), 1)[0], year: s.year - 1 });
+                const t = Object.assign({}, r.state, { grudges, choices: Object.assign({}, r.state.choices, { theme }) });
+                const drawn = D.binds.draw(t);
+                if (theme === 'finale') assert.ok(drawn.every((b) => b.slot !== 'ootori'), `${label}：大トリ一本勝負の年に、大トリの指名`);
+                else seen.ootori += drawn.filter((b) => b.slot === 'ootori').length;
+                for (const sponsors of combos) {
+                  const x = Object.assign({}, t, { choices: Object.assign({}, t.choices, { sponsors }), binds: drawn.filter((b) => sponsors.includes(b.sponsorId)) });
+                  const n = checkRows(D, x, D.booking.candidates(x), `${label} 企画 ${theme} 契約 ${sponsors} 破られた ${grudges.map((g) => g.singerId)}`);
+                  seen.rows += 1;
+                  if (n < 15) seen.cut += 1;
+                  seen.cards[n] = (seen.cards[n] || 0) + 1;
+                }
               }
             }
           }
@@ -138,7 +148,7 @@ function registerSpringRows(test, part, years) {
       }
     }
     assert.equal(seen.years, (to - from + 1) * 2 * years);
-    assert.ok(seen.small > 0 && seen.cut > 0, '顔ぶれがいちばん少ない年・札が15枚に足りない年を見ていない');
+    assert.ok(seen.ootori > 0 && seen.small > 0 && seen.cut > 0, '顔ぶれがいちばん少ない年・札が15枚に足りない年を見ていない');
     if (process.env.SPRING_LOG) console.log(JSON.stringify(seen));
   });
 }

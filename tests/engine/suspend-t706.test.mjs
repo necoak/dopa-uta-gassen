@@ -8,6 +8,7 @@ import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 const { withSpins } = require('../helpers/booking.js');
+const { withPlan } = require('../helpers/plan.js'); // T-721（企画書16.9）
 const { loadEngine } = require('../helpers/engine.js');
 const { cardOf } = require('../helpers/offer.js'); // T-717：頼めるのは札の歌手だけ（企画書16.8）
 const { expectedCandidates } = require('../helpers/substitute.js');
@@ -604,7 +605,7 @@ test('(9) M6・T-705 の形の保存（suspended なし）は空で埋めて読�
       const s = Dopa.save.resume(parsed.run);
       assert.ok(s, `${name} ${key}`);
       assert.deepEqual([plain(s.suspended), s.v], [[], 1]);
-      if (name === 'T-705') assert.deepEqual(plain(s), withSpins(Object.assign(plain(parsed.run), { suspended: [], binds: [], broken: [] })), 'ほかは変わらない');
+      if (name === 'T-705') assert.deepEqual(plain(s), withPlan(Dopa, withSpins(Object.assign(plain(parsed.run), { suspended: [], binds: [], broken: [] }))), 'ほかは変わらない');
       for (const way of ['first', 'balanced', 'popular']) {
         const X = { actions: (q) => (way === 'first' ? Dopa.engine.actions(q) : [Dopa.sim.decide(q, way)]), apply: Dopa.engine.apply };
         const x = run(X, s, (q) => q.year > s.year || q.phase === 'ending', (b, a, r) => Dopa.engine.view(r.state));

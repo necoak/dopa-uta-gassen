@@ -1,0 +1,39 @@
+'use strict';
+// 毎年ちがう企画会議（企画書16.9。docs/api.md 12.10。T-721）を、テストの足場で決まった形にする道具。
+// 出し方そのもの（A1〜A5）は plan-t721.test.mjs が見る。
+
+const plain = (v) => JSON.parse(JSON.stringify(v));
+
+// 企画3つ・司会3人を決めた state（写し）。省けば T-720 までの3つずつ（空気は「涙と感動の名曲」が合うもの）
+const BEFORE = { key: 'showa', themes: ['tear', 'heisei', 'next'], hosts: ['big', 'pop', 'ana'] };
+function offerPlan(state, air) {
+  return Object.assign({}, state, { air: plain(Object.assign({}, BEFORE, air)) });
+}
+
+// 毎年その企画がかならず出て、いちばん空気に合う（おすすめと sim の balanced が選ぶ）ようにする（config を書き換える）
+function pinTheme(c, id) {
+  for (const a of c.plan.airs) a.themes = [id];
+  c.plan.themes.find((t) => t.id === id).need = 0;
+  c.plan.bonus.repeat = 0;
+  return c;
+}
+
+// 毎年同じ企画で、決まりは何もない（企画の決まりに関わらないことだけを見るテスト。合う相手は「平成リバイバル」のまま）
+function noRules(c) {
+  c.plan.themes.find((t) => t.id === 'heisei').rules = [];
+  return pinTheme(c, 'heisei');
+}
+
+// T-720 までの形の保存の run に、読んだときに埋まる3つのキーを足す。run を書き換えて返す
+function withPlan(D, run) {
+  Object.assign(run, { lastPlan: null, hitCount: 0 });
+  run.air = plain(D.plan.draw(run));
+  return run;
+}
+
+// T-720 までに測った state の固定の値と比べるために、T-721 で足した3つのキーを外す（state を書き換える）
+function dropPlan(state) {
+  for (const k of ['air', 'lastPlan', 'hitCount']) delete state[k];
+}
+
+module.exports = { offerPlan, pinTheme, noRules, withPlan, dropPlan };

@@ -8,16 +8,18 @@ import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 const { loadEngine } = require('../helpers/engine.js');
+const { noRules } = require('../helpers/plan.js'); // T-721（企画書16.9）
 const { plain } = require('../helpers/spring-rows.js');
 const { draftOf, unpick, closeBooking } = require('../helpers/booking.js');
 const T609 = require('./fixtures/t609-save.json'); // スロットのない版で書いた保存
 
 function engineWith(patch) {
   const D = loadEngine();
+  noRules(D.config); // T-721（企画書16.9）：ここではいつもの年の数だけを見る（企画の決まりを入れた数は plan-t721.test.mjs）
   patch(D.config);
   return D;
 }
-const Dopa = loadEngine();
+const Dopa = engineWith(() => {});
 const U = Dopa.engine;
 const B = Dopa.booking;
 const config = structuredClone(Dopa.config);
@@ -89,6 +91,8 @@ test('(1) 1回目の決定で回る：bookingSpun だけが出て、選んだ歌
     back.rng = s.rng;
     back.counts.spins.booking = 0;
     back.counts.spins.bookingReach = 0;
+    assert.equal(back.hitCount, e.count); // T-721：当たった組の数
+    back.hitCount = 0;
     assert.deepEqual(back, plain(s));
     assert.deepEqual(plain(U.actions(r.state)), [{ type: 'proceed' }]);
     const a = s.booking.rows[0].cards[0].singerId;
@@ -187,7 +191,7 @@ test('(3) 札に出した確率どおりに当たり、外れのうち reachRate
     const t = { n: 0, hit: 0, reach: 0 };
     for (const s0 of start) {
       const s = plain(step(s0, { type: 'pickTier', tier: tier.key }).state);
-      for (let k = 0; k < 15; k += 1) { // T-708：14 → 15（おすすめの会社の指名の歌手が、列でまとめて選んでも残るぶん、その列の札が減った）
+      for (let k = 0; k < 16; k += 1) { // T-721：15 → 16（同じ理由）。T-708：14 → 15（おすすめの会社の指名の歌手が、列でまとめて選んでも残るぶん、その列の札が減った）
         s.rng = (s0.rng + k * 2654435761) >>> 0;
         for (const x of step(s, { type: 'proceed' }).state.booking.spins) {
           if (x.tier !== tier.key) continue;

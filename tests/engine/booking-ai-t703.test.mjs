@@ -8,9 +8,11 @@ import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 const { loadEngine } = require('../helpers/engine.js');
+const { noRules } = require('../helpers/plan.js'); // T-721（企画書16.9）
 const { draftOf, pickAt, closeBooking } = require('../helpers/booking.js');
 
 const Dopa = loadEngine();
+noRules(Dopa.config); // T-721（企画書16.9）：イベント枠の効き目が出る、合う相手のいる企画の年で見る
 const U = Dopa.engine;
 const S = Dopa.sim;
 const config = structuredClone(Dopa.config);
@@ -22,6 +24,7 @@ const FEATURE = config.booking.feature;
 
 function engineWith(patch) {
   const D = loadEngine();
+  noRules(D.config);
   patch(D.config);
   return D;
 }

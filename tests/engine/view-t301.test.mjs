@@ -10,6 +10,7 @@ import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 const { loadEngine, noPreselect } = require('../helpers/engine.js');
+const { offerPlan } = require('../helpers/plan.js'); // T-721（企画書16.9）
 
 const Dopa = loadEngine();
 const U = Dopa.engine;
@@ -199,11 +200,11 @@ test('(m2) plan.hosts[].leftAfter：その司会で proceed したあとの budg
     const base = toPlan(QUIET.engine, seed);
     const left0 = leftOf(QUIET.engine, base);
     // 残りをそのまま・いちばん高い司会の代金より少し少なく・0・マイナスにして、払えない司会を作る
-    const costs = Dopa.config.plan.hosts.map((h) => h.cost);
+    const costs = Dopa.config.plan.hosts.filter((h) => base.air.hosts.includes(h.id)).map((h) => h.cost); // T-721：今年の3人
     for (const diff of [0, Math.max(...costs) - 0.1 - left0, -left0, -left0 - 1]) {
       const s = addMeeting(base, diff);
       const v = QUIET.engine.view(s).plan;
-      assert.equal(v.hosts.length, Dopa.config.plan.hosts.length);
+      assert.equal(v.hosts.length, 3);
       for (const h of v.hosts) {
         assert.equal(typeof h.leftAfter, 'number');
         assert.equal(h.leftAfter, r1(leftOf(QUIET.engine, s) - h.cost), `seed ${seed} ${h.id}`); // いまの残り − 司会の代金

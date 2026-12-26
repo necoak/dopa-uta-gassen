@@ -219,7 +219,7 @@
     //   label：持ち味の名前（表の「持ち味」の列）。short：札に出す短い字（traitShortMax 字まで）。text：効き目の一文（くわしい面に出す。表の「効き目」の列）。
     //   debutWeight：途中でデビューする新人の持ち味を引くときの重み（名前の流れで、名前を全部引いたあとに引く。singers.drawTrait）。
     //   effect：効き目の大きさ（docs/api.md 11.7 (u3) の表の形。T-617 の2回目で式に足した。値はどれも仮で、sim で決める）。
-    //     clutch  { value }          show.gradeProbs：失敗〜名演の確率を、それぞれ value の割合だけ1つ上の出来へ寄せる（テーマの effect.grade と同じ形。重ねて効く）
+    //     clutch  { value }          show.gradeProbs：失敗〜名演の確率を、それぞれ value の割合だけ1つ上の出来へ寄せる（イベント枠の効き目 booking.feature.grade と同じ形。重ねて効く）
     //     erratic { rate }           show.gradeProbs：失敗と伝説の名演の確率を × rate（残りの出来を同じ比で縮めて合計1に直す）
     //     scandal { weight, buzz, suspension }  trouble.rollLight：軽いトラブルが誰に起きるかの重みを × weight。週刊誌の報道のとき、話題性の上がり幅に ＋ buzz。
     //                                trouble.suspendPlan（T-706。企画書16.5・16.7）：活動自粛になる確率（trouble.suspension.rate）を × suspension。体調などの降板（trouble.risk）には効かない。
@@ -628,73 +628,176 @@
   };
 
   // =========================================================================
-  // 企画会議（企画書2節「1年の流れ」：番組のテーマ（強くなる世代とジャンルが変わる）と、司会（大物ほど視聴率に効くがギャラが高い）。
-  // 企画書4節「司会・演出・急な話の効き目」。T-104）。id・名前・数値は見本 docs/mock/screen-flow.html の THEMES・HOSTS（名前は架空）。
-  // 効き目の数値（effect・boost）は T-108（視聴率）が使う。数値はすべて仮（M1 で決める）
+  // 企画会議（企画書16.9「毎年ちがう企画会議」。D-088。docs/api.md 12.10。T-721）。式は src/engine/plan.js（出し方・効き方・文）。
+  // 企画会議は「今年のルールを選ぶ」場：毎年ちがう空気・3つの企画・3人の司会（state.air）から1つずつ選ぶ。
+  //   airs   … 今年の空気（企画書16.9「8種ほど」）。8年で1回ずつ回る。themes は合う企画（どの空気にも2つ以上、そのうち need のないものが1つ以上）
+  //   themes … 企画。1つの企画 ＝ 決まり（rules）だけ。前にあった世代・出来・話題性の効き目はなくした（D-088 (d3)）
+  //     name 名前、big 大きい字、text 決まりの文、note どんな年か、oddsNote「この企画の年の出演交渉」がだれ・どの枠の数か
+  //     who  企画の相手 { genres?, tiers?, label } か null（どれか1つに当てはまれば相手。Dopa.singers.themeFit・★・イベント枠の効き目が見るのはこれだけ）
+  //     need その年に出せる条件：相手が顔ぶれに need 人以上いる（0 ならいつでも出せる）
+  //   hosts  … 司会。short は今年の方針の1行に出す短い名前。worth は「だいたい何ポイント分か」（おすすめ・sim の AI・ケチ進行の失うものの大きさ。
+  //     画面に出さない。gens は 上乗せ × その世代の重みの合計、roll は期待値、close は PM の試しの数から）。anchor はケチ進行の「司会を局アナに替える」の先で、毎年かならず出る
+  //   文の {…} は rules・need の数で埋める（plan.js の textOf。数を2か所に書かない）：{prob}・{value}・{times}・{atLeast} ははじめに出てくるその数、
+  //     {pct} は確率を % にした数（odds なら、その札の当たりの確率を何倍かにしたあと）、{price} は代金の言い方（半額・○割引）、{miss} は外れで下がる数、{need} は相手の人数の下限
+  //   決まり rules の種類（kind。効くところは plan.js の頭の注）：
+  //     odds       出演交渉の札とスロット：who の歌手・rows の行・tiers の段（書いた条件の全部に当てはまる札）の、当たりの確率 × prob・上乗せ × value。prob 0 は当たりなし
+  //     hits       出演交渉で atLeast 組以上当たると、番組全体に value（%ポイント）
+  //     close      接戦ボーナス（show.close.per）× times
+  //     stagePrice 演出の代金 × times
+  //     rating     番組全体に value（%ポイント。世代の取りこぼしの係数の前）
+  //     gens       その世代の数字に value（%ポイント。同じ）
+  //     roll       本番の始めのくじ：prob で hit、外れで miss を番組全体に（効くのは T-722 から）
+  //   offer … 出し方：themes・hosts は出す数、fits は3つのうち空気に合う企画の数（どちらかをくじで）、cheapHost は「局アナのほかの1人」の出演料の上限（億円）、
+  //     stream は乱数の流れの名前（本筋の乱数は引かない）
+  //   bonus … 番組全体への上乗せ（%ポイント）：air 今年の空気に合う企画、repeat 去年と同じ企画（効くのは T-722 から）。見本の +3・−2 ではなく弱い数から（D-088 (d1)）
+  //   probMax … 決まりを入れたあとの当たりの確率の上限
+  // 数はすべて仮（T-723 で決める）
   // =========================================================================
+  const ENKA_KAYO = { genres: ['enka', 'kayo'], label: '演歌・歌謡曲' };
+  const HEISEI = { genres: ['y90', 'y00'], label: '90年代・2000年代' };
+  const ROOKIE = { tiers: ['rookie'], label: '初出場' };
   const plan = {
-    // テーマ。effectTexts は画面に出す効き目の文（view の plan.themes[].effects）。effect は T-108 が使う数値。
-    // T-603（企画書15.5「これを選ぶと何が有利か（だれに効くか）を一言で」。docs/api.md 11.2 (q6)）：effectTexts を「だれに何が効くか」の文に直し、
-    // favors（だれに効くかの短い文。view の plan.themes[].favors と policy.theme.favors・policy.line）を足した。数値（effect）は変えない。
-    // effectTexts の1つ目は effect.generations、2つ目は effect.grade か effect.buzz の言い直し（世代・ジャンル・格の字は effect と同じ）
-    // T-619（宿題 H-061 (2)。D-072）：effectTexts と favors で、2つのジャンルの並びの書き方を「演歌/歌謡曲」「90/2000年代」にそろえた（札の幅に収まる短い形）
-    //   generations：その世代の見ている人の割合に足す（%ポイント）
-    //   grade：そのジャンル（genres）か格（tiers）の歌手の出来の上振れ（本番の出来のスロットで、よい出来に寄せる割合）
-    //   buzz：そのジャンル（genres）か格（tiers）の歌手の話題性に足す（出場歌手の発表のとき）
-    //   使わない欄は null
+    airs: [
+      { key: 'showa', label: '昭和レトロが大流行', text: '純喫茶に行列、歌謡曲のレコードが売れている', themes: ['tear', 'rivalry'] },
+      { key: 'heisei', label: '平成ブームが止まらない', text: '厚底の靴と着メロが帰ってきた', themes: ['heisei', 'open'] },
+      { key: 'oshi', label: '推し活の年', text: '10代・20代がテレビの前に戻ってきた', themes: ['next', 'open', 'all'] },
+      { key: 'viral', label: '短い動画から大ヒットが続出', text: '無名の歌手が一晩で有名になる', themes: ['next', 'longshot'] },
+      { key: 'family', label: '家族でテレビを見る年', text: '三世代で楽しめる番組が人気', themes: ['tear', 'all'] },
+      { key: 'poor', label: 'どこも財布のひもが固い', text: '派手な番組は「もったいない」と言われがち', themes: ['longshot', 'all'] },
+      { key: 'rich', label: '景気がいい年', text: 'スポンサーもお客も、派手なものを待っている', themes: ['finale', 'set'] },
+      { key: 'music', label: '歌番組の当たり年', text: '各局の歌番組が軒並み好調', themes: ['finale', 'longshot', 'rivalry'] },
+    ],
     themes: [
       {
         id: 'tear',
         name: '涙と感動の名曲',
-        effectTexts: ['50代以上の視聴者 ＋', '演歌/歌謡曲の出来 ＋'],
-        favors: '50代以上・演歌/歌謡曲が強い',
-        effect: {
-          generations: { g50: 1.0, g60: 1.0, g70: 1.0 }, // 仮（M1 で決める）
-          grade: { genres: ['enka', 'kayo'], tiers: null, value: 0.05 }, // 仮（M1 で決める）
-          buzz: null,
-        },
+        big: '演歌×{value}',
+        text: '演歌・歌謡曲の歌手は、当たりの上乗せが{value}倍',
+        note: '演歌・歌謡曲の歌手で勝負する年',
+        oddsNote: '演歌・歌謡曲の歌手の数',
+        who: ENKA_KAYO,
+        need: 3,
+        rules: [{ kind: 'odds', who: ENKA_KAYO, value: 2 }],
       },
       {
         id: 'heisei',
         name: '平成リバイバル',
-        effectTexts: ['30代〜40代の視聴者 ＋', '90/2000年代の話題 ＋'],
-        favors: '30代〜40代・90/2000年代が強い',
-        effect: {
-          generations: { g30: 1.0, g40: 1.0 }, // 仮（M1 で決める）
-          grade: null,
-          buzz: { genres: ['y90', 'y00'], tiers: null, value: 5 }, // 仮（M1 で決める）
-        },
+        big: '平成×{value}',
+        text: '90年代・2000年代の歌手は、当たりの上乗せが{value}倍',
+        note: '90年代・2000年代の歌手で勝負する年',
+        oddsNote: '90年代・2000年代の歌手の数',
+        who: HEISEI,
+        need: 3,
+        rules: [{ kind: 'odds', who: HEISEI, value: 2 }],
       },
       {
         id: 'next',
         name: '次世代ブレイク',
-        effectTexts: ['10代〜20代の視聴者 ＋', '初出場の話題 ＋＋'],
-        favors: '10代〜20代・初出場が強い',
-        effect: {
-          generations: { g10: 1.0, g20: 1.0 }, // 仮（M1 で決める）
-          grade: null,
-          buzz: { genres: null, tiers: ['rookie'], value: 10 }, // 仮（M1 で決める。見本の「＋＋」なので heisei の倍）
-        },
+        big: '初出場{prob}倍',
+        text: '初出場の歌手は、当たりの確率が{prob}倍',
+        note: '初出場の歌手に賭ける年',
+        oddsNote: '初出場の歌手の数',
+        who: ROOKIE,
+        need: 3,
+        rules: [{ kind: 'odds', who: ROOKIE, prob: 2 }],
+      },
+      {
+        id: 'finale',
+        name: '大トリ一本勝負',
+        big: '大トリ×{value}',
+        text: '大トリは、当たりの確率が{prob}倍・上乗せが{value}倍。ほかの枠は当たりなし',
+        note: '回すのは大トリの1回だけ',
+        oddsNote: '大トリの数。ほかの枠は当たりなし',
+        who: null,
+        need: 0,
+        rules: [
+          { kind: 'odds', rows: ['ootori'], prob: 2, value: 3 },
+          { kind: 'odds', rows: ['openers', 'midpoint', 'feature', 'tori'], prob: 0 },
+        ],
+      },
+      {
+        id: 'longshot',
+        name: '大穴まつり',
+        big: '大穴{pct}%',
+        text: '大穴の当たりの確率が{prob}倍（{pct}%）。本命は当たりなし',
+        note: '手堅い本命が使えない年',
+        oddsNote: 'どの枠もこの数',
+        who: null,
+        need: 0,
+        rules: [
+          { kind: 'odds', tiers: ['longshot'], prob: 2 },
+          { kind: 'odds', tiers: ['favorite'], prob: 0 },
+        ],
+      },
+      {
+        id: 'open',
+        name: '歌い出し勝負',
+        big: 'はじめ{prob}倍',
+        text: 'はじめの2組は、当たりの確率が{prob}倍',
+        note: 'はじめの2組で大穴をねらう年',
+        oddsNote: 'はじめの2組の数',
+        who: null,
+        need: 0,
+        rules: [{ kind: 'odds', rows: ['openers'], prob: 2 }],
+      },
+      {
+        id: 'all',
+        name: '全員が主役',
+        big: '{atLeast}組で+{value}',
+        text: '{atLeast}組以上当たると、番組全体に +{value}',
+        note: '当たりの数をそろえる年。本命が光る',
+        oddsNote: 'いつもの年と同じ数',
+        who: null,
+        need: 0,
+        rules: [{ kind: 'hits', atLeast: 4, value: 2 }],
+      },
+      {
+        id: 'rivalry',
+        name: '朱銀ガチ対決',
+        big: '接戦×{times}',
+        text: '朱組と銀組の接戦の上乗せが{times}倍',
+        note: '朱組と銀組の力をそろえると大きい年',
+        oddsNote: 'いつもの年と同じ数',
+        who: null,
+        need: 0,
+        rules: [{ kind: 'close', times: 1.5 }],
+      },
+      {
+        id: 'set',
+        name: '豪華セット大作戦',
+        big: '演出 {price}',
+        text: '演出の代金が{price}',
+        note: '歌手より演出にお金を使う年',
+        oddsNote: 'いつもの年と同じ数',
+        who: null,
+        need: 0,
+        rules: [{ kind: 'stagePrice', times: 0.5 }],
       },
     ],
-    // 司会。cost はギャラ（億円。使ったお金に入る）、boost は全体の視聴率の上乗せ（%ポイント。T-108）、memo は画面に出す説明。short は今年の方針の1行（policyTexts.host）に出す短い名前（T-603）。
-    // anchor：ケチ進行の「司会を局アナに替える」で替える先（T-106）。払える司会がないときは、いちばん安い司会だけ選べる（T-104）
+    // 司会（名前は架空）。cost は出演料（億円）。払える司会がないときは、いちばん安い司会だけ選べる（T-104）
     hosts: [
-      { id: 'big', name: '大物司会者 天野まさる', short: '天野まさる', cost: 2.0, boost: 1.5, memo: '全体の視聴率 ＋1.5。ギャラが高い', anchor: false }, // 仮（見本の値）
-      { id: 'pop', name: '人気アナ 早瀬あかり', short: '早瀬あかり', cost: 0.8, boost: 0.7, memo: '全体の視聴率 ＋0.7', anchor: false }, // 仮（見本の値）
-      { id: 'ana', name: '局アナ（若手）', short: '局アナ（若手）', cost: 0.2, boost: 0, memo: '安い。視聴率の上乗せはない', anchor: true }, // 仮（見本の値）
+      { id: 'big', name: '大物司会者 天野まさる', short: '天野まさる', cost: 2.0, anchor: false, text: '全体 +{value}', worth: 1.5, rules: [{ kind: 'rating', value: 1.5 }] },
+      { id: 'actress', name: '女優 白石のぞみ', short: '白石のぞみ', cost: 1.4, anchor: false, text: '50代以上 +{value}', worth: 1.0, rules: [{ kind: 'gens', gens: ['g50', 'g60', 'g70'], value: 2 }] },
+      { id: 'idol', name: '元アイドル 月野', short: '月野', cost: 1.1, anchor: false, text: '10〜30代 +{value}', worth: 1.0, rules: [{ kind: 'gens', gens: ['g10', 'g20', 'g30'], value: 3 }] },
+      { id: 'doku', name: '毒舌芸人 黒部', short: '黒部', cost: 1.0, anchor: false, text: '{pct}%で全体 +{hit}、外れで −{miss}', worth: 0.8, rules: [{ kind: 'roll', prob: 0.35, hit: 4, miss: -1 }] },
+      { id: 'pop', name: '人気アナ 早瀬あかり', short: '早瀬あかり', cost: 0.8, anchor: false, text: '全体 +{value}', worth: 0.7, rules: [{ kind: 'rating', value: 0.7 }] },
+      { id: 'twin', name: '双子の漫才師', short: '双子の漫才師', cost: 0.6, anchor: false, text: '接戦の上乗せ ×{times}', worth: 0.5, rules: [{ kind: 'close', times: 1.25 }] },
+      { id: 'ana', name: '局アナ（若手）', short: '局アナ（若手）', cost: 0.2, anchor: true, text: '上乗せなし', worth: 0, rules: [] },
     ],
+    offer: { themes: 3, hosts: 3, fits: [1, 2], cheapHost: 1.1, stream: 'plan' },
+    bonus: { air: 1, repeat: -1 },
+    probMax: 0.95,
+    texts: { half: '半額', off: '{n}割引' }, // {price} の言い方
     // proceed が出せない理由（view の plan.blockers）
     blockers: {
-      theme: 'テーマを選んでいない',
+      theme: '企画を選んでいない',
       host: '司会を選んでいない',
     },
-    // 今年の方針の1行（企画書15.5「テーマ：涙と感動の名曲（50代以上・演歌/歌謡曲が強い）｜司会：早瀬あかり｜目標 28%」。
-    // docs/api.md 11.2 (q5) の view の policy.line。T-603）。テーマを決めたら theme、決める前は none。司会は決めたあとだけ host（hosts の short）。
-    // 目標はいつも target（view の target を rating.decimals の桁で）。部品を sep でつなぐ。スポンサーの縛り（11.5 の binds）は T-612 で足す
+    // 今年の方針の1行（企画書15.5・16.9。docs/api.md 12.10 の view の policy.line）。企画を決めたら theme（{big} は企画の大きい字）、決める前は none。
+    // 司会は決めたあとだけ host（hosts の short）。目標はいつも target（view の target を rating.decimals の桁で）。部品を sep でつなぐ
     policyTexts: {
-      theme: 'テーマ：{theme}（{favors}）',
-      none: 'テーマはまだ決めていない',
+      theme: '企画：{theme}（{big}）',
+      none: '企画はまだ決めていない',
       host: '司会：{host}',
       target: '目標 {target}%',
       sep: '｜',
@@ -759,7 +862,7 @@
     //   重み ＝ ギャラの相場（億円）× weights.fee ＋（100 − 安定度）× weights.instability
     //   相場は 0.2〜1.5億円、安定度は 10〜95 なので、0.02 で2つがほぼ同じ強さになる。仮（T-708 で決める）
     //   stream：別の乱数の流れの名前（show.rivalYear の stream と同じ形。数値ではない）。本筋の乱数は引かない
-    //   place：枠を問わない指名の歌手を、声がけ会議を開いたときに入れておく枠（前から順に、空いている最初の枠）。テーマに合う歌手なら、先にイベント枠を見る。
+    //   place：枠を問わない指名の歌手を、声がけ会議を開いたときに入れておく枠（前から順に、空いている最初の枠）。企画に合う歌手なら、先にイベント枠を見る。
     //     トリ・大トリを後ろに置くのは、「人気の高い順」のおすすめを崩さないため。T-708 で中締めから → はじめの2組から：前の山の中締めに入ると、番組が強くなる年が多かった
     //     （企画書15.6「使うと損もある」）
     nominate: {
@@ -808,14 +911,15 @@
 
   // =========================================================================
   // 声がけ会議（企画書16.2・16.3・16.7。docs/api.md 12.2。D-073〜D-075。T-703）。式は src/engine/booking.js、曲順の位置は show.js の slotIndex。
-  // slots は曲順の前からの並び（どのテーマでも6つ）。label は画面に出す名前、short は札の字。
+  // slots は曲順の前からの並び（どの企画でも6つ）。label は画面に出す名前、short は札の字。
+  // イベント枠の一言は、企画に合う相手がいない企画の年（config.plan.themes の who が null）は note の代わりに noteFree（docs/api.md 12.10）。
   // 声がけの額（年の初めの相場 base は歌手の相場 fee）：
   //   声がけ料 deposit ＝ base × depositRate（声がけ会議の確定で払う）
   //   残り     rest    ＝ base × totalRate − deposit（確定のときに取り分け、出場歌手の発表で払う）。どちらも money.decimals の桁で丸める
   //   持ち味「引く手あまた」の歌手は、depositRate と totalRate の両方に singer.traits の effect.bookingRate を掛ける（D-074 (b15)）
   // イベント枠の効き目（feature。企画書16.2「テーマに合う歌手をイベント枠に入れると、本番での効き目が大きい」。D-074 (b2)）：曲順のイベント枠の位置
-  //   （show.slotIndex の featureSlot）で歌う歌手がテーマに合う（Dopa.singers.themeFit）とき、声がけしていなくても効く。式は show.js の gradeProbs・stageFor：
-  //   grade  出来：失敗〜名演の確率を、それぞれこの割合だけ1つ上の出来へ寄せる（持ち味 closer の value と同じ形。テーマ・持ち味に重ねて効く）
+  //   （show.slotIndex の featureSlot）で歌う歌手が今年の企画に合う（Dopa.singers.themeFit）とき、声がけしていなくても効く。式は show.js の gradeProbs・stageFor：
+  //   grade  出来：失敗〜名演の確率を、それぞれこの割合だけ1つ上の出来へ寄せる（持ち味 closer の value と同じ形。持ち味に重ねて効く）
   //   rating 視聴率：その歌手の時間の数字に足す（%ポイント。演出の stage.options の effect.value と同じ物差し）
   //   T-708 で grade 0.15 → 0.1、rating 1.0 → 0.5（I4 を下げる向き）。理由：grade は「大トリの貫禄」（closer 0.15）より少し弱く、rating はお金のかからない
   //   効き目なので、いちばん弱い演出（drone ＋1.2）と本命の当たり（＋1）より弱く。位置と歌手がかみ合った得は残る
@@ -823,21 +927,22 @@
   //   rows … 画面の5行。slots がその行で決まる枠（slots のキー）で、選べる数 ＝ 枠の数。note は行の見出しの補足
   //   cards … 1行の札の上限（「各枠で3人まで」）
   //   tiers … 札の段（行の中の人気の高い順）。prob は当たりの確率、value は当たりの上乗せ（%ポイント）、symbol はそのときのリールの目。どちらも仮（T-708 で決める）
-  //   build … 候補の作り方の行の並び。first は1枚目を入れる順（人気の高い人から。イベント枠はテーマに合う人なのでいちばん先）、shrink は顔ぶれが足りない年に札を減らす順
+  //   build … 候補の作り方の行の並び。first は1枚目を入れる順（人気の高い人から。イベント枠は企画に合う人なのでいちばん先）、firstFree は企画に合う相手がいない
+  //     企画の年の順（いちばん人気の歌手がイベント枠に入って、大トリが弱くならないように。docs/api.md 12.10）、shrink は顔ぶれが足りない年に札を減らす順
   //   spin … スロットの目の種類（reels の決め方は booking.js の spinOf）と、外れたときにリーチ（はじめの2つがその段の目でそろう）になる割合（仮。見本 docs/mock/singer-pick.html の値）
-  //   labels … ひと言の札。並びが優先順で、当てはまるものを labelMax 個まで（イベント枠の行だけ「テーマに合う」を先頭に）。text は「くわしく」の説明。
+  //   labels … ひと言の札。並びが優先順で、当てはまるものを labelMax 個まで（イベント枠の行だけ「企画に合う」を先頭に）。text は「くわしく」の説明。
   //     offerText は秋の打診の札だけの説明（なければ text のまま）。急上昇の予感は、出演交渉のあと年末まで起きる（calendar.js の rollAmbient）ので、秋は
   //     「先に決めておけば」を言わない（値上がりの得は、春の声がけの得。T-708）
-  //     when は書いてある条件のどれか1つに当てはまれば付く：traits 持ち味、buzz 勢いがこれ以上、gens いちばん届く世代、tiers 格、themeFit 今年のテーマに合う、
+  //     when は書いてある条件のどれか1つに当てはまれば付く：traits 持ち味、buzz 勢いがこれ以上、gens いちばん届く世代、tiers 格、themeFit 今年の企画に合う、
   //     stability 安定度がこれ以上。持ち味8つがどれかの札に入るので、どの歌手にも1つ以上付く。数は仮
   //     急上昇の予感（surge）の条件は、急上昇の相手の重み（momentumKinds の surge.likely）も見る
   // おすすめ（開いたときに選ばれている声がけ。企画書16.2 の最後の行・15.3・16.8。D-076 (1)。config.sim と sim.js は読まない＝sim の balanced の AI と同じにしない）。
   //   どの行も、その行の札の中から選ぶ：
   //   使える額 ＝ 予算の合計 × share（予算の残りのほうが少なければ残り）。1組の額は 声がけ料 ＋ 残り
   //   (0) 契約したスポンサーの指名の歌手（使える額に収まらなくても入れる。T-707。どの行にいるかは binds.js の nominations）
-  //   (1) イベント枠（(0) で埋まっていなければ）に、今年のテーマに合う歌手（Dopa.singers.themeFit）のうち、使える額に収まるいちばん人気の高い歌手
+  //   (1) イベント枠（(0) で埋まっていなければ）に、今年の企画に合う歌手（Dopa.singers.themeFit）のうち、使える額に収まるいちばん人気の高い歌手
   //   (2) ほかの行を後ろ（大トリ）から前へ順に、行の中の人気の高い順に見て、使える額の残りに収まる最初の歌手（(1) の歌手がいないイベント枠も同じ）。
-  //       収まる人がいない行は、その行のいちばん安い人が予算の残りに収まるならその人、収まらなければ空けておく
+  //       T-721（docs/api.md 12.10）：企画の決まりで当たりなしになった札は、その行のほかの札のあとに見る。収まる人がいない行は、その行のいちばん安い人が予算の残りに収まるならその人、収まらなければ空けておく
   //   (1)(2) では、選ぶと残りの席が、契約した会社の出演の要求の足りない組数の合計を下回る歌手は飛ばす（T-707。おすすめのまま進めれば約束を守れるように）
   // slots の note：枠の意味の一言（企画書16.2「枠ごとの意味」。D-078 (4)。view の booking.slots[].note。T-704 で画面の定数から移した）
   // 約束を破ると（企画書16.3・16.7。docs/api.md 12.3。T-704。式は booking.js。値はどれも仮＝T-708 で決める）：
@@ -855,16 +960,16 @@
       { key: 'opener1', label: 'はじめの1組目', short: '1組目', note: '番組の入り。視聴率の立ち上がり' },
       { key: 'opener2', label: 'はじめの2組目', short: '2組目', note: '番組の入り。視聴率の立ち上がり' },
       { key: 'midpoint', label: '中締め', short: '中締め', note: '前半の山' },
-      { key: 'feature', label: 'イベント枠', short: 'イベント', note: 'テーマの見せ場。★テーマの歌手だと効き目が大きい' },
+      { key: 'feature', label: 'イベント枠', short: 'イベント', note: '企画の見せ場。★企画に合う歌手だと効き目が大きい', noteFree: '番組の見せ場' },
       { key: 'tori', label: 'トリ', short: 'トリ', note: 'いちばん見られる2組の1組目' },
       { key: 'ootori', label: '大トリ', short: '大トリ', note: '最後の1組。いちばん見られる2組' },
     ],
-    featureSlot: 'feature', // テーマの見せ場の枠（slots のキー）
+    featureSlot: 'feature', // 企画の見せ場の枠（slots のキー）
     // 企画書16.8「はじめの2組（3人から2人）・中締め・イベント枠・トリ・大トリ（3人から1人）」（上の注。T-716）
     rows: [
       { key: 'openers', label: 'はじめの2組', note: '3組から2組', slots: ['opener1', 'opener2'] },
       { key: 'midpoint', label: '中締め', note: '前半の山', slots: ['midpoint'] },
-      { key: 'feature', label: 'イベント枠', note: 'テーマの見せ場', slots: ['feature'] },
+      { key: 'feature', label: 'イベント枠', note: '企画の見せ場', noteFree: '番組の見せ場', slots: ['feature'] },
       { key: 'tori', label: 'トリ', note: '最後から2組目', slots: ['tori'] },
       { key: 'ootori', label: '大トリ', note: 'いちばん見られる', slots: ['ootori'] },
     ],
@@ -877,6 +982,7 @@
     ],
     build: {
       first: ['feature', 'ootori', 'tori', 'midpoint', 'openers'],
+      firstFree: ['ootori', 'tori', 'midpoint', 'feature', 'openers'],
       shrink: ['midpoint', 'feature', 'tori', 'ootori', 'openers'],
     },
     spin: { symbols: ['note', 'star', 'seven', 'heart'], reachRate: 0.45 }, // 仮（上の注）
@@ -888,7 +994,7 @@
       { key: 'young', label: '若者に人気', text: '10代・20代によく届く', when: { traits: ['youth'], gens: ['g10', 'g20'] } },
       { key: 'everyone', label: '全世代に人気', text: 'どの世代にも少しずつ届く', when: { traits: ['broad'] } },
       { key: 'veteran', label: '重鎮', text: '出場を重ねた大御所か、大トリの貫禄がある歌手', when: { traits: ['closer'], tiers: ['veteran'] } },
-      { key: 'theme', label: 'テーマに合う', text: '今年のテーマに合う。イベント枠なら効き目が大きい', when: { themeFit: true } },
+      { key: 'theme', label: '企画に合う', text: '今年の企画に合う。イベント枠なら効き目が大きい', when: { themeFit: true } },
       { key: 'steady', label: '安定感', text: '安定度が高く、降板しにくい', when: { traits: ['thrifty'], stability: 70 } },
     ],
     depositRate: 0.3, // 企画書16.3「3割ほど」。動かさない（D-075）
@@ -898,8 +1004,9 @@
     move: { fixed: 0.3, restRate: 0.5, moodGrade: 0.2 }, // 枠を動かしたとき（上の注）。仮（T-708 で決める）
     release: { rate: 0.5, refusal: 0.25 }, // 声がけを外したとき（上の注）。仮（T-708 で決める）
     texts: {
-      recommend: 'イベント枠はテーマに合う歌手、ほかはその行の人気の高い歌手（予算の範囲で）',
-      recommendNominee: 'スポンサーの指名の歌手を先に、ほかはテーマと人気から（予算の範囲で）', // T-707：指名の歌手がいる年
+      recommend: 'イベント枠は企画に合う歌手、ほかはその行の人気の高い歌手（予算の範囲で）',
+      recommendFree: 'その行の当たりのある札から、人気の高い歌手（予算の範囲で）', // T-721：企画に合う相手がいない企画の年
+      recommendNominee: 'スポンサーの指名の歌手を先に、ほかは企画と人気から（予算の範囲で）', // T-707：指名の歌手がいる年
       recommendNone: '予算が少ないので、声がけは見送る',
     },
   };
@@ -910,10 +1017,9 @@
   // 同じにしない簡単な決まり。config.sim と src/engine/sim.js は読まない）。決まりの式は money.js の recommend*（企画会議・スポンサー・演出）。
   // どれも本筋の乱数（state.rng）を引かず、残りの予算で払える（おすすめだけで cut に入らない）。
   // T-708 で作り直した（主ボタンだけで進める人の5年続投が 1.9% だったため。PO の目標 20〜35%）。
-  //   テーマ：顔ぶれ（年の始めの全員）のうち、そのテーマに合う歌手（Dopa.singers.themeFit。view の singers[].themeFit と同じ定義）が
-  //           いちばん多いテーマ。同じ人数なら、シードと年で決まるくじ（theme.stream は乱数の流れの名前。sponsor.nominate の stream と同じ形）。
-  //           1年目は3つとも7人（顔ぶれの作り方）なので、いつもくじになる（前は plan.themes の並びで前＝1年目はいつも涙と感動だった）
-  //   司会：残りの予算 × host.share 以下の出演料の司会のうち、視聴率の上乗せ（boost）がいちばん大きい司会（同じなら安い司会）。
+  //   企画：今年の空気に合う企画（docs/api.md 12.10。T-721）。2つあれば、去年と同じでないほう → 合う相手の多いほう（相手のいない企画は 0 人）→ 並びの前
+  //   司会：残りの予算 × host.share 以下の出演料の司会のうち、worth（だいたい何ポイント分か）がいちばん大きい司会（同じなら安い司会）。
+  //         当たり外れのある司会（rules の roll）はおすすめにしない（賭けは自分で選ぶもの）
   //         1人もいなければ、いちばん安い司会（plan.hosts の cost の最小）
   //   スポンサー：協賛（add）の大きい順に sponsor.max 社。ただし、人気の低い歌手（人気の順位が、顔ぶれの人数 × weakFrom より後ろ）を指名する会社は、
   //               協賛を weakCost（億円）だけ少なく見る（後回しになる。急ぎの代わり spare は出さない）。どの会社の縛りも春の候補で果たせる（booking.candidates の
@@ -928,13 +1034,12 @@
     // tests/helpers/engine.js の m5Values（M5 の値のエンジン）は空にして、T-605 までの「何も選んでいない」開き方に戻す
     // T-703：声がけ（企画書16.2 の最後の行「開いたときにおすすめの声がけが選ばれた状態にし、主ボタン1回で進める」・16.8）。決まりは config.booking の頭の注
     preselect: ['plan', 'sponsor', 'booking', 'stage'],
-    theme: { stream: 'recommendTheme' },
     host: { share: 0.35 }, // 仮。予算 2〜6億円で、2・3億円は局アナ、4・5億円は人気アナ、6億円は大物（balanced の AI は 3億円から大物）
     sponsor: { weakFrom: 0.5, weakCost: 3.5 }, // 仮（T-708）。顔ぶれの下半分を指名する会社は、3.5億円少なく見る
     stage: { share: 0.9 }, // 仮。T-708 で 0.5 → 0.9（主ボタンだけの人の5年続投は 0.5 で 8.5%、0.9 で 26.8%。1000人）。1割は、急な話・代役の備えに残す
     texts: {
-      plan: '合う歌手がいちばん多いテーマ（同じ数ならくじ）と、予算の3分の1ほどで呼べる司会',
-      planCheap: '合う歌手がいちばん多いテーマ（同じ数ならくじ）と、安い司会（予算が少ない）',
+      plan: '今年の空気に合う企画と、予算の3分の1ほどで呼べる司会',
+      planCheap: '今年の空気に合う企画と、安い司会（予算が少ない）',
       sponsor: '協賛の大きい2社。人気の低い歌手を指名する会社は後回し',
       stage: '残りの9割までで、安い演出から',
       stageNone: '残りが少ないので、演出は見送る',
@@ -1260,7 +1365,7 @@
   // =========================================================================
   const announce = {
     // 発表で話題性が動く幅（出場者それぞれの話題性に足す。企画書2節。見本の画面の文「初出場は話題になりやすい」）。
-    // all は出場者みんな、rookie は初出場（格 rookie）にさらに足す。企画会議のテーマの effect.buzz もここで足す。動いたあとは singer.statRange に収める
+    // all は出場者みんな、rookie は初出場（格 rookie）にさらに足す。動いたあとは singer.statRange に収める
     buzz: { all: 2, rookie: 5 },
     // 他局の反応（view の announce.rivalReaction）。注目度（出場者の話題性の平均。整数）が minBuzz 以上の、上から見て最初の文（架空）
     rivalReactions: [
@@ -1291,10 +1396,10 @@
   // =========================================================================
   // ケチ進行（企画書2節「ケチ進行」、D-019、docs/api.md 4.4節）。削り方の種類、戻るお金、並びの式（T-106）。
   // 削り方は、予算の残りが0を割っているあいだだけ、そのとき削れるものを並べる：
-  //   host     … 司会を局アナ（plan.hosts の anchor）に替える。戻るお金はギャラの差。失うのは司会の上乗せ（boost の差）
+  //   host     … 司会を局アナ（plan.hosts の anchor）に替える。戻るお金はギャラの差。失うのは司会の効き目（大きさは plan.hosts の worth の差、文は司会の text）
   //   singer   … ギャラの高い出場者を、出場していない・断っていない安い歌手（相場どおり。断らない）に替える。
   //              ギャラの高い順の singerOptions 人を、安い順の歌手と1人ずつ組にする（見本の cutOptions）。戻るお金はギャラの差。失うのは人気の差
-  //   stage    … 選んだ演出を1つとりやめる。戻るお金は代金。失うのは効き目（effect.value）
+  //   stage    … 選んだ演出を1つとりやめる。戻るお金は払った代金（企画の決まりで半額の年は半額。T-721）。失うのは効き目（effect.value）
   //   guest    … 呼んだ急な話をとりやめる。戻るお金は出演料 − 違約金（guest.penalty）。失うのは本番の山場（guest の boost）
   //   reuseSet … セットを去年の使い回しにする（1年に1回）。戻るお金は reuseSet.gain。失うのは視聴率 reuseSet.ratingLoss（T-108 が使う）
   //   borrow   … ほかに削る手がないときだけ（D-019）。足りない分をちょうど前借りする（翌年の予算会議の額から引く。引くのは T-109）
@@ -1317,17 +1422,17 @@
     singerOptions: 3, // 「歌手を安い歌手に替える」を出す人数（ギャラの高い順。見本の値）。仮（M1 で決める）
     // 失うものの大きさ（点）の重み。仮（M1 で決める）
     loss: {
-      host: 1, // × 司会の boost の差（%ポイント）
+      host: 1, // × 司会の worth の差（%ポイント）
       stage: { all: 1, genres: 0.5, ootori: 0.3 }, // × 演出の effect.value（効く範囲が狭いほど軽い。target ごと）
       guest: 0.2, // × 急な話の boost（15分だけ効くので軽い）
       reuseSet: 1, // × reuseSet.ratingLoss
       singer: 0.03, // × 人気の差（下がる分だけ。上がるなら0）
     },
     // view の cut.options[].label・loss と cut.done の文（{from}・{to} は名前、{name} は演出・出演者の名前、{amount}・{penalty} は億円、
-    // {fromPop}・{toPop} は人気、{boost} は司会の上乗せの差、{effect} は演出の効き目の文）
+    // {fromPop}・{toPop} は人気、{effect} は司会・演出の効き目の文）
     texts: {
       host: '司会を{from}から{to}に替える',
-      hostLoss: '司会の視聴率の上乗せ（＋{boost}）がなくなる',
+      hostLoss: '司会の効き目（{effect}）がなくなる',
       singer: '{from} を {to} に替える',
       singerLoss: '人気 {fromPop}→{toPop}',
       stage: '演出「{name}」をとりやめる',
@@ -1365,7 +1470,7 @@
     start: 19 * 60 + 15,
     end: 23 * 60 + 45,
     curveStep: 3, // 分ごとの視聴率の点の間隔（分。見本は3分ごと）。仮
-    clamp: [5, 55], // 自局の視聴率を収める幅（%。見本の clamp(v, 5, 55)）。仮
+    clamp: [5, 95], // 自局の視聴率を収める幅（%）。T-721 で 55 → 95：大トリ一本勝負の大穴（+24）が上限で切れると、札の数がうそになる。大穴を必ず当てた 1450年で、最高 84.5%・70% を超える年が5%あった（docs/api.md 12.10 の案の 70 では切れる）。仮
     // ---- 視聴率のしくみ（企画書4節）。自局の数字 ＝ 世代ごとの数字を、世代の重みで足したもの ----
     // 世代ごとの「見ている人の割合」の重み（合計1。大晦日の夜は上の世代ほど多く見ている）。仮
     generationWeights: { g10: 0.1, g20: 0.11, g30: 0.13, g40: 0.15, g50: 0.16, g60: 0.17, g70: 0.18 },
@@ -1378,7 +1483,6 @@
     // 本番の出来（企画書5節：歌唱力が高いほどぶれが小さく、名演が出やすい）。
     //   出来の確率 ＝ grades の prob（歌唱力 skillMid の歌手の確率）× exp(tilt[出来] × x)、x ＝（歌唱力 − skillMid）÷ skillPer。合計1に直す。
     //   tilt が負の出来（失敗・普通）は歌唱力が高いほど減り、正の出来（好演〜伝説の名演）は増える（失敗に落ちるぶれが小さくなる）。
-    //   企画会議のテーマの effect.grade（そのジャンルか格の歌手）は、失敗〜名演の確率をそれぞれ value の割合だけ1つ上の出来へ寄せる。
     // value：出来が視聴率に足す分（%ポイント。見本 GRADES の v）。その組の時間のはじめに丸ごと効き、終わりには（1 − decay）倍まで弱まる。
     //   世代 g には value ×（flat ＋ reach[g] × reach）×（1 ＋ singer.lateGain × 進み）を足す（よい出来は届く世代にいっそう効く）。
     // points：審査の得点（Q4 の案 A：出来から決める。見本 GRADE_PTS）。仮
@@ -1430,15 +1534,19 @@
     //   closing 4.0 の理由：今年の話題（surged.closing）と同じ。トリ・大トリでは年の平均に約1ポイント
     lastStage: { value: 4.0, closing: 4.0 },
     // 接戦ボーナス（企画書4節：後半、2つの組の得点差が小さいほど、全世代の数字が上がる。見本 max(0, 6 − 差) × 進み）。
-    // ボーナス ＝ max(0, range − その組のあとの得点差) × per ×（その組の番号 ＋ 1）÷ 出場者の数。仮
+    // ボーナス ＝ max(0, range − その組のあとの得点差) × per × 企画と司会の決まり close の times（plan.js。T-721）×（その組の番号 ＋ 1）÷ 出場者の数。仮
     close: { range: 8, per: 0.8 },
     // 他局の裏番組（企画書4節：お笑い、格闘技、ドラマの一挙放送など。すべて架空）。時間帯ごとの数字（%）を points（時刻 at は0時からの分）で持ち、
     // あいだは直線でつなぐ。組み方や出来では変わらない。見本の RIVALS と startLive の rival(min) の式から30分ごとに写した。仮
     // T-117（D-026）から、本番ではこの数字に、その年の強さ（下の rivalYear）を足す
+    // ura … その局が今年の目玉になった年の見出しと、自局から取っていく数字（企画書16.9「裏番組も毎年ちがう」。docs/api.md 12.10。どの局が目玉かは plan.js の rivalOf）：
+    //   gens の世代（省けば全部）の数字から、until（0時からの分。省けば終わりまで）まで drain（%ポイント）を引く。guard の時間は取られない（reach：その世代に強く届く
+    //   歌手の時間、hit：出演交渉で当たった歌手の時間）。文の {drain}・{until}（時）は数で埋める。数が効くのは T-722 から（いまは見出しだけ）。仮（T-723 で決める）
     rivals: [
       {
         key: 'r1',
         name: 'あおぞら放送「笑って年越し」',
+        ura: { label: '裏は大御所のお笑い特番', text: '50代以上が −{drain}。その世代に強く届く歌手の時間は取られない', gens: ['g50', 'g60', 'g70'], drain: 1.5, guard: 'reach' },
         points: [
           { at: 19 * 60 + 15, value: 14 },
           { at: 19 * 60 + 45, value: 16.1 },
@@ -1456,6 +1564,7 @@
       {
         key: 'r2',
         name: 'みなと8ch「格闘の祭典」',
+        ura: { label: '裏は若者向けの格闘特番', text: '10代・20代が −{drain}。その世代に強く届く歌手の時間は取られない', gens: ['g10', 'g20'], drain: 3, guard: 'reach' },
         points: [
           { at: 19 * 60 + 15, value: 11 },
           { at: 19 * 60 + 45, value: 12.7 },
@@ -1475,6 +1584,7 @@
       {
         key: 'r3',
         name: 'つばさテレビ「ドラマ一挙」',
+        ura: { label: '裏は話題のドラマ一挙放送', text: '{until}時まで、どの世代も −{drain}。出演交渉で当たった歌手の時間は取られない', until: 21 * 60, drain: 1.5, guard: 'hit' },
         points: [
           { at: 19 * 60 + 15, value: 7 },
           { at: 23 * 60 + 45, value: 10 },
@@ -1494,6 +1604,8 @@
         { key: 'normal', rate: 0.5, shift: 0 }, // ふつうの年。仮
         { key: 'strong', rate: 0.2, shift: 5 }, // 話題の番組が来る年。仮
       ],
+      // どの局も強い年（strong）でない年に、目玉のない「静かな年」になる割合（docs/api.md 12.10。T-721）。仮
+      quiet: { rate: 0.5, label: '裏は静かな年', text: '他局は様子見。勝負をかけやすい' },
     },
     // 曲順の発表の見込み（view の order.outlook。企画書 U9。乱数を引かない）。出来を期待値にして（接戦ボーナスと目玉は入れない）
     // 視聴率の式で出した平均と、今年の目標の差が high 以上なら high、even 以上なら even、それより下は low（キーは outlooks）。
@@ -1676,8 +1788,9 @@
     // balanced が後回しにする、断られる目安（view の offer.rows[].cards[].refusal.standard.p）の上限。仮（M1 で決める）
     refuseLimit: 0.4,
     balanced: {
-      // 企画会議のテーマ（届く世代が偏らないもの。決め打ち）。plan.themes の id。仮（M1 で決める）
-      theme: 'heisei',
+      // 企画ごとの「だいたい何ポイント分か」（空気・去年と同じの上乗せを引いた平均。plan.themes の id → %ポイント。なければ 0）。balanced はこれに空気・去年と同じの
+      // 上乗せを足して、いちばん大きい企画を選ぶ（docs/api.md 12.10）。まだ測っていないので空（T-723 の表で入れる）
+      themeWorth: {},
       // 契約してよいスポンサー（決め打ち）。この中で協賛の大きい順に選ぶ。s2 は T-706 までの条件（平均視聴率 30% 以上）が五分五分なので外した。
       // T-707 で条件が縛りに替わっても、この一覧は変えない（docs/backlog.md「T-707 の完了条件」の6）
       sponsors: ['s1', 's3', 's4'],

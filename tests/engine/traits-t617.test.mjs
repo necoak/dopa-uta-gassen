@@ -89,7 +89,7 @@ test('持ち味のない歌手・知らないキーは効き目なし（effectOf
 // 本番の出来（show.gradeProbs）：本番で化ける・ムラがある・大トリの貫禄
 // ---------------------------------------------------------------------------
 
-test('本番で化ける：どの歌唱力でも、名演・伝説の名演の確率の和が大きく、失敗が小さい。合計1。目安の大きさが見える。テーマと重ねて効く', () => {
+test('本番で化ける：どの歌唱力でも、名演・伝説の名演の確率の和が大きく、失敗が小さい。合計1。目安の大きさが見える', () => {
   const s = toPhase('show', 21);
   const noTheme = Object.assign(plain(s), { choices: Object.assign(plain(s.choices), { theme: null }) });
   const base = s.singers.find((x) => x.id === s.order[0]);
@@ -99,16 +99,9 @@ test('本番で化ける：どの歌唱力でも、名演・伝説の名演の�
     assert.ok(near(Object.values(a).reduce((x, y) => x + y, 0), 1));
     assert.ok(a.great + a.legend > b.great + b.legend, `skill ${skill}`);
     assert.ok(a.flop < b.flop, `skill ${skill}`);
-    assert.ok(near(a.flop, b.flop * (1 - effectOf('clutch').value)), 'テーマの effect.grade と同じ形（失敗は × (1 − value)）');
+    assert.ok(near(a.flop, b.flop * (1 - effectOf('clutch').value)), '失敗は × (1 − value)');
     if (skill === config.show.grade.skillMid) assert.ok(visible(a.great + a.legend, b.great + b.legend, 0.02), `目安：${a.great + a.legend} / ${b.great + b.legend}`);
   }
-  // テーマ（effect.grade）に合う歌手は、テーマと持ち味が重ねて効く
-  const theme = config.plan.themes.find((t) => t.effect.grade);
-  const withTheme = Object.assign(plain(s), { choices: Object.assign(plain(s.choices), { theme: theme.id }) });
-  const fit = Object.assign(withTrait(base, 'clutch'), { genre: theme.effect.grade.genres[0] });
-  const both = byKey(Dopa.show.gradeProbs(withTheme, fit));
-  const only = byKey(Dopa.show.gradeProbs(noTheme, fit));
-  assert.ok(both.flop < only.flop && both.legend > only.legend);
 });
 
 test('ムラがある：失敗も伝説の名演も確率が大きい（失敗と伝説の名演は × rate、あいだの出来は同じ比で縮む）。合計1。目安の大きさが見える', () => {

@@ -140,14 +140,15 @@ test('1年：イベントが開いたら、その phase に入って止まる（
     // docs/api.md 4節の「出せる操作」。sponsor・stage は proceed と選ぶ操作。
     // T-606（企画書15.3。docs/api.md 11.3 (r1')）：plan もおすすめのテーマと司会を選んだ状態で開くので、先頭は proceed、続けてテーマ3つ・払える司会
     // （前の期待：選ぶ前なので proceed は出ない＝テーマ3つ・払える司会）
-    const hostCount = config.plan.hosts.filter((h) => h.cost <= U.view(step.after).budget.left).length;
+    const hostCount = config.plan.hosts.filter((h) => step.after.air.hosts.includes(h.id) && h.cost <= U.view(step.after).budget.left).length;
     // T-703（企画書16.2）：offer は声がけした歌手がもう出場者にいるので、残りの歌手 × 提示の3つ（前の期待：全員 × 提示の3つ）
     // T-717（企画書16.8）：頼めるのは札の歌手だけ（前の期待：残りの歌手の全員）
     const free = open.key === 'offer' ? cardsOf(U.view(step.after)).length : 0;
     if (open.key === 'offer') assert.ok(free <= 3 * (config.cast.perTeam * 2 - step.after.cast.length));
     const want = {
       budget: ['spinBudget'],
-      plan: ['proceed', ...config.plan.themes.map(() => 'pickTheme'), ...Array(hostCount).fill('pickHost')],
+      plan: ['proceed', ...step.after.air.themes.map(() => 'pickTheme'), // T-721（企画書16.9）：今年の3つずつ
+         ...Array(hostCount).fill('pickHost')],
       // T-708：おすすめで2社まで選ばれて開くので、出るのは外す2つだけ（前の期待：1社だけ選ばれて開き、全社の分）
       sponsor: ['proceed', ...Array(config.sponsor.max).fill('toggleSponsor')],
       // offer：おまかせと、札の歌手 × 提示の3つ。announce：決めて先へと、朱組 × 銀組の入れ替え

@@ -558,6 +558,7 @@ test('(5) おすすめの声がけは、出演の要求の足りない組の分�
   for (let seed = 1; seed <= 10; seed += 1) {
     const s = toPhase(Q, contract(QUIET, seed, ['s4']), 'booking');
     s.money.meeting = 40; // 予算では止まらない
+    s.choices.theme = 'heisei'; // T-721：企画に合う相手（イベント枠）は、要求に当てはまらない2000年代の歌手
     const bind = s.binds.find((b) => b.key === 'castCount');
     // 人気の低いほうから5人だけが当てはまる
     const byPop = s.singers.slice().sort((a, b) => b.popularity - a.popularity);

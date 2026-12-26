@@ -11,6 +11,7 @@ import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 const { loadEngine, m5Values, noPreselect } = require('../helpers/engine.js');
+const { offerPlan } = require('../helpers/plan.js'); // T-721（企画書16.9）
 const { beforeCards } = require('../helpers/offer.js'); // T-717：頼めるのは札の歌手だけ（企画書16.8）
 
 // T-606（企画書15.3。docs/api.md 11.3 (r1')）：このファイルは actions()[0] で歩いて、T-605 までに決めたシードの場面（スポンサーなしの年・降板やケチ進行のある年など）を使う。
@@ -478,7 +479,7 @@ test('nextYear：年が1つ進み、目標が nextTarget に上がり、yearStar
     // T-110：新人がいれば yearStarted に続けて debuted（docs/api.md 6節の並び）。1年目の顔ぶれには引退のほのめかしがないので、2年目の始めの引退は空
     const debut = r.events.find((e) => e.type === 'debuted');
     assert.deepEqual(plain(r.events.map((e) => e.type)), debut ? ['yearStarted', 'debuted'] : ['yearStarted']);
-    assert.deepEqual(plain(r.events[0]), { type: 'yearStarted', year: 2, target: v.nextTarget, budgetPenalty: v.nextBudgetPenalty, farewell: [] });
+    assert.deepEqual(plain(r.events[0]), { type: 'yearStarted', year: 2, target: v.nextTarget, budgetPenalty: v.nextBudgetPenalty, farewell: [], air: r.state.air.key }); // air は T-721（今年の空気）
     assert.equal(v.nextTarget, Dopa.result.nextTarget(v.target, v.avgRating, v.met));
     const s = r.state;
     assert.equal(s.year, 2);
@@ -692,7 +693,9 @@ test('mergeBest：在任年数と最高視聴率を、それぞれ大きいほ�
 
 // コミット 43a2f5f（T-108）のエンジンで、actions の先頭で1年目の result に着いたときの state.rng と平均視聴率（2026-12-13、T-109 の作業の前に回した値）。
 // T-109 は result までの乱数の順を変えない
-const RNG_AT_43A2F5F = { 7: { rng: 845473462, avg: 30.8 }, 8: { rng: 149696596, avg: 29.9 }, 9: { rng: 2045203607, avg: 31.1 } };
+// T-721（企画書16.9）：企画の世代・出来・話題性の効き目がなくなり、出る企画と司会が毎年変わる。前と同じ3つずつ（offerPlan）・決まりなしで歩く。avg は、T-720 の
+// エンジンで涙と感動の名曲の効き目を外して測った値（前の期待：効き目込みの 30.8・29.9・31.1）
+const RNG_AT_43A2F5F = { 7: { rng: 845473462, avg: 30.3 }, 8: { rng: 149696596, avg: 28.2 }, 9: { rng: 2045203607, avg: 30.0 } };
 
 // T-117（D-024）から、自局の視聴率に世代の取りこぼしの係数（0〜1）が掛かる。乱数の順（state.rng）は今の config のエンジンで同じことを見る。
 // 平均視聴率は、取りこぼしの強さを 0 にしたエンジン（T-112 までの式）に T-108 のころの値を入れて T-108 と同じこと、
@@ -742,20 +745,20 @@ const NOW_T105_AUTO = beforeCards(engineWith((c) => {
 test('乱数の順：1年目の result までは T-108（43a2f5f）と同じ。結果の判定・nextYear・retire・toEnding・finish は乱数を引かない', () => {
   for (const [seed, want] of Object.entries(RNG_AT_43A2F5F)) {
     const U = NOW_T105_AUTO.engine;
-    let s = U.create({ seed: Number(seed) });
+    let s = offerPlan(U.create({ seed: Number(seed) }));
     for (let i = 0; i < 6000 && s.phase !== 'result'; i += 1) s = U.apply(s, U.actions(s)[0]).state;
     assert.equal(s.phase, 'result');
     assert.equal(s.rng, want.rng, `seed ${seed}`);
     // 取りこぼしの強さ 0（T-112 までの式）なら、平均視聴率も T-108 と同じ
     const E0 = NO_SHORTFALL.engine;
-    let s0 = E0.create({ seed: Number(seed) });
+    let s0 = offerPlan(E0.create({ seed: Number(seed) }));
     for (let i = 0; i < 6000 && s0.phase !== 'result'; i += 1) s0 = E0.apply(s0, E0.actions(s0)[0]).state;
     assert.equal(s0.phase, 'result');
     assert.equal(s0.rng, want.rng, `seed ${seed}（強さ 0）`);
     assert.equal(s0.judged.avgRating, want.avg, `seed ${seed}（強さ 0）`);
     // 今の config では、今の値で強さ 0 にしたエンジンより係数の分だけ低いか同じ（顔ぶれ・曲順・出来は同じ）
     const En = NO_SHORTFALL_NOW.engine;
-    let sn = En.create({ seed: Number(seed) });
+    let sn = offerPlan(En.create({ seed: Number(seed) }));
     for (let i = 0; i < 6000 && sn.phase !== 'result'; i += 1) sn = En.apply(sn, En.actions(sn)[0]).state;
     assert.equal(sn.phase, 'result');
     assert.equal(sn.rng, want.rng, `seed ${seed}（今の値で強さ 0）`);

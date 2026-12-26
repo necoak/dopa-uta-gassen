@@ -8,6 +8,7 @@ import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 const { withSpins } = require('../helpers/booking.js');
+const { pinTheme, withPlan } = require('../helpers/plan.js'); // T-721（企画書16.9）
 const { loadEngine, noBinds } = require('../helpers/engine.js');
 const { cardOf, cardsOf, deal, withCard } = require('../helpers/offer.js'); // T-717：頼めるのは札の歌手だけ（企画書16.8）
 const M6 = require('./fixtures/m6-save.json');
@@ -551,8 +552,16 @@ test('(7) order・show の featureIndex・featureFit、performed の feature：�
 });
 
 test('(7) booking.slots[].note：枠の意味の一言が view にも出る', () => {
-  const v = E.view(toPhase(E, 1, 'booking')).booking;
-  assert.deepEqual(plain(v.slots.map((x) => x.note)), config.booking.slots.map((x) => x.note));
+  // T-721（docs/api.md 12.10）：企画に合う相手がいない企画の年は、イベント枠だけ noteFree
+  for (const [theme, free] of [['tear', false], ['open', true]]) {
+    const D = loadEngine();
+    pinTheme(D.config, theme);
+    const v = D.engine.view(toPhase(D.engine, 1, 'booking')).booking;
+    const want = (x) => (free && x.noteFree) || x.note;
+    assert.deepEqual(plain(v.slots.map((x) => x.note)), config.booking.slots.map(want));
+    assert.deepEqual(plain(v.rows.map((x) => x.note)), config.booking.rows.map(want));
+  }
+  assert.deepEqual(config.booking.slots.filter((x) => x.noteFree).map((x) => x.key), ['feature']);
   assert.ok(config.booking.slots.every((x) => typeof x.note === 'string' && x.note.length > 0));
 });
 
@@ -622,7 +631,7 @@ test('(9) T-703 の形の保存（声がけあり・grudges なし）と M6 の�
       assert.ok(s, `${name} ${key}`);
       assert.deepEqual(plain(s.grudges), []);
       assert.equal(s.v, 1);
-      if (name === 'T-703') assert.deepEqual(plain(s), withSpins(Object.assign(plain(parsed.run), { grudges: [], surged: [], retiring: [], suspended: [], binds: [], broken: [] })), 'ほかは変わらない');
+      if (name === 'T-703') assert.deepEqual(plain(s), withPlan(Dopa, withSpins(Object.assign(plain(parsed.run), { grudges: [], surged: [], retiring: [], suspended: [], binds: [], broken: [] }))), 'ほかは変わらない');
       for (const way of ['first', 'balanced', 'popular']) {
         let x = s;
         for (let i = 0; i < 20000 && x.year === s.year && x.phase !== 'ending'; i += 1) {
@@ -789,7 +798,7 @@ test('(10) 保存：surged は年の始めには空で入る。T-704 の1回目�
     assert.equal(parsed.broken, false);
     assert.ok('grudges' in parsed.run && !('surged' in parsed.run), '足場：T-704 の1回目の形');
     const s = Dopa.save.resume(parsed.run);
-    assert.deepEqual(plain(s), withSpins(Object.assign(plain(parsed.run), { surged: [], retiring: [], suspended: [], binds: [], broken: [] }))); // retiring は T-705、suspended は T-706、binds は T-707
+    assert.deepEqual(plain(s), withPlan(Dopa, withSpins(Object.assign(plain(parsed.run), { surged: [], retiring: [], suspended: [], binds: [], broken: [] })))); // retiring は T-705、suspended は T-706、binds は T-707
     for (const way of ['first', 'balanced', 'popular']) {
       const x = run({ actions: (q) => (way === 'first' ? Dopa.engine.actions(q) : [Dopa.sim.decide(q, way)]), apply: Dopa.engine.apply }, s, (q) => q.year > s.year || q.phase === 'ending');
       if (x.phase === 'ending') continue;

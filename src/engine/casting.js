@@ -2,7 +2,7 @@
 // 歌手の打診とお断り・出場歌手の発表の組み分け（企画書2節「1年の流れ」・3節「打診とお断り」、D-012・D-020、
 // docs/api.md 4節・5節・7節の offer・announce。T-105）。Dopa.casting。
 // 純粋な関数：DOM、localStorage、Date.now()、Math.random() に触らない。乱数は引かない（返事の抽選の乱数は uta.js が引いて answerOf に渡す）。
-// 数値と文はすべて config（offer・announce・outlooks・cast・singer.statRange・plan.themes）から読む。
+// 数値と文はすべて config（offer・announce・outlooks・cast・singer.statRange）から読む。
 //
 // state に入れる形（uta.js が持つ。JSON にできる素の値だけ）：
 //   cast   = [{ id, fee, feeKey, team, booked?, place? }]   承諾した歌手（承諾した順）。fee は提示した額（億円）、team は組み分けの前は null（D-020）。
@@ -350,26 +350,16 @@
     return out;
   };
 
-  function matches(target, singer) {
-    if (!target) return false;
-    if (target.genres && target.genres.includes(singer.genre)) return true;
-    if (target.tiers && target.tiers.includes(Dopa.singers.tierOf(singer.appearances))) return true;
-    return false;
-  }
-
   // 発表で話題性が動く（企画書2節）。出場者それぞれに config.announce.buzz の all（初出場は rookie も）と、
-  // 企画会議のテーマの effect.buzz（そのジャンルか格の歌手）と、持ち味「引く手あまた」の effect.buzz（T-617）を足し、statRange に収める。state.singers を書き換える（呼んだ側は複製した state を渡す）
+  // 持ち味「引く手あまた」の effect.buzz（T-617）を足し、statRange に収める。state.singers を書き換える（呼んだ側は複製した state を渡す）
   casting.announceBuzz = function (state) {
     const b = Dopa.config.announce.buzz;
     const range = Dopa.config.singer.statRange.buzz;
-    const theme = state.choices && state.choices.theme ? Dopa.money.theme(state.choices.theme) : null;
-    const themeBuzz = theme && theme.effect ? theme.effect.buzz : null;
     for (const c of state.cast) {
       const s = state.singers.find((x) => x.id === c.id);
       if (!s) continue;
       let delta = b.all;
       if (Dopa.singers.tierOf(s.appearances) === 'rookie') delta += b.rookie;
-      if (matches(themeBuzz, s)) delta += themeBuzz.value;
       const sought = Dopa.singers.effectOf(s, 'soughtAfter'); // T-617：引く手あまたは、出れば話題性が大きく上がる（11.7 (u3)）
       if (sought && sought.buzz) delta += sought.buzz;
       s.buzz = Dopa.util.clamp(s.buzz + delta, range[0], range[1]);

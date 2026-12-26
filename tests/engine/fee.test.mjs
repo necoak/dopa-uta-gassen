@@ -19,6 +19,7 @@ import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 const { loadEngine, m5Values } = require('../helpers/engine.js');
+const { dropPlan } = require('../helpers/plan.js'); // T-721（企画書16.9）
 const { beforeCards, withCard } = require('../helpers/offer.js'); // T-717：頼めるのは札の歌手だけ（企画書16.8）
 
 const Dopa = loadEngine();
@@ -393,6 +394,7 @@ test('3 create の state は T-151 と同じ（歌手の個人差のキー feeJi
     // T-707（縛りを破って降りられたスポンサー。年の始めは空）も除く
     assert.deepEqual(s.broken, []);
     delete s.broken;
+    dropPlan(s); // T-721（企画書16.9）で足したキー（今年の空気と企画・司会、去年の企画、当たった組の数。本筋の乱数は引かない）も除く
     // T-617（企画書15.2a）で足したキー（star・trait・face。名物歌手の印・持ち味・顔）も除く。持ち味は名前の流れで名前のあとに引き、
     // 顔は乱数を引かないので、除けば T-151 と同じ
     for (const x of s.singers) {

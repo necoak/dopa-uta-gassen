@@ -11,6 +11,7 @@ import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 const { loadEngine, m5Values, noPreselect } = require('../helpers/engine.js');
+const { offerPlan } = require('../helpers/plan.js'); // T-721（企画書16.9）
 const { beforeCards, withCard } = require('../helpers/offer.js'); // T-717：頼めるのは札の歌手だけ（企画書16.8）
 
 // T-606（企画書15.3。docs/api.md 11.3 (r1')）：このファイルは actions()[0] で歩いて、T-605 までに決めたシードの場面（スポンサーなしの年・降板やケチ進行のある年など）を使う。
@@ -547,7 +548,7 @@ test('inviteGuest は残りで払えるときだけ（払えない state では 
 // 打診の前まで進め、高い歌手に上乗せで打診して、残りが0を割ったまま打診を閉じる（cut に入る）
 function toCut(D, seed, { stage = 0, host = null, extra = 0 } = {}) {
   const E = D.engine;
-  let s = play(E, E.create({ seed }), {
+  let s = play(E, offerPlan(E.create({ seed })), {
     stop: (x) => x.phase === 'offer',
     policy: (x, acts) => {
       if (x.phase === 'plan' && host && x.draft.theme && x.draft.host !== host) return { type: 'pickHost', host };
@@ -618,15 +619,16 @@ test('cut：view.cut の形（left・need・options・done・canProceed）。opt
   assert.equal(E.apply(s, { type: 'cut', id: 'nope' }).events[0].type, 'rejected');
 });
 
-test('失うものの点：config.cut.loss の重みで、司会は boost の差、演出は効き目 × 範囲の重み、使い回しは ratingLoss、歌手は人気の差（自分で足して確かめる）', () => {
+test('失うものの点：config.cut.loss の重みで、司会は worth の差、演出は効き目 × 範囲の重み、使い回しは ratingLoss、歌手は人気の差（自分で足して確かめる）', () => {
   const s = toCut(PLAIN_ENGINE, 22, { host: 'big', stage: 4 });
   const opts = PLAIN_ENGINE.money.cutOptions(s);
   const L = config.cut.loss;
   const big = config.plan.hosts.find((h) => h.id === 'big');
   const ana = config.plan.hosts.find((h) => h.anchor);
   const byId = Object.fromEntries(opts.map((o) => [o.id, o]));
-  assert.ok(Math.abs(byId.host.score - (big.boost - ana.boost) * L.host) < 1e-9);
+  assert.ok(Math.abs(byId.host.score - (big.worth - ana.worth) * L.host) < 1e-9);
   assert.equal(byId.host.gain, r1(big.cost - ana.cost));
+  assert.equal(byId.host.loss, '司会の効き目（全体 +1.5）がなくなる'); // T-721：失うものの文は司会の効き目の一言
   for (const o of config.stage.options) {
     assert.ok(Math.abs(byId['stage:' + o.id].score - o.effect.value * L.stage[o.effect.target]) < 1e-9, o.id);
     assert.equal(byId['stage:' + o.id].gain, o.cost);

@@ -71,6 +71,9 @@
 // 閉じる。view の booking.spins・hits、singers[].hit、order・show の slots[].hitBoost、performed の hit・hitBoost、counts.spins の booking・bookingReach
 // T-717 で変えたもの（M7。企画書16.8。docs/api.md 12.9）：打診は、空いている位置ごとに3人までの札（state.offers.rows。cards.js）の中から頼む。
 // view の offer（rows・booked・demands）、cast の place（最初の曲順）。約束の最後の1人は断らない（casting.refusal）。決まりは cards.js の頭の注
+// T-721 で変えたもの（企画書16.9。docs/api.md 12.10。D-088）：毎年ちがう企画会議。年の始めに今年の空気・3つの企画・3人の司会を決め（state の air。lastPlan・hitCount）、
+// 選べるのはその3つずつだけ。企画は決まり（rules）だけを持ち、出演交渉の札とスロット・当たりの組数・接戦・演出の代金を変える。決まりは plan.js の頭の注。
+// view の air・plan（themes・hosts・odds）・policy.theme・booking の tiers と bonus・stage.options[].baseCost、bookingSpun の bonus、yearStarted の air
 // H-074 (1)：同じ歩みの中で引退宣言のあとに活動自粛になったら、宣言をなかったことにする（growth.unannounce）
 //
 // state の形（JSON にできる素の値だけ）：
@@ -110,6 +113,7 @@
 //     cutting: { done: [文], gain } | null,                       // ケチ進行（phase cut のあいだ）。done はこのケチ進行でやったこと
 //     cuts: [文],                                                 // 今年のケチ進行でやったことの全部（結果の画面の記録。T-109）
 //     cutTimes,                                                   // 今年ケチ進行の画面に入った回数（終わりの結果カードの「ケチ進行の回数」。T-109）
+//     air: { key, themes: [id], hosts: [id] }, lastPlan: { theme, themes, hosts } | null, hitCount,  // 今年の空気と企画会議に出る3つずつ・去年の企画（年をまたいで残す）・出演交渉で当たった組の数（T-721、plan.js の頭の注）
 //     judged: result.js の形 | null,                              // 今年の結果の判定（本番を閉じたときに作り、result のあいだ残す。T-109）
 //     history: [result.js の形],                                  // 年ごとの結果（年をまたいで残す。T-109）
 //     ending: { reason } | null, finished,                        // 終わり（retire・toEnding で ending、finish で finished が true。T-109）
@@ -167,6 +171,8 @@
 //   いなければ引かない）。2回目の proceed（閉じる）は引かない。1年目は5月26日の proceed の前まで T-716 の1回目と同じ乱数・同じ state（足した counts の0のほか）
 //   T-717（企画書16.8）：引く場所・数は変えていない（札を決める・補充するのに乱数を引かない）。変わったのは、おまかせ・sim がだれに頼むか（札の中から）と、
 //   断らない人が増えたこと、最初の曲順。1年目は9月5日に開いたところまで T-716 と同じ乱数・同じ state（足した offers.rows のほか）
+//   T-721（企画書16.9）：引く場所は変えていない（空気・3つの企画・3人の司会・裏番組は、シードと年から作った別の流れ。plan.js）。引く数が変わる1か所：出演交渉の1回目の
+//   proceed で、企画の決まりで当たりなしになった札の分は引かない。1年目は5月26日の proceed の前まで、引く数と順は T-717 までと同じ（選ぶ企画と候補は変わる）
 //   searchSponsor：chance(news.search.prob) を1回
 //   inviteGuest・passGuest・cut・ケチ進行に入るとき・shrink・substitute：乱数を引かない
 //   spinBudget：money.spinBudget の順
@@ -229,6 +235,7 @@
     state.cutting = null;
     state.cuts = [];
     state.cutTimes = 0;
+    state.hitCount = 0;
     state.judged = null;
     state.feed = [];
     state.counts = emptyCounts();
@@ -263,8 +270,10 @@
       history: [],
       ending: null,
       finished: false,
+      lastPlan: null,
     };
     startYear(state);
+    state.air = Dopa.plan.draw(state); // T-721（企画書16.9）：今年の空気と、企画会議に出る3つずつ。本筋の乱数を引かない
     return state;
   };
 
@@ -279,11 +288,12 @@
 
   // 企画会議・スポンサー営業・演出の発注の操作。先頭は、いちばん先へ進む操作（決めて先へが出せればそれ、
   // 出せなければまだ選んでいないほうの選ぶ操作）。どの並びでも、出した操作はすべて断られない
+  // T-721（企画書16.9）：選べるのは、今年の3つの企画と3人の司会（state.air）だけ
   function planActions(state) {
     const draft = state.draft;
-    const themes = Dopa.config.plan.themes.map((t) => ({ type: 'pickTheme', theme: t.id }));
+    const themes = state.air.themes.map((id) => ({ type: 'pickTheme', theme: id }));
     const hosts = Dopa.money
-      .hostChoices(state.money)
+      .hostChoices(state)
       .filter((x) => x.canPick)
       .map((x) => ({ type: 'pickHost', host: x.host.id }));
     if (!planBlockers(draft).length) return [{ type: 'proceed' }].concat(themes, hosts);
@@ -729,8 +739,8 @@
 
   function closePlan(state, events) {
     const m = Dopa.money;
-    const theme = m.theme(state.draft.theme);
-    const host = m.host(state.draft.host);
+    const theme = Dopa.plan.theme(state.draft.theme);
+    const host = Dopa.plan.host(state.draft.host);
     state.choices.theme = theme.id;
     state.choices.host = host.id;
     state.money = m.withLines(state.money, [], [hostLine(host)]);
@@ -777,9 +787,10 @@
 
   // 出演交渉で回す（1回目の proceed。T-716。企画書16.8。docs/api.md 12.9）：札を固め、選んだ歌手ごとのスロットの結果を決める（booking.spin。乱数は1組に1つ）。
   // お金・約束・スポンサーの縛りはまだ動かない（動くのは2回目の proceed の closeBooking）。だれも選んでいなければ、回さずにそのまま閉じる
+  // T-721（企画書16.9）：企画の決まりで当たりなしになった札は回さない（だれも選んでいないときと同じく、回す組がなければそのまま閉じる）。bonus は「○組以上当たると」の企画の年だけ
   function spinBooking(state, events) {
     const B = Dopa.booking;
-    if (!B.entriesOf(state).length) {
+    if (!B.spinners(state).length) {
       closeBooking(state, events);
       return;
     }
@@ -788,7 +799,7 @@
     state.rng = rng.save();
     state.counts.spins.booking += spins.length;
     state.counts.spins.bookingReach += spins.filter((x) => x.hit || x.reach).length; // はじめの2つがそろった組（当たりも、最後のリールがおそく止まる）
-    events.push(Object.assign({ type: 'bookingSpun', spins: Dopa.util.clone(spins) }, B.hitsOf(B.entriesOf(state))));
+    events.push(Object.assign({ type: 'bookingSpun', spins: Dopa.util.clone(spins) }, B.hitsOf(B.entriesOf(state)), { bonus: Dopa.plan.hitBonus(state, state.hitCount) }));
   }
 
   // 出演交渉を閉じる（回したあとの proceed。T-703。企画書16.3・16.7。docs/api.md 12.2）：声がけ料を払い、発表で払う残りを取り分ける（booking.withPicks）。
@@ -827,9 +838,9 @@
     state.money = m.withLines(
       state.money,
       [],
-      picked.map((x) => ({ key: 'stage', id: x.id, label: Dopa.calendar.fill(labels.stage, { name: x.name }), value: x.cost })),
+      picked.map((x) => ({ key: 'stage', id: x.id, label: Dopa.calendar.fill(labels.stage, { name: x.name }), value: Dopa.plan.stagePrice(state, x) })),
     );
-    const amount = m.stageCost(state.choices.stage);
+    const amount = m.stageCost(state, state.choices.stage);
     const summary = Dopa.calendar.fill(texts.stage, { count: picked.length, names: names(picked.map((x) => x.name)), amount });
     closeEvent(state, events, { kind: 'money', summary, delta: -amount });
   }
@@ -1145,8 +1156,10 @@
     const rng = Dopa.rng.create(state.rng);
     const grown = Dopa.growth.nextYear(state, rng);
     state.rng = rng.save();
+    state.lastPlan = { theme: state.choices.theme, themes: state.air.themes, hosts: state.air.hosts }; // T-721：去年の企画と、去年出た3つずつ
     startYear(state);
-    events.push({ type: 'yearStarted', year: state.year, target: state.target, budgetPenalty: state.budgetPenalty, farewell: grown.farewell });
+    state.air = Dopa.plan.draw(state);
+    events.push({ type: 'yearStarted', year: state.year, target: state.target, budgetPenalty: state.budgetPenalty, farewell: grown.farewell, air: state.air.key });
     if (grown.debuted.length) events.push({ type: 'debuted', singerIds: grown.debuted });
   }
 
@@ -1275,20 +1288,21 @@
     const draft = state.draft;
     const blockers = planBlockers(draft);
     // leftAfter（T-301。(m2)）：その司会を選んで proceed したあとの残り（払えない司会にも入る）。plan.leftAfter は選んでいる司会の値（なければ null）
-    const hosts = Dopa.money.hostChoices(state.money).map((x) => ({
+    const hosts = Dopa.money.hostChoices(state).map((x) => ({
       id: x.host.id,
       name: x.host.name,
       cost: x.host.cost,
-      memo: x.host.memo,
+      text: Dopa.plan.textOf(x.host, 'text'), // T-721：効き目の一言
       picked: draft.host === x.host.id,
       canPick: x.canPick,
       leftAfter: planLeftAfter(state, x.host),
     }));
     const picked = hosts.find((h) => h.picked);
     return {
-      // favors（T-603。docs/api.md 11.2 (q6)）：だれに効くかの短い文（config.plan.themes[].favors）
-      themes: Dopa.config.plan.themes.map((t) => ({ id: t.id, name: t.name, effects: t.effectTexts.slice(), picked: draft.theme === t.id, favors: t.favors || '' })),
+      // T-721（docs/api.md 12.10）：今年の3つの企画と、選んでいる企画の年の出演交渉の数（plan.js の themesView・oddsView）
+      themes: Dopa.plan.themesView(state, draft),
       hosts,
+      odds: Dopa.plan.oddsView(draft),
       leftAfter: picked ? picked.leftAfter : null,
       canProceed: blockers.length === 0,
       blockers,
@@ -1326,7 +1340,8 @@
       options: Dopa.money.stageChoices(state, picked).map((x) => ({
         id: x.option.id,
         name: x.option.name,
-        cost: x.option.cost,
+        cost: x.cost,
+        baseCost: x.option.cost, // T-721：元の代金（cost は企画の決まりを入れた、今年払う代金）
         effect: x.option.effectText,
         picked: x.picked,
         canPick: x.canPick,
@@ -1334,7 +1349,7 @@
         banned: !!x.ban,
         banReason: x.ban ? Dopa.binds.banReason(x.ban) : null,
       })),
-      restAfter: Dopa.money.restAfter(state.money, picked),
+      restAfter: Dopa.money.restAfter(state, picked),
       recommended: Dopa.money.recommendStage(state), // T-606（11.3 (r1)）：{ ids, reason }。開いたときの draft と同じ
     };
   }
@@ -1355,13 +1370,14 @@
     const card = (rowKey, x) => {
       const s = byId[x.singerId];
       const tier = Dopa.util.find(c.tiers, x.tier);
+      const odds = Dopa.plan.odds(state, s, rowKey, tier); // T-721：企画の決まりを入れたあとの数（当たりなしなら両方 0）
       const q = B.quote(s);
       const slot = B.slotOfSinger(after, s.id);
       return {
         singerId: s.id,
         tier: tier.key,
-        prob: tier.prob,
-        value: tier.value,
+        prob: odds.prob,
+        value: odds.value,
         labels: B.labelsOf(state, s, rowKey),
         deposit: q.deposit,
         rest: q.rest,
@@ -1371,12 +1387,20 @@
         demandedBy: Dopa.binds.demandedBy(state, s),
       };
     };
+    const rows = state.booking.rows.map((r) => {
+      const row = Dopa.util.find(c.rows, r.key);
+      return { key: r.key, label: row.label, note: B.noteOf(state, row), take: row.slots.length, cards: r.cards.map((x) => card(r.key, x)) };
+    });
+    // T-721：段ごとに、今年はどの札も当たりなしか（列の見出しを灰色にする）
+    const offTier = (key) => {
+      const list = rows.flatMap((r) => r.cards).filter((x) => x.tier === key);
+      return list.length > 0 && list.every((x) => x.prob === 0);
+    };
     return {
       stage: state.booking.stage,
-      rows: state.booking.rows.map((r) => {
-        const row = Dopa.util.find(c.rows, r.key);
-        return { key: r.key, label: row.label, note: row.note, take: row.slots.length, cards: r.cards.map((x) => card(r.key, x)) };
-      }),
+      tiers: c.tiers.map((t) => ({ key: t.key, label: t.label, off: offTier(t.key) })),
+      bonus: Dopa.plan.hitBonus(state, state.booking.spins ? state.hitCount : null), // 「○組以上当たると」の企画の年だけ { need, value, got（回す前は null） }
+      rows,
       spins: state.booking.spins ? Dopa.util.clone(state.booking.spins) : null, // スロットの結果（回る順）。回す前は null
       hits: state.booking.spins ? B.hitsOf(entries) : null, // 当たった組の数と上乗せの合計 { count, total }
       demands: Dopa.binds.demands(state, entries.map((b) => byId[b.singerId])),
@@ -1386,7 +1410,7 @@
           key: x.key,
           label: x.label,
           short: x.short,
-          note: x.note, // T-704（D-078 (4)）：枠の意味の一言
+          note: B.noteOf(state, x), // T-704（D-078 (4)）：枠の意味の一言
           index: Dopa.show.slotIndex(x.key, full) + 1, // 出場者がそろったときの曲順の位置（1 から数える）
           singerId: b ? b.singerId : null,
           deposit: b ? b.deposit : null,
@@ -1456,7 +1480,7 @@
         return {
           key: r.key,
           label: slot ? slot.label : Dopa.calendar.fill(open.label, { n }),
-          note: slot ? slot.note : open.note,
+          note: slot ? Dopa.booking.noteOf(state, slot) : open.note,
           filledBy: r.filledBy,
           demand: demandKeys.includes(r.key),
           cards: r.cards.map((id) => offerCard(state, r, state.singers.find((s) => s.id === id), left)),
@@ -1580,28 +1604,22 @@
     };
   }
 
-  // 歌手のテーマに合うか（view の singers[].themeFit。T-603。docs/api.md 11.2 (q4)）を見るテーマ（config の1つか null）：
-  // phase plan のあいだは、いま選んでいるテーマ（draft.theme。選び直すと変わる）、ほかは今年決まったテーマ（choices.theme。企画会議の前は null）
-  function fitTheme(state) {
-    const id = state.phase === 'plan' && state.draft ? state.draft.theme : state.choices ? state.choices.theme : null;
-    return id ? Dopa.config.plan.themes.find((t) => t.id === id) || null : null;
-  }
-
   // 今年の方針（view.policy。T-603。docs/api.md 11.2 (q5)。企画書15.5）。どの phase でも出す。
   // theme・host は今年決まったもの（choices。企画会議を閉じたあと。ケチ進行で司会が替われば替わった司会）。企画会議の前（plan のあいだも）は null。
-  // line は config.plan.policyTexts の部品（テーマ｜司会｜目標）を sep でつないだ1行。binds は契約しているスポンサーの縛り（T-707。binds.policyRows）
+  // theme の big・text は決まりの文、favors は企画の相手の短い文（いなければ ''。T-721）。
+  // line は config.plan.policyTexts の部品（企画｜司会｜目標）を sep でつないだ1行。binds は契約しているスポンサーの縛り（T-707。binds.policyRows）
   function policyView(state) {
-    const p = Dopa.config.plan;
-    const tx = p.policyTexts;
+    const P = Dopa.plan;
+    const tx = Dopa.config.plan.policyTexts;
     const fill = Dopa.calendar.fill;
     const ch = state.choices || {};
-    const theme = ch.theme ? p.themes.find((t) => t.id === ch.theme) || null : null;
-    const host = ch.host ? Dopa.money.host(ch.host) : null;
-    const parts = [theme ? fill(tx.theme, { theme: theme.name, favors: theme.favors || '' }) : tx.none];
+    const theme = P.theme(ch.theme);
+    const host = P.host(ch.host);
+    const parts = [theme ? fill(tx.theme, { theme: theme.name, big: P.textOf(theme, 'big') }) : tx.none];
     if (host) parts.push(fill(tx.host, { host: host.short || host.name }));
     parts.push(fill(tx.target, { target: Number(state.target).toFixed(Dopa.config.rating.decimals) }));
     return {
-      theme: theme ? { id: theme.id, name: theme.name, favors: theme.favors || '' } : null,
+      theme: theme ? { id: theme.id, name: theme.name, big: P.textOf(theme, 'big'), text: P.textOf(theme, 'text'), favors: theme.who ? theme.who.label : '' } : null,
       host: host ? { id: host.id, name: host.name } : null,
       target: state.target,
       line: parts.join(tx.sep),
@@ -1635,7 +1653,7 @@
     for (const c of state.cast) castOf[c.id] = c;
     const hints = state.farewellHints || [];
     const dropped = Dopa.trouble.droppedIds(state); // T-204（(v1)）：今年降板した歌手
-    const theme = fitTheme(state); // T-603（(q4)）：テーマに合うかを見るテーマ
+    const theme = Dopa.plan.themeOf(state); // T-603（(q4)）：合うかを見る今年の企画（企画会議のあいだは、いま選んでいる企画）
     const hot = state.singers
       .slice()
       .sort((a, b) => b.buzz - a.buzz || index[a.id] - index[b.id])
@@ -1670,6 +1688,7 @@
         }),
       ),
       policy: policyView(state), // T-603（(q5)）：今年の方針
+      air: Dopa.plan.airView(state), // T-721（docs/api.md 12.10）：今年の空気と裏番組
 
       date: { day: state.day, month: t.month, dayOfMonth: t.dayOfMonth, label: cal.dateLabel(state.day), weekLabel: cal.weekLabel(state.day) },
       period: { key: periodKey, label: labelOf(config.periods, periodKey) },

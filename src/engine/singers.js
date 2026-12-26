@@ -663,25 +663,18 @@
     return t ? { key: t.key, label: t.label, short: t.short, text: t.text } : null;
   };
 
-  // テーマに合うか（11.2 (q4)。企画書15.5）。theme は config.plan.themes の1つか null（null なら false）。
-  // 合う＝ effect.generations にその歌手のいちばん強く届く世代（mainGen。代役の候補と同じ式）が入る、
-  //       または effect.grade・effect.buzz の genres にジャンルが入る、または tiers に格が入る
+  // 相手 who（{ genres?, tiers? }。config.plan の企画と決まりの who）に当てはまるか：genres にジャンルが入るか、tiers に格が入る
+  singers.fits = function (s, who) {
+    return (who.genres || []).includes(s.genre) || (who.tiers || []).includes(singers.tierOf(s.appearances));
+  };
+
+  // 今年の企画に合うか（11.2 (q4)・12.10）。theme は config.plan.themes の1つか null。null と、相手（who）のない企画はだれも合わない
   singers.themeFit = function (s, theme) {
-    if (!theme || !theme.effect) return false;
-    const e = theme.effect;
-    const gen = Dopa.config.generations[singers.mainGen(s)];
-    if (e.generations && gen && Object.prototype.hasOwnProperty.call(e.generations, gen.key)) return true;
-    const tier = singers.tierOf(s.appearances);
-    for (const part of [e.grade, e.buzz]) {
-      if (!part) continue;
-      if (Array.isArray(part.genres) && part.genres.includes(s.genre)) return true;
-      if (Array.isArray(part.tiers) && part.tiers.includes(tier)) return true;
-    }
-    return false;
+    return !!theme && !!theme.who && singers.fits(s, theme.who);
   };
 
   // extra: { cast, team, farewellHint, dropped, theme, booked, surged }（今年の出場者か・組・引退のほのめかし・今年降板したか（T-204。(v1)）・
-  // テーマに合うかを見るテーマ（config.plan.themes の1つか null。T-603。(q4)）。今年声をかけた枠のキー（T-703）、今年急上昇したか（D-079）、出演交渉の当たり hit（T-716）。
+  // 合うかを見る今年の企画（config.plan.themes の1つか null。T-603。(q4)）。今年声をかけた枠のキー（T-703）、今年急上昇したか（D-079）、出演交渉の当たり hit（T-716）。
   // 年の進行のエンジンが渡す。省けば false / null / false / false / null / null / false）
   singers.view = function (s, relations, extra) {
     const config = Dopa.config;
@@ -731,7 +724,7 @@
       genreShort: genre && genre.short ? genre.short : '', // (q1) ジャンルの短い字
       rank: c.showRanks ? singers.rankOf(s.popularity) : null, // (q2) ひと目のランク＝人気のランク（M6 の PO の判断 (5)）
       blurb: singers.blurbOf(s), // (q3) 紹介の一文（名物歌手は固定の文）
-      themeFit: singers.themeFit(s, x.theme || null), // (q4) テーマに合うか
+      themeFit: singers.themeFit(s, x.theme || null), // (q4) 今年の企画に合うか
       star: !!singers.starOf(s), // (u2) 名物歌手か
       trait: singers.traitView(s), // (u2) 持ち味 { key, label, short, text } | null
       face: s.face && typeof s.face === 'object' ? Object.assign({}, s.face) : null, // (u2) 顔の番号（state の写し）

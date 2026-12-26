@@ -62,8 +62,9 @@ test('(1) config：5行（はじめの2組だけ3人から2人、ほかは1人�
   for (const t of C.tiers) assert.ok(t.prob > 0 && t.prob < 1 && C.spin.symbols.includes(t.symbol));
   assert.equal(new Set(C.tiers.map((t) => t.symbol)).size, 3);
   assert.ok(C.spin.symbols.length >= 4 && C.spin.reachRate > 0 && C.spin.reachRate < 1);
-  for (const list of [C.build.first, C.build.shrink]) assert.deepEqual(list.slice().sort(), C.rows.map((r) => r.key).sort());
-  assert.deepEqual(C.labels.map((x) => x.label), ['お騒がせ', '急上昇の予感', '化けるかも', '若者に人気', '全世代に人気', '重鎮', 'テーマに合う', '安定感']);
+  for (const list of [C.build.first, C.build.firstFree, C.build.shrink]) // firstFree は T-721（企画に合う相手がいない企画の年）
+     assert.deepEqual(list.slice().sort(), C.rows.map((r) => r.key).sort());
+  assert.deepEqual(C.labels.map((x) => x.label), ['お騒がせ', '急上昇の予感', '化けるかも', '若者に人気', '全世代に人気', '重鎮', '企画に合う', '安定感']);
   assert.equal(C.labelMax, 2);
 });
 
