@@ -138,6 +138,14 @@
     };
   };
 
+  // view の planHistory（どの phase でも。T-723）：去年までの企画（古い年から）[{ year, themeId, name, big, avg その年の平均視聴率 }]。
+  // 名前と大きい字は、いまの config のもの。企画の記録のない年（前の版の保存）と、config にない企画の年は入れない
+  plan.historyView = function (state) {
+    return state.history
+      .filter((h) => h.year < state.year && plan.theme(h.theme))
+      .map((h) => ({ year: h.year, themeId: h.theme, name: plan.theme(h.theme).name, big: plan.textOf(plan.theme(h.theme), 'big'), avg: h.avgRating }));
+  };
+
   // 今年の目玉の裏番組：{ key: 局のキー | null（静かな年）, label, text }。年ごとの他局の強さ（show.rivalLevels）から、いちばん強い段の局を目玉にする
   // （同じ段ならくじ）。強い段（rivalYear.levels のいちばん強いもの）の局がない年は、quiet.rate の割合で静かな年。だから、見出しと本番の他局の強さが食いちがわない
   plan.rivalOf = function (state) {

@@ -610,17 +610,16 @@
     return out;
   };
 
-  // 本番の効き目の文（view の show.extras）。ラストステージ・今年の話題・出演交渉の当たりは、何人いてもそれぞれ1つの文にまとめる
-  show.extraTexts = function (state) {
+  // 本番の効き目の文（view の show.extraItems・result.extraItems。show.extras・result.extras は、この文だけの並び）：[{ kind, text, value }]。
+  // kind は extraKeys と同じ。value は番組全体への上乗せ（%ポイント。下がるものは負の数）で、air・repeat・hits・roll だけ。ほかは null（T-723）。
+  // ラストステージ・今年の話題・出演交渉の当たりは、何人いてもそれぞれ1つの文にまとめて後ろに置く
+  show.extraItems = function (state) {
     const t = cfg().texts.extras;
     const fill = Dopa.calendar.fill;
     const keys = show.extraKeys(state);
+    const flat = Dopa.plan.flatParts(state);
     const grouped = ['lastStage', 'surged', 'hit'];
-    const lines = grouped
-      .map((kind) => ({ kind, names: keys.filter((x) => x.kind === kind).map((x) => singerOf(state, x.id).name) }))
-      .filter((x) => x.names.length)
-      .map((x) => fill(t[x.kind], { names: x.names.join(Dopa.config.feedTexts.listSeparator) }));
-    const texts = keys.filter((x) => !grouped.includes(x.kind)).map((x) => {
+    const textOf = (x) => {
       if (x.kind === 'host') return fill(t.host, { name: Dopa.plan.host(x.id).name });
       if (x.kind === 'stage') return fill(t.stage, { name: Dopa.money.stageOption(x.id).name });
       if (x.kind === 'guest') {
@@ -628,11 +627,18 @@
         return fill(t.guest, { name: g.name, what: g.what });
       }
       if (x.kind === 'reuseSet') return t.reuseSet;
-      if (x.kind === 'ura') return fill(t.ura, { label: Dopa.plan.rivalOf(state).label });
-      const p = Dopa.plan.flatParts(state).find((y) => y.kind === x.kind);
-      return fill(x.kind === 'roll' && p.value < 0 ? t.rollMiss : t[x.kind], { value: Math.abs(p.value), need: p.need, host: p.host });
+      return fill(t.ura, { label: Dopa.plan.rivalOf(state).label });
+    };
+    const items = keys.filter((x) => !grouped.includes(x.kind)).map((x) => {
+      const p = flat.find((y) => y.kind === x.kind);
+      if (!p) return { kind: x.kind, text: textOf(x), value: null };
+      return { kind: x.kind, text: fill(x.kind === 'roll' && p.value < 0 ? t.rollMiss : t[x.kind], { value: Math.abs(p.value), need: p.need, host: p.host }), value: p.value };
     });
-    return texts.concat(lines);
+    const lines = grouped
+      .map((kind) => ({ kind, names: keys.filter((x) => x.kind === kind).map((x) => singerOf(state, x.id).name) }))
+      .filter((x) => x.names.length)
+      .map((x) => ({ kind: x.kind, text: fill(t[x.kind], { names: x.names.join(Dopa.config.feedTexts.listSeparator) }), value: null }));
+    return items.concat(lines);
   };
 
   // 次の1組が歌う（state を書き換える。呼んだ側は複製した state を渡す）。rng は Dopa.rng。
@@ -847,7 +853,7 @@
       curve: sh.curve.map((p) => Object.assign({}, p)),
       rating: sh.rating,
       rivals: cfg().rivals.map((r) => ({ key: r.key, name: r.name })),
-      extras: show.extraTexts(state),
+      extras: show.extraItems(state).map((x) => x.text),
       done: sh.index >= sh.total,
       toriIndex: show.toriIndex(n),
       ootoriIndex: show.ootoriIndex(n),
@@ -858,6 +864,7 @@
       // perform が showEnded と同じ値を書く）の勝ち組とその文。途中は両方 null
       winner: sh.ended ? sh.ended.winner : null,
       winnerLabel: sh.ended ? show.winnerLabel(sh.ended.winner) : null,
+      extraItems: show.extraItems(state), // T-723：extras の文に、種類と上乗せの数を付けたもの（並びは extras と同じ）
     };
   };
 

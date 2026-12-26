@@ -525,6 +525,9 @@
     };
     const seats = () => Dopa.casting.need() - chosen.length - 1;
     const open = (r) => (picks[r.key] || []).length < takeOf(r);
+    // T-723：回す枠が1つだけの年（大トリ一本勝負）の、その枠（なければ null）
+    const own = Dopa.plan.ownSlots(state);
+    const solo = own.length === 1 ? own[0] : null;
     // (0) 指名の歌手
     let nominated = false;
     for (const x of Dopa.binds.nominations(state)) {
@@ -536,9 +539,12 @@
     const take = (row, ok, fallback) => {
       const cards = rows.find((r) => r.key === row.key).cards;
       // T-721（docs/api.md 12.10）：企画の決まりで当たりなしになった札は後回し
-      const wins = (k) => Dopa.plan.odds(state, byId[k.singerId], row.key, Dopa.util.find(c.tiers, k.tier)).prob > 0;
-      const list = cards
-        .filter(wins)
+      const oddsOf = (k) => Dopa.plan.odds(state, byId[k.singerId], row.key, Dopa.util.find(c.tiers, k.tier));
+      const wins = (k) => oddsOf(k).prob > 0;
+      const bet = (k) => (c.soloTiers.includes(k.tier) ? oddsOf(k).prob * oddsOf(k).value : 0);
+      const front = cards.filter(wins);
+      if (row.slots.includes(solo)) front.sort((a, b) => bet(b) - bet(a)); // T-723：1回だけの勝負は、確率 × 上乗せ の大きい札から
+      const list = front
         .concat(cards.filter((k) => !wins(k)))
         .map((k) => byId[k.singerId])
         .filter((s) => !chosen.includes(s) && ok(s) && Dopa.binds.leavesRoom(state, chosen, s, seats()));
@@ -553,7 +559,7 @@
     for (const row of c.rows.slice().reverse()) for (let k = (picks[row.key] || []).length; k < takeOf(row); k += 1) take(row, () => true, true);
     const out = {};
     for (const row of c.rows) if (picks[row.key]) out[row.key] = picks[row.key];
-    return { picks: out, reason: c.texts[nominated ? 'recommendNominee' : !chosen.length ? 'recommendNone' : theme && !theme.who ? 'recommendFree' : 'recommend'] };
+    return { picks: out, reason: c.texts[nominated ? 'recommendNominee' : !chosen.length ? 'recommendNone' : solo ? 'recommendSolo' : theme && !theme.who ? 'recommendFree' : 'recommend'] };
   }
 
   booking.recommend = function (state) {

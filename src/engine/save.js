@@ -15,6 +15,7 @@
 // M7（T-705。企画書16.5。docs/api.md 12.6）で create の state に retiring（今年引退を宣言した歌手。年の始めは空）が増えた。なければ空で埋める（fillNew）。版は変えていない。
 // M7（T-716。企画書16.8。docs/api.md 12.9）で counts.spins に booking・bookingReach（出演交渉のスロットを回した組・はじめの2つがそろった組の数。年の始めは 0）が増えた。なければ 0 で埋める（fillNew）。版は変えていない。
 // T-721（企画書16.9。docs/api.md 12.10）で create の state に air・lastPlan・hitCount（今年の空気と企画会議に出る3つずつ・去年の企画・出演交渉で当たった組の数）が増えた。なければ埋める（fillNew）。版は変えていない。
+// T-723 で history の行に theme（その年の企画）が増えた。なければ、去年の分だけ lastPlan から埋める（fillNew）。版は変えていない。
 
 (function (global) {
   const Dopa = (global.Dopa = global.Dopa || {});
@@ -263,6 +264,10 @@
     if (!has('broken')) state.broken = []; // T-707 の2回目：縛りを破って降りられたスポンサーの記録のない版の保存（年の始めなので空でよい）
     if (!has('lastPlan')) state.lastPlan = null; // T-721：企画会議が毎年同じだった版の保存（去年の企画はないことにする。空気と3つずつは同じ関数で作る）
     if (!has('hitCount')) state.hitCount = 0;
+    // T-723：年ごとの結果に企画（theme）のない版の保存。去年の分だけは lastPlan で分かる。ほかの年はないまま（view の planHistory に出ない）
+    if (Array.isArray(state.history) && isRunShape(state.lastPlan)) {
+      for (const h of state.history) if (isRunShape(h) && h.theme === undefined && h.year === state.year - 1) h.theme = state.lastPlan.theme;
+    }
     if (!has('air') || (isRunShape(state.air) && !Dopa.plan.isAir(state.air))) state.air = Dopa.plan.draw(state); // config にない id が入っていても作り直す
     const spins = isRunShape(state.counts) ? state.counts.spins : null;
     if (isRunShape(spins)) for (const k of ['booking', 'bookingReach']) if (!Object.prototype.hasOwnProperty.call(spins, k)) spins[k] = 0; // T-716：出演交渉のスロットのない版の保存

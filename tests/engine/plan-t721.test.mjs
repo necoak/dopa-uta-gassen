@@ -139,7 +139,7 @@ test('(2) 企画9つ・司会7人の文は、決まりの数と同じ（数を2�
     tear: '演歌・歌謡曲の歌手は、当たりの上乗せが2倍',
     heisei: '90〜2010年代の歌手は、当たりの上乗せが2倍',
     next: '初出場の歌手は、当たりの確率が2倍',
-    finale: '大トリは、当たりの確率が3倍・上乗せが4倍。ほかの枠は当たりなし',
+    finale: '大トリは、当たりの確率が2倍・上乗せが4倍。ほかの枠は当たりなし',
     longshot: '大穴の当たりの確率が2倍（30%）。本命は当たりなし',
     open: 'はじめの2組は、当たりの確率が2倍・上乗せが2倍',
     all: '4組以上当たると、番組全体に +1.5',
@@ -206,7 +206,7 @@ test('(3) 企画会議の「この企画の年の出演交渉」：企画ごと�
   assert.deepEqual(at('heisei'), at('tear'));
   assert.deepEqual(at('next'), [[0.95, 1, true], [0.8, 2.5, true], [0.3, 8, true]], '確率の上限は 0.95');
   assert.deepEqual(at('open'), [[0.95, 2, true], [0.8, 5, true], [0.3, 16, true]]);
-  assert.deepEqual(at('finale'), [[0.95, 4, true], [0.95, 10, true], [0.45, 32, true]]);
+  assert.deepEqual(at('finale'), [[0.95, 4, true], [0.8, 10, true], [0.3, 32, true]], '3つの札の当たりやすさがちがう（上限で同じにならない）');
   assert.deepEqual(at('longshot'), [[0, 0, true], [0.4, 2.5, false], [0.3, 8, true]]);
   for (const id of ['all', 'rivalry', 'set']) assert.deepEqual(at(id), base, id);
 });
@@ -504,12 +504,48 @@ test('(8) 出演交渉のおすすめ：当たりのある札が先。大穴ま�
     for (let seed = 1; seed <= 20; seed += 1) {
       const s = opened(D, seed, 'booking');
       const v = E.view(s).booking;
-      assert.equal(v.recommended.reason, C.texts.recommendFree);
+      assert.equal(v.recommended.reason, C.texts[id === 'finale' ? 'recommendSolo' : 'recommendFree']);
       assert.ok(v.leftAfter >= 0);
       const picked = v.rows.flatMap((r) => r.cards.filter((c) => c.picked).map((c) => Object.assign({ row: r.key }, c)));
       if (id === 'finale') assert.ok(picked.find((c) => c.row === 'ootori').prob > 0);
       else for (const c of picked) assert.ok(c.prob > 0 || !v.rows.find((r) => r.key === c.row).cards.some((x) => x.prob > 0 && !x.picked && x.deposit + x.rest <= v.leftAfter), `seed ${seed} ${c.singerId}：当たりのある札が残っている`);
     }
+  }
+});
+
+test('(8) 回す枠が1つだけの年（大トリ一本勝負）は、その枠のおすすめも勝負に出る：払えて約束を守れるなら対抗（大穴にはしない）。指名の歌手が先。ほかの枠・ほかの企画のおすすめは人気の順のまま', () => {
+  const D = pinned('finale');
+  const E = D.engine;
+  const tierOf = (v, key) => v.rows.find((r) => r.key === key).cards.filter((c) => c.picked).map((c) => c.tier).join();
+  const seen = {};
+  for (let seed = 1; seed <= 80; seed += 1) {
+    const s = opened(D, seed, 'booking');
+    const v = E.view(s).booking;
+    const nominee = v.rows.find((r) => r.key === 'ootori').cards.find((c) => c.nominatedBy);
+    const tier = tierOf(v, 'ootori');
+    if (nominee) assert.ok(nominee.picked, `seed ${seed}：指名が先`);
+    else {
+      seen[tier] = (seen[tier] || 0) + 1;
+      assert.notEqual(tier, 'longshot', `seed ${seed}`);
+    }
+    assert.ok(v.leftAfter >= 0 && v.demands.every((d) => d.ok), `seed ${seed}：払えて、約束を守れる`);
+    assert.equal(v.recommended.reason, C.texts[v.rows.some((r) => r.cards.some((c) => c.nominatedBy)) ? 'recommendNominee' : 'recommendSolo']);
+    assert.deepEqual(plain(v.rows.flatMap((r) => r.cards.filter((c) => c.picked).map((c) => c.singerId))).sort(), plain(Object.values(v.recommended.picks).flat()).sort(), '開いたときに選ばれている');
+  }
+  assert.ok(seen.rival >= 40 && seen.rival > 9 * (seen.favorite || 0), JSON.stringify(seen));
+  // 対抗が払えないときは、本命へ（それも払えなければ大穴）
+  const s = plain(opened(pinned('finale', (c) => c.sponsor.options.forEach((x) => (x.binds = []))), 3, 'booking'));
+  const cards = s.booking.rows.find((r) => r.key === 'ootori').cards;
+  const pick = () => D.booking.recommend(s).picks.ootori;
+  assert.deepEqual(plain(pick()), [cards[1].singerId]);
+  s.singers.find((x) => x.id === cards[1].singerId).fee = 90;
+  assert.deepEqual(plain(pick()), [cards[0].singerId]);
+  s.singers.find((x) => x.id === cards[0].singerId).fee = 90;
+  assert.deepEqual(plain(pick()), [cards[2].singerId]);
+  // ほかの企画の年には soloTiers が効かない（段を1つにしても同じおすすめ）
+  for (const id of P.themes.map((t) => t.id).filter((x) => x !== 'finale')) {
+    const [a, b] = [pinned(id), pinned(id, (c) => (c.booking.soloTiers = ['longshot']))];
+    for (let seed = 1; seed <= 8; seed += 1) assert.deepEqual(plain(a.booking.recommend(opened(a, seed, 'booking'))), plain(b.booking.recommend(opened(b, seed, 'booking'))), id);
   }
 });
 

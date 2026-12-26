@@ -136,7 +136,7 @@ test('view.result：docs/api.md 7節の項目。目標・他局・評価・組�
   assert.deepEqual(Object.keys(x), ['avgRating', 'target', 'met', 'rivals', 'rivalTop', 'rivalDiff', 'rank', 'winner', 'winnerLabel', 'scores',
     'decidedAtLast', 'verdict', 'verdictLabel', 'verdictNote', 'missStreak', 'canRetire', 'nextTarget', 'spending', 'leftAtEnd', 'cuts',
     'lastStage', // T-705（企画書16.5。docs/api.md 12.4）：この番組をラストステージにした歌手
-    'sponsorChecks', 'sponsorBroken', 'nextBudgetPenalty']); // sponsorBroken は T-707（breaks-t707.test.mjs）
+    'sponsorChecks', 'sponsorBroken', 'nextBudgetPenalty', 'extras', 'extraItems']); // sponsorBroken は T-707（breaks-t707.test.mjs）、うしろの2つは T-723（plan-t722.test.mjs）
   const e = r.events[2];
   for (const k of ['avgRating', 'target', 'met', 'rivalTop', 'rivalDiff', 'rank', 'verdict', 'canRetire']) assert.equal(x[k], e[k], k);
   assert.deepEqual(plain(x.rivals), config.show.rivals.map((rv) => ({ key: rv.key, name: rv.name, avg: s.show.ended.rivalAvg[rv.key] })));

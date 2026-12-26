@@ -337,7 +337,7 @@ test('(5) policy：どの phase でも出る。企画会議の前（plan のあ�
         const theme = x.choices.theme ? config.plan.themes.find((t) => t.id === x.choices.theme) : null;
         const host = x.choices.host ? config.plan.hosts.find((h) => h.id === x.choices.host) : null;
         assert.deepEqual(p, {
-          theme: theme ? { id: theme.id, name: theme.name, big: bigOf(theme), text: Dopa.plan.textOf(theme, 'text'), favors: theme.who ? theme.who.label : '' } : null,
+          theme: theme ? { id: theme.id, name: theme.name, big: bigOf(theme), text: Dopa.plan.textOf(theme, 'text'), favors: theme.who ? theme.who.label : '', ...plain(Dopa.plan.bonusFor(x, theme.id)) } : null, // air・repeat は T-723
           host: host ? { id: host.id, name: host.name } : null,
           target: x.target,
           line: expectedLine(theme, host, x.target),
@@ -357,7 +357,7 @@ test('(5) policy：例の形「企画：涙と感動の名曲（演歌×2）｜�
   s = U.apply(s, { type: 'proceed' }).state;
   const p = U.view(s).policy;
   assert.equal(p.line, `企画：涙と感動の名曲（演歌×2）｜司会：早瀬あかり｜目標 ${s.target.toFixed(1)}%`);
-  assert.deepEqual(plain(p.theme), { id: 'tear', name: '涙と感動の名曲', big: '演歌×2', text: '演歌・歌謡曲の歌手は、当たりの上乗せが2倍', favors: '演歌・歌謡曲' });
+  assert.deepEqual(plain(p.theme), { id: 'tear', name: '涙と感動の名曲', big: '演歌×2', text: '演歌・歌謡曲の歌手は、当たりの上乗せが2倍', favors: '演歌・歌謡曲', ...plain(Dopa.plan.bonusFor(s, 'tear')) });
   assert.deepEqual(plain(p.host), { id: 'pop', name: '人気アナ 早瀬あかり' });
 });
 

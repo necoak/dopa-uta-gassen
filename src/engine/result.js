@@ -22,8 +22,8 @@
 //   judged = { avgRating, target, met, rivalAvg: { r1, r2, r3 }, rivalTop, rivalDiff, rank, winner, scores, decidedAtLast,
 //              verdict, missStreak, canRetire, nextTarget, nextBudgetPenalty, legends, cutTimes } | null
 //     本番を閉じたとき（show の proceed）に作り、result のあいだ残す。年が変わると null（nextYear が読んでから）
-//   history = [{ year, avgRating, target, met, rivalDiff, rank, winner, legends, cutTimes }]
-//     年ごとの結果（年をまたいで残す。終わりの結果カードと勇退の条件（在任中の最高）が読む）
+//   history = [{ year, avgRating, target, met, rivalDiff, rank, winner, legends, cutTimes, theme }]
+//     年ごとの結果（年をまたいで残す。終わりの結果カードと勇退の条件（在任中の最高）が読む）。theme は企画の id（企画の記録のない版の保存の年は、ない。save.js の fillNew）
 //   ending = { reason } | null（retire・toEnding のあと）。finished：finish のあと true（そのあと actions は空）
 
 (function (global) {
@@ -107,9 +107,9 @@
     };
   };
 
-  // 年ごとの結果の記録（history の1行）
-  result.historyRow = function (year, j) {
-    return { year, avgRating: j.avgRating, target: j.target, met: j.met, rivalDiff: j.rivalDiff, rank: j.rank, winner: j.winner, legends: j.legends, cutTimes: j.cutTimes };
+  // 年ごとの結果の記録（history の1行）。theme は今年の企画の id（view の planHistory が読む。T-723）
+  result.historyRow = function (state, j) {
+    return { year: state.year, avgRating: j.avgRating, target: j.target, met: j.met, rivalDiff: j.rivalDiff, rank: j.rank, winner: j.winner, legends: j.legends, cutTimes: j.cutTimes, theme: state.choices.theme };
   };
 
   // yearJudged の中身（docs/api.md 6節）
@@ -166,6 +166,9 @@
       // T-707（docs/api.md 12.5）：今年、縛りを破って降りられたスポンサー（破った順。形は binds.js の頭の注の broken）
       sponsorBroken: (state.broken || []).map((x) => Object.assign({}, x)),
       nextBudgetPenalty: j.nextBudgetPenalty,
+      // T-723：本番の効き目の文と、その種類（view の show.extras・extraItems と同じ関数。本番のあとも変わらない）
+      extras: Dopa.show.extraItems(state).map((x) => x.text),
+      extraItems: Dopa.show.extraItems(state),
     };
   };
 

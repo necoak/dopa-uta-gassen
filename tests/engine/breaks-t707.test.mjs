@@ -300,7 +300,8 @@ test('(2) 見込みと確定は、どの選び方でも同じ（でたらめに�
       }
       const v = U.view(s);
       // 出演交渉は回すだけの決定では何も起きず（下の else）、閉じる決定で見込みのとおりになる（T-716）
-      const spinning = s.phase === 'booking' && s.booking.stage === 'pick' && s.booking.rows.some((q) => q.picks.length);
+      // 選んだ札が全部当たりなし（大トリ一本勝負で大トリを空けたなど）なら、回さずにそのまま閉じる（T-721）
+      const spinning = s.phase === 'booking' && s.booking.stage === 'pick' && v.booking.rows.some((q) => q.cards.some((c) => c.picked && c.prob > 0));
       const look = a.type === 'releaseBooking' ? v.offer.booked.find((x) => x.singerId === a.singerId).release : a.type === 'proceed' && ['booking', 'announce', 'order'].includes(s.phase) && !spinning ? v[s.phase] : null;
       const r = step(U, s, a);
       if (look) {

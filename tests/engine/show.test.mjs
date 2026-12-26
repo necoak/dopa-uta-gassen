@@ -313,7 +313,7 @@ test('show に入るとき：showStarted { slots（曲順のとおり）, extras
   assert.ok(started.extras.slice(1).every((x) => own.includes(x.kind) && x.id === null));
   const v = U.view(s).show;
   // guestAt は T-401（(n2)。docs/api.md 7節「view の書き足し（M4）」）。winner・winnerLabel は T-502（(o1)。7節「view の書き足し（M5）」。歌い終える前は null）
-  assert.deepEqual(Object.keys(v), ['index', 'total', 'slots', 'scores', 'curve', 'rating', 'rivals', 'extras', 'done', 'toriIndex', 'ootoriIndex', 'guestAt', 'featureIndex', 'featureFit', 'winner', 'winnerLabel']); // featureIndex・featureFit は T-704（D-077 (2)）
+  assert.deepEqual(Object.keys(v), ['index', 'total', 'slots', 'scores', 'curve', 'rating', 'rivals', 'extras', 'done', 'toriIndex', 'ootoriIndex', 'guestAt', 'featureIndex', 'featureFit', 'winner', 'winnerLabel', 'extraItems']); // featureIndex・featureFit は T-704（D-077 (2)）
   assert.equal(v.winner, null);
   assert.equal(v.winnerLabel, null);
   assert.equal(v.index, 0);
@@ -342,7 +342,7 @@ test('show に入るとき：showStarted { slots（曲順のとおり）, extras
   const keys = plain(Dopa.show.extraKeys(rich));
   assert.deepEqual(keys.slice(5).filter((x) => !own.includes(x.kind)), []); // T-722 の印は後ろに続く
   assert.deepEqual(keys.slice(0, 5), [{ kind: 'host', id: rich.choices.host }, { kind: 'stage', id: 'led' }, { kind: 'stage', id: 'fire' }, { kind: 'guest', id: g.id }, { kind: 'reuseSet', id: null }]);
-  assert.equal(Dopa.show.extraTexts(rich).length, keys.length);
+  assert.equal(Dopa.show.extraItems(rich).length, keys.length);
 });
 
 test('perform：出場者の数だけ。performed の中身（docs/api.md 6節）、得点は出来から（Q4 の案 A）、curve はその組の時間。最後に showEnded、そのあと proceed だけ。proceed で result', () => {

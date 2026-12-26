@@ -1149,7 +1149,7 @@
     const judged = R.judge(state);
     state.judged = judged;
     state.missStreak = judged.missStreak;
-    state.history = (state.history || []).concat([R.historyRow(state.year, judged)]);
+    state.history = (state.history || []).concat([R.historyRow(state, judged)]);
     events.push(Object.assign({ type: 'yearJudged' }, R.event(judged)));
   }
 
@@ -1615,7 +1615,7 @@
 
   // 今年の方針（view.policy。T-603。docs/api.md 11.2 (q5)。企画書15.5）。どの phase でも出す。
   // theme・host は今年決まったもの（choices。企画会議を閉じたあと。ケチ進行で司会が替われば替わった司会）。企画会議の前（plan のあいだも）は null。
-  // theme の big・text は決まりの文、favors は企画の相手の短い文（いなければ ''。T-721）。
+  // theme の big・text は決まりの文、favors は企画の相手の短い文（いなければ ''。T-721）、air・repeat は番組全体への上乗せ（%ポイント。なければ 0。T-723）。
   // line は config.plan.policyTexts の部品（企画｜司会｜目標）を sep でつないだ1行。binds は契約しているスポンサーの縛り（T-707。binds.policyRows）
   function policyView(state) {
     const P = Dopa.plan;
@@ -1628,7 +1628,7 @@
     if (host) parts.push(fill(tx.host, { host: host.short || host.name }));
     parts.push(fill(tx.target, { target: Number(state.target).toFixed(Dopa.config.rating.decimals) }));
     return {
-      theme: theme ? { id: theme.id, name: theme.name, big: P.textOf(theme, 'big'), text: P.textOf(theme, 'text'), favors: theme.who ? theme.who.label : '' } : null,
+      theme: theme ? Object.assign({ id: theme.id, name: theme.name, big: P.textOf(theme, 'big'), text: P.textOf(theme, 'text'), favors: theme.who ? theme.who.label : '' }, P.bonusFor(state, theme.id)) : null,
       host: host ? { id: host.id, name: host.name } : null,
       target: state.target,
       line: parts.join(tx.sep),
@@ -1698,6 +1698,7 @@
       ),
       policy: policyView(state), // T-603（(q5)）：今年の方針
       air: Dopa.plan.airView(state), // T-721（docs/api.md 12.10）：今年の空気と裏番組
+      planHistory: Dopa.plan.historyView(state), // T-723：去年までの企画
 
       date: { day: state.day, month: t.month, dayOfMonth: t.dayOfMonth, label: cal.dateLabel(state.day), weekLabel: cal.weekLabel(state.day) },
       period: { key: periodKey, label: labelOf(config.periods, periodKey) },

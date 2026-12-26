@@ -1,6 +1,7 @@
 // 毎年ちがう企画会議の2回目（T-722。企画書16.9、D-088、docs/api.md 12.10、docs/backlog.md「T-722 の完了条件」）。
 // 期待する決まりは企画書と 12.10 の表から写す。数は仮なので config から読み、文と同じこと・そのとおり効くことを見る。
 // (1) 司会7人の性格　(2) 空気・去年と同じの上乗せ　(3) 裏番組　(4) 履歴・extras の文　(5) sim の AI と遊び方・年の行　(6) tools/sim.mjs --plans
+// (7) 画面のための view（T-723）：policy.theme の air・repeat、show・result の extras・extraItems、planHistory と、企画の記録のない保存
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -93,7 +94,7 @@ test('(1) 毒舌芸人：当たれば番組全体に +4・外れれば −1 が�
   for (let seed = 1; seed <= 14; seed += 1) {
     const show = at(BARE, seed, 'show');
     const s = withHost(show, 'doku');
-    const won = BARE.show.extraTexts(s).some((x) => x.includes('大当たり'));
+    const won = BARE.show.extraItems(s).some((x) => x.text.includes('大当たり'));
     seen[won ? 'won' : 'lost'] += 1;
     const base = curveOf(BARE, withHost(show, 'ana'));
     curveOf(BARE, s).forEach((p, i) => assert.ok(near(p.us - base[i].us, won ? r.hit : r.miss, 0.11), `seed ${seed}`));
@@ -552,4 +553,111 @@ test('(6) 1つの企画会議の測り方：今年の3つの企画と払える�
   for (const id of ['G1', 'G2', 'G3', 'G4', 'G5', 'G6'].concat(P.themes.map((t) => t.id), P.airs.map((k) => k.key), P.hosts.map((h) => h.id))) assert.ok(text.includes(id), id);
   assert.ok(!/undefined|NaN/.test(text), text);
   assert.match(text.trim().split('\n').pop(), /^物差し: \d\/6 目安の中$/);
+});
+
+// ---------------------------------------------------------------------------
+// (7) 画面のための view（T-723）
+// ---------------------------------------------------------------------------
+
+test('(7) policy.theme の air・repeat：いま選んだ企画の上乗せ（企画会議の札・本番の文と同じ数）。なければ 0', () => {
+  const D = engineWith(quiet);
+  const E = D.engine;
+  const s0 = offerPlan(at(D, 2, 'plan'), { key: 'showa', themes: ['tear', 'heisei', 'next'] }); // 昭和に合うのは tear
+  const seen = (theme, last) => {
+    const s = Object.assign(plain(s0), { lastPlan: last ? { theme: last, themes: ['tear', 'heisei', 'next'], hosts: ['big', 'pop', 'ana'] } : null });
+    const x = [{ type: 'pickTheme', theme }, { type: 'pickHost', host: 'ana' }, { type: 'proceed' }].reduce((y, a) => step(E, y, a).state, s);
+    const t = E.view(x).policy.theme;
+    return [t.air, t.repeat];
+  };
+  assert.deepEqual([seen('tear', null), seen('heisei', null), seen('heisei', 'heisei'), seen('tear', 'tear')], [[P.bonus.air, 0], [0, 0], [0, P.bonus.repeat], [P.bonus.air, P.bonus.repeat]]);
+});
+
+test('(7) extraItems：extras と同じ並びの文に、種類と、番組全体への上乗せの数（空気・去年と同じ・○組以上・司会の当たり外れだけ。ほかは null）。本番の始めから結果まで変わらない', () => {
+  const FLAT = ['air', 'repeat', 'hits', 'roll'];
+  const kinds = new Set();
+  for (let seed = 1; seed <= 40; seed += 1) {
+    const D = seed % 2 ? Dopa : BARE;
+    const E = D.engine;
+    let s = plain(at(D, seed, 'show'));
+    if (seed % 4 === 2) s = withHost(s, 'doku');
+    if (seed % 5 === 0) s.lastPlan = { theme: s.choices.theme, themes: plain(s.air.themes), hosts: plain(s.air.hosts) };
+    const v = plain(E.view(s).show);
+    assert.deepEqual(v.extraItems.map((x) => x.text), v.extras);
+    for (const x of v.extraItems) {
+      assert.deepEqual(Object.keys(x), ['kind', 'text', 'value']);
+      kinds.add(x.kind);
+      assert.equal(x.value !== null, FLAT.includes(x.kind), x.kind);
+      if (x.value !== null) assert.ok(x.text.includes(`（全体 ${x.value < 0 ? '−' : '+'}${Math.abs(x.value)}）`), `${x.text} ${x.value}`);
+    }
+    assert.ok(near(sum(v.extraItems.map((x) => x.value || 0)), D.plan.flat(s)), '数の合計は、式に足す数');
+    const end = run(E, s, (x) => x.phase === 'result');
+    const r = plain(E.view(end).result);
+    assert.deepEqual([r.extras, r.extraItems], [v.extras, v.extraItems], '結果でも同じ');
+  }
+  for (const k of ['host', 'air', 'repeat', 'hits', 'roll', 'ura', 'hit']) assert.ok(kinds.has(k), `${k} が出ていない`);
+});
+
+test('(7) planHistory：去年までの企画を古い年から。1年目は空、今年の分は結果の画面でも入らない。どの局面でも同じ', () => {
+  let long = 0;
+  for (let seed = 1; seed <= 12; seed += 1) {
+    const E = Dopa.engine;
+    let s = E.create({ seed });
+    const past = [];
+    for (let i = 0; i < 20000 && s.phase !== 'ending'; i += 1) {
+      assert.deepEqual(plain(E.view(s).planHistory), past, `${s.year}年目 ${s.phase}`);
+      const x = step(E, s, Dopa.sim.decide(s, 'balanced')).state;
+      if (x.year > s.year) {
+        const t = P.themes.find((y) => y.id === s.choices.theme);
+        past.push({ year: s.year, themeId: t.id, name: t.name, big: Dopa.plan.textOf(t, 'big'), avg: s.judged.avgRating });
+      }
+      s = x;
+    }
+    assert.deepEqual(plain(E.view(s).planHistory), past, '終わりの画面');
+    if (past.length >= 3) long += 1;
+  }
+  assert.ok(long >= 3, `${long}`);
+});
+
+test('(7) 企画の記録のない保存：去年の分だけ lastPlan から埋まり、ほかの年は planHistory に出ない。読んでも乱数は変わらず、遊べば今年の分から足される', () => {
+  const E = Dopa.engine;
+  let n = 0;
+  const years = (s) => plain(E.view(s).planHistory).map((x) => x.year);
+  const play = (s) => run(E, s, (x) => x.phase === 'ending' || x.year > s.year);
+  // T-721・T-722 の形：history に theme がなく、lastPlan はある
+  for (let seed = 1; seed <= 20; seed += 1) {
+    let s = E.create({ seed });
+    while (s.phase !== 'ending' && s.year < 3) s = step(E, s, Dopa.sim.decide(s, 'balanced')).state;
+    if (s.phase === 'ending') continue;
+    const old = plain(Dopa.save.toRun(s));
+    assert.deepEqual(plain(Dopa.save.resume(old)), plain(s), 'いまの形の保存は、そのまま続く');
+    for (const h of old.history) delete h.theme;
+    const back = Dopa.save.resume(old);
+    assert.deepEqual([years(back), back.rng, plain(back.history.map((h) => 'theme' in h))], [[2], s.rng, [false, true]]);
+    assert.equal(E.view(back).planHistory[0].themeId, s.lastPlan.theme);
+    delete old.lastPlan;
+    const none = Dopa.save.resume(old);
+    assert.deepEqual([years(none), plain(none.history)], [[], old.history], '分からない年は、そのまま');
+    const next = play(none);
+    if (next.phase !== 'ending') assert.deepEqual(years(next), [3]);
+    n += 1;
+  }
+  assert.ok(n >= 5, `${n}`);
+  // T-720 までの本物の保存
+  let real = 0;
+  for (const name of ['m6', 't609', 't703', 't704', 't705', 't706', 't711']) {
+    const data = require(`./fixtures/${name}-save.json`);
+    for (const key of Object.keys(data).filter((k) => /^(year|penalty)/.test(k))) {
+      const s = Dopa.save.resume(Dopa.save.parse(data[key]).run);
+      assert.deepEqual(years(s), []);
+      if (s.history.length) real += 1;
+      const next = play(s);
+      if (next.phase !== 'ending') assert.deepEqual(years(next), [s.year]);
+    }
+  }
+  assert.ok(real >= 5, `${real}`);
+  // config にない企画の年は出さない
+  const s = plain(E.create({ seed: 1 }));
+  s.year = 3;
+  s.history = [{ year: 1, avgRating: 30, theme: 'gone' }, { year: 2, avgRating: 31.5, theme: 'set' }];
+  assert.deepEqual(plain(E.view(s).planHistory), [{ year: 2, themeId: 'set', name: '豪華セット大作戦', big: '演出 半額', avg: 31.5 }]);
 });
