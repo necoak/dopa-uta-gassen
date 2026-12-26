@@ -296,24 +296,15 @@
     return false;
   };
 
-  // 見本 booking:breaks・year:broken：指名のある社の全部と契約した1年目の出演交渉で、指名の歌手を外す。枠を求められた指名の歌手の行では、
-  // 代わりに同じ行のほかの札を選ぶ（どちらも破ることになる）。ok(view.booking) に合う最初のシード
-  ui.breakNominees = function (seed, tries, ok) {
-    var toggle = function (id) { ui.act(ui.findAction('toggleCandidate', 'singerId', id)); };
-    for (var s = seed; s < seed + tries; s++) {
-      ui.newGame(s);
-      if (!ui.drive(ui.at('booking', 1), ui.signWith(function (o) { return !!o.nominee; }))) continue;
-      Dopa.engine.view(ui.app.state).policy.binds.forEach(function (b) {
-        if (b.key !== 'nominate') return;
-        var row = Dopa.engine.view(ui.app.state).booking.rows.filter(function (r) { return !!findBy(r.cards, 'singerId', b.singerId); })[0];
-        if (findBy(row.cards, 'singerId', b.singerId).picked) toggle(b.singerId);
-        var other = row.cards.filter(function (c) { return !c.picked && !c.nominatedBy; })[0];
-        if (b.slot && other) toggle(other.singerId);
-      });
+  // 見本 booking:breaks・year:broken（T-737）：推しのある社と契約した1年目の8月で、推しの歌手をほかの札に替える（降りる）。ok(view.booking) に合う最初のシード
+  ui.breakNominees = function (seed, ok) {
+    return ui.seekRound(seed, 'summer', ui.signWith(function (o) { return !!o.nominee; }), function (b) {
+      var row = b.rows.filter(function (r) { return r.cards.some(function (c) { return !!c.pact; }); })[0];
+      if (!row) return false;
+      row.cards.forEach(function (c) { if (!!c.pact === c.picked) ui.act(ui.findAction('toggleCandidate', 'singerId', c.singerId)); });
       ui.app.events = [];
-      if (ok(Dopa.engine.view(ui.app.state).booking)) return true;
-    }
-    return false;
+      return ok(Dopa.engine.view(ui.app.state).booking);
+    });
   };
 
   // スポンサー営業のあいだは契約の前なので sponsor.options から、あとは policy.binds から引く

@@ -22,7 +22,7 @@
 //     ある下の主ボタンに当たって進まないように（回434-1。シートを開ける全部の画面で同じ。シートの外を押して閉じたときも）。
 //     離れた所の「i」だけは受ける（ねらって別の歌手を見に行くタップで、進む操作ではない。ui.notice と同じ考え）
 //     閉じるのは「閉じる」（シートの主ボタン）とシートの外（地の部分）の1タップ。開け閉めはエンジンに何も出さない（state は変わらない。11.6）
-//     footWith(fn)（T-710）：画面がシートの「閉じる」の上に中身を足す。fn(view, singerId) → { node, top, onClose } か null（足さない）。
+//     footWith(fn)（T-710）：画面がシートの「閉じる」の上に中身を足す。fn(view, singerId) → { node, top, onClose } か null（足さない。画面ごとに1つずつ足せる）。
 //     top（T-719）は、送る中身の先頭に足す（打診の頼み方）。
 //     onClose はシートを閉じたときに1回呼ぶ
 // - ui.singerInfoButton(singerId)：「i」のボタン（44px 以上。button.sg-info[data-info]）。押すとシートを開く
@@ -402,7 +402,7 @@
   };
 
   // ---- 開け閉め（画面だけの操作。エンジンに何も出さない） ----
-  var info = { id: null, node: null, queued: null, held: [], foot: null, onClose: null, closedAt: null, closedAtXY: [0, 0], guarded: null };
+  var info = { id: null, node: null, queued: null, held: [], foots: [], onClose: null, closedAt: null, closedAtXY: [0, 0], guarded: null };
   var SAME_PLACE_PX = 44; // 閉じたタップとこれより離れていれば、二度押しの2回目ではない（タップする場所の大きさと同じ）
 
   function root() {
@@ -451,7 +451,7 @@
       if (!r || !ui.app.state) return null;
       guardTaps(r);
       var v = Dopa.engine.view(ui.app.state);
-      var extra = info.foot ? info.foot(v, singerId) : null;
+      var extra = info.foots.reduce(function (x, fn) { return x || fn(v, singerId); }, null);
       var panel = ui.singerSheet(v, singerId, extra ? extra.node : null, extra ? extra.top : null);
       if (!panel) return null;
       info.onClose = extra ? extra.onClose : null;
@@ -485,8 +485,9 @@
       if (done) done();
     },
     footWith: function (fn) {
-      info.foot = fn;
+      info.foots.push(fn);
     },
+    closeByTap: closeByTap, // 足した中身のボタンで閉じるとき（二度押しの守りも「閉じる」と同じ）
     // 最後にタップで閉じた時刻（performance.now。まだなら null）と、その守りをやめる（どちらも自己テストが使う）
     closedAt: function () {
       return info.closedAt;

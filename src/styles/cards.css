@@ -1,6 +1,5 @@
 /* 歌手の札の共通部品（src/ui/cards.js。T-718。企画書16.8）：札（.sc）・行（.cr）・幅に詰める名前（.fitn）。
-   大きさの切りかえ：春は高さ840以上（5行で2段が入る高さ）、秋は740以上なら、下の段が2つまで（「指名」「約束」が先、残りにひと言）。それより低い画面の春は下の段が1つなので、
-   「指名」「約束」を顔と数の間に置く（2文字が入らない幅では1文字）。どの大きさでも、顔には何も重ねない */
+   10月の打診だけが使う（出演交渉は T-737 で pick.css に替わった。.fitn だけは全画面で使う）。高さ739 までは、ひと言は1つだけ */
 
 /* 名前：入れ物より長ければ字の幅を詰める（ui.fitNames） */
 .fitn {
@@ -49,11 +48,6 @@
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 5px;
-  min-height: 0;
-}
-.cr-wide {
-  flex: 1 1 auto;
-  display: grid;
   min-height: 0;
 }
 
@@ -108,9 +102,6 @@
   line-height: 14px;
   font-variant-numeric: tabular-nums;
 }
-.t-favorite .sc-big { color: #1f5fa8; }
-.t-rival .sc-big { color: #1d6b43; }
-.t-longshot .sc-big { color: #b3261e; }
 .sc-tags {
   grid-column: 1 / -1;
   display: flex;
@@ -155,33 +146,6 @@
   color: #1b2430;
 }
 
-/* 当たりなしの札（T-726。企画会議の .pt-t.none と同じ灰色）：選べる。大きい字は「なし」 */
-.screen button.sc.none {
-  background: #eceff3;
-}
-.sc.none .sc-big {
-  color: #5b6672;
-  font-size: 17px;
-}
-.sc.none .sc-sub {
-  color: #5b6672;
-}
-/* 今年の企画の決まりで強くなった数（T-726）：企画の大きい字（.pl-big）と同じ金の地。字の色は段の色のまま */
-.sc-big.up,
-.sc-sub.up {
-  padding: 0 3px;
-  border-radius: 5px;
-  background: #ffd23f;
-  color: #7a1c14;
-}
-.sc-sub.up {
-  font-weight: 700;
-}
-.booking:not(.offer) .l-theme {
-  background: #ffd23f;
-  color: #4a2c00;
-}
-
 /* 選んでいる札：太い枠・黄色の地・左下の角の ✓（名前と顔に重ねない） */
 .screen button.sc[aria-pressed="true"] {
   border-color: var(--ink);
@@ -211,90 +175,6 @@
   60% { transform: scale(1.04); }
   100% { transform: scale(1); }
 }
-
-/* 春の高い画面（2段のひと言）：企画の文の1段（T-726）が入っても、顔と印が重ならない高さに詰める */
-@media (min-height: 840px) {
-  .booking:not(.offer) .sc {
-    gap: 0 4px;
-    padding: 1px 5px 2px;
-  }
-  .booking:not(.offer) .sc > .fitn {
-    line-height: 16px;
-  }
-  .booking:not(.offer) .sc .sface {
-    width: 34px;
-    height: 34px;
-  }
-  .booking:not(.offer) .sc-lb {
-    line-height: 15px;
-  }
-}
-/* 春の低い画面：顔 ／ 印 ／ 数 の3列。印は大きい数の左どなり（高さをそろえる）。ひと言は1つだけ */
-@media (max-height: 839px) {
-  .booking:not(.offer) .sc {
-    grid-template-columns: auto auto minmax(0, 1fr);
-    gap: 0 4px;
-    padding: 1px 4px 2px;
-  }
-  .booking:not(.offer) .sc-num {
-    grid-area: 2 / 3;
-  }
-  .booking:not(.offer) .sc .sface {
-    width: 32px;
-    height: 32px;
-  }
-  .booking:not(.offer) .sc-big {
-    font-size: 22px;
-  }
-  .booking:not(.offer) .sc-tags {
-    display: contents;
-  }
-  .booking:not(.offer) .sc-mark {
-    grid-area: 2 / 2;
-    align-self: center;
-    min-width: 12px;
-    margin-bottom: 14px;
-    padding: 0 1px;
-    border-width: 1px;
-    line-height: 15px;
-    letter-spacing: -0.04em;
-  }
-  /* 「指名」と「約束」の両方がある札：1文字ずつを横に並べる（同じ場所に重なっていた。T-726） */
-  .booking:not(.offer) .sc-mark:has(~ .sc-mark),
-  .booking:not(.offer) .sc-mark ~ .sc-mark {
-    justify-self: start;
-  }
-  .booking:not(.offer) .sc-mark ~ .sc-mark {
-    margin-left: 17px;
-  }
-  /* 金の地の数は幅を取るので、印は1文字（T-726） */
-  .booking:not(.offer) .sc:has(.sc-big.up) .sc-mark > .mk-rest {
-    display: none;
-  }
-  .sc-big.up {
-    padding: 0 2px;
-  }
-  .booking:not(.offer) .sc.none .sc-big {
-    font-size: 15px;
-    line-height: 14px;
-  }
-  .booking:not(.offer) .sc-lb {
-    grid-area: 3 / 1 / auto / -1;
-  }
-  .booking:not(.offer) .sc-lb ~ .sc-lb,
-  .booking:not(.offer) .mk-rest {
-    display: none;
-  }
-}
-@media (max-height: 839px) and (max-width: 389px) {
-  .booking:not(.offer) .sc .sface {
-    width: 28px;
-    height: 28px;
-  }
-  .booking:not(.offer) .sc-big {
-    font-size: 20px;
-  }
-}
 /* 高さの小さい画面：ひと言は1つだけにして、字と顔を小さくする */
 @media (max-height: 739px) {
   .screen button.sc {
@@ -312,8 +192,7 @@
   }
 }
 @media (max-height: 689px) {
-  .screen button.sc,
-  .booking:not(.offer) .sc {
+  .screen button.sc {
     gap: 0 3px;
     padding: 0 3px 1px;
   }
@@ -323,13 +202,6 @@
   }
   .sc-face {
     align-self: start;
-  }
-  .booking:not(.offer) .sc .sface {
-    width: 28px;
-    height: 28px;
-  }
-  .booking:not(.offer) .sc-big {
-    font-size: 19px;
   }
   .sc-lb {
     line-height: 14px;
@@ -345,53 +217,12 @@
   }
 }
 @media (max-height: 639px) {
-  .cr-note:not(.keep) {
+  .cr-note {
     display: none;
-  }
-}
-/* 幅360 以上なら、顔を小さくする高さでは2文字とも入る */
-@media (max-height: 689px) and (min-width: 360px) {
-  .booking:not(.offer) .mk-rest {
-    display: inline;
-  }
-  .booking:not(.offer) .sc-mark:has(~ .sc-mark) > .mk-rest,
-  .booking:not(.offer) .sc-mark ~ .sc-mark > .mk-rest,
-  .booking:not(.offer) .sc:has(.sc-big.up) .sc-mark > .mk-rest {
-    display: none;
-  }
-}
-/* いちばん混む札（印2つと、金の地の数）：数と顔を小さく */
-@media (max-height: 839px) {
-  .booking:not(.offer) .sc:has(.sc-mark ~ .sc-mark) .sc-big {
-    font-size: 18px;
-  }
-}
-@media (max-height: 839px) and (max-width: 389px) {
-  .booking:not(.offer) .sc:has(.sc-mark ~ .sc-mark) .sc-big {
-    font-size: 15px;
-  }
-}
-@media (max-height: 839px) and (max-width: 339px) {
-  .booking:not(.offer) .sc:has(.sc-mark ~ .sc-mark) .sface {
-    width: 22px;
-    height: 22px;
-  }
-  .booking:not(.offer) .sc:has(.sc-mark ~ .sc-mark) .sc-big {
-    font-size: 14px;
-  }
-}
-@media (max-height: 639px) {
-  .booking:not(.offer) .sc-big.up {
-    font-size: 17px;
-    line-height: 16px;
-  }
-  .booking:not(.offer) .sc-sub.up {
-    line-height: 13px;
   }
 }
 @media (max-width: 339px) {
-  .screen button.sc,
-  .booking:not(.offer) .sc {
+  .screen button.sc {
     padding-right: 3px;
     padding-left: 3px;
   }
@@ -403,5 +234,213 @@
   }
   .sc-lb {
     letter-spacing: -0.02em;
+  }
+}
+
+/* 10月の打診（screen-offer.js）だけが使う、見出し・最後に押した歌手の1行・いちばん下（T-737 で前の booking.css から移した。T-738 で打診が pick.js の部品に替わったら消す） */
+.screen.offer.fit {
+  gap: 5px;
+  padding: 8px 10px 10px;
+}
+.offer p {
+  margin: 0;
+}
+.bk-head {
+  flex: none;
+}
+.bk-title {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  white-space: nowrap;
+}
+.bk-title h2 {
+  margin: 0;
+  font-size: 22px;
+  line-height: 1.2;
+}
+.bk-left {
+  margin-left: auto;
+  color: var(--ink-weak);
+  font-size: var(--fs-min);
+}
+.bk-left strong {
+  color: var(--ink);
+  font-size: 18px;
+  font-variant-numeric: tabular-nums;
+}
+.bk-left strong.neg {
+  color: var(--lose);
+}
+.bk-sub {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 8px;
+  min-height: 18px;
+  color: var(--ink-weak);
+  font-size: var(--fs-min);
+  line-height: 18px;
+}
+.bk-demand .bd-kind {
+  background: #1b2430;
+  line-height: 16px;
+}
+.bk-rest {
+  flex: 1 1 0;
+  display: flex;
+  margin-left: -8px;
+  min-width: 0;
+}
+.bk-rest .pl {
+  flex: none;
+  margin-left: 8px;
+}
+.bk-rest .pl[hidden] {
+  display: none;
+}
+.bk-dm strong {
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.bk-dm.ok strong,
+.bk-dm.ok {
+  color: var(--win);
+}
+.bk-demand.bad .bd-kind {
+  background: var(--lose);
+}
+.bk-demand.bad .bk-dm,
+.bk-demand.bad .bk-dm strong,
+.bk-short {
+  color: var(--lose);
+  font-weight: 700;
+}
+.bk-rows {
+  flex: 1 1 0;
+  display: grid;
+  grid-auto-rows: minmax(0, 1fr);
+  gap: 4px;
+  min-height: 0;
+}
+.bk-rows.scroll {
+  grid-auto-rows: minmax(min-content, 1fr);
+  margin: 0 -4px;
+  padding: 0 4px 2px;
+}
+.bk-info {
+  flex: none;
+  padding: 3px 9px 4px;
+  border-radius: 9px;
+  background: var(--bg);
+  font-size: var(--fs-min);
+  line-height: 18px;
+}
+.bk-info-who {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.bk-info-who > .fitn {
+  flex: 1 1 0;
+  font-size: 14px;
+  font-weight: 700;
+}
+.bk-info-cost {
+  flex: none;
+  color: #6b4a07;
+  font-size: var(--fs-label);
+  font-weight: 700;
+}
+.bk-info-text {
+  color: var(--ink-weak);
+}
+.screen .bk-foot {
+  gap: 6px;
+  margin: 0;
+}
+.screen .bk-foot button {
+  min-height: 50px;
+}
+.screen button.bk-more {
+  flex: none;
+  padding: 0 10px;
+  font-size: var(--fs-label);
+}
+.screen .bk-foot .primary {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 0 4px;
+  font-size: 18px;
+  line-height: 1.25;
+}
+.bk-go-sub {
+  font-size: var(--fs-min);
+  font-weight: 400;
+}
+.bk-go-sub.warn {
+  padding: 0 6px;
+  border-radius: 4px;
+  background: #ffe27a;
+  color: #6d1712;
+  font-weight: 700;
+}
+@media (max-height: 739px) {
+  .screen.offer.fit {
+    gap: 4px;
+    padding: 5px 8px 7px;
+  }
+  .bk-title h2 {
+    font-size: 19px;
+  }
+}
+@media (max-height: 639px) {
+  .screen.offer.fit {
+    gap: 3px;
+    padding: 3px 7px 5px;
+  }
+  .bk-title h2 {
+    font-size: 17px;
+  }
+  .bk-left strong {
+    font-size: 16px;
+  }
+  .bk-sub {
+    min-height: 16px;
+    line-height: 16px;
+  }
+  .bk-policy,
+.bk-info {
+    display: none;
+  }
+  .bk-rows {
+    gap: 2px;
+  }
+  .screen .bk-foot button {
+    min-height: 46px;
+  }
+}
+@media (max-width: 339px) {
+  .screen.offer.fit {
+    padding-right: 6px;
+    padding-left: 6px;
+  }
+  .cr-cards {
+    gap: 4px;
+  }
+  .bk-title,
+  .bk-sub {
+    column-gap: 5px;
+  }
+  .bk-sub {
+    letter-spacing: -0.05em;
+  }
+  .bk-dm-ok {
+    margin-left: -1.5px;
+  }
+  .bk-dm.ok ~ .bk-dm.ok {
+    margin-left: -3px;
   }
 }

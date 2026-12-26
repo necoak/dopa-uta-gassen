@@ -36,7 +36,7 @@
 
   // 確定の3つの画面。box：箱の場所、clear：箱が重なってはいけないもの
   [
-    { screen: 'booking', at: '.screen.booking', clear: '.sc, .bk-foot, .bk-head', label: '声をかけ' },
+    { screen: 'booking', at: '.screen.booking', clear: '.pk-card, .pk-foot, .pk-eye', label: '声をかけ' },
     { screen: 'announce', at: '.screen.announce', clear: '.an-stat, .an-hint' },
     { screen: 'order', at: '.screen.order', clear: '.od-row, .od-deal, [data-restore]' },
   ].forEach(function (z) {

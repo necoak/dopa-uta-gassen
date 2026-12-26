@@ -833,10 +833,10 @@
       ui.newGame(seed);
     },
     presets: {
-      // 7月20日ごろ（月ごと。履歴が流れ、予算の増減がある。次の予定は9月の歌手の打診）。
+      // 7月20日ごろ（月ごと。履歴が流れ、予算の増減がある。次の予定は8月の夏の出演交渉）。
       // 月ごとの1歩は月の終わりまで進むので、7月の途中で止まる（勝手に起きるものが開いた）シードを探す
       july: preset(inYear(function (v) {
-        return v.date.month === 7 && v.date.dayOfMonth >= 17 && v.date.dayOfMonth <= 23 && v.budget.lastDelta !== null && v.next !== null && v.next.key === 'offer';
+        return v.date.month === 7 && v.date.dayOfMonth >= 17 && v.date.dayOfMonth <= 23 && v.budget.lastDelta !== null && v.next !== null && v.next.key === 'summer';
       }), 200, function (v) { return v.date.month > 7; }),
       // 12月上旬（週ごと。出場者が決まり、勢いのある歌手が出る）
       week: preset(inYear(function (v) {
@@ -905,14 +905,18 @@
       },
       // 引退宣言の知らせ（T-712）：声がけしていない歌手（最後の舞台は未定）
       retire: midAt(function (x) { return x.kind === 'retire' && x.text === MID_TEXT.free; }),
-      // スポンサーの撤退の知らせ（T-714）：見本 booking:breaks と同じ決まった操作で、2社の指名を守らずに声がけを決めた直後（残りは0以上）
+      // スポンサーの撤退の知らせ（T-714）：見本 booking:breaks と同じ決まった操作で、推しを外して8月の出演交渉を決めた直後（残りは0以上）
       broken: function (seed) {
         ui.yearRun.reset(true);
-        if (!ui.breakNominees(seed, PRESET_TRIES, function (b) { return b.breaks.length > 1 && b.leftAfterBreaks >= 0; })) return false;
+        if (!ui.breakNominees(seed, function (b) { return b.breaks.length > 0 && b.leftAfterBreaks >= 0; })) return false;
         while (ui.app.state.phase === 'booking') ui.act(ui.findAction('proceed')); // スロットの結果のあと、もう1回で閉じる（T-718）
         mid = midOf(ui.app.state.year, ui.app.events);
         return !!mid && ui.app.state.phase === 'year';
       },
+      // 9月の出演交渉を閉じた直後（T-737）：主な話に夏フェスの結果と今年の流行りの行、次の予定は10月の打診
+      season: preset(inYear(function (v) {
+        return v.steps === null && !!v.trend && v.next !== null && v.next.key === 'offer';
+      }), 50),
       // 打診の前の活動自粛の知らせ（T-712）
       suspend: midAt(function (x) { return x.kind === 'suspend'; }),
     },

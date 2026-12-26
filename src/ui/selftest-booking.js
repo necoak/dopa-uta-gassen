@@ -1,435 +1,356 @@
-// 画面 booking（出演交渉。T-718）の自己テスト。検査用の1枚 dist/index.test.html にだけ入る。
+// 画面 booking（出演交渉。T-737）と、歌手選びの共通部品（src/ui/pick.js）の自己テスト。検査用の1枚 dist/index.test.html にだけ入る。
 // シートの確かめ（6U2・6U4）は selftest-singer.js、降りる会社の箱と2回押しは selftest-binds.js が見る。
-// 操作を出す項目は、終わったら state と見せ方（スロットの途中・全部出た）を元に戻す
+// 数を決め打ちしない：札の理由・★・光る行・数・見込みは、どれも view と Dopa.engine.board の値と比べる（見込みは null でもよい）。
+// 操作を出す項目は、終わったら state と見せ方（スロットの途中・差）を元に戻す
 (function () {
   'use strict';
   var Dopa = globalThis.Dopa;
   var ui = Dopa.ui;
   var ON = { screen: 'booking' };
-  var SHORT_H = 560; // 5行と主ボタンを送らずに見せる高さの下限（6U3）
-  var ROWS = 5;
-  var CARDS = 3;
+  var FIT_W = 360; // この大きさ以上なら、行も送らずに全部見える（T-737 の完了条件6）
+  var FIT_H = 640;
+  var MIN_SCALE = 0.8; // 字の幅を詰めてよい下限
   var view = ui.T.view;
   var findBy = ui.T.findBy;
   var all = ui.T.all;
   var shown = ui.T.shown;
   var preset = ui.T.preset;
   var tapAt = ui.T.tapAt;
+  var run = ui.bookingRun;
 
-  function stage(root) {
-    return root.getAttribute('data-stage');
+  function cardsOf(b) {
+    return b.rows.reduce(function (a, r) { return a.concat(r.cards); }, []);
+  }
+  function node(root, id) {
+    return root.querySelector('.pk-card[data-singer="' + id + '"]');
   }
   function plus(x) {
     return '+' + Math.round(x * 10) / 10;
   }
-  function tierOf(key) {
-    return findBy(Dopa.config.booking.tiers, 'key', key);
+  function picking(ctx) {
+    return ctx.root.getAttribute('data-stage') === 'pick' && !ui.singerInfo.openId();
   }
-  // 札の数の字（T-726：当たりなしの札は「なし・当たりなし」）
-  function bigText(c) {
-    return c.prob ? plus(c.value) : 'なし';
-  }
-  function subText(c) {
-    return c.prob ? '当たり' + pct(c.prob) : '当たりなし';
-  }
-  // 主ボタンの字（T-726：回す組がなければ「声をかける」）
-  function goText(b) {
-    var on = b.rows.reduce(function (a, r) { return a.concat(r.cards); }, []).filter(function (c) { return c.picked; });
-    return !on.length ? '声をかけずに進む' : on.some(function (c) { return c.prob > 0; }) ? '声をかけて回す' : '声をかける声がけ';
-  }
-  function pct(x) {
-    return Math.round(x * 100) + '%';
-  }
-  // fn を走らせ、state・イベント・スロットの途中・シートを元に戻す
+  var SKIP = { ok: true, detail: 'この見本では見ない' };
+  // fn を走らせ、state・イベント・スロットの途中・差・シートを元に戻す
   function restoring(fn) {
     var putBack = ui.T.keepPlay();
-    var frozen = ui.bookingRun.frozen();
-    var half = (ui.bookingRun.state() || {}).running;
+    var frozen = run.frozen();
+    var half = (run.state() || {}).running;
+    var delta = run.delta();
     var sheet = ui.singerInfo.openId();
     try {
       return fn();
     } finally {
       putBack();
-      ui.bookingRun.freeze(half ? frozen : null);
-      if (half) ui.bookingRun.replay();
-      ui.bookingRun.forget();
+      run.freeze(half ? frozen : null);
+      run.replay();
+      run.delta(delta);
       ui.show('booking');
       if (sheet) ui.singerInfo.open(sheet);
     }
   }
-  // 「約束」の印が出る札：まだ足りない出演の要求（demands の lack > 0）に当たる
-  function wanted(v, c) {
-    return v.booking.demands.some(function (d) { return d.lack > 0 && c.demandedBy.indexOf(d.sponsorId) >= 0; });
-  }
-  function card(root, id) {
-    return root.querySelector('.sc[data-singer="' + id + '"]');
-  }
-  function picks() {
-    return JSON.stringify(ui.app.state.booking.rows.map(function (r) { return r.picks; }));
-  }
 
-  ui.registerSelfTest('booking：#app の data-stage が view.booking.stage と同じで、主ボタンがいちばん下にあって押せる', function (ctx) {
+  ui.registerSelfTest('booking：上から 4つの帯・今回の視点・行・下の1行・主ボタンだけで、帯と視点が view と同じ。回と場面の目印がある', function (ctx) {
     var v = view();
-    if (stage(ctx.root) !== v.booking.stage) return 'data-stage が ' + stage(ctx.root) + '（view は ' + v.booking.stage + '）';
-    var b = ctx.root.querySelector('.screen.booking [data-primary]');
-    var sheet = !!ui.singerInfo.openId();
-    if (!b || b.disabled !== sheet) return '主ボタンの押せる／押せないが違う';
-    if (v.booking.stage === 'pick' && !v.booking.breaks.length && b.textContent.indexOf(goText(v.booking)) !== 0) return '主ボタンが「' + b.textContent + '」';
-    var low = all(ctx.root, '.screen.booking button').filter(function (n) { return n !== b && n.getBoundingClientRect().bottom > b.getBoundingClientRect().bottom + 1 && !n.closest('.scroll'); });
-    return low.length ? '主ボタンより下に「' + low[0].textContent + '」がある' : { ok: true, detail: b.textContent };
+    var b = v.booking;
+    if (ctx.root.getAttribute('data-stage') !== b.stage || ctx.root.getAttribute('data-round') !== b.round) return '目印が違う';
+    var kids = Array.prototype.map.call(ctx.root.querySelector('.screen.booking').children, function (n) { return n.className.split(' ')[0]; });
+    if (kids.filter(function (k) { return k !== 'br'; }).join() !== 'pk-steps,pk-eye,pk-rows,actions') return '画面の中が ' + kids.join();
+    var li = all(ctx.root, '.pk-steps li');
+    if (li.length !== 4 || li.map(function (n) { return n.getAttribute('data-state') + n.textContent; }).join() !== v.steps.map(function (x) { return x.state + x.month + x.label; }).join()) return '帯が「' + li.map(function (n) { return n.textContent; }).join('｜') + '」';
+    var eye = ctx.root.querySelector('.pk-eye');
+    var got = ['.pk-lead', '.pk-title', '.pk-title em', '.pk-text'].map(function (q) { return ui.T.text(eye, q) || ''; });
+    if (got.join('｜') !== [b.eye.lead, b.eye.title, b.eye.strong, b.eye.text].join('｜')) return '視点が「' + got.join('｜') + '」';
+    var fest = all(eye, '[data-fest]').map(function (n) { return n.querySelector('.sface').getAttribute('data-sid') + n.textContent; }).sort().join();
+    if (fest !== (b.eye.fest || []).map(function (x) { return x.singerId + x.rank + '位' + x.crowd + '万人'; }).sort().join()) return '夏フェスの台が「' + fest + '」';
+    var go = ctx.root.querySelector('.screen.booking [data-primary]');
+    if (go.disabled !== !!ui.singerInfo.openId()) return '主ボタンの押せる／押せないが違う';
+    if (b.stage === 'pick' && !b.breaks.length) {
+      var on = cardsOf(b).filter(function (c) { return c.picked; });
+      var want = !on.length ? '声をかけずに進む' : on.some(function (c) { return c.prob > 0; }) ? '声をかけて回す' : '声をかける';
+      if (go.firstChild.textContent !== want) return '主ボタンが「' + go.textContent + '」';
+    }
+    return { ok: true, detail: b.eye.title };
   }, ON);
 
-  ui.registerSelfTest('booking：' + ROWS + '行が view.booking.rows の並びで、1行に' + CARDS + '枚まで。タブも歌手の一覧もない', function (ctx) {
+  // 札の行の字。画面の部品と別に組み立てて比べる
+  var WANT = {
+    fest: function (c) { return 'フェス' + c.fest.rank + '位 ' + c.fest.crowd + '万人'; },
+    pact: function (c) { return '協賛' + (c.pact ? '外すと −' + c.pact.add + '億' : '—'); },
+    genre: function (c, s) { return '曲' + findBy(Dopa.config.genres, 'key', s.genre).card; },
+    gens: function (c) { return '世代' + (!c.gens ? '—' : c.gens.from === c.gens.to ? c.gens.to + '代' : c.gens.from + '〜' + c.gens.to + '代'); },
+    cost: function (c) { return '値段' + c.cost.toFixed(1) + '億'; },
+    rating: function (c) { return '予想' + c.rating.toFixed(1) + '%'; },
+    hit: function (c) { return '当たり' + (c.prob ? Math.round(c.prob * 100) + '%で' + plus(c.value) : 'なし'); },
+  };
+  ui.registerSelfTest('booking：行と札が view の並びで、名前・理由・items の全項目・選択が view と同じ。色が付くのは理由と reason.lit の行だけ（★は金色と「★」）', function (ctx) {
     var v = view();
+    var b = v.booking;
+    var items = b.items.filter(function (k) { return k !== 'rookie'; });
     var rows = all(ctx.root, '[data-row]');
-    if (rows.length !== ROWS || rows.map(function (r) { return r.getAttribute('data-row'); }).join() !== v.booking.rows.map(function (r) { return r.key; }).join()) return '行が ' + rows.length;
-    for (var i = 0; i < rows.length; i++) {
-      var n = rows[i].querySelectorAll('[data-singer]').length;
-      if (n > CARDS || rows[i].querySelectorAll('[data-singer], [data-play]').length > CARDS) return v.booking.rows[i].key + ' に ' + n + '枚';
-      if (v.booking.stage === 'pick' && n !== v.booking.rows[i].cards.length) return v.booking.rows[i].key + ' の札が ' + n + '枚（view は ' + v.booking.rows[i].cards.length + '）';
-      if (rows[i].querySelector('.cr-head').textContent.indexOf(v.booking.rows[i].label) !== 0) return '行の名前が違う';
-    }
-    var out = all(ctx.root, '[data-singer]').filter(function (n) { return !n.closest('[data-row]'); });
-    return out.length ? '行の外に歌手の札がある' : { ok: true, detail: '札 ' + ctx.root.querySelectorAll('[data-singer]').length + '枚' };
-  }, ON);
-
-  // 札に出すのは 顔・名前・上乗せ・確率・ひと言（印と合わせて2つまで）だけ。額・ギャラ・人気・ジャンル・ランクを出さない
-  ui.registerSelfTest('booking：札の名前・段・上乗せ・確率・ひと言と印（指名・約束が先。2つまで）・選択が view と同じで、額や人気を出さない', function (ctx) {
-    var v = view();
-    var list = all(ctx.root, '.sc[data-singer]');
-    var cards = v.booking.rows.reduce(function (a, r) { return a.concat(r.cards); }, []);
-    for (var i = 0; i < list.length; i++) {
-      var c = findBy(cards, 'singerId', list[i].getAttribute('data-singer'));
-      var s = findBy(v.singers, 'id', c.singerId);
-      var tags = (c.nominatedBy ? ['指名'] : []).concat(wanted(v, c) ? ['約束'] : [], c.labels.map(function (x) { return x.label; })).slice(0, 2);
-      var got = all(list[i], '.sc-mark').concat(all(list[i], '.sc-lb')).map(function (n) { return n.textContent; });
-      if (list[i].getAttribute('data-tier') !== c.tier) return s.name + ' の段が違う';
-      if (list[i].getAttribute('aria-pressed') !== String(c.picked)) return s.name + ' の選択が違う';
-      if (!!list[i].querySelector('.sc-ok') !== c.picked) return s.name + ' の ✓ が選択と違う（色だけになる）';
-      if (got.join() !== tags.join()) return s.name + ' のひと言が ' + got.join('・') + '（' + tags.join('・') + ' のはず）';
-      if (all(list[i], '.sc-mark, .sc-lb').filter(shown).length < 1) return s.name + ' のひと言が1つも見えない';
-      if (list[i].querySelector('.sc-big').textContent !== bigText(c) || list[i].querySelector('.sc-sub').textContent !== subText(c)) return s.name + ' の数が「' + list[i].querySelector('.sc-num').textContent + '」';
-      if (list[i].textContent.replace('✓', '').length !== (s.name + tags.join('') + bigText(c) + subText(c)).length) return s.name + ' の札に、決めたもの以外の字がある：' + list[i].textContent;
-      if (parseFloat(getComputedStyle(list[i].querySelector('.sc-big')).fontSize) <= parseFloat(getComputedStyle(list[i].querySelector('.fitn')).fontSize)) return '上乗せがいちばん大きい字でない';
-    }
-    return { ok: true, detail: list.length + '枚' };
-  }, ON);
-
-  // 5行・札・主ボタンが、縦にも横にも送らずに全部見える。札の中の字も切れない・重ならない。箱が出たとき（降りる会社が2社）だけ、行を縦に送ってよい
-  ui.registerSelfTest('booking：高さ' + SHORT_H + '・幅320 以上では、5行と主ボタンが送らずに全部見え、札の中の字が切れない・重ならない', function (ctx) {
-    if (window.innerHeight < SHORT_H) return { ok: true, detail: '高さ ' + window.innerHeight + ' は約束の外' };
-    var v = view();
-    var box = ctx.root.querySelector('.bk-rows');
-    var b = box.getBoundingClientRect();
-    var go = ctx.root.querySelector('.screen.booking [data-primary]').getBoundingClientRect();
-    if (go.bottom > window.innerHeight + 1) return '主ボタンが画面の外';
-    var may = v.booking.breaks.length > 1;
-    if (!may && box.scrollHeight > box.clientHeight + 1) return '行の中身 ' + box.scrollHeight + 'px が箱 ' + box.clientHeight + 'px に入らない';
-    var rows = all(ctx.root, '[data-row]');
-    var hs = [];
-    for (var i = 0; i < rows.length; i++) {
-      var r = rows[i].getBoundingClientRect();
-      hs.push(Math.round(r.height));
-      if (!may && (r.top < b.top - 1 || r.bottom > b.bottom + 1)) return rows[i].getAttribute('data-row') + ' の行が見えない所にある';
-      if (r.left < -1 || r.right > window.innerWidth + 1) return '行が横にはみ出す';
-    }
-    var cells = all(ctx.root, '.sc, .bk-play');
-    for (var k = 0; k < cells.length; k++) {
-      var bad = ui.cardProblem(cells[k]);
-      if (bad) return bad;
-    }
-    return { ok: true, detail: '行 ' + hs.join('・') + 'px・箱 ' + box.clientHeight + 'px・中身 ' + box.scrollHeight + 'px' };
-  }, ON);
-
-  // 名前：いちばん長い名前でも「…」にせず、字の幅を詰めて全部見せる
-  ui.registerSelfTest('booking：いちばん長い名前（名簿・デビューするグループ）でも、札の名前が切れずに全部見える', function (ctx) {
-    if (stage(ctx.root) !== 'pick') return { ok: true, detail: 'スロットの面' };
-    return restoring(function () {
-      var names = ui.longestNames();
-      var worst = 1;
-      var bad = [names.roster[0], names.made].map(function (name) {
-        return ui.withView(function (v) { v.singers.forEach(function (s) { s.name = name; }); }, function () {
-          ui.show('booking');
-          var list = all(ctx.root, '.sc .fitn');
-          for (var i = 0; i < list.length; i++) {
-            var a = list[i].getBoundingClientRect();
-            var b = list[i].firstChild.getBoundingClientRect();
-            if (list[i].textContent !== name || b.right > a.right + 1 || b.left < a.left - 1) return name + ' が切れる（' + Math.round(b.width) + ' / ' + Math.round(a.width) + '）';
-            worst = Math.min(worst, b.width / list[i].firstChild.offsetWidth);
-          }
-          return null;
-        });
-      }).filter(Boolean)[0];
-      if (bad) return bad;
-      return worst < 0.6 ? '名前を詰めすぎ（' + worst.toFixed(2) + '倍）' : { ok: true, detail: names.made + '：いちばん詰めて ' + worst.toFixed(2) + '倍' };
-    });
-  }, ON);
-
-  ui.registerSelfTest('booking：札を押すと選ぶ／外す。満杯の行では入れ替わる。空いた行に「9月に探す」が出て、額と残りが view と同じ', function (ctx) {
-    if (stage(ctx.root) !== 'pick' || ui.singerInfo.openId()) return { ok: true, detail: 'この見本では見ない' };
-    return restoring(function () {
-      var check = function () {
-        var b = view().booking;
-        var go = ctx.root.querySelector('[data-primary]').textContent;
-        if (b.slots.some(function (x) { return x.singerId; }) && go.indexOf('声がけ ' + ui.fmt.money(b.totals.deposit + b.totals.rest)) < 0) return '主ボタンの額が「' + go + '」';
-        if (ctx.root.querySelector('[data-left]').textContent !== ui.fmt.money(b.leftAfterBreaks)) return '残りが違う';
-        if (!!ctx.root.querySelector('[data-over]') !== b.leftAfterBreaks < 0) return 'ケチ進行の注意の出方が違う';
-        for (var i = 0; i < b.rows.length; i++) {
-          var n = b.rows[i].cards.filter(function (c) { return c.picked; }).length;
-          if ((ctx.root.querySelector('[data-row="' + b.rows[i].key + '"] .cr-head').textContent.indexOf('9月に探す') >= 0) !== n < b.rows[i].take) return b.rows[i].key + ' の「9月に探す」が違う';
-        }
-        return null;
-      };
-      ui.clearAllBookings();
-      ui.show('booking');
-      var bad = check();
-      if (bad) return '全部空け：' + bad;
-      var row = view().booking.rows[ROWS - 1];
-      card(ctx.root, row.cards[0].singerId).click();
-      if (card(ctx.root, row.cards[0].singerId).getAttribute('aria-pressed') !== 'true') return '押しても選ばれない';
-      card(ctx.root, row.cards[1].singerId).click();
-      var on = all(ctx.root, '[data-row="' + row.key + '"] [aria-pressed="true"]').map(function (n) { return n.getAttribute('data-singer'); });
-      if (on.join() !== row.cards[1].singerId) return '満杯の行で入れ替わらない（' + on.join() + '）';
-      if (ctx.root.querySelector('[data-info]').getAttribute('data-info') !== on[0]) return '「くわしく」が最後に押した歌手でない';
-      bad = check();
-      if (bad) return '入れ替え：' + bad;
-      card(ctx.root, on[0]).click();
-      if (ctx.root.querySelectorAll('.sc[aria-pressed="true"]').length) return 'もう一度押しても外れない';
-      return { ok: true, detail: '選ぶ・入れ替わる・外す' };
-    });
-  }, ON);
-
-  // 説明の長さで、最後に押した歌手の1行が2行になったり、行の札が動いたりしない
-  ui.registerSelfTest('booking：どの札を押しても、最後に押した歌手の1行の説明が1行に全部入り、行と札の場所が動かない', function (ctx) {
-    if (stage(ctx.root) !== 'pick' || ui.singerInfo.openId() || view().booking.breaks.length) return { ok: true, detail: 'この見本では見ない' };
-    return restoring(function () {
-      var at = function () { return all(ctx.root, '[data-row], .bk-info').map(function (n) { var r = n.getBoundingClientRect(); return [r.top, r.height].map(function (x) { return x.toFixed(1); }).join('/'); }).join(); };
-      var list = view().booking.rows.reduce(function (a, r) { return a.concat(r.cards); }, []);
-      var first = null;
-      for (var i = 0; i < list.length; i++) {
-        card(ctx.root, list[i].singerId).click();
-        if (view().booking.breaks.length) { card(ctx.root, list[i].singerId).click(); continue; } // 降りる会社の箱が出る選び方は見ない
-        var text = ctx.root.querySelector('.bk-info-text');
-        var a = text.getBoundingClientRect();
-        if (a.width && text.firstChild.getBoundingClientRect().right > a.right + 1) return '説明が切れる：' + text.textContent;
-        first = first || at();
-        if (at() !== first) return list[i].singerId + ' を押すと動いた（' + first + ' → ' + at() + '）';
-      }
-      return { ok: true, detail: list.length + '枚' };
-    });
-  }, ON);
-
-  ui.registerSelfTest('booking：列の見出しが3つあり、押すとその列でまとめて選ぶ（pickTier のとおり）', function (ctx) {
-    if (stage(ctx.root) !== 'pick' || ui.singerInfo.openId()) return { ok: true, detail: 'この見本では見ない' };
-    var tiers = Dopa.config.booking.tiers;
-    var cols = all(ctx.root, '[data-tier-all]');
-    if (cols.map(function (c) { return c.getAttribute('data-tier-all'); }).join() !== tiers.map(function (t) { return t.key; }).join()) return '列の見出しが違う';
-    return restoring(function () {
-      for (var i = 0; i < tiers.length; i++) {
-        var want = Dopa.engine.apply(ui.app.state, ui.findAction('pickTier', 'tier', tiers[i].key)).state;
-        ctx.root.querySelector('[data-tier-all="' + tiers[i].key + '"]').click();
-        if (picks() !== JSON.stringify(want.booking.rows.map(function (r) { return r.picks; }))) return tiers[i].label + ' を押した結果が違う';
-      }
-      return { ok: true, detail: tiers.map(function (t) { return t.label; }).join('・') };
-    });
-  }, ON);
-
-  // T-726（企画書16.9）：今年の企画の決まりが、札と列に見える
-  ui.registerSelfTest('booking：当たりなしの札と列は灰色で「当たりなし」（押せる）、いつもの年より大きい数だけが金色。今年の企画の名前・大きい字・決まりの文が view と同じ（見本 finale は大トリだけに数）', function (ctx) {
-    if (stage(ctx.root) !== 'pick') return { ok: true, detail: 'スロットの面' };
-    var v = view();
-    var t = v.policy.theme;
-    var name = ctx.root.querySelector('.bk-plan-name');
-    if (!name || !shown(name) || name.textContent !== t.name + t.big || ctx.root.querySelector('.bk-rule').textContent !== t.text) return '見出しの企画が違う（' + (name && name.textContent) + '）';
-    if (window.innerHeight >= 740 && !v.booking.breaks.length && !shown(ctx.root.querySelector('.bk-rule'))) return '決まりの文が見えない';
-    var none = 0;
-    var up = 0;
-    for (var i = 0; i < ROWS; i++) {
-      var r = v.booking.rows[i];
+    if (rows.map(function (n) { return n.getAttribute('data-row') + n.querySelectorAll('.pk-card').length; }).join() !== b.rows.map(function (r) { return r.key + r.cards.length; }).join()) return '行が view と違う';
+    var stars = 0;
+    for (var i = 0; i < b.rows.length; i++) {
+      var r = b.rows[i];
+      var miss = r.take - r.cards.filter(function (c) { return c.picked; }).length;
+      var head = rows[i].querySelector('h3').textContent;
+      if (head.indexOf(r.label) !== 0 || (head.indexOf('10月に探す') >= 0) !== miss > 0) return r.label + ' の見出しが「' + head + '」';
       for (var k = 0; k < r.cards.length; k++) {
         var c = r.cards[k];
-        var n = card(ctx.root, c.singerId);
-        var big = n.querySelector('.sc-big').classList.contains('up');
-        var sub = n.querySelector('.sc-sub').classList.contains('up');
-        if (n.classList.contains('none') !== !c.prob) return c.singerId + ' の「当たりなし」の見た目が違う';
-        if (big !== (c.prob > 0 && c.value > tierOf(c.tier).value) || sub !== c.prob > tierOf(c.tier).prob) return c.singerId + ' の金色が、いつもの年との差と違う';
-        if (!ui.singerInfo.openId() && n.disabled) return c.singerId + ' が押せない';
-        if (!c.prob) none++;
-        if (big || sub) up++;
+        var s = findBy(v.singers, 'id', c.singerId);
+        var n = rows[i].querySelectorAll('.pk-card')[k];
+        var x = s.name + ' の';
+        if (n.getAttribute('data-singer') !== s.id || n.querySelector('.pk-nm').textContent !== s.name) return x + '名前が違う';
+        var why = n.querySelector('.pk-why');
+        if (why.textContent !== (c.reason.star ? '★' : '') + c.reason.text) return x + '理由が「' + why.textContent + '」';
+        if (n.classList.contains('star') !== c.reason.star) return x + '★の色が違う';
+        if (!!n.querySelector('.pk-ok') !== c.picked || (b.stage === 'pick' && n.getAttribute('aria-pressed') !== String(c.picked))) return x + '選択が違う';
+        var lines = all(n, '.pk-in');
+        if (lines.map(function (y) { return y.getAttribute('data-item'); }).join() !== items.join()) return x + '項目が ' + lines.length;
+        for (var m = 0; m < lines.length; m++) {
+          var key = items[m];
+          if (WANT[key] && lines[m].textContent !== WANT[key](c, s)) return x + key + ' が「' + lines[m].textContent + '」（「' + WANT[key](c, s) + '」のはず）';
+          var lit = c.reason.lit.indexOf(key) >= 0;
+          var bg = getComputedStyle(lines[m]).backgroundColor;
+          if (lit !== lines[m].classList.contains('hl') || lit === (bg === 'rgba(0, 0, 0, 0)')) return x + key + ' の光り方が reason.lit と違う';
+        }
+        var badge = n.querySelector('.pk-new');
+        if (!!badge !== !!c.rookie || (badge && badge.classList.contains('hl') !== c.reason.lit.indexOf('rookie') >= 0)) return x + '「初出場」の印が違う';
+        if (c.reason.star) stars++;
       }
     }
-    var open = v.booking.rows.filter(function (x) { return x.cards.some(function (c) { return c.prob > 0; }); });
-    var solo = all(ctx.root, '.cr.solo').map(function (n) { return n.getAttribute('data-row'); }).join();
-    if (solo !== (open.length === 1 ? open[0].key : '')) return '「回すのはここだけ」の行が「' + solo + '」';
-    if (preset(ctx) === 'finale' && (solo !== 'ootori' || !none)) return '見本 finale なのに、大トリだけに数がある形でない';
-    for (var j = 0; j < v.booking.tiers.length; j++) {
-      var col = ctx.root.querySelector('[data-tier-all="' + v.booking.tiers[j].key + '"]');
-      if (col.classList.contains('off') !== v.booking.tiers[j].off || (col.querySelector('small').textContent === '当たりなし') !== v.booking.tiers[j].off) return v.booking.tiers[j].label + ' の列の見出しが tiers[].off と違う';
-    }
-    return { ok: true, detail: t.name + '・当たりなし ' + none + '枚・金色 ' + up + '枚' };
+    return { ok: true, detail: '★ ' + stars + '枚・' + items.length + '項目' };
   }, ON);
 
-  // どの企画の年でも、5行と主ボタンが入り、札の中が重ならない（字がいちばん多い形：全部の札が金色・全部の札に「指名」と「約束」）
-  ui.registerSelfTest('booking：どの企画の年の数と文でも、5行と主ボタンが送らずに入り、札の中の字が切れない・重ならない', function (ctx) {
-    if (window.innerHeight < SHORT_H || stage(ctx.root) !== 'pick' || ui.singerInfo.openId() || view().booking.breaks.length) return { ok: true, detail: 'この見本・高さでは見ない' };
-    var P = Dopa.config.plan;
+  // 字の詰め方・切れ・重なり・収まり。悪ければその文
+  function fitProblem(root, may) {
+    var W = window.innerWidth;
+    var H = window.innerHeight;
+    var scr = root.querySelector('.screen.booking');
+    var worst = 1;
+    var bad = null;
+    all(scr, '.fitn').forEach(function (n) {
+      var a = n.getBoundingClientRect();
+      var b = n.firstChild.getBoundingClientRect();
+      if (!a.width) return;
+      var k = b.width / n.firstChild.offsetWidth;
+      worst = Math.min(worst, k);
+      if (k < MIN_SCALE) bad = bad || '「' + n.textContent + '」を詰めすぎ（' + k.toFixed(2) + '倍）';
+      if (b.right > a.right + 1 || b.left < a.left - 1) bad = bad || '「' + n.textContent + '」が切れる（' + Math.round(b.width) + ' / ' + Math.round(a.width) + '）';
+    });
+    if (bad) return { bad: bad };
+    // 札の中：上から順に、重ならず、札の中に入っている
+    var cards = all(scr, '.pk-card');
+    for (var i = 0; i < cards.length; i++) {
+      var q = cards[i].getBoundingClientRect();
+      var y = q.top;
+      var parts = all(cards[i], '.pk-hd, .pk-why, .pk-in');
+      for (var m = 0; m < parts.length; m++) {
+        var r = parts[m].getBoundingClientRect();
+        if (r.top < y - 0.5 || r.bottom > q.bottom + 0.5 || r.left < q.left || r.right > q.right + 0.5) return { bad: '「' + parts[m].textContent + '」が札からはみ出すか、上と重なる' };
+        y = r.bottom;
+      }
+      var slot = cards[i].querySelector('.pk-slot');
+      if (slot && (slot.scrollHeight > slot.clientHeight + 1 || slot.getBoundingClientRect().top < cards[i].querySelector('.pk-nm').getBoundingClientRect().bottom - 1)) return { bad: '「' + slot.textContent + '」が札に入らないか、名前にかかる' };
+    }
+    var box = scr.querySelector('.pk-rows');
+    var out = all(scr, '.pk-steps, .pk-eye, .pk-st, [data-primary]').filter(function (n) { var p = n.getBoundingClientRect(); return !p.height || p.top < 0 || p.bottom > H + 1 || p.left < 0 || p.right > W; })[0];
+    if (out) return { bad: out.className + ' が画面の外' };
+    if (box.scrollWidth > box.clientWidth + 1) return { bad: '行が横にはみ出す' };
+    if (box.clientHeight < 100) return { bad: '行の箱が ' + box.clientHeight + 'px しかない' };
+    if (!may && W >= FIT_W && H >= FIT_H && box.scrollHeight > box.clientHeight + 1) return { bad: '行の中身 ' + box.scrollHeight + 'px が箱 ' + box.clientHeight + 'px に入らない' };
+    return { detail: 'いちばん詰めて ' + worst.toFixed(2) + '倍・行 ' + box.scrollHeight + '/' + box.clientHeight + 'px' };
+  }
+  ui.registerSelfTest('booking：札の字が切れず・重ならず、詰めるのは' + MIN_SCALE + '倍まで。帯・視点・下の1行・主ボタンはいつも見え、' + FIT_W + '×' + FIT_H + ' 以上では行も送らずに全部見える', function (ctx) {
+    var r = fitProblem(ctx.root, view().booking.breaks.length > 0);
+    return r.bad || { ok: true, detail: r.detail };
+  }, ON);
+
+  // いちばん長い名前・どの企画と流行りの文・いちばん長い理由・いちばん長い数でも同じ
+  ui.registerSelfTest('booking：いちばん長い名前・理由・数と、どの企画・流行りの視点の文でも、字が切れず・詰めすぎず、行が入る', function (ctx) {
+    if (!picking(ctx) || view().booking.breaks.length) return SKIP;
+    var C = Dopa.config;
+    var names = ui.longestNames();
+    var reasons = [];
+    var add = function (star) { return function (t) { if (t) reasons.push({ star: star, text: t.replace(/\{(gens|gen)\}/g, function (m, k) { return k === 'gens' ? '10・70' : '10'; }).replace('{short}', '2010年代').replace('{mark}', '約束向き').replace('{base}', '流行り') }); }; };
+    C.booking.reasons.forEach(function (r) { add(!!r.star)(r.text); });
+    C.plan.themes.forEach(function (t) { add(true)(t.star.text); });
+    C.booking.twins.forEach(function (t) { add(true)(t.text); });
+    var eyes = C.plan.themes.map(function (t) { return Object.assign({ lead: '今年の企画は「' + t.name + '」', title: t.name, strong: t.name, text: Dopa.plan.textOf(t, 'text') }, { title: (t.star.eye || { title: t.name }).title, strong: (t.star.eye || { strong: t.name }).strong }); })
+      .concat(C.season.trend.kinds.map(function (t) { return { title: t.title, strong: t.title, text: t.text }; }));
     return restoring(function () {
-      var list = P.themes.map(function (t) { return { t: t, two: false }; }).concat([{ t: P.themes[0], two: true }]);
-      for (var i = 0; i < list.length; i++) {
-        var t = list[i].t;
-        var bad = ui.withView(function (v) {
-          v.policy.theme = { id: t.id, name: t.name, big: Dopa.plan.textOf(t, 'big'), text: Dopa.plan.textOf(t, 'text'), favors: t.who ? t.who.label : '' };
-          v.booking.rows.forEach(function (r) {
-            r.cards.forEach(function (c) {
-              var off = t.id === 'finale' && r.key !== 'ootori';
-              c.prob = off ? 0 : Math.min(P.probMax, tierOf(c.tier).prob * 2);
-              c.value = off ? 0 : tierOf(c.tier).value * 3;
-              if (list[i].two) c.nominatedBy = Dopa.config.sponsor.options[0].id;
-              if (list[i].two && v.booking.demands[0]) { v.booking.demands[0].lack = 1; c.demandedBy = [v.booking.demands[0].sponsorId]; }
-            });
+      var worst = '';
+      for (var i = 0; i < Math.max(eyes.length, Math.ceil(reasons.length / 3)); i++) {
+        var r = ui.withView(function (v) {
+          var eye = eyes[i % eyes.length];
+          Object.assign(v.booking.eye, eye, v.booking.eye.fest ? { title: v.booking.eye.title, strong: v.booking.eye.strong, text: 'あさなぎ化粧品の推しを外すと、協賛が6億円減る' } : {});
+          v.singers.forEach(function (s, k) { s.name = k % 2 ? names.made : names.roster[k % names.roster.length]; });
+          cardsOf(v.booking).forEach(function (c, k) {
+            var y = reasons[(i * 3 + k) % reasons.length];
+            c.reason = { key: 'x', text: y.text, star: y.star, lit: v.booking.items.slice() };
+            c.rookie = true;
+            c.gens = { from: '10', to: '70' };
+            c.prob = 0.95;
+            c.value = 32;
+            c.cost = 1.2;
           });
         }, function () {
           ui.show('booking');
-          var box = ctx.root.querySelector('.bk-rows');
-          if (box.scrollHeight > box.clientHeight + 1) return '行の中身 ' + box.scrollHeight + 'px が箱 ' + box.clientHeight + 'px に入らない';
-          if (ctx.root.querySelector('[data-primary]').getBoundingClientRect().bottom > window.innerHeight + 1) return '主ボタンが画面の外';
-          return all(ctx.root, '.sc').map(function (c) {
-            var m = all(c, '.sc-mark').filter(shown).map(function (n) { return n.getBoundingClientRect(); });
-            if (m.length > 1 && m[0].right > m[1].left + 0.5 && m[0].bottom > m[1].top + 0.5) return '「指名」と「約束」の印が重なる（' + c.textContent + '）';
-            return ui.cardProblem(c);
-          }).filter(Boolean)[0] || null;
+          return fitProblem(ctx.root);
         });
-        if (bad) return t.name + (list[i].two ? '（印2つ）' : '') + '：' + bad;
+        if (r.bad) return i + '：' + r.bad;
+        worst = r.detail;
       }
-      return { ok: true, detail: P.themes.length + '企画' };
+      return { ok: true, detail: reasons.length + '個の理由・' + eyes.length + '個の視点。' + worst };
     });
   }, ON);
 
-  // 約束：見出しの2行目が demands と同じ。足りなくなるときは字で知らせる
-  ui.registerSelfTest('booking：スポンサーとの約束（出演の要求）の組数が view.booking.demands と同じで、果たせなくなる選び方では「足りなくなる」と出る', function (ctx) {
-    var line = function (list) {
-      var bad = list.filter(function (d) { return !d.ok; });
-      var nodes = all(ctx.root, '[data-demand]');
-      if (nodes.map(function (n) { return n.getAttribute('data-demand'); }).join() !== (bad.length ? bad : list).map(function (d) { return d.sponsorId; }).join()) return '約束の数が ' + nodes.length;
-      for (var i = 0; i < nodes.length; i++) {
-        var d = findBy(list, 'sponsorId', nodes[i].getAttribute('data-demand'));
-        if (nodes[i].textContent.indexOf(d.count + '/' + d.value) < 0) return '組数が「' + nodes[i].textContent + '」';
-        if ((nodes[i].textContent.indexOf('✓') >= 0) !== d.count >= d.value) return '✓ の出方が違う';
-        if (ui.demandHidden(nodes[i])) return ui.demandHidden(nodes[i]);
-      }
-      var warn = ctx.root.querySelector('.bk-short');
-      if (!!warn !== bad.length > 0 || (warn && (!shown(warn) || warn.textContent.indexOf('足りなくなる') < 0))) return '「足りなくなる」の出方が違う';
-      return null;
-    };
-    var now = line(view().booking.demands);
-    if (now) return now;
-    if (ui.singerInfo.openId()) return { ok: true, detail: 'いまの約束 ' + view().booking.demands.length };
+  ui.registerSelfTest('booking：札を押すと入れ替わり、見込みの差（board の整数どうしの差）が出て、どこも動かない。もう一度押すと「くわしく」で、そこから枠を空けられる', function (ctx) {
+    if (!picking(ctx)) return SKIP;
     return restoring(function () {
-      // 2社とも果たせない（字がいちばん多い形）でも、5行と主ボタンが入る
-      var fit;
-      var two = Dopa.config.sponsor.options.filter(function (o) { return o.binds.some(function (b) { return b.key === 'castCount'; }); });
-      var bad = ui.withView(function (v) {
-        v.booking.demands = two.slice(0, 2).map(function (o) { return { sponsorId: o.id, text: '', value: 3, count: 0, lack: 3, ok: false }; });
-      }, function () {
-        ui.show('booking');
-        var list = two.slice(0, 2).map(function (o) { return { sponsorId: o.id, value: 3, count: 0, ok: false }; });
-        var box = ctx.root.querySelector('.bk-rows');
-        fit = box.scrollHeight <= box.clientHeight + 1 || view().booking.breaks.length > 0;
-        return line(list) || (fit ? null : '2社とも足りないとき、行が入らない（' + box.scrollHeight + ' / ' + box.clientHeight + '）');
-      });
-      return bad || { ok: true, detail: 'いまの約束 ' + view().booking.demands.length };
+      // 札の中も含めた全部の場所と大きさ（会社が降りる箱が出たときは、箱が入る分だけ行の箱が縮む）
+      var at = function () { return all(ctx.root, '.pk-steps, .pk-eye, .pk-eye *, [data-row], .pk-card, .pk-why, .pk-in, .pk-st, [data-primary]').map(function (n) { var r = n.getBoundingClientRect(); return [r.left, r.top, r.width, r.height].map(function (x) { return x.toFixed(1); }).join('/'); }).join(); };
+      var box = function () { return ctx.root.querySelector('.pk-rows'); };
+      var foot = function () { return ctx.root.querySelector('.pk-st').textContent; };
+      var first = at();
+      var turns = 0;
+      var list = cardsOf(view().booking);
+      for (var i = 0; i < list.length; i++) {
+        var id = list[i].singerId;
+        if (findBy(cardsOf(view().booking), 'singerId', id).picked) continue;
+        var before = run.chance();
+        var want = Dopa.engine.apply(ui.app.state, ui.findAction('toggleCandidate', 'singerId', id)).state;
+        box().scrollTop = 30;
+        var top = box().scrollTop;
+        node(ctx.root, id).focus({ preventScroll: true });
+        node(ctx.root, id).click();
+        if (JSON.stringify(ui.app.state) !== JSON.stringify(want)) return '押した結果が toggleCandidate と違う';
+        if (node(ctx.root, id).getAttribute('aria-pressed') !== 'true') return '押しても選ばれない';
+        if (box().scrollTop !== Math.min(top, box().scrollHeight - box().clientHeight)) return '送り位置が ' + top + ' → ' + box().scrollTop;
+        if (document.activeElement !== node(ctx.root, id)) return 'フォーカスが移った';
+        box().scrollTop = 0;
+        if (at() !== first) return id + ' を押すと、どこかが動いた';
+        var now = run.chance();
+        var d = before === null || now === null ? 0 : now - before;
+        var text = '目標に届く見込み ' + (now === null ? '—' : now + '%') + (d ? (d > 0 ? '+' : '−') + Math.abs(d) : '') + '残り ' + ui.fmt.money(view().booking.leftAfterBreaks);
+        if (foot() !== text) return '下の1行が「' + foot() + '」（「' + text + '」のはず）';
+        turns++;
+      }
+      var board = Dopa.engine.board(ui.app.state);
+      if (run.chance() !== (board && typeof board.chance === 'number' ? board.chance : null)) return '見込みが board と違う';
+      var on = cardsOf(view().booking).filter(function (c) { return c.picked; })[0].singerId;
+      var state = ui.app.state;
+      node(ctx.root, on).click();
+      if (ui.singerInfo.openId() !== on || ui.app.state !== state) return 'もう一度押しても「くわしく」が開かない';
+      ctx.root.querySelector('.sg-sheet [data-empty]').click();
+      if (ui.singerInfo.openId() || findBy(cardsOf(view().booking), 'singerId', on).picked) return '枠が空かない';
+      box().scrollTop = 0;
+      if (at() !== first) return '枠を空けると、どこかが動いた';
+      return { ok: true, detail: turns + '枚を入れ替え・1枠を空けた' };
     });
+  }, ON);
+
+  ui.registerSelfTest('booking：約束を守れなくなる選び方・残りが0を割る選び方では、主ボタンの中に知らせが出て、切れずに見える', function (ctx) {
+    if (ctx.root.getAttribute('data-stage') !== 'pick') return SKIP;
+    var look = function () {
+      var b = view().booking;
+      var warn = ctx.root.querySelector('.pk-foot [data-warn]');
+      var bad = b.demands.filter(function (d) { return !d.ok; });
+      if (!!warn !== (bad.length > 0 || b.leftAfterBreaks < 0)) return '知らせの出方が違う';
+      if (!warn) return null;
+      if (warn.textContent.indexOf('約束') >= 0 !== bad.length > 0 || warn.textContent.indexOf('ケチ進行') >= 0 !== b.leftAfterBreaks < 0) return '知らせが「' + warn.textContent + '」';
+      var r = warn.getBoundingClientRect();
+      var q = warn.parentNode.getBoundingClientRect();
+      return !shown(warn) || r.left < q.left || r.right > q.right || r.bottom > q.bottom ? '知らせがボタンからはみ出す' : null;
+    };
+    var now = look();
+    if (now || !picking(ctx)) return now || SKIP;
+    var worst = restoring(function () {
+      // 字がいちばん多い形：2社に足りなくなる・どの会社の要求でも・残りも0を割る
+      return Dopa.config.sponsor.options.filter(function (o) { return o.binds.some(function (b) { return b.key === 'castCount'; }); }).map(function (o) {
+        return ui.withView(function (v) {
+          v.booking.demands = [{ sponsorId: o.id, ok: false }];
+          v.booking.leftAfterBreaks = -1.5;
+        }, function () {
+          ui.show('booking');
+          var w = ctx.root.querySelector('.pk-foot [data-warn]').getBoundingClientRect();
+          var q = ctx.root.querySelector('[data-primary]').getBoundingClientRect();
+          return w.left < q.left + 2 || w.right > q.right - 2 || w.bottom > q.bottom ? o.name + ' の知らせがボタンからはみ出す' : null;
+        });
+      }).filter(Boolean)[0];
+    });
+    return worst || { ok: true, detail: view().booking.demands.length + '社の約束' };
   }, ON);
 
   // ---- スロット ----
-  // 見せている組の数 k までの結果が spins と同じで、まだの組の結果・当たりの数・合計を出していないこと。悪ければその文
+  // 見せている組までの結果が spins と同じで、まだの組の結果・当たりの数・見込みを出していないこと。悪ければその文
   function spinProblem(root) {
     var v = view();
-    var st = ui.bookingRun.state();
+    var st = run.state();
     var spins = v.booking.spins;
-    var done = 0;
-    var total = 0;
-    var count = 0;
-    for (var i = 0; i < spins.length; i++) {
-      var node = root.querySelector('[data-play="' + spins[i].singerId + '"]');
-      var end = i < st.i;
-      if (!node) {
-        if (end || i === st.i) return (i + 1) + '組目が出ていない';
-        continue;
-      }
-      var state = node.getAttribute('data-state');
-      if (end !== (['win', 'big', 'miss'].indexOf(state) >= 0)) return (i + 1) + '組目の見せ方が ' + state;
-      var res = node.querySelector('.bk-res');
-      if (!end) {
-        if (res.getAttribute('data-result') || res.textContent !== '当たれば' + plus(spins[i].value)) return (i + 1) + '組目の結果が、止まる前に見える（' + res.textContent + '）';
-        continue;
-      }
-      done++;
-      if (spins[i].hit) {
-        count++;
-        total += spins[i].value;
-      }
-      if (all(node, '.bk-reel').map(function (r) { return r.textContent; }).join() !== spins[i].reels.map(ui.bookingRun.glyph).join()) return (i + 1) + '組目の止まった目が spins と違う';
-      if (res.getAttribute('data-result') !== (spins[i].hit ? 'hit' : 'miss') || res.textContent.indexOf(spins[i].hit ? '当たり' + plus(spins[i].value) : '出演は決定') < 0) return (i + 1) + '組目の結果が「' + res.textContent + '」';
-    }
-    if (root.querySelector('.bk-sum strong').textContent !== plus(total)) return '合計が ' + root.querySelector('.bk-sum strong').textContent + '（見せた組だけなら ' + plus(total) + '）';
-    var banner = root.querySelector('.bk-banner').textContent;
-    if (st.running && /当たり/.test(banner)) return '回っている途中に「' + banner + '」';
-    if (!st.running && count && banner.indexOf(count + '組が当たり！　上乗せ ' + plus(v.booking.hits.total)) !== 0) return '全部出たあとの知らせが「' + banner + '」';
-    if (!st.running && !count && banner.indexOf(spins.length > 1 ? spins.length + '組とも、出演が決まった' : '外れ。でも出演が決まった') !== 0) return '当たりなしの知らせが「' + banner + '」';
-    // T-726：「○組以上当たると」の年は、止まった組だけで数えた「あと○組」と、届いたかを出す
     var bn = v.booking.bonus;
-    var all1 = root.querySelector('.bk-all');
-    if (!!all1 !== !!bn) return '全体の上乗せの枠の出方が違う';
-    if (bn) {
-      var more = Math.max(0, bn.need - count);
-      var can = more <= spins.length - done;
-      if (all1.textContent !== (!more ? bn.need + '組達成' : can ? 'あと' + more + '組で' : '届かず') + '全体' + plus(bn.value)) return '全体の上乗せの枠が「' + all1.textContent + '」（当たり ' + count + '・残り ' + (spins.length - done) + '）';
-      if (all1.classList.contains('got') !== !more) return '届いた見た目が違う';
-      if (st.running && banner.indexOf(!more ? bn.need + '組そろった！ 番組全体 ' + plus(bn.value) : can ? 'あと' + more + '組で 番組全体 ' + plus(bn.value) : bn.need + '組には届かない') < 0) return '「あと○組」が「' + banner + '」';
-      if (!st.running && !more !== bn.got) return '届いたかが view.booking.bonus.got と違う';
-      if (!st.running && banner.indexOf('・全体 ' + plus(bn.value)) >= 0 !== bn.got) return '全部出たあとの知らせの全体の上乗せが「' + banner + '」';
+    var count = bn ? bn.now - spins.filter(function (x) { return x.hit; }).length : 0;
+    for (var i = 0; i < spins.length; i++) {
+      var x = spins[i];
+      var slot = node(root, x.singerId).querySelector('.pk-slot');
+      var no = (i + 1) + '組目';
+      if (i > st.i && slot) return no + 'が、回る前から出ている';
+      if (i > st.i) continue;
+      if (!slot) return no + 'が出ていない';
+      var state = slot.getAttribute('data-state');
+      if (i === st.i) {
+        if (slot.getAttribute('data-result') || (state === 'reach' ? slot.lastChild.textContent !== 'リーチ！' : slot.lastChild.textContent !== '当たれば ' + plus(x.value))) return no + 'の結果が、止まる前に見える（' + slot.textContent + '）';
+        continue;
+      }
+      if (all(slot, '.reel').map(function (r) { return r.textContent; }).join() !== x.reels.map(run.glyph).join()) return no + 'の止まった目が spins と違う';
+      var got = false;
+      if (x.hit) got = ++count === (bn && bn.need);
+      var text = x.hit ? '当たり！本番で ' + plus(x.value) + (got ? '番組全体も ' + plus(bn.value) : '') : 'はずれ出演は決定';
+      if (slot.getAttribute('data-result') !== (x.hit ? 'hit' : 'miss') || slot.textContent.replace(x.reels.map(run.glyph).join(''), '').replace('大当', '当') !== text) return no + 'の結果が「' + slot.textContent + '」（「' + text + '」のはず）';
     }
+    var rest = cardsOf(v.booking).filter(function (c) { return c.picked && !c.prob; });
+    if (all(root, '.pk-slot[data-state="rest"]').length !== rest.length) return '回さない組の「出演決定」が違う';
+    var foot = root.querySelector('.pk-st [data-chance]').getAttribute('data-chance');
+    var want = st.running ? st.before : run.chance();
+    if (foot !== (want === null ? '' : String(want))) return '見込みが ' + foot + '（' + (st.running ? '回す前' : 'すんだあと') + 'は ' + want + '）';
+    var d = root.querySelector('.pk-st [data-delta]');
+    var diff = st.running || want === null || st.before === null ? 0 : want - st.before;
+    if ((d ? Number(d.getAttribute('data-delta')) : 0) !== diff) return '見込みの差が違う';
     if (st.running === root.querySelector('.screen').hasAttribute('data-notice')) return '待ちの始まりが、回し終わりと合わない';
     return null;
   }
-
-  ui.registerSelfTest('booking：スロットの止まった目・当たり・合計が spins と同じで、まだの組の結果を先に見せない', function (ctx) {
-    if (stage(ctx.root) !== 'spun') {
-      if (preset(ctx) === 'spinning' || preset(ctx) === 'spun') return '見本なのにスロットの面でない';
-      return { ok: true, detail: '選ぶ面' };
-    }
-    if (preset(ctx) === 'spinning' && !ui.bookingRun.state().running) return '見本 spinning が途中で止まっていない';
-    var one = { 'finale-spin': 'reach', 'finale-hit': 'win' }[preset(ctx)]; // 1回勝負の見せ場：リーチと、当たって止まったところ
-    if (one && ctx.root.querySelector('.one-shot').getAttribute('data-one').replace('big', 'win') !== one) return '見本 ' + preset(ctx) + ' の見せ方が ' + ctx.root.querySelector('.one-shot').getAttribute('data-one');
-    return spinProblem(ctx.root) || { ok: true, detail: '見せた組 ' + ui.bookingRun.state().i + '/' + ui.bookingRun.state().count };
+  ui.registerSelfTest('booking：スロットが選んだ札の上で回り、止まった目・当たり・見込みが view と同じで、まだの組の結果・当たりの数・見込みを先に見せない', function (ctx) {
+    if (ctx.root.getAttribute('data-stage') !== 'spun') return SKIP;
+    return spinProblem(ctx.root) || { ok: true, detail: '見せた組 ' + run.state().i + '/' + run.state().count };
   }, ON);
 
   // 時刻を使わずに、1組ずつ止めた形（freeze）で確かめる
   ui.registerSelfTest('booking：回っているあいだに押すと残りが全部出る（エンジンに何も出さない）。すぐの二度押しでは飛ばさず、結果が出た直後のタップでは先へ進まない', function (ctx) {
-    if (ui.singerInfo.openId()) return { ok: true, detail: 'シートを開いている' };
+    if (ui.singerInfo.openId()) return SKIP;
     return restoring(function () {
-      if (stage(ctx.root) === 'pick') {
-        if (goText(view().booking) !== '声をかけて回す') return { ok: true, detail: '回す組がない' };
+      if (picking(ctx)) {
+        if (!cardsOf(view().booking).some(function (c) { return c.picked && c.prob > 0; })) return { ok: true, detail: '回す組がない' };
         ui.app.state = Dopa.engine.apply(ui.app.state, ui.findAction('proceed')).state;
       }
       var state = ui.app.state;
       var n = view().booking.spins.length;
       for (var k = 0; k < n; k++) {
-        ui.bookingRun.freeze(k);
-        ui.bookingRun.replay();
+        run.freeze(k);
+        run.replay();
         ui.show('booking');
-        var bad = spinProblem(ctx.root);
+        var r = fitProblem(ctx.root);
+        var bad = spinProblem(ctx.root) || r.bad;
         if (bad) return (k + 1) + '組目で止めた形：' + bad;
       }
       var prim = function () { return ctx.root.querySelector('[data-primary]'); };
-      tapAt(prim(), ui.bookingRun.startedAt(), ui.notice.tapGuardMs - 1);
-      if (!ui.bookingRun.state().running) return '回し始めてすぐの二度押しで飛ばした';
-      tapAt(prim(), ui.bookingRun.startedAt(), ui.notice.tapGuardMs);
-      if (ui.bookingRun.state().running) return '押しても結果が全部出ない';
+      tapAt(prim(), run.startedAt(), ui.notice.tapGuardMs - 1);
+      if (!run.state().running) return '回し始めてすぐの二度押しで飛ばした';
+      tapAt(node(ctx.root, view().booking.spins[0].singerId), run.startedAt(), ui.notice.tapGuardMs);
+      if (run.state().running) return '札を押しても結果が全部出ない';
       if (ui.app.state !== state || ui.app.screen !== 'booking') return '結果を出すだけなのに、エンジンに操作を出した';
-      bad = spinProblem(ctx.root);
+      bad = spinProblem(ctx.root) || fitProblem(ctx.root).bad;
       if (bad) return '全部出した形：' + bad;
+      if (!shown(ctx.root.querySelector('.pk-foot [data-notice-hint]'))) return '自分で進むことの1行がない';
       tapAt(prim(), ui.notice.shownAt(), ui.notice.tapGuardMs - 1);
       if (ui.app.state !== state) return '結果が出てすぐのタップで先へ進んだ';
       tapAt(prim(), ui.notice.shownAt(), ui.notice.tapGuardMs);
@@ -438,49 +359,32 @@
     });
   }, ON);
 
-  ui.registerSelfTest('booking：指名の歌手の札にだけ「指名」、まだ足りない出演の要求に当たる札にだけ「約束」がある（足りれば消え、足りなくなればまた出る。見本 nominee では指名が2つ以上）', function (ctx) {
-    if (stage(ctx.root) !== 'pick') return { ok: true, detail: 'スロットの面' };
-    var n = 0;
-    var marks = 0;
-    var look = function () {
-      var v = view();
-      var bad = null;
-      n = marks = 0;
-      v.booking.rows.forEach(function (r) {
-        r.cards.forEach(function (c) {
-          var node = card(ctx.root, c.singerId);
-          var by = node.querySelector('[data-mark="nominee"]');
-          var dm = node.querySelector('[data-mark="demand"]');
-          if (!!by !== !!c.nominatedBy || !!dm !== wanted(v, c) || (by && !shown(by)) || (dm && !shown(dm))) bad = c.singerId + ' の印が view と違うか、見えない';
-          if (by) n++;
-          if (dm) marks++;
-        });
-      });
-      return bad;
-    };
-    var bad = look();
-    if (bad) return bad;
-    var now = [n, marks];
-    // 全部外してから1枚ずつ選び、そのたびに印を見る（足りたら消える）
-    if (!ui.singerInfo.openId() && view().booking.demands.length) {
-      bad = restoring(function () {
-        ui.clearAllBookings();
-        ui.show('booking');
-        var most = 0;
-        for (var i = 0; i < ROWS; i++) {
-          var b = look();
-          if (b) return '外してから：' + b;
-          most = Math.max(most, marks);
-          var want = view().booking.rows[i].cards.filter(function (c) { return wanted(view(), c); })[0];
-          if (want) card(ctx.root, want.singerId).click();
-        }
-        return most ? look() : '全部外しても「約束」が1つもない';
-      });
-      if (bad) return bad;
-    }
-    n = now[0];
-    marks = now[1];
-    if (preset(ctx) === 'nominee' && n < 2) return '見本 nominee なのに指名が ' + n + '組';
-    return { ok: true, detail: '指名 ' + n + '組・約束 ' + marks + '枚' };
+  // 見本が、見せる約束のもの（docs/backlog.md の T-737 の表）を見せているか
+  var SHOWS = {
+    swap: function (b, root, on) { return b.round === 'booking' && on.some(function (c) { return !c.reason.star; }) && (run.chance() === null || !!root.querySelector('[data-delta]')); },
+    free: function (b, root, on, theme) { return b.round === 'booking' && !theme.who && allStar(b); },
+    finale: function (b, root, on, theme) { return theme.id === 'finale' && b.rows.every(function (r) { return r.cards.some(function (c) { return c.prob > 0 && c.reason.star; }) === (r.key === 'ootori'); }); },
+    'finale-spin': function (b, root) { return b.spins.length === 1 && !!root.querySelector('[data-row="ootori"] [data-state="reach"]'); },
+    'finale-hit': function (b, root) { return b.spins.length === 1 && !!root.querySelector('[data-row="ootori"] [data-result="hit"]'); },
+    spinning: function (b, root) { return b.round === 'booking' && run.state().running && !!root.querySelector('[data-state="reach"]') && !!root.querySelector('[data-result="hit"]'); },
+    spun: function (b, root) { return b.round === 'booking' && !run.state().running && !!root.querySelector('[data-result="hit"]') && !!root.querySelector('[data-result="miss"]'); },
+    summer: function (b) { return b.round === 'summer' && b.items.indexOf('pact') >= 0 && cardsOf(b).some(function (c) { return c.fest.rank === 1 && c.reason.star; }) && cardsOf(b).some(function (c) { return !!c.pact && c.reason.star; }); },
+    open: function (b) { return b.round === 'summer' && b.items.indexOf('pact') < 0; },
+    trend: function (b) { return b.round === 'trend' && cardsOf(b).some(function (c) { return c.reason.star; }); },
+    'all-hit': function (b, root) { return b.round === 'trend' && b.bonus.got && root.querySelector('.pk-slot').textContent.indexOf('番組全体も') >= 0; },
+    promise: function (b, root) { return cardsOf(b).some(function (c) { return c.needed && !c.picked; }) && !!root.querySelector('[data-warn]'); },
+    breaks: function (b, root) { return b.round === 'summer' && b.breaks.length > 0 && !!root.querySelector('.br'); },
+    tight: function (b) { return b.leftAfterBreaks < 0; },
+    info: function () { return !!ui.singerInfo.openId(); },
+  };
+  function allStar(b) {
+    return b.rows.every(function (r) { return r.cards.some(function (c) { return c.picked && c.reason.star; }); });
+  }
+  ui.registerSelfTest('booking：見本が、見せる約束のものを見せている', function (ctx) {
+    var name = preset(ctx);
+    if (!name) return { ok: true, detail: '見本でない' };
+    var v = view();
+    var on = cardsOf(v.booking).filter(function (c) { return c.picked; });
+    return SHOWS[name](v.booking, ctx.root, on, findBy(Dopa.config.plan.themes, 'id', v.policy.theme.id)) ? { ok: true, detail: name } : '見本 ' + name + ' が見せるはずのものがない';
   }, ON);
 })();

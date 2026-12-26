@@ -26,9 +26,7 @@
     sponsor: [
       { sel: '.sp-item', shape: 'narrow', what: '指名の歌手' },
     ],
-    booking: [
-      { sel: '.bk-info', shape: 'narrow', what: '最後に押した歌手の1行' },
-    ],
+    booking: [],
     offer: [
       BIND_BAR,
       { sel: '.bk-info', shape: 'narrow', what: '最後に押した歌手の1行' },
@@ -75,7 +73,7 @@
   // 顔の数を名前と比べるときは除き、代わりにここで、置き場所・顔の番号・読み上げの字を確かめる
   var FACE_ONLY = { offer: '.of-bks > .of-bkc' };
   function facesWithName(root) {
-    return Array.prototype.filter.call(root.querySelectorAll('svg.sface'), function (f) { return !f.closest('[data-face-only]'); });
+    return Array.prototype.filter.call(root.querySelectorAll('svg.sface'), function (f) { return !f.closest('[data-face-only], .pk-pod'); }); // .pk-pod：夏フェスの台（顔と順位だけ。selftest-booking.js が見る）
   }
   function faceOnlyProblem(root, screen, v) {
     var boxes = root.querySelectorAll('[data-face-only]');
@@ -93,7 +91,7 @@
   // T-718・T-719（企画書16.8）：出演交渉・打診の札とスロットには、顔と名前だけを出す（ジャンル・ランク・持ち味はシートで見る）。印の数を名前と比べるときは、
   // この中の名前を除く（顔の数は、ここも名前と同じ）
   // T-610：年の進行の勢いのある歌手・年表・引退とデビューの知らせも、顔と名前だけ（1行に収める）
-  var NO_TAG = '.sc, .bk-play, .bk-mini, .y-hot, .feed, .y-news';
+  var NO_TAG = '.sc, .pk-card, .y-hot, .feed, .y-news';
   function namesWithTag(root) {
     return Array.prototype.filter.call(root.querySelectorAll('[data-sname]'), function (n) { return !n.closest(NO_TAG); });
   }
@@ -570,7 +568,13 @@
   // 名前だけの要素を見る。
   // 例外は1つだけ（inSentence）：本番の番組の札は、折る場所を決めるために文の中の名前を1つずつ箱（.sh-ex-name）に入れるので、最後の名前
   // （うしろに「・」がない）の箱が名前だけの要素になる。箱の入った札の字の全部が、エンジンの作った文（show.extraItems）と同じで、名前より長いときだけ外す
+  // 年表の行（T-737）：文の折る場所の箱（.phrase）が、文の最後の名前だけになることがある（「…降板、代役は普段着ドライブ」）。同じく、文が view.feed の
+  // 行の一部で、名前より長いときだけ外す
   function inSentence(n, text) {
+    if (n.className === 'phrase' && n.closest('.feed-line')) {
+      var line = n.parentElement.textContent;
+      return line !== text && view().feed.some(function (f) { return f.text.indexOf(line) >= 0; });
+    }
     var chip = n.className === 'sh-ex-name' && n.parentElement;
     if (!chip || !chip.parentElement || !chip.parentElement.classList.contains('sh-extras')) return false;
     return chip.textContent !== text && ui.showRun.shown().extraItems.some(function (x) { return x.text === chip.textContent; });

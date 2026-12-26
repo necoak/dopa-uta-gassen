@@ -1,0 +1,603 @@
+/* 歌手選びの共通部品（src/ui/pick.js。T-737。企画書16.12、見本 docs/mock/singer-pick-4.html）：4つの帯・今回の視点・行と札・下の1行。
+   色が付くのは、理由（.pk-why）と理由に合う行（.pk-in.hl）だけ。★は金、ほかはうすい青。高さの区切り：780以上（大きく）・690より低い（詰める） */
+
+.screen.pk {
+  gap: 6px;
+  padding: 6px 10px 8px;
+}
+.pk p,
+.pk h2,
+.pk h3 {
+  margin: 0;
+}
+
+/* ---- 4つの帯 ---- */
+.pk-steps {
+  flex: none;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pk-steps li {
+  padding: 3px 1px;
+  border-radius: 7px;
+  background: #eef1f5;
+  color: var(--ink-weak);
+  font-size: var(--fs-min);
+  line-height: 14px;
+  text-align: center;
+}
+.pk-steps b {
+  display: block;
+  font-size: var(--fs-label);
+}
+.pk-steps .now {
+  background: var(--ink);
+  color: #ffffff;
+}
+.pk-steps .done {
+  background: #d5eadc;
+  color: #1a5a37;
+}
+
+/* ---- 今回の視点 ---- */
+.pk-eye {
+  flex: none;
+  overflow: hidden;
+  padding: 6px 12px;
+  border-radius: 12px;
+  background: linear-gradient(160deg, #5b1838, #8e2440);
+  color: #ffffff;
+  font-size: var(--fs-label);
+  line-height: 17px;
+}
+.pk-eye.e-summer { background: linear-gradient(#17306e, #b04a70 82%, #c26a45); }
+.pk-eye.e-trend { background: linear-gradient(120deg, #0e5a6e, #14705f); }
+.pk-eye.e-gens { background: linear-gradient(160deg, #28345a, #46568c); }
+.pk-title {
+  font-size: 21px;
+  line-height: 26px;
+}
+.pk-title em {
+  color: #ffd84a;
+  font-style: normal;
+}
+.pk-pod {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: end;
+  gap: 8px;
+  margin: 5px 0 -6px;
+  text-align: center;
+}
+.pk-pod .sface {
+  display: block;
+  width: 46px;
+  height: 46px;
+  margin: 0 auto 2px;
+}
+.pk-pod b {
+  display: block;
+  height: 41px;
+  padding-top: 3px;
+  border-radius: 6px 6px 0 0;
+  background: rgba(255, 255, 255, 0.92);
+  color: var(--ink);
+  font-size: 14px;
+  line-height: 17px;
+}
+.pk-pod .p1 b { height: 58px; background: #ffd84a; }
+.pk-pod .p2 b { height: 49px; }
+.pk-pod small {
+  display: block;
+  font-size: var(--fs-min);
+  font-weight: 400;
+}
+.pk-gens {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+  margin-top: 6px;
+}
+.pk-gens span {
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.18);
+  font-weight: 800;
+  line-height: 24px;
+  text-align: center;
+}
+.pk-gens .no {
+  background: #ffd84a;
+  color: #4a3500;
+}
+
+/* ---- 行と札 ---- */
+.pk-rows {
+  flex: 1 1 0;
+  display: grid;
+  align-content: start;
+  gap: 5px;
+  margin: 0 -6px;
+  padding: 0 6px 3px;
+}
+.pk-row h3 {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0 0 3px;
+  font-size: 14px;
+  line-height: 16px;
+}
+.pk-row h3 small {
+  color: var(--ink-weak);
+  font-size: var(--fs-min);
+  font-weight: 400;
+}
+.pk-cards {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+.screen .pk-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  padding: 3px 4px;
+  border: 2px solid var(--line);
+  border-radius: 11px;
+  background: var(--canvas);
+  font-size: var(--fs-min);
+  line-height: 15px;
+  text-align: left;
+}
+.pk-hd {
+  display: grid;
+  min-height: 30px; /* 名前が1行でも2行でも、下の行の高さをそろえる */
+  grid-template-columns: 30px minmax(0, 1fr);
+  align-items: center;
+  gap: 5px;
+}
+.pk-face {
+  position: relative;
+  line-height: 0;
+}
+.pk-face .sface {
+  width: 30px;
+  height: 30px;
+}
+.pk-nm {
+  min-width: 0;
+  font-size: var(--fs-label);
+  font-weight: 800;
+}
+/* 初出場：顔の隅の小さな印。理由になっているときだけ金色 */
+.pk-new {
+  position: absolute;
+  bottom: -3px;
+  left: -3px;
+  padding: 0 1px;
+  border-radius: 3px;
+  background: #ffffff;
+  box-shadow: 0 0 0 1px #7b8794;
+  color: var(--ink);
+  font-size: var(--fs-min);
+  font-weight: 700;
+  line-height: 13px;
+}
+.pk-row:not(.one) .pk-new > span {
+  display: none;
+}
+.pk-new.hl {
+  background: #ffd84a;
+}
+.pk-why {
+  border-radius: 6px;
+  background: #e4eaf2;
+  font-size: 12.5px;
+  font-weight: 800;
+  line-height: 18px;
+  text-align: center;
+}
+.star .pk-why {
+  background: #ffd84a;
+  color: #4a2500;
+}
+.pk-in {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 3px;
+  padding: 0 2px;
+  border-radius: 4px;
+  color: #46515f;
+}
+.pk-in .v {
+  text-align: right;
+}
+.pk-in.hl {
+  background: #dfe7f1;
+  color: var(--ink);
+  font-weight: 800;
+}
+.star .pk-in.hl {
+  background: #ffe99a;
+  color: #7a1d00;
+}
+.screen .pk-card.on {
+  border-color: #e0a100;
+  background: #fffaea;
+  box-shadow: 0 0 0 2px #e0a100;
+}
+.pk-ok {
+  position: absolute;
+  top: -9px;
+  right: -1px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #e0a100;
+  color: #2b1d00;
+  font-size: 14px;
+  font-weight: 800;
+  line-height: 20px;
+  text-align: center;
+}
+/* 1行だけの回（8月・9月）は大きな札 */
+.one .pk-card {
+  gap: 3px;
+  padding: 7px 4px;
+  font-size: var(--fs-label);
+  line-height: 20px;
+}
+.one .pk-hd {
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  text-align: center;
+}
+.one .pk-face .sface {
+  width: 64px;
+  height: 64px;
+}
+.one .pk-nm {
+  display: grid;
+  align-content: center;
+  width: 100%;
+  min-height: 34px;
+  font-size: 14px;
+  line-height: 17px;
+}
+.one .pk-why {
+  font-size: var(--fs-label);
+  line-height: 25px;
+}
+
+/* ---- 札の上のスロット（顔と名前は見えたまま、その下を覆う） ---- */
+.pk-slot {
+  position: absolute;
+  inset: 33px 0 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  border-radius: 6px 6px 9px 9px;
+  background: #141c33;
+  color: #ffffff;
+  font-size: var(--fs-min);
+  font-weight: 700;
+  line-height: 16px;
+  text-align: center;
+}
+.one .pk-slot {
+  inset: 112px 0 0;
+  gap: 10px;
+  font-size: var(--fs-label);
+}
+.pk-slot strong {
+  font-size: 16px;
+  line-height: 19px;
+}
+.one .pk-slot strong {
+  font-size: 20px;
+  line-height: 24px;
+}
+.pk-reels {
+  align-self: stretch;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 3px;
+  padding: 0 6px;
+}
+.pk-reels .reel {
+  min-width: 0;
+  padding: 0;
+  border-radius: 5px;
+  background: #ffffff;
+  color: var(--ink);
+  font-size: 24px;
+  line-height: 34px;
+}
+.one .pk-reels .reel {
+  font-size: 30px;
+  line-height: 48px;
+}
+.reel[data-symbol="seven"] { color: #b3130a; }
+.reel[data-symbol="star"] { color: #96600a; }
+.reel[data-symbol="note"] { color: #1d6b43; }
+.reel[data-symbol="heart"] { color: #b01c5e; }
+.pk-slot[data-state="reach"] {
+  background: #5b1838;
+  box-shadow: inset 0 0 0 3px #ffd84a;
+}
+.pk-slot[data-state="reach"] strong {
+  color: #ffd84a;
+}
+.pk-slot[data-state="win"],
+.pk-slot[data-state="big"] {
+  background: linear-gradient(#ffcf33, #ffa35c);
+  color: #5a1500;
+}
+.pk-slot[data-state="big"] {
+  background: repeating-conic-gradient(from 0deg at 50% 40%, #ffd23f 0 12deg, #ffb06a 12deg 24deg);
+}
+.pk-slot[data-state="miss"],
+.pk-slot[data-state="rest"] {
+  background: #3a4560;
+}
+.pk-slot[data-state="miss"] .reel {
+  opacity: 0.55;
+}
+
+/* ---- 下の1行と主ボタン ---- */
+.pk-foot {
+  gap: 4px;
+}
+.pk-st {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  color: var(--ink-weak);
+  font-size: var(--fs-label);
+  line-height: 20px;
+}
+.pk-st strong {
+  color: var(--ink);
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+}
+.pk-st em {
+  margin-left: 4px;
+  font-style: normal;
+  font-weight: 800;
+}
+.pk-st .up { color: #1d7a4b; }
+.pk-st .dn,
+.pk-st .neg { color: #b3261e; }
+.screen .pk-foot .primary {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  height: 50px;
+  padding: 0 4px;
+  border-radius: 12px;
+  font-size: 18px;
+  line-height: 22px;
+}
+
+/* 主ボタンの中の1行：困ることは黄色の地、「あと○組当たると」は地なし */
+.pk-sub {
+  max-width: 100%;
+  font-size: var(--fs-min);
+  font-weight: 400;
+  line-height: 16px;
+}
+.pk-sub.warn {
+  padding: 0 7px;
+  border-radius: 4px;
+  background: #ffe27a;
+  color: #6d1712;
+  font-weight: 700;
+}
+
+/* ---- 高い画面 ---- */
+@media (min-height: 780px) {
+  .screen.pk {
+    gap: 8px;
+  }
+  .pk-rows {
+    gap: 8px;
+  }
+  .pk-hd {
+    grid-template-columns: 36px minmax(0, 1fr);
+  }
+  .pk-face .sface {
+    width: 36px;
+    height: 36px;
+  }
+  .screen .pk-card {
+    gap: 2px;
+    line-height: 17px;
+  }
+  .pk-why {
+    line-height: 20px;
+  }
+  .pk-slot {
+    inset: 40px 0 0;
+  }
+  .one .pk-hd {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .one .pk-face .sface {
+    width: 80px;
+    height: 80px;
+  }
+  .one .pk-card {
+    gap: 6px;
+    line-height: 25px;
+  }
+  .one .pk-slot {
+    inset: 129px 0 0;
+  }
+}
+/* ---- 低い画面・せまい画面 ---- */
+@media (max-height: 689px) {
+  .screen.pk {
+    gap: 4px;
+    padding: 4px 8px 5px;
+  }
+  .pk-steps li {
+    padding: 1px;
+  }
+  .pk-eye {
+    padding: 4px 10px;
+    line-height: 16px;
+  }
+  .pk-title {
+    font-size: 19px;
+    line-height: 22px;
+  }
+  .pk-pod {
+    margin-bottom: -4px;
+  }
+  .pk-pod .sface {
+    width: 36px;
+    height: 36px;
+  }
+  .pk-pod b {
+    height: 38px;
+    padding-top: 1px;
+  }
+  .pk-pod .p1 b { height: 48px; }
+  .pk-pod .p2 b { height: 43px; }
+  .pk-rows {
+    gap: 3px;
+  }
+  .pk-row h3 {
+    margin-bottom: 2px;
+    line-height: 15px;
+  }
+  .screen .pk-card {
+    gap: 0;
+    padding: 1px 3px;
+    line-height: 14px;
+  }
+  .pk-hd {
+    grid-template-columns: 28px minmax(0, 1fr);
+    min-height: 28px;
+    gap: 4px;
+  }
+  .pk-face .sface {
+    width: 28px;
+    height: 28px;
+  }
+  .pk-nm {
+    line-height: 14px;
+  }
+  .pk-why {
+    line-height: 17px;
+  }
+  .pk-slot {
+    inset: 29px 0 0;
+  }
+  .one .pk-hd {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .one .pk-face .sface {
+    width: 52px;
+    height: 52px;
+  }
+  .one .pk-card {
+    gap: 3px;
+    padding: 6px 3px;
+    line-height: 18px;
+  }
+  .one .pk-slot {
+    inset: 97px 0 0;
+  }
+  .pk-foot {
+    gap: 2px;
+  }
+  .screen .pk-foot .primary {
+    height: 46px;
+  }
+}
+@media (max-width: 379px) {
+  .pk-text {
+    font-size: var(--fs-min);
+  }
+  .screen .one .pk-card {
+    font-size: var(--fs-min);
+  }
+}
+@media (max-width: 339px) {
+  .screen.pk {
+    padding-right: 6px;
+    padding-left: 6px;
+  }
+  .pk-text .fitn-in {
+    white-space: normal;
+  }
+  .pk-cards {
+    gap: 4px;
+  }
+  .screen .pk-row .pk-card {
+    padding-right: 1px;
+    padding-left: 1px;
+  }
+  .pk-in .k {
+    letter-spacing: -0.08em;
+  }
+  .pk-why {
+    letter-spacing: -0.03em;
+  }
+  .pk-hd {
+    grid-template-columns: 24px minmax(0, 1fr);
+    gap: 3px;
+  }
+  .pk-face .sface {
+    width: 24px;
+    height: 24px;
+  }
+  .pk-nm,
+  .pk-why {
+    font-size: var(--fs-min);
+  }
+  .pk-in {
+    gap: 1px;
+    padding: 0 1px;
+  }
+}
+
+/* ---- 動き（動きを減らす設定では出さない） ---- */
+@media (prefers-reduced-motion: no-preference) {
+  .pk-card.just {
+    animation: pk-just 0.2s ease-out 1;
+  }
+  .pk-slot[data-state="reach"] {
+    animation: pk-glow 0.24s ease-in-out infinite alternate;
+  }
+  .pk-slot[data-state="win"] {
+    animation: pk-pop 0.3s ease-out 1;
+  }
+  .pk-slot[data-state="big"] {
+    animation: pk-pop 0.3s ease-out 1, pk-glow 0.2s linear 8 alternate;
+  }
+}
+@keyframes pk-just {
+  0% { transform: scale(0.95); }
+  60% { transform: scale(1.03); }
+  100% { transform: scale(1); }
+}
+@keyframes pk-glow {
+  to { filter: brightness(1.3); }
+}
+@keyframes pk-pop {
+  0% { transform: scale(0.85); }
+  50% { transform: scale(1.08); }
+  100% { transform: scale(1); }
+}
