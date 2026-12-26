@@ -1,14 +1,15 @@
-// 画面 offer（歌手の打診。T-719）の自己テスト。検査用の1枚 dist/index.test.html にだけ入る。
-// シートの開け閉めと顔（6U2・6U4）は selftest-singer.js、降りる会社の箱は selftest-binds.js が見る。
+// 画面 offer（10月の打診。T-738）の自己テスト。検査用の1枚 dist/index.test.html にだけ入る。
+// 帯・視点・札・大きさの確かめは、5月〜9月と同じもの（selftest-booking.js の ui.T.pick）を使う。シートの開け閉めと顔（6U2・6U4）は selftest-singer.js、
+// 降りる会社の箱は selftest-binds.js が見る。数を決め打ちしない：どれも view・Dopa.engine.board の値と比べる（まだ null の値でもよい）。
 // 操作を出す項目は、終わったら state と見せ方（選び・返事の途中・シート・取り消しの確かめ）を元に戻す
 (function () {
   'use strict';
   var Dopa = globalThis.Dopa;
   var ui = Dopa.ui;
   var ON = { screen: 'offer' };
-  var CARDS = 3; // 1行の札の数（企画書16.8）
   var TAP = 44;
   var GUARD = ui.notice.tapGuardMs;
+  var P = ui.T.pick;
   var view = ui.T.view;
   var findBy = ui.T.findBy;
   var all = ui.T.all;
@@ -16,6 +17,8 @@
   var stateText = ui.T.stateText;
   var preset = ui.T.preset;
   var tapAt = ui.T.tapAt;
+  var run = ui.offerRun;
+  var SKIP = { ok: true, detail: 'この見本では見ない' };
 
   function cardsOf(v) {
     return v.offer.rows.reduce(function (a, r) { return a.concat(r.cards); }, []);
@@ -43,7 +46,7 @@
     var putBack = ui.T.keepPlay();
     var asked = ui.releaseAsk.id();
     var sheet = ui.singerInfo.openId();
-    var back = ui.offerRun.save();
+    var back = run.save();
     try {
       return fn();
     } finally {
@@ -65,237 +68,133 @@
   function offerOf(id, fee) {
     return act('offer', { singerId: id, fee: fee || 'standard' });
   }
+  function amountOf(c, fee) {
+    return fee === 'stage' ? Dopa.money.round(c.farewellStage.fee + c.farewellStage.cost) : c.refusal[fee].amount;
+  }
 
-  // ---- 行と札 ----
-  // いまの画面の行と札が view のとおりか（並びは、先に決まった場所がなければ view の順）。悪ければその文
-  function rowsProblem(root, ordered) {
+  // ---- 画面の並び・行と札 ----
+  ui.registerSelfTest('offer：5月〜9月と同じ並び（帯・視点・行・下の1行・主ボタンだけ）で、帯・視点・7世代の升が view と同じ', function (ctx) {
     var v = view();
+    if (mode(ctx.root) === 'spin') return { ok: true, detail: '返事のリール' };
+    if (ctx.root.getAttribute('data-stage') !== (v.offer.canProceed ? 'done' : 'pick')) return '目印が違う';
+    return P.top(ctx.root, v, v.offer.eye) || { ok: true, detail: v.offer.eye.title };
+  }, ON);
+
+  // いまの画面の行と札が view と選びのとおりか。悪ければその文
+  function rowsProblem(root) {
+    var v = view();
+    var picks = run.picks();
     var rows = all(root, '.offer [data-row]');
     if (rows.map(function (r) { return r.getAttribute('data-row'); }).join() !== v.offer.rows.map(function (r) { return r.key; }).join()) return '行が ' + rows.length + '（view は ' + v.offer.rows.length + '）';
     for (var i = 0; i < rows.length; i++) {
       var r = v.offer.rows[i];
       var got = all(rows[i], '[data-singer]').map(function (n) { return n.getAttribute('data-singer'); });
       var want = r.cards.map(function (c) { return c.singerId; });
-      if (got.length > CARDS) return r.key + ' に ' + got.length + '枚';
-      if (ordered ? got.join() !== want.join() : got.slice().sort().join() !== want.slice().sort().join()) return r.key + ' の札が ' + got.join() + '（view は ' + want.join() + '）';
+      if (got.slice().sort().join() !== want.slice().sort().join()) return r.key + ' の札が ' + got.join() + '（view は ' + want.join() + '）';
       if (rows[i].getAttribute('data-filled') !== r.filledBy) return r.key + ' の決まった歌手が違う';
-      if (rows[i].querySelector('.cr-head').textContent.indexOf(r.label) !== 0) return r.key + ' の見出しが違う';
-      if (!!rows[i].querySelector('[data-demand-row]') !== r.demand) return r.key + ' の「約束」の印が view と違う';
+      if (rows[i].querySelector('h3').textContent.indexOf(r.label) !== 0) return r.key + ' の見出しが違う';
+      var pick = findBy(picks, 'row', r.key);
+      if (!!pick !== !r.filledBy) return r.key + ' で選ばれている人がいない';
       for (var k = 0; k < r.cards.length; k++) {
         var c = r.cards[k];
         var n = node(root, c.singerId);
+        var on = !!pick && pick.id === c.singerId;
+        var fee = on ? pick.fee : 'standard';
+        var shape = Object.assign({}, c, { cost: amountOf(c, fee), held: c.state === 'held', picked: on || c.state === 'cast', reply: fee === 'stage' ? 100 : fee === 'standard' ? c.reply : Math.round((1 - c.refusal[fee].p) * 100) });
+        var bad = P.card(n, findBy(v.singers, 'id', c.singerId), shape, v.offer.items);
+        if (bad) return bad;
         if (n.getAttribute('data-state') !== c.state) return c.singerId + ' の状態が ' + n.getAttribute('data-state');
-        if (n.disabled !== !offerOf(c.singerId)) return c.singerId + '（' + c.state + '）の押せる／押せないが actions() と違う';
-        if (c.state === 'declined' && (!n.disabled || n.querySelector('.sc-big').textContent !== '断られた')) return c.singerId + ' の断られた札が違う';
-        if (c.state === 'cast' && n.querySelector('.sc-big').textContent !== '決定') return c.singerId + ' の決まった札が違う';
-      }
-    }
-    var out = all(root, '[data-singer]').filter(function (n) { return !n.closest('[data-row]'); });
-    return out.length ? '行の外に歌手の札がある' : null;
-  }
-  ui.registerSelfTest('offer：空いた枠ごとに1行・札は' + CARDS + '枚まで。行と札の数・並び・状態が view.offer.rows と同じで、断られた札と決まった札は押せない', function (ctx) {
-    if (mode(ctx.root) !== 'list') return { ok: true, detail: '返事のリール' };
-    return rowsProblem(ctx.root, true) || { ok: true, detail: view().offer.rows.map(function (r) { return r.cards.length; }).join('・') + '枚' };
-  }, ON);
-
-  // 印とひと言の決まり（合わせて2つまで。保留・今年で引退・今年の話題・指名・約束 → ひと言）
-  function tagsOf(c, s) {
-    if (c.state === 'declined') return [];
-    var out = [];
-    if (c.state === 'held') out.push('もう一度頼める');
-    if (s.retiring) out.push(s.lastStage ? 'ラストステージ' : '今年で引退');
-    if (c.boost !== null) out.push('今年の話題 +' + c.boost);
-    if (c.state !== 'cast') out = out.concat(s.nominatedBy ? ['指名'] : [], c.demandedBy.length ? ['約束'] : [], c.labels.map(function (x) { return x.label; }));
-    return out.slice(0, 2);
-  }
-  // 札の字：断られる確率（いちばん大きい字）・相場・名前・印とひと言だけ。悪ければその文
-  function textProblem(root) {
-    ui.endMotion(root);
-    var v = view();
-    var list = cardsOf(v);
-    var picks = ui.offerRun.picks();
-    for (var i = 0; i < list.length; i++) {
-      var c = list[i];
-      var s = findBy(v.singers, 'id', c.singerId);
-      var n = node(root, c.singerId);
-      if (n.getAttribute('aria-pressed') !== String(!!picks[c.singerId]) || !!n.querySelector('.sc-ok') !== !!picks[c.singerId]) return s.name + ' の選択が違う';
-      if (picks[c.singerId] && picks[c.singerId] !== 'standard') continue;
-      var tags = tagsOf(c, s);
-      var got = all(n, '.sc-mark, .sc-lb').map(function (x) { return x.textContent; });
-      if (got.slice().sort().join() !== tags.slice().sort().join()) return s.name + ' の印が ' + got.join('・') + '（' + tags.join('・') + ' のはず）';
-      if (tags.length && !all(n, '.sc-mark, .sc-lb').some(shown)) return s.name + ' の印が1つも見えない';
-      var num = c.state === 'declined' ? '断られた' : c.state === 'cast' ? '決定' : '断られる' + c.refusal.standard.pLabel + ui.fmt.money(c.refusal.standard.amount);
-      if (n.querySelector('.sc-num').textContent !== num) return s.name + ' の数が「' + n.querySelector('.sc-num').textContent + '」（' + num + ' のはず）';
-      if (n.textContent.replace('✓', '').length !== (s.name + num + tags.join('')).length) return s.name + ' の札に、決めたもの以外の字がある：' + n.textContent;
-      if (isOpen(c)) {
-        var big = parseFloat(getComputedStyle(n.querySelector('.sc-big')).fontSize);
-        if (all(n, '.fitn, .sc-cap, .sc-sub, .sc-mark, .sc-lb').some(function (x) { return parseFloat(getComputedStyle(x).fontSize) >= big; })) return '断られる確率がいちばん大きい字でない';
+        if ((n.tagName === 'BUTTON') !== (isOpen(c) && !!offerOf(c.singerId))) return c.singerId + '（' + c.state + '）の押せる／押せないが actions() と違う';
+        var end = n.querySelector('.pk-slot');
+        if ((end ? end.textContent : '') !== (c.state === 'cast' ? '◎出演決定！' : c.state === 'declined' ? '断られた' : '')) return c.singerId + '（' + c.state + '）の札の字が「' + (end && end.textContent) + '」';
       }
     }
     return null;
   }
-  ui.registerSelfTest('offer：札の断られる確率・相場・名前・印とひと言（保留・引退・話題・指名・約束が先。2つまで）が view と同じで、ほかの字がない', function (ctx) {
+  ui.registerSelfTest('offer：行と札が view の並びで、理由・全項目・★と光る行が view と同じ。どの行も1人が選ばれ（はじめはおすすめ）、断られた札と決まった札は押せない', function (ctx) {
     if (mode(ctx.root) !== 'list') return { ok: true, detail: '返事のリール' };
-    var bad = textProblem(ctx.root);
-    if (bad || !plain(ctx.root) || view().offer.canProceed) return bad || { ok: true, detail: '札 ' + cardsOf(view()).length + '枚' };
-    // 起きにくい組み合わせ：保留・引退・話題・指名・約束が全部そろった歌手
-    return restoring(function () {
-      var id = openCards(view())[0].singerId;
-      bad = ui.withView(function (v) {
-        var c = findBy(cardsOf(v), 'singerId', id);
-        var s = findBy(v.singers, 'id', id);
-        s.retiring = true;
-        s.nominatedBy = 's1';
-        c.boost = 10.5;
-        c.demandedBy = ['s1'];
-      }, function () {
-        ui.show('offer');
-        return textProblem(ctx.root) || fitProblem(ctx.root);
-      });
-      return bad ? '全部そろった歌手：' + bad : { ok: true, detail: '札 ' + cardsOf(view()).length + '枚' };
-    });
+    if (!preset(ctx) && !run.picks().every(function (x) { return x.same; })) return '開いたときの選びが、おすすめでない';
+    return rowsProblem(ctx.root) || { ok: true, detail: view().offer.rows.map(function (r) { return r.cards.length; }).join('・') + '枚' };
   }, ON);
 
   // ---- 大きさ ----
-  // 札の字の重なり・主ボタン・押せる場所。whole なら、行の箱を送らずに全部見えるか。悪ければその文
-  function fitProblem(root, whole) {
+  function fitProblem(root) {
     ui.endMotion(root);
-    var box = root.querySelector('.bk-rows');
-    var go = primary(root).getBoundingClientRect();
-    if (go.bottom > window.innerHeight + 1 || go.height < TAP - 0.5) return '主ボタンが画面の外か、低い';
-    if (whole && box.scrollHeight > box.clientHeight + 1) return '行の中身 ' + box.scrollHeight + 'px が箱 ' + box.clientHeight + 'px に入らない';
-    var cells = all(root, '.sc');
-    for (var i = 0; i < cells.length; i++) {
-      var bad = ui.cardProblem(cells[i]);
-      if (bad) return bad;
-    }
-    var btns = all(root, '.screen.offer button');
-    for (var k = 0; k < btns.length; k++) {
-      var r = btns[k].getBoundingClientRect();
-      if (r.width < TAP - 0.5 || r.height < TAP - 0.5) return '「' + (btns[k].getAttribute('aria-label') || btns[k].textContent) + '」が ' + Math.round(r.width) + '×' + Math.round(r.height);
-      if (r.left < -1 || r.right > window.innerWidth + 1) return '「' + btns[k].textContent + '」が横にはみ出す';
-    }
-    return null;
+    var r = P.fit(root, view().offer.rows.length > 2);
+    if (r.bad) return r.bad;
+    var small = all(root, '.screen.offer button').filter(function (b) { var q = b.getBoundingClientRect(); return q.width < TAP - 0.5 || q.height < TAP - 0.5; })[0];
+    if (small) return '「' + (small.getAttribute('aria-label') || small.textContent) + '」が小さい';
+    var over = all(root, '.pk-sub, .of-bk-slot').filter(function (n) { var q = n.getBoundingClientRect(); var p = n.parentNode.getBoundingClientRect(); return n.scrollWidth > n.clientWidth + 1 || q.left < p.left || q.right > p.right || q.bottom > p.bottom + 0.5; })[0];
+    return over ? '「' + over.textContent + '」がはみ出す' : null;
   }
-  // 送らずに見せる約束：2行は高さ560・幅320 から、3行は高さ640・幅360 から（それより多い年は送ってよい）
-  function promised(n) {
-    return n <= 2 ? window.innerHeight >= 560 : n === 3 && window.innerHeight >= 640 && window.innerWidth >= 360;
-  }
-  ui.registerSelfTest('offer：2行（高さ560・幅320 から）と3行（360×640 から）は送らずに全部見え、札の中の字が切れない・重ならない。押せる場所は44px 以上', function (ctx) {
-    var n = view().offer.rows.length;
-    var bad = fitProblem(ctx.root, promised(n));
-    if (bad) return bad;
-    if (!plain(ctx.root)) return { ok: true, detail: n + '行' };
-    return restoring(function () {
-      var out = [n + '行'];
-      // 声がけを1組・2組取り消した3行・4行（取り消した直後の知らせが出ている形と、出ていない形）
-      for (var i = 0; i < 2; i++) {
-        var b = view().offer.booked.filter(function (x) { return !!x.release; })[0];
-        if (!b) break;
-        ui.act(act('releaseBooking', { singerId: b.singerId }));
-        for (var e = 0; e < 2; e++) {
-          ui.show('offer');
-          var m = view().offer.rows.length;
-          var wrong = fitProblem(ctx.root, promised(m));
-          if (wrong) return m + '行' + (e ? '' : '（取り消した直後）') + '：' + wrong;
-          ui.app.events = [];
-        }
-        out.push(view().offer.rows.length + '行');
-      }
-      return { ok: true, detail: out.join('・') + '。箱 ' + ctx.root.querySelector('.bk-rows').clientHeight + 'px' };
-    });
+  ui.registerSelfTest('offer：札の字が切れず・重ならず、2行の年は 360×640 以上で送らずに全部見える。押せる場所は 44px 以上', function (ctx) {
+    return fitProblem(ctx.root) || { ok: true, detail: view().offer.rows.length + '行。箱 ' + ctx.root.querySelector('.pk-rows').clientHeight + 'px' };
   }, ON);
-
-  ui.registerSelfTest('offer：いちばん長い名前（名簿・デビューするグループ）でも、札の名前が切れずに全部見える', function (ctx) {
-    if (!plain(ctx.root)) return { ok: true, detail: 'この見本では見ない' };
+  ui.registerSelfTest('offer：いちばん長い名前・理由・数・知らせと、数や理由がまだない札（null）でも、字が切れず・詰めすぎず、札の場所が変わらない', function (ctx) {
+    if (!plain(ctx.root)) return SKIP;
+    var names = ui.longestNames();
+    var reasons = P.reasons();
     return restoring(function () {
-      var names = ui.longestNames();
-      var worst = 1;
-      var bad = [names.roster[0], names.made].map(function (name) {
-        return ui.withView(function (v) { v.singers.forEach(function (s) { s.name = name; }); }, function () {
-          ui.show('offer');
-          ui.endMotion(ctx.root);
-          var list = all(ctx.root, '.offer .fitn:not(.bk-info-text)');
-          for (var i = 0; i < list.length; i++) {
-            if (!shown(list[i])) continue;
-            var a = list[i].getBoundingClientRect();
-            var b = list[i].firstChild.getBoundingClientRect();
-            if (list[i].textContent.indexOf(name) !== 0 || b.right > a.right + 1 || b.left < a.left - 1) return name + ' が切れる（' + Math.round(b.width) + ' / ' + Math.round(a.width) + '）';
-            if (list[i].closest('.sc')) worst = Math.min(worst, b.width / list[i].firstChild.offsetWidth);
-          }
-          return null;
-        });
-      }).filter(Boolean)[0];
-      if (bad) return bad;
-      return worst < 0.6 ? '名前を詰めすぎ（' + worst.toFixed(2) + '倍）' : { ok: true, detail: 'いちばん詰めて ' + worst.toFixed(2) + '倍' };
-    });
-  }, ON);
-
-  // ---- 見出し・いちばん下 ----
-  ui.registerSelfTest('offer：そろった数・残り・主ボタンの字と押せる／押せない・おまかせが view と actions() に合い、主ボタンがいちばん下にある', function (ctx) {
-    var o = view().offer;
-    var b = primary(ctx.root);
-    var held = b.hasAttribute('data-sheet-held');
-    if (b.disabled && !held) return '主ボタンが押せない';
-    var low = all(ctx.root, '.screen.offer button').filter(function (n) { return n.getBoundingClientRect().bottom > b.getBoundingClientRect().bottom + 1 && !n.closest('.scroll'); });
-    if (low.length) return '主ボタンより下に「' + low[0].textContent + '」がある';
-    if (mode(ctx.root) === 'spin') return b.textContent === '返事を全部見る' && !ctx.root.querySelector('[data-auto]') ? { ok: true, detail: '返事のリール' } : '返事のリールの主ボタンが「' + b.textContent + '」';
-    if (ctx.root.querySelector('.of-count-num').textContent !== o.count + '／' + o.need + '組') return 'そろった数が違う';
-    if (ctx.root.querySelector('[data-left]').textContent !== ui.fmt.money(view().budget.left)) return '残りが違う';
-    var n = Object.keys(ui.offerRun.picks()).length;
-    var want = o.canProceed ? '決めて先へ' : n ? '選んだ' + n + '組に頼む' : 'おまかせで残りを埋める';
-    if (b.textContent.indexOf(want) !== 0) return '主ボタンが「' + b.textContent + '」（' + want + ' のはず）';
-    var auto = all(ctx.root, '[data-auto]');
-    if (auto.length !== (ui.findAction('autoOffer') ? 1 : 0) || (auto[0] && (auto[0] === b) !== !n)) return 'おまかせのボタンが違う';
-    if (!!ctx.root.querySelector('.screen.offer [data-info].bk-more') === o.canProceed) return '「くわしく」の有無が違う';
-    // そろったあとだけ知らせだけの画面（T-620）
-    if (!!ctx.root.querySelector('.screen[data-notice="hold"]') !== o.canProceed) return '知らせだけの画面の目印が違う';
-    return { ok: true, detail: b.textContent };
-  }, ON);
-
-  // 約束：見出しの2行目が demands と同じ。もう果たせないときは、会社が降りることを書く。問われなくなった指名も字で出る
-  ui.registerSelfTest('offer：約束（出演の要求）の組数が view.offer.demands と同じで、もう足りないときは「会社が降りる」と出る。2社ぶん・問われなくなった指名でも入る', function (ctx) {
-    var look = function (list) {
-      var bad = list.filter(function (d) { return !d.ok; });
-      var nodes = all(ctx.root, '.offer [data-demand]');
-      if (nodes.map(function (n) { return n.getAttribute('data-demand'); }).join() !== (bad.length ? bad : list).map(function (d) { return d.sponsorId; }).join()) return '約束の数が ' + nodes.length;
-      for (var i = 0; i < nodes.length; i++) {
-        var d = findBy(list, 'sponsorId', nodes[i].getAttribute('data-demand'));
-        if (nodes[i].textContent.indexOf(d.count + '/' + d.value + '組') < 0 || (nodes[i].textContent.indexOf('✓') >= 0) !== d.count >= d.value) return '「' + nodes[i].textContent + '」が view と違う';
-        if (ui.demandHidden(nodes[i])) return ui.demandHidden(nodes[i]);
-      }
-      var warn = ctx.root.querySelector('.bk-short');
-      if (!!warn !== bad.length > 0 || (warn && (!shown(warn) || warn.textContent.indexOf('会社が降りる') < 0))) return '「会社が降りる」の出方が違う';
-      return null;
-    };
-    var now = look((ui.offerRun.state() ? null : view().offer.demands) || []);
-    if (mode(ctx.root) === 'spin') return { ok: true, detail: '返事のリール' };
-    if (now) return now;
-    if (preset(ctx) === 'demand' && view().offer.rows.filter(function (r) { return r.demand; }).length < 1) return '見本 demand に約束の行がない';
-    if (!plain(ctx.root)) return { ok: true, detail: '約束 ' + view().offer.demands.length };
-    return restoring(function () {
-      var two = Dopa.config.sponsor.options.filter(function (o) { return o.binds.some(function (b) { return b.key === 'castCount'; }); }).slice(0, 2);
-      var bad = [true, false].map(function (ok) {
-        return ui.withView(function (v) {
-          v.offer.demands = two.map(function (o) { return { sponsorId: o.id, text: '', value: 3, count: 1, lack: 2, ok: ok }; });
-          v.policy.binds = [{ sponsorId: 's1', key: 'nominate', text: '', screens: ['booking', 'offer', 'order'], singerId: v.singers[0].id, slot: 'tori', off: true, offText: Dopa.config.sponsor.bindTexts.off.suspended }];
+      var tops = function () { return all(ctx.root, '.pk-card').map(function (n) { var q = n.getBoundingClientRect(); return [q.left, q.top, q.width, q.height].map(Math.round).join('/'); }).join(); };
+      var first = tops();
+      for (var i = -1; i < Math.ceil(reasons.length / 6); i++) {
+        var bad = ui.withView(function (v) {
+          v.singers.forEach(function (s, k) { s.name = k % 2 ? names.made : names.roster[k % names.roster.length]; });
+          v.offer.demands = Dopa.config.sponsor.options.filter(function (o) { return o.binds.some(function (b) { return b.key === 'castCount'; }); }).slice(0, 1 + (i & 1)).map(function (o) { return { sponsorId: o.id, value: 3, count: 1, ok: false }; });
+          v.budget.left = i & 1 ? 0 : v.budget.left;
+          cardsOf(v).forEach(function (c, k) {
+            var y = reasons[(Math.max(i, 0) * 6 + k) % reasons.length];
+            Object.assign(c, i < 0 ? { reason: null, rating: null, gens: null } : { reason: { key: 'x', text: y.text, star: y.star, lit: v.offer.items.slice() }, rookie: true, gens: { from: '10', to: '70' }, boost: 1, reply: 98 });
+            if (isOpen(c)) c.state = i & 1 ? c.state : 'held';
+          });
         }, function () {
+          view().offer.rows.forEach(function (r) { run.missed()[r.key] = view().singers[i & 1].id; }); // 見出しの知らせも、いちばん長い名前で
           ui.show('offer');
-          var off = ctx.root.querySelector('[data-off]');
-          if (!shown(off) || off.textContent !== Dopa.config.sponsor.bindTexts.off.suspended) return '問われなくなった指名が出ない';
-          return look(view().offer.demands) || fitProblem(ctx.root, promised(view().offer.rows.length));
+          return fitProblem(ctx.root) || (tops() !== first ? '札の場所か大きさが変わった' : null);
         });
-      }).filter(Boolean)[0];
-      return bad ? '2社の形：' + bad : { ok: true, detail: '約束 ' + view().offer.demands.length };
+        if (bad) return i + '：' + bad;
+      }
+      return { ok: true, detail: reasons.length + '個の理由' };
     });
+  }, ON);
+
+  // ---- 下の1行・主ボタン ----
+  // 下の1行と主ボタンが、選びと board のとおりか。悪ければその文
+  function footProblem(root) {
+    var v = view();
+    var o = v.offer;
+    var picks = run.picks();
+    var same = picks.every(function (x) { return x.same; });
+    var left = picks.reduce(function (a, x) { return Dopa.money.round(a - amountOf(findBy(cardsOf(v), 'singerId', x.id), x.fee)); }, v.budget.left);
+    var asks = same ? [] : picks.map(function (x) { return x.fee === 'stage' ? act('offerFarewellStage', { singerId: x.id }) : offerOf(x.id, x.fee); });
+    var b = Dopa.engine.board(ui.app.state, asks);
+    var now = b && typeof b.chance === 'number' ? b.chance : null;
+    var d = run.delta();
+    var text = '目標に届く見込み ' + (now === null ? '—' : now + '%') + (d ? (d > 0 ? '+' : '−') + Math.abs(d) : '') + '残り ' + ui.fmt.money(left);
+    if (ui.T.text(root, '.pk-st') !== text) return '下の1行が「' + ui.T.text(root, '.pk-st') + '」（「' + text + '」のはず）';
+    var go = primary(root);
+    if (go.disabled !== !!ui.singerInfo.openId()) return '主ボタンの押せる／押せないが違う';
+    if (go.firstChild.textContent !== (o.canProceed ? '先へ進む' : '出演を頼む')) return '主ボタンが「' + go.textContent + '」';
+    if (go.hasAttribute('data-auto') !== (!o.canProceed && same)) return 'おまかせの目印が違う';
+    if (!!root.querySelector('.screen[data-notice="hold"]') !== o.canProceed) return '知らせだけの画面の目印が違う';
+    if (o.canProceed) return null;
+    var short = o.demands.filter(function (x) { return !x.ok || x.count + picks.filter(function (y) { return findBy(cardsOf(v), 'singerId', y.id).demandedBy.indexOf(x.sponsorId) >= 0; }).length < x.value; });
+    var warn = root.querySelector('.pk-foot [data-warn]:not(.br-done)');
+    if (root.querySelector('.br-done')) return null;
+    if (!!warn !== (short.length > 0 || left < 0)) return '知らせの出方が違う（足りない約束 ' + short.length + '・残り ' + left + '）';
+    return !warn || (warn.textContent.indexOf('約束') >= 0 === short.length > 0 && warn.textContent.indexOf('ケチ進行') >= 0 === left < 0 && shown(warn)) ? null : '知らせが「' + warn.textContent + '」';
+  }
+  ui.registerSelfTest('offer：下の1行（見込み・差・残り）と、主ボタンの字・おまかせの目印・困ることの知らせが、選びと board のとおり', function (ctx) {
+    if (mode(ctx.root) !== 'list') return { ok: true, detail: '返事のリール' };
+    return footProblem(ctx.root) || { ok: true, detail: ui.T.text(ctx.root, '.pk-st') };
   }, ON);
 
   // ---- 選ぶ・頼む ----
-  // 行ごとの札の場所（{ 行: { 歌手: [x, y] } }。行の箱の送り位置を足す＝入れかわった行を見せるために送ることはある）
+  // 行ごとの札の場所（{ 行: { 歌手: [x, y] } }。行の箱の送り位置を足す）
   function places(root) {
     ui.endMotion(root);
     var out = {};
-    var y = root.querySelector('.offer .bk-rows').scrollTop;
+    var y = root.querySelector('.offer .pk-rows').scrollTop;
     all(root, '.offer [data-row]').forEach(function (r) {
       var at = (out[r.getAttribute('data-row')] = {});
       all(r, '[data-singer]').forEach(function (n) {
@@ -305,78 +204,86 @@
     });
     return out;
   }
-  ui.registerSelfTest('offer：札を押すと選ぶ／外す。1行に1人で、主ボタンの組数と額が選んだとおり。予算を超えると「ケチ進行」と出る', function (ctx) {
-    var v = view();
-    if (!plain(ctx.root) || v.offer.canProceed) return { ok: true, detail: 'この見本では見ない' };
+  ui.registerSelfTest('offer：札を押すと入れ替わり、見込みの差が出て、どこも動かない（エンジンに何も出さない）。選んだ札をもう一度押すと「くわしく」', function (ctx) {
+    if (!plain(ctx.root) || view().offer.canProceed) return SKIP;
     return restoring(function () {
-      ui.offerRun.save()();
-      Object.keys(ui.offerRun.picks()).forEach(function (id) { node(ctx.root, id).click(); });
       var before = stateText();
       var at = JSON.stringify(places(ctx.root));
-      var rows = v.offer.rows.filter(function (r) { return !r.filledBy; });
-      var sum = 0;
-      for (var i = 0; i < rows.length; i++) {
-        var list = rows[i].cards.filter(isOpen);
-        list.forEach(function (c) { node(ctx.root, c.singerId).click(); });
-        var last = list[list.length - 1];
-        sum = Dopa.money.round(sum + last.refusal.standard.amount);
-        var on = all(ctx.root, '[data-row="' + rows[i].key + '"] [aria-pressed="true"]').map(function (n) { return n.getAttribute('data-singer'); });
-        if (on.join() !== last.singerId) return rows[i].key + ' で選んでいるのが ' + on.join() + '（1人だけのはず）';
-        if (ctx.root.querySelector('.bk-more').getAttribute('data-info') !== last.singerId) return '「くわしく」が最後に押した歌手でない';
-        var text = primary(ctx.root).textContent;
-        if (text.indexOf('選んだ' + (i + 1) + '組に頼む') !== 0 || text.indexOf(ui.fmt.money(sum)) < 0) return '主ボタンが「' + text + '」（' + (i + 1) + '組・' + sum + '）';
+      var turns = 0;
+      var list = openCards(view());
+      for (var i = 0; i < list.length; i++) {
+        var id = list[i].singerId;
+        if (findBy(run.picks(), 'id', id)) continue;
+        var was = run.chance();
+        node(ctx.root, id).click();
+        if (!findBy(run.picks(), 'id', id)) return '押しても選ばれない';
+        if (was !== null && run.chance() !== null && run.delta() !== run.chance() - was) return '見込みの差が ' + run.delta() + '（' + was + ' → ' + run.chance() + '）';
+        var bad = footProblem(ctx.root) || (turns ? null : rowsProblem(ctx.root));
+        if (bad) return bad;
+        if (JSON.stringify(places(ctx.root)) !== at) return '選んだら札の場所が動いた';
+        turns++;
       }
-      var bad = textProblem(ctx.root);
-      if (bad) return bad;
-      if (JSON.stringify(places(ctx.root)) !== at) return '選んだら札の場所が動いた';
-      bad = ui.withView(function (x) {
-        x.budget.left = 0;
-        cardsOf(x).forEach(function (c) { if (isOpen(c)) c.refusal.standard.over = true; });
-      }, function () {
-        ui.show('offer');
-        var w = ctx.root.querySelector('[data-over]');
-        return !shown(w) || w.textContent.indexOf('ケチ進行') < 0 ? 'ケチ進行の注意がない' : fitProblem(ctx.root);
-      });
-      if (bad) return '予算を超えるとき：' + bad;
-      ui.show('offer');
-      if (!!ctx.root.querySelector('[data-over]') !== sum > v.budget.left) return 'ケチ進行の注意の出方が違う';
-      all(ctx.root, '.offer [aria-pressed="true"][data-singer]').forEach(function (n) { node(ctx.root, n.getAttribute('data-singer')).click(); });
-      if (primary(ctx.root).textContent.indexOf('おまかせ') !== 0 || Object.keys(ui.offerRun.picks()).length) return 'もう一度押しても外れない';
-      if (stateText() !== before) return '選んだだけで state が変わった';
-      return { ok: true, detail: rows.length + '行' };
+      var last = run.picks()[0].id;
+      node(ctx.root, last).click();
+      if (ui.singerInfo.openId() !== last) return 'もう一度押しても「くわしく」が開かない';
+      return stateText() === before ? { ok: true, detail: turns + '枚を入れ替え' } : '選んだだけで state が変わった';
     });
   }, ON);
 
-  // そろうまで、1行に1人ずつ選んで頼む。1回ごとに：エンジンに出した操作・残った札の場所・断られた札・入れかわりの知らせ
-  ui.registerSelfTest('offer：選んだ全員に相場どおりで順に頼む。返事のあとで残った札の場所は動かず、断られた札はその場に残って押せない。入れかわった行は字で分かる', function (ctx) {
-    if (!plain(ctx.root) || view().offer.canProceed) return { ok: true, detail: 'この見本では見ない' };
+  ui.registerSelfTest('offer：替えていなければ、主ボタン1回（autoOffer）で全員そろう。選ばれていた人に断られて別の人に決まった行は、見出しで分かる', function (ctx) {
+    if (!plain(ctx.root) || !primary(ctx.root).hasAttribute('data-auto')) return SKIP;
     return restoring(function () {
-      Object.keys(ui.offerRun.picks()).forEach(function (id) { node(ctx.root, id).click(); });
-      var seen = { decline: 0, hold: 0, fresh: 0, turns: 0 };
+      var want = JSON.stringify(apply(ui.app.state, act('autoOffer')));
+      var picks = run.picks();
+      primary(ctx.root).click();
+      if (stateText() !== want || !view().offer.canProceed) return '1回でそろわない';
+      var bad = rowsProblem(ctx.root) || footProblem(ctx.root) || fitProblem(ctx.root);
+      if (bad) return bad;
+      var turned = 0;
+      view().offer.rows.forEach(function (r) {
+        var p = findBy(picks, 'row', r.key);
+        var no = p && ui.app.events.filter(function (e) { return e.type === 'offered' && e.singerId === p.id; })[0];
+        var said = ctx.root.querySelector('[data-row="' + r.key + '"] h3').textContent.indexOf('の代わりに決まった') >= 0;
+        if (said !== !!(no && no.answer !== 'accept')) bad = r.key + ' の見出しが違う';
+        if (said) turned++;
+      });
+      return bad || { ok: true, detail: '替わった行 ' + turned };
+    });
+  }, ON);
+
+  // そろうまで、1行を替えて頼む。1回ごとに：エンジンに出した操作・残った札の場所・断られた札・次のおすすめ・入れかわりの知らせ
+  ui.registerSelfTest('offer：替えた年は、選んだ人に行の並びで頼む。返事のあとで残った札は動かず、断られた札はその場に残って押せず、次のおすすめが選ばれる。入れかわった行は字で分かる', function (ctx) {
+    if (!plain(ctx.root) || view().offer.canProceed) return SKIP;
+    return restoring(function () {
+      var seen = { accept: 0, decline: 0, hold: 0, fresh: 0, turns: 0 };
       while (!view().offer.canProceed) {
         if (++seen.turns > 60) return 'そろわない';
         var v = view();
-        var rows = v.offer.rows.filter(function (r) { return !r.filledBy; });
-        // 断られやすい札から選ぶ（入れかわりを見るため）
-        rows.forEach(function (r) {
-          node(ctx.root, r.cards.filter(isOpen).sort(function (a, b) { return b.refusal.standard.p - a.refusal.standard.p; })[0].singerId).click();
+        // 断られやすい札に替える（返事のいろいろを見るため）。おすすめと同じなら、おまかせにならないように、どれか1行を替える
+        run.picks().forEach(function (p) {
+          var c = findBy(v.offer.rows, 'key', p.row).cards.filter(function (x) { return isOpen(x) && !!offerOf(x.singerId); }).sort(function (a, b) { return a.reply - b.reply; })[0];
+          if (c.singerId !== p.id) node(ctx.root, c.singerId).click();
         });
+        var picks = run.picks();
+        if (picks.every(function (x) { return x.same; })) {
+          if (seen.turns > 1) break; // 替える札がない
+          return { ok: true, detail: 'おすすめが、いちばん断られやすい札' };
+        }
         var want = ui.app.state;
-        var ids = v.offer.rows.reduce(function (a, r) { return a.concat(all(ctx.root, '[data-row="' + r.key + '"] [aria-pressed="true"]')); }, []).map(function (n) { return n.getAttribute('data-singer'); });
-        if (ids.length !== rows.length) return '選べたのが ' + ids.length + '組';
-        var offered = 0;
-        ids.forEach(function (id) {
-          var a = Dopa.engine.actions(want).filter(function (x) { return x.type === 'offer' && x.singerId === id && x.fee === 'standard'; })[0];
+        var offered = [];
+        picks.forEach(function (p) {
+          var a = Dopa.engine.actions(want).filter(function (x) { return x.type === 'offer' && x.singerId === p.id && x.fee === p.fee; })[0];
           if (!a) return;
           want = apply(want, a);
-          offered++;
+          offered.push(p.id);
           seen[Dopa.engine.view(want).offer.last.answer]++;
         });
         var at = places(ctx.root);
         primary(ctx.root).click();
         if (stateText() !== JSON.stringify(want)) return '頼んだ結果が、選んだ順に offer を出した state と違う';
-        if (ui.app.events.filter(function (e) { return e.type === 'offered'; }).length !== offered) return '返事の数が違う';
-        var bad = rowsProblem(ctx.root) || textProblem(ctx.root) || fitProblem(ctx.root, promised(view().offer.rows.length));
+        if (ui.app.events.filter(function (e) { return e.type === 'offered'; }).map(function (e) { return e.singerId; }).join() !== offered.join()) return '返事の数が違う';
+        if (!run.picks().every(function (x) { return x.same; })) return '頼んだあとの選びが、おすすめでない';
+        var bad = rowsProblem(ctx.root) || footProblem(ctx.root) || fitProblem(ctx.root);
         if (bad) return seen.turns + '回目のあと：' + bad;
         var now = places(ctx.root);
         view().offer.rows.forEach(function (r) {
@@ -385,127 +292,91 @@
             var was = at[r.key][c.singerId];
             if (was && was.join() !== now[r.key][c.singerId].join()) bad = c.singerId + ' の札が動いた（' + was + ' → ' + now[r.key][c.singerId] + '）';
           });
-          var said = ctx.root.querySelector('[data-row="' + r.key + '"] .cr-head').textContent.indexOf('入れかわった') >= 0;
-          if (said !== fresh > 0) bad = r.key + ' の「入れかわった」の出方が違う（新しい札 ' + fresh + '枚）';
+          var head = ctx.root.querySelector('[data-row="' + r.key + '"] h3').textContent;
+          if ((head.indexOf('入れかわった') >= 0 || !!run.missed()[r.key]) !== (fresh > 0 || !!run.missed()[r.key])) bad = r.key + ' の「入れかわった」の出方が違う（新しい札 ' + fresh + '枚）';
           if (fresh) seen.fresh++;
         });
         if (bad) return seen.turns + '回目のあと：' + bad;
       }
-      return { ok: true, detail: seen.turns + '回で全員（断られた ' + seen.decline + '・保留 ' + seen.hold + '・入れかわった行 ' + seen.fresh + '）' };
+      return { ok: true, detail: seen.turns + '回（受けた ' + seen.accept + '・断られた ' + seen.decline + '・保留 ' + seen.hold + '・入れかわった行 ' + seen.fresh + '）' };
     });
   }, ON);
 
-  // H-077 (1)：2行で1人ずつ選んで頼み、1人目が受けて2人目が札から外れたら、まだ頼んでいないことを名前で知らせる
-  ui.registerSelfTest('offer：選んで頼んだ歌手が前の返事で候補から外れたら、名前と「まだ頼んでいない」が主ボタンの上に出る。札は動かず、次に頼むと消える', function (ctx) {
-    var at = preset(ctx);
-    if (at === 'missed' && ui.offerRun.missed().length !== 1) return '見本 missed で、外れた歌手がいない';
-    if (at && at !== 'missed') return ui.offerRun.missed().length ? '外れた歌手の知らせが、この見本に出ている' : { ok: true, detail: 'この見本では見ない' };
-    var note = function () { return ctx.root.querySelector('.of-missed'); };
-    // 知らせの字と場所。悪ければその文
-    var look = function (ids, text) {
-      var n = note();
-      if (!shown(n) || n.getAttribute('data-missed') !== ids.join()) return '知らせが見えない';
-      if (n.textContent !== text) return '知らせが「' + n.textContent + '」（' + text + ' のはず）';
-      var r = n.getBoundingClientRect();
-      var box = ctx.root.querySelector('.bk-rows').getBoundingClientRect();
-      if (r.top < box.bottom - 1 || r.bottom > primary(ctx.root).getBoundingClientRect().top + 1) return '知らせが、行の箱と主ボタンの間にない';
-      for (var i = 0; i < n.children.length; i++) {
-        var q = (n.children[i].querySelector('.fitn-in') || n.children[i]).getBoundingClientRect();
-        if (q.left < r.left - 1 || q.right > r.right + 1 || q.top < r.top - 1 || q.bottom > r.bottom + 1) return '知らせの字がはみ出す';
-      }
-      return shown(ctx.root.querySelector('.bk-info')) ? '知らせと、最後に押した歌手の1行が両方出ている' : null;
-    };
-    var tail = 'は候補から外れた。まだ頼んでいない';
-    var name = function (id) { return findBy(view().singers, 'id', id).name; };
+  // H-077 (1)：2行で頼み、1人目が受けて2人目が札から外れたら、まだ頼んでいないことをその行の見出しで名前と知らせる
+  ui.registerSelfTest('offer：選んで頼んだ歌手が前の返事で候補から外れたら、その行の見出しに名前と「頼む前に外れた」が出る。札は動かず、次に頼むと消える', function (ctx) {
+    var gone = Object.keys(run.missed());
+    if (preset(ctx) === 'missed' && gone.length !== 1) return '見本 missed で、外れた歌手がいない';
+    if (preset(ctx) && preset(ctx) !== 'missed') return gone.length ? '外れた歌手の知らせが、この見本に出ている' : SKIP;
     return restoring(function () {
-      var list = ui.offerRun.seekMissed(ui.app.seed);
-      if (!list) return '候補から外れる組が見つからない';
+      var ids = run.seekMissed(ui.app.seed);
+      if (!ids) return '候補から外れる組が見つからない';
       ui.show('offer');
-      list.forEach(function (x) { node(ctx.root, x.id).click(); });
-      if (note()) return '頼む前から知らせが出ている';
+      ids.forEach(function (id) { if (!findBy(run.picks(), 'id', id)) node(ctx.root, id).click(); });
+      var row = findBy(run.picks(), 'id', ids[1]).row;
       var was = places(ctx.root);
+      if (primary(ctx.root).hasAttribute('data-auto')) return { ok: true, detail: '外れる組が、おすすめのまま（おまかせになる）' };
       primary(ctx.root).click();
-      var out = list[1].id;
       var asked = ui.app.events.filter(function (e) { return e.type === 'offered'; }).map(function (e) { return e.singerId; });
-      if (asked.join() !== list[0].id || ui.offerRun.missed().join() !== out) return '頼んだのが ' + asked.join() + '、外れたのが ' + ui.offerRun.missed().join();
-      var bad = look([out], name(out) + tail) || fitProblem(ctx.root, promised(view().offer.rows.length));
+      if (asked.join() !== ids[0] || run.missed()[row] !== ids[1]) return '頼んだのが ' + asked.join() + '、外れたのが ' + JSON.stringify(run.missed());
+      var note = function () { return ctx.root.querySelector('[data-row="' + row + '"] h3 small'); };
+      var text = findBy(view().singers, 'id', ids[1]).name + 'は、頼む前に外れた';
+      if (!shown(note()) || note().textContent !== text) return '知らせが「' + note().textContent + '」（' + text + ' のはず）';
+      var bad = fitProblem(ctx.root);
       if (bad) return bad;
-      var moved = function () {
-        var now = places(ctx.root);
-        return Object.keys(now).some(function (r) { return Object.keys(now[r]).some(function (id) { return was[r][id] && was[r][id].join() !== now[r][id].join(); }); });
-      };
-      if (moved()) return '知らせで札が動いた';
-      was = places(ctx.root);
-      var next = openCards(view())[0].singerId;
-      node(ctx.root, next).click();
-      if (moved()) return '知らせのあとに札を選ぶと、札が動いた';
-      if (shown(note()) === shown(ctx.root.querySelector('.bk-info'))) return '札を選んだあと、知らせが、最後に押した歌手の1行に戻らない';
+      var now = places(ctx.root);
+      if (Object.keys(now[row]).some(function (id) { return was[row][id] && was[row][id].join() !== now[row][id].join(); })) return '知らせで札が動いた';
       primary(ctx.root).click();
-      if (note()) return '次に頼んでも知らせが消えない';
-      // いちばん長い名前で、1組・3組
-      return ui.withView(function (v) { v.singers.forEach(function (s) { s.name = ui.longestNames().roster[0]; }); }, function () {
-        var ids = view().singers.slice(0, 3).map(function (s) { return s.id; });
-        ui.offerRun.miss(ids.slice(0, 1));
-        bad = look(ids.slice(0, 1), name(ids[0]) + tail);
-        ui.offerRun.miss(ids);
-        bad = bad || look(ids, name(ids[0]) + '・' + name(ids[1]) + ' ほか1組' + tail);
-        return bad ? '長い名前：' + bad : { ok: true, detail: list[0].id + ' が受け、' + out + ' が外れる（seed ' + ui.app.seed + '）' };
-      });
+      if (Object.keys(run.missed()).length || note().textContent === text) return '次に頼んでも知らせが消えない';
+      return { ok: true, detail: ids[0] + ' に頼み、' + ids[1] + ' が外れる（seed ' + ui.app.seed + '）' };
     });
   }, ON);
 
   // 時刻を使わずに、1人ずつ止めた形（freeze）で確かめる
-  ui.registerSelfTest('offer：返事のリールは札の場所で回り、まだの返事を先に見せない。途中で押すと全部出て、すぐの二度押しでは飛ばさず、出た直後のタップでは何も頼まない', function (ctx) {
-    var run = ui.offerRun.state();
-    if (preset(ctx) === 'spinning' && !run) return '見本 spinning が途中で止まっていない';
-    if (!run && (!plain(ctx.root) || view().offer.canProceed)) return { ok: true, detail: 'この見本では見ない' };
-    var label = function (k) { return findBy(Dopa.config.offer.answers, 'key', k).label; };
-    var look = function (before, list, i) {
-      if (mode(ctx.root) !== 'spin') return '返事のリールの面でない';
-      var got = all(ctx.root, '.offer .sc.done');
-      if (got.length !== i) return '返事の出た札が ' + got.length + '（' + i + ' のはず）';
-      for (var k = 0; k < i; k++) {
-        var reel = node(ctx.root, list[k].singerId).querySelector('[data-reel="stopped"]');
-        if (!reel || reel.textContent !== label(list[k].answer)) return (k + 1) + '人目の返事が offered と違う';
-      }
-      var spin = all(ctx.root, '[data-reel="spinning"]');
-      if (spin.length !== 1 || spin[0].closest('[data-singer]').getAttribute('data-singer') !== list[i].singerId) return (i + 1) + '人目のリールが、その歌手の札にない';
-      var n = before.offer.count + list.slice(0, i).filter(function (e) { return e.answer === 'accept'; }).length;
-      if (ctx.root.querySelector('.of-count-num').textContent !== n + '／' + before.offer.need + '組') return 'そろった数が、まだの返事を先に見せている';
-      if (!all(ctx.root, '.offer [data-singer]').every(function (b) { return b.disabled; })) return '回っているあいだに札が押せる';
+  ui.registerSelfTest('offer：返事のリールは選んだ札の上で回り、まだの返事・見込み・升・残りを先に見せない。途中で押すと全部出て、すぐの二度押しでは飛ばさず、出た直後のタップでは何も頼まない', function (ctx) {
+    var now = run.state();
+    if (preset(ctx) === 'spinning' && !now) return '見本 spinning が途中で止まっていない';
+    if (!now && (!plain(ctx.root) || view().offer.canProceed)) return SKIP;
+    var look = function (list, i, eye, line) {
+      if (mode(ctx.root) !== 'spin' || ctx.root.getAttribute('data-stage') !== 'spin') return '返事のリールの面でない';
+      var got = all(ctx.root, '.offer [data-answer]').filter(function (n) { return ['declined', 'cast'].indexOf(n.closest('[data-singer]').getAttribute('data-state')) < 0; })
+        .map(function (n) { return n.closest('[data-singer]').getAttribute('data-singer') + n.getAttribute('data-answer'); }).sort().join();
+      if (got !== list.slice(0, i).map(function (e) { return e.singerId + e.answer; }).sort().join()) return '返事の出た札が ' + got;
+      if (all(ctx.root, '[data-reel="spinning"]').map(function (n) { return n.closest('[data-singer]').getAttribute('data-singer'); }).sort().join() !== list.slice(i).map(function (e) { return e.singerId; }).sort().join()) return 'まだの人のリールが、その歌手の札にない';
+      if (eye && ctx.root.querySelector('.pk-eye').textContent !== eye) return '視点（升）が、返事が出そろう前に変わった';
+      if (line && ctx.root.querySelector('.pk-st').textContent !== line) return '見込みか残りが、返事が出そろう前に変わった';
+      if (all(ctx.root, '.offer .pk-card').some(function (n) { return n.tagName === 'BUTTON'; })) return '回っているあいだに札が押せる';
       return fitProblem(ctx.root);
     };
-    if (run) {
-      var now = look({ offer: { count: Number(ctx.root.querySelector('.of-count-num').textContent.split('／')[0]) - run.list.slice(0, run.i).filter(function (e) { return e.answer === 'accept'; }).length, need: view().offer.need } }, run.list, run.i);
-      if (now) return now;
-    }
+    if (now) return look(now.list, now.i) || { ok: true, detail: '見本の途中 ' + now.i + '/' + now.list.length };
     return restoring(function () {
-      if (run) return { ok: true, detail: '見本の途中 ' + run.i + '/' + run.list.length };
       var before = view();
+      var was = run.shown();
+      var eye = ctx.root.querySelector('.pk-eye').textContent;
+      if (run.delta()) return SKIP; // 差の出ている見本では、下の1行の字が替わる
+      var line = ctx.root.querySelector('.pk-st').textContent;
       var list = [];
-      before.offer.rows.forEach(function (r) {
-        var c = r.cards.filter(isOpen)[0];
-        if (r.filledBy || !c || !offerOf(c.singerId)) return;
-        ui.act(offerOf(c.singerId));
-        list = list.concat(ui.app.events);
+      run.picks().forEach(function (p) {
+        if (!offerOf(p.id, p.fee)) return;
+        ui.act(offerOf(p.id, p.fee));
+        list = list.concat(ui.app.events.filter(function (e) { return e.type === 'offered'; }));
       });
       var state = stateText();
       for (var i = 0; i < list.length; i++) {
-        ui.offerRun.freeze(before, list, i);
-        var bad = look(before, list, i);
+        run.freeze(before, list, i, was);
+        var bad = look(list, i, eye, line);
         if (bad) return (i + 1) + '人目で止めた形：' + bad;
       }
-      var at = ui.offerRun.state().at;
+      var at = run.state().at;
       tapAt(primary(ctx.root), at, at ? GUARD - 1 : -1);
       if (mode(ctx.root) !== 'spin') return '回し始めてすぐの二度押しで飛ばした';
       tapAt(primary(ctx.root), performance.now(), GUARD);
       if (mode(ctx.root) !== 'list') return '押しても返事が全部出ない';
       if (stateText() !== state) return '返事を出すだけなのに、エンジンに操作を出した';
-      bad = rowsProblem(ctx.root) || textProblem(ctx.root);
+      bad = rowsProblem(ctx.root) || footProblem(ctx.root);
       if (bad) return '全部出たあと：' + bad;
-      tapAt(primary(ctx.root), ui.offerRun.doneAt(), GUARD - 1);
+      tapAt(primary(ctx.root), run.doneAt(), GUARD - 1);
       if (stateText() !== state) return '返事が出てすぐのタップで、次の操作を出した';
-      tapAt(primary(ctx.root), Math.max(ui.offerRun.doneAt(), ui.notice.shownAt() || 0), GUARD);
+      tapAt(primary(ctx.root), Math.max(run.doneAt(), ui.notice.shownAt() || 0), GUARD);
       return stateText() === state ? '守りのあとのタップが効かない' : { ok: true, detail: list.length + '人' };
     });
   }, ON);
@@ -523,10 +394,10 @@
     if (btns.map(function (b) { return b.getAttribute('data-fee'); }).join() !== fees.join()) return '提示が ' + btns.length + '（' + fees.join() + ' のはず）';
     if (!!card.farewellStage !== !!act('offerFarewellStage', { singerId: id })) return '無理な演出が actions() と違う';
     var x = card.farewellStage;
-    var picked = ui.offerRun.picks()[id] || null;
+    var picked = (findBy(run.picks(), 'id', id) || { fee: null }).fee;
     for (var i = 0; i < btns.length; i++) {
       var r = card.refusal[fees[i]];
-      var want = r ? ui.fmt.money(r.amount) + '断られる ' + r.pLabel : ui.fmt.money(x.fee).replace('億円', '') + '＋' + ui.fmt.money(x.cost) + '必ず受ける';
+      var want = r ? ui.fmt.money(r.amount) + (fees[i] === 'standard' ? card.reply : Math.round((1 - r.p) * 100)) + '%で受ける' : ui.fmt.money(x.fee).replace('億円', '') + '＋' + ui.fmt.money(x.cost) + '必ず受ける';
       if (btns[i].textContent.indexOf(want) < 0) return fees[i] + ' の提示が「' + btns[i].textContent + '」（' + want + ' のはず）';
       if ((btns[i].getAttribute('aria-pressed') === 'true') !== (picked === fees[i])) return fees[i] + ' の選択が違う';
       var q = btns[i].getBoundingClientRect();
@@ -562,7 +433,7 @@
     var id = ui.singerInfo.openId();
     if (preset(ctx) && ['sheet', 'over', 'info', 'farewell', 'grudge'].indexOf(preset(ctx)) >= 0 && !id) return '見本なのにシートが開いていない';
     if (preset(ctx) === 'over' && !ctx.root.querySelector('.sg-sheet [data-over]')) return '見本 over に注意がない';
-    if (preset(ctx) === 'farewell' && ui.offerRun.picks()[id] !== 'stage') return '見本 farewell で無理な演出を選んでいない';
+    if (preset(ctx) === 'farewell' && findBy(run.picks(), 'id', id).fee !== 'stage') return '見本 farewell で無理な演出を選んでいない';
     var v = view();
     if (id) {
       var c0 = findBy(cardsOf(v), 'singerId', id);
@@ -579,7 +450,8 @@
       for (var i = 0; i < fees.length; i++) {
         ui.app.state = start;
         ui.show('offer');
-        ui.singerInfo.open(sid);
+        if (!findBy(run.picks(), 'id', sid)) node(ctx.root, sid).click();
+        node(ctx.root, sid).click();
         var bad = termsProblem(ctx.root, sid);
         if (bad) return bad;
         ctx.root.querySelector('.sg-sheet [data-fee="' + fees[i] + '"]').click();
@@ -588,20 +460,22 @@
         if (stateText() !== JSON.stringify(start)) return '提示を選んだだけで state が変わった';
         ctx.root.querySelector('[data-close]').click();
         var x = card.farewellStage;
-        var amount = fees[i] === 'stage' ? Dopa.money.round(x.fee + x.cost) : card.refusal[fees[i]].amount;
-        if (node(ctx.root, sid).getAttribute('data-fee') !== fees[i] || node(ctx.root, sid).querySelector('.sc-sub').textContent !== ui.fmt.money(amount)) return fees[i] + ' を選んでも札が変わらない';
-        bad = fitProblem(ctx.root);
+        if (findBy(run.picks(), 'id', sid).fee !== fees[i] || node(ctx.root, sid).getAttribute('data-fee') !== fees[i]) return '選びが違う';
+        bad = rowsProblem(ctx.root) || footProblem(ctx.root) || fitProblem(ctx.root);
         if (bad) return fees[i] + ' を選んだ札：' + bad;
-        var picks = ui.offerRun.picks();
-        if (picks[sid] !== fees[i]) return '選びが違う';
-        // ほかの行の選びは外して、この歌手だけに頼む
-        Object.keys(picks).forEach(function (k) { if (k !== sid) node(ctx.root, k).click(); });
-        if (primary(ctx.root).textContent.indexOf(ui.fmt.money(amount)) < 0) return '主ボタンの額が違う';
-        var a = fees[i] === 'stage' ? act('offerFarewellStage', { singerId: sid }) : offerOf(sid, fees[i]);
-        var want = JSON.stringify(apply(start, a));
+        // この行の人に頼んだ結果。ほかの行にも同じ押し方で頼むので、並びの順に出した state と比べる
+        var want = start;
+        var mine = null;
+        var same = run.picks().every(function (p) { return p.same; });
+        if (same) want = apply(want, act('autoOffer'));
+        else run.picks().forEach(function (p) {
+          var a = Dopa.engine.actions(want).filter(function (y) { return p.fee === 'stage' ? y.type === 'offerFarewellStage' && y.singerId === p.id : y.type === 'offer' && y.singerId === p.id && y.fee === p.fee; })[0];
+          if (a) want = apply(want, a);
+          if (p.id === sid) mine = Dopa.engine.view(want).offer.last;
+        });
         primary(ctx.root).click();
-        if (stateText() !== want) return fees[i] + ' で頼んだ state が違う';
-        if (fees[i] === 'stage' && (view().offer.last.answer !== 'accept' || view().budget.left !== x.leftAfter)) return '無理な演出の結果が見込みと違う';
+        if (stateText() !== JSON.stringify(want)) return fees[i] + ' で頼んだ state が違う';
+        if (fees[i] === 'stage' && mine.answer !== 'accept') return '無理な演出の結果が見込みと違う';
       }
       return { ok: true, detail: sid + '：' + fees.join('・') };
     });
@@ -656,7 +530,7 @@
     if (faces.map(function (n) { return n.getAttribute('data-info') + ':' + n.getAttribute('data-booked'); }).join() !== b.map(function (x) { return x.singerId + ':' + x.slot; }).join()) return '顔が ' + faces.length + '（view は ' + b.length + '）';
     if (faces.length !== ui.app.state.bookings.length) return '顔の数が bookings と違う';
     for (var i = 0; i < faces.length; i++) {
-      if (faces[i].querySelector('.sg-booked').textContent !== findBy(Dopa.config.booking.slots, 'key', b[i].slot).short) return b[i].singerId + ' の枠の札が違う';
+      if (faces[i].querySelector('.of-bk-slot').textContent !== findBy(Dopa.config.booking.slots, 'key', b[i].slot).short) return b[i].singerId + ' の枠の札が違う';
       if (!!faces[i].querySelector('[data-surged]') !== !!findBy(view().singers, 'id', b[i].singerId).surged) return b[i].singerId + ' の話題の印が違う';
       if (faces[i].getBoundingClientRect().top !== faces[0].getBoundingClientRect().top) return '顔が1段に並んでいない';
     }
@@ -687,8 +561,8 @@
       var x = list[list.length - 1];
       var id = x.singerId;
       var v = view();
-      Object.keys(ui.offerRun.picks()).forEach(function (x) { ui.offerRun.pick(x, null); });
-      v.offer.rows.forEach(function (r) { var c = r.filledBy ? null : r.cards.filter(isOpen).pop(); if (c) ui.offerRun.pick(c.singerId, 'standard'); });
+      var swapped = v.offer.rows.map(function (r) { return r.filledBy ? null : r.cards.filter(function (c) { return isOpen(c) && c.singerId !== r.recommended && !!offerOf(c.singerId); })[0]; }).filter(Boolean);
+      swapped.forEach(function (c) { run.choose(c.singerId, 'standard'); });
       ui.show('offer');
       var before = stateText();
       var press = function () {
@@ -718,20 +592,20 @@
       if (w.offer.rows.length !== v.offer.rows.length + 1) return '空いた枠の行が増えない';
       var bad = rowsProblem(ctx.root);
       if (bad) return '取り消したあと：' + bad;
-      // 前からあった行の札が入れかわっていれば字で分かり、消えた札の選びは残らない（残った札の選びは残る）
+      // 前からあった行の札が入れかわっていれば字で分かり、消えた札の選びはおすすめに戻る（残った札の選びは残る）
       v.offer.rows.forEach(function (r) {
         var now = findBy(w.offer.rows, 'key', r.key);
         var n = now.filledBy ? 0 : now.cards.filter(function (c) { return !findBy(r.cards, 'singerId', c.singerId); }).length;
-        if ((ctx.root.querySelector('[data-row="' + r.key + '"] .cr-head').textContent.indexOf('入れかわった') >= 0) !== n > 0) bad = r.key + ' の「入れかわった」の出方が違う（新しい札 ' + n + '枚）';
-        var was = r.filledBy ? null : r.cards.filter(isOpen).pop();
-        var stay = was && now.cards.filter(isOpen).some(function (c) { return c.singerId === was.singerId; });
-        if (was && !!stay !== !!ui.offerRun.picks()[was.singerId]) bad = was.singerId + ' の選びが、札の入れかわりと合わない';
+        if ((ctx.root.querySelector('[data-row="' + r.key + '"] h3').textContent.indexOf('入れかわった') >= 0) !== n > 0) bad = r.key + ' の「入れかわった」の出方が違う（新しい札 ' + n + '枚）';
+        var c = swapped.filter(function (y) { return !!findBy(r.cards, 'singerId', y.singerId); })[0];
+        if (c && now.cards.filter(isOpen).some(function (y) { return y.singerId === c.singerId; }) !== (findBy(run.picks(), 'row', r.key).id === c.singerId)) bad = c.singerId + ' の選びが、札の入れかわりと合わない';
       });
+      bad = bad || footProblem(ctx.root) || fitProblem(ctx.root);
       if (bad) return '取り消したあと：' + bad;
-      var note = ctx.root.querySelector('.of-gone');
-      if (!shown(note) || note.textContent.indexOf(ui.fmt.money(x.release.penalty)) < 0 || note.getBoundingClientRect().right > window.innerWidth) return '払った違約金の1行がないか、はみ出す';
+      var note = ctx.root.querySelector('[data-row="' + x.slot + '"] h3 small');
+      if (!shown(note) || note.textContent.indexOf('取り消した') < 0 || note.textContent.indexOf(ui.fmt.money(x.release.penalty)) < 0) return '空いた行の見出しに、払った違約金がない';
       var state = stateText();
-      tapAt(primary(ctx.root), ui.offerRun.doneAt(), GUARD - 1);
+      tapAt(primary(ctx.root), run.doneAt(), GUARD - 1);
       return stateText() === state ? { ok: true, detail: id + '：違約金 ' + ui.fmt.money(x.release.penalty) } : '取り消してすぐのタップで、次の操作を出した';
     });
   }, ON);
@@ -758,13 +632,36 @@
         if (stateText() !== before) return '確かめのあいだに時間で進んだ';
         ctx.root.querySelector('[data-close]').click();
         if (stateText() !== before || ui.releaseAsk.id() || ui.notice.paused() || !ui.notice.state().ticking || hint() !== ui.notice.text('offer')) return 'やめても待ちに戻らない';
-        tapAt(ctx.root.querySelector('.of-status'), Math.max(ui.notice.shownAt(), ui.offerRun.doneAt() || 0), GUARD);
+        tapAt(ctx.root.querySelector('.pk-eye'), Math.max(ui.notice.shownAt(), run.doneAt() || 0), GUARD);
         return ui.app.state.phase !== 'offer' ? { ok: true, detail: '確かめで止まり、やめたあとは地を押すと進む' } : 'やめたあと、地を押しても進まない';
       } finally {
         ui.notice.cancel();
         ui.motion.live(live);
       }
     });
+  }, ON);
+
+  // 見本が、見せる約束のもの（docs/backlog.md の T-738 の表）を見せているか
+  function weak(v) {
+    return v.offer.eye.gens.filter(function (g) { return g.state !== 'ok'; }).length;
+  }
+  function has(v, fn) {
+    return cardsOf(v).some(fn);
+  }
+  var SHOWS = {
+    gens: function (v) { return weak(v) === 2 && run.picks().every(function (p) { return findBy(cardsOf(v), 'singerId', p.id).reason.star; }); },
+    picked: function () { return run.picks().some(function (p) { return !p.same; }) && (run.chance() === null || !!run.delta()); },
+    declined: function (v) { return !v.offer.canProceed && has(v, function (c) { return c.state === 'declined'; }) && has(v, function (c) { return c.state === 'cast'; }); },
+    held: function (v) { return has(v, function (c) { return c.state === 'held'; }); },
+    fresh: function (v, root) { return root.querySelector('.pk-rows').textContent.indexOf('入れかわった') >= 0; },
+    demand: function (v) { return v.offer.demands.some(function (d) { return d.count < d.value; }) && has(v, function (c) { return c.reason.key === 'needed'; }); },
+    many: function (v, root) { return v.offer.rows.length === v.offer.need && !root.querySelector('.of-bks'); },
+    retire: function (v, root) { return !!root.querySelector('.pk-new[data-item="retiring"]'); },
+    full: function (v) { return v.offer.canProceed && !weak(v); },
+  };
+  ui.registerSelfTest('offer：見本が、見せる約束のものを見せている', function (ctx) {
+    var f = SHOWS[preset(ctx)];
+    return !f ? SKIP : f(view(), ctx.root) ? { ok: true, detail: preset(ctx) } : '見本 ' + preset(ctx) + ' が見せるはずのものがない';
   }, ON);
 
   // ---- 音・振動（FX7）と秒数 ----

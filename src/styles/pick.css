@@ -1,6 +1,19 @@
 /* 歌手選びの共通部品（src/ui/pick.js。T-737。企画書16.12、見本 docs/mock/singer-pick-4.html）：4つの帯・今回の視点・行と札・下の1行。
    色が付くのは、理由（.pk-why）と理由に合う行（.pk-in.hl）だけ。★は金、ほかはうすい青。高さの区切り：780以上（大きく）・690より低い（詰める） */
 
+/* 名前や1行の字：入れ物より長ければ字の幅を詰める（src/ui/pick.js の ui.fitNames。全画面で使う） */
+.fitn {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.fitn-in {
+  display: inline-block;
+  transform-origin: left center;
+  vertical-align: top;
+}
+
 .screen.pk {
   gap: 6px;
   padding: 6px 10px 8px;
@@ -118,6 +131,7 @@
 .pk-rows {
   flex: 1 1 0;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   align-content: start;
   gap: 5px;
   margin: 0 -6px;
@@ -132,6 +146,7 @@
   line-height: 16px;
 }
 .pk-row h3 small {
+  flex: 1 1 0;
   color: var(--ink-weak);
   font-size: var(--fs-min);
   font-weight: 400;
@@ -174,6 +189,7 @@
   min-width: 0;
   font-size: var(--fs-label);
   font-weight: 800;
+  line-height: 15px;
 }
 /* 初出場：顔の隅の小さな印。理由になっているときだけ金色 */
 .pk-new {
@@ -275,6 +291,11 @@
   line-height: 25px;
 }
 
+/* 札が決まったあと：選ばなかった札はうすく */
+.pk-card.out {
+  opacity: 0.4;
+}
+
 /* ---- 札の上のスロット（顔と名前は見えたまま、その下を覆う） ---- */
 .pk-slot {
   position: absolute;
@@ -308,7 +329,8 @@
 .pk-reels {
   align-self: stretch;
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
   gap: 3px;
   padding: 0 6px;
 }
@@ -352,6 +374,11 @@
   opacity: 0.55;
 }
 
+.pk-slot[data-answer="accept"] strong {
+  font-size: 34px;
+  line-height: 36px;
+}
+
 /* ---- 下の1行と主ボタン ---- */
 .pk-foot {
   gap: 4px;
@@ -387,6 +414,22 @@
   border-radius: 12px;
   font-size: 18px;
   line-height: 22px;
+}
+
+/* 決まったあと：主ボタンの中の「まもなく先へ進む」 */
+.pk-foot .nt-hint {
+  gap: 1px;
+}
+.pk-foot .nt-text {
+  color: #ffffff;
+  font-weight: 400;
+  line-height: 15px;
+}
+.pk-foot .nt-bar {
+  background: rgba(255, 255, 255, 0.35);
+}
+.pk-foot .nt-fill {
+  background: #ffffff;
 }
 
 /* 主ボタンの中の1行：困ることは黄色の地、「あと○組当たると」は地なし */

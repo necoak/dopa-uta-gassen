@@ -1,5 +1,5 @@
 // 歌手選びの共通部品（T-737。企画書16.12「歌手選びを1年に分ける」、docs/api.md 12.12、見本 docs/mock/singer-pick-4.html。D-093）。
-// 5月・8月・9月の出演交渉（screen-booking.js）と10月の打診（T-738）が使う。上から 4つの帯 → 今回の視点 → 行と札 → 下の1行。
+// 5月・8月・9月の出演交渉（screen-booking.js）と10月の打診（screen-offer.js。T-738）が使う。上から 4つの帯 → 今回の視点 → 行と札 → 下の1行。
 // 出す中身は view のまま（steps・eye・items・card の reason と数）。どれが★か、どの行が光るかも view が決める。見た目は src/styles/pick.css。
 //
 // - ui.pick.steps(v)：4つの帯 ol.pk-steps（li[data-step][data-state]）。booking と offer のほかは null
@@ -7,10 +7,12 @@
 // - ui.pick.row(o, kids)：行 section.pk-row[data-row]。o：{ key, label, note, one（1行だけの回。札を大きく） }
 // - ui.pick.card(v, card, items, o)：札 .pk-card[data-singer]（顔・名前・理由・items の全部）。o：{ picked, onclick, cls, attrs }。
 //     onclick がなければ押せない札（div。スロットのあいだは、どこを押しても画面が受けるように button にしない）。
-//     色が付くのは理由（.pk-why）と reason.lit の行（.pk-in.hl）だけ。reason.star なら金色と「★」、ほかはうすい青。初出場は顔の隅の印（.pk-new。小さな札では「初」、1行だけの回の大きな札では「初出場」）
+//     色が付くのは理由（.pk-why）と reason.lit の行（.pk-in.hl）だけ。reason.star なら金色と「★」、ほかはうすい青。初出場は顔の隅の印（.pk-new。小さな札では「初」、1行だけの回の大きな札では「初出場」）。
+//     今年で引退する歌手（10月だけ）は同じ印で「引」。数や理由がまだない札（null）は「—」で、並びは動かない
 // - ui.pick.slot(state, reels, texts)：札の上のリール・結果 .pk-slot[data-state]
 // - ui.pick.foot(o)：下の1行 p.pk-st。o：{ chance（％の整数か null）, delta, left（億円） }
-// - 入らない字は、ui.fitNames が幅を詰める（.fitn。0.8倍まで）
+// - ui.pick.warn(short, left)：このまま決めると困ることの文 [字]（short：足りなくなる約束の社の id、left：お金の残り）。ui.pick.sub(字, 困ることか)：主ボタンの中の1行 .pk-sub
+// - 入らない字は、ui.fitNames(root) が描いたあとに測って幅を詰める（.fitn > .fitn-in。0.8倍まで。全画面の長い名前にも使う）
 (function () {
   'use strict';
   var Dopa = globalThis.Dopa;
@@ -26,6 +28,33 @@
   function fit(tag, cls, kids) {
     return el(tag, { class: 'fitn ' + cls }, [el('span', { class: 'fitn-in' }, kids)]);
   }
+
+  // ---- 入れ物より長い字の幅を詰める ----
+  ui.fitName = function (s) {
+    return el('span', { class: 'fitn' }, [el('span', { class: 'fitn-in', 'data-name': 'fit', 'data-sname': s.id, text: s.name })]);
+  };
+  // 配置の上の幅（小数つき）。札が回ったり縮んだりしている途中（秋の入れかわり・選んだ直後）でも、終わったあとと同じ幅で測るために、
+  // 動きの効く getBoundingClientRect は使わない（回455-1：真横を向いた札で幅が0になり、長い名前が詰まらずに切れていた）
+  function layoutWidth(node) {
+    return parseFloat(getComputedStyle(node).width) || 0;
+  }
+  // 入れ物（.fitn）より長い名前を、入る幅まで横に詰める。文書に入れたあとに呼ぶ。幅が変わったとき（回転など）も測り直す
+  ui.fitNames = function (root) {
+    var list = root ? root.querySelectorAll('.fitn') : [];
+    var i;
+    for (i = 0; i < list.length; i++) if (list[i].firstChild.style.cssText) list[i].firstChild.style.cssText = ''; // 描いたばかりなら触らない（配置のやり直しを減らす）
+    var fit = Array.prototype.map.call(list, function (n) {
+      var w = layoutWidth(n.firstChild);
+      return { w: w, k: w > 0 ? Math.floor(Math.min(1, layoutWidth(n) / w) * 1000) / 1000 : 1 };
+    });
+    for (i = 0; i < list.length; i++) {
+      if (fit[i].k >= 1) continue;
+      // 詰めた分だけ、場所も詰める（詰める前の幅が入れ物をはみ出したままにならないように）
+      list[i].firstChild.style.cssText = 'transform:scaleX(' + fit[i].k + ');margin-right:' + -fit[i].w * (1 - fit[i].k) + 'px';
+    }
+  };
+  if (globalThis.addEventListener) globalThis.addEventListener('resize', function () { ui.fitNames(document.getElementById('app')); });
+
 
   // ---- 名前：1行か、切れのよい所で2行 ----
   var ONE_LINE = 5.5; // この字数（半角は半分）までは1行
@@ -72,9 +101,9 @@
     genre: ['曲', function (c, s) { return genreName(s); }],
     gens: ['世代', function (c) { return !c.gens ? DASH : (c.gens.from === c.gens.to ? '' : c.gens.from + '〜') + c.gens.to + '代'; }],
     cost: ['値段', function (c) { return oku(c.cost); }],
-    rating: ['予想', function (c) { return ui.fmt.rating(c.rating); }],
+    rating: ['予想', function (c) { return typeof c.rating !== 'number' ? DASH : (c.boost ? '話題で' : '') + ui.fmt.rating(c.rating); }], // 今年の話題の上乗せは予想に入っている
     hit: ['当たり', function (c) { return c.prob ? Math.round(c.prob * 100) + '%で' + plus(c.value) : 'なし'; }],
-    reply: ['返事', function (c) { return c.reply + '%で受ける'; }],
+    reply: ['返事', function (c) { return c.reply === 100 ? '必ず受ける' : c.held ? '保留中 ' + c.reply + '%' : c.reply + '%で受ける'; }],
   };
 
   ui.pick = {
@@ -114,14 +143,15 @@
 
     row: function (o, kids) {
       return el('section', { class: 'pk-row' + (o.one ? ' one' : ''), 'data-row': o.key }, [
-        el('h3', {}, [el('span', { 'data-nowrap': true, text: o.label }), el('small', { 'data-nowrap': true, text: o.note })]),
+        el('h3', {}, [el('span', { 'data-nowrap': true, text: o.label }), fit('small', '', [o.note])]),
         el('div', { class: 'pk-cards' }, kids),
       ]);
     },
 
     card: function (v, c, items, o) {
       var s = findBy(v.singers, 'id', c.singerId);
-      var r = c.reason;
+      var r = c.reason || { key: '', text: DASH, star: false, lit: [] };
+      var mark = c.rookie ? ['rookie', '初', '出場'] : s.retiring ? ['retiring', '引', '退'] : null;
       var lines = ui.nameLines(s.name);
       var attrs = {
         class: 'pk-card' + (r.star ? ' star' : '') + (o.picked ? ' on' : '') + (o.cls ? ' ' + o.cls : ''),
@@ -137,7 +167,7 @@
         el('span', { class: 'pk-hd' }, [
           el('span', { class: 'pk-face' }, [
             ui.singerFace(s, { size: 'm' }),
-            c.rookie ? el('span', { class: 'pk-new' + (r.lit.indexOf('rookie') >= 0 ? ' hl' : ''), 'data-item': 'rookie', 'data-nowrap': true }, ['初', el('span', { text: '出場' })]) : null,
+            mark ? el('span', { class: 'pk-new' + (r.lit.indexOf(mark[0]) >= 0 ? ' hl' : ''), 'data-item': mark[0], 'data-nowrap': true }, [mark[1], el('span', { text: mark[2] })]) : null,
           ]),
           el('span', { class: 'pk-nm', 'data-sname': lines.length > 1 ? s.id : null }, lines.map(function (t) {
             return el('span', { class: 'fitn' }, [el('span', { class: 'fitn-in', 'data-name': 'fit', 'data-sname': lines.length > 1 ? null : s.id, text: t })]);
@@ -157,6 +187,15 @@
       return el('span', { class: 'pk-slot', 'data-state': state }, [reels.length ? el('span', { class: 'pk-reels', 'aria-hidden': 'true' }, reels) : null].concat(texts.map(function (t) {
         return el(t.big ? 'strong' : 'span', { 'data-nowrap': true, text: t.text });
       })));
+    },
+
+    warn: function (short, left) {
+      var two = short.length && left < 0; // 両方なら、幅320 でも1行に入る短い形
+      return (!short.length ? [] : [short.length > 1 ? short.length + '社との約束を守れなくなる' : '約束の「' + ui.bindLabel(short[0], 'castCount') + '」に足りな' + (two ? 'い' : 'くなる')])
+        .concat(left < 0 ? 'すぐケチ進行' + (two ? '' : 'になる') : []);
+    },
+    sub: function (text, warn) {
+      return el('small', { class: 'pk-sub' + (warn ? ' warn' : ''), 'data-warn': warn ? '1' : null, 'data-nowrap': true, text: text });
     },
 
     // 替えたときの差は、画面に出ている整数どうしの差（12.12）

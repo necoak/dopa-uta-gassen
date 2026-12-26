@@ -138,11 +138,7 @@
 
   // 主ボタンの中の1行：このまま決めると困ること。なければ「あと○組当たると」（決まりのある年だけ）
   function warnText(b) {
-    var short = b.demands.filter(function (d) { return !d.ok; });
-    var out = [];
-    if (short.length) out.push(short.length > 1 ? short.length + '社との約束を守れなくなる' : '約束の「' + ui.bindLabel(short[0].sponsorId, 'castCount') + '」に足りなくなる');
-    if (b.leftAfterBreaks < 0) out.push('すぐケチ進行になる');
-    return out;
+    return ui.pick.warn(b.demands.filter(function (d) { return !d.ok; }).map(function (d) { return d.sponsorId; }), b.leftAfterBreaks);
   }
   function bonusText(x, now) {
     return now >= x.need ? x.need + '組当たった！ 番組全体 ' + plus(x.value) : 'あと' + (x.need - now) + '組当たると、番組全体 ' + plus(x.value);
@@ -154,7 +150,7 @@
     var spin = on.some(function (c) { return c.prob > 0; });
     var foot = ui.breakRow(!on.length ? '声をかけずに進む' : spin ? '声をかけて回す' : '声をかける', b.breaks, function (btn) {
       var warn = warnText(b);
-      if (warn.length || b.bonus) btn.appendChild(el('small', { class: 'pk-sub' + (warn.length ? ' warn' : ''), 'data-warn': warn.length ? '1' : null, 'data-nowrap': true, text: warn.length ? warn.join('・') : bonusText(b.bonus, b.bonus.now) }));
+      if (warn.length || b.bonus) btn.appendChild(ui.pick.sub(warn.length ? warn.join('・') : bonusText(b.bonus, b.bonus.now), warn.length > 0));
     });
     foot.classList.add('pk-foot');
     last = { key: screenKey(v), chance: chance() };
@@ -408,6 +404,8 @@
   }
   // 推しの歌手、次に当たりにくいほうの札から（show:hit も使う）
   ui.longPick = pickBy(function (c, i) { return (c.pact ? 9 : 0) + i; });
+  // 出演の要求に当てはまらない札から（見本 promise・offer:demand）
+  ui.dodgePick = pickBy(function (c) { return -c.demandedBy.length; });
   // お金の残らない決まった操作（見本 booking:tight・plan:tight）：企画会議はいちばん高い（選べる）司会、スポンサー営業は選ばれている社を外して
   // 0社で進む
   ui.spendPick = function (state, acts) {
@@ -573,9 +571,8 @@
         var sign = ui.signWith(function (o) {
           return findBy(Dopa.config.sponsor.options, 'id', o.id).binds.some(function (b) { return b.key === 'castCount' && !!b.genres; });
         });
-        var dodge = pickBy(function (c) { return -c.demandedBy.length; });
         return ['trend', 'summer'].some(function (round) {
-          return ui.seekRound(seed, round, function (s, acts) { return sign(s, acts) || dodge(s, acts); }, function (b) {
+          return ui.seekRound(seed, round, function (s, acts) { return sign(s, acts) || ui.dodgePick(s, acts); }, function (b) {
             var list = cardsOf(b);
             var other = list.filter(function (c) { return !c.picked && !c.needed; })[0];
             if (!other || !list.some(function (c) { return c.needed && c.picked; })) return false;

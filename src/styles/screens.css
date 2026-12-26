@@ -326,6 +326,28 @@
   font-size: var(--fs-body);
 }
 
+/* 出演交渉の4回：左に月、右に見ること */
+.tt-howto-rounds {
+  display: grid;
+  gap: 6px;
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.tt-howto-rounds li {
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr);
+  align-items: start;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 10px;
+  background: var(--bg);
+}
+.tt-howto-rounds b {
+  color: var(--accent);
+  font-size: 18px;
+}
+
 /* 背の低い画面（幅320×568 など）：タイトルのもとの面を詰めて1画面に収める（T-403。いちばん物が多い resume でも） */
 @media (max-height: 600px) {
   .screen.title[data-face="main"] {

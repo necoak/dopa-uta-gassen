@@ -309,8 +309,7 @@
 
   // 出演交渉で当たった歌手の行（singer.hit）
   function hitText(hit) {
-    var tier = findBy(Dopa.config.booking.tiers, 'key', hit.tier);
-    return tier.label + 'で当たり。本番で、歌っている時間の視聴率が +' + Math.round(hit.boost * 10) / 10;
+    return '当たった。本番で、歌っている時間の視聴率が +' + Math.round(hit.boost * 10) / 10;
   }
 
   // foot（T-710）：「閉じる」の上に足す中身、top（T-719）：送る中身の先頭に足す中身（なければ null）

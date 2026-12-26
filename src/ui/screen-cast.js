@@ -152,7 +152,7 @@
           stat('見込み', an.outlook.label, 'an-outlook outlook-' + an.outlook.key),
         ]),
         ui.bindBar(v, 'announce'), // T-713：出演の要求（この画面の確定で判定される）
-        el('p', { class: 'an-rival' }, [el('span', { class: 'an-rival-label', text: '他局の反応' }), el('span', { class: 'an-rival-text' }, ui.phrases(an.rivalReaction))]),
+        el('p', { class: 'an-rival' }, [el('span', { class: 'an-rival-label', text: '他局の反応' }), el('span', { class: 'an-rival-text' + (narrow ? ' fitn' : '') }, narrow ? [el('span', { class: 'fitn-in', text: an.rivalReaction })] : ui.phrases(an.rivalReaction))]),
       ]),
       teams,
       el('p', { class: 'an-hint' }, [more].concat(hint)),
@@ -160,6 +160,7 @@
       ui.breakRow('決めて先へ', an.breaks),
     ]);
     root.appendChild(screen);
+    ui.fitNames(screen);
     // 描いた直後に箱の高さを測り、送ると下に続く行があるかで札を出す（送ったら付け直す）
     var mark = function () {
       screen.classList.toggle('more', teams.scrollHeight - teams.clientHeight - teams.scrollTop > slack);

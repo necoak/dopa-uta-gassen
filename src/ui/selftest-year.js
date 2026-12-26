@@ -229,16 +229,12 @@
     return { ok: true, detail: (chip ? chip.textContent : '約束なし') + '・残り ' + open.length };
   }, { screen: 'year' });
 
-  // 演出の発注・曲順の見出しの1行と、打診の見出し（企画の札と、約束のうしろの司会・目標）。打診の札は企画の名前だけ、ほかは大きい字も
-  ['stage', 'order', 'offer'].forEach(function (z) {
+  // 演出の発注・曲順の見出しの1行
+  ['stage', 'order'].forEach(function (z) {
     ui.registerSelfTest(z + '：見出しに今年の方針があり、字が view.policy.line と同じ。企画の名前が切れずに見える', function (ctx) {
       var v = view();
-      var head = ctx.root.querySelector('.ev-head, .bk-head');
+      var head = ctx.root.querySelector('.ev-head');
       var want = v.policy.line;
-      if (z === 'offer') want = want.replace('（' + v.policy.theme.big + '）', '');
-      if (z === 'offer') want = want.replace('企画：', ''); // 題の右の札
-      var cut = Array.prototype.filter.call(ctx.root.querySelectorAll('.bk-rest .pl'), function (n) { return shown(n) && n.getBoundingClientRect().right > n.parentElement.getBoundingClientRect().right + 1; });
-      if (cut.length) return '「' + cut[0].textContent + '」が切れている';
       if (!head || plainLine(boxText(head)) !== plainLine(want)) return '「' + (head && boxText(head)) + '」（view は「' + want + '」）';
       var t = head.querySelector('[data-policy="theme"]');
       var r = t.getBoundingClientRect();

@@ -1,24 +1,5 @@
 /* 画面 booking（出演交渉。T-737。企画書16.12）だけの見た目。帯・視点・札・スロット・下の1行は pick.css */
 
-/* スロットのあいだ：選ばなかった札はうすく */
-.booking .pk-card.out {
-  opacity: 0.4;
-}
-.booking .pk-foot .nt-hint {
-  gap: 1px;
-}
-.booking .pk-foot .nt-text {
-  color: #ffffff;
-  font-weight: 400;
-  line-height: 15px;
-}
-.booking .pk-foot .nt-bar {
-  background: rgba(255, 255, 255, 0.35);
-}
-.booking .pk-foot .nt-fill {
-  background: #ffffff;
-}
-
 /* 「くわしく」の中の、枠を空けるボタン */
 .sg-foot [data-empty] {
   min-height: var(--tap-min);

@@ -50,17 +50,24 @@
     }
   }
 
+  // 画面の並び・帯・視点（5月〜10月の4回に共通。10月は selftest-offer.js）。悪ければその文
+  function topProblem(root, v, eye) {
+    var kids = Array.prototype.map.call(root.querySelector('.screen.pk').children, function (n) { return n.className.split(' ')[0]; });
+    if (kids.filter(function (k) { return k !== 'br'; }).join() !== 'pk-steps,pk-eye,pk-rows,actions') return '画面の中が ' + kids.join();
+    var li = all(root, '.pk-steps li');
+    if (li.length !== 4 || li.map(function (n) { return n.getAttribute('data-state') + n.textContent; }).join() !== v.steps.map(function (x) { return x.state + x.month + x.label; }).join()) return '帯が「' + li.map(function (n) { return n.textContent; }).join('｜') + '」';
+    var got = ['.pk-lead', '.pk-title', '.pk-title em', '.pk-text'].map(function (q) { return ui.T.text(root.querySelector('.pk-eye'), q) || ''; });
+    if (got.join('｜') !== [eye.lead, eye.title, eye.strong, eye.text].join('｜')) return '視点が「' + got.join('｜') + '」';
+    var gens = all(root, '.pk-gens [data-gen]').map(function (n) { return n.getAttribute('data-gen') + n.classList.contains('no') + n.textContent; }).join();
+    return gens === (eye.gens || []).map(function (g) { return g.key + (g.state !== 'ok') + g.label + (g.state === 'ok' ? '✓' : ''); }).join() ? null : '世代の升が「' + gens + '」';
+  }
   ui.registerSelfTest('booking：上から 4つの帯・今回の視点・行・下の1行・主ボタンだけで、帯と視点が view と同じ。回と場面の目印がある', function (ctx) {
     var v = view();
     var b = v.booking;
     if (ctx.root.getAttribute('data-stage') !== b.stage || ctx.root.getAttribute('data-round') !== b.round) return '目印が違う';
-    var kids = Array.prototype.map.call(ctx.root.querySelector('.screen.booking').children, function (n) { return n.className.split(' ')[0]; });
-    if (kids.filter(function (k) { return k !== 'br'; }).join() !== 'pk-steps,pk-eye,pk-rows,actions') return '画面の中が ' + kids.join();
-    var li = all(ctx.root, '.pk-steps li');
-    if (li.length !== 4 || li.map(function (n) { return n.getAttribute('data-state') + n.textContent; }).join() !== v.steps.map(function (x) { return x.state + x.month + x.label; }).join()) return '帯が「' + li.map(function (n) { return n.textContent; }).join('｜') + '」';
+    var top = topProblem(ctx.root, v, b.eye);
+    if (top) return top;
     var eye = ctx.root.querySelector('.pk-eye');
-    var got = ['.pk-lead', '.pk-title', '.pk-title em', '.pk-text'].map(function (q) { return ui.T.text(eye, q) || ''; });
-    if (got.join('｜') !== [b.eye.lead, b.eye.title, b.eye.strong, b.eye.text].join('｜')) return '視点が「' + got.join('｜') + '」';
     var fest = all(eye, '[data-fest]').map(function (n) { return n.querySelector('.sface').getAttribute('data-sid') + n.textContent; }).sort().join();
     if (fest !== (b.eye.fest || []).map(function (x) { return x.singerId + x.rank + '位' + x.crowd + '万人'; }).sort().join()) return '夏フェスの台が「' + fest + '」';
     var go = ctx.root.querySelector('.screen.booking [data-primary]');
@@ -77,12 +84,34 @@
   var WANT = {
     fest: function (c) { return 'フェス' + c.fest.rank + '位 ' + c.fest.crowd + '万人'; },
     pact: function (c) { return '協賛' + (c.pact ? '外すと −' + c.pact.add + '億' : '—'); },
-    genre: function (c, s) { return '曲' + findBy(Dopa.config.genres, 'key', s.genre).card; },
+    genre: function (c, s) { return '曲' + (s.genreCard || findBy(Dopa.config.genres, 'key', s.genre).card); },
     gens: function (c) { return '世代' + (!c.gens ? '—' : c.gens.from === c.gens.to ? c.gens.to + '代' : c.gens.from + '〜' + c.gens.to + '代'); },
     cost: function (c) { return '値段' + c.cost.toFixed(1) + '億'; },
-    rating: function (c) { return '予想' + c.rating.toFixed(1) + '%'; },
+    rating: function (c) { return '予想' + (typeof c.rating !== 'number' ? '—' : (c.boost ? '話題で' : '') + c.rating.toFixed(1) + '%'); },
     hit: function (c) { return '当たり' + (c.prob ? Math.round(c.prob * 100) + '%で' + plus(c.value) : 'なし'); },
+    reply: function (c) { return '返事' + (c.reply === 100 ? '必ず受ける' : (c.held ? '保留中 ' : '') + c.reply + '%' + (c.held ? '' : 'で受ける')); },
   };
+  // 札 n が、歌手 s・view の札 c・項目 items と同じか。悪ければその文
+  function cardProblem(n, s, c, items) {
+    var x = s.name + ' の';
+    var r = c.reason || { text: '—', star: false, lit: [] };
+    if (n.getAttribute('data-singer') !== s.id || n.querySelector('.pk-nm').textContent !== s.name) return x + '名前が違う';
+    var why = n.querySelector('.pk-why');
+    if (why.textContent !== (r.star ? '★' : '') + r.text) return x + '理由が「' + why.textContent + '」';
+    if (n.classList.contains('star') !== r.star) return x + '★の色が違う';
+    if (!!n.querySelector('.pk-ok') !== c.picked || (n.tagName === 'BUTTON' && n.getAttribute('aria-pressed') !== String(c.picked))) return x + '選択が違う';
+    var lines = all(n, '.pk-in');
+    if (lines.map(function (y) { return y.getAttribute('data-item'); }).join() !== items.join()) return x + '項目が ' + lines.length;
+    for (var m = 0; m < lines.length; m++) {
+      var key = items[m];
+      if (WANT[key] && lines[m].textContent !== WANT[key](c, s)) return x + key + ' が「' + lines[m].textContent + '」（「' + WANT[key](c, s) + '」のはず）';
+      var lit = r.lit.indexOf(key) >= 0;
+      if (lit !== lines[m].classList.contains('hl') || lit === (getComputedStyle(lines[m]).backgroundColor === 'rgba(0, 0, 0, 0)')) return x + key + ' の光り方が reason.lit と違う';
+    }
+    var badge = n.querySelector('.pk-new');
+    var mark = c.rookie ? 'rookie' : s.retiring ? 'retiring' : null;
+    return (badge ? badge.getAttribute('data-item') : null) !== mark || (badge && badge.classList.contains('hl') !== r.lit.indexOf(mark) >= 0) ? x + '「初出場」「引退」の印が違う' : null;
+  }
   ui.registerSelfTest('booking：行と札が view の並びで、名前・理由・items の全項目・選択が view と同じ。色が付くのは理由と reason.lit の行だけ（★は金色と「★」）', function (ctx) {
     var v = view();
     var b = v.booking;
@@ -99,23 +128,9 @@
         var c = r.cards[k];
         var s = findBy(v.singers, 'id', c.singerId);
         var n = rows[i].querySelectorAll('.pk-card')[k];
-        var x = s.name + ' の';
-        if (n.getAttribute('data-singer') !== s.id || n.querySelector('.pk-nm').textContent !== s.name) return x + '名前が違う';
-        var why = n.querySelector('.pk-why');
-        if (why.textContent !== (c.reason.star ? '★' : '') + c.reason.text) return x + '理由が「' + why.textContent + '」';
-        if (n.classList.contains('star') !== c.reason.star) return x + '★の色が違う';
-        if (!!n.querySelector('.pk-ok') !== c.picked || (b.stage === 'pick' && n.getAttribute('aria-pressed') !== String(c.picked))) return x + '選択が違う';
-        var lines = all(n, '.pk-in');
-        if (lines.map(function (y) { return y.getAttribute('data-item'); }).join() !== items.join()) return x + '項目が ' + lines.length;
-        for (var m = 0; m < lines.length; m++) {
-          var key = items[m];
-          if (WANT[key] && lines[m].textContent !== WANT[key](c, s)) return x + key + ' が「' + lines[m].textContent + '」（「' + WANT[key](c, s) + '」のはず）';
-          var lit = c.reason.lit.indexOf(key) >= 0;
-          var bg = getComputedStyle(lines[m]).backgroundColor;
-          if (lit !== lines[m].classList.contains('hl') || lit === (bg === 'rgba(0, 0, 0, 0)')) return x + key + ' の光り方が reason.lit と違う';
-        }
-        var badge = n.querySelector('.pk-new');
-        if (!!badge !== !!c.rookie || (badge && badge.classList.contains('hl') !== c.reason.lit.indexOf('rookie') >= 0)) return x + '「初出場」の印が違う';
+        var bad = cardProblem(n, s, c, items);
+        if (bad) return bad;
+        if (b.stage === 'pick' && n.tagName !== 'BUTTON') return s.name + ' の札が押せない';
         if (c.reason.star) stars++;
       }
     }
@@ -126,7 +141,7 @@
   function fitProblem(root, may) {
     var W = window.innerWidth;
     var H = window.innerHeight;
-    var scr = root.querySelector('.screen.booking');
+    var scr = root.querySelector('.screen.pk');
     var worst = 1;
     var bad = null;
     all(scr, '.fitn').forEach(function (n) {
@@ -166,16 +181,25 @@
     return r.bad || { ok: true, detail: r.detail };
   }, ON);
 
+  ui.T.pick = { top: topProblem, card: cardProblem, fit: fitProblem, reasons: reasonTexts };
+
+  // 札に出うる理由の文（{…} は、いちばん長い形で埋める）：[{ star, text }]
+  function reasonTexts() {
+    var C = Dopa.config;
+    var out = [];
+    var add = function (star, t) { if (t) out.push({ star: star, text: t.replace(/\{(gens|gen)\}/g, function (m, k) { return k === 'gens' ? '10・70' : '10'; }).replace('{short}', '2010年代').replace('{mark}', '約束向き').replace('{base}', '流行り') }); };
+    C.booking.reasons.forEach(function (r) { add(!!r.star, r.text); });
+    C.plan.themes.forEach(function (t) { add(true, t.star.text); });
+    C.booking.twins.forEach(function (t) { add(true, t.text); });
+    return out;
+  }
+
   // いちばん長い名前・どの企画と流行りの文・いちばん長い理由・いちばん長い数でも同じ
   ui.registerSelfTest('booking：いちばん長い名前・理由・数と、どの企画・流行りの視点の文でも、字が切れず・詰めすぎず、行が入る', function (ctx) {
     if (!picking(ctx) || view().booking.breaks.length) return SKIP;
     var C = Dopa.config;
     var names = ui.longestNames();
-    var reasons = [];
-    var add = function (star) { return function (t) { if (t) reasons.push({ star: star, text: t.replace(/\{(gens|gen)\}/g, function (m, k) { return k === 'gens' ? '10・70' : '10'; }).replace('{short}', '2010年代').replace('{mark}', '約束向き').replace('{base}', '流行り') }); }; };
-    C.booking.reasons.forEach(function (r) { add(!!r.star)(r.text); });
-    C.plan.themes.forEach(function (t) { add(true)(t.star.text); });
-    C.booking.twins.forEach(function (t) { add(true)(t.text); });
+    var reasons = reasonTexts();
     var eyes = C.plan.themes.map(function (t) { return Object.assign({ lead: '今年の企画は「' + t.name + '」', title: t.name, strong: t.name, text: Dopa.plan.textOf(t, 'text') }, { title: (t.star.eye || { title: t.name }).title, strong: (t.star.eye || { strong: t.name }).strong }); })
       .concat(C.season.trend.kinds.map(function (t) { return { title: t.title, strong: t.title, text: t.text }; }));
     return restoring(function () {

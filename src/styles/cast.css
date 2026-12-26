@@ -123,6 +123,9 @@
 .announce.rows-narrow .an-row > .an-sub {
   margin-right: 0;
 }
+.announce.rows-narrow .an-teams {
+  row-gap: 2px;
+}
 /* 上下の余白も詰める（入れ替えの相手を選ぶ途中は、下の案内が2行になって箱が低くなるので、360×560 でもそのとき8組が見えるように） */
 .screen.announce.rows-narrow .an-item > button.an-row {
   padding-top: 2px;
@@ -244,13 +247,21 @@
 .announce.rows-narrow .an-card .bd-bar {
   margin: 0;
 }
-/* 幅320：約束の行を1行に入れ、8組を送らずに見せるため、反応は見出し（「他局の反応」）を省いて1行にする（文が「他局は…」で始まる） */
+/* 低い画面：8組を送らずに見せるため、反応は見出し（「他局の反応」）を省いて1行にする（文が「他局は…」で始まる。長ければ字の幅を詰める） */
+.announce.rows-narrow .an-rival-label {
+  display: none;
+}
+.announce.rows-narrow .an-rival {
+  margin-top: 1px;
+}
+.announce.rows-narrow .an-rival-text {
+  flex: 1 1 0;
+  text-align: center;
+}
+/* 幅320：約束の行を1行に入れる */
 @media (max-width: 339px) {
   .announce.rows-narrow .an-card .bd-bar {
     margin: 0 -7px;
-  }
-  .bd-bar + .an-rival .an-rival-label {
-    display: none;
   }
 }
 /* 降りる社の箱（T-714）が出ているあいだ：低い画面では、8組を送らずに見せるため、同じ約束の行と、選んでいないときの案内、他局の反応を省く */
