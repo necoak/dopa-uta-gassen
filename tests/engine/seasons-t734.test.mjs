@@ -1,4 +1,4 @@
-// 出演交渉を1年の4回に分ける（企画書16.12。docs/api.md 12.12。docs/backlog.md「T-734 の完了条件」の 1〜3・5〜10。候補 R1〜R5 の総当たりは T-734 の2回目）
+// 出演交渉を1年の4回に分ける（企画書16.12。docs/api.md 12.12。docs/backlog.md「T-734 の完了条件」の 1〜3・5〜10。候補 R1〜R5 の総当たりは round-rows-*.test.mjs と rounds-t734.test.mjs）
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
