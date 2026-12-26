@@ -109,7 +109,7 @@
 
   // 年ごとの結果の記録（history の1行）。theme は今年の企画の id（view の planHistory が読む。T-723）
   result.historyRow = function (state, j) {
-    return { year: state.year, avgRating: j.avgRating, target: j.target, met: j.met, rivalDiff: j.rivalDiff, rank: j.rank, winner: j.winner, legends: j.legends, cutTimes: j.cutTimes, theme: state.choices.theme };
+    return { year: state.year, avgRating: j.avgRating, target: j.target, met: j.met, rivalDiff: j.rivalDiff, rank: j.rank, winner: j.winner, legends: j.legends, cutTimes: j.cutTimes, theme: state.choices.theme, trend: state.season.trend };
   };
 
   // yearJudged の中身（docs/api.md 6節）

@@ -5,7 +5,7 @@
 //
 // state に入れる形（uta.js が持つ。JSON にできる素の値だけ）：
 //   binds = [{ sponsorId, key, … }]   今年の縛り（並びは config.sponsor.options の並び、社の中は binds の並び。年の始めに []）
-//     { sponsorId, key: 'nominate', singerId, slot }            指名の歌手と枠（config.booking.slots のキー。枠を問わなければ null）
+//     { sponsorId, key: 'nominate', singerId }                  指名（推し）の歌手
 //     { sponsorId, key: 'castCount', genres, tiers, label, value }   出演の要求（value は今年の値。genres・tiers は条件がなければ空の配列）
 //     { sponsorId, key: 'stageBan', stage }                     演出の禁止
 //   スポンサー営業を開いたとき draw が全社の分（急ぎの代わり spare を除く）を入れ、閉じるときに契約した社の分だけを残す（active）。
@@ -15,29 +15,26 @@
 //
 // 企画書の文 → 式（7E7）：
 //   16.7「縛りは3種類。指名・出演の要求・演出の禁止」 → config.sponsor.options[].binds の key
-//   15.6「協賛が大きいほどきつい」「協賛のいちばん大きいスポンサーに付ける（トリか大トリ）」 → config.sponsor の頭の注（s1 だけ slots がある）
+//   15.6「協賛が大きいほどきつい」 → config.sponsor の頭の注
+//   16.12「指名は、はじめの2組の枠に寄せる（8月）。指名を出すのは1社だけ」 → booking.candidates（config.booking.rounds の nominee の回だけに出す）と config.sponsor
 //   15.6「業種に合いそうな歌手から抽選で決まる（ギャラが高め、または安定度が低めの人に寄せる）」 → drawNominee（industryFit・nominate.weights）
 //   15.6「指名の歌手の名前も契約の前に見せる」 → 抽選は契約のときではなく、スポンサー営業を開いたとき（D-065 (13)）
-//   16.6「この歌手をこの枠に声がけしろ」 → nominations（契約した社 → 歌手 → 枠の表。ここの1か所）。春の候補の行は booking.candidates が引く
 //   15.6「その演出は選べない（理由を出す）。破りようのない縛り」 → stageBan・banReason（money.stageChoices・recommendStage が見る）
-//   「満たせない縛りを出さない」（docs/api.md 11.5「castCount の値の上限」） → draw の castCount（T-716：去年の約束を破られた歌手は春の候補に
+//   「満たせない縛りを出さない」（docs/api.md 11.5「castCount の値の上限」） → draw の castCount（T-716：去年の約束を破られた歌手は出演交渉の候補に
 //     出ないので、その人たちを除いた人数も上限にする。いない年は T-707 と同じ値）
-//   16.8「春に約束の歌手を選ばず、秋の空きだけでは足りなくなるときは、その場で知らせる」 → demands の ok（秋の約束の行と同じ物差し cards.plan）
-//   16.7「声がけの確定・声がけの取り消し・出場歌手の発表の確定・曲順の確定のその場で判定」 → BROKEN の4つ（この表だけが判定。ほかの場面で破ったことにしない）：
-//     booking  声がけ会議の確定：指名の歌手がどの枠にもいない、または求められた枠（slot）にいない
+//   16.8「約束の歌手を選ばず、あとの空きだけでは足りなくなるときは、その場で知らせる」 → demands の ok（打診の約束の行と同じ物差し cards.plan）
+//   16.7「声がけの確定・声がけの取り消し・出場歌手の発表の確定のその場で判定」 → BROKEN の3つ（この表だけが判定。ほかの場面で破ったことにしない）：
+//     booking  8月の出演交渉の確定（その歌手の札がある回だけ）：指名の歌手に声をかけていない
 //     release  打診での声がけの取り消し：指名の歌手の声がけを取り消した
 //     announce 出場歌手の発表の確定：出演の要求に当てはまる歌手が value 組に足りない（countOf）
-//     order    曲順の確定：指名の歌手が、求められた枠の位置（show.slotIndex。いまの組の数で数える）にいない
 //   16.7「確定の前に見込みを見せて」 → preview（breaks・leftAfterBreaks）。確定（settle）と同じ breaks・withBreaks から出す。どちらも「その操作をしたあとの state」を渡す
 //   15.6「そのスポンサーは撤退し、協賛の額を予算から引く」 → withBreaks（予算の行 broken。引くのは契約の協賛 add だけで、好調の追加の協賛は引かない。
 //     1社が同じ場面で2つ破っても、降りるのは1回なので引くのも1回）。残りが0を割れば、そのイベントを閉じたときにケチ進行（uta.js の closeEvent）
-//   15.6「プレイヤーのせいでないときは、破ったことにしない」：指名の歌手が活動自粛・引退宣言・降板で来ないとき、release・order のどちらの式にも当てはまらない
-//     （取り消していない、曲順にいない）。出演の要求は、来るはずだったのに来なかった歌手も数える（countOf）。枠は降板で組が減ったあとの位置で数える
+//   15.6「プレイヤーのせいでないときは、破ったことにしない」：指名の歌手が活動自粛・引退宣言・降板で来ないとき、どちらの式にも当てはまらない
+//     （取り消していない）。8月より前に引退を宣言しないので（growth.announceOn）、8月の札にはかならず出る。出演の要求は、来るはずだったのに来なかった歌手も数える（countOf）
 //   決まりの穴：撤退したスポンサーの縛りは active から外れるので、あとの場面で判定しない（不祥事で先に降りた会社も同じ）
 //
-// 乱数：指名の歌手と枠は、シードと年とスポンサーの id から作った別の流れ（growth.announcePlan と同じ作り）で決める。
-//   流れの中で引く順：weighted（だれを。候補は顔ぶれの並び）→ 枠の候補があれば pick（どの枠）。
-//   同じ人・同じ枠を2社に出さないように、config の並びで前の社が引いたあとの残りから引く
+// 乱数：指名の歌手は、シードと年とスポンサーの id から作った別の流れ（growth.announcePlan と同じ作り）で決める（weighted を1回。候補は顔ぶれの並び）
 
 (function (global) {
   const Dopa = (global.Dopa = global.Dopa || {});
@@ -76,34 +73,28 @@
     return (!genres.length || genres.includes(singer.genre)) && (!tiers.length || tiers.includes(Dopa.singers.tierOf(singer.appearances)));
   };
 
-  // 指名の歌手と枠：{ singerId, slot } | null（指名できる歌手がいない）。春の候補に出ない歌手（去年の約束を破られた歌手）は指名しない
+  // 指名の歌手の id | null（指名できる歌手がいない）。出演交渉の候補に出ない歌手（去年の約束を破られた歌手）は指名しない
   // （企画書15.6「プレイヤーのせいでないときは破ったことにしない」：守れない指名を出さない）
-  function drawNominee(state, sponsor, bind, taken) {
-    const free = state.singers.filter((s) => !taken.some((x) => x.singerId === s.id) && !Dopa.booking.holdsGrudge(state, s.id));
+  function drawNominee(state, sponsor) {
+    const free = state.singers.filter((s) => !Dopa.booking.holdsGrudge(state, s.id));
     const fits = free.filter((s) => binds.fitsIndustry(s, sponsor.industry));
     const pool = fits.length ? fits : free;
     if (!pool.length) return null;
     const rng = Dopa.rng.create(Dopa.rng.toSeed([cfg().nominate.stream, Number(state.seed) >>> 0, state.year, sponsor.id].join(':')));
-    const singerId = rng.weighted(pool, binds.weightOf).id;
-    const own = Dopa.plan.ownSlots(state); // T-721（docs/api.md 12.10）：当たりのある行が1つだけの企画の年は、その行の枠を選ばない
-    const slots = (bind.slots || []).filter((k) => !taken.some((x) => x.slot === k) && !own.includes(k));
-    return { singerId, slot: slots.length ? rng.pick(slots) : null };
+    return rng.weighted(pool, binds.weightOf).id;
   }
 
   // 今年の全社の縛り（頭の注の形。state は書き換えない）
   binds.draw = function (state) {
     const out = [];
-    const taken = [];
     for (const sponsor of cfg().options) {
       if (sponsor.spare) continue;
       for (const b of sponsor.binds) {
         if (b.key === 'nominate') {
-          const x = drawNominee(state, sponsor, b, taken);
-          if (!x) continue;
-          taken.push(x);
-          out.push({ sponsorId: sponsor.id, key: b.key, singerId: x.singerId, slot: x.slot });
+          const singerId = drawNominee(state, sponsor);
+          if (singerId) out.push({ sponsorId: sponsor.id, key: b.key, singerId });
         } else if (b.key === 'castCount') {
-          // T-716（企画書16.8「候補の中から選んで必ず果たせる」）：春の候補に出られる人数（去年の約束を破られた歌手を除く）も超えない
+          // T-716（企画書16.8「候補の中から選んで必ず果たせる」）：出演交渉の候補に出られる人数（去年の約束を破られた歌手を除く）も超えない
           const fits = state.singers.filter((s) => binds.counts(b, s));
           const value = Math.min(b.value, fits.length - 1, fits.filter((s) => !Dopa.booking.holdsGrudge(state, s.id)).length);
           if (value > 0) out.push({ sponsorId: sponsor.id, key: b.key, genres: (b.genres || []).slice(), tiers: (b.tiers || []).slice(), label: b.label, value });
@@ -159,49 +150,31 @@
       .filter((x) => x.lack > 0);
   };
 
-  // chosen（選んだ歌手）に singer を足しても、残りの席 seats（singer の分を除く）で出演の要求の足りない組数の合計を埋められるか
-  binds.leavesRoom = function (state, chosen, singer, seats) {
-    return binds.lacks(state, chosen.concat([singer])).reduce((a, x) => a + x.lack, 0) <= seats;
-  };
-
-  // 契約した会社の出演の要求の、いまの選び方での見込み（T-716・T-717。docs/api.md 12.9 の demand）：[{ sponsorId, text, value, count, lack, ok }]。
-  // 春（出演交渉）は chosen に選んだ歌手を渡し、秋（打診）は空。ok は、足りているか、残りの席（出場者の数 − 決まった組 − chosen）と、これから頼める
-  // 歌手（chosen のほか）で本当に果たせるか（cards.plan。1人が2社の要求に当てはまる場合も数える。全部は無理なら、協賛の大きい会社の1つだけ true）
-  binds.demands = function (state, chosen) {
-    const { want } = Dopa.cards.plan(state, Dopa.casting.available(state).filter((s) => !chosen.includes(s)), chosen);
-    return binds.active(state).filter((b) => b.key === 'castCount').map((b) => {
-      const count = binds.countOf(state, b, chosen);
-      const lack = Math.max(0, b.value - count);
-      return { sponsorId: b.sponsorId, text: binds.textOf(state, b), value: b.value, count, lack, ok: lack === 0 || want.some((x) => x.bind === b) };
+  // 契約した会社の出演の要求ごとの見込み（T-716・T-734。docs/api.md 12.9 の demand の数）：[{ bind, count, lack, ok }]。
+  // 出演交渉では chosen に声をかけた歌手と選んだ歌手を渡し、打診では空。ok は、足りているか、残りの席（出場者の数 − 決まった組 − chosen）と、これから頼める
+  // 歌手（chosen のほか）で本当に果たせるか（cards.plan。1人が2社の要求に当てはまる場合も数える。全部は無理なら、協賛の大きい会社の1つだけ true）。
+  // used を渡すと、要求に当てはまらない人で埋まる席も数えて、chosen の代わりに used 組が決まったものとして見る
+  binds.promises = function (state, chosen, used) {
+    const { want } = Dopa.cards.plan(state, Dopa.casting.available(state).filter((s) => !chosen.includes(s)), chosen, used);
+    return binds.active(state).filter((b) => b.key === 'castCount').map((bind) => {
+      const count = binds.countOf(state, bind, chosen);
+      const lack = Math.max(0, bind.value - count);
+      return { bind, count, lack, ok: lack === 0 || want.some((x) => x.bind === bind) };
     });
   };
+
+  // view の形：[{ sponsorId, text, value, count, lack, ok }]
+  binds.demands = (state, chosen) => binds.promises(state, chosen).map(({ bind, count, lack, ok }) => ({ sponsorId: bind.sponsorId, text: binds.textOf(state, bind), value: bind.value, count, lack, ok }));
 
   // その歌手が当てはまる出演の要求を出した、契約した会社の id（config の並び。札の「約束」の印）
   binds.demandedBy = function (state, singer) {
     return binds.active(state).filter((b) => b.key === 'castCount' && binds.counts(b, singer)).map((b) => b.sponsorId);
   };
 
-  // そのスポンサーの指名の歌手：{ singerId, slot } | null（view の sponsor.options[].nominee）
+  // そのスポンサーの指名の歌手：{ singerId, slot: null } | null（view の sponsor.options[].nominee。slot は T-733 までの画面が読む形で、もう枠は問わない）
   binds.nomineeOf = function (state, sponsorId) {
     const b = binds.of(state, sponsorId).find((x) => x.key === 'nominate');
-    return b ? { singerId: b.singerId, slot: b.slot } : null;
-  };
-
-  // 契約した社 → 歌手 → 枠の表：[{ sponsorId, singerId, slot, place }]（config の社の並び）。**指名をどの枠に入れるかは、ここだけで決める**
-  // （春の候補の行（booking.candidates）が引く）。
-  //   slot  … 縛りの枠（守らないと破ったことになる枠。枠を問わなければ null）
-  //   place … 入れておく枠：slot があればその枠。なければ、今年の企画に合う歌手はイベント枠、ほか（とイベント枠が埋まっていたとき）は nominate.place の空いている最初の枠
-  binds.nominations = function (state) {
-    const rows = binds.active(state).filter((b) => b.key === 'nominate').map((b) => ({ sponsorId: b.sponsorId, singerId: b.singerId, slot: b.slot, place: b.slot }));
-    const theme = Dopa.plan.themeOf(state);
-    const feature = Dopa.config.booking.featureSlot;
-    const used = (key) => rows.some((x) => x.place === key);
-    for (const x of rows) {
-      if (x.place) continue;
-      const fits = Dopa.singers.themeFit(state.singers.find((s) => s.id === x.singerId), theme);
-      x.place = fits && !used(feature) ? feature : cfg().nominate.place.find((key) => !used(key));
-    }
-    return rows;
+    return b ? { singerId: b.singerId, slot: null } : null;
   };
 
   // その歌手を指名した、契約したスポンサーの id（いなければ null）
@@ -220,18 +193,9 @@
   // ---------------------------------------------------------------------------
 
   const BROKEN = {
-    booking: (state, b) => {
-      if (b.key !== 'nominate') return false;
-      const at = Dopa.booking.slotOfSinger(state, b.singerId);
-      return at === null || (b.slot !== null && at !== b.slot);
-    },
+    booking: (state, b) => b.key === 'nominate' && !Dopa.booking.isBooked(state, b.singerId),
     release: (state, b) => b.key === 'nominate' && Dopa.booking.isReleased(state, b.singerId),
     announce: (state, b) => b.key === 'castCount' && binds.countOf(state, b) < b.value,
-    order: (state, b) => {
-      if (b.key !== 'nominate' || b.slot === null) return false;
-      const i = state.order.indexOf(b.singerId);
-      return i >= 0 && i !== Dopa.show.slotIndex(b.slot, state.order.length);
-    },
   };
 
   // その場面（BROKEN のキー）で破った縛り：[{ sponsorId, name, bindKey, text, amount }]（1社1行。2つ破っていれば先に書いた縛り）
@@ -280,10 +244,7 @@
   binds.textOf = function (state, b) {
     const t = cfg().bindTexts;
     const fill = Dopa.calendar.fill;
-    if (b.key === 'nominate') {
-      const slot = b.slot ? Dopa.booking.slotOf(b.slot) : null;
-      return fill(slot ? t.nominateSlot : t.nominate, { name: nameOf(state, b.singerId), slot: slot ? slot.label : '' });
-    }
+    if (b.key === 'nominate') return fill(t.nominate, { name: nameOf(state, b.singerId) });
     if (b.key === 'castCount') return fill(t.castCount, { label: b.label, value: b.value });
     return fill(t.stageBan, { stage: Dopa.money.stageOption(b.stage).name });
   };
@@ -295,7 +256,7 @@
   };
 
   // 今年の方針に出す、いま効いている縛り（view の policy.binds）：{ sponsorId, key, text, screens（その縛りが効く画面の phase）} と、
-  // 指名なら singerId・slot（枠を問わなければ null）・off（指名の歌手がプレイヤーのせいでなく来なくなったので、もう判定しない）・offText（その短い文。
+  // 指名なら singerId・slot（いつも null。nomineeOf の注）・off（指名の歌手がプレイヤーのせいでなく来なくなったので、もう判定しない）・offText（その短い文。
   // off でなければ null）、出演の要求なら genres・tiers（条件がなければ空）・value・count（いま当てはまる組数。発表の判定と同じ countOf。声がけした歌手は
   // 打診を開いたときに出場者に入るので、それより前（出場者がまだいない）は、声がけした歌手を足して数える）
   binds.policyRows = function (state) {
@@ -304,7 +265,7 @@
       const row = { sponsorId: b.sponsorId, key: b.key, text: binds.textOf(state, b), screens: cfg().bindScreens[b.key].slice() };
       if (b.key === 'nominate') {
         const away = binds.awayOf(state, b.singerId);
-        Object.assign(row, { singerId: b.singerId, slot: b.slot, off: away !== null, offText: away ? cfg().bindTexts.off[away] : null });
+        Object.assign(row, { singerId: b.singerId, slot: null, off: away !== null, offText: away ? cfg().bindTexts.off[away] : null });
       }
       if (b.key === 'castCount') Object.assign(row, { genres: b.genres.slice(), tiers: b.tiers.slice(), value: b.value, count: binds.countOf(state, b, booked) });
       return row;

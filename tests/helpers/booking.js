@@ -77,9 +77,11 @@ function closeBooking(E, state) {
   return r;
 }
 
-// スロットのない版（T-716 の2回目より前）の保存の run に、読んだときに埋まる数（出演交渉で回した組・リーチの組。0）を足す。run を書き換えて返す
+// スロットのない版（T-716 の2回目より前）の保存の run に、読んだときに埋まる数（出演交渉で回した組・回数・リーチの組。0）と、T-734 で足した空のキー
+// （夏フェスと流行り・札に出た歌手）を足す。run を書き換えて返す
 function withSpins(run) {
-  Object.assign(run.counts.spins, { booking: 0, bookingReach: 0 });
+  Object.assign(run.counts.spins, { booking: 0, bookingRounds: 0, bookingReach: 0 });
+  Object.assign(run, { season: { fest: null, trend: null }, shown: [] });
   return run;
 }
 

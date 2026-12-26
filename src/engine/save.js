@@ -15,6 +15,8 @@
 // M7（T-705。企画書16.5。docs/api.md 12.6）で create の state に retiring（今年引退を宣言した歌手。年の始めは空）が増えた。なければ空で埋める（fillNew）。版は変えていない。
 // M7（T-716。企画書16.8。docs/api.md 12.9）で counts.spins に booking・bookingReach（出演交渉のスロットを回した組・はじめの2つがそろった組の数。年の始めは 0）が増えた。なければ 0 で埋める（fillNew）。版は変えていない。
 // T-721（企画書16.9。docs/api.md 12.10）で create の state に air・lastPlan・hitCount（今年の空気と企画会議に出る3つずつ・去年の企画・出演交渉で当たった組の数）が増えた。なければ埋める（fillNew）。版は変えていない。
+// T-734（企画書16.12。docs/api.md 12.12）で create の state に season・shown（夏フェスと流行り・今年もう札に出た歌手。年の始めは空）、counts.spins に bookingRounds、history の行に trend（なくてよい）が
+// 増えた。なければ年の始めの値で埋める（fillNew）。版は変えていない。
 // T-723 で history の行に theme（その年の企画）が増えた。なければ、去年の分だけ lastPlan から埋める（fillNew）。版は変えていない。
 
 (function (global) {
@@ -144,7 +146,7 @@
     news: 'objOrNull', guestOffer: 'objOrNull', guest: 'objOrNull', reuseSet: 'bool', order: 'arrOrNull',
     show: 'objOrNull', borrow: 'num', cutting: 'objOrNull', cuts: 'arr', cutTimes: 'num', judged: 'objOrNull',
     feed: 'arr', counts: 'obj', bookings: 'arr', booking: 'objOrNull', grudges: 'arr', surged: 'arr', retiring: 'arr', suspended: 'arr', binds: 'arr', broken: 'arr',
-    air: 'obj', lastPlan: 'objOrNull', hitCount: 'num',
+    air: 'obj', lastPlan: 'objOrNull', hitCount: 'num', season: 'obj', shown: 'arr',
   };
 
   function isKind(x, kind) {
@@ -177,9 +179,10 @@
   //   broken：[{ sponsorId: 文字列, amount: 数, … }]（T-707。同じ注。年の始めは空）
   //   air：{ key, themes: [企画の id ×3], hosts: [司会の id ×3] }（T-721。plan.js の頭の注。config にない id があれば fillNew が作り直す）
   //   lastPlan：{ theme: 文字列 | null, themes: [文字列], hosts: [文字列] } | null（T-721。同じ注）
+  //   season：{ fest: 配列 | null, trend: 文字列 | null }、shown：[文字列]（T-734。season.js・uta.js の頭の注）
   // create がこれらの形を変えたら、ここも直す（tests/engine/save.test.mjs が create の形と同じかを見る）
   const COUNT_STEPS = ['month', 'week', 'day'];
-  const COUNT_SPINS = ['budget', 'booking', 'bookingReach', 'offer', 'search'];
+  const COUNT_SPINS = ['budget', 'booking', 'bookingRounds', 'bookingReach', 'offer', 'search'];
 
   function isNumMap(o, keys) {
     return isRunShape(o) && keys.every((k) => Object.prototype.hasOwnProperty.call(o, k)) && Object.keys(o).every((k) => isNum(o[k]));
@@ -209,6 +212,7 @@
     if (!s.broken.every((x) => isRunShape(x) && typeof x.sponsorId === 'string' && isNum(x.amount))) return false; // T-707
     if (!Dopa.plan.isAir(s.air)) return false; // T-721
     if (s.lastPlan && !(isStrOrNull(s.lastPlan.theme) && isStrList(s.lastPlan.themes) && isStrList(s.lastPlan.hosts))) return false; // T-721
+    if (!(s.season.fest === null || Array.isArray(s.season.fest)) || !isStrOrNull(s.season.trend) || !isStrList(s.shown)) return false; // T-734
     if (!isChoicesShape(s.choices)) return false; // M5（T-502。宿題 H-054 (2)）
     return true;
   }
@@ -264,13 +268,15 @@
     if (!has('broken')) state.broken = []; // T-707 の2回目：縛りを破って降りられたスポンサーの記録のない版の保存（年の始めなので空でよい）
     if (!has('lastPlan')) state.lastPlan = null; // T-721：企画会議が毎年同じだった版の保存（去年の企画はないことにする。空気と3つずつは同じ関数で作る）
     if (!has('hitCount')) state.hitCount = 0;
+    if (!has('season')) state.season = { fest: null, trend: null }; // T-734：出演交渉が年に1回だった版の保存（どちらも年の始めなので空でよい）
+    if (!has('shown')) state.shown = [];
     // T-723：年ごとの結果に企画（theme）のない版の保存。去年の分だけは lastPlan で分かる。ほかの年はないまま（view の planHistory に出ない）
     if (Array.isArray(state.history) && isRunShape(state.lastPlan)) {
       for (const h of state.history) if (isRunShape(h) && h.theme === undefined && h.year === state.year - 1) h.theme = state.lastPlan.theme;
     }
     if (!has('air') || (isRunShape(state.air) && !Dopa.plan.isAir(state.air))) state.air = Dopa.plan.draw(state); // config にない id が入っていても作り直す
     const spins = isRunShape(state.counts) ? state.counts.spins : null;
-    if (isRunShape(spins)) for (const k of ['booking', 'bookingReach']) if (!Object.prototype.hasOwnProperty.call(spins, k)) spins[k] = 0; // T-716：出演交渉のスロットのない版の保存
+    if (isRunShape(spins)) for (const k of ['booking', 'bookingRounds', 'bookingReach']) if (!Object.prototype.hasOwnProperty.call(spins, k)) spins[k] = 0; // T-716・T-734：出演交渉のスロット・回数のない版の保存
   }
 
   // state → 保存する run（年の始めの state の写し。JSON で往復できる素のオブジェクト）。年の始めでなければ null

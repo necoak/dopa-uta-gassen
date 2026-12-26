@@ -239,7 +239,6 @@
     let probs = Dopa.config.grades.map((k) => ({ key: k.key, label: k.label, prob: k.prob * Math.exp((g.tilt[k.key] || 0) * x) }));
     const sum = probs.reduce((a, p) => a + p.prob, 0);
     probs = probs.map((p) => Object.assign(p, { prob: p.prob / sum }));
-    const theme = Dopa.plan.themeOf(state);
     // T-617（企画書15.2a。docs/api.md 11.7 (u3)）：持ち味の効き目。本番で化ける・大トリの貫禄（トリか大トリのときだけ）は1つ上へ寄せ、
     // ムラがあるは最後に失敗と伝説の名演を × rate
     const S = Dopa.singers;
@@ -247,9 +246,9 @@
     if (clutch && clutch.value > 0) probs = shiftUp(probs, clutch.value);
     const closer = S.effectOf(singer, 'closer');
     if (closer && closer.value > 0 && isClosingSlot(state, singer)) probs = shiftUp(probs, closer.value);
-    // T-703（企画書16.2。config.booking.feature）：イベント枠の位置で歌う、今年の企画に合う歌手（声がけしていなくても効く）
+    // T-703（企画書16.2。config.booking.feature）：イベント枠の位置で歌う、今年の流行りに合う歌手（声がけしていなくても効く）
     const feature = Dopa.config.booking.feature;
-    if (feature && feature.grade > 0 && isFeatureFit(theme, singer, (state.order || []).indexOf(singer.id), (state.order || []).length)) probs = shiftUp(probs, feature.grade);
+    if (feature && feature.grade > 0 && isFeatureFit(Dopa.season.trendOf(state), singer, (state.order || []).indexOf(singer.id), (state.order || []).length)) probs = shiftUp(probs, feature.grade);
     // T-704（企画書16.3「本番の出来が下振れしやすい」。config.booking.move.moodGrade）：約束の枠を動かされて機嫌の下がった歌手
     const mood = Dopa.booking.moodOf(state, singer.id);
     if (mood < 0) probs = shiftDown(probs, Math.min(1, Dopa.config.booking.move.moodGrade * -mood));
@@ -340,9 +339,9 @@
   }
 
   // その歌手が曲順の i 番目（0 から。n 組のうち）で歌うとき、イベント枠の効き目が出るか（T-703。企画書16.2・16.7。D-074 (b2)）：
-  // イベント枠の位置（slotIndex）で、今年の企画に合う（themeFit）。声がけしたかどうかは見ない。曲順がなければ（i が負）false
-  function isFeatureFit(theme, singer, i, n) {
-    return i >= 0 && i === show.slotIndex(Dopa.config.booking.featureSlot, n) && Dopa.singers.themeFit(singer, theme);
+  // イベント枠の位置（slotIndex）で、今年の流行り trend（season.trendOf。まだ決まっていなければ null）に合う（T-734。D-094 (f4)）。声がけしたかどうかは見ない。曲順がなければ（i が負）false
+  function isFeatureFit(trend, singer, i, n) {
+    return i >= 0 && i === show.slotIndex(Dopa.config.booking.featureSlot, n) && !!trend && Dopa.season.fits(trend, singer);
   }
 
   // イベント枠の位置と、いまそこにいる歌手で効き目が出るか（T-704。D-077 (2)。view の order・show の featureIndex・featureFit）
@@ -350,7 +349,7 @@
     const order = state.order || [];
     const i = show.slotIndex(Dopa.config.booking.featureSlot, order.length);
     const singer = i === null ? null : singerOf(state, order[i]);
-    return { featureIndex: i, featureFit: !!singer && isFeatureFit(Dopa.plan.themeOf(state), singer, i, order.length) };
+    return { featureIndex: i, featureFit: !!singer && isFeatureFit(Dopa.season.trendOf(state), singer, i, order.length) };
   }
 
   // 出来の value の期待値（見込みに使う）
@@ -462,7 +461,6 @@
   function effects(state, forecast) {
     const config = Dopa.config;
     const ch = state.choices || { stage: [] };
-    const theme = Dopa.plan.themeOf(state);
     const stages = (ch.stage || []).map((id) => Dopa.money.stageOption(id)).filter(Boolean);
     const guest = state.guest ? Dopa.money.guestOption(state.guest.id) : null;
     let flat = Dopa.plan.rules(state, 'rating').reduce((a, r) => a + r.value, 0);
@@ -472,7 +470,7 @@
     for (const r of Dopa.plan.rules(state, 'gens')) for (const g of r.gens) ruleGens[g] = (ruleGens[g] || 0) + r.value;
     return {
       flat,
-      theme,
+      trend: Dopa.season.trendOf(state),
       ruleGens,
       after: Dopa.plan.flat(state, forecast), // 番組全体に、取りこぼしの係数の外で足す分（空気・去年と同じ・「○組以上当たると」・司会の当たり外れ。T-721・T-722）
       ura: uraOf(state),
@@ -496,7 +494,7 @@
     let v = 0;
     for (const o of eff.stages) v += stageValue(o, singer, i, n);
     const feature = Dopa.config.booking.feature;
-    if (feature && feature.rating && singer && isFeatureFit(eff.theme, singer, i, n)) v += feature.rating;
+    if (feature && feature.rating && singer && isFeatureFit(eff.trend, singer, i, n)) v += feature.rating;
     if (singer) v += eff.star(singer, i, n);
     return v;
   }
@@ -519,16 +517,6 @@
   function guestAt(eff, minute) {
     return eff.guest && minute >= eff.guest.at && minute < eff.guest.at + eff.guest.length ? eff.guest.boost : 0;
   }
-
-  // 演出 ids が、曲順の i 番目（n 組のうち）の歌手の時間に足す分（%ポイント。全体の分も入れる。係数の前。作戦の軽い点が使う。T-729）
-  show.stageGain = function (ids, singer, i, n) {
-    let v = 0;
-    for (const id of ids) {
-      const o = Dopa.money.stageOption(id);
-      v += o.effect.target === 'all' ? o.effect.value : stageValue(o, singer, i, n);
-    }
-    return v;
-  };
 
   // 1つの点の世代ごとの数字と自局の数字。act は { singer, value, t0, t1, i, n, closeBonus, highlight, runs } か null（歌の前）
   function pointAt(eff, minute, act) {
@@ -610,15 +598,6 @@
     const c = cfg().close;
     return r1(Math.max(0, c.range - diff) * c.per * times * ((i + 1) / n));
   }
-
-  // 得点差がずっと diff のときの、出場者がそろった年の接戦ボーナスの平均（作戦の軽い点。T-729）
-  show.closeMean = function (state, diff) {
-    const n = Dopa.casting.need();
-    const times = Dopa.plan.times(state, 'close');
-    let sum = 0;
-    for (let i = 0; i < n; i += 1) sum += closeBonusAt(diff, i, n, times);
-    return sum / n;
-  };
 
   // 前の組の出来が grade（なければ null）のときの、目玉の押し上げ
   function highlightOf(grade) {
@@ -764,7 +743,7 @@
       curve,
       closeBonus,
       guestBoost,
-      feature: isFeatureFit(eff.theme, singer, i, n), // T-704（D-077 (2)）：イベント枠の効き目が出たか
+      feature: isFeatureFit(eff.trend, singer, i, n), // T-704（D-077 (2)）：イベント枠の効き目が出たか
       surged: isSurged(state, id), // T-704（D-079）：今年の話題の上乗せが付いたか
       surgedBoost: viewBoost(surgedBoost(state, id, i, n), eff.shortfall), // その上乗せ（実際に効く分。%ポイント。なければ 0。H-072）
       lastStage: isLastStage(state, id), // T-705（企画書16.5）：ラストステージだったか
@@ -879,34 +858,23 @@
     });
   };
 
-  // 札の「予想」（docs/api.md 12.11。T-729・T-730）：rate(singer, i, boost, raw)＝その歌手が、出場者がそろったときの曲順の i 番目（0 から）で歌うあいだの、自局の数字の平均。
-  // boost は当たりの上乗せ（当たっていなければ 0）。ほかの出場者によらない分だけで数える：取りこぼしの係数は 1（どの世代にも届いているとき）、前の組の影響
-  // （離れた世代）は入れず、空気・司会・裏番組・イベント枠・今年の話題・ラストステージは入れる。raw が true なら係数の前の数字（番組全体への上乗せの前）。
-  // usual { gap, stage }（D-092 (2)）：その枠で本番にふつう付く分も入れる＝組の得点差が gap のときの接戦ボーナス・前の組が顔ぶれの平均の歌手のときの目玉・演出 stage（id の並び）。
-  // 省けばどれも 0（作戦の軽い点は、組の全体で別に足す）
+  // 札の「予想」（docs/api.md 12.11。T-729・T-730）：rate(singer, i)＝その歌手が、出場者がそろったときの曲順の i 番目（0 から）で歌うあいだの、自局の数字の平均（当たりは入れない）。
+  // ほかの出場者によらない分だけで数える：取りこぼしの係数は 1（どの世代にも届いているとき）、前の組の影響（離れた世代）は入れず、空気・司会・裏番組・イベント枠・
+  // 今年の話題・ラストステージは入れる。usual { gap, stage }（D-092 (2)）：その枠で本番にふつう付く分も入れる＝組の得点差が gap のときの接戦ボーナス・前の組が顔ぶれの
+  // 平均の歌手のときの目玉・演出 stage（id の並び）
   show.rater = function (state, usual) {
     const n = Dopa.casting.need();
-    const plain = Object.assign({}, state, { choices: Object.assign({}, state.choices, { stage: usual ? usual.stage : [] }), guest: null });
-    const eff = Object.assign(effects(plain, true), { shortfall: 1 });
-    const guarded = !!eff.ura && eff.ura.guard === 'hit';
+    const plain = Object.assign({}, state, { choices: Object.assign({}, state.choices, { stage: usual.stage }), guest: null });
+    const eff = Object.assign(effects(plain, true), { shortfall: 1, hit: () => 0 });
     const times = show.times(n).concat([cfg().end]);
-    const close = usual ? Dopa.plan.times(state, 'close') : 0;
-    const gradeMean = (singer, of) => show.gradeProbs(plain, singer).reduce((a, p) => a + p.prob * of(p.key), 0);
-    const highlight = usual ? state.singers.reduce((a, s) => a + gradeMean(s, highlightOf), 0) / state.singers.length : 0;
-    const cache = {}; // 歌手・位置・（当たりで裏番組に取られなくなる年だけ）当たったかごとの、係数の前の数字の平均
-    const rawOf = (singer, i, hit) => {
+    const close = Dopa.plan.times(state, 'close');
+    const highlight = state.singers.reduce((a, s) => a + show.gradeProbs(plain, s).reduce((b, p) => b + p.prob * highlightOf(p.key), 0), 0) / state.singers.length;
+    return function (singer, i) {
       const order = Array.from({ length: n }, (x, k) => (k === i ? singer.id : null));
-      const closeBonus = usual ? closeBonusAt(usual.gap, i, n, close) : 0;
-      const act = { singer, value: expectedValue(Object.assign({}, plain, { order }), singer), t0: times[i], t1: times[i + 1], i, n, closeBonus, highlight: i > 0 ? highlight : 0, runs: nextRuns({}, singer) };
-      const e = Object.assign({}, eff, { hit: () => hit });
+      const act = { singer, value: expectedValue(Object.assign({}, plain, { order }), singer), t0: times[i], t1: times[i + 1], i, n, closeBonus: closeBonusAt(usual.gap, i, n, close), highlight: i > 0 ? highlight : 0, runs: nextRuns({}, singer) };
       const minutes = minutesOf(act.t0, act.t1);
-      return minutes.reduce((a, m) => a + rawAt(e, m, act).us, 0) / minutes.length;
-    };
-    return function (singer, i, boost, raw) {
-      const hit = guarded && boost > 0 ? 1 : 0;
-      const key = singer.id + ':' + i + ':' + hit;
-      if (cache[key] === undefined) cache[key] = rawOf(singer, i, hit);
-      return raw ? cache[key] : Dopa.util.clamp(show.meanOf(cache[key], boost, eff.shortfall, eff.after), cfg().clamp[0], cfg().clamp[1]);
+      const raw = minutes.reduce((a, m) => a + rawAt(eff, m, act).us, 0) / minutes.length;
+      return Dopa.util.clamp(show.meanOf(raw, 0, eff.shortfall, eff.after), cfg().clamp[0], cfg().clamp[1]);
     };
   };
 
@@ -959,12 +927,12 @@
   // view の order（docs/api.md 7節）。T-704（docs/api.md 12.3 (w5)。企画書16.4「決める前に見せる」）：adjust は「いまのまま確定したら」動かしたことになる
   // 歌手 [{ singerId, slot, cost, mood }]、adjustCost はその調整費の合計、leftAfterAdjust は確定したあとの budget.left（なければいまの残り）。
   // outlook も、確定したあとの機嫌で数える。どれも確定（uta.js の closeOrder）と同じ booking.moves・withMoves から出す。
-  // T-707（docs/api.md 12.5）：breaks・leftAfterBreaks はスポンサーの縛りの見込み（調整費を払ったあとの state から binds.preview）
+  // breaks・leftAfterBreaks：T-734 で枠を求める指名がなくなり、曲順では縛りを破れない。画面（screen-order）が読むので、いつも空・leftAfterAdjust と同じ数を出す
   show.orderView = function (state) {
     const n = (state.order || []).length;
     const moves = Dopa.booking.moves(state);
     const after = Dopa.booking.withMoves(state, moves);
-    const broken = Dopa.binds.preview(after, 'order');
+    const leftAfter = Dopa.money.left(after.money);
     return {
       slots: slotViews(state),
       toriIndex: show.toriIndex(n),
@@ -972,12 +940,12 @@
       guestAt: guestAtView(state),
       outlook: show.outlook(after),
       featureIndex: featureView(state).featureIndex, // T-704（D-077 (2)）：イベント枠の位置（0 から）
-      featureFit: featureView(state).featureFit, //   いまそこにいる歌手がテーマに合う（効き目が出る）か
+      featureFit: featureView(state).featureFit, //   いまそこにいる歌手が今年の流行りに合う（効き目が出る）か
       adjust: moves,
       adjustCost: Dopa.booking.moveCost(moves),
-      leftAfterAdjust: Dopa.money.left(after.money),
-      breaks: broken.breaks,
-      leftAfterBreaks: broken.leftAfterBreaks,
+      leftAfterAdjust: leftAfter,
+      breaks: [],
+      leftAfterBreaks: leftAfter,
     };
   };
 

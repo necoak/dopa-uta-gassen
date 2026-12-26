@@ -239,7 +239,7 @@ test('yearRow の項目は docs/api.md 9.5節のとおりで、値は result の
     // T-704：約束を破った数と急上昇、T-705：引退宣言とラストステージ
     const zeros = () => ({ bookingsMoved: 0, bookingsReleased: 0, surges: 0, surgesBooked: 0, surgesToInvite: 0, retires: 0, retiresBooked: 0, retiresAway: 0, lastStagesBooked: 0, lastStagesInvited: 0, suspendedBefore: 0, suspendedAfter: 0, sponsorsBroken: 0, spun: 0, hits: 0, hitBoost: 0, hitsPlayed: 0, hitBoostPlayed: 0 });
     let promise = zeros();
-    let bookedNow = null; // T-703：声がけ会議を閉じたときの声がけと、そのときのおすすめ
+    let bookedNow = []; // T-703：出演交渉の回を閉じるたびの声がけと、そのときのおすすめ
     let state = U.create({ seed });
     for (let i = 0; i < 40000 && state.phase !== 'ending'; i += 1) {
       if (state.phase === 'result') {
@@ -269,11 +269,12 @@ test('yearRow の項目は docs/api.md 9.5節のとおりで、値は result の
           subCandidates: subs,
           cutOpened,
           cutSingerOffered: cutSinger,
-          booked: Object.keys(bookedNow.picks).length,
-          bookedAsRecommended: JSON.stringify(bookedNow.picks) === JSON.stringify(bookedNow.recommended),
+          booked: bookedNow.flatMap((x) => x.picks).length, // T-734：3回の合計
+          bookedAsRecommended: bookedNow.length === 3 && bookedNow.every((x) => JSON.stringify(x.picks) === JSON.stringify(x.recommended)),
           ...promise,
         });
         promise = zeros();
+        bookedNow = [];
         leftAtStage = null;
         stageAll = null;
         subs = [];
@@ -282,7 +283,7 @@ test('yearRow の項目は docs/api.md 9.5節のとおりで、値は result の
         if (state.year >= config.sim.yearCap) break;
       }
       const res = U.apply(state, S.decide(state, policy));
-      if (state.phase === 'booking' && res.state.phase !== 'booking') bookedNow = { picks: Object.values(draftOf(U, state)).sort(), recommended: Object.values(U.view(state).booking.recommended.picks).flat().sort() };
+      if (state.phase === 'booking' && res.state.phase !== 'booking') bookedNow.push({ picks: Object.values(draftOf(U, state)).sort(), recommended: Object.values(U.view(state).booking.recommended.picks).flat().sort() });
       for (const e of res.events) if (e.type === 'eventOpened' && e.key === 'stage') {
         leftAtStage = U.view(res.state).budget.left;
         stageAll = r1(U.view(res.state).stage.options.reduce((a, o) => a + o.cost, 0));
@@ -308,7 +309,9 @@ test('yearRow の項目は docs/api.md 9.5節のとおりで、値は result の
         // T-716（企画書16.8）：閉じる前の view の結果と、本番の曲順の行の上乗せから
         if (e.type === 'bookingSpun') {
           const b = U.view(res.state).booking;
-          Object.assign(promise, { spun: b.spins.length, hits: b.hits.count, hitBoost: b.hits.total });
+          promise.spun += b.spins.length; // T-734：3回の合計
+          promise.hits += b.hits.count;
+          promise.hitBoost += b.hits.total;
         }
         if (e.type === 'performed' && e.hit) {
           promise.hitsPlayed += 1;

@@ -58,6 +58,8 @@ const M5_VALUES = {
   recommendPreselect: [],
   // T-703（企画書16.2。D-074 (b3)）：声がけ会議のない暦（スポンサー営業は6月2日）。乱数を引く日が T-701 までと同じになる
   sponsorDate: { month: 6, day: 2 },
+  // T-734（企画書16.12）：打診は9月5日（10月10日に動かした）
+  offerDate: { month: 9, day: 5 },
   // T-705（企画書16.5）：引退宣言なし（ほのめかしの立った歌手は、次の年の始めに引退するだけ）
   announceRate: 0,
   // T-706（企画書16.5）：活動自粛なし
@@ -89,9 +91,11 @@ function m5Values(c) {
 // T-703：声がけ会議のない T-701 までの暦に戻す（config を書き換える）。固定の値（乱数の順）を測ったときの暦で回すテストが使う。
 // この暦のエンジンで固定の値と同じなら、T-703 が乱数の引く順（1日の中・操作の中）を変えていないことになる（変えたのは暦だけ）
 function beforeBooking(c) {
-  c.events.splice(0, c.events.length, ...c.events.filter((e) => e.key !== 'booking'));
-  delete c.calendar.eventDates.booking;
+  const rounds = c.booking.rounds.map((r) => r.key); // T-734：出演交渉は1年に3回（予定のイベントは booking・summer・trend）
+  c.events.splice(0, c.events.length, ...c.events.filter((e) => !rounds.includes(e.key)));
+  for (const key of rounds) delete c.calendar.eventDates[key];
   c.calendar.eventDates.sponsor = structuredClone(M5_VALUES.sponsorDate);
+  c.calendar.eventDates.offer = structuredClone(M5_VALUES.offerDate);
   return c;
 }
 

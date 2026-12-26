@@ -153,31 +153,32 @@ test('(1) スポンサー営業のおすすめ（T-708）：協賛の大きい2�
     assert.deepEqual(rec, wantSponsors(s));
     seen[rec.ids.join('+')] = true;
   }
-  assert.ok(Object.keys(seen).length >= 3, Object.keys(seen).join(' / '));
-  // 指名の歌手を決めて見る：s1（協賛6）・s2（4）が指名、s3（2）・s4（3）は出演の要求だけ
+  // T-734（D-094 (f2)）：指名を出すのは s2 だけになったので、選ばれる組は2通り（前の期待：3通り以上）
+  assert.deepEqual(Object.keys(seen).sort(), ['s1+s2', 's1+s4']);
+  // 指名の歌手を決めて見る：s2（協賛4）が指名、s1（6）・s3（2）・s4（3）は出演の要求だけ
   const s = plain(OPENED.sponsor[0]);
   const byPop = sortStable(s.singers, (a, b) => b.popularity - a.popularity).map((x) => x.id);
   const last = byPop.length - 1;
-  const by = (a, b) => {
-    const binds = s.binds.map((x) => (x.key === 'nominate' ? Object.assign({}, x, { singerId: byPop[x.sponsorId === 's1' ? a : b] }) : x));
+  const by = (at) => {
+    const binds = s.binds.map((x) => (x.key === 'nominate' ? Object.assign({}, x, { singerId: byPop[at] }) : x));
     return plain(U.view(Object.assign({}, s, { binds })).sponsor.recommended.ids);
   };
-  assert.deepEqual(by(0, 1), ['s1', 's2'], 'どちらも人気が高い');
-  assert.deepEqual(by(0, last), ['s1', 's4'], 's2 の指名の人気が低い');
-  assert.deepEqual(by(last, 0), ['s2', 's4'], 's1 の指名の人気が低い');
-  assert.deepEqual(by(last, last - 1), ['s1', 's4'], 'どちらも低い：後回しにしても、協賛の大きい s1 は s3 より前');
+  assert.deepEqual(by(0), ['s1', 's2'], '人気が高い');
+  assert.deepEqual(by(last), ['s1', 's4'], 's2 の指名の人気が低い');
 });
 
-test('(1) おすすめのスポンサーの縛りは、春の候補の中から選んで必ず果たせる（企画書16.8 の K4。T-708）', () => {
+test('(1) おすすめのスポンサーの縛りは、出演交渉の候補の中から選んで必ず果たせる（docs/api.md 12.12 の R3。T-734：3回とも見る。指名は8月だけ）', () => {
   for (const s of OPENED.sponsor) {
-    let t = U.apply(s, { type: 'proceed' }).state;
-    for (let i = 0; i < 50 && t.phase !== 'booking'; i += 1) t = U.apply(t, U.actions(t)[0]).state;
+   let t = U.apply(s, { type: 'proceed' }).state;
+   for (const round of ['booking', 'summer', 'trend']) {
+    for (let i = 0; i < 80 && !(t.phase === 'booking' && t.booking.round === round); i += 1) t = U.apply(t, U.actions(t)[0]).state;
     const v = U.view(t).booking;
     for (const b of Dopa.binds.active(t)) {
-      if (b.key === 'nominate') assert.ok(t.booking.rows.some((r) => r.picks.includes(b.singerId)), '指名の歌手が選ばれている');
+      if (b.key === 'nominate') assert.equal(t.booking.rows.some((r) => r.picks.includes(b.singerId)), round === 'summer', '指名の歌手が選ばれている');
     }
     assert.ok(v.demands.every((d) => d.ok), `seed ${s.seed} ${s.year}年目`);
     assert.deepEqual(plain(v.breaks), []);
+   }
   }
 });
 
@@ -471,5 +472,6 @@ test('(9) sim の遊び方 mainButton：1プレイの全部の画面で actions 
     }
     assert.deepEqual(rows[seed - 1].yearRows.map((y) => y.avgRating), got, `seed ${seed}`);
   }
-  for (const [k, x] of Object.entries(seen)) assert.ok(Object.keys(x).length >= 3 && Math.max(...Object.values(x)) <= n * 0.7, `${k} ${JSON.stringify(x)}`);
+  // T-734（D-094 (f2)）：会社の組は s1+s2・s1+s4 の2通りになった（指名を出すのが s2 だけになったため。前の期待：3通り以上）
+  for (const [k, x] of Object.entries(seen)) assert.ok(Object.keys(x).length >= (k === 'sponsors' ? 2 : 3) && Math.max(...Object.values(x)) <= n * 0.7, `${k} ${JSON.stringify(x)}`);
 });

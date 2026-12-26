@@ -73,11 +73,12 @@
   }
 
   // いまから果たせる約束：{ want: [{ bind, lack }], units }。全部は無理なら、協賛の大きい会社の1つだけ。どれも無理・足りない組がなければ空。
-  // chosen は、これから出場者になる歌手（春の出演交渉で選んだ歌手。pool には入れない。binds.demands）
-  cards.plan = function (state, pool, chosen) {
+  // chosen は、これから出場者になる歌手（出演交渉で声をかけた・選んだ歌手。pool には入れない）、used はその組の数（省けば chosen の数。要求に当てはまらない人で
+  // 埋まる席も数えるときは、それも足した数。binds.promises）
+  cards.plan = function (state, pool, chosen, used) {
     const add = (x) => Dopa.money.sponsor(x.bind.sponsorId).add;
     const lacks = Dopa.binds.lacks(state, chosen).sort((x, y) => add(y) - add(x));
-    const seats = K().need() - state.cast.length - (chosen || []).length;
+    const seats = K().need() - state.cast.length - (used === undefined ? (chosen || []).length : used);
     const tries = lacks.length ? [lacks.slice(0, 2)].concat(lacks.map((x) => [x])) : [];
     for (const want of tries) {
       const units = unitsOf(want, pool, seats);

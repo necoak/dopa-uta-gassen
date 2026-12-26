@@ -30,7 +30,7 @@ const NAMES = {
   periods: [['month', '月ごとに進む'], ['week', '週ごとに進む'], ['day', '日ごとに進む']],
   // T-701（企画書16.1。D-073）から8個（前の期待：11個。育成スピンの3つがあった）
   events: [
-    ['budget', '予算会議'], ['plan', '企画会議'], ['sponsor', 'スポンサー営業'], ['booking', '出演交渉'], ['offer', '歌手の打診'],
+    ['budget', '予算会議'], ['plan', '企画会議'], ['sponsor', 'スポンサー営業'], ['booking', '出演交渉'], ['summer', '夏の出演交渉'], ['trend', '秋の出演交渉'], ['offer', '歌手の打診'],
     ['stage', '演出の発注'], ['announce', '出場歌手の発表'], ['order', '曲順の発表'], ['show', '大晦日 本番'],
   ],
   randomEvents: [['news', 'スポンサーのニュース'], ['guest', '急な話'], ['trouble', 'トラブル']],
@@ -203,9 +203,11 @@ test('ドパ歌：暦は4月〜12月で、月の長さは暦どおり（12月31�
 
 // T-701（企画書16.1。D-073）：11 → 8つ（育成スピンの3つをなくした。5月26日・8月20日・10月5日には予定のイベントがない）
 // T-703（企画書16.2・D-074 (b3)）：8 → 9つ（声がけ会議 5月26日。スポンサー営業は 6月2日 → 5月19日）
-test('ドパ歌：予定のイベントの日は events と同じ9つで、同じ並び、日付の昇順', () => {
-  const keys = ['budget', 'plan', 'sponsor', 'booking', 'offer', 'stage', 'announce', 'order', 'show'];
+// T-734（企画書16.12・D-094 (f6)）：9 → 11（出演交渉が 5月26日・8月25日・9月20日の3回になり、打診は 9月5日 → 10月10日）
+test('ドパ歌：予定のイベントの日は events と同じ11で、同じ並び、日付の昇順', () => {
+  const keys = ['budget', 'plan', 'sponsor', 'booking', 'summer', 'trend', 'offer', 'stage', 'announce', 'order', 'show'];
   assert.deepEqual(Object.keys(config.calendar.eventDates), keys);
+  assert.deepEqual(['summer', 'trend', 'offer'].map((k) => config.calendar.eventDates[k]), [{ month: 8, day: 25 }, { month: 9, day: 20 }, { month: 10, day: 10 }], '企画書16.12');
   const days = keys.map((k) => dayIndex(config.calendar.eventDates[k]));
   for (let i = 1; i < days.length; i += 1) assert.ok(days[i] > days[i - 1], `${keys[i]} が ${keys[i - 1]} より前か同じ日`);
   assert.ok(days[0] >= 0);

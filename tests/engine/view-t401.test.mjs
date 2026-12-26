@@ -278,14 +278,16 @@ test('(iii) 本物の config でも、本番の view.show の slots[].time・gue
     let vo = null;
     let shows = 0;
     let orderDay = null;
+    let cuts = 0; // 曲順の画面までのケチ進行の回数（T-734：曲順を閉じたあとのケチ進行で歌手が替わった年も数えない。seed 4 がその年になった）
     let changed = false;
     for (let i = 0; i < 20000 && s.year === 1; i += 1) {
       if (s.phase === 'order') {
         vo = plain(U.view(s).order);
         orderDay = s.day;
+        cuts = s.cutTimes;
       }
       if (s.phase === 'show') {
-        changed = s.dropouts.some((d) => d.day > orderDay);
+        changed = s.dropouts.some((d) => d.day > orderDay) || s.cutTimes > cuts;
         if (changed) break;
         const vs = plain(U.view(s).show);
         assert.deepEqual(vs.slots.map((x) => [x.singerId, x.time, x.timeLabel]), vo.slots.map((x) => [x.singerId, x.time, x.timeLabel]), `seed ${seed}`);

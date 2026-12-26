@@ -481,9 +481,9 @@ export function renderByYear(byPolicy) {
 }
 
 // 遊び方ごと（参考。T-716。企画書16.8「プロデューサーは勝負の仕方を選ぶ」。docs/api.md 12.9）：どの画面もおすすめのまま進める
-// 「主ボタンだけの人」（T-708。sim.js の MAIN_BUTTON）と、balanced のほかの決め方のまま、出演交渉だけを作戦の「おすすめのまま」「手堅く」「一発狙い」（T-729。企画書16.10）で通したときの数（「おすすめのまま」は、D-092 (1) から balanced と同じ）。人数は不変条件の STYLE_SHARE 分の1（目安を見るだけなので少なくてよい。道具の数）
+// 「主ボタンだけの人」（T-708。sim.js の MAIN_BUTTON）と、balanced のほかの決め方のまま、出演交渉だけを「おすすめのまま」で通したときの数（いまは balanced と同じ。T-735 で分かれる）。人数は不変条件の STYLE_SHARE 分の1（目安を見るだけなので少なくてよい。道具の数）
 export const STYLE_SHARE = 4;
-const STYLE_LABEL = { mainButton: '主ボタンだけの人', recommended: 'おすすめのまま', safe: '手堅く', big: '一発狙い' };
+const STYLE_LABEL = { mainButton: '主ボタンだけの人', recommended: 'おすすめのまま' };
 // 企画の選び方だけを替えた遊び方（T-722。sim.js の planStyles）の見出し。names は { <企画の id>: 名前 }（themeNames）
 function styleLabel(k, names) {
   if (k === 'planAir') return 'いつも空気に合う企画';
@@ -808,7 +808,7 @@ export function renderPlans(Dopa, r, o) {
 // ---------------------------------------------------------------------------
 // 見込みの正しさ（--forecast。T-729。docs/api.md 12.11「正しさの物差し」。不変条件ではない。最後の「結果:」の行は出さない）
 //
-// 測り方：FORECAST_WAYS の選び方ごとに FORECAST_N 人、FORECAST_YEARS 年目まで（更迭ならそこまで）。出演交渉を回す直前の board の chance（春）と、打診を開いた直後の
+// 測り方：FORECAST_WAYS の選び方ごとに FORECAST_N 人、FORECAST_YEARS 年目まで（更迭ならそこまで）。5月の出演交渉を回す直前の board の chance（春。T-735 で8月・9月の表を足す）と、打診を開いた直後の
 //   board(state, []) の chance（秋）を書きとめ、あとを「主ボタンだけ」（どの画面も actions の先頭）で進めて、その年の目標に届いたかを数える。
 //   見込みを10%ごとに区切り、出した見込みの平均と、届いた割合を並べる。FORECAST_COUNT 件以上の区切りは、差が ±FORECAST_LIMIT ポイント以内が目安
 //   参考：おすすめのまま回して、あとを balanced で進めた年（見込みは「主ボタンだけ」の数なので、見込みより高く出るはず）
@@ -819,19 +819,17 @@ export const FORECAST_YEARS = 4;
 export const FORECAST_COUNT = 100;
 export const FORECAST_LIMIT = 10;
 const FORECAST_HOLE = 0.99;
-// 選び方：作戦3つ・札をくじで選ぶ（行ごとに、選べる数だけ）・参考（おすすめのあとを balanced で）
+// 選び方：おすすめのまま・札をくじで選ぶ（行ごとに、選べる数だけ）・参考（おすすめのあとを balanced で）
 export const FORECAST_WAYS = [
-  { key: 'safe', label: '手堅く', tactic: 'safe' },
-  { key: 'rec', label: 'おすすめ', tactic: 'rec' },
-  { key: 'big', label: '一発狙い', tactic: 'big' },
-  { key: 'random', label: '札をくじで選ぶ', tactic: null },
+  { key: 'rec', label: 'おすすめ' },
+  { key: 'random', label: '札をくじで選ぶ', random: true },
 ];
-export const FORECAST_REFERENCE = { key: 'balanced', label: 'おすすめ → あとは balanced', tactic: 'rec', policy: 'balanced' };
+export const FORECAST_REFERENCE = { key: 'balanced', label: 'おすすめ → あとは balanced', policy: 'balanced' };
 
 // 出演交渉の札を、シードと年のくじで選んだ state（本筋の乱数は引かない）
 function pickRandom(Dopa, state) {
   const E = Dopa.engine;
-  const rng = Dopa.rng.create(Dopa.rng.toSeed(['forecast-random', state.seed, state.year].join(':')));
+  const rng = Dopa.rng.create(Dopa.rng.toSeed(['forecast-random', state.seed, state.year, state.booking.round].join(':')));
   let s = state;
   for (const row of state.booking.rows) {
     const take = Dopa.config.booking.rows.find((r) => r.key === row.key).slots.length;
@@ -857,10 +855,12 @@ export function forecastRun(Dopa, way, seed) {
       if (s.year >= FORECAST_YEARS) break;
     }
     if (s.phase === 'booking' && s.booking.stage === 'pick') {
-      s = way.tactic ? E.apply(s, { type: 'pickTactic', tactic: way.tactic }).state : pickRandom(Dopa, s);
-      const b = E.board(s);
-      row.spring = b.chance;
-      row.mid = b.mid;
+      if (way.random) s = pickRandom(Dopa, s);
+      if (s.booking.round === 'booking') {
+        const b = E.board(s);
+        row.spring = b.chance;
+        row.mid = b.mid;
+      }
       decided = true;
       s = E.apply(s, { type: 'proceed' }).state;
       continue;

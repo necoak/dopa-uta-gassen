@@ -32,9 +32,10 @@ function withPlan(D, run) {
   return run;
 }
 
-// T-720 までに測った state の固定の値と比べるために、T-721 で足した3つのキーを外す（state を書き換える）
+// T-720 までに測った state の固定の値と比べるために、T-721・T-734 で足したキー（どれも、本筋の乱数を引かずに決まるか、年の始めは空）を外す（state を書き換える）
 function dropPlan(state) {
-  for (const k of ['air', 'lastPlan', 'hitCount']) delete state[k];
+  for (const k of ['air', 'lastPlan', 'hitCount', 'season', 'shown']) delete state[k];
+  delete state.counts.spins.bookingRounds;
 }
 
 // 今年の空気・去年と同じ・裏番組の分（T-722）をなくす（それに関わらない数字だけを見るテスト・T-721 までに測った固定の値と比べるテスト）

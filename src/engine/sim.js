@@ -24,9 +24,8 @@
   //     - 代役の「残りが0以上」は、降板した歌手の出演料が戻る分（view に出ない）を入れずに、view の budget.left − 代役のギャラで見る
   //     - 打診の「届く世代の足りないところを埋める順」は、config.sim.balanced.offerWeights の頭の注の点（足りない世代ほど点が高い）
   //
-  // 出演交渉（春の声がけ）の決め方（T-716。企画書16.8。docs/api.md 12.9・12.11。D-074 (b11)・D-075・D-092 (1)）：
-  //   balanced：作戦の「おすすめ」（目標に届く見込みのいちばん高い組。forecast.tactics）で選ぶ（D-092 (1)。見込みは画面に出るので、うまい人もそれを見て選ぶ）。
-  //     それまでは見込みを見ずに、届き方の点（打診と同じ）と企画の決まりの倍率で選んでいた
+  // 出演交渉（5月・8月・9月の3回）の決め方（T-716・T-734。企画書16.12。docs/api.md 12.12。D-074 (b11)・D-075）：
+  //   balanced：開いたときのおすすめ（view の booking.recommended）で選ぶ（T-735 で、見込みのいちばん高い組に替える）
   //   popular：開いたときのおすすめも見込みも見ない。選べる数の残る行の札のうち、人気の高い順に（払えるかは見ない）決めて、違う札だけを押して確定する。枠は行で決まる
   //   そのあと自分から約束を破らない：曲順の入れ替えは、声がけした歌手の位置を動かさない（balancedOrder）
   //
@@ -40,12 +39,10 @@
   //   確定する（balancedOrder は、ラストステージの歌手の位置も動かさない）
   //
   // スポンサーの縛りの守り方（T-707。企画書16.6・16.7。docs/api.md 12.5・12.7。view の policy.binds を読む。T-703・T-705 の決め方に、縛りを守る分だけを足す）：
-  //   (1) 声がけ会議で、指名の歌手を必ず選ぶ（balanced は作戦の決まり T1 で、popular はいちばん先に）
-  //   (2) 指名の歌手は、求められた枠の行の候補に必ずいるので、選べば枠も守れる（booking.candidates の K3）
-  //   (3) 声がけ会議（popular。balanced は作戦の決まり T2）と打診で、選ぶと残りの席が、出演の要求の足りない組数の合計を下回る歌手は選ばない（降板した歌手も数える。打診で当てはまる歌手がもう
+  //   (1) 指名の歌手（8月の札に出る）を必ず選ぶ（balanced はおすすめの決まりで、popular はいちばん先に）
+  //   (2) 出演交渉（popular。balanced はおすすめの決まり）と打診で、選ぶと残りの席が、出演の要求の足りない組数の合計を下回る歌手は選ばない（降板した歌手も数える。打診で当てはまる歌手がもう
   //       いなければ、この決まりを外す）
-  //   (4) 枠を求められた指名の歌手が大トリにいるとき、そこへ動かす引退宣言の歌手にはどの提示でも頼まない（ほかに頼める人がいるあいだ）
-  //   (5) 声がけを取り消さず、曲順でも動かさない（balancedOrder のまま）
+  //   (3) 声がけを取り消さず、曲順でも動かさない（balancedOrder のまま）
   // playRun({ seed, mode, policy })：1プレイを AI で更迭（か打ち切り）まで遊び、RunSummary を返す。年ごとの行（yearRow）は
   //   result の phase で（nextYear・toEnding の前に）作る。測るための読み取りなので state を読んでよい（AI の判断には使わない）
   // ===========================================================================
@@ -96,7 +93,7 @@
     return v.policy.binds.filter((b) => b.key === 'nominate');
   }
 
-  // (3)：list（出る歌手。view の singers の要素）に x を足しても、残りの席 seats（x の分を除く）で出演の要求の足りない組数の合計を埋められるか
+  // (2)：list（出る歌手。view の singers の要素）に x を足しても、残りの席 seats（x の分を除く）で出演の要求の足りない組数の合計を埋められるか
   function keepsDemands(v, list, x, seats) {
     let lack = 0;
     for (const b of v.policy.binds) {
@@ -160,7 +157,7 @@
     return fill * weightOf(s, simCfg().balanced.offerWeights);
   }
 
-  // 出演交渉で popular が選ぶ歌手（{ <行のキー>: [singerId] }）。頭の注の決め方と、縛りの守り方の (1)(3)。選んでいる途中の picks は見ない
+  // 出演交渉で popular が選ぶ歌手（{ <行のキー>: [singerId] }）。頭の注の決め方と、縛りの守り方の (1)(2)。選んでいる途中の picks は見ない
   function bookingWant(v) {
     const byId = {};
     for (const s of v.singers) byId[s.id] = s;
@@ -169,7 +166,7 @@
     const cards = v.booking.rows.flatMap((r) => r.cards.map((x) => ({ s: byId[x.singerId], row: r.key, take: r.take })));
     const byPop = sortBy(cards, (a, b) => b.s.popularity - a.s.popularity);
     const need = Dopa.config.cast.perTeam * 2;
-    const chosen = [];
+    const chosen = v.singers.filter((s) => s.booked); // 前の回で声をかけた歌手
     const open = (x) => !chosen.includes(x.s) && want[x.row].length < x.take;
     const take = (x) => {
       want[x.row].push(x.s.id);
@@ -186,18 +183,12 @@
     }
   }
 
-  // 作戦 key でまとめて選んで（いまの選び方と違うときだけ）回す。balanced の決め方（'rec'）と、出演交渉の選び方だけを替えて測る「遊び方」（参考の行。企画書16.10「作戦」。
-  // docs/api.md 12.11。T-729）。遊び方：recommended … おすすめのまま（balanced と同じ）　safe・big … 手堅く・一発狙い
+  // 出演交渉の選び方だけを替えて測る「遊び方」（参考の行。docs/api.md 12.11）：recommended … おすすめのまま（いまは balanced と同じ。T-735 で分かれる）
   const RECOMMENDED = 'recommended';
-  function decideTactic(v, acts, key) {
-    const on = v.booking.tactics.find((x) => x.key === key).on;
-    return findAction(acts, on ? { type: 'proceed' } : { type: 'pickTactic', tactic: key });
-  }
 
-  // 出演交渉（回したあとは操作が proceed だけなので、ここに来ない）：balanced はおすすめの作戦（D-092 (1)）、popular は決めた歌手と違う札だけを押して（外す札を先に）確定する
-  function decideBooking(v, acts, policy, style) {
-    if (style || policy === 'balanced') return decideTactic(v, acts, !style || style === RECOMMENDED ? 'rec' : style);
-    const want = bookingWant(v);
+  // 出演交渉（回したあとは操作が proceed だけなので、ここに来ない）：決めた歌手（balanced はおすすめ、popular は bookingWant）と違う札だけを押して（外す札を先に）確定する
+  function decideBooking(v, acts, policy) {
+    const want = policy === 'balanced' ? v.booking.recommended.picks : bookingWant(v);
     const cards = v.booking.rows.flatMap((r) => r.cards.map((x) => ({ id: x.singerId, picked: x.picked, on: want[r.key].includes(x.singerId) })));
     const x = cards.find((c) => c.picked && !c.on) || cards.find((c) => c.on && !c.picked);
     return findAction(acts, x ? { type: 'toggleCandidate', singerId: x.id } : { type: 'proceed' });
@@ -215,17 +206,15 @@
       .map((r) => ({ row: r, s: byId[r.singerId], act: findAction(acts, { type: 'offer', singerId: r.singerId, fee: 'standard' }) }))
       .filter((c) => c.s && c.act);
     if (!cands.length) return acts[0];
-    // T-707（縛りの守り方の (3)(4)）。当てはまる人が1人も残らなければ、その決まりを外す
+    // T-707（縛りの守り方の (2)）。当てはまる人が1人も残らなければ、その決まりを外す
     const narrow = (ok) => {
       const list = cands.filter(ok);
       if (list.length) cands = list;
     };
     const coming = v.singers.filter((s) => s.cast || s.dropped);
     narrow((x) => keepsDemands(v, coming, x.s, o.need - o.count - 1));
-    const pushesNominee = (x) => !!x.row.displaces && nomineesOf(v).some((b) => b.slot && b.singerId === x.row.displaces.singerId);
-    narrow((x) => !pushesNominee(x));
     // T-705：引退を宣言した歌手なら、特別な上乗せの打診（頭の注）
-    const farewellAct = (x) => (pushesNominee(x) ? null : findAction(acts, { type: 'offer', singerId: x.row.singerId, fee: o.farewellFee.key }));
+    const farewellAct = (x) => findAction(acts, { type: 'offer', singerId: x.row.singerId, fee: o.farewellFee.key });
     if (policy !== 'balanced') {
       // 人気の高い順（同じなら view の並び）に、相場どおりで打診（予算を見ない）
       const top = sortBy(cands, (a, b) => b.s.popularity - a.s.popularity)[0];
@@ -429,9 +418,9 @@
   const PLAN_RANDOM = 'planRandom';
   sim.planStyles = Dopa.config.plan.themes.map((t) => PLAN_THEME + t.id).concat([PLAN_AIR, PLAN_RANDOM]);
 
-  // 参考の行で測る遊び方。mainButton のほかは、出演交渉だけ（decideTactic）か企画だけ（planStyles）を替え、ほかは balanced の決め方のまま。
+  // 参考の行で測る遊び方。mainButton のほかは、出演交渉だけ（recommended）か企画だけ（planStyles）を替え、ほかは balanced の決め方のまま。
   // 決め打ちの9通り（theme:）は時間がかかるので、tools/sim.mjs --plans だけが測る
-  sim.styles = [MAIN_BUTTON, RECOMMENDED, 'safe', 'big', PLAN_AIR, PLAN_RANDOM];
+  sim.styles = [MAIN_BUTTON, RECOMMENDED, PLAN_AIR, PLAN_RANDOM];
 
   // style：遊び方（sim.styles。省けば policy の決め方）
   sim.decide = function (state, policy, style) {
@@ -447,7 +436,7 @@
     if (phase === 'plan') a = decidePlan(state, v, acts, policy, sim.planStyles.includes(style) ? style : null);
     else if (phase === 'sponsor') a = decideSponsor(v, acts, policy);
     else if (phase === 'news') a = decideNews(v, acts);
-    else if (phase === 'booking') a = decideBooking(v, acts, policy, sim.planStyles.includes(style) ? null : style);
+    else if (phase === 'booking') a = decideBooking(v, acts, policy);
     else if (phase === 'offer') a = decideOffer(v, acts, policy);
     else if (phase === 'stage') a = decideStage(v, acts, policy);
     else if (phase === 'guest') a = decideGuest(v, acts, policy);
@@ -503,7 +492,7 @@
       subCandidates: track.subCandidates.slice(),
       cutOpened: track.cutOpened,
       cutSingerOffered: track.cutSingerOffered,
-      // T-703（docs/api.md 12.7）：声がけ会議で声をかけた組の数（0〜6）と、それがおすすめ（booking.recommend）と全部同じ枠・同じ歌手だったか
+      // T-703（docs/api.md 12.7）：出演交渉（3回の合計）で声をかけた組の数（0〜6）と、それが3回ともおすすめ（state.booking.rec）と同じ枠・同じ歌手だったか
       booked: track.booked,
       bookedAsRecommended: track.bookedAsRecommended,
       // T-716（docs/api.md 12.9）：出演交渉で回した組・当たった組の数と、当たりの上乗せの合計（%ポイント）。hitsPlayed・hitBoostPlayed は、そのうち本番で歌った分
@@ -547,7 +536,7 @@
   // 年ごとに数え直すもの（yearRow の材料のうち、イベントから数えるもの）
   function newTrack() {
     return {
-      leftAtStage: null, stageAll: null, guestInvited: false, subCandidates: [], cutOpened: 0, cutSingerOffered: 0, booked: 0, bookedAsRecommended: false,
+      leftAtStage: null, stageAll: null, guestInvited: false, subCandidates: [], cutOpened: 0, cutSingerOffered: 0, booked: 0, bookedAsRecommended: true,
       spun: 0, hits: 0, hitBoost: 0, hitsPlayed: 0, hitBoostPlayed: 0,
       bookingsMoved: 0, bookingsReleased: 0, surges: 0, surgesBooked: 0, surgesToInvite: 0,
       retires: 0, retiresBooked: 0, retiresAway: 0, lastStagesBooked: 0, lastStagesInvited: 0,
@@ -605,13 +594,13 @@
         else if (ev.type === 'guestDecided' && ev.invited) track.guestInvited = true;
         else if (ev.type === 'bookingClosed') {
           const rec = Dopa.booking.recommendedSlots(state);
-          track.booked = ev.picks.length;
-          track.bookedAsRecommended = ev.picks.length === Object.keys(rec).length && ev.picks.every((p) => rec[p.slot] === p.singerId);
+          track.booked += ev.picks.length;
+          if (ev.picks.length !== Object.keys(rec).length || !ev.picks.every((p) => rec[p.slot] === p.singerId)) track.bookedAsRecommended = false;
         }
         else if (ev.type === 'bookingSpun') {
-          track.spun = ev.spins.length;
-          track.hits = ev.count;
-          track.hitBoost = ev.total;
+          track.spun += ev.spins.length;
+          track.hits += ev.count;
+          track.hitBoost += ev.total;
         }
         else if (ev.type === 'bookingMoved') track.bookingsMoved += ev.moves.length;
         else if (ev.type === 'bookingReleased') track.bookingsReleased += 1;

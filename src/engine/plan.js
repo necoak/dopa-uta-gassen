@@ -7,7 +7,7 @@
 //   air      = { key, themes: [企画の id ×3], hosts: [司会の id ×3] }   今年の空気と、企画会議に出る3つずつ（並びは画面の並び）。年の始め（create・nextYear の
 //              最後）に draw が決めて、そのまま持つ（続きから・config の直しで変わらないため）
 //   lastPlan = { theme, themes, hosts } | null                          去年の企画と、去年出た3つずつ（1年目は null）
-//   hitCount = 数                                                       出演交渉で当たった組の数。回したときに決まり、そのあと歌手が来なくなっても変えない（booking.spin が書く）
+//   hitCount = 数                                                       今年の出演交渉（3回の合計）で当たった組の数。回したときに足し、そのあと歌手が来なくなっても変えない（booking.spin が書く）
 //
 // 企画書16.9の文 → 式（7E7）：
 //   「今年の空気：毎年、年の始めに1つ決まる（8種ほど）」 → airKey（8年で1回ずつ。同じ空気が2年続かない）
@@ -16,7 +16,7 @@
 //   「司会も毎年ちがう3人から（1人は安い局アナ）」 → drawHosts（A5）
 //   「裏番組も毎年ちがう」 → rivalOf（いまの rivalYear の、いちばん強い局）
 //   「企画は決まりを変える」 → rulesOf（企画と司会の決まりを合わせた並び。式の側は決まりの種類 kind だけを見て、企画の id で分けない）：
-//     odds       → odds（出演交渉の札・スロット・上乗せ。booking.js の entriesOf・spin・recommend、uta.js の bookingView）
+//     odds       → odds（出演交渉の札・スロット・上乗せ。booking.js の entriesOf・spin・open、uta.js の bookingView。夏フェスの1位と流行りの分（season.js の rules）もここで掛け合わせる）
 //     hits       → hitBonus・flatParts
 //     close      → times（show.js の closeBonusOf）
 //     stagePrice → stagePrice（演出の代金。money.js の stageCost・restAfter・stageChoices・recommendStage・cutOptions、uta.js の closeStage・stageView、sim.js の I7）
@@ -198,9 +198,12 @@
     return { prob: Dopa.util.round(Math.min(cfg().probMax, prob), PROB_DIGITS), value: Dopa.util.round(value, Dopa.config.rating.decimals) };
   }
 
-  // 今年の決まりを入れた、その歌手がその行の、その段（config.booking.tiers の1つ）の札にいるときの { prob, value }。札（view）・スロット・上乗せ・おすすめが同じこの数を使う
+  // 今年の決まりを入れた、その歌手がその行の、その段（config.booking.tiers の1つ）の札にいるときの { prob, value }。札（view）・スロット・上乗せ・おすすめが同じこの数を使う。
+  // 夏フェスの1位と流行りに合う人（season.rules）は、企画の「当たりなし」を受けない（企画書16.12。D-094 (f3)）
   plan.odds = function (state, singer, rowKey, tier) {
-    return applyOdds(rulesOf(state), tier, rowKey, (who) => Dopa.singers.fits(singer, who));
+    const extra = Dopa.season.rules(state, singer, rowKey);
+    const rules = extra.length ? rulesOf(state).filter((r) => r.prob !== 0).concat(extra) : rulesOf(state);
+    return applyOdds(rules, tier, rowKey, (who) => Dopa.singers.fits(singer, who));
   };
 
   // 企画会議の「この企画の年の出演交渉」（view の plan.odds）：決まりの効く相手（決まりの who の歌手・はじめの決まりの行）の、段ごとの数。
@@ -218,23 +221,15 @@
     };
   }
 
-  // 当たりのありうる行のキー（だれの札かによらない決まりだけで見る）
-  function openRows(state) {
-    const c = Dopa.config.booking;
-    const rules = plan.rules(state, 'odds').filter((r) => !r.who);
-    return c.rows.filter((row) => c.tiers.some((t) => applyOdds(rules, t, row.key, () => false).prob > 0)).map((row) => row.key);
-  }
-
-  // スポンサーの指名の枠に選ばない枠のキー：当たりのある行が1つだけの企画の年の、その行の枠（1回だけの勝負の相手をスポンサーが決めてしまわないように。docs/api.md 12.10）
-  plan.ownSlots = function (state) {
-    const open = openRows(state);
-    return open.length === 1 ? Dopa.util.find(Dopa.config.booking.rows, open[0]).slots.slice() : [];
-  };
-
-  // 「○組以上当たると」の決まり（なければ null）：{ need, value, got }。got は届いたか（出演交渉を回す前は null）。hits は当たった組の数か null（回す前）
-  plan.hitBonus = function (state, hits) {
+  // 「○組以上当たると」の決まり（なければ null）：{ need, value, now, got }。now は3回の出演交渉でいままでに当たった組の数、got は届いたか
+  // （届くまでは、最後の回（9月）を回し終わるまで null）
+  plan.hitBonus = function (state) {
     const r = plan.rules(state, 'hits')[0];
-    return r ? { need: r.atLeast, value: r.value, got: hits === null ? null : hits >= r.atLeast } : null;
+    if (!r) return null;
+    const { rounds } = Dopa.config.booking;
+    const last = rounds[rounds.length - 1].key;
+    const over = state.done.includes(last) || (!!state.booking && state.booking.round === last && state.booking.stage === 'spun');
+    return { need: r.atLeast, value: r.value, now: state.hitCount, got: state.hitCount >= r.atLeast ? true : over ? false : null };
   };
 
   // 今年の司会の、本番の始めのくじ（決まり roll。なければ null）：{ won, value, mean }。value は当たり外れの分、mean は期待値（%ポイント）
@@ -251,7 +246,7 @@
   plan.flatParts = function (state, forecast) {
     const ch = state.choices || {};
     const b = ch.theme ? plan.bonusFor(state, ch.theme) : { air: 0, repeat: 0 };
-    const hits = plan.hitBonus(state, state.hitCount);
+    const hits = plan.hitBonus(state);
     const roll = rollOf(state);
     return [
       { kind: 'air', value: b.air },
@@ -263,7 +258,7 @@
 
   plan.flat = (state, forecast) => plan.flatParts(state, forecast).reduce((a, x) => a + x.value, 0);
 
-  // 出演交渉で hits 組が当たったときの、番組全体への上乗せの場合分け（目標に届く見込み。docs/api.md 12.11。T-729）：[{ p（確率）, value }]。
+  // 出演交渉で合わせて hits 組が当たったときの、番組全体への上乗せの場合分け（目標に届く見込み。docs/api.md 12.11。T-729）：[{ p（確率）, value }]。
   // 当たり外れのある司会の年は2とおりで、今年がどちらかは読まない（rollOf のくじを引かない）
   plan.flatCases = function (state, hits) {
     const base = plan.flatParts(Object.assign({}, state, { hitCount: hits }), true).filter((x) => x.kind !== 'roll').reduce((a, x) => a + x.value, 0);

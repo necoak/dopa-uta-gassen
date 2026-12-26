@@ -97,6 +97,7 @@ test('(2) 遊んだ年の全部の行：お金・決めたこと・トラブル�
             want = note(bad ? 'money!' : x.delta < 0 ? 'money-' : 'money+') && [true, bad];
           }
           else if (x.kind === 'trouble') want = note('trouble') && [true, true];
+          else if (x.kind === 'world' && (x.text.startsWith('夏フェスの結果') || x.text.startsWith('今年の流行りは'))) want = note('season') && [true, false]; // T-734（企画書16.12）
           else if (x.kind === 'world') want = note('world') && [false, false];
           else if (x.kind === 'event') want = NOTES.includes(x.text) ? note('daily') && [false, false] : note('event') && [true, false];
           else if (x.text.includes('今年で引退すると発表')) want = note('retire') && [true, true];
@@ -114,7 +115,7 @@ test('(2) 遊んだ年の全部の行：お金・決めたこと・トラブル�
       }, decide);
     }
   }
-  for (const k of ['money!', 'money-', 'money+', 'trouble', 'world', 'daily', 'event', 'retire', 'surge', 'mine', 'other']) assert.ok(seen[k] > 5, `${k} ${seen[k]}`);
+  for (const k of ['money!', 'money-', 'money+', 'trouble', 'world', 'season', 'daily', 'event', 'retire', 'surge', 'mine', 'other']) assert.ok(seen[k] > 5, `${k} ${seen[k]}`);
 });
 
 test('(3) 声がけしていない歌手でも急上昇は主な話。何も選ばないで進めた行（スポンサーなし・声がけなし・演出は最低限）・呼べなかった急な話・指名・縛りを破った知らせ・声がけの取り消しも主な話', () => {
@@ -140,9 +141,9 @@ test('(3) 声がけしていない歌手でも急上昇は主な話。何も選�
 
   // 指名の歌手を声がけの枠から外して閉じる → 降りられる。もう1人を打診の画面で取り消す
   let s = run(U, U.create({ seed: 1 }), (x) => x.phase === 'sponsor');
-  if (!s.draft.sponsors.includes('s1')) s = step(U, s, { type: 'toggleSponsor', sponsor: 's1' }).state;
-  s = run(U, s, (x) => x.phase === 'booking');
-  const nominee = s.binds.find((b) => b.key === 'nominate' && b.sponsorId === 's1').singerId;
+  if (!s.draft.sponsors.includes('s2')) s = step(U, s, { type: 'toggleSponsor', sponsor: 's2' }).state;
+  s = run(U, s, (x) => x.phase === 'booking' && x.booking.round === 'summer'); // T-734：指名は s2 だけで、8月の回に出る
+  const nominee = s.binds.find((b) => b.key === 'nominate' && b.sponsorId === 's2').singerId;
   assert.deepEqual(flags(line(s, 'の指名：')), [true, false]);
   s = unpick(U, s, [nominee]);
   s = closeBooking(U, s).state;

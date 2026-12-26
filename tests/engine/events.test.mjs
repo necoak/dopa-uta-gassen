@@ -87,7 +87,8 @@ function withSponsors(n) {
 // スポンサーがみな降り、このファイルが見るニュース・急な話（お金が要る）がほとんど起きなくなる
 function keepNominees(s, acts) {
   const picked = s.booking.rows.flatMap((r) => r.picks);
-  const next = Dopa.binds.nominations(s).find((x) => !picked.includes(x.singerId));
+  const cards = s.booking.rows.flatMap((r) => r.cards.map((c) => c.singerId)); // T-734：指名の歌手の札は8月の回だけ
+  const next = Dopa.binds.active(s).find((x) => x.key === 'nominate' && cards.includes(x.singerId) && !picked.includes(x.singerId));
   return next ? acts.find((a) => a.type === 'toggleCandidate' && a.singerId === next.singerId) : acts[0];
 }
 

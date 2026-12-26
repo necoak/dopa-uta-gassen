@@ -107,7 +107,7 @@ test('(1) 育成スピンがどこにもない：Dopa.train・phase・操作・�
     assert.ok(set.size > 5, name);
     for (const k of set) assert.ok(!/train/i.test(k), `${name} に ${k}`);
   }
-  assert.equal(seen.keys.has('scheduled'), false, 'phase の名前と違う予定のイベントはない');
+  assert.ok(config.events.every((e) => !/train/i.test(e.key))); // T-734：phase の名前と違う予定のイベント（scheduled）は、出演交渉の8月・9月の回だけ
 });
 
 test('(1) src/engine のコード（コメントを除く）に train と「育成」がない。残るのは保存の「読んだら捨てる」の2行だけ', () => {
@@ -137,13 +137,13 @@ test('(2) 5月〜10月に止まるのは、企画会議・スポンサー営業�
         for (const e of r.events) if (e.type === 'eventOpened' && e.day >= d(5, 1) && e.day <= d(10, 31)) opened.push(e);
       },
     });
-    assert.deepEqual(opened.filter((e) => !e.random && e.key !== 'cut').map((e) => e.key), ['plan', 'sponsor', 'booking', 'offer', 'stage'], `seed ${seed}`);
+    assert.deepEqual(opened.filter((e) => !e.random && e.key !== 'cut').map((e) => e.scheduled || e.key), ['plan', 'sponsor', 'booking', 'summer', 'trend', 'offer', 'stage'], `seed ${seed}`);
     for (const e of opened) byKey[e.key] = (byKey[e.key] || 0) + 1;
   }
   for (const k of Object.keys(byKey)) assert.ok(['plan', 'sponsor', 'booking', 'offer', 'stage', 'news', 'guest', 'trouble', 'cut'].includes(k), k);
 });
 
-test('(2) 次の予定：企画会議を閉じるとスポンサー営業、スポンサー営業を閉じると声がけ会議、声がけ会議を閉じると歌手の打診、打診を閉じると演出の発注', () => {
+test('(2) 次の予定：企画会議を閉じるとスポンサー営業、スポンサー営業を閉じると出演交渉、出演交渉の3回目を閉じると歌手の打診、打診を閉じると演出の発注', () => {
   const Q = engineWith(quiet);
   const got = {};
   play(Q, Q.engine.create({ seed: 4 }), {
@@ -260,6 +260,8 @@ const TARGET_M6 = 31.5; // T-708 より前の1年目の目標（producer.targetS
 // T-723 より前の予算会議の当たりやすさ（budgetMeeting.odds の weights）。動いたのは値だけなので、前の値のエンジンで比べる
 const BEFORE_T723 = loadEngine();
 BEFORE_T723.config.budgetMeeting.odds.find((o) => o.key === 'even').weights = [0.3, 0.7, 1, 1.2, 1.8];
+// T-734 より前の、世の中の動きの文（夏フェス・流行りと食いちがう3つを、数を変えずに替えた）
+BEFORE_T723.config.ambient.world.splice(3, 3, '街では昭和歌謡が静かなブーム', '夏フェスで2010年代の曲が大合唱', '短い動画で90年代の曲がはやっている');
 
 test('(5) 乱数の順：企画会議を閉じるまでは、育成スピンを外す前と同じ state', () => {
   const U = BEFORE_T723.engine;
@@ -347,7 +349,7 @@ test('(6) M6 の形の保存から続けて1年遊べる（4つの歩き方）�
         way,
         seed: 7,
         onStep: (before, a, r) => {
-          for (const e of r.events) if (e.type === 'eventOpened' && !e.random && e.key !== 'cut') opened.push(e.key);
+          for (const e of r.events) if (e.type === 'eventOpened' && !e.random && e.key !== 'cut') opened.push(e.scheduled || e.key);
           U.view(r.state);
         },
       });
