@@ -163,23 +163,211 @@
     return { ok: true, detail: node.textContent };
   }, { screen: 'plan' });
 
-  ui.registerSelfTest('plan：選んでいるものと「決めて先へ」が view と合う', function (ctx) {
+  ui.registerSelfTest('plan：選んでいるもの（いつも1つずつ）と主ボタンが view と合う', function (ctx) {
     var p = view().plan;
     var bad = [];
     p.themes.forEach(function (t) {
       var c = ctx.root.querySelector('[data-theme="' + t.id + '"]');
-      if (!c || (c.getAttribute('aria-pressed') === 'true') !== t.picked) bad.push('テーマ ' + t.id);
+      if (!c || (c.getAttribute('aria-pressed') === 'true') !== t.picked) bad.push('企画 ' + t.id);
     });
     p.hosts.forEach(function (h) {
       var c = ctx.root.querySelector('[data-host="' + h.id + '"]');
       if (!c || (c.getAttribute('aria-pressed') === 'true') !== h.picked) bad.push('司会 ' + h.id);
     });
     var b = ctx.root.querySelector('[data-primary]');
-    if (!b || b.disabled === p.canProceed) bad.push('決めて先へ（canProceed ' + p.canProceed + '）');
+    if (!b || b.disabled === p.canProceed) bad.push('主ボタン（canProceed ' + p.canProceed + '）');
+    if (!b || b.querySelector('.go-main').textContent !== 'この企画で行く') bad.push('主ボタンの字');
+    if (ctx.root.querySelectorAll('[data-theme][aria-pressed="true"]').length !== 1 || ctx.root.querySelectorAll('[data-host][aria-pressed="true"]').length !== 1) bad.push('選ばれているものが1つずつでない');
     var bl = ctx.root.querySelector('.blockers');
     if (!p.canProceed && (!bl || p.blockers.some(function (x) { return bl.textContent.indexOf(x) < 0; }))) bad.push('押せない理由が出ていない');
     if (p.canProceed && bl) bad.push('押せるのに理由が出ている');
     return bad.length ? bad.join('、') : { ok: true, detail: 'canProceed ' + p.canProceed };
+  }, { screen: 'plan' });
+
+  // ---- plan：毎年ちがう企画会議（T-725。企画書16.9、docs/api.md 12.10） ----
+  function textAt(root, sel) {
+    var n = root.querySelector(sel);
+    return n ? n.textContent : null;
+  }
+  function signed(x) {
+    return (x < 0 ? '−' : '+') + Math.round(Math.abs(x) * 10) / 10;
+  }
+  // 出演交渉の3つの箱が view.plan.odds と同じか。悪ければその文、よければ null
+  function oddsProblem(root) {
+    var o = view().plan.odds;
+    var boxes = root.querySelectorAll('.pt-t');
+    if (textAt(root, '.pt-note') !== o.note) return 'だれの数かの文が「' + textAt(root, '.pt-note') + '」（' + o.note + '）';
+    if (boxes.length !== o.tiers.length) return '箱が ' + boxes.length + ' 個';
+    for (var i = 0; i < boxes.length; i++) {
+      var t = o.tiers[i];
+      var want = t.prob ? [signed(t.value), '当たり' + Math.round(t.prob * 100) + '%'] : ['なし', '当たりなし'];
+      var got = [textAt(boxes[i], '.pt-big'), textAt(boxes[i], '.pt-sub')];
+      if (textAt(boxes[i], '.pt-k') !== t.label || got.join() !== want.join()) return t.label + ' が「' + got.join('・') + '」（' + want.join('・') + '）';
+      if (boxes[i].classList.contains('none') !== !t.prob || boxes[i].classList.contains('changed') !== t.changed) return t.label + ' の印が view と違う';
+    }
+    return null;
+  }
+  // 札の一覧 box の中の字が、切れたり折れたり重なったりしていないか（全部の企画・司会の札を並べて測る）
+  function cardProblems(box) {
+    var bad = ui.nowrapProblems(box);
+    Array.prototype.forEach.call(box.children, function (c) {
+      var id = c.getAttribute('data-theme') || c.getAttribute('data-host');
+      var q = c.getBoundingClientRect();
+      if (c.scrollWidth > c.clientWidth + 1 || c.scrollHeight > c.clientHeight + 1) bad.push(id + ' の中身が札より大きい');
+      var last = null;
+      Array.prototype.forEach.call(c.querySelectorAll('.fitn-in, .pc-name, .pc-big, .pc-rule, .pc-tag, .ho-role, .ho-cost, .pick-short, .ho-eff'), function (n) {
+        var g = document.createRange();
+        g.selectNodeContents(n);
+        var r = g.getBoundingClientRect();
+        if (r.width === 0) return; // 低い画面で省いた字
+        if (r.left < q.left + 1 || r.right > q.right - 1 || r.bottom > q.bottom + 1) bad.push(id + ' の「' + n.textContent + '」が札の外');
+        // 折れた文の後ろに続く札もあるので、行ごとの箱で比べる
+        if (last && last.some(function (z) { return r.left < z.right - 1 && r.right > z.left + 1 && r.top < z.bottom - 6 && r.bottom > z.top + 6; })) bad.push(id + ' の「' + n.textContent + '」が前の字と重なる');
+        last = Array.prototype.slice.call(g.getClientRects());
+      });
+    });
+    return bad;
+  }
+
+  ui.registerSelfTest('plan：今年の空気と裏番組が view.air と同じで、企画の札の字と「空気に合う」「去年と同じ」が view.plan.themes と同じ', function (ctx) {
+    var v = view();
+    var bad = [];
+    var box = ctx.root.querySelector('.pa');
+    if (!box || box.getAttribute('data-air') !== v.air.key) return '空気の札がない・キーが違う';
+    if (textAt(box, '.pa-name') !== v.air.label || textAt(box, '.pa-text') !== v.air.text) bad.push('空気の文');
+    if (textAt(box, '.pa-ura strong') !== v.air.rival.label || textAt(box, '.pa-ura-text') !== v.air.rival.text) bad.push('裏番組の文');
+    v.plan.themes.forEach(function (t) {
+      var c = ctx.root.querySelector('[data-theme="' + t.id + '"]');
+      if (!c) return bad.push(t.id + ' の札がない');
+      if (textAt(c, '.pc-name') !== t.name || textAt(c, '.pc-big') !== t.big || textAt(c, '.pc-rule') !== t.text) bad.push(t.id + ' の字');
+      var air = textAt(c, '[data-tag="air"]');
+      var rep = textAt(c, '[data-tag="repeat"]');
+      if (air !== (t.air ? '今年の空気に合う ' + signed(t.air) : null)) bad.push(t.id + ' の空気の札「' + air + '」');
+      if (rep !== (t.repeat ? '去年と同じ ' + signed(t.repeat) + '（飽きられる）' : null)) bad.push(t.id + ' の去年の札「' + rep + '」');
+    });
+    v.plan.hosts.forEach(function (h) {
+      var c = ctx.root.querySelector('[data-host="' + h.id + '"]');
+      if (!c || textAt(c, '.ho-who') !== h.name || textAt(c, '.ho-cost') !== ui.fmt.money(h.cost) || textAt(c, '.ho-eff') !== h.text) bad.push(h.id + ' の字');
+    });
+    if (/テーマ/.test(ctx.root.textContent)) bad.push('「テーマ」の字が残っている');
+    return bad.length ? bad.join('、') : { ok: true, detail: v.air.label + '・' + v.plan.themes.map(function (t) { return t.name; }).join('・') };
+  }, { screen: 'plan' });
+
+  ui.registerSelfTest('plan：企画と司会を押すと、その場で出演交渉の数・残りが替わる（札が動かない・フォーカスが残る）。戻すと元どおり', function (ctx) {
+    var was = ui.app.state;
+    var events = ui.app.events;
+    var bad = [];
+    var first = oddsProblem(ctx.root);
+    if (first) return first;
+    var seen = [];
+    var press = function (sel) {
+      var b = ctx.root.querySelector(sel);
+      var top = Math.round(b.getBoundingClientRect().top);
+      b.click();
+      b = ctx.root.querySelector(sel);
+      if (!b) return bad.push(sel + ' を押したら画面が替わった');
+      if (b.getAttribute('aria-pressed') !== 'true') bad.push(sel + ' が選ばれない');
+      if (Math.abs(Math.round(b.getBoundingClientRect().top) - top) > 1) bad.push(sel + ' が動いた');
+      if (document.activeElement !== b) bad.push(sel + ' のフォーカスが外れた');
+      var p = oddsProblem(ctx.root);
+      if (p) bad.push(sel + '：' + p);
+      if (textAt(ctx.root, '.pl-rest-num') !== ui.fmt.money(view().plan.leftAfter)) bad.push(sel + '：残りが違う');
+      if (textAt(ctx.root, '.go-sub') !== view().plan.themes.filter(function (t) { return t.picked; })[0].note) bad.push(sel + '：主ボタンの文が違う');
+      seen.push(textAt(ctx.root, '.pt-tiers'));
+    };
+    try {
+      view().plan.themes.forEach(function (t) { press('[data-theme="' + t.id + '"]'); });
+      view().plan.hosts.forEach(function (h) { if (h.canPick) press('[data-host="' + h.id + '"]'); });
+    } finally {
+      ui.app.state = was;
+      ui.app.events = events;
+      ui.show('plan');
+    }
+    return bad.length ? bad.slice(0, 4).join('、') : { ok: true, detail: seen.length + '回押した' };
+  }, { screen: 'plan' });
+
+  // 出ていない企画・司会の札も、いまの幅で字が切れない・重ならない（どの年に何が出ても崩れないように）
+  ui.registerSelfTest('plan：全部の企画と司会の札が、いまの幅で切れない・重ならない', function (ctx) {
+    var P = Dopa.config.plan;
+    var bad = [];
+    var put = function (sel, cards) {
+      var at = ctx.root.querySelector(sel);
+      var box = at.cloneNode(false);
+      cards.forEach(function (c) { box.appendChild(c); });
+      box.style.cssText = 'position:absolute;top:0;left:0;width:' + getComputedStyle(at).width;
+      at.parentNode.appendChild(box);
+      ui.fitNames(box);
+      bad = bad.concat(cardProblems(box));
+      box.remove();
+    };
+    put('.pl-themes', P.themes.map(function (t) {
+      return ui.planThemeCard({ id: t.id, name: t.name, big: Dopa.plan.textOf(t, 'big'), text: Dopa.plan.textOf(t, 'text'), picked: true, air: P.bonus.air, repeat: P.bonus.repeat }, function () {});
+    }));
+    [true, false].forEach(function (can) {
+      put('.pl-hosts', P.hosts.map(function (h) {
+        return ui.planHostCard({ id: h.id, name: h.name, cost: h.cost, text: Dopa.plan.textOf(h, 'text'), picked: can, canPick: can }, can ? function () {} : null);
+      }));
+    });
+    return bad.length ? bad.slice(0, 4).join('、') : { ok: true, detail: '企画 ' + P.themes.length + '・司会 ' + P.hosts.length };
+  }, { screen: 'plan' });
+
+  // 出うる年のうち、札の字がいちばん多い組み合わせ（空気 × 3つの企画 × 去年と同じ印 × 効き目の長い司会）でも、送らずに1画面に入る
+  ui.registerSelfTest('plan：字がいちばん多い年でも、送らずに1画面に入る', function (ctx) {
+    var P = Dopa.config.plan;
+    var was = ui.app.state;
+    var size = function (t) { return Dopa.plan.textOf(t, 'text').length; };
+    var all = [];
+    P.airs.forEach(function (a) {
+      P.themes.forEach(function (x, i) {
+        P.themes.slice(i + 1).forEach(function (y, j) {
+          P.themes.slice(i + j + 2).forEach(function (z) {
+            var ids = [x.id, y.id, z.id];
+            var n = ids.filter(function (id) { return a.themes.indexOf(id) >= 0; }).length;
+            if (P.offer.fits.indexOf(n) >= 0) all.push({ key: a.key, ids: ids, n: n * 8 + size(x) + size(y) + size(z) });
+          });
+        });
+      });
+    });
+    all.sort(function (a, b) { return b.n - a.n; });
+    var hosts = P.hosts.filter(function (h) { return !h.anchor; }).sort(function (a, b) { return Dopa.plan.textOf(b, 'text').length - Dopa.plan.textOf(a, 'text').length; });
+    hosts = [P.hosts[0], hosts[0], P.hosts.filter(function (h) { return h.anchor; })[0]].map(function (h) { return h.id; });
+    var bad = [];
+    var most = '';
+    try {
+      all.slice(0, 6).forEach(function (c) {
+        c.ids.forEach(function (last) {
+          var s = Dopa.util.clone(was);
+          s.air = { key: c.key, themes: c.ids, hosts: hosts };
+          s.lastPlan = { theme: last, themes: c.ids, hosts: hosts };
+          s.draft.theme = c.ids[0];
+          s.draft.host = hosts[2];
+          ui.app.state = s;
+          ui.show('plan');
+          var d = ctx.root.querySelector('.screen').className.replace(/^.* fit ?/, '');
+          if (d > most) most = d;
+          var p = ui.fitProblems(ctx.root).concat(cardProblems(ctx.root.querySelector('.pl-themes')), cardProblems(ctx.root.querySelector('.pl-hosts')));
+          if (p.length) bad.push(c.key + ' ' + c.ids.join('・') + '：' + p[0]);
+        });
+      });
+    } finally {
+      ui.app.state = was;
+      ui.show('plan');
+    }
+    return bad.length ? bad.length + '通りで入らない。' + bad.slice(0, 2).join('、') : { ok: true, detail: '詰め方 ' + (most || 'なし') };
+  }, { screen: 'plan' });
+
+  // 見本が、名前のとおりの状態を見せているか（値合わせで、見本が空振りにならないように）
+  ui.registerSelfTest('plan：見本 picked・repeat・finale が、名前のとおりの状態', function (ctx) {
+    var p = view().plan;
+    var t = p.themes.filter(function (x) { return x.picked; })[0];
+    var name = (ctx.params && ctx.params.preset) || '';
+    var ok = {
+      '': t.id === p.recommended.theme && p.themes.some(function (x) { return x.air > 0; }),
+      picked: t.id !== p.recommended.theme && p.odds.tiers.some(function (x) { return x.changed; }),
+      repeat: t.repeat < 0,
+      finale: t.id === 'finale',
+    }[name];
+    return ok === false ? '選んでいる企画が ' + t.name : { ok: true, detail: (name || 'なし') + '：' + t.name };
   }, { screen: 'plan' });
 
   // ---- sponsor ----

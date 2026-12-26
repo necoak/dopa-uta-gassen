@@ -129,22 +129,534 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* 企画会議の「選んだあとの残り」（view.plan.leftAfter。T-306。演出の発注の .st-rest と同じ形） */
-.pl-rest {
-  flex: none;
-  margin: 0;
+/* ---- 企画会議（T-725。企画書16.9。見た目の正は docs/mock/plan-meeting.html） ----
+   はじめは見本の形で描き、入らなければ .d1〜.d4 を順に足して詰める（下の「詰め方」） */
+.plan [data-nowrap] {
+  white-space: nowrap;
+}
+.plan .ev-title {
   display: flex;
-  justify-content: space-between;
+  flex-direction: row-reverse;
   align-items: baseline;
   gap: 8px;
+}
+.plan .ev-top {
+  align-items: baseline;
+}
+.plan .ev-title h2 {
+  font-size: 22px;
+}
+.plan .ev-budget {
+  flex-direction: row;
+  align-items: baseline;
+  gap: 4px;
+}
+.plan .ev-left {
+  font-size: 16px;
+}
+
+/* 今年の空気の札：地の色と絵が、空気ごとに替わる（去年とちがう年だと、ひと目で分かるように） */
+.pa {
+  --air: #1b2430;
+  position: relative;
+  flex: none;
+  overflow: hidden;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: var(--air);
+  color: #ffffff;
+}
+.pa[data-air="showa"] { --air: #55301a; }
+.pa[data-air="heisei"] { --air: #43307a; }
+.pa[data-air="oshi"] { --air: #7a1f55; }
+.pa[data-air="viral"] { --air: #0d4a5a; }
+.pa[data-air="family"] { --air: #2a5228; }
+.pa[data-air="poor"] { --air: #3b424c; }
+.pa[data-air="rich"] { --air: #634a06; }
+.pa[data-air="music"] { --air: #1e3580; }
+.pa p,
+.pa h3 {
+  position: relative;
+  margin: 0;
+}
+.pa-art {
+  position: absolute;
+  top: 8px;
+  right: 10px;
+  width: 64px;
+  height: 64px;
+  line-height: 0;
+  opacity: 0.32;
+}
+.pa-art svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.pa-k {
+  color: #dbe3ea;
+  font-size: var(--fs-min);
+  line-height: 1.35;
+}
+.pa .pa-name {
+  margin: 1px 0 3px;
+  font-size: 21px;
+  font-weight: 800;
+  line-height: 1.3;
+}
+.pa-text {
+  color: #f0f4f7;
   font-size: var(--fs-label);
+  line-height: 1.4;
+}
+.pa .pa-ura {
+  margin-top: 7px;
+  padding-top: 6px;
+  border-top: 1px solid rgba(255, 255, 255, 0.28);
+  font-size: var(--fs-label);
+  line-height: 1.4;
+}
+.pa-ura strong {
+  margin-right: 8px;
+  color: #ffc9c0;
+}
+.pa-ura[data-ura="quiet"] strong {
+  color: #cdeccf;
+}
+
+.pl-h {
+  flex: none;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 2px 0 -3px;
+  font-size: 14px;
+  line-height: 1.35;
+}
+.pl-h-note {
+  color: var(--ink-weak);
+  font-size: var(--fs-min);
+  font-weight: 400;
+}
+.pl-rest {
+  margin-left: auto;
+  color: var(--ink-weak);
+  font-size: var(--fs-min);
+  font-weight: 400;
 }
 .pl-rest-num {
-  font-size: var(--fs-head);
+  color: var(--ink);
+  font-size: var(--fs-body);
   font-variant-numeric: tabular-nums;
 }
 .pl-rest-num.neg {
   color: var(--lose);
+}
+
+/* 企画の札 */
+.pl-themes {
+  flex: none;
+  display: grid;
+  gap: 8px;
+}
+.screen button.pc {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 2px 10px;
+  padding: 8px 12px;
+  border: 2px solid var(--line);
+  border-radius: 12px;
+  text-align: left;
+  line-height: 1.35;
+  white-space: normal;
+}
+.screen button.pc[aria-pressed="true"],
+.screen button.ho[aria-pressed="true"] {
+  border-color: var(--ink);
+  background: #fff0b8;
+  box-shadow: 0 0 0 2px #f2b705;
+}
+.pc-name {
+  font-size: 17px;
+}
+.pc-big {
+  color: #b3261e;
+  font-size: 21px;
+  font-weight: 800;
+  line-height: 1.15;
+}
+.pc-body {
+  grid-column: 1 / -1;
+}
+.pc-rule {
+  font-size: 14px;
+}
+.pc-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 2px;
+}
+.pc-tag {
+  padding: 1px 7px;
+  border-radius: 4px;
+  background: #b3261e;
+  color: #ffffff;
+  font-size: var(--fs-min);
+  font-weight: 700;
+  line-height: 17px;
+}
+.pc-tag.old {
+  background: #ffffff;
+  box-shadow: inset 0 0 0 1.5px var(--ink);
+  color: var(--ink);
+}
+
+/* 司会の札 */
+.pl-hosts {
+  flex: none;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.screen button.ho {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 5px 4px;
+  border: 2px solid var(--line);
+  border-radius: 10px;
+  font-size: var(--fs-min);
+  line-height: 16px;
+  text-align: center;
+  white-space: normal;
+}
+.ho-who {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  justify-content: center;
+  width: 100%;
+}
+.ho-role {
+  color: var(--ink-weak);
+  line-height: 15px;
+}
+.ho-name {
+  font-size: 14px;
+  line-height: 18px;
+}
+.ho .fitn-in {
+  transform-origin: left center;
+}
+.ho-cost {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.ho-eff {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  align-content: center;
+  justify-content: center;
+  min-height: 32px;
+}
+/* 払えない司会：灰色の地。「予算が足りない」は薄くしない */
+.screen button.ho.off:disabled {
+  background: #e4e8ec;
+  color: var(--ink-weak);
+  opacity: 1;
+}
+
+/* この企画の年の出演交渉：段の色は出演交渉の札と同じ。いつもの年とちがう数は黄色い枠と字、当たりなしは灰色 */
+.pt {
+  flex: none;
+  padding: 7px 10px 9px;
+  border-radius: 12px;
+  background: #f1f4f7;
+}
+.pt-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0;
+  font-size: var(--fs-label);
+  line-height: 1.4;
+}
+.pt-head strong {
+  flex: none;
+}
+.pt-note {
+  flex: 1 1 0;
+}
+.pt-tiers {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  margin-top: 5px;
+}
+.pt-t {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 3px 2px;
+  border: 2px solid transparent;
+  border-radius: 8px;
+  color: #ffffff;
+  font-size: var(--fs-min);
+  line-height: 16px;
+}
+.pt-t.t-favorite { background-color: #1f5fa8; }
+.pt-t.t-rival { background-color: #1d6b43; }
+.pt-t.t-longshot { background-color: #b3261e; }
+.pt-t.none { background-color: #66717d; }
+.pt-t.changed:not(.none) {
+  border-color: #ffd23f;
+  box-shadow: 0 0 0 1px var(--ink);
+}
+.pt-big {
+  font-size: 18px;
+  font-weight: 800;
+  line-height: 21px;
+  font-variant-numeric: tabular-nums;
+}
+.pt-t.changed:not(.none) .pt-big,
+.pt-t.changed:not(.none) .pt-sub {
+  color: #ffe08a;
+}
+
+.plan .primary {
+  line-height: 1.3;
+}
+.go-main,
+.go-sub {
+  display: block;
+}
+.go-main {
+  font-size: 17px;
+}
+.go-sub {
+  font-size: var(--fs-min);
+  font-weight: 400;
+}
+
+/* その年にはじめて開いたとき：空気の札が先に入り、企画・司会が続く。選び直したとき：替わった数だけが弾む */
+.plan.fresh .pa {
+  animation: pl-air 0.5s cubic-bezier(0.2, 0.9, 0.3, 1.1) both;
+}
+.plan.fresh .pa-art {
+  animation: pl-art 0.7s ease-out 0.15s both;
+}
+.plan.fresh .pc,
+.plan.fresh .ho,
+.plan.fresh .pt {
+  animation: pl-in 0.28s ease-out 0.3s both;
+}
+.plan.fresh .pc:nth-child(2) { animation-delay: 0.38s; }
+.plan.fresh .pc:nth-child(3) { animation-delay: 0.46s; }
+.plan.fresh .ho,
+.plan.fresh .pt { animation-delay: 0.54s; }
+.pt-t.just {
+  animation: pt-just 0.3s ease-out 1;
+}
+@keyframes pl-air {
+  from { transform: translateX(-24px) scale(0.96); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
+@keyframes pl-art {
+  from { transform: translateX(40px) rotate(40deg); opacity: 0; }
+  to { transform: none; opacity: 0.32; }
+}
+@keyframes pl-in {
+  from { transform: translateY(8px); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
+@keyframes pt-just {
+  0% { transform: scale(0.88); }
+  55% { transform: scale(1.08); }
+  100% { transform: scale(1); }
+}
+
+/* 詰め方（screen-meeting.js の fitPlan が、入るまで1段ずつ足す）：d1 企画の札の高さを中身に合わせ、すき間を少し減らす、d2 字と余白を詰めて見出しと主ボタンの説明をやめる、
+   d3 出演交渉を1段1行に、d4 「今年の空気」の字と司会の肩書をやめて、企画の印を決まりの文の後ろに続ける */
+.screen.plan:not(.d1) button.pc {
+  align-content: center;
+  min-height: 82px;
+}
+.screen.plan.d1 {
+  gap: 6px;
+}
+.d1 .pl-themes {
+  gap: 7px;
+}
+.screen.d1 button.pc {
+  padding: 5px 12px 6px;
+}
+.screen.plan.d2 {
+  gap: 6px;
+  padding: 8px 12px;
+}
+.d2 .pl-h-theme,
+.d2 .pl-h-note,
+.d2 .go-sub {
+  display: none;
+}
+.d2 .pl-h {
+  margin: 0 0 -4px;
+}
+.d2 .pa {
+  padding: 6px 10px;
+}
+.d2 .pa .pa-name {
+  margin: 0;
+  font-size: 19px;
+}
+.d2 .pa-text,
+.d2 .pa .pa-ura {
+  font-size: var(--fs-min);
+}
+.d2 .pa .pa-ura {
+  margin-top: 4px;
+  padding-top: 3px;
+  line-height: 16px;
+}
+.d2 .pa-art {
+  top: 4px;
+  width: 52px;
+  height: 52px;
+}
+.d2 .pl-themes {
+  gap: 6px;
+}
+.screen.d2 button.pc {
+  gap: 0 8px;
+  padding: 4px 10px 5px;
+}
+.d2 .pc-name {
+  font-size: var(--fs-body);
+}
+.d2 .pc-big {
+  font-size: 18px;
+}
+.d2 .pc-rule {
+  font-size: var(--fs-label);
+}
+.d2 .pc-more {
+  display: none;
+}
+.screen.d2 button.ho {
+  padding: 3px;
+  line-height: 15px;
+}
+.d2 .ho-eff {
+  min-height: 30px;
+}
+.d2 .pt {
+  padding: 5px 8px 6px;
+}
+.d2 .pt-tiers {
+  margin-top: 3px;
+}
+.d2 .pt-t {
+  padding: 1px 2px;
+}
+.screen.d2 .primary {
+  padding: 4px 12px;
+}
+
+.screen.plan.d3 {
+  gap: 5px;
+  padding: 6px 10px;
+}
+.d3 .ev-title h2 {
+  font-size: 19px;
+}
+.d3 .pa {
+  padding: 4px 10px;
+}
+.d3 .pa .pa-name {
+  font-size: 18px;
+}
+.d3 .pa-art {
+  right: 6px;
+  width: 40px;
+  height: 40px;
+}
+.d3 .pc-rule {
+  font-size: var(--fs-min);
+}
+.screen.d3 button.pc {
+  padding: 2px 8px 3px;
+}
+.d3 .pl-themes {
+  gap: 5px;
+}
+.d3 .pl-hosts {
+  gap: 5px;
+}
+.d3 .ho-cost,
+.d3 .ho-eff {
+  line-height: 14px;
+}
+.d3 .ho-eff {
+  min-height: 28px;
+}
+.screen.d3 button.ho {
+  padding: 1px 0;
+}
+.d3 .pt {
+  padding: 2px 6px 4px;
+}
+.d3 .pt-head {
+  font-size: var(--fs-min);
+}
+.d3 .pt-tiers {
+  gap: 4px;
+  margin-top: 1px;
+}
+.d3 .pt-t {
+  flex-direction: row;
+  justify-content: center;
+  gap: 3px;
+  padding: 0;
+}
+.d3 .pt-t:not(.none) .pt-w,
+.d3 .pt-t.none .pt-big {
+  display: none;
+}
+.d3 .pt-big {
+  font-size: 14px;
+  line-height: 16px;
+}
+
+.d4 .pa-k,
+.d4 .ho-role,
+.d4 .ho.off .ho-eff {
+  display: none;
+}
+.d4 .pc-body {
+  line-height: 16px;
+}
+.d4 .pc-tags {
+  display: inline-flex;
+  flex-wrap: nowrap;
+  margin-top: 1px;
+  vertical-align: top;
+}
+.d4 .pc-rule {
+  margin-right: 4px;
+}
+.d4 .pc-tag {
+  padding: 0 5px;
+  line-height: 15px;
+}
+
+/* 狭い幅：見出しの「予算 残り」の字を省く */
+@media (max-width: 339px) {
+  .plan .ev-label {
+    display: none;
+  }
 }
 
 /* スポンサーのカード（T-713）：社名と協賛の額の行、その下に縛りを1つ1行（印は singer.css の .bd）。「i」は指名の行の右に重ねる */

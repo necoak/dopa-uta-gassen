@@ -159,66 +159,175 @@
     ui.show('budget');
   }
 
-  // ---- plan（企画会議：テーマと司会。T-606 から開いた直後におすすめが選ばれているので、最少は proceed の1タップ。選び直しは自由） ----
+  // ---- plan（企画会議。T-725。企画書16.9、docs/api.md 12.10。見た目の正は docs/mock/plan-meeting.html） ----
+  // 上から：今年の空気と裏番組（view.air）→ 今年の企画3つ → 司会3人 → この企画の年の出演交渉（view.plan.odds）→ 主ボタン。
+  // 開いた直後におすすめが選ばれているので、最少は proceed の1タップ。選び直すと、その場で出演交渉の数が替わる。
+  // 数と文は view のまま出す（上乗せの足し算も、いつもの年との比べもしない。変わったかは tiers[].changed）。
+  // 年ごとの景色：空気の札は、空気ごとに地の色（meeting.css の [data-air]）と絵（AIR_ART）が替わる。知らないキーなら、ふつうの地で絵なし
+  var AIR_ART = {
+    showa: '<circle cx="24" cy="24" r="20"/><circle cx="24" cy="24" r="14"/><circle cx="24" cy="24" r="6"/><circle cx="24" cy="24" r="1"/>', // レコード
+    heisei: '<path d="M14 8V2"/><rect x="11" y="6" width="22" height="19" rx="3"/><rect x="15" y="10" width="14" height="10"/><rect x="11" y="27" width="22" height="19" rx="3"/><path d="M16 33h2M21 33h2M26 33h2M16 39h2M21 39h2M26 39h2"/>', // 折りたたみの電話
+    oshi: '<path d="M24 41C10 31 5 24 5 16a9.5 9.5 0 0 1 19-3 9.5 9.5 0 0 1 19 3c0 8-5 15-19 25z"/><path d="M17 20l7 6 7-6"/>', // ハート
+    viral: '<rect x="12" y="3" width="24" height="42" rx="4"/><path d="M20 17v14l11-7z"/><path d="M5 14v20M43 14v20"/>', // 縦の動画
+    family: '<path d="M16 3l8 9 8-9"/><rect x="4" y="12" width="40" height="28" rx="4"/><rect x="9" y="17" width="23" height="18" rx="2"/><path d="M38 20v1M38 27v1M12 40v5M36 40v5"/>', // テレビ
+    poor: '<path d="M9 19c-6 9-5 25 6 25h18c11 0 12-16 6-25z"/><path d="M7 19h34M12 19c0-9 24-9 24 0"/><circle cx="21" cy="9" r="3"/><circle cx="27" cy="9" r="3"/>', // がま口
+    rich: '<path d="M13 8h22l9 12-20 24L4 20z"/><path d="M4 20h40M13 8l5 12 6 24 6-24 5-12M18 20l6-12 6 12"/>', // 宝石
+    music: '<rect x="16" y="2" width="16" height="26" rx="8"/><path d="M9 20v3a15 15 0 0 0 30 0v-3M24 38v8M15 46h18M16 11h16M16 18h16"/>', // マイク
+  };
+  // 画面の中だけの見せ方：shown は出し終えた年（プレイと年）、just は選び直した直後か（出演交渉の、替わった数だけを弾ませる）
+  var planFx = { shown: null, just: null };
+  ui.onNewGame(function () {
+    planFx.shown = null;
+    planFx.just = null;
+  });
+
+  // 上乗せの字：「+1」「−1」「+2.5」（出演交渉の札と同じ、小数1桁まで）
+  function signed(x) {
+    return (x < 0 ? '−' : '+') + Math.round(Math.abs(x) * 10) / 10;
+  }
+  // 幅に入らないときは字の幅を詰める1行（ui.fitNames）
+  function fitLine(cls, text) {
+    return el('span', { class: cls + ' fitn' }, [el('span', { class: 'fitn-in', 'data-nowrap': true, text: text })]);
+  }
+  function airBox(air) {
+    var art = AIR_ART[air.key]
+      ? el('span', { class: 'pa-art', 'aria-hidden': 'true' })
+      : null;
+    if (art) art.innerHTML = '<svg viewBox="0 0 48 48" focusable="false" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">' + AIR_ART[air.key] + '</svg>';
+    return el('section', { class: 'pa', 'data-air': air.key, 'aria-label': '今年の空気' }, [
+      art,
+      el('p', { class: 'pa-k', 'data-nowrap': true, text: '今年の空気' }),
+      el('h3', { class: 'pa-name fitn' }, [el('span', { class: 'fitn-in', 'data-nowrap': true, text: air.label })]),
+      el('p', { class: 'pa-text fitn' }, [el('span', { class: 'fitn-in', 'data-nowrap': true, text: air.text })]),
+      el('p', { class: 'pa-ura', 'data-ura': air.rival.key || 'quiet' }, [
+        el('strong', { 'data-nowrap': true, text: air.rival.label }),
+        el('span', { class: 'pa-ura-text' }, ui.phrases(air.rival.text)),
+      ]),
+    ]);
+  }
+  // 企画の札：名前・大きい字・決まり・この年だけの札（空気に合う・去年と同じ）。自己テストが、全部の企画を同じ部品で並べて測る
+  ui.planThemeCard = function (t, onclick) {
+    var tags = [];
+    if (t.air) tags.push(el('span', { class: 'pc-tag hot', 'data-tag': 'air', 'data-nowrap': true, text: '今年の空気に合う ' + signed(t.air) }));
+    if (t.repeat) tags.push(el('span', { class: 'pc-tag old', 'data-tag': 'repeat', 'data-nowrap': true }, ['去年と同じ ' + signed(t.repeat), el('span', { class: 'pc-more', text: '（飽きられる）' })]));
+    return el('button', { type: 'button', class: 'pc', 'data-theme': t.id, 'aria-pressed': t.picked ? 'true' : 'false', onclick: onclick }, [
+      el('strong', { class: 'pc-name', 'data-nowrap': true, text: t.name }),
+      el('span', { class: 'pc-big', 'data-nowrap': true, text: t.big }),
+      el('span', { class: 'pc-body' }, [
+        el('span', { class: 'pc-rule' }, ui.phrases(t.text)),
+        tags.length ? el('span', { class: 'pc-tags' }, tags) : null,
+      ]),
+    ]);
+  };
+  // 司会の札：肩書（名前の字の前の部分）・名前・出演料・効き目。払えなければ「予算が足りない」
+  ui.planHostCard = function (h, onclick) {
+    var cut = h.name.indexOf(' ');
+    var off = !onclick;
+    return el('button', { type: 'button', class: 'ho' + (off ? ' off' : ''), 'data-host': h.id, 'aria-pressed': h.picked ? 'true' : 'false', disabled: off, onclick: onclick }, [
+      el('span', { class: 'ho-who' }, [
+        cut > 0 ? el('span', { class: 'ho-role', 'data-nowrap': true, text: h.name.slice(0, cut + 1) }) : null,
+        el('strong', { class: 'ho-name fitn' }, [el('span', { class: 'fitn-in', 'data-nowrap': true, text: h.name.slice(cut + 1) })]),
+      ]),
+      el('span', { class: 'ho-cost', 'data-nowrap': true, text: ui.fmt.money(h.cost) }),
+      h.canPick ? null : el('span', { class: 'pick-short', 'data-nowrap': true, text: '予算が足りない' }),
+      el('span', { class: 'ho-eff' }, ui.phrases(h.text)),
+    ]);
+  };
+  function oddsBox(odds, before) {
+    return el('section', { class: 'pt', 'aria-label': 'この企画の年の出演交渉' }, [
+      el('p', { class: 'pt-head' }, [
+        el('strong', { 'data-nowrap': true, text: 'この企画の年の出演交渉' }),
+        fitLine('pt-note', odds.note),
+      ]),
+      el('div', { class: 'pt-tiers' }, odds.tiers.map(function (t, i) {
+        var none = !t.prob;
+        var moved = before && (before[i].prob !== t.prob || before[i].value !== t.value);
+        return el('div', {
+          class: 'pt-t t-' + t.key + (none ? ' none' : '') + (t.changed ? ' changed' : '') + (moved ? ' just' : ''),
+          'data-tier': t.key,
+          'data-changed': t.changed ? '1' : '0',
+        }, [
+          el('span', { class: 'pt-k', 'data-nowrap': true, text: t.label }),
+          el('strong', { class: 'pt-big', 'data-nowrap': true, text: none ? 'なし' : signed(t.value) }),
+          el('span', { class: 'pt-sub', 'data-nowrap': true }, [el('span', { class: 'pt-w', text: '当たり' }), none ? 'なし' : Math.round(t.prob * 100) + '%']),
+        ]);
+      })),
+    ]);
+  }
+  // 選び直す：操作を1つ出して、同じ場所に描き直す（送りとキーボードの位置を残す）。すでに選んでいるものなら何もしない
+  function choose(action, at) {
+    if (!action) return;
+    var before = view().plan.odds.tiers;
+    if (!ui.act(action)) return;
+    if (ui.motion.active()) ui.sound.cue('stop');
+    planFx.just = ui.motion.active() && !ui.motion.reduced() ? before : null;
+    ui.route();
+    planFx.just = null;
+    var b = document.querySelector('.screen.plan ' + at);
+    if (b) b.focus({ preventScroll: true });
+  }
+
   function renderPlan(root) {
     var v = view();
     var p = v.plan;
+    var key = ui.app.seed + ':' + v.year;
+    // その年にはじめて開いたときだけ、空気の札 → 企画 → 司会の順に出す（動きを減らす設定・見本では、出すだけ）
+    var fresh = planFx.shown !== key && ui.motion.active() && !ui.motion.reduced();
+    planFx.shown = key;
+    var picked = p.themes.filter(function (t) { return t.picked; })[0] || null;
     var themes = p.themes.map(function (t) {
-      return el('button', {
-        type: 'button',
-        class: 'pick theme' + (t.picked ? ' picked' : ''),
-        'data-theme': t.id,
-        'aria-pressed': t.picked ? 'true' : 'false',
-        onclick: function () { run(ui.findAction('pickTheme', 'theme', t.id)); },
-      }, [
-        el('span', { class: 'pick-main' }, [
-          el('strong', { class: 'pick-name', text: t.name }),
-          el('span', { class: 'pick-tags' }, t.effects.map(function (e) { return el('span', { class: 'chip gold', text: e }); })),
-        ]),
-        el('span', { class: 'pick-mark', 'aria-hidden': 'true', text: t.picked ? '✓' : '' }),
-      ]);
+      return ui.planThemeCard(t, function () { choose(ui.findAction('pickTheme', 'theme', t.id), '[data-theme="' + t.id + '"]'); });
     });
     var hosts = p.hosts.map(function (h) {
       var action = ui.findAction('pickHost', 'host', h.id);
-      var off = !h.canPick || !action;
-      return el('button', {
-        type: 'button',
-        class: 'pick host' + (h.picked ? ' picked' : '') + (off ? ' off' : ''),
-        'data-host': h.id,
-        'aria-pressed': h.picked ? 'true' : 'false',
-        disabled: off,
-        onclick: function () { run(action); },
-      }, [
-        el('span', { class: 'pick-main' }, [
-          el('strong', { class: 'pick-name', text: h.name }),
-          el('span', { class: 'pick-memo' }, ui.phrases(h.memo)),
-        ]),
-        ui.pickCost(ui.fmt.money(h.cost), !h.canPick),
-        el('span', { class: 'pick-mark', 'aria-hidden': 'true', text: h.picked ? '✓' : '' }),
-      ]);
+      var ok = h.picked || (h.canPick && action);
+      return ui.planHostCard(h, ok ? function () { choose(action, '[data-host="' + h.id + '"]'); } : null);
     });
-    // 選んでいる司会の「選んだあとの残り」（view.plan.leftAfter。T-306）。司会を選ぶ前は null なので「—」。
-    // 払えない司会（canPick false）の leftAfter（0 を割る）は出さない：選べないので、カードに「予算が足りない」とだけ出す
-    var rest = el('p', { class: 'pl-rest' }, [
-      el('span', { 'data-nowrap': true, text: '選んだあとの残り' }),
-      el('strong', { class: 'pl-rest-num' + (p.leftAfter !== null && p.leftAfter < 0 ? ' neg' : ''), 'data-nowrap': true, text: p.leftAfter === null ? '—' : ui.fmt.money(p.leftAfter) }),
+    // 選んでいる司会の「選んだあとの残り」（view.plan.leftAfter。T-306）。出演料で変わるので、司会の見出しの右に置く
+    var rest = el('span', { class: 'pl-rest', 'data-nowrap': true }, [
+      '選んだあとの残り ',
+      el('strong', { class: 'pl-rest-num' + (p.leftAfter !== null && p.leftAfter < 0 ? ' neg' : ''), text: p.leftAfter === null ? '—' : ui.fmt.money(p.leftAfter) }),
     ]);
-    var blockers = !p.canProceed && p.blockers.length ? el('p', { class: 'blockers', text: p.blockers.join('・') }) : null;
+    var go = primary('', p.canProceed ? ui.findAction('proceed') : null);
+    go.firstChild.appendChild(el('span', { class: 'go-main', 'data-nowrap': true, text: 'この企画で行く' }));
+    if (picked) go.firstChild.appendChild(el('span', { class: 'go-sub', 'data-nowrap': true, text: picked.note }));
     root.appendChild(
-      el('div', { class: 'screen meeting plan fit' }, [
-        ui.eventHead(v, '企画会議', 'テーマで強くなる世代とジャンルが変わる。大物の司会は数字に効くが高い。'),
-        rest,
-        el('div', { class: 'scroll pick-list' }, [
-          el('h3', { class: 'pick-head', 'data-nowrap': true, text: 'テーマ' }),
-          el('div', { class: 'pick-group' }, themes),
-          el('h3', { class: 'pick-head', 'data-nowrap': true, text: '司会' }),
-          el('div', { class: 'pick-group' }, hosts),
+      el('div', { class: 'screen meeting plan fit' + (fresh ? ' fresh' : '') }, [
+        ui.eventHead(v, '企画会議'),
+        airBox(v.air),
+        el('h3', { class: 'pl-h pl-h-theme' }, [
+          el('span', { 'data-nowrap': true, text: '今年の企画' }),
+          el('span', { class: 'pl-h-note', 'data-nowrap': true, text: '毎年ちがう3つから1つ。ルールが変わる' }),
         ]),
-        blockers,
-        primary('決めて先へ', p.canProceed ? ui.findAction('proceed') : null),
+        el('div', { class: 'pl-themes', role: 'group', 'aria-label': '今年の企画' }, themes),
+        el('h3', { class: 'pl-h' }, [
+          el('span', { 'data-nowrap': true, text: '司会' }),
+          el('span', { class: 'pl-h-note', 'data-nowrap': true, text: '顔ぶれも毎年変わる' }),
+          rest,
+        ]),
+        el('div', { class: 'pl-hosts', role: 'group', 'aria-label': '司会' }, hosts),
+        oddsBox(p.odds, planFx.just),
+        !p.canProceed && p.blockers.length ? el('p', { class: 'blockers', text: p.blockers.join('・') }) : null,
+        go,
       ]),
     );
+    fitPlan(root);
   }
+  // 送らずに1画面に入れる：年ごとに札の文の行数がちがうので、入るまで1段ずつ詰める（d1〜d4。見た目は meeting.css）。
+  // 同じ年の中では、選び直しても中身の高さが変わらないので、詰め方も変わらない
+  var PLAN_DENSE = ['d1', 'd2', 'd3', 'd4'];
+  function fitPlan(root) {
+    var screen = root.querySelector('.screen.plan');
+    if (!screen) return;
+    PLAN_DENSE.forEach(function (c) { screen.classList.remove(c); });
+    var foot = screen.lastElementChild;
+    var over = function () {
+      return foot.offsetTop + foot.offsetHeight > screen.offsetTop + screen.clientHeight - parseFloat(getComputedStyle(screen).paddingBottom) + 0.5;
+    };
+    for (var i = 0; i < PLAN_DENSE.length && over(); i++) screen.classList.add(PLAN_DENSE[i]);
+    ui.fitNames(root);
+  }
+  if (globalThis.addEventListener) globalThis.addEventListener('resize', function () { fitPlan(document.getElementById('app')); });
 
   // ---- sponsor（スポンサー営業：2社まで。0社でも proceed。最少1タップ。T-606 から開いた直後におすすめの社が選ばれている） ----
   function renderSponsor(root) {
@@ -277,6 +386,20 @@
     return null;
   }
 
+  // year 年目の企画会議に、test に合う企画が出ている最初のシードで止めて、それを選ぶ
+  function pickWhere(seed, year, test) {
+    var hit = function (v) { return v.plan.themes.filter(test)[0]; };
+    for (var s = seed; s < seed + PLAN_TRIES; s++) {
+      ui.newGame(s);
+      if (!ui.drive(at('plan', year)) || !hit(view())) continue;
+      var t = hit(view());
+      if (!t.picked) ui.act(ui.findAction('pickTheme', 'theme', t.id));
+      return hit(view()).picked && view().plan.canProceed;
+    }
+    return false;
+  }
+
+  var PLAN_TRIES = 60; // plan:repeat・plan:finale を探すシードの数（ゲームの数ではない）
   var JACKPOT_TRIES = 200; // 大当たりの見本を探すシードの数（ゲームの数ではない）
   var TIGHT_TRIES = 200; // plan:tight を探すシードの数（ゲームの数ではない。T-306）
 
@@ -315,24 +438,34 @@
 
   ui.defineScreen('plan', {
     render: renderPlan,
-    // （なし）＝1年目の開いた直後（T-606 から、おすすめのテーマと司会が選ばれた状態で始まる＝docs/api.md 11.3 (r1')。決めて先へが押せる）
+    // （なし）＝1年目の開いた直後（T-606 から、おすすめの企画と司会が選ばれた状態で始まる＝docs/api.md 11.3 (r1')。決めて先へが押せる）
     open: openAt('plan', 1),
     presets: {
-      // 選び直したところ（T-607 で作り直した。T-606 から開いた直後に選ばれているので、前の「はじめのテーマと司会を選ぶ」では作れない）：
-      // 1年目の企画会議で、おすすめと違うテーマと司会を選び直した（actions() の pickTheme・pickHost の並びで、選んでいないものの先頭。
-      // 司会は actions() にある＝払える司会だけ）
+      // 選び直したところ（T-725）：1年目の企画会議で、おすすめと違う企画（いつもの年と数がちがうもの）と司会を選んだ。出演交渉の数が替わっている
       picked: presetAt('plan', 1, function () {
         var rec = view().plan.recommended;
-        repick('pickTheme', 'theme', view().plan.themes);
+        view().plan.themes.some(function (t) {
+          if (t.id === rec.theme) return false;
+          ui.act(ui.findAction('pickTheme', 'theme', t.id));
+          return view().plan.odds.tiers.some(function (x) { return x.changed; });
+        });
         repick('pickHost', 'host', view().plan.hosts);
         var p = view().plan;
-        return p.canProceed && p.themes.some(function (t) { return t.picked && t.id !== rec.theme; }) &&
+        return p.canProceed && p.odds.tiers.some(function (x) { return x.changed; }) &&
           p.hosts.some(function (h) { return h.picked && h.id !== rec.host; });
       }),
+      // 去年と同じ企画を選んだところ（T-725）：2年目の企画会議に去年の企画がまた出ている最初のシードで、それを選ぶ
+      repeat: function (seed) {
+        return pickWhere(seed, 2, function (t) { return t.repeat < 0; });
+      },
+      // 大トリ一本勝負を選んだところ（T-725）：決まりの文と「当たりなし」がいちばん多い
+      finale: function (seed) {
+        return pickWhere(seed, 1, function (t) { return t.id === 'finale'; });
+      },
       // 残りが少なく、払えない司会（canPick false）がある企画会議（T-306。宿題 H-034 の (1)(2)）。seed から順に、見本の決まった
       // 進め方（ui.drive）で、そうなる最初の企画会議を探す。T-713 から：条件を落として翌年の予算が減ることがなくなったので、払えない司会が出るのは
-      // 前の年に前借りをした年（スポンサーを決まった選び方で落とす tightPick はやめた）。T-607 から：着いたときにおすすめのテーマと司会（払える司会）が選ばれているので、そのまま
-      // （選んだあとの残りが出る。前の「はじめのテーマと、はじめの選べる司会を選ぶ」は T-606 から作れない）
+      // 前の年に前借りをした年（スポンサーを決まった選び方で落とす tightPick はやめた）。T-607 から：着いたときにおすすめの企画と司会（払える司会）が選ばれているので、そのまま
+      // （選んだあとの残りが出る）
       tight: function (seed) {
         for (var s = seed; s < seed + TIGHT_TRIES; s++) {
           ui.newGame(s);
