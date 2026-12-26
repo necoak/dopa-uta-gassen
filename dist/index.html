@@ -1186,6 +1186,10 @@ budgetDecided: '今年の予算 {amount}億円が下りた',
 budgetDecidedPenalty: '今年の予算 {amount}億円、前の年の差し引き −{penalty}億円',
 
 plan: '企画「{theme}」・司会は{host}',
+
+planBonus: { wrap: '（{list}）', air: '今年の空気に合う +{value}', repeat: '去年と同じ −{value}' },
+
+yearAir: '今年の空気：{air}。{rival}',
 sponsor: '{names}と契約（協賛 {amount}億円）',
 sponsorNone: 'スポンサーなしで進む',
 
@@ -1206,7 +1210,12 @@ offerBookedStage: '出場{count}組が決まった（声がけ{booked}組・打�
 
 
 booking: '{count}組に声をかけた（声がけ料 {deposit}億円・発表で払う残り {rest}億円）',
-bookingHit: '{count}組に声をかけ、{hits}組が当たり（視聴率の上乗せは合わせて +{boost}）。声がけ料 {deposit}億円・発表で払う残り {rest}億円',
+
+
+bookingHit: '{count}組に声をかけ、{hits}組が当たり（視聴率の上乗せは合わせて +{boost}{bonus}）。声がけ料 {deposit}億円・発表で払う残り {rest}億円',
+bookingHitSome: '{count}組に声をかけ、回した{spun}組のうち{hits}組が当たり（視聴率の上乗せは合わせて +{boost}{bonus}）。声がけ料 {deposit}億円・発表で払う残り {rest}億円',
+bookingHitAll: '{count}組に声をかけ、回した{spun}組が当たり（視聴率の上乗せは合わせて +{boost}{bonus}）。声がけ料 {deposit}億円・発表で払う残り {rest}億円',
+bookingBonus: '・番組全体に +{value}',
 bookingNone: '声がけはせずに進む',
 
 
@@ -1596,6 +1605,7 @@ close: { range: 8, per: 0.8 },
 
 
 
+
 rivals: [
 {
 key: 'r1',
@@ -1676,6 +1686,13 @@ reuseSet: 'セットは去年の使い回し',
 lastStage: 'ラストステージ：{names}',
 surged: '今年の話題：{names}',
 hit: '出演交渉の当たり：{names}',
+
+air: '今年の空気に合う企画（全体 +{value}）',
+repeat: '去年と同じ企画（全体 −{value}）',
+hits: '{need}組以上当たった（全体 +{value}）',
+roll: '{host}が大当たり（全体 +{value}）',
+rollMiss: '{host}は空回り（全体 −{value}）',
+ura: '{label}',
 },
 },
 };
@@ -1845,6 +1862,9 @@ balanced: {
 
 
 themeWorth: {},
+
+
+hitWeight: 0.4,
 
 
 sponsors: ['s1', 's3', 's4'],
@@ -3066,6 +3086,8 @@ Dopa.calendar = calendar;
 
 
 
+
+
 (function (global) {
 const Dopa = (global.Dopa = global.Dopa || {});
 
@@ -3265,10 +3287,30 @@ return r ? { need: r.atLeast, value: r.value, got: hits === null ? null : hits >
 };
 
 
-plan.flat = function (state) {
-const b = plan.hitBonus(state, state.hitCount);
-return b && b.got ? b.value : 0;
+function rollOf(state) {
+const r = plan.rules(state, 'roll')[0];
+if (!r) return null;
+const won = streamOf('roll', state.seed, state.year).chance(r.prob);
+return { won, value: won ? r.hit : r.miss, mean: r.prob * r.hit + (1 - r.prob) * r.miss };
+}
+
+
+
+
+plan.flatParts = function (state, forecast) {
+const ch = state.choices || {};
+const b = ch.theme ? plan.bonusFor(state, ch.theme) : { air: 0, repeat: 0 };
+const hits = plan.hitBonus(state, state.hitCount);
+const roll = rollOf(state);
+return [
+{ kind: 'air', value: b.air },
+{ kind: 'repeat', value: b.repeat },
+hits && hits.got ? { kind: 'hits', value: hits.value, need: hits.need } : null,
+roll ? { kind: 'roll', value: forecast ? roll.mean : roll.value, host: plan.host(ch.host).short } : null,
+].filter((x) => x && x.value);
 };
+
+plan.flat = (state, forecast) => plan.flatParts(state, forecast).reduce((a, x) => a + x.value, 0);
 
 
 plan.stagePrice = function (state, option) {
@@ -3296,6 +3338,20 @@ vars.pct = Math.round((tier ? applyOdds(item.rules, tier, null, () => true).prob
 if (vars.miss !== undefined) vars.miss = -vars.miss;
 if (vars.times !== undefined) vars.price = priceText(vars.times);
 return Dopa.calendar.fill(item[key], vars);
+};
+
+
+plan.bonusNote = function (state, themeId) {
+const t = Dopa.config.feedTexts;
+const b = plan.bonusFor(state, themeId);
+const list = ['air', 'repeat'].filter((k) => b[k]).map((k) => Dopa.calendar.fill(t.planBonus[k], { value: Math.abs(b[k]) }));
+return list.length ? Dopa.calendar.fill(t.planBonus.wrap, { list: list.join(t.listSeparator) }) : '';
+};
+
+
+plan.yearText = function (state) {
+const a = plan.airView(state);
+return Dopa.calendar.fill(Dopa.config.feedTexts.yearAir, { air: a.label, rival: a.rival.label });
 };
 
 
@@ -6009,6 +6065,10 @@ Dopa.trouble = trouble;
 
 
 
+
+
+
+
 (function (global) {
 const Dopa = (global.Dopa = global.Dopa || {});
 
@@ -6393,7 +6453,8 @@ return Math.max(sf.floor, 1 - sf.strength * lack);
 };
 
 
-function effects(state) {
+
+function effects(state, forecast) {
 const config = Dopa.config;
 const ch = state.choices || { stage: [] };
 const theme = Dopa.plan.themeOf(state);
@@ -6408,7 +6469,8 @@ return {
 flat,
 theme,
 ruleGens,
-after: Dopa.plan.flat(state),
+after: Dopa.plan.flat(state, forecast),
+ura: uraOf(state),
 stages,
 star: (singer, i, n) => surgedBoost(state, singer.id, i, n) + lastStageBoost(state, singer.id, i, n),
 hit: (singer) => Dopa.booking.boostOf(state, singer.id),
@@ -6429,6 +6491,21 @@ const feature = Dopa.config.booking.feature;
 if (feature && feature.rating && singer && isFeatureFit(eff.theme, singer, i, n)) v += feature.rating;
 if (singer) v += eff.star(singer, i, n);
 return v;
+}
+
+
+function uraOf(state) {
+const r = Dopa.util.find(cfg().rivals, Dopa.plan.rivalOf(state).key);
+return r ? r.ura : null;
+}
+
+
+
+function uraDrain(eff, g, k, minute, act) {
+const u = eff.ura;
+if (!u || (u.gens && !u.gens.includes(g)) || (u.until !== undefined && minute >= u.until)) return 0;
+const kept = act && (u.guard === 'hit' ? eff.hit(act.singer) > 0 : (act.singer.reach[k] || 0) >= cfg().fatigue.strongAt);
+return kept ? 0 : u.drain;
 }
 
 function guestAt(eff, minute) {
@@ -6455,7 +6532,7 @@ const frac = act.t1 > act.t0 ? (minute - act.t0) / (act.t1 - act.t0) : 0;
 perf = act.value * (1 - c.grade.decay * frac);
 }
 keys.forEach((g, k) => {
-let v = common + (eff.ruleGens[g] || 0);
+let v = common + (eff.ruleGens[g] || 0) - uraDrain(eff, g, k, minute, act);
 if (act) {
 const reach = act.singer.reach[k] || 0;
 v += scale * reach * appeal;
@@ -6545,6 +6622,8 @@ if (ch.host) out.push({ kind: 'host', id: ch.host });
 for (const id of ch.stage || []) out.push({ kind: 'stage', id });
 if (state.guest) out.push({ kind: 'guest', id: state.guest.id });
 if (state.reuseSet) out.push({ kind: 'reuseSet', id: null });
+for (const x of Dopa.plan.flatParts(state)) out.push({ kind: x.kind, id: null });
+if (uraOf(state)) out.push({ kind: 'ura', id: null });
 for (const id of state.order || []) if (isLastStage(state, id)) out.push({ kind: 'lastStage', id });
 for (const id of state.order || []) if (isSurged(state, id)) out.push({ kind: 'surged', id });
 for (const id of state.order || []) if (Dopa.booking.hitOf(state, id)) out.push({ kind: 'hit', id });
@@ -6568,7 +6647,10 @@ if (x.kind === 'guest') {
 const g = Dopa.money.guestOption(x.id);
 return fill(t.guest, { name: g.name, what: g.what });
 }
-return t.reuseSet;
+if (x.kind === 'reuseSet') return t.reuseSet;
+if (x.kind === 'ura') return fill(t.ura, { label: Dopa.plan.rivalOf(state).label });
+const p = Dopa.plan.flatParts(state).find((y) => y.kind === x.kind);
+return fill(x.kind === 'roll' && p.value < 0 ? t.rollMiss : t[x.kind], { value: Math.abs(p.value), need: p.need, host: p.host });
 });
 return texts.concat(lines);
 };
@@ -6672,7 +6754,7 @@ const order = state.order || [];
 const n = order.length;
 if (!n) return 0;
 const times = show.times(n);
-const eff = effects(state);
+const eff = effects(state, true);
 let runs = {};
 let sum = 0;
 let count = 0;
@@ -7501,6 +7583,8 @@ Dopa.growth = growth;
 
 
 
+
+
 (function (global) {
 const Dopa = (global.Dopa = global.Dopa || {});
 
@@ -7907,6 +7991,7 @@ const surges = [];
 const retired = [];
 const suspended = [];
 let opened = null;
+if (from === 0) items.push(cal.feedItem(from, 'event', Dopa.plan.yearText(state)));
 while (state.day < step.target) {
 state.day += 1;
 const day = state.day;
@@ -8059,7 +8144,7 @@ const host = Dopa.plan.host(state.draft.host);
 state.choices.theme = theme.id;
 state.choices.host = host.id;
 state.money = m.withLines(state.money, [], [hostLine(host)]);
-const summary = Dopa.calendar.fill(Dopa.config.feedTexts.plan, { theme: theme.name, host: host.name });
+const summary = Dopa.calendar.fill(Dopa.config.feedTexts.plan, { theme: theme.name, host: host.name }) + Dopa.plan.bonusNote(state, theme.id);
 closeEvent(state, events, { kind: 'money', summary, delta: -m.round(host.cost) });
 }
 
@@ -8136,7 +8221,11 @@ closeEvent(state, events, { kind: 'event', summary: texts.bookingNone, extra });
 return;
 }
 const hits = B.hitsOf(entries);
-const summary = Dopa.calendar.fill(hits.count ? texts.bookingHit : texts.booking, { count: entries.length, deposit: t.deposit, rest: t.rest, hits: hits.count, boost: hits.total });
+const spun = entries.filter((b) => b.prob > 0).length;
+const flat = Dopa.plan.hitBonus(state, state.hitCount);
+const bonus = flat && flat.got ? Dopa.calendar.fill(texts.bookingBonus, { value: flat.value }) : '';
+const text = !hits.count ? texts.booking : spun === entries.length ? texts.bookingHit : hits.count < spun ? texts.bookingHitSome : texts.bookingHitAll;
+const summary = Dopa.calendar.fill(text, { count: entries.length, deposit: t.deposit, rest: t.rest, spun, hits: hits.count, boost: hits.total, bonus });
 closeEvent(state, events, { kind: 'money', summary, delta: -Dopa.money.round(t.deposit + t.rest), extra });
 }
 
@@ -9517,6 +9606,8 @@ const sim = {};
 
 
 
+
+
 function U() {
 return Dopa.engine;
 }
@@ -9574,7 +9665,7 @@ return lack <= seats;
 
 
 
-function decidePlan(v, acts, policy) {
+function decidePlan(state, v, acts, policy, style) {
 const p = v.plan;
 const pickable = p.hosts.filter((h) => h.canPick);
 let host;
@@ -9587,8 +9678,12 @@ host = fits.length ? sortBy(fits, (a, b) => worth(b) - worth(a) || a.cost - b.co
 host = sortBy(pickable, (a, b) => b.cost - a.cost)[0];
 }
 
+
+
 const score = (t) => t.air + t.repeat + (simCfg().balanced.themeWorth[t.id] || 0);
-const theme = policy === 'balanced' ? sortBy(p.themes, (a, b) => score(b) - score(a))[0] : p.themes[0];
+let theme = policy === 'balanced' ? sortBy(p.themes, (a, b) => score(b) - score(a))[0] : p.themes[0];
+if (style === PLAN_RANDOM) theme = Dopa.rng.create(Dopa.rng.toSeed([PLAN_RANDOM, state.seed, state.year].join(':'))).pick(p.themes);
+else if (style) theme = p.themes.find((t) => PLAN_THEME + t.id === style) || p.themes.find((t) => t.id === p.recommended.theme);
 if (!theme.picked) return findAction(acts, { type: 'pickTheme', theme: theme.id });
 if (host && !host.picked) return findAction(acts, { type: 'pickHost', host: host.id });
 return findAction(acts, { type: 'proceed' });
@@ -9624,13 +9719,19 @@ return fill * weightOf(s, simCfg().balanced.offerWeights);
 }
 
 
+function ruleBoost(card) {
+const base = Dopa.util.find(Dopa.config.booking.tiers, card.tier);
+return Math.max(0, 1 + simCfg().balanced.hitWeight * (card.prob * card.value - base.prob * base.value));
+}
+
+
 function bookingWant(v, policy) {
 const balanced = policy === 'balanced';
 const byId = {};
 for (const s of v.singers) byId[s.id] = s;
 const want = {};
 for (const r of v.booking.rows) want[r.key] = [];
-const cards = v.booking.rows.flatMap((r) => r.cards.map((x) => ({ s: byId[x.singerId], cost: x.deposit + x.rest, row: r.key, take: r.take })));
+const cards = v.booking.rows.flatMap((r) => r.cards.map((x) => ({ s: byId[x.singerId], cost: x.deposit + x.rest, row: r.key, take: r.take, boost: ruleBoost(x) })));
 const byPop = sortBy(cards, (a, b) => b.s.popularity - a.s.popularity);
 const need = Dopa.config.cast.perTeam * 2;
 const room = v.budget.left - reserveOf(v);
@@ -9664,7 +9765,7 @@ if (x && open(x)) take(x);
 for (;;) {
 const list = byPop.filter((x) => open(x) && keepsDemands(v, chosen, x.s, need - chosen.length - 1));
 if (!list.length) return want;
-take(balanced ? sortBy(list, (a, b) => fillScore(b.s, cover) - fillScore(a.s, cover))[0] : list[0]);
+take(balanced ? sortBy(list, (a, b) => fillScore(b.s, cover) * b.boost - fillScore(a.s, cover) * a.boost)[0] : list[0]);
 }
 }
 
@@ -9909,7 +10010,14 @@ sim.policies = ['balanced', 'popular'];
 const MAIN_BUTTON = 'mainButton';
 
 
-sim.styles = [MAIN_BUTTON, RECOMMENDED, 'favorite', 'longshot'];
+const PLAN_THEME = 'theme:';
+const PLAN_AIR = 'planAir';
+const PLAN_RANDOM = 'planRandom';
+sim.planStyles = Dopa.config.plan.themes.map((t) => PLAN_THEME + t.id).concat([PLAN_AIR, PLAN_RANDOM]);
+
+
+
+sim.styles = [MAIN_BUTTON, RECOMMENDED, 'favorite', 'longshot', PLAN_AIR, PLAN_RANDOM];
 
 
 sim.decide = function (state, policy, style) {
@@ -9922,10 +10030,10 @@ if (phase === 'result') return decideResult(acts);
 if (style === MAIN_BUTTON) return acts[0];
 const v = E.view(state);
 let a = null;
-if (phase === 'plan') a = decidePlan(v, acts, policy);
+if (phase === 'plan') a = decidePlan(state, v, acts, policy, sim.planStyles.includes(style) ? style : null);
 else if (phase === 'sponsor') a = decideSponsor(v, acts, policy);
 else if (phase === 'news') a = decideNews(v, acts);
-else if (phase === 'booking') a = style ? decideStyled(state, acts, style) : decideBooking(v, acts, policy);
+else if (phase === 'booking') a = style && !sim.planStyles.includes(style) ? decideStyled(state, acts, style) : decideBooking(v, acts, policy);
 else if (phase === 'offer') a = decideOffer(v, acts, policy);
 else if (phase === 'stage') a = decideStage(v, acts, policy);
 else if (phase === 'guest') a = decideGuest(v, acts, policy);
@@ -9942,6 +10050,8 @@ function yearRow(state, track) {
 const m = Dopa.money;
 const j = state.judged;
 const h = state.happened;
+const parts = Dopa.plan.flatParts(state);
+const flat = (kind) => parts.filter((x) => x.kind === kind).reduce((a, x) => a + x.value, 0);
 return {
 year: state.year,
 dropout: (state.dropoutYears || []).includes(state.year),
@@ -10007,6 +10117,16 @@ suspendedBefore: track.suspendedBefore,
 suspendedAfter: track.suspendedAfter,
 
 sponsorsBroken: track.sponsorsBroken,
+
+
+air: state.air.key,
+theme: state.choices.theme,
+host: state.choices.host,
+themeAir: flat('air'),
+themeRepeat: flat('repeat'),
+hitsBonus: flat('hits'),
+hostRoll: flat('roll'),
+rival: Dopa.plan.rivalOf(state).key,
 };
 }
 
