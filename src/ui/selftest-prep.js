@@ -3,37 +3,9 @@
   'use strict';
   var Dopa = globalThis.Dopa;
   var ui = Dopa.ui;
-
-  function view() {
-    return Dopa.engine.view(ui.app.state);
-  }
-
-  // 要素が表示領域に入っていて、.scroll の箱の中なら箱の見えている範囲にも入っているか（箱で隠れた行は見えていない）
-  function shown(node) {
-    var r = node.getBoundingClientRect();
-    if (r.width === 0 || r.height === 0) return false;
-    if (r.top < -1 || r.bottom > window.innerHeight + 1) return false;
-    var box = node.parentElement && node.parentElement.closest('.scroll');
-    if (box) {
-      var b = box.getBoundingClientRect();
-      if (r.bottom <= b.top + 1 || r.top >= b.bottom - 1) return false;
-    }
-    return true;
-  }
-
-  // いちばん下の行のボタン（押せないもの＝disabled も入れる。.scroll の箱で隠れた行は入れない）
-  function lowestRow(root) {
-    var list = [];
-    var low = null;
-    var nodes = root.querySelectorAll('button');
-    for (var i = 0; i < nodes.length; i++) {
-      if (!shown(nodes[i])) continue;
-      var bottom = nodes[i].getBoundingClientRect().bottom;
-      list.push({ node: nodes[i], bottom: bottom });
-      if (low === null || bottom > low) low = bottom;
-    }
-    return list.filter(function (x) { return x.bottom >= low - 1; }).map(function (x) { return x.node; });
-  }
+  var view = ui.T.view;
+  var shown = ui.T.inView;
+  var lowestRow = ui.T.lowestRow;
 
   ['stage', 'guest'].forEach(function (name) {
     ui.registerSelfTest(name + '：主ボタンがいちばん下にある', function (ctx) {

@@ -3,38 +3,9 @@
   'use strict';
   var Dopa = globalThis.Dopa;
   var ui = Dopa.ui;
-
-  function view() {
-    return Dopa.engine.view(ui.app.state);
-  }
-
-  // 要素が表示領域に入っていて、.scroll の箱の中なら箱の見えている範囲にも入っているか（箱で隠れた行は見えていない）
-  function shown(node) {
-    var r = node.getBoundingClientRect();
-    if (r.width === 0 || r.height === 0) return false;
-    if (r.top < -1 || r.bottom > window.innerHeight + 1) return false;
-    var box = node.parentElement && node.parentElement.closest('.scroll');
-    if (box) {
-      var b = box.getBoundingClientRect();
-      if (r.bottom <= b.top + 1 || r.top >= b.bottom - 1) return false;
-    }
-    return true;
-  }
-
-  // いちばん下の行のボタン（押せないもの＝disabled も入れる。.scroll の箱で隠れた行は入れない）。
-  // くわしく見るシート（T-604）を開いているあいだは、裏の画面（inert）のボタンは入れない（シートの「閉じる」が主ボタン）
-  function lowestRow(root) {
-    var list = [];
-    var low = null;
-    var nodes = root.querySelectorAll('button');
-    for (var i = 0; i < nodes.length; i++) {
-      if (!shown(nodes[i]) || nodes[i].closest('[inert]')) continue;
-      var bottom = nodes[i].getBoundingClientRect().bottom;
-      list.push({ node: nodes[i], bottom: bottom });
-      if (low === null || bottom > low) low = bottom;
-    }
-    return list.filter(function (x) { return x.bottom >= low - 1; }).map(function (x) { return x.node; });
-  }
+  var view = ui.T.view;
+  var shown = ui.T.inView;
+  var lowestRow = ui.T.lowestRow;
 
   function inViewport(root, sel) {
     var n = root.querySelector(sel);
@@ -45,7 +16,7 @@
   }
 
   ui.registerSelfTest('announce：主ボタンがいちばん下にある', function (ctx) {
-    var low = lowestRow(ctx.root);
+    var low = lowestRow(ctx.root, true);
     if (!low.length) return 'ボタンがない';
     var p = low.filter(function (b) { return b.hasAttribute('data-primary'); });
     return (p.length === 1 && low.length === 1) || 'いちばん下の行が主ボタンだけではない（' + low.length + '個、主ボタン ' + p.length + '個）';

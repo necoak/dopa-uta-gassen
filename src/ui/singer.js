@@ -302,7 +302,7 @@
   // 声がけの行（T-709。企画書16.3）：声がけ会議の途中なら、その歌手の声がけ料と残り（view.booking.rows の札）。約束したあとは枠の名前（singer.booked）
   function bookedText(v, s) {
     var r = v.booking ? v.booking.rows.map(function (x) { return findBy(x.cards, 'singerId', s.id); }).filter(Boolean)[0] : null;
-    if (r) return 'いま ' + ui.fmt.money(r.deposit) + '＋発表 ' + ui.fmt.money(r.rest);
+    if (r) return ui.fmt.money(r.cost) + '（いま ' + ui.fmt.money(r.deposit) + '＋発表 ' + ui.fmt.money(r.rest) + '）';
     var slot = slotOf(s.booked);
     return slot ? slot.label + 'の約束済み' : null;
   }

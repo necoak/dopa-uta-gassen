@@ -1139,10 +1139,15 @@
           el('p', { class: 'ev-kicker', 'data-nowrap': true, text: v.year + '年目　' + v.date.label }),
           el('h2', { 'data-nowrap': true, text: '本番' }),
         ]),
+        // 結果を決めるのは平均（T-736。H-079 (3)）。いまの数字が高くても、目標に届いているかは下の段で分かる
         el('div', { class: 'sh-rating' }, [
-          el('span', { class: 'sh-rating-label', 'data-nowrap': true, text: 'いまの視聴率' }),
-          el('strong', { class: 'sh-rating-num', 'data-nowrap': true, text: ui.fmt.rating(sh.rating) }),
-          el('span', { class: 'sh-target', 'data-nowrap': true, text: '目標 ' + ui.fmt.rating(v.target) }),
+          el('p', { 'data-nowrap': true }, ['いまの視聴率 ', el('strong', { class: 'sh-rating-num', text: ui.fmt.rating(sh.rating) })]),
+          el('p', { class: 'sh-avg' + (sh.avg === null ? '' : sh.avg < v.target ? ' under' : ' over'), 'data-nowrap': true }, [
+            el('span', { class: 'od-wide', text: showDone && !spin ? '番組の' : 'ここまでの' }), '平均 ',
+            el('strong', { class: 'sh-avg-num', text: sh.avg === null ? '—' : ui.fmt.rating(sh.avg) }),
+            sh.avg === null ? '　' : sh.avg < v.target ? ' ＜ ' : ' ≧ ',
+            el('span', { class: 'sh-target', 'data-nowrap': true, text: '目標 ' + ui.fmt.rating(v.target) }),
+          ]),
         ]),
       ]),
       nowCard(v, sh, reel),
@@ -1407,19 +1412,14 @@
         if (!ui.drive(function (v, st) { return st.phase === 'show'; })) return false;
         return performTo(view().show.toriIndex + 1) && view().show.slots[view().show.toriIndex].lastStage;
       },
-      // 出演交渉で当たった歌手が歌ったところ（T-718）：1年目に大穴の列でまとめて回し、大穴で当たった歌手（いちばん大きい上乗せ）が、
+      // 出演交渉で当たった歌手が歌ったところ（T-718）：1年目に大穴から選んで回し（ui.longPick）、大穴で当たった歌手（いちばん大きい上乗せ）が、
       // 最後の組より前で歌った最初のシード
       hit: function (seed) {
         ui.pace.reset(true);
         var top = Math.max.apply(null, Dopa.config.booking.tiers.map(function (t) { return t.value; }));
         for (var s = seed; s < seed + PRESET_TRIES; s++) {
           ui.newGame(s);
-          var columned = false;
-          if (!driveWith(ui.at('show', 1), function (st, acts) {
-            if (st.phase !== 'booking' || columned) return null;
-            columned = true;
-            return acts.filter(function (a) { return a.type === 'pickTier'; }).pop();
-          })) continue;
+          if (!driveWith(ui.at('show', 1), ui.longPick)) continue;
           var slots = view().show.slots;
           var at = slots.findIndex(function (x) { return x.hitBoost === top; });
           if (at >= 0 && at < slots.length - 1) return performTo(at + 1);

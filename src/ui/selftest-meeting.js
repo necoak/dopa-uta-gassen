@@ -3,25 +3,8 @@
   'use strict';
   var Dopa = globalThis.Dopa;
   var ui = Dopa.ui;
-
-  function view() {
-    return Dopa.engine.view(ui.app.state);
-  }
-
-  // いちばん下の行のボタン（押せないもの＝disabled も入れる。企画会議の「決めて先へ」は選ぶまで押せないが、いちばん下にある）
-  function lowestRow(root) {
-    var list = [];
-    var low = null;
-    var nodes = root.querySelectorAll('button');
-    for (var i = 0; i < nodes.length; i++) {
-      var r = nodes[i].getBoundingClientRect();
-      if (r.width === 0 || r.height === 0) continue;
-      if (r.bottom > window.innerHeight + 1) continue;
-      list.push({ node: nodes[i], bottom: r.bottom });
-      if (low === null || r.bottom > low) low = r.bottom;
-    }
-    return list.filter(function (x) { return x.bottom >= low - 1; }).map(function (x) { return x.node; });
-  }
+  var view = ui.T.view;
+  var lowestRow = ui.T.lowestRow;
 
   function primaryAtBottom(root) {
     var low = lowestRow(root);
@@ -312,7 +295,7 @@
   }, { screen: 'plan' });
 
   // 出うる年のうち、札の字がいちばん多い組み合わせ（空気 × 3つの企画 × 去年と同じ印 × 効き目の長い司会）でも、送らずに1画面に入る
-  ui.registerSelfTest('plan：字がいちばん多い年でも、送らずに1画面に入る', function (ctx) {
+  ui.registerSelfTest('plan：字がいちばん多い年でも、去年の企画の1行を見せたまま、送らずに1画面に入る', function (ctx) {
     var P = Dopa.config.plan;
     var was = ui.app.state;
     var size = function (t) { return Dopa.plan.textOf(t, 'text').length; };
@@ -342,7 +325,8 @@
           s.draft.theme = c.ids[0];
           s.draft.host = hosts[2];
           ui.app.state = s;
-          ui.show('plan');
+          ui.withView(function (v) { v.planHistory = [{ year: v.year - 1, themeId: last, name: P.themes.map(function (t) { return t.name; }).sort(function (a, b) { return b.length - a.length; })[0], avg: 88.8 }]; }, function () { ui.show('plan'); });
+          if (!ctx.root.querySelector('.pl-last').getClientRects().length) bad.push(c.key + ' ' + c.ids.join('・') + '：去年の企画が見えない');
           var d = ctx.root.querySelector('.screen').className.replace(/^.* fit ?/, '');
           if (d > most) most = d;
           var p = ui.fitProblems(ctx.root).concat(cardProblems(ctx.root.querySelector('.pl-themes')), cardProblems(ctx.root.querySelector('.pl-hosts')));
@@ -357,7 +341,7 @@
   }, { screen: 'plan' });
 
   // 見本が、名前のとおりの状態を見せているか（値合わせで、見本が空振りにならないように）
-  // 去年の企画の1行：1年目は出さない。2年目からは view.planHistory のいちばん新しい年の名前と視聴率。詰めた形では、入るときだけ出す（途中で切らない）
+  // 去年の企画の1行：1年目は出さない。2年目からは view.planHistory のいちばん新しい年の名前と視聴率。どの高さでも見える
   ui.registerSelfTest('plan：去年の企画と視聴率が view.planHistory と同じ（1年目は出さない）', function (ctx) {
     var h = view().planHistory;
     var n = ctx.root.querySelector('[data-last-plan]');
@@ -365,8 +349,7 @@
     var last = h[h.length - 1];
     if (last.year !== view().year - 1) return 'view.planHistory の終わりが去年でない';
     if (!n || n.textContent !== '去年　' + last.name + ' ' + ui.fmt.rating(last.avg)) return '去年の企画が「' + (n && n.textContent) + '」';
-    var shown = n.getClientRects().length > 0;
-    return { ok: true, detail: shown ? n.textContent : '低い画面なので省いた' };
+    return n.getClientRects().length > 0 ? { ok: true, detail: n.textContent } : '去年の企画が見えない';
   }, { screen: 'plan' });
 
   ui.registerSelfTest('plan：見本 picked・repeat・finale が、名前のとおりの状態', function (ctx) {

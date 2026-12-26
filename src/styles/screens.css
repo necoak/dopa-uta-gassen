@@ -434,11 +434,6 @@
   margin: 0 -4px;
   padding: 0 4px;
 }
-.pick-head {
-  margin: 4px 0 4px;
-  font-size: var(--fs-label);
-  color: var(--ink-weak);
-}
 .pick-group {
   display: flex;
   flex-direction: column;
@@ -476,11 +471,6 @@
 .pick-name {
   font-size: var(--fs-body);
   overflow-wrap: anywhere;
-}
-.pick-tags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
 }
 .pick-memo {
   font-size: var(--fs-label);
