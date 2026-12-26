@@ -119,7 +119,8 @@ test('H-072 曲順の行の数は、その歌手の時間に見込みの視聴�
   let lacking = 0;
   let values = 0;
   for (let seed = 1; seed <= 12; seed += 1) {
-    const s0 = toPhase(seed, 'order');
+    const s0 = plain(toPhase(seed, 'order'));
+    if (seed % 3 === 0) for (const x of s0.singers) x.reach[6] *= 0.4; // T-729：おすすめ・おまかせが世代の穴を埋めるので、70代に届かない年を足場で作る
     const n = s0.order.length;
     const minutes = Dopa.show.times(n).map((t0, i, a) => {
       let k = 0;

@@ -293,7 +293,7 @@ test('(2) 見込みと確定は、どの選び方でも同じ（でたらめに�
     while (s.phase !== 'ending' && s.year <= 2) {
       const acts = U.actions(s);
       let a = acts[0];
-      const others = acts.filter((x) => ['toggleSponsor', 'toggleCandidate', 'pickTier', 'releaseBooking', 'swap', 'offer', 'offerFarewellStage', 'swapTeam'].includes(x.type));
+      const others = acts.filter((x) => ['toggleSponsor', 'toggleCandidate', 'pickTactic', 'releaseBooking', 'swap', 'offer', 'offerFarewellStage', 'swapTeam'].includes(x.type));
       if (others.length && rng.next() < (s.phase === 'offer' ? 0.6 : 0.5)) {
         const rel = others.filter((x) => x.type === 'releaseBooking');
         a = rel.length && rng.next() < 0.15 ? rng.pick(rel) : rng.pick(others);
@@ -463,7 +463,7 @@ test('(4) 宿題 H-064 (2)：知らせだけの画面の when の条件だけを
     count[`${when}:${want}`] = (count[`${when}:${want}`] || 0) + 1;
   };
   const kinds = { boom: 0, scandal: 0 };
-  for (let seed = 1; seed <= 25; seed += 1) {
+  for (let seed = 1; seed <= 45; seed += 1) { // T-729：25 → 45（おすすめの声がけが変わって、ケチ進行の年が減ったため）
     let s = U.create({ seed });
     while (s.phase !== 'ending' && s.year <= 3) {
       // どの when も、企画書15.3 の「知らせだけ」になる時だけ true：予算会議・出演交渉（T-716。企画書16.8）を回したあと・好調のニュース・打診で8組そろったあと・全員が歌ったあと・
@@ -555,7 +555,8 @@ test('(5) おまかせの出演の要求の分：残りに収まる人がいな�
   assert.equal(pick((s) => (s.choices.sponsors = [])), null, '降りた会社の要求は見ない');
 });
 
-test('(5) おすすめの声がけは、出演の要求の足りない組の分だけ、残りの席を空けておく（人気の高い順だけで埋めない）', () => {
+test('(5) おすすめの声がけは、出演の要求の足りない組の分だけ、残りの席を空けておく（視聴率の見込みだけで埋めない）', () => {
+  let bound = 0;
   for (let seed = 1; seed <= 10; seed += 1) {
     const s = toPhase(Q, contract(QUIET, seed, ['s4']), 'booking');
     s.money.meeting = 40; // 予算では止まらない
@@ -564,6 +565,7 @@ test('(5) おすすめの声がけは、出演の要求の足りない組の分�
     // 人気の低いほうから5人だけが当てはまる
     const byPop = s.singers.slice().sort((a, b) => b.popularity - a.popularity);
     byPop.forEach((x, i) => (x.genre = i < byPop.length - 5 ? 'y00' : 'enka'));
+    byPop.slice(-5).forEach((x) => (x.reach = x.reach.map((v) => v * 0.2))); // T-729：見込みだけなら選ばれない人たちにする
     const picksIn = (state) => {
       const x = Object.assign({}, state, { booking: QUIET.booking.open(state, true) }); // T-716：候補も組み直す（企画書16.8）
       return Object.values(draftOf(Q, x));
@@ -572,10 +574,11 @@ test('(5) おすすめの声がけは、出演の要求の足りない組の分�
     const picks = picksIn(s);
     assert.ok(picks.length >= 5, `seed ${seed}`);
     assert.ok(short(picks) <= 8 - picks.length, `seed ${seed} ${short(picks)}`);
-    // 縛りがなければ、人気の高い順のまま（残りの席では埋まらない）
+    // 縛りがなければ、残りの席では埋まらない選び方をする年がある（T-729：人気の順で選ばなくなったので、いつもではない）
     const free = picksIn(Object.assign({}, s, { binds: [] }));
-    assert.ok(short(free) > 8 - free.length, `seed ${seed}`);
+    if (short(free) > 8 - free.length) bound += 1;
   }
+  assert.ok(bound >= 3, `${bound}`);
 });
 
 test('(5) おすすめのまま（actions の先頭）3年進めれば、守れる縛りは守られる：指名は破らず、降りられる年は5%以下', () => {
@@ -679,7 +682,7 @@ test('(6) 出演の要求の count は、打診の前は声がけした歌手を
   let some = 0;
   for (let seed = 1; seed <= 12; seed += 1) {
     const s = toPhase(Q, contract(QUIET, seed, ['s4']), 'offer');
-    const before = Object.assign(plain(s), { cast: [] }); // 打診を開く前の形（声がけは済み、出場者はまだいない）
+    const before = Object.assign(plain(s), { phase: 'year', cast: [] }); // 打診を開く前の形（声がけは済み、出場者はまだいない）
     const row = Q.view(before).policy.binds.find((b) => b.key === 'castCount');
     const booked = s.bookings.filter((b) => row.genres.includes(singerOf(s, b.singerId).genre)).length;
     assert.equal(row.count, booked, `seed ${seed}`);

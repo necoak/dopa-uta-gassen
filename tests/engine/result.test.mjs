@@ -713,37 +713,36 @@ function t108Values(c) {
   c.news.search.prob = 0.55;
   c.guest.options.find((o) => o.id === 'slugger').cost = 2.5;
   c.trouble.heavy.base = 0.0003;
-  t105Auto(c);
 }
 // T-120（D-034）でおまかせ（actions の先頭）が世代も見るようになり、選ぶ歌手（断られる回数＝乱数を引く回数、顔ぶれ）が変わった。
 // T-108 と同じ操作にするため、ここのエンジンはどれもおまかせの世代の分を 0（T-105 の選び方。T-120 の完了条件4 (d) で同じと確かめている）にする
-function t105Auto(c) {
-  c.offer.auto.generationPicks = 0;
+// T-729（企画書16.10）：人数を決める値（offer.auto.generationPicks）はなくなったので、世代の分の決め方そのものを外す
+function t105Auto(D) {
+  D.casting.generationPick = () => null;
+  return D;
 }
 // 固定の値は育成スピンのない暦（T-152 まで）で測った値。T-153〜T-700 のあいだは、育成スピンの予定のイベントを config から外して比べていた（noTrain）。
 // T-701（企画書16.1。D-073）で育成スピンがなくなったので、外さなくても固定の値と同じになる（乱数の引く順が T-152 の順に戻った）
 // T-602（15.1）：固定の値は顔ぶれ24組・出場12組で測った値なので、ここの3つのエンジンはどれも T-601 までの値（m5Values）を土台にする
 // T-717：頼む相手の範囲も、固定の値を測ったころ（どの頼める歌手にも頼める）に戻す（beforeCards）
 // （乱数の引く順は変えていない。「今の値」は、T-602 で動かした値のほかの今の値）
-const NO_SHORTFALL = beforeCards(engineWith((c) => {
+const NO_SHORTFALL = beforeCards(t105Auto(engineWith((c) => {
   m5Values(c);
   c.show.shortfall.strength = 0;
   t108Values(c);
   noAir(c); // T-722：空気の上乗せと裏番組は、固定の値を測ったころにない
-}));
+})));
 // 今の値のまま、取りこぼしの強さだけを 0 にしたエンジン（今の config で顔ぶれ・曲順・出来が同じときの、係数を掛ける前の平均）
-const NO_SHORTFALL_NOW = beforeCards(engineWith((c) => {
+const NO_SHORTFALL_NOW = beforeCards(t105Auto(engineWith((c) => {
   m5Values(c);
   c.show.shortfall.strength = 0;
-  t105Auto(c);
   noAir(c); // T-722：空気の上乗せは係数の外なので、係数だけを比べるときは止める
-}));
+})));
 // 今の値のまま、おまかせの世代の分だけ 0 にしたエンジン
-const NOW_T105_AUTO = beforeCards(engineWith((c) => {
+const NOW_T105_AUTO = beforeCards(t105Auto(engineWith((c) => {
   m5Values(c);
-  t105Auto(c);
   noAir(c);
-}));
+})));
 
 test('乱数の順：1年目の result までは T-108（43a2f5f）と同じ。結果の判定・nextYear・retire・toEnding・finish は乱数を引かない', () => {
   for (const [seed, want] of Object.entries(RNG_AT_43A2F5F)) {

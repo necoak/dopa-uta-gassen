@@ -1,6 +1,6 @@
 // 春の出演交渉の選び方（T-716 の1回目。企画書16.8「歌手選びは1枠3人まで」、D-086・D-087、docs/api.md 12.9、docs/backlog.md「T-716 の完了条件」2・3）。
 // 期待する決まりは企画書と docs/api.md の文から写す。確率・上乗せ・条件の数は仮なので config から読む。候補の約束 K1〜K5 の全探索は spring-rows-1・2.test.mjs。
-// (1) config　(2) 札を押す　(3) 列でまとめて選ぶ　(4) 枠・約束の見込み　(5) 候補は開いたときに1回だけ　(6) ひと言の札と急上昇　(7) 足りない年　(8) 保存
+// (1) config　(2) 札を押す　(3) 作戦でまとめて選ぶ（T-729 で、列でまとめて選ぶ操作から替わった）　(4) 枠・約束の見込み　(5) 候補は開いたときに1回だけ　(6) ひと言の札と急上昇　(7) 足りない年　(8) 保存
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -72,15 +72,15 @@ test('(1) config：5行（はじめの2組だけ3人から2人、ほかは1人�
 // (2) 札を押す（企画書16.8「もう一度押すと空き（9月に探す）」）
 // ---------------------------------------------------------------------------
 
-test('(2) 操作は 決めて先へ・札ごとに1つ・列3つ だけ（前の pickBooking・clearBooking はない）。画面に出る歌手は1行3人まで', () => {
+test('(2) 操作は 決めて先へ・札ごとに1つ・作戦3つ だけ（前の pickBooking・clearBooking はない）。画面に出る歌手は1行3人まで', () => {
   for (let seed = 1; seed <= 20; seed += 1) {
     const s = open(seed, []);
     const v = U.view(s);
     assert.ok(v.booking.rows.every((r) => r.cards.length <= 3));
     const cards = v.booking.rows.flatMap((r) => r.cards.map((c) => c.singerId));
-    assert.deepEqual(plain(U.actions(s)), plain([{ type: 'proceed' }, ...cards.map((singerId) => ({ type: 'toggleCandidate', singerId })), ...C.tiers.map((t) => ({ type: 'pickTier', tier: t.key }))]));
+    assert.deepEqual(plain(U.actions(s)), plain([{ type: 'proceed' }, ...cards.map((singerId) => ({ type: 'toggleCandidate', singerId })), ...['safe', 'rec', 'big'].map((tactic) => ({ type: 'pickTactic', tactic }))]));
     const out = v.singers.find((x) => !cards.includes(x.id));
-    for (const a of [{ type: 'toggleCandidate', singerId: out.id }, { type: 'pickBooking', slot: 'tori', singerId: cards[0] }, { type: 'clearBooking', slot: 'tori' }, { type: 'pickTier', tier: 'x' }]) assert.equal(U.apply(s, a).events[0].type, 'rejected');
+    for (const a of [{ type: 'toggleCandidate', singerId: out.id }, { type: 'pickBooking', slot: 'tori', singerId: cards[0] }, { type: 'clearBooking', slot: 'tori' }, { type: 'pickTier', tier: 'rival' }, { type: 'pickTactic', tactic: 'x' }, { type: 'pickTactic' }]) assert.equal(U.apply(s, a).events[0].type, 'rejected');
   }
 });
 
@@ -131,44 +131,25 @@ test('(2) 満杯の行で入れ替わるとき、指名の歌手は後回し（1
 });
 
 // ---------------------------------------------------------------------------
-// (3) 列でまとめて選ぶ（企画書16.8「列の見出しを押すと、その列でまとめて選べる（指名の枠はそのまま）」）
+// (3) 作戦でまとめて選ぶ（企画書16.10「まとめて選ぶボタンは作戦（手堅く・おすすめ・一発狙い）」。docs/api.md 12.11。組の決め方は tactics-t729.test.mjs）
 // ---------------------------------------------------------------------------
 
-test('(3) pickTier：全部の行でその段の札を選ぶ。はじめの2組の2人目は 本命→対抗・対抗→本命・大穴→対抗。その段がない行は1つ左の段。前の選び方によらない', () => {
-  const at = { favorite: 0, rival: 1, longshot: 2 };
+test('(3) pickTactic：全部の行が、開いたときに決めたその作戦の組になる。selected は行ごとに1つ。前の選び方によらない。押したあとは on', () => {
   for (let seed = 1; seed <= 20; seed += 1) {
-    const full = open(seed, []);
-    const short = plain(full); // 2枚・1枚の行を作る
-    for (const [key, n] of [['midpoint', 2], ['tori', 1], ['openers', 2]]) {
-      const r = rowOf(short, key);
-      r.cards = r.cards.slice(0, n);
-      r.picks = [];
-    }
-    for (const s of [full, short, unpick(U, full)]) {
-      for (const [tier, i] of Object.entries(at)) {
-        const r = step(s, { type: 'pickTier', tier });
-        assert.deepEqual(plain(r.events.map((e) => [e.type, e.what, e.value.row])), C.rows.map((x) => ['selected', 'booking', x.key]));
-        for (const row of r.state.booking.rows) {
-          const cards = ids(row);
-          const k = Math.min(i, cards.length - 1);
-          const second = k === 0 ? 1 : k - 1;
-          assert.deepEqual(plain(row.picks), row.key === 'openers' ? [cards[k], cards[second]] : [cards[k]], `seed ${seed} ${tier} ${row.key}`);
-          assert.deepEqual(plain(r.events.find((e) => e.value.row === row.key).value.picks), plain(row.picks));
-        }
-        assert.equal(Object.keys(draftOf(U, r.state)).length, 6);
+    const s = open(seed, seed % 2 ? ['s1', 's2'] : ['s3', 's4']);
+    for (const from of [s, unpick(U, s), step(s, { type: 'pickTactic', tactic: 'big' }).state]) {
+      for (const t of s.booking.tactics) {
+        const r = step(from, { type: 'pickTactic', tactic: t.key });
+        assert.deepEqual(plain(r.events), C.rows.map((x) => ({ type: 'selected', what: 'booking', value: { row: x.key, picks: plain(t.picks[x.key]) } })));
+        for (const row of r.state.booking.rows) assert.deepEqual(plain(row.picks), plain(t.picks[row.key]));
+        assert.deepEqual([plain(r.state.booking.tactics), r.state.rng], [plain(s.booking.tactics), s.rng]);
+        const v = U.view(r.state).booking;
+        const same = (x) => JSON.stringify(Object.values(x.picks).map((q) => q.slice().sort())) === JSON.stringify(Object.values(t.picks).map((q) => plain(q).sort()));
+        assert.deepEqual(plain(v.tactics.map((x) => x.on)), plain(v.tactics.map(same)), '同じ組なら、どれも on');
+        assert.ok(v.tactics.find((x) => x.key === t.key).on);
+        const card = r.state.booking.rows.find((x) => x.key === 'tori').cards.find((x) => !t.picks.tori.includes(x.singerId));
+        assert.ok(U.view(toggle(r.state, card.singerId)).booking.tactics.every((x) => x.key !== t.key || !x.on), '札を1枚替えたら on でない');
       }
-    }
-  }
-});
-
-test('(3) pickTier：選んでいる指名の歌手は残る（列で選んでも会社に降りられない）', () => {
-  for (let seed = 1; seed <= 20; seed += 1) {
-    const s = open(seed, ['s1', 's2']);
-    for (const t of C.tiers) {
-      const x = step(s, { type: 'pickTier', tier: t.key }).state;
-      assert.deepEqual(plain(U.view(x).booking.breaks), [], `seed ${seed} ${t.key}`);
-      assert.equal(U.view(x).booking.slots.filter((q) => q.nominatedBy).length, 2);
-      for (const r of x.booking.rows) assert.equal(r.picks.length, r.key === 'openers' ? 2 : 1);
     }
   }
 });
@@ -214,7 +195,7 @@ test('(4) demands：出演の要求ごとに、いま当てはまる組数と足
         const r = step(s, { type: 'proceed' });
         assert.ok(!r.events.some((e) => e.type === 'sponsorBroken' && e.bindKey === 'castCount'), '判定は発表の確定');
       }
-      const acts = U.actions(s).slice(1);
+      const acts = U.actions(s).filter((a) => a.type === 'toggleCandidate'); // T-729：作戦は約束を守る組だけなので、札だけを押す
       s = step(s, acts[Math.floor(rand(acts.length))]).state;
     }
   }
@@ -376,7 +357,7 @@ test('(8) 作り替えの前の版の保存から続けて、候補から選ん�
       assert.equal(s.grudges.length, 2);
       for (const g of s.grudges) assert.ok(!x.booking.rows.some((r) => ids(r).includes(g.singerId)));
     }
-    const end = run(step(x, { type: 'pickTier', tier: 'longshot' }).state, (q) => q.phase === 'result');
+    const end = run(step(x, { type: 'pickTactic', tactic: 'big' }).state, (q) => q.phase === 'result');
     const next = U.apply(end, U.actions(end)[0]).state;
     if (next.phase === 'ending') continue;
     assert.equal(next.year, s.year + 1);

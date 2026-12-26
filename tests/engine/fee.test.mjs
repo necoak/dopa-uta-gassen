@@ -20,7 +20,7 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const { loadEngine, m5Values } = require('../helpers/engine.js');
 const { dropPlan } = require('../helpers/plan.js'); // T-721（企画書16.9）
-const { beforeCards, withCard } = require('../helpers/offer.js'); // T-717：頼めるのは札の歌手だけ（企画書16.8）
+const { beforeCards, beforeForecast, withCard } = require('../helpers/offer.js'); // T-717：頼めるのは札の歌手だけ（企画書16.8）
 
 const Dopa = loadEngine();
 const U = Dopa.engine;
@@ -359,7 +359,7 @@ const CREATE_AT_00FE99F = {
 const sha16 = (v) => createHash('sha256').update(JSON.stringify(v)).digest('hex').slice(0, 16);
 
 // T-602（15.1）：固定の値は顔ぶれ24組で測った値なので、T-601 までの値（m5Values）のエンジンで create する（乱数の引く順は変えていない）
-const M5 = beforeCards(engineWith(m5Values)); // T-717：固定の値は、どの頼める歌手にも頼めたころの値
+const M5 = beforeForecast(beforeCards(engineWith(m5Values))); // T-717・T-729：固定の値は、どの頼める歌手にも頼めて、おまかせが世代を1人だけ見たころの値
 
 test('3 create の state は T-151 と同じ（歌手の個人差のキー feeJitter を除く）。相場は生まれの個人差の式どおり', () => {
   for (const [seed, want] of Object.entries(CREATE_AT_00FE99F)) {

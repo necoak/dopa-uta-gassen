@@ -350,15 +350,15 @@ test('(5) policy：どの phase でも出る。企画会議の前（plan のあ�
   }
 });
 
-test('(5) policy：例の形「企画：涙と感動の名曲（演歌×2）｜司会：早瀬あかり｜目標 xx.x%」', () => {
+test('(5) policy：例の形「企画：涙と感動の名曲（演歌×2）｜司会：湊川ことり｜目標 xx.x%」', () => {
   let s = untilPhase(offerPlan(U.create({ seed: 2 })), 'plan');
   s = U.apply(s, { type: 'pickTheme', theme: 'tear' }).state;
   s = U.apply(s, { type: 'pickHost', host: 'pop' }).state;
   s = U.apply(s, { type: 'proceed' }).state;
   const p = U.view(s).policy;
-  assert.equal(p.line, `企画：涙と感動の名曲（演歌×2）｜司会：早瀬あかり｜目標 ${s.target.toFixed(1)}%`);
+  assert.equal(p.line, `企画：涙と感動の名曲（演歌×2）｜司会：湊川ことり｜目標 ${s.target.toFixed(1)}%`);
   assert.deepEqual(plain(p.theme), { id: 'tear', name: '涙と感動の名曲', big: '演歌×2', text: '演歌・歌謡曲の歌手は、当たりの上乗せが2倍', favors: '演歌・歌謡曲', ...plain(Dopa.plan.bonusFor(s, 'tear')) });
-  assert.deepEqual(plain(p.host), { id: 'pop', name: '人気アナ 早瀬あかり' });
+  assert.deepEqual(plain(p.host), { id: 'pop', name: '人気アナ 湊川ことり' });
 });
 
 test('(5) policy：ケチ進行で司会を局アナに替えると、host と line が替わった司会になる。目標は年をまたいで view.target と同じ', () => {

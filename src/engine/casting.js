@@ -1,7 +1,7 @@
 'use strict';
 // 歌手の打診とお断り・出場歌手の発表の組み分け（企画書2節「1年の流れ」・3節「打診とお断り」、D-012・D-020、
 // docs/api.md 4節・5節・7節の offer・announce。T-105）。Dopa.casting。
-// 純粋な関数：DOM、localStorage、Date.now()、Math.random() に触らない。乱数は引かない（返事の抽選の乱数は uta.js が引いて answerOf に渡す）。
+// 純粋な関数：DOM、localStorage、Date.now()、Math.random() に触らない。乱数を引くのは打診1回（ask。渡された rng から1つ）とおまかせ（autoOffer。打診1回ごとに1つ）だけ（T-729 で uta.js から移した。引く順は同じ）。
 // 数値と文はすべて config（offer・announce・outlooks・cast・singer.statRange）から読む。
 //
 // state に入れる形（uta.js が持つ。JSON にできる素の値だけ）：
@@ -74,12 +74,14 @@
   // T-704（企画書16.3）：今年声がけを取り消した歌手も入れない（その年はもう頼めない。代役の候補・ケチ進行の替わりの歌手にもならない）
   // T-705（企画書16.7）：引退を宣言して、ほかの場で最後を迎える歌手（growth.isAway）も入れない
   // T-706（企画書16.5）：今年、活動自粛になった歌手（trouble.isSuspended）も入れない（打診の前に声がけから外れた歌手に、打診で頼み直せないように）
+  // T-729：見込み（forecast.js）が何百回も呼ぶので、歌手ごとに一覧を見直さず、はじめに1つにまとめる
   casting.available = function (state) {
-    const dropped = (state.dropouts || []).map((d) => d.singerId);
-    const cutOut = state.offers.cutOut || [];
-    return state.singers.filter(
-      (s) => !casting.isCast(state, s.id) && !state.offers.declined.includes(s.id) && !dropped.includes(s.id) && !cutOut.includes(s.id) && !Dopa.booking.isBooked(state, s.id) && !Dopa.booking.isReleased(state, s.id) && !Dopa.growth.isAway(state, s.id) && !Dopa.trouble.isSuspended(state, s.id),
-    );
+    const out = new Set(state.offers.declined);
+    for (const c of state.cast) out.add(c.id);
+    for (const d of state.dropouts || []) out.add(d.singerId);
+    for (const id of state.offers.cutOut || []) out.add(id);
+    for (const b of state.bookings || []) out.add(b.singerId);
+    return state.singers.filter((s) => !out.has(s.id) && !Dopa.booking.isReleased(state, s.id) && !Dopa.growth.isAway(state, s.id) && !Dopa.trouble.isSuspended(state, s.id));
   };
 
   // 代役（trouble.candidates）とケチ進行の替わり（money.js の singerPairs）になれる歌手：頼める歌手のうち、引退を宣言していない歌手（T-705）
@@ -102,7 +104,7 @@
   // 札にいなければ入れる（頼んだ覚えのない調整費・撤退を出さないため）。state.offers.rows を書き換える（呼んだ側は複製した state を渡す）
   casting.stockAuto = function (state) {
     const ok = isStandIn(state);
-    for (const { bind } of Dopa.cards.plan(state, casting.standIns(state)).want) Dopa.cards.bring(state, (s) => ok(s) && Dopa.binds.counts(bind, s));
+    if (Dopa.binds.lacks(state).length) for (const { bind } of Dopa.cards.plan(state, casting.standIns(state)).want) Dopa.cards.bring(state, (s) => ok(s) && Dopa.binds.counts(bind, s));
     Dopa.cards.bring(state, ok);
   };
 
@@ -204,62 +206,17 @@
     return 'accept';
   };
 
-  // 届いていない世代（generations の並びの番号の配列）：出場者（承諾した歌手）の届き方 Dopa.show.coverage が
-  // show.shortfall.need に満たない世代（世代の取りこぼしの係数と同じ物差し。docs/api.md 5節の T-120 の段落）
-  casting.lacking = function (state) {
-    return below(Dopa.show.coverage(state));
-  };
-
-  function below(cov) {
-    const need = Dopa.config.show.shortfall.need;
-    const out = [];
-    cov.forEach((v, g) => {
-      if (v < need) out.push(g);
-    });
-    return out;
-  }
-
-  // 見込みの届き方（[数]。generations の並び）：いまの出場者の届き方に、ふつうの決め方（人気 ÷ ギャラの高い順）で
-  // 残りの枠 − 1 人（いま選ぶ1人の分を除く）を埋めたときの歌手（みな承諾したとして。残りの予算に収まる歌手だけを、収まるあいだ）の reach を足したもの。
-  // おまかせの世代の分が「おまかせのままだと届かない世代」をねらうための物差し（T-120。docs/api.md 5節の暫定の式を変えたところ）。乱数を引かない
-  casting.outlookCoverage = function (state) {
-    const cov = Dopa.show.coverage(state).slice();
-    let left = Dopa.money.left(state.money);
-    let slots = casting.need() - state.cast.length - 1;
-    const pool = autoPool(state).slice().sort(byValue(indexOf(state)));
-    for (const s of pool) {
-      if (slots <= 0) break;
-      const amount = casting.amountOf(s, 'standard');
-      if (amount > left) continue;
-      left -= amount;
-      slots -= 1;
-      cov.forEach((v, g) => {
-        cov[g] = v + (s.reach[g] || 0);
-      });
-    }
-    return cov;
-  };
-
-  // 世代の分がねらう世代：見込みの届き方（outlookCoverage）が need に満たない世代
-  casting.outlookLacking = function (state) {
-    return below(casting.outlookCoverage(state));
-  };
-
-  // 足りない量の減り：Σ_g min(reach[g], need − 届き方_g)。g は世代の分がねらう世代（outlookLacking）、届き方はいまの出場者の届き方。
-  // 式はここだけに置き、generationPick もこれを呼ぶ（宿題 H-021。T-204）。乱数を引かない
-  casting.shortfallCut = function (state, singer) {
-    const need = Dopa.config.show.shortfall.need;
+  // その歌手が入ると、いまの出場者の「世代の取りこぼし」の足りなさ（show.lackOf。視聴率の係数と同じ物差し）がどれだけ減るか。乱数を引かない
+  casting.lackCut = function (state, singer) {
     const cov = Dopa.show.coverage(state);
-    let cut = 0;
-    for (const g of casting.outlookLacking(state)) cut += Math.min(singer.reach[g] || 0, need - cov[g]);
-    return cut;
+    return Dopa.show.lackOf(cov) - Dopa.show.lackOf(cov.map((v, g) => v + (singer.reach[g] || 0)));
   };
 
-  // おまかせ（autoOffer）が次に打診する歌手（docs/api.md 5節。9.5節の balanced（全員を届く世代の埋まり具合 × 重みで選ぶ）とは違う選び方）。
-  // T-717：選ぶのは頼める札の歌手だけ（autoPool）。
+  // おまかせ（autoOffer）が次に打診する歌手（autoNext。企画書16.10「おまかせとおすすめは、足りない世代を埋める人から選ぶ」。docs/api.md 12.11。T-729）：
+  // 約束の分（demandPick）→ 足りない世代があるあいだはずっと世代の分（generationPick）→ ふつうの決め方（autoPick）。1手ごとに決め直す。どれも乱数を引かない。
+  // T-717：選ぶのは頼める札の歌手だけ（autoPool）。9.5節の balanced（全員を届く世代の埋まり具合 × 重みで選ぶ）とは違う選び方。
   // ふつうの決め方（T-105）：頼める札の歌手のうち、相場どおりの額が残りの予算に収まる歌手の中で、人気 ÷ ギャラの高い順（同じなら人気の高い順、顔ぶれの並び）。
-  // 収まる歌手がいなければ、いちばん安い歌手（同じなら人気の高い順、顔ぶれの並び。予算を超えてよい）。頼める歌手がいなければ null。
-  // 世代の分の決め方は下の generationPick（どちらで選ぶかは uta.js の doAutoOffer が決める）。乱数を引かない
+  // 収まる歌手がいなければ、いちばん安い歌手（同じなら人気の高い順、顔ぶれの並び。予算を超えてよい）。頼める歌手がいなければ null
   casting.autoPick = function (state) {
     return pickFrom(state, autoPool(state));
   };
@@ -273,37 +230,154 @@
     return list.slice().sort((a, b) => casting.amountOf(a, 'standard') - casting.amountOf(b, 'standard') || b.popularity - a.popularity || index[a.id] - index[b.id])[0];
   }
 
+  const EPS = 1e-9; // 同じ数とみなす幅（計算の誤差。ゲームの数値ではない）
+
   // 出演の要求の分（T-707。企画書15.6・D-065 (6)「おまかせの打診は、出演の要求も見る」）：契約した会社の出演の要求にまだ足りない組があるとき、
-  // 当てはまる歌手の中からふつうの決め方で選ぶ（残りに収まる人がいなければ、その中のいちばん安い人。協賛を失うより安い）。
-  // 見る要求は、残りの枠と頼める歌手（引退を宣言した歌手のほか）で、いまから果たせるものだけ（cards.plan）。2つに当てはまる歌手がいれば、その人たちから選ぶ。
-  // 足りない要求がない・もう満たせないときは null（ふつうの決め方で選ぶ）。乱数を引かない
+  // 当てはまる歌手の中から、足りない世代の減り（lackCut）の大きい順に選ぶ（同じならふつうの決め方。残りに収まる人がいなければ、その中のいちばん安い人。
+  // 協賛を失うより安い）。見る要求は、残りの枠と頼める歌手（引退を宣言した歌手のほか）で、いまから果たせるものだけ（cards.plan）。2つに当てはまる歌手がいれば、
+  // その人たちから選ぶ。足りない要求がない・もう満たせないときは null。乱数を引かない
   casting.demandPick = function (state) {
+    if (!Dopa.binds.lacks(state).length) return null;
     const { want } = Dopa.cards.plan(state, casting.standIns(state));
     const pool = Dopa.cards.asks(state).filter(isStandIn(state));
     const hits = (s) => want.filter((x) => Dopa.binds.counts(x.bind, s)).length;
     const most = Math.max(0, ...pool.map(hits));
-    return most ? pickFrom(state, pool.filter((s) => hits(s) === most)) : null;
+    return most ? pickFrom(state, topCut(state, pool.filter((s) => hits(s) === most))) : null;
   };
 
-  // 世代の分の決め方で選ぶ歌手（D-034・T-120）：いまの出場者で届いていない世代（lacking）があるとき、残りに収まる頼める札の歌手のうち、
-  // 足りない量の減り（shortfallCut）がいちばん大きい歌手（同じならふつうの決め方の並び）。
-  // 選べないとき（届いていない世代がない、残りに収まる歌手がいない、見込みでは届かない世代がない、減りがみな 0）は null（ふつうの決め方で選ぶ）
-  casting.generationPick = function (state) {
-    if (!casting.lacking(state).length) return null;
+  // list のうち残りに収まる人の中で、足りない世代の減りがいちばん大きい人たち（収まる人がいなければ list のまま）
+  function topCut(state, list) {
     const left = Dopa.money.left(state.money);
-    const fits = autoPool(state).filter((s) => casting.amountOf(s, 'standard') <= left);
-    if (!fits.length) return null;
+    const fits = list.filter((s) => casting.amountOf(s, 'standard') <= left).map((s) => ({ s, cut: casting.lackCut(state, s) }));
+    if (!fits.length) return list;
+    const most = Math.max(...fits.map((x) => x.cut));
+    return fits.filter((x) => x.cut >= most - EPS).map((x) => x.s);
+  }
+
+  // 世代の分（docs/api.md 12.11。T-729）：いまの出場者で足りない世代があるとき、札の中で、残りの行が全員受けたときに足りなさ（show.lackOf）がいちばん
+  // 小さくなる組（1行に1人。合計が予算の残りに収まる組だけ。同じ足りなさなら、前の行から人気 ÷ ギャラの高い人）を考え、その組の中で足りなさの減りがいちばん
+  // 大きい人（断られても、まだ替えがきく）。足りない世代がない・収まる組がない・減る人がいないときは null（ふつうの決め方で選ぶ。
+  // 収まる組がないほど予算が少ない年に、1人なら収まる人から減りの大きい順に頼むと、あとの行が安い人だけになって、かえって足りない世代が増える。T-729 で測った）。
+  // 引退を宣言した歌手には、ほかに頼める人がいるあいだ頼まない（その人しかいない行は、組に入れない）
+  casting.generationPick = function (state) {
+    const base = Dopa.show.coverage(state);
+    if (!(Dopa.show.lackOf(base) > EPS)) return null;
+    const pool = autoPool(state);
     const value = byValue(indexOf(state));
-    let best = null;
-    let bestCut = 0;
-    for (const s of fits) {
-      const cut = casting.shortfallCut(state, s);
-      if (cut > bestCut || (best && cut === bestCut && value(s, best) < 0)) {
-        best = s;
-        bestCut = cut;
-      }
+    const rows = Dopa.cards
+      .askRows(state)
+      .map((list) => list.filter((s) => pool.includes(s)).sort(value).map((s) => ({ s, amount: casting.amountOf(s, 'standard') })))
+      .filter((list) => list.length);
+    // rest[i]：i 番目からあとの行で、世代ごとにいちばん届く人を足した数（これ以上は減らない）と、いちばん安い額の合計。見込みのない枝を先に切る
+    const rest = [{ cov: base.map(() => 0), amount: 0 }];
+    for (const list of rows.slice().reverse()) {
+      const next = rest[0];
+      rest.unshift({ cov: next.cov.map((v, g) => v + Math.max(...list.map((x) => x.s.reach[g]))), amount: next.amount + Math.min(...list.map((x) => x.amount)) });
     }
-    return best;
+    const left = Dopa.money.left(state.money);
+    let best = null;
+    const chosen = [];
+    const walk = (i, cov, paid) => {
+      if (paid + rest[i].amount > left + EPS) return;
+      if (i === rows.length) {
+        const lack = Dopa.show.lackOf(cov);
+        if (!best || lack < best.lack - EPS) best = { lack, list: chosen.slice() };
+        return;
+      }
+      if (best && Dopa.show.lackOf(cov.map((v, g) => v + rest[i].cov[g])) >= best.lack - EPS) return;
+      for (const x of rows[i]) {
+        chosen.push(x.s);
+        walk(i + 1, cov.map((v, g) => v + x.s.reach[g]), paid + x.amount);
+        chosen.pop();
+      }
+    };
+    walk(0, base, 0);
+    if (!best) return null;
+    const cuts = best.list.map((s) => ({ s, cut: casting.lackCut(state, s) })).sort((a, b) => (Math.abs(b.cut - a.cut) > EPS ? b.cut - a.cut : value(a.s, b.s)));
+    return cuts.length && cuts[0].cut > EPS ? cuts[0].s : null;
+  };
+
+  // おまかせが次に頼む歌手（札に要る人がいなければ、先に1枚入れる。state.offers.rows を書き換えうる＝呼んだ側は複製した state を渡す）。いなければ null
+  casting.autoNext = function (state) {
+    casting.stockAuto(state);
+    return casting.demandPick(state) || casting.generationPick(state) || casting.autoPick(state);
+  };
+
+  // ---------------------------------------------------------------------------
+  // 打診1回・おまかせ（uta.js の操作と、見込み（forecast.js）が同じ関数を使う。どれも state を書き換える：呼んだ側は複製した state を渡す）
+  // ---------------------------------------------------------------------------
+
+  // 承諾した歌手を出場者に入れ、ギャラを使ったお金に入れる（extra は一緒に払う行）。T-705（企画書16.5）：引退を宣言した歌手なら、どの提示で
+  // 受けても、この番組が引退の場（ラストステージ）になる
+  // T-717：その歌手の札の行が決まり、最初の曲順ではその位置に立つ（place。cards.js）
+  casting.accept = function (state, singer, amount, feeKey, extra) {
+    const label = Dopa.calendar.fill(Dopa.config.money.lineLabels.singer, { name: singer.name });
+    const entry = { id: singer.id, fee: amount, feeKey, team: null };
+    state.cast.push(entry);
+    entry.place = Dopa.cards.fill(state, singer.id);
+    state.money = Dopa.money.withLines(state.money, [], [{ key: 'singer', id: singer.id, label, value: amount }].concat(extra || []));
+    delete state.offers.holds[singer.id];
+    state.retiring = state.retiring.map((x) => (x.singerId === singer.id ? Object.assign({}, x, { lastStage: true }) : x));
+  };
+
+  // 打診1回（返事のスロット。rng から1つ引く）。承諾した歌手の提示した額は、その場で使ったお金に入る（予算を超えてもよい。docs/api.md 4.4節）。
+  // 戻り：{ singerId, fee, amount, p, answer }（イベント offered の中身）
+  casting.ask = function (state, rng, singer, feeKey) {
+    const ref = casting.refusal(state, singer, feeKey);
+    const hold = casting.holdChance(state, singer);
+    const answer = casting.answerOf(rng.next(), ref.p, hold);
+    if (answer === 'accept') {
+      casting.accept(state, singer, ref.amount, feeKey);
+    } else if (answer === 'decline') {
+      state.offers.declined.push(singer.id);
+      delete state.offers.holds[singer.id];
+    } else {
+      state.offers.holds[singer.id] = (state.offers.holds[singer.id] || 0) + 1;
+    }
+    Dopa.cards.settle(state); // T-717：行の札が尽きたら次の3人（cards.js の F1〜F4。乱数なし）
+    state.offers.last = { singerId: singer.id, answer };
+    return { singerId: singer.id, fee: feeKey, amount: ref.amount, p: ref.p, answer };
+  };
+
+  // 無理な演出を約束して頼む（T-705。企画書16.5。docs/api.md 12.4 (x5)）：相場どおりのギャラと演出の代金を払い、必ず承諾する（乱数を引かない）。
+  // 戻り：farewellStageOf の形
+  casting.askFarewellStage = function (state, singer) {
+    const x = casting.farewellStageOf(state, singer);
+    const label = Dopa.calendar.fill(Dopa.config.money.lineLabels.farewellStage, { name: singer.name });
+    casting.accept(state, singer, x.fee, 'standard', [{ key: 'farewellStage', id: singer.id, label, value: x.cost }]);
+    Dopa.cards.settle(state);
+    state.offers.last = { singerId: singer.id, answer: 'accept' };
+    return x;
+  };
+
+  // おまかせ：そろうまで打診を続ける（返事の抽選はある。docs/api.md 4.1節）。頼める歌手は残りの枠より少なくならず、保留は1人に holdLimit 回までなので、
+  // 必ずそろう（頭の注）。選び方のために乱数を引かない（打診1回で1つ）。onAsk は打診1回ごとに ask の戻りで呼ぶ（省いてよい）
+  casting.autoOffer = function (state, rng, onAsk) {
+    while (state.cast.length < casting.need()) {
+      const singer = casting.autoNext(state);
+      if (!singer) break;
+      const asked = casting.ask(state, rng, singer, 'standard');
+      if (onAsk) onAsk(asked);
+    }
+  };
+
+  // 打診を試すための写し（casting・cards・money.applyCut が書き換える所だけを複製する。ほかは渡した state と同じものを指す）
+  casting.draftState = function (state) {
+    const o = state.offers;
+    return Object.assign({}, state, {
+      cast: state.cast.map((c) => Object.assign({}, c)),
+      choices: Object.assign({}, state.choices),
+      offers: Object.assign({}, o, { declined: o.declined.slice(), holds: Object.assign({}, o.holds), rows: (o.rows || []).map((r) => Object.assign({}, r, { cards: r.cards.slice() })) }),
+    });
+  };
+
+  // 打診の行ごとの、おまかせが決めるつもりの歌手（全員が受けたとき。{ <行のキー>: singerId }。決まった行は入らない。view の offer.rows[].recommended。T-729）
+  casting.autoPlan = function (state) {
+    const s = casting.draftState(state);
+    casting.autoOffer(s, { next: () => 1 }); // 1 はどの確率にも当たらない＝全員が承諾する
+    const out = {};
+    for (const r of state.offers.rows) if (!r.filledBy) out[r.key] = s.offers.rows.find((x) => x.key === r.key).filledBy;
+    return out;
   };
 
   function indexOf(state) {

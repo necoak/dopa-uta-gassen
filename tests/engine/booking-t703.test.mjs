@@ -89,7 +89,6 @@ test('(1) config：枠は6つで曲順の前から、日付は 企画 5/12 → �
   assert.equal(config.booking.slots.find((x) => x.key === 'feature').label, 'イベント枠');
   assert.equal(config.booking.depositRate, 0.3);
   assert.ok(config.booking.totalRate > config.booking.depositRate && config.booking.totalRate < 1);
-  assert.ok(config.booking.share > 0 && config.booking.share <= 1);
   const s = toPhase(U, 1, 'booking');
   assert.equal(C.dateLabel(s.day), '5月26日');
   assert.ok(s.done.includes('plan') && s.done.includes('sponsor'));
@@ -134,7 +133,7 @@ test('(2) 全部空けても進める：お金は動かず、bookings は空、�
 });
 
 test('(2) 声がけの操作は phase booking だけ。でたらめに選んでも、出した操作は断られず、1組は1つの枠まで・枠は6つまで', () => {
-  for (const type of ['toggleCandidate', 'pickTier']) assert.equal(U.apply(U.create({ seed: 1 }), { type, tier: 'longshot', singerId: 'sg1' }).events[0].type, 'rejected');
+  for (const type of ['toggleCandidate', 'pickTactic']) assert.equal(U.apply(U.create({ seed: 1 }), { type, tactic: 'rec', singerId: 'sg1' }).events[0].type, 'rejected');
   const E = FREE.engine;
   for (let seed = 1; seed <= 20; seed += 1) {
     const rand = lcg(seed);
@@ -474,7 +473,8 @@ test('(6) 開いたときにおすすめが選ばれていて、主ボタン1回
     const s = toPhase(U, seed, 'booking');
     const v = U.view(s).booking;
     assert.deepEqual(plain(U.actions(s)[0]), { type: 'proceed' });
-    assert.deepEqual(plain(v.recommended.picks), Object.fromEntries(s.booking.rows.filter((r) => r.picks.length).map((r) => [r.key, plain(r.picks)])), `seed ${seed}`);
+    assert.deepEqual(plain(v.recommended.picks), Object.fromEntries(s.booking.rows.map((r) => [r.key, plain(r.picks)])), `seed ${seed}`);
+    assert.deepEqual(plain(v.recommended.picks), plain(v.tactics.find((x) => x.key === 'rec').picks), 'おすすめ＝作戦の「おすすめ」（T-729）');
     assert.ok(v.recommended.reason.length > 0 && Array.from(v.recommended.reason).length <= 40 && !/[{}]/.test(v.recommended.reason));
     assert.equal(U.view(s).notice, null, '選択の画面なので、知らせだけの印は出ない');
     assert.ok(v.leftAfter >= 0, `seed ${seed}`);
@@ -482,74 +482,44 @@ test('(6) 開いたときにおすすめが選ばれていて、主ボタン1回
   }
 });
 
-// T-721（企画書16.9）：企画の決まりは止めて、イベント枠に合う相手のいる企画の年で見る（当たりなしの札を後回しにすることは plan-t721.test.mjs）
-test('(6) おすすめの決まり（企画書16.8・D-076 (1)）：イベント枠は企画に合う歌手のうちいちばん人気の高い人、ほかの行は人気の高い順に選べる数まで（払える範囲で切れず、契約がないとき）', () => {
-  const D = engineWith((c) => {
-    noRules(quiet(c) || c);
-    c.booking.share = 1; // 払える範囲で切れないようにして、並びだけを見る
-    c.budgetMeeting.amounts = c.budgetMeeting.amounts.map(() => 40);
-  });
-  for (let seed = 1; seed <= 30; seed += 1) {
-    let s = toPhase(D.engine, seed, 'sponsor');
-    for (const id of s.draft.sponsors.slice()) s = step(D.engine, s, { type: 'toggleSponsor', sponsor: id }).state;
-    s = run(D.engine, step(D.engine, s, { type: 'proceed' }).state, (x) => x.phase === 'booking');
-    const v = D.engine.view(s);
-    const want = {};
-    for (const r of cardsOf(v)) want[r.key] = (r.key === 'feature' ? [r.cards.find((x) => x.themeFit)] : r.cards.slice(0, r.take)).map((x) => x.id);
-    assert.deepEqual(plain(v.booking.recommended.picks), plain(want), `seed ${seed}`);
-    assert.deepEqual([want.openers.length, want.ootori.length], [2, 1]);
-  }
-});
-
-test('(6) 使える額（予算の合計 × share）に収まる人がいない行は、いちばん安い人が予算の残りに収まればその人、収まらなければ空ける。1組も収まらなければ見送る（理由の文が替わる）', () => {
-  const E = engineWith((c) => noRules(quiet(c) || c)).engine; // T-721：合う相手のいる企画の年
-  const seen = { over: 0, empty: 0, none: 0 };
+// T-729（企画書16.10。docs/api.md 12.11 の T3）：人気の高い順に「使える額」まで選ぶ決まりは、作戦の「おすすめ」に替わった（どの組を選ぶかは tactics-t729.test.mjs）。
+// ここでは、前からの「残りで払える」「払えない行は空ける」「1組も収まらなければ見送る（理由の文が替わる）」を見る
+test('(6) 予算の残りで全部の行を埋められない年は、収まるいちばん多い数だけ選んで、ほかの行を空ける。1組も収まらなければ見送る（理由の文が替わる）。3つの作戦とも', () => {
+  const E = engineWith((c) => noRules(quiet(c) || c)); // T-721：合う相手のいる企画の年
+  const seen = { full: 0, empty: 0, none: 0 };
   for (let seed = 1; seed <= 20; seed += 1) {
-    const base = plain(toPhase(E, seed, 'booking'));
+    const base = plain(toPhase(E.engine, seed, 'booking'));
     base.binds = []; // 指名・出演の要求のない年の決め方だけを見る
     for (const rest of [8, 4, 3, 2.4, 1.8, 1.2, 0.6, 0]) {
       const s = plain(base);
-      s.money.meeting = r1(s.money.meeting - E.view(s).budget.left + rest);
-      const v = E.view(s);
-      const share = Math.min(r1(v.budget.total * config.booking.share), v.budget.left);
+      s.money.meeting = r1(s.money.meeting - E.engine.view(s).budget.left + rest);
+      s.booking = E.booking.open(s, true); // 残りを変えて、開き直す
+      const v = E.engine.view(s);
       const rows = cardsOf(v);
-      const want = {};
-      let paid = 0;
-      const take = (r, x) => {
-        want[r.key] = (want[r.key] || []).concat([x.id]);
-        paid = r1(paid + x.cost);
-      };
-      const feature = rows.find((r) => r.key === 'feature');
-      const star = feature.cards.find((x) => x.themeFit && r1(paid + x.cost) <= share);
-      if (star) take(feature, star);
-      for (const r of rows.slice().reverse()) {
-        for (let k = (want[r.key] || []).length; k < r.take; k += 1) {
-          const list = r.cards.filter((x) => !(want[r.key] || []).includes(x.id));
-          const x = list.find((y) => r1(paid + y.cost) <= share);
-          const cheap = list.reduce((a, b) => (b.cost < a.cost ? b : a));
-          if (x) take(r, x);
-          else if (r1(paid + cheap.cost) <= v.budget.left) {
-            take(r, cheap);
-            seen.over += 1;
-          } else seen.empty += 1;
-        }
+      // 収まる数の上限：行ごとに安いほうから選べる数だけ取り、全部を安い順に足していく
+      let most = 0;
+      let sum = 0;
+      for (const cost of rows.flatMap((r) => r.cards.map((x) => x.cost).sort((a, b) => a - b).slice(0, r.take)).sort((a, b) => a - b)) if (r1(sum + cost) <= rest) [sum, most] = [r1(sum + cost), most + 1];
+      for (const x of v.booking.tactics) {
+        const cards = rows.flatMap((r) => x.picks[r.key].map((id) => r.cards.find((c) => c.id === id)));
+        assert.equal(cards.length, most, `seed ${seed} 残り ${rest} ${x.key}`);
+        assert.ok(r1(cards.reduce((a, c) => a + c.cost, 0)) <= rest, `seed ${seed} 残り ${rest} ${x.key}`);
       }
-      assert.deepEqual(plain(v.booking.recommended.picks), Object.fromEntries(rows.filter((r) => want[r.key]).map((r) => [r.key, want[r.key]])), `seed ${seed} 残り ${rest}`);
-      assert.equal(v.booking.recommended.reason, config.booking.texts[Object.keys(want).length ? 'recommend' : 'recommendNone']);
-      if (!Object.keys(want).length) seen.none += 1;
+      assert.equal(v.booking.recommended.reason, config.booking.texts[most ? 'recommend' : 'recommendNone']);
+      seen[most === 6 ? 'full' : most ? 'empty' : 'none'] += 1;
     }
   }
-  assert.ok(seen.over > 10 && seen.empty > 10 && seen.none >= 20, JSON.stringify(seen));
+  assert.ok(seen.full > 20 && seen.empty > 20 && seen.none >= 20, JSON.stringify(seen));
 });
 
 test('(6) おすすめは sim の AI の決め方（config.sim・sim.js）を読まない', () => {
-  const code = readFileSync(`${ENGINE_DIR}/booking.js`, 'utf8').split('\n').map((x) => x.replace(/(^|\s)\/\/.*$/, '')).join('\n');
+  const code = ['booking.js', 'forecast.js'].map((f) => readFileSync(`${ENGINE_DIR}/${f}`, 'utf8')).join('\n').split('\n').map((x) => x.replace(/(^|\s)\/\/.*$/, '')).join('\n');
   assert.ok(!/\bsim\b/.test(code));
   const D = engineWith((c) => {
     c.sim = null;
   });
   const s = toPhase(U, 3, 'booking');
-  assert.deepEqual(plain(D.booking.recommend(s)), plain(B.recommend(s)));
+  assert.deepEqual(plain(D.booking.open(s, true)), plain(B.open(s, true)));
 });
 
 // ---------------------------------------------------------------------------
@@ -563,7 +533,7 @@ test('(7) view.booking と singers[].booked の形（docs/api.md 12.9）。phase
   const [a, b] = s.singers.map((x) => x.id);
   s = choose(U, s, { ootori: a, opener1: b });
   const v = U.view(s);
-  assert.deepEqual(Object.keys(v.booking), ['stage', 'tiers', 'bonus', 'rows', 'spins', 'hits', 'demands', 'slots', 'totals', 'leftAfter', 'breaks', 'leftAfterBreaks', 'recommended', 'blockers']);
+  assert.deepEqual(Object.keys(v.booking), ['stage', 'tiers', 'bonus', 'rows', 'spins', 'hits', 'demands', 'slots', 'totals', 'leftAfter', 'breaks', 'leftAfterBreaks', 'tactics', 'recommended', 'blockers']);
   assert.deepEqual([v.booking.stage, v.booking.spins, v.booking.hits], ['pick', null, null]);
   assert.deepEqual(plain(v.booking.tiers), config.booking.tiers.map((t) => ({ key: t.key, label: t.label, off: false }))); // T-721（docs/api.md 12.10）
   assert.deepEqual(plain(v.booking.bonus), { need: 4, value: 1.5, got: null });
@@ -577,7 +547,7 @@ test('(7) view.booking と singers[].booked の形（docs/api.md 12.9）。phase
   for (const r of v.booking.rows) {
     assert.deepEqual(Object.keys(r), ['key', 'label', 'note', 'take', 'cards']);
     for (const [i, c] of r.cards.entries()) {
-      assert.deepEqual(Object.keys(c), ['singerId', 'tier', 'prob', 'value', 'labels', 'deposit', 'rest', 'picked', 'slot', 'nominatedBy', 'demandedBy']);
+      assert.deepEqual(Object.keys(c), ['singerId', 'tier', 'prob', 'value', 'fit', 'reach', 'labels', 'deposit', 'rest', 'cost', 'picked', 'slot', 'nominatedBy', 'demandedBy']);
       const t = config.booking.tiers[i];
       assert.deepEqual([c.tier, c.prob, c.value], [t.key, t.prob, t.value]);
       const q = B.quote(singerOf(s, c.singerId));

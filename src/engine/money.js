@@ -219,6 +219,13 @@
     return { ids, reason: recText(ids.length ? 'stage' : 'stageNone') };
   };
 
+  // 演出 ids（config の並び）を発注したあとの money（新しいオブジェクト）。確定（uta.js の closeStage）と見込み（forecast.js）が同じ関数を使う
+  money.withStage = function (state, ids) {
+    const label = Dopa.config.money.lineLabels.stage;
+    const lines = ids.map(money.stageOption).map((x) => ({ key: 'stage', id: x.id, label: Dopa.calendar.fill(label, { name: x.name }), value: Dopa.plan.stagePrice(state, x) }));
+    return money.withLines(state.money, [], lines);
+  };
+
   // ---------------------------------------------------------------------------
   // 急な話（企画書2節「勝手に起きるもの」、D-021、docs/api.md 7節 guest。T-106）。乱数を引かない
   // ---------------------------------------------------------------------------
@@ -426,6 +433,21 @@
       state.borrow = round((state.borrow || 0) + opt.ref.amount);
     }
     state.money = { decided: m.decided, meeting: m.meeting, adjust, spend };
+  };
+
+  // おまかせで削る：いまの削り方の先頭を、残りが0以上になるまで1つずつ実行する（cut(opt) が実行。省けば applyCut。state を書き換える）。
+  // autoCut の操作（uta.js の doAutoCut）と見込み（forecast.js）が同じ関数を使う
+  // ほかの削り方がなければ cutOptions の先頭は borrow（不足分をちょうど前借りして残りは 0）なので、かならず終わる。
+  // 念のため、1つ削っても残りが増えなかったら止める（そのときは cut に残り、ふつうの削り方を選べる）
+  money.cutAll = function (state, cut) {
+    while (money.left(state.money) < 0) {
+      const before = money.left(state.money);
+      const first = money.cutOptions(state)[0];
+      if (!first) break;
+      if (cut) cut(first);
+      else money.applyCut(state, first);
+      if (!(money.left(state.money) > before)) break;
+    }
   };
 
   // 歌手ごとに払う行のキー（行の id が歌手の id）

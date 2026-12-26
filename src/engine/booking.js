@@ -13,10 +13,11 @@
 //   grudges  = [{ singerId, year }]                                     約束を破られた（外された）歌手と、その年（T-704。年をまたいで残す）。
 //              その年は、もう頼めない（casting.available）。翌年は、声がけで選べず（holdsGrudge）打診も断りやすい（casting.refusal）。
 //              その次の年には効かず、年をまたぐときに消す（carryGrudges。growth.nextYear が呼ぶ）
-//   booking  = { stage: 'pick' | 'spun', rows: [{ key, cards: [{ singerId, tier }], picks: [singerId] }], spins: [spin] | null } | null
+//   booking  = { stage: 'pick' | 'spun', rows: [{ key, cards: [{ singerId, tier }], picks: [singerId] }], tactics: [{ key, picks }], spins: [spin] | null } | null
 //              phase booking のあいだだけ（T-716。企画書16.8。docs/api.md 12.9）。rows は開いたときに1回だけ決める今年の候補（candidates。
 //              選んでいる途中で変わらない）で、並びは config.booking.rows、cards は行の中の人気の高い順、picks は選んだ順。
-//              stage は、1回目の proceed で回すと 'spun'（もう選び直せない）。spins はそのときに決めた結果で、選んだ歌手ごとに1つ（当たりなしの札の歌手は回さないので、ない。T-721）、回る順（枠の並び＝曲順の前から）：
+//              tactics（T-729。企画書16.10。docs/api.md 12.11）は作戦3つ（config.forecast.tactics の並び。picks は { <行のキー>: [singerId] }）。
+//              rows と同じく開いたときに1回だけ決める（forecast.tactics）。stage は、1回目の proceed で回すと 'spun'（もう選び直せない）。spins はそのときに決めた結果で、選んだ歌手ごとに1つ（当たりなしの札の歌手は回さないので、ない。T-721）、回る順（枠の並び＝曲順の前から）：
 //              spin = { slot, singerId, tier, prob, value, hit, reach, reels: [目のキー ×3] }（spinOf）。お金・約束が動くのは2回目の proceed（閉じるとき）
 //   money.spend の行（money.js）：booking（声がけ料）と bookingRest（残り）。どちらも id は歌手の id。
 //              bookingRest は発表で払うまで pending: true（取り分け）。T-704：adjust（調整費）と bookingPenalty（違約金）も id は歌手の id
@@ -26,7 +27,7 @@
 //   16.2「全部埋めなくてよい」 → blockers はいつも空（uta.js の actions の先頭はいつも proceed）
 //   16.2「声がけは歌手1組につき1つの枠」 → candidates（1人は1つの行にだけ出る）と draftOf（行の選んだ歌手を枠に割り当てる）
 //   16.2「打診のスロットは回さない」 → join（打診に入るときに出場者に入れるだけ）
-//   16.2・16.8「開いたときに、おすすめが選ばれている」 → open・recommend
+//   16.2・16.8「開いたときに、おすすめが選ばれている」 → open・recommend（作戦の「おすすめ」）
 //   （ここから T-716。16.8「歌手選びは1枠3人まで」）
 //   「選んだ歌手の分だけスロットが順に回る」 → spin（枠の並びで、乱数を1組に1つ。呼ぶのは uta.js の spinBooking）
 //   「当たれば、本番でその歌手の時間の視聴率に上乗せ」「札の数字のとおりに効く（世代の取りこぼしで減らさない）」 → boostOf と show.js の pointAt（取りこぼしの係数を掛けたあとに足す）
@@ -36,7 +37,7 @@
 //   「候補は、行の中で人気の高い順に本命・対抗・大穴。1人は1つの行にだけ出る。足りない年は3人より少なくてよい（どの行も1人以上）」 → candidates（K1・K2）
 //   「ひと言の札（決め方は config。どの歌手にも1つ以上）」 → labelsOf・hasLabel（config.booking.labels）
 //   「スポンサーの『指名』『約束』の印」 → uta.js の bookingView の nominatedBy・demandedBy（binds.js）
-//   「列の見出しを押すと、その列でまとめて選べる（指名の枠はそのまま）」 → pickTier
+//   16.10「まとめて選ぶボタンは作戦（手堅く・おすすめ・一発狙い）」 → pickTactic（組の決め方は forecast.js の tactics）
 //   「もう一度押すと空き（9月に探す）」・「満杯の行で別の人を押すと入れ替わる」 → toggle
 //   「指名の歌手は、必ずその枠の候補に入る」 → candidates の ①（K3。どの枠かは binds.nominations）
 //   「出演の要求は、候補の中から選んで必ず果たせるように候補を出す」 → candidates の ②（K4。要求の値のほうは binds.draw）
@@ -428,12 +429,19 @@
     return rows.map((r) => ({ key: r.key, cards: r.list.sort(byPop).map((s, i) => ({ singerId: s.id, tier: c.tiers[i].key })) }));
   };
 
-  // 出演交渉を開いたときの state.booking。preselect が true なら、おすすめを選んでおく
+  // 出演交渉を開いたときの state.booking。作戦3つ（forecast.tactics。T-729）もここで1回だけ決める。preselect が true なら、おすすめを選んでおく
   booking.open = function (state, preselect) {
-    const rows = booking.candidates(state);
-    const picks = preselect ? recommendIn(state, rows).picks : {};
-    return { stage: 'pick', rows: rows.map((r) => ({ key: r.key, cards: r.cards, picks: (picks[r.key] || []).slice() })), spins: null };
+    const rows = booking.candidates(state).map((r) => ({ key: r.key, cards: r.cards, picks: [] }));
+    const out = { stage: 'pick', rows, tactics: [], spins: null };
+    out.tactics = Dopa.forecast.tactics(Object.assign({}, state, { booking: out }));
+    if (preselect) for (const r of rows) r.picks = tacticOf(out, RECOMMENDED).picks[r.key].slice();
+    return out;
   };
+
+  const RECOMMENDED = 'rec'; // 開いたときに選んでおく作戦（config.forecast.tactics のキー）
+  function tacticOf(b, key) {
+    return b.tactics.find((x) => x.key === key);
+  }
 
   // その歌手の札のある行（なければ undefined）と、その札
   function rowWith(state, singerId) {
@@ -462,16 +470,21 @@
     return { row: row.key, picks };
   };
 
-  // 列の見出しを押したあとの、全部の行の [{ row, picks }]：その段の札を選ぶ。その段がない行と、2人選ぶ行の2人目は、左の段（人気の高いほう）から近い順、
-  // なければ右の段。選んでいる指名の歌手はそのまま残す
-  booking.pickTier = function (state, tier) {
-    const at = cfg().tiers.findIndex((x) => x.key === tier);
-    return state.booking.rows.map((r) => {
-      const picks = r.picks.filter((id) => isNominee(state, id));
-      const ids = r.cards.map((x) => x.singerId);
-      const prefer = ids.slice(0, at + 1).reverse().concat(ids.slice(at + 1)).filter((id) => !picks.includes(id));
-      return { row: r.key, picks: picks.concat(prefer.slice(0, takeOf(Dopa.util.find(cfg().rows, r.key)) - picks.length)) };
-    });
+  // 作戦のボタンを押したあとの、全部の行の [{ row, picks }]（T-729。docs/api.md 12.11）
+  booking.pickTactic = function (state, key) {
+    const { picks } = tacticOf(state.booking, key);
+    return state.booking.rows.map((r) => ({ row: r.key, picks: picks[r.key].slice() }));
+  };
+
+  // 作戦の view：[{ key, label, picks, on（いまの選び方と同じ組か） }]
+  booking.tacticsView = function (state) {
+    const same = (a, b) => a.length === b.length && a.every((id) => b.includes(id));
+    return state.booking.tactics.map((x) => ({
+      key: x.key,
+      label: Dopa.util.find(Dopa.config.forecast.tactics, x.key).label,
+      picks: Dopa.util.clone(x.picks),
+      on: state.booking.rows.every((r) => same(r.picks, x.picks[r.key])),
+    }));
   };
 
   // 行の選び方 [{ key, picks }] → { <枠のキー>: singerId }（config.booking.slots の並び。空いた枠はキーがない）。枠が2つある行（はじめの2組）は、
@@ -503,67 +516,19 @@
     return assign(state, state.booking.rows);
   };
 
-  // おすすめ（企画書16.2 の最後の行・15.3・16.8。docs/api.md 12.9）：{ picks: { <行のキー>: [singerId] }, reason }。決まりの文は config.booking の頭の注
-  function recommendIn(state, rows) {
-    const c = cfg();
-    const theme = Dopa.plan.themeOf(state);
-    const byId = {};
-    for (const s of state.singers) byId[s.id] = s;
-    const cost = (s) => {
-      const q = booking.quote(s);
-      return round(q.deposit + q.rest);
-    };
-    const left = Dopa.money.left(state.money);
-    const share = Math.min(round(Dopa.money.total(state.money) * c.share), left);
-    let paid = 0;
-    const picks = {};
-    const chosen = [];
-    const add = (key, s) => {
-      picks[key] = (picks[key] || []).concat([s.id]);
-      chosen.push(s);
-      paid = round(paid + cost(s));
-    };
-    const seats = () => Dopa.casting.need() - chosen.length - 1;
-    const open = (r) => (picks[r.key] || []).length < takeOf(r);
-    // T-723：回す枠が1つだけの年（大トリ一本勝負）の、その枠（なければ null）
-    const own = Dopa.plan.ownSlots(state);
-    const solo = own.length === 1 ? own[0] : null;
-    // (0) 指名の歌手
-    let nominated = false;
-    for (const x of Dopa.binds.nominations(state)) {
-      const row = rows.find((r) => r.cards.some((k) => k.singerId === x.singerId));
-      if (!row) continue;
-      add(row.key, byId[x.singerId]);
-      nominated = true;
-    }
-    const take = (row, ok, fallback) => {
-      const cards = rows.find((r) => r.key === row.key).cards;
-      // T-721（docs/api.md 12.10）：企画の決まりで当たりなしになった札は後回し
-      const oddsOf = (k) => Dopa.plan.odds(state, byId[k.singerId], row.key, Dopa.util.find(c.tiers, k.tier));
-      const wins = (k) => oddsOf(k).prob > 0;
-      const bet = (k) => (c.soloTiers.includes(k.tier) ? oddsOf(k).prob * oddsOf(k).value : 0);
-      const front = cards.filter(wins);
-      if (row.slots.includes(solo)) front.sort((a, b) => bet(b) - bet(a)); // T-723：1回だけの勝負は、確率 × 上乗せ の大きい札から
-      const list = front
-        .concat(cards.filter((k) => !wins(k)))
-        .map((k) => byId[k.singerId])
-        .filter((s) => !chosen.includes(s) && ok(s) && Dopa.binds.leavesRoom(state, chosen, s, seats()));
-      const s = list.find((x) => round(paid + cost(x)) <= share);
-      if (s) return add(row.key, s);
-      if (!fallback || !list.length) return undefined;
-      const cheap = list.reduce((a, b) => (cost(b) < cost(a) ? b : a));
-      return round(paid + cost(cheap)) <= left ? add(row.key, cheap) : undefined;
-    };
-    // (1) イベント枠の、企画に合う歌手 (2) 大トリの行から前へ
-    for (const row of c.rows) if (row.slots.includes(c.featureSlot) && open(row)) take(row, (s) => Dopa.singers.themeFit(s, theme), false);
-    for (const row of c.rows.slice().reverse()) for (let k = (picks[row.key] || []).length; k < takeOf(row); k += 1) take(row, () => true, true);
-    const out = {};
-    for (const row of c.rows) if (picks[row.key]) out[row.key] = picks[row.key];
-    return { picks: out, reason: c.texts[nominated ? 'recommendNominee' : !chosen.length ? 'recommendNone' : solo ? 'recommendSolo' : theme && !theme.who ? 'recommendFree' : 'recommend'] };
+  function takesSlot(rowKey, slot) {
+    return Dopa.util.find(cfg().rows, rowKey).slots.includes(slot);
   }
 
+  // おすすめ（企画書16.2 の最後の行・15.3・16.10。docs/api.md 12.11）：作戦の「おすすめ」と同じ { picks: { <行のキー>: [singerId] }, reason }
   booking.recommend = function (state) {
-    return recommendIn(state, state.booking.rows);
+    const { picks } = tacticOf(state.booking, RECOMMENDED);
+    const t = cfg().texts;
+    const nominated = Dopa.binds.nominations(state).length > 0;
+    const none = Object.keys(picks).every((k) => !picks[k].length);
+    const own = Dopa.plan.ownSlots(state);
+    const solo = own.length === 1 && state.booking.rows.some((r) => takesSlot(r.key, own[0]) && r.cards.some((x) => x.tier === Dopa.config.forecast.solo && picks[r.key].includes(x.singerId)));
+    return { picks: Dopa.util.clone(picks), reason: none ? t.recommendNone : nominated ? t.recommendNominee : solo ? t.recommendSolo : t.recommend };
   };
 
   // おすすめのままの枠：{ <枠のキー>: singerId }（sim の参考の行が比べる）

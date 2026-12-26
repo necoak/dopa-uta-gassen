@@ -129,7 +129,7 @@ test('(3) 代役の候補：降板のとき、候補は substitute.candidates �
 
 test('(3) ケチ進行の「安い歌手に替える」：ギャラの高い出場者と、頼める歌手のうち相場どおりの額の安い順の歌手の組で、戻るお金が正のものだけ', () => {
   let seen = 0;
-  for (let seed = 1; seed <= 80 && seen < 10; seed += 1) {
+  for (let seed = 1; seed <= 250 && seen < 10; seed += 1) {
     let s = U.create({ seed });
     for (let i = 0; i < 3000 && s.phase !== 'cut' && s.year === 1 && s.phase !== 'result'; i += 1) s = U.apply(s, U.actions(s)[0]).state;
     if (s.phase !== 'cut') continue;

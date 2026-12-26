@@ -313,7 +313,7 @@ test('show に入るとき：showStarted { slots（曲順のとおり）, extras
   assert.ok(started.extras.slice(1).every((x) => own.includes(x.kind) && x.id === null));
   const v = U.view(s).show;
   // guestAt は T-401（(n2)。docs/api.md 7節「view の書き足し（M4）」）。winner・winnerLabel は T-502（(o1)。7節「view の書き足し（M5）」。歌い終える前は null）
-  assert.deepEqual(Object.keys(v), ['index', 'total', 'slots', 'scores', 'curve', 'rating', 'rivals', 'extras', 'done', 'toriIndex', 'ootoriIndex', 'guestAt', 'featureIndex', 'featureFit', 'winner', 'winnerLabel', 'extraItems']); // featureIndex・featureFit は T-704（D-077 (2)）
+  assert.deepEqual(Object.keys(v), ['index', 'total', 'slots', 'scores', 'curve', 'rating', 'rivals', 'extras', 'done', 'toriIndex', 'ootoriIndex', 'guestAt', 'featureIndex', 'featureFit', 'winner', 'winnerLabel', 'avg', 'extraItems']); // avg は T-729（H-079 (3)）。 // featureIndex・featureFit は T-704（D-077 (2)）
   assert.equal(v.winner, null);
   assert.equal(v.winnerLabel, null);
   assert.equal(v.index, 0);
@@ -355,8 +355,9 @@ test('perform：出場者の数だけ。performed の中身（docs/api.md 6節�
     const sums = { shu: 0, gin: 0 };
     let prevAfter = s.show.rating;
     const allCurve = [];
+    const points = [];
     performed.forEach((e, i) => {
-      assert.deepEqual(Object.keys(e), ['type', 'index', 'singerId', 'team', 'grade', 'score', 'scores', 'ratingBefore', 'ratingAfter', 'curve', 'closeBonus', 'guestBoost', 'feature', 'surged', 'surgedBoost', 'lastStage', 'lastStageBoost', 'hit', 'hitBoost']); // hit・hitBoost は T-716。 feature・surged・surgedBoost は T-704（D-077 (2)・D-079）、lastStage・lastStageBoost は T-705
+      assert.deepEqual(Object.keys(e), ['type', 'index', 'singerId', 'team', 'grade', 'score', 'scores', 'ratingBefore', 'ratingAfter', 'avgAfter', 'curve', 'closeBonus', 'guestBoost', 'feature', 'surged', 'surgedBoost', 'lastStage', 'lastStageBoost', 'hit', 'hitBoost']); // hit・hitBoost は T-716。 feature・surged・surgedBoost は T-704（D-077 (2)・D-079）、lastStage・lastStageBoost は T-705
       assert.equal(e.index, i);
       assert.equal(e.singerId, s.order[i]);
       assert.equal(e.team, teamOf(s, e.singerId));
@@ -375,6 +376,9 @@ test('perform：出場者の数だけ。performed の中身（docs/api.md 6節�
         assert.ok(p.us >= config.show.clamp[0] && p.us <= config.show.clamp[1]);
       }
       assert.equal(e.ratingAfter, e.curve[e.curve.length - 1].us);
+      // T-729（docs/api.md 12.11）：ここまでの平均は、歌った分の点の平均（view の show.avg は forecast-t729.test.mjs）
+      points.push(...e.curve.map((p) => p.us));
+      assert.equal(e.avgAfter, Math.round((points.reduce((a, x) => a + x, 0) / points.length) * 10) / 10);
       assert.equal(e.guestBoost, 0, '急な話を呼んでいない');
       assert.ok(e.closeBonus >= 0);
       allCurve.push(...e.curve);

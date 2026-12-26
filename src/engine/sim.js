@@ -24,7 +24,7 @@
   //     - 代役の「残りが0以上」は、降板した歌手の出演料が戻る分（view に出ない）を入れずに、view の budget.left − 代役のギャラで見る
   //     - 打診の「届く世代の足りないところを埋める順」は、config.sim.balanced.offerWeights の頭の注の点（足りない世代ほど点が高い）
   //
-  // 出演交渉（春の声がけ）の決め方（T-716。企画書16.8。docs/api.md 12.9。D-074 (b11)・D-075。T-722 で下の balanced の1だけ変えた）：開いたときのおすすめは見ず、
+  // 出演交渉（春の声がけ）の決め方（T-716。企画書16.8。docs/api.md 12.9。D-074 (b11)・D-075。T-722 で下の balanced の1だけ変えた。T-729 の作戦と見込みは見ない）：開いたときのおすすめは見ず、
   // 行ごとに選ぶ歌手（bookingWant）を先に決めて、違う札だけを押して確定する。どちらも、選べる数の残る行の札の中から選ぶ。いつもの年のスロットの期待値は見ない
   // （段ごとの差が小さく、AI を賭けに合わせると I3 が測るもの＝世代を考えて組む得が濁る）。枠は行で決まる
   //   balanced：
@@ -219,16 +219,13 @@
     }
   }
 
-  // 出演交渉の選び方だけを替えて測る「遊び方」（参考の行。企画書16.8「勝負の仕方を選ぶ」。docs/api.md 12.9。T-716）。ほかの決め方は policy のまま：
-  //   recommended … おすすめのまま回す　段のキー（favorite・longshot など） … その列でまとめて選んで回す（pickTier。指名の歌手は残る）
+  // 出演交渉の選び方だけを替えて測る「遊び方」（参考の行。企画書16.10「作戦」。docs/api.md 12.11。T-729）。ほかの決め方は policy のまま：
+  //   recommended … おすすめのまま回す　safe・big … その作戦（手堅く・一発狙い）でまとめて選んで回す（pickTactic）
   const RECOMMENDED = 'recommended';
-  function decideStyled(state, acts, style) {
-    const want = style === RECOMMENDED ? [] : Dopa.booking.pickTier(state, style);
-    const same = want.every((x) => {
-      const picks = Dopa.util.find(state.booking.rows, x.row).picks;
-      return picks.length === x.picks.length && picks.every((id) => x.picks.includes(id));
-    });
-    return findAction(acts, same ? { type: 'proceed' } : { type: 'pickTier', tier: style });
+  function decideStyled(state, v, acts, style) {
+    const key = style === RECOMMENDED ? 'rec' : style;
+    const on = v.booking.tactics.find((x) => x.key === key).on;
+    return findAction(acts, on ? { type: 'proceed' } : { type: 'pickTactic', tactic: key });
   }
 
   // 出演交渉：決めた歌手と違う札だけを押して（外す札を先に）、確定する（回したあとは操作が proceed だけなので、ここに来ない）
@@ -467,7 +464,7 @@
 
   // 参考の行で測る遊び方。mainButton のほかは、出演交渉だけ（decideStyled）か企画だけ（planStyles）を替え、ほかは balanced の決め方のまま。
   // 決め打ちの9通り（theme:）は時間がかかるので、tools/sim.mjs --plans だけが測る
-  sim.styles = [MAIN_BUTTON, RECOMMENDED, 'favorite', 'longshot', PLAN_AIR, PLAN_RANDOM];
+  sim.styles = [MAIN_BUTTON, RECOMMENDED, 'safe', 'big', PLAN_AIR, PLAN_RANDOM];
 
   // style：遊び方（sim.styles。省けば policy の決め方）
   sim.decide = function (state, policy, style) {
@@ -483,7 +480,7 @@
     if (phase === 'plan') a = decidePlan(state, v, acts, policy, sim.planStyles.includes(style) ? style : null);
     else if (phase === 'sponsor') a = decideSponsor(v, acts, policy);
     else if (phase === 'news') a = decideNews(v, acts);
-    else if (phase === 'booking') a = style && !sim.planStyles.includes(style) ? decideStyled(state, acts, style) : decideBooking(v, acts, policy);
+    else if (phase === 'booking') a = style && !sim.planStyles.includes(style) ? decideStyled(state, v, acts, style) : decideBooking(v, acts, policy);
     else if (phase === 'offer') a = decideOffer(v, acts, policy);
     else if (phase === 'stage') a = decideStage(v, acts, policy);
     else if (phase === 'guest') a = decideGuest(v, acts, policy);

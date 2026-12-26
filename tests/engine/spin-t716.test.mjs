@@ -10,7 +10,7 @@ const require = createRequire(import.meta.url);
 const { loadEngine } = require('../helpers/engine.js');
 const { noRules, noAir } = require('../helpers/plan.js'); // T-721（企画書16.9）
 const { plain } = require('../helpers/spring-rows.js');
-const { draftOf, unpick, closeBooking } = require('../helpers/booking.js');
+const { draftOf, unpick, pickColumn, closeBooking } = require('../helpers/booking.js');
 const T609 = require('./fixtures/t609-save.json'); // スロットのない版で書いた保存
 
 function engineWith(patch) {
@@ -97,7 +97,7 @@ test('(1) 1回目の決定で回る：bookingSpun だけが出て、選んだ歌
     assert.deepEqual(back, plain(s));
     assert.deepEqual(plain(U.actions(r.state)), [{ type: 'proceed' }]);
     const a = s.booking.rows[0].cards[0].singerId;
-    for (const x of [{ type: 'toggleCandidate', singerId: a }, { type: 'pickTier', tier: 'longshot' }]) {
+    for (const x of [{ type: 'toggleCandidate', singerId: a }, { type: 'pickTactic', tactic: 'big' }]) {
       const no = U.apply(r.state, x);
       assert.equal(no.events[0].type, 'rejected');
       assert.equal(no.state, r.state);
@@ -186,12 +186,12 @@ test('(2) 当たりは3つともその段の目。リーチははじめの2つ�
 // (3) 遊んだときに出る割合（企画書16.8「本命・対抗・大穴」の確率）
 // ---------------------------------------------------------------------------
 
-test('(3) 札に出した確率どおりに当たり、外れのうち reachRate がリーチになる（それぞれの列で 4000回ほど）', () => {
+test('(3) 札に出した確率どおりに当たり、外れのうち reachRate がリーチになる（それぞれの段で 4000回ほど）', () => {
   const start = Array.from({ length: 60 }, (x, i) => opened(i + 1));
   for (const tier of C.tiers) {
     const t = { n: 0, hit: 0, reach: 0 };
     for (const s0 of start) {
-      const s = plain(step(s0, { type: 'pickTier', tier: tier.key }).state);
+      const s = plain(pickColumn(U, s0, tier.key));
       for (let k = 0; k < 16; k += 1) { // T-721：15 → 16（同じ理由）。T-708：14 → 15（おすすめの会社の指名の歌手が、列でまとめて選んでも残るぶん、その列の札が減った）
         s.rng = (s0.rng + k * 2654435761) >>> 0;
         for (const x of step(s, { type: 'proceed' }).state.booking.spins) {
@@ -218,7 +218,8 @@ test('(4) 当たった歌手の時間だけ、自局の数字が札の数字の�
   let lacking = 0;
   let checked = 0;
   for (let seed = 1; seed <= 12; seed += 1) {
-    const s = run(opened(seed, E), (x) => x.phase === 'show', E);
+    // T-729：おすすめは世代の穴を空けないので、段ごとに選んで、取りこぼしのある年も作る
+    const s = run(pickColumn(E, opened(seed, E), ['favorite', 'rival', 'longshot'][seed % 3]), (x) => x.phase === 'show', E);
     const factor = QUIET.show.shortfallFactor(s);
     if (factor < 0.95) lacking += 1;
     const b = s.bookings[seed % s.bookings.length];
@@ -455,8 +456,8 @@ test('(8) スロットのない版の保存（counts.spins に booking がない
 // (9) sim の参考の行（docs/api.md 12.9「sim の2つの AI」の終わり）
 // ---------------------------------------------------------------------------
 
-test('(9) sim：年の行の当たりの数と上乗せの合計はイベントのとおり。遊び方（おすすめのまま・全部本命・全部大穴）は出演交渉の選び方だけを替える', () => {
-  assert.deepEqual(plain(Dopa.sim.styles), ['mainButton', 'recommended', 'favorite', 'longshot', 'planAir', 'planRandom']); // planAir・planRandom は T-722（plan-t722.test.mjs）。 T-708：主ボタンだけの人（tests/engine/recommend-t606.test.mjs の (9)）を足した
+test('(9) sim：年の行の当たりの数と上乗せの合計はイベントのとおり。遊び方（作戦のおすすめのまま・手堅く・一発狙い。T-729）は出演交渉の選び方だけを替える', () => {
+  assert.deepEqual(plain(Dopa.sim.styles), ['mainButton', 'recommended', 'safe', 'big', 'planAir', 'planRandom']); // planAir・planRandom は T-722（plan-t722.test.mjs）。 T-708：主ボタンだけの人（tests/engine/recommend-t606.test.mjs の (9)）を足した
   const tiersOf = (style, seed) => {
     let s = opened(seed);
     for (let i = 0; i < 20 && s.booking.stage === 'pick'; i += 1) s = step(s, Dopa.sim.decide(s, 'balanced', style)).state;
@@ -466,9 +467,9 @@ test('(9) sim：年の行の当たりの数と上乗せの合計はイベント�
   for (let seed = 1; seed <= 10; seed += 1) {
     const s = opened(seed);
     assert.deepEqual(plain(tiersOf('recommended', seed)), plain(step(s, { type: 'proceed' }).state));
-    for (const tier of ['favorite', 'longshot']) assert.deepEqual(plain(tiersOf(tier, seed).booking), plain(step(step(s, { type: 'pickTier', tier }).state, { type: 'proceed' }).state.booking));
+    for (const tactic of ['safe', 'big']) assert.deepEqual(plain(tiersOf(tactic, seed).booking), plain(step(step(s, { type: 'pickTactic', tactic }).state, { type: 'proceed' }).state.booking));
   }
-  const rows = Dopa.sim.many({ n: 4, policy: 'balanced', style: 'longshot' });
+  const rows = Dopa.sim.many({ n: 4, policy: 'balanced', style: 'big' });
   const years = rows.flatMap((r) => r.yearRows);
   const { hitsMean, hitRate, hitBoostMean, hitsPlayedMean, hitBoostPlayedMean } = Dopa.sim.stats(rows);
   const mean = (k) => sum(years.map((y) => y[k])) / years.length;
@@ -479,7 +480,7 @@ test('(9) sim：年の行の当たりの数と上乗せの合計はイベント�
   let s = U.create({ seed: 1 });
   let e = null;
   while (s.phase !== 'result') {
-    const r = step(s, Dopa.sim.decide(s, 'balanced', 'longshot'));
+    const r = step(s, Dopa.sim.decide(s, 'balanced', 'big'));
     e = r.events.find((x) => x.type === 'bookingSpun') || e;
     s = r.state;
   }

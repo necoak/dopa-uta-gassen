@@ -10,6 +10,7 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const { loadEngine } = require('../helpers/engine.js');
 const { pinTheme, noRules, offerPlan } = require('../helpers/plan.js');
+const { pickColumn } = require('../helpers/booking.js');
 const tool = await import(new URL('../../tools/sim.mjs', import.meta.url).href);
 
 const Dopa = loadEngine();
@@ -136,6 +137,7 @@ test('(1) ケチ進行で局アナに替えると、どの司会の効き目も�
   for (const h of P.hosts.filter((x) => !x.anchor)) {
     const s = withHost(at(BARE, 3, 'order'), h.id);
     s.money = plain(s.money);
+    s.money.meeting += 10; // T-729：高い司会に替えても、曲順を閉じたときにもう一度ケチ進行にならないように（足場）
     s.money.spend = s.money.spend.filter((x) => x.key !== 'host').concat([{ key: 'host', id: h.id, label: h.name, value: h.cost }]);
     const cut = Object.assign(plain(s), { phase: 'cut', cutting: { done: [], gain: 0 }, event: { key: 'cut', day: s.day, random: true } });
     cut.money.meeting -= 50;
@@ -163,7 +165,8 @@ test('(2) 空気に合う企画は、番組全体にちょうど札の数（+0.5
   let lacks = 0;
   const good = 'heisei'; // 決まりのない企画（noRules）。どの空気にも合う
   for (let seed = 1; seed <= 6; seed += 1) {
-    const show = at(D, seed, 'show');
+    const show = plain(at(D, seed, 'show'));
+    if (seed % 2) for (const x of show.singers) x.reach[6] *= 0.3; // T-729：おすすめ・おまかせが世代の穴を埋めるので、70代に届かない年を足場で作る
     if (D.show.shortfallFactor(show) < 0.98) lacks += 1; // 取りこぼしのある顔ぶれ
     const last = { theme: good, themes: [good, 'all', 'set'], hosts: ['big', 'pop', 'ana'] };
     const d = (air, repeat) => {
@@ -330,7 +333,7 @@ test('(4) 出演交渉の履歴：回さない組のある年は、回した組�
   const closed = (id, hits) => {
     const D = engineWith((c) => (quiet(c), pinTheme(c, id)));
     const E = D.engine;
-    const s = plain(step(E, step(E, at(D, 2, 'booking'), { type: 'pickTier', tier: 'rival' }).state, { type: 'proceed' }).state);
+    const s = plain(step(E, pickColumn(E, at(D, 2, 'booking'), 'rival'), { type: 'proceed' }).state);
     const spun = s.booking.spins.length;
     s.booking.spins.forEach((x, i) => (x.hit = i < hits));
     s.hitCount = hits;
@@ -445,7 +448,7 @@ test('(5) balanced の出演交渉：企画で数の変わらない年は hitWei
 
 test('(5) 遊び方：theme:<id> は出た年に必ずその企画（ほかの年は空気に合うもの）、planAir はいつも空気に合うもの、planRandom はくじ。どれも、企画のほかは balanced と同じ', () => {
   assert.deepEqual(plain(Dopa.sim.planStyles), P.themes.map((t) => `theme:${t.id}`).concat(['planAir', 'planRandom']));
-  assert.deepEqual(plain(Dopa.sim.styles), ['mainButton', 'recommended', 'favorite', 'longshot', 'planAir', 'planRandom']);
+  assert.deepEqual(plain(Dopa.sim.styles), ['mainButton', 'recommended', 'safe', 'big', 'planAir', 'planRandom']);
   const random = [0, 0, 0];
   for (let seed = 1; seed <= 40; seed += 1) {
     const s = at(Dopa, seed, 'plan');
@@ -580,6 +583,7 @@ test('(7) extraItems：extras と同じ並びの文に、種類と、番組全�
     const E = D.engine;
     let s = plain(at(D, seed, 'show'));
     if (seed % 4 === 2) s = withHost(s, 'doku');
+    if (seed % 8 === 3) [s.choices.theme, s.hitCount] = ['all', 4]; // T-729：「○組以上」に届いた年（おすすめが変わって、このシードでは出なくなったので足場で作る）
     if (seed % 5 === 0) s.lastPlan = { theme: s.choices.theme, themes: plain(s.air.themes), hosts: plain(s.air.hosts) };
     const v = plain(E.view(s).show);
     assert.deepEqual(v.extraItems.map((x) => x.text), v.extras);

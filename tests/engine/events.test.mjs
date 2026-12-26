@@ -219,8 +219,10 @@ const RNG_AT_98B0BA9 = {
 // T-120（D-034）でおまかせ（actions の先頭）が世代も見るようになり、選ぶ歌手（断られる回数＝乱数を引く回数）が変わった。
 // 98b0ba9 と同じ操作にするため、ここのエンジンはどれもおまかせの世代の分を 0（T-105 の選び方。T-120 の完了条件4 (d) で同じと確かめている）にする。
 // 見ていること（起きうる期間の前は乱数を引かない・固定の値と同じ）は同じ
-function t105Auto(c) {
-  c.offer.auto.generationPicks = 0;
+// T-729（企画書16.10）：人数を決める値（offer.auto.generationPicks）はなくなったので、世代の分の決め方そのものを外す
+function t105Auto(D) {
+  D.casting.generationPick = () => null;
+  return D;
 }
 // 固定の値は育成スピンのない暦（T-152 まで）で測った値。T-153〜T-700 のあいだは、育成スピンの予定のイベントを config から外して比べていた（noTrain）。
 // T-701（企画書16.1。D-073）で育成スピンがなくなったので、外さなくても固定の値と同じになる（乱数の引く順が T-152 の順に戻った）
@@ -229,24 +231,21 @@ test('乱数の順：起きうる期間の前は乱数を引かない（確率�
   // Z：勝手に起きるものをすべて確率0（乱数を引かない）。T0：トラブルだけ確率0（T-107 のトラブルの抽選は打診を閉じた翌日から）
   // T-602（15.1）：固定の値は顔ぶれ24組・出場12組で測った値なので、どのエンジンも T-601 までの値（m5Values）で回す（乱数の引く順は変えていない）
   // T-717（企画書16.8）：固定の値は、どの頼める歌手にも頼めたころの値なので、beforeCards で頼む相手の範囲だけを戻す（下の「今の値」は戻さない）
-  const Z = beforeCards(engineWith((c) => {
+  const Z = beforeCards(t105Auto(engineWith((c) => {
     m5Values(c);
     c.news.boom.prob = 0;
     c.news.scandal.prob = 0;
     c.guest.prob = 0;
     noTrouble(c);
-    t105Auto(c);
-  })).engine;
-  const T0 = beforeCards(engineWith((c) => {
+  }))).engine;
+  const T0 = beforeCards(t105Auto(engineWith((c) => {
     m5Values(c);
     noTrouble(c);
-    t105Auto(c);
-  })).engine;
+  }))).engine;
   // 本物の config のエンジン（おまかせの世代の分だけ 0。T-602 からは T-601 までの値）
-  const U = beforeCards(engineWith((c) => {
+  const U = beforeCards(t105Auto(engineWith((c) => {
     m5Values(c);
-    t105Auto(c);
-  })).engine;
+  }))).engine;
   const stopOffer = (s) => s.done.includes('offer') && s.phase === 'year';
   const stopStage = (s) => s.done.includes('stage') && s.phase === 'year';
   const stopS = (s) => s.done.includes('sponsor') && s.phase === 'year';
@@ -266,18 +265,16 @@ test('乱数の順：起きうる期間の前は乱数を引かない（確率�
     assert.equal(c.rng, want.sponsor, `seed ${seed} sponsor の state.rng`);
   }
   // 今の値（顔ぶれ16組・出場8組）でも、起きうる期間の前は乱数を引かない（確率0のエンジンと同じ state。固定の値は見ない）
-  const Zn = engineWith((c) => {
+  const Zn = t105Auto(engineWith((c) => {
     c.news.boom.prob = 0;
     c.news.scandal.prob = 0;
     c.guest.prob = 0;
     noTrouble(c);
-    t105Auto(c);
-  }).engine;
-  const T0n = engineWith((c) => {
+  })).engine;
+  const T0n = t105Auto(engineWith((c) => {
     noTrouble(c);
-    t105Auto(c);
-  }).engine;
-  const Un = engineWith(t105Auto).engine;
+  })).engine;
+  const Un = t105Auto(engineWith(() => {})).engine;
   for (const seed of [4, 5, 6]) {
     assert.deepEqual(plain(play(Un, Un.create({ seed }), { stop: stopOffer })), plain(play(Zn, Zn.create({ seed }), { stop: stopOffer })), `seed ${seed} offer（今の値）`);
     assert.deepEqual(plain(play(T0n, T0n.create({ seed }), { stop: stopStage })), plain(play(Zn, Zn.create({ seed }), { stop: stopStage })), `seed ${seed} stage（今の値）`);

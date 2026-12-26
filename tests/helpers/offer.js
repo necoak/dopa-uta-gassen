@@ -54,4 +54,39 @@ function beforeCards(D) {
   return D;
 }
 
-module.exports = { beforeCards, cardsOf, cardOf, askable, withCard, deal };
+// T-729 より前のおまかせ（D-034：足りない世代があれば、承諾した人が1人になるまで、減りのいちばん大きい人。ほかは人気 ÷ ギャラ）に戻したエンジン。
+// 固定の値（T-151 のエンジンで測った state.rng）を確かめるテストが使う：頼む相手が違うと、返事のスロットを回す回数＝引く乱数の数が変わるため。
+// 出演の要求の分（T-707）は入れない（固定の値を測ったころにない）
+function beforeForecast(D) {
+  const K = D.casting;
+  D.casting.autoOffer = (state, rng, onAsk) => {
+    const { need } = D.config.show.shortfall;
+    const index = Object.fromEntries(state.singers.map((s, i) => [s.id, i]));
+    const byValue = (a, b) => b.popularity / b.fee - a.popularity / a.fee || b.popularity - a.popularity || index[a.id] - index[b.id];
+    const short = (cov) => cov.flatMap((v, g) => (v < need ? [g] : []));
+    let accepted = 0;
+    while (state.cast.length < K.need()) {
+      const cov = D.show.coverage(state).slice();
+      const list = D.cards.asks(state).slice().sort(byValue);
+      let left = D.money.left(state.money);
+      const fits = list.filter((s) => K.amountOf(s, 'standard') <= left);
+      // ふつうの決め方で、残りの枠 − 1 人を埋めた見込み
+      const later = cov.slice();
+      let slots = K.need() - state.cast.length - 1;
+      for (const s of list) {
+        const amount = K.amountOf(s, 'standard');
+        if (slots <= 0 || amount > left) continue;
+        [left, slots] = [left - amount, slots - 1];
+        later.forEach((v, g) => (later[g] = v + s.reach[g]));
+      }
+      const cut = (s) => short(later).reduce((a, g) => a + Math.min(s.reach[g], need - cov[g]), 0);
+      const best = accepted < 1 && short(cov).length ? fits.reduce((a, s) => (cut(s) > (a ? cut(a) : 0) ? s : a), null) : null;
+      const asked = K.ask(state, rng, best || K.autoPick(state), 'standard');
+      if (best && asked.answer === 'accept') accepted += 1;
+      if (onAsk) onAsk(asked);
+    }
+  };
+  return D;
+}
+
+module.exports = { beforeForecast, beforeCards, cardsOf, cardOf, askable, withCard, deal };

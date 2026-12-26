@@ -53,6 +53,22 @@ function moveTo(E, state, slot, singerId) {
   return pickAt(E, state, Object.assign(picks, { [slot]: singerId }));
 }
 
+// 段（favorite・rival・longshot）の札を、全部の行で選んだ state（T-729 で、まとめて選ぶ操作が段から作戦に替わったので、段ごとの札を足場にするテストのために
+// 札を1枚ずつ押す）：その段がない行と、2人選ぶ行の2人目は、人気の高いほうの近い段、なければ低いほう。選んでいる指名の歌手は残す
+function pickColumn(E, state, tier) {
+  let s = state;
+  for (const r of E.view(state).booking.rows) {
+    const at = TIERS.indexOf(tier);
+    const keep = r.cards.filter((c) => c.picked && c.nominatedBy).map((c) => c.singerId);
+    const ids = r.cards.map((c) => c.singerId);
+    const near = ids.slice(0, at + 1).reverse().concat(ids.slice(at + 1)).filter((id) => !keep.includes(id));
+    const want = keep.concat(near.slice(0, r.take - keep.length));
+    for (const c of r.cards) if (c.picked && !want.includes(c.singerId)) s = toggle(E, s, c.singerId);
+    for (const id of want) if (!r.cards.find((c) => c.singerId === id).picked) s = toggle(E, s, id);
+  }
+  return s;
+}
+
 // 出演交渉を閉じる：回して（1回目の proceed。だれも選んでいなければ回らずに閉じる）、閉じる（2回目）。閉じた操作の apply の戻り { state, events } を返す
 function closeBooking(E, state) {
   let r = { state, events: [] };
@@ -67,4 +83,4 @@ function withSpins(run) {
   return run;
 }
 
-module.exports = { withSpins, draftOf, dropOne, unpick, pickAt, moveTo, closeBooking };
+module.exports = { withSpins, draftOf, dropOne, unpick, pickAt, pickColumn, moveTo, closeBooking };

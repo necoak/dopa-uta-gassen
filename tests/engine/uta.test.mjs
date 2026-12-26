@@ -169,10 +169,10 @@ test('1年：イベントが開いたら、その phase に入って止まる（
       // T-619（11.3 (r4)）：削り方のあと、いちばん後ろに autoCut（前の期待：どれも cut）
       assert.ok(acts.length >= 2 && acts.slice(0, -1).every((t) => t === 'cut') && acts[acts.length - 1] === 'autoCut', acts.join(','));
     } else if (open.key === 'booking') {
-      // T-716（企画書16.8。docs/api.md 12.9）：決めて先へ、札ごとに1つ、列でまとめて選ぶ3つ（前の期待：枠 × 顔ぶれの全員）
+      // T-716（企画書16.8。docs/api.md 12.9）：決めて先へ、札ごとに1つ、作戦でまとめて選ぶ3つ（T-729。前の期待：枠 × 顔ぶれの全員）
       const cards = step.after.booking.rows.reduce((a, r) => a + r.cards.length, 0);
       assert.ok(cards <= config.booking.rows.length * 3);
-      assert.deepEqual(acts, ['proceed', ...Array(cards).fill('toggleCandidate'), 'pickTier', 'pickTier', 'pickTier']);
+      assert.deepEqual(acts, ['proceed', ...Array(cards).fill('toggleCandidate'), 'pickTactic', 'pickTactic', 'pickTactic']);
     } else if (open.key === 'stage') {
       assert.equal(acts[0], 'proceed');
       assert.ok(acts.slice(1).every((t) => t === 'toggleStage'));

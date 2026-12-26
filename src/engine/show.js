@@ -48,6 +48,12 @@
 // よらないので、曲順を決める前の見込みと本番が同じ数になる（あとで降板・代役があれば、そのときの出場者で変わる）。
 // 視聴率の計算（stageFor）は、いままでどおり掛ける前の数を足してから掛ける（本番の値は変わらない）。
 // 出演交渉の当たり（hitBoost。T-716）は係数の外で足すので、札に出した数がそのまま「実際に効く数」
+//
+// 目標に届く見込み（企画書16.10。docs/api.md 12.11。T-729。数えるのは forecast.js）：視聴率の式はこのファイルの1か所のまま、見込みが要る形に分けて出す：
+//   forecastParts … 決まった出場者・曲順の、組ごとの「取りこぼしの係数を掛ける前」の数（当たらなかった・当たったの2つ）。expectedAvg と同じ組の並び
+//     （expectedActs）・同じ点（rawAt）から作り、目玉と接戦を期待値で足せる
+//   meanOf・factorOf・lackOf・genLine … 部品から平均を組み立てる式・係数・足りなさ・世代の升の線　rater … 札の「予想」（ほかの出場者によらない分だけ）
+//   avgSoFar … 本番のここまでの平均（view の show.avg と performed の avgAfter。最後の組のあとは結果の平均と同じ）
 
 (function (global) {
   const Dopa = (global.Dopa = global.Dopa || {});
@@ -425,12 +431,31 @@
   // 世代の取りこぼしの係数（企画書4節「世代の取りこぼし」、D-024。T-117。config.show.shortfall の頭の注の式）。
   // 0〜1。全世代に届いていれば 1（下げない）。自局の数字に掛ける（他局にはかけない）。乱数を引かない
   show.shortfallFactor = function (state) {
+    return show.factorOf(show.coverage(state));
+  };
+
+  // 届き方（7世代の合計の並び）の、足りなさの合計（世代ごとに 0〜1）と、その係数。おまかせの世代の分（casting.generationPick）と見込み（forecast.js）も
+  // この2つを使う（T-729）
+  show.lackOf = function (cov) {
+    const need = cfg().shortfall.need;
+    let lack = 0;
+    for (let g = 0; g < cov.length; g += 1) if (cov[g] < need) lack += (need - cov[g]) / need;
+    return lack;
+  };
+  show.factorOf = function (cov) {
     const sf = cfg().shortfall;
     if (!sf || !(sf.strength > 0)) return 1;
-    let lack = 0;
-    for (const v of show.coverage(state)) lack += Math.max(0, sf.need - v) / sf.need;
-    return Math.max(sf.floor, 1 - sf.strength * lack);
+    return Math.max(sf.floor, 1 - sf.strength * show.lackOf(cov));
   };
+
+  // 世代の升の線（docs/api.md 12.11）：決まった組が count 組（声がけの枠の数より少なければ、枠の数）のときに、足りている届き方の合計。
+  // 出場者がそろったときの need を、組の数の比で縮めたもの
+  show.genLine = function (count) {
+    return (cfg().shortfall.need * Math.max(Dopa.config.booking.slots.length, count)) / Dopa.casting.need();
+  };
+
+  // その届き方が「強く届く」か（裏番組に取られない・離れない・札の K6 と同じ境目）
+  show.isStrong = (reach) => reach >= cfg().fatigue.strongAt;
 
   // 本番の効き目のうち、組によらないもの（司会・企画の決まり・演出・急な話・使い回し・裏番組・世代の取りこぼし）
   // forecast：本番の前の見込みか（司会の当たり外れを期待値にする）
@@ -459,14 +484,17 @@
     };
   }
 
-  // 1つの組の時間の、その組だけに効く演出（ジャンルの演出と、大トリの演出）と、イベント枠の効き目（T-703。config.booking.feature.rating）と、
+  // その演出が、曲順の i 番目（n 組のうち）の歌手の時間だけに足す分（ジャンルの演出と、大トリの演出。全体の演出は 0）
+  function stageValue(o, singer, i, n) {
+    if (o.effect.target === 'genres' && singer && o.effect.genres && o.effect.genres.includes(singer.genre)) return o.effect.value;
+    return o.effect.target === 'ootori' && i === n - 1 ? o.effect.value : 0;
+  }
+
+  // 1つの組の時間の、その組だけに効く演出（stageValue）と、イベント枠の効き目（T-703。config.booking.feature.rating）と、
   // 今年の話題の上乗せ（D-079。config.show.surged）と、ラストステージの上乗せ（T-705。config.show.lastStage）
   function stageFor(eff, singer, i, n) {
     let v = 0;
-    for (const o of eff.stages) {
-      if (o.effect.target === 'genres' && singer && o.effect.genres && o.effect.genres.includes(singer.genre)) v += o.effect.value;
-      if (o.effect.target === 'ootori' && i === n - 1) v += o.effect.value;
-    }
+    for (const o of eff.stages) v += stageValue(o, singer, i, n);
     const feature = Dopa.config.booking.feature;
     if (feature && feature.rating && singer && isFeatureFit(eff.theme, singer, i, n)) v += feature.rating;
     if (singer) v += eff.star(singer, i, n);
@@ -492,12 +520,36 @@
     return eff.guest && minute >= eff.guest.at && minute < eff.guest.at + eff.guest.length ? eff.guest.boost : 0;
   }
 
+  // 演出 ids が、曲順の i 番目（n 組のうち）の歌手の時間に足す分（%ポイント。全体の分も入れる。係数の前。作戦の軽い点が使う。T-729）
+  show.stageGain = function (ids, singer, i, n) {
+    let v = 0;
+    for (const id of ids) {
+      const o = Dopa.money.stageOption(id);
+      v += o.effect.target === 'all' ? o.effect.value : stageValue(o, singer, i, n);
+    }
+    return v;
+  };
+
   // 1つの点の世代ごとの数字と自局の数字。act は { singer, value, t0, t1, i, n, closeBonus, highlight, runs } か null（歌の前）
   function pointAt(eff, minute, act) {
     const c = cfg();
+    const p = rawAt(eff, minute, act);
+    // 世代の取りこぼし：自局の数字（世代ごとの数字を重みで足したもの）に掛ける。世代ごとの数字（gens）にはかけない
+    // 出演交渉の当たりは、掛けたあとに足す（札の数字のとおりに効く。D-087 (c1)）
+    const us = show.meanOf(p.us, act ? eff.hit(act.singer) : 0, eff.shortfall, eff.after);
+    return { us: Dopa.util.clamp(us, c.clamp[0], c.clamp[1]), gens: p.gens };
+  }
+
+  // 係数の前の数字 raw（1点でも、点の平均でも）→ 自局の数字：係数を掛け、当たりの上乗せ boost と番組全体への上乗せ after を足す（この式はここだけ。T-729）
+  show.meanOf = (raw, boost, shortfall, after) => raw * shortfall + boost + after;
+
+  // 1つの点の、世代ごとの数字 gens と、それを重みで足した数字 us（取りこぼしの係数・当たり・番組全体への上乗せの前）
+  // （見込みは1回で数千点を数えるので、くり返しの中で配列や関数を作らない）
+  function rawAt(eff, minute, act) {
+    const c = cfg();
+    const list = Dopa.config.generations;
     const prog = Dopa.util.clamp((minute - c.start) / (c.end - c.start), 0, 1);
     const scale = 1 + c.singer.lateGain * prog;
-    const keys = genKeys();
     const gens = {};
     let us = 0;
     let common = c.base.start + c.base.rise * prog + eff.flat + guestAt(eff, minute);
@@ -511,7 +563,8 @@
       const frac = act.t1 > act.t0 ? (minute - act.t0) / (act.t1 - act.t0) : 0;
       perf = act.value * (1 - c.grade.decay * frac);
     }
-    keys.forEach((g, k) => {
+    for (let k = 0; k < list.length; k += 1) {
+      const g = list[k].key;
       let v = common + (eff.ruleGens[g] || 0) - uraDrain(eff, g, k, minute, act);
       if (act) {
         const reach = act.singer.reach[k] || 0;
@@ -523,12 +576,8 @@
       v = Dopa.util.clamp(v, 0, 100);
       gens[g] = v;
       us += (c.generationWeights[g] || 0) * v;
-    });
-    // 世代の取りこぼし：自局の数字（世代ごとの数字を重みで足したもの）に掛ける。世代ごとの数字（gens）にはかけない
-    us *= eff.shortfall;
-    if (act) us += eff.hit(act.singer); // 出演交渉の当たりは、掛けたあとに足す（札の数字のとおりに効く。D-087 (c1)）
-    us += eff.after;
-    return { us: Dopa.util.clamp(us, c.clamp[0], c.clamp[1]), gens };
+    }
+    return { us, gens };
   }
 
   // 世代ごとの「続けて届いていない組の数」を、この組のあとに進める
@@ -552,10 +601,29 @@
 
   // times は企画と司会の決まり close の倍率（plan.times。T-721）
   function closeBonusOf(scores, i, n, times) {
-    const c = cfg().close;
     const keys = Dopa.config.teams.map((t) => t.key);
-    const diff = Math.abs((scores[keys[0]] || 0) - (scores[keys[1]] || 0));
+    return closeBonusAt(Math.abs((scores[keys[0]] || 0) - (scores[keys[1]] || 0)), i, n, times);
+  }
+
+  // 組の得点差が diff のときの接戦ボーナス（見込みは決まった得点差で数える。T-729）
+  function closeBonusAt(diff, i, n, times) {
+    const c = cfg().close;
     return r1(Math.max(0, c.range - diff) * c.per * times * ((i + 1) / n));
+  }
+
+  // 得点差がずっと diff のときの、出場者がそろった年の接戦ボーナスの平均（作戦の軽い点。T-729）
+  show.closeMean = function (state, diff) {
+    const n = Dopa.casting.need();
+    const times = Dopa.plan.times(state, 'close');
+    let sum = 0;
+    for (let i = 0; i < n; i += 1) sum += closeBonusAt(diff, i, n, times);
+    return sum / n;
+  };
+
+  // 前の組の出来が grade（なければ null）のときの、目玉の押し上げ
+  function highlightOf(grade) {
+    const c = cfg();
+    return grade && c.highlight.grades.includes(grade) ? (c.grade.value[grade] || 0) * c.highlight.rate : 0;
   }
 
   // 歌の前の自局の数字（放送開始の点）
@@ -662,7 +730,7 @@
     const closeBonus = closeBonusOf(sh.scores, i, n, Dopa.plan.times(state, 'close'));
     const eff = effects(state);
     const runs = nextRuns(sh.runs, singer);
-    const highlight = sh.lastGrade && c.highlight.grades.includes(sh.lastGrade) ? (c.grade.value[sh.lastGrade] || 0) * c.highlight.rate : 0;
+    const highlight = highlightOf(sh.lastGrade);
     const act = { singer, value: c.grade.value[grade] || 0, t0, t1, i, n, closeBonus, highlight, runs };
     const ratingBefore = sh.rating;
     const curve = [];
@@ -692,6 +760,7 @@
       scores: Object.assign({}, sh.scores),
       ratingBefore,
       ratingAfter: sh.rating,
+      avgAfter: show.avgSoFar(state), // T-729（docs/api.md 12.11。H-079 (3)）：ここまでの平均（最後の組のあとは avgRating と同じ）
       curve,
       closeBonus,
       guestBoost,
@@ -725,6 +794,9 @@
     return r1(curve.reduce((a, p) => a + p.us, 0) / curve.length);
   };
 
+  // 自局のここまでの平均（はじめの組が歌う前は null。view の show.avg と performed の avgAfter。T-729）
+  show.avgSoFar = (state) => (state.show.curve.length ? show.avgRating(state) : null);
+
   // 他局の平均（{ r1, r2, r3 }）
   show.rivalAvg = function (state) {
     const curve = state.show ? state.show.curve : [];
@@ -733,28 +805,103 @@
     return out;
   };
 
-  // 見込みのための平均視聴率（出来と司会の当たり外れを期待値にし、接戦ボーナスと目玉は入れない。乱数を引かない）
-  show.expectedAvg = function (state) {
-    const c = cfg();
-    const order = state.order || [];
+  // 見込みの組ごとの act（pointAt の形。出来は期待値。乱数を引かない）。gap が null なら接戦ボーナスと目玉は 0、数なら組の得点差をそれとして数え、
+  // 目玉は前の組の出来の確率での期待値
+  function expectedActs(state, gap) {
+    const order = (state.order || []).map((id) => singerOf(state, id));
     const n = order.length;
-    if (!n) return 0;
     const times = show.times(n);
-    const eff = effects(state, true);
+    const v = cfg().grade.value;
+    const close = gap === null ? 0 : Dopa.plan.times(state, 'close');
     let runs = {};
-    let sum = 0;
-    let count = 0;
-    order.forEach((id, i) => {
-      const singer = singerOf(state, id);
+    let before = null;
+    const acts = [];
+    order.forEach((singer, i) => {
       if (!singer) return;
       runs = nextRuns(runs, singer);
-      const act = { singer, value: expectedValue(state, singer), t0: times[i], t1: i + 1 < n ? times[i + 1] : c.end, i, n, closeBonus: 0, highlight: 0, runs };
+      const probs = show.gradeProbs(state, singer);
+      const mean = (of) => probs.reduce((a, p) => a + p.prob * of(p.key), 0);
+      acts.push({
+        singer,
+        value: mean((k) => v[k] || 0),
+        t0: times[i],
+        t1: i + 1 < n ? times[i + 1] : cfg().end,
+        i,
+        n,
+        closeBonus: gap === null ? 0 : closeBonusAt(gap, i, n, close),
+        highlight: gap === null ? 0 : before || 0,
+        runs,
+      });
+      before = mean(highlightOf);
+    });
+    return acts;
+  }
+
+  // 見込みのための平均視聴率（出来と司会の当たり外れを期待値にし、接戦ボーナスと目玉は入れない。乱数を引かない）
+  show.expectedAvg = function (state) {
+    const eff = effects(state, true);
+    let sum = 0;
+    let count = 0;
+    for (const act of expectedActs(state, null)) {
       for (const m of minutesOf(act.t0, act.t1)) {
         sum += pointAt(eff, m, act).us;
         count += 1;
       }
-    });
+    }
     return count ? sum / count : 0;
+  };
+
+  // 見込みの部品（T-729。docs/api.md 12.11。乱数を引かない）：曲順の並びの [{ singerId, singer, count（点の数）, raw, rawHit, boost }]。raw はその組の点の、係数の前の
+  // 数字の合計（いまの当たりのまま）、rawHit は当たったとしたときの同じ数（裏番組に取られない時間が変わる）、boost はいま当たっている上乗せ。gap は expectedActs と同じ。
+  // 平均 ＝ meanOf（raw の合計 ÷ 点の数の合計、（boost × count）の合計 ÷ 点の数の合計、factorOf、番組全体への上乗せ）。上下（config.show.clamp）で切る分だけが expectedAvg と違う
+  // cache（省いてよい）は、同じ組・同じ位置・同じ効き目の raw を、くり返し数えないための入れ物（秋を何回も試すあいだだけ使う。同じ年・同じ企画の state どうしで）
+  show.forecastParts = function (state, gap, cache) {
+    const eff = effects(state, true);
+    const won = Object.assign({}, eff, { hit: () => 1 });
+    const moves = !!eff.ura && eff.ura.guard === 'hit'; // 当たったかで、係数の前の数字が変わる年か
+    const same = [state.choices.host, state.choices.stage.join(), state.reuseSet].join(':');
+    return expectedActs(state, gap).map((act) => {
+      const minutes = minutesOf(act.t0, act.t1);
+      const total = (e) => {
+        let sum = 0;
+        for (const m of minutes) sum += rawAt(e, m, act).us;
+        return sum;
+      };
+      const boost = eff.hit(act.singer);
+      const key = cache ? [same, act.singer.id, act.i, act.n, act.value, act.highlight, Object.values(act.runs).join('')].join(':') : null;
+      let x = key && cache[key];
+      if (!x) {
+        const raw = total(eff);
+        x = { raw, rawHit: moves && !boost ? total(won) : raw };
+        if (key) cache[key] = x;
+      }
+      return { singerId: act.singer.id, singer: act.singer, count: minutes.length, raw: x.raw, rawHit: x.rawHit, boost };
+    });
+  };
+
+  // 札の「予想」（docs/api.md 12.11。T-729）：rate(singer, i, boost, raw)＝その歌手が、出場者がそろったときの曲順の i 番目（0 から）で歌うあいだの、自局の数字の平均。
+  // boost は当たりの上乗せ（当たっていなければ 0）。ほかの出場者によらない分だけで数える：取りこぼしの係数は 1（どの世代にも届いているとき）、前の組の影響
+  // （離れた世代・目玉）・接戦・演出は入れず、空気・司会・裏番組・イベント枠・今年の話題・ラストステージは入れる。raw が true なら係数の前の数字（番組全体への上乗せの前）
+  show.rater = function (state) {
+    const n = Dopa.casting.need();
+    const plain = Object.assign({}, state, { choices: Object.assign({}, state.choices, { stage: [] }), guest: null });
+    const eff = Object.assign(effects(plain, true), { shortfall: 1 });
+    const guarded = !!eff.ura && eff.ura.guard === 'hit';
+    const times = show.times(n).concat([cfg().end]);
+    const cache = {}; // 歌手・位置・（当たりで裏番組に取られなくなる年だけ）当たったかごとの、係数の前の数字の平均
+    const rawOf = (singer, i, hit) => {
+      const order = Array.from({ length: n }, (x, k) => (k === i ? singer.id : null));
+      const act = { singer, value: expectedValue(Object.assign({}, plain, { order }), singer), t0: times[i], t1: times[i + 1], i, n, closeBonus: 0, highlight: 0, runs: nextRuns({}, singer) };
+      const e = Object.assign({}, eff, { hit: () => hit });
+      const minutes = minutesOf(act.t0, act.t1);
+      return minutes.reduce((a, m) => a + rawAt(e, m, act).us, 0) / minutes.length;
+    };
+    return function (singer, i, boost, raw) {
+      const hit = guarded && boost > 0 ? 1 : 0;
+      const key = singer.id + ':' + i + ':' + hit;
+      if (cache[key] === undefined) cache[key] = rawOf(singer, i, hit);
+      return raw ? cache[key] : Dopa.util.clamp(show.meanOf(cache[key], boost, eff.shortfall, eff.after), cfg().clamp[0], cfg().clamp[1]);
+    };
   };
 
   // 曲順の発表の見込み（{ key, label }。乱数を引かない）
@@ -864,6 +1011,7 @@
       // perform が showEnded と同じ値を書く）の勝ち組とその文。途中は両方 null
       winner: sh.ended ? sh.ended.winner : null,
       winnerLabel: sh.ended ? show.winnerLabel(sh.ended.winner) : null,
+      avg: show.avgSoFar(state), // T-729（docs/api.md 12.11。H-079 (3)）：自局のここまでの平均（はじめの組の前は null）
       extraItems: show.extraItems(state), // T-723：extras の文に、種類と上乗せの数を付けたもの（並びは extras と同じ）
     };
   };

@@ -12,7 +12,7 @@ const require = createRequire(import.meta.url);
 const { loadEngine, ENGINE_DIR } = require('../helpers/engine.js');
 const { pinTheme, offerPlan } = require('../helpers/plan.js');
 const { PLAN_PARTS, wantOdds } = require('../helpers/plan-years.js');
-const { closeBooking } = require('../helpers/booking.js');
+const { closeBooking, pickColumn } = require('../helpers/booking.js');
 
 const Dopa = loadEngine();
 const U = Dopa.engine;
@@ -147,7 +147,7 @@ test('(2) 企画9つ・司会7人の文は、決まりの数と同じ（数を2�
     set: '演出の代金が半額',
   });
   assert.deepEqual(text(P.hosts, 'text'), {
-    big: '全体 +1.5', actress: '50代以上 +2', idol: '10〜30代 +3', doku: '35%で全体 +4、外れで −1', pop: '全体 +0.7', twin: '接戦の上乗せ ×1.25', ana: '上乗せなし',
+    big: '全体 +1.5', actress: '50代以上 +2.5', idol: '10〜30代 +3', doku: '35%で全体 +4、外れで −1', pop: '全体 +0.7', twin: '接戦の上乗せ ×1.25', ana: '上乗せなし',
   });
   // config の文には数字を書かない（{…} だけ）。年代の字だけは名前
   for (const x of P.themes) for (const k of ['big', 'text', 'note', 'oddsNote']) assert.ok(!/\d/.test(x[k].replace(/90〜2010年代|はじめの2組/g, '').replace(/1回だけ/, '')), `${x.id} ${k}：${x[k]}`);
@@ -219,7 +219,7 @@ test('(3) 大トリ一本勝負：回るのは大トリだけで、乱数も1つ
   for (let seed = 1; seed <= 40; seed += 1) {
     const s0 = opened(D, seed, 'booking');
     for (const tier of C.tiers) {
-      const s = step(E, s0, { type: 'pickTier', tier: tier.key }).state;
+      const s = pickColumn(E, s0, tier.key);
       const v = E.view(s).booking;
       assert.ok(v.tiers.every((t) => !t.off), '大トリの行に当たりがあるので、列は灰色にしない');
       for (const row of v.rows) for (const c of row.cards) assert.equal(c.prob > 0, row.key === 'ootori');
@@ -285,7 +285,7 @@ test('(3) 札に出した確率どおりに当たる（どの企画でも4000回
     for (let seed = 1; seed <= 30; seed += 1) {
       const s0 = opened(D, seed, 'booking');
       for (const tier of C.tiers) {
-        const s = plain(step(E, s0, { type: 'pickTier', tier: tier.key }).state);
+        const s = plain(pickColumn(E, s0, tier.key));
         const cards = Object.fromEntries(E.view(s).booking.rows.flatMap((r) => r.cards.map((c) => [c.singerId, c])));
         for (let k = 0; k < 40; k += 1) {
           s.rng = (seed * 7919 + k * 2654435761) >>> 0;
@@ -497,23 +497,29 @@ test('(7) 大トリ一本勝負の年は、枠つきの指名は大トリに出�
 // (8) おすすめ（完了条件7。決まりそのものは recommend-t606.test.mjs）
 // ---------------------------------------------------------------------------
 
-test('(8) 出演交渉のおすすめ：当たりのある札が先。大穴まつりで本命だけにならず、大トリ一本勝負では大トリが回る。いつも残りで払える', () => {
+// T-729（企画書16.10）：おすすめは見込みで選ぶ。「当たりのある札を先に」という決まりはなくなったが、当たりのある札が目標に近づくので、当たりなしの札ばかりにはならない
+test('(8) 出演交渉のおすすめ：大穴まつりで本命（当たりなし）だけにならず、大トリ一本勝負では大トリが回る。いつも残りで払える', () => {
   for (const id of ['longshot', 'finale']) {
-    const D = pinned(id, (c) => (c.sponsor.options.forEach((x) => (x.binds = [])), (c.booking.share = 1)));
+    const D = pinned(id, (c) => c.sponsor.options.forEach((x) => (x.binds = [])));
     const E = D.engine;
+    let [picks, wins] = [0, 0];
     for (let seed = 1; seed <= 20; seed += 1) {
       const s = opened(D, seed, 'booking');
       const v = E.view(s).booking;
-      assert.equal(v.recommended.reason, C.texts[id === 'finale' ? 'recommendSolo' : 'recommendFree']);
+      assert.equal(v.recommended.reason, C.texts[id === 'finale' ? 'recommendSolo' : 'recommend']);
       assert.ok(v.leftAfter >= 0);
       const picked = v.rows.flatMap((r) => r.cards.filter((c) => c.picked).map((c) => Object.assign({ row: r.key }, c)));
+      assert.equal(picked.length, 6);
+      picks += picked.length;
+      wins += picked.filter((c) => c.prob > 0).length;
       if (id === 'finale') assert.ok(picked.find((c) => c.row === 'ootori').prob > 0);
-      else for (const c of picked) assert.ok(c.prob > 0 || !v.rows.find((r) => r.key === c.row).cards.some((x) => x.prob > 0 && !x.picked && x.deposit + x.rest <= v.leftAfter), `seed ${seed} ${c.singerId}：当たりのある札が残っている`);
+      else assert.ok(picked.some((c) => c.prob > 0), `seed ${seed}`);
     }
+    if (id === 'longshot') assert.ok(wins > picks / 2, `${wins}/${picks}`);
   }
 });
 
-test('(8) 回す枠が1つだけの年（大トリ一本勝負）は、その枠のおすすめも勝負に出る：払えて約束を守れるなら対抗（大穴にはしない）。指名の歌手が先。ほかの枠・ほかの企画のおすすめは人気の順のまま', () => {
+test('(8) 回す枠が1つだけの年（大トリ一本勝負）は、その枠のおすすめも勝負に出る：払えて約束を守れるなら対抗（大穴にはしない）。指名の歌手が先。ほかの企画のおすすめには効かない', () => {
   const D = pinned('finale');
   const E = D.engine;
   const tierOf = (v, key) => v.rows.find((r) => r.key === key).cards.filter((c) => c.picked).map((c) => c.tier).join();
@@ -529,23 +535,23 @@ test('(8) 回す枠が1つだけの年（大トリ一本勝負）は、その枠
       assert.notEqual(tier, 'longshot', `seed ${seed}`);
     }
     assert.ok(v.leftAfter >= 0 && v.demands.every((d) => d.ok), `seed ${seed}：払えて、約束を守れる`);
-    assert.equal(v.recommended.reason, C.texts[v.rows.some((r) => r.cards.some((c) => c.nominatedBy)) ? 'recommendNominee' : 'recommendSolo']);
+    assert.equal(v.recommended.reason, C.texts[v.rows.some((r) => r.cards.some((c) => c.nominatedBy)) ? 'recommendNominee' : tier === 'rival' ? 'recommendSolo' : 'recommend']);
     assert.deepEqual(plain(v.rows.flatMap((r) => r.cards.filter((c) => c.picked).map((c) => c.singerId))).sort(), plain(Object.values(v.recommended.picks).flat()).sort(), '開いたときに選ばれている');
   }
   assert.ok(seen.rival >= 40 && seen.rival > 9 * (seen.favorite || 0), JSON.stringify(seen));
-  // 対抗が払えないときは、本命へ（それも払えなければ大穴）
+  // 対抗が払えないときは、ほかの2枚から。それも1枚しか払えなければその人
   const s = plain(opened(pinned('finale', (c) => c.sponsor.options.forEach((x) => (x.binds = []))), 3, 'booking'));
   const cards = s.booking.rows.find((r) => r.key === 'ootori').cards;
-  const pick = () => D.booking.recommend(s).picks.ootori;
+  const pick = () => D.booking.open(s, true).rows.find((r) => r.key === 'ootori').picks;
   assert.deepEqual(plain(pick()), [cards[1].singerId]);
   s.singers.find((x) => x.id === cards[1].singerId).fee = 90;
-  assert.deepEqual(plain(pick()), [cards[0].singerId]);
+  assert.ok([cards[0].singerId, cards[2].singerId].includes(pick()[0]));
   s.singers.find((x) => x.id === cards[0].singerId).fee = 90;
   assert.deepEqual(plain(pick()), [cards[2].singerId]);
-  // ほかの企画の年には soloTiers が効かない（段を1つにしても同じおすすめ）
+  // ほかの企画の年には、この決まりが効かない（段を替えても同じおすすめ）
   for (const id of P.themes.map((t) => t.id).filter((x) => x !== 'finale')) {
-    const [a, b] = [pinned(id), pinned(id, (c) => (c.booking.soloTiers = ['longshot']))];
-    for (let seed = 1; seed <= 8; seed += 1) assert.deepEqual(plain(a.booking.recommend(opened(a, seed, 'booking'))), plain(b.booking.recommend(opened(b, seed, 'booking'))), id);
+    const [a, b] = [pinned(id), pinned(id, (c) => (c.forecast.solo = 'longshot'))];
+    for (let seed = 1; seed <= 8; seed += 1) assert.deepEqual(plain(opened(a, seed, 'booking').booking), plain(opened(b, seed, 'booking').booking), id);
   }
 });
 

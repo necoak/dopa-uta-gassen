@@ -263,6 +263,14 @@
 
   plan.flat = (state, forecast) => plan.flatParts(state, forecast).reduce((a, x) => a + x.value, 0);
 
+  // 出演交渉で hits 組が当たったときの、番組全体への上乗せの場合分け（目標に届く見込み。docs/api.md 12.11。T-729）：[{ p（確率）, value }]。
+  // 当たり外れのある司会の年は2とおりで、今年がどちらかは読まない（rollOf のくじを引かない）
+  plan.flatCases = function (state, hits) {
+    const base = plan.flatParts(Object.assign({}, state, { hitCount: hits }), true).filter((x) => x.kind !== 'roll').reduce((a, x) => a + x.value, 0);
+    const r = plan.rules(state, 'roll')[0];
+    return r ? [{ p: r.prob, value: base + r.hit }, { p: 1 - r.prob, value: base + r.miss }] : [{ p: 1, value: base }];
+  };
+
   // その演出（config.stage.options の1つ）の、今年払う代金（億円）
   plan.stagePrice = function (state, option) {
     return Dopa.money.round(option.cost * plan.times(state, 'stagePrice'));

@@ -292,12 +292,9 @@ test('(4) 指名の表（契約した社 → 歌手 → 枠）は nominations �
   assert.deepEqual(at([['s3', c, null]]), [], '契約していない会社の分は出ない');
 });
 
-test('(4) 指名の歌手が高くて使える額（booking.share）と予算の残りに収まらなくても、指名は入れ、ほかの枠は空ける。スポンサーのない年は見送る', () => {
-  const D = engineWith((c) => {
-    quiet(c);
-    c.booking.share = 0.001;
-  });
-  // T-716（企画書16.8）：使える額に収まる人がいない行は、いちばん安い人が予算の残りに収まればその人になるので、残りもなくしてから開く
+test('(4) 指名の歌手が高くて予算の残りに収まらなくても、指名は入れ、ほかの枠は空ける。スポンサーのない年は見送る', () => {
+  const D = engineWith((c) => quiet(c));
+  // 予算の残りをなくしてから開く
   const broke = (ids) => {
     const x = plain(contract(D, 4, ids));
     x.money.meeting = r1(x.money.meeting - D.engine.view(x).budget.left);

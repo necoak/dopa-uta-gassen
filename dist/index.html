@@ -841,10 +841,10 @@ rules:[{kind:'stagePrice',times:0.5}],
 
 hosts:[
 {id:'big',name:'大物司会者 天野まさる',short:'天野まさる',cost:2.0,anchor:false,text:'全体 +{value}',worth:1.5,rules:[{kind:'rating',value:1.5}]},
-{id:'actress',name:'女優 白石のぞみ',short:'白石のぞみ',cost:1.4,anchor:false,text:'50代以上 +{value}',worth:1.0,rules:[{kind:'gens',gens:['g50','g60','g70'],value:2}]},
+{id:'actress',name:'女優 白石のぞみ',short:'白石のぞみ',cost:1.4,anchor:false,text:'50代以上 +{value}',worth:1.3,rules:[{kind:'gens',gens:['g50','g60','g70'],value:2.5}]},
 {id:'idol',name:'元アイドル 月野',short:'月野',cost:1.1,anchor:false,text:'10〜30代 +{value}',worth:1.0,rules:[{kind:'gens',gens:['g10','g20','g30'],value:3}]},
 {id:'doku',name:'毒舌芸人 黒部',short:'黒部',cost:1.0,anchor:false,text:'{pct}%で全体 +{hit}、外れで −{miss}',worth:0.8,rules:[{kind:'roll',prob:0.35,hit:4,miss:-1}]},
-{id:'pop',name:'人気アナ 早瀬あかり',short:'早瀬あかり',cost:0.8,anchor:false,text:'全体 +{value}',worth:0.7,rules:[{kind:'rating',value:0.7}]},
+{id:'pop',name:'人気アナ 湊川ことり',short:'湊川ことり',cost:0.8,anchor:false,text:'全体 +{value}',worth:0.7,rules:[{kind:'rating',value:0.7}]},
 {id:'twin',name:'双子の漫才師',short:'双子の漫才師',cost:0.6,anchor:false,text:'接戦の上乗せ ×{times}',worth:0.5,rules:[{kind:'close',times:1.25}]},
 {id:'ana',name:'局アナ（若手）',short:'局アナ（若手）',cost:0.2,anchor:true,text:'上乗せなし',worth:0,rules:[]},
 ],
@@ -1012,16 +1012,6 @@ options:[
 
 
 
-
-
-
-
-
-
-
-
-
-
 const booking={
 slots:[
 {key:'opener1',label:'はじめの1組目',short:'1組目',note:'番組の入り。視聴率の立ち上がり'},
@@ -1067,15 +1057,12 @@ labels:[
 depositRate:0.3,
 totalRate:0.9,
 feature:{grade:0.1,rating:0.5},
-share:0.4,
-soloTiers:['favorite','rival'],
 move:{fixed:0.3,restRate:0.5,moodGrade:0.2},
 release:{rate:0.5,refusal:0.25},
 texts:{
-recommend:'イベント枠は企画に合う歌手、ほかはその行の人気の高い歌手（予算の範囲で）',
-recommendFree:'その行の当たりのある札から、人気の高い歌手（予算の範囲で）',
-recommendSolo:'回すのは1枠だけ。当たりやすさと上乗せの両方で選ぶ（予算の範囲で）',
-recommendNominee:'スポンサーの指名の歌手を先に、ほかは企画と人気から（予算の範囲で）',
+recommend:'目標に届く見込みがいちばん高い組み合わせ（予算の範囲で）',
+recommendNominee:'スポンサーの指名の歌手を入れたうえで、目標に届く見込みがいちばん高い組み合わせ',
+recommendSolo:'回すのは1枠だけ。そこは対抗で勝負し、ほかは見込みのいちばん高い組み合わせ',
 recommendNone:'予算が少ないので、声がけは見送る',
 },
 };
@@ -1113,6 +1100,38 @@ sponsor:'協賛の大きい2社。人気の低い歌手を指名する会社は�
 stage:'残りの9割までで、安い演出から',
 stageNone:'残りが少ないので、演出は見送る',
 },
+};
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+const forecast={
+samples:12,
+stream:'forecast',
+drop:0.3,
+gap:4.4,
+sd:1.9,
+lift:0,
+chance:[1,99],
+some:0.3,
+half:0.55,
+solo:'rival',
+bigLoss:6,
+tactics:[
+{key:'safe',label:'手堅く'},
+{key:'rec',label:'おすすめ'},
+{key:'big',label:'一発狙い'},
+],
 };
 
 
@@ -1415,13 +1434,6 @@ decimals:2,
 hold:0.08,
 
 holdLimit:1,
-
-
-
-
-
-
-auto:{generationPicks:1},
 
 texts:{
 buzz:'勢い {buzz}（勢いがあるほど忙しい）',
@@ -1923,6 +1935,7 @@ plan,
 sponsor,
 stage,
 booking,
+forecast,
 recommend,
 notice,
 news,
@@ -3339,6 +3352,14 @@ roll?{kind:'roll',value:forecast?roll.mean:roll.value,host:plan.host(ch.host).sh
 plan.flat=(state,forecast)=>plan.flatParts(state,forecast).reduce((a,x)=>a+x.value,0);
 
 
+
+plan.flatCases=function(state,hits){
+const base=plan.flatParts(Object.assign({},state,{hitCount:hits}),true).filter((x)=>x.kind!=='roll').reduce((a,x)=>a+x.value,0);
+const r=plan.rules(state,'roll')[0];
+return r?[{p:r.prob,value:base+r.hit},{p:1-r.prob,value:base+r.miss}]:[{p:1,value:base}];
+};
+
+
 plan.stagePrice=function(state,option){
 return Dopa.money.round(option.cost*plan.times(state,'stagePrice'));
 };
@@ -3627,6 +3648,13 @@ return{ids,reason:recText(ids.length?'stage':'stageNone')};
 };
 
 
+money.withStage=function(state,ids){
+const label=Dopa.config.money.lineLabels.stage;
+const lines=ids.map(money.stageOption).map((x)=>({key:'stage',id:x.id,label:Dopa.calendar.fill(label,{name:x.name}),value:Dopa.plan.stagePrice(state,x)}));
+return money.withLines(state.money,[],lines);
+};
+
+
 
 
 
@@ -3833,6 +3861,21 @@ adjust.push({key:'borrow',label:labels.borrow,value:round(opt.ref.amount)});
 state.borrow=round((state.borrow||0)+opt.ref.amount);
 }
 state.money={decided:m.decided,meeting:m.meeting,adjust,spend};
+};
+
+
+
+
+
+money.cutAll=function(state,cut){
+while(money.left(state.money)<0){
+const before=money.left(state.money);
+const first=money.cutOptions(state)[0];
+if(!first)break;
+if(cut)cut(first);
+else money.applyCut(state,first);
+if(!(money.left(state.money)>before))break;
+}
 };
 
 
@@ -4278,6 +4321,7 @@ Dopa.binds=binds;
 
 
 
+
 (function(global){
 const Dopa=(global.Dopa=global.Dopa||{});
 
@@ -4638,10 +4682,17 @@ return rows.map((r)=>({key:r.key,cards:r.list.sort(byPop).map((s,i)=>({singerId:
 
 
 booking.open=function(state,preselect){
-const rows=booking.candidates(state);
-const picks=preselect?recommendIn(state,rows).picks:{};
-return{stage:'pick',rows:rows.map((r)=>({key:r.key,cards:r.cards,picks:(picks[r.key]||[]).slice()})),spins:null};
+const rows=booking.candidates(state).map((r)=>({key:r.key,cards:r.cards,picks:[]}));
+const out={stage:'pick',rows,tactics:[],spins:null};
+out.tactics=Dopa.forecast.tactics(Object.assign({},state,{booking:out}));
+if(preselect)for(const r of rows)r.picks=tacticOf(out,RECOMMENDED).picks[r.key].slice();
+return out;
 };
+
+const RECOMMENDED='rec';
+function tacticOf(b,key){
+return b.tactics.find((x)=>x.key===key);
+}
 
 
 function rowWith(state,singerId){
@@ -4671,15 +4722,20 @@ return{row:row.key,picks};
 };
 
 
+booking.pickTactic=function(state,key){
+const{picks}=tacticOf(state.booking,key);
+return state.booking.rows.map((r)=>({row:r.key,picks:picks[r.key].slice()}));
+};
 
-booking.pickTier=function(state,tier){
-const at=cfg().tiers.findIndex((x)=>x.key===tier);
-return state.booking.rows.map((r)=>{
-const picks=r.picks.filter((id)=>isNominee(state,id));
-const ids=r.cards.map((x)=>x.singerId);
-const prefer=ids.slice(0,at+1).reverse().concat(ids.slice(at+1)).filter((id)=>!picks.includes(id));
-return{row:r.key,picks:picks.concat(prefer.slice(0,takeOf(Dopa.util.find(cfg().rows,r.key))-picks.length))};
-});
+
+booking.tacticsView=function(state){
+const same=(a,b)=>a.length===b.length&&a.every((id)=>b.includes(id));
+return state.booking.tactics.map((x)=>({
+key:x.key,
+label:Dopa.util.find(Dopa.config.forecast.tactics,x.key).label,
+picks:Dopa.util.clone(x.picks),
+on:state.booking.rows.every((r)=>same(r.picks,x.picks[r.key])),
+}));
 };
 
 
@@ -4711,67 +4767,19 @@ booking.draftOf=function(state){
 return assign(state,state.booking.rows);
 };
 
-
-function recommendIn(state,rows){
-const c=cfg();
-const theme=Dopa.plan.themeOf(state);
-const byId={};
-for(const s of state.singers)byId[s.id]=s;
-const cost=(s)=>{
-const q=booking.quote(s);
-return round(q.deposit+q.rest);
-};
-const left=Dopa.money.left(state.money);
-const share=Math.min(round(Dopa.money.total(state.money)*c.share),left);
-let paid=0;
-const picks={};
-const chosen=[];
-const add=(key,s)=>{
-picks[key]=(picks[key]||[]).concat([s.id]);
-chosen.push(s);
-paid=round(paid+cost(s));
-};
-const seats=()=>Dopa.casting.need()-chosen.length-1;
-const open=(r)=>(picks[r.key]||[]).length<takeOf(r);
-
-const own=Dopa.plan.ownSlots(state);
-const solo=own.length===1?own[0]:null;
-
-let nominated=false;
-for(const x of Dopa.binds.nominations(state)){
-const row=rows.find((r)=>r.cards.some((k)=>k.singerId===x.singerId));
-if(!row)continue;
-add(row.key,byId[x.singerId]);
-nominated=true;
+function takesSlot(rowKey,slot){
+return Dopa.util.find(cfg().rows,rowKey).slots.includes(slot);
 }
-const take=(row,ok,fallback)=>{
-const cards=rows.find((r)=>r.key===row.key).cards;
 
-const oddsOf=(k)=>Dopa.plan.odds(state,byId[k.singerId],row.key,Dopa.util.find(c.tiers,k.tier));
-const wins=(k)=>oddsOf(k).prob>0;
-const bet=(k)=>(c.soloTiers.includes(k.tier)?oddsOf(k).prob*oddsOf(k).value:0);
-const front=cards.filter(wins);
-if(row.slots.includes(solo))front.sort((a,b)=>bet(b)-bet(a));
-const list=front
-.concat(cards.filter((k)=>!wins(k)))
-.map((k)=>byId[k.singerId])
-.filter((s)=>!chosen.includes(s)&&ok(s)&&Dopa.binds.leavesRoom(state,chosen,s,seats()));
-const s=list.find((x)=>round(paid+cost(x))<=share);
-if(s)return add(row.key,s);
-if(!fallback||!list.length)return undefined;
-const cheap=list.reduce((a,b)=>(cost(b)<cost(a)?b:a));
-return round(paid+cost(cheap))<=left?add(row.key,cheap):undefined;
-};
-
-for(const row of c.rows)if(row.slots.includes(c.featureSlot)&&open(row))take(row,(s)=>Dopa.singers.themeFit(s,theme),false);
-for(const row of c.rows.slice().reverse())for(let k=(picks[row.key]||[]).length;k<takeOf(row);k+=1)take(row,()=>true,true);
-const out={};
-for(const row of c.rows)if(picks[row.key])out[row.key]=picks[row.key];
-return{picks:out,reason:c.texts[nominated?'recommendNominee':!chosen.length?'recommendNone':solo?'recommendSolo':theme&&!theme.who?'recommendFree':'recommend']};
-}
 
 booking.recommend=function(state){
-return recommendIn(state,state.booking.rows);
+const{picks}=tacticOf(state.booking,RECOMMENDED);
+const t=cfg().texts;
+const nominated=Dopa.binds.nominations(state).length>0;
+const none=Object.keys(picks).every((k)=>!picks[k].length);
+const own=Dopa.plan.ownSlots(state);
+const solo=own.length===1&&state.booking.rows.some((r)=>takesSlot(r.key,own[0])&&r.cards.some((x)=>x.tier===Dopa.config.forecast.solo&&picks[r.key].includes(x.singerId)));
+return{picks:Dopa.util.clone(picks),reason:none?t.recommendNone:solo?t.recommendSolo:nominated?t.recommendNominee:t.recommend};
 };
 
 
@@ -4943,12 +4951,14 @@ return'free';
 
 
 
+
 casting.available=function(state){
-const dropped=(state.dropouts||[]).map((d)=>d.singerId);
-const cutOut=state.offers.cutOut||[];
-return state.singers.filter(
-(s)=>!casting.isCast(state,s.id)&&!state.offers.declined.includes(s.id)&&!dropped.includes(s.id)&&!cutOut.includes(s.id)&&!Dopa.booking.isBooked(state,s.id)&&!Dopa.booking.isReleased(state,s.id)&&!Dopa.growth.isAway(state,s.id)&&!Dopa.trouble.isSuspended(state,s.id),
-);
+const out=new Set(state.offers.declined);
+for(const c of state.cast)out.add(c.id);
+for(const d of state.dropouts||[])out.add(d.singerId);
+for(const id of state.offers.cutOut||[])out.add(id);
+for(const b of state.bookings||[])out.add(b.singerId);
+return state.singers.filter((s)=>!out.has(s.id)&&!Dopa.booking.isReleased(state,s.id)&&!Dopa.growth.isAway(state,s.id)&&!Dopa.trouble.isSuspended(state,s.id));
 };
 
 
@@ -4971,7 +4981,7 @@ return others.length?others:list;
 
 casting.stockAuto=function(state){
 const ok=isStandIn(state);
-for(const{bind}of Dopa.cards.plan(state,casting.standIns(state)).want)Dopa.cards.bring(state,(s)=>ok(s)&&Dopa.binds.counts(bind,s));
+if(Dopa.binds.lacks(state).length)for(const{bind}of Dopa.cards.plan(state,casting.standIns(state)).want)Dopa.cards.bring(state,(s)=>ok(s)&&Dopa.binds.counts(bind,s));
 Dopa.cards.bring(state,ok);
 };
 
@@ -5074,54 +5084,9 @@ return'accept';
 };
 
 
-
-casting.lacking=function(state){
-return below(Dopa.show.coverage(state));
-};
-
-function below(cov){
-const need=Dopa.config.show.shortfall.need;
-const out=[];
-cov.forEach((v,g)=>{
-if(v<need)out.push(g);
-});
-return out;
-}
-
-
-
-
-casting.outlookCoverage=function(state){
-const cov=Dopa.show.coverage(state).slice();
-let left=Dopa.money.left(state.money);
-let slots=casting.need()-state.cast.length-1;
-const pool=autoPool(state).slice().sort(byValue(indexOf(state)));
-for(const s of pool){
-if(slots<=0)break;
-const amount=casting.amountOf(s,'standard');
-if(amount>left)continue;
-left-=amount;
-slots-=1;
-cov.forEach((v,g)=>{
-cov[g]=v+(s.reach[g]||0);
-});
-}
-return cov;
-};
-
-
-casting.outlookLacking=function(state){
-return below(casting.outlookCoverage(state));
-};
-
-
-
-casting.shortfallCut=function(state,singer){
-const need=Dopa.config.show.shortfall.need;
+casting.lackCut=function(state,singer){
 const cov=Dopa.show.coverage(state);
-let cut=0;
-for(const g of casting.outlookLacking(state))cut+=Math.min(singer.reach[g]||0,need-cov[g]);
-return cut;
+return Dopa.show.lackOf(cov)-Dopa.show.lackOf(cov.map((v,g)=>v+(singer.reach[g]||0)));
 };
 
 
@@ -5142,37 +5107,154 @@ if(fits.length)return fits.slice().sort(byValue(index))[0];
 return list.slice().sort((a,b)=>casting.amountOf(a,'standard')-casting.amountOf(b,'standard')||b.popularity-a.popularity||index[a.id]-index[b.id])[0];
 }
 
+const EPS=1e-9;
+
 
 
 
 
 casting.demandPick=function(state){
+if(!Dopa.binds.lacks(state).length)return null;
 const{want}=Dopa.cards.plan(state,casting.standIns(state));
 const pool=Dopa.cards.asks(state).filter(isStandIn(state));
 const hits=(s)=>want.filter((x)=>Dopa.binds.counts(x.bind,s)).length;
 const most=Math.max(0,...pool.map(hits));
-return most?pickFrom(state,pool.filter((s)=>hits(s)===most)):null;
+return most?pickFrom(state,topCut(state,pool.filter((s)=>hits(s)===most))):null;
 };
+
+
+function topCut(state,list){
+const left=Dopa.money.left(state.money);
+const fits=list.filter((s)=>casting.amountOf(s,'standard')<=left).map((s)=>({s,cut:casting.lackCut(state,s)}));
+if(!fits.length)return list;
+const most=Math.max(...fits.map((x)=>x.cut));
+return fits.filter((x)=>x.cut>=most-EPS).map((x)=>x.s);
+}
+
+
 
 
 
 
 casting.generationPick=function(state){
-if(!casting.lacking(state).length)return null;
-const left=Dopa.money.left(state.money);
-const fits=autoPool(state).filter((s)=>casting.amountOf(s,'standard')<=left);
-if(!fits.length)return null;
+const base=Dopa.show.coverage(state);
+if(!(Dopa.show.lackOf(base)>EPS))return null;
+const pool=autoPool(state);
 const value=byValue(indexOf(state));
+const rows=Dopa.cards
+.askRows(state)
+.map((list)=>list.filter((s)=>pool.includes(s)).sort(value).map((s)=>({s,amount:casting.amountOf(s,'standard')})))
+.filter((list)=>list.length);
+
+const rest=[{cov:base.map(()=>0),amount:0}];
+for(const list of rows.slice().reverse()){
+const next=rest[0];
+rest.unshift({cov:next.cov.map((v,g)=>v+Math.max(...list.map((x)=>x.s.reach[g]))),amount:next.amount+Math.min(...list.map((x)=>x.amount))});
+}
+const left=Dopa.money.left(state.money);
 let best=null;
-let bestCut=0;
-for(const s of fits){
-const cut=casting.shortfallCut(state,s);
-if(cut>bestCut||(best&&cut===bestCut&&value(s,best)<0)){
-best=s;
-bestCut=cut;
+const chosen=[];
+const walk=(i,cov,paid)=>{
+if(paid+rest[i].amount>left+EPS)return;
+if(i===rows.length){
+const lack=Dopa.show.lackOf(cov);
+if(!best||lack<best.lack-EPS)best={lack,list:chosen.slice()};
+return;
 }
+if(best&&Dopa.show.lackOf(cov.map((v,g)=>v+rest[i].cov[g]))>=best.lack-EPS)return;
+for(const x of rows[i]){
+chosen.push(x.s);
+walk(i+1,cov.map((v,g)=>v+x.s.reach[g]),paid+x.amount);
+chosen.pop();
 }
-return best;
+};
+walk(0,base,0);
+if(!best)return null;
+const cuts=best.list.map((s)=>({s,cut:casting.lackCut(state,s)})).sort((a,b)=>(Math.abs(b.cut-a.cut)>EPS?b.cut-a.cut:value(a.s,b.s)));
+return cuts.length&&cuts[0].cut>EPS?cuts[0].s:null;
+};
+
+
+casting.autoNext=function(state){
+casting.stockAuto(state);
+return casting.demandPick(state)||casting.generationPick(state)||casting.autoPick(state);
+};
+
+
+
+
+
+
+
+
+casting.accept=function(state,singer,amount,feeKey,extra){
+const label=Dopa.calendar.fill(Dopa.config.money.lineLabels.singer,{name:singer.name});
+const entry={id:singer.id,fee:amount,feeKey,team:null};
+state.cast.push(entry);
+entry.place=Dopa.cards.fill(state,singer.id);
+state.money=Dopa.money.withLines(state.money,[],[{key:'singer',id:singer.id,label,value:amount}].concat(extra||[]));
+delete state.offers.holds[singer.id];
+state.retiring=state.retiring.map((x)=>(x.singerId===singer.id?Object.assign({},x,{lastStage:true}):x));
+};
+
+
+
+casting.ask=function(state,rng,singer,feeKey){
+const ref=casting.refusal(state,singer,feeKey);
+const hold=casting.holdChance(state,singer);
+const answer=casting.answerOf(rng.next(),ref.p,hold);
+if(answer==='accept'){
+casting.accept(state,singer,ref.amount,feeKey);
+}else if(answer==='decline'){
+state.offers.declined.push(singer.id);
+delete state.offers.holds[singer.id];
+}else{
+state.offers.holds[singer.id]=(state.offers.holds[singer.id]||0)+1;
+}
+Dopa.cards.settle(state);
+state.offers.last={singerId:singer.id,answer};
+return{singerId:singer.id,fee:feeKey,amount:ref.amount,p:ref.p,answer};
+};
+
+
+
+casting.askFarewellStage=function(state,singer){
+const x=casting.farewellStageOf(state,singer);
+const label=Dopa.calendar.fill(Dopa.config.money.lineLabels.farewellStage,{name:singer.name});
+casting.accept(state,singer,x.fee,'standard',[{key:'farewellStage',id:singer.id,label,value:x.cost}]);
+Dopa.cards.settle(state);
+state.offers.last={singerId:singer.id,answer:'accept'};
+return x;
+};
+
+
+
+casting.autoOffer=function(state,rng,onAsk){
+while(state.cast.length<casting.need()){
+const singer=casting.autoNext(state);
+if(!singer)break;
+const asked=casting.ask(state,rng,singer,'standard');
+if(onAsk)onAsk(asked);
+}
+};
+
+
+casting.draftState=function(state){
+const o=state.offers;
+return Object.assign({},state,{
+cast:state.cast.map((c)=>Object.assign({},c)),
+choices:Object.assign({},state.choices),
+offers:Object.assign({},o,{declined:o.declined.slice(),holds:Object.assign({},o.holds),rows:(o.rows||[]).map((r)=>Object.assign({},r,{cards:r.cards.slice()}))}),
+});
+};
+
+
+casting.autoPlan=function(state){
+const s=casting.draftState(state);
+casting.autoOffer(s,{next:()=>1});
+const out={};
+for(const r of state.offers.rows)if(!r.filledBy)out[r.key]=s.offers.rows.find((x)=>x.key===r.key).filledBy;
+return out;
 };
 
 function indexOf(state){
@@ -5446,6 +5528,12 @@ return b.canAsk(id)?b.open.find((r)=>r.cards.includes(id)):undefined;
 cards.asks=function(state){
 const b=board(state);
 return b.open.flatMap(b.asks);
+};
+
+
+cards.askRows=function(state){
+const b=board(state);
+return b.open.map(b.asks);
 };
 
 
@@ -6101,6 +6189,12 @@ Dopa.trouble=trouble;
 
 
 
+
+
+
+
+
+
 (function(global){
 const Dopa=(global.Dopa=global.Dopa||{});
 
@@ -6477,12 +6571,31 @@ return out;
 
 
 show.shortfallFactor=function(state){
+return show.factorOf(show.coverage(state));
+};
+
+
+
+show.lackOf=function(cov){
+const need=cfg().shortfall.need;
+let lack=0;
+for(let g=0;g<cov.length;g+=1)if(cov[g]<need)lack+=(need-cov[g]) / need;
+return lack;
+};
+show.factorOf=function(cov){
 const sf=cfg().shortfall;
 if(!sf||!(sf.strength>0))return 1;
-let lack=0;
-for(const v of show.coverage(state))lack+=Math.max(0,sf.need-v) / sf.need;
-return Math.max(sf.floor,1-sf.strength*lack);
+return Math.max(sf.floor,1-sf.strength*show.lackOf(cov));
 };
+
+
+
+show.genLine=function(count){
+return(cfg().shortfall.need*Math.max(Dopa.config.booking.slots.length,count)) / Dopa.casting.need();
+};
+
+
+show.isStrong=(reach)=>reach>=cfg().fatigue.strongAt;
 
 
 
@@ -6512,13 +6625,16 @@ shortfall:show.shortfallFactor(state),
 }
 
 
+function stageValue(o,singer,i,n){
+if(o.effect.target==='genres'&&singer&&o.effect.genres&&o.effect.genres.includes(singer.genre))return o.effect.value;
+return o.effect.target==='ootori'&&i===n-1?o.effect.value:0;
+}
+
+
 
 function stageFor(eff,singer,i,n){
 let v=0;
-for(const o of eff.stages){
-if(o.effect.target==='genres'&&singer&&o.effect.genres&&o.effect.genres.includes(singer.genre))v+=o.effect.value;
-if(o.effect.target==='ootori'&&i===n-1)v+=o.effect.value;
-}
+for(const o of eff.stages)v+=stageValue(o,singer,i,n);
 const feature=Dopa.config.booking.feature;
 if(feature&&feature.rating&&singer&&isFeatureFit(eff.theme,singer,i,n))v+=feature.rating;
 if(singer)v+=eff.star(singer,i,n);
@@ -6545,11 +6661,35 @@ return eff.guest&&minute>=eff.guest.at&&minute<eff.guest.at+eff.guest.length?eff
 }
 
 
+show.stageGain=function(ids,singer,i,n){
+let v=0;
+for(const id of ids){
+const o=Dopa.money.stageOption(id);
+v+=o.effect.target==='all'?o.effect.value:stageValue(o,singer,i,n);
+}
+return v;
+};
+
+
 function pointAt(eff,minute,act){
 const c=cfg();
+const p=rawAt(eff,minute,act);
+
+
+const us=show.meanOf(p.us,act?eff.hit(act.singer):0,eff.shortfall,eff.after);
+return{us:Dopa.util.clamp(us,c.clamp[0],c.clamp[1]),gens:p.gens};
+}
+
+
+show.meanOf=(raw,boost,shortfall,after)=>raw*shortfall+boost+after;
+
+
+
+function rawAt(eff,minute,act){
+const c=cfg();
+const list=Dopa.config.generations;
 const prog=Dopa.util.clamp((minute-c.start) / (c.end-c.start),0,1);
 const scale=1+c.singer.lateGain*prog;
-const keys=genKeys();
 const gens={};
 let us=0;
 let common=c.base.start+c.base.rise*prog+eff.flat+guestAt(eff,minute);
@@ -6563,7 +6703,8 @@ appeal=c.singer.reachBase+(s.popularity-c.singer.popularityMid)*c.singer.popular
 const frac=act.t1>act.t0?(minute-act.t0) / (act.t1-act.t0):0;
 perf=act.value*(1-c.grade.decay*frac);
 }
-keys.forEach((g,k)=>{
+for(let k=0;k<list.length;k+=1){
+const g=list[k].key;
 let v=common+(eff.ruleGens[g]||0)-uraDrain(eff,g,k,minute,act);
 if(act){
 const reach=act.singer.reach[k]||0;
@@ -6575,12 +6716,8 @@ v-=Math.min(c.fatigue.cap,c.fatigue.per*Math.max(0,run-c.fatigue.grace));
 v=Dopa.util.clamp(v,0,100);
 gens[g]=v;
 us+=(c.generationWeights[g]||0)*v;
-});
-
-us*=eff.shortfall;
-if(act)us+=eff.hit(act.singer);
-us+=eff.after;
-return{us:Dopa.util.clamp(us,c.clamp[0],c.clamp[1]),gens};
+}
+return{us,gens};
 }
 
 
@@ -6604,10 +6741,29 @@ return out;
 
 
 function closeBonusOf(scores,i,n,times){
-const c=cfg().close;
 const keys=Dopa.config.teams.map((t)=>t.key);
-const diff=Math.abs((scores[keys[0]]||0)-(scores[keys[1]]||0));
+return closeBonusAt(Math.abs((scores[keys[0]]||0)-(scores[keys[1]]||0)),i,n,times);
+}
+
+
+function closeBonusAt(diff,i,n,times){
+const c=cfg().close;
 return r1(Math.max(0,c.range-diff)*c.per*times*((i+1) / n));
+}
+
+
+show.closeMean=function(state,diff){
+const n=Dopa.casting.need();
+const times=Dopa.plan.times(state,'close');
+let sum=0;
+for(let i=0;i<n;i+=1)sum+=closeBonusAt(diff,i,n,times);
+return sum / n;
+};
+
+
+function highlightOf(grade){
+const c=cfg();
+return grade&&c.highlight.grades.includes(grade)?(c.grade.value[grade]||0)*c.highlight.rate:0;
 }
 
 
@@ -6714,7 +6870,7 @@ const t1=i+1<n?times[i+1]:c.end;
 const closeBonus=closeBonusOf(sh.scores,i,n,Dopa.plan.times(state,'close'));
 const eff=effects(state);
 const runs=nextRuns(sh.runs,singer);
-const highlight=sh.lastGrade&&c.highlight.grades.includes(sh.lastGrade)?(c.grade.value[sh.lastGrade]||0)*c.highlight.rate:0;
+const highlight=highlightOf(sh.lastGrade);
 const act={singer,value:c.grade.value[grade]||0,t0,t1,i,n,closeBonus,highlight,runs};
 const ratingBefore=sh.rating;
 const curve=[];
@@ -6744,6 +6900,7 @@ score,
 scores:Object.assign({},sh.scores),
 ratingBefore,
 ratingAfter:sh.rating,
+avgAfter:show.avgSoFar(state),
 curve,
 closeBonus,
 guestBoost,
@@ -6778,6 +6935,9 @@ return r1(curve.reduce((a,p)=>a+p.us,0) / curve.length);
 };
 
 
+show.avgSoFar=(state)=>(state.show.curve.length?show.avgRating(state):null);
+
+
 show.rivalAvg=function(state){
 const curve=state.show?state.show.curve:[];
 const out={};
@@ -6786,27 +6946,102 @@ return out;
 };
 
 
-show.expectedAvg=function(state){
-const c=cfg();
-const order=state.order||[];
+
+function expectedActs(state,gap){
+const order=(state.order||[]).map((id)=>singerOf(state,id));
 const n=order.length;
-if(!n)return 0;
 const times=show.times(n);
-const eff=effects(state,true);
+const v=cfg().grade.value;
+const close=gap===null?0:Dopa.plan.times(state,'close');
 let runs={};
-let sum=0;
-let count=0;
-order.forEach((id,i)=>{
-const singer=singerOf(state,id);
+let before=null;
+const acts=[];
+order.forEach((singer,i)=>{
 if(!singer)return;
 runs=nextRuns(runs,singer);
-const act={singer,value:expectedValue(state,singer),t0:times[i],t1:i+1<n?times[i+1]:c.end,i,n,closeBonus:0,highlight:0,runs};
+const probs=show.gradeProbs(state,singer);
+const mean=(of)=>probs.reduce((a,p)=>a+p.prob*of(p.key),0);
+acts.push({
+singer,
+value:mean((k)=>v[k]||0),
+t0:times[i],
+t1:i+1<n?times[i+1]:cfg().end,
+i,
+n,
+closeBonus:gap===null?0:closeBonusAt(gap,i,n,close),
+highlight:gap===null?0:before||0,
+runs,
+});
+before=mean(highlightOf);
+});
+return acts;
+}
+
+
+show.expectedAvg=function(state){
+const eff=effects(state,true);
+let sum=0;
+let count=0;
+for(const act of expectedActs(state,null)){
 for(const m of minutesOf(act.t0,act.t1)){
 sum+=pointAt(eff,m,act).us;
 count+=1;
 }
-});
+}
 return count?sum / count:0;
+};
+
+
+
+
+
+show.forecastParts=function(state,gap,cache){
+const eff=effects(state,true);
+const won=Object.assign({},eff,{hit:()=>1});
+const moves=!!eff.ura&&eff.ura.guard==='hit';
+const same=[state.choices.host,state.choices.stage.join(),state.reuseSet].join(':');
+return expectedActs(state,gap).map((act)=>{
+const minutes=minutesOf(act.t0,act.t1);
+const total=(e)=>{
+let sum=0;
+for(const m of minutes)sum+=rawAt(e,m,act).us;
+return sum;
+};
+const boost=eff.hit(act.singer);
+const key=cache?[same,act.singer.id,act.i,act.n,act.value,act.highlight,Object.values(act.runs).join('')].join(':'):null;
+let x=key&&cache[key];
+if(!x){
+const raw=total(eff);
+x={raw,rawHit:moves&&!boost?total(won):raw};
+if(key)cache[key]=x;
+}
+return{singerId:act.singer.id,singer:act.singer,count:minutes.length,raw:x.raw,rawHit:x.rawHit,boost};
+});
+};
+
+
+
+
+show.rater=function(state){
+const n=Dopa.casting.need();
+const plain=Object.assign({},state,{choices:Object.assign({},state.choices,{stage:[]}),guest:null});
+const eff=Object.assign(effects(plain,true),{shortfall:1});
+const guarded=!!eff.ura&&eff.ura.guard==='hit';
+const times=show.times(n).concat([cfg().end]);
+const cache={};
+const rawOf=(singer,i,hit)=>{
+const order=Array.from({length:n},(x,k)=>(k===i?singer.id:null));
+const act={singer,value:expectedValue(Object.assign({},plain,{order}),singer),t0:times[i],t1:times[i+1],i,n,closeBonus:0,highlight:0,runs:nextRuns({},singer)};
+const e=Object.assign({},eff,{hit:()=>hit});
+const minutes=minutesOf(act.t0,act.t1);
+return minutes.reduce((a,m)=>a+rawAt(e,m,act).us,0) / minutes.length;
+};
+return function(singer,i,boost,raw){
+const hit=guarded&&boost>0?1:0;
+const key=singer.id+':'+i+':'+hit;
+if(cache[key]===undefined)cache[key]=rawOf(singer,i,hit);
+return raw?cache[key]:Dopa.util.clamp(show.meanOf(cache[key],boost,eff.shortfall,eff.after),cfg().clamp[0],cfg().clamp[1]);
+};
 };
 
 
@@ -6916,6 +7151,7 @@ featureFit:featureView(state).featureFit,
 
 winner:sh.ended?sh.ended.winner:null,
 winnerLabel:sh.ended?show.winnerLabel(sh.ended.winner):null,
+avg:show.avgSoFar(state),
 extraItems:show.extraItems(state),
 };
 };
@@ -6923,6 +7159,511 @@ extraItems:show.extraItems(state),
 Dopa.show=show;
 })(typeof globalThis!=='undefined'?globalThis:this);
 //# sourceURL=src/engine/show.js
+</script>
+<script>
+/* ---- src/engine/forecast.js ---- */
+'use strict';
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+(function(global){
+const Dopa=(global.Dopa=global.Dopa||{});
+
+const forecast={};
+
+function cfg(){
+return Dopa.config.forecast;
+}
+
+function r1(v){
+return Dopa.util.round(v,Dopa.config.rating.decimals);
+}
+
+
+
+const STEEP=5;
+const FINE=50;
+let table=null;
+function normal(x){
+const z=Math.abs(x) / Math.SQRT2;
+const t=1 / (1+0.3275911*z);
+const tail=0.5*t*(0.254829592+t*(-0.284496736+t*(1.421413741+t*(-1.453152027+t*1.061405429))))*Math.exp(-z*z);
+return x<0?tail:1-tail;
+}
+
+function reachChance(mean,target){
+if(!table)table=Float64Array.from({length:2*STEEP*FINE+2},(v,i)=>normal(i / FINE-STEEP));
+const at=((mean+cfg().lift-target) / cfg().sd+STEEP)*FINE;
+if(at<=0)return 0;
+if(at>=2*STEEP*FINE)return 1;
+const i=Math.floor(at);
+return table[i]+(table[i+1]-table[i])*(at-i);
+}
+
+
+
+
+
+
+forecast.reachOf=function(singer){
+return singer.reach.map((v)=>(Dopa.show.isStrong(v)?'strong':v>=cfg().some?'some':'none'));
+};
+
+
+function genState(v,line){
+return v>=line?'ok':v>=line*cfg().half?'half':'no';
+}
+
+function coverOf(singers){
+return Dopa.config.generations.map((x,g)=>singers.reduce((a,s)=>a+(s.reach[g]||0),0));
+}
+
+
+function genStates(singers){
+const line=Dopa.show.genLine(singers.length);
+return coverOf(singers).map((v,g)=>{
+const{key}=Dopa.config.generations[g];
+return{key,label:key.slice(1),state:genState(v,line)};
+});
+}
+
+
+
+
+
+
+function springOf(state){
+const B=Dopa.booking;
+const s=Dopa.casting.draftState(state);
+s.bookings=B.entriesOf(state);
+s.money=B.withPicks(state,s.bookings);
+Dopa.binds.settle(s,'booking');
+Dopa.money.cutAll(s);
+B.join(s);
+Dopa.cards.open(s);
+return s;
+}
+
+
+function fillCast(s,asks,rng){
+const K=Dopa.casting;
+for(const a of asks){
+const singer=s.singers.find((x)=>x.id===a.singerId);
+if(!singer||s.cast.length>=K.need()||!Dopa.cards.rowOf(s,a.singerId))continue;
+if(a.type==='offerFarewellStage'){
+if(K.farewellStageOf(s,singer))K.askFarewellStage(s,singer);
+}else if(K.feesFor(s,singer.id).some((f)=>f.key===a.fee))K.ask(s,rng,singer,a.fee);
+}
+K.autoOffer(s,rng);
+}
+
+
+function toShow(s){
+const m=Dopa.money;
+m.cutAll(s);
+s.choices.stage=m.recommendStage(s).ids;
+s.money=m.withStage(s,s.choices.stage);
+const cast=s.cast.map((c)=>c.id);
+s.singers=s.singers.map((x)=>(cast.includes(x.id)?Object.assign({},x):x));
+Dopa.casting.splitTeams(s);
+Dopa.casting.announceBuzz(s);
+Dopa.binds.settle(s,'announce');
+m.cutAll(s);
+s.order=Dopa.show.initialOrder(s);
+Dopa.booking.move(s);
+Dopa.binds.settle(s,'order');
+m.cutAll(s);
+}
+
+
+function samplesOf(state,asks){
+const c=cfg();
+const count=state.cast.length>=Dopa.casting.need()?1:c.samples;
+return Array.from({length:count},(x,k)=>{
+const s=Dopa.casting.draftState(state);
+fillCast(s,asks,Dopa.rng.create(Dopa.rng.toSeed([c.stream,Number(state.seed)>>>0,state.year,k].join(':'))));
+toShow(s);
+return s;
+});
+}
+
+
+
+
+
+
+
+function chancesOf(probs){
+const out=new Float64Array(1<<probs.length);
+out[0]=1;
+probs.forEach((p,j)=>{
+for(let k=0;k<1<<j;k+=1){
+out[k+(1<<j)]=out[k]*p;
+out[k]*=1-p;
+}
+});
+return out;
+}
+function sumsOf(gains,start){
+const out=new Float64Array(1<<gains.length);
+out[0]=start;
+gains.forEach((v,j)=>{
+for(let k=0;k<1<<j;k+=1)out[k+(1<<j)]=out[k]+v;
+});
+return out;
+}
+
+
+
+function mix(s,odds,flatOf,cache){
+const S=Dopa.show;
+const{drop,gap}=cfg();
+const parts=S.forecastParts(s,gap,cache);
+const cover=S.coverage(s);
+const open=parts.map((x,i)=>Object.assign({i},odds[x.singerId])).filter((x)=>x.prob>0);
+const chances=chancesOf(open.map((x)=>x.prob));
+const hits=sumsOf(open.map(()=>1),0);
+const flats=Array.from({length:open.length+1},(x,k)=>flatOf(s,open.length?k:s.hitCount));
+const out={chance:0,mid:0,low:0,high:0};
+
+for(let skip=-1;skip<parts.length;skip+=1){
+const weight=skip<0?1-drop:drop / parts.length;
+if(!(weight>0))continue;
+const list=parts.filter((x,i)=>i!==skip);
+const total=(of)=>list.reduce((a,x)=>a+of(x),0);
+const count=total((x)=>x.count);
+const factor=S.factorOf(skip<0?cover:cover.map((v,g)=>v-(parts[skip].singer.reach[g]||0)));
+
+const gain=(of)=>open.map((x)=>(x.i===skip?0:of(x,parts[x.i]) / count));
+const raws=sumsOf(gain((x,y)=>y.rawHit-y.raw),total((x)=>x.raw) / count);
+const boosts=sumsOf(gain((x,y)=>x.value*y.count),total((x)=>x.boost*x.count) / count);
+const last=chances.length-1;
+for(let k=0;k<=last;k+=1){
+let avg=0;
+for(const f of flats[hits[k]]){
+const v=S.meanOf(raws[k],boosts[k],factor,f.value);
+avg+=f.p*v;
+if(chances[k]>0)out.chance+=weight*chances[k]*f.p*reachChance(v,s.target);
+}
+out.mid+=weight*chances[k]*avg;
+if(k===0)out.low+=weight*avg;
+if(k===last)out.high+=weight*avg;
+}
+}
+return out;
+}
+
+
+
+
+
+
+function springCards(state){
+const c=Dopa.config.booking;
+return state.booking.rows.flatMap((r)=>
+r.cards.map((x)=>{
+const singer=state.singers.find((s)=>s.id===x.singerId);
+return{singer,row:Dopa.util.find(c.rows,r.key),tier:x.tier,odds:Dopa.plan.odds(state,singer,r.key,Dopa.util.find(c.tiers,x.tier)),picked:r.picks.includes(x.singerId)};
+}),
+);
+}
+
+
+function placesOf(row){
+return row.slots.map((key)=>Dopa.show.slotIndex(key,Dopa.casting.need()));
+}
+
+const mean=(list)=>list.reduce((a,x)=>a+x,0) / list.length;
+
+
+function springRatings(state,cards){
+const rate=Dopa.show.rater(state);
+const out={};
+for(const x of cards){
+const at=(boost)=>r1(mean(placesOf(x.row).map((i)=>rate(x.singer,i,boost))));
+out[x.singer.id]={rating:at(0),hitRating:x.odds.prob>0?at(x.odds.value):null};
+}
+return out;
+}
+
+
+function autumnRatings(state){
+const K=Dopa.casting;
+const last=state.retiring.filter((x)=>K.canAskFarewell(state,x.singerId)).map((x)=>x.singerId);
+const rate=Dopa.show.rater(
+Object.assign({},state,{
+cast:state.cast.concat(last.map((id)=>({id}))),
+retiring:state.retiring.map((x)=>(last.includes(x.singerId)?Object.assign({},x,{lastStage:true}):x)),
+}),
+);
+const out={};
+for(const singer of Dopa.cards.asks(state)){
+out[singer.id]={rating:r1(rate(singer,Dopa.show.placeIndex(Dopa.cards.rowOf(state,singer.id).key,K.need()),0)),hitRating:null};
+}
+return out;
+}
+
+
+function boardOf(base,asks,odds,chosen,others,cards){
+
+const flats={};
+const flatOf=(s,hits)=>{
+const key=s.choices.host+':'+hits;
+return flats[key]||(flats[key]=Dopa.plan.flatCases(s,hits));
+};
+const cache={};
+const list=samplesOf(base,asks).map((s)=>mix(s,odds,flatOf,cache));
+const avg=(key)=>r1(mean(list.map((x)=>x[key]))+cfg().lift);
+const spring=odds!==NONE;
+const gens=genStates(chosen);
+const fills={};
+for(const s of others){
+const keys=gens.filter((x,g)=>x.state==='no'&&Dopa.show.isStrong(s.reach[g])).map((x)=>x.key);
+if(keys.length)fills[s.id]=keys;
+}
+const[min,max]=cfg().chance;
+return{
+chance:Dopa.util.clamp(Math.round(mean(list.map((x)=>x.chance))*100),min,max),
+target:base.target,
+mid:avg('mid'),
+low:spring?avg('low'):null,
+high:spring?avg('high'):null,
+gens,
+fills,
+cards,
+};
+}
+const NONE={};
+
+forecast.board=function(state,asks){
+if(state.phase==='booking'&&state.booking&&state.booking.stage==='pick'){
+const cards=springCards(state);
+const odds={};
+for(const x of cards)if(x.picked)odds[x.singer.id]=x.odds;
+const singers=(on)=>cards.filter((x)=>x.picked===on).map((x)=>x.singer);
+return boardOf(springOf(state),[],odds,singers(true),singers(false),springRatings(state,cards));
+}
+if(state.phase==='offer'){
+const list=asks||[];
+const asked=(s)=>list.some((a)=>a.singerId===s.id);
+const coming=state.cast.map((c)=>c.id);
+const chosen=state.singers.filter((s)=>coming.includes(s.id)||asked(s));
+return boardOf(state,list,NONE,chosen,Dopa.cards.asks(state).filter((s)=>!asked(s)),autumnRatings(state));
+}
+return null;
+};
+
+
+forecast.boardChange=function(before,after){
+if(!before||!after)return null;
+const no=(b)=>b.gens.filter((x)=>x.state==='no').map((x)=>x.key);
+const diff=(key)=>(before[key]===null||after[key]===null?null:r1(after[key]-before[key]));
+return{
+chance:after.chance-before.chance,
+mid:diff('mid'),
+high:diff('high'),
+lost:no(after).filter((k)=>!no(before).includes(k)),
+got:no(before).filter((k)=>!no(after).includes(k)),
+};
+};
+
+
+
+
+
+
+
+
+
+
+
+
+function combos(list,n){
+if(n===0)return[[]];
+return list.flatMap((x,i)=>combos(list.slice(i+1),n-1).map((c)=>[x].concat(c)));
+}
+
+
+function product(ways){
+return ways.reduce((out,list)=>out.flatMap((a)=>list.map((b)=>a.concat(b))),[[]]);
+}
+
+
+function least(list,cost){
+const costs=list.map(cost);
+const min=Math.min(...costs);
+return list.filter((x,i)=>costs[i]===min);
+}
+
+
+function pairsOf(state,demands){
+const list=state.singers.map((s)=>({s,p:1-Dopa.casting.refusal(state,s,'standard').p,counts:demands.map((b)=>(Dopa.binds.counts(b,s)?1:0))}));
+return combos(list,2).map(([a,b])=>({ids:[a.s.id,b.s.id],p:a.p*b.p,reach:a.s.reach.map((v,g)=>v+b.s.reach[g]),counts:a.counts.map((v,i)=>v+b.counts[i])}));
+}
+
+
+function lightOf(state,cards,demands){
+const S=Dopa.show;
+const m=Dopa.money;
+const{drop,gap}=cfg();
+const need=Dopa.casting.need();
+const all=state.singers;
+const rate=S.rater(state);
+const total=coverOf(all);
+const typical=Object.assign({},all[0],{genre:null,trait:null,star:null,reach:total.map((v)=>v / all.length)});
+for(const key of['popularity','skill','buzz'])typical[key]=mean(all.map((s)=>s[key]));
+const fee=mean(all.map((s)=>Dopa.casting.amountOf(s,'standard')));
+const pairs=pairsOf(state,demands);
+const left=m.left(state.money);
+const close=S.closeMean(state,gap);
+const typicals={};
+const otherRaw=(i)=>(typicals[i]===undefined?(typicals[i]=rate(typical,i,0,true)):typicals[i]);
+for(const x of cards){
+x.places=placesOf(x.row);
+x.raw=mean(x.places.map((i)=>rate(x.singer,i,0,true)));
+x.lift=x.odds.prob>0?mean(x.places.map((i)=>rate(x.singer,i,1,true)))-x.raw:0;
+}
+const flats=Array.from({length:need+1},(x,k)=>Dopa.plan.flatCases(state,k));
+const flat=(k)=>flats[k].reduce((a,f)=>a+f.p*f.value,0);
+
+const stages={};
+const stageOf=(rest)=>{
+const key=m.round(Math.max(0,rest));
+if(!stages[key])stages[key]={ids:m.recommendStage(Object.assign({},state,{money:{decided:true,meeting:key,adjust:[],spend:[]}})).ids,gains:new Map()};
+return stages[key];
+};
+const gainOf=(stage,x)=>{
+if(!stage.gains.has(x))stage.gains.set(x,mean(x.places.map((i)=>S.stageGain(stage.ids,x.singer,i,need))));
+return stage.gains.get(x);
+};
+const sums=total.slice();
+return function(picks){
+const rows={};
+for(const x of picks)rows[x.row.key]=(rows[x.row.key]||0)+1;
+const taken=Dopa.config.booking.rows.flatMap((r)=>placesOf(r).slice(0,rows[r.key]||0));
+const free=Array.from({length:need},(x,i)=>i).filter((i)=>!taken.includes(i));
+const singers=picks.map((x)=>x.singer);
+const cover=coverOf(singers);
+
+const ids=singers.map((s)=>s.id);
+const others=pairs.filter((x)=>!ids.includes(x.ids[0])&&!ids.includes(x.ids[1]));
+const lacks=demands.map((b)=>Math.min(2,b.value-singers.filter((s)=>Dopa.binds.counts(b,s)).length));
+const meets=others.filter((x)=>lacks.every((v,i)=>x.counts[i]>=v));
+const share=total.map(()=>0);
+let filled=0;
+let weights=0;
+for(const x of meets.length?meets:others){
+for(let g=0;g<sums.length;g+=1)sums[g]=cover[g]+(x.reach[g]*free.length) / 2;
+const f=S.factorOf(sums);
+const w=x.p*f;
+filled+=w*f;
+weights+=w;
+for(let g=0;g<share.length;g+=1)share[g]+=(w*x.reach[g]) / 2;
+}
+filled /=weights;
+for(let g=0;g<share.length;g+=1)share[g] /=weights;
+const full=cover.map((v,g)=>v+share[g]*free.length);
+const stage=stageOf(left-picks.reduce((a,x)=>a+x.cost,0)-fee*free.length);
+const raw=(picks.reduce((a,x)=>a+x.raw+gainOf(stage,x),0)+free.reduce((a,i)=>a+otherRaw(i)+S.stageGain(stage.ids,typical,i,need),0)) / need+close;
+const whole=S.factorOf(full);
+const without=(reach)=>(filled*S.factorOf(full.map((v,g)=>v-reach[g]))) / whole;
+const factor=(1-drop)*filled+(drop / need)*(picks.reduce((a,x)=>a+without(x.singer.reach),0)+free.length*without(share));
+const open=picks.filter((x)=>x.odds.prob>0);
+const sum=(of)=>open.reduce((a,x)=>a+of(x),0) / need;
+return{
+low:S.meanOf(raw,0,factor,flat(0)),
+high:S.meanOf(raw+sum((x)=>x.lift),sum((x)=>x.odds.value),factor,flat(open.length)),
+chance(){
+const chances=chancesOf(open.map((x)=>x.odds.prob));
+const hits=sumsOf(open.map(()=>1),0);
+const raws=sumsOf(open.map((x)=>x.lift / need),raw);
+const boosts=sumsOf(open.map((x)=>x.odds.value / need),0);
+let out=0;
+for(let k=0;k<chances.length;k+=1)for(const f of flats[hits[k]])out+=chances[k]*f.p*reachChance(S.meanOf(raws[k],boosts[k],factor,f.value),state.target);
+return out;
+},
+};
+};
+}
+
+
+forecast.tactics=function(state){
+const cards=springCards(state).map((x)=>{
+const q=Dopa.booking.quote(x.singer);
+return Object.assign(x,{cost:Dopa.money.round(q.deposit+q.rest),must:Dopa.binds.nominatedBy(state,x.singer.id)!==null});
+});
+const left=Dopa.money.left(state.money);
+const rows=state.booking.rows.map((r)=>({key:r.key,list:cards.filter((x)=>x.row.key===r.key)}));
+const costOf=(picks)=>Dopa.money.round(picks.reduce((a,x)=>a+x.cost,0));
+
+const waysOf=(part)=>
+rows.map(({list})=>{
+const take=Math.min(list.length,list[0].row.slots.length);
+const sizes=Array.from({length:part?take+1:1},(x,k)=>take-k);
+const must=list.filter((x)=>x.must);
+return sizes.flatMap((n)=>combos(list,n)).filter((c)=>must.every((x)=>c.includes(x)));
+});
+
+const demands=Dopa.binds.active(state).filter((b)=>b.key==='castCount');
+const seen={};
+const marks=new Map(cards.map((x)=>[x,demands.map((b)=>(Dopa.binds.counts(b,x.singer)?1:0)).join('')]));
+const kept=(picks)=>{
+if(!demands.length)return 0;
+const key=picks.map((x)=>marks.get(x)).sort().join();
+if(seen[key]===undefined)seen[key]=Dopa.binds.demands(state,picks.map((x)=>x.singer)).filter((x)=>x.ok).length;
+return seen[key];
+};
+const allowed=(list)=>least(list,(picks)=>-kept(picks));
+
+const fits=(list)=>list.filter((picks)=>costOf(picks)<=left);
+let pool=fits(allowed(product(waysOf(false))));
+if(!pool.length){
+const part=product(waysOf(true));
+pool=least(fits(allowed(part)),(picks)=>-picks.length);
+if(!pool.length)pool=least(part,costOf);
+}
+
+pool=least(pool,(picks)=>genStates(picks.map((x)=>x.singer)).filter((x)=>x.state==='no').length);
+const light=lightOf(state,cards,demands);
+const scored=pool.map((picks)=>Object.assign({picks},light(picks)));
+const best=(list,score)=>list.reduce((a,b)=>(score(b)>score(a)?b:a));
+
+const own=Dopa.plan.ownSlots(state);
+const solo=own.length===1?scored.filter((x)=>x.picks.some((c)=>c.row.slots.includes(own[0])&&c.tier===cfg().solo)):[];
+const chances=new Map(scored.map((x)=>[x,x.chance()]));
+const bold=scored.filter((x)=>x.low>=state.target-cfg().bigLoss);
+const chosen={
+safe:best(scored,(x)=>x.low),
+rec:best(solo.length?solo:scored,(x)=>chances.get(x)),
+big:best(bold.length?bold:scored,(x)=>x.high),
+};
+return cfg().tactics.map(({key})=>({
+key,
+picks:Object.fromEntries(rows.map((r)=>[r.key,chosen[key].picks.filter((x)=>x.row.key===r.key).map((x)=>x.singer.id)])),
+}));
+};
+
+Dopa.forecast=forecast;
+})(typeof globalThis!=='undefined'?globalThis:this);
+//# sourceURL=src/engine/forecast.js
 </script>
 <script>
 /* ---- src/engine/result.js ---- */
@@ -7627,6 +8368,12 @@ Dopa.growth=growth;
 
 
 
+
+
+
+
+
+
 (function(global){
 const Dopa=(global.Dopa=global.Dopa||{});
 
@@ -7755,7 +8502,7 @@ return[{type:'proceed'}].concat(toggles);
 function bookingActions(state){
 if(state.booking.stage==='spun')return[{type:'proceed'}];
 const cards=state.booking.rows.flatMap((r)=>r.cards.map((x)=>({type:'toggleCandidate',singerId:x.singerId})));
-return[{type:'proceed'}].concat(cards,Dopa.config.booking.tiers.map((x)=>({type:'pickTier',tier:x.key})));
+return[{type:'proceed'}].concat(cards,state.booking.tactics.map((x)=>({type:'pickTactic',tactic:x.key})));
 }
 
 function stageActions(state){
@@ -8220,7 +8967,7 @@ closeEvent(state,events,{kind:'money',summary,delta:amount,extra});
 
 function doPickCandidate(state,events,action){
 const B=Dopa.booking;
-const changes=action.type==='pickTier'?B.pickTier(state,action.tier):[B.toggle(state,action.singerId)];
+const changes=action.type==='pickTactic'?B.pickTactic(state,action.tactic):[B.toggle(state,action.singerId)];
 for(const x of changes){
 Dopa.util.find(state.booking.rows,x.row).picks=x.picks;
 events.push({type:'selected',what:'booking',value:{row:x.row,picks:x.picks.slice()}});
@@ -8276,18 +9023,13 @@ closeEvent(state,events,{kind:'money',summary,delta:-Dopa.money.round(t.deposit+
 function closeStage(state,events){
 const m=Dopa.money;
 const texts=Dopa.config.feedTexts;
-const labels=Dopa.config.money.lineLabels;
 const picked=Dopa.config.stage.options.filter((x)=>state.draft.stage.includes(x.id));
 state.choices.stage=picked.map((x)=>x.id);
 if(!picked.length){
 closeEvent(state,events,{kind:'event',summary:texts.stageNone});
 return;
 }
-state.money=m.withLines(
-state.money,
-[],
-picked.map((x)=>({key:'stage',id:x.id,label:Dopa.calendar.fill(labels.stage,{name:x.name}),value:Dopa.plan.stagePrice(state,x)})),
-);
+state.money=m.withStage(state,state.choices.stage);
 const amount=m.stageCost(state,state.choices.stage);
 const summary=Dopa.calendar.fill(texts.stage,{count:picked.length,names:names(picked.map((x)=>x.name)),amount});
 closeEvent(state,events,{kind:'money',summary,delta:-amount});
@@ -8300,76 +9042,30 @@ closeEvent(state,events,{kind:'money',summary,delta:-amount});
 
 
 
-
-function accept(state,singer,amount,feeKey,extra){
-const label=Dopa.calendar.fill(Dopa.config.money.lineLabels.singer,{name:singer.name});
-const entry={id:singer.id,fee:amount,feeKey,team:null};
-state.cast.push(entry);
-entry.place=Dopa.cards.fill(state,singer.id);
-state.money=Dopa.money.withLines(state.money,[],[{key:'singer',id:singer.id,label,value:amount}].concat(extra||[]));
-delete state.offers.holds[singer.id];
-state.retiring=state.retiring.map((x)=>(x.singerId===singer.id?Object.assign({},x,{lastStage:true}):x));
-}
-
-
-
 function doFarewellStage(state,events,action){
-const singer=state.singers.find((s)=>s.id===action.singerId);
-const x=Dopa.casting.farewellStageOf(state,singer);
-const label=Dopa.calendar.fill(Dopa.config.money.lineLabels.farewellStage,{name:singer.name});
-accept(state,singer,x.fee,'standard',[{key:'farewellStage',id:singer.id,label,value:x.cost}]);
-Dopa.cards.settle(state);
-state.offers.last={singerId:singer.id,answer:'accept'};
-events.push({type:'offered',singerId:singer.id,fee:'standard',amount:x.fee,p:0,answer:'accept',farewellStage:x.cost});
+const x=Dopa.casting.askFarewellStage(state,state.singers.find((s)=>s.id===action.singerId));
+events.push({type:'offered',singerId:action.singerId,fee:'standard',amount:x.fee,p:0,answer:'accept',farewellStage:x.cost});
 }
 
 
-function offerOnce(state,events,rng,singer,feeKey){
-const K=Dopa.casting;
-const ref=K.refusal(state,singer,feeKey);
-const hold=K.holdChance(state,singer);
-const answer=K.answerOf(rng.next(),ref.p,hold);
+function asked(state,events){
+return(x)=>{
 state.counts.spins.offer+=1;
-if(answer==='accept'){
-accept(state,singer,ref.amount,feeKey);
-}else if(answer==='decline'){
-state.offers.declined.push(singer.id);
-delete state.offers.holds[singer.id];
-}else{
-state.offers.holds[singer.id]=(state.offers.holds[singer.id]||0)+1;
-}
-Dopa.cards.settle(state);
-state.offers.last={singerId:singer.id,answer};
-events.push({type:'offered',singerId:singer.id,fee:feeKey,amount:ref.amount,p:ref.p,answer});
+events.push(Object.assign({type:'offered'},x));
+};
 }
 
 function doOffer(state,events,action){
 const rng=Dopa.rng.create(state.rng);
 const singer=state.singers.find((s)=>s.id===action.singerId);
-offerOnce(state,events,rng,singer,action.fee);
+asked(state,events)(Dopa.casting.ask(state,rng,singer,action.fee));
 state.rng=rng.save();
 }
 
 
-
-
-
-
-
 function doAutoOffer(state,events){
-const K=Dopa.casting;
 const rng=Dopa.rng.create(state.rng);
-const picks=Dopa.config.offer.auto.generationPicks;
-let genAccepted=0;
-while(state.cast.length<K.need()){
-K.stockAuto(state);
-const demand=K.demandPick(state);
-const gen=!demand&&genAccepted<picks?K.generationPick(state):null;
-const singer=demand||gen||K.autoPick(state);
-if(!singer)break;
-offerOnce(state,events,rng,singer,'standard');
-if(gen&&state.offers.last.answer==='accept')genAccepted+=1;
-}
+Dopa.casting.autoOffer(state,rng,asked(state,events));
 state.rng=rng.save();
 }
 
@@ -8503,16 +9199,8 @@ events.push({type:'cutDone',id:opt.id,kind:opt.kind,gain:opt.gain,left:m.left(st
 
 
 
-
 function doAutoCut(state,events){
-const m=Dopa.money;
-while(m.left(state.money)<0){
-const before=m.left(state.money);
-const first=m.cutOptions(state)[0];
-if(!first)break;
-doCut(state,events,{type:'cut',id:first.id});
-if(!(m.left(state.money)>before))break;
-}
+Dopa.money.cutAll(state,(opt)=>doCut(state,events,{type:'cut',id:opt.id}));
 }
 
 
@@ -8642,7 +9330,7 @@ doAdvance(state,events);
 doSpinBudget(state,events);
 }else if(type==='pickTheme'||type==='pickHost'||type==='toggleSponsor'||type==='toggleStage'){
 doPick(state,events,action);
-}else if(type==='toggleCandidate'||type==='pickTier'){
+}else if(type==='toggleCandidate'||type==='pickTactic'){
 doPickCandidate(state,events,action);
 }else if(type==='offer'){
 doOffer(state,events,action);
@@ -8826,9 +9514,12 @@ singerId:s.id,
 tier:tier.key,
 prob:odds.prob,
 value:odds.value,
+fit:odds.prob>tier.prob||odds.value>tier.value,
+reach:Dopa.forecast.reachOf(s),
 labels:B.labelsOf(state,s,rowKey),
 deposit:q.deposit,
 rest:q.rest,
+cost:Dopa.money.round(q.deposit+q.rest),
 picked:slot!==null,
 slot,
 nominatedBy:Dopa.binds.nominatedBy(state,s.id),
@@ -8870,6 +9561,7 @@ totals:B.totals(entries),
 leftAfter:Dopa.money.left(after.money),
 breaks:broken.breaks,
 leftAfterBreaks:broken.leftAfterBreaks,
+tactics:B.tacticsView(state),
 recommended:B.recommend(state),
 blockers:[],
 };
@@ -8895,6 +9587,7 @@ refusal,
 farewellStage:K.farewellStageOf(state,s),
 displaces:K.displacesOf(state,s),
 labels:Dopa.booking.labelsOf(state,s,row.key),
+reach:Dopa.forecast.reachOf(s),
 demandedBy:Dopa.binds.lacks(state).filter((x)=>Dopa.binds.counts(x.bind,s)).map((x)=>x.bind.sponsorId),
 boost:Dopa.show.surgedAt(state,s.id,row.key),
 };
@@ -8910,6 +9603,7 @@ const last=state.offers.last;
 const left=Dopa.money.left(state.money);
 const blockers=count>=need?[]:[Dopa.calendar.fill(config.offer.texts.need,{n:need-count})];
 const demandKeys=Dopa.cards.demandKeys(state);
+const auto=K.autoPlan(state);
 return{
 need,
 count,
@@ -8931,6 +9625,7 @@ label:slot?slot.label:Dopa.calendar.fill(open.label,{n}),
 note:slot?Dopa.booking.noteOf(state,slot):open.note,
 filledBy:r.filledBy,
 demand:demandKeys.includes(r.key),
+recommended:auto[r.key]||null,
 cards:r.cards.map((id)=>offerCard(state,r,state.singers.find((s)=>s.id===id),left)),
 };
 }),
@@ -9259,6 +9954,10 @@ return n;
 uta.noticeWhens=Object.keys(NOTICE_WHEN);
 
 uta.noticeWhen=(when,state)=>NOTICE_WHEN[when].test(state);
+
+
+uta.board=Dopa.forecast.board;
+uta.boardChange=Dopa.forecast.boardChange;
 
 Dopa.engine=uta;
 })(typeof globalThis!=='undefined'?globalThis:this);
@@ -9822,13 +10521,10 @@ take(balanced?sortBy(list,(a,b)=>fillScore(b.s,cover)*b.boost-fillScore(a.s,cove
 
 
 const RECOMMENDED='recommended';
-function decideStyled(state,acts,style){
-const want=style===RECOMMENDED?[]:Dopa.booking.pickTier(state,style);
-const same=want.every((x)=>{
-const picks=Dopa.util.find(state.booking.rows,x.row).picks;
-return picks.length===x.picks.length&&picks.every((id)=>x.picks.includes(id));
-});
-return findAction(acts,same?{type:'proceed'}:{type:'pickTier',tier:style});
+function decideStyled(state,v,acts,style){
+const key=style===RECOMMENDED?'rec':style;
+const on=v.booking.tactics.find((x)=>x.key===key).on;
+return findAction(acts,on?{type:'proceed'}:{type:'pickTactic',tactic:key});
 }
 
 
@@ -10067,7 +10763,7 @@ sim.planStyles=Dopa.config.plan.themes.map((t)=>PLAN_THEME+t.id).concat([PLAN_AI
 
 
 
-sim.styles=[MAIN_BUTTON,RECOMMENDED,'favorite','longshot',PLAN_AIR,PLAN_RANDOM];
+sim.styles=[MAIN_BUTTON,RECOMMENDED,'safe','big',PLAN_AIR,PLAN_RANDOM];
 
 
 sim.decide=function(state,policy,style){
@@ -10083,7 +10779,7 @@ let a=null;
 if(phase==='plan')a=decidePlan(state,v,acts,policy,sim.planStyles.includes(style)?style:null);
 else if(phase==='sponsor')a=decideSponsor(v,acts,policy);
 else if(phase==='news')a=decideNews(v,acts);
-else if(phase==='booking')a=style&&!sim.planStyles.includes(style)?decideStyled(state,acts,style):decideBooking(v,acts,policy);
+else if(phase==='booking')a=style&&!sim.planStyles.includes(style)?decideStyled(state,v,acts,style):decideBooking(v,acts,policy);
 else if(phase==='offer')a=decideOffer(v,acts,policy);
 else if(phase==='stage')a=decideStage(v,acts,policy);
 else if(phase==='guest')a=decideGuest(v,acts,policy);
