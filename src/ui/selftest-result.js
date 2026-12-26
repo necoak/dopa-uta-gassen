@@ -94,14 +94,12 @@
   }, { screen: 'result' });
 
   // T-726（企画書16.9）：今年の企画と、効いた分（本番の番組全体への上乗せ・出演交渉の当たり）
-  ui.registerSelfTest('result：今年の企画の名前と大きい字が view.policy.theme、効いた分の札が本番の文（ui.yearEffects）と歌手の当たりのとおりで、はみ出さない', function (ctx) {
+  ui.registerSelfTest('result：今年の企画の名前と大きい字が view.policy.theme、効いた分の札が view.result.extraItems と歌手の当たりのとおりで、はみ出さない', function (ctx) {
     var v = view();
     var box = ctx.root.querySelector('.rs-plan');
     if (!box || text(box, '.rs-plan-name strong') !== v.policy.theme.name || text(box, '.pl-big') !== v.policy.theme.big || box.getAttribute('data-air') !== v.air.key) return '企画の帯が違う';
-    var extras = ui.yearEffects.take(v);
-    if (!extras.length) return '本番の文を覚えていない';
-    var want = ui.showEffects(extras).map(function (x) { return x.text; });
-    var got = Array.prototype.map.call(box.querySelectorAll('[data-effect-kind]'), function (n) { return n.getAttribute('aria-label'); });
+    var want = v.result.extraItems.filter(function (x) { return x.value !== null; }).map(function (x) { return x.text; }).sort();
+    var got = Array.prototype.map.call(box.querySelectorAll('[data-effect-kind]'), function (n) { return n.getAttribute('aria-label'); }).sort();
     if (want.join('|') !== got.join('|')) return '効いた分が「' + got.join('|') + '」（' + want.join('|') + '）';
     var hits = v.singers.filter(function (s) { return !!s.hit; });
     var chip = box.querySelector('[data-hits]');
@@ -111,6 +109,35 @@
     var out = Array.prototype.filter.call(box.querySelectorAll('.fx-chip, .rs-plan-name > *'), function (n) { return n.getBoundingClientRect().right > q.right - 4; })[0];
     if (out) return '「' + out.textContent + '」が帯からはみ出す';
     return { ok: true, detail: v.policy.theme.name + '・効いた分 ' + got.length + '・当たり ' + hits.length + '組' };
+  }, { screen: 'result' });
+
+  // これまでの企画：1年目は出さない。去年まで（view.planHistory）と今年が古い順に最近の5年、名前・視聴率が view と同じ、最高の年だけに印。
+  // 長く続いて、いちばん長い名前だけが並んでも、いちばん狭い幅で切れない
+  function historyProblem(root) {
+    var v = view();
+    var rows = Array.prototype.slice.call(root.querySelectorAll('[data-plan-year]'));
+    if (!v.planHistory.length) return rows.length ? '1年目なのに、これまでの企画がある' : null;
+    var want = v.planHistory.concat({ year: v.year, name: v.policy.theme.name, avg: v.result.avgRating }).slice(-5);
+    var top = Math.max.apply(null, want.map(function (x) { return x.avg; }));
+    var text1 = want.map(function (x) { return (x.year === v.year ? '今年' : x.year + '年目') + x.name + (x.avg === top ? '最高' : '') + ui.fmt.rating(x.avg); }).join('|');
+    var got = rows.map(function (n) { return n.textContent; }).join('|');
+    if (got !== text1) return 'これまでの企画が「' + got + '」（' + text1 + '）';
+    var bad = rows.filter(function (n) { return Array.prototype.some.call(n.children, function (c, i) { return c.scrollWidth > c.clientWidth + 1 || (i && c.getBoundingClientRect().left < n.children[i - 1].getBoundingClientRect().right); }); })[0];
+    return bad ? '「' + bad.textContent + '」が切れるか重なる' : null;
+  }
+  ui.registerSelfTest('result：これまでの企画が view.planHistory と今年のとおりで、最高の年に印。長く続いて、いちばん長い名前でも切れない', function (ctx) {
+    var own = historyProblem(ctx.root);
+    if (own) return own;
+    var long = Dopa.config.plan.themes.map(function (t) { return t.name; }).sort(function (a, b) { return b.length - a.length; })[0];
+    var bad = ui.withView(function (v) {
+      v.policy.theme.name = long; // 年（v.year）は変えない：内訳の開き方が年ごとなので、見本 spending が閉じてしまう
+      v.planHistory = [1, 2, 3, 4, 5].map(function (y) { return { year: 10 + y, themeId: 'x', name: long, big: '', avg: 20 + y * 7.3 }; });
+    }, function () {
+      ui.show('result');
+      return historyProblem(ctx.root);
+    });
+    ui.show('result');
+    return bad ? '長く続いた形：' + bad : { ok: true, detail: '去年まで ' + view().planHistory.length + '年' };
   }, { screen: 'result' });
 
   // T-307（D-054 (1)。回174 の qa）・T-713（企画書15.6）：約束を破って降りたスポンサーの名前・減った協賛・破った約束と、翌年の差し引きの額を

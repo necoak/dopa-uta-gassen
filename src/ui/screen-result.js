@@ -25,6 +25,7 @@
 
   // 画面だけの数（UC6。ゲームの数ではない）
   var PRESET_TRIES = 200; // 見本を探すシードの数
+  var HISTORY_MAX = 5; // 「これまでの企画」に並べる年の数
   var COUNT_MS = 700; // 平均視聴率の数え上げの長さ（飾り。主ボタンを止めない）
   var COUNT_STEP_MS = 40; // 数え上げの1こまの間
   var RECORD_CUE_MS = 650; // 終わりのカードが出てから「最高記録を更新」の音（jackpot）までの間（飾り。CSS の ed-record の animation-delay と同じ）
@@ -164,17 +165,36 @@
     ]);
   }
 
-  // 今年の企画と、効いた分（T-726。企画書16.9）：1行目に企画の名前と大きい字、2行目に本番で全体に足された分（本番の view.show.extras。ui.yearEffects）と、
+  // 今年の企画と、効いた分（T-726。企画書16.9）：1行目に企画の名前と大きい字、2行目に本番で全体に足された分（view.result.extraItems）と、
   // 出演交渉の当たり（本番の歌手の view の hit）。どれも、なければその札を出さない
   function planBox(v) {
     var t = v.policy.theme;
     var hits = v.singers.filter(function (s) { return !!s.hit; });
-    var chips = ui.showEffects(ui.yearEffects.take(v)).map(function (x) { return ui.effectChip(x); });
+    var chips = ui.showEffects(v.result.extraItems).map(function (x) { return ui.effectChip(x); });
     if (hits.length) chips.push(el('span', { class: 'chip fx-chip', 'data-hits': String(hits.length), 'data-nowrap': true }, ['出演交渉の当たり ', el('strong', { text: hits.length + '組 +' + Math.round(hits.reduce(function (a, s) { return a + s.hit.boost; }, 0) * 10) / 10 })]));
     return el('section', { class: 'rs-plan', 'data-air': v.air.key, 'aria-label': '今年の企画' }, [
       ui.airArt(v.air.key, 'rs-plan-art'),
       el('p', { class: 'rs-plan-name' }, [el('span', { class: 'rs-plan-k', 'data-nowrap': true, text: '今年の企画' }), el('strong', { 'data-nowrap': true, text: t.name }), ui.planBig(t)]),
       el('p', { class: 'rs-plan-fx' }, chips.length ? chips : [el('span', { class: 'rs-plan-none', text: '番組全体への上乗せはなかった' })]),
+    ]);
+  }
+
+  // これまでの企画（T-726）：去年まで（view.planHistory）と今年を、1年1行の棒で並べる（新しいほうから HISTORY_MAX 年。1年目は出さない）。
+  // 棒の長さは、並べた中のいちばん高い年を幅いっぱいにした割合（見せ方だけ）。いちばん高い年は金色で「最高」
+  function historyBlock(v, r) {
+    if (!v.planHistory.length) return null;
+    var rows = v.planHistory.concat({ year: v.year, name: v.policy.theme.name, avg: r.avgRating }).slice(-HISTORY_MAX);
+    var top = Math.max.apply(null, rows.map(function (x) { return x.avg; }));
+    return block('history', 'これまでの企画', [
+      el('ol', { class: 'rs-hist' }, rows.map(function (x) {
+        var best = x.avg === top;
+        return el('li', { class: (best ? 'hist-best' : '') + (x.year === v.year ? ' hist-now' : ''), 'data-plan-year': String(x.year) }, [
+          el('span', { class: 'rs-hist-year', 'data-nowrap': true, text: x.year === v.year ? '今年' : x.year + '年目' }),
+          el('span', { class: 'rs-hist-name', 'data-nowrap': true, text: x.name }),
+          el('span', { class: 'rs-hist-bar' }, [el('span', { style: 'width:' + Math.round((x.avg / top) * 100) + '%' }, best ? [el('span', { 'data-nowrap': true, text: '最高' })] : [])]),
+          el('strong', { class: 'rs-hist-avg', 'data-nowrap': true, text: ui.fmt.rating(x.avg) }),
+        ]);
+      })),
     ]);
   }
 
@@ -223,7 +243,7 @@
         line('前借りの分（翌年の予算会議で引く）', r.nextBudgetPenalty > 0 ? ui.fmt.money(r.nextBudgetPenalty) : 'なし', { valueCls: r.nextBudgetPenalty > 0 ? 'neg' : null }),
       ]),
     ]);
-    return el('div', { class: 'rs-detail scroll', 'aria-label': '結果の記録' }, [last, teams, rivals, money, cuts, sponsors, penalty]);
+    return el('div', { class: 'rs-detail scroll', 'aria-label': '結果の記録' }, [historyBlock(v, r), last, teams, rivals, money, cuts, sponsors, penalty]);
   }
 
   function retireButton(action) {
@@ -303,7 +323,7 @@
         r.verdictNote ? el('span', { class: 'chip rs-verdict-note', 'data-nowrap': true, text: r.verdictNote }) : null,
       ]),
       r.verdict !== 'fired' ? el('p', { class: 'rs-next', 'data-nowrap': true, text: '次の目標 視聴率 ' + ui.fmt.rating(r.nextTarget) }) : null,
-      retire ? el('p', { class: 'rs-retire-note', text: '勇退を選べる年。勇退すると、ここで任期を終える' }) : null,
+      retire ? el('p', { class: 'rs-retire-note' }, ui.phrases('勇退を選べる年。勇退すると、ここで任期を終える')) : null,
     ]);
     var buttons = [];
     if (retire) buttons.push(retireButton(retire));
@@ -414,9 +434,9 @@
   ui.defineScreen('result', {
     render: renderResult,
     leave: leaveFx,
-    // （なし）＝続投
+    // （なし）＝続投（ラストステージの歌手はいない。いる年は見本 last）
     open: function (seed) {
-      if (!resultWhere(function (r) { return r.verdict === 'continue'; })(seed)) throw new Error('続投の結果に着きません（seed ' + seed + '）');
+      if (!resultWhere(function (r) { return r.verdict === 'continue' && !r.lastStage.length; })(seed)) throw new Error('続投の結果に着きません（seed ' + seed + '）');
     },
     presets: {
       // 目標に届かず（あと1年）

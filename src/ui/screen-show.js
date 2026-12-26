@@ -842,7 +842,7 @@
   // はじめて分かるので、その文を名前の場所に大きく出す（地の色も、当たれば金、外れれば赤）
   function openCard(v, sh) {
     var t = v.policy.theme;
-    var list = ui.showEffects(sh.extras);
+    var list = ui.showEffects(sh.extraItems);
     var roll = list.filter(function (x) { return x.kind === 'roll' || x.kind === 'rollMiss'; })[0] || null;
     var chips = list.filter(function (x) { return x !== roll; });
     var deco = ui.motion.active() && !ui.motion.reduced();
@@ -863,7 +863,7 @@
     var key = ui.app.seed + ':' + v.year;
     if (sh.index > 0 || opened === key || !ui.motion.active()) return;
     opened = key;
-    var list = ui.showEffects(sh.extras);
+    var list = ui.showEffects(sh.extraItems);
     if (!list.length) return;
     var roll = list[0].kind === 'roll' || list[0].kind === 'rollMiss' ? list[0] : null;
     ui.sound.cue(roll ? (roll.down ? 'miss' : 'jackpot') : 'event');
@@ -1090,31 +1090,23 @@
     var list = el('ol', { class: 'sh-list scroll', 'aria-label': '出来の一覧' }, sh.slots.map(function (slot, i) {
       return slotRow(v, sh, slot, i, curIndex, nextIndex, spin);
     }));
-    var hotHead = Dopa.config.show.texts.extras.surged.split('{')[0];
-    var lastHead = Dopa.config.show.texts.extras.lastStage.split('{')[0]; // T-712：ラストステージの札は、今年の話題よりさらに前
-    var isLast = function (x) { return x.indexOf(lastHead) === 0; };
-    // T-711：今年の話題の札（歌手の名前が入る。D-079）は先頭に置き、名前を切らない（1行に入らなければ、この札だけ2行に折る）
-    var isHot = function (x) { return x.indexOf(hotHead) === 0; };
-    // T-718：出演交渉の当たりの札は、その次（歌手の名前が入る）
-    var hitHead = Dopa.config.show.texts.extras.hit.split('{')[0];
-    var isHit = function (x) { return x.indexOf(hitHead) === 0; };
-    // T-726：番組全体への上乗せの札（空気に合う・去年と同じ・○組以上・司会の当たり外れ）は、その次。金（下がるものは赤）で、短い形
-    var fx = ui.showEffects(sh.extras);
-    var fxOf = function (x) { return fx.filter(function (y) { return y.text === x; })[0] || null; };
+    // 番組の顔ぶれの札の並び：ラストステージ（T-712）→ 今年の話題（T-711。歌手の名前を切らず、1行に入らなければこの札だけ2行に折る）→ 出演交渉の当たり（T-718）
+    // → 番組全体への上乗せ（T-726。金か赤の短い札）→ ほか。種類は view の extraItems の kind
+    var fx = ui.showEffects(sh.extraItems);
+    var ofKind = function (kind) { return sh.extraItems.filter(function (x) { return x.kind === kind; }); };
+    var isFx = function (x) { return fx.some(function (y) { return y.text === x.text; }); };
     var namesOf = function (key) { return sh.slots.filter(function (x) { return x[key]; }).map(function (x) { var s = singerOf(v, x.singerId); return s ? s.name : x.singerId; }); };
     var lowExtras = globalThis.innerHeight < EXTRAS_ALL_MIN_H; // 番組の札は1段だけ
-    var extras = sh.extras.length
-      ? el('ul', { class: 'sh-extras', 'aria-label': '番組の顔ぶれ' }, sh.extras.filter(isLast).concat(sh.extras.filter(isHot), sh.extras.filter(isHit), fx.map(function (x) { return x.text; }), sh.extras.filter(function (x) { return !isHot(x) && !isLast(x) && !isHit(x) && !fxOf(x); })).map(function (x) {
-        return isLast(x)
-          ? el('li', { class: 'chip hot last' }, nameParts(x, namesOf('lastStage')))
-          : isHot(x)
-          ? el('li', { class: 'chip hot' }, [el('span', { class: 'od-wide', text: x.slice(0, x.indexOf('話題')) })].concat(nameParts(x.slice(x.indexOf('話題')), namesOf('surgedBoost')))) // 幅320では「今年の」を省く
-          : isHit(x)
-          ? hitExtra(x, namesOf('hitBoost'), lowExtras)
-          : fxOf(x)
-          ? ui.effectChip(fxOf(x), 'li')
-          : el('li', { class: 'chip', 'data-name': 'clip', text: x });
-      }))
+    var extras = sh.extraItems.length
+      ? el('ul', { class: 'sh-extras', 'aria-label': '番組の顔ぶれ' }, [].concat(
+        ofKind('lastStage').map(function (x) { return el('li', { class: 'chip hot last' }, nameParts(x.text, namesOf('lastStage'))); }),
+        ofKind('surged').map(function (x) {
+          var at = x.text.indexOf('話題'); // 幅320では、前の「今年の」を省く
+          return el('li', { class: 'chip hot' }, [el('span', { class: 'od-wide', text: x.text.slice(0, at) })].concat(nameParts(x.text.slice(at), namesOf('surgedBoost'))));
+        }),
+        ofKind('hit').map(function (x) { return hitExtra(x.text, namesOf('hitBoost'), lowExtras); }),
+        fx.map(function (x) { return ui.effectChip(x, 'li'); }),
+        sh.extraItems.filter(function (x) { return ['lastStage', 'surged', 'hit'].indexOf(x.kind) < 0 && !isFx(x); }).map(function (x) { return el('li', { class: 'chip', 'data-name': 'clip', text: x.text }); })))
       : null;
     // 線が伸びる飾り：止まった直後で、この組の前の線があるとき（動きを減らす設定では付けない）
     var grow = null;

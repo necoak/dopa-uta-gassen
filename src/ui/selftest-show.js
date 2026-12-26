@@ -1002,10 +1002,10 @@
       sh.done = false;
       var names = sh.slots.map(function (x) { return ids[x.singerId]; });
       var texts = Dopa.config.show.texts.extras;
-      sh.extras = [];
-      if (mix.last) sh.extras.push(texts.lastStage.replace('{names}', names.slice(0, 4).join('・')));
-      if (mix.hot) sh.extras.push(texts.surged.replace('{names}', names.slice(4, 7).join('・')));
-      if (mix.hit) sh.extras.push(texts.hit.replace('{names}', names.slice(0, 6).join('・')));
+      sh.extraItems = [];
+      if (mix.last) sh.extraItems.push({ kind: 'lastStage', text: texts.lastStage.replace('{names}', names.slice(0, 4).join('・')), value: null });
+      if (mix.hot) sh.extraItems.push({ kind: 'surged', text: texts.surged.replace('{names}', names.slice(4, 7).join('・')), value: null });
+      if (mix.hit) sh.extraItems.push({ kind: 'hit', text: texts.hit.replace('{names}', names.slice(0, 6).join('・')), value: null });
       if (mix.last) sh.slots.forEach(function (x, i) { if (i > 3) x.lastStage = i === at; }); // 札に名前の出る4組と、いまの組
     };
   }
@@ -1228,14 +1228,14 @@
 
   // T-726：番組全体への上乗せ（空気に合う・去年と同じ・○組以上・司会の当たり外れ）が、放送の前の札と番組の顔ぶれに、view の文のとおり出る。
   // 当たり外れのある司会の年は、放送の前の札の名前の場所に大きく出る。いちばん多い組み合わせも、札からはみ出さずに入る
-  ui.registerSelfTest('show：番組全体への上乗せの札が view.show.extras と同じで、放送の前の札に大きく出る（司会の当たり・外れも）', function (ctx) {
+  ui.registerSelfTest('show：番組全体への上乗せの札が view.show.extraItems と同じで、放送の前の札に大きく出る（司会の当たり・外れも）', function (ctx) {
     var saved = ui.showRun.saved();
     var tx = Dopa.config.show.texts.extras;
     var P = Dopa.config.plan;
     var fill = Dopa.calendar.fill;
     var look = function () {
       var sh = ui.showRun.shown();
-      var list = ui.showEffects(sh.extras);
+      var list = ui.showEffects(sh.extraItems);
       var lis = Array.prototype.map.call(ctx.root.querySelectorAll('.sh-extras [data-effect-kind]'), function (n) { return n.getAttribute('aria-label'); });
       if (lis.join('|') !== list.map(function (x) { return x.text; }).join('|')) return '番組の顔ぶれの上乗せが「' + lis.join('|') + '」';
       var card = ctx.root.querySelector('.sh-now');
@@ -1251,18 +1251,25 @@
     var roll = P.hosts.reduce(function (a, h) { return a || h.rules.filter(function (r) { return r.kind === 'roll'; })[0]; }, null);
     var who = P.hosts.filter(function (h) { return h.rules.indexOf(roll) >= 0; })[0].short;
     var hits = P.themes.reduce(function (a, t) { return a || t.rules.filter(function (r) { return r.kind === 'hits'; })[0]; }, null);
-    var rest = [fill(tx.air, { value: P.bonus.air }), fill(tx.repeat, { value: -P.bonus.repeat }), fill(tx.hits, { need: hits.atLeast, value: hits.value })];
+    var rest = [
+      { kind: 'air', text: fill(tx.air, { value: P.bonus.air }), value: P.bonus.air },
+      { kind: 'repeat', text: fill(tx.repeat, { value: -P.bonus.repeat }), value: P.bonus.repeat },
+      { kind: 'hits', text: fill(tx.hits, { need: hits.atLeast, value: hits.value }), value: hits.value },
+    ];
     try {
-      [fill(tx.roll, { host: who, value: roll.hit }), fill(tx.rollMiss, { host: who, value: -roll.miss })].forEach(function (first) {
+      [
+        { kind: 'roll', text: fill(tx.roll, { host: who, value: roll.hit }), value: roll.hit },
+        { kind: 'roll', text: fill(tx.rollMiss, { host: who, value: -roll.miss }), value: roll.miss },
+      ].forEach(function (first) {
         bad = bad || ui.withView(function (v) {
           v.show.index = 0;
           v.show.done = false;
           v.show.curve = [];
-          v.show.extras = rest.concat(first);
+          v.show.extraItems = rest.concat(first);
         }, function () {
           ui.showRun.draw(null);
           var main = ctx.root.querySelector('.sh-open-roll');
-          if (!main || first.indexOf(main.querySelector('strong').textContent) < 0) return first + ' が大きく出ない';
+          if (!main || main.querySelector('strong').textContent !== ui.signed(first.value)) return first.text + ' が大きく出ない';
           var list = ctx.root.querySelector('.sh-list').getBoundingClientRect();
           return look() || (list.height < 40 ? '出来の一覧が ' + Math.round(list.height) + 'px' : null);
         });
@@ -1270,7 +1277,7 @@
     } finally {
       ui.showRun.draw(saved);
     }
-    return bad || { ok: true, detail: ui.showEffects(ui.showRun.shown().extras).map(function (x) { return x.label + ' ' + x.value; }).join('・') || '上乗せなし' };
+    return bad || { ok: true, detail: ui.showEffects(ui.showRun.shown().extraItems).map(function (x) { return x.label + ' ' + x.value; }).join('・') || '上乗せなし' };
   }, { screen: 'show' });
 
   ui.registerSelfTest('show：急な話の印は view.show.guestAt があるときだけ、その時刻の位置', function (ctx) {

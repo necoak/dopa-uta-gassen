@@ -295,7 +295,7 @@
 .feed-short {
   display: -webkit-box;
   -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
+  -webkit-line-clamp: 4;
   overflow: hidden;
   font-weight: 700;
 }
@@ -305,8 +305,9 @@
   margin-right: 6px;
   vertical-align: top;
 }
-.feed-rest {
-  margin-left: -6px;
+/* 名前のすぐあとに文が続く（「○○が活動自粛」） */
+.feed-who.tight {
+  margin-right: 0;
 }
 .feed-what {
   display: inline-block;

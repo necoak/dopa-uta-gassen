@@ -576,11 +576,11 @@
   // 名前・印・顔の歌手の組が同じ。エンジンが作る文の中の名前（理由の行・ケチ進行の文など）には印を付けない（宿題 H-062 (2)）ので、
   // 名前だけの要素を見る。
   // 例外は1つだけ（inSentence）：本番の番組の札は、折る場所を決めるために文の中の名前を1つずつ箱（.sh-ex-name）に入れるので、最後の名前
-  // （うしろに「・」がない）の箱が名前だけの要素になる。箱の入った札の字の全部が、エンジンの作った文（show.extras）と同じで、名前より長いときだけ外す
+  // （うしろに「・」がない）の箱が名前だけの要素になる。箱の入った札の字の全部が、エンジンの作った文（show.extraItems）と同じで、名前より長いときだけ外す
   function inSentence(n, text) {
     var chip = n.className === 'sh-ex-name' && n.parentElement;
     if (!chip || !chip.parentElement || !chip.parentElement.classList.contains('sh-extras')) return false;
-    return chip.textContent !== text && ui.showRun.shown().extras.indexOf(chip.textContent) >= 0;
+    return chip.textContent !== text && ui.showRun.shown().extraItems.some(function (x) { return x.text === chip.textContent; });
   }
   ui.registerSelfTest('全画面：歌手の名前を出すところに印（顔・ジャンルの印・ランク）があり、名前と印・顔の数が同じ（6U2）', function (ctx) {
     if (!ctx.root) return { ok: true, detail: '画面がない（見ない）' };

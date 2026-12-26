@@ -461,6 +461,29 @@
     height: 30px;
   }
 }
+/* 問われなくなった指名の行（.bd-bar）が増える年：3行とも約束の印の付く札でも送らずに入るように、顔と行の間を詰め、いちばん下の1行の説明を省く */
+@media (max-height: 689px) {
+  .offer:has(> .bd-bar) .bk-rows {
+    gap: 2px;
+  }
+  .offer:has(> .bd-bar) .sc .sface,
+  .offer:has(> .bd-bar) .of-bks .sface {
+    width: 38px;
+    height: 38px;
+  }
+  .offer:has(> .bd-bar) .sc-num {
+    min-height: 44px;
+  }
+  .offer:has(> .bd-bar) .sc-sub {
+    line-height: 13px;
+  }
+  .offer:has(> .bd-bar) .bk-info-text {
+    display: none;
+  }
+  .offer:has(> .bd-bar) .sc-big {
+    font-size: 19px;
+  }
+}
 /* ---- 高い画面は札を大きく、幅320 は小さく ---- */
 @media (min-height: 780px) {
   .offer .bk-rows {

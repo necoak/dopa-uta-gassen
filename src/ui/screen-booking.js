@@ -30,6 +30,8 @@
   var STOP_AT = [0.53, 0.77]; // 1本目・2本目の止まる時（1組の回る秒数 bookingSpin に対する割合）
   var STOP_AT_LONG = [0.3, 0.52]; // 大穴だけは早く2本止めて、3本目を長く待たせる（1組の長さは変えない）
 
+  var STOP_AT_ONE = [0.2, 0.42]; // 1回勝負は、もっと早く2本止めて、リーチをいちばん長く見せる（全体の長さは同じ）
+
   // 最後に押した歌手（くわしくの相手）・直前に押した札（小さな動き）・見本のとちゅうで止める組の番号
   var sel = { key: null, last: null, just: null, freeze: null };
   // スロットの進み：{ key, spins, i（いま回っている組。spins.length なら全部出た）, at（始めた時刻）, timer, still }
@@ -237,6 +239,7 @@
     var node = playAt(k);
     if (!node) return;
     node.setAttribute('data-state', state);
+    if (one()) screenNode().setAttribute('data-one', state); // 1回勝負：リーチではほかの行を暗くし、当たれば画面ごと明るくする（booking.css）
     if (state === 'win' || state === 'big' || state === 'miss') {
       reelsOf(node).forEach(function (r, j) {
         paint(r, run.spins[k].reels[j]);
@@ -299,10 +302,20 @@
   }
   // 届いた時：画面いっぱいに大きく出して、自分で消える（エンジンには何も出さない。動きを減らす設定では出さず、知らせと合計の金色だけ）
   function burst() {
+    var x = bonusNow();
+    bigText(x.need + '組達成！', '番組全体 ' + plus(x.value), '');
+  }
+  // 1回勝負の当たり：光の筋を回して、枠の名前と上乗せの数を画面いっぱいに
+  function burstOne(x) {
+    bigText(rowOf(view(), x.singerId).label + (isLong(x.tier) ? ' 大当たり！' : ' 当たり！'), plus(x.value), ' one');
+    ui.sound.cue('jackpot');
+    ui.sound.cue('cheer');
+    ui.vibe.buzz('jackpot');
+  }
+  function bigText(small, big, cls) {
     var scr = screenNode();
     if (!scr || ui.motion.reduced()) return;
-    var x = bonusNow();
-    var n = el('div', { class: 'bk-burst', 'aria-hidden': 'true' }, [el('span', { text: x.need + '組達成！' }), el('strong', { text: '番組全体 ' + plus(x.value) })]);
+    var n = el('div', { class: 'bk-burst' + cls, 'aria-hidden': 'true' }, [el('span', { text: small }), el('strong', { text: big })]);
     n.addEventListener('animationend', function (e) { if (e.target === n) n.remove(); });
     scr.appendChild(n);
   }
@@ -370,7 +383,7 @@
     var boxes = reelsOf(playAt(k));
     var spinMs = ui.motion.ms('bookingSpin');
     var close = x.reels[0] === x.reels[1]; // はじめの2つがそろった（当たりも外れも。ここで見分けが付かないように、同じ見せ方にする）
-    var at = (isLong(x.tier) || one() ? STOP_AT_LONG : STOP_AT).map(function (r) { return r * spinMs; });
+    var at = (one() ? STOP_AT_ONE : isLong(x.tier) ? STOP_AT_LONG : STOP_AT).map(function (r) { return r * spinMs; });
     at.push(spinMs + (close ? ui.motion.ms('bookingReach') : 0));
     ui.reel.spin(boxes, x.reels, 'bookingSpin', function () { settle(v, k); }, {
       fx: 'booking',
@@ -400,9 +413,12 @@
       ui.sound.cue('jackpot');
       ui.vibe.buzz('jackpot');
     }
-    if (x.hit && !got) {
-      ui.sound.cue(isLong(x.tier) || one() ? 'jackpot' : 'win');
-      if (isLong(x.tier) || one()) ui.vibe.buzz('jackpot');
+    if (one()) {
+      if (x.hit) burstOne(x);
+      else ui.sound.cue('miss');
+    } else if (x.hit && !got) {
+      ui.sound.cue(isLong(x.tier) ? 'jackpot' : 'win');
+      if (isLong(x.tier)) ui.vibe.buzz('jackpot');
     }
     if (run.i >= run.spins.length) return finish();
     if (now) paintBanner(); // 「あと○組で」を、次を回す前に直す
@@ -442,7 +458,8 @@
       hits = 2;
       burst();
     }
-    if (hits && !quiet && ui.motion.active()) {
+    if (hits && one() && !quiet && ui.motion.active()) burstOne(run.spins[0]);
+    else if (hits && !quiet && ui.motion.active()) {
       ui.sound.cue(hits > 1 ? 'jackpot' : 'win');
       if (hits > 1) ui.vibe.buzz('jackpot');
     }
@@ -651,6 +668,16 @@
         ui.app.events = [];
         sel.freeze = 0;
         return true;
+      },
+      // 大トリ一本勝負の、当たって止まったところ（T-726）
+      'finale-hit': function (seed) {
+        var ok = ui.planPreset(seed, PRESET_TRIES, 'finale', 'booking', 1, function () {
+          ui.act(ui.findAction('proceed'));
+          var spins = view().booking && view().booking.spins;
+          return !!spins && spins.length === 1 && spins[0].hit;
+        });
+        ui.app.events = [];
+        return ok;
       },
       // 全員が主役の年（T-726）：要る組数が当たって、番組全体の上乗せが出た（全部止まったところ）
       'all-hit': function (seed) {

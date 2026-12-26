@@ -229,6 +229,17 @@
   font-size: var(--fs-min);
   font-weight: 400;
 }
+/* 去年の企画と視聴率 */
+.pl-last {
+  margin-left: auto;
+  color: var(--ink-weak);
+  font-size: var(--fs-label);
+  font-weight: 400;
+}
+.pl-last strong {
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
 .pl-rest {
   margin-left: auto;
   color: var(--ink-weak);
@@ -495,6 +506,9 @@
 }
 .d2 .pl-h {
   margin: 0 0 -4px;
+}
+.d2.with-last .pl-h-theme {
+  display: flex;
 }
 .d2 .pa {
   padding: 6px 10px;

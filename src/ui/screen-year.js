@@ -492,9 +492,9 @@
       el('span', { class: 'feed-date', 'data-nowrap': true, text: f.dateLabel.replace(/^.*月/, '') }),
       el('span', { class: 'feed-ic', 'aria-hidden': 'true' }, s ? [ui.singerFace(s, { size: 's' }), f.alert ? el('span', { class: 'feed-bang', text: '!' }) : null] : [el('span', { class: 'feed-mark', text: f.alert ? '!' : FEED_MARK[f.kind] })]),
       el('span', { class: 'feed-short' }, s
-        ? [el('strong', { class: 'feed-who' }, [ui.fitName(s)]), el('span', { class: label ? 'feed-what' : 'feed-rest', 'data-nowrap': label ? true : null, text: label || headline(rest) })]
-        : [f.alert ? headline(f.text).split('：')[0] : headline(f.text)]), // 困りごとは「何が起きたか」まで（守れなかった約束の中身は全文で）
-      el('span', { class: 'feed-text', text: f.text }),
+        ? [el('strong', { class: 'feed-who' + (label ? '' : ' tight') }, [ui.fitName(s)]), el('span', { class: label ? 'feed-what' : null, 'data-nowrap': label ? true : null }, label ? [label] : ui.phrases(headline(rest)))]
+        : ui.phrases(f.alert ? headline(f.text).split('：')[0] : headline(f.text))), // 困りごとは「何が起きたか」まで（守れなかった約束の中身は全文で）
+      el('span', { class: 'feed-text' }, ui.phrases(f.text)),
       s ? el('span', { class: 'feed-chgs' }, changeChips(f.text)) : null,
       f.delta !== null && f.delta !== undefined ? el('span', { class: 'delta ' + (f.delta < 0 ? 'down' : 'up'), 'data-nowrap': true, text: ui.fmt.delta(f.delta) }) : null,
     ]);

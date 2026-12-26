@@ -3,12 +3,11 @@
 //
 // - ui.airArt(key, cls)：空気の絵（線だけの SVG）。知らないキーなら null
 // - ui.airStrip(v, right)：今年の空気の1行 div.as[data-air]。地の色と絵は企画会議の空気の札と同じ。right は右端に置く要素
-// - ui.planBig(theme)：企画の大きい字（「大トリ×3」）の金の札 span.pl-big。企画の決まりで強くなった数の金色（.sc-big.up など）と同じ色で、つながりを見せる
-// - ui.showEffects(extras)：view.show.extras のうち、番組全体への上乗せの文を [{ kind, text, label, value, down }] にする
-//     （kind は air・repeat・hits・roll・rollMiss。label・value は文「○○（全体 +1）」を分けたもの。並びは、当たり外れの大きいものから）
+// - ui.planBig(theme)：企画の大きい字の金の札 span.pl-big。企画の決まりで強くなった数の金色（.sc-big.up など）と同じ色で、つながりを見せる
+// - ui.showEffects(items)：本番の効き目（view の show.extraItems・result.extraItems）のうち、番組全体への上乗せだけを [{ kind, text, label, value, down }] にする
+//     （kind は air・repeat・hits・roll と、下がった roll の rollMiss。label は文の「（全体 +1）」の前、value は上乗せの字。並びは、当たり外れの大きいものから）
 // - ui.effectChip(x, cls)：その札 .fx-chip[data-effect-kind]（上がれば金、下がれば赤）
-// - ui.yearEffects：今年の本番の文を覚えておく（結果の画面の view には本番の文がないので。ui.act がイベント showStarted で note を呼び、結果の画面が
-//     take(v) で読む。ほかのプレイ・ほかの年のものは使わない）
+// - ui.signed(x)：上乗せの字「+1」「−1」「+2.5」（小数1桁まで）
 (function () {
   'use strict';
   var Dopa = globalThis.Dopa;
@@ -44,40 +43,19 @@
     return el('span', { class: 'pl-big', 'data-nowrap': true, text: theme.big });
   };
 
-  // 本番の文（config.show.texts.extras の型）から、種類を見分ける。{…} の所はどんな字でもよい
-  var KINDS = ['roll', 'rollMiss', 'hits', 'air', 'repeat'];
-  function shape(kind) {
-    var parts = Dopa.config.show.texts.extras[kind].split(/\{\w+\}/).map(function (t) { return t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); });
-    return new RegExp('^' + parts.join('.+?') + '$');
-  }
-  ui.showEffects = function (extras) {
-    var out = [];
-    KINDS.forEach(function (kind) {
-      var re = shape(kind);
-      (extras || []).forEach(function (text) {
-        if (!re.test(text)) return;
-        var m = /^(.*)（全体 (.+)）$/.exec(text) || [text, text, ''];
-        out.push({ kind: kind, text: text, label: m[1], value: m[2], down: m[2].charAt(0) === '−' });
-      });
-    });
-    return out;
+  ui.signed = function (x) {
+    return (x < 0 ? '−' : '+') + Math.round(Math.abs(x) * 10) / 10;
+  };
+  var KINDS = ['roll', 'hits', 'air', 'repeat'];
+  ui.showEffects = function (items) {
+    return KINDS.reduce(function (out, kind) {
+      return out.concat(items.filter(function (x) { return x.kind === kind; }).map(function (x) {
+        var down = x.value < 0;
+        return { kind: kind === 'roll' && down ? 'rollMiss' : kind, text: x.text, label: x.text.replace(/（[^（）]*）$/, ''), value: ui.signed(x.value), down: down };
+      }));
+    }, []);
   };
   ui.effectChip = function (x, cls) {
     return el(cls === 'li' ? 'li' : 'span', { class: 'chip fx-chip' + (x.down ? ' down' : ''), 'data-effect-kind': x.kind, 'data-nowrap': true, 'aria-label': x.text }, [x.label + ' ', el('strong', { text: x.value })]);
-  };
-
-  var kept = null; // { seed, year, extras }
-  ui.onNewGame(function () { kept = null; });
-  ui.yearEffects = {
-    note: function () {
-      kept = null;
-      try {
-        var v = Dopa.engine.view(ui.app.state);
-        if (v.show) kept = { seed: ui.app.seed, year: v.year, extras: v.show.extras };
-      } catch (e) { /* 描くところの守り（D-052 (1)）に任せる */ }
-    },
-    take: function (v) {
-      return kept && kept.seed === ui.app.seed && kept.year === v.year ? kept.extras : [];
-    },
   };
 })();

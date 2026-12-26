@@ -171,10 +171,7 @@
     planFx.just = null;
   });
 
-  // 上乗せの字：「+1」「−1」「+2.5」（出演交渉の札と同じ、小数1桁まで）
-  function signed(x) {
-    return (x < 0 ? '−' : '+') + Math.round(Math.abs(x) * 10) / 10;
-  }
+  var signed = ui.signed; // 上乗せの字（出演交渉の札と同じ、小数1桁まで。src/ui/air.js）
   // 幅に入らないときは字の幅を詰める1行（ui.fitNames）
   function fitLine(cls, text) {
     return el('span', { class: cls + ' fitn' }, [el('span', { class: 'fitn-in', 'data-nowrap': true, text: text })]);
@@ -274,6 +271,8 @@
       '選んだあとの残り ',
       el('strong', { class: 'pl-rest-num' + (p.leftAfter !== null && p.leftAfter < 0 ? ' neg' : ''), text: p.leftAfter === null ? '—' : ui.fmt.money(p.leftAfter) }),
     ]);
+    // 去年の企画と視聴率（view.planHistory のいちばん新しい年。1年目は出さない）：毎年替えたくなるように、見出しの右に1行
+    var last = v.planHistory[v.planHistory.length - 1];
     var go = primary('', p.canProceed ? ui.findAction('proceed') : null);
     go.firstChild.appendChild(el('span', { class: 'go-main', 'data-nowrap': true, text: 'この企画で行く' }));
     if (picked) go.firstChild.appendChild(el('span', { class: 'go-sub', 'data-nowrap': true, text: picked.note }));
@@ -283,7 +282,9 @@
         airBox(v.air),
         el('h3', { class: 'pl-h pl-h-theme' }, [
           el('span', { 'data-nowrap': true, text: '今年の企画' }),
-          el('span', { class: 'pl-h-note', 'data-nowrap': true, text: '毎年ちがう3つから1つ。ルールが変わる' }),
+          last
+            ? el('span', { class: 'pl-last', 'data-last-plan': last.themeId, 'data-nowrap': true }, ['去年　' + last.name + ' ', el('strong', { text: ui.fmt.rating(last.avg) })])
+            : el('span', { class: 'pl-h-note', 'data-nowrap': true, text: '毎年ちがう3つから1つ。ルールが変わる' }),
         ]),
         el('div', { class: 'pl-themes', role: 'group', 'aria-label': '今年の企画' }, themes),
         el('h3', { class: 'pl-h' }, [
@@ -305,12 +306,15 @@
   function fitPlan(root) {
     var screen = root.querySelector('.screen.plan');
     if (!screen) return;
-    PLAN_DENSE.forEach(function (c) { screen.classList.remove(c); });
+    PLAN_DENSE.concat('with-last').forEach(function (c) { screen.classList.remove(c); });
     var foot = screen.lastElementChild;
     var over = function () {
       return foot.offsetTop + foot.offsetHeight > screen.offsetTop + screen.clientHeight - parseFloat(getComputedStyle(screen).paddingBottom) + 0.5;
     };
     for (var i = 0; i < PLAN_DENSE.length && over(); i++) screen.classList.add(PLAN_DENSE[i]);
+    // 詰めた形（d2 から）では見出しごと消えるので、去年の企画の1行は、入る高さが残っているときだけ戻す
+    if (screen.querySelector('.pl-last')) screen.classList.add('with-last');
+    if (over()) screen.classList.remove('with-last');
     ui.fitNames(root);
   }
   if (globalThis.addEventListener) globalThis.addEventListener('resize', function () { fitPlan(document.getElementById('app')); });

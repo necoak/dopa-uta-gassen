@@ -513,6 +513,7 @@
   flex: 0 1 auto;
 }
 .one .bk-play {
+  position: relative;
   gap: 6px;
   padding: 10px 14px 12px;
   border-width: 3px;
@@ -562,6 +563,58 @@
   color: #ffe27a;
 }
 
+/* 1回勝負の見せ場：リーチのあいだは、ほかの行と見出しを暗くして「リーチ！」。当たれば金の光の筋の地 */
+.one-shot .bk-head,
+.one-shot .cr.mini {
+  transition: opacity 0.2s;
+}
+.one-shot[data-one="reach"] .bk-head,
+.one-shot[data-one="reach"] .cr.mini {
+  opacity: 0.3;
+}
+.one .bk-play[data-state="reach"] {
+  box-shadow: 0 0 0 4px #b3261e, 0 0 26px 6px #ffd23f;
+}
+.one .bk-play[data-state="reach"]::before {
+  content: "リーチ！";
+  position: absolute;
+  z-index: 1;
+  top: 34%;
+  right: 8px;
+  padding: 0 12px;
+  border-radius: 8px;
+  background: #b3261e;
+  color: #ffe27a;
+  font-size: 26px;
+  font-weight: 800;
+  line-height: 38px;
+  transform: rotate(-6deg);
+}
+.one .bk-play[data-state="reach"] .bk-reel[data-reel="stopped"] {
+  box-shadow: 0 0 0 4px #ffd23f, 0 0 18px 4px #f2b705;
+}
+.one .bk-play[data-state="win"],
+.one .bk-play[data-state="big"] {
+  border-color: #b3261e;
+  background: repeating-conic-gradient(from 0deg at 50% 40%, #ffd23f 0 10deg, #ffb37a 10deg 20deg);
+  box-shadow: 0 0 0 3px #ffd23f, 0 0 26px 6px #f2b705;
+}
+.one .bk-play[data-state="win"] .bk-odds {
+  color: var(--ink);
+}
+.one .bk-play[data-state="win"] .bk-res,
+.one .bk-play[data-state="big"] .bk-res {
+  border-radius: 10px;
+  background: #b3261e;
+  color: #ffffff;
+  font-size: 22px;
+}
+.one .bk-play[data-state="win"] .bk-res strong,
+.one .bk-play[data-state="big"] .bk-res strong {
+  color: #ffe27a;
+  font-size: 40px;
+  line-height: 1.15;
+}
 @media (min-height: 840px) {
   .one .bk-play .sface {
     width: 108px;
@@ -664,9 +717,39 @@
 .bk-burst strong {
   font-size: 46px;
 }
+.bk-burst.one {
+  overflow: hidden;
+  gap: 0;
+  background: none;
+  font-size: 34px;
+  animation-duration: 1.8s;
+}
+.bk-burst.one::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: -40%;
+  background: radial-gradient(circle, #fff6cf 0 12%, rgba(255, 246, 207, 0) 34%), repeating-conic-gradient(#ffd23f 0 10deg, #ff9d5c 10deg 20deg);
+  animation: bk-rays 6s linear infinite;
+}
+.bk-burst.one strong {
+  color: #b3261e;
+  font-size: 116px;
+  line-height: 1.05;
+  text-shadow: 0 0 0 #ffffff, 4px 4px 0 #ffffff, -4px -4px 0 #ffffff, 4px -4px 0 #ffffff, -4px 4px 0 #ffffff;
+}
+@keyframes bk-rays {
+  to { transform: rotate(360deg); }
+}
 @media (max-width: 339px) {
   .bk-burst strong {
     font-size: 38px;
+  }
+  .bk-burst.one {
+    font-size: 28px;
+  }
+  .bk-burst.one strong {
+    font-size: 92px;
   }
 }
 @keyframes bk-burst {
@@ -756,6 +839,25 @@
   .notice-live .bk-banner.hot {
     animation: bk-win 0.36s ease-out 1;
   }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .one .bk-play[data-state="reach"] {
+    animation: bk-one-glow 0.24s ease-in-out infinite alternate;
+  }
+  .one .bk-play[data-state="reach"]::before {
+    animation: bk-one-tag 0.24s ease-in-out infinite alternate;
+  }
+  .one .bk-play[data-state="win"] {
+    animation: bk-win 0.3s ease-out 1, bk-flash 0.2s linear 8 alternate;
+  }
+}
+@keyframes bk-one-glow {
+  from { filter: none; }
+  to { filter: brightness(1.35); }
+}
+@keyframes bk-one-tag {
+  from { transform: rotate(-6deg) scale(1); }
+  to { transform: rotate(-6deg) scale(1.15); }
 }
 @keyframes bk-glow {
   from { background: #fff0b8; }

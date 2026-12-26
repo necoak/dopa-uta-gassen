@@ -417,6 +417,8 @@
       return { ok: true, detail: '選ぶ面' };
     }
     if (preset(ctx) === 'spinning' && !ui.bookingRun.state().running) return '見本 spinning が途中で止まっていない';
+    var one = { 'finale-spin': 'reach', 'finale-hit': 'win' }[preset(ctx)]; // 1回勝負の見せ場：リーチと、当たって止まったところ
+    if (one && ctx.root.querySelector('.one-shot').getAttribute('data-one').replace('big', 'win') !== one) return '見本 ' + preset(ctx) + ' の見せ方が ' + ctx.root.querySelector('.one-shot').getAttribute('data-one');
     return spinProblem(ctx.root) || { ok: true, detail: '見せた組 ' + ui.bookingRun.state().i + '/' + ui.bookingRun.state().count };
   }, ON);
 

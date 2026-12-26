@@ -41,7 +41,9 @@
   // 短い行が「…」で切れているか
   function clipped(row) {
     var n = row.querySelector('.feed-short');
-    return n.offsetHeight > 0 && n.scrollHeight > n.clientHeight + 1;
+    if (!n.offsetHeight) return false;
+    // 下に切れる・折れた行の頭が左に切れる
+    return n.scrollHeight > n.clientHeight + 1 || Array.prototype.some.call(n.querySelectorAll('.phrase'), function (p) { return p.getBoundingClientRect().left < n.getBoundingClientRect().left - 0.5; });
   }
   function rowsOf(ctx) {
     return ctx.root.querySelectorAll('.feed [data-kind]');

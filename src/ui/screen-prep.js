@@ -104,8 +104,12 @@
   // ---- 見本（決まったシードと決まった操作。UC5） ----
   ui.defineScreen('stage', {
     render: renderStage,
-    // （なし）＝1年目の演出の発注（予算に余裕がある）
-    open: ui.openAt('stage', 1),
+    // （なし）＝1年目の演出の発注（予算に余裕がある。代金はいつもの年のまま。半額の年は見本 half）
+    open: function (seed) {
+      if (ui.findSeed(seed, PRESET_TRIES, function (v, s) {
+        return s.phase === 'stage' && v.year === 1 && v.stage.options.every(function (o) { return o.cost === o.baseCost; });
+      }) === null) throw new Error('いつもの代金の演出の発注に着きません（seed ' + seed + '）');
+    },
     presets: {
       // 予算が少なく、買えないものが多い：1年目の演出の発注で、押せない演出が POOR_OFF_MIN 個以上のシードを seed から順に探す
       poor: function (seed) {

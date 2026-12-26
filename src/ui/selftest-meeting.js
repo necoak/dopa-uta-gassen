@@ -357,6 +357,18 @@
   }, { screen: 'plan' });
 
   // 見本が、名前のとおりの状態を見せているか（値合わせで、見本が空振りにならないように）
+  // 去年の企画の1行：1年目は出さない。2年目からは view.planHistory のいちばん新しい年の名前と視聴率。詰めた形では、入るときだけ出す（途中で切らない）
+  ui.registerSelfTest('plan：去年の企画と視聴率が view.planHistory と同じ（1年目は出さない）', function (ctx) {
+    var h = view().planHistory;
+    var n = ctx.root.querySelector('[data-last-plan]');
+    if (!h.length) return !n || '1年目なのに、去年の企画が出ている';
+    var last = h[h.length - 1];
+    if (last.year !== view().year - 1) return 'view.planHistory の終わりが去年でない';
+    if (!n || n.textContent !== '去年　' + last.name + ' ' + ui.fmt.rating(last.avg)) return '去年の企画が「' + (n && n.textContent) + '」';
+    var shown = n.getClientRects().length > 0;
+    return { ok: true, detail: shown ? n.textContent : '低い画面なので省いた' };
+  }, { screen: 'plan' });
+
   ui.registerSelfTest('plan：見本 picked・repeat・finale が、名前のとおりの状態', function (ctx) {
     var p = view().plan;
     var t = p.themes.filter(function (x) { return x.picked; })[0];

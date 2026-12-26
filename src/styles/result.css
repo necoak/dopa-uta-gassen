@@ -185,6 +185,52 @@
   }
 }
 
+/* これまでの企画（T-726）：1年1行の棒 */
+.rs-hist {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--fs-min);
+}
+.rs-hist li {
+  display: grid;
+  grid-template-columns: 36px 8.2em minmax(0, 1fr) 42px;
+  align-items: center;
+  gap: 5px;
+  line-height: 17px;
+}
+.rs-hist-year {
+  color: var(--ink-weak);
+}
+.rs-hist .hist-now .rs-hist-year,
+.rs-hist .hist-now .rs-hist-name {
+  color: var(--ink);
+  font-weight: 700;
+}
+.rs-hist-bar > span {
+  display: block;
+  height: 15px;
+  padding-right: 5px;
+  border-radius: 3px;
+  background: #b9c9dc;
+  color: #4a2c00;
+  font-weight: 800;
+  line-height: 15px;
+  text-align: right;
+}
+.rs-hist .hist-now .rs-hist-bar > span {
+  background: #1f5fa8;
+}
+.rs-hist .hist-best .rs-hist-bar > span {
+  background: #ffd23f;
+}
+.rs-hist-avg {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
 .rs-verdict {
   flex: none;
   display: flex;
