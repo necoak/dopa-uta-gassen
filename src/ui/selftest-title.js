@@ -239,6 +239,29 @@
     return bad.length ? bad.slice(0, 5).join('、') : { ok: true, detail: Object.keys(seen).length + '曲、いちばん長い ' + longest.toFixed(1) + '秒' };
   }, { screen: 'title' });
 
+  // T-615（企画書15.7）：曲の中身だけを見る（音は鳴らさない）。聞こえ方は実機（device-check）
+  ui.registerSelfTest('タイトル：どの曲も前半よりサビのほうが、音の数も太鼓も多く、メロディが高く、音量の合計が上限まで', function () {
+    var bad = [];
+    var least = Infinity;
+    Dopa.config.genres.forEach(function (g) {
+      for (var t = 1; t <= Dopa.config.sound.tunes; t++) {
+        var song = ui.music.compose(g.key, t);
+        var count = function (list, big) { return list.filter(function (x) { return x.t >= song.chorusAt === big; }).length; };
+        var mean = function (big) {
+          var list = song.notes.filter(function (x) { return x.t >= song.chorusAt === big; });
+          return list.reduce(function (a, x) { return a + x.m; }, 0) / list.length;
+        };
+        var name = g.key + ':' + t;
+        ['notes', 'backing', 'drums'].forEach(function (k) { if (count(song[k], true) <= count(song[k], false)) bad.push(name + ' のサビの ' + k + ' が前半より多くない'); });
+        if (!(mean(true) > mean(false))) bad.push(name + ' のサビのメロディが高くない');
+        if (ui.music.load(song).gain <= 0) bad.push(name + ' の音量');
+        var all = song.notes.concat(song.backing, song.drums);
+        least = Math.min(least, count(all, true) / count(all, false));
+      }
+    });
+    return bad.length ? bad.slice(0, 5).join('、') : { ok: true, detail: 'サビの音の数は前半の ' + least.toFixed(1) + ' 倍以上' };
+  }, { screen: 'title' });
+
   ui.registerSelfTest('タイトル：見本と自己テストでは音も曲も求めず、振動させず、AudioContext を作らない（FX7）', function () {
     var bad = [];
     if (ui.sound.log.length) bad.push('音の記録 ' + ui.sound.log.length + '件（' + ui.sound.log[0].name + '）');

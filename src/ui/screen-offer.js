@@ -687,7 +687,7 @@
       text: on ? '♪ 再生中' : '♪ 試聴',
       onclick: function () {
         if (listening(s.genre, s.tune)) ui.music.stop();
-        else ui.music.play(s.genre, s.tune, { onEnd: markListen });
+        else ui.music.play(s.genre, s.tune, { id: s.id, onEnd: markListen }); // T-615：その歌手の曲（本番と同じ）
         markListen();
       },
     });

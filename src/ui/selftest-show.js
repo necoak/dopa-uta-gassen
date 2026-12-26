@@ -1266,6 +1266,37 @@
     return Math.abs(got - want) <= 1.5 ? { ok: true, detail: g.timeLabel + '（' + (at + 1) + '点目）の位置 ' + got.toFixed(1) + 'px' } : '印が ' + got.toFixed(1) + 'px（線の点は ' + want.toFixed(1) + 'px）';
   }, { screen: 'show' });
 
+  // T-615（企画書15.7・16.5）：本番の1組の曲の中身（音は鳴らさない）
+  ui.registerSelfTest('show：1組の曲は、早送りでも前半とサビの両方が入って待ちの秒数に収まり、派手な出番ほど音が多い。サビの前は出来で変わらない', function () {
+    var t = Dopa.config.timing;
+    var stages = [{ grade: 'good' }, { grade: 'great' }, { grade: 'great', hit: true }, { grade: Dopa.config.producer.legendGrade, ootori: true, last: true, hit: true }];
+    var bad = [];
+    var latest = 0;
+    view().singers.forEach(function (x) {
+      [1, t.fastForward].forEach(function (speed) {
+        var seconds = t.perform / speed;
+        var before = null;
+        var lead = null;
+        stages.forEach(function (stage, lift) {
+          var a = ui.music.arrange(x.genre, x.tune, { id: x.id, seconds: seconds, drop: t.gradeSpin / speed, stage: stage });
+          var name = x.id + '（×' + speed + '・段' + lift + '）';
+          var all = a.notes.concat(a.backing, a.drums, a.extras);
+          var head = JSON.stringify([a.notes, a.backing, a.drums].map(function (list) { return list.filter(function (n) { return n.t < a.chorusAt; }); }));
+          var tune = a.notes.filter(function (n) { return n.t >= a.chorusAt; }).length;
+          if (a.lift !== lift) bad.push(name + ' の段が ' + a.lift);
+          if (!tune || tune === a.notes.length || a.chorusAt > seconds / 2) bad.push(name + ' の前半かサビがない（サビ ' + a.chorusAt + '秒から）');
+          if (all.some(function (n) { return n.t < 0 || n.t + (n.d || 0) > seconds + 0.001; })) bad.push(name + ' の音が ' + seconds + '秒に収まらない');
+          if (lead !== null && head !== lead) bad.push(name + ' のサビの前が出来で変わる');
+          if (before !== null && a.extras.length <= before) bad.push(name + ' で足す音が増えない');
+          lead = head;
+          before = a.extras.length;
+          latest = Math.max(latest, a.chorusAt / seconds);
+        });
+      });
+    });
+    return bad.length ? bad.slice(0, 5).join('、') : { ok: true, detail: view().singers.length + '組、サビは遅くとも ' + Math.round(latest * 100) + '% のところから' };
+  }, { screen: 'show' });
+
   ui.registerSelfTest('show：見本と ?screen= では音を求めず振動させない（AudioContext を作らず、曲も鳴らない）', function () {
     if (!ui.still) return { ok: true, detail: '遊んでいるとき（見ない）' };
     var played = ui.sound.log.filter(function (x) { return x.played; }).length;

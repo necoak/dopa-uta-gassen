@@ -540,7 +540,7 @@
   // ======================================================================
   // T-407（M4。docs/backlog.md「T-407 の完了条件」、docs/api.md 9節「本番の自動の進み」・「演出・音・振動」）：
   // - 1組ずつ：perform を出したら（エンジンには1回だけ。FX1）、その歌手の紹介（名前・組・ジャンル）→ その歌手の曲
-  //   （ui.music.play(genre, singer.tune, { seconds })。seconds はその組の待ち＝perform 秒、早送りなら 1/3）→ 出来のリールが
+  //   （ui.music.play(genre, singer.tune, { id, seconds, drop, stage })。T-615。seconds はその組の待ち＝perform 秒、早送りなら 1/3）→ 出来のリールが
   //   ui.motion.ms('gradeSpin') で回って performed.grade の字で止まる（根に data-fx="reel:grade"）→ 出来と得点を出し、グラフの
   //   その組の線が伸びる（飾り）。リールが回っているあいだは、得点・視聴率・グラフ・一覧は perform の前の view のまま描く。
   //   gradeSpin は perform の待ちの中（perform から次の perform までの間は timing.perform 秒のまま＝I5 を変えない）
@@ -568,7 +568,7 @@
   // stage：直前の perform の見せ方。{ index, singerId, grade, before（perform の前の view）, mode（'spin'・'frozen'・'sung'）,
   //   started（リールを回し始めたか）, fresh（止まった直後の描き方）, announced（勝ち組を発表した直後の描き方） }
   var stage = null;
-  var lastSong = { value: null }; // 最後に求めた曲 { genre, tune, seconds }（qa の式が「曲の秒数が間を超えない」を見る）
+  var lastSong = { value: null }; // 最後に求めた曲 { genre, tune, id, seconds, drop, stage }（qa の式が「曲の秒数が間を超えない」を見る）
   ui.onNewGame(function () {
     stopTimer();
     wait = null;
@@ -664,8 +664,19 @@
     if (!ui.app.state || ui.app.state.phase !== 'show') return ui.route();
     // その歌手の曲（ジャンルと曲の番号は view の値）。その組の待ちのあいだだけ鳴らす（間を超えない）。紹介と曲が先、リールはそのあと
     if (stage && singer) {
-      lastSong.value = { genre: singer.genre, tune: singer.tune, seconds: waitMs / 1000 };
-      ui.music.play(singer.genre, singer.tune, { seconds: waitMs / 1000 });
+      // T-615：曲は「前半の終わり → サビ → 終わり」の形（サビは出来のリールが止まるころに入る。早送りでも必ず入る）。
+      // 出来とトリ・大トリ・ラストステージ・出演交渉の当たりは、view の値を渡すだけ（どれだけ派手にするかは ui.music が決める）
+      var sh = before.show;
+      var slot = sh.slots[perf.index];
+      lastSong.value = {
+        genre: singer.genre,
+        tune: singer.tune,
+        id: singer.id,
+        seconds: waitMs / 1000,
+        drop: ui.motion.ms('gradeSpin') / 1000,
+        stage: { grade: perf.grade, tori: perf.index === sh.toriIndex, ootori: perf.index === sh.ootoriIndex, last: !!slot.lastStage, hit: !!slot.hitBoost },
+      };
+      ui.music.play(singer.genre, singer.tune, lastSong.value);
     }
     redraw();
   }
