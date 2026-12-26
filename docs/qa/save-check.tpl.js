@@ -1,7 +1,7 @@
 // docs/qa/save-check.tpl.js（qa 回167。T-304 の検証で作った。保存の【動き】m1〜m9 と、2回押しの armed・年をまたいだ知らせの確かめ。
 // e2e が回せないセッションで、完了条件 7・11（`docs/backlog.md`「T-304 の完了条件」）を確かめる。EV5・EV7）
 //
-// 使い方（式のひな形。置き換えるものはない。そのまま shot の --eval に渡す）：
+// 使い方（式のひな形。そのまま shot の --eval に渡すと全部を回す。総合テストの rsave（normal）は、下の PART を '1'・'2' に替えて2つに分けて回す）：
 //   node tools/shot.mjs title --no-presets --no-build --sizes 390x844 --out $SCRATCH/shots --eval docs/qa/save-check.tpl.js
 //   （title の画面を ?screen=title&selftest で1回だけ開き、その中で式が動く。390 以外の幅では 'skip' を返す）
 //   m8 の確かめを増やすときは、同じ式を `--seed 5` を付けて回す（?screen=title&seed=5 で開く。この形では m8 だけをやる）、
@@ -46,10 +46,18 @@
 //       操作が断られた（rejected）ときは、タイトルに戻るが続き（年の始めの run）も最高記録も残り、「続きから」で続けられる（D-053。回174 で直した）
 //   a3  「続きから」の入口（画面を描く手前）で例外が出ても、続きを消してタイトルに戻る（入口の try/catch。描く途中の例外は m9・a2 が見る）
 //
+// 2つに分ける（回545。T-733・H-079 (6)）：normal で全部を1回で回すと約231秒で、shot の --eval の1回の上限 300秒まで余りが少ない（遅い機械で越える）。
+//   rsave は前半（m1〜m7）と後半（m9〜m12・a1〜a3）の2回の起動に分ける。確かめの中身は同じで、m8 と m10・a2 の親ページの分はどちらの回でもやる（軽い）。
+//
 // 結果は { ok, text }。式は終わりに保存を消す。
 (async () => {
   const q = new URLSearchParams(location.search);
   if (innerWidth !== 390) return 'skip';
+  // 分けて回すときは、ゲートがこの値を '1'（前半）か '2'（後半）に替える。替えていなければ（下線で始まるまま）全部を回す
+  const PART = '__PART__';
+  const WHOLE = PART.indexOf('__') === 0;
+  if (!WHOLE && PART !== '1' && PART !== '2') return { ok: false, text: 'NG\n知らない PART：' + PART };
+  const part = (p) => WHOLE || PART === p;
   const out = []; let ok = true;
   const fail = (m) => { ok = false; out.push('NG ' + m); };
   const note = (m) => out.push('ok ' + m);
@@ -236,8 +244,10 @@
   const wantBest = (f, b) => b.years + '年/' + f.contentWindow.Dopa.ui.fmt.rating(b.bestRating);
 
   try {
+    let f = null;
+    if (part('1')) { // ---- 前半（m1〜m7） ----
     // ===== m1 =====
-    let f = await boot(null);
+    f = await boot(null);
     if (!f.contentWindow.Dopa.ui.store.enabled()) fail('iframe で保存が止まっている（引数なしのはず）');
     if (hasResume(f) || restartBtn(f)) fail('m1 保存なしなのに「続きから」か「はじめから」がある');
     const btns = qsa(f, '.actions button'); // 主ボタンの行だけを数える（回194。T-403 からタイトルの上に音・振動の切りかえと「サウンドの試聴」「遊び方」のボタンがある）
@@ -495,6 +505,9 @@
     f.remove();
     try { localStorage.removeItem(KEY); } catch (e) { /* */ }
 
+    } // ---- 前半ここまで ----
+
+    if (part('2')) { // ---- 後半（m9〜m12・a1〜a3） ----
     // ===== m9：resume を通るが遊ぶと落ちる run =====
     // 作り方：create の run を壊す。resume が null にするなら「続きから」が出ない（それも合格。守りの手前で止まる）。出るなら押して、落ちたらタイトルに戻る
     const base7 = S.toRun(E.create({ seed: 7 }));
@@ -979,6 +992,7 @@
         else note('m12 ' + which + '：描いたあとに state を壊す（feed が null。view が落ちる）→ タイマーの before の守りで知らせを出さずタイトルに戻る・例外0・ui.app.abandoned あり');
       } finally { f.remove(); try { localStorage.removeItem(KEY); } catch (e) { /* */ } }
     }
+    } // ---- 後半ここまで ----
   } catch (e) {
     fail('例外 ' + (e && e.stack));
   }

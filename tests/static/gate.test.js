@@ -224,7 +224,7 @@ const a = process.argv.slice(2);
 const ef = a.indexOf('--eval') >= 0 ? a[a.indexOf('--eval') + 1] : null;
 const text = ef ? readFileSync(ef, 'utf8') : '';
 const consts = {};
-for (const m of text.matchAll(/\\bconst (SEEDS|SPON|RETIRE|LIVE|STOP|SEARCH|TIMER|EVERY) = ([^;]+);/g)) consts[m[1]] = m[2];
+for (const m of text.matchAll(/\\bconst (SEEDS|SPON|RETIRE|LIVE|STOP|SEARCH|TIMER|EVERY|PART) = ([^;]+);/g)) consts[m[1]] = m[2];
 const mode = (text.match(/const MODE = '([^']*)'/) || [])[1] || null;
 let syntax = true;
 try { new vm.Script(text); } catch (e) { syntax = false; }
@@ -336,13 +336,15 @@ test('gate --only rsave,rfx,rmin,rresume：ビルドの段がなくても最初�
     assert.ok(g.calls.every((c) => c.args.includes('--no-build')), 'shot にビルドさせている');
     assert.ok(g.calls.every((c) => c.args[c.args.indexOf('--out') + 1].includes('dopa-gate-')), '画像を docs/qa/shots に書いている（一時の置き場でない）');
 
-    // rsave：save-check を normal で1回
+    // rsave：save-check を normal で、前半と後半の2回に分けて（回545・H-079 (6)。1回の上限300秒に余りを作る。中身は同じ）
     const save = g.calls.filter((c) => c.head.includes('save-check'));
-    assert.equal(save.length, 1);
-    assert.equal(save[0].args[0], 'title');
-    assert.ok(save[0].args.includes('--no-presets'));
-    assert.equal(motionOf(save[0]), 'normal');
-    assert.equal(sizesOf(save[0]), '390x844');
+    assert.deepEqual(save.map((c) => c.consts.PART), ["'1'", "'2'"], 'save-check の分け方');
+    for (const c of save) {
+      assert.equal(c.args[0], 'title');
+      assert.ok(c.args.includes('--no-presets'));
+      assert.equal(motionOf(c), 'normal');
+      assert.equal(sizesOf(c), '390x844');
+    }
 
     // rfx：決めた節ごとに、既定と normal を1回ずつ（newsreal だけ幅320も）
     const fx = g.calls.filter((c) => c.head.includes('fx-check'));
@@ -402,13 +404,15 @@ test('gate --release：総合テストのどの回でも、NG・skip・結果な
   withFakeRoot((dir) => {
     const cases = [
       // [段, その段の中の1回だけに当たる正規表現, 名前に出るはずの文字列]
-      ['rsave', 'save-check\\.tpl', 'save-check'],
+      ['rsave', 'save-check\\.tpl', 'save-check', true], // 4つ目が true の行は、その段の全部の回に当たる
+      ['rsave', "const PART = '1';", '前半'],
+      ['rsave', "const PART = '2';", '後半'],
       ['rfx', "const MODE = 'showctl'", 'showctl'],
       ['rmin', 'const TIMER = 1;', '本物のタイマー'],
       ['rmin', 'const STOP = 1;', '止める形'],
       ['rresume', 'const SPON = 0;', '0社'],
     ];
-    for (const [stage, re, label] of cases) {
+    for (const [stage, re, label, all] of cases) {
       for (const kind of ['ng', 'ng0', 'skip', 'none', 'exit1']) {
         const g = runReleaseGate(dir, ['--only', stage], { FAKE_BAD_RE: re, FAKE_BAD_KIND: kind });
         const row = g.out.split('\n').find((l) => /^\| .*\| `/.test(l) && !l.startsWith('| ---')) || '';
@@ -416,7 +420,7 @@ test('gate --release：総合テストのどの回でも、NG・skip・結果な
         assert.match(row.split('|')[3], /不合格/, `${stage}（${kind}）の行が不合格でない: ${row}`);
         assert.ok(g.out.includes(label), `${stage}（${kind}）の不合格の回の名前（${label}）が出ていない\n${g.out}`);
         assert.equal(g.json.results[0].verdict, 'fail');
-        assert.ok(g.json.results[0].runs.some((r) => !r.ok) && g.json.results[0].runs.some((r) => r.ok) === (stage !== 'rsave'), `${stage}（${kind}）：不合格の回だけが落ちている（ほかの回は合格のまま）`);
+        assert.ok(g.json.results[0].runs.some((r) => !r.ok) && g.json.results[0].runs.some((r) => r.ok) === !all, `${stage}（${kind}）：不合格の回だけが落ちている（ほかの回は合格のまま）`);
         fs.rmSync(path.join(dir, 'argv.log'), { force: true });
       }
     }
@@ -610,4 +614,23 @@ require('node:test')('鍵', async () => {
   assert.equal(g.status, 0, `dist を使うテストが同時に回った（gate の SERIAL_TESTS に足す。dist を使うファイル: ${users.join(', ')}）\n${g.out}`);
   // tests/build/ はまとめて順の組なので、dist を使わないファイルが混じってよい（少なければ、足りていない）
   assert.ok(Number((g.row.match(/<dist を使う (\d+)本>/) || [])[1]) >= users.length, g.row);
+});
+
+test('save-check.tpl.js：rsave の2つの分け方で、どの確かめ（===== の見出し）も前半か後半のちょうど1つに入っている。分けずに渡すと全部を回し、知らない値は NG', () => {
+  const text = fs.readFileSync(path.join(ROOT, 'docs', 'qa', 'save-check.tpl.js'), 'utf8');
+  const at = (needle) => {
+    assert.equal(text.split(needle).length - 1, 1, `「${needle}」が1回でない`);
+    return text.indexOf(needle);
+  };
+  const [one, end1, two, end2] = ["if (part('1')) {", '// ---- 前半ここまで ----', "if (part('2')) {", '// ---- 後半ここまで ----'].map(at);
+  assert.ok(one < end1 && end1 < two && two < end2, '前半と後半の並び');
+  const heads = [...text.matchAll(/^ *\/\/ ===== (\S+)/gm)];
+  assert.ok(heads.length >= 10, `確かめの見出し ${heads.length}`);
+  for (const h of heads) {
+    const inside = (h.index > one && h.index < end1) || (h.index > two && h.index < end2);
+    assert.ok(inside, `どちらの回にも入らない確かめ：${h[1]}`);
+  }
+  assert.equal(text.split("'__PART__'").length - 1, 1, 'ゲートが替える目印は宣言の1か所');
+  assert.match(text, /const WHOLE = PART\.indexOf\('__'\) === 0;/);
+  assert.match(text, /知らない PART/);
 });

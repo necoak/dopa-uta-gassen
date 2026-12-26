@@ -22,7 +22,8 @@
 //         ゲートのテスト（DOM なし）では見つからない、画面とタイマーを通した回帰を見る。fx-check・min-play の本物のタイマーの通しは入れない（時間がかかる。M5 の総合テストで回す）
 // 総合テスト（--release。T-506・PO の判断 (3)・D-058）：リリースの検証と、リリースのあとの直しで同じものを回す。ふだんの段（ビルド・テスト・静的チェック・画面・long・save・バランス）は
 //   そのまま回し、そのあとに次の5段を足す（どれか1つでも不合格なら全体が不合格）。ふだんのゲート（--release なし）の段と時間は変わらない。
-//   rsave    docs/qa/save-check.tpl.js を --motion normal で（保存の【動き】。既定の動きは save の段が見ている。約220秒）
+//   rsave    docs/qa/save-check.tpl.js を --motion normal で（保存の【動き】。既定の動きは save の段が見ている。合わせて約230秒。shot の --eval の上限 300秒に
+//            収まるように、式の PART を '1'（m1〜m7）・'2'（m9〜m12・a1〜a3）に替えた2回に分ける。回545・H-079 (6)）
 //   rfx      docs/qa/fx-check.tpl.js の全節（boot・budget・preset・real・title・titlereal・offer・offerpreset・news・newsreal・newspreset・year・yearpreset・
 //            show・showfast・showctl・showguest・showreopen・showpreset・result・resultpreset）を既定（reduce）と --motion normal の両方で（newsreal は幅320も）。
 //            1回ずつ shot を起動し、式（__MODE__）を替える。演出の【動き】の回帰
@@ -159,7 +160,7 @@ const FX_MODES = [
 // min-play の2社・勇退のシード（3つとも勇退に着き、合わせて全画面に出会う）。値や候補の出し方が変わると勇退に着かなくなるので、そのたびに場面で探し直す（回448・回512）
 const MIN_RETIRE_SEEDS = [16, 34, 46];
 const evalPlan = {
-  rsave: () => [{ label: 'save-check（normal）', tpl: 'docs/qa/save-check.tpl.js', subs: {}, targets: ['title'], noPresets: true, motion: 'normal' }],
+  rsave: () => [['1', '前半 m1〜m7'], ['2', '後半 m9〜m12']].map(([p, name]) => ({ label: `save-check（normal・${name}）`, tpl: 'docs/qa/save-check.tpl.js', subs: { __PART__: p }, targets: ['title'], noPresets: true, motion: 'normal' })),
   rfx: () => {
     const runs = [];
     for (const [mode, targets, presetsOn] of FX_MODES) {
