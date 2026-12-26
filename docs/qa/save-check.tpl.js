@@ -473,7 +473,9 @@
       f = await boot(null, pres[k]);
       let bad = null;
       if (hasResume(f)) bad = '続きから';
-      f.contentWindow.Dopa.ui.startSeed = 41;
+      // m7 は6通りとも、この seed の1年目から ending まで本物のタイマーで通す。回533 で 41 → 48：毎年ちがう企画会議の値で seed 41 は5年続くようになり
+      // （前は3年）、normal の全体が shot の --eval の上限 300秒を超えた。48 は前の 41 と同じ3年で終わる（確かめの中身は変えない）
+      f.contentWindow.Dopa.ui.startSeed = 48;
       qs(f, '[data-primary]').click();
       const p = bad ? 'x' : await autopilot(f, null, 60000);
       if (!bad && p !== 'title') bad = 'タイトルに戻らない ' + p;
