@@ -78,11 +78,11 @@ test('行：空いている位置ごとに1つ、曲順の前から。声がけ�
 test('view.offer の形：キーの並び。札の labels は1〜2つ、値は state から作り直せる。頼めるのは札の歌手だけ（actions）', () => {
   const s = start(E, 3);
   const v = E.view(s).offer;
-  assert.deepEqual(Object.keys(v), ['need', 'count', 'fees', 'farewellFee', 'last', 'demands', 'booked', 'rows', 'canProceed', 'blockers']);
+  assert.deepEqual(Object.keys(v), ['need', 'count', 'eye', 'items', 'fees', 'farewellFee', 'last', 'demands', 'booked', 'rows', 'canProceed', 'blockers']);
   assert.deepEqual(Object.keys(v.rows[0]), ['key', 'label', 'note', 'filledBy', 'demand', 'recommended', 'cards']); // recommended は T-729（forecast-t729.test.mjs）
   assert.deepEqual(Object.keys(v.booked[0]), ['singerId', 'slot', 'release']);
   for (const c of cardsOf({ offer: v })) {
-    assert.deepEqual(Object.keys(c), ['singerId', 'state', 'refusal', 'farewellStage', 'displaces', 'labels', 'reach', 'demandedBy', 'boost']);
+    assert.deepEqual(Object.keys(c), ['singerId', 'reason', 'rating', 'gens', 'reply', 'state', 'refusal', 'farewellStage', 'displaces', 'labels', 'reach', 'demandedBy', 'boost']);
     assert.ok(c.labels.length >= 1 && c.labels.length <= 2);
   }
   const ids = cardsOf({ offer: v }).map((c) => c.singerId);

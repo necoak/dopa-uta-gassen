@@ -74,7 +74,8 @@
     return Dopa.config.generations.map((x, g) => singers.reduce((a, s) => a + (s.reach[g] || 0), 0));
   }
 
-  // 決まっている歌手 singers の世代の升（board の gens）
+  // 決まっている歌手 singers の世代の升（board の gens。reasons.js も使う）
+  forecast.genStates = genStates;
   function genStates(singers) {
     const line = Dopa.show.genLine(singers.length);
     return coverOf(singers).map((v, g) => {
@@ -280,7 +281,9 @@
   };
 
   // 秋の頼める札の予想（その行の位置で歌ったとき。引退を宣言した歌手は、受ければラストステージになるので、その上乗せも入れる）
-  function autumnRatings(state) {
+  forecast.autumnRatings = autumnRatings; // 打診の札の数と理由（reasons.js）も使う
+  // extra は、ほかに数える歌手 [{ singer, key（行のキー） }]（省いてよい）
+  function autumnRatings(state, extra) {
     const K = Dopa.casting;
     const last = state.retiring.filter((x) => K.canAskFarewell(state, x.singerId)).map((x) => x.singerId);
     const rate = usualRater(
@@ -291,9 +294,9 @@
       forecast.usualFee(state) * (K.need() - state.cast.length),
     );
     const out = {};
-    for (const singer of Dopa.cards.asks(state)) {
-      out[singer.id] = { rating: r1(rate(singer, Dopa.show.placeIndex(Dopa.cards.rowOf(state, singer.id).key, K.need()), 0)), hitRating: null };
-    }
+    const open = state.offers.rows.filter((r) => !r.filledBy);
+    const asks = Dopa.cards.askRows(state).flatMap((list, i) => list.map((singer) => ({ singer, key: open[i].key })));
+    for (const x of asks.concat(extra || [])) out[x.singer.id] = { rating: r1(rate(x.singer, Dopa.show.placeIndex(x.key, K.need()), 0)), hitRating: null };
     return out;
   }
 

@@ -132,14 +132,15 @@ const tiers=[
 
 
 
+
 const genres=[
-{key:'enka',label:'演歌',short:'演'},
-{key:'kayo',label:'歌謡曲',short:'歌'},
-{key:'y90',label:'J-POP 90年代',short:'90'},
-{key:'y00',label:'J-POP 2000年代',short:'00'},
-{key:'y10',label:'J-POP 2010年代',short:'10'},
-{key:'y20',label:'J-POP 2020年代',short:'20'},
-{key:'now',label:'J-POP 今年',short:'今'},
+{key:'enka',label:'演歌',short:'演',card:'演歌'},
+{key:'kayo',label:'歌謡曲',short:'歌',card:'歌謡曲'},
+{key:'y90',label:'J-POP 90年代',short:'90',card:'90年代'},
+{key:'y00',label:'J-POP 2000年代',short:'00',card:'2000年代'},
+{key:'y10',label:'J-POP 2010年代',short:'10',card:'2010年代'},
+{key:'y20',label:'J-POP 2020年代',short:'20',card:'2020年代'},
+{key:'now',label:'J-POP 今年',short:'今',card:'今年の曲'},
 ];
 
 
@@ -725,6 +726,7 @@ borrow:'局からの前借り',
 
 
 
+
 const ENKA_KAYO={genres:['enka','kayo'],label:'演歌・歌謡曲'};
 const HEISEI={genres:['y90','y00','y10'],label:'90〜2010年代'};
 const ROOKIE={tiers:['rookie'],label:'初出場'};
@@ -749,7 +751,7 @@ note:'演歌・歌謡曲の歌手で勝負する年',
 oddsNote:'演歌・歌謡曲の歌手の数',
 who:ENKA_KAYO,
 need:3,
-star:{kind:'who'},
+star:{kind:'who',text:'企画に合う！',lit:['genre','hit']},
 rules:[{kind:'odds',who:ENKA_KAYO,value:2}],
 },
 {
@@ -761,7 +763,7 @@ note:'90〜2010年代の歌手で勝負する年',
 oddsNote:'90〜2010年代の歌手の数',
 who:HEISEI,
 need:3,
-star:{kind:'who'},
+star:{kind:'who',text:'企画に合う！',lit:['genre','hit']},
 rules:[{kind:'odds',who:HEISEI,value:2}],
 },
 {
@@ -773,7 +775,7 @@ note:'初出場の歌手に賭ける年',
 oddsNote:'初出場の歌手の数',
 who:ROOKIE,
 need:3,
-star:{kind:'who'},
+star:{kind:'who',text:'企画に合う！',lit:['hit']},
 rules:[{kind:'odds',who:ROOKIE,prob:2}],
 },
 {
@@ -785,7 +787,7 @@ note:'回すのは大トリの1回だけ',
 oddsNote:'大トリの数。ほかの枠は当たりなし',
 who:null,
 need:0,
-star:{kind:'bold',minProb:0.5},
+star:{kind:'bold',minProb:0.5,text:'大勝負の切り札',lit:['hit']},
 rules:[
 {kind:'odds',rows:['ootori'],prob:2,value:4},
 {kind:'odds',rows:['openers','midpoint','feature','tori'],prob:0},
@@ -800,7 +802,7 @@ note:'手堅い本命が使えない年',
 oddsNote:'どの枠もこの数',
 who:null,
 need:0,
-star:{kind:'longshot'},
+star:{kind:'longshot',text:'大穴の年！',lit:['hit']},
 rules:[
 {kind:'odds',tiers:['longshot'],prob:2},
 {kind:'odds',tiers:['favorite'],prob:0},
@@ -815,7 +817,7 @@ note:'はじめの2組で大穴をねらう年',
 oddsNote:'はじめの2組の数',
 who:null,
 need:0,
-star:{kind:'cheap'},
+star:{kind:'cheap',text:'8月のため節約',lit:['cost'],eye:{lead:'今年の企画は「{theme}」',title:'勝負は8月。ここは堅く',strong:'勝負は8月'}},
 rules:[{kind:'odds',rows:['openers'],prob:2,value:2}],
 },
 {
@@ -827,7 +829,7 @@ note:'当たりの数をそろえる年。本命が光る',
 oddsNote:'いつもの年と同じ数',
 who:null,
 need:0,
-star:{kind:'sure'},
+star:{kind:'sure',text:'当たりやすい！',lit:['hit']},
 rules:[{kind:'hits',atLeast:4,value:1.5}],
 },
 {
@@ -839,7 +841,7 @@ note:'朱組と銀組の力をそろえると大きい年',
 oddsNote:'いつもの年と同じ数',
 who:null,
 need:0,
-star:{kind:'steady'},
+star:{kind:'steady',text:'接戦に強い',lit:['rating']},
 rules:[{kind:'close',times:1.5}],
 },
 {
@@ -851,7 +853,7 @@ note:'歌手より演出にお金を使う年',
 oddsNote:'いつもの年と同じ数',
 who:null,
 need:0,
-star:{kind:'stage'},
+star:{kind:'stage',text:'演出が映える',lit:['genre']},
 rules:[{kind:'stagePrice',times:0.5}],
 },
 ],
@@ -903,6 +905,7 @@ sep:'｜',
 
 
 
+
 const sponsor={
 max:2,
 options:[
@@ -913,11 +916,11 @@ name:'ミナト飲料',
 industry:'飲料',
 add:6,
 spare:false,
-binds:[{key:'castCount',genres:['y10','y20','now'],label:'2010年代からのJ-POP',value:2}],
+binds:[{key:'castCount',genres:['y10','y20','now'],label:'2010年代からのJ-POP',short:'J-POP',value:2}],
 },
 {id:'s2',name:'ひかり自動車',industry:'自動車',add:4,spare:false,binds:[{key:'nominate'},{key:'stageBan',stage:'fire'}]},
-{id:'s3',name:'あさなぎ化粧品',industry:'化粧品',add:2,spare:false,binds:[{key:'castCount',tiers:['rookie'],label:'初出場',value:2}]},
-{id:'s4',name:'こがね食品',industry:'食品',add:3,spare:false,binds:[{key:'castCount',genres:['enka','kayo'],label:'演歌・歌謡曲',value:3}]},
+{id:'s3',name:'あさなぎ化粧品',industry:'化粧品',add:2,spare:false,binds:[{key:'castCount',tiers:['rookie'],label:'初出場',short:'初出場',value:2}]},
+{id:'s4',name:'こがね食品',industry:'食品',add:3,spare:false,binds:[{key:'castCount',genres:['enka','kayo'],label:'演歌・歌謡曲',short:'{genre}',value:3}]},
 {id:'s5',name:'しおさい保険',industry:'保険',add:1,spare:true,binds:[]},
 ],
 
@@ -1046,10 +1049,79 @@ tiers:[
 {key:'longshot',label:'大穴',prob:0.15,value:8,symbol:'seven'},
 ],
 rounds:[
-{key:'booking',month:'5月',label:'トリ・中締め',rows:['ootori','tori','midpoint']},
-{key:'summer',month:'8月',label:'歌い出し',rows:['openers'],nominee:true,season:'fest'},
-{key:'trend',month:'9月',label:'イベント枠',rows:['feature'],season:'trend'},
+{
+key:'booking',
+month:'5月',
+label:'トリ・中締め',
+rows:['ootori','tori','midpoint'],
+eye:{key:'theme',lead:'今年の企画は',title:'{theme}',strong:'{theme}',text:'{rule}'},
+},
+{
+key:'summer',
+month:'8月',
+label:'歌い出し',
+rows:['openers'],
+nominee:true,
+season:'fest',
+eye:{key:'summer',lead:'夏フェスの結果が出た。1位は当たりやすさ{times}倍',title:'熱いうちに歌い出しを決めよう',strong:'熱いうちに',text:'{pact}',pact:'{sponsor}の推しを外すと、協賛が{add}億円減る'},
+},
+{
+key:'trend',
+month:'9月',
+label:'イベント枠',
+rows:['feature'],
+season:'trend',
+eye:{key:'trend',lead:'今年の流行りは',title:'{trend}',strong:'{trend}',text:'{who}歌手は、当たりの上乗せが{times}倍',genres:'「{list}」の',gens:'{list}代に強い'},
+},
 ],
+
+
+autumn:{
+key:'offer',
+month:'10月',
+label:'残り{n}組',
+gensMax:3,
+eye:{key:'gens',lead:'大晦日まであと少し。まだ見てくれそうにないのは',title:'{gens}代に届く人',strong:'{gens}代',text:''},
+all:{lead:'大晦日まであと少し',title:'全世代に届く！ あとは好みで',strong:'全世代に届く！'},
+full:{lead:'大晦日まであと少し',title:'出場者がそろった！',strong:'そろった！'},
+},
+
+items:['fest','pact','genre','gens','cost','rating','hit','reply'],
+reasons:[
+
+{key:'needed',star:true,text:'約束に要る人',lit:['genre'],mark:'約束向き',base:'約束'},
+{key:'theme',star:true,mark:'企画向き',base:'企画'},
+{key:'fest',star:true,text:'フェスで1位！',lit:['fest','hit']},
+{key:'pact',star:true,text:'スポンサー推し',lit:['pact']},
+{key:'trend',star:true,text:'流行りど真ん中',lit:['hit'],mark:'流行り',base:'流行'},
+{key:'gens',star:true,text:'{gens}代に届く',lit:['gens'],mark:'{gen}代向き',gensMax:2,rowMax:2},
+
+{key:'surged',text:'いま急上昇',lit:['rating']},
+{key:'demand',text:'約束の{short}',lit:['genre'],max:1},
+{key:'hint',text:'最後の舞台かも',lit:['rating']},
+{key:'retiring',text:'最後の舞台',lit:['rating']},
+{key:'fit',text:'企画に合う',lit:['hit']},
+{key:'top',text:'数字はいちばん',lit:['rating']},
+{key:'big',text:'当たれば大きい',lit:['hit']},
+{key:'broad',text:'幅広い世代に',lit:['gens'],min:4},
+{key:'edge',text:'{gen}代に強い',lit:['gens'],gens:['g10','g70']},
+{key:'cheap',text:'いちばん安い',lit:['cost']},
+{key:'easy',text:'受けてくれそう',lit:['reply'],min:0.8},
+{key:'sure',text:'当たりやすい',lit:['hit'],min:0.7},
+{key:'solid',text:'手堅い数字',lit:['rating']},
+{key:'strong',text:'{gen}代に強い',lit:['gens']},
+],
+
+
+twins:[
+{key:'cheap',text:'{mark}で安い',lit:'cost'},
+{key:'sure',text:'{mark}で堅い',lit:'hit'},
+{key:'big',text:'{mark}の大穴',lit:'hit'},
+{key:'more',text:'{base}＋大当たり',lit:'hit'},
+{key:'reply',text:'{mark}で快諾',lit:'reply'},
+{key:'gen',text:'{base}＋{gen}代',lit:'gens'},
+],
+reasonMax:2,
 spin:{symbols:['note','star','seven','heart'],reachRate:0.45},
 labelMax:2,
 labels:[
@@ -4792,40 +4864,49 @@ return{key:r.key,cards:list.map((x)=>({singerId:x.s.id,tier:x.tier,rating:0,need
 state.booking=b;
 const ratings=Dopa.forecast.ratings(state);
 for(const r of b.rows)for(const x of r.cards)x.rating=ratings[x.singerId];
+Dopa.reasons.setBooking(state);
 b.rec=recommend(state);
 if(preselect)for(const r of b.rows)r.picks=b.rec[r.key].slice();
 };
 
 
 
+
+
+const DIGITS=6;
 function recommend(state){
 const left=Dopa.money.left(state.money);
-const chosen=state.singers.filter((s)=>booking.isBooked(state,s.id));
-const kept=(list)=>Dopa.binds.promises(state,list).filter((x)=>x.ok).length;
-const goal=kept(chosen);
+const booked=state.singers.filter((s)=>booking.isBooked(state,s.id));
+const kept=(list,spare)=>Dopa.binds.promises(state,list,list.length+spare).filter((x)=>x.ok).length;
 const usual=Dopa.forecast.usualFee(state);
-let spent=0;
-const out={};
+const total=(list,of)=>list.reduce((a,x)=>a+of(x),0);
+let ways=[[]];
 for(const r of state.booking.rows){
 const cards=r.cards.map((x)=>{
 const s=state.singers.find((y)=>y.id===x.singerId);
 const q=booking.quote(s);
-return{s,cost:Dopa.money.round(q.deposit+q.rest),must:isNominee(state,s.id),rank:[x.needed,x.star,x.rating].map(Number)};
+return{key:r.key,s,cost:q.deposit+q.rest,must:isNominee(state,s.id),star:x.reason.star,rating:x.rating};
 });
-const better=(a,b)=>b.must-a.must||b.rank[0]-a.rank[0]||b.rank[1]-a.rank[1]||b.rank[2]-a.rank[2];
-cards.sort(better);
-out[r.key]=[];
-for(let n=takeOf(Dopa.util.find(cfg().rows,r.key));n>0;n-=1){
-const rest=usual*(Dopa.casting.need()-chosen.length-1);
-const list=cards.filter((x)=>!chosen.includes(x.s)&&(x.must||(x.cost<=left-spent&&kept(chosen.concat(x.s))>=goal)));
-const x=list.find((y)=>y.must||y.cost<=left-spent-rest)||top(list,(y)=>-y.cost)[0];
-if(!x)break;
-out[r.key].push(x.s.id);
-chosen.push(x.s);
-spent+=x.cost;
+const take=takeOf(Dopa.util.find(cfg().rows,r.key));
+const sets=cards.reduce((all,x)=>all.concat(all.filter((y)=>y.length<take).map((y)=>y.concat(x))),[[]]);
+ways=ways.flatMap((w)=>sets.map((x)=>w.concat(x)));
 }
+const RANK=[
+(w)=>total(w,(x)=>x.must),
+(w)=>kept(booked.concat(w.map((x)=>x.s)),0),
+(w)=>Math.min(0,round(left-total(w,(x)=>x.cost))),
+(w)=>w.length,
+(w)=>Math.min(0,Dopa.util.round(left-total(w,(x)=>x.cost)-usual*(Dopa.casting.need()-booked.length-w.length),DIGITS)),
+(w)=>total(w,(x)=>x.star),
+(w)=>kept(booked.concat(w.map((x)=>x.s)),booked.length+w.length<Dopa.casting.need()?1:0),
+(w)=>total(w,(x)=>x.rating),
+];
+for(const of of RANK){
+if(ways.length===1)break;
+const best=Math.max(...ways.map(of));
+ways=ways.filter((w)=>of(w)===best);
 }
-return out;
+return Object.fromEntries(state.booking.rows.map((r)=>[r.key,ways[0].filter((x)=>x.key===r.key).sort((a,b)=>b.star-a.star||b.rating-a.rating).map((x)=>x.s.id)]));
 }
 
 
@@ -7322,6 +7403,7 @@ return Dopa.config.generations.map((x,g)=>singers.reduce((a,s)=>a+(s.reach[g]||0
 }
 
 
+forecast.genStates=genStates;
 function genStates(singers){
 const line=Dopa.show.genLine(singers.length);
 return coverOf(singers).map((v,g)=>{
@@ -7527,7 +7609,9 @@ return out;
 };
 
 
-function autumnRatings(state){
+forecast.autumnRatings=autumnRatings;
+
+function autumnRatings(state,extra){
 const K=Dopa.casting;
 const last=state.retiring.filter((x)=>K.canAskFarewell(state,x.singerId)).map((x)=>x.singerId);
 const rate=usualRater(
@@ -7538,9 +7622,9 @@ retiring:state.retiring.map((x)=>(last.includes(x.singerId)?Object.assign({},x,{
 forecast.usualFee(state)*(K.need()-state.cast.length),
 );
 const out={};
-for(const singer of Dopa.cards.asks(state)){
-out[singer.id]={rating:r1(rate(singer,Dopa.show.placeIndex(Dopa.cards.rowOf(state,singer.id).key,K.need()),0)),hitRating:null};
-}
+const open=state.offers.rows.filter((r)=>!r.filledBy);
+const asks=Dopa.cards.askRows(state).flatMap((list,i)=>list.map((singer)=>({singer,key:open[i].key})));
+for(const x of asks.concat(extra||[]))out[x.singer.id]={rating:r1(rate(x.singer,Dopa.show.placeIndex(x.key,K.need()),0)),hitRating:null};
 return out;
 }
 
@@ -7616,6 +7700,324 @@ got:no(before).filter((k)=>!no(after).includes(k)),
 Dopa.forecast=forecast;
 })(typeof globalThis!=='undefined'?globalThis:this);
 //# sourceURL=src/engine/forecast.js
+</script>
+<script>
+/* ---- src/engine/reasons.js ---- */
+'use strict';
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+(function(global){
+const Dopa=(global.Dopa=global.Dopa||{});
+
+const reasons={};
+
+function cfg(){
+return Dopa.config.booking;
+}
+const fill=(text,vars)=>Dopa.calendar.fill(text,vars);
+const kindOf=(key)=>Dopa.util.find(cfg().reasons,key);
+
+
+
+
+
+const genName=(g)=>Dopa.config.generations[g].key.slice(1);
+const genNames=(list)=>list.slice().sort((a,b)=>a-b).map(genName).join('・');
+const strongGens=(singer)=>singer.reach.flatMap((v,g)=>(Dopa.show.isStrong(v)?[g]:[]));
+
+const byReach=(singer)=>strongGens(singer).sort((a,b)=>singer.reach[b]-singer.reach[a]);
+
+
+reasons.gensOf=function(singer){
+const list=strongGens(singer);
+return list.length?{from:genName(list[0]),to:genName(list[list.length-1])}:null;
+};
+
+
+function weakGens(state){
+const cover=Dopa.show.coverage(state);
+return Dopa.forecast
+.genStates(castSingers(state))
+.flatMap((x,g)=>(x.state==='ok'?[]:[g]))
+.sort((a,b)=>cover[a]-cover[b]||a-b);
+}
+
+const castSingers=(state)=>state.singers.filter((s)=>state.cast.some((c)=>c.id===s.id));
+
+
+
+
+
+
+
+
+function isMost(x,list,of){
+const best=Math.max(...list.map(of));
+return of(x)===best&&list.find((y)=>of(y)===best)===x&&list.some((y)=>of(y)<best);
+}
+
+
+const yes=(ok)=>(ok?[{}]:[]);
+const PLAIN={
+surged:(x)=>yes(x.news.surged),
+demand:(x)=>(x.news.demand?[{short:x.news.demand}]:[]),
+hint:(x)=>yes(x.news.hint),
+retiring:(x)=>yes(x.news.retiring),
+fit:(x,list)=>yes(x.news.fit&&list.some((y)=>!y.news.fit)),
+top:(x,list)=>yes(isMost(x,list,(y)=>y.rating)),
+big:(x,list)=>yes(!!x.odds&&x.odds.prob>0&&isMost(x,list,(y)=>y.odds.value)),
+broad:(x,list,r)=>yes(strongGens(x.s).length>=r.min),
+edge:(x,list,r)=>strongGens(x.s).filter((g)=>!(x.weak||[]).includes(g)&&r.gens.includes(Dopa.config.generations[g].key)).map((g)=>({gen:genName(g)})),
+cheap:(x,list)=>yes(isMost(x,list,(y)=>-y.cost)),
+easy:(x,list,r)=>yes(x.reply!==undefined&&x.reply>=r.min&&isMost(x,list,(y)=>y.reply)),
+sure:(x,list,r)=>yes(!!x.odds&&x.odds.prob>=r.min),
+solid:(x,list)=>yes(list.length===1||list.some((y)=>y.rating<x.rating)),
+strong:(x)=>byReach(x.s).sort((a,b)=>(x.weak||[]).includes(a)-(x.weak||[]).includes(b)).map((g)=>({gen:genName(g)})),
+};
+
+
+const TWIN={
+cheap:(x,y)=>x.cost<y.cost,
+sure:(x,y)=>!!x.odds&&x.odds.prob>y.odds.prob,
+big:(x)=>!!x.card&&x.card.tier==='longshot'&&x.odds.prob>0,
+more:(x,y)=>!!x.odds&&x.odds.value>y.odds.value,
+reply:(x,y)=>x.reply>y.reply,
+gen:()=>true,
+};
+
+
+
+function starTexts(x,firsts){
+const own=(x.needed?[Object.assign({},kindOf('needed'),{lit:x.needed})]:[]).concat(x.starred||[]);
+const twins=own.flatMap((r)=>
+cfg()
+.twins.filter((t)=>r[t.text.startsWith('{mark}')?'mark':'base']&&firsts.every((y)=>TWIN[t.key](x,y)))
+.flatMap((t)=>{
+const lit=r.lit.slice(0,1).concat(r.lit[0]===t.lit?[]:[t.lit]);
+if(t.key!=='gen')return[{key:r.key,text:fill(t.text,r),lit}];
+return byReach(x.s).map((g)=>({key:r.key,text:fill(t.text,{base:r.base,gen:genName(g)}),lit}));
+}),
+);
+return own.concat(twins);
+}
+
+
+function choose(rows){
+const c=cfg();
+const shown={};
+for(const list of rows){
+const used=[];
+const put=(x,key,text,star,lit)=>{
+used.push(text);
+if(!star)shown[text]=(shown[text]||0)+1;
+x.reason={key,text,star,lit:lit.slice()};
+};
+
+const stars=list.filter((x)=>x.needed||x.starred).sort((a,b)=>b.rating-a.rating);
+const firsts=[];
+for(const x of stars){
+const r=starTexts(x,firsts).find((y)=>!used.includes(y.text));
+if(!r)continue;
+put(x,r.key,r.text,true,r.lit);
+firsts.push(x);
+}
+
+for(const x of list){
+if(x.reason)continue;
+const all=c.reasons.filter((r)=>!r.star).flatMap((r)=>PLAIN[r.key](x,list,r).map((vars)=>({r,text:fill(r.text,vars)})));
+const free=all.filter((y)=>!used.includes(y.text));
+const y=free.find((z)=>(shown[z.text]||0)<(z.r.max||c.reasonMax))||free[0]||all[0]||{r:kindOf('solid'),text:kindOf('solid').text};
+put(x,y.r.key,y.text,false,y.r.key==='demand'?x.news.demandLit:y.r.lit);
+}
+}
+}
+
+
+
+
+function shortOf(bind,singer){
+const o=Dopa.money.sponsor(bind.sponsorId).binds.find((b)=>b.key===bind.key);
+return fill(o.short,{genre:Dopa.util.find(Dopa.config.genres,singer.genre).card});
+}
+
+
+const demandLit=(singer,list)=>(list.some((b)=>b.genres.length&&Dopa.binds.counts(b,singer))?kindOf('demand').lit:[]);
+
+
+function newsOf(state,s,binds,odds,tier){
+const own=binds.filter((b)=>Dopa.binds.counts(b,s));
+const spring=!!odds;
+return{
+surged:state.surged.includes(s.id),
+demand:own.length?shortOf(own[0],s):null,
+demandLit:demandLit(s,own.slice(0,1)),
+hint:spring&&state.farewellHints.includes(s.id),
+retiring:!spring&&Dopa.casting.canAskFarewell(state,s.id),
+fit:spring&&(odds.prob>tier.prob||odds.value>tier.value),
+};
+}
+
+
+
+
+
+
+function springStar(state,round,singer){
+const first=round.season==='fest'&&state.season.fest[0].singerId===singer.id;
+const pact=!!round.nominee&&Dopa.binds.nominatedBy(state,singer.id)!==null;
+if(first)return Object.assign({},kindOf('fest'),pact?{lit:kindOf('fest').lit.concat(kindOf('pact').lit)}:null);
+if(pact)return kindOf('pact');
+if(round.season==='trend')return Object.assign({},kindOf('trend'),{lit:[Dopa.season.trendOf(state).lit].concat(kindOf('trend').lit)});
+const{text,lit}=Dopa.plan.themeOf(state).star;
+return Object.assign({},kindOf('theme'),{text,lit});
+}
+
+
+reasons.setBooking=function(state){
+const c=cfg();
+const round=Dopa.booking.roundOf(state.booking.round);
+const booked=state.singers.filter((s)=>Dopa.booking.isBooked(state,s.id));
+const binds=Dopa.binds.lacks(state,booked).map((x)=>x.bind);
+const theme=!round.season;
+const rows=state.booking.rows.map((r)=>
+r.cards.map((card)=>{
+const s=state.singers.find((x)=>x.id===card.singerId);
+const tier=Dopa.util.find(c.tiers,card.tier);
+const odds=Dopa.plan.odds(state,s,r.key,tier);
+const q=Dopa.booking.quote(s);
+const news=newsOf(state,s,binds,odds,tier);
+if(theme)news.fit=false;
+return{card,s,rating:card.rating,cost:q.deposit+q.rest,odds,needed:card.needed&&demandLit(s,binds),starred:card.star?springStar(state,round,s):null,news};
+}),
+);
+choose(rows);
+for(const x of rows.flat())x.card.reason=x.reason;
+};
+
+
+
+
+
+
+function autumnStars(state,list,weak,auto){
+const r=kindOf('gens');
+const out=new Map();
+list
+.map((x)=>({x,gens:weak.filter((g)=>strongGens(x.s).includes(g)),cut:Dopa.casting.lackCut(state,x.s)}))
+.filter((y)=>y.gens.length)
+.sort((a,b)=>(b.x.s.id===auto)-(a.x.s.id===auto)||b.cut-a.cut)
+.slice(0,r.rowMax)
+.forEach(({x,gens})=>out.set(x,{key:r.key,text:fill(r.text,{gens:genNames(gens.slice(0,r.gensMax))}),lit:r.lit,mark:fill(r.mark,{gen:genName(gens[0])})}));
+return out;
+}
+
+
+
+reasons.noteOffer=function(state){
+const before=state.offers.notes?state.offers.notes.cards:{};
+
+const late=state.offers.rows.flatMap((r)=>
+r.cards.filter((id)=>!before[id]&&!Dopa.casting.available(state).some((s)=>s.id===id)).map((id)=>({singer:state.singers.find((s)=>s.id===id),key:r.key})),
+);
+const ratings=Dopa.forecast.autumnRatings(state,late);
+const weak=weakGens(state);
+const binds=Dopa.binds.lacks(state).map((x)=>x.bind);
+const wanted=Dopa.cards.demandKeys(state);
+const auto=weak.length?Dopa.casting.autoPlan(state):{};
+const open=state.offers.rows.filter((r)=>!r.filledBy);
+const cardOf=(s,needed)=>({
+s,
+rating:ratings[s.id].rating,
+cost:Dopa.casting.amountOf(s,'standard'),
+reply:1-Dopa.casting.refusal(state,s,'standard').p,
+needed:needed&&binds.some((b)=>Dopa.binds.counts(b,s))&&demandLit(s,binds),
+starred:null,
+weak,
+news:newsOf(state,s,binds,null,null),
+});
+const rows=Dopa.cards.askRows(state).map((list,i)=>{
+const row=list.map((s)=>cardOf(s,wanted.includes(open[i].key)));
+const stars=autumnStars(state,row,weak,auto[open[i].key]);
+for(const x of row)x.starred=stars.get(x)||null;
+return row;
+});
+choose(rows);
+const others=late.map((y)=>[cardOf(y.singer,false)]);
+choose(others);
+const cards={};
+for(const id of state.offers.rows.flatMap((r)=>r.cards))if(before[id])cards[id]=before[id];
+for(const x of rows.concat(others).flat())cards[x.s.id]={rating:x.rating,reason:x.reason};
+state.offers.notes={gens:Dopa.forecast.genStates(castSingers(state)),cards};
+};
+
+
+
+
+
+
+reasons.steps=function(state){
+const c=cfg();
+const at=state.phase==='offer'?c.rounds.length:state.phase==='booking'&&state.booking?c.rounds.findIndex((r)=>r.key===state.booking.round):-1;
+if(at<0)return null;
+
+const coming=c.rounds.slice(at).flatMap((r)=>r.rows).reduce((a,key)=>a+Dopa.util.find(c.rows,key).slots.length,0);
+const n=Dopa.casting.need()-state.bookings.length-coming;
+return c.rounds.concat(c.autumn).map((r,i)=>({key:r.key,month:r.month,label:fill(r.label,{n}),state:i<at?'done':i===at?'now':'later'}));
+};
+
+
+reasons.items=function(state,nominee){
+const season=state.phase==='booking'?Dopa.booking.roundOf(state.booking.round).season:null;
+const off={fest:season!=='fest',pact:!nominee,hit:state.phase==='offer',reply:state.phase!=='offer'};
+return cfg().items.filter((key)=>!off[key]);
+};
+
+
+reasons.eye=function(state){
+const c=cfg();
+const out=(eye,vars,extra)=>{
+const[lead,title,strong,text]=['lead','title','strong','text'].map((k)=>fill(eye[k],vars));
+return Object.assign({key:eye.key,lead,title,strong,text,fest:null,gens:null},extra);
+};
+if(state.phase==='offer'){
+const a=c.autumn;
+const weak=weakGens(state);
+const eye=Object.assign({},a.eye,state.cast.length>=Dopa.casting.need()?a.full:weak.length?null:a.all);
+return out(eye,{gens:genNames(weak.slice(0,a.gensMax))},{gens:Dopa.forecast.genStates(castSingers(state))});
+}
+const round=Dopa.booking.roundOf(state.booking.round);
+const{eye}=round;
+if(round.season==='fest'){
+const pick=state.booking.rows.flatMap((r)=>r.cards).map((x)=>Dopa.binds.nominatedBy(state,x.singerId)).find(Boolean);
+const sponsor=pick?Dopa.money.sponsor(pick):null;
+const fest=state.season.fest.map((x,i)=>({rank:i+1,singerId:x.singerId,crowd:x.crowd}));
+return out(eye,{times:Dopa.config.season.fest.prob,pact:sponsor?fill(eye.pact,{sponsor:sponsor.name,add:sponsor.add}):''},{fest});
+}
+if(round.season==='trend'){
+const kind=Dopa.season.trendOf(state);
+const{genres,gens}=kind.who;
+const list=genres?genres.map((key)=>Dopa.util.find(Dopa.config.genres,key).card).join('・'):gens.map((key)=>key.slice(1)).join('・');
+return out(eye,{trend:kind.title,who:fill(genres?eye.genres:eye.gens,{list}),times:Dopa.config.season.trend.value});
+}
+const theme=Dopa.plan.themeOf(state);
+return out(Object.assign({},eye,theme.star.eye),{theme:theme.name,rule:Dopa.plan.textOf(theme,'text')});
+};
+
+Dopa.reasons=reasons;
+})(typeof globalThis!=='undefined'?globalThis:this);
+//# sourceURL=src/engine/reasons.js
 </script>
 <script>
 /* ---- src/engine/result.js ---- */
@@ -8618,6 +9020,7 @@ if(key==='sponsor')state.draft={sponsors:pre?Dopa.money.recommendSponsors(state)
 if(key==='offer'){
 Dopa.booking.join(state);
 Dopa.cards.open(state);
+Dopa.reasons.noteOffer(state);
 }
 if(key==='stage')state.draft={stage:pre?Dopa.money.recommendStage(state).ids.slice():[]};
 if(key==='cut'){
@@ -9018,6 +9421,7 @@ closeEvent(state,events,{kind:'money',summary,delta:-amount});
 function doFarewellStage(state,events,action){
 const x=Dopa.casting.askFarewellStage(state,state.singers.find((s)=>s.id===action.singerId));
 events.push({type:'offered',singerId:action.singerId,fee:'standard',amount:x.fee,p:0,answer:'accept',farewellStage:x.cost});
+Dopa.reasons.noteOffer(state);
 }
 
 
@@ -9033,12 +9437,17 @@ const rng=Dopa.rng.create(state.rng);
 const singer=state.singers.find((s)=>s.id===action.singerId);
 asked(state,events)(Dopa.casting.ask(state,rng,singer,action.fee));
 state.rng=rng.save();
+Dopa.reasons.noteOffer(state);
 }
 
 
 function doAutoOffer(state,events){
 const rng=Dopa.rng.create(state.rng);
-Dopa.casting.autoOffer(state,rng,asked(state,events));
+const note=asked(state,events);
+Dopa.casting.autoOffer(state,rng,(x)=>{
+note(x);
+Dopa.reasons.noteOffer(state);
+});
 state.rng=rng.save();
 }
 
@@ -9053,6 +9462,7 @@ events.push({type:'bookingReleased',singerId:action.singerId,slot:res.slot,penal
 const items=[Dopa.calendar.feedItem(state.day,'money',text,res.delta)].concat(breakBinds(state,events,'release'));
 Dopa.cards.addRow(state,res.slot);
 Dopa.cards.settle(state);
+Dopa.reasons.noteOffer(state);
 state.feed.push(...items);
 events.push({type:'fed',items:items.map((x)=>Object.assign({},x))});
 }
@@ -9063,6 +9473,7 @@ const m=Dopa.money;
 const amount=m.round(state.cast.reduce((a,c)=>a+c.fee,0));
 const booked=state.cast.filter((c)=>c.booked).length;
 const texts=Dopa.config.feedTexts;
+delete state.offers.notes;
 
 const cost=m.round(state.money.spend.filter((x)=>x.key==='farewellStage').reduce((a,x)=>a+x.value,0));
 const text=cost>0?(booked?texts.offerBookedStage:texts.offerStage):booked?texts.offerBooked:texts.offer;
@@ -9478,17 +9889,22 @@ const leftAfter=Dopa.money.left(after.money);
 const round=B.roundOf(state.booking.round);
 const broken=round.nominee?Dopa.binds.preview(after,'booking'):{breaks:[],leftAfterBreaks:leftAfter};
 const fest=state.season.fest||[];
+const nominees=state.booking.rows.some((r)=>r.cards.some((x)=>round.nominee&&Dopa.binds.nominatedBy(state,x.singerId)));
 const card=(rowKey,x)=>{
 const s=byId[x.singerId];
 const tier=Dopa.util.find(c.tiers,x.tier);
 const odds=Dopa.plan.odds(state,s,rowKey,tier);
 const q=B.quote(s);
 const slot=B.slotOfSinger(after,s.id);
+const nominatedBy=Dopa.binds.nominatedBy(state,s.id);
 return{
 singerId:s.id,
 tier:tier.key,
 rating:x.rating,
 needed:x.needed,
+reason:Dopa.util.clone(x.reason),
+gens:Dopa.reasons.gensOf(s),
+pact:round.nominee&&nominatedBy?{sponsorId:nominatedBy,add:Dopa.money.sponsor(nominatedBy).add}:null,
 prob:odds.prob,
 value:odds.value,
 fit:odds.prob>tier.prob||odds.value>tier.value,
@@ -9500,7 +9916,7 @@ rest:q.rest,
 cost:Dopa.money.round(q.deposit+q.rest),
 picked:slot!==null,
 slot,
-nominatedBy:Dopa.binds.nominatedBy(state,s.id),
+nominatedBy,
 demandedBy:Dopa.binds.demandedBy(state,s),
 };
 };
@@ -9516,6 +9932,8 @@ return list.length>0&&list.every((x)=>x.prob===0);
 return{
 round:round.key,
 stage:state.booking.stage,
+eye:Dopa.reasons.eye(state),
+items:Dopa.reasons.items(state,nominees),
 tiers:c.tiers.map((t)=>({key:t.key,label:t.label,off:offTier(t.key)})),
 bonus:Dopa.plan.hitBonus(state),
 rows,
@@ -9538,6 +9956,7 @@ nominatedBy:b?Dopa.binds.nominatedBy(state,b.singerId):null,
 }),
 totals:B.totals(entries),
 leftAfter,
+later:full-after.bookings.length,
 breaks:broken.breaks,
 leftAfterBreaks:broken.leftAfterBreaks,
 recommended:{picks:Dopa.util.clone(state.booking.rec)},
@@ -9556,8 +9975,13 @@ ref.leftAfter=Dopa.money.round(left-ref.amount);
 ref.over=ref.leftAfter<0;
 refusal[f.key]=ref;
 }
+const note=(state.offers.notes&&state.offers.notes.cards[s.id])||{rating:null,reason:null};
 return{
 singerId:s.id,
+reason:Dopa.util.clone(note.reason),
+rating:note.rating,
+gens:Dopa.reasons.gensOf(s),
+reply:Math.round((1-refusal.standard.p)*100),
 state:K.statusOf(state,s.id),
 refusal,
 
@@ -9585,6 +10009,8 @@ const auto=K.autoPlan(state);
 return{
 need,
 count,
+eye:Dopa.reasons.eye(state),
+items:Dopa.reasons.items(state,false),
 
 fees:config.offer.fees.map((f)=>({key:f.key,label:f.label,rate:f.rate})),
 farewellFee:Object.assign({},config.offer.farewell.fee),
@@ -9826,6 +10252,7 @@ budgetMeeting:budgetMeetingView(state),
 plan:planView(state),
 sponsor:sponsorView(state),
 news:newsView(state),
+steps:Dopa.reasons.steps(state),
 booking:bookingView(state),
 offer:offerView(state),
 stage:stageView(state),

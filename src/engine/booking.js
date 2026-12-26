@@ -13,9 +13,9 @@
 //   grudges  = [{ singerId, year }]                                     約束を破られた（外された）歌手と、その年（T-704。年をまたいで残す）。
 //              その年は、もう頼めない（casting.available）。翌年は、声がけで選べず（holdsGrudge）打診も断りやすい（casting.refusal）。
 //              その次の年には効かず、年をまたぐときに消す（carryGrudges。growth.nextYear が呼ぶ）
-//   booking  = { round, stage: 'pick' | 'spun', rows: [{ key, cards: [{ singerId, tier, rating, needed, star }], picks: [singerId] }], rec: { <行のキー>: [singerId] }, spins: [spin] | null } | null
+//   booking  = { round, stage: 'pick' | 'spun', rows: [{ key, cards: [{ singerId, tier, rating, needed, star, reason }], picks: [singerId] }], rec: { <行のキー>: [singerId] }, spins: [spin] | null } | null
 //              phase booking のあいだだけ（企画書16.12。docs/api.md 12.12。T-734）。round は config.booking.rounds のキー、rows はその回の行。候補（candidates）・
-//              予想 rating（forecast.ratings）・needed（だれも選ばないと、出演の要求を果たせなくなる）・star（今回の視点に合う）・おすすめ rec（recommend）は、開いたときに1回だけ決める
+//              予想 rating（forecast.ratings）・needed（だれも選ばないと、出演の要求を果たせなくなる）・star（今回の視点に合う）・理由 reason（reasons.js）・おすすめ rec（recommend）は、開いたときに1回だけ決める
 //              （選んでいる途中で変わらない）。cards は行の中の人気の高い順、picks は選んだ順。stage は、1回目の proceed で回すと 'spun'（もう選び直せない）。
 //              spins はそのときに決めた結果で、選んだ歌手ごとに1つ（当たりなしの札の歌手は回さないので、ない。T-721）、回る順（枠の並び＝曲順の前から）：
 //              spin = { slot, singerId, tier, prob, value, hit, reach, reels: [目のキー ×3] }（spinOf）。お金・約束が動くのは2回目の proceed（閉じるとき）
@@ -468,40 +468,49 @@
     state.booking = b;
     const ratings = Dopa.forecast.ratings(state);
     for (const r of b.rows) for (const x of r.cards) x.rating = ratings[x.singerId];
+    Dopa.reasons.setBooking(state);
     b.rec = recommend(state);
     if (preselect) for (const r of b.rows) r.picks = b.rec[r.key].slice();
   };
 
-  // 開いたときのおすすめ { <行のキー>: [singerId] }（企画書16.12。docs/api.md 12.12）：推しと要る人 → ★ → 予想の高い人 の順に、行ごとに選べる数まで。
-  // 推しは額によらず入れる。ほかは、出演の要求が果たせなくならず、あとの席の全部に顔ぶれの平均のギャラを残して払える人（いなければ、残りに収まるいちばん安い人。それもなければ空ける）
+  // 開いたときのおすすめ { <行のキー>: [singerId] }（企画書16.12。docs/api.md 12.12）：選び方の全部のうち、次の順でいちばんよいもの（RANK）。
+  //   推しが入る（額によらず）→ 果たせる出演の要求の数 → 予算の残りを超えない → 空ける枠が少ない → あとの席の全部に顔ぶれの平均の
+  //   ギャラを残せる（残せなければ、足りない額の少ない順）→ ★の枚数 → あとの席の1つが要求に当てはまらない人でも果たせる要求の数（余り）→ 予想の合計（T-735 の2回目で
+  //   「目標に届く見込み」にする）
+  const DIGITS = 6; // 計算の端を落とす桁（ゲームの数値ではない）
   function recommend(state) {
     const left = Dopa.money.left(state.money);
-    const chosen = state.singers.filter((s) => booking.isBooked(state, s.id));
-    const kept = (list) => Dopa.binds.promises(state, list).filter((x) => x.ok).length;
-    const goal = kept(chosen);
+    const booked = state.singers.filter((s) => booking.isBooked(state, s.id));
+    const kept = (list, spare) => Dopa.binds.promises(state, list, list.length + spare).filter((x) => x.ok).length;
     const usual = Dopa.forecast.usualFee(state);
-    let spent = 0;
-    const out = {};
+    const total = (list, of) => list.reduce((a, x) => a + of(x), 0);
+    let ways = [[]];
     for (const r of state.booking.rows) {
       const cards = r.cards.map((x) => {
         const s = state.singers.find((y) => y.id === x.singerId);
         const q = booking.quote(s);
-        return { s, cost: Dopa.money.round(q.deposit + q.rest), must: isNominee(state, s.id), rank: [x.needed, x.star, x.rating].map(Number) };
+        return { key: r.key, s, cost: q.deposit + q.rest, must: isNominee(state, s.id), star: x.reason.star, rating: x.rating };
       });
-      const better = (a, b) => b.must - a.must || b.rank[0] - a.rank[0] || b.rank[1] - a.rank[1] || b.rank[2] - a.rank[2];
-      cards.sort(better);
-      out[r.key] = [];
-      for (let n = takeOf(Dopa.util.find(cfg().rows, r.key)); n > 0; n -= 1) {
-        const rest = usual * (Dopa.casting.need() - chosen.length - 1);
-        const list = cards.filter((x) => !chosen.includes(x.s) && (x.must || (x.cost <= left - spent && kept(chosen.concat(x.s)) >= goal)));
-        const x = list.find((y) => y.must || y.cost <= left - spent - rest) || top(list, (y) => -y.cost)[0];
-        if (!x) break;
-        out[r.key].push(x.s.id);
-        chosen.push(x.s);
-        spent += x.cost;
-      }
+      const take = takeOf(Dopa.util.find(cfg().rows, r.key));
+      const sets = cards.reduce((all, x) => all.concat(all.filter((y) => y.length < take).map((y) => y.concat(x))), [[]]);
+      ways = ways.flatMap((w) => sets.map((x) => w.concat(x)));
     }
-    return out;
+    const RANK = [
+      (w) => total(w, (x) => x.must),
+      (w) => kept(booked.concat(w.map((x) => x.s)), 0),
+      (w) => Math.min(0, round(left - total(w, (x) => x.cost))),
+      (w) => w.length,
+      (w) => Math.min(0, Dopa.util.round(left - total(w, (x) => x.cost) - usual * (Dopa.casting.need() - booked.length - w.length), DIGITS)),
+      (w) => total(w, (x) => x.star),
+      (w) => kept(booked.concat(w.map((x) => x.s)), booked.length + w.length < Dopa.casting.need() ? 1 : 0),
+      (w) => total(w, (x) => x.rating),
+    ];
+    for (const of of RANK) {
+      if (ways.length === 1) break;
+      const best = Math.max(...ways.map(of));
+      ways = ways.filter((w) => of(w) === best);
+    }
+    return Object.fromEntries(state.booking.rows.map((r) => [r.key, ways[0].filter((x) => x.key === r.key).sort((a, b) => b.star - a.star || b.rating - a.rating).map((x) => x.s.id)]));
   }
 
   // その歌手の札のある行（なければ undefined）と、その札

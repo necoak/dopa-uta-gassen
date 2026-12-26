@@ -75,14 +75,15 @@
   // =========================================================================
   // short：ひと目の印に出すジャンルの短い字（企画書15.2「ジャンルの印（ジャンルごとの色と短い字。例：演・歌・90・00・10・20・今）」。
   // docs/api.md 11.2 (q1) の view の singer.genreShort。T-603）。色は画面がジャンルのキーで決める（view に入れない）
+  // card：歌手選びの札の「曲」の行と、今回の視点の文に出す短い呼び名（企画書16.12。見本 docs/mock/singer-pick-4.html。T-735）
   const genres = [
-    { key: 'enka', label: '演歌', short: '演' },
-    { key: 'kayo', label: '歌謡曲', short: '歌' },
-    { key: 'y90', label: 'J-POP 90年代', short: '90' },
-    { key: 'y00', label: 'J-POP 2000年代', short: '00' },
-    { key: 'y10', label: 'J-POP 2010年代', short: '10' },
-    { key: 'y20', label: 'J-POP 2020年代', short: '20' },
-    { key: 'now', label: 'J-POP 今年', short: '今' },
+    { key: 'enka', label: '演歌', short: '演', card: '演歌' },
+    { key: 'kayo', label: '歌謡曲', short: '歌', card: '歌謡曲' },
+    { key: 'y90', label: 'J-POP 90年代', short: '90', card: '90年代' },
+    { key: 'y00', label: 'J-POP 2000年代', short: '00', card: '2000年代' },
+    { key: 'y10', label: 'J-POP 2010年代', short: '10', card: '2010年代' },
+    { key: 'y20', label: 'J-POP 2020年代', short: '20', card: '2020年代' },
+    { key: 'now', label: 'J-POP 今年', short: '今', card: '今年の曲' },
   ];
 
   // =========================================================================
@@ -643,7 +644,8 @@
   //   themes … 企画。1つの企画 ＝ 決まり（rules）だけ。前にあった世代・出来・話題性の効き目はなくした（D-088 (d3)）
   //     name 名前、big 大きい字、text 決まりの文、note どんな年か、oddsNote「この企画の年の出演交渉」がだれ・どの枠の数か
   //     who  企画の相手 { genres?, tiers?, label } か null（どれか1つに当てはまれば相手。Dopa.singers.themeFit が見るのはこれだけ）
-  //     star 5月の出演交渉で★を付ける札（booking.js の STARS の種類。T-734）
+  //     star 5月の出演交渉で★を付ける札（kind は booking.js の STARS の種類。T-734）と、その理由（text・lit は booking.reasons と同じ形。T-735）。eye があれば、5月の
+  //          「今回の視点」の言葉をその分だけ替える（なければ booking.rounds の eye のまま）
   //     need その年に出せる条件：相手が顔ぶれに need 人以上いる（0 ならいつでも出せる）
   //   hosts  … 司会。short は今年の方針の1行に出す短い名前。worth は「だいたい何ポイント分か」（おすすめ・sim の AI・ケチ進行の失うものの大きさ。
   //     画面に出さない。gens は 上乗せ × その世代の重みの合計、roll は期待値、close は PM の試しの数から）。anchor はケチ進行の「司会を局アナに替える」の先で、毎年かならず出る
@@ -692,7 +694,7 @@
         oddsNote: '演歌・歌謡曲の歌手の数',
         who: ENKA_KAYO,
         need: 3,
-        star: { kind: 'who' },
+        star: { kind: 'who', text: '企画に合う！', lit: ['genre', 'hit'] },
         rules: [{ kind: 'odds', who: ENKA_KAYO, value: 2 }],
       },
       {
@@ -704,7 +706,7 @@
         oddsNote: '90〜2010年代の歌手の数',
         who: HEISEI,
         need: 3,
-        star: { kind: 'who' },
+        star: { kind: 'who', text: '企画に合う！', lit: ['genre', 'hit'] },
         rules: [{ kind: 'odds', who: HEISEI, value: 2 }],
       },
       {
@@ -716,7 +718,7 @@
         oddsNote: '初出場の歌手の数',
         who: ROOKIE,
         need: 3,
-        star: { kind: 'who' },
+        star: { kind: 'who', text: '企画に合う！', lit: ['hit'] },
         rules: [{ kind: 'odds', who: ROOKIE, prob: 2 }],
       },
       {
@@ -728,7 +730,7 @@
         oddsNote: '大トリの数。ほかの枠は当たりなし',
         who: null,
         need: 0,
-        star: { kind: 'bold', minProb: 0.5 },
+        star: { kind: 'bold', minProb: 0.5, text: '大勝負の切り札', lit: ['hit'] },
         rules: [
           { kind: 'odds', rows: ['ootori'], prob: 2, value: 4 },
           { kind: 'odds', rows: ['openers', 'midpoint', 'feature', 'tori'], prob: 0 },
@@ -743,7 +745,7 @@
         oddsNote: 'どの枠もこの数',
         who: null,
         need: 0,
-        star: { kind: 'longshot' },
+        star: { kind: 'longshot', text: '大穴の年！', lit: ['hit'] },
         rules: [
           { kind: 'odds', tiers: ['longshot'], prob: 2 },
           { kind: 'odds', tiers: ['favorite'], prob: 0 },
@@ -758,7 +760,7 @@
         oddsNote: 'はじめの2組の数',
         who: null,
         need: 0,
-        star: { kind: 'cheap' },
+        star: { kind: 'cheap', text: '8月のため節約', lit: ['cost'], eye: { lead: '今年の企画は「{theme}」', title: '勝負は8月。ここは堅く', strong: '勝負は8月' } },
         rules: [{ kind: 'odds', rows: ['openers'], prob: 2, value: 2 }],
       },
       {
@@ -770,7 +772,7 @@
         oddsNote: 'いつもの年と同じ数',
         who: null,
         need: 0,
-        star: { kind: 'sure' },
+        star: { kind: 'sure', text: '当たりやすい！', lit: ['hit'] },
         rules: [{ kind: 'hits', atLeast: 4, value: 1.5 }],
       },
       {
@@ -782,7 +784,7 @@
         oddsNote: 'いつもの年と同じ数',
         who: null,
         need: 0,
-        star: { kind: 'steady' },
+        star: { kind: 'steady', text: '接戦に強い', lit: ['rating'] },
         rules: [{ kind: 'close', times: 1.5 }],
       },
       {
@@ -794,7 +796,7 @@
         oddsNote: 'いつもの年と同じ数',
         who: null,
         need: 0,
-        star: { kind: 'stage' },
+        star: { kind: 'stage', text: '演出が映える', lit: ['genre'] },
         rules: [{ kind: 'stagePrice', times: 0.5 }],
       },
     ],
@@ -834,7 +836,8 @@
   // 縛り binds（企画書15.6・16.6・16.7「スポンサーの縛り」。docs/api.md 12.5。D-065・D-074 (b4)。式は src/engine/binds.js）。3種類：
   //   nominate  … 指名（推し）：「この歌手に声がけしろ」。歌手はスポンサー営業を開いたときに抽選で決まる（下の nominate・industryFit）。
   //               8月の出演交渉（はじめの2組）にだけ出る（企画書16.12。booking.rounds の nominee）
-  //   castCount … 出演の要求：当てはまる出場者が value 組以上。genres はジャンル、tiers は格（両方あれば両方に当てはまる歌手）。label は文に出す呼び名。
+  //   castCount … 出演の要求：当てはまる出場者が value 組以上。genres はジャンル、tiers は格（両方あれば両方に当てはまる歌手）。label は文に出す呼び名、short は札の理由
+  //               「約束の○○」に出す短い呼び名（{genre} はその歌手のジャンル。T-735）。
   //               その年の値は「いまの顔ぶれで当てはまる歌手の人数 − 1」まで下げ、0 以下になる年はその縛りを付けない（満たせない縛りを出さない）
   //   stageBan  … 演出の禁止：stage（config.stage.options の id）を選べない。破りようがない
   // 協賛が大きいほどきつい（企画書15.6。1社に1つか2つ）：s1（6億）＝出演の要求（指名は T-734・D-094 (f2) でやめた）、s2（4億）＝指名 ＋ 演出の禁止、
@@ -856,11 +859,11 @@
         industry: '飲料',
         add: 6,
         spare: false,
-        binds: [{ key: 'castCount', genres: ['y10', 'y20', 'now'], label: '2010年代からのJ-POP', value: 2 }],
+        binds: [{ key: 'castCount', genres: ['y10', 'y20', 'now'], label: '2010年代からのJ-POP', short: 'J-POP', value: 2 }],
       },
       { id: 's2', name: 'ひかり自動車', industry: '自動車', add: 4, spare: false, binds: [{ key: 'nominate' }, { key: 'stageBan', stage: 'fire' }] },
-      { id: 's3', name: 'あさなぎ化粧品', industry: '化粧品', add: 2, spare: false, binds: [{ key: 'castCount', tiers: ['rookie'], label: '初出場', value: 2 }] },
-      { id: 's4', name: 'こがね食品', industry: '食品', add: 3, spare: false, binds: [{ key: 'castCount', genres: ['enka', 'kayo'], label: '演歌・歌謡曲', value: 3 }] },
+      { id: 's3', name: 'あさなぎ化粧品', industry: '化粧品', add: 2, spare: false, binds: [{ key: 'castCount', tiers: ['rookie'], label: '初出場', short: '初出場', value: 2 }] },
+      { id: 's4', name: 'こがね食品', industry: '食品', add: 3, spare: false, binds: [{ key: 'castCount', genres: ['enka', 'kayo'], label: '演歌・歌謡曲', short: '{genre}', value: 3 }] },
       { id: 's5', name: 'しおさい保険', industry: '保険', add: 1, spare: true, binds: [] }, // 仮（見本の 2 を T-113 で 1 に。急ぎの代わりは撤退の穴を埋めきれない。I6）
     ],
     // 業種に合いそうな歌手（企画書15.6「そのスポンサーの業種に合いそうな歌手から抽選」。指名の歌手のもと）。キーは options の industry。
@@ -989,10 +992,79 @@
       { key: 'longshot', label: '大穴', prob: 0.15, value: 8, symbol: 'seven' },
     ],
     rounds: [
-      { key: 'booking', month: '5月', label: 'トリ・中締め', rows: ['ootori', 'tori', 'midpoint'] },
-      { key: 'summer', month: '8月', label: '歌い出し', rows: ['openers'], nominee: true, season: 'fest' },
-      { key: 'trend', month: '9月', label: 'イベント枠', rows: ['feature'], season: 'trend' },
+      {
+        key: 'booking',
+        month: '5月',
+        label: 'トリ・中締め',
+        rows: ['ootori', 'tori', 'midpoint'],
+        eye: { key: 'theme', lead: '今年の企画は', title: '{theme}', strong: '{theme}', text: '{rule}' },
+      },
+      {
+        key: 'summer',
+        month: '8月',
+        label: '歌い出し',
+        rows: ['openers'],
+        nominee: true,
+        season: 'fest',
+        eye: { key: 'summer', lead: '夏フェスの結果が出た。1位は当たりやすさ{times}倍', title: '熱いうちに歌い出しを決めよう', strong: '熱いうちに', text: '{pact}', pact: '{sponsor}の推しを外すと、協賛が{add}億円減る' },
+      },
+      {
+        key: 'trend',
+        month: '9月',
+        label: 'イベント枠',
+        rows: ['feature'],
+        season: 'trend',
+        eye: { key: 'trend', lead: '今年の流行りは', title: '{trend}', strong: '{trend}', text: '{who}歌手は、当たりの上乗せが{times}倍', genres: '「{list}」の', gens: '{list}代に強い' },
+      },
     ],
+    // 4つ目の回（10月の打診。企画書16.12。T-735）。{n} は残りの組数、{gens} はまだ届いていない世代（足りない順に gensMax 個まで）。all は全世代に届いているとき、
+    // full は全部の組が決まったとき
+    autumn: {
+      key: 'offer',
+      month: '10月',
+      label: '残り{n}組',
+      gensMax: 3,
+      eye: { key: 'gens', lead: '大晦日まであと少し。まだ見てくれそうにないのは', title: '{gens}代に届く人', strong: '{gens}代', text: '' },
+      all: { lead: '大晦日まであと少し', title: '全世代に届く！ あとは好みで', strong: '全世代に届く！' },
+      full: { lead: '大晦日まであと少し', title: '出場者がそろった！', strong: 'そろった！' },
+    },
+    // 札の行の並び（view の items。docs/api.md 12.12）：fest は8月だけ、pact は推しの札がある8月だけ、hit は出演交渉、reply は打診だけ
+    items: ['fest', 'pact', 'genre', 'gens', 'cost', 'rating', 'hit', 'reply'],
+    reasons: [
+      // ★（今回の視点に合う札。金色）。5月の企画に合う札の text・lit は plan.themes の star
+      { key: 'needed', star: true, text: '約束に要る人', lit: ['genre'], mark: '約束向き', base: '約束' },
+      { key: 'theme', star: true, mark: '企画向き', base: '企画' },
+      { key: 'fest', star: true, text: 'フェスで1位！', lit: ['fest', 'hit'] },
+      { key: 'pact', star: true, text: 'スポンサー推し', lit: ['pact'] },
+      { key: 'trend', star: true, text: '流行りど真ん中', lit: ['hit'], mark: '流行り', base: '流行' },
+      { key: 'gens', star: true, text: '{gens}代に届く', lit: ['gens'], mark: '{gen}代向き', gensMax: 2, rowMax: 2 },
+      // ほかの理由（うすい青）
+      { key: 'surged', text: 'いま急上昇', lit: ['rating'] },
+      { key: 'demand', text: '約束の{short}', lit: ['genre'], max: 1 },
+      { key: 'hint', text: '最後の舞台かも', lit: ['rating'] },
+      { key: 'retiring', text: '最後の舞台', lit: ['rating'] },
+      { key: 'fit', text: '企画に合う', lit: ['hit'] },
+      { key: 'top', text: '数字はいちばん', lit: ['rating'] },
+      { key: 'big', text: '当たれば大きい', lit: ['hit'] },
+      { key: 'broad', text: '幅広い世代に', lit: ['gens'], min: 4 },
+      { key: 'edge', text: '{gen}代に強い', lit: ['gens'], gens: ['g10', 'g70'] },
+      { key: 'cheap', text: 'いちばん安い', lit: ['cost'] },
+      { key: 'easy', text: '受けてくれそう', lit: ['reply'], min: 0.8 },
+      { key: 'sure', text: '当たりやすい', lit: ['hit'], min: 0.7 },
+      { key: 'solid', text: '手堅い数字', lit: ['rating'] },
+      { key: 'strong', text: '{gen}代に強い', lit: ['gens'] },
+    ],
+    // 同じ行に同じ文の★が並ぶとき、2枚目からの文（1枚目は予想のいちばん高い人）。上から、先の人に勝っている最初のもの。{mark}・{base} は reasons の mark・base、gen は
+    // いちばん届く世代（ほかに勝っている所がないとき）
+    twins: [
+      { key: 'cheap', text: '{mark}で安い', lit: 'cost' },
+      { key: 'sure', text: '{mark}で堅い', lit: 'hit' },
+      { key: 'big', text: '{mark}の大穴', lit: 'hit' },
+      { key: 'more', text: '{base}＋大当たり', lit: 'hit' },
+      { key: 'reply', text: '{mark}で快諾', lit: 'reply' },
+      { key: 'gen', text: '{base}＋{gen}代', lit: 'gens' },
+    ],
+    reasonMax: 2, // 同じ画面に同じ理由（★のほか）が並ぶ枚数の上限（理由に max があればその数）
     spin: { symbols: ['note', 'star', 'seven', 'heart'], reachRate: 0.45 }, // 仮（上の注）
     labelMax: 2, // 企画書16.8「ひと言の札（2つまで）」
     labels: [

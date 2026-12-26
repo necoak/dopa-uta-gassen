@@ -38,6 +38,7 @@ function deal(D, state) {
   const s = plain(state);
   for (const r of s.offers.rows) if (r.filledBy === null) r.cards = [];
   D.cards.settle(s);
+  D.reasons.noteOffer(s); // T-735：札の予想と理由
   return s;
 }
 
