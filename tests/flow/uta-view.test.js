@@ -1,12 +1,12 @@
 'use strict';
-// 企画書15.2・15.2a・15.5 の「歌手の見せ方・テーマに合うか・今年の方針」から書いたテスト（持ち主：qa。T-603。docs/backlog.md「T-603 の完了条件」6V3）。
+// 企画書15.2・15.2a・15.5・16.9 の「歌手の見せ方・企画に合うか・今年の方針」から書いたテスト（持ち主：qa。T-603。T-724 で 16.9 に合わせた）。
 //
-// ここは `docs/game-design.md` 15.2・15.2a・15.5 の文と、config のテーマの効き目（世代・ジャンル・格）だけから期待値を書く。
+// ここは `docs/game-design.md` 15.2・15.2a・15.5・16.9 の文から期待値を書く。
 // 実装（src/engine/singers.js の themeFit・blurbOf、uta.js の policyView）の式は読み写さない：
-//   - テーマに合う＝「テーマの effect の世代・ジャンル・格に当てはまる歌手」（15.5）。当てはまりは、下の表を手で書いて数える
-//     （世代は「いちばん強く届く世代」＝ reach のいちばん大きい世代、同じなら若い世代。docs/api.md 11.2 (q4)）
+//   - 企画に合う＝「企画の決まりの相手」（16.9 の表：涙と感動の名曲＝演歌・歌謡曲、平成リバイバル＝90〜2010年代、次世代ブレイク＝初出場）。
+//     ほかの6つの企画には相手がなく、全員 false。前のテーマの世代の効き目（16.9・D-088 (d3)）はなくなった。表は uta-plan-driver.js
 //   - キャラ付けの一文は、上限（blurbMax）に収まり、禁止語に当たらず、同じ数値なら同じ文（15.2）。名物歌手は固定の文、新人は数値から作る文（15.2a）
-//   - 今年の方針の1行は、15.5 の例「テーマ：…（…）｜司会：…｜目標 …%」の形。企画会議の前は「テーマはまだ決めていない」
+//   - 今年の方針の1行は「企画：名前（大きい字）｜司会：…｜目標 …%」（docs/api.md 12.10）。企画会議の前は「企画はまだ決めていない」
 //   - 持ち味・顔は、state と同じ番号・文字（view は state の写し）
 
 const test = require('node:test');
@@ -14,28 +14,15 @@ const assert = require('node:assert/strict');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const D = require('./uta-driver.js');
+const PL = require('./uta-plan-driver.js');
 
 const WORDS_URL = pathToFileURL(path.join(__dirname, '..', '..', 'tools', 'check-words.mjs')).href;
 const { Dopa, E } = D.load();
 const C = Dopa.config;
 
-const GEN_KEYS = ['g10', 'g20', 'g30', 'g40', 'g50', 'g60', 'g70']; // 10代〜70代（reach の並び）
-// 15.5 とテーマの effect を手で書いた表（config を読み写さない）。各テーマで「合う」条件：世代の組・ジャンルの組・格の組
-const THEME_RULES = {
-  tear: { gens: ['g50', 'g60', 'g70'], genres: ['enka', 'kayo'], tiers: [] }, // 涙と感動の名曲：50代以上・演歌/歌謡曲
-  heisei: { gens: ['g30', 'g40'], genres: ['y90', 'y00'], tiers: [] }, // 平成リバイバル：30代〜40代・90年代/2000年代
-  next: { gens: ['g10', 'g20'], genres: [], tiers: ['rookie'] }, // 次世代ブレイク：10代〜20代・初出場
-};
-const tierOf = (appearances) => (appearances >= 6 ? 'veteran' : appearances >= 1 ? 'regular' : 'rookie'); // 初出場 0／常連 1〜5／大御所 6〜
-const mainGenKey = (reach) => {
-  let best = 0;
-  for (let i = 1; i < reach.length; i += 1) if (reach[i] > reach[best]) best = i;
-  return GEN_KEYS[best];
-};
-const fitsByHand = (singer, themeId) => {
-  const r = THEME_RULES[themeId];
-  return r.gens.includes(mainGenKey(singer.reach)) || r.genres.includes(singer.genre) || r.tiers.includes(tierOf(singer.appearances));
-};
+// 16.9 の表の相手（uta-plan-driver.js）。格は 初出場 0／常連 1〜5／大御所 6〜（15.2）
+const tierOf = (appearances) => (appearances >= 6 ? 'veteran' : appearances >= 1 ? 'regular' : 'rookie');
+const fitsByHand = (singer, themeId) => PL.fits(Dopa, themeId, { genre: singer.genre, tier: tierOf(singer.appearances) });
 const len = (t) => Array.from(String(t)).length;
 
 // 禁止語・画面に出さない語（tools/check-words.mjs）
@@ -68,19 +55,19 @@ function walk(seed, visit, years = 5) {
   }
 }
 
-test('15.5 テーマに合う：企画会議の前は全員 false、3つのテーマのどれでも、当てはまる歌手だけ true（手で数えた表と一致）', () => {
+test('15.5・16.9 企画に合う：企画会議の前は全員 false。9つのどの企画でも、決まりの相手の歌手だけ true（相手のない6つは全員 false）', () => {
   const s = E.create({ seed: 3 });
   assert.equal(E.view(s).singers.filter((x) => x.themeFit).length, 0, '企画会議の前は全員 false');
-  // 全部のテーマを、いろいろな顔ぶれ（5年分のデビューと育ちを含む）で
+  assert.deepEqual(D.plain(C.plan.themes.map((t) => t.id)).sort(), PL.THEME_IDS.slice().sort(), '企画は9つ（16.9 の1回目）');
   let checked = 0;
-  const trueCount = { tear: 0, heisei: 0, next: 0 };
+  const trueCount = Object.fromEntries(PL.THEME_IDS.map((id) => [id, 0]));
   for (let seed = 1; seed <= 12; seed += 1) {
     walk(seed, (st) => {
       for (const theme of C.plan.themes) {
         for (const sg of st.singers) {
           const v = Dopa.singers.view(sg, [], { theme });
           const expect = fitsByHand(sg, theme.id);
-          assert.equal(v.themeFit, expect, `seed ${seed} ${theme.id} ${sg.name}（${sg.genre}・出場${sg.appearances}・世代${mainGenKey(sg.reach)}）`);
+          assert.equal(v.themeFit, expect, `seed ${seed} ${theme.id} ${sg.name}（${sg.genre}・出場${sg.appearances}）`);
           checked += 1;
           if (expect) trueCount[theme.id] += 1;
         }
@@ -88,34 +75,35 @@ test('15.5 テーマに合う：企画会議の前は全員 false、3つのテ�
     });
   }
   assert.ok(checked > 10000, `確かめた数 ${checked}`);
-  // 合う歌手が1人もいない・全員というテーマは、印の意味がない
-  for (const id of Object.keys(trueCount)) assert.ok(trueCount[id] > 0 && trueCount[id] < checked / 3, `${id} の true の数 ${trueCount[id]}／${checked / 3}`);
+  const per = checked / PL.THEME_IDS.length;
+  for (const id of PL.THEME_IDS) {
+    if (PL.WHO_IDS.includes(id)) assert.ok(trueCount[id] > 0 && trueCount[id] < per / 2, `${id} の true の数 ${trueCount[id]}／${per}`);
+    else assert.equal(trueCount[id], 0, `${id}：相手のない企画で合う歌手がいる`);
+  }
 });
 
-test('15.5 テーマに合う：view（企画会議を閉じたあと・企画会議のあいだ）は、決めた・選んでいるテーマで出る', () => {
-  let planChecked = 0;
-  for (const seed of [1, 2, 3, 4, 5, 6]) {
+test('15.5・16.9 企画に合う：view（企画会議を閉じたあと・企画会議のあいだ）は、決めた・選んでいる企画で出る', () => {
+  const seen = { plan: 0, after: 0, who: new Set(), free: new Set() };
+  for (let seed = 1; seed <= 40; seed += 1) {
     let s = E.create({ seed });
-    let planSeen = false;
-    let afterSeen = false;
-    for (let i = 0; i < 6000 && !afterSeen && s.phase !== 'ending'; i += 1) {
-      const v = E.view(s);
-      if (s.phase === 'plan' && s.draft && s.draft.theme) {
-        planSeen = true;
-        planChecked += 1;
-        for (const x of v.singers) assert.equal(x.themeFit, fitsByHand(s.singers.find((y) => y.id === x.id), s.draft.theme), `plan ${seed} ${x.name}`);
-      } else if (s.choices && s.choices.theme && s.phase !== 'plan') {
-        afterSeen = true;
-        for (const x of v.singers) assert.equal(x.themeFit, fitsByHand(s.singers.find((y) => y.id === x.id), s.choices.theme), `決めたあと ${seed} ${x.name}`);
-      } else if (!s.choices || !s.choices.theme) {
-        if (s.phase !== 'plan') for (const x of v.singers) assert.equal(x.themeFit, false, `企画会議の前 ${seed} ${x.name}`);
-      }
-      s = E.apply(s, s.phase === 'plan' ? E.actions(s)[0] : Dopa.sim.decide(s, 'balanced')).state;
+    for (let i = 0; i < 6000 && s.phase !== 'plan'; i += 1) {
+      for (const x of E.view(s).singers) assert.equal(x.themeFit, false, `企画会議の前 ${seed} ${x.name}`);
+      s = E.apply(s, Dopa.sim.decide(s, 'balanced')).state;
     }
-    assert.ok(afterSeen, `seed ${seed}：決めたあとの view に着かなかった`);
-    void planSeen;
+    // 出ている3つを順に選んで、選んでいる企画で印が替わることを見る
+    for (const id of PL.offeredThemes(E, s)) {
+      const t = E.apply(s, { type: 'pickTheme', theme: id }).state;
+      for (const x of E.view(t).singers) assert.equal(x.themeFit, fitsByHand(t.singers.find((y) => y.id === x.id), id), `plan ${seed} ${id} ${x.name}`);
+      seen.plan += 1;
+      (PL.WHO_IDS.includes(id) ? seen.who : seen.free).add(id);
+    }
+    const chosen = PL.offeredThemes(E, s)[seed % 3];
+    let t = PL.closePlan(E, s, chosen);
+    for (let i = 0; i < 6000 && t.phase !== 'order'; i += 1) t = E.apply(t, Dopa.sim.decide(t, 'balanced')).state;
+    for (const x of E.view(t).singers) assert.equal(x.themeFit, fitsByHand(t.singers.find((y) => y.id === x.id), chosen), `決めたあと ${seed} ${chosen} ${x.name}`);
+    seen.after += 1;
   }
-  assert.ok(planChecked > 0, '企画会議のあいだ（テーマを選んだあと）の view を1度も確かめていない');
+  assert.ok(seen.plan === 120 && seen.after === 40 && seen.who.size === 3 && seen.free.size === 6, `${seen.plan} ${seen.after} ${seen.who.size} ${seen.free.size}`);
 });
 
 test('15.2 キャラ付けの一文：全員が一文を持ち、上限の中・禁止語なし・同じ歌手は同じ文。名物歌手は固定の文、新人は数値から作る文（seed 1〜100の1〜5年目）', async () => {
@@ -171,7 +159,7 @@ test('15.2・15.2a 歌手の view：ランクは人気のランク、ジャン�
   }
 });
 
-test('15.5 今年の方針：1行の形（テーマ（だれに効くか）｜司会｜目標）。企画会議の前は「テーマはまだ決めていない」。ケチ進行で司会が替われば替わった司会', () => {
+test('15.5・16.9 今年の方針：1行の形（企画（大きい字）｜司会｜目標）。企画会議の前は「企画はまだ決めていない」。ケチ進行で司会が替われば替わった司会', () => {
   const themeById = Object.fromEntries(C.plan.themes.map((t) => [t.id, t]));
   let withTheme = 0;
   let replaced = 0;
@@ -205,12 +193,16 @@ test('15.5 今年の方針：1行の形（テーマ（だれに効くか）｜�
         // 企画会議の前（と会議のあいだ）は、まだ決めていない
         assert.equal(p.theme, null);
         assert.equal(p.host, null);
-        assert.ok(p.line.startsWith('テーマはまだ決めていない'), p.line);
+        assert.ok(p.line.startsWith('企画はまだ決めていない'), p.line);
         assert.ok(!p.line.includes('司会'), p.line);
       } else {
         const t = themeById[ch.theme];
         withTheme += 1;
-        assert.ok(p.line.startsWith(`テーマ：${t.name}（${t.favors}）｜司会：`), p.line);
+        const big = Dopa.plan.textOf(t, 'big');
+        assert.ok(p.line.startsWith(`企画：${t.name}（${big}）｜司会：`), p.line);
+        assert.equal(p.theme.big, big);
+        // 相手の短い文（いない企画は空）
+        assert.equal(p.theme.favors !== '', PL.WHO_IDS.includes(ch.theme), `${ch.theme} の相手の文「${p.theme.favors}」`);
         assert.equal(p.theme.id, ch.theme);
         assert.equal(p.host.id, ch.host);
         const hostMark = C.plan.hosts.find((h) => h.id === ch.host);
@@ -226,26 +218,12 @@ test('15.5 今年の方針：1行の形（テーマ（だれに効くか）｜�
   assert.ok(replaced >= 1, 'ケチ進行で司会が替わった場面が1つもなかった（このシード・方針では起きない）');
 });
 
-test('15.5 企画会議のテーマの選択肢：だれに効くかの文があり、効き目の文は世代・ジャンル・格の字が effect と食い違わない', () => {
-  const genLabel = { g10: '10代', g20: '20代', g30: '30代', g40: '40代', g50: '50代', g60: '60代', g70: '70代' };
+test('16.9 企画会議の選択肢：企画の大きい字と決まりの文は、決まりの数と相手の字を言う（数を2か所に書かない）', () => {
+  const words = { tear: ['演歌', '歌謡曲'], heisei: ['90'], next: ['初出場'], finale: ['大トリ', 'ほかの枠は当たりなし'], longshot: ['大穴', '本命は当たりなし'], open: ['はじめの2組'], all: ['組以上'], rivalry: ['朱組', '銀組', '接戦'], set: ['演出'] };
   for (const t of C.plan.themes) {
-    const r = THEME_RULES[t.id];
-    const eff = t.effect;
-    // effect の世代・ジャンル・格が、手書きの表（企画書15.5）と同じ
-    assert.deepEqual(D.plain(Object.keys(eff.generations || {})), r.gens, `${t.id} の世代`);
-    const part = eff.grade || eff.buzz;
-    assert.deepEqual(D.plain(part.genres || []), r.genres, `${t.id} のジャンル`);
-    assert.deepEqual(D.plain(part.tiers || []), r.tiers, `${t.id} の格`);
-    // 文：いちばん若い世代の字（30代〜40代・10代〜20代・50代以上）が効き目の文と favors に入る
-    const first = genLabel[r.gens[0]];
-    assert.ok(t.effectTexts[0].includes(first) && t.favors.includes(first), `${t.id} 世代の文`);
-    // 世代が「以上」なら「以上」、「〜」なら終わりの世代
-    if (r.gens.length === 3) assert.ok(t.effectTexts[0].includes('以上') && t.favors.includes('以上'), `${t.id}`);
-    else assert.ok(t.effectTexts[0].includes(genLabel[r.gens[1]]) && t.favors.includes(genLabel[r.gens[1]]), `${t.id}`);
-    // ジャンル・格
-    const words = { enka: '演歌', kayo: '歌謡曲', y90: '90', y00: '2000', rookie: '初出場' };
-    for (const k of r.genres.concat(r.tiers)) assert.ok(t.effectTexts[1].includes(words[k]) && t.favors.includes(words[k]), `${t.id} ${k}`);
-    // 出来（grade）か話題性（buzz）の言い直し
-    assert.ok(t.effectTexts[1].includes(eff.grade ? '出来' : '話題'), `${t.id} 出来か話題`);
+    const text = Dopa.plan.textOf(t, 'text');
+    const big = Dopa.plan.textOf(t, 'big');
+    for (const w of words[t.id]) assert.ok(text.includes(w), `${t.id}：「${text}」に ${w} がない`);
+    assert.ok(!/[{}]/.test(text + big) && big.length > 0, `${t.id}：${big}／${text}`);
   }
 });

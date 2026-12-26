@@ -365,9 +365,9 @@ test('gate --only rsave,rfx,rmin,rresume：ビルドの段がなくても最初�
 
     // rmin：2社・勇退（既定・normal）、0社 150 シードを 50 ずつ3回（既定・normal）、本物のタイマー1年（normal）、止める形（既定）
     const min = g.calls.filter((c) => c.head.includes('min-play'));
-    // 2社・勇退のシードは場面で選ぶ。回418 で 17・654・1091 → 6・43・75（声がけ会議で乱数の通り道が変わり、勇退を選べなくなった）。回448 で 6・43・75 → 125・172・225（T-707 で勇退を選べなくなった）。回512 で 125・172・225 → 45・74・110（T-708 の値で勇退に着かなくなった。不祥事で代わりを探す止める形でも勇退に着くシードを選んだ）
+    // 2社・勇退のシードは場面で選ぶ。回418 で 17・654・1091 → 6・43・75（声がけ会議で乱数の通り道が変わり、勇退を選べなくなった）。回448 で 6・43・75 → 125・172・225（T-707 で勇退を選べなくなった）。回512 で 125・172・225 → 45・74・110（T-708 の値で勇退に着かなくなった。不祥事で代わりを探す止める形でも勇退に着くシードを選んだ）。回527 で 45・74・110 → 16・34・46（毎年ちがう企画会議の値。docs/qa/find-seeds.mjs で探した）
     assert.equal(min.length, 10, `min-play の回数 ${min.length}`);
-    const two = min.filter((c) => c.consts.SEEDS === '[45,74,110]' && c.consts.STOP === '0');
+    const two = min.filter((c) => c.consts.SEEDS === '[16,34,46]' && c.consts.STOP === '0');
     assert.deepEqual(two.map(motionOf).sort(), ['normal', 'reduce']);
     assert.ok(two.every((c) => c.consts.SPON === '2' && c.consts.RETIRE === '1' && c.consts.LIVE === '1' && c.consts.TIMER === '0'));
     const zero = min.filter((c) => c.consts.SPON === '0');
@@ -389,12 +389,12 @@ test('gate --only rsave,rfx,rmin,rresume：ビルドの段がなくても最初�
     assert.equal(res.length, 7);
     assert.ok(res.every((c) => c.consts.EVERY === '1' && c.consts.STOP === '0'));
     for (const motion of ['reduce', 'normal']) {
-      assert.deepEqual(res.filter((c) => c.consts.SPON === '2' && motionOf(c) === motion).flatMap((c) => JSON.parse(c.consts.SEEDS)).sort((a, b) => a - b), [17, 654, 1091], `${motion} の2社のシード`);
+      assert.deepEqual(res.filter((c) => c.consts.SPON === '2' && motionOf(c) === motion).flatMap((c) => JSON.parse(c.consts.SEEDS)).sort((a, b) => a - b), [4, 6, 9], `${motion} の2社のシード`);
     }
     assert.equal(res.filter((c) => c.consts.SPON === '0').length, 1);
     // 0社の回のシードは場面で選ぶ（1年目にケチ進行を通り、続きからの通しで「おまかせで削る」を確かめる。T-620・回405。
-    // seed 1 → 6（回409。育成スピンを外して乱数の通り道が変わった）→ 57・59（回512。T-708 の値で 4・6 がケチ進行を通らなくなった））
-    assert.deepEqual(JSON.parse(res.find((c) => c.consts.SPON === '0').consts.SEEDS), [57, 59]);
+    // seed 1 → 6（回409。育成スピンを外して乱数の通り道が変わった）→ 57・59（回512。T-708 の値で 4・6 がケチ進行を通らなくなった）→ 12・14（回527。毎年ちがう企画会議の値で 59 が通らなくなった））
+    assert.deepEqual(JSON.parse(res.find((c) => c.consts.SPON === '0').consts.SEEDS), [12, 14]);
   });
 });
 

@@ -121,6 +121,16 @@ test('(1b) 文字列でないもの（数・真偽・配列・オブジェクト
   }
 });
 
+// 今年の空気の形（企画書16.9：空気が1つ・企画3つ・司会3人。id は config にあるもの）
+function assertAir(air, what) {
+  const c = Dopa.config.plan;
+  assert.ok(air && c.airs.some((a) => a.key === air.key), `${what}：空気がない`);
+  for (const [list, of] of [[air.themes, c.themes], [air.hosts, c.hosts]]) {
+    assert.equal(new Set(list).size, 3, `${what}：3つでない ${JSON.stringify(list)}`);
+    for (const id of list) assert.ok(of.some((x) => x.id === id), `${what}：config にない ${id}`);
+  }
+}
+
 test('(2) キーを消す：format → 全部読めない／best・run のキー → 読めたほうを返して broken／run の中のキーは create の state のキー全部が resume で null', () => {
   for (const r of REAL_PICK) {
     const obj = JSON.parse(textOf(r.run));
@@ -160,7 +170,9 @@ test('(2) キーを消す：format → 全部読めない／best・run のキー
     // ただし T-703 で足した bookings・booking と、T-704 で足した grudges（外した歌手）・surged（今年の話題）、T-705 の retiring（引退を宣言した歌手）、
     // T-706 の suspended（活動自粛になった歌手）、T-707 の binds（今年の縛り）・broken（今年降りたスポンサー）は別（前の期待：全部のキーが null → 新しい期待：この8つは年の始めの
     // 既定の値で埋めて読む。企画書16.7「古い保存：そのまま続けられる」・docs/api.md 12.6・T-707 の完了条件の15。足す前の版の保存にはこのキーがない）
-    const FILLED = { bookings: [], booking: null, grudges: [], surged: [], retiring: [], suspended: [], binds: [], broken: [] };
+    // T-721（企画書16.9・docs/api.md 12.10「保存」）で足した lastPlan（null）・hitCount（0）・air も同じ。air は固定の値でなく、同じ年の始めの顔ぶれから
+    // 作り直すので、「今年の空気の形で、企画と司会が3つずつ」を見る（あとの版で足したキーは、この一覧に足す）
+    const FILLED = { bookings: [], booking: null, grudges: [], surged: [], retiring: [], suspended: [], binds: [], broken: [], lastPlan: null, hitCount: 0, air: 'redraw' };
     let n = 0;
     for (const k of Object.keys(r.run)) {
       const o = clone(obj);
@@ -170,7 +182,8 @@ test('(2) キーを消す：format → 全部読めない／best・run のキー
       if (Object.prototype.hasOwnProperty.call(FILLED, k)) {
         const back = resumeSafe(p.run);
         assert.ok(back, `run.${k} がないだけの保存が読めない（seed ${r.seed}・${r.year}年目）`);
-        assert.deepStrictEqual(D.plain(back[k]), FILLED[k], `run.${k} の埋め方`);
+        if (FILLED[k] === 'redraw') assertAir(back.air, `run.${k} の埋め方（seed ${r.seed}・${r.year}年目）`);
+        else assert.deepStrictEqual(D.plain(back[k]), FILLED[k], `run.${k} の埋め方`);
         assert.deepStrictEqual(Object.keys(back).sort(), Object.keys(r.run).sort(), `run.${k}：埋めたあとのキーが create の state と違う`);
       } else {
         assert.equal(resumeSafe(p.run), null, `run.${k} がないのに resume が通った（seed ${r.seed}・${r.year}年目）`);
@@ -231,16 +244,20 @@ test('(3) 型を変える：top-level と best の数と run の中のキー全�
         const p = parseSafe(text(o));
         assert.equal(p.broken, false, `run.${k} を ${name} にしても parse は通る`);
         const s = resumeSafe(p.run);
+        // docs/api.md 12.10「保存」：air は「config にある id の3つ（なければ作り直す）」。空のオブジェクトは読めて、air だけ作り直される（ほかは書いてあるとおり）
+        const redrawn = k === 'air' && s && JSON.stringify(v) === '{}';
+        if (redrawn) assertAir(s.air, `run.air=${name}`);
         if (s) {
           // resume は中身を直さない：書いてあるとおりの state
           const expect = JSON.parse(text(o)).run;
+          if (redrawn) expect.air = D.plain(s.air);
           assert.equal(JSON.stringify(s), JSON.stringify(expect), `run.${k}=${name}：resume が中身を変えた`);
           resumed += 1;
         } else nulled += 1;
         // 元が数・文字列・真偽・配列・オブジェクトのキーを、種類の違う値に替えたら読めない（null どうしの入れ替えは除く）。
         // 例外：元が空のオブジェクト・配列のキーは、中身の種類を決められないので数えない（元が空の配列に空でない配列、など）
         const sameKind = kindOf(orig) === kindOf(JSON.parse(text({ v })).v);
-        if (!sameKind && ['number', 'string', 'boolean', 'array', 'object'].includes(kindOf(orig)) && !((v === null || name === 'Infinity') && nullable.has(k))) { // Infinity は JSON の往復で null になる
+        if (!redrawn && !sameKind && ['number', 'string', 'boolean', 'array', 'object'].includes(kindOf(orig)) && !((v === null || name === 'Infinity') && nullable.has(k))) { // Infinity は JSON の往復で null になる
           assert.equal(s, null, `run.${k}（元は ${kindOf(orig)}）を ${name} にしたのに resume が通った（seed ${r.seed}・${r.year}年目）`);
         }
       }

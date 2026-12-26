@@ -12,6 +12,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const M = require('./uta-m7-driver.js');
 const P = require('./uta-pick-driver.js');
+const PL = require('./uta-plan-driver.js');
 
 const { D, plain, r1, EPS, byType, load, scaffold, apply, stepAction, reach } = M;
 
@@ -30,7 +31,7 @@ const TIERS = [
   { key: 'rival', prob: 0.4, value: 2.5 }, // 対抗
   { key: 'longshot', prob: 0.15, value: 8 }, // 大穴
 ];
-const LABELS = ['重鎮', 'テーマに合う', '若者に人気', '全世代に人気', '急上昇の予感', '化けるかも', 'お騒がせ', '安定感'];
+const LABELS = ['重鎮', '企画に合う', '若者に人気', '全世代に人気', '急上昇の予感', '化けるかも', 'お騒がせ', '安定感'];
 const CAST = 8;
 const COMBOS = [[], ['s1', 's2'], ['s1', 's3'], ['s1', 's4'], ['s2', 's3'], ['s2', 's4'], ['s3', 's4']];
 
@@ -97,21 +98,24 @@ function canFill(lacks, pool, seats) {
 // 春：出演交渉
 // ---------------------------------------------------------------------------
 
-test('16.8 春は5行（はじめの2組は3人から2人、中締め・イベント枠・トリ・大トリは3人から1人）。行の中は人気の高い順に本命・対抗・大穴、1人は1行だけ、札の確率と上乗せは 70%・+1／40%・+2.5／15%・+8', () => {
+test('16.8・16.9 春は5行（はじめの2組は3人から2人、中締め・イベント枠・トリ・大トリは3人から1人）。行の中は人気の高い順に本命・対抗・大穴、1人は1行だけ、札の確率と上乗せは 70%・+1／40%・+2.5／15%・+8 に今年の企画の決まりを入れた数', () => {
   const x = load(scaffold.keepGoing);
-  const seen = { years: 0, short: 0, full: 0 };
+  const seen = { years: 0, short: 0, full: 0, themes: new Set() };
   eachBooking(x, 120, 3, (s, where) => {
     const v = x.E.view(s);
     const rows = plain(v.booking.rows);
     assert.deepEqual(rows.map((r) => [r.key, r.label, r.take]), ROWS.map((r) => [r.key, r.label, r.take]), where);
     const singers = singersOf(x.E, s);
+    const theme = v.policy.theme.id;
+    seen.themes.add(theme);
     const all = [];
     for (const row of rows) {
       assert.ok(row.cards.length >= 1 && row.cards.length <= 3, `${where} ${row.label}：${row.cards.length}人`);
       assert.ok(row.cards.length >= row.take, `${where} ${row.label}：選べる数より札が少ない`);
       row.cards.forEach((c, i) => {
         all.push(c.singerId);
-        assert.deepEqual([c.tier, c.prob, c.value], [TIERS[i].key, TIERS[i].prob, TIERS[i].value], `${where} ${row.label} ${i + 1}枚目の段と数`);
+        const want = PL.expectedOdds(x.Dopa, theme, singers.get(c.singerId), row.key, TIERS[i].key); // 16.9：企画の決まりを入れたあとの数
+        assert.deepEqual([c.tier, c.prob, c.value], [TIERS[i].key, want.prob, want.value], `${where} ${theme} ${row.label} ${i + 1}枚目の段と数`);
         if (i) assert.ok(singers.get(row.cards[i - 1].singerId).popularity >= singers.get(c.singerId).popularity, `${where} ${row.label}：人気の高い順でない`);
         assert.ok(c.labels.length >= 1 && c.labels.length <= 2, `${where}：ひと言の札が ${c.labels.length} 個`);
         for (const l of c.labels) assert.ok(LABELS.includes(l.label), `${where}：知らない札 ${l.label}`);
@@ -130,21 +134,22 @@ test('16.8 春は5行（はじめの2組は3人から2人、中締め・イベ�
       if (a.type === 'toggleCandidate') assert.ok(all.includes(a.singerId), `${where}：札にない歌手を押せる`);
     }
   });
-  assert.ok(seen.years >= 300 && seen.short >= 1 && seen.full >= 300, JSON.stringify(seen));
+  assert.ok(seen.years >= 300 && seen.short >= 1 && seen.full >= 300 && seen.themes.size === PL.THEME_IDS.length, `${JSON.stringify(seen)} 企画 ${[...seen.themes]}`);
 });
 
-test('16.8 ひと言の札の意味：「テーマに合う」は今年のテーマに合う歌手、「重鎮」は大御所か大トリの貫禄、「お騒がせ」はお騒がせの持ち味にだけ付き、8種の札はどれも使われる', () => {
+test('16.8・16.9 ひと言の札の意味：「企画に合う」は今年の企画の相手の歌手、「重鎮」は大御所か大トリの貫禄、「お騒がせ」はお騒がせの持ち味にだけ付き、8種の札はどれも使われる', () => {
   const x = load();
   const used = new Set();
   const seen = { theme: 0, veteran: 0, scandal: 0 };
-  eachBooking(x, 120, 1, (s, where) => {
+  eachBooking(x, 240, 1, (s, where) => {
     const singers = singersOf(x.E, s);
+    const theme = x.E.view(s).policy.theme.id;
     for (const c of P.bookingCards(x.E, s)) {
       const q = singers.get(c.singerId);
       for (const l of c.labels) {
         used.add(l.label);
         const trait = q.trait ? q.trait.key : null;
-        if (l.label === 'テーマに合う') { assert.ok(q.themeFit, `${where} ${q.name}：テーマに合わないのに札`); seen.theme += 1; }
+        if (l.label === '企画に合う') { assert.ok(q.themeFit && PL.fits(x.Dopa, theme, q), `${where} ${theme} ${q.name}：企画に合わないのに札`); seen.theme += 1; }
         if (l.label === '重鎮') { assert.ok(q.tier === 'veteran' || trait === 'closer', `${where} ${q.name}：重鎮`); seen.veteran += 1; }
         if (l.label === 'お騒がせ') { assert.equal(trait, 'scandal', `${where} ${q.name}：お騒がせ`); seen.scandal += 1; }
       }
@@ -210,11 +215,12 @@ test('16.8 列の見出し（本命・対抗・大穴）を押すと、その列
 // 出演交渉のスロット
 // ---------------------------------------------------------------------------
 
-test('16.8 「回す」は選んだ歌手の分だけ、1人に1回（連チャンはない）。当たりと確率・上乗せは札の数字のまま。結果を見せてから次へ進み、結果の段は proceed だけの知らせ（タップを増やさない）', () => {
+test('16.8・16.9 「回す」は選んだ歌手のうち当たりのある札の分だけ、1人に1回（連チャンはない。当たりなしの札は回さないが、出演は決まる）。当たりと確率・上乗せは札の数字のまま。結果を見せてから次へ進み、結果の段は proceed だけの知らせ（タップを増やさない）', () => {
   const x = load();
   const { E, Dopa } = x;
-  const seen = { spins: 0, hit: 0, miss: 0, none: 0 };
-  for (let seed = 1; seed <= 80; seed += 1) {
+  const seen = { spins: 0, hit: 0, miss: 0, none: 0, offOnly: 0, offCard: 0 };
+  // 16.9：当たりなしの札は回らないので、回る数が減った分シードを 80 → 160 に（下限はそのまま）
+  for (let seed = 1; seed <= 160; seed += 1) {
     let s = go(E, E.create({ seed }), 'booking');
     const rnd = D.mulberry32(seed);
     for (const c of P.bookingCards(E, s)) if (rnd() < 0.2) s = P.toggle(E, s, c.singerId);
@@ -222,19 +228,24 @@ test('16.8 「回す」は選んだ歌手の分だけ、1人に1回（連チャ�
     const cards = P.bookingCards(E, s);
     const picked = cards.filter((c) => c.picked);
     const before = plain(E.view(s).budget);
+    const spinning = picked.filter((c) => c.prob > 0); // 16.9：当たりなしの札は回さない
+    seen.offCard += picked.length - spinning.length;
     const r = apply(E, s, { type: 'proceed' });
-    if (!picked.length) {
-      assert.equal(byType(r.events, 'bookingSpun').length, 0, `seed ${seed}：選んでいないのに回った`);
-      assert.notEqual(r.state.phase, 'booking', `seed ${seed}：選んでいなければ、そのまま閉じる`);
-      seen.none += 1;
+    if (!spinning.length) {
+      assert.equal(byType(r.events, 'bookingSpun').length, 0, `seed ${seed}：当たりのある札を選んでいないのに回った`);
+      assert.notEqual(r.state.phase, 'booking', `seed ${seed}：回す札がなければ、そのまま閉じる`);
+      // 当たりなしでも出演は決まる
+      const closed = byType(r.events, 'bookingClosed');
+      assert.deepEqual(plain(closed.flatMap((e) => e.picks)).map((p) => p.singerId).sort(), picked.map((c) => c.singerId).sort(), `seed ${seed}：当たりなしの歌手の出演が決まっていない`);
+      seen[picked.length ? 'offOnly' : 'none'] += 1;
       continue;
     }
     const spun = byType(r.events, 'bookingSpun');
     assert.equal(spun.length, 1, `seed ${seed}`);
     const spins = plain(spun[0].spins);
-    assert.deepEqual(spins.map((q) => q.singerId).sort(), picked.map((c) => c.singerId).sort(), `seed ${seed}：選んだ歌手と回した歌手が違う`);
+    assert.deepEqual(spins.map((q) => q.singerId).sort(), spinning.map((c) => c.singerId).sort(), `seed ${seed}：当たりのある札の歌手と回した歌手が違う`);
     for (const q of spins) {
-      const c = picked.find((p) => p.singerId === q.singerId);
+      const c = spinning.find((p) => p.singerId === q.singerId);
       assert.deepEqual([q.prob, q.value], [c.prob, c.value], `seed ${seed}：札の数と違う`);
       assert.equal(q.hit, new Set(q.reels).size === 1, `seed ${seed}：当たりは3つそろう ${q.reels}`);
       seen.spins += 1;
@@ -251,46 +262,61 @@ test('16.8 「回す」は選んだ歌手の分だけ、1人に1回（連チャ�
     assert.notEqual(end.state.phase, 'booking', `seed ${seed}`);
     assert.deepEqual(plain(byType(end.events, 'bookingClosed')[0].picks).map((p) => p.singerId).sort(), picked.map((c) => c.singerId).sort(), `seed ${seed}：出演が決まった歌手`);
   }
-  assert.ok(seen.spins >= 300 && seen.hit >= 50 && seen.miss >= 50 && seen.none >= 5, JSON.stringify(seen));
+  assert.ok(seen.spins >= 300 && seen.hit >= 50 && seen.miss >= 50 && seen.none >= 5 && seen.offCard >= 30, JSON.stringify(seen));
 });
 
-test('16.8 当たる割合は札の確率のとおり（本命 70%・対抗 40%・大穴 15%）', () => {
+test('16.8・16.9 当たる割合は札の確率のとおり（いつもの数は本命 70%・対抗 40%・大穴 15%。企画で変わった札は、変わった確率のとおり）', () => {
   const x = load();
-  const count = Object.fromEntries(TIERS.map((t) => [t.key, { n: 0, hit: 0 }]));
-  // 指名の歌手は列でまとめて選ぶときも残る。指名を出す会社が開いたときに選ばれる年が増えた（T-708）ので 500 → 700（下限はそのまま）
-  for (let seed = 1; seed <= 700; seed += 1) {
+  // 段と札の確率ごとに数える（16.9：企画の決まりで確率が変わる。当たりなしの札は回らない）
+  const count = new Map();
+  // 指名の歌手は列でまとめて選ぶときも残る。指名を出す会社が開いたときに選ばれる年が増えた（T-708）ので 500 → 700、
+  // 企画で確率が変わる年の分が分かれるので（16.9）700 → 1100（下限はそのまま）
+  for (let seed = 1; seed <= 1100; seed += 1) {
     const s = go(x.E, x.E.create({ seed }), 'booking');
     for (const t of TIERS) {
       const picked = apply(x.E, s, { type: 'pickTier', tier: t.key }).state;
       const events = apply(x.E, picked, { type: 'proceed' }).events;
-      for (const q of byType(events, 'bookingSpun')[0].spins) {
+      for (const q of byType(events, 'bookingSpun').flatMap((e) => Array.from(e.spins))) {
         if (q.tier !== t.key) continue;
-        count[t.key].n += 1;
-        if (q.hit) count[t.key].hit += 1;
+        const key = `${t.key}|${q.prob}`;
+        const c = count.get(key) || { tier: t.key, prob: q.prob, n: 0, hit: 0 };
+        c.n += 1;
+        if (q.hit) c.hit += 1;
+        count.set(key, c);
       }
     }
   }
-  for (const t of TIERS) {
-    const c = count[t.key];
+  for (const c of count.values()) {
+    assert.ok(c.prob > 0, `当たりなしの札が回った（${c.tier}）`);
     const rate = c.hit / c.n;
-    const bound = 4 * Math.sqrt((t.prob * (1 - t.prob)) / c.n);
-    assert.ok(c.n >= 2500, `${t.key} ${c.n}`);
-    assert.ok(Math.abs(rate - t.prob) <= bound, `${t.key}：${rate.toFixed(3)}（${t.prob}±${bound.toFixed(3)}）`);
+    const bound = 4 * Math.sqrt((c.prob * (1 - c.prob)) / c.n);
+    if (c.n >= 100) assert.ok(Math.abs(rate - c.prob) <= bound, `${c.tier} ${c.prob}：${rate.toFixed(3)}（±${bound.toFixed(3)}・${c.n}回）`);
   }
+  for (const t of TIERS) {
+    const base = count.get(`${t.key}|${t.prob}`);
+    assert.ok(base && base.n >= 2500, `${t.key} のいつもの数の札 ${base && base.n}`);
+  }
+  const changed = [...count.values()].filter((c) => c.prob !== PL.BASE[c.tier].prob && c.n >= 100);
+  assert.ok(changed.length >= 3, `確率の変わった札を確かめた組 ${changed.length}`);
 });
 
-// 同じ操作で、当たりの確率だけを 1（全部当たり）と 0（全部外れ）にした2つのエンジン（乱数を引く数は同じ）
-const sureHit = (c) => { for (const t of c.booking.tiers) t.prob = 1; };
-const sureMiss = (c) => { for (const t of c.booking.tiers) t.prob = 0; };
+// 同じ操作で、当たりの確率だけを 1（全部当たり）とほぼ 0（全部外れ）にした2つのエンジン（乱数を引く数は同じ）。
+// 16.9 から、確率 0 の札は「当たりなし」で回らない（乱数も引かない）ので、外れの側は 0 でなく、まず当たらない小さな数にする。
+// 確率の上限（0.95）も外さないと、全部当たりにならない。企画の決まりで当たりなしになる札（大トリ以外など）は、どちらの側でも回らない
+const sureHit = (c) => { for (const t of c.booking.tiers) t.prob = 1; c.plan.probMax = 1; };
+const sureMiss = (c) => { for (const t of c.booking.tiers) t.prob = 1e-5; }; // 札の確率は小数6桁に丸めるので、0 にならない小さな数
 
-test('16.8 外れても損はなく出演は決まる。当たれば本番のその歌手の時間の視聴率が札の数字どおり上がる（世代の取りこぼしで減らさない）。出来とほかの歌手の時間は変わらない', () => {
+test('16.8・16.9 外れても損はなく出演は決まる。当たれば本番のその歌手の時間の視聴率が札の数字どおり上がる（世代の取りこぼしで減らさない）。出来とほかの歌手の時間は変わらない（「○組以上当たると」の年だけは、番組全体にその分が足る）', () => {
   const on = load(scaffold.quiet, sureHit);
   const off = load(scaffold.quiet, sureMiss);
   const top = on.Dopa.config.show.clamp[1];
-  const seen = { acts: 0, shortfall: 0, longshot: 0, clamped: 0 };
-  for (let seed = 1; seed <= 60; seed += 1) {
+  const seen = { acts: 0, shortfall: 0, longshot: 0, clamped: 0, off: 0, bonus: 0, ura: 0 };
+  // 16.9：当たりなしの札と当たりなしの年があるので 60 → 90（下限はそのまま）
+  for (let seed = 1; seed <= 90; seed += 1) {
     let a = go(on.E, on.E.create({ seed }), 'booking');
     let b = go(off.E, off.E.create({ seed }), 'booking');
+    const theme = on.E.view(a).policy.theme.id;
+    const rival = on.E.view(a).air.rival.key;
     const tier = TIERS[seed % 3];
     a = apply(on.E, a, { type: 'pickTier', tier: tier.key }).state;
     b = apply(off.E, b, { type: 'pickTier', tier: tier.key }).state;
@@ -313,10 +339,16 @@ test('16.8 外れても損はなく出演は決まる。当たれば本番のそ
       assert.ok(hit && miss, `seed ${seed}：出演交渉の歌手が本番にいない`);
       assert.equal(hit.hitBoost, c.value, `seed ${seed}：本番の行の上乗せ`);
       assert.equal(miss.hitBoost, 0);
+      if (c.value === 0) seen.off += 1;
     }
+    const winners = [...cards].filter(([, c]) => c.value > 0).map(([id]) => id);
     const lines = plain(on.E.view(a).show.extras).filter((t) => t.includes('出演交渉の当たり'));
-    assert.equal(lines.length, 1, `seed ${seed}：当たりの知らせ`);
-    for (const id of cards.keys()) assert.ok(lines[0].includes(M.singerOf(on.E, a, id).name), `seed ${seed}：当たりの名前`);
+    assert.equal(lines.length, winners.length ? 1 : 0, `seed ${seed}：当たりの知らせ`);
+    for (const id of winners) assert.ok(lines[0].includes(M.singerOf(on.E, a, id).name), `seed ${seed}：当たりの名前`);
+    // 16.9「全員が主役」：当たった組が決まりの数以上なら、番組全体にも足る
+    const hits = theme === 'all' ? PL.ruleOf(PL.themeOf(on.Dopa, 'all'), (r) => r.kind === 'hits', '○組以上') : null;
+    const bonus = hits && winners.length >= hits.atLeast ? hits.value : 0;
+    if (bonus) seen.bonus += 1;
     while (on.E.actions(a).some((q) => q.type === 'perform')) {
       const ra = apply(on.E, a, { type: 'perform' });
       const rb = apply(off.E, b, { type: 'perform' });
@@ -327,11 +359,15 @@ test('16.8 外れても損はなく出演は決まる。当たれば本番のそ
       assert.equal(p.hitBoost, c ? c.value : 0, `seed ${seed}`);
       p.curve.forEach((point, i) => {
         const diff = point.us - q.curve[i].us;
-        if (!c) assert.ok(Math.abs(diff) < EPS, `seed ${seed}：声がけしていない歌手の時間が変わった ${diff}`);
+        // 裏がドラマ一挙放送の年は、当たった歌手の時間は取られない分も足る（16.9）
+        const kept = c && c.value > 0 ? PL.hitKeepsUra(on.Dopa, rival, point.minute) * factor : 0;
+        if (kept) seen.ura += 1;
+        const want = (c ? c.value : 0) + bonus + kept;
+        if (!want) assert.ok(Math.abs(diff) < EPS, `seed ${seed}：当たっていない歌手の時間が変わった ${diff}`);
         else if (point.us >= top - 0.05) seen.clamped += 1; // 視聴率の上の端
-        else assert.ok(Math.abs(diff - c.value) <= 0.1 + 1e-6, `seed ${seed}：+${c.value} の札なのに ${diff.toFixed(2)}（取りこぼしの係数 ${factor}）`);
+        else assert.ok(Math.abs(diff - want) <= 0.1 + 1e-6, `seed ${seed} ${theme}：+${want.toFixed(2)} のはずが ${diff.toFixed(2)}（取りこぼしの係数 ${factor}）`);
       });
-      if (c) {
+      if (c && c.value > 0) {
         seen.acts += 1;
         if (factor < 1 - 1e-6) seen.shortfall += 1;
         if (c.tier === 'longshot') seen.longshot += 1;
@@ -340,7 +376,7 @@ test('16.8 外れても損はなく出演は決まる。当たれば本番のそ
       b = rb.state;
     }
   }
-  assert.ok(seen.acts >= 250 && seen.shortfall >= 20 && seen.longshot >= 60, JSON.stringify(seen));
+  assert.ok(seen.acts >= 250 && seen.shortfall >= 20 && seen.longshot >= 60 && seen.off >= 20 && seen.bonus >= 2 && seen.ura >= 20, JSON.stringify(seen));
 });
 
 test('16.8 上乗せは今年だけ。取り消し・活動自粛・ほかの場での引退・降板で来られなくなったら消える（代役に引き継がない）。曲順で枠を動かしただけなら残る', () => {
@@ -364,7 +400,8 @@ test('16.8 上乗せは今年だけ。取り消し・活動自粛・ほかの場
     { name: 'trouble', x: load(scaffold.keepGoing, sureHit, scaffold.manyTroubles, scaffold.noSuspend) },
   ];
   for (const { name, x } of cases) {
-    for (let seed = 1; seed <= 60; seed += 1) {
+    // 16.9：当たりなしの札の年があるので 60 → 90（下限はそのまま）
+    for (let seed = 1; seed <= 90; seed += 1) {
       let s = name === 'away' ? M.yearStart(x.E, seed, 2) : x.E.create({ seed });
       if (!s) continue;
       s = reach(x.E, s, 'booking');
@@ -395,7 +432,7 @@ test('16.8 上乗せは今年だけ。取り消し・活動自粛・ほかの場
       };
       s = go2(s, 'offer');
       if (name === 'release') {
-        const id = [...booked.keys()].find((q) => x.E.actions(s).some((a) => a.type === 'releaseBooking' && a.singerId === q));
+        const id = [...booked.keys()].find((q) => booked.get(q) > 0 && x.E.actions(s).some((a) => a.type === 'releaseBooking' && a.singerId === q)); // 当たりのある札の歌手（16.9）
         if (!id) continue;
         assert.ok(hitOf(x.E, s, id), `seed ${seed}：当たりの印がない`);
         s = apply(x.E, s, { type: 'releaseBooking', singerId: id }).state;

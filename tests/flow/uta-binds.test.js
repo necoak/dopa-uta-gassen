@@ -547,8 +547,9 @@ test('でたらめな操作（出演交渉の札の入れ外し・列でまと�
   const { E } = x;
   const FORWARD = ['advance', 'spinBudget', 'proceed', 'nextYear', 'toEnding', 'finish', 'perform'];
   const got = { booking: 0, release: 0, announce: 0, order: 0, cutAfter: 0, years: 0, two: 0 };
-  // 2社が同時に降りる場面は少ない。T-708 で指名の入る行が変わって 120 では足りなくなったので 300（下限はそのまま）
-  for (let seed = 1; seed <= 300; seed += 1) {
+  // 2社が同時に降りる場面は少ない。T-708 で指名の入る行が変わって 120 では足りなくなったので 300、T-724（毎年ちがう企画会議で指名と当たりの出方が
+  // 変わって 300 で2回）で 500（下限はそのまま）
+  for (let seed = 1; seed <= 500; seed += 1) {
     let want = [];
     let yearBroken = [];
     const chooser = (s, acts, rnd) => {

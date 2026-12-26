@@ -48,6 +48,13 @@ function expected(b, r, items, count) {
       return want('decided', [true, false]);
     }
     if (b.phase !== 'year') return want('other', [true, false]); // 取り消し・指名の知らせなど（予算か、予定のイベントで決めたこと）
+    // T-722（企画書16.9・docs/api.md 12.10）：年の始めの1歩に、今年の空気と裏番組の行（主な話）
+    if (x.text.startsWith('今年の空気：')) {
+      assert.equal(b.day, 0, `今年の空気の行は年の始めの1歩だけ：${x.text}`);
+      const air = Dopa.config.plan.airs.find((a) => a.key === r.state.air.key);
+      assert.ok(x.text.includes(air.label), `今年の空気の行に空気の名前がない：${x.text}`);
+      return want('air', [true, false]);
+    }
     if (DAILY.has(x.text)) return want('daily', [false, false]);
     if (WORLD.has(x.text)) return want('world', [false, false]);
     if (x.text.includes('急上昇') && ev('surged').some((e) => about(x, e.singerId))) return want('surge', [true, false]);
@@ -102,7 +109,7 @@ test('主な話・小さな動き・目立たせる行が企画書15.4・16節�
       });
     }
   }
-  for (const key of ['decided', 'resolved', 'scandal', 'broken', 'daily', 'world', 'surge', 'retire', 'suspended', 'mine', 'others', 'lightTrouble']) {
+  for (const key of ['decided', 'resolved', 'scandal', 'broken', 'daily', 'world', 'surge', 'retire', 'suspended', 'mine', 'others', 'lightTrouble', 'air']) {
     assert.ok(count[key] > 0, `${key} が1回も出ない（確かめになっていない）`);
   }
   assert.deepEqual(bad, {});

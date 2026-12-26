@@ -768,14 +768,26 @@ test('16.2・D-077 (2) 曲順と本番の view は、イベント枠（6番目�
 });
 
 test('16.2・D-078 (4) 声がけの6つの枠には、枠の意味の一言がある（はじめの2組・中締め・イベント枠・トリ・大トリ）', () => {
+  // T-724（企画書16.9・docs/api.md 12.10）：字は「テーマ」でなく「企画」。合う相手のいない企画の年は、イベント枠は「番組の見せ場」
   const { E } = D.load();
-  const slots = E.view(reach(E, E.create({ seed: 1 }), 'booking')).booking.slots;
-  assert.equal(slots.length, 6);
-  for (const q of slots) assert.ok(typeof q.note === 'string' && q.note.length >= 3, `${q.label} の一言がない`);
-  const note = Object.fromEntries(slots.map((q) => [q.label, q.note]));
-  // 16.2「はじめの2組は番組の入りの視聴率の立ち上がり、中締めは前半の山、イベント枠はテーマの見せ場、トリ・大トリはいちばん見られる2組」
-  assert.ok(note['はじめの1組目'].includes('立ち上がり') && note['中締め'].includes('前半の山') && note['イベント枠'].includes('テーマの見せ場'), JSON.stringify(note));
-  assert.ok(note['トリ'].includes('いちばん見られる') && note['大トリ'].includes('いちばん見られる'), JSON.stringify(note));
+  const WHO = ['tear', 'heisei', 'next']; // 相手のある企画（16.9 の表）
+  const seen = { who: 0, free: 0 };
+  for (let seed = 1; seed <= 40; seed += 1) {
+    const s = reach(E, E.create({ seed }), 'booking');
+    const theme = E.view(s).policy.theme.id;
+    const hasWho = WHO.includes(theme);
+    seen[hasWho ? 'who' : 'free'] += 1;
+    const slots = E.view(s).booking.slots;
+    assert.equal(slots.length, 6);
+    for (const q of slots) assert.ok(typeof q.note === 'string' && q.note.length >= 3, `${q.label} の一言がない`);
+    const note = Object.fromEntries(slots.map((q) => [q.label, q.note]));
+    // 16.2「はじめの2組は番組の入りの視聴率の立ち上がり、中締めは前半の山、イベント枠はテーマの見せ場、トリ・大トリはいちばん見られる2組」
+    assert.ok(note['はじめの1組目'].includes('立ち上がり') && note['中締め'].includes('前半の山'), JSON.stringify(note));
+    assert.ok(note['イベント枠'].includes(hasWho ? '企画の見せ場' : '番組の見せ場'), `${theme} ${note['イベント枠']}`);
+    if (!hasWho) assert.ok(!note['イベント枠'].includes('企画'), `${theme}：相手がいないのに企画の見せ場`);
+    assert.ok(note['トリ'].includes('いちばん見られる') && note['大トリ'].includes('いちばん見られる'), JSON.stringify(note));
+  }
+  assert.ok(seen.who >= 5 && seen.free >= 5, JSON.stringify(seen));
 });
 
 // ---------------------------------------------------------------------------

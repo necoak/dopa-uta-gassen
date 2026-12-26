@@ -14,6 +14,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const D = require('./uta-driver.js');
 const P = require('./uta-pick-driver.js');
+const PL = require('./uta-plan-driver.js');
 const { noBinds } = require('../helpers/engine.js');
 
 const { Dopa, E } = D.load();
@@ -599,16 +600,23 @@ test('16.7 声がけした歌手が降板したら、声がけ料は戻らず、
 // 16.2 おすすめ・イベント枠
 // ---------------------------------------------------------------------------
 
-test('16.2・16.8・D-076 開いたときにおすすめが選ばれていて、主ボタンで進める。指名の歌手は入る。イベント枠はテーマに合う歌手、どの行も人気の高い順に、収まる人', () => {
+test('16.2・16.8・16.9・D-076 開いたときにおすすめが選ばれていて、主ボタンで進める。指名の歌手は入る。イベント枠は企画に合う歌手、どの行も当たりのある札を先に・人気の高い順に、収まる人', () => {
+  // T-724（16.9・docs/api.md 12.10）：相手のある企画（次世代ブレイクなど3つ）の年だけイベント枠は合う歌手（相手のない年はふつうの行）。
+  // おすすめは行の中で当たりのある札を先に見る（大穴まつりで本命ばかりを選ばない）。企画はおすすめのままの通りに、相手のある企画を選ぶ通りを足す
   // 回506a：16.8 で選ぶ範囲が行の札になったので、「ほかは大トリから前へ人気の高い順」は行の中の順に読み替える（行をまたぐ人気の順はもう決まらない）
   let opens = 0;
   let featured = 0;
   let skippedDear = 0;
   let nominated = 0;
-  // 2通りで見る（T-708）：おすすめのまま歩いた年（指名の歌手が入る）と、スポンサー営業で外して歩いた年（予算が少なく、高くて飛ばす場面が出る。
+  let free = 0;
+  let offFirst = 0;
+  // 3通りで見る（T-708・T-724）：おすすめのまま歩いた年（指名の歌手が入る）と、スポンサー営業で外して歩いた年（予算が少なく、高くて飛ばす場面が出る。
   // おすすめが協賛の大きい2社になって、外さないと使える額に余裕があり、1度も飛ばさない）
-  for (const [seed, drop] of Array.from({ length: 100 }, (_, i) => [[i + 1, false], [i + 1, true]]).flat()) {
-    let s = reach(E, E.create({ seed }), 'sponsor');
+  for (const [seed, drop, who] of Array.from({ length: 130 }, (_, i) => [[i + 1, false, false], [i + 1, true, false], [i + 1, false, true]]).flat()) {
+    let s = reach(E, E.create({ seed }), 'plan');
+    const chosen = who ? PL.offeredThemes(E, s).find((id) => PL.WHO_IDS.includes(id)) : null;
+    if (chosen) s = apply(E, s, { type: 'pickTheme', theme: chosen }).state;
+    s = reach(E, s, 'sponsor');
     if (drop) for (const o of E.view(s).sponsor.options.filter((q) => q.picked)) s = apply(E, s, { type: 'toggleSponsor', sponsor: o.id }).state;
     s = reach(E, s, 'booking');
     const v = E.view(s);
@@ -620,18 +628,22 @@ test('16.2・16.8・D-076 開いたときにおすすめが選ばれていて、
     assert.ok(v.booking.recommended.reason.length > 0);
     assert.notEqual(closeBooking(E, s).state.phase, 'booking');
     opens += 1;
+    const hasWho = PL.WHO_IDS.includes(v.policy.theme.id);
+    if (!hasWho) free += 1;
     const fit = new Map(v.singers.map((q) => [q.id, q.themeFit]));
+    if (!hasWho) assert.ok(v.singers.every((q) => !q.themeFit), `seed ${seed}：相手のない企画で合う歌手がいる`);
     const cost = (c) => c.deposit + c.rest;
     const spent = v.booking.rows.flatMap((r) => r.cards).filter((c) => c.picked).reduce((a, c) => a + cost(c), 0);
     for (const row of v.booking.rows) {
       const cards = plain(row.cards); // 人気の高い順
       const picked = cards.filter((c) => c.picked);
-      if (row.key === 'feature' && picked.length) {
+      const special = row.key === 'feature' && hasWho; // 企画の見せ場の行
+      if (special && picked.length) {
         featured += 1;
-        assert.ok(fit.get(picked[0].singerId), `seed ${seed}：イベント枠の歌手がテーマに合わない`);
+        assert.ok(fit.get(picked[0].singerId), `seed ${seed}：イベント枠の歌手が企画に合わない`);
       }
       // おすすめが空けた席があるのは、札のいちばん安い人でも残りに収まらないとき
-      if (picked.length < row.take && row.key !== 'feature') {
+      if (picked.length < row.take && !special) {
         const rest = cards.filter((c) => !c.picked);
         assert.ok(Math.min(...rest.map(cost)) > v.budget.left - spent + EPS, `seed ${seed} ${row.key}：収まる人がいるのに空き`);
       }
@@ -640,14 +652,22 @@ test('16.2・16.8・D-076 開いたときにおすすめが選ばれていて、
       for (const p of picked) {
         if (p.nominatedBy) { nominated += 1; continue; }
         const at = cards.findIndex((c) => c.singerId === p.singerId);
-        for (const q of cards.slice(0, at).filter((c) => !c.picked && (row.key !== 'feature' || fit.get(c.singerId)))) {
+        // 当たりなしの札を選んだのは、当たりのある札がみな収まらないか選ばれているときだけ
+        if (p.prob === 0) {
+          offFirst += 1;
+          for (const q of cards.filter((c) => !c.picked && c.prob > 0 && (!special || fit.get(c.singerId)))) assert.ok(cost(q) > cost(p) + EPS, `seed ${seed} ${row.key}：当たりのある札より当たりなしの札を先にした`);
+        }
+        // 16.9「大トリ一本勝負の年は、おすすめも大トリで勝負に出る」：その大トリの行は人気の順でなく対抗（回525-1。くわしくは uta-plan.test.js (17)）
+        if (v.policy.theme.id === 'finale' && row.key === 'ootori') continue;
+        const before = p.prob > 0 ? cards.slice(0, at).filter((c) => c.prob > 0) : cards.slice(0, at);
+        for (const q of before.filter((c) => !c.picked && (!special || fit.get(c.singerId)))) {
           skippedDear += 1;
           assert.ok(cost(q) > cost(p) + EPS, `seed ${seed} ${row.key}：人気が上で収まる歌手を飛ばした`);
         }
       }
     }
   }
-  assert.ok(opens === 200 && featured >= 160 && skippedDear >= 20 && nominated >= 100, `開いた ${opens}・イベント枠 ${featured}・高くて飛ばした ${skippedDear}・指名 ${nominated}`);
+  assert.ok(opens === 390 && featured >= 160 && skippedDear >= 20 && nominated >= 100 && free >= 50 && offFirst >= 20, `開いた ${opens}・イベント枠 ${featured}・高くて飛ばした ${skippedDear}・指名 ${nominated}・相手のない企画 ${free}・当たりなしを選んだ ${offFirst}`);
 });
 
 test('D-075 おすすめは balanced の AI の声がけと別の決まり：6つの枠が全部同じになる1年目は seed 1〜100 の半分以下', () => {
@@ -673,8 +693,15 @@ test('16.2・16.7 テーマに合う歌手がイベント枠（6番目）で歌�
   const on = load(noTrouble);
   const off = load((c) => { noTrouble(c); c.booking.feature = {}; });
   const seen = { fit: 0, other: 0, better: 0, gradeUp: 0, sumOn: 0, sumOff: 0, booked: 0 };
+  // T-724：効き目があるのは相手のある企画の年だけ（16.9）。その3つのどれかを選んだ年で見る
+  const toWhoBooking = (seed) => {
+    const p = reach(on.E, on.E.create({ seed }), 'plan');
+    const ids = PL.offeredThemes(on.E, p).filter((id) => PL.WHO_IDS.includes(id));
+    return ids.length ? reach(on.E, PL.closePlan(on.E, p, ids[seed % ids.length]), 'booking') : null;
+  };
   const play = (seed, wantFit, book) => {
-    let s = toBooking(on.E, seed);
+    let s = toWhoBooking(seed);
+    if (!s) return;
     if (!book) s = P.clearPicks(on.E, s);
     s = closeBooking(on.E, s).state;
     s = reach(on.E, s, 'order');
@@ -712,7 +739,7 @@ test('16.2・16.7 テーマに合う歌手がイベント枠（6番目）で歌�
       return;
     }
     seen.fit += 1;
-    if (book && filled(on.E, toBooking(on.E, seed)).some((z) => z.singerId === singerId)) seen.booked += 1;
+    if (book && filled(on.E, toWhoBooking(seed)).some((z) => z.singerId === singerId)) seen.booked += 1;
     // その組の時間の視聴率（分ごとの点の平均）
     const mean = (e) => e.curve.reduce((m, z) => m + z.us, 0) / e.curve.length;
     assert.ok(mean(p) >= mean(q) - EPS, `seed ${seed}：テーマに合う歌手が下がった ${mean(q)}→${mean(p)}`);
@@ -721,7 +748,7 @@ test('16.2・16.7 テーマに合う歌手がイベント枠（6番目）で歌�
     if (mean(p) > mean(q) + EPS) seen.better += 1;
     if (p.grade !== q.grade) seen.gradeUp += 1;
   };
-  for (let seed = 1; seed <= 60; seed += 1) {
+  for (let seed = 1; seed <= 90; seed += 1) {
     play(seed, true, false);
     play(seed, false, false);
     play(seed, true, true);

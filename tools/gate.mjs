@@ -26,9 +26,9 @@
 //   rfx      docs/qa/fx-check.tpl.js の全節（boot・budget・preset・real・title・titlereal・offer・offerpreset・news・newsreal・newspreset・year・yearpreset・
 //            show・showfast・showctl・showguest・showreopen・showpreset・result・resultpreset）を既定（reduce）と --motion normal の両方で（newsreal は幅320も）。
 //            1回ずつ shot を起動し、式（__MODE__）を替える。演出の【動き】の回帰
-//   rmin     docs/qa/min-play.tpl.js の通しプレイ：seed 45・74・110 の2社（勇退つき。回512 で探し直した）と seed 1〜150 の0社（50ずつ3回）を既定と normal で、
+//   rmin     docs/qa/min-play.tpl.js の通しプレイ：seed 16・34・46 の2社（勇退つき。回527 で docs/qa/find-seeds.mjs で探し直した）と seed 1〜150 の0社（50ずつ3回）を既定と normal で、
 //            本物のタイマーで1年を通す __TIMER__ = 1 を1回、「止める」「代わりを探す」を押す形（止める形）を1回。1期＝最少のタップの確かめ
-//   rresume  docs/qa/resume-play.tpl.js：年の始めごとに保存から開き直して通す。seed 17・654・1091 の2社を既定と normal で、seed 57・59 の0社を既定で（どちらもケチ進行を通る。T-620・回405。回512 で T-708 の値のあとの通り道で探し直した。0社＝社を足さないこと。開いたときのおすすめの社はそのまま＝D-072 (k1)）
+//   rresume  docs/qa/resume-play.tpl.js：年の始めごとに保存から開き直して通す。seed 4・6・9 の2社を既定と normal で、seed 12・14 の0社を既定で（どれもケチ進行を通る。T-620・回405。回527 で毎年ちがう企画会議の値のあとの通り道で探し直した（docs/qa/find-seeds.mjs）。0社＝社を足さないこと。開いたときのおすすめの社はそのまま＝D-072 (k1)）
 //            2社は1シードずつ分けて回す（回512。3シードをまとめた normal の回が297秒で、shot の上限300秒の直前だった。通すシードと確かめは同じ）
 //   rplay    UTA_PLAY_RUNS=10000 node --test tests/flow/uta-play.test.js tests/flow/uta-play-save.test.js（通しプレイ1万回。ランダムな操作と保存の往復。回448 で2ファイルに分けた）
 //   式は shot の --eval で回す。式が 'skip' を返した・結果の行がなかった・NG の行があった・shot が不合格だった、のどれでも、その回は不合格（式の引数の間違いで「何も確かめていないのに合格」にならない）。
@@ -157,7 +157,7 @@ const FX_MODES = [
 ];
 // 見本の節（presetsOn）は、対象を名前で挙げるので --no-presets を付けない。画面1つの節は --no-presets（その画面だけを1回開く）
 // min-play の2社・勇退のシード（3つとも勇退に着き、合わせて全画面に出会う）。値や候補の出し方が変わると勇退に着かなくなるので、そのたびに場面で探し直す（回448・回512）
-const MIN_RETIRE_SEEDS = [45, 74, 110];
+const MIN_RETIRE_SEEDS = [16, 34, 46];
 const evalPlan = {
   rsave: () => [{ label: 'save-check（normal）', tpl: 'docs/qa/save-check.tpl.js', subs: {}, targets: ['title'], noPresets: true, motion: 'normal' }],
   rfx: () => {
@@ -175,16 +175,16 @@ const evalPlan = {
     const runs = [];
     for (const motion of ['reduce', 'normal']) {
       const m = motion === 'reduce' ? '既定' : 'normal';
-      runs.push({ label: `min-play seed 45・74・110 の2社・勇退（${m}）`, tpl: 'docs/qa/min-play.tpl.js', subs: minSubs({ seeds: MIN_RETIRE_SEEDS, spon: 2, retire: 1 }), targets: ['title'], noPresets: true, motion });
+      runs.push({ label: `min-play seed 16・34・46 の2社・勇退（${m}）`, tpl: 'docs/qa/min-play.tpl.js', subs: minSubs({ seeds: MIN_RETIRE_SEEDS, spon: 2, retire: 1 }), targets: ['title'], noPresets: true, motion });
       for (const [a, b] of [[1, 50], [51, 100], [101, 150]]) runs.push({ label: `min-play seed ${a}〜${b} の0社（${m}）`, tpl: 'docs/qa/min-play.tpl.js', subs: minSubs({ seeds: range(a, b), spon: 0, live: 0 }), targets: ['title'], noPresets: true, motion });
     }
     runs.push({ label: 'min-play 本物のタイマーで1年（__TIMER__ = 1。seed 18・24（1年目に好調の知らせ）・2社。normal）', tpl: 'docs/qa/min-play.tpl.js', subs: minSubs({ seeds: [18, 24], spon: 2, timer: 1 }), targets: ['title'], noPresets: true, motion: 'normal' });
-    runs.push({ label: 'min-play 止める形・代わりを探す（seed 45・74・110 の2社・勇退。既定）', tpl: 'docs/qa/min-play.tpl.js', subs: minSubs({ seeds: MIN_RETIRE_SEEDS, spon: 2, retire: 1, stop: 1, search: 1 }), targets: ['title'], noPresets: true, motion: 'reduce' });
+    runs.push({ label: 'min-play 止める形・代わりを探す（seed 16・34・46 の2社・勇退。既定）', tpl: 'docs/qa/min-play.tpl.js', subs: minSubs({ seeds: MIN_RETIRE_SEEDS, spon: 2, retire: 1, stop: 1, search: 1 }), targets: ['title'], noPresets: true, motion: 'reduce' });
     return runs;
   },
   rresume: () => [
-    ...['reduce', 'normal'].flatMap((motion) => [17, 654, 1091].map((seed) => ({ label: `resume-play seed ${seed} の2社（${motion === 'reduce' ? '既定' : 'normal'}）`, tpl: 'docs/qa/resume-play.tpl.js', subs: resumeSubs({ seeds: [seed], spon: 2 }), targets: ['title'], noPresets: true, motion }))),
-    { label: 'resume-play seed 57・59 の0社（既定。どちらもケチ進行を通る）', tpl: 'docs/qa/resume-play.tpl.js', subs: resumeSubs({ seeds: [57, 59], spon: 0 }), targets: ['title'], noPresets: true, motion: 'reduce' },
+    ...['reduce', 'normal'].flatMap((motion) => [4, 6, 9].map((seed) => ({ label: `resume-play seed ${seed} の2社（${motion === 'reduce' ? '既定' : 'normal'}）`, tpl: 'docs/qa/resume-play.tpl.js', subs: resumeSubs({ seeds: [seed], spon: 2 }), targets: ['title'], noPresets: true, motion }))),
+    { label: 'resume-play seed 12・14 の0社（既定。どちらもケチ進行を通る）', tpl: 'docs/qa/resume-play.tpl.js', subs: resumeSubs({ seeds: [12, 14], spon: 0 }), targets: ['title'], noPresets: true, motion: 'reduce' },
   ],
 };
 

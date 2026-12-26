@@ -98,11 +98,13 @@ test('ui.fmt.money・delta・points：負の数のマイナスは同じ字（U+2
 
 // ---- 文の区切り（ui.phraseParts。T-307） ----
 
-// 本物の文：司会の説明、スポンサー名、知らせの見出し（スポンサーごと）
+// 本物の文：司会の効き目・企画の大きい字と決まりと一言（T-721 で司会の説明 memo がなくなり、数を埋めた文になった）、スポンサー名、知らせの見出し（スポンサーごと）
 function realTexts(Dopa) {
   const C = Dopa.config;
   const out = [];
-  for (const h of C.plan.hosts) out.push({ kind: 'memo', text: h.memo });
+  for (const h of C.plan.hosts) out.push({ kind: 'host', text: Dopa.plan.textOf(h, 'text') });
+  for (const t of C.plan.themes) for (const k of ['big', 'text', 'note']) out.push({ kind: `theme:${k}`, text: Dopa.plan.textOf(t, k) });
+  for (const t of out) assert.ok(typeof t.text === 'string' && t.text.length > 0 && !/[{}]/.test(t.text), `${t.kind}：数が埋まっていない文「${t.text}」`);
   for (const o of C.sponsor.options) {
     for (const kind of Object.keys(C.news.headlines)) {
       out.push({ kind: `news:${kind}`, text: Dopa.calendar.fill(C.news.headlines[kind], { name: o.name }), name: o.name });
@@ -114,7 +116,7 @@ function realTexts(Dopa) {
 const isKana = (ch) => ch >= 'ぁ' && ch <= 'ゟ'; // ひらがな
 const SMALL_OR_CLOSE = '。、！？・）」』ー々ぁぃぅぇぉっゃゅょゎ'; // 行の頭に来てはいけない字（句読点・閉じ・小書き・伸ばす）
 
-test('ui.phraseParts：つなげると元の文と同じ（本物の司会の説明・知らせの見出し・スポンサー名の全部）', () => {
+test('ui.phraseParts：つなげると元の文と同じ（本物の司会の効き目・企画の文・知らせの見出し・スポンサー名の全部）', () => {
   const { ui, Dopa } = load();
   const texts = realTexts(Dopa);
   assert.ok(texts.length >= 13, `本物の文を集められていない（${texts.length}件）`);

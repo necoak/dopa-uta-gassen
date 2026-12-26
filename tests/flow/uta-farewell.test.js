@@ -279,7 +279,8 @@ test('16.5 ラストステージは、本番でその歌手の時間の視聴率
     }
   }
   t.diagnostic(`上乗せの比べ：曲線の点 ${points}、上の端（${top}%）で除いた ${clamped}（${((100 * clamped) / points).toFixed(2)}%）。今年の話題と重なった ${both}・世代の取りこぼしがある年 ${shortfall}`);
-  assert.equal(top, 55);
+  // 上の端は T-721 で 55 → 95（大トリ一本勝負の大穴が切れないように。docs/api.md 12.10）。下げると比べられない点が増えるので、前の値より低くないことを見る
+  assert.ok(top >= 55, `視聴率の上の端 ${top}`);
   assert.ok(comparedShown >= 200, `曲順の画面の数と比べた出番 ${comparedShown}`);
   assert.ok(boosts.closing.length >= 20 && boosts.other.length >= 40 && both >= 5 && shortfall >= 5, `トリ・大トリ ${boosts.closing.length}・ほか ${boosts.other.length}・重なり ${both}・取りこぼし ${shortfall}`);
   assert.ok(Math.min(...boosts.closing) > Math.max(...boosts.other) + 0.5, `トリ・大トリの上乗せ ${Math.min(...boosts.closing)} が、ほか ${Math.max(...boosts.other)} より大きくない`);
