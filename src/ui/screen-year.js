@@ -555,7 +555,7 @@
       'aria-label': '年表',
       onclick: function (e) {
         // 描き直さない（進みのタイマーをそのままにする）。送って読んでいるときは、押した行を同じ高さに残す
-        var row = list.scrollTop > READ_FROM && e.target.closest ? e.target.closest('.feed-line') : null;
+        var row = list.scrollTop > READ_FROM && e.target.closest ? e.target.closest('.feed-line, .feed-month') : null;
         var y = row && topOf(row);
         detail = !detail;
         list.classList.toggle('detail', detail);

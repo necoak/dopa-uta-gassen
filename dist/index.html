@@ -14541,7 +14541,7 @@ class:'feed scroll'+(detail?' detail':''),
 'aria-label':'年表',
 onclick:function(e){
 
-var row=list.scrollTop>READ_FROM&&e.target.closest?e.target.closest('.feed-line'):null;
+var row=list.scrollTop>READ_FROM&&e.target.closest?e.target.closest('.feed-line, .feed-month'):null;
 var y=row&&topOf(row);
 detail=!detail;
 list.classList.toggle('detail',detail);

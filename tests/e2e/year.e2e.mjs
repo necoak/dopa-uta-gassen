@@ -5,7 +5,7 @@
 // - 年表を押すと全文、もう一度で短い形。押しても、1歩の待ち・早送り・止めているかは変わらない。進んでも、開いた形のまま
 // - 送って読んでいる途中に、進んでも・止めても・全文にしても、読んでいた行が見えなくならない
 // - 目立つのは alert の行だけ。色のほかに「!」の印がある。自分で決めた支払いは目立たない
-// - 方針（テーマ・司会・目標）は、どの画面でもエンジンの値のとおりで、切れずに見える。約束は、足りないあいだ「まだ」と足りない分、そろうと「✓」
+// - 方針（企画・司会・目標。T-726 から、いちばん上に今年の空気）は、どの画面でもエンジンの値のとおりで、切れずに見える。約束は、足りないあいだ「まだ」と足りない分、そろうと「✓」
 //
 // 期待する値は、画面の部品（ui.policyParts など）や policy.line でなく、エンジンの view と config の元の値から組む。
 // 押すのは locator.click() か browser.mouse（本物の入力）
@@ -149,12 +149,14 @@ async function toLong(t, fast) {
       const have = rows(s);
       if (have < 18) return false;
       let cur = s;
-      let grown = 0;
+      let from = 0;
+      let grown = 0; // 1歩目のあとから、終わりの1歩前までに増えた行（テストは1歩目の直後から数える）
       for (let i = 0; i < n; i++) {
         const r = E.apply(cur, E.actions(cur)[0]);
         cur = r.state;
         if (cur.phase !== 'year' || r.events.some((e) => ['retireAnnounced', 'suspended', 'sponsorBroken', 'eventOpened'].includes(e.type))) return false;
-        if (i < n - 1) grown = rows(cur) - have;
+        if (i === 0) from = rows(cur);
+        if (i < n - 1) grown = rows(cur) - from;
       }
       return grown > 0;
     };
@@ -252,7 +254,10 @@ const startReading = (browser, at = 0.5) => browser.evaluate((k) => {
   list.scrollTop = (list.scrollHeight - list.clientHeight) * k;
   const row = [...list.querySelectorAll('.feed-line')].find((r) => window.__t.box(r).bottom > o.top + o.height / 2);
   window.__reading = row.querySelector('.feed-date').textContent + row.querySelector('.feed-text').textContent;
-  return { room: list.scrollHeight - list.clientHeight, rows: list.querySelectorAll('[data-kind]').length, scroll: list.scrollTop, y: Math.round(window.__t.box(row).top - o.top), box: Math.round(o.height) };
+  // 読んでいた行の真ん中（押す点。画面の座標）と、箱の中に見えている月の見出し
+  const point = (n) => { const q = window.__t.box(n); return { x: q.left + q.width / 2, y: q.top + q.height / 2 }; };
+  const months = [...list.querySelectorAll('.feed-month')].filter((n) => window.__t.box(n).top >= o.top && window.__t.box(n).bottom <= o.bottom);
+  return { row: [point(row)], month: months.map(point), room: list.scrollHeight - list.clientHeight, rows: list.querySelectorAll('[data-kind]').length, scroll: list.scrollTop, y: Math.round(window.__t.box(row).top - o.top), box: Math.round(o.height) };
 }, at);
 const readingNow = (browser) => browser.evaluate(() => {
   const list = document.querySelector('.feed');
@@ -289,22 +294,30 @@ sized('year feed reading then pause', async (t) => {
   expect(p.inside).toBe(true);
 });
 
-sized('year feed reading full text', async (t) => {
+// 押すのは、読んでいた行そのものと、箱の中に見えている月の見出し（T-726 の回で分けた：前は箱の真ん中を押していて、そこが行か見出しかは年で変わった）
+for (const [name, target] of [['year feed reading full text', 'row'], ['year feed reading full text by month', 'month']]) sized(name, async (t) => {
   const { browser } = t;
   await toLong(t, false);
   await browser.locator('.y-pause').click();
   for (const part of [0.5, 1]) {
-    const from = await startReading(browser, part);
-    const at = await browser.evaluate(() => { const o = window.__t.box(document.querySelector('.feed')); return { x: o.left + o.width / 2, y: o.top + o.height / 2 }; });
-    const seen = [];
-    for (let i = 0; i < 2; i++) { // 読んでいる行を押して全文、もう一度で短い形
-      await browser.mouse.move(at.x, at.y);
-      await browser.mouse.down();
-      await browser.mouse.up();
-      seen.push(await readingNow(browser));
+    for (let j = 0; ; j++) {
+      const from = await startReading(browser, part);
+      const at = from[target][j];
+      if (!at) {
+        expect(j).toBeGreaterThan(0);
+        break;
+      }
+      const seen = [];
+      for (let i = 0; i < 2; i++) { // 押して全文、同じ点をもう一度で短い形
+        await browser.mouse.move(at.x, at.y);
+        await browser.mouse.down();
+        await browser.mouse.up();
+        seen.push(await readingNow(browser));
+      }
+      const spot = `${part === 1 ? 'いちばん下' : '真ん中'}まで送って、${target === 'row' ? 'その行' : `${j + 1}つ目に見える月の見出し`}を押したとき`;
+      console.log(`[読んでいる行] ${t.label}（${spot}）：始め y=${from.y}（箱 ${from.box}）→ 全文 y=${seen[0].y} → 短い形 y=${seen[1].y}`);
+      expect.soft(seen.map((s) => s.inside), spot).toEqual([true, true]); // 読んでいた行の全文が、その場で読める
     }
-    console.log(`[読んでいる行] ${t.label}（${part === 1 ? 'いちばん下' : '真ん中'}）：始め y=${from.y}（箱 ${from.box}）→ 全文 y=${seen[0].y} → 短い形 y=${seen[1].y}`);
-    expect.soft(seen.map((s) => s.inside), part === 1 ? 'いちばん下まで送ったとき' : '真ん中まで送ったとき').toEqual([true, true]); // 押した行の全文が、その場で読める
   }
 });
 
@@ -378,7 +391,7 @@ const readPolicy = (browser) => browser.evaluate(() => {
   const v = view();
   const plan = D.config.plan;
   const ch = D.ui.app.state.choices || {};
-  const theme = plan.themes.find((x) => x.id === ch.theme) || null;
+  const theme = plan.themes.find((x) => x.id === ch.theme) ? v.policy.theme : null; // 大きい字は数が入った文（view）。名前は config のまま
   const host = plan.hosts.find((x) => x.id === ch.host) || null;
   const part = (key) => {
     const all = [...document.querySelectorAll(`[data-policy="${key}"]`)];
@@ -387,7 +400,7 @@ const readPolicy = (browser) => browser.evaluate(() => {
     const inner = n.closest('.fitn-in');
     const k = inner && shown(inner) ? box(inner).width / parseFloat(getComputedStyle(inner).width) : 1;
     // 部品の字の終わりが、部品を入れた箱（切る箱）の中にある
-    const wrap = n.closest('.pl-line, .bk-rest, .pl-box, .bk-title') || n.parentElement;
+    const wrap = n.closest('.pl-line, .bk-rest, .pl-box, .bk-title, .bk-head, .y-when') || n.parentElement;
     const inside = box(n).right <= box(wrap).right + 1 && box(n).left >= box(wrap).left - 1;
     return { n: all.length, text: n.textContent, seen: seen(n) && inside, hidden: !shown(n), k: Math.round(k * 100) / 100 };
   };
@@ -400,13 +413,19 @@ const readPolicy = (browser) => browser.evaluate(() => {
   const bar = document.querySelector('.pl-box .bd-bar');
   const demands = (v.booking || v.offer || {}).demands || [];
   const dm = document.querySelector('.bk-demand');
+  const one = (sel) => { const n = document.querySelector(sel); return n && { text: n.textContent, seen: seen(n) }; };
   return {
     screen: D.ui.app.screen,
-    want: { theme: theme && theme.name, favors: theme && theme.favors, host: host && host.short, target: `${v.target.toFixed(D.config.rating.decimals)}%` },
+    id: theme && theme.id,
+    height: innerHeight,
+    want: { theme: theme && plan.themes.find((x) => x.id === theme.id).name, big: theme && theme.big, rule: theme && theme.text, air: v.air.label, host: host && host.short, target: `${v.target.toFixed(D.config.rating.decimals)}%` },
     theme: part('theme'),
     host: part('host'),
     target: part('target'),
-    favors: document.querySelector('.pl-f') && { text: document.querySelector('.pl-f').textContent, seen: seen(document.querySelector('.pl-f')) },
+    big: one('[data-policy="theme"] .pl-big'),
+    air: one('.pl-box .as-name'),
+    rule: one('.bk-plan .bk-rule'),
+    goal: !!document.querySelector('.y-period [data-policy="target"]'),
     binds,
     chip: chip && { text: chip.textContent, kept: chip.getAttribute('data-kept'), seen: seen(chip) },
     bar: bar && { text: bar.textContent, seen: [...bar.querySelectorAll('.bd')].every(seen), noms: [...bar.querySelectorAll('[data-bind="nominate"]')].map((x) => x.textContent), casts: [...bar.querySelectorAll('[data-sponsor-of]')].map((x) => [x.getAttribute('data-sponsor-of'), x.textContent]) },
@@ -416,13 +435,17 @@ const readPolicy = (browser) => browser.evaluate(() => {
   };
 });
 function expectPolicy(p, where) {
-  const card = p.screen === 'booking' || p.screen === 'offer'; // 題の右のテーマの札と、2行目の残り
-  const theme = p.want.theme ? (card ? p.want.theme : p.screen === 'year' ? `テーマ${p.want.theme}${p.want.favors}` : `テーマ${p.want.theme}`) : 'テーマはまだ決めていない';
+  const card = p.screen === 'booking' || p.screen === 'offer'; // 見出しの企画（出演交渉は名前と大きい字の帯、打診は題の右の札）と、2行目の残り
+  const theme = !p.want.theme ? '企画はまだ決めていない' : p.screen === 'offer' ? p.want.theme : `${card ? '' : '企画'}${p.want.theme}${p.want.big}`;
   expect([where, p.theme && [p.theme.n, p.theme.text, p.theme.seen]]).toEqual([where, [1, theme, true]]);
   if (p.want.host) expect([where, p.host && [p.host.n, p.host.text]]).toEqual([where, [1, `司会${p.want.host}`]]);
   else expect([where, p.host]).toEqual([where, null]);
   expect([where, p.target && [p.target.n, p.target.text]]).toEqual([where, [1, `目標${p.want.target}`]]);
-  if (p.screen === 'year' && p.want.theme) expect([where, p.favors]).toEqual([where, { text: p.want.favors, seen: true }]);
+  // 大きい字（企画の決まりのひと言）も切れずに見える。年の進行は今年の空気がいつも見え、目標は日付の下。出演交渉は決まりの文も出る
+  if (p.want.theme && p.screen !== 'offer') expect([where, p.big]).toEqual([where, { text: p.want.big, seen: true }]);
+  if (p.screen === 'year') expect([where, p.air, p.goal]).toEqual([where, { text: p.want.air, seen: true }, true]);
+  // 低い画面（740 未満）では、約束の行があれば決まりの文は出さない（booking.css。:has() を使うので WebKit でも見る）
+  if (p.screen === 'booking') expect([where, p.rule]).toEqual([where, { text: p.want.rule, seen: p.height >= 740 || !p.demands.length }]);
   for (const key of ['host', 'target']) if (p[key] && !(card && p[key].hidden)) expect([where, key, p[key].seen]).toEqual([where, key, true]);
   expect([where, p.wide]).toEqual([where, false]);
 }
@@ -446,23 +469,37 @@ function expectPromise(p, where) {
   noms.forEach((b, i) => expect(p.bar.noms[i]).toContain(b.singer));
 }
 
-// テーマと司会の組み合わせを替えて、企画会議の前から曲順まで、年の進行に戻るたびと、方針の出る画面ごとに読む。
+// どの企画の年も、司会を替えながら、企画会議の前から曲順まで、年の進行に戻るたびと、方針の出る画面ごとに読む。
 // 契約はどの年も2社：指名のある社（nominee）か、出演の要求のある社（castCount）を先に選ぶ
 sized('year policy walk', async (t) => {
   const { browser, label } = t;
   await begin(t);
   const SCREENS = ['booking', 'offer', 'stage', 'order'];
-  const stat = { hidden: {}, minK: 1, chips: {}, seq: [], reads: 0 };
-  for (let n = 0; n < 6; n++) {
+  const stat = { hidden: {}, minK: 1, seq: [], reads: 0, airs: new Set() };
+  const themes = await browser.evaluate(() => globalThis.Dopa.config.plan.themes.map((x) => x.id));
+  let hosts = [];
+  for (let n = 0; n < themes.length; n++) {
     let chips = '';
-    await browser.evaluate(([from, k]) => {
+    // その企画が1年目に出ていて、まだ見ていない司会を（いれば）選べるシード
+    const got = await browser.evaluate(([from, tries, k, theme, used]) => {
       const D = globalThis.Dopa;
       const ui = D.ui;
-      ui.startGame(from + k);
+      let host = null;
+      let first = null;
+      for (let i = 0; i < tries && !host; i++) {
+        ui.startGame(from + i);
+        if (!ui.drive(ui.at('plan', 1))) continue;
+        const v = D.engine.view(ui.app.state).plan;
+        if (!v.themes.some((x) => x.id === theme)) continue;
+        const able = v.hosts.filter((x) => x.canPick || x.picked).map((x) => x.id);
+        const fresh = able.find((x) => !used.includes(x));
+        if (!first) first = { seed: from + i, host: able[0] };
+        if (fresh || i > 60) { host = fresh || first.host; first = fresh ? { seed: from + i, host } : first; }
+      }
+      if (!first) return null;
+      host = first.host;
+      ui.startGame(first.seed);
       ui.yearRun.reset(true);
-      const p = D.config.plan;
-      const theme = p.themes[k % p.themes.length].id;
-      const host = p.hosts[(k + Math.floor(k / 3)) % p.hosts.length].id;
       const sign = ui.signWith((o) => D.config.sponsor.options.find((x) => x.id === o.id).binds.some((b) => b.key === (k % 2 ? 'nominate' : 'castCount')));
       window.__pick = (s, acts) => {
         if (s.phase === 'plan') {
@@ -475,11 +512,16 @@ sized('year policy walk', async (t) => {
       };
       ui.app.events = [];
       ui.route();
-    }, [SEED, n]);
+      return first;
+    }, [SEED, TRIES, n, themes[n], hosts]);
+    expect([themes[n], got === null]).toEqual([themes[n], false]);
+    hosts = [...hosts, got.host];
     const met = [];
     for (let i = 0; i < 40; i++) {
       const p = await readPolicy(browser);
-      const where = `${label} seed ${SEED + n} ${p.screen}`;
+      const where = `${label} seed ${got.seed} ${themes[n]} ${p.screen}`;
+      if (p.id) expect([where, p.id]).toEqual([where, themes[n]]);
+      stat.airs.add(p.want.air);
       stat.reads += 1;
       met.push(p.screen);
       expectPolicy(p, where);
@@ -519,6 +561,7 @@ sized('year policy walk', async (t) => {
     expect([...new Set(met)].sort()).toEqual([...SCREENS, 'year'].sort());
     stat.seq.push(chips);
   }
-  console.log(`[方針] ${label}：読んだ ${stat.reads}・約束の札 ${stat.seq.join(' ')}・いちばん詰まった字 ${stat.minK}（${stat.minAt}）・隠れた部品 ${JSON.stringify(stat.hidden)}`);
+  expect(new Set(hosts).size).toBeGreaterThan(5); // 司会もほとんど全員
+  console.log(`[方針] ${label}：企画 ${themes.length}・司会 ${new Set(hosts).size}・空気 ${stat.airs.size}・読んだ ${stat.reads}・約束の札 ${stat.seq.join(' ')}・いちばん詰まった字 ${stat.minK}（${stat.minAt}）・隠れた部品 ${JSON.stringify(stat.hidden)}`);
   expect(stat.seq.some((x) => /ま✓/.test(x))).toBe(true); // 「まだ」から「✓」に変わる年を見た
 });

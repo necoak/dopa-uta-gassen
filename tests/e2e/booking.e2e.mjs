@@ -7,6 +7,8 @@
 // - 回っているあいだに押すと、残りの結果が全部すぐ出る（年の進行へは進まない）。早送りは1/3、動きを減らす設定ではゆれ・点滅・目の入れ替わりがない
 // - 二度押しの守り（H-065 (1)(5)）：「声をかけて回す」の2回目では飛ばさない。結果が出た直後の二度押しでは進まない。
 //   「先へ進む」の2回目が、年の進行の「止める」「早送り」に当たっても受けない
+// - 今年の企画（T-726。企画書16.9）：札の数・当たりなしの札と列・主ボタンの字は、エンジンの値のとおり。大トリ一本勝負は1組だけ回り、終わるまで結果を
+//   見せない。大穴まつりの本命（当たりなし）は回らずに出演が決まる。全員が主役は「あと○組」が止まった組だけで数えられ、届いた時に大きく出る
 // - 予算を超えるときだけ、主ボタンの中に「すぐケチ進行になる」と出て、決めると本当にケチ進行になる（見本 booking:tight）
 // スポンサーの縛りを破る決め方の2回押しは binds.e2e.mjs が見る。
 //
@@ -55,7 +57,7 @@ const read = (browser) => browser.evaluate(() => {
   };
   const v = D.engine.view(ui.app.state);
   const b = v.booking;
-  const engine = b ? b.rows.map((r) => ({ key: r.key, take: r.take, cards: r.cards.map((c) => ({ id: c.singerId, tier: c.tier, picked: c.picked, cost: Math.round((c.deposit + c.rest) * 10), nominee: !!c.nominatedBy })) })) : null;
+  const engine = b ? b.rows.map((r) => ({ key: r.key, take: r.take, cards: r.cards.map((c) => ({ id: c.singerId, tier: c.tier, picked: c.picked, cost: Math.round((c.deposit + c.rest) * 10), nominee: !!c.nominatedBy, prob: c.prob, value: c.value })) })) : null;
   const main = document.querySelector('#app [data-primary]');
   return {
     screen: document.getElementById('app').getAttribute('data-screen'),
@@ -63,13 +65,18 @@ const read = (browser) => browser.evaluate(() => {
     stage: document.getElementById('app').getAttribute('data-stage'),
     state: JSON.stringify(ui.app.state),
     engine,
+    tiers: b ? b.tiers.map((x) => [x.key, x.off]) : null,
+    cols: [...document.querySelectorAll('.booking [data-tier-all]')].map((c) => [c.getAttribute('data-tier-all'), c.classList.contains('off'), text('small', c), !c.disabled]),
+    plan: { want: v.policy.theme && [v.policy.theme.name, v.policy.theme.big, v.policy.theme.text], got: [text('.bk-plan [data-policy="theme"] .fitn-in'), text('.bk-plan .pl-big'), text('.bk-plan .bk-rule')], seen: seen(document.querySelector('.bk-plan .pl-big')) },
+    solo: [...document.querySelectorAll('.booking [data-row].solo')].map((x) => x.getAttribute('data-row')),
     rows: [...document.querySelectorAll('.booking [data-row]')].map((r) => ({
       key: r.getAttribute('data-row'),
       right: text('.cr-right', r),
       seen: seen(r),
-      cards: [...r.querySelectorAll('[data-singer]')].map((c) => ({ id: c.getAttribute('data-singer'), tier: c.getAttribute('data-tier'), picked: c.getAttribute('aria-pressed') === 'true', mark: !!c.querySelector('.sc-ok'), seen: seen(c) })),
+      cards: [...r.querySelectorAll('[data-singer]')].map((c) => ({ id: c.getAttribute('data-singer'), tier: c.getAttribute('data-tier'), picked: c.getAttribute('aria-pressed') === 'true', mark: !!c.querySelector('.sc-ok'), big: text('.sc-big', c), sub: text('.sc-sub', c), none: c.classList.contains('none'), able: !c.disabled, seen: seen(c) })),
     })),
     total: main && main.querySelector('.bk-go-sub') ? (/声がけ ([−\d.億円]+)/.exec(main.querySelector('.bk-go-sub').textContent) || [])[1] ?? null : null,
+    sub: text('.bk-go-sub', main),
     over: main && main.querySelector('[data-over]') ? main.querySelector('[data-over]').textContent : null,
     left: text('.booking [data-left]'),
     primary: main ? main.textContent : null,
@@ -88,6 +95,9 @@ function tenths(text) {
   return Math.round(Number(m[2]) * 10) * (m[1] ? -1 : 1);
 }
 const picksOf = (s, key) => s.rows.find((r) => r.key === key).cards.filter((c) => c.picked).map((c) => c.id);
+// 選んでいて、スロットを回す札（当たりなしの札は回さない）
+const spinPicks = (s) => s.engine.flatMap((r) => r.cards).filter((c) => c.picked && c.prob > 0).map((c) => c.id);
+const plusText = (x) => `+${Math.round(x * 10) / 10}`;
 const allPicks = (s) => s.rows.flatMap((r) => r.cards.filter((c) => c.picked).map((c) => c.id));
 
 // 選ぶ場面の決まり：5行・1行に3枚まで・全部見えている・札の印がエンジンの選びと同じ・合計と残りの字が、選んでいる歌手の額のとおり
@@ -104,13 +114,25 @@ function expectPick(s) {
     const miss = e.take - r.cards.filter((c) => c.picked).length;
     expect(r.right).toBe(miss === 0 ? null : miss < e.take ? `あと${miss}組は9月に探す` : '空きは9月に探す');
   }
+  // 札の数は、企画の決まりを入れた数。当たりなしの札も選べる。列の見出しも同じ
+  for (const r of s.rows) for (const c of r.cards) {
+    const e = s.engine.find((x) => x.key === r.key).cards.find((x) => x.id === c.id);
+    expect([c.id, c.big, c.sub, c.none, c.able]).toEqual([c.id, ...(e.prob ? [plusText(e.value), `当たり${Math.round(e.prob * 100)}%`, false] : ['なし', '当たりなし', true]), true]);
+  }
+  expect(s.cols).toEqual(s.tiers.map(([key, off]) => [key, off, off ? '当たりなし' : 'まとめて選ぶ', true]));
+  const open = s.engine.filter((r) => r.cards.some((c) => c.prob > 0)).map((r) => r.key);
+  expect(s.solo).toEqual(open.length === 1 ? open : []); // 当たりのある行が1つだけの年は、その行が枠で分かる
+  expect([s.plan.got, s.plan.seen]).toEqual([s.plan.want, true]); // 今年の企画の帯
   const cost = s.engine.flatMap((r) => r.cards).filter((c) => c.picked).reduce((a, c) => a + c.cost, 0);
   const n = allPicks(s).length;
+  const spin = spinPicks(s).length;
+  const over = tenths(s.left) < 0;
   expect(s.primarySeen).toBe(true);
-  expect(s.primary.startsWith(n ? '声をかけて回す' : '声をかけずに進む')).toBe(true);
+  expect(s.primary).toBe(`${!n ? '声をかけずに進む' : spin ? '声をかけて回す' : '声をかける'}${s.sub}`);
+  expect(s.sub).toBe(!n ? '全部の枠を9月に探す' : `声がけ ${s.total}${over ? '・すぐケチ進行になる' : !spin ? '・回さずに決まる' : spin < n ? `・回すのは${spin}組` : '・外れても出てくれる'}`);
   if (n) expect(tenths(s.total)).toBe(cost);
   expect(tenths(s.left)).toBe(Math.round(s.budget * 10) - cost);
-  expect(s.over !== null).toBe(tenths(s.left) < 0);
+  expect(s.over !== null).toBe(over);
 }
 
 // 遊ぶ起動（?seed=…。本物のタイマーで動く）を「はじめる」から始め、1年目の出演交渉まで決まった進め方で進めて、開いた画面を読む。
@@ -118,10 +140,14 @@ function expectPick(s) {
 // - room：おすすめのままで予算に ROOM 億円以上の余裕が残り、どの行も3枚。指名の歌手はいない（外すと会社が降りる年は binds.e2e.mjs）
 // - spin：その上に、おすすめのまま回すと、当たりと外れがあり、当たりのあとに外れ・まだの当たりがある（途中で合計を漏らしていれば分かる）
 // - early：年の進行のまま、次の1歩で出演交渉が開くところ（早送りを押してから開くのを待つ）。中身は spin と同じ
+// - 企画の年（theme の企画が出ていて、それを選んだ年）：
+//   finale-hit・finale-miss：大トリ一本勝負。おすすめのまま回すと、当たる・外れる ／ longshot：大穴まつり（指名の歌手がいない年）／
+//   all-got：全員が主役で、最後の組より前に要る数がそろい、そのあとも回る組がある ／ all-lost：とちゅうで、もう届かないと決まる
+const THEME = { 'finale-hit': 'finale', 'finale-miss': 'finale', longshot: 'longshot', 'all-got': 'all', 'all-lost': 'all' };
 async function toBooking({ app, browser, label }, want = 'room') {
   await app.open(`${PAGE}?seed=${SEED}`);
   await waitReady(browser);
-  const at = await browser.evaluate(([w, from, tries, room]) => {
+  const at = await browser.evaluate(([w, from, tries, room, theme]) => {
     const ui = globalThis.Dopa.ui;
     const E = globalThis.Dopa.engine;
     const start = document.querySelector('#app[data-screen="title"] [data-primary]');
@@ -129,23 +155,36 @@ async function toBooking({ app, browser, label }, want = 'room') {
     start.click();
     const roomy = (s) => { const b = E.view(s).booking; return b.leftAfter >= room && b.rows.every((r) => r.cards.length === 3 && r.cards.every((c) => !c.nominatedBy)); };
     const lively = (s) => {
-      const spins = E.view(E.apply(s, { type: 'proceed' }).state).booking.spins;
+      const { spins } = E.view(E.apply(s, { type: 'proceed' }).state).booking || {};
+      if (!spins || spins.length < 6) return false;
       const hits = spins.map((x) => x.hit);
       return hits.filter(Boolean).length >= 2 && hits.slice(hits.indexOf(true)).includes(false) && spins.some((x) => x.reels[0] === x.reels[1] && !x.hit);
     };
+    // 企画の年：回した結果が、ほしい形か
+    const themed = (s) => {
+      const b = E.view(s).booking;
+      if (w === 'longshot') return roomy(s) && b.rows.every((r) => ['favorite', 'rival', 'longshot'].every((k) => r.cards.some((c) => c.tier === k)));
+      if (b.leftAfter < 0) return false;
+      const x = E.view(E.apply(s, { type: 'proceed' }).state).booking;
+      if (theme === 'finale') return x.spins.length === 1 && x.spins[0].hit === (w === 'finale-hit');
+      const count = x.spins.map((y, k) => x.spins.slice(0, k + 1).filter((z) => z.hit).length);
+      const n = x.spins.length;
+      return w === 'all-got' ? count[n - 2] >= x.bonus.need : count.slice(0, n - 1).some((c, k) => x.bonus.need - c > n - 1 - k);
+    };
+    const pick = theme ? ui.planWith(theme) : null;
     let found = false;
     for (let n = 0; n < tries && !found; n++) {
       if (n > 0) ui.startGame(from + n); // 「はじめる」と同じ始め方で、次のシードへ
       const next = (s) => (s.phase === 'year' ? E.apply(s, E.actions(s)[0]).state : s);
-      found = ui.drive((v, s) => s.year > 1 || (w === 'early' ? next(s) : s).phase === 'booking') && ui.app.state.year === 1;
+      found = ui.drive((v, s) => s.year > 1 || (w === 'early' ? next(s) : s).phase === 'booking', pick) && ui.app.state.year === 1 && (!theme || ui.app.state.choices.theme === theme);
       const s = found && (w === 'early' ? next(ui.app.state) : ui.app.state);
-      found = found && roomy(s) && (w === 'room' || lively(s));
+      found = found && (theme ? themed(s) : roomy(s) && (w === 'room' || lively(s)));
     }
     if (!found) return { error: `${w} の出演交渉になるシードがない（seed ${from} から ${tries} 個）` };
     ui.app.events = [];
     ui.route();
     return { still: !!ui.still, year: ui.app.state.year, seed: ui.app.seed };
-  }, [want, SEED, TRIES, ROOM]);
+  }, [want, SEED, TRIES, ROOM, THEME[want] || null]);
   expect(at.error).toBeUndefined();
   logSeed(label, SEED, at.seed);
   expect([at.still, at.year]).toEqual([false, 1]);
@@ -281,7 +320,8 @@ sized('booking info', async (t) => {
 
 // ---- 回す ----
 
-// 回っているあいだの様子を、描くたび（requestAnimationFrame）に記録する。同じ様子は1つにまとめる
+// 回っているあいだの様子を、描くたび（requestAnimationFrame）と、画面が変わるたび（MutationObserver。機械が混んで描く間が空いても、1本ずつ止まった
+// 途中の形を見落とさない）に記録する。同じ様子は1つにまとめる
 const record = (browser) => browser.evaluate(() => {
   const ui = globalThis.Dopa.ui;
   window.__spin = [];
@@ -296,6 +336,7 @@ const record = (browser) => browser.evaluate(() => {
       stage: document.getElementById('app').getAttribute('data-stage'),
       spin: r.getAttribute('data-spin'),
       i: run && run.i,
+      began: ui.bookingRun.startedAt(), // 回し始めた時刻
       plays: [...r.querySelectorAll('[data-play]')].map((p) => ({
         no: Number(p.getAttribute('data-play-no')), id: p.getAttribute('data-play'), state: p.getAttribute('data-state'),
         result: (p.querySelector('.bk-res') || { getAttribute: () => null }).getAttribute('data-result'), res: (p.querySelector('.bk-res') || {}).textContent ?? null,
@@ -304,6 +345,11 @@ const record = (browser) => browser.evaluate(() => {
       })).sort((a, b) => a.no - b.no),
       banner: text('.bk-banner'),
       sum: text('.bk-sum strong'),
+      all: text('.bk-all'),
+      burst: text('.bk-burst'),
+      burstBox: ((b) => { if (!b) return null; const n = b.querySelector('strong'); const q = n.getBoundingClientRect(); return [q.width > innerWidth * 0.3, q.left >= 0 && q.right <= innerWidth, q.top >= 0 && q.bottom <= innerHeight, Math.round(parseFloat(getComputedStyle(n).fontSize))]; })(document.querySelector('.bk-burst')),
+      rests: [...r.querySelectorAll('[data-rest]')].map((x) => x.getAttribute('data-rest')),
+      text: r.textContent,
       primary: text('[data-primary]'),
       left: text('[data-left]'),
       running: document.getAnimations().filter((a) => a.playState === 'running' && a.effect && a.effect.target && a.effect.target.closest && a.effect.target.closest('.bk-rows')).length,
@@ -311,13 +357,17 @@ const record = (browser) => browser.evaluate(() => {
   };
   let last = '';
   const look = () => {
+    const at = performance.now(); // 読む前の時刻
     const s = shot();
     const key = JSON.stringify(s);
-    if (key !== last) window.__spin.push({ at: performance.now(), ...s });
+    if (key !== last) window.__spin.push({ at, ...s });
     last = key;
-    if (s.screen === 'booking') requestAnimationFrame(look);
+    return s.screen === 'booking';
   };
-  look();
+  const frame = () => { if (look()) requestAnimationFrame(frame); else watch.disconnect(); };
+  const watch = new MutationObserver(look);
+  watch.observe(document.getElementById('app'), { childList: true, subtree: true, attributes: true, characterData: true });
+  frame();
 });
 // 全部止まった形が DOM に出てから、次の描画でまだ記録されていないことがある（機械が混んでいるとき）。記録が追いつくのを待ってから読む
 const readRecord = (browser) => browser.evaluate(async () => {
@@ -337,11 +387,29 @@ const spinsOf = (browser) => browser.evaluate(() => {
     spins: v.booking.spins.map((x) => ({ id: x.singerId, name: v.singers.find((s) => s.id === x.singerId).name, tier: x.tier, hit: x.hit, value: x.value, plus: plus(x.value), reels: x.reels.map((k) => ui.bookingRun.glyph(k)), close: x.reels[0] === x.reels[1] })),
     total: plus(v.booking.spins.filter((x) => x.hit).reduce((a, x) => a + x.value, 0)),
     hits: v.booking.spins.filter((x) => x.hit).length,
+    rests: v.booking.rows.flatMap((r) => r.cards).filter((c) => c.picked && !v.booking.spins.some((x) => x.singerId === c.singerId)).map((c) => c.singerId), // 選んでいて、回らない歌手
+    bonus: v.booking.bonus,
     sec: { spin: t.bookingSpin, reach: t.bookingReach, gap: t.reelStagger, big: t.eventFlash, hold: t.noticeHold, reduced: t.reducedMotion, fast: t.fastForward },
     left: v.booking.leftAfterBreaks,
   };
 });
 const plusOf = (list) => `+${Math.round(list.reduce((a, x) => a + (x.hit ? x.value : 0), 0) * 10) / 10}`;
+// 「○組以上当たると」の年の、k 組まで止まったところの進み（止まった組だけで数える）
+function bonusAt(e, k) {
+  if (!e.bonus) return null;
+  const { need, value } = e.bonus;
+  const count = e.spins.slice(0, k).filter((x) => x.hit).length;
+  const more = Math.max(0, need - count);
+  const got = more === 0;
+  const can = more <= e.spins.length - k;
+  const all = plusText(value);
+  return {
+    got,
+    line: '★'.repeat(Math.min(count, need)) + '☆'.repeat(more) + (got ? `${need}組そろった！ 番組全体 ${all}` : can ? `あと${more}組で 番組全体 ${all}` : `${need}組には届かない`),
+    all: `${got ? `${need}組達成` : can ? `あと${more}組で` : '届かず'}全体${all}`,
+    burst: `${need}組達成！番組全体 ${all}`,
+  };
+}
 const endOf = (x) => (x.hit ? (x.tier === 'longshot' ? 'big' : 'win') : 'miss');
 
 // 全部の結果が出そろうまで待つ
@@ -358,12 +426,15 @@ const readDone = (browser) => browser.evaluate(() => ({
   banner: document.querySelector('.bk-banner-text').textContent,
   hint: (document.querySelector('[data-notice-hint] .nt-text') || {}).textContent ?? null,
   sum: document.querySelector('.bk-sum strong').textContent,
+  all: (document.querySelector('.bk-all') || {}).textContent ?? null,
   primary: document.querySelector('[data-primary]').textContent,
 }));
 function expectDone(d, e) {
   expect(d.plays).toEqual(e.spins.map((x, k) => ({ no: k, id: x.id, state: endOf(x), result: x.hit ? 'hit' : 'miss', res: x.hit ? `${x.tier === 'longshot' ? '大当たり' : '当たり'}${x.plus}` : '出演は決定', reels: x.reels })));
   expect(d.rows).toEqual([true, true, true, true, true]); // 5行とも、送らずに読める
-  expect(d.banner).toBe(e.hits ? `${e.hits}組が当たり！　上乗せ ${e.total}` : `${e.spins.length}組とも、出演が決まった`);
+  const x = bonusAt(e, e.spins.length);
+  expect(d.banner).toBe(e.hits ? `${e.hits}組が当たり！　上乗せ ${e.total}${x && x.got ? `・全体 ${plusText(e.bonus.value)}` : ''}` : `${e.spins.length > 1 ? `${e.spins.length}組とも、` : '外れ。でも'}出演が決まった`);
+  expect(d.all).toBe(x && x.all);
   expect([d.sum, d.primary, d.hint]).toEqual([e.total, '先へ進む', 'まもなく先へ進む・タップですぐ']);
 }
 
@@ -382,8 +453,9 @@ async function expectClosed(browser, s, e) {
   expect(Math.round(y.budget * 10)).toBe(Math.round(s.budget * 10) - tenths(s.total)); // 減ったのは、主ボタンに出ていた合計
   expect(tenths(y.delta.replace(/^[^\d]*/, ''))).toBe(tenths(s.total)); // 減った額が残りの横に出る
   const by = (a, b) => (a[0] < b[0] ? -1 : 1);
-  expect(y.booked.sort(by)).toEqual(e.spins.map((x) => [x.id, x.hit, x.hit ? x.value : 0]).sort(by)); // 選んだ歌手だけ、見せた当たりのまま
-  expect(allPicks(s).sort()).toEqual(e.spins.map((x) => x.id).sort());
+  expect(y.booked.sort(by)).toEqual([...e.spins.map((x) => [x.id, x.hit, x.hit ? x.value : 0]), ...e.rests.map((id) => [id, false, 0])].sort(by)); // 選んだ歌手だけ、見せた当たりのまま。回らなかった歌手も出演は決まる
+  expect(allPicks(s).sort()).toEqual([...e.spins.map((x) => x.id), ...e.rests].sort());
+  expect(spinPicks(s).sort()).toEqual(e.spins.map((x) => x.id).sort()); // 回ったのは、当たりのある札だけ
   return y;
 }
 // 触らずにいると、年の進行がひとりでに進む（日が動く）
@@ -402,6 +474,7 @@ function expectOrder(log, e, { moving, budgetText }) {
   const n = e.spins.length;
   const run = log.filter((x) => x.screen === 'booking' && x.stage === 'spun' && x.spin === 'run');
   expect(run.length).toBeGreaterThan(n * 3);
+  expect(run.every((f) => f.rests.every((id) => e.rests.includes(id)))).toBe(true);
   const order = [];
   let prev = null;
   for (const f of run) {
@@ -426,7 +499,13 @@ function expectOrder(log, e, { moving, budgetText }) {
     }
     // 合計・見出し・主ボタンが先の結果を言わない。予算の字も、まだ動かない（見せた残りのまま）
     expect(f.sum).toBe(plusOf(e.spins.slice(0, settled.length)));
-    expect(f.banner).toMatch(/^返事を待っています　\d\/\d組押すと、残りの結果がすぐ出る$/);
+    // 見出し：いま何組目か（止まってから次が回り始めるまでは、前の数のままのことがある）と、「○組以上」の年は止まった組だけで数えた進み
+    const x = bonusAt(e, settled.length);
+    const heads = n > 1 ? [settled.length, settled.length + 1].map((k) => `返事を待っています　${k}/${n}組`) : ['返事を待っています　1回勝負'];
+    expect(heads.map((h) => h + (x ? x.line : '押すと、残りの結果がすぐ出る'))).toContain(f.banner);
+    expect(f.all).toBe(x && x.all);
+    if (f.burst !== null) expect([moving, x && x.got, f.burst, f.burstBox.slice(0, 3), f.burstBox[3] >= 30]).toEqual([true, true, x && x.burst, [true, true, true], true]); // 届く前には出ない。大きく、画面の中に
+    if (!settled.length) expect(f.text).not.toMatch(/大当たり|が当たり！|外れ。/); // 1組目が止まるまで、どこにも結果の字がない
     expect([f.primary, f.left]).toEqual(['結果を全部見る', budgetText]);
     if (!moving) expect([f.plays.reduce((a, p) => a + p.moving, 0), f.running]).toEqual([0, 0]); // 動きを減らす設定：目の入れ替わりも、ゆれ・点滅もない
     prev = f;
@@ -444,9 +523,11 @@ function expectOrder(log, e, { moving, budgetText }) {
 // 1組目が回り始めてから全部止まるまでの、予定のミリ秒（組ごとの長さ＋リーチ＋組の間）
 function spinTime(e, k = 1) {
   const s = e.sec;
-  return e.spins.reduce((a, x, i) => a + s.spin + (x.close ? s.reach : 0) + (i === e.spins.length - 1 ? 0 : endOf(x) === 'big' ? s.big : s.gap), 0) * 1000 * k;
+  const got = (i) => !!e.bonus && bonusAt(e, i + 1).got && !bonusAt(e, i).got; // この組で「○組以上」に届いた（大きく出すあいだ待つ）
+  return e.spins.reduce((a, x, i) => a + s.spin + (x.close ? s.reach : 0) + (i === e.spins.length - 1 ? 0 : endOf(x) === 'big' || got(i) ? s.big : s.gap), 0) * 1000 * k;
 }
-const lengthOf = (log) => log.find((x) => x.spin === 'done').at - log.find((x) => x.spin === 'run').at;
+// 数え始めは、画面が回し始めた時刻（はじめの記録は、描き終わってからなので数十ミリ秒遅れることがある）
+const lengthOf = (log) => log.find((x) => x.spin === 'done').at - log.find((x) => x.spin === 'run').began;
 
 // 触らない：順に止まる → 全部の結果 → 自分で年の進行へ → 年の進行が続く
 sized('booking spin', async (t) => {
@@ -478,9 +559,135 @@ sized('booking spin', async (t) => {
   await browser.emulateMedia({ reducedMotion: 'reduce' });
 });
 
+// ---- 企画の年のスロット（T-726。企画書16.9） ----
+
+// 回して、触らずに結果まで → 押して年の進行へ。記録を返す
+async function spinThrough(t, s, { moving = true } = {}) {
+  const { browser } = t;
+  if (moving) await browser.emulateMedia({ reducedMotion: 'no-preference' });
+  await record(browser);
+  await browser.locator(PRIMARY).click();
+  const e = await spinsOf(browser);
+  expect(await waitDone(browser)).toBe(true);
+  expectDone(await readDone(browser), e);
+  const log = await readRecord(browser);
+  expectOrder(log, e, { moving, budgetText: s.left });
+  const want = spinTime(e, moving ? 1 : e.sec.reduced);
+  expect(lengthOf(log)).toBeGreaterThanOrEqual(want - 50);
+  expect(lengthOf(log)).toBeLessThanOrEqual(want + 2000);
+  await waitGuard(browser);
+  await browser.locator(PRIMARY).click();
+  await expectClosed(browser, s, e);
+  if (moving) await browser.emulateMedia({ reducedMotion: 'reduce' });
+  return { e, log };
+}
+
+// 大トリ一本勝負：当たりの数があるのは大トリの行だけ。回るのは1組だけで、止まるまで結果がどこにも出ない（当たる年も外れる年も）
+for (const want of ['finale-hit', 'finale-miss']) {
+  sized(`booking ${want}`, async (t) => {
+    const s = await toBooking(t, want);
+    expect(s.solo).toEqual(['ootori']);
+    for (const r of s.rows) expect([r.key, r.cards.map((c) => c.none)]).toEqual([r.key, r.cards.map(() => r.key !== 'ootori')]);
+    expect(spinPicks(s)).toEqual(picksOf(s, 'ootori'));
+    const { e, log } = await spinThrough(t, s);
+    expect([e.spins.length, e.rests.length, e.hits]).toEqual([1, 5, want === 'finale-hit' ? 1 : 0]);
+    // 回っているあいだ、箱は1つだけで、ほかの5組は顔と名前だけの行にいる
+    for (const f of log.filter((x) => x.spin === 'run')) expect([f.plays.length, [...f.rests].sort()]).toEqual([1, [...e.rests].sort()]);
+  });
+}
+
+// 大穴まつり：本命は「当たりなし」。本命だけなら回さずに決まる。まぜて選ぶと、当たりのある組だけが回り、本命は「出演は決定」のまま
+sized('booking longshot year', async (t) => {
+  const { browser } = t;
+  const s = await toBooking(t, 'longshot');
+  expect(s.tiers).toEqual([['favorite', true], ['rival', false], ['longshot', false]]);
+  expect(spinPicks(s).length).toBe(6); // おすすめは、当たりのある札
+  // 本命と大穴をまぜる：はじめの2組は本命と大穴、中盤の目玉は大穴、ほかは本命
+  await browser.locator('[data-tier-all="favorite"]').click();
+  const f = await read(browser);
+  expectPick(f);
+  const by = (key, tier) => f.rows.find((r) => r.key === key).cards.find((c) => c.tier === tier);
+  const favs = f.rows.map((r) => r.cards.find((c) => c.tier === 'favorite').id);
+  for (const id of favs) expect(allPicks(f)).toContain(id);
+  // 大穴を足す。はじめの2組は、本命でないほうが入れかわるまで押す
+  const lead = by('openers', 'longshot').id;
+  if (!allPicks(f).includes(lead)) {
+    const other = picksOf(f, 'openers').find((id) => id !== favs[0]);
+    await browser.locator(card(other)).click();
+    await browser.locator(card(lead)).click();
+  }
+  await browser.locator(card(by('midpoint', 'longshot').id)).click();
+  const m = await read(browser);
+  expectPick(m);
+  expect(picksOf(m, 'openers').sort()).toEqual([favs[0], lead].sort());
+  expect(spinPicks(m).sort()).toEqual([lead, by('midpoint', 'longshot').id].sort());
+  expect(m.sub).toContain('回すのは2組');
+  const { e, log } = await spinThrough(t, m);
+  expect(e.spins.map((x) => x.tier)).toEqual(['longshot', 'longshot']);
+  expect(e.rests.length).toBe(4);
+  // 同じ行の本命は、スロットなしの箱（出演は決定）でとなりに並ぶ
+  expect(log.some((x) => x.spin === 'run' && x.rests.includes(favs[0]) && x.plays.some((p) => p.id === lead))).toBe(true);
+  expect(log.filter((x) => x.plays).every((x) => x.plays.every((p) => !e.rests.includes(p.id)))).toBe(true); // 本命の箱は一度も回らない
+});
+
+// 本命だけ（当たりなしだけ）を選ぶと、主ボタンは「声をかける」。回さずに、そのまま年の進行へ。出演は決まる
+sized('booking no spin', async (t) => {
+  const { browser } = t;
+  const s = await toBooking(t, 'longshot');
+  for (const r of s.rows) {
+    for (const id of picksOf(s, r.key)) await browser.locator(card(id)).click();
+    await browser.locator(card(r.cards.find((c) => c.tier === 'favorite').id)).click();
+  }
+  const q = await read(browser);
+  expectPick(q);
+  expect([allPicks(q).length, spinPicks(q)]).toEqual([5, []]);
+  expect(q.primary).toBe(`声をかける声がけ ${q.total}・回さずに決まる`);
+  await browser.locator(PRIMARY).click();
+  const y = await browser.evaluate(() => { const st = globalThis.Dopa.ui.app.state; return { screen: globalThis.Dopa.ui.app.screen, phase: st.phase, booked: st.bookings.map((x) => [x.singerId, !!x.hit, x.boost]), left: document.querySelector('.y-left').textContent }; });
+  expect([y.screen, y.phase, y.left]).toEqual(['year', 'year', q.left]);
+  expect(y.booked.sort()).toEqual(allPicks(q).map((id) => [id, false, 0]).sort());
+});
+
+// 全員が主役：「あと○組」は止まった組だけで数える（expectOrder が1コマずつ見る）。届いた時にだけ大きく出て、消える。届かない年は出ない
+for (const [want, moving] of [['all-got', true], ['all-lost', true], ['all-got', false]]) {
+  sized(`booking ${want}${moving ? '' : ' reduced motion'}`, async (t) => {
+    const s = await toBooking(t, want);
+    const { e, log } = await spinThrough(t, s, { moving });
+    expect(e.bonus.got).toBe(want === 'all-got');
+    const at = e.spins.findIndex((x, k) => bonusAt(e, k + 1).got); // この組が止まって届く
+    const big = log.filter((x) => x.burst);
+    expect(big.length > 0).toBe(want === 'all-got' && moving); // 動きを減らす設定では、知らせと合計の字だけ
+    if (big.length) {
+      expect(big[0].plays.filter((p) => ['win', 'big', 'miss'].includes(p.state)).length).toBe(at + 1); // 届いた組が止まったところで出る
+      expect(log[log.length - 1].burst).toBe(null); // 自分で消える
+    }
+    const mores = [...new Set(log.filter((x) => x.spin === 'run').map((x) => x.all))];
+    console.log(`[○組以上] ${t.label}：${e.spins.map((x) => (x.hit ? '○' : '×')).join('')} → ${mores.join(' → ')}`);
+    expect(mores.length).toBeGreaterThan(1);
+  });
+}
+
+// 途中で押して残りを全部出したときも、届いていれば大きく出る
+sized('booking all-got skip', async (t) => {
+  const { browser } = t;
+  const s = await toBooking(t, 'all-got');
+  await browser.emulateMedia({ reducedMotion: 'no-preference' });
+  await record(browser);
+  await browser.locator(PRIMARY).click();
+  const e = await spinsOf(browser);
+  await waitGuard(browser);
+  await browser.locator('.booking .bk-banner').click();
+  expectDone(await readDone(browser), e);
+  expect(await browser.evaluate(() => (document.querySelector('.bk-burst') || {}).textContent ?? null)).toBe(bonusAt(e, e.spins.length).burst);
+  await waitGuard(browser);
+  await browser.locator(PRIMARY).click(); // 大きく出ているあいだも、押せば進む
+  await expectClosed(browser, s, e);
+  await browser.emulateMedia({ reducedMotion: 'reduce' });
+});
+
 // 結果が全部出た形で、どの組の目（リール）も結果の字も、札の枠の下で切れていない（当たり・大当たり・外れがそろう見本で見る）
 sized('booking results not clipped', async ({ app, browser }) => {
-  for (const preset of ['spinning', 'spun']) {
+  for (const preset of ['spinning', 'spun', 'finale-spin', 'all-hit']) {
     await app.open(pathOf({ screen: 'booking', preset }, { selftest: false }));
     await waitReady(browser);
     const r = await browser.evaluate(() => [...document.querySelectorAll('.booking [data-play]')].map((p) => {
@@ -488,7 +695,7 @@ sized('booking results not clipped', async ({ app, browser }) => {
       const over = Math.max(...[...p.querySelectorAll('.bk-reel, .bk-res')].map((x) => x.getBoundingClientRect().bottom)) - inner;
       return { state: p.getAttribute('data-state'), over };
     }));
-    expect(r.length).toBeGreaterThan(2);
+    expect(r.length).toBeGreaterThan(preset === 'finale-spin' ? 0 : 2);
     expect.soft(r.filter((x) => x.over >= 1).map((x) => `${preset}（${x.state}）：枠の下に ${x.over.toFixed(1)}px はみ出して切れている`)).toEqual([]);
   }
 });

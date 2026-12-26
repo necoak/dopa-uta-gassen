@@ -69,6 +69,10 @@
  },
  {
   "screen": "year",
+  "preset": "air"
+ },
+ {
+  "screen": "year",
   "preset": "retire"
  },
  {
@@ -102,6 +106,14 @@
  {
   "screen": "plan",
   "preset": "picked"
+ },
+ {
+  "screen": "plan",
+  "preset": "repeat"
+ },
+ {
+  "screen": "plan",
+  "preset": "finale"
  },
  {
   "screen": "plan",
@@ -145,6 +157,18 @@
  },
  {
   "screen": "booking",
+  "preset": "finale"
+ },
+ {
+  "screen": "booking",
+  "preset": "finale-spin"
+ },
+ {
+  "screen": "booking",
+  "preset": "all-hit"
+ },
+ {
+  "screen": "booking",
   "preset": "info"
  },
  {
@@ -162,6 +186,10 @@
  {
   "screen": "stage",
   "preset": "poor"
+ },
+ {
+  "screen": "stage",
+  "preset": "half"
  },
  {
   "screen": "stage",

@@ -812,7 +812,9 @@ const readShow = (browser) => browser.evaluate(() => {
   const vis = (el) => !!el && el.getClientRects().length > 0;
   return {
     screen: ui.app.screen, at, spin: !!document.querySelector('.show.is-spin'),
-    last: s.lastStage, boost: ui.fmt.points(s.lastStageBoost), name: v.singers.find((x) => x.id === s.singerId).name,
+    last: s.lastStage,
+    // 上乗せの字。上乗せが2つ以上（話題・出演交渉の当たり）重なる組は、1行に入るように「pt」を省く
+    boost: [s.lastStageBoost, s.surgedBoost, s.hitBoost].filter(Boolean).length > 1 ? ui.fmt.points(s.lastStageBoost).replace('pt', '') : ui.fmt.points(s.lastStageBoost), name: v.singers.find((x) => x.id === s.singerId).name,
     card: { mark: card.hasAttribute('data-last-stage'), tag: vis(card.querySelector('.sh-now-last')) ? card.querySelector('.sh-now-last').innerText : null, eff: vis(eff) ? eff.innerText : null, name: card.querySelector('.sh-now-name').textContent },
     rows: [...document.querySelectorAll('.sh-row')].map((x) => x.querySelectorAll('[data-fate="last"]').length),
     want: sh.slots.map((x) => (x.lastStage ? 1 : 0)),
@@ -898,12 +900,16 @@ sized('farewell none', async (t) => {
 // 切れは字の幅（Range）で測る：scrollWidth は1px に丸められ、1px 未満の切れ（それでも「…」になる）を見逃す
 const NAME_YEARS = { // 探し始めるシード（FROM と同じ役目）
   lastFit: 1, // ラストステージ＋イベント枠の効き目（どちらも印が付く）で、名前が7字以上
-  lastHotFit: 340, // その上に今年の話題も付く（印が3つ）
+  lastHotFit: 1, // その上に今年の話題も付く（印が3つ）
   threeLast: 80, // ラストステージ3組（番組の札がいちばん長い）。名前を足して17字以上
   threeHot: 45, // 今年の話題3組。同じく17字以上
-  resultLast: 960, // 結果の欄に4組以上、うち1組は8字以上（T-717 のあとはとてもまれ。1〜1500 で1つ＝973）
+  resultLast: 1, // 結果の欄に4組以上、うち1組は8字以上
 };
 const FULL_NAME_W = 360; // 本番の一覧で名前を切らない約束の幅（下限。幅320は切れてよい＝PO の判断。回441）
+
+// threeLast・threeHot のほかは、そのままではとてもまれ（200〜1000個に1つ）で、値やシードの道が変わるたびに見つからなくなるので、近い年の state に
+// 印を足して作る（T-726 の回）：lastFit・lastHotFit はイベント枠の効き目が出る7字以上の歌手を、ラストステージ（と今年の話題）にする。
+// resultLast は本番に8字以上の歌手がいる年の、名前の長いほうから4組をラストステージにする。作ったあとの view が、ほしい形そのものなのを見る（ok）
 
 // want の年の本番の始まり（resultLast なら結果）まで進める
 async function playToNames({ app, browser, label }, want) {
@@ -925,14 +931,33 @@ async function playToNames({ app, browser, label }, want) {
       lastFit: (v) => fit(v, false),
       lastHotFit: (v) => fit(v, true),
       threeLast: (v) => long(total(v, 'lastStage')),
-      threeHot: (v) => long(total(v, 'surgedBoost')),
+      threeHot: (v) => long(total(v, 'surgedBoost')) && !v.show.slots.some((x) => x.lastStage), // 低い画面では番組の札は1段だけで、ラストステージの札が先に出る
       resultLast: (v) => v.result.lastStage.length >= 4 && v.result.lastStage.some((id) => nameOf(v, id).length >= 8),
+    }[w];
+    // 作る場面：近い年の条件（near）と、足す印（add。state の写しに書く）
+    const featured = (v) => v.show.slots[v.show.featureIndex].singerId;
+    const nearFit = (v) => v.show.featureFit && nameOf(v, featured(v)).length >= 7;
+    const last = (s, ids) => { s.retiring = [...s.retiring.filter((x) => !ids.includes(x.singerId)), ...ids.map((singerId) => ({ singerId, day: 200, lastStage: true, away: false }))]; };
+    const made = {
+      lastFit: { near: nearFit, add: (v, s) => last(s, [featured(v)]) },
+      lastHotFit: { near: nearFit, add: (v, s) => { last(s, [featured(v)]); if (!s.surged.includes(featured(v))) s.surged.push(featured(v)); } },
+      resultLast: {
+        near: (v) => v.show.slots.some((x) => nameOf(v, x.singerId).length >= 8),
+        add: (v, s) => {
+          last(s, v.show.slots.map((x) => x.singerId).sort((a, b) => nameOf(v, b).length - nameOf(v, a).length).slice(0, 4));
+        },
+      },
     }[w];
     const phase = w === 'resultLast' ? 'result' : 'show';
     let found = false;
     for (let n = 0; n < tries && !found; n++) {
       if (n > 0) ui.startGame(seed0 + n);
-      found = ui.drive((v, s) => s.year > years || (s.phase === phase && ok(v))) && ui.app.state.year <= years;
+      found = ui.drive((v, s) => s.year > years || (s.phase === 'show' && (made ? made.near(v) : ok(v)))) && ui.app.state.year <= years;
+      if (!found || !made) continue;
+      const s = JSON.parse(JSON.stringify(ui.app.state));
+      made.add(E.view(s), s);
+      ui.app.state = s;
+      found = ui.drive((v, x) => x.phase === phase) && ok(E.view(ui.app.state));
     }
     if (!found) return { error: `${w} の年になるシードがない（seed ${seed0} から ${tries} 個）` };
     ui.app.events = [];

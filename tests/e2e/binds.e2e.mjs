@@ -117,6 +117,7 @@ const read = (browser) => browser.evaluate(() => {
     screen: document.getElementById('app').getAttribute('data-screen'),
     phase: ui.app.state.phase,
     state: JSON.stringify(ui.app.state),
+    spins: v.booking ? v.booking.rows.flatMap((r) => r.cards).filter((c) => c.picked && c.prob > 0).length : null, // スロットを回す組の数
     left: v.budget.left,
     leftText: text(document, '.y-left') || text(document, '.bk-head [data-left]') || text(document, '.ev-left') || text(document, '.ct-left strong'),
     leftWant: ui.fmt.money(v.budget.left),
@@ -139,10 +140,11 @@ function expectBox(s) {
   expect(s.boxes).toBe(1);
   expect([s.box.seen, s.box.names, s.box.amount, s.box.left, s.box.cut, s.box.lines]).toEqual([true, s.want.names, s.want.amount, s.want.left, s.want.under, s.want.ids.length]);
 }
-const LABEL = /^(決めて先へ|声をかけて回す|声をかけずに進む)/; // 主ボタンの字の始め。出演交渉は合計、曲順は調整費が続く
+const LABEL = /^(決めて先へ|声をかけて回す|声をかける|声をかけずに進む)/; // 主ボタンの字の始め。出演交渉は合計、曲順は調整費が続く
 function expectNoBox(s) {
   expect([s.want.ids, s.boxes, s.confirm, s.primarySeen]).toEqual([[], 0, false, true]);
-  expect(s.primary).toMatch(s.screen === 'booking' ? /^声をかけて回す声がけ / : /^決めて先へ$/);
+  // 出演交渉：回す組がなければ「声をかける」（当たりなしの札だけを選んだ年。T-726）
+  expect(s.primary).toMatch(s.screen === 'booking' ? (s.spins ? /^声をかけて回す声がけ / : /^声をかける声がけ /) : /^決めて先へ$/);
 }
 // 決まった：残りの字は、押す前の箱の「残り」と同じ。降りた社の約束はもうない
 function expectDecided(s, before) {
@@ -164,9 +166,9 @@ async function expectSpun(browser, before) {
   if (before.box) expect(s.leftText).toBe(before.box.left);
   await waitGuard(browser, 'notice');
 }
-// 決めたあと、次の画面まで（出演交渉だけは、結果を見て「先へ進む」）
+// 決めたあと、次の画面まで（出演交渉だけは、結果を見て「先へ進む」。回す組がなければ、結果の場面はない）
 async function settle(browser, before) {
-  if (before.screen !== 'booking') return;
+  if (before.screen !== 'booking' || !before.spins) return;
   await expectSpun(browser, before);
   await browser.locator(PRIMARY).click();
 }
@@ -458,6 +460,7 @@ async function toBroken({ app, browser, label }, under) {
       if (keys.length !== (want ? 2 : 1)) continue;
       const v = E.view(keys.reduce((s, singerId) => E.apply(s, { type: 'toggleCandidate', singerId }).state, ui.app.state));
       if (v.booking.breaks.length !== keys.length || v.booking.leftAfterBreaks < 0 !== want) continue;
+      if (!v.booking.rows.some((r) => r.cards.some((c) => c.picked && c.prob > 0))) continue; // 回す組がある（このあと結果の場面を見る）
       ui.app.events = [];
       ui.route();
       return { seed: ui.app.seed, still: !!ui.still, keys };
