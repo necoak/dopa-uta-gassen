@@ -480,6 +480,12 @@
 .one-shot .cr.one {
   min-height: 0;
 }
+/* 見出しは、下の箱の光より上に出す */
+.one-shot .cr.one > .cr-head {
+  position: relative;
+  z-index: 2;
+  background: var(--card, #ffffff);
+}
 .cr.mini {
   flex-direction: row;
   align-items: center;
@@ -573,7 +579,8 @@
   opacity: 0.3;
 }
 .one .bk-play[data-state="reach"] {
-  box-shadow: 0 0 0 4px #b3261e, 0 0 26px 6px #ffd23f;
+  border-color: #b3261e; /* 太い枠は内側に出す（外に出すと、すぐ上の「大トリ」の見出しを切る） */
+  box-shadow: inset 0 0 0 3px #b3261e, 0 0 26px 6px #ffd23f;
 }
 .one .bk-play[data-state="reach"]::before {
   content: "リーチ！";
@@ -597,7 +604,7 @@
 .one .bk-play[data-state="big"] {
   border-color: #b3261e;
   background: repeating-conic-gradient(from 0deg at 50% 40%, #ffd23f 0 10deg, #ffb37a 10deg 20deg);
-  box-shadow: 0 0 0 3px #ffd23f, 0 0 26px 6px #f2b705;
+  box-shadow: inset 0 0 0 3px #ffd23f, 0 0 26px 6px #f2b705;
 }
 .one .bk-play[data-state="win"] .bk-odds {
   color: var(--ink);
@@ -614,6 +621,11 @@
   color: #ffe27a;
   font-size: 40px;
   line-height: 1.15;
+}
+@media (max-height: 689px) {
+  .one .bk-play .bk-reel {
+    font-size: 62px;
+  }
 }
 @media (min-height: 840px) {
   .one .bk-play .sface {

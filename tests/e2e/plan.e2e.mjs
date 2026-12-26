@@ -3,6 +3,7 @@
 // - 開いたときに、おすすめの企画と司会が1つずつ選ばれていて、主ボタン1回で進む
 // - 企画を押すと「この企画の年の出演交渉」の数が、司会を押すと「選んだあとの残り」が、その場で変わる。札も下の箱も動かず、フォーカスは押した札に残る
 // - 5年続けて遊ぶと、空気・企画3つ・司会3人が年ごとに替わる（2年続けて同じ景色にならない）。去年と同じ企画には印がある
+// - 去年の企画と視聴率が見出しの右に出る（1年目は出ない）。結果の「これまでの企画」は、最近の5年と、いちばん高い年の印
 // - 演出の半額：元の額に線、払う額は半分。選んで決めると、減るのは払う額
 // - 当たり外れのある司会：本番に入るまで、画面・view・イベント・state のどこにも当たり外れが出ない。本番のはじめに出て、結果まで同じ
 // - 出演交渉の札の数字と企画会議の札の数字が、本番の数字に、そのまま足される
@@ -59,7 +60,7 @@ async function begin({ app, browser }) {
       const root = document.querySelector('.screen.plan');
       const text = (q, el = root) => (el.querySelector(q) ? el.querySelector(q).textContent : null);
       const rect = (el) => { const r = el.getBoundingClientRect(); return [r.left, r.top, r.width, r.height].map((x) => Math.round(x * 2) / 2).join(','); };
-      const boxes = [...root.querySelectorAll('.pa, [data-theme], [data-host], .pt, .pt-t, [data-primary]')];
+      const boxes = [...root.querySelectorAll('.pa, [data-last-plan], [data-theme], [data-host], .pt, .pt-t, [data-primary]')];
       const main = root.querySelector('[data-primary]');
       const on = (q, k) => [...root.querySelectorAll(q)].filter((b) => b.getAttribute('aria-pressed') === 'true').map((b) => b.getAttribute(k));
       const focus = document.activeElement;
@@ -76,7 +77,10 @@ async function begin({ app, browser }) {
           rec: p.recommended,
           last: ui.app.state.lastPlan,
           air: v.air,
+          history: v.planHistory.map((x) => ({ year: x.year, id: x.themeId, name: x.name, avg: ui.fmt.rating(x.avg) })),
         },
+        // 見出しの右の「去年の企画」。低い画面で入らない年は、見出しごと省かれる（shown が false）
+        last: ((n) => n && { id: n.getAttribute('data-last-plan'), text: n.textContent, shown: n.getClientRects().length > 0, seen: seen(n), whole: n.scrollWidth <= n.clientWidth + 1, right: n.getClientRects().length > 0 && n.getBoundingClientRect().left >= n.parentNode.firstElementChild.getBoundingClientRect().right })(root.querySelector('[data-last-plan]')),
         themes: [...root.querySelectorAll('[data-theme]')].map((b) => ({ id: b.getAttribute('data-theme'), name: text('.pc-name', b), big: text('.pc-big', b), air: text('[data-tag="air"]', b), repeat: text('[data-tag="repeat"]', b), tagsSeen: [...b.querySelectorAll('[data-tag]')].every(seen), seen: seen(b) })),
         hosts: [...root.querySelectorAll('[data-host]')].map((b) => ({ id: b.getAttribute('data-host'), name: text('.ho-who', b), off: b.disabled, seen: seen(b) })),
         pickedTheme: on('[data-theme]', 'data-theme'),
@@ -134,6 +138,11 @@ function expectPlan(s, where) {
   expect(at(s.hosts.map((h) => [h.id, h.name, h.off]))).toEqual(at(e.hosts.map((h) => [h.id, h.name, !h.canPick && !h.picked])));
   expect(at(s.odds, s.note)).toEqual(at(e.odds, e.note));
   expect(at(s.rest, s.air, s.ura)).toEqual(at(e.rest, e.air.label, e.air.rival.label));
+  // 去年の企画と視聴率：1年目は出ない。2年目からは、去年の分。出ているときは、見出しの右に、切れずに全部見える
+  const last = e.history[e.history.length - 1];
+  expect(at(s.last && [s.last.id, s.last.text])).toEqual(at(s.year === 1 ? null : [last.id, `去年　${last.name} ${last.avg}`]));
+  if (s.year > 1) expect(at(last.year, last.id)).toEqual(at(s.year - 1, e.last.theme));
+  if (s.last && s.last.shown) expect(at(s.last.seen, s.last.whole, s.last.right)).toEqual(at(true, true, true));
   expect(at(s.primaryOn, s.primary.startsWith('この企画で行く'))).toEqual(at(true, true));
   expect(at(s.airSeen, s.primarySeen, s.oddsSeen, s.restSeen, s.themes.every((t) => t.seen && t.tagsSeen), s.hosts.every((h) => h.seen))).toEqual(at(true, true, true, true, true, true));
 }
@@ -268,6 +277,85 @@ sized('plan five years', async (t) => {
   }
   await browser.emulateMedia({ reducedMotion: 'reduce' });
   expect(airs.size).toBeGreaterThan(YEARS); // プレイごとにもちがう
+});
+
+// ---- 去年までの企画：企画会議の見出しの右と、結果の「これまでの企画」 ----
+// 1プレイを7年つづけて、毎年の結果の画面で見た「今年の企画と視聴率」を自分で控え、次の年の企画会議と、結果の棒がそのとおりかを見る
+// （エンジンの planHistory とも同じ）。結果の棒は最近の5年まで。企画会議では、2年目からも、選び直して札が動かない
+const HISTORY = 5; // 結果に並ぶ年数の上限（決め打ち）
+const LONG = 7;
+sized('plan history', async (t) => {
+  const { browser, label } = t;
+  await begin(t);
+  // 毎年ちがう場所の企画を選ぶ（去年と同じ企画も混ざる）
+  await browser.evaluate(() => {
+    window.__pick = window.__p.choose((p, s) => ({ theme: p.themes[s.year % p.themes.length].id }));
+    window.__to = (phase, year) => {
+      const ui = globalThis.Dopa.ui;
+      if (!ui.drive((v, s) => s.phase === 'ending' || (s.phase === phase && s.year === year), window.__pick) || ui.app.state.phase !== phase) return false;
+      window.__p.draw();
+      return true;
+    };
+  });
+  const from = await browser.evaluate(([a, tries, years]) => window.__p.search(a, tries, () => window.__to('result', years)), [SEED, TRIES, LONG]);
+  expect(from === null).toBe(false);
+  logSeed(label, SEED, from.seed);
+  await browser.evaluate((seed) => { globalThis.Dopa.ui.startGame(seed); }, from.seed);
+  const mine = []; // 結果の画面で見た [年, 企画の名前, 視聴率の字]
+  const stat = { shown: 0, hidden: 0 };
+  for (let year = 1; year <= LONG; year++) {
+    const where = `${label} seed ${from.seed} ${year}年目`;
+    expect([where, await browser.evaluate((y) => window.__to('plan', y), year)]).toEqual([where, true]);
+    const s = await read(browser);
+    expectPlan(s, where);
+    expect([where, s.engine.history.map((x) => [x.year, x.name, x.avg])]).toEqual([where, mine]);
+    if (year > 1) {
+      stat[s.last.shown ? 'shown' : 'hidden'] += 1;
+      expect([where, s.last.text]).toEqual([where, `去年　${mine[mine.length - 1][1]} ${mine[mine.length - 1][2]}`]);
+      for (const [q, list] of [['data-theme', s.themes], ['data-host', s.hosts.filter((h) => !h.off)]]) for (const x of list) {
+        await browser.locator(`[${q}="${x.id}"]`).click();
+        const n = await read(browser);
+        expectPlan(n, `${where} ${x.id}`);
+        expect([where, x.id, n.boxes, n.scroll, n.last]).toEqual([where, x.id, s.boxes, s.scroll, s.last]); // 札も、去年の1行も動かない
+      }
+    }
+    expect([where, await browser.evaluate((y) => window.__to('result', y), year)]).toEqual([where, true]);
+    const r = await browser.evaluate(() => {
+      const v = window.__p.view();
+      const text = (el, q) => (el.querySelector(q) ? el.querySelector(q).textContent : null);
+      const box = document.querySelector('[data-block="history"]');
+      return {
+        now: [v.year, v.policy.theme.name, globalThis.Dopa.ui.fmt.rating(v.result.avgRating)],
+        history: v.planHistory.map((x) => [x.year, x.name, globalThis.Dopa.ui.fmt.rating(x.avg)]),
+        box: !!box,
+        rows: box && [...box.querySelectorAll('li')].map((n) => {
+          const kids = [...n.children].map((k) => k.getBoundingClientRect());
+          const bar = n.querySelector('.rs-hist-bar');
+          return {
+            row: [text(n, '.rs-hist-year'), text(n, '.rs-hist-name'), text(n, '.rs-hist-avg')],
+            best: text(n, '.rs-hist-bar'),
+            part: bar.firstElementChild.getBoundingClientRect().width / bar.getBoundingClientRect().width,
+            whole: [...n.children].every((k) => k.scrollWidth <= k.clientWidth + 1 && k.checkVisibility()) && kids.every((k, i) => k.width > 0 && k.right <= innerWidth && (!i || k.left >= kids[i - 1].right)),
+          };
+        }),
+      };
+    });
+    expect([where, r.history]).toEqual([where, mine]); // 今年の分は、まだ「去年まで」に入らない
+    mine.push(r.now);
+    expect([where, r.box]).toEqual([where, year > 1]); // 1年目は出ない
+    if (year === 1) continue;
+    const want = mine.slice(-HISTORY);
+    expect([where, r.rows.map((x) => x.row)]).toEqual([where, want.map(([y, name, avg]) => [y === year ? '今年' : `${y}年目`, name, avg])]);
+    const top = Math.max(...want.map((x) => parseFloat(x[2])));
+    expect([where, r.rows.map((x) => x.best)]).toEqual([where, want.map((x) => (parseFloat(x[2]) === top ? '最高' : ''))]); // いちばん高い年だけに印
+    r.rows.forEach((x, i) => {
+      expect([where, i, x.whole]).toEqual([where, i, true]);
+      expect(Math.abs(x.part - parseFloat(want[i][2]) / top)).toBeLessThan(0.03); // 棒の長さは視聴率のとおり
+    });
+  }
+  console.log(`[これまでの企画] ${label} seed ${from.seed}：${mine.map((x) => x.slice(1).join(' ')).join(' → ')}・企画会議に出た ${stat.shown}年・省いた ${stat.hidden}年`);
+  const [w, h] = await browser.evaluate(() => [innerWidth, innerHeight]);
+  if (w === 390 && h === 844) expect(stat.hidden).toBe(0); // 広い画面では、いつも出る
 });
 
 // 去年と同じ企画：印は選ぶ前から見え、選んでも進める。本番で、その数だけ下がったと出る

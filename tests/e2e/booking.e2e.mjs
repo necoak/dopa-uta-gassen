@@ -8,7 +8,7 @@
 // - 二度押しの守り（H-065 (1)(5)）：「声をかけて回す」の2回目では飛ばさない。結果が出た直後の二度押しでは進まない。
 //   「先へ進む」の2回目が、年の進行の「止める」「早送り」に当たっても受けない
 // - 今年の企画（T-726。企画書16.9）：札の数・当たりなしの札と列・主ボタンの字は、エンジンの値のとおり。大トリ一本勝負は1組だけ回り、終わるまで結果を
-//   見せない。大穴まつりの本命（当たりなし）は回らずに出演が決まる。全員が主役は「あと○組」が止まった組だけで数えられ、届いた時に大きく出る
+//   見せない（リーチの札と暗い行、当たりだけの全画面。とちゅうで押せば進み、二度押しでは飛び越えない）。大穴まつりの本命（当たりなし）は回らずに出演が決まる。全員が主役は「あと○組」が止まった組だけで数えられ、届いた時に大きく出る
 // - 予算を超えるときだけ、主ボタンの中に「すぐケチ進行になる」と出て、決めると本当にケチ進行になる（見本 booking:tight）
 // スポンサーの縛りを破る決め方の2回押しは binds.e2e.mjs が見る。
 //
@@ -335,6 +335,9 @@ const record = (browser) => browser.evaluate(() => {
       screen: ui.app.screen,
       stage: document.getElementById('app').getAttribute('data-stage'),
       spin: r.getAttribute('data-spin'),
+      one: r.getAttribute('data-one'), // 1回勝負の見せ方
+      tag: ((p) => p && getComputedStyle(p, '::before').content)(r.querySelector('.cr.one [data-state="reach"]')), // 「リーチ！」の札
+      dim: [...r.querySelectorAll('.cr.mini')].filter((x) => Number(getComputedStyle(x).opacity) < 0.6).length, // 暗くした行の数
       i: run && run.i,
       began: ui.bookingRun.startedAt(), // 回し始めた時刻
       plays: [...r.querySelectorAll('[data-play]')].map((p) => ({
@@ -473,7 +476,7 @@ async function expectGoesOn(browser, day) {
 function expectOrder(log, e, { moving, budgetText }) {
   const n = e.spins.length;
   const run = log.filter((x) => x.screen === 'booking' && x.stage === 'spun' && x.spin === 'run');
-  expect(run.length).toBeGreaterThan(n * 3);
+  expect(run.length).toBeGreaterThan(n > 1 ? n * 3 : 2); // 1組だけで動きを減らす設定なら、0本・1本・2本止まった形の3つちょうど
   expect(run.every((f) => f.rests.every((id) => e.rests.includes(id)))).toBe(true);
   const order = [];
   let prev = null;
@@ -582,6 +585,24 @@ async function spinThrough(t, s, { moving = true } = {}) {
   return { e, log };
 }
 
+// 1回勝負の、画面いっぱいの当たりの字（枠の名前と上乗せ）
+const oneText = (e) => `大トリ${e.spins[0].tier === 'longshot' ? ' 大当たり！' : ' 当たり！'}${e.spins[0].plus}`;
+// 1回勝負の見せ方：止まるまでは「回っている」か「リーチ」だけ。リーチは札が出て、ほかの4行が暗い（当たりでも外れでも同じ）。
+// 当たりの全画面は、全部止まってから、当たったときだけ出る。外れでは一度も出ない
+function expectOneShot(log, e, { moving = true } = {}) {
+  const [x] = e.spins;
+  const run = log.filter((f) => f.spin === 'run');
+  expect(run.filter((f) => ![null, 'spin', 'reach'].includes(f.one) || f.burst !== null).length).toBe(0);
+  const reach = run.filter((f) => f.plays[0].state === 'reach');
+  expect(reach.length > 0).toBe(x.close);
+  for (const f of reach) expect([f.one, /リーチ！/.test(f.tag)]).toEqual(['reach', true]);
+  if (reach.length) expect(reach[reach.length - 1].dim).toBe(4);
+  const done = log.filter((f) => f.spin === 'done');
+  expect([...new Set(done.map((f) => f.one))]).toEqual([endOf(x)]);
+  const big = log.filter((f) => f.burst); // 年の進行に戻ったあとの記録には burst がない
+  expect([...new Set(big.map((f) => f.burst))]).toEqual(x.hit && moving ? [oneText(e)] : []);
+}
+
 // 大トリ一本勝負：当たりの数があるのは大トリの行だけ。回るのは1組だけで、止まるまで結果がどこにも出ない（当たる年も外れる年も）
 for (const want of ['finale-hit', 'finale-miss']) {
   sized(`booking ${want}`, async (t) => {
@@ -591,10 +612,89 @@ for (const want of ['finale-hit', 'finale-miss']) {
     expect(spinPicks(s)).toEqual(picksOf(s, 'ootori'));
     const { e, log } = await spinThrough(t, s);
     expect([e.spins.length, e.rests.length, e.hits]).toEqual([1, 5, want === 'finale-hit' ? 1 : 0]);
+    expectOneShot(log, e);
     // 回っているあいだ、箱は1つだけで、ほかの5組は顔と名前だけの行にいる
     for (const f of log.filter((x) => x.spin === 'run')) expect([f.plays.length, [...f.rests].sort()]).toEqual([1, [...e.rests].sort()]);
   });
 }
+
+// 当たりの全画面：触らなければ、大きく（画面の中に）出て自分で消え、そのあと自分で年の進行へ進む
+sized('booking finale-hit burst', async (t) => {
+  const { browser } = t;
+  const s = await toBooking(t, 'finale-hit');
+  await browser.emulateMedia({ reducedMotion: 'no-preference' });
+  await record(browser);
+  await browser.locator(PRIMARY).click();
+  const e = await spinsOf(browser);
+  expect(await waitDone(browser)).toBe(true);
+  // 広がりきったところの大きさ（出始めは小さい所から広がる）
+  const look = await browser.evaluate(async () => {
+    const b = document.querySelector('.bk-burst');
+    const at = performance.now();
+    while (performance.now() < at + 600) await new Promise((q) => requestAnimationFrame(q));
+    const r = b.getBoundingClientRect();
+    return { cover: [r.width / innerWidth, r.height / innerHeight].map((x) => x > 0.9), opacity: getComputedStyle(b).opacity, kids: [...b.children].map((k) => { const q = k.getBoundingClientRect(); return [q.left >= 0, q.right <= innerWidth, q.top >= 0, q.bottom <= innerHeight, k.scrollWidth <= k.clientWidth + 1]; }), size: parseFloat(getComputedStyle(b.querySelector('strong')).fontSize) };
+  });
+  expect(look).toEqual({ cover: [true, true], opacity: '1', kids: [0, 1].map(() => [true, true, true, true, true]), size: look.size });
+  expect(look.size).toBeGreaterThan(80);
+  const gone = await browser.evaluate(async () => {
+    const ui = globalThis.Dopa.ui;
+    const end = performance.now() + 8000;
+    let before = null; // 全画面が消えたとき、まだ結果の画面か
+    while (ui.app.screen === 'booking' && performance.now() < end) {
+      if (!document.querySelector('.bk-burst')) before = true;
+      await new Promise((q) => setTimeout(q, 10));
+    }
+    return [before, ui.app.screen, ui.notice.log[0].skipped];
+  });
+  expect(gone).toEqual([true, 'year', false]);
+  await expectClosed(browser, s, e);
+  expectOneShot(await readRecord(browser), e);
+  await browser.emulateMedia({ reducedMotion: 'reduce' });
+});
+
+// 全画面の当たりが出ているとちゅうで押す：守りが明けていれば、すぐ年の進行へ。
+// - リーチで二度押しすると、1回目で結果と全画面が出て、2回目では飛び越えない（全画面が出たまま残る）
+// - 全画面の真ん中を二度押しすると、1回目で進み、2回目は年の進行の何も動かさない
+sized('booking finale-hit burst tap', async (t) => {
+  const { browser } = t;
+  const s = await toBooking(t, 'finale-hit');
+  await browser.emulateMedia({ reducedMotion: 'no-preference' });
+  await record(browser);
+  await browser.locator(PRIMARY).click();
+  const e = await spinsOf(browser);
+  expect(e.spins[0].close).toBe(true); // 当たりは、必ずリーチを通る
+  await browser.evaluate(async () => {
+    const end = performance.now() + 5000;
+    while (!document.querySelector('.booking [data-state="reach"]') && performance.now() < end) await new Promise((q) => setTimeout(q, 5));
+  });
+  await recordTaps(browser);
+  const mid = await browser.evaluate(() => ({ x: Math.round(innerWidth / 2), y: Math.round(innerHeight / 2) }));
+  const burst = () => browser.evaluate(() => [globalThis.Dopa.ui.app.screen, (document.querySelector('.bk-burst') || {}).textContent ?? null]);
+  expect(await burst()).toEqual(['booking', null]);
+  await doubleTap(browser, mid);
+  expect(await burst()).toEqual(['booking', oneText(e)]);
+  const one = await readTaps(browser);
+  expect([one.taps.length, one.taps[1].screen, one.taps[1].since < one.guard]).toEqual([2, 'booking', true]);
+  expectDone(await readDone(browser), e);
+  await waitGuard(browser);
+  expect(await burst()).toEqual(['booking', oneText(e)]); // まだ出ている（とちゅうで押す）
+  await doubleTap(browser, mid);
+  const two = await readTaps(browser);
+  expect([two.taps.length, two.taps[2].screen, two.taps[3].screen, two.taps[3].since < two.guard]).toEqual([4, 'booking', 'year', true]);
+  const y = await expectClosed(browser, s, e);
+  expect(await burst()).toEqual(['year', null]);
+  expect([y.pause, y.run]).toEqual(['■ 止める', { paused: false, fast: false, ticking: true }]);
+  expect(await browser.evaluate(() => globalThis.Dopa.ui.notice.log[0].skipped)).toBe(true);
+  await browser.emulateMedia({ reducedMotion: 'reduce' });
+});
+
+// 動きを減らす設定：1回勝負の当たりでも、全画面は出ない（結果の字と金色だけ）
+sized('booking finale-hit reduced motion', async (t) => {
+  const s = await toBooking(t, 'finale-hit');
+  const { e, log } = await spinThrough(t, s, { moving: false });
+  expectOneShot(log, e, { moving: false });
+});
 
 // 大穴まつり：本命は「当たりなし」。本命だけなら回さずに決まる。まぜて選ぶと、当たりのある組だけが回り、本命は「出演は決定」のまま
 sized('booking longshot year', async (t) => {
@@ -687,7 +787,7 @@ sized('booking all-got skip', async (t) => {
 
 // 結果が全部出た形で、どの組の目（リール）も結果の字も、札の枠の下で切れていない（当たり・大当たり・外れがそろう見本で見る）
 sized('booking results not clipped', async ({ app, browser }) => {
-  for (const preset of ['spinning', 'spun', 'finale-spin', 'all-hit']) {
+  for (const preset of ['spinning', 'spun', 'finale-spin', 'finale-hit', 'all-hit']) {
     await app.open(pathOf({ screen: 'booking', preset }, { selftest: false }));
     await waitReady(browser);
     const r = await browser.evaluate(() => [...document.querySelectorAll('.booking [data-play]')].map((p) => {
@@ -695,7 +795,7 @@ sized('booking results not clipped', async ({ app, browser }) => {
       const over = Math.max(...[...p.querySelectorAll('.bk-reel, .bk-res')].map((x) => x.getBoundingClientRect().bottom)) - inner;
       return { state: p.getAttribute('data-state'), over };
     }));
-    expect(r.length).toBeGreaterThan(preset === 'finale-spin' ? 0 : 2);
+    expect(r.length).toBeGreaterThan(preset.startsWith('finale-') ? 0 : 2);
     expect.soft(r.filter((x) => x.over >= 1).map((x) => `${preset}（${x.state}）：枠の下に ${x.over.toFixed(1)}px はみ出して切れている`)).toEqual([]);
   }
 });
