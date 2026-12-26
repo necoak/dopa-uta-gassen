@@ -1,5 +1,7 @@
 // 引退宣言（エンジン）のテスト（T-705。企画書16.5・16.7、D-074 (b9)(b15)・D-075 H5、docs/api.md 12.4、docs/backlog.md「T-705 の完了条件」）。
 // 期待する決まりは企画書の文から写す。確率・額・上乗せは仮の値なので config から読む。
+// T-734（企画書16.12）：声がけは5月・8月・9月の3回、打診は10月10日になった。足場は「3回とも閉じたところ」にうわさを立て、9月21日〜10月9日に宣言する。
+// 回のあいだに宣言したときは (2) のさいごの2つ。
 // (1) 宣言　(2) 声がけしていれば　(3) 声がけしていなければ：打診・特別な上乗せ・無理な演出・大トリのしわ寄せ　(4) 本番　(5) 翌年の引退
 // (6) 代役・ケチ進行・おまかせ　(7) sim の2つの AI　(8) 純粋・乱数　(9) 保存
 
@@ -10,7 +12,7 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const { loadEngine, noBinds } = require('../helpers/engine.js');
 const { askable, cardOf, cardsOf, deal } = require('../helpers/offer.js'); // T-717：頼めるのは札の歌手だけ（企画書16.8）
-const { withSpins, draftOf, unpick } = require('../helpers/booking.js');
+const { withSpins, draftOf, bookYear, toRound, closeBooking } = require('../helpers/booking.js');
 const { withPlan } = require('../helpers/plan.js'); // T-721（企画書16.9）
 const M6 = require('./fixtures/m6-save.json');
 const T704 = require('./fixtures/t704-save.json');
@@ -43,8 +45,9 @@ function quiet(c) {
 }
 const announceOf = (c) => c.growth.farewell.announce;
 // うわさの立った歌手が必ず宣言し、声がけしていれば必ず来る／必ず来ないエンジン（ほかの勝手に起きるものなし）
-const COMES = engineWith((c) => (quiet(c), Object.assign(announceOf(c), { rate: 1, lastStageBooked: 1 })));
-const AWAY = engineWith((c) => (quiet(c), Object.assign(announceOf(c), { rate: 1, lastStageBooked: 0 })));
+const LATE = { month: 9, day: 21 }; // 3回目の出演交渉（9月20日）の次の日
+const COMES = engineWith((c) => (quiet(c), Object.assign(announceOf(c), { rate: 1, lastStageBooked: 1, from: LATE })));
+const AWAY = engineWith((c) => (quiet(c), Object.assign(announceOf(c), { rate: 1, lastStageBooked: 0, from: LATE })));
 
 const step = (X, s, a) => {
   const r = X.apply(s, a);
@@ -66,9 +69,9 @@ const viewOf = (X, s, id) => X.view(s).singers.find((x) => x.id === id);
 const rowOf = (X, s, id) => cardOf(X.view(s), id);
 const linesOf = (X, s, key) => plain(X.view(s).budget.lines.filter((x) => x.key === key));
 const d = (month, day) => Dopa.calendar.dayIndex({ month, day });
-// 声がけ会議を閉じたすぐあとの state（1年目）に、うわさを立てる。pick(s) がうわさの歌手の id を選ぶ
+// 3回の出演交渉を閉じたすぐあとの state（1年目。6組に声がけ）に、うわさを立てる。pick(s) がうわさの歌手の id を選ぶ
 function rumored(X, seed, pick) {
-  const s = plain(run(X, X.create({ seed }), (x) => x.phase === 'year' && x.done.includes('booking')));
+  const s = plain(run(X, X.create({ seed }), (x) => x.phase === 'year' && x.done.includes('trend')));
   s.farewellHints = pick(s);
   return s;
 }
@@ -80,7 +83,7 @@ const toPhase = (X, s, phase, onStep) => run(X, s, (x) => x.phase === phase, onS
 // (1) 宣言（16.5「年の途中で『今年で引退』と発表することがある」・16.7「宣言は年の途中」「宣言するのは半分ほど」）
 // ---------------------------------------------------------------------------
 
-test('(1) 値：宣言の時期は、声がけ会議のあとから歌手の打診の前の日まで（枠を選び直せるうちに知らせる）。確率は 0〜1 で、声がけしていれば 95% 前後', () => {
+test('(1) 値：宣言の時期は、5月の出演交渉のあとから歌手の打診の前の日まで（枠を選び直せるうちに知らせる）。確率は 0〜1 で、声がけしていれば 95% 前後', () => {
   assert.ok(d(ANNOUNCE.from.month, ANNOUNCE.from.day) > d(config.calendar.eventDates.booking.month, config.calendar.eventDates.booking.day));
   assert.ok(d(ANNOUNCE.to.month, ANNOUNCE.to.day) < d(config.calendar.eventDates.offer.month, config.calendar.eventDates.offer.day));
   assert.ok(ANNOUNCE.rate > 0 && ANNOUNCE.rate < 1);
@@ -111,7 +114,7 @@ test('(1) うわさ（ほのめかし）の立った歌手だけが、rate の�
   }
   assert.ok(near(said / all, ANNOUNCE.rate, 0.03), `${said / all}`);
   assert.ok(near(coming / said, ANNOUNCE.lastStageBooked, 0.02), `${coming / said}`);
-  for (const m of [6, 7, 8]) assert.ok(months[m] / said > 0.25, JSON.stringify(months)); // 時期の中で偏らない
+  for (const m of [6, 7, 8, 9]) assert.ok(months[m] / said > 0.2, JSON.stringify(months)); // 時期（T-734 で10月9日まで）の中で偏らない
 });
 
 test('(1) 宣言は止めない知らせ：年の進行のまま、イベント retireAnnounced と、目立たせる履歴の行（alert）が1つずつ流れる。前の日までは印がなく、宣言の日から singer.retiring', () => {
@@ -229,6 +232,53 @@ test('(2) ラストステージの声がけを取り消すと、もうラスト�
   assert.equal(viewOf(X, t, id).lastStage, false);
 });
 
+test('(2) 出演交渉の回のあいだの宣言（企画書16.12「うわさの人を先に選べばラストステージになりうる」）：5月に声がけしていれば、約束はそのままラストステージ。来ないなら声がけ料が戻り、空いた枠は次の回に出ず10月の行になる', () => {
+  for (const coming of [1, 0]) {
+    const D = engineWith((c) => (quiet(c), Object.assign(announceOf(c), { rate: 1, lastStageBooked: coming, from: { month: 6, day: 10 }, to: { month: 6, day: 20 } })));
+    const X = D.engine;
+    for (const seed of [1, 2, 3, 4, 5, 6]) {
+      const may = plain(run(X, X.create({ seed }), (x) => x.phase === 'year' && x.done.includes('booking')));
+      const b = may.bookings[seed % 3];
+      may.farewellHints = [b.singerId];
+      const { state } = bookYear(X, may, () => null);
+      const s = toOffer(X, state);
+      const v = viewOf(X, s, b.singerId);
+      assert.deepEqual([v.retiring, v.lastStage, v.retireAway, v.cast], coming ? [true, true, false, true] : [true, false, true, false]);
+      assert.deepEqual(plain(s.bookings.filter((x) => x.slot === b.slot)), coming ? [b] : []);
+      assert.equal(X.view(s).offer.rows.some((r) => r.key === b.slot), !coming);
+      assert.equal(linesOf(X, s, 'booking').length, coming ? 6 : 5);
+      const show = toPhase(X, s, 'show');
+      assert.equal(show.order.includes(b.singerId), !!coming);
+    }
+  }
+});
+
+test('(2) 声がけしていない歌手が5月のあとに宣言すると、8月・9月の札には出ず、10月に特別な頼み方が出る（docs/api.md 12.12）', () => {
+  const D = engineWith((c) => (quiet(c), Object.assign(announceOf(c), { rate: 1, from: { month: 6, day: 10 }, to: { month: 6, day: 20 } })));
+  const X = D.engine;
+  let shown = 0;
+  for (let seed = 1; seed <= 12; seed += 1) {
+    const may = plain(run(X, X.create({ seed }), (x) => x.phase === 'year' && x.done.includes('booking')));
+    const cards = (s) => plain(s.booking.rows.flatMap((r) => r.cards.map((c) => c.singerId)));
+    const summer = toRound(X, may, 'summer');
+    const later = cards(summer).concat(cards(toRound(X, closeBooking(X, summer).state, 'trend'))); // うわさがなければ出る人
+    for (const id of new Set(later)) {
+      if (may.bookings.some((b) => b.singerId === id)) continue;
+      const rumor = Object.assign(plain(may), { farewellHints: [id] });
+      let s = rumor;
+      for (const key of ['summer', 'trend']) {
+        s = toRound(X, s, key);
+        assert.ok(viewOf(X, s, id).retiring && !cards(s).includes(id), `seed ${seed} ${key} ${id}`);
+        s = closeBooking(X, s).state;
+      }
+      s = toOffer(X, s);
+      assert.ok(rowOf(X, s, id).farewellStage, `seed ${seed} ${id}：10月の札`);
+      shown += 1;
+    }
+  }
+  assert.ok(shown > 50, `${shown}`);
+});
+
 // ---------------------------------------------------------------------------
 // (3) 声がけしていなければ（16.5「かなり難しい」「ギャラを大きく上乗せするか、無理な演出」「ほかの歌手にしわ寄せ」）
 // ---------------------------------------------------------------------------
@@ -255,7 +305,9 @@ test('(3) 打診は受けてもらいにくい：相場・安く・上乗せの�
       assert.equal(a.amount, b.amount);
       assert.ok(near(sum(a) - sum(b), FAREWELL.refusal), `${sum(a)} ${sum(b)}`);
       assert.ok(a.reasons.some((x) => x.text === config.offer.texts.farewell));
-      assert.ok(a.p >= 0.5 && (a.p > b.p || b.p === cap[1]), `${f.key} ${a.p}`); // かなり難しい（上の限りに届いていなければ、前より断られる）
+      // 仲のいい相手が出るぶん（相性の理由の行）を除いて見る
+      const friends = a.reasons.filter((x) => x.text.includes(' が出る（') && x.delta < 0).reduce((q, x) => q - x.delta, 0);
+      assert.ok(a.p + friends >= 0.5 && (a.p > b.p || b.p === cap[1]), `${f.key} ${a.p}`); // かなり難しい（上の限りに届いていなければ、前より断られる）
     }
     const special = row.refusal.farewell;
     assert.equal(special.amount, r1(viewOf(X, s, id).fee * FAREWELL.fee.rate));
@@ -371,8 +423,7 @@ test('(3) 2人が受けたら、人気の高い1人だけが大トリを求め�
     assert.equal(X.view(o).order.adjust.length, 1);
     assert.ok(o.order.includes(lower) && o.order.includes(higher));
   }
-  const base = run(X, X.create({ seed: 1 }), (x) => x.phase === 'booking');
-  const open = plain(run(X, unpick(X, base, [draftOf(X, base).ootori]), (x) => x.phase === 'year'));
+  const open = plain(bookYear(X, X.create({ seed: 1 }), (s) => Object.assign(draftOf(X, s), s.booking.round === 'booking' ? { ootori: undefined } : {})).state); // 大トリだけ空ける
   open.farewellHints = [notBooked(open)];
   const s = toOffer(X, open);
   assert.equal(rowOf(X, s, open.farewellHints[0]).displaces, null);
@@ -445,7 +496,7 @@ test('(4) ラストステージの歌手の時間の視聴率だけに value、�
 
 test('(5) 宣言した歌手は次の年の始めに必ず引退する（followThrough が 0 でも）。うわさだけの歌手は followThrough のまま。次の年には印が消える', () => {
   for (const followThrough of [0, 1]) {
-    const X = engineWith((c) => (quiet(c), Object.assign(announceOf(c), { rate: 0.5, lastStageBooked: 1 }), (c.growth.farewell.followThrough = followThrough), (c.producer.missLimit = 99)));
+    const X = engineWith((c) => (quiet(c), Object.assign(announceOf(c), { rate: 0.5, lastStageBooked: 1, from: LATE }), (c.growth.farewell.followThrough = followThrough), (c.producer.missLimit = 99)));
     let said = 0;
     let silent = 0;
     for (let seed = 1; seed <= 12; seed += 1) {
@@ -588,7 +639,7 @@ test('(8) 1年目は宣言がない（うわさは2年目の始めから）：�
 });
 
 test('(8) 頼む操作は渡した state を書き換えず、view・actions は乱数を引かない。同じ state と操作なら同じ結果。actions が出す操作は断られない（いろいろな歩き方で3年）', () => {
-  const X = engineWith((c) => (Object.assign(announceOf(c), { rate: 1 }), (c.growth.farewell.max = 1), (c.growth.farewell.hint = { rookie: 0.3, regular: 0.3, veteran: 0.3 }), (c.producer.missLimit = 99)));
+  const X = engineWith((c) => (Object.assign(announceOf(c), { rate: 1, lastStageBooked: 0.6 }), (c.growth.farewell.max = 1), (c.growth.farewell.hint = { rookie: 0.3, regular: 0.3, veteran: 0.3 }), (c.producer.missLimit = 99)));
   const used = { stage: 0, farewell: 0, away: 0 };
   for (let seed = 1; seed <= 12; seed += 1) {
     let x = (seed * 7919) >>> 0;

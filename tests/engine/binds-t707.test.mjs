@@ -1,6 +1,9 @@
 // スポンサーの縛りの形と指名のテスト（T-707 の1回目。企画書15.6・16.6・16.7「スポンサーの縛り」、D-065 (6)(9)(13)・D-074 (b3)(b4)、
 // docs/api.md 12.5・11.5、docs/backlog.md「T-707 の完了条件」の1〜7）。期待する決まりは企画書の文から写す。どの社に何が付くか・値は仮なので config から読む。
-// (1) 縛りの形　(2) 出演の要求の上限　(3) 指名の抽選　(4) 声がけ会議　(5) 演出の禁止　(6) 翌年の予算は減らない　(7) お金の行の歌手の id　(8) 純粋・乱数　(9) 保存
+// T-734（企画書16.12。D-094 (f2)）：指名を出すのはひかり自動車（s2）だけになり、枠を求めなくなった。指名の歌手の札は8月の出演交渉（はじめの2組）にだけ出る。
+// なくしたテスト：「同じ人・同じ枠を2社に出さない」と「指名の表 nominations」（2社の指名がぶつからないように枠を割り当てる決まりがなくなった。1社だけなので
+// ぶつからない → (1) の「指名を出すのは1社だけ」が代わり）。
+// (1) 縛りの形　(2) 出演の要求の上限　(3) 指名の抽選　(4) 8月の出演交渉　(5) 演出の禁止　(6) 翌年の予算は減らない　(7) お金の行の歌手の id　(8) 純粋・乱数　(9) 保存
 // (10) 宿題 H-074 (1)：同じ歩みの中の引退宣言と活動自粛
 // 縛りを破ったときのその場の判定（撤退と予算の差し引き）と守り方は breaks-t707.test.mjs。結果で判定する条件をなくしたことは result.test.mjs
 
@@ -10,8 +13,8 @@ import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 const { loadEngine } = require('../helpers/engine.js');
-const { withSpins, draftOf, unpick, pickAt, closeBooking } = require('../helpers/booking.js');
-const { noRules, withPlan } = require('../helpers/plan.js'); // T-721（企画書16.9）
+const { withSpins, draftOf, unpick, pickAt, closeBooking, toRound } = require('../helpers/booking.js');
+const { withPlan } = require('../helpers/plan.js'); // T-721（企画書16.9）
 const M6 = require('./fixtures/m6-save.json');
 const T706 = require('./fixtures/t706-save.json'); // T-706 の版（23683ec）で書いた保存（binds なし。seed 2 の1年目・balanced の3年目の始めと、seed 1・popular で条件を落とした年の次の年の始め）
 
@@ -23,7 +26,6 @@ const r1 = (v) => Math.round(v * 10 + 1e-6) / 10 + 0;
 const SP = config.sponsor;
 const VISIBLE = SP.options.filter((x) => !x.spare);
 const NOMINATING = VISIBLE.filter((x) => x.binds.some((b) => b.key === 'nominate')).map((x) => x.id);
-const SLOTS = config.booking.slots.map((x) => x.key);
 const d = (month, day) => Dopa.calendar.dayIndex({ month, day });
 const singerOf = (s, id) => s.singers.find((x) => x.id === id);
 const tierOf = (x) => Dopa.singers.tierOf(x.appearances);
@@ -67,25 +69,23 @@ function choose(E, s, ids) {
 // この会社と契約して、スポンサー営業を閉じたところ
 const contract = (D, seed, ids) => step(D.engine, choose(D.engine, toPhase(D.engine, D.engine.create({ seed }), 'sponsor'), ids), { type: 'proceed' }).state;
 const optionOf = (E, s, id) => E.view(s).sponsor.options.find((o) => o.id === id);
-const slotOf = (E, s, key) => E.view(s).booking.slots.find((x) => x.key === key);
+const cardsIn = (E, s) => E.view(s).booking.rows.flatMap((r) => r.cards);
 
 // ---------------------------------------------------------------------------
 // (1) 縛りの形（企画書16.7「縛りは3種類」・15.6「協賛が大きいほどきつい」）
 // ---------------------------------------------------------------------------
 
-test('(1) 縛りは3種類（指名・出演の要求・演出の禁止）で、どれもどこかの会社に付いている。トリ・大トリを求める指名は、協賛のいちばん大きい会社だけ。急ぎの代わりは縛りなし', () => {
+test('(1) 縛りは3種類（指名・出演の要求・演出の禁止）で、どれもどこかの会社に付いている。指名を出すのは s2（ひかり自動車）だけで、枠は求めない。どの会社にも1つか2つ、急ぎの代わりは縛りなし', () => {
   const all = SP.options.flatMap((x) => x.binds.map((b) => ({ id: x.id, ...b })));
   assert.deepEqual([...new Set(all.map((b) => b.key))].sort(), ['castCount', 'nominate', 'stageBan']);
-  const top = VISIBLE.reduce((a, x) => (x.add > a.add ? x : a));
-  assert.deepEqual(all.filter((b) => b.key === 'nominate' && b.slots).map((b) => [b.id, plain(b.slots)]), [[top.id, ['tori', 'ootori']]]);
+  assert.deepEqual(all.filter((b) => b.key === 'nominate'), [{ id: 's2', key: 'nominate' }]); // D-094 (f2)
   assert.deepEqual(SP.options.filter((x) => x.spare).map((x) => x.binds.length), [0]);
-  // 協賛の大きい順に並べると、縛りの数は減ることはあっても増えない
-  const counts = VISIBLE.slice().sort((a, b) => b.add - a.add).map((x) => x.binds.length);
-  counts.forEach((n, i) => assert.ok(i === 0 || n <= counts[i - 1], counts.join()));
+  // 企画書15.6「1社に1つか2つ」（T-734 より前は、協賛の大きい順に縛りの数も多かった。s1 の指名をなくしたので、数の順ではなくなった）
+  for (const x of VISIBLE) assert.ok(x.binds.length >= 1 && x.binds.length <= 2, x.id);
   assert.ok(!('missPenaltyRate' in SP) && SP.options.every((x) => !('condition' in x)));
 });
 
-test('(1) スポンサー営業の画面：協賛と縛りの文、指名の歌手と枠が、契約の前に全社ぶん見える', () => {
+test('(1) スポンサー営業の画面：協賛と縛りの文、指名の歌手が、契約の前に全社ぶん見える', () => {
   for (let seed = 1; seed <= 10; seed += 1) {
     const s = toPhase(U, U.create({ seed }), 'sponsor');
     for (const o of VISIBLE) {
@@ -94,8 +94,7 @@ test('(1) スポンサー営業の画面：協賛と縛りの文、指名の歌�
       const texts = o.binds.map((b) => {
         if (b.key === 'castCount') return `${b.label}を${b.value}組以上`;
         if (b.key === 'stageBan') return `${config.stage.options.find((x) => x.id === b.stage).name}は使わない`;
-        const name = singerOf(s, v.nominee.singerId).name;
-        return v.nominee.slot ? `${name}を${config.booking.slots.find((x) => x.key === v.nominee.slot).label}に声がけ` : `${name}に声がけ（枠は自由）`;
+        return `${singerOf(s, v.nominee.singerId).name}に声がけ`;
       });
       assert.deepEqual(v.binds.map((b) => b.text), texts);
       assert.equal(v.nominee !== null, NOMINATING.includes(o.id));
@@ -132,8 +131,7 @@ test('(2) 出演の要求は、いまの顔ぶれで当てはまる歌手の人�
 // (3) 指名の抽選（企画書15.6。D-065 (13)）
 // ---------------------------------------------------------------------------
 
-test('(3) 指名の歌手は業種に合いそうな歌手から決まる。同じ人を2社に出さず、枠が付くのは協賛のいちばん大きい会社だけ（トリと大トリの両方が出る）。1〜3年目', () => {
-  const slots = {};
+test('(3) 指名の歌手は業種に合いそうな歌手から、1社に1人決まる（いろいろな人が出る）。1〜3年目', () => {
   const who = {};
   let years = 0;
   for (let seed = 1; seed <= 150; seed += 1) {
@@ -143,38 +141,19 @@ test('(3) 指名の歌手は業種に合いそうな歌手から決まる。同�
       if (s.phase === 'sponsor' && counted < s.year) {
         counted = s.year;
         years += 1;
-        const got = NOMINATING.map((id) => ({ id, n: optionOf(U, s, id).nominee }));
-        assert.equal(new Set(got.map((x) => x.n.singerId)).size, got.length, `seed ${seed} ${s.year}年目：同じ人が2社に出た`);
-        for (const { id, n } of got) {
-          const x = singerOf(s, n.singerId);
-          const sp = SP.options.find((o) => o.id === id);
-          const fit = SP.industryFit[sp.industry];
+        assert.deepEqual(plain(s.binds.filter((b) => b.key === 'nominate').map((b) => b.sponsorId)), NOMINATING);
+        for (const id of NOMINATING) {
+          const x = singerOf(s, optionOf(U, s, id).nominee.singerId);
+          const fit = SP.industryFit[SP.options.find((o) => o.id === id).industry];
           assert.ok(fit.genres.includes(x.genre) || fit.tiers.includes(tierOf(x)), `seed ${seed} ${id} ${x.genre}`);
-          const allowed = sp.binds.find((b) => b.key === 'nominate').slots;
-          assert.ok(allowed ? allowed.includes(n.slot) : n.slot === null);
-          slots[n.slot] = (slots[n.slot] || 0) + 1;
-          (who[id] = who[id] || new Set()).add(n.singerId);
+          (who[id] = who[id] || new Set()).add(x.id);
         }
       }
       s = step(U, s, s.phase === 'result' ? U.actions(s)[0] : Dopa.sim.decide(s, 'popular')).state;
     }
   }
-  assert.ok(years > 300 && slots.tori > years * 0.35 && slots.ootori > years * 0.35, JSON.stringify({ years, slots }));
+  assert.ok(years > 300, `${years}`);
   for (const id of NOMINATING) assert.ok(who[id].size >= 5, `${id} ${who[id].size}`);
-});
-
-test('(3) 合う歌手や枠が重なる会社どうしでも、同じ人・同じ枠を2社に出さない（全社がトリか大トリを求め、同じ業種の合い方をする config で）', () => {
-  const D = engineWith((c) => {
-    noRules(c); // 大トリ一本勝負の年は、大トリを指名に選ばない（T-721。spring-rows・plan-t721.test.mjs）
-    c.sponsor.options.forEach((x) => (x.binds = x.spare ? [] : [{ key: 'nominate', slots: ['tori', 'ootori'] }]));
-    for (const k of Object.keys(c.sponsor.industryFit)) c.sponsor.industryFit[k] = { genres: ['enka', 'kayo'], tiers: [] };
-  });
-  for (let seed = 1; seed <= 60; seed += 1) {
-    const rows = plain(toPhase(D.engine, D.engine.create({ seed }), 'sponsor').binds);
-    assert.equal(rows.length, VISIBLE.length);
-    assert.equal(new Set(rows.map((b) => b.singerId)).size, rows.length, `seed ${seed}`);
-    assert.deepEqual(rows.map((b) => b.slot).filter(Boolean).sort(), ['ootori', 'tori'], '枠が尽きたら、枠を問わない指名になる');
-  }
 });
 
 test('(3) ギャラが高い人・安定度が低い人ほど指名されやすい（使うと損もある）。合う歌手がいなければ全員から選ぶ', () => {
@@ -197,19 +176,23 @@ test('(3) ギャラが高い人・安定度が低い人ほど指名されやす�
   assert.ok(singerOf(none, Dopa.binds.draw(none).find((y) => y.sponsorId === 's2').singerId));
 });
 
-// T-730（D-092 (1)）：balanced も出演交渉をおすすめで選ぶので、損は「目標に届く見込み」（画面に出る数）で見る。前の物差し（曲順までの視聴率の見込み）の差は、1400シードで
-// s2 −0.05（±0.03）と小さく、前の150シードでは誤差に隠れる
-test('(3) 指名の歌手は少し損（企画書15.6「使うと損もある」）：指名のあるスポンサーと契約した1年目は、指名だけを外した同じ年より、出演交渉を開いたとき（おすすめのまま）の目標に届く見込みが平均で低い', () => {
-  const D = QUIET;
-  const E = D.engine;
+// T-734：指名は8月の札（はじめの2組）だけなので、損も8月の2組で見る：おすすめのまま選んだ2人の、予想＋当たりの上乗せの期待値（札の数だけ）の平均。
+// 前の物差し（出演交渉を開いたときの「目標に届く見込み」）は、指名の札が出る前の5月には差が出ない。打診を開いたときの見込みの差は 1500シードで −0.25（±0.30）と、
+// ほかの回のくじに隠れる
+test('(3) 指名の歌手は少し損（企画書15.6「使うと損もある」）：指名のあるスポンサーと契約した1年目の8月は、指名だけを外した同じ年より、おすすめの2組の予想と当たりの期待値の平均が低い', () => {
+  const E = QUIET.engine;
   for (const id of NOMINATING) {
     const list = [];
     for (let seed = 1; seed <= 400; seed += 1) {
-      const s = toPhase(E, contract(D, seed, [id, 's4']), 'booking');
+      const s = run(E, contract(QUIET, seed, [id, 's4']), (x) => x.done.includes('booking') && x.phase === 'year');
       const free = plain(s);
       free.binds = free.binds.filter((b) => b.key !== 'nominate');
-      free.booking = plain(D.booking.open(free, true));
-      list.push(E.board(s).chance - E.board(free).chance);
+      const worth = (state) => {
+        const picked = cardsIn(E, toRound(E, state, 'summer')).filter((c) => c.picked);
+        assert.equal(picked.length, 2);
+        return picked.reduce((a, c) => a + c.rating + c.prob * c.value, 0) / 2;
+      };
+      list.push(worth(s) - worth(free));
     }
     const mean = list.reduce((a, x) => a + x, 0) / list.length;
     const se = Math.sqrt(list.reduce((a, x) => a + (x - mean) ** 2, 0)) / list.length;
@@ -219,9 +202,9 @@ test('(3) 指名の歌手は少し損（企画書15.6「使うと損もある」
 
 test('(3) 声がけで選べない歌手（去年の約束を破られた人）は指名しない＝守れない指名を出さない（企画書15.6「プレイヤーのせいでないとき」）', () => {
   const s = toPhase(U, U.create({ seed: 1 }), 'sponsor');
-  const id = Dopa.binds.nomineeOf(s, 's1').singerId;
+  const id = Dopa.binds.nomineeOf(s, 's2').singerId;
   const x = Object.assign(plain(s), { grudges: [{ singerId: id, year: s.year - 1 }] });
-  assert.notEqual(Dopa.binds.draw(x).find((b) => b.sponsorId === 's1' && b.key === 'nominate').singerId, id);
+  assert.notEqual(Dopa.binds.draw(x).find((b) => b.sponsorId === 's2' && b.key === 'nominate').singerId, id);
 });
 
 test('(3) 契約しなかった会社の指名は消える。不祥事で撤退した会社の縛りも、その場で消える', () => {
@@ -234,72 +217,60 @@ test('(3) 契約しなかった会社の指名は消える。不祥事で撤退�
   const news = Object.assign(plain(s), { phase: 'news', event: { key: 'news', day: s.day, random: true }, news: { kind: 'scandal', sponsorId: 's2', delta: -4, searched: false, found: null, replacementId: null } });
   const after = step(E, news, { type: 'proceed' }).state;
   assert.deepEqual([plain(after.binds), E.view(after).singers.filter((x) => x.nominatedBy).length], [[], 0]);
-  assert.deepEqual(plain(D.binds.nominations(after)), []);
 });
 
 // ---------------------------------------------------------------------------
-// (4) 声がけ会議（企画書16.6「この歌手をこの枠に声がけしろ」。docs/api.md 12.5「おすすめより先」）
+// (4) 8月の出演交渉（企画書16.12「スポンサーの指名は、はじめの2組の枠に寄せる」。docs/api.md 12.12「指名（推し）は8月だけに出す」）
 // ---------------------------------------------------------------------------
 
-test('(4) 声がけ会議を開くと、契約した会社の指名の歌手が、求められた枠に入っている（枠を問わない指名もどこかの枠に）。だれの指名かが見える（枠にも札にも）。おすすめ（recommended）と同じで、払える', () => {
+test('(4) 8月の出演交渉を開くと、契約した会社の指名の歌手の札があり、選ばれている（枠にも札にも、だれの指名かが見える）。おすすめ（recommended）と同じ。5月・9月の札には出ない', () => {
   const E = QUIET.engine;
   const reached = new Set();
   for (let seed = 1; seed <= 60; seed += 1) {
-    const ids = [['s1', 's2'], ['s1', 's4'], ['s2', 's3']][seed % 3];
+    const ids = [['s1', 's2'], ['s2', 's4'], ['s2', 's3']][seed % 3];
     const signed = contract(QUIET, seed, ids);
-    const want = ids.filter((id) => NOMINATING.includes(id)).map((id) => ({ id, ...QUIET.binds.nomineeOf(signed, id) }));
-    const s = toPhase(E, signed, 'booking');
-    const v = E.view(s).booking;
-    for (const w of want) {
-      const at = v.slots.filter((x) => x.singerId === w.singerId);
-      assert.equal(at.length, 1, `seed ${seed} ${w.id}`);
-      assert.equal(at[0].nominatedBy, w.id);
-      assert.equal(v.rows.flatMap((r) => r.cards).find((c) => c.singerId === w.singerId).nominatedBy, w.id);
-      if (w.slot) assert.equal(at[0].key, w.slot);
-      reached.add(at[0].key);
+    const { singerId } = QUIET.binds.nomineeOf(signed, 's2');
+    let s = signed;
+    for (const key of ['booking', 'summer', 'trend']) {
+      s = toRound(E, s, key);
+      const v = E.view(s).booking;
+      const label = `seed ${seed} ${key}`;
+      const cards = cardsIn(E, s);
+      if (key !== 'summer') {
+        assert.ok(!cards.some((c) => c.nominatedBy || c.singerId === singerId), label);
+        s = closeBooking(E, s).state;
+        continue;
+      }
+      const card = cards.find((c) => c.singerId === singerId);
+      assert.deepEqual([card.nominatedBy, card.picked], ['s2', true], label);
+      assert.deepEqual(plain(cards.filter((c) => c.nominatedBy).map((c) => c.singerId)), [singerId]);
+      const at = v.slots.filter((x) => x.singerId === singerId);
+      assert.deepEqual(plain(at.map((x) => [x.key, x.nominatedBy])), [[card.slot, 's2']], label);
+      assert.equal(v.slots.filter((x) => x.nominatedBy).length, 1);
+      reached.add(card.slot);
+      assert.deepEqual(plain(v.recommended.picks), Object.fromEntries(s.booking.rows.filter((r) => r.picks.length).map((r) => [r.key, plain(r.picks)])));
+      assert.equal(new Set(Object.values(draftOf(E, s))).size, 2, '1人は1つの枠');
+      assert.deepEqual(plain(E.actions(s)[0]), { type: 'proceed' });
+      // 指名の歌手を外すのは自由（何が起きるかは breaks-t707.test.mjs）
+      assert.ok(!Object.values(draftOf(E, unpick(E, s, [singerId]))).includes(singerId));
+      s = closeBooking(E, s).state;
     }
-    assert.equal(v.slots.filter((x) => x.nominatedBy).length, want.length);
-    assert.deepEqual(plain(v.recommended.picks), Object.fromEntries(s.booking.rows.filter((r) => r.picks.length).map((r) => [r.key, plain(r.picks)])));
-    assert.equal(v.recommended.reason, config.booking.texts.recommendNominee);
-    assert.equal(new Set(Object.values(draftOf(E, s))).size, 6, '1人は1つの枠');
-    assert.ok(v.leftAfter >= 0, `seed ${seed}：${v.leftAfter}`);
-    assert.deepEqual(plain(E.actions(s)[0]), { type: 'proceed' });
-    // 指名の歌手を外す・動かすのは自由（何が起きるかは breaks-t707.test.mjs）
-    const { key, singerId } = v.slots.find((x) => x.nominatedBy);
-    assert.notEqual(slotOf(E, unpick(E, s, [singerId]), key).singerId, singerId);
   }
-  // T-708：枠を問わない指名が入る枠の先頭は config.sponsor.nominate.place から読む（中締め → はじめの2組目）
-  assert.ok(['tori', 'ootori', SP.nominate.place[0], 'feature'].every((k) => reached.has(k)), [...reached].join());
+  assert.deepEqual([...reached].sort(), ['opener1', 'opener2'], '人気しだいで、はじめの2組のどちらにもなる');
 });
 
-test('(4) 指名の表（契約した社 → 歌手 → 枠）は nominations の1か所：枠がぶつからず、テーマに合う人はイベント枠、ほかは config の順の空いている枠', () => {
-  const s = toPhase(QUIET.engine, contract(QUIET, 2, ['s1', 's2']), 'booking');
-  const theme = config.plan.themes.find((t) => t.id === s.choices.theme);
-  const [a, b, c] = s.singers.filter((x) => Dopa.singers.themeFit(x, theme)).map((x) => x.id);
-  const no = s.singers.filter((x) => !Dopa.singers.themeFit(x, theme)).map((x) => x.id);
-  const at = (rows) => plain(Dopa.binds.nominations(Object.assign({}, s, { binds: rows.map(([sponsorId, singerId, slot]) => ({ sponsorId, key: 'nominate', singerId, slot })) }))).map((x) => [x.sponsorId, x.singerId, x.slot, x.place]);
-  const place = SP.nominate.place;
-  assert.deepEqual(place.slice().sort(), SLOTS.slice().sort(), 'どの枠も1回ずつ');
-  assert.deepEqual(at([['s1', a, 'tori'], ['s2', b, null]]), [['s1', a, 'tori', 'tori'], ['s2', b, null, 'feature']]);
-  assert.deepEqual(at([['s1', a, null], ['s2', b, null]]), [['s1', a, null, 'feature'], ['s2', b, null, place[0]]]);
-  assert.deepEqual(at([['s1', no[0], null], ['s2', no[1], place[0]]]), [['s1', no[0], null, place[1]], ['s2', no[1], place[0], place[0]]]);
-  assert.deepEqual(at([['s3', c, null]]), [], '契約していない会社の分は出ない');
-});
-
-test('(4) 指名の歌手が高くて予算の残りに収まらなくても、指名は入れ、ほかの枠は空ける。スポンサーのない年は見送る', () => {
-  const D = engineWith((c) => quiet(c));
-  // 予算の残りをなくしてから開く
+test('(4) 指名の歌手が高くて予算の残りに収まらなくても、指名は入れ、ほかの枠は空ける。指名のない年は見送る', () => {
+  const E = QUIET.engine;
+  // 予算の残りをなくしてから、8月を開く
   const broke = (ids) => {
-    const x = plain(contract(D, 4, ids));
-    x.money.meeting = r1(x.money.meeting - D.engine.view(x).budget.left);
-    return toPhase(D.engine, x, 'booking');
+    const x = plain(run(E, contract(QUIET, 4, ids), (q) => q.done.includes('booking') && q.phase === 'year'));
+    x.money.meeting = r1(x.money.meeting - E.view(x).budget.left);
+    return toRound(E, x, 'summer');
   };
   const s = broke(['s1', 's2']);
-  assert.equal(Object.keys(draftOf(D.engine, s)).length, 2);
-  assert.deepEqual(plain(D.engine.view(s).booking.slots.filter((x) => x.singerId).map((x) => x.nominatedBy)).sort(), ['s1', 's2']);
-  const none = broke([]);
-  assert.deepEqual(draftOf(D.engine, none), {});
-  assert.equal(D.engine.view(none).booking.recommended.reason, config.booking.texts.recommendNone);
+  assert.deepEqual(Object.values(draftOf(E, s)), [QUIET.binds.nomineeOf(s, 's2').singerId]);
+  assert.deepEqual(plain(E.view(s).booking.recommended.picks.openers), Object.values(draftOf(E, s)));
+  assert.deepEqual(draftOf(E, broke(['s1', 's4'])), {});
 });
 
 // ---------------------------------------------------------------------------
@@ -335,13 +306,13 @@ test('(5) 禁止の演出は選べない（理由が出る・操作に出ない�
 
 test('(6) 縛りを破った罰はその年のうち（撤退と協賛の差し引き）だけで、翌年の予算は減らない（前借りの分だけ。企画書15.6）', () => {
   const E = QUIET.engine;
-  let s = toPhase(E, contract(QUIET, 6, ['s1', 's4']), 'booking');
+  let s = toRound(E, contract(QUIET, 6, ['s2', 's4']), 'summer');
   s = unpick(E, s);
   const left = E.view(s).budget.left;
   s = step(E, s, { type: 'proceed' }).state;
-  assert.deepEqual([E.view(s).budget.left, plain(s.choices.sponsors)], [r1(left - SP.options.find((x) => x.id === 's1').add), ['s4']]);
+  assert.deepEqual([E.view(s).budget.left, plain(s.choices.sponsors)], [r1(left - SP.options.find((x) => x.id === 's2').add), ['s4']]);
   const end = run(E, s, (x) => x.phase === 'result');
-  assert.ok(end.broken.some((b) => b.sponsorId === 's1') && !end.choices.sponsors.includes('s1'));
+  assert.ok(end.broken.some((b) => b.sponsorId === 's2') && !end.choices.sponsors.includes('s2'));
   assert.equal(E.view(end).result.nextBudgetPenalty, r1(end.borrow));
 });
 
@@ -409,7 +380,6 @@ test('(8) 指名を引く関数・view・actions は state を書き換えない
   const s = toPhase(U, U.create({ seed: 9 }), 'sponsor');
   const json = JSON.stringify(s);
   Dopa.binds.draw(s);
-  Dopa.binds.nominations(s);
   U.view(s);
   U.actions(s);
   U.apply(s, { type: 'proceed' });

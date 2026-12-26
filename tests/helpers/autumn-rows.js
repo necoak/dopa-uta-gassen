@@ -1,10 +1,10 @@
 'use strict';
-// 秋の候補（打診の画面の札。企画書16.8。docs/api.md 12.9。T-717）の約束 F1〜F4・P（大事な歌手は、席に収まるかぎり札にいる）と「約束の最後の1人は断らない」を、エンジンの式（cards.js・binds.js）を
+// 10月の候補（打診の画面の札。企画書16.8。docs/api.md 12.9。T-717）の約束 F1〜F4・P（大事な歌手は、席に収まるかぎり札にいる）と「約束の最後の1人は断らない」を、エンジンの式（cards.js・binds.js）を
 // 使わずに、config と state から確かめる道具（tests/engine/autumn-*.test.mjs）。
 
 const assert = require('node:assert/strict');
 const { loadEngine } = require('./engine.js');
-const { contracts, plain, lcg } = require('./spring-rows.js');
+const { contracts, plain, lcg } = require('./rounds.js');
 
 const tierOf = (config, s) => config.tiers.filter((t) => s.appearances >= t.minAppearances).slice(-1)[0].key;
 const fitsBind = (config, b, s) => (!b.genres.length || b.genres.includes(s.genre)) && (!b.tiers.length || b.tiers.includes(tierOf(config, s)));
@@ -193,7 +193,7 @@ function checkStill(D, before, after, label) {
   return { seen: true, moved: short };
 }
 
-// 春の選び方：0 全部空ける（秋は8行）、1 でたらめ、2 おすすめのまま
+// 出演交渉（5月・8月・9月の3回。T-734）の選び方：0 3回とも全部空ける（秋は8行）、1 でたらめ、2 おすすめのまま
 function spring(D, state, mode, roll) {
   for (const r of state.booking.rows) {
     if (mode === 0) r.picks = [];
@@ -282,7 +282,7 @@ function registerAutumnRows(test, part, years) {
           continue;
         }
         const r = E.apply(s, D.sim.decide(s, seed % 2 ? 'balanced' : 'popular'));
-        if (r.state.phase === 'booking' && s.phase !== 'booking') {
+        if (r.state.phase === 'booking' && s.phase !== 'booking' && r.state.booking.round === 'booking') { // 5月の回を開いたところから
           for (let k = 0; k < 4; k += 1) {
             const sponsors = combos[((seed - 1) * years * 4 + (s.year - 1) * 4 + k) % combos.length];
             const x = plain(r.state);
@@ -290,10 +290,14 @@ function registerAutumnRows(test, part, years) {
             x.grudges = Array.from({ length: roll(4) * 2 }, () => ({ singerId: ids.splice(roll(ids.length), 1)[0], year: x.year - 1 }));
             x.choices.sponsors = sponsors.slice();
             x.binds = D.binds.draw(x).filter((b) => sponsors.includes(b.sponsorId));
-            x.booking = D.booking.open(x, true);
+            Object.assign(x, { booking: null, shown: [] });
+            D.booking.open(x, 'booking', true);
             const mode = roll(3);
             let y = spring(D, x, mode, roll);
-            while (y.phase !== 'offer') y = E.apply(y, E.actions(y)[0]).state;
+            while (y.phase !== 'offer') {
+              const z = E.apply(y, E.actions(y)[0]).state;
+              y = z.phase === 'booking' && y.phase !== 'booking' ? spring(D, plain(z), mode, roll) : z; // 8月・9月の回
+            }
             const walk = ['promise', 'refuse', 'wild'][roll(3)];
             const label = `seed ${seed} ${s.year}年目 契約 ${sponsors} 破られた ${x.grudges.length} 春 ${mode} ${walk}`;
             seen.rows[y.offers.rows.length] = (seen.rows[y.offers.rows.length] || 0) + 1;

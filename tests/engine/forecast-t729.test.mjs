@@ -1,5 +1,8 @@
 // 目標に届く見込み（T-729。企画書16.10「根拠を見て選べる出演交渉」、D-090・D-091、docs/api.md 12.11、docs/backlog.md「T-729 の完了条件」1〜4・7・8）。
 // 期待する決まりは企画書と docs/api.md の文から写す。確率・上乗せ・ばらつきなどの数は仮なので config から読む。見込みが本当の割合と合うかは tools/sim.mjs --forecast。
+// T-734（企画書16.12。docs/api.md 12.12）：出演交渉は5月・8月・9月の3回。札の予想は、開いたときに1回だけ数えて view の札 rating に入る（前：board の cards）。「当たったときの予想」hitRating は
+// なくなった（当たりの分は、札の上乗せの数 value。本番でそのとおり上がることは spin-t716.test.mjs の (4)）。board の形は T-735 で { chance, gens } だけになるので、ここで書き直した
+// テストは、残る項目（chance・gens・rating）で見る。
 // (1) 口の形と場面・純粋　(2) 式は1か所　(3) 当たりの場合分け　(4) 世代の升・札の数　(5) 秋の asks　(6) おまかせのつもり（recommended）　(7) ここまでの平均　(8) 上の板の差
 
 import test from 'node:test';
@@ -9,9 +12,9 @@ import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 const { loadEngine, ENGINE_DIR } = require('../helpers/engine.js');
-const { plain, lcg } = require('../helpers/spring-rows.js');
+const { plain, lcg } = require('../helpers/rounds.js');
 const { pinTheme } = require('../helpers/plan.js');
-const { unpick } = require('../helpers/booking.js');
+const { unpick, toRound } = require('../helpers/booking.js');
 
 const Dopa = loadEngine();
 const U = Dopa.engine;
@@ -41,7 +44,12 @@ function run(E, s, stop) {
 }
 const at = (D, seed, phase) => run(D.engine, D.engine.create({ seed }), (x) => x.phase === phase);
 const singerOf = (s, id) => s.singers.find((x) => x.id === id);
-const picksOf = (s) => s.booking.rows.flatMap((r) => r.picks);
+const ROUNDS = ['booking', 'summer', 'trend'];
+const openAt = (D, seed, round) => toRound(D.engine, D.engine.create({ seed }), round); // 今年の出演交渉の回を開いたところ
+const cardsOf = (s) => U.view(s).booking.rows.flatMap((r) => r.cards);
+const ratingsOf = (s) => Object.fromEntries(cardsOf(s).map((c) => [c.singerId, c.rating]));
+// いま決まっている歌手（前の回で声をかけた歌手と、いま選んでいる歌手）
+const picksOf = (s) => s.bookings.map((b) => b.singerId).concat(s.booking.rows.flatMap((r) => r.picks));
 // 札を n 回くじで押した出演交渉
 function shaken(E, s, seed, n) {
   const rand = lcg(seed);
@@ -61,33 +69,22 @@ const stateOf = (v, line) => (r6(v) >= r6(line) ? 'ok' : r6(v) >= r6(line * F.ha
 // (1) 口の形と場面・純粋（完了条件1）
 // ---------------------------------------------------------------------------
 
-test('(1) board は出演交渉の選ぶ場面と打診だけ。ほかの場面と、回したあとは null。形は docs/api.md 12.11 のとおり', () => {
+test('(1) board は出演交渉（3回とも。選ぶ場面）と打診で出て、出演交渉・打診でない場面では null。見込みは決まりの幅の整数、世代の升は7つ', () => {
   const seen = new Set();
   for (let seed = 1; seed <= 4; seed += 1) {
     for (let s = U.create({ seed }); s.phase !== 'ending' && s.year <= 2; s = step(U, s, U.actions(s)[0])) {
       const b = U.board(s);
-      const spring = s.phase === 'booking' && s.booking.stage === 'pick';
-      assert.equal(b !== null, spring || s.phase === 'offer', `${s.phase} ${s.booking && s.booking.stage}`);
-      seen.add(s.phase === 'booking' ? s.booking.stage : s.phase);
+      const picking = s.phase === 'booking' && s.booking.stage === 'pick';
+      if (picking || s.phase === 'offer') assert.ok(b, s.phase);
+      if (!['booking', 'offer'].includes(s.phase)) assert.equal(b, null, s.phase); // 回したあと（spun）は T-735 で出るようになる
+      seen.add(s.phase === 'booking' ? `${s.booking.round} ${s.booking.stage}` : s.phase);
       if (!b) continue;
-      assert.deepEqual(Object.keys(b), ['chance', 'target', 'mid', 'low', 'high', 'gens', 'fills', 'cards']);
       assert.ok(Number.isInteger(b.chance) && b.chance >= F.chance[0] && b.chance <= F.chance[1]);
-      assert.equal(b.target, s.target);
       assert.deepEqual(plain(b.gens.map((g) => [g.key, g.label])), GENS.map((k) => [k, k.slice(1)]));
       for (const g of b.gens) assert.ok(['ok', 'half', 'no'].includes(g.state));
-      assert.equal(b.mid, r1(b.mid));
-      if (spring) assert.ok(b.low === r1(b.low) && b.high === r1(b.high) && b.low <= b.mid && b.mid <= b.high, JSON.stringify([b.low, b.mid, b.high]));
-      else assert.deepEqual([b.low, b.high], [null, null], '秋は当たりがもう決まっている');
-      const cards = spring ? s.booking.rows.flatMap((r) => r.cards.map((c) => c.singerId)) : Dopa.cards.asks(s).map((x) => x.id);
-      assert.deepEqual(Object.keys(b.cards).sort(), plain(cards).sort());
-      for (const c of Object.values(b.cards)) {
-        assert.deepEqual(Object.keys(c), ['rating', 'hitRating']);
-        assert.equal(c.rating, r1(c.rating));
-        if (!spring) assert.equal(c.hitRating, null);
-      }
     }
   }
-  for (const k of ['pick', 'spun', 'offer', 'show', 'stage', 'plan']) assert.ok(seen.has(k), k);
+  for (const k of [...ROUNDS.flatMap((r) => [`${r} pick`, `${r} spun`]), 'offer', 'show', 'stage', 'plan']) assert.ok(seen.has(k), k);
 });
 
 test('(1) board は state を書き換えず、本筋の乱数を引かず、2回呼んで同じ。board を呼びながら遊んでも、呼ばないプレイと一字も同じ', () => {
@@ -274,37 +271,24 @@ test('(3) 目標を上げると見込みは下がり、下げると上がる。�
 // (4) 世代の升・札の数（完了条件4）
 // ---------------------------------------------------------------------------
 
-test('(4) gens・fills・reach・fit・cost は、素の reach と札の数から数え直したものと同じ（seed 1〜100。札をくじで押した選び方でも）', () => {
+test('(4) 3回とも、gens・reach・cost は、素の reach と札の数から数え直したものと同じ（前の回で声をかけた歌手も数える。seed 1〜100。札をくじで押した選び方でも）', () => {
   const strong = config.show.fatigue.strongAt;
-  const seen = { ok: 0, half: 0, no: 0, fills: 0, fit: 0 };
-  for (let seed = 1; seed <= 100; seed += 1) {
-    const s = shaken(U, at(Dopa, seed, 'booking'), seed, seed % 7);
+  const seen = { ok: 0, half: 0, no: 0 };
+  for (let seed = 1; seed <= 100; seed += 1) for (const round of ROUNDS) {
+    const s = shaken(U, openAt(Dopa, seed, round), seed, seed % 7);
     const b = U.board(s);
-    const v = U.view(s);
     const chosen = picksOf(s);
     const line = (config.show.shortfall.need * Math.max(6, chosen.length)) / 8;
     const cover = GENS.map((k, g) => sum(chosen.map((id) => singerOf(s, id).reach[g])));
     const states = cover.map((x) => stateOf(x, line));
-    assert.deepEqual(plain(b.gens.map((g) => g.state)), states, `seed ${seed}`);
+    assert.deepEqual(plain(b.gens.map((g) => g.state)), states, `seed ${seed} ${round}`);
     states.forEach((x) => (seen[x] += 1));
-    const cards = v.booking.rows.flatMap((r) => r.cards);
-    const fills = {};
-    for (const c of cards.filter((x) => !x.picked)) {
-      const keys = GENS.filter((k, g) => states[g] === 'no' && singerOf(s, c.singerId).reach[g] >= strong);
-      if (keys.length) fills[c.singerId] = keys;
-    }
-    assert.deepEqual(plain(b.fills), fills, `seed ${seed}`);
-    seen.fills += Object.keys(fills).length;
-    for (const c of cards) {
-      const tier = config.booking.tiers.find((t) => t.key === c.tier);
+    for (const c of cardsOf(s)) {
       assert.deepEqual(plain(c.reach), plain(singerOf(s, c.singerId).reach).map((x) => (x >= strong ? 'strong' : x >= F.some ? 'some' : 'none')));
       assert.equal(c.cost, r1(c.deposit + c.rest));
-      assert.equal(c.fit, c.prob > 0 && (c.prob > tier.prob || c.value > tier.value));
-      if (c.fit) seen.fit += 1;
-      assert.equal(b.cards[c.singerId].hitRating === null, c.prob === 0);
     }
   }
-  assert.ok(seen.ok > 100 && seen.half > 50 && seen.no > 20 && seen.fills > 20 && seen.fit > 100, JSON.stringify(seen));
+  assert.ok(seen.ok > 100 && seen.half > 50 && seen.no > 20, JSON.stringify(seen));
 });
 
 test('(4) 世代の升：届き方の合計が線ちょうどなら ○（小数の誤差で △ にならない。T-730）', () => {
@@ -318,58 +302,55 @@ test('(4) 世代の升：届き方の合計が線ちょうどなら ○（小数
   assert.deepEqual(plain(U.board(x, []).gens.map((g) => g.state)), GENS.map(() => 'ok'));
 });
 
-test('(4) 札の予想は、どの札を選んでも変わらない。当たったときは、その札の上乗せだけ高い（当たった歌手の時間が裏番組に取られない年は、それより高い）', () => {
-  let guarded = 0;
-  for (let seed = 1; seed <= 25; seed += 1) {
-    const s = at(Dopa, seed, 'booking');
-    const cards = plain(U.board(s).cards);
-    for (const x of [unpick(U, s), shaken(U, s, seed, 5), step(U, s, { type: 'pickTactic', tactic: 'big' })]) assert.deepEqual(plain(U.board(x).cards), cards, `seed ${seed}`);
-    const ura = config.show.rivals.find((r) => r.key === Dopa.plan.rivalOf(s).key)?.ura;
-    for (const c of U.view(s).booking.rows.flatMap((r) => r.cards)) {
-      if (!c.prob) continue;
-      const gain = cards[c.singerId].hitRating - cards[c.singerId].rating;
-      if (ura && ura.guard === 'hit') guarded += gain > c.value + 0.3 ? 1 : 0;
-      else assert.ok(near(gain, c.value, 0.1 + 1e-9), `seed ${seed} ${c.singerId}：${gain} ${c.value}`);
-      assert.ok(gain >= c.value - 0.1 - 1e-9);
-    }
+test('(4) 札の予想は、どの札を選んでも変わらない（3回とも。開いたときに1回だけ決まる）。当たりの確率・上乗せの数にもよらない', () => {
+  for (let seed = 1; seed <= 25; seed += 1) for (const round of ROUNDS) {
+    const s = openAt(Dopa, seed, round);
+    const want = ratingsOf(s);
+    assert.ok(Object.values(want).every((x) => x === r1(x) && x > 0));
+    for (const x of [unpick(U, s), shaken(U, s, seed, 5)]) assert.deepEqual(ratingsOf(x), want, `seed ${seed} ${round}`);
+    // 当たりの確率・上乗せの違うエンジンでも、同じ札なら同じ予想（当たりは入れない）
+    const D = engineWith((c) => c.booking.tiers.forEach((t) => Object.assign(t, { prob: 0.5, value: 20 })));
+    assert.deepEqual(plain(D.forecast.ratings(s)), plain(Dopa.forecast.ratings(s)), `seed ${seed} ${round}`);
   }
-  assert.ok(guarded > 10, `${guarded}`);
 });
 
 test('(4) 札の予想：同じ歌手なら後ろの枠ほど高く、同じ枠なら世代に広く届く人気の歌手ほど高い。全世代に届いているときの数（取りこぼしで下げない）', () => {
   const s = at(Dopa, 3, 'booking');
-  const rate = Dopa.show.rater(s);
+  const usual = { gap: F.gap, stage: [] };
+  const rate = Dopa.show.rater(s, usual);
   for (const x of s.singers) {
     // イベント枠・トリの持ち味などの効き目のない位置どうし
-    const list = [0, 1, 2, 3, 4].map((i) => rate(x, i, 0));
+    const list = [0, 1, 2, 3, 4].map((i) => rate(x, i));
     for (let i = 1; i < list.length; i += 1) assert.ok(list[i] > list[i - 1], `${x.id} ${list}`);
     const more = Object.assign({}, x, { popularity: x.popularity + 10, reach: x.reach.map((v) => Math.min(1, v + 0.2)) });
-    assert.ok(rate(more, 4, 0) > rate(x, 4, 0) || rate(Object.assign({}, more, { id: 'z' }), 4, 0) > rate(x, 4, 0));
+    assert.ok(rate(more, 4) > rate(x, 4));
   }
   // 選び方を変えて取りこぼしを大きくしても同じ
   const hole = Object.assign({}, s, { cast: [] });
-  assert.equal(Dopa.show.rater(hole)(s.singers[0], 3, 0), rate(s.singers[0], 3, 0));
+  assert.equal(Dopa.show.rater(hole, usual)(s.singers[0], 3), rate(s.singers[0], 3));
 });
 
 // T-730（D-092 (2)「札の『予想』は、本番のその枠の数字とそろえる」）
-test('(4) 札の予想は、本番のその枠の数字とそろう：その枠で歌った組の、歌うあいだの平均との差が、枠ごとに平均 ±1.0 ポイント以内（穴のない年。春の当たりなし・当たり、秋の決めていない位置。主ボタンだけ・seed 1〜300・3年目まで）', () => {
+test('(4) 札の予想は、本番のその枠の数字とそろう：その枠で歌った組の、歌うあいだの平均との差が、枠ごとに平均 ±1.0 ポイント以内（穴のない年。出演交渉の3回の当たりなし・当たり（当たりは札の上乗せを足して比べる）、10月の決めていない位置。主ボタンだけ・seed 1〜300・3年目まで）', () => {
   const seen = {};
   for (let seed = 1; seed <= 300; seed += 1) {
     let spring = null;
     let autumn = null;
     for (let s = U.create({ seed }); s.phase !== 'ending' && s.year <= 3; ) {
-      if (s.phase === 'booking' && s.booking.stage === 'pick') [spring, autumn] = [U.board(s).cards, null];
-      if (s.phase === 'offer' && !autumn) autumn = U.board(s, []).cards;
+      if (s.phase === 'booking' && s.booking.stage === 'pick') [spring, autumn] = [Object.assign(s.booking.round === 'booking' ? {} : spring, ratingsOf(s)), null];
+      if (s.phase === 'offer' && !autumn) autumn = Object.fromEntries(Object.entries(U.board(s, []).cards).map(([id, c]) => [id, c.rating]));
       const r = U.apply(s, U.actions(s)[0]);
       const e = r.events.find((x) => x.type === 'performed');
       if (e && s.show.total === NEED && Dopa.show.shortfallFactor(s) === 1) {
         const booked = s.bookings.find((b) => b.singerId === e.singerId);
         const place = Dopa.show.placeKeys(NEED)[e.index];
-        const card = (booked ? spring : autumn)[e.singerId];
+        const rating = (booked ? spring : autumn)[e.singerId];
+        // 当たった歌手の時間が裏番組に取られない年は、当たりの得が札の上乗せより大きいので、当たった組は見ない
+        const guard = booked && booked.hit && config.show.rivals.find((x) => x.key === Dopa.plan.rivalOf(s).key)?.ura.guard === 'hit';
         const c = s.cast.find((x) => x.id === e.singerId);
-        if (card && (booked ? booked.slot : c.place) === place) {
+        if (rating !== undefined && !guard && (booked ? booked.slot : c.place) === place) {
           const key = `${booked ? (booked.hit ? '春・当たり' : '春') : '秋'} ${place}`;
-          (seen[key] = seen[key] || []).push(sum(e.curve.map((p) => p.us)) / e.curve.length - (booked && booked.hit ? card.hitRating : card.rating));
+          (seen[key] = seen[key] || []).push(sum(e.curve.map((p) => p.us)) / e.curve.length - rating - (booked ? booked.boost : 0));
         }
       }
       s = r.state;
@@ -383,17 +364,17 @@ test('(4) 札の予想は、本番のその枠の数字とそろう：その枠�
 
 test('(4) はじめの2組の札の予想は、歌うことになる枠の数：人気のいちばん低い札は1組目、高い札は2組目、まん中は2つの平均', () => {
   for (let seed = 1; seed <= 15; seed += 1) {
-    const s = at(engineWith((c) => c.sponsor.options.forEach((x) => (x.binds = []))), seed, 'booking');
+    const s = openAt(engineWith((c) => c.sponsor.options.forEach((x) => (x.binds = []))), seed, 'summer');
     const cards = s.booking.rows.find((r) => r.key === 'openers').cards.map((c) => singerOf(s, c.singerId)).sort((a, b) => b.popularity - a.popularity);
     if (cards.length < 3) continue;
-    const shown = U.board(s).cards;
+    const shown = ratingsOf(s);
     // どの札にも同じだけ付く分（接戦・目玉・演出）を外して、枠のちがいを見る
     const rate = Dopa.show.rater(s, { gap: F.gap, stage: [] });
-    const gain = (x, of) => shown[x.id].rating - of;
-    const [high, mid, low] = [gain(cards[0], rate(cards[0], 1, 0)), gain(cards[1], (rate(cards[1], 0, 0) + rate(cards[1], 1, 0)) / 2), gain(cards[2], rate(cards[2], 0, 0))];
+    const gain = (x, of) => shown[x.id] - of;
+    const [high, mid, low] = [gain(cards[0], rate(cards[0], 1)), gain(cards[1], (rate(cards[1], 0) + rate(cards[1], 1)) / 2), gain(cards[2], rate(cards[2], 0))];
     const stages = config.stage.options.map((o) => o.effect.value);
     for (const x of [high, mid, low]) assert.ok(x >= -0.051 && x <= sum(stages) + 0.051, `seed ${seed}：${[high, mid, low]}`);
-    assert.ok(rate(cards[0], 1, 0) > rate(cards[0], 0, 0) + 0.5);
+    assert.ok(rate(cards[0], 1) > rate(cards[0], 0) + 0.5);
   }
 });
 
