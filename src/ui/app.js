@@ -142,7 +142,8 @@
     var start = 0;
     for (var i = 0; i < s.length - 1; i++) {
       var ch = s.charAt(i);
-      var cut = PHRASE_END.indexOf(ch) >= 0 ||
+      // 区切りの字が続くとき（「（30%）。」）は、最後の字のうしろで切る（行の頭に「。」が来ないように）
+      var cut = (PHRASE_END.indexOf(ch) >= 0 && PHRASE_END.indexOf(s.charAt(i + 1)) < 0) ||
         (PHRASE_PARTICLE.indexOf(ch) >= 0 && i > 0 && !isKana(s.charAt(i - 1)) && !isKana(s.charAt(i + 1)) && PHRASE_END.indexOf(s.charAt(i + 1)) < 0);
       if (cut) {
         parts.push(s.slice(start, i + 1));

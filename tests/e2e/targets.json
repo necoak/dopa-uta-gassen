@@ -165,6 +165,10 @@
  },
  {
   "screen": "booking",
+  "preset": "finale-hit"
+ },
+ {
+  "screen": "booking",
   "preset": "all-hit"
  },
  {
