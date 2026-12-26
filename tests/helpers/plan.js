@@ -15,6 +15,7 @@ function pinTheme(c, id) {
   for (const a of c.plan.airs) a.themes = [id];
   c.plan.themes.find((t) => t.id === id).need = 0;
   c.plan.bonus.repeat = 0;
+  c.sim.balanced.themeWorth = {}; // T-723：sim の balanced が、企画ごとの強さ（表の数）でほかの企画を選ばないように
   return c;
 }
 

@@ -422,7 +422,7 @@ test('ほかの場面で選べる歌手も3人まで（企画書16.8）：ケチ
   assert.equal(config.cut.singerOptions, 3);
   assert.equal(config.trouble.substitute.candidates, 3);
   let cuts = 0;
-  for (let seed = 1; seed <= 30; seed += 1) {
+  for (let seed = 1; seed <= 60; seed += 1) {
     const s = plain(toPhase(OPEN.engine, start(OPEN.engine, seed), 'stage'));
     s.money.meeting -= 40;
     const opts = OPEN.money.cutOptions(s).filter((o) => o.kind === 'singer');
@@ -434,5 +434,5 @@ test('ほかの場面で選べる歌手も3人まで（企画書16.8）：ケチ
     s.trouble = { singerId: s.cast[0].id, team: null, kind: config.trouble.kinds.heavy[0].key };
     assert.ok(OPEN.trouble.candidates(s).length <= 3);
   }
-  assert.ok(cuts >= 20);
+  assert.ok(cuts >= 20, `足場：替えられる年 ${cuts}`);
 });

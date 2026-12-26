@@ -411,7 +411,7 @@ test('(7) 1年の秒数：回した組の数と、はじめの2つがそろっ�
 // (8) 履歴の文と保存
 // ---------------------------------------------------------------------------
 
-test('(8) イベントの名前は「出演交渉」。履歴の行（主な話）に、当たった組の数と上乗せの合計。当たりがなければ前の文', () => {
+test('(8) イベントの名前は「出演交渉」。履歴の行（主な話）に、当たった組の数と上乗せの合計。1組も当たらなければ「どれも外れ」', () => {
   assert.equal(config.events.find((x) => x.key === 'booking').label, '出演交渉');
   let some = 0;
   for (let seed = 1; seed <= 15; seed += 1) {
@@ -425,7 +425,7 @@ test('(8) イベントの名前は「出演交渉」。履歴の行（主な話�
       const hits = s.booking.spins.filter((x) => x.hit);
       const tail = `声がけ料 ${deposit}億円・発表で払う残り ${rest}億円`;
       const n = s.booking.spins.length;
-      assert.equal(item.text, hits.length ? `${n}組に声をかけ、${hits.length}組が当たり（視聴率の上乗せは合わせて +${r1(sum(hits.map((x) => x.value)))}）。${tail}` : `${n}組に声をかけた（${tail}）`);
+      assert.equal(item.text, hits.length ? `${n}組に声をかけ、${hits.length}組が当たり（視聴率の上乗せは合わせて +${r1(sum(hits.map((x) => x.value)))}）。${tail}` : `${n}組に声をかけ、どれも外れ（${tail}）`);
       assert.equal(item.major, true);
       if (hits.length) some += 1;
     }

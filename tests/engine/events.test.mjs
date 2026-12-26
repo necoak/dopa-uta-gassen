@@ -836,7 +836,8 @@ test('C6・C7：news・guest・cut で、出せる操作はどれも断られず
   for (const E of engines) {
     // T-107：トラブルの抽選が打診を閉じた翌日から入り、本物の config のエンジンの急な話の起き方が変わった（シード 1〜12 では 0 回になった）。
     // 急な話の画面を5回より多く通る（このテストが guest を見ている）ように、シードを 24 まで回す
-    for (let seed = 1; seed <= 24; seed += 1) {
+    // T-723：予算会議の額が少し下がり、24 まででは5回になったので、40 まで
+    for (let seed = 1; seed <= 40; seed += 1) {
       const rand = lcg(seed * 101 + 5);
       let s = E.create({ seed });
       for (let i = 0; i < 4000 && s.year === 1; i += 1) {

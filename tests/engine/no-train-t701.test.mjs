@@ -257,14 +257,19 @@ const PLAN_AT_29F7936 = {
 
 const TARGET_M6 = 31.5; // T-708 より前の1年目の目標（producer.targetStart。いまは 33.0）
 
+// T-723 より前の予算会議の当たりやすさ（budgetMeeting.odds の weights）。動いたのは値だけなので、前の値のエンジンで比べる
+const BEFORE_T723 = loadEngine();
+BEFORE_T723.config.budgetMeeting.odds.find((o) => o.key === 'even').weights = [0.3, 0.7, 1, 1.2, 1.8];
+
 test('(5) 乱数の順：企画会議を閉じるまでは、育成スピンを外す前と同じ state', () => {
+  const U = BEFORE_T723.engine;
   for (const [seed, want] of Object.entries(PLAN_AT_29F7936)) {
     // T-721（企画書16.9）：前と同じ3つずつの企画と司会を、前の balanced と同じ選び方（平成リバイバルと、払える中でいちばん高い司会）で決める
-    const p = play(Dopa, offerPlan(U.create({ seed: Number(seed) })), { stop: (x) => x.phase === 'plan' });
+    const p = play(BEFORE_T723, offerPlan(U.create({ seed: Number(seed) })), { stop: (x) => x.phase === 'plan' });
     p.draft = { theme: 'heisei', host: p.draft.host };
     const host = U.view(p).plan.hosts.find((h) => h.cost <= U.view(p).budget.left - U.view(p).budget.total * config.sim.reserve);
     p.draft.host = host.id;
-    const s = play(Dopa, U.apply(p, { type: 'proceed' }).state, { stop: (x) => x.phase === 'year' });
+    const s = play(BEFORE_T723, U.apply(p, { type: 'proceed' }).state, { stop: (x) => x.phase === 'year' });
     dropPlan(s);
     assert.equal(s.day, d(5, 12));
     assert.equal(s.rng, want.rng, `seed ${seed}`);

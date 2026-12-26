@@ -827,7 +827,9 @@
     const spun = entries.filter((b) => b.prob > 0).length; // T-722：企画の決まりで回さない組があれば、回した組の数も
     const flat = Dopa.plan.hitBonus(state, state.hitCount);
     const bonus = flat && flat.got ? Dopa.calendar.fill(texts.bookingBonus, { value: flat.value }) : '';
-    const text = !hits.count ? texts.booking : spun === entries.length ? texts.bookingHit : hits.count < spun ? texts.bookingHitSome : texts.bookingHitAll;
+    const all = spun === entries.length;
+    const miss = !spun ? texts.booking : all ? texts.bookingMiss : texts.bookingMissSome;
+    const text = !hits.count ? miss : all ? texts.bookingHit : hits.count < spun ? texts.bookingHitSome : texts.bookingHitAll;
     const summary = Dopa.calendar.fill(text, { count: entries.length, deposit: t.deposit, rest: t.rest, spun, hits: hits.count, boost: hits.total, bonus });
     closeEvent(state, events, { kind: 'money', summary, delta: -Dopa.money.round(t.deposit + t.rest), extra });
   }

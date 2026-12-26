@@ -156,7 +156,7 @@ test('(1) ケチ進行で局アナに替えると、どの司会の効き目も�
 // (2) 空気・去年と同じ（企画書16.9「空気に合う企画は、番組全体に上乗せ」「去年と同じだと飽きられる」。完了条件2）
 // ---------------------------------------------------------------------------
 
-test('(2) 空気に合う企画は、番組全体にちょうど札の数（+1）、去年と同じ企画は −1。両方なら打ち消す。世代の取りこぼしで減らない', () => {
+test('(2) 空気に合う企画は、番組全体にちょうど札の数（+0.5）、去年と同じ企画は −1。両方なら足した数。世代の取りこぼしで減らない', () => {
   const D = engineWith((c) => (quiet(c), noRules(c)));
   const E = D.engine;
   let lacks = 0;
@@ -319,10 +319,10 @@ test('(4) 企画会議の履歴：空気に合う・去年と同じの上乗せ�
     const r = step(E, step(E, step(E, s, { type: 'pickTheme', theme }).state, { type: 'pickHost', host: 'ana' }).state, { type: 'proceed' });
     return r.events.find((e) => e.type === 'eventClosed').summary;
   };
-  assert.equal(text('tear', null), '企画「涙と感動の名曲」・司会は局アナ（若手）（今年の空気に合う +1）');
+  assert.equal(text('tear', null), '企画「涙と感動の名曲」・司会は局アナ（若手）（今年の空気に合う +0.5）');
   assert.equal(text('heisei', null), '企画「平成リバイバル」・司会は局アナ（若手）');
   assert.equal(text('heisei', 'heisei'), '企画「平成リバイバル」・司会は局アナ（若手）（去年と同じ −1）');
-  assert.equal(text('tear', 'tear'), '企画「涙と感動の名曲」・司会は局アナ（若手）（今年の空気に合う +1・去年と同じ −1）');
+  assert.equal(text('tear', 'tear'), '企画「涙と感動の名曲」・司会は局アナ（若手）（今年の空気に合う +0.5・去年と同じ −1）');
 });
 
 test('(4) 出演交渉の履歴：回さない組のある年は、回した組の数が分かる。かっこの中を省いても意味が変わらない。「○組以上」に届いた年は全体の上乗せも', () => {
@@ -336,10 +336,12 @@ test('(4) 出演交渉の履歴：回さない組のある年は、回した組�
     return { spun, text: step(E, s, { type: 'proceed' }).events.find((e) => e.type === 'eventClosed').summary };
   };
   assert.deepEqual([closed('finale', 1).spun, short(closed('finale', 1).text)], [1, '6組に声をかけ、回した1組が当たり']);
-  assert.equal(short(closed('finale', 0).text), '6組に声をかけた');
+  assert.equal(short(closed('finale', 0).text), '6組に声をかけ、回した1組は外れ');
+  assert.match(closed('finale', 0).text, /^6組に声をかけ、回した1組は外れ（声がけ料 [\d.]+億円・発表で払う残り [\d.]+億円）$/);
+  assert.equal(short(closed('open', 0).text), '6組に声をかけ、どれも外れ');
   assert.equal(short(closed('open', 3).text), '6組に声をかけ、3組が当たり');
   assert.ok(!closed('all', 3).text.includes('番組全体'));
-  assert.match(closed('all', 4).text, /^6組に声をかけ、4組が当たり（視聴率の上乗せは合わせて \+[\d.]+・番組全体に \+2）。声がけ料/);
+  assert.match(closed('all', 4).text, /^6組に声をかけ、4組が当たり（視聴率の上乗せは合わせて \+[\d.]+・番組全体に \+1\.5）。声がけ料/);
   // 大穴まつりで本命を混ぜると、回すのは残りだけ
   const D = engineWith((c) => (quiet(c), pinTheme(c, 'longshot')));
   const E = D.engine;
@@ -367,8 +369,8 @@ test('(4) showStarted.extras：空気・○組以上・裏番組は { kind, id: 
     }
     const texts = plain(E.view(s).show.extras);
     assert.ok(texts.every((x) => !/[{}]|undefined|NaN/.test(x)), texts.join());
-    assert.equal(texts.includes('4組以上当たった（全体 +2）'), s.hitCount >= 4);
-    assert.ok(texts.includes('今年の空気に合う企画（全体 +1）'));
+    assert.equal(texts.includes('4組以上当たった（全体 +1.5）'), s.hitCount >= 4);
+    assert.ok(texts.includes('今年の空気に合う企画（全体 +0.5）'));
     const grouped = ['lastStage', 'surged', 'hit'];
     assert.equal(texts.length, started.extras.filter((x) => !grouped.includes(x.kind)).length + grouped.filter((k) => started.extras.some((x) => x.kind === k)).length);
   }

@@ -329,8 +329,8 @@ test('演出の発注：選んだあとの残りで買えるものだけ canPick
   // （T-121：代金を config で動かしたので、残りを固定の 2.7億（LED 1.5 ＋ オーケストラ 1.2 のころの値）から代金の和に直した。見ていることは同じ）
   const LEFT = r1(stageOf('led').cost + stageOf('orch').cost);
   // T-617（企画書15.2a）：最初の顔ぶれが名物歌手になり乱数の順が変わって、seed 12 の予算会議の額（4億）が残りの 4.5億に届かなくなったので、
-  // 届く seed 15（5億）にした（足場。見ていることは同じ）
-  let s = stageWithLeft(15, LEFT);
+  // 届く seed 15（5億）にした（足場。見ていることは同じ）。T-723：予算会議の額が動いたので seed 11（6億）
+  let s = stageWithLeft(11, LEFT);
   let v = U.view(s);
   assert.equal(v.stage.restAfter, LEFT);
   assert.deepEqual(plain(v.stage.options.map((o) => [o.id, o.name, o.cost, o.effect, o.picked])), config.stage.options.map((o) => [o.id, o.name, o.cost, o.effectText, false]));
@@ -357,12 +357,12 @@ test('演出の発注：選んだあとの残りで買えるものだけ canPick
   v = U.view(s);
   assert.equal(v.stage.restAfter, r1(LEFT - stageOf('orch').cost));
   assert.ok(v.stage.options.find((o) => o.id === 'drone').canPick);
-  assert.equal(v.budget.spent, U.view(stageWithLeft(15, LEFT)).budget.spent, '選んでいるあいだは、まだ使ったお金に入らない');
+  assert.equal(v.budget.spent, U.view(stageWithLeft(11, LEFT)).budget.spent, '選んでいるあいだは、まだ使ったお金に入らない');
 });
 
 test('演出の発注：proceed で代金が使ったお金に入る。eventClosed の delta −代金、履歴にお金の行。0個なら予算は変わらず delta 0', () => {
   // T-105 から、打診の出演料で残りが減るので、演出の発注を開いたときの残りを決めて始める（花火とドローンが買える額）
-  let s = stageWithLeft(13, 3.0);
+  let s = stageWithLeft(11, 3.0);
   const before = U.view(s).budget;
   s = U.apply(s, { type: 'toggleStage', stage: 'fire' }).state;
   s = U.apply(s, { type: 'toggleStage', stage: 'drone' }).state;
@@ -381,7 +381,7 @@ test('演出の発注：proceed で代金が使ったお金に入る。eventClos
   assert.deepEqual(plain(v.budget.lines.filter((x) => x.key === 'stage')), ['fire', 'drone'].map((id) => ({ key: 'stage', label: config.money.lineLabels.stage.replace('{name}', stageOf(id).name), value: -stageOf(id).cost })));
   assert.deepEqual(plain(r.state.choices.stage), ['fire', 'drone']);
 
-  const none = U.apply(stageWithLeft(13, 3.0), { type: 'proceed' });
+  const none = U.apply(stageWithLeft(11, 3.0), { type: 'proceed' });
   assert.equal(none.events[0].delta, 0);
   assert.equal(none.events[0].summary, config.feedTexts.stageNone);
   assert.equal(none.events[1].items[0].delta, null);

@@ -133,16 +133,16 @@ test('(1) 裏番組：目玉はその年いちばん強い局（本番の他局�
 test('(2) 企画9つ・司会7人の文は、決まりの数と同じ（数を2か所に書かない）。どの空気にも、いつでも出せる企画がある', () => {
   const text = (list, key) => Object.fromEntries(list.map((x) => [x.id, Dopa.plan.textOf(x, key)]));
   assert.deepEqual(text(P.themes, 'big'), {
-    tear: '演歌×2', heisei: '平成×2', next: '初出場2倍', finale: '大トリ×3', longshot: '大穴30%', open: 'はじめ2倍', all: '4組で+2', rivalry: '接戦×1.5', set: '演出 半額',
+    tear: '演歌×2', heisei: '平成×2', next: '初出場2倍', finale: '大トリ×4', longshot: '大穴30%', open: 'はじめ2倍', all: '4組で+1.5', rivalry: '接戦×1.5', set: '演出 半額',
   });
   assert.deepEqual(text(P.themes, 'text'), {
     tear: '演歌・歌謡曲の歌手は、当たりの上乗せが2倍',
-    heisei: '90年代・2000年代の歌手は、当たりの上乗せが2倍',
+    heisei: '90〜2010年代の歌手は、当たりの上乗せが2倍',
     next: '初出場の歌手は、当たりの確率が2倍',
-    finale: '大トリは、当たりの確率が2倍・上乗せが3倍。ほかの枠は当たりなし',
+    finale: '大トリは、当たりの確率が3倍・上乗せが4倍。ほかの枠は当たりなし',
     longshot: '大穴の当たりの確率が2倍（30%）。本命は当たりなし',
-    open: 'はじめの2組は、当たりの確率が2倍',
-    all: '4組以上当たると、番組全体に +2',
+    open: 'はじめの2組は、当たりの確率が2倍・上乗せが2倍',
+    all: '4組以上当たると、番組全体に +1.5',
     rivalry: '朱組と銀組の接戦の上乗せが1.5倍',
     set: '演出の代金が半額',
   });
@@ -150,7 +150,7 @@ test('(2) 企画9つ・司会7人の文は、決まりの数と同じ（数を2�
     big: '全体 +1.5', actress: '50代以上 +2', idol: '10〜30代 +3', doku: '35%で全体 +4、外れで −1', pop: '全体 +0.7', twin: '接戦の上乗せ ×1.25', ana: '上乗せなし',
   });
   // config の文には数字を書かない（{…} だけ）。年代の字だけは名前
-  for (const x of P.themes) for (const k of ['big', 'text', 'note', 'oddsNote']) assert.ok(!/\d/.test(x[k].replace(/(90|2000)年代|はじめの2組/g, '').replace(/1回だけ/, '')), `${x.id} ${k}：${x[k]}`);
+  for (const x of P.themes) for (const k of ['big', 'text', 'note', 'oddsNote']) assert.ok(!/\d/.test(x[k].replace(/90〜2010年代|はじめの2組/g, '').replace(/1回だけ/, '')), `${x.id} ${k}：${x[k]}`);
   // 数を変えれば文も変わる
   const D = engineWith((c) => {
     const rule = (id, i = 0) => c.plan.themes.find((t) => t.id === id).rules[i];
@@ -205,8 +205,8 @@ test('(3) 企画会議の「この企画の年の出演交渉」：企画ごと�
   assert.deepEqual(at('tear'), [[0.7, 2, true], [0.4, 5, true], [0.15, 16, true]]);
   assert.deepEqual(at('heisei'), at('tear'));
   assert.deepEqual(at('next'), [[0.95, 1, true], [0.8, 2.5, true], [0.3, 8, true]], '確率の上限は 0.95');
-  assert.deepEqual(at('open'), at('next'));
-  assert.deepEqual(at('finale'), [[0.95, 3, true], [0.8, 7.5, true], [0.3, 24, true]]);
+  assert.deepEqual(at('open'), [[0.95, 2, true], [0.8, 5, true], [0.3, 16, true]]);
+  assert.deepEqual(at('finale'), [[0.95, 4, true], [0.95, 10, true], [0.45, 32, true]]);
   assert.deepEqual(at('longshot'), [[0, 0, true], [0.4, 2.5, false], [0.3, 8, true]]);
   for (const id of ['all', 'rivalry', 'set']) assert.deepEqual(at(id), base, id);
 });
@@ -310,7 +310,7 @@ test('(3) 札に出した確率どおりに当たる（どの企画でも4000回
 });
 
 // ---------------------------------------------------------------------------
-// (4) hits：全員が主役（企画書16.9「4組以上当たると、番組全体に +2」。完了条件4）
+// (4) hits：全員が主役（企画書16.9「4組以上当たると、番組全体に +1.5」。完了条件4）
 // ---------------------------------------------------------------------------
 
 // 当たりの数を n にした、回したあとの state（足場）
@@ -321,14 +321,14 @@ function withHits(D, seed, n) {
   return s;
 }
 
-test('(4) 全員が主役：届けば番組全体（歌の前から最後まで）の数字がちょうど +2。世代の取りこぼしで減らない。3組なら 0', () => {
+test('(4) 全員が主役：届けば番組全体（歌の前から最後まで）の数字がちょうど +1.5。世代の取りこぼしで減らない。3組なら 0', () => {
   const D = pinned('all');
   const E = D.engine;
   for (let seed = 1; seed <= 6; seed += 1) {
     const curve = (n) => {
       const s = withHits(D, seed, n);
       const v = E.view(s).booking;
-      assert.deepEqual(plain(v.bonus), { need: 4, value: 2, got: n >= 4 });
+      assert.deepEqual(plain(v.bonus), { need: 4, value: 1.5, got: n >= 4 });
       const show = run(E, step(E, s, { type: 'proceed' }).state, (x) => x.phase === 'show');
       for (const b of show.bookings) Object.assign(b, { hit: false, boost: 0 }); // 組ごとの上乗せは外して、番組全体の分だけを見る
       show.hitCount = n;
@@ -336,7 +336,7 @@ test('(4) 全員が主役：届けば番組全体（歌の前から最後まで�
       return [show.show.rating].concat(end.show.curve.map((p) => p.us));
     };
     const [a, b, c] = [curve(4), curve(3), curve(6)];
-    a.forEach((us, k) => assert.ok(near(us - b[k], 2, 0.11), `seed ${seed}：${us} − ${b[k]}`));
+    a.forEach((us, k) => assert.ok(near(us - b[k], 1.5, 0.11), `seed ${seed}：${us} − ${b[k]}`));
     assert.deepEqual(c, a, '5組・6組でも同じ');
   }
   // ほかの企画では bonus は null で、何組当たっても足さない
@@ -357,13 +357,13 @@ test('(4) 当たった歌手があとで来られなくなっても、番組全�
   const r = step(E, s, { type: 'releaseBooking', singerId: id }).state;
   assert.equal(r.bookings.filter((b) => b.hit).length, 3);
   assert.equal(D.booking.boostOf(r, id), 0);
-  assert.deepEqual(hitsPart(r), [2]);
+  assert.deepEqual(hitsPart(r), [1.5]);
   const next = run(E, r, (x) => x.phase === 'show');
   assert.equal(next.hitCount, 4);
   // 降板でも同じ
   const gone = plain(next);
   D.booking.drop(gone, gone.bookings.find((b) => b.hit).singerId);
-  assert.deepEqual(hitsPart(gone), [2]);
+  assert.deepEqual(hitsPart(gone), [1.5]);
 });
 
 // ---------------------------------------------------------------------------

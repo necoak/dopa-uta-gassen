@@ -566,7 +566,7 @@ test('(7) view.booking と singers[].booked の形（docs/api.md 12.9）。phase
   assert.deepEqual(Object.keys(v.booking), ['stage', 'tiers', 'bonus', 'rows', 'spins', 'hits', 'demands', 'slots', 'totals', 'leftAfter', 'breaks', 'leftAfterBreaks', 'recommended', 'blockers']);
   assert.deepEqual([v.booking.stage, v.booking.spins, v.booking.hits], ['pick', null, null]);
   assert.deepEqual(plain(v.booking.tiers), config.booking.tiers.map((t) => ({ key: t.key, label: t.label, off: false }))); // T-721（docs/api.md 12.10）
-  assert.deepEqual(plain(v.booking.bonus), { need: 4, value: 2, got: null });
+  assert.deepEqual(plain(v.booking.bonus), { need: 4, value: 1.5, got: null });
   assert.deepEqual(plain(v.booking.slots.map((x) => [x.key, x.index, x.singerId])), [['opener1', 1, b], ['opener2', 2, null], ['midpoint', 4, null], ['feature', 6, null], ['tori', 7, null], ['ootori', 8, a]]);
   const cards = v.booking.rows.flatMap((r) => r.cards);
   for (const [i, x] of v.booking.slots.entries()) {
