@@ -7,8 +7,8 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const { withSpins } = require('../helpers/booking.js');
-const { pinTheme, withPlan } = require('../helpers/plan.js'); // T-721（企画書16.9）
+const { withSpins, toRound } = require('../helpers/booking.js');
+const { withPlan } = require('../helpers/plan.js'); // T-721（企画書16.9）
 const { loadEngine, noBinds } = require('../helpers/engine.js');
 const { cardOf, cardsOf, deal, withCard } = require('../helpers/offer.js'); // T-717：頼めるのは札の歌手だけ（企画書16.8）
 const M6 = require('./fixtures/m6-save.json');
@@ -304,12 +304,14 @@ test('(4) 外した歌手は、翌年は声がけで選べず（理由つき。�
     s = nextYearOf(E, s);
     const here = ids.filter((id) => singerOf(s, id));
     assert.deepEqual(plain(s.grudges), here.map((id) => ({ singerId: id, year: 1 })));
-    s = run(E, s, (x) => x.phase === 'booking');
-    const v = E.view(s).booking;
-    // T-716（企画書16.8）：候補に出ない（前の期待：一覧に出るが、理由つきで選べない）
-    const cards = v.rows.flatMap((r) => r.cards.map((c) => c.singerId));
-    assert.ok(cards.length >= 12 && !cards.some((id) => here.includes(id)) && !Object.values(v.recommended.picks).flat().some((id) => here.includes(id)));
-    for (const id of here) assert.equal(E.apply(s, { type: 'toggleCandidate', singerId: id }).events[0].type, 'rejected');
+    // T-716（企画書16.8）：候補に出ない（前の期待：一覧に出るが、理由つきで選べない）。T-734：5月・8月・9月の3回とも
+    for (const [round, n] of [['booking', 9], ['summer', 3], ['trend', 3]]) {
+      s = toRound(E, s, round);
+      const v = E.view(s).booking;
+      const cards = v.rows.flatMap((r) => r.cards.map((c) => c.singerId));
+      assert.ok(cards.length === n && !cards.some((id) => here.includes(id)) && !Object.values(v.recommended.picks).flat().some((id) => here.includes(id)), `seed ${seed} ${round}`);
+      for (const id of here) assert.equal(E.apply(s, { type: 'toggleCandidate', singerId: id }).events[0].type, 'rejected');
+    }
     s = run(E, s, (x) => x.phase === 'offer');
     for (const id of here) {
       const asked = withCard(QUIET, s, id); // T-717：札にいなければ入れて見る
@@ -479,17 +481,26 @@ test('(6) 早く声をかけた得：声がけ済みの歌手が急上昇して�
   const X = STORM.engine;
   let booked = 0;
   let cast = 0;
-  for (let seed = 1; seed <= 6; seed += 1) {
-    const s0 = run(X, X.create({ seed }), (s) => s.done.includes('booking') && s.phase === 'year');
-    const want = plain(s0.bookings);
-    const fee0 = Object.fromEntries(s0.singers.map((x) => [x.id, x.fee]));
+  for (let seed = 1; seed <= 24; seed += 1) { // T-734：6 → 24（打診から発表までが約35日短くなり、そのあいだの急上昇が減った）
+    // T-734：声がけは3回。それぞれ、閉じたときの額（want）と、そのときの相場（fee0）を覚えておく
+    const want = [];
+    const fee0 = {};
+    const s0 = run(X, X.create({ seed }), (s) => s.done.includes('trend') && s.phase === 'year', (b, a, r) => {
+      for (const x of r.state.bookings) {
+        if (want.some((w) => w.singerId === x.singerId)) continue;
+        want.push(plain(x));
+        fee0[x.singerId] = singerOf(r.state, x.singerId).fee;
+        assert.equal(x.base, fee0[x.singerId], '声をかけた日の相場');
+      }
+    });
     let offered = null;
     const s1 = run(X, s0, (s) => s.phase === 'announce', (b, a, r) => {
       if (b.phase === 'offer' && a.type === 'proceed') offered = plain(b.cast);
       for (const e of r.events) if (e.type === 'surged' && e.fee.after > e.fee.before && offered && offered.some((c) => c.id === e.singerId && !c.booked)) cast += 1;
     });
     booked += want.filter((b) => singerOf(s1, b.singerId).fee > fee0[b.singerId]).length;
-    assert.deepEqual(plain(s1.bookings), want);
+    const byId = (list) => plain(list).sort((x, y) => (x.singerId < y.singerId ? -1 : 1));
+    assert.deepEqual(byId(s1.bookings), byId(want));
     // ケチ進行で替えた歌手（あれば）のほかは、打診を閉じたときのギャラのまま
     const kept = s1.cast.filter((c) => offered.some((q) => q.id === c.id));
     assert.ok(kept.length >= NEED - 3);
@@ -519,7 +530,8 @@ test('(6) 声がけしていない歌手が急上昇すると、打診の提示�
 // (7) イベント枠の印（D-077 (2)）と枠の意味の一言（D-078 (4)）、曲順の位置の名前
 // ---------------------------------------------------------------------------
 
-test('(7) order・show の featureIndex・featureFit、performed の feature：イベント枠の位置で歌う歌手がテーマに合うときだけ true（声がけしたかは見ない）。slotKey は位置の枠、booked は約束の枠', () => {
+// T-734（D-094 (f4)）：効き目の相手は、企画から今年の流行りに替わった
+test('(7) order・show の featureIndex・featureFit、performed の feature：イベント枠の位置で歌う歌手が今年の流行りに合うときだけ true（声がけしたかは見ない）。slotKey は位置の枠、booked は約束の枠', () => {
   const count = { fit: 0, unfit: 0 };
   for (let seed = 1; seed <= 12; seed += 1) {
     let s = toPhase(E, seed, 'order');
@@ -527,7 +539,9 @@ test('(7) order・show の featureIndex・featureFit、performed の feature：�
     const n = s.order.length;
     const check = (v, x) => {
       assert.equal(v.featureIndex, slotAt('feature', n));
-      const fit = E.view(x).singers.find((q) => q.id === x.order[v.featureIndex]).themeFit;
+      const { who } = config.season.trend.kinds.find((k) => k.key === x.season.trend);
+      const at = singerOf(x, x.order[v.featureIndex]);
+      const fit = who.genres ? who.genres.includes(at.genre) : who.gens.some((g) => at.reach[config.generations.findIndex((q) => q.key === g)] >= config.show.fatigue.strongAt);
       assert.equal(v.featureFit, fit);
       v.slots.forEach((q, i) => {
         const key = config.booking.slots.map((k) => k.key).find((k) => slotAt(k, n) === i) || null;
@@ -551,18 +565,18 @@ test('(7) order・show の featureIndex・featureFit、performed の feature：�
   assert.ok(count.fit > 0 && count.unfit > 0, JSON.stringify(count));
 });
 
-test('(7) booking.slots[].note：枠の意味の一言が view にも出る', () => {
-  // T-721（docs/api.md 12.10）：企画に合う相手がいない企画の年は、イベント枠だけ noteFree
-  for (const [theme, free] of [['tear', false], ['open', true]]) {
-    const D = loadEngine();
-    pinTheme(D.config, theme);
-    const v = D.engine.view(toPhase(D.engine, 1, 'booking')).booking;
-    const want = (x) => (free && x.noteFree) || x.note;
-    assert.deepEqual(plain(v.slots.map((x) => x.note)), config.booking.slots.map(want));
-    assert.deepEqual(plain(v.rows.map((x) => x.note)), config.booking.rows.map(want));
+test('(7) booking.slots[].note：枠の意味の一言が、その枠の回（5月・8月・9月）の view に出る。イベント枠の一言は今年の流行り', () => {
+  const E0 = Dopa.engine;
+  const got = { slots: [], rows: [] };
+  for (const key of ['booking', 'summer', 'trend']) {
+    const v = E0.view(toRound(E0, E0.create({ seed: 1 }), key)).booking;
+    got.slots.push(...plain(v.slots.map((x) => [x.key, x.note])));
+    got.rows.push(...plain(v.rows.map((x) => [x.key, x.note])));
   }
-  assert.deepEqual(config.booking.slots.filter((x) => x.noteFree).map((x) => x.key), ['feature']);
+  assert.deepEqual(got.slots.sort(), config.booking.slots.map((x) => [x.key, x.note]).sort());
+  assert.deepEqual(got.rows.sort(), config.booking.rows.map((x) => [x.key, x.note]).sort());
   assert.ok(config.booking.slots.every((x) => typeof x.note === 'string' && x.note.length > 0));
+  assert.ok(config.booking.slots.find((x) => x.key === 'feature').note.includes('流行り')); // T-734：企画に合う相手のいない年の別の一言（noteFree。T-721）は、なくなった
 });
 
 // ---------------------------------------------------------------------------
@@ -683,7 +697,7 @@ test('(10) だれが今年の話題か：その年に急上昇した歌手だけ
       if (year === 1) s = nextYearOf(X, s);
     }
   }
-  assert.ok(seen.booking === 0 && seen.offer > 0 && seen.announce > 0 && seen.order > 0 && seen.show > 0, JSON.stringify(seen));
+  assert.ok(seen.booking > 0 && seen.offer > 0 && seen.announce > 0 && seen.order > 0 && seen.show > 0, JSON.stringify(seen));
   assert.ok(booked > 0 && twice > 0, `${booked} ${twice}`);
 });
 
@@ -772,15 +786,17 @@ test('(10) 本番の理由の行（show.extras）：今年の話題の歌手を�
   assert.deepEqual(plain(E.view(s).show.slots.map((x) => x.surgedBoost).filter((x) => x > 0)), [SURGED.value, SURGED.value + SURGED.closing].map((x) => shown(x, s))); // H-072（T-705）
 });
 
+// T-734：8月・9月の札の予想（rating）は今年の話題の上乗せも数えるので、おすすめのまま歩くと選ぶ歌手が替わりうる。人気の順で選ぶ popular で歩いて比べる
 test('(10) 乱数を引く順は変えない：上乗せを 0 にしたエンジンと、1年目の本番に入るまで同じ state、本番のあとも同じ乱数・出来・得点', () => {
-  const NONE = engineWith((c) => (c.show.surged = { value: 0, closing: 0 })).engine;
+  const N = engineWith((c) => (c.show.surged = { value: 0, closing: 0 }));
+  const walk = (D) => ({ actions: (s) => [D.sim.decide(s, 'popular')], apply: D.engine.apply });
   let differ = 0;
   for (let seed = 1; seed <= 20; seed += 1) {
-    const a = toPhase(Dopa.engine, seed, 'show');
-    const b = toPhase(NONE, seed, 'show');
+    const a = run(walk(Dopa), Dopa.engine.create({ seed }), (s) => s.phase === 'show');
+    const b = run(walk(N), N.engine.create({ seed }), (s) => s.phase === 'show');
     assert.equal(JSON.stringify(a), JSON.stringify(b));
     const x = run(Dopa.engine, a, (s) => s.phase === 'result');
-    const y = run(NONE, b, (s) => s.phase === 'result');
+    const y = run(N.engine, b, (s) => s.phase === 'result');
     assert.equal(x.rng, y.rng);
     assert.deepEqual(plain(x.show.results), plain(y.show.results));
     if (x.order.some((id) => x.surged.includes(id))) {

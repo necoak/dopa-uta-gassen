@@ -10,7 +10,7 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const { loadEngine } = require('../helpers/engine.js');
 const { pinTheme, noRules, offerPlan } = require('../helpers/plan.js');
-const { pickColumn } = require('../helpers/booking.js');
+const { pickColumn, toRound } = require('../helpers/booking.js');
 const tool = await import(new URL('../../tools/sim.mjs', import.meta.url).href);
 
 const Dopa = loadEngine();
@@ -329,34 +329,39 @@ test('(4) 企画会議の履歴：空気に合う・去年と同じの上乗せ�
   assert.equal(text('tear', 'tear'), '企画「涙と感動の名曲」・司会は局アナ（若手）（今年の空気に合う +0.5・去年と同じ −1）');
 });
 
-test('(4) 出演交渉の履歴：回さない組のある年は、回した組の数が分かる。かっこの中を省いても意味が変わらない。「○組以上」に届いた年は全体の上乗せも', () => {
-  const closed = (id, hits) => {
+test('(4) 出演交渉の履歴：回さない組のある年は、回した組の数が分かる。かっこの中を省いても意味が変わらない。「○組以上」に3回の合計で届いた回は全体の上乗せも', () => {
+  // round の回で対抗の列を選んで回し、当たりの数を hits（前の回までの合計は before）にして閉じたときの文
+  const closed = (id, hits, round = 'booking', before = 0) => {
     const D = engineWith((c) => (quiet(c), pinTheme(c, id)));
     const E = D.engine;
-    const s = plain(step(E, pickColumn(E, at(D, 2, 'booking'), 'rival'), { type: 'proceed' }).state);
+    const s = plain(step(E, pickColumn(E, toRound(E, E.create({ seed: 2 }), round), 'rival'), { type: 'proceed' }).state);
     const spun = s.booking.spins.length;
     s.booking.spins.forEach((x, i) => (x.hit = i < hits));
-    s.hitCount = hits;
+    s.hitCount = before + hits;
     return { spun, text: step(E, s, { type: 'proceed' }).events.find((e) => e.type === 'eventClosed').summary };
   };
-  assert.deepEqual([closed('finale', 1).spun, short(closed('finale', 1).text)], [1, '6組に声をかけ、回した1組が当たり']);
-  assert.equal(short(closed('finale', 0).text), '6組に声をかけ、回した1組は外れ');
-  assert.match(closed('finale', 0).text, /^6組に声をかけ、回した1組は外れ（声がけ料 [\d.]+億円・発表で払う残り [\d.]+億円）$/);
-  assert.equal(short(closed('open', 0).text), '6組に声をかけ、どれも外れ');
-  assert.equal(short(closed('open', 3).text), '6組に声をかけ、3組が当たり');
+  assert.deepEqual([closed('finale', 1).spun, short(closed('finale', 1).text)], [1, '3組に声をかけ、回した1組が当たり']);
+  assert.equal(short(closed('finale', 0).text), '3組に声をかけ、回した1組は外れ');
+  assert.match(closed('finale', 0).text, /^3組に声をかけ、回した1組は外れ（声がけ料 [\d.]+億円・発表で払う残り [\d.]+億円）$/);
+  assert.equal(short(closed('open', 0).text), '3組に声をかけ、当たりはなし');
+  assert.equal(short(closed('open', 3).text), '3組に声をかけ、3組が当たり');
+  assert.equal(short(closed('open', 2, 'summer').text), '2組に声をかけ、2組が当たり');
+  assert.equal(short(closed('open', 1, 'trend').text), '1組に声をかけ、1組が当たり');
   assert.ok(!closed('all', 3).text.includes('番組全体'));
-  assert.match(closed('all', 4).text, /^6組に声をかけ、4組が当たり（視聴率の上乗せは合わせて \+[\d.]+・番組全体に \+1\.5）。声がけ料/);
+  assert.ok(!closed('all', 1, 'summer', 2).text.includes('番組全体'));
+  assert.match(closed('all', 1, 'summer', 3).text, /^2組に声をかけ、1組が当たり（視聴率の上乗せは合わせて \+[\d.]+・番組全体に \+1\.5）。声がけ料/);
+  assert.ok(!closed('all', 1, 'trend', 4).text.includes('番組全体'), '届いた回だけに書く');
   // 大穴まつりで本命を混ぜると、回すのは残りだけ
   const D = engineWith((c) => (quiet(c), pinTheme(c, 'longshot')));
   const E = D.engine;
   const s = plain(at(D, 2, 'booking'));
-  s.booking.rows.forEach((r, i) => (r.picks = r.cards.slice(i % 2, (i % 2) + (r.key === 'openers' ? 2 : 1)).map((x) => x.singerId)));
+  s.booking.rows.forEach((r, i) => (r.picks = [r.cards[i ? 1 : 0].singerId]));
   const v = plain(step(E, s, { type: 'proceed' }).state);
   const spun = v.booking.spins.length;
-  assert.ok(spun > 1 && spun < 6);
+  assert.equal(spun, 2);
   v.booking.spins.forEach((x, i) => (x.hit = i < 1));
   v.hitCount = 1;
-  assert.equal(short(step(E, v, { type: 'proceed' }).events.find((e) => e.type === 'eventClosed').summary), `6組に声をかけ、回した${spun}組のうち1組が当たり`);
+  assert.equal(short(step(E, v, { type: 'proceed' }).events.find((e) => e.type === 'eventClosed').summary), '3組に声をかけ、回した2組のうち1組が当たり');
 });
 
 test('(4) showStarted.extras：空気・○組以上・裏番組は { kind, id: null }。view の extras と同じ数の文で、{…} が残らない', () => {
@@ -418,8 +423,8 @@ test('(5) balanced の企画：空気 ＋ 去年と同じ ＋ themeWorth のい�
   assert.ok(near(hostOf('doku').worth, r.prob * r.hit + (1 - r.prob) * r.miss, 0.06), '毒舌芸人の worth は期待値');
 });
 
-// T-730（D-092 (1)。前の期待：balanced は、企画で変わった分 × hitWeight だけ点を足して選ぶ）
-test('(5) 出演交渉：balanced はどの企画の年も作戦の「おすすめ」のまま（企画の決まりは見込みに入っている）。popular は人気の順で、企画の確率・上乗せを変えても同じ選び', () => {
+// T-734：作戦（tactics）がなくなった。balanced がどの組を選ぶか（T-735 で「見込みのいちばん高い組」）は、その式のテストが見る
+test('(5) 出演交渉：popular は人気の順で、企画の確率・上乗せを変えても同じ選び（3回とも）。balanced は同じ state なら、いつも同じ選び', () => {
   const picksOf = (D, s, policy) => {
     let x = s;
     for (let i = 0; i < 40; i += 1) {
@@ -429,26 +434,24 @@ test('(5) 出演交渉：balanced はどの企画の年も作戦の「おすす�
     }
     return plain(x.booking.rows.map((r) => r.picks.slice().sort()));
   };
-  let moved = 0;
   for (const { id } of P.themes) {
     const D = engineWith((c) => (quiet(c), pinTheme(c, id)));
     // 札の確率の上限と上乗せだけを変えたエンジン（札の並びは同じ）
     const Q = engineWith((c) => (quiet(c), pinTheme(c, id), (c.plan.probMax = 0.5), c.booking.tiers.forEach((t) => (t.value *= 3))));
-    for (let seed = 1; seed <= 12; seed += 1) {
-      const s = at(D, seed, 'booking');
-      const rec = plain(D.forecast.tactics(s).find((x) => x.key === 'rec').picks);
-      assert.deepEqual(picksOf(D, s, 'balanced'), Object.values(rec).map((r) => r.slice().sort()), `${id} seed ${seed}`);
-      assert.deepEqual(picksOf(D, s, 'popular'), picksOf(Q, s, 'popular'), `${id} seed ${seed}`);
-      const other = plain(Q.forecast.tactics(s).find((x) => x.key === 'rec').picks);
-      if (JSON.stringify(other) !== JSON.stringify(rec)) moved += 1;
+    for (let seed = 1; seed <= 6; seed += 1) for (const round of ['booking', 'summer', 'trend']) {
+      const s = toRound(D.engine, D.engine.create({ seed }), round);
+      assert.deepEqual(picksOf(D, s, 'popular'), picksOf(Q, s, 'popular'), `${id} seed ${seed} ${round}`);
+      const empty = Object.assign(plain(s), {});
+      for (const r of empty.booking.rows) r.picks = [];
+      assert.deepEqual(picksOf(D, empty, 'balanced'), picksOf(D, s, 'balanced'), `${id} seed ${seed} ${round}`);
     }
   }
-  assert.ok(moved > 10, `おすすめは札の数で動く：${moved}`);
 });
 
 test('(5) 遊び方：theme:<id> は出た年に必ずその企画（ほかの年は空気に合うもの）、planAir はいつも空気に合うもの、planRandom はくじ。どれも、企画のほかは balanced と同じ', () => {
   assert.deepEqual(plain(Dopa.sim.planStyles), P.themes.map((t) => `theme:${t.id}`).concat(['planAir', 'planRandom']));
-  assert.deepEqual(plain(Dopa.sim.styles), ['mainButton', 'recommended', 'safe', 'big', 'planAir', 'planRandom']);
+  const styles = plain(Dopa.sim.styles);
+  for (const x of ['mainButton', 'recommended', 'planAir', 'planRandom']) assert.ok(styles.includes(x), x);
   const random = [0, 0, 0];
   for (let seed = 1; seed <= 40; seed += 1) {
     const s = at(Dopa, seed, 'plan');

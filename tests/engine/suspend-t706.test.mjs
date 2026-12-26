@@ -1,5 +1,7 @@
 // 活動自粛（企画書の「謹慎」。エンジン）のテスト（T-706。企画書16.5・16.7・2節「歌手のトラブル」・10節、D-074 (b10)(b15)・D-075 H3、
 // docs/api.md 12.4 (x1)、docs/backlog.md「T-706 の完了条件」）。期待する決まりは企画書の文から写す。確率・上限は仮の値なので config から読む。
+// T-734（企画書16.12）：声がけは5月・8月・9月の3回、打診は10月10日になった。足場は「3回とも閉じたところ」（start）から、9月28日（打診の前）・10月14日（打診のあと）に起こす。
+// 回のあいだ（7月10日）に起きたときは (2) の2つ目。
 // (1) いつ・だれに　(2) 打診の前　(3) 打診のあと　(4) I1 の数え方と上限　(5) ほかの決まりとの組み合わせ　(6) 8組そろう　(7) sim　(8) 純粋・乱数　(9) 保存
 
 import test from 'node:test';
@@ -7,7 +9,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const { withSpins } = require('../helpers/booking.js');
+const { withSpins, toRound, closeBooking } = require('../helpers/booking.js');
 const { withPlan } = require('../helpers/plan.js'); // T-721（企画書16.9）
 const { loadEngine } = require('../helpers/engine.js');
 const { cardOf } = require('../helpers/offer.js'); // T-717：頼めるのは札の歌手だけ（企画書16.8）
@@ -56,8 +58,9 @@ function only(state, ids) {
   return s;
 }
 const QUIET = engineWith(quiet);
-const JULY = onDay(7, 10);
-const OCTOBER = onDay(10, 5); // 打診のあと・発表の前
+const JULY = onDay(7, 10); // 5月と8月の出演交渉のあいだ
+const SEPTEMBER = onDay(9, 28); // 3回の出演交渉のあと・打診の前
+const OCTOBER = onDay(10, 14); // 打診のあと・発表の前
 const NOVEMBER = onDay(11, 28); // 発表のあと・曲順の前
 const DECEMBER = onDay(12, 30); // 曲順のあと・本番の前の日
 
@@ -82,13 +85,14 @@ const afterEvent = (X, s, key) => run(X, s, (x) => x.phase === 'year' && x.done.
 const viewOf = (X, s, id) => X.view(s).singers.find((x) => x.id === id);
 const linesOf = (X, s, key, id) => plain(s.money.spend.filter((x) => x.key === key && (!id || x.id === id)));
 const nameOf = (s, id) => s.singers.find((x) => x.id === id).name;
-const start = (seed) => afterEvent(QUIET.engine, QUIET.engine.create({ seed }), 'booking');
+const start = (seed) => afterEvent(QUIET.engine, QUIET.engine.create({ seed }), 'trend'); // 3回の出演交渉を閉じたところ（6組に声がけ）
+const startMay = (seed) => afterEvent(QUIET.engine, QUIET.engine.create({ seed }), 'booking'); // 5月の回を閉じたところ（3組に声がけ）
 
 // ---------------------------------------------------------------------------
 // (1) いつ・だれに（16.7「起きる相手は声がけした歌手と出場が決まった歌手」・16.5「お騒がせの持ち味ほど起きやすい」）
 // ---------------------------------------------------------------------------
 
-test('(1) 値：時期は声がけ会議の次の日から本番の前の日まで（打診の日をまたぐ）。字は活動自粛。重いトラブルの抽選では出ない（prob 0）', () => {
+test('(1) 値：時期は5月の出演交渉の次の日から本番の前の日まで（打診の日をまたぐ）。字は活動自粛。重いトラブルの抽選では出ない（prob 0）', () => {
   assert.equal(d(SUSPENSION.from.month, SUSPENSION.from.day), dayOf('booking') + 1);
   assert.equal(d(SUSPENSION.to.month, SUSPENSION.to.day), dayOf('show') - 1);
   assert.ok(SUSPENSION.rate > 0 && SUSPENSION.rate < 0.1);
@@ -125,7 +129,10 @@ test('(1) 起きる日：時期の中の、予定のイベントでない日に�
   assert.ok(near(count.scandal / n, SUSPENSION.rate * weight, 0.006), `${count.scandal / n}`);
   assert.ok(days.size > 150, `${days.size}`);
   const all = count.scandal + count.clutch;
-  assert.ok(before / all > 0.35 && before / all < 0.6, `${before / all}`); // 打診の前にも後にも起きる
+  // 打診の前と後に、日の数のとおりに分かれる（T-734：打診が10月10日になって、前が約6割）
+  const free = Array.from({ length: dayOf('show') }, (_, i) => i).filter((i) => i > dayOf('booking') && !EVENT_DAYS.includes(i));
+  const share = free.filter((i) => i < dayOf('offer')).length / free.length;
+  assert.ok(share > 0.5 && share < 0.7 && near(before / all, share, 0.03), `${before / all} ${share}`);
 });
 
 test('(1) 起きる相手：打診の前は声がけした歌手だけ、打診のあとは出場者だけ。声がけ会議より前・ほかの歌手には起きない（多数のシード）', () => {
@@ -155,8 +162,9 @@ test('(1) 起きる相手：打診の前は声がけした歌手だけ、打診�
   // だれにも声をかけていない・声がけしていない歌手だけがその日に当たる：何も起きない
   const s = start(1);
   const free = s.singers.filter((x) => !s.bookings.some((b) => b.singerId === x.id)).map((x) => x.id);
-  const t = toPhase(JULY.engine, only(s, free), 'offer');
-  assert.deepEqual([plain(t.suspended), t.bookings.length], [[], s.bookings.length]);
+  assert.equal(s.bookings.length, 6, '足場');
+  const t = toPhase(SEPTEMBER.engine, only(s, free), 'offer');
+  assert.deepEqual([plain(t.suspended), t.bookings.length], [[], 6]);
 });
 
 // ---------------------------------------------------------------------------
@@ -164,7 +172,7 @@ test('(1) 起きる相手：打診の前は声がけした歌手だけ、打診�
 // ---------------------------------------------------------------------------
 
 test('(2) 打診の前：画面を止めず、イベント suspended と目立たせる履歴の行が1つ。声がけから外れ、声がけ料の行は残り、残りの行だけが消える', () => {
-  const X = JULY.engine;
+  const X = SEPTEMBER.engine;
   for (const seed of [1, 2, 3, 4, 5, 6]) {
     const s0 = start(seed);
     const b = s0.bookings[seed % s0.bookings.length];
@@ -178,10 +186,10 @@ test('(2) 打診の前：画面を止めず、イベント suspended と目立�
       const ev = r.events.filter((e) => e.type === 'suspended');
       if (!ev.length) return;
       seen += 1;
-      assert.deepEqual(plain(ev), [{ type: 'suspended', singerId: id, day: d(7, 10), booked: true, before: true, delta: b.rest }]);
+      assert.deepEqual(plain(ev), [{ type: 'suspended', singerId: id, day: d(9, 28), booked: true, before: true, delta: b.rest }]);
       const items = r.events.filter((e) => e.type === 'fed').flatMap((e) => e.items).filter((x) => x.alert);
       assert.equal(items.length, 1);
-      assert.deepEqual([items[0].day, items[0].kind, items[0].delta], [d(7, 10), 'trouble', b.rest]);
+      assert.deepEqual([items[0].day, items[0].kind, items[0].delta], [d(9, 28), 'trouble', b.rest]);
       assert.ok(items[0].text.includes(nameOf(s0, id)) && items[0].text.includes('活動自粛') && items[0].text.includes('戻らない'), items[0].text);
       assert.ok(!/謹慎|不祥事|[{}]/.test(items[0].text), items[0].text);
       assert.ok(X.view(r.state).feed.some((x) => x.alert && x.text === items[0].text));
@@ -193,7 +201,7 @@ test('(2) 打診の前：画面を止めず、イベント suspended と目立�
     assert.equal(linesOf(X, s, 'booking', id).length, 1, '声がけ料は戻らない');
     assert.equal(linesOf(X, s, 'booking', id)[0].value, b.deposit);
     assert.deepEqual(linesOf(X, s, 'bookingRest', id), [], '残りは払わない');
-    assert.deepEqual(plain(s.suspended), [{ singerId: id, day: d(7, 10), before: true }]);
+    assert.deepEqual(plain(s.suspended), [{ singerId: id, day: d(9, 28), before: true }]);
     assert.equal(s.bookings.length, s0.bookings.length - 1);
     // 枠が空き、もう頼めない（打診で埋める）
     // T-717（前：rows に declined で残る）：声がけ済みの並びにも札にも出ず、空いた枠の行がある
@@ -201,11 +209,33 @@ test('(2) 打診の前：画面を止めず、イベント suspended と目立�
     assert.ok(X.view(s).offer.rows.some((r) => r.key === b.slot));
     assert.ok(!X.actions(s).some((a) => a.singerId === id));
     for (const fee of ['standard', 'high']) assert.equal(X.apply(s, { type: 'offer', singerId: id, fee }).events[0].type, 'rejected');
-    assert.ok(!JULY.casting.available(s).some((x) => x.id === id));
+    assert.ok(!SEPTEMBER.casting.available(s).some((x) => x.id === id));
     const full = toPhase(X, s, 'show');
     assert.equal(full.order.length, NEED);
     assert.ok(!full.order.includes(id));
     assert.deepEqual(linesOf(X, full, 'bookingRest', id), [], '発表でも残りを払わない');
+  }
+});
+
+test('(2) 出演交渉の回のあいだ（7月10日）に起きたとき：5月に声がけした歌手が外れ、8月・9月の札には出ない。空いた枠は次の回には出ず、10月の打診の行になる（企画書16.12）', () => {
+  const X = JULY.engine;
+  for (const seed of [1, 2, 3, 4, 5, 6]) {
+    const s0 = startMay(seed);
+    assert.deepEqual(plain(s0.bookings.map((b) => b.slot)).sort(), ['midpoint', 'ootori', 'tori']);
+    const b = s0.bookings[seed % 3];
+    let s = only(s0, [b.singerId]);
+    for (const key of ['summer', 'trend']) {
+      s = toRound(X, s, key);
+      assert.deepEqual(plain(s.suspended), [{ singerId: b.singerId, day: d(7, 10), before: true }]);
+      assert.ok(!s.booking.rows.some((r) => r.key === b.slot || r.cards.some((c) => c.singerId === b.singerId)), `seed ${seed} ${key}`);
+      s = closeBooking(X, s).state;
+    }
+    s = toPhase(X, s, 'offer');
+    assert.equal(s.bookings.length, 5);
+    assert.ok(X.view(s).offer.rows.some((r) => r.key === b.slot));
+    assert.deepEqual([linesOf(X, s, 'booking', b.singerId).length, linesOf(X, s, 'bookingRest', b.singerId)], [1, []]);
+    const full = toPhase(X, s, 'show');
+    assert.ok(full.order.length === NEED && !full.order.includes(b.singerId));
   }
 });
 
@@ -278,9 +308,9 @@ test('(3) 打診で呼んだ歌手が活動自粛になったときは、いま�
 test('(4) I1：打診のあとの活動自粛は今年の降板（dropouts・dropoutYears・heavy の回数）に入り、打診の前は入らない', () => {
   const s0 = start(3);
   const id = s0.bookings[2].singerId;
-  const a = toPhase(JULY.engine, only(s0, [id]), 'show');
+  const a = toPhase(SEPTEMBER.engine, only(s0, [id]), 'show');
   assert.deepEqual([a.suspended.length, plain(a.dropouts), plain(a.dropoutYears), a.happened.heavy], [1, [], [], 0]);
-  assert.equal(viewOf(JULY.engine, a, id).dropped, false);
+  assert.equal(viewOf(SEPTEMBER.engine, a, id).dropped, false);
   const b = toPhase(OCTOBER.engine, only(s0, [id]), 'show');
   assert.deepEqual([b.suspended.length, b.dropouts.length, plain(b.dropoutYears), b.happened.heavy], [1, 1, [1], 1]);
   assert.equal(viewOf(OCTOBER.engine, b, id).dropped, true);
@@ -290,13 +320,13 @@ test('(4) 上限：活動自粛は打診の前と後を合わせて1年に maxPe
   const D = engineWith((c) => {
     quiet(c);
     c.trouble.suspension.rate = 1; // 全員が年のどこかで当たる
-    Object.assign(c.trouble.heavy, { base: 1, min: 1, max: 1, dayCap: 0.02 });
+    Object.assign(c.trouble.heavy, { base: 1, min: 1, max: 1, dayCap: 0.15 }); // T-734：0.02 → 0.15（打診から本番までが約35日短くなったため）
   });
   const FREE = engineWith((c) => {
     quiet(c);
     c.trouble.suspension.rate = 1;
     c.trouble.suspension.maxPerYear = 99;
-    Object.assign(c.trouble.heavy, { base: 1, min: 1, max: 1, dayCap: 0.02 });
+    Object.assign(c.trouble.heavy, { base: 1, min: 1, max: 1, dayCap: 0.15 }); // T-734：0.02 → 0.15（打診から本番までが約35日短くなったため）
   });
   let both = 0;
   for (let seed = 1; seed <= 40; seed += 1) {
@@ -318,7 +348,7 @@ test('(4) 上限：活動自粛は打診の前と後を合わせて1年に maxPe
 // ---------------------------------------------------------------------------
 
 test('(5) 約束を破ったことにしない：違約金・調整費・grudges・機嫌が動かず、翌年は声がけで選べて、打診も断りやすくならない（前・あとのどちらも）', () => {
-  for (const D of [JULY, OCTOBER, DECEMBER]) {
+  for (const D of [SEPTEMBER, OCTOBER, DECEMBER]) {
     const X = D.engine;
     for (const seed of [2, 5]) {
       const s0 = start(seed);
@@ -337,7 +367,7 @@ test('(5) 約束を破ったことにしない：違約金・調整費・grudges
 });
 
 test('(5) 引退を宣言した歌手（ラストステージ）が活動自粛になると、ラストステージが残らない：声がけ料は戻らず、特別な上乗せ・無理な演出でも頼み直せず、大トリも求めない。次の年の始めに引退する', () => {
-  for (const D of [JULY, OCTOBER]) {
+  for (const D of [SEPTEMBER, OCTOBER]) {
     const X = D.engine;
     const s0 = only(start(4), []);
     const b = s0.bookings.find((x) => x.slot === 'ootori') || s0.bookings[s0.bookings.length - 1];
@@ -346,7 +376,7 @@ test('(5) 引退を宣言した歌手（ラストステージ）が活動自粛�
     s0.retiring = [{ singerId: id, day: d(6, 10), lastStage: true, away: false }];
     s0.singers.find((x) => x.id === id).trait = 'scandal';
     assert.equal(viewOf(X, s0, id).lastStage, true);
-    const s = toPhase(X, s0, D === JULY ? 'offer' : 'announce');
+    const s = toPhase(X, s0, D === SEPTEMBER ? 'offer' : 'announce');
     assert.deepEqual([viewOf(X, s, id).retiring, viewOf(X, s, id).lastStage, viewOf(X, s, id).suspended], [true, false, true]);
     assert.deepEqual([linesOf(X, s, 'booking', id).length, linesOf(X, s, 'bookingRest', id).length], [1, 0]);
     if (s.phase === 'offer') {
@@ -388,7 +418,7 @@ test('(5) うわさの歌手が活動自粛になったら、その年はもう�
   let same = 0;
   let later = 0;
   for (let seed = 1; seed <= 12; seed += 1) {
-    const s0 = plain(start(seed));
+    const s0 = plain(startMay(seed));
     const id = s0.bookings[0].singerId;
     s0.farewellHints = [id];
     const RUMOR = engineWith((c) => (quiet(c), (c.growth.farewell.announce.rate = 1)));
@@ -429,7 +459,7 @@ test('(5) 今年の話題の歌手が活動自粛になったら、上乗せは�
   });
   let moved = 0;
   for (const seed of [1, 2, 3]) {
-    const s = start(seed);
+    const s = startMay(seed);
     const who = s.bookings[0].singerId;
     let out = false;
     toPhase(HOT.engine, only(s, [who]), 'offer', (p, a, r) => {
@@ -487,8 +517,9 @@ test('(6) 声がけした組がみな活動自粛・来ない引退で外れて�
   for (const comes of [0, 1]) {
     const D = engineWith((c) => {
       quiet(c);
-      Object.assign(c.trouble.suspension, { rate: 1, maxPerYear: 99, to: { month: 8, day: 31 } });
-      Object.assign(c.growth.farewell.announce, { rate: 1, lastStageBooked: comes });
+      // 3回の出演交渉のあと・打診の前の19日のうちに
+      Object.assign(c.trouble.suspension, { rate: 1, maxPerYear: 99, from: { month: 9, day: 21 }, to: { month: 10, day: 9 } });
+      Object.assign(c.growth.farewell.announce, { rate: 1, lastStageBooked: comes, from: { month: 9, day: 21 }, to: { month: 10, day: 9 } });
       c.offer.refusal.range = [0.98, 0.98]; // ほとんど断る
     });
     const X = D.engine;
@@ -568,12 +599,12 @@ test('(8) 本筋の乱数を引かない：活動自粛のない年は、活動�
     const s = start(seed);
     const id = s.bookings[0].singerId;
     const x = only(s, [id]);
-    assert.equal(toPhase(JULY.engine, x, 'offer').rng, toPhase(QUIET.engine, x, 'offer').rng, `seed ${seed}`);
+    assert.equal(toPhase(SEPTEMBER.engine, x, 'offer').rng, toPhase(QUIET.engine, x, 'offer').rng, `seed ${seed}`);
   }
 });
 
 test('(8) 純粋：渡した state を書き換えず、同じシードと操作なら同じ結果。view・actions は state を変えない。state は JSON の素の値', () => {
-  for (const D of [JULY, OCTOBER, DECEMBER]) {
+  for (const D of [SEPTEMBER, OCTOBER, DECEMBER]) {
     const s0 = start(4);
     const x = only(s0, [s0.bookings[3].singerId]);
     const go = () =>

@@ -4,6 +4,7 @@
 
 const assert = require('node:assert/strict');
 const { loadEngine } = require('./engine.js');
+const { fitsKind } = require('./rounds.js');
 
 const plain = (v) => JSON.parse(JSON.stringify(v));
 const PLAN_PARTS = [[1, 75], [76, 150], [151, 225], [226, 300]]; // plan-t721.test.mjs が、1〜300 を覆うことを見る
@@ -13,7 +14,8 @@ const tierOf = (config, s) => config.tiers.filter((t) => s.appearances >= t.minA
 const fitsWho = (config, who, s) => (who.genres || []).includes(s.genre) || (who.tiers || []).includes(tierOf(config, s));
 
 // 決まりを入れた札の数（自分で掛ける）：{ prob, value }
-function wantOdds(config, themeId, singer, rowKey, tierKey) {
+// season（state.season。省けば季節の分なし）：夏フェスの1位は確率、今年の流行りに合う歌手は上乗せも掛け合わせ、企画の「当たりなし」は受けない（docs/api.md 12.12。D-094 (f3)）
+function wantOdds(config, themeId, singer, rowKey, tierKey, season) {
   const t = config.booking.tiers.find((x) => x.key === tierKey);
   let { prob, value } = t;
   for (const r of config.plan.themes.find((x) => x.id === themeId).rules) {
@@ -24,6 +26,12 @@ function wantOdds(config, themeId, singer, rowKey, tierKey) {
     prob *= r.prob === undefined ? 1 : r.prob;
     value *= r.value === undefined ? 1 : r.value;
   }
+  const first = !!season && rowKey === 'openers' && !!season.fest && season.fest[0].singerId === singer.id;
+  const kind = season && rowKey === 'feature' && config.season.trend.kinds.find((k) => k.key === season.trend);
+  const fits = !!kind && fitsKind(config, kind, singer);
+  if ((first || fits) && !(prob > 0)) ({ prob, value } = t);
+  if (first) prob *= config.season.fest.prob;
+  if (fits) value *= config.season.trend.value;
   return prob > 0 ? { prob: Math.min(config.plan.probMax, prob), value } : { prob: 0, value: 0 };
 }
 
@@ -68,12 +76,13 @@ function registerPlanYears(test, part) {
     const D = loadEngine();
     const E = D.engine;
     const config = structuredClone(D.config);
-    const seen = { years: 0, only: 0, repeat: 0, kept: [0, 0, 0, 0], themes: {}, hosts: {}, played: {}, off: 0, hits: 0, bonus: 0, top: 0 };
+    const seen = { years: 0, only: 0, repeat: 0, kept: [0, 0, 0, 0], themes: {}, hosts: {}, played: {}, off: 0, back: 0, hits: 0, bonus: 0, top: 0 };
     for (const policy of ['balanced', 'popular']) {
       for (let seed = from; seed <= to; seed += 1) {
         let s = E.create({ seed });
         let last = null;
         let cards = {};
+        let hits = 0; // 今年の出演交渉で当たった組の数（3回の合計）
         const airs = [];
         checkAir(config, s, last, `${policy} seed ${seed} 1年目`, seen);
         airs.push(s.air.key);
@@ -102,11 +111,12 @@ function registerPlanYears(test, part) {
             assert.ok(s.air.themes.includes(r.state.choices.theme), label);
           }
           if (r.state.phase === 'booking' && s.phase !== 'booking') {
-            cards = {};
+            if (r.state.booking.round === 'booking') [cards, hits] = [{}, 0];
             for (const row of E.view(r.state).booking.rows) {
               for (const c of row.cards) {
-                const want = wantOdds(config, s.choices.theme, s.singers.find((x) => x.id === c.singerId), row.key, c.tier);
+                const want = wantOdds(config, s.choices.theme, s.singers.find((x) => x.id === c.singerId), row.key, c.tier, r.state.season);
                 assert.ok(Math.abs(c.prob - want.prob) < 1e-9 && Math.abs(c.value - want.value) < 1e-9, `${label} ${c.singerId}：札 ${c.prob}・${c.value}、決まり ${want.prob}・${want.value}`);
+                if (row.key !== 'ootori' && row.key !== 'tori' && row.key !== 'midpoint' && want.prob > 0 && !(wantOdds(config, s.choices.theme, s.singers.find((x) => x.id === c.singerId), row.key, c.tier).prob > 0)) seen.back += 1;
                 cards[c.singerId] = c;
                 if (!c.prob) seen.off += 1;
               }
@@ -116,10 +126,11 @@ function registerPlanYears(test, part) {
             const picks = s.booking.rows.flatMap((x) => x.picks).filter((id) => cards[id].prob > 0);
             assert.deepEqual(plain(e.spins.map((x) => x.singerId)).sort(), plain(picks).sort(), `${label}：回るのは当たりのある札だけ`);
             for (const x of e.spins) assert.deepEqual([x.prob, x.value], [cards[x.singerId].prob, cards[x.singerId].value], label);
-            assert.equal(r.state.hitCount, e.spins.filter((x) => x.hit).length);
+            hits += e.spins.filter((x) => x.hit).length;
+            assert.equal(r.state.hitCount, hits, label);
             const rule = config.plan.themes.find((t) => t.id === s.choices.theme).rules.find((x) => x.kind === 'hits');
-            assert.deepEqual(plain(e.bonus), rule ? { need: rule.atLeast, value: rule.value, got: e.count >= rule.atLeast } : null, label);
-            if (e.bonus && e.bonus.got) seen.bonus += 1;
+            assert.deepEqual(plain(e.bonus), rule ? { need: rule.atLeast, value: rule.value, now: hits, got: hits >= rule.atLeast ? true : e.round === 'trend' ? false : null } : null, label);
+            if (e.bonus && e.bonus.got && e.round === 'trend') seen.bonus += 1;
           }
           if (e && e.type === 'performed') {
             if (e.hit) {
@@ -141,7 +152,7 @@ function registerPlanYears(test, part) {
     // どの企画も、どの司会もよく出る（9つから3つ・6人から2人なので、ならせば3年に1回）
     for (const t of config.plan.themes) assert.ok(seen.themes[t.id] > n * 0.2 && seen.played[t.id] > 0, `${t.id} ${seen.themes[t.id]}/${n}`);
     for (const h of config.plan.hosts) assert.ok(h.anchor ? seen.hosts[h.id] === n : seen.hosts[h.id] > n * 0.2, `${h.id} ${seen.hosts[h.id]}/${n}`);
-    assert.ok(seen.repeat > 0 && seen.off > 0 && seen.hits > 0 && seen.bonus > 0, JSON.stringify(seen));
+    assert.ok(seen.repeat > 0 && seen.off > 0 && seen.back > 0 && seen.hits > 0 && seen.bonus > 0, JSON.stringify(seen));
     if (process.env.PLAN_LOG) console.log(JSON.stringify(seen));
   });
 }
