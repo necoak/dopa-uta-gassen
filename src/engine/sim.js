@@ -24,12 +24,14 @@
   //     - 代役の「残りが0以上」は、降板した歌手の出演料が戻る分（view に出ない）を入れずに、view の budget.left − 代役のギャラで見る
   //     - 打診の「届く世代の足りないところを埋める順」は、config.sim.balanced.offerWeights の頭の注の点（足りない世代ほど点が高い）
   //
-  // 出演交渉（春の声がけ）の決め方（T-716。企画書16.8。docs/api.md 12.9。D-074 (b11)・D-075。T-717 までのあとは変えない）：開いたときのおすすめは見ず、
-  // 行ごとに選ぶ歌手（bookingWant）を先に決めて、違う札だけを押して確定する。どちらも、選べる数の残る行の札の中から選ぶ。スロットの期待値は見ない
+  // 出演交渉（春の声がけ）の決め方（T-716。企画書16.8。docs/api.md 12.9。D-074 (b11)・D-075。T-722 で下の balanced の1だけ変えた）：開いたときのおすすめは見ず、
+  // 行ごとに選ぶ歌手（bookingWant）を先に決めて、違う札だけを押して確定する。どちらも、選べる数の残る行の札の中から選ぶ。いつもの年のスロットの期待値は見ない
   // （段ごとの差が小さく、AI を賭けに合わせると I3 が測るもの＝世代を考えて組む得が濁る）。枠は行で決まる
   //   balanced：
   //     1. 点 ＝ 打診と同じ（Σ 世代 g の（reach[g] ÷（1 ＋ すでに選んだ歌手の reach[g] の合計））× offerWeights の重み）。1組選ぶたびに、選んだ歌手の
   //        reach を足して残りの全員の点を数え直し、払える歌手のうち点のいちばん高い人（同じなら人気の高い人）を次に選ぶ
+  //        T-722（企画書16.9。docs/api.md 12.10）：今年の企画で数の変わった札は、点 ×（1 ＋ hitWeight × 変わった分（今年の 確率 × 上乗せ − いつもの年のその段の分））。
+  //        変わらない札はいままでと同じ点。popular は企画を見ない
   //     2. 払える：予算の残り − 選んだ歌手とその歌手の全額（声がけ料＋残り）の合計 − まだ埋まらない出場の枠（perTeam × 2 − 選んだ数）を
   //        顔ぶれの残りのいちばん安い歌手たち（相場の安い順）で埋めた額 が、予備費（予算の合計 × reserve）以上
   //     3. 全部の行が埋まるか、払える歌手がいなくなったら止める。断られる目安（refuseLimit）は使わない（声がけは断られない）
@@ -113,7 +115,7 @@
 
   // ---- 場面ごと（どれも v は view、acts は actions(state)） ----
 
-  function decidePlan(v, acts, policy) {
+  function decidePlan(state, v, acts, policy, style) {
     const p = v.plan;
     const pickable = p.hosts.filter((h) => h.canPick);
     let host;
@@ -125,9 +127,13 @@
     } else {
       host = sortBy(pickable, (a, b) => b.cost - a.cost)[0];
     }
+    // 遊び方（T-722）：theme:<企画の id> はその企画が出た年に必ず選び、出ない年は空気に合うもの。planAir はいつも空気に合うもの（どちらもおすすめの企画と
+    // 同じ選び方）。planRandom はくじ（シードと年から。本筋の乱数は引かない）
     // T-721（docs/api.md 12.10）：balanced は 空気 ＋ 去年と同じ ＋ その企画の themeWorth のいちばん大きい企画（同じなら並びの前）、popular は並びの先頭（企画を見ない人）
     const score = (t) => t.air + t.repeat + (simCfg().balanced.themeWorth[t.id] || 0);
-    const theme = policy === 'balanced' ? sortBy(p.themes, (a, b) => score(b) - score(a))[0] : p.themes[0];
+    let theme = policy === 'balanced' ? sortBy(p.themes, (a, b) => score(b) - score(a))[0] : p.themes[0];
+    if (style === PLAN_RANDOM) theme = Dopa.rng.create(Dopa.rng.toSeed([PLAN_RANDOM, state.seed, state.year].join(':'))).pick(p.themes);
+    else if (style) theme = p.themes.find((t) => PLAN_THEME + t.id === style) || p.themes.find((t) => t.id === p.recommended.theme);
     if (!theme.picked) return findAction(acts, { type: 'pickTheme', theme: theme.id });
     if (host && !host.picked) return findAction(acts, { type: 'pickHost', host: host.id });
     return findAction(acts, { type: 'proceed' });
@@ -162,6 +168,12 @@
     return fill * weightOf(s, simCfg().balanced.offerWeights);
   }
 
+  // 今年の企画で札の数が変わった分の、点の倍率（変わらなければ 1。頭の注の balanced の1）
+  function ruleBoost(card) {
+    const base = Dopa.util.find(Dopa.config.booking.tiers, card.tier);
+    return Math.max(0, 1 + simCfg().balanced.hitWeight * (card.prob * card.value - base.prob * base.value));
+  }
+
   // 出演交渉で AI が選ぶ歌手（{ <行のキー>: [singerId] }）。頭の注の決め方と、縛りの守り方の (1)(3)。選んでいる途中の picks は見ない
   function bookingWant(v, policy) {
     const balanced = policy === 'balanced';
@@ -169,7 +181,7 @@
     for (const s of v.singers) byId[s.id] = s;
     const want = {};
     for (const r of v.booking.rows) want[r.key] = [];
-    const cards = v.booking.rows.flatMap((r) => r.cards.map((x) => ({ s: byId[x.singerId], cost: x.deposit + x.rest, row: r.key, take: r.take })));
+    const cards = v.booking.rows.flatMap((r) => r.cards.map((x) => ({ s: byId[x.singerId], cost: x.deposit + x.rest, row: r.key, take: r.take, boost: ruleBoost(x) })));
     const byPop = sortBy(cards, (a, b) => b.s.popularity - a.s.popularity);
     const need = Dopa.config.cast.perTeam * 2;
     const room = v.budget.left - reserveOf(v);
@@ -203,7 +215,7 @@
     for (;;) {
       const list = byPop.filter((x) => open(x) && keepsDemands(v, chosen, x.s, need - chosen.length - 1));
       if (!list.length) return want;
-      take(balanced ? sortBy(list, (a, b) => fillScore(b.s, cover) - fillScore(a.s, cover))[0] : list[0]);
+      take(balanced ? sortBy(list, (a, b) => fillScore(b.s, cover) * b.boost - fillScore(a.s, cover) * a.boost)[0] : list[0]);
     }
   }
 
@@ -447,8 +459,15 @@
   // エンジンの最初の並び・急な話は断る・降板は代役なし・ケチ進行は失うものの小さい順
   const MAIN_BUTTON = 'mainButton';
 
-  // 参考の行で測る遊び方。mainButton のほかは出演交渉だけの遊び方（decideStyled）で、balanced のほかの決め方のまま
-  sim.styles = [MAIN_BUTTON, RECOMMENDED, 'favorite', 'longshot'];
+  // 企画の選び方だけを替えて測る遊び方（T-722。docs/api.md 12.10。decidePlan の注）：theme:<企画の id>・planAir・planRandom
+  const PLAN_THEME = 'theme:';
+  const PLAN_AIR = 'planAir';
+  const PLAN_RANDOM = 'planRandom';
+  sim.planStyles = Dopa.config.plan.themes.map((t) => PLAN_THEME + t.id).concat([PLAN_AIR, PLAN_RANDOM]);
+
+  // 参考の行で測る遊び方。mainButton のほかは、出演交渉だけ（decideStyled）か企画だけ（planStyles）を替え、ほかは balanced の決め方のまま。
+  // 決め打ちの9通り（theme:）は時間がかかるので、tools/sim.mjs --plans だけが測る
+  sim.styles = [MAIN_BUTTON, RECOMMENDED, 'favorite', 'longshot', PLAN_AIR, PLAN_RANDOM];
 
   // style：遊び方（sim.styles。省けば policy の決め方）
   sim.decide = function (state, policy, style) {
@@ -461,10 +480,10 @@
     if (style === MAIN_BUTTON) return acts[0];
     const v = E.view(state);
     let a = null;
-    if (phase === 'plan') a = decidePlan(v, acts, policy);
+    if (phase === 'plan') a = decidePlan(state, v, acts, policy, sim.planStyles.includes(style) ? style : null);
     else if (phase === 'sponsor') a = decideSponsor(v, acts, policy);
     else if (phase === 'news') a = decideNews(v, acts);
-    else if (phase === 'booking') a = style ? decideStyled(state, acts, style) : decideBooking(v, acts, policy);
+    else if (phase === 'booking') a = style && !sim.planStyles.includes(style) ? decideStyled(state, acts, style) : decideBooking(v, acts, policy);
     else if (phase === 'offer') a = decideOffer(v, acts, policy);
     else if (phase === 'stage') a = decideStage(v, acts, policy);
     else if (phase === 'guest') a = decideGuest(v, acts, policy);
@@ -481,6 +500,8 @@
     const m = Dopa.money;
     const j = state.judged;
     const h = state.happened;
+    const parts = Dopa.plan.flatParts(state);
+    const flat = (kind) => parts.filter((x) => x.kind === kind).reduce((a, x) => a + x.value, 0);
     return {
       year: state.year,
       dropout: (state.dropoutYears || []).includes(state.year),
@@ -546,6 +567,16 @@
       suspendedAfter: track.suspendedAfter,
       // T-707（docs/api.md 12.5・12.7）：縛りを破って降りられたスポンサーの数（0〜2）
       sponsorsBroken: track.sponsorsBroken,
+      // T-722（docs/api.md 12.10）：今年の空気・企画・司会（ケチ進行で局アナに替えたら局アナ）と、番組全体への上乗せ（%ポイント。なければ 0）：
+      // 空気に合う・去年と同じ・○組以上当たり・司会の当たり外れ。rival は目玉の裏番組の局（静かな年は null）
+      air: state.air.key,
+      theme: state.choices.theme,
+      host: state.choices.host,
+      themeAir: flat('air'),
+      themeRepeat: flat('repeat'),
+      hitsBonus: flat('hits'),
+      hostRoll: flat('roll'),
+      rival: Dopa.plan.rivalOf(state).key,
     };
   }
 

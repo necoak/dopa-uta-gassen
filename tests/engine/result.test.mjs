@@ -11,7 +11,7 @@ import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 const { loadEngine, m5Values, noPreselect } = require('../helpers/engine.js');
-const { offerPlan } = require('../helpers/plan.js'); // T-721（企画書16.9）
+const { offerPlan, noAir } = require('../helpers/plan.js'); // T-721（企画書16.9）
 const { beforeCards } = require('../helpers/offer.js'); // T-717：頼めるのは札の歌手だけ（企画書16.8）
 
 // T-606（企画書15.3。docs/api.md 11.3 (r1')）：このファイルは actions()[0] で歩いて、T-605 までに決めたシードの場面（スポンサーなしの年・降板やケチ進行のある年など）を使う。
@@ -729,17 +729,20 @@ const NO_SHORTFALL = beforeCards(engineWith((c) => {
   m5Values(c);
   c.show.shortfall.strength = 0;
   t108Values(c);
+  noAir(c); // T-722：空気の上乗せと裏番組は、固定の値を測ったころにない
 }));
 // 今の値のまま、取りこぼしの強さだけを 0 にしたエンジン（今の config で顔ぶれ・曲順・出来が同じときの、係数を掛ける前の平均）
 const NO_SHORTFALL_NOW = beforeCards(engineWith((c) => {
   m5Values(c);
   c.show.shortfall.strength = 0;
   t105Auto(c);
+  noAir(c); // T-722：空気の上乗せは係数の外なので、係数だけを比べるときは止める
 }));
 // 今の値のまま、おまかせの世代の分だけ 0 にしたエンジン
 const NOW_T105_AUTO = beforeCards(engineWith((c) => {
   m5Values(c);
   t105Auto(c);
+  noAir(c);
 }));
 
 test('乱数の順：1年目の result までは T-108（43a2f5f）と同じ。結果の判定・nextYear・retire・toEnding・finish は乱数を引かない', () => {

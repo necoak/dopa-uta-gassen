@@ -39,6 +39,10 @@
 //   16.8「当たれば、本番でその歌手の時間の視聴率に上乗せ」「世代の取りこぼしで減らさない」 → pointAt（その歌手が歌う時間の自局の数字に、取りこぼしの
 //        係数を掛けたあとで booking.boostOf を足す。世代ごとの数字（gens）には足さない）。expectedAvg・outlook にも同じ額が入る
 //
+// 毎年ちがう企画会議（企画書16.9。docs/api.md 12.10。T-721・T-722）：企画と司会の決まり rating・gens は係数の前（effects の flat・ruleGens）、
+// 空気・去年と同じ・「○組以上」・司会の当たり外れは係数の後（plan.flat）。裏番組（uraDrain）は、その年の目玉の局が世代の数字から取っていく分で、係数の前。
+// どれも乱数を引かない（目玉の局と当たり外れは、シードと年だけで決まる）。見込み（expectedAvg・outlook）では、当たり外れは期待値
+//
 // view と performed に出す上乗せの数（surgedBoost・lastStageBoost。宿題 H-072）：自局の数字には、足したあとで世代の取りこぼしの係数
 // （shortfallFactor）が掛かる。だから、掛けたあとの「実際に効く数」（viewBoost）を出す。係数は出場者の届き方だけで決まり、曲順・出来・乱数に
 // よらないので、曲順を決める前の見込みと本番が同じ数になる（あとで降板・代役があれば、そのときの出場者で変わる）。
@@ -428,8 +432,9 @@
     return Math.max(sf.floor, 1 - sf.strength * lack);
   };
 
-  // 本番の効き目のうち、組によらないもの（司会・企画の決まり・演出・急な話・使い回し・世代の取りこぼし）
-  function effects(state) {
+  // 本番の効き目のうち、組によらないもの（司会・企画の決まり・演出・急な話・使い回し・裏番組・世代の取りこぼし）
+  // forecast：本番の前の見込みか（司会の当たり外れを期待値にする）
+  function effects(state, forecast) {
     const config = Dopa.config;
     const ch = state.choices || { stage: [] };
     const theme = Dopa.plan.themeOf(state);
@@ -444,7 +449,8 @@
       flat,
       theme,
       ruleGens,
-      after: Dopa.plan.flat(state), // 番組全体に、取りこぼしの係数の外で足す分（「○組以上当たると」。T-721）
+      after: Dopa.plan.flat(state, forecast), // 番組全体に、取りこぼしの係数の外で足す分（空気・去年と同じ・「○組以上当たると」・司会の当たり外れ。T-721・T-722）
+      ura: uraOf(state),
       stages,
       star: (singer, i, n) => surgedBoost(state, singer.id, i, n) + lastStageBoost(state, singer.id, i, n), // 今年の話題とラストステージ
       hit: (singer) => Dopa.booking.boostOf(state, singer.id), // 出演交渉の当たり（T-716。取りこぼしの係数の外で足す）
@@ -465,6 +471,21 @@
     if (feature && feature.rating && singer && isFeatureFit(eff.theme, singer, i, n)) v += feature.rating;
     if (singer) v += eff.star(singer, i, n);
     return v;
+  }
+
+  // 今年の目玉の裏番組の中身（config.show.rivals[].ura。静かな年は null）。どの局かは plan.rivalOf（見出しと同じ）
+  function uraOf(state) {
+    const r = Dopa.util.find(cfg().rivals, Dopa.plan.rivalOf(state).key);
+    return r ? r.ura : null;
+  }
+
+  // 裏番組が、minute 分の世代 g（generations の k 番目）の数字から取っていく分（%ポイント。T-722。docs/api.md 12.10 の表）。取られない時間：
+  // guard 'reach' はその世代に強く届く（fatigue.strongAt 以上）歌手の時間、'hit' は出演交渉で当たった歌手の時間。歌の前（act なし）は取られる
+  function uraDrain(eff, g, k, minute, act) {
+    const u = eff.ura;
+    if (!u || (u.gens && !u.gens.includes(g)) || (u.until !== undefined && minute >= u.until)) return 0;
+    const kept = act && (u.guard === 'hit' ? eff.hit(act.singer) > 0 : (act.singer.reach[k] || 0) >= cfg().fatigue.strongAt);
+    return kept ? 0 : u.drain;
   }
 
   function guestAt(eff, minute) {
@@ -491,7 +512,7 @@
       perf = act.value * (1 - c.grade.decay * frac);
     }
     keys.forEach((g, k) => {
-      let v = common + (eff.ruleGens[g] || 0);
+      let v = common + (eff.ruleGens[g] || 0) - uraDrain(eff, g, k, minute, act);
       if (act) {
         const reach = act.singer.reach[k] || 0;
         v += scale * reach * appeal;
@@ -572,7 +593,7 @@
     return { slots: show.slots(state), extras: show.extraKeys(state) };
   };
 
-  // 本番の効き目のキー（showStarted.extras。[{ kind, id }]。kind は host・stage・guest・reuseSet・lastStage・surged・hit、id は reuseSet では null、
+  // 本番の効き目のキー（showStarted.extras。[{ kind, id }]。kind は host・stage・guest・reuseSet・air・repeat・hits・roll・ura・lastStage・surged・hit、id は reuseSet〜ura では null、
   // surged（今年の話題。D-079）と lastStage（ラストステージ。T-705）と hit（出演交渉の当たり。T-716）では曲順にいる歌手の id で、出る順に1人1つ）
   show.extraKeys = function (state) {
     const ch = state.choices || { stage: [] };
@@ -581,6 +602,8 @@
     for (const id of ch.stage || []) out.push({ kind: 'stage', id });
     if (state.guest) out.push({ kind: 'guest', id: state.guest.id });
     if (state.reuseSet) out.push({ kind: 'reuseSet', id: null });
+    for (const x of Dopa.plan.flatParts(state)) out.push({ kind: x.kind, id: null }); // T-722：番組全体への上乗せ（空気・去年と同じ・○組以上・司会の当たり外れ）
+    if (uraOf(state)) out.push({ kind: 'ura', id: null }); // T-722：裏番組（静かな年はなし）
     for (const id of state.order || []) if (isLastStage(state, id)) out.push({ kind: 'lastStage', id });
     for (const id of state.order || []) if (isSurged(state, id)) out.push({ kind: 'surged', id });
     for (const id of state.order || []) if (Dopa.booking.hitOf(state, id)) out.push({ kind: 'hit', id });
@@ -604,7 +627,10 @@
         const g = Dopa.money.guestOption(x.id);
         return fill(t.guest, { name: g.name, what: g.what });
       }
-      return t.reuseSet;
+      if (x.kind === 'reuseSet') return t.reuseSet;
+      if (x.kind === 'ura') return fill(t.ura, { label: Dopa.plan.rivalOf(state).label });
+      const p = Dopa.plan.flatParts(state).find((y) => y.kind === x.kind);
+      return fill(x.kind === 'roll' && p.value < 0 ? t.rollMiss : t[x.kind], { value: Math.abs(p.value), need: p.need, host: p.host });
     });
     return texts.concat(lines);
   };
@@ -701,14 +727,14 @@
     return out;
   };
 
-  // 見込みのための平均視聴率（出来を期待値にし、接戦ボーナスと目玉は入れない。乱数を引かない）
+  // 見込みのための平均視聴率（出来と司会の当たり外れを期待値にし、接戦ボーナスと目玉は入れない。乱数を引かない）
   show.expectedAvg = function (state) {
     const c = cfg();
     const order = state.order || [];
     const n = order.length;
     if (!n) return 0;
     const times = show.times(n);
-    const eff = effects(state);
+    const eff = effects(state, true);
     let runs = {};
     let sum = 0;
     let count = 0;

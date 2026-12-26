@@ -36,4 +36,11 @@ function dropPlan(state) {
   for (const k of ['air', 'lastPlan', 'hitCount']) delete state[k];
 }
 
-module.exports = { offerPlan, pinTheme, noRules, withPlan, dropPlan };
+// 今年の空気・去年と同じ・裏番組の分（T-722）をなくす（それに関わらない数字だけを見るテスト・T-721 までに測った固定の値と比べるテスト）
+function noAir(c) {
+  c.plan.bonus = { air: 0, repeat: 0 };
+  for (const r of c.show.rivals) r.ura.drain = 0;
+  return c;
+}
+
+module.exports = { offerPlan, pinTheme, noRules, noAir, withPlan, dropPlan };

@@ -74,6 +74,8 @@
 // T-721 で変えたもの（企画書16.9。docs/api.md 12.10。D-088）：毎年ちがう企画会議。年の始めに今年の空気・3つの企画・3人の司会を決め（state の air。lastPlan・hitCount）、
 // 選べるのはその3つずつだけ。企画は決まり（rules）だけを持ち、出演交渉の札とスロット・当たりの組数・接戦・演出の代金を変える。決まりは plan.js の頭の注。
 // view の air・plan（themes・hosts・odds）・policy.theme・booking の tiers と bonus・stage.options[].baseCost、bookingSpun の bonus、yearStarted の air
+// T-722 で足したもの（同じ節）：空気・去年と同じ・司会の当たり外れ・裏番組が本番で効く（plan.js の flatParts、show.js の uraDrain）。年の始めの1歩に「今年の空気：…」の主な話、
+// 企画会議と出演交渉の履歴の文に上乗せと回した組の数。state の形・乱数の引く順は変えない
 // H-074 (1)：同じ歩みの中で引退宣言のあとに活動自粛になったら、宣言をなかったことにする（growth.unannounce）
 //
 // state の形（JSON にできる素の値だけ）：
@@ -592,6 +594,7 @@
     const retired = [];
     const suspended = [];
     let opened = null;
+    if (from === 0) items.push(cal.feedItem(from, 'event', Dopa.plan.yearText(state))); // T-722（企画書16.9）：年の始めの1歩に、今年の空気と裏番組（主な話）
     while (state.day < step.target) {
       state.day += 1;
       const day = state.day;
@@ -744,7 +747,7 @@
     state.choices.theme = theme.id;
     state.choices.host = host.id;
     state.money = m.withLines(state.money, [], [hostLine(host)]);
-    const summary = Dopa.calendar.fill(Dopa.config.feedTexts.plan, { theme: theme.name, host: host.name });
+    const summary = Dopa.calendar.fill(Dopa.config.feedTexts.plan, { theme: theme.name, host: host.name }) + Dopa.plan.bonusNote(state, theme.id);
     closeEvent(state, events, { kind: 'money', summary, delta: -m.round(host.cost) });
   }
 
@@ -821,7 +824,11 @@
       return;
     }
     const hits = B.hitsOf(entries); // T-716：当たりがあれば、組の数と上乗せの合計も文に入れる
-    const summary = Dopa.calendar.fill(hits.count ? texts.bookingHit : texts.booking, { count: entries.length, deposit: t.deposit, rest: t.rest, hits: hits.count, boost: hits.total });
+    const spun = entries.filter((b) => b.prob > 0).length; // T-722：企画の決まりで回さない組があれば、回した組の数も
+    const flat = Dopa.plan.hitBonus(state, state.hitCount);
+    const bonus = flat && flat.got ? Dopa.calendar.fill(texts.bookingBonus, { value: flat.value }) : '';
+    const text = !hits.count ? texts.booking : spun === entries.length ? texts.bookingHit : hits.count < spun ? texts.bookingHitSome : texts.bookingHitAll;
+    const summary = Dopa.calendar.fill(text, { count: entries.length, deposit: t.deposit, rest: t.rest, spun, hits: hits.count, boost: hits.total, bonus });
     closeEvent(state, events, { kind: 'money', summary, delta: -Dopa.money.round(t.deposit + t.rest), extra });
   }
 

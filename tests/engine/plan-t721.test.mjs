@@ -344,24 +344,26 @@ test('(4) 全員が主役：届けば番組全体（歌の前から最後まで�
   const s = step(O.engine, opened(O, 2, 'booking'), { type: 'proceed' });
   assert.equal(s.events[0].bonus, null);
   assert.equal(O.engine.view(s.state).booking.bonus, null);
-  assert.equal(O.plan.flat(Object.assign({}, s.state, { hitCount: 6 })), 0);
+  const hitsPart = (D2, st) => D2.plan.flatParts(st).filter((x) => x.kind === 'hits').map((x) => x.value); // 空気などの分（T-722）は plan-t722.test.mjs
+  assert.deepEqual(plain(hitsPart(O, Object.assign({}, s.state, { hitCount: 6 }))), []);
 });
 
 test('(4) 当たった歌手があとで来られなくなっても、番組全体の上乗せは残る（組ごとの上乗せは消える）', () => {
   const D = pinned('all');
   const E = D.engine;
   const s = run(E, step(E, withHits(D, 3, 4), { type: 'proceed' }).state, (x) => x.phase === 'offer');
+  const hitsPart = (st) => plain(D.plan.flatParts(st).filter((x) => x.kind === 'hits').map((x) => x.value));
   const id = s.bookings.find((b) => b.hit).singerId;
   const r = step(E, s, { type: 'releaseBooking', singerId: id }).state;
   assert.equal(r.bookings.filter((b) => b.hit).length, 3);
   assert.equal(D.booking.boostOf(r, id), 0);
-  assert.equal(D.plan.flat(r), 2);
+  assert.deepEqual(hitsPart(r), [2]);
   const next = run(E, r, (x) => x.phase === 'show');
   assert.equal(next.hitCount, 4);
   // 降板でも同じ
   const gone = plain(next);
   D.booking.drop(gone, gone.bookings.find((b) => b.hit).singerId);
-  assert.equal(D.plan.flat(gone), 2);
+  assert.deepEqual(hitsPart(gone), [2]);
 });
 
 // ---------------------------------------------------------------------------

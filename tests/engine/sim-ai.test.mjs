@@ -32,6 +32,7 @@ const YEAR_ROW_KEYS = [
   'offers', 'declines', 'boom', 'scandal', 'guestOffered', 'guestInvited', 'heavyTroubles',
   'canRetire', // T-151（D-042）
   'rosterSize', 'rosterGenres', 'subCandidates', 'cutOpened', 'cutSingerOffered', // T-602（15.1。D-066）
+  'air', 'theme', 'host', 'themeAir', 'themeRepeat', 'hitsBonus', 'hostRoll', 'rival', // T-722（12.10。値は plan-t722.test.mjs の (5)）
   'rosterStars', // T-617（15.2a）：年の始めに残っている名物歌手の人数
   'booked', 'bookedAsRecommended', // T-703（企画書16.2。docs/api.md 12.7）：声がけした枠の数、おすすめと同じだったか
   'spun', 'hits', 'hitBoost', 'hitsPlayed', 'hitBoostPlayed', // T-716（企画書16.8。docs/api.md 12.9）：出演交渉で回した組・当たった組・上乗せの合計

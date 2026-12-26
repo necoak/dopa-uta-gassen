@@ -12,7 +12,7 @@ import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 const { loadEngine, noPreselect } = require('../helpers/engine.js');
-const { noRules } = require('../helpers/plan.js'); // T-721（企画書16.9）
+const { noRules, noAir } = require('../helpers/plan.js'); // T-721（企画書16.9）
 
 // T-606（企画書15.3。docs/api.md 11.3 (r1')）：このファイルは actions()[0] で歩いて、T-605 までに決めたシードの場面（スポンサーなしの年・降板やケチ進行のある年など）を使う。
 // おすすめを選んだ状態で開くと歩き方が変わるので、おすすめを選ばずに開くエンジンにする（noPreselect。見ていることは同じ。開いたときのおすすめは recommend-t606.test.mjs）
@@ -307,7 +307,10 @@ test('show に入るとき：showStarted { slots（曲順のとおり）, extras
   assert.equal(step.events[step.events.length - 1].type, 'showStarted');
   const n = swapped.order.length;
   assert.deepEqual(plain(started.slots), plain(swapped.order.map((id, i) => ({ singerId: id, team: teamOf(s, id), time: times(n)[i] }))));
-  assert.deepEqual(plain(started.extras), [{ kind: 'host', id: s.choices.host }]);
+  // T-722（企画書16.9）：番組全体への上乗せと裏番組の印は、司会のあとに続く（中身は plan-t722.test.mjs）
+  const own = ['air', 'repeat', 'hits', 'roll', 'ura'];
+  assert.deepEqual(plain(started.extras).filter((x) => !own.includes(x.kind)), [{ kind: 'host', id: s.choices.host }]);
+  assert.ok(started.extras.slice(1).every((x) => own.includes(x.kind) && x.id === null));
   const v = U.view(s).show;
   // guestAt は T-401（(n2)。docs/api.md 7節「view の書き足し（M4）」）。winner・winnerLabel は T-502（(o1)。7節「view の書き足し（M5）」。歌い終える前は null）
   assert.deepEqual(Object.keys(v), ['index', 'total', 'slots', 'scores', 'curve', 'rating', 'rivals', 'extras', 'done', 'toriIndex', 'ootoriIndex', 'guestAt', 'featureIndex', 'featureFit', 'winner', 'winnerLabel']); // featureIndex・featureFit は T-704（D-077 (2)）
@@ -327,7 +330,7 @@ test('show に入るとき：showStarted { slots（曲順のとおり）, extras
     assert.equal(x.gradeLabel, null);
     assert.equal(x.score, null);
   }
-  assert.equal(v.extras.length, 1);
+  assert.equal(v.extras.length, started.extras.length); // 1つの印に1つの文（T-722 で空気・裏番組が足された）
   assert.deepEqual(plain(U.actions(s)), [{ type: 'perform' }]);
   // 演出・急な話・使い回しのある年の extras
   const g = config.guest.options[0];
@@ -337,8 +340,9 @@ test('show に入るとき：showStarted { slots（曲順のとおり）, extras
     x.reuseSet = true;
   });
   const keys = plain(Dopa.show.extraKeys(rich));
-  assert.deepEqual(keys, [{ kind: 'host', id: rich.choices.host }, { kind: 'stage', id: 'led' }, { kind: 'stage', id: 'fire' }, { kind: 'guest', id: g.id }, { kind: 'reuseSet', id: null }]);
-  assert.equal(Dopa.show.extraTexts(rich).length, 5);
+  assert.deepEqual(keys.slice(5).filter((x) => !own.includes(x.kind)), []); // T-722 の印は後ろに続く
+  assert.deepEqual(keys.slice(0, 5), [{ kind: 'host', id: rich.choices.host }, { kind: 'stage', id: 'led' }, { kind: 'stage', id: 'fire' }, { kind: 'guest', id: g.id }, { kind: 'reuseSet', id: null }]);
+  assert.equal(Dopa.show.extraTexts(rich).length, keys.length);
 });
 
 test('perform：出場者の数だけ。performed の中身（docs/api.md 6節）、得点は出来から（Q4 の案 A）、curve はその組の時間。最後に showEnded、そのあと proceed だけ。proceed で result', () => {
@@ -1019,6 +1023,7 @@ function normalEngine(strength, floor) {
     quiet(c);
     for (const g of c.grades) g.prob = g.key === 'normal' ? 1 : 0;
     noRules(c); // T-721：イベント枠の効き目のほか、企画の決まりは止める
+    noAir(c); // T-722：空気の上乗せ（係数の外）と裏番組も止める
     if (strength !== undefined) c.show.shortfall.strength = strength;
     if (floor !== undefined) c.show.shortfall.floor = floor;
   });

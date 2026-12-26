@@ -1,5 +1,5 @@
 'use strict';
-// 毎年ちがう企画会議（企画書16.9・D-088。docs/api.md 12.10。T-721）。Dopa.plan。
+// 毎年ちがう企画会議（企画書16.9・D-088。docs/api.md 12.10。T-721・T-722）。Dopa.plan。
 // 純粋な関数：DOM、localStorage、Date.now()、Math.random() に触らない。本筋の乱数（state.rng）を引かない。
 // 数値と文はすべて config（plan・show.rivals[].ura・show.rivalYear.quiet・booking）から読む。config.sim と sim.js は読まない。
 //
@@ -17,17 +17,19 @@
 //   「裏番組も毎年ちがう」 → rivalOf（いまの rivalYear の、いちばん強い局）
 //   「企画は決まりを変える」 → rulesOf（企画と司会の決まりを合わせた並び。式の側は決まりの種類 kind だけを見て、企画の id で分けない）：
 //     odds       → odds（出演交渉の札・スロット・上乗せ。booking.js の entriesOf・spin・recommend、uta.js の bookingView）
-//     hits       → hitBonus・flat（show.js の pointAt が、取りこぼしの係数を掛けたあとに足す）
+//     hits       → hitBonus・flatParts
 //     close      → times（show.js の closeBonusOf）
 //     stagePrice → stagePrice（演出の代金。money.js の stageCost・restAfter・stageChoices・recommendStage・cutOptions、uta.js の closeStage・stageView、sim.js の I7）
 //     rating・gens → show.js の effects（司会の上乗せ。取りこぼしの係数の前）
-//     roll       → まだ効かない（T-722）
+//     roll       → rollOf・flatParts（当たり外れはシードと年で決まっている。本番に入るまでは、見込みにも期待値だけを使い、どちらだったかを見せない）
 //   「この企画の年の出演交渉を見せる」「札の数字は、企画の決まりを入れたあとの数」 → oddsPanel・odds
-//   空気・去年と同じの上乗せ（bonusFor）・裏番組の数（ura.drain）が本番で効くのは T-722 から
+//   「空気に合う企画は、番組全体に上乗せ」「去年と同じだと飽きられる」 → bonusFor・flatParts
+//     flatParts（空気・去年と同じ・○組以上・司会の当たり外れ）は、show.js の pointAt が世代の取りこぼしの係数を掛けたあとに足す＝札の数がそのまま効く
+//   「裏番組：その世代に強く届く歌手や、当たった歌手の時間は取られない」 → show.js の uraDrain（数は show.rivals[].ura。どの局かは rivalOf）
 //
 // 乱数の流れ：「stream:何の:シード:年」の文字から作る（空気だけは年の代わりに何巡目か）。show.rivalYear と同じ作り。
 //   air：shuffle（8つの空気）　themes：pick（空気に合う企画をいくつ出すか）→ pick（3つの組）→ shuffle（並び）　hosts：pick（局アナのほかの2人の組）
-//   ura：静かな年になりうる年だけ chance → 目玉の候補が2局以上でも1局でも pick
+//   ura：静かな年になりうる年だけ chance → 目玉の候補が2局以上でも1局でも pick　roll：chance（当たり外れのある司会。だれが司会でも、その年のくじは同じ）
 
 (function (global) {
   const Dopa = (global.Dopa = global.Dopa || {});
@@ -227,11 +229,31 @@
     return r ? { need: r.atLeast, value: r.value, got: hits === null ? null : hits >= r.atLeast } : null;
   };
 
-  // 本番で番組全体に、世代の取りこぼしの係数を掛けたあとに足す分（%ポイント。札の数がそのまま効く）
-  plan.flat = function (state) {
-    const b = plan.hitBonus(state, state.hitCount);
-    return b && b.got ? b.value : 0;
+  // 今年の司会の、本番の始めのくじ（決まり roll。なければ null）：{ won, value, mean }。value は当たり外れの分、mean は期待値（%ポイント）
+  function rollOf(state) {
+    const r = plan.rules(state, 'roll')[0];
+    if (!r) return null;
+    const won = streamOf('roll', state.seed, state.year).chance(r.prob);
+    return { won, value: won ? r.hit : r.miss, mean: r.prob * r.hit + (1 - r.prob) * r.miss };
+  }
+
+  // 本番で番組全体に、世代の取りこぼしの係数を掛けたあとに足すもの（%ポイント。札の数がそのまま効く）の内訳：[{ kind, value, … }]（0 のものは入れない）。
+  //   kind air（今年の空気に合う）・repeat（去年と同じ）・hits（○組以上。need は組の数）・roll（司会の当たり外れ。host は司会の短い名前）
+  // forecast が true（本番の前の見込み）なら、roll は期待値（当たり外れを見込みから読めないように）
+  plan.flatParts = function (state, forecast) {
+    const ch = state.choices || {};
+    const b = ch.theme ? plan.bonusFor(state, ch.theme) : { air: 0, repeat: 0 };
+    const hits = plan.hitBonus(state, state.hitCount);
+    const roll = rollOf(state);
+    return [
+      { kind: 'air', value: b.air },
+      { kind: 'repeat', value: b.repeat },
+      hits && hits.got ? { kind: 'hits', value: hits.value, need: hits.need } : null,
+      roll ? { kind: 'roll', value: forecast ? roll.mean : roll.value, host: plan.host(ch.host).short } : null,
+    ].filter((x) => x && x.value);
   };
+
+  plan.flat = (state, forecast) => plan.flatParts(state, forecast).reduce((a, x) => a + x.value, 0);
 
   // その演出（config.stage.options の1つ）の、今年払う代金（億円）
   plan.stagePrice = function (state, option) {
@@ -259,6 +281,20 @@
     if (vars.miss !== undefined) vars.miss = -vars.miss;
     if (vars.times !== undefined) vars.price = priceText(vars.times);
     return Dopa.calendar.fill(item[key], vars);
+  };
+
+  // 企画会議を閉じたときの文の後ろに付ける、番組全体への上乗せ（「（今年の空気に合う +1）」。どちらもなければ ''）
+  plan.bonusNote = function (state, themeId) {
+    const t = Dopa.config.feedTexts;
+    const b = plan.bonusFor(state, themeId);
+    const list = ['air', 'repeat'].filter((k) => b[k]).map((k) => Dopa.calendar.fill(t.planBonus[k], { value: Math.abs(b[k]) }));
+    return list.length ? Dopa.calendar.fill(t.planBonus.wrap, { list: list.join(t.listSeparator) }) : '';
+  };
+
+  // 年の始めの主な話の行（今年の空気と、裏番組の見出し）
+  plan.yearText = function (state) {
+    const a = plan.airView(state);
+    return Dopa.calendar.fill(Dopa.config.feedTexts.yearAir, { air: a.label, rival: a.rival.label });
   };
 
   // 企画会議の画面（view の plan）の themes・hosts・odds の部分。draft は選んでいる途中のもの

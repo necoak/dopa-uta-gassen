@@ -8,7 +8,7 @@ import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 const { loadEngine } = require('../helpers/engine.js');
-const { noRules } = require('../helpers/plan.js'); // T-721（企画書16.9）
+const { noRules, noAir } = require('../helpers/plan.js'); // T-721（企画書16.9）
 const { plain } = require('../helpers/spring-rows.js');
 const { draftOf, unpick, closeBooking } = require('../helpers/booking.js');
 const T609 = require('./fixtures/t609-save.json'); // スロットのない版で書いた保存
@@ -29,6 +29,7 @@ const r1 = (x) => Math.round(x * 10) / 10;
 const sum = (list) => list.reduce((a, b) => a + b, 0);
 // 降板・活動自粛・引退宣言・スポンサーのニュースのない年（上乗せだけを見る足場）
 const quiet = (c) => {
+  noAir(c); // T-722：空気の上乗せと裏番組（当たった歌手の時間は取られない局がある）を止めて、当たりの上乗せだけを見る
   c.trouble.heavy.maxPerYear = 0;
   c.trouble.suspension.rate = 0;
   c.growth.farewell.announce.rate = 0;
@@ -455,7 +456,7 @@ test('(8) スロットのない版の保存（counts.spins に booking がない
 // ---------------------------------------------------------------------------
 
 test('(9) sim：年の行の当たりの数と上乗せの合計はイベントのとおり。遊び方（おすすめのまま・全部本命・全部大穴）は出演交渉の選び方だけを替える', () => {
-  assert.deepEqual(plain(Dopa.sim.styles), ['mainButton', 'recommended', 'favorite', 'longshot']); // T-708：主ボタンだけの人（tests/engine/recommend-t606.test.mjs の (9)）を足した
+  assert.deepEqual(plain(Dopa.sim.styles), ['mainButton', 'recommended', 'favorite', 'longshot', 'planAir', 'planRandom']); // planAir・planRandom は T-722（plan-t722.test.mjs）。 T-708：主ボタンだけの人（tests/engine/recommend-t606.test.mjs の (9)）を足した
   const tiersOf = (style, seed) => {
     let s = opened(seed);
     for (let i = 0; i < 20 && s.booking.stage === 'pick'; i += 1) s = step(s, Dopa.sim.decide(s, 'balanced', style)).state;

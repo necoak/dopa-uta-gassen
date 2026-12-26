@@ -287,6 +287,9 @@ test('(5) 乱数の順：企画会議を閉じるまでは、育成スピンを�
     assert.deepEqual([s.counts.spins.booking, s.counts.spins.bookingReach], [0, 0]); // T-716 で足した数（出演交渉で回した組・リーチの組）も同じ
     delete s.counts.spins.booking;
     delete s.counts.spins.bookingReach;
+    // T-722 で足した、年の始めの「今年の空気：…」の行と、企画の行のかっこの中（空気の上乗せ）も除く
+    assert.equal(s.feed.filter((x) => x.text.startsWith('今年の空気：')).length, 1);
+    s.feed = s.feed.filter((x) => !x.text.startsWith('今年の空気：')).map((x) => Object.assign(x, { text: x.text.replace(/（今年の空気に合う .*）$/, '') }));
     // T-609 で足した履歴の行の大事さ（major・alert）を除けば、行も前と同じ
     s.feed = s.feed.map(({ major, alert, ...x }) => (assert.deepEqual([typeof major, typeof alert], ['boolean', 'boolean']), x));
     assert.equal(s.target, config.producer.targetStart);
