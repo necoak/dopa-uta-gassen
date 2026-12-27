@@ -4890,7 +4890,6 @@ bold:(list,theme)=>top(list.filter((x)=>x.odds.prob>=theme.star.minProb),(x)=>x.
 longshot:(list)=>list.filter((x)=>x.tier==='longshot'),
 sure:(list)=>top(list,(x)=>x.odds.prob),
 steady:(list)=>top(list,(x)=>x.s.stability),
-cheap:(list)=>top(list,(x)=>-x.cost),
 stage:(list)=>list.filter((x)=>Dopa.config.stage.options.some((o)=>(o.effect.genres||[]).includes(x.s.genre))).slice(0,1),
 };
 
@@ -5595,10 +5594,18 @@ return Object.fromEntries(open.map((r)=>[r.key,(singers(way).find((s)=>r.cards.i
 };
 
 
+
 casting.askOrder=function(state,singers){
 const binds=Dopa.binds.lacks(state).map((x)=>x.bind);
-const at=singers.map((s)=>({s,wanted:binds.some((b)=>Dopa.binds.counts(b,s)),cut:casting.lackCut(state,s)}));
-return at.sort((a,b)=>b.wanted-a.wanted||b.cut-a.cut).map((x)=>x.s);
+const cards=state.offers.rows.flatMap((r)=>r.cards).concat(state.singers.map((s)=>s.id));
+const at=singers.map((s)=>({s,wanted:binds.some((b)=>Dopa.binds.counts(b,s)),cut:round(casting.lackCut(state,s),DIGITS),place:cards.indexOf(s.id)}));
+return at.sort((a,b)=>b.wanted-a.wanted||b.cut-a.cut||a.place-b.place).map((x)=>x.s);
+};
+
+
+casting.sortAsks=function(state,asks){
+const order=casting.askOrder(state,state.singers.filter((s)=>asks.some((a)=>a.singerId===s.id))).map((s)=>s.id);
+return asks.slice().sort((a,b)=>order.indexOf(a.singerId)-order.indexOf(b.singerId));
 };
 
 function indexOf(state){
@@ -7869,7 +7876,7 @@ const recommendedIn=(state)=>state.singers.filter((s)=>Object.values(state.offer
 
 
 forecast.look=function(state,asks){
-if(state.phase==='offer')return asks&&asks.length?look(state,asks,screenOf(state)):forecast.lookOffer(state,recommendedIn(state));
+if(state.phase==='offer')return asks&&asks.length?look(state,Dopa.casting.sortAsks(state,asks),screenOf(state)):forecast.lookOffer(state,recommendedIn(state));
 return forecast.lookOf(state,Object.fromEntries(state.booking.rows.map((r)=>[r.key,r.picks])));
 };
 
@@ -10594,6 +10601,9 @@ uta.noticeWhen=(when,state)=>NOTICE_WHEN[when].test(state);
 
 
 uta.board=Dopa.forecast.board;
+
+
+uta.askOrder=Dopa.casting.sortAsks;
 
 Dopa.engine=uta;
 })(typeof globalThis!=='undefined'?globalThis:this);
