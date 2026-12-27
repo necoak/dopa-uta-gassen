@@ -93,6 +93,7 @@ function scan() {
     rounds: { booking: 0, summer: 0, trend: 0 }, // 札を押せる状態で止まった回（16.12）
     planUnaffordable: 0,
     bookingNone: 0, // 呼べる歌手がいないので、何も選ばなかった声がけ会議
+    noSpin: 0, // 選んだ札のどれにも当たりがなく、回さずに閉じた回
   };
   for (let seed = 1; seed <= SCAN_SEEDS; seed += 1) {
     D.playOne(SE, {
@@ -171,7 +172,13 @@ function scan() {
             }
             const next = SE.apply(st, { type: 'proceed' });
             assert.ok(!isRejected(next), '主ボタン1回で進めない');
-            assert.ok(picked.length === 0 ? next.state.phase !== 'booking' : next.state.booking.stage === 'spun', '主ボタン1回で回らない・閉じない');
+            // 選んだ札のどれかに当たりがあれば回す。どれにも当たりがない（企画の「当たりなし」の札だけ。16.9・16.12 (f3)）回は、回さずに閉じる
+            const spins = picked.some((c) => c.prob > 0);
+            if (picked.length && !spins) {
+              assert.ok(['finale', 'longshot'].includes(v.policy.theme.id), `seed ${seed}：当たりなしの企画でないのに、選んだ札に当たりがない（${v.policy.theme.id}）`);
+              seen.noSpin += 1;
+            }
+            assert.ok(spins ? !!next.state.booking && next.state.booking.stage === 'spun' : next.state.phase !== 'booking', `seed ${seed}：主ボタン1回で回らない・閉じない`);
           }
           if (e.key === 'stage') {
             seen.opened.stage += 1;

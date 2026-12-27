@@ -12,6 +12,7 @@
 // 回409（T-701。M7）：企画書16.1 で育成スピンがなくなった。train の最少（1）を消し、train の画面が出たら不合格にする。2社のシードは 17・654・1091、0社は 4・6（どちらもケチ進行を通る）に探し直した。
 // 回512：T-708 の値で 4・6 がケチ進行を通らなくなった（合格のまま、「おまかせで削る」の確かめが空だった）ので、0社は 57・59（どちらも1年目にケチ進行。2つで全画面に出会う）に探し直した。
 // 回527（T-724）：毎年ちがう企画会議の値で通り道が変わったので、2社は 4・6・9、0社は 12・14（どれもケチ進行を通り、5つで全画面に出会う）。探し直しと確かめは node docs/qa/find-seeds.mjs。
+// 回562-1（T-739）：歌手選びを1年の4回に分けた値合わせで 4・6・12・14 がケチ進行を通らなくなった（合格のまま「おまかせで削る」の確かめが空になる）ので、2社は 3・8・9、0社は 3・8 に探し直した。
 // 使い方（式のひな形。__SEEDS__・__SPON__・__RETIRE__・__EVERY__・__STOP__・__SEARCH__・__WANT__ を sed で替えて scratchpad に置き、shot の --eval に渡す）：
 //   sed -e "s/__SEEDS__/[17,654,1091]/" -e "s/__SPON__/2/" -e "s/__RETIRE__/0/" -e "s/__EVERY__/1/" -e "s/__STOP__/0/" -e "s/__SEARCH__/0/" \
 //       -e "s/__WANT__/['title','year','budget','plan','sponsor','booking','news','offer','stage','guest','cut','announce','trouble','order','show','result','ending']/g" \
@@ -107,7 +108,7 @@
     return true;
   }
 
-  const all = {}; const plain = []; const plainHist = {}; let reopens = 0; let breakConfirms = 0; let reopenNoNotice = 0; let laterStarts = 0; let laterNotice = 0; let retired = 0; let noticeYears = 0; const holdSeen = {};
+  const all = {}; const plain = []; const plainHist = {}; let reopens = 0; let breakConfirms = 0; let adjustConfirms = 0; let reopenNoNotice = 0; let laterStarts = 0; let laterNotice = 0; let retired = 0; let noticeYears = 0; const holdSeen = {};
   const visitHist = {};
   for (const seed of SEEDS) {
     let f = null; let ended = false; let years = 0;
@@ -116,7 +117,7 @@
       f.contentWindow.Dopa.ui.startSeed = seed;
       const seen = {}; let lastYear = 0; let cur = null; let visit = null; let taps = 0; let lead = 0; let leadNotice = 0;
       // 画面ごとの最少のタップ（開いたときの選びを見て数える。T-606）：plan＝選ばれていないものの数＋主ボタン 1、sponsor＝足りない社の数＋主ボタン 1。知らせだけの画面だけの訪問（news の好調）は 0
-      const want = (v) => v.holdOnly ? 0 : v.sc === 'plan' ? 1 + (v.pre.theme ? 0 : 1) + (v.pre.host ? 0 : 1) : v.sc === 'sponsor' ? 1 + Math.max(0, SPON - v.pre.spon) : v.sc === 'announce' && v.pre.breaks ? EXPECT.announce + 1 : EXPECT[v.sc];
+      const want = (v) => v.holdOnly ? 0 : v.sc === 'plan' ? 1 + (v.pre.theme ? 0 : 1) + (v.pre.host ? 0 : 1) : v.sc === 'sponsor' ? 1 + Math.max(0, SPON - v.pre.spon) : v.sc === 'announce' && v.pre.breaks ? EXPECT.announce + 1 : v.sc === 'order' && v.pre.adjust ? EXPECT.order + 1 : EXPECT[v.sc];
       const endVisit = () => {
         if (!visit) return; const sc = visit.sc;
         visitHist[sc + ':' + visit.taps] = (visitHist[sc + ':' + visit.taps] || 0) + 1;
@@ -170,7 +171,7 @@
         if (sc === 'title') break;
         if (f.contentWindow.__errs && f.contentWindow.__errs.length) { fail('seed ' + seed + ' 例外 ' + f.contentWindow.__errs[0]); break; }
         if (f.contentDocument.documentElement.scrollWidth > 391) fail('seed ' + seed + ' ' + sc + ' 横スクロール');
-        if (!visit || visit.sc !== sc) { endVisit(); visit = { sc, taps: 0, cutClicks: 0, stops: 0, waits: 0, notice: sc === 'year' && !!qs(f, '.y-news'), retire: false, holdWaits: 0, pre: { theme: !!qs(f, '[data-theme][aria-pressed="true"]'), host: !!qs(f, '[data-host][aria-pressed="true"]'), spon: qsa(f, '[data-sponsor][aria-pressed="true"]').length, breaks: sc === 'announce' && f.contentWindow.Dopa.engine.view(st).announce.breaks.length > 0 } }; if (visit.pre.breaks) breakConfirms++; }
+        if (!visit || visit.sc !== sc) { endVisit(); visit = { sc, taps: 0, cutClicks: 0, stops: 0, waits: 0, notice: sc === 'year' && !!qs(f, '.y-news'), retire: false, holdWaits: 0, pre: { theme: !!qs(f, '[data-theme][aria-pressed="true"]'), host: !!qs(f, '[data-host][aria-pressed="true"]'), spon: qsa(f, '[data-sponsor][aria-pressed="true"]').length, breaks: sc === 'announce' && f.contentWindow.Dopa.engine.view(st).announce.breaks.length > 0, adjust: sc === 'order' && f.contentWindow.Dopa.engine.view(st).order.adjust.length > 0 } }; if (visit.pre.breaks) breakConfirms++; if (visit.pre.adjust) adjustConfirms++; }
         let did = 0;
         if (sc === 'year') {
           if (qs(f, '.y-news')) { // T-607：知らせは年の進行を止めない。押さずに本物のタイマーに任せる（押すと止まる）
@@ -248,7 +249,7 @@
   const missing = __WANT__.filter((s) => !all[s]);
   const sum = (SEARCH ? '代わり探し：探した ' + searchedN + ' 回\n' : '') + 'リール：待った ' + waitedReels + '・「止める」を押した ' + stopsPressed + '\n' + 'iframe を開いた数 ' + boots + '・続きからで続けた数 ' + reopens + '（そのうち知らせのある年の始め ' + reopenNoNotice + '）| Dopa.sim.decide の呼び出し：遊んでいる間 ' + simPlay + '（対照 ' + simControl + '）\n'
     + '全体 通った画面 ' + Object.keys(all).length + '／' + __WANT__.length + (missing.length ? '（出会わない ' + missing.join(',') + '）' : '') + ' | 何も起きない年 ' + plain.length + ' 回のタップ数の分布（r＝続きから・n＝知らせあり・-＝知らせなしで続けた） ' + JSON.stringify(plainHist)
-    + ' | 年をまたぐ知らせの年（押さずに進めた。0タップ） ' + noticeYears + ' | 知らせだけの画面（押さずに戻った） ' + JSON.stringify(holdSeen) + ' | 縛りを破る発表（2回押し） ' + breakConfirms + ' | 勇退の2回押し ' + retired + ' | 2年目以降の4月1日 ' + laterStarts + '（知らせあり ' + laterNotice + '）';
+    + ' | 年をまたぐ知らせの年（押さずに進めた。0タップ） ' + noticeYears + ' | 知らせだけの画面（押さずに戻った） ' + JSON.stringify(holdSeen) + ' | 縛りを破る発表（2回押し） ' + breakConfirms + ' | 調整ありの曲順（2回押し） ' + adjustConfirms + ' | 勇退の2回押し ' + retired + ' | 2年目以降の4月1日 ' + laterStarts + '（知らせあり ' + laterNotice + '）';
   const hist = Object.keys(visitHist).sort().map((k) => k + '×' + visitHist[k]).join(' ');
   return { ok, text: (ok ? 'ok' : 'NG') + '\n' + lines.join('\n') + '\n' + sum + '\n画面ごとのタップ数の分布 ' + hist + (fails.length ? '\n' + fails.join('\n') : '') };
 })()

@@ -93,7 +93,8 @@ function fitMay(Dopa, view, row, singers) {
   if (theme === 'longshot') return { fit: cards.filter((c) => c.tier === 'longshot').map((c) => c.singerId), all: false };
   if (theme === 'all') return { fit: best(cards, (c) => c.prob), all: false };
   if (theme === 'rivalry') return { fit: best(cards, (c) => singers.get(c.singerId).stability), all: false };
-  if (theme === 'open') return { fit: best(cards, (c) => -c.cost), all: false };
+  // 歌い出し勝負：★はいちばん当たりやすい札（T-739 で「いちばん安い札」から替えた。PO の指示＝回562-1。文は「8月まで堅く」、光るのは当たり）
+  if (theme === 'open') return { fit: best(cards, (c) => c.prob), all: false };
   assert.equal(theme, 'set', `知らない企画 ${theme}`);
   const genres = Dopa.config.stage.options.filter((o) => o.effect.target === 'genres').flatMap((o) => o.effect.genres);
   return { fit: cards.filter((c) => genres.includes(singers.get(c.singerId).genre)).map((c) => c.singerId), all: false };
@@ -159,7 +160,7 @@ function scanStars() {
   if (stars) return stars;
   const x = load(scaffold.keepGoing);
   const { E, Dopa } = x;
-  const out = { bad: [], missing: [], needed: 0, neededBad: [], noStar: [], themes: new Set(), may: 0, summer: 0, trend: 0, offerRows: 0, offerGap: 0, offerAll: 0, unreachable: 0, allBad: [], allTitle: [], cards: 0, litOver: [] };
+  const out = { bad: [], missing: [], needed: 0, neededBad: [], noStar: [], themes: new Set(), may: 0, summer: 0, trend: 0, offerRows: 0, offerGap: 0, offerAll: 0, unreachable: 0, allBad: [], allTitle: [], cards: 0, litOver: [], open: 0, openBad: [], retiringBad: [], retiringTop: 0, onlyRetiring: 0 };
   // D-098「札で光らせる項目は2つまで（初出場の印は数えない）」
   const litCount = (c, where) => { if (c.reason && c.reason.lit.filter((k) => k !== 'rookie').length > 2) out.litOver.push(`${where} ${c.singerId}「${c.reason.text}」${c.reason.lit}`); };
   const rnd = D.mulberry32(77);
@@ -186,6 +187,10 @@ function scanStars() {
         if (c.reason.star) {
           starsHere += 1;
           if (!fit.includes(c.singerId)) out.bad.push(`${where}（${theme}） ${c.singerId}「${c.reason.text}」${c.needed ? '（約束に要る人）' : ''}`);
+          if (round === 'booking' && theme === 'open') {
+            out.open += 1;
+            if (c.reason.text !== '8月まで堅く' || !c.reason.lit.includes('hit')) out.openBad.push(`${where} ${c.singerId}「${c.reason.text}」${c.reason.lit}`);
+          }
         }
       }
       const starred = row.cards.filter((c) => c.reason.star).map((c) => c.singerId);
@@ -209,7 +214,12 @@ function scanStars() {
     // 不合格の文に、引退を宣言した歌手がからむかを出す（原因を追いやすくするため。合否は変えない）
     const ret = (ids) => (ids.some((id) => singers.get(id).retiring) ? `（引退を宣言：${ids.filter((id) => singers.get(id).retiring)}）` : '');
     // 視点が「数字」になるのは、全世代に届いた年（D-095）と、足りない世代があってもどの行の頼める札も届かない年（D-097「あとは数字で選ぼう」）
-    const openCards = rows.flatMap((r) => r.cards.filter((c) => c.state === 'free' || c.state === 'held'));
+    // 引退を宣言した人は、ほかに頼める人のいる行では、★にも「届く人」にも数えない（PO の判断E）
+    const openCards = rows.flatMap((r) => {
+      const list = r.cards.filter((c) => c.state === 'free' || c.state === 'held');
+      const calm = list.filter((c) => !singers.get(c.singerId).retiring);
+      return calm.length ? calm : list;
+    });
     const byNumber = !openCards.some((c) => gaps.some((g) => strongIn(Dopa, singers.get(c.singerId), g)));
     if (byNumber) {
       if (gaps.length) out.unreachable += 1;
@@ -227,15 +237,24 @@ function scanStars() {
         if (c.needed) out.needed += 1;
       }
       const starred = cards.filter((c) => c.reason.star);
+      // 引退を宣言した人は★にしない（PO の判断E。T-739）。行の頼める札がみな引退を宣言した人のときだけは別（数を out.onlyRetiring に出す）
+      const calm = cards.filter((c) => !singers.get(c.singerId).retiring);
+      const pool = calm.length ? calm : cards;
+      if (!calm.length) out.onlyRetiring += 1;
+      else for (const c of starred) if (singers.get(c.singerId).retiring) out.retiringBad.push(`${where} ${row.key} ${c.singerId}「${c.reason.text}」`);
       if (!byNumber) {
-        const fit = cards.filter((c) => gaps.some((g) => strongIn(Dopa, singers.get(c.singerId), g))).map((c) => c.singerId);
+        const fit = pool.filter((c) => gaps.some((g) => strongIn(Dopa, singers.get(c.singerId), g))).map((c) => c.singerId);
         for (const c of starred) if (!fit.includes(c.singerId)) out.bad.push(`${where}（足りない ${gaps}・視点「${v.offer.eye.title}」） ${c.singerId}「${c.reason.text}」`);
         assert.ok(starred.length <= 2, `${where}：10月の1行に★が${starred.length}枚`);
         if (fit.length) { out.offerGap += 1; if (!starred.length) out.missing.push(`${where} ${row.key}：足りない世代に届く ${fit} に★がない${ret(fit)}`); }
       } else {
-        // D-095：全世代に届いた年は、行の中で数字（予想）がいちばんの人が★
-        const top = Math.max(...cards.map((c) => c.rating));
-        if (!starred.length || starred.some((c) => c.rating < top)) out.allBad.push(`${where} ${row.key}：予想 ${cards.map((c) => c.rating)} ★ ${starred.map((c) => c.singerId)}${ret(cards.filter((c) => c.rating === top).map((c) => c.singerId))}`);
+        // D-095：全世代に届いた年は、行の中で数字（予想）がいちばんの人が★。引退を宣言した人は★にしないので、その人の数字がいちばんの行は、
+        // ほかの人の中のいちばんが★で、文は「数字が高い」（「いちばん」と言わない）。そうでない行は「数字はいちばん」（PO の判断E）
+        const top = Math.max(...pool.map((c) => c.rating));
+        const higher = cards.some((c) => c.rating > top);
+        if (higher) out.retiringTop += 1;
+        const text = higher ? '数字が高い' : '数字はいちばん';
+        if (!starred.length || starred.some((c) => c.rating !== top || c.reason.text !== text)) out.allBad.push(`${where} ${row.key}：予想 ${cards.map((c) => c.rating)} ★ ${starred.map((c) => `${c.singerId}「${c.reason.text}」`)}（求める文「${text}」）${ret(cards.map((c) => c.singerId))}`);
       }
     }
   };
@@ -244,11 +263,15 @@ function scanStars() {
   return out;
 }
 
-test('16.12・D-096 ★は今回の視点に合う人だけ：5月は企画に合う人、8月はフェス1位とスポンサーの推し、9月は流行りに合う人、10月はまだ届いていない世代に強く届く人。約束に要る人は、視点に合わなければ★にしない', () => {
+test('16.12・D-096 ★は今回の視点に合う人だけ：5月は企画に合う人、8月はフェス1位とスポンサーの推し、9月は流行りに合う人、10月はまだ届いていない世代に強く届く人。約束に要る人は、視点に合わなければ★にしない', (t) => {
   const s = scanStars();
+  t.diagnostic(`歌い出し勝負の★ ${s.open}・引退を宣言した人の数字がいちばんの行 ${s.retiringTop}・頼める人がみな引退を宣言した人の行 ${s.onlyRetiring}`);
   assert.ok(s.cards >= 4000 && s.may >= 1000 && s.summer >= 400 && s.trend >= 400 && s.offerRows >= 600 && s.offerGap >= 100 && s.needed >= 20, JSON.stringify({ cards: s.cards, may: s.may, summer: s.summer, trend: s.trend, offerRows: s.offerRows, offerGap: s.offerGap, needed: s.needed }));
   assert.equal(s.themes.size, PL.THEME_IDS.length, `見た企画 ${[...s.themes]}`);
   assert.equal(s.bad.length, 0, `視点に合わない札に★ ${s.bad.length}：${s.bad.slice(0, 3).join(' ／ ')}`);
+  assert.ok(s.open >= 50, `歌い出し勝負の★ ${s.open}`);
+  assert.equal(s.openBad.length, 0, `歌い出し勝負の★の文か光る所が違う ${s.openBad.length}：${s.openBad.slice(0, 3).join(' ／ ')}`);
+  assert.equal(s.retiringBad.length, 0, `引退を宣言した人に★ ${s.retiringBad.length}：${s.retiringBad.slice(0, 3).join(' ／ ')}`);
 });
 
 test('16.12 視点に合う札には★が付く（どの回にも光る札がある：8月の1位・9月の流行り・相手のいる5月の企画・10月の足りない世代）', () => {
@@ -266,6 +289,7 @@ test('D-098 札で光らせる項目は2つまで（初出場の印は数えな�
 test('D-095 10月にもう全世代に届いている年は、視点が「あとは数字で」になり、行の中で数字がいちばんの人が★', () => {
   const s = scanStars();
   assert.ok(s.offerAll >= 30, `全世代に届いた10月 ${s.offerAll}`);
+  assert.ok(s.retiringTop >= 10, `引退を宣言した人の数字がいちばんの行 ${s.retiringTop}`);
   assert.equal(s.allTitle.length, 0, `見出し ${s.allTitle.length}：${s.allTitle[0]}`);
   assert.equal(s.allBad.length, 0, `★が数字のいちばんでない ${s.allBad.length}：${s.allBad.slice(0, 3).join(' ／ ')}`);
 });
@@ -352,7 +376,7 @@ function scanOctober() {
   if (october) return october;
   const x = load(scaffold.keepGoing);
   const { E, Dopa } = x;
-  const out = { opens: 0, sets: 0, same: 0, tight: 0, gap: 0, worse: [], over: [], fillWorse: [], notAsked: [], eyeBad: [] };
+  const out = { opens: 0, sets: 0, same: 0, tight: 0, gap: 0, worse: [], over: [], fillWorse: [], notAsked: [], eyeBad: [], recRetiring: [], pledge: [] };
   const match = (b, q) => (!b.genres.length || b.genres.includes(q.genre)) && (!b.tiers.length || b.tiers.includes(q.tier));
   eachYear(x, 140, 2, {
     onOffer: (s, where) => {
@@ -378,15 +402,26 @@ function scanOctober() {
       });
       const base = value(rec);
       const left = v.budget.left;
-      const sets = rows.reduce((list, r) => list.flatMap((a) => r.cards.filter((c) => (c.state === 'free' || c.state === 'held') && !a.includes(c.singerId)).map((c) => a.concat(c.singerId))), [[]]);
+      // 引退を宣言した人は、ほかに頼める人のいる行ではおすすめにしない（特別な頼み方が要る。T-705・PO の判断E）ので、比べる頼み方にも入れない
+      const open = (r) => r.cards.filter((c) => c.state === 'free' || c.state === 'held');
+      const askable = (r) => { const calm = open(r).filter((c) => !singers.get(c.singerId).retiring); return calm.length ? calm : open(r); };
+      for (const [i, r] of rows.entries()) {
+        const id = rec[i];
+        if (singers.get(id).retiring && open(r).some((c) => !singers.get(c.singerId).retiring)) out.recRetiring.push(`${where} ${r.key}：${id}`);
+      }
+      const sets = rows.reduce((list, r) => list.flatMap((a) => askable(r).filter((c) => !a.includes(c.singerId)).map((c) => a.concat(c.singerId))), [[]]);
+      const kept = (a) => a.met.filter((n, i) => n >= lacks[i].lack).length;
       const metAs = (a) => a.met.every((n, i) => n >= base.met[i]);
       const said = (ids, a) => `${where}：おすすめ ${rec}（★${base.stars}・届く世代 ${okCount(base.fill)}・${base.cost.toFixed(1)}億・残り ${left}億）より ${ids}（★${a.stars}・届く世代 ${okCount(a.fill)}・${a.cost.toFixed(1)}億）`;
       let over = null;
       let star = null;
       let fill = null;
+      let pledge = null;
       for (const ids of sets) {
         const alt = value(ids);
         out.sets += 1;
+        // D-097 の順の1番目「約束」：おすすめより多くの会社の約束を果たせる頼み方はない
+        if (kept(alt) > kept(base)) pledge = pledge || said(ids, alt);
         if (!metAs(alt) || alt.cost > left + 1e-9) continue;
         // 「約束 → 払える」：約束を全部満たしてお金が足りる頼み方があるなら、おすすめも足りる
         if (base.cost > left + 1e-9) over = over || said(ids, alt);
@@ -398,6 +433,7 @@ function scanOctober() {
       if (base.cost > left + 1e-9) out.tight += 1;
       if (okCount(base.fill) < base.fill.length) out.gap += 1;
       if (over) out.over.push(over);
+      if (pledge) out.pledge.push(pledge);
       if (star) out.worse.push(star);
       if (fill) out.fillWorse.push(fill);
       out.opens += 1;
@@ -419,6 +455,8 @@ test('D-096・D-097 10月のおすすめは「約束 → 払える → …」：
   const o = scanOctober();
   assert.ok(o.opens >= 200 && o.sets >= 1000 && o.gap >= 20, JSON.stringify({ opens: o.opens, sets: o.sets, gap: o.gap, tight: o.tight }));
   assert.equal(o.eyeBad.length, 0, `足場：升の数え方が画面と違う ${some(o.eyeBad)}`);
+  assert.equal(o.pledge.length, 0, `約束をもっと果たせる頼み方がある ${some(o.pledge)}`);
+  assert.equal(o.recRetiring.length, 0, `ほかに頼める人がいるのに、おすすめが引退を宣言した人 ${some(o.recRetiring)}`);
   assert.equal(o.over.length, 0, `払える頼み方があるのに、足りないおすすめ ${some(o.over)}`);
   assert.equal(o.worse.length, 0, `★の多い頼み方がある ${some(o.worse)}`);
 });
@@ -433,6 +471,94 @@ test('16.12 主ボタン1回は、画面で選ばれて見えている人（お�
   const o = scanOctober();
   assert.ok(o.same >= 20, JSON.stringify({ same: o.same }));
   assert.equal(o.notAsked.length, 0, `おすすめと違う人を呼んだ ${some(o.notAsked)}`);
+});
+
+// おまかせが頼んだ相手と順（D-096 (3)・D-100・T-739 の不具合A の直し）。上の確かめは、だれも断らなかった年だけを見るので、断り・保留のある年と、先の人が受けて
+// 札が入れかわる年（1つずつの打診に写せない年）をここで見る。頼んだ相手は、押したときに画面で選ばれていた人（おすすめ）か、断られた・保留になった
+// あとに決め直したおすすめの中の人（決め直したおすすめは、おまかせの中で決まるので view に出ない。おすすめを決める casting.offerPlan の戻りを横で控える）。
+// 頼む順は、押したときのおすすめを engine.askOrder で1回だけ並べた順（D-100。断られる・保留になるまで）。順が違ってよいのは2つだけ（PO＝回562-1 の指示）：
+// 約束がまだ足りないのに次が約束の人でないときの決め直し、引退を宣言した人をほかに頼める人がいるあいだ頼まないこと（順の確かめから外すだけで、相手の確かめは外さない）
+test('16.12・D-096 (3)・D-100 おまかせが頼む相手は、押したときのおすすめか、断られた・保留になったあとに決め直したおすすめの中の人（断られるまでは、おすすめの全員に、engine.askOrder の順で頼む）', (t) => {
+  const seen = { presses: 0, asks: 0, missed: 0, unwritable: 0, redecided: 0 };
+  const outside = [];
+  const skipped = [];
+  const order = [];
+  // おまかせ1回（打診を開いたところ）を見る。x は読み込んだエンジン
+  const watch = (x) => {
+    const { E, Dopa } = x;
+    let decided = [];
+    const offerPlan = Dopa.casting.offerPlan;
+    Dopa.casting.offerPlan = (state, notes) => { const rec = offerPlan(state, notes); decided.push(...Object.values(rec).filter(Boolean)); return rec; };
+    return (s, where) => {
+      if (!E.actions(s).some((a) => a.type === 'autoOffer')) return;
+      const view = plain(E.view(s));
+      const pressed = view.offer.rows.filter((r) => !r.filledBy).map((r) => r.recommended).filter(Boolean);
+      const retiring = pressed.filter((id) => view.singers.find((q) => q.id === id).retiring);
+      const want = plain(E.askOrder(s, pressed.map((id) => ({ type: 'offer', singerId: id, fee: 'standard' })))).map((a) => a.singerId);
+      decided = [];
+      const r = apply(E, s, { type: 'autoOffer' });
+      const later = decided.slice();
+      const asks = byType(r.events, 'offered');
+      const said = () => `${where}：おすすめ ${pressed}${retiring.length ? `（引退を宣言 ${retiring}）` : ''}・打診 ${asks.map((q) => `${q.singerId}:${q.answer}`)}`;
+      seen.presses += 1;
+      // 断られる・保留になるまで（その返事の打診も含む）は、並べた順の頭から
+      const firstMiss = asks.findIndex((e) => e.answer !== 'accept');
+      const head = (firstMiss < 0 ? asks : asks.slice(0, firstMiss + 1)).map((e) => e.singerId);
+      const at = head.findIndex((id, i) => id !== want[i]);
+      if (at >= 0) {
+        const singers = new Map(view.singers.map((q) => [q.id, q]));
+        const binds = view.policy.binds.filter((b) => b.key === 'castCount');
+        const match = (b, q) => (!b.genres.length || b.genres.includes(q.genre)) && (!b.tiers.length || b.tiers.includes(q.tier));
+        // at 人目を頼む前に残っている約束と、並べた順で次の人
+        const left = view.offer.demands.map((d) => ({ bind: binds.find((b) => b.sponsorId === d.sponsorId), lack: d.lack }))
+          .filter((d) => d.lack - head.slice(0, at).filter((id) => match(d.bind, singers.get(id))).length > 0);
+        const next = singers.get(want[at]);
+        if (next && (next.retiring || (left.length && !left.some((d) => match(d.bind, next))))) seen.redecided += 1;
+        else order.push(`${said()}・askOrder の順 ${want}`);
+      }
+      let missed = false;
+      let t2 = s;
+      let written = true;
+      for (const e of asks) {
+        seen.asks += 1;
+        if (!(missed ? pressed.concat(later) : pressed).includes(e.singerId)) outside.push(`${said()}・外の人 ${e.singerId}${missed ? '（断り・保留のあと）' : '（断り・保留の前）'}`);
+        if (e.answer !== 'accept') missed = true;
+        if (written) {
+          const q = E.apply(t2, e.farewellStage ? { type: 'offerFarewellStage', singerId: e.singerId } : { type: 'offer', singerId: e.singerId, fee: e.fee });
+          if (M.isRejected(q)) written = false;
+          else t2 = q.state;
+        }
+      }
+      if (missed) seen.missed += 1;
+      else for (const id of pressed) if (!asks.some((e) => e.singerId === id)) skipped.push(`${said()}・頼まれない ${id}`);
+      if (!written) seen.unwritable += 1;
+    };
+  };
+  // (1) スポンサーを選び替えて、更迭なしで3年
+  const picked = load(scaffold.keepGoing);
+  eachYear(picked, 500, 3, { onOffer: watch(picked) });
+  // (2) 足場なし・主ボタンだけ（実際の遊び。おすすめのスポンサーのまま）で3年まで
+  const real = load();
+  const look = watch(real);
+  for (let seed = 1; seed <= 800; seed += 1) {
+    let s = real.E.create({ seed });
+    for (let year = 1; s && year <= 3; year += 1) {
+      s = reach(real.E, s, 'offer');
+      look(s, `主ボタンだけ seed ${seed} ${year}年目 打診`);
+      s = M.nextYear(real.E, s);
+    }
+  }
+  const pct = ((100 * seen.unwritable) / seen.presses).toFixed(1);
+  t.diagnostic(`おまかせ ${seen.presses}回（打診 ${seen.asks}回・断り/保留のある回 ${seen.missed}）。1つずつの打診に写せない回 ${seen.unwritable}（${pct}%）。決め直し・引退の宣言で askOrder の順と違ってよい回 ${seen.redecided}`);
+  assert.ok(seen.presses >= 800 && seen.missed >= 200 && seen.unwritable >= 40, JSON.stringify(seen));
+  for (const [kind, list] of [['頼まない', skipped], ['外の人', outside], ['順', order]]) for (const line of list.slice(0, 8)) t.diagnostic(`${kind}：${line}`);
+  // 3つは1つの落ち方でまとめて出す（先の1つで止まると、あとの2つが見えない）
+  const bad = [
+    skipped.length ? `だれも断らないのに、おすすめの人に頼んでいない ${some(skipped)}` : '',
+    outside.length ? `おすすめの外の人に頼んだ ${some(outside)}` : '',
+    order.length ? `おすすめを engine.askOrder で並べた順に頼んでいない ${some(order)}` : '',
+  ].filter(Boolean);
+  assert.equal(skipped.length + outside.length + order.length, 0, bad.join(' ｜ '));
 });
 
 // ---------------------------------------------------------------------------
@@ -618,7 +744,7 @@ test('16.8・16.12 出演の要求はかならず果たせる：各回で「こ�
   // 足場：声がけのあとで来られなくなる歌手（活動自粛・ほかの場での引退）と、勝手に起きるもの（不祥事の撤退・急な話）をなくす
   const x = load(scaffold.quiet, scaffold.keepGoing, scaffold.alwaysComes);
   const { E } = x;
-  const seen = { years: 0, demand: 0, needed: 0, two: 0 };
+  const seen = { years: 0, demand: 0, needed: 0, two: 0, cut: 0 };
   const stuck = [];
   const rnd = D.mulberry32(31);
   for (let seed = 1; seed <= 200; seed += 1) {
@@ -653,9 +779,10 @@ test('16.8・16.12 出演の要求はかならず果たせる：各回で「こ�
       }
       for (let n = 0; s.phase !== 'order'; n += 1) {
         assert.ok(n <= D.STEP_CAP, `${where}：曲順に着かない（${s.phase}）`);
-        // ケチ進行では「安い歌手に替える」を選ばない（歌手を替えるのはプレイヤーの選び方。約束の歌手を替えれば降りるのは当たり前）
-        const cut = s.phase === 'cut' && E.view(s).cut.options.find((o) => o.kind !== 'singer');
-        const r = apply(E, s, cut ? { type: 'cut', id: cut.id } : stepAction(E, s));
+        // ケチ進行は画面の「おまかせで削る」（autoCut）。約束に要る人を替える削り方は、おまかせでは選ばない（T-739 の不具合C の直し）
+        const auto = E.actions(s).find((q) => q.type === 'autoCut');
+        if (auto) seen.cut += 1;
+        const r = apply(E, s, auto || stepAction(E, s));
         for (const e of byType(r.events, 'sponsorBroken')) if (e.bindKey === 'castCount' && !failed) { stuck.push(`${where} ${s.phase}：出演の要求で降りた（${e.text}）`); failed = true; }
         s = r.state;
       }
@@ -672,6 +799,46 @@ test('16.8・16.12 出演の要求はかならず果たせる：各回で「こ�
 // ---------------------------------------------------------------------------
 // 空けた枠は10月
 // ---------------------------------------------------------------------------
+
+// 主ボタンだけで遊んだときの出演の要求（T-739 の不具合B）。主ボタン＝先頭の操作（打診はおまかせ）。ケチ進行は「おまかせで削る」（autoCut）。会社が出演の約束で降りる年は0件が線
+test('16.12・16.8 主ボタンだけで遊ぶと、出演の約束が果たせずに会社が降りる年はない（おすすめのスポンサーのまま5年／スポンサーを選び替えて5年と、更迭なしで3年）', (t) => {
+  const seen = { years: 0, promised: 0, cut: 0 };
+  const broken = [];
+  const play = (x, seeds, years, combos) => {
+    const { E } = x;
+    for (const seed of Array.isArray(seeds) ? seeds : Array.from({ length: seeds }, (_, i) => i + 1)) {
+      const want = combos ? COMBOS[seed % COMBOS.length] : null;
+      let s = E.create({ seed });
+      for (let year = 1; s && year <= years; year += 1) {
+        let promised = false;
+        for (let n = 0; s.phase !== 'result'; n += 1) {
+          assert.ok(n <= D.STEP_CAP, `seed ${seed}：結果に着かない（${s.phase}）`);
+          if (s.phase === 'sponsor' && want) {
+            for (const picked of [true, false]) {
+              for (const o of E.view(s).sponsor.options) if (!!o.picked === picked && want.includes(o.id) !== picked) s = apply(E, s, { type: 'toggleSponsor', sponsor: o.id }).state;
+            }
+          }
+          if (s.phase === 'offer' && E.view(s).offer.demands.length) promised = true;
+          if (s.phase === 'cut') seen.cut += 1;
+          const acts = E.actions(s);
+          const r = apply(E, s, acts.find((a) => a.type === 'autoCut') || acts[0]);
+          for (const e of byType(r.events, 'sponsorBroken')) if (e.bindKey === 'castCount') broken.push(`seed ${seed} ${year}年目 ${s.phase} ${e.sponsorId}${want ? `（スポンサー ${want}）` : ''}`);
+          s = r.state;
+        }
+        seen.years += 1;
+        if (promised) seen.promised += 1;
+        s = E.actions(s).some((a) => a.type === 'nextYear') ? apply(E, s, { type: 'nextYear' }).state : null;
+      }
+    }
+  };
+  play(load(), 700, 5, false);
+  play(load(), 500, 5, true); // 足場なし（実際の遊び）で、スポンサーだけ選び替える
+  play(load(), [1423, 2032], 5, true); // 同じ通し方で seed 1〜2100 まで広げて見つけた年（回562-1。1423 は断られたあとの打診、2032 はおまかせで削る）
+  play(load(scaffold.keepGoing), 420, 3, true);
+  t.diagnostic(`見た年 ${seen.years}（出演の約束のある年 ${seen.promised}・ケチ進行の手 ${seen.cut}）`);
+  assert.ok(seen.years >= 2000 && seen.promised >= 1000, JSON.stringify(seen));
+  assert.equal(broken.length, 0, `出演の約束で降りた ${some(broken)}`);
+});
 
 test('16.12・D-093 どの回で枠を空けても、次の回には出ず、10月の打診の行になる（3回とも全部空けると8行）', () => {
   const x = load(scaffold.quiet, scaffold.keepGoing);

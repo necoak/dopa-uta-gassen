@@ -272,9 +272,10 @@
     bkSame++; bkPending = null;
   };
 
-  // 打診の手で決める通し方（回506b。T-740）：画面は行の札がおすすめで選ばれて開き、主ボタンは空いている行の全部に、行の並びでまとめて頼む。
+  // 打診の手で決める通し方（回506b。T-740）：画面は行の札がおすすめで選ばれて開き、主ボタンは空いている行の全部にまとめて頼む。
+  // 頼む順は、おすすめのままなら autoOffer、変えたら engine.askOrder の順（頼む前に1回だけ並べる。D-100。回562-1 で「行の並び」から直した）。
   // 行ごとの AI の選び（AI の頼む順をたどって、その行にはじめに頼む歌手と提示）に、札を押す最少のタップでそろえて主ボタンを1回押す。押したあとの state は、
-  // 画面の選び（おすすめのままなら autoOffer、変えたら行の並びの打診）を apply した state と同じでなければ NG。AI が頼む順そのものとは、返事の抽選の順が違いうる
+  // 画面の選び（おすすめのままなら autoOffer、変えたら engine.askOrder の順の打診）を apply した state と同じでなければ NG。AI が頼む順そのものとは、返事の抽選の順が違いうる
   let ofAsks = 0; let ofPress = 0; let ofFee = 0; let ofChanged = 0;
   const offerByHand = async (st) => {
     if (!$('.screen.offer[data-mode="list"]')) throw new Error('打診の一覧でない（画面 ' + scr() + '）');
@@ -309,8 +310,9 @@
     let after = st;
     if (untouched) after = E.apply(st, { type: 'autoOffer' }).state;
     else {
-      for (const p of picks) {
-        const a = E.actions(after).find((x) => x.singerId === p.id && (p.fee === 'stage' ? x.type === 'offerFarewellStage' : x.type === 'offer' && x.fee === p.fee));
+      const order = E.askOrder(st, picks.map((p) => (p.fee === 'stage' ? { type: 'offerFarewellStage', singerId: p.id } : { type: 'offer', singerId: p.id, fee: p.fee })));
+      for (const o of order) {
+        const a = E.actions(after).find((x) => x.singerId === o.singerId && x.type === o.type && (o.type !== 'offer' || x.fee === o.fee));
         if (a) { after = E.apply(after, a).state; ofAsks++; }
       }
     }

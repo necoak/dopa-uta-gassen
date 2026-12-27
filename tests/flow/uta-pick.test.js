@@ -743,7 +743,9 @@ test('16.8 秋の候補の優先順：引退を宣言した歌手と今年急上
   const x = load(scaffold.keepGoing);
   const seen = { opens: 0, retiring: 0, surged: 0 };
   const missing = [];
-  for (let seed = 1; seed <= 1000; seed += 1) {
+  // 回562-1（T-739）：seed 1〜1000 → 1〜2200。s1 の出演の要求が3組になり、10月に約束が足りない（この確かめで除く）年が増えて、見た打診が 297 に減った。
+  // 下限（500）は下げず、見る seed を増やす（D-095 (4)）
+  for (let seed = 1; seed <= 2200; seed += 1) {
     let s = M.yearStart(x.E, seed, 2);
     if (!s) continue;
     s = reach(x.E, s, 'booking');

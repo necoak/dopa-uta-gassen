@@ -225,9 +225,9 @@ test('16.8・16.12 10月のおまかせは出演の約束を破らない：打�
     let t = full;
     for (let n = 0; t.phase !== 'order'; n += 1) {
       assert.ok(n <= D.STEP_CAP, `seed ${seed}：曲順に着かない（${t.phase}）`);
-      // ここで見るのは10月のおまかせ。ケチ進行（不祥事で協賛が減った年など）では「安い歌手に替える」を選ばない（歌手を替えれば約束が足りなくなりうる）
-      const cut = t.phase === 'cut' && E.view(t).cut.options.find((o) => o.kind !== 'singer');
-      const r = apply(E, t, cut ? { type: 'cut', id: cut.id } : stepAction(E, t));
+      // ケチ進行（不祥事で協賛が減った年など）は、画面の「おまかせで削る」（autoCut）。約束に要る人を替える削り方は、おまかせでは選ばない（T-739 の不具合C の直し）
+      const auto = E.actions(t).find((a) => a.type === 'autoCut');
+      const r = apply(E, t, auto || stepAction(E, t));
       for (const e of byType(r.events, 'sponsorBroken')) assert.notEqual(e.bindKey, 'castCount', `seed ${seed} ${t.phase}：おまかせのまま進めて出演の約束で降りた`);
       t = r.state;
     }

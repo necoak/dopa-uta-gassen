@@ -106,15 +106,28 @@ const SLOT_INDEX = { opener1: 1, opener2: 2, midpoint: 4, feature: 6, tori: 7, o
 const pickedSlots = (Eng, s) => bookingCards(Eng, s).filter((c) => c.picked).map((c) => ({ key: c.slot, index: SLOT_INDEX[c.slot], singerId: c.singerId, deposit: c.deposit, rest: c.rest }));
 
 // 当たりの数が違う2つのエンジンに同じ操作を出す。10月のおまかせは、おすすめが見込みで決まる（当たりの数が違うと別の歌手を選びうる）ので、
-// 片方でおまかせをして、頼んだ順と提示をそのままもう片方に出す（返事の乱数は同じ順に引かれる）。戻り：[a, b]
+// 片方でおまかせをして、頼んだ順と提示をそのままもう片方に出す（返事の乱数は同じ順に引かれる）。
+// おまかせは押したときのおすすめの人にそのまま頼む（先の人が受けて札が入れかわっても。T-739 の不具合A の直し）ので、後の人がもう札にいない年は、
+// 1つずつの打診に写せない。そういう年は、もう片方でもおまかせを押し、同じ人に同じ順で頼んで同じ返事になったことを確かめて、2つの流れをそろえる
+// （違えば落とす）。写せた数と写せなかった数は mirrored に数える。戻り：[a, b]
+const mirrored = { written: 0, pressed: 0 };
+const asksOf = (events) => plain(events.filter((e) => e.type === 'offered').map((e) => [e.singerId, e.fee, e.amount, e.answer, !!e.farewellStage]));
 function mirror(on, off, a, b, action) {
   const r = apply(on, a, action);
   if (action.type !== 'autoOffer') return [r.state, apply(off, b, action).state];
   let t = b;
   for (const e of r.events) {
     if (e.type !== 'offered') continue;
-    t = apply(off, t, e.farewellStage ? { type: 'offerFarewellStage', singerId: e.singerId } : { type: 'offer', singerId: e.singerId, fee: e.fee }).state;
+    const q = off.apply(t, e.farewellStage ? { type: 'offerFarewellStage', singerId: e.singerId } : { type: 'offer', singerId: e.singerId, fee: e.fee });
+    if (rejected(q)) {
+      const auto = apply(off, b, action);
+      assert.deepEqual(asksOf(auto.events), asksOf(r.events), '2つの流れのおまかせが、違う人に頼んだか、違う返事になった');
+      mirrored.pressed += 1;
+      return [r.state, auto.state];
+    }
+    t = q.state;
   }
+  mirrored.written += 1;
   return [r.state, t];
 }
 
@@ -127,4 +140,4 @@ const releaseOf = (Eng, s, id) => {
   return b ? b.release : undefined;
 };
 
-module.exports = { rejected, plain, apply, bookingCards, bookingCard, pickedIds, toggle, clearPicks, choose, pickColumn, pickBest, closeBooking, toOffer, SLOT_INDEX, pickedSlots, mirror, offerCards, offerCard, releaseOf };
+module.exports = { rejected, plain, apply, bookingCards, bookingCard, pickedIds, toggle, clearPicks, choose, pickColumn, pickBest, closeBooking, toOffer, SLOT_INDEX, pickedSlots, mirror, mirrored, offerCards, offerCard, releaseOf };

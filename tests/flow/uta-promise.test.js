@@ -754,7 +754,7 @@ test('16.4・D-079 急上昇した歌手が降板したら、今年の話題の�
 
 test('16.2・16.12・D-077 (2) 曲順と本番の view は、イベント枠（6番目）の位置と、そこの歌手が今年の流行りに合う（効き目が出る）かを示し、本番の performed の印もそれと同じ', () => {
   const x = load(noTrouble);
-  const seen = { fit: 0, miss: 0 };
+  const seen = { fit: 0, miss: 0, replaced: 0 };
   for (let seed = 1; seed <= 40; seed += 1) {
     let s = sixBooked(x.E, seed, 'order');
     const singers = viewSingers(x.E, s);
@@ -768,12 +768,19 @@ test('16.2・16.12・D-077 (2) 曲順と本番の view は、イベント枠（6
     let t = apply(x.E, s, { type: 'proceed' }).state;
     t = reach(x.E, t, 'show');
     assert.equal(x.E.view(t).show.featureIndex, 5);
-    assert.equal(x.E.view(t).show.featureFit, fit);
+    // 曲順のあとで6番目の歌手が替わることがある（ケチ進行の「安い歌手に替える」。回562-1：seed 4 が、D-100 のあとの通り道でこれを通る）。
+    // 本番の印は、本番で6番目にいる歌手で決まる。替わっていなければ、曲順の印と同じ
+    const show = x.E.view(t).show;
+    const there = show.slots[5].singerId;
+    const last = PL.fitsTrend(x.Dopa, plain(x.E.view(t).trend), viewSingers(x.E, t).get(there));
+    if (there === v.slots[5].singerId) assert.equal(last, fit, `seed ${seed}：同じ歌手なのに、流行りに合うかが変わった`);
+    else seen.replaced += 1;
+    assert.equal(show.featureFit, last, `seed ${seed}：本番の印が、6番目の歌手 ${there} と違う`);
     const res = performAll(x.E, t).performed;
-    res.forEach((p, i) => assert.equal(p.feature, i === 5 && fit, `seed ${seed}：${i + 1}番目の performed.feature`));
+    res.forEach((p, i) => assert.equal(p.feature, i === 5 && last, `seed ${seed}：${i + 1}番目の performed.feature`));
     seen[fit ? 'fit' : 'miss'] += 1;
   }
-  assert.ok(seen.fit >= 5 && seen.miss >= 5, JSON.stringify(seen));
+  assert.ok(seen.fit >= 5 && seen.miss >= 5 && seen.replaced <= 5, JSON.stringify(seen));
 });
 
 test('16.2・16.12・D-078 (4) 声がけの6つの枠には、枠の意味の一言がある（はじめの2組・中締め・イベント枠・トリ・大トリ）。イベント枠は流行りの見せ場', () => {

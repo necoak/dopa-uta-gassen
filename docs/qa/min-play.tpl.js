@@ -32,7 +32,10 @@
 // 回409（T-701。M7）：企画書16.1 で育成スピンがなくなった。train の画面の最少（1）を消し、train の画面が出たら不合格にする。何も起きない年の最少は、上の回198 の数から train 3回ぶん少ない。
 //   全画面は title を入れて16。2社・勇退のシードは、乱数の通り道が変わったので場面で探し直した（17・654・1091。勇退を選べる年に着き、3つで全画面に出会う。探し方は docs/qa/log.md の回409）。
 // 回418（T-703。企画書16.2・16.6「声がけ会議が1回増える（おまかせは1タップ）」）：声がけ会議（booking）の最少は主ボタン 1。開いたときにおすすめが選ばれていなければ不合格。__WANT__ に booking を足した。
+// 回562-1：曲順がはじめから調整ありの年（打診で呼んだ引退の歌手が大トリに立ち、約束の歌手が動く。T-705・T-712）の曲順は、最少が 2（調整費の2回押し。tap-count の回442 と同じ）。
+//   調整がないときは 1 のまま（2回要れば不合格。あるのに1回で進んでも不合格）。D-100 のあとの通り道で min-play の 0社の seed 55（4年目）がこれを通るようになった。
 // 回527（T-724）：毎年ちがう企画会議の値で、2社・勇退のシードを 16・34・46 に探し直した（「代わりを探す」を押す形でも勇退に着くもの。探し直しと確かめは node docs/qa/find-seeds.mjs）。
+// 回562-1（T-739）：歌手選びを1年の4回に分けた値合わせで 16・34・46 は3年で終わるようになり、4・13・27 に探し直した（代わりを探す形でも勇退に着く）。
 // 回418：声がけ会議で乱数の通り道が変わり、17・654・1091 は勇退を選べなくなった。2社・勇退のシードを 6・43・75 に探し直した（どれも勇退を選べる年に着き、3つで全画面に出会う）。
 // 回448（T-707。指名の歌手とスポンサーの縛り）：6・43・75 は勇退に着かなくなった（式は合格のまま、勇退の確かめが空だった）。2社・勇退のシードを 125・172・225 に探し直し、
 //   勇退に着かないシードは不合格にした。探し方：__SEEDS__ に 1〜200 などを入れ（__LIVE__ = 0）、勇退の年があり「出会わない」が空のシードを拾う（200シードで約2分半）。
@@ -64,7 +67,7 @@
   const scr = () => document.getElementById('app').getAttribute('data-screen');
   if (document.documentElement.getAttribute('data-preset') || innerWidth !== 390 || new URLSearchParams(location.search).get('screen') !== 'title') return 'skip';
   const fails = []; const fail = (m) => { ok = false; if (fails.length < 30) fails.push(m); };
-  const SEEDS = __SEEDS__; const SPON = __SPON__; const RETIRE = __RETIRE__; const LIVE = __LIVE__; const STOP = __STOP__; const SEARCH = __SEARCH__; const TIMER = __TIMER__; let searchedN = 0, foundN = 0; let retired = 0, retire1 = 0; let breakConfirms = 0;
+  const SEEDS = __SEEDS__; const SPON = __SPON__; const RETIRE = __RETIRE__; const LIVE = __LIVE__; const STOP = __STOP__; const SEARCH = __SEARCH__; const TIMER = __TIMER__; let searchedN = 0, foundN = 0; let retired = 0, retire1 = 0; let breakConfirms = 0; let adjustConfirms = 0;
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   if (LIVE) ui.motion.live(true);
   // リールの演出の数（ui.motion.begin を包んで数える。ui.motion.log は 50 件までなので使わない）
@@ -118,7 +121,7 @@
       let visit = null; // { sc, taps }
       // 画面ごとの最少のタップ。回324-1：おすすめが選ばれた状態で開く画面（T-606。plan のテーマ・司会、sponsor の既定の選び）は、開いたときの選びを見て数える
       // （plan＝選ばれていないものの数＋主ボタン 1、sponsor＝足りない社の数＋主ボタン 1）。知らせだけの画面だけの訪問（news の好調）は 0
-      const want = (v) => v.holdOnly ? 0 : v.sc === 'plan' ? 1 + (v.pre.theme ? 0 : 1) + (v.pre.host ? 0 : 1) : v.sc === 'sponsor' ? 1 + Math.max(0, SPON - v.pre.spon) : v.sc === 'announce' && v.pre.breaks ? EXPECT.announce + 1 : EXPECT[v.sc];
+      const want = (v) => v.holdOnly ? 0 : v.sc === 'plan' ? 1 + (v.pre.theme ? 0 : 1) + (v.pre.host ? 0 : 1) : v.sc === 'sponsor' ? 1 + Math.max(0, SPON - v.pre.spon) : v.sc === 'announce' && v.pre.breaks ? EXPECT.announce + 1 : v.sc === 'order' && v.pre.adjust ? EXPECT.order + 1 : EXPECT[v.sc];
       // 回326（T-606。企画書15.3「企画会議・スポンサー営業・演出の発注は、開いたときに『おすすめ』が選ばれた状態にし、主ボタン1回で進める」）：
       // 開いたときの選びを見て数えるだけだと、おすすめが選ばれていなくても最少が増えるだけで通ってしまうので、企画会議・スポンサー営業は
       // 開いたとき（最初のタップの前）におすすめが選ばれていることを要る（config は読まず、企画書15.3の plan・sponsor を固定で検査する）（plan＝テーマと司会の両方、sponsor＝1社以上。上限 max 社以内）
@@ -146,7 +149,7 @@
         if (sc !== st.phase) { fail('seed ' + seed + ' phase ' + st.phase + ' なのに画面 ' + sc); break; }
         if (sc === 'train') { fail('seed ' + seed + ' 育成スピンの画面 train が出た（16.1 でなくなった）'); break; }
         if (document.documentElement.scrollWidth > innerWidth + 1) fail('seed ' + seed + ' ' + sc + ' 横スクロール');
-        if (!visit || visit.sc !== sc) { endVisit(); visit = { sc, taps: 0, cutClicks: 0, stops: 0, searches: 0, notice: sc === 'year' && $('.y-news') ? 1 : 0, pre: { theme: !!$('[data-theme][aria-pressed="true"]'), host: !!$('[data-host][aria-pressed="true"]'), spon: $$('[data-sponsor][aria-pressed="true"]').length, booking: sc === 'booking' && bookingPre(st), breaks: sc === 'announce' && E.view(st).announce.breaks.length > 0 } }; if (visit.pre.breaks) breakConfirms++; }
+        if (!visit || visit.sc !== sc) { endVisit(); visit = { sc, taps: 0, cutClicks: 0, stops: 0, searches: 0, notice: sc === 'year' && $('.y-news') ? 1 : 0, pre: { theme: !!$('[data-theme][aria-pressed="true"]'), host: !!$('[data-host][aria-pressed="true"]'), spon: $$('[data-sponsor][aria-pressed="true"]').length, booking: sc === 'booking' && bookingPre(st), breaks: sc === 'announce' && E.view(st).announce.breaks.length > 0, adjust: sc === 'order' && E.view(st).order.adjust.length > 0 } }; if (visit.pre.breaks) breakConfirms++; if (visit.pre.adjust) adjustConfirms++; }
         if (sc === 'budget' && (!cur || cur.closed)) { cur = { taps: lead.taps, events: [], closed: false, y: st.year, notice: lead.notice, seq: lead.seq.slice() }; lead = { taps: 0, notice: 0, seq: [] }; }
         const t0 = taps;
         const pbn = $('[data-primary]');
@@ -307,7 +310,7 @@
   // 回246（T-506）：何も起きない年のタップ数の分布を、待つ形（その年に「止める」を押していない）と止める形（1回でも押した）に分けて出す（EV7。止めると M4 のたびにタップが増える）
   const plainDist = (list) => { const set = {}; const no = {}; const yes = {}; list.forEach((p) => { set[p.taps] = (set[p.taps] || 0) + 1; const t = p.notice ? yes : no; t[p.taps] = (t[p.taps] || 0) + 1; }); return list.length + ' 回 タップ数の分布 ' + JSON.stringify(set) + '（知らせなし ' + JSON.stringify(no) + '・知らせあり ' + JSON.stringify(yes) + '）'; };
   const plainWait = plain.filter((p) => !p.stops); const plainStop = plain.filter((p) => p.stops);
-  const sumLine = (LIVE ? 'リール（live）：回った ' + reelRuns + ' 回・待った ' + waited + '・「止める」を押した ' + stopsPressed + '・skipped ' + reelSkipped + '・待った実際の ms の最小〜最大 ' + (waitMs.length ? Math.min.apply(null, waitMs) + '〜' + Math.max.apply(null, waitMs) : '-') + '\n' : '') + (RETIRE ? '勇退：1回押しで止まった ' + retire1 + '・2回押しで ending ' + retired + '\n' : '') + '縛りを破る発表（2回押し） ' + breakConfirms + '\n' + 'Dopa.sim.decide の呼び出し：遊んでいる間 ' + simPlay + '（対照の見本の作り方 ' + simPreset + '）\n全体 通った画面 ' + Object.keys(all).length + '／' + __WANT__.length + (missing.length ? '（出会わない ' + missing.join(',') + '）' : '') + ' | 何も起きない年 ' + plain.length + ' 回のうち 待つ形（最少）' + plainDist(plainWait) + '／止める形 ' + plainDist(plainStop) + ' | 年をまたぐ知らせのある年の始め（押さずに進めた。0タップ） ' + noticeYearsSeen + ' | 知らせだけの画面（押さずに戻した。0タップ） ' + JSON.stringify(holdSeen) + (holdRealMs.length ? '（本物の待ちで戻った ' + holdRealMs.join('・') + '）' : '') + ' | 2年目以降の4月1日 ' + laterStarts + ' 回のうち知らせあり ' + laterNotice + ' | 例 ' + JSON.stringify(plain.slice(0, 2));
+  const sumLine = (LIVE ? 'リール（live）：回った ' + reelRuns + ' 回・待った ' + waited + '・「止める」を押した ' + stopsPressed + '・skipped ' + reelSkipped + '・待った実際の ms の最小〜最大 ' + (waitMs.length ? Math.min.apply(null, waitMs) + '〜' + Math.max.apply(null, waitMs) : '-') + '\n' : '') + (RETIRE ? '勇退：1回押しで止まった ' + retire1 + '・2回押しで ending ' + retired + '\n' : '') + '縛りを破る発表（2回押し） ' + breakConfirms + ' | 調整ありの曲順（2回押し） ' + adjustConfirms + '\n' + 'Dopa.sim.decide の呼び出し：遊んでいる間 ' + simPlay + '（対照の見本の作り方 ' + simPreset + '）\n全体 通った画面 ' + Object.keys(all).length + '／' + __WANT__.length + (missing.length ? '（出会わない ' + missing.join(',') + '）' : '') + ' | 何も起きない年 ' + plain.length + ' 回のうち 待つ形（最少）' + plainDist(plainWait) + '／止める形 ' + plainDist(plainStop) + ' | 年をまたぐ知らせのある年の始め（押さずに進めた。0タップ） ' + noticeYearsSeen + ' | 知らせだけの画面（押さずに戻した。0タップ） ' + JSON.stringify(holdSeen) + (holdRealMs.length ? '（本物の待ちで戻った ' + holdRealMs.join('・') + '）' : '') + ' | 2年目以降の4月1日 ' + laterStarts + ' 回のうち知らせあり ' + laterNotice + ' | 例 ' + JSON.stringify(plain.slice(0, 2));
   if (errs.length) fail('例外・console.error ' + errs.length + ' 件 ' + errs[0]);
   try { if (localStorage.length) fail('保存しない URL なのに localStorage に書いた'); } catch (x) { /* 使えない */ }
   const histOf = (h) => Object.keys(h).sort().map((k) => k + '×' + h[k]).join(' ');

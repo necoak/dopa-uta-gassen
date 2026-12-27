@@ -830,7 +830,7 @@
   //         node tools/shot.mjs offer --no-presets --no-build --sizes 390x844 --out $SC/shots --eval $SC/fx-offer.js            （reduce）
   //         node tools/shot.mjs offer --no-presets --no-build --sizes 390x844 --motion normal --out $SC/shots --eval $SC/fx-offer.js
   //   はじめに (P) の出演交渉の確かめを回す（ゲートに booking の行がないため）。
-  // 見ること：m2 行の札を替える →「出演を頼む」→ エンジンに行の並びで offer を出し、返事は札の場所で1組ずつ（offerSpin）。出る前の返事を見せず、見込み・残り・世代の升を
+  // 見ること：m2 行の札を替える →「出演を頼む」→ エンジンに engine.askOrder の順（頼む前に1回だけ並べる。D-100。回562-1 で「行の並び」から直した）で offer を出し、返事は札の場所で1組ずつ（offerSpin）。出る前の返事を見せず、見込み・残り・世代の升を
   //   先に変えない。音は承諾 win・保留 stop・お断り miss、振動なし。止まったあとの画面の行・札は view と同じで、残った札は動かない。state はエンジンだけの結果と同じ。
   //   m3 替えていないときの主ボタンは autoOffer 1回。m4 飛ばしても state が同じ・二度押しでは飛ばさない。m5 試聴と、提示を変えて頼む（選んだ札をもう一度押すシート）。leave。
   if (MODE === 'offer') {
@@ -862,11 +862,12 @@
       });
       return shownPicks();
     };
-    // エンジンだけで、行の並びで順に頼んだ結果（頼めなくなった歌手は飛ばす）
+    // エンジンだけで、engine.askOrder の順（頼む前の state で1回だけ並べる。D-100）に頼んだ結果（頼めなくなった歌手は飛ばす）。order は並べた順
     const engineAsk = (ids, fees) => {
       let s = ui.app.state; const ev = [];
-      ids.forEach((id) => { if (s.phase !== 'offer') return; const a = E.actions(s).find((x) => x.type === 'offer' && x.singerId === id && x.fee === ((fees || {})[id] || 'standard')); if (!a) return; const r = realApply.call(E, s, a); s = r.state; ev.push.apply(ev, r.events.filter((e) => e.type === 'offered')); });
-      return { state: j(s), ev };
+      const order = E.askOrder(s, ids.map((id) => ({ type: 'offer', singerId: id, fee: (fees || {})[id] || 'standard' })));
+      order.forEach((o) => { if (s.phase !== 'offer') return; const a = E.actions(s).find((x) => x.type === 'offer' && x.singerId === o.singerId && x.fee === o.fee); if (!a) return; const r = realApply.call(E, s, a); s = r.state; ev.push.apply(ev, r.events.filter((e) => e.type === 'offered')); });
+      return { state: j(s), ev, order: order.map((o) => o.singerId) };
     };
     const domBad = () => {
       const bad = []; const v = E.view(ui.app.state).offer;
@@ -932,7 +933,7 @@
             if (/断られた|決定|承諾|お断り|保留/.test(t)) problems.add(i + ' 組目の返事が出る前に結果の字「' + t + '」');
           }
         });
-        if (order.join() !== order.map((x, i) => i).join()) problems.add('返事が行の順に出ない ' + order.join());
+        if (order.join() !== order.map((x, i) => i).join()) problems.add('返事が頼んだ順に出ない ' + order.join());
         if (lineOf() !== before.line) problems.add('返事の前に見込み・残り・世代の升が変わった（' + before.line + ' → ' + lineOf() + '）');
       };
       const obs = new MutationObserver(look); obs.observe($('.screen.offer'), { subtree: true, childList: true, attributes: true, characterData: true }); look();
@@ -941,7 +942,7 @@
       obs.disconnect();
       if (!ok2) { fail(tag + '：返事が終わらない'); setReduce(null); ui.show('title'); return; }
       if (problems.size) fail(tag + '：' + Array.from(problems).slice(0, 3).join(' | '));
-      // 返事のリールは、頼んだ行の分をまとめて1回で回し、1本ずつ行の順に止まる（16.12 の画面）。長さは timing.offerSpin
+      // 返事のリールは、頼んだ行の分をまとめて1回で回し、1本ずつ頼んだ順（engine.askOrder。D-100）に止まる（16.12 の画面）。長さは timing.offerSpin
       const entries = spinEntries();
       const exp = expMs('offerSpin', red, fast);
       if (entries.length !== 1) fail(tag + '：返事のリール ' + entries.length + ' 回（まとめて1回のはず）');
@@ -2080,7 +2081,7 @@
     };
     if (MODE !== 'showpreset') ui.motion.live(true); // 見本は live にする前の静止画を見る
     const reduced = ui.motion.reduced();
-    const seedShow = 8; // 1年目の7組目で伝説の名演が出る（この式が自分で確かめる）。回425（T-704）：急上昇・今年の話題で乱数の通り道が変わり seed 8 では出なくなったので seed 61 に替えた（seed 1〜200 を ui.drive と同じ進め方＝year は先頭の操作・ほかは balanced の AI でエンジンから探し、伝説の名演が7組目だけに出る最初のシード。ほかは 74・107・137・144）。回326：T-606（開いたときにおすすめを選ぶ）で乱数の通り道が変わり、前の seed 4 では出なくなったので seed 3 に替えた（seed 1〜60 を ui.drive で探して決めた。同じ「7組目」） 回418（T-703）：声がけ会議で乱数の通り道が変わり seed 3 では出なくなったので seed 8 に替えた（seed 1〜200 を同じ進め方でエンジンから探した。同じ「7組目」） 回506b（T-716・16.8）：出演交渉のスロットで乱数の通り道が変わり seed 61 では出なくなったので seed 8 に戻した（seed 1〜240 を同じ進め方でエンジンから探し、7組目だけに出るのは 8・52・144）
+    const seedShow = 10; // 1年目の7組目で伝説の名演が出る（この式が自分で確かめる）。回562-1（T-739）：歌手選びを4回に分けて乱数の通り道が変わり seed 8 では出なくなったので seed 10 に替えた（seed 1〜240 を ui.drive で同じ進め方にしてブラウザで探した。7組目だけに出るのは 10・13・20・87・93・106・113・117・187・217・229・230）。前の経緯：回425（T-704）：急上昇・今年の話題で乱数の通り道が変わり seed 8 では出なくなったので seed 61 に替えた（seed 1〜200 を ui.drive と同じ進め方＝year は先頭の操作・ほかは balanced の AI でエンジンから探し、伝説の名演が7組目だけに出る最初のシード。ほかは 74・107・137・144）。回326：T-606（開いたときにおすすめを選ぶ）で乱数の通り道が変わり、前の seed 4 では出なくなったので seed 3 に替えた（seed 1〜60 を ui.drive で探して決めた。同じ「7組目」） 回418（T-703）：声がけ会議で乱数の通り道が変わり seed 3 では出なくなったので seed 8 に替えた（seed 1〜200 を同じ進め方でエンジンから探した。同じ「7組目」） 回506b（T-716・16.8）：出演交渉のスロットで乱数の通り道が変わり seed 61 では出なくなったので seed 8 に戻した（seed 1〜240 を同じ進め方でエンジンから探し、7組目だけに出るのは 8・52・144）
 
     // ---- 1年の本番を通して、組ごとに確かめる（show・showfast） ----
     const holdMsOf = (fast) => (T.noticeHold * 1000) / (fast ? T.fastForward : 1); // 知らせだけの画面の待ち（動きを減らす設定でも縮めない）
@@ -2241,9 +2242,10 @@
     if (MODE === 'showfast') {
       await runPass(true, seedShow, 'wait');
       // 別のシードも早送りで（伝説の名演が出ない・出る組の差）
-      // 回425（T-704）：seed 1 は1年目の8組目（最後の組）に伝説の名演が出る。回434（T-711）：最後の組は全員のあとの勝ち組の札にすぐ替わるが、
+      // 回425（T-704）：seed 1 は1年目の8組目（最後の組）に伝説の名演が出る。回562-1（T-739）：seed 1 では伝説が出なくなっていた（合格のまま確かめが空）ので seed 40 に替えた（seed 1〜240 で8組目だけに出るのは 40・62・73・79）。回434（T-711）：最後の組は全員のあとの勝ち組の札にすぐ替わるが、
       // その札にも金の飾り（.sh-now.grade-legend・.sh-legend-tag・.sh-legend-glow）が出るようになった（T-711 の完了条件10）。判定とシードは変えていない
-      await runPass(true, 1, 'tap');
+      await runPass(true, 40, 'tap');
+      if (!P.some((p) => p.ev && p.ev.grade === 'legend' && p.ev.index === 7)) fail('seed 40 の1年目の8組目に伝説の名演が出ない（シードを探し直す）');
       return finish();
     }
 
