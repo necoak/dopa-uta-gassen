@@ -153,7 +153,7 @@ test('order に入るとき：eventOpened → slotsOpened { slots: [{ singerId, 
     assert.deepEqual(plain(s.order), slots.map((x) => x.singerId), 'state.order は出る順の歌手の id');
     // T-717（企画書16.8「秋に決まった歌手は、最初の曲順でその枠の位置に置く」）
     for (const c of s.cast) if (c.place) assert.equal(s.order.indexOf(c.id), Dopa.show.placeIndex(c.place, n), c.place); // ケチ進行で替わった歌手には place がない
-    assert.ok(s.cast.filter((c) => c.place).length >= n - 3);
+    assert.equal(s.cast.filter((c) => c.place).length, n - (s.offers.cutOut || []).length); // place がないのは、ケチ進行で替わった歌手だけ
     // 位置の決まっていない出場者だけなら（降板のあとなど）、T-108 からの決まりのまま
     const free = patched(s, (x) => x.cast.forEach((c) => delete c.place));
     const old = plain(Dopa.show.initialOrder(free)).map((singerId) => ({ singerId, team: teamOf(s, singerId) }));

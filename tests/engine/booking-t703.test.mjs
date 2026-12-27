@@ -487,7 +487,7 @@ test('(6) 3回とも、開いたときにおすすめが選ばれていて、主
       assert.deepEqual(plain(v.recommended.picks), Object.fromEntries(s.booking.rows.map((r) => [r.key, plain(r.picks)])), `seed ${seed}`);
       assert.ok(v.rows.some((r) => r.cards.some((c) => c.picked)));
       assert.equal(U.view(s).notice, null, '選択の画面なので、知らせだけの印は出ない');
-      if (!v.rows.some((r) => r.cards.some((c) => c.nominatedBy))) assert.ok(v.leftAfter >= 0, `seed ${seed} ${round}`); // 指名の歌手だけは、額によらず入れる
+      if (!v.rows.some((r) => r.cards.some((c) => c.pact))) assert.ok(v.leftAfter >= 0, `seed ${seed} ${round}`); // 指名の歌手だけは、額によらず入れる
       assert.ok(v.demands.every((d) => d.ok), `seed ${seed} ${round}：おすすめのままなら、出演の要求はまだ果たせる`);
       s = closeBooking(U, s).state;
     }
@@ -555,16 +555,11 @@ test('(7) view.booking と singers[].booked の形（docs/api.md 12.12）：札�
     const v = U.view(s);
     assert.deepEqual([v.booking.round, v.booking.stage, v.booking.spins, v.booking.hits], [round, 'pick', null, null]);
     assert.deepEqual(plain(v.booking.bonus), { need: 4, value: 1.5, now: hits, got: null });
-    const list = v.booking.slots;
-    assert.deepEqual(plain(list.map((x) => x.index)), plain(list.map((x) => place[x.key])));
-    assert.deepEqual(plain(list.filter((x) => x.singerId).map((x) => [x.key, x.singerId])), [[slot, one]]);
-    const cards = v.booking.rows.flatMap((r) => r.cards);
-    for (const x of list) {
-      const def = config.booking.slots.find((y) => y.key === x.key);
-      assert.deepEqual([x.label, x.short], [def.label, def.short]);
-      const card = cards.find((r) => r.singerId === x.singerId);
-      assert.deepEqual([x.deposit, x.rest], card ? [card.deposit, card.rest] : [null, null]);
-    }
+    assert.deepEqual(Object.keys(v.booking), ['round', 'stage', 'eye', 'items', 'bonus', 'rows', 'spins', 'hits', 'demands', 'totals', 'leftAfter', 'later', 'breaks', 'leftAfterBreaks', 'recommended', 'blockers']); // docs/api.md 12.12
+    assert.equal(Dopa.show.slotIndex(slot, 8) + 1, place[slot]);
+    const card = v.booking.rows.flatMap((r) => r.cards).find((c) => c.singerId === one);
+    assert.deepEqual(plain(v.booking.totals), { deposit: card.deposit, rest: card.rest });
+    assert.deepEqual(Object.keys(card).sort(), ['singerId', 'tier', 'picked', 'slot', 'reason', 'rating', 'prob', 'value', 'cost', 'deposit', 'rest', 'rookie', 'gens', 'reach', 'fest', 'pact', 'demandedBy', 'needed', 'labels'].sort());
     for (const r of v.booking.rows) {
       const def = config.booking.rows.find((x) => x.key === r.key);
       assert.deepEqual([r.label, r.note, r.take], [def.label, def.note, def.slots.length]);
@@ -577,7 +572,7 @@ test('(7) view.booking と singers[].booked の形（docs/api.md 12.12）：札�
         const q = B.quote(singerOf(s, c.singerId));
         assert.deepEqual([c.deposit, c.rest, c.cost], [q.deposit, q.rest, r1(q.deposit + q.rest)]);
         assert.deepEqual([c.slot, c.picked], c.singerId === one ? [slot, true] : [null, false]);
-        assert.deepEqual([c.nominatedBy, plain(c.demandedBy)], [null, []]);
+        assert.deepEqual([c.pact, plain(c.demandedBy)], [null, []]);
       }
     }
     assert.deepEqual(Object.fromEntries(v.singers.filter((x) => x.booked).map((x) => [x.id, x.booked])), booked, '確定の前は booked に入らない');

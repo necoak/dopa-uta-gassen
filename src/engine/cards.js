@@ -444,6 +444,9 @@
     const b = board(state);
     const r = b.open.find((x) => x.cards.includes(id));
     r.filledBy = id;
+    // 決まる前の札（view が、選ばなかった札をうすく残すため。D-096 (4)）。先に決まった行にも残っていた人は、こちらだけに
+    for (const x of state.offers.rows) if (x.passed) x.passed = x.passed.filter((y) => !r.cards.includes(y));
+    r.passed = r.cards;
     r.cards = r.cards.filter((x) => !b.canAsk(x));
     return r.key;
   };

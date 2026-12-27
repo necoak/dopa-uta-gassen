@@ -131,8 +131,9 @@
 
   // 今年「出る（出るはずだった）」歌手：出場者と、プレイヤーのせいでなく来なくなった歌手（awayOf）
   function comers(state) {
-    const ids = state.cast.map((c) => c.id);
-    return state.singers.filter((s) => ids.includes(s.id) || binds.awayOf(state, s.id) !== null);
+    const ids = new Set(state.cast.map((c) => c.id));
+    for (const list of [state.suspended, state.retiring, state.dropouts]) for (const x of list || []) if (binds.awayOf(state, x.singerId)) ids.add(x.singerId);
+    return state.singers.filter((s) => ids.has(s.id));
   }
 
   // 出演の要求に、いま何組当てはまるか（extra はこれから出る歌手：声がけ会議で選んだ歌手など）

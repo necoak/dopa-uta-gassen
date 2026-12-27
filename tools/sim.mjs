@@ -7,6 +7,7 @@
 //   node tools/sim.mjs --only I1,I3    見たい不変条件だけ出す（測るのは全部。最後の行も全部で数える）
 //   node tools/sim.mjs --plans         毎年ちがう企画会議の物差し G1〜G6 と、企画・空気・司会・裏番組ごとの表だけを出す（下の「企画会議の物差し」。T-722。不変条件は測らない）
 //   node tools/sim.mjs --forecast      目標に届く見込み（Dopa.engine.board）の正しさ：出した見込みと、実際に届いた割合の表だけを出す（下の「見込みの正しさ」。T-729。不変条件は測らない）
+//   node tools/sim.mjs --stars         札の★の物差し S1〜S4 の表だけを出す（下の「★の物差し」。T-735。不変条件は測らない）
 //   node tools/sim.mjs --workers 4     並べて回すスレッドの数（既定は CPU の数、4 まで。1 なら並べない。結果はスレッドの数によらず同じ）
 //
 // 判定は「合格」「不合格」「未測定」の3つ（docs/api.md 9.5節「tools/sim.mjs の出力の約束」、D-007）。
@@ -481,7 +482,7 @@ export function renderByYear(byPolicy) {
 }
 
 // 遊び方ごと（参考。T-716。企画書16.8「プロデューサーは勝負の仕方を選ぶ」。docs/api.md 12.9）：どの画面もおすすめのまま進める
-// 「主ボタンだけの人」（T-708。sim.js の MAIN_BUTTON）と、balanced のほかの決め方のまま、出演交渉だけを「おすすめのまま」で通したときの数（いまは balanced と同じ。T-735 で分かれる）。人数は不変条件の STYLE_SHARE 分の1（目安を見るだけなので少なくてよい。道具の数）
+// 「主ボタンだけの人」（T-708。sim.js の MAIN_BUTTON）と、balanced のほかの決め方のまま、出演交渉だけを「おすすめのまま」で通したときの数。人数は不変条件の STYLE_SHARE 分の1（目安を見るだけなので少なくてよい。道具の数）
 export const STYLE_SHARE = 4;
 const STYLE_LABEL = { mainButton: '主ボタンだけの人', recommended: 'おすすめのまま' };
 // 企画の選び方だけを替えた遊び方（T-722。sim.js の planStyles）の見出し。names は { <企画の id>: 名前 }（themeNames）
@@ -500,7 +501,7 @@ export function renderStyles(byStyle, n, labels) {
   const f2 = (x) => x.toFixed(2);
   const cols = [['avgRatingMean', '平均視聴率', f2], ['survive5Rate', '5年続投', pct], ['metRate', '目標に届いた年', pct], ['rivalWinRate', '他局トップに勝った年', pct], ['hitsMean', '当たった組（1年）', f2], ['hitBoostMean', '上乗せの合計（1年）', f2], ['cutYearRate', 'ケチ進行の年', pct], ['brokenYearRate', '縛りを破った年', pct], ['yearSecondsMax', '1年の最長秒', (x) => x.toFixed(1)]];
   const rows = names.map((k) => [styleLabel(k, labels) + '（' + k + '）'].concat(cols.map(([key, , f]) => (isNum(byStyle[k][key]) ? f(byStyle[k][key]) : 'なし'))));
-  return ['## 遊び方ごと（参考。それぞれ ' + n + '人）', '', '主ボタンだけの人は、どの画面もおすすめのまま・打診はおまかせ・曲順もそのまま（5年続投の目安 20〜35%）。ほかは出演交渉だけ、または企画だけの遊び方で、ほかの場面は balanced の決め方のまま（「おすすめのまま」は balanced と同じ。企画の遊び方は、その企画が出ない年は空気に合うものを選ぶ）。', '', table(rows, ['遊び方'].concat(cols.map((c) => c[1]))), ''].join('\n');
+  return ['## 遊び方ごと（参考。それぞれ ' + n + '人）', '', '主ボタンだけの人は、どの画面もおすすめのまま・打診はおまかせ・曲順もそのまま（5年続投の目安 20〜35%）。ほかは出演交渉だけ、または企画だけの遊び方で、ほかの場面は balanced の決め方のまま（balanced の出演交渉は、★を見ずに見込みのいちばん高い組。企画の遊び方は、その企画が出ない年は空気に合うものを選ぶ）。', '', table(rows, ['遊び方'].concat(cols.map((c) => c[1]))), ''].join('\n');
 }
 
 export function renderReference(byPolicy) {
@@ -806,12 +807,13 @@ export function renderPlans(Dopa, r, o) {
 }
 
 // ---------------------------------------------------------------------------
-// 見込みの正しさ（--forecast。T-729。docs/api.md 12.11「正しさの物差し」。不変条件ではない。最後の「結果:」の行は出さない）
+// 見込みの正しさ（--forecast。T-729・T-735。docs/api.md 12.11「正しさの物差し」・12.12。不変条件ではない。最後の「結果:」の行は出さない）
 //
-// 測り方：FORECAST_WAYS の選び方ごとに FORECAST_N 人、FORECAST_YEARS 年目まで（更迭ならそこまで）。5月の出演交渉を回す直前の board の chance（春。T-735 で8月・9月の表を足す）と、打診を開いた直後の
-//   board(state, []) の chance（秋）を書きとめ、あとを「主ボタンだけ」（どの画面も actions の先頭）で進めて、その年の目標に届いたかを数える。
+// 測り方：FORECAST_WAYS の選び方ごとに FORECAST_N 人、FORECAST_YEARS 年目まで（更迭ならそこまで）。5月・8月・9月の出演交渉を回す直前と、10月の打診を開いた直後の board の chance を
+//   書きとめ、その年の目標に届いたかを数える。見込みは「このあとは主ボタンだけ」の数なので、札をくじで選ぶ人は、年ごとにくじで決めた回までをくじで選び、
+//   その回からあとの見込みだけを書きとめる（それより前の見込みのあとは、主ボタンだけになっていない）。
 //   見込みを10%ごとに区切り、出した見込みの平均と、届いた割合を並べる。FORECAST_COUNT 件以上の区切りは、差が ±FORECAST_LIMIT ポイント以内が目安
-//   参考：おすすめのまま回して、あとを balanced で進めた年（見込みは「主ボタンだけ」の数なので、見込みより高く出るはず）
+//   参考：5月をおすすめのまま回して、あとを balanced で進めた年（見込みより高く出るはず）
 //   穴の年：打診を閉じたとき・本番で、世代の取りこぼしの係数が FORECAST_HOLE 未満の年（企画書16.10 の PO の測りと同じ境目）
 // ---------------------------------------------------------------------------
 export const FORECAST_N = 600;
@@ -819,54 +821,66 @@ export const FORECAST_YEARS = 4;
 export const FORECAST_COUNT = 100;
 export const FORECAST_LIMIT = 10;
 const FORECAST_HOLE = 0.99;
-// 選び方：おすすめのまま・札をくじで選ぶ（行ごとに、選べる数だけ）・参考（おすすめのあとを balanced で）
+// 4つの回（config.booking.rounds のキーと、打診）
+export const PICK_ROUNDS = [{ key: 'booking', label: '5月（トリ・中締め）' }, { key: 'summer', label: '8月（歌い出し）' }, { key: 'trend', label: '9月（イベント枠）' }, { key: 'offer', label: '10月（残りの組）' }];
+// 選び方：おすすめのまま・札をくじで選ぶ（行ごとに、選べる数だけ）・参考（5月のおすすめのあとを balanced で）
 export const FORECAST_WAYS = [
   { key: 'rec', label: 'おすすめ' },
   { key: 'random', label: '札をくじで選ぶ', random: true },
 ];
 export const FORECAST_REFERENCE = { key: 'balanced', label: 'おすすめ → あとは balanced', policy: 'balanced' };
 
-// 出演交渉の札を、シードと年のくじで選んだ state（本筋の乱数は引かない）
-function pickRandom(Dopa, state) {
-  const E = Dopa.engine;
-  const rng = Dopa.rng.create(Dopa.rng.toSeed(['forecast-random', state.seed, state.year, state.booking.round].join(':')));
+const streamFor = (Dopa, name, state) => Dopa.rng.create(Dopa.rng.toSeed([name, state.seed, state.year, state.booking ? state.booking.round : ''].join(':')));
+
+// 出演交渉の札を picks（{ <行のキー>: [singerId] }）に選び直した state
+function pickWays(Dopa, state, picks) {
   let s = state;
   for (const row of state.booking.rows) {
-    const take = Dopa.config.booking.rows.find((r) => r.key === row.key).slots.length;
-    const want = rng.shuffle(row.cards.map((x) => x.singerId)).slice(0, take);
-    for (const id of row.picks.filter((x) => !want.includes(x)).concat(want.filter((x) => !row.picks.includes(x)))) s = E.apply(s, { type: 'toggleCandidate', singerId: id }).state;
+    const want = picks[row.key];
+    for (const id of row.picks.filter((x) => !want.includes(x)).concat(want.filter((x) => !row.picks.includes(x)))) s = Dopa.engine.apply(s, { type: 'toggleCandidate', singerId: id }).state;
   }
   return s;
 }
+const takeOf = (Dopa, key) => Dopa.config.booking.rows.find((r) => r.key === key).slots.length;
 
-// 1つのシードを、選び方 way で進めた年ごとの行：{ year, spring, autumn（見込み。%）, met, avg, mid（春の期待の平均）, holeOffer, holeShow, drop（打診のあと来なくなった組があるか） }
+// 出演交渉の札を、シードと年のくじで選んだ state（本筋の乱数は引かない）
+function pickRandom(Dopa, state) {
+  const rng = streamFor(Dopa, 'forecast-random', state);
+  return pickWays(Dopa, state, Object.fromEntries(state.booking.rows.map((row) => [row.key, rng.shuffle(row.cards.map((x) => x.singerId)).slice(0, takeOf(Dopa, row.key))])));
+}
+
+// 1つのシードを、選び方 way で進めた年ごとの行：{ year, booking, summer, trend, offer（回ごとの見込み。%。数えない回はない）, met, avg, mid（10月の平均視聴率の期待値）,
+//   holeOffer, holeShow, drop（打診のあと来なくなった組があるか） }
 export function forecastRun(Dopa, way, seed) {
   const E = Dopa.engine;
+  const keys = PICK_ROUNDS.map((r) => r.key);
   const rows = [];
   let s = E.create({ seed, mode: MODE });
   let row = {};
-  let decided = false; // 今年の出演交渉を回したか（ここからは way.policy か主ボタン）
+  let seen = false; // 今年の5月の出演交渉を回したか（参考の行は、ここからあとが way.policy）
+  let last = -1; // くじで選ぶ、今年の最後の回
   const hole = (state) => Dopa.show.shortfallFactor(state) < FORECAST_HOLE;
   while (s.phase !== 'ending') {
     if (s.phase === 'result') {
       rows.push(Object.assign(row, { year: s.year, met: s.judged.met, avg: s.judged.avgRating, holeShow: hole(s), drop: s.dropouts.length > 0 }));
       row = {};
-      decided = false;
+      seen = false;
       if (s.year >= FORECAST_YEARS) break;
     }
-    if (s.phase === 'booking' && s.booking.stage === 'pick') {
-      if (way.random) s = pickRandom(Dopa, s);
-      if (s.booking.round === 'booking') {
-        const b = E.board(s);
-        row.spring = b.chance;
-        row.mid = b.mid;
-      }
-      decided = true;
+    if (s.phase === 'booking' && s.booking.stage === 'pick' && !(seen && way.policy)) {
+      const at = keys.indexOf(s.booking.round);
+      if (at === 0) last = way.random ? streamFor(Dopa, 'forecast-last', s).int(3) : -1;
+      if (at <= last) s = pickRandom(Dopa, s);
+      if (at >= last) row[keys[at]] = E.board(s).chance;
+      seen = true;
       s = E.apply(s, { type: 'proceed' }).state;
       continue;
     }
-    if (s.phase === 'offer' && row.autumn === undefined) row.autumn = E.board(s, []).chance;
-    const action = decided && way.policy && s.phase !== 'result' ? Dopa.sim.decide(s, way.policy) : E.actions(s)[0];
+    if (s.phase === 'offer' && row.offer === undefined && !way.policy) {
+      row.offer = E.board(s, []).chance;
+      row.mid = Dopa.forecast.look(s, []).mid;
+    }
+    const action = seen && way.policy && s.phase !== 'result' ? Dopa.sim.decide(s, way.policy) : E.actions(s)[0];
     const next = E.apply(s, action).state;
     if (s.phase === 'offer' && next.phase !== 'offer') row.holeOffer = hole(s);
     s = next;
@@ -885,6 +899,8 @@ export function forecastBins(rows, key) {
   return [...bins].sort((a, b) => a[0] - b[0]).map(([from, list]) => ({ from, n: list.length, chance: mean(list.map((r) => r[key])), met: mean(list.map((r) => (r.met ? 100 : 0))) }));
 }
 
+const signed = (v, digits) => (v < 0 ? '−' : '＋') + Math.abs(v).toFixed(digits);
+
 export async function measureForecast(Dopa, { n, workers }) {
   const ways = FORECAST_WAYS.concat([FORECAST_REFERENCE]);
   const tasks = ways.flatMap((way) => splitSeeds(n, workers).map((c) => ({ forecast: way, seedFrom: c.seedFrom, n: c.n })));
@@ -896,44 +912,135 @@ export function renderForecast(byWay, o) {
   const out = ['ドパ歌 見込みの正しさ（選び方ごとに ' + o.n + '人・' + FORECAST_YEARS + '年目まで。あとは主ボタンだけ／' + o.elapsed + '秒）', ''];
   const all = FORECAST_WAYS.flatMap((w) => byWay[w.key]);
   let far = 0;
-  const section = (title, rows, key, judged) => {
-    const bins = forecastBins(rows, key);
-    out.push('## ' + title, '');
-    out.push(
-      table(
-        bins.map((b) => {
-          const gap = b.met - b.chance;
-          const seen = b.n >= FORECAST_COUNT;
-          const ok = Math.abs(gap) <= FORECAST_LIMIT;
-          if (judged && seen && !ok) far += 1;
-          return [b.from + '%〜', String(b.n), b.chance.toFixed(1), b.met.toFixed(1), (gap < 0 ? '−' : '＋') + Math.abs(gap).toFixed(1), !judged ? '参考' : !seen ? '件数が少ない' : ok ? '目安の中' : '目安の外'];
-        }),
-        ['見込み', '件数', '見込みの平均', '届いた割合', '差', '判定'],
-      ),
-      '',
-    );
-  };
-  section('春：全部の選び方を合わせた表', all, 'spring', true);
-  for (const w of FORECAST_WAYS) section('春：' + w.label + '（' + w.key + '）', byWay[w.key], 'spring', true);
-  section('秋（打診を開いた直後。全部の選び方）', all, 'autumn', true);
-  section('参考：' + FORECAST_REFERENCE.label, byWay[FORECAST_REFERENCE.key], 'spring', false);
+  const lines = (label, rows, key, judged) =>
+    forecastBins(rows, key).map((b) => {
+      const gap = b.met - b.chance;
+      const seen = b.n >= FORECAST_COUNT;
+      const ok = Math.abs(gap) <= FORECAST_LIMIT;
+      if (judged && seen && !ok) far += 1;
+      return [label, b.from + '%〜', String(b.n), b.chance.toFixed(1), b.met.toFixed(1), signed(gap, 1), !judged ? '参考' : !seen ? '件数が少ない' : ok ? '目安の中' : '目安の外'];
+    });
+  const head = ['選び方', '見込み', '件数', '見込みの平均', '届いた割合', '差', '判定'];
+  for (const round of PICK_ROUNDS) out.push('## ' + round.label + 'の見込み', '', table(lines('合わせて', all, round.key, true).concat(FORECAST_WAYS.flatMap((w) => lines(w.label, byWay[w.key], round.key, false))), head), '');
+  out.push('## 参考：5月の見込みと、' + FORECAST_REFERENCE.label, '', table(lines(FORECAST_REFERENCE.label, byWay[FORECAST_REFERENCE.key], 'booking', false), head), '');
   out.push('## 選び方ごと', '');
   const share = (rows, key) => pct(mean(rows.map((r) => (r[key] ? 1 : 0))));
   out.push(
     table(
       FORECAST_WAYS.concat([FORECAST_REFERENCE]).map((w) => {
         const rows = byWay[w.key];
-        const errors = rows.map((r) => r.avg - r.mid);
+        const errors = rows.filter((r) => isNum(r.mid)).map((r) => r.avg - r.mid);
         const lift = mean(errors);
         const first = rows.filter((r) => r.year === 1);
-        return [w.label, String(rows.length), mean(rows.map((r) => r.avg)).toFixed(2), share(rows, 'met'), mean(rows.map((r) => r.spring)).toFixed(1), (lift < 0 ? '−' : '＋') + Math.abs(lift).toFixed(2), Math.sqrt(mean(errors.map((x) => (x - lift) ** 2))).toFixed(2), share(rows, 'holeOffer') + ' / ' + share(rows, 'holeShow'), share(first, 'holeOffer') + ' / ' + share(first, 'holeShow'), share(rows, 'drop')];
+        const chances = PICK_ROUNDS.map(({ key }) => rows.filter((r) => isNum(r[key])).map((r) => r[key]));
+        return [w.label, String(rows.length), mean(rows.map((r) => r.avg)).toFixed(2), share(rows, 'met'), chances.map((x) => (x.length ? mean(x).toFixed(1) : '−')).join(' / '), errors.length ? signed(lift, 2) : '−', errors.length ? Math.sqrt(mean(errors.map((x) => (x - lift) ** 2))).toFixed(2) : '−', share(rows, 'holeOffer') + ' / ' + share(rows, 'holeShow'), share(first, 'holeOffer') + ' / ' + share(first, 'holeShow'), share(rows, 'drop')];
       }),
-      ['選び方', '年', '平均視聴率', '目標に届いた', '見込みの平均', '本番 − 春の期待', 'そのばらつき', '穴の年（打診のあと / 本番）', '1年目の穴', '降板の年'],
+      ['選び方', '年', '平均視聴率', '目標に届いた', '見込みの平均（5・8・9・10月）', '本番 − 10月の期待', 'そのばらつき', '穴の年（打診のあと / 本番）', '1年目の穴', '降板の年'],
     ),
     '',
   );
-  out.push('見込みの目安（' + FORECAST_COUNT + '件以上の区切りが全部 ±' + FORECAST_LIMIT + ' ポイント以内）: ' + (far ? '外れた区切り ' + far : '全部の区切りが目安の中'));
+  out.push('見込みの目安（4つの表の「合わせて」で、' + FORECAST_COUNT + '件以上の区切りが全部 ±' + FORECAST_LIMIT + ' ポイント以内）: ' + (far ? '外れた区切り ' + far : '全部の区切りが目安の中'));
   return { text: out.join('\n') + '\n', exitCode: far ? 1 : 0 };
+}
+
+// ---------------------------------------------------------------------------
+// ★の物差し（--stars。T-735。docs/backlog.md「T-739 の完了条件」の4。不変条件ではない。最後の「結果:」の行は出さない）
+//
+// 測り方：主ボタンだけの人 STARS_N 人を STARS_YEARS 年目まで進め、4つの画面（5月・8月・9月・10月）を開いたところで、ほかの行をおすすめのまま、1行ずつ札を替えて見込み（丸める前）を比べる。
+//   はじめの2組は、2人の組どうしを比べる。数える行は、★の多い選び方と少ない選び方の両方がある行だけ
+//   S1 ★の少ない選び方の見込みがいちばん高い行の割合　S2 その視点ごと　S3 ★のまま（おすすめの札）にしたときと、いちばん高い札の、見込みの差の平均　S4 いちばん多い理由の文の割合（画面に出た札の全部のうち）
+// ---------------------------------------------------------------------------
+export const STARS_N = 300;
+export const STARS_YEARS = 4;
+export const STARS_GOALS = { S1: { min: 0.3, max: 0.6 }, S2: { min: 0.15 }, S3: { max: 5 }, S4: { max: 0.25 } };
+
+// 画面 s（開いたところ）の行ごとの { round, theme, off（★の少ない選び方がいちばん高いか）, loss（★のままの損。%ポイント） }
+function starRows(Dopa, s, v) {
+  const out = [];
+  const spring = s.phase === 'booking';
+  const x = spring ? v.booking : v.offer;
+  for (const row of x.rows) {
+    const cards = spring ? row.cards : row.cards.filter((c) => c.state === 'free' || c.state === 'held');
+    const take = spring ? row.take : 1;
+    const ways = cards.flatMap((a, i) => (take === 1 ? [[a]] : cards.slice(i + 1).map((b) => [a, b])));
+    const stars = (way) => way.filter((c) => c.reason.star).length;
+    const most = Math.max(0, ...ways.map(stars));
+    if (!ways.some((w) => stars(w) < most)) continue;
+    const rec = spring ? x.recommended.picks[row.key] : [row.recommended];
+    const scored = ways.map((way) => {
+      const ids = way.map((c) => c.singerId);
+      const chance = spring ? Dopa.forecast.lookOf(s, Object.assign({}, x.recommended.picks, { [row.key]: ids })).chance : Dopa.forecast.look(s, [{ type: 'offer', singerId: ids[0], fee: 'standard' }]).chance;
+      return { chance: chance * 100, stars: stars(way), rec: ids.every((id) => rec.includes(id)) };
+    });
+    const best = Math.max(...scored.map((w) => w.chance));
+    const starred = scored.filter((w) => w.stars === most);
+    const kept = starred.find((w) => w.rec) || starred[0];
+    out.push({ round: spring ? s.booking.round : 'offer', theme: s.choices.theme, off: !starred.some((w) => w.chance === best), loss: best - kept.chance });
+  }
+  return out;
+}
+
+// 1つのシードの { rows（starRows の全部）, texts: { <理由の文>: 枚数 } }
+export function starsRun(Dopa, seed) {
+  const E = Dopa.engine;
+  const out = { rows: [], texts: {} };
+  let s = E.create({ seed, mode: MODE });
+  let opened = ''; // もう見た画面
+  while (s.phase !== 'ending' && s.year <= STARS_YEARS) {
+    const key = s.phase === 'booking' && s.booking.stage === 'pick' ? s.booking.round : s.phase === 'offer' ? 'offer' : null;
+    if (key && opened !== s.year + key) {
+      opened = s.year + key;
+      const v = E.view(s);
+      out.rows.push(...starRows(Dopa, s, v));
+      for (const c of (key === 'offer' ? v.offer : v.booking).rows.flatMap((r) => r.cards)) out.texts[c.reason.text] = (out.texts[c.reason.text] || 0) + 1;
+    }
+    s = E.apply(s, E.actions(s)[0]).state;
+  }
+  return out;
+}
+
+export async function measureStars({ n, workers }) {
+  const results = await runTasks(splitSeeds(n, workers * 4).map((c) => ({ stars: true, seedFrom: c.seedFrom, n: c.n })), workers);
+  const texts = {};
+  for (const r of results.flat()) for (const t of Object.keys(r.texts)) texts[t] = (texts[t] || 0) + r.texts[t];
+  return { rows: results.flat().flatMap((r) => r.rows), texts };
+}
+
+export function renderStars(Dopa, { rows, texts }, o) {
+  const names = themeNames(Dopa);
+  const off = (list) => mean(list.map((r) => (r.off ? 1 : 0)));
+  const loss = (list) => mean(list.map((r) => r.loss));
+  const line = (label, list) => [label, String(list.length), list.length ? pct(off(list)) : '−', list.length ? loss(list).toFixed(1) : '−'];
+  const head = ['', '行', '★でない札がいちばん高い行', '★のままの損（ポイント）'];
+  const total = Object.values(texts).reduce((a, x) => a + x, 0);
+  const top = Object.entries(texts).sort((a, b) => b[1] - a[1]);
+  const views = PICK_ROUNDS.map((r) => ({ label: r.label, list: rows.filter((x) => x.round === r.key) }));
+  const range = (g) => (g.min !== undefined ? pct(g.min) : '') + '〜' + (g.max !== undefined ? pct(g.max) : '');
+  const checks = [
+    ['S1', '★でない札の見込みがいちばん高い行', range(STARS_GOALS.S1), pct(off(rows)), within(STARS_GOALS.S1, off(rows))],
+    ['S2', '4つの視点のどれでも', range(STARS_GOALS.S2), views.map((x) => pct(off(x.list))).join('・'), views.every((x) => x.list.length > 0 && within(STARS_GOALS.S2, off(x.list)))],
+    ['S3', '★のままの損（1行の平均）', STARS_GOALS.S3.max + ' ポイント以内', loss(rows).toFixed(2), within(STARS_GOALS.S3, loss(rows))],
+    ['S4', '1つの理由の文の、札の全部のうちの割合', range(STARS_GOALS.S4), '「' + top[0][0] + '」' + pct(top[0][1] / total), within(STARS_GOALS.S4, top[0][1] / total)],
+  ];
+  const out = [
+    'ドパ歌 ★の物差し（主ボタンだけの人 ' + o.n + '人・' + STARS_YEARS + '年目まで／' + o.elapsed + '秒）',
+    '',
+    table(checks.map((c) => c.slice(0, 4).concat([c[4] ? '目安の中' : '目安の外'])), ['番号', '物差し', '目安', '実測', '判定']),
+    '',
+    '## 視点ごと',
+    '',
+    table([line('全部', rows)].concat(views.map((x) => line(x.label, x.list))), head),
+    '',
+    '## 5月の企画ごと',
+    '',
+    table(Object.keys(names).map((id) => line(names[id], rows.filter((r) => r.round === 'booking' && r.theme === id))), head),
+    '',
+    '## 理由の文（多い順に15。札 ' + total + '枚）',
+    '',
+    table(top.slice(0, 15).map(([t, k]) => [t, String(k), pct(k / total)]), ['文', '枚数', '割合']),
+    '',
+  ];
+  return { text: out.join('\n') + '\n', exitCode: checks.every((c) => c[4]) ? 0 : 1 };
 }
 
 // ---------------------------------------------------------------------------
@@ -953,12 +1060,13 @@ export function loadEngine() {
 }
 
 function parseArgs(argv) {
-  const out = { n: RECOMMENDED_N, only: null, quick: false, plans: false, forecast: false, help: false, workers: Math.max(1, Math.min(MAX_WORKERS, availableParallelism())) };
+  const out = { n: RECOMMENDED_N, only: null, quick: false, plans: false, forecast: false, stars: false, help: false, workers: Math.max(1, Math.min(MAX_WORKERS, availableParallelism())) };
   for (let i = 0; i < argv.length; i += 1) {
     const a = argv[i];
     if (a === '--quick') out.quick = true;
     else if (a === '--plans') out.plans = true;
     else if (a === '--forecast') out.forecast = true;
+    else if (a === '--stars') out.stars = true;
     else if (a === '--n') out.n = Number(argv[(i += 1)]);
     else if (a.startsWith('--n=')) out.n = Number(a.slice(4));
     else if (a === '--only') out.only = String(argv[(i += 1)]).split(',').map((s) => s.trim().toUpperCase());
@@ -986,7 +1094,7 @@ function parseArgs(argv) {
 async function main() {
   const opts = parseArgs(process.argv.slice(2));
   if (opts.help) {
-    process.stdout.write('使い方: node tools/sim.mjs [--n N] [--quick] [--only I1,I2] [--plans] [--forecast] [--workers N]\n');
+    process.stdout.write('使い方: node tools/sim.mjs [--n N] [--quick] [--only I1,I2] [--plans] [--forecast] [--stars] [--workers N]\n');
     process.exit(0);
   }
   let Dopa;
@@ -1001,6 +1109,13 @@ async function main() {
     const o = { n: opts.n, styleN: Math.max(10, Math.round(opts.n / STYLE_SHARE)), states: opts.quick ? 30 : PLAN_STATES, trials: opts.quick ? 10 : PLAN_TRIALS, workers: opts.workers };
     const report = await measurePlans(Dopa, o);
     const { text, exitCode } = renderPlans(Dopa, report, Object.assign(o, { elapsed: ((Date.now() - started) / 1000).toFixed(1) }));
+    process.stdout.write(text);
+    process.exit(exitCode);
+  }
+  if (opts.stars) {
+    const o = { n: opts.quick ? 40 : STARS_N, workers: opts.workers };
+    const report = await measureStars(o);
+    const { text, exitCode } = renderStars(Dopa, report, Object.assign(o, { elapsed: ((Date.now() - started) / 1000).toFixed(1) }));
     process.stdout.write(text);
     process.exit(exitCode);
   }
@@ -1022,10 +1137,14 @@ async function main() {
 
 // 並べて回すスレッド（measureStatsParallel が作る）：受け取ったシードの範囲を回し、行を返す
 function chunkMain() {
-  const { policy, style, mode, seedFrom, n, plans, trials, forecast } = workerData.simChunk;
+  const { policy, style, mode, seedFrom, n, plans, trials, forecast, stars } = workerData.simChunk;
   const Dopa = loadEngine();
   if (plans) {
     parentPort.postMessage(JSON.parse(JSON.stringify(plans.map((x) => planTrials(Dopa, x, trials)))));
+    return;
+  }
+  if (stars) {
+    parentPort.postMessage(JSON.parse(JSON.stringify(Array.from({ length: n }, (x, i) => starsRun(Dopa, seedFrom + i)))));
     return;
   }
   if (forecast) {

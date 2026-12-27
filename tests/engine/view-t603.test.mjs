@@ -236,9 +236,10 @@ test('(3) rank：人気のランク（ranks.popularity と同じ字。PO の判�
   }
 });
 
-test('(3) genreShort：config.genres の short（ジャンルのキーで引く）', () => {
+test('(3) genreShort・genreCard：config.genres の short（ジャンルのキーで引く）', () => {
   for (const x of U.view(U.create({ seed: 6 })).singers) {
     assert.equal(x.genreShort, config.genres.find((g) => g.key === x.genre).short, x.name);
+    assert.equal(x.genreCard, { enka: '演歌', kayo: '歌謡曲', y90: '90年代', y00: '2000年代', y10: '2010年代', y20: '2020年代', now: '今年の曲' }[x.genre]); // T-735
   }
 });
 

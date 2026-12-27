@@ -722,6 +722,7 @@
       tune: singers.tuneOf(s.id), // M4（T-401。(n1)）：曲の番号
       // T-603（docs/api.md 11.2 (q1)〜(q4)・11.7 (u2)。足すだけ。乱数を引かない）
       genreShort: genre && genre.short ? genre.short : '', // (q1) ジャンルの短い字
+      genreCard: genre && genre.card ? genre.card : '', // T-735（docs/api.md 12.12）：札の「曲」の行に出す短い呼び名
       rank: c.showRanks ? singers.rankOf(s.popularity) : null, // (q2) ひと目のランク＝人気のランク（M6 の PO の判断 (5)）
       blurb: singers.blurbOf(s), // (q3) 紹介の一文（名物歌手は固定の文）
       themeFit: singers.themeFit(s, x.theme || null), // (q4) 今年の企画に合うか

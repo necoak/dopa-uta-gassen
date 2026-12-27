@@ -144,7 +144,7 @@ test('(3) 声がけしていない歌手でも急上昇は主な話。何も選�
   if (!s.draft.sponsors.includes('s2')) s = step(U, s, { type: 'toggleSponsor', sponsor: 's2' }).state;
   s = run(U, s, (x) => x.phase === 'booking' && x.booking.round === 'summer'); // T-734：指名は s2 だけで、8月の回に出る
   const nominee = s.binds.find((b) => b.key === 'nominate' && b.sponsorId === 's2').singerId;
-  assert.deepEqual(flags(line(s, 'の指名：')), [true, false]);
+  assert.deepEqual(flags(line(s, 'の推し：')), [true, false]);
   s = unpick(U, s, [nominee]);
   s = closeBooking(U, s).state;
   const broken = line(s, '約束を守れず');

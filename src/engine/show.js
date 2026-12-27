@@ -838,7 +838,7 @@
     const eff = effects(state, true);
     const won = Object.assign({}, eff, { hit: () => 1 });
     const moves = !!eff.ura && eff.ura.guard === 'hit'; // 当たったかで、係数の前の数字が変わる年か
-    const same = [state.choices.host, state.choices.stage.join(), state.reuseSet].join(':');
+    const same = [state.choices.host, state.choices.stage.join(), state.reuseSet, state.season.trend].join(':');
     return expectedActs(state, gap).map((act) => {
       const minutes = minutesOf(act.t0, act.t1);
       const total = (e) => {

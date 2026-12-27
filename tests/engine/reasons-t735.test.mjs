@@ -43,11 +43,15 @@ function visit(from, to, years, fn, theme) {
   return n;
 }
 
+const starable = (s, list) => {
+  const others = list.filter((c) => !s.retiring.some((y) => y.singerId === c.singerId));
+  return others.length ? others : list;
+};
 const askable = (s) => (c) => s.phase === 'booking' || c.state === 'free' || c.state === 'held';
 
 test('(1) steps・eye・items：4つの帯が回ごとに進み、見出しに金色の字がある。{…} は残らない。札の行は回ごとの並び', () => {
   const themes = new Set();
-  const seen = { pact: 0, plain: 0, weak: 0, full: 0 };
+  const seen = { pact: 0, plain: 0, weak: 0, full: 0, pledge: 0, kept: 0 };
   const keys = ['booking', 'summer', 'trend', 'offer'];
   visit(1, 150, 3, (s, x, label, v) => {
     const key = keyOf(s);
@@ -76,7 +80,14 @@ test('(1) steps・eye・items：4つの帯が回ごとに進み、見出しに�
     } else if (key === 'offer') {
       assert.deepEqual(plain(e.gens), plain(E.board(s).gens), label);
       const weak = e.gens.filter((g) => g.state !== 'ok').map((g) => g.label);
-      if (!weak.length) assert.deepEqual([e.title, e.strong], ['全世代に届く！ あとは好みで', '全世代に届く！']);
+      // 引退を宣言した歌手は、ほかに頼める人のいる行では★にしない（特別な頼み方が要る）
+      const reached = x.rows.flatMap((r) => starable(s, r.cards.filter(askable(s)))).flatMap((c) => strongOf(singer(s, c.singerId)).map((g) => GENS[g]));
+      // 約束がまだ足りなければ、短く1行（D-096 (2)）
+      const lacks = D.binds.lacks(s).map((y) => `${{ s1: 'J-POP', s3: '初出場', s4: '演歌・歌謡曲' }[y.bind.sponsorId]} ${y.lack}組`);
+      assert.equal(e.text, lacks.length ? `約束：あと ${lacks.join('、')}` : '', label);
+      seen[lacks.length ? 'pledge' : 'kept'] += 1;
+      if (!weak.length) assert.deepEqual([e.title, e.strong], ['全世代に届く！ あとは数字で', '全世代に届く！']);
+      else if (!weak.some((g) => reached.includes(g))) assert.deepEqual([e.title, e.strong], ['あとは数字で選ぼう', '数字で'], label);
       else {
         assert.equal(e.title, `${e.strong}に届く人`);
         const named = e.strong.replace('代', '').split('・');
@@ -119,6 +130,7 @@ function isTrue(s, r, c, list, key) {
   const lacks = D.binds.lacks(s, s.singers.filter((y) => s.bookings.some((b) => b.singerId === y.id))).filter((y) => D.binds.counts(y.bind, x));
   const m = r.text;
   switch (r.key) {
+    case 'needed': return m === '約束に要る人' && lacks.length > 0 && (key === 'offer' ? list.demand : c.needed);
     case 'surged': return m === 'いま急上昇' && s.surged.includes(x.id);
     case 'demand': return lacks.some((y) => m === `約束の${DEMAND[y.bind.sponsorId](x)}`);
     case 'hint': return m === '最後の舞台かも' && key !== 'offer' && s.farewellHints.includes(x.id);
@@ -146,53 +158,71 @@ function isStarTrue(s, c, key, eye) {
   const r = c.reason;
   const x = singer(s, c.singerId);
   const mine = strongOf(x).map((g) => GENS[g]);
-  const base = { needed: ['約束向き', '約束'], theme: ['企画向き', '企画'], trend: ['流行り', '流行'] }[r.key];
-  const demands = D.binds.active(s).filter((b) => b.key === 'castCount' && D.binds.counts(b, x));
-  if (r.key === 'needed') assert.ok(key === 'offer' ? demands.length : c.needed);
+  // 約束にも要る人（10月は、まだ足りない約束に当てはまる人）は、曲か「初出場」の印も光る（D-096 (1)）
+  const lacks = D.binds.lacks(s, s.singers.filter((y) => s.bookings.some((b) => b.singerId === y.id))).filter((y) => D.binds.counts(y.bind, x));
+  const also = lacks.length && (key === 'offer' || c.needed) ? (lacks.some((y) => y.bind.genres.length) ? 'genre' : 'rookie') : null;
+  if (also) assert.ok(r.lit.includes(also), r.text);
+  const lit = (want) => String(r.lit) === String([...new Set(want.split(',').concat(also || []))]);
+  if (r.key === 'best') return r.text === '数字はいちばん' && lit('rating') && key === 'offer';
+  const base = { theme: ['企画向き', '企画'], trend: ['流行り', '流行'] }[r.key];
   if (base && r.text === `${base[0]}で安い`) return r.lit.includes('cost');
-  if (base && [`${base[0]}で堅い`, `${base[0]}の大穴`].includes(r.text)) return r.lit.includes('hit') && (!r.text.endsWith('大穴') || c.tier === 'longshot');
+  if (base && [`${base[0]}で堅い`, `${base[0]}の一発`].includes(r.text)) return r.lit.includes('hit') && (!r.text.endsWith('一発') || c.tier === 'longshot');
   if (base && r.text === `${base[1]}＋大当たり`) return r.lit.includes('hit');
   if (base && r.text === `${base[0]}で快諾`) return r.lit.includes('reply');
   if (base && r.text.startsWith(`${base[1]}＋`)) return r.lit.includes('gens') && mine.some((g) => r.text === `${base[1]}＋${g}代`);
-  if (r.key === 'needed') return r.text === '約束に要る人' && String(r.lit) === (demands.some((b) => b.genres.length) ? 'genre' : '');
   if (key === 'summer') {
-    if (r.key === 'fest') return r.text === 'フェスで1位！' && s.season.fest[0].singerId === x.id && String(r.lit) === (c.pact ? 'fest,hit,pact' : 'fest,hit');
-    return r.key === 'pact' && r.text === 'スポンサー推し' && !!c.pact && String(r.lit) === 'pact';
+    if (r.key === 'fest') return r.text === 'フェスで1位！' && s.season.fest[0].singerId === x.id && lit(c.pact ? 'fest,hit,pact' : 'fest,hit');
+    return r.key === 'pact' && r.text === 'スポンサー推し' && !!c.pact && lit('pact');
   }
   if (key === 'trend') {
     const kind = config.season.trend.kinds.find((k) => k.key === s.season.trend);
-    return r.text === '流行りど真ん中' && String(r.lit) === `${kind.who.genres ? 'genre' : 'gens'},hit`;
+    return r.text === '流行りど真ん中' && lit(`${kind.who.genres ? 'genre' : 'gens'},hit`);
   }
   if (key === 'offer') {
     const weak = eye.gens.filter((g) => g.state !== 'ok' && mine.includes(g.label)).map((g) => g.label);
     const said = r.text.match(/^([\d・]+)代(に届く|向きで安い|向きで快諾)$/);
-    return r.key === 'gens' && r.lit[0] === 'gens' && !!said && said[1].split('・').every((g) => weak.includes(g)) && String(r.lit) === { に届く: 'gens', 向きで安い: 'gens,cost', 向きで快諾: 'gens,reply' }[said[2]];
+    return r.key === 'gens' && r.lit[0] === 'gens' && !!said && said[1].split('・').every((g) => weak.includes(g)) && lit({ に届く: 'gens', 向きで安い: 'gens,cost', 向きで快諾: 'gens,reply' }[said[2]]);
   }
   const theme = {
-    tear: ['企画に合う！', 'genre,hit'], heisei: ['企画に合う！', 'genre,hit'], next: ['企画に合う！', 'hit'], finale: ['大勝負の切り札', 'hit'], longshot: ['大穴の年！', 'hit'],
+    tear: ['企画に合う！', 'genre,hit'], heisei: ['企画に合う！', 'genre,hit'], next: ['企画に合う！', 'rookie,hit'], finale: ['大勝負の切り札', 'hit'], longshot: ['大穴の年！', 'hit'],
     open: ['8月のため節約', 'cost'], all: ['当たりやすい！', 'hit'], rivalry: ['接戦に強い', 'rating'], set: ['演出が映える', 'genre'],
   }[s.choices.theme];
-  return r.key === 'theme' && r.text === theme[0] && String(r.lit) === theme[1];
+  return r.key === 'theme' && r.text === theme[0] && lit(theme[1]);
 }
 
-test('(2) 理由：どの札にも1つ、本当のことだけ。光るのは札の行にある項目だけ。★は視点に合う札と約束に要る札。同じ行に同じ文はなく、同じ画面に同じ理由は2枚まで。7字まで（seed 1〜300 × 1〜3年目）', () => {
+test('(2) 理由：どの札にも1つ、本当のことだけ。光るのは札の行にある項目だけ。★は今回の視点に合う札だけ（約束に要る人は、ほかの理由の先頭。D-096 (1)）。同じ行に同じ文はなく、同じ画面に同じ理由は2枚まで。7字まで（seed 1〜300 × 1〜3年目）', () => {
   const seen = new Set();
   const count = {};
   const n = visit(1, 300, 3, (s, x, label) => {
     const key = keyOf(s);
     const shown = {};
     const weak = key === 'offer' && x.eye.gens.some((g) => g.state !== 'ok');
+    // 10月は、どの年も★の札がある（D-095 (1)）。足りない世代に届く人がいなければ、行ごとに予想のいちばん高い人
+    if (key === 'offer') {
+      const stars = x.rows.map((row) => row.cards.filter((c) => askable(s)(c) && c.reason.star));
+      assert.ok(stars.flat().length > 0, label);
+      const best = x.rows.map((row) => row.cards.filter((c) => c.reason.key === 'best'));
+      if (best.flat().length) {
+        assert.ok(['全世代に届く！ あとは数字で', 'あとは数字で選ぼう'].includes(x.eye.title), label);
+        x.rows.forEach((row, i) => {
+          const list = starable(s, row.cards.filter(askable(s)));
+          assert.ok(best[i].length === 1 && best[i][0].rating === Math.max(...list.map((c) => c.rating)), label);
+        });
+      } else assert.ok(weak, label);
+    }
     for (const row of x.rows) {
-      const list = row.cards.filter(askable(s));
+      const list = Object.assign(row.cards.filter(askable(s)), { demand: row.demand });
       const texts = list.map((c) => c.reason.text);
       assert.equal(new Set(texts).size, texts.length, `${label} ${row.key}：${texts}`);
       for (const c of list) {
         const r = c.reason;
         const where = `${label} ${row.key} ${c.singerId} ${r.text}`;
         assert.deepEqual(Object.keys(r), ['key', 'text', 'star', 'lit']);
+        assert.equal(c.rookie, singer(s, c.singerId).appearances === 0, where); // 初出場の印（D-095 (2)）
+        if (r.lit.includes('rookie')) assert.ok(c.rookie, where);
         assert.ok(width(r.text) <= 7 && !/[{}]/.test(r.text), where);
-        assert.ok(new Set(r.lit).size === r.lit.length && r.lit.every((i) => x.items.includes(i)), where);
-        if (key !== 'offer') assert.equal(r.star, s.booking.rows.find((y) => y.key === row.key).cards.some((y) => y.singerId === c.singerId && (y.star || y.needed)), where);
+        assert.ok(new Set(r.lit).size === r.lit.length && r.lit.every((i) => i === 'rookie' || x.items.includes(i)), where);
+        if (key !== 'offer') assert.equal(r.star, s.booking.rows.find((y) => y.key === row.key).cards.some((y) => y.singerId === c.singerId && y.star), where);
         assert.ok(r.star ? isStarTrue(s, c, key, x.eye) : isTrue(s, r, c, list, key), where);
         if (!r.star) shown[r.text] = (shown[r.text] || 0) + 1;
         else if (key === 'offer' && r.key === 'gens') assert.ok(weak);
@@ -204,7 +234,7 @@ test('(2) 理由：どの札にも1つ、本当のことだけ。光るのは札
     for (const t of Object.keys(shown)) assert.ok(shown[t] <= (t.startsWith('約束の') ? 1 : 2), `${label} ${t} ${shown[t]}`);
   }, true);
   assert.ok(n > 2000, String(n));
-  assert.deepEqual(['★needed', '★theme', '★fest', '★pact', '★trend', '★gens', ...B.reasons.filter((r) => !r.star).map((r) => r.key)].filter((k) => !seen.has(k)), []);
+  assert.deepEqual(['★theme', '★fest', '★pact', '★trend', '★gens', '★best', ...B.reasons.filter((r) => !r.star).map((r) => r.key)].filter((k) => !seen.has(k)), []);
 });
 
 test('(2) 理由の順：config の並びで先にある本当の理由は、同じ行のほかの札が使っているか、画面の上限に届いている', () => {
@@ -214,7 +244,7 @@ test('(2) 理由の順：config の並びで先にある本当の理由は、同
     const cards = x.rows.flatMap((row) => row.cards.filter(askable(s)));
     const times = (text) => cards.filter((c) => !c.reason.star && c.reason.text === text).length;
     for (const row of x.rows) {
-      const list = row.cards.filter(askable(s));
+      const list = Object.assign(row.cards.filter(askable(s)), { demand: row.demand });
       for (const c of list) {
         if (c.reason.star) continue;
         const at = plainReasons.findIndex((r) => r.key === c.reason.key);
@@ -243,7 +273,7 @@ test('(3) 理由と予想は開いたときに1回だけ決まる：札を押し
     for (const c of x.rows.flatMap((r) => r.cards)) {
       t = E.apply(t, { type: 'toggleCandidate', singerId: c.singerId }).state;
       assert.deepEqual(read(t), first, label);
-      assert.equal(E.view(t).booking.later, 8 - s.bookings.length - E.view(t).booking.slots.filter((y) => y.singerId).length);
+      assert.equal(E.view(t).booking.later, 8 - s.bookings.length - E.view(t).booking.rows.flatMap((r) => r.cards).filter((y) => y.picked).length);
     }
     const spun = E.apply(s, { type: 'proceed' }).state;
     if (spun.phase === 'booking') assert.deepEqual(read(spun), first, label);
@@ -251,7 +281,7 @@ test('(3) 理由と予想は開いたときに1回だけ決まる：札を押し
 });
 
 test('(3) 打診：頼んだあと・取り消したあとに決め直す。断られた・決まった札の理由は残る。おまかせのあとも、どの札にも理由がある', () => {
-  const seen = { changed: 0, declined: 0, cast: 0, released: 0 };
+  const seen = { changed: 0, declined: 0, cast: 0, released: 0, passed: 0 };
   visit(1, 80, 2, (s, x, label) => {
     if (s.phase !== 'offer') return;
     const all = (t) => {
@@ -285,29 +315,50 @@ test('(3) 打診：頼んだあと・取り消したあとに決め直す。断�
     const auto = E.apply(s, { type: 'autoOffer' }).state;
     all(auto);
     assert.equal(E.view(auto).offer.eye.title, '出場者がそろった！');
+    // 決まった行も、選ばなかった札を残す（D-096 (4)）：同じ並びで、state は 'passed'（押せない）。ほかの行の札になった人は、そちらだけに出る
+    for (const [before, after] of [[s, t], [s, auto]]) {
+      const [v, w] = [before, after].map((y) => E.view(y).offer.rows);
+      const ids = w.flatMap((r) => r.cards.map((c) => c.singerId));
+      assert.equal(new Set(ids).size, ids.length, `${label}：同じ歌手が2枚`);
+      for (const r of w) {
+        for (const c of r.cards) assert.equal(c.state === 'passed', !!r.filledBy && !['cast', 'declined'].includes(c.state), label);
+        if (!r.filledBy) continue;
+        seen.passed += r.cards.filter((c) => c.state === 'passed').length;
+        const old = v.find((q) => q.key === r.key).cards.map((c) => c.singerId);
+        const kept = r.cards.map((c) => c.singerId).filter((id) => old.includes(id));
+        assert.deepEqual(plain(kept), plain(old.filter((id) => kept.includes(id))), `${label}：並び`);
+        for (const c of r.cards) if (c.state === 'passed') assert.ok(!E.actions(after).some((a) => a.singerId === c.singerId), label);
+      }
+    }
   });
   assert.ok(Object.values(seen).every((v) => v > 5), JSON.stringify(seen));
 });
 
 test('理由と視点を決めるのに本筋の乱数を引かず、年の始めの state（保存）に残らない', () => {
   const X = loadEngine();
-  X.reasons.noteOffer = () => {};
+  // もう一度決め直しても、乱数も中身も動かない
+  const { noteOffer } = X.reasons;
+  X.reasons.noteOffer = (s, quick) => {
+    const { rng } = s;
+    noteOffer(s, quick);
+    const once = plain(s.offers);
+    noteOffer(s, quick);
+    assert.deepEqual([plain(s.rng), plain(s.offers)], [plain(rng), once]);
+  };
   for (let seed = 1; seed <= 10; seed += 1) {
     let a = E.create({ seed });
     let b = X.engine.create({ seed });
     for (let i = 0; i < 2000 && a.year < 3 && a.phase !== 'ending'; i += 1) {
       a = next(a);
       b = X.engine.apply(b, X.engine.actions(b)[0]).state;
-      const bare = plain(a);
-      delete bare.offers.notes;
-      if (a.phase !== 'year' || a.day === 0) assert.deepEqual(bare, plain(b), `seed ${seed}`);
+      if (a.phase !== 'year' || a.day === 0) assert.deepEqual(plain(a), plain(b), `seed ${seed}`);
       if (a.day === 0 && a.phase === 'year') assert.deepEqual(Object.keys(a.offers), ['declined', 'holds', 'last']);
     }
   }
 });
 
-test('(5) おすすめ：推しが入り、約束を守れ、残りを超えない。枠を埋め、あとの席のお金を残せる選び方の中で、★の枚数がいちばん多い（seed 1〜300 × 1〜3年目。全部の選び方と比べる）', () => {
-  const seen = { full: 0, starRow: 0, starPicked: 0 };
+test('(5) おすすめ：推しが入り、約束を守れ、残りを超えない。枠を埋め、あとの席のお金を残せる選び方の中で、★の枚数がいちばん多く、その中で約束の余りがあり、見込みがいちばん高い（seed 1〜300 × 1〜3年目。全部の選び方と比べる）', () => {
+  const seen = { full: 0, starRow: 0, starPicked: 0, looked: 0 };
   const cent = (v) => Math.round(v * 100) / 100;
   visit(1, 300, 3, (s, x, label) => {
     if (s.phase !== 'booking') return;
@@ -320,6 +371,8 @@ test('(5) おすすめ：推しが入り、約束を守れ、残りを超えな�
       const cost = cent(list.reduce((a, c) => a + c.cost, 0));
       const chosen = booked.concat(list.map((c) => singer(s, c.singerId)));
       return {
+        ids,
+        room: chosen.length < 8 ? D.binds.promises(s, chosen, chosen.length + 1).filter((y) => y.ok).length : 0, // あとの席の1つが要求に当てはまらない人でも果たせる数（D-095 (3)）
         pact: list.filter((c) => c.pact).length,
         kept: D.binds.demands(s, chosen).filter((d) => d.ok).length,
         over: cost > left,
@@ -347,6 +400,15 @@ test('(5) おすすめ：推しが入り、約束を守れ、残りを超えな�
         assert.ok(rec.spare, label);
         assert.equal(rec.stars, Math.max(...able.map((w) => w.stars)), label);
         seen.full += 1;
+        able = able.filter((w) => w.stars === rec.stars);
+        assert.equal(rec.room, Math.max(...able.map((w) => w.room)), label);
+        able = able.filter((w) => w.room === rec.room);
+        // 見込みを数えるのは recheck 組まで（それより多い年は、軽い点の上から）
+        if (able.length > 1 && able.length <= B.recheck && s.seed % 3 === 0) {
+          const look = (w) => D.forecast.lookOf(s, Object.fromEntries(x.rows.map((r) => [r.key, w.ids.filter((id) => r.cards.some((c) => c.singerId === id))]))).chance;
+          assert.equal(look(rec), Math.max(...able.map(look)), label);
+          seen.looked += 1;
+        }
       }
     }
     for (const r of x.rows) {
@@ -355,5 +417,5 @@ test('(5) おすすめ：推しが入り、約束を守れ、残りを超えな�
       if (r.cards.some((c) => c.reason.star && c.picked)) seen.starPicked += 1;
     }
   }, true);
-  assert.ok(seen.full > 1000 && seen.starPicked > seen.starRow * 0.97, JSON.stringify(seen));
+  assert.ok(seen.full > 1000 && seen.looked > 40 && seen.starPicked > seen.starRow * 0.97, JSON.stringify(seen));
 });

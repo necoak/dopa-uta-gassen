@@ -1,22 +1,22 @@
 'use strict';
-// 目標に届く見込み（企画書16.10「根拠を見て選べる出演交渉」。docs/api.md 12.11。D-090・D-091。T-729）。Dopa.forecast。
+// 目標に届く見込み（企画書16.10・16.12。docs/api.md 12.11「見込みの出し方」・12.12。D-090・D-091・D-093。T-729・T-735）。Dopa.forecast。
 // 純粋な関数：DOM、localStorage、Date.now()、Math.random() に触らない。渡された state を書き換えず、本筋の乱数（state.rng）を引かない。同じ引数なら同じ答え。
 // 数値はすべて config.forecast から読む。視聴率・世代の取りこぼし・当たり・断られる確率の式と、その config はここに書かない・読まない：
-//   視聴率・取りこぼし・札の予想 → show.js（forecastParts・meanOf・factorOf・genLine・rater・stageGain）　当たりの数 → booking.entriesOf・plan.odds・plan.flatCases
-//   打診・おまかせ → casting.js（ask・autoOffer）と cards.js　お金・ケチ進行・演出 → money.js　会社が降りるか → binds.js
+//   視聴率・取りこぼし・札の予想 → show.js（forecastParts・meanOf・factorOf・genLine・rater）　当たりの数 → booking.entriesOf・oddsOf・plan.flatCases
+//   まだ開いていない出演交渉の回 → booking.tryRound　打診・おまかせ → casting.js（ask・autoOffer）と cards.js　お金・ケチ進行・演出 → money.js　会社が降りるか → binds.js
 //
-// 企画書16.10の文 → 式（7E7）：
-//   「目標に届く見込み（%）」「エンジンが実際の本番の式から出し」 → board の chance（mix：場合ごとの平均視聴率を、ばらつき sd の正規分布で目標と比べて足す）
-//   「全部はずれ〜全部当たりの幅」 → low・high（場合分けは mid と同じで、当たりだけを全部はずれ・全部当たりにした平均。当たり外れのある司会は期待値）
-//   「届く世代の7つの升（足りない世代は赤）」 → genStates　「足りない世代に届く歌手の升は赤く光る」 → fills
-//   「予想（その歌手が歌うあいだの視聴率）」 → ratings・autumnRatings（show.rater。本番のその枠にふつう付く分＝接戦・目玉・演出も入れて、本番の数字とそろえる。usualRater。D-092 (2)）
-//   「札を押すたびに『見込み −10%・10代が×に』」 → boardChange
+// 企画書の文 → 式（7E7）：
+//   16.10「目標に届く見込み（%）」「エンジンが実際の本番の式から出し」 → board の chance（mix：場合ごとの平均視聴率を、ばらつき sd の正規分布で目標と比べて足す）
+//   16.10「届く世代の7つの升」 → genStates
+//   16.12「予想」 → ratings・autumnRatings（show.rater。本番のその枠にふつう付く分＝接戦・目玉・演出も入れて、本番の数字とそろえる。usualRater。D-092 (2)）
+//   16.12「札を替えると見込みの差が出る」 → 画面が、出ている整数どうしを引く
 //
-// board の数え方（docs/api.md 12.11「見込みの出し方」）：これから先を「主ボタンだけで進めたら」で最後まで進めた仮の state を作り、本番の式で平均を出す。
-//   出演交渉：いまの選び方でその回を閉じる（springOf。まだ回していないので、当たりは場合分け）→ 残りの席は全部、打診で埋める（T-735 で、まだ開いていない回も数える）
+// 数え方：これから先を「主ボタンだけで進めたら」で最後まで進めた仮の state を作り、本番の式で平均を出す。
+//   出演交渉：いまの選び方でその回を閉じ（回したあとは、出た当たりのまま）、まだ開いていない回は、開いて軽いおすすめのまま進める（springOf。このあとの夏フェスと流行りは、見込み用の流れで
+//     draws とおり引く。その年の本当の結果は見ない）→ 残りの席は、打診で埋める
 //   秋：asks の歌手に頼み、残りをおまかせで埋める（fillCast。返事のくじは別の流れ [stream, シード, 年, 何回目か]）を samples 回 → 1回ごとに本番の曲順まで進める（toShow：
 //     ケチ進行はおまかせ・演出はおすすめ・会社が降りるかも本物の判定）
-//   場合分け（mix）：1回の試しごとに、当たりの組み合わせの全部 ×「○組以上」の上乗せ × 当たり外れのある司会の2とおり × 1組来なくなる場合（drop。だれかは同じ重み）
+//   場合分け（mix）：1回の試しごとに、まだ回していない当たりの組み合わせの全部 ×「○組以上」の上乗せ × 当たり外れのある司会の2とおり × 1組来なくなる場合（drop。だれかは同じ重み）
 //   入れないもの：急な話・急上昇・引退宣言・活動自粛（打診の前）・ニュース（sd・lift に含める）
 
 (function (global) {
@@ -88,18 +88,37 @@
   // これから先を、主ボタンだけで進めた仮の state
   // ---------------------------------------------------------------------------
 
-  // 出演交渉をいまの選び方で閉じて、打診を開いたところ（uta.js の closeBooking → openEvent の offer と同じ関数。当たりは入れない）
-  function springOf(state) {
+  // 出演交渉のいまの回を、いまの選び方で閉じる（uta.js の closeBooking と同じ関数）。まだ回していない札の当たりは odds（{ <歌手>: { prob, value } }）に足す。s を書き換える
+  function closeRound(s, odds) {
+    const B = Dopa.booking;
+    if (s.booking.stage === 'pick') for (const b of B.spinners(s)) odds[b.singerId] = B.oddsOf(s, b.singerId);
+    const entries = B.entriesOf(s);
+    s.money = B.withPicks(s, entries);
+    s.bookings = B.withEntries(s, entries);
+    if (B.roundOf(s.booking.round).nominee) Dopa.binds.settle(s, 'booking');
+    Dopa.money.cutAll(s);
+  }
+
+  // 出演交渉をいまの選び方で閉じ、このあとの回も軽いおすすめのまま進めて、打診を開いたところ { s, odds }。k は何回目の試しか（このあとの夏フェスと流行りを、
+  // 見込み用の流れ [stream, k] で引く。その年の本当の結果は見ない）。rate は軽いおすすめが見る、歌手の予想
+  function springOf(state, k, rate) {
     const B = Dopa.booking;
     const s = Dopa.casting.draftState(state);
-    const entries = B.entriesOf(state);
-    s.bookings = state.bookings.concat(entries);
-    s.money = B.withPicks(state, entries);
-    if (B.roundOf(state.booking.round).nominee) Dopa.binds.settle(s, 'booking');
-    Dopa.money.cutAll(s);
+    const odds = {};
+    closeRound(s, odds);
+    for (const key of laterRounds(state)) {
+      B.tryRound(s, key, [cfg().stream, k], rate);
+      closeRound(s, odds);
+    }
     B.join(s);
     Dopa.cards.open(s);
-    return s;
+    return { s, odds };
+  }
+
+  // まだ開いていない出演交渉の回のキー
+  function laterRounds(state) {
+    const keys = Dopa.config.booking.rounds.map((r) => r.key);
+    return keys.slice(keys.indexOf(state.booking.round) + 1);
   }
 
   // 打診：先に asks の歌手へ（もう頼めなくなっていれば飛ばす）、残りはおまかせ。s を書き換える
@@ -122,7 +141,7 @@
     s.choices.stage = m.recommendStage(s).ids;
     s.money = m.withStage(s, s.choices.stage);
     const cast = s.cast.map((c) => c.id);
-    s.singers = s.singers.map((x) => (cast.includes(x.id) ? Object.assign({}, x) : x)); // 発表で話題性が動く分だけ複製する
+    s.singers = s.singers.map((x) => (cast.includes(x.id) ? { ...x } : x)); // 発表で話題性が動く分だけ複製する
     Dopa.casting.splitTeams(s);
     Dopa.casting.announceBuzz(s);
     Dopa.binds.settle(s, 'announce');
@@ -132,16 +151,12 @@
     m.cutAll(s);
   }
 
-  // 秋の試しの並び：本番の曲順まで進んだ仮の state（出場者がもうそろっていれば1つ）
-  function samplesOf(state, asks) {
-    const c = cfg();
-    const count = state.cast.length >= Dopa.casting.need() ? 1 : c.samples;
-    return Array.from({ length: count }, (x, k) => {
-      const s = Dopa.casting.draftState(state);
-      fillCast(s, asks, Dopa.rng.create(Dopa.rng.toSeed([c.stream, Number(state.seed) >>> 0, state.year, k].join(':'))));
-      toShow(s);
-      return s;
-    });
+  // 秋の試し：打診を開いた state を、k 番目のくじで本番の曲順まで進めた仮の state
+  function sampleOf(state, asks, k) {
+    const s = Dopa.casting.draftState(state);
+    fillCast(s, asks, Dopa.rng.create(Dopa.rng.toSeed([cfg().stream, Number(state.seed) >>> 0, state.year, k].join(':'))));
+    toShow(s);
+    return s;
   }
 
   // ---------------------------------------------------------------------------
@@ -170,7 +185,7 @@
     return out;
   }
 
-  // 1つの仮の state（samplesOf の1つ）の { chance, mid, low, high }（丸める前。lift は入れない）。odds は、まだ決まっていない当たり（{ <歌手>: { prob, value } }。秋は空）。
+  // 1つの仮の state（sampleOf）の { chance, mid }（丸める前。lift は入れない）。odds は、まだ決まっていない当たり（{ <歌手>: { prob, value } }。秋は空）。
   // flatOf(s, 当たった組の数) は plan.flatCases、cache は show.forecastParts の入れ物
   function mix(s, odds, flatOf, cache) {
     const S = Dopa.show;
@@ -181,7 +196,7 @@
     const chances = chancesOf(open.map((x) => x.prob));
     const hits = sumsOf(open.map(() => 1), 0);
     const flats = Array.from({ length: open.length + 1 }, (x, k) => flatOf(s, s.hitCount + k));
-    const out = { chance: 0, mid: 0, low: 0, high: 0 };
+    const out = { chance: 0, mid: 0 };
     // skip：来なくなる組の番号（-1 はだれも欠けない）。欠けた組の時間は、残りの組で分け合う
     for (let skip = -1; skip < parts.length; skip += 1) {
       const weight = skip < 0 ? 1 - drop : drop / parts.length;
@@ -194,8 +209,7 @@
       const gain = (of) => open.map((x) => (x.i === skip ? 0 : of(x, parts[x.i]) / count));
       const raws = sumsOf(gain((x, y) => y.rawHit - y.raw), total((x) => x.raw) / count);
       const boosts = sumsOf(gain((x, y) => x.value * y.count), total((x) => x.boost * x.count) / count);
-      const last = chances.length - 1;
-      for (let k = 0; k <= last; k += 1) {
+      for (let k = 0; k < chances.length; k += 1) {
         let avg = 0;
         for (const f of flats[hits[k]]) {
           const v = S.meanOf(raws[k], boosts[k], factor, f.value);
@@ -203,26 +217,19 @@
           if (chances[k] > 0) out.chance += weight * chances[k] * f.p * reachChance(v, s.target);
         }
         out.mid += weight * chances[k] * avg;
-        if (k === 0) out.low += weight * avg;
-        if (k === last) out.high += weight * avg;
       }
     }
     return out;
   }
 
   // ---------------------------------------------------------------------------
-  // 上の板（docs/api.md 12.11 の board・boardChange）
+  // 札の予想と、目標に届く見込み（docs/api.md 12.12 の board）
   // ---------------------------------------------------------------------------
 
-  // 出演交渉の札：[{ singer, row（config.booking.rows の1つ）, tier, odds, picked }]（行・札の並び）
+  // 出演交渉の札：[{ singer, row（config.booking.rows の1つ） }]（行・札の並び）
   function springCards(state) {
-    const c = Dopa.config.booking;
-    return state.booking.rows.flatMap((r) =>
-      r.cards.map((x) => {
-        const singer = state.singers.find((s) => s.id === x.singerId);
-        return { singer, row: Dopa.util.find(c.rows, r.key), tier: x.tier, odds: Dopa.plan.odds(state, singer, r.key, Dopa.util.find(c.tiers, x.tier)), picked: r.picks.includes(x.singerId) };
-      }),
-    );
+    const { rows } = Dopa.config.booking;
+    return state.booking.rows.flatMap((r) => r.cards.map((x) => ({ singer: state.singers.find((s) => s.id === x.singerId), row: Dopa.util.find(rows, r.key) })));
   }
 
   const mean = (list) => list.reduce((a, x) => a + x, 0) / list.length;
@@ -240,7 +247,7 @@
 
   // 残りが rest 億円のときの、おすすめの演出の id
   function stagesFor(state, rest) {
-    return Dopa.money.recommendStage(Object.assign({}, state, { money: { decided: true, meeting: Dopa.money.round(Math.max(0, rest)), adjust: [], spend: [] } })).ids;
+    return Dopa.money.recommendStage({ ...state, money: { decided: true, meeting: Dopa.money.round(Math.max(0, rest)), adjust: [], spend: [] } }).ids;
   }
 
   // 札の予想の物差し（D-092 (2)）：その枠で本番にふつう付く分（接戦・目玉・演出）も入れる。演出は、これから cost 億円を払ったあとの残りで買えるおすすめ（どの札を選んでも同じ）
@@ -275,15 +282,14 @@
     const out = {};
     for (const x of cards) {
       const places = singingPlaces(state, x, cards.filter((y) => y.row === x.row));
-      out[x.singer.id] = r1(mean(places.map((i) => rate(x.singer, i, 0))));
+      out[x.singer.id] = r1(mean(places.map((i) => rate(x.singer, i))));
     }
     return out;
   };
 
   // 秋の頼める札の予想（その行の位置で歌ったとき。引退を宣言した歌手は、受ければラストステージになるので、その上乗せも入れる）
   forecast.autumnRatings = autumnRatings; // 打診の札の数と理由（reasons.js）も使う
-  // extra は、ほかに数える歌手 [{ singer, key（行のキー） }]（省いてよい）
-  function autumnRatings(state, extra) {
+  function autumnRatings(state) {
     const K = Dopa.casting;
     const last = state.retiring.filter((x) => K.canAskFarewell(state, x.singerId)).map((x) => x.singerId);
     const rate = usualRater(
@@ -296,77 +302,81 @@
     const out = {};
     const open = state.offers.rows.filter((r) => !r.filledBy);
     const asks = Dopa.cards.askRows(state).flatMap((list, i) => list.map((singer) => ({ singer, key: open[i].key })));
-    for (const x of asks.concat(extra || [])) out[x.singer.id] = { rating: r1(rate(x.singer, Dopa.show.placeIndex(x.key, K.need()), 0)), hitRating: null };
+    for (const x of asks) out[x.singer.id] = r1(rate(x.singer, Dopa.show.placeIndex(x.key, K.need())));
     return out;
   }
 
-  // もとの state base（秋の始まり）から、1回の試しごとの mix の並び（丸める前）
-  function mixes(base, asks, odds) {
-    // 番組全体への上乗せの場合分けは、試しどうしで司会（ケチ進行で替わりうる）と当たりの数が同じなら同じ
-    const flats = {};
-    const parts = {};
+  // 目標に届く見込み（丸める前）：{ chance（0〜1）, mid（平均視聴率の期待値） }。出演交渉はいまの選び方、打診は asks（screen は screenOf）
+  // 秋の試し samples 回のうち、このあとの出演交渉の回がある5月・8月は、夏フェスと流行りを draws とおり引いて分け合う
+  function look(state, asks, screen) {
+    const c = cfg();
     const flatOf = (s, hits) => {
       const key = s.choices.host + ':' + hits;
-      return flats[key] || (flats[key] = Dopa.plan.flatCases(s, hits));
+      return screen.flats[key] || (screen.flats[key] = Dopa.plan.flatCases(s, hits));
     };
-    return samplesOf(base, asks).map((s) => mix(s, odds, flatOf, parts));
+    const spring = state.phase !== 'offer';
+    const draws = spring && laterRounds(state).length ? c.draws : 1;
+    const list = Array.from({ length: draws }, (x, k) => (spring ? springOf(state, k, screen.rate) : { s: state, odds: {} })).flatMap(({ s, odds }, k) => {
+      const n = s.cast.length >= Dopa.casting.need() ? 1 : c.samples / draws; // 出場者がもうそろっていれば、返事のくじはない
+      return Array.from({ length: n }, (x, i) => mix(sampleOf(s, asks, k + i * draws), odds, flatOf, screen.parts));
+    });
+    return { chance: mean(list.map((x) => x.chance)), mid: mean(list.map((x) => x.mid)) + c.lift };
   }
 
-  // chosen：決まっている歌手、others：まだ選んでいない札の歌手、base：秋を試すもとの state
-  function boardOf(base, asks, odds, chosen, others, cards) {
-    const list = mixes(base, asks, odds);
-    const avg = (key) => r1(mean(list.map((x) => x[key])) + cfg().lift);
-    const spring = odds !== NONE;
-    const gens = genStates(chosen);
-    const fills = {};
-    for (const s of others) {
-      const keys = gens.filter((x, g) => x.state === 'no' && Dopa.show.isStrong(s.reach[g])).map((x) => x.key);
-      if (keys.length) fills[s.id] = keys;
-    }
-    const [min, max] = cfg().chance;
-    return {
-      chance: Dopa.util.clamp(Math.round(mean(list.map((x) => x.chance)) * 100), min, max),
-      target: base.target,
-      mid: avg('mid'),
-      low: spring ? avg('low') : null,
-      high: spring ? avg('high') : null,
-      gens,
-      fills,
-      cards,
+  // 1つの画面のあいだ、くり返し数えないもの：looks（出演交渉の選び方ごとの見込み）、flats（番組全体への上乗せの場合分け。司会と当たりの数ごと）、parts（show.forecastParts の
+  // 入れ物）、rate（軽いおすすめが見る予想：その歌手が、行のはじめの枠で歌うときの数字）
+  function screenOf(state) {
+    const rates = {};
+    let rater = null;
+    const rate = (singer, row) => {
+      const key = singer.id + ':' + row.key;
+      if (!rates[key]) {
+        rater = rater || usualRater(state, 0);
+        rates[key] = rater(singer, Dopa.show.slotIndex(row.slots[0], Dopa.casting.need()));
+      }
+      return rates[key];
     };
+    return { looks: {}, flats: {}, parts: {}, rate };
   }
-  const NONE = {}; // 秋（当たりはもう決まっている）
 
-  forecast.board = function (state, asks) {
-    if (state.phase === 'booking' && state.booking && state.booking.stage === 'pick') {
-      const cards = springCards(state);
-      const odds = Object.fromEntries(cards.filter((x) => x.picked).map((x) => [x.singer.id, x.odds]));
-      const singers = (on) => cards.filter((x) => x.picked === on).map((x) => x.singer);
-      const booked = state.singers.filter((s) => Dopa.booking.isBooked(state, s.id));
-      return boardOf(springOf(state), [], odds, booked.concat(singers(true)), singers(false), {});
-    }
-    if (state.phase === 'offer') {
-      const list = asks || [];
-      const asked = (s) => list.some((a) => a.singerId === s.id);
-      const coming = state.cast.map((c) => c.id);
-      const chosen = state.singers.filter((s) => coming.includes(s.id) || asked(s));
-      return boardOf(state, list, NONE, chosen, Dopa.cards.asks(state).filter((s) => !asked(s)), autumnRatings(state));
-    }
-    return null;
+  // いまの画面の分だけ覚えておく（おすすめ・画面・sim が、同じ画面の同じ選び方を何度も聞く）。鍵は、見込みに効く state の中身の全部なので、答えは覚えていてもいなくても同じ
+  let last = { key: null, screen: null };
+  const NOT_KEY = Object.fromEntries(['feed', 'counts', 'rng', 'event', 'day', 'done', 'phase', 'booking'].map((k) => [k, 0])); // 見込みに効かないもの（札は下で足す）
+  function lastScreen(state) {
+    const b = state.booking;
+    const key = JSON.stringify([b.round, b.stage, b.spins, b.rows.map((r) => r.cards), { ...state, ...NOT_KEY }]);
+    if (last.key !== key) last = { key, screen: screenOf(state) };
+    return last.screen;
+  }
+
+  // 出演交渉の選び方 picks（{ <行のキー>: [singerId] }）にしたときの見込み
+  forecast.lookOf = function (state, picks) {
+    const { looks } = lastScreen(state);
+    const at = JSON.stringify(state.booking.rows.map((r) => picks[r.key].slice().sort()));
+    const rows = state.booking.rows.map((r) => ({ ...r, picks: picks[r.key] }));
+    return looks[at] || (looks[at] = look({ ...state, booking: { ...state.booking, rows } }, [], last.screen));
   };
 
-  // 2つの board の差（画面に出ている数どうし。どちらかが null なら null）
-  forecast.boardChange = function (before, after) {
-    if (!before || !after) return null;
-    const no = (b) => b.gens.filter((x) => x.state === 'no').map((x) => x.key);
-    const diff = (key) => (before[key] === null || after[key] === null ? null : r1(after[key] - before[key]));
-    return {
-      chance: after.chance - before.chance,
-      mid: diff('mid'),
-      high: diff('high'),
-      lost: no(after).filter((k) => !no(before).includes(k)),
-      got: no(before).filter((k) => !no(after).includes(k)),
-    };
+  // 打診で singers に相場どおりで頼み（casting.askOrder の順）、残りを軽いおまかせで埋めたときの見込み
+  forecast.lookOffer = function (state, singers) {
+    return look(state, Dopa.casting.askOrder(state, singers).map((s) => ({ type: 'offer', singerId: s.id, fee: 'standard' })), screenOf(state));
+  };
+  const recommendedIn = (state) => state.singers.filter((s) => Object.values(state.offers.notes.rec).includes(s.id));
+
+  // いまの画面の見込み（出演交渉はいまの選び方、打診は asks。空・省くと、おすすめの人に頼んだら）
+  forecast.look = function (state, asks) {
+    if (state.phase === 'offer') return asks && asks.length ? look(state, asks, screenOf(state)) : forecast.lookOffer(state, recommendedIn(state));
+    return forecast.lookOf(state, Object.fromEntries(state.booking.rows.map((r) => [r.key, r.picks])));
+  };
+
+  // 画面の下の見込み（docs/api.md 12.12）：{ chance（%。整数）, gens（決まっている歌手の世代の升） }。出演交渉（回したあとは、出た当たりを入れて数える）と打診だけ。ほかは null
+  forecast.board = function (state, asks) {
+    const spring = state.phase === 'booking' && !!state.booking;
+    if (!spring && state.phase !== 'offer') return null;
+    const picks = spring ? state.booking.rows.flatMap((r) => r.picks) : (asks || []).map((a) => a.singerId);
+    const coming = (spring ? state.bookings.map((b) => b.singerId) : state.cast.map((c) => c.id)).concat(picks);
+    const [min, max] = cfg().chance;
+    return { chance: Dopa.util.clamp(Math.round(forecast.look(state, asks).chance * 100), min, max), gens: genStates(state.singers.filter((s) => coming.includes(s.id))) };
   };
 
   Dopa.forecast = forecast;

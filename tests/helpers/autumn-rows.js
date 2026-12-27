@@ -266,6 +266,8 @@ function registerAutumnRows(test, part, years) {
   const [from, to] = AUTUMN_PARTS[part];
   test(`秋の候補 F1〜F4・大事な歌手は札にいる・断られた札は残る・約束の最後の1人は断らない・必ずそろう：seed ${from}〜${to} × ${years}年、契約の組み合わせの全部 × 約束を破られた歌手 × 春の選び方 × 打診の歩き方（企画書16.8）`, () => {
     const D = loadEngine();
+    // 見るのは札の決まりと、おまかせで約束が守れるかだけなので、おすすめの最後に比べる見込み（重い）は数えない（約束 → 払える → ★ の順はそのまま）
+    D.forecast.lookOf = D.forecast.lookOffer = () => ({ chance: 0 });
     const E = D.engine;
     const combos = contracts(D.config);
     assert.equal(combos.length, 11);

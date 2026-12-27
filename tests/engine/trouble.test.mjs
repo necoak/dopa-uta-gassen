@@ -218,7 +218,7 @@ test('軽いトラブル：画面は開かず、履歴（kind trouble）だけ�
     c.trouble.heavy.dayCap = 1; // 軽いトラブルが先に起きるので、重いトラブルは起きない（docs/api.md 4.3節の表の順）
   }).engine;
   const seen = { tabloid: 0, tabloidBuzz: 0, agency: 0 };
-  for (const seed of [1, 2, 3, 4]) {
+  for (const seed of [1, 2, 3, 4, 5, 6, 7, 8]) {
     let s = after('offer', seed);
     for (let i = 0; i < 40 && s.phase === 'year' && s.day < SHOW_DAY - 1; i += 1) {
       const r = E.apply(s, { type: 'advance' });

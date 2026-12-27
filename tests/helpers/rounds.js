@@ -207,7 +207,8 @@ function checkRound(D, state, shown, label, seen = {}) {
   if (all.length < total) note('short');
 }
 
-const ROWS_PARTS = [[1, 100], [101, 200], [201, 300]];
+// 組ごとの [全部を見る seed の幅, 9月だけを見る seed の幅]。もう出た人が、約束に要るのでまた出る場面（againNeeded）は、9月の約1万回に3〜5回しかないので、見る幅を広げて集める
+const ROWS_PARTS = [[[1, 100], [301, 550]], [[101, 200], [551, 800]], [[201, 300], [801, 1050]]];
 const YEARS = 3;
 
 // 更迭の年も続けて見る（play-years.js と同じ）：結果の画面の state → 次の年の始め
@@ -221,17 +222,20 @@ function onward(E, state) {
 // seed の範囲 × 3つの歩き方（2つの AI と、出演交渉だけくじで選ぶ・空ける）× 3年 × 3回：遊んだとおりの回と、その回を開く前の state の、企画・契約・去年の約束を破られた歌手を
 // 替えて開きなおした回（契約の組み合わせの全部 × 企画3つずつ。3年で9つとも。破られた歌手は 0〜6 人）を checkRound にかける。R2 だけは別のテストで見る
 function registerRoundRows(test, part) {
-  const [from, to] = ROWS_PARTS[part];
+  const [[from, to], [from9, to9]] = ROWS_PARTS[part];
   const seen = {};
-  test(`出演交渉の候補 R1・R3〜R5：seed ${from}〜${to} × 歩き方3つ × ${YEARS}年 × 3回、契約の組み合わせの全部 × 企画 × 去年の約束を破られた歌手 0〜6 人（全部の選び方の総当たり。docs/api.md 12.12）`, () => {
+  test(`出演交渉の候補 R1・R3〜R5：seed ${from}〜${to} × 歩き方3つ × ${YEARS}年 × 3回、契約の組み合わせの全部 × 企画 × 去年の約束を破られた歌手 0〜6 人（全部の選び方の総当たり。docs/api.md 12.12）。9月だけは seed ${from9}〜${to9} × 歩き方2つも`, () => {
     const D = loadEngine();
     const E = D.engine;
+    const { lookOf } = D.forecast;
     const combos = contracts(D.config);
     assert.equal(combos.length, 11);
     const themes = D.config.plan.themes.map((t) => t.id);
     assert.equal(themes.length, 9);
-    for (const [w, way] of ['balanced', 'popular', 'dice'].entries()) {
-      for (let seed = from; seed <= to; seed += 1) {
+    const ways = ['balanced', 'popular', 'dice'];
+    for (const [way, lo, hi, only] of ways.map((x) => [x, from, to]).concat(['popular', 'dice'].map((x) => [x, from9, to9, 'trend']))) {
+      const w = ways.indexOf(way);
+      for (let seed = lo; seed <= hi; seed += 1) {
         const roll = lcg(seed * 3 + w);
         let s = E.create({ seed });
         let shown = [];
@@ -245,7 +249,7 @@ function registerRoundRows(test, part) {
           let a = D.sim.decide(s, way === 'dice' ? 'popular' : way);
           if (way === 'dice' && s.phase === 'booking' && s.booking.stage === 'pick' && roll(3)) a = E.actions(s)[roll(E.actions(s).length)];
           const r = E.apply(s, a).state;
-          if (r.phase === 'booking' && s.phase !== 'booking') {
+          if (r.phase === 'booking' && s.phase !== 'booking' && (!only || r.booking.round === only)) {
             const key = r.booking.round;
             const label = `${way} seed ${seed} ${s.year}年目 ${key}`;
             checkRound(D, r, shown, label, seen);
@@ -261,19 +265,21 @@ function registerRoundRows(test, part) {
                 x.binds = D.binds.draw(x).filter((b) => sponsors.includes(b.sponsorId));
                 // 5月より前に決まる縛りなので、もう声をかけた人・もう引退を宣言した人への指名は、その回にはありえない
                 x.binds = x.binds.filter((b) => b.key !== 'nominate' || (!x.bookings.some((y) => y.singerId === b.singerId) && !x.retiring.some((y) => y.singerId === b.singerId) && !shown.includes(b.singerId)));
+                D.forecast.lookOf = () => ({ chance: 0 }); // 見るのは候補だけなので、おすすめが比べる見込み（重い）は数えない
                 D.booking.open(x, key, false);
+                D.forecast.lookOf = lookOf;
                 checkRound(D, x, shown, `${label} 企画 ${theme} 契約 ${sponsors} 破られた ${grudges.map((g) => g.singerId)}`, seen);
                 seen.remade = (seen.remade || 0) + 1;
               }
             }
-            shown = shown.concat(r.booking.rows.flatMap((q) => q.cards.map((c) => c.singerId)));
           }
+          if (r.phase === 'booking' && s.phase !== 'booking') shown = shown.concat(r.booking.rows.flatMap((q) => q.cards.map((c) => c.singerId)));
           s = r;
         }
       }
     }
     if (process.env.ROWS_LOG) console.log(JSON.stringify(seen));
-    assert.equal(seen.played, (to - from + 1) * 3 * YEARS * 3);
+    assert.equal(seen.played, (to - from + 1) * 3 * YEARS * 3 + (to9 - from9 + 1) * 2 * YEARS);
     assert.equal(seen.remade, seen.played * 33);
     for (const key of ['promise', 'needed', 'nominee', 'again', 'againNeeded']) assert.ok(seen[key] >= 20, `${key} を見ていない：${JSON.stringify(seen)}`);
   });

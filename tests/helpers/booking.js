@@ -18,7 +18,8 @@ function toggle(E, s, singerId) {
 
 // いま選んでいる歌手：{ 枠のキー: singerId }
 function draftOf(E, s) {
-  return Object.fromEntries(E.view(s).booking.slots.filter((x) => x.singerId).map((x) => [x.key, x.singerId]));
+  const cards = E.view(s).booking.rows.flatMap((r) => r.cards.filter((c) => c.picked));
+  return Object.fromEntries(Object.values(ROWS).flat().flatMap((k) => cards.filter((c) => c.slot === k).map((c) => [k, c.singerId])));
 }
 
 // 選んでいる歌手を1人外す操作（全部外れていれば undefined）。歩く途中の decide に使う
@@ -67,7 +68,7 @@ function pickColumn(E, state, tier) {
   let s = state;
   for (const r of E.view(state).booking.rows) {
     const at = TIERS.indexOf(tier);
-    const keep = r.cards.filter((c) => c.picked && c.nominatedBy).map((c) => c.singerId);
+    const keep = r.cards.filter((c) => c.picked && c.pact).map((c) => c.singerId);
     const ids = r.cards.map((c) => c.singerId);
     const near = ids.slice(0, at + 1).reverse().concat(ids.slice(at + 1)).filter((id) => !keep.includes(id));
     const want = keep.concat(near.slice(0, r.take - keep.length));

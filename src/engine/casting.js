@@ -77,11 +77,15 @@
   // T-729：見込み（forecast.js）が何百回も呼ぶので、歌手ごとに一覧を見直さず、はじめに1つにまとめる
   casting.available = function (state) {
     const out = new Set(state.offers.declined);
+    for (const list of [state.suspended, state.retiring, state.grudges]) for (const x of list || []) {
+      const id = x.singerId;
+      if (Dopa.booking.isReleased(state, id) || Dopa.growth.isAway(state, id) || Dopa.trouble.isSuspended(state, id)) out.add(id);
+    }
     for (const c of state.cast) out.add(c.id);
     for (const d of state.dropouts || []) out.add(d.singerId);
     for (const id of state.offers.cutOut || []) out.add(id);
     for (const b of state.bookings || []) out.add(b.singerId);
-    return state.singers.filter((s) => !out.has(s.id) && !Dopa.booking.isReleased(state, s.id) && !Dopa.growth.isAway(state, s.id) && !Dopa.trouble.isSuspended(state, s.id));
+    return state.singers.filter((s) => !out.has(s.id));
   };
 
   // 代役（trouble.candidates）とケチ進行の替わり（money.js の singerPairs）になれる歌手：頼める歌手のうち、引退を宣言していない歌手（T-705）
@@ -192,9 +196,10 @@
     return { amount: casting.amountOf(singer, feeKey), p, pLabel: pct(p), reasons };
   };
 
-  // 保留の確率（頼める歌手がみんな要るとき、約束の最後の1人（T-717）、保留を使い切った歌手は 0）
-  casting.holdChance = function (state, singer) {
-    if (casting.slack(state) <= 0 || Dopa.cards.isNeeded(state, singer)) return 0;
+  // 保留の確率（頼める歌手がみんな要るとき、約束の最後の1人（T-717）、保留を使い切った歌手は 0）。mayRefuse は、断ることがある（refusal の p が 0 より大きい＝
+  // はじめの2つでない）とわかっているとき（見込みが何百回も呼ぶので、同じことを2回数えない）
+  casting.holdChance = function (state, singer, mayRefuse) {
+    if (!mayRefuse && (casting.slack(state) <= 0 || Dopa.cards.isNeeded(state, singer))) return 0;
     if ((state.offers.holds[singer.id] || 0) >= cfg().holdLimit) return 0;
     return cfg().hold;
   };
@@ -324,7 +329,7 @@
   // 戻り：{ singerId, fee, amount, p, answer }（イベント offered の中身）
   casting.ask = function (state, rng, singer, feeKey) {
     const ref = casting.refusal(state, singer, feeKey);
-    const hold = casting.holdChance(state, singer);
+    const hold = casting.holdChance(state, singer, ref.p > 0);
     const answer = casting.answerOf(rng.next(), ref.p, hold);
     if (answer === 'accept') {
       casting.accept(state, singer, ref.amount, feeKey);
@@ -351,10 +356,11 @@
   };
 
   // おまかせ：そろうまで打診を続ける（返事の抽選はある。docs/api.md 4.1節）。頼める歌手は残りの枠より少なくならず、保留は1人に holdLimit 回までなので、
-  // 必ずそろう（頭の注）。選び方のために乱数を引かない（打診1回で1つ）。onAsk は打診1回ごとに ask の戻りで呼ぶ（省いてよい）
-  casting.autoOffer = function (state, rng, onAsk) {
+  // 必ずそろう（頭の注）。選び方のために乱数を引かない（打診1回で1つ）。onAsk は打診1回ごとに ask の戻りで呼ぶ（省いてよい）。next は次に頼む人の決め方：遊ぶ人のおまかせは
+  // おすすめの人（uta.js の doAutoOffer）、見込みの中（forecast.js）は軽い決め方 autoNext（省いたとき。何百回も試すため）
+  casting.autoOffer = function (state, rng, onAsk, next) {
     while (state.cast.length < casting.need()) {
-      const singer = casting.autoNext(state);
+      const singer = (next || casting.autoNext)(state);
       if (!singer) break;
       const asked = casting.ask(state, rng, singer, 'standard');
       if (onAsk) onAsk(asked);
@@ -371,26 +377,46 @@
     });
   };
 
-  // 打診の行ごとの、おまかせが決めるつもりの歌手（全員が受けたとき。{ <行のキー>: singerId }。決まった行は入らない。view の offer.rows[].recommended。T-729）。
-  // T-730：いつも、いまその行の札にいる頼める歌手（画面で選べる人）。おまかせが途中で札を入れかえて、いまの札にいない人で決める行では、いまの札の中から、ほかの行の
-  // つもりの歌手が来たときに足りない世代の減りがいちばん大きい人（同じならふつうの決め方。引退を宣言した歌手は、ほかにいなければ）
-  casting.autoPlan = function (state) {
-    const s = casting.draftState(state);
-    casting.autoOffer(s, { next: () => 1 }); // 1 はどの確率にも当たらない＝全員が承諾する
-    const rows = state.offers.rows.filter((r) => !r.filledBy);
-    const asks = Dopa.cards.askRows(state);
-    const plan = rows.map((r, i) => {
-      const id = s.offers.rows.find((x) => x.key === r.key).filledBy;
-      return asks[i].some((x) => x.id === id) ? id : null;
+  // 打診のおすすめ（D-096 (3)。おまかせも、この人たちに頼む）：行ごとの頼める札から1人ずつ選ぶ組のうち、次の順でいちばんよいもの { <行のキー>: singerId }。
+  //   果たせる出演の要求の数 → 予算の残りを超えない → ★の枚数 → 目標に届く見込み（断られる確率も入る。booking の recheck 組まで）
+  // notes は札の予想と理由（reasons.noteOffer）。引退を宣言した歌手は、ほかに頼める人のいる行では選ばない（特別な頼み方が要る。T-705）。行が多い年は、要求に当てはまる人・★・
+  // 予想の高い人と、行でいちばん安い人を残して、config の ways 組までにしぼる
+  casting.offerPlan = function (state, notes) {
+    const { sumOf, bestOf } = Dopa.util;
+    const open = state.offers.rows.filter((r) => !r.filledBy);
+    const binds = Dopa.binds.lacks(state).map((x) => x.bind);
+    const lists = Dopa.cards.askRows(state).map((list) => {
+      const others = list.filter(isStandIn(state));
+      return (others.length ? others : list)
+        .map((s) => {
+          const { rating, reason } = notes[s.id];
+          return { s, star: reason.star, cost: casting.amountOf(s, 'standard'), wanted: binds.some((b) => Dopa.binds.counts(b, s)), light: rating * (1 - casting.refusal(state, s, 'standard').p) };
+        })
+        .sort((a, b) => b.wanted - a.wanted || b.star - a.star || b.light - a.light);
     });
-    const coming = Object.assign({}, state, { cast: state.cast.concat(plan.filter(Boolean).map((id) => ({ id }))) });
-    return Object.fromEntries(
-      rows.map((r, i) => {
-        if (plan[i] || !asks[i].length) return [r.key, plan[i]]; // 頼める札のない行（settle のあとにはない）は null
-        const others = asks[i].filter(isStandIn(state));
-        return [r.key, pickFrom(state, topCut(coming, others.length ? others : asks[i])).id];
-      }),
+    while (lists.reduce((a, x) => a * x.length, 1) > cfg().auto.ways) {
+      const long = lists.reduce((a, b) => (b.length > a.length ? b : a));
+      const cheap = long.reduce((a, b) => (b.cost < a.cost ? b : a));
+      long.splice(long.indexOf(long.slice().reverse().find((x) => x !== cheap)), 1);
+    }
+    const ways = lists.reduce((all, list) => all.flatMap((w) => (list.length ? list.map((x) => w.concat(x)) : [w])), [[]]);
+    const left = Dopa.money.left(state.money);
+    const singers = (w) => w.map((x) => x.s);
+    const way = bestOf(
+      ways,
+      [(w) => Dopa.binds.promises(state, singers(w)).filter((x) => x.ok).length, (w) => Math.min(0, Dopa.money.round(left - sumOf(w, (x) => x.cost))), (w) => sumOf(w, (x) => x.star)],
+      (w) => sumOf(w, (x) => x.light),
+      (w) => Dopa.forecast.lookOffer(state, singers(w)).chance,
+      Dopa.config.booking.recheck,
     );
+    return Object.fromEntries(open.map((r) => [r.key, (singers(way).find((s) => r.cards.includes(s.id)) || { id: null }).id]));
+  };
+
+  // おすすめの歌手 singers に頼む順：出演の要求に当てはまる人 → 足りない世代の減り（lackCut）の大きい人（断られても、まだ替えがきくうちに）→ 行の並び
+  casting.askOrder = function (state, singers) {
+    const binds = Dopa.binds.lacks(state).map((x) => x.bind);
+    const at = singers.map((s) => ({ s, wanted: binds.some((b) => Dopa.binds.counts(b, s)), cut: casting.lackCut(state, s) }));
+    return at.sort((a, b) => b.wanted - a.wanted || b.cut - a.cut).map((x) => x.s);
   };
 
   function indexOf(state) {

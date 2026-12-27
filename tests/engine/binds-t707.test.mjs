@@ -179,7 +179,7 @@ test('(3) ギャラが高い人・安定度が低い人ほど指名されやす�
 // T-734：指名は8月の札（はじめの2組）だけなので、損も8月の2組で見る：おすすめのまま選んだ2人の、予想＋当たりの上乗せの期待値（札の数だけ）の平均。
 // 前の物差し（出演交渉を開いたときの「目標に届く見込み」）は、指名の札が出る前の5月には差が出ない。打診を開いたときの見込みの差は 1500シードで −0.25（±0.30）と、
 // ほかの回のくじに隠れる
-test('(3) 指名の歌手は少し損（企画書15.6「使うと損もある」）：指名のあるスポンサーと契約した1年目の8月は、指名だけを外した同じ年より、おすすめの2組の予想と当たりの期待値の平均が低い', () => {
+test('(3) 指名の歌手は少し損（企画書15.6「使うと損もある」）：指名のあるスポンサーと契約した1年目の8月は、指名だけを外した同じ年より、おすすめの2組の「目標に届く見込み」が平均で低い（T-735：おすすめは、見込みで選ぶ）', () => {
   const E = QUIET.engine;
   for (const id of NOMINATING) {
     const list = [];
@@ -188,9 +188,9 @@ test('(3) 指名の歌手は少し損（企画書15.6「使うと損もある」
       const free = plain(s);
       free.binds = free.binds.filter((b) => b.key !== 'nominate');
       const worth = (state) => {
-        const picked = cardsIn(E, toRound(E, state, 'summer')).filter((c) => c.picked);
-        assert.equal(picked.length, 2);
-        return picked.reduce((a, c) => a + c.rating + c.prob * c.value, 0) / 2;
+        const x = toRound(E, state, 'summer');
+        assert.equal(cardsIn(E, x).filter((c) => c.picked).length, 2);
+        return QUIET.forecast.look(x).chance;
       };
       list.push(worth(s) - worth(free));
     }
@@ -237,16 +237,13 @@ test('(4) 8月の出演交渉を開くと、契約した会社の指名の歌手
       const label = `seed ${seed} ${key}`;
       const cards = cardsIn(E, s);
       if (key !== 'summer') {
-        assert.ok(!cards.some((c) => c.nominatedBy || c.singerId === singerId), label);
+        assert.ok(!cards.some((c) => c.pact || c.singerId === singerId), label);
         s = closeBooking(E, s).state;
         continue;
       }
       const card = cards.find((c) => c.singerId === singerId);
-      assert.deepEqual([card.nominatedBy, card.picked], ['s2', true], label);
-      assert.deepEqual(plain(cards.filter((c) => c.nominatedBy).map((c) => c.singerId)), [singerId]);
-      const at = v.slots.filter((x) => x.singerId === singerId);
-      assert.deepEqual(plain(at.map((x) => [x.key, x.nominatedBy])), [[card.slot, 's2']], label);
-      assert.equal(v.slots.filter((x) => x.nominatedBy).length, 1);
+      assert.deepEqual([card.pact.sponsorId, card.picked], ['s2', true], label);
+      assert.deepEqual(plain(cards.filter((c) => c.pact).map((c) => c.singerId)), [singerId]);
       reached.add(card.slot);
       assert.deepEqual(plain(v.recommended.picks), Object.fromEntries(s.booking.rows.filter((r) => r.picks.length).map((r) => [r.key, plain(r.picks)])));
       assert.equal(new Set(Object.values(draftOf(E, s))).size, 2, '1人は1つの枠');

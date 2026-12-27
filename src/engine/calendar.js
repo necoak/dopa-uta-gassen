@@ -78,8 +78,8 @@
 
   // その日の予定のイベントのキー（なければ null）
   calendar.eventOn = function (day) {
-    for (const e of calendar.eventDays()) if (e.day === day) return e.key;
-    return null;
+    const e = Dopa.config.events.find((x) => calendar.dayIndex(cal().eventDates[x.key]) === day);
+    return e ? e.key : null;
   };
 
   // その日の日ごとの予定の履歴の文（なければ null）

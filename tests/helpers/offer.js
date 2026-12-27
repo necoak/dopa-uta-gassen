@@ -52,6 +52,9 @@ function beforeCards(D) {
     Object.assign(r, { filledBy: id, cards: [id] });
     return undefined;
   };
+  // D-096 (3)：おまかせがおすすめの人に頼むように替わる前の、1人ずつの決め方（casting.autoNext）
+  const { autoOffer } = D.casting;
+  D.casting.autoOffer = (state, rng, onAsk) => autoOffer(state, rng, onAsk);
   return D;
 }
 

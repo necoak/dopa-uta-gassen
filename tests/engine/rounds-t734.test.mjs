@@ -126,10 +126,11 @@ test('R3：5月・8月・9月の守れる選び方の全部（27 × 3 × 3 ま�
   assert.ok(paths > 3000, `${paths}`);
 });
 
-test('needed と demands：札のどの選び方（空ける選び方も）でも、画面の demands の ok の数が、別の数え方と同じ。needed をだれも選ばずに席を埋めると、どれかの ok が false になる（seed 1〜100 × 2つの AI × 3年）', () => {
+test('needed と demands：札のどの選び方（空ける選び方も）でも、画面の demands の ok の数が、別の数え方と同じ。needed をだれも選ばずに席を埋めると、どれかの ok が false になる（seed 1〜100 × 2つの AI × 3年と、needed のある回だけを seed 101〜300 × おすすめのままの balanced × 3年）', () => {
   const seen = { looks: 0, needed: 0, off: 0 };
-  for (const policy of ['balanced', 'popular']) {
-    for (let seed = 1; seed <= 100; seed += 1) {
+  // needed をだれも選ばずに席を埋められる回は少ない（1人しかいない要求が多い）ので、シードの幅を広げて集める（出演の要求が2社の契約になるのは balanced。速く歩くために、出演交渉はおすすめのまま）
+  for (const [policy, from, to, style] of [['balanced', 1, 100], ['popular', 1, 100], ['balanced', 101, 300, 'recommended']]) {
+    for (let seed = from; seed <= to; seed += 1) {
       let s = E.create({ seed });
       for (;;) {
         if (s.phase === 'result') {
@@ -137,7 +138,7 @@ test('needed と demands：札のどの選び方（空ける選び方も）で�
           s = onward(E, s);
           continue;
         }
-        if (picking(s)) {
+        if (picking(s) && (!style || s.booking.rows.some((r) => r.cards.some((c) => c.needed)))) {
           const { demands } = facts(D, s);
           const can = counter(D, s);
           const needed = s.booking.rows.flatMap((r) => r.cards.filter((c) => c.needed).map((c) => c.singerId));
@@ -161,7 +162,7 @@ test('needed と demands：札のどの選び方（空ける選び方も）で�
           }
           if (needed.length) seen.needed += 1;
         }
-        s = E.apply(s, D.sim.decide(s, policy)).state;
+        s = E.apply(s, D.sim.decide(s, policy, style)).state;
       }
     }
   }

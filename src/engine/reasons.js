@@ -3,13 +3,13 @@
 // 純粋な関数：DOM、localStorage、Date.now()、Math.random() に触らない。乱数を引かない。数値と文は config（booking.rounds・autumn・items・reasons・twins、plan.themes の star）から読む。
 //
 // 理由の形（state.booking.rows[].cards[].reason・state.offers.notes.cards[<歌手>].reason・view の札の reason）：
-//   { key（config.booking.reasons のキー）, text（全角7字まで）, star（今回の視点に合う札か）, lit: [光らせる項目]（config.booking.items のうち、その回に出る項目だけ） }
+//   { key（config.booking.reasons のキー）, text（全角7字まで）, star（今回の視点に合う札か）, lit: [光らせる項目]（config.booking.items のうち、その回に出る項目と、「初出場」の印 rookie だけ） }
 //   開いたときに1回だけ決める（札を選んでも変わらない）。打診は、頼んだあと・取り消したあとに決め直す（noteOffer）
 //
 // 企画書16.12の文 → 式（7E7）：
 //   「1回の画面で見る視点は1つだけ。画面の上に大きく『今回の視点』を出す」 → eye　「札には情報を全部載せて」 → items
 //   「どの札にも理由が1つ付き、その理由の行だけ色が付く」 → choose（1枚に1つ。lit は理由の根拠になる項目）
-//   「今回の視点に合う札は、理由に★が付き金色」 → 要る人（needed）と、starred の札（どれが合うかは booking.js の starsOf・ここの autumnStars）
+//   「今回の視点に合う札は、理由に★が付き金色」 → starred の札（D-096 (1)。約束に要る人は、ほかの理由の先頭）（どれが合うかは booking.js の starsOf・ここの autumnStars）
 //   「ほかの理由（いちばん安い・数字はいちばん・当たれば大きい…）はうすい青」 → PLAIN（config の並びが優先順）
 //   ユーザーの声「パッと即答できるくらいに」 → 同じ行に同じ文を並べない（★も。2枚目からは twins の「企画向きで安い」など）、同じ画面に同じ理由は reasonMax 枚まで
 
@@ -23,6 +23,7 @@
   }
   const fill = (text, vars) => Dopa.calendar.fill(text, vars);
   const kindOf = (key) => Dopa.util.find(cfg().reasons, key);
+  const ROOKIE = 'rookie'; // 格（config.tiers）のキーで、光らせる項目のキー
 
   // ---------------------------------------------------------------------------
   // 世代の言い方（番号は config.generations の並び）
@@ -34,10 +35,13 @@
 
   const byReach = (singer) => strongGens(singer).sort((a, b) => singer.reach[b] - singer.reach[a]); // よく届く順
 
-  // 札の「世代」の行：強く届く世代の端 { from, to }（なければ null）
-  reasons.gensOf = function (singer) {
+  // 札の項目のうち、歌手だけで決まるもの：rookie 初出場か（顔の隅の印。D-095 (2)）・gens 強く届く世代の端 { from, to }（なければ null）
+  reasons.traitsOf = function (singer) {
     const list = strongGens(singer);
-    return list.length ? { from: genName(list[0]), to: genName(list[list.length - 1]) } : null;
+    return {
+      rookie: Dopa.singers.tierOf(singer.appearances) === ROOKIE,
+      gens: list.length ? { from: genName(list[0]), to: genName(list[list.length - 1]) } : null,
+    };
   };
 
   // いまの出場者で、まだ足りない世代（届き方の合計の小さい順。打診のあいだ）
@@ -49,10 +53,13 @@
       .sort((a, b) => cover[a] - cover[b] || a - b);
   }
 
+  // 足りない世代 weak に強く届く人が、頼める札にいるか
+  const canFill = (state, weak) => Dopa.cards.askRows(state).some((list) => canStar(state, list, (s) => s).some((s) => strongGens(s).some((g) => weak.includes(g))));
+
   const castSingers = (state) => state.singers.filter((s) => state.cast.some((c) => c.id === s.id));
 
   // ---------------------------------------------------------------------------
-  // 理由を選ぶ。札 x ＝ { s（歌手）, rating, cost, odds（出演交渉だけ。{ prob, value }）, reply（打診だけ。受ける確率）, needed（約束に要る）,
+  // 理由を選ぶ。札 x ＝ { s（歌手）, rating, cost, odds（出演交渉だけ。{ prob, value }）, reply（打診だけ。受ける確率）, needed（約束に要る）, promised（打診だけ。まだ足りない約束に当てはまる）,
   //   starred: { key, text, lit, mark? } | null（今回の視点に合う札の理由）, weak（打診だけ。まだ足りない世代。★にならなかった札で「10代に強い」と言わない）,
   //   news: { surged, demand（約束の短い名前か null）, demandLit（その光らせる項目）, hint, retiring, fit } }
   // ---------------------------------------------------------------------------
@@ -66,6 +73,7 @@
   // ほかの理由が当てはまるか：当てはまれば、文に入れる名前の候補の並び（1つも入れなければ [{}]）、当てはまらなければ []
   const yes = (ok) => (ok ? [{}] : []);
   const PLAIN = {
+    needed: (x) => yes(x.needed),
     surged: (x) => yes(x.news.surged),
     demand: (x) => (x.news.demand ? [{ short: x.news.demand }] : []),
     hint: (x) => yes(x.news.hint),
@@ -92,20 +100,19 @@
     gen: () => true,
   };
 
-  // 札 x の★の言い方の候補 [{ key, text, lit }]（上から、行にまだない文を使う）：約束に要る人 → 視点に合う理由 → 先の同じ★ before に勝っている所（twins）
+  // 札 x の★の言い方の候補 [{ key, text, lit }]（上から、行にまだない文を使う）：視点に合う理由 → 先の同じ★ firsts に勝っている所（twins）。約束に要る人なら、曲（か「初出場」の印）も光らせる
   // （文が使う mark・base のない★には、その言い方はない）
   function starTexts(x, firsts) {
-    const own = (x.needed ? [Object.assign({}, kindOf('needed'), { lit: x.needed })] : []).concat(x.starred || []);
-    const twins = own.flatMap((r) =>
-      cfg()
-        .twins.filter((t) => r[t.text.startsWith('{mark}') ? 'mark' : 'base'] && firsts.every((y) => TWIN[t.key](x, y)))
-        .flatMap((t) => {
-          const lit = r.lit.slice(0, 1).concat(r.lit[0] === t.lit ? [] : [t.lit]);
-          if (t.key !== 'gen') return [{ key: r.key, text: fill(t.text, r), lit }];
-          return byReach(x.s).map((g) => ({ key: r.key, text: fill(t.text, { base: r.base, gen: genName(g) }), lit }));
-        }),
-    );
-    return own.concat(twins);
+    const r = x.starred;
+    const twins = cfg()
+      .twins.filter((t) => r[t.text.startsWith('{mark}') ? 'mark' : 'base'] && firsts.every((y) => TWIN[t.key](x, y)))
+      .flatMap((t) => {
+        const lit = r.lit.slice(0, 1).concat(t.lit);
+        if (t.key !== 'gen') return [{ text: fill(t.text, r), lit }];
+        return byReach(x.s).map((g) => ({ text: fill(t.text, { base: r.base, gen: genName(g) }), lit }));
+      });
+    const more = x.needed || x.promised ? x.news.demandLit : [];
+    return [r].concat(twins).map((y) => ({ key: r.key, text: y.text, lit: [...new Set(y.lit.concat(more))] }));
   }
 
   // 行 rows（[[x, …], …]）の札ごとの理由を、x.reason に入れる
@@ -120,7 +127,7 @@
         x.reason = { key, text, star, lit: lit.slice() };
       };
       // ★：予想の高い人から
-      const stars = list.filter((x) => x.needed || x.starred).sort((a, b) => b.rating - a.rating);
+      const stars = list.filter((x) => x.starred).sort((a, b) => b.rating - a.rating);
       const firsts = [];
       for (const x of stars) {
         const r = starTexts(x, firsts).find((y) => !used.includes(y.text));
@@ -134,7 +141,7 @@
         const all = c.reasons.filter((r) => !r.star).flatMap((r) => PLAIN[r.key](x, list, r).map((vars) => ({ r, text: fill(r.text, vars) })));
         const free = all.filter((y) => !used.includes(y.text));
         const y = free.find((z) => (shown[z.text] || 0) < (z.r.max || c.reasonMax)) || free[0] || all[0] || { r: kindOf('solid'), text: kindOf('solid').text };
-        put(x, y.r.key, y.text, false, y.r.key === 'demand' ? x.news.demandLit : y.r.lit);
+        put(x, y.r.key, y.text, false, ['needed', 'demand'].includes(y.r.key) ? x.news.demandLit : y.r.lit);
       }
     }
   }
@@ -147,8 +154,8 @@
     return fill(o.short, { genre: Dopa.util.find(Dopa.config.genres, singer.genre).card });
   }
 
-  // 約束の理由で光らせる項目：ジャンルの要求なら曲。格（初出場）の要求だけなら、札にその項目がないので何も光らせない
-  const demandLit = (singer, list) => (list.some((b) => b.genres.length && Dopa.binds.counts(b, singer)) ? kindOf('demand').lit : []);
+  // 約束の理由で光らせる項目：ジャンルの要求なら曲、格（初出場）の要求だけなら「初出場」の印
+  const demandLit = (singer, list) => (list.some((b) => b.genres.length && Dopa.binds.counts(b, singer)) ? kindOf('demand').lit : [ROOKIE]);
 
   // 出演の要求 binds（まだ足りないもの）と、うわさ・急上昇
   function newsOf(state, s, binds, odds, tier) {
@@ -172,11 +179,11 @@
   function springStar(state, round, singer) {
     const first = round.season === 'fest' && state.season.fest[0].singerId === singer.id;
     const pact = !!round.nominee && Dopa.binds.nominatedBy(state, singer.id) !== null;
-    if (first) return Object.assign({}, kindOf('fest'), pact ? { lit: kindOf('fest').lit.concat(kindOf('pact').lit) } : null);
+    if (first) return { ...kindOf('fest'), ...(pact ? { lit: kindOf('fest').lit.concat(kindOf('pact').lit) } : null) };
     if (pact) return kindOf('pact');
-    if (round.season === 'trend') return Object.assign({}, kindOf('trend'), { lit: [Dopa.season.trendOf(state).lit].concat(kindOf('trend').lit) });
+    if (round.season === 'trend') return { ...kindOf('trend'), lit: [Dopa.season.trendOf(state).lit].concat(kindOf('trend').lit) };
     const { text, lit } = Dopa.plan.themeOf(state).star;
-    return Object.assign({}, kindOf('theme'), { text, lit });
+    return { ...kindOf('theme'), text, lit };
   }
 
   // state.booking.rows の札に reason を入れる（state を書き換える：呼んだ側は複製した state を渡す）
@@ -194,7 +201,7 @@
         const q = Dopa.booking.quote(s);
         const news = newsOf(state, s, binds, odds, tier);
         if (theme) news.fit = false;
-        return { card, s, rating: card.rating, cost: q.deposit + q.rest, odds, needed: card.needed && demandLit(s, binds), starred: card.star ? springStar(state, round, s) : null, news };
+        return { card, s, rating: card.rating, cost: q.deposit + q.rest, odds, needed: card.needed, starred: card.star ? springStar(state, round, s) : null, news };
       }),
     );
     choose(rows);
@@ -205,56 +212,60 @@
   // 打診（10月）
   // ---------------------------------------------------------------------------
 
-  // 行の札 list のうち、足りない世代 weak に強く届く人（おまかせがその行で決めるつもりの歌手 auto → 足りなさの減りの大きい順に、config の rowMax 枚まで）の理由
-  function autumnStars(state, list, weak, auto) {
+  // 行の札 list のうち、足りない世代 weak に強く届く人（足りなさの減りの大きい順に、config の rowMax 枚まで）の理由。引退を宣言した歌手は、ほかにいなければ（ふつうの頼み方では受けない）
+  // able が false（全世代に届いているか、届く人がもうどの札にもいない）なら、予想のいちばん高い人（D-095 (1)）
+  function autumnStars(state, list, weak, able) {
     const r = kindOf('gens');
     const out = new Map();
-    list
+    const free = canStar(state, list, (x) => x.s);
+    if (!able) {
+      out.set(free.reduce((a, b) => (b.rating > a.rating ? b : a)), kindOf('best'));
+      return out;
+    }
+    free
       .map((x) => ({ x, gens: weak.filter((g) => strongGens(x.s).includes(g)), cut: Dopa.casting.lackCut(state, x.s) }))
       .filter((y) => y.gens.length)
-      .sort((a, b) => (b.x.s.id === auto) - (a.x.s.id === auto) || b.cut - a.cut)
+      .sort((a, b) => b.cut - a.cut)
       .slice(0, r.rowMax)
       .forEach(({ x, gens }) => out.set(x, { key: r.key, text: fill(r.text, { gens: genNames(gens.slice(0, r.gensMax)) }), lit: r.lit, mark: fill(r.mark, { gen: genName(gens[0]) }) }));
     return out;
   }
+  function canStar(state, list, of) {
+    const others = list.filter((x) => !Dopa.casting.canAskFarewell(state, of(x).id));
+    return others.length ? others : list;
+  }
 
-  // 打診の札の予想と理由 state.offers.notes = { gens（7世代の升）, cards: { <歌手>: { rating, reason } } } を決める（打診を開いたとき・頼んだあと・取り消した
-  // あと。打診のあいだだけある）。頼める札の分を決め直し、もう頼めない札（断られた・決まった）は前のまま残す。state を書き換える（呼んだ側は複製した state を渡す）
-  reasons.noteOffer = function (state) {
-    const before = state.offers.notes ? state.offers.notes.cards : {};
-    // おまかせが頼む直前に入れた札（casting.stockAuto）には、まだ理由がない
-    const late = state.offers.rows.flatMap((r) =>
-      r.cards.filter((id) => !before[id] && !Dopa.casting.available(state).some((s) => s.id === id)).map((id) => ({ singer: state.singers.find((s) => s.id === id), key: r.key })),
-    );
-    const ratings = Dopa.forecast.autumnRatings(state, late);
+  // 打診の札の予想と理由とおすすめ state.offers.notes = { gens（7世代の升）, cards: { <歌手>: { rating, reason } }, rec: { <行のキー>: singerId }（casting.offerPlan） } を決める
+  // （打診を開いたとき・頼んだあと・取り消したあと。打診のあいだだけある）。頼める札の分を決め直し、もう頼めない札（断られた・決まった・選ばなかった）は前のまま残す。state を書き換える
+  // （呼んだ側は複製した state を渡す）。quick が true（おまかせで受けてもらったあと、続けて次の人に頼むとき）なら、おすすめは決め直さない
+  reasons.noteOffer = function (state, quick) {
+    const before = state.offers.notes || { cards: {}, rec: {} };
+    const ratings = Dopa.forecast.autumnRatings(state);
     const weak = weakGens(state);
     const binds = Dopa.binds.lacks(state).map((x) => x.bind);
     const wanted = Dopa.cards.demandKeys(state);
-    const auto = weak.length ? Dopa.casting.autoPlan(state) : {};
+    const able = canFill(state, weak);
     const open = state.offers.rows.filter((r) => !r.filledBy);
-    const cardOf = (s, needed) => ({
-      s,
-      rating: ratings[s.id].rating,
-      cost: Dopa.casting.amountOf(s, 'standard'),
-      reply: 1 - Dopa.casting.refusal(state, s, 'standard').p,
-      needed: needed && binds.some((b) => Dopa.binds.counts(b, s)) && demandLit(s, binds),
-      starred: null,
-      weak,
-      news: newsOf(state, s, binds, null, null),
-    });
     const rows = Dopa.cards.askRows(state).map((list, i) => {
-      const row = list.map((s) => cardOf(s, wanted.includes(open[i].key)));
-      const stars = autumnStars(state, row, weak, auto[open[i].key]);
+      const row = list.map((s) => ({
+        s,
+        rating: ratings[s.id],
+        cost: Dopa.casting.amountOf(s, 'standard'),
+        reply: 1 - Dopa.casting.refusal(state, s, 'standard').p,
+        needed: wanted.includes(open[i].key) && binds.some((b) => Dopa.binds.counts(b, s)),
+        promised: binds.some((b) => Dopa.binds.counts(b, s)),
+        weak,
+        news: newsOf(state, s, binds, null, null),
+      }));
+      const stars = row.length ? autumnStars(state, row, weak, able) : new Map();
       for (const x of row) x.starred = stars.get(x) || null;
       return row;
     });
     choose(rows);
-    const others = late.map((y) => [cardOf(y.singer, false)]);
-    choose(others);
     const cards = {};
-    for (const id of state.offers.rows.flatMap((r) => r.cards)) if (before[id]) cards[id] = before[id];
-    for (const x of rows.concat(others).flat()) cards[x.s.id] = { rating: x.rating, reason: x.reason };
-    state.offers.notes = { gens: Dopa.forecast.genStates(castSingers(state)), cards };
+    for (const id of state.offers.rows.flatMap((r) => r.cards.concat(r.passed || []))) if (before.cards[id]) cards[id] = before.cards[id];
+    for (const x of rows.flat()) cards[x.s.id] = { rating: x.rating, reason: x.reason };
+    state.offers.notes = { gens: Dopa.forecast.genStates(castSingers(state)), cards, rec: quick ? before.rec : Dopa.casting.offerPlan(state, cards) };
   };
 
   // ---------------------------------------------------------------------------
@@ -289,8 +300,14 @@
     if (state.phase === 'offer') {
       const a = c.autumn;
       const weak = weakGens(state);
-      const eye = Object.assign({}, a.eye, state.cast.length >= Dopa.casting.need() ? a.full : weak.length ? null : a.all);
-      return out(eye, { gens: genNames(weak.slice(0, a.gensMax)) }, { gens: Dopa.forecast.genStates(castSingers(state)) });
+      const eye = { ...a.eye, ...(state.cast.length >= Dopa.casting.need() ? a.full : !weak.length ? a.all : canFill(state, weak) ? null : a.none) };
+      // まだ足りない約束（D-096 (2)）。呼び名は短いほう（歌手のジャンルで変わる会社は、いつもの呼び名）
+      const pledges = Dopa.binds.lacks(state).map(({ bind, lack }) => {
+        const { short, label } = Dopa.money.sponsor(bind.sponsorId).binds.find((b) => b.key === bind.key);
+        return fill(a.pledge.item, { name: short.includes('{') ? label : short, n: lack });
+      });
+      const pledge = pledges.length ? fill(a.pledge.text, { list: pledges.join(a.pledge.sep) }) : '';
+      return out(eye, { gens: genNames(weak.slice(0, a.gensMax)), pledge }, { gens: Dopa.forecast.genStates(castSingers(state)) });
     }
     const round = Dopa.booking.roundOf(state.booking.round);
     const { eye } = round;
@@ -307,7 +324,7 @@
       return out(eye, { trend: kind.title, who: fill(genres ? eye.genres : eye.gens, { list }), times: Dopa.config.season.trend.value });
     }
     const theme = Dopa.plan.themeOf(state);
-    return out(Object.assign({}, eye, theme.star.eye), { theme: theme.name, rule: Dopa.plan.textOf(theme, 'text') });
+    return out({ ...eye, ...theme.star.eye }, { theme: theme.name, rule: Dopa.plan.textOf(theme, 'text') });
   };
 
   Dopa.reasons = reasons;

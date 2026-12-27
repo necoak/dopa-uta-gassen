@@ -718,7 +718,7 @@
         oddsNote: '初出場の歌手の数',
         who: ROOKIE,
         need: 3,
-        star: { kind: 'who', text: '企画に合う！', lit: ['hit'] },
+        star: { kind: 'who', text: '企画に合う！', lit: ['rookie', 'hit'] },
         rules: [{ kind: 'odds', who: ROOKIE, prob: 2 }],
       },
       {
@@ -740,8 +740,8 @@
         id: 'longshot',
         name: '大穴まつり',
         big: '大穴{pct}%',
-        text: '大穴の当たりの確率が{prob}倍（{pct}%）。本命は当たりなし',
-        note: '手堅い本命が使えない年',
+        text: '当たれば大きい札は、確率が{prob}倍（{pct}%）。手堅い札は当たりなし',
+        note: '手堅い札が使えない年',
         oddsNote: 'どの枠もこの数',
         who: null,
         need: 0,
@@ -756,7 +756,7 @@
         name: '歌い出し勝負',
         big: 'はじめ{prob}倍',
         text: 'はじめの2組は、当たりの確率が{prob}倍・上乗せが{value}倍',
-        note: 'はじめの2組で大穴をねらう年',
+        note: 'はじめの2組で大当たりをねらう年',
         oddsNote: 'はじめの2組の数',
         who: null,
         need: 0,
@@ -768,7 +768,7 @@
         name: '全員が主役',
         big: '{atLeast}組で+{value}',
         text: '{atLeast}組以上当たると、番組全体に +{value}',
-        note: '当たりの数をそろえる年。本命が光る',
+        note: '当たりの数をそろえる年。当たりやすい札が光る',
         oddsNote: 'いつもの年と同じ数',
         who: null,
         need: 0,
@@ -1017,28 +1017,32 @@
         eye: { key: 'trend', lead: '今年の流行りは', title: '{trend}', strong: '{trend}', text: '{who}歌手は、当たりの上乗せが{times}倍', genres: '「{list}」の', gens: '{list}代に強い' },
       },
     ],
-    // 4つ目の回（10月の打診。企画書16.12。T-735）。{n} は残りの組数、{gens} はまだ届いていない世代（足りない順に gensMax 個まで）。all は全世代に届いているとき、
-    // full は全部の組が決まったとき
+    // 4つ目の回（10月の打診。企画書16.12。T-735）。{n} は残りの組数、{gens} はまだ届いていない世代（足りない順に gensMax 個まで）。all は全世代に届いているとき（D-095 (1)）、
+    // none は足りない世代に届く人がどの札にもいないとき、full は全部の組が決まったとき
     autumn: {
       key: 'offer',
       month: '10月',
       label: '残り{n}組',
       gensMax: 3,
-      eye: { key: 'gens', lead: '大晦日まであと少し。まだ見てくれそうにないのは', title: '{gens}代に届く人', strong: '{gens}代', text: '' },
-      all: { lead: '大晦日まであと少し', title: '全世代に届く！ あとは好みで', strong: '全世代に届く！' },
+      eye: { key: 'gens', lead: '大晦日まであと少し。まだ見てくれそうにないのは', title: '{gens}代に届く人', strong: '{gens}代', text: '{pledge}' },
+      pledge: { text: '約束：あと {list}', item: '{name} {n}組', sep: '、' }, // スポンサーとの約束（出演の要求）がまだ足りないとき（D-096 (2)）
+      all: { lead: '大晦日まであと少し', title: '全世代に届く！ あとは数字で', strong: '全世代に届く！' },
+      none: { lead: '{gens}代に届く人は、もう残っていない', title: 'あとは数字で選ぼう', strong: '数字で' },
       full: { lead: '大晦日まであと少し', title: '出場者がそろった！', strong: 'そろった！' },
     },
-    // 札の行の並び（view の items。docs/api.md 12.12）：fest は8月だけ、pact は推しの札がある8月だけ、hit は出演交渉、reply は打診だけ
+    // 札の行の並び（view の items。docs/api.md 12.12）：fest は8月だけ、pact は推しの札がある8月だけ、hit は出演交渉、reply は打診だけ。光らせる項目（理由の lit）には、
+    // このほかに rookie（顔の隅の「初出場」の印。行ではないので、ここにはない。D-095 (2)）がある
     items: ['fest', 'pact', 'genre', 'gens', 'cost', 'rating', 'hit', 'reply'],
     reasons: [
       // ★（今回の視点に合う札。金色）。5月の企画に合う札の text・lit は plan.themes の star
-      { key: 'needed', star: true, text: '約束に要る人', lit: ['genre'], mark: '約束向き', base: '約束' },
       { key: 'theme', star: true, mark: '企画向き', base: '企画' },
       { key: 'fest', star: true, text: 'フェスで1位！', lit: ['fest', 'hit'] },
       { key: 'pact', star: true, text: 'スポンサー推し', lit: ['pact'] },
       { key: 'trend', star: true, text: '流行りど真ん中', lit: ['hit'], mark: '流行り', base: '流行' },
       { key: 'gens', star: true, text: '{gens}代に届く', lit: ['gens'], mark: '{gen}代向き', gensMax: 2, rowMax: 2 },
-      // ほかの理由（うすい青）
+      { key: 'best', star: true, text: '数字はいちばん', lit: ['rating'] }, // 全世代に届いている（か、届く人がもういない）年の10月（D-095 (1)）
+      // ほかの理由（うすい青）。約束に要る人も、今回の視点ではないのでこちら（D-096 (1)）
+      { key: 'needed', text: '約束に要る人', lit: ['genre'] },
       { key: 'surged', text: 'いま急上昇', lit: ['rating'] },
       { key: 'demand', text: '約束の{short}', lit: ['genre'], max: 1 },
       { key: 'hint', text: '最後の舞台かも', lit: ['rating'] },
@@ -1059,11 +1063,12 @@
     twins: [
       { key: 'cheap', text: '{mark}で安い', lit: 'cost' },
       { key: 'sure', text: '{mark}で堅い', lit: 'hit' },
-      { key: 'big', text: '{mark}の大穴', lit: 'hit' },
+      { key: 'big', text: '{mark}の一発', lit: 'hit' },
       { key: 'more', text: '{base}＋大当たり', lit: 'hit' },
       { key: 'reply', text: '{mark}で快諾', lit: 'reply' },
       { key: 'gen', text: '{base}＋{gen}代', lit: 'gens' },
     ],
+    recheck: 5, // 見込みのいちばん高い選び方（おすすめ・sim の balanced）を決めるとき、軽い点（予想 ＋ 上乗せの期待値の合計）の上から何組の見込みを数えるか。5月は27組あり、全部だと 0.2秒かかる
     reasonMax: 2, // 同じ画面に同じ理由（★のほか）が並ぶ枚数の上限（理由に max があればその数）
     spin: { symbols: ['note', 'star', 'seven', 'heart'], reachRate: 0.45 }, // 仮（上の注）
     labelMax: 2, // 企画書16.8「ひと言の札（2つまで）」
@@ -1114,7 +1119,7 @@
   // =========================================================================
   // おすすめ（企画書15.3「各イベントに既定の選択を置く：企画会議・スポンサー営業・演出の発注・曲順は、開いたときに『おすすめ』が
   // 選ばれた状態にし、主ボタン1回で進める（選び直しは自由）」。docs/api.md 11.3 (r1)(r1')。T-606。PO の判断 (2)：sim の balanced の AI と
-  // 同じにしない簡単な決まり。config.sim と src/engine/sim.js は読まない。出演交渉だけは、balanced もおすすめで選ぶ＝D-092 (1)）。決まりの式は money.js の recommend*（企画会議・スポンサー・演出）。
+  // 同じにしない簡単な決まり。config.sim と src/engine/sim.js は読まない。出演交渉も、balanced は★を見ずに見込みで選ぶ。T-735）。決まりの式は money.js の recommend*（企画会議・スポンサー・演出）。
   // どれも本筋の乱数（state.rng）を引かず、残りの予算で払える（おすすめだけで cut に入らない）。
   // T-708 で作り直した（主ボタンだけで進める人の5年続投が 1.9% だったため。PO の目標 20〜35%）。
   //   企画：今年の空気に合う企画（docs/api.md 12.10。T-721）。2つあれば、去年と同じでないほう → 合う相手の多いほう（相手のいない企画は 0 人）→ 並びの前
@@ -1140,7 +1145,7 @@
     texts: {
       plan: '今年の空気に合う企画と、予算の3分の1ほどで呼べる司会',
       planCheap: '今年の空気に合う企画と、安い司会（予算が少ない）',
-      sponsor: '協賛の大きい2社。人気の低い歌手を指名する会社は後回し',
+      sponsor: '協賛の大きい2社。人気の低い歌手を推す会社は後回し',
       stage: '残りで買えるだけ、安い演出から',
       stageNone: '残りが少ないので、演出は見送る',
     },
@@ -1150,7 +1155,8 @@
   // 目標に届く見込み（企画書16.10「根拠を見て選べる出演交渉」。docs/api.md 12.11。D-090・D-091。T-729）。式は src/engine/forecast.js の頭の注。
   // 視聴率・取りこぼし・当たり・断られる確率の数はここに置かない（show・booking・offer の値を、それぞれのファイルの関数を通して使う）。値はどれも仮（T-730 で、
   // tools/sim.mjs --forecast の表＝出した見込みと実際に届いた割合に合わせる）
-  //   samples … 秋（空いた枠の打診）を、別の乱数の流れ stream で何回試すか
+  //   samples … 秋（空いた枠の打診）を、別の乱数の流れ stream で何回試すか（draws で割り切れる数）。T-735 で 12 → 8（見込みを数える組が、おすすめと sim で増えたため。--forecast の表は ±10 の中のまま）
+  //   draws   … 5月・8月に、このあとの夏フェスと流行りを何とおり引くか（samples をこの数で分け合う）
   //   drop    … 打診のあと、大晦日までに1組が来なくなる割合（降板・活動自粛。代役は立てない。主ボタンだけの人の実測 約30%）
   //   gap     … 接戦ボーナスを見込むときの、組の得点差（主ボタンだけの人の実測：接戦ボーナスの平均がこの得点差のときと同じ。T-729）
   //   sd・lift … 1年の残りのばらつきと、本番との平均のずれ（%ポイント）。急な話・急上昇・引退宣言・ニュース・出来のゆれを含む
@@ -1159,7 +1165,8 @@
   //   some    … 札の世代の升の「少し届く」の下限（「強く届く」は show.fatigue.strongAt）　half … 上の板の世代の升の △ の下限（足りている線に対する割合）
   // =========================================================================
   const forecast = {
-    samples: 12,
+    samples: 8,
+    draws: 4,
     stream: 'forecast', // 別の乱数の流れの名前（数値ではない）
     drop: 0.3,
     gap: 4.4,
@@ -1263,7 +1270,7 @@
     sponsor: '{names}と契約（協賛 {amount}億円）',
     sponsorNone: 'スポンサーなしで進む',
     // T-707（企画書15.6）。{name} はスポンサー、{text} は縛りの文（sponsor.bindTexts）。sponsorNominee は契約したときの指名の行、sponsorBroken は縛りを破って降りられたときの行
-    sponsorNominee: '{name}の指名：{text}',
+    sponsorNominee: '{name}の推し：{text}',
     sponsorBroken: '約束を守れず、{name}が番組を降りた：{text}',
     stage: '演出を{count}つ発注（{names}。{amount}億円）',
     stageNone: '演出は最低限で',
@@ -1446,8 +1453,9 @@
     //     1.5 の理由：いちばん安い演出（1.3億円）より高く、大御所（相場 0.8〜1.2億円）では特別な上乗せより高い＝確実さの値段
     farewell: { fee: { key: 'farewell', label: '特別な上乗せ', rate: 2.0 }, refusal: 0.7, stageCost: 1.5 },
     // 打診の画面の行（企画書16.8「空いている枠ごとに1行」。docs/api.md 12.9。T-717。式は show.js の placeKeys・cards.js）：声がけの枠（booking.slots）でない
-    // 位置の行のキーと見出し。{n} は曲順の位置（1 から数える。8組なら 3 と 5）。声がけの枠の行は、枠の label・note を使う。1行の札の上限は booking.cards
-    openSlots: { key: 'pos{n}', label: '{n}番目', note: '声がけの枠ではない位置' },
+    // 位置の行のキーと見出しと補足（notes は、曲順の前半・後半）。{n} は曲順の位置（1 から数える。8組なら 3 と 5）。声がけの枠の行は、枠の label・note を使う。1行の札の上限は booking.cards
+    openSlots: { key: 'pos{n}', label: '{n}番目', notes: ['前半のにぎやかし', '後半のつなぎ'] },
+    auto: { ways: 256 }, // おすすめ（casting.offerPlan）が比べる組の数の上限（行が5つまでなら全部の組。8つでも、1行に2人ずつ残る）
     // 打診の返事
     answers: [
       { key: 'accept', label: '承諾' },

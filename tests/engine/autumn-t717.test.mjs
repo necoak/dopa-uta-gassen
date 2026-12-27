@@ -69,6 +69,7 @@ test('行：空いている位置ごとに1つ、曲順の前から。声がけ�
     const booked = s.bookings.map((b) => b.slot);
     assert.deepEqual(plain(v.rows.map((r) => r.key)), all.filter((k) => !booked.includes(k)));
     assert.deepEqual(plain(v.rows.map((r) => r.label)), all.filter((k) => !booked.includes(k)).map((k) => ({ pos3: '3番目', pos5: '5番目' })[k] || label[k]));
+    for (const r of v.rows) assert.equal(r.note, { pos3: '前半のにぎやかし', pos5: '後半のつなぎ' }[r.key] || config.booking.slots.find((x) => x.key === r.key).note); // D-096 (5)
     assert.deepEqual(plain(v.booked.map((x) => [x.slot, x.singerId])), plain(s.bookings).map((b) => [b.slot, b.singerId]));
     const w = OPEN.engine.view(start(OPEN.engine, seed)).offer;
     assert.deepEqual([plain(w.rows.map((r) => r.key)), plain(w.booked)], [all, []]);
@@ -82,7 +83,7 @@ test('view.offer の形：キーの並び。札の labels は1〜2つ、値は s
   assert.deepEqual(Object.keys(v.rows[0]), ['key', 'label', 'note', 'filledBy', 'demand', 'recommended', 'cards']); // recommended は T-729（forecast-t729.test.mjs）
   assert.deepEqual(Object.keys(v.booked[0]), ['singerId', 'slot', 'release']);
   for (const c of cardsOf({ offer: v })) {
-    assert.deepEqual(Object.keys(c), ['singerId', 'reason', 'rating', 'gens', 'reply', 'state', 'refusal', 'farewellStage', 'displaces', 'labels', 'reach', 'demandedBy', 'boost']);
+    assert.deepEqual(Object.keys(c), ['singerId', 'reason', 'rating', 'rookie', 'gens', 'reply', 'state', 'refusal', 'farewellStage', 'displaces', 'labels', 'reach', 'demandedBy', 'boost']);
     assert.ok(c.labels.length >= 1 && c.labels.length <= 2);
   }
   const ids = cardsOf({ offer: v }).map((c) => c.singerId);
@@ -158,9 +159,9 @@ test('決まった行：歌手の札と断られた札だけがその場に残�
     const [r0, r1] = rowsOf(s);
     const a = ask(E, s, r0.cards[0], 'decline', 'low');
     let b = ask(E, a, r0.cards[1], 'accept', 'high');
-    assert.deepEqual(rowsOf(b)[0], { key: r0.key, cards: r0.cards.slice(0, 2), filledBy: r0.cards[1] });
+    assert.deepEqual(rowsOf(b)[0], { key: r0.key, cards: r0.cards.slice(0, 2), filledBy: r0.cards[1], passed: r0.cards }); // passed：決まる前の札（D-096 (4)）
     assert.deepEqual(plain(b.cast.at(-1)).place, r0.key);
-    assert.deepEqual(plain(E.view(b).offer.rows[0].cards.map((c) => c.state)), ['declined', 'cast']);
+    assert.deepEqual(plain(E.view(b).offer.rows[0].cards.map((c) => c.state)), ['declined', 'cast'].concat(rowsOf(b)[1].cards.includes(r0.cards[2]) ? [] : ['passed'])); // 選ばなかった札は、押せないまま残る
     assert.ok(!E.actions(b).some((x) => x.singerId === r0.cards[2]));
     assert.ok(D.casting.available(b).some((x) => x.id === r0.cards[2]));
     for (const id of r1.cards) if (rowsOf(b)[1].cards.includes(id) && D.casting.available(b).some((x) => x.id === id)) b = ask(E, b, id, 'decline', 'low');

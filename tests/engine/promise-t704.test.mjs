@@ -565,15 +565,13 @@ test('(7) order・show の featureIndex・featureFit、performed の feature：�
   assert.ok(count.fit > 0 && count.unfit > 0, JSON.stringify(count));
 });
 
-test('(7) booking.slots[].note：枠の意味の一言が、その枠の回（5月・8月・9月）の view に出る。イベント枠の一言は今年の流行り', () => {
+test('(7) config.booking.slots[].note：枠の意味の一言。行の note は、その行の回（5月・8月・9月）の view に出る。イベント枠の一言は今年の流行り', () => {
   const E0 = Dopa.engine;
-  const got = { slots: [], rows: [] };
+  const got = { rows: [] };
   for (const key of ['booking', 'summer', 'trend']) {
     const v = E0.view(toRound(E0, E0.create({ seed: 1 }), key)).booking;
-    got.slots.push(...plain(v.slots.map((x) => [x.key, x.note])));
     got.rows.push(...plain(v.rows.map((x) => [x.key, x.note])));
   }
-  assert.deepEqual(got.slots.sort(), config.booking.slots.map((x) => [x.key, x.note]).sort());
   assert.deepEqual(got.rows.sort(), config.booking.rows.map((x) => [x.key, x.note]).sort());
   assert.ok(config.booking.slots.every((x) => typeof x.note === 'string' && x.note.length > 0));
   assert.ok(config.booking.slots.find((x) => x.key === 'feature').note.includes('流行り')); // T-734：企画に合う相手のいない年の別の一言（noteFree。T-721）は、なくなった

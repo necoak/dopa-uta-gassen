@@ -433,7 +433,7 @@ test('(3)(b) 降りられた会社・不祥事で先に降りた会社の縛り�
   const news = Object.assign(plain(c), { phase: 'news', event: { key: 'news', day: c.day, random: true }, news: { kind: 'scandal', sponsorId: 's2', delta: -4, searched: false, found: null, replacementId: null } });
   let x = step(Q, news, PROCEED).state;
   x = toRound(Q, x, 'summer');
-  assert.ok(!Q.view(x).booking.rows[0].cards.some((q) => q.nominatedBy), '指名はもうない');
+  assert.ok(!Q.view(x).booking.rows[0].cards.some((q) => q.pact), '指名はもうない');
   x = unpick(Q, x);
   assert.deepEqual(plain(Q.view(x).booking.breaks), []);
   assert.equal(brokenOf(decide(Q, x)).length, 0);
@@ -710,9 +710,9 @@ test('(6) 来なくなった指名の歌手の行：降板・活動自粛・引�
 
 test('(6) 履歴：契約したときに指名の行（どの会社が、だれを）が残る。指名のない会社だけなら出ない。結果（result.sponsorBroken）に降りられた会社が残り、翌年は空に戻る', () => {
   const s = contract(QUIET, 8, ['s1', 's2']);
-  const lines = plain(s.feed).filter((x) => x.text.includes('の指名：')).map((x) => x.text);
-  assert.deepEqual(lines, ['s2'].map((id) => `${sponsorOf(id).name}の指名：${QUIET.binds.textOf(s, s.binds.find((b) => b.sponsorId === id && b.key === 'nominate'))}`));
-  assert.ok(!contract(QUIET, 8, ['s4']).feed.some((x) => x.text.includes('の指名：')));
+  const lines = plain(s.feed).filter((x) => x.text.includes('の推し：')).map((x) => x.text);
+  assert.deepEqual(lines, ['s2'].map((id) => `${sponsorOf(id).name}の推し：${QUIET.binds.textOf(s, s.binds.find((b) => b.sponsorId === id && b.key === 'nominate'))}`));
+  assert.ok(!contract(QUIET, 8, ['s4']).feed.some((x) => x.text.includes('の推し：')));
   let x = toRound(Q, s, 'summer');
   x = unpick(Q, x);
   const want = plain(Q.view(x).booking.breaks);

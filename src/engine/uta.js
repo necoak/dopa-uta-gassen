@@ -76,8 +76,8 @@
 // view の air・plan（themes・hosts・odds）・policy.theme・booking の tiers と bonus・stage.options[].baseCost、bookingSpun の bonus、yearStarted の air
 // T-722 で足したもの（同じ節）：空気・去年と同じ・司会の当たり外れ・裏番組が本番で効く（plan.js の flatParts、show.js の uraDrain）。年の始めの1歩に「今年の空気：…」の主な話、
 // 企画会議と出演交渉の履歴の文に上乗せと回した組の数。state の形・乱数の引く順は変えない
-// T-729 で足したもの（企画書16.10。docs/api.md 12.11。D-090）：根拠を見て選べる出演交渉。画面が呼ぶ口 board・boardChange（目標に届く見込み。forecast.js。state を書き換えず、
-// 本筋の乱数を引かない）、view の booking の札の cost・fit・reach、
+// T-729 で足したもの（企画書16.10。docs/api.md 12.11。D-090）：根拠を見て選べる出演交渉。画面が呼ぶ口 board（目標に届く見込み。forecast.js。state を書き換えず、本筋の乱数を引かない。
+// T-735 で { chance, gens } だけにし、boardChange と view の booking の tiers・slots・札の fit・nominatedBy をなくした）、view の booking の札の cost・reach、
 // 打診の札の reach と行の recommended、show.avg、performed の avgAfter。おまかせの打診は、足りない世代があるあいだ世代を埋める人から頼む（casting.js の autoNext）。
 // 打診1回・おまかせ・演出の行・おまかせで削るの中身は、見込みが同じ関数を使えるように casting.js・money.js へ移した（乱数の引く場所・順は同じ）
 // T-734 で変えたもの（企画書16.12。docs/api.md 12.12。D-093・D-094）：出演交渉（phase booking）を1年に3回開く（予定のイベント booking・summer・trend。config.booking.rounds。
@@ -532,7 +532,7 @@
     const next = key === 'show' ? 'result' : left < 0 ? 'cut' : 'year';
     state.phase = next;
     events.push({ type: 'eventClosed', key, next, summary: opts.summary, delta: delta === null ? 0 : delta });
-    events.push({ type: 'fed', items: items.map((x) => Object.assign({}, x)) });
+    events.push({ type: 'fed', items: items.map((x) => ({ ...x })) });
     if (next === 'cut') openEvent(state, events, 'cut', false, { need: Dopa.money.round(-left) });
   }
 
@@ -691,7 +691,7 @@
     for (const x of surges) events.push(Object.assign({ type: 'surged' }, x)); // T-704：急上昇（momentum は人気・勢いで1つずつ、これは歌手ごとに1つ）
     for (const x of retired) events.push(Object.assign({ type: 'retireAnnounced' }, x.event)); // T-705：引退宣言（delta は戻った声がけ料と払わなくなった残り）
     for (const x of suspended) events.push(Object.assign({ type: 'suspended' }, x)); // T-706：活動自粛（delta は払わなくなった残り。打診のあとは 0 で、手当てのときに動く）
-    if (items.length) events.push({ type: 'fed', items: items.map((x) => Object.assign({}, x)) });
+    if (items.length) events.push({ type: 'fed', items: items.map((x) => ({ ...x })) });
     if (opened) openEvent(state, events, opened.key, opened.random, opened.detail, opened.scheduled);
   }
 
@@ -906,14 +906,33 @@
     Dopa.reasons.noteOffer(state);
   }
 
-  // おまかせ（casting.autoOffer。だれに頼むかは casting.autoNext。T-729）
+  // おまかせ（casting.autoOffer。おすすめの人に頼む。D-096 (3)）
   function doAutoOffer(state, events) {
     const rng = Dopa.rng.create(state.rng);
+    const K = Dopa.casting;
     const note = asked(state, events);
-    Dopa.casting.autoOffer(state, rng, (x) => {
-      note(x);
-      Dopa.reasons.noteOffer(state); // 1つずつ頼んだときと同じ state にする
-    });
+    let list = []; // これから頼む人（画面に出ているおすすめ。断られた・保留になった・札が入れかわったら、決め直したおすすめ）
+    K.autoOffer(
+      state,
+      rng,
+      (x) => {
+        note(x);
+        list = x.answer === 'accept' && list.every((s) => Dopa.cards.rowOf(state, s.id)) ? list : [];
+        Dopa.reasons.noteOffer(state, list.length > 0); // 1つずつ頼んだときと同じ state にする
+      },
+      () => {
+        if (!list.length) {
+          const rows = JSON.stringify(state.offers.rows);
+          K.stockAuto(state);
+          if (JSON.stringify(state.offers.rows) !== rows) Dopa.reasons.noteOffer(state);
+          const { rec } = state.offers.notes;
+          const all = state.singers.filter((s) => Object.values(rec).includes(s.id));
+          const calm = all.filter((s) => !K.canAskFarewell(state, s.id)); // 引退を宣言した歌手には、ほかに頼める人がいるあいだ頼まない（残った行の札は、上の stockAuto が入れる）
+          list = K.askOrder(state, calm.length ? calm : all);
+        }
+        return list.shift();
+      },
+    );
     state.rng = rng.save();
   }
 
@@ -930,7 +949,7 @@
     Dopa.cards.settle(state);
     Dopa.reasons.noteOffer(state);
     state.feed.push(...items);
-    events.push({ type: 'fed', items: items.map((x) => Object.assign({}, x)) });
+    events.push({ type: 'fed', items: items.map((x) => ({ ...x })) });
   }
 
   function closeOffer(state, events) {
@@ -1096,7 +1115,7 @@
     const moves = Dopa.booking.move(state);
     const amount = Dopa.booking.moveCost(moves);
     const vars = { tori: nameAt(Dopa.show.toriIndex(n)), ootori: nameAt(Dopa.show.ootoriIndex(n)), count: moves.length, amount };
-    if (moves.length) events.push({ type: 'bookingMoved', moves: moves.map((x) => Object.assign({}, x)), cost: amount });
+    if (moves.length) events.push({ type: 'bookingMoved', moves: moves.map((x) => ({ ...x })), cost: amount });
     if (!moves.length) {
       closeEvent(state, events, { kind: 'event', summary: Dopa.calendar.fill(texts.order, vars) });
       return;
@@ -1260,7 +1279,7 @@
       spun: !!state.meeting.spun,
       amount: state.meeting.amount,
       jackpot: !!state.meeting.jackpot,
-      lastYear: state.lastYear ? Object.assign({}, state.lastYear) : null,
+      lastYear: state.lastYear ? { ...state.lastYear } : null,
       odds: { key: odds.key, label: odds.label },
       // M5（T-502。7節「view の書き足し（M5）」の (o2)。宿題 H-034 (3)）：回したあとは、その額のまま proceed したあとの budget.left
       // （closeBudget と同じ budgetDecided の Dopa.money.left）。回す前は null
@@ -1350,30 +1369,28 @@
     const entries = B.entriesOf(state);
     const byId = {};
     for (const s of state.singers) byId[s.id] = s;
-    const after = Object.assign({}, state, { bookings: B.withEntries(state, entries), money: B.withPicks(state, entries) });
+    const after = { ...state, bookings: B.withEntries(state, entries), money: B.withPicks(state, entries) };
     const leftAfter = Dopa.money.left(after.money);
     const round = B.roundOf(state.booking.round);
     const broken = round.nominee ? Dopa.binds.preview(after, 'booking') : { breaks: [], leftAfterBreaks: leftAfter };
     const fest = state.season.fest || [];
     const nominees = state.booking.rows.some((r) => r.cards.some((x) => round.nominee && Dopa.binds.nominatedBy(state, x.singerId)));
-    const card = (rowKey, x) => {
+    const card = (x) => {
       const s = byId[x.singerId];
-      const tier = Dopa.util.find(c.tiers, x.tier);
-      const odds = Dopa.plan.odds(state, s, rowKey, tier); // T-721：企画の決まりを入れたあとの数（当たりなしなら両方 0）
+      const odds = B.oddsOf(state, s.id); // 企画と季節の決まりを入れたあとの数（当たりなしなら両方 0）
       const q = B.quote(s);
       const slot = B.slotOfSinger(after, s.id);
       const nominatedBy = Dopa.binds.nominatedBy(state, s.id);
       return {
         singerId: s.id,
-        tier: tier.key,
+        tier: x.tier,
         rating: x.rating, // 予想（開いたときに1回だけ数える）
         needed: x.needed, // だれも選ばないと、出演の要求を果たせなくなる札
         reason: Dopa.util.clone(x.reason), // T-735（docs/api.md 12.12）：理由のひと言 { key, text, star, lit }（開いたときに1回だけ決める）
-        gens: Dopa.reasons.gensOf(s), // 強く届く世代の端 { from, to }
+        ...Dopa.reasons.traitsOf(s), // 札の項目：rookie 初出場か（顔の隅の印）・gens 強く届く世代の端 { from, to }
         pact: round.nominee && nominatedBy ? { sponsorId: nominatedBy, add: Dopa.money.sponsor(nominatedBy).add } : null, // 推し（外すと減る協賛。億円）
         prob: odds.prob,
         value: odds.value,
-        fit: odds.prob > tier.prob || odds.value > tier.value, // T-729（docs/api.md 12.11）：今年の決まりで、いつもの年より当たりやすいか大きい
         fest: round.season === 'fest' ? { rank: fest.findIndex((f) => f.singerId === s.id) + 1, crowd: fest.find((f) => f.singerId === s.id).crowd } : null, // 夏フェスの順位と動員（万人）
         reach: Dopa.forecast.reachOf(s), // T-729：7世代に 'strong'・'some'・'none'
         labels: B.labelsOf(state, s),
@@ -1382,44 +1399,23 @@
         cost: Dopa.money.round(q.deposit + q.rest), // T-729：声がけ料と残りの合計
         picked: slot !== null,
         slot, // 選んでいるときの枠のキー（はじめの2組は、2人の人気で決まる）
-        nominatedBy,
         demandedBy: Dopa.binds.demandedBy(state, s),
       };
     };
     const rows = state.booking.rows.map((r) => {
       const row = Dopa.util.find(c.rows, r.key);
-      return { key: r.key, label: row.label, note: row.note, take: row.slots.length, cards: r.cards.map((x) => card(r.key, x)) };
+      return { key: r.key, label: row.label, note: row.note, take: row.slots.length, cards: r.cards.map(card) };
     });
-    // T-721：段ごとに、今年はどの札も当たりなしか（列の見出しを灰色にする）
-    const offTier = (key) => {
-      const list = rows.flatMap((r) => r.cards).filter((x) => x.tier === key);
-      return list.length > 0 && list.every((x) => x.prob === 0);
-    };
     return {
       round: round.key,
       stage: state.booking.stage,
       eye: Dopa.reasons.eye(state), // T-735（docs/api.md 12.12）：今回の視点
       items: Dopa.reasons.items(state, nominees), // 札の行の並び
-      tiers: c.tiers.map((t) => ({ key: t.key, label: t.label, off: offTier(t.key) })),
       bonus: Dopa.plan.hitBonus(state), // 「○組以上当たると」の企画の年だけ { need, value, now, got }（3回の合計。plan.js の hitBonus）
       rows,
       spins: state.booking.spins ? Dopa.util.clone(state.booking.spins) : null, // スロットの結果（回る順）。回す前は null
       hits: state.booking.spins ? B.hitsOf(entries) : null, // 当たった組の数と上乗せの合計 { count, total }
       demands: Dopa.binds.demands(state, after.bookings.map((b) => byId[b.singerId])),
-      slots: c.slots.filter((x) => round.rows.some((key) => Dopa.util.find(c.rows, key).slots.includes(x.key))).map((x) => {
-        const b = entries.find((y) => y.slot === x.key);
-        return {
-          key: x.key,
-          label: x.label,
-          short: x.short,
-          note: x.note, // T-704（D-078 (4)）：枠の意味の一言
-          index: Dopa.show.slotIndex(x.key, full) + 1, // 出場者がそろったときの曲順の位置（1 から数える）
-          singerId: b ? b.singerId : null,
-          deposit: b ? b.deposit : null,
-          rest: b ? b.rest : null,
-          nominatedBy: b ? Dopa.binds.nominatedBy(state, b.singerId) : null, // T-707（docs/api.md 12.5）：いまこの枠にいる歌手を指名した、契約したスポンサーの id
-        };
-      }),
       totals: B.totals(entries),
       leftAfter,
       later: full - after.bookings.length, // T-735：このあと決める組数（いまの選び方で空けた枠も）
@@ -1446,9 +1442,9 @@
       singerId: s.id,
       reason: Dopa.util.clone(note.reason),
       rating: note.rating,
-      gens: Dopa.reasons.gensOf(s),
+      ...Dopa.reasons.traitsOf(s), // rookie・gens
       reply: Math.round((1 - refusal.standard.p) * 100), // 相場どおりで受けてくれる割合（%）
-      state: K.statusOf(state, s.id), // 'free'・'held'（もう一度頼める）・'declined'（断られた。押せない）・'cast'（この行に決まった）
+      state: row.cards.includes(s.id) ? K.statusOf(state, s.id) : 'passed', // 'free'・'held'（もう一度頼める）・'declined'（断られた。押せない）・'cast'（この行に決まった）・'passed'（決まった行の、選ばなかった人。押せない）
       refusal,
       // T-705（docs/api.md 12.4 (x5)。企画書16.5・16.7）：無理な演出を約束して頼んだときの { fee, cost, leftAfter, over }（頼めなければ null）と、
       // 受けてもらうと大トリから動く声がけした歌手の見込み { singerId, slot, cost（調整費） }（いなければ null）
@@ -1471,7 +1467,8 @@
     const left = Dopa.money.left(state.money);
     const blockers = count >= need ? [] : [Dopa.calendar.fill(config.offer.texts.need, { n: need - count })];
     const demandKeys = Dopa.cards.demandKeys(state);
-    const auto = K.autoPlan(state);
+    // 決まった行の、選ばなかった札（D-096 (4)）：ほかの行の札になったか、ほかの行で決まった人は出さない
+    const isPassed = (id) => ['free', 'held'].includes(K.statusOf(state, id)) && !state.offers.rows.some((r) => r.cards.includes(id));
     return {
       need,
       count,
@@ -1479,7 +1476,7 @@
       items: Dopa.reasons.items(state, false),
       // どの歌手にも出せる提示。T-705：引退を宣言した歌手だけの提示（特別な上乗せ）は farewellFee に分ける（cards[].refusal.farewell がある札だけ押せる）
       fees: config.offer.fees.map((f) => ({ key: f.key, label: f.label, rate: f.rate })),
-      farewellFee: Object.assign({}, config.offer.farewell.fee),
+      farewellFee: { ...config.offer.farewell.fee },
       last: last ? { singerId: last.singerId, answer: last.answer, answerLabel: labelOf(config.offer.answers, last.answer) } : null,
       // T-717（企画書16.8。docs/api.md 12.9）：出演の要求の見込み。ok は「残りの枠と頼める歌手で、まだ果たせる」（cards.plan。頼める歌手が足りなくなっても false）
       demands: Dopa.binds.demands(state, []),
@@ -1492,11 +1489,11 @@
         return {
           key: r.key,
           label: slot ? slot.label : Dopa.calendar.fill(open.label, { n }),
-          note: slot ? slot.note : open.note,
+          note: slot ? slot.note : open.notes[n > need / 2 ? 1 : 0],
           filledBy: r.filledBy,
           demand: demandKeys.includes(r.key),
-          recommended: auto[r.key] || null, // T-729：おまかせがこの行で決めるつもりの歌手（全員が受けたとき。決まった行は null）
-          cards: r.cards.map((id) => offerCard(state, r, state.singers.find((s) => s.id === id), left)),
+          recommended: state.offers.notes.rec[r.key] || null, // おすすめ（casting.offerPlan。D-096 (3)）。おまかせは、この人たちに頼む。決まった行は null
+          cards: (r.passed || r.cards).filter((id) => r.cards.includes(id) || isPassed(id)).map((id) => offerCard(state, r, state.singers.find((s) => s.id === id), left)),
         };
       }),
       canProceed: blockers.length === 0,
@@ -1829,7 +1826,6 @@
 
   // 目標に届く見込み（企画書16.10。docs/api.md 12.11。T-729。forecast.js）。重い（1回数ミリ秒）ので view に入れず、画面は1回の描き直しで1回だけ呼ぶ
   uta.board = Dopa.forecast.board;
-  uta.boardChange = Dopa.forecast.boardChange;
 
   Dopa.engine = uta;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

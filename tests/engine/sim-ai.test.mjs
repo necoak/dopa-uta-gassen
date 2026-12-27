@@ -156,6 +156,9 @@ test('AI は view と actions に出ているものだけを見る（state の�
   const orig = E.engine;
   const unwrap = (s) => (raw.has(s) ? raw.get(s) : s);
   E.engine = Object.assign({}, orig, { view: (s) => orig.view(unwrap(s)), actions: (s) => orig.actions(unwrap(s)) });
+  // T-735：balanced は、札を替えたときに画面に出る「目標に届く見込み」も見る（docs/api.md 12.12）。その口 booking.boldest だけは、view・actions と同じに中身を渡す
+  const { boldest } = E.booking;
+  E.booking.boldest = (s) => boldest(unwrap(s));
   const watch = (state) => {
     const p = new Proxy(state, {
       get(target, key) {

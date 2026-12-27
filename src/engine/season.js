@@ -23,13 +23,14 @@
     return Dopa.config.season;
   }
 
-  function streamOf(what, state) {
-    return Dopa.rng.create(Dopa.rng.toSeed([cfg().stream, what, Number(state.seed) >>> 0, state.year].join(':')));
+  // from は流れの名前（省けば、その年の本当の流れ。見込み（forecast.js）だけが、別の流れを渡す）
+  function streamOf(what, state, from) {
+    return Dopa.rng.create(Dopa.rng.toSeed((from || [cfg().stream]).concat([what, Number(state.seed) >>> 0, state.year]).join(':')));
   }
 
   // 夏フェスの順位（singers は8月の札の歌手。1位から）
-  season.fest = function (state, singers) {
-    const rng = streamOf('fest', state);
+  season.fest = function (state, singers, from) {
+    const rng = streamOf('fest', state, from);
     const rest = singers.slice();
     return cfg().fest.crowd.slice(0, rest.length).map(([min, max]) => {
       const s = rng.weighted(rest, (x) => x.buzz);
@@ -54,7 +55,7 @@
 
   // 今年の流行りのキーを引く。pool は9月の候補にできる歌手。合う人のいる種類のうち、去年と同じもの・今年の企画の相手と同じジャンルのものを避ける
   // （残らなければ去年と同じもの以外、それもなければ合う人のいる全部）
-  season.drawTrend = function (state, pool) {
+  season.drawTrend = function (state, pool, from) {
     const last = (state.history.find((h) => h.year === state.year - 1) || {}).trend;
     const theme = Dopa.plan.themeOf(state);
     const own = (theme && theme.who && theme.who.genres) || [];
@@ -62,7 +63,7 @@
     const fresh = able.filter((k) => k.key !== last);
     const apart = fresh.filter((k) => !(k.who.genres || []).some((g) => own.includes(g)));
     const list = [apart, fresh, able, cfg().trend.kinds].find((x) => x.length);
-    return streamOf('trend', state).pick(list).key;
+    return streamOf('trend', state, from).pick(list).key;
   };
 
   // その歌手がその行の札にいるときに足す、当たりの決まり（plan.js の決まり odds の形。なければ空）：8月の1位・9月の流行りに合う人

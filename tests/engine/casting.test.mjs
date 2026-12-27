@@ -355,6 +355,8 @@ function autoPickFrom(s) {
 //   決まっていない行から頼める札を1人ずつ選んだ組（相場どおりの額の合計が残りに収まるもの）のうち、全員が受けたときの足りなさ
 //   Σ_g max(0, need − 届き方_g) ÷ need がいちばん小さい組（同じなら、前の行から順に、ふつうの決め方で前の人）を考え、その組の中で、
 //   1人で足りなさをいちばん減らす歌手（同じならふつうの決め方の並び）。収まる組がない・だれも減らさないときは、ふつうの決め方
+// D-096 (3)：遊ぶ人のおまかせは、おすすめの人に頼むように替わった（下の「おまかせ：」のテスト）。ここの決め方は、見込み（forecast.js）の中だけの軽いおまかせ casting.autoNext として
+// 残る。だから、autoOffer の操作の代わりに lightAuto（同じことを軽い決め方でする写し）で見る
 // 下の写しは view の札と state の reach だけから、組を総当たりして作る（エンジンの generationPick・lackCut・show.lackOf を使わない）
 const COV_NEED = config.show.shortfall.need;
 // 世代の分を外したエンジン（T-105 の選び方との比べ）
@@ -362,8 +364,21 @@ const G0 = (() => {
   const D = loadEngine();
   noPreselect(D.config); // T-606（上の注）
   D.casting.generationPick = () => null;
-  return D.engine;
+  return D;
 })();
+// 軽いおまかせで埋めた { state, events }（uta.js の autoOffer と同じイベントと state。選び方だけ casting.autoNext）
+function lightAuto(D, state) {
+  const s = D.util.clone(state);
+  const rng = D.rng.create(s.rng);
+  const events = [];
+  D.casting.autoOffer(s, rng, (x) => {
+    s.counts.spins.offer += 1;
+    events.push(Object.assign({ type: 'offered' }, x));
+    D.reasons.noteOffer(s);
+  });
+  s.rng = rng.save();
+  return { state: s, events };
+}
 
 function coverageOf(s) {
   const out = config.generations.map(() => 0);
@@ -419,13 +434,13 @@ function replayAuto(s, events) {
   return { t, gens };
 }
 
-test('autoOffer：1回で残りの枠を埋める（返事の抽選はある）。相場どおりで、足りない世代があるあいだはずっと世代の分の決め方。同じ打診を1つずつ出したのと同じ結果', () => {
+test('軽いおまかせ：1回で残りの枠を埋める（返事の抽選はある）。相場どおりで、足りない世代があるあいだはずっと世代の分の決め方。同じ打診を1つずつ出したのと同じ結果', () => {
   const seen = { differs: 0, gens: 0, normal: 0 };
   for (let seed = 1; seed <= 40; seed += 1) {
     let s = toOffer(seed);
     // 途中から：何人か手で打診してから、おまかせ
     if (seed % 2 === 0) s = U.apply(s, { type: 'offer', singerId: cardsOf(U.view(s))[0].singerId, fee: 'low' }).state;
-    const r = U.apply(s, { type: 'autoOffer' });
+    const r = lightAuto(Dopa, s);
     assert.ok(r.events.length >= NEED - s.cast.length);
     assert.ok(r.events.every((e) => e.type === 'offered' && e.fee === 'standard'));
     assert.equal(r.state.cast.length, NEED, `seed ${seed}`);
@@ -442,11 +457,11 @@ test('autoOffer：1回で残りの枠を埋める（返事の抽選はある）�
   assert.ok(seen.differs > 5 && seen.gens > 60 && seen.normal > 60, JSON.stringify(seen));
 });
 
-test('autoOffer：世代を見ない選び方より、そろったあとの「足りなさ」が小さい（予算の少ない、8行の打診でも。seed 1〜200）', () => {
+test('軽いおまかせ：世代を見ない選び方より、そろったあとの「足りなさ」が小さい（予算の少ない、8行の打診でも。seed 1〜200）', () => {
   const sum = { now: 0, before: 0, holes: 0, holesBefore: 0 };
   for (let seed = 1; seed <= 200; seed += 1) {
     const s = toOffer(seed);
-    const [a, b] = [U, G0].map((E) => lackSum(coverageOf(E.apply(s, { type: 'autoOffer' }).state)));
+    const [a, b] = [Dopa, G0].map((D) => lackSum(coverageOf(lightAuto(D, s).state)));
     sum.now += a;
     sum.before += b;
     sum.holes += a > 1e-9 ? 1 : 0;
@@ -455,7 +470,7 @@ test('autoOffer：世代を見ない選び方より、そろったあとの「�
   assert.ok(sum.now < sum.before && sum.holes < sum.holesBefore, JSON.stringify(sum));
 });
 
-test('autoOffer：足りない世代がなければ、ふつうの決め方（人気 ÷ ギャラ）と同じ歌手・同じ返事（世代の分を外したエンジンと同じ events と state）', () => {
+test('軽いおまかせ：足りない世代がなければ、ふつうの決め方（人気 ÷ ギャラ）と同じ歌手・同じ返事（世代の分を外したエンジンと同じ events と state）', () => {
   for (let seed = 1; seed <= 10; seed += 1) {
     const s0 = toOffer(seed);
     // 歌手を2人、全世代に強く届くようにして承諾させる（届き方が全世代 need 以上）
@@ -465,8 +480,8 @@ test('autoOffer：足りない世代がなければ、ふつうの決め方（�
     let s = withCard(Dopa, x, ids);
     for (const id of ids) s = offerWith(s, id, 'standard', 'accept').state;
     assert.equal(lackingOf(s).length, 0, '届いていない世代がない');
-    const a = U.apply(s, { type: 'autoOffer' });
-    const b = G0.apply(s, { type: 'autoOffer' });
+    const a = lightAuto(Dopa, s);
+    const b = lightAuto(G0, s);
     assert.deepEqual(plain(a.events), plain(b.events), `seed ${seed}`);
     assert.deepEqual(plain(a.state), plain(b.state));
     let t = s;
@@ -477,7 +492,7 @@ test('autoOffer：足りない世代がなければ、ふつうの決め方（�
   }
 });
 
-test('autoOffer：世代の分の歌手に断られた・保留されたとき、組を考え直して、また世代の分の決め方で選ぶ', () => {
+test('軽いおまかせ：世代の分の歌手に断られた・保留されたとき、組を考え直して、また世代の分の決め方で選ぶ', () => {
   const seen = { decline: 0, hold: 0, changed: 0 };
   for (let seed = 1; seed <= 40; seed += 1) {
     const s0 = toOffer(seed);
@@ -489,7 +504,7 @@ test('autoOffer：世代の分の歌手に断られた・保留されたとき�
       while (k < 3000 && U.apply(withRng(s0, k), { type: 'offer', singerId: g1.id, fee: 'standard' }).events[0].answer !== answer) k += 1;
       if (k >= 3000) continue;
       const s = withRng(s0, k);
-      const r = U.apply(s, { type: 'autoOffer' });
+      const r = lightAuto(Dopa, s);
       assert.deepEqual([r.events[0].singerId, r.events[0].answer], [g1.id, answer]);
       const after1 = U.apply(s, { type: 'offer', singerId: g1.id, fee: 'standard' }).state;
       const g2 = genPickFrom(after1);
@@ -503,16 +518,16 @@ test('autoOffer：世代の分の歌手に断られた・保留されたとき�
   assert.ok(seen.decline >= 5 && seen.hold >= 5 && seen.changed >= 5, JSON.stringify(seen));
 });
 
-test('autoOffer：世代の分を外したエンジンは T-105 の選び方（人気 ÷ ギャラ）と同じ。同じ打診を1つずつ出したのと同じ events と state', () => {
+test('軽いおまかせ：世代の分を外したエンジンは T-105 の選び方（人気 ÷ ギャラ）と同じ。同じ打診を1つずつ出したのと同じ events と state', () => {
   for (let seed = 1; seed <= 40; seed += 1) {
     let s = toOffer(seed);
     if (seed % 2 === 0) s = U.apply(s, { type: 'offer', singerId: cardsOf(U.view(s))[0].singerId, fee: 'low' }).state;
-    const r = G0.apply(s, { type: 'autoOffer' });
+    const r = lightAuto(G0, s);
     assert.equal(r.state.cast.length, NEED, `seed ${seed}`);
     let t = s;
     for (const e of r.events) {
       assert.equal(e.singerId, autoPickFrom(t), `seed ${seed}`);
-      const one = G0.apply(t, { type: 'offer', singerId: e.singerId, fee: 'standard' });
+      const one = G0.engine.apply(t, { type: 'offer', singerId: e.singerId, fee: 'standard' });
       assert.deepEqual(plain(one.events), [plain(e)]);
       t = one.state;
     }
@@ -522,7 +537,7 @@ test('autoOffer：世代の分を外したエンジンは T-105 の選び方（�
 
 // 出場者が若い世代にだけ届くようにし、上の世代に届く候補を1人だけ置く。その候補を先に頼み、届く世代を別の候補と入れかえると、選ぶ歌手も入れかわる。
 // 世代の分を外した選び方は、届く世代を入れかえても同じ歌手
-test('autoOffer：届く世代を見る。足りない世代に届く歌手を先に頼み、届く世代を入れかえると頼む歌手も入れかわる', () => {
+test('軽いおまかせ：届く世代を見る。足りない世代に届く歌手を先に頼み、届く世代を入れかえると頼む歌手も入れかわる', () => {
   const young = [1, 1, 1, 0, 0, 0, 0];
   const old = [0, 0, 0, 1, 1, 1, 1];
   const weak = [1, 1, 1, 0.05, 0.05, 0.05, 0.05];
@@ -550,9 +565,9 @@ test('autoOffer：届く世代を見る。足りない世代に届く歌手を�
     };
     for (const y of [y1, y2]) {
       const x = make(y.id);
-      const r = U.apply(x, { type: 'autoOffer' });
+      const r = lightAuto(Dopa, x);
       assert.equal(r.events[0].singerId, y.id, `seed ${seed}：上の世代に届く歌手を先に頼む`);
-      assert.equal(G0.apply(x, { type: 'autoOffer' }).events[0].singerId, normal);
+      assert.equal(lightAuto(G0, x).events[0].singerId, normal);
       assert.deepEqual(plain(replayAuto(x, r.events).t), plain(r.state));
     }
     tested += 1;
@@ -561,7 +576,7 @@ test('autoOffer：届く世代を見る。足りない世代に届く歌手を�
 });
 
 // 企画書3節「おまかせで予算の中に収まる」：世代の分も、残りの行まで足して収まる組の中から選ぶ
-test('autoOffer：世代の分は、残りの行まで足した額が予算の残りに収まる組から選ぶ。収まる組がなければ、ふつうの決め方', () => {
+test('軽いおまかせ：世代の分は、残りの行まで足した額が予算の残りに収まる組から選ぶ。収まる組がなければ、ふつうの決め方', () => {
   const seen = { same: 0, cheaper: 0, none: 0 };
   for (let seed = 1; seed <= 20; seed += 1) {
     const s0 = toOffer(seed);
@@ -572,11 +587,81 @@ test('autoOffer：世代の分は、残りの行まで足した額が予算の�
       const s = plain(s0);
       s.money.meeting = r1(s.money.meeting - U.view(s).budget.left + left);
       const want = genPickFrom(s);
-      assert.equal(U.apply(s, { type: 'autoOffer' }).events[0].singerId, want ? want.id : autoPickFrom(s), `seed ${seed} 残り ${left}`);
+      assert.equal(lightAuto(Dopa, s).events[0].singerId, want ? want.id : autoPickFrom(s), `seed ${seed} 残り ${left}`);
       seen[!want ? 'none' : want.lack > free.lack + 1e-9 || want.list.some((x, i) => x.id !== free.list[i].id) ? 'cheaper' : 'same'] += 1;
     }
   }
   assert.ok(seen.same >= 5 && seen.cheaper >= 5 && seen.none >= 5, JSON.stringify(seen));
+});
+
+// ---- 遊ぶ人のおまかせとおすすめ（D-096 (3)。view の rows[].recommended・autoOffer） ----
+
+// 行ごとの頼める札から1人ずつ選ぶ組の全部を、view と state の素の数から比べる：{ ways: [{ ids, kept, over, stars }], best（約束 → 払える → ★の枚数で残った組） }
+function plansOf(s) {
+  const v = U.view(s);
+  const rows = v.offer.rows.filter((r) => r.filledBy === null);
+  const lists = rows.map((r) => {
+    const list = r.cards.filter((c) => c.state === 'free' || c.state === 'held');
+    const others = list.filter((c) => !s.retiring.some((x) => x.singerId === c.singerId)); // 引退を宣言した歌手は、ほかにいなければ
+    return others.length ? others : list;
+  });
+  const demands = v.policy.binds.filter((b) => b.key === 'castCount');
+  const fits = (b, x) => (!b.genres.length || b.genres.includes(x.genre)) && (!b.tiers.length || b.tiers.includes(config.tiers.filter((t) => x.appearances >= t.minAppearances).slice(-1)[0].key));
+  const gone = s.singers.filter((x) => s.cast.some((c) => c.id === x.id) || s.dropouts.some((d) => d.singerId === x.id) || s.suspended.some((d) => d.singerId === x.id) || s.retiring.some((d) => d.singerId === x.id && d.away));
+  let ways = lists.reduce((all, list) => all.flatMap((w) => list.map((c) => w.concat(c))), [[]]);
+  ways = ways.map((w) => {
+    const come = gone.concat(w.map((c) => singerOf(s, c.singerId)));
+    return {
+      ids: w.map((c) => c.singerId),
+      kept: demands.filter((b) => come.filter((x) => fits(b, x)).length >= b.value).length,
+      over: Math.max(0, r1(w.reduce((a, c) => a + c.refusal.standard.amount, 0) - v.budget.left)),
+      stars: w.filter((c) => c.reason.star).length,
+    };
+  });
+  let best = ways;
+  for (const of of [(w) => w.kept, (w) => -w.over, (w) => w.stars]) best = best.filter((w) => of(w) === Math.max(...best.map(of)));
+  return { rows, ways, best };
+}
+
+test('おまかせ：おすすめは、約束が果たせる → 払える → ★の枚数がいちばん多い → 見込みがいちばん高い組（返事も入れて。全部の組と比べる）。おまかせは、おすすめの人に頼み、断られたら同じ決め方で決め直した人に頼む', () => {
+  const E = loadEngine().engine; // おすすめのまま進めた年（声がけは6組。残りは2行）
+  const seen = { rows: 0, star: 0, plain: 0, ties: 0, refused: 0, asked: 0 };
+  for (let seed = 1; seed <= 150; seed += 1) {
+    let s = E.create({ seed });
+    while (s.phase !== 'offer') s = E.apply(s, E.actions(s)[0]).state;
+    const auto = E.apply(s, { type: 'autoOffer' });
+    let t = s;
+    let plan = null;
+    for (const e of auto.events) {
+      const { rows, best } = plansOf(t);
+      const rec = rows.map((r) => r.recommended);
+      const mine = best.find((w) => w.ids.join() === rec.join());
+      assert.ok(mine, `seed ${seed}：${rec} は、約束・予算・★の順でいちばんの組でない`);
+      for (const r of rows) {
+        const c = r.cards.find((x) => x.singerId === r.recommended);
+        if (r.cards.some((x) => ['free', 'held'].includes(x.state) && x.reason.star)) seen[c.reason.star ? 'star' : 'plain'] += 1;
+        seen.rows += 1;
+      }
+      if (best.length > 1 && best.length <= config.booking.recheck) {
+        const chance = (ids) => Dopa.forecast.lookOffer(t, ids.map((id) => singerOf(t, id))).chance;
+        assert.equal(chance(rec), Math.max(...best.map((w) => chance(w.ids))), `seed ${seed}`);
+        seen.ties += 1;
+      }
+      // 頼む相手は、はじめのおすすめ（断られた・保留になった・札が入れかわったら、決め直したおすすめ）の中の人
+      if (!plan) plan = rec;
+      assert.ok(plan.includes(e.singerId), `seed ${seed}：${e.singerId} ${plan}`);
+      const one = E.apply(t, { type: 'offer', singerId: e.singerId, fee: 'standard' });
+      assert.deepEqual(plain(one.events), [plain(e)]);
+      t = one.state;
+      plan = plan.filter((id) => id !== e.singerId);
+      if (e.answer !== 'accept' || !plan.length || plan.some((id) => !plansOf(t).rows.some((r) => r.cards.some((c) => c.singerId === id)))) plan = null;
+      if (e.answer !== 'accept') seen.refused += 1;
+      seen.asked += 1;
+    }
+    assert.deepEqual(plain(t), plain(auto.state), '1つずつ頼んだのと同じ');
+    assert.equal(auto.state.cast.length, NEED);
+  }
+  assert.ok(seen.star > 200 && seen.plain < seen.star * 0.05 && seen.ties > 40 && seen.refused > 40, JSON.stringify(seen));
 });
 
 test('autoOffer：残りの予算に収まる歌手がいなければ、いちばん安い歌手で埋める（予算を超えてよい）', () => {
@@ -585,9 +670,13 @@ test('autoOffer：残りの予算に収まる歌手がいなければ、いち�
   s = Object.assign({}, s, { money: Object.assign({}, s.money, { meeting: r1(s.money.meeting - U.view(s).budget.left) }) });
   assert.equal(U.view(s).budget.left, 0);
   const r = U.apply(s, { type: 'autoOffer' });
-  const amounts = cardsOf(U.view(s)).map((x) => x.refusal.standard.amount);
-  const cheapest = Math.min(...amounts);
-  assert.equal(r.events[0].amount, cheapest);
+  // どの行のおすすめも、行の中でいちばん安い人（約束も★も、払えることのあと。この足場には出演の要求がない）
+  for (const row of U.view(s).offer.rows) {
+    const cheapest = Math.min(...row.cards.map((x) => x.refusal.standard.amount));
+    assert.equal(row.cards.find((x) => x.singerId === row.recommended).refusal.standard.amount, cheapest);
+  }
+  assert.ok(U.view(s).offer.rows.some((row) => row.recommended === r.events[0].singerId));
+  assert.equal(lightAuto(Dopa, s).events[0].amount, Math.min(...cardsOf(U.view(s)).map((x) => x.refusal.standard.amount)), '軽いおまかせも');
   assert.equal(r.state.cast.length, NEED);
   assert.ok(U.view(r.state).budget.left < 0);
 });
@@ -915,7 +1004,7 @@ test('C7：打診と発表で出せない操作は rejected（例外を投げな
   }
   // T-717：頼める歌手でも、札にいなければ頼めない（行が決まると、その行のほかの頼める歌手の札はなくなる）
   const one = offerWith(s, id, 'high', 'accept').state;
-  const hidden = Dopa.casting.available(one).find((x) => !cardOf(U.view(one), x.id)).id;
+  const hidden = Dopa.casting.available(one).find((x) => (cardOf(U.view(one), x.id) || { state: 'passed' }).state === 'passed').id; // 選ばなかった札は、うすく残るだけで押せない（D-096 (4)）
   assert.equal(U.apply(one, { type: 'offer', singerId: hidden, fee: 'standard' }).events[0].type, 'rejected');
   const full = U.apply(s, { type: 'autoOffer' }).state;
   for (const bad of [{ type: 'autoOffer' }, { type: 'offer', singerId: U.view(full).singers.find((x) => !x.cast).id, fee: 'standard' }]) {

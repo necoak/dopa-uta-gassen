@@ -25,7 +25,8 @@
   //     - 打診の「届く世代の足りないところを埋める順」は、config.sim.balanced.offerWeights の頭の注の点（足りない世代ほど点が高い）
   //
   // 出演交渉（5月・8月・9月の3回）の決め方（T-716・T-734。企画書16.12。docs/api.md 12.12。D-074 (b11)・D-075）：
-  //   balanced：開いたときのおすすめ（view の booking.recommended）で選ぶ（T-735 で、見込みのいちばん高い組に替える）
+  //   balanced：★を見ず、目標に届く見込みのいちばん高い組を選ぶ（booking.boldest。推し・出演の要求・予算を守る組の中で。D-092 (1) を T-735 で替えた。札を
+  //     替えるたびに画面の下に出る見込み（board）を見比べる人にあたるので、この口だけは state を渡す）
   //   popular：開いたときのおすすめも見込みも見ない。選べる数の残る行の札のうち、人気の高い順に（払えるかは見ない）決めて、違う札だけを押して確定する。枠は行で決まる
   //   そのあと自分から約束を破らない：曲順の入れ替えは、声がけした歌手の位置を動かさない（balancedOrder）
   //
@@ -183,12 +184,12 @@
     }
   }
 
-  // 出演交渉の選び方だけを替えて測る「遊び方」（参考の行。docs/api.md 12.11）：recommended … おすすめのまま（いまは balanced と同じ。T-735 で分かれる）
+  // 出演交渉の選び方だけを替えて測る「遊び方」（参考の行。docs/api.md 12.11）：recommended … おすすめのまま
   const RECOMMENDED = 'recommended';
 
-  // 出演交渉（回したあとは操作が proceed だけなので、ここに来ない）：決めた歌手（balanced はおすすめ、popular は bookingWant）と違う札だけを押して（外す札を先に）確定する
-  function decideBooking(v, acts, policy) {
-    const want = policy === 'balanced' ? v.booking.recommended.picks : bookingWant(v);
+  // 出演交渉（回したあとは操作が proceed だけなので、ここに来ない）：決めた歌手（balanced は見込みのいちばん高い組、popular は bookingWant）と違う札だけを押して（外す札を先に）確定する
+  function decideBooking(state, v, acts, policy, style) {
+    const want = policy !== 'balanced' ? bookingWant(v) : style === RECOMMENDED ? v.booking.recommended.picks : Dopa.booking.boldest(state);
     const cards = v.booking.rows.flatMap((r) => r.cards.map((x) => ({ id: x.singerId, picked: x.picked, on: want[r.key].includes(x.singerId) })));
     const x = cards.find((c) => c.picked && !c.on) || cards.find((c) => c.on && !c.picked);
     return findAction(acts, x ? { type: 'toggleCandidate', singerId: x.id } : { type: 'proceed' });
@@ -436,7 +437,7 @@
     if (phase === 'plan') a = decidePlan(state, v, acts, policy, sim.planStyles.includes(style) ? style : null);
     else if (phase === 'sponsor') a = decideSponsor(v, acts, policy);
     else if (phase === 'news') a = decideNews(v, acts);
-    else if (phase === 'booking') a = decideBooking(v, acts, policy);
+    else if (phase === 'booking') a = decideBooking(state, v, acts, policy, style);
     else if (phase === 'offer') a = decideOffer(v, acts, policy);
     else if (phase === 'stage') a = decideStage(v, acts, policy);
     else if (phase === 'guest') a = decideGuest(v, acts, policy);
@@ -448,14 +449,14 @@
     return a || acts[0];
   };
 
-  // 年ごとの行（docs/api.md 9.5節の yearRow）。result の phase で、nextYear・toEnding の前に作る
+  // 年ごとの行（docs/api.md 9.5節の yearRow）。result の phase で、nextYear・toEnding の前に作る。イベントから数えたもの track（newTrack）もそのまま入る
   function yearRow(state, track) {
     const m = Dopa.money;
     const j = state.judged;
     const h = state.happened;
     const parts = Dopa.plan.flatParts(state);
     const flat = (kind) => parts.filter((x) => x.kind === kind).reduce((a, x) => a + x.value, 0);
-    return {
+    return Object.assign({
       year: state.year,
       dropout: (state.dropoutYears || []).includes(state.year),
       decidedAtLast: !!j.decidedAtLast,
@@ -470,15 +471,12 @@
       cutCount: state.cutTimes || 0,
       borrowed: (state.borrow || 0) > 0,
       budgetTotal: m.total(state.money),
-      leftAtStage: track.leftAtStage,
-      stageAll: track.stageAll, // T-721：その年に演出を全部買う額（企画の決まりを入れた代金の合計。I7）
       leftAtEnd: m.left(state.money),
       offers: state.counts.spins.offer,
       declines: state.offers.declined.length,
       boom: !!h.boom,
       scandal: !!h.scandal,
       guestOffered: !!h.guest,
-      guestInvited: track.guestInvited,
       heavyTroubles: h.heavy || 0,
       // T-151（D-042）：その年の result の canRetire（2つの AI は勇退しないので、選べた年も nextYear で続ける）
       canRetire: !!j.canRetire,
@@ -489,37 +487,6 @@
       rosterGenres: Dopa.config.genres.map((g) => state.singers.filter((s) => s.genre === g.key).length),
       // T-617（企画書15.2a）：年の始めの顔ぶれに残っている名物歌手（state の singer.star が null でない）の人数。読むだけ
       rosterStars: state.singers.filter((s) => s.star).length,
-      subCandidates: track.subCandidates.slice(),
-      cutOpened: track.cutOpened,
-      cutSingerOffered: track.cutSingerOffered,
-      // T-703（docs/api.md 12.7）：出演交渉（3回の合計）で声をかけた組の数（0〜6）と、それが3回ともおすすめ（state.booking.rec）と同じ枠・同じ歌手だったか
-      booked: track.booked,
-      bookedAsRecommended: track.bookedAsRecommended,
-      // T-716（docs/api.md 12.9）：出演交渉で回した組・当たった組の数と、当たりの上乗せの合計（%ポイント）。hitsPlayed・hitBoostPlayed は、そのうち本番で歌った分
-      spun: track.spun,
-      hits: track.hits,
-      hitBoost: track.hitBoost,
-      hitsPlayed: track.hitsPlayed,
-      hitBoostPlayed: track.hitBoostPlayed,
-      // T-704（docs/api.md 12.3・12.7）：約束を破った数（曲順で枠を動かした組・打診で外した組。2つの AI は自分から破らないので 0 のはず）と、
-      // 急上昇の回数（そのうち声がけ済みの歌手、声がけしていない歌手で打診の前に起きた分）
-      bookingsMoved: track.bookingsMoved,
-      bookingsReleased: track.bookingsReleased,
-      surges: track.surges,
-      surgesBooked: track.surgesBooked,
-      surgesToInvite: track.surgesToInvite,
-      // T-705（docs/api.md 12.4・12.7）：引退を宣言した歌手の数（そのうち声がけ済み・声がけ済みで来なかった人）、
-      // 本番でラストステージになった歌手の数（声がけした人・打診で呼んだ人）
-      retires: track.retires,
-      retiresBooked: track.retiresBooked,
-      retiresAway: track.retiresAway,
-      lastStagesBooked: track.lastStagesBooked,
-      lastStagesInvited: track.lastStagesInvited,
-      // T-706（docs/api.md 12.4 (x1)・12.7）：活動自粛になった歌手の数（打診の前・打診のあと。あとの分は dropout・heavyTroubles にも入る）
-      suspendedBefore: track.suspendedBefore,
-      suspendedAfter: track.suspendedAfter,
-      // T-707（docs/api.md 12.5・12.7）：縛りを破って降りられたスポンサーの数（0〜2）
-      sponsorsBroken: track.sponsorsBroken,
       // T-722（docs/api.md 12.10）：今年の空気・企画・司会（ケチ進行で局アナに替えたら局アナ）と、番組全体への上乗せ（%ポイント。なければ 0）：
       // 空気に合う・去年と同じ・○組以上当たり・司会の当たり外れ。rival は目玉の裏番組の局（静かな年は null）
       air: state.air.key,
@@ -530,16 +497,27 @@
       hitsBonus: flat('hits'),
       hostRoll: flat('roll'),
       rival: Dopa.plan.rivalOf(state).key,
-    };
+    }, track);
   }
 
-  // 年ごとに数え直すもの（yearRow の材料のうち、イベントから数えるもの）
+  // 年ごとに数え直すもの（イベントから数える。yearRow にそのまま入る）
   function newTrack() {
     return {
-      leftAtStage: null, stageAll: null, guestInvited: false, subCandidates: [], cutOpened: 0, cutSingerOffered: 0, booked: 0, bookedAsRecommended: true,
+      // 演出の発注を開いたときの残りと、その年に演出を全部買う額（企画の決まりを入れた代金の合計。I7。T-721）、急な話を呼んだか、降板のたびの代役の候補の人数、ケチ進行を開いた回数と
+      // 「安い歌手に替える」を出せた回数
+      leftAtStage: null, stageAll: null, guestInvited: false, subCandidates: [], cutOpened: 0, cutSingerOffered: 0,
+      // T-703（docs/api.md 12.7）：出演交渉（3回の合計）で声をかけた組の数（0〜6）と、それが3回ともおすすめ（state.booking.rec）と同じ枠・同じ歌手だったか
+      booked: 0, bookedAsRecommended: true,
+      // T-716（docs/api.md 12.9）：出演交渉で回した組・当たった組の数と、当たりの上乗せの合計（%ポイント）。hitsPlayed・hitBoostPlayed は、そのうち本番で歌った分
       spun: 0, hits: 0, hitBoost: 0, hitsPlayed: 0, hitBoostPlayed: 0,
+      // T-704（docs/api.md 12.3・12.7）：約束を破った数（曲順で枠を動かした組・打診で外した組。2つの AI は自分から破らないので 0 のはず）と、
+      // 急上昇の回数（そのうち声がけ済みの歌手、声がけしていない歌手で打診の前に起きた分）
       bookingsMoved: 0, bookingsReleased: 0, surges: 0, surgesBooked: 0, surgesToInvite: 0,
+      // T-705（docs/api.md 12.4・12.7）：引退を宣言した歌手の数（そのうち声がけ済み・声がけ済みで来なかった人）、
+      // 本番でラストステージになった歌手の数（声がけした人・打診で呼んだ人）
       retires: 0, retiresBooked: 0, retiresAway: 0, lastStagesBooked: 0, lastStagesInvited: 0,
+      // T-706（docs/api.md 12.4 (x1)・12.7）：活動自粛になった歌手の数（打診の前・打診のあと。あとの分は dropout・heavyTroubles にも入る）、
+      // T-707（docs/api.md 12.5・12.7）：縛りを破って降りられたスポンサーの数（0〜2）
       suspendedBefore: 0, suspendedAfter: 0, sponsorsBroken: 0,
     };
   }
@@ -637,204 +615,108 @@
     return rows;
   };
 
-  // RunSummary の配列から（docs/api.md 9.5節）。率の分母は、年の率は年の数、プレイの率はプレイの数、declineRate は打診の回数
+  // RunSummary の配列から（docs/api.md 9.5節）。率の分母は、年の率は年の数、プレイの率はプレイの数、declineRate は打診の回数。年・プレイがなければ 0
   const utaStats = function (rows) {
     const c = simCfg();
     const n = rows.length;
-    const ranks = Dopa.config.finalRanks.map((r) => r.key);
-    const rankCount = {};
-    for (const k of ranks) rankCount[k] = 0;
-    const t = { years: 0, dropout: 0, decided: 0, rating: 0, firstRating: 0, firstCount: 0, cut: 0, rich: 0, borrow: 0, met: 0, rivalWin: 0 };
-    const u = { boom: 0, scandal: 0, guest: 0, guestInvited: 0, offers: 0, declines: 0, seconds: 0, leftAtStage: 0, leftCount: 0, heavy: 0 };
-    // 他局トップの平均（yearRow.rivalTop）の年ごとのばらつき（T-117。D-026 で他局の強さが年ごとに変わる）
-    const rv = { sum: 0, sq: 0, min: Infinity, max: -Infinity };
-    let secondsMax = 0;
-    let survive = 0;
-    let unfinished = 0;
-    // 勇退を選べる年（yearRow.canRetire）の数と、それが1回でもあったプレイの数（T-151。D-042）
-    let retireYears = 0;
-    let retireRuns = 0;
-    // 顔ぶれ（T-602。15.1）：年の始めの人数の合計・最小・最大とジャンルごとの合計、代役の候補（降板の回数・0人・3人に満たない）、
-    // ケチ進行（開いた回数・安い歌手に替えるが出せた回数）
-    const genreN = Dopa.config.genres.length;
-    const ro = { sum: 0, min: Infinity, max: -Infinity, genres: new Array(genreN).fill(0) };
-    const sc = { troubles: 0, zero: 0, short: 0, cutOpened: 0, cutSinger: 0 };
-    const subWant = Dopa.config.trouble.substitute.candidates;
-    // 声がけ（T-703）：声をかけた組の数の合計と、1年目の声がけがおすすめと同じだったプレイの数
-    const bk = { sum: 0, firstSame: 0 };
-    // 出演交渉のスロット（T-716）：回した組・当たった組の数、上乗せの合計、そのうち本番で歌った分
-    const ht = { spun: 0, hits: 0, boost: 0, played: 0, playedBoost: 0 };
-    // 約束と急上昇（T-704）：枠を動かした年・外した年の数、急上昇の回数の合計とそのうち声がけ済みの歌手、打診の前に声がけしていない歌手に起きた年の数
-    const pr = { moved: 0, released: 0, surges: 0, surgesBooked: 0, invite: 0 };
-    // 引退宣言（T-705）：宣言のあった年、ラストステージになった年（声がけした歌手・打診で呼んだ歌手）の数と、宣言・声がけ済み・来なかった人の数の合計
-    const fw = { years: 0, last: 0, lastBooked: 0, lastInvited: 0, booked: 0, away: 0, free: 0, invited: 0 };
-    // 活動自粛（T-706）：あった年（どちらか・打診の前・打診のあと）の数
-    const sp = { years: 0, before: 0, after: 0 };
-    // スポンサーの縛り（T-707）：破って降りられた年の数
-    let brokenYears = 0;
-    let yearsSum = 0;
-    for (const r of rows) {
-      yearsSum += r.years;
-      if (r.years >= c.surviveYears) survive += 1;
-      if (r.ended === 'cap') unfinished += 1;
-      if (r.yearRows.some((y) => y.canRetire)) retireRuns += 1;
-      for (const y of r.yearRows) {
-        if (y.canRetire) retireYears += 1;
-        t.years += 1;
-        if (y.dropout) t.dropout += 1;
-        if (y.decidedAtLast) t.decided += 1;
-        t.rating += y.avgRating;
-        if (y.year === 1) {
-          t.firstRating += y.avgRating;
-          t.firstCount += 1;
-        }
-        if (y.cut) t.cut += 1;
-        if (y.leftAtStage !== null && y.leftAtStage >= y.stageAll - 1e-9) t.rich += 1; // 予算が潤沢な年：演出の発注を開いたときの残りで、演出を全部買える（その年の代金で。T-721）
-        if (y.leftAtStage !== null) {
-          u.leftAtStage += y.leftAtStage;
-          u.leftCount += 1;
-        }
-        if (y.borrowed) t.borrow += 1;
-        if (y.met) t.met += 1;
-        if (y.rivalDiff > 0) t.rivalWin += 1;
-        rv.sum += y.rivalTop;
-        rv.sq += y.rivalTop * y.rivalTop;
-        if (y.rivalTop < rv.min) rv.min = y.rivalTop;
-        if (y.rivalTop > rv.max) rv.max = y.rivalTop;
-        if (rankCount[y.rank] !== undefined) rankCount[y.rank] += 1;
-        if (y.boom) u.boom += 1;
-        if (y.scandal) u.scandal += 1;
-        if (y.guestOffered) u.guest += 1;
-        if (y.guestInvited) u.guestInvited += 1;
-        u.offers += y.offers;
-        u.declines += y.declines;
-        u.seconds += y.seconds;
-        u.heavy += y.heavyTroubles;
-        if (y.seconds > secondsMax) secondsMax = y.seconds;
-        if (Number.isFinite(y.rosterSize)) {
-          ro.sum += y.rosterSize;
-          if (y.rosterSize < ro.min) ro.min = y.rosterSize;
-          if (y.rosterSize > ro.max) ro.max = y.rosterSize;
-        }
-        if (y.rosterGenres) y.rosterGenres.forEach((k, i) => (ro.genres[i] += k));
-        for (const k of y.subCandidates || []) {
-          sc.troubles += 1;
-          if (k === 0) sc.zero += 1;
-          if (k < subWant) sc.short += 1;
-        }
-        bk.sum += y.booked || 0;
-        if (y.year === 1 && y.bookedAsRecommended) bk.firstSame += 1;
-        ht.spun += y.spun || 0;
-        ht.hits += y.hits || 0;
-        ht.boost += y.hitBoost || 0;
-        ht.played += y.hitsPlayed || 0;
-        ht.playedBoost += y.hitBoostPlayed || 0;
-        if (y.bookingsMoved) pr.moved += 1;
-        if (y.bookingsReleased) pr.released += 1;
-        pr.surges += y.surges || 0;
-        pr.surgesBooked += y.surgesBooked || 0;
-        if (y.surgesToInvite) pr.invite += 1;
-        if (y.retires) fw.years += 1;
-        if (y.lastStagesBooked || y.lastStagesInvited) fw.last += 1;
-        if (y.lastStagesBooked) fw.lastBooked += 1;
-        if (y.lastStagesInvited) fw.lastInvited += 1;
-        fw.booked += y.retiresBooked || 0;
-        fw.away += y.retiresAway || 0;
-        fw.free += (y.retires || 0) - (y.retiresBooked || 0);
-        fw.invited += y.lastStagesInvited || 0;
-        if (y.suspendedBefore || y.suspendedAfter) sp.years += 1;
-        if (y.suspendedBefore) sp.before += 1;
-        if (y.suspendedAfter) sp.after += 1;
-        if (y.sponsorsBroken) brokenYears += 1;
-        sc.cutOpened += y.cutOpened || 0;
-        sc.cutSinger += y.cutSingerOffered || 0;
-      }
-    }
+    const all = rows.flatMap((r) => r.yearRows);
+    const years = all.length;
     const per = (x, d) => (d ? x / d : 0);
+    const total = (list, of) => list.reduce((a, y) => a + (of(y) || 0), 0);
+    const count = (of) => all.filter(of).length;
+    const rate = (of) => per(count(of), years); // その年の割合
+    const avg = (of) => per(total(all, of), years); // 1年あたり
+    const least = (list) => list.reduce((a, x) => Math.min(a, x), Infinity);
+    const most = (list) => list.reduce((a, x) => Math.max(a, x), -Infinity);
+    const sum = (of) => total(all, of);
+    const first = all.filter((y) => y.year === 1);
+    const staged = all.filter((y) => y.leftAtStage !== null);
+    const rival = all.map((y) => y.rivalTop);
+    const rivalTopMean = avg((y) => y.rivalTop);
+    const sizes = all.map((y) => y.rosterSize).filter(Number.isFinite);
+    const subs = all.flatMap((y) => y.subCandidates || []); // 降板ごとの、代役の候補の人数
+    const subWant = Dopa.config.trouble.substitute.candidates;
     const rankDist = {};
-    for (const k of ranks) rankDist[k] = per(rankCount[k], t.years);
-    const rivalTopMean = per(rv.sum, t.years);
+    for (const { key } of Dopa.config.finalRanks) rankDist[key] = rate((y) => y.rank === key);
     return {
       n,
-      years: t.years,
-      dropoutYearRate: per(t.dropout, t.years),
-      decidedAtLastRate: per(t.decided, t.years),
-      avgRatingMean: per(t.rating, t.years),
-      survive5Rate: per(survive, n),
-      yearSecondsMax: secondsMax,
-      unfinished,
-      // 予算まわり（D-025。T-117 から不変条件 I6・I7。balanced の行で測る。tools/sim.mjs）
-      cutYearRate: per(t.cut, t.years),
-      richYearRate: per(t.rich, t.years),
-      // 参考（不変条件ではない。前借りは目安 5% 以下＝D-025）
-      borrowYearRate: per(t.borrow, t.years),
-      metRate: per(t.met, t.years),
-      rivalWinRate: per(t.rivalWin, t.years),
+      years,
+      dropoutYearRate: rate((y) => y.dropout),
+      decidedAtLastRate: rate((y) => y.decidedAtLast),
+      avgRatingMean: avg((y) => y.avgRating),
+      survive5Rate: per(rows.filter((r) => r.years >= c.surviveYears).length, n),
+      yearSecondsMax: Math.max(0, most(all.map((y) => y.seconds))),
+      unfinished: rows.filter((r) => r.ended === 'cap').length,
+      // 予算まわり（D-025。T-117 から不変条件 I6・I7。balanced の行で測る。tools/sim.mjs）。潤沢な年：演出の発注を開いたときの残りで、演出を全部買える（その年の代金で。T-721）
+      cutYearRate: rate((y) => y.cut),
+      richYearRate: rate((y) => y.leftAtStage !== null && y.leftAtStage >= y.stageAll - 1e-9),
+      // ここから参考（不変条件ではない）。前借りは目安 5% 以下＝D-025
+      borrowYearRate: rate((y) => y.borrowed),
+      metRate: rate((y) => y.met),
+      rivalWinRate: rate((y) => y.rivalDiff > 0),
       rankDist,
-      boomYearRate: per(u.boom, t.years),
-      scandalYearRate: per(u.scandal, t.years),
-      guestYearRate: per(u.guest, t.years),
-      declineRate: per(u.declines, u.offers),
-      // 参考（docs/api.md 9.5節の stats に足したもの。T-112）
-      yearsMean: per(yearsSum, n),
-      firstYearRatingMean: per(t.firstRating, t.firstCount),
-      yearSecondsMean: per(u.seconds, t.years),
-      guestInviteRate: per(u.guestInvited, t.years),
-      leftAtStageMean: per(u.leftAtStage, u.leftCount),
-      heavyPerYear: per(u.heavy, t.years),
-      // 参考（T-117。D-026）：他局トップの平均（yearRow.rivalTop）の、すべての年の平均・標準偏差（母標準偏差）・最小・最大。
-      // 年 Y の他局はシードと年だけで決まるので、標準偏差は「年ごと（とシードごと）の他局の強さのばらつき」。年がなければ 0
+      boomYearRate: rate((y) => y.boom),
+      scandalYearRate: rate((y) => y.scandal),
+      guestYearRate: rate((y) => y.guestOffered),
+      declineRate: per(sum((y) => y.declines), sum((y) => y.offers)),
+      // T-112
+      yearsMean: per(total(rows, (r) => r.years), n),
+      firstYearRatingMean: per(total(first, (y) => y.avgRating), first.length),
+      yearSecondsMean: avg((y) => y.seconds),
+      guestInviteRate: rate((y) => y.guestInvited),
+      leftAtStageMean: per(total(staged, (y) => y.leftAtStage), staged.length),
+      heavyPerYear: avg((y) => y.heavyTroubles),
+      // T-117（D-026）：他局トップの平均（yearRow.rivalTop）の、すべての年の平均・標準偏差（母標準偏差）・最小・最大。
+      // 年 Y の他局はシードと年だけで決まるので、標準偏差は「年ごと（とシードごと）の他局の強さのばらつき」
       rivalTopMean,
-      rivalTopSd: t.years ? Math.sqrt(Math.max(0, per(rv.sq, t.years) - rivalTopMean * rivalTopMean)) : 0,
-      rivalTopMin: t.years ? rv.min : 0,
-      rivalTopMax: t.years ? rv.max : 0,
-      // 参考（T-151。D-042）：勇退を選べる年 ÷ すべての年、勇退を選べる年が1回でもあったプレイ ÷ プレイの数。
-      // 2つの AI は勇退しないので、retireRunRate は「最初に選べた年に勇退する人なら、勇退で終わる割合」と読む。不変条件にしない
-      retireYearRate: per(retireYears, t.years),
-      retireRunRate: per(retireRuns, n),
-      // 参考（T-602。D-066。15.1）：年の始めの顔ぶれの人数（すべての年の平均・最小・最大）と、ジャンルごとの人数の平均（config.genres の並び）。
+      rivalTopSd: Math.sqrt(Math.max(0, avg((y) => y.rivalTop * y.rivalTop) - rivalTopMean * rivalTopMean)),
+      rivalTopMin: years ? least(rival) : 0,
+      rivalTopMax: years ? most(rival) : 0,
+      // T-151（D-042）：勇退を選べる年 ÷ すべての年、勇退を選べる年が1回でもあったプレイ ÷ プレイの数。
+      // 2つの AI は勇退しないので、retireRunRate は「最初に選べた年に勇退する人なら、勇退で終わる割合」と読む
+      retireYearRate: rate((y) => y.canRetire),
+      retireRunRate: per(rows.filter((r) => r.yearRows.some((y) => y.canRetire)).length, n),
+      // T-602（D-066。15.1）：年の始めの顔ぶれの人数（すべての年の平均・最小・最大）と、ジャンルごとの人数の平均（config.genres の並び）。
       // 代役の候補が0人の降板・substitute.candidates 人に満たない降板の割合（分母は降板の回数）。ケチ進行を開いたときに
-      // 「安い歌手に替える」が出せた割合（分母は開いた回数）。年がなければ 0。不変条件にしない
-      rosterSizeMean: per(ro.sum, t.years),
-      rosterSizeMin: t.years ? ro.min : 0,
-      rosterSizeMax: t.years ? ro.max : 0,
-      rosterGenreMean: ro.genres.map((x) => per(x, t.years)),
-      subZeroRate: per(sc.zero, sc.troubles),
-      subShortRate: per(sc.short, sc.troubles),
-      cutSingerRate: per(sc.cutSinger, sc.cutOpened),
-      // 参考（T-703。docs/api.md 12.7）：声がけした枠の数（1年あたり。0〜6）、1年目の声がけがおすすめと全部同じだったプレイの割合
-      // （分母は1年目の年の数）。不変条件にしない
-      bookedMean: per(bk.sum, t.years),
-      bookedSameFirstRate: per(bk.firstSame, t.firstCount),
-      // 参考（T-716。docs/api.md 12.9）：1年に当たった組の数（回した組のうち何割か）と上乗せの合計（%ポイント）、そのうち本番で歌った分
-      // （活動自粛・来ない引退・降板で消えた分を引いたもの）。不変条件にしない
-      hitsMean: per(ht.hits, t.years),
-      hitRate: per(ht.hits, ht.spun),
-      hitBoostMean: per(ht.boost, t.years),
-      hitsPlayedMean: per(ht.played, t.years),
-      hitBoostPlayedMean: per(ht.playedBoost, t.years),
-      // 参考（T-704。docs/api.md 12.3・12.7）：声がけした歌手の枠を動かした年・声がけを外した年の割合、急上昇の回数（1年あたり）、
-      // 急上昇した歌手が声がけ済みだった割合（分母は急上昇の回数）、打診の前に声がけしていない歌手が急上昇した年の割合。不変条件にしない
-      movedYearRate: per(pr.moved, t.years),
-      releasedYearRate: per(pr.released, t.years),
-      surgeMean: per(pr.surges, t.years),
-      surgeBookedRate: per(pr.surgesBooked, pr.surges),
-      surgeInviteYearRate: per(pr.invite, t.years),
-      // 参考（T-705。docs/api.md 12.4・12.7）：引退宣言のある年（目安 30〜40%。企画書16.7）、ラストステージになった年（どちらか・声がけした歌手・打診で
-      // 呼んだ歌手）、声がけ済みで宣言した歌手のうち来なかった割合、声がけなしで宣言した歌手のうちラストステージになった割合。不変条件にしない
-      retireAnnounceYearRate: per(fw.years, t.years),
-      lastStageYearRate: per(fw.last, t.years),
-      lastStageBookedYearRate: per(fw.lastBooked, t.years),
-      lastStageInvitedYearRate: per(fw.lastInvited, t.years),
-      retireAwayRate: per(fw.away, fw.booked),
-      retireInviteRate: per(fw.invited, fw.free),
-      // 参考（T-706。docs/api.md 12.4 (x1)・12.7）：活動自粛のあった年（どちらか・打診の前・打診のあと）。打診のあとの年は降板の年（dropoutYearRate）にも
-      // 入る（D-074 (b10)）。不変条件にしない
-      suspendYearRate: per(sp.years, t.years),
-      suspendBeforeYearRate: per(sp.before, t.years),
-      suspendAfterYearRate: per(sp.after, t.years),
-      // 参考（T-707。docs/api.md 12.5・12.7）：スポンサーの縛りを破って降りられた年（balanced の目安 5% 以下）。不変条件にしない
-      brokenYearRate: per(brokenYears, t.years),
+      // 「安い歌手に替える」が出せた割合（分母は開いた回数）
+      rosterSizeMean: per(total(sizes, (x) => x), years),
+      rosterSizeMin: years ? least(sizes) : 0,
+      rosterSizeMax: years ? most(sizes) : 0,
+      rosterGenreMean: Dopa.config.genres.map((g, i) => avg((y) => y.rosterGenres && y.rosterGenres[i])),
+      subZeroRate: per(subs.filter((k) => k === 0).length, subs.length),
+      subShortRate: per(subs.filter((k) => k < subWant).length, subs.length),
+      cutSingerRate: per(sum((y) => y.cutSingerOffered), sum((y) => y.cutOpened)),
+      // T-703（docs/api.md 12.7）：声がけした枠の数（1年あたり。0〜6）、1年目の声がけがおすすめと全部同じだったプレイの割合（分母は1年目の年の数）
+      bookedMean: avg((y) => y.booked),
+      bookedSameFirstRate: per(first.filter((y) => y.bookedAsRecommended).length, first.length),
+      // T-716（docs/api.md 12.9）：1年に当たった組の数（回した組のうち何割か）と上乗せの合計（%ポイント）、そのうち本番で歌った分
+      // （活動自粛・来ない引退・降板で消えた分を引いたもの）
+      hitsMean: avg((y) => y.hits),
+      hitRate: per(sum((y) => y.hits), sum((y) => y.spun)),
+      hitBoostMean: avg((y) => y.hitBoost),
+      hitsPlayedMean: avg((y) => y.hitsPlayed),
+      hitBoostPlayedMean: avg((y) => y.hitBoostPlayed),
+      // T-704（docs/api.md 12.3・12.7）：声がけした歌手の枠を動かした年・声がけを外した年の割合、急上昇の回数（1年あたり）、
+      // 急上昇した歌手が声がけ済みだった割合（分母は急上昇の回数）、打診の前に声がけしていない歌手が急上昇した年の割合
+      movedYearRate: rate((y) => y.bookingsMoved),
+      releasedYearRate: rate((y) => y.bookingsReleased),
+      surgeMean: avg((y) => y.surges),
+      surgeBookedRate: per(sum((y) => y.surgesBooked), sum((y) => y.surges)),
+      surgeInviteYearRate: rate((y) => y.surgesToInvite),
+      // T-705（docs/api.md 12.4・12.7）：引退宣言のある年（目安 30〜40%。企画書16.7）、ラストステージになった年（どちらか・声がけした歌手・打診で
+      // 呼んだ歌手）、声がけ済みで宣言した歌手のうち来なかった割合、声がけなしで宣言した歌手のうちラストステージになった割合
+      retireAnnounceYearRate: rate((y) => y.retires),
+      lastStageYearRate: rate((y) => y.lastStagesBooked || y.lastStagesInvited),
+      lastStageBookedYearRate: rate((y) => y.lastStagesBooked),
+      lastStageInvitedYearRate: rate((y) => y.lastStagesInvited),
+      retireAwayRate: per(sum((y) => y.retiresAway), sum((y) => y.retiresBooked)),
+      retireInviteRate: per(sum((y) => y.lastStagesInvited), sum((y) => (y.retires || 0) - (y.retiresBooked || 0))),
+      // T-706（docs/api.md 12.4 (x1)・12.7）：活動自粛のあった年（どちらか・打診の前・打診のあと）。打診のあとの年は降板の年（dropoutYearRate）にも入る（D-074 (b10)）
+      suspendYearRate: rate((y) => y.suspendedBefore || y.suspendedAfter),
+      suspendBeforeYearRate: rate((y) => y.suspendedBefore),
+      suspendAfterYearRate: rate((y) => y.suspendedAfter),
+      // T-707（docs/api.md 12.5・12.7）：スポンサーの縛りを破って降りられた年（balanced の目安 5% 以下）
+      brokenYearRate: rate((y) => y.sponsorsBroken),
     };
   };
 

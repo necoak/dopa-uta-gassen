@@ -422,7 +422,8 @@ test('(v7) longNames：同じシードなら名前のほかの state（数値・
 });
 
 test('(v7) longNames：同じ操作の並びなら、名前のほかは longNames なしと同じ結果（1年目の終わりまで。名前の入る文を除く）', () => {
-  for (const seed of [1, 2, 3]) {
+  // デビューする歌手の名前が、長くした名前とたまたま重なるシードは使えない（引き直すので、同じ名前の流れから引く持ち味もずれる。T-617 から。60シードに2つ。いまは 2 と 10）
+  for (const seed of [1, 3, 4]) {
     let a = U.create({ seed });
     let b = U.create({ seed, longNames: true });
     for (let i = 0; i < 4000 && a.year === 1; i += 1) {
