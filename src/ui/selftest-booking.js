@@ -1,6 +1,6 @@
 // 画面 booking（出演交渉。T-737）と、歌手選びの共通部品（src/ui/pick.js）の自己テスト。検査用の1枚 dist/index.test.html にだけ入る。
 // シートの確かめ（6U2・6U4）は selftest-singer.js、降りる会社の箱と2回押しは selftest-binds.js が見る。
-// 数を決め打ちしない：札の理由・★・光る行・数・見込みは、どれも view と Dopa.engine.board の値と比べる（見込みは null でもよい）。
+// 数を決め打ちしない：札の理由・★・光る行・数・見込みは、どれも view と Dopa.engine.board の値と比べる。
 // 操作を出す項目は、終わったら state と見せ方（スロットの途中・差）を元に戻す
 (function () {
   'use strict';
@@ -84,17 +84,17 @@
   var WANT = {
     fest: function (c) { return 'フェス' + c.fest.rank + '位 ' + c.fest.crowd + '万人'; },
     pact: function (c) { return '協賛' + (c.pact ? '外すと −' + c.pact.add + '億' : '—'); },
-    genre: function (c, s) { return '曲' + (s.genreCard || findBy(Dopa.config.genres, 'key', s.genre).card); },
+    genre: function (c, s) { return '曲' + findBy(Dopa.config.genres, 'key', s.genre).card; },
     gens: function (c) { return '世代' + (!c.gens ? '—' : c.gens.from === c.gens.to ? c.gens.to + '代' : c.gens.from + '〜' + c.gens.to + '代'); },
     cost: function (c) { return '値段' + c.cost.toFixed(1) + '億'; },
-    rating: function (c) { return '予想' + (typeof c.rating !== 'number' ? '—' : (c.boost ? '話題で' : '') + c.rating.toFixed(1) + '%'); },
+    rating: function (c) { return '予想' + (c.boost ? '話題で' : '') + c.rating.toFixed(1) + '%'; },
     hit: function (c) { return '当たり' + (c.prob ? Math.round(c.prob * 100) + '%で' + plus(c.value) : 'なし'); },
     reply: function (c) { return '返事' + (c.reply === 100 ? '必ず受ける' : (c.held ? '保留中 ' : '') + c.reply + '%' + (c.held ? '' : 'で受ける')); },
   };
   // 札 n が、歌手 s・view の札 c・項目 items と同じか。悪ければその文
   function cardProblem(n, s, c, items) {
     var x = s.name + ' の';
-    var r = c.reason || { text: '—', star: false, lit: [] };
+    var r = c.reason;
     if (n.getAttribute('data-singer') !== s.id || n.querySelector('.pk-nm').textContent !== s.name) return x + '名前が違う';
     var why = n.querySelector('.pk-why');
     if (why.textContent !== (r.star ? '★' : '') + r.text) return x + '理由が「' + why.textContent + '」';
@@ -104,7 +104,7 @@
     if (lines.map(function (y) { return y.getAttribute('data-item'); }).join() !== items.join()) return x + '項目が ' + lines.length;
     for (var m = 0; m < lines.length; m++) {
       var key = items[m];
-      if (WANT[key] && lines[m].textContent !== WANT[key](c, s)) return x + key + ' が「' + lines[m].textContent + '」（「' + WANT[key](c, s) + '」のはず）';
+      if (lines[m].textContent !== WANT[key](c, s)) return x + key + ' が「' + lines[m].textContent + '」（「' + WANT[key](c, s) + '」のはず）';
       var lit = r.lit.indexOf(key) >= 0;
       if (lit !== lines[m].classList.contains('hl') || lit === (getComputedStyle(lines[m]).backgroundColor === 'rgba(0, 0, 0, 0)')) return x + key + ' の光り方が reason.lit と違う';
     }
@@ -115,7 +115,7 @@
   ui.registerSelfTest('booking：行と札が view の並びで、名前・理由・items の全項目・選択が view と同じ。色が付くのは理由と reason.lit の行だけ（★は金色と「★」）', function (ctx) {
     var v = view();
     var b = v.booking;
-    var items = b.items.filter(function (k) { return k !== 'rookie'; });
+    var items = b.items;
     var rows = all(ctx.root, '[data-row]');
     if (rows.map(function (n) { return n.getAttribute('data-row') + n.querySelectorAll('.pk-card').length; }).join() !== b.rows.map(function (r) { return r.key + r.cards.length; }).join()) return '行が view と違う';
     var stars = 0;
@@ -255,13 +255,12 @@
         box().scrollTop = 0;
         if (at() !== first) return id + ' を押すと、どこかが動いた';
         var now = run.chance();
-        var d = before === null || now === null ? 0 : now - before;
-        var text = '目標に届く見込み ' + (now === null ? '—' : now + '%') + (d ? (d > 0 ? '+' : '−') + Math.abs(d) : '') + '残り ' + ui.fmt.money(view().booking.leftAfterBreaks);
+        var d = now - before;
+        var text = '目標に届く見込み ' + now + '%' + (d ? (d > 0 ? '+' : '−') + Math.abs(d) : '') + '残り ' + ui.fmt.money(view().booking.leftAfterBreaks);
         if (foot() !== text) return '下の1行が「' + foot() + '」（「' + text + '」のはず）';
         turns++;
       }
-      var board = Dopa.engine.board(ui.app.state);
-      if (run.chance() !== (board && typeof board.chance === 'number' ? board.chance : null)) return '見込みが board と違う';
+      if (run.chance() !== Dopa.engine.board(ui.app.state).chance) return '見込みが board と違う';
       var on = cardsOf(view().booking).filter(function (c) { return c.picked; })[0].singerId;
       var state = ui.app.state;
       node(ctx.root, on).click();
@@ -385,7 +384,7 @@
 
   // 見本が、見せる約束のもの（docs/backlog.md の T-737 の表）を見せているか
   var SHOWS = {
-    swap: function (b, root, on) { return b.round === 'booking' && on.some(function (c) { return !c.reason.star; }) && (run.chance() === null || !!root.querySelector('[data-delta]')); },
+    swap: function (b, root, on) { return b.round === 'booking' && on.some(function (c) { return !c.reason.star; }) && !!root.querySelector('[data-delta]'); },
     free: function (b, root, on, theme) { return b.round === 'booking' && !theme.who && allStar(b); },
     finale: function (b, root, on, theme) { return theme.id === 'finale' && b.rows.every(function (r) { return r.cards.some(function (c) { return c.prob > 0 && c.reason.star; }) === (r.key === 'ootori'); }); },
     'finale-spin': function (b, root) { return b.spins.length === 1 && !!root.querySelector('[data-row="ootori"] [data-state="reach"]'); },

@@ -32,7 +32,6 @@
   var FX = 'reel:offer'; // 返事のリールの演出の名前（ui.motion.log の name・画面の根の data-fx）
   var FREEZE = 1; // 見本 spinning の、回っている途中で止めた字（config.offer.answers の番号）
   var ANSWER_CUE = { accept: 'win', hold: 'stop', decline: 'miss' };
-  var POS_NOTE = ['前半のにぎやかし', '後半のつなぎ']; // 声がけの枠でない行の補足（docs/mock/singer-pick-4.html の字）
   // 返事が出た札（札の上の箱の形と字）
   var ANSWERS = {
     accept: ['win', '◎', '出演決定！'],
@@ -128,20 +127,16 @@
   function replyOf(card, fee) {
     return fee === STANDARD ? card.reply : fee === STAGE ? 100 : Math.round((1 - card.refusal[fee].p) * 100);
   }
-  // 目標に届く見込み（選んだ人に頼んだとき。％の整数。数えられなければ null）
+  // 目標に届く見込み（選んだ人に頼んだとき。％の整数）
   function chance() {
     var v = view();
     var list = current(v);
     var asks = untouched(list) ? [] : list.map(function (x) { return askAction(x.id, x.fee); });
     var key = JSON.stringify(asks);
     if (memo.state !== ui.app.state || memo.key !== key) {
-      var b = Dopa.engine.board(ui.app.state, asks);
-      memo = { state: ui.app.state, key: key, chance: b && typeof b.chance === 'number' ? b.chance : null };
+      memo = { state: ui.app.state, key: key, chance: Dopa.engine.board(ui.app.state, asks).chance };
     }
     return memo.chance;
-  }
-  function diff(a, b) {
-    return a === null || b === null ? null : b - a;
   }
   // 選んだ人がみんな受けたときの残り
   function leftOf(v) {
@@ -155,7 +150,7 @@
     var v = view();
     var before = chance();
     sel.picks[rowOf(v, id).key] = { id: id, fee: fee };
-    sel.delta = diff(before, chance());
+    sel.delta = chance() - before;
   }
   function tap(id, e) {
     if (feeOf(view(), id)) return ui.singerInfo.open(id);
@@ -217,9 +212,7 @@
       if (sel.gone && sel.gone.row === row.key) return sel.gone.text;
       if (sel.fresh[row.key] && !row.filledBy) return sel.fresh[row.key] < row.cards.length ? sel.fresh[row.key] + '枚入れかわった' : '次の候補に入れかわった';
     }
-    if (findBy(Dopa.config.booking.slots, 'key', row.key)) return row.note.split('。')[0];
-    var i = v.offer.rows.filter(function (r) { return !findBy(Dopa.config.booking.slots, 'key', r.key); }).indexOf(row);
-    return POS_NOTE[Math.min(i, POS_NOTE.length - 1)];
+    return row.note.split('。')[0]; // 声がけの枠は、はじめの一文だけ
   }
   function rowNode(v, row, picks) {
     var node = ui.pick.row({ key: row.key, label: row.label, note: noteOf(v, row) }, columns(row).map(function (c) {
@@ -352,7 +345,7 @@
     resetFx();
     fx.chance = was.chance;
     if (!r.shown.length || !ui.motion.active()) {
-      sel.delta = diff(was.chance, chance());
+      sel.delta = chance() - was.chance;
       return ui.route();
     }
     spinOf(r.before, r.shown, 'spin');
@@ -377,7 +370,7 @@
     var before = fx.chance;
     resetFx();
     fx.doneAt = ui.notice.now();
-    sel.delta = diff(before, chance());
+    sel.delta = chance() - before;
     fx.keep = true;
     ui.show('offer');
     fx.keep = false;
@@ -485,7 +478,7 @@
     sel.fresh = freshOf(before, view()); // 行が増えて、ほかの行の札が入れかわることがある
     sel.gone = { row: findBy(before.offer.booked, 'singerId', id).slot, text: '取り消した（違約金 ' + ui.fmt.money(gone.penalty) + '）' };
     sel.broken = broken ? broken.name + 'が撤退（' + ui.fmt.delta(-broken.amount) + '）' : null;
-    sel.delta = diff(was, chance());
+    sel.delta = chance() - was;
     fx.doneAt = ui.notice.now();
     ui.route();
     if (ui.motion.active()) ui.sound.cue('miss');
@@ -730,7 +723,7 @@
   function starsPicked(v) {
     return v.offer.rows.every(function (r) {
       var c = findBy(r.cards, 'singerId', r.recommended);
-      return !!c && !!c.reason && c.reason.star;
+      return !!c && c.reason.star;
     });
   }
   // 頼める札（行・札の並び）
@@ -818,15 +811,19 @@
       gens: function (seed) {
         return seek(seed, 1, function (v) { return weakCount(v) === 2 && starsPicked(v); });
       },
+      // もう全世代に届いている：視点は「あとは数字で」、★は行ごとの数字がいちばんの人（D-095 (1)）。約束も残っていない
+      reached: function (seed) {
+        return seek(seed, 1, function (v) { return !weakCount(v) && !v.offer.eye.text && starsPicked(v); });
+      },
       // ★でない札に替えて、見込みの差が出ている
       picked: function (seed) {
         return seek(seed, 1, function (v) {
           return weakCount(v) > 0 && v.offer.rows.some(function (r) {
             return r.cards.some(function (c) {
-              if (c.singerId === r.recommended || (c.reason && c.reason.star)) return false;
+              if (c.singerId === r.recommended || c.reason.star) return false;
               sel.picks = {};
               choose(c.singerId, STANDARD);
-              return (!!sel.delta || chance() === null) && !subNode(view(), current(view()));
+              return !!sel.delta && !subNode(view(), current(view()));
             });
           });
         });
@@ -943,8 +940,9 @@
         return seek(seed, 1, function (v) {
           askAll(current(v));
           ui.app.events = [];
-          var row = view().offer.rows.filter(function (r) { return !r.filledBy; })[0];
-          return view().offer.rows.length === 2 && !!row && row.cards.some(function (c) { return c.state === 'declined'; }) && !Object.keys(sel.missed).length;
+          var rows = view().offer.rows;
+          var row = rows.filter(function (r) { return !r.filledBy; })[0];
+          return rows.length === 2 && !!row && rows.some(function (r) { return !!r.filledBy; }) && row.cards.some(function (c) { return c.state === 'declined'; }) && !Object.keys(sel.missed).length;
         });
       },
       // 保留の札（もう一度頼める）が残っている
@@ -982,7 +980,7 @@
       // 10月に果たす約束（出演の要求）が残っている
       demand: function (seed) {
         return seek(seed, 1, function (v) {
-          return v.offer.demands.length > 0 && v.offer.demands.every(function (d) { return d.ok && d.count < d.value; }) && allCards(v).some(function (c) { return !!c.reason && c.reason.key === 'needed'; });
+          return v.offer.demands.length > 0 && v.offer.demands.every(function (d) { return d.ok && d.count < d.value; }) && allCards(v).some(function (c) { return c.reason.key === 'needed'; });
         }, skipDemands);
       },
       // 5月・8月・9月の枠を全部空けた年（8行。行の箱を縦に送る）

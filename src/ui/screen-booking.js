@@ -51,10 +51,10 @@
   function screenKey(v) {
     return ui.app.seed + ':' + v.year + ':' + v.booking.round;
   }
-  // 目標に届く見込み（％の整数。数えられなければ null）
+  // 目標に届く見込み（％の整数）
   function chance() {
     if (memo.state !== ui.app.state) memo = { state: ui.app.state, board: Dopa.engine.board(ui.app.state) };
-    return memo.board && typeof memo.board.chance === 'number' ? memo.board.chance : null;
+    return memo.board.chance;
   }
   function diff(a, b) {
     return a === null || b === null ? null : b - a;
@@ -508,7 +508,7 @@
             var c = b.rows[i].cards[k];
             if (c.picked || c.reason.star) continue;
             trySwap(c.singerId);
-            if (sel.delta || chance() === null) return true;
+            if (sel.delta) return true;
             ui.act(ui.findAction('toggleCandidate', 'singerId', was.singerId));
           }
         }

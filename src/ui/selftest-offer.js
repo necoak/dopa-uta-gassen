@@ -1,6 +1,6 @@
 // 画面 offer（10月の打診。T-738）の自己テスト。検査用の1枚 dist/index.test.html にだけ入る。
 // 帯・視点・札・大きさの確かめは、5月〜9月と同じもの（selftest-booking.js の ui.T.pick）を使う。シートの開け閉めと顔（6U2・6U4）は selftest-singer.js、
-// 降りる会社の箱は selftest-binds.js が見る。数を決め打ちしない：どれも view・Dopa.engine.board の値と比べる（まだ null の値でもよい）。
+// 降りる会社の箱は selftest-binds.js が見る。数を決め打ちしない：どれも view・Dopa.engine.board の値と比べる。
 // 操作を出す項目は、終わったら state と見せ方（選び・返事の途中・シート・取り消しの確かめ）を元に戻す
 (function () {
   'use strict';
@@ -130,21 +130,31 @@
   ui.registerSelfTest('offer：札の字が切れず・重ならず、2行の年は 360×640 以上で送らずに全部見える。押せる場所は 44px 以上', function (ctx) {
     return fitProblem(ctx.root) || { ok: true, detail: view().offer.rows.length + '行。箱 ' + ctx.root.querySelector('.pk-rows').clientHeight + 'px' };
   }, ON);
-  ui.registerSelfTest('offer：いちばん長い名前・理由・数・知らせと、数や理由がまだない札（null）でも、字が切れず・詰めすぎず、札の場所が変わらない', function (ctx) {
+  ui.registerSelfTest('offer：いちばん長い名前・理由・数・知らせと、どの視点の文・約束の1行があってもなくても、字が切れず・詰めすぎず、札の場所が変わらない', function (ctx) {
     if (!plain(ctx.root)) return SKIP;
     var names = ui.longestNames();
     var reasons = P.reasons();
+    // 10月の4つの視点（足りない世代は、出うるいちばん長い並び）と、約束の1行のいちばん長い形：出演の要求のある会社、全部
+    var autumn = Dopa.config.booking.autumn;
+    var a = autumn.pledge;
+    var eyes = [autumn.eye, autumn.all, autumn.none, autumn.full].map(function (e) {
+      var fill = function (t) { return t.replace('{gens}', '50・60・70'); };
+      return { lead: fill(e.lead), title: fill(e.title), strong: fill(e.strong) };
+    });
+    var pledge = a.text.replace('{list}', Dopa.config.sponsor.options.reduce(function (o, x) { return o.concat(x.binds); }, []).filter(function (b) { return b.key === 'castCount'; })
+      .map(function (b) { return a.item.replace('{name}', b.short.indexOf('{') < 0 ? b.short : b.label).replace('{n}', b.value); }).join(a.sep));
     return restoring(function () {
       var tops = function () { return all(ctx.root, '.pk-card').map(function (n) { var q = n.getBoundingClientRect(); return [q.left, q.top, q.width, q.height].map(Math.round).join('/'); }).join(); };
       var first = tops();
-      for (var i = -1; i < Math.ceil(reasons.length / 6); i++) {
+      for (var i = 0; i < Math.ceil(reasons.length / 6); i++) {
         var bad = ui.withView(function (v) {
           v.singers.forEach(function (s, k) { s.name = k % 2 ? names.made : names.roster[k % names.roster.length]; });
           v.offer.demands = Dopa.config.sponsor.options.filter(function (o) { return o.binds.some(function (b) { return b.key === 'castCount'; }); }).slice(0, 1 + (i & 1)).map(function (o) { return { sponsorId: o.id, value: 3, count: 1, ok: false }; });
           v.budget.left = i & 1 ? 0 : v.budget.left;
+          Object.assign(v.offer.eye, eyes[i % eyes.length], { text: i & 1 ? '' : pledge });
           cardsOf(v).forEach(function (c, k) {
-            var y = reasons[(Math.max(i, 0) * 6 + k) % reasons.length];
-            Object.assign(c, i < 0 ? { reason: null, rating: null, gens: null } : { reason: { key: 'x', text: y.text, star: y.star, lit: v.offer.items.slice() }, rookie: true, gens: { from: '10', to: '70' }, boost: 1, reply: 98 });
+            var y = reasons[(i * 6 + k) % reasons.length];
+            Object.assign(c, { reason: { key: 'x', text: y.text, star: y.star, lit: v.offer.items.slice() }, rookie: true, gens: { from: '10', to: '70' }, boost: 1, reply: 98 });
             if (isOpen(c)) c.state = i & 1 ? c.state : 'held';
           });
         }, function () {
@@ -168,9 +178,8 @@
     var left = picks.reduce(function (a, x) { return Dopa.money.round(a - amountOf(findBy(cardsOf(v), 'singerId', x.id), x.fee)); }, v.budget.left);
     var asks = same ? [] : picks.map(function (x) { return x.fee === 'stage' ? act('offerFarewellStage', { singerId: x.id }) : offerOf(x.id, x.fee); });
     var b = Dopa.engine.board(ui.app.state, asks);
-    var now = b && typeof b.chance === 'number' ? b.chance : null;
     var d = run.delta();
-    var text = '目標に届く見込み ' + (now === null ? '—' : now + '%') + (d ? (d > 0 ? '+' : '−') + Math.abs(d) : '') + '残り ' + ui.fmt.money(left);
+    var text = '目標に届く見込み ' + b.chance + '%' + (d ? (d > 0 ? '+' : '−') + Math.abs(d) : '') + '残り ' + ui.fmt.money(left);
     if (ui.T.text(root, '.pk-st') !== text) return '下の1行が「' + ui.T.text(root, '.pk-st') + '」（「' + text + '」のはず）';
     var go = primary(root);
     if (go.disabled !== !!ui.singerInfo.openId()) return '主ボタンの押せる／押せないが違う';
@@ -217,7 +226,7 @@
         var was = run.chance();
         node(ctx.root, id).click();
         if (!findBy(run.picks(), 'id', id)) return '押しても選ばれない';
-        if (was !== null && run.chance() !== null && run.delta() !== run.chance() - was) return '見込みの差が ' + run.delta() + '（' + was + ' → ' + run.chance() + '）';
+        if (run.delta() !== run.chance() - was) return '見込みの差が ' + run.delta() + '（' + was + ' → ' + run.chance() + '）';
         var bad = footProblem(ctx.root) || (turns ? null : rowsProblem(ctx.root));
         if (bad) return bad;
         if (JSON.stringify(places(ctx.root)) !== at) return '選んだら札の場所が動いた';
@@ -649,9 +658,10 @@
     return cardsOf(v).some(fn);
   }
   var SHOWS = {
+    reached: function (v) { return !weak(v) && !v.offer.canProceed && !v.offer.eye.text && run.picks().every(function (p) { return findBy(cardsOf(v), 'singerId', p.id).reason.star; }); },
     gens: function (v) { return weak(v) === 2 && run.picks().every(function (p) { return findBy(cardsOf(v), 'singerId', p.id).reason.star; }); },
-    picked: function () { return run.picks().some(function (p) { return !p.same; }) && (run.chance() === null || !!run.delta()); },
-    declined: function (v) { return !v.offer.canProceed && has(v, function (c) { return c.state === 'declined'; }) && has(v, function (c) { return c.state === 'cast'; }); },
+    picked: function () { return run.picks().some(function (p) { return !p.same; }) && !!run.delta(); },
+    declined: function (v) { return !v.offer.canProceed && has(v, function (c) { return c.state === 'declined'; }) && has(v, function (c) { return c.state === 'cast'; }) && has(v, function (c) { return c.state === 'passed'; }); },
     held: function (v) { return has(v, function (c) { return c.state === 'held'; }); },
     fresh: function (v, root) { return root.querySelector('.pk-rows').textContent.indexOf('入れかわった') >= 0; },
     demand: function (v) { return v.offer.demands.some(function (d) { return d.count < d.value; }) && has(v, function (c) { return c.reason.key === 'needed'; }); },
