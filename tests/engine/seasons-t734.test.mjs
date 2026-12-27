@@ -340,7 +340,10 @@ test('(7) 流行りの引き方：合う人のいる種類だけから。去年�
 
 test('(8) 本筋の乱数：1年目は 5/26 の proceed の前まで、T-730 の終わりと同じ state（足した項目・替えた文のほか）。夏フェス・流行り・候補を決めても、本筋の位置が動かない', () => {
   const want = JSON.parse(readFileSync(new URL('./fixtures/t730-may.json', import.meta.url), 'utf8')); // 57cf1a2（T-730 の終わり）で、同じ歩き方をして取った
-  for (const [seed, print] of Object.entries(want)) assert.deepEqual(plain(mayPrint(D, toMay(D, Number(seed)))), print, `seed ${seed}`);
+  const old = loadEngine(); // 値だけ T-730 の終わりに戻したエンジン（T-739 で変えた、5/26 までの state に入る値）
+  old.config.producer.targetStart = 34;
+  old.config.sponsor.options.find((o) => o.id === 's1').binds[0].value = 2;
+  for (const [seed, print] of Object.entries(want)) assert.deepEqual(plain(mayPrint(old, toMay(old, Number(seed)))), print, `seed ${seed}`);
   // その日に入る前と後で乱数の位置が同じ：前の日から1歩で開くように日だけを進めた state で見る
   for (let seed = 1; seed <= 20; seed += 1) {
     let s = E.create({ seed });
@@ -435,7 +438,7 @@ test('(10) ★：5月は企画ごとの決まり、8月は1位と推し、9月�
           next: (l) => l.filter((c) => c.s.appearances < config.tiers[1].minAppearances),
           finale: (l) => max((c) => c.value)(l.filter((c) => r.key === 'ootori' && c.prob >= 0.5)),
           longshot: (l) => l.filter((c) => c.tier === 'longshot'),
-          open: max((c) => -c.cost),
+          open: max((c) => c.prob), // T-739：いちばん安い札 → いちばん当たりやすい札
           all: max((c) => c.prob),
           rivalry: max((c) => c.s.stability),
           set: (l) => l.filter((c) => ['enka', 'kayo', 'y20', 'now'].includes(c.s.genre)).slice(0, 1),

@@ -603,9 +603,9 @@ test('打診：balanced は世代が偏った状況で、足りない世代に�
   const weight = (x) => x.popularity * w.popularity + x.skill * w.skill + x.buzz * w.buzz;
   const fillOf = (reach, cover) => reach.reduce((a, r, g) => a + r / (1 + cover[g]), 0);
   let tested = 0;
-  for (let seed = 1; seed <= 12 && tested < 3; seed += 1) {
+  for (let seed = 1; seed <= 40 && tested < 3; seed += 1) {
     const st = stateAt(seed, 'balanced', 'offer');
-    if (!st) continue;
+    if (!st || Dopa.binds.lacks(st).length) continue; // まだ足りない出演の要求があると、世代より先に約束の人を選ぶ（T-739 で s1 の要求が3組になり、増えた）
     // 4人以上決まったところまで balanced で進める
     let s = st;
     for (let i = 0; i < 200 && s.phase === 'offer' && s.cast.length < 4; i += 1) s = U.apply(s, S.decide(s, 'balanced')).state;

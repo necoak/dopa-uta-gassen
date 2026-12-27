@@ -84,9 +84,10 @@ function policy(acts) {
 // 7組：朱組 294・銀組 86・引き分け 20 シード。前のシード 8組 { shu: 1, gin: 2, draw: 45 }・7組 { shu: 4, gin: 1, draw: 2 }
 // T-735（D-096 (3)。おまかせがおすすめの人に頼むようになった）で同じ探し方で探し直した：8組：朱組 177・銀組 182・引き分け 41 シード。7組：朱組 272・銀組 104・引き分け 24 シード。
 // 前のシード 8組 { shu: 1, gin: 2, draw: 11 }・7組 { shu: 1, gin: 3, draw: 4 }
+// T-739（値と D-097）で同じ探し方で探し直した：8組の朱組だけ 3 → 4
 const FULL = config.cast.perTeam * 2;
 const WINNER_SEEDS = {
-  [FULL]: { shu: 3, gin: 1, draw: 2 },
+  [FULL]: { shu: 4, gin: 1, draw: 2 },
   [FULL - 1]: { shu: 2, gin: 1, draw: 7 },
 };
 

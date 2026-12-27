@@ -235,7 +235,7 @@ test('(4) 当たった歌手の時間だけ、自局の数字が札の数字の�
   const E = QUIET.engine;
   let lacking = 0;
   let checked = 0;
-  for (let seed = 1; seed <= 36; seed += 1) { // T-734：12 → 36（10月のおまかせが足りない世代を埋めるので、取りこぼしの残る年が減った）
+  for (let seed = 1; seed <= 120; seed += 1) { // T-734：12 → 36、T-739：36 → 120（10月のおまかせが足りない世代を埋めるので、取りこぼしの残る年が減った）
     // T-729：おすすめは世代の穴を空けにくいので、3回とも段ごとに選んで、取りこぼしのある年も作る
     const s = run(columnYear(seed, E, ['favorite', 'rival', 'longshot'][seed % 3]), (x) => x.phase === 'show', E);
     const factor = QUIET.show.shortfallFactor(s);
