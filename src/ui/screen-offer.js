@@ -153,13 +153,14 @@
     sel.delta = chance() - before;
   }
   function tap(id, e) {
-    if (feeOf(view(), id)) return ui.singerInfo.open(id);
+    if (feeOf(view(), id)) return ui.pick.twice(id, e) ? undefined : ui.singerInfo.open(id);
     keepScroll();
     choose(id, STANDARD);
     if (ui.motion.active()) ui.sound.cue('stop');
     sel.just = ui.motion.active() && !ui.motion.reduced() ? id : null;
     ui.show('offer');
     sel.just = null;
+    ui.pick.chose(id);
     if (e && !(e.detail > 0)) {
       var b = document.querySelector('.offer [data-singer="' + id + '"]');
       if (b) b.focus({ preventScroll: true });

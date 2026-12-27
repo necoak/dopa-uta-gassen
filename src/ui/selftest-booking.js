@@ -110,7 +110,7 @@
     }
     if (n.querySelectorAll('.pk-in.hl').length > 2) return x + '光る項目が3つ以上'; // D-098 (1)
     var badge = n.querySelector('.pk-new');
-    var mark = c.rookie ? 'rookie' : s.retiring ? 'retiring' : null;
+    var mark = s.retiring ? 'retiring' : c.rookie ? 'rookie' : null; // D-101 (1)
     return (badge ? badge.getAttribute('data-item') : null) !== mark || (badge && badge.classList.contains('hl') !== r.lit.indexOf(mark) >= 0) ? x + '「初出場」「引退」の印が違う' : null;
   }
   ui.registerSelfTest('booking：行と札が view の並びで、名前・理由・items の全項目・選択が view と同じ。色が付くのは理由と reason.lit の行だけ（★は金色と「★」）', function (ctx) {
@@ -188,7 +188,7 @@
     return r.bad || { ok: true, detail: r.detail };
   }, ON);
 
-  ui.T.pick = { top: topProblem, card: cardProblem, fit: fitProblem, reasons: reasonTexts };
+  ui.T.pick = { top: topProblem, card: cardProblem, fit: fitProblem, reasons: reasonTexts, twice: twiceProblem };
 
   // 札に出うる理由の文（{…} は、いちばん長い形で埋める）：[{ star, text }]
   function reasonTexts() {
@@ -278,6 +278,42 @@
       if (at() !== first) return '枠を空けると、どこかが動いた';
       return { ok: true, detail: turns + '枚を入れ替え・1枠を空けた' };
     });
+  }, ON);
+
+  // D-101 (1)：どちらでもある人・片方だけの人の印（5月〜10月の札は、どれも ui.pick.card）
+  ui.registerSelfTest('booking：札の隅の印は1つで、今年で引退する人は初出場でも「引」', function () {
+    var v = view();
+    var c = cardsOf(v.booking)[0];
+    var s = findBy(v.singers, 'id', c.singerId);
+    var got = [[true, true], [true, false], [false, true], [false, false]].map(function (x) {
+      s.retiring = x[0];
+      c.rookie = x[1];
+      return all(ui.pick.card(v, c, v.booking.items, {}), '.pk-new').map(function (n) { return n.textContent; }).join('＋');
+    }).join('・');
+    return got === '引退・引退・初出場・' ? { ok: true, detail: got } : '印が「' + got + '」';
+  }, ON);
+
+  // D-101 (3)：id の札を選んだ直後の二度押しでは「くわしく」を開かない（指とマウス。キーボードは妨げない）。悪ければその文。5月〜10月で同じ
+  function twiceProblem(root, id) {
+    var guard = ui.notice.tapGuardMs;
+    var card = function () { return root.querySelector('.pk-card[data-singer="' + id + '"]'); };
+    tapAt(card(), performance.now(), 0);
+    if (card().getAttribute('aria-pressed') !== 'true') return '押しても選ばれない';
+    var state = JSON.stringify(ui.app.state);
+    var at = ui.pick.choseAt();
+    [1, guard - 1].forEach(function (ms) { tapAt(card(), at, ms); });
+    if (ui.singerInfo.openId()) return '選んだ直後の二度押しで「くわしく」が開いた';
+    if (card().getAttribute('aria-pressed') !== 'true' || JSON.stringify(ui.app.state) !== state) return '二度押しで選びが変わった';
+    card().click(); // キーボード（detail が 0）
+    if (ui.singerInfo.openId() !== id) return 'キーボードでも開かない';
+    ui.singerInfo.close();
+    tapAt(card(), at, guard);
+    return ui.singerInfo.openId() === id ? null : '守りが明けても開かない';
+  }
+  ui.registerSelfTest('booking：札を選んだ直後（' + ui.notice.tapGuardMs + 'ms まで）の二度押しでは「くわしく」が開かず、守りが明ければ・キーボードなら開く', function (ctx) {
+    var other = picking(ctx) && cardsOf(view().booking).filter(function (c) { return !c.picked; })[0];
+    if (!other) return SKIP;
+    return restoring(function () { return twiceProblem(ctx.root, other.singerId) || { ok: true, detail: other.singerId }; });
   }, ON);
 
   ui.registerSelfTest('booking：約束を守れなくなる選び方・残りが0を割る選び方では、主ボタンの中に知らせが出て、切れずに見える', function (ctx) {

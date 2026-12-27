@@ -198,6 +198,50 @@
     return bad || { ok: true, detail: '増えた行 ' + MORE };
   }, { screen: 'year' });
 
+  var LONG_STORY = 'この先は全文でだけ読める字。約束の中身や、上がった数字のわけが続く';
+  // D-101 (2)：真ん中・いちばん下まで送って、読んでいた行か、見えている月の見出しを押すと、読んでいた行の全文が箱の中に見える。同じ点をもう一度押しても同じ
+  ui.registerSelfTest('年の進行：年表を送って読んでいるとき、行でも月の見出しでも、押すと読んでいた行の全文が箱の中に見える（いちばん下でも）', function (ctx) {
+    if (ctx.params.preset !== 'daily' && ctx.params.preset !== 'full') return { ok: true, detail: '年表の長い見本（daily・full）で見る' };
+    var taps = 0;
+    var bad = null;
+    var run = function () {
+      var list = ctx.root.querySelector('.feed');
+      var full = list.classList.contains('detail');
+      if (full) list.click(); // 短い形から
+      var box = function (n) { return n.getBoundingClientRect(); };
+      [0.5, 1].forEach(function (part) {
+        for (var j = 0; !bad; j++) {
+          list.scrollTop = 0;
+          list.scrollTop = (list.scrollHeight - list.clientHeight) * part;
+          var o = box(list);
+          var row = Array.prototype.filter.call(list.querySelectorAll('.feed-line'), function (n) { return box(n).bottom > o.top + o.height / 2; })[0];
+          var spots = [row].concat(Array.prototype.filter.call(list.querySelectorAll('.feed-month'), function (n) { return box(n).top >= o.top && box(n).bottom <= o.bottom; }));
+          if (!spots[j]) return;
+          var p = box(spots[j]);
+          var what = (part === 1 ? 'いちばん下' : '真ん中') + 'まで送って「' + spots[j].textContent.slice(0, 12) + '」を押すと、';
+          for (var i = 0; i < 2; i++) {
+            document.elementFromPoint(p.left + p.width / 2, p.top + p.height / 2).click();
+            var q = box(row);
+            if (q.top < o.top - 1 || q.bottom > o.bottom + 1) bad = bad || what + (i ? '短い形' : '全文') + 'で読んでいた行が y=' + Math.round(q.top - o.top) + '〜' + Math.round(q.bottom - o.top) + '（箱 ' + Math.round(o.height) + '）';
+          }
+          taps++;
+        }
+      });
+      if (list.classList.contains('detail') !== full) list.click();
+      list.scrollTop = 0;
+    };
+    run();
+    // 全文の長い年（短い形は1文目だけなので変わらない）：見出しと読んでいた行の間が、全文で大きく開く
+    ui.withView(function (v) {
+      v.feed.forEach(function (f) { if (f.major && f.kind !== 'month') f.text = f.text.replace(/。?$/, '。') + LONG_STORY; });
+    }, function () {
+      ui.show('year');
+      run();
+    });
+    ui.show('year');
+    return bad || { ok: true, detail: '押した所 ' + taps };
+  }, { screen: 'year' });
+
   // 方針：箱の字をつなぐと view.policy.line と同じ（区切りの記号は箱の形にする）。約束は、まだ果たしていないものだけが行で出る
   function plainLine(t) {
     return t.replace(/[｜：（）\s]/g, '');

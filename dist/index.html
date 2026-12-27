@@ -14707,6 +14707,7 @@ return sponsorOf(b.sponsorId).name+'：'+(b.off?b.offText:(b.before?'契約す�
 
 
 
+
 (function(){
 'use strict';
 var Dopa=globalThis.Dopa;
@@ -14796,8 +14797,13 @@ hit:['当たり',function(c){return c.prob?Math.round(c.prob*100)+'%で'+plus(c.
 reply:['返事',function(c){return c.reply===100?'必ず受ける':c.held?'保留中 '+c.reply+'%':c.reply+'%で受ける';}],
 };
 
+var chose={id:null,at:0};
 ui.pick={
 plus:plus,
+chose:function(id){chose={id:id,at:ui.notice.now()};},
+choseAt:function(){return chose.at;},
+
+twice:function(id,e){return!!e&&e.detail>0&&chose.id===id&&ui.notice.tooSoon(chose.at,e);},
 steps:function(v){
 if(!v.steps)return null;
 return el('ol',{class:'pk-steps'},v.steps.map(function(x){
@@ -14841,7 +14847,7 @@ el('div',{class:'pk-cards'},kids),
 card:function(v,c,items,o){
 var s=findBy(v.singers,'id',c.singerId);
 var r=c.reason;
-var mark=c.rookie?['rookie','初','出場']:s.retiring?['retiring','引','退']:null;
+var mark=s.retiring?['retiring','引','退']:c.rookie?['rookie','初','出場']:null;
 var lines=ui.nameLines(s.name);
 var attrs={
 class:'pk-card'+(r.star?' star':'')+(o.picked?' on':'')+(o.cls?' '+o.cls:''),
@@ -15742,15 +15748,21 @@ var unread=0;
 function topOf(node){
 return node.getBoundingClientRect().top;
 }
+
+function readingRow(list){
+var o=list.getBoundingClientRect();
+var rows=list.querySelectorAll('.feed-line');
+var i=0;
+while(i<rows.length-1&&rows[i].getBoundingClientRect().bottom<=o.top+o.height / 2)i++;
+return rows[i]||null;
+}
 function holdFeed(){
 held=null;
 var list=document.querySelector('#app .feed');
 if(!list||list.scrollTop<=READ_FROM)return;
 var rows=list.querySelectorAll('.feed-line');
 if(!rows.length)return;
-var mid=topOf(list)+list.clientHeight / 2;
-var i=0;
-while(i<rows.length-1&&rows[i].getBoundingClientRect().bottom<mid)i++;
+var i=Array.prototype.indexOf.call(rows,readingRow(list));
 held={year:seen.year,y:topOf(rows[i]),below:rows.length-i,rows:rows.length};
 }
 
@@ -15789,11 +15801,19 @@ class:'feed scroll'+(detail?' detail':''),
 'aria-label':'年表',
 onclick:function(e){
 
+
 var row=list.scrollTop>READ_FROM&&e.target.closest?e.target.closest('.feed-line, .feed-month'):null;
 var y=row&&topOf(row);
+var read=row&&(row.classList.contains('feed-line')?row:readingRow(list));
 detail=!detail;
 list.classList.toggle('detail',detail);
 if(row)list.scrollTop+=topOf(row)-y;
+if(read){
+var o=list.getBoundingClientRect();
+var q=read.getBoundingClientRect();
+if(q.bottom>o.bottom)list.scrollTop+=Math.min(q.bottom-o.bottom,q.top-o.top);
+else if(q.top<o.top)list.scrollTop-=o.top-q.top;
+}
 list.querySelector('.feed-hint').textContent=detail?'押すと短く':'押すと全文';
 },
 },rows.map(function(f,i){
@@ -16750,8 +16770,9 @@ sel.delta=diff(before,chance());
 redraw(id,e);
 }
 function tap(c,e){
-if(c.picked)ui.singerInfo.open(c.singerId);
-else swap(c.singerId,e);
+if(c.picked)return ui.pick.twice(c.singerId,e)?undefined:ui.singerInfo.open(c.singerId);
+swap(c.singerId,e);
+ui.pick.chose(c.singerId);
 }
 
 function redraw(id,e){
@@ -17595,13 +17616,14 @@ sel.picks[rowOf(v,id).key]={id:id,fee:fee};
 sel.delta=chance()-before;
 }
 function tap(id,e){
-if(feeOf(view(),id))return ui.singerInfo.open(id);
+if(feeOf(view(),id))return ui.pick.twice(id,e)?undefined:ui.singerInfo.open(id);
 keepScroll();
 choose(id,STANDARD);
 if(ui.motion.active())ui.sound.cue('stop');
 sel.just=ui.motion.active()&&!ui.motion.reduced()?id:null;
 ui.show('offer');
 sel.just=null;
+ui.pick.chose(id);
 if(e&&!(e.detail>0)){
 var b=document.querySelector('.offer [data-singer="'+id+'"]');
 if(b)b.focus({preventScroll:true});

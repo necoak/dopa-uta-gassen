@@ -508,15 +508,21 @@
   function topOf(node) {
     return node.getBoundingClientRect().top;
   }
+  // 読んでいる行：箱の真ん中にかかる行（なければいちばん下の行）
+  function readingRow(list) {
+    var o = list.getBoundingClientRect();
+    var rows = list.querySelectorAll('.feed-line');
+    var i = 0;
+    while (i < rows.length - 1 && rows[i].getBoundingClientRect().bottom <= o.top + o.height / 2) i++;
+    return rows[i] || null;
+  }
   function holdFeed() {
     held = null;
     var list = document.querySelector('#app .feed');
     if (!list || list.scrollTop <= READ_FROM) return;
     var rows = list.querySelectorAll('.feed-line');
     if (!rows.length) return;
-    var mid = topOf(list) + list.clientHeight / 2;
-    var i = 0;
-    while (i < rows.length - 1 && rows[i].getBoundingClientRect().bottom < mid) i++;
+    var i = Array.prototype.indexOf.call(rows, readingRow(list));
     held = { year: seen.year, y: topOf(rows[i]), below: rows.length - i, rows: rows.length };
   }
   // 描いたあと（文書に入れて、名前の幅も決まってから）
@@ -554,12 +560,20 @@
       class: 'feed scroll' + (detail ? ' detail' : ''),
       'aria-label': '年表',
       onclick: function (e) {
-        // 描き直さない（進みのタイマーをそのままにする）。送って読んでいるときは、押した行を同じ高さに残す
+        // 描き直さない（進みのタイマーをそのままにする）。送って読んでいるときは、押した行を同じ高さに残す。月の見出しを押したときは、
+        // 読んでいた行が箱からはみ出すなら、見えるところまで送る（見出しの高さより先。D-101 (2)）
         var row = list.scrollTop > READ_FROM && e.target.closest ? e.target.closest('.feed-line, .feed-month') : null;
         var y = row && topOf(row);
+        var read = row && (row.classList.contains('feed-line') ? row : readingRow(list));
         detail = !detail;
         list.classList.toggle('detail', detail);
         if (row) list.scrollTop += topOf(row) - y;
+        if (read) {
+          var o = list.getBoundingClientRect();
+          var q = read.getBoundingClientRect();
+          if (q.bottom > o.bottom) list.scrollTop += Math.min(q.bottom - o.bottom, q.top - o.top);
+          else if (q.top < o.top) list.scrollTop -= o.top - q.top;
+        }
         list.querySelector('.feed-hint').textContent = detail ? '押すと短く' : '押すと全文';
       },
     }, rows.map(function (f, i) {

@@ -8,7 +8,8 @@
 // - ui.pick.card(v, card, items, o)：札 .pk-card[data-singer]（顔・名前・理由・items の全部）。o：{ picked, onclick, cls, attrs }。
 //     onclick がなければ押せない札（div。スロットのあいだは、どこを押しても画面が受けるように button にしない）。
 //     色が付くのは理由（.pk-why）と reason.lit の行（.pk-in.hl）・初出場の印だけ。reason.star なら金色と「★」、ほかはうすい青。初出場は顔の隅の印（.pk-new。小さな札では「初」、1行だけの回の大きな札では「初出場」）。
-//     今年で引退する歌手（10月だけ）は同じ印で「引」
+//     今年で引退する歌手は同じ印で「引」。両方なら「引」だけ（D-101 (1)）
+// - ui.pick.chose(id)・ui.pick.twice(id, event)：札を押して選んだときに覚え、その札の二度押しの2回目なら true（「くわしく」を開かない。ほかの二度押しと同じ間。D-101 (3)）
 // - ui.pick.slot(state, reels, texts)：札の上のリール・結果 .pk-slot[data-state]
 // - ui.pick.foot(o)：下の1行 p.pk-st。o：{ chance（％の整数。回しているあいだに開き直したときだけ null）, delta, left（億円） }
 // - ui.pick.warn(short, left)：このまま決めると困ることの文 [字]（short：足りなくなる約束の社の id、left：お金の残り）。ui.pick.sub(字, 困ることか)：主ボタンの中の1行 .pk-sub
@@ -102,8 +103,13 @@
     reply: ['返事', function (c) { return c.reply === 100 ? '必ず受ける' : c.held ? '保留中 ' + c.reply + '%' : c.reply + '%で受ける'; }],
   };
 
+  var chose = { id: null, at: 0 }; // 直前に押して選んだ札
   ui.pick = {
     plus: plus,
+    chose: function (id) { chose = { id: id, at: ui.notice.now() }; },
+    choseAt: function () { return chose.at; },
+    // 選んだ直後の二度押しか（指とマウスだけ）
+    twice: function (id, e) { return !!e && e.detail > 0 && chose.id === id && ui.notice.tooSoon(chose.at, e); },
     steps: function (v) {
       if (!v.steps) return null;
       return el('ol', { class: 'pk-steps' }, v.steps.map(function (x) {
@@ -147,7 +153,7 @@
     card: function (v, c, items, o) {
       var s = findBy(v.singers, 'id', c.singerId);
       var r = c.reason;
-      var mark = c.rookie ? ['rookie', '初', '出場'] : s.retiring ? ['retiring', '引', '退'] : null;
+      var mark = s.retiring ? ['retiring', '引', '退'] : c.rookie ? ['rookie', '初', '出場'] : null;
       var lines = ui.nameLines(s.name);
       var attrs = {
         class: 'pk-card' + (r.star ? ' star' : '') + (o.picked ? ' on' : '') + (o.cls ? ' ' + o.cls : ''),

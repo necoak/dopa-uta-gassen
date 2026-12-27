@@ -247,6 +247,12 @@
     });
   }, ON);
 
+  ui.registerSelfTest('offer：札を選んだ直後（' + GUARD + 'ms まで）の二度押しでは「くわしく」が開かず、守りが明ければ・キーボードなら開く', function (ctx) {
+    var other = plain(ctx.root) && openCards(view()).filter(function (c) { return !findBy(run.picks(), 'id', c.singerId) && !!offerOf(c.singerId); })[0];
+    if (!other) return SKIP;
+    return restoring(function () { return P.twice(ctx.root, other.singerId) || { ok: true, detail: other.singerId }; });
+  }, ON);
+
   ui.registerSelfTest('offer：替えていなければ、主ボタン1回（autoOffer）で全員そろう。選ばれていた人に断られて別の人に決まった行は、見出しで分かる', function (ctx) {
     if (!plain(ctx.root) || !primary(ctx.root).hasAttribute('data-auto')) return SKIP;
     return restoring(function () {

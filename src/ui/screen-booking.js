@@ -82,8 +82,9 @@
     redraw(id, e);
   }
   function tap(c, e) {
-    if (c.picked) ui.singerInfo.open(c.singerId);
-    else swap(c.singerId, e);
+    if (c.picked) return ui.pick.twice(c.singerId, e) ? undefined : ui.singerInfo.open(c.singerId);
+    swap(c.singerId, e);
+    ui.pick.chose(c.singerId);
   }
   // 描き直す。行の箱の送りと、キーボードの位置は残す
   function redraw(id, e) {
