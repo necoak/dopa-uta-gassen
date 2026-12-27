@@ -3,14 +3,16 @@
 //   「phase は year・show・result・ending だけ。8組は年の始めにくじで決まる」「先頭の操作だけで最後まで歩き、例外も行き止まりもない」 → (歩き)
 //   「cast の並びが歌う順。朱組・銀組は交互」 → (8組)　「出場者発表は年表の1行」 → (発表)
 //   「1組ごとは (singer, i, n) を受ける形、番組全体は項目の並び」 → (つなぎ口)　「裏番組は、式は残し、効き目を config で0にする」 → (裏番組)
+//   「なくなった仕組みの言葉と state のキーが残っていない」（T-802b の完了条件4） → (消した)
 // 本番の式そのもの（数字）は show-formula-t802.test.mjs が見る。
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync, readdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const { loadEngine } = require('../helpers/engine.js');
+const { loadEngine, engineFiles, ENGINE_DIR } = require('../helpers/engine.js');
 
 const Dopa = loadEngine();
 const PHASES = ['year', 'show', 'result', 'ending'];
@@ -210,4 +212,37 @@ test('(裏番組) 区切りAでは config の drain がどれも 0 で、効き�
     assert.ok(low.every((v, i) => v <= off[i]) && low.some((v, i) => v < off[i]), `シード ${seed}`);
   }
   assert.ok(seen >= 3, '目玉のある年を見ている');
+});
+
+// ---------------------------------------------------------------------------
+// (消した) なくなった仕組みが残っていない（T-802b の完了条件4）
+// ---------------------------------------------------------------------------
+
+test('(消した) src/engine/ のどのファイルにも、お金・出演交渉・節約の場面の言葉と、その API・config の名前がない（コメントも）。読み込む一覧とファイルが1対1', () => {
+  const files = readdirSync(ENGINE_DIR).filter((f) => f.endsWith('.js')).sort();
+  assert.deepEqual(engineFiles().map((f) => f.slice(ENGINE_DIR.length + 1)).sort(), files);
+  assert.equal(files.length, 14);
+  const words = /予算|ギャラ|声がけ|打診|ケチ進行|予備費|借入|育成|\btrain/;
+  const names = /Dopa\.(money|binds|booking|casting|cards|season|forecast|reasons)\b|config\.(money|budgetMeeting|sponsor|binds|booking|offer|stage|cut|recommend|season|randomEvents|newsKinds)\b/;
+  for (const f of files) {
+    readFileSync(`${ENGINE_DIR}/${f}`, 'utf8').split('\n').forEach((line, i) => assert.ok(!words.test(line) && !names.test(line), `${f}:${i + 1} ${line.trim()}`));
+  }
+  for (const k of ['money', 'binds', 'booking', 'casting', 'cards', 'season', 'forecast', 'reasons']) assert.equal(Dopa[k], undefined, k);
+  for (const k of ['budgetMeeting', 'sponsor', 'booking', 'offer', 'stage', 'cut', 'recommend', 'season']) assert.equal(Dopa.config[k], undefined, `config.${k}`);
+});
+
+test('(消した) state のキーは決まったものだけで、どの局面でも同じ（お金・契約・交渉のキーがない）。歌手にもお金の項目がない', () => {
+  const KEYS = ['v', 'game', 'seed', 'rng', 'mode', 'year', 'target', 'missStreak', 'singers', 'relations', 'nextSingerId', 'farewellHints', 'farewells', 'history', 'ending', 'finished', 'lastPlan', 'phase', 'day', 'done', 'event', 'choices', 'order', 'show', 'judged', 'feed', 'counts', 'air', 'cast'];
+  const D = easyEngine();
+  for (const [E, years] of [[Dopa.engine, 60], [D.engine, 5]]) {
+    const phases = new Set();
+    const see = (s) => {
+      phases.add(s.phase);
+      assert.deepEqual(Object.keys(s).sort(), KEYS.slice().sort(), `${s.year}年目 ${s.phase}`);
+      for (const x of s.singers) for (const k of ['fee', 'feeJitter', 'contract', 'booked']) assert.ok(!(k in x), `${x.id} ${k}`);
+      assert.deepEqual(Object.keys(s.choices).sort(), ['host', 'theme']);
+    };
+    see(walk(E, E.create({ seed: 3 }), { stop: (s) => s.year > years, see }));
+    assert.deepEqual([...phases].filter((p) => p !== 'ending').sort(), ['result', 'show', 'year']);
+  }
 });

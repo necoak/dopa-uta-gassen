@@ -147,8 +147,7 @@
   //   counts ：{ steps: COUNT_STEPS の数, opened: 数, show: 数, performs: 数 }（uta.js の emptyCounts）。steps は決まったキーが全部あり、どの値も有限の数
   //   cast   ：[{ id, team }]（下の isCast）
   //   choices：{ theme: 文字列 | null, host: 文字列 | null }（同じ注）
-  //   air：{ key, themes: [企画の id ×3], hosts: [司会の id ×3] }（plan.js の頭の注）
-  //   lastPlan：{ theme: 文字列 | null, themes: [文字列], hosts: [文字列] } | null（同じ注）
+  //   air：{ key }、lastPlan：{ theme: 文字列 | null } | null（plan.js の頭の注）
   // create がこれらの形を変えたら、ここも直す（tests/engine/save.test.mjs が create の形と同じかを見る）
   const COUNT_STEPS = ['month', 'week', 'day'];
 
@@ -157,9 +156,6 @@
   }
   function isStrOrNull(x) {
     return x === null || typeof x === 'string';
-  }
-  function isStrList(a) {
-    return Array.isArray(a) && a.every((x) => typeof x === 'string');
   }
 
   // 今年の出場者（年の始めにもう決まっている）：1組4つずつがそろい、どれも顔ぶれにいる別々の歌手
@@ -182,7 +178,7 @@
       isStrOrNull(s.choices.theme) &&
       isStrOrNull(s.choices.host) &&
       Dopa.plan.isAir(s.air) &&
-      (last === null || (isStrOrNull(last.theme) && isStrList(last.themes) && isStrList(last.hosts)))
+      (last === null || isStrOrNull(last.theme))
     );
   }
 

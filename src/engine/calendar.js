@@ -8,9 +8,6 @@
 //   (1) その日に何か流れるか（chance(ambient.prob)） (2) 流れるなら、どれか（weighted：momentumKinds の weight と ambient.worldWeight）
 //   (3) 勢い・人気の上下なら、歌手（pick）→ 動く幅（between） ／ 他局・世の中の動きなら、文（pick）
 //   上限・下限で止まって数値が動かなかったときは、(3) まで引いたうえで何も流さない（宿題 H-008 (1)。T-110）
-//   T-704（企画書16.4・16.7。docs/api.md 12.3。D-076 (2)）：声がけ会議のあと（opts.surge が true）だけ、(2) の重みに急上昇（surge）が入る
-//   （(2) で引く数は同じ1回。重みの合計が変わるので選ばれるものが変わる）。急上昇なら (3) は 歌手（T-716 から weighted。前は pick。引く数は同じ1つ）→ 人気の幅（between）→ 勢いの幅（between）。
-//   相場の決め直しは乱数を引かない
 
 (function (global) {
   const Dopa = (global.Dopa = global.Dopa || {});
@@ -127,15 +124,13 @@
   };
 
   // 履歴の1行（docs/api.md 6節 feedItem、11.4）。大事さ（T-609。企画書15.4）は、行を作ったときに決めて変えない：
-  //   major（主な話か）：opts.major があればそれ、なければ種類の既定（config.feedKinds）。予算が動いた行（delta が null でない）はいつも true
-  //   alert（目立たせるか）：opts.alert があればそれ、なければ種類の既定。major が false の行はいつも false。
-  //   予算が減っただけでは true にしない（自分で決めた支払いは目立たせない。D-085）
-  calendar.feedItem = function (day, kind, text, delta, opts) {
+  //   major（主な話か）：opts.major があればそれ、なければ種類の既定（config.feedKinds）
+  //   alert（目立たせるか）：opts.alert があればそれ、なければ種類の既定。major が false の行はいつも false
+  // delta はお金の動きの欄で、いまはいつも null（fed の形は変えない約束。docs/api.md 13節の頭）
+  calendar.feedItem = function (day, kind, text, opts) {
     const base = Dopa.util.find(Dopa.config.feedKinds, kind);
-    const o = Object.assign({ major: base.major, alert: base.alert }, opts);
-    const d = delta === undefined || delta === null ? null : delta;
-    const major = d !== null || o.major;
-    return { day, dateLabel: calendar.dateLabel(day), kind, text, delta: d, major, alert: major && o.alert };
+    const { major, alert } = Object.assign({ major: base.major, alert: base.alert }, opts);
+    return { day, dateLabel: calendar.dateLabel(day), kind, text, delta: null, major, alert: major && alert };
   };
 
   // 履歴（古い順に state に持つ）→ view の形（新しい順。各月の行のかたまりの上に月の見出し（kind 'month'）を入れる）。
@@ -161,49 +156,21 @@
     return out;
   };
 
-  // 急上昇（企画書16.4「声がけしていない歌手が、年の途中で急に人気・勢いを上げることがある」・16.7。声がけした歌手にも起きる。T-704）：
-  // k.deltas の数値を並びの順に上げ、相場をその場で決め直す（growth.feeNow。上がるだけ。声がけの約束の額・打診で決まったギャラは state の別の
-  // 数なので動かない）。どの数値も上限で動かなければ何も流さない（相場も動かさない）。
-  // 戻り：{ item, momentum: null, surge: { singerId, booked, moves: [{ singerId, kind, field, before, after }]（動いた数値だけ）, fee: { before, after } } }
-  function rollSurge(rng, k, s, day, booked) {
-    const amb = Dopa.config.ambient;
-    const moves = [];
-    for (const field of Object.keys(k.deltas)) {
-      const range = Dopa.config.singer.statRange[field];
-      const before = s[field];
-      const after = Dopa.util.clamp(before + rng.between(k.deltas[field][0], k.deltas[field][1]), range[0], range[1]);
-      s[field] = after;
-      if (after !== before) moves.push({ singerId: s.id, kind: k.key, field, before, after });
-    }
-    if (!moves.length) return { item: null, momentum: null };
-    const fee = { before: s.fee, after: Math.max(s.fee, Dopa.growth.feeNow(s)) };
-    s.fee = fee.after;
-    const parts = moves.map((m) => calendar.fill(amb.changeText, { field: amb.fieldLabels[m.field], before: m.before, after: m.after }));
-    if (fee.after !== fee.before) parts.push(calendar.fill(k.feeText, fee));
-    const changes = parts.join(Dopa.config.feedTexts.listSeparator) + (booked ? k.bookedText : '');
-    return { item: calendar.feedItem(day, 'singer', calendar.fill(k.text, { name: s.name, changes }), null, { major: true }), momentum: null, surge: { singerId: s.id, booked, moves, fee } };
-  }
-
   // 何も起きなかった日の抽選（docs/api.md 4.2節の (4)）。勢い・人気の上下（歌手の数値を動かす。D-017）か、他局・世の中の動き（数値は動かさない）。
   // singers は state の歌手の配列（ここで数値を書き換えるので、呼んだ側は複製した state を渡す）。
-  // opts（省けばどれもなし。T-704）：surge … 急上昇も起きうるか（声がけ会議を閉じたあとか）、isBooked(id) … 今年声がけした歌手か（文だけに使う）、
-  // isFollowed(id) … その歌手の勢い・人気の上下が主な話か（T-609。大事さだけに使う。急上昇はだれでも主な話）
-  // 戻り：{ item: feedItem | null, momentum: { singerId, kind, field, before, after } | null, surge?: 下の rollSurge の戻り }
+  // opts.isFollowed(id)（省いてよい）… その歌手の勢い・人気の上下が主な話か（T-609。大事さだけに使う）
+  // 戻り：{ item: feedItem | null, momentum: { singerId, kind, field, before, after } | null }
   calendar.rollAmbient = function (rng, singers, day, opts) {
     const config = Dopa.config;
     const amb = config.ambient;
     if (!rng.chance(amb.prob)) return { item: null, momentum: null };
-    const kinds = config.momentumKinds.filter((k) => !k.afterBooking || (opts && opts.surge));
-    const choices = kinds.map((k) => ({ key: k.key, weight: k.weight, kind: k })).concat([{ key: 'world', weight: amb.worldWeight, kind: null }]);
+    const choices = config.momentumKinds.map((k) => ({ key: k.key, weight: k.weight, kind: k })).concat([{ key: 'world', weight: amb.worldWeight, kind: null }]);
     const picked = rng.weighted(choices, (c) => c.weight);
     if (!picked.kind || !singers.length) {
       return { item: calendar.feedItem(day, 'world', rng.pick(amb.world)), momentum: null };
     }
     const k = picked.kind;
-    // T-716（企画書16.8「『急上昇の予感』の札が付いた歌手は、本当に急上昇しやすい」）：急上昇の相手だけ、その札の条件に当てはまる歌手の重みを
-    // k.likely 倍にして引く（引く数は pick と同じ1つ。起きる回数は変わらない）
-    const s = k.deltas ? rng.weighted(singers, (x) => (Dopa.booking.hasLabel(x, k.key) ? k.likely : 1)) : rng.pick(singers);
-    if (k.deltas) return rollSurge(rng, k, s, day, !!(opts && opts.isBooked && opts.isBooked(s.id)));
+    const s = rng.pick(singers);
     const range = config.singer.statRange[k.field];
     const before = s[k.field];
     const after = Dopa.util.clamp(before + rng.between(k.delta[0], k.delta[1]), range[0], range[1]);
@@ -213,7 +180,7 @@
     s[k.field] = after;
     const text = calendar.fill(k.text, { name: s.name, field: amb.fieldLabels[k.field], before, after });
     return {
-      item: calendar.feedItem(day, 'singer', text, null, { major: !!(opts && opts.isFollowed && opts.isFollowed(s.id)) }),
+      item: calendar.feedItem(day, 'singer', text, { major: !!(opts && opts.isFollowed && opts.isFollowed(s.id)) }),
       momentum: { singerId: s.id, kind: k.key, field: k.field, before, after },
     };
   };

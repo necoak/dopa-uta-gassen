@@ -3,7 +3,7 @@
 // (1) config：stars 16組（ジャンルの数は roster.perGenre と同じ。持ち味は8種を2組ずつ。格が混ざる。顔の組が重ならない。字の上限）
 // (2) 最初の顔ぶれ：どのシードでも名前・ジャンル・出場回数・持ち味・顔・届く世代が stars どおりで、数値は揺れの幅の中。乱数を引く順
 // (3) 新人：持ち味は debutWeight の重みで名前の流れから（名前と本流の乱数を変えない）。顔は id とジャンルから（同じ id なら同じ顔）。star は null
-// (4) 保存：M5 の形の保存（持ち味・顔・名物歌手の印のない歌手。顔ぶれ24組と16組）から続けると、全員に乱数を引かずに埋まり、1年遊べる
+// (4) 保存：いまの形の保存は何も変わらない（M5 の形の保存から埋める項目は、版1の続きを読まなくなった T-802b で消した）
 // (5)（1回目の「効き目はまだ付けない」）は、2回目で traits-t617.test.mjs の「名前どおりに効く」に置き換えた
 
 import test from 'node:test';
@@ -12,7 +12,8 @@ import { createRequire } from 'node:module';
 import { FORBIDDEN, HIDDEN } from '../../tools/check-words.mjs';
 
 const require = createRequire(import.meta.url);
-const { loadEngine, m5Values } = require('../helpers/engine.js');
+const { loadEngine } = require('../helpers/engine.js');
+const { playYears } = require('../helpers/play-years.js');
 
 const Dopa = loadEngine();
 const U = Dopa.engine;
@@ -61,11 +62,11 @@ function allPartNames() {
   return out;
 }
 
-// 1つ目の出せる操作（または sim の AI）で遊ぶ
-function playUntil(E, state, stop, { policy, D, steps = 40000 } = {}) {
+// 1つ目の出せる操作で遊ぶ
+function playUntil(E, state, stop, steps = 40000) {
   let s = state;
   for (let i = 0; i < steps && !stop(s); i += 1) {
-    const a = policy ? D.sim.decide(s, policy) : E.actions(s)[0];
+    const a = E.actions(s)[0];
     const r = E.apply(s, a);
     assert.ok(!r.events.some((e) => e.type === 'rejected'), `断られた操作 ${JSON.stringify(a)}`);
     s = r.state;
@@ -184,7 +185,7 @@ test('(1) 名物歌手の一文：格の語（初出場・常連・大御所な�
 // (2) 最初の顔ぶれ（createRoster。11.7 (u1)）
 // ---------------------------------------------------------------------------
 
-test('(2) 最初の顔ぶれ：seed 1〜300 のどれでも stars の並び（id sg1〜sg16）。名前・ジャンル・出場回数・名物歌手の印・持ち味・顔・届く世代は stars どおり、数値は starJitter の幅の中、相場は feeAt の式', () => {
+test('(2) 最初の顔ぶれ：seed 1〜300 のどれでも stars の並び（id sg1〜sg16）。名前・ジャンル・出場回数・名物歌手の印・持ち味・顔・届く世代は stars どおり、数値は starJitter の幅の中', () => {
   const j = c.starJitter;
   const seenDiff = { popularity: false, skill: false, buzz: false, stability: false };
   for (let seed = 1; seed <= 300; seed += 1) {
@@ -212,14 +213,12 @@ test('(2) 最初の顔ぶれ：seed 1〜300 のどれでも stars の並び（id
         assert.ok(Number.isInteger(x[k]) && x[k] >= want[0] && x[k] <= want[1], `${label} ${k} ${x[k]}`);
         if (x[k] !== cl(st[k] + add)) seenDiff[k] = true;
       }
-      assert.equal(x.fee, S.feeAt(x.popularity, x.buzz, S.tierOf(x.appearances), x.feeJitter, x.trait), label);
-      assert.ok(Math.abs(x.feeJitter) <= c.fee.spread, label);
     });
   }
   assert.deepEqual(seenDiff, { popularity: true, skill: true, buzz: true, stability: true }, '数値は少し揺れる');
 });
 
-test('(2) 乱数を引く順：名物歌手ごとに 人気 → 歌唱力 → 話題性 → 安定度の揺れ（between）→ ギャラのぶれ（float）、そのあと相性（makeRelations）。名前の流れの種は引かない', () => {
+test('(2) 乱数を引く順：名物歌手ごとに 人気 → 歌唱力 → 話題性 → 安定度の揺れ（between）→ 使わない1つ（next）、そのあと相性（makeRelations）。名前の流れの種は引かない', () => {
   for (const seed of [1, 2, 3, 77, 12345]) {
     const rng = Dopa.rng.create(seed);
     const roster = S.createRoster(rng);
@@ -233,11 +232,11 @@ test('(2) 乱数を引く順：名物歌手ごとに 人気 → 歌唱力 → �
       x.stability = Math.min(c.statRange.stability[1], Math.max(c.statRange.stability[0], st.stability + r2.between(-j.stability, j.stability)));
       // T-617 の2回目：堅実で安いの安定度の上乗せ（乱数を引かない）
       x.stability = Math.min(c.statRange.stability[1], Math.max(c.statRange.stability[0], x.stability + thriftyAdd(st.trait)));
-      x.feeJitter = r2.float(-c.fee.spread, c.fee.spread);
+      r2.next(); // T-802b：前はギャラのぶれ。ほかの数値を変えないように、引くだけ引く
       return x;
     });
     roster.singers.forEach((x, i) => {
-      for (const k of [...STAT_KEYS, 'feeJitter']) assert.equal(x[k], list[i][k], `seed ${seed} ${x.id} ${k}`);
+      for (const k of STAT_KEYS) assert.equal(x[k], list[i][k], `seed ${seed} ${x.id} ${k}`);
     });
     const relations = S.makeRelations(r2, roster.singers, []);
     assert.deepEqual(plain(roster.relations), plain(relations), `seed ${seed} 相性`);
@@ -274,13 +273,9 @@ test('(3) 新人：star は null、持ち味は8種のどれか、顔は faceOf(
   const traits = {};
   let debuts = 0;
   for (let seed = 1; seed <= 60; seed += 1) {
-    let s = U.create({ seed });
-    for (let i = 0; i < 80000 && s.phase !== 'ending' && s.year <= 5; i += 1) {
-      const r = U.apply(s, Dopa.sim.decide(s, seed % 2 ? 'balanced' : 'popular'));
-      const started = r.events.find((e) => e.type === 'yearStarted');
+    playYears(U, seed, 5, { onNextYear: (before, r) => {
       const deb = r.events.find((e) => e.type === 'debuted');
-      s = r.state;
-      if (!started) continue;
+      const s = r.state;
       for (const id of deb ? deb.singerIds : []) {
         const x = s.singers.find((y) => y.id === id);
         assert.equal(x.star, null, id);
@@ -296,7 +291,7 @@ test('(3) 新人：star は null、持ち味は8種のどれか、顔は faceOf(
         for (const k of FACE_KEYS) assert.ok(Number.isInteger(x.face[k]) && x.face[k] >= 0 && x.face[k] < c.faceParts[k], `seed ${seed} ${x.id} ${k}`);
         assert.ok(x.star === null || c.stars.some((st) => st.key === x.star), `seed ${seed} ${x.id}`);
       }
-    }
+    } });
   }
   assert.ok(debuts > 100, `デビュー ${debuts}人`);
   assert.deepEqual(Object.keys(traits).sort(), TRAIT_KEYS.slice().sort(), '8種がどれも出る');
@@ -304,9 +299,8 @@ test('(3) 新人：star は null、持ち味は8種のどれか、顔は faceOf(
   assert.ok(max / debuts < 0.25, `持ち味が1種類に偏らない（いちばん多い ${max}/${debuts}）`);
 });
 
-test('(3) faceOf・traitOfId：乱数を引かず、同じ引数なら同じ値。番号は faceParts の中、持ち味は8種のどれか。散らばる', () => {
+test('(3) faceOf：乱数を引かず、同じ引数なら同じ値。番号は faceParts の中。散らばる', () => {
   const faces = new Set();
-  const traits = {};
   for (let n = 1; n <= 400; n += 1) {
     const id = S.idOf(n);
     for (const g of config.genres) {
@@ -315,16 +309,11 @@ test('(3) faceOf・traitOfId：乱数を引かず、同じ引数なら同じ値�
       for (const k of FACE_KEYS) assert.ok(Number.isInteger(f[k]) && f[k] >= 0 && f[k] < c.faceParts[k]);
       faces.add(FACE_KEYS.map((k) => f[k]).join(','));
     }
-    const t = S.traitOfId(id);
-    assert.equal(t, S.traitOfId(id));
-    assert.ok(TRAIT_KEYS.includes(t));
-    traits[t] = (traits[t] || 0) + 1;
   }
   assert.ok(faces.size > 1000, `顔の組 ${faces.size}`);
-  for (const k of TRAIT_KEYS) assert.ok(traits[k] >= 25, `${k} ${traits[k] || 0}/400`);
 });
 
-// T-617 の2回目：持ち味の生まれの効き目（届く世代・堅実で安いの安定度と相場）で新人の数値が持ち味しだいで変わるので、
+// T-617 の2回目：持ち味の生まれの効き目（届く世代・堅実で安いの安定度）で新人の数値が持ち味しだいで変わるので、
 // 引く順を見るこのテストは、効き目をなくした2つのエンジン（noEffects）で比べる（見ていること＝名前の流れで名前のあとに引く、は同じ）
 test('(3) 新人の持ち味は名前の流れで名前のあとに引く：debutWeight を変えても、名前・数値・顔・相性・乱数の続きは同じで、持ち味だけが変わりうる（年をまたぐ。効き目なしの config で）', () => {
   const NE = engineWith(noEffects);
@@ -364,66 +353,14 @@ test('(3) 新人の持ち味は名前の流れで名前のあとに引く：debu
 // (4) 保存（6E4。11.7「保存」・8.1節）
 // ---------------------------------------------------------------------------
 
-// D のエンジンで、sim の AI で year 年目の年の始めまで遊んだ run から、持ち味・顔・名物歌手の印を消す（M5 の形の保存）
-function m5ShapeRun(D, seed, year) {
-  let s = D.engine.create({ seed });
-  s = playUntil(D.engine, s, (x) => (x.year === year && x.phase === 'year' && x.day === 0) || x.phase === 'ending', { policy: 'balanced', D });
-  if (s.phase === 'ending') return null;
-  const run = D.save.toRun(s);
-  for (const x of run.singers) {
-    delete x.star;
-    delete x.trait;
-    delete x.face;
-  }
-  return run;
-}
-
-test('(4) 保存：M5 の形の保存（顔ぶれ24組の M5 の値・16組の T-602 の値の2通り）を resume すると、全員に持ち味と顔が id から埋まり（star は null）、乱数を引かず、1年遊べる。版 v は 1 のまま', () => {
-  const M5 = engineWith(m5Values); // 顔ぶれ24組・出場12組、名物歌手なし
-  const T602 = engineWith((cf) => {
-    cf.singer.stars = []; // T-602 のあと・T-617 の前：顔ぶれ16組の抽選
-  });
-  let checked = 0;
-  for (const [name, D, size] of [['24組', M5, 24], ['16組', T602, 16]]) {
-    for (let seed = 1; seed <= 8; seed += 1) {
-      const run = m5ShapeRun(D, seed, 2);
-      if (!run) continue;
-      assert.ok(run.singers.length >= size - 4, `${name} seed ${seed}：顔ぶれ ${run.singers.length}`);
-      assert.ok(run.singers.every((x) => !('trait' in x) && !('face' in x) && !('star' in x)));
-      const text = Dopa.save.serialize({ best: null, run });
-      const parsed = Dopa.save.parse(text);
-      assert.equal(parsed.broken, false);
-      const before = JSON.stringify(parsed.run);
-      const t = Dopa.save.resume(parsed.run);
-      assert.ok(t, `${name} seed ${seed}：読める`);
-      assert.equal(JSON.stringify(parsed.run), before, 'resume は渡した run を書き換えない');
-      assert.equal(t.v, 1);
-      assert.equal(t.rng, run.rng, 'resume は乱数を引かない');
-      for (const x of t.singers) {
-        assert.equal(x.star, null, x.id);
-        assert.equal(x.trait, S.traitOfId(x.id), x.id);
-        assert.deepEqual(plain(x.face), plain(S.faceOf(x.id, x.genre)), x.id);
-      }
-      // 同じ run は何度読んでも同じ
-      assert.deepEqual(plain(Dopa.save.resume(parsed.run)), plain(t));
-      // 1年遊ぶ（次の年の始めか終わりまで。断られる操作がない）。デビューした新人も持ち味と顔を持つ
-      const end = playUntil(U, t, (x) => x.year === 3 || x.phase === 'ending', { policy: 'balanced', D: Dopa });
-      for (const x of end.singers) assert.ok(TRAIT_KEYS.includes(x.trait) && x.face && 'star' in x, `${name} seed ${seed} ${x.id}`);
-      checked += 1;
-    }
-  }
-  assert.ok(checked >= 10, `続けて遊んだ保存 ${checked}`);
-});
-
 test('(4) 保存：いまの形の保存（名物歌手・持ち味・顔のある歌手）は resume で何も変わらない。持ち味が知らないキーでも、ある値は書き換えない', () => {
   let s = U.create({ seed: 4 });
   const run = Dopa.save.toRun(s);
   assert.deepEqual(plain(Dopa.save.resume(run)), plain(run));
-  s = playUntil(U, s, (x) => x.year === 2 || x.phase === 'ending', { policy: 'balanced', D: Dopa });
-  if (s.year === 2) {
-    const run2 = Dopa.save.toRun(s);
-    assert.deepEqual(plain(Dopa.save.resume(run2)), plain(run2));
-  }
+  s = playUntil(U, s, (x) => x.year === 2 || x.phase === 'ending');
+  assert.equal(s.year, 2);
+  const run2 = Dopa.save.toRun(s);
+  assert.deepEqual(plain(Dopa.save.resume(run2)), plain(run2));
   const odd = plain(run);
   odd.singers[0].trait = 'unknownTrait';
   const t = Dopa.save.resume(odd);

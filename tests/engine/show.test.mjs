@@ -1,9 +1,9 @@
-// 曲順・本番・視聴率・他局・審査のテスト（T-108。企画書2節「1年の流れ」・4節「視聴率のしくみ」・5節「スロットの役」、
-// docs/api.md 4節〜7節の order・show・slotsOpened・showStarted・performed・showEnded）。
+// 本番・視聴率・他局・審査のテスト（T-108。企画書2節「1年の流れ」・4節「視聴率のしくみ」・5節「スロットの役」、
+// docs/api.md 4節〜7節・13節の show・showStarted・performed・showEnded）。M8 の T-802b で、曲順の発表・演出・急な話の項目は仕組みごと消した。
 // 期待する決まり（操作・イベントの並びと中身・view の項目）は docs/api.md と backlog の T-108 の完了条件から写す。
 // 数値は config の仮の値なので、値そのものより決まり（向き・差の出どころ）を見る。出来を1つに決めた別のエンジン（loadEngine で読み直して
 // config を書き換えたもの）と、本番の直前の state（JSON の素の値）を少し書き換えたもので、視聴率の動きを1つずつ確かめる。
-// 共通の完了条件 C6（純粋）・C7（actions は断られない）も、phase order・show についてここで見る。
+// 共通の完了条件 C6（純粋）・C7（actions は断られない）も、phase show についてここで見る。
 // いちばん下に、T-117（D-024・D-026）の視聴率の式の変更のテストを置く（世代の取りこぼしの係数、年ごとの他局、stats の他局のばらつき）。
 
 import test from 'node:test';
@@ -11,13 +11,9 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const { loadEngine, noPreselect } = require('../helpers/engine.js');
-const { noRules, noAir } = require('../helpers/plan.js'); // T-721（企画書16.9）
+const { loadEngine } = require('../helpers/engine.js');
 
-// T-606（企画書15.3。docs/api.md 11.3 (r1')）：このファイルは actions()[0] で歩いて、T-605 までに決めたシードの場面（スポンサーなしの年・降板やケチ進行のある年など）を使う。
-// おすすめを選んだ状態で開くと歩き方が変わるので、おすすめを選ばずに開くエンジンにする（noPreselect。見ていることは同じ。開いたときのおすすめは recommend-t606.test.mjs）
 const Dopa = loadEngine();
-noPreselect(Dopa.config);
 const U = Dopa.engine;
 const C = Dopa.calendar;
 const config = structuredClone(Dopa.config);
@@ -27,7 +23,6 @@ const START = 19 * 60 + 15; // docs/backlog.md T-108 完了条件1：19:15〜23:
 const END = 23 * 60 + 45;
 const GRADE_KEYS = ['flop', 'normal', 'good', 'great', 'legend']; // docs/api.md 3節「本番の出来」
 const RIVAL_KEYS = ['r1', 'r2', 'r3']; // docs/api.md 3節（他局 r1〜r3）
-const NEED = config.cast.perTeam * 2;
 const hhmm = (m) => `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`;
 const near = (a, b, eps = 1e-6) => Math.abs(a - b) < eps;
 // T-117（D-024）：自局の数字には世代の取りこぼしの係数（0〜1。出場者の reach で決まる）が掛かる。
@@ -36,31 +31,22 @@ const sf = (s) => Dopa.show.shortfallFactor(s);
 
 function engineWith(patch) {
   const D = loadEngine();
-  noPreselect(D.config); // T-606（上の注）
   patch(D.config);
   return D;
 }
 
-// ほかの勝手に起きるもの（ニュース・急な話・トラブル）を止める（確率0なので乱数も引かない）
+// ほかの勝手に起きるもの（軽いトラブル）を止める（確率0なので乱数も引かない）
 function quiet(c) {
-  c.news.boom.prob = 0;
-  c.news.scandal.prob = 0;
-  c.guest.prob = 0;
   c.trouble.light.prob = 0;
-  c.trouble.heavy.dayCap = 0;
-  c.trouble.suspension.rate = 0; // T-706：活動自粛も止める
 }
 const QUIET = engineWith(quiet);
 
-// 出来を1つに決めたエンジン（テーマの出来の上振れも止める。T-704：持ち味（本番で化ける・大トリの貫禄）とイベント枠の寄せも止める。前は止めて
-// いなかったので、その持ち味の歌手では1つ上の出来が混ざり、「同じ出来」にならないことがあった）
+// 出来を1つに決めたエンジン（T-704：持ち味（本番で化ける・大トリの貫禄）の寄せも止める。前は止めていなかったので、その持ち味の歌手では1つ上の出来が混ざり、「同じ出来」にならないことがあった）
 function forced(grade) {
   return engineWith((c) => {
     quiet(c);
     for (const g of c.grades) g.prob = g.key === grade ? 1 : 0;
-    noRules(c); // T-721：イベント枠の効き目のほか、企画の決まりは止める
     for (const t of c.singer.traits) if (t.key === 'clutch' || t.key === 'closer') t.effect = {};
-    c.booking.feature.grade = 0;
   });
 }
 const FORCED = Object.fromEntries(GRADE_KEYS.map((k) => [k, forced(k)]));
@@ -87,7 +73,7 @@ function play(E, state, { policy, stop, onStep, steps = 5000 } = {}) {
   return s;
 }
 
-// QUIET のエンジンで phase まで進める（ケチ進行は先頭の削り方で抜ける）
+// QUIET のエンジンで phase まで進める
 function toPhase(phase, seed, E = QUIET.engine) {
   const s = play(E, E.create({ seed }), { stop: (x) => x.phase === phase });
   assert.equal(s.phase, phase);
@@ -130,155 +116,23 @@ function patched(s, fn) {
 }
 
 // ---------------------------------------------------------------------------
-// 完了条件1：order（最初の曲順・時刻・トリと大トリ・急な話の時刻・見込み・swap・proceed）
+// 見込み（show.outlook。乱数を引かない）
 // ---------------------------------------------------------------------------
 
-test('order に入るとき：eventOpened → slotsOpened { slots: [{ singerId, team, time }] }。最初の曲順は、打診の歌手がその行の枠の位置（T-717 の place）、place がなければ人気の低い順で組が交互。時刻は 19:15〜23:45 を人数で割る', () => {
-  for (const seed of [1, 2, 3, 4, 5, 6]) {
-    let s = play(QUIET.engine, QUIET.engine.create({ seed }), { stop: (x) => x.done.includes('announce') && x.phase === 'year' });
-    let step = null;
-    while (s.phase === 'year') {
-      step = QUIET.engine.apply(s, { type: 'advance' });
-      s = step.state;
-    }
-    assert.equal(s.phase, 'order');
-    const types = step.events.map((e) => e.type);
-    assert.deepEqual(plain(types.slice(-2)), ['eventOpened', 'slotsOpened']);
-    const slots = plain(step.events[step.events.length - 1].slots);
-    const n = s.cast.length;
-    assert.equal(slots.length, n);
-    assert.deepEqual(slots.map((x) => x.singerId).slice().sort(), plain(s.cast.map((c) => c.id)).slice().sort(), '出場者がちょうど1回ずつ');
-    assert.deepEqual(slots.map((x) => x.time), times(n));
-    for (const x of slots) assert.equal(x.team, teamOf(s, x.singerId));
-    assert.deepEqual(plain(s.order), slots.map((x) => x.singerId), 'state.order は出る順の歌手の id');
-    // T-717（企画書16.8「秋に決まった歌手は、最初の曲順でその枠の位置に置く」）
-    for (const c of s.cast) if (c.place) assert.equal(s.order.indexOf(c.id), Dopa.show.placeIndex(c.place, n), c.place); // ケチ進行で替わった歌手には place がない
-    assert.equal(s.cast.filter((c) => c.place).length, n - (s.offers.cutOut || []).length); // place がないのは、ケチ進行で替わった歌手だけ
-    // 位置の決まっていない出場者だけなら（降板のあとなど）、T-108 からの決まりのまま
-    const free = patched(s, (x) => x.cast.forEach((c) => delete c.place));
-    const old = plain(Dopa.show.initialOrder(free)).map((singerId) => ({ singerId, team: teamOf(s, singerId) }));
-    // 組が交互（組の数がそろっているので）
-    for (let i = 1; i < n; i += 1) assert.notEqual(old[i].team, old[i - 1].team, `seed ${seed} ${i}`);
-    // 組の中では人気の低い順
-    for (const t of ['shu', 'gin']) {
-      const pops = old.filter((x) => x.team === t).map((x) => singerOf(s, x.singerId).popularity);
-      for (let i = 1; i < pops.length; i += 1) assert.ok(pops[i] >= pops[i - 1], `seed ${seed} ${t} ${pops}`);
-    }
-    // 最初の1組は、組ごとのいちばん人気の低い歌手のうち、人気の低いほう
-    const lowest = (t) => Math.min(...s.cast.filter((c) => c.team === t).map((c) => singerOf(s, c.id).popularity));
-    assert.equal(singerOf(s, old[0].singerId).popularity, Math.min(lowest('shu'), lowest('gin')));
-  }
-});
-
-test('view.order：slots（timeLabel つき）・toriIndex・ootoriIndex（最後の2組）・guestAt・outlook。急な話を呼んでいなければ guestAt は null', () => {
-  const s = toPhase('order', 7);
-  const v = U.view(s).order;
-  // T-704（docs/api.md 12.3 (w5)。D-077 (2)）：イベント枠の位置と印、動かした歌手の見込み。中身は promise-t704.test.mjs
-  assert.deepEqual(Object.keys(v), ['slots', 'toriIndex', 'ootoriIndex', 'guestAt', 'outlook', 'featureIndex', 'featureFit', 'adjust', 'adjustCost', 'leftAfterAdjust', 'breaks', 'leftAfterBreaks']); // 後ろの2つは T-707（breaks-t707.test.mjs）
-  const n = s.order.length;
-  assert.equal(v.toriIndex, n - 2);
-  assert.equal(v.ootoriIndex, n - 1);
-  assert.equal(v.guestAt, null);
-  v.slots.forEach((x, i) => {
-    assert.deepEqual(Object.keys(x), ['singerId', 'team', 'time', 'timeLabel', 'slotKey', 'booked', 'mood', 'surgedBoost', 'surgedClosing', 'lastStage', 'lastStageBoost', 'lastStageClosing', 'hitBoost']); // slotKey からの5つは T-704（surged は D-079）、lastStage からの3つは T-705、hitBoost は T-716
-    assert.equal(x.singerId, s.order[i]);
-    assert.equal(x.timeLabel, hhmm(x.time));
-  });
-  assert.equal(v.slots[0].timeLabel, '19:15');
-  assert.ok(['low', 'even', 'high'].includes(v.outlook.key));
-  assert.equal(v.outlook.label, config.outlooks.find((o) => o.key === v.outlook.key).label);
-  // 急な話を呼んだ年は、その時刻（21:30）が出る
-  const g = config.guest.options[0];
-  const withGuest = patched(s, (x) => {
-    x.guest = { id: g.id, at: g.at, length: g.length };
-  });
-  assert.deepEqual(plain(U.view(withGuest).order.guestAt), { time: g.at, timeLabel: hhmm(g.at) });
-  assert.equal(hhmm(g.at), '21:30');
-  // その phase でないときは null
-  assert.equal(U.view(toPhase('announce', 7)).order, null);
-});
-
-test('outlook：乱数を引かない（view を何度呼んでも同じ、state は変わらない）。目標が高いほど厳しく、低いほど届きそうに動く', () => {
+test('outlook：乱数を引かない（何度呼んでも同じ、state は変わらない）。目標が高いほど厳しく、低いほど届きそうに動く', () => {
   for (const seed of [8, 9, 10]) {
-    const s = toPhase('order', seed);
+    const s = toPhase('show', seed);
     const json = JSON.stringify(s);
-    const o = plain(U.view(s).order.outlook);
-    for (let i = 0; i < 3; i += 1) assert.deepEqual(plain(U.view(s).order.outlook), o);
+    const o = plain(Dopa.show.outlook(s));
+    for (let i = 0; i < 3; i += 1) assert.deepEqual(plain(Dopa.show.outlook(s)), o);
     assert.equal(JSON.stringify(s), json);
     const exp = Dopa.show.expectedAvg(s);
     assert.ok(exp > 5 && exp < 55, `期待の平均 ${exp}`);
-    assert.equal(U.view(patched(s, (x) => (x.target = exp + 10))).order.outlook.key, 'low');
-    assert.equal(U.view(patched(s, (x) => (x.target = exp - 10))).order.outlook.key, 'high');
-    assert.equal(U.view(patched(s, (x) => (x.target = exp - (config.show.outlook.high + config.show.outlook.even) / 2))).order.outlook.key, 'even');
-  }
-});
-
-test('order の actions：先頭は proceed、続けて a < b の位置の入れ替え。swap は selected { what: order, value: [a, b] } でその場で入れ替わる。乱数を引かない', () => {
-  const s = toPhase('order', 11);
-  const n = s.order.length;
-  const acts = plain(U.actions(s));
-  assert.deepEqual(acts[0], { type: 'proceed' });
-  const want = [];
-  for (let a = 0; a < n; a += 1) for (let b = a + 1; b < n; b += 1) want.push({ type: 'swap', a, b });
-  assert.deepEqual(acts.slice(1), want);
-  const r = U.apply(s, { type: 'swap', a: 0, b: n - 1 });
-  assert.deepEqual(plain(r.events), [{ type: 'selected', what: 'order', value: [0, n - 1] }]);
-  assert.equal(r.state.order[0], s.order[n - 1]);
-  assert.equal(r.state.order[n - 1], s.order[0]);
-  assert.deepEqual(plain(r.state.order.slice(1, -1)), plain(s.order.slice(1, -1)));
-  assert.equal(r.state.rng, s.rng);
-  // 入れ替えたあとの view は新しい並び（時刻は位置で決まる）
-  const v = U.view(r.state).order;
-  assert.equal(v.slots[0].singerId, s.order[n - 1]);
-  assert.equal(v.slots[0].time, START);
-  // 向きが逆・同じ位置・範囲の外は断られる（例外を投げない）
-  for (const bad of [{ type: 'swap', a: 1, b: 0 }, { type: 'swap', a: 2, b: 2 }, { type: 'swap', a: 0, b: n }, { type: 'swap', a: -1, b: 0 }, { type: 'swap' }, { type: 'perform' }, { type: 'advance' }]) {
-    const x = U.apply(s, bad);
-    assert.equal(x.events[0].type, 'rejected', JSON.stringify(bad));
-    assert.equal(x.state, s);
-  }
-  // swap は order のときだけ
-  assert.equal(U.apply(toPhase('announce', 11), { type: 'swap', a: 0, b: 1 }).events[0].type, 'rejected');
-});
-
-test('order の proceed：eventClosed（key order、next year、summary はトリ・大トリの名前）→ fed。曲順は残り、乱数を引かない', () => {
-  const s0 = toPhase('order', 12);
-  const s = U.apply(s0, { type: 'swap', a: 1, b: 4 }).state;
-  const r = U.apply(s, { type: 'proceed' });
-  assert.deepEqual(plain(r.events.map((e) => e.type)), ['eventClosed', 'fed']);
-  const n = s.order.length;
-  const name = (i) => singerOf(s, s.order[i]).name;
-  const summary = config.feedTexts.order.replace('{tori}', name(n - 2)).replace('{ootori}', name(n - 1));
-  assert.equal(r.events[0].key, 'order');
-  assert.equal(r.events[0].next, 'year');
-  assert.equal(r.events[0].summary, summary);
-  assert.equal(r.events[0].delta, 0);
-  assert.equal(r.events[1].items[0].text, summary);
-  assert.equal(r.state.phase, 'year');
-  assert.deepEqual(plain(r.state.order), plain(s.order));
-  assert.equal(r.state.rng, s.rng);
-  assert.ok(r.state.done.includes('order'));
-});
-
-test('最初の曲順：組の数が1つ違う（降板で枠を詰めた）ときも交互で、多い組が最初と最後。時刻は残りの数で割る', () => {
-  for (const seed of [13, 14, 15]) {
-    const s0 = toPhase('order', seed);
-    // 発表のあと〜曲順の前に、朱組の1人が降板して詰めた形にする
-    const out = s0.cast.find((c) => c.team === 'shu').id;
-    const s = patched(s0, (x) => {
-      x.cast = x.cast.filter((c) => c.id !== out);
-    });
-    const order = Dopa.show.initialOrder(s);
-    assert.equal(order.length, NEED - 1);
-    const teams = order.map((id) => teamOf(s, id));
-    assert.equal(teams[0], 'gin');
-    assert.equal(teams[teams.length - 1], 'gin');
-    for (let i = 1; i < teams.length; i += 1) assert.notEqual(teams[i], teams[i - 1]);
-    const withOrder = patched(s, (x) => (x.order = order));
-    const v = U.view(withOrder).order;
-    assert.deepEqual(plain(v.slots.map((x) => x.time)), times(NEED - 1));
-    assert.equal(v.toriIndex, NEED - 3);
-    assert.equal(v.ootoriIndex, NEED - 2);
+    const at = (target) => Dopa.show.outlook(patched(s, (x) => (x.target = target)));
+    assert.equal(at(exp + 10).key, 'low');
+    assert.equal(at(exp - 10).key, 'high');
+    assert.equal(at(exp - (config.show.outlook.high + config.show.outlook.even) / 2).key, 'even');
+    for (const t of [exp + 10, exp - 10]) assert.equal(at(t).label, config.outlooks.find((x) => x.key === at(t).key).label);
   }
 });
 
@@ -286,63 +140,52 @@ test('最初の曲順：組の数が1つ違う（降板で枠を詰めた）と�
 // 完了条件2・3：show（showStarted・perform・performed・showEnded・proceed）
 // ---------------------------------------------------------------------------
 
-test('show に入るとき：showStarted { slots（曲順のとおり）, extras（司会・演出・急な話・使い回しのキー） }。view.show の最初の形', () => {
-  // 司会だけの年（演出・急な話・使い回しのない年）を使う。シード 16 はケチ進行でセットを使い回す年になったことがある（T-153）。
-  // 今年の話題（D-079）の歌手も、出演交渉の当たり（T-716）の歌手も出ない年でもある（出る年の extras は promise-t704・spin-t716.test.mjs）。
-  // 値や乱数の順が変わるたびに替えなくて済むよう、16 から順に司会だけの年を探す（足場だけ。見ていることは同じ）
-  let s0 = null;
-  for (let seed = 16; seed < 2000 && !s0; seed += 1) {
-    const x = toPhase('order', seed);
-    if (!x.choices.stage.length && !x.guest && !x.reuseSet && !x.order.some((id) => x.surged.includes(id) || Dopa.booking.hitOf(x, id))) s0 = x;
+test('show に入るとき：showStarted { slots（曲順のとおり。時刻は 19:15〜23:45 を人数で割る）, extras（番組全体の効き目のキー） }。view.show の最初の形', () => {
+  for (const seed of [16, 17, 18]) {
+    let step = null;
+    let s = play(QUIET.engine, QUIET.engine.create({ seed }), { stop: (x) => x.phase === 'show', onStep: (b, a, r) => (step = r) });
+    const started = step.events.find((e) => e.type === 'showStarted');
+    assert.equal(step.events[step.events.length - 1].type, 'showStarted');
+    const n = s.order.length;
+    assert.deepEqual(plain(s.order.slice().sort()), plain(s.cast.map((c) => c.id).sort()), '出場者がちょうど1回ずつ');
+    assert.deepEqual(plain(started.slots), plain(s.order.map((id, i) => ({ singerId: id, team: teamOf(s, id), time: times(n)[i] }))));
+    assert.deepEqual(plain(started.extras), plain(Dopa.show.extraItems(s).map((x) => ({ kind: x.kind, id: null }))));
+    const v = U.view(s).show;
+    // guestAt・featureIndex・featureFit は T-802b でなくなった。winner・winnerLabel は T-502（(o1)。歌い終える前は null）、avg は T-729（H-079 (3)）
+    assert.deepEqual(Object.keys(v), ['index', 'total', 'slots', 'scores', 'curve', 'rating', 'rivals', 'extras', 'extraItems', 'done', 'toriIndex', 'ootoriIndex', 'winner', 'winnerLabel', 'avg']);
+    assert.equal(v.winner, null);
+    assert.equal(v.winnerLabel, null);
+    assert.equal(v.index, 0);
+    assert.equal(v.total, n);
+    assert.equal(v.done, false);
+    assert.equal(v.toriIndex, n - 2);
+    assert.equal(v.ootoriIndex, n - 1);
+    assert.deepEqual(plain(v.scores), { shu: 0, gin: 0 });
+    assert.deepEqual(plain(v.curve), []);
+    assert.ok(v.rating > 0);
+    assert.deepEqual(plain(v.rivals), config.show.rivals.map((r) => ({ key: r.key, name: r.name })));
+    assert.deepEqual(plain(v.rivals.map((r) => r.key)), RIVAL_KEYS);
+    assert.equal(v.slots.length, n);
+    assert.equal(v.slots[0].timeLabel, '19:15');
+    v.slots.forEach((x, i) => {
+      // time は T-401（(n2)）、boost は T-802b（1組ごとの上乗せ）
+      assert.deepEqual(Object.keys(x), ['singerId', 'team', 'time', 'timeLabel', 'grade', 'gradeLabel', 'score', 'boost']);
+      assert.equal(x.singerId, s.order[i]);
+      assert.equal(x.time, times(n)[i]);
+      assert.equal(x.timeLabel, hhmm(x.time));
+      assert.equal(x.grade, null);
+      assert.equal(x.gradeLabel, null);
+      assert.equal(x.score, null);
+    });
+    assert.equal(v.extras.length, started.extras.length); // 1つの印に1つの文
+    assert.deepEqual(plain(U.actions(s)), [{ type: 'perform' }]);
+    // 司会のいる年の extras：いちばん前に司会（id つき）
+    const hosted = patched(s, (x) => (x.choices.host = config.plan.hosts[0].id));
+    const keys = plain(Dopa.show.extraKeys(hosted));
+    assert.deepEqual(keys[0], { kind: 'host', id: config.plan.hosts[0].id });
+    assert.deepEqual(keys.slice(1), plain(started.extras));
+    assert.equal(Dopa.show.extraItems(hosted).length, keys.length);
   }
-  assert.ok(s0, '司会だけの年がない');
-  const swapped = U.apply(s0, { type: 'swap', a: 0, b: 3 }).state;
-  let step = null;
-  let s = U.apply(swapped, { type: 'proceed' }).state;
-  while (s.phase !== 'show') {
-    step = QUIET.engine.apply(s, QUIET.engine.actions(s)[0]);
-    s = step.state;
-  }
-  const started = step.events.find((e) => e.type === 'showStarted');
-  assert.equal(step.events[step.events.length - 1].type, 'showStarted');
-  const n = swapped.order.length;
-  assert.deepEqual(plain(started.slots), plain(swapped.order.map((id, i) => ({ singerId: id, team: teamOf(s, id), time: times(n)[i] }))));
-  // T-722（企画書16.9）：番組全体への上乗せと裏番組の印は、司会のあとに続く（中身は plan-t722.test.mjs）
-  const own = ['air', 'repeat', 'hits', 'roll', 'ura'];
-  assert.deepEqual(plain(started.extras).filter((x) => !own.includes(x.kind)), [{ kind: 'host', id: s.choices.host }]);
-  assert.ok(started.extras.slice(1).every((x) => own.includes(x.kind) && x.id === null));
-  const v = U.view(s).show;
-  // guestAt は T-401（(n2)。docs/api.md 7節「view の書き足し（M4）」）。winner・winnerLabel は T-502（(o1)。7節「view の書き足し（M5）」。歌い終える前は null）
-  assert.deepEqual(Object.keys(v), ['index', 'total', 'slots', 'scores', 'curve', 'rating', 'rivals', 'extras', 'done', 'toriIndex', 'ootoriIndex', 'guestAt', 'featureIndex', 'featureFit', 'winner', 'winnerLabel', 'avg', 'extraItems']); // avg は T-729（H-079 (3)）。 // featureIndex・featureFit は T-704（D-077 (2)）
-  assert.equal(v.winner, null);
-  assert.equal(v.winnerLabel, null);
-  assert.equal(v.index, 0);
-  assert.equal(v.total, n);
-  assert.equal(v.done, false);
-  assert.deepEqual(plain(v.scores), { shu: 0, gin: 0 });
-  assert.deepEqual(plain(v.curve), []);
-  assert.ok(v.rating > 0);
-  assert.deepEqual(plain(v.rivals), config.show.rivals.map((r) => ({ key: r.key, name: r.name })));
-  assert.deepEqual(plain(v.rivals.map((r) => r.key)), RIVAL_KEYS);
-  for (const x of v.slots) {
-    assert.deepEqual(Object.keys(x), ['singerId', 'team', 'timeLabel', 'grade', 'gradeLabel', 'score', 'time', 'slotKey', 'booked', 'mood', 'surgedBoost', 'surgedClosing', 'lastStage', 'lastStageBoost', 'lastStageClosing', 'hitBoost']); // time は T-401（(n2)）、slotKey からの5つは T-704（surged は D-079）、lastStage からの3つは T-705、hitBoost は T-716
-    assert.equal(x.grade, null);
-    assert.equal(x.gradeLabel, null);
-    assert.equal(x.score, null);
-  }
-  assert.equal(v.extras.length, started.extras.length); // 1つの印に1つの文（T-722 で空気・裏番組が足された）
-  assert.deepEqual(plain(U.actions(s)), [{ type: 'perform' }]);
-  // 演出・急な話・使い回しのある年の extras
-  const g = config.guest.options[0];
-  const rich = patched(swapped, (x) => {
-    x.choices.stage = ['led', 'fire'];
-    x.guest = { id: g.id, at: g.at, length: g.length };
-    x.reuseSet = true;
-  });
-  const keys = plain(Dopa.show.extraKeys(rich));
-  assert.deepEqual(keys.slice(5).filter((x) => !own.includes(x.kind)), []); // T-722 の印は後ろに続く
-  assert.deepEqual(keys.slice(0, 5), [{ kind: 'host', id: rich.choices.host }, { kind: 'stage', id: 'led' }, { kind: 'stage', id: 'fire' }, { kind: 'guest', id: g.id }, { kind: 'reuseSet', id: null }]);
-  assert.equal(Dopa.show.extraItems(rich).length, keys.length);
 });
 
 test('perform：出場者の数だけ。performed の中身（docs/api.md 6節）、得点は出来から（Q4 の案 A）、curve はその組の時間。最後に showEnded、そのあと proceed だけ。proceed で result', () => {
@@ -357,7 +200,7 @@ test('perform：出場者の数だけ。performed の中身（docs/api.md 6節�
     const allCurve = [];
     const points = [];
     performed.forEach((e, i) => {
-      assert.deepEqual(Object.keys(e), ['type', 'index', 'singerId', 'team', 'grade', 'score', 'scores', 'ratingBefore', 'ratingAfter', 'avgAfter', 'curve', 'closeBonus', 'guestBoost', 'feature', 'surged', 'surgedBoost', 'lastStage', 'lastStageBoost', 'hit', 'hitBoost']); // hit・hitBoost は T-716。 feature・surged・surgedBoost は T-704（D-077 (2)・D-079）、lastStage・lastStageBoost は T-705
+      assert.deepEqual(Object.keys(e), ['type', 'index', 'singerId', 'team', 'grade', 'score', 'scores', 'ratingBefore', 'ratingAfter', 'avgAfter', 'curve', 'closeBonus', 'boost']); // boost は T-802b（1組ごとの上乗せ）
       assert.equal(e.index, i);
       assert.equal(e.singerId, s.order[i]);
       assert.equal(e.team, teamOf(s, e.singerId));
@@ -376,10 +219,10 @@ test('perform：出場者の数だけ。performed の中身（docs/api.md 6節�
         assert.ok(p.us >= config.show.clamp[0] && p.us <= config.show.clamp[1]);
       }
       assert.equal(e.ratingAfter, e.curve[e.curve.length - 1].us);
-      // T-729（docs/api.md 12.11）：ここまでの平均は、歌った分の点の平均（view の show.avg は forecast-t729.test.mjs）
+      // T-729（docs/api.md 12.11）：ここまでの平均は、歌った分の点の平均（view の show.avg は下の項目）
       points.push(...e.curve.map((p) => p.us));
       assert.equal(e.avgAfter, Math.round((points.reduce((a, x) => a + x, 0) / points.length) * 10) / 10);
-      assert.equal(e.guestBoost, 0, '急な話を呼んでいない');
+      assert.equal(e.boost, 0, 'いまは1組ごとの上乗せがない（actBoost は 0）');
       assert.ok(e.closeBonus >= 0);
       allCurve.push(...e.curve);
     });
@@ -427,6 +270,30 @@ test('perform：出場者の数だけ。performed の中身（docs/api.md 6節�
     const y2 = U.apply(r.state, { type: 'nextYear' }).state;
     assert.equal(y2.show, null);
     assert.equal(y2.order, null);
+  }
+});
+
+// T-729（docs/api.md 12.11。H-079 (3)）。forecast-t729.test.mjs の (7) から移した（中身は同じ）
+test('view の show.avg：はじめの組の前は null、歌うたびに performed の avgAfter と同じ、最後は結果の平均と同じ', () => {
+  const avgOf = (curve) => Math.round((curve.reduce((a, p) => a + p.us, 0) / curve.length) * 10) / 10; // 自局のここまでの平均（小数1桁）
+  for (const seed of [47, 48, 49]) {
+    let s = toPhase('show', seed);
+    const n = s.show.total;
+    assert.equal(U.view(s).show.avg, null, `シード${seed}：歌う前`);
+    const curve = [];
+    for (let i = 0; i < n; i += 1) {
+      const r = U.apply(s, { type: 'perform' });
+      const p = r.events.find((e) => e.type === 'performed');
+      curve.push(...p.curve);
+      s = r.state;
+      const v = U.view(s).show;
+      assert.equal(p.avgAfter, avgOf(curve), `シード${seed}・${i + 1}組目の avgAfter`);
+      assert.equal(v.avg, p.avgAfter, `シード${seed}・${i + 1}組目の view の avg`);
+      assert.equal(avgOf(v.curve), v.avg, 'view の点の平均とも同じ');
+    }
+    const ended = U.apply(s, { type: 'proceed' }).state;
+    assert.equal(ended.phase, 'result');
+    assert.equal(U.view(s).show.avg, U.view(ended).result.avgRating, `シード${seed}：全組のあとの平均は結果の平均と同じ`);
   }
 });
 
@@ -482,8 +349,7 @@ test('出来の確率：合計1。歌唱力が中くらい（skillMid）なら c
 });
 
 // T-721（企画書16.9・D-088 (d3)）：企画の効き目は決まりだけになり、出来の確率は変えない（前の期待：テーマの effect.grade に合う歌手はよい出来に寄る）。
-// 残るのはイベント枠の寄せだけ（booking-ai-t703.test.mjs）
-test('出来の確率：イベント枠のほかでは、どの企画でも変わらない', () => {
+test('出来の確率：どの企画でも変わらない', () => {
   const s = toPhase('show', 22);
   const singer = Object.assign({}, singerOf(s, s.order[0]), { trait: null }); // 先頭で歌う
   const want = plain(Dopa.show.gradeProbs(patched(s, (x) => (x.choices.theme = null)), singer));
@@ -673,7 +539,6 @@ test('lateGain：土台の上がりを0にしても、同じ歌手・同じ出�
   const flatEngine = (lateGain) => engineWith((c) => {
     quiet(c);
     for (const g of c.grades) g.prob = g.key === 'normal' ? 1 : 0;
-    noRules(c); // T-721：イベント枠の効き目のほか、企画の決まりは止める
     c.show.base.rise = 0;
     c.show.grade.decay = 0;
     if (lateGain !== undefined) c.show.singer.lateGain = lateGain;
@@ -701,80 +566,13 @@ test('lateGain：土台の上がりを0にしても、同じ歌手・同じ出�
   for (const p of zf.curve.concat(zl.curve)) assert.ok(near(p.us, v0, 1e-9), `${p.minute}：${p.us} と ${v0}`);
 });
 
-test('急な話の上乗せは、急な話の時刻（at から length 分）の点にだけ乗る。その組の performed.guestBoost に出る', () => {
-  const g = config.guest.options[0];
-  for (const seed of [30, 31]) {
-    const s = toPhase('show', seed);
-    const withGuest = patched(s, (x) => {
-      x.guest = { id: g.id, at: g.at, length: g.length };
-    });
-    const a = runShow(FORCED.normal.engine, s).performed;
-    const b = runShow(FORCED.normal.engine, withGuest).performed;
-    let hit = 0;
-    a.forEach((e, i) => {
-      let inAct = false;
-      e.curve.forEach((p, k) => {
-        const q = b[i].curve[k];
-        const inWindow = p.minute >= g.at && p.minute < g.at + g.length;
-        if (inWindow) {
-          inAct = true;
-          hit += 1;
-          assert.ok(near(q.us - p.us, g.boost * sf(s), 0.11), `${p.minute}：${q.us} − ${p.us}`);
-        } else assert.equal(q.us, p.us, `${p.minute}`);
-      });
-      assert.equal(b[i].guestBoost, inAct ? g.boost : 0);
-      assert.equal(e.guestBoost, 0);
-    });
-    assert.equal(hit, g.length / config.show.curveStep);
-  }
-});
-
-test('演出：オーケストラは演歌・歌謡曲の組の時間だけ、花火は大トリの時間だけ、LEDセットは全部、ドローンは若い歌手の組だけ上がる', () => {
-  const opt = (id) => config.stage.options.find((o) => o.id === id);
-  for (const seed of [32, 33, 34]) {
-    const s = toPhase('show', seed);
-    const none = runShow(FORCED.normal.engine, patched(s, (x) => (x.choices.stage = []))).performed;
-    const n = none.length;
-    for (const id of ['orch', 'fire', 'led', 'drone']) {
-      const o = opt(id);
-      const withIt = runShow(FORCED.normal.engine, patched(s, (x) => (x.choices.stage = [id]))).performed;
-      withIt.forEach((e, i) => {
-        const singer = singerOf(s, e.singerId);
-        let hits = false;
-        if (o.effect.target === 'all') hits = true;
-        if (o.effect.target === 'genres') hits = o.effect.genres.includes(singer.genre);
-        if (o.effect.target === 'ootori') hits = i === n - 1;
-        e.curve.forEach((p, k) => {
-          const d = p.us - none[i].curve[k].us;
-          if (hits) assert.ok(near(d, o.effect.value * sf(s), 0.11), `${id} ${i} ${singer.genre} ${d}`);
-          else assert.equal(d, 0, `${id} ${i} ${singer.genre}`);
-        });
-      });
-    }
-  }
-  // オーケストラは演歌・歌謡曲、花火は大トリ（企画書4節）
-  assert.deepEqual(opt('orch').effect.genres, ['enka', 'kayo']);
-  assert.equal(opt('fire').effect.target, 'ootori');
-});
-
-test('セットの使い回しで少し下がる（全部の点が ratingLoss だけ下がる）。司会の上乗せは全部の点に乗る。世代に強い司会はその世代の数字に乗る', () => {
-  // T-602（15.1。予算会議の額を 2〜6億円に下げた）：先頭の操作で進めると、シード35はケチ進行でセットを使い回した年になるので、
-  // 使い回していない形にそろえてから比べる（見ていること＝使い回しの分だけ下がる、は同じ）
-  const s = patched(toPhase('show', 35), (x) => (x.reuseSet = false));
-  const base = runShow(FORCED.normal.engine, s).performed;
-  const reuse = runShow(FORCED.normal.engine, patched(s, (x) => (x.reuseSet = true))).performed;
+test('司会の上乗せは全部の点に乗る。世代に強い司会はその世代の数字に乗る', () => {
+  const s = toPhase('show', 35);
   const host = (id) => runShow(FORCED.normal.engine, patched(s, (x) => (x.choices.host = id))).performed;
   const big = host('big');
   const ana = host('ana');
   const boost = (id) => config.plan.hosts.find((h) => h.id === id).rules[0].value;
-  base.forEach((e, i) =>
-    e.curve.forEach((p, k) => {
-      assert.ok(near(p.us - reuse[i].curve[k].us, config.cut.reuseSet.ratingLoss * sf(s), 0.11));
-      assert.ok(near(big[i].curve[k].us - ana[i].curve[k].us, boost('big') * sf(s), 0.11));
-    }),
-  );
-  assert.ok(config.cut.reuseSet.ratingLoss > 0 && config.cut.reuseSet.ratingLoss <= 2, '少し');
-  assert.ok(Dopa.show.expectedAvg(patched(s, (x) => (x.reuseSet = true))) < Dopa.show.expectedAvg(s), '見込みも下がる');
+  ana.forEach((e, i) => e.curve.forEach((p, k) => assert.ok(near(big[i].curve[k].us - p.us, boost('big') * sf(s), 0.11))));
   // 世代に強い司会（T-721。前の期待：テーマ）：その世代の数字に value を足す（自局の数字は世代の重みの分だけ上がる）
   const rule = config.plan.hosts.find((h) => h.id === 'actress').rules[0];
   const w = rule.gens.reduce((a, g) => a + rule.value * config.show.generationWeights[g], 0);
@@ -866,70 +664,26 @@ test('後半ほど見ている人が多い：同じ歌手・同じ出来でも�
 });
 
 // ---------------------------------------------------------------------------
-// 曲順のあとの降板と、ケチ進行の歌手の入れ替え（宿題 H-012 (5)）
+// 乱数の順（本番に入るときは引かない。perform は1つ）
 // ---------------------------------------------------------------------------
 
-test('H-012 (5)：曲順のあとのケチ進行で歌手を安い歌手に替えると、曲順の同じ位置に入る（applyCut → dropFromOrder）', () => {
-  const E = engineWith((c) => {
-    quiet(c);
-    c.trouble.refundDropped = false;
-    Object.assign(c.trouble.heavy, { base: 1, min: 1, max: 1, dayCap: 1, maxPerYear: 1 });
-  }).engine;
-  let checked = 0;
-  for (let seed = 40; seed <= 400 && checked < 3; seed += 1) { // T-701（足場）：前は 80 まで。乱数の順が変わり、替えられる歌手のいる年が 80 までに1つになった
-    // 曲順を閉じた日のあと（12月25日）に降板を起こし、残りを0にして代役でケチ進行に入る
-    let s = play(QUIET.engine, QUIET.engine.create({ seed }), { stop: (x) => x.done.includes('order') && x.phase === 'year' });
-    s = patched(s, (x) => {
-      x.money.meeting = Math.round((x.money.meeting - QUIET.engine.view(s).budget.left) * 10) / 10;
-    });
-    const t = E.apply(s, { type: 'advance' });
-    assert.equal(t.state.phase, 'trouble');
-    const cand = E.view(t.state).trouble.candidates[0];
-    if (!cand) continue; // T-701（足場）：乱数の順が変わり、代役の候補が0人の年に当たるシードがある。候補のいる年を3つ見る
-    const outId = t.state.trouble.singerId;
-    const pos = t.state.order.indexOf(outId);
-    const c = E.apply(t.state, { type: 'substitute', singerId: cand.singerId }).state;
-    assert.equal(c.phase, 'cut');
-    assert.equal(c.order[pos], cand.singerId, '代役は曲順の同じ位置');
-    assert.ok(!c.order.includes(outId));
-    const opt = E.view(c).cut.options.find((o) => o.kind === 'singer');
-    if (!opt) continue;
-    const ref = Dopa.money.cutOptions(c).find((o) => o.id === opt.id).ref;
-    const at = c.order.indexOf(ref.from);
-    const r = E.apply(c, { type: 'cut', id: opt.id }).state;
-    assert.equal(r.order[at], ref.to, '替えた歌手は曲順の同じ位置');
-    assert.ok(!r.order.includes(ref.from));
-    assert.equal(r.order.length, c.order.length);
-    assert.deepEqual(plain(r.order.slice().sort()), plain(r.cast.map((x) => x.id).sort()), '曲順と出場者がそろう');
-    checked += 1;
-  }
-  assert.equal(checked, 3, `ケチ進行の歌手の入れ替えを ${checked} 回見た`);
-});
-
-// ---------------------------------------------------------------------------
-// 乱数の順（曲順の発表に入るとき・swap・proceed・本番に入るときは引かない。perform は1つ）
-// ---------------------------------------------------------------------------
-
-test('乱数の順：曲順の発表に入るとき・swap・proceed・本番に入るときは乱数を引かない（勝手に起きるものと勢い・人気の抽選も止めたエンジンで、発表のあと本番まで state.rng が変わらない）', () => {
+test('乱数の順：本番に入るときは乱数を引かない（勝手に起きるものと勢い・人気の抽選も止めたエンジンで、年の始めから本番まで state.rng が変わらない）', () => {
   const Z = engineWith((c) => {
     quiet(c);
     c.ambient.prob = 0;
   }).engine;
   for (const seed of [45, 46]) {
-    let s = play(Z, Z.create({ seed }), { stop: (x) => x.done.includes('announce') && x.phase === 'year' });
+    let s = Z.create({ seed });
     const rng = s.rng;
-    const seen = { order: 0, swap: 0, show: 0 };
+    let shows = 0;
     s = play(Z, s, {
       stop: (x) => x.phase === 'show',
-      policy: (x, acts) => (x.phase === 'order' && seen.swap === 0 ? acts[1] : acts[0]),
       onStep: (b, a, r) => {
-        if (r.state.phase === 'order' && b.phase === 'year') seen.order += 1;
-        if (a.type === 'swap') seen.swap += 1;
-        if (r.events.some((e) => e.type === 'showStarted')) seen.show += 1;
+        if (r.events.some((e) => e.type === 'showStarted')) shows += 1;
         assert.equal(r.state.rng, rng, `${b.phase} ${a.type}`);
       },
     });
-    assert.deepEqual(seen, { order: 1, swap: 1, show: 1 });
+    assert.equal(shows, 1);
     assert.equal(s.phase, 'show');
     // perform は1つだけ引く
     const r = Z.apply(s, { type: 'perform' });
@@ -940,11 +694,11 @@ test('乱数の順：曲順の発表に入るとき・swap・proceed・本番に
 });
 
 // ---------------------------------------------------------------------------
-// C6・C7：order・show について、純粋・同じシードで同じ・actions は断られない・出せない操作は rejected
+// C6・C7：show について、純粋・同じシードで同じ・actions は断られない・出せない操作は rejected
 // ---------------------------------------------------------------------------
 
-test('C6・C7：order・show で、出せる操作はどれも断られず、apply は state を書き換えず、JSON で往復でき、同じ操作なら同じ結果。view・actions は乱数を引かない', () => {
-  const counts = { order: 0, show: 0 };
+test('C6・C7：show で、出せる操作はどれも断られず、apply は state を書き換えず、JSON で往復でき、同じ操作なら同じ結果。view・actions は乱数を引かない', () => {
+  let count = 0;
   for (const E of [U, QUIET.engine]) {
     for (let seed = 1; seed <= 10; seed += 1) {
       const rand = lcg(seed * 977 + 3);
@@ -952,16 +706,13 @@ test('C6・C7：order・show で、出せる操作はどれも断られず、app
       for (let i = 0; i < 6000 && s.year === 1; i += 1) {
         const acts = E.actions(s);
         assert.ok(acts.length >= 1);
-        let a = s.phase === 'year' ? acts[0] : acts[Math.floor(rand() * acts.length)];
-        // 曲順の発表は入れ替えを何回か挟んでから進む
-        if (s.phase === 'order' && rand() < 0.3) a = acts[0];
+        const a = s.phase === 'year' ? acts[0] : acts[Math.floor(rand() * acts.length)];
         const json = JSON.stringify(s);
         const r = E.apply(s, a);
-        if (s.phase === 'order' || s.phase === 'show') {
-          counts[s.phase] += 1;
+        if (s.phase === 'show') {
+          count += 1;
           assert.equal(JSON.stringify(s), json, 'apply が state を書き換えた');
-          const sample = acts.length > 12 ? [acts[0], acts[1], acts[acts.length - 1], acts[Math.floor(rand() * acts.length)]] : acts;
-          for (const x of sample) assert.notEqual(E.apply(s, x).events[0].type, 'rejected', `${s.phase} ${JSON.stringify(x)}`);
+          for (const x of acts) assert.notEqual(E.apply(s, x).events[0].type, 'rejected', `${s.phase} ${JSON.stringify(x)}`);
           const back = JSON.parse(json);
           for (let k = 0; k < 3; k += 1) {
             E.view(back);
@@ -978,7 +729,7 @@ test('C6・C7：order・show で、出せる操作はどれも断られず、app
       assert.equal(s.year, 2, `seed ${seed}：1年を終えられた`);
     }
   }
-  assert.ok(counts.order > 20 && counts.show > 100, JSON.stringify(counts));
+  assert.ok(count > 100, `${count}`);
   // 同じシードと同じ操作の並びなら、同じ state と同じイベント（1年を2回）
   for (const seed of [5, 6]) {
     const once = () => {
@@ -990,13 +741,11 @@ test('C6・C7：order・show で、出せる操作はどれも断られず、app
   }
 });
 
-test('C7：order・show で出せない操作は rejected（例外を投げない）', () => {
-  const order = toPhase('order', 47);
+test('C7：show で出せない操作は rejected（例外を投げない）', () => {
   const show = toPhase('show', 47);
   let done = show;
   while (done.show.index < done.show.total) done = U.apply(done, { type: 'perform' }).state;
   const cases = [
-    [order, [{ type: 'perform' }, { type: 'advance' }, { type: 'swap', a: 0 }, { type: 'swap', a: '0', b: '1' }, { type: 'nextYear' }, { type: 'swapTeam', a: order.order[0], b: order.order[1] }]],
     [show, [{ type: 'proceed' }, { type: 'advance' }, { type: 'swap', a: 0, b: 1 }, { type: 'nextYear' }]],
     [done, [{ type: 'perform' }, { type: 'advance' }, { type: 'nextYear' }]],
   ];
@@ -1011,7 +760,7 @@ test('C7：order・show で出せない操作は rejected（例外を投げな�
     }
   }
   // perform は show でないときは断られる
-  assert.equal(U.apply(order, { type: 'perform' }).events[0].type, 'rejected');
+  assert.equal(U.apply(toPhase('year', 47), { type: 'perform' }).events[0].type, 'rejected');
 });
 
 // ===========================================================================
@@ -1026,8 +775,8 @@ function normalEngine(strength, floor) {
   return engineWith((c) => {
     quiet(c);
     for (const g of c.grades) g.prob = g.key === 'normal' ? 1 : 0;
-    noRules(c); // T-721：イベント枠の効き目のほか、企画の決まりは止める
-    noAir(c); // T-722：空気の上乗せ（係数の外）と裏番組も止める
+    c.plan.bonus = { air: 0, repeat: 0 }; // T-722：空気の上乗せ（係数の外）と裏番組も止める
+    for (const r of c.show.rivals) r.ura.drain = 0;
     if (strength !== undefined) c.show.shortfall.strength = strength;
     if (floor !== undefined) c.show.shortfall.floor = floor;
   });
@@ -1138,34 +887,7 @@ test('取りこぼし (c)：strength を 0 にすると係数は 1（T-112 の�
   assert.ok(Math.abs(sumUsF - sumGen * f) <= 0.051 * x.state.show.curve.length, `${sumUsF} と ${sumGen * f}`);
 });
 
-test('取りこぼし (d)：降板した歌手は数えず、代役は数える（トラブルで枠を詰める・代役を立てると、届き方がその歌手の reach の分だけ動く）', () => {
-  let seen = 0;
-  for (let seed = 1; seed <= 60 && seen < 3; seed += 1) {
-    let s = U.create({ seed });
-    for (let i = 0; i < 5000 && s.phase !== 'trouble' && s.phase !== 'show'; i += 1) s = U.apply(s, U.actions(s)[0]).state;
-    if (s.phase !== 'trouble') continue;
-    seen += 1;
-    const out = s.singers.find((x) => x.id === s.trouble.singerId);
-    const before = Dopa.show.coverage(s);
-    const ids = (st) => (Array.isArray(st.order) && st.order.length ? st.order : st.cast.map((c) => c.id));
-    assert.ok(ids(s).includes(out.id), '降板する歌手はまだ出場者');
-    // 枠を詰める：その歌手の分だけ減る
-    const shrunk = U.apply(s, { type: 'shrink' }).state;
-    assert.ok(!ids(shrunk).includes(out.id));
-    const afterShrink = Dopa.show.coverage(shrunk);
-    afterShrink.forEach((v, g) => assert.ok(Math.abs(v - (before[g] - out.reach[g])) < 1e-9, `seed ${seed} 詰める ${g}`));
-    // 代役：降板した歌手の分が減り、代役の分が増える
-    const sub = U.actions(s).find((a) => a.type === 'substitute');
-    if (sub) {
-      const subbed = U.apply(s, sub).state;
-      const inn = subbed.singers.find((x) => x.id === sub.singerId);
-      assert.ok(ids(subbed).includes(inn.id) && !ids(subbed).includes(out.id));
-      const afterSub = Dopa.show.coverage(subbed);
-      afterSub.forEach((v, g) => assert.ok(Math.abs(v - (before[g] - out.reach[g] + inn.reach[g])) < 1e-9, `seed ${seed} 代役 ${g}`));
-    }
-  }
-  assert.ok(seen >= 1, 'トラブルの場面が見つからない');
-  // 本番の係数は、本番に出る曲順の歌手から決まる（曲順から外した歌手は数えない）
+test('取りこぼし (d)：本番の係数は、本番に出る曲順の歌手から決まる（曲順から外した歌手は数えない）', () => {
   const s = toPhase('show', 46);
   const gone = s.order[0];
   const less = patched(s, (x) => {
@@ -1180,15 +902,16 @@ test('取りこぼし (d)：降板した歌手は数えず、代役は数える�
 // 年ごとに強さの変わる他局（完了条件4〜6）
 // ---------------------------------------------------------------------------
 
-// AI で進め、年ごとの他局の数字（curve の r1〜r3 と showEnded.rivalAvg）を集める
-function rivalsByYear(seed, policy, maxYear) {
+// 先頭の操作で進め、年ごとの他局の数字（curve の r1〜r3 と showEnded.rivalAvg）を集める
+function rivalsByYear(seed, change, maxYear) {
   const out = {};
-  let s = U.create({ seed });
+  let s = patched(U.create({ seed }), change);
   for (let i = 0; i < 40000 && s.phase !== 'ending' && !(s.phase === 'result' && s.year >= maxYear); i += 1) {
     const year = s.year;
-    const r = U.apply(s, Dopa.sim.decide(s, policy));
+    const r = U.apply(s, U.actions(s)[0]);
     for (const e of r.events) {
-      if (e.type === 'performed') (out[year] = out[year] || { curve: [], avg: null }).curve.push(...plain(e.curve).map((p) => [p.minute, p.r1, p.r2, p.r3]));
+      if (e.type === 'performed') (out[year] = out[year] || { curve: [], us: [], avg: null }).curve.push(...plain(e.curve).map((p) => [p.minute, p.r1, p.r2, p.r3]));
+      if (e.type === 'performed') out[year].us.push(...e.curve.map((p) => p.us));
       if (e.type === 'showEnded') out[year].avg = plain(e.rivalAvg);
     }
     s = r.state;
@@ -1196,10 +919,17 @@ function rivalsByYear(seed, policy, maxYear) {
   return out;
 }
 
-test('他局 (a)：同じシードなら、違う操作の並び（balanced と popular）でも、同じ年の他局の数字（curve の r1〜r3・rivalAvg）が同じ', () => {
+// T-802b：前は2つの AI（balanced と popular）で遊び方を変えていた。いまは操作に選ぶものがなく2つの歩き方が同じになるので、
+// 1年の途中の乱数・企画と司会・曲順を替えて、違う進み方を作る（見ていることは同じ）
+test('他局 (a)：同じシードなら、違う進み方（途中の乱数・企画と司会・曲順）でも、同じ年の他局の数字（curve の r1〜r3・rivalAvg）が同じ', () => {
   for (const seed of [3, 7]) {
-    const a = rivalsByYear(seed, 'balanced', 2);
-    const b = rivalsByYear(seed, 'popular', 2);
+    const a = rivalsByYear(seed, () => {}, 2);
+    const b = rivalsByYear(seed, (x) => {
+      x.rng = (x.rng + 12345) >>> 0;
+      x.choices = Object.assign({}, x.choices, { theme: 'heisei', host: 'big' });
+      x.cast.reverse();
+    }, 2);
+    assert.notDeepEqual(b[1].us, a[1].us, '進み方は違う（自局の数字が違う）');
     const years = Object.keys(a).filter((y) => b[y]);
     assert.ok(years.length >= 1);
     for (const y of years) {
@@ -1285,8 +1015,7 @@ test('他局 (e)：rivalAt は、年の強さを渡せば時刻だけで決ま�
 });
 
 test('stats の参考：他局トップの平均の年ごとのばらつき（rivalTopMean・rivalTopSd・rivalTopMin・rivalTopMax）', () => {
-  const y = (year, rivalTop) => ({ year, dropout: false, decidedAtLast: false, avgRating: 30, target: 30, met: true, rivalTop, rivalDiff: 30 - rivalTop, rank: 'B', seconds: 100,
-    cut: false, cutCount: 0, borrowed: false, budgetTotal: 10, leftAtStage: 0, leftAtEnd: 0, offers: 10, declines: 0, boom: false, scandal: false, guestOffered: false, guestInvited: false, heavyTroubles: 0 });
+  const y = (year, rivalTop) => ({ year, dropout: false, decidedAtLast: false, avgRating: 30, target: 30, met: true, rivalTop, rivalDiff: 30 - rivalTop, rank: 'B', seconds: 100 });
   const rows = [
     { seed: 1, mode: 'normal', policy: 'balanced', years: 2, ended: 'fired', yearRows: [y(1, 20), y(2, 24)] },
     { seed: 2, mode: 'normal', policy: 'balanced', years: 2, ended: 'fired', yearRows: [y(1, 28), y(2, 24)] },

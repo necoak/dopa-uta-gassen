@@ -9,6 +9,9 @@ const require = createRequire(import.meta.url);
 const { loadEngine } = require('../helpers/engine.js');
 
 const Dopa = loadEngine();
+// T-802b：いまの視聴率では、どのシードも2年目で更迭される（つり合いは T-805・T-816 で決め直す）。何年も続くプレイの保存も見られるように、
+// このファイルのエンジンだけ、1年目の目標を下げる（足場。保存の形と読み書きには関わらない）
+Dopa.config.producer.targetStart = 24;
 const E = Dopa.engine;
 const S = Dopa.save;
 const plain = (v) => JSON.parse(JSON.stringify(v));
@@ -127,13 +130,7 @@ function playAll(seed, policy) {
 
 const isStart = (s) => s.phase === 'year' && s.day === 0;
 
-// 往復とその後の遊びを見るシード（balanced で3年目まで届く。足場で確かめる）
-// T-617（企画書15.2a）：最初の顔ぶれが名物歌手になり乱数の順が変わって、seed 7 は2年目で終わるようになったので、3年目より先まで届く seed 9 にした（足場）
-// T-703（企画書16.2）：暦が変わり AI が声がけをするようになって、seed 9 は2年目で終わるようになったので、6年目まで届く seed 7 に戻した（足場）
-// T-704（企画書16.4）：急上昇が入って乱数の順が変わり、seed 7 は2年目で終わるようになったので、6年目まで届く seed 2 にした（足場）
-// T-707（企画書15.6・16.6。回446-1）：指名の歌手が少し損になる人に変わって、seed 2 は2年目で終わるようになったので、7年目まで届く seed 3 にした（足場）
-// T-716（企画書16.8）：候補から選ぶようになって、seed 3 は2年目で終わるようになった。式や数値を変えるたびに選び直してきたので、
-// 3年目の始めまで届く最初のシードを探す形にした（足場）
+// 往復とその後の遊びを見るシード：4年目の始めまで届く最初のシードを探す（足場）
 const RT_SEED = Array.from({ length: 40 }, (_, i) => i + 1).find((seed) => playAll(seed, 'balanced').filter(isStart).length >= 4);
 const RT_PLAY = playAll(RT_SEED, 'balanced');
 const RT_STARTS = RT_PLAY.filter(isStart);
@@ -147,10 +144,10 @@ test('T-303 足場：往復を見るシードは3年目の年の始めまで届�
   assert.deepEqual(RT_STARTS.map((s) => s.year), RT_STARTS.map((_, i) => i + 1));
 });
 
-test('T-303 state の形の版：create の v は config.storage.stateVersion（いまは 1。M3 では変えない）', () => {
-  assert.equal(config.storage.stateVersion, 1);
+test('T-303 state の形の版：create の v は config.storage.stateVersion（T-802b から 2。docs/api.md 13節）', () => {
+  assert.equal(config.storage.stateVersion, 2);
   for (const seed of [1, 2, 99]) assert.equal(E.create({ seed }).v, config.storage.stateVersion);
-  for (const s of RT_STARTS) assert.equal(s.v, 1);
+  for (const s of RT_STARTS) assert.equal(s.v, 2);
 });
 
 test('T-303 toRun：年の始め（create のあとと nextYear のあと）は state の写し（JSON で往復できる素のオブジェクト）を返す', () => {
@@ -164,7 +161,7 @@ test('T-303 toRun：年の始め（create のあとと nextYear のあと）は 
     assert.equal(json(s), before, 'toRun が state を書き換えた');
     // 写しなので、run を書き換えても state は変わらない（深いところも）
     run.singers[0].popularity = -999;
-    run.money.adjust.push({ key: 'x', label: 'x', value: 1 });
+    run.cast[0].team = 'x';
     assert.equal(json(s), before, 'run と state が中身を分け合っている');
   }
 });
@@ -179,18 +176,16 @@ test('T-303 toRun：乱数を引かない（state.rng は変わらず、toRun �
   assert.equal(S.toRun(s).rng, s.rng);
 });
 
-test('T-303 toRun：年の始めでない state（予算会議の最中、year の day 2、企画会議、本番、結果、ending、finish のあと）は null', () => {
+test('T-303 toRun：年の始めでない state（year の1歩目のあと・12月の日ごと、本番、結果、ending、finish のあと）は null', () => {
   const pick = (pred, label) => {
     const s = RT_PLAY.find(pred);
     assert.ok(s, label + ' の state が見つからない（足場）');
     return s;
   };
   const cases = [
-    ['予算会議（回す前）', pick((s) => s.phase === 'budget' && !s.meeting.spun, 'budget')],
-    ['予算会議（回したあと）', pick((s) => s.phase === 'budget' && s.meeting.spun, 'budget spun')],
-    ['year の day 2', pick((s) => s.phase === 'year' && s.day === 2, 'year day 2')],
-    ['year の day 0 より先', pick((s) => s.phase === 'year' && s.day > 2, 'year day>2')],
-    ['企画会議', pick((s) => s.phase === 'plan', 'plan')],
+    ['year の1歩目のあと', pick((s) => s.phase === 'year' && s.day > 0, 'year 1歩目')],
+    ['year の12月の日ごと', pick((s) => s.phase === 'year' && s.day > 267, 'year 12月')],
+    ['本番（はじめの組の前）', pick((s) => s.phase === 'show' && s.show.results.length === 0, 'show 0組')],
     ['本番', pick((s) => s.phase === 'show', 'show')],
     ['結果', pick((s) => s.phase === 'result', 'result')],
     ['ending', pick((s) => s.phase === 'ending' && !s.finished, 'ending')],
@@ -208,14 +203,15 @@ test('T-303 toRun：年の始めの印が1つでも違えば null（v・game・d
   const variants = [
     ['v なし', (r) => delete r.v],
     ['v 0', (r) => (r.v = 0)],
-    ['v 2', (r) => (r.v = 2)],
-    ['v 文字列', (r) => (r.v = '1')],
+    ['v 1（前の版）', (r) => (r.v = 1)],
+    ['v 3', (r) => (r.v = 3)],
+    ['v 文字列', (r) => (r.v = '2')],
     ['game が違う', (r) => (r.game = 'kyu')],
     ['phase が show', (r) => (r.phase = 'show')],
     ['day 1', (r) => (r.day = 1)],
-    ['day 2', (r) => (r.day = 2)], // T-409（宿題 H-043 (3)）：4月3日（予算会議の日）。day 1 だけでは day 2 を緩めても通しのテストしか落ちない
-    ['done が空でない', (r) => (r.done = ['budget'])],
-    ['event がある', (r) => (r.event = { key: 'budget', day: 0, random: false })],
+    ['day 2', (r) => (r.day = 2)], // T-409（宿題 H-043 (3)）：day 1 だけでは、day 2 を緩めても通しのテストしか落ちない
+    ['done が空でない', (r) => (r.done = ['show'])],
+    ['event がある', (r) => (r.event = { key: 'show', day: 0, random: false })],
     ['finished が true', (r) => (r.finished = true)],
     ['ending がある', (r) => (r.ending = { reason: 'retired' })],
   ];
@@ -259,7 +255,8 @@ test('T-303 往復：resume した state から1年分を同じ操作で進め�
       b = rb.state;
       if ((isStart(a) && a.year === s.year + 1) || a.phase === 'ending') break;
     }
-    assert.ok(steps > 50 && steps < 5000, s.year + '年目：1年分を進めていない（' + steps + '歩）');
+    // T-802b：1年は約30歩（前は選ぶ場面があり 50歩より多かった）。本番の8組も歌っている
+    assert.ok(steps > 20 && steps < 5000 && a.history.length === s.history.length + 1, s.year + '年目：1年分を進めていない（' + steps + '歩）');
     assert.ok(isStart(a) || a.phase === 'ending');
   }
 });
@@ -275,7 +272,7 @@ test('T-303 resume：run とは別のオブジェクトを返し、run を書き
   const after = json(state);
   run.singers[0].name = '書き換え';
   run.rng = 12345;
-  run.money.adjust.push({ key: 'x', label: 'x', value: 1 });
+  run.cast[0].team = 'x';
   assert.equal(json(state), after, 'run と state が中身を分け合っている');
   // resume を何度呼んでも同じ
   assert.equal(json(S.resume(S.toRun(YEAR1))), json(YEAR1));
@@ -308,7 +305,7 @@ function badRun(edit) {
 }
 function cyclic() {
   const r = plain(YEAR1);
-  r.money.self = r;
+  r.counts.self = r;
   return r;
 }
 function throwingGetter() {
@@ -332,18 +329,20 @@ const UNREADABLE = [
   ['game がない', () => badRun((r) => delete r.game)],
   ['v がない', () => badRun((r) => delete r.v)],
   ['v が 0', () => badRun((r) => (r.v = 0))],
-  ['v が 2', () => badRun((r) => (r.v = 2))],
-  ['v が文字列の 1', () => badRun((r) => (r.v = '1'))],
+  ['v が 1（前の版）', () => badRun((r) => (r.v = 1))],
+  ['v が 3', () => badRun((r) => (r.v = 3))],
+  ['v が文字列の 2', () => badRun((r) => (r.v = '2'))],
   ['phase が show', () => badRun((r) => (r.phase = 'show'))],
-  ['phase が budget', () => badRun((r) => (r.phase = 'budget'))],
+  ['phase が result', () => badRun((r) => (r.phase = 'result'))],
   ['day が 2', () => badRun((r) => (r.day = 2))],
   ['day が文字列の 0', () => badRun((r) => (r.day = '0'))],
   ['finished が true', () => badRun((r) => (r.finished = true))],
   ['ending がある', () => badRun((r) => (r.ending = { reason: 'retired' }))],
-  ['done が空でない', () => badRun((r) => (r.done = ['budget']))],
-  ['event がある', () => badRun((r) => (r.event = { key: 'budget', day: 0, random: false }))],
+  ['done が空でない', () => badRun((r) => (r.done = ['show']))],
+  ['event がある', () => badRun((r) => (r.event = { key: 'show', day: 0, random: false }))],
   ['singers がない', () => badRun((r) => delete r.singers)],
-  ['money がない', () => badRun((r) => delete r.money)],
+  ['cast がない', () => badRun((r) => delete r.cast)],
+  ['air がない', () => badRun((r) => delete r.air)],
   ['counts がない', () => badRun((r) => delete r.counts)],
   ['singers が配列でない', () => badRun((r) => (r.singers = { 0: r.singers[0] }))],
   ['singers が空', () => badRun((r) => (r.singers = []))],
@@ -361,12 +360,12 @@ const UNREADABLE = [
   ['mode がない', () => badRun((r) => delete r.mode)],
   ['view が例外を投げる形（singers の1人が null）', () => badRun((r) => (r.singers[0] = null))],
   ['view が例外を投げる形（singers の1人が数）', () => badRun((r) => (r.singers = [1, 2, 3]))],
-  ['view が例外を投げる形（money が null）', () => badRun((r) => (r.money = null))],
+  ['view が例外を投げる形（air が null）', () => badRun((r) => (r.air = null))],
   ['advance が例外を投げる形（counts の中身がない）', () => badRun((r) => (r.counts = {}))],
-  ['advance が例外を投げる形（happened が null）', () => badRun((r) => (r.happened = null))],
+  ['advance が例外を投げる形（feed が null）', () => badRun((r) => (r.feed = null))],
   ['循環している', cyclic],
   ['読むと例外を投げるキー', throwingGetter],
-  ['BigInt が入っている', () => badRun((r) => (r.borrow = BigInt(1)))],
+  ['BigInt が入っている', () => badRun((r) => (r.extra = BigInt(1)))],
 ];
 
 for (const [label, make] of UNREADABLE) {
@@ -382,12 +381,9 @@ for (const [label, make] of UNREADABLE) {
 
 test('T-303 resume：create の state のキーが1つでも欠けるか、どのキーの値が文字列 "x" に替わっても null（resume が見るキーは create のキーと同じ）', () => {
   const keys = Object.keys(YEAR1);
-  // T-703（docs/api.md 12.6）：声がけのキーは、M6 までの形の保存にはないので、欠けていれば年の始めの値で埋めて読む（前の期待：どのキーも欠けたら null）
-  const FILLED = ['booking', 'bookings', 'grudges', 'surged', 'retiring', 'suspended', 'binds', 'broken', 'air', 'lastPlan', 'hitCount', 'season', 'shown']; // season・shown は T-734（夏フェスと流行り・札に出た歌手）、air・lastPlan・hitCount は T-721（毎年ちがう企画会議）、 binds・broken は T-707（スポンサーの縛り）、 grudges は T-704（T-703 までの形の保存にはない）、surged は D-079（今年の話題）、retiring は T-705（引退宣言）、suspended は T-706（活動自粛）
   assert.ok(S.resume(plain(YEAR1)), '足場：元の run が読めない');
   for (const k of keys) {
-    if (FILLED.includes(k)) assert.equal(json(S.resume(badRun((r) => delete r[k]))[k]), json(YEAR1[k]), 'キー ' + k + ' を埋めて読む');
-    else assert.equal(S.resume(badRun((r) => delete r[k])), null, 'キー ' + k + ' がなくても読めた');
+    assert.equal(S.resume(badRun((r) => delete r[k])), null, 'キー ' + k + ' がなくても読めた');
     assert.equal(S.resume(badRun((r) => (r[k] = 'x'))), null, 'キー ' + k + ' が "x" でも読めた');
   }
   // 2年目以降の年の始め（lastYear・history などが中身を持つ）も同じキー
@@ -403,16 +399,36 @@ test('T-303 state の形の版：create・toRun・resume は同じ定数（confi
   const oldRun = D2.save.toRun(D2.engine.create({ seed: 3 }));
   assert.ok(oldRun);
   assert.ok(D2.save.resume(oldRun));
-  D2.config.storage.stateVersion = 2;
+  const next = D2.config.storage.stateVersion + 1;
+  D2.config.storage.stateVersion = next;
   const s2 = D2.engine.create({ seed: 3 });
-  assert.equal(s2.v, 2, 'create が定数を読んでいない');
+  assert.equal(s2.v, next, 'create が定数を読んでいない');
   const run2 = D2.save.toRun(s2);
   assert.ok(run2, 'toRun が定数を読んでいない');
   assert.ok(D2.save.resume(run2), 'resume が定数を読んでいない');
   assert.equal(D2.save.toRun(oldRun), null, '前の版の state を toRun した');
   assert.equal(D2.save.resume(oldRun), null, '前の版の run を resume した');
   // v のほかは同じ
-  assert.equal(json(Object.assign({}, run2, { v: 1 })), json(oldRun));
+  assert.equal(json(Object.assign({}, run2, { v: next - 1 })), json(oldRun));
+});
+
+// T-802b の完了条件5：M7 までの保存（state の形の版 1）。fixtures/t711-save.json は、T-711 のエンジンが書いた本物の保存の文字列（1年目と3年目の始め）
+test('T-802b 前の版（版 1）の本物の保存：続きは読まず（null）、例外を投げず、最高記録は残る。そのまま新しい続きを書いて読める', () => {
+  const old = require('./fixtures/t711-save.json');
+  for (const key of ['year1', 'year3']) {
+    const data = JSON.parse(old[key]);
+    assert.equal(data.run.v, 1, '足場：版 1 の保存');
+    data.best = plain(BEST);
+    const back = S.parse(json(data));
+    assert.equal(back.broken, false, key);
+    assert.deepEqual(plain(back.best), plain(BEST), `${key}：最高記録は残る`);
+    let state;
+    assert.doesNotThrow(() => (state = S.resume(back.run)));
+    assert.equal(state, null, `${key}：前の版の続きは読まない`);
+    const again = S.parse(S.serialize({ best: back.best, run: S.toRun(YEAR1) }));
+    assert.deepEqual(plain(again.best), plain(BEST));
+    assert.equal(json(S.resume(again.run)), json(YEAR1), `${key}：新しい続きは読める`);
+  }
 });
 
 test('T-303 serialize：run があるときもキーは format・best・run の3つだけで、parse で同じ run が戻る（broken は false）', () => {
@@ -431,32 +447,12 @@ test('T-303 serialize：run があるときもキーは format・best・run の3
 
 // ---------------------------------------------------------------------------
 // T-409（宿題 H-043 (1)(4)、D-052 (2)。docs/api.md 8.1節の「限界」）：resume の入口の入れ子の形の検査。
-// money・counts・offers・cast の中が壊れた run は、view と最初の advance を通ってしまう（T-303 の qa、回163・169・170）ので、
+// counts・cast・choices・air・lastPlan の中が壊れた run は、view と最初の advance を通ってしまうことがある（T-303 の qa、回163・169・170）ので、
 // 入口の形の検査で null にする。形だけを見る（値が空・0 かどうか、数の範囲は見ない＝D-052 (3)）
 // ---------------------------------------------------------------------------
 
 const NESTED_BAD = [
-  // money（money.js の頭の注：{ decided, meeting, adjust: [{ key, label, value }], spend: [{ key, label, value }] }）
-  ['money.adjust が文字列', (r) => (r.money.adjust = 'x')],
-  ['money.adjust が null', (r) => (r.money.adjust = null)],
-  ['money.adjust がない', (r) => delete r.money.adjust],
-  ['money.adjust がオブジェクト', (r) => (r.money.adjust = { value: 1 })],
-  ['money.adjust の行が数', (r) => (r.money.adjust = [1])],
-  ['money.adjust の行が null', (r) => (r.money.adjust = [null])],
-  ['money.adjust の行が配列', (r) => (r.money.adjust = [[1]])],
-  ['money.adjust の行に value がない', (r) => (r.money.adjust = [{ key: 'x', label: 'x' }])],
-  ['money.adjust の行の value が文字列', (r) => (r.money.adjust = [{ key: 'x', label: 'x', value: '1' }])],
-  ['money.adjust の行の value が null（NaN を保存した形）', (r) => (r.money.adjust = [{ key: 'x', label: 'x', value: null }])],
-  ['money.spend が文字列', (r) => (r.money.spend = 'x')],
-  ['money.spend がない', (r) => delete r.money.spend],
-  ['money.spend の行が文字列', (r) => (r.money.spend = ['x'])],
-  ['money.spend の行の value が文字列', (r) => (r.money.spend = [{ key: 'x', label: 'x', value: '1' }])],
-  ['money が {}', (r) => (r.money = {})],
-  ['money.decided が文字列', (r) => (r.money.decided = 'false')],
-  ['money.decided がない', (r) => delete r.money.decided],
-  ['money.meeting が null', (r) => (r.money.meeting = null)],
-  ['money.meeting が文字列', (r) => (r.money.meeting = '0')],
-  // counts（uta.js の emptyCounts：{ steps: { month, week, day }, opened, spins: { budget, booking, bookingReach, offer, search }, show, performs }）
+  // counts（uta.js の emptyCounts：{ steps: { month, week, day }, opened, show, performs }）
   ['counts.steps がない', (r) => delete r.counts.steps],
   ['counts.steps が null', (r) => (r.counts.steps = null)],
   ['counts.steps が数', (r) => (r.counts.steps = 0)],
@@ -465,35 +461,28 @@ const NESTED_BAD = [
   ['counts.steps.month が文字列', (r) => (r.counts.steps.month = '0')],
   ['counts.steps.day がない', (r) => delete r.counts.steps.day],
   ['counts.steps に数でない余分なキー', (r) => (r.counts.steps.extra = 'x')],
-  ['counts.spins がない', (r) => delete r.counts.spins],
-  ['counts.spins が文字列', (r) => (r.counts.spins = 'x')],
-  ['counts.spins が {}', (r) => (r.counts.spins = {})],
-  ['counts.spins.search が null', (r) => (r.counts.spins.search = null)], // T-701（企画書16.1）：前は counts.spins.train
-  ['counts.spins.offer がない', (r) => delete r.counts.spins.offer],
   ['counts.opened が文字列', (r) => (r.counts.opened = '0')],
   ['counts.show がない', (r) => delete r.counts.show],
   ['counts.performs が null', (r) => (r.counts.performs = null)],
-  // offers（casting.js の頭の注：{ declined: [id], holds: { id: 回数 }, last: { singerId, answer } | null }）
-  ['offers が {}', (r) => (r.offers = {})],
-  ['offers.holds が文字列（H-043 (4)）', (r) => (r.offers.holds = 'x')],
-  ['offers.holds が null', (r) => (r.offers.holds = null)],
-  ['offers.holds が配列', (r) => (r.offers.holds = [])],
-  ['offers.holds がない', (r) => delete r.offers.holds],
-  ['offers.holds の回数が文字列', (r) => (r.offers.holds = { sg1: '1' })],
-  ['offers.holds の回数が null', (r) => (r.offers.holds = { sg1: null })],
-  ['offers.declined が文字列', (r) => (r.offers.declined = 'sg1')],
-  ['offers.declined がない', (r) => delete r.offers.declined],
-  ['offers.declined の中が数', (r) => (r.offers.declined = [1])],
-  ['offers.last が数', (r) => (r.offers.last = 5)],
-  ['offers.last が配列', (r) => (r.offers.last = [])],
-  ['offers.last がない', (r) => delete r.offers.last],
-  // cast（uta.js の頭の注：[{ id, fee, feeKey, team }]）
-  ['cast の中が数（H-043 (4)）', (r) => (r.cast = [1])],
-  ['cast の中が null', (r) => (r.cast = [null])],
-  ['cast の中が文字列', (r) => (r.cast = ['sg1'])],
-  ['cast の中の id が数', (r) => (r.cast = [{ id: 1, fee: 1, feeKey: 'standard', team: null }])],
-  ['cast の中に fee がない', (r) => (r.cast = [{ id: 'sg1', feeKey: 'standard', team: null }])],
-  ['cast の中の fee が文字列', (r) => (r.cast = [{ id: 'sg1', fee: '1', feeKey: 'standard', team: null }])],
+  // cast（uta.js の頭の注：[{ id, team }]。年の始めに8組がそろっている）
+  ['cast の中が数（H-043 (4)）', (r) => (r.cast[0] = 1)],
+  ['cast の中が null', (r) => (r.cast[0] = null)],
+  ['cast の中が文字列', (r) => (r.cast[0] = r.cast[0].id)],
+  ['cast の中の id が数', (r) => (r.cast[0].id = 1)],
+  ['cast の中に id がない', (r) => delete r.cast[0].id],
+  ['cast の中に team がない', (r) => delete r.cast[0].team],
+  ['cast の中の team が知らない組', (r) => (r.cast[0].team = 'kin')],
+  ['cast が空', (r) => (r.cast = [])],
+  ['cast が1組足りない', (r) => r.cast.pop()],
+  // choices（{ theme, host }。どちらも文字列か null）・air（{ key }）・lastPlan（{ theme } か null）：plan.js の頭の注
+  ['choices が {}', (r) => (r.choices = {})],
+  ['choices.theme が数', (r) => (r.choices.theme = 5)],
+  ['choices.host が配列', (r) => (r.choices.host = [])],
+  ['choices.host がない', (r) => delete r.choices.host],
+  ['air が {}', (r) => (r.air = {})],
+  ['air.key が知らない空気', (r) => (r.air.key = 'x')],
+  ['lastPlan が {}', (r) => (r.lastPlan = {})],
+  ['lastPlan.theme が数', (r) => (r.lastPlan = { theme: 1 })],
 ];
 
 for (const [label, edit] of NESTED_BAD) {
@@ -510,8 +499,8 @@ for (const [label, edit] of NESTED_BAD) {
   });
 }
 
-test('T-409 resume：money.adjust が文字列の run は null（D-052 (2)。T-303 では view と最初の advance を通っていた形）', () => {
-  const run = badRun((r) => (r.money.adjust = 'x'));
+test('T-409 resume：choices.theme が数の run は null（D-052 (2)。view と最初の advance は通る形）', () => {
+  const run = badRun((r) => (r.choices.theme = 5));
   // 足場：この run は年の始めの8条件と一番上のキーの種類（RUN_SHAPE）を満たし、view と最初の advance も例外を出さない
   assert.ok(S.toRun(run), '足場：年の始めでない');
   assert.doesNotThrow(() => E.view(run));
@@ -519,39 +508,27 @@ test('T-409 resume：money.adjust が文字列の run は null（D-052 (2)。T-3
   assert.equal(S.resume(run), null);
 });
 
-test('T-409 resume：入れ子の検査が見る counts のキーは create の counts と同じ（steps・spins のキーを1つ消すと null。T-716 で足した2つは、前の版の保存のために 0 で埋めて読む）', () => {
+test('T-409 resume：入れ子の検査が見る counts のキーは create の counts と同じ（どのキーも、1つ消すか値を替えると null）', () => {
   const c = YEAR1.counts;
-  const FILLED = ['booking', 'bookingRounds', 'bookingReach']; // bookingRounds は T-734
-  assert.deepEqual(Object.keys(c), ['steps', 'opened', 'spins', 'show', 'performs']);
+  assert.deepEqual(Object.keys(c), ['steps', 'opened', 'show', 'performs']);
   for (const k of Object.keys(c)) assert.equal(S.resume(badRun((r) => delete r.counts[k])), null, 'counts.' + k + ' がなくても読めた');
-  for (const group of ['steps', 'spins']) {
-    for (const k of Object.keys(c[group])) {
-      const less = S.resume(badRun((r) => delete r.counts[group][k]));
-      if (group === 'spins' && FILLED.includes(k)) assert.deepEqual(plain(less), plain(YEAR1));
-      else assert.equal(less, null, 'counts.' + group + '.' + k + ' がなくても読めた');
-      assert.equal(S.resume(badRun((r) => (r.counts[group][k] = 'x'))), null, 'counts.' + group + '.' + k + ' が "x" でも読めた');
-    }
+  assert.deepEqual(Object.keys(c.steps), ['month', 'week', 'day']);
+  for (const k of Object.keys(c.steps)) {
+    assert.equal(S.resume(badRun((r) => delete r.counts.steps[k])), null, 'counts.steps.' + k + ' がなくても読めた');
+    assert.equal(S.resume(badRun((r) => (r.counts.steps[k] = 'x'))), null, 'counts.steps.' + k + ' が "x" でも読めた');
   }
-  for (const k of Object.keys(YEAR1.money)) assert.equal(S.resume(badRun((r) => delete r.money[k])), null, 'money.' + k + ' がなくても読めた');
-  for (const k of Object.keys(YEAR1.offers)) assert.equal(S.resume(badRun((r) => delete r.offers[k])), null, 'offers.' + k + ' がなくても読めた');
 });
 
-test('T-409 resume：入れ子が正しい形なら、空でなくても読める（年の途中の本物の money・counts・offers・cast の形を年の始めの run に入れても null にしない）', () => {
-  // 足場：打診のあと（cast・offers が埋まり、money に協賛・出演料の行があり、counts が数えている）の本物の state
-  const mid = RT_PLAY.find((s) => s.phase === 'announce');
-  assert.ok(mid, '足場：出場歌手の発表の state がない');
-  assert.ok(mid.cast.length > 0 && mid.money.adjust.length > 0 && mid.money.spend.length > 0 && mid.counts.spins.offer > 0, '足場：中身が空');
-  const withHolds = plain(mid.offers);
-  withHolds.holds = { sg1: 1, sg2: 2 };
-  withHolds.declined = ['sg3'];
-  withHolds.last = { singerId: 'sg1', answer: 'hold' };
+test('T-409 resume：入れ子が正しい形なら、空でなくても読める（年の途中の本物の counts・cast と、決まった choices・lastPlan の形を年の始めの run に入れても null にしない）', () => {
+  const mid = RT_PLAY.find((s) => s.phase === 'result');
+  assert.ok(mid && mid.cast.length > 0 && mid.counts.steps.month > 0 && mid.counts.performs > 0, '足場：中身が空');
   const grafts = [
-    ['money', (r) => (r.money = plain(mid.money))],
     ['counts', (r) => (r.counts = plain(mid.counts))],
-    ['offers', (r) => (r.offers = withHolds)],
     ['cast', (r) => (r.cast = plain(mid.cast))],
+    ['choices', (r) => (r.choices = { theme: config.plan.themes[0].id, host: config.plan.hosts[0].id })],
+    ['lastPlan', (r) => (r.lastPlan = { theme: config.plan.themes[0].id })],
     ['余分なキー', (r) => {
-      r.money.adjust = [{ key: 'x', label: 'x', value: -1.5, extra: [1] }];
+      r.cast[0].extra = [1];
       r.counts.steps.extra = 3;
     }],
   ];

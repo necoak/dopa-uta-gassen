@@ -1,32 +1,30 @@
 'use strict';
 // 歌手の生成（企画書3節、docs/api.md 7節の singer。T-102）。Dopa.singers。
-// 名前・ジャンル・人気・歌唱力・話題性（勢い）・安定度・ギャラの相場・届く世代・出場回数（と、そこから決まる格）・相性を作る。
+// 名前・ジャンル・人気・歌唱力・話題性（勢い）・安定度・届く世代・出場回数（と、そこから決まる格）・相性を作る。
 // 純粋な関数：DOM、localStorage、Date.now()、Math.random() に触らない。乱数は呼んだ側の Dopa.rng を使う。
 // 数値はすべて config（Dopa.config.singer・names・genres・generations・tiers）から読む。
 //
 // state に入れる形（JSON にできる素の値だけ）：
-//   singer   = { id, name, genre, appearances, popularity, skill, buzz, stability, fee, feeJitter, reach: [7], star, trait, face }
+//   singer   = { id, name, genre, appearances, popularity, skill, buzz, stability, reach: [7], star, trait, face }
 //              格（tier）は出場回数から決まるので持たない（tierOf で引く。年をまたいで出場回数だけ数えればよい）
 //              star：名物歌手なら config.singer.stars[].key、そうでなければ null（T-617。企画書15.2a。docs/api.md 11.7 (u1)）
 //              trait：持ち味のキー（config.singer.traits[].key）。名物歌手は stars の固定、新人は drawTrait の抽選（名前の流れ）
 //              face：顔の番号 { hair, hairColor, eyes, mouth, extra }（config.singer.faceParts の数の中）。名物歌手は stars の固定、
 //              新人は faceOf（id とジャンルから。乱数を引かない）
-//              feeJitter：ギャラの相場の個人差（−spread〜＋spread の数。生まれのときに1回だけ引き、年をまたいで残す。
-//              T-152・D-043。docs/api.md 3.2節・4節「ギャラの相場が毎年動く決まり」）。view と UI は読まない（7節の singer に出さない）。
-//              相場（fee）は、年の始め（生まれのときと nextYear）の 人気・話題性・格・個人差 から feeAt で決め、年の途中では動かさない
 //   relation = { a, b, kind, reason }   a・b は歌手の id（a は顔ぶれの並びで前の人）。1つの組を1行で持つので、相性は必ず両方向で同じ
 //
 // 乱数を引く順（変えると、同じシードの顔ぶれが全部変わる。docs/api.md 1節）：
 //   createRoster（T-617 から。config.singer.stars がある＝ふつうの config）：最初の顔ぶれは名物歌手（企画書15.2a）。
 //                 (1) 名物歌手ごとに（stars の並び）createStar の順 （2) 相性（仲よし → 不仲。1組ごとに 2人を引き、理由を引く。makeRelations）。
 //                 名前・ジャンル・出場回数・届く世代・持ち味・顔は固定なので乱数を引かない。名前の流れの種も引かない
-//   createStar：人気の揺れ → 歌唱力の揺れ → 話題性の揺れ → 安定度の揺れ（どれも between(−starJitter, starJitter)）→ ギャラのぶれ（drawFeeJitter）
-//   createRoster（stars が空か、ない config。T-616 までの抽選の顔ぶれ。テストの M5 の値（tests/helpers/engine.js の m5Values）だけが使う）：
+//   createStar：人気の揺れ → 歌唱力の揺れ → 話題性の揺れ → 安定度の揺れ（どれも between(−starJitter, starJitter)）→ next（使わない。下の注）
+//   createRoster（stars が空か、ない config。T-616 までの抽選の顔ぶれ。singers.test.mjs だけが使う）：
 //                 (1) 名前用の乱数の種を1つ （2) ジャンルの枠を混ぜる （3) 歌手ごとに createSinger の順
 //                 （4) 相性（仲よし → 不仲。1組ごとに 2人を引き、理由を引く）。
 //                 持ち味は名前の流れで、全員の名前を引いたあとに、顔ぶれの並びの順に drawTrait（T-617。名前と本流の乱数は T-616 と同じ）
-//   createSinger：出場回数 → 人気 → 歌唱力 → 話題性 → 安定度のぶれ → ギャラのぶれ → 届く世代の真ん中 → 広さ → 山の高さ
+//   createSinger：出場回数 → 人気 → 歌唱力 → 話題性 → 安定度のぶれ → next（使わない）→ 届く世代の真ん中 → 広さ → 山の高さ
 //                 （顔は faceOf で乱数を引かない。持ち味は呼んだ側が名前の流れで引く。T-617）
+//   使わない1つは、もう無い仕組みが引いていた分。同じシードの顔ぶれが変わらないように、引く数だけを残してある
 //   名前は別の乱数の流れ（(1) の種から作る）で引くので、名前の部品を足し引きしても数値と相性は変わらない
 //
 // 歌手の見せ方（T-603。企画書15.2・15.2a・15.5。docs/api.md 11.2 (q1)〜(q4)・11.7 (u2)）：view の genreShort・rank・blurb・themeFit・star・trait・face。
@@ -58,15 +56,6 @@
     const ranks = cfg().ranks;
     for (const r of ranks) if (value >= r.min) return r.rank;
     return ranks[ranks.length - 1].rank;
-  };
-
-  // いちばん強く届く世代の位置（reach のいちばん大きい世代。同じなら前＝若い世代）。代役の候補の「穴を埋める人」（trouble.candidates。T-521）と
-  // sim の曲順（同じ世代が続かない）が使う。式はここ1か所だけに置く（docs/api.md 5節「代役の候補（M5。T-521）」）
-  singers.mainGen = function (singer) {
-    const reach = singer.reach;
-    let best = 0;
-    for (let g = 1; g < reach.length; g += 1) if (reach[g] > reach[best]) best = g;
-    return best;
   };
 
   // 届く世代 → 「60代〜70代」の形（いちばん強い世代の labelRatio 以上に届く世代の、いちばん下からいちばん上まで）
@@ -247,7 +236,7 @@
   };
 
   // 生まれのときの持ち味の効き目（11.7 (u3)）を、持ち味の決まった歌手 s に入れる（s を書き換えて返す。乱数を引かない）：
-  //   届く世代（traitReach）、堅実で安いの安定度（＋ effect.stability を statRange に収める）、ギャラの相場（feeAt を持ち味つきで決め直す）。
+  //   届く世代（traitReach）、堅実で安いの安定度（＋ effect.stability を statRange に収める）。
   // 名物歌手（createStar）・抽選の顔ぶれ（createRoster の stars がないとき）・新人（growth のデビュー）が、持ち味を決めたあとに1回だけ呼ぶ
   // （新人の持ち味は名前の流れで、全員の数値と名前のあとに引くので、生まれの式のあとでここを呼ぶ）
   singers.applyBirthTrait = function (s) {
@@ -255,81 +244,12 @@
     s.reach = singers.traitReach(s.reach, s.trait);
     const th = singers.effectOf(s, 'thrifty');
     if (th && th.stability) s.stability = clampRange(Math.round(s.stability + th.stability), c.statRange.stability);
-    const jitter = typeof s.feeJitter === 'number' ? s.feeJitter : 0;
-    s.fee = singers.feeAt(s.popularity, s.buzz, singers.tierOf(s.appearances), jitter, s.trait);
     return s;
   };
 
   // 新人の持ち味を1つ引く（debutWeight の重み。rng は名前の流れ。weighted を1回）
   singers.drawTrait = function (rng) {
     return rng.weighted(cfg().traits, (t) => t.debutWeight).key;
-  };
-
-  // 持ち味を、id から乱数を引かずに決める（持ち味のない古い保存の歌手を読み込むとき。debutWeight の重みの割合で、id を散らした数で選ぶ）
-  singers.traitOfId = function (id) {
-    const list = cfg().traits;
-    const buckets = cfg().idHash.buckets;
-    let total = 0;
-    for (const t of list) total += Math.max(0, t.debutWeight);
-    const x = ((hashOf(`trait|${id}`) % buckets) / buckets) * total;
-    let acc = 0;
-    for (const t of list) {
-      acc += Math.max(0, t.debutWeight);
-      if (x < acc) return t.key;
-    }
-    return list[list.length - 1].key;
-  };
-
-  // 持ち味・顔・名物歌手の印のない歌手（M5 の形の保存。T-617 より前）に、乱数を引かずに埋める（docs/api.md 11.7「保存」）。
-  // trait が文字列でなければ traitOfId、face がオブジェクトでなければ faceOf、star がなければ null。ある値は変えない。
-  // list の歌手を書き換える（呼んだ側が写しを渡す）。埋めた人数を返す
-  singers.fillTraits = function (list) {
-    let filled = 0;
-    for (const s of list || []) {
-      if (!s || typeof s !== 'object') continue;
-      let touched = false;
-      if (typeof s.trait !== 'string') {
-        s.trait = singers.traitOfId(s.id);
-        touched = true;
-      }
-      if (!s.face || typeof s.face !== 'object' || Array.isArray(s.face)) {
-        s.face = singers.faceOf(s.id, s.genre);
-        touched = true;
-      }
-      if (!('star' in s)) {
-        s.star = null;
-        touched = true;
-      }
-      if (touched) filled += 1;
-    }
-    return filled;
-  };
-
-  // ギャラの相場の個人差を1つ引く（−spread〜＋spread。生まれのときだけ。T-152・D-043）。乱数を1つ（float）引く
-  singers.drawFeeJitter = function (rng) {
-    const f = cfg().fee;
-    return rng.float(-f.spread, f.spread);
-  };
-
-  // ギャラの相場（config.singer.fee の式）。乱数を引かない（T-152・D-043）。
-  //   （base ＋ perPopularity ×（人気 − popularityFrom）＋ perBuzz ×（話題性 − buzzFrom））× tierRate[格] ×（1 ＋ 個人差）
-  //   を range に収め、decimals で丸める。生まれのときも年をまたぐときも、この式で決める。
-  //   perPopularity が 0 以上なら、ほかが同じで人気が上がっても相場は下がらない。range の下限が 0 より大きく、
-  //   tierRate が格の順に大きいあいだは、格が上がっても相場は下がらない（docs/api.md 4節「ギャラの相場が毎年動く決まり」）
-  //   T-617（企画書15.2a・docs/api.md 11.7 (u3)）：trait（持ち味のキー。省けば効き目なし）が「堅実で安い」なら、収める前に × effect.feeRate
-  singers.feeAt = function (popularity, buzz, tier, jitter, trait) {
-    const f = cfg().fee;
-    const feeBase = f.base + f.perPopularity * (popularity - f.popularityFrom) + f.perBuzz * (buzz - f.buzzFrom);
-    let feeRaw = feeBase * f.tierRate[tier] * (1 + jitter);
-    const th = singers.effectOf(trait, 'thrifty');
-    if (th && typeof th.feeRate === 'number' && th.feeRate !== 1) feeRaw *= th.feeRate;
-    return Dopa.util.round(clampRange(feeRaw, f.range), f.decimals);
-  };
-
-  // ギャラの相場を、個人差を引いて決める（drawFeeJitter → feeAt。乱数を1つ引く）。T-110〜T-151 と同じ引数・戻り。
-  // 歌手の生成（createSinger）は個人差を残すために drawFeeJitter と feeAt を別々に呼ぶ（引く数と順は同じ）
-  singers.feeOf = function (rng, popularity, buzz, tier) {
-    return singers.feeAt(popularity, buzz, tier, singers.drawFeeJitter(rng));
   };
 
   // 安定度の生まれの式の、ぶれを除いた目安（config.singer.stability。旬の人ほど低い。年をまたいで戻る先。T-110）
@@ -364,9 +284,7 @@
     const stabilityRaw = st.base + st.perBuzz * (buzz - st.buzzMid) + mod.stability + rng.float(-st.spread, st.spread);
     const stability = clampRange(Math.round(stabilityRaw), range.stability);
 
-    // ギャラのぶれ（個人差）を1つ引いて残す（T-152。引く数と順は T-151 の feeOf と同じ）
-    const feeJitter = singers.drawFeeJitter(rng);
-    const fee = singers.feeAt(popularity, buzz, tier, feeJitter);
+    rng.next(); // 使わない（頭の注の「乱数を引く順」）
 
     const reach = makeReach(rng, g);
 
@@ -380,8 +298,6 @@
       skill,
       buzz,
       stability,
-      fee,
-      feeJitter,
       reach,
       star: null,
       trait: opts.trait || null,
@@ -391,7 +307,7 @@
 
   // 名物歌手を1人作る（T-617。企画書15.2a。docs/api.md 11.7 (u1)）。star は config.singer.stars の1行、id は sg の番号。
   // 名前・ジャンル・出場回数・届く世代・持ち味・顔は固定。人気・歌唱力・話題性・安定度は star の値 ＋ starJitter の幅の揺れ（整数）を statRange に収める。
-  // ギャラの相場は feeAt の式のまま（個人差 feeJitter は引く）。乱数を引く順は頭の注の createStar
+  // 乱数を引く順は頭の注の createStar
   singers.createStar = function (rng, star, id) {
     const c = cfg();
     const range = c.statRange;
@@ -401,11 +317,9 @@
     const skill = clampRange(star.skill + jitter(j.skill), range.skill);
     const buzz = clampRange(star.buzz + jitter(j.buzz), range.buzz);
     const stability = clampRange(star.stability + jitter(j.stability), range.stability);
-    const tier = singers.tierOf(star.appearances);
-    const feeJitter = singers.drawFeeJitter(rng);
-    const fee = singers.feeAt(popularity, buzz, tier, feeJitter);
+    rng.next(); // 使わない（頭の注の「乱数を引く順」）
     const reach = singers.reachCurve(star.reach.center, star.reach.width, star.reach.peak);
-    // T-617（2回目）：持ち味の生まれの効き目（届く世代・堅実で安いの安定度と相場）を入れる（applyBirthTrait。乱数を引かない）
+    // T-617（2回目）：持ち味の生まれの効き目（届く世代・堅実で安いの安定度）を入れる（applyBirthTrait。乱数を引かない）
     return singers.applyBirthTrait({
       id,
       name: star.name,
@@ -415,8 +329,6 @@
       skill,
       buzz,
       stability,
-      fee,
-      feeJitter,
       reach,
       star: star.key,
       trait: star.trait,
@@ -562,7 +474,7 @@
   // opts: { longNames }（T-204。true なら、ふつうに名前を引いたあとで lengthenNames。本流の乱数の引き方は変わらない）。
   // 戻り：{ singers: [singer], relations: [relation], nextId }（nextId は次にデビューする歌手の番号）
   // T-617（企画書15.2a）：config.singer.stars があれば、最初の顔ぶれは名物歌手（stars の並び。混ぜない。id は sg1〜 が stars の並び）。
-  // stars が空かないときだけ、T-616 までの抽選の顔ぶれ（テストの M5 の値が使う。持ち味は名前の流れで、全員の名前のあとに引く）
+  // stars が空かないときだけ、T-616 までの抽選の顔ぶれ（singers.test.mjs が使う。持ち味は名前の流れで、全員の名前のあとに引く）
   singers.createRoster = function (rng, opts) {
     const c = cfg();
     if (c.stars && c.stars.length) {
@@ -673,9 +585,8 @@
     return !!theme && !!theme.who && singers.fits(s, theme.who);
   };
 
-  // extra: { cast, team, farewellHint, dropped, theme, booked, surged }（今年の出場者か・組・引退のほのめかし・今年降板したか（T-204。(v1)）・
-  // 合うかを見る今年の企画（config.plan.themes の1つか null。T-603。(q4)）。今年声をかけた枠のキー（T-703）、今年急上昇したか（D-079）、出演交渉の当たり hit（T-716）。
-  // 年の進行のエンジンが渡す。省けば false / null / false / false / null / null / false）
+  // extra: { cast, team, farewellHint, theme }（今年の出場者か・組・引退のほのめかし・合うかを見る今年の企画（config.plan.themes の1つか null。(q4)）。
+  // uta.js が渡す。省けば false / null / false / null）
   singers.view = function (s, relations, extra) {
     const config = Dopa.config;
     const c = cfg();
@@ -695,7 +606,6 @@
       skill: s.skill,
       buzz: s.buzz,
       stability: s.stability,
-      fee: s.fee,
       ranks: c.showRanks
         ? {
             popularity: singers.rankOf(s.popularity),
@@ -708,17 +618,8 @@
       reachLabel: singers.reachLabel(s.reach),
       relations: singers.relationsOf(relations, s.id),
       farewellHint: !!x.farewellHint,
-      retiring: !!x.retiring, // T-705（企画書16.5。docs/api.md 12.4 (x3)）：今年、引退を宣言した
-      lastStage: !!x.lastStage, // T-705：この番組がラストステージになる（声がけが生きているか、出場者のあいだ）
-      retireAway: !!x.retireAway, // T-705：宣言したが、ほかの場で最後を迎える（今年はもう来ない）
       cast: !!x.cast,
       team: x.team || null,
-      dropped: !!x.dropped,
-      suspended: !!x.suspended, // T-706（企画書16.5）：今年、活動自粛になった（打診の前は声がけから外れ、打診のあとは降板の画面）
-      booked: x.booked || null, // T-703（docs/api.md 12.2 (v3)）：今年声をかけた枠のキー（config.booking.slots）
-      nominatedBy: x.nominatedBy || null, // T-707（docs/api.md 11.5 (t3)）：今年、契約したスポンサーの指名の歌手なら、そのスポンサーの id
-      surged: !!x.surged, // T-704（企画書16.4。D-079）：今年急上昇した（今年の話題）
-      hit: x.hit || null, // T-716（企画書16.8。docs/api.md 12.9）：今年の出演交渉のスロットの当たり { tier, boost } | null
       tune: singers.tuneOf(s.id), // M4（T-401。(n1)）：曲の番号
       // T-603（docs/api.md 11.2 (q1)〜(q4)・11.7 (u2)。足すだけ。乱数を引かない）
       genreShort: genre && genre.short ? genre.short : '', // (q1) ジャンルの短い字

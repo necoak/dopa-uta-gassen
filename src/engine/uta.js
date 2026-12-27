@@ -3,8 +3,7 @@
 // 純粋な関数：DOM、localStorage、Date.now()、Math.random() に触らない。apply は渡された state を書き換えず、新しい state とイベントを返す。
 // view・actions は乱数を引かない。数値と文はすべて config。
 //
-// M8（T-802b。docs/api.md 13節。D-106・D-107）で作り直した。古い流れ（予算会議・企画会議・スポンサー・出演交渉・打診・演出・発表・ニュース・急な話・
-// ケチ進行・降板・曲順）の最後の形は 819ab34。いまの1年：
+// M8（T-802b。docs/api.md 13節。D-106・D-107）で作り直した（前の流れの最後の形は 819ab34）。いまの1年：
 //   year（4月1日。出場する8組はもう決まっている）→ advance で大晦日まで → show（perform ×8 → proceed）→ result（nextYear・retire・toEnding）→ year か ending（finish）
 //   8組は、年の始めのくじで決める（drawCast。T-806 の歌手ガチャ（phase cast）までの仮）
 //
@@ -19,7 +18,7 @@
 //     order: [singerId] | null,                                  // 本番の曲順（本番に入るときに cast の並びから作る。show.js の頭の注）
 //     show: show.js の形 | null,                                 // 本番の進み（本番に入るときに作る。結果の判定が読む）
 //     farewellHints: [singerId], farewells: [{ id, name, year }], // 引退のほのめかしと、引退した歌手（年をまたいで残す。growth.js の頭の注）
-//     air: { key, themes: [id], hosts: [id] }, lastPlan: { theme, themes, hosts } | null,  // 今年の空気と、去年の企画（plan.js の頭の注）
+//     air: { key }, lastPlan: { theme } | null,  // 今年の空気と、去年の企画（plan.js の頭の注）
 //     judged: result.js の形 | null, history: [result.js の形],  // 今年の結果の判定と、年ごとの結果（history は年をまたいで残す）
 //     ending: { reason } | null, finished,                       // 終わり（retire・toEnding で ending、finish で finished が true）
 //     feed: [feedItem],                                          // 今年の履歴（古い順。月の見出しは持たず、view で入れる）
@@ -174,7 +173,7 @@
       const day = state.day;
       // (1) 日ごとの予定の履歴と、出場歌手の発表の行（D-107 (a2)）
       const note = cal.dailyNoteOn(day);
-      if (note) items.push(cal.feedItem(day, 'event', note, null, { major: false })); // 決めたことではないので小さな動き
+      if (note) items.push(cal.feedItem(day, 'event', note, { major: false })); // 決めたことではないので小さな動き
       if (day === announceDay) items.push(cal.feedItem(day, 'event', cal.fill(texts.announce, { count: state.cast.length })));
       // (2) 予定のイベントの日（キーと同じ名前の phase を開く）
       const key = cal.eventOn(day);
@@ -233,7 +232,7 @@
     const rng = Dopa.rng.create(state.rng);
     const grown = Dopa.growth.nextYear(state, rng);
     state.rng = rng.save();
-    state.lastPlan = { theme: state.choices.theme, themes: state.air.themes, hosts: state.air.hosts };
+    state.lastPlan = { theme: state.choices.theme };
     startYear(state);
     events.push({ type: 'yearStarted', year: state.year, target: state.target, farewell: grown.farewell, air: state.air.key });
     if (grown.debuted.length) events.push({ type: 'debuted', singerIds: grown.debuted });
@@ -391,8 +390,10 @@
   };
 
   // いまの state が知らせだけの画面なら { only: true, holdSec }、ほかは null。actions が [proceed] だけのときに限る（選択が要る画面は止める）
+  // 知らない when の行は、ないものとして扱う
+  const noticeRows = () => Dopa.config.notice.phases.filter((r) => NOTICE_WHEN[r.when]);
   function noticeOf(state) {
-    if (!Dopa.config.notice.phases.some((r) => r.phase === state.phase && NOTICE_WHEN[r.when].test(state))) return null;
+    if (!noticeRows().some((r) => r.phase === state.phase && NOTICE_WHEN[r.when].test(state))) return null;
     const acts = uta.actions(state);
     if (acts.length !== 1 || acts[0].type !== 'proceed') return null;
     return { only: true, holdSec: Dopa.config.timing.noticeHold };
@@ -400,7 +401,7 @@
 
   // 今年の知らせだけの画面の回数（yearSeconds の材料）
   function noticeTimes(state) {
-    return Dopa.util.sumOf(Dopa.config.notice.phases, (r) => NOTICE_WHEN[r.when].count(state));
+    return Dopa.util.sumOf(noticeRows(), (r) => NOTICE_WHEN[r.when].count(state));
   }
 
   // 知らせだけの画面の when の名前（tests/engine が config.notice の when がどれも知っている名前か確かめる）

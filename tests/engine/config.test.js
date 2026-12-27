@@ -28,30 +28,14 @@ const NAMES = {
     ['y10', 'J-POP 2010年代'], ['y20', 'J-POP 2020年代'], ['now', 'J-POP 今年'],
   ],
   periods: [['month', '月ごとに進む'], ['week', '週ごとに進む'], ['day', '日ごとに進む']],
-  // T-701（企画書16.1。D-073）から8個（前の期待：11個。育成スピンの3つがあった）
-  events: [
-    ['budget', '予算会議'], ['plan', '企画会議'], ['sponsor', 'スポンサー営業'], ['booking', '出演交渉'], ['summer', '夏の出演交渉'], ['trend', '秋の出演交渉'], ['offer', '歌手の打診'],
-    ['stage', '演出の発注'], ['announce', '出場歌手の発表'], ['order', '曲順の発表'], ['show', '大晦日 本番'],
-  ],
-  randomEvents: [['news', 'スポンサーのニュース'], ['guest', '急な話'], ['trouble', 'トラブル']],
-  newsKinds: [['boom', '好調'], ['scandal', '不祥事']],
-  momentumKinds: [['hit', '新曲のヒット'], ['drama', 'ドラマの主題歌'], ['slump', 'ツアーの不調'], ['duet', '共演で話題'], ['surge', '急上昇']],
+  // T-802b（docs/api.md 13.1）：画面が開くのは本番だけ（前の期待：11個）
+  events: [['show', '大晦日 本番']],
+  momentumKinds: [['hit', '新曲のヒット'], ['drama', 'ドラマの主題歌'], ['slump', 'ツアーの不調'], ['duet', '共演で話題']],
   feedKinds: [
     ['month', '月の見出し'], ['world', '他局・世の中の動き'], ['singer', '歌手の勢い・人気'],
-    ['money', 'お金の動き'], ['event', 'イベント'], ['trouble', 'トラブル'],
+    ['event', 'イベント'], ['trouble', 'トラブル'],
   ],
-  'trouble.levels': [['light', '軽いトラブル'], ['heavy', '降板']],
   'trouble.kinds.light': [['tabloid', '週刊誌の報道'], ['agency', '事務所とのトラブル']],
-  'trouble.kinds.heavy': [['health', '体調不良'], ['throat', '喉の不調'], ['suspension', '活動自粛']], // suspension は T-706（docs/api.md 12.4 (x1)。D-074 (b10)）
-  'trouble.remedies': [['shrink', '枠を詰める'], ['substitute', '代役を立てる']],
-  // T-521（D-061）：代役の候補の枠（docs/api.md 3.1節の trouble.substitute.kinds。先頭は cheap＝下のテスト）
-  'trouble.substitute.kinds': [['cheap', '安く済む人'], ['popular', '人気のある人'], ['fill', '穴を埋める人']],
-  'offer.fees': [['low', '相場より安く'], ['standard', '相場どおり'], ['high', '上乗せ']],
-  'offer.answers': [['accept', '承諾'], ['hold', '保留'], ['decline', 'お断り']],
-  'cut.kinds': [
-    ['host', '司会を局アナに替える'], ['singer', '歌手を安い歌手に替える'], ['stage', '演出をとりやめる'],
-    ['guest', '急な話をとりやめる'], ['reuseSet', 'セットを去年の使い回しにする'], ['borrow', '局から前借りする'],
-  ],
   grades: [['flop', '失敗'], ['normal', '普通'], ['good', '好演'], ['great', '名演'], ['legend', '伝説の名演']],
   finalRanks: [['S', 'S'], ['A', 'A'], ['B', 'B'], ['C', 'C'], ['D', 'D']],
   verdicts: [['continue', '続投'], ['warned', '目標に届かず'], ['fired', '更迭']],
@@ -74,11 +58,22 @@ for (const [name, expected] of Object.entries(NAMES)) {
 test('ドパ歌：0.2 で不要になったものは config にない（docs/decisions.md「0.2 で不要になったもの」）', () => {
   for (const key of ['seasons', 'seasonRoles', 'year', 'stages']) assert.equal(config[key], undefined, key);
   assert.equal(config.cast.budget, undefined, 'cast.budget');
-  assert.ok(!config.trouble.levels.some((x) => x.key === 'none'), 'trouble.levels の none');
-  for (const x of config.trouble.levels) assert.equal(x.prob, undefined, `trouble.levels.${x.key} の12月の確率`);
   for (const key of ['spin', 'autoCast', 'confirmCast', 'drawTrouble', 'shrink', 'startShow']) {
     assert.equal(config.timing[key], undefined, `timing.${key}`);
   }
+});
+
+// T-802b（D-109 の「消すもの」）：なくなった仕組みの節と値が、config に戻っていないこと
+test('T-802b ドパ歌：M8 でなくなった仕組みの節・値は config にない', () => {
+  for (const key of [
+    'budgetMeeting', 'money', 'sponsor', 'stage', 'news', 'guest', 'offer', 'announce', 'cut', 'booking', 'season', 'forecast', 'recommend', 'randomEvents', 'newsKinds',
+  ]) assert.equal(config[key], undefined, key);
+  for (const key of ['levels', 'remedies', 'heavy', 'suspension', 'substitute']) assert.equal(config.trouble[key], undefined, `trouble.${key}`);
+  assert.deepEqual(Object.keys(config.trouble.kinds), ['light']);
+  assert.equal(config.singer.fee, undefined, 'singer.fee');
+  assert.equal(config.growth.farewell.announce, undefined, 'growth.farewell.announce');
+  for (const key of ['surged', 'lastStage']) assert.equal(config.show[key], undefined, `show.${key}`);
+  assert.deepEqual(Object.keys(config.sim), ['yearCap', 'yearStepCap', 'surviveYears']);
 });
 
 test('ドパ歌：続投の判定の説明（verdictNotes）は判定のキーにだけ置き、目標に届かずに「あと1年」', () => {
@@ -93,7 +88,6 @@ test('ドパ歌：続投の判定の説明（verdictNotes）は判定のキー�
 test('ドパ歌：確率を置いたところは、どれも 0〜1 で合計1', () => {
   const lists = {
     'trouble.kinds.light': config.trouble.kinds.light,
-    'trouble.kinds.heavy': config.trouble.kinds.heavy,
     grades: config.grades,
   };
   for (const [name, list] of Object.entries(lists)) {
@@ -109,13 +103,6 @@ test('T-701 ドパ歌：config に育成スピンの値・キー・文がない'
   const json = JSON.stringify(config);
   assert.ok(!/train/i.test(json), 'キーや値に train がない');
   assert.ok(!json.includes('育成'), '文に「育成」がない');
-});
-
-test('ドパ歌：ギャラの提示の倍率は、安く < 相場どおり（1）< 上乗せ', () => {
-  const rate = Object.fromEntries(config.offer.fees.map((f) => [f.key, f.rate]));
-  assert.ok(rate.low > 0 && rate.low < 1, `low ${rate.low}`);
-  assert.equal(rate.standard, 1);
-  assert.ok(rate.high > 1, `high ${rate.high}`);
 });
 
 test('ドパ歌：歌手の格は初出場が出場0回から始まり、境目の出場回数が増える順', () => {
@@ -201,22 +188,11 @@ test('ドパ歌：暦は4月〜12月で、月の長さは暦どおり（12月31�
   assert.equal(dayIndex({ month: 12, day: 31 }), 274);
 });
 
-// T-701（企画書16.1。D-073）：11 → 8つ（育成スピンの3つをなくした。5月26日・8月20日・10月5日には予定のイベントがない）
-// T-703（企画書16.2・D-074 (b3)）：8 → 9つ（声がけ会議 5月26日。スポンサー営業は 6月2日 → 5月19日）
-// T-734（企画書16.12・D-094 (f6)）：9 → 11（出演交渉が 5月26日・8月25日・9月20日の3回になり、打診は 9月5日 → 10月10日）
-test('ドパ歌：予定のイベントの日は events と同じ11で、同じ並び、日付の昇順', () => {
-  const keys = ['budget', 'plan', 'sponsor', 'booking', 'summer', 'trend', 'offer', 'stage', 'announce', 'order', 'show'];
-  assert.deepEqual(Object.keys(config.calendar.eventDates), keys);
-  assert.deepEqual(['summer', 'trend', 'offer'].map((k) => config.calendar.eventDates[k]), [{ month: 8, day: 25 }, { month: 9, day: 20 }, { month: 10, day: 10 }], '企画書16.12');
-  const days = keys.map((k) => dayIndex(config.calendar.eventDates[k]));
-  for (let i = 1; i < days.length; i += 1) assert.ok(days[i] > days[i - 1], `${keys[i]} が ${keys[i - 1]} より前か同じ日`);
-  assert.ok(days[0] >= 0);
-  assert.deepEqual([config.calendar.eventDates.plan, config.calendar.eventDates.sponsor, config.calendar.eventDates.booking], [{ month: 5, day: 12 }, { month: 5, day: 19 }, { month: 5, day: 26 }], '企画書16.2');
-});
-
-test('ドパ歌：本番は12月31日、曲順の発表は12月24日以前', () => {
-  assert.deepEqual(config.calendar.eventDates.show, { month: 12, day: 31 });
-  assert.ok(dayIndex(config.calendar.eventDates.order) <= dayIndex({ month: 12, day: 24 }));
+// T-802b（docs/api.md 13.1。D-107 (a2)）：発表（年表の1行）と本番の2つだけ（前の期待：11）
+test('ドパ歌：予定の日は、出場歌手の発表（年表の1行）と本番の2つで、日付の昇順。本番は12月31日で、events の全部に日がある', () => {
+  assert.deepEqual(config.calendar.eventDates, { announce: { month: 11, day: 20 }, show: { month: 12, day: 31 } });
+  assert.ok(dayIndex(config.calendar.eventDates.announce) < dayIndex(config.calendar.eventDates.show));
+  for (const e of config.events) assert.ok(config.calendar.eventDates[e.key], e.key);
 });
 
 test('ドパ歌：週ごとは出場歌手の発表の翌日から、日ごとは12月25日から（D-014）', () => {
@@ -237,8 +213,8 @@ test('ドパ歌：12月25日〜31日に、1日1つずつ日ごとの文がある
 // ---------------------------------------------------------------------------
 
 test('ドパ歌：秒数は docs/api.md 9.5節「秒数の数え方」のキーで、どれも正の数', () => {
-  // T-701（企画書16.1）：育成スピンのスロットの trainSpin をなくした（前の期待：searchSpin と showOpen のあいだに trainSpin）
-  const keys = ['month', 'week', 'day', 'eventFlash', 'budgetSpin', 'offerSpin', 'searchSpin', 'bookingSpin', 'bookingReach', 'bookingGap', 'showOpen', 'perform', 'result'];
+  // T-802b：なくなったスロットの秒数6つ（budgetSpin・offerSpin・searchSpin・booking の3つ）をなくした
+  const keys = ['month', 'week', 'day', 'eventFlash', 'showOpen', 'perform', 'result'];
   // M4（T-401。docs/api.md 3.1節の M4 の行）：倍率2つ・演出のキーの一覧・演出の秒数2つ。effectKeys のほかは正の数（tests/engine/view-t401.test.mjs）
   const m4 = ['fastForward', 'reducedMotion', 'effectKeys', 'reelStagger', 'gradeSpin'];
   // M6（T-606。docs/api.md 11.3 (r2)）：知らせだけの画面で自分で戻るまでの秒数（前の期待：m4 で終わり）
@@ -257,18 +233,12 @@ test('T-409 ドパ歌：秒数（config.timing）の値は M4 の仕上げの値
     week: 0.8,
     day: 0.65,
     eventFlash: 1.0,
-    budgetSpin: 1.0,
-    offerSpin: 0.7,
-    searchSpin: 0.8,
-    bookingSpin: 1.2, // T-716（企画書16.8）：出演交渉のスロット1組。仮
-    bookingReach: 0.8, // はじめの2つがそろった組（当たり・リーチ）で延びる分。仮
-    bookingGap: 0.28, // 回504-1：組と組のあいだ（画面の値と同じ）
     showOpen: 1.8,
     perform: 4.2,
     result: 5,
     fastForward: 3,
     reducedMotion: 0.25,
-    effectKeys: ['eventFlash', 'budgetSpin', 'offerSpin', 'searchSpin', 'bookingSpin', 'bookingReach', 'bookingGap', 'gradeSpin', 'reelStagger'], // T-701：trainSpin をなくした
+    effectKeys: ['eventFlash', 'gradeSpin', 'reelStagger'], // T-802b：なくなったスロットの分を外した
     reelStagger: 0.28,
     gradeSpin: 1.2,
     // T-606（企画書15.3。PO の判断 (4) の案 2.5秒）：前の期待にはなかったキー。I5 は sim で測り直した（docs/backlog.md 回321 の報告）
@@ -276,33 +246,13 @@ test('T-409 ドパ歌：秒数（config.timing）の値は M4 の仕上げの値
   });
 });
 
-// T-606（企画書15.3。docs/api.md 11.3 (r1)(r1')(r2)）：おすすめの決まりの値と文、知らせだけの画面の phase。
-// おすすめの決まりは config.sim を使わない（PO の判断 (2)。回301 の推奨）ので、recommend のキーに sim の値の名前が入らないことも見る
-test('T-606 ドパ歌：おすすめ（config.recommend）と知らせだけの画面（config.notice）の形', () => {
-  const r = config.recommend;
-  assert.deepEqual(Object.keys(r), ['preselect', 'host', 'sponsor', 'stage', 'texts']); // T-708：sponsor（人気の低い指名の見方）を足した。T-721：theme（くじの流れの名前）をなくした
-  // T-703（企画書16.2 の最後の行）：声がけ会議も（前の期待：plan・sponsor・stage の3つ）
-  assert.deepEqual(r.preselect, ['plan', 'sponsor', 'booking', 'stage'], '企画書15.3：企画会議・スポンサー営業・演出の発注（曲順は最初の並びがおすすめ）。16.2：声がけ会議');
-  for (const k of ['host', 'stage']) assert.ok(r[k].share > 0 && r[k].share <= 1, `${k}.share ${r[k].share}`);
-  assert.deepEqual(Object.keys(r.texts), ['plan', 'planCheap', 'sponsor', 'stage', 'stageNone']); // T-701：train・trainCast をなくした。T-708：sponsorTop（テーマに合う会社がないとき）をなくした
-  assert.ok(r.sponsor.weakFrom > 0 && r.sponsor.weakFrom < 1 && r.sponsor.weakCost > 0, 'T-708：人気の低い指名の見方');
-  for (const [k, t] of Object.entries(r.texts)) {
-    assert.ok(typeof t === 'string' && t.length > 0 && !/[{}]/.test(t), `texts.${k}`);
-    assert.ok(Array.from(t).length <= 40, `texts.${k} は40字まで（${Array.from(t).length}）`);
-  }
-  const json = JSON.stringify(r);
-  for (const k of Object.keys(config.sim)) assert.ok(!json.includes(`"${k}"`), `recommend に sim のキー ${k} がない`);
+// T-606・T-619（docs/api.md 11.3 (r2)(r3)・13.5）：知らせだけの画面の phase
+test('T-606 ドパ歌：知らせだけの画面（config.notice）の形', () => {
   // notice：phase は docs/api.md 4節の phase、when は uta.js の NOTICE_WHEN の名前（Dopa.engine.noticeWhens）
   const n = config.notice;
   assert.deepEqual(plain(n.phases), [
-    { phase: 'budget', when: 'spun' },
-    { phase: 'booking', when: 'spun' }, // T-716（企画書16.8。docs/api.md 12.9）：出演交渉のスロットの結果
-    // T-701（企画書16.1）：{ phase: 'train', when: 'spun' } をなくした
-    { phase: 'news', when: 'boom' },
-    // T-619（11.3 (r3)。D-072 (k2)）：打診のそろったあと・本番の全員のあと・ケチ進行で0以上に戻ったあと（前の期待：上の3行だけ）
-    { phase: 'offer', when: 'full' },
+    // T-802b：残っている phase は show だけ（前の期待：budget・booking・news・offer・cut の行もあった）
     { phase: 'show', when: 'done' },
-    { phase: 'cut', when: 'recovered' },
   ]);
   const whens = Array.from(Dopa.engine.noticeWhens);
   for (const row of n.phases) assert.ok(whens.includes(row.when), `when ${row.when}`);
@@ -330,16 +280,6 @@ test('T-201：見本のゲームの値は消え、version は 0.2（企画書1�
   assert.equal(config.version, '0.2');
   assert.deepEqual(config.modes.map((m) => m.key), ['normal']);
   assert.equal(config.storage.key, 'dopautagassen.v1');
-});
-
-test('T-521：代役の候補の枠の先頭は cheap（actions() の先頭の代役が T-521 より前の1人目と同じ人。D-063）。spare の字があり、人数と提示は変えない', () => {
-  const sub = config.trouble.substitute;
-  assert.equal(sub.kinds[0].key, 'cheap');
-  assert.equal(new Set(sub.kinds.map((k) => k.key)).size, sub.kinds.length, 'kinds のキーが重ならない');
-  assert.ok(!sub.kinds.some((k) => k.key === 'spare'), 'spare は kinds に入れない（埋めの枠）');
-  assert.equal(sub.spareLabel, 'ほかに頼める人');
-  assert.equal(sub.candidates, 3);
-  assert.equal(sub.fee, 'standard');
 });
 
 // T-603（企画書15.2・15.5。docs/api.md 11.2 (q1)・(q3)・(q5)・(q6)）：歌手の見せ方とテーマの文の config の形（中身は tests/engine/view-t603.test.mjs）

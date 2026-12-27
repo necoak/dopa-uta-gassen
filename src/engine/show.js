@@ -26,10 +26,6 @@
 // 乱数を引く順：
 //   perform：weighted を1回（出来。gradeProbs の確率で）。審査の得点・視聴率・他局の数字は出来から決まる（乱数を引かない）
 //   年ごとの他局の強さ（rivalYear。T-117）は、state.rng ではなく、シードと年から作った別の乱数の流れで決める（state.rng の進み方は変わらない）
-//
-// 【次の「消す」回（570-2）で消すもの】古い流れだけが使う関数：initialOrder・slotIndex・placeKeys・placeIndex・swapActions・isFeatureFit・surgedAt・slotBoost・surgedBoost・
-// lastStageBoost・isSurged・isLastStage・genLine・forecastParts・rater。もう本番からは呼ばれない。
-// expectedAvg・outlook・lackOf・factorOf は、T-806 の見込みで使うので残す
 
 (function (global) {
   const Dopa = (global.Dopa = global.Dopa || {});
@@ -53,21 +49,12 @@
     return c ? c.team : null;
   }
 
-  function isSurged(state, id) {
-    return (state.surged || []).includes(id);
-  }
-
-  // この番組をラストステージにした歌手か（T-705。growth.js）
-  function isLastStage(state, id) {
-    return Dopa.growth.isLastStage(state, id);
-  }
-
   function genKeys() {
     return Dopa.config.generations.map((g) => g.key);
   }
 
   // ---------------------------------------------------------------------------
-  // 曲順（docs/api.md 5節・7節 order）
+  // 曲順（docs/api.md 13.4・7節）
   // ---------------------------------------------------------------------------
 
   // 出る時刻（0時からの分）。19:15〜23:45 を出場者の数で等分する（見本 slotTimes）
@@ -76,71 +63,6 @@
     const step = (c.end - c.start) / Math.max(1, n);
     const out = [];
     for (let i = 0; i < n; i += 1) out.push(c.start + Math.round(i * step));
-    return out;
-  };
-
-  // 最初の曲順（docs/api.md 5節の暫定：人気の低い順に並べ、組が交互になるようにする）。
-  // 組ごとに人気の低い順（同じなら顔ぶれの並び）に並べ、残りの多い組から先に出す。残りが同じ数なら、直前に出た組でないほう
-  // （最初の1組だけは、次の歌手の人気が低い組。それも同じなら config の組の並び）。
-  // 組の数がそろっていれば必ず交互になり、1組の差でも交互（多い組が最初と最後）。2組以上の差では、多い組が先に続けて出る。
-  // T-703（企画書16.2「枠は曲順の位置を決める」。docs/api.md 12.2）：声がけした出場者（cast の booked）を先にその枠の位置（slotIndex）に置き、
-  // ほかの出場者を空いた位置に前から、上と同じ決まりで置く（「直前に出た組」は、声がけした歌手も入れた1つ前の位置の組）。声がけがなければ前と同じ
-  // T-705（企画書16.7「その歌手は大トリを求める」）：打診で呼んだラストステージの歌手がいれば、いちばん人気の高い1人（casting.farewellGuests の
-  // 先頭）を大トリの位置に先に置く。そこの声がけした歌手は、ほかの出場者と一緒に空いた位置に置く（2人目からのラストステージの歌手もふつうに置く）
-  // T-717（企画書16.8「秋に決まった歌手は、最初の曲順でその枠の位置に置く」）：打診で入った歌手（cast の place）も、その行の位置に置く。出場者がそろって
-  // いるときだけ（降板で減ったあとは上の決まりだけ）。約束ではないので、動かしても調整費はない（booking.moves は声がけだけを見る）
-  show.initialOrder = function (state) {
-    const index = {};
-    state.singers.forEach((s, i) => {
-      index[s.id] = i;
-    });
-    const keys = Dopa.config.teams.map((t) => t.key);
-    const lists = {};
-    for (const k of keys) lists[k] = [];
-    const members = state.cast.map((c) => ({ c, s: singerOf(state, c.id) })).filter((x) => x.s && lists[x.c.team]);
-    const full = members.length === Dopa.casting.need();
-    const fixed = {}; // 位置 → 声がけした・打診の行が決まっている出場者（と、大トリを求めたラストステージの歌手）
-    const guest = Dopa.casting.farewellGuests(state).find((s) => members.some((x) => x.s === s));
-    if (guest) fixed[show.ootoriIndex(members.length)] = members.find((x) => x.s === guest);
-    for (const x of members) {
-      if (guest && x.s === guest) continue;
-      const at = x.c.booked ? show.slotIndex(x.c.booked, members.length) : full && x.c.place ? show.placeIndex(x.c.place, members.length) : null;
-      if (at !== null && !fixed[at]) fixed[at] = x;
-      else lists[x.c.team].push(x.s);
-    }
-    for (const k of keys) lists[k].sort((a, b) => a.popularity - b.popularity || index[a.id] - index[b.id]);
-    const out = [];
-    const pos = {};
-    for (const k of keys) pos[k] = 0;
-    let last = null;
-    while (out.length < members.length) {
-      const booked = fixed[out.length];
-      if (booked) {
-        out.push(booked.s.id);
-        last = booked.c.team;
-        continue;
-      }
-      let pick = null;
-      for (const k of keys) {
-        const left = lists[k].length - pos[k];
-        if (left <= 0) continue;
-        if (pick === null) {
-          pick = k;
-          continue;
-        }
-        const pickLeft = lists[pick].length - pos[pick];
-        if (left > pickLeft) pick = k;
-        else if (left === pickLeft) {
-          if (last !== null) {
-            if (pick === last) pick = k;
-          } else if (lists[k][pos[k]].popularity < lists[pick][pos[pick]].popularity) pick = k;
-        }
-      }
-      if (pick === null) break;
-      out.push(lists[pick][pos[pick]].id);
-      pos[pick] += 1;
-      last = pick;
-    }
     return out;
   };
 
@@ -164,44 +86,6 @@
   };
   show.ootoriIndex = function (n) {
     return n >= 1 ? n - 1 : null;
-  };
-
-  // 声がけの枠の、曲順の位置（0 から数える位置。toriIndex・ootoriIndex と同じ数え方。企画書16.2・16.7。docs/api.md 12.2 (v1)。D-074 (b2)。T-703）。
-  // n は出場者の数。8組なら はじめの2組 0・1、中締め 3、イベント枠 5、トリ 6、大トリ 7（1 から数えて 1・2・4・6・7・8番目）。
-  // 6組以上（最少は perTeam × 2 − trouble.heavy.maxPerYear）なら重ならない。知らない枠・位置がないときは null
-  show.slotIndex = function (slotKey, n) {
-    let i = null;
-    if (slotKey === 'opener1') i = 0;
-    else if (slotKey === 'opener2') i = 1;
-    else if (slotKey === 'midpoint') i = Math.ceil(n / 2) - 1; // 前半の最後
-    else if (slotKey === 'feature') i = n - 3; // 後ろから3番目（トリの前）
-    else if (slotKey === 'tori') i = show.toriIndex(n);
-    else if (slotKey === 'ootori') i = show.ootoriIndex(n);
-    return i !== null && i >= 0 && i < n ? i : null;
-  };
-
-  // n 組のときの、曲順の前からの位置のキー（T-717。docs/api.md 12.9 の打診の行）：声がけの枠の位置なら枠のキー、ほかは config.offer.openSlots の key（pos3 など）
-  show.placeKeys = function (n) {
-    const keys = Array.from({ length: n }, (x, i) => Dopa.calendar.fill(Dopa.config.offer.openSlots.key, { n: i + 1 }));
-    for (const slot of Dopa.config.booking.slots) {
-      const i = show.slotIndex(slot.key, n);
-      if (i !== null) keys[i] = slot.key;
-    }
-    return keys;
-  };
-
-  // placeKeys のキー → 位置（0 から。なければ null）
-  show.placeIndex = function (key, n) {
-    const i = show.placeKeys(n).indexOf(key);
-    return i < 0 ? null : i;
-  };
-
-  // 曲順の発表の操作の swap（a < b の組すべて。a・b は 0 から数える位置）
-  show.swapActions = function (state) {
-    const n = (state.order || []).length;
-    const out = [];
-    for (let a = 0; a < n; a += 1) for (let b = a + 1; b < n; b += 1) out.push({ type: 'swap', a, b });
-    return out;
   };
 
   // ---------------------------------------------------------------------------
@@ -259,46 +143,7 @@
     const order = state.order || [];
     const i = order.indexOf(singer.id);
     if (i < 0) return false;
-    return isClosingAt(i, order.length);
-  }
-
-  // 曲順の i 番目（0 から。n 組のうち）がトリか大トリか
-  function isClosingAt(i, n) {
-    return i === show.toriIndex(n) || i === show.ootoriIndex(n);
-  }
-
-  // 位置で大きさの変わる視聴率の上乗せ（%ポイント）：c.value、トリか大トリなら ＋ c.closing（c は config.show.surged・lastStage の形 { value, closing }）
-  function slotBoost(c, i, n) {
-    return c.value + (isClosingAt(i, n) ? c.closing : 0);
-  }
-
-  // 今年の話題の上乗せ（企画書16.4。D-079）：その年に急上昇した歌手が、曲順の i 番目（n 組のうち）で歌うときの分。急上昇していなければ 0
-  function surgedBoost(state, singerId, i, n) {
-    return isSurged(state, singerId) ? slotBoost(cfg().surged, i, n) : 0;
-  }
-
-  // 打診の札に出す、その歌手がその行（placeKeys のキー）の位置で歌うときの今年の話題の上乗せ（T-717。出場者がそろったときの位置。急上昇していなければ null）。
-  // 世代の取りこぼしの係数は、出場者がそろうまで決まらないので掛けない（実際に効く分は曲順の surgedBoost）
-  show.surgedAt = function (state, singerId, placeKey) {
-    const n = Dopa.casting.need();
-    return isSurged(state, singerId) ? surgedBoost(state, singerId, show.placeIndex(placeKey, n), n) : null;
-  };
-
-  // ラストステージの上乗せ（企画書16.5。T-705）：この番組を引退の場にした歌手が、曲順の i 番目（n 組のうち）で歌うときの分。ほかの歌手は 0
-  function lastStageBoost(state, singerId, i, n) {
-    return isLastStage(state, singerId) ? slotBoost(cfg().lastStage, i, n) : 0;
-  }
-
-  // その歌手が曲順の i 番目（0 から。n 組のうち）で歌うとき、イベント枠の効き目が出るか（T-703。企画書16.2・16.7。D-074 (b2)）：
-  // イベント枠の位置（slotIndex）で、今年の流行り trend（season.trendOf。まだ決まっていなければ null）に合う（T-734。D-094 (f4)）。声がけしたかどうかは見ない。曲順がなければ（i が負）false
-  function isFeatureFit(trend, singer, i, n) {
-    return i >= 0 && i === show.slotIndex(Dopa.config.booking.featureSlot, n) && !!trend && Dopa.season.fits(trend, singer);
-  }
-
-  // 出来の value の期待値（見込みに使う）
-  function expectedValue(state, singer) {
-    const v = cfg().grade.value;
-    return show.gradeProbs(state, singer).reduce((a, p) => a + p.prob * (v[p.key] || 0), 0);
+    return i === show.toriIndex(order.length) || i === show.ootoriIndex(order.length);
   }
 
   // 審査の得点の最高（docs/api.md 6節の decidedAtLast の「出来の最高の得点」）
@@ -355,8 +200,7 @@
     return out;
   };
 
-  // 世代ごとの届き方（[数]。generations の並び）：本番に出る出場者（曲順。曲順がまだなければ出場者）の reach[g] の合計。
-  // 降板した歌手は出場者と曲順から外れているので数えず、代役は入っているので数える
+  // 世代ごとの届き方（[数]。generations の並び）：本番に出る出場者（曲順。曲順がまだなければ出場者）の reach[g] の合計
   show.coverage = function (state) {
     const ids = Array.isArray(state.order) && state.order.length ? state.order : (state.cast || []).map((c) => c.id);
     const out = genKeys().map(() => 0);
@@ -376,8 +220,7 @@
     return show.factorOf(show.coverage(state));
   };
 
-  // 届き方（7世代の合計の並び）の、足りなさの合計（世代ごとに 0〜1）と、その係数。おまかせの世代の分（casting.generationPick）と見込み（forecast.js）も
-  // この2つを使う（T-729）
+  // 届き方（7世代の合計の並び）の、足りなさの合計（世代ごとに 0〜1）と、その係数。見込みも、この2つを使う
   show.lackOf = function (cov) {
     const need = cfg().shortfall.need;
     let lack = 0;
@@ -389,15 +232,6 @@
     if (!sf || !(sf.strength > 0)) return 1;
     return Math.max(sf.floor, 1 - sf.strength * show.lackOf(cov));
   };
-
-  // 世代の升の線（docs/api.md 12.11）：決まった組が count 組（声がけの枠の数より少なければ、枠の数）のときに、足りている届き方の合計。
-  // 出場者がそろったときの need を、組の数の比で縮めたもの
-  show.genLine = function (count) {
-    return (cfg().shortfall.need * Math.max(Dopa.config.booking.slots.length, count)) / Dopa.casting.need();
-  };
-
-  // その届き方が「強く届く」か（裏番組に取られない・離れない・札の K6 と同じ境目）
-  show.isStrong = (reach) => reach >= cfg().fatigue.strongAt;
 
   // つなぎ口（頭の注）。どちらも呼ぶときに show から読む
   show.actBoost = () => () => 0;
@@ -451,11 +285,10 @@
     return { us: Dopa.util.clamp(us, c.clamp[0], c.clamp[1]), gens: p.gens };
   }
 
-  // 係数の前の数字 raw（1点でも、点の平均でも）→ 自局の数字：係数を掛け、1組ごとの上乗せ boost と番組全体への上乗せ after を足す（この式はここだけ。T-729）
+  // 係数の前の数字 raw（1点でも、点の平均でも）→ 自局の数字：係数を掛け、1組ごとの上乗せ boost と番組全体への上乗せ after を足す（この式はここだけ）
   show.meanOf = (raw, boost, shortfall, after) => raw * shortfall + boost + after;
 
   // 1つの点の、世代ごとの数字 gens と、それを重みで足した数字 us（取りこぼしの係数と、そのあとに足すものの前）
-  // （見込みは1回で数千点を数えるので、くり返しの中で配列や関数を作らない）
   function rawAt(eff, minute, act) {
     const c = cfg();
     const list = Dopa.config.generations;
@@ -512,14 +345,9 @@
 
   // times は企画と司会の決まり close の倍率（plan.times。T-721）
   function closeBonusOf(scores, i, n, times) {
-    const keys = Dopa.config.teams.map((t) => t.key);
-    return closeBonusAt(Math.abs((scores[keys[0]] || 0) - (scores[keys[1]] || 0)), i, n, times);
-  }
-
-  // 組の得点差が diff のときの接戦ボーナス（見込みは決まった得点差で数える。T-729）
-  function closeBonusAt(diff, i, n, times) {
     const c = cfg().close;
-    return r1(Math.max(0, c.range - diff) * c.per * times * ((i + 1) / n));
+    const [a, b] = Dopa.config.teams.map((t) => scores[t.key] || 0);
+    return r1(Math.max(0, c.range - Math.abs(a - b)) * c.per * times * ((i + 1) / n));
   }
 
   // 前の組の出来が grade（なければ null）のときの、目玉の押し上げ
@@ -670,34 +498,19 @@
     return out;
   };
 
-  // 見込みの組ごとの act（pointAt の形。出来は期待値。乱数を引かない）。gap が null なら接戦ボーナスと目玉は 0、数なら組の得点差をそれとして数え、
-  // 目玉は前の組の出来の確率での期待値
-  function expectedActs(state, gap) {
+  // 見込みの組ごとの act（pointAt の形。出来は期待値で、接戦ボーナスと目玉は 0。乱数を引かない）
+  function expectedActs(state) {
     const order = (state.order || []).map((id) => singerOf(state, id));
     const n = order.length;
     const times = show.times(n);
     const v = cfg().grade.value;
-    const close = gap === null ? 0 : Dopa.plan.times(state, 'close');
     let runs = {};
-    let before = null;
     const acts = [];
     order.forEach((singer, i) => {
       if (!singer) return;
       runs = nextRuns(runs, singer);
-      const probs = show.gradeProbs(state, singer);
-      const mean = (of) => probs.reduce((a, p) => a + p.prob * of(p.key), 0);
-      acts.push({
-        singer,
-        value: mean((k) => v[k] || 0),
-        t0: times[i],
-        t1: i + 1 < n ? times[i + 1] : cfg().end,
-        i,
-        n,
-        closeBonus: gap === null ? 0 : closeBonusAt(gap, i, n, close),
-        highlight: gap === null ? 0 : before || 0,
-        runs,
-      });
-      before = mean(highlightOf);
+      const value = show.gradeProbs(state, singer).reduce((a, p) => a + p.prob * (v[p.key] || 0), 0);
+      acts.push({ singer, value, t0: times[i], t1: i + 1 < n ? times[i + 1] : cfg().end, i, n, closeBonus: 0, highlight: 0, runs });
     });
     return acts;
   }
@@ -707,7 +520,7 @@
     const eff = effects(state, true);
     let sum = 0;
     let count = 0;
-    for (const act of expectedActs(state, null)) {
+    for (const act of expectedActs(state)) {
       for (const m of minutesOf(act.t0, act.t1)) {
         sum += pointAt(eff, m, act).us;
         count += 1;
@@ -716,55 +529,7 @@
     return count ? sum / count : 0;
   };
 
-  // 見込みの部品（T-729。docs/api.md 12.11。乱数を引かない）：曲順の並びの [{ singerId, singer, count（点の数）, raw, rawHit, boost }]。raw はその組の点の、係数の前の
-  // 数字の合計（いまの当たりのまま）、rawHit は当たったとしたときの同じ数（裏番組に取られない時間が変わる）、boost はいま当たっている上乗せ。gap は expectedActs と同じ。
-  // 平均 ＝ meanOf（raw の合計 ÷ 点の数の合計、（boost × count）の合計 ÷ 点の数の合計、factorOf、番組全体への上乗せ）。上下（config.show.clamp）で切る分だけが expectedAvg と違う
-  // cache（省いてよい）は、同じ組・同じ位置・同じ効き目の raw を、くり返し数えないための入れ物（秋を何回も試すあいだだけ使う。同じ年・同じ企画の state どうしで）
-  show.forecastParts = function (state, gap, cache) {
-    const eff = effects(state, true);
-    const won = Object.assign({}, eff, { act: () => 1 });
-    const moves = !!eff.ura && eff.ura.guard === 'hit'; // 当たったかで、係数の前の数字が変わる年か
-    const same = [state.choices.host, state.choices.stage.join(), state.reuseSet, state.season.trend].join(':');
-    return expectedActs(state, gap).map((act) => {
-      const minutes = minutesOf(act.t0, act.t1);
-      const total = (e) => {
-        let sum = 0;
-        for (const m of minutes) sum += rawAt(e, m, act).us;
-        return sum;
-      };
-      const boost = eff.act(act.singer, act.i, act.n);
-      const key = cache ? [same, act.singer.id, act.i, act.n, act.value, act.highlight, Object.values(act.runs).join('')].join(':') : null;
-      let x = key && cache[key];
-      if (!x) {
-        const raw = total(eff);
-        x = { raw, rawHit: moves && !boost ? total(won) : raw };
-        if (key) cache[key] = x;
-      }
-      return { singerId: act.singer.id, singer: act.singer, count: minutes.length, raw: x.raw, rawHit: x.rawHit, boost };
-    });
-  };
-
-  // 札の「予想」（docs/api.md 12.11。T-729・T-730）：rate(singer, i)＝その歌手が、出場者がそろったときの曲順の i 番目（0 から）で歌うあいだの、自局の数字の平均（当たりは入れない）。
-  // ほかの出場者によらない分だけで数える：取りこぼしの係数は 1（どの世代にも届いているとき）、前の組の影響（離れた世代）は入れず、空気・司会・裏番組・イベント枠・
-  // 今年の話題・ラストステージは入れる。usual { gap, stage }（D-092 (2)）：その枠で本番にふつう付く分も入れる＝組の得点差が gap のときの接戦ボーナス・前の組が顔ぶれの
-  // 平均の歌手のときの目玉・演出 stage（id の並び）
-  show.rater = function (state, usual) {
-    const n = Dopa.casting.need();
-    const plain = Object.assign({}, state, { choices: Object.assign({}, state.choices, { stage: usual.stage }), guest: null });
-    const eff = Object.assign(effects(plain, true), { shortfall: 1, act: () => 0 });
-    const times = show.times(n).concat([cfg().end]);
-    const close = Dopa.plan.times(state, 'close');
-    const highlight = state.singers.reduce((a, s) => a + show.gradeProbs(plain, s).reduce((b, p) => b + p.prob * highlightOf(p.key), 0), 0) / state.singers.length;
-    return function (singer, i) {
-      const order = Array.from({ length: n }, (x, k) => (k === i ? singer.id : null));
-      const act = { singer, value: expectedValue(Object.assign({}, plain, { order }), singer), t0: times[i], t1: times[i + 1], i, n, closeBonus: closeBonusAt(usual.gap, i, n, close), highlight: i > 0 ? highlight : 0, runs: nextRuns({}, singer) };
-      const minutes = minutesOf(act.t0, act.t1);
-      const raw = minutes.reduce((a, m) => a + rawAt(eff, m, act).us, 0) / minutes.length;
-      return Dopa.util.clamp(show.meanOf(raw, 0, eff.shortfall, eff.after), cfg().clamp[0], cfg().clamp[1]);
-    };
-  };
-
-  // 曲順の発表の見込み（{ key, label }。乱数を引かない）
+  // 本番の前の見込み（{ key, label }。乱数を引かない）
   show.outlook = function (state) {
     const o = cfg().outlook;
     const diff = show.expectedAvg(state) - state.target;

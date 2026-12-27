@@ -1,4 +1,4 @@
-// 暦（Dopa.calendar）と予算（Dopa.money）のテスト（T-103。企画書2節、docs/api.md 3節「暦」・4.2節・4.4節・7節、D-014・D-017）。
+// 暦（Dopa.calendar）のテスト（T-103。企画書2節、docs/api.md 3節「暦」・4.2節・7節・13節、D-014・D-017）。
 // 期待する決まり（12月31日が 274、進み方の切りかわり、1歩の大きさ、履歴の並び）は docs/api.md から写す。
 // 日付と確率は config の仮の値なので、値そのものではなく決まりを見る。
 
@@ -11,7 +11,6 @@ const { loadEngine } = require('../helpers/engine.js');
 
 const Dopa = loadEngine();
 const C = Dopa.calendar;
-const M = Dopa.money;
 const config = structuredClone(Dopa.config);
 const plain = (v) => JSON.parse(JSON.stringify(v));
 
@@ -52,14 +51,14 @@ test('暦：日付の見せ方は「7月20日」、週は「11月 第4週」の�
 
 test('暦：予定のイベントの日は config の並び（日付の順）で、どれも 4月1日〜12月31日の中', () => {
   const days = C.eventDays();
-  // T-701（企画書16.1。D-073）から8個（前の期待：11個。育成スピンの trainSpring・trainSummer・trainAutumn があった）
-  // T-734（企画書16.12）から11個（出演交渉が1年に3回）。T-703（企画書16.2）から9個（前の期待：8個。声がけ会議 booking がスポンサー営業のあとに増えた）
-  assert.deepEqual(plain(days.map((e) => e.key)), ['budget', 'plan', 'sponsor', 'booking', 'summer', 'trend', 'offer', 'stage', 'announce', 'order', 'show']);
+  // T-802b（docs/api.md 13.1。D-107 (a2)）：画面が開くのは本番だけ（前の期待：11個）。出場歌手の発表（announce）は年表の1行で、予定のイベントではない
+  assert.deepEqual(plain(days.map((e) => e.key)), ['show']);
   for (let i = 0; i < days.length; i += 1) {
     assert.ok(days[i].day >= 0 && days[i].day <= LAST, days[i].key);
     if (i) assert.ok(days[i].day > days[i - 1].day, `${days[i].key} が前より後`);
     assert.equal(C.eventOn(days[i].day), days[i].key);
   }
+  for (let day = 0; day < LAST; day += 1) assert.equal(C.eventOn(day), null, `day ${day}：本番のほかに予定のイベントはない（発表の日も）`);
   assert.equal(days[days.length - 1].day, LAST, '本番は12月31日');
 });
 
@@ -112,17 +111,17 @@ test('月の帯：いまの月が now、前が done、後が later', () => {
 
 test('履歴：view の形は新しい順で、各月のかたまりの上に月の見出し（kind month）が入る。もとの配列は変えない', () => {
   const feed = [
-    C.feedItem(d(4, 3), 'money', 'a', 8),
+    C.feedItem(d(4, 3), 'trouble', 'a'),
     C.feedItem(d(4, 20), 'world', 'b'),
     C.feedItem(d(6, 2), 'event', 'c'),
   ];
   const before = JSON.stringify(feed);
   const v = C.feedView(feed);
   assert.equal(JSON.stringify(feed), before);
-  assert.deepEqual(plain(v.map((x) => [x.kind, x.text])), [['month', '6月'], ['event', 'c'], ['month', '4月'], ['world', 'b'], ['money', 'a']]);
+  assert.deepEqual(plain(v.map((x) => [x.kind, x.text])), [['month', '6月'], ['event', 'c'], ['month', '4月'], ['world', 'b'], ['trouble', 'a']]);
   assert.equal(v[0].day, d(6, 1));
   assert.equal(v[0].delta, null);
-  assert.equal(v[4].delta, 8);
+  assert.equal(v[4].delta, null, 'お金の動きの欄は、いつも null（T-802b）');
   assert.equal(v[4].dateLabel, '4月3日');
   assert.deepEqual(plain(C.feedView([])), []);
 });
@@ -171,14 +170,13 @@ test('勢い・人気の上下：動くのは config の field だけで、幅�
     assert.ok(r.item.text.includes(before[idx].name), '文に歌手の名前');
     // ほかの歌手と、ほかの数値は動かない
     for (let j = 0; j < singers.length; j += 1) {
-      for (const f of ['popularity', 'skill', 'buzz', 'stability', 'fee']) {
+      for (const f of ['popularity', 'skill', 'buzz', 'stability']) {
         if (j === idx && f === m.field) continue;
         assert.equal(singers[j][f], before[j][f]);
       }
     }
   }
-  // T-704（企画書16.4。D-076 (2)）：声がけ会議のあとだけの種類（急上昇）は、opts.surge なしでは起きない（起きたときの確かめは promise-t704.test.mjs）
-  for (const k of config.momentumKinds) assert.equal(seen[k.key] > 0, !k.afterBooking, `${k.key} ${seen[k.key]}`);
+  for (const k of config.momentumKinds) assert.ok(seen[k.key] > 0, `${k.key} ${seen[k.key]}`);
   assert.ok(seen.world > 0);
 });
 
@@ -191,76 +189,6 @@ test('勢い・人気の上下：1日に流れる割合は config の確率に�
   let hit = 0;
   for (let i = 0; i < n; i += 1) if (C.rollAmbient(rng, structuredClone(fresh), 50).item) hit += 1;
   assert.ok(Math.abs(hit / n - config.ambient.prob) < 0.015, `${hit / n}`);
-});
-
-// ---------------------------------------------------------------------------
-// 予算会議（企画書2節：スロットで予算。去年の結果がよいほど当たりやすい）と予算の式（docs/api.md 4.4節）
-// ---------------------------------------------------------------------------
-
-test('予算会議：1年目（去年なし）は firstYear、去年の最終評価で当たりやすさが決まる', () => {
-  assert.equal(M.oddsFor(null).key, config.budgetMeeting.firstYear);
-  for (const rank of ['S', 'A', 'B', 'C', 'D']) {
-    assert.equal(M.oddsFor({ avgRating: 30, rivalDiff: 0, rank }).key, config.budgetMeeting.byRank[rank]);
-  }
-  for (const o of config.budgetMeeting.odds) {
-    assert.equal(o.weights.length, config.budgetMeeting.amounts.length, o.key);
-    assert.ok(o.weights.every((w) => w >= 0) && o.weights.some((w) => w > 0), o.key);
-    assert.ok(typeof o.label === 'string' && o.label.length > 0);
-  }
-});
-
-test('予算会議：額は config の表の中、大当たりは jackpotFrom 以上のとき', () => {
-  const rng = Dopa.rng.create(7);
-  const seen = new Set();
-  for (let i = 0; i < 3000; i += 1) {
-    const r = M.spinBudget(rng, null);
-    assert.ok(config.budgetMeeting.amounts.includes(r.amount), `${r.amount}`);
-    assert.equal(r.jackpot, r.amount >= config.budgetMeeting.jackpotFrom);
-    seen.add(r.amount);
-  }
-  assert.equal(seen.size, config.budgetMeeting.amounts.length, 'どの額も出る');
-  assert.ok(config.budgetMeeting.amounts.some((a) => a >= config.budgetMeeting.jackpotFrom), '大当たりの役がある');
-});
-
-test('予算会議：去年の結果がよいほど、平均の額と大当たりの割合が上がる（S ≥ B ≥ D、S > D）', () => {
-  const n = 8000;
-  const meanOf = (rank) => {
-    const rng = Dopa.rng.create(42);
-    let sum = 0;
-    let jackpot = 0;
-    for (let i = 0; i < n; i += 1) {
-      const r = M.spinBudget(rng, rank ? { avgRating: 30, rivalDiff: 0, rank } : null);
-      sum += r.amount;
-      if (r.jackpot) jackpot += 1;
-    }
-    return { mean: sum / n, jackpot: jackpot / n };
-  };
-  const S = meanOf('S');
-  const B = meanOf('B');
-  const D = meanOf('D');
-  assert.ok(S.mean >= B.mean && B.mean >= D.mean && S.mean > D.mean, `${S.mean} ${B.mean} ${D.mean}`);
-  assert.ok(S.jackpot > D.jackpot, `${S.jackpot} ${D.jackpot}`);
-});
-
-test('予算の式：予算会議の前は合計も使ったお金も0、決まったら 合計＝額＋増減、残り＝合計−使ったお金', () => {
-  const m0 = M.empty();
-  assert.deepEqual(plain(M.view(m0, [])), { decided: false, total: 0, spent: 0, left: 0, lastDelta: null, lines: [] });
-  const m1 = M.decide(m0, 8, 0);
-  assert.deepEqual(plain(m0), plain(M.empty()), 'decide はもとを変えない');
-  assert.equal(M.total(m1), 8);
-  assert.equal(M.left(m1), 8);
-  assert.deepEqual(plain(M.view(m1, []).lines), [{ key: 'meeting', label: config.money.lineLabels.meeting, value: 8 }]);
-  const m2 = M.decide(m0, 7, 1.5);
-  assert.equal(M.total(m2), 5.5);
-  assert.deepEqual(plain(M.view(m2, []).lines.map((x) => [x.key, x.value])), [['meeting', 7], ['penalty', -1.5]]);
-  // 使ったお金と増減（T-104 以降が足す形）
-  const m3 = Object.assign({}, m1, { adjust: [{ key: 's1', label: 'x', value: 1.2 }], spend: [{ key: 'host', label: 'y', value: 0.7 }, { key: 'cast', label: 'z', value: 3.1 }] });
-  assert.equal(M.total(m3), 9.2);
-  assert.equal(M.spent(m3), 3.8);
-  assert.equal(M.left(m3), 5.4);
-  const feed = [C.feedItem(2, 'money', 'a', 8), C.feedItem(40, 'event', 'b'), C.feedItem(41, 'money', 'c', -0.7), C.feedItem(42, 'world', 'd')];
-  assert.equal(M.view(m3, feed).lastDelta, -0.7, 'いちばん新しい、予算が動いた行');
-  assert.deepEqual(plain(M.view(m3, feed).lines.map((x) => [x.key, x.value])), [['meeting', 8], ['s1', 1.2], ['host', -0.7], ['cast', -3.1]]);
 });
 
 test('H-008 (1)：勢い・人気が上限・下限で止まって動かないときは、履歴の行も momentum も出さない（乱数は動いたときと同じだけ引く）', () => {
