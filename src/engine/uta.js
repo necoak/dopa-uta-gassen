@@ -906,29 +906,32 @@
     Dopa.reasons.noteOffer(state);
   }
 
-  // おまかせ（casting.autoOffer。おすすめの人に頼む。D-096 (3)）
+  // おまかせ（casting.autoOffer。おすすめの人に頼む。D-096 (3)）。押したときに画面で選ばれていた人には、だれかが断る・保留するまで、そのまま頼む（先の人が受けて
+  // 札が入れかわり、その人が札からいなくなっても。cards.back。D-097 のあとの直し。T-739）
   function doAutoOffer(state, events) {
     const rng = Dopa.rng.create(state.rng);
     const K = Dopa.casting;
     const note = asked(state, events);
-    let list = []; // これから頼む人（画面に出ているおすすめ。断られた・保留になった・札が入れかわったら、決め直したおすすめ）
+    let list = []; // これから頼む人（画面に出ているおすすめ。断られた・保留になった・約束がまだ足りないのに次が約束の人でないときは、決め直したおすすめ）
+    let rows = {}; // その人たちの行 { <歌手>: 行のキー }
     K.autoOffer(
       state,
       rng,
       (x) => {
         note(x);
-        list = x.answer === 'accept' && list.every((s) => Dopa.cards.rowOf(state, s.id)) ? list : [];
+        if (x.answer !== 'accept') list = [];
+        for (const s of list) Dopa.cards.back(state, s.id, rows[s.id]);
         Dopa.reasons.noteOffer(state, list.length > 0); // 1つずつ頼んだときと同じ state にする
       },
       () => {
-        if (!list.length) {
-          const rows = JSON.stringify(state.offers.rows);
+        const off = K.offPromise(state, list[0]); // まだ約束が足りないのに、次は約束でない人（このときも決め直す）
+        if (!list.length || off) {
+          const before = JSON.stringify(state.offers.rows);
           K.stockAuto(state);
-          if (JSON.stringify(state.offers.rows) !== rows) Dopa.reasons.noteOffer(state);
+          if (off || JSON.stringify(state.offers.rows) !== before) Dopa.reasons.noteOffer(state);
           const { rec } = state.offers.notes;
-          const all = state.singers.filter((s) => Object.values(rec).includes(s.id));
-          const calm = all.filter((s) => !K.canAskFarewell(state, s.id)); // 引退を宣言した歌手には、ほかに頼める人がいるあいだ頼まない（残った行の札は、上の stockAuto が入れる）
-          list = K.askOrder(state, calm.length ? calm : all);
+          rows = Object.fromEntries(Object.keys(rec).map((key) => [rec[key], key]));
+          list = K.autoList(state, state.singers.filter((s) => Object.values(rec).includes(s.id)));
         }
         return list.shift();
       },

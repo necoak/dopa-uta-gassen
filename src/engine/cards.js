@@ -95,8 +95,13 @@
     const pool = K().available(state);
     if (!pool.includes(singer)) return false;
     if (lacks.some((x) => pool.filter((s) => Dopa.binds.counts(x.bind, s)).length <= x.lack)) return true;
-    const { want } = cards.plan(state, pool);
-    return want.length > 0 && unitsOf(want, pool.filter((s) => s !== singer), K().need() - state.cast.length) === null;
+    // 引退を宣言した人をぬいても果たせる約束なら、宣言していない人だけで数える（おまかせは、宣言した人に頼まない。T-739）
+    const last = (list) => {
+      const { want } = cards.plan(state, list);
+      return want.length > 0 && unitsOf(want, list.filter((s) => s !== singer), K().need() - state.cast.length) === null;
+    };
+    const calm = pool.filter((s) => !Dopa.growth.isRetiring(state, s.id));
+    return last(pool) || (calm.length < pool.length && calm.includes(singer) && last(calm));
   };
 
   // ---------------------------------------------------------------------------
@@ -470,6 +475,16 @@
     const p = pairs.find((x) => match(x.unit, s));
     const r = p ? p.row : b.open.slice().sort((x, y) => (pairs.some((q) => q.row === x) ? 1 : 0) - (pairs.some((q) => q.row === y) ? 1 : 0) || b.asks(x).length - b.asks(y).length)[0];
     put(state, want, b, r, s);
+  };
+
+  // おまかせが、これから頼む人の札を、もとの行 key に戻す（先の人が受けて札が入れかわり、いなくなっていれば。uta.js の doAutoOffer）。替えるのは、
+  // その行のいちばん大事でない頼める札
+  cards.back = function (state, id, key) {
+    const r = state.offers.rows.find((x) => x.key === key);
+    if (r.cards.includes(id)) return;
+    for (const x of state.offers.rows) if (!x.filledBy) x.cards = x.cards.filter((y) => y !== id);
+    const b = board(state);
+    put(state, cards.plan(state, b.pool).want, b, r, b.pool.find((s) => s.id === id));
   };
 
   Dopa.cards = cards;

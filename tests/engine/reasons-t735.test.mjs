@@ -130,6 +130,7 @@ function isTrue(s, r, c, list, key) {
   const lacks = D.binds.lacks(s, s.singers.filter((y) => s.bookings.some((b) => b.singerId === y.id))).filter((y) => D.binds.counts(y.bind, x));
   const m = r.text;
   switch (r.key) {
+    case 'afford': return m === '残りで払える' && key === 'offer' && isAfford(s, c, list);
     case 'needed': return m === '約束に要る人' && lacks.length > 0 && (key === 'offer' ? list.demand : c.needed);
     case 'surged': return m === 'いま急上昇' && s.surged.includes(x.id);
     case 'demand': return lacks.some((y) => m === `約束の${DEMAND[y.bind.sponsorId](x)}`);
@@ -153,17 +154,28 @@ function isTrue(s, r, c, list, key) {
   }
 }
 
-// ★の札の文と光る項目が、視点（企画・夏フェスと推し・流行り・足りない世代）か約束のとおりか
-function isStarTrue(s, c, key, eye) {
+// 「残りで払える」（D-098 (2)）が本当か：c はその行のおすすめで★でなく、おすすめの全員は残りで払え、行のどの★の人に替えても残りを超える
+function isAfford(s, c, list) {
+  const v = E.view(s);
+  const rows = v.offer.rows.filter((r) => !r.filledBy);
+  if (c.reason.star || !rows.some((r) => r.recommended === c.singerId)) return false;
+  const amount = (id) => rows.flatMap((r) => r.cards).find((y) => y.singerId === id).refusal.standard.amount;
+  const others = rows.map((r) => r.recommended).filter((id) => id !== c.singerId);
+  const over = (id) => Math.round((others.concat(id).reduce((a, y) => a + amount(y), 0) - v.budget.left) * 10) > 0;
+  // 替えると約束が果たせなくなる人は、お金のせいではない
+  const kept = (id) => D.binds.promises(s, others.concat(id).map((y) => singer(s, y))).filter((y) => y.ok).length;
+  const stars = list.filter((y) => y.reason.star);
+  return !over(c.singerId) && stars.length > 0 && stars.every((y) => over(y.singerId) && kept(y.singerId) >= kept(c.singerId));
+}
+
+// ★の札の文と光る項目が、視点（企画・夏フェスと推し・流行り・足りない世代）のとおりか
+function isStarTrue(s, c, key, eye, list) {
   const r = c.reason;
   const x = singer(s, c.singerId);
   const mine = strongOf(x).map((g) => GENS[g]);
-  // 約束にも要る人（10月は、まだ足りない約束に当てはまる人）は、曲か「初出場」の印も光る（D-096 (1)）
-  const lacks = D.binds.lacks(s, s.singers.filter((y) => s.bookings.some((b) => b.singerId === y.id))).filter((y) => D.binds.counts(y.bind, x));
-  const also = lacks.length && (key === 'offer' || c.needed) ? (lacks.some((y) => y.bind.genres.length) ? 'genre' : 'rookie') : null;
-  if (also) assert.ok(r.lit.includes(also), r.text);
-  const lit = (want) => String(r.lit) === String([...new Set(want.split(',').concat(also || []))]);
-  if (r.key === 'best') return r.text === '数字はいちばん' && lit('rating') && key === 'offer';
+  const lit = (want) => String(r.lit) === want; // 視点の根拠と、文に出ている言葉の項目だけ。約束にも合う人の、約束の曲は光らない（D-098）
+  // 引退を宣言した人のほうが高い行では「数字が高い」（T-739）
+  if (r.key === 'best') return r.text === (list.some((y) => y.rating > c.rating) ? '数字が高い' : '数字はいちばん') && lit('rating') && key === 'offer';
   const base = { theme: ['企画向き', '企画'], trend: ['流行り', '流行'] }[r.key];
   if (base && r.text === `${base[0]}で安い`) return r.lit.includes('cost');
   if (base && [`${base[0]}で堅い`, `${base[0]}の一発`].includes(r.text)) return r.lit.includes('hit') && (!r.text.endsWith('一発') || c.tier === 'longshot');
@@ -171,7 +183,7 @@ function isStarTrue(s, c, key, eye) {
   if (base && r.text === `${base[0]}で快諾`) return r.lit.includes('reply');
   if (base && r.text.startsWith(`${base[1]}＋`)) return r.lit.includes('gens') && mine.some((g) => r.text === `${base[1]}＋${g}代`);
   if (key === 'summer') {
-    if (r.key === 'fest') return r.text === 'フェスで1位！' && s.season.fest[0].singerId === x.id && lit(c.pact ? 'fest,hit,pact' : 'fest,hit');
+    if (r.key === 'fest') return r.text === 'フェスで1位！' && s.season.fest[0].singerId === x.id && lit(c.pact ? 'fest,pact' : 'fest,hit');
     return r.key === 'pact' && r.text === 'スポンサー推し' && !!c.pact && lit('pact');
   }
   if (key === 'trend') {
@@ -185,7 +197,7 @@ function isStarTrue(s, c, key, eye) {
   }
   const theme = {
     tear: ['企画に合う！', 'genre,hit'], heisei: ['企画に合う！', 'genre,hit'], next: ['企画に合う！', 'rookie,hit'], finale: ['大勝負の切り札', 'hit'], longshot: ['大穴の年！', 'hit'],
-    open: ['8月のため節約', 'cost'], all: ['当たりやすい！', 'hit'], rivalry: ['接戦に強い', 'rating'], set: ['演出が映える', 'genre'],
+    open: ['8月まで堅く', 'hit'], all: ['当たりやすい！', 'hit'], rivalry: ['接戦に強い', 'rating'], set: ['演出が映える', 'genre'],
   }[s.choices.theme];
   return r.key === 'theme' && r.text === theme[0] && lit(theme[1]);
 }
@@ -193,7 +205,7 @@ function isStarTrue(s, c, key, eye) {
 test('(2) 理由：どの札にも1つ、本当のことだけ。光るのは札の行にある項目だけ。★は今回の視点に合う札だけ（約束に要る人は、ほかの理由の先頭。D-096 (1)）。同じ行に同じ文はなく、同じ画面に同じ理由は2枚まで。7字まで（seed 1〜300 × 1〜3年目）', () => {
   const seen = new Set();
   const count = {};
-  const n = visit(1, 300, 3, (s, x, label) => {
+  const look = (s, x, label) => {
     const key = keyOf(s);
     const shown = {};
     const weak = key === 'offer' && x.eye.gens.some((g) => g.state !== 'ok');
@@ -220,10 +232,11 @@ test('(2) 理由：どの札にも1つ、本当のことだけ。光るのは札
         assert.deepEqual(Object.keys(r), ['key', 'text', 'star', 'lit']);
         assert.equal(c.rookie, singer(s, c.singerId).appearances === 0, where); // 初出場の印（D-095 (2)）
         if (r.lit.includes('rookie')) assert.ok(c.rookie, where);
+        assert.ok(r.lit.filter((i) => i !== 'rookie').length <= 2, where); // D-098 (1)
         assert.ok(width(r.text) <= 7 && !/[{}]/.test(r.text), where);
         assert.ok(new Set(r.lit).size === r.lit.length && r.lit.every((i) => i === 'rookie' || x.items.includes(i)), where);
         if (key !== 'offer') assert.equal(r.star, s.booking.rows.find((y) => y.key === row.key).cards.some((y) => y.singerId === c.singerId && y.star), where);
-        assert.ok(r.star ? isStarTrue(s, c, key, x.eye) : isTrue(s, r, c, list, key), where);
+        assert.ok(r.star ? isStarTrue(s, c, key, x.eye, list) : isTrue(s, r, c, list, key), where);
         if (!r.star) shown[r.text] = (shown[r.text] || 0) + 1;
         else if (key === 'offer' && r.key === 'gens') assert.ok(weak);
         seen.add(`${r.star ? '★' : ''}${r.key}`);
@@ -232,9 +245,55 @@ test('(2) 理由：どの札にも1つ、本当のことだけ。光るのは札
       assert.ok(list.filter((c) => c.reason.key === 'gens').length <= 2, label);
     }
     for (const t of Object.keys(shown)) assert.ok(shown[t] <= (t.startsWith('約束の') ? 1 : 2), `${label} ${t} ${shown[t]}`);
-  }, true);
+  };
+  const n = visit(1, 300, 3, look, true);
+  visit(894, 894, 2, look); // 「幅広い世代に」はめったに出ない（約束と「いちばん」が先に決まる）
   assert.ok(n > 2000, String(n));
-  assert.deepEqual(['★theme', '★fest', '★pact', '★trend', '★gens', '★best', ...B.reasons.filter((r) => !r.star).map((r) => r.key)].filter((k) => !seen.has(k)), []);
+  assert.deepEqual(['★theme', '★fest', '★pact', '★trend', '★gens', '★best', ...B.reasons.filter((r) => !r.star && r.key !== 'afford').map((r) => r.key)].filter((k) => !seen.has(k)), []); // afford は下のテスト
+});
+
+test('(2) お金が足りずに★の人を選べなかった行は、おすすめの人の理由が「残りで払える」（光るのは値段だけ。D-098 (2)）。おすすめと★は変わらない。画面に2枚まで', () => {
+  const seen = { rows: 0, afford: 0, full: 0, two: 0 };
+  for (let seed = 1; seed <= 60; seed += 1) {
+    let s0 = E.create({ seed });
+    while (s0.phase !== 'offer') s0 = next(s0);
+    for (const left of [0.8, 1.1, 1.4, 1.7, 2.0]) {
+      const s = plain(s0);
+      s.money.meeting = Math.round((s.money.meeting - E.view(s).budget.left + left) * 10) / 10;
+      if (seed % 3 === 0) {
+        Object.assign(s, { cast: [], bookings: [] }); // 8行の年
+        D.cards.open(s);
+      }
+      delete s.offers.notes;
+      D.reasons.noteOffer(s);
+      const rows = E.view(s).offer.rows;
+      let shown = 0;
+      for (const row of rows) {
+        const list = Object.assign(row.cards.filter(askable(s)), { demand: row.demand });
+        for (const c of list) {
+          const label = `seed ${seed} 残り${left} ${row.key} ${c.singerId} ${c.reason.text}`;
+          seen.rows += 1;
+          if (c.reason.key === 'afford') {
+            shown += 1;
+            assert.ok(isTrue(s, c.reason, c, list, 'offer') && String(c.reason.lit) === 'cost' && !c.reason.star, label);
+          } else if (isAfford(s, c, list)) {
+            assert.equal(rows.flatMap((y) => y.cards).filter((y) => y.reason.key === 'afford').length, 2, label);
+            seen.full += 1;
+          }
+        }
+      }
+      assert.ok(shown <= 2);
+      seen.afford += shown;
+      if (shown === 2) seen.two += 1;
+      // もう一度決めても同じ。おすすめは、★の印だけから決まる
+      const again = plain(s);
+      D.reasons.noteOffer(again);
+      assert.deepEqual(plain(again.offers.notes), plain(s.offers.notes));
+      assert.deepEqual(plain(D.casting.offerPlan(s, s.offers.notes.cards)), plain(s.offers.notes.rec));
+    }
+  }
+  assert.ok(seen.afford > 30, JSON.stringify(seen));
+  if (process.env.SEEN) console.log(seen);
 });
 
 test('(2) 理由の順：config の並びで先にある本当の理由は、同じ行のほかの札が使っているか、画面の上限に届いている', () => {

@@ -596,8 +596,11 @@ test('軽いおまかせ：世代の分は、残りの行まで足した額が�
 
 // ---- 遊ぶ人のおまかせとおすすめ（D-096 (3)。view の rows[].recommended・autoOffer） ----
 
-// 行ごとの頼める札から1人ずつ選ぶ組の全部を、view と state の素の数から比べる：{ ways: [{ ids, kept, over, stars }], best（約束 → 払える → ★の枚数で残った組） }
+// 行ごとの頼める札から1人ずつ選ぶ組の全部を、view と state の素の数から比べる：{ ways: [{ ids, kept, over, lack, stars }], best（約束 → 払える → 足りない世代の埋まり → ★の枚数で残った組） }
+// lack は、出場者とその組の全員が出たときの、世代ごとの足りなさ（need に届かない分の割合。小数の誤差は6桁で落とす）の合計（D-097）
 function plansOf(s) {
+  const { need } = config.show.shortfall;
+  const lackOf = (come) => Math.round(config.generations.reduce((a, x, g) => a + Math.max(0, need - come.reduce((b, y) => b + y.reach[g], 0)) / need, 0) * 1e6);
   const v = U.view(s);
   const rows = v.offer.rows.filter((r) => r.filledBy === null);
   const lists = rows.map((r) => {
@@ -610,22 +613,24 @@ function plansOf(s) {
   const gone = s.singers.filter((x) => s.cast.some((c) => c.id === x.id) || s.dropouts.some((d) => d.singerId === x.id) || s.suspended.some((d) => d.singerId === x.id) || s.retiring.some((d) => d.singerId === x.id && d.away));
   let ways = lists.reduce((all, list) => all.flatMap((w) => list.map((c) => w.concat(c))), [[]]);
   ways = ways.map((w) => {
-    const come = gone.concat(w.map((c) => singerOf(s, c.singerId)));
+    const asked = w.map((c) => singerOf(s, c.singerId));
+    const come = gone.concat(asked);
     return {
       ids: w.map((c) => c.singerId),
+      lack: lackOf(s.cast.map((c) => singerOf(s, c.id)).concat(asked)),
       kept: demands.filter((b) => come.filter((x) => fits(b, x)).length >= b.value).length,
       over: Math.max(0, r1(w.reduce((a, c) => a + c.refusal.standard.amount, 0) - v.budget.left)),
       stars: w.filter((c) => c.reason.star).length,
     };
   });
   let best = ways;
-  for (const of of [(w) => w.kept, (w) => -w.over, (w) => w.stars]) best = best.filter((w) => of(w) === Math.max(...best.map(of)));
+  for (const of of [(w) => w.kept, (w) => -w.over, (w) => -w.lack, (w) => w.stars]) best = best.filter((w) => of(w) === Math.max(...best.map(of)));
   return { rows, ways, best };
 }
 
-test('おまかせ：おすすめは、約束が果たせる → 払える → ★の枚数がいちばん多い → 見込みがいちばん高い組（返事も入れて。全部の組と比べる）。おまかせは、おすすめの人に頼み、断られたら同じ決め方で決め直した人に頼む', () => {
+test('おまかせ：おすすめは、約束が果たせる → 払える → 足りない世代がいちばん埋まる（D-097）→ ★の枚数がいちばん多い → 見込みがいちばん高い組（返事も入れて。全部の組と比べる）。おまかせは、おすすめの人に頼み、断られたら同じ決め方で決め直した人に頼む', () => {
   const E = loadEngine().engine; // おすすめのまま進めた年（声がけは6組。残りは2行）
-  const seen = { rows: 0, star: 0, plain: 0, ties: 0, refused: 0, asked: 0 };
+  const seen = { rows: 0, star: 0, plain: 0, ties: 0, refused: 0, asked: 0, moved: 0 };
   for (let seed = 1; seed <= 150; seed += 1) {
     let s = E.create({ seed });
     while (s.phase !== 'offer') s = E.apply(s, E.actions(s)[0]).state;
@@ -636,7 +641,7 @@ test('おまかせ：おすすめは、約束が果たせる → 払える → �
       const { rows, best } = plansOf(t);
       const rec = rows.map((r) => r.recommended);
       const mine = best.find((w) => w.ids.join() === rec.join());
-      assert.ok(mine, `seed ${seed}：${rec} は、約束・予算・★の順でいちばんの組でない`);
+      assert.ok(mine, `seed ${seed}：${rec} は、約束・予算・世代・★の順でいちばんの組でない`);
       for (const r of rows) {
         const c = r.cards.find((x) => x.singerId === r.recommended);
         if (r.cards.some((x) => ['free', 'held'].includes(x.state) && x.reason.star)) seen[c.reason.star ? 'star' : 'plain'] += 1;
@@ -647,21 +652,29 @@ test('おまかせ：おすすめは、約束が果たせる → 払える → �
         assert.equal(chance(rec), Math.max(...best.map((w) => chance(w.ids))), `seed ${seed}`);
         seen.ties += 1;
       }
-      // 頼む相手は、はじめのおすすめ（断られた・保留になった・札が入れかわったら、決め直したおすすめ）の中の人
+      // 頼む相手は、はじめのおすすめ（断られた・保留になった・約束がまだ足りないのに残りに約束の人がいないときは、決め直したおすすめ）の中の人
+      const lacks = Dopa.binds.lacks(t).filter((x) => U.view(t).offer.demands.find((d) => d.sponsorId === x.bind.sponsorId).ok);
+      if (plan && lacks.length && !plan.some((id) => lacks.some((x) => Dopa.binds.counts(x.bind, singerOf(t, id))))) plan = null;
       if (!plan) plan = rec;
       assert.ok(plan.includes(e.singerId), `seed ${seed}：${e.singerId} ${plan}`);
       const one = E.apply(t, { type: 'offer', singerId: e.singerId, fee: 'standard' });
+      if (one.events[0].type === 'rejected') { // 先の人が受けて札が入れかわり、手では頼めなくなった（おまかせは、そのまま頼む。auto-t739 の A）
+        assert.ok(!rows.some((r) => r.cards.some((c) => c.singerId === e.singerId)), `seed ${seed}`);
+        seen.moved += 1;
+        t = null;
+        break;
+      }
       assert.deepEqual(plain(one.events), [plain(e)]);
       t = one.state;
       plan = plan.filter((id) => id !== e.singerId);
-      if (e.answer !== 'accept' || !plan.length || plan.some((id) => !plansOf(t).rows.some((r) => r.cards.some((c) => c.singerId === id)))) plan = null;
+      if (e.answer !== 'accept' || !plan.length) plan = null;
       if (e.answer !== 'accept') seen.refused += 1;
       seen.asked += 1;
     }
-    assert.deepEqual(plain(t), plain(auto.state), '1つずつ頼んだのと同じ');
+    if (t) assert.deepEqual(plain(t), plain(auto.state), '1つずつ頼んだのと同じ');
     assert.equal(auto.state.cast.length, NEED);
   }
-  assert.ok(seen.star > 200 && seen.plain < seen.star * 0.05 && seen.ties > 40 && seen.refused > 40, JSON.stringify(seen));
+  assert.ok(seen.star > 200 && seen.plain < seen.star * 0.05 && seen.ties > 40 && seen.refused > 40 && seen.moved < 8, JSON.stringify(seen));
 });
 
 test('autoOffer：残りの予算に収まる歌手がいなければ、いちばん安い歌手で埋める（予算を超えてよい）', () => {

@@ -514,11 +514,12 @@ test('(6) rows[].recommended は、いまその行の札にいる頼める歌手
   assert.ok(seen.rows > 300 && seen.other < seen.rows * 0.02, JSON.stringify(seen)); // D-096 (3)：おまかせは、おすすめの人に頼む（札が入れかわった行だけ、別の人になることがある）
 });
 
-test('(6) おまかせのあとに世代の穴が残る年が、世代の分を外したおまかせより少ない（主ボタンだけ。1年目。seed 1〜200）。必ずそろい、果たせる約束は破らない', () => {
+test('(6) おまかせのあとに世代の穴が残る年が、世代の分を外したおまかせより少ない（主ボタンだけ。1年目。seed 1〜400）。必ずそろい、果たせる約束は破らない', () => {
   const G0 = loadEngine();
   G0.casting.generationPick = () => null;
   const holes = [0, 0];
-  for (let seed = 1; seed <= 200; seed += 1) {
+  const YEARS = 400; // T-739：200 → 400（線は同じ10%。200年だと、まぐれのゆれが ±4 年ある）
+  for (let seed = 1; seed <= YEARS; seed += 1) {
     const s = at(Dopa, seed, 'offer');
     assert.ok(U.view(s).offer.demands.every((d) => d.ok));
     // D-096 (3)：おまかせは、★と見込みで選ぶおすすめの人に頼む。比べる相手は、世代を見ないふつうの決め方（人気 ÷ ギャラ）
@@ -530,7 +531,7 @@ test('(6) おまかせのあとに世代の穴が残る年が、世代の分を�
       if (Dopa.show.shortfallFactor(x) < 0.99) holes[k] += 1;
     });
   }
-  assert.ok(holes[0] < holes[1] && holes[0] <= 20, holes.join());
+  assert.ok(holes[0] < holes[1] && holes[0] <= YEARS * 0.1, holes.join());
 });
 
 // ---------------------------------------------------------------------------

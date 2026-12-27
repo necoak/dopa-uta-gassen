@@ -3,7 +3,8 @@
 // 純粋な関数：DOM、localStorage、Date.now()、Math.random() に触らない。乱数を引かない。数値と文は config（booking.rounds・autumn・items・reasons・twins、plan.themes の star）から読む。
 //
 // 理由の形（state.booking.rows[].cards[].reason・state.offers.notes.cards[<歌手>].reason・view の札の reason）：
-//   { key（config.booking.reasons のキー）, text（全角7字まで）, star（今回の視点に合う札か）, lit: [光らせる項目]（config.booking.items のうち、その回に出る項目と、「初出場」の印 rookie だけ） }
+//   { key（config.booking.reasons のキー）, text（全角7字まで）, star（今回の視点に合う札か）, lit: [光らせる項目]（config.booking.items のうち、その回に出る項目と、「初出場」の印 rookie だけ。
+//   視点の根拠と、理由の文に出ている言葉の項目だけで、rookie のほかに2つまで。D-098） }
 //   開いたときに1回だけ決める（札を選んでも変わらない）。打診は、頼んだあと・取り消したあとに決め直す（noteOffer）
 //
 // 企画書16.12の文 → 式（7E7）：
@@ -59,9 +60,10 @@
   const castSingers = (state) => state.singers.filter((s) => state.cast.some((c) => c.id === s.id));
 
   // ---------------------------------------------------------------------------
-  // 理由を選ぶ。札 x ＝ { s（歌手）, rating, cost, odds（出演交渉だけ。{ prob, value }）, reply（打診だけ。受ける確率）, needed（約束に要る）, promised（打診だけ。まだ足りない約束に当てはまる）,
+  // 理由を選ぶ。札 x ＝ { s（歌手）, rating, cost, odds（出演交渉だけ。{ prob, value }）, reply（打診だけ。受ける確率）, needed（約束に要る）,
   //   starred: { key, text, lit, mark? } | null（今回の視点に合う札の理由）, weak（打診だけ。まだ足りない世代。★にならなかった札で「10代に強い」と言わない）,
-  //   news: { surged, demand（約束の短い名前か null）, demandLit（その光らせる項目）, hint, retiring, fit } }
+  //   news: { surged, demand（約束の短い名前か null）, demandLit（その光らせる項目）, hint, retiring, fit },
+  //   afford（打診だけ。お金が足りずに★の人を選べなかった行の、おすすめの人。afforded） }
   // ---------------------------------------------------------------------------
 
   // その札が、行の札 list の中でただ1つの「いちばん」か（同じ数なら前の札。みな同じなら、だれもいちばんでない）
@@ -73,6 +75,7 @@
   // ほかの理由が当てはまるか：当てはまれば、文に入れる名前の候補の並び（1つも入れなければ [{}]）、当てはまらなければ []
   const yes = (ok) => (ok ? [{}] : []);
   const PLAIN = {
+    afford: (x) => yes(x.afford),
     needed: (x) => yes(x.needed),
     surged: (x) => yes(x.news.surged),
     demand: (x) => (x.news.demand ? [{ short: x.news.demand }] : []),
@@ -100,7 +103,7 @@
     gen: () => true,
   };
 
-  // 札 x の★の言い方の候補 [{ key, text, lit }]（上から、行にまだない文を使う）：視点に合う理由 → 先の同じ★ firsts に勝っている所（twins）。約束に要る人なら、曲（か「初出場」の印）も光らせる
+  // 札 x の★の言い方の候補 [{ key, text, lit }]（上から、行にまだない文を使う）：視点に合う理由 → 先の同じ★ firsts に勝っている所（twins）
   // （文が使う mark・base のない★には、その言い方はない）
   function starTexts(x, firsts) {
     const r = x.starred;
@@ -111,13 +114,13 @@
         if (t.key !== 'gen') return [{ text: fill(t.text, r), lit }];
         return byReach(x.s).map((g) => ({ text: fill(t.text, { base: r.base, gen: genName(g) }), lit }));
       });
-    const more = x.needed || x.promised ? x.news.demandLit : [];
-    return [r].concat(twins).map((y) => ({ key: r.key, text: y.text, lit: [...new Set(y.lit.concat(more))] }));
+    return [r].concat(twins).map((y) => ({ key: r.key, text: y.text, lit: [...new Set(y.lit)] }));
   }
 
   // 行 rows（[[x, …], …]）の札ごとの理由を、x.reason に入れる
   function choose(rows) {
     const c = cfg();
+    for (const x of rows.flat()) x.reason = null;
     const shown = {}; // 画面に出した、★のほかの理由の文 → 枚数
     for (const list of rows) {
       const used = [];
@@ -179,7 +182,7 @@
   function springStar(state, round, singer) {
     const first = round.season === 'fest' && state.season.fest[0].singerId === singer.id;
     const pact = !!round.nominee && Dopa.binds.nominatedBy(state, singer.id) !== null;
-    if (first) return { ...kindOf('fest'), ...(pact ? { lit: kindOf('fest').lit.concat(kindOf('pact').lit) } : null) };
+    if (first) return { ...kindOf('fest'), ...(pact ? { lit: kindOf('fest').lit.slice(0, 1).concat(kindOf('pact').lit) } : null) }; // 1位で推しなら、フェスと協賛（D-098）
     if (pact) return kindOf('pact');
     if (round.season === 'trend') return { ...kindOf('trend'), lit: [Dopa.season.trendOf(state).lit].concat(kindOf('trend').lit) };
     const { text, lit } = Dopa.plan.themeOf(state).star;
@@ -219,7 +222,9 @@
     const out = new Map();
     const free = canStar(state, list, (x) => x.s);
     if (!able) {
-      out.set(free.reduce((a, b) => (b.rating > a.rating ? b : a)), kindOf('best'));
+      const best = free.reduce((a, b) => (b.rating > a.rating ? b : a));
+      const { more, ...kind } = kindOf('best');
+      out.set(best, list.some((x) => x.rating > best.rating) ? { ...kind, text: more } : kind); // 引退を宣言した人のほうが高い行は「いちばん」と言わない
       return out;
     }
     free
@@ -237,7 +242,7 @@
 
   // 打診の札の予想と理由とおすすめ state.offers.notes = { gens（7世代の升）, cards: { <歌手>: { rating, reason } }, rec: { <行のキー>: singerId }（casting.offerPlan） } を決める
   // （打診を開いたとき・頼んだあと・取り消したあと。打診のあいだだけある）。頼める札の分を決め直し、もう頼めない札（断られた・決まった・選ばなかった）は前のまま残す。state を書き換える
-  // （呼んだ側は複製した state を渡す）。quick が true（おまかせで受けてもらったあと、続けて次の人に頼むとき）なら、おすすめは決め直さない
+  // （呼んだ側は複製した state を渡す）。quick が true（おまかせで受けてもらったあと、続けて次の人に頼むとき）なら、おすすめは決め直さない（お金が足りるとき）
   reasons.noteOffer = function (state, quick) {
     const before = state.offers.notes || { cards: {}, rec: {} };
     const ratings = Dopa.forecast.autumnRatings(state);
@@ -253,7 +258,6 @@
         cost: Dopa.casting.amountOf(s, 'standard'),
         reply: 1 - Dopa.casting.refusal(state, s, 'standard').p,
         needed: wanted.includes(open[i].key) && binds.some((b) => Dopa.binds.counts(b, s)),
-        promised: binds.some((b) => Dopa.binds.counts(b, s)),
         weak,
         news: newsOf(state, s, binds, null, null),
       }));
@@ -264,9 +268,33 @@
     choose(rows);
     const cards = {};
     for (const id of state.offers.rows.flatMap((r) => r.cards.concat(r.passed || []))) if (before.cards[id]) cards[id] = before.cards[id];
-    for (const x of rows.flat()) cards[x.s.id] = { rating: x.rating, reason: x.reason };
-    state.offers.notes = { gens: Dopa.forecast.genStates(castSingers(state)), cards, rec: quick ? before.rec : Dopa.casting.offerPlan(state, cards) };
+    const put = () => rows.flat().forEach((x) => (cards[x.s.id] = { rating: x.rating, reason: x.reason }));
+    put();
+    const { sumOf } = Dopa.util;
+    const tight = sumOf(rows, (row) => Math.max(0, ...row.map((x) => x.cost))) > Dopa.money.left(state.money); // お金しだいで、理由（afford）が変わりうる
+    const rec = quick && !tight ? before.rec : Dopa.casting.offerPlan(state, cards);
+    if (afforded(state, rows, rec)) {
+      choose(rows);
+      put();
+    }
+    state.offers.notes = { gens: Dopa.forecast.genStates(castSingers(state)), cards, rec };
   };
+
+  // おすすめ rec の人のうち、お金が足りずに★の人を選べなかった行の人に afford を付ける（D-098 (2)）：おすすめの全員は残りで払えて、その行のどの★の人に替えても、残りを超える。
+  // ★の人に替えると約束が果たせなくなる行は、お金のせいではないので付けない。戻り：付けた人がいるか
+  function afforded(state, rows, rec) {
+    const left = Dopa.money.left(state.money);
+    const all = rows.map((row) => row.find((x) => Object.values(rec).includes(x.s.id)));
+    if (all.includes(undefined)) return false;
+    const over = (list) => Dopa.money.round(left - Dopa.util.sumOf(list, (x) => x.cost)) < 0;
+    const kept = (list) => Dopa.binds.promises(state, list.map((x) => x.s)).filter((x) => x.ok).length;
+    if (over(all)) return false;
+    rows.forEach((row, i) => {
+      const swaps = row.filter((x) => x.reason.star).map((x) => all.map((y, k) => (k === i ? x : y)));
+      all[i].afford = !all[i].reason.star && swaps.length > 0 && swaps.every((list) => over(list) && kept(list) >= kept(all));
+    });
+    return all.some((x) => x.afford);
+  }
 
   // ---------------------------------------------------------------------------
   // 画面の上の「今回の視点」と、4つの帯・札の行（view）

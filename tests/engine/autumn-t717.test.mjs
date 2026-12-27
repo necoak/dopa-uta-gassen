@@ -325,7 +325,8 @@ test('2社の要求の両方に当てはまる歌手しか残りの枠で果た�
 });
 
 test('最初の曲順：打診の歌手はその行の位置（約束ではないので、動かしても調整費も機嫌もない）。引退を宣言した歌手が大トリを求めたら、そこの声がけした歌手が空いた位置へ', () => {
-  for (let seed = 1; seed <= 12; seed += 1) {
+  let pushes = 0;
+  for (let seed = 1; seed <= 24; seed += 1) {
     const s = start(E, seed);
     const o = toPhase(E, s, 'order');
     for (const c of o.cast.filter((x) => x.place)) assert.equal(o.order.indexOf(c.id), ['opener1', 'opener2', 'pos3', 'midpoint', 'pos5', 'feature', 'tori', 'ootori'].indexOf(c.place));
@@ -335,12 +336,16 @@ test('最初の曲順：打診の歌手はその行の位置（約束ではな�
     const id = D.casting.available(s)[0].id;
     const x = plain(s);
     x.retiring = [{ singerId: id, day: x.day - 20, lastStage: false, away: false }];
-    const y = toPhase(E, step(E, withCard(D, x, id), { type: 'offerFarewellStage', singerId: id }).state, 'order');
+    const z = step(E, withCard(D, x, id), { type: 'offerFarewellStage', singerId: id }).state;
+    if (E.view(z).offer.demands.some((q) => !q.ok)) continue; // 約束が果たせなくなると、ケチ進行で出場者が入れかわる年がある（T-739 で s1 の要求が3組）
+    const y = toPhase(E, z, 'order');
     const pushed = y.bookings.find((b) => b.slot === 'ootori');
     if (!pushed || y.cast.length !== NEED) continue;
     assert.equal(y.order[NEED - 1], id);
     assert.equal(y.order.indexOf(pushed.singerId), D.show.placeIndex(y.cast.find((c) => c.id === id).place, NEED));
+    pushes += 1;
   }
+  assert.ok(pushes >= 6, String(pushes));
 });
 
 test('boost：今年の話題の歌手の札だけに、その行の位置で歌うときの上乗せ（トリ・大トリなら ＋ closing）。春の当たりの上乗せは秋にはない', () => {
@@ -390,7 +395,7 @@ test('打診の札は乱数を引かず、同じ state なら同じ札。打診�
   }
 });
 
-test('おまかせ：札の歌手だけに頼んでそろう。果たせる出演の要求は、引退を宣言した歌手のほかで果たせるかぎり、必ず果たす。引退を宣言した歌手には、ほかに頼める人がいるあいだ頼まない（seed 1〜300）', () => {
+test('おまかせ：札の歌手だけに頼んでそろう。果たせる出演の要求は、必ず果たす。引退を宣言した歌手には、その人がいないと果たせない要求があるときのほか、ほかに頼める人がいるあいだ頼まない（seed 1〜300）', () => {
   let kept = 0;
   let years = 0;
   for (let seed = 1; seed <= 300; seed += 1) {
@@ -406,12 +411,14 @@ test('おまかせ：札の歌手だけに頼んでそろう。果たせる出�
     assert.equal(r.state.cast.length, NEED);
     const rest = new Set(others.map((y) => y.id)); // ほかに頼める人（返事のたびに減る）
     for (const e of r.events) {
-      if (x.retiring.some((q) => q.singerId === e.singerId)) assert.equal(rest.size, 0, `seed ${seed}`);
+      // 宣言した歌手に頼むのは、ほかに頼める人がいないときか、その人がいないと果たせない約束があるとき（T-739）
+      const only = now.lacks.length > 0 && canKeep(now.lacks, now.pool, now.seats) && !canKeep(now.lacks, others, now.seats);
+      if (x.retiring.some((q) => q.singerId === e.singerId)) assert.ok(rest.size === 0 || (only && now.lacks.some((q) => q.fits(singerOf(x, e.singerId)))), `seed ${seed}`);
       else if (e.answer !== 'hold') rest.delete(e.singerId);
     }
     if (!now.lacks.length) continue;
     years += 1;
-    if (seed % 3 && canKeep(now.lacks, now.pool, now.seats)) {
+    if (canKeep(now.lacks, now.pool, now.seats)) {
       kept += 1;
       assert.equal(situation(D, r.state).lacks.length, 0, `seed ${seed}：おまかせで約束を破った`);
     }

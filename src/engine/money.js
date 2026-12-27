@@ -297,7 +297,15 @@
     return out;
   }
 
-  // そのとき削れるもの（並べたあと）。[{ id, kind, label, gain, loss, score, ref }]。
+  // その削り方（歌手を替える）で、いま果たせている出演の要求が果たせなくなるか
+  function breaksPromise(state, opt) {
+    if (opt.kind !== 'singer') return false;
+    const [from, to] = [opt.ref.from, opt.ref.to].map((id) => state.singers.find((s) => s.id === id));
+    const { active, counts, countOf } = Dopa.binds;
+    return active(state).some((b) => b.key === 'castCount' && counts(b, from) && !counts(b, to) && countOf(state, b) === b.value);
+  }
+
+  // そのとき削れるもの（並べたあと。出演の要求が果たせなくなる替え方は、ほかの手の後ろ＝おまかせも、ほかに手がないときだけ選ぶ。T-739）。[{ id, kind, label, gain, loss, score, ref }]。
   // label・loss は画面に出す文、score は並びに使う失うものの大きさ（点）、ref は削るときに使う中身（view には出さない）
   money.cutOptions = function (state) {
     const config = Dopa.config;
@@ -391,7 +399,8 @@
         ref: { amount },
       });
     }
-    return out.sort((a, b) => a.score - b.score || b.gain - a.gain || cutKindIndex(a.kind) - cutKindIndex(b.kind) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+    const last = new Set(out.filter((x) => breaksPromise(state, x)));
+    return out.sort((a, b) => last.has(a) - last.has(b) || a.score - b.score || b.gain - a.gain || cutKindIndex(a.kind) - cutKindIndex(b.kind) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   };
 
   // 削り方を1つ実行する（state を書き換える。呼んだ側は複製した state を渡す）。opt は cutOptions の1つ
