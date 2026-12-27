@@ -5,6 +5,7 @@
 // 企画書に数のないもの（名物歌手の名前・数値の出だし、持ち味の効き目の大きさ）は config を読むが、
 // 「毎回同じか」「持ち味を1つ持つか」「偏らないか」は、企画書の文から決めた形で、生きて動いている state で確かめる。
 // 持ち味が名前どおりに効くか（8種）は uta-traits.test.js。
+// T-804：M5 の形の保存（持ち味のない歌手）から続ける確かめは外した（D-107 (a4)「古い保存の続きは読まない」。docs/qa/m8-removed.md の T-804 の節）。
 //
 // 15.2a の文：
 //   - 最初の顔ぶれ16組は毎回同じ（名前・ジャンル・格・持ち味・顔・紹介の一文を固定）。数値の出だしは少しだけ揺らしてよい
@@ -19,7 +20,6 @@ const assert = require('node:assert/strict');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const D = require('./uta-driver.js');
-const { m5Values } = require('../helpers/engine.js');
 
 const WORDS_URL = pathToFileURL(path.join(__dirname, '..', '..', 'tools', 'check-words.mjs')).href;
 
@@ -198,63 +198,3 @@ test('15.2a 新人：途中でデビューする新人は、抽選で名前が�
     assert.ok(share <= 0.25, `持ち味 ${k} の新人が ${(share * 100).toFixed(1)}%（偏っている）`);
   }
 });
-
-// ---------------------------------------------------------------------------
-// 保存（M5 の形の保存＝持ち味・顔・名物歌手の印のない歌手から続ける）
-// ---------------------------------------------------------------------------
-
-// 年の始めまで遊んだ run から、持ち味・顔・名物歌手の印を消す（M5 の形の保存）。year 年目の年の始めまで遊ぶ
-function m5ShapeRun(Eng, Dp, seed, year) {
-  let state = Eng.create({ seed });
-  const rnd = D.mulberry32(seed * 7 + 1);
-  const weights = { forward: 10, retire: 0, other: 1 };
-  for (let steps = 0; state.year < year; steps += 1) {
-    if (steps > D.STEP_CAP_LONG) throw new Error(`終わらない（seed ${seed}）`);
-    const actions = Eng.actions(state);
-    if (!actions.length) return null;
-    state = Eng.apply(state, D.pickAction(actions, rnd, weights)).state;
-  }
-  const run = Dp.save.toRun(state);
-  if (!run) return null;
-  const copy = D.plain(run);
-  for (const x of copy.singers) { delete x.star; delete x.trait; delete x.face; }
-  return copy;
-}
-
-test('15.2a 保存：M5 の形の保存（持ち味・顔のない歌手。顔ぶれ24組と16組）から続けると、全員が持ち味を1つ持ち、顔があり、名物歌手の印は付かず、最後まで遊べる', () => {
-  let checked = 0;
-  for (const form of ['24組（M5）', '16組（T-602 のあと）']) {
-    const { Dopa: Dp, E: Eng } = D.load();
-    Dp.config.producer.targetStart = 12;
-    if (form.startsWith('24')) m5Values(Dp.config); // 顔ぶれ24組・出場12組
-    Dp.config.singer.stars = []; // 名物歌手のない、抽選の顔ぶれ（M5 の形の保存を作る）
-    const keys = Dp.config.singer.traits.map((t) => t.key);
-    for (let seed = 1; seed <= 6; seed += 1) {
-      const run = m5ShapeRun(Eng, Dp, seed, 2);
-      if (!run) continue;
-      assert.ok(run.singers.every((x) => !('trait' in x) && !('face' in x) && !('star' in x)), `${form} seed ${seed}：M5 の形になっていない`);
-      const parsed = Dp.save.parse(Dp.save.serialize({ best: null, run }));
-      assert.equal(parsed.broken, false, `${form} seed ${seed}`);
-      const state = Dp.save.resume(parsed.run);
-      assert.ok(state, `${form} seed ${seed}：読めない`);
-      assert.equal(state.singers.length, run.singers.length);
-      state.singers.forEach((x, i) => {
-        assert.equal(x.name, run.singers[i].name, '名前は変わらない');
-        assert.ok(keys.includes(x.trait), `${form} seed ${seed} ${x.name}：持ち味 ${x.trait}`);
-        assert.ok(faceOk2(Dp, x.face), `${form} seed ${seed} ${x.name}：顔`);
-        assert.equal(x.star, null, `${form} seed ${seed} ${x.name}：名物歌手の印`);
-      });
-      // 続きを最後まで遊ぶ。新しく出る新人も持ち味と顔がある
-      const out = D.playOne(Eng, { seed, weights: { retire: 0 }, maxSteps: D.STEP_CAP_LONG, onState: (st, ctx) => (ctx.steps === 0 ? state : undefined) });
-      assert.equal(out.state.phase, 'ending', `${form} seed ${seed}`);
-      for (const x of out.state.singers) assert.ok(keys.includes(x.trait) && faceOk2(Dp, x.face), `${form} seed ${seed} 最後 ${x.name}`);
-      checked += 1;
-    }
-  }
-  assert.ok(checked >= 8, `続けて遊んだ保存 ${checked}`);
-});
-
-function faceOk2(Dp, face) {
-  const parts = Dp.config.singer.faceParts;
-  return !!face && Object.keys(parts).every((k) => Number.isInteger(face[k]) && face[k] >= 0 && face[k] < parts[k]);
-}

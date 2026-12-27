@@ -29,7 +29,7 @@ const clone = (x) => JSON.parse(JSON.stringify(x));
 const j = (x) => JSON.stringify(x);
 
 // 画面（src/ui/screen-*.js）の名前。vm に読む作り物の画面は、この名前の phase の画面を持つ（ui.route・show が使う）
-const PHASE_SCREENS = ['year', 'budget', 'plan', 'sponsor', 'booking', 'offer', 'stage', 'announce', 'order', 'show', 'news', 'cut', 'trouble', 'guest', 'result', 'ending'];
+const PHASE_SCREENS = ['year', 'show', 'result', 'ending']; // T-804：M8 の局面。抽選の局面が増えたら足す（下の足場が落ちて知らせる）
 
 // 作り物の画面を足す：描くとき、本物の画面と同じく view と actions を読む（そこで例外が出るのを show の守りが受ける）
 function addFakeScreens(A) {
@@ -255,7 +255,7 @@ function brokenSamples(Dopa, E) {
     { name: 'best が壊れている（run は読める）', text: o({ years: 'x' }, run), bestOk: false, runOk: true },
     { name: 'run の v が違う（best は読める）', parseBroken: false, text: o(BEST_A, Object.assign(clone(run), { v: 99 })), bestOk: true, runOk: false },
     { name: 'run のキーが足りない（best は読める）', parseBroken: false, text: o(BEST_A, (() => { const r = clone(run); delete r.singers; return r; })()), bestOk: true, runOk: false },
-    { name: 'run の phase が year でない（best は読める）', parseBroken: false, text: o(BEST_A, Object.assign(clone(run), { phase: 'budget' })), bestOk: true, runOk: false },
+    { name: 'run の phase が year でない（best は読める）', parseBroken: false, text: o(BEST_A, Object.assign(clone(run), { phase: 'show' })), bestOk: true, runOk: false },
   ];
 }
 
@@ -543,19 +543,21 @@ test('(7b) 遊んでいる最中に書けなくなる・読めなくなっても
 
 // ---- (8) 深い壊れの run を ui に通す ----
 
+// T-804：M8 の state の形に直した。must：「続きから」で遊びきれてはいけない（resume が null か、落ちてタイトルに戻る）。
+// must でない3つ（歌手の id・genre・farewells）は resume を通り、年によって落ちるか、そのまま遊びきれる（宿題 H-081）。画面の守りはこの形で通る
 const DEEP = {
-  'money.adjust が文字列': { must: true, f: (r) => { r.money.adjust = 'x'; } },
-  'money.adjust が null': { must: true, f: (r) => { r.money.adjust = null; } },
-  'money.adjust の要素が null': { must: true, f: (r) => { r.money.adjust = [null]; } },
-  'money.spend が文字列': { must: true, f: (r) => { r.money.spend = 'x'; } },
-  'money が {}': { must: true, f: (r) => { r.money = {}; } },
-  'offers が {}': { must: true, f: (r) => { r.offers = {}; } },
-  'counts.spins がない': { must: true, f: (r) => { delete r.counts.spins; } },
   'history に null': { must: true, f: (r) => { r.history = [null]; } },
-  'offers.holds が文字列': { must: false, f: (r) => { r.offers.holds = 'x'; } },
-  'guest が {}': { must: true, f: (r) => { r.guest = {}; } },
-  'cast に数': { must: false, f: (r) => { r.cast = [5]; } },
-  'counts が {}': { must: false, f: (r) => { r.counts = {}; } },
+  'singers に null': { must: true, f: (r) => { r.singers.push(null); } },
+  'singers[0].reach がない': { must: true, f: (r) => { delete r.singers[0].reach; } },
+  'relations に null': { must: true, f: (r) => { r.relations = [null]; } },
+  'feed に null': { must: true, f: (r) => { r.feed = [null]; } },
+  'counts が {}': { must: true, f: (r) => { r.counts = {}; } },
+  'air が {}': { must: true, f: (r) => { r.air = {}; } },
+  'cast に数': { must: true, f: (r) => { r.cast = [5]; } },
+  'target が文字列': { must: true, f: (r) => { r.target = 'x'; } },
+  'singers[1].id がない': { must: false, f: (r) => { delete r.singers[1].id; } },
+  '歌手の genre がすべて知らないキー': { must: false, f: (r) => { for (const x of r.singers) x.genre = 'zzz'; } },
+  'farewells に null': { must: false, f: (r) => { r.farewells = [null]; } },
 };
 
 test('(8) 深い壊れの run（resume を通るが遊ぶと落ちる）：「続きから」の入口と遊びで止まらず、タイトルに戻り、run が消え、最高記録が残り、「はじめる」で ending まで遊べる', () => {
@@ -632,6 +634,8 @@ test('(8) 深い壊れの run（resume を通るが遊ぶと落ちる）：「�
   const guarded = Object.values(tally).filter((o) => o['遊ぶと落ちて、タイトルに戻した']).length;
   const nulled = Object.values(tally).filter((o) => o['resume が null（続きから は出ない）']).length;
   assert.ok(guarded + nulled >= 8, `止まらずに戻した形が ${guarded + nulled} 個`);
+  // 画面の守り（落ちてタイトルに戻す）の道が、実際に通っていること
+  assert.ok(guarded >= 2, `遊ぶと落ちて、タイトルに戻した形が ${guarded} 個：${JSON.stringify(tally)}`);
   console.log('save-storage 深い壊れ（ui）：', JSON.stringify(tally));
 });
 
@@ -644,10 +648,10 @@ test('(9) ui.act の守り：保存してよい起動の遊びでだけ効く。
     const A = newApp(st);
     A.ui.startGame(5001);
     assert.equal(parsedOf(A, st).run !== null, true);
-    A.ui.app.state.money = {};
+    A.ui.app.state.counts = null;
     let r;
     assert.doesNotThrow(() => { r = A.ui.act(A.E.actions(A.ui.app.state)[0]); });
-    // year の advance は money を読まないので、ここは通る。money を読む操作まで進める
+    // counts を読む操作まで進める（最初の操作で落ちてもよい）
     for (let i = 0; r && i < 20 && A.ui.app.state; i += 1) r = A.ui.act(A.E.actions(A.ui.app.state)[0]);
     assert.equal(r, null, '壊れた state で遊んでも ui.act が null を返さない');
     assert.equal(A.ui.app.state, null);
@@ -663,7 +667,7 @@ test('(9) ui.act の守り：保存してよい起動の遊びでだけ効く。
     const A = newApp(st);
     A.ui.newGame(5001);
     assert.equal(A.ui.app.live, false);
-    A.ui.app.state.money = {};
+    A.ui.app.state.counts = null;
     assert.throws(() => { for (let i = 0; i < 20; i += 1) A.ui.act(A.E.actions(A.ui.app.state)[0]); }, /./, '遊びでないときに例外が握りつぶされた');
     assert.equal(st.data.size, 0, '遊びでないのに保存に書いた');
     assert.equal(A.ui.app.abandoned, null);
@@ -674,7 +678,7 @@ test('(9) ui.act の守り：保存してよい起動の遊びでだけ効く。
     const A = newApp(st);
     A.ui.startGame(5001);
     A.store.disable();
-    A.ui.app.state.money = {};
+    A.ui.app.state.counts = null;
     assert.throws(() => { for (let i = 0; i < 20; i += 1) A.ui.act(A.E.actions(A.ui.app.state)[0]); }, /./, 'disable のあとに例外が握りつぶされた');
     assert.equal(A.ui.app.abandoned, null);
   }

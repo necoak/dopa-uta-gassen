@@ -1,5 +1,6 @@
 'use strict';
-// 持ち味は名前どおりに効く（企画書15.2a「持ち味」の表の8種。持ち主：qa。T-617。docs/backlog.md「T-617 の完了条件」の「tests/flow で確かめること」）。
+// 持ち味は名前どおりに効く（企画書15.2a「持ち味」の表の8種。持ち主：qa。T-617。docs/backlog.md「T-617 の完了条件」の「tests/flow で確かめること」。
+// T-804 で M8 の新しい流れに直した：打診・出場歌手の発表・ギャラはなくなったので、その確かめは外した（docs/qa/m8-removed.md の T-804 の節））。
 //
 // ここは企画書15.2a の表の「効き目」の文から期待を書く。式（実装）は読まない。比べるのは、通しプレイの数：
 //   同じ状態から、持ち味だけを変えて（歌手の trait を書き換えて）本番・日々の抽選・打診・発表を同じ乱数の列で遊び、結果の数を比べる。
@@ -14,14 +15,13 @@
 //   お騒がせ       軽いトラブル（週刊誌の報道）が起きやすいが、そのたびに話題性が上がる
 //   若者に刺さる   10代・20代に強く届く
 //   お茶の間の顔   届く世代が広い（どの世代にも少しずつ）
-//   堅実で安い     ギャラが相場より安く、安定度が高い（降板しにくい）
+//   堅実で安い     ギャラが相場より安く、安定度が高い（降板しにくい。M8 でギャラと降板はなくなり、安定度だけ）
 //   大トリの貫禄   トリ・大トリのとき出来が上に振れる
-//   引く手あまた   忙しくて断りやすいが、出れば話題性が大きく上がる
+//   引く手あまた   忙しくて断りやすいが、出れば話題性が大きく上がる（M8 で打診と発表がなくなり、いまは効き目がない）
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const D = require('./uta-driver.js');
-const P = require('./uta-pick-driver.js');
 
 const { Dopa, E } = D.load();
 const NONE = 'none'; // 表にないキー＝持ち味なし（効き目なし）
@@ -50,24 +50,9 @@ const pct = (k, n) => `${((k / n) * 100).toFixed(1)}%（${k}/${n}）`;
 // 状態の用意
 // ---------------------------------------------------------------------------
 
-// いちばん先の操作で phase に着くまで進める。phase に着いた state の写しを返す（降板は代役を立てる）
+// いちばん先の操作で phase に着くまで進める。phase に着いた state の写しを返す
 function advanceTo(state, phase) {
-  let s = state;
-  for (let n = 0; s.phase !== phase; n += 1) {
-    if (n > D.STEP_CAP) return null;
-    const acts = E.actions(s);
-    if (!acts.length) return null;
-    const a = s.phase === 'trouble' ? acts.find((x) => x.type === 'substitute') || acts[0] : acts[0];
-    s = E.apply(s, a).state;
-  }
-  return D.plain(s);
-}
-
-// いちばん先の操作を1歩（降板は代役を立てる）
-function stepFirst(state) {
-  const acts = E.actions(state);
-  const a = state.phase === 'trouble' ? acts.find((x) => x.type === 'substitute') || acts[0] : acts[0];
-  return D.plain(E.apply(state, a).state);
+  return D.plain(D.press(E, state, (x) => x.phase === phase));
 }
 
 // 出場者（state.cast）の全員の持ち味を trait にした写し。flagged（id の集合）を渡すと、その歌手だけを trait、ほかは NONE にする
@@ -188,7 +173,7 @@ test('15.2a 大トリの貫禄：トリ・大トリの出番だけ、名演以�
 // 日々の抽選：お騒がせ（週刊誌の報道）
 // ---------------------------------------------------------------------------
 
-// 打診を閉じたあと（演出の発注の phase）から本番まで、乱数 rng で遊ぶ。履歴の「週刊誌の報道」の行を集める
+// 年の始め（出場の8組は決まっている）から本番まで、乱数 rng で遊ぶ。履歴の「週刊誌の報道」の行を集める
 const TABLOID = '週刊誌の報道';
 function runDays(state, rng) {
   let s = D.plain(state);
@@ -198,8 +183,7 @@ function runDays(state, rng) {
     if (n > D.STEP_CAP) throw new Error('本番に着かない');
     const acts = E.actions(s);
     if (!acts.length) break;
-    const a = s.phase === 'trouble' ? acts.find((x) => x.type === 'substitute') || acts[0] : acts[0];
-    const r = E.apply(s, a);
+    const r = E.apply(s, acts[0]);
     s = r.state;
     for (const e of r.events) if (e.type === 'fed') for (const it of e.items) if (String(it.text).includes(TABLOID)) items.push(it.text);
   }
@@ -208,19 +192,15 @@ function runDays(state, rng) {
 
 const REPS_SCANDAL = 20; // 同じ state を、乱数だけ変えて遊ぶ回数
 const REPS_BUZZ = 10;
-const stageStates = [];
-for (let seed = 1; seed <= 40; seed += 1) {
-  const s = advanceTo(E.create({ seed }), 'stage');
-  assert.ok(s, `seed ${seed}：演出の発注に着かない`);
-  stageStates.push(s);
-}
+const startStates = [];
+for (let seed = 1; seed <= 40; seed += 1) startStates.push(D.plain(E.create({ seed })));
 
 test('15.2a お騒がせ：出場者の半分（お騒がせ）に、軽いトラブル（週刊誌の報道）が偏って起きる（持ち味のない半分より起きやすい）', () => {
   let flaggedHits = 0;
   let events = 0;
   let expected = 0;
   let variance = 0;
-  stageStates.forEach((st, i) => {
+  startStates.forEach((st, i) => {
     const castIds = st.cast.map((c) => c.id);
     for (let r = 1; r <= REPS_SCANDAL; r += 1) {
       // 出場者の半分（毎回ずらして）をお騒がせ、あとの半分を持ち味なしにする（同じ半分が選ばれやすい人気の偏りを打ち消す）
@@ -257,7 +237,7 @@ test('15.2a お騒がせ：週刊誌の報道が起きるたびに話題性が�
   let nB = 0;
   let sumA = 0;
   let sumB = 0;
-  stageStates.forEach((st, i) => {
+  startStates.forEach((st, i) => {
     for (let r = 1; r <= REPS_BUZZ; r += 1) {
       const rng = (i * 6007 + r * 104729) >>> 0;
       for (const text of runDays(withTraits(st, NONE), rng)) { nA += 1; sumA += buzzGain(text); }
@@ -270,84 +250,6 @@ test('15.2a お騒がせ：週刊誌の報道が起きるたびに話題性が�
   note('scandal buzz', nA, nB, meanB.toFixed(2), meanA.toFixed(2));
   assert.ok(meanB > meanA, `上がり幅 ${meanB.toFixed(2)} ／ なし ${meanA.toFixed(2)}`);
   assert.ok(meanB - meanA >= 2, `上がり幅の差が小さすぎる ${meanB.toFixed(2)} ／ なし ${meanA.toFixed(2)}（2ポイント以上）`);
-});
-
-// ---------------------------------------------------------------------------
-// 打診と発表：引く手あまた
-// ---------------------------------------------------------------------------
-
-const offerStates = [];
-for (let seed = 1; seed <= 40; seed += 1) {
-  const s = advanceTo(E.create({ seed }), 'offer');
-  assert.ok(s, `seed ${seed}：打診に着かない`);
-  offerStates.push(s);
-}
-
-test('15.2a 引く手あまた：持ち味のない同じ歌手より、断られる確率が高い（打診の画面に出る確率）', () => {
-  let rows = 0;
-  let sumGap = 0;
-  let down = 0;
-  for (const st of offerStates) {
-    // 16.8：打診の画面の数は札にある（札は開いたときに state に入るので、持ち味を付け替えても同じ歌手の同じ並び）
-    const a = P.offerCards(E, withTraits(st, NONE));
-    const b = P.offerCards(E, withTraits(st, 'soughtAfter'));
-    assert.equal(a.length, b.length);
-    a.forEach((ra, k) => {
-      const rb = b[k];
-      assert.equal(ra.singerId, rb.singerId);
-      if (ra.state === 'cast') return; // 打診の済んだ歌手は確率を見ない
-      const pa = ra.refusal.standard.p;
-      const pb = rb.refusal.standard.p;
-      rows += 1;
-      sumGap += pb - pa;
-      if (pb < pa - 1e-9) down += 1;
-    });
-  }
-  assert.ok(rows >= 100, `比べた歌手 ${rows}`);
-  assert.equal(down, 0, `引く手あまたで断られる確率が下がった歌手が ${down} 人`);
-  note('soughtAfter refusal', rows, (sumGap / rows).toFixed(3));
-  assert.ok(sumGap / rows >= 0.02, `断られる確率の差の平均 ${(sumGap / rows).toFixed(3)}（2ポイント以上。表の「断りやすい」）`);
-});
-
-test('15.2a 引く手あまた：出れば話題性が大きく上がる（発表で出場者の話題性が、持ち味のない同じ歌手より上がる）', () => {
-  let n = 0;
-  let sumGap = 0;
-  let neg = 0;
-  stageStates.forEach((st) => {
-    // 発表の phase に入る1歩（出場者の話題性が動く）の前の state。演出の発注のあと、先頭の操作で announce に入る
-    let s = D.plain(st);
-    let prev = null;
-    for (let k = 0; s.phase !== 'announce'; k += 1) {
-      if (k > D.STEP_CAP) throw new Error('発表に着かない');
-      prev = D.plain(s);
-      s = stepFirst(s);
-    }
-    // 発表に入る1歩には、そこまでの日々の勢いの上下（momentum）も入る。持ち味は急上昇の相手の抽選にも効くので（T-734 で暦が変わり、この1歩に
-    // 急上昇が入る年ができた）、上下の分を引いて、発表で動いた分だけを比べる
-    const announceGain = (trait) => {
-      const from = withTraits(prev, trait);
-      const acts = E.actions(from);
-      const r = E.apply(from, acts.find((x) => x.type === 'substitute') || acts[0]);
-      if (r.state.phase !== 'announce') return null;
-      const moved = {};
-      for (const e of r.events) if (e.type === 'momentum' && e.field === 'buzz') moved[e.singerId] = (moved[e.singerId] || 0) + (e.after - e.before);
-      const gain = new Map(r.state.singers.map((x) => [x.id, x.buzz - (from.singers.find((y) => y.id === x.id).buzz + (moved[x.id] || 0))]));
-      return { cast: r.state.cast.map((c) => c.id), gain };
-    };
-    const A = announceGain(NONE);
-    const B = announceGain('soughtAfter');
-    if (!A || !B) return; // 発表に入る1歩ではなかった（まれ）
-    for (const id of A.cast) {
-      const gap = B.gain.get(id) - A.gain.get(id);
-      n += 1;
-      sumGap += gap;
-      if (gap < 0) neg += 1;
-    }
-  });
-  assert.ok(n >= 100, `比べた出場者 ${n}`);
-  assert.equal(neg, 0, `引く手あまたで話題性が下がった出場者が ${neg} 人`);
-  note('soughtAfter buzz', n, (sumGap / n).toFixed(2));
-  assert.ok(sumGap / n >= 2, `発表の話題性の上がりの差の平均 ${(sumGap / n).toFixed(2)}（2ポイント以上。表の「話題性が大きく上がる」）`);
 });
 
 // ---------------------------------------------------------------------------
@@ -410,25 +312,19 @@ test('15.2a お茶の間の顔：持ち味のない同じ歌手より、届く�
   assert.ok(gain / n >= 0.02, `いちばん弱い世代の届き方の増えの平均 ${(gain / n).toFixed(3)}（2ポイント以上）`);
 });
 
-test('15.2a 堅実で安い：持ち味のない同じ歌手より、ギャラの相場が安く、安定度が高い', () => {
+test('15.2a 堅実で安い：持ち味のない同じ歌手より、安定度が高い', () => {
   let n = 0;
   let stabilityGain = 0;
-  let feeNone = 0;
-  let feeThrifty = 0;
   for (let seed = 1; seed <= 6; seed += 1) {
     const a = rosterWith(NONE, seed);
     const b = rosterWith('thrifty', seed);
     a.forEach((x, i) => {
       const y = b[i];
-      assert.ok(y.fee <= x.fee + 1e-9, `${x.name}：ギャラが高くなった ${x.fee} → ${y.fee}`);
       assert.ok(y.stability >= x.stability, `${x.name}：安定度が低くなった ${x.stability} → ${y.stability}`);
-      feeNone += x.fee;
-      feeThrifty += y.fee;
       stabilityGain += y.stability - x.stability;
       n += 1;
     });
   }
-  note('thrifty', n, feeNone.toFixed(1), feeThrifty.toFixed(1), (stabilityGain / n).toFixed(2));
-  assert.ok(feeNone >= feeThrifty * 1.1, `ギャラの合計 ${feeThrifty.toFixed(1)} ／ なし ${feeNone.toFixed(1)}（1.1倍以上の差）`);
+  note('thrifty', n, (stabilityGain / n).toFixed(2));
   assert.ok(stabilityGain / n >= 2, `安定度の増えの平均 ${(stabilityGain / n).toFixed(2)}（2ポイント以上）`);
 });

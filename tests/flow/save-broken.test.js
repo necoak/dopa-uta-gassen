@@ -12,8 +12,10 @@
 //       別の種類に替えたものは resume が null
 //   (4) `v`・phase・day・done・event・finished・ending・game・singers・rng・seed・year・mode を決まりの外にする（docs/api.md 8.1節の「読めない」の一覧）→ resume が null
 //   (5) 読める最高記録は残る：run が読めなくても best は返り、best が読めなくても run は返る
-//   (6) 深い壊れ（D-052。回163 の qa の一覧：money.adjust が文字列・null・要素が null、money.spend が文字列、money が {}、offers が {}、counts.spins がない、history に null …）：
-//       resume が null にするか、通すなら遊ぶと例外が出る（＝画面の守りが要る）。通して遊びきれてしまう形は、その旨を数える（画面の守りの確かめは save-storage.test.js と docs/qa/save-check.tpl.js の m9）
+//   (6) 深い壊れ（D-052。T-804 で M8 の新しい state の形に直した：history・singers・relations・feed の要素が null、歌手の id や届く世代がない、
+//       counts・air・cast・target が壊れている …）：resume が null にするか、通すなら遊ぶと例外が出る（＝画面の守りが要る）。通して遊びきれてしまう形は、その旨を数える
+//       （画面の守りの確かめは save-storage.test.js と docs/qa/save-check.tpl.js の m9）。
+//       歌手の genre・farewells が壊れた保存は、読めてしまって途中で例外になることがある（宿題 H-081）。must にはせず、数える
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -121,17 +123,7 @@ test('(1b) 文字列でないもの（数・真偽・配列・オブジェクト
   }
 });
 
-// 今年の空気の形（企画書16.9：空気が1つ・企画3つ・司会3人。id は config にあるもの）
-function assertAir(air, what) {
-  const c = Dopa.config.plan;
-  assert.ok(air && c.airs.some((a) => a.key === air.key), `${what}：空気がない`);
-  for (const [list, of] of [[air.themes, c.themes], [air.hosts, c.hosts]]) {
-    assert.equal(new Set(list).size, 3, `${what}：3つでない ${JSON.stringify(list)}`);
-    for (const id of list) assert.ok(of.some((x) => x.id === id), `${what}：config にない ${id}`);
-  }
-}
-
-test('(2) キーを消す：format → 全部読めない／best・run のキー → 読めたほうを返して broken／run の中のキーは create の state のキー全部が resume で null', () => {
+test('(2) キーを消す：format → 全部読めない／best・run のキー → 読めたほうを返して broken／run の中のキーは create の state のキーのどれがなくても resume が null', () => {
   for (const r of REAL_PICK) {
     const obj = JSON.parse(textOf(r.run));
     // format を消す
@@ -167,32 +159,18 @@ test('(2) キーを消す：format → 全部読めない／best・run のキー
     delete noMode.best.mode;
     assert.equal(parseSafe(JSON.stringify(noMode)).broken, false, 'best.mode がなくても broken にしない');
     // run の中のキーを1つずつ消す：parse は通り、resume は null。
-    // ただし T-703 で足した bookings・booking と、T-704 で足した grudges（外した歌手）・surged（今年の話題）、T-705 の retiring（引退を宣言した歌手）、
-    // T-706 の suspended（活動自粛になった歌手）、T-707 の binds（今年の縛り）・broken（今年降りたスポンサー）は別（前の期待：全部のキーが null → 新しい期待：この8つは年の始めの
-    // 既定の値で埋めて読む。企画書16.7「古い保存：そのまま続けられる」・docs/api.md 12.6・T-707 の完了条件の15。足す前の版の保存にはこのキーがない）
-    // T-721（企画書16.9・docs/api.md 12.10「保存」）で足した lastPlan（null）・hitCount（0）・air も同じ。air は固定の値でなく、同じ年の始めの顔ぶれから
-    // 作り直すので、「今年の空気の形で、企画と司会が3つずつ」を見る（あとの版で足したキーは、この一覧に足す）
-    // T-734（企画書16.12・docs/api.md 12.12「保存」：版 v は 1 のまま、足りない分は年の始めの値で埋める）で足した season（夏フェスと流行り。どちらも
-    // 年の始めはまだない）と shown（今年の札にもう出た歌手）も同じ
-    const FILLED = { bookings: [], booking: null, grudges: [], surged: [], retiring: [], suspended: [], binds: [], broken: [], lastPlan: null, hitCount: 0, air: 'redraw', season: { fest: null, trend: null }, shown: [] };
+    // T-804：M8 の新しい state に、前の版の保存を埋めて読む道はない（D-107 (a4)「古い保存の続きは読まない」）。どのキーがなくても null
     let n = 0;
     for (const k of Object.keys(r.run)) {
       const o = clone(obj);
       delete o.run[k];
       const p = parseSafe(JSON.stringify(o));
       assert.equal(p.broken, false, `run.${k} を消しても parse は通る（中身は resume が見る）`);
-      if (Object.prototype.hasOwnProperty.call(FILLED, k)) {
-        const back = resumeSafe(p.run);
-        assert.ok(back, `run.${k} がないだけの保存が読めない（seed ${r.seed}・${r.year}年目）`);
-        if (FILLED[k] === 'redraw') assertAir(back.air, `run.${k} の埋め方（seed ${r.seed}・${r.year}年目）`);
-        else assert.deepStrictEqual(D.plain(back[k]), FILLED[k], `run.${k} の埋め方`);
-        assert.deepStrictEqual(Object.keys(back).sort(), Object.keys(r.run).sort(), `run.${k}：埋めたあとのキーが create の state と違う`);
-      } else {
-        assert.equal(resumeSafe(p.run), null, `run.${k} がないのに resume が通った（seed ${r.seed}・${r.year}年目）`);
-      }
+      assert.equal(resumeSafe(p.run), null, `run.${k} がないのに resume が通った（seed ${r.seed}・${r.year}年目）`);
       n += 1;
     }
-    assert.ok(n >= 40, `run のキーが ${n} 個しかない`);
+    // 空回りでない：create の state のキーを1つも欠かさず消した
+    assert.equal(n, Object.keys(Dopa.engine.create({ seed: 1 })).length, `run のキーの数 ${n} が create の state のキーの数と違う`);
   }
 });
 
@@ -203,6 +181,7 @@ test('(3) 型を変える：top-level と best の数と run の中のキー全�
   const text = (o) => JSON.stringify(o).replace('"__INF__"', '1e999');
   let resumed = 0;
   let nulled = 0;
+  let combos = 0;
   // null も入る「オブジェクトか null」のキー（lastYear など）：どの本物の run かで null のことがある。null への置き換えは種類違いに数えない
   const nullable = new Set();
   for (const r of REAL) for (const k of Object.keys(r.run)) if (r.run[k] === null) nullable.add(k);
@@ -246,26 +225,27 @@ test('(3) 型を変える：top-level と best の数と run の中のキー全�
         const p = parseSafe(text(o));
         assert.equal(p.broken, false, `run.${k} を ${name} にしても parse は通る`);
         const s = resumeSafe(p.run);
-        // docs/api.md 12.10「保存」：air は「config にある id の3つ（なければ作り直す）」。空のオブジェクトは読めて、air だけ作り直される（ほかは書いてあるとおり）
-        const redrawn = k === 'air' && s && JSON.stringify(v) === '{}';
-        if (redrawn) assertAir(s.air, `run.air=${name}`);
         if (s) {
           // resume は中身を直さない：書いてあるとおりの state
           const expect = JSON.parse(text(o)).run;
-          if (redrawn) expect.air = D.plain(s.air);
           assert.equal(JSON.stringify(s), JSON.stringify(expect), `run.${k}=${name}：resume が中身を変えた`);
           resumed += 1;
         } else nulled += 1;
         // 元が数・文字列・真偽・配列・オブジェクトのキーを、種類の違う値に替えたら読めない（null どうしの入れ替えは除く）。
         // 例外：元が空のオブジェクト・配列のキーは、中身の種類を決められないので数えない（元が空の配列に空でない配列、など）
         const sameKind = kindOf(orig) === kindOf(JSON.parse(text({ v })).v);
-        if (!redrawn && !sameKind && ['number', 'string', 'boolean', 'array', 'object'].includes(kindOf(orig)) && !((v === null || name === 'Infinity') && nullable.has(k))) { // Infinity は JSON の往復で null になる
+        combos += 1;
+        if (!sameKind && ['number', 'string', 'boolean', 'array', 'object'].includes(kindOf(orig)) && !((v === null || name === 'Infinity') && nullable.has(k))) { // Infinity は JSON の往復で null になる
           assert.equal(s, null, `run.${k}（元は ${kindOf(orig)}）を ${name} にしたのに resume が通った（seed ${r.seed}・${r.year}年目）`);
         }
       }
     }
   }
-  assert.ok(nulled >= 1000, `resume が null にした形 ${nulled}`);
+  // T-804：run のキーが約45→29に減ったので、前の下限（約1350通りのうち 1000 が null。74%）を割合でそろえる
+  assert.equal(nulled + resumed, combos, '数え落とし');
+  assert.ok(combos >= 29 * values.length * REAL_PICK.length, `試した形 ${combos}`);
+  assert.ok(nulled >= combos * 0.74, `resume が null にした形 ${nulled}／${combos}`);
+  console.log('save-broken 型を変える：', JSON.stringify({ combos, nulled, resumed }));
   assert.ok(resumed >= 10, `resume が通した形 ${resumed}（同じ種類に替えたものがあるはず）`);
 });
 
@@ -273,7 +253,7 @@ test('(4) 読めない run（docs/api.md 8.1節の一覧）：game・v・phase�
   const base = REAL_PICK[1].run;
   const bad = {
     game: ['yakyu', '', null, 1],
-    v: [undefined, 0, 2, 99, -1, '1', null, 1.5, NaN],
+    v: [undefined, 0, 1, 3, 99, -1, '1', null, 1.5, NaN],
     phase: ['budget', 'ending', 'show', 'nope', null],
     day: [1, 2, 100, -1, '0', null, NaN],
     done: [['budget'], ['x'], null, 'x'],
@@ -333,7 +313,7 @@ test('(5) 読める最高記録は残る：run が読めなくても best は返
     assert.ok(resumeSafe(p.run), `best=${JSON.stringify(bad)}：run が残らない`);
   }
   // 古い版・別の局面の run：parse は通り（best は返る）、resume が null
-  for (const [k, v] of [['v', 0], ['v', 2], ['phase', 'budget'], ['day', 1]]) {
+  for (const [k, v] of [['v', 0], ['v', 1], ['phase', 'budget'], ['day', 1]]) {
     const o = clone(run);
     o[k] = v;
     const p = parseSafe(JSON.stringify({ format: 2, best: BEST, run: o }));
@@ -356,21 +336,27 @@ test('(5) 読める最高記録は残る：run が読めなくても best は返
 });
 
 // ---- (6) 深い壊れ ----
-// 回163 の qa の一覧：resume を通るが遊ぶと落ちる run。must：回163 で「actions()[0] で遊ぶと落ちる」と確かめた形。
-// 落ちる場所は、遊ぶ操作を選ぶ道（year は advance、ほかは actions()[0]）。ほかの形（passes）は、通して遊びきれるかもしれない（意味の壊れ）
+// 深い壊れの一覧。must：resume が null にするか、通すなら遊ぶと例外が出る（通って遊びきれてはいけない）。
+// must でない形（passes）は、通して遊びきれるかもしれない（意味の壊れ）。歌手の genre・farewells（H-081）は、年によって遊びきれることも例外になることもある
 const DEEP = {
-  'money.adjust が文字列': { must: true, f: (r) => { r.money.adjust = 'x'; } },
-  'money.adjust が null': { must: true, f: (r) => { r.money.adjust = null; } },
-  'money.adjust の要素が null': { must: true, f: (r) => { r.money.adjust = [null]; } },
-  'money.spend が文字列': { must: true, f: (r) => { r.money.spend = 'x'; } },
-  'money が {}': { must: true, f: (r) => { r.money = {}; } },
-  'offers が {}': { must: true, f: (r) => { r.offers = {}; } },
-  'counts.spins がない': { must: true, f: (r) => { delete r.counts.spins; } },
   'history に null': { must: true, f: (r) => { r.history = [null]; } },
-  'offers.holds が文字列': { must: false, f: (r) => { r.offers.holds = 'x'; } },
-  'guest が {}': { must: true, f: (r) => { r.guest = {}; } },
-  'cast に数': { must: false, f: (r) => { r.cast = [5]; } },
-  'counts が {}': { must: false, f: (r) => { r.counts = {}; } },
+  'singers に null': { must: true, f: (r) => { r.singers.push(null); } },
+  'singers[0] が数': { must: true, f: (r) => { r.singers[0] = 5; } },
+  'singers[1].id がない': { must: true, f: (r) => { delete r.singers[1].id; } },
+  'singers[0].reach がない': { must: true, f: (r) => { delete r.singers[0].reach; } },
+  'relations に null': { must: true, f: (r) => { r.relations = [null]; } },
+  'feed に null': { must: true, f: (r) => { r.feed = [null]; } },
+  'counts.steps の値が文字列': { must: true, f: (r) => { r.counts.steps.month = 'x'; } },
+  'air が {}': { must: true, f: (r) => { r.air = {}; } },
+  'air.key が知らないキー': { must: true, f: (r) => { r.air.key = 'zzz'; } },
+  'cast に数': { must: true, f: (r) => { r.cast = [5]; } },
+  'cast の team が知らないキー': { must: true, f: (r) => { r.cast[0].team = 'x'; } },
+  'cast の id が顔ぶれにない': { must: true, f: (r) => { r.cast[0].id = 'nobody'; } },
+  'target が文字列': { must: true, f: (r) => { r.target = 'x'; } },
+  'singers[0].genre が知らないキー': { must: false, f: (r) => { r.singers[0].genre = 'zzz'; } },
+  'farewells に null': { must: false, f: (r) => { r.farewells = [null]; } },
+  'judged が {}': { must: false, f: (r) => { r.judged = {}; } },
+  'show が {}': { must: false, f: (r) => { r.show = {}; } },
 };
 
 // resume した state を、year は advance・ほかは actions()[0] で ending まで遊ばせる。例外が出たらその文を、遊びきったら null を返す

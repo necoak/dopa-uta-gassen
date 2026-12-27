@@ -1,8 +1,9 @@
 'use strict';
-// ドパ歌：結果・評価・続投・終わりの通しテスト（持ち主：qa。T-109 の検証で足した。企画書6節・D-008・D-010・D-016・D-019、docs/api.md 4〜8節）。
+// ドパ歌：結果・評価・続投・終わりの通しテスト（持ち主：qa。T-109 の検証で足した。企画書6節・D-008・D-010・D-016・D-019、docs/api.md 4〜8節。
+// T-804 で M8 の新しい流れに直した：予算・スポンサー・前借りの確かめを外した（docs/qa/m8-removed.md の T-804 の節））。
 //
 // 何年も、多数のシードで通して遊び、毎年の結果を自分で計算し直した期待値（目標に届いたか・他局トップとの差・最終評価・続投の判定・
-// 勇退の条件・スポンサー（結果で判定する条件はない）・翌年の予算の減り（前借りだけ）・目標の上がり方・予算会議の当たりやすさ・終わりの結果カード・最高記録）と突き合わせる。
+// 勇退の条件・目標の上がり方・終わりの結果カード・最高記録）と突き合わせる。
 // 期待値の式は企画書と docs/api.md から写した。数値（境目・目標の上がり方・勇退の年数）だけ config.producer から読む（仮の値のため）。
 // 操作は、半分ほどは actions の先頭、残りはランダム（シード付き）。
 
@@ -20,7 +21,7 @@ function makeRunner(low) {
   function mulberry(a) { return function () { a |= 0; a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
   const fails = [];
   function F(msg, ctx) { if (fails.length < 20) fails.push(msg + ' ' + JSON.stringify(ctx || {})); }
-  const stats = { ranks: { S: 0, A: 0, B: 0, C: 0, D: 0 }, maxYear: 0, missCapViol: 0, meetingChecked: 0, years: 0, missYears: 0, fired: 0, warned: 0, retireAppeared: 0, retireTaken: 0, borrowYears: 0, spYears: 0, brokenYears: 0, endings: 0, penLines: 0 };
+  const stats = { ranks: { S: 0, A: 0, B: 0, C: 0, D: 0 }, maxYear: 0, missCapViol: 0, years: 0, missYears: 0, fired: 0, warned: 0, retireAppeared: 0, retireTaken: 0, endings: 0 };
 const rankIdx = (k)=>C.finalRanks.findIndex(x=>x.key===k);
 function rankExp(diff, met){ let k='D'; for(const r of ['S','A','B','C']){ if(diff>=P.rankBorders[r]){k=r;break;} } if(!met && rankIdx(k)<rankIdx('C')) k='C'; return k; }
 // 1回の歩数の上限（T-118）。実測の最長 841 歩（目標を低くして12年）→ 8000（約 10 倍）。超えたら 'step limit' で失敗する。理由は uta-driver.js の STEP_CAP
@@ -28,23 +29,11 @@ const STEP_CAP = 8000;
 function run(seed, maxYears){
   const rnd = mulberry(seed*7+1);
   let s = U.create({seed});
-  let prev = null; // expectations carried to next year
   let missStreakExp = 0, history = [];
-  let yearBroken = []; // この年に降りたスポンサー（イベント sponsorBroken の順）
   let steps=0;
   while (steps++ < STEP_CAP) {
     const acts = U.actions(s);
     if (!acts.length) { if (!(s.phase==='ending' && s.finished)) F('no actions but not finished', {seed, phase:s.phase}); return; }
-    // meeting check
-    if (s.phase==='budget' && s.year>=2) {
-      const v = U.view(s).budgetMeeting;
-      const lastRank = prev.rank;
-      const want = C.budgetMeeting.byRank[lastRank] || C.budgetMeeting.firstYear;
-      if (v.odds.key !== want) F('odds mismatch',{seed,year:s.year,got:v.odds.key,want,lastRank});
-      if (!v.lastYear || v.lastYear.rank!==lastRank || v.lastYear.avgRating!==prev.avg) F('lastYear view',{seed,year:s.year,v:v.lastYear,prev});
-      stats.meetingChecked++;
-    }
-    if (s.phase==='budget' && s.year===1) { const v=U.view(s).budgetMeeting; if (v.lastYear!==null) F('year1 lastYear not null',{seed}); }
     if (s.phase==='result') {
       const j = s.judged; const ended = s.show.ended; const v = U.view(s).result;
       const avg = ended.avgRating, target = s.target;
@@ -70,16 +59,6 @@ function run(seed, maxYears){
       if (retire) { stats.retireAppeared++; if (avg<prevBest) stats.retireNotBest=(stats.retireNotBest||0)+1; }
       // 選べない側：在任が足りない年（届いても選べない）、4年以上で更迭でないのに届かなかった年（警告）
       if (!retire) { if (s.year<P.retireMinYears && verdict!=='fired') stats.retireBlockedEarly=(stats.retireBlockedEarly||0)+(met?1:0); if (s.year>=P.retireMinYears && verdict==='warned') stats.retireBlockedMiss=(stats.retireBlockedMiss||0)+1; } if (verdict==='fired') stats.fired++; if(verdict==='warned') stats.warned++;
-      // スポンサー（企画書15.6。T-707。前の期待：結果のときに条件を判定し、落とした分 × missPenaltyRate を翌年の予算から引く → 新しい期待：結果を見てから判定する条件はない。
-      // 翌年の予算を減らすのは前借りの分だけ。その年に縛りを破られて降りた会社は、結果に残る）
-      if ((v.sponsorChecks || []).length) F('sponsorChecks が残っている',{seed,year:s.year,v:v.sponsorChecks});
-      const gotBroken = v.sponsorBroken.map(x=>x.sponsorId);
-      if (JSON.stringify(gotBroken)!==JSON.stringify(yearBroken)) F('sponsorBroken',{seed,year:s.year,got:gotBroken,want:yearBroken});
-      if (s.choices.sponsors.length || yearBroken.length) stats.spYears++;
-      if (yearBroken.length) stats.brokenYears++;
-      if (s.borrow>0) stats.borrowYears++;
-      const penExp = Math.round(s.borrow*10)/10;
-      if (Math.abs(v.nextBudgetPenalty-penExp)>1e-9) F('penalty',{seed,year:s.year,v:v.nextBudgetPenalty,penExp,borrow:s.borrow});
       // target formula
       const rise = met ? Math.min(P.targetRiseMax, Math.max(P.targetStep, P.targetStep+(avg-target)*P.targetFollow)) : 0;
       const nt = r1(target+rise);
@@ -91,7 +70,7 @@ function run(seed, maxYears){
       if (JSON.stringify(ids)!==JSON.stringify(expActs)) F('result actions',{seed,year:s.year,ids,expActs});
       // event check: replicate via apply of a no-op? yearJudged was in last events; skip
       missStreakExp = ms; history.push({avg}); 
-      prev = {rank:rk, avg, target, nt, penExp, verdict, met};
+
       // choose
       let a;
       if (verdict==='fired') a={type:'toEnding'};
@@ -108,7 +87,7 @@ function run(seed, maxYears){
       if (a.type==='nextYear') {
         const ys = r.events.find(e=>e.type==='yearStarted');
         if (!ys) F('no yearStarted',{seed});
-        else { if (Math.abs(ys.target-nt)>1e-9) F('yearStarted.target',{seed,ys:ys.target,nt}); if (Math.abs(ys.budgetPenalty-penExp)>1e-9) F('yearStarted.budgetPenalty',{seed,y:ys.budgetPenalty,penExp}); }
+        else { if (Math.abs(ys.target-nt)>1e-9) F('yearStarted.target',{seed,ys:ys.target,nt}); }
         if (r.state.year!==s.year+1 || r.state.phase!=='year' || r.state.day!==0 && false) F('nextYear state',{seed,phase:r.state.phase});
         if (r.state.missStreak!==ms) F('missStreak not carried',{seed,ms,got:r.state.missStreak});
         if (r.state.target!==nt) F('state target',{seed});
@@ -145,14 +124,12 @@ function run(seed, maxYears){
         if (JSON.stringify(U.view(f.state).ending)!==JSON.stringify(e)) F('ending view changed after finish',{seed});
         return;
       }
-      if (a.type === 'nextYear') yearBroken = [];
       s = r.state; continue;
     }
     // normal step: random-ish
     let a = acts[0];
     if (acts.length>1 && rnd()<0.4) a = acts[Math.floor(rnd()*acts.length)];
     const r = U.apply(s, a);
-    for (const e of r.events) if (e.type==='sponsorBroken') yearBroken.push(e.sponsorId);
     if (r.events[0] && r.events[0].type==='rejected') { F('rejected action from actions()',{seed,phase:s.phase,a}); return; }
     // yearJudged order check at show proceed
     if (s.phase==='show' && a.type==='proceed') {
@@ -160,15 +137,6 @@ function run(seed, maxYears){
       const yj=r.events[2]; const v=U.view(r.state).result;
       const chkKeys=['avgRating','target','met','rivalTop','rivalDiff','rank','verdict','canRetire'];
       for (const k of chkKeys) if (yj[k]!==v[k]) F('yearJudged vs view '+k,{seed});
-      if ((yj.sponsorChecks || []).length) F('yearJudged sponsorChecks',{seed});
-    }
-    if (s.phase==='budget' && a.type==='proceed' && s.year>=2) {
-      const b = U.view(r.state).budget; const pl = b.lines.filter(l=>l.key==='penalty');
-      const exp = prev.penExp;
-      if (exp>0) { if (pl.length!==1 || Math.abs(pl[0].value+exp)>1e-9) F('penalty line',{seed,year:s.year,pl,exp}); else stats.penLines=(stats.penLines||0)+1; }
-      else if (pl.length) F('penalty line when 0',{seed,pl});
-      const m = b.lines.find(l=>l.key==='meeting'); const tot = b.total;
-      if (Math.abs(tot-(m.value-exp))>1e-9) F('budget total',{seed,tot,m:m.value,exp});
     }
     s = r.state;
   }
@@ -178,21 +146,20 @@ function run(seed, maxYears){
   return { run, fails, stats, P };
 }
 
-test('結果の通しテスト（本物の config）：目標に届かない年は C 以下、2回続けて届かないと更迭、1回なら警告、届けば戻る。最終評価・勇退・スポンサー・翌年の予算・目標・予算会議・結果カード・最高記録', () => {
+test('結果の通しテスト（本物の config）：目標に届かない年は C 以下、2回続けて届かないと更迭、1回なら警告、届けば戻る。最終評価・勇退・目標・結果カード・最高記録', () => {
   const R = makeRunner(0);
   for (let seed = 1; seed <= 60; seed += 1) R.run(seed, 12);
   assert.deepEqual(R.fails, []);
   assert.ok(R.stats.fired > 20 && R.stats.warned > 20 && R.stats.missYears > 50, JSON.stringify(R.stats));
-  assert.ok(R.stats.spYears > 50 && R.stats.brokenYears > 3, JSON.stringify(R.stats));
 });
 
-test('結果の通しテスト（目標を低くして長く続ける）：勇退は「在任4年以上・更迭でない・その年に目標に届いた（在任中の最高でなくてよい）」の年にだけ出る（D-042）。何年も続けた年の評価・前借りの分が翌年に引かれる（スポンサーの年・降りられた年でも前借りの分だけ）', () => {
+test('結果の通しテスト（目標を低くして長く続ける）：勇退は「在任4年以上・更迭でない・その年に目標に届いた（在任中の最高でなくてよい）」の年にだけ出る（D-042）。何年も続けた年の評価', () => {
   const R = makeRunner(20);
   // D-042 の値（企画書6節「在任4年以上で、その年に目標に届いていれば。在任中の最高視聴率でなくてよい」）。config がこれと食い違えば落ちる（式の側が config を読んで一緒に動くため）
   assert.deepEqual({ y: R.P.retireMinYears, best: R.P.retireNeedsBest, met: R.P.retireNeedsMet }, { y: 4, best: false, met: true }, 'config.producer の勇退の値が D-042 と違う');
   for (let seed = 1; seed <= 40; seed += 1) R.run(seed, 12);
   assert.deepEqual(R.fails, []);
-  assert.ok(R.stats.retireAppeared > 20 && R.stats.retireTaken > 5 && R.stats.penLines > 5 && R.stats.spYears > 100 && R.stats.brokenYears > 5, JSON.stringify(R.stats));
+  assert.ok(R.stats.retireAppeared > 20 && R.stats.retireTaken > 5, JSON.stringify(R.stats));
   // 選べた年のうち在任中の最高でなかった年、選べない側（在任4年未満で届いた年、4年以上で届かず警告の年）にも年がある
   assert.ok(R.stats.retireNotBest > 5 && R.stats.retireBlockedEarly > 20 && R.stats.retireBlockedMiss > 5, JSON.stringify(R.stats));
 });

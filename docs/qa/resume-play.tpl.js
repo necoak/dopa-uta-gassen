@@ -13,6 +13,7 @@
 // 回512：T-708 の値で 4・6 がケチ進行を通らなくなった（合格のまま、「おまかせで削る」の確かめが空だった）ので、0社は 57・59（どちらも1年目にケチ進行。2つで全画面に出会う）に探し直した。
 // 回527（T-724）：毎年ちがう企画会議の値で通り道が変わったので、2社は 4・6・9、0社は 12・14（どれもケチ進行を通り、5つで全画面に出会う）。探し直しと確かめは node docs/qa/find-seeds.mjs。
 // 回562-1（T-739）：歌手選びを1年の4回に分けた値合わせで 4・6・12・14 がケチ進行を通らなくなった（合格のまま「おまかせで削る」の確かめが空になる）ので、2社は 3・8・9、0社は 3・8 に探し直した。
+// T-804（M8）：いまの画面は title・year・show・result・ending（tools/gate.mjs の WANT_SCREENS）。2社・0社・ケチ進行の押し分けは当たる画面がないので何も起こさない（回の構成は D で直す）。抽選の画面が足されたら書き足す。
 // 使い方（式のひな形。__SEEDS__・__SPON__・__RETIRE__・__EVERY__・__STOP__・__SEARCH__・__WANT__ を sed で替えて scratchpad に置き、shot の --eval に渡す）：
 //   sed -e "s/__SEEDS__/[17,654,1091]/" -e "s/__SPON__/2/" -e "s/__RETIRE__/0/" -e "s/__EVERY__/1/" -e "s/__STOP__/0/" -e "s/__SEARCH__/0/" \
 //       -e "s/__WANT__/['title','year','budget','plan','sponsor','booking','news','offer','stage','guest','cut','announce','trouble','order','show','result','ending']/g" \
@@ -233,6 +234,7 @@
         const sv = saved(); if (!sv || sv.run !== null || !sv.best) fail('seed ' + seed + ' 終わりの保存 ' + String(raw()).slice(0, 80));
         if (stateOf(f) !== null) fail('seed ' + seed + ' title に戻ったのに state が残る');
       } else fail('seed ' + seed + ' 終わりが title でない ' + scr(f));
+      if (years === 0) fail('seed ' + seed + ' 年が1つも数えられていない'); // T-804：空のまま合格にしない
       lines.push('seed ' + seed + ' ' + (ended ? 'title' : 'NG') + ' ' + years + '年（ending の年を除く）画面' + Object.keys(seen).length + ' 出会わない:' + __WANT__.filter((s) => !seen[s]).join(','));
     } catch (e) { fail('seed ' + seed + ' 例外 ' + e.message); }
     if (f) drop(f);

@@ -2244,8 +2244,9 @@
       // 別のシードも早送りで（伝説の名演が出ない・出る組の差）
       // 回425（T-704）：seed 1 は1年目の8組目（最後の組）に伝説の名演が出る。回562-1（T-739）：seed 1 では伝説が出なくなっていた（合格のまま確かめが空）ので seed 40 に替えた（seed 1〜240 で8組目だけに出るのは 40・62・73・79）。回434（T-711）：最後の組は全員のあとの勝ち組の札にすぐ替わるが、
       // その札にも金の飾り（.sh-now.grade-legend・.sh-legend-tag・.sh-legend-glow）が出るようになった（T-711 の完了条件10）。判定とシードは変えていない
-      await runPass(true, 40, 'tap');
-      if (!P.some((p) => p.ev && p.ev.grade === 'legend' && p.ev.index === 7)) fail('seed 40 の1年目の8組目に伝説の名演が出ない（シードを探し直す）');
+      // T-804（M8）：抽選の流れで乱数の通り道が変わり seed 40 では出なくなったので seed 77 に替えた（seed 1〜400 をエンジンの先頭の操作で探し、伝説の名演が8組目だけに出るのは 77・84・117・119・150・272）
+      await runPass(true, 77, 'tap');
+      if (!P.some((p) => p.ev && p.ev.grade === 'legend' && p.ev.index === 7)) fail('seed 77 の1年目の8組目に伝説の名演が出ない（シードを探し直す）');
       return finish();
     }
 
@@ -2722,7 +2723,8 @@
     const toRetire = () => {
       for (let seed = 1; seed <= 120; seed++) {
         ui.pace.reset(true); ui.newGame(seed);
-        if (ui.drive((v, s) => s.phase === 'result' && E.actions(s).some((a) => a.type === 'retire'))) return seed;
+        // T-804（M8）：抽選がまだ本番につながらず、ふつうの目標では2年目で更迭になるので、勇退を探すあいだだけ見本と同じ足場（本番の目標を下げる）を使う
+        if (ui.withEasyTarget(() => ui.drive((v, s) => s.phase === 'result' && E.actions(s).some((a) => a.type === 'retire')))) return seed;
       }
       return null;
     };

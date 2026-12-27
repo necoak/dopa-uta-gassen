@@ -57,6 +57,8 @@
 //   組と組のあいだはリールも data-fx もないので、画面の目印（.screen.booking[data-spin="run"]・.screen.offer[data-mode="spin"]）で回っていると見る。__STOP__ = 0 は終わるまで待つ
 //   （上限は view の spins と config.timing から足し合わせた秒数 ＋ 4.5 秒）、__STOP__ = 1 は押して飛ばす（booking・offer とも1回の画面で1タップ増える）。出演交渉の回ったリールは組の数（view の spins）と同じ。
 //   最少のタップは booking 1（おすすめのまま「声をかけて回す」。結果は知らせだけの画面）・offer 1（「おまかせで残りを埋める」）。開いたときの選びは、行ごとの札（aria-pressed）が view の recommended.picks と同じことを見る。
+// T-804（M8）：予算会議・打診などの画面はなくなり、いまの画面は title・year・show・result・ending（tools/gate.mjs の WANT_SCREENS）。上の経緯にある「止める」「代わりを探す」「好調」「2社・0社」の押し分けは、
+//   当たる画面がないので何も起こさない（回の構成は D の総合テストの作り直しで直す。docs/qa/m8-removed.md の T-804 の節）。抽選の画面が足されたら、WANT_SCREENS と EXPECT を書き足す。
 (async () => {
   // qa 回151：title の「はじめる」から終わりまで、最少の操作（docs/api.md 4.1節）で、本物のボタン（click()）だけを押す。
   // 主ボタンが押せるなら主ボタン。押せないときだけ、その理由を解く最少の1つ（plan：テーマ→司会、offer：おまかせ、cut：削り方）。
@@ -150,7 +152,7 @@
         if (sc === 'train') { fail('seed ' + seed + ' 育成スピンの画面 train が出た（16.1 でなくなった）'); break; }
         if (document.documentElement.scrollWidth > innerWidth + 1) fail('seed ' + seed + ' ' + sc + ' 横スクロール');
         if (!visit || visit.sc !== sc) { endVisit(); visit = { sc, taps: 0, cutClicks: 0, stops: 0, searches: 0, notice: sc === 'year' && $('.y-news') ? 1 : 0, pre: { theme: !!$('[data-theme][aria-pressed="true"]'), host: !!$('[data-host][aria-pressed="true"]'), spon: $$('[data-sponsor][aria-pressed="true"]').length, booking: sc === 'booking' && bookingPre(st), breaks: sc === 'announce' && E.view(st).announce.breaks.length > 0, adjust: sc === 'order' && E.view(st).order.adjust.length > 0 } }; if (visit.pre.breaks) breakConfirms++; if (visit.pre.adjust) adjustConfirms++; }
-        if (sc === 'budget' && (!cur || cur.closed)) { cur = { taps: lead.taps, events: [], closed: false, y: st.year, notice: lead.notice, seq: lead.seq.slice() }; lead = { taps: 0, notice: 0, seq: [] }; }
+        if (sc === 'year' && (!cur || cur.closed)) { cur = { taps: lead.taps, events: [], closed: false, y: st.year, notice: visit.notice || lead.notice, seq: lead.seq.slice() }; lead = { taps: 0, notice: 0, seq: [] }; } // T-804：年の始めは year の画面（予算会議の画面はなくなった。ここが budget のままだと、年の数え方と勇退の確かめが黙って空になる）
         const t0 = taps;
         const pbn = $('[data-primary]');
         const spinningNow = LIVE && pbn && (midRoll() || (pbn.textContent === '止める' && rolling()));
@@ -246,7 +248,9 @@
             ui.act(E.actions(st)[0]); ui.route();
           }
         } else if (sc === 'show') {
-          const v = E.view(st).show;
+          // T-804（M8）：抽選がまだ本番につながらず、ふつうの目標では2年目で更迭になる。勇退の回（__RETIRE__ = 1）だけ、本番の目標を 10% に下げた足場で年を続ける（save-check の f.__easy と同じ。T-806 で外せるか見直す）
+          if (RETIRE && st.target !== 10) ui.app.state = Object.assign({}, st, { target: 10 });
+          const v = E.view(ui.app.state).show;
           if (!v.done) ui.run(ui.findAction('perform'));
           else { // 回404-1（T-620）：全員のあとは知らせだけの画面（上の分岐が拾う）。ここに来るのは最後の組のリールが回っている間だけ。待つ（タップに数えない）
             const w0 = performance.now(); const lim = w0 + 4500;
@@ -291,6 +295,8 @@
       else if (scr() === 'title') ended = true; else fail('seed ' + seed + ' 終わりが title でない ' + scr());
       if (ui.app.state !== null) fail('seed ' + seed + ' title に戻ったのに state が残る');
     } catch (e) { fail('seed ' + seed + ' 例外 ' + e.message); }
+    // T-804：年が1つも数えられなければ不合格（画面が変わると「1期＝最少のタップ」と勇退の確かめが黙って空になる）
+    if (years === 0) fail('seed ' + seed + ' 年が1つも数えられていない（年の始めの画面の見分け方を直す）');
     // 回448：勇退の回は、どのシードも勇退に着く（着かなくなると「勇退する」の確かめが黙って空になる。回418 からの 6・43・75 が T-707 でそうなった）
     if (RETIRE && !yearTaps.some((a) => String(a[1]).indexOf('勇退') === 0)) fail('seed ' + seed + ' 勇退を選べる年に着かなかった（シードを探し直す）');
     lines.push('seed ' + seed + ' ' + (ended ? 'title' : 'NG') + ' ' + years + '年 画面' + Object.keys(seen).length + ' [' + yearTaps.map((a) => a[0] + (a[1] ? '(' + a[1] + ')' : '')).join(',') + '] 出会わない:' + __WANT__.filter((s) => !seen[s]).join(','));

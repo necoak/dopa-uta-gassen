@@ -1,5 +1,5 @@
 'use strict';
-// 年表の短い行が切れないかの見張り（持ち主：qa。T-610 の再検証2回目）。
+// 年表の短い行が切れないかの見張り（持ち主：qa。T-610 の再検証2回目。T-804 で長い名前の行を、いまある行の型に直した）。
 // 短い行は CSS で打ち切る（困りごとの行は打ち切らない）。node では画面の幅を測れないので、UI の短い形の関数（headline）を
 // src/ui/screen-year.js から取り出して、履歴の文にかけ、次の2つを見る。実際の切れはブラウザで測る（docs/qa/log.md の T-610）。
 //   (1) 短い形に、かっこが残らない（UI の決まり「かっこの中と2文目からを省く」。かっこが入れ子でも）
@@ -24,31 +24,18 @@ const found = /function headline\(text\) \{[\s\S]*?\n  \}/.exec(source);
 assert.ok(found, 'src/ui/screen-year.js に短い形の関数 headline(text) がない（名前を変えたら、この見張りも直す）');
 const headline = new Function(`return (${found[0]});`)();
 
-// いちばん長い名前を入れた行（通しプレイで出にくいもの：急な話、ケチ進行の長い一覧）
+// いちばん長い名前を入れた行（通しプレイで出にくいもの：軽いトラブル・勢いと人気の上下・今年の空気のいちばん長い組み合わせ）
 function worstRows() {
-  const long = D.plain(cfg.singer.stars).map((s) => s.name).sort((a, b) => b.length - a.length);
-  const [a, b] = long;
-  const g = cfg.guest.options[0];
-  const c = cfg.cut.texts;
-  const cheapHost = cfg.plan.hosts[cfg.plan.hosts.length - 1].name;
-  const cuts = [
-    fill(c.host, { from: cfg.plan.hosts[0].name, to: cheapHost }),
-    fill(c.guest, { name: g.name, penalty: cfg.guest.penalty }),
-    fill(c.singer, { from: a, to: b }),
-    c.reuseSet,
-  ];
-  const money = (text, delta) => ({ kind: 'money', text, delta, alert: false });
-  const event = (text) => ({ kind: 'event', text, delta: null, alert: false });
-  return [
-    money(fill(F.cut, { count: cuts.length, list: cuts.join(F.listSeparator) }), 2.5),
-    money(fill(F.cut, { count: 1, list: cuts[0] }), 1.8),
-    money(fill(F.guestInvited, { name: g.name, what: g.what }), -g.cost),
-    event(fill(F.guestPassed, { name: g.name, what: g.what })),
-    event(fill(F.guestMissed, { name: g.name, what: g.what })),
-    money(fill(F.bookingReleased, { name: a, penalty: 1.3, rest: 2.5 }), -1.3),
-    money(fill(F.orderAdjusted, { count: 8, amount: 10.4, tori: a, ootori: b }), -10.4),
-    money(fill(F.plan, { theme: cfg.plan.themes[0].name, host: cfg.plan.hosts[0].name }), -2),
-  ];
+  const long = D.plain(cfg.singer.stars).map((s) => s.name).sort((a, b) => b.length - a.length)[0];
+  const row = (kind, text, alert) => ({ kind, text, delta: null, alert });
+  const trouble = Object.values(D.plain(cfg.trouble.texts)).map((t) => row('trouble', fill(t, { name: long, before: 99, after: 99 }), true));
+  const momentum = cfg.momentumKinds.map((k) => row('singer', fill(k.text, { name: long, field: cfg.ambient.fieldLabels[k.field], before: 99, after: 99 }), false));
+  const airs = [];
+  for (let seed = 1; seed <= 200; seed += 1) airs.push(row('event', Dopa.plan.yearText(E.create({ seed })), false));
+  return trouble.concat(momentum, airs, [
+    row('event', fill(F.announce, { count: cfg.cast.perTeam * 2 }), false),
+    ...Object.values(D.plain(F.winners)).map((w) => row('event', fill(F.show, { avg: '99.9', winner: w }), false)),
+  ]);
 }
 
 // 通しプレイで出た主な話の行（同じ文は1つ）
