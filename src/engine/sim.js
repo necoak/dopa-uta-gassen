@@ -5,8 +5,10 @@
 // ドパ歌（Dopa.engine）の decide・playRun・many・stats（docs/api.md 9.5節・13.8。T-112。M8 の T-802b で、なくなった場面の決め方を外した）。
 //
 // decide(state, policy)：その state で選ぶ次の操作（actions(state) の1つ。actions が返したオブジェクトそのもの）。乱数を引かない純粋な関数。
-//   いまの1年には選ぶ場面が結果の画面（続けるか勇退するか）しかないので、policy（balanced・popular）でも遊び方（style）でも決め方は同じ。
-//   引き直しの券をどう使うかの3つの policy（none・spend・save）は、抽選の画面と一緒に T-806 で足す
+//   policy（balanced・popular）と遊び方（style）は、どちらも actions の先頭を選ぶ「引き直さない人」（none と同じ）。
+//   引き直し券の使い方で分ける policy は、別の名前の3つ（sim.plays。docs/api.md 13.9。T-806）：
+//     none 引き直さない／spend 歌手ガチャで、あるだけすぐ使う／save 去年目標に届かなかった年だけ、歌手ガチャで、見込みが目標に届くまで使う。
+//   引き直すのは、どちらも上乗せ（lineup の power）のいちばん小さい1組から
 // playRun({ seed, mode, policy })：1プレイを更迭（か打ち切り）まで遊び、RunSummary を返す。年ごとの行（yearRow）は result の phase で
 //   （nextYear・toEnding の前に）作る。測るための読み取りなので state を読んでよい
 
@@ -25,11 +27,23 @@
 
   sim.policies = ['balanced', 'popular'];
 
+  // 引き直し券の使い方の3つ（頭の注。tools/sim.mjs の --plays）
+  sim.plays = ['none', 'spend', 'save'];
+
   // 参考の行で測る遊び方（tools/sim.mjs の「遊び方ごと」）。mainButton は、どの画面でも actions の先頭を選ぶ「主ボタンだけの人」
   sim.styles = ['mainButton'];
 
   // actions の先頭（いちばん先へ進む操作）。結果では nextYear か toEnding が先頭なので、勇退はしない（I4 は続投できる割合を測るため。docs/api.md 9.5節）
-  sim.decide = (state) => U().actions(state)[0] || null;
+  // spend・save は、歌手ガチャで引き直すあいだだけ、先頭のかわりに redraw。決めるのに見るのは、画面に出る view だけ
+  sim.decide = function (state, policy) {
+    const acts = U().actions(state);
+    const redraws = state.phase === 'cast' && (policy === 'spend' || policy === 'save') ? acts.filter((a) => a.type === 'redraw') : [];
+    if (!redraws.length) return acts[0] || null;
+    const { missStreak, lineup } = U().view(state);
+    if (policy === 'save' && !(missStreak > 0 && lineup.forecast.average < lineup.forecast.target)) return acts[0];
+    const power = redraws.map((a) => lineup.rows[a.at].power);
+    return redraws[power.indexOf(Math.min(...power))];
+  };
 
   // 年ごとの行（docs/api.md 9.5節の yearRow）。result の phase で、nextYear・toEnding の前に作る。読むだけで、乱数を引かない。
   // M8（T-802b）：なくなった仕組みの値は、0 で埋めずにキーごと外した（D-109 (1)）
@@ -47,6 +61,7 @@
       rivalDiff: j.rivalDiff,
       rank: j.rank,
       seconds: U().yearSeconds(state),
+      tickets: state.tickets, // T-806：この年の結果のあとに残った引き直し券
       // T-151（D-042）：その年の result の canRetire（2つの AI は勇退しないので、選べた年も nextYear で続ける）
       canRetire: !!j.canRetire,
       // T-602・T-617：その年の顔ぶれの人数（引退とデビューは nextYear なので、年の始めと同じ）、ジャンルごとの人数（config.genres の並び）、名物歌手の人数
@@ -102,7 +117,7 @@
       if (res.events.some((ev) => ev.type === 'rejected')) ended = 'cap';
       state = res.state;
     }
-    return { seed: options.seed, mode, policy, years: yearRows.length, ended, yearRows };
+    return { seed: options.seed, mode, policy, years: yearRows.length, ended, tickets: state.tickets, yearRows };
   };
 
   const utaMany = function (options) {

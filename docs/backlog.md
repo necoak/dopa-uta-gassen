@@ -148,8 +148,8 @@
 | T-803 | 旧の画面を外す。残る画面から予算・声がけの欄をなくす | dev-ui | 完了 |
 | T-804 | 古い通しテスト・検査・qa の道具を片付ける | qa | 完了 |
 | T-805 | 歌手の珍しさ・特殊能力・ポジション・約50人と、本番へのつなぎ | dev-engine | 完了 |
-| T-806 | 5つの抽選・引き直し券・保存・3つの遊び方・仮の値 | dev-engine | 作業中 |
-| T-807 | 5つの抽選の画面の骨組み（一覧とボタンだけ。ここで1年が通しで遊べる） | dev-ui | 未着手 |
+| T-806 | 5つの抽選・引き直し券・保存・3つの遊び方・仮の値 | dev-engine | 完了 |
+| T-807 | 5つの抽選の画面の骨組み（一覧とボタンだけ。ここで1年が通しで遊べる） | dev-ui | 作業中 |
 | T-808 | 企画とスポンサーのルーレット | dev-ui | 未着手 |
 | T-809 | 歌手の8連と、8行のリスト | dev-ui | 未着手 |
 | T-810 | 司会・演出とゲストのガチャ、本番と結果のつながり、あそびかた | dev-ui | 未着手 |
@@ -359,6 +359,7 @@ I6・I7 の数と「10枚」は PM の仮。I7 は、枯れた年と余った年
 | H-081 | 回571 qa の気づき。(1) **dev-engine**：保存の `singers[N].id`・`singers[N].genre`・`farewells` が壊れていると、`resume` が読み込み、途中で例外になる（前から）。歌手の `genre` が知らない値の保存でも、本番の曲で例外になる（回576）。読まないようにする。(2) **dev-engine**：`tests/engine/plan-t722.test.mjs` (1) のシードを探す `while` に上限を付ける。(3) `tools/sim.mjs` の「前借りした年」の行は T-815 で消す |
 | H-082 | **qa**：`docs/qa/` の fx-check（rfx）。(1) **T-811 で**：real（タップ前は音が鳴らない・効果音の長さ）と year（知らせの止める・早送り・飛ばす・離れる）を新しい画面に付け替える。A をユーザーに出す前に（PO、2026-12-27）。(2) D で：消えた画面の節を消し、rfx・rmin の回の構成と tap-count の頭の表を直す |
 | H-083 | **dev-engine（B か C）**：長く続けると SSR が名物歌手の4人に固定される（回580 qa。D-116）。SR が SSR に上がる道か、新人の SSR を足す。N も40年以降は平均 約4.5人まで減る |
+| H-084 | **pm（A を出す前に）**：`docs/api.md` を実装に合わせる：`choices.theme`、表の置き場所（`config.plan`・`config.gacha`）、`rules`、`drawn`・`ticketsChanged`・`oddsTable`・`tiles` の形、`extraItems` の新しい kind、`performed.luck`、`singers[]` の `rarity`・`ability`、`actBoost`・`programItems`、`ambient.singerWeight`、`farewell.keep`、`Dopa.sim.plays`、13.7 の裏番組（D-110） |
 
 ## M0 準備（完了 2026-12-12）
 

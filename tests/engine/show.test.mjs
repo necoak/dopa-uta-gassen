@@ -12,6 +12,7 @@ import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 const { loadEngine } = require('../helpers/engine.js');
+const { withChoices } = require('../helpers/choices.js');
 
 // T-805（D-108 (4)・D-111 (1)）：人気・話題の傾きと取りこぼしの強さは、区切りA の config では 0（式は残してある）。このファイルは残した式を見るので、
 // どのエンジンにも T-805 の前の値を入れる（config の値が 0 であることは config.test.js が見る）。1組ごとの上乗せ（actBoost）は本物のまま
@@ -50,6 +51,9 @@ function quiet(c) {
   c.trouble.light.prob = 0;
 }
 const QUIET = engineWith(quiet);
+
+// 抽選で決まったもの（企画・司会・演出・約束の効き目。T-806）を外した写し。式を1つずつ見る項目で使う
+const bare = (s) => withChoices(s, null, null);
 
 // 出来を1つに決めたエンジン
 function forced(grade) {
@@ -158,7 +162,7 @@ test('show に入るとき：showStarted { slots（曲順のとおり。時刻�
     const n = s.order.length;
     assert.deepEqual(plain(s.order.slice().sort()), plain(s.cast.map((c) => c.id).sort()), '出場者がちょうど1回ずつ');
     assert.deepEqual(plain(started.slots), plain(s.order.map((id, i) => ({ singerId: id, team: teamOf(s, id), time: times(n)[i] }))));
-    assert.deepEqual(plain(started.extras), plain(Dopa.show.extraItems(s).map((x) => ({ kind: x.kind, id: null }))));
+    assert.deepEqual(plain(started.extras), plain(Dopa.show.extraItems(s).map((x) => ({ kind: x.kind, id: x.kind === 'host' ? s.choices.host : null }))));
     const v = U.view(s).show;
     // guestAt・featureIndex・featureFit は T-802b でなくなった。winner・winnerLabel は T-502（(o1)。歌い終える前は null）、avg は T-729（H-079 (3)）
     assert.deepEqual(Object.keys(v), ['index', 'total', 'slots', 'scores', 'curve', 'rating', 'rivals', 'extras', 'extraItems', 'done', 'toriIndex', 'ootoriIndex', 'winner', 'winnerLabel', 'avg']);
@@ -189,10 +193,10 @@ test('show に入るとき：showStarted { slots（曲順のとおり。時刻�
     assert.equal(v.extras.length, started.extras.length); // 1つの印に1つの文
     assert.deepEqual(plain(U.actions(s)), [{ type: 'perform' }]);
     // 司会のいる年の extras：いちばん前に司会（id つき）
-    const hosted = patched(s, (x) => (x.choices.host = config.plan.hosts[0].id));
+    const hosted = withChoices(s, null, 'pop'); // 番組全体に効く司会
     const keys = plain(Dopa.show.extraKeys(hosted));
-    assert.deepEqual(keys[0], { kind: 'host', id: config.plan.hosts[0].id });
-    assert.deepEqual(keys.slice(1), plain(started.extras));
+    assert.deepEqual(keys.slice(0, 2), [{ kind: 'host', id: 'pop' }, { kind: 'hostAll', id: null }]);
+    assert.deepEqual(keys.slice(2), plain(Dopa.show.extraKeys(bare(s))));
     assert.equal(Dopa.show.extraItems(hosted).length, keys.length);
   }
 });
@@ -267,7 +271,8 @@ test('perform：出場者の数だけ。performed の中身（docs/api.md 6節�
     assert.equal(v.rating, last.ratingAfter);
     const r = U.apply(done, { type: 'proceed' });
     // T-109 から、show の proceed は eventClosed → fed → yearJudged（docs/api.md 6節の並び）
-    assert.deepEqual(plain(r.events.map((e) => e.type)), ['eventClosed', 'fed', 'yearJudged']);
+    // T-806 から、目標に届いた年は引き直し券（ticketsChanged）が続く
+    assert.deepEqual(plain(r.events.map((e) => e.type)), ['eventClosed', 'fed', 'yearJudged'].concat(r.state.judged.met ? ['ticketsChanged'] : []));
     assert.equal(r.events[0].key, 'show');
     assert.equal(r.events[0].next, 'result');
     assert.equal(r.events[0].summary, config.feedTexts.show.replace('{avg}', String(ended.avgRating)).replace('{winner}', config.feedTexts.winners[ended.winner]));
@@ -447,7 +452,7 @@ test('同じ顔ぶれで出来がよいほど視聴率が上がる（出来を1�
 });
 
 test('接戦ボーナス：後半ほど、得点差が小さいほど大きい。そのぶん全部の点が上がる（同じ出来・同じ組で、得点だけ書き換えて比べる）', () => {
-  const s = toPhase('show', 29);
+  const s = bare(toPhase('show', 29));
   const n = s.show.total;
   let late = s;
   for (let i = 0; i < n - 1; i += 1) late = FORCED.normal.engine.apply(late, { type: 'perform' }).state;
@@ -482,7 +487,7 @@ test('接戦ボーナス：後半ほど、得点差が小さいほど大きい�
 
 // 宿題 H-013 (1)：接戦ボーナスの「後半ほど」の重み (i+1)/n を外すと落ちるテスト。この組のあとの得点差が同じ（0）で、組の番号だけを変えて比べる
 test('接戦ボーナスの後半の重み：この組のあとの得点差が同じなら、ボーナスは range × per ×（組の番号 ＋ 1）÷ 出場者の数（前の組ほど小さい）', () => {
-  const s = toPhase('show', 29);
+  const s = bare(toPhase('show', 29));
   const n = s.show.total;
   const pts = config.show.grade.points.normal;
   const { range, per } = config.show.close;
@@ -578,16 +583,23 @@ test('lateGain：土台の上がりを0にしても、同じ歌手・同じ出�
   for (const p of zf.curve.concat(zl.curve)) assert.ok(near(p.us, v0, 1e-9), `${p.minute}：${p.us} と ${v0}`);
 });
 
-test('司会の上乗せは全部の点に乗る。世代に強い司会はその世代の数字に乗る', () => {
+const RATING_RULE = { kind: 'rating', value: 1.5 };
+const GENS_RULE = { kind: 'gens', value: 2.5, gens: ['g50', 'g60', 'g70'] };
+test('決まり rating は全部の点に乗る。gens はその世代の数字に乗る（どちらも取りこぼしの係数の前。いまの表にはないので、足場の司会に持たせる）', () => {
   const s = toPhase('show', 35);
-  const host = (id) => runShow(FORCED.normal.engine, patched(s, (x) => (x.choices.host = id))).performed;
+  const E = engineWith((c) => {
+    quiet(c);
+    for (const g of c.grades) g.prob = g.key === 'normal' ? 1 : 0;
+    const rules = (id, r) => (c.plan.hosts.find((h) => h.id === id).rules = [r]);
+    rules('big', RATING_RULE);
+    rules('actress', GENS_RULE);
+  }).engine;
+  const host = (id) => runShow(E, withChoices(s, null, id)).performed;
   const big = host('big');
   const ana = host('ana');
-  const boost = (id) => config.plan.hosts.find((h) => h.id === id).rules[0].value;
-  ana.forEach((e, i) => e.curve.forEach((p, k) => assert.ok(near(big[i].curve[k].us - p.us, boost('big') * sf(s), 0.11))));
+  ana.forEach((e, i) => e.curve.forEach((p, k) => assert.ok(near(big[i].curve[k].us - p.us, RATING_RULE.value * sf(s), 0.11))));
   // 世代に強い司会（T-721。前の期待：テーマ）：その世代の数字に value を足す（自局の数字は世代の重みの分だけ上がる）
-  const rule = config.plan.hosts.find((h) => h.id === 'actress').rules[0];
-  const w = rule.gens.reduce((a, g) => a + rule.value * config.show.generationWeights[g], 0);
+  const w = GENS_RULE.gens.reduce((a, g) => a + GENS_RULE.value * config.show.generationWeights[g], 0);
   const t1 = host('actress');
   const t0 = ana;
   t1.forEach((e, i) => e.curve.forEach((p, k) => assert.ok(near(p.us - t0[i].curve[k].us, w * sf(s), 0.11))));
@@ -679,20 +691,19 @@ test('後半ほど見ている人が多い：同じ歌手・同じ出来でも�
 // 乱数の順（本番に入るときは引かない。perform は1つ）
 // ---------------------------------------------------------------------------
 
-test('乱数の順：本番に入るときは乱数を引かない（勝手に起きるものと勢い・人気の抽選も止めたエンジンで、年の始めから本番まで state.rng が変わらない）', () => {
+test('乱数の順：本番に入るときは乱数を引かない（勝手に起きるものと勢い・人気の抽選も止めたエンジンで、抽選の draw のほかは、年の始めから本番まで state.rng が変わらない）', () => {
   const Z = engineWith((c) => {
     quiet(c);
     c.ambient.prob = 0;
   }).engine;
   for (const seed of [45, 46]) {
     let s = Z.create({ seed });
-    const rng = s.rng;
     let shows = 0;
     s = play(Z, s, {
       stop: (x) => x.phase === 'show',
       onStep: (b, a, r) => {
         if (r.events.some((e) => e.type === 'showStarted')) shows += 1;
-        assert.equal(r.state.rng, rng, `${b.phase} ${a.type}`);
+        assert.equal(r.state.rng === b.rng, a.type !== 'draw', `${b.phase} ${a.type}`);
       },
     });
     assert.equal(shows, 1);

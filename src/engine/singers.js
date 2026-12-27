@@ -514,15 +514,19 @@
   // 特殊能力の view（docs/api.md 13.6）：{ key, label, text }。能力のない歌手（N）は null。text の {…} は effect の数で埋める（下がる数は、符号なしで書く）
   singers.abilityView = function (s) {
     const a = singers.abilityOf(s);
-    if (!a) return null;
+    return a ? singers.abilityText(a) : null;
+  };
+  // 能力（config.gacha.abilities の1行）の { key, label, text }
+  singers.abilityText = function (a) {
     const { luck, ...flat } = a.effect;
     const vars = luck ? { hit: luck.hit, miss: Math.abs(luck.miss), pct: Math.round(luck.prob * 100), rest: Math.round((1 - luck.prob) * 100) } : flat;
     return { key: a.key, label: a.label, text: Dopa.calendar.fill(a.text, vars) };
   };
 
-  // 相手 who（{ genres?, tiers? }。config.plan の企画と決まりの who）に当てはまるか：genres にジャンルが入るか、tiers に格が入る
+  // 相手 who（{ genres?, tiers?, below? }。config.plan の企画と決まり、スポンサーの約束の who）に当てはまるか：genres にジャンルが入るか、tiers に格が入るか、
+  // 珍しさが below に届かないか（どれか1つ）
   singers.fits = function (s, who) {
-    return (who.genres || []).includes(s.genre) || (who.tiers || []).includes(singers.tierOf(s.appearances));
+    return (who.genres || []).includes(s.genre) || (who.tiers || []).includes(singers.tierOf(s.appearances)) || (!!who.below && !Dopa.gacha.isAtLeast(singers.rarityOf(s), who.below));
   };
 
   // 今年の企画に合うか（11.2 (q4)・12.10）。theme は config.plan.themes の1つか null。null と、相手（who）のない企画はだれも合わない

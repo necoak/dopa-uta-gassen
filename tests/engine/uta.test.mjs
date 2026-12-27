@@ -16,8 +16,9 @@ const config = structuredClone(Dopa.config);
 const plain = (v) => JSON.parse(JSON.stringify(v));
 
 const LAST = 274; // docs/api.md 3節「暦」
-// docs/api.md 13.1。T-802b から、画面が開く予定のイベントは本番だけ（前の期待：11）。キーは、開く phase（eventOpened.key）と同じ名前
-const EVENT_ORDER = ['show'];
+// docs/api.md 13.1。画面が開く予定のイベントは、抽選の5つと本番（T-806。T-802b では本番だけ）。キーは、開く phase（eventOpened.key）と同じ名前
+const DRAWS = ['plan', 'sponsor', 'host', 'cast', 'stage'];
+const EVENT_ORDER = DRAWS.concat('show');
 const FEED_KINDS = ['month', 'world', 'singer', 'event', 'trouble']; // docs/api.md 3節
 const d = (month, day) => C.dayIndex({ month, day });
 const dateOfKey = (key) => C.dayIndex(config.calendar.eventDates[key]);
@@ -94,11 +95,11 @@ test('create：顔ぶれは T-102 の関数（Dopa.singers）でシードから�
 // 完了条件2・3・9：advance、予定のイベントの順と日付、本番、次の年
 // ---------------------------------------------------------------------------
 
-test('1年：先頭の操作だけで進めると、予定のイベントは本番だけで、12月31日に show が開く（showStarted が最後）', () => {
+test('1年：先頭の操作だけで進めると、抽選の5つがその日付で順に開き、12月31日に show が開く（showStarted が最後）', () => {
   for (const seed of [1, 2, 3, 77, 'x']) {
     const { all } = playYear(seed);
     const opened = all.flatMap((step) => step.events.filter((e) => e.type === 'eventOpened'));
-    assert.deepEqual(plain(opened), [{ type: 'eventOpened', key: 'show', day: LAST, random: false, detail: null }], `seed ${seed}`);
+    assert.deepEqual(plain(opened), EVENT_ORDER.map((key) => ({ type: 'eventOpened', key, day: dateOfKey(key), random: false, detail: null })), `seed ${seed}`);
     const showStep = all.find((s) => s.events.some((e) => e.type === 'showStarted'));
     const types = showStep.events.map((e) => e.type);
     assert.equal(types[types.length - 1], 'showStarted', 'showStarted は最後');
@@ -116,7 +117,7 @@ test('1年：イベントが開いたら、その phase に入って止まる（
     seen += 1;
     assert.equal(step.after.phase, open.key);
     assert.equal(step.after.day, open.day, '開いた日で止まる');
-    assert.deepEqual(plain(U.actions(step.after)), [{ type: 'perform' }]);
+    assert.deepEqual(plain(U.actions(step.after)), [{ type: open.key === 'show' ? 'perform' : 'draw' }]);
     const r = U.apply(step.after, { type: 'advance' });
     assert.equal(r.events[0].type, 'rejected');
     assert.equal(r.state, step.after);
@@ -124,18 +125,23 @@ test('1年：イベントが開いたら、その phase に入って止まる（
   assert.equal(seen, EVENT_ORDER.length);
 });
 
-test('1年：本番は proceed で閉じて（eventClosed → fed → yearJudged）result、nextYear で2年目の4月1日', () => {
+test('1年：抽選は proceed で閉じて（eventClosed → fed）次の抽選へ直に進む。本番は proceed で閉じて（eventClosed → fed → yearJudged）result、nextYear で2年目の4月1日', () => {
   const { all, end } = playYear(4);
   const closes = all.filter((step) => step.action.type === 'proceed');
   assert.deepEqual(plain(closes.map((step) => step.before.phase)), EVENT_ORDER);
-  for (const step of closes) {
-    assert.deepEqual(plain(step.events.map((e) => e.type)), ['eventClosed', 'fed', 'yearJudged']);
+  closes.forEach((step, i) => {
+    const key = EVENT_ORDER[i];
+    const next = [...DRAWS.slice(1), 'year', 'result'][i]; // 抽選のあいだは year に戻らない（13.1）
+    // 本番のあとは判定と、目標に届いた年だけ引き直し券（13.5）。抽選のあとは、次の抽選が開く
+    const after = key === 'show' ? ['yearJudged'].concat(step.after.judged.met ? ['ticketsChanged'] : []) : next === 'year' ? [] : ['eventOpened'];
+    assert.deepEqual(plain(step.events.map((e) => e.type)), ['eventClosed', 'fed', ...after]);
     const [closed, fed] = step.events;
-    assert.deepEqual([closed.key, closed.next, step.after.phase], ['show', 'result', 'result']);
+    assert.deepEqual([closed.key, closed.next, step.after.phase], [key, next, next]);
     assert.ok(typeof closed.summary === 'string' && closed.summary.length > 0);
     assert.equal(fed.items.length, 1);
     assert.equal(fed.items[0].text, closed.summary, 'fed にも同じ行');
-  }
+    assert.equal(fed.items[0].day, step.before.day, '閉じた日の行');
+  });
   const resultStep = all.find((s) => s.before.phase === 'result');
   assert.deepEqual(plain(U.actions(resultStep.before)), [{ type: 'nextYear' }]);
   // T-110：新人がいれば yearStarted に続けて debuted（docs/api.md 6節の並び）
@@ -150,7 +156,7 @@ test('1年：本番は proceed で閉じて（eventClosed → fed → yearJudged
   assert.equal(end.day, 0);
   const v = U.view(end);
   assert.deepEqual(plain(v.feed), [], '履歴は空');
-  assert.equal(v.next.key, 'show');
+  assert.equal(v.next.key, DRAWS[0]);
   // 顔ぶれは年をまたいで残る（T-110 から、出場回数・数値は育ち、新人が加わる。2年目の始めは引退がない（1年目にほのめかしがない）ので、去年の全員がいる）
   const ids = end.singers.map((x) => x.id);
   for (const x of resultStep.before.singers) assert.ok(ids.includes(x.id), `${x.id} が残る`);
@@ -172,7 +178,7 @@ test('何年も：毎年、予定のイベントが同じ順で開く（3年）'
   assert.deepEqual(got, { 1: EVENT_ORDER, 2: EVENT_ORDER, 3: EVENT_ORDER });
 });
 
-test('歩み：月ごとは4月〜出場歌手の発表の日、週ごとは発表の翌日〜12月24日、日ごとは12月25日〜31日。月ごとの1歩は月をまたがない', () => {
+test('歩み：月ごとは4月〜出場歌手の発表の日、週ごとは発表の翌日〜12月24日、日ごとは12月25日〜31日。月ごとの1歩は、最初の抽選へ飛ぶ1歩のほかは月をまたがない', () => {
   const { all, end } = playYear(14);
   const count = { month: 0, week: 0, day: 0 };
   for (const step of all) {
@@ -184,7 +190,9 @@ test('歩み：月ごとは4月〜出場歌手の発表の日、週ごとは発�
     assert.equal(adv.to, step.after.day);
     assert.ok(adv.to > adv.from);
     assert.equal(adv.period, C.periodOf(adv.from + 1));
-    if (adv.period === 'month') {
+    if (adv.from === 0) {
+      assert.deepEqual([adv.period, adv.to], ['month', dateOfKey(DRAWS[0])], '4月1日の1歩は、最初の抽選の日へ飛ぶ（13.1）');
+    } else if (adv.period === 'month') {
       assert.ok(adv.to <= ANNOUNCE, `月ごとの歩みが発表の日を越えた ${adv.from}→${adv.to}`);
       assert.equal(C.dateOf(adv.from + 1).monthIndex, C.dateOf(adv.to).monthIndex, '月をまたがない');
     } else if (adv.period === 'week') {
@@ -195,15 +203,8 @@ test('歩み：月ごとは4月〜出場歌手の発表の日、週ごとは発�
       assert.equal(adv.to - adv.from, 1);
     }
   }
-  // 月ごとは月ごとに1歩（予定のイベントで止まれば、その分だけ増える）。週ごとと日ごとは日数から決まる
-  const monthEvents = EVENT_ORDER.filter((k) => dateOfKey(k) <= ANNOUNCE);
-  const monthsTouched = C.dateOf(ANNOUNCE).monthIndex + 1;
-  const eventsMidMonth = monthEvents.filter((k) => {
-    const day = dateOfKey(k);
-    const t = C.dateOf(day);
-    return day !== ANNOUNCE && day !== C.monthStarts()[t.monthIndex] + config.calendar.months[t.monthIndex].days - 1;
-  }).length;
-  assert.equal(count.month, monthsTouched + eventsMidMonth, '月ごとの歩みの数');
+  // 月ごとは、4月1日の1歩と、最後の抽選のあとの月ごとに1歩。週ごとと日ごとは日数から決まる
+  assert.equal(count.month, 1 + C.dateOf(ANNOUNCE).monthIndex - C.dateOf(dateOfKey(DRAWS[4])).monthIndex + 1, '月ごとの歩みの数');
   assert.equal(count.day, LAST - DEC24, '日ごとの歩みの数（12月25日〜31日）');
   assert.equal(count.week, Math.ceil((DEC24 - ANNOUNCE) / 7), '週ごとの歩みの数');
   assert.deepEqual(plain(end.counts), plain(U.create({ seed: 14 }).counts), '次の年で数は0に戻る');
@@ -331,9 +332,11 @@ test('view：共通の項目（date・period・daysLeft・months・next・hot・
     const s = step.after;
     const v = U.view(s);
     for (const k of ['phase', 'version', 'mode', 'modeLabel', 'year', 'target', 'missStreak', 'teams', 'generations', 'singers',
-      'date', 'period', 'daysLeft', 'months', 'next', 'hot', 'feed', 'policy', 'air', 'planHistory', 'show', 'result', 'ending', 'notice']) assert.ok(k in v, k);
+      'tickets', 'steps', 'draw', 'wheel', 'tiles', 'lineup', 'oddsTable', 'date', 'period', 'daysLeft', 'months', 'next', 'hot', 'feed', 'policy', 'air', 'planHistory', 'show', 'result', 'ending', 'notice']) assert.ok(k in v, k);
     for (const k of nulls) assert.equal(v[k], null, k);
     for (const k of own) assert.equal(v[k] === null, s.phase !== k, k);
+    // 抽選の項目（13.6）：steps・draw・oddsTable は抽選の5つ、wheel・tiles・lineup はその中の2つずつ
+    for (const [k, on] of [['steps', DRAWS], ['draw', DRAWS], ['oddsTable', DRAWS], ['wheel', ['plan', 'sponsor']], ['tiles', ['host', 'stage']], ['lineup', ['cast', 'stage']]]) assert.equal(v[k] === null, !on.includes(s.phase), `${s.phase} の ${k}`);
     const t = C.dateOf(s.day);
     assert.deepEqual(plain(v.date), { day: s.day, month: t.month, dayOfMonth: t.dayOfMonth, label: C.dateLabel(s.day), weekLabel: C.weekLabel(s.day) });
     const pk = C.periodOf(Math.min(s.day + 1, LAST));
@@ -357,7 +360,7 @@ test('view：共通の項目（date・period・daysLeft・months・next・hot・
     // 顔ぶれは人気の高い順（暫定）。T-102 の singer の形
     assert.equal(v.singers.length, s.singers.length);
     for (let i = 1; i < v.singers.length; i += 1) assert.ok(v.singers[i - 1].popularity >= v.singers[i].popularity);
-    // cast・team は今年の出場者（state.cast。年の始めに決まっている。T-802b）
+    // cast・team は今年の出場者（state.cast。歌手ガチャで決まる。13.4）
     for (const x of v.singers) {
       const c = s.cast.find((y) => y.id === x.id);
       assert.equal(x.cast, !!c, x.id);
@@ -373,7 +376,7 @@ test('view：共通の項目（date・period・daysLeft・months・next・hot・
   assert.deepEqual(plain(v0.generations), plain(config.generations));
   assert.equal(v0.daysLeft, LAST);
   assert.deepEqual(plain(v0.period), { key: 'month', label: '月ごとに進む' });
-  assert.deepEqual(plain(v0.next), { key: 'show', label: config.events.find((e) => e.key === 'show').label, day: LAST, dateLabel: '12月31日', daysUntil: LAST });
+  assert.deepEqual(plain(v0.next), { key: 'plan', label: config.events.find((e) => e.key === 'plan').label, day: dateOfKey('plan'), dateLabel: '5月10日', daysUntil: dateOfKey('plan') });
 });
 
 test('view：週ごと・日ごとの時期の date と period', () => {

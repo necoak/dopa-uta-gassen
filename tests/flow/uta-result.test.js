@@ -21,7 +21,7 @@ function makeRunner(low) {
   function mulberry(a) { return function () { a |= 0; a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
   const fails = [];
   function F(msg, ctx) { if (fails.length < 20) fails.push(msg + ' ' + JSON.stringify(ctx || {})); }
-  const stats = { ranks: { S: 0, A: 0, B: 0, C: 0, D: 0 }, maxYear: 0, missCapViol: 0, years: 0, missYears: 0, fired: 0, warned: 0, retireAppeared: 0, retireTaken: 0, endings: 0 };
+  const stats = { ranks: { S: 0, A: 0, B: 0, C: 0, D: 0 }, maxYear: 0, missCapViol: 0, years: 0, missYears: 0, fired: 0, warned: 0, retireAppeared: 0, retireTaken: 0, endings: 0, wins: 0 };
 const rankIdx = (k)=>C.finalRanks.findIndex(x=>x.key===k);
 function rankExp(diff, met){ let k='D'; for(const r of ['S','A','B','C']){ if(diff>=P.rankBorders[r]){k=r;break;} } if(!met && rankIdx(k)<rankIdx('C')) k='C'; return k; }
 // 1回の歩数の上限（T-118）。実測の最長 841 歩（目標を低くして12年）→ 8000（約 10 倍）。超えたら 'step limit' で失敗する。理由は uta-driver.js の STEP_CAP
@@ -133,7 +133,14 @@ function run(seed, maxYears){
     if (r.events[0] && r.events[0].type==='rejected') { F('rejected action from actions()',{seed,phase:s.phase,a}); return; }
     // yearJudged order check at show proceed
     if (s.phase==='show' && a.type==='proceed') {
-      const t=r.events.map(e=>e.type).join(); if (t!=='eventClosed,fed,yearJudged') F('show proceed events',{seed,t});
+      // 目標に届いた年は、引き直し券が1枚ふえる知らせが続く（17.7。T-806）
+      const t=r.events.map(e=>e.type).join();
+      const win=!!r.state.judged.met;
+      if (t!=='eventClosed,fed,yearJudged'+(win?',ticketsChanged':'')) F('show proceed events',{seed,t,win});
+      if (r.state.tickets!==s.tickets+(win?1:0)) F('win ticket',{seed,before:s.tickets,after:r.state.tickets,win});
+      const tc=r.events.find(e=>e.type==='ticketsChanged');
+      if (tc&&(tc.why!=='win'||tc.before!==s.tickets||tc.after!==s.tickets+1)) F('ticketsChanged',{seed,tc});
+      if (win) stats.wins+=1;
       const yj=r.events[2]; const v=U.view(r.state).result;
       const chkKeys=['avgRating','target','met','rivalTop','rivalDiff','rank','verdict','canRetire'];
       for (const k of chkKeys) if (yj[k]!==v[k]) F('yearJudged vs view '+k,{seed});
@@ -150,11 +157,12 @@ test('結果の通しテスト（本物の config）：目標に届かない年�
   const R = makeRunner(0);
   for (let seed = 1; seed <= 60; seed += 1) R.run(seed, 12);
   assert.deepEqual(R.fails, []);
-  assert.ok(R.stats.fired > 20 && R.stats.warned > 20 && R.stats.missYears > 50, JSON.stringify(R.stats));
+  assert.ok(R.stats.fired > 20 && R.stats.warned > 20 && R.stats.missYears > 50 && R.stats.wins > 0, JSON.stringify(R.stats));
 });
 
 test('結果の通しテスト（目標を低くして長く続ける）：勇退は「在任4年以上・更迭でない・その年に目標に届いた（在任中の最高でなくてよい）」の年にだけ出る（D-042）。何年も続けた年の評価', () => {
-  const R = makeRunner(20);
+  // 足場の1年目の目標。T-806 で抽選の上乗せが入って数字が上がり、20 だと届かない年が4つだけになった（下の「4年以上で届かず警告の年」が3つ）ので 24 にした。確かめる数の下限は同じ
+  const R = makeRunner(24);
   // D-042 の値（企画書6節「在任4年以上で、その年に目標に届いていれば。在任中の最高視聴率でなくてよい」）。config がこれと食い違えば落ちる（式の側が config を読んで一緒に動くため）
   assert.deepEqual({ y: R.P.retireMinYears, best: R.P.retireNeedsBest, met: R.P.retireNeedsMet }, { y: 4, best: false, met: true }, 'config.producer の勇退の値が D-042 と違う');
   for (let seed = 1; seed <= 40; seed += 1) R.run(seed, 12);

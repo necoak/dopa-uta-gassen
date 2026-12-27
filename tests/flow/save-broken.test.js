@@ -350,14 +350,50 @@ const DEEP = {
   'air が {}': { must: true, f: (r) => { r.air = {}; } },
   'air.key が知らないキー': { must: true, f: (r) => { r.air.key = 'zzz'; } },
   'cast に数': { must: true, f: (r) => { r.cast = [5]; } },
-  'cast の team が知らないキー': { must: true, f: (r) => { r.cast[0].team = 'x'; } },
-  'cast の id が顔ぶれにない': { must: true, f: (r) => { r.cast[0].id = 'nobody'; } },
+  // 年の始めの cast は空（T-806。歌手は抽選で決まる）。1行だけ入れた壊れた形にする
+  'cast の team が知らないキー': { must: true, f: (r) => { r.cast = [{ id: r.singers[0].id, team: 'x' }]; } },
+  'cast の id が顔ぶれにない': { must: true, f: (r) => { r.cast = [{ id: 'nobody', team: 'shu' }]; } },
   'target が文字列': { must: true, f: (r) => { r.target = 'x'; } },
   'singers[0].genre が知らないキー': { must: false, f: (r) => { r.singers[0].genre = 'zzz'; } },
   'farewells に null': { must: false, f: (r) => { r.farewells = [null]; } },
   'judged が {}': { must: false, f: (r) => { r.judged = {}; } },
   'show が {}': { must: false, f: (r) => { r.show = {}; } },
 };
+
+// T-806 の抽選のキーの壊れ（年の始めの形でないもの。docs/api.md 13.4・13.8。D-117 (3)）。どれも resume は null（上の「must か数」より厳しい）。
+// 上の DEEP の「守りが要る形の数」に混ぜない（混ぜると、null の数が増えて、その確かめが緩くなる）
+const DRAW_DEEP = {
+  'tickets が -1': (r) => { r.tickets = -1; },
+  'tickets が 1.5': (r) => { r.tickets = 1.5; },
+  'tickets が文字列': (r) => { r.tickets = '3'; },
+  'tickets がない': (r) => { delete r.tickets; },
+  'gacha が {}': (r) => { r.gacha = {}; },
+  'gacha.stage が done': (r) => { r.gacha.stage = 'done'; },
+  'gacha.pity が -1': (r) => { r.gacha.pity = -1; },
+  'gacha.wheel に知らない企画': (r) => { r.gacha.wheel[0] = 'zzz'; },
+  'gacha.wheel に同じ企画が2つ': (r) => { r.gacha.wheel[1] = r.gacha.wheel[0]; },
+  'gacha.festId が顔ぶれにない': (r) => { r.gacha.festId = 'nobody'; },
+  'gacha.seen が空でない': (r) => { r.gacha.seen = [r.singers[0].id]; },
+  'cast が空でない（正しい形の1行）': (r) => { r.cast = [{ id: r.singers[0].id, team: 'shu' }]; },
+  'choices が {}': (r) => { r.choices = {}; },
+  'choices.theme が決まっている': (r) => { r.choices.theme = r.gacha.wheel[0]; },
+  'choices.sponsor が決まっている': (r) => { r.choices.sponsor = 'x'; },
+  'guest が決まっている': (r) => { r.guest = 'x'; },
+};
+
+test('(6b) 抽選のキーが年の始めの形でない run：resume は例外を投げず null', () => {
+  let n = 0;
+  for (const r of REAL_PICK) {
+    assert.ok(resumeSafe(clone(r.run)), `${r.year}年目の始め：壊す前の run が resume できない`);
+    for (const [name, f] of Object.entries(DRAW_DEEP)) {
+      const run = clone(r.run);
+      f(run);
+      assert.equal(resumeSafe(run), null, `${name}（${r.year}年目の始め）`);
+      n += 1;
+    }
+  }
+  assert.ok(n >= Object.keys(DRAW_DEEP).length, `${n}`);
+});
 
 // resume した state を、year は advance・ほかは actions()[0] で ending まで遊ばせる。例外が出たらその文を、遊びきったら null を返す
 function playOutFirst(s0) {

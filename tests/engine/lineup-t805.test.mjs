@@ -10,6 +10,7 @@ import { FORBIDDEN, HIDDEN } from '../../tools/check-words.mjs';
 const require = createRequire(import.meta.url);
 const { loadEngine } = require('../helpers/engine.js');
 const { playYears } = require('../helpers/play-years.js');
+const { withChoices } = require('../helpers/choices.js');
 
 const Dopa = loadEngine();
 const U = Dopa.engine;
@@ -33,10 +34,14 @@ const STAR_RARITY = {
 const singer = (o) => Object.assign({ id: 'sg90', name: '足場', genre: 'y90', appearances: 1, popularity: 50, skill: 55, buzz: 50, stability: 50, reach: [0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5], star: null, ability: null }, o);
 const abilityRow = (key) => G.abilities.find((a) => a.key === key);
 
+// 本番まで。patch は、歌手ガチャで8組が決まったところで state を書き換える。企画・司会・演出・約束の効き目（T-806。draw-t806.test.mjs が見る）は外す
 function toShow(D, seed, patch) {
   let s = D.engine.create({ seed });
-  if (patch) patch((s = plain(s)));
-  for (let i = 0; i < 500 && s.phase !== 'show'; i += 1) s = D.engine.apply(s, D.engine.actions(s)[0]).state;
+  const go = () => (s = D.engine.apply(s, D.engine.actions(s)[0]).state);
+  for (let i = 0; i < 500 && !(s.phase === 'year' && s.day > 0); i += 1) go();
+  s = withChoices(s, null, null);
+  if (patch) patch(s);
+  for (let i = 0; i < 500 && s.phase !== 'show'; i += 1) go();
   assert.equal(s.phase, 'show');
   return s;
 }
@@ -317,7 +322,7 @@ test('(4) 運は state.rng を進めない：同じ8組で、能力の当たり�
 });
 
 test('(4) 本番で歌うまで、当たり外れは view・actions・イベントに出ない：当たりの年と外れの年で、同じ見え方（上乗せは期待値）', () => {
-  // 4組目に「ムラがある」を持たせ、その人の当たり外れだけを決めた2つのエンジンで、同じ年を歩く
+  // 8組が決まったあと、4組目に「ムラがある」を持たせ、その人の当たり外れだけを決めた2つのエンジンで、同じ年を歩く
   let id = null;
   const make = (won) => {
     const D = loadEngine();
@@ -329,7 +334,10 @@ test('(4) 本番で歌うまで、当たり外れは view・actions・イベン�
   let checked = 0;
   for (let seed = 1; seed <= 8; seed += 1) {
     const arm = (s) => Object.assign(s.singers.find((x) => x.id === s.cast[3].id), { star: null, appearances: 1, ability: 'erratic' });
-    let a = plain(win.engine.create({ seed }));
+    let a = win.engine.create({ seed });
+    while (!(a.phase === 'cast' && a.gacha.stage === 'done')) a = win.engine.apply(a, win.engine.actions(a)[0]).state;
+    a = withChoices(a, null, null); // 企画と司会の分は足さない
+    a.gacha.festId = null;
     id = a.cast[3].id;
     arm(a);
     let b = plain(a);
@@ -338,7 +346,7 @@ test('(4) 本番で歌うまで、当たり外れは view・actions・イベン�
       assert.deepEqual(plain(win.engine.view(a)), plain(lose.engine.view(b)), `シード ${seed} ${a.phase} ${a.day}`);
       if (a.phase === 'show') {
         const s = a.singers.find((x) => x.id === id);
-        assert.equal(slot(win.engine.view(a)).boost, r1(6 * RATE[FIT[s.genre][3]] + 4), '期待値（＋12 と −4 の真ん中）');
+        assert.equal(slot(win.engine.view(a)).boost, r1(6 * RATE[FIT[s.genre][3]] + 4 + Dopa.plan.actAdd(a, s, 'bridge')), '期待値（＋12 と −4 の真ん中）');
         checked += 1;
       }
       const act = win.engine.actions(a)[0];

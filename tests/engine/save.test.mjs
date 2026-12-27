@@ -161,7 +161,7 @@ test('T-303 toRun：年の始め（create のあとと nextYear のあと）は 
     assert.equal(json(s), before, 'toRun が state を書き換えた');
     // 写しなので、run を書き換えても state は変わらない（深いところも）
     run.singers[0].popularity = -999;
-    run.cast[0].team = 'x';
+    run.gacha.wheel[0] = 'x';
     assert.equal(json(s), before, 'run と state が中身を分け合っている');
   }
 });
@@ -272,7 +272,7 @@ test('T-303 resume：run とは別のオブジェクトを返し、run を書き
   const after = json(state);
   run.singers[0].name = '書き換え';
   run.rng = 12345;
-  run.cast[0].team = 'x';
+  run.gacha.wheel[0] = 'x';
   assert.equal(json(state), after, 'run と state が中身を分け合っている');
   // resume を何度呼んでも同じ
   assert.equal(json(S.resume(S.toRun(YEAR1))), json(YEAR1));
@@ -464,17 +464,29 @@ const NESTED_BAD = [
   ['counts.opened が文字列', (r) => (r.counts.opened = '0')],
   ['counts.show がない', (r) => delete r.counts.show],
   ['counts.performs が null', (r) => (r.counts.performs = null)],
-  // cast（uta.js の頭の注：[{ id, team }]。年の始めに8組がそろっている）
-  ['cast の中が数（H-043 (4)）', (r) => (r.cast[0] = 1)],
-  ['cast の中が null', (r) => (r.cast[0] = null)],
-  ['cast の中が文字列', (r) => (r.cast[0] = r.cast[0].id)],
-  ['cast の中の id が数', (r) => (r.cast[0].id = 1)],
-  ['cast の中に id がない', (r) => delete r.cast[0].id],
-  ['cast の中に team がない', (r) => delete r.cast[0].team],
-  ['cast の中の team が知らない組', (r) => (r.cast[0].team = 'kin')],
-  ['cast が空', (r) => (r.cast = [])],
-  ['cast が1組足りない', (r) => r.cast.pop()],
-  // choices（{ theme, host }。どちらも文字列か null）・air（{ key }）・lastPlan（{ theme } か null）：plan.js の頭の注
+  // 抽選（draws.js の頭の注。T-806）：年の始めは、券（0以上の整数）・天井の数え・企画ルーレットの並び・夏フェス1位だけがあり、決まったものはまだない
+  ['tickets が負', (r) => (r.tickets = -1)],
+  ['tickets が整数でない', (r) => (r.tickets = 1.5)],
+  ['gacha が {}', (r) => (r.gacha = {})],
+  ['gacha.stage が done', (r) => (r.gacha.stage = 'done')],
+  ['gacha.pity が負', (r) => (r.gacha.pity = -1)],
+  ['gacha.pity が文字列', (r) => (r.gacha.pity = '0')],
+  ['gacha.wheel がない', (r) => delete r.gacha.wheel],
+  ['gacha.wheel が1つ足りない', (r) => r.gacha.wheel.pop()],
+  ['gacha.wheel が重なる', (r) => (r.gacha.wheel[1] = r.gacha.wheel[0])],
+  ['gacha.wheel に知らない企画', (r) => (r.gacha.wheel[0] = 'x')],
+  ['gacha.festId が顔ぶれにいない', (r) => (r.gacha.festId = 'nobody')],
+  ['gacha.seen が空でない', (r) => (r.gacha.seen = [r.singers[0].id])],
+  ['gacha.seen がない', (r) => delete r.gacha.seen],
+  ['guest がある', (r) => (r.guest = 'legend')],
+  ['choices.stage が空の配列', (r) => (r.choices.stage = [])],
+  ['choices.sponsor がない', (r) => delete r.choices.sponsor],
+  ['choices.theme が決まっている', (r) => (r.choices.theme = config.plan.themes[0].id)],
+  ['cast の中が数（H-043 (4)）', (r) => (r.cast = [1])],
+  ['cast の中が null', (r) => (r.cast = [null])],
+  ['cast の中が文字列', (r) => (r.cast = [r.singers[0].id])],
+  ['cast に歌手がいる（歌手ガチャで決まる。13.4）', (r) => (r.cast = [{ id: r.singers[0].id, team: 'shu' }])],
+  // choices（{ theme, sponsor, host, stage }。年の始めはどれも null）・air（{ key }）・lastPlan（{ theme } か null）：plan.js の頭の注
   ['choices が {}', (r) => (r.choices = {})],
   ['choices.theme が数', (r) => (r.choices.theme = 5)],
   ['choices.host が配列', (r) => (r.choices.host = [])],
@@ -519,16 +531,17 @@ test('T-409 resume：入れ子の検査が見る counts のキーは create の 
   }
 });
 
-test('T-409 resume：入れ子が正しい形なら、空でなくても読める（年の途中の本物の counts・cast と、決まった choices・lastPlan の形を年の始めの run に入れても null にしない）', () => {
+test('T-409 resume：入れ子が正しい形なら、空でなくても読める（年の途中の本物の counts と、使った券・天井の数え・lastPlan を年の始めの run に入れても null にしない）', () => {
   const mid = RT_PLAY.find((s) => s.phase === 'result');
   assert.ok(mid && mid.cast.length > 0 && mid.counts.steps.month > 0 && mid.counts.performs > 0, '足場：中身が空');
   const grafts = [
     ['counts', (r) => (r.counts = plain(mid.counts))],
-    ['cast', (r) => (r.cast = plain(mid.cast))],
-    ['choices', (r) => (r.choices = { theme: config.plan.themes[0].id, host: config.plan.hosts[0].id })],
+    ['tickets', (r) => (r.tickets = 0)],
+    ['gacha.pity', (r) => (r.gacha.pity = 4)],
+    ['gacha.festId', (r) => (r.gacha.festId = null)],
     ['lastPlan', (r) => (r.lastPlan = { theme: config.plan.themes[0].id })],
     ['余分なキー', (r) => {
-      r.cast[0].extra = [1];
+      r.gacha.extra = [1];
       r.counts.steps.extra = 3;
     }],
   ];

@@ -159,3 +159,44 @@ test('デビューした歌手の名前と、何年も続けた遊びの履歴�
   assert.ok(feedLines >= 1000, `見た履歴の行 ${feedLines}`);
   assert.ok(strings >= 800, `見た文字列の種類 ${strings}`);
 });
+
+test('17.7 抽選の画面の文字列（引いたあと・引き直したあと・券が足りないとき・確率のシート）：禁止語にも画面に出さない語にも当たらず、埋め残しがない', async () => {
+  // 上の通しの確かめは、局面が変わるときの view しか見ないので、引いた結果（同じ局面のまま出る）はここで見る（T-806）
+  const det = await getDetector();
+  const { Dopa, E } = D.load();
+  Dopa.config.producer.targetStart = 12;
+  const bad = [];
+  const seen = new Set();
+  const see = (value, where) => {
+    for (const text of D.collectStrings(value, [])) {
+      if (seen.has(text)) continue;
+      seen.add(text);
+      for (const hit of det.scan(text)) bad.push(`${where}：${hit}`);
+      if (/[{}]|undefined|\bnull\b|NaN/.test(text)) bad.push(`${where}：埋め残し「${text}」`);
+    }
+  };
+  const drawnOf = {};
+  let noTickets = 0;
+  for (let seed = 1; seed <= 60; seed += 1) {
+    const rnd = D.mulberry32(seed);
+    let s = E.create({ seed });
+    for (let i = 0; i < D.STEP_CAP_LONG && s.year <= 4; i += 1) {
+      const acts = E.actions(s);
+      if (!acts.length) break;
+      const re = acts.filter((a) => a.type === 'redraw');
+      // 引き直せるかぎり、よく引き直す（券が尽きた言葉も出る）。勇退はしない
+      const a = re.length && rnd() < 0.7 ? re[Math.floor(rnd() * re.length)] : acts[0];
+      const r = E.apply(s, a);
+      s = r.state;
+      if (a.type !== 'draw' && a.type !== 'redraw') continue;
+      drawnOf[s.phase] = (drawnOf[s.phase] || 0) + 1;
+      const v = E.view(s);
+      for (const key of ['steps', 'draw', 'wheel', 'tiles', 'lineup', 'oddsTable', 'policy']) see(v[key], `seed ${seed} ${s.phase} view.${key}`);
+      if (v.draw.redraw.why) noTickets += 1;
+    }
+    for (const line of s.feed) see(line.text, `seed ${seed} 年表`);
+  }
+  assert.deepEqual(bad.slice(0, 10), []);
+  assert.deepEqual(Object.keys(drawnOf).sort(), ['cast', 'host', 'plan', 'sponsor', 'stage']);
+  assert.ok(noTickets >= 20 && seen.size >= 400, `引き直せない理由を見た回数 ${noTickets}・文字列 ${seen.size}`);
+});

@@ -34,7 +34,10 @@
   //   pity  … 天井：引き直しの times 回目までに、floor 以上が必ず1回出る。floor は8連の「1組確定」にも使う
   //   power … 珍しさごとの力（その組の時間に足す視聴率のもと。%ポイント）
   //   fit   … 向きの倍率（0 △・1 ○・2 ◎ の順）
-  //   pickup.power … 夏フェス1位（state.gacha.festId）の歌手の時間に足す分（%ポイント）
+  //   tickets … 引き直し券（通算。state.tickets）：start 1年目の初めの枚数、win 目標に届いた年にふえる枚数。ほかにふえるのは、スポンサー（sponsors の tickets）と能力（effect の tickets）
+  //   steps … 1年の6段の名前（view の steps）。show のほかの5つが抽選で、キーは phase・events と同じ
+  //   wheelSize … 企画ルーレットに載る数。今年の空気に合う企画（plan.airs の themes）を先に入れ、残りはくじ
+  //   pickup … 夏フェス1位（state.gacha.festId。珍しさ floor 以上の歌手から年ごとに1人）：weight 同じ珍しさの中での出やすさ（倍）、power その歌手の時間に足す分（%ポイント）
   //   positions … 歌う順の8つの場所。label・note（短い説明）・text（ポジションの見方の文）。weight 力に掛ける重み。
   //     good（◎）・bad（△）は歌手の決まり（null はだれも当たらない）で、どちらでもなければ ○。good を先に見る。
   //     決まり { genres このジャンル、minAppearances・maxAppearances 出場回数の下限・上限、below この珍しさに届かない人だけ、label 画面の言い方 } は、書いたもの全部に合う人
@@ -43,22 +46,37 @@
   //     { luck: { prob, hit, miss } }  本番で prob なら hit、外れで miss を、その組の時間に
   //     { fit }       どの場所でも向きがこの段になる
   //     { all }       出場すると、番組全体に
-  //     { tickets }   引くと、引き直し券がこの枚数ふえる（券は T-806）
+  //     { tickets }   引くと、引き直し券がこの枚数ふえる（引き直しで出たときも。あとで引き直されても戻さない）
   //   luckStream … 運のある能力の当たり外れを決める、別の乱数の流れの名前（シード・年・歌手の id で決まる。数値ではない）
+  //   sponsors … スポンサー5社（ルーレットの並び）。tickets もらえる引き直し券、promise 約束 { who 相手（下の plan の頭の注）, need 組の数 } か null
+  //   promise … 約束：weight 約束の相手の出やすさ（同じ珍しさの中で。倍）、broken 本番までに need 組そろわなかったときの番組全体への分（%ポイント）
+  //   stages・guests … 演出8つと特別ゲスト4つ。rules は企画・司会と同じ決まり（下の plan の頭の注）。none が true のものは「来ない」
+  //   texts … 抽選の画面の文：sponsor 約束と券、marks 歌手の行の印（言葉は短く。1行に marksMax 個まで）、why 引き直せない理由、notes 出る確率のシートの注
   // =========================================================================
-  const ENKA_KAYO = { genres: ['enka', 'kayo'], label: '演歌・歌謡曲' }; // 下の plan の企画の相手（who）も同じ
+  const ENKA_KAYO = { genres: ['enka', 'kayo'], label: '演歌・歌謡曲' }; // 企画・司会・スポンサーの相手（who）も同じ
   const YOUNG_SONGS = { genres: ['y20', 'now'], label: '2020年代・今年の曲' };
   const RECENT_SONGS = { genres: ['y10', 'y20', 'now'], label: '2010年代から後' };
   const BIG_NAME = { minAppearances: 3, label: '出場3回以上' };
   const NEWCOMER = { maxAppearances: 0, below: 'SSR', label: '初出場' };
+  const ROOKIE = { tiers: ['rookie'], label: '初出場' };
   const gacha = {
+    tickets: { start: 10, win: 1 },
+    steps: [
+      { key: 'plan', label: '企画' },
+      { key: 'sponsor', label: 'スポンサー' },
+      { key: 'host', label: '司会' },
+      { key: 'cast', label: '歌手' },
+      { key: 'stage', label: '演出' },
+      { key: 'show', label: '本番' },
+    ],
     rarities: ['N', 'R', 'SR', 'SSR'],
     odds: { host: [42, 33, 17, 8], singer: [45, 35, 15, 5], stage: [40, 35, 18, 7], guest: [45, 28, 19, 8] },
     wheel: [24, 20, 14, 8],
+    wheelSize: 6,
     pity: { times: 5, floor: 'SR' },
     power: [3, 6, 10, 16],
     fit: [0.5, 1, 1.5],
-    pickup: { power: 4 },
+    pickup: { floor: 'SR', weight: 4, power: 4 },
     positions: [
       { key: 'opening1', label: '歌い出し1', note: '若い曲が◎', text: '番組のつかみ。{good}が◎、{bad}は△', weight: 1, good: YOUNG_SONGS, bad: ENKA_KAYO },
       { key: 'opening2', label: '歌い出し2', note: '若い曲が◎', text: 'つかみの2組目。向き不向きは1組目と同じ', weight: 1, good: YOUNG_SONGS, bad: ENKA_KAYO },
@@ -80,6 +98,47 @@
       { key: 'soughtAfter', label: '引く手あまた', text: '番組全体 +{all}', effect: { all: 0.7 } },
     ],
     luckStream: 'luck',
+    sponsors: [
+      { id: 'shiosai', name: 'しおさい保険', rarity: 'N', tickets: 1, promise: null },
+      { id: 'asanagi', name: 'あさなぎ化粧品', rarity: 'R', tickets: 1, promise: { who: ROOKIE, need: 2 } },
+      { id: 'kogane', name: 'こがね食品', rarity: 'R', tickets: 2, promise: { who: ENKA_KAYO, need: 2 } },
+      { id: 'hikari', name: 'ひかり自動車', rarity: 'SR', tickets: 3, promise: { who: { genres: ['y90', 'y00'], label: '90・2000年代' }, need: 2 } },
+      { id: 'minato', name: 'ミナト飲料', rarity: 'SSR', tickets: 5, promise: { who: RECENT_SONGS, need: 3 } },
+    ],
+    promise: { weight: 2, broken: -1 },
+    stages: [
+      { id: 'confetti', name: '紙吹雪', rarity: 'N', text: '番組全体 +{value}', rules: [{ kind: 'all', value: 0.2 }] },
+      { id: 'smoke', name: 'スモーク', rarity: 'N', text: '番組全体 +{value}', rules: [{ kind: 'all', value: 0.2 }] },
+      { id: 'handmade', name: '手作りの看板', rarity: 'N', text: '番組全体 +{value}', rules: [{ kind: 'all', value: 0.1 }] },
+      { id: 'orchestra', name: 'フルオーケストラ', rarity: 'R', text: '演歌・歌謡曲に +{add}', rules: [{ kind: 'act', add: 4, who: ENKA_KAYO }] },
+      { id: 'drone', name: 'ドローンの演出', rarity: 'R', text: '2020年代・今年の曲に +{add}', rules: [{ kind: 'act', add: 4, who: YOUNG_SONGS }] },
+      { id: 'led', name: '豪華なLEDセット', rarity: 'SR', text: '番組全体 +{value}', rules: [{ kind: 'all', value: 1.5 }] },
+      { id: 'fireworks', name: '年越しの花火', rarity: 'SR', text: '大トリに +{add}', rules: [{ kind: 'act', add: 12, at: ['ootori'] }] },
+      { id: 'flying', name: '空飛ぶステージ', rarity: 'SSR', text: '番組全体 +{value}', rules: [{ kind: 'all', value: 3 }] },
+    ],
+    guests: [
+      { id: 'nobody', name: '来られず……', rarity: 'N', none: true, text: '今年は都合がつかなかった', rules: [] },
+      { id: 'prodigy', name: '話題の天才子役', rarity: 'R', text: 'つなぎの時間に +{add}', rules: [{ kind: 'act', add: 6, at: ['bridge'] }] },
+      { id: 'slugger', name: 'マックス・ブライトン選手', rarity: 'SR', text: '海外のメジャーリーガー。イベントの時間に +{add}', rules: [{ kind: 'act', add: 12, at: ['event'] }] },
+      { id: 'legend', name: '伝説の歌姫 星川つばめ', rarity: 'SSR', text: '一夜限りの復活。イベントから後ろ全部に +{add}', rules: [{ kind: 'act', add: 5, at: ['event', 'late', 'tori', 'ootori'] }] },
+    ],
+    marksMax: 2,
+    texts: {
+      sponsor: { tickets: '引き直し券 +{tickets}枚', promise: '約束：{label}を{need}組', free: '約束なし', sep: '。' },
+      marks: { fest: 'フェス1位', promise: '約束', theme: '企画◎', rookie: '初出場' },
+      why: { tickets: '引き直し券が足りない（{cost}枚いる）', nobody: 'もう引ける人がいない' },
+      groups: { plan: '企画', sponsor: 'スポンサー', host: '司会', singer: '歌手', stage: '演出', guest: '特別ゲスト' },
+      notes: {
+        again: '引き直しでは、いまのもの以外から出る',
+        returned: 'スポンサーの引き直しは、もらった券を返す',
+        sure: '8連は{floor}以上が1組確定',
+        pity: '引き直しは{times}回以内に{floor}以上が必ず出る',
+        once: '同じ年に同じ歌手は出ない',
+        pickup: '夏フェス1位の{name}は{weight}倍出やすく、出たら +{power}',
+        promise: '約束の{label}は{weight}倍出やすい',
+        theme: '今年の企画：{text}',
+      },
+    },
   };
 
   // =========================================================================
@@ -184,7 +243,7 @@
     appearanceSkew: 3, // 出場回数は 幅 × 乱数^3（初出場がいちばん多く、大御所は少なめ）。T-805 で 2 → 3：見本の N・R の人数（21・14）に近づけた。仮
     // 格ごとの上乗せ（企画書3節：初出場は話題性が高く、大御所は人気と歌唱力が安定している）
     tierMods: {
-      rookie: { popularity: -5, skill: -5, buzz: 10, stability: -5 },
+      rookie: { popularity: -5, skill: -5, buzz: 12, stability: -5 }, // buzz は T-806 で 10 → 12（growth.drift の buzz の下げを減らしても、新人の話題性がほかより高いままになるように）
       regular: { popularity: 0, skill: 0, buzz: 0, stability: 0 },
       veteran: { popularity: 10, skill: 10, buzz: -10, stability: 10 },
     },
@@ -333,7 +392,7 @@
     drift: {
       popularity: { rate: 0.3, shift: 0, noise: 3 }, // 仮。shift は T-805 で −2 → 0（下の buzz と同じわけ）
       skill: { rate: 0.15, shift: 0, noise: 2 }, // 仮（M1 で決める）
-      buzz: { rate: 0.35, shift: -4, noise: 5 }, // 仮。shift は T-805 で −5 → −4（約50人のうち出場は8組だけになり、1人あたりの1年の上がりが減ったので、下げも減らした。growth-mean の許容は3。D-111 (5)）
+      buzz: { rate: 0.35, shift: -2, noise: 5 }, // 仮。shift は T-805 で −5 → −4、T-806 で −4 → −2（4月〜10月9日を抽選で飛ばし、1年の上がりが減ったので、下げも減らした。growth-mean の許容は3。D-111 (5)）
       stability: { rate: 0.3 }, // 仮（M1 で決める）
       veteranNoise: 0.4, // 大御所（tiers の veteran）の人気・歌唱力のぶれに掛ける（企画書3節「大御所は人気と歌唱力が安定」）。仮
     },
@@ -413,8 +472,13 @@
   // 予定のイベント（企画書2節「1年の流れ」。並びは日付の順）。日付は calendar.eventDates。
   // 1月1日の結果は phase result で、予定のイベントの表には入れない（docs/api.md 3節）
   // =========================================================================
-  // M8（T-802b。docs/api.md 13.1）：年の進行の途中で開くのは本番だけ。5つの抽選は T-806 で足す
+  // M8（docs/api.md 13.1）：はじめの5つは抽選（ガチャの節の steps）。年の始めの1歩で plan の日へ飛び、stage が終わるまで次の抽選の日へ直に進む
   const events = [
+    { key: 'plan', label: '企画ルーレット' },
+    { key: 'sponsor', label: 'スポンサールーレット' },
+    { key: 'host', label: '司会ガチャ' },
+    { key: 'cast', label: '歌手ガチャ' },
+    { key: 'stage', label: '演出・ゲストガチャ' },
     { key: 'show', label: '大晦日 本番' },
   ];
 
@@ -432,7 +496,7 @@
 
   // 年の進行の裏側で、何も起きなかった日に流れるもの（企画書2節「時間の進み方」の履歴の例、docs/api.md 4.2節の (4)。T-103）。
   // 1日ごとに prob の確率で1つ流れ、そのとき 勢い・人気の上下（momentumKinds の weight）か、他局・世の中の動き（worldWeight）を重みで引く。
-  // 他局・世の中の動きは数値を動かさない（docs/api.md 4.3節。暫定）。文は架空（企画書10節）。はやっている曲・夏フェスの結果は、抽選の画面で決めるもの（T-806）なので、ここには書かない
+  // 他局・世の中の動きは数値を動かさない（docs/api.md 4.3節。暫定）。文は架空（企画書10節）。はやっている曲・夏フェスの結果は、抽選の材料なので、ここには書かない
   // （行の数を変えると、本筋の結果がずれる）。数値は仮（見本の 16%・6つのうち2つが世の中。M1 で決める）
   const ambient = {
     prob: 0.16,
@@ -484,6 +548,11 @@
     ],
     // 予定のイベント（events）の日と、出場歌手の発表の日（年表の1行だけで、画面は開かない。M8。D-107 (a2)）。日付の順。仮（Q7）
     eventDates: {
+      plan: { month: 5, day: 10 }, // 抽選の5つの日は仮（企画書17.3 の表の月。歌手は夏フェスのあと、演出は軽いトラブルの始まる前）
+      sponsor: { month: 6, day: 20 },
+      host: { month: 7, day: 20 },
+      cast: { month: 9, day: 10 },
+      stage: { month: 10, day: 10 },
       announce: { month: 11, day: 20 }, // 11月下旬
       show: { month: 12, day: 31 }, // 大晦日（本番の日は動かさない）
     },
@@ -513,22 +582,30 @@
 
   // =========================================================================
   // 今年の空気と、企画・司会（企画書16.9。D-088。docs/api.md 12.10・13.7。T-721）。式は src/engine/plan.js。
-  // いまの1年では、まだ企画も司会も選ばない（choices はどちらも null）。どう選ぶかと、下で rules が空の企画の効き目は、T-806 の企画ルーレット・司会ガチャで決める。
+  // 企画はルーレット、司会はガチャで決まる（企画書17.7・D-106。引く式は src/engine/draws.js。スポンサー・演出・特別ゲストの表は上の gacha）。決まりと数は、見本 docs/mock/gacha-3.html の表のとおり（どれも仮）
   //   airs   … 今年の空気（企画書16.9「8種ほど」）。8年で1回ずつ回る。themes は合う企画（どの空気にも2つ以上）
   //   themes … 企画。name 名前、big 大きい字、text どんな年か（決まりのあるものは、その文）
-  //     who  企画の相手 { genres?, tiers?, label } か null（どれか1つに当てはまれば相手。Dopa.singers.themeFit が見るのはこれだけ）
-  //   hosts  … 司会。short は今年の方針の1行に出す短い名前
-  //   文の {…} は rules の数で埋める（plan.js の textOf。数を2か所に書かない）：{value}・{times}・{hit} ははじめに出てくるその数、{pct} は確率を % にした数、{miss} は外れで下がる数
-  //   決まり rules の種類（kind。効くところは plan.js の頭の注）：
+  //     rarity 珍しさ（ルーレットの幅。gacha.wheel）
+  //     who  企画の相手 { genres?, tiers?, below?, label } か null（どれか1つに当てはまれば相手。below はこの珍しさに届かない人。Dopa.singers.themeFit が見るのはこれだけ）
+  //   hosts  … 司会12人（珍しさごとに3人）。short は短い名前、job 肩書き、ability 特殊能力の名前（R 以上だけ。N は null）、face・color 顔の番号と背景の色のジャンル（singer.faceParts と同じ番号）
+  //   文の {…} は rules の値で埋める（plan.js の textOf。数を2か所に書かない）：はじめに出てくるその値。{pct} は確率を % にした数、{miss} は外れで下がる数
+  //   決まり rules の種類（kind。who がなければだれでも、at（positions の key）がなければどこでも。企画・司会・演出・特別ゲストのどれにも書ける）：
+  //     power  珍しさの力（gacha.power）× times
+  //     act    その組の時間に add（%ポイント）
+  //     all    番組全体に value（%ポイント）
+  //     without 珍しさ rarity の歌手が1組もいなければ、番組全体に value
+  //     roll   本番の始めのくじ：prob で hit、外れで miss を番組全体に（その年のくじは年の始めに決まっていて、本番に入るまで見せない）
   //     close  接戦ボーナス（show.close.per）× times
-  //     rating 番組全体に value（%ポイント。世代の取りこぼしの係数の前）
-  //     gens   その世代の数字に value（%ポイント。同じ）
-  //     roll   本番の始めのくじ：prob で hit、外れで miss を番組全体に（世代の取りこぼしの係数の後。その年のくじは年の始めに決まっていて、本番に入るまで見せない）
+  //     lure   歌手ガチャで、相手 who が odds 倍出やすい（同じ珍しさの中で）
+  //     rate   歌手ガチャの珍しさ rarity の重さ × odds
+  //     sure   歌手ガチャで、場所 at は珍しさ floor 以上が確定
+  //     sureStage 演出とゲストは、珍しさ floor 以上が確定
+  //     rating・gens 番組全体に・その世代の数字に value（世代の取りこぼしの係数の前。いまの表では使っていない。本番の式に残っている口）
   //   offer.stream … 空気・裏番組・司会のくじの、乱数の流れの名前（本筋の乱数は引かない）
-  //   bonus … 番組全体への上乗せ（%ポイント）：air 今年の空気に合う企画、repeat 去年と同じ企画。世代の取りこぼしの係数の後に足すので、この数がそのまま効く
+  //   bonus … 番組全体への上乗せ（%ポイント）：air 今年の空気に合う企画、repeat 去年と同じ企画。世代の取りこぼしの係数の後に足すので、この数がそのまま効く。
+  //     repeat は 0（企画はルーレットで決まり、見本にもない。前の値は −1。式は残す）
   // =========================================================================
   const HEISEI = { genres: ['y90', 'y00', 'y10'], label: '90〜2010年代' };
-  const ROOKIE = { tiers: ['rookie'], label: '初出場' };
   const plan = {
     airs: [
       { key: 'showa', label: '昭和レトロが大流行', text: '純喫茶に行列、歌謡曲のレコードが売れている', themes: ['tear', 'rivalry'] },
@@ -541,28 +618,33 @@
       { key: 'music', label: '歌番組の当たり年', text: '各局の歌番組が軒並み好調', themes: ['finale', 'longshot', 'rivalry'] },
     ],
     themes: [
-      { id: 'tear', name: '涙と感動の名曲', big: '演歌・歌謡曲', text: '演歌・歌謡曲の歌手で勝負する年', who: ENKA_KAYO, rules: [] },
-      { id: 'heisei', name: '平成リバイバル', big: '平成の歌', text: '90〜2010年代の歌手で勝負する年', who: HEISEI, rules: [] },
-      { id: 'next', name: '次世代ブレイク', big: '初出場', text: '初出場の歌手に賭ける年', who: ROOKIE, rules: [] },
-      { id: 'finale', name: '大トリ一本勝負', big: '大トリ', text: '大トリにすべてを賭ける年', who: null, rules: [] },
-      { id: 'longshot', name: '大穴まつり', big: '大穴', text: '番狂わせをねらう年', who: null, rules: [] },
-      { id: 'open', name: '歌い出し勝負', big: '歌い出し', text: 'はじめの2組で勢いをつける年', who: null, rules: [] },
-      { id: 'all', name: '全員が主役', big: '8組全員', text: '8組みんなの見せ場をそろえる年', who: null, rules: [] },
-      { id: 'rivalry', name: '朱銀ガチ対決', big: '接戦×{times}', text: '朱組と銀組の接戦の上乗せが{times}倍', who: null, rules: [{ kind: 'close', times: 1.5 }] },
-      { id: 'set', name: '豪華セット大作戦', big: '豪華セット', text: '歌手より演出で見せる年', who: null, rules: [] },
+      { id: 'tear', name: '涙と感動の名曲', rarity: 'SR', big: '演歌・歌謡曲×{times}', text: '演歌・歌謡曲が{odds}倍出て、力も{times}倍', who: ENKA_KAYO, rules: [{ kind: 'lure', odds: 3, who: ENKA_KAYO }, { kind: 'power', times: 1.5, who: ENKA_KAYO }] },
+      { id: 'heisei', name: '平成リバイバル', rarity: 'SR', big: '平成の歌×{times}', text: '90〜2010年代が{odds}倍出て、力も{times}倍', who: HEISEI, rules: [{ kind: 'lure', odds: 2, who: HEISEI }, { kind: 'power', times: 1.3, who: HEISEI }] },
+      { id: 'next', name: '次世代ブレイク', rarity: 'SR', big: '初出場×{times}', text: '初出場の歌手は、力が{times}倍', who: ROOKIE, rules: [{ kind: 'power', times: 1.8, who: ROOKIE }] },
+      { id: 'finale', name: '大トリ一本勝負', rarity: 'SSR', big: '大トリ{floor}', text: '大トリは{floor}が確定', who: null, rules: [{ kind: 'sure', at: ['ootori'], floor: 'SSR' }] },
+      { id: 'longshot', name: '大穴まつり', rarity: 'SSR', big: '{rarity}が{odds}倍', text: '{rarity}の出る確率が{odds}倍', who: null, rules: [{ kind: 'rate', rarity: 'SSR', odds: 4 }] },
+      { id: 'open', name: '歌い出し勝負', rarity: 'R', big: '歌い出し{floor}', text: 'はじめの2組は{floor}以上が確定', who: null, rules: [{ kind: 'sure', at: ['opening1', 'opening2'], floor: 'SR' }] },
+      { id: 'all', name: '全員が主役', rarity: 'R', big: '8組全員', text: '{rarity}が1組もいなければ、番組全体に +{value}', who: null, rules: [{ kind: 'without', rarity: 'N', value: 3 }] },
+      { id: 'rivalry', name: '朱銀ガチ対決', rarity: 'R', big: '接戦×{times}', text: '朱組と銀組の接戦の上乗せが{times}倍', who: null, rules: [{ kind: 'close', times: 1.5 }] },
+      { id: 'set', name: '豪華セット大作戦', rarity: 'SR', big: '豪華セット', text: '演出とゲストのガチャが、全部{floor}以上', who: null, rules: [{ kind: 'sureStage', floor: 'SR' }] },
     ],
     // 司会（名前は架空）
     hosts: [
-      { id: 'big', name: '大物司会者 天野まさる', short: '天野まさる', text: '全体 +{value}', rules: [{ kind: 'rating', value: 1.5 }] },
-      { id: 'actress', name: '女優 白石のぞみ', short: '白石のぞみ', text: '50代以上 +{value}', rules: [{ kind: 'gens', gens: ['g50', 'g60', 'g70'], value: 2.5 }] },
-      { id: 'idol', name: '元アイドル 月野', short: '月野', text: '10〜30代 +{value}', rules: [{ kind: 'gens', gens: ['g10', 'g20', 'g30'], value: 3 }] },
-      { id: 'doku', name: '毒舌芸人 黒部', short: '黒部', text: '{pct}%で全体 +{hit}、外れで −{miss}', rules: [{ kind: 'roll', prob: 0.35, hit: 4, miss: -1 }] },
-      { id: 'pop', name: '人気アナ 湊川ことり', short: '湊川ことり', text: '全体 +{value}', rules: [{ kind: 'rating', value: 0.7 }] },
-      { id: 'twin', name: '双子の漫才師', short: '双子の漫才師', text: '接戦の上乗せ ×{times}', rules: [{ kind: 'close', times: 1.25 }] },
-      { id: 'ana', name: '局アナ（若手）', short: '局アナ（若手）', text: '上乗せなし', rules: [] },
+      { id: 'big', rarity: 'SSR', name: '大物司会者 天野まさる', short: '天野まさる', job: '大物司会者', ability: '生放送の帝王', text: '番組全体 +{value}', rules: [{ kind: 'all', value: 2.5 }], face: { hair: 1, hairColor: 0, eyes: 2, mouth: 1, extra: 3 }, color: 'enka' },
+      { id: 'diva', rarity: 'SSR', name: '伝説の大女優 夜桜 麗華', short: '夜桜 麗華', job: '伝説の大女優', ability: '最後の花道', text: 'トリ・大トリに +{add}', rules: [{ kind: 'act', add: 10, at: ['tori', 'ootori'] }], face: { hair: 2, hairColor: 2, eyes: 0, mouth: 1, extra: 3 }, color: 'now' },
+      { id: 'laugh', rarity: 'SSR', name: '国民的お笑い芸人 福笑い ゴロー', short: '福笑い ゴロー', job: '国民的お笑い芸人', ability: 'みんなを主役に', text: 'NとRの歌手に +{add}', rules: [{ kind: 'act', add: 4, who: { below: 'SR' } }], face: { hair: 5, hairColor: 4, eyes: 4, mouth: 2, extra: 0 }, color: 'y90' },
+      { id: 'idol', rarity: 'SR', name: '元アイドル 月野', short: '月野', job: '元アイドル', ability: 'つかみの天才', text: '歌い出しの2組とイベントに +{add}', rules: [{ kind: 'act', add: 5, at: ['opening1', 'opening2', 'event'] }], face: { hair: 4, hairColor: 4, eyes: 1, mouth: 1, extra: 2 }, color: 'y20' },
+      { id: 'actress', rarity: 'SR', name: '女優 白石のぞみ', short: '白石のぞみ', job: '女優', ability: '昭和の歌の語り部', text: '演歌・歌謡曲に +{add}', rules: [{ kind: 'act', add: 5, who: ENKA_KAYO }], face: { hair: 2, hairColor: 1, eyes: 1, mouth: 1, extra: 3 }, color: 'y00' },
+      { id: 'doku', rarity: 'SR', name: '毒舌芸人 黒部', short: '黒部', job: '毒舌芸人', ability: '攻めたひと言', text: '{pct}%で番組全体 +{hit}、外すと −{miss}', rules: [{ kind: 'roll', prob: 0.5, hit: 4, miss: -1 }], face: { hair: 6, hairColor: 0, eyes: 3, mouth: 3, extra: 1 }, color: 'kayo' },
+      { id: 'pop', rarity: 'R', name: '人気アナ 湊川ことり', short: '湊川ことり', job: '人気アナ', ability: '安定の進行', text: '番組全体 +{value}', rules: [{ kind: 'all', value: 0.7 }], face: { hair: 3, hairColor: 1, eyes: 1, mouth: 1, extra: 0 }, color: 'y10' },
+      { id: 'twin', rarity: 'R', name: '双子の漫才師', short: '双子の漫才師', job: '漫才コンビ', ability: '中だるみ防止', text: '前半の山・つなぎに +{add}', rules: [{ kind: 'act', add: 4, at: ['first', 'bridge'] }], face: { hair: 0, hairColor: 1, eyes: 4, mouth: 1, extra: 0 }, color: 'y90' },
+      { id: 'captain', rarity: 'R', name: '元スポーツ選手 早瀬 リク', short: '早瀬 リク', job: '元スポーツ選手', ability: '新人の応援団長', text: '初出場の歌手に +{add}', rules: [{ kind: 'act', add: 3, who: ROOKIE }], face: { hair: 5, hairColor: 0, eyes: 0, mouth: 1, extra: 0 }, color: 'y20' },
+      { id: 'ana', rarity: 'N', name: '局アナ（若手）', short: '局アナ（若手）', job: '局アナ', ability: null, text: '能力なし', rules: [], face: { hair: 7, hairColor: 0, eyes: 0, mouth: 0, extra: 0 }, color: 'y10' },
+      { id: 'anchor', rarity: 'N', name: '局アナ（中堅）', short: '局アナ（中堅）', job: '局アナ', ability: null, text: '能力なし', rules: [], face: { hair: 0, hairColor: 0, eyes: 0, mouth: 3, extra: 0 }, color: 'enka' },
+      { id: 'weather', rarity: 'N', name: '気象予報士', short: '気象予報士', job: '朝の番組の人', ability: null, text: '能力なし', rules: [], face: { hair: 3, hairColor: 1, eyes: 0, mouth: 0, extra: 1 }, color: 'y00' },
     ],
     offer: { stream: 'plan' },
-    bonus: { air: 0.5, repeat: -1 },
+    bonus: { air: 1, repeat: 0 },
     // 今年の方針の1行（企画書15.5。view の policy.line）。企画を決めたら theme（{big} は企画の大きい字）、決める前は none。
     // 司会は決めたあとだけ host（hosts の short）。目標はいつも target（view の target を rating.decimals の桁で）。部品を sep でつなぐ
     policyTexts: {
@@ -593,6 +675,14 @@
   // 年表の短い形（企画書15.4。T-610）は「かっこの中と2文目から」を省く。だから、1文目のかっこの外だけで意味が変わらないように書く
   const feedTexts = {
     yearAir: '今年の空気：{air}。{rival}', // 年の始めの行（今年の空気と、裏番組の見出し）
+    // 抽選を閉じたときの行（キーは phase。D-106。1つの抽選に1行）
+    plan: '今年の企画は「{name}」に決まった',
+    sponsor: 'スポンサーは{name}に決まった',
+    host: '今年の司会は、{name}',
+    cast: '出場する{count}組が決まった。大トリは{name}',
+    stage: '演出は{stages}に決まった。{guest}',
+    guestComes: '特別ゲストは{name}',
+    guestNone: '特別ゲストは来ない',
     announce: '出場歌手{count}組を発表した', // M8（D-107 (a2)）：発表は年表の1行
     show: '本番が終わり、平均視聴率 {avg}%・{winner}', // 本番を閉じたとき。{avg} は平均視聴率（%）、{winner} は勝った組の言い方
     winners: { shu: '朱組の勝ち', gin: '銀組の勝ち', draw: '引き分け' }, // {winner} の言い方（組のキーと draw）
@@ -665,8 +755,9 @@
     // ---- 視聴率のしくみ（企画書4節）。自局の数字 ＝ 世代ごとの数字を、世代の重みで足したもの ----
     // 世代ごとの「見ている人の割合」の重み（合計1。大晦日の夜は上の世代ほど多く見ている）。仮
     generationWeights: { g10: 0.1, g20: 0.11, g30: 0.13, g40: 0.15, g50: 0.16, g60: 0.17, g70: 0.18 },
-    // 土台（%）：放送開始の数字 start に、終わりまでに rise だけ上がる（後半ほど見ている人が多い。見本 24 ＋ 10 × 進み）。仮
-    base: { start: 18, rise: 10 },
+    // 土台（%）：放送開始の数字 start に、終わりまでに rise だけ上がる（後半ほど見ている人が多い）。
+    // start は、抽選の上乗せ（gacha・plan の点）の分だけ下げて合わせた値（T-806 で 18 → 7.5。D-108。測り方は node tools/sim.mjs --plays）。仮
+    base: { start: 7.5, rise: 10 },
     // 歌手が出ている時間は、その歌手が届く世代の数字が上がる（企画書4節）。世代 g の上がり ＝ reach[g] ×（reachBase
     //   ＋（人気 − popularityMid）× popularityPer ＋（話題性 − buzzMid）× buzzPer）×（1 ＋ lateGain × 進み）。
     // popularityPer・buzzPer は、区切りA（M8）では 0：歌手の強さは珍しさの力（gacha.power）で決まる（D-108 (4)。T-805。前の値は 0.22・0.05）。
@@ -801,6 +892,11 @@
         rollMiss: '{host}は空回り（全体 −{value}）',
         // T-805（docs/api.md 13.7）：番組全体に効く能力（gacha.abilities の all）。{name} は歌手
         ability: '{name}の「{label}」（全体 +{value}）',
+        // T-806：企画の条件・司会の能力・演出とゲスト・スポンサーの約束を守れなかった分
+        theme: '企画「{name}」（全体 +{value}）',
+        hostAll: '司会の{name}（全体 +{value}）',
+        stage: '{name}（全体 +{value}）',
+        promise: '{name}の約束を守れず（全体 −{value}）',
         ura: '{label}',
       },
     },
@@ -811,7 +907,6 @@
   // =========================================================================
   const cast = {
     perTeam: 4, // 企画書15.1（D-066。T-602 で 6 → 4。顔ぶれ16組との比を保つため）
-    stream: 'cast', // 年の始めに8組を決めるくじの、別の乱数の流れの名前（T-802b。T-806 の歌手ガチャまでの仮。数値ではない）
   };
 
   // =========================================================================

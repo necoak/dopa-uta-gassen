@@ -9,6 +9,7 @@ import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 const { loadEngine } = require('../helpers/engine.js');
+const { drawn } = require('../helpers/choices.js');
 
 const Dopa = loadEngine();
 const U = Dopa.engine;
@@ -23,7 +24,14 @@ function toShow(state) {
   return s;
 }
 
-// 本番の始めから最後まで、view.show のトリ・大トリを見る。cast は年の始めの出場者（歌う順）
+// 抽選が5つとも済んだところまで
+function toDrawn(state) {
+  let s = state;
+  while (!drawn(s)) s = U.apply(s, U.actions(s)[0]).state;
+  return s;
+}
+
+// 本番の始めから最後まで、view.show のトリ・大トリを見る。cast は抽選のあとの出場者（歌う順）
 function checkShow(cast, show, label) {
   const n = cast.length;
   let s = show;
@@ -44,7 +52,7 @@ function checkShow(cast, show, label) {
 
 test('(m1) show.toriIndex・ootoriIndex：出場者がそろった年（perTeam × 2 組）は n − 2・n − 1 で、show.slots の最後の2組（本番の始めから done まで変わらない）', () => {
   for (let seed = 1; seed <= 10; seed += 1) {
-    const s = U.create({ seed });
+    const s = toDrawn(U.create({ seed }));
     assert.equal(s.cast.length, CAST);
     checkShow(s.cast, toShow(s), `seed ${seed}`);
   }
@@ -53,7 +61,7 @@ test('(m1) show.toriIndex・ootoriIndex：出場者がそろった年（perTeam 
 test('(m1) show.toriIndex・ootoriIndex：1組少ない年と2組少ない年も、show.slots の最後の2組', () => {
   for (const seed of [1, 2, 3, 4]) {
     for (const less of [1, 2]) {
-      const s = plain(U.create({ seed }));
+      const s = plain(toDrawn(U.create({ seed })));
       s.cast = s.cast.slice(less);
       checkShow(s.cast, toShow(s), `seed ${seed} ${CAST - less}組`);
     }

@@ -45,9 +45,10 @@ function play(E, state, { stop, onStep, steps = 5000 } = {}) {
 // トラブルの起きないエンジンで進めた、10月10日の year（次の日から抽選が始まる）
 const QUIET = engineWith((c) => (c.trouble.light.prob = 0));
 function before1011(seed) {
-  const s = play(QUIET.engine, QUIET.engine.create({ seed }), { stop: (x) => x.day >= FROM - 10 });
-  // 月ごとの歩みは月の終わりで止まるので、日だけを動かして10月10日にそろえる（あとは同じ state）
-  return Object.assign(plain(s), { day: FROM });
+  // 最後の抽選（演出）を閉じたところ
+  const s = play(QUIET.engine, QUIET.engine.create({ seed }), { stop: (x) => x.phase === 'year' && x.day > 0 });
+  assert.equal(s.day, FROM);
+  return plain(s);
 }
 
 const singerOf = (s, id) => s.singers.find((x) => x.id === id);
@@ -61,11 +62,13 @@ test('期間：軽いトラブルは10月11日から12月30日まで（本番の
   for (let seed = 1; seed <= n; seed += 1) {
     const s0 = U.create({ seed });
     let mine = 0;
+    let cast = null; // 歌手ガチャで決まった8組
     const end = play(U, s0, {
       stop: (x) => x.phase === 'result',
       onStep: (before, a, r) => {
         const opened = r.events.filter((e) => e.type === 'eventOpened');
-        assert.ok(opened.length <= 1 && opened.every((e) => e.key === 'show'), `seed ${seed}：トラブルで画面は開かない`);
+        assert.ok(opened.length <= 1 && opened.every((e) => config.events.some((x) => x.key === e.key)), `seed ${seed}：トラブルで画面は開かない`);
+        if (before.phase === 'cast' && a.type === 'proceed') cast = plain(r.state.cast);
         for (const e of r.events) if (e.type === 'fed') for (const it of e.items) if (it.kind === 'trouble') {
           mine += 1;
           days.add(it.day);
@@ -74,7 +77,8 @@ test('期間：軽いトラブルは10月11日から12月30日まで（本番の
         }
       },
     });
-    assert.deepEqual(plain(end.cast), plain(s0.cast), `seed ${seed}：8組は変わらない`);
+    assert.equal(cast.length, 8);
+    assert.deepEqual(plain(end.cast), cast, `seed ${seed}：8組は変わらない`);
     total += mine;
     if (!mine) none += 1;
   }

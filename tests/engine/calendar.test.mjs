@@ -51,14 +51,14 @@ test('暦：日付の見せ方は「7月20日」、週は「11月 第4週」の�
 
 test('暦：予定のイベントの日は config の並び（日付の順）で、どれも 4月1日〜12月31日の中', () => {
   const days = C.eventDays();
-  // T-802b（docs/api.md 13.1。D-107 (a2)）：画面が開くのは本番だけ（前の期待：11個）。出場歌手の発表（announce）は年表の1行で、予定のイベントではない
-  assert.deepEqual(plain(days.map((e) => e.key)), ['show']);
+  // T-806（docs/api.md 13.1）：画面が開くのは、抽選の5つと本番（T-802b では本番だけ）。出場歌手の発表（announce）は年表の1行で、予定のイベントではない
+  assert.deepEqual(plain(days.map((e) => e.key)), ['plan', 'sponsor', 'host', 'cast', 'stage', 'show']);
   for (let i = 0; i < days.length; i += 1) {
     assert.ok(days[i].day >= 0 && days[i].day <= LAST, days[i].key);
     if (i) assert.ok(days[i].day > days[i - 1].day, `${days[i].key} が前より後`);
     assert.equal(C.eventOn(days[i].day), days[i].key);
   }
-  for (let day = 0; day < LAST; day += 1) assert.equal(C.eventOn(day), null, `day ${day}：本番のほかに予定のイベントはない（発表の日も）`);
+  for (let day = 0; day < LAST; day += 1) if (!days.some((e) => e.day === day)) assert.equal(C.eventOn(day), null, `day ${day}：ほかに予定のイベントはない（発表の日も）`);
   assert.equal(days[days.length - 1].day, LAST, '本番は12月31日');
 });
 

@@ -90,8 +90,8 @@ test('(4) 大事さは行を作ったときに決めて、あとで出場者が�
       assert.deepEqual(feed.slice(0, last.length), last);
       last = feed;
     };
-    // 9月の終わりまで進め、出場者を、そのときまで出ていなかった8組に替えて（テストのための state）、残りを進める
-    const s = run(U, U.create({ seed }), (x) => x.day >= C.dayIndex({ month: 9, day: 30 }), keep);
+    // 10月の終わりまで進め、出場者を、そのときまで出ていなかった8組に替えて（テストのための state）、残りを進める
+    const s = run(U, U.create({ seed }), (x) => x.day >= C.dayIndex({ month: 10, day: 31 }), keep);
     const others = s.singers.filter((x) => !s.cast.some((c) => c.id === x.id)).slice(0, s.cast.length);
     const swapped = Object.assign(plain(s), { cast: s.cast.map((c, i) => Object.assign({}, c, { id: others[i].id })) });
     if (s.feed.some((x) => x.kind === 'singer' && !x.major && others.some((o) => x.text.startsWith(o.name + ' ')))) changed += 1;
@@ -145,7 +145,7 @@ test('(8) 勢い・人気が動く歌手：今年の出場者は、ほかの歌�
   let all = 0;
   let want = 0;
   for (let seed = 1; seed <= 200; seed += 1) {
-    let s = U.create({ seed });
+    let s = run(U, U.create({ seed }), (x) => x.phase === 'year' && x.day > 0); // 抽選のあと（10月10日）から
     while (s.phase === 'year') {
       // 上限・下限で止まると行が出ないので、毎回まん中の数値に戻してから進め、選ばれた割合だけを見る
       s = plain(s);
@@ -161,13 +161,13 @@ test('(8) 勢い・人気が動く歌手：今年の出場者は、ほかの歌�
       s = r.state;
     }
   }
-  assert.ok(all > 4000, `${all}`);
+  assert.ok(all > 1000, `${all}`);
   assert.ok(Math.abs(mine - want) / all < 0.025, `出場者 ${(mine / all).toFixed(3)}・重みどおりなら ${(want / all).toFixed(3)}（${all}件）`);
 });
 
-// 下限 17.4：顔ぶれが16組だったころは 18.4行（seed 1〜200 の1〜5年目）。約50人で重み5のいまは 18.4行、40シードずつ20組に分けた平均は 17.9〜19.0。
-// 重み4なら 16.4〜17.1、重みなしなら 8.6〜9.5 なので、その間に置く
-const MAJOR_MIN = 17.4;
+// 下限 13.2（T-806 で 17.4 から。4月〜10月9日は抽選で飛ばし、小さなできごとを引かなくなった（docs/api.md 13.1）ので、流れる日が約3割になった）。
+// 40シードずつ20組に分けた平均は 13.34〜13.85。重み4なら平均 13.1、重みなしなら 10.8〜11.1 なので、その間に置く
+const MAJOR_MIN = 13.2;
 test(`(9) 主な話は1年の平均で ${MAJOR_MIN}行を下回らない（40シード × 1〜5年目を3組。それぞれで見る）`, () => {
   for (const from of [1, 1001, 5001]) {
     const rows = [];

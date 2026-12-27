@@ -1,22 +1,22 @@
 'use strict';
-// 今年の空気・企画と司会の決まり・裏番組（企画書16.9・D-088。docs/api.md 12.10・13.7。T-721・T-722。M8 の T-802b で選び方を外した）。Dopa.plan。
+// 今年の空気・企画と司会の決まり・裏番組（企画書16.9・17.7、D-088。docs/api.md 12.10・13.7。T-721・T-722。決め方は draws.js の抽選）。Dopa.plan。
 // 純粋な関数：DOM、localStorage、Date.now()、Math.random() に触らない。本筋の乱数（state.rng）を引かない。
 // 数値と文はすべて config（plan・show.rivals[].ura・show.rivalYear.quiet）から読む。
 //
 // state に入れる形（uta.js が持つ。JSON にできる素の値だけ）：
 //   air      = { key }            今年の空気。年の始め（create・nextYear の最後）に draw が決めて、そのまま持つ（続きから・config の直しで変わらないため）
 //   lastPlan = { theme } | null   去年の企画（1年目は null。去年の企画が決まっていなければ theme が null）
-//   choices  = { theme, host }    今年の企画と司会の id か null。選び方（企画ルーレット・司会ガチャ）は T-806 で足す。いまの1年ではどちらも null のまま
+//   choices  = { theme, sponsor, host, stage }  今年の抽選で決まった企画・スポンサー・司会の id と、演出2つの id の並び。まだなら null。guest は特別ゲストの id か null（draws.js）
 //
 // 企画書16.9の文 → 式（7E7）：
 //   「今年の空気：毎年、年の始めに1つ決まる（8種ほど）」 → airKey（8年で1回ずつ。同じ空気が2年続かない）
 //   「空気に合う企画は、番組全体に上乗せ」「去年と同じだと飽きられる」 → bonusFor・flatParts
 //     flatParts（空気・去年と同じ・司会の当たり外れ）は、show.js の pointAt が世代の取りこぼしの係数を掛けたあとに足す＝見せた数がそのまま効く
 //   「裏番組も毎年ちがう」 → rivalOf（いまの rivalYear の、いちばん強い局）
-//   「企画は決まりを変える」 → rulesOf（企画と司会の決まりを合わせた並び。式の側は決まりの種類 kind だけを見て、企画の id で分けない）：
+//   「企画は決まりを変える」 → rules（企画・司会・演出・特別ゲストの決まりを合わせた並び。式の側は決まりの種類 kind だけを見て、id で分けない。種類の表は config.plan の頭の注）：
 //     close       → times（show.js の closeBonusOf）
 //     rating・gens → show.js の programItems（取りこぼしの係数の前）
-//     power       → powerTimes（1組ごとの上乗せの、珍しさの力の倍率。lineup.js。T-805 では受け口だけで、中身は T-806 の企画で入れる）
+//     power・act  → powerTimes・actAdd（1組ごとの上乗せ。lineup.js）　all・without → lineup.js の programItems　lure・rate・sure・sureStage → draws.js（出方）
 //     roll        → rollOf・flatParts（当たり外れはシードと年で決まっている。本番に入るまでは、見込みにも期待値だけを使い、どちらだったかを見せない）
 //   「裏番組：その世代に強く届く歌手や、当たった歌手の時間は取られない」 → show.js の uraDrain（数は show.rivals[].ura。どの局かは rivalOf）
 //
@@ -46,6 +46,9 @@
   function streamOf(what, seed, at) {
     return Dopa.rng.create(Dopa.rng.toSeed([cfg().offer.stream, what, Number(seed) >>> 0, at].join(':')));
   }
+
+  // 年ごとに決まるくじの、別の乱数の流れ（本筋の乱数を引かない。what は流れの名前）
+  plan.streamOf = (state, what) => streamOf(what, state.seed, state.year);
 
   // ---------------------------------------------------------------------------
   // 今年の空気（年の始めに1回）
@@ -113,20 +116,29 @@
   // 決まり（頭の注の種類）
   // ---------------------------------------------------------------------------
 
-  // いま効いている決まり：今年の企画と司会の rules を合わせた並び
-  function rulesOf(state) {
-    const theme = plan.themeOf(state);
-    const host = state.choices ? plan.host(state.choices.host) : null;
-    return (theme ? theme.rules : []).concat(host ? host.rules : []);
-  }
+  // 今年の抽選で決まったもの（まだのものは入らない）：[{ kind: 'theme'|'host'|'stage'|'guest', item }]。item は config の1行
+  plan.picked = function (state) {
+    const { stages, guests } = Dopa.config.gacha;
+    const ch = state.choices || {};
+    return [{ kind: 'theme', item: plan.themeOf(state) }, { kind: 'host', item: plan.host(ch.host) }]
+      .concat((ch.stage || []).map((id) => ({ kind: 'stage', item: byId(stages, id) })), { kind: 'guest', item: byId(guests, state.guest) })
+      .filter((x) => x.item);
+  };
 
-  plan.rules = (state, kind) => rulesOf(state).filter((r) => r.kind === kind);
+  // いま効いている決まりのうち、種類が kind のもの（決まったものの rules を合わせた並び）
+  plan.rules = (state, kind) => plan.picked(state).flatMap((x) => x.item.rules.filter((r) => r.kind === kind));
+
+  // 決まりの相手 who（なければだれでも）に、歌手が当たるか
+  const isFor = (rule, singer) => !rule.who || Dopa.singers.fits(singer, rule.who);
 
   // 「○倍」の決まり（close）の倍率を掛け合わせた数（なければ 1）
   plan.times = (state, kind) => plan.rules(state, kind).reduce((a, r) => a * r.times, 1);
 
   // その歌手の、珍しさの力の倍率（決まり power：{ times, who? }。who がなければだれでも。なければ 1）
-  plan.powerTimes = (state, singer) => plan.rules(state, 'power').reduce((a, r) => (!r.who || Dopa.singers.fits(singer, r.who) ? a * r.times : a), 1);
+  plan.powerTimes = (state, singer) => plan.rules(state, 'power').reduce((a, r) => (isFor(r, singer) ? a * r.times : a), 1);
+
+  // その歌手が場所 at（positions の key）で歌う時間に足す分（決まり act：{ add, at?, who? }。%ポイント。なければ 0）
+  plan.actAdd = (state, singer, at) => plan.rules(state, 'act').reduce((a, r) => (isFor(r, singer) && (!r.at || r.at.includes(at)) ? a + r.add : a), 0);
 
   // 今年の司会の、本番の始めのくじ（決まり roll。なければ null）：{ won, value, mean }。value は当たり外れの分、mean は期待値（%ポイント）
   function rollOf(state) {
@@ -154,10 +166,10 @@
   // 文（数は rules から埋める。config.plan の頭の注）
   // ---------------------------------------------------------------------------
 
-  // 企画・司会（item）の文 key（big・text）
+  // 企画・司会・演出・特別ゲスト（item）の文 key（big・text）
   plan.textOf = function (item, key) {
     const vars = {};
-    for (const r of item.rules) for (const k of Object.keys(r)) if (typeof r[k] === 'number' && vars[k] === undefined) vars[k] = r[k];
+    for (const r of item.rules) for (const k of Object.keys(r)) if (k !== 'kind' && typeof r[k] !== 'object' && vars[k] === undefined) vars[k] = r[k];
     if (vars.prob !== undefined) vars.pct = Math.round(vars.prob * 100);
     if (vars.miss !== undefined) vars.miss = -vars.miss;
     return Dopa.calendar.fill(item[key], vars);

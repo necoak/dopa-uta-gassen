@@ -123,9 +123,9 @@
   //   num：有限の数　str：文字列　bool：真偽　arr：配列　obj：オブジェクト（null・配列でない）　objOrNull・arrOrNull：それか null
   //   null：null（年の始めには開いていないもの。event・ending は isYearStart でも見る）
   const RUN_SHAPE = {
-    v: 'num', game: 'str', seed: 'num', rng: 'num', mode: 'str', year: 'num', target: 'num', missStreak: 'num',
+    v: 'num', game: 'str', seed: 'num', rng: 'num', mode: 'str', year: 'num', target: 'num', missStreak: 'num', tickets: 'num',
     singers: 'arr', relations: 'arr', nextSingerId: 'num', farewellHints: 'arr', farewells: 'arr', history: 'arr', ending: 'null', finished: 'bool',
-    phase: 'str', day: 'num', done: 'arr', event: 'null', choices: 'obj', air: 'obj', lastPlan: 'objOrNull', cast: 'arr', order: 'arrOrNull',
+    phase: 'str', day: 'num', done: 'arr', event: 'null', gacha: 'obj', choices: 'obj', guest: 'null', air: 'obj', lastPlan: 'objOrNull', cast: 'arr', order: 'arrOrNull',
     show: 'objOrNull', judged: 'objOrNull', feed: 'arr', counts: 'obj',
   };
 
@@ -146,8 +146,7 @@
   // 形だけを見る（年の始めの値が空・0 かどうかは見ない。数の範囲も見ない＝D-052 (3)）。
   //   counts ：{ steps: COUNT_STEPS の数, opened: 数, show: 数, performs: 数 }（uta.js の emptyCounts）。steps は決まったキーが全部あり、どの値も有限の数
   //   singers：[{ id, … }]（下の hasSingerIds）
-  //   cast   ：[{ id, team }]（下の isCast）
-  //   choices：{ theme: 文字列 | null, host: 文字列 | null }（同じ注）
+  //   tickets：0以上の整数。gacha・choices・cast：年の始めの形（下の isDrawStart。draws.js の頭の注）
   //   air：{ key }、lastPlan：{ theme: 文字列 | null } | null（plan.js の頭の注）
   // create がこれらの形を変えたら、ここも直す（tests/engine/save.test.mjs が create の形と同じかを見る）
   const COUNT_STEPS = ['month', 'week', 'day'];
@@ -159,17 +158,27 @@
     return x === null || typeof x === 'string';
   }
 
-  // 今年の出場者（年の始めにもう決まっている）：1組4つずつがそろい、どれも顔ぶれにいる別々の歌手
-  function isCast(s) {
-    const { teams, cast } = Dopa.config;
+  const isCount = (x) => Number.isInteger(x) && x >= 0;
+
+  // 抽選の始まる前：企画ルーレットの並びは config にある別々の企画で決まった数、夏フェス1位は顔ぶれのだれかか null、
+  // 天井の数え（pity）は0以上の整数、ほかの決まったものはどれもまだない
+  function isDrawStart(s) {
+    const { stage, pity, wheel, festId, seen } = s.gacha;
     return (
-      s.cast.length === cast.perTeam * teams.length &&
-      s.cast.every((x) => isRunShape(x) && teams.some((t) => t.key === x.team) && s.singers.some((y) => isRunShape(y) && y.id === x.id)) &&
-      new Set(s.cast.map((x) => x.id)).size === s.cast.length
+      isCount(s.tickets) &&
+      stage === 'ready' &&
+      isCount(pity) &&
+      Array.isArray(wheel) &&
+      wheel.length === Dopa.config.gacha.wheelSize &&
+      new Set(wheel).size === wheel.length &&
+      wheel.every(Dopa.plan.theme) &&
+      (festId === null || s.singers.some((x) => x.id === festId)) &&
+      [seen, s.cast].every((x) => Array.isArray(x) && x.length === 0) &&
+      ['theme', 'sponsor', 'host', 'stage'].every((k) => s.choices[k] === null)
     );
   }
 
-  // 顔ぶれ：どの歌手にも id があり、重ならない（T-805。今年の8組にいない歌手の壊れは、試しの1歩では見つからない）
+  // 顔ぶれ：どの歌手にも id があり、重ならない（T-805。ここの壊れは、試しの1歩では見つからない）
   function hasSingerIds(s) {
     return s.singers.every((x) => isRunShape(x) && typeof x.id === 'string') && new Set(s.singers.map((x) => x.id)).size === s.singers.length;
   }
@@ -181,9 +190,7 @@
       isNumMap(c.steps, COUNT_STEPS) &&
       [c.opened, c.show, c.performs].every(isNum) &&
       hasSingerIds(s) &&
-      isCast(s) &&
-      isStrOrNull(s.choices.theme) &&
-      isStrOrNull(s.choices.host) &&
+      isDrawStart(s) &&
       Dopa.plan.isAir(s.air) &&
       (last === null || isStrOrNull(last.theme))
     );
@@ -217,7 +224,7 @@
   //   (1) JSON で往復した写しを作る（循環・BigInt などで往復できなければ null。NaN・Infinity はここで null になり (3) で落ちる）
   //   (2) 年の始め（isYearStart。game・v・phase・day・done・event・finished・ending）
   //   (3) create の state のキーが全部あり、値の種類が RUN_SHAPE のとおり。singers が空でない配列。rng・seed が有限の数。year が1以上の整数。mode が config.modes の key。
-  //       counts・cast・choices・air・lastPlan の入れ子の形（isNestedShape。T-409・T-502。宿題 H-043・H-054 (2)）
+  //       counts・singers・tickets・gacha・cast・choices・air・lastPlan の入れ子の形（isNestedShape。T-409・T-502。宿題 H-043・H-054 (2)）
   //   (4) 別の写しで view と actions を呼んで例外が出ず、actions に advance がある。その写しに advance を1回 apply して例外が出ず、
   //       断られず（rejected がない）、進んだ state の view も例外が出ない。試しの写しは捨てる（返す state は (1) の写しで、rng は run のまま）
   //       T-409（宿題 H-043 (2)）で調べた：(2) を通った state は phase year なので actions はいつも [advance] で、apply も断らない

@@ -85,19 +85,37 @@ stateVersion:2,
 
 
 
+
+
+
+
+
+
+
 const ENKA_KAYO={genres:['enka','kayo'],label:'演歌・歌謡曲'};
 const YOUNG_SONGS={genres:['y20','now'],label:'2020年代・今年の曲'};
 const RECENT_SONGS={genres:['y10','y20','now'],label:'2010年代から後'};
 const BIG_NAME={minAppearances:3,label:'出場3回以上'};
 const NEWCOMER={maxAppearances:0,below:'SSR',label:'初出場'};
+const ROOKIE={tiers:['rookie'],label:'初出場'};
 const gacha={
+tickets:{start:10,win:1},
+steps:[
+{key:'plan',label:'企画'},
+{key:'sponsor',label:'スポンサー'},
+{key:'host',label:'司会'},
+{key:'cast',label:'歌手'},
+{key:'stage',label:'演出'},
+{key:'show',label:'本番'},
+],
 rarities:['N','R','SR','SSR'],
 odds:{host:[42,33,17,8],singer:[45,35,15,5],stage:[40,35,18,7],guest:[45,28,19,8]},
 wheel:[24,20,14,8],
+wheelSize:6,
 pity:{times:5,floor:'SR'},
 power:[3,6,10,16],
 fit:[0.5,1,1.5],
-pickup:{power:4},
+pickup:{floor:'SR',weight:4,power:4},
 positions:[
 {key:'opening1',label:'歌い出し1',note:'若い曲が◎',text:'番組のつかみ。{good}が◎、{bad}は△',weight:1,good:YOUNG_SONGS,bad:ENKA_KAYO},
 {key:'opening2',label:'歌い出し2',note:'若い曲が◎',text:'つかみの2組目。向き不向きは1組目と同じ',weight:1,good:YOUNG_SONGS,bad:ENKA_KAYO},
@@ -119,6 +137,47 @@ abilities:[
 {key:'soughtAfter',label:'引く手あまた',text:'番組全体 +{all}',effect:{all:0.7}},
 ],
 luckStream:'luck',
+sponsors:[
+{id:'shiosai',name:'しおさい保険',rarity:'N',tickets:1,promise:null},
+{id:'asanagi',name:'あさなぎ化粧品',rarity:'R',tickets:1,promise:{who:ROOKIE,need:2}},
+{id:'kogane',name:'こがね食品',rarity:'R',tickets:2,promise:{who:ENKA_KAYO,need:2}},
+{id:'hikari',name:'ひかり自動車',rarity:'SR',tickets:3,promise:{who:{genres:['y90','y00'],label:'90・2000年代'},need:2}},
+{id:'minato',name:'ミナト飲料',rarity:'SSR',tickets:5,promise:{who:RECENT_SONGS,need:3}},
+],
+promise:{weight:2,broken:-1},
+stages:[
+{id:'confetti',name:'紙吹雪',rarity:'N',text:'番組全体 +{value}',rules:[{kind:'all',value:0.2}]},
+{id:'smoke',name:'スモーク',rarity:'N',text:'番組全体 +{value}',rules:[{kind:'all',value:0.2}]},
+{id:'handmade',name:'手作りの看板',rarity:'N',text:'番組全体 +{value}',rules:[{kind:'all',value:0.1}]},
+{id:'orchestra',name:'フルオーケストラ',rarity:'R',text:'演歌・歌謡曲に +{add}',rules:[{kind:'act',add:4,who:ENKA_KAYO}]},
+{id:'drone',name:'ドローンの演出',rarity:'R',text:'2020年代・今年の曲に +{add}',rules:[{kind:'act',add:4,who:YOUNG_SONGS}]},
+{id:'led',name:'豪華なLEDセット',rarity:'SR',text:'番組全体 +{value}',rules:[{kind:'all',value:1.5}]},
+{id:'fireworks',name:'年越しの花火',rarity:'SR',text:'大トリに +{add}',rules:[{kind:'act',add:12,at:['ootori']}]},
+{id:'flying',name:'空飛ぶステージ',rarity:'SSR',text:'番組全体 +{value}',rules:[{kind:'all',value:3}]},
+],
+guests:[
+{id:'nobody',name:'来られず……',rarity:'N',none:true,text:'今年は都合がつかなかった',rules:[]},
+{id:'prodigy',name:'話題の天才子役',rarity:'R',text:'つなぎの時間に +{add}',rules:[{kind:'act',add:6,at:['bridge']}]},
+{id:'slugger',name:'マックス・ブライトン選手',rarity:'SR',text:'海外のメジャーリーガー。イベントの時間に +{add}',rules:[{kind:'act',add:12,at:['event']}]},
+{id:'legend',name:'伝説の歌姫 星川つばめ',rarity:'SSR',text:'一夜限りの復活。イベントから後ろ全部に +{add}',rules:[{kind:'act',add:5,at:['event','late','tori','ootori']}]},
+],
+marksMax:2,
+texts:{
+sponsor:{tickets:'引き直し券 +{tickets}枚',promise:'約束：{label}を{need}組',free:'約束なし',sep:'。'},
+marks:{fest:'フェス1位',promise:'約束',theme:'企画◎',rookie:'初出場'},
+why:{tickets:'引き直し券が足りない（{cost}枚いる）',nobody:'もう引ける人がいない'},
+groups:{plan:'企画',sponsor:'スポンサー',host:'司会',singer:'歌手',stage:'演出',guest:'特別ゲスト'},
+notes:{
+again:'引き直しでは、いまのもの以外から出る',
+returned:'スポンサーの引き直しは、もらった券を返す',
+sure:'8連は{floor}以上が1組確定',
+pity:'引き直しは{times}回以内に{floor}以上が必ず出る',
+once:'同じ年に同じ歌手は出ない',
+pickup:'夏フェス1位の{name}は{weight}倍出やすく、出たら +{power}',
+promise:'約束の{label}は{weight}倍出やすい',
+theme:'今年の企画：{text}',
+},
+},
 };
 
 
@@ -223,7 +282,7 @@ now:{buzz:[60,95],appearances:[0,0],reachCenter:0.5,reachWidth:0.9,solo:0.5,name
 appearanceSkew:3,
 
 tierMods:{
-rookie:{popularity:-5,skill:-5,buzz:10,stability:-5},
+rookie:{popularity:-5,skill:-5,buzz:12,stability:-5},
 regular:{popularity:0,skill:0,buzz:0,stability:0},
 veteran:{popularity:10,skill:10,buzz:-10,stability:10},
 },
@@ -372,7 +431,7 @@ roster:{min:48,max:54},
 drift:{
 popularity:{rate:0.3,shift:0,noise:3},
 skill:{rate:0.15,shift:0,noise:2},
-buzz:{rate:0.35,shift:-4,noise:5},
+buzz:{rate:0.35,shift:-2,noise:5},
 stability:{rate:0.3},
 veteranNoise:0.4,
 },
@@ -454,6 +513,11 @@ const periods=[
 
 
 const events=[
+{key:'plan',label:'企画ルーレット'},
+{key:'sponsor',label:'スポンサールーレット'},
+{key:'host',label:'司会ガチャ'},
+{key:'cast',label:'歌手ガチャ'},
+{key:'stage',label:'演出・ゲストガチャ'},
 {key:'show',label:'大晦日 本番'},
 ];
 
@@ -523,6 +587,11 @@ months:[
 ],
 
 eventDates:{
+plan:{month:5,day:10},
+sponsor:{month:6,day:20},
+host:{month:7,day:20},
+cast:{month:9,day:10},
+stage:{month:10,day:10},
 announce:{month:11,day:20},
 show:{month:12,day:31},
 },
@@ -566,8 +635,16 @@ weekDays:7,
 
 
 
+
+
+
+
+
+
+
+
+
 const HEISEI={genres:['y90','y00','y10'],label:'90〜2010年代'};
-const ROOKIE={tiers:['rookie'],label:'初出場'};
 const plan={
 airs:[
 {key:'showa',label:'昭和レトロが大流行',text:'純喫茶に行列、歌謡曲のレコードが売れている',themes:['tear','rivalry']},
@@ -580,28 +657,33 @@ airs:[
 {key:'music',label:'歌番組の当たり年',text:'各局の歌番組が軒並み好調',themes:['finale','longshot','rivalry']},
 ],
 themes:[
-{id:'tear',name:'涙と感動の名曲',big:'演歌・歌謡曲',text:'演歌・歌謡曲の歌手で勝負する年',who:ENKA_KAYO,rules:[]},
-{id:'heisei',name:'平成リバイバル',big:'平成の歌',text:'90〜2010年代の歌手で勝負する年',who:HEISEI,rules:[]},
-{id:'next',name:'次世代ブレイク',big:'初出場',text:'初出場の歌手に賭ける年',who:ROOKIE,rules:[]},
-{id:'finale',name:'大トリ一本勝負',big:'大トリ',text:'大トリにすべてを賭ける年',who:null,rules:[]},
-{id:'longshot',name:'大穴まつり',big:'大穴',text:'番狂わせをねらう年',who:null,rules:[]},
-{id:'open',name:'歌い出し勝負',big:'歌い出し',text:'はじめの2組で勢いをつける年',who:null,rules:[]},
-{id:'all',name:'全員が主役',big:'8組全員',text:'8組みんなの見せ場をそろえる年',who:null,rules:[]},
-{id:'rivalry',name:'朱銀ガチ対決',big:'接戦×{times}',text:'朱組と銀組の接戦の上乗せが{times}倍',who:null,rules:[{kind:'close',times:1.5}]},
-{id:'set',name:'豪華セット大作戦',big:'豪華セット',text:'歌手より演出で見せる年',who:null,rules:[]},
+{id:'tear',name:'涙と感動の名曲',rarity:'SR',big:'演歌・歌謡曲×{times}',text:'演歌・歌謡曲が{odds}倍出て、力も{times}倍',who:ENKA_KAYO,rules:[{kind:'lure',odds:3,who:ENKA_KAYO},{kind:'power',times:1.5,who:ENKA_KAYO}]},
+{id:'heisei',name:'平成リバイバル',rarity:'SR',big:'平成の歌×{times}',text:'90〜2010年代が{odds}倍出て、力も{times}倍',who:HEISEI,rules:[{kind:'lure',odds:2,who:HEISEI},{kind:'power',times:1.3,who:HEISEI}]},
+{id:'next',name:'次世代ブレイク',rarity:'SR',big:'初出場×{times}',text:'初出場の歌手は、力が{times}倍',who:ROOKIE,rules:[{kind:'power',times:1.8,who:ROOKIE}]},
+{id:'finale',name:'大トリ一本勝負',rarity:'SSR',big:'大トリ{floor}',text:'大トリは{floor}が確定',who:null,rules:[{kind:'sure',at:['ootori'],floor:'SSR'}]},
+{id:'longshot',name:'大穴まつり',rarity:'SSR',big:'{rarity}が{odds}倍',text:'{rarity}の出る確率が{odds}倍',who:null,rules:[{kind:'rate',rarity:'SSR',odds:4}]},
+{id:'open',name:'歌い出し勝負',rarity:'R',big:'歌い出し{floor}',text:'はじめの2組は{floor}以上が確定',who:null,rules:[{kind:'sure',at:['opening1','opening2'],floor:'SR'}]},
+{id:'all',name:'全員が主役',rarity:'R',big:'8組全員',text:'{rarity}が1組もいなければ、番組全体に +{value}',who:null,rules:[{kind:'without',rarity:'N',value:3}]},
+{id:'rivalry',name:'朱銀ガチ対決',rarity:'R',big:'接戦×{times}',text:'朱組と銀組の接戦の上乗せが{times}倍',who:null,rules:[{kind:'close',times:1.5}]},
+{id:'set',name:'豪華セット大作戦',rarity:'SR',big:'豪華セット',text:'演出とゲストのガチャが、全部{floor}以上',who:null,rules:[{kind:'sureStage',floor:'SR'}]},
 ],
 
 hosts:[
-{id:'big',name:'大物司会者 天野まさる',short:'天野まさる',text:'全体 +{value}',rules:[{kind:'rating',value:1.5}]},
-{id:'actress',name:'女優 白石のぞみ',short:'白石のぞみ',text:'50代以上 +{value}',rules:[{kind:'gens',gens:['g50','g60','g70'],value:2.5}]},
-{id:'idol',name:'元アイドル 月野',short:'月野',text:'10〜30代 +{value}',rules:[{kind:'gens',gens:['g10','g20','g30'],value:3}]},
-{id:'doku',name:'毒舌芸人 黒部',short:'黒部',text:'{pct}%で全体 +{hit}、外れで −{miss}',rules:[{kind:'roll',prob:0.35,hit:4,miss:-1}]},
-{id:'pop',name:'人気アナ 湊川ことり',short:'湊川ことり',text:'全体 +{value}',rules:[{kind:'rating',value:0.7}]},
-{id:'twin',name:'双子の漫才師',short:'双子の漫才師',text:'接戦の上乗せ ×{times}',rules:[{kind:'close',times:1.25}]},
-{id:'ana',name:'局アナ（若手）',short:'局アナ（若手）',text:'上乗せなし',rules:[]},
+{id:'big',rarity:'SSR',name:'大物司会者 天野まさる',short:'天野まさる',job:'大物司会者',ability:'生放送の帝王',text:'番組全体 +{value}',rules:[{kind:'all',value:2.5}],face:{hair:1,hairColor:0,eyes:2,mouth:1,extra:3},color:'enka'},
+{id:'diva',rarity:'SSR',name:'伝説の大女優 夜桜 麗華',short:'夜桜 麗華',job:'伝説の大女優',ability:'最後の花道',text:'トリ・大トリに +{add}',rules:[{kind:'act',add:10,at:['tori','ootori']}],face:{hair:2,hairColor:2,eyes:0,mouth:1,extra:3},color:'now'},
+{id:'laugh',rarity:'SSR',name:'国民的お笑い芸人 福笑い ゴロー',short:'福笑い ゴロー',job:'国民的お笑い芸人',ability:'みんなを主役に',text:'NとRの歌手に +{add}',rules:[{kind:'act',add:4,who:{below:'SR'}}],face:{hair:5,hairColor:4,eyes:4,mouth:2,extra:0},color:'y90'},
+{id:'idol',rarity:'SR',name:'元アイドル 月野',short:'月野',job:'元アイドル',ability:'つかみの天才',text:'歌い出しの2組とイベントに +{add}',rules:[{kind:'act',add:5,at:['opening1','opening2','event']}],face:{hair:4,hairColor:4,eyes:1,mouth:1,extra:2},color:'y20'},
+{id:'actress',rarity:'SR',name:'女優 白石のぞみ',short:'白石のぞみ',job:'女優',ability:'昭和の歌の語り部',text:'演歌・歌謡曲に +{add}',rules:[{kind:'act',add:5,who:ENKA_KAYO}],face:{hair:2,hairColor:1,eyes:1,mouth:1,extra:3},color:'y00'},
+{id:'doku',rarity:'SR',name:'毒舌芸人 黒部',short:'黒部',job:'毒舌芸人',ability:'攻めたひと言',text:'{pct}%で番組全体 +{hit}、外すと −{miss}',rules:[{kind:'roll',prob:0.5,hit:4,miss:-1}],face:{hair:6,hairColor:0,eyes:3,mouth:3,extra:1},color:'kayo'},
+{id:'pop',rarity:'R',name:'人気アナ 湊川ことり',short:'湊川ことり',job:'人気アナ',ability:'安定の進行',text:'番組全体 +{value}',rules:[{kind:'all',value:0.7}],face:{hair:3,hairColor:1,eyes:1,mouth:1,extra:0},color:'y10'},
+{id:'twin',rarity:'R',name:'双子の漫才師',short:'双子の漫才師',job:'漫才コンビ',ability:'中だるみ防止',text:'前半の山・つなぎに +{add}',rules:[{kind:'act',add:4,at:['first','bridge']}],face:{hair:0,hairColor:1,eyes:4,mouth:1,extra:0},color:'y90'},
+{id:'captain',rarity:'R',name:'元スポーツ選手 早瀬 リク',short:'早瀬 リク',job:'元スポーツ選手',ability:'新人の応援団長',text:'初出場の歌手に +{add}',rules:[{kind:'act',add:3,who:ROOKIE}],face:{hair:5,hairColor:0,eyes:0,mouth:1,extra:0},color:'y20'},
+{id:'ana',rarity:'N',name:'局アナ（若手）',short:'局アナ（若手）',job:'局アナ',ability:null,text:'能力なし',rules:[],face:{hair:7,hairColor:0,eyes:0,mouth:0,extra:0},color:'y10'},
+{id:'anchor',rarity:'N',name:'局アナ（中堅）',short:'局アナ（中堅）',job:'局アナ',ability:null,text:'能力なし',rules:[],face:{hair:0,hairColor:0,eyes:0,mouth:3,extra:0},color:'enka'},
+{id:'weather',rarity:'N',name:'気象予報士',short:'気象予報士',job:'朝の番組の人',ability:null,text:'能力なし',rules:[],face:{hair:3,hairColor:1,eyes:0,mouth:0,extra:1},color:'y00'},
 ],
 offer:{stream:'plan'},
-bonus:{air:0.5,repeat:-1},
+bonus:{air:1,repeat:0},
 
 
 policyTexts:{
@@ -632,6 +714,14 @@ phases:[
 
 const feedTexts={
 yearAir:'今年の空気：{air}。{rival}',
+
+plan:'今年の企画は「{name}」に決まった',
+sponsor:'スポンサーは{name}に決まった',
+host:'今年の司会は、{name}',
+cast:'出場する{count}組が決まった。大トリは{name}',
+stage:'演出は{stages}に決まった。{guest}',
+guestComes:'特別ゲストは{name}',
+guestNone:'特別ゲストは来ない',
 announce:'出場歌手{count}組を発表した',
 show:'本番が終わり、平均視聴率 {avg}%・{winner}',
 winners:{shu:'朱組の勝ち',gin:'銀組の勝ち',draw:'引き分け'},
@@ -705,7 +795,8 @@ clamp:[5,95],
 
 generationWeights:{g10:0.1,g20:0.11,g30:0.13,g40:0.15,g50:0.16,g60:0.17,g70:0.18},
 
-base:{start:18,rise:10},
+
+base:{start:7.5,rise:10},
 
 
 
@@ -840,6 +931,11 @@ roll:'{host}が大当たり（全体 +{value}）',
 rollMiss:'{host}は空回り（全体 −{value}）',
 
 ability:'{name}の「{label}」（全体 +{value}）',
+
+theme:'企画「{name}」（全体 +{value}）',
+hostAll:'司会の{name}（全体 +{value}）',
+stage:'{name}（全体 +{value}）',
+promise:'{name}の約束を守れず（全体 −{value}）',
 ura:'{label}',
 },
 },
@@ -850,7 +946,6 @@ ura:'{label}',
 
 const cast={
 perTeam:4,
-stream:'cast',
 };
 
 
@@ -1795,15 +1890,19 @@ return fill(b.main);
 
 singers.abilityView=function(s){
 const a=singers.abilityOf(s);
-if(!a)return null;
+return a?singers.abilityText(a):null;
+};
+
+singers.abilityText=function(a){
 const{luck,...flat}=a.effect;
 const vars=luck?{hit:luck.hit,miss:Math.abs(luck.miss),pct:Math.round(luck.prob*100),rest:Math.round((1-luck.prob)*100)}:flat;
 return{key:a.key,label:a.label,text:Dopa.calendar.fill(a.text,vars)};
 };
 
 
+
 singers.fits=function(s,who){
-return(who.genres||[]).includes(s.genre)||(who.tiers||[]).includes(singers.tierOf(s.appearances));
+return(who.genres||[]).includes(s.genre)||(who.tiers||[]).includes(singers.tierOf(s.appearances))||(!!who.below&&!Dopa.gacha.isAtLeast(singers.rarityOf(s),who.below));
 };
 
 
@@ -2110,6 +2209,9 @@ return Dopa.rng.create(Dopa.rng.toSeed([cfg().offer.stream,what,Number(seed)>>>0
 }
 
 
+plan.streamOf=(state,what)=>streamOf(what,state.seed,state.year);
+
+
 
 
 
@@ -2176,19 +2278,28 @@ return{key:a.key,label:a.label,text:a.text,rival:plan.rivalOf(state)};
 
 
 
-function rulesOf(state){
-const theme=plan.themeOf(state);
-const host=state.choices?plan.host(state.choices.host):null;
-return(theme?theme.rules:[]).concat(host?host.rules:[]);
-}
+plan.picked=function(state){
+const{stages,guests}=Dopa.config.gacha;
+const ch=state.choices||{};
+return[{kind:'theme',item:plan.themeOf(state)},{kind:'host',item:plan.host(ch.host)}]
+.concat((ch.stage||[]).map((id)=>({kind:'stage',item:byId(stages,id)})),{kind:'guest',item:byId(guests,state.guest)})
+.filter((x)=>x.item);
+};
 
-plan.rules=(state,kind)=>rulesOf(state).filter((r)=>r.kind===kind);
+
+plan.rules=(state,kind)=>plan.picked(state).flatMap((x)=>x.item.rules.filter((r)=>r.kind===kind));
+
+
+const isFor=(rule,singer)=>!rule.who||Dopa.singers.fits(singer,rule.who);
 
 
 plan.times=(state,kind)=>plan.rules(state,kind).reduce((a,r)=>a*r.times,1);
 
 
-plan.powerTimes=(state,singer)=>plan.rules(state,'power').reduce((a,r)=>(!r.who||Dopa.singers.fits(singer,r.who)?a*r.times:a),1);
+plan.powerTimes=(state,singer)=>plan.rules(state,'power').reduce((a,r)=>(isFor(r,singer)?a*r.times:a),1);
+
+
+plan.actAdd=(state,singer,at)=>plan.rules(state,'act').reduce((a,r)=>(isFor(r,singer)&&(!r.at||r.at.includes(at))?a+r.add:a),0);
 
 
 function rollOf(state){
@@ -2219,7 +2330,7 @@ roll?{kind:'roll',value:forecast?roll.mean:roll.value,host:plan.host(ch.host).sh
 
 plan.textOf=function(item,key){
 const vars={};
-for(const r of item.rules)for(const k of Object.keys(r))if(typeof r[k]==='number'&&vars[k]===undefined)vars[k]=r[k];
+for(const r of item.rules)for(const k of Object.keys(r))if(k!=='kind'&&typeof r[k]!=='object'&&vars[k]===undefined)vars[k]=r[k];
 if(vars.prob!==undefined)vars.pct=Math.round(vars.prob*100);
 if(vars.miss!==undefined)vars.miss=-vars.miss;
 return Dopa.calendar.fill(item[key],vars);
@@ -2308,16 +2419,39 @@ const position=lineup.positionAt(i,n);
 const base=c.power[c.rarities.indexOf(Dopa.singers.rarityOf(singer))];
 const power=base*Dopa.plan.powerTimes(state,singer)*c.fit[lineup.fitOf(singer,position)]*position.weight;
 const fest=state.gacha&&state.gacha.festId===singer.id?c.pickup.power:0;
-return Dopa.util.round(power+abilityPower(state,singer,position,forecast)+fest,Dopa.config.rating.decimals);
+return Dopa.util.round(power+abilityPower(state,singer,position,forecast)+fest+Dopa.plan.actAdd(state,singer,position.key),Dopa.config.rating.decimals);
 };
 
 
-lineup.programItems=(state)=>
-state.cast.flatMap((c)=>{
-const singer=state.singers.find((s)=>s.id===c.id);
-const ability=singer&&Dopa.singers.abilityOf(singer);
-return ability&&ability.effect.all?[{kind:'ability',value:ability.effect.all,name:singer.name,label:ability.label}]:[];
+lineup.castOf=(state)=>state.cast.map((c)=>state.singers.find((s)=>s.id===c.id)).filter(Boolean);
+
+
+lineup.promiseOf=function(state){
+const sponsor=cfg().sponsors.find((x)=>x.id===(state.choices||{}).sponsor);
+if(!sponsor||!sponsor.promise)return null;
+const{who,need}=sponsor.promise;
+return{label:who.label,need,now:lineup.castOf(state).filter((s)=>Dopa.singers.fits(s,who)).length,sponsor:sponsor.name};
+};
+
+
+
+lineup.programItems=function(state){
+const singers=lineup.castOf(state);
+const KIND={theme:'theme',host:'hostAll',stage:'stage',guest:'stage'};
+const holds=(r)=>r.kind==='all'||(r.kind==='without'&&singers.length>0&&!singers.some((s)=>Dopa.singers.rarityOf(s)===r.rarity));
+const of=(...kinds)=>
+Dopa.plan
+.picked(state)
+.filter((x)=>kinds.includes(x.kind))
+.flatMap(({kind,item})=>item.rules.filter(holds).map((r)=>({kind:KIND[kind],value:r.value,name:item.short||item.name})));
+const abilities=singers.flatMap((s)=>{
+const ability=Dopa.singers.abilityOf(s);
+return ability&&ability.effect.all?[{kind:'ability',value:ability.effect.all,name:s.name,label:ability.label}]:[];
 });
+const promise=singers.length?lineup.promiseOf(state):null;
+const broken=promise&&promise.now<promise.need?[{kind:'promise',value:cfg().promise.broken,name:promise.sponsor}]:[];
+return of('theme','host').concat(abilities,of('stage','guest'),broken);
+};
 
 
 
@@ -2842,28 +2976,43 @@ return out;
 };
 
 
-function expectedActs(state){
+function expectedActs(state,full){
 const order=(state.order||[]).map((id)=>singerOf(state,id));
 const n=order.length;
 const times=show.times(n);
-const v=cfg().grade.value;
+const{value:v,points}=cfg().grade;
+const[a,b]=Dopa.config.teams.map((t)=>t.key);
+const closeTimes=Dopa.plan.times(state,'close');
 let runs={};
+let gaps=new Map([[0,1]]);
+let highlight=0;
 const acts=[];
 order.forEach((singer,i)=>{
 if(!singer)return;
 runs=nextRuns(runs,singer);
-const value=show.gradeProbs(state,singer).reduce((a,p)=>a+p.prob*(v[p.key]||0),0);
-acts.push({singer,value,t0:times[i],t1:i+1<n?times[i+1]:cfg().end,i,n,closeBonus:0,highlight:0,runs});
+const probs=show.gradeProbs(state,singer);
+const mean=(of)=>probs.reduce((sum,p)=>sum+p.prob*of(p.key),0);
+const act={singer,value:mean((g)=>v[g]||0),t0:times[i],t1:i+1<n?times[i+1]:cfg().end,i,n,closeBonus:0,highlight:0,runs};
+if(full){
+const side=teamOf(state,singer.id)===a?1:-1;
+const next=new Map();
+for(const[gap,w]of gaps)for(const p of probs)next.set(gap+side*(points[p.key]||0),(next.get(gap+side*(points[p.key]||0))||0)+w*p.prob);
+gaps=next;
+for(const[gap,w]of gaps)act.closeBonus+=w*closeBonusOf({[a]:gap,[b]:0},i,n,closeTimes);
+act.highlight=highlight;
+highlight=mean(highlightOf);
+}
+acts.push(act);
 });
 return acts;
 }
 
 
-show.expectedAvg=function(state){
+show.expectedAvg=function(state,full){
 const eff=effects(state,true);
 let sum=0;
 let count=0;
-for(const act of expectedActs(state)){
+for(const act of expectedActs(state,full)){
 for(const m of minutesOf(act.t0,act.t1)){
 sum+=pointAt(eff,m,act).us;
 count+=1;
@@ -2871,6 +3020,9 @@ count+=1;
 }
 return count?sum / count:0;
 };
+
+
+show.forecastAvg=(state)=>(state.cast.length?r1(show.expectedAvg(Object.assign({},state,{order:state.cast.map((c)=>c.id)}),true)):null);
 
 
 show.outlook=function(state){
@@ -3040,6 +3192,9 @@ return{year:state.year,avgRating:j.avgRating,target:j.target,met:j.met,rivalDiff
 };
 
 
+result.ticketsFor=(j)=>(j.met?Dopa.config.gacha.tickets.win:0);
+
+
 result.event=function(j){
 return{
 avgRating:j.avgRating,
@@ -3080,6 +3235,7 @@ verdictNote:config.verdictNotes[j.verdict]||null,
 missStreak:j.missStreak,
 canRetire:j.canRetire,
 nextTarget:j.nextTarget,
+tickets:{gained:result.ticketsFor(j),now:state.tickets},
 
 extras:Dopa.show.extraItems(state).map((x)=>x.text),
 extraItems:Dopa.show.extraItems(state),
@@ -3318,8 +3474,411 @@ Dopa.growth=growth;
 //# sourceURL=src/engine/growth.js
 </script>
 <script>
+/* ---- src/engine/draws.js ---- */
+'use strict';
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+(function(global){
+const Dopa=(global.Dopa=global.Dopa||{});
+
+const draws={};
+
+const cfg=()=>Dopa.config.gacha;
+const teams=()=>Dopa.config.teams;
+const castSize=()=>Dopa.config.cast.perTeam*teams().length;
+const fill=(text,vars)=>Dopa.calendar.fill(text,vars);
+const byId=(list,id)=>list.find((x)=>x.id===id)||null;
+const STAGE_SLOTS=2;
+
+
+const KEYS=()=>cfg().steps.map((x)=>x.key).filter((k)=>k!=='show');
+draws.isDraw=(phase)=>KEYS().includes(phase);
+
+draws.after=(key)=>KEYS()[key===null?0:KEYS().indexOf(key)+1]||null;
+
+const wheelOf=(state)=>state.gacha.wheel.map(Dopa.plan.theme);
+const sponsorOf=(state)=>byId(cfg().sponsors,state.choices.sponsor);
+
+
+
+
+
+
+draws.startYear=function(state){
+const{wheelSize,pickup}=cfg();
+const{airs,themes}=Dopa.config.plan;
+const fits=Dopa.util.find(airs,state.air.key).themes;
+const rng=Dopa.plan.streamOf(state,'wheel');
+const ids=themes.map((t)=>t.id);
+const good=rng.shuffle(ids.filter((id)=>fits.includes(id)));
+const rest=rng.shuffle(ids.filter((id)=>!fits.includes(id)));
+const stars=state.singers.filter((s)=>Dopa.gacha.isAtLeast(Dopa.singers.rarityOf(s),pickup.floor));
+const fest=Dopa.plan.streamOf(state,'fest').pick(stars);
+state.gacha={
+stage:'ready',
+pity:state.gacha?state.gacha.pity:0,
+wheel:rng.shuffle(good.concat(rest).slice(0,wheelSize)),
+festId:fest?fest.id:null,
+seen:[],
+};
+state.choices={theme:null,sponsor:null,host:null,stage:null};
+state.guest=null;
+state.cast=[];
+};
+
+
+
+
+
+
+const singerPool=(state)=>state.singers.map((s)=>Object.assign({},s,{rarity:Dopa.singers.rarityOf(s)}));
+
+
+function singerOpts(state){
+const{promise,pickup}=cfg();
+const{fits}=Dopa.singers;
+const times={};
+for(const r of Dopa.plan.rules(state,'rate'))times[r.rarity]=(times[r.rarity]||1)*r.odds;
+const lures=Dopa.plan.rules(state,'lure');
+const sponsor=sponsorOf(state);
+const wanted=sponsor&&sponsor.promise?sponsor.promise.who:null;
+const weightOf=(s)=>
+lures.reduce((a,r)=>(fits(s,r.who)?a*r.odds:a),1)*(wanted&&fits(s,wanted)?promise.weight:1)*(s.id===state.gacha.festId?pickup.weight:1);
+return{times,weightOf};
+}
+
+function castFloor(state,at){
+const{key}=Dopa.lineup.positionAt(at,castSize());
+const rule=Dopa.plan.rules(state,'sure').find((r)=>r.at.includes(key));
+return rule?rule.floor:null;
+}
+function stageOpts(state){
+const rule=Dopa.plan.rules(state,'sureStage')[0];
+return{floor:rule?rule.floor:null};
+}
+
+const isGuest=(at)=>at===STAGE_SLOTS;
+const stagePool=(at)=>(isGuest(at)?{kind:'guest',list:cfg().guests}:{kind:'stage',list:cfg().stages});
+
+const stageNot=(state,at)=>(isGuest(at)?[state.guest]:state.choices.stage||[]).filter(Boolean);
+
+
+
+
+
+
+const abilityTickets=(singers)=>Dopa.util.sumOf(singers,(s)=>(Dopa.singers.abilityOf(s)||{effect:{}}).effect.tickets||0);
+
+
+draws.gain=function(state,events,count,why){
+if(!count)return;
+const before=state.tickets;
+state.tickets+=count;
+events.push({type:'ticketsChanged',before,after:state.tickets,why});
+};
+
+
+
+const item=(at,x)=>({at,id:x.id,rarity:x.rarity});
+const pull={
+plan(state,rng){
+const x=Dopa.gacha.wheelPick(rng,wheelOf(state),[state.choices.theme]);
+state.choices.theme=x.id;
+return{items:[item(0,x)]};
+},
+sponsor(state,rng){
+const x=Dopa.gacha.wheelPick(rng,cfg().sponsors,[state.choices.sponsor]);
+state.choices.sponsor=x.id;
+return{items:[item(0,x)],gain:[x.tickets,'sponsor']};
+},
+host(state,rng){
+const x=Dopa.gacha.draw(rng,'host',Dopa.config.plan.hosts,{not:[state.choices.host]});
+state.choices.host=x.id;
+return{items:[item(0,x)]};
+},
+cast(state,rng,at){
+const opts=singerOpts(state);
+const pool=singerPool(state);
+const G=Dopa.gacha;
+let got;
+if(at===undefined){
+const n=castSize();
+const floors=Array.from({length:n},(_,i)=>castFloor(state,i));
+got=G.drawSet(rng,'singer',pool,floors,opts,n-1).map((s,i)=>({at:i,s}));
+state.cast=got.map(({s},i)=>({id:s.id,team:teams()[i%teams().length].key}));
+}else{
+const r=G.redraw(rng,'singer',pool,{...opts,floor:castFloor(state,at),not:state.gacha.seen},state.gacha.pity);
+state.gacha.pity=r.pity;
+state.cast[at].id=r.item.id;
+got=[{at,s:r.item}];
+}
+state.gacha.seen.push(...got.map((x)=>x.s.id));
+return{
+items:got.map((x)=>item(x.at,x.s)),
+gain:[abilityTickets(got.map((x)=>x.s)),'ability'],
+};
+},
+stage(state,rng,at){
+if(at===undefined)state.choices.stage=[];
+const ats=at===undefined?Array.from({length:STAGE_SLOTS+1},(_,i)=>i):[at];
+const items=ats.map((i)=>{
+const{kind,list}=stagePool(i);
+const x=Dopa.gacha.draw(rng,kind,list,{...stageOpts(state),not:stageNot(state,i)});
+if(isGuest(i))state.guest=x.id;
+else state.choices.stage[i]=x.id;
+return item(i,x);
+});
+return{items};
+},
+};
+
+
+function finish(state,events,what,again,at,before,got){
+state.gacha.stage='done';
+events.push({type:'drawn',what,again,at,items:got.items,tickets:{before,after:state.tickets}});
+if(got.gain)draws.gain(state,events,got.gain[0],got.gain[1]);
+}
+
+draws.draw=function(state,rng,events){
+finish(state,events,state.phase,false,null,state.tickets,pull[state.phase](state,rng));
+};
+
+draws.redraw=function(state,rng,events,action){
+const what=state.phase;
+const before=state.tickets;
+state.tickets-=costOf(state);
+const at=atsOf(what).length?action.at:undefined;
+finish(state,events,what,true,at===undefined?null:at,before,pull[what](state,rng,at));
+};
+
+
+
+
+
+
+function atsOf(what){
+const n=what==='cast'?castSize():what==='stage'?STAGE_SLOTS+1:0;
+return Array.from({length:n},(_,i)=>i);
+}
+
+
+function costOf(state){
+const sponsor=state.phase==='sponsor'?sponsorOf(state):null;
+return 1+(sponsor?sponsor.tickets:0);
+}
+
+
+function ratesOf(state,at){
+const done=state.gacha.stage==='done';
+const G=Dopa.gacha;
+if(state.phase==='host')return G.rates('host',Dopa.config.plan.hosts,{not:[state.choices.host]});
+if(state.phase==='stage')return G.rates(stagePool(at).kind,stagePool(at).list,{...stageOpts(state),not:done?stageNot(state,at):[]});
+const floor=at===null?null:castFloor(state,at);
+return G.rates('singer',singerPool(state),{...singerOpts(state),floor:done?G.pityFloor(state.gacha.pity,floor):floor,not:state.gacha.seen});
+}
+
+
+function hasNext(state,at){
+if(state.phase==='plan')return Dopa.gacha.wheelRates(wheelOf(state),[state.choices.theme]).some((w)=>w>0);
+if(state.phase==='sponsor')return Dopa.gacha.wheelRates(cfg().sponsors,[state.choices.sponsor]).some((w)=>w>0);
+return ratesOf(state,at).some((w)=>w>0);
+}
+
+
+draws.redraws=function(state){
+if(state.gacha.stage!=='done'||state.tickets<costOf(state))return[];
+const ats=atsOf(state.phase);
+if(!ats.length)return hasNext(state)?[{type:'redraw'}]:[];
+return ats.filter((at)=>hasNext(state,at)).map((at)=>({type:'redraw',at}));
+};
+
+
+draws.summary=function(state){
+const tx=Dopa.config.feedTexts;
+const{stages,guests}=cfg();
+const{choices:ch,phase}=state;
+if(phase==='plan')return fill(tx.plan,{name:Dopa.plan.theme(ch.theme).name});
+if(phase==='sponsor')return fill(tx.sponsor,{name:sponsorOf(state).name});
+if(phase==='host')return fill(tx.host,{name:Dopa.plan.host(ch.host).short});
+if(phase==='cast')return fill(tx.cast,{count:state.cast.length,name:Dopa.lineup.castOf(state).pop().name});
+const guest=byId(guests,state.guest);
+return fill(tx.stage,{stages:ch.stage.map((id)=>`「${byId(stages,id).name}」`).join(''),guest:guest.none?tx.guestNone:fill(tx.guestComes,{name:guest.name})});
+};
+
+
+
+
+
+const textOf=(x)=>Dopa.plan.textOf(x,'text');
+
+function sponsorText(x){
+const t=cfg().texts.sponsor;
+return[fill(t.tickets,x),x.promise?fill(t.promise,{label:x.promise.who.label,need:x.promise.need}):t.free].join(t.sep);
+}
+
+
+function wheelView(state){
+const plan=state.phase==='plan';
+const list=plan?wheelOf(state):cfg().sponsors;
+const chances=Dopa.gacha.percents(Dopa.gacha.wheelRates(list));
+const now=plan?state.choices.theme:state.choices.sponsor;
+return{
+options:list.map((x,i)=>({
+id:x.id,
+name:x.name,
+text:plan?textOf(x):sponsorText(x),
+rarity:x.rarity,
+chance:chances[i],
+airFits:plan&&Dopa.plan.bonusFor(state,x.id).air>0,
+tickets:plan?0:x.tickets,
+promise:!plan&&x.promise?{label:x.promise.who.label,need:x.promise.need}:null,
+hit:x.id===now,
+})),
+};
+}
+
+function tilesView(state){
+const tile=(at,kind,x)=>({at,kind,id:x.id,name:x.name,text:textOf(x),rarity:x.rarity,none:!!x.none});
+if(state.phase==='host'){
+const h=Dopa.plan.host(state.choices.host);
+return h?[Object.assign(tile(0,'host',h),{name:h.short,job:h.job,ability:h.ability,face:Object.assign({},h.face),color:h.color})]:[];
+}
+if(!state.choices.stage)return[];
+return state.choices.stage.map((id,at)=>tile(at,'stage',byId(cfg().stages,id))).concat(tile(STAGE_SLOTS,'guest',byId(cfg().guests,state.guest)));
+}
+
+function lineupView(state){
+const c=cfg();
+const L=Dopa.lineup;
+const n=castSize();
+const singers=L.castOf(state);
+const boost=L.boost(state,true);
+const sponsor=sponsorOf(state);
+const wanted=sponsor&&sponsor.promise?sponsor.promise.who:null;
+const marksOf=(s)=>{
+const m=c.texts.marks;
+return[
+s.id===state.gacha.festId?m.fest:null,
+wanted&&Dopa.singers.fits(s,wanted)?m.promise:null,
+Dopa.plan.powerTimes(state,s)>1?m.theme:null,
+s.appearances===0?m.rookie:null,
+]
+.filter(Boolean)
+.slice(0,c.marksMax);
+};
+const views=L.positionViews();
+const rows=Array.from({length:n},(_,at)=>{
+const position=L.positionAt(at,n);
+const p=Dopa.util.find(views,position.key);
+const s=singers[at];
+return Object.assign(
+{at,key:p.key,label:p.label,note:p.note,good:p.good,bad:p.bad},
+s
+?{singerId:s.id,rarity:Dopa.singers.rarityOf(s),fit:L.fitOf(s,position),ability:Dopa.singers.abilityView(s),power:boost(s,at,n),marks:marksOf(s),isNew:s.appearances===0}
+:{singerId:null,rarity:null,fit:null,ability:null,power:null,marks:[],isNew:false},
+);
+});
+const promise=L.promiseOf(state);
+return{
+rows,
+forecast:{average:Dopa.show.forecastAvg(state),target:state.target},
+promise:promise?{label:promise.label,need:promise.need,now:promise.now}:null,
+pityLeft:Dopa.gacha.pityLeft(state.gacha.pity),
+pickupId:state.gacha.festId,
+};
+}
+
+
+function oddsView(state,wheel){
+const{rarities,abilities,pickup,promise,pity,texts}=cfg();
+const n=texts.notes;
+const what=state.phase;
+const rowOf=(x)=>({id:x.id,name:x.short||x.name,text:textOf(x),rarity:x.rarity,chance:null});
+const group=(key,at,items)=>{
+const chances=Dopa.gacha.percents(ratesOf(state,at));
+return{key,label:texts.groups[key],rates:rarities.map((rarity,i)=>({rarity,chance:chances[i]})),items};
+};
+const out={groups:[],abilities:[],notes:[]};
+if(wheel){
+out.groups=[{key:what,label:texts.groups[what],rates:null,items:wheel.options.map(({id,name,text,rarity,chance})=>({id,name,text,rarity,chance}))}];
+out.notes=[n.again].concat(what==='sponsor'?[n.returned]:[]);
+}else if(what==='host'){
+out.groups=[group('host',0,Dopa.config.plan.hosts.map(rowOf))];
+out.notes=[n.again];
+}else if(what==='stage'){
+out.groups=[group('stage',0,cfg().stages.map(rowOf)),group('guest',STAGE_SLOTS,cfg().guests.map(rowOf))];
+out.notes=[n.again].concat(Dopa.plan.rules(state,'sureStage').length?[fill(n.theme,{text:textOf(Dopa.plan.themeOf(state))})]:[]);
+}else{
+const theme=Dopa.plan.themeOf(state);
+const fest=state.singers.find((s)=>s.id===state.gacha.festId);
+const wanted=Dopa.lineup.promiseOf(state);
+out.groups=[group('singer',null,[])];
+out.abilities=abilities.map((a)=>Dopa.singers.abilityText(a));
+out.notes=[
+fill(n.sure,pity),
+fill(n.pity,pity),
+n.once,
+fest?fill(n.pickup,Object.assign({name:fest.name},pickup)):null,
+wanted?fill(n.promise,{label:wanted.label,weight:promise.weight}):null,
+theme?fill(n.theme,{text:textOf(theme)}):null,
+].filter(Boolean);
+}
+return out;
+}
+
+draws.view=function(state){
+const what=state.phase;
+if(!draws.isDraw(what))return{steps:null,draw:null,wheel:null,tiles:null,lineup:null,oddsTable:null};
+const{steps,texts}=cfg();
+const{stage}=state.gacha;
+const now=steps.findIndex((x)=>x.key===what);
+const cost=costOf(state);
+const can=draws.redraws(state).length>0;
+const why=stage!=='done'||can?null:state.tickets<cost?fill(texts.why.tickets,{cost}):texts.why.nobody;
+const wheel=what==='plan'||what==='sponsor'?wheelView(state):null;
+return{
+steps:steps.map((x,i)=>({key:x.key,label:x.label,state:i<now?'done':i===now?'now':'next'})),
+draw:{what,stage,redraw:{can,cost,why}},
+wheel,
+tiles:what==='host'||what==='stage'?tilesView(state):null,
+lineup:what==='cast'||what==='stage'?lineupView(state):null,
+oddsTable:oddsView(state,wheel),
+};
+};
+
+Dopa.draws=draws;
+})(typeof globalThis!=='undefined'?globalThis:this);
+//# sourceURL=src/engine/draws.js
+</script>
+<script>
 /* ---- src/engine/uta.js ---- */
 'use strict';
+
+
 
 
 
@@ -3368,29 +3927,18 @@ return{steps:{month:0,week:0,day:0},opened:0,show:0,performs:0};
 }
 
 
-function drawCast(state){
-const{teams,cast}=Dopa.config;
-const rng=Dopa.rng.create(Dopa.rng.toSeed([cast.stream,state.seed,state.year].join(':')));
-return rng
-.shuffle(state.singers)
-.slice(0,cast.perTeam*teams.length)
-.map((s,i)=>({id:s.id,team:teams[i%teams.length].key}));
-}
-
-
 function startYear(state){
 state.phase='year';
 state.day=0;
 state.done=[];
 state.event=null;
-state.choices={theme:null,host:null};
 state.order=null;
 state.show=null;
 state.judged=null;
 state.feed=[];
 state.counts=emptyCounts();
 state.air=Dopa.plan.draw(state);
-state.cast=drawCast(state);
+Dopa.draws.startYear(state);
 }
 
 
@@ -3410,6 +3958,7 @@ mode:modeOf().key,
 year:1,
 target:config.producer.targetStart,
 missStreak:0,
+tickets:config.gacha.tickets.start,
 singers:roster.singers,
 relations:roster.relations,
 nextSingerId:roster.nextId,
@@ -3441,6 +3990,7 @@ return[{type:'nextYear'}].concat(j.canRetire?[{type:'retire'}]:[]);
 
 uta.actions=function(state){
 const p=state.phase;
+if(Dopa.draws.isDraw(p))return state.gacha.stage==='done'?[{type:'proceed'}].concat(Dopa.draws.redraws(state)):[{type:'draw'}];
 if(p==='year')return[{type:'advance'}];
 if(p==='show')return[{type:showDone(state)?'proceed':'perform'}];
 if(p==='result')return resultActions(state);
@@ -3477,7 +4027,41 @@ events.push({type:'eventClosed',key,next,summary,delta:0});
 events.push({type:'fed',items:[{...item}]});
 }
 
+
+function openDraw(state,events,key){
+state.day=Dopa.calendar.dayIndex(Dopa.config.calendar.eventDates[key]);
+state.gacha.stage='ready';
+openEvent(state,events,key);
+}
+
+
+const drawing=(run)=>(state,events,action)=>{
+const rng=Dopa.rng.create(state.rng);
+run(state,rng,events,action);
+state.rng=rng.save();
+};
+
+
+function closeDraw(state,events){
+const next=Dopa.draws.after(state.phase);
+closeEvent(state,events,next||'year',Dopa.draws.summary(state));
+if(next)openDraw(state,events,next);
+else state.gacha.stage='ready';
+}
+
+
+function doFirstStep(state,events){
+const item=Dopa.calendar.feedItem(0,'event',Dopa.plan.yearText(state));
+const key=Dopa.draws.after(null);
+state.feed.push(item);
+state.counts.steps.month+=1;
+events.push({type:'advanced',from:0,to:Dopa.calendar.dayIndex(Dopa.config.calendar.eventDates[key]),period:'month'});
+events.push({type:'fed',items:[{...item}]});
+openDraw(state,events,key);
+}
+
 function doAdvance(state,events){
+if(state.day===0)return doFirstStep(state,events);
 const cal=Dopa.calendar;
 const texts=Dopa.config.feedTexts;
 const rng=Dopa.rng.create(state.rng);
@@ -3490,7 +4074,6 @@ const weightOf=(s)=>(isCast(s.id)?singerWeight.cast:singerWeight.other);
 const items=[];
 const momentum=[];
 let opened=null;
-if(from===0)items.push(cal.feedItem(from,'event',Dopa.plan.yearText(state)));
 while(state.day<step.target){
 state.day+=1;
 const day=state.day;
@@ -3522,6 +4105,7 @@ events.push({type:'advanced',from,to:state.day,period:step.period});
 for(const m of momentum)events.push(Object.assign({type:'momentum'},m));
 if(items.length)events.push({type:'fed',items:items.map((x)=>({...x}))});
 if(opened)openEvent(state,events,opened);
+return undefined;
 }
 
 
@@ -3546,6 +4130,7 @@ state.judged=judged;
 state.missStreak=judged.missStreak;
 state.history=state.history.concat([R.historyRow(state,judged)]);
 events.push(Object.assign({type:'yearJudged'},R.event(judged)));
+Dopa.draws.gain(state,events,R.ticketsFor(judged),'win');
 }
 
 
@@ -3578,7 +4163,9 @@ events.push({type:'finished'});
 const DO={
 advance:doAdvance,
 perform:doPerform,
-proceed:closeShow,
+draw:drawing(Dopa.draws.draw),
+redraw:drawing(Dopa.draws.redraw),
+proceed:(state,events)=>(Dopa.draws.isDraw(state.phase)?closeDraw:closeShow)(state,events),
 nextYear:doNextYear,
 retire:(state,events)=>doGameOver(state,events,'retired'),
 toEnding:(state,events)=>doGameOver(state,events,'fired'),
@@ -3593,7 +4180,7 @@ const allowed=uta.actions(input).some((a)=>Object.keys(a).every((k)=>a[k]===acti
 if(!allowed)return reject(input,'いまは出せない操作: '+action.type);
 const state=Dopa.util.clone(input);
 const events=[];
-DO[action.type](state,events);
+DO[action.type](state,events,action);
 return{state,events};
 };
 
@@ -3653,7 +4240,7 @@ const teamOf={};
 for(const c of state.cast)teamOf[c.id]=c.team;
 const theme=Dopa.plan.themeOf(state);
 
-return{
+return Object.assign({
 phase:state.phase,
 version:config.version,
 mode:mode.key,
@@ -3661,6 +4248,7 @@ modeLabel:mode.label,
 year:state.year,
 target:state.target,
 missStreak:state.missStreak,
+tickets:state.tickets,
 teams:config.teams.map((x)=>({key:x.key,label:x.label})),
 generations:config.generations.map((x)=>({key:x.key,label:x.label})),
 singers:sortedBy(state,'popularity').map((s)=>
@@ -3682,7 +4270,7 @@ show:state.phase==='show'?Dopa.show.showView(state):null,
 result:state.phase==='result'?Dopa.result.view(state):null,
 ending:state.phase==='ending'?Dopa.result.endingView(state):null,
 notice:noticeOf(state),
-};
+},Dopa.draws.view(state));
 };
 
 
@@ -3863,9 +4451,9 @@ const isNum=(x)=>typeof x==='number'&&Number.isFinite(x);
 
 
 const RUN_SHAPE={
-v:'num',game:'str',seed:'num',rng:'num',mode:'str',year:'num',target:'num',missStreak:'num',
+v:'num',game:'str',seed:'num',rng:'num',mode:'str',year:'num',target:'num',missStreak:'num',tickets:'num',
 singers:'arr',relations:'arr',nextSingerId:'num',farewellHints:'arr',farewells:'arr',history:'arr',ending:'null',finished:'bool',
-phase:'str',day:'num',done:'arr',event:'null',choices:'obj',air:'obj',lastPlan:'objOrNull',cast:'arr',order:'arrOrNull',
+phase:'str',day:'num',done:'arr',event:'null',gacha:'obj',choices:'obj',guest:'null',air:'obj',lastPlan:'objOrNull',cast:'arr',order:'arrOrNull',
 show:'objOrNull',judged:'objOrNull',feed:'arr',counts:'obj',
 };
 
@@ -3889,7 +4477,6 @@ return false;
 
 
 
-
 const COUNT_STEPS=['month','week','day'];
 
 function isNumMap(o,keys){
@@ -3899,13 +4486,23 @@ function isStrOrNull(x){
 return x===null||typeof x==='string';
 }
 
+const isCount=(x)=>Number.isInteger(x)&&x>=0;
 
-function isCast(s){
-const{teams,cast}=Dopa.config;
+
+
+function isDrawStart(s){
+const{stage,pity,wheel,festId,seen}=s.gacha;
 return(
-s.cast.length===cast.perTeam*teams.length&&
-s.cast.every((x)=>isRunShape(x)&&teams.some((t)=>t.key===x.team)&&s.singers.some((y)=>isRunShape(y)&&y.id===x.id))&&
-new Set(s.cast.map((x)=>x.id)).size===s.cast.length
+isCount(s.tickets)&&
+stage==='ready'&&
+isCount(pity)&&
+Array.isArray(wheel)&&
+wheel.length===Dopa.config.gacha.wheelSize&&
+new Set(wheel).size===wheel.length&&
+wheel.every(Dopa.plan.theme)&&
+(festId===null||s.singers.some((x)=>x.id===festId))&&
+[seen,s.cast].every((x)=>Array.isArray(x)&&x.length===0)&&
+['theme','sponsor','host','stage'].every((k)=>s.choices[k]===null)
 );
 }
 
@@ -3921,9 +4518,7 @@ return(
 isNumMap(c.steps,COUNT_STEPS)&&
 [c.opened,c.show,c.performs].every(isNum)&&
 hasSingerIds(s)&&
-isCast(s)&&
-isStrOrNull(s.choices.theme)&&
-isStrOrNull(s.choices.host)&&
+isDrawStart(s)&&
 Dopa.plan.isAir(s.air)&&
 (last===null||isStrOrNull(last.theme))
 );
@@ -4010,6 +4605,8 @@ Dopa.save=save;
 
 
 
+
+
 (function(global){
 const Dopa=(global.Dopa=global.Dopa||{});
 
@@ -4026,10 +4623,22 @@ return Dopa.config.sim;
 sim.policies=['balanced','popular'];
 
 
+sim.plays=['none','spend','save'];
+
+
 sim.styles=['mainButton'];
 
 
-sim.decide=(state)=>U().actions(state)[0]||null;
+
+sim.decide=function(state,policy){
+const acts=U().actions(state);
+const redraws=state.phase==='cast'&&(policy==='spend'||policy==='save')?acts.filter((a)=>a.type==='redraw'):[];
+if(!redraws.length)return acts[0]||null;
+const{missStreak,lineup}=U().view(state);
+if(policy==='save'&&!(missStreak>0&&lineup.forecast.average<lineup.forecast.target))return acts[0];
+const power=redraws.map((a)=>lineup.rows[a.at].power);
+return redraws[power.indexOf(Math.min(...power))];
+};
 
 
 
@@ -4047,6 +4656,7 @@ rivalTop:j.rivalTop,
 rivalDiff:j.rivalDiff,
 rank:j.rank,
 seconds:U().yearSeconds(state),
+tickets:state.tickets,
 
 canRetire:!!j.canRetire,
 
@@ -4102,7 +4712,7 @@ steps+=1;
 if(res.events.some((ev)=>ev.type==='rejected'))ended='cap';
 state=res.state;
 }
-return{seed:options.seed,mode,policy,years:yearRows.length,ended,yearRows};
+return{seed:options.seed,mode,policy,years:yearRows.length,ended,tickets:state.tickets,yearRows};
 };
 
 const utaMany=function(options){

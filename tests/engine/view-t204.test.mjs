@@ -116,5 +116,5 @@ test('C6・C7：どの phase でも、view・actions を何度呼んでも state
       s = r.state;
     }
   }
-  assert.deepEqual([...seen].sort(), ['result', 'show', 'year']);
+  assert.deepEqual([...seen].sort(), ['cast', 'host', 'plan', 'result', 'show', 'sponsor', 'stage', 'year']);
 });

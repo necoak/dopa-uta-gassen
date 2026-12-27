@@ -103,6 +103,9 @@
     return { year: state.year, avgRating: j.avgRating, target: j.target, met: j.met, rivalDiff: j.rivalDiff, rank: j.rank, winner: j.winner, legends: j.legends, theme: state.choices.theme };
   };
 
+  // その年の結果でふえる引き直し券（目標に届いた年だけ）
+  result.ticketsFor = (j) => (j.met ? Dopa.config.gacha.tickets.win : 0);
+
   // yearJudged の中身（docs/api.md 6節）
   result.event = function (j) {
     return {
@@ -144,6 +147,7 @@
       missStreak: j.missStreak,
       canRetire: j.canRetire,
       nextTarget: j.nextTarget,
+      tickets: { gained: result.ticketsFor(j), now: state.tickets }, // この結果でふえた引き直し券と、いまの枚数
       // T-723：本番の効き目の文と、その種類（view の show.extras・extraItems と同じ関数。本番のあとも変わらない）
       extras: Dopa.show.extraItems(state).map((x) => x.text),
       extraItems: Dopa.show.extraItems(state),

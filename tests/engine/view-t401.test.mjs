@@ -13,6 +13,7 @@ import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 const { loadEngine } = require('../helpers/engine.js');
+const { drawn } = require('../helpers/choices.js');
 const { playYears } = require('../helpers/play-years.js');
 
 const Dopa = loadEngine();
@@ -172,7 +173,7 @@ test('(ii) singer.tune は state に入らない（歌手の state のキーは�
 // (iii) (n2) show.slots[].time
 // ---------------------------------------------------------------------------
 
-// 年の始めの state から本番の最後まで、view.show の slots[].time を見る。組の数を返す
+// 抽選のあとの state から本番の最後まで、view.show の slots[].time を見る。組の数を返す
 function checkTimes(start, label) {
   let s = start;
   for (let i = 0; i < 200 && s.phase !== 'show'; i += 1) s = U.apply(s, U.actions(s)[0]).state;
@@ -198,7 +199,8 @@ function checkTimes(start, label) {
 
 test('(iii) show.slots[].time：出場者がそろった年（perTeam × 2 組）と1組少ない年で、Dopa.show.times と同じ。歌手は出場者の並びのとおり（本番の始めから done まで変わらない）', () => {
   for (let seed = 1; seed <= 8; seed += 1) {
-    const s = U.create({ seed });
+    let s = U.create({ seed });
+    while (!drawn(s)) s = U.apply(s, U.actions(s)[0]).state;
     assert.equal(checkTimes(s, `seed ${seed}`), CAST);
     assert.equal(checkTimes(Object.assign(plain(s), { cast: plain(s.cast).slice(1) }), `seed ${seed} 1組少ない`), CAST - 1);
   }

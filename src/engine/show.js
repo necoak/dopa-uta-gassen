@@ -6,7 +6,7 @@
 // つなぎ口（M8。T-802b。docs/api.md 13.7）：本番の式に、外から足すものは次の2つだけ。本番（perform）・見込み（expectedAvg）・文（extraItems）が同じ2つを読む。
 //   show.actBoost(state, forecast) → (singer, i, n) => %ポイント
 //     1組ごとの上乗せ。その歌手が曲順の i 番目（0 から。n 組のうち）で歌う時間の自局の数字に、世代の取りこぼしの係数を掛けたあとで足す
-//     （世代ごとの数字には足さない）。中身は lineup.js（珍しさの力 × 企画の倍率 × 向き × ポジションの重さ ＋ 能力 ＋ 夏フェス。T-805）
+//     （世代ごとの数字には足さない）。中身は lineup.js（珍しさの力 × 企画の倍率 × 向き × ポジションの重さ ＋ 能力 ＋ 夏フェス ＋ 司会・演出・特別ゲスト）
 //   show.programItems(state, forecast) → [{ kind, value, inside?, gens?, … }]
 //     番組全体の上乗せ（%ポイント）の項目の並び。全部の時間に足す。inside が true のものは係数の前（世代ごとの数字に）、ほかは係数のあとに足す。
 //     gens（inside のときだけ）があれば、その世代の数字にだけ足す。inside でない項目は、本番の効き目の文（extraItems）に1つずつ出る
@@ -193,7 +193,7 @@
 
   show.programItems = function (state, forecast) {
     const P = Dopa.plan;
-    // 企画と司会の決まり rating（全部の世代）・gens（その世代だけ）は係数の前。空気・去年と同じ・司会の当たり外れ（plan.flatParts）と、番組全体に効く能力（lineup.programItems）は係数のあと
+    // 企画と司会の決まり rating（全部の世代）・gens（その世代だけ）は係数の前。空気・去年と同じ・司会の当たり外れ（plan.flatParts）と、番組全体に効くほかのもの（lineup.programItems）は係数のあと
     const rules = ['rating', 'gens'].flatMap((kind) => P.rules(state, kind));
     return rules.map((r) => Object.assign({ kind: 'rule', value: r.value, inside: true }, r.gens ? { gens: r.gens } : null)).concat(P.flatParts(state, forecast), Dopa.lineup.programItems(state));
   };
@@ -454,29 +454,44 @@
     return out;
   };
 
-  // 見込みの組ごとの act（pointAt の形。出来は期待値で、接戦ボーナスと目玉は 0。乱数を引かない）
-  function expectedActs(state) {
+  // 見込みの組ごとの act（pointAt の形。出来は期待値。乱数を引かない）。full なら接戦ボーナスと目玉も期待値、そうでなければ 0
+  function expectedActs(state, full) {
     const order = (state.order || []).map((id) => singerOf(state, id));
     const n = order.length;
     const times = show.times(n);
-    const v = cfg().grade.value;
+    const { value: v, points } = cfg().grade;
+    const [a, b] = Dopa.config.teams.map((t) => t.key);
+    const closeTimes = Dopa.plan.times(state, 'close');
     let runs = {};
+    let gaps = new Map([[0, 1]]); // 2つの組の得点差（はじめの組の点 − もう1つの組の点）ごとの確率
+    let highlight = 0;
     const acts = [];
     order.forEach((singer, i) => {
       if (!singer) return;
       runs = nextRuns(runs, singer);
-      const value = show.gradeProbs(state, singer).reduce((a, p) => a + p.prob * (v[p.key] || 0), 0);
-      acts.push({ singer, value, t0: times[i], t1: i + 1 < n ? times[i + 1] : cfg().end, i, n, closeBonus: 0, highlight: 0, runs });
+      const probs = show.gradeProbs(state, singer);
+      const mean = (of) => probs.reduce((sum, p) => sum + p.prob * of(p.key), 0);
+      const act = { singer, value: mean((g) => v[g] || 0), t0: times[i], t1: i + 1 < n ? times[i + 1] : cfg().end, i, n, closeBonus: 0, highlight: 0, runs };
+      if (full) {
+        const side = teamOf(state, singer.id) === a ? 1 : -1;
+        const next = new Map();
+        for (const [gap, w] of gaps) for (const p of probs) next.set(gap + side * (points[p.key] || 0), (next.get(gap + side * (points[p.key] || 0)) || 0) + w * p.prob);
+        gaps = next;
+        for (const [gap, w] of gaps) act.closeBonus += w * closeBonusOf({ [a]: gap, [b]: 0 }, i, n, closeTimes);
+        act.highlight = highlight;
+        highlight = mean(highlightOf);
+      }
+      acts.push(act);
     });
     return acts;
   }
 
-  // 見込みのための平均視聴率（出来と司会の当たり外れを期待値にし、接戦ボーナスと目玉は入れない。乱数を引かない）
-  show.expectedAvg = function (state) {
+  // 見込みのための平均視聴率（出来と司会の当たり外れを期待値にし、接戦ボーナスと目玉は入れない。full なら、その2つも期待値で入れる。乱数を引かない）
+  show.expectedAvg = function (state, full) {
     const eff = effects(state, true);
     let sum = 0;
     let count = 0;
-    for (const act of expectedActs(state)) {
+    for (const act of expectedActs(state, full)) {
       for (const m of minutesOf(act.t0, act.t1)) {
         sum += pointAt(eff, m, act).us;
         count += 1;
@@ -484,6 +499,9 @@
     }
     return count ? sum / count : 0;
   };
+
+  // いまの8組（state.cast の並び）で本番をしたときの、平均視聴率の見込み（運はどれも期待値。小数1桁。docs/api.md 13.6 の lineup.forecast）。8組が決まる前は null
+  show.forecastAvg = (state) => (state.cast.length ? r1(show.expectedAvg(Object.assign({}, state, { order: state.cast.map((c) => c.id) }), true)) : null);
 
   // 本番の前の見込み（{ key, label }。乱数を引かない）
   show.outlook = function (state) {

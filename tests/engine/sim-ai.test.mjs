@@ -1,7 +1,7 @@
 // ドパ歌のバランス検証の入口（Dopa.sim.decide・playRun・many・stats）と2つの AI（docs/api.md 9.5節。T-112）。
 // 期待する決まりは docs/api.md 9.5節（RunSummary・yearRow の形、秒数の数え方、2つの AI の決め方の表）から写す。
 // AI は view に出ている数だけを見る（state の中を覗かない）ことを、state を見張りつきの Proxy にして確かめる。
-// M8 の T-802b：年の中で選ぶ場面がなくなったので、場面ごとの決め方の項目と、なくなった仕組みの値の項目は仕組みごと消した（docs/api.md 13.8）
+// 引き直し券の使い方の3つ（Dopa.sim.plays。T-806）は draw-t806.test.mjs。M8 の T-802b：年の中で選ぶ場面がなくなったので、場面ごとの決め方の項目と、なくなった仕組みの値の項目は仕組みごと消した（docs/api.md 13.8）
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -27,6 +27,7 @@ const YEAR_ROW_KEYS = [
   'canRetire', // T-151（D-042）
   'rosterSize', 'rosterGenres', // T-602（15.1。D-066）
   'air', 'theme', 'host', 'themeAir', 'themeRepeat', 'hostRoll', 'rival', // T-722（12.10。値は plan-t722.test.mjs の (5)）
+  'tickets', // T-806（この年の結果のあとに残った引き直し券）
   'rosterStars', // T-617（15.2a）：年の始めに残っている名物歌手の人数
 ];
 // docs/api.md 9.5節の stats の項目（不変条件と参考）。これで全部（なくなった仕組みの値は入れない）
@@ -126,7 +127,7 @@ test('AI は view と actions に出ているものだけを見る（state の�
     raw.set(p, state);
     return p;
   };
-  for (const policy of POLICIES) {
+  for (const policy of [...POLICIES, ...S.plays]) {
     for (let seed = 1; seed <= 4; seed += 1) {
       let state = orig.create({ seed });
       for (let i = 0; i < 20000 && !(state.phase === 'result' && state.year >= 2) && state.phase !== 'ending'; i += 1) {
@@ -213,6 +214,7 @@ test('yearRow の項目は docs/api.md 9.5節・13.8 のとおりで、値は re
             rivalDiff: v.result.rivalDiff,
             rank: v.result.rank,
             seconds: E.yearSeconds(state),
+            tickets: v.tickets,
             canRetire: v.result.canRetire, // T-151（D-042）：その年の result の canRetire
             // T-602（15.1）：顔ぶれ（年の始めの人数とジャンルごとの人数。view の singers は顔ぶれの全員）
             rosterSize: v.singers.length,

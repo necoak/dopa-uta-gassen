@@ -5,6 +5,7 @@
 //   node tools/sim.mjs --n 4000        policy ごとの人数
 //   node tools/sim.mjs --quick         少ない人数で素早く見る（形の確認用）
 //   node tools/sim.mjs --only I1,I3    見たい不変条件だけ出す（測るのは全部。最後の行も全部で数える）
+//   node tools/sim.mjs --plays         引き直し券の使い方の3つ（Dopa.sim.plays。docs/api.md 13.9）だけを測って比べる（既定は各300人。不変条件の合否は出さない）
 //   node tools/sim.mjs --workers 4     並べて回すスレッドの数（既定は CPU の数、4 まで。1 なら並べない。結果はスレッドの数によらず同じ）
 //
 // 判定は「合格」「不合格」「未測定」の3つ（docs/api.md 9.5節「tools/sim.mjs の出力の約束」、D-007）。
@@ -282,6 +283,22 @@ export async function measureStyles(Dopa, n, workers, only) {
   return out;
 }
 
+// 引き直し券の使い方ごとの行（RunSummary）：{ <policy>: [RunSummary] }（Dopa.sim.plays の並び。シードはどれも 1〜n）
+export async function measurePlays(Dopa, n, workers) {
+  const tasks = Dopa.sim.plays.flatMap((policy) => splitSeeds(n, workers).map((c) => ({ policy, mode: MODE, seedFrom: c.seedFrom, n: c.n })));
+  const results = await runTasks(tasks, workers);
+  return Object.fromEntries(Dopa.sim.plays.map((policy) => [policy, results.filter((r, i) => tasks[i].policy === policy).flat()]));
+}
+const PLAY_LABEL = { none: '引き直さない', spend: 'すぐ使い切る', save: '去年届かなかった年だけ' };
+export function renderPlays(Dopa, byPlay) {
+  const rows = Object.entries(byPlay).map(([policy, runs]) => {
+    const s = Dopa.sim.stats(runs);
+    const left = runs.reduce((a, r) => a + r.tickets, 0) / runs.length;
+    return [`${PLAY_LABEL[policy]}（${policy}）`, pct(s.survive5Rate), s.yearsMean.toFixed(2), s.firstYearRatingMean.toFixed(1), s.avgRatingMean.toFixed(1), pct(s.metRate), left.toFixed(1), s.unfinished];
+  });
+  return table(rows, ['遊び方', '5年以上続く人', '続いた年数', '1年目の視聴率', '平均視聴率', '目標に届いた年', '残った券', '打ち切り']);
+}
+
 // 仕事（runChunk の chunk）を workers 本のスレッドで順に片付け、結果を tasks の並びで返す
 async function runTasks(tasks, workers) {
   const results = new Array(tasks.length);
@@ -536,10 +553,11 @@ export function loadEngine() {
 }
 
 function parseArgs(argv) {
-  const out = { n: RECOMMENDED_N, only: null, quick: false, help: false, workers: Math.max(1, Math.min(MAX_WORKERS, availableParallelism())) };
+  const out = { n: null, only: null, plays: false, quick: false, help: false, workers: Math.max(1, Math.min(MAX_WORKERS, availableParallelism())) };
   for (let i = 0; i < argv.length; i += 1) {
     const a = argv[i];
     if (a === '--quick') out.quick = true;
+    else if (a === '--plays') out.plays = true;
     else if (a === '--n') out.n = Number(argv[(i += 1)]);
     else if (a.startsWith('--n=')) out.n = Number(a.slice(4));
     else if (a === '--only') out.only = String(argv[(i += 1)]).split(',').map((s) => s.trim().toUpperCase());
@@ -553,6 +571,7 @@ function parseArgs(argv) {
     }
   }
   if (out.quick) out.n = QUICK_N;
+  else if (out.n === null) out.n = out.plays ? QUICK_N : RECOMMENDED_N;
   if (!Number.isFinite(out.n) || out.n < 10) {
     process.stderr.write('--n は10以上の数にしてください\n');
     process.exit(2);
@@ -567,7 +586,7 @@ function parseArgs(argv) {
 async function main() {
   const opts = parseArgs(process.argv.slice(2));
   if (opts.help) {
-    process.stdout.write('使い方: node tools/sim.mjs [--n N] [--quick] [--only I1,I2] [--workers N]\n');
+    process.stdout.write('使い方: node tools/sim.mjs [--n N] [--quick] [--only I1,I2] [--plays] [--workers N]\n');
     process.exit(0);
   }
   let Dopa;
@@ -576,6 +595,10 @@ async function main() {
   } catch (e) {
     process.stderr.write('エンジンを読み込めません: ' + (e && e.message ? e.message : e) + '\n');
     process.exit(2);
+  }
+  if (opts.plays) {
+    process.stdout.write(`引き直し券の使い方（各${opts.n}人）\n${renderPlays(Dopa, await measurePlays(Dopa, opts.n, opts.workers))}\n`);
+    process.exit(0);
   }
   const started = Date.now();
   const evaluation = await evaluateParallel(Dopa, { n: opts.n, workers: opts.workers });

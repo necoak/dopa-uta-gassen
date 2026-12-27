@@ -4,8 +4,8 @@
 // view・actions は乱数を引かない。数値と文はすべて config。
 //
 // M8（T-802b。docs/api.md 13節。D-106・D-107）で作り直した（前の流れの最後の形は 819ab34）。いまの1年：
-//   year（4月1日。出場する8組はもう決まっている）→ advance で大晦日まで → show（perform ×8 → proceed）→ result（nextYear・retire・toEnding）→ year か ending（finish）
-//   8組は、年の始めのくじで決める（drawCast。T-806 の歌手ガチャ（phase cast）までの仮）
+//   year（4月1日。保存はここ）→ advance で最初の抽選の日へ → 抽選5つ：plan → sponsor → host → cast → stage（どれも draw → 引き直すなら redraw → proceed。draws.js）
+//   → year（10月10日）→ advance で大晦日まで → show（perform ×8 → proceed）→ result（nextYear・retire・toEnding）→ year か ending（finish）
 //
 // state の形（JSON にできる素の値だけ）：
 //   { v, game: 'uta', seed, rng, mode,
@@ -13,8 +13,9 @@
 //     singers: [singer], relations: [relation], nextSingerId,    // singers.js の形
 //     done: [予定のイベントのキー],                              // 今年閉じた予定のイベント（キーは phase の名前と同じ）
 //     event: { key, day, random } | null,                        // いま開いているイベント
-//     choices: { theme, host },                                  // 今年の企画と司会（T-806 で抽選につなぐまで、両方 null）
-//     cast: [{ id, team }],                                      // 今年の出場者。並びが歌う順で、朱組・銀組は交互（docs/api.md 13.4）
+//     tickets, gacha: { stage, pity, wheel, festId, seen },      // 引き直し券（通算）と、抽選の進み（draws.js の頭の注）
+//     choices: { theme, sponsor, host, stage }, guest,           // 今年の抽選で決まったもの（同じ注。決まる前は null）
+//     cast: [{ id, team }],                                      // 今年の出場者（歌手ガチャまで空）。並びが歌う順で、朱組・銀組は交互（docs/api.md 13.4）
 //     order: [singerId] | null,                                  // 本番の曲順（本番に入るときに cast の並びから作る。show.js の頭の注）
 //     show: show.js の形 | null,                                 // 本番の進み（本番に入るときに作る。結果の判定が読む）
 //     farewellHints: [singerId], farewells: [{ id, name, year }], // 引退のほのめかしと、引退した歌手（年をまたいで残す。growth.js の頭の注）
@@ -26,8 +27,9 @@
 //       steps：advance の歩みの回数。opened：eventOpened の回数。show：本番に入ったら 1。performs：perform の回数
 //
 // 乱数を引く順（変えると、同じシードの結果が全部変わる。docs/api.md 1節）：
-//   create：singers.createRoster（singers.js の順）。8組のくじ（drawCast）と空気（plan.draw）は別の乱数の流れで、本筋の乱数（state.rng）を進めない
-//   advance：1日ごとに (1) 日ごとの予定の履歴（乱数なし）→ (2) 予定のイベントの日なら開いて止まる（乱数なし）
+//   create：singers.createRoster（singers.js の順）。年の始めに決まる空気（plan.draw）と抽選の材料（draws.startYear）は別の乱数の流れで、本筋の乱数（state.rng）を進めない
+//   draw・redraw：draws.js の頭の注の順　抽選の proceed：引かない
+//   advance：4月1日からの1歩（最初の抽選の日へ飛ぶ）は引かない。ほかは1日ごとに (1) 日ごとの予定の履歴（乱数なし）→ (2) 予定のイベントの日なら開いて止まる（乱数なし）
 //            → (3) 軽いトラブル（trouble.rollLight。10月11日〜12月30日だけ。起きたら、その日は終わり）→ (4) 何も起きなければ calendar.rollAmbient の順
 //   perform：weighted を1回（出来。show.js の gradeProbs）　show の proceed・retire・toEnding・finish：引かない
 //   nextYear：growth.nextYear の順
@@ -46,30 +48,19 @@
     return { steps: { month: 0, week: 0, day: 0 }, opened: 0, show: 0, performs: 0 };
   }
 
-  // 今年の出場者（頭の注の cast）：顔ぶれから重ならないようにくじで引く。シードと年だけで決まる別の乱数の流れなので、本筋の乱数は進まない
-  function drawCast(state) {
-    const { teams, cast } = Dopa.config;
-    const rng = Dopa.rng.create(Dopa.rng.toSeed([cast.stream, state.seed, state.year].join(':')));
-    return rng
-      .shuffle(state.singers)
-      .slice(0, cast.perTeam * teams.length)
-      .map((s, i) => ({ id: s.id, team: teams[i % teams.length].key }));
-  }
-
-  // 年の始め（4月1日、day 0）。年ごとのものを空にし、今年の空気と出場者を決める（state の year・singers・lastPlan は、もう今年のもの）
+  // 年の始め（4月1日、day 0）。年ごとのものを空にし、今年の空気と抽選の材料を決める（state の year・singers・lastPlan は、もう今年のもの）
   function startYear(state) {
     state.phase = 'year';
     state.day = 0;
     state.done = [];
     state.event = null;
-    state.choices = { theme: null, host: null };
     state.order = null;
     state.show = null;
     state.judged = null;
     state.feed = [];
     state.counts = emptyCounts();
     state.air = Dopa.plan.draw(state);
-    state.cast = drawCast(state);
+    Dopa.draws.startYear(state);
   }
 
   // options: { seed, mode, longNames }。longNames（docs/api.md 3節「longNames の決まり」）は1年目の顔ぶれの名前だけを長くする
@@ -89,6 +80,7 @@
       year: 1,
       target: config.producer.targetStart,
       missStreak: 0,
+      tickets: config.gacha.tickets.start,
       singers: roster.singers,
       relations: roster.relations,
       nextSingerId: roster.nextId,
@@ -120,6 +112,7 @@
 
   uta.actions = function (state) {
     const p = state.phase;
+    if (Dopa.draws.isDraw(p)) return state.gacha.stage === 'done' ? [{ type: 'proceed' }].concat(Dopa.draws.redraws(state)) : [{ type: 'draw' }];
     if (p === 'year') return [{ type: 'advance' }];
     if (p === 'show') return [{ type: showDone(state) ? 'proceed' : 'perform' }];
     if (p === 'result') return resultActions(state);
@@ -156,7 +149,41 @@
     events.push({ type: 'fed', items: [{ ...item }] });
   }
 
+  // 次の抽選を開く（その日へ飛ぶ。飛ばした日のできごとは引かない）
+  function openDraw(state, events, key) {
+    state.day = Dopa.calendar.dayIndex(Dopa.config.calendar.eventDates[key]);
+    state.gacha.stage = 'ready';
+    openEvent(state, events, key);
+  }
+
+  // 抽選の操作（draws.js）。本筋の乱数で引く
+  const drawing = (run) => (state, events, action) => {
+    const rng = Dopa.rng.create(state.rng);
+    run(state, rng, events, action);
+    state.rng = rng.save();
+  };
+
+  // 抽選を閉じて、次の抽選か、10月からの年の進行へ
+  function closeDraw(state, events) {
+    const next = Dopa.draws.after(state.phase);
+    closeEvent(state, events, next || 'year', Dopa.draws.summary(state));
+    if (next) openDraw(state, events, next);
+    else state.gacha.stage = 'ready';
+  }
+
+  // 4月1日からの1歩：今年の空気と裏番組を履歴に入れ（主な話）、最初の抽選の日へ飛ぶ
+  function doFirstStep(state, events) {
+    const item = Dopa.calendar.feedItem(0, 'event', Dopa.plan.yearText(state));
+    const key = Dopa.draws.after(null);
+    state.feed.push(item);
+    state.counts.steps.month += 1;
+    events.push({ type: 'advanced', from: 0, to: Dopa.calendar.dayIndex(Dopa.config.calendar.eventDates[key]), period: 'month' });
+    events.push({ type: 'fed', items: [{ ...item }] });
+    openDraw(state, events, key);
+  }
+
   function doAdvance(state, events) {
+    if (state.day === 0) return doFirstStep(state, events);
     const cal = Dopa.calendar;
     const texts = Dopa.config.feedTexts;
     const rng = Dopa.rng.create(state.rng);
@@ -169,7 +196,6 @@
     const items = [];
     const momentum = [];
     let opened = null;
-    if (from === 0) items.push(cal.feedItem(from, 'event', Dopa.plan.yearText(state))); // 年の始めの1歩に、今年の空気と裏番組（主な話）
     while (state.day < step.target) {
       state.day += 1;
       const day = state.day;
@@ -201,6 +227,7 @@
     for (const m of momentum) events.push(Object.assign({ type: 'momentum' }, m));
     if (items.length) events.push({ type: 'fed', items: items.map((x) => ({ ...x })) });
     if (opened) openEvent(state, events, opened);
+    return undefined;
   }
 
   // 次の1組が歌う（出来のスロット1回）。performed、最後の組なら続けて showEnded
@@ -213,7 +240,7 @@
     if (res.ended) events.push(Object.assign({ type: 'showEnded' }, res.ended));
   }
 
-  // 本番を閉じる：eventClosed（next result）→ fed → yearJudged（docs/api.md 6節の並び）。
+  // 本番を閉じる：eventClosed（next result）→ fed → yearJudged（docs/api.md 6節の並び）→ 目標に届いたら ticketsChanged（引き直し券）。
   // 判定（result.js）を state.judged に残し、続けて下回った年数を進め、年ごとの結果の記録に足す
   function closeShow(state, events) {
     const texts = Dopa.config.feedTexts;
@@ -225,6 +252,7 @@
     state.missStreak = judged.missStreak;
     state.history = state.history.concat([R.historyRow(state, judged)]);
     events.push(Object.assign({ type: 'yearJudged' }, R.event(judged)));
+    Dopa.draws.gain(state, events, R.ticketsFor(judged), 'win');
   }
 
   // 次の年へ（続投・目標に届かず）。次の年の目標を入れ、歌手を1年ぶん育て（growth.js。今年の本番の記録 state.show を読むので startYear の前）、年ごとのものを空にする
@@ -257,7 +285,9 @@
   const DO = {
     advance: doAdvance,
     perform: doPerform,
-    proceed: closeShow, // T-806 で抽選の phase が増えたら、phase ごとに分ける
+    draw: drawing(Dopa.draws.draw),
+    redraw: drawing(Dopa.draws.redraw),
+    proceed: (state, events) => (Dopa.draws.isDraw(state.phase) ? closeDraw : closeShow)(state, events),
     nextYear: doNextYear,
     retire: (state, events) => doGameOver(state, events, 'retired'),
     toEnding: (state, events) => doGameOver(state, events, 'fired'),
@@ -272,7 +302,7 @@
     if (!allowed) return reject(input, 'いまは出せない操作: ' + action.type);
     const state = Dopa.util.clone(input);
     const events = [];
-    DO[action.type](state, events);
+    DO[action.type](state, events, action);
     return { state, events };
   };
 
@@ -332,7 +362,7 @@
     for (const c of state.cast) teamOf[c.id] = c.team;
     const theme = Dopa.plan.themeOf(state); // 合うかを見る今年の企画
 
-    return {
+    return Object.assign({
       phase: state.phase,
       version: config.version,
       mode: mode.key,
@@ -340,6 +370,7 @@
       year: state.year,
       target: state.target,
       missStreak: state.missStreak,
+      tickets: state.tickets, // 引き直し券（通算）
       teams: config.teams.map((x) => ({ key: x.key, label: x.label })),
       generations: config.generations.map((x) => ({ key: x.key, label: x.label })),
       singers: sortedBy(state, 'popularity').map((s) =>
@@ -361,7 +392,7 @@
       result: state.phase === 'result' ? Dopa.result.view(state) : null,
       ending: state.phase === 'ending' ? Dopa.result.endingView(state) : null,
       notice: noticeOf(state), // 知らせだけの画面なら { only: true, holdSec }、ほかは null
-    };
+    }, Dopa.draws.view(state)); // steps・draw・wheel・tiles・lineup・oddsTable（抽選の5つ。ほかの phase では null）
   };
 
   // ---------------------------------------------------------------------------

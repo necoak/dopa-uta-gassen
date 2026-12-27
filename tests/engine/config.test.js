@@ -28,8 +28,8 @@ const NAMES = {
     ['y10', 'J-POP 2010年代'], ['y20', 'J-POP 2020年代'], ['now', 'J-POP 今年'],
   ],
   periods: [['month', '月ごとに進む'], ['week', '週ごとに進む'], ['day', '日ごとに進む']],
-  // T-802b（docs/api.md 13.1）：画面が開くのは本番だけ（前の期待：11個）
-  events: [['show', '大晦日 本番']],
+  // T-806（docs/api.md 13.1）：抽選の5つと本番（T-802b では本番だけ）
+  events: [['plan', '企画ルーレット'], ['sponsor', 'スポンサールーレット'], ['host', '司会ガチャ'], ['cast', '歌手ガチャ'], ['stage', '演出・ゲストガチャ'], ['show', '大晦日 本番']],
   momentumKinds: [['hit', '新曲のヒット'], ['drama', 'ドラマの主題歌'], ['slump', 'ツアーの不調'], ['duet', '共演で話題']],
   feedKinds: [
     ['month', '月の見出し'], ['world', '他局・世の中の動き'], ['singer', '歌手の勢い・人気'],
@@ -191,10 +191,13 @@ test('ドパ歌：暦は4月〜12月で、月の長さは暦どおり（12月31�
   assert.equal(dayIndex({ month: 12, day: 31 }), 274);
 });
 
-// T-802b（docs/api.md 13.1。D-107 (a2)）：発表（年表の1行）と本番の2つだけ（前の期待：11）
-test('ドパ歌：予定の日は、出場歌手の発表（年表の1行）と本番の2つで、日付の昇順。本番は12月31日で、events の全部に日がある', () => {
-  assert.deepEqual(config.calendar.eventDates, { announce: { month: 11, day: 20 }, show: { month: 12, day: 31 } });
-  assert.ok(dayIndex(config.calendar.eventDates.announce) < dayIndex(config.calendar.eventDates.show));
+// T-806（docs/api.md 13.1）：抽選の5つ・発表（年表の1行）・本番（T-802b では発表と本番の2つだけ）
+test('ドパ歌：予定の日は、抽選の5つ・出場歌手の発表（年表の1行）・本番で、日付の昇順。発表は11月20日、本番は12月31日で、events の全部に日がある', () => {
+  const dates = config.calendar.eventDates;
+  assert.deepEqual(Object.keys(dates), ['plan', 'sponsor', 'host', 'cast', 'stage', 'announce', 'show']);
+  assert.deepEqual([dates.announce, dates.show], [{ month: 11, day: 20 }, { month: 12, day: 31 }]);
+  const days = Object.values(dates).map(dayIndex);
+  days.forEach((x, i) => assert.ok(x > (i ? days[i - 1] : 0), `${Object.keys(dates)[i]} が前より後`));
   for (const e of config.events) assert.ok(config.calendar.eventDates[e.key], e.key);
 });
 

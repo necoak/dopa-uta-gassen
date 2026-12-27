@@ -84,7 +84,8 @@ function collect(seeds, opts) {
       maxSteps: o.maxSteps, // 通常は D.STEP_CAP（3000）。長く続ける回だけ D.STEP_CAP_LONG（8000）
       onStep({ before, action, result }) {
         const after = result.state;
-        if (Y.cast === null) Y.cast = before.cast.map((c) => ({ id: c.id, team: c.team }));
+        // 出場者は歌手の抽選で決まる（T-806。17.7）。抽選を閉じたときの8組を覚える
+        if (before.phase === 'cast' && action.type === 'proceed') Y.cast = after.cast.map((c) => ({ id: c.id, team: c.team }));
         for (const e of result.events) {
           if (e.type === 'advanced') Y.advances.push({ from: e.from, to: e.to, period: e.period, phaseAfter: after.phase });
           else if (e.type === 'eventOpened') Y.opened.push({ key: e.key, day: e.day });
@@ -277,7 +278,7 @@ test('2節 履歴：新しいものから流れ、月の見出しが入る', () 
 // D-013 軽いトラブル（M8 では軽いものだけ。D-107 (a1)(a2)。降板はない）
 // ---------------------------------------------------------------------------
 
-test('D-013・D-111 (3)・D-107 (a2) 軽いトラブル：出場する歌手にだけ、10月11日〜本番の前日にだけ起きる。降板はなく、年の始めの8組がそのまま本番で歌う', () => {
+test('D-013・D-111 (3)・D-107 (a2) 軽いトラブル：出場する歌手にだけ、10月11日〜本番の前日にだけ起きる。降板はなく、抽選で決まった8組がそのまま本番で歌う', () => {
   const runs = getNormalRuns();
   let light = 0;
   let years = 0;
@@ -285,8 +286,10 @@ test('D-013・D-111 (3)・D-107 (a2) 軽いトラブル：出場する歌手に�
     for (const Y of run.years) {
       if (!Y.result) continue;
       years += 1;
+      assert.ok(Y.cast, `seed ${run.seed}・${Y.year}年目：結果が出たのに出場者を決めていない`);
       const cast = Array.from(Y.cast, (c) => c.id);
-      assert.deepEqual(Y.performed.map((p) => p.singerId).sort(), cast.slice().sort(), `seed ${run.seed}・${Y.year}年目：年の始めの出場者が本番で歌う`);
+      assert.equal(cast.length, CAST);
+      assert.deepEqual(Y.performed.map((p) => p.singerId).sort(), cast.slice().sort(), `seed ${run.seed}・${Y.year}年目：抽選で決まった出場者が本番で歌う`);
       for (const t of Y.light) {
         light += 1;
         assert.ok(t.day >= LIGHT_FROM && t.day <= DEC30, `seed ${run.seed}・${Y.year}年目：軽いトラブルの日 ${JSON.stringify(dateOf(t.day))}`);
@@ -316,7 +319,7 @@ test('13節・15.1 組み分け：出場は朱組・銀組が各4組の8組。�
     }
   }
   assert.ok(exact >= 400, `見た年 ${exact}`);
-  const v = E.view(E.create({ seed: 3 }));
+  const v = E.view(reach(E.create({ seed: 3 }), 'show'));
   assert.deepEqual(Array.from(v.teams, (t) => t.label), TEAM_LABELS);
   assert.equal(v.singers.filter((x) => x.cast).length, CAST);
 });
@@ -439,7 +442,7 @@ test('6節 評価：目標視聴率に届いたか（met）と他局のいちば
   // （確実に届かず、更迭の2年目まで続く）。そこで「届かず・大差」の年が十分にあることを確かめたうえで、その年の最終評価が C 以下かを見る。
   const { Dopa: LD, E: LE } = D.load();
   LD.config.show.rivalYear.lift = 0;
-  LD.config.producer.targetStart = 40;
+  LD.config.producer.targetStart = 80; // T-806 で抽選の上乗せが入り、平均が 40 を超える年ができたので 40 → 80（届かない足場。assert は同じ）
   let bigMiss = 0;
   let scenarioYears = 0;
   for (const run of collect(Array.from({ length: 40 }, (_, i) => 31000 + i), { engine: LE })) {
@@ -787,8 +790,12 @@ test('15.1・17.7 顔ぶれ約50人・各組4組（計8組）：config の数と
   for (const seed of [1, 2, 3]) {
     const v = E.view(E.create({ seed }));
     assert.ok(v.singers.length >= lo && v.singers.length <= hi, `seed ${seed}：1年目の顔ぶれ ${v.singers.length}人`);
-    assert.equal(v.singers.filter((x) => x.cast).length, PER_TEAM_15_1 * 2, `seed ${seed}：出場が 8 でない`);
+    assert.equal(v.singers.filter((x) => x.cast).length, 0, `seed ${seed}：抽選の前に出場者がいる`);
     assert.equal(v.teams.length, 2);
+    // 歌手の抽選のあと（本番の前）は、各組4組の8組
+    const after = E.view(reach(E.create({ seed }), 'show')).singers.filter((x) => x.cast);
+    assert.equal(after.length, PER_TEAM_15_1 * 2, `seed ${seed}：出場が 8 でない`);
+    for (const t of v.teams) assert.equal(after.filter((x) => x.team === t.key).length, PER_TEAM_15_1, `seed ${seed}：${t.key}`);
   }
 });
 
@@ -846,6 +853,10 @@ test('15.1・17.7 顔ぶれ：年の始めは約50人（48〜54）。内訳は�
 test('17.7 ポジションと向き：歌う順の場所ごとに、足される分は「珍しさの力 × 向き（◎1.5・○1・△0.5）× 場所の重み」。7ジャンル × 8か所 × 4つの珍しさが見本の表のとおりで、その分が本番の数字に入る', () => {
   const state = D.plain(reachWith(E, E.create({ seed: 4 }), 'show'));
   for (const c of state.cast) state.singers.find((x) => x.id === c.id).ability = 'none'; // 能力は uta-traits が見る
+  // 抽選の上乗せ（企画・スポンサー・司会・演出・ゲスト・夏フェス）も外す。ここは場所と向きだけを見る（T-806）
+  state.choices = { theme: null, sponsor: null, host: null, stage: null };
+  state.guest = null;
+  state.gacha.festId = null;
   // [出場回数, 名物歌手の印, 珍しさの番号]：N・R・SR は抽選の歌手（出場回数で決まる）、SSR は名物歌手（黒潮 剛平の印）で出場回数を変える
   const kinds = [[0, null, 0], [1, null, 1], [2, null, 1], [3, null, 1], [5, null, 1], [6, null, 2], [0, 'kuroshio', 3], [1, 'kuroshio', 3], [3, 'kuroshio', 3]];
   // 先頭から順に歌わせながら、i 番目の組の足し（performed.boost）を見る。同じ組の位置の違いを1回の本番でまとめて確かめる

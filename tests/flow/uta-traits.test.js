@@ -27,12 +27,27 @@ function showState(seed) {
 // 曲順の i 番目で歌う歌手（state の歌手そのもの）
 const singerAt = (s, i) => s.singers.find((x) => x.id === s.cast[i].id);
 
-// 8組とも能力なしの抽選の歌手にした土台（番組全体の能力などが、比べに混ざらないように）
+// 8組とも能力なしの抽選の歌手にした土台（番組全体の能力などが、比べに混ざらないように）。
+// T-806：抽選の上乗せ（企画・スポンサー・司会・演出・ゲスト・夏フェス）も外し、能力だけの差を見る
 function bare(seed) {
   const s = showState(seed);
   for (let i = 0; i < CAST; i += 1) singerAt(s, i).ability = NONE;
+  s.choices = { theme: null, sponsor: null, host: null, stage: null };
+  s.guest = null;
+  s.gacha.festId = null;
   return s;
 }
+
+// 運のある能力の足場（D-117 (4)）：お騒がせの外れ（−）が、視聴率の下限（show.clamp）に当たると差が削れるので、土台の数字を上げて見る。
+// 当たっていないことは、本番の全部の分で確かめる
+const LUCK_BASE_START = 18;
+function withLuckFooting(fn) {
+  const base = Dopa.config.show.base;
+  const start = base.start;
+  base.start = LUCK_BASE_START;
+  try { fn(); } finally { base.start = start; }
+}
+const aboveFloor = (run) => run.performed.every((e) => e.curve.every((p) => p.us > Dopa.config.show.clamp[0] && p.us < Dopa.config.show.clamp[1]));
 
 // i 番目の組を、抽選の歌手（名物歌手でない）・ジャンル g・出場 ap 回・能力 ability にした写し
 function withSinger(state, i, { g, ap, ability, star }) {
@@ -137,7 +152,7 @@ const LUCK_SEEDS = 400;
 for (const key of ['clutch', 'erratic', 'scandal']) {
   const ab = M.ABILITIES[key];
   const [p, hit, miss] = ab.luck;
-  test(`17.7 ${ab.label}（${ab.text}）：本番で当たりか外れのどちらかが足され、割合は約 ${p * 100}%。本番の前の見え方は、どの年も期待値だけ。出来も乱数の続きも変わらない`, () => {
+  test(`17.7 ${ab.label}（${ab.text}）：本番で当たりか外れのどちらかが足され、割合は約 ${p * 100}%。本番の前の見え方は、どの年も期待値だけ。出来も乱数の続きも変わらない`, () => withLuckFooting(() => {
     let wins = 0;
     for (let seed = 1; seed <= LUCK_SEEDS; seed += 1) {
       const i = seed % CAST;
@@ -152,6 +167,7 @@ for (const key of ['clutch', 'erratic', 'scandal']) {
       const off = perform(offState);
       const on = perform(onState);
       assert.equal(on.state.rng, off.state.rng, `seed ${seed}：運が本番の乱数を進めた`);
+      assert.ok(aboveFloor(off) && aboveFloor(on), `seed ${seed}：足場の数字が、視聴率の下限か上限に当たっている`);
       const ds = diffs(off, on, `seed ${seed}`);
       const won = near(ds[i], hit);
       assert.ok(won || near(ds[i], miss), `seed ${seed} ${M.POSITIONS[i].name}：${fmt(ds)}（当たり ${hit}・外れ ${miss}）`);
@@ -161,7 +177,7 @@ for (const key of ['clutch', 'erratic', 'scandal']) {
     const share = wins / LUCK_SEEDS;
     const sd = Math.sqrt((p * (1 - p)) / LUCK_SEEDS);
     assert.ok(Math.abs(share - p) <= 3.5 * sd, `当たり ${(share * 100).toFixed(1)}%（${p * 100}% のはず）`);
-  });
+  }));
 }
 
 test('17.7・D-108 (2) 運は、シード・年・歌手で決まる：同じ歌手は、どの場所で歌っても同じ当たり外れ。年が変われば変わりうる', () => {
@@ -229,7 +245,7 @@ test('17.7 引く手あまたの通し：手を加えない本番で、出場す
   assert.ok((counts[0] || 0) > 0 && (counts[1] || 0) > 0 && Object.keys(counts).some((n) => Number(n) >= 2), `持ち主の数の分かれ方 ${JSON.stringify(counts)}`);
 });
 
-test('17.7 段取り上手（引き直し券 +1枚）：本番の数字は変えない（券が増える所は、抽選が入る T-806 で足す）', () => {
+test('17.7 段取り上手（引き直し券 +1枚）：本番の数字は変えない', () => {
   for (let seed = 1; seed <= 16; seed += 1) {
     const i = seed % CAST;
     const base = bare(seed);
@@ -237,6 +253,34 @@ test('17.7 段取り上手（引き直し券 +1枚）：本番の数字は変え
     const on = perform(withSinger(base, i, { g: 1, ap: R_APPEARANCES, ability: 'planner' }));
     diffs(off, on, `seed ${seed}`).forEach((d) => assert.ok(near(d, 0), `seed ${seed}`));
   }
+});
+
+test('17.7 段取り上手（引き直し券 +1枚）：歌手ガチャで引いた持ち主（R 以上）1人につき、券が1枚ふえる（引き直しは 1枚使い、持ち主を引けば1枚戻る。D-117 (6)）', () => {
+  const tk = M.ABILITIES.planner.tk;
+  assert.equal(tk, 1);
+  const holds = (state, id) => { const x = state.singers.find((y) => y.id === id); return x.ability === 'planner' && (!!x.star || x.appearances >= 1); };
+  let onDraw = 0;
+  let onRedraw = 0;
+  let plain = 0;
+  for (let seed = 1; seed <= 120; seed += 1) {
+    let s = D.press(E, E.create({ seed }), (x) => x.phase === 'cast');
+    const t0 = s.tickets;
+    s = E.apply(s, { type: 'draw' }).state;
+    const n = s.cast.filter((c) => holds(s, c.id)).length;
+    assert.equal(s.tickets, t0 + n * tk, `seed ${seed}：8連で持ち主 ${n} 人`);
+    onDraw += n;
+    for (let k = 0; k < 8; k += 1) {
+      const a = E.actions(s).find((x) => x.type === 'redraw' && x.at === k);
+      if (!a) continue;
+      const before = s.tickets;
+      s = E.apply(s, a).state;
+      const got = holds(s, s.cast[k].id) ? tk : 0;
+      assert.equal(s.tickets, before - 1 + got, `seed ${seed} 場所 ${k} の引き直し`);
+      if (got) onRedraw += 1;
+      else plain += 1;
+    }
+  }
+  assert.ok(onDraw >= 20 && onRedraw >= 20 && plain >= 200, `8連で ${onDraw}・引き直しで ${onRedraw}・持ち主でない ${plain}`);
 });
 
 test('17.7 能力は R 以上だけ：N（名物歌手でない初出場）は、どの能力を持っていても本番の数字が変わらない', () => {
@@ -259,8 +303,10 @@ test('17.7・T-805 の2 初出場の N は、本番に出ると翌年 R にな�
     const v0 = E.view(s0);
     const n0 = v0.singers.filter((x) => x.rarity === 'N');
     for (const x of n0) assert.equal(x.ability, null);
-    const castIds = new Set(s0.cast.map((c) => c.id));
-    const s1 = D.press(E, s0, (s) => s.year === 2 && s.phase === 'year');
+    const shown = showState(seed); // 1年目の抽選のあと（出場者が決まった本番の前。T-806）
+    const castIds = new Set(shown.cast.map((c) => c.id));
+    assert.equal(castIds.size, CAST);
+    const s1 = D.press(E, shown, (s) => s.year === 2 && s.phase === 'year');
     const v1 = E.view(s1);
     for (const x of n0) {
       const y = v1.singers.find((z) => z.id === x.id);

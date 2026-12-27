@@ -123,7 +123,7 @@ test('view.result：docs/api.md 7節の項目。目標・他局・評価・組�
   assert.equal(v.next, null);
   const x = v.result;
   assert.deepEqual(Object.keys(x), ['avgRating', 'target', 'met', 'rivals', 'rivalTop', 'rivalDiff', 'rank', 'winner', 'winnerLabel', 'scores',
-    'decidedAtLast', 'verdict', 'verdictLabel', 'verdictNote', 'missStreak', 'canRetire', 'nextTarget', 'extras', 'extraItems']); // T-802b：お金・ケチ進行・ラストステージ・スポンサーの項目をなくした
+    'decidedAtLast', 'verdict', 'verdictLabel', 'verdictNote', 'missStreak', 'canRetire', 'nextTarget', 'tickets', 'extras', 'extraItems']); // tickets は T-806。 T-802b：お金・ケチ進行・ラストステージ・スポンサーの項目をなくした
   const e = r.events[2];
   for (const k of ['avgRating', 'target', 'met', 'rivalTop', 'rivalDiff', 'rank', 'verdict', 'canRetire']) assert.equal(x[k], e[k], k);
   assert.deepEqual(plain(x.rivals), config.show.rivals.map((rv) => ({ key: rv.key, name: rv.name, avg: s.show.ended.rivalAvg[rv.key] })));
@@ -474,7 +474,7 @@ test('nextYear：年が1つ進み、目標が nextTarget に上がり、yearStar
     const nv = E.view(s);
     assert.deepEqual(plain(nv.feed), []);
     assert.equal(nv.result, null);
-    assert.equal(nv.next.key, 'show');
+    assert.equal(nv.next.key, 'plan');
     assert.equal(nv.target, v.nextTarget);
   }
 });
@@ -569,13 +569,13 @@ test('mergeBest：在任年数と最高視聴率を、それぞれ大きいほ�
 // 乱数の順・C6・C7
 // ---------------------------------------------------------------------------
 
-// actions の先頭で1年目の result に着いたときの state.rng と平均視聴率（T-805 のエンジン。2026-12-27）。引く数と順が知らずに変わると落ちる。
+// actions の先頭で1年目の result に着いたときの state.rng と平均視聴率（T-806 のエンジン。2026-12-27）。引く数と順が知らずに変わると落ちる。
 // 前は、古い仕組みを消す前のエンジン（e784f6b）の値で「消しても同じ」を見ていた。T-805 で1年目の顔ぶれが16組 → 51組になり、createRoster で引く数が
-// 変わったので、値を取り直した（本番の式そのものは show-formula-t802.test.mjs が、T-802a の値のまま見張る）
-const RNG_AT_T805 = { 7: { rng: 3117051354, avg: 41.1 }, 8: { rng: 1221544345, avg: 39.5 }, 9: { rng: 1789438819, avg: 40.1 }, 10: { rng: 3053110160, avg: 37.2 }, 11: { rng: 3053110161, avg: 38.4 } };
+// 変わったので、値を取り直した。T-806 で、抽選の5つが本筋の乱数を引き、4月〜10月9日の小さなできごとを引かなくなったので、もう一度取り直した（本番の式そのものは show-formula-t802.test.mjs が、T-802a の値のまま見張る）
+const RNG_AT_T806 = { 7: { rng: 1819744017, avg: 25.6 }, 8: { rng: 1187908348, avg: 36 }, 9: { rng: 1060025955, avg: 28.7 }, 10: { rng: 3651309833, avg: 30.1 }, 11: { rng: 2259756100, avg: 28.6 } };
 
-test('乱数の順：1年目の result までの state.rng・平均視聴率は、T-805 のときと同じ', () => {
-  for (const [seed, want] of Object.entries(RNG_AT_T805)) {
+test('乱数の順：1年目の result までの state.rng・平均視聴率は、T-806 のときと同じ', () => {
+  for (const [seed, want] of Object.entries(RNG_AT_T806)) {
     let s = U.create({ seed: Number(seed) });
     for (let i = 0; i < 6000 && s.phase !== 'result'; i += 1) s = U.apply(s, U.actions(s)[0]).state;
     assert.equal(s.phase, 'result');

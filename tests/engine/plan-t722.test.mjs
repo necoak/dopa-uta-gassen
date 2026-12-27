@@ -1,8 +1,8 @@
 // 毎年ちがう企画の2回目（T-722・T-723。企画書16.9、D-088、docs/api.md 12.10・13.7、docs/backlog.md「T-722 の完了条件」）。
 // 期待する決まりは企画書と 12.10 の表から写す。数は仮なので config から読み、文と同じこと・そのとおり効くことを見る。
-// (1) 司会7人の性格　(2) 空気・去年と同じの上乗せ　(3) 裏番組　(4) 履歴・extras の文　(5) sim の年の行
+// (1) 司会12人の性格　(2) 空気・去年と同じの上乗せ　(3) 裏番組　(4) 履歴・extras の文　(5) sim の年の行
 // (7) 画面のための view（T-723）：policy.theme の air・repeat、show・result の extras・extraItems、planHistory
-// M8 の T-802b：企画と司会を選ぶ画面はまだない（T-806 で足す）ので、決まった企画と司会を choices に直に入れて見る。裏番組の効き目は止めている（D-110。
+// 企画と司会は抽選で決まる（T-806）ので、見たいものを choices に直に入れて見る（tests/helpers/choices.js）。去年と同じ企画の数は、いまは 0（式は残す）なので、−1 を入れたエンジンで見る。裏番組の効き目は止めている（D-110。
 // config の drain が 0）ので、12.10 の表の数を入れたエンジンで式を見る。企画会議・出演交渉の履歴、AI の選び方、tools/sim.mjs --plans の項目は仕組みごと消した
 
 import test from 'node:test';
@@ -11,6 +11,7 @@ import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 const { loadEngine } = require('../helpers/engine.js');
+const { withChoices, drawn } = require('../helpers/choices.js');
 
 const Dopa = loadEngine();
 const U = Dopa.engine;
@@ -58,37 +59,50 @@ function curveOf(D, s) {
   });
   return out;
 }
-const withChoices = (s, theme, host) => Object.assign(plain(s), { choices: { theme, host } });
 const withHost = (s, host) => withChoices(s, null, host);
 const rollSum = (D, s) => sum(plain(D.plan.flatParts(s)).map((x) => x.value));
 
-// 司会だけを見るエンジン（企画を決めていないので、空気・去年と同じの上乗せもない。裏番組の効き目も止まっている）
+// 去年と同じ企画が −1 になるエンジン（いまの数は 0）
+const REPEAT = engineWith((c) => (c.plan.bonus.repeat = -1));
+
+// 司会だけを見るエンジン（withHost は企画を決めないので、空気・去年と同じの上乗せもない。裏番組の効き目も止まっている）
 const BARE = Dopa;
 
 // ---------------------------------------------------------------------------
-// (1) 司会7人（企画書16.9「性格がちがう：手堅い・当たり外れが大きい・世代に強い・接戦に強い」。完了条件1）
+// (1) 司会12人（企画書17.7・見本の表。珍しさごとに3人）
 // ---------------------------------------------------------------------------
 
-test('(1) 全体の司会は番組全体、世代の司会はその世代の重みの分だけ、局アナより高い（取りこぼしの係数の前）。双子は接戦の上乗せだけ', () => {
-  const weights = config.show.generationWeights;
+test('(1) 司会は珍しさごとに3人で、能力は N だけない。全体の司会は番組全体、ほかは決まった場所・相手の組の時間だけ、局アナより高い（取りこぼしの係数の後）', () => {
+  assert.deepEqual(['N', 'R', 'SR', 'SSR'].map((r) => P.hosts.filter((h) => h.rarity === r).length), [3, 3, 3, 3]);
+  for (const h of P.hosts) assert.deepEqual([h.ability === null, h.rules.length === 0], [h.rarity === 'N', h.rarity === 'N'], h.id);
+  const ENKA = ['enka', 'kayo'];
+  // 見本の表：i は歌う順（0 が歌い出し1、7 が大トリ）、s は歌手、rarity はその珍しさ
+  const want = {
+    big: () => 2.5,
+    pop: () => 0.7,
+    diva: (i) => (i >= 6 ? 10 : 0),
+    laugh: (i, s, rarity) => (['N', 'R'].includes(rarity) ? 4 : 0),
+    idol: (i) => ([0, 1, 4].includes(i) ? 5 : 0),
+    actress: (i, s) => (ENKA.includes(s.genre) ? 5 : 0),
+    twin: (i) => ([2, 3].includes(i) ? 4 : 0),
+    captain: (i, s) => (s.appearances === 0 ? 3 : 0),
+    anchor: () => 0,
+    weather: () => 0,
+  };
+  const D = engineWith((c) => (c.show.shortfall.strength = 1.4)); // 取りこぼしの係数が効いていても、減らない
   for (let seed = 1; seed <= 6; seed += 1) {
-    const show = at(BARE, seed, 'show');
-    const k = BARE.show.shortfallFactor(show);
-    const base = curveOf(BARE, withHost(show, 'ana'));
-    const want = {
-      big: () => ruleOf('big', 'rating').value * k,
-      pop: () => ruleOf('pop', 'rating').value * k,
-      actress: () => ruleOf('actress', 'gens').value * k * sum(['g50', 'g60', 'g70'].map((g) => weights[g])),
-      idol: () => ruleOf('idol', 'gens').value * k * sum(['g10', 'g20', 'g30'].map((g) => weights[g])),
-      twin: (p) => p.closeBonus * (ruleOf('twin', 'close').times - 1) * k,
-    };
+    const show = at(D, seed, 'show');
+    const base = curveOf(D, withHost(show, 'ana'));
     for (const [id, f] of Object.entries(want)) {
-      curveOf(BARE, withHost(show, id)).forEach((p, i) => assert.ok(near(p.us - base[i].us, f(base[i]), 0.16), `seed ${seed} ${id} ${p.minute}：${p.us} − ${base[i].us}`));
+      curveOf(D, withHost(show, id)).forEach((p, k) => {
+        const x = f(show.order.indexOf(p.singer.id), p.singer, D.singers.rarityOf(p.singer));
+        assert.ok(near(p.us - base[k].us, x, 0.11), `seed ${seed} ${id} ${p.minute}：${p.us} − ${base[k].us} は ${x} のはず`);
+      });
     }
   }
 });
 
-test('(1) 毒舌芸人：当たれば番組全体に +4・外れれば −1 が、札の数のとおり（係数の外）。当たるのは 35% ほどで、シードと年で決まり、本筋の乱数を引かない', () => {
+test('(1) 毒舌芸人：当たれば番組全体に +4・外れれば −1 が、札の数のとおり（係数の外）。当たるのは 50% ほどで、シードと年で決まり、本筋の乱数を引かない', () => {
   const r = ruleOf('doku', 'roll');
   const seen = { won: 0, lost: 0 };
   for (let seed = 1; seed <= 14; seed += 1) {
@@ -115,6 +129,8 @@ test('(1) 毒舌芸人の当たり外れは、本番に入るまで view とイ�
   for (let seed = 1; seed <= 12; seed += 1) {
     // 本番の1歩手前（12月30日）
     const eve = withHost(run(E, E.create({ seed }), (x) => E.view(x).daysLeft === 1), 'doku');
+    // 運のある能力の歌手も、シードで当たり外れが決まる（lineup-t805）。ここは司会だけを見るので、能力のない歌手にしておく
+    for (const x of eve.singers) x.ability = null;
     // 司会の当たり外れだけがちがうシード（裏番組の見出しは同じ）を探して、同じ場面の見え方を比べる
     const rollAt = (x) => rollSum(BARE, Object.assign({}, eve, { seed: x }));
     const rival = JSON.stringify(E.view(eve).air);
@@ -124,8 +140,8 @@ test('(1) 毒舌芸人の当たり外れは、本番に入るまで view とイ�
     pairs += 1;
     // 年の始めから本番の前の日まで、イベントと履歴に出ない（どちらのシードでも文は同じひな形）
     const texts = [];
-    const show = run(E, withHost(E.create({ seed }), 'doku'), (x) => x.phase === 'show', (b, x) => x.state.phase !== 'show' && texts.push(JSON.stringify(x.events)));
-    assert.ok(texts.length > 10 && texts.every((x) => !/大当たり|空回り|roll/.test(x)));
+    const show = run(E, withHost(run(E, E.create({ seed }), drawn), 'doku'), (x) => x.phase === 'show', (b, x) => x.state.phase !== 'show' && texts.push(JSON.stringify(x.events)));
+    assert.ok(texts.length > 5 && texts.every((x) => !/大当たり|空回り|roll/.test(x)));
     // 本番の見込みは、当たり外れの期待値だけを足した数
     assert.ok(near(BARE.show.expectedAvg(show) - BARE.show.expectedAvg(withHost(show, 'ana')), mean, 1e-6));
     assert.ok(E.view(show).show.extras.some((x) => /毒舌|黒部/.test(x) && /大当たり（全体 \+4）|空回り（全体 −1）/.test(x)));
@@ -137,8 +153,8 @@ test('(1) 毒舌芸人の当たり外れは、本番に入るまで view とイ�
 // (2) 空気・去年と同じ（企画書16.9「空気に合う企画は、番組全体に上乗せ」「去年と同じだと飽きられる」。完了条件2）
 // ---------------------------------------------------------------------------
 
-test('(2) 空気に合う企画は、番組全体にちょうど札の数（+0.5）、去年と同じ企画は −1。両方なら足した数。世代の取りこぼしで減らない', () => {
-  const good = 'heisei'; // 決まりのない企画。このエンジンでは、どの空気にも合う
+test('(2) 空気に合う企画は、番組全体にちょうど札の数（+1）、去年と同じ企画は、数を入れればその数（いまは 0）。両方なら足した数。世代の取りこぼしで減らない', () => {
+  const good = 'heisei'; // このエンジンでは、どの空気にも合う
   const D = engineWith((c) => {
     c.plan.airs.forEach((a) => (a.themes = [good]));
     c.show.shortfall.strength = 1.4; // T-805 から config では 0（式は残してある）。取りこぼしが効く値を入れて、上乗せが減らないことを見る
@@ -169,8 +185,8 @@ test('(2) 空気に合う企画は、番組全体にちょうど札の数（+0.5
   assert.ok(lacks > 0);
 });
 
-test('(2)(7) policy.theme の air・repeat（いま決まった企画の上乗せ。なければ 0）が、そのまま本番の数字になる（本物の数。どの企画・どの空気でも。2年目以降も）', () => {
-  const D = Dopa;
+test('(2)(7) policy.theme の air・repeat（いま決まった企画の上乗せ。なければ 0）が、そのまま本番の数字になる（どの企画・どの空気でも。2年目以降も）', () => {
+  const D = REPEAT;
   const E = D.engine;
   const seen = { air: 0, repeat: 0, none: 0 };
   for (let seed = 1; seed <= 25; seed += 1) {
@@ -178,11 +194,11 @@ test('(2)(7) policy.theme の air・repeat（いま決まった企画の上乗�
     for (let year = 1; year <= 2; year += 1) {
       // 去年の企画があれば、それをもう一度。なければ順に
       const theme = s.lastPlan ? s.lastPlan.theme : P.themes[seed % P.themes.length].id;
-      s = run(E, withChoices(s, theme, null), (x) => x.phase === 'show');
+      s = run(E, withChoices(run(E, s, drawn), theme, null), (x) => x.phase === 'show');
       const card = plain(E.view(s).policy.theme);
       assert.equal(card.id, theme);
       assert.equal(card.air, P.airs.find((a) => a.key === s.air.key).themes.includes(theme) ? P.bonus.air : 0);
-      assert.equal(card.repeat, year === 2 ? P.bonus.repeat : 0);
+      assert.equal(card.repeat, year === 2 ? -1 : 0);
       const parts = D.plan.flatParts(s);
       const got = (k) => sum(parts.filter((x) => x.kind === k).map((x) => x.value));
       assert.deepEqual([got('air'), got('repeat')], [card.air, card.repeat]);
@@ -204,7 +220,10 @@ const URA = {
   r3: { gens: ['g10', 'g20', 'g30', 'g40', 'g50', 'g60', 'g70'], until: 21 * 60, kept: 'hit' },
 };
 const URA_DRAIN = { r1: 1.5, r2: 3, r3: 1.5 };
-const URA_ON = engineWith((c) => c.show.rivals.forEach((r) => (r.ura.drain = URA_DRAIN[r.key])));
+const URA_ON = engineWith((c) => {
+  c.show.rivals.forEach((r) => (r.ura.drain = URA_DRAIN[r.key]));
+  c.plan.bonus.repeat = -1;
+});
 
 test('(3) 裏番組は、表の世代・時間だけ数字を取っていき、強く届く歌手・上乗せのある歌手の時間は取られない。静かな年は何も引かない', () => {
   const D = loadEngine();
@@ -287,7 +306,9 @@ test('(4) 年の始めの1歩に「今年の空気：…」の主な話が1行�
       const v = E.view(s).air;
       assert.deepEqual(plain(E.view(s).feed), [], '4月1日の履歴は空（保存の形は変わらない）');
       const r = step(E, s, { type: 'advance' });
-      const fed = r.events.find((e) => e.type === 'fed').items[0];
+      const { items } = r.events.find((e) => e.type === 'fed');
+      assert.equal(items.length, 1);
+      const [fed] = items;
       assert.deepEqual(plain(fed), { day: 0, dateLabel: D.calendar.dateLabel(0), kind: 'event', text: `今年の空気：${v.label}。${v.rival.label}`, delta: null, major: true, alert: false });
       assert.equal(short(fed.text), `今年の空気：${v.label}`);
       s = run(E, r.state, (x) => x.phase === 'result');
@@ -302,7 +323,7 @@ test('(4) showStarted.extras：司会は { kind, id }、空気・去年と同じ
   const E = D.engine;
   const kinds = new Set();
   for (let seed = 1; seed <= 30; seed += 1) {
-    const start = E.create({ seed });
+    const start = run(E, E.create({ seed }), drawn);
     const theme = P.airs.find((a) => a.key === start.air.key).themes[0]; // 空気に合う企画
     const s0 = Object.assign(withChoices(start, theme, P.hosts[seed % P.hosts.length].id), { lastPlan: seed % 3 ? null : { theme } });
     let started = null;
@@ -313,11 +334,11 @@ test('(4) showStarted.extras：司会は { kind, id }、空気・去年と同じ
     }
     const texts = plain(E.view(s).show.extras);
     assert.ok(texts.every((x) => !/[{}]|undefined|NaN/.test(x)), texts.join());
-    assert.ok(texts.includes('今年の空気に合う企画（全体 +0.5）'));
+    assert.ok(texts.includes('今年の空気に合う企画（全体 +1）'));
     assert.equal(texts.includes('去年と同じ企画（全体 −1）'), seed % 3 === 0);
     assert.equal(texts.length, started.extras.length);
   }
-  assert.deepEqual([...kinds].sort(), ['ability', 'air', 'host', 'repeat', 'roll', 'ura']);
+  assert.deepEqual([...kinds].sort(), ['ability', 'air', 'host', 'hostAll', 'repeat', 'roll', 'ura']); // hostAll は番組全体の司会（T-806）
 });
 
 // ---------------------------------------------------------------------------
@@ -326,11 +347,11 @@ test('(4) showStarted.extras：司会は { kind, id }、空気・去年と同じ
 
 test('(5) 年の行：空気・企画・司会・上乗せ・裏番組は、その年に見えていたもの（1プレイを自分で歩いて比べる）', () => {
   const seen = { air: 0, repeat: 0, roll: 0, quietYear: 0, later: 0 };
-  // 企画と司会を決めた1年目から始まるエンジン（選ぶ画面がまだないので、create に入れる足場）
-  const D = loadEngine();
-  const create = D.engine.create;
-  const pick = (seed) => [P.themes[seed % P.themes.length].id, seed % 2 ? 'doku' : 'big'];
-  D.engine.create = (o) => Object.assign(create(o), { choices: { theme: pick(o.seed)[0], host: pick(o.seed)[1] }, lastPlan: o.seed % 3 ? null : { theme: pick(o.seed)[0] } });
+  // 去年と同じ企画にも数があるエンジン。司会は、当たり外れのある人を出やすくする（足場）
+  const D = engineWith((c) => {
+    c.plan.bonus.repeat = -1;
+    c.gacha.odds.host = [0, 0, 1, 0];
+  });
   const doku = ruleOf('doku', 'roll');
   for (let seed = 1; seed <= 25; seed += 1) {
     const rows = plain(D.sim.playRun({ seed, policy: 'balanced' }).yearRows);
@@ -358,13 +379,17 @@ test('(5) 年の行：空気・企画・司会・上乗せ・裏番組は、そ�
 // (7) 画面のための view（T-723）
 // ---------------------------------------------------------------------------
 
-test('(7) extraItems：extras と同じ並びの文に、種類と、番組全体への上乗せの数（空気・去年と同じ・司会の当たり外れ・番組全体に効く能力（T-805）だけ。ほかは null）。本番の始めから結果まで変わらない', () => {
-  const FLAT = ['air', 'repeat', 'roll', 'ability'];
+test('(7) extraItems：extras と同じ並びの文に、種類と、番組全体への上乗せの数（空気・去年と同じ・司会の当たり外れ・番組全体に効く能力（T-805）・企画・司会・演出・約束（T-806）だけ。ほかは null）。本番の始めから結果まで変わらない', () => {
+  const FLAT = ['air', 'repeat', 'roll', 'ability', 'theme', 'hostAll', 'stage', 'promise'];
   const kinds = new Set();
   for (let seed = 1; seed <= 40; seed += 1) {
     const D = seed % 2 ? URA_ON : BARE;
     const E = D.engine;
-    const s = withChoices(at(D, seed, 'show'), P.themes[seed % P.themes.length].id, P.hosts[seed % P.hosts.length].id);
+    const G = config.gacha;
+    const s = withChoices(at(D, seed, 'show'), P.themes[seed % P.themes.length].id, P.hosts[seed % P.hosts.length].id, {
+      sponsor: G.sponsors[seed % G.sponsors.length].id,
+      stage: [G.stages[seed % G.stages.length].id, G.stages[(seed + 3) % G.stages.length].id],
+    });
     if (seed % 5 === 0) s.lastPlan = { theme: s.choices.theme };
     const v = plain(E.view(s).show);
     assert.deepEqual(v.extraItems.map((x) => x.text), v.extras);
@@ -374,12 +399,12 @@ test('(7) extraItems：extras と同じ並びの文に、種類と、番組全�
       assert.equal(x.value !== null, FLAT.includes(x.kind), x.kind);
       if (x.value !== null) assert.ok(x.text.includes(`（全体 ${x.value < 0 ? '−' : '+'}${Math.abs(x.value)}）`), `${x.text} ${x.value}`);
     }
-    assert.ok(near(sum(v.extraItems.filter((x) => x.kind !== 'ability').map((x) => x.value || 0)), rollSum(D, s)), '数の合計は、式に足す数');
+    assert.ok(near(sum(v.extraItems.filter((x) => ['air', 'repeat', 'roll'].includes(x.kind)).map((x) => x.value || 0)), rollSum(D, s)), '数の合計は、式に足す数');
     const end = run(E, s, (x) => x.phase === 'result');
     const r = plain(E.view(end).result);
     assert.deepEqual([r.extras, r.extraItems], [v.extras, v.extraItems], '結果でも同じ');
   }
-  for (const k of ['host', 'air', 'repeat', 'roll', 'ura', 'ability']) assert.ok(kinds.has(k), `${k} が出ていない`);
+  for (const k of ['host', 'air', 'repeat', 'roll', 'ura', 'ability', 'hostAll', 'stage', 'promise']) assert.ok(kinds.has(k), `${k} が出ていない`);
 });
 
 test('(7) planHistory：去年までの企画を古い年から。1年目は空、今年の分は結果の画面でも入らない。どの局面でも同じ', () => {
@@ -393,9 +418,9 @@ test('(7) planHistory：去年までの企画を古い年から。1年目は空�
         assert.deepEqual(plain(U.view(x).planHistory), past, `${x.year}年目 ${x.phase}`);
         seen.add(x.phase);
       };
-      s = run(U, withChoices(s, t.id, null), (x) => x.phase === 'result', look);
+      s = run(U, withChoices(run(U, s, drawn, look), t.id, null), (x) => x.phase === 'result', look);
       look(s);
-      assert.deepEqual([...seen], ['year', 'show', 'result']);
+      assert.deepEqual([...seen], ['year', 'plan', 'sponsor', 'host', 'cast', 'stage', 'show', 'result']);
       past.push({ year, themeId: t.id, name: t.name, big: Dopa.plan.textOf(t, 'big'), avg: s.judged.avgRating });
       if (year < 5) s = nextYear(U, s);
     }
@@ -412,8 +437,8 @@ test('(7) 企画の決まっていない年・config にない企画の年は、
   s.history = [{ year: 1, avgRating: 30, theme: 'gone' }, { year: 2, avgRating: 31.5, theme: 'set' }, { year: 3, avgRating: 32, theme: null }];
   assert.deepEqual(plain(U.view(s).planHistory), [{ year: 2, themeId: 'set', name: '豪華セット大作戦', big: '豪華セット', avg: 31.5 }]);
   // 遊んだ年の記録：企画の決まっていない年は theme が null で残る。決まった年だけが出る。続きから読んでも同じ
-  let x = nextYear(U, run(U, U.create({ seed: 2 }), (y) => y.phase === 'result'));
-  x = nextYear(U, run(U, withChoices(x, 'tear', 'big'), (y) => y.phase === 'result'));
+  let x = nextYear(U, run(U, withChoices(run(U, U.create({ seed: 2 }), drawn), null, null), (y) => y.phase === 'result'));
+  x = nextYear(U, run(U, withChoices(run(U, x, drawn), 'tear', 'big'), (y) => y.phase === 'result'));
   assert.deepEqual(plain(x.history.map((h) => h.theme)), [null, 'tear']);
   assert.deepEqual(plain(U.view(x).planHistory).map((h) => [h.year, h.themeId]), [[2, 'tear']]);
   const back = Dopa.save.resume(Dopa.save.parse(Dopa.save.serialize({ best: null, run: Dopa.save.toRun(x) })).run);

@@ -13,6 +13,7 @@ import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 const { loadEngine } = require('../helpers/engine.js');
+const { drawn } = require('../helpers/choices.js');
 const { playYears } = require('../helpers/play-years.js');
 
 const Dopa = loadEngine();
@@ -27,18 +28,20 @@ const json = (v) => JSON.stringify(v);
 // ---------------------------------------------------------------------------
 
 // 足場のシード（T-502 で探して固定した。軽いトラブルを止めたエンジンで seed 1〜400 の1年目を遊び、本番の勝ち組ごとにいちばん若いシードを選ぶ。
-// 乱数の順や数値が変わるたびに、同じ探し方で探し直してきた）。T-805（1年目の顔ぶれが51組）で探し直した：
-// 8組：朱組 186・銀組 178・引き分け 36 シード。7組（降板の代わりに、出場者の先頭の1組を外した state）：朱組 100・銀組 264・引き分け 36 シード
+// 乱数の順や数値が変わるたびに、同じ探し方で探し直してきた）。T-806（8組は歌手ガチャで決まる）で探し直した：
+// 8組：朱組 183・銀組 181・引き分け 36 シード。7組（降板の代わりに、出場者の先頭の1組を外した state）：朱組 93・銀組 281・引き分け 26 シード
 const FULL = config.cast.perTeam * 2;
 const WINNER_SEEDS = {
-  [FULL]: { shu: 2, gin: 1, draw: 11 },
-  [FULL - 1]: { shu: 1, gin: 2, draw: 42 },
+  [FULL]: { shu: 4, gin: 1, draw: 2 },
+  [FULL - 1]: { shu: 9, gin: 1, draw: 10 },
 };
 
 // 1年目を本番の前まで進め、本番の1組ごとに view.show の winner・winnerLabel を見て、最後の組のあと showEnded と result と比べる
 function checkWinner(D, seed, less, label) {
   const E = D.engine;
-  let s = plain(E.create({ seed }));
+  let s = E.create({ seed });
+  while (!drawn(s)) s = E.apply(s, E.actions(s)[0]).state;
+  s = plain(s);
   s.cast = s.cast.slice(less);
   for (let i = 0; i < 20000 && s.phase !== 'show' && s.year === 1; i += 1) s = E.apply(s, E.actions(s)[0]).state;
   assert.equal(s.phase, 'show', label);
@@ -160,19 +163,20 @@ for (const [label, edit] of CHOICES_BAD) {
   });
 }
 
-test('(o3) resume：choices が正しい形なら、空でなくても読める（決まった企画と司会、片方だけ、余分なキー）', () => {
-  const P = config.plan;
-  const grafts = [];
-  for (const theme of [null].concat(P.themes.map((t) => t.id))) for (const host of [null, P.hosts[0].id]) grafts.push({ theme, host });
-  grafts.push(Object.assign(plain(grafts[0]), { extra: [1] })); // 余分なキーは読める（ほかの入れ子と同じ）
+test('(o3) resume：年の始めの choices は、どれもまだ決まっていない（null）形だけを読む。1つでも決まっていれば null。余分なキーは読める', () => {
+  const NONE = { theme: null, sponsor: null, host: null, stage: null };
+  const { plan: P, gacha: G } = config;
+  const picked = { theme: P.themes[0].id, sponsor: G.sponsors[0].id, host: P.hosts[0].id, stage: [G.stages[0].id, G.stages[1].id] };
   for (const s of STARTS) {
-    for (const c of grafts) {
-      const run = plain(S.toRun(s));
-      run.choices = plain(c);
+    const read = (choices) => {
+      const run = Object.assign(plain(S.toRun(s)), { choices });
       const state = S.resume(run);
-      assert.ok(state, json(c) + '：正しい形なのに null');
-      assert.equal(json(state), json(run));
-    }
+      if (state) assert.equal(json(state), json(run));
+      return !!state;
+    };
+    assert.ok(read(NONE));
+    assert.ok(read({ ...NONE, extra: [1] }));
+    for (const k of Object.keys(NONE)) assert.equal(read({ ...NONE, [k]: picked[k] }), false, k); // 抽選は年の中で決まる（T-806。docs/api.md 13.4）
   }
 });
 
@@ -181,7 +185,7 @@ test('(o3) resume：遊んで作られる年の始めの run は、どのシー�
   for (let seed = 31; seed <= 60; seed += 1) {
     const look = (s) => {
       if (s.phase !== 'year' || s.day !== 0) return;
-      assert.deepEqual(plain(s.choices), { theme: null, host: null }, `seed ${seed} ${s.year}年目`);
+      assert.deepEqual(plain(s.choices), { theme: null, sponsor: null, host: null, stage: null }, `seed ${seed} ${s.year}年目`);
       assert.equal(json(S.resume(JSON.parse(json(S.toRun(s))))), json(s), `seed ${seed} ${s.year}年目`);
       checked += 1;
     };

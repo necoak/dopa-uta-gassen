@@ -233,6 +233,7 @@ test('(4) themeFit：企画が決まる前は全員 false。決まったあと�
   let falses = 0;
   for (const seed of [1, 2, 3, 4, 5, 6, 7, 8]) {
     visitYears(seed, 1, (s) => {
+      if (s.choices.theme) return;
       for (const y of U.view(s).singers) assert.equal(y.themeFit, false, `seed ${seed} ${s.phase} ${y.name}`);
     });
     const start = U.create({ seed });
@@ -284,9 +285,12 @@ test('(5) policy：どの phase でも出る。決まる前はテーマ・司会
   for (const seed of [1, 2, 3]) {
     visitYears(seed, 2, (s) => {
       phases.add(s.phase);
-      assert.deepEqual(plain(U.view(s).policy), { theme: null, host: null, target: s.target, line: expectedLine(null, null, s.target) }, `seed ${seed} ${s.phase}`);
-      assert.ok(U.view(s).policy.line.startsWith(config.plan.policyTexts.none));
-      for (const [theme, host] of [[themes[s.day % themes.length], hosts[s.day % hosts.length]], [themes[0], null], [null, hosts[0]]]) {
+      const none = withChoices(s, null, null);
+      if (!s.choices.theme) assert.deepEqual([s.phase, plain(U.view(s).policy)], [s.day ? 'plan' : 'year', plain(U.view(none).policy)], '決まるのは企画ルーレットを回したとき');
+      assert.deepEqual(plain(U.view(none).policy), { theme: null, host: null, target: s.target, line: expectedLine(null, null, s.target) }, `seed ${seed} ${s.phase}`);
+      assert.ok(U.view(none).policy.line.startsWith(config.plan.policyTexts.none));
+      const drew = [themes.find((t) => t.id === s.choices.theme) || null, hosts.find((h) => h.id === s.choices.host) || null]; // 抽選で決まったもの（T-806）
+      for (const [theme, host] of [drew, [themes[s.day % themes.length], hosts[s.day % hosts.length]], [themes[0], null], [null, hosts[0]]]) {
         const x = withChoices(s, theme && theme.id, host && host.id);
         assert.deepEqual(plain(U.view(x).policy), {
           theme: theme ? { id: theme.id, name: theme.name, big: bigOf(theme), text: Dopa.plan.textOf(theme, 'text'), favors: theme.who ? theme.who.label : '', ...plain(Dopa.plan.bonusFor(x, theme.id)) } : null, // air・repeat は T-723
@@ -298,7 +302,7 @@ test('(5) policy：どの phase でも出る。決まる前はテーマ・司会
       }
     });
   }
-  assert.deepEqual([...phases].sort(), ['result', 'show', 'year']);
+  assert.deepEqual([...phases].sort(), ['cast', 'host', 'plan', 'result', 'show', 'sponsor', 'stage', 'year']);
   assert.ok(filled > 0);
 });
 

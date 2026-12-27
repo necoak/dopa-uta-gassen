@@ -51,11 +51,12 @@ function makeChecker(Dopa, E) {
   const stats = {
     runs: 0, steps: 0, years: 0, views: 0, lightTroubles: 0, momentum: 0, debuted: 0, farewell: 0,
     ended: { fired: 0, retired: 0 }, maxYear: 0, retireOffered: 0,
-    scheduled: Object.fromEntries(EVENT_KEYS.map((k) => [k, 0])), ranksChecked: 0,
+    scheduled: Object.fromEntries(EVENT_KEYS.map((k) => [k, 0])), ranksChecked: 0, castViews: 0, ticketMoves: 0,
   };
 
   const STAT_KEYS = ['popularity', 'skill', 'buzz', 'stability'];
-  function checkSingers(view, ctx) {
+  // castDrawn：その年の歌手ガチャを引いたか（T-806。引く前は出場者がいない。引いたあとは組ごとに perTeam 組）
+  function checkSingers(view, ctx, castDrawn) {
     ok(view.singers.length >= castN, () => `${ctx()}：歌手が出場の ${castN} 組より少ない（${view.singers.length}）`);
     const ids = new Set();
     const names = new Set();
@@ -77,7 +78,9 @@ function makeChecker(Dopa, E) {
       if (s.cast) team[s.team] = (team[s.team] || 0) + 1;
       else ok(s.team === null, () => `${ctx()}：出場しない ${s.name} に組がある`);
     }
-    for (const t of Dopa.config.teams) ok(team[t.key] === Dopa.config.cast.perTeam, () => `${ctx()}：${t.key} の出場が ${team[t.key]} 組（${Dopa.config.cast.perTeam} 組のはず）`);
+    const perTeam = castDrawn ? Dopa.config.cast.perTeam : 0;
+    for (const t of Dopa.config.teams) ok((team[t.key] || 0) === perTeam, () => `${ctx()}：${t.key} の出場が ${team[t.key] || 0} 組（${perTeam} 組のはず）`);
+    if (castDrawn) stats.castViews += 1;
   }
 
   // 1回の遊び。onEvents は必要な回だけ（疲れないよう、ここで数える）
@@ -86,6 +89,7 @@ function makeChecker(Dopa, E) {
     let prevPhase = null;
     let snapRef = null;
     let snap = null;
+    let castDrawn = false;
     const events = [];
     const out = D.playOne(E, {
       seed,
@@ -99,6 +103,18 @@ function makeChecker(Dopa, E) {
         // (8) 渡した state を書き換えない
         if (snapRef === before) ok(JSON.stringify(before) === snap, () => `${ctxName()}：apply が渡した state を書き換えた`);
         if (steps % SNAP_EVERY === 0) { snapRef = result.state; snap = JSON.stringify(result.state); } else snapRef = null;
+        // 引き直し券（T-806）：0以上の整数で、動くのは抽選（drawn）と券の知らせ（ticketsChanged）があるときだけ。出場者の数は0か全員
+        const tickets = result.state.tickets;
+        ok(Number.isInteger(tickets) && tickets >= 0, () => `${ctxName()}：引き直し券 ${tickets}`);
+        if (tickets !== before.tickets) {
+          stats.ticketMoves += 1;
+          ok(result.events.some((e) => e.type === 'drawn' || e.type === 'ticketsChanged'), () => `${ctxName()}：知らせなしに券が ${before.tickets} → ${tickets}`);
+        }
+        ok(result.state.cast.length === 0 || result.state.cast.length === castN, () => `${ctxName()}：出場者が ${result.state.cast.length} 組`);
+        for (const e of result.events) {
+          if (e.type === 'drawn' && e.what === 'cast') castDrawn = true;
+          else if (e.type === 'yearStarted') castDrawn = false;
+        }
         // イベントの集計と (3) 勢い・人気の上下の after
         for (const e of result.events) {
           if (e.type === 'momentum') {
@@ -119,7 +135,7 @@ function makeChecker(Dopa, E) {
         if (phaseChanged || steps % VIEW_EVERY === 0 || after.phase === 'ending') {
           const view = E.view(after);
           stats.views += 1;
-          checkSingers(view, ctxName);
+          checkSingers(view, ctxName, castDrawn);
           if (phaseChanged && after.phase === 'result' && view.result.canRetire) stats.retireOffered += 1;
         }
         prevPhase = after.phase;
@@ -203,6 +219,7 @@ test(`通常の config で ${RUNS_NORMAL} 回、ランダムな操作（先へ�
   assert.deepStrictEqual(s.scheduled, Object.fromEntries(Object.keys(s.scheduled).map((k) => [k, s.years])), `予定のイベントが開いた数（年数 ${s.years}）`);
   assert.ok(Object.keys(s.scheduled).length >= 1, 'config.events が空');
   assert.ok(s.ranksChecked >= 10000, `ランクの文字を確かめた数 ${s.ranksChecked}`);
+  assert.ok(s.castViews >= RUNS_NORMAL && s.ticketMoves >= RUNS_NORMAL, `出場者のいる view ${s.castViews}・券が動いた回数 ${s.ticketMoves}`);
   assert.ok(s.ended.fired >= RUNS_NORMAL * 0.9, `ランダムな操作はほとんど更迭で終わる想定 ${JSON.stringify(s.ended)}（勇退は次のテスト）`);
   checkBest(Dopa, E, finals);
   console.log('uta-play 通常：', JSON.stringify({ 予定のイベント: s.scheduled, runs: s.runs, 平均歩数: Math.round(s.steps / s.runs), 平均年数: Math.round((s.years / s.runs) * 100) / 100, 最長年数: s.maxYear, 軽いトラブル: s.lightTroubles, view: s.views }));
@@ -224,6 +241,7 @@ test(`1年目の目標を低くした config で ${RUNS_LONG} 回（年の上限
   assert.deepStrictEqual(s.scheduled, Object.fromEntries(Object.keys(s.scheduled).map((k) => [k, s.years])), `予定のイベントが開いた数（年数 ${s.years}）`);
   assert.ok(s.years >= RUNS_LONG * 4, `通った年 ${s.years}（4年以上続く回が多い）`);
   assert.ok(s.ranksChecked >= 1000, `ランクの文字を確かめた数 ${s.ranksChecked}`);
+  assert.ok(s.castViews >= RUNS_LONG && s.ticketMoves >= RUNS_LONG, `出場者のいる view ${s.castViews}・券が動いた回数 ${s.ticketMoves}`);
   // 年が長いほど回の長さは伸びても、上限（歩数）に当たらず必ず終わる（run が上限で例外を投げるので、ここに来た時点で全部 ending）
   checkBest(Dopa, E, finals);
   console.log('uta-play 長期：', JSON.stringify({ 予定のイベント: s.scheduled, runs: s.runs, 平均年数: Math.round((s.years / s.runs) * 100) / 100, 最長年数: s.maxYear, 終わり方: s.ended, 勇退を選べた年: s.retireOffered, デビュー: s.debuted, 引退: s.farewell }));
