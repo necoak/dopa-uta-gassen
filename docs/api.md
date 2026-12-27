@@ -2,6 +2,8 @@
 
 持ち主：PM（変えるときは PM の承認が要る。`CLAUDE.md`）。
 
+更新：2026-12-27（**シニアPM の相談の結果（D-108）を 13節に写した**。PM。13.2 の天井と候補が尽きたとき、13.3 の `pity`、13.4 の `pity`、13.6 の `power`・`chance`、13.7 の50%の能力・接戦・土台、13.8 の `resume`、13.9 の sim。`src/engine/gacha.js` の関数を 13.10 に足した）
+
 更新：2026-12-27（**計画：M8 ガチャで決める1年**。PM。企画書17.7・D-106 の約束の**案**を 13節に新しく書いた。予算・声がけ・打診・曲順・ケチ進行・縛りの節に「M8 で廃止」を付けた【変える】）
 
 更新：2026-12-26（**計画：歌手選びを1年の4回に分ける**。PM。企画書16.12・D-093 の約束の**案**を 12.12 に足した。出演交渉を年3回にし、打診を10月へ、`board` を縮め、作戦をなくす【変える】。12.11 の作戦・上の板・札の view は使わなくなった）
@@ -1797,6 +1799,8 @@ stats   += { rosterSizeMean, rosterSizeMin, rosterSizeMax, rosterGenreMean, subZ
 
 2026-12-26 の 12.11 の書き足し（企画書16.10・D-090。案。実装はまだない）：**約束の意味を変える**：操作 `pickTier` をなくして `pickTactic` に、`booking.recommended` の決め方（使える額 `share`・`soloTiers` → 作戦の「おすすめ」）、`autoOffer` の選び方（世代の分は1人だけ → 足りない世代があるあいだずっと）、`sim.styles` の `favorite`・`longshot` → `safe`・`big`。**足すだけ**：`Dopa.engine.board`・`boardChange`、`booking.tactics`、札の `cost`・`fit`・`reach`、`offer.rows[].recommended`、`show.avg`・`performed.avgAfter`、`config.forecast`、`tools/sim.mjs --forecast`。
 
+2026-12-27 の 13節（M8。企画書17.7・D-106）は、**約束の意味を変える・消す**。シニアPM の相談は回567-1 で済み、結果は D-108（13節に写した）。食い違うときは 13節が正
+
 ## 11. M6 の約束の案（テストプレイからの改善。2026-12-19 PM。**案**）
 
 **M8 で一部廃止（2026-12-27 の計画）。食い違うところは 13節が正**
@@ -2624,9 +2628,9 @@ eventOpened（booking）+= { scheduled, detail: { fest }|{ trend }|null }　　b
 
 **置きかわるところ**（最後の記録の回で写す）：12.2 の日と「1回で6枠」、12.5 の指名の枠と判定、12.9 の候補（K1〜K6）・春の操作・スロットの回数、12.10 の K5・K6・イベント枠・おすすめ、12.11 の口・作戦・view、9節の `booking`・`offer` の目印と見本、9.5節の `style`・`--forecast`
 
-## 13. M8 ガチャの約束（企画書17.7・D-106。2026-12-27 PM。**案**。区切りAに要る分だけ）
+## 13. M8 ガチャの約束（企画書17.7・D-106・D-108。2026-12-27 PM。区切りAに要る分だけ。13.10 と `config.gacha` の4つは実装ずみ（T-801）、ほかは**案**）
 
-企画書17.7 のための約束。**1〜12節と食い違うときは、この節が正。** 名前・キーは dev-engine が変えてよい（変えたら報告に書き、記録の回で pm がここを直す）。**数はすべて仮**で、見本 `docs/mock/gacha-3.html` の値を種にする。変わらない約束：エンジンは純粋な関数、乱数は state の rng だけ、`view` と `actions` は乱数を引かず state を書き換えない（C6・C7）、イベント `eventOpened`・`eventClosed`・`fed` の形、本番と結果の view のうち下に書かないもの。
+企画書17.7 のための約束。**1〜12節と食い違うときは、この節が正。** 名前・キーは dev-engine が変えてよい（変えたら報告に書き、記録の回で pm がここを直す）。**数はすべて仮**で、見本 `docs/mock/gacha-3.html` の値を種にする。変わらない約束：エンジンは純粋な関数、乱数は state の rng と、`seed`・`year`・id から作る別の流れだけ、`view` と `actions` は乱数を引かず state を書き換えない（C6・C7）、イベント `eventOpened`・`eventClosed`・`fed` の形、本番と結果の view のうち下に書かないもの。
 
 ### 13.1 局面（phase）
 
@@ -2646,7 +2650,7 @@ eventOpened（booking）+= { scheduled, detail: { fest }|{ trend }|null }　　b
 | `advance`・`perform`・`nextYear`・`retire`・`toEnding`・`finish` | いままでどおり | いままでどおり |
 
 - スポンサーの `redraw` は、もらった券を返したうえで1枚使う（`cost` ＝ もらった券＋1）。持っている券が `cost` より少なければ出さない
-- `cast` の `redraw`：同じ年に一度出た歌手は出ない。SR 以上が出ない引き直しが続いたら、`pity` 回目は必ず SR 以上（年をまたいで数える）。候補が尽きた珍しさは、残りの珍しさに割りふる
+- `cast` の `redraw`：同じ年に一度出た歌手は出ない。SR 以上が出ない引き直しが続いたら、`config.gacha.pity.times` 回目は必ず SR 以上（年をまたいで数える）。候補が尽きた珍しさは、残りの珍しさに割りふる。確定（天井・企画）の珍しさ以上がだれも残っていなければ、1つ下の珍しさに下げる。**出せる人が1人もいなければ `redraw` を出さない**
 - 8連で SR 以上が0組なら、大トリを SR 以上で引き直してから見せる（券は使わない）
 - 出せない `redraw`（券が足りない・`ready`・範囲の外の `at`）を渡したら、ほかの不正な操作と同じ扱い
 
@@ -2658,7 +2662,8 @@ eventOpened（booking）+= { scheduled, detail: { fest }|{ trend }|null }　　b
 | `rarities` | 並び `['N','R','SR','SSR']`（弱い順。ほかの表の配列はこの順） |
 | `power`・`fit` | 珍しさごとの力、向き △○◎ の倍率 |
 | `odds` | `{ host, singer, stage, guest }`：珍しさの重さ。`wheel`：ルーレットの幅（企画の珍しさごと） |
-| `pity`・`pickup` | 天井の回数。夏フェス1位の `{ weight, power }` |
+| `pity` | 天井 `{ times, floor }`：引き直しの `times` 回目までに `floor`（SR）以上が必ず1回出る。`floor` は8連の「1組確定」にも使う |
+| `pickup` | 夏フェス1位の `{ weight, power }` |
 | `positions` | 8つ `{ key, label, note, weight, good, bad }`（`good`・`bad` は世代か出場回数の決まり）。並びは歌う順 |
 | `abilities` | 8つ `{ key, label, text, effect }` |
 | `plans`・`sponsors`・`hosts`・`stages`・`guests` | 出るもの `{ id, name, text, rarity, effect }`。`plans` は `airs`（合う空気）、`sponsors` は `tickets`・`promise{ group, need }` も |
@@ -2675,7 +2680,7 @@ choices: { plan, sponsor, host, stage: [id, id] }, guest: id|null,
 cast: [{ id, team }] ×8,          // 並びが歌う順。朱組・銀組は交互
 ```
 
-- `pity` は年をまたいで続き、`wheel`・`festId`・`seen` は年ごとに決め直す。`wheel` の6つは「今年の空気に合うもの」を先に入れ、残りをくじで埋める
+- `pity` は「SR 以上が出ていない引き直しの、続いた回数」（始めは 0、SR 以上が出たら 0。残りの回数ではない）。年をまたいで続き、`wheel`・`festId`・`seen` は年ごとに決め直す。`wheel` の6つは「今年の空気に合うもの」を先に入れ、残りをくじで埋める
 - なくなる：`money`・`budgetPenalty`・`borrow`・`cuts` ほか予算、`booking`・`bookings`・`offers`・`season`・`binds`・`broken`・`grudges`・`suspended`・`trouble`・`dropouts`・`news`・`guestOffer`・`reuseSet`・`surged`
 
 ### 13.5 イベント
@@ -2690,31 +2695,56 @@ cast: [{ id, team }] ×8,          // 並びが歌う順。朱組・銀組は交
 | `tickets` | いつも | 残りの枚数 |
 | `steps` | 抽選の5つ | `[{ key, label, state: 'done'|'now'|'next' }]`（企画・スポンサー・司会・歌手・演出・本番の6つ） |
 | `draw` | 抽選の5つ | `{ what, stage, redraw: { can, cost, why } }`（`why` は引き直せない理由の言葉か null） |
-| `wheel` | `plan`・`sponsor` | `{ options: [{ id, name, text, rarity, chance, airFits, tickets, promise, hit }] }`。`chance` は %（合計100）。`ready` でも `done` でも**同じ並びで全部**出す。`hit` は当たった1つだけ true |
+| `wheel` | `plan`・`sponsor` | `{ options: [{ id, name, text, rarity, chance, airFits, tickets, promise, hit }] }`。`chance` は %（合計100）で、**止まったあとも最初の数のまま**（引き直しでいまの1つを除いた数に直さない。一覧が変わらないほうが分かりやすい）。`ready` でも `done` でも**同じ並びで全部**出す。`hit` は当たった1つだけ true |
 | `tiles` | `host`・`stage` | `[{ at, kind: 'host'|'stage'|'guest', id, name, text, rarity, none }]`。`ready` は空 |
 | `lineup` | `cast`・`stage` | `{ rows: [{ at, key, label, note, good, bad, singerId, rarity, fit: 0|1|2, ability, power, marks, isNew }], forecast: { average, target }, promise: { label, need, now }|null, pityLeft, pickupId }`。`ready` では歌手の欄が null で、ポジションの欄だけ出る |
-| `oddsTable` | 抽選の5つ | 出る確率のシートの中身：珍しさごとの %、能力の説明、企画・スポンサー・天井を入れた**いまの**確率 |
+| `oddsTable` | 抽選の5つ | 出る確率のシートの中身：珍しさごとの %、能力の説明、企画・スポンサー・天井を入れた**いまの**確率。ルーレットは `wheel` と同じ最初の数で、「引き直しでは、いまのもの以外から出る」とひと言添える（PM の補い） |
 | `singers[].rarity`・`ability` | いつも | 能力は R 以上だけ `{ key, label, text }`、N は null |
 | `result.tickets` | `result` | `{ gained, now }` |
 
-- `power` はその1組の時間に足す視聴率（運のある能力は平均）。`forecast.average` は、その人たちで本番をしたときの平均視聴率の見込み（運は平均）。「届く割合」は出さない
+- `power` は**ガチャの上乗せだけ**（その1組の時間に足す視聴率。運のある能力は平均）。**届く世代の分は含まない**。`forecast.average` は、その人たちで本番をしたときの平均視聴率の見込み（運は平均）。「届く割合」は出さない
 - 夏フェス・約束・初出場などの印は `marks`（言葉の配列、2つまで）
 - なくなる：`budget`・`booking`・`offer`・`order`・`board`・`cut`・`trouble`・`news`・`guest` の view、`singer` のギャラ・声がけの欄、`noticeWhens` のうち `show` の全員のあとのほか
 
 ### 13.7 本番へのつなぎ
 
-本番の式（`src/engine/show.js`）は変えない。入れるのは2か所：
+本番の式（`src/engine/show.js`）は変えない（T-802a の固定値のテストで見張る）。入れるのは2か所：
 
-- **1組ごと**（いまの声がけの当たりの場所）：珍しさの力 × 企画の倍率 × 向き × ポジションの重さ ＋ 能力 ＋ 夏フェス ＋ 司会・演出・ゲスト。本番で決まる能力（化ける・ムラ・お騒がせ）は、`perform` のたびに乱数を**いつも同じ数だけ**引いて決め、`performed` に当たり外れを入れる
+- **1組ごと**（いまの声がけの当たりの場所 `effects(…).hit`）：口は **`(singer, i, n)`** を受ける形にする（向き・ポジションの重さ・`at` の効き目に、歌う順が要る）。中身は、珍しさの力 × 企画の倍率 × 向き × ポジションの重さ ＋ 能力 ＋ 夏フェス ＋ 司会・演出・ゲスト
 - **番組全体**（いまの `extraItems` の場所）：空気・約束・全体に効く企画と司会と演出。並べて見せられるように1つずつ項目にする
-- 「接戦」の企画は、トリの前の時点の得点差で決める
+- **50%などの運の能力**（化ける・ムラ・お騒がせ）は **`state.rng` を進めない**。別の乱数の流れ（シード・年・歌手の id。`plan.js` の `streamOf` と同じ作り）で決め、`performed` に当たり外れを入れる。司会の運は、いまある `plan.js` の `roll`（`rollOf`）を使う。どちらも本番の前の view には、どちらだったかを出さない（期待値だけ）
+- 企画「朱銀ガチ対決」は、いまある接戦ボーナスの倍率（`plan.times(state, 'close')`）。見本の「トリと大トリに +8」はやめる
+- 点は見本のまま使い、強すぎる分は `config.show.base.start` を下げてそろえる。歌手の人気・話題の傾き（`config.show.singer.popularityPer`・`buzzPer`）は A では 0
 - 取りこぼしの係数は A では 0（config だけ。式は残す）、裏番組の効き目と流行りはつながない
 
 ### 13.8 保存
 
 - `config.storage.stateVersion` を 2 に上げる。版が違う続きは読まない（タイトルは「はじめる」だけ）。**最高記録（`best`）は残す**。古い state を直して続ける道（`dropOld`・`fillNew`）は消す
-- 書くのは年の始めだけのまま。`tickets` と `pity` は続きに入る。年の途中で閉じると、その年の始めから（券もその時点の枚数）
+- 書くのは年の始めだけのまま（D-004）。`tickets` と `pity` は続きに入る。年の途中で閉じると、その年の始めから（券もその時点の枚数に戻る）。塞ぐか（抽選ごと＋年表に入った時点で書く）は、A を出すときにユーザーに聞く
+- **`resume` は乱数を進めない**
 
 ### 13.9 遊び方の測り（`Dopa.sim`）
 
 `decide(state, policy)` の policy は3つ：`none`（引き直さない＝主ボタンだけ）、`spend`（引ければすぐ使う。いちばん足しの小さい1組から）、`save`（去年届かなかった年だけ、見込みが目標に届くまで使う）。`playRun` は続いた年数・平均視聴率・届いた年・残った券を返す。不変条件の判定（`tools/sim.mjs`）は B で作り直す。画面の見本（`ui.drive`）は `none` を使う。
+
+- **B までのあいだ、`Dopa.sim.many`・`stats`・`styles` は、いまの `tools/sim.mjs` の呼び方で例外を出さない**（policy が `balanced`・`popular`、style が `sim.styles` のどれか。T-802 から）。`tests/engine/sim-invariants.test.mjs` は直さない。なくなった値は `stats` に入れず、「不合格」と出るのはよい（**0 で埋めない**。0 が目標の中に入ると、測っていないのに合格と出る）
+- そのあいだに `tools/sim.mjs` が出す合否は、どちらも使わない。**バランスは「未測定」**と書く
+
+### 13.10 引く部品（`Dopa.gacha`。`src/engine/gacha.js`。T-801 で実装ずみ）
+
+どれも純粋な関数。渡された `rng`（`Dopa.rng.create`）だけを進め、config・候補・`opts` を書き換えない。候補は `{ id, rarity }` を持つもの、`kind` は `config.gacha.odds` のキー（`host`・`singer`・`stage`・`guest`）。
+
+`opts`（どれも省ける）：`floor` この珍しさ以上だけ／`times` 珍しさごとの倍率（例 `{ SSR: 4 }`）／`weightOf(候補)` 同じ珍しさの中での出やすさ（1 が普通、0 は出ない）／`not` 出さない id の配列
+
+| 関数 | 返すもの・すること |
+| --- | --- |
+| `isAtLeast(rarity, floor)` | その珍しさが `floor` 以上か。`floor` がない・知らないキーは N と同じ |
+| `percents(weights)` | 画面に出す %。整数で合計は必ず100（重さが全部0なら全部0） |
+| `rates(kind, list, opts)` | 珍しさごとの**いまの重さ**（`rarities` の順。% ではない）。候補のない珍しさは 0。`floor` 以上がだれも残っていなければ、出せるまで `floor` を1つずつ下げる。出る確率のシートは `percents(rates(…))` |
+| `draw(rng, kind, list, opts)` | 1つ引く（珍しさのくじ → その中から1つ）。出せるものがなければ、乱数を引かずに null |
+| `drawSet(rng, kind, list, floors, opts, sureAt)` | まとめて引く。`floors` の長さが引く数で、中身は1つずつの確定（null なら決まりなし）。同じものは出ない。`sureAt` を渡すと、`pity.floor` 以上が1つもないとき、その番号だけを確定で引き直す |
+| `pityLeft(count)` | あと何回の引き直しのうちに必ず出るか（1 なら次で必ず）。`count` は state の `gacha.pity` |
+| `pityFloor(count, floor)` | 次の引き直しの `floor`。天井と、渡した `floor` の強いほう |
+| `redraw(rng, kind, list, opts, count)` | 天井つきの引き直し → `{ item, pity }`（`pity` は次の `count`）。引けなければ `item` は null で、数えない。**直前のもの・同じ年に出た人を除くのは呼ぶ側**（`opts.not`） |
+| `wheelRates(options, not)` | ルーレットの幅（`options` と同じ並び。`not` の id は 0）。画面の `chance` は `percents(wheelRates(options))`（`not` は渡さない。13.6） |
+| `wheelPick(rng, options, not)` | ルーレットの1つを引く。出せるものがなければ、乱数を引かずに null |
