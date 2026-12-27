@@ -58,11 +58,22 @@ function both(on, off, s, t, phase) {
   for (let n = 0; a.phase !== phase; n += 1) {
     assert.ok(n <= D.STEP_CAP, `${phase} に着かない（${a.phase}）`);
     assert.equal(a.phase, b.phase, '比べる2つの流れが分かれた');
-    const act = stepAction(on.E, a);
-    a = apply(on.E, a, act).state;
-    b = apply(off.E, b, act).state;
+    // 出演交渉のおすすめは、当たりの数が違うエンジンでは違う歌手になりうる（★の中の見込みの順）。同じ出場者を比べるため、a と同じ札にそろえる
+    if (a.phase === 'booking' && a.booking.stage === 'pick') b = P.choose(off.E, b, P.pickedIds(on.E, a));
+    [a, b] = P.mirror(on.E, off.E, a, b, stepAction(on.E, a));
   }
   return [a, b];
+}
+
+// 本番の数字だけを替える足場（空気の上乗せ・裏番組の取っていく数）で使う：on で phase まで進め、同じ state を両方のエンジンで歌わせる。途中まで
+// 別々に進めると、おすすめ（見込みの順）が2つのエンジンで分かれて、10月のおまかせが別の歌手を呼ぶ（16.12 で打診のおすすめが見込みを見るようになった）
+function sameState(on, a, phase) {
+  let s = a;
+  for (let n = 0; s.phase !== phase; n += 1) {
+    assert.ok(n <= D.STEP_CAP, `${phase} に着かない（${s.phase}）`);
+    s = apply(on.E, s, stepAction(on.E, s)).state;
+  }
+  return [s, clone(s)];
 }
 
 // 本番を最後まで。組ごとの [a の performed, b の performed, その組の前の a]
@@ -175,10 +186,9 @@ test('(2) 16.9 空気に合う企画は番組全体に上乗せ、去年と同�
       const air = AIR_THEMES[on.E.view(a).air.key].includes(theme) ? B.air : 0;
       const repeat = theme === lastTheme ? B.repeat : 0;
       seen[air && repeat ? 'both' : air ? 'air' : repeat ? 'repeat' : 'none'] += 1;
-      // 次の年は目標が本番の数字で変わるので、毎年の企画会議の state を写して比べる
-      let b = PL.closePlan(off.E, clone(a), theme);
-      a = PL.closePlan(on.E, a, theme);
-      [a, b] = both(on, off, a, b, 'show');
+      // 本番まで進めた同じ state を、上乗せのある・ないの2つのエンジンで歌わせて比べる
+      let b;
+      [a, b] = sameState(on, PL.closePlan(on.E, a, theme), 'show');
       const kinds = [];
       for (const t of plain(on.E.view(a).show.extras)) {
         if (/空気/.test(t)) kinds.push('air');
@@ -233,44 +243,64 @@ test('(3) 16.9 企画は決まりを変える（9つ）：企画会議の「こ�
         assert.equal(t.changed, want.prob !== BASE[t.key].prob || want.value !== BASE[t.key].value, `${where} 表の ${t.key} の印`);
       }
       if (odds.tiers.some((t) => t.changed)) assert.ok(odds.note.length > 0, `${where}：だれの数かの一言がない`);
-      // 出演交渉の札
-      let b = reach(E, PL.closePlan(E, picked), 'booking');
-      const v = E.view(b).booking;
-      assert.deepEqual(plain(v.tiers.map((t) => [t.key, t.off])), [['favorite', id === 'longshot'], ['rival', false], ['longshot', false]], `${where}：当たりなしの列`);
-      const singers = singerView(E, b);
+      // 出演交渉の札（5月・8月・9月の3回。16.12）。8月の1位と9月の流行りは、企画の数にさらに掛かる
       const bonus = id === 'all' ? PL.ruleOf(PL.themeOf(Dopa, 'all'), (r) => r.kind === 'hits', '○組以上') : null;
-      assert.deepEqual(plain(v.bonus), bonus ? { need: bonus.atLeast, value: bonus.value, got: null } : null, `${where}：○組以上の行`);
-      for (const c of P.bookingCards(E, b)) {
-        const want = PL.expectedOdds(Dopa, id, singers.get(c.singerId), c.row, c.tier);
-        assert.deepEqual([c.prob, c.value], [want.prob, want.value], `${where} ${c.row} ${c.tier}`);
-        n.cards += 1;
-        if (c.prob !== BASE[c.tier].prob || c.value !== BASE[c.tier].value) n.changed += 1;
-        if (c.prob === 0) n.off += 1;
-      }
-      // 列ごとに回す
-      for (const tier of ['favorite', 'rival', 'longshot']) {
-        const t = apply(E, b, { type: 'pickTier', tier }).state;
-        const chosen = P.bookingCards(E, t).filter((c) => c.picked);
-        const r = apply(E, t, { type: 'proceed' });
-        const spins = plain(byType(r.events, 'bookingSpun').flatMap((e) => Array.from(e.spins)));
-        assert.deepEqual(spins.map((q) => q.singerId).sort(), chosen.filter((c) => c.prob > 0).map((c) => c.singerId).sort(), `${where} ${tier}：回る歌手`);
-        for (const q of spins) {
-          const c = chosen.find((k) => k.singerId === q.singerId);
-          assert.deepEqual([q.prob, q.value], [c.prob, c.value], `${where}：回した数が札の数と違う`);
-        }
-        n.spins += spins.length;
-        const hits = spins.filter((q) => q.hit).length;
-        if (bonus && spins.length) {
-          assert.equal(E.view(r.state).booking.bonus.got, hits >= bonus.atLeast, `${where}：当たり ${hits} 組`);
-          n[hits >= bonus.atLeast ? 'got' : 'missed'] += 1;
-        }
-        // 出演は決まる
-        let end = r.state;
-        if (end.phase === 'booking') end = apply(E, end, { type: 'proceed' }).state;
-        assert.notEqual(end.phase, 'booking', where);
-        const booked = plain(E.view(end).singers.filter((q) => q.booked).map((q) => q.id));
-        assert.deepEqual(booked.sort(), chosen.map((c) => c.singerId).sort(), `${where} ${tier}：当たりの有無によらず出演が決まる`);
-      }
+      let hits = 0; // その年の当たりの組数（3回の合計。本命の列の形で閉じていく）
+      const b0 = reach(E, PL.closePlan(E, picked), 'booking');
+      const rounds = [];
+      P.toOffer(E, b0, {
+        pick: (b, round) => {
+          rounds.push(round);
+          const v = E.view(b).booking;
+          const singers = singerView(E, b);
+          assert.deepEqual(plain(v.bonus && [v.bonus.need, v.bonus.value]), bonus ? [bonus.atLeast, bonus.value] : null, `${where}：○組以上の行`);
+          const season = plain({ booking: { round, eye: v.eye }, trend: E.view(b).trend });
+          for (const c of P.bookingCards(E, b)) {
+            const want = PL.seasonOdds(Dopa, id, singers.get(c.singerId), c.row, c.tier, season);
+            assert.deepEqual([c.prob, c.value], [want.prob, want.value], `${where} ${round} ${c.row} ${c.tier}`);
+            n.cards += 1;
+            if (c.prob !== BASE[c.tier].prob || c.value !== BASE[c.tier].value) {
+              const theme = PL.expectedOdds(Dopa, id, singers.get(c.singerId), c.row, c.tier);
+              if (theme.prob !== BASE[c.tier].prob || theme.value !== BASE[c.tier].value) n.changed += 1; // 企画で変わった分
+            }
+            if (c.prob === 0) n.off += 1;
+          }
+          // 列ごとに回す
+          let next = null;
+          let got = 0;
+          for (const tier of ['favorite', 'rival', 'longshot']) {
+            const t = P.pickColumn(E, b, tier);
+            const chosen = P.bookingCards(E, t).filter((c) => c.picked);
+            const r = apply(E, t, { type: 'proceed' });
+            const spins = plain(byType(r.events, 'bookingSpun').flatMap((e) => Array.from(e.spins)));
+            assert.deepEqual(spins.map((q) => q.singerId).sort(), chosen.filter((c) => c.prob > 0).map((c) => c.singerId).sort(), `${where} ${round} ${tier}：回る歌手`);
+            for (const q of spins) {
+              const c = chosen.find((k) => k.singerId === q.singerId);
+              assert.deepEqual([q.prob, q.value], [c.prob, c.value], `${where}：回した数が札の数と違う`);
+            }
+            n.spins += spins.length;
+            const won = spins.filter((q) => q.hit).length;
+            if (bonus && spins.length && r.state.phase === 'booking') {
+              // 「○組以上当たると」は3回の当たりの合計。届いたらそこで決まり、9月を回し終わるまでは、まだ届いていなければ決まらない（docs/api.md 12.12）
+              const sum = hits + won;
+              const got2 = E.view(r.state).booking.bonus.got;
+              if (sum >= bonus.atLeast) assert.equal(got2, true, `${where} ${round}：合計 ${sum} 組なのに届いた印がない`);
+              else assert.equal(got2, round === 'trend' ? false : null, `${where} ${round}：合計 ${sum} 組`);
+              if (round === 'trend') n[sum >= bonus.atLeast ? 'got' : 'missed'] += 1;
+            }
+            // 出演は決まる
+            let end = r.state;
+            if (end.phase === 'booking') end = apply(E, end, { type: 'proceed' }).state;
+            assert.notEqual(end.phase, 'booking', where);
+            const booked = plain(E.view(end).singers.filter((q) => q.booked).map((q) => q.id));
+            for (const c of chosen) assert.ok(booked.includes(c.singerId), `${where} ${round} ${tier}：当たりの有無によらず出演が決まる（${c.singerId}）`);
+            if (tier === 'favorite') { next = t; got = won; } // 次の回へは、本命の列で閉じた形を持っていく
+          }
+          hits += got;
+          return next;
+        },
+      });
+      assert.deepEqual(rounds, ['booking', 'summer', 'trend'], `${where}：出演交渉の回`);
     }
     seen[id] = n;
     assert.ok(n.cards >= 80 && n.spins >= 8, `${id} ${JSON.stringify(n)}`);
@@ -297,11 +327,16 @@ test('(4) 16.9 企画の上乗せは本番の数字にそのとおり効く（9�
       const where = `${id} seed ${seed}`;
       let a = reach(on.E, PL.closePlan(on.E, clone(s), id), 'booking');
       let b = reach(off.E, PL.closePlan(off.E, clone(s), id), 'booking');
-      a = apply(on.E, a, { type: 'pickTier', tier: seed % 2 ? 'rival' : 'longshot' }).state;
-      b = apply(off.E, b, { type: 'pickTier', tier: seed % 2 ? 'rival' : 'longshot' }).state;
-      const cards = new Map(P.bookingCards(on.E, a).filter((c) => c.picked).map((c) => [c.singerId, c]));
-      a = P.closeBooking(on.E, a).state;
-      b = P.closeBooking(off.E, b).state;
+      const cards = new Map();
+      // 出演交渉の3回とも同じ段の形にする（16.12）
+      while (a.phase !== 'offer') {
+        if (a.phase === 'booking' && a.booking.stage === 'pick') {
+          a = P.pickColumn(on.E, a, seed % 2 ? 'rival' : 'longshot');
+          b = P.choose(off.E, b, P.pickedIds(on.E, a));
+          for (const c of P.bookingCards(on.E, a).filter((q) => q.picked)) cards.set(c.singerId, c);
+        }
+        [a, b] = P.mirror(on.E, off.E, a, b, stepAction(on.E, a));
+      }
       [a, b] = both(on, off, a, b, 'show');
       const winners = [...cards.values()].filter((c) => c.value > 0).length;
       const rule = id === 'all' ? PL.ruleOf(PL.themeOf(on.Dopa, 'all'), (r) => r.kind === 'hits', '○組以上') : null;
@@ -335,27 +370,34 @@ test('(5) 16.9 当たる割合は、決まりを入れたあとの確率のと�
   for (const id of ['next', 'finale', 'longshot', 'open']) {
     let checked = 0;
     for (const { seed, s } of planStates(x, 'themes', id, 6)) {
-      let b = reach(E, PL.closePlan(E, s, id), 'booking');
-      b = apply(E, b, { type: 'pickTier', tier: 'longshot' }).state;
-      const singers = singerView(E, b);
-      // 決まりで確率が変わる札
-      const changed = P.bookingCards(E, b).filter((c) => c.picked && c.prob > 0 && c.prob !== BASE[c.tier].prob);
-      if (!changed.length) continue;
-      const count = new Map(changed.map((c) => [c.singerId, 0]));
-      const N = 4000;
-      // 足場：同じ出演交渉を、本筋の乱数の位置だけ替えて回す（state.rng を書き換える）
-      const rnd = D.mulberry32(seed * 977);
-      for (let i = 0; i < N; i += 1) {
-        const t = clone(b);
-        t.rng = Math.floor(rnd() * 0x7fffffff);
-        for (const q of byType(apply(E, t, { type: 'proceed' }).events, 'bookingSpun')[0].spins) if (q.hit && count.has(q.singerId)) count.set(q.singerId, count.get(q.singerId) + 1);
-      }
-      for (const c of changed) {
-        const want = PL.expectedOdds(Dopa, id, singers.get(c.singerId), c.row, c.tier).prob;
-        const rate = count.get(c.singerId) / N;
-        assert.ok(Math.abs(rate - want) <= 4 * Math.sqrt((want * (1 - want)) / N), `${id} seed ${seed} ${c.row} ${c.tier}：${rate.toFixed(3)}（${want}）`);
-        checked += 1;
-      }
+      // 出演交渉の3回を順に見る（歌い出し勝負の変わる札は8月のはじめの2組）
+      P.toOffer(E, reach(E, PL.closePlan(E, s, id), 'booking'), {
+        pick: (opened, round) => {
+          if (checked >= 3) return opened;
+          const b = P.pickColumn(E, opened, 'longshot');
+          const singers = singerView(E, b);
+          const season = plain({ booking: { round, eye: E.view(b).booking.eye }, trend: E.view(b).trend });
+          // 企画の決まりで確率が変わる札
+          const changed = P.bookingCards(E, b).filter((c) => c.picked && c.prob > 0 && PL.expectedOdds(Dopa, id, singers.get(c.singerId), c.row, c.tier).prob !== BASE[c.tier].prob);
+          if (!changed.length) return b;
+          const count = new Map(changed.map((c) => [c.singerId, 0]));
+          const N = 4000;
+          // 足場：同じ出演交渉を、本筋の乱数の位置だけ替えて回す（state.rng を書き換える）
+          const rnd = D.mulberry32(seed * 977 + round.length);
+          for (let i = 0; i < N; i += 1) {
+            const t = clone(b);
+            t.rng = Math.floor(rnd() * 0x7fffffff);
+            for (const q of byType(apply(E, t, { type: 'proceed' }).events, 'bookingSpun')[0].spins) if (q.hit && count.has(q.singerId)) count.set(q.singerId, count.get(q.singerId) + 1);
+          }
+          for (const c of changed) {
+            const want = PL.seasonOdds(Dopa, id, singers.get(c.singerId), c.row, c.tier, season).prob;
+            const rate = count.get(c.singerId) / N;
+            assert.ok(Math.abs(rate - want) <= 4 * Math.sqrt((want * (1 - want)) / N), `${id} seed ${seed} ${round} ${c.row} ${c.tier}：${rate.toFixed(3)}（${want}）`);
+            checked += 1;
+          }
+          return b;
+        },
+      });
       if (checked >= 3) break;
     }
     assert.ok(checked >= 1, `${id}：確率の変わる札を1つも確かめていない`);
@@ -465,8 +507,7 @@ test('(8) 16.9 全員が主役：届いたあとで当たった歌手が出な�
   let released = 0;
   for (const { seed, s } of planStates(x, 'themes', 'all', 10)) {
     let t = reach(E, PL.closePlan(E, s, 'all'), 'booking');
-    t = P.closeBooking(E, apply(E, t, { type: 'pickTier', tier: 'favorite' }).state).state;
-    t = reach(E, t, 'offer');
+    t = P.toOffer(E, t, { pick: (u) => P.pickColumn(E, u, 'favorite') }).state;
     const rule = PL.ruleOf(PL.themeOf(x.Dopa, 'all'), (r) => r.kind === 'hits', '○組以上');
     // 届く数を割るまで取り消す
     let booked = plain(E.view(t).offer.booked).map((b) => b.singerId);
@@ -488,12 +529,12 @@ test('(8) 16.9 全員が主役：届いたあとで当たった歌手が出な�
 // (9) 相手のない企画
 // ---------------------------------------------------------------------------
 
-test('(9) 16.9 相手のない企画（6つ）の年は、「企画に合う」の印・札・イベント枠の効き目がどこにも出ない（相手のある3つの年は出る）', () => {
+// イベント枠の効き目は、16.12・D-094 (f4) で企画の相手でなく今年の流行りに合う歌手に付くようになった（流行りの側は uta-seasons.test.js が見る）
+test('(9) 16.9 相手のない企画（6つ）の年は、「企画に合う」の印・札がどこにも出ない（相手のある3つの年は出る）', () => {
   const x = load(scaffold.quiet, scaffold.keepGoing);
   const { E } = x;
   for (const id of THEME_IDS) {
     let fit = 0;
-    let feature = 0;
     for (const { seed, s } of planStates(x, 'themes', id, 4)) {
       const where = `${id} seed ${seed}`;
       let t = reach(E, PL.closePlan(E, s, id), 'booking');
@@ -501,17 +542,9 @@ test('(9) 16.9 相手のない企画（6つ）の年は、「企画に合う」�
       const labels = P.bookingCards(E, t).flatMap((c) => c.labels.map((l) => l.label));
       if (!WHO_IDS.includes(id)) assert.ok(!labels.includes('企画に合う'), `${where}：札に「企画に合う」`);
       assert.ok(!labels.includes('テーマに合う'), `${where}：字は「企画」`);
-      t = reach(E, t, 'show');
-      const show = E.view(t).show;
-      if (!WHO_IDS.includes(id)) assert.equal(show.featureFit, false, `${where}：イベント枠の印`);
-      while (E.actions(t).some((a) => a.type === 'perform')) {
-        const r = apply(E, t, { type: 'perform' });
-        if (byType(r.events, 'performed')[0].feature) feature += 1;
-        t = r.state;
-      }
     }
-    if (WHO_IDS.includes(id)) assert.ok(fit > 0 && feature >= 1, `${id}：合う歌手 ${fit}・イベント枠の効き目 ${feature}`);
-    else assert.deepEqual([fit, feature], [0, 0], `${id}：相手がいないのに印や効き目`);
+    if (WHO_IDS.includes(id)) assert.ok(fit > 0, `${id}：合う歌手 ${fit}`);
+    else assert.equal(fit, 0, `${id}：相手がいないのに印`);
   }
 });
 
@@ -674,12 +707,13 @@ test('(13) 16.9 裏番組は毎年ちがう：どの世代・どの時間を取�
       assert.equal(levels[key].shift, Math.max(...C.rivals.map((r) => levels[r.key].shift)), `seed ${seed}：目玉の局がいちばん強い局でない`);
     } else seen.quiet += 1;
     let a = PL.closePlan(on.E, clone(s));
-    let b = PL.closePlan(off.E, clone(s));
-    [a, b] = both(on, off, a, b, 'booking');
+    let b;
     const tier = ['favorite', 'rival', 'longshot'][seed % 3];
-    a = apply(on.E, a, { type: 'pickTier', tier }).state;
-    b = apply(off.E, b, { type: 'pickTier', tier }).state;
-    [a, b] = both(on, off, a, b, 'show');
+    while (a.phase !== 'offer') {
+      if (a.phase === 'booking' && a.booking.stage === 'pick') a = P.pickColumn(on.E, a, tier);
+      a = apply(on.E, a, stepAction(on.E, a)).state;
+    }
+    [a, b] = sameState(on, a, 'show');
     const factor = on.Dopa.show.shortfallFactor(a);
     for (const [p, q, state] of performBoth(on, off, a, b)) {
       const singer = state.singers.find((z) => z.id === p.singerId);
@@ -762,10 +796,11 @@ test('(14) 16.9 タップは増やさない：企画会議はおすすめ（今�
 // (15) 縛りとの組み合わせ
 // ---------------------------------------------------------------------------
 
-test('(15) 16.9・15.6 どの企画でもスポンサーの指名は出演交渉の札に入って選ばれ、おすすめのままの1年で指名を破らない。大トリ一本勝負の年の指名は大トリに出ない', () => {
+test('(15) 16.9・15.6・16.12 どの企画でもスポンサーの指名は8月の出演交渉の札に入って選ばれ、おすすめのままの1年で指名を破らない', () => {
   const x = load(scaffold.quiet, scaffold.keepGoing);
   const { E } = x;
-  const pairs = [['s1', 's2'], ['s1', 's3'], ['s1', 's4'], ['s2', 's4']];
+  // 指名を出すのは s2 だけ（16.12）なので、s2 のある組を多くする（下限の 8 はそのまま）
+  const pairs = [['s1', 's2'], ['s2', 's3'], ['s1', 's4'], ['s2', 's4']];
   for (const id of THEME_IDS) {
     let nominated = 0;
     let other = 0;
@@ -776,12 +811,17 @@ test('(15) 16.9・15.6 どの企画でもスポンサーの指名は出演交渉
       for (const o of E.view(t).sponsor.options.filter((q) => q.picked && !want.includes(q.id))) t = apply(E, t, { type: 'toggleSponsor', sponsor: o.id }).state;
       for (const o of E.view(t).sponsor.options.filter((q) => !q.picked && want.includes(q.id))) t = apply(E, t, { type: 'toggleSponsor', sponsor: o.id }).state;
       t = reach(E, t, 'booking');
-      const binds = plain(E.view(t).policy.binds).filter((b) => b.key === 'nominate');
+      for (let n = 0; t.booking.round !== 'summer'; n += 1) {
+        assert.ok(n <= D.STEP_CAP);
+        t = apply(E, t, stepAction(E, t)).state;
+        if (t.phase !== 'booking') t = reach(E, t, 'booking');
+      }
+      const binds = plain(E.view(t).policy.binds).filter((b) => b.key === 'nominate' && !b.off);
       const cards = P.bookingCards(E, t);
       for (const b of binds) {
         const card = cards.find((c) => c.singerId === b.singerId);
         assert.ok(card && card.picked, `${where}：指名の歌手が出演交渉の札に選ばれていない`);
-        if (id === 'finale') assert.notEqual(b.slot, 'ootori', `${where}：大トリ一本勝負で、指名が大トリに出た`);
+        assert.ok(!b.slot, `${where}：指名が曲順の枠を求めている`);
         nominated += 1;
       }
       t = reach(E, t, 'result', (before, a, r) => {
@@ -828,9 +868,9 @@ test('(17) 16.9 大トリ一本勝負の年は、おすすめも大トリで勝�
   const seen = { years: 0, rival: 0, other: 0, spun: 0 };
   for (const { seed, s } of planStates(x, 'themes', 'finale', 40)) {
     const where = `seed ${seed}`;
-    let t = reach(E, PL.closePlan(E, s, 'finale'), 'sponsor');
-    for (const o of E.view(t).sponsor.options.filter((q) => q.picked)) t = apply(E, t, { type: 'toggleSponsor', sponsor: o.id }).state; // 指名と要求の分を外す
-    t = reach(E, t, 'booking');
+    // 5月の回（大トリ・トリ・中締め）。指名は8月の回だけに出る（16.12）ので、スポンサーはおすすめのまま
+    // （前は指名と要求の分を外すために全部外していた。外すと予算が少なく、あとの席の分を残して安い札を選ぶ年が出る）
+    const t = reach(E, PL.closePlan(E, s, 'finale'), 'booking');
     const row = E.view(t).booking.rows.find((r) => r.key === 'ootori');
     const cards = plain(row.cards);
     const picked = cards.filter((c) => c.picked);

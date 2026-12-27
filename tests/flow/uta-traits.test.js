@@ -322,16 +322,26 @@ test('15.2a 引く手あまた：出れば話題性が大きく上がる（発�
       prev = D.plain(s);
       s = stepFirst(s);
     }
-    const step = stepFirst;
-    const A = step(withTraits(prev, NONE));
-    const B = step(withTraits(prev, 'soughtAfter'));
-    if (A.phase !== 'announce' || B.phase !== 'announce') return; // 発表に入る1歩ではなかった（まれ）
-    for (const c of A.cast) {
-      const a = A.singers.find((x) => x.id === c.id);
-      const b = B.singers.find((x) => x.id === c.id);
+    // 発表に入る1歩には、そこまでの日々の勢いの上下（momentum）も入る。持ち味は急上昇の相手の抽選にも効くので（T-734 で暦が変わり、この1歩に
+    // 急上昇が入る年ができた）、上下の分を引いて、発表で動いた分だけを比べる
+    const announceGain = (trait) => {
+      const from = withTraits(prev, trait);
+      const acts = E.actions(from);
+      const r = E.apply(from, acts.find((x) => x.type === 'substitute') || acts[0]);
+      if (r.state.phase !== 'announce') return null;
+      const moved = {};
+      for (const e of r.events) if (e.type === 'momentum' && e.field === 'buzz') moved[e.singerId] = (moved[e.singerId] || 0) + (e.after - e.before);
+      const gain = new Map(r.state.singers.map((x) => [x.id, x.buzz - (from.singers.find((y) => y.id === x.id).buzz + (moved[x.id] || 0))]));
+      return { cast: r.state.cast.map((c) => c.id), gain };
+    };
+    const A = announceGain(NONE);
+    const B = announceGain('soughtAfter');
+    if (!A || !B) return; // 発表に入る1歩ではなかった（まれ）
+    for (const id of A.cast) {
+      const gap = B.gain.get(id) - A.gain.get(id);
       n += 1;
-      sumGap += b.buzz - a.buzz;
-      if (b.buzz < a.buzz) neg += 1;
+      sumGap += gap;
+      if (gap < 0) neg += 1;
     }
   });
   assert.ok(n >= 100, `比べた出場者 ${n}`);

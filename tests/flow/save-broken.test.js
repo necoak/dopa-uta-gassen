@@ -172,7 +172,9 @@ test('(2) キーを消す：format → 全部読めない／best・run のキー
     // 既定の値で埋めて読む。企画書16.7「古い保存：そのまま続けられる」・docs/api.md 12.6・T-707 の完了条件の15。足す前の版の保存にはこのキーがない）
     // T-721（企画書16.9・docs/api.md 12.10「保存」）で足した lastPlan（null）・hitCount（0）・air も同じ。air は固定の値でなく、同じ年の始めの顔ぶれから
     // 作り直すので、「今年の空気の形で、企画と司会が3つずつ」を見る（あとの版で足したキーは、この一覧に足す）
-    const FILLED = { bookings: [], booking: null, grudges: [], surged: [], retiring: [], suspended: [], binds: [], broken: [], lastPlan: null, hitCount: 0, air: 'redraw' };
+    // T-734（企画書16.12・docs/api.md 12.12「保存」：版 v は 1 のまま、足りない分は年の始めの値で埋める）で足した season（夏フェスと流行り。どちらも
+    // 年の始めはまだない）と shown（今年の札にもう出た歌手）も同じ
+    const FILLED = { bookings: [], booking: null, grudges: [], surged: [], retiring: [], suspended: [], binds: [], broken: [], lastPlan: null, hitCount: 0, air: 'redraw', season: { fest: null, trend: null }, shown: [] };
     let n = 0;
     for (const k of Object.keys(r.run)) {
       const o = clone(obj);

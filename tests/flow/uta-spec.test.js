@@ -26,7 +26,7 @@ const CAST = PER_TEAM * 2;
 const MAX_SPONSORS = 2; // 2節：スポンサー営業は2社まで
 const TEAM_LABELS = ['朱組', '銀組']; // D-003
 const GENRES = ['enka', 'kayo', 'y90', 'y00', 'y10', 'y20', 'now']; // 3節のジャンル7つ（docs/api.md 3節のキー）
-const SCHEDULED = D.SCHEDULED; // 2節「1年の流れ」の順（9個。16.1 で育成スピンの3つがなくなり、16.2 の声がけ会議が入った）：予算会議・企画会議・スポンサー営業・声がけ会議・歌手の打診・演出の発注・出場歌手の発表・曲順の発表・本番
+const SCHEDULED = D.SCHEDULED; // 2節「1年の流れ」の順（11個。16.1・16.2・16.12）：予算会議・企画会議・スポンサー営業・出演交渉（5月・8月・9月）・歌手の打診・演出の発注・出場歌手の発表・曲順の発表・本番
 const RANK_ORDER = ['D', 'C', 'B', 'A', 'S']; // 6節：最終評価 S〜D（右ほどよい）
 const rankIdx = (r) => RANK_ORDER.indexOf(r);
 const DEC24 = D.dayIndexOf(12, 24);
@@ -79,8 +79,8 @@ const types = (acts) => Array.from(acts, (a) => a.type);
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 // 打診の画面の札（企画書16.8：空いた枠ごとに1行、3人まで。頼めるのは札の歌手だけ）
 const rowOf = (view, id) => view.offer.rows.flatMap((r) => Array.from(r.cards)).find((c) => c.singerId === id);
-// 出演交渉の札を全部空けて閉じ、打診まで（8行になり、出られる歌手がいちばん多く札に出る）
-const offerWithNoBooking = (state) => reach(P.closeBooking(E, P.clearPicks(E, reach(state, 'booking'))).state, 'offer', substituteFirst);
+// 出演交渉の札を全部空けて閉じ、打診まで（8行になり、出られる歌手がいちばん多く札に出る）。16.12：出演交渉は5月・8月・9月の3回なので、3回とも空ける
+const offerWithNoBooking = (state) => P.toOffer(E, reach(state, 'booking'), { pick: (s) => P.clearPicks(E, s) }).state;
 
 // 降板は代役を立てる（立てられなければ詰める）。出場者を CAST 組に保つ
 function substituteFirst(state, acts) {
@@ -158,7 +158,7 @@ function collect(seeds, opts) {
         for (const e of result.events) {
           if (e.type === 'advanced') Y.advances.push({ from: e.from, to: e.to, period: e.period, phaseAfter: after.phase });
           else if (e.type === 'eventOpened') {
-            Y.opened.push({ key: e.key, day: e.day, random: !!e.random });
+            Y.opened.push({ key: D.keyOf(e), day: e.day, random: !!e.random });
             if (e.key === 'cut') Y.cutEntered += 1;
             // 15.3：スポンサー営業は開いたときにおすすめの会社が選ばれている（toggleSponsor の selected イベントなしで契約が決まる）ので、開いたときの view の選ばれた会社から数え始める
             if (e.key === 'sponsor') contracted = new Set(Eng.view(after).sponsor.options.filter((o) => o.picked).map((o) => o.id));
@@ -178,7 +178,7 @@ function collect(seeds, opts) {
             }
             if (e.key === 'offer') for (const id of booked) cast.add(id);
           } else if (e.type === 'bookingClosed') {
-            booked = e.picks.map((p) => p.singerId);
+            booked = booked.concat(e.picks.map((p) => p.singerId)); // 16.12：出演交渉は3回。今年の声がけに足していく
           } else if (e.type === 'selected' && e.what === 'sponsor') {
             if (contracted.has(e.value)) contracted.delete(e.value); else contracted.add(e.value);
           } else if (e.type === 'sponsorSearched' && e.found) contracted.add(e.sponsorId);
@@ -299,7 +299,7 @@ function getNewsRuns() {
 // 2節 1年の流れ・時間の進み方（D-014）
 // ---------------------------------------------------------------------------
 
-test('2節・16.1・16.2 1年の流れ：予定のイベントは毎年、予算会議→企画会議→スポンサー営業→声がけ会議→歌手の打診→演出の発注→出場歌手の発表→曲順の発表→本番の順に1回ずつ開き、そのあとが結果（育成スピンはない）', () => {
+test('2節・16.1・16.2・16.12 1年の流れ：予定のイベントは毎年、予算会議→企画会議→スポンサー営業→出演交渉（5月・8月・9月）→歌手の打診→演出の発注→出場歌手の発表→曲順の発表→本番の順に1回ずつ開き、そのあとが結果（育成スピンはない）', () => {
   const runs = getNormalRuns();
   let years = 0;
   for (const run of runs) {
@@ -307,12 +307,12 @@ test('2節・16.1・16.2 1年の流れ：予定のイベントは毎年、予算
       if (!Y.result) continue; // 結果まで行った年だけ
       years += 1;
       const sched = Y.opened.filter((x) => SCHEDULED.includes(x.key) && !x.random);
-      // 9個（16.1 で育成スピンの3つがなくなり、16.2 の声がけ会議が入った）
-      assert.equal(sched.length, 9, `seed ${run.seed}・${Y.year}年目：予定のイベントは9個`);
+      // 11個（16.1 で育成スピンの3つがなくなり、16.2 の声がけ会議が入り、16.12 で出演交渉が3回になった）
+      assert.equal(sched.length, 11, `seed ${run.seed}・${Y.year}年目：予定のイベントは11個`);
       assert.deepEqual(Y.opened.filter((x) => /train/i.test(x.key)), [], `seed ${run.seed}・${Y.year}年目：育成スピンのイベントは開かない`);
       assert.deepEqual(sched.map((x) => x.key), SCHEDULED, `seed ${run.seed}・${Y.year}年目：予定のイベントの順`);
       // 日付は企画書2節の表の時期と16.2：予算会議は4月上旬、企画会議は5月、スポンサー営業は5月（前の期待は6月。16.2「企画会議 → スポンサー営業 → 声がけ会議」
-      // 5月下旬・D-074 (b3)。16節は前の節より優先）、声がけ会議は5月下旬、歌手の打診は9月、演出の発注は10月、
+      // 5月下旬・D-074 (b3)。16節は前の節より優先）、出演交渉は5月下旬・8月・9月（16.12）、歌手の打診は10月（16.12・D-094 (f6)。前の期待は9月）、演出の発注は10月、
       // 出場歌手の発表は11月下旬、曲順の発表は12月下旬、本番は大晦日
       const dates = Object.fromEntries(sched.map((x) => [x.key, dateOf(x.day)]));
       assert.equal(dates.budget.month, 4);
@@ -322,7 +322,10 @@ test('2節・16.1・16.2 1年の流れ：予定のイベントは毎年、予算
       assert.equal(dates.booking.month, 5);
       assert.ok(dates.booking.dayOfMonth >= 21, `声がけ会議は5月下旬（${dates.booking.dayOfMonth}日）`);
       assert.ok(dates.plan.dayOfMonth < dates.sponsor.dayOfMonth && dates.sponsor.dayOfMonth < dates.booking.dayOfMonth, '企画会議 → スポンサー営業 → 声がけ会議');
-      assert.equal(dates.offer.month, 9);
+      assert.equal(dates.summer.month, 8);
+      assert.equal(dates.trend.month, 9);
+      assert.equal(dates.offer.month, 10);
+      assert.ok(dates.offer.dayOfMonth < dates.stage.dayOfMonth, '打診 → 演出の発注');
       assert.equal(dates.stage.month, 10);
       assert.equal(dates.announce.month, 11);
       assert.ok(dates.announce.dayOfMonth >= 20, `出場歌手の発表は11月下旬（${dates.announce.dayOfMonth}日。20日は中旬との境目なので含める）`);

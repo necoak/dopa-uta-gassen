@@ -63,10 +63,14 @@ function viewDay(view) {
   return dayIndexOf(view.date.month, view.date.dayOfMonth);
 }
 
-// 予定のイベントの phase（企画書2節「1年の流れ」の順。docs/api.md 3節）。
-// 9個。企画書16.1（D-073）で春・夏・秋の育成スピン（2節の表の3行）がなくなり、16.2 の声がけ会議（T-703）が入った。
-// 予算会議 4月上旬 → 企画会議 5月 → スポンサー営業 5月（D-074 (b3)）→ 声がけ会議 5月下旬 → 歌手の打診 9月 → 演出の発注 10月 → 出場歌手の発表 → 曲順の発表 → 本番。
-const SCHEDULED = ['budget', 'plan', 'sponsor', 'booking', 'offer', 'stage', 'announce', 'order', 'show'];
+// 予定のイベントのキー（企画書2節「1年の流れ」の順。docs/api.md 3節・12.12 の暦）。
+// 11個。企画書16.1（D-073）で春・夏・秋の育成スピン（2節の表の3行）がなくなり、16.2 の声がけ会議（T-703）が入り、16.12（D-093。T-734）で歌手選びが
+// 5月・8月・9月・10月の4回に分かれた。
+// 予算会議 4月上旬 → 企画会議 5月 → スポンサー営業 5月（D-074 (b3)）→ 出演交渉 5月下旬（booking）→ 8月（summer）→ 9月（trend）→ 歌手の打診 10月
+// → 演出の発注 10月 → 出場歌手の発表 → 曲順の発表 → 本番。
+// 画面の phase は出演交渉の3回とも booking。予定のキーは eventOpened の scheduled（出演交渉だけ）か key（keyOf）
+const SCHEDULED = ['budget', 'plan', 'sponsor', 'booking', 'summer', 'trend', 'offer', 'stage', 'announce', 'order', 'show'];
+const keyOf = (e) => e.scheduled || e.key;
 
 // 1回の遊びを、フックを呼びながら ending の終わり（finish のあと）まで進める。
 // 1回の遊びの歩数の上限（T-118・H-016 (1)）。詰まる種類の壊れ方（ケチ進行で proceed が出続ける、進める操作が出ない、など）で
@@ -124,4 +128,4 @@ function collectStrings(value, out) {
 // vm の中で作られた値を、このテストの世界の素の値に写す（deepStrictEqual のため）
 const plain = (v) => JSON.parse(JSON.stringify(v));
 
-module.exports = { STEP_CAP, STEP_CAP_LONG, load, mulberry32, pickAction, DEFAULT_WEIGHTS, FORWARD, SCHEDULED, MONTH_DAYS, dayIndexOf, rankLetter, viewDay, playOne, collectStrings, plain };
+module.exports = { STEP_CAP, STEP_CAP_LONG, load, mulberry32, pickAction, DEFAULT_WEIGHTS, FORWARD, SCHEDULED, keyOf, MONTH_DAYS, dayIndexOf, rankLetter, viewDay, playOne, collectStrings, plain };

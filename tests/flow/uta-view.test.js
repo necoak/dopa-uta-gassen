@@ -180,8 +180,11 @@ test('15.5・16.9 今年の方針：1行の形（企画（大きい字）｜司�
         for (const b of rows) {
           assert.ok(['nominate', 'castCount', 'stageBan'].includes(b.key));
           assert.ok(b.text.length > 0 && b.screens.length > 0, `${b.sponsorId} ${b.key}`);
-          // 15.5「打診・演出の発注・曲順の画面の上にも…その画面に効く縛りを先に」：出演の要求は打診、演出の禁止は演出の発注、指名は打診と曲順に効く
-          const need = { nominate: ['offer', 'order'], castCount: ['offer'], stageBan: ['stage'] }[b.key];
+          // 15.5「打診・演出の発注・曲順の画面の上にも…その画面に効く縛りを先に」：出演の要求は打診、演出の禁止は演出の発注に効く。
+          // 指名は、企画書16.12・D-094 (f2) で、枠を問わない1社（ひかり自動車）だけになった：8月の出演交渉で声をかけ、打診の画面で取り消すと破る。
+          // 曲順の位置は問わないので、曲順には効かない（前の期待：打診と曲順。トリか大トリを求めるミナト飲料の指名があった）
+          const need = { nominate: ['booking', 'offer'], castCount: ['offer'], stageBan: ['stage'] }[b.key];
+          if (b.key === 'nominate') assert.ok(!b.slot, `指名が曲順の枠を求めている（${b.slot}）。それなら曲順にも効くはず`);
           assert.ok(need.every((ph) => b.screens.includes(ph)), `${b.key} が効く画面：${b.screens}`);
           binds += 1;
         }
@@ -219,11 +222,13 @@ test('15.5・16.9 今年の方針：1行の形（企画（大きい字）｜司�
 });
 
 test('16.9 企画会議の選択肢：企画の大きい字と決まりの文は、決まりの数と相手の字を言う（数を2か所に書かない）', () => {
-  const words = { tear: ['演歌', '歌謡曲'], heisei: ['90'], next: ['初出場'], finale: ['大トリ', 'ほかの枠は当たりなし'], longshot: ['大穴', '本命は当たりなし'], open: ['はじめの2組'], all: ['組以上'], rivalry: ['朱組', '銀組', '接戦'], set: ['演出'] };
+  // 16.12「本命などの列の見出しはやめる」：大穴まつりの文は、列の名前（大穴・本命）でなく札の言い方（前の期待：「大穴」「本命は当たりなし」）
+  const words = { tear: ['演歌', '歌謡曲'], heisei: ['90'], next: ['初出場'], finale: ['大トリ', 'ほかの枠は当たりなし'], longshot: ['当たれば大きい札', '手堅い札は当たりなし'], open: ['はじめの2組'], all: ['組以上'], rivalry: ['朱組', '銀組', '接戦'], set: ['演出'] };
   for (const t of C.plan.themes) {
     const text = Dopa.plan.textOf(t, 'text');
     const big = Dopa.plan.textOf(t, 'big');
     for (const w of words[t.id]) assert.ok(text.includes(w), `${t.id}：「${text}」に ${w} がない`);
     assert.ok(!/[{}]/.test(text + big) && big.length > 0, `${t.id}：${big}／${text}`);
+    assert.ok(!/本命|対抗/.test(text), `${t.id}：なくした列の名前がある「${text}」`);
   }
 });

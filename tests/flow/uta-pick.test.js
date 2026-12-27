@@ -7,6 +7,9 @@
 // 約束の api.md 12.9 が企画書より細かく決めている所（秋の約束の行の札の入れかえ、控えがいないときの札の移動）は、その場に注を付けた。
 //
 // お金と約束（声がけ料・残り・調整費・違約金・引退宣言・活動自粛・急上昇）の決まりは、uta-booking・uta-promise・uta-farewell・uta-suspend が見る。
+// T-740（企画書16.12・D-093）：出演交渉は5月（大トリ・トリ・中締め）・8月（はじめの2組）・9月（イベント枠）の3回。札の数には8月の1位（確率2倍）と
+// 9月の流行り（上乗せ2倍）も掛かる。列でまとめて選ぶ操作はなくなった（同じ形は P.pickColumn で札を押して作る）。指名は1社だけで、8月の回に出る。
+// 1年の回・視点・★・約束・夏フェスと流行りそのものは uta-seasons.test.js。
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -19,13 +22,13 @@ const { D, plain, r1, EPS, byType, load, scaffold, apply, stepAction, reach } = 
 // ---------------------------------------------------------------------------
 // 企画書16.8 から写した数と言葉
 // ---------------------------------------------------------------------------
-const ROWS = [
-  { key: 'openers', label: 'はじめの2組', take: 2 },
-  { key: 'midpoint', label: '中締め', take: 1 },
-  { key: 'feature', label: 'イベント枠', take: 1 },
-  { key: 'tori', label: 'トリ', take: 1 },
-  { key: 'ootori', label: '大トリ', take: 1 },
+// 企画書16.12 の表「決める枠」（回ごと。行の並びは表の並び）
+const ROUNDS = [
+  { key: 'booking', month: 5, rows: [{ key: 'ootori', label: '大トリ', take: 1 }, { key: 'tori', label: 'トリ', take: 1 }, { key: 'midpoint', label: '中締め', take: 1 }] },
+  { key: 'summer', month: 8, rows: [{ key: 'openers', label: 'はじめの2組', take: 2 }] },
+  { key: 'trend', month: 9, rows: [{ key: 'feature', label: 'イベント枠', take: 1 }] },
 ];
+const ROWS = ROUNDS.flatMap((r) => r.rows);
 const TIERS = [
   { key: 'favorite', prob: 0.7, value: 1 }, // 本命
   { key: 'rival', prob: 0.4, value: 2.5 }, // 対抗
@@ -79,6 +82,10 @@ function eachBooking(x, seeds, years, fn, onStep) {
   }
 }
 
+// 出演交渉の3回を順に開く。fn(state, round) が返す state（なければそのまま）で閉じる。戻り：打診の state
+function eachRound(E, state, fn) {
+  return P.toOffer(E, state, { pick: (s, round) => fn(s, round) || s }).state;
+}
 // seats 人までを pool から選んで、足りない組数 lacks（[{ bind, lack }]）を全部埋められるか（選ぶ・選ばないを全部たどる。1人は当てはまる要求の全部に数える）
 function canFill(lacks, pool, seats) {
   let at = new Set([`${lacks.map((x) => x.lack).join()}|${seats}`]);
@@ -98,43 +105,67 @@ function canFill(lacks, pool, seats) {
 // 春：出演交渉
 // ---------------------------------------------------------------------------
 
-test('16.8・16.9 春は5行（はじめの2組は3人から2人、中締め・イベント枠・トリ・大トリは3人から1人）。行の中は人気の高い順に本命・対抗・大穴、1人は1行だけ、札の確率と上乗せは 70%・+1／40%・+2.5／15%・+8 に今年の企画の決まりを入れた数', () => {
+test('16.8・16.9・16.12 出演交渉の3回の行と札：5月は大トリ・トリ・中締め、8月ははじめの2組（3人から2人）、9月はイベント枠。行の中は人気の高い順に本命・対抗・大穴、同じ画面で1人は1行だけ、札の確率と上乗せは 70%・+1／40%・+2.5／15%・+8 に今年の企画の決まりと、8月の1位（確率2倍）・9月の流行り（上乗せ2倍）を入れた数', () => {
   const x = load(scaffold.keepGoing);
-  const seen = { years: 0, short: 0, full: 0, themes: new Set() };
-  eachBooking(x, 120, 3, (s, where) => {
-    const v = x.E.view(s);
-    const rows = plain(v.booking.rows);
-    assert.deepEqual(rows.map((r) => [r.key, r.label, r.take]), ROWS.map((r) => [r.key, r.label, r.take]), where);
-    const singers = singersOf(x.E, s);
-    const theme = v.policy.theme.id;
-    seen.themes.add(theme);
-    const all = [];
-    for (const row of rows) {
-      assert.ok(row.cards.length >= 1 && row.cards.length <= 3, `${where} ${row.label}：${row.cards.length}人`);
-      assert.ok(row.cards.length >= row.take, `${where} ${row.label}：選べる数より札が少ない`);
-      row.cards.forEach((c, i) => {
-        all.push(c.singerId);
-        const want = PL.expectedOdds(x.Dopa, theme, singers.get(c.singerId), row.key, TIERS[i].key); // 16.9：企画の決まりを入れたあとの数
-        assert.deepEqual([c.tier, c.prob, c.value], [TIERS[i].key, want.prob, want.value], `${where} ${theme} ${row.label} ${i + 1}枚目の段と数`);
-        if (i) assert.ok(singers.get(row.cards[i - 1].singerId).popularity >= singers.get(c.singerId).popularity, `${where} ${row.label}：人気の高い順でない`);
-        assert.ok(c.labels.length >= 1 && c.labels.length <= 2, `${where}：ひと言の札が ${c.labels.length} 個`);
-        for (const l of c.labels) assert.ok(LABELS.includes(l.label), `${where}：知らない札 ${l.label}`);
+  const seen = { screens: 0, short: 0, full: 0, first: 0, fit: 0, back: 0, themes: new Set() };
+  for (let seed = 1; seed <= 160; seed += 1) {
+    const want = COMBOS[seed % COMBOS.length];
+    let s = x.E.create({ seed });
+    for (let year = 1; year <= 3; year += 1) {
+      s = go(x.E, s, 'booking', want);
+      const rounds = [];
+      s = eachRound(x.E, s, (t, round) => {
+        rounds.push(round);
+        const where = `seed ${seed} ${year}年目 ${round}`;
+        const def = ROUNDS.find((r) => r.key === round);
+        const v = x.E.view(t);
+        assert.equal(v.date.month, def.month, `${where}：月`);
+        const rows = plain(v.booking.rows);
+        assert.deepEqual(rows.map((r) => [r.key, r.label, r.take]), def.rows.map((r) => [r.key, r.label, r.take]), where);
+        const singers = singersOf(x.E, t);
+        const theme = v.policy.theme.id;
+        seen.themes.add(theme);
+        const season = plain({ booking: { round: v.booking.round, eye: v.booking.eye }, trend: v.trend });
+        const all = [];
+        for (const row of rows) {
+          assert.ok(row.cards.length >= 1 && row.cards.length <= 3, `${where} ${row.label}：${row.cards.length}人`);
+          row.cards.forEach((c, i) => {
+            all.push(c.singerId);
+            const q = singers.get(c.singerId);
+            const odds = PL.seasonOdds(x.Dopa, theme, q, row.key, TIERS[i].key, season);
+            assert.deepEqual([c.tier, c.prob, c.value], [TIERS[i].key, odds.prob, odds.value], `${where} ${theme} ${row.label} ${i + 1}枚目の段と数`);
+            const plainOdds = PL.expectedOdds(x.Dopa, theme, q, row.key, TIERS[i].key);
+            if (odds.prob !== plainOdds.prob && plainOdds.prob > 0) seen.first += 1;
+            if (odds.value !== plainOdds.value && plainOdds.value > 0) seen.fit += 1;
+            if (!(plainOdds.prob > 0) && odds.prob > 0) seen.back += 1;
+            if (i) assert.ok(singers.get(row.cards[i - 1].singerId).popularity >= q.popularity, `${where} ${row.label}：人気の高い順でない`);
+            assert.ok(c.labels.length >= 1 && c.labels.length <= 2, `${where}：ひと言の札が ${c.labels.length} 個`);
+            for (const l of c.labels) assert.ok(LABELS.includes(l.label), `${where}：知らない札 ${l.label}`);
+          });
+        }
+        assert.equal(new Set(all).size, all.length, `${where}：1人が2つの行にいる`);
+        // 「顔ぶれが足りない年は3人より少なくてよい」：3枚×行に足りないのは、出せる歌手を使い切ったときだけ（去年約束を破られた歌手・声がけ済み・
+        // 引退を宣言した歌手は出せない。指名の歌手は8月だけ。活動自粛も出せない）
+        const angry = new Set(t.grudges.filter((g) => g.year === t.year - 1).map((g) => g.singerId));
+        const nominees = new Set(bindsOf(x.E, t).filter((b) => b.key === 'nominate').map((b) => b.singerId));
+        const usable = v.singers.filter((q) => !angry.has(q.id) && !q.booked && !q.retiring && !q.suspended && (round === 'summer' || !nominees.has(q.id))).length;
+        assert.equal(all.length, Math.min(3 * rows.length, usable), `${where}：出せる歌手 ${usable} 人なのに札が ${all.length} 枚`);
+        seen.screens += 1;
+        seen[all.length < 3 * rows.length ? 'short' : 'full'] += 1;
+        // 押せるのは候補の札だけ（歌手の一覧から探す操作はない。まとめて選ぶ操作もない）
+        for (const a of x.E.actions(t)) {
+          assert.ok(['proceed', 'toggleCandidate'].includes(a.type), `${where}：${a.type}`);
+          if (a.type === 'toggleCandidate') assert.ok(all.includes(a.singerId), `${where}：札にない歌手を押せる`);
+        }
+        return t;
       });
+      assert.deepEqual(rounds, ROUNDS.map((r) => r.key), `seed ${seed} ${year}年目：出演交渉の回`);
+      s = go(x.E, s, 'result', want);
+      if (!x.E.actions(s).some((a) => a.type === 'nextYear')) break;
+      s = apply(x.E, s, { type: 'nextYear' }).state;
     }
-    assert.equal(new Set(all).size, all.length, `${where}：1人が2つの行にいる`);
-    // 「顔ぶれが足りない年は3人より少なくてよい」：15枚に足りないのは、出せる歌手を使い切ったときだけ（去年約束を破られた歌手は出せない。16.7）
-    const angry = new Set(s.grudges.filter((g) => g.year === s.year - 1).map((g) => g.singerId));
-    const usable = v.singers.filter((q) => !angry.has(q.id)).length;
-    assert.equal(all.length, Math.min(15, usable), `${where}：出せる歌手 ${usable} 人なのに札が ${all.length} 枚`);
-    seen.years += 1;
-    seen[all.length < 15 ? 'short' : 'full'] += 1;
-    // 押せるのは候補の札だけ（歌手の一覧から探す操作はない）
-    for (const a of x.E.actions(s)) {
-      assert.ok(['proceed', 'toggleCandidate', 'pickTier'].includes(a.type), `${where}：${a.type}`);
-      if (a.type === 'toggleCandidate') assert.ok(all.includes(a.singerId), `${where}：札にない歌手を押せる`);
-    }
-  });
-  assert.ok(seen.years >= 300 && seen.short >= 1 && seen.full >= 300 && seen.themes.size === PL.THEME_IDS.length, `${JSON.stringify(seen)} 企画 ${[...seen.themes]}`);
+  }
+  assert.ok(seen.screens >= 900 && seen.full >= 900 && seen.first >= 100 && seen.fit >= 100 && seen.back >= 10 && seen.themes.size === PL.THEME_IDS.length, `${JSON.stringify(seen)} 企画 ${[...seen.themes]}`);
 });
 
 test('16.8・16.9 ひと言の札の意味：「企画に合う」は今年の企画の相手の歌手、「重鎮」は大御所か大トリの貫禄、「お騒がせ」はお騒がせの持ち味にだけ付き、8種の札はどれも使われる', () => {
@@ -159,56 +190,40 @@ test('16.8・16.9 ひと言の札の意味：「企画に合う」は今年の�
   assert.ok(seen.theme >= 50 && seen.veteran >= 30 && seen.scandal >= 20, JSON.stringify(seen));
 });
 
-test('16.8 開いたときにおすすめが選ばれている。選んだ札をもう一度押すと空き（9月に探す）になり、秋の打診にその枠の行ができる', () => {
+test('16.8・16.12 開いたときにおすすめが選ばれている（3回とも）。選んだ札を押すと空き（10月に探す）になり、打診にその枠の行ができる', () => {
   const x = load(scaffold.quiet);
   const SLOT_KEYS = ['opener1', 'opener2', 'midpoint', 'feature', 'tori', 'ootori'];
-  let one = 0;
-  for (let seed = 1; seed <= 40; seed += 1) {
+  const seen = { booking: 0, summer: 0, trend: 0 };
+  for (let seed = 1; seed <= 45; seed += 1) {
     const s = go(x.E, x.E.create({ seed }), 'booking');
-    const picked = P.pickedIds(x.E, s);
-    assert.ok(picked.length >= 1, `seed ${seed}：おすすめが選ばれていない`);
-    // 1人だけ空ける
-    const id = picked[seed % picked.length];
-    const slot = x.E.view(s).booking.slots.find((q) => q.singerId === id).key;
-    const t = P.toggle(x.E, s, id);
-    assert.deepEqual(P.pickedIds(x.E, t).sort(), picked.filter((q) => q !== id).sort(), `seed ${seed}：もう一度押しても空かない`);
-    const offer = go(x.E, P.closeBooking(x.E, t).state, 'offer');
+    const target = ROUNDS[seed % 3].key;
+    // 1回だけ、1人だけ空ける
+    let slot = null;
+    let kept = [];
+    const offer = eachRound(x.E, s, (t, round) => {
+      const picked = P.pickedIds(x.E, t);
+      assert.ok(picked.length >= 1, `seed ${seed} ${round}：おすすめが選ばれていない`);
+      if (round !== target) { kept = kept.concat(picked); return t; }
+      const id = picked[seed % picked.length];
+      slot = P.bookingCard(x.E, t, id).slot;
+      const u = P.toggle(x.E, t, id);
+      assert.deepEqual(P.pickedIds(x.E, u).sort(), picked.filter((q) => q !== id).sort(), `seed ${seed}：もう一度押しても空かない`);
+      kept = kept.concat(P.pickedIds(x.E, u));
+      seen[round] += 1;
+      return u;
+    });
     const keys = offerRows(x.E, offer).map((r) => r.key);
-    assert.equal(keys.length, CAST - (picked.length - 1), `seed ${seed}`);
+    assert.equal(keys.length, CAST - kept.length, `seed ${seed}`);
     // はじめの2組の片方を空けると、残った1人は1組目に入るので、空く枠は2組目（api.md 12.9）
-    const want = slot.startsWith('opener') && picked.length >= 2 ? 'opener2' : slot;
+    const want = slot.startsWith('opener') ? 'opener2' : slot;
     assert.ok(keys.includes(want), `seed ${seed}：空けた枠 ${want} の行がない（${keys}）`);
-    one += 1;
     // 全部空ける：6つの枠と、枠でない2つの位置で8行
-    const none = go(x.E, P.closeBooking(x.E, P.clearPicks(x.E, s)).state, 'offer');
+    const none = eachRound(x.E, s, (t) => P.clearPicks(x.E, t));
     const all = offerRows(x.E, none).map((r) => r.key);
     assert.equal(all.length, CAST, `seed ${seed}`);
     for (const k of SLOT_KEYS) assert.ok(all.includes(k), `seed ${seed}：${k} の行がない`);
   }
-  assert.equal(one, 40);
-});
-
-test('16.8 列の見出し（本命・対抗・大穴）を押すと、その列でまとめて選ぶ。指名の枠はそのまま', () => {
-  const x = load(scaffold.keepGoing);
-  const seen = { rows: 0, nominee: 0 };
-  eachBooking(x, 70, 2, (s, where) => {
-    let t = s;
-    for (const [at, tier] of [TIERS[2], TIERS[0], TIERS[1], TIERS[2]].entries()) {
-      t = apply(x.E, t, { type: 'pickTier', tier: tier.key }).state;
-      for (const row of plain(x.E.view(t).booking.rows)) {
-        const picked = row.cards.filter((c) => c.picked);
-        const nominee = row.cards.filter((c) => c.nominatedBy);
-        assert.equal(picked.length, row.take, `${where} ${row.label}：列で選んだあとの数（${at}）`);
-        for (const n of nominee) assert.ok(n.picked, `${where} ${row.label}：列を押したら指名が外れた`);
-        if (nominee.length) { seen.nominee += 1; continue; }
-        const card = row.cards.find((c) => c.tier === tier.key);
-        if (!card) continue; // その段の札がない行（顔ぶれが足りない年）
-        assert.ok(card.picked, `${where} ${row.label}：${tier.key} の札が選ばれていない`);
-        seen.rows += 1;
-      }
-    }
-  });
-  assert.ok(seen.rows >= 1500 && seen.nominee >= 100, JSON.stringify(seen));
+  assert.ok(seen.booking === 15 && seen.summer === 15 && seen.trend === 15, JSON.stringify(seen));
 });
 
 // ---------------------------------------------------------------------------
@@ -219,10 +234,10 @@ test('16.8・16.9 「回す」は選んだ歌手のうち当たりのある札�
   const x = load();
   const { E, Dopa } = x;
   const seen = { spins: 0, hit: 0, miss: 0, none: 0, offOnly: 0, offCard: 0 };
-  // 16.9：当たりなしの札は回らないので、回る数が減った分シードを 80 → 160 に（下限はそのまま）
-  for (let seed = 1; seed <= 160; seed += 1) {
-    let s = go(E, E.create({ seed }), 'booking');
-    const rnd = D.mulberry32(seed);
+  // 16.9：当たりなしの札は回らないので、回る数が減った分シードを 80 → 160 に（下限はそのまま）。16.12：3回のどの回でも見る
+  for (let seed = 1; seed <= 160; seed += 1) eachRound(E, go(E, E.create({ seed }), 'booking'), (opened, round) => {
+    let s = opened;
+    const rnd = D.mulberry32(seed * 3 + round.length);
     for (const c of P.bookingCards(E, s)) if (rnd() < 0.2) s = P.toggle(E, s, c.singerId);
     if (seed % 9 === 0) s = P.clearPicks(E, s);
     const cards = P.bookingCards(E, s);
@@ -238,7 +253,7 @@ test('16.8・16.9 「回す」は選んだ歌手のうち当たりのある札�
       const closed = byType(r.events, 'bookingClosed');
       assert.deepEqual(plain(closed.flatMap((e) => e.picks)).map((p) => p.singerId).sort(), picked.map((c) => c.singerId).sort(), `seed ${seed}：当たりなしの歌手の出演が決まっていない`);
       seen[picked.length ? 'offOnly' : 'none'] += 1;
-      continue;
+      return s;
     }
     const spun = byType(r.events, 'bookingSpun');
     assert.equal(spun.length, 1, `seed ${seed}`);
@@ -261,7 +276,8 @@ test('16.8・16.9 「回す」は選んだ歌手のうち当たりのある札�
     assert.equal(byType(end.events, 'bookingSpun').length, 0, `seed ${seed}：もう一度回った`);
     assert.notEqual(end.state.phase, 'booking', `seed ${seed}`);
     assert.deepEqual(plain(byType(end.events, 'bookingClosed')[0].picks).map((p) => p.singerId).sort(), picked.map((c) => c.singerId).sort(), `seed ${seed}：出演が決まった歌手`);
-  }
+    return s;
+  });
   assert.ok(seen.spins >= 300 && seen.hit >= 50 && seen.miss >= 50 && seen.none >= 5 && seen.offCard >= 30, JSON.stringify(seen));
 });
 
@@ -269,22 +285,24 @@ test('16.8・16.9 当たる割合は札の確率のとおり（いつもの数�
   const x = load();
   // 段と札の確率ごとに数える（16.9：企画の決まりで確率が変わる。当たりなしの札は回らない）
   const count = new Map();
-  // 指名の歌手は列でまとめて選ぶときも残る。指名を出す会社が開いたときに選ばれる年が増えた（T-708）ので 500 → 700、
-  // 企画で確率が変わる年の分が分かれるので（16.9）700 → 1100（下限はそのまま）
+  // 指名の歌手は列の形にするときも残る。指名を出す会社が開いたときに選ばれる年が増えた（T-708）ので 500 → 700、
+  // 企画で確率が変わる年の分が分かれるので（16.9）700 → 1100（下限はそのまま）。16.12：3回のどの回の札も数える（8月の1位は確率が2倍になった数の組）
   for (let seed = 1; seed <= 1100; seed += 1) {
-    const s = go(x.E, x.E.create({ seed }), 'booking');
-    for (const t of TIERS) {
-      const picked = apply(x.E, s, { type: 'pickTier', tier: t.key }).state;
-      const events = apply(x.E, picked, { type: 'proceed' }).events;
-      for (const q of byType(events, 'bookingSpun').flatMap((e) => Array.from(e.spins))) {
-        if (q.tier !== t.key) continue;
-        const key = `${t.key}|${q.prob}`;
-        const c = count.get(key) || { tier: t.key, prob: q.prob, n: 0, hit: 0 };
-        c.n += 1;
-        if (q.hit) c.hit += 1;
-        count.set(key, c);
+    eachRound(x.E, go(x.E, x.E.create({ seed }), 'booking'), (s) => {
+      for (const t of TIERS) {
+        const picked = P.pickColumn(x.E, s, t.key);
+        const events = apply(x.E, picked, { type: 'proceed' }).events;
+        for (const q of byType(events, 'bookingSpun').flatMap((e) => Array.from(e.spins))) {
+          if (q.tier !== t.key) continue;
+          const key = `${t.key}|${q.prob}`;
+          const c = count.get(key) || { tier: t.key, prob: q.prob, n: 0, hit: 0 };
+          c.n += 1;
+          if (q.hit) c.hit += 1;
+          count.set(key, c);
+        }
       }
-    }
+      return s;
+    });
   }
   for (const c of count.values()) {
     assert.ok(c.prob > 0, `当たりなしの札が回った（${c.tier}）`);
@@ -318,18 +336,18 @@ test('16.8・16.9 外れても損はなく出演は決まる。当たれば本�
     const theme = on.E.view(a).policy.theme.id;
     const rival = on.E.view(a).air.rival.key;
     const tier = TIERS[seed % 3];
-    a = apply(on.E, a, { type: 'pickTier', tier: tier.key }).state;
-    b = apply(off.E, b, { type: 'pickTier', tier: tier.key }).state;
-    const cards = new Map(P.bookingCards(on.E, a).filter((c) => c.picked).map((c) => [c.singerId, c]));
-    a = P.closeBooking(on.E, a).state;
-    b = P.closeBooking(off.E, b).state;
-    // 本番の前まで、お金も出場者も同じ
+    const cards = new Map();
+    // 本番の前まで、お金も出場者も同じ。出演交渉の3回とも、同じ段の形にする
     while (a.phase !== 'show') {
+      if (a.phase === 'booking' && a.booking.stage === 'pick') {
+        assert.equal(b.phase, 'booking', `seed ${seed}：比べる2つの流れが分かれた`);
+        a = P.pickColumn(on.E, a, tier.key);
+        b = P.choose(off.E, b, P.pickedIds(on.E, a));
+        for (const c of P.bookingCards(on.E, a).filter((q) => q.picked)) cards.set(c.singerId, c);
+      }
       assert.equal(a.phase, b.phase, `seed ${seed}`);
       assert.deepEqual(plain(on.E.view(a).budget), plain(off.E.view(b).budget), `seed ${seed} ${a.phase}：外れで損をした`);
-      const act = stepAction(on.E, a);
-      a = apply(on.E, a, act).state;
-      b = apply(off.E, b, act).state;
+      [a, b] = P.mirror(on.E, off.E, a, b, stepAction(on.E, a));
     }
     const va = plain(on.E.view(a).show.slots);
     const factor = on.Dopa.show.shortfallFactor(a); // 世代の取りこぼしの係数（数えるためだけに読む）
@@ -395,7 +413,8 @@ test('16.8 上乗せは今年だけ。取り消し・活動自粛・ほかの場
   const hitOf = (E, s, id) => { const q = M.singerOf(E, s, id); return q ? q.hit : null; };
   const cases = [
     { name: 'release', x: load(scaffold.quiet, scaffold.keepGoing, sureHit) },
-    { name: 'suspend', x: load(scaffold.quiet, scaffold.keepGoing, sureHit, scaffold.alwaysSuspend, (c) => { c.trouble.suspension.to = { month: 9, day: 4 }; }) },
+    // 足場：活動自粛を打診（10/10）の前の日までに起こす
+    { name: 'suspend', x: load(scaffold.quiet, scaffold.keepGoing, sureHit, scaffold.alwaysSuspend, (c) => { c.trouble.suspension.to = { month: 10, day: 9 }; }) },
     { name: 'away', x: load(scaffold.quiet, scaffold.keepGoing, sureHit, scaffold.allAnnounce, scaffold.neverComes) },
     { name: 'trouble', x: load(scaffold.keepGoing, sureHit, scaffold.manyTroubles, scaffold.noSuspend) },
   ];
@@ -406,7 +425,10 @@ test('16.8 上乗せは今年だけ。取り消し・活動自粛・ほかの場
       if (!s) continue;
       s = reach(x.E, s, 'booking');
       if (name === 'away') s = M.bookHinted(x.E, s, seed);
-      const booked = new Map(P.bookingCards(x.E, s).filter((c) => c.picked).map((c) => [c.singerId, c.value]));
+      // 声がけした歌手 → 上乗せ（3回分。閉じた出来事の歌手を、閉じる前の札の数で）
+      const booked = new Map();
+      const taking = () => { if (s.phase === 'booking') for (const c of P.bookingCards(x.E, s).filter((q) => q.picked)) booked.set(c.singerId, c.value); };
+      taking();
       s = P.closeBooking(x.E, s).state;
       const gone = new Set();
       const subs = new Set();
@@ -423,6 +445,10 @@ test('16.8 上乗せは今年だけ。取り消し・活動自粛・ほかの場
         let t = from;
         for (let n = 0; t.phase !== phase; n += 1) {
           assert.ok(n <= D.STEP_CAP);
+          if (t.phase === 'booking' && t.booking.stage === 'pick') {
+            if (name === 'away') t = M.bookHinted(x.E, t, seed);
+            for (const c of P.bookingCards(x.E, t).filter((q) => q.picked)) booked.set(c.singerId, c.value);
+          }
           const a = (t.phase === 'trouble' && seed % 2 && x.E.actions(t).find((q) => q.type === 'substitute')) || stepAction(x.E, t);
           const r = apply(x.E, t, a);
           note(t, a, r);
@@ -507,81 +533,98 @@ test('16.8 「急上昇の予感」の札が付いた歌手は、本当に急上
 // スポンサーの縛り
 // ---------------------------------------------------------------------------
 
-test('16.8 指名の歌手は必ずその枠の候補に入り（枠が自由な指名も、どれかの行に）、出演の要求は候補の中から選んで必ず果たせる。当てはまる札には約束の印', () => {
+test('16.8・16.12 指名の歌手は8月の回の候補に必ず入り（5月・9月の札には出ない）、出演の要求に当てはまる札には約束の印（要求が必ず果たせることは uta-seasons.test.js）', () => {
   const x = load(scaffold.keepGoing);
-  const seen = { slot: 0, free: 0, demand: 0, two: 0 };
-  eachBooking(x, 200, 3, (s, where) => {
-    const singers = singersOf(x.E, s);
-    const rows = plain(x.E.view(s).booking.rows);
-    const binds = bindsOf(x.E, s);
-    const nominees = [];
-    for (const b of binds.filter((q) => q.key === 'nominate' && !q.off)) {
-      const row = rows.find((r) => r.cards.some((c) => c.singerId === b.singerId));
-      if (!row) { assert.ok(s.grudges.some((g) => g.singerId === b.singerId), `${where}：指名の歌手が候補にいない`); continue; }
-      nominees.push(b.singerId);
-      assert.ok(row.cards.find((c) => c.singerId === b.singerId).nominatedBy, `${where}：指名の印がない`);
-      if (b.slot) { assert.equal(row.key, b.slot, `${where}：指名の枠と違う行`); seen.slot += 1; } else seen.free += 1;
+  const seen = { nominee: 0, demand: 0, two: 0 };
+  for (let seed = 1; seed <= 200; seed += 1) {
+    const want = COMBOS[seed % COMBOS.length];
+    let s = x.E.create({ seed });
+    for (let year = 1; year <= 3; year += 1) {
+      s = go(x.E, s, 'booking', want);
+      s = eachRound(x.E, s, (t, round) => {
+        const where = `seed ${seed} ${year}年目 ${round}`;
+        const singers = singersOf(x.E, t);
+        const rows = plain(x.E.view(t).booking.rows);
+        const binds = bindsOf(x.E, t);
+        for (const b of binds.filter((q) => q.key === 'nominate' && !q.off)) {
+          const row = rows.find((r) => r.cards.some((c) => c.singerId === b.singerId));
+          if (round !== 'summer') { assert.ok(!row, `${where}：指名の歌手が8月でない回の札にいる`); continue; }
+          if (!row) { assert.ok(t.grudges.some((g) => g.singerId === b.singerId), `${where}：指名の歌手が候補にいない`); continue; }
+          const pact = row.cards.find((c) => c.singerId === b.singerId).pact; // 指名の印は札の協賛の行（docs/api.md 12.12）
+          assert.equal(pact && pact.sponsorId, b.sponsorId, `${where}：指名の印がない`);
+          seen.nominee += 1;
+        }
+        const demands = binds.filter((q) => q.key === 'castCount');
+        if (!demands.length) return t;
+        for (const c of P.bookingCards(x.E, t)) {
+          const hit = demands.filter((b) => matches(b, singers.get(c.singerId))).map((b) => b.sponsorId);
+          assert.deepEqual(plain(c.demandedBy).sort(), hit.sort(), `${where}：約束の印`);
+        }
+        seen.demand += 1;
+        if (demands.length === 2) seen.two += 1;
+        return t;
+      });
+      s = go(x.E, s, 'result', want);
+      if (!x.E.actions(s).some((a) => a.type === 'nextYear')) break;
+      s = apply(x.E, s, { type: 'nextYear' }).state;
     }
-    const demands = binds.filter((q) => q.key === 'castCount');
-    if (!demands.length) return;
-    for (const c of P.bookingCards(x.E, s)) {
-      const want = demands.filter((b) => matches(b, singers.get(c.singerId))).map((b) => b.sponsorId);
-      assert.deepEqual(plain(c.demandedBy).sort(), want.sort(), `${where}：約束の印`);
-    }
-    // 行ごとの選び方（指名は外さない）の全部の組み合わせに、要求を全部果たせるものがある
-    let reach = new Set([demands.map(() => 0).join()]);
-    for (const r of rows) {
-      const ids = r.cards.map((c) => c.singerId);
-      const must = ids.filter((id) => nominees.includes(id));
-      const ways = [];
-      for (let mask = 0; mask < 1 << ids.length; mask += 1) {
-        const pick = ids.filter((id, i) => mask & (1 << i));
-        const take = ROWS.find((q) => q.key === r.key).take;
-        if (pick.length <= take && must.every((id) => pick.includes(id))) ways.push(demands.map((b) => pick.filter((id) => matches(b, singers.get(id))).length));
-      }
-      const next = new Set();
-      for (const a of reach) for (const w of ways) next.add(a.split(',').map((v, i) => Number(v) + w[i]).join());
-      reach = next;
-    }
-    assert.ok([...reach].some((key) => demands.every((b, i) => Number(key.split(',')[i]) >= b.value)), `${where}：候補の中から要求を果たせない ${JSON.stringify(demands)}`);
-    seen.demand += 1;
-    if (demands.length === 2) seen.two += 1;
-  });
-  assert.ok(seen.slot >= 100 && seen.free >= 50 && seen.demand >= 200 && seen.two >= 20, JSON.stringify(seen));
+  }
+  assert.ok(seen.nominee >= 100 && seen.demand >= 600 && seen.two >= 60, JSON.stringify(seen));
 });
 
 // 出演交渉の選び方をでたらめに変えて、「このままでは足りなくなる」（demands の ok が false）と、実際に秋の空きで足りるかを比べる
 let alarms = null;
 function scanAlarms() {
   if (alarms) return alarms;
-  const x = load(scaffold.keepGoing);
+  // 足場：声がけのあとで来られなくなる（活動自粛・ほかの場での引退）歌手をなくす。数に残るので、テストの側の数え直しと合わなくなる
+  const x = load(scaffold.keepGoing, scaffold.noSuspend, scaffold.alwaysComes);
   const out = { n: 0, short: 0, enough: 0, missed: [], extra: [] };
   const rnd = D.mulberry32(5);
-  eachBooking(x, 200, 2, (s0, where, seed) => {
-    const demands = bindsOf(x.E, s0).filter((q) => q.key === 'castCount');
-    if (!demands.length) return;
-    for (let k = 0; k < 12; k += 1) {
-      let s = P.clearPicks(x.E, s0);
-      for (const c of P.bookingCards(x.E, s)) if (rnd() < 0.5) s = P.toggle(x.E, s, c.singerId);
-      const v = x.E.view(s);
-      const singers = plain(v.singers);
-      const picked = P.pickedIds(x.E, s);
-      const lacks = demands.map((bind) => ({ bind, lack: Math.max(0, bind.value - singers.filter((q) => picked.includes(q.id) && matches(bind, q)).length) }));
-      // 秋に呼べる歌手（選んでいない歌手。去年約束を破られた歌手は断りやすいだけで呼べる）
-      const can = canFill(lacks, singers.filter((q) => !picked.includes(q.id)), CAST - picked.length);
-      const warned = plain(v.booking.demands).some((d) => !d.ok);
-      out.n += 1;
-      out[can ? 'enough' : 'short'] += 1;
-      const at = `${where}（seed ${seed}、契約 ${COMBOS[seed % COMBOS.length]}）選んだ ${picked.join()} 秋の空き ${CAST - picked.length} 足りない数 ${lacks.map((q) => q.lack).join('と')}`;
-      if (!can && !warned) out.missed.push(at);
-      if (can && warned) out.extra.push(at);
+  for (let seed = 1; seed <= 200; seed += 1) {
+    const want = COMBOS[seed % COMBOS.length];
+    let s = x.E.create({ seed });
+    for (let year = 1; year <= 2; year += 1) {
+      s = go(x.E, s, 'booking', want);
+      const demands = bindsOf(x.E, s).filter((q) => q.key === 'castCount');
+      // 1年分の出演交渉を、選び方を変えて6回歩く。どの回でも、押した直後の知らせと、実際にあとの席で足りるかを比べる。半分はでたらめに、半分は
+      // 当てはまらない歌手を選べるだけ選ぶ（足りなくなる場面を作る）
+      for (let k = 0; demands.length && k < 6; k += 1) {
+        eachRound(x.E, s, (opened, round) => {
+          let t = P.clearPicks(x.E, opened);
+          const cards = P.bookingCards(x.E, t);
+          // 今年の縛りは、その時点のもの（年の途中の不祥事で降りた社の縛りは消える）
+          const demands = bindsOf(x.E, t).filter((q) => q.key === 'castCount');
+          const singers0 = singersOf(x.E, t);
+          if (k % 2) {
+            for (const row of plain(x.E.view(t).booking.rows)) {
+              for (const c of row.cards.filter((q) => !demands.some((b) => matches(b, singers0.get(q.singerId)))).slice(0, row.take)) t = P.toggle(x.E, t, c.singerId);
+            }
+          } else for (const c of cards) if (rnd() < 0.5) t = P.toggle(x.E, t, c.singerId);
+          const v = x.E.view(t);
+          const singers = plain(v.singers);
+          const chosen = singers.filter((q) => q.booked).map((q) => q.id).concat(P.pickedIds(x.E, t));
+          const lacks = demands.map((bind) => ({ bind, lack: Math.max(0, bind.value - singers.filter((q) => chosen.includes(q.id) && matches(bind, q)).length) }));
+          // あとで呼べる歌手（選んでいない歌手。去年約束を破られた歌手は断りやすいだけで呼べる）
+          const can = canFill(lacks, singers.filter((q) => !chosen.includes(q.id)), CAST - chosen.length);
+          const warned = plain(v.booking.demands).some((d) => !d.ok);
+          out.n += 1;
+          out[can ? 'enough' : 'short'] += 1;
+          const at = `seed ${seed} ${year}年目 ${round}（契約 ${want}）選んだ ${P.pickedIds(x.E, t)} あとの空き ${CAST - chosen.length} 足りない数 ${lacks.map((q) => q.lack).join('と')}`;
+          if (!can && !warned) out.missed.push(at);
+          if (can && warned) out.extra.push(at);
+          return t;
+        });
+      }
+      s = go(x.E, s, 'result', want);
+      if (!x.E.actions(s).some((a) => a.type === 'nextYear')) break;
+      s = apply(x.E, s, { type: 'nextYear' }).state;
     }
-  });
+  }
   alarms = out;
   return out;
 }
 
-test('16.8 春に約束の歌手を選ばず、秋の空きだけでは足りなくなるときは、その場で知らせる（選ぶことはできる）', () => {
+test('16.8 出演交渉で約束の歌手を選ばず、あとの空きだけでは足りなくなるときは、その場で知らせる（選ぶことはできる）', () => {
   const a = scanAlarms();
   assert.ok(a.n >= 2000 && a.short >= 50, `${a.n}・足りなくなる ${a.short}`);
   assert.equal(a.missed.length, 0, `知らせない例 ${a.missed.length}：${a.missed[0]}`);
@@ -599,7 +642,7 @@ test('16.8 秋に足りない数ぎりぎりになった歌手は断らない：
   for (let seed = 1; seed <= 300; seed += 1) {
     const want = [['s4'], ['s3', 's4'], ['s1', 's3'], ['s2', 's4']][seed % 4];
     let s = go(x.E, x.E.create({ seed }), 'booking', want);
-    s = go(x.E, P.closeBooking(x.E, P.clearPicks(x.E, s)).state, 'offer');
+    s = eachRound(x.E, s, (t) => P.clearPicks(x.E, t));
     const demands = bindsOf(x.E, s).filter((q) => q.key === 'castCount');
     if (!demands.length) continue;
     const all = plain(x.E.view(s).singers);
@@ -730,7 +773,7 @@ test('16.8 約束が足りない行には、当てはまる歌手を2人以上�
     // 半分は全部空け、半分はおすすめのうち当てはまる歌手を外す（どちらも遊ぶ人ができる選び方）
     const demands0 = bindsOf(x.E, s).filter((q) => q.key === 'castCount');
     if (seed % 2) s = P.clearPicks(x.E, s);
-    else for (const c of P.bookingCards(x.E, s)) if (c.picked && c.demandedBy.length && !c.nominatedBy) s = P.toggle(x.E, s, c.singerId);
+    else for (const c of P.bookingCards(x.E, s)) if (c.picked && c.demandedBy.length && !c.pact) s = P.toggle(x.E, s, c.singerId);
     if (!demands0.length) continue;
     s = go(x.E, P.closeBooking(x.E, s).state, 'offer');
     const v = x.E.view(s);
@@ -839,7 +882,7 @@ test('16.8 秋に決まった歌手は、最初の曲順でその枠の位置に
   for (let seed = 1; seed <= 60; seed += 1) {
     let s = go(x.E, x.E.create({ seed }), 'booking');
     if (seed % 2) for (const id of P.pickedIds(x.E, s).slice(0, 3)) s = P.toggle(x.E, s, id);
-    const slotAt = Object.fromEntries(plain(x.E.view(s).booking.slots).map((q) => [q.key, q.index]));
+    const slotAt = P.SLOT_INDEX;
     s = go(x.E, P.closeBooking(x.E, s).state, 'offer');
     s = apply(x.E, s, { type: 'autoOffer' }).state;
     const rows = offerRows(x.E, s);

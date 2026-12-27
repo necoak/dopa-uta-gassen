@@ -9,7 +9,8 @@
 //   (4) 減らしても、プレイヤーの判断（予算・打診・組み分け・曲順・降板の手当て）の場面はなくさない
 // 数は企画書にないもの（知らせを出す秒数）だけ config から読み、数秒（1〜5秒）の中にあることを見る。
 // 画面（`notice` の見せ方）は T-607・T-620 の持ち場。ここはエンジンの view と actions の約束だけを見る（docs/api.md 11.3 (r1)〜(r4)）。
-// 回506a（企画書16.8）：出演交渉の「回したあと」の結果の段も知らせだけ（「結果を見せてから先へ進む（飛ばせる）」。D-087）。選ぶ操作は札を押す・列でまとめて選ぶ。
+// 回506a（企画書16.8）：出演交渉の「回したあと」の結果の段も知らせだけ（「結果を見せてから先へ進む（飛ばせる）」。D-087）。選ぶ操作は札を押す。
+// T-740（企画書16.12・D-093）：出演交渉は1年に3回（5月・8月・9月）。列の見出し（本命・対抗・大穴）でまとめて選ぶ操作と、作戦のボタンはやめた。
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -26,7 +27,7 @@ const plain = (v) => JSON.parse(JSON.stringify(v));
 // 打診の画面の「声がけを取り消す」（releaseBooking。企画書16.3・16.4）は、そろったあとも出たままで、知らせだけで進む（D-079 (5)。タップを増やさない）。
 // だから「知らせだけ＝押せる先へ進む操作が proceed だけ」は、この取り消しを除いて数える（取り消しそのものは別に確かめる）
 const forwardOf = (acts) => acts.filter((a) => a.type !== 'releaseBooking');
-const PICK_TYPES = ['pickTheme', 'pickHost', 'toggleSponsor', 'toggleCandidate', 'pickTier', 'toggleStage'];
+const PICK_TYPES = ['pickTheme', 'pickHost', 'toggleSponsor', 'toggleCandidate', 'toggleStage'];
 
 // 先頭の操作だけで、phase が目的に着くまで進める
 function reachWith(Eng, state, phase) {
@@ -88,7 +89,8 @@ function scan() {
     opened: { plan: 0, sponsor: 0, booking: 0, stage: 0 },
     notice: { budget: 0, booking: 0, news: 0, offer: 0, show: 0, cut: 0 }, // 知らせだけの印があった数
     stopped: { budgetBefore: 0, newsScandal: 0, offerNotFull: 0, showMiddle: 0, cutNegative: 0, plan: 0, sponsor: 0, booking: 0, stage: 0, trouble: 0, announce: 0, order: 0, guest: 0, result: 0 },
-    decisions: { releaseFull: 0, offerAuto: 0, offerOne: 0, swapTeam: 0, swap: 0, shrink: 0, substitute: 0, cutOne: 0, autoCut: 0, pickTheme: 0, pickHost: 0, toggleSponsor: 0, toggleCandidate: 0, pickTier: 0, spinBudget: 0 },
+    decisions: { releaseFull: 0, offerAuto: 0, offerOne: 0, swapTeam: 0, swap: 0, shrink: 0, substitute: 0, cutOne: 0, autoCut: 0, pickTheme: 0, pickHost: 0, toggleSponsor: 0, toggleCandidate: 0, spinBudget: 0 },
+    rounds: { booking: 0, summer: 0, trend: 0 }, // 札を押せる状態で止まった回（16.12）
     planUnaffordable: 0,
     bookingNone: 0, // 呼べる歌手がいないので、何も選ばなかった声がけ会議
   };
@@ -230,7 +232,9 @@ function scan() {
         if (st.phase === 'plan') { seen.stopped.plan += 1; if (at.includes('pickTheme')) seen.decisions.pickTheme += 1; if (at.includes('pickHost')) seen.decisions.pickHost += 1; }
         if (st.phase === 'sponsor') { seen.stopped.sponsor += 1; if (at.includes('toggleSponsor')) seen.decisions.toggleSponsor += 1; }
         if (st.phase === 'stage') seen.stopped.stage += 1;
-        if (st.phase === 'booking' && v.booking.stage === 'pick') { seen.stopped.booking += 1; if (at.includes('toggleCandidate')) seen.decisions.toggleCandidate += 1; if (at.includes('pickTier')) seen.decisions.pickTier += 1; }
+        // 16.12「作戦の3つのボタン・視聴率の帯・本命などの列の見出しはやめる」：まとめて選ぶ操作はどこにもない
+        assert.ok(!at.includes('pickTier') && !at.includes('pickTactic'), `seed ${seed}：まとめて選ぶ操作が残っている（${at}）`);
+        if (st.phase === 'booking' && v.booking.stage === 'pick') { seen.stopped.booking += 1; if (at.includes('toggleCandidate')) { seen.decisions.toggleCandidate += 1; seen.rounds[v.booking.round] += 1; } }
         if (st.phase === 'trouble') { seen.stopped.trouble += 1; if (at.includes('shrink')) seen.decisions.shrink += 1; if (at.includes('substitute')) seen.decisions.substitute += 1; }
         if (st.phase === 'announce') { seen.stopped.announce += 1; if (at.includes('swapTeam')) seen.decisions.swapTeam += 1; }
         if (st.phase === 'order') { seen.stopped.order += 1; if (at.includes('swap')) seen.decisions.swap += 1; }
@@ -333,7 +337,7 @@ test('15.3 おすすめを選んで開いた state は、何も選ばずに開�
       b = B.E.apply(b, act).state;
     }
   }
-  assert.equal(opens, 12 * 4); // 企画会議・スポンサー営業・声がけ会議・演出の発注
+  assert.equal(opens, 12 * 6); // 企画会議・スポンサー営業・出演交渉の3回（16.12）・演出の発注
 });
 
 // ---------------------------------------------------------------------------
@@ -350,6 +354,9 @@ test('15.3 知らせだけの画面：好調のニュース・回したあとの
 test('15.3 判断の場面はなくならない：予算のスロット・企画会議の選び直し・スポンサーの選び直し・打診（おまかせと1人ずつ）・組み分けの入れ替え・曲順の入れ替え・降板の手当て・ケチ進行の削り方が、止まる画面に操作として残っている', () => {
   const d = scan().decisions;
   for (const k of Object.keys(d)) assert.ok(d[k] >= 3, `操作を見た数 ${k}=${d[k]}（${JSON.stringify(d)}）`);
+  // 16.12：5月・8月・9月のどの回にも、札を押して選び直す場面がある
+  const rounds = scan().rounds;
+  for (const k of Object.keys(rounds)) assert.ok(rounds[k] >= 3, `札を選べる回を見た数 ${k}=${rounds[k]}（${JSON.stringify(rounds)}）`);
   // 降板の手当ては、詰めるか代役を立てるかを選べる（2節「勝手に起きるもの」）。代役の候補がない場面はあってもよいが、候補のある場面もある
   assert.ok(d.substitute >= 3 && d.shrink >= d.substitute);
 });
@@ -388,10 +395,9 @@ test('15.3 打診：出場者がそろう前は止まる（印なし。おまか
     assert.deepStrictEqual(plain(E.actions(auto)[0]), { type: 'proceed' });
     assert.deepStrictEqual(plain(E.actions(auto).slice(1).map((a) => a.singerId)).sort(), booked, `seed ${seed}：おまかせでそろえたあとの取り消しが、声がけした歌手と違う`);
     assert.equal(E.view(auto).notice && E.view(auto).notice.only, true);
-    // 声がけがない年（全部空けた）は、そろったあとは proceed だけ
-    let none = reach(E.create({ seed }), 'booking');
-    none = P.closeBooking(E, P.clearPicks(E, none)).state;
-    none = E.apply(reach(none, 'offer'), { type: 'autoOffer' }).state;
+    // 声がけがない年（3回とも全部空けた）は、そろったあとは proceed だけ
+    let none = P.toOffer(E, reach(E.create({ seed }), 'booking'), { pick: (t) => P.clearPicks(E, t) }).state;
+    none = E.apply(none, { type: 'autoOffer' }).state;
     assert.deepStrictEqual(plain(E.actions(none)), [{ type: 'proceed' }]);
     assert.equal(E.view(none).notice && E.view(none).notice.only, true);
     // 進むと印は消える（次の画面は年の進行）

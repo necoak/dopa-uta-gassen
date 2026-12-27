@@ -540,13 +540,14 @@
     if (ui.sound.created()) fail('AudioContext を作った（見本のページでは作らない）');
     return finish();
   }
-  // ============ (P) booking：出演交渉のスロット（T-718。企画書16.8、api.md 12.9。回506b） ============
+  // ============ (P) booking：出演交渉のスロット（T-718・T-737。企画書16.8・16.12、api.md 12.12。回506b、T-740 で4回に分けた形に書き直し） ============
   // 使い方：この確かめだけを回す節はない。offer の節（歌手選び）がはじめに呼ぶ（ゲート tools/gate.mjs の rfx の節の一覧と同じにする約束＝tests/static/gate.test.js）。
   //         節を分けるなら、gate.mjs の FX_MODES に booking を足してから MODE の分岐を作る。
   // 期待の値は config と企画書から（画面の定数を読まない）：1組 timing.bookingSpin、はじめの2つが同じ組は ＋bookingReach、次の組まで bookingGap、大穴の当たりのあとは eventFlash、
   //   全部止まったあと noticeHold 秒で自分で進む。動きを減らす設定は effectKeys に reducedMotion、早送りは ÷fastForward。止まる目・当たりはエンジンの view の spins。
-  // 見ること：(1) 1組ずつ曲順の前から、リールは1本ずつ止まる、2つそろった組だけ reach になり3本目が遅い (2) 回し終わるまで、まだの組の結果・当たりの数・上乗せの合計を出さない
-  //   (3) 音 tick・stop×3・reach・win／jackpot の並びと、大穴の当たりの振動 (4) 動きを減らす設定で目の入れ替わりと揺れがない (5) 飛ばす（主ボタン・画面の地）で全部出る・二度押しでは飛ばさない
+  // 見ること：(1) 1組ずつ曲順の前から、リールは1本ずつ止まる、2つそろった組だけ reach になり3本目が遅い (2) 回し終わるまで、まだの組の結果・当たりの数を出さず、
+  //   下の1行の見込みは回す前の数のまま（差も出さない） (3) 音 tick・stop×3・reach・win／jackpot（1組だけ回して外れたら miss）の並びと、大穴の当たりの振動
+  //   (4) 動きを減らす設定で目の入れ替わりと揺れがない (5) 飛ばす（主ボタン・画面の地）で全部出る・二度押しでは飛ばさない
   //   (6) noticeHold で自分で1回だけ進み、state はエンジンだけで proceed を2回出した結果と同じ (7) 画面を離れるとタイマーと音が止まる
   async function bookingSpinChecks() {
     const CFG = Dopa.config.booking;
@@ -554,12 +555,28 @@
     const plus = (x) => '+' + Math.round(x * 10) / 10;
     const closeOf = (x) => x.reels[0] === x.reels[1]; // はじめの2つがそろう
     const bigOf = (x) => x.hit && x.tier === LONG;
+    // 大穴の列の形にする札の押し方（列でまとめて選ぶ操作は、企画書16.12 でなくなった）：選んでいる指名の歌手は残し、残りの席はその段の札から（2人選ぶ行の
+    // 2人目と、その段がない行は、左の段から近い順、なければ右の段）。1回ごとに次に押す1人を返し、そろえば null
+    const nextColumnPress = (st, tier) => {
+      const at = CFG.tiers.findIndex((x) => x.key === tier);
+      for (const row of E.view(st).booking.rows) {
+        const picked = row.cards.filter((c) => c.picked).map((c) => c.singerId);
+        const keep = row.cards.filter((c) => c.picked && c.pact).map((c) => c.singerId);
+        const ids = row.cards.map((c) => c.singerId);
+        const want = keep.concat(ids.slice(0, at + 1).reverse().concat(ids.slice(at + 1)).filter((id) => !keep.includes(id)).slice(0, row.take - keep.length));
+        const off = picked.find((id) => !want.includes(id)); if (off) return off;
+        const on = want.find((id) => !picked.includes(id)); if (on) return on;
+      }
+      return null;
+    };
+    const toRound = (seed, round) => { ui.newGame(seed); return ui.drive(ui.atRound(round, 1)); };
     const prep = (run) => {
-      ui.show('title'); ui.pace.reset(true); ui.newGame(run.seed); ui.drive(ui.at('booking', 1));
-      if (run.tier) ui.act(ui.findAction('pickTier', 'tier', run.tier));
+      ui.show('title'); ui.pace.reset(true); toRound(run.seed, run.round);
+      for (let id, n = 0; run.tier && n < 40 && (id = nextColumnPress(ui.app.state, run.tier)); n++) ui.act(ui.findAction('toggleCandidate', 'singerId', id));
       ui.app.events = []; ui.show('booking');
     };
-    // 使う年をエンジンだけで探す：当たり（大穴でない）・最後でない大穴の当たり・外れ・2つそろう組（大穴とほか）・そろわない組・2つそろって外れる組・2つそろって当たる組
+    // 使う年をエンジンだけで探す：当たり（大穴でない）・最後でない大穴の当たり・外れ・2つそろう組（大穴とほか）・そろわない組・2つそろって外れる組・2つそろって当たる組。
+    // 出演交渉の回は5月（3組）と8月（2組）。「○組以上当たると」の年は音と大きな字が混ざるので使わない
     const featuresOf = (spins) => {
       const f = [];
       spins.forEach((x, k) => {
@@ -573,52 +590,62 @@
     };
     const cands = [];
     for (let s = 1; s <= 200; s++) {
-      for (const tier of [null, LONG]) {
-        ui.newGame(s); if (!ui.drive(ui.at('booking', 1))) continue;
-        let st = ui.app.state;
-        if (tier) st = realApply.call(E, st, { type: 'pickTier', tier }).state;
-        const sp = realApply.call(E, st, { type: 'proceed' }).state;
-        const spins = E.view(sp).booking.spins || [];
-        if (spins.length >= 4) cands.push({ seed: s, tier, f: featuresOf(spins), n: spins.length });
+      for (const round of ['booking', 'summer']) {
+        if (!toRound(s, round) || E.view(ui.app.state).booking.bonus) continue;
+        const base = ui.app.state;
+        for (const tier of [null, LONG]) {
+          let st = base;
+          for (let id, n = 0; tier && n < 40 && (id = nextColumnPress(st, tier)); n++) st = realApply.call(E, st, { type: 'toggleCandidate', singerId: id }).state;
+          const sp = realApply.call(E, st, { type: 'proceed' }).state;
+          if (sp.phase !== 'booking') continue;
+          const spins = E.view(sp).booking.spins || [];
+          if (spins.length >= 2) cands.push({ seed: s, round, tier, f: featuresOf(spins), n: spins.length });
+        }
       }
     }
     const need = ['win', 'big', 'miss', 'close', 'closeLong', 'far', 'closeHit', 'closeMiss'];
-    const runs = []; const got = new Set();
-    while (need.some((x) => !got.has(x)) && runs.length < 3) {
+    // 1つ目は、3組で2つそろう組がある年（飛ばす・離れるの確かめがこの年を使う）
+    const runs = cands.filter((c) => c.n === 3 && c.f.includes('close')).sort((a, b) => b.f.filter((x, i) => b.f.indexOf(x) === i).length - a.f.filter((x, i) => a.f.indexOf(x) === i).length).slice(0, 1);
+    const got = new Set(runs.length ? runs[0].f : []);
+    while (need.some((x) => !got.has(x)) && runs.length < 4) {
       let best = null; let gain = 0;
       for (const c of cands) { const g = need.filter((x) => !got.has(x) && c.f.includes(x)).length; if (g > gain) { gain = g; best = c; } }
       if (!best) break;
       runs.push(best); best.f.forEach((x) => got.add(x));
     }
-    if (need.some((x) => !got.has(x))) fail('booking：シード 1〜200 で ' + need.filter((x) => !got.has(x)).join(',') + ' の起きる年が見つからない');
-    note('booking の使う年（seed・列）' + runs.map((r) => r.seed + (r.tier ? '・大穴の列' : '・おすすめ') + '・' + r.n + '組').join(' / '));
+    if (!runs.length || need.some((x) => !got.has(x))) fail('booking：シード 1〜200 で ' + need.filter((x) => !got.has(x)).join(',') + ' の起きる年が見つからない');
+    if (!runs.length) return;
+    note('booking の使う年（seed・回・列）' + runs.map((r) => r.seed + '・' + r.round + (r.tier ? '・大穴の列' : '・おすすめ') + '・' + r.n + '組').join(' / '));
 
-    // いまの画面が、まだの組の結果を出していないことを見る。返すのは問題の文の配列と、止まった組の数
-    const inspect = (spins) => {
-      const bad = []; const root = $('.screen.booking'); let settled = 0; let sum = 0; let bigShown = false;
-      for (const p of $$('[data-play]', root)) {
-        const k = Number(p.getAttribute('data-play-no')); const x = spins[k];
-        const reels = $$('.bk-reel', p); const stopped = reels.filter((r) => r.getAttribute('data-reel') === 'stopped').length;
-        const res = $('.bk-res', p); const state = p.getAttribute('data-state'); const result = res.getAttribute('data-result');
-        if (p.getAttribute('data-play') !== x.singerId) bad.push('組 ' + k + ' の歌手が spins と違う');
+    const slotOf = (id) => $('.screen.booking [data-singer="' + id + '"] .pk-slot');
+    const textOf = (p) => Array.from(p.children).filter((n) => !n.classList.contains('pk-reels')).map((n) => n.textContent).join('');
+    const chanceShown = () => { const n = $('.screen.booking .pk-st [data-chance]'); return n ? n.getAttribute('data-chance') : null; };
+    const deltaShown = () => $('.screen.booking .pk-st [data-delta]');
+    // いまの画面が、まだの組の結果を出していないことを見る。before は回す前に出ていた見込み。返すのは問題の文の配列と、止まった組の数
+    const inspect = (spins, before) => {
+      const bad = []; const root = $('.screen.booking'); let settled = 0; let bigShown = false;
+      spins.forEach((x, k) => {
+        const p = slotOf(x.singerId);
+        if (!p) return; // まだ始まっていない組は、札のまま
+        const reels = $$('.reel', p); const stopped = reels.filter((r) => r.getAttribute('data-reel') === 'stopped').length;
+        const state = p.getAttribute('data-state'); const result = p.getAttribute('data-result') || '';
         if (stopped < 3) {
           if (result !== '' || ['win', 'big', 'miss'].includes(state)) bad.push('組 ' + k + ' が止まる前に結果の目印（' + state + '・' + result + '）');
-          if (res.textContent !== '当たれば' + plus(x.value)) bad.push('組 ' + k + ' が止まる前の字「' + res.textContent + '」');
+          const want = state === 'reach' ? 'リーチ！' : '当たれば ' + plus(x.value);
+          if (textOf(p) !== want) bad.push('組 ' + k + ' が止まる前の字「' + textOf(p) + '」（' + want + '）');
           if (state === 'reach' && !(stopped === 2 && closeOf(x))) bad.push('組 ' + k + ' がリーチの形（止まったリール ' + stopped + '・はじめの2つが' + (closeOf(x) ? '同じ' : '違う') + '）');
           if (stopped === 2 && closeOf(x) && state !== 'reach') bad.push('組 ' + k + ' の2つがそろったのにリーチの形でない（' + state + '）');
         } else {
-          settled++; if (x.hit) sum += x.value; if (bigOf(x)) bigShown = true;
+          settled++; if (bigOf(x)) bigShown = true;
           const want = bigOf(x) ? 'big' : x.hit ? 'win' : 'miss';
-          const text = x.hit ? (bigOf(x) ? '大当たり' : '当たり') + plus(x.value) : '出演は決定';
-          if (state !== want || result !== (x.hit ? 'hit' : 'miss') || res.textContent !== text) bad.push('組 ' + k + ' の結果が spins と違う（' + state + '・「' + res.textContent + '」／' + want + '・' + text + '）');
+          const text = x.hit ? (bigOf(x) ? '大当たり！' : '当たり！') + '本番で ' + plus(x.value) : 'はずれ出演は決定';
+          if (state !== want || result !== (x.hit ? 'hit' : 'miss') || textOf(p) !== text) bad.push('組 ' + k + ' の結果が spins と違う（' + state + '・「' + textOf(p) + '」／' + want + '・' + text + '）');
           if (reels.map((r) => r.getAttribute('data-symbol')).join() !== x.reels.join()) bad.push('組 ' + k + ' の止まった目が spins と違う');
         }
-      }
-      const s = $('.bk-sum strong', root);
-      if (!s || s.textContent !== plus(sum)) bad.push('上乗せの合計「' + (s && s.textContent) + '」（止まった組の当たりは ' + plus(sum) + '）');
+      });
       if (settled < spins.length) {
-        const bn = $('.bk-banner', root).textContent;
-        if (/当たり|出演が決まった|上乗せ/.test(bn)) bad.push('回し終わる前の帯が結果を出す「' + bn + '」');
+        if (chanceShown() !== before) bad.push('回し終わる前に見込みが替わった（' + before + ' → ' + chanceShown() + '）');
+        if (deltaShown()) bad.push('回し終わる前に見込みの差が出ている');
         if (!bigShown && /大当たり/.test(root.textContent)) bad.push('大穴の当たりが止まる前に「大当たり」の字がある');
       }
       return { bad, settled };
@@ -626,7 +653,7 @@
     const soundNames = () => ui.sound.log.slice().reverse().map((e) => e.name);
     const reelEntries = () => ui.motion.log.filter((e) => e.key === 'bookingSpin').reverse();
     const clearLogs = () => { ui.sound.log.length = 0; ui.vibe.log.length = 0; ui.motion.log.length = 0; };
-    const wantSounds = (spins) => spins.reduce((a, x) => a.concat(['tick', 'stop', 'stop'], closeOf(x) ? ['reach'] : [], ['stop'], x.hit ? [bigOf(x) ? 'jackpot' : 'win'] : []), []);
+    const wantSounds = (spins) => spins.reduce((a, x) => a.concat(['tick', 'stop', 'stop'], closeOf(x) ? ['reach'] : [], ['stop'], x.hit ? [bigOf(x) ? 'jackpot' : 'win'] : spins.length === 1 ? ['miss'] : []), []);
     const holdMs = (fast) => T.noticeHold * 1000 / (fast ? T.fastForward : 1); // 待ちは動きを減らす設定でも縮めない
     const totalMs = (spins, red, fast) => spins.reduce((a, x, k) => a + expMs('bookingSpin', red, fast) + (closeOf(x) ? expMs('bookingReach', red, fast) : 0) + (k < spins.length - 1 ? expMs(bigOf(x) ? 'eventFlash' : 'bookingGap', red, fast) : 0), 0);
     const tapOn = (n) => { const r = n.getBoundingClientRect(); n.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 })); };
@@ -636,32 +663,31 @@
       const before = ui.app.state;
       const spun = realApply.call(E, before, { type: 'proceed' }).state;
       const done = realApply.call(E, spun, { type: 'proceed' }).state;
-      return { before, spun: j(spun), done: j(done), spins: E.view(spun).booking.spins };
+      return { before, spun: j(spun), done: j(done), spins: E.view(spun).booking.spins, chance: String(E.board(before).chance), after: String(E.board(spun).chance) };
     };
 
     // 1本の通し：回す → 触らずに見る → 自分で進む
     async function watch(run, red, fast) {
-      const tag = 'booking seed ' + run.seed + (run.tier ? '大穴' : 'おすすめ') + (red ? ' reduce' : ' normal') + (fast ? '+早送り' : '');
+      const tag = 'booking seed ' + run.seed + ' ' + run.round + (run.tier ? '大穴' : 'おすすめ') + (red ? ' reduce' : ' normal') + (fast ? '+早送り' : '');
       setReduce(red); prep(run); if (fast) ui.pace.toggleFast();
       const w = start(); const spins = w.spins; const n = spins.length;
       const problems = new Set(); const reelAt = spins.map(() => []); let cycled = false; let moving = false; let reachSeen = 0;
       clearLogs(); resetApply();
-      const root = $('.screen.booking');
+      if (chanceShown() !== w.chance) fail(tag + '：回す前の見込み ' + chanceShown() + '（board は ' + w.chance + '）');
       const look = () => {
-        if (!$('.screen.booking') || !document.querySelector('.screen.booking[data-spin]')) return;
+        if (!document.querySelector('.screen.booking[data-spin]')) return;
         const now = performance.now();
-        for (const p of $$('[data-play]')) {
-          const k = Number(p.getAttribute('data-play-no'));
-          $$('.bk-reel', p).forEach((r, i) => {
+        spins.forEach((x, k) => {
+          const p = slotOf(x.singerId); if (!p) return;
+          $$('.reel', p).forEach((r, i) => {
             if (r.getAttribute('data-reel') === 'stopped') { if (reelAt[k][i] === undefined) reelAt[k][i] = now; }
             else { if (r.textContent !== '？') cycled = true; if (r.classList.contains('moving')) moving = true; }
           });
           if (p.getAttribute('data-state') === 'reach') reachSeen |= 1 << k;
-        }
-        inspect(spins).bad.forEach((b) => problems.add(b));
+        });
+        inspect(spins, w.chance).bad.forEach((b) => problems.add(b));
       };
-      const primary = $('[data-primary]');
-      primary.click();
+      $('[data-primary]').click();
       const scrNow = $('.screen.booking');
       if (ui.app.state.booking.stage !== 'spun' || j(ui.app.state) !== w.spun) fail(tag + '：主ボタンのあとの state が proceed を1回出した形でない');
       if (scrNow.getAttribute('data-spin') !== 'run') fail(tag + '：回し始めの data-spin が run でない（' + scrNow.getAttribute('data-spin') + '）');
@@ -677,7 +703,7 @@
       if (j(ui.app.state) !== w.spun) fail(tag + '：回っているあいだに state が変わった');
       // 秒数
       if (entries.length !== n) fail(tag + '：回ったリールの組 ' + entries.length + '（spins ' + n + '）');
-      let gapText = [];
+      const gapText = [];
       entries.forEach((e, k) => {
         const x = spins[k];
         const exp = expMs('bookingSpin', red, fast) + (closeOf(x) ? expMs('bookingReach', red, fast) : 0);
@@ -706,13 +732,16 @@
       if (sounds.join() !== wantSounds(spins).join()) fail(tag + '：音の並び ' + sounds.join(',') + '（' + wantSounds(spins).join(',') + ' のはず）');
       const wantV = spins.filter(bigOf).map(() => 'jackpot');
       if (vibes.join() !== wantV.join()) fail(tag + '：振動 ' + vibes.join(',') + '（大穴の当たりの数だけ jackpot）');
-      // 結果の画面と、触らずに進む
-      const hits = spins.filter((x) => x.hit); const total = hits.reduce((a, x) => a + x.value, 0);
-      const bn = $('.bk-banner').textContent;
-      if (hits.length ? bn.indexOf(hits.length + '組が当たり') < 0 || bn.indexOf(plus(total)) < 0 : /組が当たり/.test(bn)) fail(tag + '：全部止まったあとの帯「' + bn + '」（当たり ' + hits.length + '・' + plus(total) + '）');
-      if ($('[data-primary]').textContent !== '先へ進む' || !scrNow.matches('[data-notice="hold"]') || Number(scrNow.getAttribute('data-notice-ms')) !== holdMs(fast)) fail(tag + '：止まったあとの主ボタン・知らせ「' + $('[data-primary]').textContent + '」' + scrNow.getAttribute('data-notice-ms') + '（' + holdMs(fast) + ' のはず）');
+      // 結果の画面（見込みは回したあとの数に替わり、差が出る）と、触らずに進む
+      const d = Number(w.after) - Number(w.chance);
+      if (chanceShown() !== w.after || (d ? !deltaShown() || deltaShown().getAttribute('data-delta') !== String(d) : !!deltaShown())) fail(tag + '：止まったあとの見込み ' + chanceShown() + (deltaShown() ? '（差 ' + deltaShown().getAttribute('data-delta') + '）' : '') + '（board ' + w.after + '・差 ' + d + '）');
+      const v = E.view(ui.app.state);
+      const next = v.steps && v.steps[v.steps.map((x) => x.state).indexOf('now') + 1];
+      const wantBtn = next && v.booking.leftAfterBreaks >= 0 ? next.month + 'へ進む' : '先へ進む';
+      if ($('[data-primary]').textContent.indexOf(wantBtn) !== 0 || !scrNow.matches('[data-notice="hold"]') || Number(scrNow.getAttribute('data-notice-ms')) !== holdMs(fast)) fail(tag + '：止まったあとの主ボタン・知らせ「' + $('[data-primary]').textContent + '」' + scrNow.getAttribute('data-notice-ms') + '（「' + wantBtn + '」・' + holdMs(fast) + ' のはず）');
       const left = await waitUntil(() => ui.app.state.phase !== 'booking', holdMs(fast) + 1500);
       const took = performance.now() - doneAt;
+      const hits = spins.filter((x) => x.hit);
       if (!left) fail(tag + '：触らないと ' + Math.round(took) + 'ms たっても進まない');
       else if (took < holdMs(fast) - 30 || took > holdMs(fast) + 300) fail(tag + '：自分で進むまで ' + Math.round(took) + 'ms（' + holdMs(fast) + ' のはず）');
       else if (j(ui.app.state) !== w.done || applyCount.proceed !== 2) fail(tag + '：進んだあとの state がエンジンだけの結果と違う／proceed ' + applyCount.proceed + ' 回');
@@ -732,7 +761,7 @@
       const reached = await waitUntil(wait, totalMs(w.spins, false, false) + 2000);
       if (!reached) { fail('booking 飛ばす（' + tag + '）：その場面にならない'); setReduce(null); ui.show('title'); return; }
       target().click();
-      const r = inspect(w.spins);
+      const r = inspect(w.spins, w.chance);
       if (scrNow.getAttribute('data-spin') !== 'done' || r.settled !== w.spins.length || r.bad.length) fail('booking 飛ばす（' + tag + '）：すぐ全部出ない（data-spin ' + scrNow.getAttribute('data-spin') + '・出た組 ' + r.settled + '／' + w.spins.length + '・' + r.bad.slice(0, 2).join(' | ') + '）');
       if (ui.reel.spinning() || scrNow.hasAttribute('data-fx')) fail('booking 飛ばす（' + tag + '）：リールが回ったまま');
       if (applyTotal !== 1 || j(ui.app.state) !== w.spun) fail('booking 飛ばす（' + tag + '）：エンジンに出した／state が変わった ' + j(applyCount));
@@ -750,12 +779,12 @@
     const t0 = () => true;
     await skipAt('回し始めてすぐ・主ボタン', runs[0], t0, () => $('[data-primary]'));
     await skipAt('2組目の途中・主ボタン', runs[0], () => ui.motion.log.filter((e) => e.key === 'bookingSpin').length === 2 && ui.reel.spinning(), () => $('[data-primary]'));
-    await skipAt('リーチの途中・画面の見出しを押す', runs[0], () => !!$('.screen.booking [data-play][data-state="reach"]'), () => $('.screen.booking .bk-head'));
+    await skipAt('リーチの途中・画面の視点を押す', runs[0], () => !!$('.screen.booking .pk-slot[data-state="reach"]'), () => $('.screen.booking .pk-eye'));
     // 回し始めの二度押し（指のタップ）では飛ばさない。時間がたった指のタップでは飛ぶ（対照）
     {
       setReduce(false); prep(runs[0]); const w = start();
       $('[data-primary]').click();
-      tapOn($('[data-primary]')); tapOn($('.screen.booking .bk-head'));
+      tapOn($('[data-primary]')); tapOn($('.screen.booking .pk-eye'));
       if ($('.screen.booking').getAttribute('data-spin') !== 'run' || !ui.reel.spinning()) fail('booking 回し始めの二度押しで飛んだ');
       await sleep(ui.notice.tapGuardMs + 80);
       tapOn($('[data-primary]'));
@@ -776,17 +805,17 @@
       if (ui.sound.log.length !== n1 || ui.motion.log.length !== m1 || ui.notice.state()) fail('booking 離れる：離れたあとに音・演出・待ちがある ' + soundNames().slice(n1).join(','));
       if (j(ui.app.state) !== w.spun || applyTotal !== 1) fail('booking 離れる：state が変わった');
       ui.show('booking');
-      const r = inspect(w.spins);
+      const r = inspect(w.spins, w.chance);
       if ($('.screen.booking').getAttribute('data-spin') !== 'done' || r.bad.length || r.settled !== w.spins.length || ui.motion.log.length !== m1) fail('booking 離れて戻る：結果がそのまま出ない（回し直した／' + r.bad.slice(0, 2).join(' | ') + '）');
       else note('booking 離れる（2組目の途中）：タイマー・音・待ちが止まる（' + Math.round(totalMs(w.spins, false, false) + holdMs(false)) + 'ms 待っても何も起きない）。戻ると回し直さず結果が出る');
       setReduce(null); ui.show('title');
     }
-    // 全部空けた年：回さずに閉じる
+    // 全部空けた回：回さずに閉じる
     {
-      setReduce(false); ui.newGame(runs[0].seed); ui.drive(ui.at('booking', 1)); ui.clearAllBookings(); ui.app.events = []; ui.show('booking'); clearLogs(); resetApply();
+      setReduce(false); toRound(runs[0].seed, 'booking'); ui.clearAllBookings(); ui.app.events = []; ui.show('booking'); clearLogs(); resetApply();
       const want = j(realApply.call(E, ui.app.state, { type: 'proceed' }).state);
       if ($('[data-primary]').textContent.indexOf('声をかけずに進む') !== 0) fail('booking 0組の主ボタン「' + $('[data-primary]').textContent + '」');
-      // 指名の歌手も外すので、降りる会社の見込み（2回押し）が出る年は2回押す（T-714 の約束）
+      // 降りる会社の見込みがある回は2回押し（T-714 の約束）
       const twice = !!$('[data-primary][data-confirm]');
       $('[data-primary]').click();
       if (twice) $('[data-primary]').click();
@@ -796,39 +825,49 @@
     }
     ui.pace.reset(true); ui.app.state = null;
   }
-  // ============ (G) offer：打診の返事のリール・おまかせ・試聴（T-719 で書き直し。企画書16.8「秋」・3節。回506b） ============
+  // ============ (G) offer：打診の返事のリール・おまかせ・試聴（T-719・T-738。企画書16.8「秋」・16.12・3節。回506b、T-740 で 16.12 の画面に書き直し） ============
   // 使い方：sed -e "s/__MODE__/offer/" docs/qa/fx-check.tpl.js > $SC/fx-offer.js
   //         node tools/shot.mjs offer --no-presets --no-build --sizes 390x844 --out $SC/shots --eval $SC/fx-offer.js            （reduce）
   //         node tools/shot.mjs offer --no-presets --no-build --sizes 390x844 --motion normal --out $SC/shots --eval $SC/fx-offer.js
   //   はじめに (P) の出演交渉の確かめを回す（ゲートに booking の行がないため）。
-  // 見ること：m2 札を押して選ぶ →「選んだ○組に頼む」→ エンジンに選んだ順で offer を出し、返事は札の場所で1組ずつ（offerSpin）。出る前の返事・そろった数・残りを見せない。
-  //   音は承諾 win・保留 stop・お断り miss、振動なし。止まったあとの画面の行・札は view と同じで、残った札は動かない。state はエンジンだけの結果と同じ。
-  //   m3 おまかせ：リールは1回。m4 飛ばしても state が同じ・二度押しでは飛ばさない。提示を変えて頼む。m5 試聴。leave。
+  // 見ること：m2 行の札を替える →「出演を頼む」→ エンジンに行の並びで offer を出し、返事は札の場所で1組ずつ（offerSpin）。出る前の返事を見せず、見込み・残り・世代の升を
+  //   先に変えない。音は承諾 win・保留 stop・お断り miss、振動なし。止まったあとの画面の行・札は view と同じで、残った札は動かない。state はエンジンだけの結果と同じ。
+  //   m3 替えていないときの主ボタンは autoOffer 1回。m4 飛ばしても state が同じ・二度押しでは飛ばさない。m5 試聴と、提示を変えて頼む（選んだ札をもう一度押すシート）。leave。
   if (MODE === 'offer') {
     if (document.documentElement.getAttribute('data-preset') || scr() !== 'offer' || q.get('seed') !== null || !ui.still) return 'skip';
     ui.motion.live(true);
     await bookingSpinChecks();
     const prim = () => $('[data-primary]');
-    const ansLabel = (a) => Dopa.config.offer.answers.find((x) => x.key === a).label;
     const CUE = { accept: 'win', hold: 'stop', decline: 'miss' };
+    const BIG = { accept: '出演決定！', hold: '保留', decline: '断られた' };
     const clearLogs = () => { ui.sound.log.length = 0; ui.vibe.log.length = 0; ui.motion.log.length = 0; };
     const soundNames = () => ui.sound.log.slice().reverse().map((e) => e.name);
     const spinEntries = () => ui.motion.log.filter((e) => e.key === 'offerSpin').reverse();
     const toOffer = (seed) => { ui.show('title'); ui.pace.reset(true); ui.newGame(seed); ui.drive(ui.at('offer', 1)); ui.app.events = []; ui.show('offer'); };
     const cardEl = (id) => $('.screen.offer [data-row] [data-singer="' + id + '"]');
+    const slotEl = (id) => { const n = cardEl(id); return n ? $('.pk-slot', n) : null; };
     const mode = () => { const n = $('.screen.offer'); return n ? n.getAttribute('data-mode') : null; };
     const tapOn = (n) => { const r = n.getBoundingClientRect(); n.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 })); };
     const waitUntil = async (f, ms) => { const lim = performance.now() + ms; while (!f() && performance.now() < lim) await sleep(5); return f(); };
     const openRows = (v) => v.offer.rows.filter((r) => !r.filledBy);
-    // 行ごとに1人（how 番目の頼める札。なければ最後）
-    const picksOf = (how) => openRows(E.view(ui.app.state)).map((r) => { const open = r.cards.filter((c) => c.state === 'free' || c.state === 'held'); return open.length ? open[Math.min(how, open.length - 1)].singerId : null; }).filter(Boolean);
-    // エンジンだけで、行の並びで順に頼んだ結果
+    // 画面の選び（行の並びで、空いている行の押された札）
+    const shownPicks = () => openRows(E.view(ui.app.state)).map((r) => { const n = $('.screen.offer [data-row="' + r.key + '"] [data-singer][aria-pressed="true"]'); return n ? n.getAttribute('data-singer') : null; }).filter(Boolean);
+    // 行ごとに、おすすめでない札の how 番目へ押し替える（札がなければおすすめのまま）。戻り：画面の選び
+    const choose = (how) => {
+      openRows(E.view(ui.app.state)).forEach((r) => {
+        const open = r.cards.filter((c) => (c.state === 'free' || c.state === 'held') && c.singerId !== r.recommended);
+        if (!open.length) return;
+        const id = open[Math.min(how, open.length - 1)].singerId;
+        const n = cardEl(id); if (n && n.getAttribute('aria-pressed') !== 'true') n.click();
+      });
+      return shownPicks();
+    };
+    // エンジンだけで、行の並びで順に頼んだ結果（頼めなくなった歌手は飛ばす）
     const engineAsk = (ids, fees) => {
       let s = ui.app.state; const ev = [];
-      ids.forEach((id) => { const a = E.actions(s).find((x) => x.type === 'offer' && x.singerId === id && x.fee === ((fees || {})[id] || 'standard')); if (!a) return; const r = realApply.call(E, s, a); s = r.state; ev.push.apply(ev, r.events.filter((e) => e.type === 'offered')); });
+      ids.forEach((id) => { if (s.phase !== 'offer') return; const a = E.actions(s).find((x) => x.type === 'offer' && x.singerId === id && x.fee === ((fees || {})[id] || 'standard')); if (!a) return; const r = realApply.call(E, s, a); s = r.state; ev.push.apply(ev, r.events.filter((e) => e.type === 'offered')); });
       return { state: j(s), ev };
     };
-    // 画面の行と札が view と同じ
     const domBad = () => {
       const bad = []; const v = E.view(ui.app.state).offer;
       if ($$('.screen.offer [data-row]').map((n) => n.getAttribute('data-row')).join() !== v.rows.map((r) => r.key).join()) bad.push('行の並びが view と違う');
@@ -839,42 +878,40 @@
         r.cards.forEach((c) => {
           const n = $('[data-singer="' + c.singerId + '"]', node); if (!n) return;
           if (n.getAttribute('data-state') !== c.state) bad.push(c.singerId + ' の data-state ' + n.getAttribute('data-state') + '（view ' + c.state + '）');
-          if (c.state === 'declined' && (!n.disabled || ($('.sc-big', n) || {}).textContent !== '断られた')) bad.push(c.singerId + ' の断られた札が押せる／字が違う');
-          if (c.state === 'cast' && !n.disabled) bad.push(c.singerId + ' の決定の札が押せる');
+          if (c.state === 'declined' && (n.tagName === 'BUTTON' || (($('.pk-slot strong', n) || {}).textContent) !== '断られた')) bad.push(c.singerId + ' の断られた札が押せる／字が違う');
+          if (c.state === 'cast' && n.tagName === 'BUTTON') bad.push(c.singerId + ' の決定の札が押せる');
         });
       });
-      const cnt = $('.of-count-num'); const want = v.count + '／' + v.need + '組';
-      if (!cnt || cnt.textContent !== want) bad.push('そろった数「' + (cnt && cnt.textContent) + '」（' + want + '）');
       return bad;
     };
-    // 札の場所はレイアウト（offsetLeft・offsetWidth）で見る。getBoundingClientRect は、押した直後の飾り（.just の拡大・入れかわりの回転）の途中だと、動いていない札も動いて見える
+    // 札の場所はレイアウト（offsetLeft・offsetWidth）で見る。getBoundingClientRect は、押した直後の飾りの途中だと、動いていない札も動いて見える
     const posOf = () => { const o = {}; $$('.screen.offer [data-row]').forEach((row) => $$('[data-singer]', row).forEach((n) => { let x = 0; let p = n; while (p && !p.classList.contains('screen')) { x += p.offsetLeft; p = p.offsetParent; } o[row.getAttribute('data-row') + ':' + n.getAttribute('data-singer')] = [x, n.offsetWidth]; })); return o; };
     const moved = (a, b) => Object.keys(b).filter((k) => a[k] && (Math.abs(a[k][0] - b[k][0]) > 1 || Math.abs(a[k][1] - b[k][1]) > 1));
-    const choose = (ids) => ids.forEach((id) => cardEl(id).click());
+    // 返事の前に変えてはいけない字（下の1行の見込みと残り・視点の世代の升）
+    const lineOf = () => { const c = $('.screen.offer .pk-st [data-chance]'); const l = $('.screen.offer .pk-st [data-left]'); return (c && c.getAttribute('data-chance')) + '／' + (l && l.textContent) + '／' + (($('.screen.offer .pk-eye') || {}).textContent); };
 
     // 使う年をエンジンだけで探す：返事の3つ（承諾・保留・お断り）がそろうまで
     const runs = []; const got = new Set();
-    for (let s = 1; s <= 120 && got.size < 3 && runs.length < 3; s++) {
-      for (const how of [0, 2]) {
-        toOffer(s); const ids = picksOf(how); if (ids.length < 2) continue;
+    for (let s = 1; s <= 200 && got.size < 3 && runs.length < 3; s++) {
+      for (const how of [0, 1]) {
+        toOffer(s); const ids = choose(how); if (ids.length < 2) continue;
         const ans = engineAsk(ids).ev.map((e) => e.answer);
         if (ans.some((a) => !got.has(a))) { runs.push({ seed: s, how, ans }); ans.forEach((a) => got.add(a)); break; }
       }
     }
-    if (got.size < 3) fail('offer：承諾・保留・お断りがシード 1〜120 でそろわない（' + Array.from(got).join(',') + '）');
+    if (got.size < 3) fail('offer：承諾・保留・お断りがシード 1〜200 でそろわない（' + Array.from(got).join(',') + '）');
+    if (!runs.length) return finish();
     note('offer の使う年（seed・何番目の札・返事）' + runs.map((r) => r.seed + '・' + (r.how + 1) + '・' + r.ans.join('/')).join(' | '));
 
-    // m2：選んで頼む → 返事
+    // m2：札を替えて頼む → 返事
     async function ask(run, red, fast) {
       const tag = 'offer seed ' + run.seed + (red ? ' reduce' : ' normal') + (fast ? '+早送り' : '');
       setReduce(red); toOffer(run.seed); if (fast) ui.pace.toggleFast();
-      const ids = picksOf(run.how);
-      if (!prim().hasAttribute('data-auto')) fail(tag + '：何も選んでいないのに主ボタンがおまかせでない');
-      resetApply(); choose(ids);
+      if (!prim().hasAttribute('data-auto')) fail(tag + '：何も替えていないのに主ボタンがおまかせでない');
+      resetApply(); const ids = choose(run.how);
       if (applyTotal !== 0) fail(tag + '：札を選んだだけでエンジンに出した');
-      if (prim().textContent.indexOf('選んだ' + ids.length + '組に頼む') !== 0 || prim().hasAttribute('data-auto')) fail(tag + '：選んだあとの主ボタン「' + prim().textContent + '」');
-      if ($$('.screen.offer [data-row] [data-singer][aria-pressed="true"]').map((n) => n.getAttribute('data-singer')).sort().join() !== ids.slice().sort().join()) fail(tag + '：選んだ札の印が違う');
-      const want = engineAsk(ids); const before = { left: $('.screen.offer [data-left]').textContent, count: E.view(ui.app.state).offer.count, need: E.view(ui.app.state).offer.need, pos: posOf() };
+      if (prim().textContent.indexOf('出演を頼む') !== 0 || prim().hasAttribute('data-auto')) fail(tag + '：替えたあとの主ボタン「' + prim().textContent + '」');
+      const want = engineAsk(ids); const before = { line: lineOf(), pos: posOf() };
       clearLogs(); resetApply();
       prim().click();
       if (mode() !== 'spin') { fail(tag + '：頼んだあと data-mode が spin でない'); setReduce(null); return; }
@@ -882,26 +919,21 @@
       if (applyCount.offer !== want.ev.length || applyTotal !== want.ev.length) fail(tag + '：エンジンに出した操作 ' + j(applyCount) + '（offer ' + want.ev.length + ' 回）');
       if (prim().textContent !== '返事を全部見る') fail(tag + '：回っているあいだの主ボタン「' + prim().textContent + '」');
       if (moved(before.pos, posOf()).length) fail(tag + '：回し始めで札が動いた ' + moved(before.pos, posOf()).join(','));
-      const problems = new Set(); let order = [];
+      const problems = new Set(); const order = [];
       const look = () => {
         if (mode() !== 'spin') return;
-        let acc = 0;
         want.ev.forEach((e, i) => {
-          const n = cardEl(e.singerId); if (!n) { problems.add('頼んだ札がない'); return; }
-          const reel = $('.of-reel', n); const stopped = !!reel && reel.getAttribute('data-reel') === 'stopped';
-          if (stopped) {
+          const p = slotEl(e.singerId); if (!p) { problems.add('頼んだ札に返事の箱がない'); return; }
+          if (p.hasAttribute('data-answer')) {
             if (!order.includes(i)) order.push(i);
-            if (e.answer === 'accept') acc++;
-            if (n.getAttribute('data-answer') !== e.answer || reel.textContent !== ansLabel(e.answer)) problems.add(i + ' 組目の返事の字が offered と違う（' + reel.textContent + '／' + e.answer + '）');
+            if (p.getAttribute('data-answer') !== e.answer || (($('strong', p) || {}).textContent) !== (e.answer === 'accept' ? '◎' : BIG[e.answer])) problems.add(i + ' 組目の返事の字が offered と違う（' + p.textContent + '／' + e.answer + '）');
           } else {
-            if (n.hasAttribute('data-answer')) problems.add(i + ' 組目の返事が出る前に data-answer');
-            const t = n.textContent; if (/断られた|決定|承諾|お断り|保留/.test((reel ? t.replace(reel.textContent, '') : t))) problems.add(i + ' 組目の返事が出る前に結果の字「' + t + '」');
+            const t = Array.from(p.children).filter((n) => !n.classList.contains('pk-reels')).map((n) => n.textContent).join(''); // リールの目（回っている字）は除く
+            if (/断られた|決定|承諾|お断り|保留/.test(t)) problems.add(i + ' 組目の返事が出る前に結果の字「' + t + '」');
           }
         });
         if (order.join() !== order.map((x, i) => i).join()) problems.add('返事が行の順に出ない ' + order.join());
-        const c = $('.of-count-num').textContent; const cw = (before.count + acc) + '／' + before.need + '組';
-        if (c !== cw) problems.add('回っている途中のそろった数 ' + c + '（出た返事までなら ' + cw + '）');
-        if ($('.screen.offer [data-left]').textContent !== before.left) problems.add('返事の前に残りの予算が変わった');
+        if (lineOf() !== before.line) problems.add('返事の前に見込み・残り・世代の升が変わった（' + before.line + ' → ' + lineOf() + '）');
       };
       const obs = new MutationObserver(look); obs.observe($('.screen.offer'), { subtree: true, childList: true, attributes: true, characterData: true }); look();
       const lim = want.ev.length * (expMs('offerSpin', red, fast) + 1500) + 2000;
@@ -909,24 +941,25 @@
       obs.disconnect();
       if (!ok2) { fail(tag + '：返事が終わらない'); setReduce(null); ui.show('title'); return; }
       if (problems.size) fail(tag + '：' + Array.from(problems).slice(0, 3).join(' | '));
+      // 返事のリールは、頼んだ行の分をまとめて1回で回し、1本ずつ行の順に止まる（16.12 の画面）。長さは timing.offerSpin
       const entries = spinEntries();
-      if (entries.length !== want.ev.length) fail(tag + '：返事のリール ' + entries.length + ' 回（' + want.ev.length + ' 組）');
       const exp = expMs('offerSpin', red, fast);
-      entries.forEach((e, i) => { const real = e.endedAt - e.startedAt; if (Math.abs(e.ms - exp) > 1e-6 || real < exp - 2 || real > exp + 180 || e.skipped) fail(tag + '：' + i + ' 組目のリール ms ' + e.ms + '・実際 ' + real.toFixed(0) + '（' + exp.toFixed(0) + '）'); if (i && e.startedAt < entries[i - 1].endedAt) fail(tag + '：返事が重なって回った'); });
-      const ws = want.ev.reduce((a, e) => a.concat(['tick', 'stop', CUE[e.answer]]), []);
+      if (entries.length !== 1) fail(tag + '：返事のリール ' + entries.length + ' 回（まとめて1回のはず）');
+      entries.forEach((e) => { const real = e.endedAt - e.startedAt; if (Math.abs(e.ms - exp) > 1e-6 || real < exp - 2 || real > exp + 180 || e.skipped) fail(tag + '：返事のリール ms ' + e.ms + '・実際 ' + real.toFixed(0) + '（' + exp.toFixed(0) + '）'); });
+      const ws = want.ev.reduce((a, e) => a.concat(['stop', CUE[e.answer]]), ['tick']); // 回し始めの tick、組ごとに stop と返事の音
       if (soundNames().join() !== ws.join()) fail(tag + '：音 ' + soundNames().join(',') + '（' + ws.join(',') + '）');
       if (ui.vibe.log.length) fail(tag + '：打診で振動を求めた');
       domBad().forEach((b) => fail(tag + '：' + b));
       const mv = moved(before.pos, posOf()); if (mv.length) fail(tag + '：返事のあと、残った札が動いた ' + mv.join(','));
-      note(tag + '：' + ids.length + '組を主ボタン1回・返事 ' + want.ev.map((e) => e.answer).join('/') + '（札の場所で1組ずつ ' + entries.map((e) => Math.round(e.endedAt - e.startedAt)).join('/') + 'ms）' + (problems.size ? '（出る前の見張りは不合格）' : '・出る前の返事なし') + '・画面の行と札は view と同じ・state はエンジンだけの結果と同じ');
+      note(tag + '：' + ids.length + '行を主ボタン1回・返事 ' + want.ev.map((e) => e.answer).join('/') + (problems.size ? '（出る前の見張りは不合格）' : '・出る前の返事なし・見込みと升は変えない') + '・画面の行と札は view と同じ・state はエンジンだけの結果と同じ');
       ui.pace.reset(true); setReduce(null); ui.show('title');
     }
     for (const run of runs) { await ask(run, true, false); await ask(run, false, false); }
     await ask(runs[0], false, true);
 
-    // m4：飛ばす（すぐ・2組目の途中・寸前）と二度押し
+    // m4：飛ばす（すぐ・2組目の途中）と二度押し
     const skipAt = async (tag, run, wait) => {
-      setReduce(false); toOffer(run.seed); const ids = picksOf(run.how); choose(ids);
+      setReduce(false); toOffer(run.seed); const ids = choose(run.how);
       const want = engineAsk(ids); clearLogs(); resetApply();
       prim().click();
       if (!await wait()) { fail('offer 飛ばす（' + tag + '）：その場面にならない'); setReduce(null); return; }
@@ -936,18 +969,17 @@
       domBad().forEach((b) => fail('offer 飛ばす（' + tag + '）：' + b));
       const n1 = ui.sound.log.length; const m1 = ui.motion.log.length; const s1 = j(ui.app.state);
       tapOn(prim()); // 出た直後の二度押し
-      if (j(ui.app.state) !== s1 || mode() !== 'list') fail('offer 飛ばす（' + tag + '）：出た直後の二度押しでおまかせが出た');
-      await sleep(expMs('offerSpin', false, false) * want.ev.length + 300);
+      if (j(ui.app.state) !== s1 || mode() !== 'list') fail('offer 飛ばす（' + tag + '）：出た直後の二度押しで先へ出た');
+      await sleep(expMs('offerSpin', false, false) + 800);
       if (ui.motion.log.length !== m1 || ui.sound.log.length !== n1) fail('offer 飛ばす（' + tag + '）：飛ばしたあとに音・演出が続く ' + soundNames().slice(n1).join(','));
       note('offer 飛ばす（' + tag + '）：すぐ全部の返事・state 同じ・直後の二度押しでは何も出ない・後は音も演出もなし');
       setReduce(null); ui.show('title');
     };
     await skipAt('回し始めてすぐ', runs[0], async () => true);
-    await skipAt('2組目の途中', runs[0], () => waitUntil(() => spinEntries().length === 2 && ui.reel.spinning(), 6000));
-    await skipAt('1組目が止まったあとの間', runs[0], () => waitUntil(() => mode() === 'spin' && spinEntries().length === 1 && !ui.reel.spinning(), 6000));
+    await skipAt('1組目の返事のあと', runs[0], () => waitUntil(() => mode() === 'spin' && $$('.screen.offer .pk-slot[data-answer]').length >= 1, 6000));
     {
-      setReduce(false); toOffer(runs[0].seed); choose(picksOf(runs[0].how));
-      prim().click(); tapOn(prim()); tapOn($('.screen.offer .bk-head'));
+      setReduce(false); toOffer(runs[0].seed); choose(runs[0].how);
+      prim().click(); tapOn(prim()); tapOn($('.screen.offer .pk-eye'));
       if (mode() !== 'spin' || !ui.reel.spinning()) fail('offer 回し始めの二度押しで飛んだ');
       await sleep(ui.notice.tapGuardMs + 80); tapOn(prim());
       if (mode() !== 'list') fail('offer 対照：時間がたった指のタップで飛ばない');
@@ -955,65 +987,66 @@
       setReduce(null); ui.show('title');
     }
 
-    // m3：おまかせ
+    // m3：替えていないときの主ボタン（autoOffer 1回）
     for (const [seed, red] of [[runs[0].seed, true], [runs[0].seed, false], [3, false]]) {
       setReduce(red); toOffer(seed);
       const a = E.actions(ui.app.state).find((x) => x.type === 'autoOffer'); const r = realApply.call(E, ui.app.state, a);
-      const want = j(r.state); const nAsk = r.events.filter((e) => e.type === 'offered').length;
-      const rows = openRows(E.view(ui.app.state)).length; const before = $('.of-count-num').textContent;
+      const want = j(r.state); const picks = shownPicks(); const offered = r.events.filter((e) => e.type === 'offered');
       clearLogs(); resetApply();
-      $('.screen.offer [data-auto]').click();
       const tag = 'offer おまかせ seed ' + seed + (red ? ' reduce' : ' normal');
-      if (mode() !== 'spin' || prim().textContent !== '返事を全部見る') fail(tag + '：回らない');
+      $('.screen.offer [data-auto]').click();
       if (j(ui.app.state) !== want || applyTotal !== 1 || applyCount.autoOffer !== 1) fail(tag + '：state・操作 ' + j(applyCount));
-      if ($$('.of-band').length !== rows) fail(tag + '：空いた行の帯 ' + $$('.of-band').length + '（' + rows + ' 行）');
-      if ($('.of-count-num').textContent !== before) fail(tag + '：回っている途中にそろった数が変わる');
-      const exp = expMs('offerSpin', red, false);
-      if (!await waitUntil(() => mode() !== 'spin', exp + 2000)) fail(tag + '：終わらない');
-      const e = spinEntries();
-      if (e.length !== 1 || ui.motion.log.length !== 1 || Math.abs(e[0].ms - exp) > 1e-6 || e[0].endedAt - e[0].startedAt > exp + 180) fail(tag + '：リールは1回・offerSpin のはず ' + j(e));
-      const s = soundNames(); if (s[0] !== 'tick' || s[s.length - 1] !== 'win' || s.slice(1, -1).some((x) => x !== 'stop') || ui.vibe.log.length) fail(tag + '：音 ' + s.join(','));
+      // 画面で選ばれていた人（おすすめ）に、断られないかぎり頼む（16.12「開いたときは、視点に合う人がおすすめとして選ばれている。主ボタン1回で進める」）
+      if (offered.every((e) => e.answer === 'accept') && picks.some((id) => !offered.some((e) => e.singerId === id))) fail(tag + '：選ばれて見えていた ' + picks.join(',') + ' と、頼んだ ' + offered.map((e) => e.singerId).join(',') + ' が違う');
+      if (mode() === 'spin') {
+        if (prim().textContent !== '返事を全部見る') fail(tag + '：回っているあいだの主ボタン「' + prim().textContent + '」');
+        if (!await waitUntil(() => mode() !== 'spin', offered.length * (expMs('offerSpin', red, false) + 1500) + 2000)) fail(tag + '：終わらない');
+      }
+      if (ui.vibe.log.length) fail(tag + '：振動を求めた');
       domBad().forEach((b) => fail(tag + '：' + b));
-      note(tag + '：リール1回（帯 ' + rows + '・' + Math.round(e[0].endedAt - e[0].startedAt) + 'ms）・' + nAsk + '組分の返事が一度に出る・画面は view と同じ・state はエンジンだけの結果と同じ');
+      note(tag + '：autoOffer 1回・頼んだ ' + offered.map((e) => e.singerId + ' ' + e.answer).join('/') + '・画面は view と同じ・state はエンジンだけの結果と同じ');
       setReduce(null); ui.show('title');
     }
 
-    // m5：試聴と、提示を変えて頼む（くわしくのシート）
+    // m5：試聴と、提示を変えて頼む（選んだ札をもう一度押すと開くシート）
     {
       setReduce(false); toOffer(3);
-      const more = () => $('.screen.offer .bk-more');
-      const id = more().getAttribute('data-info'); const sv = E.view(ui.app.state).singers.find((x) => x.id === id);
+      const picked = () => $('.screen.offer [data-row] [data-singer][aria-pressed="true"]');
+      const id = picked().getAttribute('data-singer'); const sv = E.view(ui.app.state).singers.find((x) => x.id === id);
       const music = () => ui.music.playing(); const same = () => { const p = music(); return !!p && p.genre === sv.genre && p.tune === sv.tune; };
       const listen = () => $('.of-listen'); const close = () => $('.sg-sheet-wrap [data-close]');
-      more().click(); if (!listen()) fail('m5 くわしくに試聴がない');
-      listen().click(); if (!same() || listen().getAttribute('aria-pressed') !== 'true') fail('m5 試聴で ' + j(music()) + '（' + sv.genre + ':' + sv.tune + '）');
-      const other = $$('.of-feebtn').find((b) => b.getAttribute('aria-pressed') !== 'true' && b.getAttribute('data-fee') !== 'standard'); const fee = other.getAttribute('data-fee'); other.click();
-      if (!same()) fail('m5 提示を替えたら曲が止まった');
-      listen().click(); if (music()) fail('m5 もう一度押しても止まらない');
-      listen().click(); close().click(); if (music()) fail('m5 シートを閉じても曲が止まらない');
-      const c = cardEl(id);
-      if (c.getAttribute('data-fee') !== fee || c.getAttribute('aria-pressed') !== 'true' || prim().textContent.indexOf('選んだ1組に頼む') !== 0) fail('提示を替えて閉じたあと、札 data-fee ' + c.getAttribute('data-fee') + '・主ボタン「' + prim().textContent + '」');
-      const want = engineAsk([id], { [id]: fee }); clearLogs(); resetApply();
-      prim().click();
-      const ev = (ui.app.events || []).filter((e) => e.type === 'offered');
-      if (j(ui.app.state) !== want.state || ev.length !== 1 || ev[0].fee !== fee) fail('提示を替えて頼んだ結果が違う ' + j(ev));
-      if (music()) fail('m5 返事を見せているあいだに曲が鳴っている');
-      await waitUntil(() => mode() !== 'spin', 6000);
-      domBad().forEach((b) => fail('提示 ' + fee + '：' + b));
-      toOffer(3); more().click(); listen().click(); ui.show('title'); if (music()) fail('m5 画面を離れても曲が止まらない');
-      note('m5 試聴：music:' + sv.genre + ':' + sv.tune + '（提示を替えても続く・もう一度／閉じる／画面を離れるで止まる）。提示 ' + fee + ' を選んで閉じ、「選んだ1組に頼む」→ offered.fee ' + fee + '・state はエンジンだけの結果と同じ');
+      picked().click(); if (!listen()) fail('m5 くわしくに試聴がない');
+      else {
+        listen().click(); if (!same() || listen().getAttribute('aria-pressed') !== 'true') fail('m5 試聴で ' + j(music()) + '（' + sv.genre + ':' + sv.tune + '）');
+        const other = $$('.of-feebtn').find((b) => b.getAttribute('aria-pressed') !== 'true' && b.getAttribute('data-fee') !== 'standard'); const fee = other.getAttribute('data-fee'); other.click();
+        if (!same()) fail('m5 提示を替えたら曲が止まった');
+        listen().click(); if (music()) fail('m5 もう一度押しても止まらない');
+        listen().click(); close().click(); if (music()) fail('m5 シートを閉じても曲が止まらない');
+        const c = cardEl(id);
+        if (c.getAttribute('data-fee') !== fee || c.getAttribute('aria-pressed') !== 'true' || prim().hasAttribute('data-auto')) fail('提示を替えて閉じたあと、札 data-fee ' + c.getAttribute('data-fee') + '・主ボタンのおまかせの印 ' + prim().getAttribute('data-auto'));
+        const want = engineAsk(shownPicks(), { [id]: fee }); clearLogs(); resetApply();
+        prim().click();
+        const ev = (ui.app.events || []).filter((e) => e.type === 'offered' && e.singerId === id);
+        if (j(ui.app.state) !== want.state || ev.length !== 1 || ev[0].fee !== fee) fail('提示を替えて頼んだ結果が違う ' + j(ev));
+        if (music()) fail('m5 返事を見せているあいだに曲が鳴っている');
+        await waitUntil(() => mode() !== 'spin', 8000);
+        domBad().forEach((b) => fail('提示 ' + fee + '：' + b));
+        toOffer(3); picked().click(); listen().click(); ui.show('title'); if (music()) fail('m5 画面を離れても曲が止まらない');
+        note('m5 試聴：music:' + sv.genre + ':' + sv.tune + '（提示を替えても続く・もう一度／閉じる／画面を離れるで止まる）。提示 ' + fee + ' を選んで閉じ、主ボタン → offered.fee ' + fee + '・state はエンジンだけの結果と同じ');
+      }
       setReduce(null); ui.show('title');
     }
-    // leave：回っている途中に title へ（手の打診・おまかせ）
+    // leave：回っている途中に title へ（札を替えた打診・おまかせ）
     for (const auto of [false, true]) {
       setReduce(false); toOffer(runs[0].seed);
-      if (!auto) choose(picksOf(runs[0].how));
+      if (!auto) choose(runs[0].how);
       clearLogs();
       if (auto) $('.screen.offer [data-auto]').click(); else prim().click();
+      const spinning = mode() === 'spin';
       const s1 = j(ui.app.state); await sleep(60);
       ui.show('title');
       const n1 = ui.sound.log.length; const m1 = ui.motion.log.length;
-      if (ui.reel.spinning() || $('[data-fx]') || !ui.motion.log[0].skipped) fail('offer leave：リールが残る・記録が閉じない');
+      if (ui.reel.spinning() || $('[data-fx]') || (spinning && !ui.motion.log[0].skipped)) fail('offer leave：リールが残る・記録が閉じない');
       await sleep(expMs('offerSpin', false, false) * 2 + 300);
       if (ui.sound.log.length !== n1 || ui.motion.log.length !== m1 || j(ui.app.state) !== s1 || scr() !== 'title') fail('offer leave（' + (auto ? 'おまかせ' : '手') + '）：離れたあとに音・演出・変化がある ' + soundNames().slice(n1).join(','));
       else note('offer leave（' + (auto ? 'おまかせ' : '手の打診') + '）：タイマー・音が止まり、待っても何も起きない');
@@ -1024,17 +1057,18 @@
     return finish();
   }
 
-  // ============ (H) offerpreset：見本 offer:spinning（T-719 で書き直し。回506b） ============
+  // ============ (H) offerpreset：見本 offer:spinning（T-719 で書き直し。回506b、T-740） ============
   // 使い方：sed -e "s/__MODE__/offerpreset/" docs/qa/fx-check.tpl.js > $SC/fx-offerpreset.js
   //         node tools/shot.mjs offer:spinning --no-build --sizes 390x844 --out $SC/shots --eval $SC/fx-offerpreset.js
   if (MODE === 'offerpreset') {
     if (document.documentElement.getAttribute('data-preset') !== 'spinning' || scr() !== 'offer') return 'skip';
     const prim = () => $('[data-primary]');
     const root = () => $('.screen.offer');
-    const reels = () => $$('.screen.offer .of-reel');
+    const reels = () => $$('.screen.offer .pk-slot .reel');
     if (root().getAttribute('data-mode') !== 'spin') fail('見本 spinning が返事を見せている途中でない');
     const spinning = reels().filter((r) => r.getAttribute('data-reel') === 'spinning');
     if (spinning.length !== 1) fail('見本 spinning の回っている途中のリールが ' + spinning.length + ' 本');
+    if ($$('.screen.offer .pk-slot[data-answer]').length < 1) fail('見本 spinning に出た返事がない');
     if (prim().textContent !== '返事を全部見る') fail('見本 spinning の主ボタン「' + prim().textContent + '」');
     if (root().hasAttribute('data-fx') || ui.reel.spinning() || ui.motion.log.length) fail('見本 spinning で演出が動いている（静止画のはず）');
     if (ui.sound.log.length || ui.vibe.log.length || ui.sound.created()) fail('見本 spinning で音・振動を求めた');
@@ -1049,7 +1083,7 @@
     const v = E.view(ui.app.state).offer;
     v.rows.forEach((r) => r.cards.forEach((c) => { const n = $('.screen.offer [data-row="' + r.key + '"] [data-singer="' + c.singerId + '"]'); if (!n || n.getAttribute('data-state') !== c.state) fail('見本の一覧の札が view と違う ' + r.key + ':' + c.singerId); }));
     if (ui.sound.log.some((e) => e.played) || ui.vibe.log.some((e) => e.done)) fail('見本の操作で鳴らした／振動した');
-    note('見本 offer:spinning：静止画（回っている途中のリール1本・主ボタン「返事を全部見る」・タイマー・音なし・900ms 同じ）。押すと一覧（札の状態は view と同じ）・エンジンに出さず');
+    note('見本 offer:spinning：静止画（出た返事と回っている途中のリール1本・主ボタン「返事を全部見る」・タイマー・音なし・900ms 同じ）。押すと一覧（札の状態は view と同じ）・エンジンに出さず');
     return finish();
   }
 

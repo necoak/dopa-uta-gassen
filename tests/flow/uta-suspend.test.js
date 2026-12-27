@@ -163,16 +163,18 @@ test('16.5 「お騒がせ」の持ち味の歌手ほど活動自粛になりや
   const by = { scandal: { n: 0, hit: 0 }, other: { n: 0, hit: 0 } };
   for (let seed = 1; seed <= 500; seed += 1) {
     let s = reach(x.E, x.E.create({ seed }), 'booking');
-    // お騒がせの歌手を声がけに入れる（候補の札にいれば。16.8）
-    const v = x.E.view(s);
-    const hot = v.singers.find((q) => q.trait && q.trait.key === 'scandal' && P.bookingCard(x.E, s, q.id));
-    if (hot && !P.bookingCard(x.E, s, hot.id).picked) s = P.toggle(x.E, s, hot.id);
-    const booked = x.E.view(s).booking.slots.filter((q) => q.singerId).map((q) => q.singerId);
-    const key = (id) => { const q = M.singerOf(x.E, s, id); return q.trait && q.trait.key === 'scandal' ? 'scandal' : 'other'; };
-    const kinds = new Map(booked.map((id) => [id, key(id)]));
-    s = P.closeBooking(x.E, s).state;
+    // お騒がせの歌手を声がけに入れる（候補の札にいれば。16.8）。T-740（企画書16.12）：声がけは5月・8月・9月の3回なので、3回とも入れて、3回分の声がけを数える
+    const kinds = new Map();
+    const key = (st, id) => { const q = M.singerOf(x.E, st, id); return q.trait && q.trait.key === 'scandal' ? 'scandal' : 'other'; };
     // 打診の日まで（この間に当たりうるのは声がけした歌手だけ）
-    s = reach(x.E, s, 'offer');
+    s = P.toOffer(x.E, s, {
+      pick: (st) => {
+        const hot = x.E.view(st).singers.find((q) => q.trait && q.trait.key === 'scandal' && P.bookingCard(x.E, st, q.id));
+        const t = hot && !P.bookingCard(x.E, st, hot.id).picked ? P.toggle(x.E, st, hot.id) : st;
+        for (const id of P.pickedIds(x.E, t)) kinds.set(id, key(t, id));
+        return t;
+      },
+    }).state;
     const gone = new Set(suspendedIds(x.E, s));
     // 1年に1回までなので、当たった年は最初の1人だけを数え、当たらなかった年はみな「ならなかった」
     for (const [id, k] of kinds) { by[k].n += 1; if (gone.has(id)) by[k].hit += 1; }

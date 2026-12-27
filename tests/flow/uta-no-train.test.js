@@ -5,7 +5,7 @@
 //
 // 確かめる文（docs/game-design.md 16.1・2節）：
 //   (1) 「春・夏・秋の育成スピンをなくす」「プレイヤーが歌手を直接育てる手段は持たない」
-//   (2) 5月〜10月に止まるのは、企画会議（5月）・スポンサー営業（5月）・声がけ会議（5月下旬。16.2・D-074 (b3)）・歌手の打診（9月）・演出の発注（10月）と、
+//   (2) 5月〜10月に止まるのは、企画会議（5月）・スポンサー営業（5月）・出演交渉（16.12・D-093：5月・8月・9月の3回）・歌手の打診（10月）・演出の発注（10月）と、
 //       勝手に起きるもの（2節の表）だけ。ケチ進行は「予算が足りなくなったとき」の画面なので、残りが0を割ったときだけ許す
 //   (3) 「歌手の数値（人気・勢いなど）は、年の中のできごと（新曲のヒット・ドラマの主題歌・話題・不祥事）と、毎年の伸び・衰えだけで動く」
 //       ＝ 年の中の人気・勢いの動きは、履歴の勢い・人気の上下の行の合計と合う。行のない動きは、2節「出場歌手の発表…話題性が動く」の
@@ -23,6 +23,8 @@ const LONG_YEAR_CAP = 9;
 const LOW_TARGET = 5; // uta-play.test.js と同じ足場：更迭されずに何年も続けるため（このテストだけ）
 const FIELD_OF = { 人気: 'popularity', 勢い: 'buzz', 話題性: 'buzz' }; // 画面の言葉（3節の表「話題性（勢い）」）→ 歌手の数値
 const ROW_RE = /(人気|勢い|話題性) (\d+(?:\.\d+)?)→(\d+(?:\.\d+)?)/g;
+// 予定のイベントのキー（docs/api.md 12.12 の暦）→ 画面の phase と、止まる月。1年に1回ずつ
+const PLAN_EVENTS = { plan: ['plan', 5], sponsor: ['sponsor', 5], booking: ['booking', 5], summer: ['booking', 8], trend: ['booking', 9], offer: ['offer', 10], stage: ['stage', 10] };
 
 const monthOfDay = (day) => {
   let d = day;
@@ -57,7 +59,7 @@ function scan() {
   if (scanFail) throw scanFail;
   if (scanned) return scanned;
   const count = {
-    years: 0, stepsChecked: 0, months: {}, scheduled: { plan: 0, sponsor: 0, booking: 0, offer: 0, stage: 0 }, random: {}, cut: 0,
+    years: 0, stepsChecked: 0, months: {}, scheduled: Object.fromEntries(Object.keys(PLAN_EVENTS).map((k) => [k, 0])), random: {}, cut: 0,
     rows: 0, rowsBuzzUp: 0, rowsBuzzDown: 0, rowsPopUp: 0, newSong: 0, drama: 0, tabloid: 0, announceMoved: 0, yearsSummed: 0, growthMoved: 0, rejected: 0,
   };
   const run = (Dopa, E, seed, opts) => {
@@ -108,8 +110,11 @@ function scan() {
           if (month < 5 || month > 10) continue;
           count.months[month] = (count.months[month] || 0) + 1;
           if (['plan', 'sponsor', 'booking', 'offer', 'stage'].includes(e.key) && !e.random) {
-            count.scheduled[e.key] += 1;
-            yearScheduled[e.key] = (yearScheduled[e.key] || 0) + 1;
+            const k = e.scheduled || e.key; // 予定のキー（docs/api.md 12.12。出演交渉は3回とも key は booking で、scheduled が回ごと）
+            assert.ok(PLAN_EVENTS[k] && PLAN_EVENTS[k][0] === e.key, `${where}：予定のキー ${k} と画面 ${e.key} が合わない`);
+            assert.equal(month, PLAN_EVENTS[k][1], `${where}：予定のイベント ${k} が ${month}月`);
+            count.scheduled[k] += 1;
+            yearScheduled[k] = (yearScheduled[k] || 0) + 1;
           } else if (['news', 'guest', 'trouble'].includes(e.key)) {
             count.random[e.key] = (count.random[e.key] || 0) + 1;
           } else if (e.key === 'cut') {
@@ -219,8 +224,9 @@ test('16.1 育成スピンをなくす：予定のイベントにも config に�
       s = E.apply(s, E.actions(s)[0]).state;
     }
     assert.equal(s.phase, 'result', `seed ${seed}：結果まで進めた`);
-    // 2節の表（育成スピンの3行を除く）に声がけ会議（16.2。スポンサー営業のあと＝D-074 (b3)。名前は16.8で「出演交渉」）を足した順に「次の予定」が出る
-    assert.deepEqual(seen, ['予算会議', '企画会議', 'スポンサー営業', '出演交渉', '歌手の打診', '演出の発注', '出場歌手の発表', '曲順の発表', '大晦日 本番'], `seed ${seed}：次の予定の並び`);
+    // 2節の表（育成スピンの3行を除く）に声がけ会議（16.2。スポンサー営業のあと＝D-074 (b3)。名前は16.8で「出演交渉」）と、8月・9月の回（16.12）を足した順に
+    // 「次の予定」が出る
+    assert.deepEqual(seen, ['予算会議', '企画会議', 'スポンサー営業', '出演交渉', '夏の出演交渉', '秋の出演交渉', '歌手の打診', '演出の発注', '出場歌手の発表', '曲順の発表', '大晦日 本番'], `seed ${seed}：次の予定の並び`);
   }
 });
 
@@ -230,11 +236,12 @@ test('16.1 育成スピンをなくす：通しプレイのどの画面・操作
   assert.ok(c.rejected >= (RUNS_NORMAL + RUNS_LONG) * 5, `spinTrain が断られるのを見た数 ${c.rejected}`);
 });
 
-test('16.1・16.2 5月〜10月に止まるのは、企画会議・スポンサー営業・声がけ会議・打診・演出の発注（毎年1回ずつ）と勝手に起きるもの（とお金が足りないときのケチ進行）だけ', () => {
+test('16.1・16.12 5月〜10月に止まるのは、企画会議・スポンサー営業・出演交渉（5月・8月・9月）・打診・演出の発注（毎年1回ずつ）と勝手に起きるもの（とお金が足りないときのケチ進行）だけ', () => {
   const c = scan();
   assert.ok(c.years >= 400, `見た年 ${c.years}`);
   assert.ok((c.random.news || 0) >= 30 && (c.random.guest || 0) >= 5, `勝手に起きるもの ${JSON.stringify(c.random)}（空回りでない）`);
-  assert.ok((c.months[8] || 0) < c.years / 2, `8月（前の版の夏の育成スピン）に止まる回数 ${c.months[8]}（年 ${c.years}。予定のイベントはもうない）`);
+  // 前の版の夏の育成スピン（8月）はない。8月の予定は夏の出演交渉だけ（月と予定のキーの組は scan で1歩ずつ確かめた）
+  assert.ok(c.scheduled.summer >= c.years && c.scheduled.booking >= c.years && c.scheduled.trend >= c.years, `出演交渉の回 ${JSON.stringify(c.scheduled)}（年 ${c.years}）`);
 });
 
 test('16.1 歌手の人気・勢いは、年の中では履歴の上下の行（と発表の話題性）だけ、年をまたぐと伸び・衰えで動く。歌唱力・安定度は年の中で動かない', () => {

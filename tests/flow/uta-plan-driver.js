@@ -26,6 +26,8 @@ const AIR_THEMES = {
 };
 
 const round = (v, n) => Math.round(v * 10 ** n) / 10 ** n;
+const round6 = (v) => round(v, 6);
+const round1 = (v) => round(v, 1);
 
 const themeOf = (Dopa, id) => Dopa.config.plan.themes.find((t) => t.id === id);
 const hostOf = (Dopa, id) => Dopa.config.plan.hosts.find((h) => h.id === id);
@@ -74,6 +76,27 @@ function expectedOdds(Dopa, themeId, singer, rowKey, tierKey) {
   return { prob: round(Math.min(PROB_MAX, prob), 6), value: round(value, 1) };
 }
 
+// 今年の流行りに合うか（企画書16.12。view の trend.who：曲のジャンルか、強く届く世代）。届き方は view の歌手の reach、「強く」の線は config
+function fitsTrend(Dopa, trend, singer) {
+  const { genres, gens } = trend.who;
+  if (genres) return genres.includes(singer.genre);
+  const keys = Dopa.config.generations.map((g) => g.key);
+  return gens.some((g) => singer.reach[keys.indexOf(g)] >= Dopa.config.show.fatigue.strongAt);
+}
+
+// 8月の1位と9月の流行りを掛けた札の数（企画書16.12「1位は当たりの確率2倍」「流行りに合えば上乗せ2倍」「『当たりなし』になる企画の年も、フェス1位と
+// 流行りに合う人は当たりが戻る」）。企画の決まりを入れた数（expectedOdds）に掛け合わせる。当たりなしにされた札は、段の元の数に戻してから掛ける。
+// view は出演交渉を開いているときの view（booking.round・booking.eye.fest・trend を読む）
+function seasonOdds(Dopa, themeId, singer, rowKey, tierKey, view) {
+  const want = expectedOdds(Dopa, themeId, singer, rowKey, tierKey);
+  const round = view.booking.round;
+  const first = round === 'summer' && view.booking.eye.fest[0].singerId === singer.id;
+  const fit = round === 'trend' && fitsTrend(Dopa, view.trend, singer);
+  if (!first && !fit) return want;
+  const base = want.prob > 0 ? want : BASE[tierKey];
+  return { prob: round6(Math.min(PROB_MAX, base.prob * (first ? 2 : 1))), value: round1(base.value * (fit ? 2 : 1)) };
+}
+
 // 16.9「裏番組：当たった歌手の時間は取られない」：裏がドラマ一挙放送（r3。21時まで、全世代）の年は、当たった歌手の時間は、ほかの歌手なら取られる分
 // （%ポイント。世代の重みの合計 × drain。世代の取りこぼしの係数の前）だけ高いまま。戻り：当たりの歌手と当たっていない歌手の差に足る分
 function hitKeepsUra(Dopa, rivalKey, minute) {
@@ -100,4 +123,4 @@ function closePlan(E, s, themeId, hostId) {
 
 const offeredThemes = (E, s) => Array.from(E.view(s).plan.themes, (t) => t.id);
 
-module.exports = { BASE, PROB_MAX, ROW_KEYS, THEME_IDS, WHO_IDS, AIR_THEMES, round, themeOf, hostOf, ruleOf, whoOf, fits, expectedOdds, hitKeepsUra, closePlan, offeredThemes };
+module.exports = { BASE, PROB_MAX, ROW_KEYS, THEME_IDS, WHO_IDS, AIR_THEMES, round, themeOf, hostOf, ruleOf, whoOf, fits, expectedOdds, fitsTrend, seasonOdds, hitKeepsUra, closePlan, offeredThemes };

@@ -31,6 +31,11 @@
 //   回506b（T-718・T-719。企画書16.8「歌手選びは1枠3人まで」）で変えたのは booking と offer の行だけ。歌手の一覧・枠を押してから歌手を押す画面・
 //     「この条件で打診する」がなくなり、行ごとの3枚の札から選ぶ形になったので、数え方を「札1・列1・主ボタン1（提示を変えるなら くわしく1＋提示1＋閉じる1）」に書き直した。
 //     16.8 より前の dist は、この版の式では数えられない（回506b より前の式 `git show 20f0650:docs/qa/tap-count.tpl.js` で数える）。
+//   T-740（企画書16.12・D-093）：出演交渉が5月・8月・9月の3回になったので「8月・9月の回」の行を足した（押した数で数える。ほかの行は変えていない）。
+//     16.12 で列の見出し（本命・対抗・大穴）がなくなったので、下の booking の行の「列」は 0（手で決める通し方は札だけの最少）。選んだ札をもう一度押すと
+//     「くわしく」が開くので（D-094 (f5)）、札を外すのは「札1＋この枠を空ける1」の2タップ。打診の画面は行の札がおすすめで選ばれて開き、主ボタンは行の全部に
+//     まとめて頼むので、手で決める打診は「AI の選びとちがう行の札1」＋主ボタン（断られて残ればもう1回）。16.12 より前の dist は、この版の式では数えられない
+//     （直前の式は `git show fcf78e0:docs/qa/tap-count.tpl.js`）。
 //   数える：本物のボタンを click() した1回が1タップ。2回押し（data-confirm）は2タップ。
 //   | 画面 | 操作 | タップ |
 //   | budget | 「回す」1。回したあとは知らせだけの画面（0。下の注） | 1 |
@@ -39,6 +44,7 @@
 //   | news | 「代わりのスポンサーを探す」1（押すとき）、「決めて先へ」1。好調は知らせだけの画面（0。下の注） | 0〜2 |
 //   | offer | 秋の打診（T-719。16.8）：札を押して選ぶ1（1行に1人。何組でも）、主ボタン「選んだ○組に頼む」1（返事は札の場所で順に回る。待つのは0）。相場どおりでない提示は、その札の「くわしく」1＋提示1＋閉じる1（「くわしく」がもうその歌手なら札は押さなくてよい＝提示を押すと選んだことになる）。おまかせは「おまかせで残りを埋める」1。そろったあとは知らせだけの画面（0。下の注） | 組数＋回数（おまかせは 1） |
 //   | booking | 春の出演交渉（T-718。16.8）：おまかせは開いたときのおすすめのまま主ボタン「声をかけて回す」1。手で決める：列の見出し（本命・対抗・大穴）1回1、札1回1（押すと選ぶ／外す／満杯の行は入れ替え）を、AI の選び方になる最少の数だけ、主ボタン1。2回押し（data-confirm）は2。スロットの結果は知らせだけの画面（0。下の注。飛ばさず・押さない） | おまかせ 1（手で決めるは 1 ＋ 列 ＋ 札） |
+//   | booking（8月・9月の回） | 8月（はじめの2組）・9月（イベント枠）の出演交渉（16.12。T-740）：**押した数で数える**。おまかせは主ボタン「声をかけて回す」1。手で決めるは、札1回1（外すのは札1＋「この枠を空ける」1）＋主ボタン1。2回押し（data-confirm）は2。スロットの結果は知らせだけの画面（0） | おまかせは1回につき 1 |
 //   | stage | 演出ごとに選ぶ1（選び外しも1）、「決めて先へ」1 | 1 ＋ 演出の数 |
 //   | guest | 「呼ぶ」1、または「見送る」1（どちらも1タップで閉じる） | 1 |
 //   | cut | 削り方を1つずつ選ぶ1（手で決める）、または「おまかせで削る 1」（おまかせ。D-072 (k3)）。0以上に戻ったら知らせだけの画面（0。下の注） | 削った数（おまかせは 1） |
@@ -71,11 +77,11 @@
 //   train       （前の版を数えるときだけ。16.1 で画面はない）.tr-row[data-singer="<id>"]（aria-pressed で選んでいるか）、主ボタン
 //   sponsor     [data-sponsor="<id>"]
 //   news        [data-search]
-//   offer       .offer[data-mode="list|spin"]、[data-row="<行>"]、札 [data-singer="<id>"]（押すと選ぶ）、主ボタン（何も選んでいなければ [data-auto] も付く）、「くわしく」.bk-more[data-info]、
-//               シートの .of-feebtn[data-fee="<key>"] と [data-close]
+//   offer       .screen.offer[data-mode="list|spin"]、[data-row="<行>"]、札 [data-singer="<id>"]（aria-pressed。選んだ札を押すと「くわしく」＝札の data-info）、
+//               主ボタン（おすすめのままなら [data-auto] も付く）、シートの .of-feebtn[data-fee="<key>"] と [data-close]
 //   cut（T-620） [data-auto]（おまかせで削る。.ct-auto）
-//   booking（T-718） #app[data-screen="booking"][data-stage="pick|spun"]、.screen.booking[data-spin="run|done"]、[data-row="<行>"]、札 [data-singer="<id>"]（aria-pressed）、
-//               列の見出し [data-tier-all="<段>"]、主ボタン [data-primary]
+//   booking（T-718・T-737） #app[data-screen="booking"][data-stage="pick|spun"][data-round]、.screen.booking[data-spin="run|done"]、[data-row="<行>"]、
+//               札 [data-singer="<id>"]（aria-pressed。選んだ札を押すと「くわしく」）、「くわしく」の中の [data-empty="<id>"]（この枠を空ける）、主ボタン [data-primary]
 //   stage       [data-stage="<id>"]
 //   guest       [data-invite]、主ボタン（見送る）
 //   cut         [data-cut="<id>"]
@@ -205,24 +211,25 @@
     throw new Error(sc + ' で主ボタンが押せない');
   };
 
-  // 出演交渉の手で決める通し方（PO の判断 (b14)・D-075。回506b）：AI の選び方（行ごとの札）を、札と列の見出しの最少のタップで画面に出す。
-  // 最少の求め方：列の見出し（pickTier）は全部の行を選び直すので、使うなら最初に1回（前の操作は上書きされる）。そのあと行ごとに札の押し方を幅優先で探す
-  // （札を押しても、ほかの行は変わらない＝1人は1行だけ）。4通り（列を使わない／本命／対抗／大穴）のうち、合計がいちばん少ないもの
-  let bkClosed = 0; let bkChanged = 0; let bkSame = 0; let bkCol = 0; let bkPending = null;
+  // 出演交渉の手で決める通し方（PO の判断 (b14)・D-075。回506b。T-740 で札だけに）：AI の選び方（行ごとの札）を、札を押す最少のタップで画面に出す。
+  // 最少の求め方：行ごとに、札の押し方を「タップの少ない順」に探す（選んでいない札は1タップ。選んでいる札は、押すと「くわしく」が開くので、枠を空けるまで
+  // 2タップ）。札を押しても、ほかの行は変わらない（1人は1行だけ）
+  let bkClosed = 0; let bkChanged = 0; let bkSame = 0; let bkRemoved = 0; let bkPending = null; const bkByRound = {};
   const bkList = (s) => JSON.stringify((s.bookings || []).map((b) => [b.slot, b.singerId, b.hit, b.boost]));
   const rowSet = (s, i) => s.booking.rows[i].picks.slice().sort().join();
   const rowPath = (from, i, want) => {
-    let q = [[from, []]]; const seen = {};
+    const q = [[0, from, []]]; const seen = {};
     while (q.length) {
-      const next = [];
-      for (const [x, path] of q) {
-        if (rowSet(x, i) === want) return { state: x, path };
-        const k = x.booking.rows[i].picks.join(); // 選んだ順も区別する（満杯の行の入れ替わる相手が順で決まる）
-        if (seen[k]) continue;
-        seen[k] = 1;
-        for (const c of x.booking.rows[i].cards) next.push([E.apply(x, { type: 'toggleCandidate', singerId: c.singerId }).state, path.concat(c.singerId)]);
+      q.sort((a, b) => a[0] - b[0]);
+      const [cost, x, path] = q.shift();
+      if (rowSet(x, i) === want) return { state: x, path };
+      const k = x.booking.rows[i].picks.join(); // 選んだ順も区別する（満杯の行の入れ替わる相手が順で決まる）
+      if (seen[k]) continue;
+      seen[k] = 1;
+      for (const c of x.booking.rows[i].cards) {
+        const on = x.booking.rows[i].picks.indexOf(c.singerId) >= 0;
+        q.push([cost + (on ? 2 : 1), E.apply(x, { type: 'toggleCandidate', singerId: c.singerId }).state, path.concat({ id: c.singerId, off: on })]);
       }
-      q = next;
     }
     throw new Error('行 ' + from.booking.rows[i].key + ' の札の押し方が見つからない');
   };
@@ -232,16 +239,15 @@
     while (a && a.type !== 'proceed' && guard++ < 100) { s2 = E.apply(s2, a).state; a = Dopa.sim.decide(s2, POLICY); }
     if (!a || a.type !== 'proceed') throw new Error('声がけ会議の AI が先へ進まない');
     const want = st.booking.rows.map((r, i) => rowSet(s2, i));
-    let best = null;
-    for (const tier of [null].concat(Dopa.config.booking.tiers.map((t) => t.key))) {
-      let x = tier ? E.apply(st, { type: 'pickTier', tier }).state : st; const cards = [];
-      for (let i = 0; i < want.length; i++) { const r = rowPath(x, i, want[i]); x = r.state; cards.push.apply(cards, r.path); }
-      const n = cards.length + (tier ? 1 : 0);
-      if (!best || n < best.n) best = { n, tier, cards, state: x };
-    }
+    let x = st; const presses = [];
+    for (let i = 0; i < want.length; i++) { const r = rowPath(x, i, want[i]); x = r.state; presses.push.apply(presses, r.path); }
+    const best = { state: x };
     bkChanged += want.filter((w, i) => w !== rowSet(st, i)).length;
-    if (best.tier) { bkCol++; await tap('.screen.booking [data-tier-all="' + best.tier + '"]', 'tier'); }
-    for (const id of best.cards) await tap('.screen.booking [data-singer="' + id + '"]', 'card');
+    bkByRound[st.booking.round] = (bkByRound[st.booking.round] || 0) + presses.length;
+    for (const press of presses) {
+      await tap('.screen.booking [data-singer="' + press.id + '"]', press.off ? 'card:info' : 'card');
+      if (press.off) { bkRemoved++; await tap('[data-empty="' + press.id + '"]', 'empty'); }
+    }
     const now = st.booking.rows.map((r, i) => rowSet(ui.app.state, i));
     if (JSON.stringify(now) !== JSON.stringify(want)) throw new Error('声がけ会議の選び方が AI の声がけにならない（' + JSON.stringify(now) + ' / ' + JSON.stringify(want) + '）');
     const dom = st.booking.rows.map((r) => $$('.screen.booking [data-row="' + r.key + '"] [data-singer][aria-pressed="true"]').map((n) => n.getAttribute('data-singer')).sort().join());
@@ -266,49 +272,52 @@
     bkSame++; bkPending = null;
   };
 
-  // 打診の手で決める通し方（回506b）：AI の頼む順を、札を選んで主ボタンで出す。AI が次に頼む歌手が、いま画面に出ている後ろの行の札で、同じ state から頼めるあいだは
-  // 1回の主ボタンにまとめる（画面は行の並びで順に頼む）。押したあとの state は、AI の操作を順に apply した state と同じでなければ NG
-  let ofAsks = 0; let ofPress = 0; let ofFee = 0; let ofFeeCard = 0;
+  // 打診の手で決める通し方（回506b。T-740）：画面は行の札がおすすめで選ばれて開き、主ボタンは空いている行の全部に、行の並びでまとめて頼む。
+  // 行ごとの AI の選び（AI の頼む順をたどって、その行にはじめに頼む歌手と提示）に、札を押す最少のタップでそろえて主ボタンを1回押す。押したあとの state は、
+  // 画面の選び（おすすめのままなら autoOffer、変えたら行の並びの打診）を apply した state と同じでなければ NG。AI が頼む順そのものとは、返事の抽選の順が違いうる
+  let ofAsks = 0; let ofPress = 0; let ofFee = 0; let ofChanged = 0;
   const offerByHand = async (st) => {
     if (!$('.screen.offer[data-mode="list"]')) throw new Error('打診の一覧でない（画面 ' + scr() + '）');
     const v0 = E.view(st).offer;
-    const rowOf = (id) => v0.rows.findIndex((r) => !r.filledBy && r.cards.some((c) => c.singerId === id && (c.state === 'free' || c.state === 'held')));
+    if (v0.canProceed) { await primary('proceed'); return; }
+    const open = v0.rows.filter((r) => !r.filledBy);
+    const rowOf = (id) => open.find((r) => r.cards.some((c) => c.singerId === id && (c.state === 'free' || c.state === 'held')));
     const offering = (x) => !!x && (x.type === 'offer' || x.type === 'offerFarewellStage');
-    let s2 = st; const list = []; let at = -1;
-    for (;;) {
+    const want = {};
+    let s2 = st;
+    for (let n = 0; n < 60 && Object.keys(want).length < open.length; n++) {
       const a = Dopa.sim.decide(s2, POLICY);
       if (!offering(a)) break;
-      const i = rowOf(a.singerId);
-      const askable = E.actions(st).some((x) => x.type === a.type && x.singerId === a.singerId && x.fee === a.fee);
-      if (i <= at || !askable) break;
-      at = i; list.push(a); s2 = E.apply(s2, a).state;
-      if (E.view(s2).offer.canProceed) break;
+      const row = rowOf(a.singerId);
+      if (row && !want[row.key]) want[row.key] = { id: a.singerId, fee: a.type === 'offer' ? a.fee : 'stage' };
+      s2 = E.apply(s2, a).state;
     }
-    if (!list.length) {
-      const a = Dopa.sim.decide(st, POLICY);
-      if (a.type === 'autoOffer') { await tap('.screen.offer [data-auto]', 'autoOffer'); s2 = E.apply(st, a).state; }
-      else if (a.type === 'proceed') { await primary('proceed'); s2 = E.apply(st, a).state; }
-      else throw new Error('式が出せない打診の操作: ' + JSON.stringify(a));
-    } else {
-      for (const a of list) {
-        const q = '.screen.offer [data-row] [data-singer="' + a.singerId + '"]';
-        const fee = a.type === 'offer' ? a.fee : 'stage';
-        if (fee === 'standard') await tap(q, 'card');
-        else {
-          const more = () => { const b = $('.screen.offer .bk-more'); return b && b.getAttribute('data-info'); };
-          if (more() !== a.singerId) { await tap(q, 'card'); ofFeeCard++; }
-          if (more() !== a.singerId) throw new Error('「くわしく」が押した札の歌手でない');
-          await tap('.screen.offer .bk-more', 'more');
-          await tap('.of-feebtn[data-fee="' + fee + '"]', 'fee');
-          await tap('.sg-sheet-wrap [data-close]', 'close');
-          ofFee++;
-        }
+    const picks = open.map((r) => ({ row: r.key, rec: r.recommended, id: (want[r.key] || {}).id || r.recommended, fee: (want[r.key] || {}).fee || 'standard' }));
+    const untouched = picks.every((p) => p.id === p.rec && p.fee === 'standard');
+    for (const p of picks) {
+      if (p.id === p.rec && p.fee === 'standard') continue;
+      ofChanged++;
+      const q = '.screen.offer [data-row="' + p.row + '"] [data-singer="' + p.id + '"]';
+      if (p.id !== p.rec) await tap(q, 'card');
+      if (p.fee !== 'standard') {
+        await tap(q, 'card:info');
+        await tap('.of-feebtn[data-fee="' + p.fee + '"]', 'fee');
+        await tap('.sg-sheet-wrap [data-close]', 'close');
+        ofFee++;
       }
-      ofAsks += list.length; ofPress++;
-      await primary('ask');
     }
-    if (JSON.stringify(ui.app.state) !== JSON.stringify(s2)) throw new Error('打診の結果が AI の操作（' + JSON.stringify(list) + '）を apply した state と違う');
-    if (trace && st.year === 1) list.slice(1).forEach((a) => trace.dec.push('offer:' + a.type + ' ' + a.singerId + ' ' + (a.fee || '') + '（同じ回）'));
+    let after = st;
+    if (untouched) after = E.apply(st, { type: 'autoOffer' }).state;
+    else {
+      for (const p of picks) {
+        const a = E.actions(after).find((x) => x.singerId === p.id && (p.fee === 'stage' ? x.type === 'offerFarewellStage' : x.type === 'offer' && x.fee === p.fee));
+        if (a) { after = E.apply(after, a).state; ofAsks++; }
+      }
+    }
+    ofPress++;
+    await primary('ask');
+    if (JSON.stringify(ui.app.state) !== JSON.stringify(after)) throw new Error('打診の結果が、画面の選び（' + JSON.stringify(picks) + '）を apply した state と違う');
+    if (trace && st.year === 1) trace.dec.push('offer:' + picks.map((p) => p.id + (p.id === p.rec ? '' : '（変えた）')).join(','));
   };
 
   const noticeTaps = []; // 年をまたいだ知らせのある4月1日（押さずに進めた）の年
@@ -426,10 +435,10 @@
   lines.push('起きたイベントの年（数えた ' + n + ' 年のうち）：' + (Object.keys(evCount).sort().map((k) => k + ' ' + evCount[k]).join('　') || 'なし'));
   lines.push('何も起きない年（guest・news・cut・trouble がない年）：' + plain.length + ' 年・1年あたり ' + plainMean.toFixed(1) + (plain.length ? '（分布 ' + JSON.stringify(plain.reduce((o, y) => { bump(o, y.taps, 1); return o; }, {})) + '）' : ''));
   lines.push('知らせだけの画面を押さずに戻した回数（画面ごと。0タップ）：' + (Object.keys(holdBy).sort().map((k) => k + ' ' + holdBy[k]).join('　') || 'なし'));
-  if (MODE !== 'auto') lines.push('声がけ会議（手で決める）：閉じた ' + bkClosed + ' 回・閉じたときの声がけが ' + POLICY + ' の AI と同じ ' + bkSame + ' 回・開いたときの選択から変えた行 1回あたり ' + (bkClosed ? (bkChanged / bkClosed).toFixed(2) : '-') + '・列の見出しを使った ' + bkCol + ' 回');
-  if (MODE !== 'auto') lines.push('打診（手で決める）：頼んだ ' + ofAsks + ' 組を主ボタン ' + ofPress + ' 回・提示を変えた ' + ofFee + ' 組（札も押した ' + ofFeeCard + '）。参考：1組ずつ頼むと 1年あたり +' + ((ofAsks - ofPress) / n).toFixed(2) + ' タップ');
+  if (MODE !== 'auto') lines.push('声がけ会議（手で決める）：閉じた ' + bkClosed + ' 回・閉じたときの声がけが ' + POLICY + ' の AI と同じ ' + bkSame + ' 回・開いたときの選択から変えた行 1回あたり ' + (bkClosed ? (bkChanged / bkClosed).toFixed(2) : '-') + '・札を押した回ごとの合計 ' + JSON.stringify(bkByRound) + '・枠を空けた ' + bkRemoved + ' 回');
+  if (MODE !== 'auto') lines.push('打診（手で決める）：主ボタン ' + ofPress + ' 回・変えた行 ' + ofChanged + '（提示を変えた ' + ofFee + '）');
   lines.push('年をまたぐ知らせのある4月1日（押さずに進めた。0タップ）：2年目以降の年の始め ' + startedYears + ' 回のうち ' + noticeTaps.length + ' 回');
-  lines.push('集計用 ' + JSON.stringify({ mode: MODE, years: n, taps: total, offer: { asks: ofAsks, press: ofPress, fee: ofFee }, bookingColumn: bkCol, bookingClosed: bkClosed, min, max, screens, ops, plainYears: plain.length, plainTaps: plain.reduce((a, y) => a + y.taps, 0), startedYears, notices: noticeTaps.length, holds: holdBy, events: evCount, aiSwapTaps: aiSwap }));
+  lines.push('集計用 ' + JSON.stringify({ mode: MODE, years: n, taps: total, offer: { asks: ofAsks, press: ofPress, fee: ofFee, changed: ofChanged }, bookingRemoved: bkRemoved, bookingClosed: bkClosed, min, max, screens, ops, plainYears: plain.length, plainTaps: plain.reduce((a, y) => a + y.taps, 0), startedYears, notices: noticeTaps.length, holds: holdBy, events: evCount, aiSwapTaps: aiSwap }));
   lines.push('タップ: ' + MODE + ' 1年あたり 平均 ' + mean.toFixed(1) + '（' + n + ' 年）');
   return { ok: !fails.length, text: lines.join('\n') };
 })()

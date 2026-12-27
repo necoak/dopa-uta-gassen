@@ -5,9 +5,10 @@
 //
 //   (1) 結果を見てから判定する条件がない。翌年の予算は条件で減らない
 //   (2) 契約の前に縛りと指名が見える。指名は業種に合う歌手から、ギャラが高め・安定度が低めに寄せて決まる
-//   (3) 声がけ会議を開いたとき、指名の歌手が求められた枠に入っている
+//   (3) 指名を出すのは1社だけで、8月の出演交渉（はじめの2組）を開いたときに指名の歌手が選ばれている。5月・9月の札には出ない（16.12・D-094 (f2)）
 //   (4) 禁止の演出は選べない
-//   (5) 4つの場面（声がけの確定・声がけの取り消し・発表の確定・曲順の確定）で、破ったらその場で撤退して協賛の額が減る。押す前の見込み＝押したあと。0を割ればケチ進行
+//   (5) 3つの場面（8月の出演交渉の確定・声がけの取り消し・発表の確定）で、破ったらその場で撤退して協賛の額が減る。押す前の見込み＝押したあと。0を割ればケチ進行。
+//       指名は曲順の枠を問わないので、曲順の確定では降りない（16.12・D-094。前は曲順の確定も場面の1つ：トリか大トリの指名があった）
 //   (6) 二重に引かない。撤退した社の縛りは消える
 //   (7) プレイヤーのせいでないとき（活動自粛・降板・引退）は、破ったことにしない
 //   (8) おすすめのまま進めると、指名は守られる
@@ -49,6 +50,23 @@ function contract(E, state, want) {
   for (const o of E.view(s).sponsor.options) if (o.picked && !want.includes(o.id)) s = apply(E, s, { type: 'toggleSponsor', sponsor: o.id }).state;
   for (const o of E.view(s).sponsor.options) if (!o.picked && want.includes(o.id)) s = apply(E, s, { type: 'toggleSponsor', sponsor: o.id }).state;
   assert.deepEqual(plain(E.view(s).sponsor.options).filter((o) => o.picked).map((o) => o.id).sort(), want.slice().sort(), '契約の組がそろわない');
+  return s;
+}
+
+// 指名を出すのはこの1社だけ（企画書16.12・D-094：「指名を出すのは1社だけ（ひかり自動車）で、ミナト飲料は出演の要求だけ」）
+const PACT = 's2';
+
+// 出演交渉の回 round（booking＝5月・summer＝8月・trend＝9月）を開いたところまで、主ボタンで進める
+function toRound(E, state, round, want, onStep) {
+  let s = state;
+  for (let n = 0; !(s.phase === 'booking' && s.booking.round === round && s.booking.stage === 'pick'); n += 1) {
+    assert.ok(n <= D.STEP_CAP, `${round} の回に着かない（今 ${s.phase}・${s.year}年目）`);
+    if (s.phase === 'sponsor' && want) s = contract(E, s, want);
+    const a = stepAction(E, s);
+    const r = apply(E, s, a);
+    if (onStep) onStep(s, a, r);
+    s = r.state;
+  }
   return s;
 }
 
@@ -148,9 +166,9 @@ test('15.6 結果を見てから判定する条件はない：本番の平均が
 
 test('15.6 契約の前に、各社の縛りと指名の歌手の名前が見え、契約したあとも同じ。指名は別々の歌手で、契約しなかった社の指名は残らない', () => {
   const x = load();
-  const slotsOf = Object.fromEntries(x.Dopa.config.booking.slots.map((q) => [q.key, q.label]));
   let seen = 0;
-  for (let seed = 1; seed <= 40; seed += 1) {
+  // 指名が1社になったので（16.12）、同じ下限（60）に届くようにシードを 40 → 80 に広げた
+  for (let seed = 1; seed <= 80; seed += 1) {
     const s = go(x.E, x.E.create({ seed }), 'sponsor');
     const options = optionsOf(x.E, s);
     assert.ok(options.length >= 4);
@@ -160,15 +178,11 @@ test('15.6 契約の前に、各社の縛りと指名の歌手の名前が見え
       assert.ok(o.binds.every((b) => KINDS.includes(b.key) && b.text), `${o.name}：3種類でないか、文がない`);
       const nom = o.binds.find((b) => b.key === 'nominate');
       assert.equal(!!nom, !!o.nominee, `${o.name}：指名の縛りと指名の歌手がそろっていない`);
+      assert.equal(!!nom, o.id === PACT, `${o.name}：指名を出すのは ${PACT}（ひかり自動車）だけ（16.12）`);
       if (!o.nominee) continue;
       nominees.push(o.nominee.singerId);
       assert.ok(nom.text.includes(nameIn(x.E, s, o.nominee.singerId)), `seed ${seed} ${o.name}：指名の歌手の名前が文にない（${nom.text}）`);
-      if (o.nominee.slot) {
-        assert.ok(['tori', 'ootori'].includes(o.nominee.slot), '曲順の要求はトリか大トリ');
-        assert.ok(nom.text.includes(slotsOf[o.nominee.slot]), `${nom.text}：枠の名前がない`);
-        // 「ゴリ押しと組みで、協賛のいちばん大きいスポンサーに付ける」
-        assert.equal(o.add, Math.max(...options.map((q) => q.add)), `${o.name}：曲順の要求が、協賛のいちばん大きい社でない`);
-      }
+      assert.ok(!o.nominee.slot, `${o.name}：指名が曲順の枠を求めている（16.12 で、はじめの2組の枠に寄せた）`);
       seen += 1;
     }
     assert.equal(new Set(nominees).size, nominees.length, `seed ${seed}：同じ歌手を2社が指名した`);
@@ -187,7 +201,8 @@ test('15.6 指名の歌手は業種に合いそうな歌手から抽選で、ギ
   const x = load();
   const { E, Dopa } = x;
   const sum = { n: 0, fee: 0, poolFee: 0, stab: 0, poolStab: 0 };
-  for (let seed = 1; seed <= 300; seed += 1) {
+  // 指名が1社になったので（16.12）、同じ下限（500）に届くようにシードを 300 → 600 に広げた
+  for (let seed = 1; seed <= 600; seed += 1) {
     const s = go(E, E.create({ seed }), 'sponsor');
     const singers = plain(E.view(s).singers);
     for (const o of optionsOf(E, s)) {
@@ -212,39 +227,46 @@ test('15.6 指名の歌手は業種に合いそうな歌手から抽選で、ギ
 // (3) 声がけ会議を開いたとき
 // ---------------------------------------------------------------------------
 
-test('16.6 声がけ会議を開くと、指名の歌手がその枠に入っている（予算が足りない年でも）。そのまま主ボタンで、どの会社も降りない', () => {
+test('16.6・16.12 指名の歌手は8月の出演交渉（はじめの2組）を開くと選ばれている（予算が足りない年でも）。そのまま主ボタンで、どの会社も降りない。5月・9月の札には出ない', () => {
   const x = load();
   const { E } = x;
-  const seen = { tori: 0, ootori: 0, free: 0, poor: 0 };
-  const check = (s, label) => {
-    const v = E.view(s).booking;
-    for (const b of bindsOf(E, s).filter((q) => q.key === 'nominate' && !q.off)) {
-      const at = v.slots.filter((q) => q.singerId === b.singerId);
-      assert.equal(at.length, 1, `${label}：指名の歌手が枠にいない`);
-      if (b.slot) assert.equal(at[0].key, b.slot, `${label}：指名の枠と違う`);
-      assert.equal(at[0].nominatedBy, b.sponsorId);
-      seen[b.slot || 'free'] += 1;
-    }
-    assert.deepEqual(plain(v.breaks), [], `${label}：開いたままで破っている`);
-    assert.equal(E.actions(s)[0].type, 'proceed');
-  };
+  const seen = { summer: 0, others: 0, poor: 0 };
+  const nominees = (s) => bindsOf(E, s).filter((q) => q.key === 'nominate' && !q.off);
   for (let seed = 1; seed <= 60; seed += 1) {
-    const want = [['s1', 's2'], ['s1'], ['s2'], ['s2', 's4'], ['s1', 's3']][seed % 5];
+    const want = [['s1', 's2'], ['s2', 's3'], ['s2'], ['s2', 's4'], ['s1', 's3']][seed % 5];
     let s = E.create({ seed });
     for (let year = 1; year <= 3; year += 1) {
-      s = go(E, s, 'sponsor', want);
-      s = apply(E, contract(E, s, want), { type: 'proceed' }).state;
-      // 足場：声がけ会議を開く前に、残りをほぼ0にする年も作る
-      if (seed % 7 === 0) { s = withLeft(E, s, 0.1); seen.poor += 1; }
-      s = go(E, s, 'booking');
-      check(s, `seed ${seed} ${year}年目`);
-      assert.equal(byType(P.closeBooking(E, s).events, 'sponsorBroken').length, 0);
+      const label = `seed ${seed} ${year}年目`;
+      for (const round of ['booking', 'summer', 'trend']) {
+        // 足場：8月の回を開く前に、残りをほぼ0にする年も作る
+        if (round === 'summer' && seed % 7 === 0) { s = withLeft(E, s, 0.1); seen.poor += 1; }
+        s = toRound(E, s, round, want);
+        const v = E.view(s).booking;
+        assert.equal(E.actions(s)[0].type, 'proceed');
+        const ids = P.bookingCards(E, s).map((c) => c.singerId);
+        for (const b of nominees(s)) {
+          if (round === 'summer') {
+            const at = P.pickedSlots(E, s).filter((q) => q.singerId === b.singerId);
+            assert.equal(at.length, 1, `${label}：指名の歌手が、開いたときに選ばれていない`);
+            assert.ok(at[0].key === 'opener1' || at[0].key === 'opener2', `${label}：指名の歌手の枠がはじめの2組でない（${at[0].key}）`);
+            assert.equal(P.bookingCard(E, s, b.singerId).pact.sponsorId, b.sponsorId);
+            assert.deepEqual(plain(v.breaks), [], `${label}：開いたままで破っている`);
+            seen.summer += 1;
+          } else {
+            assert.ok(!ids.includes(b.singerId), `${label}：${round} の回の札に指名の歌手がいる`);
+            seen.others += 1;
+          }
+        }
+        const r = P.closeBooking(E, s);
+        assert.equal(byType(r.events, 'sponsorBroken').length, 0, `${label} ${round}：おすすめのまま閉じて降りた`);
+        s = r.state;
+      }
       s = go(E, s, 'result', want);
       if (!E.actions(s).some((a) => a.type === 'nextYear')) break;
       s = apply(E, s, { type: 'nextYear' }).state;
     }
   }
-  assert.ok(seen.tori >= 20 && seen.ootori >= 20 && seen.free >= 40 && seen.poor >= 8, JSON.stringify(seen));
+  assert.ok(seen.summer >= 40 && seen.others >= 80 && seen.poor >= 8, JSON.stringify(seen));
 });
 
 // ---------------------------------------------------------------------------
@@ -317,39 +339,41 @@ function mustCut(x, state, label) {
 
 // 4つの場面の作り方：{ 契約する社, 操作の直前の state を作る }。poor は残りを少なくして、撤退で0を割る足場
 const SCENES = {
-  // ①指名の歌手の札を外す（16.8「もう一度押すと空き」）。指名の行で別の人に入れ替えるのも
+  // ①8月の回で指名の歌手の札を外す（16.8「もう一度押すと空き」）。指名の行で別の人に入れ替えるのも
   bookingClear(x, seed) {
     const E = x.E;
-    let s = go(E, E.create({ seed }), 'booking', ['s1']);
-    const b = bindsOf(E, s).find((q) => q.key === 'nominate');
+    let s = toRound(E, E.create({ seed }), 'summer', [PACT]);
+    const b = bindsOf(E, s).find((q) => q.key === 'nominate' && !q.off);
+    if (!b) return null;
     assert.ok(P.bookingCard(E, s, b.singerId).picked, `seed ${seed}：指名の歌手が選ばれて開いていない`);
     s = P.toggle(E, s, b.singerId);
-    return { s, sponsorId: 's1', action: { type: 'proceed' } };
+    return { s, sponsorId: PACT, action: { type: 'proceed' } };
   },
   bookingSwap(x, seed) {
     const E = x.E;
-    let s = go(E, E.create({ seed }), 'booking', ['s1']);
-    const b = bindsOf(E, s).find((q) => q.key === 'nominate');
+    let s = toRound(E, E.create({ seed }), 'summer', [PACT]);
+    const b = bindsOf(E, s).find((q) => q.key === 'nominate' && !q.off);
+    if (!b) return null;
     const card = P.bookingCard(E, s, b.singerId);
-    const other = P.bookingCards(E, s).find((c) => c.row === card.row && c.singerId !== b.singerId);
+    const other = P.bookingCards(E, s).find((c) => c.row === card.row && c.singerId !== b.singerId && !c.picked);
     if (!other) return null; // 指名の行に、指名の歌手だけの年（顔ぶれが足りない年）
     s = P.toggle(E, s, other.singerId);
     if (P.bookingCard(E, s, b.singerId).picked) s = P.toggle(E, s, b.singerId); // 2組選ぶ行は、指名を外してから
-    return { s, sponsorId: 's1', action: { type: 'proceed' } };
+    return { s, sponsorId: PACT, action: { type: 'proceed' } };
   },
   // ②打診で指名の歌手の声がけを取り消す
   release(x, seed) {
     const E = x.E;
-    const s = go(E, E.create({ seed }), 'offer', ['s2']);
-    const b = bindsOf(E, s).find((q) => q.key === 'nominate');
-    return { s, sponsorId: 's2', action: { type: 'releaseBooking', singerId: b.singerId } };
+    const s = go(E, E.create({ seed }), 'offer', [PACT]);
+    const b = bindsOf(E, s).find((q) => q.key === 'nominate' && !q.off);
+    if (!b) return null;
+    return { s, sponsorId: PACT, action: { type: 'releaseBooking', singerId: b.singerId } };
   },
   // ③出演の要求（演歌・歌謡曲）が足りないまま発表する
   announce(x, seed) {
     const E = x.E;
     let s = go(E, E.create({ seed }), 'booking', ['s4']);
-    s = P.closeBooking(E, P.clearPicks(E, s)).state;
-    s = go(E, s, 'offer');
+    s = P.toOffer(E, s, { pick: (t) => P.clearPicks(E, t) }).state; // 3回とも空ける
     const bind = bindsOf(E, s).find((q) => q.key === 'castCount');
     for (let n = 0; !E.actions(s).some((a) => a.type === 'proceed'); n += 1) {
       assert.ok(n < 500);
@@ -363,20 +387,6 @@ const SCENES = {
     const count = E.view(s).singers.filter((q) => (q.cast || q.dropped || q.suspended || q.retireAway) && bind.genres.includes(q.genre)).length;
     if (count >= bind.value) return null; // 当てはまらない歌手だけではそろわなかった年
     return { s, sponsorId: 's4', action: { type: 'proceed' } };
-  },
-  // ④指名の歌手を、求められた枠から曲順で動かす
-  order(x, seed) {
-    const E = x.E;
-    let s = go(E, E.create({ seed }), 'order', ['s1']);
-    const b = bindsOf(E, s).find((q) => q.key === 'nominate' && !q.off);
-    if (!b) return null;
-    const slots = E.view(s).order.slots;
-    const at = slots.findIndex((q) => q.singerId === b.singerId);
-    const n = slots.length;
-    assert.equal(at, b.slot === 'ootori' ? n - 1 : n - 2, `seed ${seed}：最初の曲順で指名の枠にいない`);
-    assert.deepEqual(plain(E.view(s).order.breaks), []);
-    s = apply(E, s, { type: 'swap', a: 2, b: at }).state;
-    return { s, sponsorId: 's1', action: { type: 'proceed' } };
   },
 };
 
@@ -418,25 +428,48 @@ for (const [name, make] of Object.entries(SCENES)) {
   });
 }
 
+// 前の場面④（指名の歌手を曲順で枠から動かすと降りる）の代わり：指名は曲順の枠を問わない（16.12・D-094。指名は8月の出演交渉で声をかければ果たせる）
+test('16.12 指名の歌手を曲順のどこへ動かしても、指名では降りない（曲順の画面の見込みにも出ない）', () => {
+  const x = load(scaffold.quiet);
+  const { E } = x;
+  let n = 0;
+  for (let seed = 1; seed <= 12; seed += 1) {
+    const s = go(E, E.create({ seed }), 'order', [PACT]);
+    const b = bindsOf(E, s).find((q) => q.key === 'nominate' && !q.off);
+    if (!b) continue;
+    const at = E.view(s).order.slots.findIndex((q) => q.singerId === b.singerId);
+    assert.ok(at >= 0, `seed ${seed}：指名の歌手が出場者にいない`);
+    for (let to = 0; to < E.view(s).order.slots.length; to += 1) {
+      if (to === at) continue;
+      const t = apply(E, s, { type: 'swap', a: Math.min(at, to), b: Math.max(at, to) }).state;
+      assert.deepEqual(plain(E.view(t).order.breaks), [], `seed ${seed}：${to + 1}番目に動かすと降りる見込みが出る`);
+      const r = apply(E, t, { type: 'proceed' });
+      assert.equal(byType(r.events, 'sponsorBroken').length, 0, `seed ${seed}：${to + 1}番目に動かして降りた`);
+      n += 1;
+    }
+  }
+  assert.ok(n >= 60, `${n}`);
+});
+
 // ---------------------------------------------------------------------------
 // (6) 二重に引かない・撤退した社の縛りは消える
 // ---------------------------------------------------------------------------
 
-test('15.6 撤退した社の縛りは消える：声がけで降りた社は、出演の要求でもう一度は引かれず、禁止していた演出も選べるようになる', () => {
+test('15.6 撤退した社の縛りは消える：8月の出演交渉で降りた社は、もう一度は引かれず、禁止していた演出も選べるようになる。翌年に撤退の記録は残らない', () => {
   const x = load(scaffold.quiet);
   const { E } = x;
   let n = 0;
   for (let seed = 1; seed <= 20; seed += 1) {
-    let s = go(E, E.create({ seed }), 'booking', ['s1', 's2']);
+    let s = toRound(E, E.create({ seed }), 'summer', ['s1', PACT]);
     const r = P.closeBooking(E, P.clearPicks(E, s));
-    assert.deepEqual(plain(byType(r.events, 'sponsorBroken')).map((b) => b.sponsorId).sort(), ['s1', 's2'], `seed ${seed}`);
-    s = go(E, r.state, 'stage', null, (before, a, q) => assert.equal(byType(q.events, 'sponsorBroken').length, 0));
-    const fire = x.Dopa.config.sponsor.options.find((o) => o.id === 's2').binds.find((b) => b.key === 'stageBan').stage;
+    assert.deepEqual(plain(byType(r.events, 'sponsorBroken')).map((b) => b.sponsorId), [PACT], `seed ${seed}`);
+    s = go(E, r.state, 'stage', null, (before, a, q) => assert.equal(byType(q.events, 'sponsorBroken').length, 0, `seed ${seed} ${before.phase}：撤退のあとにまた降りた`));
+    const fire = x.Dopa.config.sponsor.options.find((o) => o.id === PACT).binds.find((b) => b.key === 'stageBan').stage;
     assert.equal(E.view(s).stage.options.find((o) => o.id === fire).banned, false, `seed ${seed}：撤退した社の禁止が残っている`);
     s = go(E, s, 'result', null, (before, a, q) => assert.equal(byType(q.events, 'sponsorBroken').length, 0, `seed ${seed} ${before.phase}：撤退した社がもう一度降りた`));
     const lines = plain(E.view(s).budget.lines).filter((l) => l.key === 'broken');
-    assert.deepEqual(lines.map((l) => l.value).sort(), [-addOf(x, 's1'), -addOf(x, 's2')].sort());
-    assert.deepEqual(plain(E.view(s).result.sponsorBroken).map((b) => b.sponsorId).sort(), ['s1', 's2']);
+    assert.deepEqual(lines.map((l) => l.value), [-addOf(x, PACT)]);
+    assert.deepEqual(plain(E.view(s).result.sponsorBroken).map((b) => b.sponsorId), [PACT]);
     n += 1;
     const next = E.actions(s).find((a) => a.type === 'nextYear');
     if (next) assert.deepEqual(plain(apply(E, s, next).state.broken), [], '翌年に撤退の記録が残っている');
@@ -458,8 +491,10 @@ test('15.6・16.5 指名の歌手が活動自粛・降板・引退で来ない�
   for (const [i, configure] of cases.entries()) {
     const x = load(...configure);
     const { E } = x;
-    for (let seed = 1; seed <= 50; seed += 1) {
-      const want = [['s1', 's2'], ['s1', 's4'], ['s2', 's4']][seed % 3];
+    // 指名が1社になり、声をかけるのも8月になった（16.12）ので、指名の歌手が来なくなる場面が減った。下限はそのままに、指名のある組を多くして
+    // シードを 50 → 300 に広げた
+    for (let seed = 1; seed <= 300; seed += 1) {
+      const want = [['s1', 's2'], ['s2', 's4'], ['s1', 's4'], ['s2', 's3']][seed % 4];
       let s = E.create({ seed: seed + i * 1000 });
       for (let year = 1; year <= 3; year += 1) {
         const away = new Set();
@@ -515,13 +550,14 @@ test('16.6 おすすめのまま（主ボタン・おまかせ）で進めれば
   let years = 0;
   let nominated = 0;
   const other = [];
-  for (let seed = 1; seed <= 120; seed += 1) {
+  // 指名が1社になったので（16.12）、同じ下限（指名 200）に届くようにシードを 120 → 200 に広げた
+  for (let seed = 1; seed <= 200; seed += 1) {
     const want = pairs[seed % pairs.length];
     let s = E.create({ seed });
     for (let year = 1; year <= 3; year += 1) {
       s = go(E, s, 'result', want, (before, a, r) => {
-        // 出演交渉は2回の proceed なので、閉じた歩（bookingClosed）で1回だけ数える
-        if (byType(r.events, 'bookingClosed').length) nominated += bindsOf(E, before).filter((q) => q.key === 'nominate').length;
+        // 出演交渉は2回の proceed なので、閉じた歩（bookingClosed）で数える。指名を判定するのは8月の回だけ（16.12）
+        if (byType(r.events, 'bookingClosed').some((e) => e.round === 'summer')) nominated += bindsOf(E, before).filter((q) => q.key === 'nominate').length;
         for (const b of byType(r.events, 'sponsorBroken')) {
           assert.notEqual(b.bindKey, 'nominate', `seed ${seed} ${year}年目 ${before.phase}：おすすめのまま進めて、指名を破った`);
           other.push(b.bindKey);
@@ -542,7 +578,7 @@ test('16.6 おすすめのまま（主ボタン・おまかせ）で進めれば
 // (9) でたらめな操作
 // ---------------------------------------------------------------------------
 
-test('でたらめな操作（出演交渉の札の入れ外し・列でまとめて選ぶ・取り消し・打診・曲順の入れ替え・降板・ケチ進行）で4年遊んでも、例外・行き止まりがなく、判定は4つの場面だけで、見込みと同じ・1社1回・撤退した社の縛りは残らない', (t) => {
+test('でたらめな操作（出演交渉の札の入れ外し・取り消し・打診・曲順の入れ替え・降板・ケチ進行）で4年遊んでも、例外・行き止まりがなく、判定は3つの場面だけで、見込みと同じ・1社1回・撤退した社の縛りは残らない', (t) => {
   const x = load(scaffold.keepGoing);
   const { E } = x;
   const FORWARD = ['advance', 'spinBudget', 'proceed', 'nextYear', 'toEnding', 'finish', 'perform'];
@@ -616,7 +652,8 @@ test('でたらめな操作（出演交渉の札の入れ外し・列でまと�
     });
   }
   t.diagnostic(JSON.stringify(got));
-  assert.ok(got.booking >= 30 && got.release >= 10 && got.announce >= 10 && got.order >= 10 && got.years >= 250 && got.cutAfter >= 5 && got.two >= 3, JSON.stringify(got));
+  // 曲順の確定は、判定の場面でなくなった（16.12・D-094。前の下限：order 10以上）
+  assert.ok(got.booking >= 30 && got.release >= 10 && got.announce >= 10 && got.order === 0 && got.years >= 250 && got.cutAfter >= 5 && got.two >= 3, JSON.stringify(got));
 });
 
 // ---------------------------------------------------------------------------
@@ -628,19 +665,27 @@ test('15.5・15.6 出演の要求の「いま何組」は、打診の前でも�
   let years = 0;
   let counted = 0;
   for (let seed = 1; seed <= 40; seed += 1) {
-    const s = go(x.E, x.E.create({ seed }), 'booking', ['s3', 's4']);
-    let t = P.closeBooking(x.E, s).state;
-    if (t.phase !== 'year') continue;
-    const v = x.E.view(t);
-    const booked = v.singers.filter((q) => q.booked);
-    const rows = v.policy.binds.filter((b) => b.key === 'castCount');
-    for (const b of rows) {
-      const hit = booked.filter((q) => (!b.genres.length || b.genres.includes(q.genre)) && (!b.tiers.length || b.tiers.includes(q.tier))).length;
-      // 活動自粛になった声がけの歌手は booked から外れるが数には残る（プレイヤーのせいでない）ので、少なくとも booked の分
-      assert.ok(b.count >= hit, `seed ${seed}：声がけ ${hit} 組が当てはまるのに ${b.count} 組`);
-      counted += hit;
+    let t = go(x.E, x.E.create({ seed }), 'booking', ['s3', 's4']);
+    let rows = null; // 打診を開く直前の「いま何組」
+    let cut = false;
+    // 16.12：出演交渉は3回。回のあいだの年の進行のたびに、声がけした歌手が数に入っていることを見る
+    for (let n = 0; t.phase !== 'offer'; n += 1) {
+      assert.ok(n <= D.STEP_CAP, `seed ${seed}：打診に着かない`);
+      if (t.phase === 'cut') cut = true;
+      if (t.phase === 'year') {
+        const v = x.E.view(t);
+        const booked = v.singers.filter((q) => q.booked);
+        rows = v.policy.binds.filter((b) => b.key === 'castCount');
+        for (const b of rows) {
+          const hit = booked.filter((q) => (!b.genres.length || b.genres.includes(q.genre)) && (!b.tiers.length || b.tiers.includes(q.tier))).length;
+          // 活動自粛になった声がけの歌手は booked から外れるが数には残る（プレイヤーのせいでない）ので、少なくとも booked の分
+          assert.ok(b.count >= hit, `seed ${seed}：声がけ ${hit} 組が当てはまるのに ${b.count} 組`);
+          counted += hit;
+        }
+      }
+      t = apply(x.E, t, stepAction(x.E, t)).state;
     }
-    t = go(x.E, t, 'offer');
+    if (cut) continue;
     const after = x.E.view(t).policy.binds.filter((b) => b.key === 'castCount');
     for (const b of after) {
       const was = rows.find((q) => q.sponsorId === b.sponsorId);
