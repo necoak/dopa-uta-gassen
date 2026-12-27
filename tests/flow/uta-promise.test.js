@@ -12,6 +12,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const D = require('./uta-driver.js');
 const P = require('./uta-pick-driver.js');
+const PL = require('./uta-plan-driver.js');
 const { noBinds } = require('../helpers/engine.js');
 
 const plain = D.plain;
@@ -82,14 +83,19 @@ function fullOffer(Eng, seed) {
 }
 
 // 声がけの6枠をすべて埋めて（おすすめは予算しだいで6組とは限らない。16.2「全部埋めなくてよい」）閉じ、phase まで約束を守って進める。
-// 選ぶ6組は、行ごとの札の中から seed で変える（残りの額がいろいろになる）
+// 選ぶ6組は、行ごとの札の中から seed で変える（残りの額がいろいろになる）。16.12：出演交渉は5月（3枠）・8月（2枠）・9月（1枠）の3回
 function sixBooked(Eng, seed, phase) {
-  let s = reach(Eng, Eng.create({ seed }), 'booking');
   const rnd = D.mulberry32(seed * 101 + 5);
-  const order = new Map(P.bookingCards(Eng, s).map((c) => [c.singerId, rnd()]));
-  s = P.pickBest(Eng, s, (a, b) => order.get(a.singerId) - order.get(b.singerId));
-  assert.equal(P.pickedIds(Eng, s).length, 6, `seed ${seed}：6組そろわない`);
-  s = P.closeBooking(Eng, s).state;
+  let picked = 0;
+  const s = P.toOffer(Eng, reach(Eng, Eng.create({ seed }), 'booking'), {
+    pick: (t) => {
+      const order = new Map(P.bookingCards(Eng, t).map((c) => [c.singerId, rnd()]));
+      const u = P.pickBest(Eng, t, (a, b) => order.get(a.singerId) - order.get(b.singerId));
+      picked += P.pickedIds(Eng, u).length;
+      return u;
+    },
+  }).state;
+  assert.equal(picked, 6, `seed ${seed}：6組そろわない`);
   return reach(Eng, s, phase);
 }
 
@@ -601,8 +607,11 @@ test('16.4・16.7 声がけした歌手が急上昇しても、残りは約束�
     if (!surged.size) continue;
     const left = x.E.view(s).budget.left;
     for (const id of surged) assert.deepEqual(linesOf(x.E, s, names.get(id).name), contract.get(id), `seed ${seed}：急上昇で約束の行が変わった`);
-    const after = apply(x.E, s, { type: 'proceed' }).state;
-    assert.equal(x.E.view(after).budget.left, left, `seed ${seed}：発表で残りが動いた`);
+    const announced = apply(x.E, s, { type: 'proceed' });
+    const after = announced.state;
+    // 発表で出演の要求が足りずに会社が降りる年は、その協賛の分だけ残りが減る（15.6）。約束の残りの支払いでは動かない
+    const lost = byType(announced.events, 'sponsorBroken').reduce((a, e) => a + e.amount, 0);
+    assert.equal(x.E.view(after).budget.left, r1(left - lost), `seed ${seed}：発表で残りが動いた`);
     for (const id of surged) {
       const name = names.get(id).name;
       assert.deepEqual(linesOf(x.E, after, name).map((l) => l.value), contract.get(id).map((l) => l.value), `seed ${seed}：払った額が約束と違う`);
@@ -743,7 +752,7 @@ test('16.4・D-079 急上昇した歌手が降板したら、今年の話題の�
 // 16.2 枠の意味・イベント枠の効き目の印（D-077 (2)・D-078 (4)）
 // ---------------------------------------------------------------------------
 
-test('16.2・D-077 (2) 曲順と本番の view は、イベント枠（6番目）の位置と、そこの歌手がテーマに合う（効き目が出る）かを示し、本番の performed の印もそれと同じ', () => {
+test('16.2・16.12・D-077 (2) 曲順と本番の view は、イベント枠（6番目）の位置と、そこの歌手が今年の流行りに合う（効き目が出る）かを示し、本番の performed の印もそれと同じ', () => {
   const x = load(noTrouble);
   const seen = { fit: 0, miss: 0 };
   for (let seed = 1; seed <= 40; seed += 1) {
@@ -753,9 +762,9 @@ test('16.2・D-077 (2) 曲順と本番の view は、イベント枠（6番目�
     const to = seed % 8;
     if (to !== 5) s = apply(x.E, s, { type: 'swap', a: Math.min(to, 5), b: Math.max(to, 5) }).state;
     const v = x.E.view(s).order;
-    const fit = !!singers.get(v.slots[5].singerId).themeFit;
+    const fit = PL.fitsTrend(x.Dopa, plain(x.E.view(s).trend), singers.get(v.slots[5].singerId)); // D-094 (f4)：効き目の相手は企画でなく今年の流行り
     assert.equal(v.featureIndex, 5, `seed ${seed}`);
-    assert.equal(v.featureFit, fit, `seed ${seed}：印がテーマに合うかと違う`);
+    assert.equal(v.featureFit, fit, `seed ${seed}：印が流行りに合うかと違う`);
     let t = apply(x.E, s, { type: 'proceed' }).state;
     t = reach(x.E, t, 'show');
     assert.equal(x.E.view(t).show.featureIndex, 5);
@@ -767,24 +776,26 @@ test('16.2・D-077 (2) 曲順と本番の view は、イベント枠（6番目�
   assert.ok(seen.fit >= 5 && seen.miss >= 5, JSON.stringify(seen));
 });
 
-test('16.2・D-078 (4) 声がけの6つの枠には、枠の意味の一言がある（はじめの2組・中締め・イベント枠・トリ・大トリ）', () => {
-  // T-724（企画書16.9・docs/api.md 12.10）：字は「テーマ」でなく「企画」。合う相手のいない企画の年は、イベント枠は「番組の見せ場」
+test('16.2・16.12・D-078 (4) 声がけの6つの枠には、枠の意味の一言がある（はじめの2組・中締め・イベント枠・トリ・大トリ）。イベント枠は流行りの見せ場', () => {
+  // T-724（企画書16.9）で字は「テーマ」でなく「企画」になり、D-094 (f4)・16.12 でイベント枠の効き目の相手が企画から今年の流行りに替わった
+  // （前の期待：相手のある企画の年は「企画の見せ場」）。6つの枠は5月（3枠）・8月（2枠）・9月（1枠）の回に分かれて出る
   const { E } = D.load();
   const WHO = ['tear', 'heisei', 'next']; // 相手のある企画（16.9 の表）
   const seen = { who: 0, free: 0 };
   for (let seed = 1; seed <= 40; seed += 1) {
-    const s = reach(E, E.create({ seed }), 'booking');
-    const theme = E.view(s).policy.theme.id;
-    const hasWho = WHO.includes(theme);
-    seen[hasWho ? 'who' : 'free'] += 1;
-    const slots = E.view(s).booking.slots;
-    assert.equal(slots.length, 6);
+    const first = reach(E, E.create({ seed }), 'booking');
+    const theme = E.view(first).policy.theme.id;
+    seen[WHO.includes(theme) ? 'who' : 'free'] += 1;
+    // 全部空けて打診へ進むと、6つの枠の行が出る（view.booking.slots は 16.12 でなくなった。一言は枠の行の note）
+    const offer = P.toOffer(E, first, { pick: (s) => P.clearPicks(E, s) }).state;
+    const slots = plain(E.view(offer).offer.rows).filter((r) => r.key in P.SLOT_INDEX);
+    assert.equal(slots.length, 6, `seed ${seed}`);
     for (const q of slots) assert.ok(typeof q.note === 'string' && q.note.length >= 3, `${q.label} の一言がない`);
     const note = Object.fromEntries(slots.map((q) => [q.label, q.note]));
-    // 16.2「はじめの2組は番組の入りの視聴率の立ち上がり、中締めは前半の山、イベント枠はテーマの見せ場、トリ・大トリはいちばん見られる2組」
+    // 16.2「はじめの2組は番組の入りの視聴率の立ち上がり、中締めは前半の山、イベント枠は見せ場、トリ・大トリはいちばん見られる2組」
     assert.ok(note['はじめの1組目'].includes('立ち上がり') && note['中締め'].includes('前半の山'), JSON.stringify(note));
-    assert.ok(note['イベント枠'].includes(hasWho ? '企画の見せ場' : '番組の見せ場'), `${theme} ${note['イベント枠']}`);
-    if (!hasWho) assert.ok(!note['イベント枠'].includes('企画'), `${theme}：相手がいないのに企画の見せ場`);
+    assert.ok(note['イベント枠'].includes('番組の見せ場') && note['イベント枠'].includes('流行り'), `${theme} ${note['イベント枠']}`);
+    assert.ok(!note['イベント枠'].includes('企画'), `${theme}：イベント枠の効き目の相手は企画でない（${note['イベント枠']}）`);
     assert.ok(note['トリ'].includes('いちばん見られる') && note['大トリ'].includes('いちばん見られる'), JSON.stringify(note));
   }
   assert.ok(seen.who >= 5 && seen.free >= 5, JSON.stringify(seen));

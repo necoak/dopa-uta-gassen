@@ -126,7 +126,7 @@ function makeChecker(Dopa, E) {
               else if (e.key === 'news') stats.news += 1;
               else if (e.key === 'cut') stats.cutEntered += 1;
               else if (/train/i.test(e.key)) stats.trainOpened += 1;
-              else if (e.key in stats.scheduled) stats.scheduled[e.key] += 1;
+              else if (D.keyOf(e) in stats.scheduled) stats.scheduled[D.keyOf(e)] += 1;
             } else if (e.type === 'trainSpun') {
               ok(false, () => `${ctxName()}：育成スピンのイベント trainSpun が出た（16.1）`);
             } else if (e.type === 'offered') {

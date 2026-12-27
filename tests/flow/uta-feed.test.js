@@ -49,6 +49,16 @@ function expected(b, r, items, count) {
     }
     if (b.phase !== 'year') return want('other', [true, false]); // 取り消し・指名の知らせなど（予算か、予定のイベントで決めたこと）
     // T-722（企画書16.9・docs/api.md 12.10）：年の始めの1歩に、今年の空気と裏番組の行（主な話）
+    // T-734（企画書16.12・docs/api.md 12.12）：8月の回を開くと夏フェスの結果、9月の回を開くと今年の流行りが、その日の主な話に1行ずつ（目立たせない）
+    const season = ev('eventOpened').find((e) => e.key === 'booking' && e.detail);
+    if (season && season.detail.fest && x.text.startsWith('夏フェスの結果')) {
+      for (const f of season.detail.fest) assert.ok(x.text.includes(nameOf(f.singerId)), `夏フェスの行に ${nameOf(f.singerId)} がない：${x.text}`);
+      return want('fest', [true, false]);
+    }
+    if (season && season.detail.trend && x.text.startsWith('今年の流行り')) {
+      assert.ok(x.text.includes(Dopa.config.season.trend.kinds.find((k) => k.key === season.detail.trend).title), `流行りの行に流行りの名前がない：${x.text}`);
+      return want('trend', [true, false]);
+    }
     if (x.text.startsWith('今年の空気：')) {
       assert.equal(b.day, 0, `今年の空気の行は年の始めの1歩だけ：${x.text}`);
       const air = Dopa.config.plan.airs.find((a) => a.key === r.state.air.key);
@@ -109,7 +119,7 @@ test('主な話・小さな動き・目立たせる行が企画書15.4・16節�
       });
     }
   }
-  for (const key of ['decided', 'resolved', 'scandal', 'broken', 'daily', 'world', 'surge', 'retire', 'suspended', 'mine', 'others', 'lightTrouble', 'air']) {
+  for (const key of ['decided', 'resolved', 'scandal', 'broken', 'daily', 'world', 'surge', 'retire', 'suspended', 'mine', 'others', 'lightTrouble', 'air', 'fest', 'trend']) {
     assert.ok(count[key] > 0, `${key} が1回も出ない（確かめになっていない）`);
   }
   assert.deepEqual(bad, {});

@@ -20,21 +20,25 @@ test('16.3・16.7 声がけ料（相場の×0.3）と合計（×0.9）は、端�
   const x = load(scaffold.quiet);
   let n = 0;
   let edges = 0;
-  // 16.8 で見える額は候補の札（1年に15枚まで）の分だけになったので、見るシードを 150 → 200 に広げた（下限はそのまま）
+  // 16.8 で見える額は候補の札（1年に15枚まで）の分だけになったので、見るシードを 150 → 200 に広げた（下限はそのまま）。
+  // T-740（企画書16.12）：札は5月・8月・9月の3回に分かれて出るので、3回とも見る。額の元は、その日の相場（docs/api.md 12.12。view の歌手の fee）
   for (let seed = 1; seed <= 200; seed += 1) {
-    const s = reach(x.E, x.E.create({ seed }), 'booking');
-    const v = x.E.view(s);
-    for (const row of P.bookingCards(x.E, s)) { // 16.8：見える額は候補の札の額
-      const q = v.singers.find((y) => y.id === row.singerId);
-      if (q.trait && q.trait.key === 'soughtAfter') continue;
-      const t = tenths(q.fee);
-      assert.equal(row.deposit, up(t * 3), `seed ${seed}：相場 ${q.fee} の声がけ料 ${row.deposit}`);
-      assert.equal(tenths(row.deposit) + tenths(row.rest), tenths(up(t * 9)), `seed ${seed}：相場 ${q.fee} の合計 ${row.deposit}＋${row.rest}`);
-      if ((t * 3) % 10 === 5 || (t * 9) % 10 === 5) edges += 1;
-      n += 1;
+    let s = reach(x.E, x.E.create({ seed }), 'booking');
+    for (let round = 0; round < 3; round += 1) {
+      const v = x.E.view(s);
+      for (const row of P.bookingCards(x.E, s)) { // 16.8：見える額は候補の札の額
+        const q = v.singers.find((y) => y.id === row.singerId);
+        if (q.trait && q.trait.key === 'soughtAfter') continue;
+        const t = tenths(q.fee);
+        assert.equal(row.deposit, up(t * 3), `seed ${seed}：相場 ${q.fee} の声がけ料 ${row.deposit}`);
+        assert.equal(tenths(row.deposit) + tenths(row.rest), tenths(up(t * 9)), `seed ${seed}：相場 ${q.fee} の合計 ${row.deposit}＋${row.rest}`);
+        if ((t * 3) % 10 === 5 || (t * 9) % 10 === 5) edges += 1;
+        n += 1;
+      }
+      const after = P.closeBooking(x.E, s).state;
+      assert.equal(x.E.view(after).budget.left, v.booking.leftAfter, `seed ${seed}：見込みと確定（${v.booking.round}）`);
+      if (round < 2) s = reach(x.E, after, 'booking');
     }
-    const after = P.closeBooking(x.E, s).state;
-    assert.equal(x.E.view(after).budget.left, v.booking.leftAfter, `seed ${seed}：見込みと確定`);
   }
   assert.ok(n >= 2000 && edges >= 100, `見た歌手 ${n}・端 ${edges}`);
 });

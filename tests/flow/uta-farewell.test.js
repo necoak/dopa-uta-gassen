@@ -18,7 +18,7 @@ const P = require('./uta-pick-driver.js');
 const { D, plain, r1, EPS, byType, clone, load, scaffold, apply, stepAction, reach, isRejected } = M;
 
 const JUNE1 = D.dayIndexOf(6, 1); // D-082 (1)：宣言は6月1日から
-const BEFORE_OFFER = D.dayIndexOf(9, 4); // D-082 (1)：打診（9月5日）の前の日まで
+const BEFORE_OFFER = D.dayIndexOf(10, 9); // D-082 (1)：打診の前の日まで。打診は10月10日（企画書16.12・D-094 (f6)。前は9月5日で、9月4日まで）
 
 // ---------------------------------------------------------------------------
 // 16.5 宣言の時期・知らせ・だれが宣言するか
@@ -124,18 +124,25 @@ test('16.5・16.7 声がけしていれば95%前後でラストステージ。�
   let comes = 0;
   let away = 0;
   let filledAfterAway = 0;
-  for (let seed = 1; seed <= 500; seed += 1) {
+  // 出演交渉が3回になり（16.12）、5月より後に宣言した声がけなしの歌手は8月・9月の札に出ないので、同じ下限（500）に届くようにシードを 500 → 600 に広げた
+  for (let seed = 1; seed <= 600; seed += 1) {
     let s = M.yearStart(x.E, seed, 2);
     if (!s) continue;
     s = reach(x.E, s, 'booking');
     s = M.bookHinted(x.E, s, seed);
-    const booked = x.E.view(s).booking.slots.filter((q) => q.singerId).map((q) => q.singerId);
-    s = apply(x.E, s, { type: 'proceed' }).state;
+    // T-740（企画書16.12）：声がけは5月・8月・9月の3回。閉じるたびに（bookingClosed の picks を）声がけの歌手に足して、3回の誰の宣言も見る
+    const booked = [];
+    const first = apply(x.E, s, { type: 'proceed' });
+    s = first.state;
+    for (const e of byType(first.events, 'bookingClosed')) booked.push(...e.picks.map((p) => p.singerId));
     const gone = [];
     const stay = [];
     for (let n = 0; s.phase !== 'offer'; n += 1) {
       assert.ok(n < D.STEP_CAP);
+      // 8月・9月の回でも、札にいるうわさの歌手に声をかける
+      if (s.phase === 'booking' && s.booking.stage === 'pick') s = M.bookHinted(x.E, s, seed);
       const r = apply(x.E, s, stepAction(x.E, s));
+      for (const e of byType(r.events, 'bookingClosed')) booked.push(...e.picks.map((p) => p.singerId));
       const said = byType(r.events, 'retireAnnounced').filter((e) => booked.includes(e.singerId));
       if (said.length) {
         let back = 0;
@@ -415,8 +422,10 @@ test('16.5・16.7 大トリのしわ寄せ：受けてもらった引退の歌�
     assert.equal(adj.cost, r.displaces.cost, `seed ${seed}：調整費が頼む前に見えた額と違う`);
     assert.ok(adj.cost > 0 && adj.mood < 0);
     assert.equal(order.leftAfterAdjust, r1(x.E.view(t).budget.left - adj.cost));
-    // 15.6・D-074 (b4)・docs/api.md 12.3：引退の歌手に大トリを譲るのはプレイヤーの選択なので、大トリを指名していた会社は「曲順で動かした」で降りる。確定の前に見える
-    const owed = x.E.view(t).policy.binds.filter((q) => q.key === 'nominate' && q.slot === 'ootori' && q.singerId === ootori.id && !q.off).map((q) => q.sponsorId);
+    // 15.6・D-074 (b4)・docs/api.md 12.3：確定の前に撤退の見込みが見える。企画書16.12・D-094 (f2) で大トリの指名（ミナト飲料）はなくなり、指名は枠を
+    // 問わない1社だけになったので、大トリを譲っても降りる会社はない（前の期待：大トリを指名していた会社が降りる場面が1回以上）
+    const owed = [];
+    assert.ok(x.E.view(t).policy.binds.every((q) => q.key !== 'nominate' || !q.slot), `seed ${seed}：曲順の枠を求める指名がある`);
     assert.deepEqual(plain(order.breaks.map((q) => q.sponsorId)), plain(owed), `seed ${seed}：確定の前に見える撤退`);
     const lost = order.breaks.reduce((a, q) => a + q.amount, 0);
     for (const q of order.breaks) assert.equal(q.amount, x.Dopa.config.sponsor.options.find((o) => o.id === q.sponsorId).add, `seed ${seed}：引く額`);
@@ -443,7 +452,7 @@ test('16.5・16.7 大トリのしわ寄せ：受けてもらった引退の歌�
     assert.equal(byType(kept.events, 'bookingMoved').length, 0);
     back += 1;
   });
-  assert.ok(moved >= 30 && back === moved && dropped >= 1, `大トリを譲った ${moved}・大トリに声がけなし ${empty}・戻した ${back}・指名の会社が降りる ${dropped}`);
+  assert.ok(moved >= 30 && back === moved && dropped === 0, `大トリを譲った ${moved}・大トリに声がけなし ${empty}・戻した ${back}・指名の会社が降りる ${dropped}`);
 });
 
 // ---------------------------------------------------------------------------
