@@ -2,6 +2,8 @@
 
 持ち主：PM（変えるときは PM の承認が要る。`CLAUDE.md`）。
 
+更新：2026-12-27（**計画：M8 ガチャで決める1年**。PM。企画書17.7・D-106 の約束の**案**を 13節に新しく書いた。予算・声がけ・打診・曲順・ケチ進行・縛りの節に「M8 で廃止」を付けた【変える】）
+
 更新：2026-12-26（**計画：歌手選びを1年の4回に分ける**。PM。企画書16.12・D-093 の約束の**案**を 12.12 に足した。出演交渉を年3回にし、打診を10月へ、`board` を縮め、作戦をなくす【変える】。12.11 の作戦・上の板・札の view は使わなくなった）
 
 更新：2026-12-26（**計画：根拠を見て選べる出演交渉**。PM。企画書16.10・D-090 の約束の**案**を 12.11 に足した。12.9 の `pickTier`・おすすめ・おまかせを置きかえる【変える】。12.10 の古い数（`clamp`・大トリ一本勝負・空気・4組以上・歌い出し勝負・平成の相手・`hitWeight`）を config に合わせた）
@@ -289,6 +291,8 @@ Dopa.singers.createRoster(rng, opts?) -> { singers, relations, nextId }
 
 ## 3. エンジンの入口
 
+**M8 で一部廃止（2026-12-27 の計画）。食い違うところは 13節が正**
+
 ```js
 Dopa.engine.create(options) -> state
 Dopa.engine.apply(state, action) -> { state, events }
@@ -482,6 +486,8 @@ state は JSON にできる素の値だけ（1節）。下は **UI との約束�
 
 ## 4. 局面（phase）
 
+**M8 で一部廃止（2026-12-27 の計画）。食い違うところは 13節が正**
+
 phase の名前と画面の id（`listScreens()`）は同じにする（タイトルだけは phase がない）。画面の一覧は企画書11節「画面一覧」（D-018）。
 
 | phase | 画面 | 出せる操作 | 次の phase |
@@ -613,6 +619,8 @@ T-152 で決まった中身（回85 では「暫定。dev-engine が決めてよ
 
 ### 4.4 予算とケチ進行
 
+**M8 で廃止（2026-12-27 の計画。T-802・T-803 で消す）。正は 13節**
+
 - 予算の合計 ＝ 予算会議の額 ＋ スポンサーの協賛 ＋ 好調の追加 − 不祥事の撤退 ＋ その他の増減（代わりのスポンサー、セットの使い回しで浮いたお金、前借りなど）
 - 使ったお金 ＝ 司会のギャラ ＋ 出場者のギャラ（提示した額）＋ 演出の代金 ＋ 急な話の出演料（違約金を含む）
 - 残り ＝ 合計 − 使ったお金。予算会議の前は合計も使ったお金も0（view の `budget.decided` が false）
@@ -647,6 +655,8 @@ T-152 で決まった中身（回85 では「暫定。dev-engine が決めてよ
     - 読み方（2026-12-14 回78。T-116 の qa の指摘 (3)。`src/engine/trouble.js` の `resolve` で確かめた）：「（詰めたときは 0）」は**代役のギャラが 0** という意味で、`delta` が 0 になるという意味ではない。詰めた（`shrink`）ときの `delta` は戻った出演料（降板した歌手の `cast` の `fee`＝提示した額）の**＋**。代役を立てた（`substitute`）ときは 戻った出演料 − 代役のギャラ（正にも負にもなる）。`refundDropped` が false なら、詰めたときは 0、代役のときは −代役のギャラ。`delta` が 0 のときは、`eventClosed.delta` は 0、履歴の行（`fed`）の `delta` は null
 
 ## 5. 操作（action）
+
+**M8 で一部廃止（2026-12-27 の計画）。食い違うところは 13節が正**
 
 ```js
 { type: 'advance' }                               // year：1歩進める（4.2節）
@@ -765,6 +775,8 @@ T-152 で決まった中身（回85 では「暫定。dev-engine が決めてよ
 
 ## 6. イベント（events）
 
+**M8 で一部廃止（2026-12-27 の計画）。食い違うところは 13節が正**
+
 | type | いつ | 主な中身 |
 | --- | --- | --- |
 | `advanced` | `advance` | `from`、`to`（進めた day）、`period`（`month`・`week`・`day`） |
@@ -823,6 +835,8 @@ T-152 で決まった中身（回85 では「暫定。dev-engine が決めてよ
 - `gameOver`：`years` は在任年数（終わった年が何年目か）、`bestRating` は在任中の年ごとの平均視聴率のいちばん高いもの（`rating.decimals` で丸める）
 
 ## 7. view（画面が読む形）
+
+**M8 で一部廃止（2026-12-27 の計画）。食い違うところは 13節が正**
 
 ```js
 {
@@ -1013,6 +1027,8 @@ trouble: { …（上のまま）, candidates: [{ singerId, fee, leftAfter, kind,
 
 ## 8. 保存
 
+**M8 で一部廃止（2026-12-27 の計画）。食い違うところは 13節が正**
+
 キーは `dopautagassen.v1`（`config.storage.key`）。中身は1つの JSON。
 
 ```js
@@ -1110,6 +1126,8 @@ Dopa.save.newBest(prev, best) -> { years: boolean, rating: boolean }   // M4、T
 - 確かめ方：`tests/engine/view-t401.test.mjs` の (iv)（前が null・前より長い・前より高い・同じ・前より短く低い・`best` が null の6通り、読めない形、`mergeBest` と同じ比べ方、書き換えない）。画面の保存の時点は `docs/qa/save-check.tpl.js` の m11（iframe。前より長い・前より短く低い。回214 の qa）
 
 ## 9. 画面の約束（tools/shot.mjs と e2e と品質ゲートが読む）
+
+**M8 で一部廃止（2026-12-27 の計画）。食い違うところは 13節が正**
 
 | 約束 | 中身 |
 | --- | --- |
@@ -1461,6 +1479,8 @@ M2 の計画の表（91a9cfd の版）から変わったところ：`year` の�
 
 ### 歌手選びの画面と部品（M7。T-718 `booking`・T-719 `offer`・回511-1。2026-12-24 PM が 8d2b76f の `src/ui/` に合わせて書いた）
 
+**M8 で廃止（2026-12-27 の計画。T-802・T-803 で消す）。正は 13節**
+
 **UI の中の約束**（上の「画面の作りの形」と同じ扱い）。上の表・段落の `offer`・`train` の行のうち、ここと食い違うところはここが正（`train` の画面・演出・見本は 12.1 でなくなった）。
 
 **部品**（`src/ui/cards.js`・`src/styles/cards.css`。春と秋で使う。字は呼ぶ側が渡す）
@@ -1533,6 +1553,8 @@ M2 の計画の表（91a9cfd の版）から変わったところ：`year` の�
 | `?name=long` | 名前を、いちばん長い見本にする（ドパ歌では歌手の名前。名前の折れの確認）。**T-204 から**（D-048 (6)。2026-12-14 回121 に PM が足した）：エンジンの `create` の options `longNames: true`（3節「`longNames` の決まり」）。UI がつなぐのは T-205（`?name=long` のとき、UI がゲームを作る `create` に `longNames: true` を渡す。見本（`?preset=`）・`?screen=`・`?seed=` と一緒に使える）（T-205 でつないだ：`app.js` の `ui.newGame` が `ui.params.name === 'long'` のとき渡す。見本も `ui.newGame` で作るので効く。2026-12-15 回128-1 に PM が足した）。`node tools/shot.mjs --name long` で撮って目で見る（画像は `-namelong-` の付いた名前で、ふつうの画像を上書きしない）。**e2e の基準画像には使わない**。`?name=` のほかの値は、ないときと同じ（ふつうの名前） |
 
 ## 9.5 バランス検証の入口
+
+**M8 で一部廃止（2026-12-27 の計画）。食い違うところは 13節が正**
 
 ドパ歌の入口（M1 で dev-engine が作る。名前と中身を変えるときは報告に書く）：
 
@@ -1777,6 +1799,8 @@ stats   += { rosterSizeMean, rosterSizeMin, rosterSizeMax, rosterGenreMean, subZ
 
 ## 11. M6 の約束の案（テストプレイからの改善。2026-12-19 PM。**案**）
 
+**M8 で一部廃止（2026-12-27 の計画）。食い違うところは 13節が正**
+
 企画書15節（issue #1〜#7。2026-12-19 PO）のための約束の**案**（**11.3 (r1)・11.4・11.5 は 2026-12-24 に実装に合わせた**。ほかの節も実装は済んでいて、食い違えば実装の頭の注が正）。M6 の記録の回（`docs/backlog.md` の M6 の割り当て表の回362）の pm が実装と報告に合わせて「案」の印を外し、関係する節（3.1節・4.1節・5節・7節・9節・9.5節）に書き写す。名前は案で、dev-engine が変えたら報告に書く。
 
 **印**：【足す】＝いまある値の意味と形を変えない。【変える】＝約束の意味を変える・消す（10節。PO がシニアPM に相談して決める。M6 の割り当て表の回301）。回301 の相談の結果は D-066 と、11.1・11.5 に写した（回302。2026-12-19）。
@@ -1854,6 +1878,8 @@ feedItem = { day, dateLabel, kind, text, delta, major, alert }   // state.feed�
 
 ### 11.5 スポンサーの縛り（企画書15.6。**正は 12.5**）
 
+**M8 で廃止（2026-12-27 の計画。T-802・T-803 で消す）。正は 13節**
+
 T-612 の案（条件を `binds` に替える。指名への打診は必ず承諾、曲順の要求 `orderSlot`、`offer.breaks` など）は実装せず、T-707 で 12.5 の形にして作った。印 (t1)〜(t9) の約束は 12.5 にある。
 
 ### 11.6 画面だけの約束（M6。エンジンの約束ではない）
@@ -1908,6 +1934,8 @@ view  singer = { …（7節・11.2）, star: bool, trait: { key, label, short, t
 
 ## 12. 声がけ制の約束の案（M7。企画書16節。D-073。2026-12-22 PM。**案**）
 
+**M8 で一部廃止（2026-12-27 の計画）。食い違うところは 13節が正**
+
 企画書16節（ユーザーの決定 D-073。16節は前の節（15節を含む）より優先）のための約束の**案**。**12.5・12.9 は 2026-12-24 に実装に合わせた。ほかの節（12.1〜12.4・12.6〜12.8）も実装は済んでいて、食い違えば `src/engine/` の頭の注が正**。名前・キー・数は案で、dev-engine が変えたら報告に書く（M7 の記録の回＝`docs/backlog.md` の M7 の割り当て表の回484 の pm が、実装と報告に合わせて「案」を外し、1節・3節・3.1節・3.2節・4節・4.1節・5節・6節・7節・8.1節・9節・9.5節に写す）。PO の判断（`docs/backlog.md` の「PO の判断（回400）」の (b1)〜(b19)）は19件とも推奨の (a) に決まった（D-074）。回401 のシニアPM の相談の結果（D-075 の H1・H2・H3・H5 とバランスの守り）を、回402 の pm がこの節に写した（2026-12-22。12.2・12.3・12.4・12.7・12.8）。
 
 **印**は 11節と同じ：【足す】＝いまある値の意味と形を変えない。【変える】＝約束の意味を変える・消す（10節。PO がシニアPM に相談して決める。M7 の割り当て表の回401）。**数値はすべて仮**（`node tools/sim.mjs` で決める。決めるのは T-708）。
@@ -1923,6 +1951,8 @@ view  singer = { …（7節・11.2）, star: bool, trait: { key, label, short, t
 - 保存（8.1節）：M6 の形の保存（年の始め。`train` は null、`done` は空）は、`train` のキーがあってもなくても読む（読んだら捨てる）。`counts` に `spins.train` があってもよい
 
 ### 12.2 声がけ会議（企画書16.2・16.3。T-703）
+
+**M8 で廃止（2026-12-27 の計画。T-802・T-803 で消す）。正は 13節**
 
 > **だれをどの枠に選ぶか（候補・操作・おすすめ・`state.booking`・view の `booking`）は 12.9 が正**。ここに残すのは、枠・お金・残りの取り分け・合流・イベント枠の効き目。
 
@@ -1962,6 +1992,8 @@ budget(view).lines[] = { key, label, value, pending? }                  // (v7) 
 
 ### 12.3 約束を守る・破る（企画書16.3・16.4。T-704）
 
+**M8 で廃止（2026-12-27 の計画。T-802・T-803 で消す）。正は 13節**
+
 ```js
 state.bookings[].moved, mood                                             // (w1) 動かした・機嫌の下がり（0 か負の数）
 state.grudges = [{ singerId, year }]                                     // (w2) 外された歌手（年をまたいで残す。翌年の分だけ効く）
@@ -1983,6 +2015,8 @@ config.booking.release = { rate, refusal }                               //   �
 - sim の2つの AI は自分から約束を破らない（PO の判断 (b11)）。参考の行「声がけを動かした年」「声がけを外した年」
 
 ### 12.4 謹慎と引退宣言（企画書16.5。T-705 引退宣言・T-706 謹慎）
+
+**M8 で廃止（2026-12-27 の計画。T-802・T-803 で消す）。正は 13節**
 
 ```js
 config.trouble.kinds.heavy += { key: 'suspension', label: '活動自粛' }        // (x1) 画面の字は PO の判断 (b10)
@@ -2006,6 +2040,8 @@ config.show.lastStage = { value, closing }                                  //  
 - 持ち味（11.7 (u3)）：「大トリの貫禄」はいまどおり（トリ・大トリの枠で光る）。「引く手あまた」は声がけ料・残りが高い（相場 × `effect.bookingRate`。PO の判断 (b15)）。「お騒がせ」は謹慎になりやすい（いまの軽いトラブルの重みに加えて）
 
 ### 12.5 スポンサーの縛り（企画書15.6・16.6・16.7。D-065・D-074 (b3)(b4)。T-707。2026-12-24 実装に合わせた）
+
+**M8 で廃止（2026-12-27 の計画。T-802・T-803 で消す）。正は 13節**
 
 決まりの正は `src/engine/binds.js` の頭の注。11.5 の案を置き換える。
 
@@ -2059,6 +2095,8 @@ result(view).sponsorBroken = [brk]                                              
 
 ### 12.7 sim の2つの AI（9.5節。T-703〜T-707）
 
+**M8 で廃止（2026-12-27 の計画。T-802・T-803 で消す）。正は 13節**
+
 > **声がけと打診の選び方は 12.9 の終わりが正**（候補の札の中から選ぶ）。
 
 - どちらも：自分から約束を破らない（急上昇の歌手のために動かさない・外さない）。曲順の入れ替え（`decideOrder`）は、声がけした歌手とラストステージの歌手の位置を動かさない範囲で行う。引退宣言の歌手（声がけしていない）は、balanced は予備費の中で「特別な上乗せ」が払えるなら頼む（しわ寄せの調整費を見込む）、popular は人気が高ければ特別な上乗せで頼む。枠を求められた指名の歌手を大トリから動かすことになるなら、ほかに頼める人がいるあいだ頼まない。活動自粛・降板はいまどおり
@@ -2067,10 +2105,14 @@ result(view).sponsorBroken = [brk]                                              
 
 ### 12.8 タップ（企画書15.3・16.6。4.1節）
 
+**M8 で廃止（2026-12-27 の計画。T-802・T-803 で消す）。正は 13節**
+
 - 1年の最少のタップ：`train` の 3 をなくし、`booking` の 1 を足す（おすすめを選んだ状態で開くので「声をかけて回す」1つ。だれも選んでいなくても1つ）
 - T-601 の道具（`docs/qa/tap-count.tpl.js`）の「何を1タップと数えるか」の表：育成スピンの行を消し、声がけ会議の行を足す（**PO の判断 (b14)**。おまかせ：主ボタン1。手で決める：balanced の AI の選び方になる最少の数の、列の見出し1・札1と、主ボタン1）。**打診の行**（T-719）：おまかせ1。手で決める：札1（1行に1人）、主ボタン1、提示を変えるなら くわしく1＋提示1＋閉じる1。**手で決める通し方では、声がけ会議を閉じたときの声がけ（枠と歌手）が balanced の AI の声がけと同じことを道具が確かめる**（違えば道具の誤りとして止まる。D-075）。**M7 で足した止まる画面**（声がけ会議・取り消しや調整の2回押し・引退の歌手の提示・謹慎の降板の画面など）は、**押した数で数える**、の1行を表に足す（D-075）。目標（M6 の前の基準から手で決める3割・おまかせ4割）は変えない（企画書16.6）
 
 ### 12.9 歌手選びは1枠3人まで（企画書16.8。D-086・D-087。T-716 春・T-717 秋。2026-12-24 実装に合わせた）
+
+**M8 で廃止（2026-12-27 の計画。T-802・T-803 で消す）。正は 13節**
 
 春と秋の歌手選び（画面の行・操作・おすすめ・AI の選び方）はこの節が正。前の形（12.2 の `pickBooking`・`clearBooking`、顔ぶれの全員が並ぶ `booking.rows`・`offer.rows`、12.7 の AI の声がけ）はなくなった。お金・約束・引退宣言・活動自粛・急上昇・スポンサーの判定（12.2〜12.5）は変えていない。決まりの正は `src/engine/` の `booking.js`（春）・`cards.js`（秋）の頭の注。
 
@@ -2191,6 +2233,8 @@ bookingSpun { spins: [spin], count, total }     selected { what: 'booking', valu
 - **遊び方**（参考。9.5節の `style`）：`mainButton`（どの画面も `actions()` の先頭を選ぶ＝主ボタンだけの人。5年続投の目安 20〜35%）、`recommended`（出演交渉だけ、おすすめのまま）、`favorite`・`longshot`（出演交渉だけ、その列でまとめて選ぶ）。あとの3つは、ほかの場面を balanced で決める
 
 ### 12.10 毎年ちがう企画会議（企画書16.9。T-721〜T-728。1回目の決まりと数は 2026-12-26 に T-721〜T-723 の実装に合わせた。「数」の節と「M2」は計画のときのまま）
+
+**M8 で一部廃止（2026-12-27 の計画）。食い違うところは 13節が正**
 
 企画書2節・15.5 の企画会議（テーマ3つ・司会3人）を置きかえる。見た目と動きの正は `docs/mock/plan-meeting.html`（**数は見本の仮**。正はこの節と sim）。内部の名前は `theme`・`pickTheme`・`choices.theme` のまま使い、**画面の字は「企画」にそろえる**。【変える】＝いまの `plan.themes[].effect`・`effectTexts`（世代 +1・出来・話題性）、`themeFit` の中身、`recommended` の決め方、司会の `boost` だけの効き目、`spinOf` に渡す段の数。乱数の本筋（`state.rng`）の順は、下に書いた1か所のほか変えない。
 
@@ -2340,6 +2384,8 @@ bookingSpun += { bonus: { need, value, got } | null }       yearStarted += { air
 
 ### 12.11 根拠を見て選べる出演交渉（企画書16.10・D-090。T-729〜T-733。2026-12-26 PM。**案**。T-729・T-730 の実装で直す）
 
+**M8 で廃止（2026-12-27 の計画。T-802・T-803 で消す）。正は 13節**
+
 > **D-093（企画書16.12）で、作戦・上の板・札の view は使わなくなった。正は 12.12**。この節で生きているのは「見込みの出し方」「札の予想」「世代の升」「おまかせ（秋）」「正しさの物差し」と `show.avg`・`performed.avgAfter`。
 
 札に「だれか・いくらか・選ぶとどうなるか」、画面の上に「いまの組み合わせで目標に届くか」を出す。見た目と動きの正は `docs/mock/singer-pick-2.html`（**見込みの式は見本の概算を使わない**。正はこの節）。【変える】＝操作 `pickTier`・おすすめの決め方・おまかせの選び方（下の「置きかわるところ」）。ほかは【足す】。
@@ -2444,6 +2490,8 @@ config.forecast = {
 **置きかわるところ**（最後の記録の回で写す）：12.9 の春の操作 `pickTier`・「おすすめ」・秋の `autoOffer`・遊び方の `favorite`／`longshot`、9節の `[data-tier-all]`・見本 `booking:longshot`・`ui.singerCard` の引数、5節のおまかせ、3.1節の `booking.share`・`soloTiers`・`offer.auto`。消すもの：`booking.pickTier`、`config.booking.share`・`soloTiers`、使わなくなった `booking.texts` の文、`offer.auto.generationPicks`
 
 ### 12.12 歌手選びを1年の4回に分ける（企画書16.12・D-093。T-734〜T-740。2026-12-26 PM。**案**。T-734・T-735・T-739 の実装で直す）
+
+**M8 で廃止（2026-12-27 の計画。T-802・T-803 で消す）。正は 13節**
 
 1回の画面で見る視点を1つにする。見た目と流れの正は `docs/mock/singer-pick-4.html`（**見込みの式・当たりの数・顔ぶれは見本の概算を使わない**）。【変える】＝出演交渉を年1回 → 3回、打診の日、`board` の形、おすすめの決め方、指名の判定の時、イベント枠の効き目の相手。【消す】＝作戦（`pickTactic`・`tactics`）、`boardChange`、最後の「消すもの」。(f1)〜(f9) は `docs/backlog.md` の同じ名前の節の PO の判断（ここは推奨の形で書いた。違う返事ならここを直す）。
 
@@ -2575,3 +2623,98 @@ eventOpened（booking）+= { scheduled, detail: { fest }|{ trend }|null }　　b
 **消すもの**：`forecast` の作戦3つ・`bigLoss`・`tactics`・`boardChange`、`board` の `target`・`mid`・`low`・`high`・`fills`・`cards`（sim と式の中で要る分は中だけに残す）、`booking.tiers[].off`・`booking.tactics`・`booking.slots`・`recommended.reason`・`card.fit` のうち読む所のないもの、使わなくなった `booking.texts`・feedTexts
 
 **置きかわるところ**（最後の記録の回で写す）：12.2 の日と「1回で6枠」、12.5 の指名の枠と判定、12.9 の候補（K1〜K6）・春の操作・スロットの回数、12.10 の K5・K6・イベント枠・おすすめ、12.11 の口・作戦・view、9節の `booking`・`offer` の目印と見本、9.5節の `style`・`--forecast`
+
+## 13. M8 ガチャの約束（企画書17.7・D-106。2026-12-27 PM。**案**。区切りAに要る分だけ）
+
+企画書17.7 のための約束。**1〜12節と食い違うときは、この節が正。** 名前・キーは dev-engine が変えてよい（変えたら報告に書き、記録の回で pm がここを直す）。**数はすべて仮**で、見本 `docs/mock/gacha-3.html` の値を種にする。変わらない約束：エンジンは純粋な関数、乱数は state の rng だけ、`view` と `actions` は乱数を引かず state を書き換えない（C6・C7）、イベント `eventOpened`・`eventClosed`・`fed` の形、本番と結果の view のうち下に書かないもの。
+
+### 13.1 局面（phase）
+
+`year`（4月1日。引退・デビュー・目標の知らせ。保存はここ）→ `plan` → `sponsor` → `host` → `cast` → `stage` → `year`（10月〜大晦日の年表が自動で流れる）→ `show` → `result` →（`year` か `ending`）
+
+- 抽選の5つのあいだは `year` に戻らず次へ直に進む。日付は `calendar.eventDates` の日へ飛ばす。飛ばした日の小さなできごとは引かない。抽選ごとに年表へ1行
+- 抽選の5つは、どれも同じ2段：`ready`（引く前）→ `done`（引いたあと。引き直すか次へ）。**`done` のままで引き直せる**（ルーレットの画面は `proceed` を押すまで変わらない）
+- なくなる phase：`budget`・`booking`・`offer`・`guest`・`news`・`cut`・`announce`・`trouble`・`order`。曲順は歌手ガチャの行の順そのもの
+
+### 13.2 操作（`actions` が返すもの）
+
+| 操作 | 出るとき | すること |
+| --- | --- | --- |
+| `draw` | 抽選の `ready` | 1回引く（`cast` は8組、`stage` は演出2つとゲスト）。券は使わない |
+| `redraw` | 抽選の `done`、券が足りるとき | 券を1枚使って引き直す。`cast` は `at`（0〜7）の1組だけ、`stage` は `at`（0〜2）の1つだけ、ほかは全体。直前と同じものは出ない |
+| `proceed` | 抽選の `done` | 次へ。先頭（`actions()[0]`）はいつもこれ |
+| `advance`・`perform`・`nextYear`・`retire`・`toEnding`・`finish` | いままでどおり | いままでどおり |
+
+- スポンサーの `redraw` は、もらった券を返したうえで1枚使う（`cost` ＝ もらった券＋1）。持っている券が `cost` より少なければ出さない
+- `cast` の `redraw`：同じ年に一度出た歌手は出ない。SR 以上が出ない引き直しが続いたら、`pity` 回目は必ず SR 以上（年をまたいで数える）。候補が尽きた珍しさは、残りの珍しさに割りふる
+- 8連で SR 以上が0組なら、大トリを SR 以上で引き直してから見せる（券は使わない）
+- 出せない `redraw`（券が足りない・`ready`・範囲の外の `at`）を渡したら、ほかの不正な操作と同じ扱い
+
+### 13.3 config（`src/engine/config.js` の `gacha`）
+
+| キー | 中身 |
+| --- | --- |
+| `tickets` | `{ start, win }`：1年目の初めの枚数、目標に届いた年の枚数 |
+| `rarities` | 並び `['N','R','SR','SSR']`（弱い順。ほかの表の配列はこの順） |
+| `power`・`fit` | 珍しさごとの力、向き △○◎ の倍率 |
+| `odds` | `{ host, singer, stage, guest }`：珍しさの重さ。`wheel`：ルーレットの幅（企画の珍しさごと） |
+| `pity`・`pickup` | 天井の回数。夏フェス1位の `{ weight, power }` |
+| `positions` | 8つ `{ key, label, note, weight, good, bad }`（`good`・`bad` は世代か出場回数の決まり）。並びは歌う順 |
+| `abilities` | 8つ `{ key, label, text, effect }` |
+| `plans`・`sponsors`・`hosts`・`stages`・`guests` | 出るもの `{ id, name, text, rarity, effect }`。`plans` は `airs`（合う空気）、`sponsors` は `tickets`・`promise{ group, need }` も |
+| `promiseBroken`・`airBonus` | 約束を守れないときと、空気に合う企画のときの、番組全体の上乗せ |
+
+名物歌手の珍しさは `singer.stars[].rarity`。ほかの歌手は出場回数から決まる（`rarityOf(singer)` の1か所。0回 N、1回から R、大御所で SR）。持ち味 `traits` は `abilities` に置きかわる。
+
+### 13.4 state
+
+```
+tickets: 0,                       // 通算。年をまたいで残る
+gacha: { stage: 'ready'|'done', pity: 0, wheel: [id×6], festId, seen: [歌手id] },
+choices: { plan, sponsor, host, stage: [id, id] }, guest: id|null,
+cast: [{ id, team }] ×8,          // 並びが歌う順。朱組・銀組は交互
+```
+
+- `pity` は年をまたいで続き、`wheel`・`festId`・`seen` は年ごとに決め直す。`wheel` の6つは「今年の空気に合うもの」を先に入れ、残りをくじで埋める
+- なくなる：`money`・`budgetPenalty`・`borrow`・`cuts` ほか予算、`booking`・`bookings`・`offers`・`season`・`binds`・`broken`・`grudges`・`suspended`・`trouble`・`dropouts`・`news`・`guestOffer`・`reuseSet`・`surged`
+
+### 13.5 イベント
+
+- `drawn` `{ what: 'plan'|'sponsor'|'host'|'cast'|'stage', again, at|null, items: [{ at, id, rarity }], tickets: { before, after } }`：引いた結果。画面のリールとルーレットはこれだけを見て回す（止まる場所はもう決まっている）
+- `ticketsChanged` `{ before, after, why: 'sponsor'|'win'|'ability' }`：引き直しのほかで券が動いたとき
+
+### 13.6 view
+
+| キー | いつ | 中身 |
+| --- | --- | --- |
+| `tickets` | いつも | 残りの枚数 |
+| `steps` | 抽選の5つ | `[{ key, label, state: 'done'|'now'|'next' }]`（企画・スポンサー・司会・歌手・演出・本番の6つ） |
+| `draw` | 抽選の5つ | `{ what, stage, redraw: { can, cost, why } }`（`why` は引き直せない理由の言葉か null） |
+| `wheel` | `plan`・`sponsor` | `{ options: [{ id, name, text, rarity, chance, airFits, tickets, promise, hit }] }`。`chance` は %（合計100）。`ready` でも `done` でも**同じ並びで全部**出す。`hit` は当たった1つだけ true |
+| `tiles` | `host`・`stage` | `[{ at, kind: 'host'|'stage'|'guest', id, name, text, rarity, none }]`。`ready` は空 |
+| `lineup` | `cast`・`stage` | `{ rows: [{ at, key, label, note, good, bad, singerId, rarity, fit: 0|1|2, ability, power, marks, isNew }], forecast: { average, target }, promise: { label, need, now }|null, pityLeft, pickupId }`。`ready` では歌手の欄が null で、ポジションの欄だけ出る |
+| `oddsTable` | 抽選の5つ | 出る確率のシートの中身：珍しさごとの %、能力の説明、企画・スポンサー・天井を入れた**いまの**確率 |
+| `singers[].rarity`・`ability` | いつも | 能力は R 以上だけ `{ key, label, text }`、N は null |
+| `result.tickets` | `result` | `{ gained, now }` |
+
+- `power` はその1組の時間に足す視聴率（運のある能力は平均）。`forecast.average` は、その人たちで本番をしたときの平均視聴率の見込み（運は平均）。「届く割合」は出さない
+- 夏フェス・約束・初出場などの印は `marks`（言葉の配列、2つまで）
+- なくなる：`budget`・`booking`・`offer`・`order`・`board`・`cut`・`trouble`・`news`・`guest` の view、`singer` のギャラ・声がけの欄、`noticeWhens` のうち `show` の全員のあとのほか
+
+### 13.7 本番へのつなぎ
+
+本番の式（`src/engine/show.js`）は変えない。入れるのは2か所：
+
+- **1組ごと**（いまの声がけの当たりの場所）：珍しさの力 × 企画の倍率 × 向き × ポジションの重さ ＋ 能力 ＋ 夏フェス ＋ 司会・演出・ゲスト。本番で決まる能力（化ける・ムラ・お騒がせ）は、`perform` のたびに乱数を**いつも同じ数だけ**引いて決め、`performed` に当たり外れを入れる
+- **番組全体**（いまの `extraItems` の場所）：空気・約束・全体に効く企画と司会と演出。並べて見せられるように1つずつ項目にする
+- 「接戦」の企画は、トリの前の時点の得点差で決める
+- 取りこぼしの係数は A では 0（config だけ。式は残す）、裏番組の効き目と流行りはつながない
+
+### 13.8 保存
+
+- `config.storage.stateVersion` を 2 に上げる。版が違う続きは読まない（タイトルは「はじめる」だけ）。**最高記録（`best`）は残す**。古い state を直して続ける道（`dropOld`・`fillNew`）は消す
+- 書くのは年の始めだけのまま。`tickets` と `pity` は続きに入る。年の途中で閉じると、その年の始めから（券もその時点の枚数）
+
+### 13.9 遊び方の測り（`Dopa.sim`）
+
+`decide(state, policy)` の policy は3つ：`none`（引き直さない＝主ボタンだけ）、`spend`（引ければすぐ使う。いちばん足しの小さい1組から）、`save`（去年届かなかった年だけ、見込みが目標に届くまで使う）。`playRun` は続いた年数・平均視聴率・届いた年・残った券を返す。不変条件の判定（`tools/sim.mjs`）は B で作り直す。画面の見本（`ui.drive`）は `none` を使う。
