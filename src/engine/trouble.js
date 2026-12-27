@@ -67,10 +67,10 @@
     return (state.dropouts || []).map((d) => d.singerId);
   };
 
-  // 起きうる期間か（打診を閉じたあと、本番の前の日まで）
+  // 起きうる期間か（config.trouble.light.from の翌日から、本番の前の日まで）
   trouble.inPeriod = function (state, day) {
-    const showDay = Dopa.calendar.dayIndex(Dopa.config.calendar.eventDates.show);
-    return state.done.includes('offer') && day < showDay && state.cast.length > 0;
+    const { dayIndex } = Dopa.calendar;
+    return day > dayIndex(cfg().light.from) && day < dayIndex(Dopa.config.calendar.eventDates.show) && state.cast.length > 0;
   };
 
   // 軽いトラブルが誰に起きるかの重み（T-617。企画書15.2a「お騒がせ」。docs/api.md 11.7 (u3)）：1、お騒がせなら × effect.weight

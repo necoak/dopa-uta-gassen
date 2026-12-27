@@ -1,0 +1,213 @@
+// 新しい1年の流れとつなぎ口（T-802b。docs/api.md 13.1・13.4・13.7・13.8、docs/backlog.md「M8 の計画」T-802b の完了条件1・2、D-107・D-110）。
+// 企画書17.7・13節の文 → 見ること：
+//   「phase は year・show・result・ending だけ。8組は年の始めにくじで決まる」「先頭の操作だけで最後まで歩き、例外も行き止まりもない」 → (歩き)
+//   「cast の並びが歌う順。朱組・銀組は交互」 → (8組)　「出場者発表は年表の1行」 → (発表)
+//   「1組ごとは (singer, i, n) を受ける形、番組全体は項目の並び」 → (つなぎ口)　「裏番組は、式は残し、効き目を config で0にする」 → (裏番組)
+// 本番の式そのもの（数字）は show-formula-t802.test.mjs が見る。
+
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+
+const require = createRequire(import.meta.url);
+const { loadEngine } = require('../helpers/engine.js');
+
+const Dopa = loadEngine();
+const PHASES = ['year', 'show', 'result', 'ending'];
+const TEAMS = ['shu', 'gin'];
+const plain = (v) => JSON.parse(JSON.stringify(v));
+
+// 先頭の操作を1つ。断られたら落とす
+function step(E, s) {
+  const a = E.actions(s)[0];
+  const r = E.apply(s, a);
+  assert.notEqual(r.events[0].type, 'rejected', `${s.phase} の ${JSON.stringify(a)}：${r.events[0].reason}`);
+  return r;
+}
+
+// 先頭の操作だけで、stop になるか操作がなくなるまで歩く。1年の操作は多くても60（大晦日まで約25歩と本番の10）なので、years 年ぶんで止まらなければ無限の輪
+function walk(E, s, { stop = () => false, years = 60, see = () => {} } = {}) {
+  for (let i = 0; i < years * 60; i += 1) {
+    if (stop(s) || !E.actions(s).length) return s;
+    const r = step(E, s);
+    see(s, r);
+    s = r.state;
+  }
+  return assert.fail(`シード ${s.seed}：${s.year}年目の ${s.phase} から先へ進まない`);
+}
+const toShow = (D, seed) => walk(D.engine, D.engine.create({ seed }), { stop: (s) => s.phase === 'show' });
+
+// 目標がとても低い（更迭されない）エンジン
+function easyEngine() {
+  const D = loadEngine();
+  Object.assign(D.config.producer, { targetStart: 0, targetStep: 0, targetFollow: 0 });
+  return D;
+}
+
+test('(歩き) シード1〜50：先頭の操作だけで、例外も行き止まりもなく終わりまで進む。phase は4つだけで、view はどこでも作れる', () => {
+  const E = Dopa.engine;
+  for (let seed = 1; seed <= 50; seed += 1) {
+    const seen = new Set();
+    const end = walk(E, E.create({ seed }), {
+      see: (s, r) => {
+        seen.add(s.phase);
+        const before = JSON.stringify(s);
+        const v = E.view(s);
+        assert.equal(v.phase, s.phase);
+        for (const k of ['show', 'result', 'ending']) assert.equal(!!v[k], k === s.phase, `シード ${seed} の ${s.phase} の view.${k}`);
+        assert.equal(JSON.stringify(s), before, 'view は state を書き換えない');
+        for (const e of r.events) if (e.type === 'eventOpened') assert.equal(e.key, 'show');
+      },
+    });
+    seen.add(end.phase);
+    assert.deepEqual([...seen], PHASES, `シード ${seed}`);
+    assert.ok(end.finished && end.phase === 'ending' && end.history.length === end.year, `シード ${seed}`);
+    assert.deepEqual([...E.actions(end)], []);
+  }
+});
+
+test('(歩き) 更迭されなければ何年でも続く：シード1〜8を20年。state は JSON の素の値だけで、年の始めの保存から続けても同じ', () => {
+  const D = easyEngine();
+  const E = D.engine;
+  for (let seed = 1; seed <= 8; seed += 1) {
+    const s = walk(E, E.create({ seed }), { stop: (x) => x.year === 20 && x.phase === 'year' });
+    assert.deepEqual(plain(s.history.map((h) => h.year)), Array.from({ length: 19 }, (_, i) => i + 1));
+    assert.equal(JSON.stringify(plain(s)), JSON.stringify(s));
+    const again = D.save.resume(D.save.toRun(s));
+    assert.ok(again, '続きを読める');
+    assert.equal(again.rng, s.rng, 'resume は乱数を進めない');
+    const stop = (x) => x.phase === 'result';
+    assert.equal(JSON.stringify(walk(E, again, { stop })), JSON.stringify(walk(E, s, { stop })));
+    // 勇退も選べる
+    const end = walk(E, E.apply(walk(E, s, { stop }), { type: 'retire' }).state);
+    assert.deepEqual([end.phase, end.ending.reason, end.finished], ['ending', 'retired', true]);
+  }
+});
+
+test('(8組) 年の始めに決まっていて、重ならず、朱組・銀組が交互。そのまま歌う順で、本番まで変わらない', () => {
+  const E = easyEngine().engine;
+  const lineups = new Set();
+  for (let seed = 1; seed <= 12; seed += 1) {
+    let s = E.create({ seed });
+    for (let year = 1; year <= 4; year += 1) {
+      const cast = plain(s.cast);
+      assert.deepEqual([s.phase, s.day, cast.length], ['year', 0, 8]);
+      assert.equal(new Set(cast.map((c) => c.id)).size, 8);
+      assert.ok(cast.every((c) => s.singers.some((x) => x.id === c.id)), '顔ぶれにいる歌手だけ');
+      assert.deepEqual(cast.map((c) => c.team), cast.map((c, i) => TEAMS[i % 2]));
+      assert.deepEqual(plain(E.view(s).singers.filter((x) => x.cast).map((x) => x.id)).sort(), cast.map((c) => c.id).sort());
+      lineups.add(cast.map((c) => c.id).join());
+      s = walk(E, s, { stop: (x) => x.phase === 'result' });
+      assert.deepEqual(plain(s.cast), cast);
+      assert.deepEqual(plain(s.show.results.map((x) => ({ id: x.singerId, team: x.team }))), cast);
+      s = step(E, s).state;
+    }
+  }
+  assert.ok(lineups.size > 40, `48年でちがう組み合わせが ${lineups.size}`);
+});
+
+test('(8組) くじは同じシード・同じ年なら同じで、本筋の乱数（state.rng）を進めない', () => {
+  for (const seed of [1, 7, 90210]) {
+    const s = Dopa.engine.create({ seed });
+    assert.equal(JSON.stringify(Dopa.engine.create({ seed })), JSON.stringify(s));
+    const rng = Dopa.rng.create(seed);
+    Dopa.singers.createRoster(rng, {});
+    assert.equal(s.rng, rng.save());
+  }
+});
+
+test('(保存) 前の版（v 1）の続きと、出場者が壊れた続き（足りない・重なる・顔ぶれにいない・組がない）は読まない（null）。例外を投げない', () => {
+  const run = plain(Dopa.save.toRun(Dopa.engine.create({ seed: 4 })));
+  assert.equal(run.v, 2);
+  assert.ok(Dopa.save.resume(run));
+  const bad = {
+    '版1': (x) => (x.v = 1),
+    '足りない': (x) => x.cast.pop(),
+    '重なる': (x) => (x.cast[1].id = x.cast[0].id),
+    '顔ぶれにいない': (x) => (x.cast[2].id = 'nobody'),
+    '組がない': (x) => delete x.cast[3].team,
+    '企画が数': (x) => (x.choices.theme = 3),
+    '空気がない': (x) => delete x.air.key,
+  };
+  for (const [name, breakIt] of Object.entries(bad)) {
+    const x = plain(run);
+    breakIt(x);
+    assert.equal(Dopa.save.resume(x), null, name);
+  }
+});
+
+test('(発表) 出場歌手の発表は、11月20日の年表の1行だけ（主な話）。画面は開かない', () => {
+  for (const seed of [1, 2, 3]) {
+    const rows = toShow(Dopa, seed).feed.filter((x) => x.text.includes('出場歌手'));
+    assert.deepEqual(plain(rows.map((x) => [x.dateLabel, x.text, x.major])), [['11月20日', '出場歌手8組を発表した', true]]);
+  }
+});
+
+// つなぎ口を差しかえた本番の、組ごとの点（自局の数字）
+const pointsOf = (D, s) => {
+  const out = [];
+  walk(D.engine, s, { stop: (x) => x.phase === 'result', see: (x, r) => r.events.forEach((e) => e.type === 'performed' && out.push(e)) });
+  return out;
+};
+
+test('(つなぎ口) 1組ごと actBoost：(singer, i, n) を受け、その組の時間の点だけに、係数を掛けずに足す。performed.boost と view の slots[].boost に出る', () => {
+  const D = loadEngine();
+  const s = toShow(D, 5);
+  const base = pointsOf(D, s);
+  const calls = [];
+  D.show.actBoost = (state, forecast) => (singer, i, n) => {
+    calls.push([singer.id, i, n, !!forecast]);
+    return i === 3 ? 4 : 0;
+  };
+  const got = pointsOf(D, s);
+  got.forEach((p, i) => {
+    assert.equal(p.boost, i === 3 ? 4 : 0);
+    p.curve.forEach((x, k) => assert.ok(Math.abs(x.us - base[i].curve[k].us - (i === 3 ? 4 : 0)) < 0.11, `${i + 1}組目 ${x.minute}`));
+  });
+  assert.ok(calls.length && calls.every(([id, i, n, forecast]) => s.order[i] === id && n === 8 && !forecast), '歌う順の位置と組の数を渡し、本番では見込みの数を使わない');
+  assert.deepEqual(plain(D.engine.view(s).show.slots.map((x) => x.boost)), [0, 0, 0, 4, 0, 0, 0, 0]);
+  calls.length = 0;
+  D.show.expectedAvg(s);
+  assert.ok(calls.length && calls.every((x) => x[3]), '本番の前の見込みでは forecast が true');
+});
+
+test('(つなぎ口) 番組全体 programItems：inside は係数の前（gens があればその世代だけ）、ほかは係数のあと。inside でない項目は、効き目の文に1つずつ出る', () => {
+  const D = loadEngine();
+  // 係数が効いている（1 でも下限でもない）8組で見る
+  const s = Array.from({ length: 20 }, (_, i) => toShow(D, i + 1)).find((x) => D.show.shortfallFactor(x) > 0.6 && D.show.shortfallFactor(x) < 0.9);
+  const k = D.show.shortfallFactor(s);
+  const base = pointsOf(D, s);
+  const w = D.config.show.generationWeights;
+  const check = (items, want) => {
+    D.show.programItems = () => items;
+    pointsOf(D, s).forEach((p, i) => p.curve.forEach((x, j) => assert.ok(Math.abs(x.us - base[i].curve[j].us - want) < 0.11, `${JSON.stringify(items)}：${x.us} と ${base[i].curve[j].us} の差は ${want} のはず`)));
+  };
+  check([{ kind: 'air', value: 3 }], 3);
+  check([{ kind: 'air', value: 3 }, { kind: 'repeat', value: -1 }], 2);
+  check([{ kind: 'rule', value: 3, inside: true }], 3 * k);
+  check([{ kind: 'rule', value: 6, inside: true, gens: ['g60', 'g70'] }], 6 * (w.g60 + w.g70) * k);
+  D.show.programItems = () => [{ kind: 'air', value: 3 }, { kind: 'rule', value: 6, inside: true }, { kind: 'repeat', value: -1 }];
+  assert.deepEqual(plain(D.show.extraItems(s).map((x) => [x.kind, x.value])), [['air', 3], ['repeat', -1]]);
+  assert.deepEqual(plain(D.show.start(plain(s)).extras), [{ kind: 'air', id: null }, { kind: 'repeat', id: null }]);
+});
+
+test('(裏番組) 区切りAでは config の drain がどれも 0 で、効き目の文にも出ない。drain を戻すと、数字が下がり文も出る（式は残っている）', () => {
+  assert.deepEqual(plain(Dopa.config.show.rivals.map((r) => r.ura.drain)), [0, 0, 0]);
+  const D = loadEngine();
+  for (const r of D.config.show.rivals) r.ura.drain = 5;
+  let seen = 0;
+  for (let seed = 1; seed <= 10; seed += 1) {
+    const s = toShow(Dopa, seed);
+    assert.deepEqual(plain(Dopa.show.extraItems(s)), []);
+    const { key, text } = Dopa.plan.rivalOf(s);
+    if (key) assert.equal(text, '', '取っていく分の文を出さない');
+    const on = toShow(D, seed);
+    assert.deepEqual(plain(D.show.extraItems(on).map((x) => x.kind)), key ? ['ura'] : []);
+    if (!key) continue;
+    seen += 1;
+    const us = (list) => list.flatMap((p) => p.curve.map((x) => x.us));
+    const [off, low] = [us(pointsOf(Dopa, s)), us(pointsOf(D, on))];
+    assert.ok(low.every((v, i) => v <= off[i]) && low.some((v, i) => v < off[i]), `シード ${seed}`);
+  }
+  assert.ok(seen >= 3, '目玉のある年を見ている');
+});

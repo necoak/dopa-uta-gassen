@@ -158,7 +158,8 @@
     if (top < Math.max(...c.rivalYear.levels.map((l) => l.shift)) && rng.chance(q.rate)) return { key: null, label: q.label, text: q.text };
     const r = rng.pick(c.rivals.filter((x, i) => shifts[i] === top));
     const until = r.ura.until === undefined ? '' : r.ura.until / 60;
-    return { key: r.key, label: r.ura.label, text: Dopa.calendar.fill(r.ura.text, { drain: r.ura.drain, until }) };
+    // 効き目を止めているあいだ（drain が 0。D-110）は、取っていく分の文を出さない
+    return { key: r.key, label: r.ura.label, text: r.ura.drain ? Dopa.calendar.fill(r.ura.text, { drain: r.ura.drain, until }) : '' };
   };
 
   // view の air（どの phase でも）

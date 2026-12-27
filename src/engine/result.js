@@ -15,15 +15,13 @@
 //                     retireNeedsBest なら今年の平均視聴率が前の年までの在任中の最高以上（最高視聴率を出した年）、
 //                     retireNeedsMet なら今年の目標に届いた（met）。D-042（T-151）の値では「在任4年以上で、目標に届いた年」
 //   次の年の目標（nextTarget）：config.producer の頭の注の式
-//   翌年の予算の減り（nextBudgetPenalty）：今年の前借り（state.borrow。D-019）だけ。T-707（企画書15.6「結果を見てから判定する条件はやめる」
-//                     「1月1日の判定で翌年の予算を減らす仕組みは、なくす」）で、スポンサーの条件の判定（conditionMet・sponsorChecks）をなくした
 //
 // state に入れる形（uta.js が持つ。JSON にできる素の値だけ）：
 //   judged = { avgRating, target, met, rivalAvg: { r1, r2, r3 }, rivalTop, rivalDiff, rank, winner, scores, decidedAtLast,
-//              verdict, missStreak, canRetire, nextTarget, nextBudgetPenalty, legends, cutTimes } | null
+//              verdict, missStreak, canRetire, nextTarget, legends } | null
 //     本番を閉じたとき（show の proceed）に作り、result のあいだ残す。年が変わると null（nextYear が読んでから）
-//   history = [{ year, avgRating, target, met, rivalDiff, rank, winner, legends, cutTimes, theme }]
-//     年ごとの結果（年をまたいで残す。終わりの結果カードと勇退の条件（在任中の最高）が読む）。theme は企画の id（企画の記録のない版の保存の年は、ない。save.js の fillNew）
+//   history = [{ year, avgRating, target, met, rivalDiff, rank, winner, legends, theme }]
+//     年ごとの結果（年をまたいで残す。終わりの結果カードと勇退の条件（在任中の最高）が読む）。theme は企画の id（決めていない年は null）
 //   ending = { reason } | null（retire・toEnding のあと）。finished：finish のあと true（そのあと actions は空）
 
 (function (global) {
@@ -62,11 +60,6 @@
     return r1(target + rise);
   };
 
-  // 翌年の予算の減り：今年の前借りの分だけ（D-019）。T-707（企画書15.6・D-065 (9)）で、スポンサーの条件を落とした分をなくした
-  result.budgetPenalty = function (state) {
-    return Dopa.money.round(state.borrow || 0);
-  };
-
   // 本番を閉じたときの判定（state は書き換えない）。戻り：judged の形（頭の注）
   result.judge = function (state) {
     const p = Dopa.config.producer;
@@ -101,15 +94,13 @@
       missStreak,
       canRetire,
       nextTarget: result.nextTarget(target, avgRating, met),
-      nextBudgetPenalty: result.budgetPenalty(state),
       legends,
-      cutTimes: state.cutTimes || 0,
     };
   };
 
   // 年ごとの結果の記録（history の1行）。theme は今年の企画の id（view の planHistory が読む。T-723）
   result.historyRow = function (state, j) {
-    return { year: state.year, avgRating: j.avgRating, target: j.target, met: j.met, rivalDiff: j.rivalDiff, rank: j.rank, winner: j.winner, legends: j.legends, cutTimes: j.cutTimes, theme: state.choices.theme, trend: state.season.trend };
+    return { year: state.year, avgRating: j.avgRating, target: j.target, met: j.met, rivalDiff: j.rivalDiff, rank: j.rank, winner: j.winner, legends: j.legends, theme: state.choices.theme };
   };
 
   // yearJudged の中身（docs/api.md 6節）
@@ -135,8 +126,6 @@
   result.view = function (state) {
     const config = Dopa.config;
     const j = state.judged;
-    const m = Dopa.money;
-    const budget = m.view(state.money, state.feed);
     return {
       avgRating: j.avgRating,
       target: j.target,
@@ -155,17 +144,6 @@
       missStreak: j.missStreak,
       canRetire: j.canRetire,
       nextTarget: j.nextTarget,
-      // お金の使いみち：view の budget.lines のうち、使ったお金の行（同じく負の数）
-      spending: state.money.decided ? state.money.spend.map(m.spendLine) : [],
-      leftAtEnd: budget.left,
-      cuts: (state.cuts || []).slice(),
-      // T-705（企画書16.5。docs/api.md 12.4）：この番組をラストステージにした歌手の id（本番で歌った順。いなければ空）
-      lastStage: state.show ? state.show.results.filter((x) => Dopa.growth.isLastStage(state, x.singerId)).map((x) => x.singerId) : [],
-      // T-707：条件の判定はなくなったので、いつも空。結果の画面がまだこのキーを読むので、T-713 で画面を直すまで残す
-      sponsorChecks: [],
-      // T-707（docs/api.md 12.5）：今年、縛りを破って降りられたスポンサー（破った順。形は binds.js の頭の注の broken）
-      sponsorBroken: (state.broken || []).map((x) => Object.assign({}, x)),
-      nextBudgetPenalty: j.nextBudgetPenalty,
       // T-723：本番の効き目の文と、その種類（view の show.extras・extraItems と同じ関数。本番のあとも変わらない）
       extras: Dopa.show.extraItems(state).map((x) => x.text),
       extraItems: Dopa.show.extraItems(state),
@@ -181,15 +159,13 @@
     let best = 0;
     let rivalWins = 0;
     let legendCount = 0;
-    let cutCount = 0;
     for (const h of history) {
       if (h.avgRating > best) best = h.avgRating;
       if (h.rivalDiff > 0) rivalWins += 1;
       legendCount += h.legends || 0;
-      cutCount += h.cutTimes || 0;
       if (record[h.winner] !== undefined) record[h.winner] += 1;
     }
-    return { years: state.year, bestRating: r1(best), rivalWins, legendCount, cutCount, teamRecord: record };
+    return { years: state.year, bestRating: r1(best), rivalWins, legendCount, teamRecord: record };
   };
 
   // view の ending（docs/api.md 7節）
@@ -203,7 +179,6 @@
       bestRating: s.bestRating,
       rivalWins: s.rivalWins,
       legendCount: s.legendCount,
-      cutCount: s.cutCount,
       teamRecord: Object.assign({}, s.teamRecord),
     };
   };

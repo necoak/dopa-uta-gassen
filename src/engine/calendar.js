@@ -71,6 +71,12 @@
     return calendar.fill(cal().labels.week, { m: t.month, w: Math.ceil(t.dayOfMonth / cal().weekDays) });
   };
 
+  // 本番の時刻（0時からの分）→「21:30」の形
+  calendar.timeLabel = function (minutes) {
+    const h = Math.floor(minutes / 60);
+    return calendar.fill(cal().labels.time, { h, mm: String(minutes - h * 60).padStart(2, '0') });
+  };
+
   // 予定のイベントの日（config.events の並び＝日付の順）：[{ key, label, day }]
   calendar.eventDays = function () {
     return Dopa.config.events.map((e) => ({ key: e.key, label: e.label, day: calendar.dayIndex(cal().eventDates[e.key]) }));

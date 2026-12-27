@@ -223,7 +223,7 @@
     const hinted = state.farewellHints || [];
     const leaving = {};
     for (const s of state.singers) {
-      if (growth.isRetiring(state, s.id) || (hinted.includes(s.id) && rng.chance(g.farewell.followThrough))) leaving[s.id] = true;
+      if (hinted.includes(s.id) && rng.chance(g.farewell.followThrough)) leaving[s.id] = true;
     }
     const farewell = state.singers.filter((s) => leaving[s.id]).map((s) => s.id);
     state.farewells = (state.farewells || []).concat(state.singers.filter((s) => leaving[s.id]).map((s) => ({ id: s.id, name: s.name, year: lastYear })));
@@ -280,9 +280,6 @@
       if (rng.chance(growth.hintChance(s)) && hints.length < g.farewell.maxPerYear) hints.push(s.id);
     }
     state.farewellHints = hints;
-
-    // (8) 約束を破られた歌手
-    state.grudges = Dopa.booking.carryGrudges(state);
 
     return { farewell, debuted };
   };

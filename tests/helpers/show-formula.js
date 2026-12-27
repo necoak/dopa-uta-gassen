@@ -143,18 +143,17 @@ function baseState(lineup, seed, year) {
     singers,
     cast: singers.map((s, i) => ({ id: s.id, team: i % 2 ? 'gin' : 'shu' })),
     order: singers.map((s) => s.id),
-    // 【外す予定の古い項目】season：show.js の effects が season.trendOf(state) を必ず呼び、state.season.trend を読む。null なら効き目なし
-    season: { trend: null },
+    choices: { theme: null, host: null },
   };
 }
 
-// 1組ごとの上乗せ（%ポイント。歌う順に8つ。取りこぼしの係数の外で足す）
-// 【外す予定の古い項目】bookings：いまは出演交渉の当たり（booking.boostOf）が入り口。0 は当たりなし
-function setBoosts(state, list) {
-  state.bookings = state.singers.map((s, i) => ({ singerId: s.id, mood: 0, hit: list[i] !== 0, boost: list[i] })).filter((b) => b.hit);
+// 1組ごとの上乗せ（%ポイント。歌う順に8つ。取りこぼしの係数の外で足す）。
+// T-802b から、入り口は show.js のつなぎ口 actBoost（(singer, i, n) を受ける）。list がなければ上乗せなし
+function setBoosts(Dopa, list) {
+  Dopa.show.actBoost = () => (singer, i) => (list ? list[i] : 0);
 }
 
-// 番組全体の上乗せ・接戦の倍率：企画 theme と司会 host（空気 air に合えば ＋、去年と同じ企画 last なら −）
+// 番組全体の上乗せ（show.js のつなぎ口 programItems が、企画と司会の決まりから項目にする）・接戦の倍率：企画 theme と司会 host（空気 air に合えば ＋、去年と同じ企画 last なら −）
 function setPlan(state, { theme, host, air, last }) {
   state.choices = { theme, host };
   state.air = { key: air };
@@ -179,6 +178,11 @@ const CASES = {
 };
 // [シード, 年]
 const RUNS = [[1, 1], [4, 3], [7, 2], [23, 5], [404, 1], [90210, 8]];
+// 最後の組（銀組）が歌う前の得点差が決まっている本番（回570で足した）：[場合, シード, 年, 相手の組の点 − 最後の組の点]。
+// 上の RUNS は、どれも最後の組が負けている本番だけだった（decidedAtLast の gap >= 0 を消しても落ちない）
+const LAST_RUNS = [['even', 9, 1, -3], ['even', 34, 1, -1], ['narrow', 37, 1, -12], ['narrow', 5, 1, 0], ['narrow', 39, 1, 0], ['even', 18, 1, 12], ['even', 1, 1, 13]];
+// 出来の確率を見る歌唱力（0 と 100 は端。55 は skillMid）
+const SKILLS = [0, 25, 40, 55, 72, 88, 100];
 
 // ---------------------------------------------------------------------------
 // 測る
@@ -191,7 +195,7 @@ const micro = (v) => Math.round(v * 1e6) / 1e6; // 足し算の誤差だけを�
 function measure(Dopa, caseKey, [seed, year]) {
   const c = CASES[caseKey];
   const state = baseState(c.lineup, seed, year);
-  if (c.boosts) setBoosts(state, c.boosts);
+  setBoosts(Dopa, c.boosts);
   if (c.plan) setPlan(state, c.plan);
   const rng = Dopa.rng.create(seed);
   Dopa.show.start(state);
@@ -221,4 +225,12 @@ function measure(Dopa, caseKey, [seed, year]) {
   };
 }
 
-module.exports = { PINNED, LINEUPS, CASES, RUNS, GEN_KEYS, pin, measure };
+// 出来の確率（grades の並び。小数9桁）。歌唱力のほかは even の1組目のまま
+const PROB_DIGITS = 1e9;
+function measureProbs(Dopa, skill) {
+  const state = baseState('even', 1, 1);
+  state.singers[0].skill = skill;
+  return Dopa.show.gradeProbs(state, state.singers[0]).map((p) => Math.round(p.prob * PROB_DIGITS) / PROB_DIGITS);
+}
+
+module.exports = { PINNED, LINEUPS, CASES, RUNS, LAST_RUNS, SKILLS, GEN_KEYS, pin, measure, measureProbs };
