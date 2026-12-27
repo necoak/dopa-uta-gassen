@@ -85,6 +85,20 @@ stateVersion:1,
 
 
 
+
+
+
+
+const gacha={
+rarities:['N','R','SR','SSR'],
+odds:{host:[42,33,17,8],singer:[45,35,15,5],stage:[40,35,18,7],guest:[45,28,19,8]},
+wheel:[24,20,14,8],
+pity:{times:5,floor:'SR'},
+};
+
+
+
+
 const modes=[{key:'normal',label:'通常'}];
 
 
@@ -2023,6 +2037,7 @@ singer,
 growth,
 names,
 periods,
+gacha,
 events,
 randomEvents,
 newsKinds,
@@ -2243,6 +2258,110 @@ const SEED_SPACE=4294967296;
 Dopa.rng={create,toSeed,SEED_SPACE};
 })(typeof globalThis!=='undefined'?globalThis:this);
 //# sourceURL=src/engine/rng.js
+</script>
+<script>
+/* ---- src/engine/gacha.js ---- */
+'use strict';
+
+
+
+
+
+
+
+(function(global){
+const Dopa=(global.Dopa=global.Dopa||{});
+
+const gacha={};
+
+const cfg=()=>Dopa.config.gacha;
+const sum=(list)=>list.reduce((a,b)=>a+b,0);
+
+
+const levelOf=(rarity)=>Math.max(0,cfg().rarities.indexOf(rarity));
+gacha.isAtLeast=(rarity,floor)=>levelOf(rarity)>=levelOf(floor);
+
+const without=(list,not)=>list.filter((x)=>!(not||[]).includes(x.id));
+const weightIn=(opts)=>opts.weightOf||(()=>1);
+
+
+function pickIndex(rng,weights){
+return rng.weighted(weights.map((w,i)=>({w,i})).filter((x)=>x.w>0),(x)=>x.w).i;
+}
+
+
+gacha.percents=function(weights){
+const total=sum(weights);
+if(total<=0)return weights.map(()=>0);
+const raw=weights.map((w)=>(w*100) / total);
+const out=raw.map(Math.floor);
+const order=raw.map((v,i)=>i).sort((a,b)=>raw[b]-out[b]-(raw[a]-out[a])||a-b);
+for(const i of order.slice(0,100-sum(out)))out[i]+=1;
+return out;
+};
+
+
+
+gacha.rates=function(kind,list,opts={}){
+const{rarities,odds}=cfg();
+const weightOf=weightIn(opts);
+const alive=without(list,opts.not).filter((x)=>weightOf(x)>0);
+const weights=rarities.map((r,k)=>(alive.some((x)=>levelOf(x.rarity)===k)?odds[kind][k]*((opts.times||{})[r]||1):0));
+let floor=levelOf(opts.floor);
+while(floor>0&&!weights.some((w,k)=>k>=floor&&w>0))floor-=1;
+return weights.map((w,k)=>(k<floor?0:w));
+};
+
+
+gacha.draw=function(rng,kind,list,opts={}){
+const rates=gacha.rates(kind,list,opts);
+if(sum(rates)<=0)return null;
+const level=pickIndex(rng,rates);
+const pool=without(list,opts.not).filter((x)=>levelOf(x.rarity)===level);
+return pool[pickIndex(rng,pool.map(weightIn(opts)))];
+};
+
+
+
+gacha.drawSet=function(rng,kind,list,floors,opts={},sureAt=null){
+const out=floors.map(()=>null);
+const drawAt=(at,floor)=>{
+out[at]=null;
+const not=(opts.not||[]).concat(out.filter(Boolean).map((x)=>x.id));
+out[at]=gacha.draw(rng,kind,list,{...opts,floor,not});
+};
+floors.forEach((floor,at)=>drawAt(at,floor));
+const sure=cfg().pity.floor;
+if(sureAt!==null&&!out.some((x)=>x&&gacha.isAtLeast(x.rarity,sure)))drawAt(sureAt,sure);
+return out;
+};
+
+
+
+gacha.pityLeft=(count)=>Math.max(1,cfg().pity.times-count);
+
+gacha.pityFloor=function(count,floor){
+const sure=cfg().pity.floor;
+return gacha.pityLeft(count)>1||gacha.isAtLeast(floor,sure)?floor:sure;
+};
+
+gacha.redraw=function(rng,kind,list,opts,count){
+const item=gacha.draw(rng,kind,list,{...opts,floor:gacha.pityFloor(count,(opts||{}).floor)});
+if(!item)return{item,pity:count};
+return{item,pity:gacha.isAtLeast(item.rarity,cfg().pity.floor)?0:count+1};
+};
+
+
+gacha.wheelRates=(options,not)=>options.map((x)=>((not||[]).includes(x.id)?0:cfg().wheel[levelOf(x.rarity)]));
+
+gacha.wheelPick=function(rng,options,not){
+const rates=gacha.wheelRates(options,not);
+return sum(rates)>0?options[pickIndex(rng,rates)]:null;
+};
+
+Dopa.gacha=gacha;
+})(typeof globalThis!=='undefined'?globalThis:this);
+//# sourceURL=src/engine/gacha.js
 </script>
 <script>
 /* ---- src/engine/singers.js ---- */

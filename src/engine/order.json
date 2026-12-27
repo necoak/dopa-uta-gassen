@@ -2,6 +2,7 @@
   "config.js",
   "util.js",
   "rng.js",
+  "gacha.js",
   "singers.js",
   "calendar.js",
   "plan.js",
