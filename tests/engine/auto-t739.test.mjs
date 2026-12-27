@@ -121,7 +121,7 @@ test('B：約束に当てはまる人は、引退を宣言した人をぬいて�
   assert.ok(n >= 8, String(n));
 });
 
-test('C：ケチ進行の「おまかせで削る」は、出演の要求が果たせなくなる「安い歌手に替える」を、ほかに手があるかぎり選ばない', () => {
+test('C：ケチ進行の「おまかせで削る」は、出演の要求が果たせなくなる「安い歌手に替える」を、前借りも含むほかの手があるので選ばない（D-102）', () => {
   const seen = { cuts: 0, first: 0, swaps: 0, broken: 0, none: 0 };
   visit(1, 120, true, (s0, label) => {
     let s = E.apply(s0, { type: 'autoOffer' }).state;
@@ -137,7 +137,7 @@ test('C：ケチ進行の「おまかせで削る」は、出演の要求が果�
       let u = t;
       while (D.money.left(u.money) < 0) u = E.apply(u, { type: 'cut', id: [...D.money.cutOptions(u)].sort((a, b) => a.score - b.score || b.gain - a.gain)[0].id }).state;
       if (broken(u)) seen.first += 1;
-      // 1つずつ削りながら見る：約束が破れる替え方を選ぶのは、残りの手がみな破れる替え方のときだけ
+      // 1つずつ削りながら見る：約束が破れる替え方は選ばない。ほかの手がなければ前借り（D-102）
       const x = JSON.parse(JSON.stringify(t));
       D.money.cutAll(x, (opt) => {
         const breaks = (o) => {
@@ -145,10 +145,13 @@ test('C：ケチ進行の「おまかせで削る」は、出演の要求が果�
           D.money.applyCut(y, o);
           return broken(y);
         };
-        if (!broken(x) && breaks(opt)) {
-          assert.ok(D.money.cutOptions(x).every(breaks), `${label} −${over} ${opt.id}`);
-          seen.none += 1;
-        }
+        assert.ok(!breaks(opt), `${label} −${over} ${opt.id}`);
+        // 並び（view.cut.options と同じ）：破れる替え方はいちばん後ろ。前借りが出るのは、ほかの手がないか、みな破れる替え方のとき
+        const list = [...D.money.cutOptions(x)];
+        const bad = list.map(breaks);
+        assert.ok(bad.every((b, i) => b || !bad[i - 1]), `${label} ${list.map((o) => o.id)}`);
+        assert.equal(list.some((o) => o.kind === 'borrow'), list.every((o, i) => o.kind === 'borrow' || bad[i]), label);
+        if (opt.kind === 'borrow' && list.length > 1) seen.none += 1;
         D.money.applyCut(x, opt);
       });
       t = E.apply(t, { type: 'autoCut' }).state;
@@ -159,7 +162,7 @@ test('C：ケチ進行の「おまかせで削る」は、出演の要求が果�
       seen.cuts += 1;
     }
   });
-  assert.ok(seen.cuts > 200 && seen.first >= 5 && seen.swaps >= 5 && seen.broken < seen.first && seen.broken === seen.none, JSON.stringify(seen));
+  assert.ok(seen.cuts > 200 && seen.first >= 5 && seen.swaps >= 5 && seen.broken === 0 && seen.none >= 1, JSON.stringify(seen));
   if (process.env.SEEN) console.log(seen);
 });
 
@@ -178,3 +181,109 @@ test('E：全世代に届いた年の10月、行の中で引退を宣言した�
   });
   assert.ok(seen.most > 50 && seen.more >= 3, JSON.stringify(seen));
 });
+
+// ---- D-102：だれに頼むかを決めるのは、おすすめ（casting.offerPlan）の1か所だけ ----
+
+// 引退を宣言した人の選び方を、頼める札の全部の組と比べる：果たせる約束の数がいちばん多く、その中で、よけられる人（その行にほかに頼める人がいる）をいちばん少なく選んでいる
+function checkShy(X, s, label, seen) {
+  const retires = (id) => s.retiring.some((x) => x.singerId === id);
+  const rows = [...X.engine.view(s).offer.rows].filter((r) => !r.filledBy).map((r) => ({ rec: r.recommended, ids: [...r.cards].filter((c) => ['free', 'held'].includes(c.state)).map((c) => c.singerId) }));
+  if (!rows.some((r) => r.ids.some(retires))) return;
+  const lacks = X.binds.lacks(s);
+  const kept = (ids) => lacks.filter((x) => ids.filter((id) => X.binds.counts(x.bind, singer(s, id))).length >= x.lack).length;
+  const shy = (ids) => ids.filter((id, i) => retires(id) && !rows[i].ids.every(retires)).length;
+  const ways = rows.map((r) => r.ids).reduce((all, list) => all.flatMap((w) => list.map((id) => w.concat(id))), [[]]);
+  const most = Math.max(...ways.map(kept));
+  const rec = rows.map((r) => r.rec);
+  assert.equal(kept(rec), most, `${label}：約束をもっと果たせる`);
+  assert.equal(shy(rec), Math.min(...ways.filter((w) => kept(w) === most).map(shy)), `${label}：よけられる人に頼む`);
+  if (rows.some((r) => r.ids.every(retires))) seen.only += 1; // ほかに頼める人のいない行
+  if (shy(rec)) seen.needed += 1; // その人でないと約束が果たせない
+  else seen.shy += 1;
+}
+
+// スポンサーを選び替えながら（want が null なら、おすすめのまま）、主ボタンだけ（ケチ進行は「おまかせで削る」）で years 年目まで進め、おまかせ1回ごとに確かめる：
+// 頼む相手は、押したとき・だれかが断った（保留した）ときに、画面に出るおすすめ（その場の state の view の rows[].recommended）の全員に、engine.askOrder の順で。
+// 出演の約束で会社が降りる年はない
+function mainButton(X, seed, years, want, seen) {
+  const U = X.engine;
+  const at = (s) => [...U.view(s).offer.rows].filter((r) => !r.filledBy).map((r) => r.recommended);
+  const { ask } = X.casting;
+  const { lookOffer } = X.forecast;
+  let s = U.create({ seed });
+  let done = 0;
+  while (s.phase !== 'ending' && s.year <= years) {
+    if (s.phase === 'sponsor' && want && done !== s.year) {
+      done = s.year;
+      for (const on of [true, false]) for (const o of [...U.view(s).sponsor.options]) if (!!o.picked === on && want.includes(o.id) !== on) s = U.apply(s, { type: 'toggleSponsor', sponsor: o.id }).state;
+    }
+    const acts = [...U.actions(s)];
+    const act = acts.find((a) => a.type === 'autoCut') || acts[0];
+    const label = `seed ${seed} ${s.year}年目（${want || 'おすすめの会社'}）`;
+    if (act.type === 'autoOffer') {
+      let list = []; // これから頼むはずの人
+      let trying = false; // 見込みの試しの中（本当の打診ではない）
+      X.forecast.lookOffer = (...args) => {
+        trying = true;
+        const out = lookOffer(...args);
+        trying = false;
+        return out;
+      };
+      X.casting.ask = (state, rng, singer, fee) => {
+        if (trying) return ask(state, rng, singer, fee);
+        if (!list.length) {
+          const rec = at(state);
+          checkShy(X, state, label, seen);
+          assert.ok(rec.every(Boolean) && new Set(rec).size === rec.length, `${label}：${rec}`);
+          list = [...U.askOrder(state, rec.map((id) => ({ type: 'offer', singerId: id, fee: 'standard' })))].map((a) => a.singerId);
+        }
+        const id = list.shift();
+        assert.equal(singer.id, id, `${label}：おすすめと違う人に頼んだ（残りのおすすめ ${[id].concat(list)}）`);
+        const r = ask(state, rng, singer, fee);
+        if (r.answer !== 'accept') list = [];
+        seen.asks += 1;
+        if (r.answer !== 'accept') seen.missed += 1;
+        if (s.retiring.some((x) => x.singerId === id)) seen.retiring += 1;
+        return r;
+      };
+    }
+    const r = U.apply(s, act);
+    X.casting.ask = ask;
+    X.forecast.lookOffer = lookOffer;
+    for (const e of r.events) if (e.type === 'sponsorBroken') assert.notEqual(e.bindKey, 'castCount', `${label} ${s.phase}：出演の約束で ${e.sponsorId} が降りた`);
+    if (s.phase === 'result') seen.years += 1;
+    s = r.state;
+  }
+}
+const engineOf = (keep) => {
+  const X = loadEngine();
+  if (keep) X.config.producer.targetStart = 5; // 更迭なし
+  return X;
+};
+const blank = () => ({ years: 0, asks: 0, missed: 0, retiring: 0, only: 0, needed: 0, shy: 0 });
+
+test('D-102：qa が見つけた年（回562-1）。おまかせはいつも画面のおすすめの人に頼み、出演の約束で会社は降りない', () => {
+  const real = engineOf(false);
+  const kept = engineOf(true);
+  const seen = blank();
+  for (const [X, seed, years, want] of [
+    [real, 795, 2, null], [real, 268, 2, null], [real, 135, 3, null], [real, 46, 3, null], [kept, 135, 3, null], [kept, 46, 3, null],
+    [real, 135, 3, CONTRACTS[135 % 7]], [real, 46, 3, CONTRACTS[46 % 7]], [kept, 135, 3, CONTRACTS[135 % 7]], [kept, 46, 3, CONTRACTS[46 % 7]], [kept, 444, 2, ['s1', 's4']],
+    [real, 2032, 2, ['s1', 's3']], [kept, 305, 3, ['s2', 's3']], [kept, 321, 3, ['s3', 's4']], [real, 1423, 5, ['s1', 's3']],
+  ]) mainButton(X, seed, years, want, seen);
+  assert.ok(seen.missed >= 10 && seen.retiring >= 5, JSON.stringify(seen));
+});
+
+for (const [name, from, to, keep, swap] of [
+  ['社を選び替えて、更迭なし', 1, 300, true, true],
+  ['社を選び替えて、更迭なし（続き）', 301, 600, true, true],
+  ['おすすめの会社のまま', 1, 300, false, false],
+]) {
+  test(`D-102：seed ${from}〜${to} の3年（${name}）で、頼む人はいつも画面のおすすめ。引退を宣言した人に頼むのは、その人でないと約束が果たせないか、行にほかに頼める人がいないときだけ。出演の約束で会社が降りる年は0`, () => {
+    const X = engineOf(keep);
+    const seen = blank();
+    for (let seed = from; seed <= to; seed += 1) mainButton(X, seed, 3, swap ? CONTRACTS[seed % CONTRACTS.length] : null, seen);
+    assert.ok(seen.years > 700 && seen.asks > 2000 && seen.missed > 300 && seen.retiring > 15, JSON.stringify(seen));
+    if (process.env.SEEN) console.log(seen);
+  });
+}

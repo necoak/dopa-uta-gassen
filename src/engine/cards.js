@@ -95,7 +95,7 @@
     const pool = K().available(state);
     if (!pool.includes(singer)) return false;
     if (lacks.some((x) => pool.filter((s) => Dopa.binds.counts(x.bind, s)).length <= x.lack)) return true;
-    // 引退を宣言した人をぬいても果たせる約束なら、宣言していない人だけで数える（おまかせは、宣言した人に頼まない。T-739）
+    // 引退を宣言した人をぬいても果たせる約束なら、宣言していない人だけで数える（おまかせは、よけられるなら宣言した人に頼まない。T-739）
     const last = (list) => {
       const { want } = cards.plan(state, list);
       return want.length > 0 && unitsOf(want, list.filter((s) => s !== singer), K().need() - state.cast.length) === null;
@@ -460,21 +460,6 @@
   cards.addRow = function (state, key) {
     const at = (k) => Dopa.show.placeIndex(k, K().need());
     state.offers.rows = state.offers.rows.concat([emptyRow(key)]).sort((x, y) => at(x.key) - at(y.key));
-  };
-
-  // おまかせのための補充：ok に当てはまる頼める札がなく、控え（引退を宣言した歌手のほか）にいれば、約束の行（なければ頼める札のいちばん少ない行）に1枚入れる。
-  // おまかせは残りの行を全部決めるまで止まらないので、画面には出ない
-  cards.bring = function (state, ok) {
-    if (cards.asks(state).some(ok)) return;
-    const b = board(state);
-    const list = b.hidden().filter(ok);
-    if (!list.length) return;
-    const { want, units } = cards.plan(state, b.pool);
-    const pairs = demandRows(state, b, units).map((row, i) => ({ row, unit: units[i] })).filter((p) => p.row);
-    const s = nextOf(state, want, list, []);
-    const p = pairs.find((x) => match(x.unit, s));
-    const r = p ? p.row : b.open.slice().sort((x, y) => (pairs.some((q) => q.row === x) ? 1 : 0) - (pairs.some((q) => q.row === y) ? 1 : 0) || b.asks(x).length - b.asks(y).length)[0];
-    put(state, want, b, r, s);
   };
 
   // おまかせが、これから頼む人の札を、もとの行 key に戻す（先の人が受けて札が入れかわり、いなくなっていれば。uta.js の doAutoOffer）。替えるのは、
