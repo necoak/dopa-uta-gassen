@@ -1,11 +1,11 @@
 // 【動き】声がけの取り消し（画面 offer。T-710・T-719。企画書16.3・16.8、docs/backlog.md「T-710 の完了条件」の2・7・11・12、「T-719 の
 // 完了条件」の6・12。持ち主：e2e）
 // - 取り消しは、上に並ぶ声がけ済みの歌手の顔を押したシートの中だけ（どの大きさでも）。2回押し：1回目はエンジンに何も出さず、違約金と
-//   取り消したあとの残りを見せるだけ。2回目でそのとおりの額が引かれ、顔が消え、空いた枠の行ができ、そろった数が1減る。
+//   取り消したあとの残りを見せるだけ。2回目でそのとおりの額が引かれ、顔が消え、空いた枠の行ができて、その見出しに違約金が出る。
 //   すぐの二度押し（ui.notice.tapGuardMs まで）では取り消さない
 // - シートを閉じるとやめる（次の1回は、また1回目）
 // - 打診がそろったあとの「知らせだけ」の画面でも、確かめているあいだは待ちが止まって進まない。やめると待ちが初めから入り、自動で進む
-// - 頼める「今年の話題」の歌手は札に出て、上乗せの数の印が、送らなくても見える
+// - 頼める「今年の話題」の歌手は札に出て、予想が「話題で○%」になり、送らなくても見える
 //
 // 360×640 の環境では 360×560（SHORT_VIEWPORT）でも同じことを回す。
 // 押すのは全部 locator.click() か browser.mouse（本物の入力。守りは click の detail で見分けるので、式の click() では確かめられない）
@@ -90,11 +90,14 @@ const read = (browser, id = null) => browser.evaluate((who) => {
     screen: document.getElementById('app').getAttribute('data-screen'),
     state: JSON.stringify(ui.app.state),
     left: text('.offer [data-left]'),
-    count: text('.of-count-num'),
-    gone: seen(document.querySelector('.of-gone')),
+    budget: ui.fmt.money(v.budget.left),
+    noteText: Object.fromEntries([...document.querySelectorAll('.offer [data-row]')].map((x) => [x.getAttribute('data-row'), x.querySelector('h3 small').textContent])),
+    filled: document.querySelectorAll('.offer [data-row][data-filled]').length,
+    notes: [...document.querySelectorAll('.offer [data-row]')].map((x) => [x.getAttribute('data-row'), seen(x.querySelector('h3 small'))]),
     name: who ? v.singers.find((x) => x.id === who).name : null,
     booked: [...document.querySelectorAll('.offer [data-booked]')].map((x) => x.getAttribute('data-info')),
     rows: [...document.querySelectorAll('.offer [data-row]')].map((x) => ({ key: x.getAttribute('data-row'), cards: x.querySelectorAll('[data-singer]').length, open: x.querySelectorAll('button[data-singer]:not([disabled])').length })),
+    fits: ((b) => !!b && b.scrollHeight <= b.clientHeight + 1)(document.querySelector('.offer .pk-rows')),
     onCard: !!(who && document.querySelector(`.offer [data-row] [data-singer="${who}"]`)),
     slot: who ? (document.querySelector(`.offer [data-booked][data-info="${who}"]`) || { getAttribute: () => null }).getAttribute('data-booked') : null,
     armed: [...document.querySelectorAll('.armed')].map((x) => x.getAttribute('data-release-box')),
@@ -129,7 +132,7 @@ const waitGuard = (browser) => browser.evaluate(async () => {
 // 1回目を押した形：エンジンは何も変わらず、その歌手だけが確かめになり、違約金と残りが見える
 function expectArmed(s, before, target) {
   expect(s.state === before.state).toBe(true);
-  expect([s.screen, s.count, s.left]).toEqual([before.screen, before.count, before.left]);
+  expect([s.screen, s.rows, s.left]).toEqual([before.screen, before.rows, before.left]);
   expect(s.booked).toEqual(before.booked);
   expect([s.asking, s.armed]).toEqual([target.id, [target.id]]);
   expect(s.ask).toEqual(target.ask);
@@ -137,20 +140,23 @@ function expectArmed(s, before, target) {
 // やめた形：エンジンは何も変わらず、確かめも見込みもない
 function expectDisarmed(s, before) {
   expect(s.state === before.state).toBe(true);
-  expect([s.screen, s.count, s.asking, s.armed]).toEqual([before.screen, before.count, null, []]);
+  expect([s.screen, s.rows, s.asking, s.armed]).toEqual([before.screen, before.rows, null, []]);
 }
-// 取り消した形：見せた見込みのとおりに予算が減り（増え）、顔が消えて空いた枠の行が1つ増え、そろった数が1減る。もう頼めない
+// 取り消した形：見せた見込みのとおりに予算が減り（増え）、顔が消えて空いた枠の行が1つ増え、その行の見出しに違約金が出る。もう頼めない
 function expectReleased(s, before, target) {
   expect(s.screen).toBe('offer');
-  expect(s.left).toBe(target.ask[1]); // 残りは見せたとおり
-  expect(s.gone).toBe(`${s.name}を取り消した（違約金 ${target.ask[0]}）`); // 違約金も見せたとおり。見えている
-  const [n, need] = before.count.replace('組', '').split('／').map(Number);
-  expect(s.count).toBe(`${n - 1}／${need}組`);
+  expect(s.budget).toBe(target.ask[1]); // 残りは見せたとおり（画面の「残り」は、選んでいる人のギャラも引いた数）
+  expect(s.filled).toBe(before.filled);
   expect(s.booked).toEqual(before.booked.filter((x) => x !== target.id));
   expect(s.engineBooked).toEqual(before.engineBooked.filter((x) => x !== target.id));
   expect(s.rows.length).toBe(before.rows.length + 1); // 空いた枠の行
   const row = s.rows.find((x) => !before.rows.some((y) => y.key === x.key));
   expect(row.key).toBe(target.slot);
+  // 違約金も見せたとおりで、その行の見出しに出る（行の箱を送らずに入る大きさなら、そのまま見えている）
+  const note = s.notes.find((x) => x[0] === target.slot)[1];
+  if (s.fits) expect(note).toBe(`取り消した（違約金 ${target.ask[0]}）`);
+  else expect([null, `取り消した（違約金 ${target.ask[0]}）`]).toContain(note);
+  expect(s.noteText[target.slot]).toBe(`取り消した（違約金 ${target.ask[0]}）`);
   expect(row.open).toBeGreaterThan(0);
   expect(row.cards).toBeLessThanOrEqual(3);
   expect(s.onCard).toBe(false); // 取り消した歌手は、どの札にも出ない
@@ -192,8 +198,7 @@ sized('release two taps', async (t) => {
   const { browser } = t;
   await toOffer(t, 'release');
   const before = await read(browser);
-  expect(before.count).toBe('6／8組');
-  expect(before.booked.length).toBe(6);
+  expect([before.booked.length, before.rows.length]).toEqual([6, 2]);
   const target = (await releasable(browser))[0];
   await reach(browser, target.id);
   expect((await read(browser, target.id)).ask).toEqual([null, null]); // 押す前は、見込みは見えていない
@@ -265,7 +270,7 @@ const holdOf = (browser) => browser.evaluate(() => {
     text: (document.querySelector('[data-notice-hint] .nt-text') || {}).textContent ?? null,
     hold: ui.notice.state(),
     waits: e ? e.waits : null,
-    count: (document.querySelector('.of-count-num') || {}).textContent ?? null,
+    open: document.querySelectorAll('.offer [data-row]:not([data-filled])').length,
   };
 });
 
@@ -282,7 +287,7 @@ async function armOnHold(t) {
   });
   expect(ms).toBe(await browser.evaluate(() => globalThis.Dopa.config.timing.noticeHold * 1000));
   const before = await read(browser);
-  expect(before.count).toBe('8／8組');
+  expect([before.booked.length, before.filled]).toEqual([6, 2]);
   const target = (await releasable(browser))[0];
   await browser.evaluate(async () => { // 返事が出た直後のタップは、画面のどこでも受けない（二度押しの守り）。明けるのを待つ
     const ui = globalThis.Dopa.ui;
@@ -290,7 +295,7 @@ async function armOnHold(t) {
   });
   await reach(browser, target.id);
   await browser.locator(buttonOf(target.id)).click();
-  const asked = { screen: 'offer', phase: 'offer', paused: true, mark: true, text: PAUSED, hold: { phase: 'offer', ms, ticking: false }, count: '8／8組' };
+  const asked = { screen: 'offer', phase: 'offer', paused: true, mark: true, text: PAUSED, hold: { phase: 'offer', ms, ticking: false }, open: 0 };
   expectArmed(await read(browser, target.id), before, target); // 1回目で画面が進まない
   expect(await holdOf(browser)).toMatchObject(asked); // 待ちが止まっている
   await new Promise((r) => setTimeout(r, ms + 700)); // 待ちの長さを過ぎても、進まず、確かめのまま
@@ -330,31 +335,36 @@ sized('release on hold confirm', async (t) => {
   // そろっていないので、待ちはなくなり、触らなければこの画面のまま（空いた枠を打診で埋められる）
   await new Promise((r) => setTimeout(r, ms + 700));
   const h = await holdOf(browser);
-  expect([h.screen, h.phase, h.paused, h.hold, h.text, h.count]).toEqual(['offer', 'offer', false, null, null, '7／8組']);
+  expect([h.screen, h.phase, h.paused, h.hold, h.text, h.open]).toEqual(['offer', 'offer', false, null, null, 1]);
   expect(await browser.locator('.offer button[data-singer]:not([disabled])').count()).toBeGreaterThan(0);
   await noProblems(browser);
 });
 
-// 今年の話題の歌手（声がけしていない・頼める）は、打診を開いたときに札に出ている。印「今年の話題 +○」はエンジンの上乗せの数で、
-// その歌手だけに付き、行の箱を送らなくても見える
+// 今年の話題の歌手（声がけしていない・頼める）は、打診を開いたときに札に出ている。その歌手の札だけ、「予想」が「話題で○%」（上乗せの入った数）になり、
+// 2行なら行の箱を送らなくても見える
 sized('offer hot card', async (t) => {
   const { browser } = t;
   await toOffer(t, 'hot');
   const r = await browser.evaluate(() => {
-    const v = globalThis.Dopa.engine.view(globalThis.Dopa.ui.app.state);
+    const D = globalThis.Dopa;
+    const v = D.engine.view(D.ui.app.state);
     const cards = v.offer.rows.flatMap((x) => x.cards);
-    const seen = (el) => { const q = el.getBoundingClientRect(); return el.contains(document.elementFromPoint(q.left + q.width / 2, q.top + q.height / 2)) && el.scrollWidth <= el.clientWidth + 1; };
+    const seen = (el) => { const q = el.getBoundingClientRect(); return el.contains(document.elementFromPoint(q.left + q.width / 2, q.top + q.height / 2)); };
+    const box = document.querySelector('.offer .pk-rows');
+    const all = [...document.querySelectorAll('.offer [data-row] [data-item="rating"] .v')].filter((m) => m.textContent.startsWith('話題で'));
     return {
       hot: v.singers.filter((x) => x.surged && !x.booked && !x.suspended && !x.retireAway).map((x) => x.id).sort(),
-      want: cards.filter((c) => c.boost !== null).map((c) => [c.singerId, `今年の話題 +${c.boost}`]),
-      got: [...document.querySelectorAll('.offer [data-row] [data-mark="boost"]')].map((m) => [m.closest('[data-singer]').getAttribute('data-singer'), m.textContent]),
-      seen: [...document.querySelectorAll('.offer [data-row] [data-mark="boost"]')].map(seen),
-      scroll: document.querySelector('.offer .bk-rows').scrollTop,
+      want: cards.filter((c) => c.boost !== null).map((c) => [c.singerId, `話題で${D.ui.fmt.rating(c.rating)}`]).sort(),
+      got: all.map((m) => [m.closest('[data-singer]').getAttribute('data-singer'), m.textContent]).sort(),
+      seen: all.every(seen),
+      scroll: box.scrollTop,
+      fits: box.scrollHeight <= box.clientHeight + 1,
     };
   });
   expect(r.hot.length).toBeGreaterThan(0);
-  expect(r.want.map((x) => x[0]).sort()).toEqual(r.hot); // 頼める話題の歌手は、もれなく札に出ている
+  expect(r.want.map((x) => x[0])).toEqual(r.hot); // 頼める話題の歌手は、もれなく札に出ている
   expect(r.got).toEqual(r.want);
-  expect([r.scroll, r.seen]).toEqual([0, r.want.map(() => true)]);
+  expect(r.scroll).toBe(0);
+  if (r.fits) expect(r.seen).toBe(true);
   await noProblems(browser);
 });

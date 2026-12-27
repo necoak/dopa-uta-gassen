@@ -81,6 +81,10 @@
  },
  {
   "screen": "year",
+  "preset": "season"
+ },
+ {
+  "screen": "year",
   "preset": "suspend"
  },
  {
@@ -137,23 +141,11 @@
  },
  {
   "screen": "booking",
-  "preset": "longshot"
+  "preset": "swap"
  },
  {
   "screen": "booking",
-  "preset": "empty"
- },
- {
-  "screen": "booking",
-  "preset": "nominee"
- },
- {
-  "screen": "booking",
-  "preset": "breaks"
- },
- {
-  "screen": "booking",
-  "preset": "tight"
+  "preset": "free"
  },
  {
   "screen": "booking",
@@ -169,19 +161,43 @@
  },
  {
   "screen": "booking",
-  "preset": "all-hit"
- },
- {
-  "screen": "booking",
-  "preset": "info"
- },
- {
-  "screen": "booking",
   "preset": "spinning"
  },
  {
   "screen": "booking",
   "preset": "spun"
+ },
+ {
+  "screen": "booking",
+  "preset": "summer"
+ },
+ {
+  "screen": "booking",
+  "preset": "open"
+ },
+ {
+  "screen": "booking",
+  "preset": "trend"
+ },
+ {
+  "screen": "booking",
+  "preset": "all-hit"
+ },
+ {
+  "screen": "booking",
+  "preset": "promise"
+ },
+ {
+  "screen": "booking",
+  "preset": "breaks"
+ },
+ {
+  "screen": "booking",
+  "preset": "tight"
+ },
+ {
+  "screen": "booking",
+  "preset": "info"
  },
  {
   "screen": "stage",
@@ -206,6 +222,18 @@
  {
   "screen": "offer",
   "preset": null
+ },
+ {
+  "screen": "offer",
+  "preset": "gens"
+ },
+ {
+  "screen": "offer",
+  "preset": "reached"
+ },
+ {
+  "screen": "offer",
+  "preset": "afford"
  },
  {
   "screen": "offer",
@@ -250,6 +278,10 @@
  {
   "screen": "offer",
   "preset": "declined"
+ },
+ {
+  "screen": "offer",
+  "preset": "held"
  },
  {
   "screen": "offer",
@@ -342,10 +374,6 @@
  {
   "screen": "order",
   "preset": "adjust"
- },
- {
-  "screen": "order",
-  "preset": "breaks"
  },
  {
   "screen": "order",

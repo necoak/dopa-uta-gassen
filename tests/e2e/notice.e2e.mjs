@@ -44,7 +44,7 @@ async function playTo(app, browser, want, seed = SEED) {
       const n = r.state.phase === 'news' ? E.view(r.state).notice : null;
       return !!(n && n.only);
     };
-    // 手で打診する相手：相場どおりで予算に収まり、断られる確率がいちばん低い（risky なら、いちばん高い）歌手（いなければ null）。
+    // 手で選ぶ相手：相場どおりで予算に収まり、断られる確率がいちばん低い（risky なら、いちばん高い）歌手（いなければ null）。
     // 収まる歌手にするのは、そろったあとケチ進行でなく年の進行へ戻る場面にするため
     window.__pickOffer = (s, risky = false) => {
       const can = new Set(E.actions(s).filter((a) => a.type === 'offer' && a.fee === 'standard').map((a) => a.singerId));
@@ -78,11 +78,11 @@ async function playTo(app, browser, want, seed = SEED) {
         at: (v, s) => s.phase === 'offer',
         ready: (s) => E.view(s).singers.filter((x) => x.booked).length === 6 && E.view(E.apply(s, { type: 'autoOffer' }).state).budget.left >= 0,
       },
-      // あと1組：1回目がお断りになり、承諾まで打診し続けても（answers）、予算に収まる相手がいなくならない。
+      // あと1組：いちばん断られやすい人がおすすめでなく、1回目がお断りになり、承諾まで打診し続けても（answers）、予算に収まる相手がいなくならない。
       // 断られたあとの道を毎回通すための前提（H-069 (4)）。1回目を断られにくい歌手にすると、お断りになるシードは300のうち4つしかない
       offerDeclined: {
         at: (v, s) => s.phase === 'offer' && v.offer.count === v.offer.need - 1,
-        ready: (s) => (answers(s) || [])[0] === 'decline',
+        ready: (s) => E.view(s).offer.rows.find((r) => !r.filledBy).recommended !== window.__pickOffer(s, true) && (answers(s) || [])[0] === 'decline',
       },
       showMid: { at: (v, s) => s.phase === 'show' && v.show.index === 2 }, // 2組が歌ったあと
       showLast: { at: (v, s) => s.phase === 'show' && v.show.index === v.show.total - 1 }, // 残りは大トリだけ
@@ -575,26 +575,28 @@ test('newyear notice touch', async ({ app, browser }) => {
 
 // ---- T-620：打診のそろったあと・本番の全員のあと・ケチ進行で0以上に戻ったあと ----
 
-// 打診の一覧（目に見える字）：そろった数の札
-const offerCount = (browser) => browser.evaluate(() => (document.querySelector('.of-count-num') || {}).textContent || null);
+// 打診の画面（目に見える形）：[決まった行・全部の行・声がけ済みの顔]。そろった数の字は画面に出なくなった（T-738）ので、行と顔で数える
+const offerCount = (browser) => browser.evaluate(() => [document.querySelectorAll('.offer [data-row][data-filled] [data-answer="accept"]').length, document.querySelectorAll('.offer [data-row]').length, document.querySelectorAll('.offer .of-bks [data-booked]').length]);
+const OFFER_DONE = { hint: BACK.hint, primary: '先へ進むまもなく年の進行へ戻る・タップですぐ' }; // 主ボタンの中に、自分で進むことの1行
 
-// 打診の始めで「おまかせで残りを埋める」を1回押し、返事のリールが止まって一覧に「8／8組」が出たところ（待ちの始まり）まで
+// 打診の始めで「出演を頼む」を1回押し（替えていないので、おまかせ）、返事のリールが止まって全部の行が決まったところ（待ちの始まり）まで
 async function autoFill(app, browser) {
   const { at, net } = await playTo(app, browser, 'offer');
   expect([at.screen, at.phase, at.year]).toEqual(['offer', 'offer', 1]);
-  expect(await offerCount(browser)).toBe('6／8組'); // 声がけした6組は、打診の前から決まっている（企画書16.2）
-  await browser.locator('#app[data-screen="offer"] [data-primary][data-auto]').click(); // 何も選んでいない主ボタン「おまかせで残りを埋める」
+  expect(await offerCount(browser)).toEqual([0, 2, 6]); // 声がけした6組は、打診の前から決まっている（企画書16.12）
+  await browser.locator('#app[data-screen="offer"] [data-primary][data-auto]').click();
   const h = await waitHold(browser, 'offer', 'reel:offer');
-  expectHold(h, 'offer');
+  expectHold(h, 'offer', OFFER_DONE);
+  expect(await offerCount(browser)).toEqual([2, 2, 6]);
   expect(h.afterReel).toBeGreaterThanOrEqual(0); // 返事のリールが止まってから待ちを始める
   return { h, net };
 }
 
 test('notice offer wait', async ({ app, browser }) => {
   const { h, net } = await autoFill(app, browser);
-  const r = await waitBack(browser, 'offer', ['.of-count-num']);
+  const r = await waitBack(browser, 'offer', ['.offer [data-row]:first-child [data-answer]']);
   expectWaited(r, h, 'offer');
-  expect(r.shown).toEqual([['8／8組']]); // そろったのを、戻るまで見せている
+  expect(r.shown).toEqual([['◎出演決定！']]); // 決まったのを、戻るまで見せている
   await noProblems(browser, net);
 });
 
@@ -644,49 +646,60 @@ const waitAnswer = (browser) => browser.evaluate(async () => {
   return {
     answer: v.offer.last && v.offer.last.answer,
     full: v.offer.canProceed,
-    shown: document.querySelector('.of-count-num').textContent,
+    open: document.querySelectorAll('.offer [data-row]:not([data-filled])').length,
     held: !!(ui.notice.state() || document.querySelector('[data-notice="hold"]') || document.querySelector('[data-notice-hint]')),
   };
 });
 
-// あと1組：触らなければ止まったまま（地を押しても）。最後の1組を手で打診し、承諾したら同じように自分で戻る。
-// お断り・保留なら、返事のリールが止まってもそろっていないので止まったまま。次の歌手に、承諾されるまで打診する。
-// 1回目がお断りになる場面で始めるので、断られて次の歌手に打診する道を毎回通る（H-069 (4)）
+// あと1組：触らなければ止まったまま（地を押しても）。最後の1組を手で選んで頼み、承諾したら同じように自分で戻る。
+// お断り・保留なら、返事のリールが止まってもそろっていないので止まったまま。次の歌手に、承諾されるまで頼む。
+// 1回目がお断りになる場面で始めるので、断られて次の歌手に頼む道を毎回通る（H-069 (4)）
 test('notice offer stops until full', async ({ app, browser }) => {
   const { at, net } = await playTo(app, browser, 'offerDeclined');
   expect([at.screen, at.phase, at.year]).toEqual(['offer', 'offer', 1]);
-  expect(await offerCount(browser)).toBe('7／8組');
-  const s = await watchStop(browser, 'offer', { tapAt: '.of-status' });
+  const open = () => browser.evaluate(() => document.querySelectorAll('.offer [data-row]:not([data-filled])').length);
+  expect(await open()).toBe(1);
+  const s = await watchStop(browser, 'offer', { tapAt: '.pk-eye' });
   expect(s.same).toBe(true);
   const asked = [];
   for (let n = 1; ; n++) {
     expect(n).toBeLessThan(20); // 頼める歌手は残りの枠より少なくならない（最後の相手は必ず承諾する）ので、必ずそろう
-    // 1回目は断られやすい歌手、そのあとは断られにくい歌手の札を押し、「選んだ1組に頼む」（相場どおり）を押す
+    // 1回目は断られやすい歌手、そのあとは断られにくい歌手を選んで（もう選ばれていれば押さない）、相場どおりで頼む
     const id = await browser.evaluate((first) => window.__pickOffer(globalThis.Dopa.ui.app.state, first), n === 1);
     expect(typeof id).toBe('string');
     asked.push({ id });
-    await browser.locator(`.offer [data-singer="${id}"]`).click();
-    expect(await browser.evaluate(() => document.querySelector('.offer [data-primary]').textContent)).toMatch(/^選んだ1組に頼む/);
+    const card = `.offer [data-row] [data-singer="${id}"]`;
+    const picked = () => browser.evaluate((q) => document.querySelector(q).getAttribute('aria-pressed'), card);
+    if (await picked() !== 'true') await browser.locator(card).click();
+    expect([await picked(), await browser.evaluate(() => document.querySelector('.offer [data-primary]').firstChild.textContent)]).toEqual(['true', '出演を頼む']);
+    // おすすめのまま頼むと、断られても次の人まで続けて頼む（おまかせ）。1回目は、おすすめでない人を選んでいる
+    const auto = await browser.evaluate(() => document.querySelector('.offer [data-primary]').hasAttribute('data-auto'));
+    if (n === 1) expect(auto).toBe(false);
     await browser.locator('.offer[data-mode="list"] [data-primary]').click();
     const a = await waitAnswer(browser);
     expect(a.error).toBeUndefined();
     asked[n - 1].answer = a.answer;
     if (a.answer === 'accept') {
-      expect(a).toEqual({ answer: 'accept', full: true, shown: '8／8組', held: true }); // そろったら、すぐ待ちが始まる
+      expect(a).toEqual({ answer: 'accept', full: true, open: 0, held: true }); // そろったら、すぐ待ちが始まる
       break;
     }
+    expect(auto).toBe(false);
     expect(['decline', 'hold']).toContain(a.answer);
-    expect([a.full, a.shown, a.held]).toEqual([false, '7／8組', false]);
-    if (n === 1) expect((await watchStop(browser, 'offer', { tapAt: '.of-status' })).same).toBe(true); // 断られたあとも、待っても地を押しても動かない
+    expect([a.full, a.open, a.held]).toEqual([false, 1, false]);
+    await browser.evaluate(async () => { // 返事が出た直後のタップは、札でも受けない（二度押しの守り）。明けるのを待つ
+      const ui = globalThis.Dopa.ui;
+      while (performance.now() < ui.offerRun.doneAt() + ui.notice.tapGuardMs + 10) await new Promise((q) => setTimeout(q, 10));
+    });
+    if (n === 1) expect((await watchStop(browser, 'offer', { tapAt: '.pk-eye' })).same).toBe(true); // 断られたあとも、待っても地を押しても動かない
   }
   expect(asked[0].answer).toBe('decline');
-  expect(asked.slice(1).map((x) => x.id)).not.toContain(asked[0].id); // 断られた歌手でなく、次の歌手に打診した
+  expect(asked.slice(1).map((x) => x.id)).not.toContain(asked[0].id); // 断られた歌手でなく、次の歌手に頼んだ
   const h = await waitHold(browser, 'offer', 'reel:offer');
-  expectHold(h, 'offer');
+  expectHold(h, 'offer', OFFER_DONE);
   expect(h.afterReel).toBeGreaterThanOrEqual(0);
-  const r = await waitBack(browser, 'offer', ['.of-count-num']);
+  const r = await waitBack(browser, 'offer', ['.offer [data-primary]']);
   expectWaited(r, h, 'offer');
-  expect(r.shown).toEqual([['8／8組']]);
+  expect(r.shown).toEqual([[OFFER_DONE.primary]]);
   await noProblems(browser, net);
 });
 

@@ -1,11 +1,11 @@
 // 【動き】スポンサーの縛り（画面 sponsor・booking・stage・offer・announce・order・cut・year。T-713・T-714。企画書15.6・16.7、
 // docs/backlog.md の M6「T-613・T-614 の完了条件」と M7「T-713・T-714 の完了条件」。持ち主：e2e）
 // - 営業：契約の前に、協賛の額・縛り・指名の歌手と枠が見える。「i」でくわしく見るシートが開く。契約も外すのも1タップ
-// - 破る決め方（出演交渉・発表・曲順の確定、声がけの取り消し）は2回押し。1回目では画面も state も変わらず、ほかを押すとやめる。
+// - 破る決め方（8月の出演交渉・発表の確定、声がけの取り消し）は2回押し。1回目では画面も state も変わらず、ほかを押すとやめる。
 //   2回目で決まり（3回にならない）、残りの字は押す前の箱の「残り」と同じ。すぐの連打では決まらない。破らない決め方は1タップ。
-//   出演交渉（T-718）は、2回目でスロットが回り（選びはここで固まる）、結果を見せたあとの「先へ進む」で、お金と会社が動く
-// - 出演交渉で指名の歌手の札を外す・同じ行の別の人に替えると箱が出て、戻すと消える
-// - 曲順では、枠を求められた指名の歌手の行に、動かす前から「指名」の札が見え、動かしても残って約束の枠が「約束」の札で分かる
+//   出演交渉（T-737）は、2回目でスロットが回り（選びはここで固まる）、結果を見せたあとの「9月へ進む」で、お金と会社が動く
+// - 8月の推し（スポンサーが指名する歌手）の札には「外すと −○億」。外す・同じ行の別の人に替えると、その額が減る箱が出て、戻すと消える（企画書16.12）
+// - 曲順では何を動かしても、指名の会社は降りない（枠を求める指名はなくなった。D-094）
 // - 破って決めると、次に年の進行へ入ったときに1回だけ撤退の箱が出る（間にケチ進行が入っても）。止めない。履歴に目立つ行が残る
 // - 禁止の演出は、押しても選ばれず、理由が見える
 //
@@ -119,7 +119,7 @@ const read = (browser) => browser.evaluate(() => {
     state: JSON.stringify(ui.app.state),
     spins: v.booking ? v.booking.rows.flatMap((r) => r.cards).filter((c) => c.picked && c.prob > 0).length : null, // スロットを回す組の数
     left: v.budget.left,
-    leftText: text(document, '.y-left') || text(document, '.bk-head [data-left]') || text(document, '.ev-left') || text(document, '.ct-left strong'),
+    leftText: text(document, '.y-left') || text(document, '.screen.pk [data-left]') || text(document, '.ev-left') || text(document, '.ct-left strong'),
     leftWant: ui.fmt.money(v.budget.left),
     boxes: boxes.length,
     box: b ? { seen: seen(b), top: Math.round(b.getBoundingClientRect().top), names: [...b.querySelectorAll('.br-name')].map((x) => x.textContent), amount: text(b, '.br-amount'), left: text(b, '.br-left'), cut: !!b.querySelector('.br-cut'), lines: b.querySelectorAll('.br-line').length, head: text(b, '.br-head') } : null,
@@ -140,11 +140,11 @@ function expectBox(s) {
   expect(s.boxes).toBe(1);
   expect([s.box.seen, s.box.names, s.box.amount, s.box.left, s.box.cut, s.box.lines]).toEqual([true, s.want.names, s.want.amount, s.want.left, s.want.under, s.want.ids.length]);
 }
-const LABEL = /^(決めて先へ|声をかけて回す|声をかける|声をかけずに進む)/; // 主ボタンの字の始め。出演交渉は合計、曲順は調整費が続く
+const LABEL = /^(決めて先へ|声をかけて回す|声をかける|声をかけずに進む)/; // 主ボタンの字の始め。出演交渉は、困ることの1行が続くことがある
 function expectNoBox(s) {
   expect([s.want.ids, s.boxes, s.confirm, s.primarySeen]).toEqual([[], 0, false, true]);
   // 出演交渉：回す組がなければ「声をかける」（当たりなしの札だけを選んだ年。T-726）
-  expect(s.primary).toMatch(s.screen === 'booking' ? (s.spins ? /^声をかけて回す声がけ / : /^声をかける声がけ /) : /^決めて先へ$/);
+  expect(s.primary).toMatch(s.screen === 'booking' ? (s.spins ? /^声をかけて回す/ : /^声をかける/) : /^決めて先へ$/);
 }
 // 決まった：残りの字は、押す前の箱の「残り」と同じ。降りた社の約束はもうない
 function expectDecided(s, before) {
@@ -161,7 +161,9 @@ async function expectSpun(browser, before) {
     return document.getElementById('app').getAttribute('data-stage');
   })).toBe('spun');
   const s = await read(browser);
-  expect([s.screen, s.phase, s.primary, s.primarySeen, s.confirm, s.boxes]).toEqual(['booking', 'booking', '先へ進む', true, false, 0]);
+  expect([s.screen, s.phase, s.primarySeen, s.confirm, s.boxes]).toEqual(['booking', 'booking', true, false, 0]);
+  expect(s.primary).toMatch(before.want.under ? /^先へ進む/ : /^(\d+月へ|先へ)進む/); // 残りが0を割っていれば、次の月ではなくケチ進行へ
+
   expect([s.left, s.binds]).toEqual([before.left, before.binds]);
   if (before.box) expect(s.leftText).toBe(before.box.left);
   await waitGuard(browser, 'notice');
@@ -173,13 +175,12 @@ async function settle(browser, before) {
   await browser.locator(PRIMARY).click();
 }
 
-// ---- 確定の2回押し（出演交渉・発表・曲順） ----
+// ---- 確定の2回押し（8月の出演交渉・発表） ----
 
 // others：1回目のあとに押す「ほか」（画面を替えないもの）
 const CONFIRMS = [
-  { screen: 'booking', ask: 'ask', others: ['.br-head', '.bk-head h2'] },
+  { screen: 'booking', ask: 'ask', others: ['.br-head', '.pk-eye'] },
   { screen: 'announce', ask: 'ask', others: ['.br-head', '.ev-head h2'] },
-  { screen: 'order', ask: 'order', others: ['.br-head', '.od-deal'] }, // 低い画面では、箱が見出しの上に重なる。歌手の名前（シートを開く）は、確かめを残す作り
 ];
 for (const z of CONFIRMS) {
   sized(`binds ${z.screen} confirm`, async (t) => {
@@ -187,7 +188,7 @@ for (const z of CONFIRMS) {
     await openPreset(t, z.screen, 'breaks');
     const s = await read(browser);
     expectBox(s);
-    const cost = s.primary.replace(LABEL, ''); // 曲順は「調整費 ○億円」、出演交渉は「声がけ ○億円…」が続く
+    const cost = s.primary.replace(LABEL, ''); // 出演交渉は、困ることの1行（ケチ進行・約束）が続くことがある
     expect([s.confirm, s.pressed, s.primarySeen, LABEL.test(s.primary)]).toEqual([true, 'false', true, true]);
     for (const other of z.others) {
       await browser.locator(PRIMARY).click();
@@ -229,58 +230,8 @@ for (const z of CONFIRMS) {
   });
 }
 
-// 「約束に戻す」で箱が消え、1タップに戻る
-sized('binds order restore', async (t) => {
-  const { browser } = t;
-  await openPreset(t, 'order', 'breaks');
-  const s = await read(browser);
-  expectBox(s);
-  await browser.locator('[data-restore]').click();
-  expectNoBox(await read(browser));
-  await expectFits(browser);
-  await waitGuard(browser, 'moved');
-  await browser.locator(PRIMARY).click();
-  const b = await read(browser);
-  expect([b.screen, b.phase, b.left]).toEqual(['year', 'year', s.left]); // 何も引かれない
-  expect(b.binds).toEqual(expect.arrayContaining(s.want.ids)); // 降りていない
-});
-
-// 曲順の行の「指名」の札（切れず・隠れずに見えているものだけ）と、約束の枠の札（枠どおりなら左の位置の札、動いていれば「約束」の札）
-const orderMarks = (browser) => browser.evaluate(() => {
-  const D = globalThis.Dopa;
-  const v = D.engine.view(D.ui.app.state);
-  const seen = (el, within) => {
-    if (!el || !el.getClientRects().length) return false;
-    const r = el.getBoundingClientRect();
-    const o = within.getBoundingClientRect();
-    const cy = r.top + r.height / 2;
-    return r.left >= o.left - 1 && r.right <= o.right + 1 && r.top >= o.top - 1 && r.bottom <= o.bottom + 1 && el.scrollWidth <= el.clientWidth + 1
-      && [r.left + 2, r.left + r.width / 2, r.right - 2].every((x) => el.contains(document.elementFromPoint(x, cy)));
-  };
-  const short = (key) => D.config.booking.slots.find((x) => x.key === key).short;
-  const binds = v.policy.binds.filter((b) => b.key === 'nominate');
-  return {
-    want: binds.filter((b) => b.slot && !b.off).map((b) => ({ singer: b.singerId, sponsor: b.sponsorId, slot: b.slot, short: short(b.slot) })),
-    free: binds.filter((b) => !b.slot && v.order.slots.some((x) => x.singerId === b.singerId)).map((b) => b.singerId),
-    rows: [...document.querySelectorAll('.od-row')].filter((row) => row.querySelector('.sg-nominee')).map((row) => {
-      const chip = row.querySelector('.sg-nominee');
-      const at = row.querySelector('[data-booked]');
-      return {
-        singer: row.getAttribute('data-singer'),
-        sponsor: chip.getAttribute('data-nominee'),
-        seen: seen(chip, row.querySelector('.stag')),
-        text: chip.innerText.replace(/→.*/, ''),
-        slot: at && at.getAttribute('data-booked'),
-        slotText: at && at.textContent,
-        slotSeen: seen(at, row),
-        away: row.classList.contains('away') && !!at && at.matches('.sg-booked'), // 「約束」の札
-        index: Number(row.getAttribute('data-index')),
-      };
-    }),
-  };
-});
-
-// 遊ぶ起動で、指名のある社の全部と契約した1年目の曲順。枠を求められた指名と、枠は自由の指名の両方の歌手が出ている年
+// 曲順では、指名の会社は降りない（D-094。指名は「8月に声をかける」までの約束で、枠は問わない）：指名の歌手をどこへ動かしても、撤退の箱が出ず、
+// 決めても約束が残る（調整費の2回押しは order.e2e.mjs が見る）
 sized('binds order nominee', async ({ app, browser, label }) => {
   await app.open(`${PAGE}?seed=${SEED}`);
   await waitReady(browser);
@@ -291,44 +242,43 @@ sized('binds order nominee', async ({ app, browser, label }) => {
     if (!start || start.textContent !== 'はじめる') return { error: 'タイトルの「はじめる」がない' };
     start.click();
     const sign = ui.signWith((o) => !!o.nominee);
+    const pick = (s, acts) => sign(s, acts) || (s.phase === 'booking' ? acts.find((a) => a.type === 'proceed') : null);
     for (let n = 0; n < tries; n++) {
       if (n > 0) ui.startGame(from + n);
-      if (!ui.drive((v, s) => s.year > 1 || s.phase === 'order', sign) || ui.app.state.year > 1) continue;
+      if (!ui.drive((v, s) => s.year > 1 || s.phase === 'order', pick) || ui.app.state.year > 1) continue;
       const v = E.view(ui.app.state);
-      const on = v.policy.binds.filter((b) => b.key === 'nominate' && !b.off && v.order.slots.some((x) => x.singerId === b.singerId));
-      if (v.order.adjust.length || !on.some((b) => b.slot) || !on.some((b) => !b.slot)) continue;
+      const on = v.policy.binds.find((b) => b.key === 'nominate' && !b.off && v.order.slots.some((x) => x.singerId === b.singerId));
+      if (!on || v.order.adjust.length || v.order.slots.findIndex((x) => x.singerId === on.singerId) < 1) continue;
       ui.app.events = [];
       ui.route();
-      return { seed: ui.app.seed };
+      return { seed: ui.app.seed, singer: on.singerId, sponsor: on.sponsorId };
     }
     return { error: `場面になるシードがない（seed ${from} から ${tries} 個）` };
   }, [SEED, TRIES]);
   expect(at.error).toBeUndefined();
   logSeed(label, SEED, at.seed);
   await recordTaps(browser);
-  // 動かす前：枠を求められた指名の歌手の行にだけ札があり（枠は自由の指名には出さない）、約束の枠の名前も見える
-  const s = await orderMarks(browser);
-  expect([s.want.length > 0, s.free.length > 0]).toEqual([true, true]);
-  const rows = (m, away) => m.want.map((w) => ({ singer: w.singer, sponsor: w.sponsor, seen: true, text: '指名', slot: w.slot, slotText: w.short, slotSeen: true, away: away === w.singer }));
-  const strip = (m) => m.rows.map(({ index, ...r }) => r);
-  expect(strip(s)).toEqual(rows(s, null));
-  expectNoBox(await read(browser));
-  await expectFits(browser);
-  // ▲で動かす：「指名」は残り、「約束」の札が付いて、その社の箱が出る
-  const r = s.rows[0];
-  expect(r.index).toBeGreaterThan(0);
-  await browser.locator(`.od-row[data-singer="${r.singer}"] [data-swap="${r.index - 1}:${r.index}"]`).click();
-  const a = await orderMarks(browser);
-  expect(a.rows.find((x) => x.singer === r.singer).index).toBe(r.index - 1);
-  expect(strip(a)).toEqual(rows(a, r.singer));
-  const box = await read(browser);
-  expectBox(box);
-  expect(box.want.ids).toEqual([r.sponsor]);
-  await expectFits(browser);
-  // 「約束に戻す」と、動かす前と同じ札に戻る
-  await browser.locator('[data-restore]').click();
-  expect(await orderMarks(browser)).toEqual(s);
-  expectNoBox(await read(browser));
+  const s = await read(browser);
+  expectNoBox(s);
+  expect(s.binds).toContain(at.sponsor);
+  for (let k = 0; k < 2; k++) {
+    const i = await browser.evaluate((id) => Number(document.querySelector(`.od-row[data-singer="${id}"]`).getAttribute('data-index')), at.singer);
+    if (i < 1) break;
+    await browser.locator(`.od-row[data-singer="${at.singer}"] [data-swap="${i - 1}:${i}"]`).click();
+    const a = await read(browser);
+    expect([a.want.ids, a.boxes, await browser.evaluate((id) => Number(document.querySelector(`.od-row[data-singer="${id}"]`).getAttribute('data-index')), at.singer)]).toEqual([[], 0, i - 1]);
+    await expectFits(browser);
+  }
+  const a = await read(browser);
+  await waitGuard(browser, 'moved');
+  await browser.locator(PRIMARY).click();
+  if (a.confirm) { // 調整費のかかる曲順は2回押し
+    await waitGuard(browser, 'order');
+    await browser.locator(PRIMARY).click();
+  }
+  const b = await read(browser);
+  expect(b.phase).not.toBe('order');
+  expect(b.binds).toContain(at.sponsor); // 降りていない
 });
 
 // ---- 声がけの取り消し（どの大きさでも、顔を押したシートの中だけ。T-719） ----
@@ -347,7 +297,7 @@ sized('binds release', async (t) => {
   await browser.locator(btn).click();
   const a = await read(browser);
   expect([a.screen, a.phase, a.boxes]).toEqual(['offer', 'offer', 0]);
-  expect([a.leftText, a.leftWant]).toEqual([s.box.left, s.box.left]);
+  expect(a.leftWant).toBe(s.box.left); // 画面の「残り」は、選んでいる人のギャラも引いた数（offer.e2e.mjs が見る）
   expect([a.doneSeen, a.done]).toEqual([true, `${s.want.names[0]}が撤退（−${s.want.amount}）`]);
   expect(a.binds.filter((x) => s.want.ids.includes(x))).toEqual([]);
   expect(await browser.evaluate((x) => globalThis.Dopa.engine.view(globalThis.Dopa.ui.app.state).singers.find((y) => y.id === x).booked, id)).toBeFalsy();
@@ -371,13 +321,13 @@ sized('binds release rapid taps', async (t) => {
   expectBox(a); // 確かめのまま
   await waitGuard(browser, 'release');
   await browser.locator(btn).click();
-  expect((await read(browser)).leftText).toBe(s.box.left);
+  expect((await read(browser)).leftWant).toBe(s.box.left);
 });
 
-// ---- 破らなければ1タップ。指名の枠を空ける・替えると箱が出て、戻すと消える ----
+// ---- 破らなければ1タップ。推しを外す・替えると箱が出て、戻すと消える ----
 
 sized('binds kept one tap', async (t) => {
-  for (const [screen, preset] of [['booking', null], ['booking', 'nominee'], ['announce', null]]) {
+  for (const [screen, preset] of [['booking', null], ['booking', 'summer'], ['booking', 'trend'], ['announce', null]]) {
     await openPreset(t, screen, preset);
     const s = await read(t.browser);
     expectNoBox(s);
@@ -389,60 +339,93 @@ sized('binds kept one tap', async (t) => {
   }
 });
 
-// 出演交渉の指名の歌手：いる行、同じ行の指名でない歌手、選んでいる札（画面の印）
+// 8月の札：推しの歌手（会社・減る額）・ほかの歌手・選んでいる人（画面の印）と、札の「協賛」の字
 const nominees = (browser) => browser.evaluate(() => {
-  const v = globalThis.Dopa.engine.view(globalThis.Dopa.ui.app.state);
-  return v.policy.binds.filter((b) => b.key === 'nominate').map((b) => {
-    const row = v.booking.rows.find((r) => r.cards.some((c) => c.singerId === b.singerId));
-    return { by: b.sponsorId, singer: b.singerId, row: row.key, others: row.cards.filter((c) => !c.nominatedBy).map((c) => c.singerId) };
-  });
+  const D = globalThis.Dopa;
+  const v = D.engine.view(D.ui.app.state);
+  const rows = v.booking.rows.flatMap((r) => r.cards);
+  return {
+    list: rows.filter((c) => c.pact).map((c) => ({ by: c.pact.sponsorId, add: D.config.sponsor.options.find((o) => o.id === c.pact.sponsorId).add, singer: c.singerId })),
+    others: rows.filter((c) => !c.pact).map((c) => c.singerId),
+    words: Object.fromEntries([...document.querySelectorAll('.booking [data-item="pact"] .v')].map((x) => [x.closest('[data-singer]').getAttribute('data-singer'), x.textContent])),
+    cost: Object.fromEntries(rows.map((c) => [c.singerId, Math.round(c.cost * 10)])),
+  };
 });
 const pressed = (browser) => browser.evaluate(() => [...document.querySelectorAll('.booking [data-singer][aria-pressed="true"]')].map((c) => c.getAttribute('data-singer')));
 const cardOf = (id) => `.booking [data-singer="${id}"]`;
+const tenthsOf = (text) => { const m = /^([−-]?)(\d+(?:\.\d)?)億円$/.exec(text); return Math.round(Number(m[2]) * 10) * (m[1] ? -1 : 1); };
+const spots = (browser) => browser.evaluate(() => { // 行の箱の中は、送りを足した場所
+  const top = document.querySelector('.booking .pk-rows').scrollTop;
+  return [...document.querySelectorAll('.booking .pk-steps, .booking .pk-eye, .booking .pk-card, .booking .pk-st, .booking [data-primary]')].map((n) => { const r = n.getBoundingClientRect(); return [r.left, r.top + (n.matches('.pk-card') ? top : 0), r.width, r.height].map(Math.round).join('/'); });
+});
 
+// 推しを外す（くわしくの「枠を空ける」）・ほかの人に替えると、その会社の箱が出て、下の1行の残りが「値段の差」と「協賛の額」だけ動く。札も下の1行も
+// 主ボタンも動かない。戻すと消えて、もとどおり
 sized('binds booking cards', async (t) => {
   const { browser } = t;
-  await openPreset(t, 'booking', 'nominee');
+  await openPreset(t, 'booking', 'summer');
   const s0 = await read(browser);
   const p0 = await pressed(browser);
+  const at = await spots(browser);
   expectNoBox(s0);
-  const list = await nominees(browser);
-  expect(list.length).toBe(2);
-  // 指名の歌手の札には「指名」の印が見える
-  for (const n of list) expect(await browser.evaluate((q) => { const m = document.querySelector(`${q} [data-mark="nominee"]`); const r = m && m.getBoundingClientRect(); return m && m.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)) ? m.textContent : null; }, cardOf(n.singer))).toBe('指名');
+  const n = await nominees(browser);
+  expect(n.list.length).toBe(1); // 指名を出すのは1社だけ（D-094）
+  const [one] = n.list;
+  expect(p0).toContain(one.singer); // おすすめに入っている
+  expect(n.words).toEqual({ ...Object.fromEntries(n.others.map((id) => [id, '—'])), [one.singer]: `外すと −${one.add}億` });
   const back = async () => {
     const b = await read(browser);
     expectNoBox(b);
-    expect([b.primary, b.leftText, (await pressed(browser)).sort()]).toEqual([s0.primary, s0.leftText, [...p0].sort()]);
+    expect([b.primary, b.leftText, (await pressed(browser)).sort(), await spots(browser)]).toEqual([s0.primary, s0.leftText, [...p0].sort(), at]);
   };
-  for (const n of list) {
-    // 外す → その社の箱
-    await browser.locator(cardOf(n.singer)).click();
-    const a = await read(browser);
-    expectBox(a);
-    expect([a.want.ids, a.confirm, a.primarySeen]).toEqual([[n.by], true, true]);
-    await expectFits(browser);
-    // 戻す → 消えて、額ももとどおり。1タップの形
-    await browser.locator(cardOf(n.singer)).click();
-    await back();
-  }
-  // 1人の行で、指名の歌手を別の人に入れ替えても箱が出る。戻すと消える
-  const one = list.find((n) => n.row !== 'openers');
-  expect(one === undefined).toBe(false);
-  await browser.locator(cardOf(one.others[0])).click();
-  const c = await read(browser);
-  expectBox(c);
-  expect(c.want.ids).toEqual([one.by]);
-  expect(await pressed(browser)).not.toContain(one.singer);
+  // 枠を空ける
+  await browser.locator(cardOf(one.singer)).click();
+  await browser.locator(`.sg-sheet-wrap [data-empty="${one.singer}"]`).click();
+  await waitGuard(browser, 'closed');
+  const a = await read(browser);
+  expectBox(a);
+  expect([a.want.ids, a.confirm, a.primarySeen, await spots(browser)]).toEqual([[one.by], true, true, at]);
+  expect(tenthsOf(a.leftText)).toBe(tenthsOf(s0.leftText) + n.cost[one.singer] - Math.round(one.add * 10));
   await expectFits(browser);
   await browser.locator(cardOf(one.singer)).click();
+  await back();
+  // ほかの人に替える：推しが外れるまで押す（3人目を押すと、2人のまま1人だけ入れ替わる）
+  for (const id of n.others) {
+    if ((await pressed(browser)).includes(id)) continue;
+    await browser.locator(cardOf(id)).click();
+  }
+  let now = await pressed(browser);
+  if (now.includes(one.singer)) { // 推しでないほうが抜けた：推しの枠を空けて、残りの人を入れる
+    await browser.locator(cardOf(one.singer)).click();
+    await browser.locator(`.sg-sheet-wrap [data-empty="${one.singer}"]`).click();
+    await waitGuard(browser, 'closed');
+    await browser.locator(cardOf(n.others.find((id) => !now.includes(id)))).click();
+    now = await pressed(browser);
+  }
+  expect([...now].sort()).toEqual([...n.others].sort());
+  const c = await read(browser);
+  expectBox(c);
+  expect([c.want.ids, await spots(browser)]).toEqual([[one.by], at]);
+  await expectFits(browser);
+  // 推しを押すと戻る（だれと入れ替わるかはエンジンが決めるので、もとの2人になるまで直す）
+  await browser.locator(cardOf(one.singer)).click();
+  expectNoBox(await read(browser));
+  const left = p0.find((id) => id !== one.singer);
+  now = await pressed(browser);
+  if (!now.includes(left)) {
+    const extra = now.find((id) => id !== one.singer);
+    await browser.locator(cardOf(extra)).click();
+    await browser.locator(`.sg-sheet-wrap [data-empty="${extra}"]`).click();
+    await waitGuard(browser, 'closed');
+    await browser.locator(cardOf(left)).click();
+  }
   await back();
 });
 
 // ---- 撤退の知らせ（年の進行） ----
 
-// 遊ぶ起動（本物のタイマーで動く）で、指名のある2社と契約した1年目の出演交渉まで進め、指名の歌手の札を画面で外す。
-// under なら2社とも外して残りが0を割る会議、ちがえば枠を求められた1社だけ外して残りが0以上の会議。返すのは、箱が出ている画面の様子
+// 遊ぶ起動（本物のタイマーで動く）で、指名のある社と契約した1年目の8月まで進め、推しの歌手の枠を画面で空ける。
+// under なら外すと残りが0を割る年、ちがえば0以上の年。返すのは、箱が出ている画面の様子
 async function toBroken({ app, browser, label }, under) {
   await app.open(`${PAGE}?seed=${SEED}`);
   await waitReady(browser);
@@ -453,17 +436,19 @@ async function toBroken({ app, browser, label }, under) {
     if (!start || start.textContent !== 'はじめる') return { error: 'タイトルの「はじめる」がない' };
     start.click();
     const sign = ui.signWith((o) => !!o.nominee);
+    // under の年は、お金の残らない決まった操作（いちばん高い司会など）で進める
+    const pick = (s, acts) => sign(s, acts) || (want && ui.spendPick(s, acts)) || (s.phase === 'booking' ? acts.find((a) => a.type === 'proceed') : null);
     for (let n = 0; n < tries; n++) {
       if (n > 0) ui.startGame(from + n);
-      if (!ui.drive((v, s) => s.year > 1 || s.phase === 'booking', sign) || ui.app.state.year > 1) continue;
-      const keys = E.view(ui.app.state).booking.slots.filter((x) => (want ? x.nominatedBy : x.nominatedBy === 's1')).map((x) => x.singerId);
-      if (keys.length !== (want ? 2 : 1)) continue;
-      const v = E.view(keys.reduce((s, singerId) => E.apply(s, { type: 'toggleCandidate', singerId }).state, ui.app.state));
-      if (v.booking.breaks.length !== keys.length || v.booking.leftAfterBreaks < 0 !== want) continue;
+      if (!ui.drive((v, s) => s.year > 1 || ui.atRound('summer', 1)(v, s), pick) || ui.app.state.year > 1) continue;
+      const pact = E.view(ui.app.state).booking.rows.flatMap((r) => r.cards).find((c) => c.pact && c.picked);
+      if (!pact) continue;
+      const v = E.view(E.apply(ui.app.state, { type: 'toggleCandidate', singerId: pact.singerId }).state);
+      if (v.booking.breaks.length !== 1 || v.booking.leftAfterBreaks < 0 !== want) continue;
       if (!v.booking.rows.some((r) => r.cards.some((c) => c.picked && c.prob > 0))) continue; // 回す組がある（このあと結果の場面を見る）
       ui.app.events = [];
       ui.route();
-      return { seed: ui.app.seed, still: !!ui.still, keys };
+      return { seed: ui.app.seed, still: !!ui.still, id: pact.singerId };
     }
     return { error: `場面になるシードがない（seed ${from} から ${tries} 個）` };
   }, [SEED, TRIES, under]);
@@ -471,7 +456,9 @@ async function toBroken({ app, browser, label }, under) {
   logSeed(label, SEED, at.seed);
   expect(at.still).toBe(false);
   await recordTaps(browser);
-  for (const id of at.keys) await browser.locator(cardOf(id)).click();
+  await browser.locator(cardOf(at.id)).click();
+  await browser.locator(`.sg-sheet-wrap [data-empty="${at.id}"]`).click();
+  await waitGuard(browser, 'closed');
   const s = await read(browser);
   expectBox(s);
   expect(s.want.under).toBe(under);
@@ -594,14 +581,14 @@ sized('binds broken news tap', async (t) => {
   expect([r.box, r.state === st, r.run]).toEqual([false, true, [false, true]]);
 });
 
-// 見本：2社ぶんの箱が見えていて、押すと閉じる
+// 見本：指名の会社（1社だけになった。D-094）の箱が見えていて、押すと閉じる
 sized('binds year preset', async (t) => {
   const { browser } = t;
   await openPreset(t, 'year', 'broken');
   const y = await readYear(browser);
-  expect([y.seen, y.items.length, y.items.map((x) => x.label)]).toEqual([true, 2, ['撤退', '撤退']]);
+  expect([y.seen, y.items.length, y.items.map((x) => x.label)]).toEqual([true, 1, ['撤退']]);
   await waitGuard(browser, 'mid');
-  await browser.locator('.y-mid[data-mid="2"]').click();
+  await browser.locator('.y-mid[data-mid="1"]').click();
   expect((await readYear(browser)).items).toEqual([]);
 });
 
@@ -614,7 +601,7 @@ sized('binds sponsor', async (t) => {
     const v = globalThis.Dopa.engine.view(globalThis.Dopa.ui.app.state);
     return v.sponsor.options.map((o) => ({ id: o.id, picked: o.picked, add: globalThis.Dopa.ui.fmt.delta(o.add), kinds: o.binds.map((b) => b.key), texts: o.binds.filter((b) => b.key !== 'nominate').map((b) => b.text), who: o.nominee ? o.nominee.singerId : null, name: o.nominee ? v.singers.find((x) => x.id === o.nominee.singerId).name : null, sponsor: o.name }));
   });
-  expect(opts.filter((o) => o.who && !o.picked).length + opts.filter((o) => o.who && o.picked).length).toBe(2); // 指名のある社が2つ
+  expect(opts.filter((o) => o.who && !o.picked).length + opts.filter((o) => o.who && o.picked).length).toBe(1); // 指名のある社は1つ（D-094）
   // どの社も（契約する前から）額・縛り・指名の歌手と枠が、送れば全部見える
   for (const o of opts) {
     const c = await browser.evaluate((id) => {
@@ -654,9 +641,30 @@ sized('binds sponsor', async (t) => {
 
 // ---- 禁止の演出 ----
 
+// 場面は遊ぶ起動で探す：指名のある社と契約し、禁止の演出のほかに、買える演出もある年（見本 stage:banned は、ほかの演出が買えない年になることがある）
 sized('binds stage banned', async (t) => {
-  const { browser } = t;
-  await openPreset(t, 'stage', 'banned');
+  const { app, browser, label } = t;
+  await app.open(`${PAGE}?seed=${SEED}`);
+  await waitReady(browser);
+  const at = await browser.evaluate(([from, tries]) => {
+    const ui = globalThis.Dopa.ui;
+    document.querySelector('#app[data-screen="title"] [data-primary]').click();
+    const sign = ui.signWith((o) => !!o.nominee);
+    const pick = (s, acts) => sign(s, acts) || (s.phase === 'booking' ? acts.find((a) => a.type === 'proceed') : null);
+    for (let n = 0; n < tries; n++) {
+      if (n > 0) ui.startGame(from + n);
+      if (!ui.drive((v, s) => s.year > 1 || s.phase === 'stage', pick) || ui.app.state.year > 1) continue;
+      const o = globalThis.Dopa.engine.view(ui.app.state).stage.options;
+      if (!o.some((x) => x.banned) || !o.some((x) => !x.banned && (x.canPick || x.picked))) continue;
+      ui.app.events = [];
+      ui.route();
+      return { seed: ui.app.seed };
+    }
+    return { error: `場面になるシードがない（seed ${from} から ${tries} 個）` };
+  }, [SEED, TRIES]);
+  expect(at.error).toBeUndefined();
+  logSeed(label, SEED, at.seed);
+  await recordTaps(browser);
   const s = await read(browser);
   const b = await browser.evaluate(() => {
     const v = globalThis.Dopa.engine.view(globalThis.Dopa.ui.app.state);

@@ -52,8 +52,8 @@ async function playTo({ app, browser, label }, want) {
       return { hot, after };
     };
     const lastGrade = (s) => E.apply(s, { type: 'perform' }).events.find((e) => e.type === 'performed').grade;
-    // 指名の歌手がいる年は除く（動かすと会社も降りて、残りの見込みに協賛の額も入る。binds.e2e.mjs が見る）
-    const order = (ok) => ({ at: (v, s) => s.phase === 'order' && !v.policy.binds.some((b) => b.key === 'nominate'), ready: (s) => { const r = toOotori(s); return !!r && ok(r); } });
+    // 指名の歌手がいる年も入れる：曲順で動かしても会社は降りなくなった（D-094。binds.e2e.mjs の binds order nominee が見る）
+    const order = (ok) => ({ at: (v, s) => s.phase === 'order', ready: (s) => { const r = toOotori(s); return !!r && ok(r); } });
     const last = (ok) => ({ at: (v, s) => s.phase === 'show' && v.show.index === v.show.total - 1, ready: ok });
     const scene = {
       hot: order((r) => !r.hot.x.booked && r.after.adjust.length === 1 && r.after.leftAfterAdjust >= 0),

@@ -2,7 +2,7 @@
 // D-082・D-083、docs/backlog.md「T-712 の完了条件」の1〜5。持ち主：e2e）
 // - 知らせの箱（.y-mid）は年の進行を止めずに出て、触らなければ自分で消える。出た直後のタップでは閉じず、進みもしない。
 //   同じ1歩でイベントが開いたら、箱 → イベントの知らせ → その画面の順
-// - 打診（T-719）：頼める引退の歌手は必ず札に出る。くわしく見るシートで「特別な上乗せ」「無理な演出」を選べ、閉じて主ボタンで頼む。
+// - 打診（T-738）：頼める引退の歌手は必ず札に出る。くわしく見るシートで「特別な上乗せ」「無理な演出」を選べ、閉じて主ボタンで頼む。
 //   無理な演出は、代金が戻らないことと大トリの調整費が頼む前に見える。二度押しで2回払わない・次の画面まで進まない。
 //   活動自粛の歌手・ほかの場で引退する歌手は、札に出ない（頼めない）
 // - 降板の画面が活動自粛でも開き、枠を詰める・代役のどちらでも先へ進める。引退を宣言した歌手でも、ラストステージの印を出さない
@@ -27,7 +27,7 @@ const FROM = {
   midFree: 1, midLast: 1, midAway: 1, midSuspend: 1, midTwo: 1, midEvent: 60,
   special: 1, stage: 1, stageFull: 1,
   shrink: 1, substitute: 1, lostStage: 660,
-  pushed: 10, same: 10, showLast: 1, showFit: 1, showNone: 1,
+  pushed: 10, same: 10, showLast: 1, showFit: 350, showNone: 1,
 };
 const COMMON = ['横スクロールなし', '縦に1画面に収まる', 'はみ出しなし', '名前が1行で枠に収まる', '1行の文字が折れていない', 'いちばん下のボタンが主ボタン（V1）', 'タップ領域が最小値以上', '文字が最小の大きさ以上（U6）'];
 
@@ -396,9 +396,14 @@ const readOffer = (browser, id = null) => browser.evaluate((who) => {
   const m = ui.fmt.money;
   const node = row && document.querySelector(`.offer [data-row] [data-singer="${row.singerId}"]`);
   const seen = (el) => { if (!el) return null; const r = el.getBoundingClientRect(); return el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)) ? el.textContent : null; };
+  const box = document.querySelector('.offer .pk-rows');
+  const word = (k) => (node ? node.querySelector(`[data-item="${k}"] .v`).textContent : null);
   return {
     screen: ui.app.screen,
     phase: ui.app.state.phase,
+    fits: !!box && box.scrollHeight <= box.clientHeight + 1,
+    // 札ごと・提示ごとの、受けたときに払う額（ほかの行の人も、いっしょに頼む）
+    amounts: Object.fromEntries(cards.filter((c) => c.refusal).map((c) => [c.singerId, { ...Object.fromEntries(Object.entries(c.refusal).filter(([, x]) => x).map(([k, x]) => [k, x.amount])), ...(c.farewellStage ? { stage: c.farewellStage.fee + c.farewellStage.cost } : {}) }])),
     mode: (document.querySelector('.screen.offer') || { getAttribute: () => null }).getAttribute('data-mode'),
     sheet: ui.singerInfo.openId(),
     left: v.budget.left,
@@ -406,11 +411,11 @@ const readOffer = (browser, id = null) => browser.evaluate((who) => {
     count: v.offer && v.offer.count,
     need: v.offer && v.offer.need,
     lines: v.budget.lines.map((x) => ({ key: x.key, value: x.value, label: x.label })),
-    card: node && { mark: seen(node.querySelector('[data-mark="retiring"]')), fee: node.getAttribute('data-fee'), feeMark: seen(node.querySelector('[data-mark="fee"]')), big: node.querySelector('.sc-big').textContent, sub: (node.querySelector('.sc-sub') || {}).textContent ?? null, pressed: node.getAttribute('aria-pressed'), state: node.getAttribute('data-state') },
+    card: node && { mark: seen(node.querySelector('[data-item="retiring"]')), fee: node.getAttribute('data-fee'), cost: word('cost'), reply: word('reply'), answer: (node.querySelector('.pk-slot') || {}).textContent ?? null, pressed: node.getAttribute('aria-pressed'), state: node.getAttribute('data-state') },
     primary: (document.querySelector('.offer [data-primary]') || {}).textContent ?? null,
     row: row && {
       id: row.singerId, name: name(row.singerId), state: row.state,
-      special: !row.refusal.farewell ? null : { label: v.offer.farewellFee.label, amount: row.refusal.farewell.amount, text: m(row.refusal.farewell.amount), p: row.refusal.farewell.pLabel, leftAfter: row.refusal.farewell.leftAfter },
+      special: !row.refusal.farewell ? null : { label: v.offer.farewellFee.label, amount: row.refusal.farewell.amount, text: m(row.refusal.farewell.amount), p: row.refusal.farewell.pLabel, reply: `${Math.round((1 - row.refusal.farewell.p) * 100)}%で受ける` },
       stage: !row.farewellStage ? null : { fee: row.farewellStage.fee, cost: row.farewellStage.cost, feeText: m(row.farewellStage.fee), costText: m(row.farewellStage.cost), sumText: m(Math.round((row.farewellStage.fee + row.farewellStage.cost) * 10) / 10), leftAfter: row.farewellStage.leftAfter, leftText: m(row.farewellStage.leftAfter) },
       push: !row.displaces ? null : { name: name(row.displaces.singerId), cost: m(row.displaces.cost) },
       lastStage: v.singers.find((x) => x.id === row.singerId).lastStage,
@@ -426,16 +431,18 @@ const waitList = (browser) => browser.evaluate(async () => {
   while (!document.querySelector('.screen.offer[data-mode="list"]') && performance.now() < lim) await new Promise((q) => setTimeout(q, 10));
 });
 
-// 引退の歌手の札（送らなくても見えて「今年で引退」が付く）を押し、「くわしく」でシートを開く
+// 引退の歌手の札（顔の隅に「引」が付く。2行が入る大きさなら、送らなくても見える）を押して選び、もう一度押してシートを開く
 async function openRetiree(browser) {
   const s = await readOffer(browser);
   expect([s.screen, s.mode, s.sheet]).toEqual(['offer', 'list', null]);
-  expect(s.card.mark).toBe('今年で引退');
+  if (s.fits) expect(s.card.mark).toBe('引退');
+  expect(s.card.pressed).toBe('false'); // 特別な頼み方が要る人なので、はじめのおすすめにはならない
   await expectFits(browser);
-  await browser.locator(`.offer [data-singer="${s.row.id}"]`).click();
+  const card = `.offer [data-row] [data-singer="${s.row.id}"]`;
+  await browser.locator(card).click();
   const p = await readOffer(browser);
-  expect([p.card.pressed, p.card.fee, p.left]).toEqual(['true', 'standard', s.left]);
-  await browser.locator('.offer .bk-more').click();
+  expect([p.card.pressed, p.card.fee, p.card.mark, p.sheet, p.left]).toEqual(['true', 'standard', '引退', null, s.left]);
+  await browser.locator(card).click();
   const d = await readOffer(browser);
   expect([d.sheet, d.left]).toEqual([s.row.id, s.left]);
   await expectFits(browser);
@@ -455,40 +462,55 @@ async function closeSheet(browser) {
 sized('farewell offer who is on cards', async ({ app, browser }) => {
   await app.open(`${PAGE}?seed=1`);
   await waitReady(browser);
-  const r = await browser.evaluate((years) => {
-    const ui = globalThis.Dopa.ui;
-    const E = globalThis.Dopa.engine;
-    document.querySelector('#app[data-screen="title"] [data-primary]').click();
-    const out = { retiring: 0, cannot: 0, bad: [] };
-    for (let seed = 1; seed <= 100; seed++) {
-      if (seed > 1) ui.startGame(seed);
-      for (let year = 2; year <= years; year++) {
-        if (!ui.drive((v, s) => s.year === year && s.phase === 'offer' && v.offer.count === s.bookings.length)) break;
-        const v = E.view(ui.app.state);
-        const no = v.singers.filter((x) => x.suspended || x.retireAway);
-        const yes = v.singers.filter((x) => x.retiring && !x.booked && !x.suspended && !x.retireAway);
-        if (!no.length && !yes.length) continue;
-        ui.app.events = [];
-        ui.route();
-        const can = new Set(E.actions(ui.app.state).map((a) => a.singerId));
-        const at = `seed ${seed} ${year}年目`;
-        for (const x of yes) {
-          out.retiring++;
-          const c = document.querySelector(`.offer [data-row] button[data-singer="${x.id}"]:not([disabled])`);
-          if (!c || !c.querySelector('[data-mark="retiring"]')) out.bad.push(`${at}：引退の${x.name}（${x.id}）が札に${c ? '印なしで' : ''}出ていない`);
-        }
-        for (const x of no) {
-          out.cannot++;
-          if (document.querySelector(`.offer [data-singer="${x.id}"], .offer [data-info="${x.id}"]`) || can.has(x.id)) out.bad.push(`${at}：頼めない${x.name}（${x.id}）が画面に出ている`);
-        }
-        if (/お断り/.test(document.querySelector('.screen.offer').textContent)) out.bad.push(`${at}：始めから「お断り」と出ている`);
-      }
-    }
-    return out;
-  }, YEARS);
+  const r = { retiring: 0, cannot: 0, bad: [] };
+  // 1回の evaluate の時間切れ（30秒）に入るように、10シードずつ
+  for (let from = 1; from <= 100; from += 10) {
+    const x = await browser.evaluate(lookAtCards, [from, 10, YEARS]);
+    r.retiring += x.retiring;
+    r.cannot += x.cannot;
+    r.bad.push(...x.bad);
+  }
   expect([r.retiring > 5, r.cannot > 5, r.retiring, r.cannot]).toEqual([true, true, r.retiring, r.cannot]);
   expect(r.bad).toEqual([]);
 });
+function lookAtCards([from, count, years]) {
+  const ui = globalThis.Dopa.ui;
+  const E = globalThis.Dopa.engine;
+  const out = { retiring: 0, cannot: 0, bad: [] };
+  const go = (s, acts) => (s.phase === 'booking' ? acts.find((a) => a.type === 'proceed') : null); // 出演交渉はおすすめのまま（組を総当たりする AI より速い）
+  for (let seed = from; seed < from + count; seed++) {
+    ui.startGame(seed);
+    for (let year = 2; year <= years; year++) {
+      if (!ui.drive((v, s) => s.year === year && s.phase === 'offer' && v.offer.count === s.bookings.length, go)) break;
+      const v = E.view(ui.app.state);
+      const no = v.singers.filter((x) => x.suspended || x.retireAway);
+      const yes = v.singers.filter((x) => x.retiring && !x.booked && !x.suspended && !x.retireAway);
+      if (!no.length && !yes.length) continue;
+      ui.app.events = [];
+      ui.route();
+      const can = new Set(E.actions(ui.app.state).map((a) => a.singerId));
+      const at = `seed ${seed} ${year}年目`;
+      for (const x of yes) {
+        out.retiring++;
+        const c = document.querySelector(`.offer [data-row] button[data-singer="${x.id}"]:not([disabled])`);
+        // 引退する人だと、札だけで分かる：顔の隅の「引」か、理由の「最後の舞台」
+        if (!c || !(c.querySelector('[data-item="retiring"]') || /最後の舞台/.test(c.querySelector('.pk-why').textContent))) out.bad.push(`${at}：引退の${x.name}（${x.id}）が札に${c ? '印なしで' : ''}出ていない`);
+      }
+      for (const x of no) {
+        out.cannot++;
+        if (document.querySelector(`.offer [data-singer="${x.id}"], .offer [data-info="${x.id}"]`) || can.has(x.id)) out.bad.push(`${at}：頼めない${x.name}（${x.id}）が画面に出ている`);
+      }
+      if (/断られた/.test(document.querySelector('.screen.offer').textContent)) out.bad.push(`${at}：始めから「断られた」と出ている`);
+    }
+  }
+  return out;
+}
+
+// 頼んだあとの [残り, そろった数]：受けた人の、その提示の額だけ減っている
+function paidFor(s, a) {
+  const yes = a.events.filter((e) => e.answer === 'accept');
+  return [Math.round((s.left - yes.reduce((sum, e) => sum + s.amounts[e.id][e.stage ? 'stage' : e.fee], 0)) * 10) / 10, s.count + yes.length];
+}
 
 // 特別な上乗せ：額と断られやすさが見え、打診は1回だけ。受けたら見せた額だけ払い、ラストステージになる
 sized('farewell offer special', async (t) => {
@@ -498,23 +520,24 @@ sized('farewell offer special', async (t) => {
   const { special } = s.row;
   expect(await browser.evaluate((q) => document.querySelector(q).innerText, FEE('farewell'))).toContain(special.text);
   await browser.locator(FEE('farewell')).click();
-  expect(await seen(browser, FEE('farewell'))).toContain(`断られる ${special.p}`);
+  expect(await seen(browser, FEE('farewell'))).toContain(special.reply);
   expect(await browser.evaluate(() => document.querySelector('.of-why-p').textContent)).toBe(special.p);
   await expectFits(browser);
   await closeSheet(browser);
   const picked = await readOffer(browser);
   expect([picked.left, picked.events, picked.sheet]).toEqual([s.left, [], null]); // 選んだだけでは頼んでいない
-  expect([picked.card.fee, picked.card.feeMark, picked.card.big, picked.card.sub]).toEqual(['farewell', special.label, special.p, special.text]); // 札も、選んだ条件の数
-  expect(picked.primary).toBe(`選んだ1組に頼む${picked.primary.includes('ケチ進行') ? '' : 'ギャラ '}${special.text}${picked.primary.includes('ケチ進行') ? '・ケチ進行へ' : ''}`);
+  expect([picked.card.fee, picked.card.cost, picked.card.reply]).toEqual(['farewell', special.text.replace('円', ''), special.reply]); // 札も、選んだ条件の数
+  expect(picked.primary.startsWith('出演を頼む')).toBe(true);
   await expectFits(browser);
   await tapTimes(browser, ASK, 2); // 2回目は、回り始めた返事のリールの上
   await waitList(browser);
   const a = await readOffer(browser, s.row.id);
   expect([a.screen, a.phase, a.mode]).toEqual(['offer', 'offer', 'list']);
-  expect(a.events.map((e) => [e.id, e.fee])).toEqual([[s.row.id, 'farewell']]); // 打診は1回
-  const ok = a.events[0].answer === 'accept';
-  expect([a.left, a.count]).toEqual([ok ? special.leftAfter : s.left, s.count + (ok ? 1 : 0)]);
-  if (ok) expect([a.row.lastStage, a.card.state, a.card.big]).toEqual([true, 'cast', '決定']);
+  const mine = a.events.filter((e) => e.id === s.row.id);
+  expect(mine.map((e) => e.fee)).toEqual(['farewell']); // この人に頼んだのは1回
+  expect(new Set(a.events.map((e) => e.id)).size).toBe(a.events.length); // ほかの行の人にも、2回は頼んでいない
+  expect([a.left, a.count]).toEqual(paidFor(s, a));
+  if (mine[0].answer === 'accept') expect([a.row.lastStage, a.card.state, a.card.answer]).toEqual([true, 'cast', '◎出演決定！']);
   await expectFits(browser);
 });
 
@@ -535,18 +558,18 @@ async function pickStage(browser) {
   await closeSheet(browser);
   const p = await readOffer(browser, s.row.id);
   expect([p.left, p.events, p.row.lastStage]).toEqual([s.left, [], false]); // まだ何も払っていない
-  expect([p.card.fee, p.card.feeMark, p.card.sub]).toEqual(['stage', '無理な演出', stage.sumText]);
-  expect(p.primary).toContain(stage.sumText);
-  expect(p.primary.startsWith('選んだ1組に頼む')).toBe(true);
+  expect([p.card.fee, p.card.cost, p.card.reply]).toEqual(['stage', stage.sumText.replace('円', ''), '必ず受ける']);
+  expect(p.primary.startsWith('出演を頼む')).toBe(true);
   await expectFits(browser);
   return s;
 }
 // 1回だけ払って受けている
 function expectStaged(a, s) {
   expect([a.screen, a.phase]).toEqual(['offer', 'offer']); // 次の画面まで進んでいない
-  expect(a.left).toBeCloseTo(s.row.stage.leftAfter, 6);
+  expect(a.events.filter((e) => e.id === s.row.id).map((e) => [e.stage, e.answer])).toEqual([[true, 'accept']]);
+  expect([a.left, a.count]).toEqual(paidFor(s, a));
   expect(a.lines.filter((x) => x.key === 'farewellStage').map((x) => [x.value, x.label.includes(s.row.name)])).toEqual([[-s.row.stage.cost, true]]);
-  expect([a.count, a.row.state, a.row.lastStage]).toEqual([s.count + 1, 'cast', true]);
+  expect([a.row.state, a.row.lastStage]).toEqual(['cast', true]);
 }
 
 sized('farewell offer stage double tap', async (t) => {
@@ -557,11 +580,11 @@ sized('farewell offer stage double tap', async (t) => {
   await waitList(browser);
   const a = await readOffer(browser, s.row.id);
   expectStaged(a, s);
-  expect([a.mode, a.leftText]).toEqual(['list', s.row.stage.leftText]);
+  expect(a.mode).toBe('list');
   await expectFits(browser);
 });
 
-// 最後の1組として頼む：受けるとそろって、同じ場所に押せる「決めて先へ」が出る。二度押しの続きでは進まず、そろったのを見せる
+// 最後の1組として頼む：受けるとそろって、同じ場所に押せる「先へ進む」が出る。二度押しの続きでは進まず、そろったのを見せる
 sized('farewell offer stage fills', async (t) => {
   const { browser } = t;
   await playTo(t, 'stageFull');
@@ -584,12 +607,12 @@ sized('farewell offer stage fills', async (t) => {
   expect(left).toBe(1);
   const s = await pickStage(browser);
   const taps = await tapTimes(browser, ASK, 3);
-  expect(taps.map((x) => x.on)).toEqual(['主', '主', '主']); // 続きのタップは「決めて先へ」に当たっている
+  expect(taps.map((x) => x.on)).toEqual(['主', '主', '主']); // 続きのタップは「先へ進む」に当たっている
   await waitList(browser);
   const a = await readOffer(browser, s.row.id);
   expectStaged(a, s);
   expect(a.count).toBe(a.need);
-  expect(await seen(browser, ASK)).toBe('決めて先へ');
+  expect(await seen(browser, ASK)).toMatch(/^先へ進む/);
 });
 
 // ---- 出場者の活動自粛 ----

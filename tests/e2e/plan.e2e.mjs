@@ -586,12 +586,23 @@ sized('plan numbers reach the show', async (t) => {
         if (!mine || (year === 2 && !mine.repeat)) return null;
         draw();
         const tags = [...document.querySelectorAll(`[data-theme="${th.id}"] [data-tag]`)].map((x) => [x.getAttribute('data-tag'), /[+−][\d.]+/.exec(x.textContent)[0]]);
-        if (!ui.drive(ui.at('booking', year), pick) || ui.app.state.choices.theme !== th.id) return null;
-        draw();
-        // 選んでいる札の字（数・確率）
-        const cards = Object.fromEntries([...document.querySelectorAll('.booking [data-singer][aria-pressed="true"]')].map((c) => [c.getAttribute('data-singer'), [c.querySelector('.sc-big').textContent, c.querySelector('.sc-sub').textContent]]));
-        const engine = Object.fromEntries(view().booking.rows.flatMap((x) => x.cards).filter((c) => c.picked).map((c) => [c.singerId, [c.prob ? signed(c.value) : 'なし', c.prob ? `当たり${Math.round(c.prob * 100)}%` : '当たりなし']]));
-        const tierOf = Object.fromEntries(view().booking.rows.flatMap((x) => x.cards).map((c) => [c.singerId, c.tier]));
+        // 5月・8月・9月の3回で選んでいる札の「当たり」の字を [数, 確率] に分けて覚える
+        const cards = {};
+        const engine = {};
+        const tierOf = {};
+        for (const round of ['booking', 'summer', 'trend']) {
+          if (!ui.drive(ui.atRound(round, year), pick) || ui.app.state.choices.theme !== th.id) return null;
+          draw();
+          for (const c of document.querySelectorAll('.booking [data-singer][aria-pressed="true"]')) {
+            const word = c.querySelector('[data-item="hit"] .v').textContent;
+            const m = /^(\d+%)で(\+[\d.]+)$/.exec(word);
+            cards[c.getAttribute('data-singer')] = m ? [m[2], m[1]] : [word, null];
+          }
+          for (const c of view().booking.rows.flatMap((x) => x.cards)) {
+            if (c.picked) engine[c.singerId] = c.prob ? [signed(c.value), `${Math.round(c.prob * 100)}%`] : ['なし', null];
+            tierOf[c.singerId] = c.tier;
+          }
+        }
         if (!ui.drive((v, s) => s.phase === 'show' || s.phase === 'ending', pick) || ui.app.state.phase !== 'show') return null;
         draw();
         const s = ui.app.state;
@@ -620,7 +631,7 @@ sized('plan numbers reach the show', async (t) => {
         const usual = D.config.booking.tiers;
         const fx = [...document.querySelectorAll('.sh-extras [data-effect-kind]')].map((x) => [x.getAttribute('data-effect-kind'), x.querySelector('strong').textContent]);
         // 企画の決まりで数か確率が変わった札が当たった年を選ぶ（変わる札のある企画だけ）
-        const changed = hits.some((b) => { const u = usual.find((x) => x.key === tierOf[b.singerId]); return cards[b.singerId] && cards[b.singerId].join() !== [signed(u.value), `当たり${Math.round(u.prob * 100)}%`].join(); });
+        const changed = hits.some((b) => { const u = usual.find((x) => x.key === tierOf[b.singerId]); return cards[b.singerId] && cards[b.singerId].join() !== [signed(u.value), `${Math.round(u.prob * 100)}%`].join(); });
         if (th.rules.some((x) => x.kind === 'odds') && !changed) return null;
         return { tags, cards, engine, rows, hits: hits.map((b) => b.singerId), gaps, others: [...new Set(others)], all: [...new Set(all)], fx, bonus: bonus ? signed(bonus.value) : null, year };
       });

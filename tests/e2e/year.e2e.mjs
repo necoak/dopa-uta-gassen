@@ -400,7 +400,7 @@ const readPolicy = (browser) => browser.evaluate(() => {
     const inner = n.closest('.fitn-in');
     const k = inner && shown(inner) ? box(inner).width / parseFloat(getComputedStyle(inner).width) : 1;
     // 部品の字の終わりが、部品を入れた箱（切る箱）の中にある
-    const wrap = n.closest('.pl-line, .bk-rest, .pl-box, .bk-title, .bk-head, .y-when') || n.parentElement;
+    const wrap = n.closest('.pl-line, .pl-box, .y-when') || n.parentElement;
     const inside = box(n).right <= box(wrap).right + 1 && box(n).left >= box(wrap).left - 1;
     return { n: all.length, text: n.textContent, seen: seen(n) && inside, hidden: !shown(n), k: Math.round(k * 100) / 100 };
   };
@@ -411,8 +411,8 @@ const readPolicy = (browser) => browser.evaluate(() => {
   });
   const chip = document.querySelector('.pl-bind');
   const bar = document.querySelector('.pl-box .bd-bar');
-  const demands = (v.booking || v.offer || {}).demands || [];
-  const dm = document.querySelector('.bk-demand');
+  const pick = v.booking || v.offer; // 歌手選びの4回（5月・8月・9月・10月）
+  const word = (sel) => (document.querySelector(sel) || {}).textContent ?? '';
   const one = (sel) => { const n = document.querySelector(sel); return n && { text: n.textContent, seen: seen(n) }; };
   return {
     screen: D.ui.app.screen,
@@ -424,30 +424,41 @@ const readPolicy = (browser) => browser.evaluate(() => {
     target: part('target'),
     big: one('[data-policy="theme"] .pl-big'),
     air: one('.pl-box .as-name'),
-    rule: one('.bk-plan .bk-rule'),
     goal: !!document.querySelector('.y-period [data-policy="target"]'),
     binds,
     chip: chip && { text: chip.textContent, kept: chip.getAttribute('data-kept'), seen: seen(chip) },
     bar: bar && { text: bar.textContent, seen: [...bar.querySelectorAll('.bd')].every(seen), noms: [...bar.querySelectorAll('[data-bind="nominate"]')].map((x) => x.textContent), casts: [...bar.querySelectorAll('[data-sponsor-of]')].map((x) => [x.getAttribute('data-sponsor-of'), x.textContent]) },
-    demands: demands.map((d) => ({ id: d.sponsorId, ok: d.ok, count: d.count, value: d.value })),
-    demand: dm && { seen: seen(dm), ok: dm.getAttribute('data-demand-ok'), rows: [...dm.querySelectorAll('[data-demand]')].map((x) => [x.getAttribute('data-demand'), x.textContent]) },
+    // 歌手選びの画面：方針の行・約束の行の代わりに、今回の視点が1つだけ
+    pick: pick && {
+      round: v.booking ? v.booking.round : 'offer',
+      parts: document.querySelectorAll('.screen.pk [data-policy], .screen.pk .bd-bar').length,
+      eye: [word('.pk-eye .pk-lead'), word('.pk-eye .pk-title'), word('.pk-eye .pk-text')],
+      want: [pick.eye.lead, pick.eye.title, pick.eye.text],
+      seen: ['.pk-lead', '.pk-title', '.pk-text'].every((q) => { const n = document.querySelector(`.pk-eye ${q}`); return !n || !shown(n) || seen(n); }),
+      short: pick.demands.filter((d) => d.count < d.value).length,
+    },
     wide: document.documentElement.scrollWidth > innerWidth,
   };
 });
 function expectPolicy(p, where) {
-  const card = p.screen === 'booking' || p.screen === 'offer'; // 見出しの企画（出演交渉は名前と大きい字の帯、打診は題の右の札）と、2行目の残り
-  const theme = !p.want.theme ? '企画はまだ決めていない' : p.screen === 'offer' ? p.want.theme : `${card ? '' : '企画'}${p.want.theme}${p.want.big}`;
+  const theme = !p.want.theme ? '企画はまだ決めていない' : `企画${p.want.theme}${p.want.big}`;
   expect([where, p.theme && [p.theme.n, p.theme.text, p.theme.seen]]).toEqual([where, [1, theme, true]]);
   if (p.want.host) expect([where, p.host && [p.host.n, p.host.text]]).toEqual([where, [1, `司会${p.want.host}`]]);
   else expect([where, p.host]).toEqual([where, null]);
   expect([where, p.target && [p.target.n, p.target.text]]).toEqual([where, [1, `目標${p.want.target}`]]);
-  // 大きい字（企画の決まりのひと言）も切れずに見える。年の進行は今年の空気がいつも見え、目標は日付の下。出演交渉は決まりの文も出る
-  if (p.want.theme && p.screen !== 'offer') expect([where, p.big]).toEqual([where, { text: p.want.big, seen: true }]);
+  // 大きい字（企画の決まりのひと言）も切れずに見える。年の進行は今年の空気がいつも見え、目標は日付の下
+  if (p.want.theme) expect([where, p.big]).toEqual([where, { text: p.want.big, seen: true }]);
   if (p.screen === 'year') expect([where, p.air, p.goal]).toEqual([where, { text: p.want.air, seen: true }, true]);
-  // 低い画面（740 未満）では、約束の行があれば決まりの文は出さない（booking.css。:has() を使うので WebKit でも見る）
-  if (p.screen === 'booking') expect([where, p.rule]).toEqual([where, { text: p.want.rule, seen: p.height >= 740 || !p.demands.length }]);
-  for (const key of ['host', 'target']) if (p[key] && !(card && p[key].hidden)) expect([where, key, p[key].seen]).toEqual([where, key, true]);
+  for (const key of ['host', 'target']) if (p[key]) expect([where, key, p[key].seen]).toEqual([where, key, true]);
   expect([where, p.wide]).toEqual([where, false]);
+}
+// 歌手選びの画面（T-737・T-738）：方針の行も約束の行も出さず、今回の視点だけ。5月の視点は今年の企画（名前か、その企画の見出しと、決まりの文）。
+// 10月に約束がまだ足りなければ、視点の下に「約束：あと …」の1行（D-096 (2)）
+function expectEye(p, where) {
+  const { eye, want } = p.pick;
+  expect([where, p.pick.parts, eye, p.pick.seen, p.wide]).toEqual([where, 0, want.map((x) => x || ''), true, false]);
+  if (p.pick.round === 'booking') expect([where, eye.join('').includes(p.want.theme) && eye[2].length > 0]).toEqual([where, true]);
+  if (p.pick.round === 'offer') expect([where, eye[2].startsWith('約束：あと')]).toEqual([where, p.pick.short > 0]);
 }
 function expectPromise(p, where) {
   const open = p.binds.filter((b) => b.open);
@@ -469,13 +480,13 @@ function expectPromise(p, where) {
   noms.forEach((b, i) => expect(p.bar.noms[i]).toContain(b.singer));
 }
 
-// どの企画の年も、司会を替えながら、企画会議の前から曲順まで、年の進行に戻るたびと、方針の出る画面ごとに読む。
+// どの企画の年も、司会を替えながら、企画会議の前から曲順まで、年の進行に戻るたびと、方針か視点の出る画面ごとに読む。
 // 契約はどの年も2社：指名のある社（nominee）か、出演の要求のある社（castCount）を先に選ぶ
 sized('year policy walk', async (t) => {
   const { browser, label } = t;
   await begin(t);
   const SCREENS = ['booking', 'offer', 'stage', 'order'];
-  const stat = { hidden: {}, minK: 1, seq: [], reads: 0, airs: new Set() };
+  const stat = { hidden: {}, minK: 1, seq: [], reads: 0, pledges: 0, airs: new Set() };
   const themes = await browser.evaluate(() => globalThis.Dopa.config.plan.themes.map((x) => x.id));
   let hosts = [];
   for (let n = 0; n < themes.length; n++) {
@@ -517,6 +528,7 @@ sized('year policy walk', async (t) => {
     expect([themes[n], got === null]).toEqual([themes[n], false]);
     hosts = [...hosts, got.host];
     const met = [];
+    const rounds = [];
     for (let i = 0; i < 40; i++) {
       const p = await readPolicy(browser);
       const where = `${label} seed ${got.seed} ${themes[n]} ${p.screen}`;
@@ -524,17 +536,15 @@ sized('year policy walk', async (t) => {
       stat.airs.add(p.want.air);
       stat.reads += 1;
       met.push(p.screen);
-      expectPolicy(p, where);
+      if (p.pick) {
+        expectEye(p, where);
+        rounds.push(p.pick.round);
+        if (p.pick.round === 'offer' && p.pick.short) stat.pledges += 1;
+      } else expectPolicy(p, where);
       if (p.screen === 'year') {
         expectPromise(p, where);
         const c = p.chip ? (p.chip.kept === '1' ? '✓' : 'ま') : '−';
         if (!chips.endsWith(c)) chips += c;
-      } else if (p.demands.length) {
-        // 出演交渉・打診の2行目：足りない社があればその社だけ、なければ全部。組数はエンジンのとおり、足りていれば「✓」
-        const bad = p.demands.filter((d) => !d.ok);
-        const rows = bad.length ? bad : p.demands;
-        expect([where, p.demand && [p.demand.seen, p.demand.ok, p.demand.rows.map((x) => x[0])]]).toEqual([where, [true, bad.length ? '0' : '1', rows.map((d) => d.id)]]);
-        rows.forEach((d, j) => expect(p.demand.rows[j][1]).toMatch(new RegExp(`${d.count}/${d.value}組${d.count >= d.value ? '✓' : ''}$`)));
       }
       for (const key of ['theme', 'host', 'target']) {
         if (!p[key]) continue;
@@ -559,9 +569,10 @@ sized('year policy walk', async (t) => {
       if (!more) break;
     }
     expect([...new Set(met)].sort()).toEqual([...SCREENS, 'year'].sort());
+    expect(rounds).toEqual(['booking', 'summer', 'trend', 'offer']);
     stat.seq.push(chips);
   }
   expect(new Set(hosts).size).toBeGreaterThan(5); // 司会もほとんど全員
-  console.log(`[方針] ${label}：企画 ${themes.length}・司会 ${new Set(hosts).size}・空気 ${stat.airs.size}・読んだ ${stat.reads}・約束の札 ${stat.seq.join(' ')}・いちばん詰まった字 ${stat.minK}（${stat.minAt}）・隠れた部品 ${JSON.stringify(stat.hidden)}`);
+  console.log(`[方針] ${label}：企画 ${themes.length}・司会 ${new Set(hosts).size}・空気 ${stat.airs.size}・読んだ ${stat.reads}・10月に約束の残る年 ${stat.pledges}・約束の札 ${stat.seq.join(' ')}・いちばん詰まった字 ${stat.minK}（${stat.minAt}）・隠れた部品 ${JSON.stringify(stat.hidden)}`);
   expect(stat.seq.some((x) => /ま✓/.test(x))).toBe(true); // 「まだ」から「✓」に変わる年を見た
 });
