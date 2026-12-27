@@ -452,9 +452,8 @@
     who: (list, theme) => list.filter((x) => Dopa.singers.themeFit(x.s, theme)), // 企画の相手
     bold: (list, theme) => top(list.filter((x) => x.odds.prob >= theme.star.minProb), (x) => x.odds.value), // 大トリ一本勝負：確率が minProb 以上のうち、上乗せがいちばん大きい札（ほかの行は当たりなし）
     longshot: (list) => list.filter((x) => x.tier === 'longshot'), // 大穴まつり
-    sure: (list) => top(list, (x) => x.odds.prob), // 全員が主役：いちばん当たりやすい札
+    sure: (list) => top(list, (x) => x.odds.prob), // 全員が主役・歌い出し勝負：いちばん当たりやすい札
     steady: (list) => top(list, (x) => x.s.stability), // 朱銀ガチ対決：安定度のいちばん高い札
-    cheap: (list) => top(list, (x) => -x.cost), // 歌い出し勝負：いちばん安い札（8月のため）
     stage: (list) => list.filter((x) => Dopa.config.stage.options.some((o) => (o.effect.genres || []).includes(x.s.genre))).slice(0, 1), // 豪華セット大作戦：演出の効くジャンル
   };
 

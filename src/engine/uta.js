@@ -1830,5 +1830,8 @@
   // 目標に届く見込み（企画書16.10。docs/api.md 12.11。T-729。forecast.js）。重い（1回数ミリ秒）ので view に入れず、画面は1回の描き直しで1回だけ呼ぶ
   uta.board = Dopa.forecast.board;
 
+  // 打診の操作 asks（offer・offerFarewellStage）を、頼む順に並べかえて返す（D-100：約束に要る人 → 足りない世代をよく埋める人 → 行の並び）。board はこの順で見込みを数える
+  uta.askOrder = Dopa.casting.sortAsks;
+
   Dopa.engine = uta;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

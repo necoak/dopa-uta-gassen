@@ -447,11 +447,19 @@
     return Object.fromEntries(open.map((r) => [r.key, (singers(way).find((s) => r.cards.includes(s.id)) || { id: null }).id]));
   };
 
-  // おすすめの歌手 singers に頼む順：出演の要求に当てはまる人 → 足りない世代の減り（lackCut）の大きい人（断られても、まだ替えがきくうちに）→ 行の並び
+  // 歌手 singers に頼む順（いつもこの決まり1つ。D-100）：出演の要求に当てはまる人 → 足りない世代の減り（lackCut）の大きい人（断られても、まだ替えがきくうちに）→
+  // 行の並び（札のない歌手は顔ぶれの並びで最後）。渡された並びにはよらない
   casting.askOrder = function (state, singers) {
     const binds = Dopa.binds.lacks(state).map((x) => x.bind);
-    const at = singers.map((s) => ({ s, wanted: binds.some((b) => Dopa.binds.counts(b, s)), cut: casting.lackCut(state, s) }));
-    return at.sort((a, b) => b.wanted - a.wanted || b.cut - a.cut).map((x) => x.s);
+    const cards = state.offers.rows.flatMap((r) => r.cards).concat(state.singers.map((s) => s.id));
+    const at = singers.map((s) => ({ s, wanted: binds.some((b) => Dopa.binds.counts(b, s)), cut: round(casting.lackCut(state, s), DIGITS), place: cards.indexOf(s.id) }));
+    return at.sort((a, b) => b.wanted - a.wanted || b.cut - a.cut || a.place - b.place).map((x) => x.s);
+  };
+
+  // 打診の操作 asks（offer・offerFarewellStage。1人に1つ）を、頼む順（askOrder）に並べかえたもの。中身は渡されたもののまま（提示の額は順に効かない）
+  casting.sortAsks = function (state, asks) {
+    const order = casting.askOrder(state, state.singers.filter((s) => asks.some((a) => a.singerId === s.id))).map((s) => s.id);
+    return asks.slice().sort((a, b) => order.indexOf(a.singerId) - order.indexOf(b.singerId));
   };
 
   function indexOf(state) {

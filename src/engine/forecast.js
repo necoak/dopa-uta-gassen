@@ -363,9 +363,9 @@
   };
   const recommendedIn = (state) => state.singers.filter((s) => Object.values(state.offers.notes.rec).includes(s.id));
 
-  // いまの画面の見込み（出演交渉はいまの選び方、打診は asks。空・省くと、おすすめの人に頼んだら）
+  // いまの画面の見込み（出演交渉はいまの選び方、打診は asks。空・省くと、おすすめの人に頼んだら）。asks は、渡された並びによらず、頼む順にしてから数える（D-100）
   forecast.look = function (state, asks) {
-    if (state.phase === 'offer') return asks && asks.length ? look(state, asks, screenOf(state)) : forecast.lookOffer(state, recommendedIn(state));
+    if (state.phase === 'offer') return asks && asks.length ? look(state, Dopa.casting.sortAsks(state, asks), screenOf(state)) : forecast.lookOffer(state, recommendedIn(state));
     return forecast.lookOf(state, Object.fromEntries(state.booking.rows.map((r) => [r.key, r.picks])));
   };
 

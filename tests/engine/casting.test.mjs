@@ -628,9 +628,11 @@ function plansOf(s) {
   return { rows, ways, best };
 }
 
-test('おまかせ：おすすめは、約束が果たせる → 払える → 足りない世代がいちばん埋まる（D-097）→ ★の枚数がいちばん多い → 見込みがいちばん高い組（返事も入れて。全部の組と比べる）。おまかせは、おすすめの人に頼み、断られたら同じ決め方で決め直した人に頼む', () => {
+test('おまかせ：おすすめは、約束が果たせる → 払える → 足りない世代がいちばん埋まる（D-097）→ ★の枚数がいちばん多い → 見込みがいちばん高い組（返事も入れて。全部の組と比べる）。おまかせは、おすすめの人に頼み、断られたら同じ決め方で決め直した人に頼む', (ctx) => {
   const E = loadEngine().engine; // おすすめのまま進めた年（声がけは6組。残りは2行）
-  const seen = { rows: 0, star: 0, plain: 0, ties: 0, refused: 0, asked: 0, moved: 0 };
+  // ★の札がある行の数え方（D-099 (1)）：star ★の人が選ばれた、forced ★の札のどれに替えても約束・予算・世代のどれかが悪くなる（by はその内訳。1行で2つ以上のこともある）、
+  // plain どれも悪くならないのに★でない人が選ばれた（線5%で見るのはこれだけ。left はその例）
+  const seen = { rows: 0, star: 0, forced: 0, plain: 0, ties: 0, refused: 0, asked: 0, moved: 0, by: { kept: 0, over: 0, lack: 0 }, left: [] };
   for (let seed = 1; seed <= 150; seed += 1) {
     let s = E.create({ seed });
     while (s.phase !== 'offer') s = E.apply(s, E.actions(s)[0]).state;
@@ -638,15 +640,29 @@ test('おまかせ：おすすめは、約束が果たせる → 払える → �
     let t = s;
     let plan = null;
     for (const e of auto.events) {
-      const { rows, best } = plansOf(t);
+      const { rows, ways, best } = plansOf(t);
       const rec = rows.map((r) => r.recommended);
       const mine = best.find((w) => w.ids.join() === rec.join());
       assert.ok(mine, `seed ${seed}：${rec} は、約束・予算・世代・★の順でいちばんの組でない`);
-      for (const r of rows) {
-        const c = r.cards.find((x) => x.singerId === r.recommended);
-        if (r.cards.some((x) => ['free', 'held'].includes(x.state) && x.reason.star)) seen[c.reason.star ? 'star' : 'plain'] += 1;
+      rows.forEach((r, i) => {
         seen.rows += 1;
-      }
+        const stars = r.cards.filter((x) => ['free', 'held'].includes(x.state) && x.reason.star).map((x) => x.singerId);
+        if (!stars.length) return;
+        if (stars.includes(r.recommended)) {
+          seen.star += 1;
+          return;
+        }
+        // ほかの行はそのままで、この行だけを★の札に替えた組（全部の組 ways の中から探す）と比べる
+        const swaps = ways.filter((w) => stars.includes(w.ids[i]) && w.ids.every((id, k) => k === i || id === rec[k]));
+        const worse = swaps.map((w) => ['kept', 'over', 'lack'].filter((k) => (k === 'kept' ? w.kept < mine.kept : w[k] > mine[k])));
+        if (swaps.length && worse.every((x) => x.length)) {
+          seen.forced += 1;
+          for (const k of new Set(worse.flat())) seen.by[k] += 1;
+        } else {
+          seen.plain += 1;
+          if (seen.left.length < 5) seen.left.push({ seed, row: i, mine, swaps });
+        }
+      });
       if (best.length > 1 && best.length <= config.booking.recheck) {
         const chance = (ids) => Dopa.forecast.lookOffer(t, ids.map((id) => singerOf(t, id))).chance;
         assert.equal(chance(rec), Math.max(...best.map((w) => chance(w.ids))), `seed ${seed}`);
@@ -674,7 +690,11 @@ test('おまかせ：おすすめは、約束が果たせる → 払える → �
     if (t) assert.deepEqual(plain(t), plain(auto.state), '1つずつ頼んだのと同じ');
     assert.equal(auto.state.cast.length, NEED);
   }
-  assert.ok(seen.star > 200 && seen.plain < seen.star * 0.05 && seen.ties > 40 && seen.refused > 40 && seen.moved < 8, JSON.stringify(seen));
+  // 全体の割合（forced も入れる）も文に残す。線は★の人が選ばれた行の数の5%のまま
+  const pct = (n) => `${((n / (seen.star + seen.forced + seen.plain)) * 100).toFixed(1)}%`;
+  const note = `★のある行で★でない人：全体 ${pct(seen.forced + seen.plain)}（約束・予算・世代が先に決めた行 ${pct(seen.forced)}、残り ${pct(seen.plain)}） ${JSON.stringify(seen)}`;
+  ctx.diagnostic(note);
+  assert.ok(seen.star > 200 && seen.plain < seen.star * 0.05 && seen.ties > 40 && seen.refused > 40 && seen.moved < 8, note);
 });
 
 test('autoOffer：残りの予算に収まる歌手がいなければ、いちばん安い歌手で埋める（予算を超えてよい）', () => {
