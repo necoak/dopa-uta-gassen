@@ -6,7 +6,7 @@
 // - 上から：4つの帯 → 今回の視点（7世代の升。まだ届いていない世代が金色）→ 空いた枠ごとに1行（[data-row]）→ 声がけ済みの顔（.of-bks）→ 下の1行 → 主ボタン
 // - どの行も1人ずつ選ばれている（はじめは orow.recommended）。札を押すと替わり、下の1行に見込みの差。選んだ札をもう一度押すと「くわしく」のシートで、
 //   その先頭でギャラの提示・引退する歌手への特別な頼み方を選ぶ（.of-terms。替えると札の値段と返事が替わる）。声がけの取り消しは、顔を押したシートの中だけ
-// - 主ボタン「出演を頼む」：替えていなければ autoOffer（1回でそろう。[data-auto]）、替えていれば選んだ人に行の並びで頼む。中の1行（.pk-sub.warn）に
+// - 主ボタン「出演を頼む」：替えていなければ autoOffer（1回でそろう。[data-auto]）、替えていれば選んだ人に、エンジンの頼む順（Dopa.engine.askOrder。頼む前に1回だけ並べる。D-100）で頼む。中の1行（.pk-sub.warn）に
 //   困ること（残りが0を割る・約束に足りなくなる・取り消しで会社が降りた）
 // - 知らせは、その行の見出しの横に出す（札は動かない）：札が入れかわった・頼む前に候補から外れた（H-077 (1)）・選んだ人に
 //   断られて別の人に決まった・声がけを取り消した
@@ -309,12 +309,17 @@
   }
 
   // ---- 頼む ----
-  // list（選んだ歌手。null ならおまかせ）の分の操作を全部出し、画面の中の選びを初めに戻す。返すのは { before（押す前の view）, shown（札の上で見せる返事） }
+  // 選んだ歌手 list を、エンジンの頼む順に（D-100）
+  function inOrder(list) {
+    return Dopa.engine.askOrder(ui.app.state, list.map(function (x) { return askAction(x.id, x.fee); })).map(function (a) { return findBy(list, 'id', a.singerId); });
+  }
+  // list（選んだ歌手。null ならおまかせ）の分の操作を全部出し、画面の中の選びを初めに戻す。返すのは { before（押す前の view）, shown（札の上で見せる返事。頼んだ順） }
   function askAll(list) {
     var before = view();
     var picks = current(before);
     var out = [];
     sel.missed = {};
+    if (list) list = inOrder(list);
     (list || [null]).forEach(function (x) {
       if (!ui.app.state || ui.app.state.phase !== 'offer') return;
       var a = x ? askAction(x.id, x.fee) : ui.findAction('autoOffer');
@@ -327,7 +332,8 @@
     sel.picks = {};
     sel.delta = sel.gone = sel.broken = null;
     sel.fresh = freshOf(before, view());
-    var shown = picks.map(function (p) { return out.filter(function (e) { return e.type === 'offered' && e.singerId === p.id; })[0]; }).filter(Boolean);
+    var seen = {};
+    var shown = out.filter(function (e) { return e.type === 'offered' && !!findBy(picks, 'id', e.singerId) && !seen[e.singerId] && (seen[e.singerId] = true); });
     sel.turned = {};
     shown.forEach(function (e) { if (e.answer !== 'accept') sel.turned[rowOf(before, e.singerId).key] = e.singerId; });
     return { before: before, shown: shown };
@@ -746,17 +752,24 @@
     });
     return best ? best.id : null;
   }
-  // 1年目の打診の始めで、2行で1人ずつ選んで頼むと、1人目が受けて2人目が札から外れる組（[歌手, 歌手]。前の行が先）。state は頼む前のまま
+  // 1年目の打診の始めで、2行で1人ずつ（おすすめのままでなく）選んで頼むと、先に頼む人の返事のあとで、もう1人が札から外れる組（[先に頼む歌手, 外れる歌手]）。
+  // state は頼む前のまま
   function seekMissed(seed) {
     var hit = null;
     seek(seed, 1, function (v) {
       var rows = v.offer.rows;
       if (rows.length < 2) return false;
-      rows[0].cards.some(function (a) {
-        var next = Dopa.engine.actions(Dopa.engine.apply(ui.app.state, askAction(a.singerId, STANDARD)).state);
-        var out = rows[1].cards.filter(function (b) { return !next.some(function (x) { return x.type === 'offer' && x.singerId === b.singerId; }); })[0];
-        if (out) hit = [a.singerId, out.singerId];
-        return !!out;
+      [[0, 1], [1, 0]].some(function (k) {
+        return rows[k[0]].cards.some(function (a) {
+          var next = Dopa.engine.actions(Dopa.engine.apply(ui.app.state, askAction(a.singerId, STANDARD)).state);
+          return rows[k[1]].cards.some(function (b) {
+            if (next.some(function (x) { return x.type === 'offer' && x.singerId === b.singerId; })) return false;
+            if (a.singerId === rows[k[0]].recommended && b.singerId === rows[k[1]].recommended) return false;
+            if (inOrder([{ id: b.singerId, fee: STANDARD }, { id: a.singerId, fee: STANDARD }])[0].id !== a.singerId) return false;
+            hit = [a.singerId, b.singerId];
+            return true;
+          });
+        });
       });
       return !!hit;
     });
@@ -973,7 +986,7 @@
           }
         });
       },
-      // 2組選んで頼み、1人目が受けて、2人目が候補から外れた（まだ頼んでいないという知らせ）
+      // 2組選んで頼み、先に頼んだ人の返事のあとで、もう1人が候補から外れた（まだ頼んでいないという知らせ）
       missed: function (seed) {
         var ids = seekMissed(seed);
         if (!ids) return false;

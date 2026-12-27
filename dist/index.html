@@ -17752,11 +17752,16 @@ if(fx.doneAt!==null&&ui.notice.tooSoon(fx.doneAt,e))e.stopPropagation();
 
 
 
+function inOrder(list){
+return Dopa.engine.askOrder(ui.app.state,list.map(function(x){return askAction(x.id,x.fee);})).map(function(a){return findBy(list,'id',a.singerId);});
+}
+
 function askAll(list){
 var before=view();
 var picks=current(before);
 var out=[];
 sel.missed={};
+if(list)list=inOrder(list);
 (list||[null]).forEach(function(x){
 if(!ui.app.state||ui.app.state.phase!=='offer')return;
 var a=x?askAction(x.id,x.fee):ui.findAction('autoOffer');
@@ -17769,7 +17774,8 @@ ui.app.events=out;
 sel.picks={};
 sel.delta=sel.gone=sel.broken=null;
 sel.fresh=freshOf(before,view());
-var shown=picks.map(function(p){return out.filter(function(e){return e.type==='offered'&&e.singerId===p.id;})[0];}).filter(Boolean);
+var seen={};
+var shown=out.filter(function(e){return e.type==='offered'&&!!findBy(picks,'id',e.singerId)&&!seen[e.singerId]&&(seen[e.singerId]=true);});
 sel.turned={};
 shown.forEach(function(e){if(e.answer!=='accept')sel.turned[rowOf(before,e.singerId).key]=e.singerId;});
 return{before:before,shown:shown};
@@ -18189,16 +18195,23 @@ if(!best||score>best.score)best={score:score,id:id};
 return best?best.id:null;
 }
 
+
 function seekMissed(seed){
 var hit=null;
 seek(seed,1,function(v){
 var rows=v.offer.rows;
 if(rows.length<2)return false;
-rows[0].cards.some(function(a){
+[[0,1],[1,0]].some(function(k){
+return rows[k[0]].cards.some(function(a){
 var next=Dopa.engine.actions(Dopa.engine.apply(ui.app.state,askAction(a.singerId,STANDARD)).state);
-var out=rows[1].cards.filter(function(b){return!next.some(function(x){return x.type==='offer'&&x.singerId===b.singerId;});})[0];
-if(out)hit=[a.singerId,out.singerId];
-return!!out;
+return rows[k[1]].cards.some(function(b){
+if(next.some(function(x){return x.type==='offer'&&x.singerId===b.singerId;}))return false;
+if(a.singerId===rows[k[0]].recommended&&b.singerId===rows[k[1]].recommended)return false;
+if(inOrder([{id:b.singerId,fee:STANDARD},{id:a.singerId,fee:STANDARD}])[0].id!==a.singerId)return false;
+hit=[a.singerId,b.singerId];
+return true;
+});
+});
 });
 return!!hit;
 });

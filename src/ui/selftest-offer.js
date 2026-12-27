@@ -18,6 +18,7 @@
   var preset = ui.T.preset;
   var tapAt = ui.T.tapAt;
   var run = ui.offerRun;
+  var ORDER_SEEDS = 40; // 頼む順が行の並びと違う組を探すシードの数
   var SKIP = { ok: true, detail: 'この見本では見ない' };
 
   function cardsOf(v) {
@@ -67,6 +68,13 @@
   }
   function offerOf(id, fee) {
     return act('offer', { singerId: id, fee: fee || 'standard' });
+  }
+  // 選び picks（run.picks）を頼む操作。エンジンの頼む順（D-100）
+  function asksOf(picks) {
+    return Dopa.engine.askOrder(ui.app.state, picks.map(function (p) { return p.fee === 'stage' ? act('offerFarewellStage', { singerId: p.id }) : offerOf(p.id, p.fee); }));
+  }
+  function askedIds() {
+    return ui.app.events.filter(function (e) { return e.type === 'offered'; }).map(function (e) { return e.singerId; }).join();
   }
   function amountOf(c, fee) {
     return fee === 'stage' ? Dopa.money.round(c.farewellStage.fee + c.farewellStage.cost) : c.refusal[fee].amount;
@@ -261,7 +269,7 @@
   }, ON);
 
   // そろうまで、1行を替えて頼む。1回ごとに：エンジンに出した操作・残った札の場所・断られた札・次のおすすめ・入れかわりの知らせ
-  ui.registerSelfTest('offer：替えた年は、選んだ人に行の並びで頼む。返事のあとで残った札は動かず、断られた札はその場に残って押せず、次のおすすめが選ばれる。入れかわった行は字で分かる', function (ctx) {
+  ui.registerSelfTest('offer：替えた年は、選んだ人に、頼む前に1回だけ決めた順（Dopa.engine.askOrder）で頼む。返事のあとで残った札は動かず、断られた札はその場に残って押せず、次のおすすめが選ばれる。入れかわった行は字で分かる', function (ctx) {
     if (!plain(ctx.root) || view().offer.canProceed) return SKIP;
     return restoring(function () {
       var seen = { accept: 0, decline: 0, hold: 0, fresh: 0, turns: 0 };
@@ -280,17 +288,17 @@
         }
         var want = ui.app.state;
         var offered = [];
-        picks.forEach(function (p) {
-          var a = Dopa.engine.actions(want).filter(function (x) { return x.type === 'offer' && x.singerId === p.id && x.fee === p.fee; })[0];
+        asksOf(picks).forEach(function (p) {
+          var a = Dopa.engine.actions(want).filter(function (x) { return x.type === 'offer' && x.singerId === p.singerId && x.fee === p.fee; })[0];
           if (!a) return;
           want = apply(want, a);
-          offered.push(p.id);
+          offered.push(p.singerId);
           seen[Dopa.engine.view(want).offer.last.answer]++;
         });
         var at = places(ctx.root);
         primary(ctx.root).click();
-        if (stateText() !== JSON.stringify(want)) return '頼んだ結果が、選んだ順に offer を出した state と違う';
-        if (ui.app.events.filter(function (e) { return e.type === 'offered'; }).map(function (e) { return e.singerId; }).join() !== offered.join()) return '返事の数が違う';
+        if (stateText() !== JSON.stringify(want)) return '頼んだ結果が、頼む順に offer を出した state と違う';
+        if (askedIds() !== offered.join()) return '頼んだ順が ' + askedIds() + '（' + offered.join() + ' のはず）';
         if (!run.picks().every(function (x) { return x.same; })) return '頼んだあとの選びが、おすすめでない';
         var bad = rowsProblem(ctx.root) || footProblem(ctx.root) || fitProblem(ctx.root);
         if (bad) return seen.turns + '回目のあと：' + bad;
@@ -311,7 +319,42 @@
     });
   }, ON);
 
-  // H-077 (1)：2行で頼み、1人目が受けて2人目が札から外れたら、まだ頼んでいないことをその行の見出しで名前と知らせる
+  // D-100：頼む順が行の並びと逆になる組を探して、本当に押す（返事を見せる順は、下の返事のリールの項目が見本 spinning で見る）。板の「＋N」は、おすすめのままの見込みとの差だけ（並びでは変わらない）
+  ui.registerSelfTest('offer：札を替えて頼むと、行の並びでなく Dopa.engine.askOrder の順に頼む。板の「＋N」は board の差と同じで、頼む並びを渡し替えても変わらない', function (ctx) {
+    if (preset(ctx)) return { ok: true, detail: '見本では見ない（見本なしの offer で見る）' };
+    return restoring(function () {
+      for (var s = ui.app.seed, end = s + ORDER_SEEDS; s < end; s++) {
+        ui.newGame(s);
+        if (!ui.drive(ui.at('offer', 1))) continue;
+        ui.app.events = [];
+        ui.show('offer');
+        var rows = view().offer.rows;
+        for (var r = 0; r < rows.length; r++) {
+          for (var k = 0; k < rows[r].cards.length; k++) {
+            var id = rows[r].cards[k].singerId;
+            ui.show('offer');
+            if (findBy(run.picks(), 'id', id) || !offerOf(id)) continue;
+            var was = Dopa.engine.board(ui.app.state, asksOf(run.picks())).chance;
+            node(ctx.root, id).click();
+            var asks = asksOf(run.picks());
+            var now = Dopa.engine.board(ui.app.state, asks).chance;
+            if (Dopa.engine.board(ui.app.state, asks.slice().reverse()).chance !== now) return '渡す並びで見込みが変わる';
+            var em = ctx.root.querySelector('.pk-st [data-delta]');
+            if ((em ? Number(em.getAttribute('data-delta')) : 0) !== now - was || ui.T.text(ctx.root, '.pk-st [data-chance]') !== now + '%') return '板が「' + ui.T.text(ctx.root, '.pk-st') + '」（' + was + ' → ' + now + '）';
+            var order = asks.map(function (a) { return a.singerId; });
+            if (order.join() === run.picks().map(function (p) { return p.id; }).join() || primary(ctx.root).hasAttribute('data-auto')) continue;
+            // 先の返事で札から外れる人のいる組は、上の項目が見る
+            if (!act('offer', { singerId: order[1] }) || !Dopa.engine.actions(apply(ui.app.state, asks[0])).some(function (a) { return a.type === 'offer' && a.singerId === order[1]; })) continue;
+            primary(ctx.root).click();
+            return askedIds() === order.join() ? { ok: true, detail: 'seed ' + s + '：' + order.join(' → ') + '（行の並びと逆）' } : '頼んだ順が ' + askedIds() + '（' + order.join() + ' のはず）';
+          }
+        }
+      }
+      return '頼む順が行の並びと違う組が見つからない';
+    });
+  }, ON);
+
+  // H-077 (1)：2行で頼み、先に頼んだ人の返事のあとで、もう1人が札から外れたら、まだ頼んでいないことをその行の見出しで名前と知らせる
   ui.registerSelfTest('offer：選んで頼んだ歌手が前の返事で候補から外れたら、その行の見出しに名前と「頼む前に外れた」が出る。札は動かず、次に頼むと消える', function (ctx) {
     var gone = Object.keys(run.missed());
     if (preset(ctx) === 'missed' && gone.length !== 1) return '見本 missed で、外れた歌手がいない';
@@ -323,7 +366,7 @@
       ids.forEach(function (id) { if (!findBy(run.picks(), 'id', id)) node(ctx.root, id).click(); });
       var row = findBy(run.picks(), 'id', ids[1]).row;
       var was = places(ctx.root);
-      if (primary(ctx.root).hasAttribute('data-auto')) return { ok: true, detail: '外れる組が、おすすめのまま（おまかせになる）' };
+      if (primary(ctx.root).hasAttribute('data-auto')) return '外れる組が、おすすめのまま（おまかせになる）';
       primary(ctx.root).click();
       var asked = ui.app.events.filter(function (e) { return e.type === 'offered'; }).map(function (e) { return e.singerId; });
       if (asked.join() !== ids[0] || run.missed()[row] !== ids[1]) return '頼んだのが ' + asked.join() + '、外れたのが ' + JSON.stringify(run.missed());
@@ -356,6 +399,7 @@
       if (all(ctx.root, '.offer .pk-card').some(function (n) { return n.tagName === 'BUTTON'; })) return '回っているあいだに札が押せる';
       return fitProblem(ctx.root);
     };
+    if (now && now.list.map(function (e) { return e.singerId; }).join() !== askedIds()) return '返事を見せる順が、頼んだ順（' + askedIds() + '）と違う';
     if (now) return look(now.list, now.i) || { ok: true, detail: '見本の途中 ' + now.i + '/' + now.list.length };
     return restoring(function () {
       var before = view();
@@ -364,9 +408,9 @@
       if (run.delta()) return SKIP; // 差の出ている見本では、下の1行の字が替わる
       var line = ctx.root.querySelector('.pk-st').textContent;
       var list = [];
-      run.picks().forEach(function (p) {
-        if (!offerOf(p.id, p.fee)) return;
-        ui.act(offerOf(p.id, p.fee));
+      asksOf(run.picks()).forEach(function (p) {
+        if (!offerOf(p.singerId, p.fee)) return;
+        ui.act(offerOf(p.singerId, p.fee));
         list = list.concat(ui.app.events.filter(function (e) { return e.type === 'offered'; }));
       });
       var state = stateText();
@@ -472,15 +516,15 @@
         if (findBy(run.picks(), 'id', sid).fee !== fees[i] || node(ctx.root, sid).getAttribute('data-fee') !== fees[i]) return '選びが違う';
         bad = rowsProblem(ctx.root) || footProblem(ctx.root) || fitProblem(ctx.root);
         if (bad) return fees[i] + ' を選んだ札：' + bad;
-        // この行の人に頼んだ結果。ほかの行にも同じ押し方で頼むので、並びの順に出した state と比べる
+        // この行の人に頼んだ結果。ほかの行にも同じ押し方で頼むので、頼む順に出した state と比べる
         var want = start;
         var mine = null;
         var same = run.picks().every(function (p) { return p.same; });
         if (same) want = apply(want, act('autoOffer'));
-        else run.picks().forEach(function (p) {
-          var a = Dopa.engine.actions(want).filter(function (y) { return p.fee === 'stage' ? y.type === 'offerFarewellStage' && y.singerId === p.id : y.type === 'offer' && y.singerId === p.id && y.fee === p.fee; })[0];
+        else asksOf(run.picks()).forEach(function (p) {
+          var a = Dopa.engine.actions(want).filter(function (y) { return y.type === p.type && y.singerId === p.singerId && y.fee === p.fee; })[0];
           if (a) want = apply(want, a);
-          if (p.id === sid) mine = Dopa.engine.view(want).offer.last;
+          if (p.singerId === sid) mine = Dopa.engine.view(want).offer.last;
         });
         primary(ctx.root).click();
         if (stateText() !== JSON.stringify(want)) return fees[i] + ' で頼んだ state が違う';
