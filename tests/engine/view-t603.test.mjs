@@ -1,11 +1,11 @@
 // 歌手の見せ方・テーマに合うか・今年の方針の view（T-603。企画書15.2・15.2a・15.5、docs/api.md 11.2 (q1)〜(q6)・11.7 (u2)、
 // docs/backlog.md「T-603 の完了条件」）。どれも足すだけで、乱数を引かず state を書き換えない（M1 の C6。6E2）。
-// (1) config：genres[].short、singer.blurbs（ひな形のどの組み合わせも blurbMax の中で禁止語に当たらない）、traits の text、policyTexts、hosts の short
+// (1) config：genres[].short、singer.blurbs（ひな形のどの組み合わせも blurbMax の中で禁止語に当たらない）、policyTexts、hosts の short
 // (2) blurb：名物歌手は stars[].blurb、新人はひな形から（乱数なし・同じ数値なら同じ文）。seed 1〜100 の1〜5年目の全部の歌手で上限と禁止語
 // (3) rank：人気のランク（PO の判断 (5)）。showRanks が false なら null
 // (4) themeFit：テーマごとに 11.2 (q4) の定義どおり。企画が決まる前は全員 false、決まったあとはその企画
 // (5) policy：企画と司会が決まる前・あと、目標の数
-// (6) star・trait・face（11.7 (u2)）：名物歌手・新人のどちらでもそろう。short は上限の中。知らない持ち味は null
+// (6) star・face（11.7 (u2)）・rarity・ability（13.6。T-805）：名物歌手・新人のどちらでもそろう。N と、知らない能力は null
 // (7) view は乱数を引かず state を書き換えない
 
 import test from 'node:test';
@@ -112,22 +112,6 @@ test('(1) plan.policyTexts と hosts[].short：方針の1行の部品がそろ�
   for (const h of config.plan.hosts) assert.ok(h.short && h.name.includes(h.short), h.id);
 });
 
-test('(1) traits[].text：効き目の一文が名前どおりの効き目を言う（T-617 の式と食い違わない字）', () => {
-  const text = Object.fromEntries(c.traits.map((t) => [t.key, t.text]));
-  assert.match(text.clutch, /本番/);
-  assert.match(text.clutch, /上/);
-  assert.match(text.erratic, /失敗/);
-  assert.match(text.erratic, /伝説の名演/);
-  assert.match(text.scandal, /軽いトラブル/);
-  assert.match(text.scandal, /話題性/);
-  assert.match(text.youth, /10代・20代/);
-  assert.match(text.broad, /どの世代/);
-  assert.match(text.thrifty, /安定度が高/); // T-802b：ギャラの半分はなくなった
-  assert.match(text.closer, /トリ・大トリ/);
-  assert.match(text.closer, /ほかの出番では変わらない/);
-  for (const t of c.traits) assert.deepEqual(badWords(`${t.label} ${t.short} ${t.text}`), []);
-});
-
 // ---------------------------------------------------------------------------
 // (2) blurb
 // ---------------------------------------------------------------------------
@@ -135,10 +119,11 @@ test('(1) traits[].text：効き目の一文が名前どおりの効き目を言
 test('(2) blurb：名物歌手は stars[].blurb（固定の文）。どのシードでも同じ', () => {
   for (const seed of [1, 2, 3, 77]) {
     const v = U.view(U.create({ seed }));
-    for (const x of v.singers) {
+    const stars = v.singers.filter((x) => x.star); // T-805：1年目にも抽選の歌手がいる
+    assert.equal(stars.length, c.stars.length);
+    for (const x of stars) {
       const st = c.stars.find((y) => y.name === x.name);
       assert.ok(st, x.name);
-      assert.equal(x.star, true);
       assert.equal(x.blurb, st.blurb, x.name);
     }
   }
@@ -146,7 +131,7 @@ test('(2) blurb：名物歌手は stars[].blurb（固定の文）。どのシー
 
 test('(2) blurb：新人の文は blurbs のひな形どおり（いちばん高い数値が highMin 以上なら high、届かなければ格の plain、いちばん低い数値が lowMax 以下なら low を付ける）', () => {
   const b = c.blurbs;
-  const base = { id: 'sg99', name: 'x', genre: 'y00', appearances: 0, popularity: 50, skill: 50, buzz: 50, stability: 50, reach: [0.1, 0.2, 0.9, 0.3, 0.1, 0.05, 0.03], star: null, trait: 'clutch', face: S.faceOf('sg99', 'y00') };
+  const base = { id: 'sg99', name: 'x', genre: 'y00', appearances: 0, popularity: 50, skill: 50, buzz: 50, stability: 50, reach: [0.1, 0.2, 0.9, 0.3, 0.1, 0.05, 0.03], star: null, ability: 'clutch', face: S.faceOf('sg99', 'y00') };
   // 目立つ数値なし：格の plain だけ
   assert.equal(S.blurbOf(base), `${b.plain.rookie}${b.genre.y00}の${b.tier.rookie}`);
   // 勢いが高い・安定度が低い
@@ -265,7 +250,7 @@ test('(4) themeFit：企画が決まる前は全員 false。決まったあと�
   assert.ok(trues > 0 && falses > 0, `合う ${trues}・合わない ${falses}`);
 });
 
-test('(4) themeFit：相手のいる企画には、合う歌手が3人以上いて、合わない歌手もいる（名物歌手16組で）。相手のいない企画はだれも合わない', () => {
+test('(4) themeFit：相手のいる企画には、合う歌手が3人以上いて、合わない歌手もいる。相手のいない企画はだれも合わない', () => {
   const NEED = 3; // 企画書16.9：相手のいる企画の need（T-802b で config の need はなくなった。数はそのまま見る）
   const s = U.create({ seed: 9 });
   for (const theme of config.plan.themes) {
@@ -329,24 +314,12 @@ test('(5) policy：例の形「企画：朱銀ガチ対決（接戦×1.5）｜�
 });
 
 // ---------------------------------------------------------------------------
-// (6) star・trait・face（11.7 (u2)）
+// (6) star・face（11.7 (u2)）・rarity・ability（13.6。T-805。文の中身は lineup-t805.test.mjs）
 // ---------------------------------------------------------------------------
 
-function checkTraitFace(x, where) {
-  assert.equal(typeof x.star, 'boolean', where);
-  assert.ok(x.trait, `${where} trait`);
-  assert.deepEqual(Object.keys(x.trait).sort(), ['key', 'label', 'short', 'text']);
-  const t = c.traits.find((y) => y.key === x.trait.key);
-  assert.ok(t, `${where} ${x.trait.key}`);
-  assert.deepEqual(plain(x.trait), { key: t.key, label: t.label, short: t.short, text: t.text });
-  assert.ok(len(x.trait.short) <= c.traitShortMax, where);
-  assert.deepEqual(Object.keys(x.face), FACE_KEYS, where);
-  for (const k of FACE_KEYS) assert.ok(Number.isInteger(x.face[k]) && x.face[k] >= 0 && x.face[k] < c.faceParts[k], `${where} ${k}`);
-}
-
-test('(6) star・trait・face：名物歌手と新人（seed 1〜20 の1〜4年目）の全員でそろう。名物歌手は stars の持ち味と顔、新人は state の写し', () => {
+test('(6) star・rarity・ability・face：名物歌手と新人（seed 1〜20 の1〜4年目）の全員でそろう。名物歌手は stars の珍しさ・能力・顔、ほかは出場回数の珍しさと state の写し。N の能力は null', () => {
   let stars = 0;
-  let debuts = 0;
+  let others = 0;
   for (let seed = 1; seed <= 20; seed += 1) {
     let lastYear = 0;
     visitYears(seed, 4, (s) => {
@@ -354,32 +327,36 @@ test('(6) star・trait・face：名物歌手と新人（seed 1〜20 の1〜4年�
       lastYear = s.year;
       const byId = Object.fromEntries(s.singers.map((y) => [y.id, y]));
       for (const x of U.view(s).singers) {
-        checkTraitFace(x, `seed ${seed} ${x.name}`);
+        const where = `seed ${seed} ${x.name}`;
         const st = byId[x.id];
-        assert.equal(x.trait.key, st.trait);
-        assert.deepEqual(plain(x.face), plain(st.face));
-        assert.equal(x.star, typeof st.star === 'string');
-        if (x.star) {
-          const row = c.stars.find((y) => y.key === st.star);
-          assert.equal(x.trait.key, row.trait);
-          assert.deepEqual(plain(x.face), plain(row.face));
-          stars += 1;
-        } else debuts += 1;
+        const row = c.stars.find((y) => y.key === st.star);
+        assert.equal(x.star, !!row, where);
+        assert.equal(x.rarity, row ? row.rarity : { rookie: 'N', regular: 'R', veteran: 'SR' }[x.tier], where);
+        if (x.rarity === 'N') assert.equal(x.ability, null, where);
+        else {
+          assert.deepEqual(Object.keys(x.ability), ['key', 'label', 'text'], where);
+          assert.equal(x.ability.key, row ? row.ability : st.ability, where);
+        }
+        assert.deepEqual(Object.keys(x.face), FACE_KEYS, where);
+        for (const k of FACE_KEYS) assert.ok(Number.isInteger(x.face[k]) && x.face[k] >= 0 && x.face[k] < c.faceParts[k], `${where} ${k}`);
+        assert.deepEqual(plain(x.face), plain(row ? row.face : st.face), where);
+        if (row) stars += 1;
+        else others += 1;
       }
     });
   }
-  assert.ok(stars > 0 && debuts > 0, `名物歌手 ${stars}・新人 ${debuts}`);
+  assert.ok(stars > 0 && others > 0, `名物歌手 ${stars}・ほか ${others}`);
 });
 
-test('(6) trait：知らない持ち味のキー・持ち味のない歌手では null。face がなければ null', () => {
+test('(6) ability：知らない能力のキー・能力のない歌手では null。face がなければ null', () => {
   const s = U.create({ seed: 1 });
-  const x = Object.assign({}, s.singers[0], { trait: 'unknownTrait' });
-  assert.equal(S.view(x, []).trait, null);
+  const x = Object.assign({}, s.singers[0], { ability: 'unknownAbility' });
+  assert.equal(S.view(x, []).ability, null);
   const y = Object.assign({}, s.singers[0]);
-  delete y.trait;
+  delete y.ability;
   delete y.face;
   const vy = S.view(y, []);
-  assert.equal(vy.trait, null);
+  assert.equal(vy.ability, null);
   assert.equal(vy.face, null);
   // face は写し（view を書き換えても state は変わらない）
   const v = U.view(s);

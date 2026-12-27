@@ -50,14 +50,34 @@ test('歌手の名前・経歴・相性の理由：多数のシードで作っ�
     const v = E.view(E.create({ seed }));
     for (const s of v.singers) {
       names.add(s.name);
-      for (const text of [s.name, s.genreLabel, s.tierLabel, s.reachLabel].concat(s.relations.map((r) => r.label))) {
+      for (const text of [s.name, s.genreLabel, s.tierLabel, s.reachLabel, s.blurb].concat(s.ability ? [s.ability.label, s.ability.text] : [], s.relations.map((r) => r.label))) {
         for (const hit of det.scan(text)) bad.push(`seed ${seed}：${hit}`);
       }
     }
   }
   assert.deepEqual(bad.slice(0, 10), []);
-  // 企画書15.2a：最初の顔ぶれ16組は名物歌手で、どのシードでも同じ名前（毎回同じ）。名前の種類は、シードを増やしても16のまま
-  assert.equal(names.size, 16, `名前の種類 ${names.size}（最初の顔ぶれ16組は毎回同じ名物歌手＝16種類）`);
+  // 企画書15.2a・17.7：名物歌手16組は毎回同じ名前。1年目のほかの歌手（約50人の残り）は抽選で、シードで名前が変わる
+  const stars = E.view(E.create({ seed: 1 })).singers.filter((x) => x.star).map((x) => x.name);
+  assert.equal(stars.length, 16);
+  assert.ok(stars.every((n) => names.has(n)));
+  assert.ok(names.size > 1000, `名前の種類 ${names.size}（600シードの抽選の歌手）`);
+});
+
+test('企画書17.7 のポジション8つの名前と説明、能力8つの名前と文：禁止語にも画面に出さない語にも当たらず、埋め残し（{…}）がない', async () => {
+  const det = await getDetector();
+  const { Dopa } = D.load();
+  const positions = Dopa.lineup.positionViews();
+  assert.equal(positions.length, 8);
+  const texts = positions.flatMap((p) => [p.label, p.note, p.text, p.good, p.bad].filter(Boolean));
+  for (const a of Dopa.config.gacha.abilities) {
+    const v = Dopa.singers.abilityView({ star: null, appearances: 1, ability: a.key });
+    texts.push(v.label, v.text);
+  }
+  assert.ok(texts.length >= 40, `${texts.length}`);
+  for (const t of texts) {
+    assert.deepEqual(det.scan(t), [], t);
+    assert.ok(!/[{}]|null|undefined/.test(t), t);
+  }
 });
 
 test('名物歌手の紹介の一文と、途中でデビューする新人の名前（抽選）：禁止語にも画面に出さない語にも当たらず、新人の名前は抽選で十分に散っている（企画書15.2a）', async () => {

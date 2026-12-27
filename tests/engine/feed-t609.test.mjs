@@ -1,7 +1,7 @@
 // 履歴の大事さ（主な話・小さな動き・目立たせる行）のテスト（T-609。企画書15.4・16.4・16.5、docs/api.md 11.4、
 // docs/backlog.md「T-609 の完了条件」と「T-609 の書き足し（M7）」。M8 の T-802b で、なくなった仕組みの行の分を外した）。期待する分け方は企画書の一覧から写す（config の feedKinds からは読まない）。
 // (1) 1行の形と決まり　(2) 遊んだ年の全部の行が一覧のとおり　(4) あとで出場者が変わっても変えない　(5) 月の見出しの minorCount と fed
-// (6) 1年に流れる主な話の行の数　(7) 乱数を引かない
+// (6) 1年に流れる主な話の行の数（上限）　(7) 乱数を引かない　(8)〜(10) 出場する8組が話に出やすい（D-115 (1)。割合・主な話の下限・乱数の数）
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -9,6 +9,7 @@ import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 const { loadEngine } = require('../helpers/engine.js');
+const { playYears } = require('../helpers/play-years.js');
 
 const Dopa = loadEngine();
 const U = Dopa.engine;
@@ -137,4 +138,64 @@ test('(7) 大事さを決めるのに乱数を引かない：isFollowed があ�
     assert.deepEqual(out[1], out[0]);
     assert.deepEqual(out[2], out[0]);
   }
+});
+
+test('(8) 勢い・人気が動く歌手：今年の出場者は、ほかの歌手の5倍選ばれやすい（D-115 (1)）。ほかの歌手の話もなくならない', () => {
+  let mine = 0;
+  let all = 0;
+  let want = 0;
+  for (let seed = 1; seed <= 200; seed += 1) {
+    let s = U.create({ seed });
+    while (s.phase === 'year') {
+      // 上限・下限で止まると行が出ないので、毎回まん中の数値に戻してから進め、選ばれた割合だけを見る
+      s = plain(s);
+      for (const x of s.singers) Object.assign(x, { buzz: 50, popularity: 50 });
+      const cast = followed(s);
+      const share = (5 * cast.size) / (5 * cast.size + (s.singers.length - cast.size));
+      const r = step(U, s, U.actions(s)[0]);
+      for (const e of r.events.filter((x) => x.type === 'momentum')) {
+        all += 1;
+        want += share;
+        if (cast.has(e.singerId)) mine += 1;
+      }
+      s = r.state;
+    }
+  }
+  assert.ok(all > 4000, `${all}`);
+  assert.ok(Math.abs(mine - want) / all < 0.025, `出場者 ${(mine / all).toFixed(3)}・重みどおりなら ${(want / all).toFixed(3)}（${all}件）`);
+});
+
+// 下限 17.4：顔ぶれが16組だったころは 18.4行（seed 1〜200 の1〜5年目）。約50人で重み5のいまは 18.4行、40シードずつ20組に分けた平均は 17.9〜19.0。
+// 重み4なら 16.4〜17.1、重みなしなら 8.6〜9.5 なので、その間に置く
+const MAJOR_MIN = 17.4;
+test(`(9) 主な話は1年の平均で ${MAJOR_MIN}行を下回らない（40シード × 1〜5年目を3組。それぞれで見る）`, () => {
+  for (const from of [1, 1001, 5001]) {
+    const rows = [];
+    for (let seed = from; seed < from + 40; seed += 1) playYears(U, seed, 5, { onResult: (s) => rows.push(s.feed.filter((x) => x.major).length) });
+    assert.equal(rows.length, 200);
+    const mean = rows.reduce((a, b) => a + b, 0) / rows.length;
+    assert.ok(mean >= MAJOR_MIN, `seed ${from}〜：${mean.toFixed(2)}行`);
+  }
+});
+
+test('(10) 重みを付けても、引く乱数の数は同じ。重みが 0 の歌手は選ばれず、重みを省くとみな同じ', () => {
+  const { singers } = Dopa.singers.fromSeed(5);
+  const only = singers[7].id;
+  const seen = new Set();
+  let hits = 0;
+  for (let seed = 1; seed <= 3000; seed += 1) {
+    const [free, one] = [undefined, (s) => (s.id === only ? 5 : 0)].map((weightOf) => {
+      const rng = Dopa.rng.create(seed);
+      const list = structuredClone(plain(singers)).map((s) => Object.assign(s, { buzz: 50, popularity: 50 }));
+      const r = C.rollAmbient(rng, list, 100, { weightOf });
+      return { rng: rng.save(), id: r.momentum && r.momentum.singerId };
+    });
+    assert.equal(one.rng, free.rng, `seed ${seed}`);
+    if (!free.id) continue;
+    hits += 1;
+    seen.add(free.id);
+    assert.equal(one.id, only);
+  }
+  assert.ok(hits > 200, `${hits}`);
+  assert.equal(seen.size, singers.length, '重みを省くと、どの歌手も選ばれる');
 });

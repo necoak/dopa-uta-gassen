@@ -8,13 +8,15 @@
 //     M8 の T-804 の時点では企画を決める画面がまだない（T-806 で抽選になる）ので、決まった企画は state.choices に入れて見る
 //   - キャラ付けの一文は、上限（blurbMax）に収まり、禁止語に当たらず、同じ数値なら同じ文（15.2）。名物歌手は固定の文、新人は数値から作る文（15.2a）
 //   - 今年の方針の1行は「企画：名前（大きい字）｜司会：…｜目標 …%」（docs/api.md 12.10）。企画会議の前は「企画はまだ決めていない」
-//   - 持ち味・顔は、state と同じ番号・文字（view は state の写し）
+//   - 顔は state と同じ番号（view は state の写し）。珍しさ・特殊能力（17.7。T-805 の検証で持ち味から書き直した）：名物歌手は見本の表、
+//     ほかは出場回数（0回 N・1回から R・6回から SR）。能力は R 以上だけで、名前と文は見本のとおり。N は null
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const D = require('./uta-driver.js');
+const M = require('./uta-m8-mock.js');
 
 const WORDS_URL = pathToFileURL(path.join(__dirname, '..', '..', 'tools', 'check-words.mjs')).href;
 const { Dopa, E } = D.load();
@@ -149,8 +151,9 @@ test('15.2 キャラ付けの一文：全員が一文を持ち、上限の中・
   assert.equal(Dopa.singers.view(a, [], null).blurb, Dopa.singers.view(b, [], null).blurb);
 });
 
-test('15.2・15.2a 歌手の view：ランクは人気のランク、ジャンルの短い字がある、持ち味・顔・名物歌手の印は state の写し（乱数・state は動かさない）', () => {
-  const traitText = Object.fromEntries(C.singer.traits.map((t) => [t.key, t]));
+test('15.2・15.2a・17.7 歌手の view：ランクは人気のランク、ジャンルの短い字がある、顔・名物歌手の印は state の写し、珍しさと能力は見本と出場回数のとおり（乱数・state は動かさない）', () => {
+  const stars = Object.fromEntries(M.STARS.map(([name, , k]) => [name, k]));
+  const seen = Object.fromEntries(M.RARE.map((r) => [r, 0]));
   for (const seed of [1, 2, 3, 4, 5]) {
     walk(seed, (st, Eng) => {
       const before = JSON.stringify(st);
@@ -161,13 +164,18 @@ test('15.2・15.2a 歌手の view：ランクは人気のランク、ジャン�
         assert.equal(x.rank, x.ranks.popularity, `${x.name} のランク`);
         assert.ok(typeof x.genreShort === 'string' && x.genreShort.length > 0 && len(x.genreShort) <= 2, `${x.name} のジャンルの字`);
         assert.equal(x.star, !!raw.star);
-        const t = traitText[raw.trait];
-        assert.deepEqual(D.plain(x.trait), { key: t.key, label: t.label, short: t.short, text: t.text });
-        assert.ok(len(x.trait.short) <= C.singer.traitShortMax, `${x.trait.key} の札の字`);
+        const k = raw.star ? stars[x.name] : M.rarityByAppearances(raw.appearances);
+        assert.equal(x.rarity, M.RARE[k], `${x.name}（出場 ${raw.appearances}）の珍しさ`);
+        seen[x.rarity] += 1;
+        const ab = M.ABILITIES[raw.ability];
+        assert.ok(ab, `${x.name} の能力 ${raw.ability}`);
+        assert.deepEqual(D.plain(x.ability), k === 0 ? null : { key: raw.ability, label: ab.label, text: ab.text }, x.name);
+        assert.ok(!('trait' in x), '持ち味の欄が残っている');
         assert.deepEqual(D.plain(x.face), D.plain(raw.face));
       }
     });
   }
+  assert.ok(Object.values(seen).every((n) => n > 0), `4つの珍しさを全部見た ${JSON.stringify(seen)}`);
 });
 
 test('15.5・16.9 今年の方針：1行の形（企画（大きい字）｜司会｜目標）。決まる前は「企画はまだ決めていない」（司会も出ない）', () => {

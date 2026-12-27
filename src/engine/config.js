@@ -26,17 +26,60 @@
   };
 
   // =========================================================================
-  // ガチャ（企画書17.7。docs/api.md 13.3。T-801）。式は src/engine/gacha.js。数はすべて仮（見本 docs/mock/gacha-3.html の値。T-806 で決める）
-  //   rarities … 珍しさ。弱い順。odds・wheel の配列はこの順
+  // ガチャ（企画書17.7。docs/api.md 13.3。T-801・T-805）。引く式は src/engine/gacha.js、本番の上乗せの式は src/engine/lineup.js。
+  // 数はすべて仮（見本 docs/mock/gacha-3.html の値。T-806・区切りB で決める）
+  //   rarities … 珍しさ。弱い順。odds・wheel・power の配列はこの順。歌手の珍しさは singers.rarityOf（名物歌手は singer.stars[].rarity、ほかは tiers[].rarity）
   //   odds  … 珍しさの重さ（出やすさ）。司会・歌手・演出・特別ゲスト
   //   wheel … ルーレットの幅（企画・スポンサーの珍しさごと。1つ分）
   //   pity  … 天井：引き直しの times 回目までに、floor 以上が必ず1回出る。floor は8連の「1組確定」にも使う
+  //   power … 珍しさごとの力（その組の時間に足す視聴率のもと。%ポイント）
+  //   fit   … 向きの倍率（0 △・1 ○・2 ◎ の順）
+  //   pickup.power … 夏フェス1位（state.gacha.festId）の歌手の時間に足す分（%ポイント）
+  //   positions … 歌う順の8つの場所。label・note（短い説明）・text（ポジションの見方の文）。weight 力に掛ける重み。
+  //     good（◎）・bad（△）は歌手の決まり（null はだれも当たらない）で、どちらでもなければ ○。good を先に見る。
+  //     決まり { genres このジャンル、minAppearances・maxAppearances 出場回数の下限・上限、below この珍しさに届かない人だけ、label 画面の言い方 } は、書いたもの全部に合う人
+  //   abilities … 特殊能力8つ。珍しさ R 以上の歌手だけが使える（singers.abilityOf）。文と positions の文の {…} は数で埋める（数を2か所に書かない）。effect の種類：
+  //     { add, at }   場所（positions の key）が at のとき、その組の時間に add
+  //     { luck: { prob, hit, miss } }  本番で prob なら hit、外れで miss を、その組の時間に
+  //     { fit }       どの場所でも向きがこの段になる
+  //     { all }       出場すると、番組全体に
+  //     { tickets }   引くと、引き直し券がこの枚数ふえる（券は T-806）
+  //   luckStream … 運のある能力の当たり外れを決める、別の乱数の流れの名前（シード・年・歌手の id で決まる。数値ではない）
   // =========================================================================
+  const ENKA_KAYO = { genres: ['enka', 'kayo'], label: '演歌・歌謡曲' }; // 下の plan の企画の相手（who）も同じ
+  const YOUNG_SONGS = { genres: ['y20', 'now'], label: '2020年代・今年の曲' };
+  const RECENT_SONGS = { genres: ['y10', 'y20', 'now'], label: '2010年代から後' };
+  const BIG_NAME = { minAppearances: 3, label: '出場3回以上' };
+  const NEWCOMER = { maxAppearances: 0, below: 'SSR', label: '初出場' };
   const gacha = {
     rarities: ['N', 'R', 'SR', 'SSR'],
     odds: { host: [42, 33, 17, 8], singer: [45, 35, 15, 5], stage: [40, 35, 18, 7], guest: [45, 28, 19, 8] },
     wheel: [24, 20, 14, 8],
     pity: { times: 5, floor: 'SR' },
+    power: [3, 6, 10, 16],
+    fit: [0.5, 1, 1.5],
+    pickup: { power: 4 },
+    positions: [
+      { key: 'opening1', label: '歌い出し1', note: '若い曲が◎', text: '番組のつかみ。{good}が◎、{bad}は△', weight: 1, good: YOUNG_SONGS, bad: ENKA_KAYO },
+      { key: 'opening2', label: '歌い出し2', note: '若い曲が◎', text: 'つかみの2組目。向き不向きは1組目と同じ', weight: 1, good: YOUNG_SONGS, bad: ENKA_KAYO },
+      { key: 'first', label: '前半の山', note: '90・2000年代が◎', text: 'みんなが知っている曲で盛り上げる。{good}が◎', weight: 1, good: { genres: ['y90', 'y00'], label: '90年代・2000年代' }, bad: null },
+      { key: 'bridge', label: 'つなぎ', note: 'だれでも○', text: 'だれが来ても同じ。ハズレを引いても痛くない', weight: 1, good: null, bad: null },
+      { key: 'event', label: 'イベント', note: '今どきの曲が◎', text: '番組の見せ場。{good}の曲が◎、{bad}は△', weight: 1, good: RECENT_SONGS, bad: ENKA_KAYO },
+      { key: 'late', label: '終盤', note: '演歌・歌謡が◎', text: 'じっくり聴かせる。{good}が◎、{bad}は△', weight: 1, good: ENKA_KAYO, bad: RECENT_SONGS },
+      { key: 'tori', label: 'トリ', note: '大物が◎・{weight}倍', text: '最後から2組目。{good}の大物が◎、{bad}は△（SSRなら○）。力が{weight}倍', weight: 1.2, good: BIG_NAME, bad: NEWCOMER },
+      { key: 'ootori', label: '大トリ', note: '大物が◎・{weight}倍', text: '番組の最後で、いちばん大事。{good}の大物が◎、{bad}は△（SSRなら○）。力が{weight}倍', weight: 1.5, good: BIG_NAME, bad: NEWCOMER },
+    ],
+    abilities: [
+      { key: 'closer', label: '大トリの貫禄', text: 'トリ・大トリで +{add}', effect: { add: 6, at: ['tori', 'ootori'] } },
+      { key: 'clutch', label: '本番で化ける', text: '本番で{pct}%の確率で +{hit}', effect: { luck: { prob: 0.5, hit: 10, miss: 0 } } },
+      { key: 'erratic', label: 'ムラがある', text: '本番で +{hit} か −{miss}', effect: { luck: { prob: 0.5, hit: 12, miss: -4 } } },
+      { key: 'scandal', label: 'お騒がせ', text: '{pct}%で +{hit}、{rest}%で −{miss}', effect: { luck: { prob: 0.8, hit: 6, miss: -8 } } },
+      { key: 'youth', label: '若者に刺さる', text: '歌い出し・イベントで +{add}', effect: { add: 6, at: ['opening1', 'opening2', 'event'] } },
+      { key: 'broad', label: 'お茶の間の顔', text: 'どのポジションでも◎', effect: { fit: 2 } },
+      { key: 'planner', label: '段取り上手', text: '出ると引き直し券 +{tickets}枚', effect: { tickets: 1 } },
+      { key: 'soughtAfter', label: '引く手あまた', text: '番組全体 +{all}', effect: { all: 0.7 } },
+    ],
+    luckStream: 'luck',
   };
 
   // =========================================================================
@@ -76,11 +119,12 @@
   // 歌手の格（企画書3節「歌手は年をまたいで育つ」：出場回数で 初出場 → 常連 → 大御所）。
   // docs/api.md 3節：view では singer.tier・tierLabel、config では tiers と呼ぶ。
   // minAppearances：その年の本番の前までの出場回数がこれ以上なら、その格。上から見て、最後に minAppearances 以上になったもの
+  // rarity：ガチャの珍しさ（docs/api.md 13.3。T-805）。名物歌手（singer.stars[].rarity で固定）のほかは、この格で決まる（singers.rarityOf）
   // =========================================================================
   const tiers = [
-    { key: 'rookie', label: '初出場', minAppearances: 0 },
-    { key: 'regular', label: '常連', minAppearances: 1 }, // 仮（M1 で決める。T-110）
-    { key: 'veteran', label: '大御所', minAppearances: 6 }, // 仮（M1 で決める。T-110）
+    { key: 'rookie', label: '初出場', minAppearances: 0, rarity: 'N' },
+    { key: 'regular', label: '常連', minAppearances: 1, rarity: 'R' }, // 仮（M1 で決める。T-110）
+    { key: 'veteran', label: '大御所', minAppearances: 6, rarity: 'SR' }, // 仮（M1 で決める。T-110）
   ];
 
   // =========================================================================
@@ -107,12 +151,10 @@
   // =========================================================================
   const singer = {
     idPrefix: 'sg', // 歌手の id は 'sg1'、'sg2' …
-    // 顔ぶれの人数（ジャンルごと）。合計 16 組＝出場 8 組（cast.perTeam × 2）の2倍（企画書15.1。D-066。T-602 で 24 → 16）。
-    // 内訳は古いジャンル寄り（企画書15.1 の例：演歌2・歌謡曲3・90年代3・2000年代2・2010年代2・2020年代2・今年2。各ジャンル2以上）。
-    // 仮（sim で決める）
-    // T-601 まで：{ enka: 3, kayo: 3, y90: 3, y00: 3, y10: 4, y20: 4, now: 4 }（24 組・出場 12 組）
+    // 顔ぶれの人数（ジャンルごと。名物歌手16組を含む）。合計 51 組（企画書17.7・D-107：約50人。T-805 で 16 → 51）。
+    // 毎年8組を引き、引き直しでも同じ人が出ないだけの人数。内訳は見本 docs/mock/gacha-3.html の歌手と同じで、古いジャンル寄り（企画書15.1）
     roster: {
-      perGenre: { enka: 2, kayo: 3, y90: 3, y00: 2, y10: 2, y20: 2, now: 2 },
+      perGenre: { enka: 7, kayo: 8, y90: 8, y00: 7, y10: 7, y20: 7, now: 7 },
     },
     // 数値の幅（両端を含む）。生成のあとと、年をまたいで上下したあとに、この中に収める（docs/api.md 7節 singer。Q3）
     statRange: {
@@ -139,7 +181,7 @@
       y20: { buzz: [45, 80], appearances: [0, 2], reachCenter: 1.2, reachWidth: 1.0, solo: 0.5, namePool: 'modern' },
       now: { buzz: [60, 95], appearances: [0, 0], reachCenter: 0.5, reachWidth: 0.9, solo: 0.5, namePool: 'modern' },
     },
-    appearanceSkew: 2, // 出場回数は 幅 × 乱数^2（初出場と常連が多く、大御所は少なめ）
+    appearanceSkew: 3, // 出場回数は 幅 × 乱数^3（初出場がいちばん多く、大御所は少なめ）。T-805 で 2 → 3：見本の N・R の人数（21・14）に近づけた。仮
     // 格ごとの上乗せ（企画書3節：初出場は話題性が高く、大御所は人気と歌唱力が安定している）
     tierMods: {
       rookie: { popularity: -5, skill: -5, buzz: 10, stability: -5 },
@@ -212,32 +254,8 @@
     },
 
     // -----------------------------------------------------------------------
-    // 名物歌手と持ち味（企画書15.2a「名物歌手と持ち味」。D-067。docs/api.md 11.7 の案。T-617）
+    // 名物歌手（企画書15.2a。D-067。T-617）と紹介の一文。持ち味は、M8（T-805）で特殊能力（gacha.abilities）に置きかわった
     // -----------------------------------------------------------------------
-    // 持ち味（企画書15.2a の「持ち味」の表の8種。並びは表の順）。どの歌手も1つ持つ（state の singer.trait にキー）。
-    //   label：持ち味の名前（表の「持ち味」の列）。short：札に出す短い字（traitShortMax 字まで）。text：効き目の一文（くわしい面に出す。表の「効き目」の列）。
-    //   debutWeight：途中でデビューする新人の持ち味を引くときの重み（名前の流れで、名前を全部引いたあとに引く。singers.drawTrait）。
-    //   effect：効き目の大きさ（docs/api.md 11.7 (u3) の表の形。T-617 の2回目で式に足した。値はどれも仮で、sim で決める）。
-    //     clutch  { value }          show.gradeProbs：失敗〜名演の確率を、それぞれ value の割合だけ1つ上の出来へ寄せる
-    //     erratic { rate }           show.gradeProbs：失敗と伝説の名演の確率を × rate（残りの出来を同じ比で縮めて合計1に直す）
-    //     scandal { weight, buzz }   trouble.rollLight：軽いトラブルが誰に起きるかの重みを × weight。週刊誌の報道のとき、話題性の上がり幅に ＋ buzz
-    //     youth   { add }            歌手を作るとき（singers.applyBirthTrait）：reach の 10代・20代に ＋ add（1 まで）
-    //     broad   { floor }          歌手を作るとき：どの世代の reach も、いちばん強い世代の × floor 以上にする
-    //     thrifty { stability }      singers.stabilityAnchor（年をまたいで戻る先）と生まれの安定度に ＋ stability
-    //     closer  { value }          show.gradeProbs：その歌手がトリか大トリのときだけ、clutch と同じ形で value
-    //     soughtAfter {}             効き目はまだない（中身は T-805 で決める）
-    //   持ち味のない歌手・知らないキー・effect にその項目がない（か効かない値：value 0、rate 1、weight 1 など）ときは効き目なし（singers.effectOf）
-    traits: [
-      { key: 'clutch', label: '本番で化ける', short: '化ける', text: '本番の出来が上に振れやすい（名演が出やすい）', debutWeight: 1, effect: { value: 0.1 } }, // 仮
-      { key: 'erratic', label: 'ムラがある', short: 'ムラ', text: '出来の振れ幅が大きい（伝説の名演も失敗も出やすい）', debutWeight: 1, effect: { rate: 1.5 } }, // 仮
-      { key: 'scandal', label: 'お騒がせ', short: 'お騒がせ', text: '週刊誌などの軽いトラブルが起きやすく、報道のたび話題性が大きく上がる', debutWeight: 1, effect: { weight: 2, buzz: 5 } }, // 仮
-      { key: 'youth', label: '若者に刺さる', short: '若者', text: '10代・20代への届き方が上乗せされる', debutWeight: 1, effect: { add: 0.05, gens: ['g10', 'g20'] } }, // 仮（T-617 の2回目の調整1：0.2 → 0.05。I4 のため）
-      { key: 'broad', label: 'お茶の間の顔', short: 'お茶の間', text: 'どの世代にも少しずつ届く', debutWeight: 1, effect: { floor: 0.1 } }, // 仮（T-617 の2回目の調整1：0.4 → 0.1。I4 のため）
-      { key: 'thrifty', label: '堅実で安い', short: '堅実', text: '安定度が高く、年をまたいでも崩れにくい', debutWeight: 1, effect: { stability: 10 } }, // 仮
-      { key: 'closer', label: '大トリの貫禄', short: '貫禄', text: 'トリ・大トリで歌うとき、出来が上に振れやすい（ほかの出番では変わらない）', debutWeight: 1, effect: { value: 0.15 } }, // 仮
-      { key: 'soughtAfter', label: '引く手あまた', short: '多忙', text: 'あちこちの番組から呼ばれる、いそがしい人気者', debutWeight: 1, effect: {} },
-    ],
-    traitShortMax: 4, // 持ち味の札の字の上限（全角の字数。docs/api.md 11.7 (u2) の案）
     blurbMax: 24, // 紹介の一文の字の上限（全角の字数＝幅320で2行まで。docs/api.md 11.2 (q3) の案。名物歌手の stars[].blurb もこの中）
     // 新人（名物歌手でない歌手）の紹介の一文のひな形（企画書15.2「キャラ付けの一文」・15.2a「新人はエンジンが作る文」。docs/api.md 11.2 (q3)。T-603）。
     // singers.blurbOf がジャンル・格・目立つ数値（人気・歌唱力・勢い・安定度のいちばん高いもの・低いもの）から乱数を引かずに作る：
@@ -261,38 +279,38 @@
     // 顔（企画書15.2a「顔」：8bit のドット絵。番号だけをエンジンが持ち、絵は画面が描く。色はジャンルのキーで画面が決める）。
     // 部品ごとの数（番号は 0〜数−1）。state の singer.face = { hair, hairColor, eyes, mouth, extra }
     faceParts: { hair: 8, hairColor: 6, eyes: 6, mouth: 5, extra: 6 },
-    // 新人の顔と、持ち味のない古い保存の歌手の持ち味を、乱数を引かずに id から決めるための散らし方（FNV-1a の 32bit。数はこの式の決まった定数）。
+    // 新人の顔を、乱数を引かずに id から決めるための散らし方（FNV-1a の 32bit。数はこの式の決まった定数）。
     // 部品の番号は、散らした数を部品の数で割った余りから決める（singers.faceOf）
     idHash: { offset: 2166136261, prime: 16777619 },
     // 名物歌手（企画書15.2a「名物歌手」）の数値の出だしの揺れ（± の整数。createRoster で stars の値に足し、statRange に収める）。仮
     starJitter: { popularity: 3, skill: 3, buzz: 4, stability: 4 },
-    // 名物歌手 16組（企画書15.2a「最初の顔ぶれ16組は、毎回同じ歌手にする」）。並びが id の順（sg1〜sg16）。
-    // ジャンルの数は roster.perGenre と同じ（T-602 で決めた内訳。tests/engine/config.test.js が見る）。持ち味は8種を2組ずつ。
+    // 名物歌手 16組（企画書15.2a）。1年目にいつもいて、並びが id の順（sg1〜sg16）。残りの35組は抽選で作る（singers.createRoster）。
+    // rarity：珍しさ（見本 docs/mock/gacha-3.html。SSR 7・SR 9。出場回数が増えても変わらない。D-107 (a5)）。ability：特殊能力（gacha.abilities のキー。8つを2組ずつ）
     // 格は出場回数（appearances。tiers の minAppearances）から決まる：大御所4・常連6・初出場6（抽選の顔ぶれの平均 3.4・5.9・6.6 に近づけた）。
-    // 名前・ジャンル・出場回数・持ち味・顔・紹介の一文は固定。人気・歌唱力・勢い（buzz）・安定度は出だしの値（starJitter で少し揺らす）。
+    // 名前・ジャンル・出場回数・珍しさ・能力・顔・紹介の一文は固定。人気・歌唱力・勢い（buzz）・安定度は出だしの値（starJitter で少し揺らす）。
     // reach：届く世代の山の形 { center, width, peak }（genres の reachCenter・reachWidth と同じ式：floor ＋（peak − floor）× exp(−(世代 − center)² ÷ (2 × width²))。
     //   ジャンルの型（reachCenter ± reach.centerJitter、reachWidth × reach.widthRate、reach.peak）の中に置く）。
     // 名前と一文はすべて架空（企画書10節）。名前は names の部品で作れない形にして、新人の名前と重ならないようにした。数値はどれも仮。
-    // 一文は持ち味とジャンル（blurbs.genre の言い方）を言い、格（初出場・常連・大御所）は言わない（年が進むと格が変わるため。H-061。tests/engine/stars-t617.test.mjs）。
+    // 一文は能力とジャンル（blurbs.genre の言い方）を言い、格（初出場・常連・大御所）は言わない（年が進むと格が変わるため。H-061。tests/engine/stars-t617.test.mjs）。
     // T-617 の2回目の調整2（(b)。D-069 (2)：1年目の平均視聴率の差 balanced − popular を 0 以上に）：ミント彗星の人気 60 → 56、旬野 ミライの人気 56 → 52
     // （若い世代の人気の高い歌手が多いと、人気の上から取るだけで世代がそろってしまう。勢い（buzz）は高いまま＝人気はこれからの若手）
     stars: [
-      { key: 'kuroshio', name: '黒潮 剛平', genre: 'enka', appearances: 14, popularity: 68, skill: 74, buzz: 22, stability: 82, reach: { center: 5.8, width: 1.0, peak: 0.95 }, trait: 'closer', face: { hair: 1, hairColor: 0, eyes: 2, mouth: 0, extra: 1 }, blurb: '大トリで真価を見せる演歌歌手' },
-      { key: 'suikin', name: '水琴 しぐれ', genre: 'enka', appearances: 3, popularity: 50, skill: 66, buzz: 30, stability: 72, reach: { center: 5.4, width: 1.0, peak: 0.85 }, trait: 'clutch', face: { hair: 2, hairColor: 1, eyes: 1, mouth: 1, extra: 0 }, blurb: '普段は控えめでも本番で化ける演歌の実力派' },
-      { key: 'ekubo', name: '笑窪 まどか', genre: 'kayo', appearances: 10, popularity: 72, skill: 66, buzz: 30, stability: 80, reach: { center: 4.6, width: 1.35, peak: 0.85 }, trait: 'broad', face: { hair: 3, hairColor: 2, eyes: 0, mouth: 2, extra: 2 }, blurb: 'どの世代にも愛される歌謡曲の歌姫' },
-      { key: 'katada', name: '堅田 みのる', genre: 'kayo', appearances: 4, popularity: 52, skill: 60, buzz: 28, stability: 84, reach: { center: 5.0, width: 1.1, peak: 0.85 }, trait: 'thrifty', face: { hair: 0, hairColor: 0, eyes: 3, mouth: 3, extra: 0 }, blurb: '手堅くて崩れない歌謡曲歌手' },
-      { key: 'soramoyo', name: '空模様シスターズ', genre: 'kayo', appearances: 0, popularity: 46, skill: 56, buzz: 48, stability: 50, reach: { center: 4.4, width: 1.1, peak: 0.8 }, trait: 'erratic', face: { hair: 4, hairColor: 3, eyes: 4, mouth: 1, extra: 3 }, blurb: '出来の波が大きい歌謡曲デュオ' },
-      { key: 'silverLagoon', name: 'シルバーラグーン', genre: 'y90', appearances: 7, popularity: 70, skill: 70, buzz: 34, stability: 74, reach: { center: 3.8, width: 1.0, peak: 0.95 }, trait: 'closer', face: { hair: 5, hairColor: 4, eyes: 2, mouth: 4, extra: 4 }, blurb: 'トリを任せたい90年代のバンド' },
-      { key: 'sawagi', name: '騒木 タケル', genre: 'y90', appearances: 2, popularity: 58, skill: 54, buzz: 52, stability: 40, reach: { center: 3.4, width: 1.0, peak: 0.9 }, trait: 'scandal', face: { hair: 6, hairColor: 5, eyes: 5, mouth: 2, extra: 5 }, blurb: '騒ぎを起こすたび話題になる90年代の歌手' },
-      { key: 'fudangi', name: '普段着ドライブ', genre: 'y90', appearances: 1, popularity: 50, skill: 58, buzz: 36, stability: 76, reach: { center: 3.6, width: 1.0, peak: 0.8 }, trait: 'thrifty', face: { hair: 7, hairColor: 1, eyes: 0, mouth: 0, extra: 0 }, blurb: '安くて手堅い90年代のバンド' },
-      { key: 'pokapoka', name: 'ポカポカ日曜日', genre: 'y00', appearances: 6, popularity: 66, skill: 64, buzz: 34, stability: 76, reach: { center: 3.0, width: 1.25, peak: 0.85 }, trait: 'broad', face: { hair: 2, hairColor: 2, eyes: 4, mouth: 3, extra: 1 }, blurb: '家族みんなが口ずさむ2000年代の歌い手' },
-      { key: 'tomoshino', name: '灯野 ルイ', genre: 'y00', appearances: 0, popularity: 44, skill: 68, buzz: 52, stability: 52, reach: { center: 2.8, width: 1.0, peak: 0.85 }, trait: 'clutch', face: { hair: 3, hairColor: 0, eyes: 1, mouth: 4, extra: 0 }, blurb: '本番で化ける2000年代のピアノバラード歌手' },
-      { key: 'mintComet', name: 'ミント彗星', genre: 'y10', appearances: 2, popularity: 56, skill: 56, buzz: 64, stability: 46, reach: { center: 2.0, width: 1.0, peak: 0.9 }, trait: 'soughtAfter', face: { hair: 4, hairColor: 4, eyes: 3, mouth: 0, extra: 2 }, blurb: '引っぱりだこで予定が埋まる2010年代の歌手' },
-      { key: 'namisen', name: '波線 ハルカ', genre: 'y10', appearances: 0, popularity: 48, skill: 50, buzz: 62, stability: 42, reach: { center: 2.2, width: 1.0, peak: 0.8 }, trait: 'erratic', face: { hair: 5, hairColor: 3, eyes: 5, mouth: 3, extra: 3 }, blurb: '波が激しい2010年代シンガー' },
-      { key: 'yofukashi', name: '夜更かし同盟', genre: 'y20', appearances: 1, popularity: 56, skill: 54, buzz: 66, stability: 46, reach: { center: 1.0, width: 1.0, peak: 0.9 }, trait: 'youth', face: { hair: 6, hairColor: 1, eyes: 2, mouth: 1, extra: 4 }, blurb: '若者の夜に刺さる2020年代のユニット' },
-      { key: 'gossipCandy', name: 'ゴシップキャンディ', genre: 'y20', appearances: 0, popularity: 50, skill: 48, buzz: 76, stability: 34, reach: { center: 1.4, width: 1.0, peak: 0.85 }, trait: 'scandal', face: { hair: 7, hairColor: 5, eyes: 0, mouth: 4, extra: 5 }, blurb: 'うわさが絶えない2020年代のグループ' },
-      { key: 'sneaker', name: 'まいにちスニーカー', genre: 'now', appearances: 0, popularity: 48, skill: 50, buzz: 84, stability: 38, reach: { center: 0.2, width: 0.9, peak: 0.95 }, trait: 'youth', face: { hair: 0, hairColor: 3, eyes: 1, mouth: 2, extra: 1 }, blurb: '10代に刺さる最新J-POPグループ' },
-      { key: 'shunno', name: '旬野 ミライ', genre: 'now', appearances: 0, popularity: 52, skill: 54, buzz: 92, stability: 30, reach: { center: 0.6, width: 0.9, peak: 0.9 }, trait: 'soughtAfter', face: { hair: 1, hairColor: 4, eyes: 4, mouth: 0, extra: 2 }, blurb: 'どこからも声がかかる最新J-POP歌手' },
+      { key: 'kuroshio', name: '黒潮 剛平', rarity: 'SSR', genre: 'enka', appearances: 14, popularity: 68, skill: 74, buzz: 22, stability: 82, reach: { center: 5.8, width: 1.0, peak: 0.95 }, ability: 'closer', face: { hair: 1, hairColor: 0, eyes: 2, mouth: 0, extra: 1 }, blurb: '大トリで真価を見せる演歌歌手' },
+      { key: 'suikin', name: '水琴 しぐれ', rarity: 'SR', genre: 'enka', appearances: 3, popularity: 50, skill: 66, buzz: 30, stability: 72, reach: { center: 5.4, width: 1.0, peak: 0.85 }, ability: 'clutch', face: { hair: 2, hairColor: 1, eyes: 1, mouth: 1, extra: 0 }, blurb: '普段は控えめでも本番で化ける演歌の実力派' },
+      { key: 'ekubo', name: '笑窪 まどか', rarity: 'SSR', genre: 'kayo', appearances: 10, popularity: 72, skill: 66, buzz: 30, stability: 80, reach: { center: 4.6, width: 1.35, peak: 0.85 }, ability: 'broad', face: { hair: 3, hairColor: 2, eyes: 0, mouth: 2, extra: 2 }, blurb: 'どの世代にも愛される歌謡曲の歌姫' },
+      { key: 'katada', name: '堅田 みのる', rarity: 'SR', genre: 'kayo', appearances: 4, popularity: 52, skill: 60, buzz: 28, stability: 84, reach: { center: 5.0, width: 1.1, peak: 0.85 }, ability: 'planner', face: { hair: 0, hairColor: 0, eyes: 3, mouth: 3, extra: 0 }, blurb: '手堅くて崩れない歌謡曲歌手' },
+      { key: 'soramoyo', name: '空模様シスターズ', rarity: 'SR', genre: 'kayo', appearances: 0, popularity: 46, skill: 56, buzz: 48, stability: 50, reach: { center: 4.4, width: 1.1, peak: 0.8 }, ability: 'erratic', face: { hair: 4, hairColor: 3, eyes: 4, mouth: 1, extra: 3 }, blurb: '出来の波が大きい歌謡曲デュオ' },
+      { key: 'silverLagoon', name: 'シルバーラグーン', rarity: 'SSR', genre: 'y90', appearances: 7, popularity: 70, skill: 70, buzz: 34, stability: 74, reach: { center: 3.8, width: 1.0, peak: 0.95 }, ability: 'closer', face: { hair: 5, hairColor: 4, eyes: 2, mouth: 4, extra: 4 }, blurb: 'トリを任せたい90年代のバンド' },
+      { key: 'sawagi', name: '騒木 タケル', rarity: 'SR', genre: 'y90', appearances: 2, popularity: 58, skill: 54, buzz: 52, stability: 40, reach: { center: 3.4, width: 1.0, peak: 0.9 }, ability: 'scandal', face: { hair: 6, hairColor: 5, eyes: 5, mouth: 2, extra: 5 }, blurb: '騒ぎを起こすたび話題になる90年代の歌手' },
+      { key: 'fudangi', name: '普段着ドライブ', rarity: 'SR', genre: 'y90', appearances: 1, popularity: 50, skill: 58, buzz: 36, stability: 76, reach: { center: 3.6, width: 1.0, peak: 0.8 }, ability: 'planner', face: { hair: 7, hairColor: 1, eyes: 0, mouth: 0, extra: 0 }, blurb: '安くて手堅い90年代のバンド' },
+      { key: 'pokapoka', name: 'ポカポカ日曜日', rarity: 'SSR', genre: 'y00', appearances: 6, popularity: 66, skill: 64, buzz: 34, stability: 76, reach: { center: 3.0, width: 1.25, peak: 0.85 }, ability: 'broad', face: { hair: 2, hairColor: 2, eyes: 4, mouth: 3, extra: 1 }, blurb: '家族みんなが口ずさむ2000年代の歌い手' },
+      { key: 'tomoshino', name: '灯野 ルイ', rarity: 'SR', genre: 'y00', appearances: 0, popularity: 44, skill: 68, buzz: 52, stability: 52, reach: { center: 2.8, width: 1.0, peak: 0.85 }, ability: 'clutch', face: { hair: 3, hairColor: 0, eyes: 1, mouth: 4, extra: 0 }, blurb: '本番で化ける2000年代のピアノバラード歌手' },
+      { key: 'mintComet', name: 'ミント彗星', rarity: 'SSR', genre: 'y10', appearances: 2, popularity: 56, skill: 56, buzz: 64, stability: 46, reach: { center: 2.0, width: 1.0, peak: 0.9 }, ability: 'soughtAfter', face: { hair: 4, hairColor: 4, eyes: 3, mouth: 0, extra: 2 }, blurb: '引っぱりだこで予定が埋まる2010年代の歌手' },
+      { key: 'namisen', name: '波線 ハルカ', rarity: 'SR', genre: 'y10', appearances: 0, popularity: 48, skill: 50, buzz: 62, stability: 42, reach: { center: 2.2, width: 1.0, peak: 0.8 }, ability: 'erratic', face: { hair: 5, hairColor: 3, eyes: 5, mouth: 3, extra: 3 }, blurb: '波が激しい2010年代シンガー' },
+      { key: 'yofukashi', name: '夜更かし同盟', rarity: 'SSR', genre: 'y20', appearances: 1, popularity: 56, skill: 54, buzz: 66, stability: 46, reach: { center: 1.0, width: 1.0, peak: 0.9 }, ability: 'youth', face: { hair: 6, hairColor: 1, eyes: 2, mouth: 1, extra: 4 }, blurb: '若者の夜に刺さる2020年代のユニット' },
+      { key: 'gossipCandy', name: 'ゴシップキャンディ', rarity: 'SR', genre: 'y20', appearances: 0, popularity: 50, skill: 48, buzz: 76, stability: 34, reach: { center: 1.4, width: 1.0, peak: 0.85 }, ability: 'scandal', face: { hair: 7, hairColor: 5, eyes: 0, mouth: 4, extra: 5 }, blurb: 'うわさが絶えない2020年代のグループ' },
+      { key: 'sneaker', name: 'まいにちスニーカー', rarity: 'SR', genre: 'now', appearances: 0, popularity: 48, skill: 50, buzz: 84, stability: 38, reach: { center: 0.2, width: 0.9, peak: 0.95 }, ability: 'youth', face: { hair: 0, hairColor: 3, eyes: 1, mouth: 2, extra: 1 }, blurb: '10代に刺さる最新J-POPグループ' },
+      { key: 'shunno', name: '旬野 ミライ', rarity: 'SSR', genre: 'now', appearances: 0, popularity: 52, skill: 54, buzz: 92, stability: 30, reach: { center: 0.6, width: 0.9, peak: 0.9 }, ability: 'soughtAfter', face: { hair: 1, hairColor: 4, eyes: 4, mouth: 0, extra: 2 }, blurb: 'どこからも声がかかる最新J-POP歌手' },
     ],
   };
 
@@ -303,8 +321,8 @@
   // =========================================================================
   const growth = {
     // 顔ぶれの人数の幅（両端を含む）。デビューの数をこの中に収める。
-    // 企画書15.1「年の始めの人数は16組前後に保つ」（D-066。T-602 で { min: 20, max: 28 } から）。仮（sim で決める）
-    roster: { min: 14, max: 18 },
+    // 年の始めの人数を、1年目の 51 組（singer.roster.perGenre の合計）の前後に保つ（企画書17.7。T-805 で { min: 14, max: 18 } から）。仮
+    roster: { min: 48, max: 54 },
     // 年ごとの数値の動き（宿題 H-008 (2)：1年のうちの上下（momentumKinds と軽いトラブル）で、話題性と人気の平均が
     // 毎年上がり続けないように、平均への戻りを置く）。歌手ごとに
     //   次の値 ＝ 今の値 ＋ rate ×（目安 − 今の値）＋ ぶれ（−noise〜noise の整数。大御所の人気・歌唱力は × veteranNoise）
@@ -313,9 +331,9 @@
     //   （1年に d 上がるなら、shift ＝ d ×（1 − 1 ÷ rate）で、年の始めの平均が毎年ほぼ同じになる）。
     // 安定度は ぶれなしで、生まれの式（singer.stability の base ＋ perBuzz ×（話題性 − buzzMid）＋ 格の上乗せ）へ rate で戻す（旬の人ほど低いまま）。
     drift: {
-      popularity: { rate: 0.3, shift: -2, noise: 3 }, // 仮（M1 で決める）
+      popularity: { rate: 0.3, shift: 0, noise: 3 }, // 仮。shift は T-805 で −2 → 0（下の buzz と同じわけ）
       skill: { rate: 0.15, shift: 0, noise: 2 }, // 仮（M1 で決める）
-      buzz: { rate: 0.35, shift: -5, noise: 5 }, // 仮（M1 で決める）。shift は T-802b で −6 → −5（1年目と10年目の話題性の平均の差が −3.03 → −2.26。growth-mean の許容は3。D-111 (5)）
+      buzz: { rate: 0.35, shift: -4, noise: 5 }, // 仮。shift は T-805 で −5 → −4（約50人のうち出場は8組だけになり、1人あたりの1年の上がりが減ったので、下げも減らした。growth-mean の許容は3。D-111 (5)）
       stability: { rate: 0.3 }, // 仮（M1 で決める）
       veteranNoise: 0.4, // 大御所（tiers の veteran）の人気・歌唱力のぶれに掛ける（企画書3節「大御所は人気と歌唱力が安定」）。仮
     },
@@ -325,11 +343,13 @@
     // followThrough：ほのめかしの立った歌手が本当に引退する確率（1 なら必ず。1 未満なら、引退しなかった歌手はほのめかしが消える）。
     // 1年目の顔ぶれにはほのめかしを立てない（create は乱数の順を変えないため。最初の引退は3年目の始め）
     farewell: {
-      hint: { rookie: 0.03, regular: 0.06, veteran: 0.12 }, // 仮（M1 で決める）
+      // T-805：出場した N は翌年 R になるので、N の歌手がなくならないように、初出場はほとんど引退せず、常連が抜けて新人が入るようにした（前は { rookie: 0.03, regular: 0.06, veteran: 0.12 }）
+      hint: { rookie: 0, regular: 0.1, veteran: 0.1 }, // 仮
       perAppearance: 0.005, // 仮（M1 で決める）
       lowPopularity: { below: 40, add: 0.08 }, // 仮（M1 で決める）
       max: 0.4, // 仮（M1 で決める）
-      maxPerYear: 4, // 仮（M1 で決める）
+      maxPerYear: 4, // 仮
+      keep: { SSR: 4, SR: 8 }, // 珍しさごとに、これより減らさない人数（T-805。docs/backlog.md「M8 の計画」T-805 の1）
       followThrough: 1, // 仮（M1 で決める）
     },
     // デビュー（docs/api.md 6節 debuted）。nextYear のたびに count の幅（両端を含む）から人数を引き、引退のあとの人数が roster の幅に入るように直す。
@@ -340,7 +360,7 @@
     // genreBase を新しいジャンル寄り（{ enka: 0.2, kayo: 0.2, y90: 0.2, y00: 0.2, y10: 0.5, y20: 1, now: 2 }）から同じ小さい値に、
     // deficit を 3 → 4 にした（引退で減ったジャンルからデビューする。足りないジャンルがなければ、どのジャンルも同じ重み）
     debut: {
-      count: [1, 2], // 仮（sim で決める）
+      count: [2, 3], // 仮。T-805 で [1, 2] → [2, 3]（N の歌手がなくならないように。4人以上だと、年をまたいだ知らせが幅320の画面からはみ出す）
       genreBase: { enka: 0.2, kayo: 0.2, y90: 0.2, y00: 0.2, y10: 0.2, y20: 0.2, now: 0.2 }, // 仮（sim で決める）
       deficit: 4, // 仮（sim で決める）
     },
@@ -417,6 +437,7 @@
   const ambient = {
     prob: 0.16,
     worldWeight: 2,
+    singerWeight: { cast: 5, other: 1 }, // 勢い・人気の上下で、どの歌手を選ぶかの重み（今年の出場者・ほかの歌手。D-115 (1)。約50人いても、年表の話の半分ほどが自分の8組になる）
     fieldLabels: { buzz: '勢い', popularity: '人気' },
     world: [
       '他局が年末特番の出演者を少しずつ発表',
@@ -506,7 +527,6 @@
   //   offer.stream … 空気・裏番組・司会のくじの、乱数の流れの名前（本筋の乱数は引かない）
   //   bonus … 番組全体への上乗せ（%ポイント）：air 今年の空気に合う企画、repeat 去年と同じ企画。世代の取りこぼしの係数の後に足すので、この数がそのまま効く
   // =========================================================================
-  const ENKA_KAYO = { genres: ['enka', 'kayo'], label: '演歌・歌謡曲' };
   const HEISEI = { genres: ['y90', 'y00', 'y10'], label: '90〜2010年代' };
   const ROOKIE = { tiers: ['rookie'], label: '初出場' };
   const plan = {
@@ -597,7 +617,7 @@
     },
     // 軽いトラブルで話題性が上がる幅（企画書2節「騒がれたぶん話題性が上がることも」）。両端を含む
     lightBuzzDelta: [0, 5], // 仮（M1 で決める）
-    // 1日に prob の確率で、出場者の誰か（重みは trouble.lightWeight）に起きる。履歴だけ（週刊誌の報道は lightBuzzDelta だけ話題性が動く）
+    // 1日に prob の確率で、出場者の誰かに起きる。履歴だけ（週刊誌の報道は lightBuzzDelta だけ話題性が動く）
     light: {
       from: { month: 10, day: 10 }, // この日の翌日から、本番の前の日まで（T-802b。D-111 (3)）
       prob: 0.02, // 1日に起きる確率。仮（M1 で決める。見本の 2%）
@@ -649,8 +669,9 @@
     base: { start: 18, rise: 10 },
     // 歌手が出ている時間は、その歌手が届く世代の数字が上がる（企画書4節）。世代 g の上がり ＝ reach[g] ×（reachBase
     //   ＋（人気 − popularityMid）× popularityPer ＋（話題性 − buzzMid）× buzzPer）×（1 ＋ lateGain × 進み）。
+    // popularityPer・buzzPer は、区切りA（M8）では 0：歌手の強さは珍しさの力（gacha.power）で決まる（D-108 (4)。T-805。前の値は 0.22・0.05）。
     // lateGain：後半ほど見ている人が多いので、同じ歌手でも後ろで歌うほど効く。仮
-    singer: { reachBase: 7, popularityMid: 50, popularityPer: 0.22, buzzMid: 50, buzzPer: 0.05, lateGain: 0.5 },
+    singer: { reachBase: 7, popularityMid: 50, popularityPer: 0, buzzMid: 50, buzzPer: 0, lateGain: 0.5 },
     // 本番の出来（企画書5節：歌唱力が高いほどぶれが小さく、名演が出やすい）。
     //   出来の確率 ＝ grades の prob（歌唱力 skillMid の歌手の確率）× exp(tilt[出来] × x)、x ＝（歌唱力 − skillMid）÷ skillPer。合計1に直す。
     //   tilt が負の出来（失敗・普通）は歌唱力が高いほど減り、正の出来（好演〜伝説の名演）は増える（失敗に落ちるぶれが小さくなる）。
@@ -685,8 +706,9 @@
     //   T-113（調整1）と、その続き（H-019 の PO の仮の判断）で 0.9 → 1.4
     //   T-602（企画書15.1。D-066）：出場が12 → 8組になり、どの世代も届き方が約3分の2になるので、need を出場の数に比例させた
     //   （2.0 × 出場の数 ÷ 12 の ±0.15。8組なら 1.18〜1.48）。真ん中の 1.33 では I4（5年続投）が 31.5%（1000人）と下の端だったので、
-    //   幅の中で 1.2 にした。strength・floor は変えない。M8 での決め直しは T-805（D-111）
-    shortfall: { need: 1.2, strength: 1.4, floor: 0.5 },
+    //   幅の中で 1.2 にした。strength・floor は変えない。
+    //   T-805（D-107 (a3)・D-111 (1)）：引いた顔ぶれだけで決まる不利になるので、区切りA では strength を 0 にして止める（式は残す。前の値は 1.4）。B で戻すか決める
+    shortfall: { need: 1.2, strength: 0, floor: 0.5 },
     // 接戦ボーナス（企画書4節：後半、2つの組の得点差が小さいほど、全世代の数字が上がる。見本 max(0, 6 − 差) × 進み）。
     // ボーナス ＝ max(0, range − その組のあとの得点差) × per × 企画と司会の決まり close の times（plan.js。T-721）×（その組の番号 ＋ 1）÷ 出場者の数。仮
     close: { range: 8, per: 0.8 },
@@ -777,6 +799,8 @@
         repeat: '去年と同じ企画（全体 −{value}）',
         roll: '{host}が大当たり（全体 +{value}）',
         rollMiss: '{host}は空回り（全体 −{value}）',
+        // T-805（docs/api.md 13.7）：番組全体に効く能力（gacha.abilities の all）。{name} は歌手
+        ability: '{name}の「{label}」（全体 +{value}）',
         ura: '{label}',
       },
     },
@@ -795,7 +819,7 @@
   // =========================================================================
   const producer = {
     missLimit: 2, // 目標を2年続けて下回ると更迭（企画書6節）
-    targetStart: 34.5, // 1年目の視聴率の目標（%）。仮（M8 での決め直しは T-805・T-816）
+    targetStart: 34.5, // 1年目の視聴率の目標（%）。仮（M8 での決め直しは T-806・T-816）
     targetStep: 0.5, // 目標の上がり方（前の年の結果に応じて少しずつ上がる）。仮（M1 で決める。式も M1）
     // 勇退の条件（企画書6節、D-008・D-042）。T-151 で D-042「在任4年以上で、その年に目標に届いていれば勇退を選べる
     // （在任中の最高視聴率でなくてよい）」の値にした。retireMinYears 5・retireNeedsBest true・retireNeedsMet false で T-109 の条件に戻る

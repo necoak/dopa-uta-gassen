@@ -15,9 +15,9 @@ const S = Dopa.singers;
 const config = structuredClone(Dopa.config);
 const c = config.singer;
 
-// T-617（企画書15.2a）：最初の顔ぶれは名物歌手（config.singer.stars。固定）になった。抽選の歌手の作り方（createSinger・名前の抽選・相性）は
-// 途中でデビューする新人がそのまま使うので、このファイルの「多数のシードの顔ぶれ」は、名物歌手のない config（stars を空にしたエンジン LOT。
-// T-616 までの抽選の顔ぶれ）で作って見る。名物歌手の顔ぶれは tests/engine/stars-t617.test.mjs
+// 1年目の顔ぶれは名物歌手（config.singer.stars。固定）＋抽選の歌手（T-805）。このファイルは抽選の歌手の作り方（createSinger・名前の抽選・相性。
+// 途中でデビューする新人も同じ）を見るので、「多数のシードの顔ぶれ」は、名物歌手のない config（stars を空にしたエンジン LOT）で作る。
+// 名物歌手と顔ぶれ全体は tests/engine/stars-t617.test.mjs・lineup-t805.test.mjs
 const LOT = loadEngine();
 LOT.config.singer.stars = [];
 const SEEDS = 400; // 多数のシードで見るときの数
@@ -67,7 +67,8 @@ test('歌手：view は docs/api.md 7節の singer の項目をすべて持つ',
     'tune', // T-401（(n1)。docs/api.md 7節「view の書き足し（M4）」）
     'genreShort', 'genreCard', 'rank', 'blurb', 'themeFit', // T-603（docs/api.md 11.2 (q1)〜(q4)。企画書15.2・15.5）
     // T-802b（docs/api.md 13節）：fee・dropped・booked・nominatedBy・surged・hit・suspended・retiring・lastStage・retireAway をなくした
-    'star', 'trait', 'face', // T-603（docs/api.md 11.7 (u2)。企画書15.2a）
+    'star', 'face', // T-603（docs/api.md 11.7 (u2)。企画書15.2a）
+    'rarity', 'ability', // T-805（docs/api.md 13.6）。持ち味 trait は能力に置きかわった
   ];
   const r = rosters[0];
   for (const s of r.singers) {

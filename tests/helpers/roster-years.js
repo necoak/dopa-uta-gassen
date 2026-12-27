@@ -21,7 +21,7 @@ function registerRosterYears(test, part) {
   const GENRES = config.genres.map((g) => g.key);
   const [from, to] = ROSTER_PARTS[part];
 
-  test(`(2) 年の始めの顔ぶれ：seed ${from}〜${to} （と +1000）の1〜5年目で、人数は全部の年で growth.roster の幅の中。古いジャンル寄りは年目ごとの平均で守り、外れる年は ${OFF_RATE_MAX * 100}% 以下、1年目は必ず16組・必ず古いジャンル寄り（D-070）`, () => {
+  test(`(2) 年の始めの顔ぶれ：seed ${from}〜${to} （と +1000）の1〜5年目で、人数は全部の年で growth.roster の幅の中。古いジャンル寄りは年目ごとの平均で守り、外れる年は ${OFF_RATE_MAX * 100}% 以下、1年目は必ず51組・必ず古いジャンル寄り（D-070）`, () => {
     const r = config.growth.roster;
     const idx = (k) => GENRES.indexOf(k);
     let years = 0;
@@ -43,8 +43,8 @@ function registerRosterYears(test, part) {
           const old = g[idx('enka')] + g[idx('kayo')] + g[idx('y90')];
           const young = g[idx('y20')] + g[idx('now')];
           if (y.year === 1) {
-            // ③ 1年目は必ず16組、必ず古いジャンル寄り
-            assert.equal(y.rosterSize, 16, label);
+            // ③ 1年目は必ず51組（T-805 で 16 → 51）、必ず古いジャンル寄り
+            assert.equal(y.rosterSize, 51, label);
             assert.ok(old > young, `${label}：1年目の演歌・歌謡曲・90年代 ${old} が 2020年代・今年 ${young} より多くない`);
           }
           if (old < young) off.push(`${label}（古い ${old}・新しい ${young}）`);

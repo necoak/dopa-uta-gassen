@@ -16,6 +16,7 @@
 //   「企画は決まりを変える」 → rulesOf（企画と司会の決まりを合わせた並び。式の側は決まりの種類 kind だけを見て、企画の id で分けない）：
 //     close       → times（show.js の closeBonusOf）
 //     rating・gens → show.js の programItems（取りこぼしの係数の前）
+//     power       → powerTimes（1組ごとの上乗せの、珍しさの力の倍率。lineup.js。T-805 では受け口だけで、中身は T-806 の企画で入れる）
 //     roll        → rollOf・flatParts（当たり外れはシードと年で決まっている。本番に入るまでは、見込みにも期待値だけを使い、どちらだったかを見せない）
 //   「裏番組：その世代に強く届く歌手や、当たった歌手の時間は取られない」 → show.js の uraDrain（数は show.rivals[].ura。どの局かは rivalOf）
 //
@@ -123,6 +124,9 @@
 
   // 「○倍」の決まり（close）の倍率を掛け合わせた数（なければ 1）
   plan.times = (state, kind) => plan.rules(state, kind).reduce((a, r) => a * r.times, 1);
+
+  // その歌手の、珍しさの力の倍率（決まり power：{ times, who? }。who がなければだれでも。なければ 1）
+  plan.powerTimes = (state, singer) => plan.rules(state, 'power').reduce((a, r) => (!r.who || Dopa.singers.fits(singer, r.who) ? a * r.times : a), 1);
 
   // 今年の司会の、本番の始めのくじ（決まり roll。なければ null）：{ won, value, mean }。value は当たり外れの分、mean は期待値（%ポイント）
   function rollOf(state) {

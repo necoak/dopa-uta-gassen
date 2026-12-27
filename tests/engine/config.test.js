@@ -124,40 +124,43 @@ test('ドパ歌：出場者は各組4組・計8組（企画書15.1。D-066）', 
   assert.equal(config.cast.perTeam * config.teams.length, 8);
 });
 
-// T-602（企画書15.1「顔ぶれは16組。ジャンルごとの内訳は古いジャンルに寄せる」。D-066。docs/backlog.md「T-602 の完了条件」の1）
-test('ドパ歌：顔ぶれは16組で、各ジャンル2組以上、古いジャンル寄り（演歌・歌謡曲・90年代の合計が 2020年代・今年の合計より多い）。年の始めの人数の幅は16組をはさみ、下限は出場の数より多い', () => {
+// T-602（企画書15.1「ジャンルごとの内訳は古いジャンルに寄せる」。D-066）。T-805（企画書17.7・D-107。docs/backlog.md「M8 の計画」T-805 の1）で 16組 → 約50組
+test('ドパ歌：顔ぶれは約50組で、各ジャンル2組以上、古いジャンル寄り（演歌・歌謡曲・90年代の合計が 2020年代・今年の合計より多い）。年の始めの人数の幅は1年目の人数をはさみ、下限は出場の数より多い', () => {
   const per = config.singer.roster.perGenre;
   assert.deepEqual(Object.keys(per), config.genres.map((g) => g.key));
-  assert.equal(Object.values(per).reduce((a, n) => a + n, 0), 16);
+  const size = Object.values(per).reduce((a, n) => a + n, 0);
+  assert.ok(Math.abs(size - 50) <= 2, `${size}組`);
   for (const g of config.genres) assert.ok(per[g.key] >= 2, `${g.key} は2組以上`);
   assert.ok(per.enka + per.kayo + per.y90 > per.y20 + per.now, '古いジャンル寄り');
   const r = config.growth.roster;
-  assert.ok(r.min <= 16 && 16 <= r.max, `年の始めの人数の幅 ${r.min}〜${r.max} が16組をはさむ`);
+  assert.ok(r.min <= size && size <= r.max, `年の始めの人数の幅 ${r.min}〜${r.max} が ${size}組をはさむ`);
   assert.ok(r.min > config.cast.perTeam * 2, '下限は出場の数（perTeam × 2）より多い');
   // デビューで内訳が新しいジャンルへ戻っていかない：足りないジャンルがないときの重み（genreBase）が、新しいジャンルほど大きくない
   const base = config.genres.map((g) => config.growth.debut.genreBase[g.key]);
   for (let i = 1; i < base.length; i += 1) assert.ok(base[i] <= base[0], `${config.genres[i].key} のデビューの重みが演歌より大きくない`);
 });
 
-// T-617（企画書15.2a「16組のジャンルの内訳は 15.1（T-602 で決めた内訳）に合わせる」。docs/backlog.md「T-617 の完了条件」の1回目の1）
-test('ドパ歌：名物歌手（singer.stars）は16組で、ジャンルの数は顔ぶれの内訳（roster.perGenre）と同じ。持ち味は8種（企画書15.2a の表）', () => {
+// T-617（企画書15.2a）。T-805：顔ぶれは名物歌手16組＋抽選の歌手になったので、ジャンルの数は「同じ」から「内訳に収まる」に変わった
+test('ドパ歌：名物歌手（singer.stars）は16組で、ジャンルの数は顔ぶれの内訳（roster.perGenre）に収まる。能力は8つ（企画書17.7）', () => {
   const stars = config.singer.stars;
   assert.equal(stars.length, 16);
-  const byGenre = Object.fromEntries(config.genres.map((g) => [g.key, 0]));
-  for (const s of stars) byGenre[s.genre] += 1;
-  assert.deepEqual(byGenre, config.singer.roster.perGenre);
-  assert.equal(config.singer.traits.length, 8);
-  const keys = config.singer.traits.map((t) => t.key);
-  for (const s of stars) assert.ok(keys.includes(s.trait), `${s.key} の持ち味 ${s.trait}`);
+  for (const g of config.genres) assert.ok(stars.filter((s) => s.genre === g.key).length <= config.singer.roster.perGenre[g.key], g.key);
+  assert.equal(config.gacha.abilities.length, 8);
+  const keys = config.gacha.abilities.map((a) => a.key);
+  for (const s of stars) assert.ok(keys.includes(s.ability), `${s.key} の能力 ${s.ability}`);
 });
 
 // T-602（docs/backlog.md「T-602 の完了条件」の3 (b)）：世代の取りこぼしの need は出場の数に比例（2.0 × 出場の数 ÷ 12 の ±0.15）
-test('ドパ歌：世代の取りこぼしの need は 2.0 × 出場の数 ÷ 12 の ±0.15（8組なら 1.18〜1.48）。strength・floor は T-601 までと同じ', () => {
+test('ドパ歌：世代の取りこぼしの need は 2.0 × 出場の数 ÷ 12 の ±0.15（8組なら 1.18〜1.48）。floor は T-601 までと同じ', () => {
   const center = (2.0 * config.cast.perTeam * 2) / 12;
   const need = config.show.shortfall.need;
   assert.ok(need >= Math.round((center - 0.15) * 100) / 100 && need <= Math.round((center + 0.15) * 100) / 100, `need ${need}（真ん中 ${center}）`);
-  assert.equal(config.show.shortfall.strength, 1.4);
   assert.equal(config.show.shortfall.floor, 0.5);
+});
+
+// T-805（D-107 (a3)・D-108 (4)・D-111 (1)。完了条件5）：引いた顔ぶれだけで決まる不利・有利を、区切りA では止める（式は残す。式は show.test.mjs・show-formula-t802.test.mjs）
+test('ドパ歌：人気・話題の傾きと、世代の取りこぼしの強さは 0（区切りA）', () => {
+  assert.deepEqual([config.show.singer.popularityPer, config.show.singer.buzzPer, config.show.shortfall.strength], [0, 0, 0]);
 });
 
 // ---------------------------------------------------------------------------

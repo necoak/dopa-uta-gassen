@@ -16,9 +16,10 @@
 //   (3) 引退：ほのめかしが立っていた歌手が引退する（followThrough。1 なら乱数を引かない）。その歌手の相性も消える。
 //   (4) 相性の入れかわり：残った相性を1つずつ fade の確率で消す
 //   (5) デビュー：人数を引き、顔ぶれの人数の幅に収める。1人ずつ ジャンル → 歌手の数値（singers.createSinger。出場回数 0）→ 名前。
-//       全員の名前のあとに持ち味（T-617。企画書15.2a）。名前は顔ぶれ・引退した歌手・名物歌手（config.singer.stars）の名前と重ならない
+//       全員の名前のあとに特殊能力（T-805。使えるのは、出場して R になってから）。名前は顔ぶれ・引退した歌手・名物歌手（config.singer.stars）の名前と重ならない
 //   (6) 相性を足す：仲よし・不仲の数が config.singer.relations に足りない分を singers.makeRelations で足す
-//   (7) 次の年のほのめかし：(5) でデビューした歌手を除いて、顔ぶれの並びの順に確率で立てる（maxPerYear 人まで）
+//   (7) 次の年のほのめかし：(5) でデビューした歌手を除いて、顔ぶれの並びの順に確率で立てる（maxPerYear 人まで）。
+//       引退すると、その珍しさの残りが farewell.keep を割る歌手には立てない（T-805。珍しい歌手がいなくなって、ガチャが引けなくなるのを防ぐ）
 //
 // 乱数を引く順（変えると、2年目からの結果が全部変わる。docs/api.md 1節）：
 //   (2) 歌手ごとに between（人気のぶれ）→ between（歌唱力のぶれ）→ between（話題性のぶれ）→ next（使わない。下の注）
@@ -27,9 +28,9 @@
 //   (4) 相性ごとに chance(fade)（0 以下なら引かない）
 //   (5) between（人数）→ 1人以上なら int(SEED_SPACE)（名前の流れの種）→ 1人ごとに weighted（ジャンル）→ createSinger の順（singers.js）。
 //       名前は別の流れ（種から作る）で引くので、名前の部品を足し引きしても数値は変わらない。
-//       名前の流れでは、1人ごとに名前（drawName）→ 全員の名前のあとに、デビューの順に持ち味（drawTrait。weighted を1回。T-617）
+//       名前の流れでは、1人ごとに名前（drawName）→ 全員の名前のあとに、デビューの順に特殊能力（drawAbility。1回）
 //   (6) singers.makeRelations の順
-//   (7) デビューした歌手を除く歌手ごとに chance（ほのめかし）。maxPerYear 人に届いたあとも、残りの歌手のぶん引く（引く回数を人数だけで決める）
+//   (7) デビューした歌手を除く歌手ごとに chance（ほのめかし）。maxPerYear 人に届いたあとも、keep で立てない歌手も、同じだけ引く（引く回数を人数だけで決める）
 
 (function (global) {
   const Dopa = (global.Dopa = global.Dopa || {});
@@ -83,7 +84,7 @@
     s.popularity = clampStat(s.popularity + d.popularity.rate * (growth.anchorOf(s, 'popularity') - s.popularity) + pn, 'popularity');
     s.skill = clampStat(s.skill + d.skill.rate * (growth.anchorOf(s, 'skill') - s.skill) + sn, 'skill');
     s.buzz = clampStat(s.buzz + d.buzz.rate * (growth.anchorOf(s, 'buzz') - s.buzz) + bn, 'buzz');
-    s.stability = clampStat(s.stability + d.stability.rate * (Dopa.singers.stabilityAnchor(s.buzz, tier, s.trait) - s.stability), 'stability');
+    s.stability = clampStat(s.stability + d.stability.rate * (Dopa.singers.stabilityAnchor(s.buzz, tier) - s.stability), 'stability');
     rng.next(); // 使わない（上の「乱数を引く順」の (2)）
   }
 
@@ -156,13 +157,8 @@
         state.singers.push(s);
         debuted.push(s.id);
       }
-      // T-617（企画書15.2a「新人は抽選で作る（持ち味も抽選）」）：持ち味は名前の流れで、全員の名前を引いたあとに、デビューの順に引く
-      // （名前と本流の乱数の順は T-616 と同じ）。顔は createSinger の faceOf（乱数なし）、star は null
-      for (const id of debuted) {
-        const s = state.singers.find((x) => x.id === id);
-        s.trait = S.drawTrait(nameRng);
-        S.applyBirthTrait(s); // T-617（2回目）：持ち味の生まれの効き目（届く世代・堅実で安いの安定度。乱数を引かない。docs/api.md 11.7 (u3)）
-      }
+      // 特殊能力は名前の流れで、全員の名前を引いたあとに、デビューの順に引く。顔は createSinger の faceOf（乱数なし）、star は null
+      for (const id of debuted) state.singers.find((x) => x.id === id).ability = S.drawAbility(nameRng);
     }
 
     // (6) 相性を足す（足りない分だけ）
@@ -176,9 +172,14 @@
 
     // (7) 次の年のほのめかし
     const hints = [];
+    const left = {}; // 珍しさごとの、ほのめかしの立っていない人数（＝来年も必ず残る人数）
+    for (const s of state.singers) left[S.rarityOf(s)] = (left[S.rarityOf(s)] || 0) + 1;
     for (const s of state.singers) {
       if (debuted.includes(s.id)) continue;
-      if (rng.chance(growth.hintChance(s)) && hints.length < g.farewell.maxPerYear) hints.push(s.id);
+      const rarity = S.rarityOf(s);
+      if (!rng.chance(growth.hintChance(s)) || hints.length >= g.farewell.maxPerYear || left[rarity] <= (g.farewell.keep[rarity] || 0)) continue;
+      left[rarity] -= 1;
+      hints.push(s.id);
     }
     state.farewellHints = hints;
 

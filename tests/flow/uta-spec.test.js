@@ -12,6 +12,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const D = require('./uta-driver.js');
+const M = require('./uta-m8-mock.js');
 
 const { Dopa, E } = D.load();
 
@@ -758,15 +759,13 @@ test('3節 歌手は年をまたいで育つ：出場した歌手は出場回数
   assert.ok(tierUp >= 20, `格が上がった ${tierUp}`);
 });
 // ---------------------------------------------------------------------------
-// 15.1 歌手の顔ぶれを減らす（D-066。企画書15.1の文から書いた。数は企画書から写し、config とずれたらここが落ちる）
+// 15.1・17.7 歌手の顔ぶれと出場の数（出場は D-066。顔ぶれの数は 17.7「約50人」＝D-106・D-107 で、15.1 の16組から替わった。T-805 の検証で書き直した）
 // ---------------------------------------------------------------------------
 
-// 企画書15.1：顔ぶれ（年の始めにいる歌手）は16組、出場は各組4組・計8組（D-066。5組・10組では I3 が約0になるため）。
-// ジャンルの内訳は古いジャンル（演歌・歌謡曲・90年代）に寄せる（例：演歌2・歌謡曲3・90年代3・2000年代2・2010年代2・2020年代2・今年2。仮）。
-// 「16組前後」の幅は PM の読み（回301：seed 1〜100 の1〜5年目で 14〜18）
-const ROSTER_15_1 = 16;
+// 出場は各組4組・計8組（D-066。17.7 の8連）。顔ぶれは約50人（17.7。「前後」の幅は 48〜54 と読む）。
+// ジャンルの内訳は古いジャンル（演歌・歌謡曲・90年代）に寄せる（15.1）
 const PER_TEAM_15_1 = 4;
-const ROSTER_RANGE_15_1 = [14, 18];
+const ROSTER_RANGE_17_7 = [48, 54];
 const OLD_GENRES = ['enka', 'kayo', 'y90']; // 古いジャンル
 const NEW_GENRES = ['y20', 'now']; // 新しいジャンル（2020年代・今年）
 
@@ -778,30 +777,30 @@ function genreCounts(singers) {
 }
 const sumOf = (c, keys) => keys.reduce((a, k) => a + c[k], 0);
 
-test('15.1 顔ぶれ16組・各組4組（計8組）：config の数と、1年目の顔ぶれ・出場の数が企画書と同じ', () => {
+test('15.1・17.7 顔ぶれ約50人・各組4組（計8組）：config の数と、1年目の顔ぶれ・出場の数', () => {
   assert.equal(Dopa.config.cast.perTeam, PER_TEAM_15_1, '各組の組数が企画書15.1（4組）と違う');
+  const [lo, hi] = ROSTER_RANGE_17_7;
   const total = Object.values(Dopa.config.singer.roster.perGenre).reduce((a, b) => a + b, 0);
-  assert.equal(total, ROSTER_15_1, '顔ぶれの数（singer.roster.perGenre の合計）が企画書15.1（16組）と違う');
+  assert.ok(total >= lo && total <= hi, `顔ぶれの数（singer.roster.perGenre の合計 ${total}）が約50人でない`);
   for (const g of GENRES) assert.ok(Dopa.config.singer.roster.perGenre[g] >= 2, `${g} が 2 組未満`);
-  // 古いジャンル寄り（企画書15.1）
   assert.ok(sumOf(Dopa.config.singer.roster.perGenre, OLD_GENRES) >= sumOf(Dopa.config.singer.roster.perGenre, NEW_GENRES), '内訳が古いジャンル寄りでない');
   for (const seed of [1, 2, 3]) {
     const v = E.view(E.create({ seed }));
-    assert.equal(v.singers.length, ROSTER_15_1, `seed ${seed}：1年目の顔ぶれが 16 組でない`);
+    assert.ok(v.singers.length >= lo && v.singers.length <= hi, `seed ${seed}：1年目の顔ぶれ ${v.singers.length}人`);
     assert.equal(v.singers.filter((x) => x.cast).length, PER_TEAM_15_1 * 2, `seed ${seed}：出場が 8 でない`);
     assert.equal(v.teams.length, 2);
   }
 });
 
-test('15.1 顔ぶれ：年の始めは16組前後（14〜18）。内訳は古いジャンル（演歌・歌謡曲・90年代）の合計が新しいジャンル（2020年代・今年）の合計を下回らず、デビューのあとも新しいジャンルへ戻らない（seed 1〜100・1〜5年目）', () => {
-  const lo = ROSTER_RANGE_15_1[0];
-  const hi = ROSTER_RANGE_15_1[1];
+test('15.1・17.7 顔ぶれ：年の始めは約50人（48〜54）。内訳は古いジャンル（演歌・歌謡曲・90年代）の合計が新しいジャンル（2020年代・今年）の合計を下回らず、デビューのあとも新しいジャンルへ戻らない（seed 1〜100・1〜5年目）', () => {
+  const lo = ROSTER_RANGE_17_7[0];
+  const hi = ROSTER_RANGE_17_7[1];
   let starts = 0;
   let sizeSum = 0;
   let sizeMin = 99;
   let sizeMax = 0;
   let debuts = 0;
-  const oldLessThanNew = []; // 古い合計が新しい合計を下回った年の始め（1組ごとに必ずそうなる、とは企画書にない。「寄せる」＝傾き）
+  const oldLessThanNew = []; // 古い合計が新しい合計を下回った年の始め（1回ごとに必ずそうなる、とは企画書にない。「寄せる」＝傾き）
   const oldSum = [0, 0, 0, 0, 0];
   const newSum = [0, 0, 0, 0, 0];
   for (let seed = 1; seed <= 100; seed += 1) {
@@ -818,11 +817,8 @@ test('15.1 顔ぶれ：年の始めは16組前後（14〜18）。内訳は古い
       sizeSum += singers.length;
       sizeMin = Math.min(sizeMin, singers.length);
       sizeMax = Math.max(sizeMax, singers.length);
-      assert.ok(singers.length >= lo && singers.length <= hi, `seed ${seed}・${year}年目の始め：顔ぶれ ${singers.length} 組（${lo}〜${hi}の外）`);
-      if (year === 1) {
-        assert.equal(singers.length, ROSTER_15_1, `seed ${seed}：1年目の始めは 16 組ちょうど`);
-        for (const g of GENRES) assert.ok(c[g] >= 2, `seed ${seed}：1年目の ${g} が ${c[g]} 組（各ジャンル2組以上）`);
-      }
+      assert.ok(singers.length >= lo && singers.length <= hi, `seed ${seed}・${year}年目の始め：顔ぶれ ${singers.length} 人（${lo}〜${hi}の外）`);
+      if (year === 1) for (const g of GENRES) assert.ok(c[g] >= 2, `seed ${seed}：1年目の ${g} が ${c[g]} 組（各ジャンル2組以上）`);
       const o = sumOf(c, OLD_GENRES);
       const n = sumOf(c, NEW_GENRES);
       oldSum[year - 1] += o;
@@ -836,12 +832,51 @@ test('15.1 顔ぶれ：年の始めは16組前後（14〜18）。内訳は古い
     }
   }
   assert.equal(starts, 500);
-  // 企画書15.1「内訳は古いジャンルに寄せる」「デビューと引退があっても」＝傾きが年を重ねても残る。年ごとの平均（100組の顔ぶれ）で、古い合計が新しい合計を下回らない。
-  // 1組の顔ぶれごとには、引退の重なりで下回る年がまれにある（2%まで。実測は 500 の年の始めで 3 件＝0.6%：4年目1・5年目2）
+  // 「内訳は古いジャンルに寄せる」「デビューと引退があっても」＝傾きが年を重ねても残る。年ごとの平均（100組の顔ぶれ）で、古い合計が新しい合計を下回らない
   for (let y = 0; y < 5; y += 1) assert.ok(oldSum[y] >= newSum[y] + 100, `${y + 1}年目の始めの平均：古いジャンル ${oldSum[y] / 100} 組、新しいジャンル ${newSum[y] / 100} 組（古い側が 1 組以上多いはず）`);
   assert.ok(oldLessThanNew.length <= starts * 0.02, `古いジャンルが新しいジャンルを下回った年の始め ${oldLessThanNew.length}/${starts}：${oldLessThanNew.join(' ／ ')}`);
   assert.ok(debuts >= 100, `デビューを ${debuts} 人しか見なかった（デビューのあとの内訳を見ていない）`);
-  console.log('15.1 年の始めの顔ぶれ：', JSON.stringify({ 平均: Math.round((sizeSum / starts) * 100) / 100, 最小: sizeMin, 最大: sizeMax, 年の数: starts, デビュー: debuts, 古いが新しいを下回った年の始め: oldLessThanNew.length }));
+  console.log('15.1・17.7 年の始めの顔ぶれ：', JSON.stringify({ 平均: Math.round((sizeSum / starts) * 100) / 100, 最小: sizeMin, 最大: sizeMax, 年の数: starts, デビュー: debuts, 古いが新しいを下回った年の始め: oldLessThanNew.length }));
+});
+
+// ---------------------------------------------------------------------------
+// 17.7 ポジションと向き（見本の POS・C の表。uta-m8-mock.js）
+// ---------------------------------------------------------------------------
+
+test('17.7 ポジションと向き：歌う順の場所ごとに、足される分は「珍しさの力 × 向き（◎1.5・○1・△0.5）× 場所の重み」。7ジャンル × 8か所 × 4つの珍しさが見本の表のとおりで、その分が本番の数字に入る', () => {
+  const state = D.plain(reachWith(E, E.create({ seed: 4 }), 'show'));
+  for (const c of state.cast) state.singers.find((x) => x.id === c.id).ability = 'none'; // 能力は uta-traits が見る
+  // [出場回数, 名物歌手の印, 珍しさの番号]：N・R・SR は抽選の歌手（出場回数で決まる）、SSR は名物歌手（黒潮 剛平の印）で出場回数を変える
+  const kinds = [[0, null, 0], [1, null, 1], [2, null, 1], [3, null, 1], [5, null, 1], [6, null, 2], [0, 'kuroshio', 3], [1, 'kuroshio', 3], [3, 'kuroshio', 3]];
+  // 先頭から順に歌わせながら、i 番目の組の足し（performed.boost）を見る。同じ組の位置の違いを1回の本番でまとめて確かめる
+  let checked = 0;
+  for (let g = 0; g < M.GENRES.length; g += 1) {
+    for (const [ap, star, k] of kinds) {
+      let s = D.plain(state);
+      for (const c of s.cast) Object.assign(s.singers.find((x) => x.id === c.id), { genre: M.GENRES[g], appearances: ap, star });
+      for (let i = 0; i < CAST; i += 1) {
+        const pos = M.POSITIONS[i];
+        const want = M.POWER[k] * M.FIT[pos.fit(g, ap, k)] * pos.w;
+        const r = E.apply(s, { type: 'perform' });
+        s = r.state;
+        const e = r.events.find((x) => x.type === 'performed');
+        assert.ok(Math.abs(e.boost - want) <= 0.0501, `${M.GENRES[g]}・出場${ap}・${M.RARE[k]} を ${pos.name} に：足し ${e.boost}（見本は ${want}）`);
+        checked += 1;
+      }
+    }
+  }
+  assert.equal(checked, M.GENRES.length * kinds.length * CAST);
+  // 足した分は、その組の時間の分ごとの数字にそのまま入る（同じ state で、ジャンルだけを変えた2つの差）
+  const run = (genre) => {
+    let s = D.plain(state);
+    Object.assign(s.singers.find((x) => x.id === s.cast[0].id), { genre, appearances: 1, star: null });
+    const r = E.apply(s, { type: 'perform' });
+    return r.events.find((x) => x.type === 'performed');
+  };
+  const [bad, good] = [run('enka'), run('now')]; // 歌い出し1：演歌は△、今年の曲は◎
+  assert.equal(good.grade, bad.grade);
+  good.curve.forEach((p, j) => assert.ok(Math.abs(p.us - bad.curve[j].us - (good.boost - bad.boost)) <= 0.1001, `${p.us} − ${bad.curve[j].us} と ${good.boost} − ${bad.boost}`));
+  assert.ok(Math.abs(good.boost - bad.boost - 6) <= 0.0501);
 });
 
 test('9節 保存：キーは dopautagassen.v1。終わったプレイの記録（在任年数・最高視聴率）だけを toBest で取り出せ、途中の state からは取れない', () => {

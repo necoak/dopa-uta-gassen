@@ -13,7 +13,17 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const { loadEngine } = require('../helpers/engine.js');
 
-const Dopa = loadEngine();
+// T-805（D-108 (4)・D-111 (1)）：人気・話題の傾きと取りこぼしの強さは、区切りA の config では 0（式は残してある）。このファイルは残した式を見るので、
+// どのエンジンにも T-805 の前の値を入れる（config の値が 0 であることは config.test.js が見る）。1組ごとの上乗せ（actBoost）は本物のまま
+const OLD = { singer: { popularityPer: 0.22, buzzPer: 0.05 }, strength: 1.4 };
+function load() {
+  const D = loadEngine();
+  Object.assign(D.config.show.singer, OLD.singer);
+  D.config.show.shortfall.strength = OLD.strength;
+  return D;
+}
+
+const Dopa = load();
 const U = Dopa.engine;
 const C = Dopa.calendar;
 const config = structuredClone(Dopa.config);
@@ -30,7 +40,7 @@ const near = (a, b, eps = 1e-6) => Math.abs(a - b) < eps;
 const sf = (s) => Dopa.show.shortfallFactor(s);
 
 function engineWith(patch) {
-  const D = loadEngine();
+  const D = load();
   patch(D.config);
   return D;
 }
@@ -41,12 +51,11 @@ function quiet(c) {
 }
 const QUIET = engineWith(quiet);
 
-// 出来を1つに決めたエンジン（T-704：持ち味（本番で化ける・大トリの貫禄）の寄せも止める。前は止めていなかったので、その持ち味の歌手では1つ上の出来が混ざり、「同じ出来」にならないことがあった）
+// 出来を1つに決めたエンジン
 function forced(grade) {
   return engineWith((c) => {
     quiet(c);
     for (const g of c.grades) g.prob = g.key === grade ? 1 : 0;
-    for (const t of c.singer.traits) if (t.key === 'clutch' || t.key === 'closer') t.effect = {};
   });
 }
 const FORCED = Object.fromEntries(GRADE_KEYS.map((k) => [k, forced(k)]));
@@ -200,7 +209,7 @@ test('perform：出場者の数だけ。performed の中身（docs/api.md 6節�
     const allCurve = [];
     const points = [];
     performed.forEach((e, i) => {
-      assert.deepEqual(Object.keys(e), ['type', 'index', 'singerId', 'team', 'grade', 'score', 'scores', 'ratingBefore', 'ratingAfter', 'avgAfter', 'curve', 'closeBonus', 'boost']); // boost は T-802b（1組ごとの上乗せ）
+      assert.deepEqual(Object.keys(e), ['type', 'index', 'singerId', 'team', 'grade', 'score', 'scores', 'ratingBefore', 'ratingAfter', 'avgAfter', 'curve', 'closeBonus', 'boost', 'luck']); // boost は T-802b（1組ごとの上乗せ）、luck は T-805（運のある能力の当たり外れ）
       assert.equal(e.index, i);
       assert.equal(e.singerId, s.order[i]);
       assert.equal(e.team, teamOf(s, e.singerId));
@@ -222,7 +231,7 @@ test('perform：出場者の数だけ。performed の中身（docs/api.md 6節�
       // T-729（docs/api.md 12.11）：ここまでの平均は、歌った分の点の平均（view の show.avg は下の項目）
       points.push(...e.curve.map((p) => p.us));
       assert.equal(e.avgAfter, Math.round((points.reduce((a, x) => a + x, 0) / points.length) * 10) / 10);
-      assert.equal(e.boost, 0, 'いまは1組ごとの上乗せがない（actBoost は 0）');
+      assert.equal(e.boost, Dopa.show.actBoost(s)(singerOf(s, s.order[i]), i, n), '1組ごとの上乗せ（つなぎ口 actBoost。T-805。中身は lineup-t805.test.mjs）');
       assert.ok(e.closeBonus >= 0);
       allCurve.push(...e.curve);
     });
@@ -328,8 +337,7 @@ test('decidedAtLast：最後の組の組が勝っていれば false、負けて�
 test('出来の確率：合計1。歌唱力が中くらい（skillMid）なら config.grades の prob。歌唱力が高いほど失敗が減り、名演・伝説の名演が増える', () => {
   const s = toPhase('show', 21);
   const noTheme = patched(s, (x) => (x.choices.theme = null));
-  // T-617：持ち味の効き目（本番で化ける・ムラがある・大トリの貫禄）はここでは除く（持ち味なしの歌手。効き目は stars-t617-effects.test.mjs）
-  const base = Object.assign({}, singerOf(s, s.order[0]), { trait: null });
+  const base = singerOf(s, s.order[0]); // T-805：能力は出来の確率を変えない（lineup-t805.test.mjs）
   const probsAt = (skill) => Dopa.show.gradeProbs(noTheme, Object.assign({}, base, { skill }));
   const mid = probsAt(config.show.grade.skillMid);
   mid.forEach((p, i) => assert.ok(near(p.prob, config.grades[i].prob), `${p.key}`));
@@ -351,7 +359,7 @@ test('出来の確率：合計1。歌唱力が中くらい（skillMid）なら c
 // T-721（企画書16.9・D-088 (d3)）：企画の効き目は決まりだけになり、出来の確率は変えない（前の期待：テーマの effect.grade に合う歌手はよい出来に寄る）。
 test('出来の確率：どの企画でも変わらない', () => {
   const s = toPhase('show', 22);
-  const singer = Object.assign({}, singerOf(s, s.order[0]), { trait: null }); // 先頭で歌う
+  const singer = singerOf(s, s.order[0]); // 先頭で歌う
   const want = plain(Dopa.show.gradeProbs(patched(s, (x) => (x.choices.theme = null)), singer));
   for (const t of config.plan.themes) assert.deepEqual(plain(Dopa.show.gradeProbs(patched(s, (x) => (x.choices.theme = t.id)), singer)), want, t.id);
 });
@@ -536,13 +544,17 @@ test('目玉：前の組が名演・伝説の名演なら、次の組のはじ�
 // 宿題 H-013 (1)：lateGain を外すと落ちるテスト。土台の上がり（base.rise）と出来の弱まり（grade.decay）を0にしたエンジンで、
 // 同じ歌手を最初と最後の枠で歌わせる。lateGain を0にしたエンジンでは全部の点が同じになることも確かめる（差の出どころが lateGain だけ）
 test('lateGain：土台の上がりを0にしても、同じ歌手・同じ出来なら後ろの枠ほど数字が高い（lateGain を0にすると同じ）', () => {
-  const flatEngine = (lateGain) => engineWith((c) => {
-    quiet(c);
-    for (const g of c.grades) g.prob = g.key === 'normal' ? 1 : 0;
-    c.show.base.rise = 0;
-    c.show.grade.decay = 0;
-    if (lateGain !== undefined) c.show.singer.lateGain = lateGain;
-  }).engine;
+  const flatEngine = (lateGain) => {
+    const D = engineWith((c) => {
+      quiet(c);
+      for (const g of c.grades) g.prob = g.key === 'normal' ? 1 : 0;
+      c.show.base.rise = 0;
+      c.show.grade.decay = 0;
+      if (lateGain !== undefined) c.show.singer.lateGain = lateGain;
+    });
+    D.show.actBoost = () => () => 0; // 1組ごとの上乗せ（T-805。場所で変わる）は除いて、lateGain だけを見る
+    return D.engine;
+  };
   const s = toPhase('show', 38);
   const st = patched(s, (x) => (x.show.scores.shu = 1000));
   const lateOf = (x0) => patched(x0, (x) => {
@@ -771,8 +783,9 @@ test('C7：show で出せない操作は rejected（例外を投げない）', (
 const GENS = config.generations.length;
 
 // 出来を「普通」に決め、勝手に起きるものを止めたエンジン。shortfall の strength・floor だけを替えられる
+// 1組ごとの上乗せ（係数の外。T-805）も止める
 function normalEngine(strength, floor) {
-  return engineWith((c) => {
+  const D = engineWith((c) => {
     quiet(c);
     for (const g of c.grades) g.prob = g.key === 'normal' ? 1 : 0;
     c.plan.bonus = { air: 0, repeat: 0 }; // T-722：空気の上乗せ（係数の外）と裏番組も止める
@@ -780,6 +793,9 @@ function normalEngine(strength, floor) {
     if (strength !== undefined) c.show.shortfall.strength = strength;
     if (floor !== undefined) c.show.shortfall.floor = floor;
   });
+  D.show.actBoost = () => () => 0;
+  D.lineup.programItems = () => [];
+  return D;
 }
 
 // 全世代に届く組み方の山の真ん中の並び（12組なら、どの世代にも2人ずつ真ん中が来る。端の世代は隣の山の分が少ないので先に置く）

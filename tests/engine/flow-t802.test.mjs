@@ -118,7 +118,7 @@ test('(8組) くじは同じシード・同じ年なら同じで、本筋の乱�
   }
 });
 
-test('(保存) 前の版（v 1）の続きと、出場者が壊れた続き（足りない・重なる・顔ぶれにいない・組がない）は読まない（null）。例外を投げない', () => {
+test('(保存) 前の版（v 1）の続きと、出場者が壊れた続き（足りない・重なる・顔ぶれにいない・組がない・歌手の id）は読まない（null）。例外を投げない', () => {
   const run = plain(Dopa.save.toRun(Dopa.engine.create({ seed: 4 })));
   assert.equal(run.v, 2);
   assert.ok(Dopa.save.resume(run));
@@ -126,6 +126,8 @@ test('(保存) 前の版（v 1）の続きと、出場者が壊れた続き（�
     '版1': (x) => (x.v = 1),
     '足りない': (x) => x.cast.pop(),
     '重なる': (x) => (x.cast[1].id = x.cast[0].id),
+    '歌手の id がない': (x) => delete x.singers[40].id,
+    '歌手の id が重なる': (x) => (x.singers[41].id = x.singers[40].id),
     '顔ぶれにいない': (x) => (x.cast[2].id = 'nobody'),
     '組がない': (x) => delete x.cast[3].team,
     '企画が数': (x) => (x.choices.theme = 3),
@@ -155,6 +157,7 @@ const pointsOf = (D, s) => {
 test('(つなぎ口) 1組ごと actBoost：(singer, i, n) を受け、その組の時間の点だけに、係数を掛けずに足す。performed.boost と view の slots[].boost に出る', () => {
   const D = loadEngine();
   const s = toShow(D, 5);
+  D.show.actBoost = () => () => 0; // 本物の上乗せ（T-805）は lineup-t805.test.mjs が見る。ここは、つなぎ口だけ
   const base = pointsOf(D, s);
   const calls = [];
   D.show.actBoost = (state, forecast) => (singer, i, n) => {
@@ -175,6 +178,7 @@ test('(つなぎ口) 1組ごと actBoost：(singer, i, n) を受け、その組�
 
 test('(つなぎ口) 番組全体 programItems：inside は係数の前（gens があればその世代だけ）、ほかは係数のあと。inside でない項目は、効き目の文に1つずつ出る', () => {
   const D = loadEngine();
+  D.config.show.shortfall.strength = 1.4; // 係数の式は残してある（T-805 から config では 0 で、いつも 1）。効く値を入れて、
   // 係数が効いている（1 でも下限でもない）8組で見る
   const s = Array.from({ length: 20 }, (_, i) => toShow(D, i + 1)).find((x) => D.show.shortfallFactor(x) > 0.6 && D.show.shortfallFactor(x) < 0.9);
   const k = D.show.shortfallFactor(s);
@@ -197,18 +201,22 @@ test('(裏番組) 区切りAでは config の drain がどれも 0 で、効き�
   assert.deepEqual(plain(Dopa.config.show.rivals.map((r) => r.ura.drain)), [0, 0, 0]);
   const D = loadEngine();
   for (const r of D.config.show.rivals) r.ura.drain = 5;
+  // 1組ごとの上乗せ（T-805 からどの組にもある）は止める：r3 は「上乗せのある歌手の時間は取られない」ので、あると取っていかない
+  const none = loadEngine();
+  for (const X of [D, none]) X.show.actBoost = () => () => 0;
+  const ura = (list) => plain(list).filter((x) => x.kind !== 'ability'); // 番組全体に効く能力（T-805）は、ほかの項目
   let seen = 0;
   for (let seed = 1; seed <= 10; seed += 1) {
     const s = toShow(Dopa, seed);
-    assert.deepEqual(plain(Dopa.show.extraItems(s)), []);
+    assert.deepEqual(ura(Dopa.show.extraItems(s)), []);
     const { key, text } = Dopa.plan.rivalOf(s);
     if (key) assert.equal(text, '', '取っていく分の文を出さない');
     const on = toShow(D, seed);
-    assert.deepEqual(plain(D.show.extraItems(on).map((x) => x.kind)), key ? ['ura'] : []);
+    assert.deepEqual(ura(D.show.extraItems(on)).map((x) => x.kind), key ? ['ura'] : []);
     if (!key) continue;
     seen += 1;
     const us = (list) => list.flatMap((p) => p.curve.map((x) => x.us));
-    const [off, low] = [us(pointsOf(Dopa, s)), us(pointsOf(D, on))];
+    const [off, low] = [us(pointsOf(none, s)), us(pointsOf(D, on))];
     assert.ok(low.every((v, i) => v <= off[i]) && low.some((v, i) => v < off[i]), `シード ${seed}`);
   }
   assert.ok(seen >= 3, '目玉のある年を見ている');
@@ -221,7 +229,7 @@ test('(裏番組) 区切りAでは config の drain がどれも 0 で、効き�
 test('(消した) src/engine/ のどのファイルにも、お金・出演交渉・節約の場面の言葉と、その API・config の名前がない（コメントも）。読み込む一覧とファイルが1対1', () => {
   const files = readdirSync(ENGINE_DIR).filter((f) => f.endsWith('.js')).sort();
   assert.deepEqual(engineFiles().map((f) => f.slice(ENGINE_DIR.length + 1)).sort(), files);
-  assert.equal(files.length, 14);
+  assert.equal(files.length, 15); // T-805 で lineup.js を足した
   const words = /予算|ギャラ|声がけ|打診|ケチ進行|予備費|借入|育成|\btrain/;
   const names = /Dopa\.(money|binds|booking|casting|cards|season|forecast|reasons)\b|config\.(money|budgetMeeting|sponsor|binds|booking|offer|stage|cut|recommend|season|randomEvents|newsKinds)\b/;
   for (const f of files) {

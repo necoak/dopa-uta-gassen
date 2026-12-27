@@ -139,7 +139,10 @@ test('(1) 毒舌芸人の当たり外れは、本番に入るまで view とイ�
 
 test('(2) 空気に合う企画は、番組全体にちょうど札の数（+0.5）、去年と同じ企画は −1。両方なら足した数。世代の取りこぼしで減らない', () => {
   const good = 'heisei'; // 決まりのない企画。このエンジンでは、どの空気にも合う
-  const D = engineWith((c) => c.plan.airs.forEach((a) => (a.themes = [good])));
+  const D = engineWith((c) => {
+    c.plan.airs.forEach((a) => (a.themes = [good]));
+    c.show.shortfall.strength = 1.4; // T-805 から config では 0（式は残してある）。取りこぼしが効く値を入れて、上乗せが減らないことを見る
+  });
   const E = D.engine;
   let lacks = 0;
   for (let seed = 1; seed <= 6; seed += 1) {
@@ -207,7 +210,7 @@ test('(3) 裏番組は、表の世代・時間だけ数字を取っていき、�
   const D = loadEngine();
   D.config.show.rivals.forEach((r) => (r.ura.drain = URA_DRAIN[r.key]));
   const none = loadEngine();
-  // 1組ごとの上乗せ（つなぎ口 actBoost。T-805 で中身を付ける）を、1組おきに付けたことにする（どちらのエンジンでも同じ）
+  // 1組ごとの上乗せ（つなぎ口 actBoost）を、1組おきに付けたことにする（どちらのエンジンでも同じ）
   for (const X of [D, none]) X.show.actBoost = () => (singer, i) => (i % 2 ? 1 : 0);
   const strong = config.show.fatigue.strongAt;
   const count = { r1: 0, r2: 0, r3: 0, null: 0 };
@@ -247,8 +250,10 @@ test('(3) 裏番組は、表の世代・時間だけ数字を取っていき、�
 });
 
 test('(3) 目玉の局の本番の数字は、その年いちばん強い段（食いちがいがない）。見込みにも裏番組の分が入る', () => {
-  const none = Dopa; // いまの config（drain が 0）
-  const D = URA_ON;
+  const none = loadEngine(); // いまの config（drain が 0）
+  const D = engineWith((c) => c.show.rivals.forEach((r) => (r.ura.drain = URA_DRAIN[r.key])));
+  // 1組ごとの上乗せ（T-805 からどの組にもある）は止める：r3 は「上乗せのある歌手の時間は取られない」ので、あると取っていかない
+  for (const X of [none, D]) X.show.actBoost = () => () => 0;
   let seen = 0;
   for (let seed = 1; seed <= 12; seed += 1) {
     const s = at(D, seed, 'show');
@@ -292,7 +297,7 @@ test('(4) 年の始めの1歩に「今年の空気：…」の主な話が1行�
   }
 });
 
-test('(4) showStarted.extras：司会は { kind, id }、空気・去年と同じ・当たり外れ・裏番組は { kind, id: null }。view の extras と同じ数の文で、{…} が残らない', () => {
+test('(4) showStarted.extras：司会は { kind, id }、空気・去年と同じ・当たり外れ・裏番組・能力（T-805）は { kind, id: null }。view の extras と同じ数の文で、{…} が残らない', () => {
   const D = URA_ON;
   const E = D.engine;
   const kinds = new Set();
@@ -312,7 +317,7 @@ test('(4) showStarted.extras：司会は { kind, id }、空気・去年と同じ
     assert.equal(texts.includes('去年と同じ企画（全体 −1）'), seed % 3 === 0);
     assert.equal(texts.length, started.extras.length);
   }
-  assert.deepEqual([...kinds].sort(), ['air', 'host', 'repeat', 'roll', 'ura']);
+  assert.deepEqual([...kinds].sort(), ['ability', 'air', 'host', 'repeat', 'roll', 'ura']);
 });
 
 // ---------------------------------------------------------------------------
@@ -353,8 +358,8 @@ test('(5) 年の行：空気・企画・司会・上乗せ・裏番組は、そ�
 // (7) 画面のための view（T-723）
 // ---------------------------------------------------------------------------
 
-test('(7) extraItems：extras と同じ並びの文に、種類と、番組全体への上乗せの数（空気・去年と同じ・司会の当たり外れだけ。ほかは null）。本番の始めから結果まで変わらない', () => {
-  const FLAT = ['air', 'repeat', 'roll'];
+test('(7) extraItems：extras と同じ並びの文に、種類と、番組全体への上乗せの数（空気・去年と同じ・司会の当たり外れ・番組全体に効く能力（T-805）だけ。ほかは null）。本番の始めから結果まで変わらない', () => {
+  const FLAT = ['air', 'repeat', 'roll', 'ability'];
   const kinds = new Set();
   for (let seed = 1; seed <= 40; seed += 1) {
     const D = seed % 2 ? URA_ON : BARE;
@@ -369,12 +374,12 @@ test('(7) extraItems：extras と同じ並びの文に、種類と、番組全�
       assert.equal(x.value !== null, FLAT.includes(x.kind), x.kind);
       if (x.value !== null) assert.ok(x.text.includes(`（全体 ${x.value < 0 ? '−' : '+'}${Math.abs(x.value)}）`), `${x.text} ${x.value}`);
     }
-    assert.ok(near(sum(v.extraItems.map((x) => x.value || 0)), rollSum(D, s)), '数の合計は、式に足す数');
+    assert.ok(near(sum(v.extraItems.filter((x) => x.kind !== 'ability').map((x) => x.value || 0)), rollSum(D, s)), '数の合計は、式に足す数');
     const end = run(E, s, (x) => x.phase === 'result');
     const r = plain(E.view(end).result);
     assert.deepEqual([r.extras, r.extraItems], [v.extras, v.extraItems], '結果でも同じ');
   }
-  for (const k of ['host', 'air', 'repeat', 'roll', 'ura']) assert.ok(kinds.has(k), `${k} が出ていない`);
+  for (const k of ['host', 'air', 'repeat', 'roll', 'ura', 'ability']) assert.ok(kinds.has(k), `${k} が出ていない`);
 });
 
 test('(7) planHistory：去年までの企画を古い年から。1年目は空、今年の分は結果の画面でも入らない。どの局面でも同じ', () => {

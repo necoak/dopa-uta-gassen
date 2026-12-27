@@ -145,6 +145,7 @@
   // 中が壊れていても view と最初の advance を通り、あとの操作で例外になるもの（8.1節の「限界」）をここで落とす。
   // 形だけを見る（年の始めの値が空・0 かどうかは見ない。数の範囲も見ない＝D-052 (3)）。
   //   counts ：{ steps: COUNT_STEPS の数, opened: 数, show: 数, performs: 数 }（uta.js の emptyCounts）。steps は決まったキーが全部あり、どの値も有限の数
+  //   singers：[{ id, … }]（下の hasSingerIds）
   //   cast   ：[{ id, team }]（下の isCast）
   //   choices：{ theme: 文字列 | null, host: 文字列 | null }（同じ注）
   //   air：{ key }、lastPlan：{ theme: 文字列 | null } | null（plan.js の頭の注）
@@ -168,12 +169,18 @@
     );
   }
 
+  // 顔ぶれ：どの歌手にも id があり、重ならない（T-805。今年の8組にいない歌手の壊れは、試しの1歩では見つからない）
+  function hasSingerIds(s) {
+    return s.singers.every((x) => isRunShape(x) && typeof x.id === 'string') && new Set(s.singers.map((x) => x.id)).size === s.singers.length;
+  }
+
   function isNestedShape(s) {
     const c = s.counts;
     const last = s.lastPlan;
     return (
       isNumMap(c.steps, COUNT_STEPS) &&
       [c.opened, c.show, c.performs].every(isNum) &&
+      hasSingerIds(s) &&
       isCast(s) &&
       isStrOrNull(s.choices.theme) &&
       isStrOrNull(s.choices.host) &&

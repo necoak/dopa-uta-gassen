@@ -2,33 +2,32 @@
 // 歌手の生成（企画書3節、docs/api.md 7節の singer。T-102）。Dopa.singers。
 // 名前・ジャンル・人気・歌唱力・話題性（勢い）・安定度・届く世代・出場回数（と、そこから決まる格）・相性を作る。
 // 純粋な関数：DOM、localStorage、Date.now()、Math.random() に触らない。乱数は呼んだ側の Dopa.rng を使う。
-// 数値はすべて config（Dopa.config.singer・names・genres・generations・tiers）から読む。
+// 数値はすべて config（Dopa.config.singer・names・genres・generations・tiers・gacha.abilities）から読む。
 //
 // state に入れる形（JSON にできる素の値だけ）：
-//   singer   = { id, name, genre, appearances, popularity, skill, buzz, stability, reach: [7], star, trait, face }
+//   singer   = { id, name, genre, appearances, popularity, skill, buzz, stability, reach: [7], star, ability, face }
 //              格（tier）は出場回数から決まるので持たない（tierOf で引く。年をまたいで出場回数だけ数えればよい）
 //              star：名物歌手なら config.singer.stars[].key、そうでなければ null（T-617。企画書15.2a。docs/api.md 11.7 (u1)）
-//              trait：持ち味のキー（config.singer.traits[].key）。名物歌手は stars の固定、新人は drawTrait の抽選（名前の流れ）
+//              ability：特殊能力のキー（config.gacha.abilities[].key。T-805）。名物歌手は stars の固定、ほかは drawAbility の抽選（名前の流れ）。
+//              だれもが生まれつき1つ持つが、使えるのは珍しさが R 以上のあいだだけ（N は「能力なし」）。読むときは、いつも abilityOf を通す
 //              face：顔の番号 { hair, hairColor, eyes, mouth, extra }（config.singer.faceParts の数の中）。名物歌手は stars の固定、
-//              新人は faceOf（id とジャンルから。乱数を引かない）
+//              ほかは faceOf（id とジャンルから。乱数を引かない）
 //   relation = { a, b, kind, reason }   a・b は歌手の id（a は顔ぶれの並びで前の人）。1つの組を1行で持つので、相性は必ず両方向で同じ
 //
 // 乱数を引く順（変えると、同じシードの顔ぶれが全部変わる。docs/api.md 1節）：
-//   createRoster（T-617 から。config.singer.stars がある＝ふつうの config）：最初の顔ぶれは名物歌手（企画書15.2a）。
-//                 (1) 名物歌手ごとに（stars の並び）createStar の順 （2) 相性（仲よし → 不仲。1組ごとに 2人を引き、理由を引く。makeRelations）。
-//                 名前・ジャンル・出場回数・届く世代・持ち味・顔は固定なので乱数を引かない。名前の流れの種も引かない
+//   createRoster（T-805 から。1年目の顔ぶれ＝名物歌手（config.singer.stars）＋抽選の歌手）：
+//                 (1) 名物歌手ごとに（stars の並び）createStar の順。名前・ジャンル・出場回数・珍しさ・能力・届く世代・顔は固定なので引かない
+//                 (2) 名前の流れの種を1つ (3) 残りのジャンルの枠（roster.perGenre − 名物歌手の数）を混ぜる (4) 抽選の歌手ごとに createSinger の順
+//                 (5) 相性（仲よし → 不仲。1組ごとに 2人を引き、理由を引く。makeRelations）
+//                 名前の流れでは、抽選の歌手の名前（drawName）を並びの順に全部引いたあと、能力（drawAbility）を並びの順に引く
 //   createStar：人気の揺れ → 歌唱力の揺れ → 話題性の揺れ → 安定度の揺れ（どれも between(−starJitter, starJitter)）→ next（使わない。下の注）
-//   createRoster（stars が空か、ない config。T-616 までの抽選の顔ぶれ。singers.test.mjs だけが使う）：
-//                 (1) 名前用の乱数の種を1つ （2) ジャンルの枠を混ぜる （3) 歌手ごとに createSinger の順
-//                 （4) 相性（仲よし → 不仲。1組ごとに 2人を引き、理由を引く）。
-//                 持ち味は名前の流れで、全員の名前を引いたあとに、顔ぶれの並びの順に drawTrait（T-617。名前と本流の乱数は T-616 と同じ）
 //   createSinger：出場回数 → 人気 → 歌唱力 → 話題性 → 安定度のぶれ → next（使わない）→ 届く世代の真ん中 → 広さ → 山の高さ
-//                 （顔は faceOf で乱数を引かない。持ち味は呼んだ側が名前の流れで引く。T-617）
+//                 （顔は faceOf で乱数を引かない。能力は呼んだ側が名前の流れで引く）
 //   使わない1つは、もう無い仕組みが引いていた分。同じシードの顔ぶれが変わらないように、引く数だけを残してある
-//   名前は別の乱数の流れ（(1) の種から作る）で引くので、名前の部品を足し引きしても数値と相性は変わらない
+//   名前は別の乱数の流れ（(2) の種から作る）で引くので、名前の部品を足し引きしても数値と相性は変わらない
 //
-// 歌手の見せ方（T-603。企画書15.2・15.2a・15.5。docs/api.md 11.2 (q1)〜(q4)・11.7 (u2)）：view の genreShort・rank・blurb・themeFit・star・trait・face。
-// blurbOf・traitView・themeFit・starOf はどれも乱数を引かず、歌手を書き換えない（本流の乱数の引く順は T-617 と同じ）
+// 歌手の見せ方（T-603。企画書15.2・15.2a・15.5。docs/api.md 11.2 (q1)〜(q4)・11.7 (u2)）：view の genreShort・rank・blurb・themeFit・star・face と、珍しさ rarity・能力 ability（T-805。13.6）。
+// blurbOf・rarityOf・abilityOf・abilityView・themeFit・starOf はどれも乱数を引かず、歌手を書き換えない（本流の乱数の引く順は T-617 と同じ）
 
 (function (global) {
   const Dopa = (global.Dopa = global.Dopa || {});
@@ -142,7 +141,7 @@
   }
 
   // 届く世代の山（7つ、0〜1）。floor ＋（peak − floor）× exp(−(世代 − center)² ÷ (2 × width²)) を decimals で丸める。乱数を引かない。
-  // 抽選の歌手（makeReach）と名物歌手（stars[].reach の形。T-617）が同じ式を使う
+  // 抽選の歌手（makeReach）と名物歌手（stars[].reach の形）が同じ式を使う
   singers.reachCurve = function (center, width, peak) {
     const r = cfg().reach;
     const out = [];
@@ -163,7 +162,7 @@
   }
 
   // ---------------------------------------------------------------------------
-  // 持ち味と顔（T-617。企画書15.2a。docs/api.md 11.7）。効き目（docs/api.md 11.7 (u3)）は effectOf で引く（T-617 の2回目）
+  // 顔と、珍しさ・特殊能力（企画書15.2a・17.7。docs/api.md 11.7・13.3。T-617・T-805）。本番での効き目は lineup.js
   // ---------------------------------------------------------------------------
 
   // 文字列を 32bit の数に散らす（FNV-1a。config.singer.idHash の定数）。乱数を引かない
@@ -192,74 +191,27 @@
     return face;
   };
 
-  // 持ち味のキー（traits の並び）
-  singers.traitKeys = function () {
-    return cfg().traits.map((t) => t.key);
+  // 珍しさ（config.gacha.rarities のキー）：名物歌手は stars で固定、ほかは出場回数の格（config.tiers の rarity）で決まる
+  singers.rarityOf = function (s) {
+    const star = singers.starOf(s);
+    return star ? star.rarity : Dopa.util.find(Dopa.config.tiers, singers.tierOf(s.appearances)).rarity;
   };
 
-  // 持ち味の config の1行（traits の1つ）。who は歌手（trait を見る）か持ち味のキー。持ち味がない・知らないキーなら null
-  singers.traitOf = function (who) {
-    const key = typeof who === 'string' ? who : who && typeof who.trait === 'string' ? who.trait : null;
-    if (!key) return null;
-    return cfg().traits.find((t) => t.key === key) || null;
+  // いま使える特殊能力（config.gacha.abilities の1つ）。珍しさがいちばん下（N）の歌手と、知らないキーは null。能力の効き目は、どれもこれで引く
+  singers.abilityOf = function (s) {
+    const { rarities, abilities } = Dopa.config.gacha;
+    if (singers.rarityOf(s) === rarities[0]) return null;
+    return Dopa.util.find(abilities, s.ability) || null;
   };
 
-  // 持ち味の効き目（docs/api.md 11.7 (u3)）。who（歌手か持ち味のキー）の持ち味が key なら、その effect（オブジェクト）。違えば null。
-  // 効き目の式はどれもこれで引く（持ち味のない歌手・知らないキーは効き目なし）
-  singers.effectOf = function (who, key) {
-    const t = singers.traitOf(who);
-    return t && t.key === key && t.effect && typeof t.effect === 'object' ? t.effect : null;
-  };
-
-  // 届く世代に効く持ち味（若者に刺さる・お茶の間の顔。11.7 (u3)）を reach に入れた新しい配列（乱数を引かない）。
-  //   youth { add, gens }：gens（generations のキー。10代・20代）の届き方に ＋ add（1 まで）
-  //   broad { floor }    ：どの世代の届き方も、いちばん強い世代の × floor 以上にする
-  // どちらも reach.decimals で丸める。ほかの持ち味・持ち味なしは写しを返すだけ
-  singers.traitReach = function (reach, trait) {
-    const r = cfg().reach;
-    const out = reach.slice();
-    const youth = singers.effectOf(trait, 'youth');
-    if (youth && youth.add > 0) {
-      const keys = youth.gens || [];
-      Dopa.config.generations.forEach((g, i) => {
-        if (keys.includes(g.key)) out[i] = Dopa.util.round(Dopa.util.clamp(out[i] + youth.add, 0, 1), r.decimals);
-      });
-    }
-    const broad = singers.effectOf(trait, 'broad');
-    if (broad && broad.floor > 0) {
-      let max = 0;
-      for (const v of out) if (v > max) max = v;
-      const line = Dopa.util.round(max * broad.floor, r.decimals);
-      for (let i = 0; i < out.length; i += 1) if (out[i] < line) out[i] = line;
-    }
-    return out;
-  };
-
-  // 生まれのときの持ち味の効き目（11.7 (u3)）を、持ち味の決まった歌手 s に入れる（s を書き換えて返す。乱数を引かない）：
-  //   届く世代（traitReach）、堅実で安いの安定度（＋ effect.stability を statRange に収める）。
-  // 名物歌手（createStar）・抽選の顔ぶれ（createRoster の stars がないとき）・新人（growth のデビュー）が、持ち味を決めたあとに1回だけ呼ぶ
-  // （新人の持ち味は名前の流れで、全員の数値と名前のあとに引くので、生まれの式のあとでここを呼ぶ）
-  singers.applyBirthTrait = function (s) {
-    const c = cfg();
-    s.reach = singers.traitReach(s.reach, s.trait);
-    const th = singers.effectOf(s, 'thrifty');
-    if (th && th.stability) s.stability = clampRange(Math.round(s.stability + th.stability), c.statRange.stability);
-    return s;
-  };
-
-  // 新人の持ち味を1つ引く（debutWeight の重み。rng は名前の流れ。weighted を1回）
-  singers.drawTrait = function (rng) {
-    return rng.weighted(cfg().traits, (t) => t.debutWeight).key;
-  };
+  // 特殊能力を1つ引く（どれも同じ出やすさ。rng は名前の流れ。1回引く）
+  singers.drawAbility = (rng) => rng.pick(Dopa.config.gacha.abilities).key;
 
   // 安定度の生まれの式の、ぶれを除いた目安（config.singer.stability。旬の人ほど低い。年をまたいで戻る先。T-110）
-  // T-617（11.7 (u3)）：trait が「堅実で安い」なら ＋ effect.stability（年をまたいで戻る先が高い）
-  singers.stabilityAnchor = function (buzz, tier, trait) {
+  singers.stabilityAnchor = function (buzz, tier) {
     const c = cfg();
     const st = c.stability;
-    const th = singers.effectOf(trait, 'thrifty');
-    const add = th && typeof th.stability === 'number' ? th.stability : 0;
-    return st.base + st.perBuzz * (buzz - st.buzzMid) + c.tierMods[tier].stability + add;
+    return st.base + st.perBuzz * (buzz - st.buzzMid) + c.tierMods[tier].stability;
   };
 
   // 歌手を1人作る。opts: { id, genre, name, appearances }（appearances を渡さなければジャンルの幅から引く。デビューは 0 を渡す）
@@ -288,7 +240,7 @@
 
     const reach = makeReach(rng, g);
 
-    // T-617：star は null（抽選の歌手）。持ち味は呼んだ側が名前の流れで引いて入れる（ここでは null。本流の乱数を引かないため）。顔は faceOf
+    // star は null（抽選の歌手）。能力は呼んだ側が名前の流れで引いて入れる（ここでは null。本流の乱数を引かないため）。顔は faceOf
     return {
       id: opts.id,
       name: opts.name,
@@ -300,13 +252,13 @@
       stability,
       reach,
       star: null,
-      trait: opts.trait || null,
+      ability: null,
       face: singers.faceOf(opts.id, opts.genre),
     };
   };
 
   // 名物歌手を1人作る（T-617。企画書15.2a。docs/api.md 11.7 (u1)）。star は config.singer.stars の1行、id は sg の番号。
-  // 名前・ジャンル・出場回数・届く世代・持ち味・顔は固定。人気・歌唱力・話題性・安定度は star の値 ＋ starJitter の幅の揺れ（整数）を statRange に収める。
+  // 名前・ジャンル・出場回数・届く世代・能力・顔は固定。人気・歌唱力・話題性・安定度は star の値 ＋ starJitter の幅の揺れ（整数）を statRange に収める。
   // 乱数を引く順は頭の注の createStar
   singers.createStar = function (rng, star, id) {
     const c = cfg();
@@ -319,8 +271,7 @@
     const stability = clampRange(star.stability + jitter(j.stability), range.stability);
     rng.next(); // 使わない（頭の注の「乱数を引く順」）
     const reach = singers.reachCurve(star.reach.center, star.reach.width, star.reach.peak);
-    // T-617（2回目）：持ち味の生まれの効き目（届く世代・堅実で安いの安定度）を入れる（applyBirthTrait。乱数を引かない）
-    return singers.applyBirthTrait({
+    return {
       id,
       name: star.name,
       genre: star.genre,
@@ -331,9 +282,9 @@
       stability,
       reach,
       star: star.key,
-      trait: star.trait,
+      ability: star.ability,
       face: Object.assign({}, star.face),
-    });
+    };
   };
 
   singers.idOf = function (n) {
@@ -473,35 +424,26 @@
   // 顔ぶれを作る。rng は Dopa.rng.create の戻り（呼んだ側が rng.save() で state に戻す）。
   // opts: { longNames }（T-204。true なら、ふつうに名前を引いたあとで lengthenNames。本流の乱数の引き方は変わらない）。
   // 戻り：{ singers: [singer], relations: [relation], nextId }（nextId は次にデビューする歌手の番号）
-  // T-617（企画書15.2a）：config.singer.stars があれば、最初の顔ぶれは名物歌手（stars の並び。混ぜない。id は sg1〜 が stars の並び）。
-  // stars が空かないときだけ、T-616 までの抽選の顔ぶれ（singers.test.mjs が使う。持ち味は名前の流れで、全員の名前のあとに引く）
+  // 名物歌手（stars の並び。id は sg1 から）のあとに、ジャンルごとの人数（roster.perGenre）に足りない分を抽選で作る（企画書17.7。T-805）
   singers.createRoster = function (rng, opts) {
     const c = cfg();
-    if (c.stars && c.stars.length) {
-      const list = c.stars.map((star, i) => singers.createStar(rng, star, singers.idOf(i + 1)));
-      const relations = singers.makeRelations(rng, list, []);
-      if (opts && opts.longNames) lengthenNames(list);
-      return { singers: list, relations, nextId: list.length + 1 };
-    }
+    const list = c.stars.map((star, i) => singers.createStar(rng, star, singers.idOf(i + 1)));
     const nameRng = Dopa.rng.create(rng.int(Dopa.rng.SEED_SPACE));
     const slots = [];
     for (const g of Dopa.config.genres) {
-      const n = c.roster.perGenre[g.key] || 0;
+      const n = (c.roster.perGenre[g.key] || 0) - list.filter((s) => s.genre === g.key).length;
       for (let i = 0; i < n; i += 1) slots.push(g.key);
     }
-    const order = rng.shuffle(slots);
-    const list = [];
     const taken = {};
-    order.forEach((genre, i) => {
-      const s = singers.createSinger(rng, { id: singers.idOf(i + 1), genre });
+    for (const s of list) taken[s.name] = true;
+    const drawn = rng.shuffle(slots).map((genre, i) => {
+      const s = singers.createSinger(rng, { id: singers.idOf(list.length + i + 1), genre });
       s.name = singers.drawName(nameRng, genre, taken);
       taken[s.name] = true;
-      list.push(s);
+      return s;
     });
-    for (const s of list) {
-      s.trait = singers.drawTrait(nameRng); // T-617：名前を全部引いたあと（名前は T-616 と同じ）
-      singers.applyBirthTrait(s); // T-617（2回目）：持ち味の生まれの効き目（乱数を引かない）
-    }
+    for (const s of drawn) s.ability = singers.drawAbility(nameRng);
+    list.push(...drawn);
     const relations = singers.makeRelations(rng, list, []);
     if (opts && opts.longNames) lengthenNames(list);
     return { singers: list, relations, nextId: list.length + 1 };
@@ -569,10 +511,13 @@
     return fill(b.main);
   };
 
-  // 持ち味の view（11.7 (u2)）：{ key, label, short, text }。持ち味のない歌手・知らないキーなら null
-  singers.traitView = function (s) {
-    const t = singers.traitOf(s);
-    return t ? { key: t.key, label: t.label, short: t.short, text: t.text } : null;
+  // 特殊能力の view（docs/api.md 13.6）：{ key, label, text }。能力のない歌手（N）は null。text の {…} は effect の数で埋める（下がる数は、符号なしで書く）
+  singers.abilityView = function (s) {
+    const a = singers.abilityOf(s);
+    if (!a) return null;
+    const { luck, ...flat } = a.effect;
+    const vars = luck ? { hit: luck.hit, miss: Math.abs(luck.miss), pct: Math.round(luck.prob * 100), rest: Math.round((1 - luck.prob) * 100) } : flat;
+    return { key: a.key, label: a.label, text: Dopa.calendar.fill(a.text, vars) };
   };
 
   // 相手 who（{ genres?, tiers? }。config.plan の企画と決まりの who）に当てはまるか：genres にジャンルが入るか、tiers に格が入る
@@ -628,7 +573,8 @@
       blurb: singers.blurbOf(s), // (q3) 紹介の一文（名物歌手は固定の文）
       themeFit: singers.themeFit(s, x.theme || null), // (q4) 今年の企画に合うか
       star: !!singers.starOf(s), // (u2) 名物歌手か
-      trait: singers.traitView(s), // (u2) 持ち味 { key, label, short, text } | null
+      rarity: singers.rarityOf(s), // T-805（docs/api.md 13.6）：珍しさ（config.gacha.rarities のキー）
+      ability: singers.abilityView(s), // T-805：特殊能力 { key, label, text } | null（N は null）
       face: s.face && typeof s.face === 'object' ? Object.assign({}, s.face) : null, // (u2) 顔の番号（state の写し）
     };
   };

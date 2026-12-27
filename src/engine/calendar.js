@@ -6,7 +6,7 @@
 //
 // 何も起きなかった日の抽選（rollAmbient）で乱数を引く順（変えると、同じシードの年の進行が全部変わる。docs/api.md 1節）：
 //   (1) その日に何か流れるか（chance(ambient.prob)） (2) 流れるなら、どれか（weighted：momentumKinds の weight と ambient.worldWeight）
-//   (3) 勢い・人気の上下なら、歌手（pick）→ 動く幅（between） ／ 他局・世の中の動きなら、文（pick）
+//   (3) 勢い・人気の上下なら、歌手（weighted：opts.weightOf）→ 動く幅（between） ／ 他局・世の中の動きなら、文（pick）
 //   上限・下限で止まって数値が動かなかったときは、(3) まで引いたうえで何も流さない（宿題 H-008 (1)。T-110）
 
 (function (global) {
@@ -159,6 +159,7 @@
   // 何も起きなかった日の抽選（docs/api.md 4.2節の (4)）。勢い・人気の上下（歌手の数値を動かす。D-017）か、他局・世の中の動き（数値は動かさない）。
   // singers は state の歌手の配列（ここで数値を書き換えるので、呼んだ側は複製した state を渡す）。
   // opts.isFollowed(id)（省いてよい）… その歌手の勢い・人気の上下が主な話か（T-609。大事さだけに使う）
+  // opts.weightOf(singer)（省いてよい）… その歌手が選ばれる重み（今年の出場者を選ばれやすくする。D-115 (1)）。省くとみな同じ
   // 戻り：{ item: feedItem | null, momentum: { singerId, kind, field, before, after } | null }
   calendar.rollAmbient = function (rng, singers, day, opts) {
     const config = Dopa.config;
@@ -170,7 +171,7 @@
       return { item: calendar.feedItem(day, 'world', rng.pick(amb.world)), momentum: null };
     }
     const k = picked.kind;
-    const s = rng.pick(singers);
+    const s = rng.weighted(singers, (opts && opts.weightOf) || (() => 1));
     const range = config.singer.statRange[k.field];
     const before = s[k.field];
     const after = Dopa.util.clamp(before + rng.between(k.delta[0], k.delta[1]), range[0], range[1]);

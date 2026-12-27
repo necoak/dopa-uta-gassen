@@ -6,7 +6,7 @@
 // つなぎ口（M8。T-802b。docs/api.md 13.7）：本番の式に、外から足すものは次の2つだけ。本番（perform）・見込み（expectedAvg）・文（extraItems）が同じ2つを読む。
 //   show.actBoost(state, forecast) → (singer, i, n) => %ポイント
 //     1組ごとの上乗せ。その歌手が曲順の i 番目（0 から。n 組のうち）で歌う時間の自局の数字に、世代の取りこぼしの係数を掛けたあとで足す
-//     （世代ごとの数字には足さない）。いまはいつも 0（T-805 で、珍しさの力・能力・ポジションを入れる）
+//     （世代ごとの数字には足さない）。中身は lineup.js（珍しさの力 × 企画の倍率 × 向き × ポジションの重さ ＋ 能力 ＋ 夏フェス。T-805）
 //   show.programItems(state, forecast) → [{ kind, value, inside?, gens?, … }]
 //     番組全体の上乗せ（%ポイント）の項目の並び。全部の時間に足す。inside が true のものは係数の前（世代ごとの数字に）、ほかは係数のあとに足す。
 //     gens（inside のときだけ）があれば、その世代の数字にだけ足す。inside でない項目は、本番の効き目の文（extraItems）に1つずつ出る
@@ -96,55 +96,10 @@
   show.gradeProbs = function (state, singer) {
     const g = cfg().grade;
     const x = (singer.skill - g.skillMid) / g.skillPer;
-    let probs = Dopa.config.grades.map((k) => ({ key: k.key, label: k.label, prob: k.prob * Math.exp((g.tilt[k.key] || 0) * x) }));
+    const probs = Dopa.config.grades.map((k) => ({ key: k.key, label: k.label, prob: k.prob * Math.exp((g.tilt[k.key] || 0) * x) }));
     const sum = probs.reduce((a, p) => a + p.prob, 0);
-    probs = probs.map((p) => Object.assign(p, { prob: p.prob / sum }));
-    // T-617（企画書15.2a。docs/api.md 11.7 (u3)）：持ち味の効き目。本番で化ける・大トリの貫禄（トリか大トリのときだけ）は1つ上へ寄せ、
-    // ムラがあるは最後に失敗と伝説の名演を × rate
-    const S = Dopa.singers;
-    const clutch = S.effectOf(singer, 'clutch');
-    if (clutch && clutch.value > 0) probs = shiftUp(probs, clutch.value);
-    const closer = S.effectOf(singer, 'closer');
-    if (closer && closer.value > 0 && isClosingSlot(state, singer)) probs = shiftUp(probs, closer.value);
-    const erratic = S.effectOf(singer, 'erratic');
-    if (erratic && typeof erratic.rate === 'number' && erratic.rate !== 1) probs = widen(probs, erratic.rate);
-    return probs;
+    return probs.map((p) => Object.assign(p, { prob: p.prob / sum }));
   };
-
-  // 失敗〜名演の確率を value の割合だけ1つ上の出来へ寄せる（持ち味の clutch・closer。合計は1のまま）
-  function shiftUp(probs, value) {
-    const moved = probs.map((p) => p.prob);
-    for (let i = 0; i < probs.length - 1; i += 1) {
-      const m = probs[i].prob * value;
-      moved[i] -= m;
-      moved[i + 1] += m;
-    }
-    return probs.map((p, i) => Object.assign(p, { prob: moved[i] }));
-  }
-
-  // いちばん下（失敗）といちばん上（伝説の名演）の確率を × rate にし、あいだの出来を同じ比で縮めて合計1に直す（持ち味の erratic）。
-  // 両端の和が1を超えるなら、両端だけで1に直す（あいだは0）
-  function widen(probs, rate) {
-    const n = probs.length;
-    const lo = probs[0].prob * rate;
-    const hi = probs[n - 1].prob * rate;
-    const ends = lo + hi;
-    const midOld = probs.slice(1, n - 1).reduce((a, p) => a + p.prob, 0);
-    if (ends >= 1 || midOld <= 0) {
-      const sum = ends > 0 ? ends : 1;
-      return probs.map((p, i) => Object.assign(p, { prob: i === 0 ? lo / sum : i === n - 1 ? hi / sum : 0 }));
-    }
-    const k = (1 - ends) / midOld;
-    return probs.map((p, i) => Object.assign(p, { prob: i === 0 ? lo : i === n - 1 ? hi : p.prob * k }));
-  }
-
-  // その歌手が曲順のトリか大トリか（state.order の位置。show.toriIndex・ootoriIndex。曲順がなければ false）
-  function isClosingSlot(state, singer) {
-    const order = state.order || [];
-    const i = order.indexOf(singer.id);
-    if (i < 0) return false;
-    return i === show.toriIndex(order.length) || i === show.ootoriIndex(order.length);
-  }
 
   // 審査の得点の最高（docs/api.md 6節の decidedAtLast の「出来の最高の得点」）
   show.maxPoints = function () {
@@ -234,13 +189,13 @@
   };
 
   // つなぎ口（頭の注）。どちらも呼ぶときに show から読む
-  show.actBoost = () => () => 0;
+  show.actBoost = (state, forecast) => Dopa.lineup.boost(state, forecast);
 
   show.programItems = function (state, forecast) {
     const P = Dopa.plan;
-    // 企画と司会の決まり rating（全部の世代）・gens（その世代だけ）は係数の前。空気・去年と同じ・司会の当たり外れは係数のあと（plan.flatParts）
+    // 企画と司会の決まり rating（全部の世代）・gens（その世代だけ）は係数の前。空気・去年と同じ・司会の当たり外れ（plan.flatParts）と、番組全体に効く能力（lineup.programItems）は係数のあと
     const rules = ['rating', 'gens'].flatMap((kind) => P.rules(state, kind));
-    return rules.map((r) => Object.assign({ kind: 'rule', value: r.value, inside: true }, r.gens ? { gens: r.gens } : null)).concat(P.flatParts(state, forecast));
+    return rules.map((r) => Object.assign({ kind: 'rule', value: r.value, inside: true }, r.gens ? { gens: r.gens } : null)).concat(P.flatParts(state, forecast), Dopa.lineup.programItems(state));
   };
 
   // 本番の効き目（つなぎ口の2つを、式が読む形にまとめたもの）。forecast は頭の注
@@ -464,6 +419,7 @@
       curve,
       closeBonus,
       boost: eff.act(singer, i, n), // その組の時間に足した1組ごとの上乗せ（%ポイント。なければ 0。actBoost）
+      luck: Dopa.lineup.luckOf(state, singer), // T-805（docs/api.md 13.7）：運のある能力の当たり外れ { won, value }（value は %ポイント。boost に入っている）。なければ null
     };
     let ended = null;
     if (sh.index >= n) {

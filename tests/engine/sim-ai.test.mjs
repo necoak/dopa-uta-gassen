@@ -225,7 +225,8 @@ test('yearRow の項目は docs/api.md 9.5節・13.8 のとおりで、値は re
       }
       const r = D.sim.playRun({ seed, mode: 'normal', policy });
       assert.equal(r.yearRows.length, want.length);
-      assert.equal(r.years, D === LONG ? 6 : 2);
+      assert.ok(D === LONG ? want.length === 6 : want.length >= 2 && want.length < config.sim.yearCap, `足場：打ち切りの6年と、更迭まで（${want.length}年）`);
+      assert.equal(r.years, want.length);
       r.yearRows.forEach((row, i) => {
         assert.deepEqual(Object.keys(row).sort(), YEAR_ROW_KEYS.slice().sort());
         for (const k of Object.keys(want[i])) assert.deepEqual(plain(row[k]), want[i][k], `${policy} ${i + 1}年目の ${k}`);

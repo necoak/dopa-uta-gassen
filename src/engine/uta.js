@@ -164,6 +164,8 @@
     const step = cal.stepTarget(from);
     const announceDay = cal.dayIndex(Dopa.config.calendar.eventDates.announce);
     const isCast = (id) => state.cast.some((c) => c.id === id);
+    const { singerWeight } = Dopa.config.ambient;
+    const weightOf = (s) => (isCast(s.id) ? singerWeight.cast : singerWeight.other); // だれの勢い・人気が動くか（D-115 (1)）
     const items = [];
     const momentum = [];
     let opened = null;
@@ -188,7 +190,7 @@
         continue;
       }
       // (4) 勢い・人気の上下（出場する歌手の分は主な話）と、他局・世の中の動き
-      const amb = cal.rollAmbient(rng, state.singers, day, { isFollowed: isCast });
+      const amb = cal.rollAmbient(rng, state.singers, day, { isFollowed: isCast, weightOf });
       if (amb.item) items.push(amb.item);
       if (amb.momentum) momentum.push(amb.momentum);
     }
