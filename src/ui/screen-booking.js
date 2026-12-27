@@ -406,6 +406,8 @@
   ui.longPick = pickBy(function (c, i) { return (c.pact ? 9 : 0) + i; });
   // 出演の要求に当てはまらない札から（見本 promise・offer:demand）
   ui.dodgePick = pickBy(function (c) { return -c.demandedBy.length; });
+  // 上の世代にだけ強い歌手から（若い世代が残る。見本 offer:gens）
+  ui.oldPick = pickBy(function (c) { return c.gens ? +c.gens.from : 0; });
   // お金の残らない決まった操作（見本 booking:tight・plan:tight）：企画会議はいちばん高い（選べる）司会、スポンサー営業は選ばれている社を外して
   // 0社で進む
   ui.spendPick = function (state, acts) {

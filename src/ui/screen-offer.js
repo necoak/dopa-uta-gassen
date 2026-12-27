@@ -730,8 +730,8 @@
   function openCards(v) {
     return v.offer.canProceed ? [] : allCards(v).filter(isOpen);
   }
-  function offerFirst(id) {
-    var a = askAction(id, STANDARD);
+  function offerFirst(id, fee) {
+    var a = askAction(id, fee || STANDARD);
     if (a) ui.act(a);
     ui.app.events = [];
     return !!a;
@@ -807,13 +807,17 @@
       ui.openAt('offer', 1)(seed);
     },
     presets: {
-      // 足りない世代が2つで、★の札が選ばれている
+      // 足りない世代が2つで、★の札が選ばれている。おすすめのままの年はほとんど全世代に届くので、出演交渉では上の世代に強い歌手ばかりを選ぶ。約束は守れる年
       gens: function (seed) {
-        return seek(seed, 1, function (v) { return weakCount(v) === 2 && starsPicked(v); });
+        return seek(seed, 1, function (v) { return weakCount(v) === 2 && starsPicked(v) && v.offer.demands.every(function (d) { return d.ok; }); }, ui.oldPick);
       },
       // もう全世代に届いている：視点は「あとは数字で」、★は行ごとの数字がいちばんの人（D-095 (1)）。約束も残っていない
       reached: function (seed) {
         return seek(seed, 1, function (v) { return !weakCount(v) && !v.offer.eye.text && starsPicked(v); });
+      },
+      // お金が少なく、★の人だと残りを超えるので、「残りで払える」人が選ばれている行がある（D-098 (2)）
+      afford: function (seed) {
+        return seek(seed, 1, function (v) { return v.offer.rows.some(function (r) { return findBy(r.cards, 'singerId', r.recommended).reason.key === 'afford'; }); }, ui.spendPick);
       },
       // ★でない札に替えて、見込みの差が出ている
       picked: function (seed) {
@@ -935,14 +939,15 @@
         }
         return false;
       },
-      // 選んだ2組に頼んだあと：1組が断られた札のまま残り、次のおすすめが選ばれている（もう1組は決まった）
+      // 選んだ2組に頼んだあと：1組が断られた札のまま残り、次のおすすめが選ばれている（もう1組は決まり、選ばなかった札がうすく残る。
+      // その札が2枚とも、断られた行の次の候補に回った年は飛ばす）
       declined: function (seed) {
         return seek(seed, 1, function (v) {
           askAll(current(v));
           ui.app.events = [];
           var rows = view().offer.rows;
           var row = rows.filter(function (r) { return !r.filledBy; })[0];
-          return rows.length === 2 && !!row && rows.some(function (r) { return !!r.filledBy; }) && row.cards.some(function (c) { return c.state === 'declined'; }) && !Object.keys(sel.missed).length;
+          return rows.length === 2 && !!row && row.cards.some(function (c) { return c.state === 'declined'; }) && allCards(view()).some(function (c) { return c.state === 'passed'; }) && !Object.keys(sel.missed).length;
         });
       },
       // 保留の札（もう一度頼める）が残っている
@@ -953,7 +958,7 @@
           return allCards(view()).some(function (c) { return c.state === 'held'; });
         });
       },
-      // 行の頼める歌手がいなくなって、次の候補に入れかわったところ（先頭の行に1人ずつ頼んでいく）
+      // 行の頼める歌手がいなくなって、次の候補に入れかわったところ（先頭の行に、断られやすい低いギャラで1人ずつ頼んでいく）
       fresh: function (seed) {
         return seek(seed, 1, function (v) {
           var key = v.offer.rows[0].key;
@@ -961,7 +966,7 @@
             var before = view();
             var row = findBy(before.offer.rows, 'key', key);
             var c = row.filledBy ? null : row.cards.filter(isOpen)[0];
-            if (!c || !offerFirst(c.singerId)) return false;
+            if (!c || !offerFirst(c.singerId, 'low')) return false;
             if (!(freshOf(before, view())[key] > 1)) continue;
             sel.fresh = freshOf(before, view());
             return true;
