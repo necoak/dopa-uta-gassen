@@ -24,8 +24,9 @@
   var DEFAULT_SEED = 1; // 見本と ?screen= で開くときのシード（ゲームの数値ではない）
   var DRIVE_CAP = 20000; // 見本を作るときに1回に出す操作の上限（止まらない作りの見張り。ゲームの数値ではない）
   // 見本を作るときに、year 以外の phase で出す操作の決め方（docs/api.md 9.5節。見本の作り方だけが使う。遊んでいる道では使わない）。
-  // T-203〜T-209 の「仮の進め方」（まだ画面のない phase をこれで進めた）は、T-210 で全部の phase に画面ができたのでなくした
-  var PRESET_POLICY = 'balanced';
+  // T-203〜T-209 の「仮の進め方」（まだ画面のない phase をこれで進めた）は、T-210 で全部の phase に画面ができたのでなくした。
+  // none＝引き直さずに進む（docs/api.md 13.9節）
+  var PRESET_POLICY = 'none';
 
   var defs = {}; // 画面の定義（ui.defineScreen）
   var order = []; // 画面の名前（登録の順）
@@ -77,21 +78,10 @@
 
   // 数の見せ方（丸めの桁は config。docs/api.md 7節「丸めて見せる桁は config に置く」）
   ui.fmt = {
-    // 負の数のマイナスは「−」（U+2212。delta・points と同じ字。T-306）。正の数と0は前と同じ。
-    // 丸めると 0 になる負の数（-0.04 など）は符号を付けず「0.0億円」にする（T-402。宿題 H-045）
-    money: function (v) {
-      var s = Number(v).toFixed(Dopa.config.money.decimals);
-      if (/^-0(\.0*)?$/.test(s)) s = s.slice(1);
-      return s.replace(/^-/, '−') + '億円';
-    },
-    delta: function (v) {
-      var s = Math.abs(Number(v)).toFixed(Dopa.config.money.decimals) + '億円';
-      return (v > 0 ? '+' : v < 0 ? '−' : '±') + s;
-    },
     rating: function (v) {
       return Number(v).toFixed(Dopa.config.rating.decimals) + '%';
     },
-    // 視聴率の差（「+1.0pt」「−1.0pt」「±0.0pt」）。T-205 の screen-meeting.js の points を、T-210 でここに移した（budget・result が使う）
+    // 視聴率の差（「+1.0pt」「−1.0pt」「±0.0pt」）。マイナスは「−」（U+2212）。result が使う
     points: function (v) {
       var s = Math.abs(Number(v)).toFixed(Dopa.config.rating.decimals) + 'pt';
       return (v > 0 ? '+' : v < 0 ? '−' : '±') + s;
@@ -105,27 +95,6 @@
       return new globalThis.URLSearchParams('');
     }
   }
-
-  // イベントの画面に共通の見出し（T-205）：何年目と日付、画面の名前、予算の残り、ひとことの説明。
-  // 予算の残りは view.budget.left をそのまま出す（決まる前は「未定」）。
-  // policy（T-611。演出の発注・曲順）：日付の行の代わりに、今年の方針の1行（ui.policyLine）を幅いっぱいに出す（高さは同じ）
-  ui.eventHead = function (v, title, desc, policy) {
-    var b = v.budget;
-    return el('header', { class: 'ev-head' + (policy ? ' with-policy' : '') }, [
-      policy ? ui.policyLine(v) : null,
-      el('div', { class: 'ev-top' }, [
-        el('div', { class: 'ev-title' }, [
-          policy ? null : el('p', { class: 'ev-kicker', 'data-nowrap': true, text: v.year + '年目　' + v.date.label }),
-          el('h2', { 'data-nowrap': true, text: title }),
-        ]),
-        el('div', { class: 'ev-budget' }, [
-          el('span', { class: 'ev-label', 'data-nowrap': true, text: policy ? '残り' : '予算 残り' }),
-          el('strong', { class: 'ev-left' + (b.decided && b.left < 0 ? ' neg' : ''), 'data-nowrap': true, text: b.decided ? ui.fmt.money(b.left) : '未定' }),
-        ]),
-      ]),
-      desc ? el('p', { class: 'ev-desc' }, [].concat(desc)) : null,
-    ]);
-  };
 
   // 日本語の文を、行を折ってよい切れ目（句読点のあと・漢字やカタカナのあとの助詞1字のあと）で区切り、区切りごとに
   // 折れない箱（.phrase。screens.css）にして返す。狭い幅で「ヒッ／ト！」「ギャ／ラ」のように語の途中で折れないようにする
@@ -157,14 +126,6 @@
     return ui.phraseParts(text).map(function (p) { return el('span', { class: 'phrase', text: p }); });
   };
 
-  // 選ぶカードの額の欄（T-306）。short（払えない＝view の canPick が false）なら、額の下に「予算が足りない」を添える
-  // （docs/mock/screen-flow.html の演出の発注。plan の司会と stage の演出が使う。見た目は screens.css の .pick-price）
-  ui.pickCost = function (text, short) {
-    var cost = el('span', { class: 'pick-cost', 'data-nowrap': true, text: text });
-    if (!short) return cost;
-    return el('span', { class: 'pick-price' }, [cost, el('span', { class: 'pick-short', 'data-nowrap': true, text: '予算が足りない' })]);
-  };
-
   // actions() の中から、型と中身が合う操作を探す（画面は actions() が出したオブジェクトだけを出す。UC2）
   ui.findAction = function (type, key, value) {
     var list = engineCall(function () { return Dopa.engine.actions(app.state); }) || [];
@@ -174,40 +135,23 @@
     return null;
   };
 
-  // actions() の中から、型が同じで fields のキーがすべて同じ値の最初の操作を探す（なければ null）。
-  // ui.findAction はキー1つまでなので、キーが2つの操作（offer { singerId, fee }・swapTeam { a, b }・swap { a, b }）に使う。
-  // 返すのは actions() が出したオブジェクトそのもの（UC2）。T-207 で足した（offer・announce が使う）
-  ui.findActionWith = function (type, fields) {
-    var list = engineCall(function () { return Dopa.engine.actions(app.state); }) || [];
-    var keys = Object.keys(fields || {});
-    for (var i = 0; i < list.length; i++) {
-      if (list[i].type !== type) continue;
-      var ok = true;
-      for (var k = 0; k < keys.length; k++) if (list[i][keys[k]] !== fields[keys[k]]) ok = false;
-      if (ok) return list[i];
-    }
-    return null;
-  };
-
   // 操作を出して、phase に合う画面へ切りかえる（year に戻る・次のイベントの画面へ）。
-  // action が null（押せない）なら何もしない。T-205 の screen-meeting.js の run を、T-206 でここに移した
+  // action が null（押せない）なら何もしない
   ui.run = function (action) {
     if (!action) return;
-    var year = app.state.year;
-    var r = ui.act(action);
-    ui.brokenNews.note(year, r); // 降りた社があれば、次に年の進行へ入ったときに知らせる（binds.js。T-718）
+    ui.act(action);
     ui.route();
   };
 
   // 主ボタンの行（.actions の中に button.primary[data-primary] を1つ）。action が null なら押せない形にする。
-  // extra は button に足す属性。T-205 の screen-meeting.js の primary を、T-206 でここに移した
+  // extra は button に足す属性
   ui.primaryRow = function (label, action, extra) {
     var attrs = { type: 'button', class: 'primary', 'data-primary': true, text: label, disabled: !action, onclick: function () { ui.run(action); } };
     Object.keys(extra || {}).forEach(function (k) { attrs[k] = extra[k]; });
     return el('div', { class: 'actions' }, [el('button', attrs)]);
   };
 
-  // 見本と ?screen= の作り方（T-205 の screen-meeting.js の at・openAt・presetAt を、T-206 でここに移した）。
+  // 見本と ?screen= の作り方。
   // ui.at(phase, year)：ui.drive に渡す「その phase の、その年に着いた」の条件
   ui.at = function (phase, year) {
     return function (v, s) {
@@ -280,7 +224,7 @@
   // ---- 状態（エンジンを呼ぶだけ） ----
 
   // 新しいゲームを作ったときに呼ぶ関数（画面の中だけの選択を捨てるため。宿題 H-036 の (1)）。
-  // 画面のファイルが ui.onNewGame(fn) で登録し、ui.newGame が state を作ったあとに登録の順に呼ぶ。T-208 で足した（offer・announce などが使う）
+  // 画面のファイルが ui.onNewGame(fn) で登録し、ui.newGame が state を作ったあとに登録の順に呼ぶ。T-208 で足した
   var newGameHooks = [];
   ui.onNewGame = function (fn) {
     newGameHooks.push(fn);
@@ -434,8 +378,23 @@
     return { state: state || null, prev: prev || null, years: !!n.years, rating: !!n.rating };
   };
 
+  // 見本だけの下ごしらえ（T-803）：fn のあいだ、本番に入るたびに目標を EASY_TARGET（%）へ下げる。いまは抽選の上乗せがつながっていないので、ふつうに進めると
+  // どのシードでも2年続けて届かず、2年目で更迭になる。目標に届いた年・3年目・勇退の見本は、これで作る（判定はエンジンのまま）。
+  // T-806 で上乗せがつながって目標に届く年が出るようになったら外す。遊んでいる道では使わない
+  var EASY_TARGET = 10;
+  var easy = false;
+  ui.withEasyTarget = function (fn) {
+    easy = true;
+    try {
+      return fn();
+    } finally {
+      easy = false;
+    }
+  };
+
   // 見本で使う1歩：year は actions() の advance、ほかは pick(state, actions()) が返した操作（null なら Dopa.sim.decide）
   function autoStep(pick) {
+    if (easy && app.state.phase === 'show') app.state = Object.assign({}, app.state, { target: EASY_TARGET });
     var s = app.state;
     var a = s.phase === 'year' ? Dopa.engine.actions(s)[0] : (pick && pick(s, Dopa.engine.actions(s))) || Dopa.sim.decide(s, PRESET_POLICY);
     ui.act(a);

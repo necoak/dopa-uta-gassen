@@ -1,5 +1,5 @@
 // 画面 year の自己テスト（T-203。UC1）。検査用の1枚 dist/index.test.html にだけ入る。
-// T-607：年をまたいだ知らせ・好調の知らせを止めない形の項目と、知らせだけの画面（ui.notice。budget・news、T-620 から offer・show・cut）の全画面の項目（いちばん下）。
+// T-607：年をまたいだ知らせの項目と、知らせだけの画面（ui.notice。本番の全員のあと）の全画面の項目（いちばん下）。
 // ui.bottomButtons は src/ui/selftest-title.js にある（order.json でこのファイルより前）。
 (function () {
   'use strict';
@@ -42,7 +42,7 @@
   function rowsOf(ctx) {
     return ctx.root.querySelectorAll('.feed [data-kind]');
   }
-  ui.registerSelfTest('年の進行：年表に流れるのは view.feed の major の行だけで、数・並び・全文・増減が同じ。月の見出しの「ほか○件」が minorCount と同じ（0なら出ない）', function (ctx) {
+  ui.registerSelfTest('年の進行：年表に流れるのは view.feed の major の行だけで、数・並び・全文が同じ。月の見出しの「ほか○件」が minorCount と同じ（0なら出ない）', function (ctx) {
     var want = major();
     var rows = rowsOf(ctx);
     if (rows.length !== want.length) return '年表が ' + rows.length + ' 行（major は ' + want.length + ' 行）';
@@ -56,31 +56,26 @@
         if (f.minorCount ? !m || m.textContent !== 'ほか' + f.minorCount + '件' : !!m) return f.text + ' の「ほか○件」が ' + (m && m.textContent) + '（minorCount ' + f.minorCount + '）';
         continue;
       }
-      var d = n.querySelector('.delta');
       if (n.querySelector('.feed-text').textContent !== f.text) return (i + 1) + '行目の全文が違う';
-      if ((d ? d.textContent : null) !== (f.delta === null ? null : ui.fmt.delta(f.delta))) return (i + 1) + '行目の増減が ' + (d && d.textContent);
     }
     return { ok: true, detail: '主な話 ' + want.length + '／' + view().feed.length + '行' };
   }, { screen: 'year' });
 
-  ui.registerSelfTest('年の進行：いちばん長くなる行（ケチ進行の一覧・取り消し・調整費）も、短い形が切れず、一覧は出ない', function (ctx) {
+  ui.registerSelfTest('年の進行：いちばん長くなる行（いちばん長い名前の歌手の勢い・トラブル、年の始めの行）も、短い形が切れない', function (ctx) {
     if (ctx.params && ctx.params.preset) return { ok: true, detail: '見本では見ない' };
     var app = ui.app;
     var keep = app.state;
-    var F = Dopa.config.feedTexts;
+    var C = Dopa.config;
     var fill = Dopa.calendar.fill;
-    var names = keep.singers.map(function (s) { return s.name; }).sort(function (a, b) { return b.length - a.length; });
-    var hosts = Dopa.config.plan.hosts;
-    var list = [fill(Dopa.config.cut.texts.host, { from: hosts[0].name, to: hosts[hosts.length - 1].name }), fill(Dopa.config.cut.texts.singer, { from: names[0], to: names[1] })].join(F.listSeparator);
-    var texts = [
-      fill(F.cut, { count: 2, list: list }),
-      fill(F.bookingReleased, { name: names[0], penalty: 1.3, rest: 2.5 }),
-      fill(F.orderAdjusted, { count: 8, amount: 10.4, tori: names[0], ootori: names[1] }),
-      fill(F.plan, { theme: Dopa.config.plan.themes[0].name, host: hosts[0].name }),
-    ];
+    var long = function (list) { return list.sort(function (x, y) { return y.length - x.length; })[0]; };
+    var name = long(keep.singers.map(function (s) { return s.name; }));
+    var texts = C.momentumKinds.map(function (k) { return ['singer', fill(k.text, { name: name, field: C.ambient.fieldLabels[k.field], before: 48, after: 50 })]; }).concat([
+      ['trouble', name + 'に' + long(C.trouble.kinds.light.map(function (k) { return k.label; })) + 'の報道'],
+      ['event', fill(C.feedTexts.yearAir, { air: long(C.plan.airs.map(function (x) { return x.label; })), rival: long(C.show.rivals.map(function (x) { return x.ura.label; })) })],
+    ]);
     var bad = null;
     try {
-      app.state = Object.assign({}, keep, { feed: texts.map(function (t) { return Dopa.calendar.feedItem(keep.day, 'money', t, -10.4); }) });
+      app.state = Object.assign({}, keep, { feed: texts.map(function (t) { return Dopa.calendar.feedItem(keep.day, t[0], t[1], { major: true }); }) });
       ui.show('year');
       var rows = ctx.root.querySelectorAll('.feed-line');
       if (rows.length !== texts.length) bad = '行が ' + rows.length;
@@ -198,7 +193,7 @@
     return bad || { ok: true, detail: '増えた行 ' + MORE };
   }, { screen: 'year' });
 
-  var LONG_STORY = 'この先は全文でだけ読める字。約束の中身や、上がった数字のわけが続く';
+  var LONG_STORY = 'この先は全文でだけ読める字。上がった数字のわけが続く';
   // D-101 (2)：真ん中・いちばん下まで送って、読んでいた行か、見えている月の見出しを押すと、読んでいた行の全文が箱の中に見える。同じ点をもう一度押しても同じ
   ui.registerSelfTest('年の進行：年表を送って読んでいるとき、行でも月の見出しでも、押すと読んでいた行の全文が箱の中に見える（いちばん下でも）', function (ctx) {
     if (ctx.params.preset !== 'daily' && ctx.params.preset !== 'full') return { ok: true, detail: '年表の長い見本（daily・full）で見る' };
@@ -242,14 +237,14 @@
     return bad || { ok: true, detail: '押した所 ' + taps };
   }, { screen: 'year' });
 
-  // 方針：箱の字をつなぐと view.policy.line と同じ（区切りの記号は箱の形にする）。約束は、まだ果たしていないものだけが行で出る
+  // 方針：箱の字をつなぐと view.policy.line と同じ（区切りの記号は箱の形にする）。企画が決まっていない年は、目標のほかを「まだ」の文にする
   function plainLine(t) {
     return t.replace(/[｜：（）\s]/g, '');
   }
   function boxText(root) {
     return Array.prototype.map.call(root.querySelectorAll('[data-policy]'), function (n) { return n.textContent; }).join('');
   }
-  ui.registerSelfTest('年の進行：今年の方針の字が view.policy.line と同じで、切れずに見える。約束は残っているものだけが行で出る', function (ctx) {
+  ui.registerSelfTest('年の進行：今年の方針の字が view.policy.line と同じで、切れずに見える', function (ctx) {
     var v = view();
     var box = ctx.root.querySelector('.pl-box');
     if (!shown(box)) return '方針の箱がない';
@@ -260,34 +255,9 @@
     // 今年の空気：4月1日からいつも。色と絵のキーと字が view.air のまま
     var air = box.querySelector('.as');
     if (!shown(air) || air.getAttribute('data-air') !== v.air.key || air.querySelector('.as-name').textContent !== v.air.label || !air.querySelector('svg')) return '今年の空気の1行が view.air と違う';
-    if (ctx.params && ctx.params.preset === 'air' && (v.year !== 2 || !v.policy.theme)) return '見本 air が2年目の企画会議のあとでない';
-    var open = v.policy.binds.filter(function (b) {
-      if (b.key === 'castCount') return b.count < b.value;
-      return b.key === 'nominate' && !b.off && !v.singers.filter(function (s) { return s.id === b.singerId; })[0].booked;
-    });
-    var chip = box.querySelector('.pl-bind');
-    if (!!chip !== v.policy.binds.length > 0 || (chip && chip.textContent !== (open.length ? '約束 まだ' : '約束 ✓'))) return '約束の札が「' + (chip && chip.textContent) + '」（残り ' + open.length + '）';
-    var noms = box.querySelectorAll('[data-bind="nominate"]').length;
-    var casts = box.querySelectorAll('[data-sponsor-of]').length;
-    if (noms + casts !== open.length) return '約束の行が ' + (noms + casts) + '（残りは ' + open.length + '）';
-    return { ok: true, detail: (chip ? chip.textContent : '約束なし') + '・残り ' + open.length };
+    if (ctx.params && ctx.params.preset === 'air' && v.year !== 2) return '見本 air が2年目でない';
+    return { ok: true, detail: boxText(box) };
   }, { screen: 'year' });
-
-  // 演出の発注・曲順の見出しの1行
-  ['stage', 'order'].forEach(function (z) {
-    ui.registerSelfTest(z + '：見出しに今年の方針があり、字が view.policy.line と同じ。企画の名前が切れずに見える', function (ctx) {
-      var v = view();
-      var head = ctx.root.querySelector('.ev-head');
-      var want = v.policy.line;
-      if (!head || plainLine(boxText(head)) !== plainLine(want)) return '「' + (head && boxText(head)) + '」（view は「' + want + '」）';
-      var t = head.querySelector('[data-policy="theme"]');
-      var r = t.getBoundingClientRect();
-      if (!shown(t) || r.right > window.innerWidth || r.left < 0) return '企画の名前が見えない';
-      var line = head.querySelector('.ev-head > .pl-line');
-      if (line && line.scrollWidth > line.clientWidth + 1) return '方針の行が切れている';
-      return { ok: true, detail: boxText(head) };
-    }, { screen: z });
-  });
 
   ui.registerSelfTest('年の進行：勢いのある歌手の顔と名前が view.hot と同じ。日ごとの予定がある日は、今日のことが次の予定の箱に出る', function (ctx) {
     var v = view();
@@ -388,13 +358,13 @@
 
   // ---- T-406：イベントの知らせ・音の切りかえ（docs/backlog.md「T-406 の完了条件」6） ----
 
-  var FLASH_PRESETS = ['flash', 'alarm', 'scandal', 'guest', 'boom']; // 知らせが出ている見本（T-503 で scandal・guest、T-607 で boom を足した）
+  var FLASH_PRESETS = ['flash']; // 知らせが出ている見本
   function flatText(node) {
     return node ? node.textContent.replace(/[\u200b\u00ad]/g, '') : null;
   }
 
   // T-503 の完了条件3（H-051 (7)）：知らせの見本で、出ている知らせの名前と中身が、出どころ（ui.yearRun.state().flash）と、その view の
-  // 値（不祥事は news.kindLabel・headline、急な話は guest.name・what、降板は trouble.kindLabel、予定のイベントは config のラベル）と同じ字
+  // 値（予定のイベントは config のラベル）と同じ字
   ui.registerSelfTest('年の進行：知らせの見本の名前と中身が、出どころ（yearRun.state().flash）と view の字と同じ', function (ctx) {
     var preset = ctx.params && ctx.params.preset;
     if (FLASH_PRESETS.indexOf(preset) < 0) return { ok: true, detail: '知らせの見本でない（見ない）' };
@@ -406,12 +376,7 @@
     if (name !== f.name) return '名前「' + name + '」が出どころ「' + f.name + '」と違う';
     if (box.getAttribute('data-flash') !== f.kind || box.getAttribute('data-flash-key') !== f.key) return '色・キーが出どころ（' + f.kind + '・' + f.key + '）と違う';
     var v = view();
-    var want = null;
-    if (preset === 'scandal') want = { kind: 'alarm', key: 'news', name: v.news && v.news.kindLabel, sub: v.news && v.news.headline };
-    else if (preset === 'guest') want = { kind: 'event', key: 'guest', name: v.guest && v.guest.name, sub: v.guest && v.guest.what };
-    else if (preset === 'boom') want = { kind: 'event', key: 'news', name: v.news && v.news.kindLabel, sub: v.news && v.news.headline };
-    else if (preset === 'alarm') want = { kind: 'alarm', key: 'trouble', name: v.trouble && v.trouble.kindLabel, sub: null };
-    else want = { kind: 'event', key: 'budget', name: (Dopa.config.events.filter(function (e) { return e.key === 'budget'; })[0] || {}).label, sub: v.date.label };
+    var want = { kind: 'event', key: 'show', name: (Dopa.config.events.filter(function (e) { return e.key === 'show'; })[0] || {}).label, sub: v.date.label };
     if (f.kind !== want.kind || f.key !== want.key) return '見本 ' + preset + ' の知らせが ' + f.kind + '・' + f.key + '（期待 ' + want.kind + '・' + want.key + '）';
     if (!want.name || name !== want.name) return '名前「' + name + '」が view の「' + want.name + '」と違う';
     if (want.sub !== null && sub !== want.sub) return '中身「' + sub + '」が view の「' + want.sub + '」と違う';
@@ -420,7 +385,7 @@
 
   // 知らせが出ているのは、年の進行の advance でイベントが開いたあと（phase が year でない）だけ。
   // 予定のイベントの知らせ（flash:event）の名前は、その phase の画面の名前と同じ（config.events のラベル）。
-  // 勝手に起きたものは view から（降板・不祥事は赤い知らせ）。見本 flash は予算会議、見本 alarm はその日に勝手に起きた降板
+  // 見本 flash は本番
   ui.registerSelfTest('年の進行：イベントの知らせの名前と色が、開いたイベントの view と合う', function (ctx) {
     var st = ui.app.state;
     var boxes = ctx.root.querySelectorAll('.y-flash');
@@ -428,102 +393,20 @@
     if (st.phase === 'year') return (boxes.length === 0 && FLASH_PRESETS.indexOf(preset) < 0) || 'phase year なのに知らせが出ている（' + boxes.length + '個）';
     if (boxes.length !== 1) return 'phase ' + st.phase + ' なのに知らせが ' + boxes.length + '個';
     var box = boxes[0];
-    var v = view();
     var kind = box.getAttribute('data-flash');
     var name = (box.querySelector('.y-flash-name') || {}).textContent;
-    var sub = (box.querySelector('.y-flash-sub') || {}).textContent || '';
     if (box.getAttribute('data-flash-key') !== st.phase) return '知らせのキー ' + box.getAttribute('data-flash-key') + '（phase ' + st.phase + '）';
     var opened = null;
     (ui.app.events || []).forEach(function (e) { if (e.type === 'eventOpened') opened = e; });
-    var want;
     var wantKind = 'event';
-    if (opened && opened.random) {
-      if (st.phase === 'trouble') {
-        wantKind = 'alarm';
-        want = v.trouble.kindLabel;
-        var who = v.singers.filter(function (x) { return x.id === v.trouble.singerId; })[0];
-        if (!who || sub.indexOf(who.name) < 0) return '降板の知らせに歌手の名前がない（' + sub + '）';
-        if (opened.detail.singerId !== v.trouble.singerId) return 'eventOpened の歌手と view.trouble の歌手が違う';
-      } else if (st.phase === 'news') {
-        wantKind = v.news.kind === 'scandal' ? 'alarm' : 'event';
-        want = v.news.kindLabel;
-        if (sub !== v.news.headline) return 'ニュースの知らせの文が view.news.headline と違う';
-      } else if (st.phase === 'guest') {
-        want = v.guest.name;
-      } else return '知らせの出ない勝手なイベント ' + st.phase;
-      if (opened.key !== st.phase || opened.day !== st.day) return 'その日に開いた eventOpened でない（' + opened.key + '・' + opened.day + '日）';
-    } else {
-      if (opened && (opened.key !== st.phase || opened.random)) return 'eventOpened が予定のイベントでない';
-      var ev = Dopa.config.events.filter(function (e) { return e.key === st.phase; })[0];
-      want = ev && ev.label;
-    }
+    if (opened && (opened.key !== st.phase || opened.random)) return 'eventOpened が予定のイベントでない';
+    var ev = Dopa.config.events.filter(function (e) { return e.key === st.phase; })[0];
+    var want = ev && ev.label;
     if (kind !== wantKind) return '知らせの色 ' + kind + '（期待 ' + wantKind + '）';
     if (name !== want) return '知らせの名前「' + name + '」（期待「' + want + '」）';
-    if (preset === 'flash' && (st.phase !== 'budget' || kind !== 'event')) return '見本 flash が予算会議の知らせでない';
-    if (preset === 'alarm' && (st.phase !== 'trouble' || kind !== 'alarm' || !opened || !opened.random)) return '見本 alarm が勝手に起きた降板の赤い知らせでない';
-    if (preset === 'scandal' && (st.phase !== 'news' || v.news.kind !== 'scandal' || kind !== 'alarm' || !opened || !opened.random)) return '見本 scandal が勝手に起きた不祥事の赤い知らせでない';
-    if (preset === 'guest' && (st.phase !== 'guest' || kind !== 'event' || !opened || !opened.random)) return '見本 guest が急な話の知らせでない';
+    if (preset === 'flash' && st.phase !== 'show') return '見本 flash が本番の知らせでない';
     if (box.hasAttribute('data-primary') || box.hasAttribute('data-confirm')) return '知らせが主ボタンか2回押し';
     return { ok: true, detail: kind + '「' + name + '」' };
-  }, { screen: 'year' });
-
-  // T-607（PO の判断 (12)）：スポンサーの好調（view の notice.only）は、ニュースの画面へ移らない知らせだけの知らせ（hold）。
-  // 知らせの増える額が view.news.delta と同じ字。好調でない知らせ（予定のイベント・不祥事・急な話・降板）は hold でない（その画面へ移って止める）
-  ui.registerSelfTest('年の進行：好調の知らせは止めない形（hold）で、増える額が view と同じ。ほかの知らせは hold でない', function (ctx) {
-    var f = ui.yearRun.state().flash;
-    var box = ctx.root.querySelector('.y-flash');
-    if (!f || !box) return (ctx.params && ctx.params.preset === 'boom') ? '見本 boom なのに知らせがない' : { ok: true, detail: '知らせなし' };
-    var st = ui.app.state;
-    var n = ui.notice.of(st);
-    var want = !!n && st.phase === 'news' && f.key === 'news';
-    if (f.hold !== want || box.hasAttribute('data-flash-hold') !== want) return 'hold ' + f.hold + '（期待 ' + want + '。phase ' + st.phase + '・notice ' + JSON.stringify(Dopa.engine.view(st).notice) + '）';
-    if (ctx.params && ctx.params.preset === 'boom' && !want) return '見本 boom が知らせだけの知らせでない';
-    if (!want) return { ok: true, detail: f.key + '（hold でない）' };
-    var v = view();
-    var d = box.querySelector('.y-flash-delta .delta');
-    if (!d || d.textContent !== ui.fmt.delta(v.news.delta)) return '増える額「' + (d && d.textContent) + '」が ' + ui.fmt.delta(v.news.delta) + ' と違う';
-    if (v.news.kind !== 'boom') return '知らせだけの知らせが好調でない（' + v.news.kind + '）';
-    return { ok: true, detail: '好調 ' + d.textContent + '（' + n.holdSec + '秒で戻る）' };
-  }, { screen: 'year' });
-
-  // T-607：知らせだけの知らせ（hold）を押すと、ニュースの画面へ移らずに proceed を出して年の進行のまま（時刻を使わない。FX6）。
-  // state が actions() の proceed を出したものと JSON で同じ。確かめたら state と知らせ（止めた静止画）を戻して描き直す。
-  // H-065 (1)（T-702）：知らせが出た直後（ui.notice.tapGuardMs より前）のタップでは、知らせも地も閉じない
-  ui.registerSelfTest('年の進行：好調の知らせを押すと、ニュースの画面へ移らずに proceed で年の進行が続く', function (ctx) {
-    var f = ui.yearRun.state().flash;
-    if (!f || !f.hold) return { ok: true, detail: '知らせだけの知らせでない（見ない）' };
-    var saved = ui.app.state;
-    var savedEvents = ui.app.events;
-    var want = JSON.stringify(Dopa.engine.apply(saved, ui.findAction('proceed')).state);
-    var got;
-    var screen;
-    var veil;
-    var early = [];
-    var guard = ui.notice.tapGuardMs;
-    try {
-      ['.y-flash', '.y-flash-veil'].forEach(function (sel) {
-        tapAt(ctx.root.querySelector(sel), ui.yearRun.state().flash.shownAt + guard - 1);
-        if (ui.app.state !== saved || !ctx.root.querySelector('.y-flash')) early.push(sel);
-      });
-      if (early.length) return '知らせが出た直後（' + (guard - 1) + 'ms）のタップで閉じた：' + early.join('・');
-      tapAt(ctx.root.querySelector('.y-flash'), ui.yearRun.state().flash.shownAt + guard);
-      got = ui.app.state;
-      screen = ctx.root.getAttribute('data-screen');
-      ui.app.state = saved;
-      ui.app.events = savedEvents;
-      ui.yearRun.freeze(Dopa.engine.view(saved), savedEvents);
-      tapAt(ctx.root.querySelector('.y-flash-veil'), ui.yearRun.state().flash.shownAt + guard); // 地を押しても同じ
-      veil = JSON.stringify(ui.app.state) === want && ctx.root.getAttribute('data-screen') === 'year';
-    } finally {
-      ui.app.state = saved;
-      ui.app.events = savedEvents;
-      ui.yearRun.freeze(Dopa.engine.view(saved), savedEvents);
-    }
-    if (JSON.stringify(got) !== want) return '押したあとの state が proceed を出したものと違う';
-    if (screen !== 'year' || got.phase !== 'year') return '押したあと画面 ' + screen + '（phase ' + got.phase + '）';
-    if (!veil) return '地を押しても年の進行に戻らない';
-    if (!ui.yearRun.state().flash || !ui.yearRun.state().flash.hold) return '戻したあとに知らせがない';
-    return { ok: true, detail: '知らせを押す・地を押す → year のまま（phase year）。出た直後の ' + guard + 'ms は閉じない' };
   }, { screen: 'year' });
 
   ui.registerSelfTest('年の進行：音の切りかえ（data-sound）が ui.sound.on() と合い、主ボタンでも2回押しでもない', function (ctx) {
@@ -561,13 +444,11 @@
   }, { screen: 'year' });
 
   // ---- 知らせだけの画面（T-607。ui.notice。src/ui/fx.js。企画書15.3、docs/api.md 11.3 (r2)） ----
-  // 画面を絞らずに登録する（全画面で動く。止める知らせ＝打診・本番・ケチ進行・不祥事などに目印が付かないことも見る）。
+  // 画面を絞らずに登録する（全画面で動く。知らせだけでない画面に目印が付かないことも見る）。
   // 全画面に共通の11項目（src/ui/selftest.js。tests/static/guards.test.js が数を見張る）には入れず、年の進行の自己テストのファイルに置いた
 
-  // 目印（.screen[data-notice="hold"]）と「まもなく年の進行へ戻る」（本番の全員のあとは「まもなく結果へ進む」）の1行は、view の
-  // notice.only が true で、phase が ui.notice.phases にあり、リールが止まっている画面にだけ付く。T-620 で phases に offer（打診のそろった
-  // あと）・show（本番の全員のあと）・cut（ケチ進行で0以上に戻ったあと）を足した。notice が null の画面（打診のそろう前・本番の途中・
-  // ケチ進行の0を割っているあいだ・不祥事・急な話・降板・結果など）には付かず、主ボタンで止まる。
+  // 目印（.screen[data-notice="hold"]）と「まもなく結果へ進む」の1行は、view の notice.only が true で、phase が ui.notice.phases にあり、
+  // リールが止まっている画面（本番の全員のあと）にだけ付く。notice が null の画面（本番の途中・結果など）には付かず、主ボタンで止まる。
   // 待つミリ秒は view の notice.holdSec を ui.pace.wait にしたもの。見本と ?screen=（演出を動かさない）ではタイマーを入れない（FX6）
   ui.registerSelfTest('知らせだけの画面の目印が view の notice と合い、止める知らせには付かない', function (ctx) {
     if (!ui.notice || !ui.app.state) return { ok: true, detail: 'state なし（見ない）' };
@@ -582,7 +463,7 @@
     var hints = ctx.root.querySelectorAll('[data-notice-hint]').length;
     var st = ui.notice.state();
     if (marked !== want) return '目印 ' + marked + '（期待 ' + want + '。notice ' + JSON.stringify(n) + '・phase ' + ui.app.state.phase + '）';
-    if (hints !== (want ? 1 : 0)) return '「まもなく年の進行へ戻る」の行が ' + hints + '個';
+    if (hints !== (want ? 1 : 0)) return '「まもなく結果へ進む」の行が ' + hints + '個';
     if (want && ctx.root.querySelector('[data-notice-hint] .nt-text').textContent !== ui.notice.text(ui.app.state.phase)) return '1行の字が phase（' + ui.app.state.phase + '）の文と違う';
     if (!want) {
       if (st) return '知らせだけの画面でないのに待ちがある（' + JSON.stringify(st) + '）';
@@ -596,13 +477,13 @@
     if (Number(screen.getAttribute('data-notice-ms')) !== ms || !st || st.ms !== ms) return '待つミリ秒 ' + screen.getAttribute('data-notice-ms') + '（期待 ' + ms + '）';
     if (st.ticking !== ui.motion.active()) return 'タイマー ' + st.ticking + '（演出を動かす ' + ui.motion.active() + '）';
     var p = ctx.root.querySelector('[data-primary]');
-    if (!p || p.disabled) return '主ボタン（押せばすぐ戻る）が押せない';
-    return { ok: true, detail: ui.app.state.phase + '：' + ms + 'ms で戻る（タイマー ' + st.ticking + '）' };
+    if (!p || p.disabled) return '主ボタン（押せばすぐ進む）が押せない';
+    return { ok: true, detail: ui.app.state.phase + '：' + ms + 'ms で進む（タイマー ' + st.ticking + '）' };
   });
 
   // 主ボタンを押さなくても proceed が出る仕組み（時刻を使わない形。FX6）：タイマーが呼ぶ ui.notice.fire() と、画面の地を押したとき、
-  // それぞれ phase に合う画面（年の進行）へ移り、state が actions() の proceed を出したものと JSON で同じ。確かめたら state を戻して描き直す
-  ui.registerSelfTest('知らせだけの画面は、主ボタンを押さなくても proceed で年の進行へ戻る（タイマーの関数と画面を押す）', function (ctx) {
+  // それぞれ phase に合う画面（結果）へ移り、state が actions() の proceed を出したものと JSON で同じ。確かめたら state を戻して描き直す
+  ui.registerSelfTest('知らせだけの画面は、主ボタンを押さなくても proceed で次へ進む（タイマーの関数と画面を押す）', function (ctx) {
     if (!ui.notice || !ui.notice.state()) return { ok: true, detail: '知らせだけの画面でない（見ない）' };
     var screenName = ctx.root.getAttribute('data-screen');
     var saved = ui.app.state;
@@ -748,99 +629,6 @@
     put();
     ui.show('year');
     return bad.length ? bad.join('、') : { ok: true, detail: guard + 'ms までは効かない' };
-  }, { screen: 'year' });
-
-  // ---- T-712：年の途中の知らせ（引退宣言・打診の前の活動自粛）と、履歴の目立つ行 ----
-  // いまの state の直前の advance（ui.app.events）に知らせのイベントがあれば箱があり、中身（種類・歌手・字）が合う。なければ箱はない
-  var MID_WORDS = { last: 'この番組がラストステージになる', away: 'ほかの場で最後を迎える。声がけ料は戻る', free: '最後の舞台は未定。打診で頼める', suspend: '今年は出られない。空いた枠は打診で埋める', lost: '今年は出られない。声がけ料は戻らない。空いた枠は打診で埋める' };
-  function midWant() {
-    return (ui.app.events || []).filter(function (e) { return e.type === 'retireAnnounced' || e.type === 'sponsorBroken' || (e.type === 'suspended' && e.before); });
-  }
-  function midProblem(root, want) {
-    var items = root.querySelectorAll('.y-mid [data-mid-kind]');
-    if (items.length !== want.length) return '知らせが ' + items.length + '件（イベントは ' + want.length + '件）';
-    for (var i = 0; i < want.length; i++) {
-      var e = want[i];
-      if (e.type === 'sponsorBroken') { // T-714：撤退（社の名前・減った額・守れなかった約束）
-        if (items[i].getAttribute('data-mid-sponsor') !== e.sponsorId || items[i].querySelector('.y-mid-label').textContent !== '撤退') return '撤退の知らせが違う';
-        if (items[i].querySelector('.y-mid-name').textContent !== e.name || items[i].querySelector('.delta').textContent !== ui.fmt.delta(-e.amount) || items[i].querySelector('.y-mid-text').textContent.indexOf(e.text) < 0) return '「' + items[i].textContent + '」';
-        continue;
-      }
-      var s = view().singers.filter(function (x) { return x.id === e.singerId; })[0];
-      var word = e.type === 'suspended' ? (e.booked ? MID_WORDS.lost : MID_WORDS.suspend) : e.lastStage ? MID_WORDS.last : e.away ? MID_WORDS.away : MID_WORDS.free;
-      if (items[i].getAttribute('data-mid-singer') !== e.singerId || flatText(items[i].querySelector('.y-mid-name')) !== s.name) return '歌手が違う';
-      if (items[i].querySelector('.y-mid-label').textContent !== (e.type === 'suspended' ? '活動自粛' : '引退宣言')) return '種類の字が違う';
-      if (flatText(items[i].querySelector('.y-mid-text')) !== word) return '「' + flatText(items[i].querySelector('.y-mid-text')) + '」（「' + word + '」のはず）';
-      var tag = items[i].querySelector('.stag');
-      if (!tag || tag.getAttribute('data-sid') !== s.id) return '歌手の印がない';
-    }
-    return null;
-  }
-  ui.registerSelfTest('年の進行：引退宣言・打診の前の活動自粛・スポンサーの撤退の知らせの箱が、イベントと同じ相手・同じ中身（見本 retire・suspend・broken）', function (ctx) {
-    var preset = ctx.params && ctx.params.preset;
-    var mine = preset === 'retire' || preset === 'suspend' || preset === 'broken';
-    var box = ctx.root.querySelector('.y-mid');
-    if (!mine) return !box || '知らせの見本でないのに箱が出ている';
-    var want = midWant();
-    if (want.length !== 1 || want[0].type !== { retire: 'retireAnnounced', suspend: 'suspended', broken: 'sponsorBroken' }[preset]) return '見本 ' + preset + ' のイベントが違う';
-    var bad = midProblem(ctx.root, want);
-    if (bad) return bad;
-    if (ctx.root.querySelector('.y-flash')) return 'イベントの知らせと重なっている';
-    var r = box.getBoundingClientRect();
-    var b = ctx.root.querySelector('.actions').getBoundingClientRect();
-    if (r.top < 0 || r.bottom > b.top) return '箱が全部は見えない';
-    return { ok: true, detail: 'seed ' + ui.app.seed + '・' + view().year + '年目・' + (want[0].singerId || want[0].sponsorId) };
-  }, { screen: 'year' });
-
-  // 止めない：進める状態で描くとタイマーが入り、待ちは知らせの秒数より短くない。出た直後のタップでは閉じず、そのあとのタップで閉じて進みが続く
-  ui.registerSelfTest('年の進行：年の途中の知らせは進みを止めず、知らせの秒数まで待つ。出た直後のタップでは閉じず、そのあとは1回で閉じる', function (ctx) {
-    var preset = ctx.params && ctx.params.preset;
-    if (preset !== 'retire' && preset !== 'suspend' && preset !== 'broken') return { ok: true, detail: '知らせの見本でない（見ない）' };
-    if (!ui.still) return { ok: true, detail: '遊んでいるとき（見ない）' };
-    var state = JSON.stringify(ui.app.state);
-    var t = Dopa.config.timing;
-    var want = ui.pace.wait(Math.max(t[view().period.key], t.noticeHold));
-    try {
-      ui.pace.reset(false);
-      ui.show('year');
-      var s = ui.yearRun.state();
-      if (s.paused || !s.ticking || s.wait !== want) return '止まっているか、待ちが ' + s.wait + 'ms（期待 ' + want + 'ms）';
-      tapAt(ctx.root.querySelector('.y-mid'), s.mid.shownAt + ui.notice.tapGuardMs - 1);
-      if (!ctx.root.querySelector('.y-mid')) return '出た直後のタップで閉じた';
-      tapAt(ctx.root.querySelector('.y-mid'), s.mid.shownAt + ui.notice.tapGuardMs);
-      if (ctx.root.querySelector('.y-mid')) return 'タップで閉じない';
-      s = ui.yearRun.state();
-      if (!s.ticking || s.paused || s.wait !== ui.pace.wait(t[view().period.key])) return '閉じたあと、ふつうの待ちで進まない';
-      if (JSON.stringify(ui.app.state) !== state) return '知らせの開け閉めで state が変わった';
-    } finally {
-      // 見本をもう一度作って元に戻す（箱は画面の中だけの状態なので）
-      ui.yearRun.remid(preset);
-    }
-    return ctx.root.querySelector('.y-mid') ? { ok: true, detail: '止めずに ' + want + 'ms 待つ' } : '見本に戻らない';
-  }, { screen: 'year' });
-
-  // 回440-1：箱が2つでも「まもなく消える・タップで閉じる」が1回出て、全部見える。声がけした歌手の活動自粛には「声がけ料は戻らない」がある
-  ui.registerSelfTest('年の進行：知らせが2つでも「まもなく消える・タップで閉じる」が1回出て、箱が全部見える', function (ctx) {
-    var preset = ctx.params && ctx.params.preset;
-    if (preset !== 'retire' && preset !== 'suspend') return { ok: true, detail: '知らせの見本でない（見ない）' };
-    var saved = ui.app.events;
-    var e = midWant()[0];
-    var other = view().singers.filter(function (x) { return x.id !== e.singerId; })[0];
-    var look = function (n) {
-      var box = ctx.root.querySelector('.y-mid');
-      if (box.querySelectorAll('.y-mid-item').length !== n) return '知らせが ' + n + 'つでない';
-      if (box.innerText.split('まもなく消える・タップで閉じる').length !== 2) return n + 'つのとき、閉じ方の1行が1回でない';
-      return box.getBoundingClientRect().bottom <= ctx.root.querySelector('.actions').getBoundingClientRect().top ? null : n + 'つのとき、箱が全部は見えない';
-    };
-    try {
-      var bad = look(1);
-      ui.app.events = [{ type: 'suspended', before: true, booked: true, singerId: other.id }, { type: 'suspended', before: true, booked: true, singerId: e.singerId }];
-      ui.yearRun.remid();
-      return bad || look(2) || midProblem(ctx.root, midWant()) || { ok: true, detail: '1つ・2つ' };
-    } finally {
-      ui.app.events = saved;
-      ui.yearRun.remid();
-    }
   }, { screen: 'year' });
 
   ui.registerSelfTest('年の進行：年表で目立つのは view.feed の alert の行だけ（地の色と「!」の印）', function (ctx) {

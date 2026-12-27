@@ -1,6 +1,6 @@
 /* 画面 result・ending（結果・終わりの結果カード。T-210）。
-   result は1画面に収め、記録（組の勝ち負け・他局・お金・ケチ進行・スポンサー・翌年）だけを .scroll の箱で縦に送る（UC4）。
-   組の色は cast.css・show.css と同じ（朱組 #c45a48、銀組 #6b7f96）。 */
+   result は1画面に収め、記録（これまでの企画・組の勝ち負け・他局）だけを .scroll の箱で縦に送る（UC4）。
+   組の色は show.css と同じ（朱組 #c45a48、銀組 #6b7f96）。 */
 
 /* ---- 共通の見出し ---- */
 .rs-head {
@@ -309,8 +309,7 @@
   font-size: var(--fs-label);
   font-variant-numeric: tabular-nums;
 }
-.rs-lines,
-.rs-cuts {
+.rs-lines {
   list-style: none;
   margin: 0;
   padding: 0;
@@ -324,47 +323,6 @@
   font-size: var(--fs-label);
   line-height: 1.5;
 }
-/* お金の使いみち（T-611）：「内訳」の行を押す高さにするので、ほかの行も同じ高さにそろえる（H-078） */
-.rs-block[data-block="spending"] > .rs-lines > .rs-line,
-.rs-group summary {
-  align-items: center;
-  min-height: var(--tap-min);
-}
-.rs-block[data-block="spending"] > .rs-lines > li:not(.is-total):not(:first-child) {
-  border-top: 1px solid var(--line);
-}
-.rs-block[data-block="spending"] > .rs-lines > .is-total {
-  margin-top: 0;
-  padding-top: 1px;
-}
-/* まとめの行：押すと内訳 */
-.rs-group summary {
-  cursor: pointer;
-  list-style: none;
-}
-.rs-group summary::-webkit-details-marker {
-  display: none;
-}
-.rs-group summary .rs-line-label {
-  flex: none;
-}
-.rs-more {
-  margin-right: auto;
-  padding: 0 8px;
-  border: 1px solid var(--line);
-  border-radius: 99px;
-  color: var(--accent);
-  font-size: var(--fs-min);
-}
-.rs-more::after {
-  content: " ▾";
-}
-.rs-group details[open] .rs-more::after {
-  content: " ▴";
-}
-.rs-group .rs-lines {
-  padding: 0 0 4px 12px;
-}
 .rs-line-label {
   flex: 1 1 auto;
   min-width: 0;
@@ -377,35 +335,12 @@
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
-.rs-line-value.ok {
-  color: var(--win);
-}
-.rs-line-value.ng,
-.rs-line-value.neg {
-  color: var(--lose);
-}
-.rs-line.is-us .rs-line-label,
-.rs-line.is-total .rs-line-label {
+.rs-line.is-us .rs-line-label {
   font-weight: 700;
 }
 .rs-line.is-top .rs-line-label {
   color: var(--lose);
 }
-.rs-line.is-total {
-  margin-top: 2px;
-  padding-top: 3px;
-  border-top: 1px solid var(--line);
-}
-.rs-cuts li {
-  font-size: var(--fs-label);
-  line-height: 1.45;
-  padding: 1px 0;
-  overflow-wrap: anywhere;
-}
-.rs-cuts li::before {
-  content: "・";
-}
-
 .result .actions .rs-retire {
   background: var(--canvas);
   border-color: var(--lose);
@@ -568,6 +503,9 @@
   border-radius: 10px;
   background: var(--bg);
 }
+.ed-stat:first-child {
+  grid-column: 1 / -1;
+}
 .ed-card.reason-retired .ed-stat {
   background: var(--canvas);
 }
@@ -599,49 +537,4 @@
 }
 .ed-team.team-draw {
   color: var(--ink-weak);
-}
-
-/* T-712：この番組で引退した歌手 */
-.rs-block[data-block='lastStage'] {
-  border-left: 4px solid #8a6510;
-  padding: 4px 8px;
-  background: #fdf6e6;
-}
-.rs-last {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-.rs-last li {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-  line-height: 28px;
-}
-.rs-last .stag {
-  flex: none;
-}
-.rs-last-name {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.rs-last-note {
-  margin-left: 8px;
-  color: #6b4a07;
-  font-size: var(--fs-min);
-}
-
-/* T-713：降りたスポンサーの行（名前の下に、破った約束） */
-.rs-line-both {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-.rs-line-note {
-  color: var(--ink-weak);
-  font-size: var(--fs-min);
-  line-height: 1.35;
 }

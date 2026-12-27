@@ -83,86 +83,21 @@
   background: #e4edf8;
   color: #1d4f8a;
 }
-/* 声がけの枠の札（T-709。7U1。ui.slotBadge）：前の「声」は声がけの印（字は枠の short だけ）。#1d6b43 と #ffffff は 6.5:1。
-   曲順・本番では、約束の枠どおりなら位置の札（show.css の .pos-chip.kept）が兼ね、動いた歌手の行だけ赤い札にする（T-711） */
-.sg-booked,
-.stag > .sg-booked {
-  flex: none;
-  height: 18px;
-  padding: 0 4px 0 0;
-  border: 1px solid #1d6b43;
-  border-radius: 4px;
-  background: #ffffff;
-  color: #1d6b43;
-  font-size: var(--fs-min);
-  font-weight: 700;
-  line-height: 16px;
-  white-space: nowrap;
-  overflow: hidden;
-}
-/* 今年の話題の札（T-710。ui.surgedChip）。#ffffff と #b5420a は 5.9:1 */
-.sg-surged {
-  flex: none;
-  height: 18px;
-  padding: 0 5px;
-  border-radius: 4px;
-  background: #b5420a;
-  color: #ffffff;
-  font-size: var(--fs-min);
-  font-weight: 700;
-  line-height: 18px;
-  white-space: nowrap;
-}
-/* 出演交渉の当たりの札（T-718。ui.hitChip）。#5e1510 と #ffd84d は 9:1 */
-.sg-hit {
-  flex: none;
-  height: 18px;
-  padding: 0 5px;
-  border-radius: 4px;
-  background: #ffd84d;
-  color: #5e1510;
-  font-size: var(--fs-min);
-  font-weight: 800;
-  font-variant-numeric: tabular-nums;
-  line-height: 18px;
-  white-space: nowrap;
-}
-/* 引退・活動自粛の札（T-712。ui.fateChip）：引退は黒い地に金の字（#33291a と #ffe08a は 11:1）、うわさは枠だけ（#6b4a07 と #ffffff は 8:1）、
-   活動自粛は赤（var(--lose) と #ffffff） */
+/* 引退のうわさの札（ui.fateChip）：枠だけ（#6b4a07 と #ffffff は 8:1） */
 .sg-fate,
 .stag > .sg-fate {
   flex: none;
   box-sizing: border-box;
   height: 18px;
   padding: 0 5px;
-  border: 1px solid #33291a;
+  border: 1px dashed #8a6510;
   border-radius: 4px;
-  background: #33291a;
-  color: #ffe08a;
+  background: #ffffff;
+  color: #6b4a07;
   font-size: var(--fs-min);
   font-weight: 700;
   line-height: 16px;
   white-space: nowrap;
-}
-.sg-fate.f-rumor,
-.stag > .sg-fate.f-rumor {
-  border: 1px dashed #8a6510;
-  background: #ffffff;
-  color: #6b4a07;
-}
-.sg-fate.f-suspended,
-.stag > .sg-fate.f-suspended {
-  border-color: var(--lose);
-  background: var(--lose);
-  color: #ffffff;
-}
-.sg-booked::before {
-  content: '声';
-  display: inline-block;
-  margin-right: 3px;
-  padding: 0 2px;
-  background: #1d6b43;
-  color: #ffffff;
 }
 
 /* ---- 「i」のボタン（くわしく見る。44px 以上） ---- */
@@ -473,7 +408,7 @@
   font-weight: 700;
 }
 
-/* 今年の方針（T-610・T-611。src/ui/binds.js の ui.policyBox・policyLine・policyTheme） */
+/* 今年の方針（T-610・T-611。src/ui/air.js の ui.policyBox・policyLine・policyTarget） */
 .pl-box {
   flex: none;
   display: flex;
@@ -526,22 +461,6 @@
 .pl-line .pl-big {
   line-height: 16px;
 }
-.pl-bind {
-  flex: none;
-  margin-left: auto;
-  padding: 0 6px;
-  border-radius: 4px;
-  background: #fff1cc;
-  color: #6b4a00;
-  font-size: var(--fs-min);
-  font-weight: 700;
-  line-height: 18px;
-  white-space: nowrap;
-}
-.pl-bind.ok {
-  background: #dff1e7;
-  color: var(--win);
-}
 .pl-line {
   margin: 0;
   color: var(--ink);
@@ -555,176 +474,16 @@
 .pl-line .pl:last-child {
   margin-right: 0;
 }
-/* ---- スポンサーの縛り（T-713。src/ui/binds.js。企画書15.6） ----
-   指名の札 #4a2f7a と #ece4f8 は 8.5:1。1行の印（指名・出演・禁止）は同じ形の小さな箱で、中身はひと言だけ */
-.sg-nominee,
-.stag > .sg-nominee {
-  flex: none;
-  box-sizing: border-box;
-  display: inline-block;
-  height: 18px;
-  padding: 0 4px;
-  border: 1px solid #7a5bb5;
-  border-radius: 4px;
-  background: #ece4f8;
-  color: #4a2f7a;
-  font-size: var(--fs-min);
-  font-weight: 700;
-  line-height: 16px;
-  white-space: nowrap;
-}
-.bd {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 2px 6px;
-  min-width: 0;
-  color: var(--ink);
-  font-size: var(--fs-label);
-  font-weight: 400;
-  line-height: 1.35;
-}
-.bd-kind {
-  flex: none;
-  padding: 0 4px;
-  border-radius: 4px;
-  background: #4a2f7a;
-  color: #ffffff;
-  font-size: var(--fs-min);
-  font-weight: 700;
-  line-height: 18px;
-}
-.bd-castCount .bd-kind {
-  background: #34465c;
-}
-.bd-stageBan .bd-kind {
-  background: var(--lose);
-}
-.bd-name {
-  flex: 0 1 auto;
+
+/* 名前や1行の字：入れ物より長ければ字の幅を詰める（src/ui/fit.js の ui.fitNames。全画面で使う） */
+.fitn {
+  display: block;
   min-width: 0;
   overflow: hidden;
-  text-overflow: ellipsis;
   white-space: nowrap;
 }
-.bd-text {
-  flex: 0 1 auto;
-  min-width: 0;
-}
-.bd-slot {
-  flex: none;
-  color: #4a2f7a;
-  font-weight: 700;
-}
-.bd-num {
-  flex: none;
-  color: #6b4a07;
-  font-variant-numeric: tabular-nums;
-}
-.bd-num.ok {
-  color: var(--win);
-}
-.bd-off {
-  color: var(--ink-weak);
-  font-size: var(--fs-min);
-}
-.bd-cast {
-  flex: none;
-}
-.bd-bar {
-  flex: none;
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  min-width: 0;
-}
-.bd-bar .bd {
-  font-size: var(--fs-min);
-}
-/* 出演の要求が2社ぶんでも1行に入れる：狭い幅では、足りたあとの「組」を省く。幅320は「組」と ✓ を省く（色と数で分かる） */
-@media (max-width: 379px) {
-  .bd-bar .bd {
-    gap: 2px 5px;
-  }
-  .bd-num.ok > .bd-unit {
-    display: none;
-  }
-}
-@media (max-width: 339px) {
-  .bd-cast .bd-unit,
-  .bd-cast .bd-ok {
-    display: none;
-  }
-  .bd-bar .bd-castCount {
-    letter-spacing: -0.02em;
-  }
-}
-.sg-row.nominee .sg-dd {
-  color: #4a2f7a;
-  font-weight: 700;
-}
-
-/* 縛りを破る前の知らせ（T-714。src/ui/binds.js の ui.breakBox）：降りる社・減る額・残りと、破ることになる約束を1つの箱に */
-.br {
-  flex: none;
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  min-width: 0;
-  padding: 5px 9px;
-  border: 1px solid var(--lose);
-  border-radius: 10px;
-  background: #fdf3f3;
-  color: var(--ink);
-  font-size: var(--fs-label);
-  line-height: 1.35;
-}
-.br p {
-  margin: 0;
-}
-.br-name,
-.br-amount,
-.br-left.neg,
-.br-cut {
-  color: var(--lose);
-}
-.br-amount,
-.br-left,
-.br-cut {
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
-}
-.br .bd {
-  flex-wrap: nowrap;
-  font-size: var(--fs-min);
-}
-/* 1回目を押したあと（確かめのあいだ） */
-.br-asking > .br {
-  box-shadow: inset 0 0 0 1px var(--lose);
-}
-.screen.br-asking button.primary[data-confirm] {
-  border-color: var(--lose);
-  background: var(--lose);
-}
-.rl-box > .br {
-  padding: 0;
-  border: none;
-}
-/* 幅360まで：言い切りの文を2行に収める */
-@media (max-width: 379px) {
-  .br-head {
-    font-size: var(--fs-min);
-  }
-}
-/* 幅320：「予算が」と額の間では折ってよい（2行に収める） */
-@media (max-width: 339px) {
-  .br-cost {
-    display: inline;
-  }
-}
-@media (max-height: 600px) {
-  .br {
-    gap: 2px;
-    padding: 3px 8px;
-  }
+.fitn-in {
+  display: inline-block;
+  transform-origin: left center;
+  vertical-align: top;
 }

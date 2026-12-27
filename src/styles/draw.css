@@ -1,0 +1,110 @@
+/* 抽選の画面の部品（src/ui/draw.js。T-803 で、出演交渉のスロットから残したもの。使うのは T-807〜T-810）。
+   置く側は position: relative にし、.dr-slot の上の端（顔と名前の下）は画面ごとに inset で決める */
+.dr-slot {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  border-radius: 6px 6px 9px 9px;
+  background: #141c33;
+  color: #ffffff;
+  font-size: var(--fs-min);
+  font-weight: 700;
+  line-height: 16px;
+  text-align: center;
+}
+.dr-slot strong {
+  font-size: 16px;
+  line-height: 19px;
+}
+.dr-reels {
+  align-self: stretch;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 3px;
+  padding: 0 6px;
+}
+.dr-reels .reel {
+  min-width: 0;
+  padding: 0;
+  border-radius: 5px;
+  background: #ffffff;
+  color: var(--ink);
+  font-size: 24px;
+  line-height: 34px;
+}
+.dr-slot[data-state="reach"] {
+  background: #5b1838;
+  box-shadow: inset 0 0 0 3px #ffd84a;
+}
+.dr-slot[data-state="reach"] strong {
+  color: #ffd84a;
+}
+.dr-slot[data-state="win"] {
+  background: linear-gradient(#ffcf33, #ffa35c);
+  color: #5a1500;
+}
+.dr-slot[data-state="big"] {
+  background: repeating-conic-gradient(from 0deg at 50% 40%, #ffd23f 0 12deg, #ffb06a 12deg 24deg);
+  color: #5a1500;
+}
+.dr-slot[data-state="miss"] {
+  background: #3a4560;
+}
+.dr-slot[data-state="miss"] .reel {
+  opacity: 0.55;
+}
+
+/* 画面いっぱいのカットイン（ui.draw.burst） */
+.dr-burst {
+  position: absolute;
+  z-index: 5;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(circle at 50% 50%, rgba(255, 226, 122, 0.96) 0 32%, rgba(255, 210, 63, 0.7) 60%, rgba(255, 210, 63, 0.25));
+  color: #7a1c14;
+  font-size: 30px;
+  font-weight: 800;
+  line-height: 1.3;
+  white-space: nowrap;
+  pointer-events: none;
+  animation: dr-burst 1.3s ease-out 1 both;
+}
+.dr-burst strong {
+  font-size: 36px;
+}
+@keyframes dr-burst {
+  0% { opacity: 0; transform: scale(0.6); }
+  16% { opacity: 1; transform: scale(1.08); }
+  26% { transform: scale(1); }
+  78% { opacity: 1; transform: scale(1); }
+  100% { opacity: 0; transform: scale(1.05); }
+}
+
+/* ---- 動き（動きを減らす設定では出さない） ---- */
+@media (prefers-reduced-motion: no-preference) {
+  .dr-slot[data-state="reach"] {
+    animation: dr-glow 0.24s ease-in-out infinite alternate;
+  }
+  .dr-slot[data-state="win"] {
+    animation: dr-pop 0.3s ease-out 1;
+  }
+  .dr-slot[data-state="big"] {
+    animation: dr-pop 0.3s ease-out 1, dr-glow 0.2s linear 8 alternate;
+  }
+}
+@keyframes dr-glow {
+  to { filter: brightness(1.3); }
+}
+@keyframes dr-pop {
+  0% { transform: scale(0.85); }
+  50% { transform: scale(1.08); }
+  100% { transform: scale(1); }
+}

@@ -326,28 +326,6 @@
   font-size: var(--fs-body);
 }
 
-/* 出演交渉の4回：左に月、右に見ること */
-.tt-howto-rounds {
-  display: grid;
-  gap: 6px;
-  margin: 6px 0 0;
-  padding: 0;
-  list-style: none;
-}
-.tt-howto-rounds li {
-  display: grid;
-  grid-template-columns: 48px minmax(0, 1fr);
-  align-items: start;
-  gap: 8px;
-  padding: 6px 8px;
-  border-radius: 10px;
-  background: var(--bg);
-}
-.tt-howto-rounds b {
-  color: var(--accent);
-  font-size: 18px;
-}
-
 /* 背の低い画面（幅320×568 など）：タイトルのもとの面を詰めて1画面に収める（T-403。いちばん物が多い resume でも） */
 @media (max-height: 600px) {
   .screen.title[data-face="main"] {
@@ -373,73 +351,12 @@
   }
 }
 
-/* イベントの画面に共通の見出し（ui.eventHead。T-205）：何年目と日付、画面の名前、予算の残り、ひとことの説明 */
-.ev-head {
-  flex: none;
-}
-.ev-top {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 8px;
-}
-.ev-title {
-  min-width: 0;
-}
-.ev-title p,
-.ev-title h2 {
-  margin: 0;
-}
+/* 画面の題の上の小さな字（何年目・日付。本番と結果） */
 .ev-kicker {
   font-size: var(--fs-min);
   color: var(--ink-weak);
   white-space: nowrap;
 }
-.ev-title h2 {
-  font-size: 24px;
-  line-height: 1.2;
-  white-space: nowrap;
-}
-.ev-budget {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  flex: none;
-}
-.ev-label {
-  font-size: var(--fs-min);
-  color: var(--ink-weak);
-  white-space: nowrap;
-}
-.ev-left {
-  font-size: var(--fs-head);
-  line-height: 1.2;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-/* 方針の1行を上に出す形（T-611）：予算の残りは題と同じ段に並べる（高さは前と同じ） */
-.with-policy .ev-top {
-  align-items: baseline;
-}
-.with-policy .ev-title {
-  display: flex;
-  align-items: center;
-}
-.with-policy .ev-budget {
-  flex-direction: row;
-  align-items: baseline;
-  gap: 4px;
-}
-.ev-left.neg {
-  color: var(--lose);
-}
-.ev-desc {
-  margin: 4px 0 0;
-  font-size: var(--fs-label);
-  color: var(--ink-weak);
-  line-height: 1.45;
-}
-
 .screen button:disabled {
   opacity: 0.45;
 }
@@ -450,96 +367,7 @@
   max-width: 100%;
 }
 
-/* 選ぶもののカード（企画会議・スポンサー営業・演出の発注・打診の一覧）と押せない理由。
-   T-205 の meeting.css から T-206 で移した（中身は同じ） */
-.pick-list {
-  margin: 0 -4px;
-  padding: 0 4px;
-}
-.pick-group {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-.screen button.pick {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  padding: 8px 10px;
-  text-align: left;
-  white-space: normal;
-  line-height: 1.35;
-  border-radius: 12px;
-}
-.screen button.pick.picked {
-  border: 2px solid var(--accent);
-  padding: 7px 9px;
-  background: #eaf1fa;
-}
-.pick-main {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  flex: 1 1 auto;
-  min-width: 0;
-}
-.pick-title {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 4px 6px;
-}
-.pick-name {
-  font-size: var(--fs-body);
-  overflow-wrap: anywhere;
-}
-.pick-memo {
-  font-size: var(--fs-label);
-  color: var(--ink-weak);
-  overflow-wrap: anywhere;
-}
-.pick-cost {
-  flex: none;
-  font-weight: 800;
-  color: #6b4a07;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-.pick-cost.add {
-  color: var(--win);
-}
-/* 払えないカードの額の欄：額の下に「予算が足りない」（T-306。plan の司会と stage の演出） */
-.pick-price {
-  flex: none;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 1px;
-}
-.pick-short {
-  font-size: var(--fs-min);
-  font-weight: 700;
-  color: var(--lose);
-  white-space: nowrap;
-}
-.pick-mark {
-  flex: none;
-  width: 1em;
-  color: var(--accent);
-  font-weight: 800;
-  text-align: center;
-}
-
-.blockers {
-  flex: none;
-  margin: 0;
-  font-size: var(--fs-label);
-  color: var(--lose);
-  text-align: center;
-}
-
-/* リールの箱（T-402。src/ui/fx.js の ui.reel。予算会議・打診・スポンサー探し・本番の出来が使う）。
+/* リールの箱（T-402。src/ui/fx.js の ui.reel。本番の出来が使う）。
    data-reel：idle（回す前）・spinning（回っている。見本の静止画も同じ見た目）・stopped（止まった）。
    回っているあいだの揺れ（.moving）は ui.reel.spin が付ける。見本の静止画（ui.reel.freeze）と動きを減らす設定では付けない */
 .reel {
@@ -594,7 +422,7 @@
   }
 }
 
-/* 知らせだけの画面（T-607。ui.notice。src/ui/fx.js）：主ボタンの上の「まもなく年の進行へ戻る」の1行と、減っていく帯。
+/* 知らせだけの画面（T-607。ui.notice。src/ui/fx.js）：主ボタンの上の「まもなく結果へ進む」の1行と、減っていく帯。
    帯は遊んでいるとき（根に .notice-live）だけ、待つ秒数（data-notice-ms。JS が animation-duration に入れる）で減る。
    見本・?screen=（静止画）と動きを減らす設定では減らさない（満ちたまま） */
 .nt-hint {
