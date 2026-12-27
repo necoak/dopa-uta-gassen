@@ -18,8 +18,8 @@
 //   16.5「ギャラを大きく上乗せする」 → 提示 farewell（config.offer.farewell.fee。canAskFarewell の歌手だけ）
 //   16.5「無理な演出（特別なセットなど。高い）」 → farewellStageOf（相場どおりのギャラ ＋ offer.farewell.stageCost。必ず承諾。uta.js の offerFarewellStage）
 //   16.7「その歌手は大トリを求める（ほかの歌手の曲順の調整＝しわ寄せ）」 → displacesOf（頼む前に見せる見込み。実際に置くのは show.js の initialOrder）
-//   おまかせ（autoOffer）は、ほかに頼める歌手がいるあいだ引退を宣言した歌手をよける（特別な頼み方が要るため）。ただし、その人が
-//   いないと果たせない約束があれば頼む。決めるのはおすすめの所だけ（offerPlan・askPool。D-102）。
+//   おまかせ（autoOffer）は、ほかに頼める歌手がいるあいだ引退を宣言した歌手に頼まない（頼んだ覚えのない調整費を出さないため。autoPool）。ただし、その人が
+//   いないと果たせない約束があれば頼む（isStandIn。T-739）。
 //   代役・ケチ進行の替わりにもならない（standIns。安く頼める相手ではないため）
 //
 // どんな打診の並びでも出場者がそろう決まり（docs/api.md 5節「足りなくなりうるときの手当ては dev-engine が決める」）：
@@ -94,33 +94,35 @@
     return casting.available(state).filter((s) => !Dopa.growth.isRetiring(state, s.id));
   };
 
-  // 行ごとの頼める札 lists（cards.askRows）のうち、頼む相手を選ぶ範囲（D-102）：引退を宣言した人は、ほかに頼める人のいる行ではよける。ただし、よけると果たせる
-  // 出演の要求が減るときは、だれもよけない（ほかに頼める人のいない行では、その人たちのまま）
-  function askPool(state, lists) {
-    if (!lists.some((list) => list.some((s) => Dopa.growth.isRetiring(state, s.id)))) return lists;
-    const calm = lists.map((list) => {
-      const others = list.filter((s) => !Dopa.growth.isRetiring(state, s.id));
-      return others.length ? others : list;
-    });
-    return bestKept(state, calm) >= bestKept(state, lists) ? calm : lists;
+  // おすすめ・おまかせが頼んでよい人か：引退を宣言していない人。ただし、その人たちだけでは果たせない約束があり、宣言した人もいれれば果たせるなら（画面の demands は
+  // ok）、宣言した人でも約束に当てはまれば頼む（約束の最後の1人は断らない。cards.isNeeded。T-739）
+  function isStandIn(state) {
+    const calm = (s) => !Dopa.growth.isRetiring(state, s.id);
+    if (!state.retiring.length || !Dopa.binds.lacks(state).length) return calm;
+    const { want } = Dopa.cards.plan(state, casting.available(state));
+    if (Dopa.cards.plan(state, casting.standIns(state)).want.length >= want.length) return calm;
+    return (s) => calm(s) || want.some((x) => Dopa.binds.counts(x.bind, s));
   }
 
-  // 行ごとに1人ずつ頼んで全員が受けたとき、果たせる出演の要求の協賛の合計（億円。1社だけなら大きいほう）の、いちばん大きい数
-  function bestKept(state, lists) {
-    const lacks = Dopa.binds.lacks(state);
-    if (!lacks.length) return 0;
-    let ways = new Map([['', lacks.map((x) => x.lack)]]); // 要求ごとの、まだ足りない組数（同じ数の組は1つにまとめる）
-    for (const list of lists) {
-      const next = new Map();
-      for (const left of ways.values()) for (const s of list) {
-        const now = left.map((n, i) => Math.max(0, n - (Dopa.binds.counts(lacks[i].bind, s) ? 1 : 0)));
-        next.set(now.join(), now);
-      }
-      if (next.size) ways = next;
-    }
-    return Math.max(...[...ways.values()].map((left) => Dopa.util.sumOf(lacks.filter((x, i) => left[i] === 0), addOf)));
+  // おまかせが、これから果たす約束 [{ bind, lack }]（頼んでよい人と、残りの席で果たせるものだけ。cards.plan）
+  casting.wanted = function (state) {
+    return Dopa.binds.lacks(state).length ? Dopa.cards.plan(state, casting.available(state).filter(isStandIn(state))).want : [];
+  };
+
+  // おまかせが頼む歌手のもと（T-705・T-717）：頼める札の歌手のうち、引退を宣言していない歌手。それが1人もいなければ、頼める札の全員（必ずそろうように）
+  function autoPool(state) {
+    const list = Dopa.cards.asks(state);
+    const others = list.filter(isStandIn(state));
+    return others.length ? others : list;
   }
-  const addOf = (x) => Dopa.money.sponsor(x.bind.sponsorId).add;
+
+  // おまかせが次の打診の前にする札の補充（T-717。cards.bring）：いま果たせる約束に当てはまる歌手と、引退を宣言していない歌手が、頼める歌手の中にいるのに
+  // 札にいなければ入れる（頼んだ覚えのない調整費・撤退を出さないため）。state.offers.rows を書き換える（呼んだ側は複製した state を渡す）
+  casting.stockAuto = function (state) {
+    const ok = isStandIn(state);
+    for (const { bind } of casting.wanted(state)) Dopa.cards.bring(state, (s) => ok(s) && Dopa.binds.counts(bind, s));
+    Dopa.cards.bring(state, ok);
+  };
 
   // 引退を宣言した歌手への頼み方（特別な上乗せ・無理な演出）が出せる歌手か：宣言していて、声がけしておらず、今年まだ頼める（T-705）
   casting.canAskFarewell = function (state, id) {
@@ -229,21 +231,12 @@
 
   // おまかせ（autoOffer）が次に打診する歌手（autoNext。企画書16.10「おまかせとおすすめは、足りない世代を埋める人から選ぶ」。docs/api.md 12.11。T-729）：
   // 約束の分（demandPick）→ 足りない世代があるあいだはずっと世代の分（generationPick）→ ふつうの決め方（autoPick）。1手ごとに決め直す。どれも乱数を引かない。
-  // T-735・D-102：使うのは見込み（forecast.js）の中だけの軽い決め方。遊ぶ人のおまかせが頼む相手は、おすすめ（offerPlan）だけ
-  // T-717：選ぶのは頼める札の歌手だけ（autoLists）。9.5節の balanced（全員を届く世代の埋まり具合 × 重みで選ぶ）とは違う選び方。
+  // T-717：選ぶのは頼める札の歌手だけ（autoPool）。9.5節の balanced（全員を届く世代の埋まり具合 × 重みで選ぶ）とは違う選び方。
   // ふつうの決め方（T-105）：頼める札の歌手のうち、相場どおりの額が残りの予算に収まる歌手の中で、人気 ÷ ギャラの高い順（同じなら人気の高い順、顔ぶれの並び）。
   // 収まる歌手がいなければ、いちばん安い歌手（同じなら人気の高い順、顔ぶれの並び。予算を超えてよい）。頼める歌手がいなければ null
   casting.autoPick = function (state) {
     return pickFrom(state, autoPool(state));
   };
-
-  // 軽いおまかせが頼む相手の範囲：行ごと（引退を宣言した人のよけ方は、おすすめと同じ askPool）。1人の決め方では、宣言していない人が札にいれば先に頼む
-  const autoLists = (state) => askPool(state, Dopa.cards.askRows(state));
-  function autoPool(state) {
-    const list = autoLists(state).flat();
-    const others = list.filter((s) => !Dopa.growth.isRetiring(state, s.id));
-    return others.length ? others : list;
-  }
 
   function pickFrom(state, list) {
     if (!list.length) return null;
@@ -259,12 +252,12 @@
 
   // 出演の要求の分（T-707。企画書15.6・D-065 (6)「おまかせの打診は、出演の要求も見る」）：契約した会社の出演の要求にまだ足りない組があるとき、
   // 当てはまる歌手の中から、足りない世代の減り（lackCut）の大きい順に選ぶ（同じならふつうの決め方。残りに収まる人がいなければ、その中のいちばん安い人。
-  // 協賛を失うより安い）。見る要求は、残りの枠と頼める歌手で、いまから果たせるものだけ（cards.plan）。2つに当てはまる歌手がいれば、
+  // 協賛を失うより安い）。見る要求は、残りの枠と頼める歌手（引退を宣言した歌手のほか）で、いまから果たせるものだけ（cards.plan）。2つに当てはまる歌手がいれば、
   // その人たちから選ぶ。足りない要求がない・もう満たせないときは null。乱数を引かない
   casting.demandPick = function (state) {
-    const want = Dopa.binds.lacks(state).length ? Dopa.cards.plan(state, casting.available(state)).want : [];
+    const want = casting.wanted(state);
     if (!want.length) return null;
-    const pool = autoLists(state).flat();
+    const pool = Dopa.cards.asks(state).filter(isStandIn(state));
     const hits = (s) => want.filter((x) => Dopa.binds.counts(x.bind, s)).length;
     const most = Math.max(0, ...pool.map(hits));
     return most ? pickFrom(state, topCut(state, pool.filter((s) => hits(s) === most))) : null;
@@ -322,8 +315,9 @@
     return cuts.length && cuts[0].cut > EPS ? cuts[0].s : null;
   };
 
-  // 軽いおまかせが次に頼む歌手（state は書き換えない）。いなければ null
+  // おまかせが次に頼む歌手（札に要る人がいなければ、先に1枚入れる。state.offers.rows を書き換えうる＝呼んだ側は複製した state を渡す）。いなければ null
   casting.autoNext = function (state) {
+    casting.stockAuto(state);
     return casting.demandPick(state) || casting.generationPick(state) || casting.autoPick(state);
   };
 
@@ -396,34 +390,42 @@
     });
   };
 
-  // 打診のおすすめ（D-096 (3)・D-097・D-102。だれに頼むかを決めるのはここだけ。おまかせも、この人たちに頼む）：行ごとの頼める札から1人ずつ選ぶ組のうち、次の順でいちばん
-  // よいもの { <行のキー>: singerId }。
-  //   果たせる出演の要求（両方は無理なら、協賛の大きい会社）→ 引退を宣言した人をよける（ほかに頼める人のいる行だけ。askPool）→ 予算の残りを超えない →
-  //   足りない世代の埋まり（全員が受けたときの足りなさ show.lackOf がいちばん小さい）→ ★の枚数 → 目標に届く見込み（断られる確率も入る。booking の recheck 組まで）
-  // notes は札の予想と理由（reasons.noteOffer）。行が多い年は、要求に当てはまる人・★・予想の高い人と、行でいちばん安い人を残して（果たせる要求は減らさない）、
-  // config の ways 組までにしぼる
+  // おすすめの歌手 singers のうち、おまかせが頼む人を頼む順に（askOrder）。引退を宣言した歌手には、ほかに頼める人がいるあいだ頼まない（残った行の札は stockAuto が
+  // 入れる）。約束がまだ足りないのに、その中に約束に当てはまる人がいなければ、先に約束の人（demandPick）だけ
+  casting.autoList = function (state, singers) {
+    const calm = singers.filter(isStandIn(state));
+    const list = casting.askOrder(state, calm.length ? calm : singers);
+    return casting.offPromise(state, list[0]) ? [casting.demandPick(state) || list[0]] : list;
+  };
+
+  // 次にこの人に頼むと、先に頼むべき約束の人があと回しになるか
+  casting.offPromise = function (state, singer) {
+    const want = casting.wanted(state);
+    return want.length > 0 && !!singer && !want.some((x) => Dopa.binds.counts(x.bind, singer));
+  };
+
+  // 打診のおすすめ（D-096 (3)・D-097。おまかせも、この人たちに頼む）：行ごとの頼める札から1人ずつ選ぶ組のうち、次の順でいちばんよいもの { <行のキー>: singerId }。
+  //   果たせる出演の要求の数 → 予算の残りを超えない → 足りない世代の埋まり（全員が受けたときの足りなさ show.lackOf がいちばん小さい）→ ★の枚数 →
+  //   目標に届く見込み（断られる確率も入る。booking の recheck 組まで）
+  // notes は札の予想と理由（reasons.noteOffer）。引退を宣言した歌手は、ほかに頼める人のいる行では選ばない（特別な頼み方が要る。T-705）。行が多い年は、要求に当てはまる人・★・
+  // 予想の高い人と、行でいちばん安い人を残して、config の ways 組までにしぼる
   casting.offerPlan = function (state, notes) {
     const { sumOf, bestOf } = Dopa.util;
     const open = state.offers.rows.filter((r) => !r.filledBy);
     const binds = Dopa.binds.lacks(state).map((x) => x.bind);
-    const all = Dopa.cards.askRows(state);
-    const shy = (s) => Dopa.growth.isRetiring(state, s.id) && all.some((list) => list.includes(s) && list.some((y) => !Dopa.growth.isRetiring(state, y.id))); // よけられる人
-    const lists = askPool(state, all).map((list) =>
-      list
+    const lists = Dopa.cards.askRows(state).map((list) => {
+      const others = list.filter(isStandIn(state));
+      return (others.length ? others : list)
         .map((s) => {
           const { rating, reason } = notes[s.id];
-          const wanted = binds.filter((b) => Dopa.binds.counts(b, s)).length;
-          return { s, star: reason.star, cost: casting.amountOf(s, 'standard'), wanted, shy: shy(s), light: rating * (1 - casting.refusal(state, s, 'standard').p) };
+          return { s, star: reason.star, cost: casting.amountOf(s, 'standard'), wanted: binds.some((b) => Dopa.binds.counts(b, s)), light: rating * (1 - casting.refusal(state, s, 'standard').p) };
         })
-        .sort((a, b) => b.wanted - a.wanted || a.shy - b.shy || b.star - a.star || b.light - a.light),
-    );
-    const most = bestKept(state, lists.map((list) => list.map((x) => x.s)));
+        .sort((a, b) => b.wanted - a.wanted || b.star - a.star || b.light - a.light);
+    });
     while (lists.reduce((a, x) => a * x.length, 1) > cfg().auto.ways) {
       const long = lists.reduce((a, b) => (b.length > a.length ? b : a));
       const cheap = long.reduce((a, b) => (b.cost < a.cost ? b : a));
-      const drops = long.slice().reverse().filter((x) => x !== cheap);
-      const keeps = (x) => bestKept(state, lists.map((list) => list.filter((y) => y !== x).map((y) => y.s))) >= most;
-      long.splice(long.indexOf(drops.find(keeps) || drops[0]), 1);
+      long.splice(long.indexOf(long.slice().reverse().find((x) => x !== cheap)), 1);
     }
     const ways = lists.reduce((all, list) => all.flatMap((w) => (list.length ? list.map((x) => w.concat(x)) : [w])), [[]]);
     const left = Dopa.money.left(state.money);
@@ -433,8 +435,7 @@
     const way = bestOf(
       ways,
       [
-        (w) => bestKept(state, w.map((x) => [x.s])),
-        (w) => -sumOf(w, (x) => x.shy),
+        (w) => Dopa.binds.promises(state, singers(w)).filter((x) => x.ok).length,
         (w) => Math.min(0, Dopa.money.round(left - sumOf(w, (x) => x.cost))),
         (w) => -round(lack(w), DIGITS),
         (w) => sumOf(w, (x) => x.star),

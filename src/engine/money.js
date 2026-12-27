@@ -297,15 +297,15 @@
     return out;
   }
 
-  // その削り方（歌手を替える）で、いま果たせている出演の要求が果たせなくなるか（出場歌手の発表のあとは、もう判定しないので見ない）
+  // その削り方（歌手を替える）で、いま果たせている出演の要求が果たせなくなるか
   function breaksPromise(state, opt) {
-    if (opt.kind !== 'singer' || state.done.includes('announce')) return false;
+    if (opt.kind !== 'singer') return false;
     const [from, to] = [opt.ref.from, opt.ref.to].map((id) => state.singers.find((s) => s.id === id));
     const { active, counts, countOf } = Dopa.binds;
     return active(state).some((b) => b.key === 'castCount' && counts(b, from) && !counts(b, to) && countOf(state, b) === b.value);
   }
 
-  // そのとき削れるもの（並べたあと。出演の要求が果たせなくなる替え方は、前借りも含むほかの手の後ろ＝おまかせは選ばない。T-739・D-102）。[{ id, kind, label, gain, loss, score, ref }]。
+  // そのとき削れるもの（並べたあと。出演の要求が果たせなくなる替え方は、ほかの手の後ろ＝おまかせも、ほかに手がないときだけ選ぶ。T-739）。[{ id, kind, label, gain, loss, score, ref }]。
   // label・loss は画面に出す文、score は並びに使う失うものの大きさ（点）、ref は削るときに使う中身（view には出さない）
   money.cutOptions = function (state) {
     const config = Dopa.config;
@@ -386,9 +386,8 @@
         ref: null,
       });
     }
-    // 局から前借りする（ほかに削る手がないか、残りの手がみな約束の果たせなくなる替え方のときだけ。D-019・D-102）
-    const last = new Set(out.filter((x) => breaksPromise(state, x)));
-    if (last.size === out.length) {
+    // 局から前借りする（ほかに削る手がないときだけ。D-019）
+    if (!out.length) {
       const amount = round(-left);
       out.push({
         id: 'borrow',
@@ -400,6 +399,7 @@
         ref: { amount },
       });
     }
+    const last = new Set(out.filter((x) => breaksPromise(state, x)));
     return out.sort((a, b) => last.has(a) - last.has(b) || a.score - b.score || b.gain - a.gain || cutKindIndex(a.kind) - cutKindIndex(b.kind) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   };
 

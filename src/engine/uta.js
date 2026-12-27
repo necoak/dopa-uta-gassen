@@ -906,14 +906,13 @@
     Dopa.reasons.noteOffer(state);
   }
 
-  // おまかせ（casting.autoOffer。おすすめの人に頼む。D-096 (3)・D-102）：いま画面で選ばれているおすすめの全員に、頼む順（casting.askOrder。1回だけ並べる。D-100）で頼む。
-  // だれかが断る・保留したら、決め直したおすすめ（casting.offerPlan。画面に出るのと同じもの）で頼み直す。先の人が受けて札が入れかわり、これから頼む人が札から
-  // いなくなったら、もとの行に戻す（cards.back。T-739）。だれに頼むかを、ここで別の人に替えない
+  // おまかせ（casting.autoOffer。おすすめの人に頼む。D-096 (3)）。押したときに画面で選ばれていた人には、だれかが断る・保留するまで、そのまま頼む（先の人が受けて
+  // 札が入れかわり、その人が札からいなくなっても。cards.back。D-097 のあとの直し。T-739）
   function doAutoOffer(state, events) {
     const rng = Dopa.rng.create(state.rng);
     const K = Dopa.casting;
     const note = asked(state, events);
-    let list = []; // これから頼む人
+    let list = []; // これから頼む人（画面に出ているおすすめ。断られた・保留になった・約束がまだ足りないのに次が約束の人でないときは、決め直したおすすめ）
     let rows = {}; // その人たちの行 { <歌手>: 行のキー }
     K.autoOffer(
       state,
@@ -925,10 +924,14 @@
         Dopa.reasons.noteOffer(state, list.length > 0); // 1つずつ頼んだときと同じ state にする
       },
       () => {
-        if (!list.length) {
+        const off = K.offPromise(state, list[0]); // まだ約束が足りないのに、次は約束でない人（このときも決め直す）
+        if (!list.length || off) {
+          const before = JSON.stringify(state.offers.rows);
+          K.stockAuto(state);
+          if (off || JSON.stringify(state.offers.rows) !== before) Dopa.reasons.noteOffer(state);
           const { rec } = state.offers.notes;
           rows = Object.fromEntries(Object.keys(rec).map((key) => [rec[key], key]));
-          list = K.askOrder(state, state.singers.filter((s) => rows[s.id]));
+          list = K.autoList(state, state.singers.filter((s) => Object.values(rec).includes(s.id)));
         }
         return list.shift();
       },
