@@ -9,7 +9,7 @@
 //      だから phase が増えて画面がなければ落ちる（抽選の phase を足す T-806〜 でもこのファイルは直さない）
 //   2. PROVISIONAL・provisionalPhases が src/ui/ のどこにも戻っていない
 //   3. Dopa.sim は、見本の作り方の関数の中だけ（いまは app.js の autoStep だけ）
-//   4. 遊ぶ道（ui.route・ui.run・ui.act、year の tick・schedule・stepOn、show の tickShow・scheduleShow、抽選の画面の押す所、
+//   4. 遊ぶ道（ui.route・ui.run・ui.act、year の tick・schedule・stepOn、show の tickShow・scheduleShow、抽選の画面の押す所と演出（T-808）、
 //      タイトルの「はじめる」「続きから」、結果の「次の年へ」「勇退する」）から、Dopa.sim と見本の作り方に入らない。ui.route は操作を出さない
 //   5. 見本の道具（ui.drive・ui.findSeed・ui.openAt・ui.presetAt・autoStep）と、それを使う下ごしらえの関数は、見本の作り方
 //      （presets・open・下の HELPERS の表）の中からだけ呼ぶ。遊ぶ state と config を書き替える下ごしらえが src/ui/ にない
@@ -107,6 +107,14 @@ const PLAY_FUNCS = [
   { file: 'screen-draw.js', re: /function reButton\s*\(/ },
   { file: 'screen-draw.js', re: /function castRow\s*\(/ },
   { file: 'screen-draw.js', re: /function render\s*\(/ },
+  // T-808：抽選の演出（始める・描く・終える・取りやめる・裏に回した）と、回っている画面・結果への描き直し
+  { file: 'draw.js', re: /function startPlay\s*\(/ },
+  { file: 'draw.js', re: /function paintPlay\s*\(/ },
+  { file: 'draw.js', re: /function finishPlay\s*\(/ },
+  { file: 'draw.js', re: /function cancelPlay\s*\(/ },
+  { file: 'draw.js', re: /function hidePlay\s*\(/ },
+  { file: 'screen-draw.js', re: /function playScreen\s*\(/ },
+  { file: 'screen-draw.js', re: /function reveal\s*\(/ },
   // タイトルと結果で人が押す所
   { file: 'screen-title.js', re: /function start\s*\(/ },
   { file: 'screen-title.js', re: /function restart\s*\(/ },
@@ -133,13 +141,13 @@ const HELPERS = [
   { file: 'screen-year.js', re: /function flashPreset\s*\(/, name: 'flashPreset' },
   { file: 'screen-year.js', call: /var dailyPreset\s*=\s*preset\(/ }, // 読み込みのときに、見本の関数を1つ作るだけ（遊ぶ道ではない）
 ];
-const TOOL_RE = /\bui\s*\.\s*(?:drive|findSeed|openAt|presetAt)\s*\(|\bautoStep\s*\(/g;
+const TOOL_RE = /\bui\s*\.\s*(?:drive|findSeed|openAt|presetAt|drawFrozen)\s*\(|\bautoStep\s*\(/g; // drawFrozen（T-808）：回っている静止画で止める
 // 検査用の1枚にだけ入るファイル（自己テストは state を作り替えて元に戻す）は、書き替えの見張りから外す
 const shipped = uiFiles.filter((f) => !/^selftest/.test(f));
 
 // 遊ぶ道から入ってはいけないもの：Dopa.sim と、見本の作り方
 const SIM_RE = /\bDopa\s*\.\s*sim\b|\bsim\s*\.\s*decide\b/;
-const PRESET_CALL_RE = /\bautoStep\s*\(|\bui\s*\.\s*(?:drive|findSeed|openAt|presetAt|newGame)\s*\(|\b(?:made|resultWhere|presetRecord|sameAsNow|openFired|openShow|withBest|flashPreset)\s*\(/;
+const PRESET_CALL_RE = /\bautoStep\s*\(|\bui\s*\.\s*(?:drive|findSeed|openAt|presetAt|newGame|drawFrozen)\s*\(|\b(?:made|resultWhere|presetRecord|sameAsNow|openFired|openShow|withBest|flashPreset)\s*\(/;
 
 function registeredScreens() {
   const names = [];

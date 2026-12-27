@@ -26,6 +26,8 @@
     var restore = T.keepPlay();
     var sheet = ctx.root.querySelector('[data-sheet-wrap]');
     var openId = sheet && sheet.getAttribute('data-sheet-wrap');
+    var still = ui.drawFrozen(); // 見本の「回っている途中」は、結果の形にして確かめ、あとで戻す
+    ui.drawFrozen(null);
     ui.app.live = false;
     try {
       return fn();
@@ -33,6 +35,7 @@
       ui.singerInfo.close();
       ui.singerInfo.endGuard();
       restore();
+      ui.drawFrozen(still);
       if (openId) ui.singerInfo.queue(openId);
       ui.show(ui.app.state.phase);
     }
@@ -46,6 +49,52 @@
   // 画面を描いた時刻から ms 後のタップ
   function tapAfter(node, ms) {
     T.tapAt(node, ui.drawShownAt(), ms);
+  }
+
+  function playing(ctx) {
+    return ctx.root.querySelector('.dr').getAttribute('data-stage') === 'playing';
+  }
+  function drawnNow() {
+    return ui.app.events.filter(function (e) { return e.type === 'drawn'; })[0];
+  }
+  // 印の下が当たりの区切りか（deg は円の向き）
+  function underPin(options, deg) {
+    var hit = options.filter(function (x) { return x.hit; })[0];
+    var a = ui.draw.angles(options)[options.indexOf(hit)];
+    var at = (((-deg) % 360) + 360) % 360;
+    return at > a.from && at < a.from + a.size ? null : '印の下が当たり（' + hit.name + '）でない（' + at.toFixed(1) + '度）';
+  }
+  // 回っている画面から、結果が分からないか（見出し・一覧・券・ボタン）
+  function leakProblem(ctx) {
+    var options = T.view().wheel.options.map(function (x) { return Object.assign({}, x, { hit: false }); });
+    if (ctx.root.querySelector('.dr-op.hit, .dr-op.off, [aria-current="true"]')) return '回っているのに、一覧で当たりが分かる';
+    return same('見出し', text(ctx.root, '.dr-title'), 'どれに止まる？') || same('券', text(ctx.root, '.dr-tickets strong'), String(drawnNow().tickets.after)) ||
+      wheelProblem(ctx.root, options) || (foot(ctx).querySelectorAll('button').length !== 1 || !foot(ctx).querySelector('[data-primary][data-stop]') ? '「止める」だけになっていない' : null);
+  }
+  // 演出を本物と同じ道で動かす（動きを減らす設定・見本でも）。求めた音と振動は、鳴らさずに fn の引数の配列に入れる
+  function withMotion(fn) {
+    var live = ui.motion.live();
+    var reduced = ui.motion.reduced;
+    var fast = ui.pace.fast();
+    var asked = [];
+    var keep = { cue: ui.sound.cue, buzz: ui.vibe.buzz, tick: ui.vibe.tick };
+    ui.sound.cue = function (name) { asked.push(name); return { stop: function () {} }; };
+    ui.vibe.buzz = function (name) { asked.push('振動:' + name); return false; };
+    ui.vibe.tick = function () { return false; };
+    ui.motion.live(true);
+    ui.motion.reduced = function () { return false; };
+    if (fast) ui.pace.toggleFast();
+    try {
+      return fn(asked);
+    } finally {
+      ui.draw.play.cancel();
+      ui.sound.cue = keep.cue;
+      ui.vibe.buzz = keep.buzz;
+      ui.vibe.tick = keep.tick;
+      ui.motion.reduced = reduced;
+      ui.motion.live(live);
+      if (ui.pace.fast() !== fast) ui.pace.toggleFast();
+    }
   }
 
   // 確率・効き目の一覧（ルーレット）が view と同じか
@@ -74,7 +123,7 @@
       var li = T.all(ctx.root, '.dr-steps > li');
       if (li.length !== v.steps.length) return '段が ' + li.length + '（view は ' + v.steps.length + '）';
       var bad = first(v.steps, function (s, i) { return same('段', li[i].textContent + ':' + li[i].getAttribute('data-state'), s.label + ':' + s.state); }) ||
-        same('券', text(ctx.root, '.dr-tickets strong'), String(v.tickets)) ||
+        same('券', text(ctx.root, '.dr-tickets strong'), String(playing(ctx) ? drawnNow().tickets.after : v.tickets)) ||
         same('目標', text(ctx.root, '.dr-target'), '目標 ' + ui.fmt.rating(v.target));
       if (bad) return bad;
       var parts = [ctx.root.querySelector('.dr-steps'), ctx.root.querySelector('[data-odds]'), foot(ctx).querySelector('[data-primary]')];
@@ -88,6 +137,7 @@
       var big = f.querySelectorAll('[data-primary]');
       if (big.length !== 1) return '主ボタンが ' + big.length + '個';
       if (big[0].getBoundingClientRect().height < 55) return '主ボタンの高さが足りない';
+      if (playing(ctx)) return leakProblem(ctx) || { ok: true, detail: '回っている途中（止める）' };
       var re = T.all(ctx.root, '[data-redraw]');
       if (v.draw.stage === 'ready') {
         if (!big[0].hasAttribute('data-draw')) return '主ボタンが「引く」でない';
@@ -102,7 +152,9 @@
       if (!re.length) return '「引き直す」がない';
       var bad = same('引き直せない理由', text(f, '[data-why]'), v.draw.redraw.why);
       if (bad) return bad;
-      if (re[0].getAttribute('data-redraw') === 'all' && re[0].textContent.indexOf('券を' + v.draw.redraw.cost + '枚') < 0) return '引き直しの枚数が違う';
+      var back = v.wheel ? v.wheel.options.filter(function (x) { return x.hit; })[0].tickets || 0 : 0;
+      var costText = back ? '券' + (v.draw.redraw.cost - back) + '枚＋もらった' + back + '枚を返す' : '券を' + v.draw.redraw.cost + '枚使う';
+      if (re[0].getAttribute('data-redraw') === 'all' && re[0].textContent !== '引き直す' + costText) return '引き直しの枚数が違う（' + re[0].textContent + '）';
       return { ok: true, detail: big[0].textContent + '・引き直し ' + (got || '不可（' + v.draw.redraw.why + '）') };
     }, { screen: screen });
 
@@ -191,15 +243,15 @@
   // 完了条件3・6：ルーレット
   ['plan', 'sponsor'].forEach(function (screen) {
     ui.registerSelfTest(screen + '：円の区切りと一覧が view.wheel と同じで、当たりは印の下に来る', function (ctx) {
+      if (playing(ctx)) return leakProblem(ctx) || { ok: true, detail: '回っている途中' };
       var options = T.view().wheel.options;
       var bad = wheelProblem(ctx.root, options);
       if (bad) return bad;
       var hit = options.filter(function (x) { return x.hit; })[0];
       var turn = Number(ctx.root.querySelector('.dr-turn').getAttribute('data-turn'));
       if (!hit) return turn === 0 ? { ok: true, detail: '引く前 ' + options.length + '個' } : '引く前に円が回っている';
-      var a = ui.draw.angles(options)[options.indexOf(hit)];
-      var at = (((-turn) % 360) + 360) % 360; // 印（真上）の下にある角度
-      if (at <= a.from || at >= a.from + a.size) return '印の下が当たり（' + hit.name + '）でない';
+      bad = underPin(options, turn);
+      if (bad) return bad;
       return { ok: true, detail: '当たり ' + hit.name + '・残り ' + (options.length - 1) + '個も出ている' };
     }, { screen: screen });
 
@@ -221,6 +273,93 @@
         }
         return { ok: true, detail: seen.join(' → ') };
       });
+    }, { screen: screen });
+  });
+
+  // T-808：回る → 止める → 結果（引く・引き直す）。時刻はタップに書いた時刻で作り、待たない
+  ['plan', 'sponsor'].forEach(function (screen) {
+    ui.registerSelfTest(screen + '：回っているあいだは結果が分からず、止める（画面のどこでも）ですぐ結果になる。どの二度押しも次へ・引き直しに届かない', function (ctx) {
+      return onCopy(ctx, function () {
+        return withMotion(function (asked) {
+          var guard = ui.notice.tapGuardMs;
+          var P = ui.draw.play;
+          var names = [];
+          ui.show(screen);
+          for (var i = 0; i < 3; i++) {
+            var b = ctx.root.querySelector(T.view().draw.stage === 'ready' ? '[data-draw]' : '[data-redraw]:not(:disabled)');
+            if (!b) break;
+            tapAfter(b, guard);
+            var state = T.stateText();
+            if (!P.on() || !playing(ctx)) return '押しても回らない';
+            var bad = leakProblem(ctx);
+            if (bad) return bad;
+            if (ctx.root.querySelector('.screen').getAttribute('data-fx') !== 'draw:' + screen) return 'data-fx がない';
+            // 「回す」の二度押しでは止まらない。守りが明けたら、ボタンでも一覧でも止まる
+            tapAfter(foot(ctx).querySelector('[data-stop]'), guard - 1);
+            if (!P.on()) return '「回す」の二度押しで止まった';
+            if (asked.indexOf('stop') >= 0) return '止まる前に、止まった音が鳴る';
+            tapAfter(i % 2 ? ctx.root.querySelector('.dr-op') : foot(ctx).querySelector('[data-stop]'), guard);
+            if (P.on() || playing(ctx)) return '押しても止まらない';
+            if (asked.filter(function (x) { return x === 'stop'; }).length !== 1 || asked.join().split('振動:').length !== 2) return '止まった音と振動が1回でない（' + asked.join('・') + '）';
+            asked.length = 0;
+            var options = T.view().wheel.options;
+            var hit = options.filter(function (x) { return x.hit; })[0];
+            bad = wheelProblem(ctx.root, options) || underPin(options, Number(ctx.root.querySelector('.dr-turn').getAttribute('data-turn')));
+            if (bad) return bad;
+            if (text(ctx.root, '.dr-title').indexOf(hit.name) < 0) return '見出しに ' + hit.name + ' がない';
+            // 「止める」の二度押し
+            T.all(ctx.root, '[data-redraw], [data-next]').forEach(function (n) { if (n.isConnected && !n.disabled) tapAfter(n, guard - 1); });
+            if (T.stateText() !== state) return '「止める」の二度押しが、次へ・引き直しに届いた';
+            names.push(hit.name);
+          }
+          // 途中で離れて戻ると、結果の画面になる
+          var a = ui.findAction('redraw');
+          if (a) {
+            ui.run(a);
+            ui.show('title');
+            if (P.on()) return '画面を離れても回っている';
+            ui.show(screen);
+            if (P.on() || playing(ctx)) return '戻ったら回ったまま';
+          }
+          return { ok: true, detail: names.join(' → ') || '引き直せない（見ない）' };
+        });
+      });
+    }, { screen: screen });
+
+    ui.registerSelfTest(screen + '：円はどの候補でも、どの向きから回っても、当たりの上で止まり、止まったあとは動かない', function () {
+      var options = T.view().wheel.options;
+      var n = 0;
+      return first(options, function (x, i) {
+        var list = options.map(function (o, k) { return Object.assign({}, o, { hit: k === i }); });
+        return first([0, -40.5, -181, -359.9], function (from) {
+          return first([-0.35, 0, 0.35], function (lean) {
+            var turn = ui.draw.turnOf(list, lean);
+            var r = ui.draw.roll(list, from, turn);
+            var last = from;
+            for (var ms = 0; ms <= r.ms; ms += 50) {
+              if (r.at(ms) < last - 1e-9) return x.name + '：逆に回る';
+              last = r.at(ms);
+            }
+            n++;
+            var off = ((r.at(r.ms) - turn) % 360 + 360) % 360;
+            if (Math.min(off, 360 - off) > 0.01) return x.name + '：止まる向きが結果の画面と違う';
+            if (r.passed(r.ms) < 5 * options.length) return x.name + '：越えた区切りが ' + r.passed(r.ms);
+            return underPin(list, r.at(r.ms));
+          });
+        });
+      }) || { ok: true, detail: n + '通り' };
+    }, { screen: screen });
+
+    // D-120 (2)
+    ui.registerSelfTest(screen + '：引いたあとの見出しが隠れず、当たりの行が見える（低い画面でも）', function (ctx) {
+      if (T.view().draw.stage === 'ready' || playing(ctx)) return { ok: true, detail: '引いたあとではない' };
+      var h = ctx.root.querySelector('.dr-headline').getBoundingClientRect();
+      var head = ctx.root.querySelector('.dr-head').getBoundingClientRect();
+      var box = ctx.root.querySelector('.dr-main').getBoundingClientRect();
+      var row = ctx.root.querySelector('.dr-op.hit').getBoundingClientRect();
+      if (h.top < head.bottom - 1 || h.bottom > box.top + 1) return '見出しが隠れる';
+      if (row.top < box.top - 1 || row.bottom > box.bottom + 1) return '当たりの行が見えない';
+      return { ok: true, detail: '円 ' + Math.round(ctx.root.querySelector('.dr-wheel').getBoundingClientRect().width) + 'px・送り ' + ctx.root.querySelector('.dr-main').scrollTop + 'px' };
     }, { screen: screen });
   });
 

@@ -127,6 +127,11 @@
   padding: 8px;
 }
 .dr-main > * { flex: none; }
+.dr-headline {
+  flex: none;
+  padding: 8px 8px 0;
+}
+.dr .dr-headline .dr-title { margin-bottom: 1px; }
 .dr-main.center::before,
 .dr-main.center::after {
   content: "";
@@ -170,7 +175,11 @@
   border-top: 25px solid #ffffff;
   border-bottom: 0;
   filter: drop-shadow(0 2px 0 rgba(0, 0, 0, 0.5));
+  transform: rotate(var(--kick, 0deg)); /* 区切りを越えるたびに針がはねる */
+  transform-origin: 50% 0;
 }
+.dr-disc { overflow: hidden; }
+.dr-wheel[data-wheel="playing"] svg { will-change: transform; }
 .dr-disc,
 .dr-disc svg {
   display: block;
@@ -494,6 +503,15 @@
   .screen .dr-re { min-height: 44px; }
 }
 
+/* 低い画面（390×560・320×568）：円も一覧も送らずに見えるように、行と間を詰める */
+@media (max-height: 600px) {
+  .dr-headline { padding-top: 4px; }
+  .dr .dr-headline .dr-title { font-size: 19px; }
+  .dr-headline ~ .dr-main { gap: 2px; padding-top: 2px; padding-bottom: 6px; }
+  .dr-headline ~ .dr-main .dr-opts { gap: 2px; }
+  .dr-headline ~ .dr-main .dr-op { padding-top: 1px; padding-bottom: 1px; line-height: 16px; }
+}
+
 /* いちばん下のボタン */
 .dr .dr-foot {
   display: grid;
@@ -503,6 +521,7 @@
   background: var(--night);
 }
 .dr .dr-foot.two { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
+.dr .dr-foot.two.back { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 .dr-why {
   grid-column: 1 / -1;
   color: var(--yellow);
@@ -536,7 +555,8 @@
 .screen .dr-again { background: var(--cream); color: #7a1128; box-shadow: 0 4px 0 #c5a98a; }
 .screen .dr-again:disabled { box-shadow: none; }
 .dr-again strong { display: block; font-size: 16px; }
-.dr-again span { font-size: var(--fs-min); }
+.screen .dr-again { white-space: normal; } /* 幅320 では「券1枚＋」と「もらった○枚を返す」の間で折る */
+.dr-again span { display: inline-block; font-size: var(--fs-min); line-height: 15px; }
 .dr button.primary[data-sheet-held] { opacity: 1; }
 
 /* 「出る確率」のシート（開け閉めと枠は歌手のシートと同じ .sg-sheet） */
@@ -572,6 +592,7 @@
   .dr-tile-name { font-size: 13px; }
   .screen button.primary.dr-go { font-size: 16px; }
   .screen button.primary.dr-go.pull { font-size: 20px; }
+  .dr .dr-headline .dr-title { font-size: 18px; } /* いちばん長い会社の名前でも1行 */
 }
 
 /* ---- 飾りの部品（T-808〜T-810 のために残してある。src/ui/draw.js の slot・burst） ----

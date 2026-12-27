@@ -77,9 +77,10 @@
       return !ui.still || motion.live;
     },
     log: mlog,
-    // 演出を始める（記録に1行足し、画面の根に data-fx を付ける）。戻りの行を end に渡す
-    begin: function (name, key, root) {
-      var entry = { name: name, key: key, ms: ui.motion.ms(key), reduced: ui.motion.reduced(), fast: ui.pace.fast(), startedAt: now(), endedAt: null, skipped: false };
+    // 演出を始める（記録に1行足し、画面の根に data-fx を付ける）。戻りの行を end に渡す。
+    // ms：config.timing にない、画面だけの長さ（ミリ秒。抽選の演出 ui.draw.play）。渡すとき key は null
+    begin: function (name, key, root, ms) {
+      var entry = { name: name, key: key, ms: ms === undefined ? ui.motion.ms(key) : ms, reduced: ui.motion.reduced(), fast: ui.pace.fast(), startedAt: now(), endedAt: null, skipped: false };
       // 画面の根は記録の中身に出さない（JSON にしたときに DOM が混ざらないように）
       Object.defineProperty(entry, 'root', { value: root || null, enumerable: false, writable: true });
       pushLog(mlog, entry);
@@ -366,6 +367,26 @@
   // 初めの値はオン（D-056 (2)。起動のときに ui.store.applyPrefs が保存の設定を入れる。T-403）
   var vibe = { on: true };
   var vlog = [];
+  var VIBE_TICK = 8; // ルーレットの区切りを1つ越えたときの、ごく短い振動（ミリ秒。1回だけの合図なので patterns には入れない）
+  function vibrate(name, pattern) {
+    var entry = { name: name, at: now(), done: false, why: null };
+    var nav = globalThis.navigator;
+    var ua = nav && nav.userActivation;
+    if (!vibe.on) entry.why = 'off';
+    else if (!nav || typeof nav.vibrate !== 'function') entry.why = 'unsupported';
+    else if (quiet()) entry.why = 'still';
+    else if (ua ? !ua.hasBeenActive : !ui.sound.tapped()) entry.why = 'locked';
+    else {
+      try {
+        entry.done = nav.vibrate(pattern) !== false;
+        if (!entry.done) entry.why = 'unsupported';
+      } catch (e) {
+        entry.why = 'unsupported';
+      }
+    }
+    pushLog(vlog, entry);
+    return entry.done;
+  }
   ui.vibe = {
     on: function () {
       return vibe.on;
@@ -386,23 +407,11 @@
     buzz: function (name) {
       var pattern = VIBE_PATTERNS[name];
       if (!pattern) throw new Error('ui.vibe.buzz: 知らない振動の名前です: ' + name);
-      var entry = { name: name, at: now(), done: false, why: null };
-      var nav = globalThis.navigator;
-      var ua = nav && nav.userActivation;
-      if (!vibe.on) entry.why = 'off';
-      else if (!nav || typeof nav.vibrate !== 'function') entry.why = 'unsupported';
-      else if (quiet()) entry.why = 'still';
-      else if (ua ? !ua.hasBeenActive : !ui.sound.tapped()) entry.why = 'locked';
-      else {
-        try {
-          entry.done = nav.vibrate(pattern) !== false;
-          if (!entry.done) entry.why = 'unsupported';
-        } catch (e) {
-          entry.why = 'unsupported';
-        }
-      }
-      pushLog(vlog, entry);
-      return entry.done;
+      return vibrate(name, pattern);
+    },
+    // 区切りを越えた合図（ui.draw.play のルーレット）
+    tick: function () {
+      return vibrate('tick', VIBE_TICK);
     },
   };
 })();
