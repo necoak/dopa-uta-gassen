@@ -38,6 +38,22 @@
 }
 
 /* ---- order（曲順の発表） ---- */
+/* 今年の流行りの1行（イベント枠で効く。T-738）。低い画面では、8組を送らずに見せるため出さない */
+.od-trend {
+  flex: none;
+  margin: 0;
+  color: var(--ink-weak);
+  font-size: var(--fs-min);
+  line-height: 18px;
+}
+.od-trend strong {
+  color: var(--ink);
+}
+@media (max-height: 619px) {
+  .od-trend {
+    display: none;
+  }
+}
 /* 急な話の時刻は見出しの上の行に出す（1行増やすと8組が入らない。H-066）。色はグラフの急な話の印と同じ */
 .od-guest {
   margin-left: 6px;
@@ -530,18 +546,9 @@
   background: #1d4f8a;
   color: #ffffff;
 }
-/* 効き目が出ているイベント枠の歌手は「★企画」の代わりに「★効く」 */
+/* 効き目が出ているイベント枠の歌手は「★企画」の代わりに「★流行り」 */
 .od-row.fits .sg-theme {
   display: none;
-}
-/* 指名の札（T-714）：求められた枠の字は、ほかに大事な札がなく、幅のある行だけ（ない行は、左の位置の札か「約束」の札で分かる） */
-.od-nom-to {
-  display: none;
-}
-@media (min-width: 340px) {
-  .od-row:not(.busy) .od-nom-to {
-    display: inline;
-  }
 }
 /* 高い画面で8組が入らないとき（screen-show.js が付ける）：印は1行だけ。動いた印・話題・効き目を持ち味より先に並べる。
    折れた2行目は行の高さ（24px）より下へ送る（顔のない低い1行目でも、2行目の札の端がのぞかない） */
@@ -610,17 +617,15 @@
   row-gap: 24px;
   overflow: hidden;
 }
-.order.rows-narrow .busy .stag > :not(.sface):not(.sg-nominee):not(.sg-booked):not(.sg-surged):not(.sg-fate):not(.fit-chip),
-.order.tight .busy .stag > :not(.sface):not(.sg-nominee):not(.sg-booked):not(.sg-surged):not(.sg-fate):not(.fit-chip) {
+.order.rows-narrow .busy .stag > :not(.sface):not(.sg-booked):not(.sg-surged):not(.sg-fate):not(.fit-chip),
+.order.tight .busy .stag > :not(.sface):not(.sg-booked):not(.sg-surged):not(.sg-fate):not(.fit-chip) {
   order: 1;
 }
-/* 大事な札が3つそろう行（約束の枠・ラスト・★効くなど）は、ジャンルとランクの次に譲る前に、札どうしを詰めて1行に入れる（T-713） */
+/* 大事な札が3つそろう行（約束の枠・ラスト・★流行りなど）は、ジャンルとランクの次に譲る前に、札どうしを詰めて1行に入れる（T-713） */
 .order.rows-narrow .full .stag,
 .order.tight .full .stag {
   gap: 24px 2px;
 }
-.order.rows-narrow .full .stag > .sg-nominee,
-.order.tight .full .stag > .sg-nominee,
 .order.rows-narrow .full .stag > .sg-booked,
 .order.tight .full .stag > .sg-booked,
 .order.rows-narrow .full .stag > .sg-surged,
@@ -734,7 +739,7 @@
   .order:not(.rows-narrow) .od-go-plus {
     letter-spacing: -0.05em;
   }
-  /* 約束・話題・★効くの3つがそろう行は、印を1行にすると入らない */
+  /* 約束・話題・★流行りの3つがそろう行は、印を1行にすると入らない */
   .order .full .fit-word {
     display: none;
   }
@@ -880,19 +885,16 @@
   .order .busy .stag > .sg-fate {
     padding: 0 1px;
   }
-  .order .last.busy .sg-booked::before,
-  .order .last.full .stag > .sface,
-  .order .nominated.full .stag > .sface {
+  .order .busy .fit-word {
     display: none;
   }
-  /* 指名・約束の枠・ラスト・★ の4つが並ぶ行（いちばん多い形）も1行に入れる */
-  .order .nominated.full .stag > .sg-nominee,
-  .order .nominated.full .stag > .sg-booked,
-  .order .nominated.full .stag > .sg-fate,
-  .order .nominated.full .stag > .sg-surged,
-  .order .nominated.full .stag > .fit-chip {
-    padding: 0;
-    letter-spacing: -0.03em;
+  .order .stag > .fit-chip {
+    padding: 0 1px;
+    letter-spacing: -0.08em;
+  }
+  .order .last.busy .sg-booked::before,
+  .order .last.full .stag > .sface {
+    display: none;
   }
 }
 
@@ -1010,14 +1012,14 @@
 .sh-now-intro.both .sh-pt {
   display: none;
 }
-/* 札の1行目：イベント枠の「★効く」と並ぶときは「★ラスト」。幅の狭い画面では、位置の名前と並ぶときも短くし、「★効く」と並べば
+/* 札の1行目：イベント枠の「★流行り」と並ぶときは「★ラスト」。幅の狭い画面では、位置の名前と並ぶときも短くし、「★流行り」と並べば
    「組目」も省く。数の行は、狭い画面ではランクを省く（一覧の行にある） */
 .sh-now-kicker.both .sh-now-last .od-wide {
   display: none;
 }
 @media (max-width: 379px) {
   .sh-now-kicker.named .sh-now-last .od-wide,
-  .sh-now-kicker.both .sh-now-unit,
+  .sh-now-kicker.hit .sh-now-unit,
   .sh-now.is-last .sh-now-intro .sg-rank,
   .sh-now-intro.both .sg-rank,
   .sh-now-intro.three .sh-now-team {
@@ -1025,9 +1027,6 @@
   }
 }
 @media (max-width: 339px) {
-  .is-spin .sh-now-kicker.hit .sh-now-unit {
-    display: none;
-  }
   .sh-now-intro.both > [data-effect] {
     padding: 0 1px;
     letter-spacing: -0.04em;

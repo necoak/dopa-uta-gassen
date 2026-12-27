@@ -441,43 +441,6 @@
   ui.endMotion = function (root) {
     moving(root).forEach(function (a) { a.finish(); });
   };
-  // 歌手の札（.sc・.bk-play）の中の字が、札と行からはみ出さず、互いに重ならないか（出演交渉・打診。T-719 で selftest-booking.js から移した）。悪ければその文
-  ui.cardProblem = function (cell) {
-    var shown = function (n) { var r = n.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
-    var q = cell.getBoundingClientRect();
-    if (q.bottom > cell.closest('[data-row]').getBoundingClientRect().bottom + 1) return cell.textContent + ' の札が行からはみ出す';
-    var parts = Array.prototype.filter.call(cell.querySelectorAll('.fitn, .sc-cap, .sc-big, .sc-sub, .sc-tags > *, .bk-play-body'), shown).map(function (n) { return { t: n.textContent, r: n.getBoundingClientRect() }; });
-    for (var m = 0; m < parts.length; m++) {
-      if (parts[m].r.bottom > q.bottom + 0.5 || parts[m].r.top < q.top - 0.5) return '「' + parts[m].t + '」が札からはみ出す（' + Math.round(parts[m].r.bottom - q.bottom) + 'px）';
-      for (var n = m + 1; n < parts.length; n++) {
-        var x = Math.min(parts[m].r.right, parts[n].r.right) - Math.max(parts[m].r.left, parts[n].r.left);
-        var y = Math.min(parts[m].r.bottom, parts[n].r.bottom) - Math.max(parts[m].r.top, parts[n].r.top);
-        if (x > 1 && y > 2) return '「' + parts[m].t + '」と「' + parts[n].t + '」が ' + Math.round(y) + 'px 重なる';
-      }
-    }
-    // スロットの札：目・結果・顔が、枠の内側で切れていない（枠は overflow: hidden なので、はみ出した分は見えない）
-    var cut = clipProblem(cell);
-    if (cut) return cut;
-    // 印（指名・約束）は、顔・大きい数・小さい字（どちらも字の幅で測る）に重ならない
-    var mark = cell.querySelector('.sc-mark');
-    if (!mark) return null;
-    var a = mark.getBoundingClientRect();
-    var f = cell.querySelector('.sface').getBoundingClientRect();
-    if (a.left < f.right && a.right > f.left && a.top < f.bottom && a.bottom > f.top) return '「' + mark.textContent + '」が顔に重なる（' + cell.textContent + '）';
-    var hit = Array.prototype.filter.call(cell.querySelectorAll('.sc-cap, .sc-big, .sc-sub'), function (k) {
-      var g = document.createRange();
-      g.selectNodeContents(k);
-      var b = g.getBoundingClientRect();
-      return a.right > b.left + 0.5 && a.left < b.right && a.bottom > b.top + 3 && a.top < b.bottom - 3;
-    })[0];
-    return hit ? '「' + mark.textContent + '」が「' + hit.textContent + '」に重なる（' + cell.textContent + '）' : null;
-  };
-  // 見出しの約束（[data-demand]。ui.demandLine）：出ている約束が足りているなら「✓」が見える（幅320 でも色だけにしない。H-078）。悪ければその文
-  ui.demandHidden = function (node) {
-    var ok = node.querySelector('.bk-dm-ok');
-    var seen = function (n) { var r = n.getBoundingClientRect(); return r.width > 0 && r.height > 0 && r.right <= window.innerWidth; };
-    return ok && node.getClientRects().length && !seen(ok) ? '「' + node.textContent + '」の「✓」が見えない' : null;
-  };
   // engine.view の戻りを change(v) で直した形で fn を走らせる（state は変えない。終わったら必ず元に戻す。描き直しは呼んだ側）
   ui.withView = function (change, fn) {
     var real = Dopa.engine.view;

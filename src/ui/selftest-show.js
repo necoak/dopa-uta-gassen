@@ -131,6 +131,16 @@
     return { ok: true, detail: '位置の名前 ' + Dopa.config.booking.slots.length + '・動いた歌手 ' + gone.length + '・札 ' + keys.length };
   }, { screen: 'order' });
 
+  ui.registerSelfTest('order：今年の流行りの名前が view.trend と同じ字で、切れずに見える（高さ620以上）', function (ctx) {
+    var t = view().trend;
+    var n = ctx.root.querySelector('.od-trend');
+    if (!!n !== !!t) return '流行りの1行の有無が違う';
+    if (!t || window.innerHeight < 620) return { ok: true, detail: '出さない' };
+    var r = n.getBoundingClientRect();
+    var b = n.firstChild.getBoundingClientRect();
+    return ui.T.shown(n) && n.textContent.indexOf('「' + t.title + '」') >= 0 && b.right <= r.right + 1 && b.width / n.firstChild.offsetWidth >= 0.8 ? { ok: true, detail: t.title } : '流行りの1行が「' + n.textContent + '」';
+  }, { screen: 'order' });
+
   ui.registerSelfTest('order：今年の話題・ラストステージ・上乗せ・イベント枠の効き目の印が view と同じ', function (ctx) {
     var o = view().order;
     var rows = ctx.root.querySelectorAll('.od-row');
@@ -385,33 +395,37 @@
   // 「行き先に別の話題の歌手がいる」「印が2つ以上の行」などを、ここで見る。見本なしで開いた order だけが使う（見本ごとに同じことを繰り返さない）
   // どの形をどの年で見るか（回455-1 で、エンジンの値とおすすめが変わったので選び直した。シード 1〜30 から）：
   // 10 の2年目＝大トリも別の話題の歌手（トリへだけ勧める）、27 の2年目＝トリも別の話題の歌手（大トリへだけ勧める）で、もう1組をイベント枠と入れ替えると
-  // 約束・話題・★効くが1行にそろう、13 の3年目＝イベント枠で「★効く」の話題の歌手がいる、18 の2年目＝話題の歌手がはじめから最後の枠にいて、勧めない、
-  // 21 の2年目＝約束のない歌手どうしが隣り合い、入れ替えても「トリへ」「大トリへ」が残る。
+  // 約束・話題・★流行りが1行にそろう、13 の3年目＝イベント枠で「★流行り」の話題の歌手がいる、18 の2年目＝話題の歌手がはじめから最後の枠にいて、勧めない、
+  // 約束のない歌手どうしが隣り合い、入れ替えても「トリへ」「大トリへ」が残る年は少ない（枠が空いた年だけ）ので、なければ MORE_SEEDS まで探す。
   // 多くのシードでは、作った人と qa が shot の --eval で見る
   var YEAR_SEEDS = [10, 13, 18, 21, 27];
   var YEAR_LAST = 3;
+  var MORE_SEEDS = 80;
   var yearStates = null;
   function orderYears() {
-    if (yearStates) return yearStates;
-    yearStates = [];
+    if (!yearStates) yearStates = yearsOf(YEAR_SEEDS);
+    return yearStates;
+  }
+  function yearsOf(seeds) {
+    var out = [];
     var app = ui.app;
     var putBack = ui.T.keepPlay();
-    YEAR_SEEDS.forEach(function (s) {
+    seeds.forEach(function (s) {
       ui.newGame(s);
       var at = function (y) {
         return function (v, st) { return (st.phase === 'order' && v.year === y) || v.year > YEAR_LAST; };
       };
       for (var y = 1; y <= YEAR_LAST; y++) {
         if (!ui.drive(at(y)) || app.state.phase !== 'order') break;
-        if (view().order.slots.some(function (x) { return boostOf(x) > 0; })) yearStates.push({ name: 'seed ' + s + '・' + y + '年目', state: app.state });
+        if (view().order.slots.some(function (x) { return boostOf(x) > 0; })) out.push({ name: 'seed ' + s + '・' + y + '年目', state: app.state });
       }
     });
     putBack();
-    return yearStates;
+    return out;
   }
   // どの年も、動かす前の形で描いてから fn(state, name) を呼ぶ。fn が文を返したら、年を付けて返す
-  function eachYear(fn) {
-    var list = orderYears();
+  function eachYear(fn, years) {
+    var list = years || orderYears();
     for (var i = 0; i < list.length; i++) {
       draw(list[i].state);
       var bad = fn(list[i].state, list[i].name);
@@ -626,7 +640,7 @@
     var again = 0;
     var pushed = 0;
     return restoring(function () {
-      var bad = eachYear(function (state) {
+      var look = function (state) {
         // 勧めるボタンと、約束のない歌手どうしの▼（ほかは調整費がかかって、次のボタンは出ない）
         var slots = view().order.slots;
         var list = Array.prototype.map.call(ctx.root.querySelectorAll('[data-goto]'), function (b) { return '[data-pair="' + b.getAttribute('data-pair') + '"]'; });
@@ -648,7 +662,9 @@
           if (ui.app.state === moved) return '守りが明けてもボタンが効かない';
         }
         return null;
-      });
+      };
+      var bad = eachYear(look);
+      for (var s = 1; s <= MORE_SEEDS && !bad && !again; s++) bad = eachYear(look, yearsOf([s]));
       if (bad) return bad;
       return again ? { ok: true, detail: '入れ替え ' + pushed + '回のうち、次のボタンが残る ' + again + '回' } : '入れ替えのあとにボタンが残る年がない';
     });

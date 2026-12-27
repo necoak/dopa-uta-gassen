@@ -407,8 +407,7 @@
           continue;
         }
         if (lines[k].querySelector('[data-sname]').getAttribute('data-sname') !== o.nominee.singerId) return o.id + ' の指名の歌手が違う';
-        var slot = Dopa.config.booking.slots.filter(function (x) { return x.key === o.nominee.slot; })[0];
-        if (lines[k].querySelector('.bd-slot').textContent !== (slot ? '→' + slot.short : '枠は自由')) return o.id + ' の枠が「' + lines[k].querySelector('.bd-slot').textContent + '」';
+        if (lines[k].querySelector('.bd-slot').textContent !== '8月に声がけ') return o.id + ' の声をかける月が「' + lines[k].querySelector('.bd-slot').textContent + '」';
         var info = item.querySelector('[data-info="' + o.nominee.singerId + '"]');
         if (!info || info.closest('[data-sponsor]')) return o.id + ' の「i」がないか、選ぶボタンの中にある';
         var before = JSON.stringify(ui.app.state);
@@ -417,7 +416,7 @@
         var text = row ? row.textContent : '';
         ui.singerInfo.close();
         if (JSON.stringify(ui.app.state) !== before) return '「i」で state が変わった';
-        if (text.indexOf(o.name) !== 0 || (slot && text.indexOf(slot.label) < 0)) return 'シートの指名の行が「' + text + '」';
+        if (text.indexOf(o.name) !== 0 || text.indexOf('8月に声がけ') < 0) return 'シートの指名の行が「' + text + '」';
         seen.push(o.name);
       }
       if (!o.nominee && item.querySelector('[data-info]')) return o.id + ' に指名がないのに「i」がある';

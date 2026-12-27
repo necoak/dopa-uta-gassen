@@ -208,6 +208,12 @@
       if (!h || !p || !h.textContent || !p.textContent) return (i + 1) + '個目の見出しか文がない';
     }
     if (!ctx.root.querySelector('.scroll.tt-howto')) return '遊び方が .scroll の箱に入っていない';
+    // 出演交渉の4回（企画書16.12）：月が config の回と同じ並びで、前の作りの言葉が残っていない
+    var months = Array.prototype.map.call(ctx.root.querySelectorAll('.tt-howto-rounds b'), function (n) { return n.textContent; }).join();
+    var want = Dopa.config.booking.rounds.concat(Dopa.config.booking.autumn).map(function (r) { return r.month; }).join();
+    if (months !== want) return '4回の月が「' + months + '」（' + want + '）';
+    var old = /9月の打診|声がけ会議|本命|対抗・|大穴|作戦/.exec(ctx.root.textContent);
+    if (old) return '前の作りの言葉「' + old[0] + '」が残っている';
     return { ok: true, detail: '見出し ' + parts.length + ' 個' };
   }, { screen: 'title' });
 

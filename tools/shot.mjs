@@ -18,6 +18,7 @@
 //   --name long         各画面の URL に &name=long を付ける（選手の名前を8文字の見本にする。名前の折れの確認）。
 //                       画像は <画面>[-<見本>]-namelong-<幅>x<高さ>.png に保存する（ふつうの画像を上書きしない）
 //   --sizes WxH,WxH     撮るサイズ（既定 390x844,360x640）
+//   --scale N           画面の1px を何画素で撮るか（既定 1。2 なら、人に見せるための細かい画像。--out と一緒に使う）
 //   --motion normal     動きを減らす設定をやめる（既定は reduce。撮るたびに絵が変わらないようにする）
 //   --details           合格した項目も含め、自己テストの全項目の detail を表のあとに出す
 //   --no-presets        見本を撮らない（画面そのものだけ）
@@ -79,7 +80,7 @@ const rel = (p) => {
 function usage() {
   console.log(
     [
-      '使い方: node tools/shot.mjs [画面名 | 画面名:見本名 ...] [--no-build] [--seed N] [--name long] [--sizes 390x844,360x640] [--motion normal|reduce] [--details] [--no-presets] [--no-extra] [--eval FILE] [--dist PATH] [--out DIR]',
+      '使い方: node tools/shot.mjs [画面名 | 画面名:見本名 ...] [--no-build] [--seed N] [--name long] [--sizes 390x844,360x640] [--scale N] [--motion normal|reduce] [--details] [--no-presets] [--no-extra] [--eval FILE] [--dist PATH] [--out DIR]',
       '  画面名を省くと、UI に登録された全画面と全部の見本を撮ります。',
       '  出力: docs/qa/shots/<画面>-<幅>x<高さ>.png、見本は docs/qa/shots/<画面>-<見本>-<幅>x<高さ>.png',
       '  --dist PATH で別の HTML（一時コピーなど）を撮ります（ビルドはしません）。画像はその HTML と同じ場所の shots/ に保存します（--out で変更）。',
@@ -107,7 +108,7 @@ function sizesFor(opts, screen) {
 }
 
 function parseArgs(argv) {
-  const opts = { screens: [], build: true, dist: null, out: null, seed: null, name: null, sizes: DEFAULT_SIZES, sizesGiven: false, extra: true, evalFile: null, motion: 'reduce', details: false, presets: true };
+  const opts = { screens: [], build: true, dist: null, out: null, seed: null, name: null, sizes: DEFAULT_SIZES, sizesGiven: false, extra: true, evalFile: null, scale: 1, motion: 'reduce', details: false, presets: true };
   for (let i = 0; i < argv.length; i++) {
     let arg = argv[i];
     let value = null;
@@ -140,6 +141,10 @@ function parseArgs(argv) {
     } else if (arg === '--sizes') {
       opts.sizes = takeValue();
       opts.sizesGiven = true;
+    }
+    else if (arg === '--scale') {
+      opts.scale = Number(takeValue());
+      if (!(opts.scale >= 1 && opts.scale <= 3)) throw new Error('--scale は 1〜3');
     }
     else if (arg === '--motion') {
       const v = takeValue();
@@ -334,11 +339,11 @@ async function evaluate(page, expression, timeoutMs) {
   return res.result.value;
 }
 
-async function setViewport(page, size, motion) {
+async function setViewport(page, size, motion, scale) {
   await page('Emulation.setDeviceMetricsOverride', {
     width: size.width,
     height: size.height,
-    deviceScaleFactor: 1,
+    deviceScaleFactor: scale,
     mobile: true,
     screenWidth: size.width,
     screenHeight: size.height,
@@ -520,7 +525,7 @@ async function main() {
     const { page, events } = await openPage(browser);
 
     // 画面の一覧を UI に問い合わせる
-    await setViewport(page, opts.sizeList[0], opts.motion);
+    await setViewport(page, opts.sizeList[0], opts.motion, opts.scale);
     const listUrl = pathToFileURL(DIST).href;
     const listLoad = await load(page, listUrl, false);
     const known = await evaluate(
@@ -574,7 +579,7 @@ async function main() {
         events.exceptions.length = 0;
         events.external.length = 0;
 
-        await setViewport(page, size, opts.motion);
+        await setViewport(page, size, opts.motion, opts.scale);
         const url = buildUrl(screen, opts.seed, preset, opts.name);
         const loaded = await load(page, url, hasSelfTest);
         const m = await evaluate(page, MEASURE);
