@@ -442,12 +442,18 @@ async function openRetiree(browser) {
   await browser.locator(card).click();
   const p = await readOffer(browser);
   expect([p.card.pressed, p.card.fee, p.card.mark, p.sheet, p.left]).toEqual(['true', 'standard', '引退', null, s.left]);
+  await waitChosen(browser);
   await browser.locator(card).click();
   const d = await readOffer(browser);
   expect([d.sheet, d.left]).toEqual([s.row.id, s.left]);
   await expectFits(browser);
   return s;
 }
+// 札を選んだ直後の二度押しの守り（D-101 (3)）が明けるまで待つ。選んだ札をもう一度押して「くわしく」を開く前に呼ぶ
+const waitChosen = (browser) => browser.evaluate(async () => {
+  const ui = globalThis.Dopa.ui;
+  while (performance.now() < ui.pick.choseAt() + ui.notice.tapGuardMs + 10) await new Promise((r) => setTimeout(r, 10));
+});
 // シートを閉じ、閉じた直後の守りが明けるまで待つ
 async function closeSheet(browser) {
   await browser.locator('.sg-sheet-wrap [data-close]').click();
@@ -493,8 +499,8 @@ function lookAtCards([from, count, years]) {
       for (const x of yes) {
         out.retiring++;
         const c = document.querySelector(`.offer [data-row] button[data-singer="${x.id}"]:not([disabled])`);
-        // 引退する人だと、札だけで分かる：顔の隅の「引」か、理由の「最後の舞台」
-        if (!c || !(c.querySelector('[data-item="retiring"]') || /最後の舞台/.test(c.querySelector('.pk-why').textContent))) out.bad.push(`${at}：引退の${x.name}（${x.id}）が札に${c ? '印なしで' : ''}出ていない`);
+        // 顔の隅の印は「引」。初出場でもこちらが先（D-101 (1)）
+        if (!c || !c.querySelector('[data-item="retiring"]')) out.bad.push(`${at}：引退の${x.name}（${x.id}）が札に${c ? '印なしで' : ''}出ていない`);
       }
       for (const x of no) {
         out.cannot++;

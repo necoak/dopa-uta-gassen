@@ -1,6 +1,6 @@
 // 【動き】5月・8月・9月の出演交渉（画面 booking。T-737。企画書16.12、docs/backlog.md「T-737 の完了条件」の1〜7、D-093〜D-100。持ち主：e2e）
 // - どの回も、1回の画面に視点は1つ・行は決める枠だけ・札は1行3枚まで。はじめから、おすすめの人が選ばれている
-// - 札を押すと入れ替わり、下の1行の見込み・差・残りが替わる（札も行も下の1行も動かない）。選んだ札をもう一度押すと「くわしく」。閉じても選びはそのまま。
+// - 札を押すと入れ替わり、下の1行の見込み・差・残りが替わる（札も行も下の1行も動かない）。選んだ札をもう一度押すと「くわしく」（すぐの二度押しでは開かない）。閉じても選びはそのまま。
 //   枠を空けるのは「くわしく」の中（空けた枠は10月の打診の行になる）
 // - 「声をかけて回す」1タップ → 選んだ札の上で、曲順の前から1組ずつ、リールが左から1本ずつ止まる → 全部止まったら見込みの差が出て、触らなければ自分で
 //   年の進行へ。まだの組の結果も、替わったあとの見込みも、止まるまでどこにも出ない。見せた「残り」のとおりに予算が減り、当たりがエンジンに残る
@@ -222,6 +222,11 @@ async function toPreset({ app, browser }, preset) {
   return s;
 }
 
+// 札を選んだ直後の二度押しの守り（D-101 (3)）が明けるまで待つ。選んだ札をもう一度押して「くわしく」を開く前に呼ぶ
+const waitChosen = (browser) => browser.evaluate(async () => {
+  const ui = globalThis.Dopa.ui;
+  while (performance.now() < ui.pick.choseAt() + ui.notice.tapGuardMs + 10) await new Promise((r) => setTimeout(r, 10));
+});
 // 「くわしく」を閉じた直後の守りが明けるまで待つ
 const waitClosed = (browser) => browser.evaluate(async () => {
   const ui = globalThis.Dopa.ui;
@@ -257,6 +262,7 @@ for (const round of Object.keys(ROUNDS)) sized(`booking pick ${round}`, async (t
       expect(p.scroll).toBe(await topAtTap(browser)); // 送り位置も
       if (p.left !== q.left || p.chance !== q.chance) moved++;
       // もう一度押すと「くわしく」。何も変わらず、閉じても選びはそのまま
+      await waitChosen(browser);
       await browser.locator(card(c.id)).click();
       const d = await read(browser);
       expect([d.sheet, d.state === p.state]).toEqual([c.id, true]);
@@ -283,6 +289,7 @@ for (const round of Object.keys(ROUNDS)) sized(`booking pick ${round}`, async (t
 sized('booking empty', async (t) => {
   const { browser } = t;
   const empty = async (id) => {
+    await waitChosen(browser);
     await browser.locator(card(id)).click();
     expect((await read(browser)).sheet).toBe(id);
     await browser.locator(`.sg-sheet-wrap [data-empty="${id}"]`).click();
@@ -319,15 +326,32 @@ sized('booking empty', async (t) => {
   expect(oct.rows).toEqual(expect.arrayContaining(ROUNDS.booking.rows));
 });
 
-// 札の素早い二度押し：1回目でその人に替わり、2回目で選びが外れたり、ほかの人に替わったりしない
+// 札の素早い二度押し（D-101 (3)）：どの回でも、1回目でその人に替わり、2回目では「くわしく」が開かず、選びも外れない。守りが明けたあとのもう1回で開く
 sized('booking card double tap', async (t) => {
   const { browser } = t;
-  const s = await toRound(t);
-  const other = s.engine[1].cards.find((c) => !c.picked).id;
-  await doubleTap(browser, await pointIn(browser, card(other)));
-  const q = await read(browser);
-  expect(picksOf(q, s.engine[1].key)).toEqual([other]);
-  console.log(`[二度押し] 札を100ミリ秒の間で2回押すと、「くわしく」が${q.sheet ? '開く' : '開かない'}`);
+  for (const round of Object.keys(ROUNDS)) {
+    const s = await toRound({ ...t, label: `${t.label} ${round}` }, { round });
+    const row = s.engine[s.engine.length - 1];
+    const other = row.cards.find((c) => !c.picked).id;
+    await recordCardTaps(browser);
+    await browser.locator(card(other)).hover(); // 低い画面では、札が見えるまで送る
+    await doubleTap(browser, await pointIn(browser, card(other)));
+    const q = await read(browser);
+    const tap = await browser.evaluate(() => ({ list: window.__cards, at: globalThis.Dopa.ui.pick.choseAt(), guard: globalThis.Dopa.ui.notice.tapGuardMs }));
+    expect(tap.list.map((x) => [x.real, x.id])).toEqual([[true, other], [true, other]]); // どちらも同じ札に届いている
+    expect(tap.list[1].t - tap.at).toBeLessThan(tap.guard);
+    expectPick(q);
+    expect([q.sheet, picksOf(q, row.key).includes(other), picksOf(q, row.key).length]).toEqual([null, true, row.take]);
+    await waitChosen(browser);
+    await browser.mouse.down();
+    await browser.mouse.up();
+    const z = await read(browser);
+    expect([z.sheet, z.state === q.state]).toEqual([other, true]);
+  }
+});
+const recordCardTaps = (browser) => browser.evaluate(() => {
+  window.__cards = [];
+  document.addEventListener('click', (e) => { const c = e.target.closest('[data-singer]'); window.__cards.push({ t: e.timeStamp, real: e.isTrusted && e.detail > 0, id: c && c.getAttribute('data-singer') }); }, true);
 });
 
 // 札を押してから描き終わるまで（1回押す → つぎの描画が終わる）。数を出すだけで、線（50ms。T-737 の7）の判定はしない：ほかの重い処理と同時に回ることがあり、
@@ -692,6 +716,7 @@ sized('booking no spin', async (t) => {
   const { browser } = t;
   const s = await toRound(t, { ok: 'finale-miss', theme: 'finale' });
   const id = picksOf(s, 'ootori')[0];
+  await waitChosen(browser);
   await browser.locator(card(id)).click();
   await browser.locator(`.sg-sheet-wrap [data-empty="${id}"]`).click();
   await waitClosed(browser);
@@ -848,6 +873,7 @@ sized('booking tight', async (t) => {
   let q = s;
   for (const id of picksOf(s)) {
     if (q.want.leftNum >= 0) break;
+    await waitChosen(browser);
     await browser.locator(card(id)).click();
     await browser.locator(`.sg-sheet-wrap [data-empty="${id}"]`).click();
     await waitClosed(browser);
@@ -889,6 +915,7 @@ sized('booking promise', async (t) => {
   expect([a.want.short < s.want.short, places(a)]).toEqual([true, places(s)]);
   if (!a.want.short) expect(a.warn === null || !/約束/.test(a.warn)).toBe(true);
   // 戻す：もう一度外す（要る人の枠を空ける）→ 知らせがまた出る
+  await waitChosen(browser);
   await browser.locator(card(need)).click();
   await browser.locator(`.sg-sheet-wrap [data-empty="${need}"]`).click();
   await waitClosed(browser);

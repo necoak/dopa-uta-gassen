@@ -73,6 +73,11 @@ async function waitGuard(browser, what) {
   expect(err).toBe(null);
 }
 
+// 札を選んだ直後の二度押しの守り（D-101 (3)）が明けるまで待つ。選んだ札をもう一度押して「くわしく」を開く前に呼ぶ
+const waitChosen = (browser) => browser.evaluate(async () => {
+  const ui = globalThis.Dopa.ui;
+  while (performance.now() < ui.pick.choseAt() + ui.notice.tapGuardMs + 10) await new Promise((r) => setTimeout(r, 10));
+});
 // sel の真ん中を、二度押しの間で n 回押す（マウスは動かさない）。全部が守りの長さのうちに届いたことも見る。
 // got：届くはずの click の数（押せない形のボタンに当たったものは、ブラウザが click を出さない）
 async function tapTimes(browser, sel, n, got = n) {
@@ -379,6 +384,7 @@ sized('binds booking cards', async (t) => {
     expect([b.primary, b.leftText, (await pressed(browser)).sort(), await spots(browser)]).toEqual([s0.primary, s0.leftText, [...p0].sort(), at]);
   };
   // 枠を空ける
+  await waitChosen(browser);
   await browser.locator(cardOf(one.singer)).click();
   await browser.locator(`.sg-sheet-wrap [data-empty="${one.singer}"]`).click();
   await waitGuard(browser, 'closed');
@@ -396,6 +402,7 @@ sized('binds booking cards', async (t) => {
   }
   let now = await pressed(browser);
   if (now.includes(one.singer)) { // 推しでないほうが抜けた：推しの枠を空けて、残りの人を入れる
+    await waitChosen(browser);
     await browser.locator(cardOf(one.singer)).click();
     await browser.locator(`.sg-sheet-wrap [data-empty="${one.singer}"]`).click();
     await waitGuard(browser, 'closed');
@@ -414,6 +421,7 @@ sized('binds booking cards', async (t) => {
   now = await pressed(browser);
   if (!now.includes(left)) {
     const extra = now.find((id) => id !== one.singer);
+    await waitChosen(browser);
     await browser.locator(cardOf(extra)).click();
     await browser.locator(`.sg-sheet-wrap [data-empty="${extra}"]`).click();
     await waitGuard(browser, 'closed');
@@ -456,6 +464,7 @@ async function toBroken({ app, browser, label }, under) {
   logSeed(label, SEED, at.seed);
   expect(at.still).toBe(false);
   await recordTaps(browser);
+  await waitChosen(browser);
   await browser.locator(cardOf(at.id)).click();
   await browser.locator(`.sg-sheet-wrap [data-empty="${at.id}"]`).click();
   await waitGuard(browser, 'closed');

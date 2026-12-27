@@ -1,6 +1,6 @@
 // 【動き】10月の打診（画面 offer。T-738。企画書16.12・3節、docs/backlog.md「T-738 の完了条件」の1〜4・7、D-086・D-087・D-095〜D-100。持ち主：e2e）
 // - 空いた枠ごとに1行・札は3枚まで。どの行も、はじめからおすすめの人が選ばれている。札を押すと替わり、見込み・差・残りが替わる（札は動かない・
-//   まだ何も頼まない）。選んだ札をもう一度押すと「くわしく」。閉じても選びはそのまま
+//   まだ何も頼まない）。選んだ札をもう一度押すと「くわしく」（すぐの二度押しでは開かない）。閉じても選びはそのまま
 // - 主ボタン「出演を頼む」：替えていなければおまかせで、1タップで全員そろう。替えていれば選んだ人に、エンジンの頼む順（Dopa.engine.askOrder。頼む前に
 //   1回だけ並べる。D-100）で頼む。返事のリールは選んだ札の上で回り、まだの人の返事も、見込み・升・残りも、出そろうまで替わらない
 // - 断られた札は、その場に「断られた」で残る（押せない）。次のおすすめが選ばれる。その行に頼める歌手がいなくなったら、次の候補に入れかわる
@@ -315,6 +315,11 @@ const waitClosed = (browser) => browser.evaluate(async () => {
   const ui = globalThis.Dopa.ui;
   while (performance.now() < ui.singerInfo.closedAt() + ui.notice.tapGuardMs + 10) await new Promise((r) => setTimeout(r, 10));
 });
+// 札を選んだ直後の二度押しの守り（D-101 (3)）が明けるまで待つ。選んだ札をもう一度押して「くわしく」を開く前に呼ぶ
+const waitChosen = (browser) => browser.evaluate(async () => {
+  const ui = globalThis.Dopa.ui;
+  while (performance.now() < ui.pick.choseAt() + ui.notice.tapGuardMs + 10) await new Promise((r) => setTimeout(r, 10));
+});
 // 「出演を頼む」を押し、返事が出そろうまで
 async function askNow(browser) {
   await waitGuard(browser);
@@ -390,6 +395,7 @@ sized('offer pick in place', async (t) => {
       expect(p.picks.filter((x) => x.row !== r.key)).toEqual(q.picks.filter((x) => x.row !== r.key));
       expect(p.delta ?? 0).toBe(p.chance - q.chance);
       expect([placesOf(p), p.scroll]).toEqual([placesOf(s), await topAtTap(browser)]); // 札の場所も、送り位置も
+      await waitChosen(browser);
       await browser.locator(card(c.id)).click();
       const d = await read(browser);
       expect([d.sheet, d.state === s.state]).toEqual([c.id, true]);
@@ -402,6 +408,39 @@ sized('offer pick in place', async (t) => {
     }
   }
   expect([q.auto, q.chance, q.left]).toEqual([true, s.chance, s.left]); // 元に戻せば、おまかせ
+});
+
+// 札の素早い二度押し（D-101 (3)）：1回目でその人に替わり、2回目では「くわしく」が開かず、選びも外れない。守りが明けたあとのもう1回で開く
+sized('offer card double tap', async (t) => {
+  const { browser } = t;
+  await toOffer(t, 'room');
+  const s = await read(browser);
+  await browser.evaluate(() => {
+    window.__cards = [];
+    document.addEventListener('click', (e) => { const c = e.target.closest('[data-singer]'); window.__cards.push({ t: e.timeStamp, real: e.isTrusted && e.detail > 0, id: c && c.getAttribute('data-singer') }); }, true);
+  });
+  for (const r of s.rows) {
+    const other = r.cards.find((c) => !c.on).id;
+    await browser.evaluate(() => { window.__cards.length = 0; });
+    await browser.locator(card(other)).hover();
+    await browser.mouse.down();
+    await browser.mouse.up();
+    await new Promise((q) => setTimeout(q, DOUBLE_GAP));
+    await browser.mouse.down();
+    await browser.mouse.up();
+    const p = await read(browser);
+    const tap = await browser.evaluate(() => ({ list: window.__cards, at: globalThis.Dopa.ui.pick.choseAt(), guard: globalThis.Dopa.ui.notice.tapGuardMs }));
+    expect(tap.list.map((x) => [x.real, x.id])).toEqual([[true, other], [true, other]]);
+    expect(tap.list[1].t - tap.at).toBeLessThan(tap.guard);
+    expectList(p);
+    expect([p.sheet, cardOf(p, other).on, p.state === s.state]).toEqual([null, true, true]);
+    await waitChosen(browser);
+    await browser.mouse.down();
+    await browser.mouse.up();
+    expect((await read(browser)).sheet).toBe(other);
+    await browser.locator('.sg-sheet-wrap [data-close]').click();
+    await waitClosed(browser);
+  }
 });
 
 // 札を替えて頼む：行の並びでなく、エンジンの頼む順（D-100）に頼む。1人目に断られても2人目に頼む。断られた札はその場に残って押せず、次のおすすめが選ばれる
@@ -467,6 +506,7 @@ sized('offer row changes after three', async (t) => {
   for (let i = 0; i < 3; i++) {
     await waitGuard(browser);
     if (!cardOf(q, ids[i]).on) await browser.locator(card(ids[i])).click();
+    await waitChosen(browser);
     await browser.locator(card(ids[i])).click();
     await browser.locator('.sg-sheet-wrap .of-feebtn[data-fee="low"]').click();
     await browser.locator('.sg-sheet-wrap [data-close]').click();
@@ -511,6 +551,7 @@ sized('offer sheet fee', async (t) => {
   const fees = s.engine[0].cards.find((c) => c.id === id).fees;
   const labels = await browser.evaluate(() => globalThis.Dopa.engine.view(globalThis.Dopa.ui.app.state).offer.fees.map((f) => [f.key, f.label]));
   expect(labels.length).toBe(3);
+  await waitChosen(browser);
   await browser.locator(card(id)).click();
   const fee = (key) => `.sg-sheet-wrap .of-feebtn[data-fee="${key}"]`;
   const seen = (sel) => browser.evaluate((q) => { const el = document.querySelector(q); if (!el) return null; const r = el.getBoundingClientRect(); return el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)) ? el.textContent : null; }, sel);
