@@ -376,6 +376,7 @@
       if (info.node && info.node.contains(e.target)) return;
       var far = Math.max(Math.abs(e.clientX - info.closedAtXY[0]), Math.abs(e.clientY - info.closedAtXY[1])) > SAME_PLACE_PX;
       if (far && e.target.closest && e.target.closest('[data-info]')) return;
+      info.closedAt = Math.max(info.closedAt, e.timeStamp); // 連打が途切れるまで守る（D-122）
       e.preventDefault();
       e.stopPropagation();
     }, true);

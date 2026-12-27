@@ -80,6 +80,9 @@
   const runs = []; const origBegin = ui.motion.begin; ui.motion.begin = function () { const e = origBegin.apply(this, arguments); runs.push(e); return e; };
   let stopsPressed = 0, waited = 0; const waitMs = [];
   const DRAWS = ['plan', 'sponsor', 'host', 'cast', 'stage']; // 抽選の画面（引く → 次へ）
+  // T-809（回592）：歌手の8連は、ルーレット（約3.7秒）より長い（SR 以上のカットインが続くほど長い。中央 約8.5秒＝D-123）。待つ上限を cast だけ 25秒にする
+  // （いちばん長い形＝8組とも昇格つきの SSR で約23秒。これを超えて止まらなければ不合格）
+  const CAST_MORE_MS = 20500;
   const YEAR_TAPS = 11; // 引き直しなしの1年の押す回数（企画書17.7）。勇退の年は結果が2回押しで 12
   const EXPECT = { plan: 2, sponsor: 2, host: 2, cast: 2, stage: 2, show: 0, result: 1, ending: 1 };
   const errs = [];
@@ -164,7 +167,7 @@
           const groups = sc === 'booking' ? (E.view(st).booking.spins || []).length : 1; // 回るリールの組の数
           if (STOP) { click(pbn, skipText); visit.stops++; stopsPressed++; if (cur) cur.stops = (cur.stops || 0) + 1; if (rolling()) fail('seed ' + seed + ' ' + sc + ' 「' + skipText + '」を押してもまだ回っている'); }
           else {
-            const w0 = performance.now(); const lim = w0 + 4500 + (sc === 'booking' ? bookingSec(st) * 1000 : 0);
+            const w0 = performance.now(); const lim = w0 + 4500 + (sc === 'booking' ? bookingSec(st) * 1000 : 0) + (sc === 'cast' ? CAST_MORE_MS : 0);
             while (rolling() && performance.now() < lim) await sleep(10);
             if (rolling()) { fail('seed ' + seed + ' ' + sc + ' リールが止まらない'); break; }
             waited += groups; waitMs.push(Math.round(performance.now() - w0));

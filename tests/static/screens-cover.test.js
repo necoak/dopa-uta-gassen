@@ -115,6 +115,13 @@ const PLAY_FUNCS = [
   { file: 'draw.js', re: /function hidePlay\s*\(/ },
   { file: 'screen-draw.js', re: /function playScreen\s*\(/ },
   { file: 'screen-draw.js', re: /function reveal\s*\(/ },
+  // T-809：歌手の8連と1行の引き直し（玉のめくり・1組のカットイン・開く）と、ルーレットの回り方
+  { file: 'draw.js', re: /function flip\s*\(/ },
+  { file: 'draw.js', re: /function flipFrame\s*\(/ },
+  { file: 'screen-draw.js', re: /function castPlay\s*\(/ },
+  { file: 'screen-draw.js', re: /function openPod\s*\(/ },
+  { file: 'screen-draw.js', re: /function castCut\s*\(/ },
+  { file: 'screen-draw.js', re: /function wheelPlay\s*\(/ },
   // タイトルと結果で人が押す所
   { file: 'screen-title.js', re: /function start\s*\(/ },
   { file: 'screen-title.js', re: /function restart\s*\(/ },

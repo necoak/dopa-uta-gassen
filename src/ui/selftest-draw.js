@@ -66,16 +66,39 @@
   }
   // 回っている画面から、結果が分からないか（見出し・一覧・券・ボタン）
   function leakProblem(ctx) {
+    if (!T.view().wheel) return castLeak(ctx);
     var options = T.view().wheel.options.map(function (x) { return Object.assign({}, x, { hit: false }); });
     if (ctx.root.querySelector('.dr-op.hit, .dr-op.off, [aria-current="true"]')) return '回っているのに、一覧で当たりが分かる';
     return same('見出し', text(ctx.root, '.dr-title'), 'どれに止まる？') || same('券', text(ctx.root, '.dr-tickets strong'), String(drawnNow().tickets.after)) ||
       wheelProblem(ctx.root, options) || (foot(ctx).querySelectorAll('button').length !== 1 || !foot(ctx).querySelector('[data-primary][data-stop]') ? '「止める」だけになっていない' : null);
   }
+  // 歌手の演出の途中の画面から、まだ開いていない組が分からないか（字も属性も）。forecast：引き直す前に出ていた見込み
+  function castLeak(ctx, forecast) {
+    var v = T.view();
+    var d = drawnNow();
+    var root = ctx.root;
+    var html = root.innerHTML;
+    var shown = T.all(root, '[data-sname]').map(function (n) { return n.getAttribute('data-sname'); });
+    var bad = first(v.lineup.rows, function (r) {
+      if (d.at !== null && r.at !== d.at) return null;
+      var pod = root.querySelector('.dr-pod[data-at="' + r.at + '"]');
+      var cut = root.querySelector('.dr-cut [data-sname="' + r.singerId + '"]');
+      if ((pod && pod.classList.contains('open')) || cut) return shown.indexOf(r.singerId) < 0 ? r.label + ' が開いたのに名前がない' : null;
+      if (pod && (pod.querySelector('.dr-bd') || / r-/.test(pod.className))) return r.label + ' の珍しさの札が先に出ている';
+      if (r.singerId === v.lineup.pickupId && root.querySelector('.dr-pick')) return null;
+      var s = T.findBy(v.singers, 'id', r.singerId);
+      return html.indexOf(s.name) >= 0 || html.indexOf('"' + s.id + '"') >= 0 ? 'まだ開いていない' + r.label + 'の歌手（' + s.name + '）が画面にある' : null;
+    });
+    if (bad) return bad;
+    if (d.at === null && root.querySelector('[data-forecast], [data-pity], [data-promise]')) return '8組が決まる前に、見込み・約束・あと何回が出ている';
+    if (forecast && text(root, '[data-forecast]') !== forecast) return '引き直しの途中の見込みが ' + text(root, '[data-forecast]') + '（前は ' + forecast + '）';
+    return same('券', text(root, '.dr-tickets strong'), String(d.tickets.after)) || (root.querySelector('.dr-delta') ? '途中で、上がった・下がったが出ている' : null) ||
+      (foot(ctx).querySelectorAll('button').length !== 1 || !foot(ctx).querySelector('[data-primary][data-stop]') ? '「止める」だけになっていない' : null);
+  }
   // 演出を本物と同じ道で動かす（動きを減らす設定・見本でも）。求めた音と振動は、鳴らさずに fn の引数の配列に入れる
   function withMotion(fn) {
     var live = ui.motion.live();
     var reduced = ui.motion.reduced;
-    var fast = ui.pace.fast();
     var asked = [];
     var keep = { cue: ui.sound.cue, buzz: ui.vibe.buzz, tick: ui.vibe.tick };
     ui.sound.cue = function (name) { asked.push(name); return { stop: function () {} }; };
@@ -83,7 +106,6 @@
     ui.vibe.tick = function () { return false; };
     ui.motion.live(true);
     ui.motion.reduced = function () { return false; };
-    if (fast) ui.pace.toggleFast();
     try {
       return fn(asked);
     } finally {
@@ -93,7 +115,6 @@
       ui.vibe.tick = keep.tick;
       ui.motion.reduced = reduced;
       ui.motion.live(live);
-      if (ui.pace.fast() !== fast) ui.pace.toggleFast();
     }
   }
 
@@ -206,7 +227,8 @@
     // 完了条件6：出る確率のシート
     ui.registerSelfTest(screen + '：「出る確率」のシートの数・名前・文が view.oddsTable と同じで、横にはみ出さない', function (ctx) {
       var t = T.view().oddsTable;
-      var had = ctx.root.querySelector('[data-sheet-wrap]');
+      var had = ctx.root.querySelector('[data-sheet-wrap="odds"]');
+      var other = had ? null : ui.singerInfo.openId();
       var w = had || ui.singerInfo.open('odds');
       try {
         if (!w || !w.querySelector('[data-sheet="odds"]')) return 'シートが開かない';
@@ -236,6 +258,7 @@
         return { ok: true, detail: '数 ' + n + '個・決まり ' + t.notes.length + '行' };
       } finally {
         if (!had) ui.singerInfo.close();
+        if (other) ui.singerInfo.open(other);
       }
     }, { screen: screen });
   });
@@ -379,6 +402,7 @@
     var v = T.view();
     var L = v.lineup;
     var rows = T.all(ctx.root, '.dr-row');
+    if (playing(ctx)) return castLeak(ctx) || { ok: true, detail: '演出の途中（開いた組 ' + T.all(ctx.root, '.dr-pod.open').length + '）' };
     if (v.draw.stage === 'ready') return rows.length ? '引く前に行がある' : { ok: true, detail: '引く前（ピックアップ ' + (L.pickupId || 'なし') + '）' };
     if (rows.length !== L.rows.length) return rows.length + '行（view は ' + L.rows.length + '）';
     var bad = first(L.rows, function (r, i) {
@@ -421,6 +445,140 @@
       return after.some(function (x, i) { return i !== at && x !== before[i]; }) ? 'ほかの行も変わった' : { ok: true, detail: before[at] + ' → ' + after[at] };
     });
   }, { screen: 'cast' });
+
+  // T-809
+  ui.registerSelfTest('cast：引く前に、8つのポジションの合う人・合わない人が view と同じで見える。「ポジションの見方」に8つの説明がある', function (ctx) {
+    var v = T.view();
+    return onCopy(ctx, function () {
+      ui.singerInfo.close();
+      ui.singerInfo.endGuard();
+      ui.show('cast');
+      var rows = v.lineup.rows;
+      if (v.draw.stage === 'ready') {
+        var li = T.all(ctx.root, '[data-position]');
+        if (li.length !== rows.length) return li.length + '行（view は ' + rows.length + '）';
+        var bad = first(rows, function (r, i) {
+          return same('ポジション', text(li[i], 'b'), r.label) || same(r.label + ' の合う人', text(li[i], '.good'), r.good ? '◎' + r.good : r.note) || same(r.label + ' の合わない人', text(li[i], '.bad'), r.bad ? '△' + r.bad : '') ||
+            (li[i].scrollWidth > li[i].clientWidth + 1 ? r.label + ' の行がはみ出す' : null);
+        });
+        if (bad) return bad;
+        if (window.innerHeight >= 640 && !li.every(T.inView)) return '送らないと見えない行がある';
+      }
+      tapAfter(ctx.root.querySelector('[data-how]'), ui.notice.tapGuardMs);
+      if (ui.singerInfo.openId() !== 'how') return '「ポジションの見方」が開かない';
+      var list = T.all(ctx.root, '[data-how-position]');
+      if (list.length !== rows.length) return '説明が ' + list.length + '個';
+      return first(Dopa.lineup.positionViews(), function (p, i) { return same('名前', text(list[i], 'b'), p.label) || same(p.label + ' の説明', text(list[i], 'b + span'), p.text); }) || { ok: true, detail: '8つ' };
+    });
+  }, { screen: 'cast' });
+
+  // 演出の全部のこまで、まだ開いていないものが漏れない。早送りでも演出を見せる（D-121）
+  ui.registerSelfTest('cast：8連は1組ずつ開き、大トリが最後。途中のどこでも、まだ開いていない組・見込み・約束・天井・券が分からない（早送りでも）', function (ctx) {
+    return onCopy(ctx, function () {
+      return withMotion(function (asked) {
+        if (T.view().draw.stage !== 'ready') return { ok: true, detail: '引いたあと（見ない）' };
+        ui.show('cast');
+        var fast = ui.pace.fast();
+        if (!fast) ui.pace.toggleFast();
+        try {
+          tapAfter(foot(ctx).querySelector('[data-draw]'), ui.notice.tapGuardMs);
+        } finally {
+          if (!fast) ui.pace.toggleFast();
+        }
+        var P = ui.draw.play;
+        if (!P.on() || !playing(ctx)) return '早送りのとき、演出が出ない';
+        var order = [];
+        var cuts = [];
+        var ms = ui.motion.log[0].ms;
+        for (var t = 0; t < ms; t += 40) {
+          P.seek(t);
+          var bad = castLeak(ctx);
+          if (bad) return t + 'ms：' + bad;
+          T.all(ctx.root, '.dr-pod.open').forEach(function (n) { if (order.indexOf(n.getAttribute('data-at')) < 0) order.push(n.getAttribute('data-at')); });
+          var c = ctx.root.querySelector('.dr-cut');
+          if (c && cuts.indexOf(c.textContent) < 0) cuts.push(c.textContent);
+        }
+        var rows = T.view().lineup.rows;
+        if (order.join() !== rows.map(function (r) { return r.at; }).join()) return '開いた順が ' + order.join();
+        var want = rows.filter(function (r, i) { return i === rows.length - 1 || r.rarity === 'SR' || r.rarity === 'SSR'; }).length;
+        if (cuts.length !== want || cuts[want - 1].indexOf(rows[rows.length - 1].label) !== 0) return 'カットインが ' + cuts.length + '回（SR 以上と大トリで ' + want + '回）';
+        if (ms > 20000) return '長すぎる（' + ms + 'ms）';
+        asked.length = 0;
+        tapAfter(ctx.root.querySelector('.dr-main'), ui.notice.tapGuardMs);
+        if (P.on() || playing(ctx) || T.all(ctx.root, '.dr-row').length !== rows.length) return '押しても8行にならない';
+        if (asked.length) return '全部開いたあとに、もう1回音が鳴る（' + asked.join('・') + '）';
+        return { ok: true, detail: (ms / 1000).toFixed(1) + '秒・カットイン ' + want + '回' };
+      });
+    });
+  }, { screen: 'cast' });
+
+  ui.registerSelfTest('cast：1行の引き直しは、その行だけ動き、ほかの行・送り位置・高さは変わらない。途中は前の見込みのまま、終わると上がった・下がったが出る', function (ctx) {
+    if (T.view().draw.stage === 'ready') return { ok: true, detail: '引く前（見ない）' };
+    return onCopy(ctx, function () {
+      return withMotion(function () {
+        var P = ui.draw.play;
+        ui.singerInfo.close();
+        ui.singerInfo.endGuard();
+        ui.show('cast');
+        var said = [];
+        var tops = function () { return T.all(ctx.root, '.dr-row').map(function (n) { var r = n.getBoundingClientRect(); return Math.round(r.top * 2) + '/' + Math.round(r.height * 2); }).join(); };
+        var others = function (at) { return T.all(ctx.root, '.dr-row').filter(function (n) { return n.getAttribute('data-at') !== at; }).map(function (n) { return text(n, '.dr-who') + text(n, '.dr-score'); }).join('|'); };
+        for (var i = 0; i < 4; i++) {
+          var b = T.all(ctx.root, '.dr-row [data-redraw]:not(:disabled)').slice(-1 - i)[0];
+          if (!b) break;
+          var at = b.getAttribute('data-redraw');
+          ctx.root.querySelector('.dr-main').scrollTop = 30;
+          var top = ctx.root.querySelector('.dr-main').scrollTop;
+          var place = tops();
+          var rest = others(at);
+          var fore = text(ctx.root, '[data-forecast]');
+          var before = T.view().lineup.forecast.average;
+          tapAfter(b, ui.notice.tapGuardMs);
+          if (!P.on() || !playing(ctx)) return '押しても演出が出ない';
+          for (var t = 0; t < ui.motion.log[0].ms; t += 40) {
+            P.seek(t);
+            var bad = castLeak(ctx, fore);
+            if (bad) return t + 'ms：' + bad;
+            if (tops() !== place || ctx.root.querySelector('.dr-main').scrollTop !== top) return t + 'ms：行か送り位置が動いた';
+            if (others(at) !== rest) return t + 'ms：ほかの行が変わった';
+          }
+          P.stop();
+          if (tops() !== place || ctx.root.querySelector('.dr-main').scrollTop !== top) return '終わったら、行か送り位置が動いた';
+          if (others(at) !== rest) return '終わったら、ほかの行が変わった';
+          var chip = ctx.root.querySelector('.dr-delta');
+          var diff = T.view().lineup.forecast.average - before;
+          var way = Math.abs(diff) < 0.05 ? 'same' : diff > 0 ? 'up' : 'down';
+          if (!chip || chip.getAttribute('data-delta') !== way) return '見込みの変わり方が出ない（' + diff.toFixed(1) + '）';
+          said.push(chip.textContent);
+        }
+        return { ok: true, detail: said.join(' ') || '券がない' };
+      });
+    });
+  }, { screen: 'cast' });
+
+  // D-122：0.1〜0.4秒おきの連打
+  SCREENS.forEach(function (screen) {
+    ui.registerSelfTest(screen + '：守りのあいだに押し続けても「次へ」「引き直す」「もう1回引く」に届かない。やめて ' + ui.notice.tapGuardMs + 'ms たてば押せる', function (ctx) {
+      return onCopy(ctx, function () {
+        ui.singerInfo.close();
+        ui.singerInfo.endGuard();
+        if (T.view().draw.stage === 'ready') ui.act(ui.findAction('draw'));
+        var state = T.stateText();
+        var bad = first(['[data-next]', '[data-redraw]:not(:disabled)'], function (sel) {
+          return first([100, 250, 400], function (gap) {
+            ui.show(screen);
+            var b = ctx.root.querySelector(sel);
+            var from = ui.drawShownAt();
+            for (var i = 1; b && i <= 12; i++) T.tapAt(b, from, gap * i);
+            return T.stateText() !== state ? gap + 'ms おきの連打が ' + sel + ' に届いた' : null;
+          });
+        });
+        if (bad) return bad;
+        tapAfter(ctx.root.querySelector('[data-next]'), ui.notice.tapGuardMs);
+        return T.stateText() !== state ? { ok: true, detail: '100・250・400ms おき' } : 'やめて待っても押せない';
+      });
+    }, { screen: screen });
+  });
 
   ui.registerSelfTest('stage：演出2つと特別ゲストが view と同じ', function (ctx) {
     var v = T.view();

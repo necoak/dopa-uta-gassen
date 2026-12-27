@@ -11,10 +11,10 @@
 // - ui.draw.machine()：ガチャの機械の絵 .dr-mach　ui.draw.rates(group)：珍しさごとの出る確率の4つの箱
 // - ui.draw.oddsSheet(v)：「出る確率」のシート（ui.singerInfo.panel に 'odds' の名前で登録。開け閉めは歌手のシートと同じ）
 // - ui.draw.play：抽選の「演出中 → 終わり」の仕組み（T-808。下の「演出の仕組み」）　ui.draw.roll：ルーレットの回り方の式　ui.draw.land：止まった音と振動
-// T-809・T-810 の飾りのために残してある部品（まだ使っていない。T-803 で出演交渉のスロットから残したもの）：
-// - ui.draw.slot(state, reels, texts)：札の上に重ねる回転と結果 .dr-slot[data-state]。state は 'spin'（回っている）・'reach'（あと1つでそろう）・
-//     'win'・'big'（大当たり。地が光る）・'miss'。reels は ui.reel.create() の箱、texts は [{ text, big }]（big は大きい字）
-// - ui.draw.burst(root, small, strong)：画面いっぱいに大きく出して、自分で消えるカットイン。動きを減らす設定では出さない（null）
+// - ui.draw.guard：二度押しの守り（D-122。下の「二度押しの守り」）
+// - ui.draw.flip：玉が順に開く演出（T-809。下の「玉のめくり」。歌手の8連・1行の引き直し。T-810 の司会・演出も同じもの）
+// - ui.draw.ball(key)：玉 .dr-ball　ui.draw.cutin(o)：画面いっぱいのカットイン .dr-cut
+// - ui.draw.positions(rows, onHow)：ポジションごとの合う人・合わない人　「ポジションの見方」のシートは 'how' の名前で登録
 (function () {
   'use strict';
   var Dopa = globalThis.Dopa;
@@ -26,17 +26,19 @@
 
   // ---- 演出の仕組み（T-808。ルーレット・T-809 の8連・T-810 の司会と演出が使う） ----
   // 結果はもうエンジンが決めている（state は引いたあと）。ここは「見せるのを遅らせる」だけで、いつ終わっても同じ結果の画面になる。
-  // - can()：演出を見せるか。見本・自己テスト（ui.motion.active() が false）、動きを減らす設定、早送り、裏に回っているときは false（すぐ結果を出す）
+  // - can()：演出を見せるか。見本・自己テスト（ui.motion.active() が false）、動きを減らす設定、裏に回っているときは false（すぐ結果を出す）。
+  //     年表・本番の早送りは見ない（D-121。早送りは年をまたいで残るので、効かせると引く楽しみが消える。急ぐ人は画面を押す）
   // - start({ name, ms, root, frame, done })：始める。name は記録と data-fx の名前、ms は全体の長さ、root は画面の根。
   //     frame(elapsed)：1こまごと（始めの 0 も）に、始めからのミリ秒で呼ぶ。何番目の札を開くかなども、この時刻から決める。
   //     done({ skipped, silent })：終わりに1回だけ。silent は、裏に回って終わったので音を鳴らさない
+  // - seek(ms)：始めから ms の所まで進めて描く（自己テストが、待たずに途中を見る）
   // - stop()：すぐ終える（「止める」・画面を押した）。cancel()：画面を離れるとき（leave）。done は呼ばない
   // - 終わりは setTimeout が決め、requestAnimationFrame は描くだけ（こまが来ない端末でも必ず終わる）。画面を裏に回したら、すぐ終える
   // 使う画面の決まり：始める前に「この drawn は見せた」と覚える（途中で離れて戻っても、結果の画面になる）
   var playing = null; // { frame, done, entry, start, raf, timer }
 
   function canPlay() {
-    return ui.motion.active() && !ui.motion.reduced() && !ui.pace.fast() && document.visibilityState !== 'hidden';
+    return ui.motion.active() && !ui.motion.reduced() && document.visibilityState !== 'hidden';
   }
   function cancelPlay(skipped) {
     var p = playing;
@@ -123,10 +125,180 @@
       box.style.setProperty('--kick', (-20 * Math.max(0, 1 - (ms - kickAt) / KICK_MS)).toFixed(1) + 'deg');
     };
   }
-  function land(key) {
+  function chime(key) {
     LAND[key].forEach(function (name) { ui.sound.cue(name); });
+  }
+  function land(key) {
+    chime(key);
     ui.vibe.buzz(key === 'SR' || key === 'SSR' ? 'jackpot' : 'rank');
   }
+
+  // ---- 二度押しの守り（D-122。5つの抽選の画面に共通） ----
+  // 画面を描いてから ui.notice.tapGuardMs までの指・マウスのタップは受けない。守りのあいだに押されたら、そこから数え直す：
+  // 演出を止めるつもりの連打が、続けて出る「次へ」「引き直す」に届かない。押すのをやめて守りが明ければ、ふつうに押せる。
+  // 数え直すのは watch した画面（引く前・引いたあと）だけ。演出中の画面は数え直さない（連打でも、守りが明けたらすぐ止まる）
+  var guardAt = null;
+  var guard = {
+    at: function () { return guardAt; },
+    reset: function () { guardAt = ui.notice.now(); },
+    blocks: function (e) { return guardAt !== null && ui.notice.tooSoon(guardAt, e); },
+    watch: function (root) {
+      root.addEventListener('click', function (e) {
+        if (guard.blocks(e)) guardAt = Math.max(guardAt, e.timeStamp);
+      }, true);
+    },
+  };
+
+  // ---- 玉のめくり（T-809。長さは見本 docs/mock/gacha-3.html に合わせた、画面だけの数。ミリ秒） ----
+  var TURN_MS = 660; // 機械が揺れる
+  var TURN_TICKS = 6;
+  var LINE_MS = 500; // 玉が並んでから、1つ目が揺れるまで
+  var SHAKE_MS = 180; // 開く前に揺れる
+  var UP_MS = 420; // 玉の色が上がってから開くまで（昇格）
+  var CUT_MS = { N: 1200, R: 1200, SR: 900, SSR: 1900 }; // カットイン。SR は何組も続くことがあるので短い
+  var HOLD_MS = 200; // 開いてから次の玉まで
+  var TAIL_MS = 500; // 最後の玉が開いてから、終わるまで
+  var UP_CHANCE = 0.35; // 1つ下の珍しさの色から始まる割合（R 以上の玉。飾り）
+  var ONE = { shake: 450, up: 380, cut: { SR: 1200, SSR: 1900 }, chance: 0.5 }; // 1つだけの引き直し（すぐ変わる）
+
+  // 玉の始めの色。1つ下から始まると、開く前に色が上がる。x（0〜1）は画面が決まった数から作る（描き直しても同じ）
+  function firstColor(key, x, chance) {
+    var i = Dopa.config.gacha.rarities.indexOf(key);
+    return i > 0 && x < chance ? Dopa.config.gacha.rarities[i - 1] : key;
+  }
+  // 時刻の表を作る。o：
+  //   items … 開く順の [{ rarity, from（玉の始めの色）, cut（カットインの長さ。0 なら出さない） }]
+  //   turn … 機械を回す所から始めるか　one … 1つだけの引き直し（ONE の長さ。開いたらすぐ終わり、結果の画面がその1つを見せる）
+  //   still … 見本の静止画（音と振動を求めない）
+  //   on … { line() 玉を並べる, shake(i), up(i) 色を上げる, cut(i) カットイン, open(i) 開く（カットインも消す） }
+  // 戻り { ms, frame, at: { shake, cut, open }（1つずつの時刻）, rest() }。ms・frame は ui.draw.play.start にそのまま渡す。
+  //   rest() は、まだ音を鳴らしていないもののうち、いちばん強い珍しさ（途中で終えたときに ui.draw.land で鳴らす。なければ null）
+  function flip(o) {
+    var steps = [];
+    var next = 0;
+    var t = 0;
+    var at = { shake: [], cut: [], open: [] };
+    var heard = o.items.map(function () { return false; });
+    var add = function (ms, fn, i) { steps.push({ at: ms, fn: fn, i: i }); };
+    // 見本の静止画（still）は、音も振動も求めない
+    var tick = function () {
+      if (o.still) return;
+      ui.sound.cue('tick', { seconds: 0.01 });
+      ui.vibe.tick();
+    };
+    if (o.turn) {
+      for (var k = 0; k < TURN_TICKS; k++) add((k * TURN_MS) / TURN_TICKS, tick);
+      t = TURN_MS;
+    }
+    if (o.on.line) {
+      add(t, o.on.line);
+      t += LINE_MS;
+    }
+    o.items.forEach(function (x, i) {
+      at.shake[i] = t;
+      add(t, function () { tick(); o.on.shake(i); });
+      t += o.one ? ONE.shake : SHAKE_MS;
+      if (x.from !== x.rarity) {
+        add(t, function () { if (!o.still) ui.sound.cue('event'); o.on.up(i); });
+        t += o.one ? ONE.up : UP_MS;
+      }
+      if (x.cut) {
+        at.cut[i] = t;
+        add(t, function () { heard[i] = true; if (!o.still) land(x.rarity); o.on.cut(i); });
+        t += x.cut;
+      }
+      if (o.one) return;
+      at.open[i] = t;
+      add(t, function () {
+        if (!heard[i] && !o.still) chime(x.rarity);
+        heard[i] = true;
+        o.on.open(i);
+      });
+      t += HOLD_MS;
+    });
+    if (!o.one) t += TAIL_MS;
+    return {
+      ms: t,
+      at: at,
+      // 時刻の来たものを、順に全部する（こまが飛んでも抜けない）
+      frame: function flipFrame(ms) {
+        while (next < steps.length && steps[next].at <= ms) steps[next++].fn();
+      },
+      rest: function () {
+        return Dopa.config.gacha.rarities.filter(function (key) { return o.items.some(function (x, i) { return !heard[i] && x.rarity === key; }); }).pop() || null;
+      },
+    };
+  }
+  function ball(key) {
+    return el('span', { class: 'dr-ball r-' + key, 'data-ball': key, 'aria-hidden': 'true' });
+  }
+  // o：{ rarity, label（上のひと言）, name, sid（歌手の id。省ける）, face（顔の絵。省ける）, sub（下の行の並び） }
+  function cutin(o) {
+    return el('div', { class: 'dr-cut r-' + o.rarity, 'data-cut': o.rarity, 'aria-hidden': 'true' }, [
+      el('span', { class: 'dr-cut-label', text: o.label }),
+      rarity(o.rarity),
+      o.face || null,
+      nameBox(o.name, o.sid, 'dr-cut-name'),
+    ].concat((o.sub || []).filter(Boolean).map(function (t) { return el('span', { class: 'dr-cut-sub' }, ui.phrases(t)); })));
+  }
+  // 名前を切れのよい所で2行までに分け、それでも長い行は幅を詰める（入れたあとに ui.fitNames）
+  function nameBox(name, sid, cls) {
+    var lines = ui.nameLines(name);
+    var one = lines.length === 1;
+    if (!one && lines[1].charAt(0) === '・') lines = [lines[0] + '・', lines[1].slice(1)]; // 「・」を行の頭に置かない
+    return el('strong', { class: cls, 'data-sname': one ? null : sid }, lines.map(function (t) {
+      return el('span', { class: 'fitn' }, [el('span', { class: 'fitn-in', 'data-sname': one ? sid : null, text: t })]);
+    }));
+  }
+
+  // ---- ポジション（合う人・合わない人） ----
+  function weightOf(key) {
+    return Dopa.config.gacha.positions.filter(function (p) { return p.key === key; })[0].weight;
+  }
+  function howButton(onHow) {
+    return el('button', { type: 'button', class: 'dr-how', 'data-how': '1', 'aria-label': 'ポジションの見方', onclick: onHow }, [el('span', { text: 'ポジション' }), el('span', { text: 'の見方' })]);
+  }
+  function positions(rows, onHow) {
+    return el('section', { class: 'dr-posbox' }, [
+      el('div', { class: 'dr-posbox-head' }, [el('p', null, [el('strong', { text: '歌う順' }), 'で、合う人（◎）がちがう']), howButton(onHow)]),
+      el('ol', { 'aria-label': 'ポジションごとの、合う人と合わない人' }, rows.map(function (r) {
+        var w = weightOf(r.key);
+        return el('li', { 'data-position': r.key, 'data-nowrap': true }, [
+          el('b', { text: r.label }),
+          el('span', { class: 'good', text: r.good ? '◎' + r.good : r.note }),
+          el('span', { class: 'bad', text: r.bad ? '△' + r.bad : '' }),
+          w > 1 ? el('em', { text: w + '倍' }) : null,
+        ]);
+      })),
+    ]);
+  }
+  // 「2000年代が◎」の印だけが次の行に落ちないように、印と前の4字を離さない
+  function markWords(text) {
+    return el('span', null, text.split(/(.{3}[がは][◎△])/).reduce(function (out, t) {
+      return out.concat(/[がは][◎△]$/.test(t) ? el('span', { class: 'keep', text: t }) : t ? ui.phrases(t) : []);
+    }, []));
+  }
+  function howSheet(v) {
+    if (!v.lineup) return null;
+    var fit = Dopa.config.gacha.fit;
+    return el('section', { class: 'sg-sheet dr-sheet', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'ポジションの見方', 'data-sheet': 'how' }, [
+      el('h3', { class: 'sg-name', text: 'ポジションの見方' }),
+      el('div', { class: 'scroll sg-body' }, [
+        el('p', null, ui.phrases('歌う順番ごとに、向いている歌手がちがう。向きで、その歌手の力が変わる。')),
+        el('ul', { class: 'dr-how-fit' }, [['◎', '最高', 2], ['○', 'ふつう', 1], ['△', '苦手', 0]].map(function (x) {
+          return el('li', { class: 'f-' + x[2] }, [el('b', { text: x[0] + ' ' + x[1] }), el('span', { text: '力が' + fit[x[2]] + '倍' })]);
+        })),
+        el('ol', { class: 'dr-how-list' }, Dopa.lineup.positionViews().map(function (p) {
+          return el('li', { 'data-how-position': p.key }, [el('b', { 'data-nowrap': true, text: p.label }), markWords(p.text)]);
+        })),
+        el('p', null, ui.phrases('行の右の数字は、その歌手が歌っている時間に足される視聴率。')),
+      ]),
+      el('div', { class: 'actions sg-foot' }, [
+        el('button', { type: 'button', class: 'primary sg-close', 'data-primary': true, 'data-close': '1', text: '閉じる', onclick: ui.singerInfo.closeByTap }),
+      ]),
+    ]);
+  }
+  ui.singerInfo.panel('how', howSheet);
 
   function rarity(key) {
     return el('span', { class: 'dr-bd r-' + key, 'data-rarity': key, 'data-nowrap': true, text: key });
@@ -191,7 +363,7 @@
   var BALLS = ['N', 'R', 'N', 'SR', 'R', 'N', 'SSR', 'R', 'N', 'SR', 'R', 'N'];
   function machine() {
     return el('span', { class: 'dr-mach-in', 'aria-hidden': 'true' }, [
-      el('span', { class: 'dr-dome' }, BALLS.map(function (k) { return el('span', { class: 'dr-ball r-' + k }); })),
+      el('span', { class: 'dr-dome' }, BALLS.map(ball)),
       el('span', { class: 'dr-base' }, [el('strong', { text: 'ガチャ' }), el('span', { text: '押して引く' })]),
     ]);
   }
@@ -258,21 +430,19 @@
     roll: roll,
     rollFrame: rollFrame,
     land: land,
-    play: { can: canPlay, start: startPlay, stop: function () { return finishPlay(true, false); }, cancel: cancelPlay, on: function () { return !!playing; } },
+    play: { can: canPlay, start: startPlay, stop: function () { return finishPlay(true, false); }, cancel: cancelPlay, on: function () { return !!playing; }, seek: function (ms) { if (playing) playing.frame(ms); } },
+    guard: guard,
+    flip: flip,
+    firstColor: firstColor,
+    upChance: { many: UP_CHANCE, one: ONE.chance },
+    cutMs: { many: CUT_MS, one: ONE.cut },
+    ball: ball,
+    cutin: cutin,
+    nameBox: nameBox,
+    positions: positions,
+    howButton: howButton,
     options: optionList,
     machine: machine,
     rates: rates,
-    slot: function (state, reels, texts) {
-      return el('span', { class: 'dr-slot', 'data-state': state }, [reels.length ? el('span', { class: 'dr-reels', 'aria-hidden': 'true' }, reels) : null].concat(texts.map(function (t) {
-        return el(t.big ? 'strong' : 'span', { 'data-nowrap': true, text: t.text });
-      })));
-    },
-    burst: function (root, small, strongText) {
-      if (ui.motion.reduced()) return null;
-      var n = el('div', { class: 'dr-burst', 'aria-hidden': 'true' }, [el('span', { text: small }), el('strong', { text: strongText })]);
-      n.addEventListener('animationend', function (e) { if (e.target === n) n.remove(); });
-      root.appendChild(n);
-      return n;
-    },
   };
 })();

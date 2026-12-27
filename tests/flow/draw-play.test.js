@@ -5,8 +5,12 @@
 //   1. 円の区切りの大きさが、一覧の % と合う
 //   2. 回って、エンジンが決めた1つの上で止まる（どれが当たりでも、区切りのどこで止まっても、どの向きから回っても）。戻らない
 //   3. 「止める」・動きを減らす設定・裏に回す・画面を離れるで、止まったままにならない。終わりの知らせは多くて1回。こまが来ない端末でも終わる
+//   4. 年表・本番の早送りは、抽選の演出に効かない（D-121。回592）
+// 玉のめくり（T-809。ui.draw.flip。回592）：
+//   5. 8連は1組ずつ歌う順に開き、大トリが最後。こまが飛んでも抜けない
+//   6. 玉の始めの色は、最後の珍しさより上にならない（下でも1つまで）
+//   7. 途中で終えたときに鳴らす分は、まだ鳴らしていない中でいちばん強い珍しさ
 // 画面の見た目・二度押し・結果が漏れないことは、ブラウザの自己テスト（src/ui/selftest-draw.js）が見る。
-// 早送りは見ない（D-121。T-809 で「効かせない」に変える）。
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -20,7 +24,7 @@ const norm = (deg) => ((deg % 360) + 360) % 360;
 
 // draw.js を、作り物の時計・画面で読む
 function load() {
-  const env = { now: 0, seq: 0, timers: new Map(), frames: new Map(), listeners: {}, hidden: false, active: true, reduced: false, ended: [] };
+  const env = { now: 0, seq: 0, timers: new Map(), frames: new Map(), listeners: {}, hidden: false, active: true, reduced: false, fast: false, ended: [], sounds: [] };
   const on = (type, fn) => (env.listeners[type] = env.listeners[type] || []).push(fn);
   const ui = {
     el: () => ({}),
@@ -31,11 +35,13 @@ function load() {
       begin: (name, key, root, ms) => ({ name, ms }),
       end: (entry, skipped) => env.ended.push({ name: entry.name, skipped }),
     },
-    pace: { fast: () => false },
+    pace: { fast: () => env.fast },
     notice: { now: () => env.now },
+    sound: { cue: (name) => env.sounds.push(name) },
+    vibe: { tick: () => {}, buzz: () => {} },
   };
   const sandbox = {
-    Dopa: { ui },
+    Dopa: { ui, config: { gacha: { rarities: loadEngine().config.gacha.rarities } } },
     document: { addEventListener: on, get visibilityState() { return env.hidden ? 'hidden' : 'visible'; } },
     addEventListener: on,
     setTimeout: (fn, ms) => { env.timers.set(++env.seq, { fn, at: env.now + ms }); return env.seq; },
@@ -92,7 +98,7 @@ test('円の区切りは、一覧の % の割合で、すき間なく1周にな�
   for (const w of WHEELS) {
     const parts = draw.angles(w.options);
     const sum = w.options.reduce((a, x) => a + x.chance, 0);
-    assert.ok(sum >= 98 && sum <= 102, `seed ${w.seed} ${w.phase}：% の合計 ${sum}`);
+    assert.equal(sum, 100, `seed ${w.seed} ${w.phase}：% の合計 ${sum}（docs/api.md 13.6）`);
     let at = 0;
     parts.forEach((p, i) => {
       assert.ok(Math.abs(p.from - at) < 1e-9, `seed ${w.seed} ${w.phase}：区切りにすき間`);
@@ -203,4 +209,95 @@ test('動きを減らす設定・見本（motion が動かない）・裏に回�
     assert.equal(draw.play.can(), false, key);
     env[key] = before;
   }
+});
+
+test('年表・本番の早送りが入っていても、抽選の演出は見せる。長さも変わらない（D-121）', () => {
+  const { draw, env } = load();
+  env.fast = true;
+  assert.equal(draw.play.can(), true, '早送りが抽選の演出に効いている');
+  const got = [];
+  start(draw, got);
+  env.pass(3600);
+  assert.equal(got.length, 0, '早送りで短くなっている');
+  env.pass(100);
+  assert.equal(got.length, 1);
+});
+
+const RARITIES = ['N', 'R', 'SR', 'SSR']; // 弱い順（企画書17.7）
+const rankOf = (k) => RARITIES.indexOf(k);
+
+test('玉の始めの色は、最後の珍しさより上にならず、下でも1つまで（T-809）', () => {
+  const { draw } = load();
+  let lower = 0;
+  for (const key of RARITIES) {
+    for (const chance of [0, 0.35, 0.5, 1]) {
+      for (let i = 0; i < 200; i++) {
+        const from = draw.firstColor(key, i / 200, chance);
+        assert.ok(rankOf(from) >= 0, `知らない色 ${from}`);
+        assert.ok(rankOf(from) <= rankOf(key) && rankOf(key) - rankOf(from) <= 1, `${key} の玉が ${from} から始まる`);
+        if (from !== key) lower++;
+      }
+    }
+  }
+  assert.ok(lower > 0, '昇格（下の色から始まる玉）が1つもない');
+});
+
+// 8組の演出を作って、起きた順を記録する。cut は長さ（0 ならカットインなし）
+function flipOf(draw, rarities, cutOf) {
+  const events = [];
+  const items = rarities.map((rarity, i) => ({ rarity, from: draw.firstColor(rarity, 0, 1), cut: cutOf(rarity, i) }));
+  const on = {};
+  for (const name of ['line', 'shake', 'up', 'cut', 'open']) on[name] = (i) => events.push(name === 'line' ? name : `${name}${i}`);
+  return { f: draw.flip({ items, turn: true, on }), events, items };
+}
+
+const LINEUPS = [
+  ['N', 'N', 'N', 'N', 'N', 'N', 'N', 'SR'],
+  ['SSR', 'SSR', 'SSR', 'SSR', 'SSR', 'SSR', 'SSR', 'SSR'],
+  ['R', 'SR', 'N', 'SSR', 'N', 'R', 'SR', 'N'],
+];
+
+test('8連は1組ずつ歌う順に開き、大トリが最後。こまが飛んでも、同じ順で1回ずつ起きる（T-809 完了条件1）', () => {
+  const { draw } = load();
+  const cutOf = (r, i) => (i === 7 || r === 'SR' ? 900 : r === 'SSR' ? 1900 : 0);
+  for (const rarities of LINEUPS) {
+    let want = null;
+    for (const step of [16, 333, 100000]) {
+      const { f, events } = flipOf(draw, rarities, cutOf);
+      for (let ms = 0; ms < f.ms + step; ms += step) f.frame(Math.min(ms, f.ms));
+      const opens = events.filter((e) => e.startsWith('open'));
+      assert.deepEqual(opens, [0, 1, 2, 3, 4, 5, 6, 7].map((i) => `open${i}`), '開く順');
+      assert.equal(events[events.length - 1], 'open7', '大トリが最後でない');
+      for (let i = 0; i < 8; i++) {
+        const k = (name) => events.indexOf(`${name}${i}`);
+        assert.ok(k('shake') < k('open'), `${i}：揺れる前に開く`);
+        if (cutOf(rarities[i], i)) assert.ok(k('shake') < k('cut') && k('cut') < k('open'), `${i}：カットインは開く前`);
+        else assert.equal(k('cut'), -1);
+        assert.ok(i === 0 || events.indexOf(`open${i - 1}`) < k('shake'), `${i}：前の組が開く前に次が揺れる`);
+      }
+      if (want === null) want = events.join();
+      else assert.equal(events.join(), want, `こまの間 ${step}ms で順が変わる`);
+      assert.equal(f.rest(), null, '全部開いたあとに鳴らす分が残る');
+    }
+  }
+});
+
+test('8連のいちばん長い形でも 25秒を超えない（docs/qa/min-play.tpl.js が待つ上限と同じ）', () => {
+  const { draw } = load();
+  const { f } = flipOf(draw, LINEUPS[1], (r, i) => draw.cutMs.many[r]);
+  assert.ok(f.ms <= 25000, `${f.ms}ms`);
+});
+
+test('途中で終えたときに鳴らす分は、まだ鳴らしていない中でいちばん強い珍しさ（T-809）', () => {
+  const { draw } = load();
+  const { f } = flipOf(draw, LINEUPS[2], () => 0);
+  assert.equal(f.rest(), 'SSR');
+  // 4組目（SSR）が開いたあとは、残りの中のいちばん強いもの
+  for (let ms = 0; ms <= f.at.open[3]; ms += 16) f.frame(ms);
+  f.frame(f.at.open[3]);
+  assert.equal(f.rest(), 'SR');
+  f.frame(f.at.open[6]);
+  assert.equal(f.rest(), 'N');
+  f.frame(f.ms);
+  assert.equal(f.rest(), null);
 });

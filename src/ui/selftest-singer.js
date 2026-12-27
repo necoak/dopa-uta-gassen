@@ -296,6 +296,7 @@
     // タップは、下の画面（.screen）に届かず、そのあとは届く。届いたかは .screen の手前で数えて止める（画面は動かさない）
     ui.registerSelfTest(screen + '：シートをタップで閉じてすぐ（' + ui.notice.tapGuardMs + 'ms まで）のタップは下の画面に届かず（離れた所の「i」は別）、そのあとは届く', function (ctx) {
       var under = ctx.root.querySelector('.screen');
+      if (under.getAttribute('data-stage') === 'playing') return { ok: true, detail: '抽選の演出の途中（シートは開かない）' };
       var w = wrap(ctx.root);
       var wasOpen = w ? w.getAttribute('data-sheet-wrap') : null;
       var opener = ctx.root.querySelector('[data-info]');
@@ -324,7 +325,7 @@
           tap(list[i], at + 1);
           tap(list[i], at + ui.notice.tapGuardMs - 1);
           if (reached) return sel + ' で閉じてすぐのタップが、下の「' + (buttonText(list[i]).slice(0, 12) || '画面') + '」に届いた';
-          tap(list[i], at + ui.notice.tapGuardMs);
+          tap(list[i], ui.singerInfo.closedAt() + ui.notice.tapGuardMs); // 守りのあいだのタップから数え直す（D-122）
           if (reached !== 1) return sel + ' で閉じて守りが明けても、下の画面に届かない';
         }
         // 離れた所：「i」だけは受け、主ボタンなどは受けない
