@@ -1685,3 +1685,23 @@ T-806 で、年の始めの出場者が空になり、本番に抽選の上乗�
 写しで壊して落ちることを確かめた（作業ツリーの `src/` は触っていない）：能力の券を入れない、券を知らせなしに動かす、`resume` が抽選の形を見ない、勝ちの券を入れない、抽選の前にも8組を求める（テストの側）、運の足場を下げる（テストの側）。6通りとも赤になった。
 
 回580 の qa が書き直したテスト（D-115 (3)）も見た：`uta-m8-mock.js` は、見本の表（珍しさの力・向き・ポジション8つ・能力8つ・名物歌手16組）と機械で突き合わせて食い違いなし。`uta-stars`・`uta-view`・`uta-words`・`uta-spec` 15.1 と 17.7・`uta-traits` は読んで、企画書の文より緩い箇所は見つけなかった。
+
+## T-807 の検証で直した通しテストと道具（回586。qa）
+
+抽選の5つの画面が入り、目標を下げる見本の下ごしらえ（`ui.withEasyTarget`）がなくなったので、足場の前提が変わった4件を直した。下限・許容は変えていない。**次の回の別の qa が見る**。
+
+| ファイル | 落ちた理由・変わった前提 | 直し | 足した・残した確かめ |
+| --- | --- | --- | --- |
+| `tests/flow/save-storage.test.js`（2件） | 画面のある phase の表に抽選の5つがない | `PHASE_SCREENS` に `plan` `sponsor` `host` `cast` `stage` を足した（(8) はそのまま通る） | — |
+| `tests/static/screens-cover.test.js`（1件） | `ui.withEasyTarget` の呼び出しを2か所以上求めていた | その1件を2件に置き換えた。(5) 見本の道具（`ui.drive`・`findSeed`・`openAt`・`presetAt`・`autoStep`）と下ごしらえの関数は、見本の作り方（`presets`・`open`・表の関数）の中からだけ呼ぶ。(5b) `src/ui/` は遊ぶ state と config を書き替えない（`app.state` を作るのは `app.js` だけ。`withEasyTarget`・`EASY_TARGET`・`easily` が戻ったら落ちる） | 遊ぶ道の見張り (4) に、抽選の画面の押す所（`tap`・`doing`・`foot`・`reButton`・`castRow`・`render`）、タイトルの「はじめる」「続きから」、結果の「次の年へ」「勇退する」を足した。`src/` の写しを8通り壊して、どれも落ちた |
+| `tests/static/gate.test.js`（1件） | min-play の勇退のシードを替えた | `[4,13,27]` → `[32,50,94]` | — |
+| `tools/gate.mjs` | 画面の表と勇退のシード | `WANT_SCREENS` に抽選の5つを足した。`MIN_RETIRE_SEEDS` を 32・50・94 に（目標を下げる足場なしで、引き直さずに勇退に着くシードをエンジンで seed 1〜120 から探した。6件あるうちの先の3件） | — |
+| `docs/qa/min-play.tpl.js` | 画面ごとの最少のタップが古い画面のまま。本番の目標を 10% に下げる足場 | 抽選の5つは 2（引く → 次へ）。足場を外した。企画会議・スポンサー営業の「おすすめが選ばれた状態」（T-606）の検査は、画面がなくなったので外した。対照の `ui.drive` は `show` まで進める（`plan` までだと `Dopa.sim.decide` を呼ばない） | 画面に入ったときは引く前、1回目が `data-draw`・2回目が `data-next`、引き直しなしの1年は 11 回（勇退の年は 12）。写しで演出の「次へ」を2回押しにすると落ちた |
+| `docs/qa/resume-play.tpl.js` | 同じ（`plan` の古い押し分けは、抽選の画面で例外になる） | 同じ直し | 同じ3つ |
+| `docs/qa/fx-check.tpl.js` | `ui.withEasyTarget` を呼んでいた | ふつうの目標のまま `ui.drive` で勇退に着くシードを探す（seed 32 で着く） | rfx は回していない（H-082） |
+
+前の回（回583）の qa が直した `tests/flow/` の6本（`save-broken`・`uta-play`・`uta-result`・`uta-spec`・`uta-traits`・`uta-words`）を読んだ。assert の下限・許容を緩めた箇所は見つけなかった（足場の値の変更は3つ：`uta-result` の目標 20→24、`uta-spec` の 40→80、`uta-traits` の運の件の土台 18。どれも確かめる中身は同じ）。
+
+画面の自己テスト（dev-ui の持ち場。直していない）で、検査の対象が減った所は次の2つ。
+- `selftest-singer.js`：抽選の画面（`.dr`）は、名前の数と印（`.stag`）の数を比べない（印を出さない画面。D-119 (3)）。8行の珍しさ・相性・名前・能力は `selftest-draw.js` が view と比べる
+- 同じファイル：顔は `data-sid` のある `svg.sface` だけを数える（司会の顔に `data-sid` がないため）。**`data-sid` のない顔が名前の横に余分に出ても落ちない**（写しで確かめた）。顔が別の歌手になる形は落ちる

@@ -456,6 +456,27 @@
     }
   };
 
+  // 番組全体への上乗せがいちばん多い年の形（view.show.extraItems・result.extraItems。T-807）。名前はどれもいちばん長いもの、文は config のまま。
+  // 値が0の項目（去年と同じ企画の、いまの数）も入れておく：札にしない（「−0」と出さない）
+  ui.fullExtraItems = function () {
+    var C = Dopa.config;
+    var tx = C.show.texts.extras;
+    var long = function (list) { return list.slice().sort(function (a, b) { return b.name.length - a.name.length; })[0]; };
+    var item = function (kind, text, value, data) {
+      return { kind: kind, text: Dopa.calendar.fill(tx[text || kind], Object.assign({ value: Math.abs(value) }, data)), value: value };
+    };
+    var ab = C.gacha.abilities.filter(function (a) { return a.effect.all; })[0];
+    var ability = { name: ui.longestNames().made, label: ab.label };
+    return [
+      item('air', null, C.plan.bonus.air),
+      item('repeat', null, 0),
+      item('ability', null, ab.effect.all, ability), item('ability', null, ab.effect.all, ability), item('ability', null, ab.effect.all, ability),
+      item('theme', null, 3, { name: long(C.plan.themes).name }),
+      item('stage', null, 1.5, { name: long(C.gacha.stages).name }), item('stage', null, 3, { name: long(C.gacha.guests).name }),
+      item('promise', null, -1, { name: long(C.gacha.sponsors).name }),
+    ];
+  };
+
   // ---- 実行 ----
 
   // 画面が分けて計算している途中なら（ui.screenBusy に Promise を置く。バランス検証など）、終わるのを待ってから測る。

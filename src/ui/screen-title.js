@@ -269,7 +269,7 @@
         var atStart = function (v, s) { return v.year === RESUME_YEAR && Dopa.save.toRun(s) !== null; };
         for (var s = seed; s < seed + PRESET_TRIES; s++) {
           ui.newGame(s);
-          if (!ui.withEasyTarget(function () { return ui.drive(atStart); })) continue;
+          if (!ui.drive(atStart)) continue;
           var run = Dopa.save.resume(Dopa.save.toRun(ui.app.state));
           if (!run || !ui.drive(function (v, st) { return st.phase === 'ending'; })) continue;
           var best = Dopa.save.toBest(ui.app.state);

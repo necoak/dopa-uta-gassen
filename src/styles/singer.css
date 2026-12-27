@@ -1,7 +1,7 @@
 /* 歌手の印とくわしく見るシート（T-604。src/ui/singer.js の部品）。企画書15.2・15.2a。
    ジャンルの色はここで決める（view に色を入れない。docs/api.md 11.2 (q1)）。印の字と地の色のコントラストは 4.5:1 以上：
    ジャンルの印は白い字（#ffffff）に対して、enka 8.5・kayo 5.9・y90 7.4・y00 6.1・y10 5.3・y20 6.8・now 6.0。
-   持ち味の札 #6b4a00 / #fff1cc は 7.2、★企画 #1d4f8a / #e4edf8 は 7.0、ランク #1b2430 / #ffffff は 15.7、名物歌手 #8e2440 / #fbe4ea は 7.0、
+   特殊能力の札 #6b4a00 / #fff1cc は 7.2、★企画 #1d4f8a / #e4edf8 は 7.0、ランク #1b2430 / #ffffff は 15.7、名物歌手 #8e2440 / #fbe4ea は 7.0、
    相性の札 仲よし #1d6b43 / #e3f1e9 は 5.6・不仲 #7a3333 / #f3e3e3 は 7.2。 */
 
 /* ジャンルの色（--g-main：印の地・服、--g-bg：顔の地） */
@@ -24,6 +24,7 @@
 .sface-s { width: 24px; height: 24px; }
 .sface-m { width: 40px; height: 40px; border-radius: 6px; }
 .sface-l { width: 56px; height: 56px; border-radius: 8px; }
+.sface-x { width: 108px; height: 108px; border-radius: 12px; }
 .sface .px-b { fill: var(--g-bg); }
 .sface .px-c { fill: var(--g-main); }
 .sface .px-s { fill: #f2c9a0; }
@@ -75,7 +76,7 @@
   background: #ffffff;
   color: #1b2430;
 }
-.stag .sg-trait {
+.stag .sg-ability {
   background: #fff1cc;
   color: #6b4a00;
 }
@@ -219,22 +220,26 @@
   font-size: 14px;
   font-weight: 700;
 }
-.sg-traitbox {
+.sg-abilitybox {
   padding: 6px 10px;
   border: 1px solid #ecd9a6;
   border-radius: 10px;
   background: #fffaeb;
 }
-.sg-trait-head {
+.sg-abilitybox.none {
+  border-color: var(--line);
+  background: var(--bg);
+}
+.sg-ability-head {
   display: flex;
   align-items: baseline;
   gap: 8px;
 }
-.sg-trait-label {
+.sg-ability-label {
   color: #6b4a00;
   font-size: 14px;
 }
-.sg-trait-text {
+.sg-ability-text {
   color: var(--ink);
 }
 .sg-dt {

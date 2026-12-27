@@ -62,13 +62,26 @@
 
 /* 番組全体への上乗せの札（本番のはじまり・番組の顔ぶれ・結果） */
 .chip.fx-chip {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  max-width: 100%;
   background: #ffd23f;
   color: #4a2c00;
   font-size: var(--fs-min);
   font-weight: 700;
   white-space: nowrap;
 }
+.fx-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.chip.fx-chip[hidden] {
+  display: none;
+}
 .chip.fx-chip strong {
+  flex: none;
   font-size: var(--fs-label);
   font-variant-numeric: tabular-nums;
 }

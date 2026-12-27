@@ -4,9 +4,9 @@
 // 部品（T-618・T-605・T-610・T-613 で使う）
 // - ui.singerFace(singer, opts)：顔（8bit のドット絵の小さな正方形。inline SVG）。view の face の番号から描く。外部の画像は使わない。
 //     色はジャンルのキー（クラス g-<genre>。色の値は src/styles/singer.css）。同じ番号・同じジャンルなら同じ絵（同じ SVG の中身）。
-//     opts.size：'s'（24px。印の中）・'m'（40px。一覧の行）・'l'（56px。シート）。目印 svg.sface[data-face="髪-髪の色-目-口-飾り"]
-// - ui.singerTag(singer, opts)：ひと目の印 span.stag[data-stag]＝顔・ジャンルの印（genreShort）・ランク（rank）・持ち味の札（trait.short）・
-//     企画に合えば「★企画」。目印 data-sid（歌手の id）・data-genre・data-rank・data-trait・data-themefit。
+//     opts.size：'s'（24px。印の中）・'m'（40px。一覧の行）・'l'（56px。シート）・'x'（108px。司会の札）。歌手でない顔（司会）は id がないので data-sid が付かない。目印 svg.sface[data-face="髪-髪の色-目-口-飾り"]
+// - ui.singerTag(singer, opts)：ひと目の印 span.stag[data-stag]＝顔・ジャンルの印（genreShort）・ランク（rank）・珍しさ（rarity）・特殊能力の札（ability.label）・
+//     企画に合えば「★企画」。目印 data-sid（歌手の id）・data-genre・data-rank・data-rarity・data-ability・data-themefit。
 //     opts.narrow：狭い画面の形（顔・ジャンルの印・ランク まで。企画書15.2a。本番の一覧の行など）。
 //     opts.face === false：顔を印の中に入れない（行の左に大きな顔を別に置くとき。顔の数は名前の数と同じにする）。
 //     opts.fate：引退のうわさ（singer.farewellHint）があれば短い札（ui.fateChip）を足す
@@ -17,6 +17,7 @@
 //     ある下の主ボタンに当たって進まないように（回434-1。シートを開ける全部の画面で同じ。シートの外を押して閉じたときも）。
 //     離れた所の「i」だけは受ける（ねらって別の歌手を見に行くタップで、進む操作ではない。ui.notice と同じ考え）
 //     閉じるのは「閉じる」（シートの主ボタン）とシートの外（地の部分）の1タップ。開け閉めはエンジンに何も出さない（state は変わらない。11.6）
+//     panel(name, make)（T-807）：歌手のほかのシート（「出る確率」）を名前で登録する。make(view) → パネル。open(name)・queue(name) で同じように開け閉めする
 //     footWith(fn)（T-710）：画面がシートの「閉じる」の上に中身を足す。fn(view, singerId) → { node, top, onClose } か null（足さない。画面ごとに1つずつ足せる）。
 //     top（T-719）は、送る中身の先頭に足す。
 //     onClose はシートを閉じたときに1回呼ぶ
@@ -25,7 +26,7 @@
 // 画面の決まり（T-605）：歌手の名前だけを出す要素には data-sname（歌手の id）を付け、同じ歌手の印（singerTag）をそばに置く
 // （自己テスト src/ui/selftest-singer.js が全画面で、名前と同じ字の要素に data-sname があり、名前・印・顔の歌手が同じかを見る。
 // エンジンが作る文の中の名前には付けない＝宿題 H-062 (2)）。印の形（full・narrow）は場所ごとに決め、selftest-singer.js の PLACES に書く。
-// シートを開けるのは止まる画面だけ。本番（show）は自動で進むので印だけ（T-605）。いま開ける画面はない（T-803。8行のリストが使う）
+// シートを開けるのは止まる画面だけ。本番（show）は自動で進むので印だけ（T-605）。いま開ける画面は歌手のガチャ（cast。8行のリストの名前を押す。T-807）
 (function () {
   'use strict';
   var Dopa = globalThis.Dopa;
@@ -85,7 +86,7 @@
     { 7: '..........w.', 8: '.........ww.', 9: '.........k..', 10: '........k...' }, // 5 マイク
   ];
   var PART_KEYS = ['hair', 'hairColor', 'eyes', 'mouth', 'extra'];
-  var SIZES = { s: 24, m: 40, l: 56 }; // 顔の大きさ（px。升目の2の倍数にして、ドットの大きさをそろえる）
+  var SIZES = { s: 24, m: 40, l: 56, x: 108 }; // 顔の大きさ（px。升目の2の倍数にして、ドットの大きさをそろえる）
 
   function partNo(face, key, count) {
     var n = face && Number.isFinite(Number(face[key])) ? Math.floor(Number(face[key])) : 0;
@@ -164,7 +165,7 @@
     }
     var box = document.createElement('span');
     box.innerHTML = '<svg class="sface sface-' + sizeKey + ' g-' + (genre || 'none') + '" viewBox="0 0 ' + GRID + ' ' + GRID + '" width="' + size + '" height="' + size +
-      '" shape-rendering="crispEdges" aria-hidden="true" focusable="false" data-face="' + safe(ui.faceCode(face)) + '" data-genre="' + genre + '" data-sid="' + safe(s && s.id) + '">' + rects.join('') + '</svg>';
+      '" shape-rendering="crispEdges" aria-hidden="true" focusable="false" data-face="' + safe(ui.faceCode(face)) + '" data-genre="' + genre + '"' + (s && s.id ? ' data-sid="' + safe(s.id) + '"' : '') + '>' + rects.join('') + '</svg>';
     faceCache[cacheKey] = box.firstChild;
     return box.firstChild.cloneNode(true);
   };
@@ -180,13 +181,14 @@
   ui.singerTag = function (s, opts) {
     var o = opts || {};
     var narrow = !!o.narrow;
-    var trait = !narrow && s.trait ? s.trait : null;
+    var ability = !narrow && s.ability ? s.ability : null;
     var theme = !narrow && !!s.themeFit;
     var kids = [];
     if (o.face !== false) kids.push(ui.singerFace(s, { size: 's' }));
     kids.push(el('span', { class: 'sg-genre g-' + s.genre, 'data-nowrap': true, text: s.genreShort }));
     if (s.rank) kids.push(el('span', { class: 'sg-rank', 'data-nowrap': true, text: s.rank }));
-    if (trait) kids.push(el('span', { class: 'sg-trait', 'data-nowrap': true, text: trait.short }));
+    if (!narrow) kids.push(el('span', { class: 'dr-bd r-' + s.rarity, 'data-nowrap': true, text: s.rarity }));
+    if (ability) kids.push(el('span', { class: 'sg-ability', 'data-nowrap': true, text: ability.label }));
     if (theme) kids.push(el('span', { class: 'sg-theme', 'data-nowrap': true, text: '★企画' }));
     if (o.fate && s.farewellHint) kids.push(ui.fateChip(s, true));
     return el('span', {
@@ -195,14 +197,15 @@
       'data-sid': s.id,
       'data-genre': s.genre,
       'data-rank': s.rank || '',
-      'data-trait': trait ? trait.key : null,
+      'data-rarity': narrow ? null : s.rarity,
+      'data-ability': ability ? ability.key : null,
       'data-themefit': theme ? '1' : null,
     }, kids);
   };
 
   // ---- 一覧の行の印の形（T-605 の直し。回317-1） ----
   // 歌手の一覧の行は8組を送らずに全部見せる（完了条件5・6U3）。高さが LIST_FULL_MIN_H より小さい画面では、行の印を
-  // 狭い形（顔・ジャンルの印・ランク）にし、行を低くする（持ち味の札・★企画は「i」のシートで見る）。高さのある画面は全部の印（full）。
+  // 狭い形（顔・ジャンルの印・ランク）にし、行を低くする（ほかの札は「i」のシートで見る）。高さのある画面は全部の印（full）。
   // 切り替えは描くときの高さで決める（描いたあとに高さが変わっても描き直さない）。画面の数（UC6）で、ゲームの数ではない
   var LIST_FULL_MIN_H = 740;
   ui.LIST_FULL_MIN_H = LIST_FULL_MIN_H;
@@ -239,6 +242,7 @@
     return k ? k.label : kind;
   }
 
+  var NO_ABILITY = 'R以上の歌手が持っている';
   var STAT_ROWS = [
     { key: 'popularity', label: '人気' },
     { key: 'skill', label: '歌唱力' },
@@ -285,7 +289,7 @@
         ]),
       ]);
     });
-    var trait = s.trait;
+    var ability = s.ability;
     return el('section', { class: 'sg-sheet', role: 'dialog', 'aria-modal': 'true', 'aria-label': s.name + 'のくわしい中身', 'data-sheet': s.id }, [
       el('header', { class: 'sg-head' }, [
         ui.singerFace(s, { size: 'l' }),
@@ -300,15 +304,13 @@
       el('div', { class: 'scroll sg-body' }, [
         top || null,
         el('p', { class: 'sg-blurb', 'data-k': 'blurb', text: s.blurb }),
-        trait
-          ? el('div', { class: 'sg-traitbox', 'data-trait': trait.key }, [
-            el('p', { class: 'sg-trait-head' }, [
-              el('span', { class: 'sg-dt', 'data-nowrap': true, text: '持ち味' }),
-              el('strong', { class: 'sg-trait-label', 'data-k': 'traitLabel', text: trait.label }),
-            ]),
-            el('p', { class: 'sg-trait-text', 'data-k': 'traitText', text: trait.text }),
-          ])
-          : null,
+        el('div', { class: 'sg-abilitybox' + (ability ? '' : ' none'), 'data-ability': ability ? ability.key : '' }, [
+          el('p', { class: 'sg-ability-head' }, [
+            el('span', { class: 'sg-dt', 'data-nowrap': true, text: '特殊能力' }),
+            el('strong', { class: 'sg-ability-label', 'data-k': 'abilityLabel', text: ability ? ability.label : 'なし' }),
+          ]),
+          el('p', { class: 'sg-ability-text', 'data-k': 'abilityText', text: ability ? ability.text : NO_ABILITY }),
+        ]),
         el('dl', { class: 'sg-dl' }, [
           row('ジャンル', s.genreLabel, 'genre'),
           row('格', ui.singerTierText(s), 'tier'),
@@ -336,6 +338,7 @@
   };
 
   // ---- 開け閉め（画面だけの操作。エンジンに何も出さない） ----
+  var panels = {}; // 歌手のほかのシート（ui.singerInfo.panel）
   var info = { id: null, node: null, queued: null, held: [], foots: [], onClose: null, closedAt: null, closedAtXY: [0, 0], guarded: null };
   var SAME_PLACE_PX = 44; // 閉じたタップとこれより離れていれば、二度押しの2回目ではない（タップする場所の大きさと同じ）
 
@@ -385,8 +388,9 @@
       if (!r || !ui.app.state) return null;
       guardTaps(r);
       var v = Dopa.engine.view(ui.app.state);
-      var extra = info.foots.reduce(function (x, fn) { return x || fn(v, singerId); }, null);
-      var panel = ui.singerSheet(v, singerId, extra ? extra.node : null, extra ? extra.top : null);
+      var own = panels[singerId];
+      var extra = own ? null : info.foots.reduce(function (x, fn) { return x || fn(v, singerId); }, null);
+      var panel = own ? own(v) : ui.singerSheet(v, singerId, extra ? extra.node : null, extra ? extra.top : null);
       if (!panel) return null;
       info.onClose = extra ? extra.onClose : null;
       // 裏の画面：押せる主ボタンを押せなくし（閉じたら戻す）、画面ごと inert にする（6U4）
@@ -417,6 +421,9 @@
       var done = info.onClose;
       info.onClose = null;
       if (done) done();
+    },
+    panel: function (name, make) {
+      panels[name] = make;
     },
     footWith: function (fn) {
       info.foots.push(fn);

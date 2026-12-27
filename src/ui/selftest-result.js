@@ -66,7 +66,7 @@
     return blocks.join() === want.join() ? { ok: true, detail: blocks.join('・') } : '記録の欄が ' + blocks.join('・') + '（' + want.join('・') + '）';
   }, { screen: 'result' });
 
-  // T-726（企画書16.9）：今年の企画と、効いた分（本番の番組全体への上乗せ）。企画が決まっていない年（T-806 まで）は帯を出さない。
+  // T-726（企画書16.9）：今年の企画と、効いた分（本番の番組全体への上乗せ）。企画がなければ帯を出さない。
   // いちばん長い名前の企画と、いちばん長い上乗せの札がそろった形も見る
   function planProblem(root) {
     var v = view();
@@ -74,7 +74,7 @@
     var t = v.policy.theme;
     if (!t) return box ? '企画が決まっていないのに帯がある' : null;
     if (!box || text(box, '.rs-plan-name strong') !== t.name || text(box, '.pl-big') !== t.big || box.getAttribute('data-air') !== v.air.key) return '企画の帯が違う';
-    var want = v.result.extraItems.filter(function (x) { return x.value !== null; }).map(function (x) { return x.text; }).sort();
+    var want = v.result.extraItems.filter(function (x) { return !!x.value; }).map(function (x) { return x.text; }).sort();
     var got = Array.prototype.map.call(box.querySelectorAll('[data-effect-kind]'), function (n) { return n.getAttribute('aria-label'); }).sort();
     if (want.join('|') !== got.join('|')) return '効いた分が「' + got.join('|') + '」（' + want.join('|') + '）';
     var q = box.getBoundingClientRect();
@@ -86,15 +86,10 @@
     if (own) return own;
     var bad = ui.withView(function (v) {
       v.policy.theme = longTheme();
-      var B = Dopa.config.plan.bonus;
-      var tx = Dopa.config.show.texts.extras;
-      v.result.extraItems = [
-        { kind: 'air', text: Dopa.calendar.fill(tx.air, { value: B.air }), value: B.air },
-        { kind: 'repeat', text: Dopa.calendar.fill(tx.repeat, { value: -B.repeat }), value: B.repeat },
-      ];
+      v.result.extraItems = ui.fullExtraItems();
     }, function () {
       ui.show('result');
-      return planProblem(ctx.root);
+      return planProblem(ctx.root) || (document.documentElement.scrollHeight > window.innerHeight ? '縦に収まらない' : null) || ui.fitProblems(ctx.root)[0] || ui.nowrapProblems(ctx.root)[0];
     });
     ui.show('result');
     return bad ? '企画のある形：' + bad : { ok: true, detail: view().policy.theme ? view().policy.theme.name : '企画なし' };

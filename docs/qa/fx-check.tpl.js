@@ -2723,8 +2723,8 @@
     const toRetire = () => {
       for (let seed = 1; seed <= 120; seed++) {
         ui.pace.reset(true); ui.newGame(seed);
-        // T-804（M8）：抽選がまだ本番につながらず、ふつうの目標では2年目で更迭になるので、勇退を探すあいだだけ見本と同じ足場（本番の目標を下げる）を使う
-        if (ui.withEasyTarget(() => ui.drive((v, s) => s.phase === 'result' && E.actions(s).some((a) => a.type === 'retire')))) return seed;
+        // T-807：目標を下げる足場（ui.withEasyTarget）はなくなった（T-806 で抽選が本番につながった）。ふつうの目標のまま、勇退に着くシードを探す
+        if (ui.drive((v, s) => s.phase === 'result' && E.actions(s).some((a) => a.type === 'retire'))) return seed;
       }
       return null;
     };

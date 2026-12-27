@@ -130,7 +130,7 @@
     return el('section', { class: 'rs-plan', 'data-air': v.air.key, 'aria-label': '今年の企画' }, [
       ui.airArt(v.air.key, 'rs-plan-art'),
       el('p', { class: 'rs-plan-name' }, [el('span', { class: 'rs-plan-k', 'data-nowrap': true, text: '今年の企画' }), el('strong', { 'data-nowrap': true, text: t.name }), ui.planBig(t)]),
-      el('p', { class: 'rs-plan-fx' }, chips.length ? chips : [el('span', { class: 'rs-plan-none', text: '番組全体への上乗せはなかった' })]),
+      el('p', { class: 'rs-plan-fx scroll' }, chips.length ? chips : [el('span', { class: 'rs-plan-none', text: '番組全体への上乗せはなかった' })]),
     ]);
   }
 
@@ -352,19 +352,13 @@
       }) !== null;
     };
   }
-  // 目標に届いた年の見本（ui.withEasyTarget。T-806 まで）
-  function easily(fn) {
-    return function (seed) {
-      return ui.withEasyTarget(function () { return fn(seed); });
-    };
-  }
 
   ui.defineScreen('result', {
     render: renderResult,
     leave: leaveFx,
     // （なし）＝続投
     open: function (seed) {
-      if (!easily(resultWhere(function (r) { return r.verdict === 'continue'; }))(seed)) throw new Error('続投の結果に着きません（seed ' + seed + '）');
+      if (!resultWhere(function (r) { return r.verdict === 'continue'; })(seed)) throw new Error('続投の結果に着きません（seed ' + seed + '）');
     },
     presets: {
       // 目標に届かず（あと1年）
@@ -372,7 +366,7 @@
       // 更迭
       fired: resultWhere(function (r) { return r.verdict === 'fired'; }),
       // 勇退を選べる（主ボタン「次の年へ」の上に「勇退する」）
-      retire: easily(resultWhere(function (r) { return r.canRetire; })),
+      retire: resultWhere(function (r) { return r.canRetire; }),
     },
   });
 
@@ -402,7 +396,7 @@
     presets: {
       // 長く続けて勇退：勇退を選べる年（canRetire）が来たら勇退する（retire）決まった操作で、勇退で終わった最初のシード。
       // 前の最高記録は今回と同じ（更新の印は出ない）
-      retired: easily(function (seed) {
+      retired: function (seed) {
         for (var s = seed; s < seed + PRESET_TRIES; s++) {
           ui.newGame(s);
           var ok = ui.drive(function (v, st) { return st.phase === 'ending'; }, function (st, acts) {
@@ -416,7 +410,7 @@
           }
         }
         return false;
-      }),
+      },
       // 最高記録を更新した終わり（T-408。PO の判断 (12)）：（なし）と同じ更迭の終わりに、見本の中で決めた前の最高記録
       // RECORD_PRESET_PREV（今回より短く低い）を渡す。在任年数と最高視聴率の両方が更新（newBest が両方 true）でなければ見本を作らない
       record: function (seed) {

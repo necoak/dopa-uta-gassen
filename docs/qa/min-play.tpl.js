@@ -59,6 +59,10 @@
 //   最少のタップは booking 1（おすすめのまま「声をかけて回す」。結果は知らせだけの画面）・offer 1（「おまかせで残りを埋める」）。開いたときの選びは、行ごとの札（aria-pressed）が view の recommended.picks と同じことを見る。
 // T-804（M8）：予算会議・打診などの画面はなくなり、いまの画面は title・year・show・result・ending（tools/gate.mjs の WANT_SCREENS）。上の経緯にある「止める」「代わりを探す」「好調」「2社・0社」の押し分けは、
 //   当たる画面がないので何も起こさない（回の構成は D の総合テストの作り直しで直す。docs/qa/m8-removed.md の T-804 の節）。抽選の画面が足されたら、WANT_SCREENS と EXPECT を書き足す。
+// T-807（回586。M8 の抽選の画面）：抽選の5つ（plan・sponsor・host・cast・stage）は、引き直さない最少が「引く」1＋「次へ」1 の 2。1年の押す回数は、引き直しなしで 11（勇退の年は結果が 2回押しで 12）。
+//   画面に入ったときは引く前（data-stage="ready"）で、主ボタンが data-draw → data-next の順であることを見る（開いたときに引き終わっていたら不合格）。
+//   なくなった企画会議・スポンサー営業の「おすすめが選ばれた状態」の検査（T-606）と、社数（SPON）の押し分けは外した。本番の目標を 10% に下げる足場もやめた
+//   （T-806 で抽選が本番につながった）。勇退のシードは、引き直さずに勇退に着くものに探し直す（tools/gate.mjs の MIN_RETIRE_SEEDS）。
 (async () => {
   // qa 回151：title の「はじめる」から終わりまで、最少の操作（docs/api.md 4.1節）で、本物のボタン（click()）だけを押す。
   // 主ボタンが押せるなら主ボタン。押せないときだけ、その理由を解く最少の1つ（plan：テーマ→司会、offer：おまかせ、cut：削り方）。
@@ -75,7 +79,9 @@
   // リールの演出の数（ui.motion.begin を包んで数える。ui.motion.log は 50 件までなので使わない）
   const runs = []; const origBegin = ui.motion.begin; ui.motion.begin = function () { const e = origBegin.apply(this, arguments); runs.push(e); return e; };
   let stopsPressed = 0, waited = 0; const waitMs = [];
-  const EXPECT = { budget: LIVE && STOP ? 2 : 1, plan: 1, sponsor: 1 + SPON, booking: 1, offer: 1, stage: 1, guest: 1, news: 1, announce: 1, trouble: 1, order: 1, show: 0, result: 1, ending: 1 };
+  const DRAWS = ['plan', 'sponsor', 'host', 'cast', 'stage']; // 抽選の画面（引く → 次へ）
+  const YEAR_TAPS = 11; // 引き直しなしの1年の押す回数（企画書17.7）。勇退の年は結果が2回押しで 12
+  const EXPECT = { plan: 2, sponsor: 2, host: 2, cast: 2, stage: 2, show: 0, result: 1, ending: 1 };
   const errs = [];
   window.addEventListener('error', (e) => errs.push(e.message));
   const origErr = console.error;
@@ -121,19 +127,12 @@
       let cur = null; // 今年の { taps, events: [] }
       let lead = { taps: 0, notice: 0, seq: [] }; // 結果の「次の年へ」から予算会議までの year のタップ（cur ができる前。知らせのある4月1日の1タップ）
       let visit = null; // { sc, taps }
-      // 画面ごとの最少のタップ。回324-1：おすすめが選ばれた状態で開く画面（T-606。plan のテーマ・司会、sponsor の既定の選び）は、開いたときの選びを見て数える
-      // （plan＝選ばれていないものの数＋主ボタン 1、sponsor＝足りない社の数＋主ボタン 1）。知らせだけの画面だけの訪問（news の好調）は 0
-      const want = (v) => v.holdOnly ? 0 : v.sc === 'plan' ? 1 + (v.pre.theme ? 0 : 1) + (v.pre.host ? 0 : 1) : v.sc === 'sponsor' ? 1 + Math.max(0, SPON - v.pre.spon) : v.sc === 'announce' && v.pre.breaks ? EXPECT.announce + 1 : v.sc === 'order' && v.pre.adjust ? EXPECT.order + 1 : EXPECT[v.sc];
-      // 回326（T-606。企画書15.3「企画会議・スポンサー営業・演出の発注は、開いたときに『おすすめ』が選ばれた状態にし、主ボタン1回で進める」）：
-      // 開いたときの選びを見て数えるだけだと、おすすめが選ばれていなくても最少が増えるだけで通ってしまうので、企画会議・スポンサー営業は
-      // 開いたとき（最初のタップの前）におすすめが選ばれていることを要る（config は読まず、企画書15.3の plan・sponsor を固定で検査する）（plan＝テーマと司会の両方、sponsor＝1社以上。上限 max 社以内）
-      const PRESEL = ['plan', 'sponsor', 'booking']; // 企画書15.3の文（声がけ会議は16.2の最後の行。回418）で決めた画面（config.recommend.preselect は読まない。config を空にされても検査が消えないように）
+      // 画面ごとの最少のタップ：EXPECT のとおり（知らせだけの画面だけの訪問は 0）
+      const want = (v) => v.holdOnly ? 0 : EXPECT[v.sc];
       const endVisit = () => {
         if (!visit) return;
         const sc = visit.sc;
-        if (sc === 'booking' && PRESEL.includes('booking') && !visit.pre.booking) fail('seed ' + seed + ' booking を開いたとき、おすすめの声がけが選ばれていない（16.2：開いたときにおすすめが選ばれた状態）');
-        if (sc === 'plan' && PRESEL.includes('plan') && !(visit.pre.theme && visit.pre.host)) fail('seed ' + seed + ' plan を開いたときテーマ' + (visit.pre.theme ? 'あり' : 'なし') + '・司会' + (visit.pre.host ? 'あり' : 'なし') + '（15.3：おすすめが選ばれた状態で開く）');
-        if (sc === 'sponsor' && PRESEL.includes('sponsor') && !(visit.pre.spon >= 1 && visit.pre.spon <= Dopa.config.sponsor.max)) fail('seed ' + seed + ' sponsor を開いたとき選ばれた社が ' + visit.pre.spon + '（15.3：おすすめが選ばれた状態で開く。1〜' + Dopa.config.sponsor.max + '）'); const key = sc + ':' + visit.taps; if (cur && !cur.closed) (cur.seq = cur.seq || []).push(sc + ':' + visit.taps); else if (sc === 'year' && visit.taps) lead.seq.push(sc + ':' + visit.taps);
+        const key = sc + ':' + visit.taps; if (cur && !cur.closed) (cur.seq = cur.seq || []).push(sc + ':' + visit.taps); else if (sc === 'year' && visit.taps) lead.seq.push(sc + ':' + visit.taps);
         if (sc === 'year' && visit.taps !== 0) fail('seed ' + seed + ' year の1回の画面で ' + visit.taps + ' タップ（知らせの有無にかかわらず 0 のはず。T-607）');
         { const h = visit.stops ? visitHistStop : visitHist; h[key] = (h[key] || 0) + 1; }
         if (sc === 'cut') { if (visit.taps !== 1 || visit.cutClicks !== 1) fail('seed ' + seed + ' cut の1回の画面で ' + visit.taps + ' タップ（「おまかせで削る」' + visit.cutClicks + ' 回）。最少は「おまかせで削る」の 1（T-620。0以上に戻ったら自分で戻る）'); }
@@ -151,6 +150,7 @@
         if (sc !== st.phase) { fail('seed ' + seed + ' phase ' + st.phase + ' なのに画面 ' + sc); break; }
         if (sc === 'train') { fail('seed ' + seed + ' 育成スピンの画面 train が出た（16.1 でなくなった）'); break; }
         if (document.documentElement.scrollWidth > innerWidth + 1) fail('seed ' + seed + ' ' + sc + ' 横スクロール');
+        if (DRAWS.indexOf(sc) >= 0 && (!visit || visit.sc !== sc) && !($('.screen[data-stage="ready"]') && $('[data-primary][data-draw]'))) fail('seed ' + seed + ' ' + sc + ' に入ったときが引く前でない');
         if (!visit || visit.sc !== sc) { endVisit(); visit = { sc, taps: 0, cutClicks: 0, stops: 0, searches: 0, notice: sc === 'year' && $('.y-news') ? 1 : 0, pre: { theme: !!$('[data-theme][aria-pressed="true"]'), host: !!$('[data-host][aria-pressed="true"]'), spon: $$('[data-sponsor][aria-pressed="true"]').length, booking: sc === 'booking' && bookingPre(st), breaks: sc === 'announce' && E.view(st).announce.breaks.length > 0, adjust: sc === 'order' && E.view(st).order.adjust.length > 0 } }; if (visit.pre.breaks) breakConfirms++; if (visit.pre.adjust) adjustConfirms++; }
         if (sc === 'year' && (!cur || cur.closed)) { cur = { taps: lead.taps, events: [], closed: false, y: st.year, notice: visit.notice || lead.notice, seq: lead.seq.slice() }; lead = { taps: 0, notice: 0, seq: [] }; } // T-804：年の始めは year の画面（予算会議の画面はなくなった。ここが budget のままだと、年の数え方と勇退の確かめが黙って空になる）
         const t0 = taps;
@@ -248,8 +248,6 @@
             ui.act(E.actions(st)[0]); ui.route();
           }
         } else if (sc === 'show') {
-          // T-804（M8）：抽選がまだ本番につながらず、ふつうの目標では2年目で更迭になる。勇退の回（__RETIRE__ = 1）だけ、本番の目標を 10% に下げた足場で年を続ける（save-check の f.__easy と同じ。T-806 で外せるか見直す）
-          if (RETIRE && st.target !== 10) ui.app.state = Object.assign({}, st, { target: 10 });
           const v = E.view(ui.app.state).show;
           if (!v.done) ui.run(ui.findAction('perform'));
           else { // 回404-1（T-620）：全員のあとは知らせだけの画面（上の分岐が拾う）。ここに来るのは最後の組のリールが回っている間だけ。待つ（タップに数えない）
@@ -265,16 +263,13 @@
         } else {
           const p = $('[data-primary]');
           if (sc === 'news' && SEARCH && $('[data-search]')) { click($('[data-search]'), '代わりを探す'); visit.searches++; searchedN++; if (!ui.reel.spinning() && LIVE) fail('seed ' + seed + ' 探したのにリールが回っていない'); const ev = (ui.app.events || []).filter((e) => e.type === 'sponsorSearched').pop(); if (ev && ev.found) foundN++; }
-          else if (sc === 'sponsor' && $$('[data-sponsor][aria-pressed="true"]').length < SPON) click($('[data-sponsor]:not([disabled]):not([aria-pressed="true"])'), 'スポンサー');
           else if (p && !p.disabled) {
+            if (DRAWS.indexOf(sc) >= 0 && !(visit.taps === 0 ? p.hasAttribute('data-draw') : p.hasAttribute('data-next'))) fail('seed ' + seed + ' ' + sc + ' の ' + (visit.taps + 1) + ' 回目の主ボタンが「' + p.textContent + '」');
             // 打診の最少は「おまかせで残りを埋める」1（何も選ばずに開く。主ボタンに data-auto が付く）
             if (sc === 'offer' && !p.hasAttribute('data-auto')) fail('seed ' + seed + ' offer の主ボタンが「おまかせ」でない（' + p.textContent + '）');
             click(p, sc);
           }
-          else if (sc === 'plan') {
-            if (!$('[data-theme][aria-pressed="true"]')) click($('[data-theme]:not([disabled])'), 'テーマ');
-            else click($('[data-host]:not([disabled])'), '司会');
-          } else if (sc === 'offer') click($('[data-auto]'), 'おまかせ');
+          else if (sc === 'offer') click($('[data-auto]'), 'おまかせ');
           else if (sc === 'cut') { click($('[data-auto]'), 'おまかせで削る'); visit.cutClicks++; }
           else { fail('seed ' + seed + ' ' + sc + ' で主ボタンが押せない'); break; }
         }
@@ -285,6 +280,7 @@
           cur.taps += d;
           if (['guest', 'news', 'cut', 'trouble'].indexOf(sc) >= 0 && cur.events.indexOf(sc) < 0) cur.events.push(sc);
           if (sc === 'result' && d > 0) { // 結果の主ボタンを押した（年の終わり）
+            if (cur.taps !== YEAR_TAPS + (visit.retire ? 1 : 0)) fail('seed ' + seed + ' ' + cur.y + '年目の押す回数が ' + cur.taps + '（' + (YEAR_TAPS + (visit.retire ? 1 : 0)) + ' のはず）');
             years++; yearTaps.push([cur.taps, (visit.retire ? '勇退' : '') + cur.events.join('+')]); if (!cur.events.length && !visit.retire) plain.push({ seed, y: cur.y, taps: cur.taps, notice: cur.notice, stops: cur.stops || 0, seq: (cur.seq || []).concat(['result:1']).join(' ') }); cur.closed = true;
           }
         }
@@ -308,7 +304,7 @@
   if (LIVE && !STOP && reelSkipped) fail('待ったのに skipped の記録がある ' + reelSkipped);
   if (LIVE) ui.motion.live(false);
   // 対照：見本の作り方（ui.drive）は Dopa.sim.decide を呼ぶので、数えている仕掛けが生きていれば増える
-  ui.newGame(1); ui.drive((v, st) => st.phase === 'plan'); const simPreset = simCalls - simPlay; ui.show('title'); ui.app.state = null;
+  ui.newGame(1); ui.drive((v, st) => st.phase === 'show'); const simPreset = simCalls - simPlay; ui.show('title'); ui.app.state = null;
   Dopa.sim.decide = origDecide;
   if (simPlay !== 0) fail('遊ぶ道から Dopa.sim.decide が ' + simPlay + ' 回呼ばれた');
   if (simPreset < 1) fail('対照：見本の作り方で Dopa.sim.decide が数えられない（仕掛けが効いていない）');

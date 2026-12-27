@@ -1,6 +1,6 @@
 // 歌手の印とくわしく見るシート（src/ui/singer.js。T-604）の自己テスト。検査用の1枚 dist/index.test.html にだけ入る。
 // T-604 の完了条件6 の (a)〜(e) と、「i」のボタンが行とぶつからないこと、印の字と地のコントラスト。
-// 効く画面は SCREENS（本番）。いまはシートを開くボタンのある画面がないので、シートの項目は本番の画面の上で部品として開いて見る（T-803）
+// 効く画面は SCREENS（歌手のガチャ・本番）。本番はシートを開かない画面なので、シートの項目は画面の上で部品として開いて見る（T-803）
 // 歌手の名前の目印は data-sname（歌手の id。T-605 で足した。data-name は他局などの名前にも付くので数えない）。
 // T-605：全画面の確かめ（6U2。年の進行は T-610 から）＝歌手の名前と同じ字の要素には data-sname と印がある
 (function () {
@@ -11,9 +11,9 @@
   var findBy = ui.T.findBy;
   var stateText = ui.T.stateText;
 
-  var SCREENS = ['show'];
+  var SCREENS = ['cast', 'show'];
   var CONTRAST_MIN = 4.5; // 印の字と地のコントラストの下限（T-604 の完了条件1）
-  // 宿題 H-063 (1)：画面ごと・場所ごとの印の形（full＝顔・ジャンルの印・ランク・持ち味の札・★企画、narrow＝顔・ジャンルの印・ランク。
+  // 宿題 H-063 (1)：画面ごと・場所ごとの印の形（full＝顔・ジャンルの印・ランク・珍しさ・特殊能力の札・★企画、narrow＝顔・ジャンルの印・ランク。
   // 企画書15.2a）。印は、並びの先から見て最初に当てはまる場所（closest）の形でなければ不合格。どの場所にも当てはまらない印も不合格
   // （場所を足すときはここにも足す）。シートの中（SHEET_PLACES）はどの画面でも同じ
   var SHEET_PLACES = [
@@ -21,6 +21,7 @@
     { sel: '.sg-head-tags', shape: 'full', what: 'シートの見出し' },
   ];
   var PLACES = {
+    cast: [], // 8行は珍しさの札とポジションとの相性を出す（印は出さない。NO_TAG）
     show: [
       { sel: '.sh-next', shape: 'narrow', what: '次の組' },
       { sel: '.sh-now', shape: 'narrow', what: 'いまの組の札' },
@@ -39,7 +40,8 @@
   }
   // T-610：年の進行の勢いのある歌手・年表・引退とデビューの知らせは、顔と名前だけ（1行に収める）。印の数を名前と比べるときは、この中の名前を除く
   // （顔の数は、ここも名前と同じ）
-  var NO_TAG = '.y-hot, .feed, .y-news';
+  // T-807：抽選の画面（.dr）も顔と名前だけ。印の代わりに珍しさの札・ポジションとの相性・特殊能力を出し、残りはシートで見る
+  var NO_TAG = '.y-hot, .feed, .y-news, .dr';
   function namesWithTag(root) {
     return Array.prototype.filter.call(root.querySelectorAll('[data-sname]'), function (n) { return !n.closest(NO_TAG); });
   }
@@ -82,8 +84,8 @@
     var k = function (key) { var n = w.querySelector('[data-k="' + key + '"]'); return n ? n.textContent : null; };
     var want = {
       blurb: s.blurb,
-      traitLabel: s.trait ? s.trait.label : null,
-      traitText: s.trait ? s.trait.text : null,
+      abilityLabel: s.ability ? s.ability.label : 'なし',
+      abilityText: s.ability ? s.ability.text : 'R以上の歌手が持っている',
       genre: s.genreLabel,
       tier: s.tierLabel + '（出場 ' + s.appearances + '回）',
       rank: (s.rank || '−') + '（人気のランク）',
@@ -121,11 +123,11 @@
 
   SCREENS.forEach(function (screen) {
     // (a) 名前の数＝印の数＝顔の数。印と顔の目印が view と同じ
-    ui.registerSelfTest(screen + '：歌手の名前の数と印・顔の数が同じで、印の data-genre・data-rank・data-trait と顔の番号が view と同じ（6U2）', function (ctx) {
+    ui.registerSelfTest(screen + '：歌手の名前の数と印・顔の数が同じで、印の data-genre・data-rank・data-rarity・data-ability と顔の番号が view と同じ（6U2）', function (ctx) {
       var v = view();
       var names = ctx.root.querySelectorAll('[data-sname]');
       var tags = ctx.root.querySelectorAll('.stag[data-stag]');
-      var faces = ctx.root.querySelectorAll('svg.sface');
+      var faces = ctx.root.querySelectorAll('svg.sface[data-sid]');
       if (!names.length) return '歌手の名前がない';
       if (noTagProblem(ctx.root)) return noTagProblem(ctx.root);
       if (tags.length !== namesWithTag(ctx.root).length || faces.length !== names.length) return '名前 ' + names.length + '・印 ' + tags.length + '・顔 ' + faces.length;
@@ -147,13 +149,15 @@
         if (!g || g.textContent !== s.genreShort) return s.id + ' のジャンルの印の字が ' + (g && g.textContent) + '（view は ' + s.genreShort + '）';
         var r = t.querySelector('.sg-rank');
         if ((r ? r.textContent : null) !== (s.rank || null)) return s.id + ' のランクの字が ' + (r && r.textContent) + '（view は ' + s.rank + '）';
-        var tr = t.querySelector('.sg-trait');
+        var tr = t.querySelector('.sg-ability');
         var th = t.querySelector('.sg-theme');
         if (narrow) {
-          if (tr || th || t.hasAttribute('data-trait')) return s.id + ' の狭い形の印に持ち味か★企画がある';
+          if (tr || th || t.querySelector('.dr-bd') || t.hasAttribute('data-rarity') || t.hasAttribute('data-ability')) return s.id + ' の狭い形の印に珍しさ・特殊能力か★企画がある';
         } else {
-          if (t.getAttribute('data-trait') !== (s.trait ? s.trait.key : null)) return s.id + ' の data-trait ' + t.getAttribute('data-trait') + '（view は ' + (s.trait && s.trait.key) + '）';
-          if ((tr ? tr.textContent : null) !== (s.trait ? s.trait.short : null)) return s.id + ' の持ち味の札の字が ' + (tr && tr.textContent) + '（view は ' + (s.trait && s.trait.short) + '）';
+          var bd = t.querySelector('.dr-bd');
+          if (t.getAttribute('data-rarity') !== s.rarity || !bd || bd.textContent !== s.rarity) return s.id + ' の珍しさの札が ' + (bd && bd.textContent) + '（view は ' + s.rarity + '）';
+          if (t.getAttribute('data-ability') !== (s.ability ? s.ability.key : null)) return s.id + ' の data-ability ' + t.getAttribute('data-ability') + '（view は ' + (s.ability && s.ability.key) + '）';
+          if ((tr ? tr.textContent : null) !== (s.ability ? s.ability.label : null)) return s.id + ' の特殊能力の札の字が ' + (tr && tr.textContent) + '（view は ' + (s.ability && s.ability.label) + '）';
           if (!!th !== !!s.themeFit || t.hasAttribute('data-themefit') !== !!s.themeFit) return s.id + ' の★企画が themeFit（' + s.themeFit + '）と違う';
         }
       }
@@ -173,8 +177,9 @@
     }, { screen: screen });
 
     // (b) シートの中身が view と同じ字
-    ui.registerSelfTest(screen + '：くわしく見るシートの中身（持ち味の効き目の一文を含む）が view と同じ字で、横にはみ出さない（全員）', function (ctx) {
+    ui.registerSelfTest(screen + '：くわしく見るシートの中身（特殊能力の効き目の一文を含む）が view と同じ字で、横にはみ出さない（全員）', function (ctx) {
       var v = view();
+      var had = wrap(ctx.root); // 開いた見本なら、終わりに開き直す
       try {
         for (var n = 0; n < v.singers.length; n++) {
           var bad = sheetProblem(ui.singerInfo.open(v.singers[n].id), v, v.singers[n]);
@@ -183,11 +188,14 @@
       } finally {
         ui.singerInfo.close();
       }
-      return ctx.root.querySelector('[data-sheet-wrap]') ? '閉じたのにシートが残る' : { ok: true, detail: v.singers.length + '組' };
+      if (wrap(ctx.root)) return '閉じたのにシートが残る';
+      if (had) ui.singerInfo.open(had.getAttribute('data-sheet-wrap'));
+      return { ok: true, detail: v.singers.length + '組' };
     }, { screen: screen });
 
     // (d) シートを開いているあいだ、裏の主ボタンが押せない（押してもエンジンに届かない）
     ui.registerSelfTest(screen + '：シートを開いているあいだ、裏の画面の主ボタンが押せない（6U4）', function (ctx) {
+      var had = wrap(ctx.root);
       ui.singerInfo.open(view().singers[0].id);
       var w = wrap(ctx.root);
       var prim = Array.prototype.filter.call(ctx.root.querySelectorAll('[data-primary]'), function (b) { return !w.contains(b); });
@@ -209,6 +217,7 @@
       var close = w.querySelector('[data-close]');
       if (!close || !close.hasAttribute('data-primary')) return 'シートの「閉じる」がない';
       ui.singerInfo.close();
+      if (had) ui.singerInfo.open(had.getAttribute('data-sheet-wrap'));
       return { ok: true, detail: '裏の主ボタン ' + prim.length + '個は押せない（inert・覆い）' };
     }, { screen: screen });
 
@@ -370,7 +379,7 @@
       return { ok: true, detail: '「i」 ' + btns.length + '個（見えている ' + seen + '個を押して確かめた）' };
     }, { screen: screen });
 
-    // 印の字と地のコントラストが 4.5:1 以上（ジャンルの印・ランク・持ち味の札・★企画）
+    // 印の字と地のコントラストが 4.5:1 以上（ジャンルの印・ランク・珍しさ・特殊能力の札・★企画）
     ui.registerSelfTest(screen + '：印の字と地のコントラストが 4.5:1 以上', function (ctx) {
       var chips = ctx.root.querySelectorAll('.stag > span');
       var low = null;
@@ -453,7 +462,7 @@
     var ids = function (sel, attr) { return Array.prototype.map.call(ctx.root.querySelectorAll(sel), function (x) { return x.getAttribute(attr); }).sort().join(','); };
     var names = ids('[data-sname]', 'data-sname');
     var tags = ids('.stag[data-stag]', 'data-sid');
-    var faces = ids('svg.sface', 'data-sid');
+    var faces = ids('svg.sface[data-sid]', 'data-sid');
     var named = namesWithTag(ctx.root).map(function (x) { return x.getAttribute('data-sname'); }).sort().join(',');
     if (named !== tags) return '名前の歌手と印の歌手が違う（名前 ' + (names ? names.split(',').length : 0) + '・印 ' + (tags ? tags.split(',').length : 0) + '）';
     if (names !== faces) return '名前の歌手と顔の歌手が違う（名前 ' + (names ? names.split(',').length : 0) + '・顔 ' + (faces ? faces.split(',').length : 0) + '）';

@@ -392,10 +392,7 @@
     if (bad) return bad;
     var roll = P.hosts.reduce(function (a, h) { return a || h.rules.filter(function (r) { return r.kind === 'roll'; })[0]; }, null);
     var who = P.hosts.filter(function (h) { return h.rules.indexOf(roll) >= 0; })[0].short;
-    var rest = [
-      { kind: 'air', text: fill(tx.air, { value: P.bonus.air }), value: P.bonus.air },
-      { kind: 'repeat', text: fill(tx.repeat, { value: -P.bonus.repeat }), value: P.bonus.repeat },
-    ];
+    var rest = ui.fullExtraItems();
     try {
       [
         { kind: 'roll', text: fill(tx.roll, { host: who, value: roll.hit }), value: roll.hit },

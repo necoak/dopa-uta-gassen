@@ -9,9 +9,11 @@
 //      だから phase が増えて画面がなければ落ちる（抽選の phase を足す T-806〜 でもこのファイルは直さない）
 //   2. PROVISIONAL・provisionalPhases が src/ui/ のどこにも戻っていない
 //   3. Dopa.sim は、見本の作り方の関数の中だけ（いまは app.js の autoStep だけ）
-//   4. 遊ぶ道（ui.route・ui.run・ui.act、year の tick・schedule・stepOn、show の tickShow・scheduleShow）から、
-//      Dopa.sim と見本の作り方（autoStep・ui.drive・ui.findSeed・ui.withEasyTarget・easily）に入らない。ui.route は操作を出さない
-//   5. 見本の下ごしらえ ui.withEasyTarget（目標を下げる。T-803）は、見本の作り方（定義・easily・presets・open）の中からだけ呼ぶ
+//   4. 遊ぶ道（ui.route・ui.run・ui.act、year の tick・schedule・stepOn、show の tickShow・scheduleShow、抽選の画面の押す所、
+//      タイトルの「はじめる」「続きから」、結果の「次の年へ」「勇退する」）から、Dopa.sim と見本の作り方に入らない。ui.route は操作を出さない
+//   5. 見本の道具（ui.drive・ui.findSeed・ui.openAt・ui.presetAt・autoStep）と、それを使う下ごしらえの関数は、見本の作り方
+//      （presets・open・下の HELPERS の表）の中からだけ呼ぶ。遊ぶ state と config を書き替える下ごしらえが src/ui/ にない
+//      （T-803 の「目標を下げる下ごしらえ ui.withEasyTarget」は T-807 でなくなった。戻ったら落ちる）
 //   6. 画面の名前が phase の名前と同じ（title だけは phase ではない）で、同じ名前が2回登録されていない
 // コメントは見ない（コードだけを見る）。関数の範囲は { } の対応で切り出す。
 
@@ -98,11 +100,46 @@ const PLAY_FUNCS = [
   { file: 'screen-year.js', re: /function stepOn\s*\(/ },
   { file: 'screen-show.js', re: /function scheduleShow\s*\(/ },
   { file: 'screen-show.js', re: /function tickShow\s*\(/ },
+  // T-807：抽選の5つの画面で人が押す所
+  { file: 'screen-draw.js', re: /function tap\s*\(/ },
+  { file: 'screen-draw.js', re: /function doing\s*\(/ },
+  { file: 'screen-draw.js', re: /function foot\s*\(/ },
+  { file: 'screen-draw.js', re: /function reButton\s*\(/ },
+  { file: 'screen-draw.js', re: /function castRow\s*\(/ },
+  { file: 'screen-draw.js', re: /function render\s*\(/ },
+  // タイトルと結果で人が押す所
+  { file: 'screen-title.js', re: /function start\s*\(/ },
+  { file: 'screen-title.js', re: /function restart\s*\(/ },
+  { file: 'screen-title.js', re: /function resumeFrom\s*\(/ },
+  { file: 'screen-result.js', re: /function nextYearRow\s*\(/ },
+  { file: 'screen-result.js', re: /function retireButton\s*\(/ },
 ];
+
+// 見本の道具（定義もここ）と、presets・open から呼ぶ下ごしらえの関数。name は呼び出しを見張る名前（定義の行は数えない）
+const HELPERS = [
+  { file: 'app.js', re: /ui\.drive\s*=\s*function/ },
+  { file: 'app.js', re: /ui\.findSeed\s*=\s*function/ },
+  { file: 'app.js', re: /ui\.openAt\s*=\s*function/ },
+  { file: 'app.js', re: /ui\.presetAt\s*=\s*function/ },
+  { file: 'app.js', re: /function autoStep\s*\(/ },
+  { file: 'screen-draw.js', re: /function made\s*\(/, name: 'made' },
+  { file: 'screen-result.js', re: /function resultWhere\s*\(/, name: 'resultWhere' },
+  { file: 'screen-result.js', re: /function presetRecord\s*\(/, name: 'presetRecord' },
+  { file: 'screen-result.js', re: /function sameAsNow\s*\(/, name: 'sameAsNow' },
+  { file: 'screen-result.js', re: /function openFired\s*\(/, name: 'openFired' },
+  { file: 'screen-show.js', re: /function openShow\s*\(/, name: 'openShow' },
+  { file: 'screen-title.js', re: /function withBest\s*\(/, name: 'withBest' },
+  { file: 'screen-year.js', re: /function preset\s*\(/, name: 'preset' },
+  { file: 'screen-year.js', re: /function flashPreset\s*\(/, name: 'flashPreset' },
+  { file: 'screen-year.js', call: /var dailyPreset\s*=\s*preset\(/ }, // 読み込みのときに、見本の関数を1つ作るだけ（遊ぶ道ではない）
+];
+const TOOL_RE = /\bui\s*\.\s*(?:drive|findSeed|openAt|presetAt)\s*\(|\bautoStep\s*\(/g;
+// 検査用の1枚にだけ入るファイル（自己テストは state を作り替えて元に戻す）は、書き替えの見張りから外す
+const shipped = uiFiles.filter((f) => !/^selftest/.test(f));
 
 // 遊ぶ道から入ってはいけないもの：Dopa.sim と、見本の作り方
 const SIM_RE = /\bDopa\s*\.\s*sim\b|\bsim\s*\.\s*decide\b/;
-const PRESET_CALL_RE = /\bautoStep\s*\(|\bui\.drive\s*\(|\bui\.findSeed\s*\(|\bwithEasyTarget\s*\(|\beasily\s*\(/;
+const PRESET_CALL_RE = /\bautoStep\s*\(|\bui\s*\.\s*(?:drive|findSeed|openAt|presetAt|newGame)\s*\(|\b(?:made|resultWhere|presetRecord|sameAsNow|openFired|openShow|withBest|flashPreset)\s*\(/;
 
 function registeredScreens() {
   const names = [];
@@ -181,24 +218,57 @@ test('エンジンの phase の一覧（year・config.events・result・ending�
   assert.deepEqual(EXPECTED.filter((p) => !seen.has(p)), [], '遊んでも出会わない phase がある（config.events か遊ばせ方が違う）');
 });
 
-test('見本の下ごしらえ ui.withEasyTarget（目標を下げる）と easily は、見本の作り方（定義・easily・presets・open）の中からだけ呼ぶ（T-803・T-804）', () => {
-  // presets: { … } と open: function (…) { … } と function easily(…) の範囲、app.js の定義
-  const allowedRanges = (file) => {
-    const out = [];
-    for (const re of [/\bpresets\s*:/g, /\bopen\s*:\s*function[^)]*\)/g, /function easily\s*\([^)]*\)/g, /ui\.withEasyTarget\s*=\s*function[^)]*\)/g]) {
-      for (const m of code[file].matchAll(re)) out.push(braceRange(file, m.index, m[0].length, re));
-    }
-    return out;
-  };
+// 見本の作り方の範囲：presets: { … }、open: function … / open: ui.openAt(…)、HELPERS の関数
+function presetRanges(file) {
+  const out = [];
+  for (const re of [/\bpresets\s*:/g, /\bopen\s*:\s*function[^)]*\)/g]) {
+    for (const m of code[file].matchAll(re)) out.push(braceRange(file, m.index, m[0].length, re));
+  }
+  for (const m of code[file].matchAll(/\bopen\s*:\s*(?:ui\.openAt\([^)]*\)|openShow\b)/g)) out.push([m.index, m.index + m[0].length]);
+  for (const h of HELPERS) {
+    if (h.file !== file) continue;
+    if (h.call) { const m = h.call.exec(code[file]); assert.ok(m, `${file} に ${h.call} がない`); out.push([m.index, m.index + m[0].length]); } else out.push(functionRange(h.file, h.re));
+  }
+  return out;
+}
+
+test('見本の道具と下ごしらえの関数は、見本の作り方（presets・open・下ごしらえの関数）の中からだけ呼ぶ（T-803・T-807）', () => {
+  const names = HELPERS.filter((h) => h.name).map((h) => h.name);
   const outside = [];
   let calls = 0;
-  for (const f of uiFiles) {
-    const ranges = allowedRanges(f);
-    for (const m of code[f].matchAll(/\bwithEasyTarget\b|\beasily\s*\(/g)) {
-      calls += 1;
-      if (!ranges.some(([a, b]) => m.index >= a && m.index < b)) outside.push(`${f}:${code[f].slice(0, m.index).split('\n').length}`);
+  for (const f of uiFiles.filter((x) => !/^selftest/.test(x))) {
+    const ranges = presetRanges(f);
+    const res = [TOOL_RE];
+    // 下ごしらえの関数は、同じファイルの中からしか呼べない（定義の行は範囲の中）
+    for (const h of HELPERS) if (h.file === f && h.name) res.push(new RegExp(`(?<!\\bfunction )(?<![.\\w])${h.name}\\s*\\(`, 'g'));
+    for (const re of res) {
+      for (const m of code[f].matchAll(re)) {
+        calls += 1;
+        if (!ranges.some(([a, b]) => m.index >= a && m.index < b)) outside.push(`${f}:${code[f].slice(0, m.index).split('\n').length} ${m[0]}`);
+      }
     }
   }
-  assert.deepEqual(outside, [], '目標を下げる下ごしらえが、見本の作り方の外にある');
-  assert.ok(calls >= 2, `withEasyTarget・easily が ${calls} か所（なくなったなら、この見張りを外す）`);
+  assert.deepEqual(outside, [], '見本の道具が、見本の作り方の外（遊ぶ道かもしれない）にある');
+  assert.ok(calls >= 10 && names.length >= 6, `見本の道具の呼び出しが ${calls} か所しか見つからない（表か正規表現が古い）`);
+});
+
+test('src/ui/ は、遊ぶ state と config を書き替えない（見本の下ごしらえで目標などを下げる形が戻っていない。T-807）', () => {
+  const bad = [];
+  let assigns = 0;
+  const at = (f, m) => `${f}:${code[f].slice(0, m.index).split('\n').length} ${m[0]}`;
+  for (const f of shipped) {
+    for (const re of [/withEasyTarget|EASY_TARGET|\beasily\s*\(/g, // なくなった下ごしらえ
+      /\bapp\s*\.\s*state\s*(?:\.\s*\w+|\[[^\]]*\])+\s*(?:[-+*/]?=)(?!=)/g, // state の中身の書き替え
+      /\bapp\s*\.\s*state\s*=\s*Object\.assign/g,
+      /\bDopa\s*\.\s*config\s*(?:\.\s*\w+|\[[^\]]*\])+\s*(?:[-+*/]?=)(?!=)/g]) { // 数値の書き替え
+      for (const m of code[f].matchAll(re)) bad.push(at(f, m));
+    }
+    for (const m of code[f].matchAll(/\bapp\s*\.\s*state\s*=(?!=)\s*([^;\n]*)/g)) {
+      assigns += 1;
+      // state を作る・進めるのは app.js だけ。ほかのファイルは捨てる（null）だけ
+      if (f !== 'app.js' && m[1].trim() !== 'null') bad.push(at(f, m));
+    }
+  }
+  assert.deepEqual(bad, [], '遊ぶ state か config を書き替える所がある');
+  assert.ok(assigns >= 4, `app.state の代入が ${assigns} か所しか見つからない（書き方が変わったなら、この見張りを直す）`);
 });

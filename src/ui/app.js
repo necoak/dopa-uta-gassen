@@ -25,7 +25,7 @@
   var DRIVE_CAP = 20000; // 見本を作るときに1回に出す操作の上限（止まらない作りの見張り。ゲームの数値ではない）
   // 見本を作るときに、year 以外の phase で出す操作の決め方（docs/api.md 9.5節。見本の作り方だけが使う。遊んでいる道では使わない）。
   // T-203〜T-209 の「仮の進め方」（まだ画面のない phase をこれで進めた）は、T-210 で全部の phase に画面ができたのでなくした。
-  // none＝引き直さずに進む（docs/api.md 13.9節）
+  // none＝引き直さずに進む（docs/api.md 13.9節）。目標に届く年・3年目・勇退の見本は、シードを順に試して探す
   var PRESET_POLICY = 'none';
 
   var defs = {}; // 画面の定義（ui.defineScreen）
@@ -378,23 +378,8 @@
     return { state: state || null, prev: prev || null, years: !!n.years, rating: !!n.rating };
   };
 
-  // 見本だけの下ごしらえ（T-803）：fn のあいだ、本番に入るたびに目標を EASY_TARGET（%）へ下げる。いまは抽選の上乗せがつながっていないので、ふつうに進めると
-  // どのシードでも2年続けて届かず、2年目で更迭になる。目標に届いた年・3年目・勇退の見本は、これで作る（判定はエンジンのまま）。
-  // T-806 で上乗せがつながって目標に届く年が出るようになったら外す。遊んでいる道では使わない
-  var EASY_TARGET = 10;
-  var easy = false;
-  ui.withEasyTarget = function (fn) {
-    easy = true;
-    try {
-      return fn();
-    } finally {
-      easy = false;
-    }
-  };
-
   // 見本で使う1歩：year は actions() の advance、ほかは pick(state, actions()) が返した操作（null なら Dopa.sim.decide）
   function autoStep(pick) {
-    if (easy && app.state.phase === 'show') app.state = Object.assign({}, app.state, { target: EASY_TARGET });
     var s = app.state;
     var a = s.phase === 'year' ? Dopa.engine.actions(s)[0] : (pick && pick(s, Dopa.engine.actions(s))) || Dopa.sim.decide(s, PRESET_POLICY);
     ui.act(a);

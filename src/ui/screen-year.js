@@ -12,7 +12,7 @@
 // T-406（M4。docs/backlog.md「T-406 の完了条件」、docs/api.md 9節「演出・音・振動」）：
 // - イベントの知らせ：自動の進みの advance が eventOpened を出したら、この画面の上に知らせ（.y-flash）を ui.motion.ms('eventFlash') の
 //   あいだ出し（根に data-fx="flash:event"、音 event）、終わったらその画面へ切りかえる（ui.route）。
-//   知らせの名前は advance の前の view.next.label。いま開くイベントは大晦日の本番だけ（T-803）。
+//   知らせの名前は advance の前の view.next.label。進行の途中で開くイベントは、4月のあとの企画のルーレットと、大晦日の本番（抽選の画面どうしは続けて開くので知らせは出ない。T-807）。
 //   エンジンには advance を1回出したきり（FX1）。知らせはタップを求めず自分で消え、押すとすぐその画面へ（エンジンに何も出さない）。
 //   止める：知らせも止まる（残りの時間を持ち、「▶ 進める」で残りから続ける）。早送り：出ている知らせの長さは変えない（次の知らせから）。
 //   見本と ?screen= では、ui.motion.live(true) のときだけ知らせを出す（それ以外は前と同じく、すぐその画面へ）
@@ -566,7 +566,7 @@
   function preset(until, tries, past) {
     return function (seed) {
       ui.yearRun.reset(true);
-      // 1年目に合わなければ、2年目に入ったところで次のシードへ（プレイの終わりまで進めると、year:july が 20秒近くかかった。T-712）
+      // 1年目に合わなければ、2年目に入ったところで次のシードへ（プレイの終わりまで進めると、20秒近くかかった見本があった。T-712）
       for (var s = seed; s < seed + tries; s++) {
         ui.newGame(s);
         if (ui.drive(function (v, st) { return until(v, st) || v.year > 1 || (!!past && past(v)); }) && view1(until)) return true;
@@ -625,9 +625,10 @@
       ui.newGame(seed);
     },
     presets: {
-      // 7月（月ごと。履歴が流れている）
-      july: preset(inYear(function (v) {
-        return v.date.month === 7;
+      // 10月（抽選が全部決まって、年の進行に戻ったところ。週ごと。年表に抽選の5つの行が並ぶ）。T-807 で july の代わりに置いた：
+      // 4月1日のあとは抽選の日へ飛ぶので、4月〜9月の年の進行は出ない
+      october: preset(inYear(function (v) {
+        return v.date.month === 10;
       }), 1),
       // 12月上旬（週ごと。出場者が決まり、勢いのある歌手が出る）
       week: preset(inYear(function (v) {
@@ -656,24 +657,24 @@
       },
       // 2年目以降の4月1日で、引退とデビューの知らせが両方出ている（T-210）：seed から順に、結果の画面の「次の年へ」（nextYear）を
       // 出したときに引退（yearStarted.farewell）とデビュー（debuted）の両方が起きた最初の年（1つのシードで NEWYEAR_YEARS 年まで）。ほかの操作は
-      // 見本の決まった進め方で、目標は下げる（ui.withEasyTarget。2年目で更迭にならないように。T-806 まで）。
+      // 見本の決まった進め方。更迭になったら次のシードへ。
       // T-607 から知らせは止めない形（押すと消える・最初の1歩で消える）。見本はほかの year の見本と同じく止めて開く（UC5）
       newyear: function (seed) {
         ui.yearRun.reset(true);
-        return ui.withEasyTarget(function () {
-          for (var s = seed; s < seed + PRESET_TRIES; s++) {
-            ui.newGame(s);
-            for (var y = 0; y < NEWYEAR_YEARS && ui.drive(function (v, st) { return st.phase === 'result'; }); y++) {
-              var before = Dopa.engine.view(ui.app.state);
-              ui.act(ui.findAction('nextYear'));
-              var n = ui.newYearNotice.take(before, ui.app.events);
-              if (n && n.farewell.length && n.debuted.length) return true;
-            }
+        for (var s = seed; s < seed + PRESET_TRIES; s++) {
+          ui.newGame(s);
+          for (var y = 0; y < NEWYEAR_YEARS && ui.drive(function (v, st) { return st.phase === 'result'; }); y++) {
+            var before = Dopa.engine.view(ui.app.state);
+            var next = ui.findAction('nextYear');
+            if (!next) break;
+            ui.act(next);
+            var n = ui.newYearNotice.take(before, ui.app.events);
+            if (n && n.farewell.length && n.debuted.length) return true;
           }
-          return false;
-        });
+        }
+        return false;
       },
-      // 2年目の4月の終わり（1歩進めて、年をまたいだ知らせが消えたあと）：1年目と、空気の1行の色と絵がちがう
+      // 2年目の10月（抽選のあと。年をまたいだ知らせが消えている）：1年目と、空気の1行の色と絵がちがう
       air: function (seed) {
         ui.yearRun.reset(true);
         ui.newGame(seed);

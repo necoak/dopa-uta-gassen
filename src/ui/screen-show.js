@@ -17,7 +17,9 @@
   // 画面だけの数（UC6。ゲームの数ではない）
   var PRESET_TRIES = 200; // 見本を探すシードの数
   var MID_AFTER = 6; // 見本 show:mid：この組数が歌ったあと（完了条件「6組目のあと」）
-  var EXTRAS_ALL_MIN_H = 700; // 本番の番組の札を全部出す高さ（これより低い画面は1段だけ。グラフを高くする show.css の min-height と同じ）
+  var EXTRAS_ROWS = 2; // 番組の札の段の上限（T-807：上乗せの札が最大で9つになった。出来の一覧の場所を残す）
+  var OPEN_ROWS = 4; // 放送の前の札の、上乗せの札の段の上限（低い画面は2段）
+  var EXTRAS_ALL_MIN_H = 700; // 本番の番組の札を2段まで出す高さ（これより低い画面は1段だけ。グラフを高くする show.css の min-height と同じ）
   // グラフの縦の幅（%。T-726）：いままでに描いた線（自局と他局）と目標が入る、10 刻みの幅。ふつうの年は CHART_BASE で動かず（低い数字の年でも平らに見えない）、
   // 上の端まで CHART_ROOM より近づいたら、そのときだけ 10 ずつ広げる（これから先の数字を、幅から読めないように）
   var CHART_BASE = [10, 50];
@@ -536,7 +538,7 @@
     var extras = sh.extraItems.length
       ? el('ul', { class: 'sh-extras', 'aria-label': '番組の顔ぶれ' }, [].concat(
         fx.map(function (x) { return ui.effectChip(x, 'li'); }),
-        sh.extraItems.filter(function (x) { return !isFx(x); }).map(function (x) { return el('li', { class: 'chip', 'data-name': 'clip', text: x.text }); })))
+        sh.extraItems.filter(function (x) { return !isFx(x) && x.value !== 0; }).map(function (x) { return el('li', { class: 'chip', 'data-name': 'clip', text: x.text }); })))
       : null;
     // 線が伸びる飾り：止まった直後で、この組の前の線があるとき（動きを減らす設定では付けない）
     var grow = null;
@@ -588,14 +590,13 @@
       actions,
     ]);
     root.appendChild(screen);
-    // 低い画面の番組の札は1段だけ：入らずに次の段へ折れた札は出さない（「…」だけの札を並べない）
-    if (extras && lowExtras) {
-      extras.classList.add('low');
-      var firstLi = extras.firstElementChild;
-      Array.prototype.forEach.call(extras.children, function (li) {
-        if (li.offsetTop >= firstLi.offsetTop + firstLi.offsetHeight) li.hidden = true;
-      });
+    // 番組の札は決まった段まで（低い画面は1段）：入らずに次の段へ折れた札は出さない（「…」だけの札を並べない）。残りは結果の画面で見る
+    if (extras) {
+      if (lowExtras) extras.classList.add('low');
+      keepRows(extras, lowExtras ? 1 : EXTRAS_ROWS);
     }
+    var openFx = screen.querySelector('.sh-open-fx');
+    if (openFx) keepRows(openFx, lowExtras ? 2 : OPEN_ROWS);
     fitRows(list);
     openCue(v, sh);
     // いま歌っている・歌った組（なければ次の組。全員のあとは大トリ）が一覧の箱の中に見えるように送る（決まった位置なので見本でも同じ絵）
@@ -610,6 +611,15 @@
     scheduleShow();
     // T-620：勝ち組を発表した画面（最後の組のリールが止まった描き直し・見本・開き直し）で待ちを始める。勝ち組と組の得点は進むまで見える
     if (finished) ui.notice.arm(screen);
+  }
+
+  // 折り返した札の並びを、上から rows 段だけ残す
+  function keepRows(box, rows) {
+    var kids = Array.prototype.slice.call(box.children);
+    var tops = [];
+    kids.forEach(function (k) { if (!tops.length || k.offsetTop >= tops[tops.length - 1] + k.offsetHeight) tops.push(k.offsetTop); });
+    var cut = tops[rows];
+    if (cut !== undefined) kids.forEach(function (k) { if (k.offsetTop >= cut) k.hidden = true; });
   }
 
   // 画面を離れる：タイマーを止める。自分の描き直しでなければ、回っているリールと曲も止め、見せ方を捨てる（FX1）
