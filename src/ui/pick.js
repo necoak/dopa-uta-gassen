@@ -7,10 +7,10 @@
 // - ui.pick.row(o, kids)：行 section.pk-row[data-row]。o：{ key, label, note, one（1行だけの回。札を大きく） }
 // - ui.pick.card(v, card, items, o)：札 .pk-card[data-singer]（顔・名前・理由・items の全部）。o：{ picked, onclick, cls, attrs }。
 //     onclick がなければ押せない札（div。スロットのあいだは、どこを押しても画面が受けるように button にしない）。
-//     色が付くのは理由（.pk-why）と reason.lit の行（.pk-in.hl）だけ。reason.star なら金色と「★」、ほかはうすい青。初出場は顔の隅の印（.pk-new。小さな札では「初」、1行だけの回の大きな札では「初出場」）。
-//     今年で引退する歌手（10月だけ）は同じ印で「引」。数や理由がまだない札（null）は「—」で、並びは動かない
+//     色が付くのは理由（.pk-why）と reason.lit の行（.pk-in.hl）・初出場の印だけ。reason.star なら金色と「★」、ほかはうすい青。初出場は顔の隅の印（.pk-new。小さな札では「初」、1行だけの回の大きな札では「初出場」）。
+//     今年で引退する歌手（10月だけ）は同じ印で「引」
 // - ui.pick.slot(state, reels, texts)：札の上のリール・結果 .pk-slot[data-state]
-// - ui.pick.foot(o)：下の1行 p.pk-st。o：{ chance（％の整数か null）, delta, left（億円） }
+// - ui.pick.foot(o)：下の1行 p.pk-st。o：{ chance（％の整数。回しているあいだに開き直したときだけ null）, delta, left（億円） }
 // - ui.pick.warn(short, left)：このまま決めると困ることの文 [字]（short：足りなくなる約束の社の id、left：お金の残り）。ui.pick.sub(字, 困ることか)：主ボタンの中の1行 .pk-sub
 // - 入らない字は、ui.fitNames(root) が描いたあとに測って幅を詰める（.fitn > .fitn-in。0.8倍まで。全画面の長い名前にも使う）
 (function () {
@@ -85,10 +85,6 @@
   };
 
   // ---- 札の行（items のキー → 見出しと字） ----
-  function genreName(s) {
-    var g = findBy(Dopa.config.genres, 'key', s.genre);
-    return s.genreCard || (g && g.card) || s.genreLabel;
-  }
   function oku(x) {
     return ui.fmt.money(x).replace('円', '');
   }
@@ -96,12 +92,12 @@
     return '+' + Math.round(x * 10) / 10;
   }
   var ITEMS = {
-    fest: ['フェス', function (c) { return c.fest ? c.fest.rank + '位 ' + c.fest.crowd + '万人' : DASH; }],
+    fest: ['フェス', function (c) { return c.fest.rank + '位 ' + c.fest.crowd + '万人'; }],
     pact: ['協賛', function (c) { return c.pact ? '外すと −' + c.pact.add + '億' : DASH; }],
-    genre: ['曲', function (c, s) { return genreName(s); }],
+    genre: ['曲', function (c, s) { return s.genreCard; }],
     gens: ['世代', function (c) { return !c.gens ? DASH : (c.gens.from === c.gens.to ? '' : c.gens.from + '〜') + c.gens.to + '代'; }],
     cost: ['値段', function (c) { return oku(c.cost); }],
-    rating: ['予想', function (c) { return typeof c.rating !== 'number' ? DASH : (c.boost ? '話題で' : '') + ui.fmt.rating(c.rating); }], // 今年の話題の上乗せは予想に入っている
+    rating: ['予想', function (c) { return (c.boost ? '話題で' : '') + ui.fmt.rating(c.rating); }], // 今年の話題の上乗せは予想に入っている
     hit: ['当たり', function (c) { return c.prob ? Math.round(c.prob * 100) + '%で' + plus(c.value) : 'なし'; }],
     reply: ['返事', function (c) { return c.reply === 100 ? '必ず受ける' : c.held ? '保留中 ' + c.reply + '%' : c.reply + '%で受ける'; }],
   };
@@ -136,7 +132,7 @@
         eye.text ? fit('p', 'pk-text', [eye.text]) : null,
         pod,
         eye.gens && el('div', { class: 'pk-gens' }, eye.gens.map(function (g) {
-          return el('span', { class: g.state === 'ok' ? null : 'no', 'data-gen': g.key, 'data-nowrap': true, text: g.label + (g.state === 'ok' ? '✓' : '') });
+          return el('span', { class: g.state === 'ok' ? null : 'no', 'data-gen': g.key }, [el('b', { 'data-nowrap': true, text: g.label + (g.state === 'ok' ? '✓' : '') })]);
         })),
       ]);
     },
@@ -150,7 +146,7 @@
 
     card: function (v, c, items, o) {
       var s = findBy(v.singers, 'id', c.singerId);
-      var r = c.reason || { key: '', text: DASH, star: false, lit: [] };
+      var r = c.reason;
       var mark = c.rookie ? ['rookie', '初', '出場'] : s.retiring ? ['retiring', '引', '退'] : null;
       var lines = ui.nameLines(s.name);
       var attrs = {
@@ -174,7 +170,7 @@
           })),
         ]),
         fit('span', 'pk-why', [(r.star ? '★' : '') + r.text]),
-      ].concat(items.filter(function (k) { return !!ITEMS[k]; }).map(function (k) {
+      ].concat(items.map(function (k) {
         return el('span', { class: 'pk-in' + (r.lit.indexOf(k) >= 0 ? ' hl' : ''), 'data-item': k }, [
           el('span', { class: 'k', 'data-nowrap': true, text: ITEMS[k][0] }),
           fit('span', 'v', [ITEMS[k][1](c, s)]),

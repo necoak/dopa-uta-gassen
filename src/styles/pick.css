@@ -69,7 +69,13 @@
 }
 .pk-eye.e-summer { background: linear-gradient(#17306e, #b04a70 82%, #c26a45); }
 .pk-eye.e-trend { background: linear-gradient(120deg, #0e5a6e, #14705f); }
-.pk-eye.e-gens { background: linear-gradient(160deg, #28345a, #46568c); }
+/* 10月は、約束の1行（.pk-text）が消えても下の札が動かないように、高さを決めておく。空いた分は7つの升が広がる */
+.pk-eye.e-gens {
+  display: flex;
+  flex-direction: column;
+  height: 102px;
+  background: linear-gradient(160deg, #28345a, #46568c);
+}
 .pk-title {
   font-size: 21px;
   line-height: 26px;
@@ -110,6 +116,7 @@
   font-weight: 400;
 }
 .pk-gens {
+  flex: 1;
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
   gap: 4px;
@@ -118,9 +125,10 @@
 .pk-gens span {
   border-radius: 6px;
   background: rgba(255, 255, 255, 0.18);
+  display: grid;
+  place-content: center;
   font-weight: 800;
   line-height: 24px;
-  text-align: center;
 }
 .pk-gens .no {
   background: #ffd84a;
@@ -191,10 +199,10 @@
   font-weight: 800;
   line-height: 15px;
 }
-/* 初出場：顔の隅の小さな印。理由になっているときだけ金色 */
+/* 初出場：顔の隅の小さな印。理由になっているときだけ色が付く（★なら金） */
 .pk-new {
   position: absolute;
-  bottom: -3px;
+  bottom: 0;
   left: -3px;
   padding: 0 1px;
   border-radius: 3px;
@@ -209,6 +217,9 @@
   display: none;
 }
 .pk-new.hl {
+  background: #a9c8ee;
+}
+.star .pk-new.hl {
   background: #ffd84a;
 }
 .pk-why {
@@ -500,6 +511,9 @@
     padding: 4px 10px;
     line-height: 16px;
   }
+  .pk-eye.e-gens {
+    height: 92px;
+  }
   .pk-title {
     font-size: 19px;
     line-height: 22px;
@@ -582,7 +596,7 @@
     padding-right: 6px;
     padding-left: 6px;
   }
-  .pk-text .fitn-in {
+  .pk-eye:not(.e-gens) .pk-text .fitn-in {
     white-space: normal;
   }
   .pk-cards {
