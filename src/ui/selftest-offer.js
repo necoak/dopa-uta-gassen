@@ -660,6 +660,7 @@
   var SHOWS = {
     reached: function (v) { return !weak(v) && !v.offer.canProceed && !v.offer.eye.text && run.picks().every(function (p) { return findBy(cardsOf(v), 'singerId', p.id).reason.star; }); },
     gens: function (v) { return weak(v) === 2 && run.picks().every(function (p) { return findBy(cardsOf(v), 'singerId', p.id).reason.star; }); },
+    afford: function (v, root) { return run.shown().left >= 0 && !!root.querySelector('.pk-card.on[data-reason="afford"] .pk-in.hl[data-item="cost"]'); },
     picked: function () { return run.picks().some(function (p) { return !p.same; }) && !!run.delta(); },
     declined: function (v) { return !v.offer.canProceed && has(v, function (c) { return c.state === 'declined'; }) && has(v, function (c) { return c.state === 'cast'; }) && has(v, function (c) { return c.state === 'passed'; }); },
     held: function (v) { return has(v, function (c) { return c.state === 'held'; }); },

@@ -155,7 +155,12 @@
     if (ctx.params && ctx.params.preset === 'penalty' && !(r.nextBudgetPenalty > 0)) bad.push('見本 penalty なのに差し引き ' + wantPen);
     if (bad.length) return '食い違い: ' + bad.join('、');
     var real = Dopa.engine.view;
-    var fake = [{ sponsorId: 's1', name: 'ミナト飲料', bindKey: 'castCount', text: '（確かめ）2010年代からのJ-POPを2組以上', amount: 6 }];
+    // 出演の要求のうち、文がいちばん長い会社（名前・条件・協賛は config のまま）
+    var fake = Dopa.config.sponsor.options.reduce(function (a, o) {
+      return a.concat(o.binds.filter(function (b) { return b.key === 'castCount'; }).map(function (b) {
+        return { sponsorId: o.id, name: o.name, bindKey: b.key, text: '（確かめ）' + Dopa.calendar.fill(Dopa.config.sponsor.bindTexts.castCount, b), amount: o.add };
+      }));
+    }, []).sort(function (a, b) { return b.text.length - a.text.length; }).slice(0, 1);
     Dopa.engine.view = function (st) {
       var v = real(st);
       if (v.result) v.result.sponsorBroken = fake;

@@ -833,10 +833,10 @@
       ui.newGame(seed);
     },
     presets: {
-      // 7月20日ごろ（月ごと。履歴が流れ、予算の増減がある。次の予定は8月の夏の出演交渉）。
+      // 7月の途中（月ごと。履歴が流れ、予算の増減がある。次の予定は8月の夏の出演交渉）。
       // 月ごとの1歩は月の終わりまで進むので、7月の途中で止まる（勝手に起きるものが開いた）シードを探す
       july: preset(inYear(function (v) {
-        return v.date.month === 7 && v.date.dayOfMonth >= 17 && v.date.dayOfMonth <= 23 && v.budget.lastDelta !== null && v.next !== null && v.next.key === 'summer';
+        return v.date.month === 7 && v.date.dayOfMonth >= 10 && v.date.dayOfMonth <= 27 && v.budget.lastDelta !== null && v.next !== null && v.next.key === 'summer';
       }), 200, function (v) { return v.date.month > 7; }),
       // 12月上旬（週ごと。出場者が決まり、勢いのある歌手が出る）
       week: preset(inYear(function (v) {

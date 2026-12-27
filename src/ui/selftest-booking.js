@@ -108,6 +108,7 @@
       var lit = r.lit.indexOf(key) >= 0;
       if (lit !== lines[m].classList.contains('hl') || lit === (getComputedStyle(lines[m]).backgroundColor === 'rgba(0, 0, 0, 0)')) return x + key + ' の光り方が reason.lit と違う';
     }
+    if (n.querySelectorAll('.pk-in.hl').length > 2) return x + '光る項目が3つ以上'; // D-098 (1)
     var badge = n.querySelector('.pk-new');
     var mark = c.rookie ? 'rookie' : s.retiring ? 'retiring' : null;
     return (badge ? badge.getAttribute('data-item') : null) !== mark || (badge && badge.classList.contains('hl') !== r.lit.indexOf(mark) >= 0) ? x + '「初出場」「引退」の印が違う' : null;
@@ -171,6 +172,12 @@
     var box = scr.querySelector('.pk-rows');
     var out = all(scr, '.pk-steps, .pk-eye, .pk-st, [data-primary]').filter(function (n) { var p = n.getBoundingClientRect(); return !p.height || p.top < 0 || p.bottom > H + 1 || p.left < 0 || p.right > W; })[0];
     if (out) return { bad: out.className + ' が画面の外' };
+    // 選んだ印が、すぐ上の見出しの字に重ならない（字の下の余白 2px までは重なってよい）
+    var over = all(scr, '.pk-row').filter(function (n) {
+      var t = n.querySelector('h3 .fitn-in');
+      return t && all(n, '.pk-ok').some(function (k) { var a = t.getBoundingClientRect(); var p = k.getBoundingClientRect(); return p.left < a.right && p.top < a.bottom - 2; });
+    })[0];
+    if (over) return { bad: '「' + over.querySelector('h3').textContent + '」に選んだ印が重なる' };
     if (box.scrollWidth > box.clientWidth + 1) return { bad: '行が横にはみ出す' };
     if (box.clientHeight < 100) return { bad: '行の箱が ' + box.clientHeight + 'px しかない' };
     if (!may && W >= FIT_W && H >= FIT_H && box.scrollHeight > box.clientHeight + 1) return { bad: '行の中身 ' + box.scrollHeight + 'px が箱 ' + box.clientHeight + 'px に入らない' };
@@ -188,7 +195,7 @@
     var C = Dopa.config;
     var out = [];
     var add = function (star, t) { if (t) out.push({ star: star, text: t.replace(/\{(gens|gen)\}/g, function (m, k) { return k === 'gens' ? '10・70' : '10'; }).replace('{short}', '2010年代').replace('{mark}', '約束向き').replace('{base}', '流行り') }); };
-    C.booking.reasons.forEach(function (r) { add(!!r.star, r.text); });
+    C.booking.reasons.forEach(function (r) { add(!!r.star, r.text); add(!!r.star, r.more); });
     C.plan.themes.forEach(function (t) { add(true, t.star.text); });
     C.booking.twins.forEach(function (t) { add(true, t.text); });
     return out;

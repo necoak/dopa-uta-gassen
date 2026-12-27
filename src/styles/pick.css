@@ -259,18 +259,19 @@
   background: #fffaea;
   box-shadow: 0 0 0 2px #e0a100;
 }
+/* 選んだ印。すぐ上の行の見出しの字（トリの「最後から2組目」など）と、下の名前の字に重ねない */
 .pk-ok {
   position: absolute;
-  top: -9px;
+  top: -6px;
   right: -1px;
-  width: 20px;
-  height: 20px;
+  width: 18px;
+  height: 18px;
   border-radius: 50%;
   background: #e0a100;
   color: #2b1d00;
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 800;
-  line-height: 20px;
+  line-height: 18px;
   text-align: center;
 }
 /* 1行だけの回（8月・9月）は大きな札 */
@@ -554,6 +555,12 @@
   }
   .pk-nm {
     line-height: 14px;
+  }
+  .pk-ok {
+    width: 16px;
+    height: 16px;
+    font-size: 12px;
+    line-height: 16px;
   }
   .pk-why {
     line-height: 17px;

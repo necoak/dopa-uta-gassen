@@ -391,19 +391,46 @@
   function points1(v) {
     return Number(v.toFixed(Dopa.config.rating.decimals)) || 0;
   }
-  // 決まったシードの 1〜3年目の、今年の話題の歌手がいる曲順の発表（見本と同じ進め方 ui.drive。1回作ったら使い回す）。見本では1年目の1つに限られる
+  // シード1から順の 1〜3年目の、今年の話題の歌手がいる曲順の発表（見本と同じ進め方 ui.drive。1回作ったら使い回す）。見本では1年目の1つに限られる
   // 「行き先に別の話題の歌手がいる」「印が2つ以上の行」などを、ここで見る。見本なしで開いた order だけが使う（見本ごとに同じことを繰り返さない）
-  // どの形をどの年で見るか（回455-1 で、エンジンの値とおすすめが変わったので選び直した。シード 1〜30 から）：
-  // 10 の2年目＝大トリも別の話題の歌手（トリへだけ勧める）、27 の2年目＝トリも別の話題の歌手（大トリへだけ勧める）で、もう1組をイベント枠と入れ替えると
-  // 約束・話題・★流行りが1行にそろう、13 の3年目＝イベント枠で「★流行り」の話題の歌手がいる、18 の2年目＝話題の歌手がはじめから最後の枠にいて、勧めない、
-  // 約束のない歌手どうしが隣り合い、入れ替えても「トリへ」「大トリへ」が残る年は少ない（枠が空いた年だけ）ので、なければ MORE_SEEDS まで探す。
-  // 多くのシードでは、作った人と qa が shot の --eval で見る
-  var YEAR_SEEDS = [10, 13, 18, 21, 27];
+  // 使う年は、見たい形 SHAPES が1つ増える年と、はじめの YEAR_MIN 年。全部の形がそろうまで MORE_SEEDS を上限に探す（シードを決め打ちすると、
+  // エンジンの値が変わったときに、気づかないまま見ない形が出る。回562-1）。そろわなければ不合格（eachYear）
+  // 約束のない歌手どうしを入れ替えても「トリへ」「大トリへ」が残る年は、使う項目が自分で探す。多くのシードでは、作った人と qa が shot の --eval で見る
+  var YEAR_MIN = 6;
   var YEAR_LAST = 3;
   var MORE_SEEDS = 80;
+  var SHAPES = ['トリへだけ勧める', '大トリへだけ勧める', 'はじめからトリか大トリ', 'イベント枠で★流行り', '1行に約束・話題・★流行り'];
+  // その年にある形（SHAPES の番号）
+  function shapesOf(state) {
+    var o = Dopa.engine.view(state).order;
+    var gains = closingGains(state);
+    var only = function (to, other) {
+      return gains.some(function (g) { return g.to === to && g.gain > 0 && gains.some(function (h) { return h.i === g.i && h.to === other && h.gain <= 0; }); });
+    };
+    var at = o.featureIndex;
+    return [
+      only(o.toriIndex, o.ootoriIndex),
+      only(o.ootoriIndex, o.toriIndex),
+      !gains.length,
+      at !== null && o.featureFit && o.slots[at].surgedBoost > 0,
+      at !== null && o.slots.some(function (x, i) { return i !== at && x.booked && x.surgedBoost > 0 && swapped(state, i, at).featureFit; }),
+    ].reduce(function (a, ok, k) { return ok ? a.concat(k) : a; }, []);
+  }
   var yearStates = null;
+  var lacking = null; // 見つからなかった形
   function orderYears() {
-    if (!yearStates) yearStates = yearsOf(YEAR_SEEDS);
+    if (yearStates) return yearStates;
+    var left = SHAPES.map(function (x, k) { return k; });
+    yearStates = [];
+    for (var s = 1; s <= MORE_SEEDS && left.length; s++) {
+      yearsOf([s]).forEach(function (y) {
+        var got = shapesOf(y.state);
+        if (yearStates.length >= YEAR_MIN && !got.some(function (k) { return left.indexOf(k) >= 0; })) return;
+        left = left.filter(function (k) { return got.indexOf(k) < 0; });
+        yearStates.push(y);
+      });
+    }
+    lacking = left.map(function (k) { return SHAPES[k]; });
     return yearStates;
   }
   function yearsOf(seeds) {
@@ -426,6 +453,7 @@
   // どの年も、動かす前の形で描いてから fn(state, name) を呼ぶ。fn が文を返したら、年を付けて返す
   function eachYear(fn, years) {
     var list = years || orderYears();
+    if (!years && lacking.length) return '見たい形の年がない（' + lacking.join('・') + '）';
     for (var i = 0; i < list.length; i++) {
       draw(list[i].state);
       var bad = fn(list[i].state, list[i].name);
@@ -446,6 +474,10 @@
     ui.app.events = [];
     ui.show('order');
   }
+  // i 番目と j 番目を入れ替えたあとの view.order（state は変えない）
+  function swapped(state, i, j) {
+    return Dopa.engine.view(Dopa.engine.apply(state, { type: 'swap', a: Math.min(i, j), b: Math.max(i, j) }).state).order;
+  }
   // 話題の歌手をトリ・大トリへ入れ替えたときの、上乗せの合計の差し引き（全部の組み合わせ。エンジンに作らせる）
   function closingGains(state) {
     var o = Dopa.engine.view(state).order;
@@ -453,8 +485,7 @@
     o.slots.forEach(function (x, i) {
       if (!(boostOf(x) > 0) || x.surgedClosing || x.lastStageClosing) return;
       [o.toriIndex, o.ootoriIndex].forEach(function (to) {
-        var a = ui.findActionWith('swap', { a: Math.min(i, to), b: Math.max(i, to) });
-        out.push({ pair: i + ':' + to, gain: points1(boostSum(Dopa.engine.view(Dopa.engine.apply(state, a).state).order) - boostSum(o)) });
+        out.push({ i: i, to: to, gain: points1(boostSum(swapped(state, i, to)) - boostSum(o)) });
       });
     });
     return out;
@@ -554,14 +585,18 @@
           var d = ctx.root.querySelector('.od-gain').getAttribute('data-diff');
           if (d !== null) seen[Number(d) > 0 ? 'up' : Number(d) < 0 ? 'down' : 'zero']++;
         }
-        // H-073：約束のない歌手どうしを入れ替えて、合計も調整も変わらなければ、動かす前と同じ形（「±0.0pt」「増えない」と言わない）
+        // H-073：約束のない歌手どうしを入れ替えて、合計も調整も変わらなければ、動かす前と同じ形（「±0.0pt」「増えない」と言わない）。
+        // 番組の見込み（厳しい・五分五分・届きそう）だけは、曲順の値として変わることがあるので、いまの view のとおりかを見る
+        var deal = function () {
+          return ctx.root.querySelector('.od-deal').innerText.replace(ctx.root.querySelector('.od-outlook').innerText, '').replace(/\s+/g, ' ');
+        };
         draft(state, function (a, b) {
-          var was = ctx.root.querySelector('.od-deal').innerText;
+          var was = deal();
           ui.run(ui.findActionWith('swap', { a: a, b: b }));
           if (points1(boostSum(view().order) - sum) !== 0) return;
           e = e || gainProblem(ctx.root, sum) || (ctx.root.querySelector('.od-gain').hasAttribute('data-diff') ? '差し引きが出ている' : null);
-          var now = ctx.root.querySelector('.od-deal').innerText;
-          if (!e && now !== was) e = '箱が変わった（' + was.replace(/\s+/g, ' ') + ' → ' + now.replace(/\s+/g, ' ') + '）';
+          if (!e && deal() !== was) e = '箱が変わった（' + was + ' → ' + deal() + '）';
+          if (!e && ctx.root.querySelector('.od-outlook').textContent !== view().order.outlook.label) e = '見込みの字が view と違う';
           seen.asis++;
         });
         if (e) return '合計の変わらない入れ替えのあと、' + e;
