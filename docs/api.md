@@ -335,11 +335,11 @@ iPhone の「ホーム画面に追加」では、ページが上下の帯の下�
 
 ### 画面と見本（版 0.5）
 
-「（なし）」は見本なしの `?screen=` の形。全部で10画面・60見本。
+「（なし）」は見本なしの `?screen=` の形。全部で10画面・62見本。
 
 | 画面 | 見本 |
 | --- | --- |
-| `title` | `returning` 最高記録あり、`resume` 続きあり、`sounds` 試聴、`howto` 遊び方 |
+| `title` | `returning` 最高記録あり、`resume` 続きあり、`sounds` 試聴、`howto` 遊び方、`series-link` 入口へのリンクが出る、`moved` 引っ越しの案内が出る（T-823。見本は場所の見分けを上書きする） |
 | `plan` | `ready` 引く前、`done` 引いたあと、`first` 1年目のはじめて、`spinning` 回っている途中、`ssr` SSR に止まった |
 | `sponsor` | `ready`、`done`、`spinning`、`gain` SSR に止まり、券がいちばんふえた、`miss` N に止まった、`broke` 引き直せない |
 | `host` | `ready`、`done` 能力のある人、`none` 能力のない N の人、`spinning` 光が一覧の上を走っている、`ssr` カットイン |

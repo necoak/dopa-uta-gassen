@@ -524,7 +524,7 @@
       var def = defs[screen];
       if (ui.params.preset) {
         var make = def.presets && def.presets[ui.params.preset];
-        if (!make || !make(seed)) throw new Error('知らない見本: ' + screen + ':' + ui.params.preset);
+        if (!make || !make.call(def.presets, seed)) throw new Error('知らない見本: ' + screen + ':' + ui.params.preset);
         html.setAttribute('data-preset', ui.params.preset);
       } else if (typeof def.open === 'function') {
         def.open(seed);

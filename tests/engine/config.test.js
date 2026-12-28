@@ -294,7 +294,7 @@ test('T-201：見本のゲームの値は消え、version は 0.5（企画書1�
   for (const key of ['abilities', 'abilityKeys', 'ranks', 'player', 'reel', 'game']) {
     assert.equal(config[key], undefined, `見本のゲームの ${key} が残っている`);
   }
-  assert.equal(config.version, '0.5');
+  assert.equal(config.version, '1.0');
   assert.deepEqual(config.modes.map((m) => m.key), ['normal']);
   assert.equal(config.storage.key, 'dopautagassen.v1');
 });

@@ -85,6 +85,39 @@
     return (!!ver && ver.textContent === 'ver ' + Dopa.config.version) || '版の文字が違う';
   }, { screen: 'title' });
 
+  // ---- T-823：シリーズの入口への1行（G-10） ----
+  ui.registerSelfTest('タイトル：入口へのリンクと引っ越しの案内は、その場所のときだけ（リンクは ../、案内はリンクでない）', function (ctx) {
+    var lines = ctx.root.querySelectorAll('[data-series]');
+    var links = ctx.root.querySelectorAll('a');
+    var want = { 'series-link': 'link', moved: 'moved' }[ui.params.preset || ''] || null;
+    if (!want) return (!lines.length && !links.length) ? { ok: true, detail: 'どちらも出ていない' } : 'ふつうのタイトルにリンクか案内が出ている（' + lines.length + '・' + links.length + '）';
+    if (lines.length !== 1 || lines[0].getAttribute('data-series') !== want) return want + ' の1行がない（' + lines.length + '個）';
+    var text = lines[0].textContent;
+    if (want === 'link') {
+      if (links.length !== 1 || !lines[0].contains(links[0])) return 'リンクが ' + links.length + ' 個';
+      if (links[0].getAttribute('href') !== '../') return 'href が ' + links[0].getAttribute('href');
+      if (text !== 'ドパシリーズのほかのゲーム') return 'リンクの文が違う: ' + text;
+    } else {
+      if (links.length || lines[0].querySelector('button, [onclick], [role]')) return '案内がリンクかボタンになっている';
+      if (text !== '新しい場所で遊べます：dopa-games.pages.dev（ここで遊んだ名鑑は引き継がれません）') return '案内の文が違う: ' + text;
+    }
+    // ほかの部品に重ならず、主ボタンより上にある
+    var r = lines[0].getBoundingClientRect();
+    var prev = lines[0].previousElementSibling.getBoundingClientRect();
+    var next = lines[0].nextElementSibling.getBoundingClientRect();
+    if (r.top < prev.bottom - 1 || r.bottom > next.top + 1) return '上か下の部品に重なっている（' + [prev.bottom, r.top, r.bottom, next.top].map(Math.round).join(' ') + '）';
+    var problems = ui.fitProblems(ctx.root);
+    return problems.length ? '1画面に収まらない: ' + problems.join('、') : { ok: true, detail: text };
+  }, { screen: 'title' });
+
+  ui.registerSelfTest('タイトル：開いている場所の見分け（ホスト名の終わりで見る）', function () {
+    var bad = [
+      ['dopa-games.pages.dev', 'link'], ['abc123.dopa-games.pages.dev', 'link'], ['necoak.github.io', 'moved'],
+      ['', null], ['localhost', null], ['127.0.0.1', null], ['pages.dev.example', null], ['mypages.dev', null], ['github.io.example', null],
+    ].filter(function (x) { return ui.seriesPlace(x[0]) !== x[1]; });
+    return bad.length ? '見分けが違う: ' + bad.map(function (x) { return x[0] + '→' + ui.seriesPlace(x[0]); }).join('、') : true;
+  }, { screen: 'title' });
+
   // ---- T-403：切りかえ・試聴・遊び方・曲（docs/backlog.md「T-403 の完了条件」8） ----
   function sameKeys(a, b) {
     return a.length === b.length && a.every(function (k, i) { return k === b[i]; });

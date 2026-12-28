@@ -225,6 +225,35 @@
   margin-top: auto;
   flex: none;
 }
+/* シリーズの入口への1行（T-823）：続きの欄と試聴・遊び方のボタンのあいだの空きに、小さく。押せる高さは --tap-min */
+.tt-series {
+  flex: 1 0 auto;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+.tt-series + .tt-tools {
+  margin-top: 0;
+}
+.tt-series-link,
+.tt-series-text {
+  margin: 0;
+  color: var(--ink-weak);
+  font-size: var(--fs-min);
+  text-align: center;
+}
+.tt-series-text {
+  padding-bottom: 6px; /* 詰めた形でも、すぐ下のボタンに付かないように */
+  line-height: 1.35;
+}
+.tt-series-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap-min);
+  padding: 0 12px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
 .title .tt-tools + .actions {
   margin-top: 0;
 }
@@ -327,27 +356,39 @@
   line-break: strict; /* 「ー」や小さい字を行の頭に置かない */
 }
 
-/* 背の低い画面（幅320×568 など）：タイトルのもとの面を詰めて1画面に収める（T-403。いちばん物が多い resume でも） */
-:where(.h-le-600) .screen.title[data-face="main"] {
+/* 背の低い画面（幅320×568 など）：タイトルのもとの面を詰めて1画面に収める（T-403。いちばん物が多い resume でも）。
+   入口への1行（T-823。.with-series）があるときは、高さ700まで同じ詰め方にする */
+:where(.h-le-600) .screen.title[data-face="main"],
+:where(.h-le-700) .screen.title.with-series {
   gap: 8px;
 }
-:where(.h-le-600) .title-head {
+:where(.h-le-600) .title-head,
+:where(.h-le-700) .title.with-series .title-head {
   margin-top: 0;
 }
-:where(.h-le-600) .title-head h1 {
+:where(.h-le-600) .title-head h1,
+:where(.h-le-700) .title.with-series .title-head h1 {
   font-size: 32px;
   line-height: 1.3;
 }
 :where(.h-le-600) .title-head .sub,
-:where(.h-le-600) .title-head .ver {
+:where(.h-le-700) .title.with-series .title-head .sub,
+:where(.h-le-600) .title-head .ver,
+:where(.h-le-700) .title.with-series .title-head .ver {
   margin: 0;
 }
 :where(.h-le-600) .title .best,
-:where(.h-le-600) .title .resume {
+:where(.h-le-700) .title.with-series .best,
+:where(.h-le-600) .title .resume,
+:where(.h-le-700) .title.with-series .resume {
   padding: 8px 12px;
 }
-:where(.h-le-600) .title .best {
+:where(.h-le-600) .title .best,
+:where(.h-le-700) .title.with-series .best {
   margin-top: 4px;
+}
+:where(.h-le-700) .title .tt-series {
+  margin: -8px 0; /* 上下のすき間（gap 8px）も押せる高さに使う */
 }
 
 /* 画面の題の上の小さな字（何年目・日付。本番と結果） */

@@ -346,8 +346,18 @@
 | T-820 | **最優先**。上下の帯のある端末で、下の帯と主ボタンが画面の外へ出るのを直す（企画書17.9 (1)。ver 0.4.1） | dev-ui → 別の qa | 完了 |
 | T-821 | 歌手の行の総合の評価 `grade`（17.9 (6)） | dev-engine | 完了 |
 | T-822 | ボールをやめ、引く前と後を同じ一覧に。評価を1つに（17.9 (2)〜(8)。ver 0.5） | dev-ui → 別の qa | 完了 |
+| T-823 | 公開の準備：ver 1.0、版の目印、更新履歴、タイトルの入口へのリンク（D-144） | PO（版の番号）→ dev-ui → e2e → 別の qa | QA待ち |
 
 ##### 完了条件（区切りB）
+
+**T-823**（公開の準備。D-144。元はハブ `necoak/dopa-games` の G-09・G-10。**見た目を変える画面は title と、足す2見本だけ**）
+
+1. 版が 1.0：`config.js` の `version`（正）、版を見るテスト、企画書の版の欄（PO）、`docs/changelog.md`（PO。新しく作る）
+2. `node tools/build.mjs` のあと `dist/index.html` の `<head>` に `<meta name="dopa-version" content="1.0">` がある。ビルドが config の版から書き入れる（手で書かない）。ビルドのテストで確かめる
+3. タイトル画面の下のほうに小さく1行。主ボタンより目立たせない。`location.hostname` が `.pages.dev` で終わる：リンク「ドパシリーズのほかのゲーム」`href="../"`。`.github.io` で終わる：リンクにしない文「新しい場所で遊べます：dopa-games.pages.dev（ここで遊んだ名鑑は引き継がれません）」。それ以外：何も出さない。`https://` は入れない。見分けは UI の仕事で、文言と見分けの文字は1か所
+4. 見本 `title:series-link`・`title:moved`（見本は場所の見分けを上書きする）。自己テスト：series-link でリンクがあり href がちょうど `../`。moved で文がありリンクでない。ふつうのタイトルではどちらも出ない
+5. 幅320・360x560・402x874（帯 116,34）で崩れない。`node tools/gate.mjs --release` で、不合格は sim の I4・I7 だけ（D-144 (2)）
+
 
 **T-817**（dev-engine が PO の頼みで先に測っている。**測りの結果で順の合っている所は値を変えず、合わない所だけを 2・3 で直す。4〜6 はどちらでも作る**）
 
@@ -561,6 +571,7 @@ I6・I7 の数と「10枚」は PM の仮。I7 は、枯れた年と余った年
 | H-081 | 回571 qa の気づき。(1) **dev-engine**：保存の `singers[N].id`・`singers[N].genre`・`farewells` が壊れていると、`resume` が読み込み、途中で例外になる（前から）。歌手の `genre` が知らない値の保存でも、本番の曲で例外になる（回576）。読まないようにする。(2) **dev-engine**：`tests/engine/plan-t722.test.mjs` (1) のシードを探す `while` に上限を付ける。(3) `tools/sim.mjs` の「前借りした年」の行は T-815 で消す。**3つとも T-815 に入れる（2026-12-28 PM）** → **3つとも済み・閉じる（2026-12-28。T-815 で入れ、検証の qa が (1) を壊して確かめた）** |
 | H-082 | **qa**：`docs/qa/` の fx-check（rfx）。(1) **T-811 で**：real（タップ前は音が鳴らない・効果音の長さ）と year（知らせの止める・早送り・飛ばす・離れる）を新しい画面に付け替える。A をユーザーに出す前に（PO、2026-12-27）。(2) D で：消えた画面の節を消し、rfx・rmin の回の構成と tap-count の頭の表を直す。**(1) は済み（T-811。回598 で rfx 518項目が合格）。(2) は D に残る（2026-12-28 PM）** |
 | H-083 | **dev-engine（B か C）**：長く続けると SSR が名物歌手の4人に固定される（回580 qa。D-116）。SR が SSR に上がる道か、新人の SSR を足す。N も40年以降は平均 約4.5人まで減る。**C を推奨（2026-12-28 PM。区切りB の PO の判断 (b5)）** |
+| H-085 | T-823 dev-ui の気づき（2026-12-28）：続きのあるタイトル（`title:resume`）は、高さ601〜622px あたりで数px〜20px ほど縦にあふれる（360x610・360x620）。今回の1行が出ない形で起きる。公開のあとに直す（dev-ui） |
 | H-084 | **pm（A を出す前に）**：`docs/api.md` を実装に合わせる：`choices.theme`、表の置き場所（`config.plan`・`config.gacha`）、`rules`、`drawn`・`ticketsChanged`・`oddsTable`・`tiles` の形、`extraItems` の新しい kind、`performed.luck`、`singers[]` の `rarity`・`ability`、`actBoost`・`programItems`、`ambient.singerWeight`、`farewell.keep`、`Dopa.sim.plays`、13.7 の裏番組（D-110）。**済み（2026-12-28 PM。版 0.3 に合わせ、なくなった約束を消した）** |
 
 ## M0 準備（完了 2026-12-12）

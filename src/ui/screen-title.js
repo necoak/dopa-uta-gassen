@@ -11,6 +11,9 @@
 // 見本：（なし）＝最高記録なし、returning＝最高記録あり（決まったシードで ending まで進めた state の Dopa.save.toBest）、
 //       resume＝続きあり（3年目の4月1日）と最高記録あり、sounds・howto＝returning と同じ作り方で試聴・遊び方の面。
 //       見本は本物の保存を読まない。
+// T-823（D-144。シリーズの G-10）：もとの面の、試聴・遊び方のボタンの上に小さく1行。公開先（.pages.dev）で開いたらシリーズの入口へのリンク、
+// 古い公開先（.github.io）で開いたら引っ越しの案内の文、それ以外は何も出さない。文と見分けの文字は下の SERIES の1か所。
+// 見本 series-link・moved は、場所の見分けを上書きした resume（いちばん物が多い形で崩れないかを見る）。
 (function () {
   'use strict';
   var Dopa = globalThis.Dopa;
@@ -35,10 +38,35 @@
     ['ボタン', 'いちばん下の大きなボタンで先へ進みます。抽選の演出は、画面のどこを押してもすぐ終わります。ルーレットや本番は「止める」で止められます（本番の最後の組のあいだは「結果へ」で、押すと結果へ進みます）。音は、タイトル・抽選・年表の画面の上のボタンで切れます。'],
   ];
 
-  // 見本が決めた最高記録と続き（undefined なら本物の保存を読む）
-  var shown = { best: undefined, run: undefined };
+  // シリーズの入口への1行：開いている場所（location.hostname の終わりの文字）ごとの出し方。parts は折ってよい所で分けた文
+  var SERIES = {
+    link: { host: '.pages.dev', href: '../', parts: ['ドパシリーズのほかのゲーム'] },
+    moved: { host: '.github.io', parts: ['新しい場所で遊べます：', 'dopa-games.pages.dev', '（ここで遊んだ名鑑は引き継がれません）'] },
+  };
+
+  // 見本が決めた最高記録・続き・開いている場所（undefined なら本物の保存と場所を読む）
+  var shown = { best: undefined, run: undefined, place: undefined };
   var armed = false; // 「はじめから」を1回押した（2回目で新しいゲーム）
   var face = 'main'; // タイトルの面：main・sounds（試聴）・howto（遊び方）
+
+  function forgetShown() {
+    shown.best = undefined;
+    shown.run = undefined;
+    shown.place = undefined;
+  }
+
+  // 開いている場所：'link'（いまの公開先）・'moved'（古い公開先）・null（ファイル・手元のサーバーなど）
+  ui.seriesPlace = function (hostname) {
+    var host = String(hostname || '');
+    return Object.keys(SERIES).filter(function (k) { return host.slice(-SERIES[k].host.length) === SERIES[k].host; })[0] || null;
+  };
+  function seriesLine() {
+    var place = shown.place !== undefined ? shown.place : ui.seriesPlace(location.hostname);
+    if (!place) return null;
+    var s = SERIES[place];
+    var parts = s.parts.map(function (t) { return el('span', { class: 'phrase', text: t }); });
+    return el('div', { class: 'tt-series', 'data-series': place }, [s.href ? el('a', { class: 'tt-series-link', href: s.href }, parts) : el('p', { class: 'tt-series-text' }, parts)]);
+  }
 
   function render(root) {
     var best = shown.best !== undefined ? shown.best : ui.store.loadBest();
@@ -69,8 +97,9 @@
           el('button', { type: 'button', 'data-primary': true, class: 'primary', 'data-resume': '1', text: '続きから', onclick: function () { resumeFrom(run); } }),
         ]
       : [el('button', { type: 'button', 'data-primary': true, class: 'primary', text: 'はじめる', onclick: start })];
+    var series = seriesLine();
     root.appendChild(
-      el('div', { class: 'screen title', 'data-face': 'main' }, [
+      el('div', { class: 'screen title' + (series ? ' with-series' : ''), 'data-face': 'main' }, [
         el('div', { class: 'tt-prefs' }, prefButtons()),
         el('div', { class: 'title-head' }, [
           el('h1', { 'data-nowrap': true, text: 'ドパ歌' }),
@@ -79,6 +108,7 @@
         ]),
         el('section', { class: 'best' }, [el('h2', { 'data-nowrap': true, text: '最高記録' }), record]),
         resume,
+        series,
         el('div', { class: 'tt-tools' }, [
           el('button', { type: 'button', class: 'tt-tool', 'data-face-open': 'sounds', text: '♪ サウンドの試聴', onclick: function () { openFace('sounds'); } }),
           el('button', { type: 'button', class: 'tt-tool', 'data-face-open': 'howto', text: '遊び方', onclick: function () { openFace('howto'); } }),
@@ -213,8 +243,7 @@
   }
 
   function start() {
-    shown.best = undefined;
-    shown.run = undefined;
+    forgetShown();
     armed = false;
     face = 'main';
     ui.startGame(ui.startSeed); // ?seed= があればそのシード、なければ毎回ちがうシード。続きを書く（ui.store.saveRun）
@@ -234,8 +263,7 @@
 
   // 「続きから」：resume した state で year を出し、自動で進める。入口で例外が出たら、続きを消してタイトルに戻す（D-052 (1)）
   function resumeFrom(run) {
-    shown.best = undefined;
-    shown.run = undefined;
+    forgetShown();
     armed = false;
     face = 'main';
     try {
@@ -250,8 +278,7 @@
   ui.defineScreen('title', {
     render: render,
     open: function () {
-      shown.best = undefined;
-      shown.run = undefined;
+      forgetShown();
       armed = false;
       face = 'main';
     },
@@ -283,6 +310,15 @@
           return true;
         }
         return false;
+      },
+      // 続きありと最高記録あり（resume と同じ）に、入口へのリンク・引っ越しの案内。this は presets（app.js が渡す）
+      'series-link': function (seed) {
+        shown.place = 'link';
+        return this.resume(seed);
+      },
+      moved: function (seed) {
+        shown.place = 'moved';
+        return this.resume(seed);
       },
       // 試聴の面（何も鳴っていない）と遊び方の面（いちばん上）。最高記録あり・続きなし（returning と同じ作り方）
       sounds: function (seed) {
