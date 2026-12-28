@@ -125,6 +125,32 @@
   ui.phrases = function (text) {
     return ui.phraseParts(text).map(function (p) { return el('span', { class: 'phrase', text: p }); });
   };
+  // 幅がとても狭い所（演出とゲストの札）の文の区切り。ui.phrases より細かく、ひらがなの終わりごと（「イベントから｜後ろ｜全部に」）と、
+  // 「が」「を」のあと（「都合が｜つかなかった」）でも折ってよい。長いカタカナの語は、入らないときだけ「ー」のあとで2つに分ける
+  // （「メジャー｜リーガー。」）。空白の前後では折らない（「時間に +12」。数だけの行を作らない）。つなげると元の文と同じ
+  var LONG_KATAKANA = /^([ァ-ヶ]{3,}ー)([ァ-ヶー]{3,}[。、]?)$/;
+  ui.wordParts = function (text) {
+    var s = String(text);
+    var parts = [];
+    var start = 0;
+    for (var i = 0; i < s.length - 1; i++) {
+      var ch = s.charAt(i);
+      var next = s.charAt(i + 1);
+      if (next === ' ' || PHRASE_END.indexOf(next) >= 0) continue;
+      if (PHRASE_END.indexOf(ch) >= 0 || (isKana(ch) && !isKana(next)) || ((ch === 'が' || ch === 'を') && i > 0 && !isKana(s.charAt(i - 1)))) {
+        parts.push(s.slice(start, i + 1));
+        start = i + 1;
+      }
+    }
+    return parts.concat(s.slice(start));
+  };
+  ui.words = function (text) {
+    var box = function (t) { return el('span', { class: 'phrase', text: t }); };
+    return ui.wordParts(text).map(function (p) {
+      var halves = LONG_KATAKANA.exec(p);
+      return halves ? el('span', { class: 'phrase' }, [box(halves[1]), box(halves[2])]) : box(p);
+    });
+  };
 
   // actions() の中から、型と中身が合う操作を探す（画面は actions() が出したオブジェクトだけを出す。UC2）
   ui.findAction = function (type, key, value) {

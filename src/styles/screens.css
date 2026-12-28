@@ -324,6 +324,7 @@
 .tt-howto-part p {
   margin: 0;
   font-size: var(--fs-body);
+  line-break: strict; /* 「ー」や小さい字を行の頭に置かない */
 }
 
 /* 背の低い画面（幅320×568 など）：タイトルのもとの面を詰めて1画面に収める（T-403。いちばん物が多い resume でも） */

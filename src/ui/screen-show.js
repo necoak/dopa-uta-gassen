@@ -19,6 +19,7 @@
   var MID_AFTER = 6; // 見本 show:mid：この組数が歌ったあと（完了条件「6組目のあと」）
   var EXTRAS_ROWS = 2; // 番組の札の段の上限（T-807：上乗せの札が最大で9つになった。出来の一覧の場所を残す）
   var OPEN_ROWS = 4; // 放送の前の札の、上乗せの札の段の上限（低い画面は2段）
+  var MORE_GAP = 4; // 「ほか○件」の前のすき間（show.css の .sh-extras・.sh-open-fx の gap と同じ）
   var EXTRAS_ALL_MIN_H = 700; // 本番の番組の札を2段まで出す高さ（これより低い画面は1段だけ。グラフを高くする show.css の min-height と同じ）
   // グラフの縦の幅（%。T-726）：いままでに描いた線（自局と他局）と目標が入る、10 刻みの幅。ふつうの年は CHART_BASE で動かず（低い数字の年でも平らに見えない）、
   // 上の端まで CHART_ROOM より近づいたら、そのときだけ 10 ずつ広げる（これから先の数字を、幅から読めないように）
@@ -602,7 +603,7 @@
       actions,
     ]);
     root.appendChild(screen);
-    // 番組の札は決まった段まで（低い画面は1段）：入らずに次の段へ折れた札は出さない（「…」だけの札を並べない）。残りは結果の画面で見る
+    // 番組の札は決まった段まで（低い画面は1段）：入らない札は出さず、「ほか○件」と数を出す（D-125 (2)）。全部は結果の画面で見る
     if (extras) {
       if (lowExtras) extras.classList.add('low');
       keepRows(extras, lowExtras ? 1 : EXTRAS_ROWS);
@@ -626,13 +627,32 @@
     if (finished) ui.notice.arm(screen);
   }
 
-  // 折り返した札の並びを、上から rows 段だけ残す
+  // 折り返した札の並びを、上から rows 段だけ残す。入らない札があれば、最後に「ほか○件」（隠した札の数）を足す。その札が rows 段に
+  // 入るまで、うしろの札から隠して数に入れる。
+  // 段に1つだけの札は、隠さずに幅を詰める（段をあけず、「ほか○件」だけの段にもしない）
   function keepRows(box, rows) {
     var kids = Array.prototype.slice.call(box.children);
     var tops = [];
     kids.forEach(function (k) { if (!tops.length || k.offsetTop >= tops[tops.length - 1] + k.offsetHeight) tops.push(k.offsetTop); });
     var cut = tops[rows];
-    if (cut !== undefined) kids.forEach(function (k) { if (k.offsetTop >= cut) k.hidden = true; });
+    if (cut === undefined) return;
+    kids.forEach(function (k) { if (k.offsetTop >= cut) k.hidden = true; });
+    var more = el(box.tagName === 'UL' ? 'li' : 'span', { class: 'chip sh-more', 'data-more': '0', 'data-nowrap': true });
+    box.appendChild(more);
+    var left = kids.filter(function (k) { return !k.hidden; });
+    for (;;) {
+      var count = kids.length - left.length;
+      more.setAttribute('data-more', String(count));
+      more.textContent = 'ほか' + count + '件';
+      // 札が減ると箱ごと下がるので、先頭の札からの差で比べる（位置は整数に丸まるので、半段のゆとりを見る）
+      if (more.offsetTop - kids[0].offsetTop < cut - tops[0] - more.offsetHeight / 2) return;
+      var last = left[left.length - 1];
+      if (left.length === 1 || last.offsetTop > left[left.length - 2].offsetTop) {
+        last.style.maxWidth = 'calc(100% - ' + Math.ceil(more.getBoundingClientRect().width + MORE_GAP) + 'px)';
+        return;
+      }
+      left.pop().hidden = true;
+    }
   }
 
   // 画面を離れる：タイマーを止める。自分の描き直しでなければ、回っているリールと曲も止め、見せ方を捨てる（FX1）

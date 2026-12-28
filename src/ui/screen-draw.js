@@ -469,7 +469,7 @@
       tileKind(t),
       t.none ? null : D.rarity(t.rarity),
       D.nameBox(t.name, null, 'dr-tile-name', tileLines(t)),
-      el('span', { class: 'dr-tile-text', text: t.text }),
+      el('span', { class: 'dr-tile-text' }, ui.words(t.text)),
       redoTile(v, t, t.name + 'を引き直す'),
     ].filter(Boolean);
   }
@@ -520,7 +520,7 @@
       box: function (i) { return made.main.querySelector('.dr-tile[data-at="' + list[i].at + '"]'); },
       cutin: function (i) {
         var t = list[i];
-        return D.cutin({ rarity: t.rarity, label: t.kind === 'guest' ? '特別ゲストが来る！' : TILE_KIND.stage, name: t.name, lines: tileLines(t), sub: [t.text] });
+        return D.cutin({ rarity: t.rarity, label: t.kind === 'guest' ? '特別ゲストが来る！' : TILE_KIND.stage, name: t.name, lines: tileLines(t), sub: [ui.words(t.text)] });
       },
       open: function (i, box) { openTile(hidden, box, list[i]); },
     });

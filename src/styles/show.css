@@ -589,6 +589,20 @@
   text-overflow: ellipsis;
 }
 
+/* 入りきらない札の数「ほか○件」（番組の札・放送の前の札） */
+.chip.sh-more {
+  flex: none;
+  background: none;
+  box-shadow: inset 0 0 0 1px currentColor;
+  color: var(--ink);
+  font-size: var(--fs-min);
+  font-weight: 700;
+  white-space: nowrap;
+}
+.sh-now .chip.sh-more {
+  color: #ffffff;
+}
+
 /* 高さが小さい端末では、グラフを低くして組の一覧の箱を残す */
 @media (max-height: 600px) {
   .sh-plot {

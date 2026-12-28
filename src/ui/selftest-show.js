@@ -270,7 +270,7 @@
   ui.registerSelfTest('show：番組の札が view.show.extras と同じ数で、札がなければ空の行も出さない', function (ctx) {
     var sh = shown();
     var box = ctx.root.querySelector('.sh-extras');
-    var list = ctx.root.querySelectorAll('.sh-extras li');
+    var list = ctx.root.querySelectorAll('.sh-extras li:not([data-more])');
     if (list.length !== sh.extras.length) return '札が ' + list.length + '（extras は ' + sh.extras.length + '）';
     return !!box === sh.extras.length > 0 ? { ok: true, detail: '札 ' + list.length } : '札がないのに行がある';
   }, { screen: 'show' });
@@ -455,6 +455,53 @@
       ui.showRun.draw(saved);
     }
     return bad || { ok: true, detail: ui.showEffects(ui.showRun.shown().extraItems).map(function (x) { return x.label + ' ' + x.value; }).join('・') || '上乗せなし' };
+  }, { screen: 'show' });
+
+  // D-125 (2)：入りきらない札は「ほか○件」と数を出す。数は隠れた札の数と同じで、隠れた札がなければ出さない。段の上限も超えない
+  function moreProblem(box, rows) {
+    if (!box) return null;
+    var seen = Array.prototype.filter.call(box.children, function (n) { return n.getClientRects().length > 0; });
+    var hidden = box.querySelectorAll(':scope > :not([data-more])').length - seen.filter(function (n) { return !n.hasAttribute('data-more'); }).length;
+    var more = box.querySelector('[data-more]');
+    var said = more ? Number((/^ほか([0-9]+)件$/.exec(more.textContent) || [])[1]) : 0;
+    if (said !== hidden || (more && !hidden)) return '隠れた札は ' + hidden + '、「' + (more ? more.textContent : '（なし）') + '」';
+    if (more && (seen[seen.length - 1] !== more || seen.length < 2)) return '「ほか○件」が最後にないか、それだけになっている';
+    var tops = seen.map(function (n) { return n.offsetTop; }).filter(function (t, i, a) { return a.indexOf(t) === i; });
+    if (tops.length > rows) return tops.length + '段（上限 ' + rows + '）';
+    if (more && tops.length < rows) return '「ほか○件」があるのに ' + tops.length + '段しか使っていない（' + rows + '段まで使える）';
+    var q = box.getBoundingClientRect();
+    return seen.some(function (n) { return n.getBoundingClientRect().right > q.right + 1; }) ? '札が右へはみ出す' : null;
+  }
+  ui.showMoreProblem = function (root) {
+    var low = window.innerHeight < 700;
+    var a = moreProblem(root.querySelector('.sh-extras'), low ? 1 : 2);
+    var b = moreProblem(root.querySelector('.sh-open-fx'), low ? 2 : 4);
+    return a ? '番組の札：' + a : b ? '放送の前の札：' + b : null;
+  };
+  ui.registerSelfTest('show：入りきらない上乗せの札は、隠れた数と同じ「ほか○件」が出る（いまの年と、0〜9個の札）', function (ctx) {
+    var bad = ui.showMoreProblem(ctx.root);
+    if (bad) return 'いまの年：' + bad;
+    var saved = ui.showRun.saved();
+    var full = ui.fullExtraItems().filter(function (x) { return x.value; });
+    var said = [];
+    try {
+      for (var n = 0; n <= full.length && !bad; n++) {
+        ui.withView(function (v) {
+          v.show.index = 0;
+          v.show.done = false;
+          v.show.curve = [];
+          v.show.extraItems = full.slice(0, n);
+        }, function () {
+          ui.showRun.draw(null);
+          bad = ui.showMoreProblem(ctx.root);
+          said.push(['.sh-open-fx', '.sh-extras'].map(function (q) { var m = ctx.root.querySelector(q + ' [data-more]'); return m ? m.getAttribute('data-more') : '0'; }).join('/'));
+        });
+        if (bad) bad = '札 ' + n + '：' + bad;
+      }
+    } finally {
+      ui.showRun.draw(saved);
+    }
+    return bad || (said[said.length - 1] === '0/0' ? 'いちばん多い年でも何も隠れない（確かめになっていない）' : { ok: true, detail: '隠れた数（放送の前/番組）：' + said.join(' ') });
   }, { screen: 'show' });
 
   ui.registerSelfTest('show：札の出来の字が view.show.slots[].gradeLabel（回っている途中はリール）', function (ctx) {

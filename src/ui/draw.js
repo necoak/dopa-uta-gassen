@@ -232,14 +232,14 @@
   function ball(key) {
     return el('span', { class: 'dr-ball r-' + key, 'data-ball': key, 'aria-hidden': 'true' });
   }
-  // o：{ rarity, label（上のひと言）, name, sid（歌手の id。省ける）, face（顔の絵。省ける）, sub（下の行の並び）, lines（名前の分け方。省ける） }
+  // o：{ rarity, label（上のひと言）, name, sid（歌手の id。省ける）, face（顔の絵。省ける）, sub（下の行の並び。字か、ui.words で分けたもの）, lines（名前の分け方。省ける） }
   function cutin(o) {
     return el('div', { class: 'dr-cut r-' + o.rarity, 'data-cut': o.rarity, 'aria-hidden': 'true' }, [
       el('span', { class: 'dr-cut-label', text: o.label }),
       rarity(o.rarity),
       o.face || null,
       nameBox(o.name, o.sid, 'dr-cut-name', o.lines),
-    ].concat((o.sub || []).filter(Boolean).map(function (t) { return el('span', { class: 'dr-cut-sub' }, ui.phrases(t)); })));
+    ].concat((o.sub || []).filter(Boolean).map(function (t) { return el('span', { class: 'dr-cut-sub' }, typeof t === 'string' ? ui.phrases(t) : t); })));
   }
   // 名前を切れのよい所で2行までに分け、それでも長い行は幅を詰める（入れたあとに ui.fitNames）
   function nameBox(name, sid, cls, given) {
@@ -412,7 +412,7 @@
     var t = v.oddsTable;
     if (!t) return null;
     var line = function (left, name, text, right) {
-      return el('li', { class: 'dr-odd-line' }, [left, el('span', { class: 'dr-odd-main' }, [el('strong', { text: name }), el('span', { text: text })]), right]);
+      return el('li', { class: 'dr-odd-line' }, [left, el('span', { class: 'dr-odd-main' }, [el('strong', { text: name }), el('span', null, text)]), right]);
     };
     return el('section', { class: 'sg-sheet dr-sheet', role: 'dialog', 'aria-modal': 'true', 'aria-label': '出る確率', 'data-sheet': 'odds' }, [
       el('h3', { class: 'sg-name', text: '出る確率' }),
@@ -422,14 +422,14 @@
             el('h4', { 'data-nowrap': true, text: g.label }),
             g.rates ? rates(g) : null,
             g.items.length ? el('ul', { class: 'dr-odd-list' }, g.items.map(function (x) {
-              return line(rarity(x.rarity), x.name, x.text, x.chance === null ? null : el('span', { class: 'dr-odd-chance', 'data-chance': x.id, 'data-nowrap': true, text: x.chance + '%' }));
+              return line(rarity(x.rarity), x.name, g.key === 'stage' || g.key === 'guest' ? ui.words(x.text) : [x.text], x.chance === null ? null : el('span', { class: 'dr-odd-chance', 'data-chance': x.id, 'data-nowrap': true, text: x.chance + '%' }));
             })) : null,
           ]);
         }),
         t.notes.length ? el('ul', { class: 'dr-odd-notes' }, t.notes.map(function (n) { return el('li', { text: n }); })) : null,
         t.abilities.length ? el('section', { class: 'dr-odd-group' }, [
           el('h4', { 'data-nowrap': true, text: '特殊能力（R以上が持つ）' }),
-          el('ul', { class: 'dr-odd-list' }, t.abilities.map(function (a) { return line(null, a.label, a.text, null); })),
+          el('ul', { class: 'dr-odd-list' }, t.abilities.map(function (a) { return line(null, a.label, [a.text], null); })),
         ]) : null,
       )),
       el('div', { class: 'actions sg-foot' }, [

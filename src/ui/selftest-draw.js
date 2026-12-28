@@ -625,6 +625,37 @@
     }) || same('見込み', text(ctx.root, '[data-forecast]'), ui.fmt.rating(v.lineup.forecast.average)) || { ok: true, detail: v.tiles.map(function (t) { return t.name; }).join('・') };
   }, { screen: 'stage' });
 
+  // D-125 (3)：札の説明の文が、語の途中（ui.words の区切りの中）で折れない。全部の演出とゲストの文を、いまの幅の札に入れて測る
+  ui.registerSelfTest('stage：演出とゲストの説明が、どれも語の途中で折れない', function (ctx) {
+    var G = Dopa.config.gacha;
+    var width = ctx.root.querySelector('.dr-main').clientWidth;
+    var list = ui.el('ol', { class: 'dr-tiles' }, [ui.el('li', { class: 'dr-tile' }), ui.el('li'), ui.el('li')]);
+    list.style.cssText = 'position:absolute;left:0;top:0;visibility:hidden;width:' + width + 'px';
+    ctx.root.querySelector('.dr').appendChild(list);
+    var bad = null;
+    var max = 0;
+    try {
+      G.stages.concat(G.guests).forEach(function (t) {
+        var rule = t.rules[0] || {};
+        var want = Dopa.calendar.fill(t.text, { value: rule.value, add: rule.add });
+        var p = ui.el('span', { class: 'dr-tile-text' }, ui.words(want));
+        list.firstChild.textContent = '';
+        list.firstChild.appendChild(p);
+        if (p.textContent !== want) bad = bad || '文が変わった「' + p.textContent + '」';
+        var line = parseFloat(window.getComputedStyle(p).lineHeight);
+        max = Math.max(max, Math.round(p.getBoundingClientRect().height / line));
+        T.all(p, '.phrase').forEach(function (n) {
+          if (n.querySelector('.phrase')) return;
+          var r = n.getBoundingClientRect();
+          if (r.height > line * 1.5 || n.scrollWidth > n.clientWidth + 1) bad = bad || t.name + 'の「' + n.textContent + '」が途中で折れる';
+        });
+      });
+    } finally {
+      list.parentNode.removeChild(list);
+    }
+    return bad || { ok: true, detail: (G.stages.length + G.guests.length) + 'つの文。いちばん長くて ' + max + '行' };
+  }, { screen: 'stage' });
+
   // T-810：司会・3連・1枚の引き直しを、本物と同じ道で全部のこままで見る
   ui.registerSelfTest('host：引いても引き直しても、カットインまで司会が分からない。カットインは珍しさによらず1回。押すとすぐ結果になる', function (ctx) {
     return onCopy(ctx, function () {
