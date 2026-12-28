@@ -186,6 +186,13 @@ test('17.7 出る確率は画面から見られる（5つの抽選とも。珍�
       } else if (phase === 'host') {
         for (const x of rates(v, 'host')) add(expect, `host:${x.rarity}`, x.chance / 100);
         add(got, `host:${items[0].rarity}`, 1);
+      } else if (phase === 'cast') {
+        // 歌手は、引いたあとの画面の % （次の1行の引き直しの確率）と、実際の引き直しを比べる。企画の確定がかからない「つなぎ」の行
+        const after = E.view(s);
+        const again = redrawAt(D, s, 3);
+        assert.ok(again, 'つなぎの行を引き直せない');
+        for (const x of rates(after, 'singer')) add(expect, `singer:${x.rarity}`, x.chance / 100);
+        add(got, `singer:${E.view(step(D, s, again).state).lineup.rows[3].rarity}`, 1);
       } else if (phase === 'stage') {
         // 1枚目の演出と、ゲスト（2枚目は1枚目を除くので、画面の % とは別になる）
         for (const [key, at] of [['stage', 0], ['guest', 2]]) {

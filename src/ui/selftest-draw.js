@@ -128,12 +128,21 @@
     return same('券', text(copy, '.dr-tickets strong'), String(d.tickets.after)) || (copy.querySelector('.dr-delta') ? '途中で、上がった・下がったが出ている' : null) ||
       stopProblem(ctx, host || d.at !== null ? 'すぐ見る' : '全部開く');
   }
-  // 演出を本物と同じ道で動かす（動きを減らす設定・見本でも）。求めた音と振動は、鳴らさずに fn の引数の配列に入れる
+  // 引いたばかりの行・札がはねる動き（dr-pop。0.3秒）を終わりまで進める。はねている途中の大きさを、位置として測らないため。
+  // ほかの動きは止めない。at を渡すと、その場所だけ（ほかの行・札がはねたら、位置のずれとして見つかる）
+  function settlePop(ctx, at) {
+    T.all(ctx.root, '.dr-row, .dr-tile').forEach(function (n) {
+      if (at !== undefined && n.getAttribute('data-at') !== at) return;
+      n.getAnimations().forEach(function (a) { if (a.animationName === 'dr-pop') a.finish(); });
+    });
+  }
+  // 演出を本物と同じ道で動かす（動きを減らす設定・見本でも）。求めた音と振動は、鳴らさずに fn の引数の配列に入れる。
+  // 演出の記録（ui.motion.log）も、終わったら前の中身に戻す（配列は fx.js が持つので、入れ替えずに中身を戻す）
   function withMotion(fn) {
     var live = ui.motion.live();
     var reduced = ui.motion.reduced;
     var asked = [];
-    var keep = { cue: ui.sound.cue, buzz: ui.vibe.buzz, tick: ui.vibe.tick };
+    var keep = { cue: ui.sound.cue, buzz: ui.vibe.buzz, tick: ui.vibe.tick, log: ui.motion.log.slice() };
     ui.sound.cue = function (name) { asked.push(name); return { stop: function () {} }; };
     ui.vibe.buzz = function (name) { asked.push('振動:' + name); return false; };
     ui.vibe.tick = function () { return false; };
@@ -148,6 +157,8 @@
       ui.vibe.tick = keep.tick;
       ui.motion.reduced = reduced;
       ui.motion.live(live);
+      ui.motion.log.length = 0;
+      ui.motion.log.push.apply(ui.motion.log, keep.log);
     }
   }
 
@@ -563,6 +574,7 @@
           var at = b.getAttribute('data-redraw');
           ctx.root.querySelector('.dr-main').scrollTop = 30;
           var top = ctx.root.querySelector('.dr-main').scrollTop;
+          settlePop(ctx);
           var place = tops();
           var rest = others(at);
           var fore = text(ctx.root, '[data-forecast]');
@@ -577,6 +589,7 @@
             if (others(at) !== rest) return t + 'ms：ほかの行が変わった';
           }
           P.stop();
+          settlePop(ctx, at);
           if (tops() !== place || ctx.root.querySelector('.dr-main').scrollTop !== top) return '終わったら、行か送り位置が動いた';
           if (others(at) !== rest) return '終わったら、ほかの行が変わった';
           var chip = ctx.root.querySelector('.dr-delta');
@@ -711,7 +724,12 @@
             P.seek(k);
             var bad3 = tileLeak(ctx);
             if (bad3) return k + 'ms：' + bad3;
-            T.all(ctx.root, '.dr-tile:not(.wait)').forEach(function (n) { if (order.indexOf(n.getAttribute('data-at')) < 0) order.push(n.getAttribute('data-at')); });
+            T.all(ctx.root, '.dr-tile:not(.wait)').forEach(function (n) {
+              var opened = n.getAttribute('data-at');
+              if (order.indexOf(opened) >= 0) return;
+              order.push(opened);
+              settlePop(ctx, opened); // いま開いた札だけ
+            });
             if (ctx.root.querySelector('.dr-tile')) {
               if (place3 && tops() !== place3) return k + 'ms：札が動いた';
               place3 = tops();
@@ -720,6 +738,7 @@
           if (order.join() !== '0,1,2') return '開いた順が ' + order.join();
           if (ms > 10000) return '長すぎる（' + ms + 'ms）';
           P.stop();
+          settlePop(ctx);
           if (tops() !== place3) return '終わったら札が動いた（' + place3 + ' → ' + tops() + '）';
           said.push('3連 ' + (ms / 1000).toFixed(1) + '秒');
         }
@@ -728,6 +747,7 @@
           var b = ctx.root.querySelector('.dr-tile [data-redraw="' + i + '"]:not(:disabled)');
           if (!b) break;
           var fore = text(ctx.root, '[data-forecast]');
+          settlePop(ctx);
           var place = tops();
           var rest = html(String(i));
           tapAfter(b, ui.notice.tapGuardMs);
@@ -739,6 +759,7 @@
             if (tops() !== place) return t + 'ms：札が動いた';
           }
           P.stop();
+          settlePop(ctx, String(i));
           if (tops() !== place) return '終わったら札が動いた';
           if (T.view().tickets > 0 && html(String(i)) !== rest) return '引き直していない札が変わった';
           if (!ctx.root.querySelector('.dr-delta')) return '見込みの変わり方が出ない';
