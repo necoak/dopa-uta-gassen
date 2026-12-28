@@ -12,6 +12,7 @@
 // - 押せるのは actions() にあるものだけ。引き直せない理由は view.draw.redraw.why をそのまま出す
 // - 二度押しの守り（ui.draw.guard。D-122）：描いてすぐの指・マウスのタップは受けず、守りのあいだに押されたら数え直す。
 //   「引く」や「止める」の連打が「引き直す」「次へ」に当たらず、引き直しで券が2枚減らない
+// - 司会は引く前もあとも12人の一覧（view.pool）、演出とゲストは3枚の下に引かなかったものの一覧。動くのは一覧の箱だけで、見出し・確率・3枚は上に残る（T-819）
 // - 真ん中は .scroll の箱：低い画面で入りきらなくても、下のボタンはいつも画面の中
 (function () {
   'use strict';
@@ -25,6 +26,7 @@
   var WHEEL_WIDTH = 0.74; // 画面の幅のうち、円に使う割合
   var FIT_MARK = ['△', '○', '◎'];
   var FIT_WORD = ['苦手', 'ふつう', '最高'];
+  var LUCK_ROOM = 8; // 行の上に付くひと言が出る分（px。draw.css の .dr-row > .dr-luck）
   var STILL_MS = 1300; // 見本の「回っている途中」は、回り始めてからこの時刻の向き
   var FIRST_NOTE = '引き直し券は通算。使わなければ、来年も残る';
   var FIRST_LINES = ['使わなければ、', '来年も残る']; // 1年目のはじめの抽選だけ、券の枚数の横に
@@ -102,12 +104,18 @@
     return el('span', { class: 'dr-delta ' + way, 'data-delta': way, 'aria-label': '引き直す前より ' + points, text: (way === 'up' ? '▲' : way === 'down' ? '▼' : '') + points });
   }
 
+  // 券の横のひとこと：1年目のはじめの抽選と、歌手の8行（1行ずつのボタンに書く場所がないので、使ったあとの枚数をここに出す）
+  function bandNote(v, r) {
+    if (v.phase === 'plan' && v.year === 1 && v.draw.stage === 'ready') return FIRST_LINES;
+    if (v.phase === 'cast' && r.after !== null && !v.band.gain) return ['「もう1回引く」は', r.cost + '枚使う ' + v.tickets + '→' + r.after];
+    return null;
+  }
   // いちばん下のボタン。whole：全体を引き直す抽選（企画・スポンサー・司会）は「引き直す」を横に並べる
   function foot(v, words, whole) {
     var r = v.draw.redraw;
     var band = v.band || {};
     // whole の理由は、押せないボタンの中に出す（帯には、ふえた券の理由が入る）
-    var tickets = D.tickets({ count: v.tickets, from: band.from, gain: band.gain, why: whole ? null : r.why, note: v.phase === 'plan' && v.year === 1 && v.draw.stage === 'ready' ? FIRST_LINES : null });
+    var tickets = D.tickets({ count: v.tickets, from: band.from, gain: band.gain, why: whole ? null : r.why, note: bandNote(v, r) });
     if (v.draw.stage === 'playing') {
       // 押すと、残りを飛ばして結果になる（画面のどこを押しても同じ。playScreen）。D-123
       return el('footer', { class: 'actions dr-foot' }, [
@@ -174,6 +182,10 @@
   function leanOf(v) {
     return (lot(v, 0) - 0.5) * 0.7;
   }
+  // 引いたあとの見出し：大きなひと言と「〜は「…」」（ルーレットと司会で同じ形）
+  function wonHead(name, hit) {
+    return [D.verdict(hit), el('h2', { class: 'dr-title' }, [el('span', { class: 'dr-title-what', 'data-nowrap': true, text: name + 'は' }), el('span', { 'data-nowrap': true, text: '「' + hit.name + '」' })])];
+  }
   function wheelBox(v, size, turn, label) {
     var ready = v.draw.stage === 'ready';
     var kids = [D.wheel(v.wheel.options, size, turn), el('span', { class: 'dr-hub' }, ready ? [el('span', { 'data-nowrap': true, text: '回す' })] : null)];
@@ -191,9 +203,7 @@
       var turn = play ? v.turn : D.turnOf(options, leanOf(v));
       var box = wheelBox(v, size, turn, texts.pull);
       // 止まったら、見出しの上に大きなひと言（効き目は、光っている行にある）
-      var top = el('div', { class: 'dr-headline' + (hit ? ' won' : play ? ' rolling' : '') }, [hit ? D.verdict(hit) : null].concat(hit
-        ? el('h2', { class: 'dr-title' }, [el('span', { class: 'dr-title-what', 'data-nowrap': true, text: texts.name + 'は' }), el('span', { 'data-nowrap': true, text: '「' + hit.name + '」' })])
-        : title(play ? 'どれに止まる？' : texts.title, texts.sub(v))));
+      var top = el('div', { class: 'dr-headline' + (hit ? ' won' : play ? ' rolling' : '') }, hit ? wonHead(texts.name, hit) : title(play ? 'どれに止まる？' : texts.title, texts.sub(v)));
       if (fit) top.style.minHeight = fit.top + 'px';
       return {
         top: top,
@@ -215,36 +225,27 @@
   }
 
   // ---- 司会 ----
-  // 司会の顔（番号と色は config のまま。確率の表には顔がない）
-  function hostFace(id, size) {
-    var h = findBy(Dopa.config.plan.hosts, id);
-    return ui.singerFace({ genre: h.color, face: h.face }, { size: size });
-  }
+  // 引く前もあとも、珍しい順の12人の一覧。見出しと珍しさごとの確率は上に残り、一覧の中だけが動く
   function hostBody(v) {
-    if (v.draw.stage === 'done') {
-      var h = v.tiles[0];
-      return {
-        center: true,
-        main: title('今年の司会').concat(el('section', { class: 'dr-card r-' + h.rarity, 'data-host': h.id }, [
-          D.verdict(h),
-          hostFace(h.id, 'x'),
-          el('p', { class: 'dr-job', text: h.job }),
-          el('h3', { 'data-nowrap': true, text: h.name }),
-          h.ability ? el('p', { class: 'dr-ability', text: h.ability }) : null,
-          el('p', { class: 'dr-effect', text: h.text }),
-        ])),
-      };
-    }
-    var g = v.oddsTable.groups[0];
-    var top = Dopa.config.gacha.rarities.slice(-2);
+    var pool = v.pool[0];
+    var hit = hitOf(pool.items);
     return {
-      main: title('司会ガチャ', ['番組の顔を1人引く']).concat(
-        v.draw.stage === 'playing' ? shaking() : machine('司会ガチャを引く'),
-        D.rates(g),
-        el('ul', { class: 'dr-stars', 'aria-label': '出るかもしれない司会' }, g.items.filter(function (x) { return top.indexOf(x.rarity) >= 0; }).map(function (x) {
-          return el('li', null, [hostFace(x.id, 'm'), D.rarity(x.rarity), el('span', { class: 'fitn' }, [el('span', { class: 'fitn-in', text: x.name })])]);
-        })),
-      ),
+      top: el('div', { class: 'dr-hosthead' }, [
+        el('div', { class: 'dr-headline' + (hit ? ' won' : ' pull') }, hit
+          ? wonHead('司会', hit)
+          : [v.draw.stage === 'playing' ? shaking() : machine('司会ガチャを引く'), el('div', null, title('司会ガチャ', ['番組の顔を1人引く']))]),
+        D.rates(v.oddsTable.groups[0]),
+      ]),
+      main: [D.pool(pool)],
+      // 当たった行を、一覧の箱の真ん中あたりに（N は一覧のいちばん下にいる）
+      after: function (main) {
+        var row = main.querySelector('.dr-op.hit');
+        if (!row) return null;
+        var a = row.getBoundingClientRect();
+        var b = main.getBoundingClientRect();
+        main.scrollTop += (a.top + a.bottom - b.top - b.bottom) / 2;
+        return null;
+      },
     };
   }
 
@@ -313,7 +314,7 @@
       return {
         top: el('div', { class: 'dr-sum' }, [el('div', null, [forecast(v, play ? null : v.prior), castNews(v)]), D.howButton(openHow)]),
         list: true,
-        main: [el('ol', { class: 'dr-list', 'aria-label': '出場する' + L.rows.length + '組（歌う順）' }, L.rows.map(function (r) { return castRow(v, r, fresh === r.at); })), el('p', { class: 'dr-sub', text: '「もう1回引く」は、1組につき券を' + v.draw.redraw.cost + '枚使う' })],
+        main: [el('ol', { class: 'dr-list', 'aria-label': '出場する' + L.rows.length + '組（歌う順）' }, L.rows.map(function (r) { return castRow(v, r, fresh === r.at); }))],
       };
     }
     var pick = findBy(v.singers, L.pickupId);
@@ -362,6 +363,13 @@
       },
     });
   }
+  // 1行だけの引き直し：一覧は押した所から動かさない。その行が端で切れていたときだけ、全部（上に付くひと言も）見える所まで送る
+  function stay(main, at) {
+    if (held) main.scrollTop = held.top;
+    var row = main.querySelector('.dr-row[data-at="' + at + '"]').getBoundingClientRect();
+    var box = main.getBoundingClientRect();
+    main.scrollTop += Math.min(0, row.top - LUCK_ROOM - box.top) || Math.max(0, row.bottom + 1 - box.bottom);
+  }
   // 1組のカットイン。大トリだけは「大トリは……」
   function castCut(v, r) {
     var s = findBy(v.singers, r.singerId);
@@ -393,13 +401,13 @@
       return ballOf(v, r, one, one ? D.cutMs.one[r.rarity] || 0 : i === rows.length - 1 || r.rarity === 'SR' || r.rarity === 'SSR' ? D.cutMs.many[r.rarity] : 0);
     });
     var made = build(root, veilCast(v, drawn, items[0].from), null, null);
-    if (held) made.main.scrollTop = held.top; // 押した所から動かさない
+    if (one) stay(made.main, drawn.at);
     return flipPlay(made, {
       items: items,
       one: one,
       still: still,
       line: one ? null : function () {
-        return title(rows.length + '連ガチャ！').concat(el('ol', { class: 'dr-pods', 'aria-label': '開いた歌手' }, rows.map(function (r, i) { return pod(r, items[i].from); })));
+        return { center: true, main: title(rows.length + '連ガチャ！').concat(el('ol', { class: 'dr-pods', 'aria-label': '開いた歌手' }, rows.map(function (r, i) { return pod(r, items[i].from); }))) };
       },
       box: function (i) { return made.main.querySelector((one ? '.dr-row' : '.dr-pod') + '[data-at="' + rows[i].at + '"]'); },
       cutin: function (i) { return castCut(v, rows[i]); },
@@ -412,7 +420,7 @@
   }
   // 玉のめくりを、画面 made（build の戻り）の上で動かす。歌手・司会・演出に共通。o：
   //   items・one・still … ui.draw.flip と同じ　turn … 機械が揺れる所から始めるか（省けば、1つだけの引き直しでなければ始める）
-  //   line() … 玉を並べたあとの真ん中の中身（省けば並べ直さない）　box(i) … i 番目の玉の入れ物　cutin(i) … カットイン　open(i, box) … 開いた形にする
+  //   line() … 玉を並べたあとの画面 { top, main, center }（形は body の戻りと同じ。省けば並べ直さない）　box(i) … i 番目の玉の入れ物　cutin(i) … カットイン　open(i, box) … 開いた形にする
   function flipPlay(made, o) {
     var screen = made.screen;
     var items = o.items;
@@ -425,11 +433,15 @@
       still: !!o.still,
       on: {
         line: o.line && function () {
+          var b = o.line();
+          if (made.top) made.top.remove();
+          if (b.top) screen.insertBefore(b.top, made.main);
+          made.top = b.top;
           made.main.textContent = '';
-          made.main.classList.add('center');
+          made.main.classList.toggle('center', !!b.center);
           made.main.scrollTop = 0;
-          o.line().filter(Boolean).forEach(function (n) { made.main.appendChild(n); });
-          ui.fitNames(made.main);
+          b.main.filter(Boolean).forEach(function (n) { made.main.appendChild(n); });
+          ui.fitNames(screen);
         },
         shake: function (i) { o.box(i).classList.add('shake'); },
         up: function (i) {
@@ -464,7 +476,7 @@
     return f;
   }
 
-  // ---- 司会の演出：機械が揺れる → 大きな玉が1つ → カットイン（どの珍しさでも必ず） → 結果の札 ----
+  // ---- 司会の演出：機械が揺れる → 大きな玉が1つ → カットイン（どの珍しさでも必ず） → 一覧の上で光る ----
   function hostPlay(root, v, drawn, still) {
     var h = v.tiles[0];
     var item = ballOf(v, h, true, D.cutMs.one[h.rarity] || D.cutMs.many[h.rarity]);
@@ -473,10 +485,10 @@
       items: [item],
       one: true,
       still: still,
-      line: function () { return title('今年の司会は……').concat(el('div', { class: 'dr-big' }, [D.ball(item.from)])); },
+      line: function () { return { center: true, main: title('今年の司会は……').concat(el('div', { class: 'dr-big' }, [D.ball(item.from)])) }; },
       box: function () { return made.main.querySelector('.dr-big'); },
       cutin: function () {
-        return D.cutin({ rarity: h.rarity, luck: h.luck, label: '今年の司会は……', name: h.name, face: hostFace(h.id, 'x'), sub: [h.job, h.ability ? '能力：' + h.ability : null] });
+        return D.cutin({ rarity: h.rarity, luck: h.luck, label: '今年の司会は……', name: h.name, face: ui.singerFace({ genre: h.color, face: h.face }, { size: 'x' }), sub: [h.job, h.ability ? '能力：' + h.ability : null] });
       },
     });
   }
@@ -497,8 +509,7 @@
   // 札の中身と、まだ開いていない札（ball は玉の始めの色。大きさと、引き直すボタンの場所は同じ）
   function tileKids(v, t) {
     return [
-      tileKind(t),
-      t.none ? null : D.rarity(t.rarity),
+      el('span', { class: 'dr-tile-head' }, [tileKind(t), t.none ? null : D.rarity(t.rarity)]),
       D.luck(t),
       D.nameBox(t.name, null, 'dr-tile-name', tileLines(t)),
       el('span', { class: 'dr-tile-text' }, ui.words(t.text)),
@@ -509,7 +520,7 @@
     return 'dr-tile r-' + t.rarity + (t.none ? ' none' : '');
   }
   function tileBox(v, t, fresh) {
-    if (t.ball) return el('li', { class: 'dr-tile wait', 'data-at': String(t.at) }, [tileKind(t), D.ball(t.ball), redoTile(v, t, TILE_KIND[t.kind] + 'を引いている')]);
+    if (t.ball) return el('li', { class: 'dr-tile wait', 'data-at': String(t.at) }, [el('span', { class: 'dr-tile-head' }, [tileKind(t)]), D.ball(t.ball), redoTile(v, t, TILE_KIND[t.kind] + 'を引いている')]);
     return el('li', { class: tileClass(t) + (fresh === t.at ? ' fresh' : ''), 'data-at': String(t.at), 'data-tile': t.id }, tileKids(v, t));
   }
   function openTile(v, box, t) {
@@ -519,13 +530,23 @@
     tileKids(v, t).forEach(function (n) { box.appendChild(n); });
     ui.fitNames(box);
   }
-  // 3枚の並び。3連の途中は見込みの所をあけておく（終わっても札が動かない）
-  function tilesMain(v, head, tiles, fresh) {
-    return title(head).concat(
-      v.lineup ? forecast(v, v.prior) : el('p', { class: 'dr-fore' }, [el('strong', { text: '\u00a0' })]),
-      el('ol', { class: 'dr-tiles', 'aria-label': '演出と特別ゲスト' }, tiles.map(function (t) { return tileBox(v, t, fresh); })),
-      el('p', { class: 'dr-sub', text: FIRST_NOTE }),
-    );
+  // 3枚の並びと、その下の一覧。動くのは一覧だけ。3連の途中は見込みの所をあけておく（終わっても札が動かない）。
+  // 一覧に出さないのは、開いた札で見せているものだけ：途中では、まだ開いていないものも一覧に残る（抜けた行から分からないように）
+  function tilesBody(v, head, tiles, fresh) {
+    var open = tiles.filter(function (t) { return !t.ball; }).map(function (t) { return t.id; });
+    return {
+      keep: true,
+      top: el('div', { class: 'dr-tilebox' }, title(head).concat(
+        v.lineup ? forecast(v, v.prior) : el('p', { class: 'dr-fore' }, [el('strong', { text: '\u00a0' })]),
+        el('ol', { class: 'dr-tiles', 'aria-label': '演出と特別ゲスト' }, tiles.map(function (t) { return tileBox(v, t, fresh); })),
+      )),
+      main: v.pool.map(function (g) {
+        return el('section', { class: 'dr-rest', 'data-rest': g.key }, [
+          el('h3', { 'data-nowrap': true, text: (open.length ? 'ほかの' : '出るかもしれない') + g.label }),
+          D.pool(g, open),
+        ]);
+      }).concat(el('p', { class: 'dr-sub', text: FIRST_NOTE })),
+    };
   }
   function stagePlay(root, v, drawn, still) {
     var one = drawn.at !== null;
@@ -548,8 +569,8 @@
       items: items,
       one: one,
       still: still,
-      line: one ? null : function () { return tilesMain(hidden, list.length + '連ガチャ！', list.map(closed)); },
-      box: function (i) { return made.main.querySelector('.dr-tile[data-at="' + list[i].at + '"]'); },
+      line: one ? null : function () { return tilesBody(hidden, list.length + '連ガチャ！', list.map(closed)); },
+      box: function (i) { return made.screen.querySelector('.dr-tile[data-at="' + list[i].at + '"]'); },
       cutin: function (i) {
         var t = list[i];
         return D.cutin({ rarity: t.rarity, luck: t.luck, label: t.kind === 'guest' ? '特別ゲストが来る！' : TILE_KIND.stage, name: t.name, lines: tileLines(t), sub: [ui.words(t.text)] });
@@ -559,7 +580,7 @@
   }
   function stageBody(v, fresh) {
     var play = v.draw.stage === 'playing';
-    if (v.draw.stage === 'done' || (play && v.one)) return { center: true, main: tilesMain(v, '演出とゲストが決まった', v.tiles, fresh) };
+    if (v.draw.stage === 'done' || (play && v.one)) return tilesBody(v, '演出とゲストが決まった', v.tiles, fresh);
     return {
       main: title('演出・ゲストガチャ', ['演出2つと、特別ゲストが来るかどうか']).concat(
         play ? shaking() : machine('演出とゲストのガチャを引く'),
@@ -633,7 +654,7 @@
       pool: v.pool && v.pool.map(function (g) { return Object.assign({}, g, { items: unhit(g.items) }); }) });
   }
 
-  // 画面を1つ組んで root に入れる。戻り { screen, main, fit }
+  // 画面を1つ組んで root に入れる。戻り { screen, top, main, keep（1つだけの引き直しで、送った位置を残す）, fit }
   function build(root, v, fresh, fit) {
     var def = DEFS[v.phase];
     var b = def.body(v, typeof fresh === 'number' ? fresh : null, fit);
@@ -645,7 +666,7 @@
       foot(v, { pull: def.pull, next: (def.next || nextLabel)(v) }, def.whole),
     ]);
     root.appendChild(screen);
-    return { screen: screen, main: main, list: !!b.list, fit: b.after ? b.after(main) : null };
+    return { screen: screen, top: b.top || null, main: main, keep: !!(b.list || b.keep), fit: b.after ? b.after(main) : null };
   }
 
   // 終わったあと：同じ画面を描き直すと結果になる（shown に覚えてあるので、もう回らない）
@@ -724,7 +745,8 @@
       D.guard.watch(made.screen);
       ui.fitNames(made.screen);
       shownKey = placeKey(v);
-      if (made.list && held && held.key === shownKey) made.main.scrollTop = held.top;
+      if (made.keep && held && held.key === shownKey) made.main.scrollTop = held.top;
+      if (made.keep && one && v.phase === 'cast') stay(made.main, drawn.at);
     }
     held = null;
     D.guard.reset();
@@ -805,7 +827,13 @@
   });
   ui.defineScreen('host', { render: render, leave: leave, open: ui.openAt('host', 1), presets: {
     ready: made(at('host', 'ready')),
-    done: made(at('host', 'done')),
+    // done：能力のある人が当たった形。none：能力のない N の人（一覧のいちばん下で光る）
+    done: function (seed) {
+      return ui.findSeed(seed, SEARCH, function (v, s) { return at('host', 'done')(v, s) && !!v.tiles[0].ability; }) !== null;
+    },
+    none: function (seed) {
+      return ui.findSeed(seed, SEARCH, function (v, s) { return at('host', 'done')(v, s) && !v.tiles[0].ability; }) !== null;
+    },
     // 大きな玉が揺れている静止画
     spinning: made(at('host', 'ready'), null, function () {
       ui.act(act('draw'));

@@ -212,13 +212,14 @@
     });
   }
 
-  // 引き直し券（T-810）：この年の結果でふえた枚数と、いま持っている枚数。続投の行の右端（行を足さない）。更迭の年は使い道がないので出さない（D-127）
+  // 引き直し券：目標に届いてふえた年だけ、ふえた枚数と、ふえたあとの枚数（「引き直し券 +1 → 12枚」。T-819）。続投の行の右端（行を足さない）。
+  // 届かなかった年はふえないので出ない。更迭の年は使い道がないので出さない（D-127）
   function ticketBox(r) {
     var t = r.tickets;
-    return el('span', { class: 'rs-tickets' + (t.gained ? ' got' : ''), 'data-gained': String(t.gained) }, [
-      el('span', { 'data-nowrap': true }, ['引き直し券', t.gained ? el('strong', { text: ' +' + t.gained }) : null]),
-      el('span', { class: 'rs-tickets-now', 'data-nowrap': true, text: '残り ' + t.now + '枚' }),
-    ]);
+    return t.gained && r.verdict !== 'fired' ? el('span', { class: 'rs-tickets', 'data-gained': String(t.gained) }, [
+      el('span', { 'data-nowrap': true, text: '引き直し券 ' }),
+      el('strong', { 'data-nowrap': true, text: '+' + t.gained + ' → ' + t.now + '枚' }),
+    ]) : null;
   }
 
   function renderResult(root) {
@@ -253,7 +254,7 @@
       el('p', { class: 'rs-verdict-row' }, [
         el('strong', { class: 'rs-verdict-label', 'data-nowrap': true, text: r.verdictLabel }),
         r.verdictNote ? el('span', { class: 'chip rs-verdict-note', 'data-nowrap': true, text: r.verdictNote }) : null,
-        r.verdict !== 'fired' ? ticketBox(r) : null,
+        ticketBox(r),
       ]),
       r.verdict !== 'fired' ? el('p', { class: 'rs-next', 'data-nowrap': true, text: '次の目標 視聴率 ' + ui.fmt.rating(r.nextTarget) }) : null,
       retire ? el('p', { class: 'rs-retire-note' }, ui.phrases('勇退を選べる年。勇退すると、ここで任期を終える')) : null,

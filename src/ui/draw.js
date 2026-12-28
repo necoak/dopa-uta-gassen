@@ -13,6 +13,8 @@
 //     当たりが上の印の下に来る向きは ui.draw.turnOf(options, lean)（lean は区切りの真ん中からのずれ。-0.5〜0.5）
 //     字が12px で入らない小さな円（WHEEL_NAMES_MIN より小さい）は、名前のかわりに番号を出す（一覧の色の四角にも同じ番号）
 // - ui.draw.options(options)：候補の一覧 .dr-opts。どの行にも珍しさの札と、珍しさの縁（.r-SSR など）。当たった行に .hit とひと言、ほかは .off（消さない）
+// - ui.draw.pool(group, skip)：司会・演出・特別ゲストの一覧 .dr-pool（view.pool の1組。行は .dr-op で、光り方・ひと言は候補の一覧と同じ。T-819）。
+//     司会は顔・肩書き・能力つき。skip は出さない id の並び（もう札で見せているもの。省ける）
 // - ui.draw.machine()：ガチャの機械の絵 .dr-mach　ui.draw.rates(group)：珍しさごとの出る確率の4つの箱
 // - ui.draw.oddsSheet(v)：「出る確率」のシート（ui.singerInfo.panel に 'odds' の名前で登録。開け閉めは歌手のシートと同じ）
 // - ui.draw.play：抽選の「演出中 → 終わり」の仕組み（T-808。下の「演出の仕組み」）　ui.draw.roll：ルーレットの回り方の式　ui.draw.land：止まった音と振動
@@ -385,7 +387,7 @@
     var nth = shades(options);
     return el('ol', { class: 'dr-opts', 'aria-label': '候補' }, options.map(function (x, i) {
       var color = colorOf(x, nth[i]);
-      return el('li', { class: 'dr-op r-' + x.rarity + (x.hit ? ' hit' : done ? ' off' : ''), 'data-option': x.id, 'aria-current': x.hit ? 'true' : null }, [
+      return el('li', { class: opClass(x, done), 'data-option': x.id, 'aria-current': x.hit ? 'true' : null }, [
         x.hit ? luck(x) : null,
         el('span', { class: 'dr-sw' + (color ? '' : ' rainbow'), style: color ? 'background:' + color : null, 'aria-hidden': 'true', text: String(i + 1) }),
         el('span', { class: 'dr-op-name', 'data-nowrap': true }, [
@@ -396,6 +398,24 @@
         el('span', { class: 'dr-op-chance', 'data-nowrap': true, text: x.chance + '%' }),
         el('span', { class: 'dr-op-text', 'data-nowrap': true, text: x.text }),
       ]);
+    }));
+  }
+
+  function opClass(x, done) {
+    return 'dr-op r-' + x.rarity + (x.hit ? ' hit' : done ? ' off' : '');
+  }
+  function poolList(group, skip) {
+    var items = group.items.filter(function (x) { return !skip || skip.indexOf(x.id) < 0; });
+    var done = items.some(function (x) { return x.hit; });
+    return el('ol', { class: 'dr-opts dr-pool pool-' + group.key, 'aria-label': group.label + 'の一覧' }, items.map(function (x) {
+      return el('li', { class: opClass(x, done), 'data-pool': x.id, 'aria-current': x.hit ? 'true' : null }, x.face
+        ? [
+          x.hit ? luck(x) : null,
+          ui.singerFace({ genre: x.color, face: x.face }, { size: 'm' }),
+          el('span', { class: 'dr-op-name', 'data-nowrap': true }, [rarity(x.rarity), el('strong', { text: x.name }), el('span', { class: 'dr-op-job', text: x.job })]),
+          el('span', { class: 'dr-op-text fitn' }, [el('span', { class: 'fitn-in' }, [x.ability ? el('b', { text: x.ability }) : null, el('span', { text: x.text })])]),
+        ]
+        : [rarity(x.rarity), el('span', { class: 'dr-op-line' }, [el('strong', { 'data-nowrap': true, text: x.name }), el('span', { class: 'dr-op-text' }, ui.words(x.text))])]);
     }));
   }
 
@@ -524,6 +544,7 @@
     positions: positions,
     howButton: howButton,
     options: optionList,
+    pool: poolList,
     machine: machine,
     rates: rates,
   };

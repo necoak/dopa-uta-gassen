@@ -57,14 +57,15 @@
     return bad.length ? '食い違い: ' + bad.join('・') : { ok: true, detail: ui.fmt.rating(r.avgRating) + '・' + r.rank + '・' + r.verdictLabel };
   }, { screen: 'result' });
 
-  // T-810
-  ui.registerSelfTest('result：ふえた引き直し券と、残りの引き直し券が view と同じで、見える', function (ctx) {
-    var t = view().result.tickets;
+  // T-819：目標に届いた年だけ「引き直し券 +1 → 12枚」。届かなかった年・更迭の年（D-127）は出ない
+  ui.registerSelfTest('result：目標に届いた年だけ、ふえた引き直し券と、ふえたあとの枚数が view と同じで見える', function (ctx) {
+    var r = view().result;
+    var t = r.tickets;
     var box = ctx.root.querySelector('.rs-tickets');
-    if (view().result.verdict === 'fired') return box ? '更迭の年に券が出ている' : { ok: true, detail: '更迭の年は出さない' }; // D-127
+    if (!r.met || r.verdict === 'fired') return box ? '券がふえない年に券が出ている' : { ok: true, detail: r.verdict === 'fired' ? '更迭の年は出さない' : '届かなかった年は出さない' };
     if (!box || !ui.T.inView(box)) return '券が見えない';
     if (box.getBoundingClientRect().bottom > box.closest('.rs-verdict').getBoundingClientRect().bottom + 0.5) return '券が続投の帯からはみ出している';
-    var want = '引き直し券' + (t.gained ? ' +' + t.gained : '') + '残り ' + t.now + '枚';
+    var want = '引き直し券 +' + t.gained + ' → ' + t.now + '枚';
     if (box.textContent !== want) return '「' + box.textContent + '」（' + want + '）';
     if (ctx.params && ctx.params.preset === 'ticket' && !t.gained) return '見本 ticket で券がふえていない';
     return { ok: true, detail: want };
