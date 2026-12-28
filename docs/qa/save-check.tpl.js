@@ -35,9 +35,11 @@
 //       「はじめる」（読める run があれば「続きから」）で結果まで遊べ、正しい形（format 2・broken でない）で書き直される
 //   m7  localStorage が例外を投げる・ない・null・書けない（満杯）・読めない・遊んでいる最中に書けなくなる → タイトルから ending・「タイトルへ」まで例外なく遊べる
 //   m8  ?seed=・?screen=・?preset=・?selftest で開いた親ページは、保存に続きがあっても読まず（loadRun・loadBest が null、「続きから」が出ない）、書かない（saveRun・saveEnd・clearRun が false）
-//   m9  resume を通るが遊ぶと落ちる run（farewells が壊れている）→ 「続きから」→ 落ちたところでタイトルに戻り、
+//   m9  遊ぶと落ちるプレイ → 「続きから」を押し、本物のボタンとタイマーで進める → 落ちたところでタイトルに戻り、
 //       保存の run が null・最高記録は残る・「続きから」が出ない・「はじめる」で遊べる・例外と console.error が0件
-//       （T-804：M8 の state の形に直した。history・feed・relations の null、air・counts.steps の壊れは resume が null にする＝「resume が null にした」で合格）
+//       前半：壊れた run（history・feed・relations の null、air・counts.steps、歌手の id・genre、farewells）は resume が null にする（「続きから」が出ない）。
+//       後半（T-815・D-135 (1)）：読めるが遊ぶと落ちる保存は H-081 の検査でなくなったので、正しい run の「続きから」のあと、エンジンが遊びの途中で例外を投げる（a2 と同じ形）。
+//       例外を投げる所は、年の進行（タイマー）・抽選のボタン・本番（タイマー）・「次の年へ」（前は farewells がここで落ちた）の apply と、描く途中の view
 //   m12 （回220・T-410）描いたあとにエンジンの外から state を壊す（view だけが落ちる）と、year の tick・show の tickShow の最初の view の try/catch が、知らせを出さずタイトルに戻す（例外0）
 //   a1  年をまたいだ知らせ（引退・デビュー）がある年の4月1日から「続きから」で開くと、知らせは出ず、止まらず進む
 //   a2  壊れた続きの守りは、保存してよい起動だけで効く：親ページ（?screen= などの確かめる起動）では ui.act がエンジンの例外をそのまま出し、
@@ -490,28 +492,38 @@
     } // ---- 前半ここまで ----
 
     if (part('2')) { // ---- 後半（m9〜m12・a1〜a3） ----
-    // ===== m9：resume を通るが遊ぶと落ちる run =====
-    // 作り方：create の run を壊す。resume が null にするなら「続きから」が出ない（それも合格。守りの手前で止まる）。出るなら押して、落ちたらタイトルに戻る
+    // ===== m9：遊ぶと落ちるプレイを、画面の守りがタイトルに戻す =====
+    // 前半：create の run を壊したもの。resume が null にする（「続きから」が出ない。守りの手前で止まる）。もし resume が通すようになったら、押して落ちてタイトルに戻ることを見る
+    //       歌手の id・genre（H-081。T-815 で resume が読まなくなった）は、通ったら不合格（本番の曲が守りの外で例外になる）
     const base7 = S.toRun(E.create({ seed: 7 }));
     const mod7 = (fn) => { const r = JSON.parse(JSON.stringify(base7)); fn(r); return r; };
     const breaks = {
       'history に null': mod7((r) => { r.history = [null]; }),
       'feed に null': mod7((r) => { r.feed = [null]; }),
       'relations に null': mod7((r) => { r.relations = [null]; }),
-      // resume を通って年明けで落ちる（宿題 H-081）。画面の守りがここで動くことを見る。
-      // 歌手の genre の壊れは足していない：resume を通り、本番の曲（sound.js の compose。tickShow のタイマー）が守りの外で例外を投げて止まる（H-081 (1)。直ったら足す）
       'farewells に null': mod7((r) => { r.farewells = [null]; }),
       'air が知らない値': mod7((r) => { r.air = { key: 'zzz' }; }),
       'counts.steps が {}': mod7((r) => { r.counts.steps = {}; }),
+      '歌手の genre が知らないキー': mod7((r) => { for (const x of r.singers) x.genre = 'zzz'; }),
+      'singers[1].id がない': mod7((r) => { delete r.singers[1].id; }),
     };
-    const fell = [];
-    for (const k of Object.keys(breaks)) {
-      const rawB = JSON.stringify({ format: 2, best: BEST, run: breaks[k] });
-      f = await boot(rawB);
-      if (!hasResume(f)) { note('m9 ' + k + '：resume が null にした（「続きから」が出ない。守りの手前で止まる）'); f.remove(); continue; }
+    const MUST_NULL = ['farewells に null', '歌手の genre が知らないキー', 'singers[1].id がない'];
+    // 後半：読める run のまま、エンジンの call が when の所で例外を投げる
+    const faults = [
+      { name: 'apply が year で例外（年の進行のタイマー）', call: 'apply', when: (st) => st.phase === 'year' },
+      { name: 'apply が plan で例外（抽選のボタン）', call: 'apply', when: (st) => st.phase === 'plan' },
+      { name: 'apply が cast で例外（抽選のボタン）', call: 'apply', when: (st) => st.phase === 'cast' },
+      { name: 'apply が show で例外（本番のタイマー）', call: 'apply', when: (st) => st.phase === 'show' },
+      { name: 'apply が「次の年へ」で例外', call: 'apply', when: (st, a) => !!a && a.type === 'nextYear' },
+      { name: 'view が sponsor で例外（描く途中）', call: 'view', when: (st) => st.phase === 'sponsor' },
+      { name: 'view が result で例外（描く途中）', call: 'view', when: (st) => st.phase === 'result' },
+    ];
+    // 押して進め、タイトルに戻ったあとを確かめる（落ちた所の確かめは前半と後半で同じ）。undo は、差し込んだ例外を外す
+    const dropped = async (f, undo) => {
       qs(f, '[data-resume]').click();
       const ui = f.contentWindow.Dopa.ui;
       const p = await autopilot(f, null, 15000);
+      undo();
       const s9 = saved(); const ab = ui.app.abandoned;
       let bad = null;
       if (p !== 'title') bad = '落ちるのにタイトルに戻らない（' + p + '）';
@@ -528,12 +540,44 @@
         if (p2 !== 'result') bad = '「はじめる」で結果まで遊べない ' + p2;
         else if (errs(f).length) bad = '「はじめる」のあとの errs ' + errs(f).join('|');
       }
-      if (bad) fail('m9 ' + k + '：' + bad);
-      else { fell.push(k); note('m9 ' + k + '：続きから → 落ちてタイトルに戻る（abandoned「' + String(ab).slice(0, 50) + '」）、保存の run が null・最高記録は残る、「続きから」が出ない、「はじめる」で結果まで遊べる、例外・console.error 0'); }
+      return { bad, ab };
+    };
+    const okText = (ab) => '続きから → 落ちてタイトルに戻る（abandoned「' + String(ab).slice(0, 50) + '」）、保存の run が null・最高記録は残る、「続きから」が出ない、「はじめる」で結果まで遊べる、例外・console.error 0';
+    let nulled = 0;
+    for (const k of Object.keys(breaks)) {
+      const rawB = JSON.stringify({ format: 2, best: BEST, run: breaks[k] });
+      f = await boot(rawB);
+      if (!hasResume(f)) {
+        nulled++;
+        if (bestShown(f) !== wantBest(f, BEST)) fail('m9 ' + k + '：resume が null にしたとき最高記録が出ない ' + bestShown(f));
+        else note('m9 ' + k + '：resume が null にした（「続きから」が出ない。守りの手前で止まる。最高記録は出る）');
+        f.remove(); continue;
+      }
+      if (MUST_NULL.indexOf(k) >= 0) { fail('m9 ' + k + '：resume が読んだ（「続きから」が出る。H-081 の検査が効いていない）'); f.remove(); continue; }
+      const res = await dropped(f, () => {});
+      if (res.bad) fail('m9 ' + k + '：' + res.bad);
+      else note('m9 ' + k + '：' + okText(res.ab));
       f.remove();
     }
-    if (fell.length < 1) fail('m9 resume を通って落ちる形が ' + fell.length + ' 通り。画面の守り（D-052 (1)）を確かめていない（resume が強くなったなら、ほかの落ちる形を足す）');
-    note('m9 resume を通って落ちたのは ' + fell.length + ' 通り（' + fell.join('、') + '）');
+    const fell = [];
+    for (const t of faults) {
+      f = await boot(S.serialize({ best: BEST, run: base7 }));
+      if (!hasResume(f)) { fail('m9 ' + t.name + '：正しい保存なのに「続きから」が出ない'); f.remove(); continue; }
+      const We = f.contentWindow.Dopa.engine; const orig = We[t.call]; let fired = 0;
+      We[t.call] = function (st, a) {
+        if (st && t.when(st, a)) { fired++; throw new Error('boom-m9'); }
+        return orig.apply(this, arguments);
+      };
+      const res = await dropped(f, () => { We[t.call] = orig; });
+      let bad = res.bad;
+      if (!fired) bad = 'その所に着かず、例外が一度も起きていない（確かめが空）' + (bad ? '／' + bad : '');
+      else if (!bad && String(res.ab).indexOf('boom-m9') < 0) bad = 'abandoned の文が違う ' + res.ab;
+      if (bad) fail('m9 ' + t.name + '：' + bad);
+      else { fell.push(t.name); note('m9 ' + t.name + '：' + okText(res.ab)); }
+      f.remove();
+    }
+    if (fell.length !== faults.length) fail('m9 落ちてタイトルに戻ったのは ' + fell.length + '/' + faults.length + ' 通り。画面の守り（D-052 (1)）を確かめきれていない');
+    note('m9 resume が null にした壊れ ' + nulled + ' 通り、遊びの途中で落ちてタイトルに戻ったのは ' + fell.length + ' 通り');
 
     // ===== a1：年をまたいだ知らせのある4月1日から「続きから」 =====
     let noticeRaw = null; let noticeSeed = null;
