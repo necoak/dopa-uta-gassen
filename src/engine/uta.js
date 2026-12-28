@@ -392,7 +392,7 @@
       result: state.phase === 'result' ? Dopa.result.view(state) : null,
       ending: state.phase === 'ending' ? Dopa.result.endingView(state) : null,
       notice: noticeOf(state), // 知らせだけの画面なら { only: true, holdSec }、ほかは null
-    }, Dopa.draws.view(state)); // steps・draw・wheel・tiles・lineup・oddsTable（抽選の5つ。ほかの phase では null）
+    }, Dopa.draws.view(state)); // steps・draw・wheel・tiles・lineup・oddsTable・pool（抽選の5つ。ほかの phase では null）
   };
 
   // ---------------------------------------------------------------------------

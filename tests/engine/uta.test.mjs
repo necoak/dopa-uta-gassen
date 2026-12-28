@@ -332,11 +332,11 @@ test('view：共通の項目（date・period・daysLeft・months・next・hot・
     const s = step.after;
     const v = U.view(s);
     for (const k of ['phase', 'version', 'mode', 'modeLabel', 'year', 'target', 'missStreak', 'teams', 'generations', 'singers',
-      'tickets', 'steps', 'draw', 'wheel', 'tiles', 'lineup', 'oddsTable', 'date', 'period', 'daysLeft', 'months', 'next', 'hot', 'feed', 'policy', 'air', 'planHistory', 'show', 'result', 'ending', 'notice']) assert.ok(k in v, k);
+      'tickets', 'steps', 'draw', 'wheel', 'tiles', 'lineup', 'oddsTable', 'pool', 'date', 'period', 'daysLeft', 'months', 'next', 'hot', 'feed', 'policy', 'air', 'planHistory', 'show', 'result', 'ending', 'notice']) assert.ok(k in v, k);
     for (const k of nulls) assert.equal(v[k], null, k);
     for (const k of own) assert.equal(v[k] === null, s.phase !== k, k);
-    // 抽選の項目（13.6）：steps・draw・oddsTable は抽選の5つ、wheel・tiles・lineup はその中の2つずつ
-    for (const [k, on] of [['steps', DRAWS], ['draw', DRAWS], ['oddsTable', DRAWS], ['wheel', ['plan', 'sponsor']], ['tiles', ['host', 'stage']], ['lineup', ['cast', 'stage']]]) assert.equal(v[k] === null, !on.includes(s.phase), `${s.phase} の ${k}`);
+    // 抽選の項目（13.6）：steps・draw・oddsTable は抽選の5つ、wheel・tiles・lineup・pool はその中の2つずつ
+    for (const [k, on] of [['steps', DRAWS], ['draw', DRAWS], ['oddsTable', DRAWS], ['wheel', ['plan', 'sponsor']], ['tiles', ['host', 'stage']], ['pool', ['host', 'stage']], ['lineup', ['cast', 'stage']]]) assert.equal(v[k] === null, !on.includes(s.phase), `${s.phase} の ${k}`);
     const t = C.dateOf(s.day);
     assert.deepEqual(plain(v.date), { day: s.day, month: t.month, dayOfMonth: t.dayOfMonth, label: C.dateLabel(s.day), weekLabel: C.weekLabel(s.day) });
     const pk = C.periodOf(Math.min(s.day + 1, LAST));

@@ -114,18 +114,19 @@
   // ---------------------------------------------------------------------------
 
   // 引いた歌手の能力でふえる券
-  const abilityTickets = (singers) => Dopa.util.sumOf(singers, (s) => (Dopa.singers.abilityOf(s) || { effect: {} }).effect.tickets || 0);
+  const abilityTickets = (s) => (Dopa.singers.abilityOf(s) || { effect: {} }).effect.tickets || 0;
 
   // 券を動かす（why は ticketsChanged の理由）。0枚なら何もしない
-  draws.gain = function (state, events, count, why) {
+  // singerIds は、能力でふえたときの、その能力の歌手の id（ほかの理由では空）
+  draws.gain = function (state, events, count, why, singerIds = []) {
     if (!count) return;
     const before = state.tickets;
     state.tickets += count;
-    events.push({ type: 'ticketsChanged', before, after: state.tickets, why });
+    events.push({ type: 'ticketsChanged', before, after: state.tickets, why, singerIds });
   };
 
   // 抽選ごとの引き方：draw（はじめ）と redraw（at の1つ。at のない抽選は 0）。どちらも state に入れて、
-  // { items: [{ at, id, rarity }], gain: [枚数, 理由] | null } を返す
+  // { items: [{ at, id, rarity }], gain: [枚数, 理由, 歌手の id の配列（能力のとき）] | null } を返す
   const item = (at, x) => ({ at, id: x.id, rarity: x.rarity });
   const pull = {
     plan(state, rng) {
@@ -160,9 +161,10 @@
         got = [{ at, s: r.item }];
       }
       state.gacha.seen.push(...got.map((x) => x.s.id));
+      const givers = got.map((x) => x.s).filter((s) => abilityTickets(s) > 0);
       return {
         items: got.map((x) => item(x.at, x.s)),
-        gain: [abilityTickets(got.map((x) => x.s)), 'ability'],
+        gain: [Dopa.util.sumOf(givers, abilityTickets), 'ability', givers.map((s) => s.id)],
       };
     },
     stage(state, rng, at) {
@@ -183,7 +185,7 @@
   function finish(state, events, what, again, at, before, got) {
     state.gacha.stage = 'done';
     events.push({ type: 'drawn', what, again, at, items: got.items, tickets: { before, after: state.tickets } });
-    if (got.gain) draws.gain(state, events, got.gain[0], got.gain[1]);
+    if (got.gain) draws.gain(state, events, ...got.gain);
   }
 
   draws.draw = function (state, rng, events) {
@@ -253,10 +255,12 @@
   };
 
   // ---------------------------------------------------------------------------
-  // view（docs/api.md 13.6）。抽選の外では、steps から oddsTable までどれも null
+  // view（docs/api.md 13.6）。抽選の外では、steps から pool までどれも null
   // ---------------------------------------------------------------------------
 
   const textOf = (x) => Dopa.plan.textOf(x, 'text');
+  // 珍しさごとのひと言。珍しさだけで決まる（引く前から全部の行に付くので、当たりは分からない。当たりは hit だけ）
+  const luckOf = (rarity) => cfg().texts.luck[rarity] || null;
 
   function sponsorText(x) {
     const t = cfg().texts.sponsor;
@@ -280,18 +284,42 @@
         tickets: plan ? 0 : x.tickets,
         promise: !plan && x.promise ? { label: x.promise.who.label, need: x.promise.need } : null,
         hit: x.id === now,
+        luck: luckOf(x.rarity),
       })),
     };
   }
 
+  // 司会だけが持つもの
+  const hostParts = (h) => ({ job: h.job, ability: h.ability, face: Object.assign({}, h.face), color: h.color });
+
   function tilesView(state) {
-    const tile = (at, kind, x) => ({ at, kind, id: x.id, name: x.name, text: textOf(x), rarity: x.rarity, none: !!x.none });
+    const tile = (at, kind, x) => ({ at, kind, id: x.id, name: x.name, text: textOf(x), rarity: x.rarity, none: !!x.none, luck: luckOf(x.rarity) });
     if (state.phase === 'host') {
       const h = Dopa.plan.host(state.choices.host);
-      return h ? [Object.assign(tile(0, 'host', h), { name: h.short, job: h.job, ability: h.ability, face: Object.assign({}, h.face), color: h.color })] : [];
+      return h ? [Object.assign(tile(0, 'host', h), { name: h.short }, hostParts(h))] : [];
     }
     if (!state.choices.stage) return [];
     return state.choices.stage.map((id, at) => tile(at, 'stage', byId(cfg().stages, id))).concat(tile(STAGE_SLOTS, 'guest', byId(cfg().guests, state.guest)));
+  }
+
+  // 司会・演出・特別ゲストの候補の一覧（引く前も後も全部。企画書17.8）。珍しいものから（同じ珍しさは表の並び）。
+  // rates は、引いたあとも引き直したあとも、はじめの数のまま（企画の確定は入れる）。変わるのは items の hit だけ
+  function poolView(state) {
+    const { rarities, texts } = cfg();
+    const none = { job: null, ability: null, face: null, color: null };
+    const group = (key, list, opts, now) => {
+      const chances = Dopa.gacha.percents(Dopa.gacha.rates(key, list, opts));
+      return {
+        key,
+        label: texts.groups[key],
+        rates: rarities.map((rarity, i) => ({ rarity, chance: chances[i] })).reverse(),
+        items: rarities.slice().reverse().flatMap((rarity) => list.filter((x) => x.rarity === rarity)).map((x) =>
+          Object.assign({ id: x.id, name: x.short || x.name, text: textOf(x), rarity: x.rarity, none: !!x.none }, key === 'host' ? hostParts(x) : none, { hit: now.includes(x.id), luck: luckOf(x.rarity) }),
+        ),
+      };
+    };
+    if (state.phase === 'host') return [group('host', Dopa.config.plan.hosts, {}, [state.choices.host])];
+    return [group('stage', cfg().stages, stageOpts(state), state.choices.stage || []), group('guest', cfg().guests, stageOpts(state), [state.guest])];
   }
 
   function lineupView(state) {
@@ -321,8 +349,8 @@
       return Object.assign(
         { at, key: p.key, label: p.label, note: p.note, good: p.good, bad: p.bad },
         s
-          ? { singerId: s.id, rarity: Dopa.singers.rarityOf(s), fit: L.fitOf(s, position), ability: Dopa.singers.abilityView(s), power: boost(s, at, n), marks: marksOf(s), isNew: s.appearances === 0 }
-          : { singerId: null, rarity: null, fit: null, ability: null, power: null, marks: [], isNew: false },
+          ? { singerId: s.id, rarity: Dopa.singers.rarityOf(s), fit: L.fitOf(s, position), ability: Dopa.singers.abilityView(s), power: boost(s, at, n), marks: marksOf(s), isNew: s.appearances === 0, luck: luckOf(Dopa.singers.rarityOf(s)) }
+          : { singerId: null, rarity: null, fit: null, ability: null, power: null, marks: [], isNew: false, luck: null },
       );
     });
     const promise = L.promiseOf(state);
@@ -375,7 +403,7 @@
 
   draws.view = function (state) {
     const what = state.phase;
-    if (!draws.isDraw(what)) return { steps: null, draw: null, wheel: null, tiles: null, lineup: null, oddsTable: null };
+    if (!draws.isDraw(what)) return { steps: null, draw: null, wheel: null, tiles: null, lineup: null, oddsTable: null, pool: null };
     const { steps, texts } = cfg();
     const { stage } = state.gacha;
     const now = steps.findIndex((x) => x.key === what);
@@ -385,11 +413,12 @@
     const wheel = what === 'plan' || what === 'sponsor' ? wheelView(state) : null;
     return {
       steps: steps.map((x, i) => ({ key: x.key, label: x.label, state: i < now ? 'done' : i === now ? 'now' : 'next' })),
-      draw: { what, stage, redraw: { can, cost, why } },
+      draw: { what, stage, redraw: { can, cost, after: can ? state.tickets - cost : null, why } }, // after は使ったあとの枚数（drawn の tickets.after と同じ。出せないときは null）
       wheel,
       tiles: what === 'host' || what === 'stage' ? tilesView(state) : null,
       lineup: what === 'cast' || what === 'stage' ? lineupView(state) : null,
       oddsTable: oddsView(state, wheel),
+      pool: what === 'host' || what === 'stage' ? poolView(state) : null,
     };
   };
 

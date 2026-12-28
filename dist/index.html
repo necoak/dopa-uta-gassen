@@ -53,7 +53,7 @@ const Dopa=(global.Dopa=global.Dopa||{});
 
 
 
-const version='0.3';
+const version='0.4';
 
 
 const storage={
@@ -63,6 +63,7 @@ key:'dopautagassen.v1',
 
 stateVersion:2,
 };
+
 
 
 
@@ -139,7 +140,7 @@ abilities:[
 luckStream:'luck',
 sponsors:[
 {id:'shiosai',name:'しおさい保険',rarity:'N',tickets:1,promise:null},
-{id:'asanagi',name:'あさなぎ化粧品',rarity:'R',tickets:1,promise:{who:ROOKIE,need:2}},
+{id:'asanagi',name:'あさなぎ化粧品',rarity:'N',tickets:1,promise:{who:ROOKIE,need:2}},
 {id:'kogane',name:'こがね食品',rarity:'R',tickets:2,promise:{who:ENKA_KAYO,need:2}},
 {id:'hikari',name:'ひかり自動車',rarity:'SR',tickets:3,promise:{who:{genres:['y90','y00'],label:'90・2000年代'},need:2}},
 {id:'minato',name:'ミナト飲料',rarity:'SSR',tickets:5,promise:{who:RECENT_SONGS,need:3}},
@@ -166,6 +167,7 @@ texts:{
 sponsor:{tickets:'引き直し券 +{tickets}枚',promise:'約束：{label}を{need}組',free:'約束なし',sep:'。'},
 marks:{fest:'フェス1位',promise:'約束',theme:'企画◎',rookie:'初出場'},
 why:{tickets:'引き直し券が足りない（{cost}枚いる）',nobody:'もう引ける人がいない'},
+luck:{SSR:'大当たり！',SR:'当たり！',R:'まずまず',N:'はずれ…'},
 groups:{plan:'企画',sponsor:'スポンサー',host:'司会',singer:'歌手',stage:'演出',guest:'特別ゲスト'},
 notes:{
 again:'引き直しでは、いまのもの以外から出る',
@@ -658,14 +660,14 @@ airs:[
 ],
 themes:[
 {id:'tear',name:'涙と感動の名曲',rarity:'SR',big:'演歌・歌謡曲×{times}',text:'演歌・歌謡曲が{odds}倍出て、力も{times}倍',who:ENKA_KAYO,rules:[{kind:'lure',odds:3,who:ENKA_KAYO},{kind:'power',times:1.5,who:ENKA_KAYO}]},
-{id:'heisei',name:'平成リバイバル',rarity:'SR',big:'平成の歌×{times}',text:'90〜2010年代が{odds}倍出て、力も{times}倍',who:HEISEI,rules:[{kind:'lure',odds:2,who:HEISEI},{kind:'power',times:1.3,who:HEISEI}]},
+{id:'heisei',name:'平成リバイバル',rarity:'R',big:'平成の歌×{times}',text:'90〜2010年代が{odds}倍出て、力も{times}倍',who:HEISEI,rules:[{kind:'lure',odds:2,who:HEISEI},{kind:'power',times:1.3,who:HEISEI}]},
 {id:'next',name:'次世代ブレイク',rarity:'SR',big:'初出場×{times}',text:'初出場の歌手は、力が{times}倍',who:ROOKIE,rules:[{kind:'power',times:1.8,who:ROOKIE}]},
 {id:'finale',name:'大トリ一本勝負',rarity:'SSR',big:'大トリ{floor}',text:'大トリは{floor}が確定',who:null,rules:[{kind:'sure',at:['ootori'],floor:'SSR'}]},
 {id:'longshot',name:'大穴まつり',rarity:'SSR',big:'{rarity}が{odds}倍',text:'{rarity}の出る確率が{odds}倍',who:null,rules:[{kind:'rate',rarity:'SSR',odds:4}]},
-{id:'open',name:'歌い出し勝負',rarity:'R',big:'歌い出し{floor}',text:'はじめの2組は{floor}以上が確定',who:null,rules:[{kind:'sure',at:['opening1','opening2'],floor:'SR'}]},
+{id:'open',name:'歌い出し勝負',rarity:'SR',big:'歌い出し{floor}',text:'はじめの2組は{floor}以上が確定',who:null,rules:[{kind:'sure',at:['opening1','opening2'],floor:'SR'}]},
 {id:'all',name:'全員が主役',rarity:'R',big:'8組全員',text:'{rarity}が1組もいなければ、番組全体に +{value}',who:null,rules:[{kind:'without',rarity:'N',value:3}]},
 {id:'rivalry',name:'朱銀ガチ対決',rarity:'R',big:'接戦×{times}',text:'朱組と銀組の接戦の上乗せが{times}倍',who:null,rules:[{kind:'close',times:1.5}]},
-{id:'set',name:'豪華セット大作戦',rarity:'SR',big:'豪華セット',text:'演出とゲストのガチャが、全部{floor}以上',who:null,rules:[{kind:'sureStage',floor:'SR'}]},
+{id:'set',name:'豪華セット大作戦',rarity:'SSR',big:'豪華セット',text:'演出とゲストのガチャが、全部{floor}以上',who:null,rules:[{kind:'sureStage',floor:'SR'}]},
 ],
 
 hosts:[
@@ -3591,14 +3593,15 @@ const stageNot=(state,at)=>(isGuest(at)?[state.guest]:state.choices.stage||[]).f
 
 
 
-const abilityTickets=(singers)=>Dopa.util.sumOf(singers,(s)=>(Dopa.singers.abilityOf(s)||{effect:{}}).effect.tickets||0);
+const abilityTickets=(s)=>(Dopa.singers.abilityOf(s)||{effect:{}}).effect.tickets||0;
 
 
-draws.gain=function(state,events,count,why){
+
+draws.gain=function(state,events,count,why,singerIds=[]){
 if(!count)return;
 const before=state.tickets;
 state.tickets+=count;
-events.push({type:'ticketsChanged',before,after:state.tickets,why});
+events.push({type:'ticketsChanged',before,after:state.tickets,why,singerIds});
 };
 
 
@@ -3637,9 +3640,10 @@ state.cast[at].id=r.item.id;
 got=[{at,s:r.item}];
 }
 state.gacha.seen.push(...got.map((x)=>x.s.id));
+const givers=got.map((x)=>x.s).filter((s)=>abilityTickets(s)>0);
 return{
 items:got.map((x)=>item(x.at,x.s)),
-gain:[abilityTickets(got.map((x)=>x.s)),'ability'],
+gain:[Dopa.util.sumOf(givers,abilityTickets),'ability',givers.map((s)=>s.id)],
 };
 },
 stage(state,rng,at){
@@ -3660,7 +3664,7 @@ return{items};
 function finish(state,events,what,again,at,before,got){
 state.gacha.stage='done';
 events.push({type:'drawn',what,again,at,items:got.items,tickets:{before,after:state.tickets}});
-if(got.gain)draws.gain(state,events,got.gain[0],got.gain[1]);
+if(got.gain)draws.gain(state,events,...got.gain);
 }
 
 draws.draw=function(state,rng,events){
@@ -3735,6 +3739,8 @@ return fill(tx.stage,{stages:ch.stage.map((id)=>`「${byId(stages,id).name}」`)
 
 const textOf=(x)=>Dopa.plan.textOf(x,'text');
 
+const luckOf=(rarity)=>cfg().texts.luck[rarity]||null;
+
 function sponsorText(x){
 const t=cfg().texts.sponsor;
 return[fill(t.tickets,x),x.promise?fill(t.promise,{label:x.promise.who.label,need:x.promise.need}):t.free].join(t.sep);
@@ -3757,18 +3763,42 @@ airFits:plan&&Dopa.plan.bonusFor(state,x.id).air>0,
 tickets:plan?0:x.tickets,
 promise:!plan&&x.promise?{label:x.promise.who.label,need:x.promise.need}:null,
 hit:x.id===now,
+luck:luckOf(x.rarity),
 })),
 };
 }
 
+
+const hostParts=(h)=>({job:h.job,ability:h.ability,face:Object.assign({},h.face),color:h.color});
+
 function tilesView(state){
-const tile=(at,kind,x)=>({at,kind,id:x.id,name:x.name,text:textOf(x),rarity:x.rarity,none:!!x.none});
+const tile=(at,kind,x)=>({at,kind,id:x.id,name:x.name,text:textOf(x),rarity:x.rarity,none:!!x.none,luck:luckOf(x.rarity)});
 if(state.phase==='host'){
 const h=Dopa.plan.host(state.choices.host);
-return h?[Object.assign(tile(0,'host',h),{name:h.short,job:h.job,ability:h.ability,face:Object.assign({},h.face),color:h.color})]:[];
+return h?[Object.assign(tile(0,'host',h),{name:h.short},hostParts(h))]:[];
 }
 if(!state.choices.stage)return[];
 return state.choices.stage.map((id,at)=>tile(at,'stage',byId(cfg().stages,id))).concat(tile(STAGE_SLOTS,'guest',byId(cfg().guests,state.guest)));
+}
+
+
+
+function poolView(state){
+const{rarities,texts}=cfg();
+const none={job:null,ability:null,face:null,color:null};
+const group=(key,list,opts,now)=>{
+const chances=Dopa.gacha.percents(Dopa.gacha.rates(key,list,opts));
+return{
+key,
+label:texts.groups[key],
+rates:rarities.map((rarity,i)=>({rarity,chance:chances[i]})).reverse(),
+items:rarities.slice().reverse().flatMap((rarity)=>list.filter((x)=>x.rarity===rarity)).map((x)=>
+Object.assign({id:x.id,name:x.short||x.name,text:textOf(x),rarity:x.rarity,none:!!x.none},key==='host'?hostParts(x):none,{hit:now.includes(x.id),luck:luckOf(x.rarity)}),
+),
+};
+};
+if(state.phase==='host')return[group('host',Dopa.config.plan.hosts,{},[state.choices.host])];
+return[group('stage',cfg().stages,stageOpts(state),state.choices.stage||[]),group('guest',cfg().guests,stageOpts(state),[state.guest])];
 }
 
 function lineupView(state){
@@ -3798,8 +3828,8 @@ const s=singers[at];
 return Object.assign(
 {at,key:p.key,label:p.label,note:p.note,good:p.good,bad:p.bad},
 s
-?{singerId:s.id,rarity:Dopa.singers.rarityOf(s),fit:L.fitOf(s,position),ability:Dopa.singers.abilityView(s),power:boost(s,at,n),marks:marksOf(s),isNew:s.appearances===0}
-:{singerId:null,rarity:null,fit:null,ability:null,power:null,marks:[],isNew:false},
+?{singerId:s.id,rarity:Dopa.singers.rarityOf(s),fit:L.fitOf(s,position),ability:Dopa.singers.abilityView(s),power:boost(s,at,n),marks:marksOf(s),isNew:s.appearances===0,luck:luckOf(Dopa.singers.rarityOf(s))}
+:{singerId:null,rarity:null,fit:null,ability:null,power:null,marks:[],isNew:false,luck:null},
 );
 });
 const promise=L.promiseOf(state);
@@ -3852,7 +3882,7 @@ return out;
 
 draws.view=function(state){
 const what=state.phase;
-if(!draws.isDraw(what))return{steps:null,draw:null,wheel:null,tiles:null,lineup:null,oddsTable:null};
+if(!draws.isDraw(what))return{steps:null,draw:null,wheel:null,tiles:null,lineup:null,oddsTable:null,pool:null};
 const{steps,texts}=cfg();
 const{stage}=state.gacha;
 const now=steps.findIndex((x)=>x.key===what);
@@ -3862,11 +3892,12 @@ const why=stage!=='done'||can?null:state.tickets<cost?fill(texts.why.tickets,{co
 const wheel=what==='plan'||what==='sponsor'?wheelView(state):null;
 return{
 steps:steps.map((x,i)=>({key:x.key,label:x.label,state:i<now?'done':i===now?'now':'next'})),
-draw:{what,stage,redraw:{can,cost,why}},
+draw:{what,stage,redraw:{can,cost,after:can?state.tickets-cost:null,why}},
 wheel,
 tiles:what==='host'||what==='stage'?tilesView(state):null,
 lineup:what==='cast'||what==='stage'?lineupView(state):null,
 oddsTable:oddsView(state,wheel),
+pool:what==='host'||what==='stage'?poolView(state):null,
 };
 };
 

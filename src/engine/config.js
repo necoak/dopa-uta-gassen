@@ -14,7 +14,7 @@
   // =========================================================================
   // 基本
   // =========================================================================
-  const version = '0.3'; // 企画書1節「バージョン」。タイトル画面に「ver 0.3」と出す（D-127 で 0.2 → 0.3）
+  const version = '0.4'; // 企画書1節「バージョン」。タイトル画面に「ver 0.4」と出す（D-129 で 0.3 → 0.4）
 
   // 保存（企画書9節、docs/api.md 8節）。中身は { format: 2, best, run }（形は src/engine/save.js）
   const storage = {
@@ -48,10 +48,11 @@
   //     { all }       出場すると、番組全体に
   //     { tickets }   引くと、引き直し券がこの枚数ふえる（引き直しで出たときも。あとで引き直されても戻さない）
   //   luckStream … 運のある能力の当たり外れを決める、別の乱数の流れの名前（シード・年・歌手の id で決まる。数値ではない）
-  //   sponsors … スポンサー5社（ルーレットの並び）。tickets もらえる引き直し券、promise 約束 { who 相手（下の plan の頭の注）, need 組の数 } か null
+  //   sponsors … スポンサー5社（ルーレットの並び）。rarity は、測った強さ（券と約束の値打ち）の順にそろえた印（D-130）。tickets もらえる引き直し券、promise 約束 { who 相手（下の plan の頭の注）, need 組の数 } か null
   //   promise … 約束：weight 約束の相手の出やすさ（同じ珍しさの中で。倍）、broken 本番までに need 組そろわなかったときの番組全体への分（%ポイント）
   //   stages・guests … 演出8つと特別ゲスト4つ。rules は企画・司会と同じ決まり（下の plan の頭の注）。none が true のものは「来ない」
-  //   texts … 抽選の画面の文：sponsor 約束と券、marks 歌手の行の印（言葉は短く。1行に marksMax 個まで）、why 引き直せない理由、notes 出る確率のシートの注
+  //   texts … 抽選の画面の文：sponsor 約束と券、marks 歌手の行の印（言葉は短く。1行に marksMax 個まで）、why 引き直せない理由、notes 出る確率のシートの注、
+  //     luck 珍しさごとのひと言（企画書17.8「止まったときのひと言」。5つの抽選で同じ言葉。view の luck はどれもここから）
   // =========================================================================
   const ENKA_KAYO = { genres: ['enka', 'kayo'], label: '演歌・歌謡曲' }; // 企画・司会・スポンサーの相手（who）も同じ
   const YOUNG_SONGS = { genres: ['y20', 'now'], label: '2020年代・今年の曲' };
@@ -100,7 +101,7 @@
     luckStream: 'luck',
     sponsors: [
       { id: 'shiosai', name: 'しおさい保険', rarity: 'N', tickets: 1, promise: null },
-      { id: 'asanagi', name: 'あさなぎ化粧品', rarity: 'R', tickets: 1, promise: { who: ROOKIE, need: 2 } },
+      { id: 'asanagi', name: 'あさなぎ化粧品', rarity: 'N', tickets: 1, promise: { who: ROOKIE, need: 2 } },
       { id: 'kogane', name: 'こがね食品', rarity: 'R', tickets: 2, promise: { who: ENKA_KAYO, need: 2 } },
       { id: 'hikari', name: 'ひかり自動車', rarity: 'SR', tickets: 3, promise: { who: { genres: ['y90', 'y00'], label: '90・2000年代' }, need: 2 } },
       { id: 'minato', name: 'ミナト飲料', rarity: 'SSR', tickets: 5, promise: { who: RECENT_SONGS, need: 3 } },
@@ -127,6 +128,7 @@
       sponsor: { tickets: '引き直し券 +{tickets}枚', promise: '約束：{label}を{need}組', free: '約束なし', sep: '。' },
       marks: { fest: 'フェス1位', promise: '約束', theme: '企画◎', rookie: '初出場' },
       why: { tickets: '引き直し券が足りない（{cost}枚いる）', nobody: 'もう引ける人がいない' },
+      luck: { SSR: '大当たり！', SR: '当たり！', R: 'まずまず', N: 'はずれ…' },
       groups: { plan: '企画', sponsor: 'スポンサー', host: '司会', singer: '歌手', stage: '演出', guest: '特別ゲスト' },
       notes: {
         again: '引き直しでは、いまのもの以外から出る',
@@ -585,7 +587,7 @@
   // 企画はルーレット、司会はガチャで決まる（企画書17.7・D-106。引く式は src/engine/draws.js。スポンサー・演出・特別ゲストの表は上の gacha）。決まりと数は、見本 docs/mock/gacha-3.html の表のとおり（どれも仮）
   //   airs   … 今年の空気（企画書16.9「8種ほど」）。8年で1回ずつ回る。themes は合う企画（どの空気にも2つ以上）
   //   themes … 企画。name 名前、big 大きい字、text どんな年か（決まりのあるものは、その文）
-  //     rarity 珍しさ（ルーレットの幅。gacha.wheel）
+  //     rarity 珍しさ（ルーレットの幅。gacha.wheel）。測った強さ（その企画の年の平均視聴率）の順にそろえた印（企画書17.8・D-130。見本の表とは4つちがう）
   //     who  企画の相手 { genres?, tiers?, below?, label } か null（どれか1つに当てはまれば相手。below はこの珍しさに届かない人。Dopa.singers.themeFit が見るのはこれだけ）
   //   hosts  … 司会12人（珍しさごとに3人）。short は短い名前、job 肩書き、ability 特殊能力の名前（R 以上だけ。N は null）、face・color 顔の番号と背景の色のジャンル（singer.faceParts と同じ番号）
   //   文の {…} は rules の値で埋める（plan.js の textOf。数を2か所に書かない）：はじめに出てくるその値。{pct} は確率を % にした数、{miss} は外れで下がる数
@@ -619,14 +621,14 @@
     ],
     themes: [
       { id: 'tear', name: '涙と感動の名曲', rarity: 'SR', big: '演歌・歌謡曲×{times}', text: '演歌・歌謡曲が{odds}倍出て、力も{times}倍', who: ENKA_KAYO, rules: [{ kind: 'lure', odds: 3, who: ENKA_KAYO }, { kind: 'power', times: 1.5, who: ENKA_KAYO }] },
-      { id: 'heisei', name: '平成リバイバル', rarity: 'SR', big: '平成の歌×{times}', text: '90〜2010年代が{odds}倍出て、力も{times}倍', who: HEISEI, rules: [{ kind: 'lure', odds: 2, who: HEISEI }, { kind: 'power', times: 1.3, who: HEISEI }] },
+      { id: 'heisei', name: '平成リバイバル', rarity: 'R', big: '平成の歌×{times}', text: '90〜2010年代が{odds}倍出て、力も{times}倍', who: HEISEI, rules: [{ kind: 'lure', odds: 2, who: HEISEI }, { kind: 'power', times: 1.3, who: HEISEI }] },
       { id: 'next', name: '次世代ブレイク', rarity: 'SR', big: '初出場×{times}', text: '初出場の歌手は、力が{times}倍', who: ROOKIE, rules: [{ kind: 'power', times: 1.8, who: ROOKIE }] },
       { id: 'finale', name: '大トリ一本勝負', rarity: 'SSR', big: '大トリ{floor}', text: '大トリは{floor}が確定', who: null, rules: [{ kind: 'sure', at: ['ootori'], floor: 'SSR' }] },
       { id: 'longshot', name: '大穴まつり', rarity: 'SSR', big: '{rarity}が{odds}倍', text: '{rarity}の出る確率が{odds}倍', who: null, rules: [{ kind: 'rate', rarity: 'SSR', odds: 4 }] },
-      { id: 'open', name: '歌い出し勝負', rarity: 'R', big: '歌い出し{floor}', text: 'はじめの2組は{floor}以上が確定', who: null, rules: [{ kind: 'sure', at: ['opening1', 'opening2'], floor: 'SR' }] },
+      { id: 'open', name: '歌い出し勝負', rarity: 'SR', big: '歌い出し{floor}', text: 'はじめの2組は{floor}以上が確定', who: null, rules: [{ kind: 'sure', at: ['opening1', 'opening2'], floor: 'SR' }] },
       { id: 'all', name: '全員が主役', rarity: 'R', big: '8組全員', text: '{rarity}が1組もいなければ、番組全体に +{value}', who: null, rules: [{ kind: 'without', rarity: 'N', value: 3 }] },
       { id: 'rivalry', name: '朱銀ガチ対決', rarity: 'R', big: '接戦×{times}', text: '朱組と銀組の接戦の上乗せが{times}倍', who: null, rules: [{ kind: 'close', times: 1.5 }] },
-      { id: 'set', name: '豪華セット大作戦', rarity: 'SR', big: '豪華セット', text: '演出とゲストのガチャが、全部{floor}以上', who: null, rules: [{ kind: 'sureStage', floor: 'SR' }] },
+      { id: 'set', name: '豪華セット大作戦', rarity: 'SSR', big: '豪華セット', text: '演出とゲストのガチャが、全部{floor}以上', who: null, rules: [{ kind: 'sureStage', floor: 'SR' }] },
     ],
     // 司会（名前は架空）
     hosts: [

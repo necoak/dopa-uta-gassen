@@ -1,5 +1,6 @@
 // 5つの抽選・引き直し券・企画／スポンサー／司会／演出／特別ゲストの決まり・3つの遊び方（T-806。企画書17.7・D-106、docs/api.md 13節、
-// docs/backlog.md「M8 の計画」T-806 の完了条件1〜4・6〜8）。期待する表と数は、見本 docs/mock/gacha-3.html から手で写した。
+// docs/backlog.md「M8 の計画」T-806 の完了条件1〜4・6〜8）。期待する表と数は、見本 docs/mock/gacha-3.html から手で写した
+// （企画とスポンサーの珍しさの印は、見本と4つちがう。T-817・D-130）。view に T-817 で足したもの（pool・luck など）は view-t817 のテスト。
 // 引く部品（重さ・確定・天井）は gacha-t801、1組の上乗せと能力は lineup-t805、本番の式は show-formula-t802、保存の形は save の各テスト。
 // 完了条件5（遊び方ごとに5年続く人の割合）は `node tools/sim.mjs --plays` で測る（ここでは、差の向きだけを少ない人数で見る）
 
@@ -143,7 +144,7 @@ test('(2) 券：1年目は10枚。ふえるのはスポンサー・目標達成�
           now = e.tickets.after;
         }
         if (e.type !== 'ticketsChanged') continue;
-        assert.deepEqual([Object.keys(e), e.before], [['type', 'before', 'after', 'why'], now]);
+        assert.deepEqual([Object.keys(e), e.before], [['type', 'before', 'after', 'why', 'singerIds'], now]); // singerIds は T-817 で足した（D-130 (4)）
         const add = e.after - e.before;
         if (e.why === 'win') assert.deepEqual([add, r.state.judged.met], [1, true]);
         else if (e.why === 'sponsor') assert.equal(add, G.sponsors.find((x) => x.id === r.state.choices.sponsor).tickets);
@@ -151,7 +152,9 @@ test('(2) 券：1年目は10枚。ふえるのはスポンサー・目標達成�
           assert.equal(e.why, 'ability');
           const got = r.events[0].items.map((x) => r.state.singers.find((y) => y.id === x.id)).filter((x) => Dopa.singers.rarityOf(x) !== 'N' && x.ability === 'planner');
           assert.equal(add, got.length);
+          assert.deepEqual(e.singerIds, plain(got.map((x) => x.id)));
         }
+        if (e.why !== 'ability') assert.deepEqual(e.singerIds, []);
         why[e.why] += 1;
         now = e.after;
       }
@@ -174,14 +177,14 @@ test('(2) スポンサーの引き直しは、もらった券を返して1枚使
     const s = to(Dopa, seed, 'sponsor');
     const { tickets } = G.sponsors.find((x) => x.id === s.choices.sponsor);
     assert.equal(s.tickets, 10 + tickets);
-    assert.deepEqual(plain(Dopa.engine.view(s).draw), { what: 'sponsor', stage: 'done', redraw: { can: true, cost: tickets + 1, why: null } });
+    assert.deepEqual(plain(Dopa.engine.view(s).draw), { what: 'sponsor', stage: 'done', redraw: { can: true, cost: tickets + 1, after: 9, why: null } }); // after は T-817 で足した：10＋もらった券 −（1＋もらった券）
     const r = step(Dopa, s, { type: 'redraw' });
     const next = G.sponsors.find((x) => x.id === r.state.choices.sponsor);
     assert.notEqual(next.id, s.choices.sponsor, '直前と同じものは出ない');
     assert.deepEqual(plain(r.events.map((e) => e.tickets || [e.before, e.after])), [{ before: 10 + tickets, after: 9 }, [9, 9 + next.tickets]]);
     const poor = Object.assign(plain(s), { tickets });
     assert.deepEqual(redraws(Dopa, poor), []);
-    assert.deepEqual(plain(Dopa.engine.view(poor).draw.redraw), { can: false, cost: tickets + 1, why: `引き直し券が足りない（${tickets + 1}枚いる）` });
+    assert.deepEqual(plain(Dopa.engine.view(poor).draw.redraw), { can: false, cost: tickets + 1, after: null, why: `引き直し券が足りない（${tickets + 1}枚いる）` });
     assert.equal(Dopa.engine.apply(poor, { type: 'redraw' }).events[0].type, 'rejected');
     short += 1;
   }
@@ -204,7 +207,7 @@ test('(2) 引ける人が1人もいなければ redraw が出ず、理由が出�
   const r = step(Dopa, one, { type: 'redraw', at: 2 });
   assert.equal(r.state.cast[2].id, others[0]);
   assert.deepEqual(plain(Dopa.engine.actions(r.state)), [{ type: 'proceed' }]);
-  assert.deepEqual(plain(Dopa.engine.view(r.state).draw.redraw), { can: false, cost: 1, why: 'もう引ける人がいない' });
+  assert.deepEqual(plain(Dopa.engine.view(r.state).draw.redraw), { can: false, cost: 1, after: null, why: 'もう引ける人がいない' });
 });
 
 // ---------------------------------------------------------------------------
@@ -309,10 +312,12 @@ test('(3) 同じシードと操作なら同じ結果。年の始めの保存か�
 // 4. 企画・スポンサー・司会・演出・ゲストの表と、1つずつの決まり
 // ---------------------------------------------------------------------------
 
-test('(4) 表：珍しさ・券・約束・文が見本のとおり', () => {
+// 珍しさの印の4つ（豪華セット大作戦 SSR・歌い出し勝負 SR・平成リバイバル R・あさなぎ化粧品 N）は、見本とちがう。
+// 測った強さの順にそろえた（T-817。D-130。見本では SR・R・SR・R）。数と文は見本のまま
+test('(4) 表：珍しさ（D-130 の4つのほか）・券・約束・文が見本のとおり', () => {
   const by = (list) => Object.fromEntries(['N', 'R', 'SR', 'SSR'].map((r) => [r, list.filter((x) => x.rarity === r).map((x) => x.name)]));
   assert.deepEqual(by(P.themes), {
-    N: [], R: ['歌い出し勝負', '全員が主役', '朱銀ガチ対決'], SR: ['涙と感動の名曲', '平成リバイバル', '次世代ブレイク', '豪華セット大作戦'], SSR: ['大トリ一本勝負', '大穴まつり'],
+    N: [], R: ['平成リバイバル', '全員が主役', '朱銀ガチ対決'], SR: ['涙と感動の名曲', '次世代ブレイク', '歌い出し勝負'], SSR: ['大トリ一本勝負', '大穴まつり', '豪華セット大作戦'],
   });
   assert.deepEqual(by(P.hosts.map((h) => ({ rarity: h.rarity, name: h.short }))), {
     N: ['局アナ（若手）', '局アナ（中堅）', '気象予報士'], R: ['湊川ことり', '双子の漫才師', '早瀬 リク'], SR: ['月野', '白石のぞみ', '黒部'], SSR: ['天野まさる', '夜桜 麗華', '福笑い ゴロー'],
@@ -322,7 +327,7 @@ test('(4) 表：珍しさ・券・約束・文が見本のとおり', () => {
   const v = Dopa.engine.view(to(Dopa, 1, 'sponsor'));
   assert.deepEqual(plain(v.wheel.options.map((x) => [x.name, x.rarity, x.text, x.promise && x.promise.need])), [
     ['しおさい保険', 'N', '引き直し券 +1枚。約束なし', null],
-    ['あさなぎ化粧品', 'R', '引き直し券 +1枚。約束：初出場を2組', 2],
+    ['あさなぎ化粧品', 'N', '引き直し券 +1枚。約束：初出場を2組', 2],
     ['こがね食品', 'R', '引き直し券 +2枚。約束：演歌・歌謡曲を2組', 2],
     ['ひかり自動車', 'SR', '引き直し券 +3枚。約束：90・2000年代を2組', 2],
     ['ミナト飲料', 'SSR', '引き直し券 +5枚。約束：2010年代から後を3組', 3],
@@ -485,7 +490,9 @@ test('(4) 司会の50%は plan.js の roll：引いても当たり外れは見�
     const v = D.engine.view(s);
     const other = D.engine.view(withChoices(s, s.choices.theme, null, { sponsor: s.choices.sponsor }));
     assert.ok(near(v.lineup.forecast.average - other.lineup.forecast.average, 1.5, 0.11), '+4 と −1 の真ん中');
-    assert.ok(!/大当たり|空回り/.test(JSON.stringify([v.lineup, v.feed, v.policy])));
+    // 行の luck（T-817。歌手の珍しさのひと言）は「大当たり！」になりうるが、珍しさだけで決まる（view-t817）。それを除いて、司会のくじの結果の文を探す
+    const lineup = { ...v.lineup, rows: v.lineup.rows.map(({ luck, ...rest }) => rest) };
+    assert.ok(!/大当たり|空回り/.test(JSON.stringify([lineup, v.tiles, v.feed, v.policy])));
   }
   assert.ok(doku > 5);
 });
@@ -535,7 +542,7 @@ test('(7) steps・tiles・lineup：形と、ready では歌手の欄が null。p
       const empty = phase === 'cast' && stage === 'ready';
       assert.equal(forecast.average === null, empty);
       rows.forEach((r, at0) => {
-        assert.deepEqual(Object.keys(r), ['at', 'key', 'label', 'note', 'good', 'bad', 'singerId', 'rarity', 'fit', 'ability', 'power', 'marks', 'isNew']);
+        assert.deepEqual(Object.keys(r), ['at', 'key', 'label', 'note', 'good', 'bad', 'singerId', 'rarity', 'fit', 'ability', 'power', 'marks', 'isNew', 'luck']); // luck は T-817 で足した
         assert.equal(r.at, at0);
         assert.equal(r.label, G.positions[at0].label);
         assert.equal(r.singerId, empty ? null : s.cast[at0].id);
