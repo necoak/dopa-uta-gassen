@@ -16,7 +16,7 @@
 //   **一覧のファイルを全部回したことを確かめる**：ファイルごとの集計（node の test:summary）がない・テストが0件のファイルは不合格
 //   （実行されなかった・空・読み込みで落ちた・途中で process.exit した）。
 // 画面のゲートのあとに、tools/shot.mjs で回す2つの段がある（M4 の終わり。D-052・H-050・H-051）：
-//   long  選手の名前を8文字にして幅320で全画面と全見本を撮り、自己テストと折れ・はみ出しを見る（`--name long --sizes 320x568`。約30秒）。
+//   long  選手の名前を8文字にして幅320と360で全画面と全見本を撮り、自己テストと折れ・はみ出しを見る（`--name long --sizes 320x568,360x640`。約90秒）。
 //         ふつうの名前では落とせない名前の自己テスト（offer・trouble など）を、いつも効かせる
 //   save  docs/qa/save-check.tpl.js（保存の【動き】m1〜m11。壊れた続きを画面の守り（D-052 (1)）が受けるか、設定・最高記録の書き方など。約80秒）
 //         ゲートのテスト（DOM なし）では見つからない、画面とタイマーを通した回帰を見る。fx-check・min-play の本物のタイマーの通しは入れない（時間がかかる。M5 の総合テストで回す）
@@ -27,7 +27,7 @@
 //   rfx      docs/qa/fx-check.tpl.js の全節（boot・real・title・titlereal・year・yearpreset・show・showfast・showctl・showreopen・showpreset・result・resultpreset）を
 //            既定（reduce）と --motion normal の両方で。
 //            1回ずつ shot を起動し、式（__MODE__）を替える。演出の【動き】の回帰
-//   rmin     docs/qa/min-play.tpl.js の通しプレイ：seed 4・13・27 の2社（勇退つき。回595 から動きありは1シードずつ。回562-1 で docs/qa/find-seeds.mjs で探し直した。16・34・46 は歌手選びを4回に分けた値で勇退に着かなくなった）と seed 1〜150 の0社（50ずつ3回）を既定と normal で、
+//   rmin     docs/qa/min-play.tpl.js の通しプレイ（勇退のシードは、いまは MIN_RETIRE_SEEDS の 32・50・100）：seed 4・13・27 の2社（勇退つき。回595 から動きありは1シードずつ。回562-1 で docs/qa/find-seeds.mjs で探し直した。16・34・46 は歌手選びを4回に分けた値で勇退に着かなくなった）と seed 1〜150 の0社（50ずつ3回）を既定と normal で、
 //            本物のタイマーで1年を通す __TIMER__ = 1 を1回、「止める」「代わりを探す」を押す形（止める形）を1回。1期＝最少のタップの確かめ
 //   rresume  docs/qa/resume-play.tpl.js：年の始めごとに保存から開き直して通す。seed 3・8・9 の2社を既定と normal で、seed 3・8 の0社を既定で（どれもケチ進行を通る。T-620・回405。回527 で毎年ちがう企画会議の値のあとの通り道で探し直した（docs/qa/find-seeds.mjs）。回562-1（T-739 の値合わせのあと）で 4・6・12・14 がケチ進行を通らなくなり、2社 4・6・9 → 3・8・9、0社 12・14 → 3・8。0社＝社を足さないこと。開いたときのおすすめの社はそのまま＝D-072 (k1)）
 //            2社は1シードずつ分けて回す（回512。3シードをまとめた normal の回が297秒で、shot の上限300秒の直前だった。通すシードと確かめは同じ）
@@ -159,7 +159,8 @@ const FX_MODES = [
 // 見本の節（presetsOn）は、対象を名前で挙げるので --no-presets を付けない。画面1つの節は --no-presets（その画面だけを1回開く）
 // min-play の勇退のシード（3つとも引き直さずに勇退に着き、合わせて全画面に出会う）。値や抽選の出し方が変わると勇退に着かなくなるので、そのたびに場面で探し直す（回448・回512）
 // T-807（回586）：抽選が本番につながり、目標を下げる足場をやめたので、エンジンで seed 1〜120 から探し直した（4・13・27 → 32・50・94）
-const MIN_RETIRE_SEEDS = [32, 50, 94];
+// T-817（D-130。企画とスポンサーの印を直し、ルーレットの幅が変わった）で seed 94 が勇退を選べる年に着かなくなった（30338a9 と同じ印に戻せば着く）ので、94 → 100 に替えた
+const MIN_RETIRE_SEEDS = [32, 50, 100];
 const evalPlan = {
   rsave: () => [['1', '前半 m1〜m7'], ['2', '後半 m9〜m12']].map(([p, name]) => ({ label: `save-check（normal・${name}）`, tpl: 'docs/qa/save-check.tpl.js', subs: { __PART__: p }, targets: ['title'], noPresets: true, motion: 'normal' })),
   rfx: () => {
@@ -182,7 +183,7 @@ const evalPlan = {
       for (const [a, b] of [[1, 50], [51, 100], [101, 150]]) runs.push({ label: `min-play seed ${a}〜${b} の0社（${m}）`, tpl: 'docs/qa/min-play.tpl.js', subs: minSubs({ seeds: range(a, b), spon: 0, live: 0 }), targets: ['title'], noPresets: true, motion });
     }
     runs.push({ label: 'min-play 本物のタイマーで1年（__TIMER__ = 1。seed 18・24・2社。normal）', tpl: 'docs/qa/min-play.tpl.js', subs: minSubs({ seeds: [18, 24], spon: 2, timer: 1 }), targets: ['title'], noPresets: true, motion: 'normal' });
-    runs.push({ label: 'min-play 止める形・代わりを探す（seed 32・50・94 の2社・勇退。既定）', tpl: 'docs/qa/min-play.tpl.js', subs: minSubs({ seeds: MIN_RETIRE_SEEDS, spon: 2, retire: 1, stop: 1, search: 1 }), targets: ['title'], noPresets: true, motion: 'reduce' });
+    runs.push({ label: 'min-play 止める形・代わりを探す（seed 32・50・100 の2社・勇退。既定）', tpl: 'docs/qa/min-play.tpl.js', subs: minSubs({ seeds: MIN_RETIRE_SEEDS, spon: 2, retire: 1, stop: 1, search: 1 }), targets: ['title'], noPresets: true, motion: 'reduce' });
     return runs;
   },
   rresume: () => [
@@ -398,12 +399,13 @@ const gates = {
   },
   long() {
     // 名前の長い見本（8文字）を幅320で撮る。ふつうの名前では落とせない名前の自己テストがここで効く（H-044 (1)・H-050 (1)）
+    // 幅360も撮る（T-818 の検証）：幅350以下だけ組み方が変わるので、320 では通る長い名前が 360×640 で詰まりすぎることがある
     const noBuild = wanted.includes('build') ? ['--no-build'] : [];
     const out = mkdtempSync(join(tmpdir(), 'dopa-gate-long-'));
     try {
-      const r = node('tools/shot.mjs', '--name', 'long', '--sizes', '320x568', '--out', out, ...noBuild);
+      const r = node('tools/shot.mjs', '--name', 'long', '--sizes', '320x568,360x640', '--out', out, ...noBuild);
       const shots = lastLine(r.out, /撮影/).trim();
-      return { name: '画面（長い名前・幅320）', cmd: 'node tools/shot.mjs --name long --sizes 320x568', ...r, detail: `${lastLine(r.out, /^結果:/).replace(/^結果:\s*/, '')}${shots ? `、${shots}` : ''}` };
+      return { name: '画面（長い名前・幅320と360）', cmd: 'node tools/shot.mjs --name long --sizes 320x568,360x640', ...r, detail: `${lastLine(r.out, /^結果:/).replace(/^結果:\s*/, '')}${shots ? `、${shots}` : ''}` };
     } finally {
       rmSync(out, { recursive: true, force: true });
     }
