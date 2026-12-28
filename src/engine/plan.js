@@ -135,10 +135,11 @@
   plan.times = (state, kind) => plan.rules(state, kind).reduce((a, r) => a * r.times, 1);
 
   // その歌手の、珍しさの力の倍率（決まり power：{ times, who? }。who がなければだれでも。なければ 1）
-  plan.powerTimes = (state, singer) => plan.rules(state, 'power').reduce((a, r) => (isFor(r, singer) ? a * r.times : a), 1);
+  // rules は、同じ state で何人も見るときに、plan.rules(state, 'power') を1回だけ作って渡す口（省けば、ここで作る。actAdd も同じ）
+  plan.powerTimes = (state, singer, rules = plan.rules(state, 'power')) => rules.reduce((a, r) => (isFor(r, singer) ? a * r.times : a), 1);
 
   // その歌手が場所 at（positions の key）で歌う時間に足す分（決まり act：{ add, at?, who? }。%ポイント。なければ 0）
-  plan.actAdd = (state, singer, at) => plan.rules(state, 'act').reduce((a, r) => (isFor(r, singer) && (!r.at || r.at.includes(at)) ? a + r.add : a), 0);
+  plan.actAdd = (state, singer, at, rules = plan.rules(state, 'act')) => rules.reduce((a, r) => (isFor(r, singer) && (!r.at || r.at.includes(at)) ? a + r.add : a), 0);
 
   // 今年の司会の、本番の始めのくじ（決まり roll。なければ null）：{ won, value, mean }。value は当たり外れの分、mean は期待値（%ポイント）
   function rollOf(state) {

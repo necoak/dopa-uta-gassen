@@ -328,12 +328,32 @@
     return [group('stage', cfg().stages, stageOpts(state), state.choices.stage || []), group('guest', cfg().guests, stageOpts(state), [state.guest])];
   }
 
+  // 歌手の行の総合の評価（企画書17.9 (6)）→ (at, power) => { key, label }：その行を引き直したとき、力が power（1組ごとの上乗せ）より上の人が出る確率で決める。
+  // くじは引き直しと同じもの（singerOpts・場所の確定・今年出た人は出ない）で、天井だけは入れない（同じ力の評価が、券の使い方で変わらないように）。
+  // 出せる人が尽きていたら、いまの8組のほかの全員で比べる。同じ場所・同じ力なら同じ評価で、力が上なら下がらない
+  function graderOf(state, boost) {
+    const { pool, opts } = singerParts(state);
+    const n = castSize();
+    const memo = {};
+    const chancesFor = (floor) => {
+      const of = (not) => Dopa.gacha.chances('singer', pool, { ...opts, floor, not });
+      if (!memo[floor]) memo[floor] = [of(state.gacha.seen), of(state.cast.map((c) => c.id))].find((x) => x.length) || [];
+      return memo[floor];
+    };
+    return (at, power) => {
+      const better = Dopa.util.sumOf(chancesFor(castFloor(state, at)), ({ item: s, p }) => (boost(s, at, n) > power ? p : 0));
+      const { key, label } = cfg().grades.find((g) => g.under === null || better < g.under);
+      return { key, label };
+    };
+  }
+
   function lineupView(state) {
     const c = cfg();
     const L = Dopa.lineup;
     const n = castSize();
     const singers = L.castOf(state);
     const boost = L.boost(state, true);
+    const gradeOf = singers.length ? graderOf(state, boost) : null;
     const sponsor = sponsorOf(state);
     const wanted = sponsor && sponsor.promise ? sponsor.promise.who : null;
     const marksOf = (s) => {
@@ -352,17 +372,33 @@
       const position = L.positionAt(at, n);
       const p = Dopa.util.find(views, position.key);
       const s = singers[at];
-      return Object.assign(
-        { at, key: p.key, label: p.label, note: p.note, good: p.good, bad: p.bad },
-        s
-          ? { singerId: s.id, rarity: Dopa.singers.rarityOf(s), fit: L.fitOf(s, position), ability: Dopa.singers.abilityView(s), power: boost(s, at, n), marks: marksOf(s), isNew: s.appearances === 0, luck: luckOf(Dopa.singers.rarityOf(s)) }
-          : { singerId: null, rarity: null, fit: null, ability: null, power: null, marks: [], isNew: false, luck: null },
-      );
+      const base = { at, key: p.key, label: p.label, note: p.note, good: p.good, bad: p.bad };
+      if (!s) return Object.assign(base, { singerId: null, rarity: null, fit: null, ability: null, power: null, marks: [], isNew: false, luck: null, grade: null, fitLabel: null, fitWhy: null });
+      const rarity = Dopa.singers.rarityOf(s);
+      const fit = L.fitOf(s, position);
+      const power = boost(s, at, n);
+      return Object.assign(base, {
+        singerId: s.id,
+        rarity,
+        fit,
+        ability: Dopa.singers.abilityView(s),
+        power,
+        marks: marksOf(s),
+        isNew: s.appearances === 0,
+        luck: luckOf(rarity),
+        grade: gradeOf(at, power),
+        fitLabel: c.texts.fits[fit],
+        fitWhy: L.whyBad(s, position),
+      });
     });
+    const average = Dopa.show.forecastAvg(state);
+    const { target } = state;
     const promise = L.promiseOf(state);
     return {
       rows,
-      forecast: { average: Dopa.show.forecastAvg(state), target: state.target },
+      // left は目標まであと何%（届く見込みなら 0）、reach は届く見込みか（result.js の met と同じ比べ方）。8組が決まる前は null
+      forecast: { average, target, left: average === null ? null : Dopa.util.round(Math.max(0, target - average), Dopa.config.rating.decimals), reach: average === null ? null : average >= target },
+      rarities: c.rarities.map((rarity) => ({ rarity, count: rows.filter((r) => r.rarity === rarity).length })).reverse(), // 珍しさごとの組の数（珍しいものから。引く前は全部 0）
       promise: promise ? { label: promise.label, need: promise.need, now: promise.now } : null,
       pityLeft: Dopa.gacha.pityLeft(state.gacha.pity),
       pickupId: state.gacha.festId,

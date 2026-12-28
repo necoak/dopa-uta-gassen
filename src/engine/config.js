@@ -33,13 +33,15 @@
   //   wheel … ルーレットの幅（企画・スポンサーの珍しさごと。1つ分）
   //   pity  … 天井：引き直しの times 回目までに、floor 以上が必ず1回出る。floor は8連の「1組確定」にも使う
   //   power … 珍しさごとの力（その組の時間に足す視聴率のもと。%ポイント）
-  //   fit   … 向きの倍率（0 △・1 ○・2 ◎ の順）
+  //   fit   … 向きの倍率（0 合わない・1 どちらでもない・2 合う の順）
+  //   grades … 歌手の行の総合の評価（企画書17.9 (6)）。よい順。その行を引き直したとき、いまより力が上の人が出る確率が under に届かない、はじめの段（終わりの段は under なし＝残り全部）。
+  //     境目は、引き直しなしの8組が およそ 最高10・いい25・ふつう35・弱い30% に分かれるように測って決めた（T-821）
   //   tickets … 引き直し券（通算。state.tickets）：start 1年目の初めの枚数、win 目標に届いた年にふえる枚数。ほかにふえるのは、スポンサー（sponsors の tickets）と能力（effect の tickets）
   //   steps … 1年の6段の名前（view の steps）。show のほかの5つが抽選で、キーは phase・events と同じ
   //   wheelSize … 企画ルーレットに載る数。今年の空気に合う企画（plan.airs の themes）を先に入れ、残りはくじ
   //   pickup … 夏フェス1位（state.gacha.festId。珍しさ floor 以上の歌手から年ごとに1人）：weight 同じ珍しさの中での出やすさ（倍）、power その歌手の時間に足す分（%ポイント）
   //   positions … 歌う順の8つの場所。label・note（短い説明）・text（ポジションの見方の文）。weight 力に掛ける重み。
-  //     good（◎）・bad（△）は歌手の決まり（null はだれも当たらない）で、どちらでもなければ ○。good を先に見る。
+  //     good（合う人）・bad（合わない人）は歌手の決まり（null はだれも当たらない）。good を先に見る。画面の文に記号の印は使わず、言葉で書く（企画書17.9 (6)）
   //     決まり { genres このジャンル、minAppearances・maxAppearances 出場回数の下限・上限、below この珍しさに届かない人だけ、label 画面の言い方 } は、書いたもの全部に合う人
   //   abilities … 特殊能力8つ。珍しさ R 以上の歌手だけが使える（singers.abilityOf）。文と positions の文の {…} は数で埋める（数を2か所に書かない）。effect の種類：
   //     { add, at }   場所（positions の key）が at のとき、その組の時間に add
@@ -51,7 +53,7 @@
   //   sponsors … スポンサー5社（ルーレットの並び）。rarity は、測った強さ（券と約束の値打ち）の順にそろえた印（D-130）。tickets もらえる引き直し券、promise 約束 { who 相手（下の plan の頭の注）, need 組の数 } か null
   //   promise … 約束：weight 約束の相手の出やすさ（同じ珍しさの中で。倍）、broken 本番までに need 組そろわなかったときの番組全体への分（%ポイント）
   //   stages・guests … 演出8つと特別ゲスト4つ。rules は企画・司会と同じ決まり（下の plan の頭の注）。none が true のものは「来ない」
-  //   texts … 抽選の画面の文：sponsor 約束と券、marks 歌手の行の印（言葉は短く。1行に marksMax 個まで）、why 引き直せない理由、notes 出る確率のシートの注、
+  //   texts … 抽選の画面の文：sponsor 約束と券、marks 歌手の行の印（言葉は短く。1行に marksMax 個まで）、fits 行の向きの言葉（[合わない, どちらでもない, 合う]。null は書かない）、why 引き直せない理由、notes 出る確率のシートの注、
   //     luck 珍しさごとのひと言（企画書17.8「止まったときのひと言」。5つの抽選で同じ言葉。view の luck はどれもここから）
   // =========================================================================
   const ENKA_KAYO = { genres: ['enka', 'kayo'], label: '演歌・歌謡曲' }; // 企画・司会・スポンサーの相手（who）も同じ
@@ -77,16 +79,22 @@
     pity: { times: 5, floor: 'SR' },
     power: [3, 6, 10, 16],
     fit: [0.5, 1, 1.5],
+    grades: [
+      { key: 'best', label: '最高', under: 0.075 },
+      { key: 'good', label: 'いい', under: 0.3 },
+      { key: 'normal', label: 'ふつう', under: 0.56 },
+      { key: 'weak', label: '弱い', under: null },
+    ],
     pickup: { floor: 'SR', weight: 4, power: 4 },
     positions: [
-      { key: 'opening1', label: '歌い出し1', note: '若い曲が◎', text: '番組のつかみ。{good}が◎、{bad}は△', weight: 1, good: YOUNG_SONGS, bad: ENKA_KAYO },
-      { key: 'opening2', label: '歌い出し2', note: '若い曲が◎', text: 'つかみの2組目。向き不向きは1組目と同じ', weight: 1, good: YOUNG_SONGS, bad: ENKA_KAYO },
-      { key: 'first', label: '前半の山', note: '90・2000年代が◎', text: 'みんなが知っている曲で盛り上げる。{good}が◎', weight: 1, good: { genres: ['y90', 'y00'], label: '90年代・2000年代' }, bad: null },
-      { key: 'bridge', label: 'つなぎ', note: 'だれでも○', text: 'だれが来ても同じ。ハズレを引いても痛くない', weight: 1, good: null, bad: null },
-      { key: 'event', label: 'イベント', note: '今どきの曲が◎', text: '番組の見せ場。{good}の曲が◎、{bad}は△', weight: 1, good: RECENT_SONGS, bad: ENKA_KAYO },
-      { key: 'late', label: '終盤', note: '演歌・歌謡が◎', text: 'じっくり聴かせる。{good}が◎、{bad}は△', weight: 1, good: ENKA_KAYO, bad: RECENT_SONGS },
-      { key: 'tori', label: 'トリ', note: '大物が◎・{weight}倍', text: '最後から2組目。{good}の大物が◎、{bad}は△（SSRなら○）。力が{weight}倍', weight: 1.2, good: BIG_NAME, bad: NEWCOMER },
-      { key: 'ootori', label: '大トリ', note: '大物が◎・{weight}倍', text: '番組の最後で、いちばん大事。{good}の大物が◎、{bad}は△（SSRなら○）。力が{weight}倍', weight: 1.5, good: BIG_NAME, bad: NEWCOMER },
+      { key: 'opening1', label: '歌い出し1', note: '若い曲が合う', text: '番組のつかみ。{good}が合う。{bad}は合わない', weight: 1, good: YOUNG_SONGS, bad: ENKA_KAYO },
+      { key: 'opening2', label: '歌い出し2', note: '若い曲が合う', text: 'つかみの2組目。合う人は1組目と同じ', weight: 1, good: YOUNG_SONGS, bad: ENKA_KAYO },
+      { key: 'first', label: '前半の山', note: '90・2000年代が合う', text: 'みんなが知っている曲で盛り上げる。{good}が合う', weight: 1, good: { genres: ['y90', 'y00'], label: '90年代・2000年代' }, bad: null },
+      { key: 'bridge', label: 'つなぎ', note: 'だれでもよい', text: 'だれが来ても同じ。ハズレを引いても痛くない', weight: 1, good: null, bad: null },
+      { key: 'event', label: 'イベント', note: '今どきの曲が合う', text: '番組の見せ場。{good}の曲が合う。{bad}は合わない', weight: 1, good: RECENT_SONGS, bad: ENKA_KAYO },
+      { key: 'late', label: '終盤', note: '演歌・歌謡が合う', text: 'じっくり聴かせる。{good}が合う。{bad}は合わない', weight: 1, good: ENKA_KAYO, bad: RECENT_SONGS },
+      { key: 'tori', label: 'トリ', note: '大物が合う・{weight}倍', text: '最後から2組目。{good}の大物が合う。{bad}は合わない（SSRは別）。力が{weight}倍', weight: 1.2, good: BIG_NAME, bad: NEWCOMER },
+      { key: 'ootori', label: '大トリ', note: '大物が合う・{weight}倍', text: '番組の最後で、いちばん大事。{good}の大物が合う。{bad}は合わない（SSRは別）。力が{weight}倍', weight: 1.5, good: BIG_NAME, bad: NEWCOMER },
     ],
     abilities: [
       { key: 'closer', label: '大トリの貫禄', text: 'トリ・大トリで +{add}', effect: { add: 6, at: ['tori', 'ootori'] } },
@@ -94,7 +102,7 @@
       { key: 'erratic', label: 'ムラがある', text: '本番で +{hit} か −{miss}', effect: { luck: { prob: 0.5, hit: 12, miss: -4 } } },
       { key: 'scandal', label: 'お騒がせ', text: '{pct}%で +{hit}、{rest}%で −{miss}', effect: { luck: { prob: 0.8, hit: 6, miss: -8 } } },
       { key: 'youth', label: '若者に刺さる', text: '歌い出し・イベントで +{add}', effect: { add: 6, at: ['opening1', 'opening2', 'event'] } },
-      { key: 'broad', label: 'お茶の間の顔', text: 'どのポジションでも◎', effect: { fit: 2 } },
+      { key: 'broad', label: 'お茶の間の顔', text: 'どのポジションでも合う', effect: { fit: 2 } },
       { key: 'planner', label: '段取り上手', text: '出ると引き直し券 +{tickets}枚', effect: { tickets: 1 } },
       { key: 'soughtAfter', label: '引く手あまた', text: '番組全体 +{all}', effect: { all: 0.7 } },
     ],
@@ -126,7 +134,8 @@
     marksMax: 2,
     texts: {
       sponsor: { tickets: '引き直し券 +{tickets}枚', promise: '約束：{label}を{need}組', free: '約束なし', sep: '。' },
-      marks: { fest: 'フェス1位', promise: '約束', theme: '企画◎', rookie: '初出場' },
+      marks: { fest: 'フェス1位', promise: '約束', theme: '企画に合う', rookie: '初出場' },
+      fits: ['合わない', null, '合う'],
       why: { tickets: '引き直し券が足りない（{cost}枚いる）', nobody: 'もう引ける人がいない' },
       luck: { SSR: '大当たり！', SR: '当たり！', R: 'まずまず', N: 'はずれ…' },
       groups: { plan: '企画', sponsor: 'スポンサー', host: '司会', singer: '歌手', stage: '演出', guest: '特別ゲスト' },

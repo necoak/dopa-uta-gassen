@@ -93,6 +93,8 @@ stateVersion:2,
 
 
 
+
+
 const ENKA_KAYO={genres:['enka','kayo'],label:'演歌・歌謡曲'};
 const YOUNG_SONGS={genres:['y20','now'],label:'2020年代・今年の曲'};
 const RECENT_SONGS={genres:['y10','y20','now'],label:'2010年代から後'};
@@ -116,16 +118,22 @@ wheelSize:6,
 pity:{times:5,floor:'SR'},
 power:[3,6,10,16],
 fit:[0.5,1,1.5],
+grades:[
+{key:'best',label:'最高',under:0.075},
+{key:'good',label:'いい',under:0.3},
+{key:'normal',label:'ふつう',under:0.56},
+{key:'weak',label:'弱い',under:null},
+],
 pickup:{floor:'SR',weight:4,power:4},
 positions:[
-{key:'opening1',label:'歌い出し1',note:'若い曲が◎',text:'番組のつかみ。{good}が◎、{bad}は△',weight:1,good:YOUNG_SONGS,bad:ENKA_KAYO},
-{key:'opening2',label:'歌い出し2',note:'若い曲が◎',text:'つかみの2組目。向き不向きは1組目と同じ',weight:1,good:YOUNG_SONGS,bad:ENKA_KAYO},
-{key:'first',label:'前半の山',note:'90・2000年代が◎',text:'みんなが知っている曲で盛り上げる。{good}が◎',weight:1,good:{genres:['y90','y00'],label:'90年代・2000年代'},bad:null},
-{key:'bridge',label:'つなぎ',note:'だれでも○',text:'だれが来ても同じ。ハズレを引いても痛くない',weight:1,good:null,bad:null},
-{key:'event',label:'イベント',note:'今どきの曲が◎',text:'番組の見せ場。{good}の曲が◎、{bad}は△',weight:1,good:RECENT_SONGS,bad:ENKA_KAYO},
-{key:'late',label:'終盤',note:'演歌・歌謡が◎',text:'じっくり聴かせる。{good}が◎、{bad}は△',weight:1,good:ENKA_KAYO,bad:RECENT_SONGS},
-{key:'tori',label:'トリ',note:'大物が◎・{weight}倍',text:'最後から2組目。{good}の大物が◎、{bad}は△（SSRなら○）。力が{weight}倍',weight:1.2,good:BIG_NAME,bad:NEWCOMER},
-{key:'ootori',label:'大トリ',note:'大物が◎・{weight}倍',text:'番組の最後で、いちばん大事。{good}の大物が◎、{bad}は△（SSRなら○）。力が{weight}倍',weight:1.5,good:BIG_NAME,bad:NEWCOMER},
+{key:'opening1',label:'歌い出し1',note:'若い曲が合う',text:'番組のつかみ。{good}が合う。{bad}は合わない',weight:1,good:YOUNG_SONGS,bad:ENKA_KAYO},
+{key:'opening2',label:'歌い出し2',note:'若い曲が合う',text:'つかみの2組目。合う人は1組目と同じ',weight:1,good:YOUNG_SONGS,bad:ENKA_KAYO},
+{key:'first',label:'前半の山',note:'90・2000年代が合う',text:'みんなが知っている曲で盛り上げる。{good}が合う',weight:1,good:{genres:['y90','y00'],label:'90年代・2000年代'},bad:null},
+{key:'bridge',label:'つなぎ',note:'だれでもよい',text:'だれが来ても同じ。ハズレを引いても痛くない',weight:1,good:null,bad:null},
+{key:'event',label:'イベント',note:'今どきの曲が合う',text:'番組の見せ場。{good}の曲が合う。{bad}は合わない',weight:1,good:RECENT_SONGS,bad:ENKA_KAYO},
+{key:'late',label:'終盤',note:'演歌・歌謡が合う',text:'じっくり聴かせる。{good}が合う。{bad}は合わない',weight:1,good:ENKA_KAYO,bad:RECENT_SONGS},
+{key:'tori',label:'トリ',note:'大物が合う・{weight}倍',text:'最後から2組目。{good}の大物が合う。{bad}は合わない（SSRは別）。力が{weight}倍',weight:1.2,good:BIG_NAME,bad:NEWCOMER},
+{key:'ootori',label:'大トリ',note:'大物が合う・{weight}倍',text:'番組の最後で、いちばん大事。{good}の大物が合う。{bad}は合わない（SSRは別）。力が{weight}倍',weight:1.5,good:BIG_NAME,bad:NEWCOMER},
 ],
 abilities:[
 {key:'closer',label:'大トリの貫禄',text:'トリ・大トリで +{add}',effect:{add:6,at:['tori','ootori']}},
@@ -133,7 +141,7 @@ abilities:[
 {key:'erratic',label:'ムラがある',text:'本番で +{hit} か −{miss}',effect:{luck:{prob:0.5,hit:12,miss:-4}}},
 {key:'scandal',label:'お騒がせ',text:'{pct}%で +{hit}、{rest}%で −{miss}',effect:{luck:{prob:0.8,hit:6,miss:-8}}},
 {key:'youth',label:'若者に刺さる',text:'歌い出し・イベントで +{add}',effect:{add:6,at:['opening1','opening2','event']}},
-{key:'broad',label:'お茶の間の顔',text:'どのポジションでも◎',effect:{fit:2}},
+{key:'broad',label:'お茶の間の顔',text:'どのポジションでも合う',effect:{fit:2}},
 {key:'planner',label:'段取り上手',text:'出ると引き直し券 +{tickets}枚',effect:{tickets:1}},
 {key:'soughtAfter',label:'引く手あまた',text:'番組全体 +{all}',effect:{all:0.7}},
 ],
@@ -165,7 +173,8 @@ guests:[
 marksMax:2,
 texts:{
 sponsor:{tickets:'引き直し券 +{tickets}枚',promise:'約束：{label}を{need}組',free:'約束なし',sep:'。'},
-marks:{fest:'フェス1位',promise:'約束',theme:'企画◎',rookie:'初出場'},
+marks:{fest:'フェス1位',promise:'約束',theme:'企画に合う',rookie:'初出場'},
+fits:['合わない',null,'合う'],
 why:{tickets:'引き直し券が足りない（{cost}枚いる）',nobody:'もう引ける人がいない'},
 luck:{SSR:'大当たり！',SR:'当たり！',R:'まずまず',N:'はずれ…'},
 groups:{plan:'企画',sponsor:'スポンサー',host:'司会',singer:'歌手',stage:'演出',guest:'特別ゲスト'},
@@ -1345,6 +1354,20 @@ return pool[pickIndex(rng,pool.map(weightIn(opts)))];
 };
 
 
+gacha.chances=function(kind,list,opts={}){
+const rates=gacha.rates(kind,list,opts);
+const total=sum(rates);
+const weightOf=weightIn(opts);
+const alive=without(list,opts.not);
+return rates.flatMap((rate,k)=>{
+if(rate<=0)return[];
+const pool=alive.filter((x)=>levelOf(x.rarity)===k).map((item)=>({item,w:weightOf(item)})).filter((x)=>x.w>0);
+const all=sum(pool.map((x)=>x.w));
+return pool.map(({item,w})=>({item,p:(rate / total)*(w / all)}));
+});
+};
+
+
 
 gacha.drawSet=function(rng,kind,list,floors,opts={},sureAt=null){
 const out=floors.map(()=>null);
@@ -2310,10 +2333,11 @@ const isFor=(rule,singer)=>!rule.who||Dopa.singers.fits(singer,rule.who);
 plan.times=(state,kind)=>plan.rules(state,kind).reduce((a,r)=>a*r.times,1);
 
 
-plan.powerTimes=(state,singer)=>plan.rules(state,'power').reduce((a,r)=>(isFor(r,singer)?a*r.times:a),1);
+
+plan.powerTimes=(state,singer,rules=plan.rules(state,'power'))=>rules.reduce((a,r)=>(isFor(r,singer)?a*r.times:a),1);
 
 
-plan.actAdd=(state,singer,at)=>plan.rules(state,'act').reduce((a,r)=>(isFor(r,singer)&&(!r.at||r.at.includes(at))?a+r.add:a),0);
+plan.actAdd=(state,singer,at,rules=plan.rules(state,'act'))=>rules.reduce((a,r)=>(isFor(r,singer)&&(!r.at||r.at.includes(at))?a+r.add:a),0);
 
 
 function rollOf(state){
@@ -2407,6 +2431,12 @@ if(matches(position.good,singer))return 2;
 return matches(position.bad,singer)?0:1;
 };
 
+
+lineup.whyBad=function(singer,position){
+if(lineup.fitOf(singer,position)!==0)return null;
+return position.bad.genres?Dopa.util.find(Dopa.config.genres,singer.genre).card:position.bad.label;
+};
+
 const luckEffect=(singer)=>(Dopa.singers.abilityOf(singer)||{effect:{}}).effect.luck||null;
 
 
@@ -2427,13 +2457,16 @@ return ability&&ability.effect.at&&ability.effect.at.includes(position.key)?abil
 }
 
 
-lineup.boost=(state,forecast)=>(singer,i,n)=>{
+lineup.boost=function(state,forecast){
 const c=cfg();
+const[times,acts]=['power','act'].map((kind)=>Dopa.plan.rules(state,kind));
+return(singer,i,n)=>{
 const position=lineup.positionAt(i,n);
 const base=c.power[c.rarities.indexOf(Dopa.singers.rarityOf(singer))];
-const power=base*Dopa.plan.powerTimes(state,singer)*c.fit[lineup.fitOf(singer,position)]*position.weight;
+const power=base*Dopa.plan.powerTimes(state,singer,times)*c.fit[lineup.fitOf(singer,position)]*position.weight;
 const fest=state.gacha&&state.gacha.festId===singer.id?c.pickup.power:0;
-return Dopa.util.round(power+abilityPower(state,singer,position,forecast)+fest+Dopa.plan.actAdd(state,singer,position.key),Dopa.config.rating.decimals);
+return Dopa.util.round(power+abilityPower(state,singer,position,forecast)+fest+Dopa.plan.actAdd(state,singer,position.key,acts),Dopa.config.rating.decimals);
+};
 };
 
 
@@ -3819,12 +3852,32 @@ if(state.phase==='host')return[group('host',Dopa.config.plan.hosts,{},[state.cho
 return[group('stage',cfg().stages,stageOpts(state),state.choices.stage||[]),group('guest',cfg().guests,stageOpts(state),[state.guest])];
 }
 
+
+
+
+function graderOf(state,boost){
+const{pool,opts}=singerParts(state);
+const n=castSize();
+const memo={};
+const chancesFor=(floor)=>{
+const of=(not)=>Dopa.gacha.chances('singer',pool,{...opts,floor,not});
+if(!memo[floor])memo[floor]=[of(state.gacha.seen),of(state.cast.map((c)=>c.id))].find((x)=>x.length)||[];
+return memo[floor];
+};
+return(at,power)=>{
+const better=Dopa.util.sumOf(chancesFor(castFloor(state,at)),({item:s,p})=>(boost(s,at,n)>power?p:0));
+const{key,label}=cfg().grades.find((g)=>g.under===null||better<g.under);
+return{key,label};
+};
+}
+
 function lineupView(state){
 const c=cfg();
 const L=Dopa.lineup;
 const n=castSize();
 const singers=L.castOf(state);
 const boost=L.boost(state,true);
+const gradeOf=singers.length?graderOf(state,boost):null;
 const sponsor=sponsorOf(state);
 const wanted=sponsor&&sponsor.promise?sponsor.promise.who:null;
 const marksOf=(s)=>{
@@ -3843,17 +3896,33 @@ const rows=Array.from({length:n},(_,at)=>{
 const position=L.positionAt(at,n);
 const p=Dopa.util.find(views,position.key);
 const s=singers[at];
-return Object.assign(
-{at,key:p.key,label:p.label,note:p.note,good:p.good,bad:p.bad},
-s
-?{singerId:s.id,rarity:Dopa.singers.rarityOf(s),fit:L.fitOf(s,position),ability:Dopa.singers.abilityView(s),power:boost(s,at,n),marks:marksOf(s),isNew:s.appearances===0,luck:luckOf(Dopa.singers.rarityOf(s))}
-:{singerId:null,rarity:null,fit:null,ability:null,power:null,marks:[],isNew:false,luck:null},
-);
+const base={at,key:p.key,label:p.label,note:p.note,good:p.good,bad:p.bad};
+if(!s)return Object.assign(base,{singerId:null,rarity:null,fit:null,ability:null,power:null,marks:[],isNew:false,luck:null,grade:null,fitLabel:null,fitWhy:null});
+const rarity=Dopa.singers.rarityOf(s);
+const fit=L.fitOf(s,position);
+const power=boost(s,at,n);
+return Object.assign(base,{
+singerId:s.id,
+rarity,
+fit,
+ability:Dopa.singers.abilityView(s),
+power,
+marks:marksOf(s),
+isNew:s.appearances===0,
+luck:luckOf(rarity),
+grade:gradeOf(at,power),
+fitLabel:c.texts.fits[fit],
+fitWhy:L.whyBad(s,position),
 });
+});
+const average=Dopa.show.forecastAvg(state);
+const{target}=state;
 const promise=L.promiseOf(state);
 return{
 rows,
-forecast:{average:Dopa.show.forecastAvg(state),target:state.target},
+
+forecast:{average,target,left:average===null?null:Dopa.util.round(Math.max(0,target-average),Dopa.config.rating.decimals),reach:average===null?null:average>=target},
+rarities:c.rarities.map((rarity)=>({rarity,count:rows.filter((r)=>r.rarity===rarity).length})).reverse(),
 promise:promise?{label:promise.label,need:promise.need,now:promise.now}:null,
 pityLeft:Dopa.gacha.pityLeft(state.gacha.pity),
 pickupId:state.gacha.festId,

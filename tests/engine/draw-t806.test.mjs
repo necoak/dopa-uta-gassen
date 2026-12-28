@@ -535,14 +535,14 @@ test('(7) steps・tiles・lineup：形と、ready では歌手の欄が null。p
         for (const t of v.tiles) for (const k of ['at', 'kind', 'id', 'name', 'text', 'rarity', 'none']) assert.ok(k in t, k);
       }
       if (!v.lineup) continue;
-      assert.deepEqual(Object.keys(v.lineup), ['rows', 'forecast', 'promise', 'pityLeft', 'pickupId']);
+      assert.deepEqual(Object.keys(v.lineup), ['rows', 'forecast', 'rarities', 'promise', 'pityLeft', 'pickupId']);
       const { rows, forecast } = v.lineup;
       assert.equal(rows.length, 8);
       assert.equal(forecast.target, s.target);
       const empty = phase === 'cast' && stage === 'ready';
       assert.equal(forecast.average === null, empty);
       rows.forEach((r, at0) => {
-        assert.deepEqual(Object.keys(r), ['at', 'key', 'label', 'note', 'good', 'bad', 'singerId', 'rarity', 'fit', 'ability', 'power', 'marks', 'isNew', 'luck']); // luck は T-817 で足した
+        assert.deepEqual(Object.keys(r), ['at', 'key', 'label', 'note', 'good', 'bad', 'singerId', 'rarity', 'fit', 'ability', 'power', 'marks', 'isNew', 'luck', 'grade', 'fitLabel', 'fitWhy']); // luck は T-817、終わりの3つは T-821（grade-t821.test.mjs）で足した
         assert.equal(r.at, at0);
         assert.equal(r.label, G.positions[at0].label);
         assert.equal(r.singerId, empty ? null : s.cast[at0].id);

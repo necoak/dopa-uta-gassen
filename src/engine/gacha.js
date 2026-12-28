@@ -58,6 +58,20 @@
     return pool[pickIndex(rng, pool.map(weightIn(opts)))];
   };
 
+  // draw で1つ引いたときの、候補1つずつの出る確率 [{ item, p }]（出るものだけ。p の合計は1。出せるものがなければ空）。乱数を引かない
+  gacha.chances = function (kind, list, opts = {}) {
+    const rates = gacha.rates(kind, list, opts);
+    const total = sum(rates);
+    const weightOf = weightIn(opts);
+    const alive = without(list, opts.not);
+    return rates.flatMap((rate, k) => {
+      if (rate <= 0) return [];
+      const pool = alive.filter((x) => levelOf(x.rarity) === k).map((item) => ({ item, w: weightOf(item) })).filter((x) => x.w > 0);
+      const all = sum(pool.map((x) => x.w));
+      return pool.map(({ item, w }) => ({ item, p: (rate / total) * (w / all) }));
+    });
+  };
+
   // まとめて引く（同じものは出ない）。floors は1つずつの floor（null なら決まりなし。長さが引く数）。
   // sureAt を渡すと「SR 以上が1つ確定」：SR 以上（config.gacha.pity.floor）が1つもなければ、その番号だけを SR 以上で引き直す
   gacha.drawSet = function (rng, kind, list, floors, opts = {}, sureAt = null) {

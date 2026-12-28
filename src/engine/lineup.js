@@ -35,12 +35,18 @@
     );
   }
 
-  // 向き：2 ◎・1 ○・0 △。能力の fit（どの場所でも◎）があれば、それ
+  // 向き：2 合う・1 どちらでもない・0 合わない。能力の fit（どの場所でも合う）があれば、それ
   lineup.fitOf = function (singer, position) {
     const ability = Dopa.singers.abilityOf(singer);
     if (ability && ability.effect.fit !== undefined) return ability.effect.fit;
     if (matches(position.good, singer)) return 2;
     return matches(position.bad, singer) ? 0 : 1;
+  };
+
+  // 合わない理由の短い言葉（「初出場」「演歌」。合わない人でなければ null）：ジャンルで合わない場所なら歌手のジャンル、ほかは決まりの言い方
+  lineup.whyBad = function (singer, position) {
+    if (lineup.fitOf(singer, position) !== 0) return null;
+    return position.bad.genres ? Dopa.util.find(Dopa.config.genres, singer.genre).card : position.bad.label;
   };
 
   const luckEffect = (singer) => (Dopa.singers.abilityOf(singer) || { effect: {} }).effect.luck || null;
@@ -63,13 +69,16 @@
   }
 
   // 1組ごとの上乗せ（頭の注の式）→ (singer, i, n) => %ポイント。rating.decimals の桁に丸める＝見せた数がそのまま効く
-  lineup.boost = (state, forecast) => (singer, i, n) => {
+  lineup.boost = function (state, forecast) {
     const c = cfg();
-    const position = lineup.positionAt(i, n);
-    const base = c.power[c.rarities.indexOf(Dopa.singers.rarityOf(singer))];
-    const power = base * Dopa.plan.powerTimes(state, singer) * c.fit[lineup.fitOf(singer, position)] * position.weight;
-    const fest = state.gacha && state.gacha.festId === singer.id ? c.pickup.power : 0;
-    return Dopa.util.round(power + abilityPower(state, singer, position, forecast) + fest + Dopa.plan.actAdd(state, singer, position.key), Dopa.config.rating.decimals);
+    const [times, acts] = ['power', 'act'].map((kind) => Dopa.plan.rules(state, kind));
+    return (singer, i, n) => {
+      const position = lineup.positionAt(i, n);
+      const base = c.power[c.rarities.indexOf(Dopa.singers.rarityOf(singer))];
+      const power = base * Dopa.plan.powerTimes(state, singer, times) * c.fit[lineup.fitOf(singer, position)] * position.weight;
+      const fest = state.gacha && state.gacha.festId === singer.id ? c.pickup.power : 0;
+      return Dopa.util.round(power + abilityPower(state, singer, position, forecast) + fest + Dopa.plan.actAdd(state, singer, position.key, acts), Dopa.config.rating.decimals);
+    };
   };
 
   // 今年の出場者（歌う順の歌手の並び。引く前は空）
@@ -104,7 +113,7 @@
   };
 
   // ポジションの見せ方（8つ。並びは歌う順。docs/api.md 13.6 の lineup.rows のポジションの欄と「ポジションの見方」）：
-  // { key, label, note, text, good, bad }。good・bad は ◎・△ の人の言い方か null。文の {…} は重みと good・bad の言い方で埋める
+  // { key, label, note, text, good, bad }。good・bad は 合う人・合わない人の言い方か null。文の {…} は重みと good・bad の言い方で埋める
   lineup.positionViews = () =>
     cfg().positions.map((p) => {
       const good = p.good ? p.good.label : null;
