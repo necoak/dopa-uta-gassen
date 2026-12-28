@@ -2,8 +2,8 @@
 // docs/qa/feed-count.mjs（qa 回303。T-601。企画書15.4・docs/api.md 11.4）
 // 年の進行の画面の履歴に、1年に何行流れるかを数える（エンジンだけ。DOM なし。ブラウザもいらない）。
 //
-//   node docs/qa/feed-count.mjs                         seed 1〜200・balanced と popular・1〜3年目（既定）
-//   node docs/qa/feed-count.mjs --seeds 1-100 --years 3 --policy balanced
+//   node docs/qa/feed-count.mjs                         seed 1〜200・遊び方3つ（Dopa.sim.plays）・1〜3年目（既定）
+//   node docs/qa/feed-count.mjs --seeds 1-100 --years 3 --policy none
 //
 // 数えるもの：各プレイを AI（Dopa.sim.decide）で3年目の終わりまで（更迭ならそこまで）遊ばせ、年の終わり（phase result）の view.feed の行の数。
 //   - 月の見出し（kind 'month'）は数えない
@@ -16,7 +16,7 @@
 import { loadEngine } from '../../tools/sim.mjs';
 
 function parseArgs(argv) {
-  const o = { from: 1, to: 200, years: 3, policies: ['balanced', 'popular'] };
+  const o = { from: 1, to: 200, years: 3, policies: null };
   for (let i = 0; i < argv.length; i += 1) {
     const a = argv[i];
     const val = () => argv[(i += 1)];
@@ -27,7 +27,7 @@ function parseArgs(argv) {
       o.to = Number(m[2]);
     } else if (a === '--years') o.years = Number(val());
     else if (a === '--policy') o.policies = String(val()).split(',');
-    else fail('知らない引数 ' + a + '（使い方：node docs/qa/feed-count.mjs [--seeds 1-200] [--years 3] [--policy balanced,popular]）');
+    else fail('知らない引数 ' + a + '（使い方：node docs/qa/feed-count.mjs [--seeds 1-200] [--years 3] [--policy none,spend,save]）');
   }
   if (!(o.from >= 1 && o.to >= o.from && o.years >= 1)) fail('引数の値が正しくない');
   return o;
@@ -40,6 +40,9 @@ function fail(msg) {
 const opts = parseArgs(process.argv.slice(2));
 const D = loadEngine();
 const E = D.engine;
+// 遊び方の名前は Dopa.sim.plays（T-815）。知らない名前は decide が none と同じに遊ぶので、ここで断る
+if (opts.policies === null) opts.policies = [...D.sim.plays];
+if (opts.policies.some((p) => !D.sim.plays.includes(p))) fail('--policy は ' + D.sim.plays.join('・') + ' のどれか');
 const KINDS = ['world', 'singer', 'money', 'event', 'trouble'];
 
 // 1プレイを years 年目の終わり（更迭ならそこ）まで遊ばせ、年ごとの行の数を返す

@@ -43,11 +43,14 @@ test('tap-count.tpl.js：押せないとき・見つからないときは例外�
 
 test('feed-count.mjs：最後の行は「履歴: 1年あたり 流れる xx.x 行（全部 yy.y 行）」。引数が正しくなければ終了コード2', () => {
   const script = path.join(ROOT, 'docs', 'qa', 'feed-count.mjs');
-  const ok = spawnSync(process.execPath, [script, '--seeds', '1-3', '--years', '1', '--policy', 'balanced'], { cwd: ROOT, encoding: 'utf8' });
+  const ok = spawnSync(process.execPath, [script, '--seeds', '1-3', '--years', '1', '--policy', 'none'], { cwd: ROOT, encoding: 'utf8' });
   assert.equal(ok.status, 0, ok.stderr);
   const lines = ok.stdout.trimEnd().split('\n');
   assert.match(lines[lines.length - 1], /^履歴: 1年あたり 流れる \d+\.\d 行（全部 \d+\.\d 行）$/);
-  assert.match(ok.stdout, /balanced：3 年/, '1年目だけ・3シード・balanced なので 3 年');
+  assert.match(ok.stdout, /none：3 年/, '1年目だけ・3シード・none なので 3 年');
   const bad = spawnSync(process.execPath, [script, '--seeds', 'abc'], { cwd: ROOT, encoding: 'utf8' });
   assert.equal(bad.status, 2);
+  // 消した遊び方の名前（T-815）は、none として黙って数えずに断る
+  const old = spawnSync(process.execPath, [script, '--seeds', '1-1', '--policy', 'balanced'], { cwd: ROOT, encoding: 'utf8' });
+  assert.equal(old.status, 2, old.stdout);
 });
