@@ -1003,6 +1003,8 @@
   // 司会の12行の場所と高さ（送っていない位置で）
   function hostPlace(ctx) {
     var main = ctx.root.querySelector('.dr-main');
+    // 当たりの行がふくらむ動きは終わらせてから、本当の場所と高さを測る
+    T.all(main, '.dr-op').forEach(function (n) { n.getAnimations().forEach(function (x) { if (x.animationName === 'dr-pop') x.finish(); }); });
     return T.all(main, '.dr-op').map(function (n) { var r = n.getBoundingClientRect(); return Math.round((r.top + main.scrollTop) * 2) + '/' + Math.round(r.height * 2); }).join(' ');
   }
   // T-810：司会・3連・1枚の引き直しを、本物と同じ道で全部のこままで見る

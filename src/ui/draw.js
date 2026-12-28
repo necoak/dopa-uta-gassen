@@ -271,7 +271,7 @@
 
   // ---- ポジションと評価の見方 ----
   // 評価4つの意味（言葉そのものは config.gacha.grades の label）
-  var GRADE_TEXT = { best: '引き直しても、まず上がらない', good: 'このままで十分', normal: '券に余裕があれば引き直す', weak: '引き直すと、もっといい人が出やすい' };
+  var GRADE_TEXT = { best: 'このまま残したい大当たり', good: 'このままで十分', normal: '券に余裕があれば引き直す', weak: '引き直すと、もっといい人が出やすい' };
   function grade(g) {
     return el('strong', { class: 'dr-grade g-' + g.key, 'data-grade': g.key, 'data-nowrap': true, text: g.label });
   }

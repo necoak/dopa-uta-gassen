@@ -181,7 +181,7 @@ groups:{plan:'企画',sponsor:'スポンサー',host:'司会',singer:'歌手',st
 notes:{
 again:'引き直しでは、いまのもの以外から出る',
 returned:'スポンサーの引き直しは、もらった券を返す',
-sure:'8連は{floor}以上が1組確定',
+sure:'最初の8組は{floor}以上が1組確定',
 pity:'引き直しは{times}回以内に{floor}以上が必ず出る',
 once:'同じ年に同じ歌手は出ない',
 pickup:'夏フェス1位の{name}は{weight}倍出やすく、出たら +{power}',
@@ -3863,14 +3863,19 @@ return[group('stage',cfg().stages,stageOpts(state),state.choices.stage||[]),grou
 
 
 
+
 function graderOf(state,boost){
 const{pool,opts}=singerParts(state);
 const n=castSize();
 const of=(not)=>Dopa.gacha.chances('singer',pool,{...opts,not});
 const next=of(state.gacha.seen);
 const chances=next.length?next:of(state.cast.map((c)=>c.id));
-return(at,power)=>{
-const better=Dopa.util.sumOf(chances,({item:s,p})=>(boost(s,at,n)>power?p:0));
+const shares=Dopa.show.shares(n);
+const allOf=(s)=>(Dopa.singers.abilityOf(s)||{effect:{}}).effect.all||0;
+const worth=(s,at)=>boost(s,at,n)+allOf(s) / shares[at];
+return(at,singer)=>{
+const now=worth(singer,at);
+const better=Dopa.util.sumOf(chances,({item:s,p})=>(worth(s,at)>now?p:0));
 const{key,label}=cfg().grades.find((g)=>g.under===null||better<g.under);
 return{key,label};
 };
@@ -3944,7 +3949,7 @@ power,
 marks:marksOf(s),
 isNew:s.appearances===0,
 luck:luckOf(rarity),
-grade:gradeOf(at,power),
+grade:gradeOf(at,s),
 fitLabel:c.texts.fits[fit],
 fitWhy:L.whyBad(s,position),
 });
@@ -8054,7 +8059,7 @@ return el('span',{class:'fitn'},[el('span',{class:'fitn-in','data-sname':one?sid
 
 
 
-var GRADE_TEXT={best:'引き直しても、まず上がらない',good:'このままで十分',normal:'券に余裕があれば引き直す',weak:'引き直すと、もっといい人が出やすい'};
+var GRADE_TEXT={best:'このまま残したい大当たり',good:'このままで十分',normal:'券に余裕があれば引き直す',weak:'引き直すと、もっといい人が出やすい'};
 function grade(g){
 return el('strong',{class:'dr-grade g-'+g.key,'data-grade':g.key,'data-nowrap':true,text:g.label});
 }

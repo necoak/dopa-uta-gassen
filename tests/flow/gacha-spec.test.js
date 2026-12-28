@@ -239,7 +239,7 @@ test('17.7 司会：ガチャ1回。SSR・SR・R・N で、SSR・SR・R は3人�
 // 歌手の8連
 // ---------------------------------------------------------------------------
 
-test('17.7 歌手：8連。8行のリスト（ポジション・向き ◎○△・珍しさ・名前・特殊能力・足される視聴率・もう1回引く）で、大トリが最後', () => {
+test('17.7 歌手：8連。8行のリスト（ポジション・向き（合う・合わない。17.9 (6)）・珍しさ・名前・特殊能力・足される視聴率・もう1回引く）で、大トリが最後', () => {
   for (let seed = 1; seed <= 60; seed += 1) {
     const r = drawn(D, seed, 'cast');
     const v = E.view(r.state);
@@ -254,7 +254,7 @@ test('17.7 歌手：8連。8行のリスト（ポジション・向き ◎○△
     for (const row of rows) {
       const singer = who.get(row.singerId);
       assert.ok(singer && singer.name, '名前');
-      assert.ok([0, 1, 2].includes(row.fit), '向き ◎○△ の3段階');
+      assert.ok([0, 1, 2].includes(row.fit), '向き（合う・どちらでもない・合わない）の3段階');
       assert.equal(row.rarity, singer.rarity);
       if (row.rarity === 'N') assert.ok(!row.ability && !singer.ability, `N に能力：${singer.name}`);
       else assert.ok(singer.ability && singer.ability.label && singer.ability.text, `${row.rarity} に能力がない：${singer.name}`);
@@ -501,7 +501,7 @@ test('17.7 約束（あるジャンルを○組）：引いたスポンサーの
 test('17.7 ポジションの解説：8つの場所に、名前と「どんな歌手が向くか」の説明がある。引く前から出る', () => {
   const rows = E.view(ready(D, 1, 'cast')).lineup.rows;
   assert.equal(rows.length, 8);
-  for (const r of rows) assert.ok(r.label && r.note, JSON.stringify(r)); // 「だれでも○」の場所は、向く・向かないの相手がない
+  for (const r of rows) assert.ok(r.label && r.note, JSON.stringify(r)); // 「だれでもよい」の場所は、向く・向かないの相手がない
   assert.ok(rows.filter((r) => r.good).length >= 6, '向く歌手がある場所');
   assert.ok(rows.every((r) => !r.singerId), '引く前は歌手がいない');
 });

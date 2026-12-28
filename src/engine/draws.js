@@ -328,7 +328,8 @@
     return [group('stage', cfg().stages, stageOpts(state), state.choices.stage || []), group('guest', cfg().guests, stageOpts(state), [state.guest])];
   }
 
-  // 歌手の行の総合の評価（企画書17.9 (6)）→ (at, power) => { key, label }：その行を引き直したとき、力が power（1組ごとの上乗せ）より上の人が出る確率で決める。
+  // 歌手の行の総合の評価（企画書17.9 (6)）→ (at, singer) => { key, label }：その行を引き直したとき、いまの人より力が上の人が出る確率で決める。
+  // 力は1組ごとの上乗せに、番組全体に足す能力の分（引く手あまた。その組の時間の割合で割って、1組ごとの上乗せにそろえる）を足したもの（D-141）。
   // くじは引き直しと同じもの（singerOpts・今年出た人は出ない）で、確定の2つだけは入れない（D-138）：天井（同じ力の評価が、券の使い方で変わらないように）と、
   // 企画の場所の確定（どの場所もふつうの場所として比べる。確定で出た SSR・SR が「弱い」と出ないように）。
   // 出せる人が尽きていたら、いまの8組のほかの全員で比べる。同じ場所・同じ力なら同じ評価で、力が上なら下がらない
@@ -338,8 +339,12 @@
     const of = (not) => Dopa.gacha.chances('singer', pool, { ...opts, not });
     const next = of(state.gacha.seen);
     const chances = next.length ? next : of(state.cast.map((c) => c.id));
-    return (at, power) => {
-      const better = Dopa.util.sumOf(chances, ({ item: s, p }) => (boost(s, at, n) > power ? p : 0));
+    const shares = Dopa.show.shares(n);
+    const allOf = (s) => (Dopa.singers.abilityOf(s) || { effect: {} }).effect.all || 0;
+    const worth = (s, at) => boost(s, at, n) + allOf(s) / shares[at];
+    return (at, singer) => {
+      const now = worth(singer, at);
+      const better = Dopa.util.sumOf(chances, ({ item: s, p }) => (worth(s, at) > now ? p : 0));
       const { key, label } = cfg().grades.find((g) => g.under === null || better < g.under);
       return { key, label };
     };
@@ -413,7 +418,7 @@
         marks: marksOf(s),
         isNew: s.appearances === 0,
         luck: luckOf(rarity),
-        grade: gradeOf(at, power),
+        grade: gradeOf(at, s),
         fitLabel: c.texts.fits[fit],
         fitWhy: L.whyBad(s, position),
       });

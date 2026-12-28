@@ -142,7 +142,7 @@
       notes: {
         again: '引き直しでは、いまのもの以外から出る',
         returned: 'スポンサーの引き直しは、もらった券を返す',
-        sure: '8連は{floor}以上が1組確定',
+        sure: '最初の8組は{floor}以上が1組確定',
         pity: '引き直しは{times}回以内に{floor}以上が必ず出る',
         once: '同じ年に同じ歌手は出ない',
         pickup: '夏フェス1位の{name}は{weight}倍出やすく、出たら +{power}',

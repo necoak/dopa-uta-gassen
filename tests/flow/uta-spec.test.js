@@ -850,7 +850,7 @@ test('15.1・17.7 顔ぶれ：年の始めは約50人（48〜54）。内訳は�
 // 17.7 ポジションと向き（見本の POS・C の表。uta-m8-mock.js）
 // ---------------------------------------------------------------------------
 
-test('17.7 ポジションと向き：歌う順の場所ごとに、足される分は「珍しさの力 × 向き（◎1.5・○1・△0.5）× 場所の重み」。7ジャンル × 8か所 × 4つの珍しさが見本の表のとおりで、その分が本番の数字に入る', () => {
+test('17.7 ポジションと向き：歌う順の場所ごとに、足される分は「珍しさの力 × 向き（合う1.5・どちらでもない1・合わない0.5）× 場所の重み」。7ジャンル × 8か所 × 4つの珍しさが見本の表のとおりで、その分が本番の数字に入る', () => {
   const state = D.plain(reachWith(E, E.create({ seed: 4 }), 'show'));
   for (const c of state.cast) state.singers.find((x) => x.id === c.id).ability = 'none'; // 能力は uta-traits が見る
   // 抽選の上乗せ（企画・スポンサー・司会・演出・ゲスト・夏フェス）も外す。ここは場所と向きだけを見る（T-806）
@@ -884,7 +884,7 @@ test('17.7 ポジションと向き：歌う順の場所ごとに、足される
     const r = E.apply(s, { type: 'perform' });
     return r.events.find((x) => x.type === 'performed');
   };
-  const [bad, good] = [run('enka'), run('now')]; // 歌い出し1：演歌は△、今年の曲は◎
+  const [bad, good] = [run('enka'), run('now')]; // 歌い出し1：演歌は合わない、今年の曲は合う
   assert.equal(good.grade, bad.grade);
   good.curve.forEach((p, j) => assert.ok(Math.abs(p.us - bad.curve[j].us - (good.boost - bad.boost)) <= 0.1001, `${p.us} − ${bad.curve[j].us} と ${good.boost} − ${bad.boost}`));
   assert.ok(Math.abs(good.boost - bad.boost - 6) <= 0.0501);

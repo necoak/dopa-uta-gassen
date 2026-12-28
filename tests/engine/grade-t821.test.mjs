@@ -31,6 +31,10 @@ const chanceOf = (s) => lineup(fine, s).rows.map((r) => r.grade.key);
 // 企画で、場所 key の珍しさが確定している年か（「大トリ一本勝負」の大トリ、「歌い出し勝負」の歌い出し）
 const isSure = (s, key) => Dopa.plan.rules(s, 'sure').some((x) => x.at.includes(key));
 
+// 評価で比べる力：1組ごとの上乗せ ＋ 番組全体に足す能力（引く手あまた）を、その組の時間の割合で割ったもの（D-141）
+const allOf = (singer) => (Dopa.singers.abilityOf(singer) || { effect: {} }).effect.all || 0;
+const worthOf = (power, singer, at) => power + allOf(singer) / Dopa.show.shares(8)[at];
+
 test('評価は4つ（最高・いい・ふつう・弱い）で、境目は小さい順、終わりの段だけ境目がない。境目ちょうどは下の段', () => {
   assert.deepEqual(G.grades.map((g) => [g.key, g.label]), [['best', '最高'], ['good', 'いい'], ['normal', 'ふつう'], ['weak', '弱い']]);
   const cuts = G.grades.map((g) => g.under);
@@ -85,7 +89,7 @@ test('確率は本当の引き直しと同じ：いろいろな企画・夏フ�
         Dopa.engine.applyInPlace(x, { type: 'redraw', at });
         const got = x.singers.find((y) => y.id === x.cast[at].id);
         assert.notEqual(got.id, rows[at].singerId);
-        if (boost(got, at, 8) > rows[at].power) better += 1;
+        if (worthOf(boost(got, at, 8), got, at) > worthOf(rows[at].power, s.singers.find((y) => y.id === rows[at].singerId), at)) better += 1;
       }
       assert.ok(near(better / n, p[at], 0.04), `シード ${seed}（${s.choices.theme}）${rows[at].label}：引いた ${better / n}・計算 ${p[at]}`);
     }
@@ -118,7 +122,7 @@ test('同じ場所で力が同じなら評価も同じ、力が上なら評価�
         x.gacha.seen = s.singers.slice(0, 12).map((y) => y.id); // 出た人をそろえて、置く人だけを変える
         x.cast[at].id = who.id;
         const row = lineup(Dopa, x).rows[at];
-        return [row.power, levelOf(row)];
+        return [worthOf(row.power, who, at), levelOf(row)];
       }).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
       for (let i = 1; i < seen.length; i += 1) {
         assert.ok(seen[i][1] >= seen[i - 1][1], `シード ${seed} 場所 ${at}：力 ${seen[i - 1]} → ${seen[i]}`);
@@ -130,6 +134,37 @@ test('同じ場所で力が同じなら評価も同じ、力が上なら評価�
     }
   }
   assert.ok(same > 200, `同じ力の組 ${same}`);
+});
+
+test('番組全体に足す能力（引く手あまた）も評価に入る（D-141）：持ち主の行の確率は、本当に引き直して「その組の時間の分 ＋ 番組全体の分」が上がる割合と 0.04 も離れない', () => {
+  const shares = Dopa.show.shares(8);
+  let seen = 0;
+  let moved = 0;
+  for (let seed = 1; seed <= 200 && seen < 15; seed += 1) {
+    const s = to(Dopa, seed, 'cast');
+    const { rows } = lineup(Dopa, s);
+    const p = chanceOf(s);
+    const boost = Dopa.lineup.boost(s, true);
+    for (const row of rows) {
+      const me = s.singers.find((x) => x.id === row.singerId);
+      if (!allOf(me) || isSure(s, row.key)) continue;
+      seen += 1;
+      const n = 3000;
+      let up = 0;
+      let powerUp = 0;
+      for (let i = 0; i < n; i += 1) {
+        const x = { ...s, rng: s.rng + i * 7919, gacha: { ...s.gacha, pity: 0, seen: s.gacha.seen.slice() }, cast: plain(s.cast) };
+        Dopa.engine.applyInPlace(x, { type: 'redraw', at: row.at });
+        const got = x.singers.find((y) => y.id === x.cast[row.at].id);
+        const more = boost(got, row.at, 8) - row.power;
+        if (more * shares[row.at] + allOf(got) - allOf(me) > 0) up += 1;
+        if (more > 0) powerUp += 1;
+      }
+      assert.ok(near(up / n, p[row.at], 0.04), `シード ${seed}（${s.choices.theme}）${row.label}：上がった ${up / n}・計算 ${p[row.at]}`);
+      if (powerUp / n - up / n > 0.1) moved += 1;
+    }
+  }
+  assert.ok(seen >= 15 && moved >= 5, `見た行 ${seen}・能力を入れて確率が 0.1 より下がった行 ${moved}`);
 });
 
 test('天井・券の枚数・乱数の位置では評価が変わらない。view は state を書き換えず、乱数を引かない', () => {

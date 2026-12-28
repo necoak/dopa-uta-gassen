@@ -6,10 +6,11 @@
 //   2. 回って、エンジンが決めた1つの上で止まる（どれが当たりでも、区切りのどこで止まっても、どの向きから回っても）。戻らない
 //   3. 「止める」・動きを減らす設定・裏に回す・画面を離れるで、止まったままにならない。終わりの知らせは多くて1回。こまが来ない端末でも終わる
 //   4. 年表・本番の早送りは、抽選の演出に効かない（D-121。回592）
-// 玉のめくり（T-809。ui.draw.flip。回592）：
-//   5. 8連は1組ずつ歌う順に開き、大トリが最後。こまが飛んでも抜けない
-//   6. 玉の始めの色は、最後の珍しさより上にならない（下でも1つまで）
+// 順に開く演出（ui.draw.flip）と、司会の光（ui.draw.sweep）。企画書17.9 (2)〜(5)。T-822 でガチャの機械と玉はなくなった：
+//   5. 8組は上から1組ずつ（歌う順に）開き、大トリが最後。こまが飛んでも抜けない。カットインは SSR だけ
+//   6. 開く前の光る長さと音は、珍しさで変わらない（結果が先に漏れない。前の版の「玉の色は結果より上にならない」の代わり）
 //   7. 途中で終えたときに鳴らす分は、まだ鳴らしていない中でいちばん強い珍しさ
+//   8. 司会の光は、どの行が当たりでも当たりで止まり、長さは当たりによらない
 // 画面の見た目・二度押し・結果が漏れないことは、ブラウザの自己テスト（src/ui/selftest-draw.js）が見る。
 
 const test = require('node:test');
@@ -224,31 +225,26 @@ test('年表・本番の早送りが入っていても、抽選の演出は見�
 });
 
 const RARITIES = ['N', 'R', 'SR', 'SSR']; // 弱い順（企画書17.7）
-const rankOf = (k) => RARITIES.indexOf(k);
+const NOOP = () => {};
 
-test('玉の始めの色は、最後の珍しさより上にならず、下でも1つまで（T-809）', () => {
-  const { draw } = load();
-  let lower = 0;
-  for (const key of RARITIES) {
-    for (const chance of [0, 0.35, 0.5, 1]) {
-      for (let i = 0; i < 200; i++) {
-        const from = draw.firstColor(key, i / 200, chance);
-        assert.ok(rankOf(from) >= 0, `知らない色 ${from}`);
-        assert.ok(rankOf(from) <= rankOf(key) && rankOf(key) - rankOf(from) <= 1, `${key} の玉が ${from} から始まる`);
-        if (from !== key) lower++;
-      }
-    }
-  }
-  assert.ok(lower > 0, '昇格（下の色から始まる玉）が1つもない');
-});
-
-// 8組の演出を作って、起きた順を記録する。cut は長さ（0 ならカットインなし）
-function flipOf(draw, rarities, cutOf) {
+// 順に開く演出（ui.draw.flip。歌手の8組と、演出の3枚。企画書17.9 (4)(5)。T-822）を作って、起きた順と鳴った音を記録する。
+// items は画面と同じ作り方：カットインの長さは draw.cutMs（SSR だけ）、光る長さの上乗せ wait は場所で決まる（大トリ・特別ゲスト）
+function flipOf(draw, env, rarities, o) {
+  const one = !!(o && o.one);
+  const waits = (o && o.waits) || rarities.map((r, i) => (i === 7 ? 700 : 0));
   const events = [];
-  const items = rarities.map((rarity, i) => ({ rarity, from: draw.firstColor(rarity, 0, 1), cut: cutOf(rarity, i) }));
+  let clock = 0;
+  const items = rarities.map((rarity, i) => ({ rarity, cut: (one ? draw.cutMs.one : draw.cutMs.many)[rarity] || 0, shake: one ? 0 : waits[i] }));
   const on = {};
-  for (const name of ['line', 'shake', 'up', 'cut', 'open']) on[name] = (i) => events.push(name === 'line' ? name : `${name}${i}`);
-  return { f: draw.flip({ items, turn: true, on }), events, items };
+  for (const name of ['shake', 'cut', 'open']) on[name] = (i) => events.push({ name, i, ms: clock, sounds: env.sounds.length });
+  const f = draw.flip({ items, one, on });
+  const run = (step) => {
+    for (let ms = 0; ms < f.ms + step; ms += step) {
+      clock = Math.min(ms, f.ms);
+      f.frame(clock);
+    }
+  };
+  return { f, events, items, run, names: () => events.map((e) => `${e.name}${e.i}`) };
 }
 
 const LINEUPS = [
@@ -256,41 +252,79 @@ const LINEUPS = [
   ['SSR', 'SSR', 'SSR', 'SSR', 'SSR', 'SSR', 'SSR', 'SSR'],
   ['R', 'SR', 'N', 'SSR', 'N', 'R', 'SR', 'N'],
 ];
+const EIGHT = [0, 1, 2, 3, 4, 5, 6, 7];
 
-test('8連は1組ずつ歌う順に開き、大トリが最後。こまが飛んでも、同じ順で1回ずつ起きる（T-809 完了条件1）', () => {
-  const { draw } = load();
-  const cutOf = (r, i) => (i === 7 || r === 'SR' ? 900 : r === 'SSR' ? 1900 : 0);
+test('8組は上から1組ずつ（歌う順）開き、大トリが最後。こまが飛んでも、同じ順で1回ずつ起きる（企画書17.9 (4)）', () => {
+  const { draw, env } = load();
   for (const rarities of LINEUPS) {
     let want = null;
     for (const step of [16, 333, 100000]) {
-      const { f, events } = flipOf(draw, rarities, cutOf);
-      for (let ms = 0; ms < f.ms + step; ms += step) f.frame(Math.min(ms, f.ms));
-      const opens = events.filter((e) => e.startsWith('open'));
-      assert.deepEqual(opens, [0, 1, 2, 3, 4, 5, 6, 7].map((i) => `open${i}`), '開く順');
-      assert.equal(events[events.length - 1], 'open7', '大トリが最後でない');
-      for (let i = 0; i < 8; i++) {
-        const k = (name) => events.indexOf(`${name}${i}`);
-        assert.ok(k('shake') < k('open'), `${i}：揺れる前に開く`);
-        if (cutOf(rarities[i], i)) assert.ok(k('shake') < k('cut') && k('cut') < k('open'), `${i}：カットインは開く前`);
-        else assert.equal(k('cut'), -1);
-        assert.ok(i === 0 || events.indexOf(`open${i - 1}`) < k('shake'), `${i}：前の組が開く前に次が揺れる`);
+      const x = flipOf(draw, env, rarities);
+      x.run(step);
+      const names = x.names();
+      assert.deepEqual(names.filter((e) => e.startsWith('open')), EIGHT.map((i) => `open${i}`), '開く順');
+      assert.equal(names[names.length - 1], 'open7', '大トリが最後でない');
+      for (const i of EIGHT) {
+        const k = (name) => names.indexOf(`${name}${i}`);
+        assert.ok(k('shake') >= 0 && k('shake') < k('open'), `${i}：光る前に開く`);
+        if (rarities[i] === 'SSR') assert.ok(k('shake') < k('cut') && k('cut') < k('open'), `${i}：SSR のカットインは開く前`);
+        else assert.equal(k('cut'), -1, `${i}：SSR 以外（${rarities[i]}）にカットインがある（17.9 (2)）`);
+        assert.ok(i === 0 || names.indexOf(`open${i - 1}`) < k('shake'), `${i}：前の組が開く前に次が光る`);
       }
-      if (want === null) want = events.join();
-      else assert.equal(events.join(), want, `こまの間 ${step}ms で順が変わる`);
-      assert.equal(f.rest(), null, '全部開いたあとに鳴らす分が残る');
+      if (want === null) want = names.join();
+      else assert.equal(names.join(), want, `こまの間 ${step}ms で順が変わる`);
+      assert.equal(x.f.rest(), null, '全部開いたあとに鳴らす分が残る');
     }
   }
 });
 
-test('8連のいちばん長い形でも 25秒を超えない（docs/qa/min-play.tpl.js が待つ上限と同じ）', () => {
-  const { draw } = load();
-  const { f } = flipOf(draw, LINEUPS[1], (r, i) => draw.cutMs.many[r]);
+test('開く前の光り方と音は、珍しさで変わらない（当たりが出る前に、長さや音から分からない。SSR のカットインだけは別）', () => {
+  const sets = [
+    EIGHT.map(() => 'N'), EIGHT.map(() => 'R'), EIGHT.map(() => 'SR'), EIGHT.map(() => 'SSR'), ...LINEUPS,
+  ];
+  let base = null;
+  for (const rarities of sets) {
+    const { draw, env } = load();
+    const x = flipOf(draw, env, rarities);
+    x.run(16);
+    const at = (name, i) => x.events.find((e) => e.name === name && e.i === i);
+    // 光っている長さ（カットインか、開くまで）は、場所だけで決まる
+    const lit = EIGHT.map((i) => (at('cut', i) || at('open', i)).ms - at('shake', i).ms);
+    if (base === null) base = lit;
+    else assert.ok(lit.every((ms, i) => Math.abs(ms - base[i]) <= 16), `光る長さが珍しさで変わる ${rarities}：${lit}（N では ${base}）`);
+    // 光り始めのカチッと1回のあと、カットインか開くまでは何も鳴らない（もう1本走らせて、時刻を刻んで見る）
+    const second = load();
+    const y = flipOf(second.draw, second.env, rarities);
+    for (const i of EIGHT) {
+      y.f.frame(y.f.at.shake[i]);
+      const n = second.env.sounds.length;
+      assert.equal(second.env.sounds[n - 1], 'tick', `${i}（${rarities[i]}）：光り始めの音`);
+      y.f.frame((rarities[i] === 'SSR' ? y.f.at.cut[i] : y.f.at.open[i]) - 1);
+      assert.equal(second.env.sounds.length, n, `${i}（${rarities[i]}）：開く前に ${second.env.sounds.slice(n)} が鳴る`);
+      y.f.frame(y.f.at.open[i]);
+    }
+    // i 組目が開く（かカットイン）前に鳴った音は、i より後ろの組の珍しさを含まない：当たりの音は、開いた数だけ
+    for (const i of EIGHT) {
+      const before = env.sounds.slice(0, at('shake', i).sounds).filter((s) => s !== 'tick' && s !== 'stop');
+      const opened = rarities.slice(0, i);
+      assert.equal(before.filter((s) => s === 'jackpot').length, opened.filter((r) => r === 'SSR').length, `${i} 組目の前の当たりの音（SSR）${rarities}`);
+      assert.equal(before.filter((s) => s === 'fanfare').length, opened.filter((r) => r === 'SR').length, `${i} 組目の前の当たりの音（SR）${rarities}`);
+      assert.equal(before.filter((s) => s === 'win').length, opened.filter((r) => r === 'R').length, `${i} 組目の前の当たりの音（R）${rarities}`);
+    }
+    // 開いた組は、必ず音が鳴る（なくした玉の音の代わりに、無音の場面ができていない）
+    assert.equal(env.sounds.filter((s) => s === 'stop').length, 8, `8組が開くと、止まる音が8回 ${rarities}`);
+  }
+});
+
+test('8組のいちばん長い形でも 25秒を超えない（docs/qa/min-play.tpl.js が待つ上限と同じ）', () => {
+  const { draw, env } = load();
+  const { f } = flipOf(draw, env, LINEUPS[1]);
   assert.ok(f.ms <= 25000, `${f.ms}ms`);
 });
 
-test('途中で終えたときに鳴らす分は、まだ鳴らしていない中でいちばん強い珍しさ（T-809）', () => {
-  const { draw } = load();
-  const { f } = flipOf(draw, LINEUPS[2], () => 0);
+test('途中で終えたときに鳴らす分は、まだ鳴らしていない中でいちばん強い珍しさ', () => {
+  const { draw, env } = load();
+  const { f } = flipOf(draw, env, LINEUPS[2]);
   assert.equal(f.rest(), 'SSR');
   // 4組目（SSR）が開いたあとは、残りの中のいちばん強いもの
   for (let ms = 0; ms <= f.at.open[3]; ms += 16) f.frame(ms);
@@ -302,22 +336,79 @@ test('途中で終えたときに鳴らす分は、まだ鳴らしていない�
   assert.equal(f.rest(), null);
 });
 
-// 司会と、演出とゲスト（T-810。回595）：どちらも玉のめくり（flip）を使う。いちばん長い形（昇格つきの SSR）でも、
-// docs/qa/min-play.tpl.js が待つ上限（司会 6秒・演出 13秒）に収まる。特別ゲストは3枚目で、長く揺れる
-test('司会と演出の演出は、いちばん長い形でも min-play の待つ上限に収まる。3枚は順に開き、ゲストは長く揺れる（T-810）', () => {
-  const { draw } = load();
-  const noop = () => {};
-  const on = { line: noop, shake: noop, up: noop, cut: noop, open: noop };
-  const host = draw.flip({ items: [{ rarity: 'SSR', from: 'SR', cut: draw.cutMs.one.SSR }], turn: true, one: true, on });
-  assert.ok(host.ms <= 6000, `司会 ${host.ms}ms`);
+test('1つだけの引き直しは、光ってすぐ結果（開くところは結果の画面が見せる）。SSR だけカットイン。長くても3秒', () => {
+  const { draw, env } = load();
+  for (const rarity of RARITIES) {
+    const x = flipOf(draw, env, [rarity], { one: true });
+    x.run(16);
+    assert.deepEqual(x.names(), rarity === 'SSR' ? ['shake0', 'cut0'] : ['shake0'], rarity);
+    assert.ok(x.f.ms <= 3000, `${rarity} ${x.f.ms}ms`);
+    assert.equal(x.f.rest(), rarity === 'SSR' ? null : rarity, '終わりに鳴らす分');
+  }
+});
 
-  const events = [];
-  const item = (shake) => ({ rarity: 'SSR', from: 'SR', cut: draw.cutMs.many.SSR, shake });
-  const rec = { line: noop, shake: (i) => events.push(`shake${i}`), up: noop, cut: noop, open: (i) => events.push(`open${i}`) };
-  const long = draw.flip({ items: [item(), item(), item(1000)], turn: true, on: rec });
-  const short = draw.flip({ items: [item(), item(), item()], turn: true, on });
-  assert.ok(long.ms > short.ms, 'shake の長さが効かない');
-  assert.ok(long.ms <= 13000, `演出 ${long.ms}ms`);
-  long.frame(long.ms);
-  assert.deepEqual(events, ['shake0', 'open0', 'shake1', 'open1', 'shake2', 'open2']);
+// 司会（企画書17.9 (3)）：光が12人の上を走り、当たった人で止まる
+test('司会の光は、どこから走り出しても、どの行が当たりでも、当たりの行で止まる。長さは当たりによらない（17.9 (3)）', () => {
+  const { draw } = load();
+  let n = 0;
+  for (const rows of [2, 5, 12, 13]) {
+    let ms = null;
+    for (let from = 0; from < rows; from++) {
+      for (let to = 0; to < rows; to++) {
+        const r = draw.sweep(rows, from, to);
+        if (ms === null) ms = r.ms;
+        assert.equal(r.ms, ms, '走る長さが当たりで変わる');
+        assert.equal(r.at(0), from, `${rows}行 ${from}→${to}：走り出しの行`);
+        const seen = new Set();
+        let prev = from;
+        for (let t = 0; t <= r.ms + 100; t += 4) {
+          const at = r.at(t);
+          assert.ok(Number.isInteger(at) && at >= 0 && at < rows, `行の外を光らせる ${at}`);
+          assert.ok(Math.abs(at - prev) <= 1, `${rows}行 ${from}→${to}：${prev} から ${at} へ飛ぶ（${t}ms）`);
+          prev = at;
+          seen.add(at);
+          n++;
+        }
+        assert.equal(r.at(r.ms), to, `${rows}行 ${from}→${to}：当たりでない行で止まる`);
+        assert.equal(r.at(r.ms + 1000), to);
+        assert.equal(seen.size, rows, `${rows}行 ${from}→${to}：光が通らない行がある`);
+        // 終わる直前の100msは動かない（止まってから結果が出る）
+        assert.equal(r.at(r.ms - 100), to, `${rows}行 ${from}→${to}：結果が出る瞬間にまだ動いている`);
+      }
+    }
+  }
+  assert.ok(n > 10000);
+});
+
+test('司会の光が走るあいだのカチッは、行が変わるたび。見本の静止画では鳴らさない', () => {
+  const { draw, env } = load();
+  const r = draw.sweep(12, 0, 7);
+  const moves = [];
+  const run = draw.sweepFrame(r, (i) => moves.push(i));
+  for (let t = 0; t <= r.ms; t += 50) {
+    env.now = t;
+    run(t);
+  }
+  assert.equal(moves[moves.length - 1], 7);
+  assert.ok(moves.every((m, i) => i === 0 || m !== moves[i - 1]), '同じ行で2回呼ぶ');
+  assert.ok(env.sounds.length > 10 && env.sounds.every((s) => s === 'tick'), env.sounds.join());
+  env.sounds.length = 0;
+  const still = draw.sweepFrame(r, NOOP, true);
+  for (let t = 0; t <= r.ms; t += 50) still(t);
+  assert.equal(env.sounds.length, 0, '静止画で音が鳴る');
+});
+
+// 司会と、演出とゲストのいちばん長い形（docs/qa/min-play.tpl.js が待つ上限：司会 6秒・演出 13秒）
+test('司会と演出の演出は、いちばん長い形でも min-play の待つ上限に収まる。3枚は順に開き、ゲストは長く光る', () => {
+  const { draw, env } = load();
+  const src = fs.readFileSync(path.join(ROOT, 'src', 'ui', 'screen-draw.js'), 'utf8');
+  const num = (name) => Number(new RegExp(`var ${name} = (\\d+)`).exec(src)[1]);
+  assert.ok(draw.sweep(12, 0, 11).ms + num('HOST_CUT_MS') <= 6000, '司会（SSR）');
+  const ssr = ['SSR', 'SSR', 'SSR'];
+  const long = flipOf(draw, env, ssr, { waits: [0, 0, num('GUEST_SHAKE_MS')] });
+  const short = flipOf(draw, env, ssr, { waits: [0, 0, 0] });
+  assert.ok(long.f.ms > short.f.ms, 'ゲストの長い待ちが効かない');
+  assert.ok(long.f.ms <= 13000, `演出 ${long.f.ms}ms`);
+  long.run(16);
+  assert.deepEqual(long.names().filter((n) => !n.startsWith('cut')), ['shake0', 'open0', 'shake1', 'open1', 'shake2', 'open2']);
 });
