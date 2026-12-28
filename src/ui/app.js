@@ -87,7 +87,7 @@
     return { top: top, bottom: bottom, height: bottom - top };
   };
   // 高さの境目（px）。html に、h-le-600（600以下）・h-ge-700（700以上）の形のクラスを付ける。CSS は :where(.h-le-600) で受ける
-  var LOW = [600, 640, 740, 780];
+  var LOW = [600, 700, 740, 820];
   var TALL = [700];
   ui.fitView = function () {
     var h = ui.viewBox().height;

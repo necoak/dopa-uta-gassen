@@ -207,6 +207,7 @@
       var p = parts[i].querySelector('p');
       if (!h || !p || !h.textContent || !p.textContent) return (i + 1) + '個目の見出しか文がない';
     }
+    if (/[◎○△]/.test(ctx.root.textContent)) return '遊び方に、記号の評価が残っている'; // T-822
     if (!ctx.root.querySelector('.scroll.tt-howto')) return '遊び方が .scroll の箱に入っていない';
     // 外した流れの言葉が残っていない（T-803）
     var old = /予算|ギャラ|協賛|ケチ|声がけ|出演交渉|打診|ラストステージ|曲順を|演出の発注|[0-9]+億/.exec(ctx.root.textContent);

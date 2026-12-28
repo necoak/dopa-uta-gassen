@@ -290,11 +290,11 @@ test('ドパ歌：sim の打ち切りの年数は1以上の整数', () => {
   assert.ok(Number.isInteger(config.sim.yearCap) && config.sim.yearCap >= 1);
 });
 
-test('T-201：見本のゲームの値は消え、version は 0.4.1（企画書1節。D-129・T-820）、modes は通常だけ（企画書8節、D-011）', () => {
+test('T-201：見本のゲームの値は消え、version は 0.5（企画書1節。D-137・T-822）、modes は通常だけ（企画書8節、D-011）', () => {
   for (const key of ['abilities', 'abilityKeys', 'ranks', 'player', 'reel', 'game']) {
     assert.equal(config[key], undefined, `見本のゲームの ${key} が残っている`);
   }
-  assert.equal(config.version, '0.4.1');
+  assert.equal(config.version, '0.5');
   assert.deepEqual(config.modes.map((m) => m.key), ['normal']);
   assert.equal(config.storage.key, 'dopautagassen.v1');
 });

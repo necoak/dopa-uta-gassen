@@ -85,8 +85,8 @@
   // 演出の途中：券は払ったあとの数のまま。ふえた分・使ったあとの枚数・理由・一覧のひと言が、まだどこにもない（字も属性も）
   function secretProblem(ctx) {
     if (ctx.root.querySelector('.dr-gain, [data-gain], [data-why], .dr-after, [data-use], [data-redraw="all"]')) return '演出中に、ふえた券か、引き直しの数・理由が出ている';
-    if (ctx.root.querySelector('.dr-op.hit, .dr-op.off, [aria-current="true"]')) return '演出中に、一覧で当たりが分かる';
-    if (ctx.root.querySelector('.dr-opts .dr-luck, .dr-verdict, .dr-row .dr-luck, .dr-tile.wait .dr-luck')) return '演出中に、ひと言が出ている';
+    if (ctx.root.querySelector('.dr-op:not(.dim), [aria-current="true"]')) return '演出中に、一覧で当たりが分かる';
+    if (ctx.root.querySelector('.dr-opts .dr-luck, .dr-verdict, .dr-row.wait .dr-luck, .dr-tile.wait .dr-luck')) return '演出中に、ひと言が出ている';
     var from = band(ctx) && band(ctx).querySelector('[data-from]');
     if (from && from.getAttribute('data-from') !== String(drawnNow().tickets.before)) return '券の前の数が、引く前の数でない';
     return bandProblem(ctx, drawnNow().tickets.after);
@@ -134,7 +134,6 @@
     if (T.view().tiles) return tileLeak(ctx);
     if (!T.view().wheel) return castLeak(ctx);
     var options = T.view().wheel.options.map(function (x) { return Object.assign({}, x, { hit: false }); });
-    if (ctx.root.querySelector('.dr-op.hit, .dr-op.off, [aria-current="true"]')) return '回っているのに、一覧で当たりが分かる';
     return same('見出し', text(ctx.root, '.dr-title'), 'どれに止まる？') || secretProblem(ctx) ||
       wordLeak(ctx) || wheelProblem(ctx.root, options) || stopProblem(ctx, '止める');
   }
@@ -143,26 +142,33 @@
     var t = ctx.root.querySelector('.dr').innerHTML;
     return first(Object.keys(Dopa.config.gacha.texts.luck), function (k) { var w = Dopa.config.gacha.texts.luck[k]; return t.indexOf(w) >= 0 ? '回っているのに「' + w + '」がある' : null; });
   }
-  // 歌手の演出の途中の画面から、まだ開いていない組が分からないか（字も属性も）。forecast：引き直す前に出ていた見込み
+  // まだ決まっていない行：薄い色で、中身は顔の「？」・場所の名前・合う人だけ（引く前も、途中も、同じ形）
+  function waitProblem(row, r) {
+    if (!row || !row.classList.contains('wait')) return r.label + ' の行が、薄い色でない';
+    if (row.className.replace(/ (wait|lit)\b/g, '') !== 'dr-row' || row.hasAttribute('data-cast')) return r.label + ' の行の印が先に出ている（' + row.className + '）';
+    return same(r.label + ' の行の中身', row.textContent, '？' + r.label + r.note);
+  }
+  // 歌手の演出の途中の画面から、まだ決まっていない組が分からないか（字も属性も）。forecast：引き直す前に出ていた見込み
   function castLeak(ctx, forecast) {
     var v = T.view();
     var d = drawnNow();
     var root = ctx.root;
     var html = root.innerHTML;
-    var shown = T.all(root, '[data-sname]').map(function (n) { return n.getAttribute('data-sname'); });
     var bad = first(v.lineup.rows, function (r) {
       if (d.at !== null && r.at !== d.at) return null;
-      var pod = root.querySelector('.dr-pod[data-at="' + r.at + '"]');
-      var cut = root.querySelector('.dr-cut [data-sname="' + r.singerId + '"]');
-      if ((pod && pod.classList.contains('open')) || cut) return shown.indexOf(r.singerId) < 0 ? r.label + ' が開いたのに名前がない' : null;
-      if (pod && (pod.querySelector('.dr-bd') || / r-/.test(pod.className))) return r.label + ' の珍しさの札が先に出ている';
-      if (r.singerId === v.lineup.pickupId && root.querySelector('.dr-pick')) return null;
+      var row = root.querySelector('.dr-row[data-at="' + r.at + '"]');
+      var open = row && !row.classList.contains('wait');
+      if (open) return row.getAttribute('data-cast') === r.singerId ? null : r.label + ' の行の歌手が違う';
+      var wait = waitProblem(row, r);
+      if (wait || root.querySelector('.dr-cut [data-sname="' + r.singerId + '"]') || r.singerId === v.lineup.pickupId) return wait;
       var s = T.findBy(v.singers, 'id', r.singerId);
-      return html.indexOf(s.name) >= 0 || html.indexOf('"' + s.id + '"') >= 0 ? 'まだ開いていない' + r.label + 'の歌手（' + s.name + '）が画面にある' : null;
+      return html.indexOf(s.name) >= 0 || html.indexOf('"' + s.id + '"') >= 0 ? 'まだ決まっていない' + r.label + 'の歌手（' + s.name + '）が画面にある' : null;
     });
     if (bad) return bad;
-    if (d.at === null && root.querySelector('[data-forecast], [data-pity], [data-promise]')) return '8組が決まる前に、見込み・約束・あと何回が出ている';
+    if (d.at === null && root.querySelector('[data-forecast], [data-goal], [data-count], [data-pity], [data-promise]')) return '8組が決まる前に、結論・見込み・当たりの数・約束・あと何回が出ている';
     if (forecast && text(root, '[data-forecast]') !== forecast) return '引き直しの途中の見込みが ' + text(root, '[data-forecast]') + '（前は ' + forecast + '）';
+    var lucks = root.querySelectorAll('.dr-row .dr-luck');
+    if (lucks.length > 1) return 'ひと言が ' + lucks.length + '行に出ている';
     return secretProblem(ctx) || (root.querySelector('.dr-delta') ? '途中で、上がった・下がったが出ている' : null) ||
       stopProblem(ctx, d.at === null ? '全部開く' : 'すぐ見る');
   }
@@ -184,29 +190,26 @@
       var body = x.face ? (x.ability || '') + x.text : x.text;
       return same((i + 1) + '行目', li.getAttribute('data-pool'), x.id) || same(x.name + ' の名前', text(li, 'strong'), x.name) || same(x.name + ' の珍しさ', text(li, '.dr-bd'), x.rarity) ||
         same(x.name + ' の効き目', text(li, '.dr-op-text'), body) || same(x.name + ' の肩書き', text(li, '.dr-op-job'), x.job) || same(x.name + ' の顔', !!li.querySelector('.sface'), !!x.face) ||
-        same(x.name + ' の行の形', li.className, 'dr-op r-' + x.rarity + (hit ? ' hit' : done ? ' off' : '')) || same(x.name + ' の当たりの印', li.getAttribute('aria-current'), hit ? 'true' : null) ||
+        same(x.name + ' の行の形', secret ? li.className.replace(' lit', '') : li.className, 'dr-op r-' + x.rarity + (hit ? ' hit' : ' dim')) || same(x.name + ' の当たりの印', li.getAttribute('aria-current'), hit ? 'true' : null) ||
         (hit ? luckProblem(li, x) : li.querySelector('.dr-luck') ? x.name + ' は当たっていないのに、ひと言がある' : null);
     });
   }
-  // 演出の途中の一覧：機械の回っているあいだと、演出の3枚の下。いま引いているものも抜けずに並び、どの行にも印がない
+  // 演出の途中の一覧：司会の12人と、演出の3枚の下。いま引いているものも抜けずに並び、どの行も同じ薄い色（光は1行だけ）
   function poolLeak(ctx, d) {
     var v = T.view();
-    if (v.phase === 'host') {
-      var ol = ctx.root.querySelector('.pool-host');
-      return ol ? poolProblem(ol, v.pool[0], [], true) : ctx.root.querySelector('.dr-big') ? null : '玉の前に、司会の一覧がない';
-    }
-    if (!ctx.root.querySelector('.dr-tilebox')) return ctx.root.querySelector('.dr-pool') ? '札の前に一覧がある' : null;
+    if (v.phase === 'host') return ctx.root.querySelectorAll('.dr-op.lit').length > 1 ? '2行が光っている' : poolProblem(ctx.root.querySelector('.pool-host'), v.pool[0], [], true);
+    if (!ctx.root.querySelector('.dr-tilebox')) return '3枚の札がない';
     var open = d.at === null ? [] : v.tiles.filter(function (t) { return t.at !== d.at; }).map(function (t) { return t.id; });
     return first(v.pool, function (g) { return poolProblem(ctx.root.querySelector('.pool-' + g.key), g, open, true); });
   }
-  // 司会・演出の途中の画面から、まだ開いていないものが分からないか。全部の候補の名前が並ぶ所（.dr-pool・.dr-group）は、当たりが分からないことを poolLeak で見て、
+  // 司会・演出の途中の画面から、まだ開いていないものが分からないか。全部の候補の名前が並ぶ所（.dr-pool）は、当たりが分からないことを poolLeak で見て、
   // ほかの所には名前がどこにもないことを見る。forecast：引き直す前の見込み
   function tileLeak(ctx, forecast) {
     var v = T.view();
     var d = drawnNow();
     var host = v.phase === 'host';
     var copy = ctx.root.querySelector('.dr').cloneNode(true);
-    T.all(copy, '.dr-pool, .dr-group').forEach(function (n) { n.remove(); });
+    T.all(copy, '.dr-pool').forEach(function (n) { n.remove(); });
     var cut = copy.querySelector('.dr-cut');
     var cutText = cut ? cut.textContent : '';
     if (cut) cut.remove();
@@ -221,7 +224,7 @@
       return !twin && copy.innerHTML.indexOf(t.name) >= 0 ? 'まだ開いていない「' + t.name + '」が画面にある' : null;
     });
     if (bad) return bad;
-    if (forecast === undefined && (host || d.at === null) && copy.querySelector('[data-forecast]')) return '決まる前に見込みが出ている';
+    if (!host && d.at === null && copy.querySelector('[data-forecast]') && !copy.querySelector('[data-mean]')) return '決まる前に、決まったあとの見込みが出ている';
     if (forecast && text(copy, '[data-forecast]') !== forecast) return '引き直しの途中の見込みが ' + text(copy, '[data-forecast]') + '（前は ' + forecast + '）';
     return secretProblem(ctx) || (copy.querySelector('.dr-delta') ? '途中で、上がった・下がったが出ている' : null) ||
       stopProblem(ctx, host || d.at !== null ? 'すぐ見る' : '全部開く');
@@ -314,7 +317,8 @@
         if (!big[0].hasAttribute('data-draw')) return '主ボタンが「引く」でない';
         if (re.length || f.querySelectorAll('button').length !== 1) return '引く前に、ほかのボタンがある';
         var art = ctx.root.querySelector('[data-pull]');
-        return art && T.shown(art) ? { ok: true, detail: big[0].textContent } : '引く絵（円・機械）がない';
+        if (!!art !== !!v.wheel || (art && !T.shown(art))) return '引く前に押せる円が、ルーレットだけにない';
+        return { ok: true, detail: big[0].textContent };
       }
       if (!big[0].hasAttribute('data-next')) return '主ボタンが「次へ」でない';
       var want = actionsOf('redraw').map(function (a) { return a.at === undefined ? 'all' : String(a.at); }).sort().join(',');
@@ -361,7 +365,7 @@
           var s0 = T.stateText();
           var art = ctx.root.querySelector('[data-pull]');
           tapAfter(foot(ctx).querySelector('[data-draw]'), guard - 1);
-          tapAfter(art, 1);
+          if (art) tapAfter(art, 1);
           if (T.stateText() !== s0) return '開いてすぐのタップで引けた';
           tapAfter(foot(ctx).querySelector('[data-draw]'), guard);
           if (T.view().draw.stage !== 'done') return '「引く」で引けない';
@@ -607,8 +611,7 @@
   // T-819：引く前もあとも12人の一覧。当たった行だけが光り、送らずに見える
   function hostProblem(ctx) {
     var v = T.view();
-    var g = v.oddsTable.groups[0];
-    var bad = first(g.rates, function (r) { return same(r.rarity, text(ctx.root, '[data-rate="' + r.rarity + '"] dd'), r.chance + '%'); }) || poolProblem(ctx.root.querySelector('.pool-host'), v.pool[0], [], false);
+    var bad = poolProblem(ctx.root.querySelector('.pool-host'), v.pool[0], [], false);
     if (bad || v.draw.stage === 'ready') return bad;
     var h = v.tiles[0];
     var rows = ctx.root.querySelectorAll('.dr-op.hit');
@@ -620,7 +623,7 @@
     if (!T.inView(ctx.root.querySelector('.dr-headline'))) return '見出しが見えない';
     return luckProblem(ctx.root.querySelector('.dr-verdict'), h) || same('大きいひと言の珍しさ', text(ctx.root, '.dr-verdict .dr-bd'), h.rarity) || same('見出し', text(ctx.root, '.dr-title'), '司会は「' + h.name + '」');
   }
-  ui.registerSelfTest('host：12人の一覧（珍しい順。印・顔・名前・肩書き・能力）と確率が view と同じ。引いたあとは見出しがその人で、その行だけが光って見える', function (ctx) {
+  ui.registerSelfTest('host：12人の一覧（珍しい順。印・顔・名前・肩書き・能力）が view と同じ。引いたあとは見出しがその人で、その行だけが光って見える', function (ctx) {
     var v = T.view();
     if (playing(ctx)) return tileLeak(ctx) || { ok: true, detail: '演出の途中' };
     var order = v.pool[0].items.map(function (x) { return ['SSR', 'SR', 'R', 'N'].indexOf(x.rarity); });
@@ -640,22 +643,48 @@
     });
   }, { screen: 'host' });
 
-  ui.registerSelfTest('cast：8行（ポジション・相性・珍しさ・名前・特殊能力・足される視聴率）と見込み・約束・あと何回が view と同じ', function (ctx) {
+  // 結論：大きい字は「届くか・あと何%」だけ。演出の平均を足した見込みなら、そう添える
+  function goalProblem(ctx, f) {
+    var g = ctx.root.querySelector('[data-goal]');
+    if (!g) return '結論がない';
+    if (parseFloat(getComputedStyle(g.querySelector('strong')).fontSize) < 18) return '結論の字が小さい';
+    var delta = text(g, '.dr-delta') || '';
+    return same('結論', g.textContent.slice(0, g.textContent.length - delta.length), f.reach ? '目標に届く見込み！' : '目標まで あと' + ui.fmt.rating(f.left)) ||
+      same('見込み', text(ctx.root, '[data-forecast]'), ui.fmt.rating(f.average)) || same('演出の平均こみ', text(ctx.root, '[data-mean]'), f.stageMean === null ? null : '（演出の平均こみ）');
+  }
+  // 引く前の、今年の決まり4つ（ないものは出ない）
+  function rulesProblem(ctx, v) {
+    var box = ctx.root.querySelector('.dr-sum.rules');
+    if (!box) return '今年の決まりがない';
+    var host = T.findBy(Dopa.config.plan.hosts, 'id', v.policy.host.id);
+    var pick = T.findBy(v.singers, 'id', v.lineup.pickupId);
+    var p = v.lineup.promise;
+    return first([v.policy.theme.text, host.short, Dopa.plan.textOf(host, 'text'), p ? '約束' + p.label + 'を' + p.need + '組' : '', pick ? '夏フェス1位' + pick.name : ''], function (t) { return box.textContent.indexOf(t) >= 0 ? null : '今年の決まりに「' + t + '」がない'; }) ||
+      (!p && box.textContent.indexOf('約束') >= 0 ? '約束がないのに、約束と出ている' : null);
+  }
+  // 引き直すボタンの字：押せれば「引き直す／券1枚」、券がなければ「券が足りない」
+  function redoProblem(box, v) {
+    var b = box.querySelector('.dr-re');
+    return b ? same('引き直すボタンの字', b.textContent, v.tickets < v.draw.redraw.cost ? '券が足りない' : '引き直す券' + v.draw.redraw.cost + '枚') : '引き直すボタンがない';
+  }
+
+  ui.registerSelfTest('cast：8行（ポジション・評価・合う合わない・珍しさ・名前・特殊能力・足される視聴率）と結論・見込み・当たりの数・約束・あと何回が view と同じ', function (ctx) {
     var v = T.view();
     var L = v.lineup;
     var rows = T.all(ctx.root, '.dr-row');
-    if (playing(ctx)) return castLeak(ctx) || { ok: true, detail: '演出の途中（開いた組 ' + T.all(ctx.root, '.dr-pod.open').length + '）' };
-    if (v.draw.stage === 'ready') return rows.length ? '引く前に行がある' : { ok: true, detail: '引く前（ピックアップ ' + (L.pickupId || 'なし') + '）' };
+    if (playing(ctx)) return castLeak(ctx) || (ctx.root.querySelector('.dr.all') ? first(T.all(ctx.root, '.dr-re'), function (b) { return getComputedStyle(b).visibility === 'hidden' ? null : '8組の途中で、引き直すボタンが見えている'; }) : null) || { ok: true, detail: '演出の途中（決まった組 ' + T.all(ctx.root, '.dr-row:not(.wait)').length + '）' };
     if (rows.length !== L.rows.length) return rows.length + '行（view は ' + L.rows.length + '）';
+    if (v.draw.stage === 'ready') return first(L.rows, function (r, i) { return waitProblem(rows[i], r); }) || rulesProblem(ctx, v) || { ok: true, detail: '引く前 ' + rows.length + '行' };
     var bad = first(L.rows, function (r, i) {
       var n = rows[i];
       var s = T.findBy(v.singers, 'id', r.singerId);
       var ab = text(n, '.dr-ab');
-      return same('ポジション', text(n, '.dr-pos b'), r.label) || same(r.label + ' のひとこと', text(n, '.dr-pos b + span'), r.note) || same('相性', text(n, '[data-fit]'), ['△', '○', '◎'][r.fit]) ||
+      return same('ポジション', text(n, '.dr-pos b'), r.label) || same(r.label + ' の向き', text(n, '.dr-pos b + span'), r.fitLabel ? r.fitLabel + (r.fitWhy ? '（' + r.fitWhy + '）' : '') : r.note) ||
+        same(r.label + ' の評価', T.all(n, '.dr-grade').map(function (g) { return g.getAttribute('data-grade') + ':' + g.textContent; }).join(), r.grade.key + ':' + r.grade.label) ||
         same(r.label + ' の珍しさ', text(n, '.dr-bd'), r.rarity) || same(r.label + ' の名前', text(n, '[data-sname]'), s.name) ||
         same(r.label + ' の足される視聴率', text(n, '[data-power]'), ui.signed(r.power)) ||
         (r.ability ? same('特殊能力', ab, r.ability.label + ' ' + r.ability.text) : r.marks.length || ab.indexOf('能力なし') >= 0 ? null : '能力なしの行に「能力なし」がない') ||
-        first(r.marks, function (m) { return T.all(n, '.dr-mark').some(function (x) { return x.textContent === m; }) ? null : '印「' + m + '」がない'; });
+        first(r.marks, function (m) { return n.textContent.split(m).length === 2 ? null : r.label + ' の「' + m + '」が1か所でない'; }) || redoProblem(n, v);
     });
     if (bad) return bad;
     // ひと言は、いま1行だけ引き直したその行にだけ（D-129）
@@ -664,7 +693,7 @@
     if (said !== (d && d.at !== null ? String(d.at) : '')) return 'ひと言の付いた行が「' + said + '」';
     if (said) bad = luckProblem(rows[d.at], L.rows[d.at]);
     if (bad) return bad;
-    bad = same('見込み', text(ctx.root, '[data-forecast]'), ui.fmt.rating(L.forecast.average)) || same('あと何回', text(ctx.root, '[data-pity] strong'), L.pityLeft + '回');
+    bad = goalProblem(ctx, L.forecast) || same('当たりの数', text(ctx.root, '[data-count]'), 'SSR ' + L.rarities[0].count + '・SR ' + L.rarities[1].count) || same('あと何回', text(ctx.root, '[data-pity] strong'), L.pityLeft + '回');
     if (bad) return bad;
     if (!!L.promise !== !!ctx.root.querySelector('[data-promise]')) return '約束の行が view と違う';
     return { ok: true, detail: '見込み ' + ui.fmt.rating(L.forecast.average) };
@@ -695,7 +724,7 @@
   }, { screen: 'cast' });
 
   // D-132 (1)：どの行を引き直しても、どのひと言でも、字と地の実際の矩形が、その行と上下の行の字・印・ボタンに重ならない。名前も詰めすぎない
-  ui.registerSelfTest('cast：1行だけ引き直したあとのひと言が、◎○△・上乗せ・位置の説明・名前・能力・上下の行・ボタンに重ならず、行の高さも変わらない（8行×4つの言葉）', function (ctx) {
+  ui.registerSelfTest('cast：1行だけ引き直したあとのひと言が、評価・上乗せ・位置の説明・名前・能力・上下の行・ボタンに重ならず、行の高さも変わらない（8行×4つの言葉）', function (ctx) {
     var v = T.view();
     if (v.draw.stage !== 'done') return { ok: true, detail: '引く前（見ない）' };
     return onCopy(ctx, function () {
@@ -714,7 +743,7 @@
         var row = rows[at];
         var luck = row.querySelector('.dr-luck');
         if (!luck) return (at + 1) + '行目にひと言がない';
-        var others = rows.slice(Math.max(0, at - 1), at + 2).reduce(function (out, n) { return out.concat(T.all(n, '.dr-pos b, .dr-pos b + span, .dr-mark, .dr-bd, .dr-name .fitn-in, .dr-ab .fitn-in, .dr-fit, [data-power], .dr-re')); }, []);
+        var others = rows.slice(Math.max(0, at - 1), at + 2).reduce(function (out, n) { return out.concat(T.all(n, '.dr-pos b, .dr-pos b + span, .dr-mark, .dr-bd, .dr-name .fitn-in, .dr-ab .fitn-in, .dr-grade, [data-power], .dr-re')); }, []);
         return first(Object.keys(words), function (k) {
           luck.textContent = words[k];
           ui.fitNames(row);
@@ -777,37 +806,38 @@
   }, { screen: 'cast' });
 
   // T-809
-  ui.registerSelfTest('cast：引く前に、8つのポジションの合う人・合わない人が view と同じで見える。「ポジションの見方」に8つの説明がある', function (ctx) {
+  ui.registerSelfTest('cast：「ポジションの見方」に、評価4つの意味（弱い＝引き直すと良くなりやすい）と、8つの場所の説明がある', function (ctx) {
     var v = T.view();
     return onCopy(ctx, function () {
       ui.singerInfo.close();
       ui.singerInfo.endGuard();
       ui.show('cast');
       var rows = v.lineup.rows;
-      if (v.draw.stage === 'ready') {
-        var li = T.all(ctx.root, '[data-position]');
-        if (li.length !== rows.length) return li.length + '行（view は ' + rows.length + '）';
-        var bad = first(rows, function (r, i) {
-          return same('ポジション', text(li[i], 'b'), r.label) || same(r.label + ' の合う人', text(li[i], '.good'), r.good ? '◎' + r.good : r.note) || same(r.label + ' の合わない人', text(li[i], '.bad'), r.bad ? '△' + r.bad : '') ||
-            (li[i].scrollWidth > li[i].clientWidth + 1 ? r.label + ' の行がはみ出す' : null);
-        });
-        if (bad) return bad;
-        if (ui.viewBox().height >= 640 && !li.every(T.inView)) return '送らないと見えない行がある';
-      }
       tapAfter(ctx.root.querySelector('[data-how]'), ui.notice.tapGuardMs);
       if (ui.singerInfo.openId() !== 'how') return '「ポジションの見方」が開かない';
       var list = T.all(ctx.root, '[data-how-position]');
       if (list.length !== rows.length) return '説明が ' + list.length + '個';
+      var marks = T.all(ctx.root, '[data-how-grade]');
+      var bad = first(Dopa.config.gacha.grades, function (g, i) { return marks[i] ? same('評価', text(marks[i], '.dr-grade'), g.label) : g.label + ' の意味がない'; }) ||
+        (marks[3].textContent.indexOf('引き直すと、もっといい人が出やすい') < 0 ? '「弱い」の意味がない' : null);
+      if (bad) return bad;
       return first(Dopa.lineup.positionViews(), function (p, i) { return same('名前', text(list[i], 'b'), p.label) || same(p.label + ' の説明', text(list[i], 'b + span'), p.text); }) || { ok: true, detail: '8つ' };
     });
   }, { screen: 'cast' });
 
+  // 8行の並び・場所・高さと、一覧の箱・上の帯の高さ（送っていない位置で）
+  function rowPlace(ctx) {
+    var main = ctx.root.querySelector('.dr-main');
+    var tall = function (n) { return Math.round(n.getBoundingClientRect().height * 2); };
+    return [tall(ctx.root.querySelector('.dr-sum')), tall(main)].concat(T.all(main, '.dr-row').map(function (n) { return n.getAttribute('data-at') + ':' + Math.round((n.getBoundingClientRect().top + main.scrollTop) * 2) + '/' + tall(n); })).join(' ');
+  }
   // 演出の全部のこまで、まだ開いていないものが漏れない。早送りでも演出を見せる（D-121）
-  ui.registerSelfTest('cast：8連は1組ずつ開き、大トリが最後。途中のどこでも、まだ開いていない組・見込み・約束・天井・券が分からない（早送りでも）', function (ctx) {
+  ui.registerSelfTest('cast：8組は上から1組ずつ、その場の行が結果に変わり、大トリが最後。途中のどこでも、まだの組・見込み・約束・天井・券が分からない。行の場所・高さ・並びは引く前とあとで同じ（早送りでも）', function (ctx) {
     return onCopy(ctx, function () {
       return withMotion(function (asked) {
         if (T.view().draw.stage !== 'ready') return { ok: true, detail: '引いたあと（見ない）' };
         ui.show('cast');
+        var place = rowPlace(ctx);
         var fast = ui.pace.fast();
         if (!fast) ui.pace.toggleFast();
         try {
@@ -824,18 +854,24 @@
           P.seek(t);
           var bad = castLeak(ctx);
           if (bad) return t + 'ms：' + bad;
-          T.all(ctx.root, '.dr-pod.open').forEach(function (n) { if (order.indexOf(n.getAttribute('data-at')) < 0) order.push(n.getAttribute('data-at')); });
+          T.all(ctx.root, '.dr-row:not(.wait)').forEach(function (n) { if (order.indexOf(n.getAttribute('data-at')) < 0) order.push(n.getAttribute('data-at')); });
+          settlePop(ctx);
+          if (rowPlace(ctx) !== place) return t + 'ms：行の場所か高さが変わった';
+          var lit = ctx.root.querySelector('.dr-row.lit');
+          if (lit && !T.inView(lit)) return t + 'ms：いま開く行が見えない';
           var c = ctx.root.querySelector('.dr-cut');
           if (c && cuts.indexOf(c.textContent) < 0) cuts.push(c.textContent);
         }
         var rows = T.view().lineup.rows;
         if (order.join() !== rows.map(function (r) { return r.at; }).join()) return '開いた順が ' + order.join();
-        var want = rows.filter(function (r, i) { return i === rows.length - 1 || r.rarity === 'SR' || r.rarity === 'SSR'; }).length;
-        if (cuts.length !== want || cuts[want - 1].indexOf(rows[rows.length - 1].label) !== 0) return 'カットインが ' + cuts.length + '回（SR 以上と大トリで ' + want + '回）';
+        var want = rows.filter(function (r) { return r.rarity === 'SSR'; }).length;
+        if (cuts.length !== want) return 'カットインが ' + cuts.length + '回（SSR は ' + want + '組）';
         if (ms > 20000) return '長すぎる（' + ms + 'ms）';
         asked.length = 0;
         tapAfter(ctx.root.querySelector('.dr-main'), ui.notice.tapGuardMs);
-        if (P.on() || playing(ctx) || T.all(ctx.root, '.dr-row').length !== rows.length) return '押しても8行にならない';
+        if (P.on() || playing(ctx) || ctx.root.querySelector('.dr-row.wait') || T.all(ctx.root, '.dr-row').length !== rows.length) return '押しても8組が決まらない';
+        settlePop(ctx);
+        if (rowPlace(ctx) !== place) return '終わったら、行の場所か高さが変わった（' + place + ' → ' + rowPlace(ctx) + '）';
         if (asked.length) return '全部開いたあとに、もう1回音が鳴る（' + asked.join('・') + '）';
         return { ok: true, detail: (ms / 1000).toFixed(1) + '秒・カットイン ' + want + '回' };
       });
@@ -890,7 +926,7 @@
 
   // D-122：0.1〜0.4秒おきの連打
   SCREENS.forEach(function (screen) {
-    ui.registerSelfTest(screen + '：守りのあいだに押し続けても「次へ」「引き直す」「もう1回引く」に届かない。やめて ' + ui.notice.tapGuardMs + 'ms たてば押せる', function (ctx) {
+    ui.registerSelfTest(screen + '：守りのあいだに押し続けても「次へ」「引き直す」に届かない。やめて ' + ui.notice.tapGuardMs + 'ms たてば押せる', function (ctx) {
       return onCopy(ctx, function () {
         ui.singerInfo.close();
         ui.singerInfo.endGuard();
@@ -912,12 +948,11 @@
     }, { screen: screen });
   });
 
-  ui.registerSelfTest('stage：演出2つと特別ゲストと、その下の引かなかったものの一覧が view と同じ。一覧を送っても3枚は見える', function (ctx) {
+  ui.registerSelfTest('stage：演出2つと特別ゲスト（引く前は薄い「？」の3枚）と、その下のほかの候補の一覧が view と同じ。一覧を送っても3枚は見える', function (ctx) {
     var v = T.view();
     var tiles = T.all(ctx.root, '.dr-tile');
-    if (v.draw.stage === 'ready') return tiles.length ? '引く前に札がある' : { ok: true, detail: '引く前' };
     if (playing(ctx)) return tileLeak(ctx) || { ok: true, detail: '演出の途中（開いた札 ' + T.all(ctx.root, '.dr-tile:not(.wait)').length + '）' };
-    if (tiles.length !== v.tiles.length) return tiles.length + '枚（view は ' + v.tiles.length + '）';
+    if (tiles.length !== 3) return tiles.length + '枚';
     var open = v.tiles.map(function (t) { return t.id; });
     var main = ctx.root.querySelector('.dr-main');
     var bad = first(v.pool, function (g) { return poolProblem(ctx.root.querySelector('.pool-' + g.key), g, open, false); });
@@ -928,9 +963,10 @@
     var hidden = !tiles.every(T.inView) || !T.inView(main.lastElementChild);
     main.scrollTop = was;
     if (hidden) return '一覧を送ると3枚が隠れるか、一覧の終わりまで送れない';
+    if (v.draw.stage === 'ready') return first(tiles, function (n, i) { return n.className !== 'dr-tile wait' ? (i + 1) + '枚目が薄い色でない' : same('引く前の札', n.textContent, ['演出？', '演出？', '特別ゲスト？'][i]); }) || goalProblem(ctx, v.lineup.forecast) || { ok: true, detail: '引く前' };
     return first(v.tiles, function (t, i) {
-      return luckProblem(tiles[i], t) || same('名前', text(tiles[i], '.dr-tile-name'), t.name) || same('効き目', text(tiles[i], '.dr-tile-text'), t.text) || same('珍しさ', text(tiles[i], '.dr-bd'), t.rarity);
-    }) || same('見込み', text(ctx.root, '[data-forecast]'), ui.fmt.rating(v.lineup.forecast.average)) || { ok: true, detail: v.tiles.map(function (t) { return t.name; }).join('・') };
+      return redoProblem(tiles[i], v) || luckProblem(tiles[i], t) || same('名前', text(tiles[i], '.dr-tile-name'), t.name) || same('効き目', text(tiles[i], '.dr-tile-text'), t.text) || same('珍しさ', text(tiles[i], '.dr-bd'), t.rarity);
+    }) || goalProblem(ctx, v.lineup.forecast) || { ok: true, detail: v.tiles.map(function (t) { return t.name; }).join('・') };
   }, { screen: 'stage' });
 
   // D-125 (3)：札の説明の文が、語の途中（ui.words の区切りの中）で折れない。全部の演出とゲストの文を、いまの幅の札に入れて測る
@@ -964,37 +1000,50 @@
     return bad || { ok: true, detail: (G.stages.length + G.guests.length) + 'つの文。いちばん長くて ' + max + '行' };
   }, { screen: 'stage' });
 
+  // 司会の12行の場所と高さ（送っていない位置で）
+  function hostPlace(ctx) {
+    var main = ctx.root.querySelector('.dr-main');
+    return T.all(main, '.dr-op').map(function (n) { var r = n.getBoundingClientRect(); return Math.round((r.top + main.scrollTop) * 2) + '/' + Math.round(r.height * 2); }).join(' ');
+  }
   // T-810：司会・3連・1枚の引き直しを、本物と同じ道で全部のこままで見る
-  ui.registerSelfTest('host：引いても引き直しても、カットインまで司会が分からない。カットインは珍しさによらず1回。押すとすぐ結果になる', function (ctx) {
+  ui.registerSelfTest('host：引いても引き直しても、光が一覧の上を走って当たりの行で止まり、それまで司会が分からない。行の場所は変わらない。カットインは SSR だけ。押すとすぐ結果になる', function (ctx) {
     return onCopy(ctx, function () {
       return withMotion(function (asked) {
         var P = ui.draw.play;
         var said = [];
         ui.show('host');
+        var place = hostPlace(ctx);
         for (var i = 0; i < 4; i++) {
           var b = ctx.root.querySelector(T.view().draw.stage === 'ready' ? '[data-draw]' : '[data-redraw]:not(:disabled)');
           if (!b) break;
           tapAfter(b, ui.notice.tapGuardMs);
           if (!P.on() || !playing(ctx)) return '押しても演出が出ない';
           asked.length = 0;
-          var name = T.view().tiles[0].name;
+          var h = T.view().tiles[0];
           var ms = ui.motion.log[0].ms;
           var cut = null;
-          for (var t = 0; t < ms; t += 40) {
+          var lit = [];
+          for (var t = 0; t <= ms; t += 20) {
             P.seek(t);
             var bad = tileLeak(ctx);
             if (bad) return t + 'ms：' + bad;
+            if (hostPlace(ctx) !== place) return t + 'ms：行の場所か高さが変わった';
+            var n = ctx.root.querySelector('.dr-op.lit');
             var c = ctx.root.querySelector('.dr-cut');
-            if (c && c.textContent.indexOf(name) < 0) return 'カットインに名前がない';
-            if (c && luckProblem(c, T.view().tiles[0])) return 'カットイン：' + luckProblem(c, T.view().tiles[0]);
+            if (!n || !T.inView(n)) return t + 'ms：光っている行が見えない';
+            if (lit[lit.length - 1] !== n.getAttribute('data-pool')) lit.push(n.getAttribute('data-pool'));
+            if (c && (c.textContent.indexOf(h.name) < 0 || luckProblem(c, h))) return 'カットインが違う';
             if (c && cut === null) cut = t;
           }
-          if (cut === null) return 'カットインが出ない';
-          if (ms > 5000) return '長すぎる（' + ms + 'ms）';
-          var n = asked.length;
-          tapAfter(ctx.root.querySelector('.dr-cut'), ui.notice.tapGuardMs);
-          if (P.on() || playing(ctx) || text(ctx.root, '.dr-op.hit strong') !== name) return '押しても結果にならない';
-          if (asked.length !== n) return 'カットインのあとに、もう1回音が鳴る';
+          if (lit.length < 20) return '光が走っていない（' + lit.length + '行）';
+          if (lit[lit.length - 1] !== h.id) return '光が当たりの行で止まらない';
+          if ((cut !== null) !== (h.rarity === 'SSR')) return h.rarity + ' のカットインが' + (cut === null ? '出ない' : '出る');
+          if (ms > 4000) return '長すぎる（' + ms + 'ms）';
+          var heard = asked.filter(function (x) { return x === 'stop'; }).length;
+          tapAfter(cut === null ? ctx.root.querySelector('.dr-op') : ctx.root.querySelector('.dr-cut'), ui.notice.tapGuardMs);
+          if (P.on() || playing(ctx) || text(ctx.root, '.dr-op.hit strong') !== h.name) return '押しても結果にならない';
+          if (heard + (cut === null ? 1 : 0) !== asked.filter(function (x) { return x === 'stop'; }).length || (cut !== null) !== !!heard) return '止まった音が1回でない';
+          if (hostPlace(ctx) !== place) return '終わったら、行の場所か高さが変わった';
           said.push((ms / 1000).toFixed(1) + '秒');
         }
         return { ok: true, detail: said.join('・') || '券がない' };
@@ -1011,14 +1060,16 @@
         var html = function (at) { return T.all(ctx.root, '.dr-tile').filter(function (n) { return n.getAttribute('data-at') !== at; }).map(function (n) { return n.innerHTML; }).join('|'); };
         ui.show('stage');
         if (T.view().draw.stage === 'ready') {
+          var fore0 = text(ctx.root, '[data-forecast]');
+          var ready3 = tops();
           tapAfter(foot(ctx).querySelector('[data-draw]'), ui.notice.tapGuardMs);
           if (!P.on() || !playing(ctx)) return '押しても演出が出ない';
           var order = [];
           var ms = ui.motion.log[0].ms;
-          var place3 = null;
+          var place3 = ready3; // 引く前と同じ所
           for (var k = 0; k < ms; k += 40) {
             P.seek(k);
-            var bad3 = tileLeak(ctx);
+            var bad3 = tileLeak(ctx, fore0);
             if (bad3) return k + 'ms：' + bad3;
             T.all(ctx.root, '.dr-tile:not(.wait)').forEach(function (n) {
               var opened = n.getAttribute('data-at');
@@ -1131,17 +1182,119 @@
   });
 
   // T-819：390×664（実機のブラウザの帯がある高さ）でも、大トリまでの8行が送らずに全部見える（ユーザーの指定：リストで1画面）
-  ui.registerSelfTest('cast：幅375・高さ660以上では、8行が送らずに全部見える', function (ctx) {
+  ui.registerSelfTest('cast：幅375・高さ660以上では、8行が（引く前もあとも）送らずに全部見える', function (ctx) {
     var box = ctx.root.querySelector('.dr-main');
-    if (!box.classList.contains('list') || ui.viewBox().height < 660 || window.innerWidth < 375) return { ok: true, detail: '見ない大きさ・引く前' };
+    if (ui.viewBox().height < 660 || window.innerWidth < 375) return { ok: true, detail: '見ない大きさ' };
     var over = box.scrollHeight - box.clientHeight;
     var rows = T.all(ctx.root, '.dr-row');
     var b = box.getBoundingClientRect();
     if (over > 0 || !rows.every(function (n) { var r = n.getBoundingClientRect(); return r.top >= b.top && r.bottom <= b.bottom; })) return over + 'px 入りきらない';
     var cut = first(rows, function (n) {
       var r = n.getBoundingClientRect();
-      return first(T.all(n, '.dr-pos, .dr-name, .dr-ab, [data-power], .dr-re'), function (x) { var q = x.getBoundingClientRect(); return q.top < r.top + 0.5 || q.bottom > r.bottom - 0.5 ? (Number(n.getAttribute('data-at')) + 1) + '行目の ' + x.className + ' が行からはみ出す' : null; });
+      return first(T.all(n, '.dr-pos, .dr-name, .dr-ab, .dr-grade, [data-power], .dr-re'), function (x) { var q = x.getBoundingClientRect(); return q.top < r.top + 0.5 || q.bottom > r.bottom - 0.5 ? (Number(n.getAttribute('data-at')) + 1) + '行目の ' + x.className + ' が行からはみ出す' : null; });
     });
     return cut || { ok: true, detail: '1行 ' + Math.round(rows[0].getBoundingClientRect().height) + 'px・残り ' + Math.round(b.bottom - rows[7].getBoundingClientRect().bottom) + 'px' };
+  }, { screen: 'cast' });
+
+  // ---- T-822（企画書17.9） ----
+  function lum(css) {
+    var c = String(css).match(/[\d.]+/g).slice(0, 3).map(function (x) { x = Number(x) / 255; return x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4); });
+    return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+  }
+  // 字の色と、いちばん近い地の色の比（grayscale の顔は見ない）
+  function contrastOf(n) {
+    var box = n;
+    while (box && /rgba\(.*, 0\)|transparent/.test(getComputedStyle(box).backgroundColor)) box = box.parentElement;
+    var a = lum(getComputedStyle(n).color);
+    var b = lum(getComputedStyle(box).backgroundColor);
+    return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+  }
+  var DIM = '.dr-op.dim, .dr-row.wait, .dr-tile.wait';
+  SCREENS.forEach(function (screen) {
+    ui.registerSelfTest(screen + '：引く前は、一覧の行・札がどれも同じ薄い色（字は 4.5:1 以上で読める）。引いたあとは、当たった所だけが元の色になる', function (ctx) {
+      return onCopy(ctx, function () {
+        ui.singerInfo.close();
+        ui.singerInfo.endGuard();
+        ui.show(screen);
+        var v = T.view();
+        var min = 99;
+        var look = function () {
+          var list = T.all(ctx.root, '.dr-op, .dr-row, .dr-tile');
+          var dim = T.all(ctx.root, DIM);
+          var bg = dim.map(function (n) { return getComputedStyle(n).backgroundColor; });
+          if (first(bg, function (x) { return x !== bg[0] ? '違う' : null; })) return '薄い色が、行によって違う';
+          var bad = first(dim, function (n) {
+            return first(T.all(n, 'strong, b, .dr-bd, .dr-op-job, .dr-op-text, .dr-op-chance, .dr-note, .dr-tile-kind, .dr-q, .dr-air'), function (x) {
+              var k = contrastOf(x);
+              min = Math.min(min, k);
+              return k < 4.5 ? '「' + x.textContent + '」の字が薄すぎる（' + k.toFixed(1) + '）' : null;
+            });
+          });
+          if (bad) return bad;
+          var bright = list.filter(function (n) { return dim.indexOf(n) < 0; });
+          var want = T.view().draw.stage === 'ready' ? 0 : { cast: 8, stage: 3 }[screen] || 1;
+          if (bright.length !== want) return '元の色の行・札が ' + bright.length + '（' + want + 'のはず）';
+          return first(bright, function (n) { return getComputedStyle(n).backgroundColor === (bg[0] || '') ? '決まった所が薄いまま' : null; });
+        };
+        var bad = look();
+        if (bad) return bad;
+        if (v.draw.stage === 'ready') {
+          if (ctx.root.querySelector('.dr-verdict, .dr-luck, .hit, [aria-current="true"]')) return '引く前に、当たりの印がある';
+          ui.run(ui.findAction('draw'));
+          bad = look();
+          if (bad) return bad;
+        }
+        return { ok: true, detail: '字の比はいちばん低くて ' + (min === 99 ? '（薄い所なし）' : min.toFixed(1)) };
+      });
+    }, { screen: screen });
+  });
+
+  // 記号の評価は、どの画面・シートにも残っていない（字も、読み上げの字も）
+  var MARKS = /[◎○△]/;
+  function markProblem(root, where) {
+    return first([root].concat(T.all(root, '[aria-label]')), function (n) {
+      var t = n === root ? root.textContent : n.getAttribute('aria-label');
+      return MARKS.test(t) ? where + 'に記号「' + t.match(MARKS)[0] + '」がある' : null;
+    });
+  }
+  SCREENS.forEach(function (screen) {
+    ui.registerSelfTest(screen + '：◎○△ の記号が、画面にもシート（出る確率・ポジションの見方）にもない', function (ctx) {
+      return onCopy(ctx, function () {
+        ui.singerInfo.close();
+        ui.singerInfo.endGuard();
+        if (T.view().draw.stage === 'ready') ui.act(ui.findAction('draw'));
+        ui.show(screen);
+        return markProblem(ctx.root, '画面') || first(['odds', 'how'], function (name) {
+          var w = ui.singerInfo.open(name);
+          var bad = w && w.querySelector('[data-sheet]') ? markProblem(w, 'シート') : screen === 'cast' ? name + ' のシートが開かない' : null;
+          ui.singerInfo.close();
+          ui.singerInfo.endGuard();
+          return bad;
+        }) || { ok: true, detail: '画面とシート' };
+      });
+    }, { screen: screen });
+  });
+
+  // どの評価も、色だけでなく字で出て、地の色は4つとも違い、評価が高いのに「合わない」と読める記号などと2段にならない
+  ui.registerSelfTest('cast：行の評価は1行に1つの言葉で、行の中でいちばん大きい字。4つの評価は色も違い、字は 4.5:1 以上', function (ctx) {
+    var labels = Dopa.config.gacha.grades.map(function (g) { return g.label; });
+    var box = ui.el('div', { class: 'dr' }, Dopa.config.gacha.grades.map(ui.draw.grade));
+    box.style.cssText = 'position:absolute;visibility:hidden;height:auto';
+    ctx.root.appendChild(box);
+    try {
+      var colors = T.all(box, '.dr-grade').map(function (n) { return getComputedStyle(n).backgroundColor; });
+      if (colors.some(function (c, i) { return colors.indexOf(c) !== i; })) return '同じ色の評価がある（' + colors.join() + '）';
+      var bad = first(T.all(box, '.dr-grade'), function (n) { return contrastOf(n) < 4.5 ? n.textContent + ' の字が読みにくい（' + contrastOf(n).toFixed(1) + '）' : null; });
+      if (bad) return bad;
+    } finally {
+      box.remove();
+    }
+    return first(T.all(ctx.root, '.dr-row:not(.wait)'), function (row) {
+      var g = T.all(row, '.dr-grade');
+      if (g.length !== 1 || labels.indexOf(g[0].textContent) < 0) return '評価が1つでない';
+      var size = parseFloat(getComputedStyle(g[0]).fontSize);
+      if (T.all(row, '*').some(function (n) { return n !== g[0] && n.children.length === 0 && n.textContent && parseFloat(getComputedStyle(n).fontSize) >= size; })) return '評価より大きい字がある';
+      return g[0].scrollWidth > g[0].clientWidth + 1 ? '評価の字が切れる' : null;
+    }) || { ok: true, detail: labels.join('・') };
   }, { screen: 'cast' });
 })();

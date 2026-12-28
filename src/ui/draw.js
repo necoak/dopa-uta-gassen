@@ -13,15 +13,15 @@
 // - ui.draw.wheel(options, size, turn)：円の SVG（.dr-disc）。turn は円の向き（度。省けば 0）。size は直径（px）。
 //     当たりが上の印の下に来る向きは ui.draw.turnOf(options, lean)（lean は区切りの真ん中からのずれ。-0.5〜0.5）
 //     字が12px で入らない小さな円（WHEEL_NAMES_MIN より小さい）は、名前のかわりに番号を出す（一覧の色の四角にも同じ番号）
-// - ui.draw.options(options)：候補の一覧 .dr-opts。どの行にも珍しさの札と、珍しさの縁（.r-SSR など）。当たった行に .hit とひと言、ほかは .off（消さない）
-// - ui.draw.pool(group, skip)：司会・演出・特別ゲストの一覧 .dr-pool（view.pool の1組。行は .dr-op で、光り方・ひと言は候補の一覧と同じ。T-819）。
+// - ui.draw.options(options)：候補の一覧 .dr-opts。どの行にも珍しさの札。当たった行だけ元の色で光り（.hit。ひと言つき）、引く前と、ほかの行は薄い色（.dim。消さない。企画書17.9）
+// - ui.draw.pool(group, skip)：司会・演出・特別ゲストの一覧 .dr-pool（view.pool の1組。行は .dr-op で、薄い色・光り方・ひと言は候補の一覧と同じ。T-819）。
 //     司会は顔・肩書き・能力つき。skip は出さない id の並び（もう札で見せているもの。省ける）
-// - ui.draw.machine()：ガチャの機械の絵 .dr-mach　ui.draw.rates(group)：珍しさごとの出る確率の4つの箱
+// - ui.draw.goal(f, prior)：結論 .dr-goal「目標まで あと4.5%」「目標に届く見込み！」と、小さい見込みの行（f は view の lineup.forecast。prior は引き直す前の見込み。上がった・下がったを添える。T-822）
 // - ui.draw.oddsSheet(v)：「出る確率」のシート（ui.singerInfo.panel に 'odds' の名前で登録。開け閉めは歌手のシートと同じ）
 // - ui.draw.play：抽選の「演出中 → 終わり」の仕組み（T-808。下の「演出の仕組み」）　ui.draw.roll：ルーレットの回り方の式　ui.draw.land：止まった音と振動
 // - ui.draw.guard：二度押しの守り（D-122。下の「二度押しの守り」）
-// - ui.draw.flip：玉が順に開く演出（T-809。下の「玉のめくり」。歌手の8連・1行の引き直し。T-810 の司会・演出も同じもの）
-// - ui.draw.ball(key)：玉 .dr-ball　ui.draw.cutin(o)：画面いっぱいのカットイン .dr-cut
+// - ui.draw.sweep：光が一覧の上を走って、当たりの行で止まる演出（T-822。司会）　ui.draw.flip：場所が順に開く演出（歌手の8組・演出の3枚と、1つだけの引き直し）
+// - ui.draw.cutin(o)：画面いっぱいのカットイン .dr-cut（SSR だけ）
 // - ui.draw.positions(rows, onHow)：ポジションごとの合う人・合わない人　「ポジションの見方」のシートは 'how' の名前で登録
 (function () {
   'use strict';
@@ -29,7 +29,7 @@
   var ui = Dopa.ui;
   var el = ui.el;
 
-  // 円の区切りと一覧の四角の色（珍しさごと。玉・札と同じ色の仲間）。同じ珍しさは順に濃さを変え、隣り合っても境が消えない。SSR だけは虹
+  // 円の区切りと一覧の四角の色（珍しさごと。札と同じ色の仲間）。同じ珍しさは順に濃さを変え、隣り合っても境が消えない。SSR だけは虹
   var COLORS = { N: ['#75695f', '#978a7e', '#5d534c'], R: ['#2a68ad', '#4a8fd8', '#1f4d85'], SR: ['#d69a10', '#b27600', '#e8b53a'] };
   var RAINBOW = ['#ff7d88', '#ffb02e', '#e9d93a', '#4fd18b', '#6bb8ff', '#c493ff']; // draw.css の --rainbow と同じ並び
   var WHEEL_NAMES_MIN = 176; // これより小さい円は番号にする（px）
@@ -128,8 +128,7 @@
         kickAt = ms;
         if (ms - tickAt >= TICK_MIN_MS) {
           tickAt = ms;
-          ui.sound.cue('tick', { seconds: 0.01 }); // いちばん短い長さ ＝ カチッと1回
-          ui.vibe.tick();
+          click();
         }
       }
       box.style.setProperty('--kick', (-20 * Math.max(0, 1 - (ms - kickAt) / KICK_MS)).toFixed(1) + 'deg');
@@ -159,59 +158,70 @@
     },
   };
 
-  // ---- 玉のめくり（T-809。長さは見本 docs/mock/gacha-3.html に合わせた、画面だけの数。ミリ秒） ----
-  var TURN_MS = 660; // 機械が揺れる
-  var TURN_TICKS = 6;
-  var LINE_MS = 500; // 玉が並んでから、1つ目が揺れるまで
-  var SHAKE_MS = 180; // 開く前に揺れる
-  var UP_MS = 420; // 玉の色が上がってから開くまで（昇格）
-  var CUT_MS = { N: 1200, R: 1200, SR: 900, SSR: 1900 }; // カットイン。SR は何組も続くことがあるので短い
-  var HOLD_MS = 200; // 開いてから次の玉まで
-  var TAIL_MS = 500; // 最後の玉が開いてから、終わるまで
-  var UP_CHANCE = 0.35; // 1つ下の珍しさの色から始まる割合（R 以上の玉。飾り）
-  var ONE = { shake: 450, up: 380, cut: { SR: 1200, SSR: 1900 }, chance: 0.5 }; // 1つだけの引き直し（すぐ変わる）
-
-  // 玉の始めの色。1つ下から始まると、開く前に色が上がる。x（0〜1）は画面が決まった数から作る（描き直しても同じ）
-  function firstColor(key, x, chance) {
-    var i = Dopa.config.gacha.rarities.indexOf(key);
-    return i > 0 && x < chance ? Dopa.config.gacha.rarities[i - 1] : key;
+  // ---- 光が走る（T-822。司会の一覧。画面だけの数。ミリ秒） ----
+  var SWEEP_MS = 1800; // 走り始めてから止まるまで
+  var SWEEP_HOLD_MS = 100; // 止まってから、結果（SSR はカットイン）までの間
+  var SWEEP_POWER = 2.4; // 終わりの遅くなり方
+  var SWEEP_LAPS = 2.4; // 少なくとも、一覧をこれだけなぞる（下から上へも数える）
+  // n 行の一覧を、from 行目から上下に行き来して to 行目で止まる。at(ms)：その時刻に光っている行
+  function sweep(n, from, to) {
+    var lap = Math.max(1, (n - 1) * 2);
+    var row = function (k) { var x = k % lap; return x < n ? x : lap - x; };
+    var end = from + Math.ceil((n - 1) * SWEEP_LAPS);
+    while (row(end) !== to) end++;
+    return {
+      ms: SWEEP_MS + SWEEP_HOLD_MS,
+      at: function (ms) {
+        var left = 1 - Math.min(1, Math.max(0, ms / SWEEP_MS));
+        return row(from + Math.round((end - from) * (1 - Math.pow(left, SWEEP_POWER))));
+      },
+    };
   }
+  // 行が変わるたびに move(i) を呼び、カチカチ鳴らす frame。still：見本の静止画（音と振動を求めない）
+  function sweepFrame(r, move, still) {
+    var now = null;
+    var tickAt = -Infinity;
+    return function (ms) {
+      var i = r.at(ms);
+      if (i === now) return;
+      now = i;
+      move(i);
+      if (still || ms - tickAt < TICK_MIN_MS) return;
+      tickAt = ms;
+      click();
+    };
+  }
+  function click() {
+    ui.sound.cue('tick', { seconds: 0.01 }); // いちばん短い長さ ＝ カチッと1回
+    ui.vibe.tick();
+  }
+
+  // ---- 順に開く（T-809・T-822。歌手の8行・演出の3枚と、1つだけの引き直し。画面だけの数。ミリ秒） ----
+  var LINE_MS = 300; // 押してから、1つ目が光るまで
+  var SHAKE_MS = 200; // 開く前に光る
+  var CUT_MS = { SSR: 1900 }; // カットインは SSR だけ（企画書17.9 (2)）
+  var HOLD_MS = 220; // 開いてから次まで
+  var TAIL_MS = 400; // 最後が開いてから、終わるまで
+  var ONE = { shake: 450, cut: { SSR: 1900 } }; // 1つだけの引き直し（すぐ変わる）
+
   // 時刻の表を作る。o：
-  //   items … 開く順の [{ rarity, from（玉の始めの色）, cut（カットインの長さ。0 なら出さない）, shake（揺れる長さ。省けばふつうの長さ） }]
-  //   turn … 機械を回す所から始めるか　one … 1つだけの引き直し（ONE の長さ。開いたらすぐ終わり、結果の画面がその1つを見せる）
+  //   items … 開く順の [{ rarity, cut（カットインの長さ。0 なら出さない）, shake（光る長さ。省けばふつうの長さ） }]
+  //   one … 1つだけの引き直し（ONE の長さ。光ったらすぐ終わり、結果の画面がその1つを見せる）
   //   still … 見本の静止画（音と振動を求めない）
-  //   on … { line() 玉を並べる, shake(i), up(i) 色を上げる, cut(i) カットイン, open(i) 開く（カットインも消す） }
+  //   on … { shake(i) 光る, cut(i) カットイン, open(i) 開く（カットインも消す） }
   // 戻り { ms, frame, at: { shake, cut, open }（1つずつの時刻）, rest() }。ms・frame は ui.draw.play.start にそのまま渡す。
   //   rest() は、まだ音を鳴らしていないもののうち、いちばん強い珍しさ（途中で終えたときに ui.draw.land で鳴らす。なければ null）
   function flip(o) {
     var steps = [];
     var next = 0;
-    var t = 0;
+    var t = o.one ? 0 : LINE_MS;
     var at = { shake: [], cut: [], open: [] };
     var heard = o.items.map(function () { return false; });
-    var add = function (ms, fn, i) { steps.push({ at: ms, fn: fn, i: i }); };
-    // 見本の静止画（still）は、音も振動も求めない
-    var tick = function () {
-      if (o.still) return;
-      ui.sound.cue('tick', { seconds: 0.01 });
-      ui.vibe.tick();
-    };
-    if (o.turn) {
-      for (var k = 0; k < TURN_TICKS; k++) add((k * TURN_MS) / TURN_TICKS, tick);
-      t = TURN_MS;
-    }
-    if (o.on.line) {
-      add(t, o.on.line);
-      t += LINE_MS;
-    }
+    var add = function (ms, fn) { steps.push({ at: ms, fn: fn }); };
     o.items.forEach(function (x, i) {
       at.shake[i] = t;
-      add(t, function () { tick(); o.on.shake(i); });
+      add(t, function () { if (!o.still) click(); o.on.shake(i); });
       t += x.shake || (o.one ? ONE.shake : SHAKE_MS);
-      if (x.from !== x.rarity) {
-        add(t, function () { if (!o.still) ui.sound.cue('event'); o.on.up(i); });
-        t += o.one ? ONE.up : UP_MS;
-      }
       if (x.cut) {
         at.cut[i] = t;
         add(t, function () { heard[i] = true; if (!o.still) land(x.rarity); o.on.cut(i); });
@@ -239,9 +249,6 @@
       },
     };
   }
-  function ball(key) {
-    return el('span', { class: 'dr-ball r-' + key, 'data-ball': key, 'aria-hidden': 'true' });
-  }
   // o：{ rarity, luck（珍しさごとのひと言）, label（上の字）, name, sid（歌手の id。省ける）, face（顔の絵。省ける）, sub（下の行の並び。字か、ui.words で分けたもの）, lines（名前の分け方。省ける） }
   function cutin(o) {
     return el('div', { class: 'dr-cut r-' + o.rarity, 'data-cut': o.rarity, 'aria-hidden': 'true' }, [
@@ -262,35 +269,14 @@
     }));
   }
 
-  // ---- ポジション（合う人・合わない人） ----
-  function weightOf(key) {
-    return Dopa.config.gacha.positions.filter(function (p) { return p.key === key; })[0].weight;
+  // ---- ポジションと評価の見方 ----
+  // 評価4つの意味（言葉そのものは config.gacha.grades の label）
+  var GRADE_TEXT = { best: '引き直しても、まず上がらない', good: 'このままで十分', normal: '券に余裕があれば引き直す', weak: '引き直すと、もっといい人が出やすい' };
+  function grade(g) {
+    return el('strong', { class: 'dr-grade g-' + g.key, 'data-grade': g.key, 'data-nowrap': true, text: g.label });
   }
   function howButton(onHow) {
     return el('button', { type: 'button', class: 'dr-how', 'data-how': '1', 'aria-label': 'ポジションの見方', onclick: onHow }, [el('span', { text: 'ポジション' }), el('span', { text: 'の見方' })]);
-  }
-  function positions(rows, onHow) {
-    return el('section', { class: 'dr-posbox' }, [
-      el('div', { class: 'dr-posbox-head' }, [el('p', null, [el('strong', { text: '歌う順' }), 'で、合う人（◎）がちがう']), howButton(onHow)]),
-      el('ol', { 'aria-label': 'ポジションごとの、合う人と合わない人' }, rows.map(function (r) {
-        var w = weightOf(r.key);
-        return el('li', { 'data-position': r.key, 'data-nowrap': true }, [
-          el('b', { text: r.label }),
-          el('span', { class: 'good', text: r.good ? '◎' + r.good : r.note }),
-          el('span', { class: 'bad', text: r.bad ? '△' + r.bad : '' }),
-          w > 1 ? el('em', { text: w + '倍' }) : null,
-        ]);
-      })),
-    ]);
-  }
-  // 「2000年代が◎、」を、数字の途中でも印の前でも折らない：句（ui.phraseParts）のうち、印で始まるものは前の句とつなぐ
-  function markWords(text) {
-    var parts = ui.phraseParts(text).reduce(function (out, t) {
-      if (/^[◎○△]/.test(t) && out.length) out[out.length - 1] += t;
-      else out.push(t);
-      return out;
-    }, []);
-    return el('span', null, parts.map(function (t) { return el('span', { class: 'phrase', text: t }); }));
   }
   function howSheet(v) {
     if (!v.lineup) return null;
@@ -298,14 +284,18 @@
     return el('section', { class: 'sg-sheet dr-sheet', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'ポジションの見方', 'data-sheet': 'how' }, [
       el('h3', { class: 'sg-name', text: 'ポジションの見方' }),
       el('div', { class: 'scroll sg-body' }, [
-        el('p', null, ui.phrases('歌う順番ごとに、向いている歌手がちがう。向きで、その歌手の力が変わる。')),
-        el('ul', { class: 'dr-how-fit' }, [['◎', '最高', 2], ['○', 'ふつう', 1], ['△', '苦手', 0]].map(function (x) {
-          return el('li', { class: 'f-' + x[2] }, [el('b', { text: x[0] + ' ' + x[1] }), el('span', { text: '力が' + fit[x[2]] + '倍' })]);
+        el('h4', { 'data-nowrap': true, text: '行の評価' }),
+        el('ul', { class: 'dr-how-grade' }, Dopa.config.gacha.grades.map(function (g) {
+          return el('li', { 'data-how-grade': g.key }, [grade(g), el('span', null, ui.phrases(GRADE_TEXT[g.key]))]);
+        })),
+        el('p', null, ui.phrases('珍しさ・合うかどうか・能力・企画を、全部入れた評価。下の小さい数字は、その歌手が歌っている時間に足される視聴率。')),
+        el('h4', { 'data-nowrap': true, text: '場所ごとに合う人' }),
+        el('ul', { class: 'dr-how-fit' }, [['合う', 2], ['どちらでもない', 1], ['合わない', 0]].map(function (x) {
+          return el('li', { class: 'f-' + x[1] }, [el('b', { 'data-nowrap': true, text: x[0] }), el('span', { text: '力が' + fit[x[1]] + '倍' })]);
         })),
         el('ol', { class: 'dr-how-list' }, Dopa.lineup.positionViews().map(function (p) {
-          return el('li', { 'data-how-position': p.key }, [el('b', { 'data-nowrap': true, text: p.label }), markWords(p.text)]);
+          return el('li', { 'data-how-position': p.key }, [el('b', { 'data-nowrap': true, text: p.label }), el('span', null, ui.phrases(p.text))]);
         })),
-        el('p', null, ui.phrases('行の右の数字は、その歌手が歌っている時間に足される視聴率。')),
       ]),
       el('div', { class: 'actions sg-foot' }, [
         el('button', { type: 'button', class: 'primary sg-close', 'data-primary': true, 'data-close': '1', text: '閉じる', onclick: ui.singerInfo.closeByTap }),
@@ -382,13 +372,15 @@
     return box;
   }
 
-  // hit が付くのは、止まったあとの view だけ（回っているあいだは画面が hit を伏せて渡す）。ひと言はその行にだけ出す
+  // 引く前と、当たらなかった行は薄い色（.dim）。hit が付くのは、止まったあとの view だけ（回っているあいだは画面が hit を伏せて渡す）で、ひと言はその行にだけ出す
+  function opClass(x) {
+    return 'dr-op r-' + x.rarity + (x.hit ? ' hit' : ' dim');
+  }
   function optionList(options) {
-    var done = options.some(function (x) { return x.hit; });
     var nth = shades(options);
     return el('ol', { class: 'dr-opts', 'aria-label': '候補' }, options.map(function (x, i) {
       var color = colorOf(x, nth[i]);
-      return el('li', { class: opClass(x, done), 'data-option': x.id, 'aria-current': x.hit ? 'true' : null }, [
+      return el('li', { class: opClass(x), 'data-option': x.id, 'aria-current': x.hit ? 'true' : null }, [
         x.hit ? luck(x) : null,
         el('span', { class: 'dr-sw' + (color ? '' : ' rainbow'), style: color ? 'background:' + color : null, 'aria-hidden': 'true', text: String(i + 1) }),
         el('span', { class: 'dr-op-name', 'data-nowrap': true }, [
@@ -401,32 +393,40 @@
       ]);
     }));
   }
-
-  function opClass(x, done) {
-    return 'dr-op r-' + x.rarity + (x.hit ? ' hit' : done ? ' off' : '');
-  }
+  // 司会の行のひと言は、名前の行の右の端に置く（行の高さは、引く前と同じ）
   function poolList(group, skip) {
     var items = group.items.filter(function (x) { return !skip || skip.indexOf(x.id) < 0; });
-    var done = items.some(function (x) { return x.hit; });
     return el('ol', { class: 'dr-opts dr-pool pool-' + group.key, 'aria-label': group.label + 'の一覧' }, items.map(function (x) {
-      return el('li', { class: opClass(x, done), 'data-pool': x.id, 'aria-current': x.hit ? 'true' : null }, x.face
+      return el('li', { class: opClass(x), 'data-pool': x.id, 'aria-current': x.hit ? 'true' : null }, x.face
         ? [
-          x.hit ? luck(x) : null,
           ui.singerFace({ genre: x.color, face: x.face }, { size: 'm' }),
           el('span', { class: 'dr-op-name', 'data-nowrap': true }, [rarity(x.rarity), el('strong', { text: x.name }), el('span', { class: 'dr-op-job', text: x.job })]),
+          x.hit ? luck(x) : null,
           el('span', { class: 'dr-op-text fitn' }, [el('span', { class: 'fitn-in' }, [x.ability ? el('b', { text: x.ability }) : null, el('span', { text: x.text })])]),
         ]
         : [rarity(x.rarity), el('span', { class: 'dr-op-line' }, [el('strong', { 'data-nowrap': true, text: x.name }), el('span', { class: 'dr-op-text' }, ui.words(x.text))])]);
     }));
   }
 
-  // カプセルの並び（絵だけ。確率とは関係ない）
-  var BALLS = ['N', 'R', 'N', 'SR', 'R', 'N', 'SSR', 'R', 'N', 'SR', 'R', 'N'];
-  function machine() {
-    return el('span', { class: 'dr-mach-in', 'aria-hidden': 'true' }, [
-      el('span', { class: 'dr-dome' }, BALLS.map(ball)),
-      el('span', { class: 'dr-base' }, [el('strong', { text: 'ガチャ' }), el('span', { text: '押して引く' })]),
-    ]);
+  // ---- 結論（企画書17.9 (7)） ----
+  function delta(points) {
+    var way = points.charAt(0) === '+' ? 'up' : points.charAt(0) === '−' ? 'down' : 'same';
+    return el('span', { class: 'dr-delta ' + way, 'data-delta': way, 'data-nowrap': true, 'aria-label': '引き直す前より ' + points, text: (way === 'up' ? '▲' : way === 'down' ? '▼' : '') + points });
+  }
+  // f：view の lineup.forecast。null なら（演出中で、前の数もない）場所だけあける。side：見込みの行の続きに置くもの
+  function goal(f, prior, side) {
+    if (!f) return [el('p', { class: 'dr-goal', 'aria-hidden': 'true', text: '\u00a0' }), el('p', { class: 'dr-fore', 'aria-hidden': 'true', text: '\u00a0' })];
+    return [
+      el('p', { class: 'dr-goal' + (f.reach ? ' reach' : ''), 'data-goal': f.reach ? 'reach' : 'left', 'data-nowrap': true }, [
+        f.reach ? el('strong', { text: '目標に届く見込み！' }) : el('span', null, ['目標まで あと', el('strong', { text: ui.fmt.rating(f.left) })]),
+        prior ? delta(ui.fmt.points(f.average - prior.average)) : null,
+      ]),
+      el('p', { class: 'dr-fore', 'data-nowrap': true }, [
+        el('span', null, ['見込み ', el('b', { 'data-forecast': '1', text: ui.fmt.rating(f.average) })]),
+        f.stageMean !== null ? el('span', { 'data-mean': '1', text: '（演出の平均こみ）' }) : null,
+        side || null,
+      ]),
+    ];
   }
 
   // 強い順（config の rarities は弱い順）
@@ -538,17 +538,15 @@
     play: { can: canPlay, start: startPlay, stop: function () { return finishPlay(true, false); }, cancel: cancelPlay, on: function () { return !!playing; }, seek: function (ms) { if (playing) playing.frame(ms); } },
     guard: guard,
     flip: flip,
-    firstColor: firstColor,
-    upChance: { many: UP_CHANCE, one: ONE.chance },
+    sweep: sweep,
+    sweepFrame: sweepFrame,
     cutMs: { many: CUT_MS, one: ONE.cut },
-    ball: ball,
     cutin: cutin,
     nameBox: nameBox,
-    positions: positions,
     howButton: howButton,
+    grade: grade,
+    goal: goal,
     options: optionList,
     pool: poolList,
-    machine: machine,
-    rates: rates,
   };
 })();
