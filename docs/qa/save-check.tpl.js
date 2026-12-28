@@ -19,7 +19,7 @@
 //
 // 確かめること（完了条件 7 の m1〜m8 と 11 の m9。ほかに a1〜a4）：
 //   m1  保存なしで「はじめる」→ 保存に run（1年目・day 0・state と JSON で同じ）。最高記録は変わらない（なし／あり の両方）。「続きから」はない
-//   m2  1年目の途中（予算会議・本番）で開き直す → 「続きから」（1年目の4月から）→ 押す → year、state が保存の run と JSON で同じ、自動で進む、知らせなし。
+//   m2  1年目の途中（年表の途中・本番）で開き直す → 「続きから」（1年目の4月から）→ 押す → year、state が保存の run と JSON で同じ、自動で進む、知らせなし。
 //       同じ選び方で2年目の始めまで進めた state が、開き直さなかったときと JSON で同じ（乱数の状態も保存に入っている）
 //   m3  年の途中では保存を書き替えない（毎回の画面で、保存の run は「いまの年の4月1日」のまま）。結果の「次の年へ」のあとだけ 2年目の4月1日に替わる
 //   m4  ending に着いた直後（「タイトルへ」を押す前）に、最高記録が合わさり run が null。「タイトルへ」では保存が変わらない。開き直すと続きからがなく最高記録が出る
@@ -35,10 +35,11 @@
 //       「はじめる」（読める run があれば「続きから」）で結果まで遊べ、正しい形（format 2・broken でない）で書き直される
 //   m7  localStorage が例外を投げる・ない・null・書けない（満杯）・読めない・遊んでいる最中に書けなくなる → タイトルから ending・「タイトルへ」まで例外なく遊べる
 //   m8  ?seed=・?screen=・?preset=・?selftest で開いた親ページは、保存に続きがあっても読まず（loadRun・loadBest が null、「続きから」が出ない）、書かない（saveRun・saveEnd・clearRun が false）
-//   m9  resume を通るが遊ぶと落ちる run（money.adjust が文字列、offers が {}、counts.spins がない…）→ 「続きから」→ 落ちたところでタイトルに戻り、
+//   m9  遊ぶと落ちるプレイ → 「続きから」を押し、本物のボタンとタイマーで進める → 落ちたところでタイトルに戻り、
 //       保存の run が null・最高記録は残る・「続きから」が出ない・「はじめる」で遊べる・例外と console.error が0件
-//       （回217・T-409：money.adjust が文字列・offers が {}・counts.spins がない など入れ子の形の壊れ6通りは、`resume` の入口が null にする（式は「resume が null にした」で合格）。
-//        resume を通って画面の守り（D-052 (1)）まで届くのは history に null・guest が {} の2通りだけ。この2通りが守りの動きを見張る）
+//       前半：壊れた run（history・feed・relations の null、air・counts.steps、歌手の id・genre、farewells）は resume が null にする（「続きから」が出ない）。
+//       後半（T-815・D-135 (1)）：読めるが遊ぶと落ちる保存は H-081 の検査でなくなったので、正しい run の「続きから」のあと、エンジンが遊びの途中で例外を投げる（a2 と同じ形）。
+//       例外を投げる所は、年の進行（タイマー）・抽選のボタン・本番（タイマー）・「次の年へ」（前は farewells がここで落ちた）の apply と、描く途中の view
 //   m12 （回220・T-410）描いたあとにエンジンの外から state を壊す（view だけが落ちる）と、year の tick・show の tickShow の最初の view の try/catch が、知らせを出さずタイトルに戻す（例外0）
 //   a1  年をまたいだ知らせ（引退・デビュー）がある年の4月1日から「続きから」で開くと、知らせは出ず、止まらず進む
 //   a2  壊れた続きの守りは、保存してよい起動だけで効く：親ページ（?screen= などの確かめる起動）では ui.act がエンジンの例外をそのまま出し、
@@ -65,8 +66,9 @@
   const KEY = Dopa.config.storage.key;
   const S = Dopa.save; const E = Dopa.engine;
   const BEST = { years: 4, bestRating: 30.5, rivalWins: 1, legendCount: 0 };
-  // 勇退を選べる年まで続く seed（m4・m11 が順に試して、最初に勇退できたもので確かめる）。このシードは『おまかせ・先頭のテーマと司会・スポンサー2社』の最少の通しで
-  // 在任4年以上＋目標に届いた年に着くもの。エンジンの規則・数値（顔ぶれ・出場の数など）が変わると勇退できなくなるので、そのたびに探し直す（探し方：docs/qa/log.md の T-617 の途中の確かめと T-602 の途中の確かめ。T-617 の回309-5 で 4・33・39→344・529・999→302・621・7310 に替えた。回409 で育成スピンを外して乱数の通り道が変わり 302・621・7310→17・654・1091 に替えた。回418（T-703。声がけ会議で乱数の通り道が変わり 17・654・1091 では勇退を選べなくなった）で 6・43・75 に替えた。回448（T-707。指名の歌手とスポンサーの縛り）で 6・43・75 では勇退を選べなくなり 2・18・19 に替えた。回527（T-724。毎年ちがう企画会議の値）で 8・10・16 に替えた（候補は node docs/qa/find-seeds.mjs --find）。回562-1（T-739。歌手選びを1年の4回に分けた値合わせ）で 8・10・16 は勇退を選べなくなり（3〜4年で終わる）4・13・15 に替えた。以前の探し方：この式の「m1」より前の道具（boot・play）に、seed を1から順に勇退のボタンが出るまで回す数行を足して shot の --eval で回す。約15秒）
+  // 勇退を選べる年まで続く seed（m4・m11 が順に試して、最初に勇退できたもので確かめる）。このシードは先頭の操作だけで進め、本番のたびに目標を 10% に下げた足場（f.__easy。下の endRun・play）の通しで
+  // 在任4年以上＋目標に届いた年に着くもの。T-804（M8）：ふつうの目標では抽選がまだ本番につながらず2年目で更迭になるので、足場で下げる（T-806 で外せるか見直す）。
+  // 勇退できなくなったら、seed を1から順に勇退のボタンが出るまで回して探し直す（以前の値の歴史は git の履歴）
   const RETIRE_SEEDS = [4, 13, 15];
   const j = (x) => JSON.stringify(x);
 
@@ -171,29 +173,10 @@
   const stateOf = (f) => f.contentWindow.Dopa.ui.app.state;
 
   // 1つの画面で本物のボタンを1つ押す（play と autopilot が共通で使う）。押せたら true。year と show は呼び出し側が決める
-  // 回198（T-404）：iframe は still でないので、offer（おまかせ・打診）もリールが回る（前は育成スピンも。16.1 でなくなった）。回っているあいだは主ボタンが「止める」
-  //   （offer は data-mode="spin" で [data-auto] がない）で、下の最後の else-if（主ボタンが押せれば押す）が「止める」を押す。play の同期の道ではリールが回り始めた直後に
-  //   止め、autopilot は本物のタイマー（5ms）で止まるのを待たずに止める。どちらも state は止めずに待った道と同じ（FX1）なので、保存の確かめ（m2〜m5）は前のまま合格する。
-  //   「止める」を押す数はここでは数えない（タップの数は min-play・resume-play が見る）。
-  //   回506b（16.8）：出演交渉（booking）もスロットが回る（回っているあいだの主ボタンは「結果を全部見る」、打診は「返事を全部見る」）。同じ最後の else-if が押して飛ばし、
-  //   そのあとの知らせだけの画面も主ボタン「先へ進む」で進む。打診は「おまかせで残りを埋める」（data-auto）で、歌手の一覧はなくなった（[data-back] もない）。
+  // T-804：M8 の流れ（year → show → result → ending）。抽選の画面（T-807 から）は主ボタンを押せば進む
   function clickStep(f, sc) {
     const primary = () => qs(f, '[data-primary]');
-    if (sc === 'plan') {
-      if (!qs(f, '[data-theme][aria-pressed="true"]')) qsa(f, '[data-theme]:not([disabled])')[0].click();
-      else if (!qs(f, '[data-host][aria-pressed="true"]')) qsa(f, '[data-host]:not([disabled])')[0].click();
-      else primary().click();
-    } else if (sc === 'sponsor') {
-      // スポンサーを2社選ぶ（0社だと news の画面に着かず、2年目以降も続くとは限らない。勇退を選べる年まで進めるため）
-      const want = f.__spon === undefined ? 2 : f.__spon;
-      if (qsa(f, '[data-sponsor][aria-pressed="true"]').length < want && qs(f, '[data-sponsor]:not([disabled]):not([aria-pressed="true"])')) qs(f, '[data-sponsor]:not([disabled]):not([aria-pressed="true"])').click();
-      else primary().click();
-    } else if (sc === 'offer') {
-      const a = qs(f, '[data-auto]');
-      if (a && !a.disabled) a.click(); else if (primary() && !primary().disabled) primary().click(); else return false;
-    } else if (sc === 'cut') {
-      if (primary().disabled) qsa(f, '[data-cut]:not([disabled])')[0].click(); else primary().click();
-    } else if (sc === 'result' && qs(f, '.rs-retire') && f.__retire) {
+    if (sc === 'result' && qs(f, '.rs-retire') && f.__retire) {
       qs(f, '.rs-retire').click(); qs(f, '.rs-retire').click();
     } else if (primary() && !primary().disabled) primary().click();
     else return false;
@@ -210,7 +193,7 @@
       if (hook) hook(sc, st);
       if (stop && stop(sc, st)) return sc;
       if (sc === 'year') { ui.newYearNotice.clear(); ui.act(We.actions(st)[0]); ui.route(); }
-      else if (sc === 'show') { if (We.view(st).show.done) qs(f, '[data-primary]').click(); else ui.run(ui.findAction('perform')); }
+      else if (sc === 'show') { if (f.__easy && st.target !== 10) ui.app.state = Object.assign({}, st, { target: 10 }); if (We.view(ui.app.state).show.done) qs(f, '[data-primary]').click(); else ui.run(ui.findAction('perform')); }
       else if (!clickStep(f, sc)) throw new Error('押せない ' + sc);
     }
     return 'cap';
@@ -274,7 +257,7 @@
     f.remove();
 
     // ===== m2・m3：1年目の途中で開き直す。年の途中は保存を書き替えない =====
-    const viol = []; let midBudget = null; let midShow = null; let year2Direct = null; let seenYear2Raw = null;
+    const viol = []; let midYear = null; let midShow = null; let year2Direct = null; let seenYear2Raw = null;
     // 1年目の始めから2年目の始めまで play で進める。毎回の画面で、保存の run が「いまの年の4月1日」のままであること
     f = await boot(null);
     f.contentWindow.Dopa.ui.startSeed = 11;
@@ -285,7 +268,7 @@
       if (st.phase !== 'ending') {
         if (!sv || !sv.run || sv.run.year !== st.year || sv.run.day !== 0) viol.push(sc + ' 年' + st.year + ' 日' + st.day + ' の保存 run は ' + (sv && sv.run ? sv.run.year + '年 day' + sv.run.day : '(なし)'));
       }
-      if (sc === 'budget' && !midBudget) midBudget = raw();
+      if (sc === 'year' && st.day > 0 && !midYear) midYear = raw();
       if (sc === 'show' && !midShow) midShow = raw();
     });
     year2Direct = j(stateOf(f));
@@ -297,7 +280,7 @@
     if (seenYear2Raw && j(seenYear2Raw.best) !== 'null') fail('m3 最高記録が増えた');
     f.remove();
     // 途中の保存で開き直す
-    for (const [label, mid] of [['予算会議', midBudget], ['本番', midShow]]) {
+    for (const [label, mid] of [['年表の途中', midYear], ['本番', midShow]]) {
       f = await boot(mid);
       const ry = qs(f, '.resume-year');
       if (!hasResume(f) || !ry || ry.textContent !== '1年目の4月から') { fail('m2 ' + label + 'で閉じて開き直すと「続きから」（1年目の4月から）が出ない ' + (ry && ry.textContent)); f.remove(); continue; }
@@ -334,7 +317,7 @@
     const PREV = { years: 1, bestRating: 99.5, rivalWins: 0, legendCount: 7 };
     async function endCheck(label, seed, wantRetire, prevBest) {
       const f2 = await boot(prevBest ? S.serialize({ best: prevBest, run: null }) : null);
-      f2.__retire = wantRetire;
+      f2.__retire = wantRetire; f2.__easy = wantRetire;
       f2.contentWindow.Dopa.ui.startSeed = seed;
       qs(f2, '[data-primary]').click();
       let retired = false;
@@ -420,7 +403,8 @@
       ['format 1（見本の形）', JSON.stringify({ format: 1, records: [{ years: 3 }] }), false, false],
       ['format が文字列の "2"', JSON.stringify({ format: '2', best: BEST, run: good }), false, false],
       ['run の v が 0', withRun(mod((r) => { r.v = 0; })), false, true],
-      ['run の v が 2', withRun(mod((r) => { r.v = 2; })), false, true],
+      ['run の v が 1（版1）', withRun(mod((r) => { r.v = 1; })), false, true],
+      ['run の v が 3', withRun(mod((r) => { r.v = 3; })), false, true],
       ['run の phase が show', withRun(mod((r) => { r.phase = 'show'; })), false, true],
       ['run の day が 1', withRun(mod((r) => { r.day = 1; })), false, true],
       ['run の finished が true', withRun(mod((r) => { r.finished = true; })), false, true],
@@ -508,28 +492,38 @@
     } // ---- 前半ここまで ----
 
     if (part('2')) { // ---- 後半（m9〜m12・a1〜a3） ----
-    // ===== m9：resume を通るが遊ぶと落ちる run =====
-    // 作り方：create の run を壊す。resume が null にするなら「続きから」が出ない（それも合格。守りの手前で止まる）。出るなら押して、落ちたらタイトルに戻る
+    // ===== m9：遊ぶと落ちるプレイを、画面の守りがタイトルに戻す =====
+    // 前半：create の run を壊したもの。resume が null にする（「続きから」が出ない。守りの手前で止まる）。もし resume が通すようになったら、押して落ちてタイトルに戻ることを見る
+    //       歌手の id・genre（H-081。T-815 で resume が読まなくなった）は、通ったら不合格（本番の曲が守りの外で例外になる）
     const base7 = S.toRun(E.create({ seed: 7 }));
     const mod7 = (fn) => { const r = JSON.parse(JSON.stringify(base7)); fn(r); return r; };
     const breaks = {
-      'money.adjust が文字列': mod7((r) => { r.money.adjust = 'x'; }),
-      'money.adjust が null': mod7((r) => { r.money.adjust = null; }),
-      'money が {}': mod7((r) => { r.money = {}; }),
-      'offers が {}': mod7((r) => { r.offers = {}; }),
-      'offers.holds が文字列': mod7((r) => { r.offers.holds = 'x'; }),
-      'counts.spins がない': mod7((r) => { delete r.counts.spins; }),
       'history に null': mod7((r) => { r.history = [null]; }),
-      'guest が {}': mod7((r) => { r.guest = {}; }),
+      'feed に null': mod7((r) => { r.feed = [null]; }),
+      'relations に null': mod7((r) => { r.relations = [null]; }),
+      'farewells に null': mod7((r) => { r.farewells = [null]; }),
+      'air が知らない値': mod7((r) => { r.air = { key: 'zzz' }; }),
+      'counts.steps が {}': mod7((r) => { r.counts.steps = {}; }),
+      '歌手の genre が知らないキー': mod7((r) => { for (const x of r.singers) x.genre = 'zzz'; }),
+      'singers[1].id がない': mod7((r) => { delete r.singers[1].id; }),
     };
-    const fell = [];
-    for (const k of Object.keys(breaks)) {
-      const rawB = JSON.stringify({ format: 2, best: BEST, run: breaks[k] });
-      f = await boot(rawB);
-      if (!hasResume(f)) { note('m9 ' + k + '：resume が null にした（「続きから」が出ない。守りの手前で止まる）'); f.remove(); continue; }
+    const MUST_NULL = ['farewells に null', '歌手の genre が知らないキー', 'singers[1].id がない'];
+    // 後半：読める run のまま、エンジンの call が when の所で例外を投げる
+    const faults = [
+      { name: 'apply が year で例外（年の進行のタイマー）', call: 'apply', when: (st) => st.phase === 'year' },
+      { name: 'apply が plan で例外（抽選のボタン）', call: 'apply', when: (st) => st.phase === 'plan' },
+      { name: 'apply が cast で例外（抽選のボタン）', call: 'apply', when: (st) => st.phase === 'cast' },
+      { name: 'apply が show で例外（本番のタイマー）', call: 'apply', when: (st) => st.phase === 'show' },
+      { name: 'apply が「次の年へ」で例外', call: 'apply', when: (st, a) => !!a && a.type === 'nextYear' },
+      { name: 'view が sponsor で例外（描く途中）', call: 'view', when: (st) => st.phase === 'sponsor' },
+      { name: 'view が result で例外（描く途中）', call: 'view', when: (st) => st.phase === 'result' },
+    ];
+    // 押して進め、タイトルに戻ったあとを確かめる（落ちた所の確かめは前半と後半で同じ）。undo は、差し込んだ例外を外す
+    const dropped = async (f, undo) => {
       qs(f, '[data-resume]').click();
       const ui = f.contentWindow.Dopa.ui;
       const p = await autopilot(f, null, 15000);
+      undo();
       const s9 = saved(); const ab = ui.app.abandoned;
       let bad = null;
       if (p !== 'title') bad = '落ちるのにタイトルに戻らない（' + p + '）';
@@ -546,11 +540,44 @@
         if (p2 !== 'result') bad = '「はじめる」で結果まで遊べない ' + p2;
         else if (errs(f).length) bad = '「はじめる」のあとの errs ' + errs(f).join('|');
       }
-      if (bad) fail('m9 ' + k + '：' + bad);
-      else { fell.push(k); note('m9 ' + k + '：続きから → 落ちてタイトルに戻る（abandoned「' + String(ab).slice(0, 50) + '」）、保存の run が null・最高記録は残る、「続きから」が出ない、「はじめる」で結果まで遊べる、例外・console.error 0'); }
+      return { bad, ab };
+    };
+    const okText = (ab) => '続きから → 落ちてタイトルに戻る（abandoned「' + String(ab).slice(0, 50) + '」）、保存の run が null・最高記録は残る、「続きから」が出ない、「はじめる」で結果まで遊べる、例外・console.error 0';
+    let nulled = 0;
+    for (const k of Object.keys(breaks)) {
+      const rawB = JSON.stringify({ format: 2, best: BEST, run: breaks[k] });
+      f = await boot(rawB);
+      if (!hasResume(f)) {
+        nulled++;
+        if (bestShown(f) !== wantBest(f, BEST)) fail('m9 ' + k + '：resume が null にしたとき最高記録が出ない ' + bestShown(f));
+        else note('m9 ' + k + '：resume が null にした（「続きから」が出ない。守りの手前で止まる。最高記録は出る）');
+        f.remove(); continue;
+      }
+      if (MUST_NULL.indexOf(k) >= 0) { fail('m9 ' + k + '：resume が読んだ（「続きから」が出る。H-081 の検査が効いていない）'); f.remove(); continue; }
+      const res = await dropped(f, () => {});
+      if (res.bad) fail('m9 ' + k + '：' + res.bad);
+      else note('m9 ' + k + '：' + okText(res.ab));
       f.remove();
     }
-    note('m9 resume を通って落ちたのは ' + fell.length + ' 通り（' + fell.join('、') + '）');
+    const fell = [];
+    for (const t of faults) {
+      f = await boot(S.serialize({ best: BEST, run: base7 }));
+      if (!hasResume(f)) { fail('m9 ' + t.name + '：正しい保存なのに「続きから」が出ない'); f.remove(); continue; }
+      const We = f.contentWindow.Dopa.engine; const orig = We[t.call]; let fired = 0;
+      We[t.call] = function (st, a) {
+        if (st && t.when(st, a)) { fired++; throw new Error('boom-m9'); }
+        return orig.apply(this, arguments);
+      };
+      const res = await dropped(f, () => { We[t.call] = orig; });
+      let bad = res.bad;
+      if (!fired) bad = 'その所に着かず、例外が一度も起きていない（確かめが空）' + (bad ? '／' + bad : '');
+      else if (!bad && String(res.ab).indexOf('boom-m9') < 0) bad = 'abandoned の文が違う ' + res.ab;
+      if (bad) fail('m9 ' + t.name + '：' + bad);
+      else { fell.push(t.name); note('m9 ' + t.name + '：' + okText(res.ab)); }
+      f.remove();
+    }
+    if (fell.length !== faults.length) fail('m9 落ちてタイトルに戻ったのは ' + fell.length + '/' + faults.length + ' 通り。画面の守り（D-052 (1)）を確かめきれていない');
+    note('m9 resume が null にした壊れ ' + nulled + ' 通り、遊びの途中で落ちてタイトルに戻ったのは ' + fell.length + ' 通り');
 
     // ===== a1：年をまたいだ知らせのある4月1日から「続きから」 =====
     let noticeRaw = null; let noticeSeed = null;
@@ -858,7 +885,7 @@
       const HIGHP = { years: 99, bestRating: 99.5, rivalWins: 9, legendCount: 9 };
       const sub = async (label, seed, prev, opts) => {
         const f = await boot(prev ? S.serialize({ best: prev, run: null }) : null, opts.pre);
-        f.__retire = false; f.contentWindow.Dopa.ui.startSeed = seed;
+        f.__retire = false; f.__easy = !!opts.retire; f.contentWindow.Dopa.ui.startSeed = seed;
         qs(f, '[data-primary]').click();
         const r = await endRun11(label, f, opts);
         if (r && r.noretire) { f.remove(); return 'noretire'; }

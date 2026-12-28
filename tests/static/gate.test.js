@@ -106,9 +106,9 @@ test('gate：理由や番号が出力から読めなくても、未測定とは�
   assert.equal(g.status, 0);
 });
 
-// ---- M4 の終わりに足した段（回220。H-050 (1)・H-051 (1)・H-054 (3)）：long（名前の長い見本を幅320で）と save（save-check の式）----
+// ---- M4 の終わりに足した段（回220。H-050 (1)・H-051 (1)・H-054 (3)）：long（名前の長い見本を幅320と360で）と save（save-check の式）----
 // 本物の gate を、偽の tools/shot.mjs と一緒に回す。偽の shot は、受け取った引数を出力して、決めた終了コードで終わる。
-// 段を外す・引数を変える（--name long や --sizes 320x568 を落とす、式のファイルを替える）・失敗を合格と書く、と落ちる。
+// 段を外す・引数を変える（--name long や --sizes 320x568,360x640 を落とす、式のファイルを替える）・失敗を合格と書く、と落ちる。
 function runGateWithShot(only, shotExit) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dopa-gate-shot-'));
   try {
@@ -124,9 +124,9 @@ function runGateWithShot(only, shotExit) {
 }
 const rowOf = (out, name) => out.split('\n').find((l) => l.startsWith(`| ${name}`)) || '';
 
-test('gate：long の段は `--name long --sizes 320x568` で shot を回し、合格なら「合格」', () => {
+test('gate：long の段は `--name long --sizes 320x568,360x640` で shot を回し、合格なら「合格」', () => {
   const g = runGateWithShot('long', 0);
-  const row = rowOf(g.out, '画面（長い名前・幅320）');
+  const row = rowOf(g.out, '画面（長い名前・幅320と360）');
   assert.ok(row, `表に long の行がない\n${g.out}`);
   assert.equal(row.split('|')[3].trim(), '合格', row);
   assert.equal(g.status, 0);
@@ -135,7 +135,7 @@ test('gate：long の段は `--name long --sizes 320x568` で shot を回し、�
 
 test('gate：long の段が shot の不合格（終了コード1）を「不合格」と書き、終了コードは 1', () => {
   const g = runGateWithShot('long', 1);
-  assert.match(rowOf(g.out, '画面（長い名前・幅320）').split('|')[3], /不合格/);
+  assert.match(rowOf(g.out, '画面（長い名前・幅320と360）').split('|')[3], /不合格/);
   assert.equal(g.status, 1);
   assert.equal(g.json.results[0].verdict, 'fail');
   assert.equal(g.json.ok, false);
@@ -150,7 +150,7 @@ test('gate：save の段が shot の不合格を「不合格」と書き、合�
   assert.equal(good.status, 0);
 });
 
-test('gate：long・save の段が shot に渡す引数（名前の長い見本・幅320、式のファイル）', () => {
+test('gate：long・save の段が shot に渡す引数（名前の長い見本・幅320と360、式のファイル）', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dopa-gate-argv-'));
   try {
     fs.mkdirSync(path.join(dir, 'tools'));
@@ -161,7 +161,7 @@ test('gate：long・save の段が shot に渡す引数（名前の長い見本�
     const lines = fs.readFileSync(path.join(dir, 'argv.log'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
     assert.equal(lines.length, 2, '偽の shot が2回呼ばれていない');
     const [longArgs, saveArgs] = lines;
-    assert.deepEqual(longArgs.slice(0, 4), ['--name', 'long', '--sizes', '320x568']);
+    assert.deepEqual(longArgs.slice(0, 4), ['--name', 'long', '--sizes', '320x568,360x640']);
     assert.ok(longArgs.includes('--out'), 'long の画像を一時の置き場に書く（--out がない。docs/qa/shots の画像を上書きしない）');
     assert.equal(saveArgs[0], 'title');
     assert.ok(saveArgs.includes('--no-presets'));
@@ -266,7 +266,8 @@ const motionOf = (c) => (c.args.includes('--motion') ? c.args[c.args.indexOf('--
 const sizesOf = (c) => c.args[c.args.indexOf('--sizes') + 1];
 const RELEASE_KEYS = ['rsave', 'rfx', 'rmin', 'rresume', 'rplay'];
 // 企画の決めた総合テストの式（T-506 の完了条件 1）。gate の中の表を読まず、ここに別に書く
-const FX_MODES_SPEC = ['boot', 'budget', 'preset', 'real', 'title', 'titlereal', 'offer', 'offerpreset', 'news', 'newsreal', 'newspreset', 'year', 'yearpreset', 'show', 'showfast', 'showctl', 'showguest', 'showreopen', 'showpreset', 'result', 'resultpreset'];
+// T-811：M8 で画面がなくなった節（budget・preset・offer・offerpreset・news・newsreal・newspreset・showguest）を外した（docs/qa/m8-removed.md）
+const FX_MODES_SPEC = ['boot', 'real', 'title', 'titlereal', 'year', 'yearpreset', 'show', 'showfast', 'showctl', 'showreopen', 'showpreset', 'result', 'resultpreset'];
 
 test('gate --release：--help に --release と総合テストの5段が書いてあり、終了コードは 0', () => {
   const r = spawnSync(process.execPath, [path.join(ROOT, 'tools', 'gate.mjs'), '--help'], { encoding: 'utf8' });
@@ -346,15 +347,13 @@ test('gate --only rsave,rfx,rmin,rresume：ビルドの段がなくても最初�
       assert.equal(sizesOf(c), '390x844');
     }
 
-    // rfx：決めた節ごとに、既定と normal を1回ずつ（newsreal だけ幅320も）
+    // rfx：決めた節ごとに、既定と normal を1回ずつ（どれも幅390）
     const fx = g.calls.filter((c) => c.head.includes('fx-check'));
     for (const mode of FX_MODES_SPEC) {
       const mine = fx.filter((c) => c.mode === mode && sizesOf(c) === '390x844');
       assert.deepEqual(mine.map(motionOf).sort(), ['normal', 'reduce'], `fx-check の ${mode} が既定と normal の1回ずつでない`);
     }
-    const n320 = fx.filter((c) => sizesOf(c) === '320x568');
-    assert.deepEqual(n320.map((c) => `${c.mode}:${motionOf(c)}`).sort(), ['newsreal:normal', 'newsreal:reduce']);
-    assert.equal(fx.length, FX_MODES_SPEC.length * 2 + 2, `fx-check の回数 ${fx.length}`);
+    assert.equal(fx.length, FX_MODES_SPEC.length * 2, `fx-check の回数 ${fx.length}`);
     // 本物のひな形が持つ節（MODE === '…'）が、ゲートに全部入っている（ひな形に節を足して、ゲートに足し忘れると落ちる）
     const tpl = fs.readFileSync(path.join(ROOT, 'docs', 'qa', 'fx-check.tpl.js'), 'utf8');
     const inTpl = [...new Set([...tpl.matchAll(/MODE (?:===|!==) '(\w+)'/g)].map((m) => m[1]))].sort();
@@ -362,16 +361,23 @@ test('gate --only rsave,rfx,rmin,rresume：ビルドの段がなくても最初�
     // 見本の節は対象を名前で挙げ、画面1つの節は --no-presets（式が skip を返さない対象だけを開く）
     const of = (m) => fx.find((c) => c.mode === m && motionOf(c) === 'reduce' && sizesOf(c) === '390x844');
     assert.ok(of('show').args.includes('--no-presets') && !of('show').args.includes('show:mid'));
+    // real は抽選の画面、yearpreset は大晦日の知らせの見本（T-811）
+    assert.ok(of('real').args[0] === 'plan' && of('real').args.includes('--no-presets'));
+    assert.ok(of('yearpreset').args[0] === 'year:flash' && !of('yearpreset').args.includes('--no-presets'));
     assert.ok(!of('showpreset').args.includes('--no-presets') && of('showpreset').args.includes('show:legend'));
     assert.ok(of('boot').args.indexOf('--eval') === 0 || !/^[a-z]/.test(of('boot').args[0]) || of('boot').args[0].startsWith('--'), 'boot は対象を指定しない（全画面・全見本）');
 
-    // rmin：2社・勇退（既定・normal）、0社 150 シードを 50 ずつ3回（既定・normal）、本物のタイマー1年（normal）、止める形（既定）
+    // rmin：2社・勇退（既定は3シードを1回、normal は1シードずつ3回。回595）、0社 150 シードを 50 ずつ3回（既定・normal）、本物のタイマー1年（normal）、止める形（既定）
     const min = g.calls.filter((c) => c.head.includes('min-play'));
-    // 2社・勇退のシードは場面で選ぶ。回418 で 17・654・1091 → 6・43・75（声がけ会議で乱数の通り道が変わり、勇退を選べなくなった）。回448 で 6・43・75 → 125・172・225（T-707 で勇退を選べなくなった）。回512 で 125・172・225 → 45・74・110（T-708 の値で勇退に着かなくなった。不祥事で代わりを探す止める形でも勇退に着くシードを選んだ）。回527 で 45・74・110 → 16・34・46（毎年ちがう企画会議の値。docs/qa/find-seeds.mjs で探した）。回562-1 で 16・34・46 → 4・13・27（T-739 の値合わせで 16・34・46 が3年で終わり勇退に着かなくなった）
-    assert.equal(min.length, 10, `min-play の回数 ${min.length}`);
-    const two = min.filter((c) => c.consts.SEEDS === '[4,13,27]' && c.consts.STOP === '0');
-    assert.deepEqual(two.map(motionOf).sort(), ['normal', 'reduce']);
-    assert.ok(two.every((c) => c.consts.SPON === '2' && c.consts.RETIRE === '1' && c.consts.LIVE === '1' && c.consts.TIMER === '0'));
+    // 2社・勇退のシードは場面で選ぶ。回418 で 17・654・1091 → 6・43・75（声がけ会議で乱数の通り道が変わり、勇退を選べなくなった）。回448 で 6・43・75 → 125・172・225（T-707 で勇退を選べなくなった）。回512 で 125・172・225 → 45・74・110（T-708 の値で勇退に着かなくなった。不祥事で代わりを探す止める形でも勇退に着くシードを選んだ）。回527 で 45・74・110 → 16・34・46（毎年ちがう企画会議の値。docs/qa/find-seeds.mjs で探した）。回562-1 で 16・34・46 → 4・13・27（T-739 の値合わせで 16・34・46 が3年で終わり勇退に着かなくなった）。回586 で 4・13・27 → 32・50・94（T-807。抽選が本番につながり、目標を下げる足場をやめた）。T-817 の検証で 94 → 100（D-130 の珍しさの印の直しで、seed 94 が勇退に着かなくなった）
+    assert.equal(min.length, 12, `min-play の回数 ${min.length}`);
+    const two = min.filter((c) => c.consts.SPON === '2' && c.consts.STOP === '0' && c.consts.TIMER === '0');
+    for (const motion of ['reduce', 'normal']) {
+      assert.deepEqual(two.filter((c) => motionOf(c) === motion).flatMap((c) => JSON.parse(c.consts.SEEDS)).sort((x, y) => x - y), [32, 50, 100], `${motion} の2社・勇退のシード`);
+    }
+    // 動きありは1シードずつ（抽選の演出が本物の秒数で回るので、まとめると shot の上限 300秒を超える。回595）
+    assert.ok(two.filter((c) => motionOf(c) === 'normal').every((c) => JSON.parse(c.consts.SEEDS).length === 1));
+    assert.ok(two.every((c) => c.consts.RETIRE === '1' && c.consts.LIVE === '1'));
     const zero = min.filter((c) => c.consts.SPON === '0');
     assert.equal(zero.length, 6);
     assert.ok(zero.every((c) => c.consts.LIVE === '0' && c.consts.STOP === '0' && c.consts.RETIRE === '0'), '0社の回はリールを動かさない（LIVE 0。50シードが300秒の上限に収まる）');

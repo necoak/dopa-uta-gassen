@@ -1,9 +1,8 @@
 // 歌手の印とくわしく見るシート（src/ui/singer.js。T-604）の自己テスト。検査用の1枚 dist/index.test.html にだけ入る。
 // T-604 の完了条件6 の (a)〜(e) と、「i」のボタンが行とぶつからないこと、印の字と地のコントラスト。
-// 効く画面は SCREENS（T-604 は打診だけ。T-605 で announce・order・show・trouble を足した）。
-// 歌手の名前の目印は data-sname（歌手の id。T-605 で足した。data-name は他局・スポンサーなどの名前にも付くので数えない）。
+// 効く画面は SCREENS（歌手のガチャ・本番）。本番はシートを開かない画面なので、シートの項目は画面の上で部品として開いて見る（T-803）
+// 歌手の名前の目印は data-sname（歌手の id。T-605 で足した。data-name は他局などの名前にも付くので数えない）。
 // T-605：全画面の確かめ（6U2。年の進行は T-610 から）＝歌手の名前と同じ字の要素には data-sname と印がある
-// T-605 の直し（回317-1）：発表の組の行・曲順の行の形は高さで決まる（PLACES の 'byHeight'）。高さ560以上では8組が送らずに全部見える（ALL_ROWS）
 (function () {
   'use strict';
   var Dopa = globalThis.Dopa;
@@ -12,49 +11,23 @@
   var findBy = ui.T.findBy;
   var stateText = ui.T.stateText;
 
-  var SCREENS = ['sponsor', 'booking', 'offer', 'announce', 'order', 'show', 'trouble'];
+  var SCREENS = ['cast', 'show'];
   var CONTRAST_MIN = 4.5; // 印の字と地のコントラストの下限（T-604 の完了条件1）
-  // 宿題 H-063 (1)：画面ごと・場所ごとの印の形（full＝顔・ジャンルの印・ランク・持ち味の札・★企画、narrow＝顔・ジャンルの印・ランク。
-  // 企画書15.2a）。印は、並びの先から見て最初に当てはまる場所（closest）の形でなければ不合格。どの場所にも当てはまらない印も不合格
+  // 宿題 H-063 (1)：画面ごと・場所ごとの印の形（full＝顔・ジャンルの印・ランク・珍しさ・特殊能力の札・★企画、narrow＝顔・ジャンルの印・珍しさ。
+  // D-119）。印は、並びの先から見て最初に当てはまる場所（closest）の形でなければ不合格。どの場所にも当てはまらない印も不合格
   // （場所を足すときはここにも足す）。シートの中（SHEET_PLACES）はどの画面でも同じ
   var SHEET_PLACES = [
     { sel: '.sg-rel', shape: 'narrow', what: 'シートの仲よし・不仲の相手' },
     { sel: '.sg-head-tags', shape: 'full', what: 'シートの見出し' },
   ];
   var PLACES = {
-    sponsor: [
-      { sel: '.sp-item', shape: 'narrow', what: '指名の歌手' },
-    ],
-    booking: [],
-    offer: [],
-    announce: [
-      { sel: '.an-hint', shape: 'narrow', what: '選んだ歌手の案内' },
-      { sel: '.an-row', shape: 'byHeight', what: '組の行' },
-    ],
-    order: [
-      { sel: '.od-row', shape: 'byHeight', what: '曲順の行' },
-    ],
+    cast: [], // 8行は珍しさの札とポジションとの相性を出す（印は出さない。NO_TAG）
     show: [
       { sel: '.sh-next', shape: 'narrow', what: '次の組' },
       { sel: '.sh-now', shape: 'narrow', what: 'いまの組の札' },
       { sel: '.sh-row', shape: 'narrow', what: '出来の一覧の行' },
     ],
-    trouble: [
-      { sel: '.tb-card', shape: 'full', what: '降板した歌手' },
-      { sel: '.tb-cand', shape: 'full', what: '代役の候補' },
-    ],
   };
-  // shape 'byHeight'（T-605 の直し。回317-1）：高さで形が変わる場所（発表の組の行・曲順の行）。高さが ui.LIST_FULL_MIN_H 未満なら narrow、
-  // 以上なら full。切り替えの高さは SHORT_H より大きく TALL_H 以下でなければ不合格（PO の直し：360×560 は狭い形で8組を全部見せ、
-  // 390×844 などの高さのある画面は full のまま）
-  var SHORT_H = 560; // 狭い形でなければならない高さ（これ以下）
-  var TALL_H = 844; // full でなければならない高さ（これ以上）
-  // 8組を送らずに全部見せる一覧の箱（T-605 の完了条件5・6U3。PO の直し）。高さ SHORT_H 以上で、行（[data-singer]）が全部、箱の中にも
-  // 表示領域の中にも入っていなければ不合格
-  var ALL_ROWS = { announce: '.an-teams', order: '.od-list' };
-  // 一覧の行ごとに「i」が1つある箱（行は [data-singer]。「i」は data-singer を持たない）
-  var INFO_LISTS = ['.an-teams', '.tb-list'];
-
   function buttonText(b) {
     return (b.textContent || '').replace(/\s+/g, ' ').trim();
   }
@@ -65,29 +38,10 @@
   function wrap(root) {
     return root.querySelector('.sg-sheet-wrap');
   }
-  // T-710・T-719：顔と枠の札だけの所（名前と印がない）。打診の声がけ済みの1段だけ。名前は読み上げの字に入れる。
-  // 顔の数を名前と比べるときは除き、代わりにここで、置き場所・顔の番号・読み上げの字を確かめる
-  var FACE_ONLY = { offer: '.of-faces > .of-bkc' };
-  function facesWithName(root) {
-    return Array.prototype.filter.call(root.querySelectorAll('svg.sface'), function (f) { return !f.closest('[data-face-only], .pk-pod'); }); // .pk-pod：夏フェスの台（顔と順位だけ。selftest-booking.js が見る）
-  }
-  function faceOnlyProblem(root, screen, v) {
-    var boxes = root.querySelectorAll('[data-face-only]');
-    for (var i = 0; i < boxes.length; i++) {
-      var id = boxes[i].getAttribute('data-face-only');
-      if (!FACE_ONLY[screen] || !boxes[i].matches(FACE_ONLY[screen])) return id + ' が顔だけなのは、決めた所でない（' + boxes[i].className + '）';
-      var s = findBy(v.singers, 'id', id);
-      var f = boxes[i].querySelectorAll('svg.sface');
-      if (!s || f.length !== 1 || f[0].getAttribute('data-sid') !== id || f[0].getAttribute('data-face') !== ui.faceCode(s.face)) return id + ' の顔が view と違う';
-      var b = boxes[i].querySelector('button[data-info="' + id + '"]');
-      if (!b || String(b.getAttribute('aria-label')).indexOf(s.name) !== 0) return id + ' の読み上げの字に名前がない';
-    }
-    return null;
-  }
-  // T-718・T-719（企画書16.8）：出演交渉・打診の札とスロットには、顔と名前だけを出す（ジャンル・ランク・持ち味はシートで見る）。印の数を名前と比べるときは、
-  // この中の名前を除く（顔の数は、ここも名前と同じ）
-  // T-610：年の進行の勢いのある歌手・年表・引退とデビューの知らせも、顔と名前だけ（1行に収める）
-  var NO_TAG = '.pk-card, .y-hot, .feed, .y-news';
+  // T-610：年の進行の勢いのある歌手・年表・引退とデビューの知らせは、顔と名前だけ（1行に収める）。印の数を名前と比べるときは、この中の名前を除く
+  // （顔の数は、ここも名前と同じ）
+  // T-807：抽選の画面（.dr）も顔と名前だけ。印の代わりに珍しさの札・ポジションとの相性・特殊能力を出し、残りはシートで見る
+  var NO_TAG = '.y-hot, .feed, .y-news, .dr';
   function namesWithTag(root) {
     return Array.prototype.filter.call(root.querySelectorAll('[data-sname]'), function (n) { return !n.closest(NO_TAG); });
   }
@@ -99,15 +53,6 @@
   function center(n) {
     var r = n.getBoundingClientRect();
     return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
-  }
-  // 高さで形が変わる場所の、いまの高さでの形（切り替えの高さがおかしければ、その文を返す）
-  function shapeByHeight() {
-    var min = Number(ui.LIST_FULL_MIN_H);
-    if (!(min > SHORT_H && min <= TALL_H)) return { error: '切り替えの高さ ui.LIST_FULL_MIN_H が ' + ui.LIST_FULL_MIN_H + '（' + SHORT_H + ' より大きく ' + TALL_H + ' 以下でない）' };
-    // T-712：幅320 は高さによらず狭い形（切り替えの幅は 320 より大きく 360 以下）
-    var minW = Number(ui.LIST_FULL_MIN_W);
-    if (!(minW > 320 && minW <= 360)) return { error: '切り替えの幅 ui.LIST_FULL_MIN_W が ' + ui.LIST_FULL_MIN_W };
-    return { shape: window.innerHeight < min || window.innerWidth < minW ? 'narrow' : 'full' };
   }
   // 印の場所（PLACES の画面の並び → シートの中）。当てはまらなければ null
   function placeOf(screen, tag) {
@@ -133,15 +78,56 @@
     return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
   }
 
+  // 開いたシート w の中身が、view の歌手 s と同じか
+  function sheetProblem(w, v, s) {
+    if (!w) return 'シートが開かない';
+    var k = function (key) { var n = w.querySelector('[data-k="' + key + '"]'); return n ? n.textContent : null; };
+    var want = {
+      blurb: s.blurb,
+      abilityLabel: s.ability ? s.ability.label : 'なし',
+      abilityText: s.ability ? s.ability.text : 'R以上の歌手が持っている',
+      genre: s.genreLabel,
+      tier: s.tierLabel + '（出場 ' + s.appearances + '回）',
+      rank: (s.rank || '−') + '（人気のランク）',
+      reach: s.reachLabel,
+      theme: ui.singerThemeText(v, s),
+      fate: s.farewellHint ? 'うわさがある（今年が最後かも）' : null,
+    };
+    var keys = Object.keys(want);
+    for (var i = 0; i < keys.length; i++) if (k(keys[i]) !== want[keys[i]]) return keys[i] + ' が「' + k(keys[i]) + '」（view は「' + want[keys[i]] + '」）';
+    var name = w.querySelector('.sg-name');
+    if (!name || name.textContent !== s.name) return '名前が違う';
+    if (!!w.querySelector('[data-star]') !== !!s.star) return '名物歌手の札が star（' + s.star + '）と違う';
+    var stats = ['popularity', 'skill', 'buzz', 'stability'];
+    for (var j = 0; j < stats.length; j++) {
+      var row = w.querySelector('[data-stat="' + stats[j] + '"]');
+      if (!row) return stats[j] + ' の行がない';
+      if (row.querySelector('.sg-stat-num').textContent !== String(s[stats[j]])) return stats[j] + ' の数が違う';
+      var rk = row.querySelector('.sg-stat-rank');
+      if ((rk ? rk.textContent : null) !== (s.ranks ? s.ranks[stats[j]] : null)) return stats[j] + ' のランクが違う';
+    }
+    var bars = w.querySelectorAll('.sg-reach-col');
+    if (bars.length !== s.reach.length) return '届く世代の棒が ' + bars.length + '本（view は ' + s.reach.length + '）';
+    var rels = w.querySelectorAll('[data-rel]');
+    var vr = s.relations || [];
+    if (rels.length !== vr.length) return '仲よし・不仲が ' + rels.length + '行（view は ' + vr.length + '）';
+    for (var r = 0; r < rels.length; r++) {
+      if (rels[r].getAttribute('data-rel') !== vr[r].singerId) return r + '番目の相手が違う';
+      var o = findBy(v.singers, 'id', vr[r].singerId);
+      if (o && rels[r].querySelector('.sg-rel-name').textContent !== o.name) return r + '番目の相手の名前が違う';
+      if (rels[r].querySelector('.sg-rel-why').textContent !== '（' + vr[r].label + '）') return r + '番目の理由が違う';
+    }
+    if (!vr.length && k('relNone') !== 'なし') return '仲よし・不仲がないのに「なし」が出ていない';
+    return document.documentElement.scrollWidth > window.innerWidth || w.querySelector('.sg-body').scrollWidth > w.querySelector('.sg-body').clientWidth + 1 ? '横にはみ出す' : null;
+  }
+
   SCREENS.forEach(function (screen) {
     // (a) 名前の数＝印の数＝顔の数。印と顔の目印が view と同じ
-    ui.registerSelfTest(screen + '：歌手の名前の数と印・顔の数が同じで、印の data-genre・data-rank・data-trait と顔の番号が view と同じ（6U2）', function (ctx) {
+    ui.registerSelfTest(screen + '：歌手の名前の数と印・顔の数が同じで、印の data-genre・data-rank・data-rarity・data-ability と顔の番号が view と同じ（6U2）', function (ctx) {
       var v = view();
       var names = ctx.root.querySelectorAll('[data-sname]');
       var tags = ctx.root.querySelectorAll('.stag[data-stag]');
-      var faces = facesWithName(ctx.root);
-      var only = faceOnlyProblem(ctx.root, screen, v);
-      if (only) return only;
+      var faces = ctx.root.querySelectorAll('svg.sface[data-sid]');
       if (!names.length) return '歌手の名前がない';
       if (noTagProblem(ctx.root)) return noTagProblem(ctx.root);
       if (tags.length !== namesWithTag(ctx.root).length || faces.length !== names.length) return '名前 ' + names.length + '・印 ' + tags.length + '・顔 ' + faces.length;
@@ -154,27 +140,26 @@
         var place = placeOf(screen, t);
         if (!place) return s.id + ' の印が、形を決めた場所のどれにもない（' + (t.parentElement && t.parentElement.className) + '）';
         var want = place.shape;
-        if (want === 'byHeight') {
-          var bh = shapeByHeight();
-          if (bh.error) return bh.error;
-          want = bh.shape;
-        }
-        if (t.getAttribute('data-stag') !== want) return place.what + '（' + place.sel + '）の ' + s.id + ' の印が ' + t.getAttribute('data-stag') + '（決めた形は ' + want + (place.shape === 'byHeight' ? '。高さ ' + window.innerHeight : '') + '）';
-        shapes[place.what] = want + (place.shape === 'byHeight' ? '（高さ ' + window.innerHeight + '）' : '');
+        if (t.getAttribute('data-stag') !== want) return place.what + '（' + place.sel + '）の ' + s.id + ' の印が ' + t.getAttribute('data-stag') + '（決めた形は ' + want + '）';
+        shapes[place.what] = want;
         var narrow = t.getAttribute('data-stag') === 'narrow';
         if (t.getAttribute('data-genre') !== s.genre) return s.id + ' の data-genre ' + t.getAttribute('data-genre') + '（view は ' + s.genre + '）';
-        if (t.getAttribute('data-rank') !== (s.rank || '')) return s.id + ' の data-rank ' + t.getAttribute('data-rank') + '（view は ' + s.rank + '）';
+        // 人気のランクは full だけ、珍しさはどちらの形にも（T-810。D-119）
+        var rankWant = narrow ? null : s.rank || '';
+        if (t.getAttribute('data-rank') !== rankWant) return s.id + ' の data-rank ' + t.getAttribute('data-rank') + '（決めた形は ' + rankWant + '）';
         var g = t.querySelector('.sg-genre');
         if (!g || g.textContent !== s.genreShort) return s.id + ' のジャンルの印の字が ' + (g && g.textContent) + '（view は ' + s.genreShort + '）';
         var r = t.querySelector('.sg-rank');
-        if ((r ? r.textContent : null) !== (s.rank || null)) return s.id + ' のランクの字が ' + (r && r.textContent) + '（view は ' + s.rank + '）';
-        var tr = t.querySelector('.sg-trait');
+        if ((r ? r.textContent : null) !== (rankWant || null)) return s.id + ' のランクの字が ' + (r && r.textContent) + '（view は ' + s.rank + '）';
+        var tr = t.querySelector('.sg-ability');
         var th = t.querySelector('.sg-theme');
+        var bd = t.querySelector('.dr-bd');
+        if (t.getAttribute('data-rarity') !== s.rarity || !bd || bd.textContent !== s.rarity) return s.id + ' の珍しさの札が ' + (bd && bd.textContent) + '（view は ' + s.rarity + '）';
         if (narrow) {
-          if (tr || th || t.hasAttribute('data-trait')) return s.id + ' の狭い形の印に持ち味か★企画がある';
+          if (tr || th || t.hasAttribute('data-ability')) return s.id + ' の狭い形の印に特殊能力か★企画がある';
         } else {
-          if (t.getAttribute('data-trait') !== (s.trait ? s.trait.key : null)) return s.id + ' の data-trait ' + t.getAttribute('data-trait') + '（view は ' + (s.trait && s.trait.key) + '）';
-          if ((tr ? tr.textContent : null) !== (s.trait ? s.trait.short : null)) return s.id + ' の持ち味の札の字が ' + (tr && tr.textContent) + '（view は ' + (s.trait && s.trait.short) + '）';
+          if (t.getAttribute('data-ability') !== (s.ability ? s.ability.key : null)) return s.id + ' の data-ability ' + t.getAttribute('data-ability') + '（view は ' + (s.ability && s.ability.key) + '）';
+          if ((tr ? tr.textContent : null) !== (s.ability ? s.ability.label : null)) return s.id + ' の特殊能力の札の字が ' + (tr && tr.textContent) + '（view は ' + (s.ability && s.ability.label) + '）';
           if (!!th !== !!s.themeFit || t.hasAttribute('data-themefit') !== !!s.themeFit) return s.id + ' の★企画が themeFit（' + s.themeFit + '）と違う';
         }
       }
@@ -194,74 +179,27 @@
     }, { screen: screen });
 
     // (b) シートの中身が view と同じ字
-    ui.registerSelfTest(screen + '：くわしく見るシートの中身（持ち味の効き目の一文を含む）が view と同じ字', function (ctx) {
-      var w = wrap(ctx.root);
-      if (!w) return { ok: true, detail: 'シートは開いていない' };
-      var id = w.getAttribute('data-sheet-wrap');
+    ui.registerSelfTest(screen + '：くわしく見るシートの中身（特殊能力の効き目の一文を含む）が view と同じ字で、横にはみ出さない（全員）', function (ctx) {
       var v = view();
-      var s = findBy(v.singers, 'id', id);
-      if (!s) return id + ' が view にない';
-      var k = function (key) { var n = w.querySelector('[data-k="' + key + '"]'); return n ? n.textContent : null; };
-      var want = {
-        blurb: s.blurb,
-        traitLabel: s.trait ? s.trait.label : null,
-        traitText: s.trait ? s.trait.text : null,
-        genre: s.genreLabel,
-        tier: s.tierLabel + '（出場 ' + s.appearances + '回）',
-        rank: (s.rank || '−') + '（人気のランク）',
-        reach: s.reachLabel,
-        fee: ui.fmt.money(s.fee),
-        theme: ui.singerThemeText(v, s),
-        surged: s.surged ? '本番に出ると視聴率が上がる。トリ・大トリなら大きく上がる' : null, // T-710
-        // T-712：引退・活動自粛の行は1つだけ。活動自粛は、手当てを決めるまで残る lastStage より先
-        fate: s.suspended ? '週刊誌の報道を受けて休んでいる。今年は出られない'
-          : s.lastStage ? '今年で引退。この番組がラストステージ（視聴率が大きく上がる）'
-            : s.retireAway ? '今年で引退。最後の舞台はほかの場に決まった'
-              : s.retiring ? '今年で引退。最後の舞台は未定'
-                : s.farewellHint ? 'うわさがある（今年が最後かも）' : null,
-        hit: s.hit ? '当たった。本番で、歌っている時間の視聴率が +' + s.hit.boost : null, // T-718
-        nominee: null, // T-713：指名の行（スポンサー営業のあいだは契約の前なので sponsor.options から）
-        booked: null, // T-709：声がけの行（会議の途中は額、約束したあとは枠の名前、どちらでもなければ行がない）
-      };
-      var quote = v.booking ? v.booking.rows.map(function (r) { return findBy(r.cards, 'singerId', s.id); }).filter(Boolean)[0] : null;
-      var slotOfS = findBy(Dopa.config.booking.slots, 'key', s.booked);
-      if (quote) want.booked = ui.fmt.money(quote.cost) + '（いま ' + ui.fmt.money(quote.deposit) + '＋発表 ' + ui.fmt.money(quote.rest) + '）';
-      else if (slotOfS) want.booked = slotOfS.label + 'の約束済み';
-      var deal = v.sponsor ? null : v.policy.binds.filter(function (b) { return b.key === 'nominate' && b.singerId === s.id; })[0];
-      if (v.sponsor) want.nominee = k('nominee');
-      else if (deal) want.nominee = findBy(Dopa.config.sponsor.options, 'id', deal.sponsorId).name + '：' + (deal.off ? deal.offText : '8月に声がけする約束');
-      var keys = Object.keys(want);
-      for (var i = 0; i < keys.length; i++) if (k(keys[i]) !== want[keys[i]]) return keys[i] + ' が「' + k(keys[i]) + '」（view は「' + want[keys[i]] + '」）';
-      var name = w.querySelector('.sg-name');
-      if (!name || name.textContent !== s.name) return '名前が違う';
-      if (!!w.querySelector('[data-star]') !== !!s.star) return '名物歌手の札が star（' + s.star + '）と違う';
-      var stats = ['popularity', 'skill', 'buzz', 'stability'];
-      for (var j = 0; j < stats.length; j++) {
-        var row = w.querySelector('[data-stat="' + stats[j] + '"]');
-        if (!row) return stats[j] + ' の行がない';
-        if (row.querySelector('.sg-stat-num').textContent !== String(s[stats[j]])) return stats[j] + ' の数が違う';
-        var rk = row.querySelector('.sg-stat-rank');
-        if ((rk ? rk.textContent : null) !== (s.ranks ? s.ranks[stats[j]] : null)) return stats[j] + ' のランクが違う';
+      var had = wrap(ctx.root); // 開いた見本なら、終わりに開き直す
+      try {
+        for (var n = 0; n < v.singers.length; n++) {
+          var bad = sheetProblem(ui.singerInfo.open(v.singers[n].id), v, v.singers[n]);
+          if (bad) return v.singers[n].name + '：' + bad;
+        }
+      } finally {
+        ui.singerInfo.close();
       }
-      var bars = w.querySelectorAll('.sg-reach-col');
-      if (bars.length !== s.reach.length) return '届く世代の棒が ' + bars.length + '本（view は ' + s.reach.length + '）';
-      var rels = w.querySelectorAll('[data-rel]');
-      var vr = s.relations || [];
-      if (rels.length !== vr.length) return '仲よし・不仲が ' + rels.length + '行（view は ' + vr.length + '）';
-      for (var r = 0; r < rels.length; r++) {
-        if (rels[r].getAttribute('data-rel') !== vr[r].singerId) return r + '番目の相手が違う';
-        var o = findBy(v.singers, 'id', vr[r].singerId);
-        if (o && rels[r].querySelector('.sg-rel-name').textContent !== o.name) return r + '番目の相手の名前が違う';
-        if (rels[r].querySelector('.sg-rel-why').textContent !== '（' + vr[r].label + '）') return r + '番目の理由が違う';
-      }
-      if (!vr.length && k('relNone') !== 'なし') return '仲よし・不仲がないのに「なし」が出ていない';
-      return { ok: true, detail: s.name + '・持ち味 ' + (s.trait ? s.trait.label : 'なし') + '・相性 ' + vr.length + '行' };
+      if (wrap(ctx.root)) return '閉じたのにシートが残る';
+      if (had) ui.singerInfo.open(had.getAttribute('data-sheet-wrap'));
+      return { ok: true, detail: v.singers.length + '組' };
     }, { screen: screen });
 
     // (d) シートを開いているあいだ、裏の主ボタンが押せない（押してもエンジンに届かない）
     ui.registerSelfTest(screen + '：シートを開いているあいだ、裏の画面の主ボタンが押せない（6U4）', function (ctx) {
+      var had = wrap(ctx.root);
+      ui.singerInfo.open(view().singers[0].id);
       var w = wrap(ctx.root);
-      if (!w) return { ok: true, detail: 'シートは開いていない' };
       var prim = Array.prototype.filter.call(ctx.root.querySelectorAll('[data-primary]'), function (b) { return !w.contains(b); });
       if (!prim.length) return '裏の画面に主ボタンがない';
       var before = stateText();
@@ -280,17 +218,18 @@
       if (!wrap(ctx.root)) return '裏の主ボタンを押したらシートが閉じた';
       var close = w.querySelector('[data-close]');
       if (!close || !close.hasAttribute('data-primary')) return 'シートの「閉じる」がない';
+      ui.singerInfo.close();
+      if (had) ui.singerInfo.open(had.getAttribute('data-sheet-wrap'));
       return { ok: true, detail: '裏の主ボタン ' + prim.length + '個は押せない（inert・覆い）' };
     }, { screen: screen });
 
     // (c) 閉じると消え、state が変わっていない（閉じるボタン・シートの外の両方）。見本の形に戻す
     // 宿題 H-062 (1)：開く前に押せた裏の主ボタン（held）は、開いているあいだ disabled と data-sheet-held になり、閉じると押せる形に戻る。
-    // 開く前から押せない主ボタン（stay。例：offer:info の「決めて先へ」）は、閉じても押せないまま（押せる形にしない）
+    // 開く前から押せない主ボタン（stay。条件のそろっていない主ボタン）は、閉じても押せないまま（押せる形にしない）
     ui.registerSelfTest(screen + '：シートは1タップで閉じて消え、開け閉めで state が変わらず、裏の押せた主ボタンは開くと押せなくなり閉じると戻る（6U4）', function (ctx) {
       var before = stateText();
       var w = wrap(ctx.root);
       var wasOpen = !!w;
-      var asked = ui.releaseAsk ? ui.releaseAsk.id() : null; // T-710：取り消しの確かめの途中（見本 offer:release）
       var id;
       var how = [];
       var outside = function () {
@@ -319,16 +258,14 @@
         stay = outside().filter(function (b) { return b.disabled && !b.hasAttribute('data-sheet-held'); });
         how.push('開いた見本');
       } else {
-        var opener = Array.prototype.filter.call(ctx.root.querySelectorAll('[data-info]'), function (n) { return visible(n) && !n.closest('.armed'); })[0]; // 取り消しの確かめの途中の升は、押すとやめるだけ（T-710）
-        if (!opener) return { ok: true, detail: '「i」も開いたシートもない' };
-        id = opener.getAttribute('data-info');
+        id = view().singers[0].id;
         held = outside().filter(function (b) { return !b.disabled; });
         stay = outside().filter(function (b) { return b.disabled; });
-        opener.click();
+        ui.singerInfo.open(id);
         w = wrap(ctx.root);
-        if (!w || w.getAttribute('data-sheet-wrap') !== id) return '「i」を押してもシートが開かない';
+        if (!w || w.getAttribute('data-sheet-wrap') !== id) return 'シートが開かない';
         if (stateText() !== before) return '開いたら state が変わった';
-        how.push('「i」で開いた');
+        how.push('開いた');
       }
       var e0 = heldNow();
       if (e0) return e0;
@@ -353,8 +290,7 @@
       how.push('シートの外');
       if (stateText() !== before) return '開け閉めで state が変わった';
       // 見本の形に戻す（開いた見本なら開き直す）
-      if (asked) ui.releaseAsk.open(asked);
-      else if (wasOpen) ui.singerInfo.open(id);
+      if (wasOpen) ui.singerInfo.open(id);
       return { ok: true, detail: id + '：' + how.join('・') + 'で閉じた。裏の押せた主ボタン ' + held.length + '個は開くと押せず閉じると戻り、押せなかった ' + stay.length + '個は押せないまま' };
     }, { screen: screen });
 
@@ -362,13 +298,11 @@
     // タップは、下の画面（.screen）に届かず、そのあとは届く。届いたかは .screen の手前で数えて止める（画面は動かさない）
     ui.registerSelfTest(screen + '：シートをタップで閉じてすぐ（' + ui.notice.tapGuardMs + 'ms まで）のタップは下の画面に届かず（離れた所の「i」は別）、そのあとは届く', function (ctx) {
       var under = ctx.root.querySelector('.screen');
+      if (under.getAttribute('data-stage') === 'playing') return { ok: true, detail: '抽選の演出の途中（シートは開かない）' };
       var w = wrap(ctx.root);
       var wasOpen = w ? w.getAttribute('data-sheet-wrap') : null;
-      var asked = ui.releaseAsk ? ui.releaseAsk.id() : null;
-      var orderAsked = screen === 'order' && ui.orderAsk.on();
       var opener = ctx.root.querySelector('[data-info]');
-      var id = wasOpen || (opener ? opener.getAttribute('data-info') : null);
-      if (!id) return { ok: true, detail: '「i」も開いたシートもない' };
+      var id = wasOpen || (opener ? opener.getAttribute('data-info') : view().singers[0].id);
       var before = stateText();
       var reached = 0;
       var count = function (e) {
@@ -393,7 +327,7 @@
           tap(list[i], at + 1);
           tap(list[i], at + ui.notice.tapGuardMs - 1);
           if (reached) return sel + ' で閉じてすぐのタップが、下の「' + (buttonText(list[i]).slice(0, 12) || '画面') + '」に届いた';
-          tap(list[i], at + ui.notice.tapGuardMs);
+          tap(list[i], ui.singerInfo.closedAt() + ui.notice.tapGuardMs); // 守りのあいだのタップから数え直す（D-122）
           if (reached !== 1) return sel + ' で閉じて守りが明けても、下の画面に届かない';
         }
         // 離れた所：「i」だけは受け、主ボタンなどは受けない
@@ -415,9 +349,7 @@
         under.removeEventListener('click', count, true);
         ui.singerInfo.close();
         ui.singerInfo.endGuard();
-        if (asked) ui.releaseAsk.open(asked);
-        else if (wasOpen) ui.singerInfo.open(wasOpen);
-        if (orderAsked && !ui.orderAsk.on()) ui.orderAsk.open();
+        if (wasOpen) ui.singerInfo.open(wasOpen);
       }
       return stateText() === before ? { ok: true, detail: '「閉じる」・シートの外' } : 'state が変わった';
     }, { screen: screen });
@@ -435,7 +367,7 @@
         if (r.width + 0.5 < min || r.height + 0.5 < min) return '「i」が ' + Math.round(r.width) + '×' + Math.round(r.height);
         if (b.hasAttribute('data-singer') || b.querySelector('[data-singer]')) return '「i」に data-singer がある（一覧の行と数え違える）';
         var c = center(b);
-        if (c.y < 0 || c.y > window.innerHeight) continue;
+        if (c.y < ui.viewBox().top || c.y > ui.viewBox().bottom) continue;
         var box = b.parentElement.closest('.scroll');
         if (box) {
           var bb = box.getBoundingClientRect();
@@ -445,22 +377,12 @@
         if (!hit || hit.closest('button') !== b) return '「i」の真ん中を押すと ' + (hit && hit.className) + ' に届く';
         seen++;
       }
-      // 一覧の行ごとに「i」が1つ（箱ごとに数える）
-      var listed = 0;
-      for (var l = 0; l < INFO_LISTS.length; l++) {
-        var box2 = ctx.root.querySelector(INFO_LISTS[l]);
-        if (!box2) continue;
-        var rows = box2.querySelectorAll('[data-singer]');
-        var infos = box2.querySelectorAll('button.sg-info');
-        if (infos.length !== rows.length) return INFO_LISTS[l] + ' の行 ' + rows.length + '・「i」 ' + infos.length;
-        listed += infos.length;
-      }
       // 本番（show）はシートを開かない（自動で進む画面。T-605 で印だけにした）
       if (screen === 'show' && ctx.root.querySelector('[data-info]')) return '本番にシートを開くボタンがある';
-      return { ok: true, detail: '「i」 ' + btns.length + '個（一覧の行の ' + listed + '個を含む。見えている ' + seen + '個を押して確かめた）' };
+      return { ok: true, detail: '「i」 ' + btns.length + '個（見えている ' + seen + '個を押して確かめた）' };
     }, { screen: screen });
 
-    // 印の字と地のコントラストが 4.5:1 以上（ジャンルの印・ランク・持ち味の札・★企画）
+    // 印の字と地のコントラストが 4.5:1 以上（ジャンルの印・ランク・珍しさ・特殊能力の札・★企画）
     ui.registerSelfTest(screen + '：印の字と地のコントラストが 4.5:1 以上', function (ctx) {
       var chips = ctx.root.querySelectorAll('.stag > span');
       var low = null;
@@ -508,74 +430,17 @@
     }, { screen: screen });
   });
 
-  // T-605 の完了条件5（6U3）と PO の直し（回317-1）：発表の組の行・曲順の行は、高さ SHORT_H 以上なら、箱を送らずに全部見える
-  // （行が全部、一覧の箱の見える部分の中にも、表示領域の中にもある）。行の印の形は (a) が高さで見る
-  Object.keys(ALL_ROWS).forEach(function (screen) {
-    ui.registerSelfTest(screen + '：高さ' + SHORT_H + '以上では、一覧の行（8組。降板のあとは7組）が箱を送らずに全部見える（T-605 の完了条件5・6U3）', function (ctx) {
-      var box = ctx.root.querySelector(ALL_ROWS[screen]);
-      if (!box) return '一覧の箱 ' + ALL_ROWS[screen] + ' がない';
-      var rows = box.querySelectorAll('[data-singer]');
-      if (!rows.length) return '一覧の箱に行がない';
-      var shape = (box.querySelector('.stag[data-stag]') || { getAttribute: function () { return '−'; } }).getAttribute('data-stag');
-      if (window.innerHeight < SHORT_H) return { ok: true, detail: '高さ ' + window.innerHeight + ' は約束の外（' + rows.length + '行・形 ' + shape + '）' };
-      if (box.scrollHeight > box.clientHeight + 1) return '箱を送らないと見えない行がある（中身 ' + box.scrollHeight + 'px・箱 ' + box.clientHeight + 'px・' + rows.length + '行・形 ' + shape + '）';
-      var b = box.getBoundingClientRect();
-      var top = b.top + box.clientTop;
-      var bottom = top + box.clientHeight;
-      for (var i = 0; i < rows.length; i++) {
-        var r = rows[i].getBoundingClientRect();
-        var id = rows[i].getAttribute('data-singer');
-        if (r.height <= 0) return id + ' の行が見えない（高さ 0）';
-        if (r.top < top - 1 || r.bottom > bottom + 1) return id + ' の行が箱の見える部分の外（行 ' + Math.round(r.top) + '〜' + Math.round(r.bottom) + '・箱 ' + Math.round(top) + '〜' + Math.round(bottom) + '）';
-        if (r.top < -1 || r.bottom > window.innerHeight + 1) return id + ' の行が表示領域の外（' + Math.round(r.top) + '〜' + Math.round(r.bottom) + '）';
-      }
-      return { ok: true, detail: rows.length + '行が全部見える（形 ' + shape + '・高さ ' + window.innerHeight + '・箱 ' + box.clientHeight + 'px・中身 ' + box.scrollHeight + 'px）' };
-    }, { screen: screen });
-  });
-
-  // T-709（7U1）：発表・曲順・本番の一覧の行で（打診の顔の1段は selftest-offer.js）、声がけした歌手（view の singer.booked）に枠の札が1つあり、字が config の short と同じ。
-  // 声がけしていない歌手の行には札がない。幅 BADGE_MIN_W より狭い本番の一覧だけは、トリ・大トリの札のほかは見せなくてよい（名前を優先）
-  var BADGE_MIN_W = 340;
-  var BADGE_ROWS = { announce: '.an-teams', order: '.od-list', show: '.sh-list' };
-  Object.keys(BADGE_ROWS).forEach(function (screen) {
-    ui.registerSelfTest(screen + '：声がけした歌手の行にだけ枠の札があり、字が枠の名前（7U1）', function (ctx) {
-      var box = ctx.root.querySelector(BADGE_ROWS[screen]);
-      if (!box) return { ok: true, detail: '一覧が出ていない面' };
-      var v = view();
-      var rows = box.querySelectorAll('[data-singer]');
-      var n = 0;
-      for (var i = 0; i < rows.length; i++) {
-        var s = findBy(v.singers, 'id', rows[i].getAttribute('data-singer'));
-        if (!s) return rows[i].getAttribute('data-singer') + ' が view にない';
-        var badges = rows[i].querySelectorAll('[data-booked]');
-        if (badges.length !== (s.booked ? 1 : 0)) return s.id + ' の枠の札が ' + badges.length + '個（view の booked は ' + s.booked + '）';
-        if (!s.booked) continue;
-        var slot = findBy(Dopa.config.booking.slots, 'key', s.booked);
-        if (badges[0].getAttribute('data-booked') !== s.booked || badges[0].textContent !== slot.short) return s.id + ' の枠の札が「' + badges[0].textContent + '」（' + slot.short + ' のはず）';
-        if (!visible(badges[0]) && !(screen === 'show' && window.innerWidth < BADGE_MIN_W)) return s.id + ' の枠の札が見えない';
-        n++;
-      }
-      return { ok: true, detail: '枠の札 ' + n + '個・行 ' + rows.length };
-    }, { screen: screen });
-  });
-
   // T-605 の完了条件3（6U2。全画面の確かめ）：歌手の名前と同じ字だけの要素（いちばん内側）には data-sname（その歌手の id）が付き、
-  // 名前・印・顔の歌手の組が同じ。エンジンが作る文の中の名前（理由の行・ケチ進行の文など）には印を付けない（宿題 H-062 (2)）ので、
+  // 名前・印・顔の歌手の組が同じ。エンジンが作る文の中の名前（年表の行など）には印を付けない（宿題 H-062 (2)）ので、
   // 名前だけの要素を見る。
-  // 例外は1つだけ（inSentence）：本番の番組の札は、折る場所を決めるために文の中の名前を1つずつ箱（.sh-ex-name）に入れるので、最後の名前
-  // （うしろに「・」がない）の箱が名前だけの要素になる。箱の入った札の字の全部が、エンジンの作った文（show.extraItems）と同じで、名前より長いときだけ外す
-  // 年表の行（T-737）：文の折る場所の箱（.phrase）が、文の最後の名前だけになることがある（「…降板、代役は普段着ドライブ」）。同じく、文が view.feed の
+  // 例外は1つだけ（inSentence）：年表の行（T-737）：文の折る場所の箱（.phrase）が、文の中の名前だけになることがある。文が view.feed の
   // 行の一部で、名前より長いときだけ外す
   function inSentence(n, text) {
-    if (n.className === 'phrase' && n.closest('.feed-line')) {
-      var line = n.parentElement.textContent;
-      return line !== text && view().feed.some(function (f) { return f.text.indexOf(line) >= 0; });
-    }
-    var chip = n.className === 'sh-ex-name' && n.parentElement;
-    if (!chip || !chip.parentElement || !chip.parentElement.classList.contains('sh-extras')) return false;
-    return chip.textContent !== text && ui.showRun.shown().extraItems.some(function (x) { return x.text === chip.textContent; });
+    if (n.className !== 'phrase' || !n.closest('.feed-line')) return false;
+    var line = n.parentElement.textContent;
+    return line !== text && view().feed.some(function (f) { return f.text.indexOf(line) >= 0; });
   }
-  ui.registerSelfTest('全画面：歌手の名前を出すところに印（顔・ジャンルの印・ランク）があり、名前と印・顔の数が同じ（6U2）', function (ctx) {
+  ui.registerSelfTest('全画面：歌手の名前を出すところに印（顔・ジャンルの印・珍しさ）があり、名前と印・顔の数が同じ（6U2）', function (ctx) {
     if (!ctx.root) return { ok: true, detail: '画面がない（見ない）' };
     var state = ui.app.state;
     if (!state) return { ok: true, detail: 'state がない（歌手の名前は出ない）' };
@@ -600,9 +465,7 @@
     var ids = function (sel, attr) { return Array.prototype.map.call(ctx.root.querySelectorAll(sel), function (x) { return x.getAttribute(attr); }).sort().join(','); };
     var names = ids('[data-sname]', 'data-sname');
     var tags = ids('.stag[data-stag]', 'data-sid');
-    var faces = facesWithName(ctx.root).map(function (x) { return x.getAttribute('data-sid'); }).sort().join(',');
-    var only = faceOnlyProblem(ctx.root, ctx.screen, v);
-    if (only) return only;
+    var faces = ids('svg.sface[data-sid]', 'data-sid');
     var named = namesWithTag(ctx.root).map(function (x) { return x.getAttribute('data-sname'); }).sort().join(',');
     if (named !== tags) return '名前の歌手と印の歌手が違う（名前 ' + (names ? names.split(',').length : 0) + '・印 ' + (tags ? tags.split(',').length : 0) + '）';
     if (names !== faces) return '名前の歌手と顔の歌手が違う（名前 ' + (names ? names.split(',').length : 0) + '・顔 ' + (faces ? faces.split(',').length : 0) + '）';

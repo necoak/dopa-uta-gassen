@@ -4,17 +4,12 @@
 // 部品（T-618・T-605・T-610・T-613 で使う）
 // - ui.singerFace(singer, opts)：顔（8bit のドット絵の小さな正方形。inline SVG）。view の face の番号から描く。外部の画像は使わない。
 //     色はジャンルのキー（クラス g-<genre>。色の値は src/styles/singer.css）。同じ番号・同じジャンルなら同じ絵（同じ SVG の中身）。
-//     opts.size：'s'（24px。印の中）・'m'（40px。一覧の行）・'l'（56px。シート）。目印 svg.sface[data-face="髪-髪の色-目-口-飾り"]
-// - ui.singerTag(singer, opts)：ひと目の印 span.stag[data-stag]＝顔・ジャンルの印（genreShort）・ランク（rank）・持ち味の札（trait.short）・
-//     企画に合えば「★企画」。目印 data-sid（歌手の id）・data-genre・data-rank・data-trait・data-themefit。
-//     opts.narrow：狭い画面の形（顔・ジャンルの印・ランク まで。企画書15.2a。T-605 の本番のグラフ・結果の表。高さの小さい画面の発表・曲順の行）。
+//     opts.size：'s'（24px。印の中）・'m'（40px。一覧の行）・'l'（56px。シート）・'x'（108px。司会の札）。歌手でない顔（司会）は id がないので data-sid が付かない。目印 svg.sface[data-face="髪-髪の色-目-口-飾り"]
+// - ui.singerTag(singer, opts)：ひと目の印 span.stag[data-stag]＝顔・ジャンルの印（genreShort）・ランク（rank）・珍しさ（rarity）・特殊能力の札（ability.label）・
+//     企画に合えば「★企画」。目印 data-sid（歌手の id）・data-genre・data-rank・data-rarity・data-ability・data-themefit。
+//     opts.narrow：狭い形（顔・ジャンルの印・珍しさ まで。D-119。企画書15.2a。本番の一覧の行など）。
 //     opts.face === false：顔を印の中に入れない（行の左に大きな顔を別に置くとき。顔の数は名前の数と同じにする）。
-//     opts.booked：声がけした歌手なら枠の札（span.sg-booked[data-booked="<枠のキー>"]。字は config.booking.slots[].short。前の「声」の字は CSS）を
-//       足す（T-709。7U1：打診・発表・曲順・本番の一覧の行）。opts.slot：枠のキーを渡して札を足す（声がけ会議の途中。booked はまだ無い）
-//     opts.surged：今年急上昇した歌手（singer.surged）なら「話題」の札（ui.surgedChip）を足す（T-710。打診）
-//     opts.fate：引退・活動自粛の短い札（ui.fateChip。T-712）。true なら全部、'last' ならラストステージだけ（曲順・本番）
-//     opts.nominee：契約したスポンサーが指名した歌手（singer.nominatedBy）なら指名の札（ui.nomineeChip。src/ui/binds.js）を「★企画」のうしろに
-//       足す（T-713。声がけ会議・打診・シート）。true なら「指名」、'full' なら「○○の指名」
+//     opts.fate：引退のうわさ（singer.farewellHint）があれば短い札（ui.fateChip）を足す
 // - ui.singerSheet(v, singerId)：くわしく見るシートの中身（パネル）を作って返す（開け閉めはしない）
 // - ui.singerInfo：シートの開け閉め。open(id)・close()・openId()・queue(id)（見本用：次の flush で開く）・flush()（画面の render の最後に呼ぶ）。
 //     開くと #app の最後に .sg-sheet-wrap を足し、裏の画面に inert を付け、裏の主ボタン（[data-primary]）を押せなくする。
@@ -22,15 +17,16 @@
 //     ある下の主ボタンに当たって進まないように（回434-1。シートを開ける全部の画面で同じ。シートの外を押して閉じたときも）。
 //     離れた所の「i」だけは受ける（ねらって別の歌手を見に行くタップで、進む操作ではない。ui.notice と同じ考え）
 //     閉じるのは「閉じる」（シートの主ボタン）とシートの外（地の部分）の1タップ。開け閉めはエンジンに何も出さない（state は変わらない。11.6）
+//     panel(name, make)（T-807）：歌手のほかのシート（「出る確率」）を名前で登録する。make(view) → パネル。open(name)・queue(name) で同じように開け閉めする
 //     footWith(fn)（T-710）：画面がシートの「閉じる」の上に中身を足す。fn(view, singerId) → { node, top, onClose } か null（足さない。画面ごとに1つずつ足せる）。
-//     top（T-719）は、送る中身の先頭に足す（打診の頼み方）。
+//     top（T-719）は、送る中身の先頭に足す。
 //     onClose はシートを閉じたときに1回呼ぶ
 // - ui.singerInfoButton(singerId)：「i」のボタン（44px 以上。button.sg-info[data-info]）。押すとシートを開く
-// - ui.listTagNarrow()：発表・曲順の行の印を狭い形にするか（高さが ui.LIST_FULL_MIN_H より小さいか、幅が ui.LIST_FULL_MIN_W より小さい画面。T-605 の直し・T-712）
+// - ui.listTagNarrow()：8組の一覧の行の印を狭い形にするか（高さが ui.LIST_FULL_MIN_H より小さいか、幅が ui.LIST_FULL_MIN_W より小さい画面。T-605 の直し・T-712）
 // 画面の決まり（T-605）：歌手の名前だけを出す要素には data-sname（歌手の id）を付け、同じ歌手の印（singerTag）をそばに置く
 // （自己テスト src/ui/selftest-singer.js が全画面で、名前と同じ字の要素に data-sname があり、名前・印・顔の歌手が同じかを見る。
 // エンジンが作る文の中の名前には付けない＝宿題 H-062 (2)）。印の形（full・narrow）は場所ごとに決め、selftest-singer.js の PLACES に書く。
-// シートを開けるのは止まる画面（打診・発表・曲順・トラブル）だけ。本番（show）は自動で進むので印だけ（T-605）
+// シートを開けるのは止まる画面だけ。本番（show）は自動で進むので印だけ（T-605）。いま開ける画面は歌手のガチャ（cast。8行のリストの名前を押す。T-807）
 (function () {
   'use strict';
   var Dopa = globalThis.Dopa;
@@ -90,7 +86,7 @@
     { 7: '..........w.', 8: '.........ww.', 9: '.........k..', 10: '........k...' }, // 5 マイク
   ];
   var PART_KEYS = ['hair', 'hairColor', 'eyes', 'mouth', 'extra'];
-  var SIZES = { s: 24, m: 40, l: 56 }; // 顔の大きさ（px。升目の2の倍数にして、ドットの大きさをそろえる）
+  var SIZES = { s: 24, m: 40, l: 56, x: 108 }; // 顔の大きさ（px。升目の2の倍数にして、ドットの大きさをそろえる）
 
   function partNo(face, key, count) {
     var n = face && Number.isFinite(Number(face[key])) ? Math.floor(Number(face[key])) : 0;
@@ -169,85 +165,47 @@
     }
     var box = document.createElement('span');
     box.innerHTML = '<svg class="sface sface-' + sizeKey + ' g-' + (genre || 'none') + '" viewBox="0 0 ' + GRID + ' ' + GRID + '" width="' + size + '" height="' + size +
-      '" shape-rendering="crispEdges" aria-hidden="true" focusable="false" data-face="' + safe(ui.faceCode(face)) + '" data-genre="' + genre + '" data-sid="' + safe(s && s.id) + '">' + rects.join('') + '</svg>';
+      '" shape-rendering="crispEdges" aria-hidden="true" focusable="false" data-face="' + safe(ui.faceCode(face)) + '" data-genre="' + genre + '"' + (s && s.id ? ' data-sid="' + safe(s.id) + '"' : '') + '>' + rects.join('') + '</svg>';
     faceCache[cacheKey] = box.firstChild;
     return box.firstChild.cloneNode(true);
   };
 
-  // ---- 声がけの枠の札（T-709。7U1。企画書16.2） ----
-  // span.sg-booked[data-booked="<枠のキー>"]。字は枠の short だけ（前の「声」は CSS）。枠がなければ null
-  function slotOf(key) {
-    return key ? findBy(Dopa.config.booking.slots, 'key', key) : null;
-  }
-  ui.slotBadge = function (key) {
-    var slot = slotOf(key);
-    return slot ? el('span', { class: 'sg-booked', 'data-booked': slot.key, 'data-nowrap': true, text: slot.short }) : null;
-  };
-
-  // ---- 今年の話題の札（T-710。企画書16.4。D-079）：今年急上昇した歌手（view の singer.surged） ----
-  // span.sg-surged[data-surged]。full なら「今年の話題」、狭い所は「話題」
-  ui.surgedChip = function (s, full) {
-    return s && s.surged ? el('span', { class: 'sg-surged', 'data-surged': s.id, 'data-nowrap': true, text: full ? '今年の話題' : '話題' }) : null;
-  };
-
-  // ---- 出演交渉の当たり（T-718。企画書16.8）：当たった歌手に、本番で足される数の札 ----
-  // span.sg-hit[data-hit="<上乗せ>"]「当たり +2.5」。0 なら null。せまい所では「たり」（.hit-wide）を省く
-  ui.hitChip = function (boost) {
-    return boost ? el('span', { class: 'sg-hit', 'data-hit': String(boost), 'data-nowrap': true }, ['当', el('span', { class: 'hit-wide', text: 'たり' }), el('span', { class: 'hit-num', text: ' +' + Math.round(boost * 10) / 10 })]) : null;
-  };
-
-  // ---- 引退・活動自粛の札（T-712。企画書16.5・16.7。D-082〜D-084） ----
-  // ui.fateOf(s)：その歌手のいまを1つだけ返す（なければ null）。活動自粛は打診のあとの手当てを決めるまで lastStage が立ったままなので、先に見る
-  //   suspended 活動自粛 ／ last この番組がラストステージ ／ away 引退するが、この番組には出ない ／ retiring 引退を宣言した（最後の舞台は未定）／ rumor 引退のうわさ
-  // ui.fateChip(s, short)：札 span.sg-fate[data-fate]。short なら短い字（狭い所・ほかの札と並ぶ所）
-  var FATE = {
-    suspended: { label: '活動自粛', short: '自粛', head: '活動自粛', text: '週刊誌の報道を受けて休んでいる。今年は出られない' },
-    last: { label: 'ラストステージ', short: 'ラスト', head: '引退', text: '今年で引退。この番組がラストステージ（視聴率が大きく上がる）' },
-    away: { label: '今年で引退', short: '引退', head: '引退', text: '今年で引退。最後の舞台はほかの場に決まった' },
-    retiring: { label: '今年で引退', short: '引退', head: '引退', text: '今年で引退。最後の舞台は未定' },
-    rumor: { label: '引退のうわさ', short: '引退？', head: '引退', text: 'うわさがある（今年が最後かも）' },
-  };
-  ui.fateOf = function (s) {
-    if (!s) return null;
-    return s.suspended ? 'suspended' : s.lastStage ? 'last' : s.retireAway ? 'away' : s.retiring ? 'retiring' : s.farewellHint ? 'rumor' : null;
-  };
+  // ---- 引退のうわさの札（singer.farewellHint。企画書16.5） ----
+  // ui.fateChip(s, short)：札 span.sg-fate[data-fate="rumor"]。うわさがなければ null。short なら短い字（狭い所）
+  var RUMOR = { label: '引退のうわさ', short: '引退？', text: 'うわさがある（今年が最後かも）' };
   ui.fateChip = function (s, short) {
-    var key = ui.fateOf(s);
-    return key ? el('span', { class: 'sg-fate f-' + key, 'data-fate': key, 'data-nowrap': true, text: short ? FATE[key].short : FATE[key].label }) : null;
+    return s && s.farewellHint ? el('span', { class: 'sg-fate f-rumor', 'data-fate': 'rumor', 'data-nowrap': true, text: short ? RUMOR.short : RUMOR.label }) : null;
   };
 
   // ---- ひと目の印 ----
   ui.singerTag = function (s, opts) {
     var o = opts || {};
     var narrow = !!o.narrow;
-    var trait = !narrow && s.trait ? s.trait : null;
+    var ability = !narrow && s.ability ? s.ability : null;
     var theme = !narrow && !!s.themeFit;
     var kids = [];
     if (o.face !== false) kids.push(ui.singerFace(s, { size: 's' }));
     kids.push(el('span', { class: 'sg-genre g-' + s.genre, 'data-nowrap': true, text: s.genreShort }));
-    if (s.rank) kids.push(el('span', { class: 'sg-rank', 'data-nowrap': true, text: s.rank }));
-    if (trait) kids.push(el('span', { class: 'sg-trait', 'data-nowrap': true, text: trait.short }));
+    if (!narrow && s.rank) kids.push(el('span', { class: 'sg-rank', 'data-nowrap': true, text: s.rank }));
+    kids.push(el('span', { class: 'dr-bd r-' + s.rarity, 'data-nowrap': true, text: s.rarity }));
+    if (ability) kids.push(el('span', { class: 'sg-ability', 'data-nowrap': true, text: ability.label }));
     if (theme) kids.push(el('span', { class: 'sg-theme', 'data-nowrap': true, text: '★企画' }));
-    if (o.nominee && s.nominatedBy) kids.push(ui.nomineeChip(s.nominatedBy, o.nominee === 'full')); // T-713
-    // 声がけの枠の札（T-709。7U1）：opts.booked が true なら今年声をかけた枠（singer.booked）、opts.slot なら渡した枠（声がけ会議の途中）
-    var slotKey = o.slot || (o.booked ? s.booked : null);
-    if (slotKey) kids.push(ui.slotBadge(slotKey));
-    if (o.fate && ui.fateOf(s) && (o.fate === true || o.fate === ui.fateOf(s))) kids.push(ui.fateChip(s, true));
-    if (o.surged && s.surged) kids.push(ui.surgedChip(s));
+    if (o.fate && s.farewellHint) kids.push(ui.fateChip(s, true));
     return el('span', {
       class: 'stag' + (narrow ? ' narrow' : ''),
       'data-stag': narrow ? 'narrow' : 'full',
       'data-sid': s.id,
       'data-genre': s.genre,
-      'data-rank': s.rank || '',
-      'data-trait': trait ? trait.key : null,
+      'data-rank': narrow ? null : s.rank || '',
+      'data-rarity': s.rarity,
+      'data-ability': ability ? ability.key : null,
       'data-themefit': theme ? '1' : null,
     }, kids);
   };
 
   // ---- 一覧の行の印の形（T-605 の直し。回317-1） ----
-  // 発表（組の行）・曲順（各行）は8組を送らずに全部見せる（完了条件5・6U3）。高さが LIST_FULL_MIN_H より小さい画面では、行の印を
-  // 狭い形（顔・ジャンルの印・ランク）にし、行を低くする（持ち味の札・★企画は「i」のシートで見る）。高さのある画面は全部の印（full）。
+  // 歌手の一覧の行は8組を送らずに全部見せる（完了条件5・6U3）。高さが LIST_FULL_MIN_H より小さい画面では、行の印を
+  // 狭い形（顔・ジャンルの印・珍しさ）にし、行を低くする（ほかの札は「i」のシートで見る）。高さのある画面は全部の印（full）。
   // 切り替えは描くときの高さで決める（描いたあとに高さが変わっても描き直さない）。画面の数（UC6）で、ゲームの数ではない
   var LIST_FULL_MIN_H = 740;
   ui.LIST_FULL_MIN_H = LIST_FULL_MIN_H;
@@ -255,7 +213,7 @@
   var LIST_FULL_MIN_W = 340;
   ui.LIST_FULL_MIN_W = LIST_FULL_MIN_W;
   ui.listTagNarrow = function () {
-    return (Number(globalThis.innerHeight) || 0) < LIST_FULL_MIN_H || (Number(globalThis.innerWidth) || 0) < LIST_FULL_MIN_W;
+    return ui.viewBox().height < LIST_FULL_MIN_H || (Number(globalThis.innerWidth) || 0) < LIST_FULL_MIN_W;
   };
 
   // ---- くわしく見るシート ----
@@ -265,10 +223,9 @@
   }
 
   // T-726：相手のいない企画（favors が空）の年は null（行を出さない）
-  // 今年の企画に合うか（view の themeFit と policy.theme。企画会議の最中は選んでいる企画＝plan.themes の picked）の文
+  // 今年の企画に合うか（view の themeFit と policy.theme）の文
   ui.singerThemeText = function (v, s) {
-    var t = v.policy && v.policy.theme ? v.policy.theme : null;
-    if (!t && v.plan && v.plan.themes) t = findBy(v.plan.themes, 'picked', true);
+    var t = v.policy.theme;
     if (!t) return Dopa.config.plan.policyTexts.none;
     if (t.favors === '' || t.fitCount === null) return null;
     return (s.themeFit ? '合う' : '合わない') + '：' + t.name + (t.favors ? '（' + t.favors + '）' : '');
@@ -285,6 +242,7 @@
     return k ? k.label : kind;
   }
 
+  var NO_ABILITY = 'R以上の歌手が持っている';
   var STAT_ROWS = [
     { key: 'popularity', label: '人気' },
     { key: 'skill', label: '歌唱力' },
@@ -297,19 +255,6 @@
       el('dt', { class: 'sg-dt', 'data-nowrap': true, text: label }),
       el('dd', { class: 'sg-dd', 'data-k': key }, Array.isArray(value) ? value : [String(value)]),
     ]);
-  }
-
-  // 声がけの行（T-709。企画書16.3）：声がけ会議の途中なら、その歌手の声がけ料と残り（view.booking.rows の札）。約束したあとは枠の名前（singer.booked）
-  function bookedText(v, s) {
-    var r = v.booking ? v.booking.rows.map(function (x) { return findBy(x.cards, 'singerId', s.id); }).filter(Boolean)[0] : null;
-    if (r) return ui.fmt.money(r.cost) + '（いま ' + ui.fmt.money(r.deposit) + '＋発表 ' + ui.fmt.money(r.rest) + '）';
-    var slot = slotOf(s.booked);
-    return slot ? slot.label + 'の約束済み' : null;
-  }
-
-  // 出演交渉で当たった歌手の行（singer.hit）
-  function hitText(hit) {
-    return '当たった。本番で、歌っている時間の視聴率が +' + Math.round(hit.boost * 10) / 10;
   }
 
   // foot（T-710）：「閉じる」の上に足す中身、top（T-719）：送る中身の先頭に足す中身（なければ null）
@@ -344,15 +289,14 @@
         ]),
       ]);
     });
-    var trait = s.trait;
-    var fate = ui.fateOf(s) ? FATE[ui.fateOf(s)] : null;
+    var ability = s.ability;
     return el('section', { class: 'sg-sheet', role: 'dialog', 'aria-modal': 'true', 'aria-label': s.name + 'のくわしい中身', 'data-sheet': s.id }, [
       el('header', { class: 'sg-head' }, [
         ui.singerFace(s, { size: 'l' }),
         el('div', { class: 'sg-head-main' }, [
           el('h3', { class: 'sg-name', 'data-name': 'sheet', 'data-sname': s.id, text: s.name }),
           el('p', { class: 'sg-head-tags' }, [
-            ui.singerTag(s, { face: false, booked: true, surged: true, fate: true, nominee: true }), // T-710：声がけの枠と今年の話題も
+            ui.singerTag(s, { face: false, fate: true }),
             s.star ? el('span', { class: 'sg-star', 'data-star': '1', 'data-nowrap': true, text: '名物歌手' }) : null,
           ]),
         ]),
@@ -360,15 +304,13 @@
       el('div', { class: 'scroll sg-body' }, [
         top || null,
         el('p', { class: 'sg-blurb', 'data-k': 'blurb', text: s.blurb }),
-        trait
-          ? el('div', { class: 'sg-traitbox', 'data-trait': trait.key }, [
-            el('p', { class: 'sg-trait-head' }, [
-              el('span', { class: 'sg-dt', 'data-nowrap': true, text: '持ち味' }),
-              el('strong', { class: 'sg-trait-label', 'data-k': 'traitLabel', text: trait.label }),
-            ]),
-            el('p', { class: 'sg-trait-text', 'data-k': 'traitText', text: trait.text }),
-          ])
-          : null,
+        el('div', { class: 'sg-abilitybox' + (ability ? '' : ' none'), 'data-ability': ability ? ability.key : '' }, [
+          el('p', { class: 'sg-ability-head' }, [
+            el('span', { class: 'sg-dt', 'data-nowrap': true, text: '特殊能力' }),
+            el('strong', { class: 'sg-ability-label', 'data-k': 'abilityLabel', text: ability ? ability.label : 'なし' }),
+          ]),
+          el('p', { class: 'sg-ability-text', 'data-k': 'abilityText', text: ability ? ability.text : NO_ABILITY }),
+        ]),
         el('dl', { class: 'sg-dl' }, [
           row('ジャンル', s.genreLabel, 'genre'),
           row('格', ui.singerTierText(s), 'tier'),
@@ -380,12 +322,7 @@
         ]),
         reach,
         el('dl', { class: 'sg-dl' }, [
-          row('ギャラの相場', ui.fmt.money(s.fee), 'fee'),
-          s.surged ? row('今年の話題', '本番に出ると視聴率が上がる。トリ・大トリなら大きく上がる', 'surged', 'hot') : null, // T-710（企画書16.4）
-          fate ? row(fate.head, fate.text, 'fate', 'fate') : null, // T-709（うわさ）・T-712
-          bookedText(v, s) ? row('声がけ', bookedText(v, s), 'booked') : null,
-          s.hit ? row('出演交渉', hitText(s.hit), 'hit', 'hot') : null, // T-718
-          ui.nomineeText(v, s.id) ? row('指名', ui.nomineeText(v, s.id), 'nominee', 'nominee') : null, // T-713（企画書15.2・15.6）
+          s.farewellHint ? row('引退', RUMOR.text, 'fate', 'fate') : null, // T-709
           ui.singerThemeText(v, s) ? row('今年の企画', ui.singerThemeText(v, s), 'theme', s.themeFit ? 'fit' : null) : null,
         ]),
         el('div', { class: 'sg-rels' }, [
@@ -401,6 +338,7 @@
   };
 
   // ---- 開け閉め（画面だけの操作。エンジンに何も出さない） ----
+  var panels = {}; // 歌手のほかのシート（ui.singerInfo.panel）
   var info = { id: null, node: null, queued: null, held: [], foots: [], onClose: null, closedAt: null, closedAtXY: [0, 0], guarded: null };
   var SAME_PLACE_PX = 44; // 閉じたタップとこれより離れていれば、二度押しの2回目ではない（タップする場所の大きさと同じ）
 
@@ -438,6 +376,7 @@
       if (info.node && info.node.contains(e.target)) return;
       var far = Math.max(Math.abs(e.clientX - info.closedAtXY[0]), Math.abs(e.clientY - info.closedAtXY[1])) > SAME_PLACE_PX;
       if (far && e.target.closest && e.target.closest('[data-info]')) return;
+      info.closedAt = Math.max(info.closedAt, e.timeStamp); // 連打が途切れるまで守る（D-122）
       e.preventDefault();
       e.stopPropagation();
     }, true);
@@ -450,8 +389,9 @@
       if (!r || !ui.app.state) return null;
       guardTaps(r);
       var v = Dopa.engine.view(ui.app.state);
-      var extra = info.foots.reduce(function (x, fn) { return x || fn(v, singerId); }, null);
-      var panel = ui.singerSheet(v, singerId, extra ? extra.node : null, extra ? extra.top : null);
+      var own = panels[singerId];
+      var extra = own ? null : info.foots.reduce(function (x, fn) { return x || fn(v, singerId); }, null);
+      var panel = own ? own(v) : ui.singerSheet(v, singerId, extra ? extra.node : null, extra ? extra.top : null);
       if (!panel) return null;
       info.onClose = extra ? extra.onClose : null;
       // 裏の画面：押せる主ボタンを押せなくし（閉じたら戻す）、画面ごと inert にする（6U4）
@@ -482,6 +422,9 @@
       var done = info.onClose;
       info.onClose = null;
       if (done) done();
+    },
+    panel: function (name, make) {
+      panels[name] = make;
     },
     footWith: function (fn) {
       info.foots.push(fn);

@@ -1,33 +1,30 @@
 'use strict';
-// ドパ歌の通しプレイの自動テスト（持ち主：qa。T-111。docs/backlog.md「T-111 の完了条件」1）。
+// ドパ歌の通しプレイの自動テスト（持ち主：qa。T-111。docs/backlog.md「T-111 の完了条件」1。T-804 で M8 の新しい流れに直した）。
 // エンジン（Dopa.engine）を、actions(state) から選ぶランダムな操作で多数回 ending まで遊ばせ、
 // 壊れないこと・必ず終わること・数が合うことを確かめる。企画書の規則そのもの（順番・上限・評価）は uta-spec.test.js が見る。
 //
 // 確かめること（1回の遊びごと、すべて 4月1日の1年目から ending の finish まで）：
 //   (1) 例外が出ない
 //   (2) actions() が出した操作が断られない（rejected が出ない）。出せる操作が空のまま止まらない（ending の finish のあとだけ空）
-//   (3) 歌手の数値が範囲の中（勢い・人気の上下の `momentum` の after は毎歩、view の singers は局面が変わるたび）
-//   (4) 予算の式が合う：合計 − 使ったお金 ＝ 残り、内訳の行の合計 ＝ 残り（予算会議のあと、局面が変わるたびと、お金が動く操作のあと）
-//   (5) ケチ進行（phase cut）から必ず抜ける。抜けたときの残りは 0 以上。年の進行（year）に戻ったときも残りは 0 以上（企画書2節）
+//   (3) 歌手の数値が範囲の中（勢い・人気の上下の `momentum` の after は毎歩、view の singers は局面が変わるときと10歩ごと）
+//   (4) 出場者はいつも 2組 × cast.perTeam 組で、朱組・銀組が同じ数（企画書13節・15.1。組の合計の整合）
 //   (6) 必ず ending に着く（歩数の上限と年の上限で止めない。上限に当たったら失敗）
 //   (7) toBest・mergeBest が JSON で往復する。通しで遊んだ最高記録が save.serialize → parse で往復し（キーは format・best・run だけ、broken なし）、途中で切れた保存データは broken で知らせる（T-202）
 //   (8) apply は渡した state を書き換えない（25歩ごとに JSON で見る）、同じシードと同じ操作の並びは同じ結果（先頭の回だけ）
-//   (9) 予定のイベントの数の整合（企画書2節・16.1）：予定の8つのイベントは、ending までに通った年の数ちょうどずつ開く。育成スピン（16.1 でなくなった）は1回も開かない。
-//       view の歌手のランクの文字は数値から決まる（3節・15.2。前は育成スピンのイベントで見ていた）。止まる画面の順や年の中の数値の動きの細かい決まりは uta-no-train.test.js が見る
+//   (9) 予定のイベントの数の整合：config.events の予定のイベントは、ending までに通った年の数ちょうどずつ開く
+//       （いまは本番だけ。イベントが増えれば、config.events のとおりに数える）。view の歌手のランクの文字は数値から決まる（3節・15.2）
 //
 //   (10) 保存の往復（uta-play-save.test.js。回448 で並べて回せるように分けた。回数・シードは同じ）
 //       中身の説明：T-305。docs/api.md 8.1節、企画書9節・D-004。毎年の始め（create のすぐあとと nextYear のあと）の state を toRun → serialize → parse → resume に通し、
 //       例外がなく broken が false、resume した state が元と JSON で同じで、そのあとは resume した state で遊び続ける（毎年「続きから」で続ける遊び）。
-//       年の始めでない state（局面が変わるたび）は toRun が null。先頭の10回は、読み直さずに続けた遊びと ending まで同じ（操作の並びも最後の state も）
+//       年の始めでない state は toRun が null。先頭の10回は、読み直さずに続けた遊びと ending まで同じ（操作の並びも最後の state も）
 //
-// 操作の選び方（重み。uta-driver.js の DEFAULT_WEIGHTS）：
-//   先へ進める操作（advance・spinBudget・proceed・nextYear・toEnding・finish・perform）は重み 10、勇退（retire）は 3、
-//   そのほか（選ぶ操作・打診・削り方・入れ替え）は 1。proceed が出ている局面では、選び直しが続いて終わらないことがないよう proceed が選ばれやすい。
+// T-804 で、なくなった仕組みの確かめを外した（予算の式・ケチ進行・打診・降板・ニュース・急な話・育成スピン。一覧は docs/qa/m8-removed.md の T-804 の節）。
 //
-// 回数と時間（この環境で測った値）：
-//   通常の config で RUNS_NORMAL 回、目標を低くした config で RUNS_LONG 回（目標が低いと更迭されず、5年以上続いて勇退・引退・デビューまで通る。
-//   年の上限 LONG_YEAR_CAP を超えたら retire の重みを 1000 にして終わらせる）。合わせて 30〜45 秒ほど
-//   （1歩 0.1ms 前後で、1回の遊びが平均 200 歩。企画書どおりの 2000 回は UTA_PLAY_RUNS=2000 で回せる。時間はほぼ比例）。
+// 操作の選び方（重み。uta-driver.js の DEFAULT_WEIGHTS）：actions の先頭（先へ進む操作）は重み 10、勇退（retire）は 3、そのほかは 1。
+//
+// 回数：通常の config で RUNS_NORMAL 回、目標を低くした config で RUNS_LONG 回（目標が低いと更迭されず、5年以上続いて勇退・引退・デビューまで通る。
+//   年の上限 LONG_YEAR_CAP を超えたら retire の重みを 1000 にして終わらせる）。企画書どおりの 2000 回は UTA_PLAY_RUNS=2000 で回せる。
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -39,10 +36,8 @@ const LONG_YEAR_CAP = 9;
 const LOW_TARGET = 5; // 長く続けるためだけに、1年目の目標を低くする（企画書の数値ではない。更迭されずに5年以上続けるための足場）。T-113（調整1）で遊びが厳しくなり、18 では勇退で終わるのが 7 回に減ったので、下限（10 回）は下げずに 18 → 5 にした
 const MAX_STEPS = D.STEP_CAP; // 通常の1回の上限。理由と実測は uta-driver.js の STEP_CAP
 const MAX_STEPS_LONG = D.STEP_CAP_LONG; // 長く続ける回（年の上限 LONG_YEAR_CAP）
-const MAX_CUT_STREAK = 60; // 1回のケチ進行で削れる回数の上限（削り方は有限）。これを超えたら抜けられていない
 const SNAP_EVERY = 25;
-
-const EPS = 1e-6;
+const VIEW_EVERY = 10; // 局面が変わらなくても、この歩数ごとに view を読む（年の進行の途中の歌手の数値を見る）
 
 // 条件が崩れたときだけ文を作る（毎歩 assert の文を作ると時間がかかる）
 function ok(cond, msg) {
@@ -51,18 +46,21 @@ function ok(cond, msg) {
 
 function makeChecker(Dopa, E) {
   const range = Dopa.config.singer.statRange; // 歌手の数値の幅は Q3（M1 で決める）なので config から読む。企画書に数はない
+  const castN = Dopa.config.cast.perTeam * Dopa.config.teams.length; // 出場の組数（15.1 で 4組×2）
+  const EVENT_KEYS = Array.from(Dopa.config.events, (e) => e.key);
   const stats = {
-    runs: 0, steps: 0, years: 0, views: 0, cutEntered: 0, cutLeft: 0, cutMaxStreak: 0, troubles: 0, guests: 0, news: 0, declines: 0, holds: 0,
-    momentum: 0, debuted: 0, farewell: 0, ended: { fired: 0, retired: 0 }, maxYear: 0, retireOffered: 0, negativeOffer: 0,
-    trainOpened: 0, scheduled: Object.fromEntries(D.SCHEDULED.map((k) => [k, 0])), ranksChecked: 0,
+    runs: 0, steps: 0, years: 0, views: 0, lightTroubles: 0, momentum: 0, debuted: 0, farewell: 0,
+    ended: { fired: 0, retired: 0 }, maxYear: 0, retireOffered: 0,
+    scheduled: Object.fromEntries(EVENT_KEYS.map((k) => [k, 0])), ranksChecked: 0, castViews: 0, ticketMoves: 0,
   };
 
   const STAT_KEYS = ['popularity', 'skill', 'buzz', 'stability'];
-  function checkSingers(view, ctx) {
-    const castN = Dopa.config.cast.perTeam * 2; // 出場の組数（15.1 で 12→8）。顔ぶれはこれ以上いる
+  // castDrawn：その年の歌手ガチャを引いたか（T-806。引く前は出場者がいない。引いたあとは組ごとに perTeam 組）
+  function checkSingers(view, ctx, castDrawn) {
     ok(view.singers.length >= castN, () => `${ctx()}：歌手が出場の ${castN} 組より少ない（${view.singers.length}）`);
     const ids = new Set();
     const names = new Set();
+    const team = {};
     for (const s of view.singers) {
       ok(!ids.has(s.id), () => `${ctx()}：歌手の id が重なる ${s.id}`);
       ok(!names.has(s.name), () => `${ctx()}：歌手の名前が重なる ${s.name}`);
@@ -72,96 +70,77 @@ function makeChecker(Dopa, E) {
         const v = s[k];
         ok(Number.isFinite(v) && v >= range[k][0] && v <= range[k][1], () => `${ctx()}：${s.name} の ${k}=${v}（幅 ${range[k]}）`);
       }
-      ok(Number.isFinite(s.fee) && s.fee > 0, () => `${ctx()}：${s.name} のギャラ ${s.fee}`);
       ok(Number.isInteger(s.appearances) && s.appearances >= 0, () => `${ctx()}：出場回数 ${s.appearances}`);
       ok(s.reach.length === 7, () => `${ctx()}：届く世代が7つでない`);
       for (const r of s.reach) ok(Number.isFinite(r) && r >= 0 && r <= 1, () => `${ctx()}：届く世代 ${r}`);
       // ランクの文字は数値から決まる（3節。ランクの境目は config。企画書に数はない）
       if (s.ranks) for (const k of Object.keys(s.ranks)) { stats.ranksChecked += 1; ok(s.ranks[k] === D.rankLetter(Dopa.config.singer.ranks, s[k]), () => `${ctx()}：${s.name} の ${k} のランク ${s.ranks[k]} が数値 ${s[k]} と合わない`); }
+      if (s.cast) team[s.team] = (team[s.team] || 0) + 1;
+      else ok(s.team === null, () => `${ctx()}：出場しない ${s.name} に組がある`);
     }
-  }
-
-  function checkBudget(view, ctx) {
-    const b = view.budget;
-    if (!b.decided) return;
-    for (const k of ['total', 'spent', 'left']) ok(Number.isFinite(b[k]), () => `${ctx()}：予算の ${k}=${b[k]}`);
-    ok(Math.abs(b.total - b.spent - b.left) < EPS, () => `${ctx()}：合計 ${b.total} − 使った ${b.spent} ≠ 残り ${b.left}`);
-    let lineSum = 0;
-    for (const l of b.lines) lineSum += l.value;
-    ok(Math.abs(lineSum - b.left) < EPS, () => `${ctx()}：内訳の合計 ${lineSum} ≠ 残り ${b.left}`);
+    const perTeam = castDrawn ? Dopa.config.cast.perTeam : 0;
+    for (const t of Dopa.config.teams) ok((team[t.key] || 0) === perTeam, () => `${ctx()}：${t.key} の出場が ${team[t.key] || 0} 組（${perTeam} 組のはず）`);
+    if (castDrawn) stats.castViews += 1;
   }
 
   // 1回の遊び。onEvents は必要な回だけ（疲れないよう、ここで数える）
   function run(seed, opts) {
     const o = opts || {};
-    let prevPhase = 'year';
-    let cutStreak = 0;
+    let prevPhase = null;
     let snapRef = null;
     let snap = null;
-    let sawBudget = false;
+    let castDrawn = false;
     const events = [];
-    const out = playResult(o, seed);
-    function playResult(oo, sd) {
-      return D.playOne(E, {
-        seed: sd,
-        yearCap: oo.yearCap,
-        maxSteps: oo.yearCap ? MAX_STEPS_LONG : MAX_STEPS,
-        onStep(ctx) {
-          const { before, action, result, steps } = ctx;
-          const ctxName = () => `seed ${seed}・${steps}歩目・${before.phase}→${result.state.phase}・${action.type}`;
-          // (2) 断られない
-          for (const e of result.events) ok(e.type !== 'rejected', () => `${ctxName()}：actions() が出した操作が断られた（${e.reason}）`);
-          // (8) 渡した state を書き換えない
-          if (snapRef === before) ok(JSON.stringify(before) === snap, () => `${ctxName()}：apply が渡した state を書き換えた`);
-          if (steps % SNAP_EVERY === 0) { snapRef = result.state; snap = JSON.stringify(result.state); } else snapRef = null;
-          // イベントの集計と (3) 勢い・人気の上下の after
-          for (const e of result.events) {
-            if (e.type === 'momentum') {
-              stats.momentum += 1;
-              const r = range[e.field];
-              ok(Number.isFinite(e.after) && e.after >= r[0] && e.after <= r[1], () => `${ctxName()}：momentum ${e.field}=${e.after}（幅 ${r}）`);
-            } else if (e.type === 'eventOpened') {
-              if (e.key === 'trouble') stats.troubles += 1;
-              else if (e.key === 'guest') stats.guests += 1;
-              else if (e.key === 'news') stats.news += 1;
-              else if (e.key === 'cut') stats.cutEntered += 1;
-              else if (/train/i.test(e.key)) stats.trainOpened += 1;
-              else if (D.keyOf(e) in stats.scheduled) stats.scheduled[D.keyOf(e)] += 1;
-            } else if (e.type === 'trainSpun') {
-              ok(false, () => `${ctxName()}：育成スピンのイベント trainSpun が出た（16.1）`);
-            } else if (e.type === 'offered') {
-              if (e.answer === 'decline') stats.declines += 1;
-              else if (e.answer === 'hold') stats.holds += 1;
-            } else if (e.type === 'debuted') stats.debuted += 1;
-            else if (e.type === 'yearStarted' && e.farewell && e.farewell.length) stats.farewell += e.farewell.length;
-            if (o.collect) events.push(e);
-          }
-          // (5) ケチ進行
-          const after = result.state;
-          if (after.phase === 'cut') { cutStreak += 1; stats.cutMaxStreak = Math.max(stats.cutMaxStreak, cutStreak); ok(cutStreak <= MAX_CUT_STREAK, () => `${ctxName()}：ケチ進行から抜けられない`); } else cutStreak = 0;
-          // view を読むのは、局面が変わったときと、お金が動く操作のあと（毎歩読むと時間がかかる）
-          const phaseChanged = after.phase !== prevPhase;
-          const moneyMoved = ['cut', 'substitute', 'inviteGuest', 'autoOffer'].includes(action.type) || (action.type === 'offer' && steps % 3 === 0);
-          if (phaseChanged || moneyMoved || after.phase === 'ending') {
-            const view = E.view(after);
-            stats.views += 1;
-            checkBudget(view, ctxName);
-            if (phaseChanged) checkSingers(view, ctxName);
-            if (view.budget.decided) sawBudget = true;
-            // (5) cut を抜けたとき・year に戻ったときは残りが 0 以上（企画書2節「0以上に戻すまで先へ進めない」「どのイベントのあとでも」）
-            if (prevPhase === 'cut' && after.phase !== 'cut') {
-              stats.cutLeft += 1;
-              ok(view.budget.left >= -EPS, () => `${ctxName()}：ケチ進行を抜けたのに残りが ${view.budget.left}`);
-            }
-            if (after.phase === 'year' && view.budget.decided) ok(view.budget.left >= -EPS, () => `${ctxName()}：年の進行に戻ったのに残りが ${view.budget.left}`);
-            if (action.type === 'offer' && view.budget.decided && view.budget.left < 0) stats.negativeOffer += 1;
-            if (after.phase === 'result' && view.result.canRetire) stats.retireOffered += 1;
-          }
-          prevPhase = after.phase;
-        },
-      });
-    }
-    assert.ok(sawBudget, `seed ${seed}：予算が一度も決まらなかった`);
+    const out = D.playOne(E, {
+      seed,
+      yearCap: o.yearCap,
+      maxSteps: o.yearCap ? MAX_STEPS_LONG : MAX_STEPS,
+      onStep(ctx) {
+        const { before, action, result, steps } = ctx;
+        const ctxName = () => `seed ${seed}・${steps}歩目・${before.phase}→${result.state.phase}・${action.type}`;
+        // (2) 断られない
+        for (const e of result.events) ok(e.type !== 'rejected', () => `${ctxName()}：actions() が出した操作が断られた（${e.reason}）`);
+        // (8) 渡した state を書き換えない
+        if (snapRef === before) ok(JSON.stringify(before) === snap, () => `${ctxName()}：apply が渡した state を書き換えた`);
+        if (steps % SNAP_EVERY === 0) { snapRef = result.state; snap = JSON.stringify(result.state); } else snapRef = null;
+        // 引き直し券（T-806）：0以上の整数で、動くのは抽選（drawn）と券の知らせ（ticketsChanged）があるときだけ。出場者の数は0か全員
+        const tickets = result.state.tickets;
+        ok(Number.isInteger(tickets) && tickets >= 0, () => `${ctxName()}：引き直し券 ${tickets}`);
+        if (tickets !== before.tickets) {
+          stats.ticketMoves += 1;
+          ok(result.events.some((e) => e.type === 'drawn' || e.type === 'ticketsChanged'), () => `${ctxName()}：知らせなしに券が ${before.tickets} → ${tickets}`);
+        }
+        ok(result.state.cast.length === 0 || result.state.cast.length === castN, () => `${ctxName()}：出場者が ${result.state.cast.length} 組`);
+        for (const e of result.events) {
+          if (e.type === 'drawn' && e.what === 'cast') castDrawn = true;
+          else if (e.type === 'yearStarted') castDrawn = false;
+        }
+        // イベントの集計と (3) 勢い・人気の上下の after
+        for (const e of result.events) {
+          if (e.type === 'momentum') {
+            stats.momentum += 1;
+            const r = range[e.field];
+            ok(Number.isFinite(e.after) && e.after >= r[0] && e.after <= r[1], () => `${ctxName()}：momentum ${e.field}=${e.after}（幅 ${r}）`);
+          } else if (e.type === 'eventOpened') {
+            if (e.key in stats.scheduled) stats.scheduled[e.key] += 1;
+          } else if (e.type === 'fed') {
+            stats.lightTroubles += e.items.filter((x) => x.kind === 'trouble').length;
+          } else if (e.type === 'debuted') stats.debuted += 1;
+          else if (e.type === 'yearStarted' && e.farewell && e.farewell.length) stats.farewell += e.farewell.length;
+          if (o.collect) events.push(e);
+        }
+        // view を読むのは、局面が変わるときと、VIEW_EVERY 歩ごと（毎歩読むと時間がかかる）
+        const after = result.state;
+        const phaseChanged = after.phase !== prevPhase;
+        if (phaseChanged || steps % VIEW_EVERY === 0 || after.phase === 'ending') {
+          const view = E.view(after);
+          stats.views += 1;
+          checkSingers(view, ctxName, castDrawn);
+          if (phaseChanged && after.phase === 'result' && view.result.canRetire) stats.retireOffered += 1;
+        }
+        prevPhase = after.phase;
+      },
+    });
     const final = out.state;
     // (6) 必ず ending に着く
     assert.equal(final.phase, 'ending', `seed ${seed}：ending に着かなかった（${final.phase}）`);
@@ -234,19 +213,16 @@ test(`通常の config で ${RUNS_NORMAL} 回、ランダムな操作（先へ�
   const s = c.stats;
   assert.equal(s.runs, RUNS_NORMAL);
   // 空回りでないこと：主な経路を通っている（ランダムな操作でも、これだけは通る）
-  assert.ok(s.cutEntered >= 20 && s.cutLeft === s.cutEntered, `ケチ進行に入った ${s.cutEntered}、抜けた ${s.cutLeft}`);
-  assert.ok(s.troubles >= 20, `降板のトラブルが ${s.troubles} 回`);
-  assert.ok(s.news >= 20 && s.guests >= 20, `スポンサーのニュース ${s.news}、急な話 ${s.guests}`);
-  assert.ok(s.declines >= 100 && s.holds >= 20, `お断り ${s.declines}、保留 ${s.holds}`);
-  assert.ok(s.negativeOffer >= 20, `予算を超える打診が ${s.negativeOffer} 回`);
+  assert.ok(s.lightTroubles >= 20, `軽いトラブルが ${s.lightTroubles} 回`);
   assert.ok(s.momentum >= 1000, `勢い・人気の上下 ${s.momentum} 回`);
-  // (9) 予定の8つのイベントが、通った年の数ちょうどずつ開いた（2節・16.1）。育成スピンは0回。ランクの文字は数値と合う（空回りでない）
-  assert.equal(s.trainOpened, 0, `育成スピンが開いた ${s.trainOpened} 回（16.1 でなくなった）`);
-  assert.deepStrictEqual(s.scheduled, Object.fromEntries(D.SCHEDULED.map((k) => [k, s.years])), `予定のイベントが開いた数（年数 ${s.years}）`);
+  // (9) 予定のイベント（config.events）が、通った年の数ちょうどずつ開いた。ランクの文字は数値と合う（空回りでない）
+  assert.deepStrictEqual(s.scheduled, Object.fromEntries(Object.keys(s.scheduled).map((k) => [k, s.years])), `予定のイベントが開いた数（年数 ${s.years}）`);
+  assert.ok(Object.keys(s.scheduled).length >= 1, 'config.events が空');
   assert.ok(s.ranksChecked >= 10000, `ランクの文字を確かめた数 ${s.ranksChecked}`);
+  assert.ok(s.castViews >= RUNS_NORMAL && s.ticketMoves >= RUNS_NORMAL, `出場者のいる view ${s.castViews}・券が動いた回数 ${s.ticketMoves}`);
   assert.ok(s.ended.fired >= RUNS_NORMAL * 0.9, `ランダムな操作はほとんど更迭で終わる想定 ${JSON.stringify(s.ended)}（勇退は次のテスト）`);
   checkBest(Dopa, E, finals);
-  console.log('uta-play 通常：', JSON.stringify({ 予定のイベント: s.scheduled, runs: s.runs, 平均歩数: Math.round(s.steps / s.runs), 平均年数: Math.round((s.years / s.runs) * 100) / 100, 最長年数: s.maxYear, cut: s.cutEntered, 降板: s.troubles, 急な話: s.guests, ニュース: s.news, お断り: s.declines, 保留: s.holds, 予算超え打診: s.negativeOffer, view: s.views }));
+  console.log('uta-play 通常：', JSON.stringify({ 予定のイベント: s.scheduled, runs: s.runs, 平均歩数: Math.round(s.steps / s.runs), 平均年数: Math.round((s.years / s.runs) * 100) / 100, 最長年数: s.maxYear, 軽いトラブル: s.lightTroubles, view: s.views }));
 });
 
 test(`1年目の目標を低くした config で ${RUNS_LONG} 回（年の上限 ${LONG_YEAR_CAP} を超えたら retire を選びやすく）：勇退・引退・デビューまで通して ending に着く`, () => {
@@ -261,11 +237,11 @@ test(`1年目の目標を低くした config で ${RUNS_LONG} 回（年の上限
   assert.ok(s.ended.retired >= 10, `勇退で終わったのが ${s.ended.retired} 回（更迭 ${s.ended.fired}）`);
   assert.ok(s.retireOffered >= 10, `勇退を選べた年が ${s.retireOffered} 回`);
   assert.ok(s.debuted >= 10 && s.farewell >= 5, `デビュー ${s.debuted}、引退 ${s.farewell}`);
-  // (9) 長く続けても、毎年、予定の8つのイベントがちょうど1回ずつ（4年以上続く回が多い）
-  assert.equal(s.trainOpened, 0, `育成スピンが開いた ${s.trainOpened} 回（16.1 でなくなった）`);
-  assert.deepStrictEqual(s.scheduled, Object.fromEntries(D.SCHEDULED.map((k) => [k, s.years])), `予定のイベントが開いた数（年数 ${s.years}）`);
+  // (9) 長く続けても、毎年、予定のイベントがちょうど1回ずつ（4年以上続く回が多い）
+  assert.deepStrictEqual(s.scheduled, Object.fromEntries(Object.keys(s.scheduled).map((k) => [k, s.years])), `予定のイベントが開いた数（年数 ${s.years}）`);
   assert.ok(s.years >= RUNS_LONG * 4, `通った年 ${s.years}（4年以上続く回が多い）`);
   assert.ok(s.ranksChecked >= 1000, `ランクの文字を確かめた数 ${s.ranksChecked}`);
+  assert.ok(s.castViews >= RUNS_LONG && s.ticketMoves >= RUNS_LONG, `出場者のいる view ${s.castViews}・券が動いた回数 ${s.ticketMoves}`);
   // 年が長いほど回の長さは伸びても、上限（歩数）に当たらず必ず終わる（run が上限で例外を投げるので、ここに来た時点で全部 ending）
   checkBest(Dopa, E, finals);
   console.log('uta-play 長期：', JSON.stringify({ 予定のイベント: s.scheduled, runs: s.runs, 平均年数: Math.round((s.years / s.runs) * 100) / 100, 最長年数: s.maxYear, 終わり方: s.ended, 勇退を選べた年: s.retireOffered, デビュー: s.debuted, 引退: s.farewell }));

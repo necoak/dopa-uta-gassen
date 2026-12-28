@@ -1,52 +1,17 @@
 'use strict';
-// 多数回の自動プレイ。Dopa.sim。
-// `?sim`（ブラウザ）と `tools/sim.mjs`（Node）が同じこのコードを使う（docs/dev-plan.md 8節）。
+// 多数回の自動プレイ。Dopa.sim。`?sim`（ブラウザ）と `tools/sim.mjs`（Node）が同じこのコードを使う（docs/dev-plan.md 8節。docs/api.md 9.5節・13.9）。
 //
-// ドパ歌（Dopa.engine）の decide・playRun・many・stats（docs/api.md 9.5節。T-112）。
-// テンプレートの見本のゲームの playOne と、policy なしの many・stats（見本の形）は、M2 の差し替えの回（T-201）で消した。
+// decide(state, play)：その state で選ぶ次の操作（actions(state) の1つ。actions が返したオブジェクトそのもの）。乱数を引かない純粋な関数。
+//   play は引き直し券の使い方（sim.plays の3つ。企画書12節）：
+//     none 引き直さない／spend 歌手ガチャで、あるだけすぐ使う（すぐ使い切る人）／save 去年目標に届かなかった年だけ、歌手ガチャで、見込み（演出の平均を足す前の lineup.forecast.base）が目標に届くまで使う（使い分ける人）。
+//   引き直すのは、どちらも上乗せ（lineup の power）のいちばん小さい1組から。知らない名前は none と同じ
+// playRun({ seed, mode, policy })：1プレイを更迭（か打ち切り）まで遊び、RunSummary を返す（policy が上の play）。年ごとの行（yearRow）は result の phase で
+//   （nextYear・toEnding の前に）作る。測るための読み取りなので state を読んでよい
 
 (function (global) {
   const Dopa = (global.Dopa = global.Dopa || {});
 
   const sim = {};
-
-  // ===========================================================================
-  // ドパ歌（docs/api.md 9.5節。T-112）
-  //
-  // decide(state, policy)：その state で policy の AI が選ぶ次の操作（actions(state) の1つ。actions が返したオブジェクトそのもの）。
-  //   乱数を引かない純粋な関数。AI は view（Dopa.engine.view）に出ている数だけを見て、state の中を覗かない
-  //   （操作が1つしかないときは view を作らずにそれを返す。year の advance、本番の perform など）。
-  //   2つの AI の決め方は docs/api.md 9.5節の表のとおり。表と違うところ・表に書いていないところ（どれも view に数が出ていないため）：
-  //     - 企画と司会の「だいたい何ポイント分か」は view に数がない。balanced は知識の人なので config.sim.balanced.themeWorth・config.plan.hosts の worth を読む（T-721）。
-  //       popular は企画は並びの先頭、司会は出演料の高さで読む（大物ほど効く）
-  //     - 演出の「効き目」も view に数がない（effect は文）ので、代金の高さで読む
-  //     - balanced が契約するスポンサーは、config.sim.balanced.sponsors に決め打ち（T-707 で条件が縛りに替わっても変えない）
-  //     - 代役の「残りが0以上」は、降板した歌手の出演料が戻る分（view に出ない）を入れずに、view の budget.left − 代役のギャラで見る
-  //     - 打診の「届く世代の足りないところを埋める順」は、config.sim.balanced.offerWeights の頭の注の点（足りない世代ほど点が高い）
-  //
-  // 出演交渉（5月・8月・9月の3回）の決め方（T-716・T-734。企画書16.12。docs/api.md 12.12。D-074 (b11)・D-075）：
-  //   balanced：★を見ず、目標に届く見込みのいちばん高い組を選ぶ（booking.boldest。推し・出演の要求・予算を守る組の中で。D-092 (1) を T-735 で替えた。札を
-  //     替えるたびに画面の下に出る見込み（board）を見比べる人にあたるので、この口だけは state を渡す）
-  //   popular：開いたときのおすすめも見込みも見ない。選べる数の残る行の札のうち、人気の高い順に（払えるかは見ない）決めて、違う札だけを押して確定する。枠は行で決まる
-  //   そのあと自分から約束を破らない：曲順の入れ替えは、声がけした歌手の位置を動かさない（balancedOrder）
-  //
-  // 打診（T-717。企画書16.8）：相手は決まっていない行の頼める札の歌手だけ。決め方は T-703 までのまま
-  //
-  // 引退を宣言した、声がけしていない歌手への打診（T-705。企画書16.5。docs/api.md 12.7 の案。T-703 の決め方に足すだけで、声がけの決め方は変えない）：
-  //   balanced：ふつうの打診の前に見る。特別な上乗せの額 ＋ 大トリから動く声がけした歌手の調整費（view の displaces）を払い、残りの枠をほかの
-  //     いちばん安い歌手で埋めても予備費が残る人がいれば、頼む（2人以上なら打診と同じ点の高い人）。無理な演出は使わない
-  //   popular：人気の高い順に頼むなかで、その歌手なら相場どおりではなく特別な上乗せで頼む（予算を見ない）
-  //   受けてもらえば大トリに入るので、そこの声がけした歌手は動く（しわ寄せ）。2つの AI が枠を動かすのはこのときだけで、曲順ではその並びのまま
-  //   確定する（balancedOrder は、ラストステージの歌手の位置も動かさない）
-  //
-  // スポンサーの縛りの守り方（T-707。企画書16.6・16.7。docs/api.md 12.5・12.7。view の policy.binds を読む。T-703・T-705 の決め方に、縛りを守る分だけを足す）：
-  //   (1) 指名の歌手（8月の札に出る）を必ず選ぶ（balanced はおすすめの決まりで、popular はいちばん先に）
-  //   (2) 出演交渉（popular。balanced はおすすめの決まり）と打診で、選ぶと残りの席が、出演の要求の足りない組数の合計を下回る歌手は選ばない（降板した歌手も数える。打診で当てはまる歌手がもう
-  //       いなければ、この決まりを外す）
-  //   (3) 声がけを取り消さず、曲順でも動かさない（balancedOrder のまま）
-  // playRun({ seed, mode, policy })：1プレイを AI で更迭（か打ち切り）まで遊び、RunSummary を返す。年ごとの行（yearRow）は
-  //   result の phase で（nextYear・toEnding の前に）作る。測るための読み取りなので state を読んでよい（AI の判断には使わない）
-  // ===========================================================================
 
   function U() {
     return Dopa.engine;
@@ -56,409 +21,65 @@
     return Dopa.config.sim;
   }
 
-  // actions の中から、type と引数が want と同じものを返す（なければ null）
-  function findAction(actions, want) {
-    const keys = Object.keys(want);
-    for (const a of actions) {
-      if (a.type !== want.type) continue;
-      if (keys.every((k) => a[k] === want[k]) && Object.keys(a).length === keys.length) return a;
-    }
-    return null;
-  }
+  sim.plays = ['none', 'spend', 'save'];
 
-  function weightOf(s, w) {
-    return (s.popularity || 0) * (w.popularity || 0) + (s.skill || 0) * (w.skill || 0) + (s.buzz || 0) * (w.buzz || 0);
-  }
-
-  // いちばん強く届く世代の位置（同じなら若い世代）。式は Dopa.singers.mainGen の1か所（T-521）
-  function mainGen(s) {
-    return Dopa.singers.mainGen(s);
-  }
-
-  // 予備費の額（view の budget.total × config.sim.reserve）
-  function reserveOf(v) {
-    return v.budget.total * simCfg().reserve;
-  }
-
-  // 並べ替え（安定。同じなら元の並び）
-  function sortBy(list, cmp) {
-    return list
-      .map((x, i) => ({ x, i }))
-      .sort((a, b) => cmp(a.x, b.x) || a.i - b.i)
-      .map((e) => e.x);
-  }
-
-  // ---- スポンサーの縛り（頭の注の守り方。view の policy.binds だけを見る） ----
-
-  function nomineesOf(v) {
-    return v.policy.binds.filter((b) => b.key === 'nominate');
-  }
-
-  // (2)：list（出る歌手。view の singers の要素）に x を足しても、残りの席 seats（x の分を除く）で出演の要求の足りない組数の合計を埋められるか
-  function keepsDemands(v, list, x, seats) {
-    let lack = 0;
-    for (const b of v.policy.binds) {
-      if (b.key === 'castCount') lack += Math.max(0, b.value - list.concat([x]).filter((s) => Dopa.binds.counts(b, s)).length);
-    }
-    return lack <= seats;
-  }
-
-  // ---- 場面ごと（どれも v は view、acts は actions(state)） ----
-
-  function decidePlan(state, v, acts, policy, style) {
-    const p = v.plan;
-    const pickable = p.hosts.filter((h) => h.canPick);
-    let host;
-    if (policy === 'balanced') {
-      const room = v.budget.left - reserveOf(v);
-      const fits = pickable.filter((h) => h.cost <= room);
-      const worth = (h) => Dopa.plan.host(h.id).worth;
-      host = fits.length ? sortBy(fits, (a, b) => worth(b) - worth(a) || a.cost - b.cost)[0] : sortBy(pickable, (a, b) => a.cost - b.cost)[0];
-    } else {
-      host = sortBy(pickable, (a, b) => b.cost - a.cost)[0];
-    }
-    // 遊び方（T-722）：theme:<企画の id> はその企画が出た年に必ず選び、出ない年は空気に合うもの。planAir はいつも空気に合うもの（どちらもおすすめの企画と
-    // 同じ選び方）。planRandom はくじ（シードと年から。本筋の乱数は引かない）
-    // T-721（docs/api.md 12.10）：balanced は 空気 ＋ 去年と同じ ＋ その企画の themeWorth のいちばん大きい企画（同じなら並びの前）、popular は並びの先頭（企画を見ない人）
-    const score = (t) => t.air + t.repeat + (simCfg().balanced.themeWorth[t.id] || 0);
-    let theme = policy === 'balanced' ? sortBy(p.themes, (a, b) => score(b) - score(a))[0] : p.themes[0];
-    if (style === PLAN_RANDOM) theme = Dopa.rng.create(Dopa.rng.toSeed([PLAN_RANDOM, state.seed, state.year].join(':'))).pick(p.themes);
-    else if (style) theme = p.themes.find((t) => PLAN_THEME + t.id === style) || p.themes.find((t) => t.id === p.recommended.theme);
-    if (!theme.picked) return findAction(acts, { type: 'pickTheme', theme: theme.id });
-    if (host && !host.picked) return findAction(acts, { type: 'pickHost', host: host.id });
-    return findAction(acts, { type: 'proceed' });
-  }
-
-  function decideSponsor(v, acts, policy) {
-    const s = v.sponsor;
-    const allowed = policy === 'balanced' ? simCfg().balanced.sponsors : null;
-    const pool = s.options.filter((o) => !allowed || allowed.includes(o.id));
-    const want = sortBy(pool, (a, b) => b.add - a.add)
-      .slice(0, s.max)
-      .map((o) => o.id);
-    for (const o of s.options) {
-      if (o.picked && !want.includes(o.id)) return findAction(acts, { type: 'toggleSponsor', sponsor: o.id });
-    }
-    for (const id of want) {
-      const o = s.options.find((x) => x.id === id);
-      if (!o.picked && o.canPick) return findAction(acts, { type: 'toggleSponsor', sponsor: id });
-    }
-    return findAction(acts, { type: 'proceed' });
-  }
-
-  function decideNews(v, acts) {
-    if (v.news && v.news.canSearch) return findAction(acts, { type: 'searchSponsor' }) || findAction(acts, { type: 'proceed' });
-    return findAction(acts, { type: 'proceed' });
-  }
-
-  // 届き方の埋まり具合の点（打診）：Σ 世代 g の（reach[g] ÷（1 ＋ cover[g]））× offerWeights の重み
-  function fillScore(s, cover) {
-    let fill = 0;
-    for (let g = 0; g < cover.length; g += 1) fill += s.reach[g] / (1 + cover[g]);
-    return fill * weightOf(s, simCfg().balanced.offerWeights);
-  }
-
-  // 出演交渉で popular が選ぶ歌手（{ <行のキー>: [singerId] }）。頭の注の決め方と、縛りの守り方の (1)(2)。選んでいる途中の picks は見ない
-  function bookingWant(v) {
-    const byId = {};
-    for (const s of v.singers) byId[s.id] = s;
-    const want = {};
-    for (const r of v.booking.rows) want[r.key] = [];
-    const cards = v.booking.rows.flatMap((r) => r.cards.map((x) => ({ s: byId[x.singerId], row: r.key, take: r.take })));
-    const byPop = sortBy(cards, (a, b) => b.s.popularity - a.s.popularity);
-    const need = Dopa.config.cast.perTeam * 2;
-    const chosen = v.singers.filter((s) => s.booked); // 前の回で声をかけた歌手
-    const open = (x) => !chosen.includes(x.s) && want[x.row].length < x.take;
-    const take = (x) => {
-      want[x.row].push(x.s.id);
-      chosen.push(x.s);
-    };
-    for (const b of nomineesOf(v)) {
-      const x = cards.find((c) => c.s.id === b.singerId);
-      if (x && open(x)) take(x);
-    }
-    for (;;) {
-      const x = byPop.find((c) => open(c) && keepsDemands(v, chosen, c.s, need - chosen.length - 1));
-      if (!x) return want;
-      take(x);
-    }
-  }
-
-  // 出演交渉の選び方だけを替えて測る「遊び方」（参考の行。docs/api.md 12.11）：recommended … おすすめのまま
-  const RECOMMENDED = 'recommended';
-
-  // 出演交渉（回したあとは操作が proceed だけなので、ここに来ない）：決めた歌手（balanced は見込みのいちばん高い組、popular は bookingWant）と違う札だけを押して（外す札を先に）確定する
-  function decideBooking(state, v, acts, policy, style) {
-    const want = policy !== 'balanced' ? bookingWant(v) : style === RECOMMENDED ? v.booking.recommended.picks : Dopa.booking.boldest(state);
-    const cards = v.booking.rows.flatMap((r) => r.cards.map((x) => ({ id: x.singerId, picked: x.picked, on: want[r.key].includes(x.singerId) })));
-    const x = cards.find((c) => c.picked && !c.on) || cards.find((c) => c.on && !c.picked);
-    return findAction(acts, x ? { type: 'toggleCandidate', singerId: x.id } : { type: 'proceed' });
-  }
-
-  function decideOffer(v, acts, policy) {
-    const o = v.offer;
-    if (o.canProceed) return findAction(acts, { type: 'proceed' });
-    const byId = {};
-    for (const s of v.singers) byId[s.id] = s;
-    // 打診できる札（T-717：決まっていない行の、断っていない歌手。保留はもう一度頼める）で、相場どおりの打診が actions にあるもの
-    let cands = o.rows
-      .flatMap((r) => r.cards)
-      .filter((r) => r.state === 'free' || r.state === 'held')
-      .map((r) => ({ row: r, s: byId[r.singerId], act: findAction(acts, { type: 'offer', singerId: r.singerId, fee: 'standard' }) }))
-      .filter((c) => c.s && c.act);
-    if (!cands.length) return acts[0];
-    // T-707（縛りの守り方の (2)）。当てはまる人が1人も残らなければ、その決まりを外す
-    const narrow = (ok) => {
-      const list = cands.filter(ok);
-      if (list.length) cands = list;
-    };
-    const coming = v.singers.filter((s) => s.cast || s.dropped);
-    narrow((x) => keepsDemands(v, coming, x.s, o.need - o.count - 1));
-    // T-705：引退を宣言した歌手なら、特別な上乗せの打診（頭の注）
-    const farewellAct = (x) => findAction(acts, { type: 'offer', singerId: x.row.singerId, fee: o.farewellFee.key });
-    if (policy !== 'balanced') {
-      // 人気の高い順（同じなら view の並び）に、相場どおりで打診（予算を見ない）
-      const top = sortBy(cands, (a, b) => b.s.popularity - a.s.popularity)[0];
-      return farewellAct(top) || top.act;
-    }
-    const c = simCfg();
-    const gens = v.generations.length;
-    const cover = new Array(gens).fill(0);
-    for (const s of v.singers) if (s.cast) for (let g = 0; g < gens; g += 1) cover[g] += s.reach[g];
-    const remain = o.need - o.count;
-    const room = v.budget.left - reserveOf(v);
-    const scored = cands.map((x) => {
-      const st = x.row.refusal.standard;
-      return Object.assign({}, x, { amount: st.amount, p: st.p, score: fillScore(x.s, cover) });
-    });
-    // 予備費を残せる範囲：この歌手のあとの枠を、ほかのいちばん安い歌手の額で埋めても予備費が残る額まで
-    let min1 = Infinity;
-    let min2 = Infinity;
-    for (const x of scored) {
-      if (x.amount < min1) {
-        min2 = min1;
-        min1 = x.amount;
-      } else if (x.amount < min2) min2 = x.amount;
-    }
-    // extra：その歌手に相場どおりより多く払う分（T-705 の特別な上乗せと調整費）
-    const affordable = (x, extra) => {
-      const minOther = x.amount === min1 ? (Number.isFinite(min2) ? min2 : 0) : min1;
-      return x.amount + extra + (remain - 1) * minOther <= room + 1e-9;
-    };
-    const fits = scored.filter((x) => affordable(x, 0));
-    const best = (list) => sortBy(list, (a, b) => b.score - a.score)[0];
-    const last = scored.filter((x) => farewellAct(x) && affordable(x, x.row.refusal[o.farewellFee.key].amount - x.amount + (x.row.displaces ? x.row.displaces.cost : 0)));
-    if (last.length) return farewellAct(best(last));
-    const easy = fits.filter((x) => x.p <= c.refuseLimit);
-    if (easy.length) return best(easy).act;
-    if (fits.length) return best(fits).act;
-    // 予算の中で選べなければ、いちばん安い歌手（同じなら点の高い順。予算を超えてよい）
-    return sortBy(scored, (a, b) => a.amount - b.amount || b.score - a.score)[0].act;
-  }
-
-  // 演出の発注。何も選んでいないところから「代金の高い順に、（balanced は予備費を残した）残りに収まるものを足す」を続けたときの組（want）を
-  // 先に数え、選ばれているもののうち want にないものを外し、want にあって選ばれていないものを足す（T-606：開いたときにおすすめが選ばれているので、
-  // それを自分の選び方に合わせて外し・足す。決まる組は T-605 までと同じ。T-707：スポンサーに禁止された演出は数えない）。restAfter・canPick と同じ丸め（Dopa.money.round）で数える
-  function stageWant(v, policy) {
-    const st = v.stage;
-    const round = Dopa.money.round;
-    const reserve = policy === 'balanced' ? reserveOf(v) : 0;
-    const left = v.budget.left;
-    const chosen = [];
-    for (;;) {
-      const cost = round(chosen.reduce((a, id) => a + st.options.find((x) => x.id === id).cost, 0));
-      const rest = round(left - cost);
-      const open = st.options.filter((x) => !chosen.includes(x.id) && !x.banned && x.cost <= rest && x.cost <= rest - reserve + 1e-9);
-      if (!open.length) break;
-      chosen.push(sortBy(open, (a, b) => b.cost - a.cost)[0].id);
-    }
-    return chosen;
-  }
-
-  function decideStage(v, acts, policy) {
-    const st = v.stage;
-    const want = stageWant(v, policy);
-    for (const x of st.options) {
-      if (x.picked && !want.includes(x.id)) return findAction(acts, { type: 'toggleStage', stage: x.id });
-    }
-    for (const id of want) {
-      const x = st.options.find((o) => o.id === id);
-      if (!x.picked) return findAction(acts, { type: 'toggleStage', stage: id });
-    }
-    return findAction(acts, { type: 'proceed' });
-  }
-
-  function decideGuest(v, acts, policy) {
-    const g = v.guest;
-    const invite = g.canInvite && (policy !== 'balanced' || g.leftAfter >= reserveOf(v) - 1e-9);
-    return (invite && findAction(acts, { type: 'inviteGuest' })) || findAction(acts, { type: 'passGuest' });
-  }
-
-  function decideCut(v, acts) {
-    const c = v.cut;
-    if (c.canProceed) return findAction(acts, { type: 'proceed' });
-    return (c.options.length && findAction(acts, { type: 'cut', id: c.options[0].id })) || acts[0];
-  }
-
-  function decideAnnounce(v, acts, policy) {
-    if (policy !== 'balanced') return findAction(acts, { type: 'proceed' });
-    const w = simCfg().balanced.teamStrength;
-    const byId = {};
-    for (const s of v.singers) byId[s.id] = s;
-    const str = (id) => (byId[id] ? weightOf(byId[id], w) : 0);
-    const shu = v.announce.teams.shu;
-    const gin = v.announce.teams.gin;
-    const diff = shu.reduce((a, id) => a + str(id), 0) - gin.reduce((a, id) => a + str(id), 0);
-    let best = null;
-    for (const a of shu) {
-      for (const b of gin) {
-        const next = Math.abs(diff - 2 * (str(a) - str(b)));
-        if (next < Math.abs(diff) - 1e-9 && (!best || next < best.next - 1e-9)) best = { a, b, next };
-      }
-    }
-    if (best) return findAction(acts, { type: 'swapTeam', a: best.a, b: best.b }) || findAction(acts, { type: 'proceed' });
-    return findAction(acts, { type: 'proceed' });
-  }
-
-  function decideTrouble(v, acts, policy) {
-    const t = v.trouble;
-    const byId = {};
-    for (const s of v.singers) byId[s.id] = s;
-    const cands = t.candidates.filter((c) => byId[c.singerId] && findAction(acts, { type: 'substitute', singerId: c.singerId }));
-    if (!cands.length) return findAction(acts, { type: 'shrink' });
-    if (policy !== 'balanced') {
-      const top = sortBy(cands, (a, b) => byId[b.singerId].popularity - byId[a.singerId].popularity)[0];
-      return findAction(acts, { type: 'substitute', singerId: top.singerId });
-    }
-    const out = byId[t.singerId];
-    const ok = cands.filter((c) => v.budget.left - c.fee >= -1e-9);
-    if (!ok.length || !out) return findAction(acts, { type: 'shrink' });
-    const dist = (c) => byId[c.singerId].reach.reduce((a, r, g) => a + Math.abs(r - out.reach[g]), 0);
-    const pick = sortBy(ok, (a, b) => dist(a) - dist(b) || a.fee - b.fee)[0];
-    return findAction(acts, { type: 'substitute', singerId: pick.singerId });
-  }
-
-  // balanced の曲順：組が交互（残りの多い組から。同じなら直前と違う組、最初は点の低い歌手のいる組）、
-  // 組の中では点（config.sim.balanced.orderKey）の低い順で、直前の歌手といちばん強く届く世代が同じでない人を先に。
-  // 声がけした歌手（view の booked）はいまの位置（枠の位置）のまま動かさず、ほかの歌手だけを空いた位置に前から置く（T-703。docs/api.md 12.7。
-  // 「直前」は声がけした歌手も入れた1つ前の位置）
-  function balancedOrder(v) {
-    const w = simCfg().balanced.orderKey;
-    const byId = {};
-    for (const s of v.singers) byId[s.id] = s;
-    const slots = v.order.slots;
-    const keyOf = (id) => (byId[id] ? weightOf(byId[id], w) : 0);
-    const teams = {};
-    const booked = (id) => !!(byId[id] && (byId[id].booked || byId[id].lastStage)); // T-705：ラストステージの歌手（大トリ）も動かさない
-    for (const x of slots) if (!booked(x.singerId)) (teams[x.team] = teams[x.team] || []).push(x.singerId);
-    const teamKeys = Object.keys(teams);
-    for (const k of teamKeys) teams[k] = sortBy(teams[k], (a, b) => keyOf(a) - keyOf(b));
-    const out = [];
-    let lastTeam = null;
-    let lastGen = null;
-    while (out.length < slots.length) {
-      const here = slots[out.length];
-      if (booked(here.singerId)) {
-        out.push(here.singerId);
-        lastTeam = here.team;
-        lastGen = mainGen(byId[here.singerId]);
-        continue;
-      }
-      let pick = null;
-      for (const k of teamKeys) {
-        if (!teams[k].length) continue;
-        if (pick === null) {
-          pick = k;
-          continue;
-        }
-        if (teams[k].length > teams[pick].length) pick = k;
-        else if (teams[k].length === teams[pick].length) {
-          if (lastTeam !== null) {
-            if (pick === lastTeam) pick = k;
-          } else if (keyOf(teams[k][0]) < keyOf(teams[pick][0])) pick = k;
-        }
-      }
-      const list = teams[pick];
-      let i = list.findIndex((id) => !byId[id] || mainGen(byId[id]) !== lastGen);
-      if (i < 0) i = 0;
-      const id = list.splice(i, 1)[0];
-      out.push(id);
-      lastTeam = pick;
-      lastGen = byId[id] ? mainGen(byId[id]) : null;
-    }
-    return out;
-  }
-
-  function decideOrder(v, acts, policy) {
-    if (policy !== 'balanced') return findAction(acts, { type: 'proceed' });
-    const want = balancedOrder(v);
-    const now = v.order.slots.map((x) => x.singerId);
-    for (let i = 0; i < now.length; i += 1) {
-      if (now[i] === want[i]) continue;
-      const j = now.indexOf(want[i]);
-      if (j > i) return findAction(acts, { type: 'swap', a: i, b: j }) || findAction(acts, { type: 'proceed' });
-      break;
-    }
-    return findAction(acts, { type: 'proceed' });
-  }
-
-  function decideResult(acts) {
-    // 勇退はしない（I4 は続投できる割合を測るため。docs/api.md 9.5節）
-    return findAction(acts, { type: 'nextYear' }) || findAction(acts, { type: 'toEnding' }) || acts.find((a) => a.type !== 'retire') || acts[0];
-  }
-
-  sim.policies = ['balanced', 'popular'];
-
-  // 「主ボタンだけの人」（T-708）：どの画面でも actions の先頭を選ぶ。先頭は、開いたときのおすすめのまま決めて先へ・打診はおまかせ・曲順と組み分けは
-  // エンジンの最初の並び・急な話は断る・降板は代役なし・ケチ進行は失うものの小さい順
-  const MAIN_BUTTON = 'mainButton';
-
-  // 企画の選び方だけを替えて測る遊び方（T-722。docs/api.md 12.10。decidePlan の注）：theme:<企画の id>・planAir・planRandom
-  const PLAN_THEME = 'theme:';
-  const PLAN_AIR = 'planAir';
-  const PLAN_RANDOM = 'planRandom';
-  sim.planStyles = Dopa.config.plan.themes.map((t) => PLAN_THEME + t.id).concat([PLAN_AIR, PLAN_RANDOM]);
-
-  // 参考の行で測る遊び方。mainButton のほかは、出演交渉だけ（recommended）か企画だけ（planStyles）を替え、ほかは balanced の決め方のまま。
-  // 決め打ちの9通り（theme:）は時間がかかるので、tools/sim.mjs --plans だけが測る
-  sim.styles = [MAIN_BUTTON, RECOMMENDED, PLAN_AIR, PLAN_RANDOM];
-
-  // style：遊び方（sim.styles。省けば policy の決め方）
-  sim.decide = function (state, policy, style) {
-    const E = U();
-    const acts = E.actions(state);
-    if (!acts.length) return null;
-    if (acts.length === 1) return acts[0];
-    const phase = state.phase;
-    if (phase === 'result') return decideResult(acts);
-    if (style === MAIN_BUTTON) return acts[0];
-    const v = E.view(state);
-    let a = null;
-    if (phase === 'plan') a = decidePlan(state, v, acts, policy, sim.planStyles.includes(style) ? style : null);
-    else if (phase === 'sponsor') a = decideSponsor(v, acts, policy);
-    else if (phase === 'news') a = decideNews(v, acts);
-    else if (phase === 'booking') a = decideBooking(state, v, acts, policy, style);
-    else if (phase === 'offer') a = decideOffer(v, acts, policy);
-    else if (phase === 'stage') a = decideStage(v, acts, policy);
-    else if (phase === 'guest') a = decideGuest(v, acts, policy);
-    else if (phase === 'cut') a = decideCut(v, acts);
-    else if (phase === 'announce') a = decideAnnounce(v, acts, policy);
-    else if (phase === 'trouble') a = decideTrouble(v, acts, policy);
-    else if (phase === 'order') a = decideOrder(v, acts, policy);
-    // 見つからないとき（ないはず）は、いちばん先へ進む操作
-    return a || acts[0];
+  // actions の先頭（いちばん先へ進む操作）。結果では nextYear か toEnding が先頭なので、勇退はしない（続投できる割合を測るため。docs/api.md 9.5節）
+  // spend・save は、歌手ガチャで引き直すあいだだけ、先頭のかわりに redraw。決めるのに見るのは、画面に出る view と同じ値だけ（engine.simView。view を丸ごと作らないのは速さのため）
+  sim.decide = function (state, play) {
+    const acts = U().actions(state);
+    const redraws = state.phase === 'cast' && (play === 'spend' || play === 'save') ? acts.filter((a) => a.type === 'redraw') : [];
+    if (!redraws.length) return acts[0] || null;
+    const seen = U().simView(state);
+    if (play === 'save' && !(seen.missStreak > 0 && seen.base() < seen.target)) return acts[0];
+    const powers = seen.powers();
+    const power = redraws.map((a) => powers[a.at]);
+    return redraws[power.indexOf(Math.min(...power))];
   };
 
-  // 年ごとの行（docs/api.md 9.5節の yearRow）。result の phase で、nextYear・toEnding の前に作る。イベントから数えたもの track（newTrack）もそのまま入る
-  function yearRow(state, track) {
-    const m = Dopa.money;
+  // ---------------------------------------------------------------------------
+  // 1年の抽選の数え（state には残らないので、drawn のイベントと操作から数える）
+  // ---------------------------------------------------------------------------
+
+  // taps：プレイヤーが押す回数（抽選の「引く」「引き直す」「次へ」と、結果の1回。年の進行と本番は自分で進む）　redraws：引き直した回数
+  // seconds：抽選の演出の秒（config.sim.drawSeconds）　pulled：出たものの数（引き直しも1つと数える）。くじ（config.gacha.texts.groups のキー）ごとに、珍しさの並び
+  const newTally = () => ({ taps: 1, redraws: 0, seconds: 0, pulled: {} });
+
+  // 出たもの item のくじのキー（歌手と、特別ゲストのほかは phase の名前と同じ）
+  const poolOf = (what, item) => (what === 'cast' ? 'singer' : Dopa.config.gacha.guests.some((g) => g.id === item.id) ? 'guest' : what);
+
+  // 1回の抽選の演出の秒（式は config.sim.drawSeconds の頭の注）
+  function drawSeconds({ what, again, items }) {
+    const t = simCfg().drawSeconds;
+    if (what === 'plan' || what === 'sponsor') return t.wheel;
+    const each = (list) => Dopa.util.sumOf(items, (x) => list[Dopa.config.gacha.rarities.indexOf(x.rarity)]);
+    if (what === 'host') return each(t.host);
+    return again ? each(t.one) : t.set[what] + each(t.many);
+  }
+
+  // 抽選の画面で出した操作1つを数える
+  function count(tally, action, events) {
+    tally.taps += 1;
+    if (action.type === 'redraw') tally.redraws += 1;
+    for (const e of events) {
+      if (e.type !== 'drawn') continue;
+      tally.seconds += drawSeconds(e);
+      for (const item of e.items) {
+        const key = poolOf(e.what, item);
+        const row = (tally.pulled[key] = tally.pulled[key] || Dopa.config.gacha.rarities.map(() => 0));
+        row[Dopa.config.gacha.rarities.indexOf(item.rarity)] += 1;
+      }
+    }
+  }
+
+  // 年ごとの行（docs/api.md 9.5節の yearRow）。result の phase で、nextYear・toEnding の前に作る。読むだけで、乱数を引かない。
+  // なくなった仕組みの値は、0 で埋めずにキーごと外す（D-109 (1)）
+  function yearRow(state, tally) {
     const j = state.judged;
-    const h = state.happened;
     const parts = Dopa.plan.flatParts(state);
     const flat = (kind) => parts.filter((x) => x.kind === kind).reduce((a, x) => a + x.value, 0);
-    return Object.assign({
+    const promise = Dopa.lineup.promiseOf(state);
+    return {
       year: state.year,
-      dropout: (state.dropoutYears || []).includes(state.year),
       decidedAtLast: !!j.decidedAtLast,
       avgRating: j.avgRating,
       target: j.target,
@@ -466,82 +87,44 @@
       rivalTop: j.rivalTop,
       rivalDiff: j.rivalDiff,
       rank: j.rank,
-      seconds: U().yearSeconds(state),
-      cut: (state.cutTimes || 0) > 0,
-      cutCount: state.cutTimes || 0,
-      borrowed: (state.borrow || 0) > 0,
-      budgetTotal: m.total(state.money),
-      leftAtEnd: m.left(state.money),
-      offers: state.counts.spins.offer,
-      declines: state.offers.declined.length,
-      boom: !!h.boom,
-      scandal: !!h.scandal,
-      guestOffered: !!h.guest,
-      heavyTroubles: h.heavy || 0,
-      // T-151（D-042）：その年の result の canRetire（2つの AI は勇退しないので、選べた年も nextYear で続ける）
-      canRetire: !!j.canRetire,
-      // T-602（D-066。15.1）：その年の顔ぶれ（年の始めの人数。引退とデビューは nextYear なので、result の phase でも年の始めと同じ）と
-      // ジャンルごとの人数（config.genres の並び）、降板のたびの代役の候補の人数（trouble.candidates）、
-      // ケチ進行を開いたときに「安い歌手に替える」（cutOptions の kind singer）が出せた回数と開いた回数。どれも読むだけ（乱数を引かない）
-      rosterSize: state.singers.length,
-      rosterGenres: Dopa.config.genres.map((g) => state.singers.filter((s) => s.genre === g.key).length),
-      // T-617（企画書15.2a）：年の始めの顔ぶれに残っている名物歌手（state の singer.star が null でない）の人数。読むだけ
-      rosterStars: state.singers.filter((s) => s.star).length,
-      // T-722（docs/api.md 12.10）：今年の空気・企画・司会（ケチ進行で局アナに替えたら局アナ）と、番組全体への上乗せ（%ポイント。なければ 0）：
-      // 空気に合う・去年と同じ・○組以上当たり・司会の当たり外れ。rival は目玉の裏番組の局（静かな年は null）
+      seconds: U().yearSeconds(state) + tally.seconds, // 年の進行と本番 ＋ 抽選の演出（企画書 I5）
+      taps: tally.taps,
+      redraws: tally.redraws,
+      pulled: tally.pulled,
+      promise: promise ? promise.now >= promise.need : null, // スポンサーの約束を守れたか（約束がなければ null）
+      tickets: state.tickets, // この年の結果のあとに残った引き直し券（届いた年の分も入る）
+      canRetire: !!j.canRetire, // 勇退を選べる年か（sim は勇退しないので、選べた年も nextYear で続ける）
+      // 今年の空気・企画・司会と、番組全体への上乗せ（%ポイント。なければ 0）。rival は目玉の裏番組の局（静かな年は null）
       air: state.air.key,
       theme: state.choices.theme,
       host: state.choices.host,
       themeAir: flat('air'),
       themeRepeat: flat('repeat'),
-      hitsBonus: flat('hits'),
       hostRoll: flat('roll'),
       rival: Dopa.plan.rivalOf(state).key,
-    }, track);
-  }
-
-  // 年ごとに数え直すもの（イベントから数える。yearRow にそのまま入る）
-  function newTrack() {
-    return {
-      // 演出の発注を開いたときの残りと、その年に演出を全部買う額（企画の決まりを入れた代金の合計。I7。T-721）、急な話を呼んだか、降板のたびの代役の候補の人数、ケチ進行を開いた回数と
-      // 「安い歌手に替える」を出せた回数
-      leftAtStage: null, stageAll: null, guestInvited: false, subCandidates: [], cutOpened: 0, cutSingerOffered: 0,
-      // T-703（docs/api.md 12.7）：出演交渉（3回の合計）で声をかけた組の数（0〜6）と、それが3回ともおすすめ（state.booking.rec）と同じ枠・同じ歌手だったか
-      booked: 0, bookedAsRecommended: true,
-      // T-716（docs/api.md 12.9）：出演交渉で回した組・当たった組の数と、当たりの上乗せの合計（%ポイント）。hitsPlayed・hitBoostPlayed は、そのうち本番で歌った分
-      spun: 0, hits: 0, hitBoost: 0, hitsPlayed: 0, hitBoostPlayed: 0,
-      // T-704（docs/api.md 12.3・12.7）：約束を破った数（曲順で枠を動かした組・打診で外した組。2つの AI は自分から破らないので 0 のはず）と、
-      // 急上昇の回数（そのうち声がけ済みの歌手、声がけしていない歌手で打診の前に起きた分）
-      bookingsMoved: 0, bookingsReleased: 0, surges: 0, surgesBooked: 0, surgesToInvite: 0,
-      // T-705（docs/api.md 12.4・12.7）：引退を宣言した歌手の数（そのうち声がけ済み・声がけ済みで来なかった人）、
-      // 本番でラストステージになった歌手の数（声がけした人・打診で呼んだ人）
-      retires: 0, retiresBooked: 0, retiresAway: 0, lastStagesBooked: 0, lastStagesInvited: 0,
-      // T-706（docs/api.md 12.4 (x1)・12.7）：活動自粛になった歌手の数（打診の前・打診のあと。あとの分は dropout・heavyTroubles にも入る）、
-      // T-707（docs/api.md 12.5・12.7）：縛りを破って降りられたスポンサーの数（0〜2）
-      suspendedBefore: 0, suspendedAfter: 0, sponsorsBroken: 0,
     };
   }
 
-  // options: { seed, mode, policy, style }（style は遊び方。省けば policy の決め方。sim.decide）
+  // options: { seed, mode, policy }
   sim.playRun = function (options) {
     const E = U();
     const c = simCfg();
     const policy = options.policy;
     const mode = options.mode || 'normal';
-    let state = E.create({ seed: options.seed, mode });
+    const state = E.create({ seed: options.seed, mode });
     const yearRows = [];
     let ended = null;
-    let track = newTrack();
     let steps = 0;
+    let tally = newTally();
     while (!ended) {
       if (state.phase === 'ending') {
         ended = state.ending && state.ending.reason === 'retired' ? 'retired' : 'fired';
         break;
       }
       if (state.phase === 'result') {
-        yearRows.push(yearRow(state, track));
-        track = newTrack();
+        yearRows.push(yearRow(state, tally));
         steps = 0;
+        tally = newTally();
         const fired = state.judged && state.judged.verdict === 'fired';
         if (!fired && state.year >= c.yearCap) {
           ended = 'cap';
@@ -552,179 +135,134 @@
         ended = 'cap';
         break;
       }
-      const action = sim.decide(state, policy, options.style);
+      const action = sim.decide(state, policy);
       if (!action) {
         ended = 'cap';
         break;
       }
-      const res = E.apply(state, action);
+      const from = state.phase;
+      const { events } = E.applyInPlace(state, action); // 操作は actions の1つなので、断られることはない
       steps += 1;
-      for (const ev of res.events) {
-        if (ev.type === 'eventOpened' && ev.key === 'stage') {
-          track.leftAtStage = Dopa.money.left(res.state.money);
-          track.stageAll = Dopa.money.stageCost(res.state, Dopa.config.stage.options.map((o) => o.id));
-        }
-        else if (ev.type === 'eventOpened' && ev.key === 'trouble') track.subCandidates.push(Dopa.trouble.candidates(res.state).length);
-        else if (ev.type === 'eventOpened' && ev.key === 'cut') {
-          track.cutOpened += 1;
-          if (Dopa.money.cutOptions(res.state).some((o) => o.kind === 'singer')) track.cutSingerOffered += 1;
-        }
-        else if (ev.type === 'guestDecided' && ev.invited) track.guestInvited = true;
-        else if (ev.type === 'bookingClosed') {
-          const rec = Dopa.booking.recommendedSlots(state);
-          track.booked += ev.picks.length;
-          if (ev.picks.length !== Object.keys(rec).length || !ev.picks.every((p) => rec[p.slot] === p.singerId)) track.bookedAsRecommended = false;
-        }
-        else if (ev.type === 'bookingSpun') {
-          track.spun += ev.spins.length;
-          track.hits += ev.count;
-          track.hitBoost += ev.total;
-        }
-        else if (ev.type === 'bookingMoved') track.bookingsMoved += ev.moves.length;
-        else if (ev.type === 'bookingReleased') track.bookingsReleased += 1;
-        else if (ev.type === 'sponsorBroken') track.sponsorsBroken += 1;
-        else if (ev.type === 'surged') {
-          track.surges += 1;
-          if (ev.booked) track.surgesBooked += 1;
-          else if (!res.state.done.includes('offer')) track.surgesToInvite += 1;
-        }
-        else if (ev.type === 'retireAnnounced') {
-          track.retires += 1;
-          if (ev.booked) track.retiresBooked += 1;
-          if (ev.away) track.retiresAway += 1;
-        }
-        else if (ev.type === 'suspended') track[ev.before ? 'suspendedBefore' : 'suspendedAfter'] += 1;
-        else if (ev.type === 'performed') {
-          if (ev.lastStage) track[Dopa.booking.isBooked(res.state, ev.singerId) ? 'lastStagesBooked' : 'lastStagesInvited'] += 1;
-          if (ev.hit) {
-            track.hitsPlayed += 1;
-            track.hitBoostPlayed += ev.hitBoost;
-          }
-        }
-        else if (ev.type === 'rejected') ended = 'cap';
-      }
-      state = res.state;
+      if (Dopa.draws.isDraw(from)) count(tally, action, events);
     }
-    return { seed: options.seed, mode, policy, years: yearRows.length, ended, yearRows };
+    return { seed: options.seed, mode, policy, years: yearRows.length, ended, tickets: state.tickets, yearRows };
   };
 
-  const utaMany = function (options) {
+  // n 人分。options: { n, mode, policy, seedFrom }（シードは seedFrom から順に。seedFrom を省くと 1）
+  sim.many = function (options) {
     const rows = [];
     const from = options.seedFrom || 1;
-    for (let i = 0; i < options.n; i += 1) rows.push(sim.playRun({ seed: from + i, mode: options.mode, policy: options.policy, style: options.style }));
+    for (let i = 0; i < options.n; i += 1) rows.push(sim.playRun({ seed: from + i, mode: options.mode, policy: options.policy }));
     return rows;
   };
 
-  // RunSummary の配列から（docs/api.md 9.5節）。率の分母は、年の率は年の数、プレイの率はプレイの数、declineRate は打診の回数。年・プレイがなければ 0
-  const utaStats = function (rows) {
+  // ---------------------------------------------------------------------------
+  // まとめ
+  // ---------------------------------------------------------------------------
+
+  const per = (x, d) => (d ? x / d : 0);
+  const Z95 = 1.96; // 95% の幅（標準誤差の何倍か。統計の数で、ゲームの数値ではない）
+
+  // プレイごとの分子 num・分母 den の比と、揺れの幅（±。95%）。同じプレイの年はそろって動くので、年の数ではなくプレイを1つの単位にして数える
+  function ratio(rows, num, den) {
+    const value = per(Dopa.util.sumOf(rows, num), Dopa.util.sumOf(rows, den));
+    const off = Dopa.util.sumOf(rows, (r) => (num(r) - value * den(r)) ** 2);
+    return { value, margin: per(Z95 * Math.sqrt(off), Dopa.util.sumOf(rows, den)) };
+  }
+
+  // RunSummary の配列 → 数（docs/api.md 9.5節）。率の分母は、年の率は年の数、プレイの率はプレイの数。年・プレイがなければ 0。
+  // なくなった仕組みの値は入れない（0 で埋めない。D-109 (1)）。margin は、同じキーの値の揺れの幅（±。95%）
+  sim.stats = function (rows) {
     const c = simCfg();
+    const { gacha, finalRanks, producer } = Dopa.config;
     const n = rows.length;
     const all = rows.flatMap((r) => r.yearRows);
     const years = all.length;
-    const per = (x, d) => (d ? x / d : 0);
-    const total = (list, of) => list.reduce((a, y) => a + (of(y) || 0), 0);
-    const count = (of) => all.filter(of).length;
-    const rate = (of) => per(count(of), years); // その年の割合
-    const avg = (of) => per(total(all, of), years); // 1年あたり
-    const least = (list) => list.reduce((a, x) => Math.min(a, x), Infinity);
-    const most = (list) => list.reduce((a, x) => Math.max(a, x), -Infinity);
-    const sum = (of) => total(all, of);
-    const first = all.filter((y) => y.year === 1);
-    const staged = all.filter((y) => y.leftAtStage !== null);
-    const rival = all.map((y) => y.rivalTop);
+    const sum = Dopa.util.sumOf;
+    const avg = (of) => per(sum(all, of), years); // 1年あたり
+    const rate = (of) => per(all.filter(of).length, years); // その年の割合
+    const least = (of) => (years ? all.reduce((a, y) => Math.min(a, of(y)), Infinity) : 0);
+    const most = (of) => (years ? all.reduce((a, y) => Math.max(a, of(y)), -Infinity) : 0);
+
+    // 揺れの幅も出す数。run はプレイの割合（of(r) が true のプレイ）、year はその年の割合か平均（of(y) は真偽か数）
+    const margin = {};
+    const withMargin = (key, num, den) => {
+      const r = ratio(rows, num, den);
+      margin[key] = r.margin;
+      return r.value;
+    };
+    const run = (key, of) => withMargin(key, (r) => Number(of(r)), () => 1);
+    const year = (key, of) => withMargin(key, (r) => sum(r.yearRows, (y) => Number(of(y))), (r) => r.yearRows.length);
+
     const rivalTopMean = avg((y) => y.rivalTop);
-    const sizes = all.map((y) => y.rosterSize).filter(Number.isFinite);
-    const subs = all.flatMap((y) => y.subCandidates || []); // 降板ごとの、代役の候補の人数
-    const subWant = Dopa.config.trouble.substitute.candidates;
+    const first = all.filter((y) => y.year === 1);
+    const promised = all.filter((y) => y.promise !== null && y.promise !== undefined);
+    const out = (y) => y.tickets === 0;
+    const over = (y) => y.tickets >= c.ticketsOver;
+
     const rankDist = {};
-    for (const { key } of Dopa.config.finalRanks) rankDist[key] = rate((y) => y.rank === key);
+    for (const { key } of finalRanks) rankDist[key] = rate((y) => y.rank === key);
+
+    // 続いた年数の分布：{ 年数: プレイの割合 }
+    const yearsDist = {};
+    for (const r of rows) yearsDist[r.years] = (yearsDist[r.years] || 0) + 1 / n;
+
+    // 年目ごと：[{ year, years（その年まで来たプレイの数）, metRate, avgRatingMean, targetMean }]
+    const byYear = [];
+    for (let k = 1; k <= most((y) => y.year); k += 1) {
+      const list = all.filter((y) => y.year === k);
+      byYear.push({ year: k, years: list.length, metRate: per(list.filter((y) => y.met).length, list.length), avgRatingMean: per(sum(list, (y) => y.avgRating), list.length), targetMean: per(sum(list, (y) => y.target), list.length) });
+    }
+
+    // 珍しさごとの出た割合：{ くじ: [N から SSR の割合] }
+    const pulledRates = {};
+    for (const key of Object.keys(gacha.texts.groups)) {
+      const counts = gacha.rarities.map((x, i) => sum(all, (y) => ((y.pulled || {})[key] || [])[i] || 0));
+      pulledRates[key] = counts.map((x) => per(x, sum(counts, (v) => v)));
+    }
+
     return {
       n,
       years,
-      dropoutYearRate: rate((y) => y.dropout),
-      decidedAtLastRate: rate((y) => y.decidedAtLast),
-      avgRatingMean: avg((y) => y.avgRating),
-      survive5Rate: per(rows.filter((r) => r.years >= c.surviveYears).length, n),
-      yearSecondsMax: Math.max(0, most(all.map((y) => y.seconds))),
-      unfinished: rows.filter((r) => r.ended === 'cap').length,
-      // 予算まわり（D-025。T-117 から不変条件 I6・I7。balanced の行で測る。tools/sim.mjs）。潤沢な年：演出の発注を開いたときの残りで、演出を全部買える（その年の代金で。T-721）
-      cutYearRate: rate((y) => y.cut),
-      richYearRate: rate((y) => y.leftAtStage !== null && y.leftAtStage >= y.stageAll - 1e-9),
-      // ここから参考（不変条件ではない）。前借りは目安 5% 以下＝D-025
-      borrowYearRate: rate((y) => y.borrowed),
-      metRate: rate((y) => y.met),
+      // 不変条件（企画書12節）が読むもの
+      survive5Rate: run('survive5Rate', (r) => r.years >= c.surviveYears),
+      decidedAtLastRate: year('decidedAtLastRate', (y) => y.decidedAtLast),
+      yearSecondsMax: most((y) => y.seconds),
+      firedFastRate: run('firedFastRate', (r) => r.ended === 'fired' && r.years <= producer.missLimit), // いちばん短い年数（続けて下回れる年数）で交代
+      ticketsBadRate: year('ticketsBadRate', (y) => out(y) || over(y)), // 年の終わりに券が0枚か、余りすぎ
+      // ここから参考（不変条件ではない）
+      ticketsOutRate: rate(out),
+      ticketsOverRate: rate(over),
+      ticketsMean: avg((y) => y.tickets),
+      redrawYearRate: year('redrawYearRate', (y) => y.redraws > 0),
+      redrawsMean: avg((y) => y.redraws),
+      tapsMean: avg((y) => y.taps),
+      tapsMax: most((y) => y.taps),
+      promiseKeptRate: per(promised.filter((y) => y.promise).length, promised.length), // 約束のあるスポンサーの年のうち
+      pulledRates,
+      yearsMean: withMargin('yearsMean', (r) => r.years, () => 1),
+      yearsDist,
+      byYear,
+      metRate: year('metRate', (y) => y.met),
+      avgRatingMean: year('avgRatingMean', (y) => y.avgRating),
+      firstYearRatingMean: per(sum(first, (y) => y.avgRating), first.length),
+      yearSecondsMean: avg((y) => y.seconds),
       rivalWinRate: rate((y) => y.rivalDiff > 0),
       rankDist,
-      boomYearRate: rate((y) => y.boom),
-      scandalYearRate: rate((y) => y.scandal),
-      guestYearRate: rate((y) => y.guestOffered),
-      declineRate: per(sum((y) => y.declines), sum((y) => y.offers)),
-      // T-112
-      yearsMean: per(total(rows, (r) => r.years), n),
-      firstYearRatingMean: per(total(first, (y) => y.avgRating), first.length),
-      yearSecondsMean: avg((y) => y.seconds),
-      guestInviteRate: rate((y) => y.guestInvited),
-      leftAtStageMean: per(total(staged, (y) => y.leftAtStage), staged.length),
-      heavyPerYear: avg((y) => y.heavyTroubles),
-      // T-117（D-026）：他局トップの平均（yearRow.rivalTop）の、すべての年の平均・標準偏差（母標準偏差）・最小・最大。
+      // 他局トップの平均（yearRow.rivalTop）の、すべての年の平均・標準偏差（母標準偏差）・最小・最大（D-026）。
       // 年 Y の他局はシードと年だけで決まるので、標準偏差は「年ごと（とシードごと）の他局の強さのばらつき」
       rivalTopMean,
       rivalTopSd: Math.sqrt(Math.max(0, avg((y) => y.rivalTop * y.rivalTop) - rivalTopMean * rivalTopMean)),
-      rivalTopMin: years ? least(rival) : 0,
-      rivalTopMax: years ? most(rival) : 0,
-      // T-151（D-042）：勇退を選べる年 ÷ すべての年、勇退を選べる年が1回でもあったプレイ ÷ プレイの数。
-      // 2つの AI は勇退しないので、retireRunRate は「最初に選べた年に勇退する人なら、勇退で終わる割合」と読む
+      rivalTopMin: least((y) => y.rivalTop),
+      rivalTopMax: most((y) => y.rivalTop),
+      // 勇退を選べる年 ÷ すべての年、勇退を選べる年が1回でもあったプレイ ÷ プレイの数（D-042）。
+      // sim は勇退しないので、retireRunRate は「最初に選べた年に勇退する人なら、勇退で終わる割合」と読む
       retireYearRate: rate((y) => y.canRetire),
       retireRunRate: per(rows.filter((r) => r.yearRows.some((y) => y.canRetire)).length, n),
-      // T-602（D-066。15.1）：年の始めの顔ぶれの人数（すべての年の平均・最小・最大）と、ジャンルごとの人数の平均（config.genres の並び）。
-      // 代役の候補が0人の降板・substitute.candidates 人に満たない降板の割合（分母は降板の回数）。ケチ進行を開いたときに
-      // 「安い歌手に替える」が出せた割合（分母は開いた回数）
-      rosterSizeMean: per(total(sizes, (x) => x), years),
-      rosterSizeMin: years ? least(sizes) : 0,
-      rosterSizeMax: years ? most(sizes) : 0,
-      rosterGenreMean: Dopa.config.genres.map((g, i) => avg((y) => y.rosterGenres && y.rosterGenres[i])),
-      subZeroRate: per(subs.filter((k) => k === 0).length, subs.length),
-      subShortRate: per(subs.filter((k) => k < subWant).length, subs.length),
-      cutSingerRate: per(sum((y) => y.cutSingerOffered), sum((y) => y.cutOpened)),
-      // T-703（docs/api.md 12.7）：声がけした枠の数（1年あたり。0〜6）、1年目の声がけがおすすめと全部同じだったプレイの割合（分母は1年目の年の数）
-      bookedMean: avg((y) => y.booked),
-      bookedSameFirstRate: per(first.filter((y) => y.bookedAsRecommended).length, first.length),
-      // T-716（docs/api.md 12.9）：1年に当たった組の数（回した組のうち何割か）と上乗せの合計（%ポイント）、そのうち本番で歌った分
-      // （活動自粛・来ない引退・降板で消えた分を引いたもの）
-      hitsMean: avg((y) => y.hits),
-      hitRate: per(sum((y) => y.hits), sum((y) => y.spun)),
-      hitBoostMean: avg((y) => y.hitBoost),
-      hitsPlayedMean: avg((y) => y.hitsPlayed),
-      hitBoostPlayedMean: avg((y) => y.hitBoostPlayed),
-      // T-704（docs/api.md 12.3・12.7）：声がけした歌手の枠を動かした年・声がけを外した年の割合、急上昇の回数（1年あたり）、
-      // 急上昇した歌手が声がけ済みだった割合（分母は急上昇の回数）、打診の前に声がけしていない歌手が急上昇した年の割合
-      movedYearRate: rate((y) => y.bookingsMoved),
-      releasedYearRate: rate((y) => y.bookingsReleased),
-      surgeMean: avg((y) => y.surges),
-      surgeBookedRate: per(sum((y) => y.surgesBooked), sum((y) => y.surges)),
-      surgeInviteYearRate: rate((y) => y.surgesToInvite),
-      // T-705（docs/api.md 12.4・12.7）：引退宣言のある年（目安 30〜40%。企画書16.7）、ラストステージになった年（どちらか・声がけした歌手・打診で
-      // 呼んだ歌手）、声がけ済みで宣言した歌手のうち来なかった割合、声がけなしで宣言した歌手のうちラストステージになった割合
-      retireAnnounceYearRate: rate((y) => y.retires),
-      lastStageYearRate: rate((y) => y.lastStagesBooked || y.lastStagesInvited),
-      lastStageBookedYearRate: rate((y) => y.lastStagesBooked),
-      lastStageInvitedYearRate: rate((y) => y.lastStagesInvited),
-      retireAwayRate: per(sum((y) => y.retiresAway), sum((y) => y.retiresBooked)),
-      retireInviteRate: per(sum((y) => y.lastStagesInvited), sum((y) => (y.retires || 0) - (y.retiresBooked || 0))),
-      // T-706（docs/api.md 12.4 (x1)・12.7）：活動自粛のあった年（どちらか・打診の前・打診のあと）。打診のあとの年は降板の年（dropoutYearRate）にも入る（D-074 (b10)）
-      suspendYearRate: rate((y) => y.suspendedBefore || y.suspendedAfter),
-      suspendBeforeYearRate: rate((y) => y.suspendedBefore),
-      suspendAfterYearRate: rate((y) => y.suspendedAfter),
-      // T-707（docs/api.md 12.5・12.7）：スポンサーの縛りを破って降りられた年（balanced の目安 5% 以下）
-      brokenYearRate: rate((y) => y.sponsorsBroken),
+      unfinished: rows.filter((r) => r.ended === 'cap').length,
+      margin,
     };
   };
-
-  // n 人分。options: { n, mode, policy, seedFrom, style }（シードは seedFrom から順に。seedFrom を省くと 1）
-  sim.many = utaMany;
-
-  // RunSummary の配列 → 数（docs/api.md 9.5節）。行がなければ率はどれも 0
-  sim.stats = utaStats;
 
   Dopa.sim = sim;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

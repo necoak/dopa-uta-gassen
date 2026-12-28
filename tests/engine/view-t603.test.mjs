@@ -1,11 +1,11 @@
 // 歌手の見せ方・テーマに合うか・今年の方針の view（T-603。企画書15.2・15.2a・15.5、docs/api.md 11.2 (q1)〜(q6)・11.7 (u2)、
 // docs/backlog.md「T-603 の完了条件」）。どれも足すだけで、乱数を引かず state を書き換えない（M1 の C6。6E2）。
-// (1) config：genres[].short、singer.blurbs（ひな形のどの組み合わせも blurbMax の中で禁止語に当たらない）、themes の favors と effectTexts、policyTexts、hosts の short
+// (1) config：genres[].short、singer.blurbs（ひな形のどの組み合わせも blurbMax の中で禁止語に当たらない）、policyTexts、hosts の short
 // (2) blurb：名物歌手は stars[].blurb、新人はひな形から（乱数なし・同じ数値なら同じ文）。seed 1〜100 の1〜5年目の全部の歌手で上限と禁止語
 // (3) rank：人気のランク（PO の判断 (5)）。showRanks が false なら null
-// (4) themeFit：テーマごとに 11.2 (q4) の定義どおり。企画会議の前は全員 false、plan のあいだは選んでいるテーマ、閉じたあとは決まったテーマ
-// (5) policy：企画会議の前・あと、ケチ進行で司会が局アナに替わったあと、目標の数。binds は空
-// (6) star・trait・face（11.7 (u2)）：名物歌手・新人・M5 の形の保存から続けた歌手のどれでもそろう。short は上限の中。知らない持ち味は null
+// (4) themeFit：テーマごとに 11.2 (q4) の定義どおり。企画が決まる前は全員 false、決まったあとはその企画
+// (5) policy：企画と司会が決まる前・あと、目標の数
+// (6) star・face（11.7 (u2)）・rarity・ability（13.6。T-805）：名物歌手・新人のどちらでもそろう。N と、知らない能力は null
 // (7) view は乱数を引かず state を書き換えない
 
 import test from 'node:test';
@@ -15,7 +15,7 @@ import { FORBIDDEN, HIDDEN } from '../../tools/check-words.mjs';
 
 const require = createRequire(import.meta.url);
 const { loadEngine } = require('../helpers/engine.js');
-const { offerPlan } = require('../helpers/plan.js'); // T-721（企画書16.9）
+const { playYears } = require('../helpers/play-years.js');
 
 const Dopa = loadEngine();
 const U = Dopa.engine;
@@ -44,22 +44,21 @@ function engineWith(patch) {
   return D;
 }
 
-// sim の AI（または1つ目の出せる操作）で stop まで遊ぶ。visit は1歩ごとの state を受け取る
-function playUntil(E, state, stop, { policy, D, steps = 40000, visit } = {}) {
+// 何年も遊び（更迭の年も続けて見る。play-years.js）、通った全部の state を visit に渡す
+function visitYears(seed, years, visit) {
+  playYears(U, seed, years, { onStep: (before) => visit(before), onResult: visit });
+}
+
+// actions の先頭で phase まで進める
+function untilPhase(state, phase) {
   let s = state;
-  for (let i = 0; i < steps && !stop(s); i += 1) {
-    if (visit) visit(s);
-    const a = policy ? D.sim.decide(s, policy) : E.actions(s)[0];
-    const r = E.apply(s, a);
-    assert.ok(!r.events.some((e) => e.type === 'rejected'), `断られた操作 ${JSON.stringify(a)}`);
-    s = r.state;
-  }
+  for (let i = 0; i < 500 && s.phase !== phase; i += 1) s = U.apply(s, U.actions(s)[0]).state;
+  assert.equal(s.phase, phase);
   return s;
 }
 
-function untilPhase(s, phase, policy = 'balanced') {
-  return playUntil(U, s, (x) => x.phase === phase || x.phase === 'ending', { policy, D: Dopa });
-}
+// 決まった企画と司会を入れた state。M8 の T-802b からは選ぶ画面がまだない（T-806 で足す）ので、choices に直に入れて見る
+const withChoices = (s, theme, host) => Object.assign({}, s, { choices: { theme, host } });
 
 // ---------------------------------------------------------------------------
 // (1) config
@@ -113,26 +112,6 @@ test('(1) plan.policyTexts と hosts[].short：方針の1行の部品がそろ�
   for (const h of config.plan.hosts) assert.ok(h.short && h.name.includes(h.short), h.id);
 });
 
-test('(1) traits[].text：効き目の一文が名前どおりの効き目を言う（T-617 の式と食い違わない字）', () => {
-  const text = Object.fromEntries(c.traits.map((t) => [t.key, t.text]));
-  assert.match(text.clutch, /本番/);
-  assert.match(text.clutch, /上/);
-  assert.match(text.erratic, /失敗/);
-  assert.match(text.erratic, /伝説の名演/);
-  assert.match(text.scandal, /軽いトラブル/);
-  assert.match(text.scandal, /話題性/);
-  assert.match(text.scandal, /活動自粛.*ほかの歌手より多い/); // T-706（企画書16.5・16.7。(b15)）：活動自粛になりやすい（T-705 までの「降板のしやすさは同じ」は事実でなくなった）
-  assert.match(text.youth, /10代・20代/);
-  assert.match(text.broad, /どの世代/);
-  assert.match(text.thrifty, /ギャラ/);
-  assert.match(text.thrifty, /安定度/);
-  assert.match(text.closer, /トリ・大トリ/);
-  assert.match(text.closer, /ほかの出番では変わらない/);
-  assert.match(text.soughtAfter, /断られ/);
-  assert.match(text.soughtAfter, /発表で話題性/);
-  for (const t of c.traits) assert.deepEqual(badWords(`${t.label} ${t.short} ${t.text}`), []);
-});
-
 // ---------------------------------------------------------------------------
 // (2) blurb
 // ---------------------------------------------------------------------------
@@ -140,10 +119,11 @@ test('(1) traits[].text：効き目の一文が名前どおりの効き目を言
 test('(2) blurb：名物歌手は stars[].blurb（固定の文）。どのシードでも同じ', () => {
   for (const seed of [1, 2, 3, 77]) {
     const v = U.view(U.create({ seed }));
-    for (const x of v.singers) {
+    const stars = v.singers.filter((x) => x.star); // T-805：1年目にも抽選の歌手がいる
+    assert.equal(stars.length, c.stars.length);
+    for (const x of stars) {
       const st = c.stars.find((y) => y.name === x.name);
       assert.ok(st, x.name);
-      assert.equal(x.star, true);
       assert.equal(x.blurb, st.blurb, x.name);
     }
   }
@@ -151,7 +131,7 @@ test('(2) blurb：名物歌手は stars[].blurb（固定の文）。どのシー
 
 test('(2) blurb：新人の文は blurbs のひな形どおり（いちばん高い数値が highMin 以上なら high、届かなければ格の plain、いちばん低い数値が lowMax 以下なら low を付ける）', () => {
   const b = c.blurbs;
-  const base = { id: 'sg99', name: 'x', genre: 'y00', appearances: 0, popularity: 50, skill: 50, buzz: 50, stability: 50, fee: 0.5, reach: [0.1, 0.2, 0.9, 0.3, 0.1, 0.05, 0.03], star: null, trait: 'clutch', face: S.faceOf('sg99', 'y00') };
+  const base = { id: 'sg99', name: 'x', genre: 'y00', appearances: 0, popularity: 50, skill: 50, buzz: 50, stability: 50, reach: [0.1, 0.2, 0.9, 0.3, 0.1, 0.05, 0.03], star: null, ability: 'clutch', face: S.faceOf('sg99', 'y00') };
   // 目立つ数値なし：格の plain だけ
   assert.equal(S.blurbOf(base), `${b.plain.rookie}${b.genre.y00}の${b.tier.rookie}`);
   // 勢いが高い・安定度が低い
@@ -184,32 +164,28 @@ test('(2) blurb：seed 1〜100 の1〜5年目の全部の歌手（デビュー�
   for (let seed = 1; seed <= 100; seed += 1) {
     let lastPhase = null;
     let lastYear = 0;
-    playUntil(U, U.create({ seed }), (x) => x.year > 5 || x.phase === 'ending', {
-      policy: 'balanced',
-      D: Dopa,
-      visit: (s) => {
-        if (s.phase === lastPhase && s.year === lastYear) return;
-        lastPhase = s.phase;
-        lastYear = s.year;
-        for (const x of U.view(s).singers) {
-          count += 1;
-          assert.ok(typeof x.blurb === 'string' && x.blurb.length > 0, `seed ${seed} ${x.name}`);
-          assert.ok(len(x.blurb) <= c.blurbMax, `seed ${seed} ${x.name}：${x.blurb}（${len(x.blurb)}字）`);
-          const stats = STAT_KEYS.map((k) => x[k]).join(',');
-          const key = `${seed}|${x.id}|${x.appearances}|${stats}`;
-          if (byKey.has(key)) assert.equal(x.blurb, byKey.get(key), key);
-          else {
-            byKey.set(key, x.blurb);
-            assert.deepEqual(badWords(x.blurb), [], x.blurb);
-          }
-          if (!x.star) {
-            debutSeen += 1;
-            const shape = `${x.genre}|${x.appearances}|${stats}`;
-            if (byShape.has(shape)) assert.equal(x.blurb, byShape.get(shape), shape);
-            else byShape.set(shape, x.blurb);
-          }
+    visitYears(seed, 5, (s) => {
+      if (s.phase === lastPhase && s.year === lastYear) return;
+      lastPhase = s.phase;
+      lastYear = s.year;
+      for (const x of U.view(s).singers) {
+        count += 1;
+        assert.ok(typeof x.blurb === 'string' && x.blurb.length > 0, `seed ${seed} ${x.name}`);
+        assert.ok(len(x.blurb) <= c.blurbMax, `seed ${seed} ${x.name}：${x.blurb}（${len(x.blurb)}字）`);
+        const stats = STAT_KEYS.map((k) => x[k]).join(',');
+        const key = `${seed}|${x.id}|${x.appearances}|${stats}`;
+        if (byKey.has(key)) assert.equal(x.blurb, byKey.get(key), key);
+        else {
+          byKey.set(key, x.blurb);
+          assert.deepEqual(badWords(x.blurb), [], x.blurb);
         }
-      },
+        if (!x.star) {
+          debutSeen += 1;
+          const shape = `${x.genre}|${x.appearances}|${stats}`;
+          if (byShape.has(shape)) assert.equal(x.blurb, byShape.get(shape), shape);
+          else byShape.set(shape, x.blurb);
+        }
+      }
     });
   }
   assert.ok(count > 10000, `見た歌手 ${count}`);
@@ -221,7 +197,7 @@ test('(2) blurb：seed 1〜100 の1〜5年目の全部の歌手（デビュー�
 // ---------------------------------------------------------------------------
 
 test('(3) rank：人気のランク（ranks.popularity と同じ字。PO の判断 (5)）。showRanks が false なら null', () => {
-  const s = untilPhase(U.create({ seed: 5 }), 'offer');
+  const s = untilPhase(U.create({ seed: 5 }), 'show');
   for (const x of U.view(s).singers) {
     assert.equal(x.rank, S.rankOf(x.popularity), x.name);
     assert.equal(x.rank, x.ranks.popularity);
@@ -252,58 +228,40 @@ function fitsByDefinition(x, theme) {
   return !!theme.who && ((theme.who.genres || []).includes(x.genre) || (theme.who.tiers || []).includes(x.tier));
 }
 
-test('(4) themeFit：企画会議の前は全員 false。plan のあいだは選んでいるテーマ（選び直すと変わる）、閉じたあとは決まった企画で 12.10 の定義どおり', () => {
+test('(4) themeFit：企画が決まる前は全員 false。決まったあとは、その企画で 12.10 の定義どおり（どの phase でも）', () => {
   let trues = 0;
   let falses = 0;
   for (const seed of [1, 2, 3, 4, 5, 6, 7, 8]) {
-    let s = offerPlan(U.create({ seed }));
-    // 企画会議の前（年の始め・予算会議）
-    const pre = playUntil(U, s, (x) => x.phase === 'plan', {
-      policy: 'balanced',
-      D: Dopa,
-      visit: (x) => {
-        for (const y of U.view(x).singers) assert.equal(y.themeFit, false, `seed ${seed} ${x.phase} ${y.name}`);
-      },
+    visitYears(seed, 1, (s) => {
+      if (s.choices.theme) return;
+      for (const y of U.view(s).singers) assert.equal(y.themeFit, false, `seed ${seed} ${s.phase} ${y.name}`);
     });
-    // plan を開いた直後。T-606（企画書15.3。docs/api.md 11.3 (r1')）：おすすめのテーマを選んだ状態で開くので、そのテーマで
-    // （前の期待：テーマを選ぶ前なので全員 false）
-    const opened = config.plan.themes.find((t) => t.id === U.view(pre).plan.recommended.theme);
-    for (const y of U.view(pre).singers) assert.equal(y.themeFit, fitsByDefinition(y, opened));
-    // テーマを選ぶたびに、そのテーマで（出ている3つ）
-    for (const theme of config.plan.themes.filter((t) => pre.air.themes.includes(t.id))) {
-      s = U.apply(pre, { type: 'pickTheme', theme: theme.id }).state;
-      const v = U.view(s);
-      for (const y of v.singers) {
-        const want = fitsByDefinition(y, theme);
-        assert.equal(y.themeFit, want, `seed ${seed} ${theme.id} ${y.name}`);
-        if (want) trues += 1;
-        else falses += 1;
+    const start = U.create({ seed });
+    for (const s of [start, untilPhase(start, 'show'), untilPhase(start, 'result')]) {
+      for (const theme of config.plan.themes) {
+        for (const y of U.view(withChoices(s, theme.id, null)).singers) {
+          const want = fitsByDefinition(y, theme);
+          assert.equal(y.themeFit, want, `seed ${seed} ${s.phase} ${theme.id} ${y.name}`);
+          if (want) trues += 1;
+          else falses += 1;
+        }
       }
     }
-    // 閉じたあと：決まったテーマ（年の終わりまで。結果の画面でも）
-    const closed = playUntil(U, pre, (x) => x.phase !== 'plan', { policy: 'balanced', D: Dopa });
-    const theme = config.plan.themes.find((t) => t.id === closed.choices.theme);
-    playUntil(U, closed, (x) => x.year > 1 || x.phase === 'ending', {
-      policy: 'balanced',
-      D: Dopa,
-      visit: (x) => {
-        if (x.phase === 'plan') return;
-        for (const y of U.view(x).singers) assert.equal(y.themeFit, fitsByDefinition(y, theme), `seed ${seed} ${x.phase} ${y.name}`);
-      },
-    });
   }
   assert.ok(trues > 0 && falses > 0, `合う ${trues}・合わない ${falses}`);
 });
 
-test('(4) themeFit：相手のいる企画には、合う歌手が need 人以上いて、合わない歌手もいる（名物歌手16組で）。相手のいない企画はだれも合わない', () => {
-  const s = untilPhase(U.create({ seed: 9 }), 'plan');
+test('(4) themeFit：相手のいる企画には、合う歌手が3人以上いて、合わない歌手もいる。相手のいない企画はだれも合わない', () => {
+  const NEED = 3; // 企画書16.9：相手のいる企画の need（T-802b で config の need はなくなった。数はそのまま見る）
+  const s = U.create({ seed: 9 });
   for (const theme of config.plan.themes) {
-    const v = U.view(U.apply(offerPlan(s, { themes: [theme.id, 'all', 'set'].filter((id, i, a) => a.indexOf(id) === i) }), { type: 'pickTheme', theme: theme.id }).state);
+    const v = U.view(withChoices(s, theme.id, null));
     const fit = v.singers.filter((x) => x.themeFit).length;
-    if (theme.who) assert.ok(fit >= theme.need && theme.need > 0 && fit < v.singers.length, `${theme.id} 合う ${fit}組`);
+    if (theme.who) assert.ok(fit >= NEED && fit < v.singers.length, `${theme.id} 合う ${fit}組`);
     else assert.equal(fit, 0, `${theme.id} は相手のいない企画`);
     assert.equal(S.themeFit(s.singers[0], null), false);
   }
+  assert.ok(config.plan.themes.some((t) => t.who) && config.plan.themes.some((t) => !t.who));
 });
 
 // ---------------------------------------------------------------------------
@@ -320,147 +278,89 @@ function expectedLine(theme, host, target) {
   return parts.join(tx.sep);
 }
 
-test('(5) policy：どの phase でも出る。企画会議の前（plan のあいだも）はテーマ・司会が null で「企画はまだ決めていない」と目標。閉じたあとは決まったテーマと司会。binds は空', () => {
+test('(5) policy：どの phase でも出る。決まる前はテーマ・司会が null で「企画はまだ決めていない」と目標。決まったあとはそのテーマと司会', () => {
+  const { themes, hosts } = config.plan;
+  let phases = new Set();
+  let filled = 0;
   for (const seed of [1, 2, 3]) {
-    let s = offerPlan(U.create({ seed }));
-    const v0 = U.view(s);
-    assert.deepEqual(plain(v0.policy), { theme: null, host: null, target: s.target, line: expectedLine(null, null, s.target), binds: [] });
-    assert.ok(v0.policy.line.startsWith(config.plan.policyTexts.none));
-    s = untilPhase(s, 'plan');
-    s = U.apply(s, { type: 'pickTheme', theme: 'tear' }).state;
-    assert.equal(U.view(s).policy.theme, null, 'plan のあいだはまだ決まっていない');
-    let seen = 0;
-    playUntil(U, s, (x) => x.year > 1 || x.phase === 'ending', {
-      policy: 'balanced',
-      D: Dopa,
-      visit: (x) => {
-        const p = plain(U.view(x).policy);
-        const theme = x.choices.theme ? config.plan.themes.find((t) => t.id === x.choices.theme) : null;
-        const host = x.choices.host ? config.plan.hosts.find((h) => h.id === x.choices.host) : null;
-        assert.deepEqual(p, {
+    visitYears(seed, 2, (s) => {
+      phases.add(s.phase);
+      const none = withChoices(s, null, null);
+      if (!s.choices.theme) assert.deepEqual([s.phase, plain(U.view(s).policy)], [s.day ? 'plan' : 'year', plain(U.view(none).policy)], '決まるのは企画ルーレットを回したとき');
+      assert.deepEqual(plain(U.view(none).policy), { theme: null, host: null, target: s.target, line: expectedLine(null, null, s.target) }, `seed ${seed} ${s.phase}`);
+      assert.ok(U.view(none).policy.line.startsWith(config.plan.policyTexts.none));
+      const drew = [themes.find((t) => t.id === s.choices.theme) || null, hosts.find((h) => h.id === s.choices.host) || null]; // 抽選で決まったもの（T-806）
+      for (const [theme, host] of [drew, [themes[s.day % themes.length], hosts[s.day % hosts.length]], [themes[0], null], [null, hosts[0]]]) {
+        const x = withChoices(s, theme && theme.id, host && host.id);
+        assert.deepEqual(plain(U.view(x).policy), {
           theme: theme ? { id: theme.id, name: theme.name, big: bigOf(theme), text: Dopa.plan.textOf(theme, 'text'), favors: theme.who ? theme.who.label : '', ...plain(Dopa.plan.bonusFor(x, theme.id)) } : null, // air・repeat は T-723
           host: host ? { id: host.id, name: host.name } : null,
-          target: x.target,
-          line: expectedLine(theme, host, x.target),
-          binds: plain(Dopa.binds.policyRows(x)), // T-707（docs/api.md 12.5）：契約した会社の縛り。中身は breaks-t707.test.mjs
-        }, `seed ${seed} ${x.phase}`);
-        if (theme) seen += 1;
-      },
+          target: s.target,
+          line: expectedLine(theme, host, s.target),
+        }, `seed ${seed} ${s.phase}`);
+        filled += 1;
+      }
     });
-    assert.ok(seen > 0);
   }
+  assert.deepEqual([...phases].sort(), ['cast', 'host', 'plan', 'result', 'show', 'sponsor', 'stage', 'year']);
+  assert.ok(filled > 0);
 });
 
-test('(5) policy：例の形「企画：涙と感動の名曲（演歌×2）｜司会：湊川ことり｜目標 xx.x%」', () => {
-  let s = untilPhase(offerPlan(U.create({ seed: 2 })), 'plan');
-  s = U.apply(s, { type: 'pickTheme', theme: 'tear' }).state;
-  s = U.apply(s, { type: 'pickHost', host: 'pop' }).state;
-  s = U.apply(s, { type: 'proceed' }).state;
+test('(5) policy：例の形「企画：朱銀ガチ対決（接戦×1.5）｜司会：湊川ことり｜目標 xx.x%」。目標は view.target と同じ', () => {
+  // T-802b：例の企画を「涙と感動の名曲（演歌×2）」から替えた（当たりの上乗せがなくなり、決まりの文が残るのは朱銀ガチ対決だけになった）
+  const s = withChoices(U.create({ seed: 2 }), 'rivalry', 'pop');
   const p = U.view(s).policy;
-  assert.equal(p.line, `企画：涙と感動の名曲（演歌×2）｜司会：湊川ことり｜目標 ${s.target.toFixed(1)}%`);
-  assert.deepEqual(plain(p.theme), { id: 'tear', name: '涙と感動の名曲', big: '演歌×2', text: '演歌・歌謡曲の歌手は、当たりの上乗せが2倍', favors: '演歌・歌謡曲', ...plain(Dopa.plan.bonusFor(s, 'tear')) });
+  assert.equal(p.line, `企画：朱銀ガチ対決（接戦×1.5）｜司会：湊川ことり｜目標 ${s.target.toFixed(1)}%`);
+  assert.equal(p.target, U.view(s).target);
+  assert.deepEqual(plain(p.theme), { id: 'rivalry', name: '朱銀ガチ対決', big: '接戦×1.5', text: '朱組と銀組の接戦の上乗せが1.5倍', favors: '', ...plain(Dopa.plan.bonusFor(s, 'rivalry')) });
+  assert.equal(U.view(withChoices(s, 'tear', null)).policy.theme.favors, '演歌・歌謡曲');
   assert.deepEqual(plain(p.host), { id: 'pop', name: '人気アナ 湊川ことり' });
 });
 
-test('(5) policy：ケチ進行で司会を局アナに替えると、host と line が替わった司会になる。目標は年をまたいで view.target と同じ', () => {
-  let found = 0;
-  for (let seed = 1; seed <= 400 && found < 3; seed += 1) {
-    let s = U.create({ seed });
-    s = playUntil(U, s, (x) => x.phase === 'cut' || x.year > 2 || x.phase === 'ending', { policy: 'balanced', D: Dopa });
-    if (s.phase !== 'cut' || !s.choices.host) continue;
-    const opt = Dopa.money.cutOptions(s).find((o) => o.kind === 'host');
-    if (!opt) continue;
-    const t = U.apply(s, { type: 'cut', id: opt.id }).state;
-    const anchor = config.plan.hosts.find((h) => h.anchor);
-    assert.equal(t.choices.host, anchor.id);
-    const p = U.view(t).policy;
-    assert.deepEqual(plain(p.host), { id: anchor.id, name: anchor.name });
-    assert.ok(p.line.includes(config.plan.policyTexts.host.replace('{host}', anchor.short)), p.line);
-    assert.equal(p.target, U.view(t).target);
-    found += 1;
-  }
-  assert.ok(found >= 1, `司会を替えたケチ進行 ${found}`);
-});
-
 // ---------------------------------------------------------------------------
-// (6) star・trait・face（11.7 (u2)）
+// (6) star・face（11.7 (u2)）・rarity・ability（13.6。T-805。文の中身は lineup-t805.test.mjs）
 // ---------------------------------------------------------------------------
 
-function checkTraitFace(x, where) {
-  assert.equal(typeof x.star, 'boolean', where);
-  assert.ok(x.trait, `${where} trait`);
-  assert.deepEqual(Object.keys(x.trait).sort(), ['key', 'label', 'short', 'text']);
-  const t = c.traits.find((y) => y.key === x.trait.key);
-  assert.ok(t, `${where} ${x.trait.key}`);
-  assert.deepEqual(plain(x.trait), { key: t.key, label: t.label, short: t.short, text: t.text });
-  assert.ok(len(x.trait.short) <= c.traitShortMax, where);
-  assert.deepEqual(Object.keys(x.face), FACE_KEYS, where);
-  for (const k of FACE_KEYS) assert.ok(Number.isInteger(x.face[k]) && x.face[k] >= 0 && x.face[k] < c.faceParts[k], `${where} ${k}`);
-}
-
-test('(6) star・trait・face：名物歌手と新人（seed 1〜20 の1〜4年目）の全員でそろう。名物歌手は stars の持ち味と顔、新人は state の写し', () => {
+test('(6) star・rarity・ability・face：名物歌手と新人（seed 1〜20 の1〜4年目）の全員でそろう。名物歌手は stars の珍しさ・能力・顔、ほかは出場回数の珍しさと state の写し。N の能力は null', () => {
   let stars = 0;
-  let debuts = 0;
+  let others = 0;
   for (let seed = 1; seed <= 20; seed += 1) {
     let lastYear = 0;
-    playUntil(U, U.create({ seed }), (x) => x.year > 4 || x.phase === 'ending', {
-      policy: 'balanced',
-      D: Dopa,
-      visit: (s) => {
-        if (s.year === lastYear) return;
-        lastYear = s.year;
-        const byId = Object.fromEntries(s.singers.map((y) => [y.id, y]));
-        for (const x of U.view(s).singers) {
-          checkTraitFace(x, `seed ${seed} ${x.name}`);
-          const st = byId[x.id];
-          assert.equal(x.trait.key, st.trait);
-          assert.deepEqual(plain(x.face), plain(st.face));
-          assert.equal(x.star, typeof st.star === 'string');
-          if (x.star) {
-            const row = c.stars.find((y) => y.key === st.star);
-            assert.equal(x.trait.key, row.trait);
-            assert.deepEqual(plain(x.face), plain(row.face));
-            stars += 1;
-          } else debuts += 1;
+    visitYears(seed, 4, (s) => {
+      if (s.year === lastYear) return;
+      lastYear = s.year;
+      const byId = Object.fromEntries(s.singers.map((y) => [y.id, y]));
+      for (const x of U.view(s).singers) {
+        const where = `seed ${seed} ${x.name}`;
+        const st = byId[x.id];
+        const row = c.stars.find((y) => y.key === st.star);
+        assert.equal(x.star, !!row, where);
+        assert.equal(x.rarity, row ? row.rarity : { rookie: 'N', regular: 'R', veteran: 'SR' }[x.tier], where);
+        if (x.rarity === 'N') assert.equal(x.ability, null, where);
+        else {
+          assert.deepEqual(Object.keys(x.ability), ['key', 'label', 'text'], where);
+          assert.equal(x.ability.key, row ? row.ability : st.ability, where);
         }
-      },
+        assert.deepEqual(Object.keys(x.face), FACE_KEYS, where);
+        for (const k of FACE_KEYS) assert.ok(Number.isInteger(x.face[k]) && x.face[k] >= 0 && x.face[k] < c.faceParts[k], `${where} ${k}`);
+        assert.deepEqual(plain(x.face), plain(row ? row.face : st.face), where);
+        if (row) stars += 1;
+        else others += 1;
+      }
     });
   }
-  assert.ok(stars > 0 && debuts > 0, `名物歌手 ${stars}・新人 ${debuts}`);
+  assert.ok(stars > 0 && others > 0, `名物歌手 ${stars}・ほか ${others}`);
 });
 
-test('(6) star・trait・face：M5 の形の保存（持ち味・顔・名物歌手の印のない歌手）から続けた歌手でもそろう（star は false、blurb は作る文）', () => {
-  let checked = 0;
-  for (let seed = 1; seed <= 4; seed += 1) {
-    let s = playUntil(U, U.create({ seed }), (x) => (x.year === 2 && x.phase === 'year' && x.day === 0) || x.phase === 'ending', { policy: 'balanced', D: Dopa });
-    if (s.phase === 'ending') continue;
-    const run = Dopa.save.toRun(s);
-    for (const x of run.singers) {
-      delete x.star;
-      delete x.trait;
-      delete x.face;
-    }
-    const t = Dopa.save.resume(Dopa.save.parse(Dopa.save.serialize({ best: null, run })).run);
-    for (const x of U.view(t).singers) {
-      checkTraitFace(x, `seed ${seed} ${x.name}`);
-      assert.equal(x.star, false);
-      assert.equal(x.blurb, S.blurbOf(Object.assign({}, t.singers.find((y) => y.id === x.id), { star: null })));
-      assert.ok(len(x.blurb) <= c.blurbMax);
-      checked += 1;
-    }
-  }
-  assert.ok(checked > 0);
-});
-
-test('(6) trait：知らない持ち味のキー・持ち味のない歌手では null。face がなければ null', () => {
+test('(6) ability：知らない能力のキー・能力のない歌手では null。face がなければ null', () => {
   const s = U.create({ seed: 1 });
-  const x = Object.assign({}, s.singers[0], { trait: 'unknownTrait' });
-  assert.equal(S.view(x, []).trait, null);
+  const x = Object.assign({}, s.singers[0], { ability: 'unknownAbility' });
+  assert.equal(S.view(x, []).ability, null);
   const y = Object.assign({}, s.singers[0]);
-  delete y.trait;
+  delete y.ability;
   delete y.face;
   const vy = S.view(y, []);
-  assert.equal(vy.trait, null);
+  assert.equal(vy.ability, null);
   assert.equal(vy.face, null);
   // face は写し（view を書き換えても state は変わらない）
   const v = U.view(s);
@@ -473,9 +373,8 @@ test('(6) trait：知らない持ち味のキー・持ち味のない歌手で�
 // ---------------------------------------------------------------------------
 
 test('(7) view（足した項目を含む）は乱数を引かず state を書き換えない。何度呼んでも同じ', () => {
-  for (const phase of ['year', 'plan', 'offer', 'announce', 'result']) {
-    let s = untilPhase(offerPlan(U.create({ seed: 11 })), phase);
-    if (phase === 'plan') s = U.apply(s, { type: 'pickTheme', theme: 'next' }).state;
+  for (const phase of ['year', 'show', 'result', 'ending']) {
+    const s = withChoices(untilPhase(U.create({ seed: 11 }), phase), 'next', 'doku');
     const before = JSON.stringify(s);
     const v1 = JSON.stringify(U.view(s));
     const v2 = JSON.stringify(U.view(s));

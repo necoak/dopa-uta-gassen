@@ -29,7 +29,7 @@
   var VIBE_PATTERNS = {
     jackpot: [60, 40, 60, 40, 120], // 大当たり（合計 320ms）
     legend: [90, 40, 90, 40, 140], // 伝説の名演（合計 400ms）
-    alarm: [180, 80, 120], // 降板・不祥事（合計 380ms）
+    alarm: [180, 80, 120], // 悪い知らせ（合計 380ms）
     rank: [40, 30, 40], // 評価・勝ち組の発表（合計 110ms）
   };
 
@@ -77,9 +77,10 @@
       return !ui.still || motion.live;
     },
     log: mlog,
-    // 演出を始める（記録に1行足し、画面の根に data-fx を付ける）。戻りの行を end に渡す
-    begin: function (name, key, root) {
-      var entry = { name: name, key: key, ms: ui.motion.ms(key), reduced: ui.motion.reduced(), fast: ui.pace.fast(), startedAt: now(), endedAt: null, skipped: false };
+    // 演出を始める（記録に1行足し、画面の根に data-fx を付ける）。戻りの行を end に渡す。
+    // ms：config.timing にない、画面だけの長さ（ミリ秒。抽選の演出 ui.draw.play）。渡すとき key は null
+    begin: function (name, key, root, ms) {
+      var entry = { name: name, key: key, ms: ms === undefined ? ui.motion.ms(key) : ms, reduced: ui.motion.reduced(), fast: ui.pace.fast(), startedAt: now(), endedAt: null, skipped: false };
       // 画面の根は記録の中身に出さない（JSON にしたときに DOM が混ざらないように）
       Object.defineProperty(entry, 'root', { value: root || null, enumerable: false, writable: true });
       pushLog(mlog, entry);
@@ -157,7 +158,7 @@
     // opts.fx：演出の名前（ui.motion.log の name・data-fx）、opts.root：data-fx を付ける画面の根、
     // opts.glyphs：回っている途中に決まった順で出す字の並び（文字列か配列。既定は数字。T-404 の役・返事のリールは config のラベル）。
     // opts.stopAt：1本ずつの止まる時（ミリ秒。渡すと全体の長さはそのいちばん遅いもので、記録の ms もその長さ）、opts.onStop(i)：1本止まるごとに、
-    // opts.paint(box, glyph)：字の描き方（既定は字をそのまま入れる。T-718 の出演交渉は目のキーを絵にする）。
+    // opts.paint(box, glyph)：字の描き方（既定は字をそのまま入れる。目のキーを絵にするときなど）。
     // 止まったら done({ skipped })。回る音 tick を1回求め（長さは回る長さ）、1本止まるごとに stop を求める
     spin: function (boxes, finals, key, done, opts) {
       var o = opts || {};
@@ -215,31 +216,26 @@
   };
 
   // ---- ui.notice（知らせだけの画面を止めない。T-607。企画書15.3、docs/api.md 11.3 (r2)・11.6、PO の判断 (4)(12)） ----
-  // view の notice.only が true の画面（押せるのが「決めて先へ」だけ）を、触らずに notice.holdSec 秒（早送りなら ui.pace.wait で割る。
+  // view の notice.only が true の画面（押せるのが先へ進む主ボタンだけ）を、触らずに notice.holdSec 秒（早送りなら ui.pace.wait で割る。
   // 演出ではなく読む待ちなので、動きを減らす設定でも短くしない＝config の注のとおり effectKeys に入れない）待つか、画面のどこかを
-  // 押したら、画面が actions() の proceed を出して年の進行へ戻す。エンジンには proceed を1回出すだけ（主ボタンを押したのと同じ）。
-  // 効くのは PHASES の phase だけ（phase の名前で絞る）。T-620 で offer（打診のそろったあと）・show（本番の全員のあと）・cut（ケチ進行で
-  // 0以上に戻ったあと）を足した（docs/api.md 11.3 (r3)。D-072 (k2)）。本番の全員のあとは、年の進行ではなく結果の画面へ進む（proceed）。
-  // T-718 で booking（出演交渉のスロットの結果）を足した（arm は回し終わってから画面が呼ぶので、待ちはそこから数える）。
-  // スポンサーの好調（news）は、遊んでいるときは年の進行の上の知らせ（screen-year.js）で出して戻すので、news の画面に来るのは
-  // 演出を動かさないとき（見本・?screen=）だけ。
+  // 押したら、画面が actions() の proceed を出して先へ進む。エンジンには proceed を1回出すだけ（主ボタンを押したのと同じ）。
+  // 効くのは PHASES の phase だけ（phase の名前で絞る）。いまは show（本番の全員のあと）だけで、結果の画面へ進む（proceed）。
   // - 画面の根（.screen）に data-notice="hold"（目印。qa の道具・e2e が読む）と data-notice-ms（待つミリ秒）を付ける
   // - タイマーは1つ（arm で入れ、cancel・fire で止める）。演出を動かさないとき（ui.motion.active() が false：見本・?screen=）は入れない（FX6）
   // - くわしく見るシート（ui.singerInfo）が開いているあいだに時間が来たら、待ちをもう1回入れ直す（読んでいる途中で閉じない）
   // - ui.notice.fire() はタイマーが呼ぶのと同じ関数（自己テストが時刻を使わずに確かめる。FX6）
-  // - 知らせが出た直後（TAP_GUARD_MS）のタップでは進まない（H-065 (1)）。画面の地も主ボタン（「決めて先へ」「結果へ」）も同じ：
-  //   「止める」と「決めて先へ」は同じ場所に出るので、主ボタンだけ通すと二度押しで結果を見ないまま進む。ねらって押したかどうかは
+  // - 知らせが出た直後（TAP_GUARD_MS）のタップでは進まない（H-065 (1)）。画面の地も主ボタン（「結果へ」）も同じ：
+  //   「止める」と「結果へ」は同じ場所に出るので、主ボタンだけ通すと二度押しで結果を見ないまま進む。ねらって押したかどうかは
   //   時刻で分ける（知らせが出たあとに見て押したタップは、これより遅い）。受けなかったタップは何もしない（待ちはそのまま続き、
   //   もう1回押せばすぐ進む）。受けないのは指とマウスのタップだけで、そうでない押し方（click の detail が 0。
   //   キーボードの Enter・Space、式の click()）はすぐ通す：描き直しでフォーカスが外れるので二度押しでは届かず、新しいボタンを
-  //   選び直して押した＝ねらって押したと分かる。「i」（くわしく見る）は進む操作ではないので止めない。年の進行の上の好調の知らせ（screen-year.js）も
+  //   選び直して押した＝ねらって押したと分かる。「i」（くわしく見る）は進む操作ではないので止めない。年の進行と本番の「止める」「早送り」も
   //   同じ ui.notice.tooSoon を使う
-  var NOTICE_PHASES = ['budget', 'booking', 'news', 'offer', 'show', 'cut'];
+  var NOTICE_PHASES = ['show'];
   // 「まもなく〜・タップですぐ」の行の文（画面の言い方。proceed の行き先：本番の全員のあとは結果の画面、ほかは年の進行）
-  var NOTICE_TEXT = { show: 'まもなく結果へ進む・タップですぐ', booking: 'まもなく先へ進む・タップですぐ' }; // booking は、残りが0を割っていればケチ進行へ進む
-  var NOTICE_TEXT_DEFAULT = 'まもなく年の進行へ戻る・タップですぐ';
-  var NOTICE_TEXT_PAUSED = '確かめているあいだは進まない'; // ui.notice.pause のあいだ（T-710）
-  var hold = null; // { phase, ms, root, timer, entry, at, paused }
+  var NOTICE_TEXT = { show: 'まもなく結果へ進む・タップですぐ' };
+  var NOTICE_TEXT_DEFAULT = 'まもなく先へ進む・タップですぐ';
+  var hold = null; // { phase, ms, root, timer, entry, at }
   var nlog = [];
   function noticeOf(state) {
     if (!state || NOTICE_PHASES.indexOf(state.phase) < 0) return null;
@@ -298,10 +294,10 @@
       hold = { phase: ui.app.state.phase, ms: ms, root: root, timer: null, entry: null, at: now() };
       root.setAttribute('data-notice', 'hold');
       root.setAttribute('data-notice-ms', String(ms));
-      // 押したらすぐ戻る。ただし知らせが出た直後のタップは数えない（ui.notice.tooSoon。待ちを始めた押し方そのもの＝予算会議の「止める」で
-      // 止まったときなど、同じクリックが根まで上がってくるものも、出る前の時刻なのでここで外れる）
+      // 押したらすぐ戻る。ただし知らせが出た直後のタップは数えない（ui.notice.tooSoon。待ちを始めた押し方そのものが根まで上がって
+      // きたものも、出る前の時刻なのでここで外れる）
       root.addEventListener('click', function (e) {
-        if (!hold || hold.root !== root || hold.paused || ui.notice.tooSoon(hold.at, e)) return;
+        if (!hold || hold.root !== root || ui.notice.tooSoon(hold.at, e)) return;
         holdEnd(true);
       });
       // 主ボタンは自分の onclick で proceed を出すので、出た直後のタップはボタンに届く前（capture）に止める
@@ -319,32 +315,9 @@
       }
       return true;
     },
-    // 2回押しの確かめのあいだ、待ちを止める（T-710。打診のそろったあとの「声がけを取り消す」）：on のあいだはタイマーも地を押すのも
-    // 効かない（主ボタンは、押した人が選んだ道なので効く）。off で待ちを初めから入れ直し、帯も初めから減らす。
-    // off にしたタップそのもの（根まで上がってくる）では進まない（hold.at を今にするので tooSoon で外れる）
-    pause: function (on) {
-      if (!hold || !!hold.paused === !!on) return false;
-      hold.paused = !!on;
-      hold.root.classList.toggle('notice-paused', hold.paused);
-      var t = hold.root.querySelector('.nt-text');
-      if (t) t.textContent = hold.paused ? NOTICE_TEXT_PAUSED : ui.notice.text(hold.phase);
-      if (hold.paused) holdStop();
-      else {
-        hold.at = now();
-        if (ui.motion.active()) {
-          if (hold.entry) hold.entry.waits++;
-          holdStart();
-        }
-      }
-      return true;
-    },
-    paused: function () {
-      return !!(hold && hold.paused);
-    },
-    pausedText: NOTICE_TEXT_PAUSED,
     // タイマーが呼ぶ（時間が来た）。シートが開いていれば待ちを入れ直す
     fire: function () {
-      if (!hold || hold.paused) return false;
+      if (!hold) return false;
       if (ui.singerInfo && ui.singerInfo.openId() && ui.motion.active()) {
         if (hold.entry) hold.entry.waits++;
         holdStart();
@@ -394,6 +367,26 @@
   // 初めの値はオン（D-056 (2)。起動のときに ui.store.applyPrefs が保存の設定を入れる。T-403）
   var vibe = { on: true };
   var vlog = [];
+  var VIBE_TICK = 8; // ルーレットの区切りを1つ越えたときの、ごく短い振動（ミリ秒。1回だけの合図なので patterns には入れない）
+  function vibrate(name, pattern) {
+    var entry = { name: name, at: now(), done: false, why: null };
+    var nav = globalThis.navigator;
+    var ua = nav && nav.userActivation;
+    if (!vibe.on) entry.why = 'off';
+    else if (!nav || typeof nav.vibrate !== 'function') entry.why = 'unsupported';
+    else if (quiet()) entry.why = 'still';
+    else if (ua ? !ua.hasBeenActive : !ui.sound.tapped()) entry.why = 'locked';
+    else {
+      try {
+        entry.done = nav.vibrate(pattern) !== false;
+        if (!entry.done) entry.why = 'unsupported';
+      } catch (e) {
+        entry.why = 'unsupported';
+      }
+    }
+    pushLog(vlog, entry);
+    return entry.done;
+  }
   ui.vibe = {
     on: function () {
       return vibe.on;
@@ -414,23 +407,11 @@
     buzz: function (name) {
       var pattern = VIBE_PATTERNS[name];
       if (!pattern) throw new Error('ui.vibe.buzz: 知らない振動の名前です: ' + name);
-      var entry = { name: name, at: now(), done: false, why: null };
-      var nav = globalThis.navigator;
-      var ua = nav && nav.userActivation;
-      if (!vibe.on) entry.why = 'off';
-      else if (!nav || typeof nav.vibrate !== 'function') entry.why = 'unsupported';
-      else if (quiet()) entry.why = 'still';
-      else if (ua ? !ua.hasBeenActive : !ui.sound.tapped()) entry.why = 'locked';
-      else {
-        try {
-          entry.done = nav.vibrate(pattern) !== false;
-          if (!entry.done) entry.why = 'unsupported';
-        } catch (e) {
-          entry.why = 'unsupported';
-        }
-      }
-      pushLog(vlog, entry);
-      return entry.done;
+      return vibrate(name, pattern);
+    },
+    // 区切りを越えた合図（ui.draw.play のルーレット）
+    tick: function () {
+      return vibrate('tick', VIBE_TICK);
     },
   };
 })();

@@ -20,7 +20,7 @@
         if (r.top >= b.bottom - 1 || r.bottom <= b.top + 1) continue;
         bottom = Math.min(r.bottom, b.bottom);
       }
-      if (bottom > window.innerHeight + 1) continue;
+      if (bottom > ui.viewBox().bottom + 1) continue;
       list.push({ node: nodes[i], bottom: bottom });
       if (low === null || bottom > low) low = bottom;
     }
@@ -183,10 +183,10 @@
     var tunes = ctx.root.querySelectorAll('.tt-tune');
     if (!box || !tunes.length) return '曲のボタンの箱がない';
     var b = box.getBoundingClientRect();
-    if (window.innerHeight < 844) {
+    if (ui.viewBox().height < 844) {
       var oy = getComputedStyle(box).overflowY;
       if (box.scrollHeight > box.clientHeight + 1 && oy !== 'auto' && oy !== 'scroll') return '箱があふれているのに送れない（overflow-y ' + oy + '）';
-      return { ok: true, detail: '高さ ' + window.innerHeight + ' は送る形（あふれ ' + Math.max(0, box.scrollHeight - box.clientHeight) + 'px）' };
+      return { ok: true, detail: '高さ ' + ui.viewBox().height + ' は送る形（あふれ ' + Math.max(0, box.scrollHeight - box.clientHeight) + 'px）' };
     }
     var out = [];
     for (var i = 0; i < tunes.length; i++) {
@@ -207,12 +207,10 @@
       var p = parts[i].querySelector('p');
       if (!h || !p || !h.textContent || !p.textContent) return (i + 1) + '個目の見出しか文がない';
     }
+    if (/[◎○△]/.test(ctx.root.textContent)) return '遊び方に、記号の評価が残っている'; // T-822
     if (!ctx.root.querySelector('.scroll.tt-howto')) return '遊び方が .scroll の箱に入っていない';
-    // 出演交渉の4回（企画書16.12）：月が config の回と同じ並びで、前の作りの言葉が残っていない
-    var months = Array.prototype.map.call(ctx.root.querySelectorAll('.tt-howto-rounds b'), function (n) { return n.textContent; }).join();
-    var want = Dopa.config.booking.rounds.concat(Dopa.config.booking.autumn).map(function (r) { return r.month; }).join();
-    if (months !== want) return '4回の月が「' + months + '」（' + want + '）';
-    var old = /9月の打診|声がけ会議|本命|対抗・|大穴|作戦/.exec(ctx.root.textContent);
+    // 外した流れの言葉が残っていない（T-803）
+    var old = /予算|ギャラ|協賛|ケチ|声がけ|出演交渉|打診|ラストステージ|曲順を|演出の発注|[0-9]+億/.exec(ctx.root.textContent);
     if (old) return '前の作りの言葉「' + old[0] + '」が残っている';
     return { ok: true, detail: '見出し ' + parts.length + ' 個' };
   }, { screen: 'title' });

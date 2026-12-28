@@ -416,7 +416,8 @@ const SPEEDS = [1, m.Dopa.config.timing.fastForward];
 const TOP = m.Dopa.config.producer.legendGrade;
 // 出番の種類（本番の画面が view から渡すもの）
 const PLAIN = { grade: 'good' };
-const FLAGS = ['tori', 'ootori', 'last', 'hit'];
+// T-804：ラストステージと当たり（last・hit）は M8 でなくなり、sound.js の派手さは tori・ootori だけ（抽選の演出で当たりを戻すなら T-810 で足す）
+const FLAGS = ['tori', 'ootori'];
 const withFlag = (grade, ...flags) => Object.assign({ grade }, ...flags.map((f) => ({ [f]: true })));
 const optsOf = (x, speed, stage) => ({ id: x.id, seconds: PERFORM / speed, drop: DROP / speed, stage });
 const arr = (x, speed, stage) => m.ui.music.arrange(x.genre, x.tune, optsOf(x, speed, stage));
@@ -495,7 +496,7 @@ test('T-615：歌手の曲の音色は 8bit のまま（矩形波・三角波・
   assert.ok(SINGERS.length === 16, '最初の顔ぶれ16組');
   const types = new Set();
   for (const x of SINGERS) {
-    for (const o of [{ id: x.id }, optsOf(x, 1, withFlag(TOP, 'ootori', 'last', 'hit'))]) {
+    for (const o of [{ id: x.id }, optsOf(x, 1, withFlag(TOP, 'ootori'))]) {
       const r = record(x.genre, x.tune, o);
       assert.ok(r.notes.length > 20);
       r.notes.forEach((n) => types.add(n.type));
@@ -540,7 +541,7 @@ test('T-615：1曲に山場がある：21曲と全歌手の曲で、サビは前
 });
 
 test('T-615：本番の1組は、ふつうと早送りの両方で、前半のあとにサビ（旋律と太鼓）が入り、1組の秒数（timing.perform ÷ 速さ）に収まる。サビは出来のリールが止まる時刻より前に始まらない', () => {
-  const stages = [{ grade: 'flop' }, PLAIN, { grade: TOP }, withFlag(TOP, 'ootori', 'last', 'hit')];
+  const stages = [{ grade: 'flop' }, PLAIN, { grade: TOP }, withFlag(TOP, 'ootori')];
   for (const x of SINGERS) {
     for (const speed of SPEEDS) {
       for (const stage of stages) {
@@ -564,7 +565,7 @@ test('T-615：本番の1組は、ふつうと早送りの両方で、前半の�
 test('T-615：サビより前に予約する音（時刻・高さ・音量）は、どの出来・どの出番でも同じ（出来が出る前に、音で先に分からない）', () => {
   const all = [{ grade: 'flop' }, { grade: 'normal' }, PLAIN, { grade: 'great' }, { grade: TOP }];
   for (const f of FLAGS) all.push(withFlag('normal', f), withFlag(TOP, f));
-  all.push(withFlag(TOP, 'ootori', 'last', 'hit'), withFlag('flop', 'ootori', 'last', 'hit'));
+  all.push(withFlag(TOP, 'ootori'), withFlag('flop', 'ootori'));
   for (const x of SINGERS) {
     for (const speed of SPEEDS) {
       const chorusAt = arr(x, speed, PLAIN).chorusAt;
@@ -581,7 +582,7 @@ test('T-615：サビより前に予約する音（時刻・高さ・音量）は
   }
 });
 
-test('T-615・16.5：名演・伝説の名演・トリ・大トリ・ラストステージ・当たりは派手（足す音が増え、鳴っている量＝音量×長さが増え、終わりは短くならない）。伝説は名演より、大トリはトリより上。失敗は控えめ', () => {
+test('T-615・16.5：名演・伝説の名演・トリ・大トリは派手（足す音が増え、鳴っている量＝音量×長さが増え、終わりは短くならない）。伝説は名演より、大トリはトリより上。失敗は控えめ', () => {
   // 音の「数」は比べない：終わりを長くするとサビが8分1つ短くなるので、足した音より削れた音が多い曲がある（docs/qa/log.md の T-615）。
   // 企画書15.7の「音を足す・長くする」は、足した音の数・サビから先の音量×長さの合計・終わりの長さで見る
   for (const x of SINGERS) {
@@ -604,9 +605,9 @@ test('T-615・16.5：名演・伝説の名演・トリ・大トリ・ラスト�
       for (const f of FLAGS) more(withFlag('good', f), PLAIN, f);
       more(withFlag('good', 'ootori'), withFlag('good', 'tori'), '大トリとトリ');
       more(withFlag(TOP, 'ootori'), { grade: TOP }, '伝説の大トリ');
-      // 失敗：ほかに何もなければふつうの出番と同じ。大トリ・ラストステージ・当たりが重なっても、名演より派手にしない
+      // 失敗：ほかに何もなければふつうの出番と同じ。大トリが重なっても、名演より派手にしない
       assert.equal(json(arr(x, speed, { grade: 'flop' })), json(arr(x, speed, { grade: 'normal' })), `${x.id} の失敗`);
-      const flop = of(withFlag('flop', 'ootori', 'last', 'hit'));
+      const flop = of(withFlag('flop', 'ootori'));
       assert.ok(flop.added <= of({ grade: 'great' }).added && flop.amount <= of({ grade: 'great' }).amount + 1e-6, `${x.id} ×${speed} の大トリの失敗が名演より派手`);
       assert.ok(flop.added < of({ grade: TOP }).added && flop.amount < of({ grade: TOP }).amount, `${x.id} ×${speed} の大トリの失敗が伝説の名演と同じくらい派手`);
     }
@@ -641,7 +642,7 @@ test('T-615：試聴と本番は同じ曲：本番の1組のサビの旋律は�
     const full = m.ui.music.compose(x.genre, x.tune, x.id);
     const heard = full.notes.filter((n) => n.t >= full.chorusAt - 1e-6).map((n) => n.m);
     for (const speed of SPEEDS) {
-      for (const stage of [PLAIN, withFlag(TOP, 'ootori', 'last', 'hit')]) {
+      for (const stage of [PLAIN, withFlag(TOP, 'ootori')]) {
         const a = arr(x, speed, stage);
         const got = a.notes.filter((n) => n.t >= a.chorusAt - 1e-6).map((n) => n.m);
         assert.equal(json(got), json(heard.slice(0, got.length)), `${x.id} ×${speed}`);
@@ -654,7 +655,7 @@ test('T-615：鳴らす長さは変えない（I5）：本番の1組は timing.p
   for (const x of SINGERS) {
     for (const speed of SPEEDS) {
       const seconds = PERFORM / speed;
-      const r = record(x.genre, x.tune, optsOf(x, speed, withFlag(TOP, 'ootori', 'last', 'hit')));
+      const r = record(x.genre, x.tune, optsOf(x, speed, withFlag(TOP, 'ootori')));
       const zero = r.bus.filter((e) => e[0] === 'linearRampToValueAtTime' && e[1] === 0);
       assert.ok(zero.length >= 1, `${x.id}：曲を小さくして止めていない`);
       assert.ok(zero[0][2] <= seconds + 0.08 + 0.15 + 0.005, `${x.id} ×${speed}：${zero[0][2]} 秒まで鳴る`);

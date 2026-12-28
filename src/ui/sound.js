@@ -374,7 +374,7 @@
   var MIN_CHORUS_STEPS = 8; // サビに入れたい長さ（16分の数）。足りなければテンポを上げる（早送り）
   var MAX_RATE = 1.6; // テンポを上げる上限（倍）
   var FULL_S = 4.2; // 終わりの長さ（ENDS）の元の秒数。これより短い待ちでは縮める
-  var LIFTS = { great: 1, legend: 2, tori: 1, ootori: 2, last: 2, hit: 1 }; // 派手さの点（名演・伝説の名演・トリ・大トリ・ラストステージ・出演交渉の当たり）
+  var LIFTS = { great: 1, legend: 2, tori: 1, ootori: 2 }; // 派手さの点（名演・伝説の名演・トリ・大トリ）
   var FLOP = 'flop'; // 出来が失敗の組は、大トリでもファンファーレまでは鳴らさない
   var FLOP_MAX = 1;
   var LIFT_MAX = 3; // 重なったときの上限（足した点がこれを超えても、ここまで）
@@ -617,11 +617,11 @@
     return { genre: genre, tune: tune, bpm: bpm, step: round(step), bars: bars, length: round(length), chorusAt: round(half * 16 * step), tonic: root, notes: notes, backing: backing, drums: drums };
   }
 
-  // 派手さの段（0〜LIFT_MAX）。stage は本番の画面が view から渡す { grade（出来のキー）, tori・ootori・last（ラストステージ）・hit（出演交渉の当たり）}
+  // 派手さの段（0〜LIFT_MAX）。stage は本番の画面が view から渡す { grade（出来のキー）, tori・ootori }
   function liftOf(stage) {
     if (!stage) return 0;
     var n = LIFTS[stage.grade] || 0;
-    ['tori', 'ootori', 'last', 'hit'].forEach(function (k) { if (stage[k]) n += LIFTS[k]; });
+    ['tori', 'ootori'].forEach(function (k) { if (stage[k]) n += LIFTS[k]; });
     return Math.min(stage.grade === FLOP ? FLOP_MAX : LIFT_MAX, n);
   }
 

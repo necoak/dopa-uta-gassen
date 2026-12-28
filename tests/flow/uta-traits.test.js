@@ -1,434 +1,326 @@
 'use strict';
-// 持ち味は名前どおりに効く（企画書15.2a「持ち味」の表の8種。持ち主：qa。T-617。docs/backlog.md「T-617 の完了条件」の「tests/flow で確かめること」）。
+// 特殊能力は名前と文のとおりに効く（企画書17.7「R 以上に特殊能力」と見本 docs/mock/gacha-3.html の AB の表。持ち主：qa。T-805 の検証で、
+// 企画書15.2a の持ち味8種（T-617）から書き直した。持ち味は特殊能力8つに置きかわった。docs/api.md 13.3・13.7。docs/qa/m8-removed.md の T-805 の節）。
 //
-// ここは企画書15.2a の表の「効き目」の文から期待を書く。式（実装）は読まない。比べるのは、通しプレイの数：
-//   同じ状態から、持ち味だけを変えて（歌手の trait を書き換えて）本番・日々の抽選・打診・発表を同じ乱数の列で遊び、結果の数を比べる。
-//   「持ち味のない」歌手は、trait を表にないキー（'none'）にして作る（効き目なし）。
-//   数は deterministic（シード固定）。向きが名前どおりで、偶然では説明しにくい差（z 値 3 以上）かどうかを見る。
-//   差の大きさの目安は T-617 の完了条件（(a)）の PM の目安：持ち味のない同じ歌手の 1.1倍以上か、2ポイント以上の差
-//   （確率は 0.02、数値は 2）。企画書15.2a は大きさを決めていない（sim で決める）ので、「効かないほど小さい」をここで落とす。
-//
-// 表（企画書15.2a。効き目の列）：
-//   本番で化ける   本番の出来が上に振れやすい（名演が出やすい）
-//   ムラがある     出来の振れ幅が大きい（伝説の名演も失敗も出やすい）
-//   お騒がせ       軽いトラブル（週刊誌の報道）が起きやすいが、そのたびに話題性が上がる
-//   若者に刺さる   10代・20代に強く届く
-//   お茶の間の顔   届く世代が広い（どの世代にも少しずつ）
-//   堅実で安い     ギャラが相場より安く、安定度が高い（降板しにくい）
-//   大トリの貫禄   トリ・大トリのとき出来が上に振れる
-//   引く手あまた   忙しくて断りやすいが、出れば話題性が大きく上がる
+// 期待値は見本の表（uta-m8-mock.js）から書き、実装（lineup.js・config.gacha）の式や数は読まない。
+// 比べ方：同じ本番の直前の state で、1組の能力だけを変えて、エンジンの perform を8回通し、分ごとの自局の視聴率（performed.curve[].us）の差を見る。
+//   「能力がない」歌手は、ability を表にないキー（'none'）にして作る。珍しさは出場回数で作る（0回 N、1回から R、大御所で SR）。
+// 点は小数1桁に丸めて出るので、差の比べは 0.1 の丸めを許す。
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const D = require('./uta-driver.js');
-const P = require('./uta-pick-driver.js');
+const M = require('./uta-m8-mock.js');
 
 const { Dopa, E } = D.load();
-const NONE = 'none'; // 表にないキー＝持ち味なし（効き目なし）
-const stars = Dopa.config.singer.stars;
-const CAST = Dopa.config.cast.perTeam * 2;
-const GOOD = ['great', 'legend']; // 名演以上（config.grades のキー。docs/api.md 6節の performed.grade）
+const NONE = 'none';
+const CAST = 8;
+const R_APPEARANCES = 3; // 能力の使える、常連（R）の出場回数
+const R = 1;
 
-// 差の大きさの目安（PM）：比べる値 a が、持ち味のない値 b の 1.1倍以上か、point 以上の差
-const visible = (a, b, point) => a >= b * 1.1 || a - b >= point;
-// 2つの割合の差（k1/n1 − k2/n2）の z 値（合わせた割合での標準誤差。独立として見る＝同じ乱数の列の組にしているぶん、実際より厳しい）
-function zDiff(k1, n1, k2, n2) {
-  const p = (k1 + k2) / (n1 + n2);
-  const se = Math.sqrt(p * (1 - p) * (1 / n1 + 1 / n2)) || 1e-9;
-  return (k1 / n1 - k2 / n2) / se;
-}
-// 同じ乱数の列で遊んだ2つ（a：持ち味なし、b：持ち味あり）の対の比べ：b だけが条件を満たした数 − a だけが満たした数 を、符号検定の z 値にする
-// （同じ乱数の列なので、持ち味が効くなら b だけが満たす対が出て、a だけが満たす対はほとんど出ない。どちらも出なければ 0）
-function zPaired(only1, only2) {
-  return only1 + only2 === 0 ? 0 : (only1 - only2) / Math.sqrt(only1 + only2);
-}
-const DEBUG = !!process.env.UTA_TRAITS_DEBUG;
-const note = (...args) => { if (DEBUG) console.log(...args); };
-const pct = (k, n) => `${((k / n) * 100).toFixed(1)}%（${k}/${n}）`;
-
-// ---------------------------------------------------------------------------
-// 状態の用意
-// ---------------------------------------------------------------------------
-
-// いちばん先の操作で phase に着くまで進める。phase に着いた state の写しを返す（降板は代役を立てる）
-function advanceTo(state, phase) {
-  let s = state;
-  for (let n = 0; s.phase !== phase; n += 1) {
-    if (n > D.STEP_CAP) return null;
-    const acts = E.actions(s);
-    if (!acts.length) return null;
-    const a = s.phase === 'trouble' ? acts.find((x) => x.type === 'substitute') || acts[0] : acts[0];
-    s = E.apply(s, a).state;
-  }
-  return D.plain(s);
+const showOf = new Map();
+function showState(seed) {
+  if (!showOf.has(seed)) showOf.set(seed, D.plain(D.press(E, E.create({ seed }), (x) => x.phase === 'show')));
+  return D.plain(showOf.get(seed));
 }
 
-// いちばん先の操作を1歩（降板は代役を立てる）
-function stepFirst(state) {
-  const acts = E.actions(state);
-  const a = state.phase === 'trouble' ? acts.find((x) => x.type === 'substitute') || acts[0] : acts[0];
-  return D.plain(E.apply(state, a).state);
-}
+// 曲順の i 番目で歌う歌手（state の歌手そのもの）
+const singerAt = (s, i) => s.singers.find((x) => x.id === s.cast[i].id);
 
-// 出場者（state.cast）の全員の持ち味を trait にした写し。flagged（id の集合）を渡すと、その歌手だけを trait、ほかは NONE にする
-function withTraits(state, trait, flagged) {
-  const s = D.plain(state);
-  for (const x of s.singers) x.trait = flagged ? (flagged.has(x.id) ? trait : NONE) : trait;
+// 8組とも能力なしの抽選の歌手にした土台（番組全体の能力などが、比べに混ざらないように）。
+// T-806：抽選の上乗せ（企画・スポンサー・司会・演出・ゲスト・夏フェス）も外し、能力だけの差を見る
+function bare(seed) {
+  const s = showState(seed);
+  for (let i = 0; i < CAST; i += 1) singerAt(s, i).ability = NONE;
+  s.choices = { theme: null, sponsor: null, host: null, stage: null };
+  s.guest = null;
+  s.gacha.festId = null;
   return s;
 }
 
-// 本番の phase（show）に着いた state を seed ごとに作っておく（持ち味は変えない＝名物歌手の持ち味のまま。比べるときに全員を書き換える）
-const SHOW_SEEDS = 40;
-const SHOW_REPS = 20; // 同じ state を、乱数だけ変えて遊ぶ回数
-const showStates = [];
-for (let seed = 1; seed <= SHOW_SEEDS; seed += 1) {
-  const s = advanceTo(E.create({ seed }), 'show');
-  assert.ok(s, `seed ${seed}：本番に着かない`);
-  showStates.push(s);
+// 運のある能力の足場（D-117 (4)）：お騒がせの外れ（−）が、視聴率の下限（show.clamp）に当たると差が削れるので、土台の数字を上げて見る。
+// 当たっていないことは、本番の全部の分で確かめる
+const LUCK_BASE_START = 18;
+function withLuckFooting(fn) {
+  const base = Dopa.config.show.base;
+  const start = base.start;
+  base.start = LUCK_BASE_START;
+  try { fn(); } finally { base.start = start; }
+}
+const aboveFloor = (run) => run.performed.every((e) => e.curve.every((p) => p.us > Dopa.config.show.clamp[0] && p.us < Dopa.config.show.clamp[1]));
+
+// i 番目の組を、抽選の歌手（名物歌手でない）・ジャンル g・出場 ap 回・能力 ability にした写し
+function withSinger(state, i, { g, ap, ability, star }) {
+  const s = D.plain(state);
+  Object.assign(singerAt(s, i), { star: star || null, genre: M.GENRES[g], appearances: ap, ability });
+  return s;
 }
 
-// 本番を1回遊ぶ（乱数 rng）。performed の列を返す
-function performShow(state, rng) {
-  let s = D.plain(state);
-  s.rng = rng;
+// 本番を終わりまで通す。performed の列と、歌い終えた state
+function perform(state) {
+  let s = state;
   const out = [];
-  for (let n = 0; n < 40; n += 1) {
+  for (let n = 0; n < CAST; n += 1) {
     const a = E.actions(s)[0];
-    if (!a || a.type !== 'perform') break;
+    assert.equal(a && a.type, 'perform', `${n + 1}組目の操作`);
     const r = E.apply(s, a);
     s = r.state;
     for (const e of r.events) if (e.type === 'performed') out.push(e);
   }
-  return out;
+  assert.equal(out.length, CAST);
+  return { performed: out, state: s };
 }
 
-// 全員を trait にした本番を、全 state × 全乱数で遊んだ結果を数える
-// 数えるもの：{ n（出番）, flop, good（名演以上）, legend, tori（トリ・大トリの出番）, toriGood, early（それ以外）, earlyGood }
-function countShows(trait) {
-  const c = { n: 0, flop: 0, good: 0, legend: 0, tori: 0, toriGood: 0, early: 0, earlyGood: 0, grades: [], tori_: [] };
-  showStates.forEach((st, i) => {
-    const base = withTraits(st, trait);
-    for (let r = 1; r <= SHOW_REPS; r += 1) {
-      for (const e of performShow(base, (i * 7919 + r * 104729) >>> 0)) {
-        c.n += 1;
-        c.grades.push(e.grade);
-        c.tori_.push(e.index >= CAST - 2);
-        if (e.grade === 'flop') c.flop += 1;
-        const good = GOOD.includes(e.grade);
-        if (good) c.good += 1;
-        if (e.grade === 'legend') c.legend += 1;
-        if (e.index >= CAST - 2) { c.tori += 1; if (good) c.toriGood += 1; } else { c.early += 1; if (good) c.earlyGood += 1; }
+// 2つの本番の差（分ごと）。出来・得点・分の数が同じことも見る。戻りは、組ごとの { min, max }
+function diffs(base, other, where) {
+  return base.performed.map((e, i) => {
+    const f = other.performed[i];
+    assert.equal(f.grade, e.grade, `${where} ${i + 1}組目：能力で出来が変わった`);
+    assert.deepEqual(D.plain(f.scores), D.plain(e.scores), `${where} ${i + 1}組目の得点`);
+    assert.equal(f.curve.length, e.curve.length);
+    const d = f.curve.map((p, j) => p.us - e.curve[j].us);
+    return { min: Math.min(...d), max: Math.max(...d) };
+  });
+}
+const near = (d, want) => Math.abs(d.min - want) <= 0.1001 && Math.abs(d.max - want) <= 0.1001;
+const fmt = (ds) => ds.map((d) => `${d.min.toFixed(1)}〜${d.max.toFixed(1)}`).join(' / ');
+
+test('17.7 能力は8つ：R 以上の歌手の view の能力は、見本の名前と文のとおり。N の歌手は null（能力なし）', () => {
+  const keys = Object.keys(M.ABILITIES);
+  assert.equal(keys.length, 8);
+  const s = E.create({ seed: 1 });
+  for (const key of keys) {
+    const t = D.plain(s);
+    const x = t.singers.find((y) => !y.star);
+    Object.assign(x, { ability: key, appearances: R_APPEARANCES });
+    const want = M.ABILITIES[key];
+    assert.deepEqual(D.plain(E.view(t).singers.find((y) => y.id === x.id).ability), { key, label: want.label, text: want.text });
+    x.appearances = 0;
+    assert.equal(E.view(t).singers.find((y) => y.id === x.id).ability, null, `${want.label}：N（初出場）には能力がない`);
+  }
+});
+
+// ---------------------------------------------------------------------------
+// 場所で足す能力：大トリの貫禄・若者に刺さる
+// ---------------------------------------------------------------------------
+
+for (const key of ['closer', 'youth']) {
+  const ab = M.ABILITIES[key];
+  test(`17.7 ${ab.label}（${ab.text}）：8つの場所のどこに置いても、足されるのは見本の場所だけで、ほかの組の時間は変わらない`, () => {
+    let hit = 0;
+    for (let seed = 1; seed <= 6; seed += 1) {
+      const base = bare(seed);
+      for (let i = 0; i < CAST; i += 1) {
+        const g = (seed + i) % M.GENRES.length;
+        const off = perform(withSinger(base, i, { g, ap: R_APPEARANCES, ability: NONE }));
+        const on = perform(withSinger(base, i, { g, ap: R_APPEARANCES, ability: key }));
+        const ds = diffs(off, on, `seed ${seed} 場所 ${i}`);
+        ds.forEach((d, j) => assert.ok(near(d, j === i ? ab.add(i) : 0), `seed ${seed} ${M.POSITIONS[i].name}に置いた：${fmt(ds)}`));
+        if (ab.add(i)) hit += 1;
       }
     }
+    assert.ok(hit >= 12);
   });
-  return c;
 }
 
-const base = countShows(NONE);
-
-// 同じ乱数の列の対（c：持ち味あり、base：持ち味なし。出番の並びは同じ）で、pred(grade, tori) を c だけが満たす数と base だけが満たす数
-function pairs(c, pred, only) {
-  assert.equal(c.grades.length, base.grades.length, '出番の数が違う（同じ乱数の列で比べられない）');
-  let a = 0;
-  let b = 0;
-  c.grades.forEach((g, i) => {
-    if (only && !only(c.tori_[i])) return;
-    const x = pred(g);
-    const y = pred(base.grades[i]);
-    if (x && !y) a += 1;
-    if (!x && y) b += 1;
-  });
-  return [a, b];
-}
-// 偶然でない差かの z 値。独立した2つの割合の差と、同じ乱数の列の対の比べの、大きいほう（対にならない遊び方になっても、独立の比べで見られる）
-const zBest = (indep, pairedPair) => Math.max(indep, zPaired(pairedPair[0], pairedPair[1]));
-
-test('土台：持ち味のない全員の本番で、出来は失敗〜名演まで出る（比べる土台が動いている）', () => {
-  assert.ok(base.n >= SHOW_SEEDS * SHOW_REPS * CAST * 0.9, `出番 ${base.n}`);
-  assert.ok(base.flop > 0 && base.good > 0, `失敗 ${base.flop}・名演以上 ${base.good}`);
-  assert.ok(base.tori >= base.n / 5 && base.early > base.tori, `トリ・大トリの出番 ${base.tori}／全体 ${base.n}`);
-});
-
-// ---------------------------------------------------------------------------
-// 本番の出来：本番で化ける・ムラがある・大トリの貫禄
-// ---------------------------------------------------------------------------
-
-test('15.2a 本番で化ける：持ち味のない同じ歌手より、名演以上が出やすい（失敗は増えない）', () => {
-  const c = countShows('clutch');
-  const z = zBest(zDiff(c.good, c.n, base.good, base.n), pairs(c, (g) => GOOD.includes(g)));
-  note('clutch', pct(c.good, c.n), pct(base.good, base.n), z.toFixed(1));
-  assert.ok(z >= 3, `名演以上 ${pct(c.good, c.n)} ／ なし ${pct(base.good, base.n)}（z ${z.toFixed(1)}）`);
-  assert.ok(visible(c.good / c.n, base.good / base.n, 0.02), `差が小さすぎる ${pct(c.good, c.n)} ／ なし ${pct(base.good, base.n)}`);
-  assert.ok(c.flop / c.n <= base.flop / base.n, `失敗が増えた ${pct(c.flop, c.n)} ／ なし ${pct(base.flop, base.n)}`);
-});
-
-test('15.2a ムラがある：持ち味のない同じ歌手より、失敗も伝説の名演も出やすい（出来の振れ幅が大きい）', () => {
-  const c = countShows('erratic');
-  const zFlop = zBest(zDiff(c.flop, c.n, base.flop, base.n), pairs(c, (g) => g === 'flop'));
-  note('erratic flop', pct(c.flop, c.n), pct(base.flop, base.n), zFlop.toFixed(1), 'legend', pct(c.legend, c.n), pct(base.legend, base.n));
-  assert.ok(zFlop >= 3, `失敗 ${pct(c.flop, c.n)} ／ なし ${pct(base.flop, base.n)}（z ${zFlop.toFixed(1)}）`);
-  assert.ok(visible(c.flop / c.n, base.flop / base.n, 0.02), `失敗の差が小さすぎる ${pct(c.flop, c.n)} ／ なし ${pct(base.flop, base.n)}`);
-  // 伝説の名演は出る数が少ない（約1%）ので、増えたこと（同じ乱数の列で減らない）と、割合の差が偶然でない（z 2 以上）ことを見る
-  const zLegend = zBest(zDiff(c.legend, c.n, base.legend, base.n), pairs(c, (g) => g === 'legend'));
-  assert.ok(c.legend > base.legend, `伝説の名演 ${pct(c.legend, c.n)} ／ なし ${pct(base.legend, base.n)}`);
-  assert.ok(zLegend >= 2, `伝説の名演 ${pct(c.legend, c.n)} ／ なし ${pct(base.legend, base.n)}（z ${zLegend.toFixed(1)}）`);
-});
-
-test('15.2a 大トリの貫禄：トリ・大トリの出番だけ、名演以上が出やすい。それ以外の出番は変わらない', () => {
-  const c = countShows('closer');
-  const z = zBest(zDiff(c.toriGood, c.tori, base.toriGood, base.tori), pairs(c, (g) => GOOD.includes(g), (tori) => tori));
-  assert.ok(z >= 3, `トリ・大トリの名演以上 ${pct(c.toriGood, c.tori)} ／ なし ${pct(base.toriGood, base.tori)}（z ${z.toFixed(1)}）`);
-  assert.ok(visible(c.toriGood / c.tori, base.toriGood / base.tori, 0.02), `差が小さすぎる ${pct(c.toriGood, c.tori)} ／ なし ${pct(base.toriGood, base.tori)}`);
-  note('closer tori', pct(c.toriGood, c.tori), pct(base.toriGood, base.tori), z.toFixed(1));
-  const zEarly = Math.max(Math.abs(zDiff(c.earlyGood, c.early, base.earlyGood, base.early)), Math.abs(zPaired(...pairs(c, (g) => GOOD.includes(g), (tori) => !tori))));
-  assert.ok(zEarly < 3, `トリ・大トリ以外の名演以上が変わった ${pct(c.earlyGood, c.early)} ／ なし ${pct(base.earlyGood, base.early)}（z ${zEarly.toFixed(1)}）`);
-});
-
-// ---------------------------------------------------------------------------
-// 日々の抽選：お騒がせ（週刊誌の報道）
-// ---------------------------------------------------------------------------
-
-// 打診を閉じたあと（演出の発注の phase）から本番まで、乱数 rng で遊ぶ。履歴の「週刊誌の報道」の行を集める
-const TABLOID = '週刊誌の報道';
-function runDays(state, rng) {
-  let s = D.plain(state);
-  s.rng = rng;
-  const items = [];
-  for (let n = 0; s.phase !== 'show'; n += 1) {
-    if (n > D.STEP_CAP) throw new Error('本番に着かない');
-    const acts = E.actions(s);
-    if (!acts.length) break;
-    const a = s.phase === 'trouble' ? acts.find((x) => x.type === 'substitute') || acts[0] : acts[0];
-    const r = E.apply(s, a);
-    s = r.state;
-    for (const e of r.events) if (e.type === 'fed') for (const it of e.items) if (String(it.text).includes(TABLOID)) items.push(it.text);
+test('17.7・17.9 お茶の間の顔（どのポジションでも合う）：どのジャンル・どの場所でも、合う人の分まで力が足される（もとから合う場所は変わらない）', () => {
+  let changed = 0;
+  let same = 0;
+  const base = bare(2);
+  for (let g = 0; g < M.GENRES.length; g += 1) {
+    for (let i = 0; i < CAST; i += 1) {
+      const pos = M.POSITIONS[i];
+      const fit = pos.fit(g, R_APPEARANCES, R);
+      const want = M.POWER[R] * (M.FIT[2] - M.FIT[fit]) * pos.w;
+      const off = perform(withSinger(base, i, { g, ap: R_APPEARANCES, ability: NONE }));
+      const on = perform(withSinger(base, i, { g, ap: R_APPEARANCES, ability: 'broad' }));
+      const ds = diffs(off, on, `ジャンル ${g} 場所 ${i}`);
+      ds.forEach((d, j) => assert.ok(near(d, j === i ? want : 0), `${M.GENRES[g]}を${pos.name}に（向き ${fit}）：${fmt(ds)}（足し ${want}）`));
+      if (want) changed += 1;
+      else same += 1;
+    }
   }
-  return items;
-}
-
-const REPS_SCANDAL = 20; // 同じ state を、乱数だけ変えて遊ぶ回数
-const REPS_BUZZ = 10;
-const stageStates = [];
-for (let seed = 1; seed <= 40; seed += 1) {
-  const s = advanceTo(E.create({ seed }), 'stage');
-  assert.ok(s, `seed ${seed}：演出の発注に着かない`);
-  stageStates.push(s);
-}
-
-test('15.2a お騒がせ：出場者の半分（お騒がせ）に、軽いトラブル（週刊誌の報道）が偏って起きる（持ち味のない半分より起きやすい）', () => {
-  let flaggedHits = 0;
-  let events = 0;
-  let expected = 0;
-  let variance = 0;
-  stageStates.forEach((st, i) => {
-    const castIds = st.cast.map((c) => c.id);
-    for (let r = 1; r <= REPS_SCANDAL; r += 1) {
-      // 出場者の半分（毎回ずらして）をお騒がせ、あとの半分を持ち味なしにする（同じ半分が選ばれやすい人気の偏りを打ち消す）
-      const k = (i + r) % 2;
-      const flagged = new Set(castIds.filter((_, j) => j % 2 === k));
-      const items = runDays(withTraits(st, 'scandal', flagged), (i * 6007 + r * 104729) >>> 0);
-      // 「{name}に週刊誌の報道…」の行から、誰に起きたかを名前で引く
-      for (const text of items) {
-        const target = st.singers.find((x) => text.startsWith(x.name) && castIds.includes(x.id));
-        if (!target) continue;
-        const p = flagged.size / castIds.length;
-        events += 1;
-        expected += p;
-        variance += p * (1 - p);
-        if (flagged.has(target.id)) flaggedHits += 1;
-      }
-    }
-  });
-  assert.ok(events >= 100, `見た週刊誌の報道 ${events}`);
-  const z = (flaggedHits - expected) / Math.sqrt(variance);
-  note('scandal share', flaggedHits, events, expected.toFixed(0), z.toFixed(1));
-  assert.ok(z >= 3, `お騒がせに起きた ${flaggedHits}/${events}（偏りがなければ約 ${expected.toFixed(0)}。z ${z.toFixed(1)}）`);
-  assert.ok(visible(flaggedHits / events, expected / events, 0.02), `差が小さすぎる ${flaggedHits}/${events}（偏りがなければ約 ${expected.toFixed(0)}）`);
-});
-
-// 「勢い 40→45」の形の文から、話題性の上がり幅を読む（なければ 0）
-function buzzGain(text) {
-  const m = /勢い\s*(\d+)\s*→\s*(\d+)/.exec(text);
-  return m ? Number(m[2]) - Number(m[1]) : 0;
-}
-
-test('15.2a お騒がせ：週刊誌の報道が起きるたびに話題性が上がり、持ち味のない同じ歌手より上がり幅が大きい', () => {
-  let nA = 0;
-  let nB = 0;
-  let sumA = 0;
-  let sumB = 0;
-  stageStates.forEach((st, i) => {
-    for (let r = 1; r <= REPS_BUZZ; r += 1) {
-      const rng = (i * 6007 + r * 104729) >>> 0;
-      for (const text of runDays(withTraits(st, NONE), rng)) { nA += 1; sumA += buzzGain(text); }
-      for (const text of runDays(withTraits(st, 'scandal'), rng)) { nB += 1; sumB += buzzGain(text); }
-    }
-  });
-  assert.ok(nA >= 60 && nB >= 60, `見た週刊誌の報道 ${nA}・${nB}`);
-  const meanA = sumA / nA;
-  const meanB = sumB / nB;
-  note('scandal buzz', nA, nB, meanB.toFixed(2), meanA.toFixed(2));
-  assert.ok(meanB > meanA, `上がり幅 ${meanB.toFixed(2)} ／ なし ${meanA.toFixed(2)}`);
-  assert.ok(meanB - meanA >= 2, `上がり幅の差が小さすぎる ${meanB.toFixed(2)} ／ なし ${meanA.toFixed(2)}（2ポイント以上）`);
+  assert.ok(changed > 20 && same > 10, `変わる ${changed}・変わらない ${same}`);
 });
 
 // ---------------------------------------------------------------------------
-// 打診と発表：引く手あまた
+// 運のある能力：本番で化ける・ムラがある・お騒がせ
 // ---------------------------------------------------------------------------
 
-const offerStates = [];
-for (let seed = 1; seed <= 40; seed += 1) {
-  const s = advanceTo(E.create({ seed }), 'offer');
-  assert.ok(s, `seed ${seed}：打診に着かない`);
-  offerStates.push(s);
+const LUCK_SEEDS = 400;
+
+for (const key of ['clutch', 'erratic', 'scandal']) {
+  const ab = M.ABILITIES[key];
+  const [p, hit, miss] = ab.luck;
+  test(`17.7 ${ab.label}（${ab.text}）：本番で当たりか外れのどちらかが足され、割合は約 ${p * 100}%。本番の前の見え方は、どの年も期待値だけ。出来も乱数の続きも変わらない`, () => withLuckFooting(() => {
+    let wins = 0;
+    for (let seed = 1; seed <= LUCK_SEEDS; seed += 1) {
+      const i = seed % CAST;
+      const g = seed % M.GENRES.length;
+      const base = bare(seed);
+      const offState = withSinger(base, i, { g, ap: R_APPEARANCES, ability: NONE });
+      const onState = withSinger(base, i, { g, ap: R_APPEARANCES, ability: key });
+      // 本番の前：曲順の欄の上乗せは「力＋期待値」で、当たりの年も外れの年も同じ
+      const power = M.POWER[R] * M.FIT[M.POSITIONS[i].fit(g, R_APPEARANCES, R)] * M.POSITIONS[i].w;
+      const before = E.view(onState).show.slots[i].boost;
+      assert.ok(Math.abs(before - M.round1(power + p * hit + (1 - p) * miss)) <= 0.1001, `seed ${seed}：歌う前の上乗せ ${before}（期待値 ${power + p * hit + (1 - p) * miss}）`);
+      const off = perform(offState);
+      const on = perform(onState);
+      assert.equal(on.state.rng, off.state.rng, `seed ${seed}：運が本番の乱数を進めた`);
+      assert.ok(aboveFloor(off) && aboveFloor(on), `seed ${seed}：足場の数字が、視聴率の下限か上限に当たっている`);
+      const ds = diffs(off, on, `seed ${seed}`);
+      const won = near(ds[i], hit);
+      assert.ok(won || near(ds[i], miss), `seed ${seed} ${M.POSITIONS[i].name}：${fmt(ds)}（当たり ${hit}・外れ ${miss}）`);
+      ds.forEach((d, j) => assert.ok(j === i || near(d, 0), `seed ${seed}：ほかの組の時間が変わった ${fmt(ds)}`));
+      if (won) wins += 1;
+    }
+    const share = wins / LUCK_SEEDS;
+    const sd = Math.sqrt((p * (1 - p)) / LUCK_SEEDS);
+    assert.ok(Math.abs(share - p) <= 3.5 * sd, `当たり ${(share * 100).toFixed(1)}%（${p * 100}% のはず）`);
+  }));
 }
 
-test('15.2a 引く手あまた：持ち味のない同じ歌手より、断られる確率が高い（打診の画面に出る確率）', () => {
-  let rows = 0;
-  let sumGap = 0;
-  let down = 0;
-  for (const st of offerStates) {
-    // 16.8：打診の画面の数は札にある（札は開いたときに state に入るので、持ち味を付け替えても同じ歌手の同じ並び）
-    const a = P.offerCards(E, withTraits(st, NONE));
-    const b = P.offerCards(E, withTraits(st, 'soughtAfter'));
-    assert.equal(a.length, b.length);
-    a.forEach((ra, k) => {
-      const rb = b[k];
-      assert.equal(ra.singerId, rb.singerId);
-      if (ra.state === 'cast') return; // 打診の済んだ歌手は確率を見ない
-      const pa = ra.refusal.standard.p;
-      const pb = rb.refusal.standard.p;
-      rows += 1;
-      sumGap += pb - pa;
-      if (pb < pa - 1e-9) down += 1;
-    });
-  }
-  assert.ok(rows >= 100, `比べた歌手 ${rows}`);
-  assert.equal(down, 0, `引く手あまたで断られる確率が下がった歌手が ${down} 人`);
-  note('soughtAfter refusal', rows, (sumGap / rows).toFixed(3));
-  assert.ok(sumGap / rows >= 0.02, `断られる確率の差の平均 ${(sumGap / rows).toFixed(3)}（2ポイント以上。表の「断りやすい」）`);
-});
-
-test('15.2a 引く手あまた：出れば話題性が大きく上がる（発表で出場者の話題性が、持ち味のない同じ歌手より上がる）', () => {
-  let n = 0;
-  let sumGap = 0;
-  let neg = 0;
-  stageStates.forEach((st) => {
-    // 発表の phase に入る1歩（出場者の話題性が動く）の前の state。演出の発注のあと、先頭の操作で announce に入る
-    let s = D.plain(st);
-    let prev = null;
-    for (let k = 0; s.phase !== 'announce'; k += 1) {
-      if (k > D.STEP_CAP) throw new Error('発表に着かない');
-      prev = D.plain(s);
-      s = stepFirst(s);
-    }
-    // 発表に入る1歩には、そこまでの日々の勢いの上下（momentum）も入る。持ち味は急上昇の相手の抽選にも効くので（T-734 で暦が変わり、この1歩に
-    // 急上昇が入る年ができた）、上下の分を引いて、発表で動いた分だけを比べる
-    const announceGain = (trait) => {
-      const from = withTraits(prev, trait);
-      const acts = E.actions(from);
-      const r = E.apply(from, acts.find((x) => x.type === 'substitute') || acts[0]);
-      if (r.state.phase !== 'announce') return null;
-      const moved = {};
-      for (const e of r.events) if (e.type === 'momentum' && e.field === 'buzz') moved[e.singerId] = (moved[e.singerId] || 0) + (e.after - e.before);
-      const gain = new Map(r.state.singers.map((x) => [x.id, x.buzz - (from.singers.find((y) => y.id === x.id).buzz + (moved[x.id] || 0))]));
-      return { cast: r.state.cast.map((c) => c.id), gain };
+test('17.7・D-108 (2) 運は、シード・年・歌手で決まる：同じ歌手は、どの場所で歌っても同じ当たり外れ。年が変われば変わりうる', () => {
+  let flips = 0;
+  for (let seed = 1; seed <= 100; seed += 1) {
+    const base = bare(seed);
+    const id = base.cast[0].id;
+    const resultAt = (i, year) => {
+      // i 番目と先頭を入れかえて、同じ歌手を i 番目で歌わせる
+      const s = D.plain(base);
+      s.year = year;
+      [s.cast[0].id, s.cast[i].id] = [s.cast[i].id, s.cast[0].id];
+      if (s.order) [s.order[0], s.order[i]] = [s.order[i], s.order[0]];
+      Object.assign(s.singers.find((x) => x.id === id), { star: null, appearances: R_APPEARANCES, ability: 'clutch' });
+      const off = D.plain(s);
+      off.singers.find((x) => x.id === id).ability = NONE;
+      return near(diffs(perform(off), perform(s), `seed ${seed}`)[i], 10);
     };
-    const A = announceGain(NONE);
-    const B = announceGain('soughtAfter');
-    if (!A || !B) return; // 発表に入る1歩ではなかった（まれ）
-    for (const id of A.cast) {
-      const gap = B.gain.get(id) - A.gain.get(id);
-      n += 1;
-      sumGap += gap;
-      if (gap < 0) neg += 1;
+    const a = resultAt(0, 1);
+    for (const i of [1, 3, 7]) assert.equal(resultAt(i, 1), a, `seed ${seed}：場所 ${i} で当たり外れが変わった`);
+    if (resultAt(0, 2) !== a) flips += 1;
+  }
+  assert.ok(flips > 20 && flips < 80, `1年目と2年目で当たり外れが違う ${flips}/100`);
+});
+
+// ---------------------------------------------------------------------------
+// 引く手あまた（番組全体）・段取り上手（券）・N
+// ---------------------------------------------------------------------------
+
+const linesOf = (state, label) => E.view(state).show.extras.filter((t) => t.includes(label));
+
+test('17.7 引く手あまた（番組全体 +0.7）：どの場所に置いても、8組全部の時間に +0.7。2人いれば +1.4。番組の札に1人1行で出る', () => {
+  const label = M.ABILITIES.soughtAfter.label;
+  for (let seed = 1; seed <= 12; seed += 1) {
+    const base = bare(seed);
+    const i = seed % CAST;
+    const j = (i + 3) % CAST;
+    const off = withSinger(withSinger(base, i, { g: 1, ap: R_APPEARANCES, ability: NONE }), j, { g: 2, ap: R_APPEARANCES, ability: NONE });
+    const one = withSinger(off, i, { g: 1, ap: R_APPEARANCES, ability: 'soughtAfter' });
+    const two = withSinger(one, j, { g: 2, ap: R_APPEARANCES, ability: 'soughtAfter' });
+    const baseRun = perform(off);
+    diffs(baseRun, perform(one), `seed ${seed} 1人`).forEach((d) => assert.ok(near(d, 0.7), `seed ${seed} 1人：${d.min}〜${d.max}`));
+    diffs(baseRun, perform(two), `seed ${seed} 2人`).forEach((d) => assert.ok(near(d, 1.4), `seed ${seed} 2人：${d.min}〜${d.max}`));
+    assert.equal(linesOf(off, label).length, 0);
+    assert.equal(linesOf(one, label).length, 1);
+    assert.equal(linesOf(two, label).length, 2);
+    assert.ok(linesOf(one, label)[0].includes('+0.7'), linesOf(one, label)[0]);
+    assert.ok(linesOf(one, label)[0].includes(one.singers.find((x) => x.id === one.cast[i].id).name), 'だれの能力かが分かる');
+  }
+});
+
+test('17.7 引く手あまたの通し：手を加えない本番で、出場する R 以上の持ち主の数 × 0.7 が全部の時間に足され、札の行の数も同じ（シード1〜300）', () => {
+  const counts = {};
+  for (let seed = 1; seed <= 300; seed += 1) {
+    const s = showState(seed);
+    const holders = s.cast
+      .map((c) => s.singers.find((x) => x.id === c.id))
+      .filter((x) => x.ability === 'soughtAfter' && (x.star ? true : x.appearances >= 1));
+    counts[holders.length] = (counts[holders.length] || 0) + 1;
+    assert.equal(linesOf(s, M.ABILITIES.soughtAfter.label).length, holders.length, `seed ${seed}`);
+    const without = D.plain(s);
+    for (const h of holders) without.singers.find((x) => x.id === h.id).ability = NONE;
+    diffs(perform(without), perform(D.plain(s)), `seed ${seed}`).forEach((d) => assert.ok(near(d, 0.7 * holders.length), `seed ${seed}：${holders.length}人で ${d.min}〜${d.max}`));
+  }
+  assert.ok((counts[0] || 0) > 0 && (counts[1] || 0) > 0 && Object.keys(counts).some((n) => Number(n) >= 2), `持ち主の数の分かれ方 ${JSON.stringify(counts)}`);
+});
+
+test('17.7 段取り上手（引き直し券 +1枚）：本番の数字は変えない', () => {
+  for (let seed = 1; seed <= 16; seed += 1) {
+    const i = seed % CAST;
+    const base = bare(seed);
+    const off = perform(withSinger(base, i, { g: 1, ap: R_APPEARANCES, ability: NONE }));
+    const on = perform(withSinger(base, i, { g: 1, ap: R_APPEARANCES, ability: 'planner' }));
+    diffs(off, on, `seed ${seed}`).forEach((d) => assert.ok(near(d, 0), `seed ${seed}`));
+  }
+});
+
+test('17.7 段取り上手（引き直し券 +1枚）：歌手ガチャで引いた持ち主（R 以上）1人につき、券が1枚ふえる（引き直しは 1枚使い、持ち主を引けば1枚戻る。D-117 (6)）', () => {
+  const tk = M.ABILITIES.planner.tk;
+  assert.equal(tk, 1);
+  const holds = (state, id) => { const x = state.singers.find((y) => y.id === id); return x.ability === 'planner' && (!!x.star || x.appearances >= 1); };
+  let onDraw = 0;
+  let onRedraw = 0;
+  let plain = 0;
+  for (let seed = 1; seed <= 120; seed += 1) {
+    let s = D.press(E, E.create({ seed }), (x) => x.phase === 'cast');
+    const t0 = s.tickets;
+    s = E.apply(s, { type: 'draw' }).state;
+    const n = s.cast.filter((c) => holds(s, c.id)).length;
+    assert.equal(s.tickets, t0 + n * tk, `seed ${seed}：8連で持ち主 ${n} 人`);
+    onDraw += n;
+    for (let k = 0; k < 8; k += 1) {
+      const a = E.actions(s).find((x) => x.type === 'redraw' && x.at === k);
+      if (!a) continue;
+      const before = s.tickets;
+      s = E.apply(s, a).state;
+      const got = holds(s, s.cast[k].id) ? tk : 0;
+      assert.equal(s.tickets, before - 1 + got, `seed ${seed} 場所 ${k} の引き直し`);
+      if (got) onRedraw += 1;
+      else plain += 1;
     }
-  });
-  assert.ok(n >= 100, `比べた出場者 ${n}`);
-  assert.equal(neg, 0, `引く手あまたで話題性が下がった出場者が ${neg} 人`);
-  note('soughtAfter buzz', n, (sumGap / n).toFixed(2));
-  assert.ok(sumGap / n >= 2, `発表の話題性の上がりの差の平均 ${(sumGap / n).toFixed(2)}（2ポイント以上。表の「話題性が大きく上がる」）`);
+  }
+  assert.ok(onDraw >= 20 && onRedraw >= 20 && plain >= 200, `8連で ${onDraw}・引き直しで ${onRedraw}・持ち主でない ${plain}`);
 });
 
-// ---------------------------------------------------------------------------
-// 生まれのときの数値：若者に刺さる・お茶の間の顔・堅実で安い（名物歌手の顔ぶれで、持ち味だけを変えて作る）
-// ---------------------------------------------------------------------------
-
-// 名物歌手の持ち味を、全員 trait にして seed の顔ぶれを作る（config の一覧を一時的に書き換える。終わったら戻す）
-function rosterWith(trait, seed) {
-  const orig = stars.map((x) => x.trait);
-  try {
-    stars.forEach((x) => { x.trait = trait; });
-    return D.plain(E.create({ seed }).singers);
-  } finally {
-    stars.forEach((x, i) => { x.trait = orig[i]; });
+test('17.7 能力は R 以上だけ：N（名物歌手でない初出場）は、どの能力を持っていても本番の数字が変わらない', () => {
+  for (const key of Object.keys(M.ABILITIES)) {
+    for (let i = 0; i < CAST; i += 1) {
+      const base = bare(i + 1);
+      const g = i % M.GENRES.length;
+      const off = perform(withSinger(base, i, { g, ap: 0, ability: NONE }));
+      const on = perform(withSinger(base, i, { g, ap: 0, ability: key }));
+      diffs(off, on, `${key} 場所 ${i}`).forEach((d) => assert.ok(near(d, 0), `${M.ABILITIES[key].label}：N なのに効いた（場所 ${i}）`));
+    }
   }
-}
-
-const GEN_KEYS = Dopa.config.generations.map((g) => g.key);
-const YOUNG = [GEN_KEYS.indexOf('g10'), GEN_KEYS.indexOf('g20')]; // 10代・20代（docs/api.md 3節の世代のキー）
-
-test('15.2a 若者に刺さる：持ち味のない同じ歌手より、10代・20代に強く届く（ほかの世代は弱くならない）', () => {
-  assert.ok(YOUNG.every((i) => i >= 0), '世代のキー');
-  let n = 0;
-  let gain = 0;
-  for (let seed = 1; seed <= 6; seed += 1) {
-    const a = rosterWith(NONE, seed);
-    const b = rosterWith('youth', seed);
-    a.forEach((x, i) => {
-      const y = b[i];
-      assert.equal(y.name, x.name);
-      const ra = YOUNG.reduce((t, g) => t + x.reach[g], 0) / YOUNG.length;
-      const rb = YOUNG.reduce((t, g) => t + y.reach[g], 0) / YOUNG.length;
-      assert.ok(rb >= ra, `${x.name}：10代・20代への届き方が下がった ${ra} → ${rb}`);
-      x.reach.forEach((v, g) => assert.ok(y.reach[g] >= v - 1e-9, `${x.name}：世代 ${g} が弱くなった ${v} → ${y.reach[g]}`));
-      n += 1;
-      gain += rb - ra;
-    });
-  }
-  note('youth', n, (gain / n).toFixed(3));
-  assert.ok(gain / n >= 0.02, `10代・20代への届き方の増えの平均 ${(gain / n).toFixed(3)}（2ポイント以上）`);
 });
 
-test('15.2a お茶の間の顔：持ち味のない同じ歌手より、届く世代が広い（どの世代も弱くならず、いちばん弱い世代が強くなる）', () => {
-  let n = 0;
-  let gain = 0;
-  for (let seed = 1; seed <= 6; seed += 1) {
-    const a = rosterWith(NONE, seed);
-    const b = rosterWith('broad', seed);
-    a.forEach((x, i) => {
-      const y = b[i];
-      x.reach.forEach((v, g) => assert.ok(y.reach[g] >= v - 1e-9, `${x.name}：世代 ${g} が弱くなった ${v} → ${y.reach[g]}`));
-      const minA = Math.min(...x.reach);
-      const minB = Math.min(...y.reach);
-      assert.ok(minB >= minA, `${x.name}：いちばん弱い世代 ${minA} → ${minB}`);
-      n += 1;
-      gain += minB - minA;
-    });
+test('17.7・T-805 の2 初出場の N は、本番に出ると翌年 R になって能力が使える。出なければ N のまま（シード1〜60）', () => {
+  let became = 0;
+  let stayed = 0;
+  for (let seed = 1; seed <= 60; seed += 1) {
+    const s0 = E.create({ seed });
+    const v0 = E.view(s0);
+    const n0 = v0.singers.filter((x) => x.rarity === 'N');
+    for (const x of n0) assert.equal(x.ability, null);
+    const shown = showState(seed); // 1年目の抽選のあと（出場者が決まった本番の前。T-806）
+    const castIds = new Set(shown.cast.map((c) => c.id));
+    assert.equal(castIds.size, CAST);
+    const s1 = D.press(E, shown, (s) => s.year === 2 && s.phase === 'year');
+    const v1 = E.view(s1);
+    for (const x of n0) {
+      const y = v1.singers.find((z) => z.id === x.id);
+      if (!y) continue; // 引退
+      if (castIds.has(x.id)) {
+        assert.equal(y.rarity, 'R', `seed ${seed} ${x.name}`);
+        assert.ok(y.ability && M.ABILITIES[y.ability.key], `seed ${seed} ${x.name}：翌年も能力がない`);
+        became += 1;
+      } else {
+        assert.equal(y.rarity, 'N', `seed ${seed} ${x.name}`);
+        assert.equal(y.ability, null);
+        stayed += 1;
+      }
+    }
   }
-  note('broad', n, (gain / n).toFixed(3));
-  assert.ok(gain / n >= 0.02, `いちばん弱い世代の届き方の増えの平均 ${(gain / n).toFixed(3)}（2ポイント以上）`);
-});
-
-test('15.2a 堅実で安い：持ち味のない同じ歌手より、ギャラの相場が安く、安定度が高い', () => {
-  let n = 0;
-  let stabilityGain = 0;
-  let feeNone = 0;
-  let feeThrifty = 0;
-  for (let seed = 1; seed <= 6; seed += 1) {
-    const a = rosterWith(NONE, seed);
-    const b = rosterWith('thrifty', seed);
-    a.forEach((x, i) => {
-      const y = b[i];
-      assert.ok(y.fee <= x.fee + 1e-9, `${x.name}：ギャラが高くなった ${x.fee} → ${y.fee}`);
-      assert.ok(y.stability >= x.stability, `${x.name}：安定度が低くなった ${x.stability} → ${y.stability}`);
-      feeNone += x.fee;
-      feeThrifty += y.fee;
-      stabilityGain += y.stability - x.stability;
-      n += 1;
-    });
-  }
-  note('thrifty', n, feeNone.toFixed(1), feeThrifty.toFixed(1), (stabilityGain / n).toFixed(2));
-  assert.ok(feeNone >= feeThrifty * 1.1, `ギャラの合計 ${feeThrifty.toFixed(1)} ／ なし ${feeNone.toFixed(1)}（1.1倍以上の差）`);
-  assert.ok(stabilityGain / n >= 2, `安定度の増えの平均 ${(stabilityGain / n).toFixed(2)}（2ポイント以上）`);
+  assert.ok(became >= 50 && stayed >= 200, `R になった ${became}・N のまま ${stayed}`);
 });

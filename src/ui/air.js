@@ -2,12 +2,18 @@
 // 数と文はどれも view のまま（決まりも足し算も持たない）。見た目は src/styles/air.css。
 //
 // - ui.airArt(key, cls)：空気の絵（線だけの SVG）。知らないキーなら null
-// - ui.airStrip(v, right)：今年の空気の1行 div.as[data-air]。地の色と絵は企画会議の空気の札と同じ。right は右端に置く要素
+// - ui.airStrip(v, right)：今年の空気の1行 div.as[data-air]。地の色と絵は空気ごと。right は右端に置く要素
 // - ui.planBig(theme)：企画の大きい字の金の札 span.pl-big。企画の決まりで強くなった数の金色（.sc-big.up など）と同じ色で、つながりを見せる
 // - ui.showEffects(items)：本番の効き目（view の show.extraItems・result.extraItems）のうち、番組全体への上乗せだけを [{ kind, text, label, value, down }] にする
-//     （kind は air・repeat・hits・roll と、下がった roll の rollMiss。label は文の「（全体 +1）」の前、value は上乗せの字。並びは、当たり外れの大きいものから）
+//     （kind は view のまま。下がった roll だけ rollMiss。label は文の「（全体 +1）」の前、value は上乗せの字。並びは KINDS の順、
+//     同じ kind の中は大きいものから。0 の項目は出さない）
 // - ui.effectChip(x, cls)：その札 .fx-chip[data-effect-kind]（上がれば金、下がれば赤）
 // - ui.signed(x)：上乗せの字「+1」「−1」「+2.5」（小数1桁まで）
+// 今年の方針（T-610・T-611。企画書15.5）。字は view.policy.line を区切りで分けて並べるだけ（T-803 で縛りの部品からここへ移した）：
+// - ui.policyParts(v)：line を分けた [{ key: 'theme'|'host'|'target', label, value, big }]。big は企画の大きい字（line では（）の中。決まる前は null）
+// - ui.policyBox(v)：年の進行の箱（.pl-box）。1段目に今年の空気、2段目に企画（大きい字は金の札）と司会。企画が決まる前は view の字（「企画はまだ決めていない」）のまま。
+//     目標は日付の下（ui.policyTarget。行を増やさないため）
+// - ui.policyLine(v, keys)：1行の形（.pl-line。長ければ ui.fitNames が字の幅を詰める）。keys を渡すと、その部品だけ
 (function () {
   'use strict';
   var Dopa = globalThis.Dopa;
@@ -44,18 +50,55 @@
   };
 
   ui.signed = function (x) {
-    return (x < 0 ? '−' : '+') + Math.round(Math.abs(x) * 10) / 10;
+    var n = Math.round(Math.abs(x) * 10) / 10;
+    return (n === 0 ? '±' : x < 0 ? '−' : '+') + n;
   };
-  var KINDS = ['roll', 'hits', 'air', 'repeat'];
+  var KINDS = ['roll', 'theme', 'hostAll', 'ability', 'stage', 'air', 'promise', 'repeat'];
   ui.showEffects = function (items) {
     return KINDS.reduce(function (out, kind) {
-      return out.concat(items.filter(function (x) { return x.kind === kind; }).map(function (x) {
+      return out.concat(items.filter(function (x) { return x.kind === kind && !!x.value; }).sort(function (a, b) { return b.value - a.value; }).map(function (x) {
         var down = x.value < 0;
         return { kind: kind === 'roll' && down ? 'rollMiss' : kind, text: x.text, label: x.text.replace(/（[^（）]*）$/, ''), value: ui.signed(x.value), down: down };
       }));
     }, []);
   };
   ui.effectChip = function (x, cls) {
-    return el(cls === 'li' ? 'li' : 'span', { class: 'chip fx-chip' + (x.down ? ' down' : ''), 'data-effect-kind': x.kind, 'data-nowrap': true, 'aria-label': x.text }, [x.label + ' ', el('strong', { text: x.value })]);
+    return el(cls === 'li' ? 'li' : 'span', { class: 'chip fx-chip' + (x.down ? ' down' : ''), 'data-effect-kind': x.kind, 'data-nowrap': true, 'aria-label': x.text }, [el('span', { class: 'fx-label', 'data-name': 'clip', text: x.label }), el('strong', { text: x.value })]);
+  };
+
+  var POLICY_KEYS = ['theme', 'host', 'target'];
+  ui.policyParts = function (v) {
+    var texts = v.policy.line.split(Dopa.config.plan.policyTexts.sep);
+    return texts.map(function (t, i) {
+      var m = /^([^：\s]+)[：\s](.+)$/.exec(t) || [t, null, t];
+      var key = i === 0 ? POLICY_KEYS[0] : i === texts.length - 1 ? POLICY_KEYS[2] : POLICY_KEYS[1];
+      var tail = key === 'theme' && v.policy.theme ? '（' + v.policy.theme.big + '）' : '';
+      var cut = tail && m[2].slice(-tail.length) === tail;
+      return { key: key, label: m[1], value: cut ? m[2].slice(0, -tail.length) : m[2], big: cut ? v.policy.theme.big : null };
+    });
+  };
+  // fit：値の字を、入る幅まで詰めてよい
+  function policyPart(v, p, fit) {
+    return el('span', { class: 'pl pl-' + p.key, 'data-policy': p.key }, [
+      p.label ? el('span', { class: 'pl-k', 'data-nowrap': true, text: p.label }) : null,
+      fit ? el('strong', { class: 'pl-v fitn' }, [el('span', { class: 'fitn-in', 'data-nowrap': true, text: p.value })]) : el('strong', { class: 'pl-v', 'data-nowrap': true, text: p.value }),
+      p.big ? ui.planBig(v.policy.theme) : null,
+    ]);
+  }
+  ui.policyBox = function (v) {
+    var parts = ui.policyParts(v);
+    return el('section', { class: 'pl-box', 'aria-label': '今年の方針' }, [
+      ui.airStrip(v),
+      el('div', { class: 'pl-row' }, parts.filter(function (p) { return p.key !== 'target'; }).map(function (p) { return policyPart(v, p, true); })),
+    ]);
+  };
+  ui.policyTarget = function (v) {
+    return policyPart(v, ui.policyParts(v).filter(function (p) { return p.key === 'target'; })[0]);
+  };
+  ui.policyLine = function (v, keys) {
+    var parts = ui.policyParts(v).filter(function (p) { return !keys || keys.indexOf(p.key) >= 0; });
+    return el('p', { class: 'pl-line fitn', 'aria-label': '今年の方針' }, [
+      el('span', { class: 'fitn-in' }, parts.map(function (p) { return policyPart(v, p); })),
+    ]);
   };
 })();

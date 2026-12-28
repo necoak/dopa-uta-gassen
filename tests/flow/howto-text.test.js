@@ -58,15 +58,49 @@ test('本番（screen-show.js）：全員が歌ったあとの主ボタンは「
   assert.ok(/showDone\s*\n?\s*\? ui\.primaryRow\('結果へ'/.test(show), '全員のあとの主ボタンが「結果へ」でなくなった。遊び方「ボタン」の文（D-057 (1)）を直す');
 });
 
-// 企画書16.12（歌手選びを1年の4回に分ける。D-093・D-096）の遊び方の文（T-738 の完了条件 6。T-740 で足した）。画像には遊び方の箱の下のほうが写らないので、
-// 文字で見張る。前の版の言い方（声がけ会議・9月の打診・本命と大穴の列・作戦のボタン）が戻っていないことも見る
-test('遊び方：出演交渉は4回（5月 企画／8月 夏フェスと推し／9月 流行り／10月 世代）。★の意味と、★がいつも正解ではないこと、見込みの数え方、空けた枠は10月、を書き、前の版の言い方が残っていない', () => {
+// M8（D-107）でなくなった仕組みの言い方が遊び方に残っていないこと（T-804 で、出演交渉4回の見張りを置き換えた。抽選の画面の文は T-810 で足す。
+// そのとき新しい仕組みの言い方を見る確かめを足し、下の一覧の「スポンサー」などは使う言葉なら外す）。画像には遊び方の箱の下のほうが写らないので、文字で見張る
+test('遊び方：なくなった仕組み（予算・ギャラ・声がけ・打診・ケチ進行・出演交渉・曲順の発表・降板・代役）の言い方が残っていない。1年の流れは年表→本番→結果', () => {
   const block = howtoBlock();
-  for (const [month, view] of [['5月', '企画'], ['8月', '夏フェス'], ['9月', '流行り'], ['10月', '世代']]) assert.match(block, new RegExp(`\\['${month}',\\s*'[^']*${view}`), `${month}の回の視点（${view}）がない`);
-  assert.match(block, /1年に4回/);
-  assert.match(block, /★[^']*見どころに合う/, '★の意味');
-  assert.match(block, /★がいつも正解とは限りません/, '★がいつも正解ではないこと');
-  assert.match(block, /このあとをおすすめのまま進めたとき/, '見込みの数え方（D-091 (e2)）');
-  assert.match(block, /空けた枠は、?10月/, '空けた枠は10月');
-  for (const old of ['声がけ会議', '9月の打診', '本命・対抗', '作戦', '秋の打診', '春の声がけ']) assert.ok(!block.includes(old), `遊び方に前の版の言い方「${old}」`);
+  for (const old of ['予算', 'ギャラ', '声がけ', '打診', 'ケチ進行', '出演交渉', '曲順', '降板', '代役', '企画会議', 'スポンサー営業', '★', '本命・対抗', '作戦']) assert.ok(!block.includes(old), `遊び方に前の版の言い方「${old}」`);
+  assert.match(block, /\['1年の流れ',\s*'[^']*年表[^']*本番[^']*結果/, '1年の流れ（年表→本番→結果）');
+});
+
+// T-810（回595）：抽選の画面の言い方（企画書17.7。ルーレット・ガチャ・引き直し券は通算・ポジション・約束）が遊び方にあること
+test('遊び方：抽選の流れ（ルーレット・ガチャ・引き直し券は通算・ポジション・スポンサーの約束）を書いている（T-810 完了条件4）', () => {
+  const block = howtoBlock();
+  for (const word of ['ルーレット', 'ガチャ', '引き直し券', '通算', 'ポジション', '約束', '出る確率']) assert.ok(block.includes(word), `遊び方に「${word}」がない`);
+  assert.match(DESIGN, /引き直し券は通算/, '企画書17.7の言い方が変わった');
+});
+
+// D-107 (a2)：年表は「抽選のあと、10月〜大晦日だけ」自動で流れる。抽選と抽選のあいだは、次へを押すとすぐ次の抽選になり、年表は出ない。
+// 遊び方が「抽選のあいだにも月日と年表が進む」と読める書き方になっていないこと（回595 で見つけた）
+test('抽選の「次へ」は、そのまま次の抽選になる（抽選と抽選のあいだに年の進行はない）。遊び方もそう読める（T-810 完了条件4）', () => {
+  const { loadEngine } = require('../helpers/engine.js');
+  const E = loadEngine().engine;
+  const order = ['plan', 'sponsor', 'host', 'cast', 'stage'];
+  for (let seed = 1; seed <= 20; seed++) {
+    let state = E.create({ seed });
+    state = E.apply(state, { type: 'advance' }).state;
+    for (let i = 0; i < order.length; i++) {
+      assert.equal(state.phase, order[i], `seed ${seed}`);
+      state = E.apply(state, { type: 'draw' }).state;
+      state = E.apply(state, { type: 'proceed' }).state;
+      assert.equal(state.phase, order[i + 1] || 'year', `seed ${seed}：${order[i]} の次`);
+    }
+  }
+  const flow = howtoBlock().match(/\['1年の流れ',\s*'([^']*)'\]/);
+  assert.ok(flow, '「1年の流れ」の段落がない');
+  assert.ok(!/(そのあいだ|抽選のあいだ|抽選の合間)[^。]*(自動|年表)/.test(flow[1]), `遊び方は「抽選のあいだにも年表が自動で進む」と書いている（進むのは、抽選が全部終わったあとの10月〜大晦日だけ）：${flow[1]}`);
+});
+
+// D-126・D-127 (3)：券がふえる能力（effect.tickets）は、遊び方の「引き直し券」の段落にも名前を書く（遊び方の下のほうは、見本の画像に写らない）
+test('遊び方：「引き直し券」の段落は、スポンサー・目標に届いた年・券がふえる能力の名前を書いている（D-126・D-127）', () => {
+  const block = howtoBlock();
+  const m = block.match(/\['引き直し券',\s*'([^']*)'\]/);
+  assert.ok(m, 'HOWTO に「引き直し券」の段落がない（見出しを変えたら、この見張りも直す）');
+  const { config } = require('../helpers/engine.js').loadEngine();
+  const labels = config.gacha.abilities.filter((a) => a.effect.tickets).map((a) => a.label);
+  assert.ok(labels.length >= 1, '券がふえる能力が config にない（能力の置き場所を変えたら、この見張りも直す）');
+  for (const word of ['スポンサー', '目標に届いた年', ...labels]) assert.ok(m[1].includes(word), `「引き直し券」の段落に「${word}」がない：${m[1]}`);
 });

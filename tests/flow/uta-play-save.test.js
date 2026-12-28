@@ -21,28 +21,23 @@ const MAX_STEPS_LONG = D.STEP_CAP_LONG; // 長く続ける回（年の上限 LON
 const isYearStartLike = (s) => s.phase === 'year' && s.day === 0 && s.done.length === 0 && s.event === null && s.finished === false && s.ending === null;
 
 // opts.yearCap・opts.resumeEvery（true なら毎年の始めを読み直して続ける。false なら続けるだけで読み直さない）
-// 戻り：{ out（playOne の戻り）, starts（年の始めを通った回数）, nonStarts（年の始めでない局面の変わり目で toRun が null だった回数）, bestTexts }
+// 戻り：{ out（playOne の戻り）, starts（年の始めを通った回数）, nonStarts（年の始めでない state で toRun が null だった回数） }
 function playThroughSaves(Dopa, E, seed, opts) {
   const o = opts || {};
   const bestSeed = { years: 3, bestRating: 30.5, rivalWins: 1, legendCount: 0, mode: Dopa.config.modes[0].key };
   let starts = 0;
   let nonStarts = 0;
-  let prevPhase = null;
   const out = D.playOne(E, {
     seed,
     yearCap: o.yearCap,
     maxSteps: o.yearCap ? MAX_STEPS_LONG : MAX_STEPS,
     onState(state, ctx) {
       const justStarted = ctx.result === null || ctx.result.events.some((e) => e.type === 'yearStarted');
-      const phaseChanged = state.phase !== prevPhase;
-      prevPhase = state.phase;
       if (!justStarted) {
-        // 年の始めでない state は toRun が null。局面が変わるたびに1回見る（毎歩は見ない）
-        if (phaseChanged) {
-          const r = Dopa.save.toRun(state);
-          assert.equal(r, null, `seed ${seed}・${ctx.steps}歩目・${state.phase}：年の始めでない state で toRun が null でない`);
-          nonStarts += 1;
-        }
+        // 年の始めでない state は toRun が null。毎歩見る（T-804。前は局面が変わるたび。いまの流れは局面が少ないので、毎歩にした）
+        const r = Dopa.save.toRun(state);
+        assert.equal(r, null, `seed ${seed}・${ctx.steps}歩目・${state.phase}：年の始めでない state で toRun が null でない`);
+        nonStarts += 1;
         return undefined;
       }
       // 年の始め（create のすぐあと・nextYear のあと）：4月1日の year で、toRun は null でない
@@ -81,8 +76,8 @@ test(`毎年の始め（create のすぐあと・nextYear のあと）を toRun 
     years += r.out.state.year;
   }
   assert.equal(starts, years);
-  assert.ok(nonStarts >= RUNS_NORMAL * 10, `年の始めでない局面の変わり目で toRun が null だった回数 ${nonStarts}（少なすぎる）`);
-  console.log('uta-play 保存の往復：', JSON.stringify({ runs: RUNS_NORMAL, 年の始め: starts, 年の始めでない局面の変わり目: nonStarts }));
+  assert.ok(nonStarts >= RUNS_NORMAL * 10, `年の始めでない state で toRun が null だった回数 ${nonStarts}（少なすぎる）`);
+  console.log('uta-play 保存の往復：', JSON.stringify({ runs: RUNS_NORMAL, 年の始め: starts, 年の始めでない局面: nonStarts }));
 });
 
 test('先頭の10回は、毎年の始めで読み直して続けた遊びが、読み直さずに続けた遊びと操作の並びも ending の state も同じ（乱数の状態も保存に入っている）', () => {

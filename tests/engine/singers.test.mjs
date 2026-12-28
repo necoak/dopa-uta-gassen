@@ -15,9 +15,9 @@ const S = Dopa.singers;
 const config = structuredClone(Dopa.config);
 const c = config.singer;
 
-// T-617（企画書15.2a）：最初の顔ぶれは名物歌手（config.singer.stars。固定）になった。抽選の歌手の作り方（createSinger・名前の抽選・相性）は
-// 途中でデビューする新人がそのまま使うので、このファイルの「多数のシードの顔ぶれ」は、名物歌手のない config（stars を空にしたエンジン LOT。
-// T-616 までの抽選の顔ぶれ）で作って見る。名物歌手の顔ぶれは tests/engine/stars-t617.test.mjs
+// 1年目の顔ぶれは名物歌手（config.singer.stars。固定）＋抽選の歌手（T-805）。このファイルは抽選の歌手の作り方（createSinger・名前の抽選・相性。
+// 途中でデビューする新人も同じ）を見るので、「多数のシードの顔ぶれ」は、名物歌手のない config（stars を空にしたエンジン LOT）で作る。
+// 名物歌手と顔ぶれ全体は tests/engine/stars-t617.test.mjs・lineup-t805.test.mjs
 const LOT = loadEngine();
 LOT.config.singer.stars = [];
 const SEEDS = 400; // 多数のシードで見るときの数
@@ -34,7 +34,7 @@ const GENRE_KEYS = ['enka', 'kayo', 'y90', 'y00', 'y10', 'y20', 'now']; // docs/
 // 完了条件1：顔ぶれの形と人数（docs/api.md 7節の singer）
 // ---------------------------------------------------------------------------
 
-test('歌手：顔ぶれの人数は config のジャンルごとの数の合計で、打診でそろえる perTeam × 2 組（T-602 から8組、前は12組）より多い', () => {
+test('歌手：顔ぶれの人数は config のジャンルごとの数の合計で、本番で歌う perTeam × 2 組（8組）より多い', () => {
   const size = Object.values(c.roster.perGenre).reduce((a, n) => a + n, 0);
   assert.ok(size > config.cast.perTeam * 2, `顔ぶれ ${size} 組`);
   for (const r of rosters) {
@@ -62,18 +62,13 @@ test('歌手：id は重ならず、次のデビューの番号（nextId）は�
 test('歌手：view は docs/api.md 7節の singer の項目をすべて持つ', () => {
   const keys = [
     'id', 'name', 'genre', 'genreLabel', 'tier', 'tierLabel', 'appearances',
-    'popularity', 'skill', 'buzz', 'stability', 'fee', 'ranks', 'reach', 'reachLabel',
+    'popularity', 'skill', 'buzz', 'stability', 'ranks', 'reach', 'reachLabel',
     'relations', 'farewellHint', 'cast', 'team',
-    'dropped', // T-204（(v1)。docs/api.md 7節「view の書き足し（T-204）」）
     'tune', // T-401（(n1)。docs/api.md 7節「view の書き足し（M4）」）
     'genreShort', 'genreCard', 'rank', 'blurb', 'themeFit', // T-603（docs/api.md 11.2 (q1)〜(q4)。企画書15.2・15.5）
-    'booked', // T-703（docs/api.md 12.2 (v3)。企画書16.2）：今年声をかけた枠のキー
-    'nominatedBy', // T-707（docs/api.md 11.5 (t3)。企画書15.6）：契約したスポンサーの指名の歌手なら、そのスポンサーの id
-    'surged', // T-704（企画書16.4。D-079）：今年急上昇した（今年の話題）
-    'hit', // T-716（docs/api.md 12.9。企画書16.8）：出演交渉のスロットの当たり { tier, boost } | null
-    'suspended', // T-706（企画書16.5。docs/api.md 12.4 (x1)）：今年、活動自粛になった
-    'retiring', 'lastStage', 'retireAway', // T-705（docs/api.md 12.4 (x3)。企画書16.5）：引退を宣言した・ラストステージになる・ほかの場で最後を迎える
-    'star', 'trait', 'face', // T-603（docs/api.md 11.7 (u2)。企画書15.2a）
+    // T-802b（docs/api.md 13節）：fee・dropped・booked・nominatedBy・surged・hit・suspended・retiring・lastStage・retireAway をなくした
+    'star', 'face', // T-603（docs/api.md 11.7 (u2)。企画書15.2a）
+    'rarity', 'ability', // T-805（docs/api.md 13.6）。持ち味 trait は能力に置きかわった
   ];
   const r = rosters[0];
   for (const s of r.singers) {
@@ -84,14 +79,11 @@ test('歌手：view は docs/api.md 7節の singer の項目をすべて持つ',
     assert.equal(v.cast, false);
     assert.equal(v.team, null);
     assert.equal(v.farewellHint, false);
-    assert.equal(v.dropped, false);
   }
   const v = plain(S.view(r.singers[0], r.relations, { cast: true, team: 'gin', farewellHint: true }));
   assert.equal(v.cast, true);
   assert.equal(v.team, 'gin');
   assert.equal(v.farewellHint, true);
-  assert.equal(v.dropped, false);
-  assert.equal(plain(S.view(r.singers[0], r.relations, { dropped: true })).dropped, true);
 });
 
 test('歌手：格は出場回数から決まる（config.tiers の境目）', () => {
@@ -135,16 +127,6 @@ test('歌手：人気・歌唱力・話題性・安定度は config の幅の中
         const [lo, hi] = c.statRange[k];
         assert.ok(Number.isInteger(s[k]) && s[k] >= lo && s[k] <= hi, `${s.id} ${k}=${s[k]}`);
       }
-    }
-  }
-});
-
-test('歌手：ギャラの相場は config の幅の中で、刻み（decimals）にそろっている', () => {
-  const step = Math.pow(10, c.fee.decimals);
-  for (const r of rosters) {
-    for (const s of r.singers) {
-      assert.ok(s.fee >= c.fee.range[0] && s.fee <= c.fee.range[1], `${s.id} fee=${s.fee}`);
-      assert.ok(Math.abs(s.fee * step - Math.round(s.fee * step)) < 1e-9, `${s.id} fee=${s.fee}`);
     }
   }
 });

@@ -1,7 +1,7 @@
 // 結果・評価・続投・終わり・最高記録のテスト（T-109。企画書6節「プロデューサーの評価と終わり方」、D-008・D-010・D-016・D-019、
 // docs/api.md 4節〜8節の result・ending・yearJudged・yearStarted・gameOver・finished・toBest・mergeBest）。
 // 期待する決まり（操作・イベントの並びと中身・view の項目、目標に届かなければ C 以下、2年続けて下回ると更迭）は企画書と docs/api.md から写す。
-// 境目・目標の上がり方・勇退の年数・条件を落としたときの割合は config の仮の値なので、config から読んで式の形を確かめる。
+// 境目・目標の上がり方・勇退の年数は config の仮の値なので、config から読んで式の形を確かめる。
 // 本番を終えた state（JSON の素の値）の目標・得点・記録を書き換えて、分かれ目を1つずつ確かめる。
 // 共通の完了条件 C6（純粋）・C7（actions は断られない）も、phase result・ending についてここで見る。
 
@@ -10,14 +10,9 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const { loadEngine, m5Values, noPreselect } = require('../helpers/engine.js');
-const { offerPlan, noAir } = require('../helpers/plan.js'); // T-721（企画書16.9）
-const { beforeCards } = require('../helpers/offer.js'); // T-717：頼めるのは札の歌手だけ（企画書16.8）
+const { loadEngine } = require('../helpers/engine.js');
 
-// T-606（企画書15.3。docs/api.md 11.3 (r1')）：このファイルは actions()[0] で歩いて、T-605 までに決めたシードの場面（スポンサーなしの年・降板やケチ進行のある年など）を使う。
-// おすすめを選んだ状態で開くと歩き方が変わるので、おすすめを選ばずに開くエンジンにする（noPreselect。見ていることは同じ。開いたときのおすすめは recommend-t606.test.mjs）
 const Dopa = loadEngine();
-noPreselect(Dopa.config);
 const U = Dopa.engine;
 const S = Dopa.save;
 const config = structuredClone(Dopa.config);
@@ -31,19 +26,13 @@ const P = config.producer;
 
 function engineWith(patch) {
   const D = loadEngine();
-  noPreselect(D.config); // T-606（上の注）
   patch(D.config);
   return D;
 }
 
-// ほかの勝手に起きるもの（ニュース・急な話・トラブル）を止める（確率0なので乱数も引かない）
+// 勝手に起きるもの（軽いトラブル）を止める（確率0なので乱数も引かない）
 function quiet(c) {
-  c.news.boom.prob = 0;
-  c.news.scandal.prob = 0;
-  c.guest.prob = 0;
   c.trouble.light.prob = 0;
-  c.trouble.heavy.dayCap = 0;
-  c.trouble.suspension.rate = 0; // T-706：活動自粛も止める
 }
 const QUIET = engineWith(quiet);
 
@@ -110,7 +99,7 @@ test('show の proceed：eventClosed（next result）→ fed → yearJudged。ye
     assert.equal(r.state.phase, 'result');
     assert.equal(r.state.rng, s.rng, '結果の判定は乱数を引かない');
     const e = r.events[2];
-    assert.deepEqual(Object.keys(e), ['type', 'avgRating', 'target', 'met', 'rivalTop', 'rivalDiff', 'rank', 'verdict', 'canRetire']); // sponsorChecks は T-707 でなくした
+    assert.deepEqual(Object.keys(e), ['type', 'avgRating', 'target', 'met', 'rivalTop', 'rivalDiff', 'rank', 'verdict', 'canRetire']);
     assert.equal(e.avgRating, ended.avgRating);
     assert.equal(e.target, s.target);
     assert.equal(e.met, ended.avgRating >= s.target);
@@ -125,7 +114,7 @@ test('show の proceed：eventClosed（next result）→ fed → yearJudged。ye
   }
 });
 
-test('view.result：docs/api.md 7節の項目。目標・他局・評価・組の勝ち負け・続投・お金の使いみち・ケチ進行の記録・スポンサーの条件', () => {
+test('view.result：docs/api.md 7節の項目。目標・他局・評価・組の勝ち負け・続投・本番の効き目', () => {
   const s = toShowDone(U, U.create({ seed: 4 }));
   const r = proceedShow(U, s);
   const v = U.view(r.state);
@@ -134,9 +123,7 @@ test('view.result：docs/api.md 7節の項目。目標・他局・評価・組�
   assert.equal(v.next, null);
   const x = v.result;
   assert.deepEqual(Object.keys(x), ['avgRating', 'target', 'met', 'rivals', 'rivalTop', 'rivalDiff', 'rank', 'winner', 'winnerLabel', 'scores',
-    'decidedAtLast', 'verdict', 'verdictLabel', 'verdictNote', 'missStreak', 'canRetire', 'nextTarget', 'spending', 'leftAtEnd', 'cuts',
-    'lastStage', // T-705（企画書16.5。docs/api.md 12.4）：この番組をラストステージにした歌手
-    'sponsorChecks', 'sponsorBroken', 'nextBudgetPenalty', 'extras', 'extraItems']); // sponsorBroken は T-707（breaks-t707.test.mjs）、うしろの2つは T-723（plan-t722.test.mjs）
+    'decidedAtLast', 'verdict', 'verdictLabel', 'verdictNote', 'missStreak', 'canRetire', 'nextTarget', 'tickets', 'extras', 'extraItems']); // tickets は T-806。 T-802b：お金・ケチ進行・ラストステージ・スポンサーの項目をなくした
   const e = r.events[2];
   for (const k of ['avgRating', 'target', 'met', 'rivalTop', 'rivalDiff', 'rank', 'verdict', 'canRetire']) assert.equal(x[k], e[k], k);
   assert.deepEqual(plain(x.rivals), config.show.rivals.map((rv) => ({ key: rv.key, name: rv.name, avg: s.show.ended.rivalAvg[rv.key] })));
@@ -147,13 +134,6 @@ test('view.result：docs/api.md 7節の項目。目標・他局・評価・組�
   assert.equal(x.verdictLabel, config.verdicts.find((d) => d.key === x.verdict).label);
   assert.equal(x.verdictNote, config.verdictNotes[x.verdict] || null);
   assert.equal(x.missStreak, v.missStreak);
-  // お金の使いみち：budget.lines の使ったお金の行と同じ（負の数）。年末の残りは budget.left
-  const spendLines = v.budget.lines.filter((l) => l.value < 0 && !['penalty', 'scandal', 'broken'].includes(l.key));
-  assert.deepEqual(plain(x.spending), plain(spendLines));
-  assert.ok(x.spending.length >= 1 + config.cast.perTeam * 2 - 2, '司会と出場者の行がある');
-  assert.equal(x.leftAtEnd, v.budget.left);
-  assert.deepEqual(plain(x.cuts), plain(r.state.cuts));
-  assert.equal(x.nextBudgetPenalty, r1((r.state.borrow || 0)));
   // view は乱数を引かず、state を変えない
   const json = JSON.stringify(r.state);
   for (let i = 0; i < 3; i += 1) assert.deepEqual(plain(U.view(r.state).result), plain(x));
@@ -272,7 +252,7 @@ test('更迭の終わり：toEnding → gameOver（fired、在任年数、最高
   const v = E.view(r.state);
   assert.equal(v.result, null);
   assert.equal(v.next, null);
-  assert.deepEqual(Object.keys(v.ending), ['reason', 'reasonLabel', 'years', 'bestRating', 'rivalWins', 'legendCount', 'cutCount', 'teamRecord']);
+  assert.deepEqual(Object.keys(v.ending), ['reason', 'reasonLabel', 'years', 'bestRating', 'rivalWins', 'legendCount', 'teamRecord']);
   assert.equal(v.ending.reason, 'fired');
   assert.equal(v.ending.reasonLabel, '更迭');
   assert.equal(v.ending.years, 2);
@@ -298,7 +278,7 @@ test('更迭の終わり：toEnding → gameOver（fired、在任年数、最高
 // D-042 で書き換えた（T-151）。前の期待（T-109）：在任 retireMinYears（5）年以上で在任中の最高視聴率の年だけ選べ、
 // 目標に届かなかった年（warned）でも最高視聴率の年なら選べた → 新しい期待（D-042）：在任4年以上で目標に届いた年だけ選べる。
 // 最高でなくても選べる。届かなかった年（warned）は選べない
-const h = (year, avgRating) => ({ year, avgRating, target: 30, met: true, rivalDiff: 10, rank: 'C', winner: 'shu', legends: 0, cutTimes: 0 });
+const h = (year, avgRating) => ({ year, avgRating, target: 30, met: true, rivalDiff: 10, rank: 'C', winner: 'shu', legends: 0, theme: null });
 const before = (n, v) => Array.from({ length: n }, (_, i) => h(i + 1, v));
 // 1年目の本番のあと（シード10）の年・記録・続けて下回った年数を書き換えて、目標に届く（hit）か届かないかで閉じる
 function retireAt(E, year, history, hit, missStreak = 0) {
@@ -405,16 +385,11 @@ test('勇退：retireNeedsMet を false・retireNeedsBest を true・retireMinYe
   assert.equal(fired.events[2].canRetire, false);
 });
 
-// T-113（調整1。H-019 の (4)）で予算などを動かし、平均視聴率が下がった（このシードの年の平均 約25%）。目標を 28 で頭打ちにしても多くのシードが
-// 早く更迭になり、10シードで 41年、retire が出る年は 0 になった（seen > 0 が満たせない）。長く続ける足場の目標の頭打ちを 28 → 25 に下げた
-// （10シードで 114年、retire が出る年は 8。判定の中身＝retire が出る年の条件は同じ）
+// 目標を 25 で頭打ちにして、長く続ける（足場）
 // D-042 で書き換えた（T-151）。前の期待：retire が出るのは「在任 retireMinYears 年以上・更迭でない・在任中の最高視聴率」の年 →
 // 新しい期待：「在任 retireMinYears 年以上・更迭でない・（retireNeedsBest なら）在任中の最高・（retireNeedsMet なら）目標に届いた」の年
 // （docs/api.md 5節の式。今の config では在任4年以上で届いた年）。届かなかった年も混ざるように、目標の頭打ちを年ごとに 25 と 99 で入れ替える。
 // T-109 の条件に戻したエンジン（T109_RETIRE）でも同じ式で確かめる
-// T-617（企画書15.2a）：最初の顔ぶれが名物歌手になり乱数の順が変わって、seed 1〜10 では retire が出る年が 0 になった（seen 0・notSeen 53）。
-// 見るシードを 10 → 20 に増やした（足場。15 で seen > 0 になる。判定の中身＝retire が出る年の条件は同じ）
-// T-708（指名の歌手・イベント枠の効き目を動かした）で、T-109 の条件のほうが 20シードで seen 0 になったので 20 → 30（足場。30 で seen 41・4。判定の中身は同じ）
 const RETIRE_SEEDS = 30;
 function retireLongRun(D) {
   const E = D.engine;
@@ -454,7 +429,7 @@ test('勇退：何年も回して、retire が出るのは docs/api.md 5節の�
 });
 
 // ---------------------------------------------------------------------------
-// 完了条件2：nextYear（年・目標・yearStarted・前の年の差し引き・予算会議の当たりやすさ）
+// 完了条件2：nextYear（年・目標・yearStarted）
 // ---------------------------------------------------------------------------
 
 test('次の年の目標：届いた年は targetStep 以上 targetRiseMax 以下で、平均が目標より高いほど上がる。届かなければ targetMissRise', () => {
@@ -470,7 +445,7 @@ test('次の年の目標：届いた年は targetStep 以上 targetRiseMax 以�
   assert.ok(P.targetRiseMax >= P.targetStep && P.targetStep >= 0 && P.targetMissRise >= 0, '目標は下がらない');
 });
 
-test('nextYear：年が1つ進み、目標が nextTarget に上がり、yearStarted（year・target・budgetPenalty・farewell）、4月1日の year（履歴は空）', () => {
+test('nextYear：年が1つ進み、目標が nextTarget に上がり、yearStarted（year・target・farewell・air）、4月1日の year（履歴は空）', () => {
   const E = QUIET.engine;
   for (const seed of [11, 12]) {
     const res = proceedShow(E, done1(seed)).state;
@@ -479,7 +454,7 @@ test('nextYear：年が1つ進み、目標が nextTarget に上がり、yearStar
     // T-110：新人がいれば yearStarted に続けて debuted（docs/api.md 6節の並び）。1年目の顔ぶれには引退のほのめかしがないので、2年目の始めの引退は空
     const debut = r.events.find((e) => e.type === 'debuted');
     assert.deepEqual(plain(r.events.map((e) => e.type)), debut ? ['yearStarted', 'debuted'] : ['yearStarted']);
-    assert.deepEqual(plain(r.events[0]), { type: 'yearStarted', year: 2, target: v.nextTarget, budgetPenalty: v.nextBudgetPenalty, farewell: [], air: r.state.air.key }); // air は T-721（今年の空気）
+    assert.deepEqual(plain(r.events[0]), { type: 'yearStarted', year: 2, target: v.nextTarget, farewell: [], air: r.state.air.key }); // air は T-721（今年の空気）
     assert.equal(v.nextTarget, Dopa.result.nextTarget(v.target, v.avgRating, v.met));
     const s = r.state;
     assert.equal(s.year, 2);
@@ -496,85 +471,11 @@ test('nextYear：年が1つ進み、目標が nextTarget に上がり、yearStar
     assert.deepEqual(plain(s.singers), plain(g.singers));
     assert.equal(s.judged, null);
     assert.equal(s.history.length, 1);
-    assert.deepEqual(plain(s.lastYear), { avgRating: v.avgRating, rivalDiff: v.rivalDiff, rank: v.rank });
     const nv = E.view(s);
     assert.deepEqual(plain(nv.feed), []);
     assert.equal(nv.result, null);
-    assert.equal(nv.next.key, 'budget');
+    assert.equal(nv.next.key, 'plan');
     assert.equal(nv.target, v.nextTarget);
-  }
-});
-
-test('前の年の差し引き：今年の前借り（state.borrow）は nextBudgetPenalty に入り、翌年の予算会議の額から引く（宿題 H-011 (5)、D-019）', () => {
-  const E = QUIET.engine;
-  const s = patched(done1(13), (x) => (x.borrow = 1.3));
-  const res = proceedShow(E, s);
-  assert.equal(E.view(res.state).result.nextBudgetPenalty, 1.3);
-  const y2 = E.apply(res.state, { type: 'nextYear' });
-  assert.equal(y2.events[0].budgetPenalty, 1.3);
-  assert.equal(y2.state.borrow, 0, '前借りは年の始めに0に戻る');
-  assert.equal(y2.state.budgetPenalty, 1.3);
-  // 予算会議の額から引く（内訳の penalty の行）
-  let b = play(E, y2.state, { stop: (x) => x.phase === 'budget' });
-  b = E.apply(b, { type: 'spinBudget' }).state;
-  const amount = b.meeting.amount;
-  const closed = E.apply(b, { type: 'proceed' });
-  const lines = E.view(closed.state).budget.lines;
-  assert.deepEqual(plain(lines.find((l) => l.key === 'penalty')), { key: 'penalty', label: config.money.lineLabels.penalty, value: -1.3 });
-  assert.equal(E.view(closed.state).budget.total, r1(amount - 1.3));
-  assert.equal(closed.state.budgetPenalty, 0);
-});
-
-test('予算会議の当たりやすさに去年の結果を使う：2年目の budgetMeeting.lastYear は去年の結果、odds は去年の最終評価から（config.budgetMeeting.byRank）', () => {
-  const E = QUIET.engine;
-  const s = done1(14);
-  const seen = new Set();
-  for (const [hit, avg] of [[true, 60], [true, s.show.ended.avgRating], [false, 0]]) {
-    const res = proceedShow(E, patched(s, (x) => {
-      x.target = hit ? 0 : 99;
-      x.show.ended.avgRating = avg;
-    })).state;
-    const rank = res.judged.rank;
-    const b = play(E, E.apply(res, { type: 'nextYear' }).state, { stop: (x) => x.phase === 'budget' });
-    const bm = E.view(b).budgetMeeting;
-    assert.deepEqual(plain(bm.lastYear), { avgRating: avg, rivalDiff: res.judged.rivalDiff, rank });
-    const key = config.budgetMeeting.byRank[rank];
-    assert.equal(bm.odds.key, key, rank);
-    assert.equal(bm.odds.label, config.budgetMeeting.odds.find((o) => o.key === key).label);
-    seen.add(rank);
-  }
-  assert.ok(seen.has('S') && seen.has('D'), [...seen].join(','));
-  // 1年目は去年なし
-  assert.equal(E.view(play(E, E.create({ seed: 14 }), { stop: (x) => x.phase === 'budget' })).budgetMeeting.odds.key, config.budgetMeeting.firstYear);
-});
-
-// ---------------------------------------------------------------------------
-// 翌年の予算の減りは前借りの分だけ（企画書15.6「結果を見てから判定する条件はやめる」「翌年の予算を減らす仕組みは、なくす」。D-065 (9)。T-707）
-// ---------------------------------------------------------------------------
-
-// 前の期待（T-706 まで。企画書2節の古い文）：genRating・avgRating・rookieCount・genreCount を結果のときに判定し、落とした分 × missPenaltyRate を翌年の予算から引く
-test('T-707：結果のときにスポンサーの条件を判定しない。視聴率・出場者がどうでも、契約した会社がどれでも、翌年の予算の減りは今年の前借りの分だけ', () => {
-  const E = QUIET.engine;
-  const s = done1(15);
-  assert.ok(!('missPenaltyRate' in config.sponsor));
-  for (const k of ['conditionMet', 'sponsorChecks', 'genRating']) assert.ok(!(k in Dopa.result), k);
-  for (const ids of [[], ['s1'], ['s1', 's2'], ['s3', 's4'], ['s5']]) {
-    for (const [avg, genre, appearances] of [[0, 'now', 99], [60, 'enka', 0]]) {
-      const x = patched(s, (y) => {
-        y.choices.sponsors = ids;
-        y.show.ended.avgRating = avg;
-        for (const g of Object.keys(y.show.genTotals)) y.show.genTotals[g] = avg * y.show.curve.length;
-        for (const c of y.cast) Object.assign(y.singers.find((q) => q.id === c.id), { genre, appearances });
-      });
-      const r = proceedShow(E, x);
-      assert.ok(!('sponsorChecks' in r.events[2]) && !('sponsorChecks' in r.state.judged));
-      const v = E.view(r.state).result;
-      assert.equal(v.nextBudgetPenalty, 0, `${ids} ${avg}`);
-      assert.deepEqual(plain(v.sponsorChecks), [], '画面がまだ読むキーは、いつも空（T-713 まで）');
-      const owed = proceedShow(E, patched(x, (y) => (y.borrow = 0.7)));
-      assert.equal(E.view(owed.state).result.nextBudgetPenalty, 0.7);
-      assert.equal(E.apply(owed.state, { type: 'nextYear' }).events[0].budgetPenalty, 0.7);
-    }
   }
 });
 
@@ -582,13 +483,13 @@ test('T-707：結果のときにスポンサーの条件を判定しない。視
 // 完了条件4：ending の view（結果カードの数）
 // ---------------------------------------------------------------------------
 
-test('ending の view：在任年数・最高視聴率・他局に勝った年の数・伝説の名演の数・ケチ進行の回数・組の勝敗の記録（年ごとの記録から）', () => {
+test('ending の view：在任年数・最高視聴率・他局に勝った年の数・伝説の名演の数・組の勝敗の記録（年ごとの記録から）', () => {
   const E = QUIET.engine;
   const s = done1(17);
   const history = [
-    { year: 1, avgRating: 31.2, target: 30, met: true, rivalDiff: 12.6, rank: 'A', winner: 'shu', legends: 1, cutTimes: 0 },
-    { year: 2, avgRating: 17.0, target: 30.5, met: false, rivalDiff: -1.6, rank: 'D', winner: 'gin', legends: 0, cutTimes: 2 },
-    { year: 3, avgRating: 18.6, target: 30.5, met: false, rivalDiff: 0, rank: 'D', winner: 'draw', legends: 2, cutTimes: 1 },
+    { year: 1, avgRating: 31.2, target: 30, met: true, rivalDiff: 12.6, rank: 'A', winner: 'shu', legends: 1, theme: null },
+    { year: 2, avgRating: 17.0, target: 30.5, met: false, rivalDiff: -1.6, rank: 'D', winner: 'gin', legends: 0, theme: null },
+    { year: 3, avgRating: 18.6, target: 30.5, met: false, rivalDiff: 0, rank: 'D', winner: 'draw', legends: 2, theme: null },
   ];
   const st = patched(s, (x) => {
     x.year = 4;
@@ -612,31 +513,8 @@ test('ending の view：在任年数・最高視聴率・他局に勝った年�
     bestRating: Math.max(...all.map((h) => h.avgRating)),
     rivalWins: all.filter((h) => h.rivalDiff > 0).length,
     legendCount: all.reduce((a, h) => a + h.legends, 0),
-    cutCount: all.reduce((a, h) => a + h.cutTimes, 0),
     teamRecord: team,
   });
-});
-
-test('ケチ進行の記録：結果の cuts は今年やったことの全部（state.cuts）、cutTimes はケチ進行の画面に入った回数（終わりの cutCount に足す）', () => {
-  // 予算会議の額を小さくして、ケチ進行が起きる年を作る
-  const E = engineWith((c) => {
-    quiet(c);
-    c.budgetMeeting.amounts = c.budgetMeeting.amounts.map(() => 3);
-  }).engine;
-  let opened = 0;
-  let s = E.create({ seed: 18 });
-  for (let i = 0; i < 6000 && !showDone(s); i += 1) {
-    const r = E.apply(s, E.actions(s)[0]);
-    opened += r.events.filter((e) => e.type === 'eventOpened' && e.key === 'cut').length;
-    s = r.state;
-  }
-  assert.ok(opened >= 1, 'ケチ進行が起きた');
-  assert.equal(s.cutTimes, opened);
-  const res = proceedShow(E, s).state;
-  assert.equal(res.judged.cutTimes, opened);
-  assert.ok(res.cuts.length >= opened);
-  assert.deepEqual(plain(E.view(res).result.cuts), plain(res.cuts));
-  assert.equal(E.apply(res, { type: 'nextYear' }).state.cutTimes, 0, '年が変わると0');
 });
 
 // ---------------------------------------------------------------------------
@@ -688,85 +566,22 @@ test('mergeBest：在任年数と最高視聴率を、それぞれ大きいほ�
 });
 
 // ---------------------------------------------------------------------------
-// 乱数の順（T-108 までと同じ）・C6・C7
+// 乱数の順・C6・C7
 // ---------------------------------------------------------------------------
 
-// コミット 43a2f5f（T-108）のエンジンで、actions の先頭で1年目の result に着いたときの state.rng と平均視聴率（2026-12-13、T-109 の作業の前に回した値）。
-// T-109 は result までの乱数の順を変えない
-// T-721（企画書16.9）：企画の世代・出来・話題性の効き目がなくなり、出る企画と司会が毎年変わる。前と同じ3つずつ（offerPlan）・決まりなしで歩く。avg は、T-720 の
-// エンジンで涙と感動の名曲の効き目を外して測った値（前の期待：効き目込みの 30.8・29.9・31.1）
-const RNG_AT_43A2F5F = { 7: { rng: 845473462, avg: 30.3 }, 8: { rng: 149696596, avg: 28.2 }, 9: { rng: 2045203607, avg: 30.0 } };
+// actions の先頭で1年目の result に着いたときの state.rng と平均視聴率（T-806 のエンジン。2026-12-27）。引く数と順が知らずに変わると落ちる。
+// 前は、古い仕組みを消す前のエンジン（e784f6b）の値で「消しても同じ」を見ていた。T-805 で1年目の顔ぶれが16組 → 51組になり、createRoster で引く数が
+// 変わったので、値を取り直した。T-806 で、抽選の5つが本筋の乱数を引き、4月〜10月9日の小さなできごとを引かなくなったので、もう一度取り直した（本番の式そのものは show-formula-t802.test.mjs が、T-802a の値のまま見張る）。
+// T-817（D-130）で企画3つとスポンサー1つの印を直し、ルーレットの幅が変わったので、seed 8 の企画だけが「次世代ブレイク」→「全員が主役」になり、avg を 36 → 35 に取り直した。
+// rng はどのシードも T-806 の値のまま（＝引く数と順は同じ）
+const RNG_AT_T806 = { 7: { rng: 1819744017, avg: 25.6 }, 8: { rng: 1187908348, avg: 35 }, 9: { rng: 1060025955, avg: 28.7 }, 10: { rng: 3651309833, avg: 30.1 }, 11: { rng: 2259756100, avg: 28.6 } };
 
-// T-117（D-024）から、自局の視聴率に世代の取りこぼしの係数（0〜1）が掛かる。乱数の順（state.rng）は今の config のエンジンで同じことを見る。
-// 平均視聴率は、取りこぼしの強さを 0 にしたエンジン（T-112 までの式）に T-108 のころの値を入れて T-108 と同じこと、
-// 今の config では、今の値で強さ 0 にしたエンジンの平均 × 係数以下であることを見る。
-// T-113（調整1。H-019 の (4)）で予算会議の額などを動かしたので、強さ 0 のエンジンに T-108 のころの値（T-113 で動かす前）を戻す。
-// 予算の額（シード 8 は買えるものが変わる）と重いトラブルの起きやすさ（シード 9 は降板が変わる）が平均を動かす。
-// 勝手に起きるもののお金・確率と急な話の出演料は、このシードの1年目の平均を動かさないが、T-108 のころの値にそろえておく
-// （乱数を引く回数は確率によらないので、state.rng はどの値でも同じ）
-function t108Values(c) {
-  c.budgetMeeting.amounts = [6, 7, 8, 9, 10];
-  c.budgetMeeting.jackpotFrom = 10;
-  c.sponsor.options.find((o) => o.id === 's5').add = 2;
-  c.news.boom.prob = 0.003;
-  c.news.scandal.prob = 0.002;
-  c.news.search.prob = 0.55;
-  c.guest.options.find((o) => o.id === 'slugger').cost = 2.5;
-  c.trouble.heavy.base = 0.0003;
-}
-// T-120（D-034）でおまかせ（actions の先頭）が世代も見るようになり、選ぶ歌手（断られる回数＝乱数を引く回数、顔ぶれ）が変わった。
-// T-108 と同じ操作にするため、ここのエンジンはどれもおまかせの世代の分を 0（T-105 の選び方。T-120 の完了条件4 (d) で同じと確かめている）にする
-// T-729（企画書16.10）：人数を決める値（offer.auto.generationPicks）はなくなったので、世代の分の決め方そのものを外す
-function t105Auto(D) {
-  D.casting.generationPick = () => null;
-  return D;
-}
-// 固定の値は育成スピンのない暦（T-152 まで）で測った値。T-153〜T-700 のあいだは、育成スピンの予定のイベントを config から外して比べていた（noTrain）。
-// T-701（企画書16.1。D-073）で育成スピンがなくなったので、外さなくても固定の値と同じになる（乱数の引く順が T-152 の順に戻った）
-// T-602（15.1）：固定の値は顔ぶれ24組・出場12組で測った値なので、ここの3つのエンジンはどれも T-601 までの値（m5Values）を土台にする
-// T-717：頼む相手の範囲も、固定の値を測ったころ（どの頼める歌手にも頼める）に戻す（beforeCards）
-// （乱数の引く順は変えていない。「今の値」は、T-602 で動かした値のほかの今の値）
-const NO_SHORTFALL = beforeCards(t105Auto(engineWith((c) => {
-  m5Values(c);
-  c.show.shortfall.strength = 0;
-  t108Values(c);
-  noAir(c); // T-722：空気の上乗せと裏番組は、固定の値を測ったころにない
-})));
-// 今の値のまま、取りこぼしの強さだけを 0 にしたエンジン（今の config で顔ぶれ・曲順・出来が同じときの、係数を掛ける前の平均）
-const NO_SHORTFALL_NOW = beforeCards(t105Auto(engineWith((c) => {
-  m5Values(c);
-  c.show.shortfall.strength = 0;
-  noAir(c); // T-722：空気の上乗せは係数の外なので、係数だけを比べるときは止める
-})));
-// 今の値のまま、おまかせの世代の分だけ 0 にしたエンジン
-const NOW_T105_AUTO = beforeCards(t105Auto(engineWith((c) => {
-  m5Values(c);
-  noAir(c);
-})));
-
-test('乱数の順：1年目の result までは T-108（43a2f5f）と同じ。結果の判定・nextYear・retire・toEnding・finish は乱数を引かない', () => {
-  for (const [seed, want] of Object.entries(RNG_AT_43A2F5F)) {
-    const U = NOW_T105_AUTO.engine;
-    let s = offerPlan(U.create({ seed: Number(seed) }));
+test('乱数の順：1年目の result までの state.rng は T-806 のとき、平均視聴率は T-817 のときと同じ', () => {
+  for (const [seed, want] of Object.entries(RNG_AT_T806)) {
+    let s = U.create({ seed: Number(seed) });
     for (let i = 0; i < 6000 && s.phase !== 'result'; i += 1) s = U.apply(s, U.actions(s)[0]).state;
     assert.equal(s.phase, 'result');
-    assert.equal(s.rng, want.rng, `seed ${seed}`);
-    // 取りこぼしの強さ 0（T-112 までの式）なら、平均視聴率も T-108 と同じ
-    const E0 = NO_SHORTFALL.engine;
-    let s0 = offerPlan(E0.create({ seed: Number(seed) }));
-    for (let i = 0; i < 6000 && s0.phase !== 'result'; i += 1) s0 = E0.apply(s0, E0.actions(s0)[0]).state;
-    assert.equal(s0.phase, 'result');
-    assert.equal(s0.rng, want.rng, `seed ${seed}（強さ 0）`);
-    assert.equal(s0.judged.avgRating, want.avg, `seed ${seed}（強さ 0）`);
-    // 今の config では、今の値で強さ 0 にしたエンジンより係数の分だけ低いか同じ（顔ぶれ・曲順・出来は同じ）
-    const En = NO_SHORTFALL_NOW.engine;
-    let sn = offerPlan(En.create({ seed: Number(seed) }));
-    for (let i = 0; i < 6000 && sn.phase !== 'result'; i += 1) sn = En.apply(sn, En.actions(sn)[0]).state;
-    assert.equal(sn.phase, 'result');
-    assert.equal(sn.rng, want.rng, `seed ${seed}（今の値で強さ 0）`);
-    const base = sn.judged.avgRating;
-    const f = NOW_T105_AUTO.show.shortfallFactor(s); // T-602：s を作ったエンジン（T-601 までの値）の係数
-    assert.ok(s.judged.avgRating <= base + 1e-9 && Math.abs(s.judged.avgRating - base * f) <= 0.15, `seed ${seed}：${s.judged.avgRating} と ${base} × ${f}`);
+    assert.deepEqual({ rng: s.rng, avg: s.judged.avgRating }, want, `seed ${seed}`);
   }
 });
 

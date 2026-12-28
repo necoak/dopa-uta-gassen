@@ -50,7 +50,7 @@
     inView: function (node) {
       var r = node.getBoundingClientRect();
       if (r.width === 0 || r.height === 0) return false;
-      if (r.top < -1 || r.bottom > window.innerHeight + 1) return false;
+      if (r.top < ui.viewBox().top - 1 || r.bottom > ui.viewBox().bottom + 1) return false;
       var box = node.parentElement && node.parentElement.closest('.scroll');
       if (box) {
         var b = box.getBoundingClientRect();
@@ -92,7 +92,7 @@
         if (r.bottom <= b.top + 1 || r.top >= b.bottom - 1) return null;
         bottom = Math.min(r.bottom, b.bottom);
       }
-      if (r.top < -1 || bottom > window.innerHeight + 1) return null;
+      if (r.top < ui.viewBox().top - 1 || bottom > ui.viewBox().bottom + 1) return null;
       return bottom;
     },
     // いちばん下の行のボタン（押せないもの＝disabled も入れる）。live なら、シートの下（inert）のボタンは数えない
@@ -191,8 +191,8 @@
     if (!root) return bad;
     var box = root.getBoundingClientRect();
     var style = getComputedStyle(root);
-    var top = Math.max(0, box.top + (parseFloat(style.borderTopWidth) || 0)) - EPSILON_PX;
-    var bottom = Math.min(window.innerHeight, box.bottom - (parseFloat(style.borderBottomWidth) || 0)) + EPSILON_PX;
+    var top = Math.max(ui.viewBox().top, box.top + (parseFloat(style.borderTopWidth) || 0)) - EPSILON_PX;
+    var bottom = Math.min(ui.viewBox().bottom, box.bottom - (parseFloat(style.borderBottomWidth) || 0)) + EPSILON_PX;
     var nodes = root.querySelectorAll('*');
     for (var i = 0; i < nodes.length; i++) {
       var node = nodes[i];
@@ -206,10 +206,30 @@
     return bad;
   };
 
+  // T-820（D-136）：主ボタンと引き直し券の帯（とカットインの中の物）が、端末の上下の帯を引いた見える所に、送らずに全部入っているか。
+  // 縦に送ってよい画面でも見る。帯のある大きさ（tools/shot.mjs の 幅x高さ+上+下）で意味を持つ。シートの裏（inert）は見ない
+  function pinnedProblems(root) {
+    var v = ui.viewBox();
+    var bad = [];
+    var prim = 0;
+    Array.prototype.forEach.call(root.querySelectorAll('[data-primary], .dr-tickets, .dr-tickets-now, .dr-cut > *'), function (n) {
+      if (n.closest('[inert]')) return;
+      var r = n.getBoundingClientRect();
+      if (n.hasAttribute('data-primary')) prim++;
+      if (r.height <= 0 || r.top < v.top - EPSILON_PX || r.bottom > v.bottom + EPSILON_PX) {
+        bad.push('見える所（' + v.top + '〜' + v.bottom + '）に入らない：' + describe(n) + ' 縦位置 ' + Math.round(r.top) + '〜' + Math.round(r.bottom));
+      }
+    });
+    if (!prim) bad.push('主ボタンがない');
+    return bad;
+  }
+
   ui.registerSelfTest('縦に1画面に収まる', function (ctx) {
     var sh = document.documentElement.scrollHeight;
     var vh = window.innerHeight;
     var detail = 'scrollHeight=' + sh + ' innerHeight=' + vh;
+    var pinned = ctx.root ? pinnedProblems(ctx.root) : [];
+    if (pinned.length) return listResult(pinned, '');
     if (ctx.root && ctx.root.querySelector('[data-allow-scroll]')) return { ok: true, detail: detail + '（スクロール許可の画面）' };
     return listResult(ui.fitProblems(ctx.root), detail + '、要素はすべて #app の枠の中');
   });
@@ -342,7 +362,7 @@
       if (!isVisible(node) || node.disabled || node.getAttribute('aria-disabled') === 'true') continue;
       var r = node.getBoundingClientRect();
       // 画面に出ていない（スクロールする箱の中で切れている）ボタンは、指が届く「いちばん下」ではない
-      if (r.bottom > window.innerHeight + EPSILON_PX || r.top < -EPSILON_PX) continue;
+      if (r.bottom > ui.viewBox().bottom + EPSILON_PX || r.top < ui.viewBox().top - EPSILON_PX) continue;
       list.push({ node: node, bottom: r.bottom });
       if (lowest === null || r.bottom > lowest) lowest = r.bottom;
     }
@@ -364,7 +384,7 @@
     for (var i = 0; i < nodes.length; i++) {
       if (!isVisible(nodes[i]) || nodes[i].disabled) continue;
       var r = nodes[i].getBoundingClientRect();
-      if (r.bottom > window.innerHeight + EPSILON_PX || r.top < -EPSILON_PX) continue;
+      if (r.bottom > ui.viewBox().bottom + EPSILON_PX || r.top < ui.viewBox().top - EPSILON_PX) continue;
       if (low === null || r.bottom > low.bottom) low = { bottom: r.bottom, node: nodes[i] };
     }
     return { ok: true, detail: low ? 'いちばん下は「' + (low.node.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 20) + '」' : 'ボタンなし' };
@@ -454,6 +474,27 @@
     } finally {
       Dopa.engine.view = real;
     }
+  };
+
+  // 番組全体への上乗せがいちばん多い年の形（view.show.extraItems・result.extraItems。T-807）。名前はどれもいちばん長いもの、文は config のまま。
+  // 値が0の項目（去年と同じ企画の、いまの数）も入れておく：札にしない（「−0」と出さない）
+  ui.fullExtraItems = function () {
+    var C = Dopa.config;
+    var tx = C.show.texts.extras;
+    var long = function (list) { return list.slice().sort(function (a, b) { return b.name.length - a.name.length; })[0]; };
+    var item = function (kind, text, value, data) {
+      return { kind: kind, text: Dopa.calendar.fill(tx[text || kind], Object.assign({ value: Math.abs(value) }, data)), value: value };
+    };
+    var ab = C.gacha.abilities.filter(function (a) { return a.effect.all; })[0];
+    var ability = { name: ui.longestNames().made, label: ab.label };
+    return [
+      item('air', null, C.plan.bonus.air),
+      item('repeat', null, 0),
+      item('ability', null, ab.effect.all, ability), item('ability', null, ab.effect.all, ability), item('ability', null, ab.effect.all, ability),
+      item('theme', null, 3, { name: long(C.plan.themes).name }),
+      item('stage', null, 1.5, { name: long(C.gacha.stages).name }), item('stage', null, 3, { name: long(C.gacha.guests).name }),
+      item('promise', null, -1, { name: long(C.gacha.sponsors).name }),
+    ];
   };
 
   // ---- 実行 ----

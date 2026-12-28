@@ -13,6 +13,9 @@
 // 回512：T-708 の値で 4・6 がケチ進行を通らなくなった（合格のまま、「おまかせで削る」の確かめが空だった）ので、0社は 57・59（どちらも1年目にケチ進行。2つで全画面に出会う）に探し直した。
 // 回527（T-724）：毎年ちがう企画会議の値で通り道が変わったので、2社は 4・6・9、0社は 12・14（どれもケチ進行を通り、5つで全画面に出会う）。探し直しと確かめは node docs/qa/find-seeds.mjs。
 // 回562-1（T-739）：歌手選びを1年の4回に分けた値合わせで 4・6・12・14 がケチ進行を通らなくなった（合格のまま「おまかせで削る」の確かめが空になる）ので、2社は 3・8・9、0社は 3・8 に探し直した。
+// T-804（M8）：いまの画面は title・year・show・result・ending（tools/gate.mjs の WANT_SCREENS）。2社・0社・ケチ進行の押し分けは当たる画面がないので何も起こさない（回の構成は D で直す）。抽選の画面が足されたら書き足す。
+// T-807（回586。M8 の抽選の画面）：抽選の5つ（plan・sponsor・host・cast・stage）は「引く」→「次へ」の 2。引き直しなしの1年は 11。画面に入ったときは引く前（data-stage="ready"）。
+//   企画会議・スポンサー営業の古い押し分け（T-606 のおすすめの選び）は外した。
 // 使い方（式のひな形。__SEEDS__・__SPON__・__RETIRE__・__EVERY__・__STOP__・__SEARCH__・__WANT__ を sed で替えて scratchpad に置き、shot の --eval に渡す）：
 //   sed -e "s/__SEEDS__/[17,654,1091]/" -e "s/__SPON__/2/" -e "s/__RETIRE__/0/" -e "s/__EVERY__/1/" -e "s/__STOP__/0/" -e "s/__SEARCH__/0/" \
 //       -e "s/__WANT__/['title','year','budget','plan','sponsor','booking','news','offer','stage','guest','cut','announce','trouble','order','show','result','ending']/g" \
@@ -39,7 +42,9 @@
   const fail = (m) => { ok = false; if (fails.length < 40) fails.push(m); };
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const j = (x) => JSON.stringify(x);
-  const EXPECT = { budget: STOP ? 2 : 1, plan: 3, sponsor: 1 + SPON, booking: 1, offer: 1, stage: 1, guest: 1, news: 1, announce: 1, trouble: 1, order: 1, show: 0, result: 1, ending: 1 };
+  const DRAWS = ['plan', 'sponsor', 'host', 'cast', 'stage']; // 抽選の画面（引く → 次へ）
+  const YEAR_TAPS = 11; // 引き直しなしの1年の押す回数（企画書17.7）
+  const EXPECT = { plan: 2, sponsor: 2, host: 2, cast: 2, stage: 2, show: 0, result: 1, ending: 1 };
   const html = '<!DOCTYPE html>' + document.documentElement.outerHTML.replace(/^<html([^>]*)>/, (m, attrs) => '<html' + attrs.replace(/\sdata-(ready|selftest|preset|error)="[^"]*"/g, '') + '>');
   const PRE = 'window.__errs=[];addEventListener("error",function(e){__errs.push(String(e.message))});'
     + 'var __ce=console.error;console.error=function(){__errs.push("console.error "+Array.prototype.join.call(arguments," "));return __ce.apply(console,arguments)};'
@@ -75,7 +80,8 @@
 
   // 回っている（リールを見せている）：主ボタンが「止める」か、出演交渉・打診の途中の目印がある
   const midRoll = (f) => !!qs(f, '.screen.booking[data-spin="run"], .screen.offer[data-mode="spin"]');
-  const rolling = (f) => midRoll(f) || (!!primary0(f) && primary0(f).textContent === '止める');
+  // 抽選の演出中の主ボタンは data-stop（字は「止める」「全部開く」「すぐ見る」＝D-123。T-810・回595）。本番のリールは字が「止める」
+  const rolling = (f) => midRoll(f) || (!!primary0(f) && (primary0(f).hasAttribute('data-stop') || primary0(f).textContent === '止める'));
   const SKIP_TEXT = { booking: '結果を全部見る', offer: '返事を全部見る' };
   // 1つの画面で本物のボタンを1つ押す。押したら true
   function clickStep(f, sc) {
@@ -85,15 +91,8 @@
       if (STOP) { primary().click(); return 'stopclick'; }
       return false;
     }
-    if (sc === 'plan') {
-      if (!qs(f, '[data-theme][aria-pressed="true"]')) qsa(f, '[data-theme]:not([disabled])')[0].click();
-      else if (!qs(f, '[data-host][aria-pressed="true"]')) qsa(f, '[data-host]:not([disabled])')[0].click();
-      else primary().click();
-    } else if (sc === 'news' && SEARCH && qs(f, '[data-search]')) {
+    if (sc === 'news' && SEARCH && qs(f, '[data-search]')) {
       qs(f, '[data-search]').click(); return 'searchclick'; // 回202（T-405）：代わりを探す（news は 2 タップ）
-    } else if (sc === 'sponsor') {
-      if (qsa(f, '[data-sponsor][aria-pressed="true"]').length < SPON && qs(f, '[data-sponsor]:not([disabled]):not([aria-pressed="true"])')) qs(f, '[data-sponsor]:not([disabled]):not([aria-pressed="true"])').click();
-      else primary().click();
     } else if (sc === 'offer') {
       // 16.8：何も選ばずに開くので、主ボタンが「おまかせで残りを埋める」（data-auto）。そろったあとは知らせだけの画面（上の分岐が拾う）
       const a = qs(f, '[data-auto]');
@@ -103,6 +102,13 @@
       const a = qs(f, '[data-auto]');
       if (primary().disabled) { if (!a) { fail(sc + ' 0を割っているのに「おまかせで削る」がない'); return false; } a.click(); return 'cutclick'; }
       return false;
+    } else if (DRAWS.indexOf(sc) >= 0) {
+      // T-807：抽選の画面は主ボタンだけ。1回目が「引く」（data-draw）、2回目が「次へ」（data-next）
+      const p = primary();
+      if (!p || p.disabled) return false;
+      const st = qs(f, '.screen[data-stage]').getAttribute('data-stage');
+      if (!p.hasAttribute(st === 'ready' ? 'data-draw' : 'data-next')) fail(sc + '（' + st + '）の主ボタンが「' + p.textContent + '」');
+      p.click();
     } else if (primary() && !primary().disabled) primary().click();
     else return false;
     return true;
@@ -117,7 +123,7 @@
       f.contentWindow.Dopa.ui.startSeed = seed;
       const seen = {}; let lastYear = 0; let cur = null; let visit = null; let taps = 0; let lead = 0; let leadNotice = 0;
       // 画面ごとの最少のタップ（開いたときの選びを見て数える。T-606）：plan＝選ばれていないものの数＋主ボタン 1、sponsor＝足りない社の数＋主ボタン 1。知らせだけの画面だけの訪問（news の好調）は 0
-      const want = (v) => v.holdOnly ? 0 : v.sc === 'plan' ? 1 + (v.pre.theme ? 0 : 1) + (v.pre.host ? 0 : 1) : v.sc === 'sponsor' ? 1 + Math.max(0, SPON - v.pre.spon) : v.sc === 'announce' && v.pre.breaks ? EXPECT.announce + 1 : v.sc === 'order' && v.pre.adjust ? EXPECT.order + 1 : EXPECT[v.sc];
+      const want = (v) => v.holdOnly ? 0 : EXPECT[v.sc];
       const endVisit = () => {
         if (!visit) return; const sc = visit.sc;
         visitHist[sc + ':' + visit.taps] = (visitHist[sc + ':' + visit.taps] || 0) + 1;
@@ -171,6 +177,7 @@
         if (sc === 'title') break;
         if (f.contentWindow.__errs && f.contentWindow.__errs.length) { fail('seed ' + seed + ' 例外 ' + f.contentWindow.__errs[0]); break; }
         if (f.contentDocument.documentElement.scrollWidth > 391) fail('seed ' + seed + ' ' + sc + ' 横スクロール');
+        if (DRAWS.indexOf(sc) >= 0 && (!visit || visit.sc !== sc) && !qs(f, '.screen[data-stage="ready"] [data-primary][data-draw]')) fail('seed ' + seed + ' ' + sc + ' に入ったときが引く前でない');
         if (!visit || visit.sc !== sc) { endVisit(); visit = { sc, taps: 0, cutClicks: 0, stops: 0, waits: 0, notice: sc === 'year' && !!qs(f, '.y-news'), retire: false, holdWaits: 0, pre: { theme: !!qs(f, '[data-theme][aria-pressed="true"]'), host: !!qs(f, '[data-host][aria-pressed="true"]'), spon: qsa(f, '[data-sponsor][aria-pressed="true"]').length, breaks: sc === 'announce' && f.contentWindow.Dopa.engine.view(st).announce.breaks.length > 0, adjust: sc === 'order' && f.contentWindow.Dopa.engine.view(st).order.adjust.length > 0 } }; if (visit.pre.breaks) breakConfirms++; if (visit.pre.adjust) adjustConfirms++; }
         let did = 0;
         if (sc === 'year') {
@@ -218,6 +225,7 @@
             if (['guest', 'news', 'cut', 'trouble'].indexOf(sc) >= 0 && cur.events.indexOf(sc) < 0) cur.events.push(sc);
             if (sc === 'result' && !visit.retire) {
               years++;
+              if (cur.taps !== YEAR_TAPS) fail('seed ' + seed + ' ' + cur.y + '年目の押す回数が ' + cur.taps + '（' + YEAR_TAPS + ' のはず）');
               if (!cur.events.length) { plain.push({ seed, y: cur.y, taps: cur.taps, reopened: cur.reopened, notice: cur.notice }); const k = cur.taps + (cur.reopened ? 'r' : cur.notice ? 'n' : '-'); plainHist[k] = (plainHist[k] || 0) + 1; }
               cur.closed = true;
             }
@@ -233,6 +241,7 @@
         const sv = saved(); if (!sv || sv.run !== null || !sv.best) fail('seed ' + seed + ' 終わりの保存 ' + String(raw()).slice(0, 80));
         if (stateOf(f) !== null) fail('seed ' + seed + ' title に戻ったのに state が残る');
       } else fail('seed ' + seed + ' 終わりが title でない ' + scr(f));
+      if (years === 0) fail('seed ' + seed + ' 年が1つも数えられていない'); // T-804：空のまま合格にしない
       lines.push('seed ' + seed + ' ' + (ended ? 'title' : 'NG') + ' ' + years + '年（ending の年を除く）画面' + Object.keys(seen).length + ' 出会わない:' + __WANT__.filter((s) => !seen[s]).join(','));
     } catch (e) { fail('seed ' + seed + ' 例外 ' + e.message); }
     if (f) drop(f);
@@ -240,7 +249,7 @@
   }
   // 対照：見本の作り方（ui.drive）は Dopa.sim.decide を呼ぶ。iframe の中の数え方が生きていれば増える
   const simPlay = simCalls;
-  { const f = await boot(null); const W = f.contentWindow; W.Dopa.ui.newGame(1); W.Dopa.ui.drive((v, st) => st.phase === 'plan'); drop(f); }
+  { const f = await boot(null); const W = f.contentWindow; W.Dopa.ui.newGame(1); W.Dopa.ui.drive((v, st) => st.phase === 'show'); drop(f); }
   const simControl = simCalls - simPlay;
   if (simPlay !== 0) fail('遊ぶ道から Dopa.sim.decide が ' + simPlay + ' 回呼ばれた');
   if (simControl < 1) fail('対照：見本の作り方で Dopa.sim.decide が数えられない');

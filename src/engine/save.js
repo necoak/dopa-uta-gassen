@@ -1,23 +1,8 @@
 'use strict';
 // 保存の形（docs/api.md 8節）。Dopa.save。
 // localStorage には触らない（読み書きは UI 側で try/catch に包む。CLAUDE.md）。
-// 中身は { format: 2, best, run }（best は最高記録。run は遊んでいる途中のプレイ＝年の始めの state の写し。D-004。
-// M2 ではいつも null。T-303（M3）で toRun・resume を足した。docs/api.md 8.1節）。
-// テンプレートの見本の形（format 1、records）と toRecord は、M2 の差し替えの回（T-201）で消した。
-// M4（T-401）で newBest（最高記録の更新の知らせ。docs/api.md 8.2節）を足した。保存の形（format 2）と state は変えていない。
-// M4（T-409。宿題 H-043、D-052 (2)）で resume の入口に入れ子の形の検査（isNestedShape）を足した。保存の形・state・RUN_SHAPE は変えていない。
-// M5（T-502。宿題 H-054 (2)）で入れ子の形の検査に choices（isChoicesShape）を足した。保存の形・state・RUN_SHAPE は変えていない。
-// M6（T-617。企画書15.2a）で resume が、持ち味・顔・名物歌手の印のない歌手（M5 の形の保存）に乱数を引かずに埋めるようにした。保存の形・版・RUN_SHAPE は変えていない。
-// M7（T-701。企画書16.1。docs/api.md 12.1）で create の state から train と counts.spins.train がなくなった。M6 までの形の保存にあれば resume が捨てる（dropOld）。版は変えていない。
-// M7（T-703。企画書16.2。docs/api.md 12.6）で create の state に bookings・booking が増えた。M6 までの形の保存になければ resume が年の始めの値で埋める（fillNew）。版は変えていない。
-// M7（T-704。企画書16.3。docs/api.md 12.6）で create の state に grudges（約束を破られた歌手。年をまたいで残す）が増えた。T-703 までの形の保存になければ空で埋める（fillNew）。版は変えていない。
-// M7（T-704 の足し分。企画書16.4。D-079）で create の state に surged（今年急上昇した歌手。年の始めは空）が増えた。なければ空で埋める（fillNew）。版は変えていない。
-// M7（T-705。企画書16.5。docs/api.md 12.6）で create の state に retiring（今年引退を宣言した歌手。年の始めは空）が増えた。なければ空で埋める（fillNew）。版は変えていない。
-// M7（T-716。企画書16.8。docs/api.md 12.9）で counts.spins に booking・bookingReach（出演交渉のスロットを回した組・はじめの2つがそろった組の数。年の始めは 0）が増えた。なければ 0 で埋める（fillNew）。版は変えていない。
-// T-721（企画書16.9。docs/api.md 12.10）で create の state に air・lastPlan・hitCount（今年の空気と企画会議に出る3つずつ・去年の企画・出演交渉で当たった組の数）が増えた。なければ埋める（fillNew）。版は変えていない。
-// T-734（企画書16.12。docs/api.md 12.12）で create の state に season・shown（夏フェスと流行り・今年もう札に出た歌手。年の始めは空）、counts.spins に bookingRounds、history の行に trend（なくてよい）が
-// 増えた。なければ年の始めの値で埋める（fillNew）。版は変えていない。
-// T-723 で history の行に theme（その年の企画）が増えた。なければ、去年の分だけ lastPlan から埋める（fillNew）。版は変えていない。
+// 中身は { format: 2, best, run }（best は最高記録。run は遊んでいる途中のプレイ＝年の始めの state の写し。D-004。T-303）。
+// M8（T-802b。docs/api.md 13.8）で state の形が変わり、版（config.storage.stateVersion）を 2 に上げた。版1の続き（run）は読まない。最高記録（best）はそのまま読む。
 
 (function (global) {
   const Dopa = (global.Dopa = global.Dopa || {});
@@ -138,15 +123,10 @@
   //   num：有限の数　str：文字列　bool：真偽　arr：配列　obj：オブジェクト（null・配列でない）　objOrNull・arrOrNull：それか null
   //   null：null（年の始めには開いていないもの。event・ending は isYearStart でも見る）
   const RUN_SHAPE = {
-    v: 'num', game: 'str', seed: 'num', rng: 'num', mode: 'str', year: 'num', target: 'num', missStreak: 'num',
-    singers: 'arr', relations: 'arr', nextSingerId: 'num', budgetPenalty: 'num', lastYear: 'objOrNull',
-    dropoutYears: 'arr', farewellHints: 'arr', farewells: 'arr', history: 'arr', ending: 'null', finished: 'bool',
-    phase: 'str', day: 'num', done: 'arr', event: 'null', meeting: 'objOrNull', draft: 'objOrNull',
-    choices: 'obj', money: 'obj', cast: 'arr', offers: 'obj', happened: 'obj', trouble: 'objOrNull', dropouts: 'arr',
-    news: 'objOrNull', guestOffer: 'objOrNull', guest: 'objOrNull', reuseSet: 'bool', order: 'arrOrNull',
-    show: 'objOrNull', borrow: 'num', cutting: 'objOrNull', cuts: 'arr', cutTimes: 'num', judged: 'objOrNull',
-    feed: 'arr', counts: 'obj', bookings: 'arr', booking: 'objOrNull', grudges: 'arr', surged: 'arr', retiring: 'arr', suspended: 'arr', binds: 'arr', broken: 'arr',
-    air: 'obj', lastPlan: 'objOrNull', hitCount: 'num', season: 'obj', shown: 'arr',
+    v: 'num', game: 'str', seed: 'num', rng: 'num', mode: 'str', year: 'num', target: 'num', missStreak: 'num', tickets: 'num',
+    singers: 'arr', relations: 'arr', nextSingerId: 'num', farewellHints: 'arr', farewells: 'arr', history: 'arr', ending: 'null', finished: 'bool',
+    phase: 'str', day: 'num', done: 'arr', event: 'null', gacha: 'obj', choices: 'obj', guest: 'null', air: 'obj', lastPlan: 'objOrNull', cast: 'arr', order: 'arrOrNull',
+    show: 'objOrNull', judged: 'objOrNull', feed: 'arr', counts: 'obj',
   };
 
   function isKind(x, kind) {
@@ -164,70 +144,69 @@
   // 入れ子の形（T-409。宿題 H-043 (1)(4)、D-052 (2)）。RUN_SHAPE は一番上のキーの種類だけを見るので、
   // 中が壊れていても view と最初の advance を通り、あとの操作で例外になるもの（8.1節の「限界」）をここで落とす。
   // 形だけを見る（年の始めの値が空・0 かどうかは見ない。数の範囲も見ない＝D-052 (3)）。
-  //   money  ：{ decided: 真偽, meeting: 数, adjust: [行], spend: [行] }。行は { value: 有限の数, … } のオブジェクト（money.js の頭の注）
-  //   counts ：{ steps: COUNT_STEPS の数, opened: 数, spins: COUNT_SPINS の数, show: 数, performs: 数 }（uta.js の emptyCounts）。
-  //            steps・spins は決まったキーが全部あり、どの値も有限の数
-  //   offers ：{ declined: [文字列], holds: { 文字列: 数 }, last: オブジェクト | null }（casting.js の頭の注）
-  //   cast   ：[{ id: 文字列, fee: 数, … }]（uta.js の頭の注）
-  //   choices：{ theme: 文字列 | null, host: 文字列 | null, sponsors: [文字列], stage: [文字列] }（M5。T-502。宿題 H-054 (2)。isChoicesShape）
-  //   bookings：[{ slot: 文字列, singerId: 文字列, base・deposit・rest・mood: 数, … }]（T-703。booking.js の頭の注。年の始めは空）
-  //   grudges：[{ singerId: 文字列, year: 数 }]（T-704。同じ注。年の始めには去年の分が入っていることがある）
-  //   surged：[文字列]（D-079。uta.js の頭の注。年の始めは空）
-  //   retiring：[{ singerId: 文字列, day: 数, … }]（T-705。growth.js の頭の注。年の始めは空）
-  //   suspended：[{ singerId: 文字列, day: 数, … }]（T-706。trouble.js の頭の注。年の始めは空）
-  //   binds：[{ sponsorId: 文字列, key: 文字列, … }]（T-707。binds.js の頭の注。年の始めは空）
-  //   broken：[{ sponsorId: 文字列, amount: 数, … }]（T-707。同じ注。年の始めは空）
-  //   air：{ key, themes: [企画の id ×3], hosts: [司会の id ×3] }（T-721。plan.js の頭の注。config にない id があれば fillNew が作り直す）
-  //   lastPlan：{ theme: 文字列 | null, themes: [文字列], hosts: [文字列] } | null（T-721。同じ注）
-  //   season：{ fest: 配列 | null, trend: 文字列 | null }、shown：[文字列]（T-734。season.js・uta.js の頭の注）
+  //   counts ：{ steps: COUNT_STEPS の数, opened: 数, show: 数, performs: 数 }（uta.js の emptyCounts）。steps は決まったキーが全部あり、どの値も有限の数
+  //   singers：[{ id, genre, … }]、farewells：[{ id, name, year }]（下の isRoster）
+  //   tickets：0以上の整数。gacha・choices・cast：年の始めの形（下の isDrawStart。draws.js の頭の注）
+  //   air：{ key }、lastPlan：{ theme: 文字列 | null } | null（plan.js の頭の注）
   // create がこれらの形を変えたら、ここも直す（tests/engine/save.test.mjs が create の形と同じかを見る）
   const COUNT_STEPS = ['month', 'week', 'day'];
-  const COUNT_SPINS = ['budget', 'booking', 'bookingRounds', 'bookingReach', 'offer', 'search'];
 
   function isNumMap(o, keys) {
     return isRunShape(o) && keys.every((k) => Object.prototype.hasOwnProperty.call(o, k)) && Object.keys(o).every((k) => isNum(o[k]));
   }
-
-  function isLines(a) {
-    return Array.isArray(a) && a.every((x) => isRunShape(x) && isNum(x.value));
-  }
-
-  function isNestedShape(s) {
-    const m = s.money;
-    if (typeof m.decided !== 'boolean' || !isNum(m.meeting) || !isLines(m.adjust) || !isLines(m.spend)) return false;
-    const c = s.counts;
-    if (!isNumMap(c.steps, COUNT_STEPS) || !isNumMap(c.spins, COUNT_SPINS)) return false;
-    if (!isNum(c.opened) || !isNum(c.show) || !isNum(c.performs)) return false;
-    const o = s.offers;
-    if (!Array.isArray(o.declined) || !o.declined.every((id) => typeof id === 'string')) return false;
-    if (!isNumMap(o.holds, [])) return false;
-    if (!(o.last === null || isRunShape(o.last))) return false;
-    if (!s.cast.every((x) => isRunShape(x) && typeof x.id === 'string' && isNum(x.fee))) return false;
-    if (!s.bookings.every((x) => isRunShape(x) && typeof x.slot === 'string' && typeof x.singerId === 'string' && ['base', 'deposit', 'rest', 'mood'].every((k) => isNum(x[k])))) return false; // T-703
-    if (!s.grudges.every((x) => isRunShape(x) && typeof x.singerId === 'string' && isNum(x.year))) return false; // T-704
-    if (!isStrList(s.surged)) return false; // D-079
-    if (!s.retiring.every((x) => isRunShape(x) && typeof x.singerId === 'string' && isNum(x.day))) return false; // T-705
-    if (!s.suspended.every((x) => isRunShape(x) && typeof x.singerId === 'string' && isNum(x.day))) return false; // T-706
-    if (!s.binds.every((x) => isRunShape(x) && typeof x.sponsorId === 'string' && typeof x.key === 'string')) return false; // T-707
-    if (!s.broken.every((x) => isRunShape(x) && typeof x.sponsorId === 'string' && isNum(x.amount))) return false; // T-707
-    if (!Dopa.plan.isAir(s.air)) return false; // T-721
-    if (s.lastPlan && !(isStrOrNull(s.lastPlan.theme) && isStrList(s.lastPlan.themes) && isStrList(s.lastPlan.hosts))) return false; // T-721
-    if (!(s.season.fest === null || Array.isArray(s.season.fest)) || !isStrOrNull(s.season.trend) || !isStrList(s.shown)) return false; // T-734
-    if (!isChoicesShape(s.choices)) return false; // M5（T-502。宿題 H-054 (2)）
-    return true;
-  }
-
-  // choices の形（M5。T-502。docs/api.md 8.1節「choices の形の検査」。宿題 H-054 (2)）：
-  //   { theme: 文字列 | null, host: 文字列 | null, sponsors: [文字列], stage: [文字列] }（uta.js の頭の注）。
-  // 年の始めの値（theme・host が null、sponsors・stage が空）かどうかは見ない（形だけ）。余分なキーは読める
   function isStrOrNull(x) {
     return x === null || typeof x === 'string';
   }
-  function isStrList(a) {
-    return Array.isArray(a) && a.every((x) => typeof x === 'string');
+
+  const isCount = (x) => Number.isInteger(x) && x >= 0;
+
+  // 抽選の始まる前：企画ルーレットの並びは config にある別々の企画で決まった数、夏フェス1位は顔ぶれのだれかか null、
+  // 天井の数え（pity）は0以上の整数、ほかの決まったものはどれもまだない
+  function isDrawStart(s) {
+    const { stage, pity, wheel, festId, seen } = s.gacha;
+    return (
+      isCount(s.tickets) &&
+      stage === 'ready' &&
+      isCount(pity) &&
+      Array.isArray(wheel) &&
+      wheel.length === Dopa.config.gacha.wheelSize &&
+      new Set(wheel).size === wheel.length &&
+      wheel.every(Dopa.plan.theme) &&
+      (festId === null || s.singers.some((x) => x.id === festId)) &&
+      [seen, s.cast].every((x) => Array.isArray(x) && x.length === 0) &&
+      ['theme', 'sponsor', 'host', 'stage'].every((k) => s.choices[k] === null)
+    );
   }
-  function isChoicesShape(c) {
-    return isStrOrNull(c.theme) && isStrOrNull(c.host) && isStrList(c.sponsors) && isStrList(c.stage);
+
+  // 歌手の id か：もう配った番号（1 から nextSingerId の手前まで）の singers.idOf の形
+  function isSingerId(s, id) {
+    const { idOf } = Dopa.singers;
+    const n = typeof id === 'string' ? Number(id.slice(idOf('').length)) : NaN;
+    return Number.isInteger(n) && n >= 1 && n < s.nextSingerId && idOf(n) === id;
+  }
+
+  // 顔ぶれ：どの歌手にも id があって重ならず、ジャンルが config.genres にある。引退した歌手は { id, name, year }（growth.js）。
+  // ここの壊れは試しの1歩では見つからず、本番の曲や、年をまたぐ所で例外になる（T-805・H-081）
+  function isRoster(s) {
+    const { genres } = Dopa.config;
+    return (
+      s.singers.every((x) => isRunShape(x) && isSingerId(s, x.id) && genres.some((g) => g.key === x.genre)) &&
+      new Set(s.singers.map((x) => x.id)).size === s.singers.length &&
+      s.farewells.every((x) => isRunShape(x) && isSingerId(s, x.id) && typeof x.name === 'string' && isNum(x.year))
+    );
+  }
+
+  function isNestedShape(s) {
+    const c = s.counts;
+    const last = s.lastPlan;
+    return (
+      isNumMap(c.steps, COUNT_STEPS) &&
+      [c.opened, c.show, c.performs].every(isNum) &&
+      isRoster(s) &&
+      isDrawStart(s) &&
+      Dopa.plan.isAir(s.air) &&
+      (last === null || isStrOrNull(last.theme))
+    );
   }
 
   // 年の始め（8.1節）：ドパ歌の state（game が 'uta'）で、v がいまの形の版、phase year、day 0（4月1日。まだ1歩も進めていない）、
@@ -247,38 +226,6 @@
     );
   }
 
-  // M6 までの形の保存だけが持つキーを捨てる（T-701。企画書16.1・docs/api.md 12.1「読んだら捨てる」）。値は何でも読む（中を見ない）：
-  //   state の train（年の始めは null）、counts.spins の train（回した回数。年の始めは 0）
-  function dropOld(state) {
-    delete state.train;
-    if (isRunShape(state.counts) && isRunShape(state.counts.spins)) delete state.counts.spins.train;
-  }
-
-  // M6 までの形の保存にないキーを、年の始めの値で埋める（T-703。docs/api.md 12.6）。声がけは年の始めにはまだないので、空でよい
-  // （「声がけなしの年」は作らない。その年の5月に声がけ会議が開く。D-074 (b12)）。あるキーは変えない
-  function fillNew(state) {
-    const has = (k) => Object.prototype.hasOwnProperty.call(state, k);
-    if (!has('bookings')) state.bookings = [];
-    if (!has('booking')) state.booking = null;
-    if (!has('grudges')) state.grudges = []; // T-704：T-703 までの形の保存には、約束を破られた歌手の記録がない
-    if (!has('surged')) state.surged = []; // D-079：今年の話題の印がない保存（年の始めなので空でよい）
-    if (!has('retiring')) state.retiring = []; // T-705：引退宣言のない版の保存（farewellHints はそのままで、その年の途中の宣言になる。docs/api.md 12.6）
-    if (!has('suspended')) state.suspended = []; // T-706：活動自粛のない版の保存（年の始めなので空でよい）
-    if (!has('binds')) state.binds = []; // T-707：スポンサーの縛りのない版の保存（年の始めなので空でよい。budgetPenalty に条件を落とした分が入っていても、そのまま引く＝D-065 (9)）
-    if (!has('broken')) state.broken = []; // T-707 の2回目：縛りを破って降りられたスポンサーの記録のない版の保存（年の始めなので空でよい）
-    if (!has('lastPlan')) state.lastPlan = null; // T-721：企画会議が毎年同じだった版の保存（去年の企画はないことにする。空気と3つずつは同じ関数で作る）
-    if (!has('hitCount')) state.hitCount = 0;
-    if (!has('season')) state.season = { fest: null, trend: null }; // T-734：出演交渉が年に1回だった版の保存（どちらも年の始めなので空でよい）
-    if (!has('shown')) state.shown = [];
-    // T-723：年ごとの結果に企画（theme）のない版の保存。去年の分だけは lastPlan で分かる。ほかの年はないまま（view の planHistory に出ない）
-    if (Array.isArray(state.history) && isRunShape(state.lastPlan)) {
-      for (const h of state.history) if (isRunShape(h) && h.theme === undefined && h.year === state.year - 1) h.theme = state.lastPlan.theme;
-    }
-    if (!has('air') || (isRunShape(state.air) && !Dopa.plan.isAir(state.air))) state.air = Dopa.plan.draw(state); // config にない id が入っていても作り直す
-    const spins = isRunShape(state.counts) ? state.counts.spins : null;
-    if (isRunShape(spins)) for (const k of ['booking', 'bookingRounds', 'bookingReach']) if (!Object.prototype.hasOwnProperty.call(spins, k)) spins[k] = 0; // T-716・T-734：出演交渉のスロット・回数のない版の保存
-  }
-
   // state → 保存する run（年の始めの state の写し。JSON で往復できる素のオブジェクト）。年の始めでなければ null
   save.toRun = function (state) {
     if (!isYearStart(state)) return null;
@@ -290,7 +237,7 @@
   //   (1) JSON で往復した写しを作る（循環・BigInt などで往復できなければ null。NaN・Infinity はここで null になり (3) で落ちる）
   //   (2) 年の始め（isYearStart。game・v・phase・day・done・event・finished・ending）
   //   (3) create の state のキーが全部あり、値の種類が RUN_SHAPE のとおり。singers が空でない配列。rng・seed が有限の数。year が1以上の整数。mode が config.modes の key。
-  //       money・counts・offers・cast の入れ子の形（isNestedShape。T-409、宿題 H-043）と choices の形（T-502、宿題 H-054 (2)）
+  //       counts・singers・farewells・tickets・gacha・cast・choices・air・lastPlan の入れ子の形（isNestedShape。T-409・T-502。宿題 H-043・H-054 (2)）
   //   (4) 別の写しで view と actions を呼んで例外が出ず、actions に advance がある。その写しに advance を1回 apply して例外が出ず、
   //       断られず（rejected がない）、進んだ state の view も例外が出ない。試しの写しは捨てる（返す state は (1) の写しで、rng は run のまま）
   //       T-409（宿題 H-043 (2)）で調べた：(2) を通った state は phase year なので actions はいつも [advance] で、apply も断らない
@@ -301,8 +248,6 @@
       if (!isRunShape(run)) return null;
       const state = JSON.parse(JSON.stringify(run));
       if (!isYearStart(state)) return null;
-      dropOld(state); // T-701：M6 までの形の保存だけが持つキーを捨てる（形の検査の前。中を見ない）
-      fillNew(state); // T-703：M6 までの形の保存にないキーを埋める（形の検査の前）
       for (const k of Object.keys(RUN_SHAPE)) {
         if (!Object.prototype.hasOwnProperty.call(state, k) || !isKind(state[k], RUN_SHAPE[k])) return null;
       }
@@ -311,9 +256,6 @@
       if (!Number.isInteger(state.year) || state.year < 1) return null;
       if (!Dopa.config.modes.some((m) => m.key === state.mode)) return null;
       if (!isNestedShape(state)) return null; // T-409（H-043）：入れ子の形
-      // T-617（企画書15.2a。docs/api.md 11.7「保存」）：M5 の形の保存（持ち味・顔・名物歌手の印のない歌手）は、乱数を引かずに id から埋める
-      // （trait は singers.traitOfId、face は singers.faceOf(id, genre)、star は null）。ある値は変えない。RUN_SHAPE と版 v は変えない
-      Dopa.singers.fillTraits(state.singers);
 
       const E = Dopa.engine;
       const probe = JSON.parse(JSON.stringify(state));

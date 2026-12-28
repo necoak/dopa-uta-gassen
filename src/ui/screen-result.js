@@ -1,12 +1,11 @@
 // 画面 result・ending（結果・終わりの結果カード。T-210。企画書2節「1年の流れ」・6節「終わり方」・11節、
 // docs/api.md 4節（result の actions の並び、finish のあと）・5節（nextYear・retire・toEnding・finish）・7節の result・ending。D-008・D-016・D-042）。
 // どちらも view を描き、actions() が出した操作をそのまま出すだけ（UC2）。続投・更迭・勇退の判定はエンジンの view（verdict・canRetire）を読む。
-// - result：平均視聴率と目標・届いたか、他局トップとの差、最終評価、続投の判定と次の目標、組の勝ち負け、他局、お金の使いみち、
-//   ケチ進行の記録、縛りを破って降りたスポンサー（sponsorBroken。T-713）、翌年の差し引き（前借りの分だけ。長い部分は .scroll の箱）。
+// - result：平均視聴率と目標・届いたか、他局トップとの差、最終評価、続投の判定と次の目標、組の勝ち負け、他局（長い部分は .scroll の箱）。
 //   主ボタンは actions() のとおり：続投・目標に届かず＝「次の年へ」（nextYear）、更迭＝「結果カードへ」（toEnding）。
 //   勇退を選べる年（canRetire）だけ「勇退する」（retire）を出す。取り返せない選択なので data-confirm の2回押しにし、主ボタンの上に置く（V1）。
 //   「次の年へ」を押したら、引退・デビューの知らせを作る（ui.newYearNotice。次の年の 4月1日の year の画面が出す）
-// - ending：終わり方、在任年数、最高視聴率、他局に勝った年、伝説の名演の数、ケチ進行の回数、組の勝ち負け。
+// - ending：終わり方、在任年数、最高視聴率、他局に勝った年、伝説の名演の数、組の勝ち負け。
 //   主ボタン「タイトルへ」（finish。ui.act が finished のイベントで最高記録を保存し、ui.route が title に戻す）
 // 演出（T-408。docs/backlog.md「T-408 の完了条件」、docs/api.md 9節「演出・音・振動」・8.2節）：どれも止めない飾りで、主ボタンを止めない（FX2・FX3）。
 // - result に着いたとき（yearJudged のイベントのあと、その state で1回だけ）：評価の印が押される動き（CSS の rs-stamp-in）と
@@ -113,69 +112,25 @@
 
   function line(label, value, attrs) {
     return el('li', { class: 'rs-line' + (attrs && attrs.cls ? ' ' + attrs.cls : '') }, [
-      attrs && attrs.note
-        ? el('span', { class: 'rs-line-both' }, [el('span', { class: 'rs-line-label', 'data-name': 'clip', text: label }), el('span', { class: 'rs-line-note', text: attrs.note })])
-        : el('span', { class: 'rs-line-label', 'data-name': attrs && attrs.name ? 'clip' : null, text: label }),
-      el('strong', { class: 'rs-line-value' + (attrs && attrs.valueCls ? ' ' + attrs.valueCls : ''), 'data-nowrap': true, text: value }),
+      el('span', { class: 'rs-line-label', 'data-name': attrs && attrs.name ? 'clip' : null, text: label }),
+      el('strong', { class: 'rs-line-value', 'data-nowrap': true, text: value }),
     ]);
   }
 
   function block(key, title, children) {
-    return el('section', { class: 'rs-block', 'data-block': key }, [el('h3', { 'data-nowrap': true }, [].concat(title))].concat(children));
+    return el('section', { class: 'rs-block', 'data-block': key }, [el('h3', { 'data-nowrap': true, text: title })].concat(children));
   }
 
-  // お金の使いみち（T-611）：エンジンの行（view.result.spending）を種類でまとめて数行にする。中身が2行以上の種類は、押すと内訳が開く（<details>）。
-  // 種類の分け方は行のキー（budget.lines[].key）だけで決める。知らないキーは「そのほか」
-  var SPEND = [
-    { key: 'host', label: '司会', lines: ['host'] },
-    { key: 'singer', label: '歌手', lines: ['booking', 'bookingRest', 'singer', 'farewellStage', 'bookingPenalty', 'adjust'] },
-    { key: 'stage', label: '演出', lines: ['stage'] },
-    { key: 'other', label: 'そのほか', lines: null },
-  ];
-  function spendingGroups(v, r) {
-    if (opened.year !== v.year) opened = { year: v.year, keys: {} };
-    var groups = SPEND.map(function (g) { return { key: g.key, label: g.label, lines: [] }; });
-    r.spending.forEach(function (x) {
-      var i = 0;
-      while (SPEND[i].lines && SPEND[i].lines.indexOf(x.key) < 0) i++;
-      groups[i].lines.push(x);
-    });
-    return groups.filter(function (g) { return g.lines.length; });
-  }
-  function money(x) {
-    return { name: true, valueCls: 'delta ' + (x.value < 0 ? 'down' : 'up') };
-  }
-  // 開いている内訳（種類のキー）。勇退の確かめなどの描き直しで閉じないように覚える。ほかの年・新しいゲームでは閉じて始まる
-  var opened = { year: null, keys: {} };
-  ui.onNewGame(function () {
-    opened = { year: null, keys: {} };
-  });
-  function groupLine(g) {
-    if (g.lines.length < 2) return line(g.lines[0].label, ui.fmt.delta(g.lines[0].value), money(g.lines[0]));
-    var sum = { value: Number(g.lines.reduce(function (a, x) { return a + x.value; }, 0).toFixed(Dopa.config.money.decimals)) };
-    return el('li', { class: 'rs-group', 'data-group': g.key }, [
-      el('details', { open: !!opened.keys[g.key] }, [
-        el('summary', { class: 'rs-line', onclick: function (e) { opened.keys[g.key] = !e.currentTarget.parentElement.open; } }, [
-          el('span', { class: 'rs-line-label', 'data-nowrap': true, text: g.label }),
-          el('span', { class: 'rs-more', 'data-nowrap': true, text: '内訳' }),
-          el('strong', { class: 'rs-line-value ' + money(sum).valueCls, 'data-nowrap': true, text: ui.fmt.delta(sum.value) }),
-        ]),
-        el('ul', { class: 'rs-lines' }, g.lines.map(function (x) { return line(x.label, ui.fmt.delta(x.value), money(x)); })),
-      ]),
-    ]);
-  }
-
-  // 今年の企画と、効いた分（T-726。企画書16.9）：1行目に企画の名前と大きい字、2行目に本番で全体に足された分（view.result.extraItems）と、
-  // 出演交渉の当たり（本番の歌手の view の hit）。どれも、なければその札を出さない
+  // 今年の企画と、効いた分（T-726。企画書16.9）：1行目に企画の名前と大きい字、2行目に本番で全体に足された分（view.result.extraItems）。
+  // 企画が決まっていない年は、帯を出さない
   function planBox(v) {
     var t = v.policy.theme;
-    var hits = v.singers.filter(function (s) { return !!s.hit; });
+    if (!t) return null;
     var chips = ui.showEffects(v.result.extraItems).map(function (x) { return ui.effectChip(x); });
-    if (hits.length) chips.push(el('span', { class: 'chip fx-chip', 'data-hits': String(hits.length), 'data-nowrap': true }, ['出演交渉の当たり ', el('strong', { text: hits.length + '組 +' + Math.round(hits.reduce(function (a, s) { return a + s.hit.boost; }, 0) * 10) / 10 })]));
     return el('section', { class: 'rs-plan', 'data-air': v.air.key, 'aria-label': '今年の企画' }, [
       ui.airArt(v.air.key, 'rs-plan-art'),
       el('p', { class: 'rs-plan-name' }, [el('span', { class: 'rs-plan-k', 'data-nowrap': true, text: '今年の企画' }), el('strong', { 'data-nowrap': true, text: t.name }), ui.planBig(t)]),
-      el('p', { class: 'rs-plan-fx' }, chips.length ? chips : [el('span', { class: 'rs-plan-none', text: '番組全体への上乗せはなかった' })]),
+      el('p', { class: 'rs-plan-fx scroll' }, chips.length ? chips : [el('span', { class: 'rs-plan-none', text: '番組全体への上乗せはなかった' })]),
     ]);
   }
 
@@ -183,7 +138,7 @@
   // 棒の長さは、並べた中のいちばん高い年を幅いっぱいにした割合（見せ方だけ）。いちばん高い年は金色で「最高」
   function historyBlock(v, r) {
     if (!v.planHistory.length) return null;
-    var rows = v.planHistory.concat({ year: v.year, name: v.policy.theme.name, avg: r.avgRating }).slice(-HISTORY_MAX);
+    var rows = v.planHistory.concat(v.policy.theme ? [{ year: v.year, name: v.policy.theme.name, avg: r.avgRating }] : []).slice(-HISTORY_MAX);
     var top = Math.max.apply(null, rows.map(function (x) { return x.avg; }));
     return block('history', 'これまでの企画', [
       el('ol', { class: 'rs-hist' }, rows.map(function (x) {
@@ -206,44 +161,12 @@
       ]),
       el('p', { class: 'rs-scores', 'data-nowrap': true, text: teamLabel(v, 'shu') + ' ' + r.scores.shu + '点 ／ ' + teamLabel(v, 'gin') + ' ' + r.scores.gin + '点' }),
     ]);
-    // T-712（企画書16.5）：この番組で引退した歌手（view.result.lastStage）。名前を切らないように、文は見出しに1回だけ。だれか分かるように印（顔・ジャンルの印・ランク）を付ける
-    var last = r.lastStage.length
-      ? block('lastStage', ['ラストステージ', el('span', { class: 'rs-last-note', text: 'この番組を最後に引退' })], [
-        el('ul', { class: 'rs-last' }, r.lastStage.map(function (id) {
-          var s = v.singers.filter(function (x) { return x.id === id; })[0];
-          return el('li', { 'data-last-stage': id }, [ui.singerTag(s, { narrow: true }), el('strong', { class: 'rs-last-name', 'data-name': 'clip', 'data-sname': id, text: s.name })]);
-        })),
-      ])
-      : null;
     var rivals = block('rivals', '他局の平均視聴率', [
       el('ul', { class: 'rs-lines' }, [line('自局', ui.fmt.rating(r.avgRating), { cls: 'is-us' })].concat(r.rivals.map(function (x) {
         return line(x.name, ui.fmt.rating(x.avg), { name: true, cls: x.avg === r.rivalTop ? 'is-top' : null });
       }))),
     ]);
-    var money = block('spending', 'お金の使いみち', [
-      el('ul', { class: 'rs-lines' }, spendingGroups(v, r).map(groupLine).concat([line('年末の予算の残り', ui.fmt.money(r.leftAtEnd), { cls: 'is-total', valueCls: r.leftAtEnd < 0 ? 'neg' : null })])),
-    ]);
-    var cuts = r.cuts.length
-      ? block('cuts', 'ケチ進行でやったこと', [
-        el('ul', { class: 'rs-cuts' }, r.cuts.map(function (c) {
-          return el('li', { text: c });
-        })),
-      ])
-      : null;
-    // T-713（企画書15.6）：約束を破られて降りた社と、減った協賛。いなければ出さない
-    var sponsors = r.sponsorBroken.length
-      ? block('sponsors', '約束を破って降りたスポンサー', [
-        el('ul', { class: 'rs-lines' }, r.sponsorBroken.map(function (x) {
-          return line(x.name, ui.fmt.delta(-x.amount), { name: true, valueCls: 'delta down', note: x.text });
-        })),
-      ])
-      : null;
-    var penalty = block('penalty', '翌年の差し引き', [
-      el('ul', { class: 'rs-lines' }, [
-        line('前借りの分（翌年の予算会議で引く）', r.nextBudgetPenalty > 0 ? ui.fmt.money(r.nextBudgetPenalty) : 'なし', { valueCls: r.nextBudgetPenalty > 0 ? 'neg' : null }),
-      ]),
-    ]);
-    return el('div', { class: 'rs-detail scroll', 'aria-label': '結果の記録' }, [historyBlock(v, r), last, teams, rivals, money, cuts, sponsors, penalty]);
+    return el('div', { class: 'rs-detail scroll', 'aria-label': '結果の記録' }, [historyBlock(v, r), teams, rivals]);
   }
 
   function retireButton(action) {
@@ -289,6 +212,16 @@
     });
   }
 
+  // 引き直し券：目標に届いてふえた年だけ、ふえた枚数と、ふえたあとの枚数（「引き直し券 +1 → 12枚」。T-819）。続投の行の右端（行を足さない）。
+  // 届かなかった年はふえないので出ない。更迭の年は使い道がないので出さない（D-127）
+  function ticketBox(r) {
+    var t = r.tickets;
+    return t.gained && r.verdict !== 'fired' ? el('span', { class: 'rs-tickets', 'data-gained': String(t.gained) }, [
+      el('span', { 'data-nowrap': true, text: '引き直し券 ' }),
+      el('strong', { 'data-nowrap': true, text: '+' + t.gained + ' → ' + t.now + '枚' }),
+    ]) : null;
+  }
+
   function renderResult(root) {
     var v = view();
     var r = v.result;
@@ -321,6 +254,7 @@
       el('p', { class: 'rs-verdict-row' }, [
         el('strong', { class: 'rs-verdict-label', 'data-nowrap': true, text: r.verdictLabel }),
         r.verdictNote ? el('span', { class: 'chip rs-verdict-note', 'data-nowrap': true, text: r.verdictNote }) : null,
+        ticketBox(r),
       ]),
       r.verdict !== 'fired' ? el('p', { class: 'rs-next', 'data-nowrap': true, text: '次の目標 視聴率 ' + ui.fmt.rating(r.nextTarget) }) : null,
       retire ? el('p', { class: 'rs-retire-note' }, ui.phrases('勇退を選べる年。勇退すると、ここで任期を終える')) : null,
@@ -396,7 +330,6 @@
             stat('best', '最高視聴率', ui.fmt.rating(e.bestRating), !!(news && news.rating)),
             stat('rivalWins', '他局に勝った年', e.rivalWins + '年'),
             stat('legend', '伝説の名演', e.legendCount + '回'),
-            stat('cut', 'ケチ進行', e.cutCount + '回'),
           ]),
           el('div', { class: 'ed-teams' }, [
             el('span', { class: 'ed-stat-label', 'data-nowrap': true, text: '組の勝ち負け' }),
@@ -422,42 +355,31 @@
 
   // ---- 見本（UC5：決まったシードと決まった操作で作る） ----
 
-  // 結果の画面で、view.result が cond を満たす最初のシード（seed から PRESET_TRIES 個）。ほかの操作は見本の決まった進め方（ui.drive。pick は途中の決まった操作）
-  function resultWhere(cond, pick) {
+  // 結果の画面で、view.result が cond を満たす最初のシード（seed から PRESET_TRIES 個）。ほかの操作は見本の決まった進め方（ui.drive）
+  function resultWhere(cond) {
     return function (seed) {
       return ui.findSeed(seed, PRESET_TRIES, function (v, s) {
         return s.phase === 'result' && cond(v.result);
-      }, pick) !== null;
+      }) !== null;
     };
   }
 
   ui.defineScreen('result', {
     render: renderResult,
     leave: leaveFx,
-    // （なし）＝続投（ラストステージの歌手はいない。いる年は見本 last）
+    // （なし）＝続投
     open: function (seed) {
-      if (!resultWhere(function (r) { return r.verdict === 'continue' && !r.lastStage.length; })(seed)) throw new Error('続投の結果に着きません（seed ' + seed + '）');
+      if (!resultWhere(function (r) { return r.verdict === 'continue'; })(seed)) throw new Error('続投の結果に着きません（seed ' + seed + '）');
     },
     presets: {
       // 目標に届かず（あと1年）
       warned: resultWhere(function (r) { return r.verdict === 'warned'; }),
       // 更迭
       fired: resultWhere(function (r) { return r.verdict === 'fired'; }),
-      // 勇退を選べる（主ボタン「次の年へ」の上に「勇退する」。記録の文字がいちばん多い）
+      // 引き直し券がふえた年
+      ticket: resultWhere(function (r) { return r.tickets.gained > 0; }),
+      // 勇退を選べる（主ボタン「次の年へ」の上に「勇退する」）
       retire: resultWhere(function (r) { return r.canRetire; }),
-      // お金の使いみちの「歌手」の内訳を開いた形（T-611）
-      spending: function (seed) {
-        ui.newGame(seed);
-        if (!ui.drive(ui.at('result', 1))) return false;
-        opened = { year: 1, keys: { singer: true } };
-        return true;
-      },
-      // ラストステージの歌手がいた年（T-712）：1つだけの、続投の年（更迭の年でもよいと、見本 fired と同じ年になる。回455-1）
-      last: resultWhere(function (r) { return r.verdict === 'continue' && r.lastStage.length === 1; }),
-      // 前借りをして、翌年の予算会議で引く額（nextBudgetPenalty）が0でない（T-306。宿題 H-040 の (4)。T-713：スポンサーの条件の分がなくなり、
-      // 前借りの年だけになった）。引かれる翌年がある年＝更迭でない年に限り、お金の残らない決まった操作（ui.spendPick）で進める
-      // （回455-1：AI の進め方では前借りがほとんど起きず、シードを64個探して更迭の年に着いていた）
-      penalty: resultWhere(function (r) { return r.verdict !== 'fired' && r.nextBudgetPenalty > 0; }, ui.spendPick),
     },
   });
 

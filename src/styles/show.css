@@ -1,8 +1,7 @@
-/* 画面 order・show（曲順の発表・本番。T-209）。どちらも1画面（高さ560でも）に収め、組の一覧だけを .scroll の箱で縦に送る（UC4）。
-   組の色は cast.css・incident.css と同じ（朱組 #c45a48、銀組 #6b7f96）。 */
+/* 画面 show（本番。T-209）。1画面（高さ560でも）に収め、組の一覧だけを .scroll の箱で縦に送る（UC4）。
+   組の色：朱組 #c45a48、銀組 #6b7f96。 */
 
-/* 位置の札（T-711。企画書16.2）：曲順・本番の行の左。声がけの枠の名前（config.booking.slots[].short）。
-   .kept：約束した歌手がその枠どおりにいる（緑の地。#1d6b43 と #ffffff は 6.5:1。前の「声」は高い画面だけ） */
+/* トリ・大トリの札（一覧の行の左） */
 .pos-chip {
   flex: none;
   box-sizing: border-box;
@@ -18,883 +17,39 @@
   text-align: center;
   white-space: nowrap;
 }
-.pos-chip.kept {
-  border-color: #1d6b43;
-  background: #1d6b43;
-  color: #ffffff;
-}
-/* イベント枠の効き目が出ている歌手の印（featureFit）。★企画の札と同じ色 */
-.fit-chip {
-  flex: none;
-  height: 18px;
-  padding: 0 4px;
-  border-radius: 4px;
-  background: #1d4f8a;
-  color: #ffffff;
-  font-size: var(--fs-min);
-  font-weight: 700;
-  line-height: 18px;
-  white-space: nowrap;
-}
-
-/* ---- order（曲順の発表） ---- */
-/* 今年の流行りの1行（イベント枠で効く。T-738）。低い画面では、8組を送らずに見せるため出さない */
-.od-trend {
-  flex: none;
-  margin: 0;
-  color: var(--ink-weak);
-  font-size: var(--fs-min);
-  line-height: 18px;
-}
-.od-trend strong {
-  color: var(--ink);
-}
-@media (max-height: 619px) {
-  .od-trend {
-    display: none;
-  }
-}
-/* 急な話の時刻は見出しの上の行に出す（1行増やすと8組が入らない。H-066）。色はグラフの急な話の印と同じ */
-.od-guest {
-  margin-left: 6px;
-  padding: 0 6px;
-  border-radius: 99px;
-  background: #a0569c;
-  color: #ffffff;
-  font-size: var(--fs-min);
-  line-height: 18px;
-  font-weight: 700;
-}
-/* 幅320：題と急な話の札と残りを1段に入れる（T-611。上の段は今年の方針） */
-@media (max-width: 339px) {
-  .order .ev-title h2 {
-    font-size: 20px;
-    line-height: 29px;
-  }
-  .od-guest {
-    margin-left: 4px;
-    padding: 0 4px;
-  }
-}
-/* T-711：左が得（見込み・今年の話題の上乗せ）、右が払うもの。どの中身でも高さは同じ（入れ替えても行が動かない） */
-.od-deal {
-  flex: none;
-  display: grid;
-  grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
-  grid-template-rows: auto minmax(0, 1fr);
-  gap: 2px 8px;
-  box-sizing: border-box;
-  height: 100px;
-  padding: 4px 8px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  font-size: var(--fs-label);
-  line-height: 1.2;
-}
-.od-deal p {
-  margin: 0;
-}
-.od-now {
-  grid-column: 1 / -1;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-.od-sum-label {
-  flex: none;
-}
-.od-sum-label,
-.od-hint,
-.od-count,
-.od-keep-sub {
-  font-size: var(--fs-min);
-  color: var(--ink-weak);
-}
-.od-count {
-  margin-left: auto;
-}
-.chip.od-outlook {
-  font-size: var(--fs-label);
-  font-weight: 700;
-}
-.chip.od-outlook.outlook-high {
-  background: #dff1e7;
-  color: var(--win);
-}
-.chip.od-outlook.outlook-low {
-  background: #f7e6e6;
-  color: var(--lose);
-}
-.od-gain,
-.od-pay {
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: 1px;
-  min-width: 0;
-  padding: 2px 8px;
-  border-radius: 8px;
-  background: var(--bg);
-}
-.od-gain-head {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  font-size: var(--fs-min);
-}
-.od-gain strong {
-  color: #b5420a;
-  font-size: var(--fs-label);
-  font-variant-numeric: tabular-nums;
-}
-.od-gain .big strong {
-  font-size: 18px;
-  line-height: 1.1;
-}
-.od-gain-who,
-.od-gain-other,
-.od-go-who,
-.od-mood {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: var(--fs-min);
-}
-.od-gain-other,
-.od-gain-from {
-  color: var(--ink-weak);
-}
-.od-gain-from {
-  font-size: var(--fs-min);
-  white-space: nowrap;
-}
-.od-gain .neg strong {
-  color: var(--lose);
-}
-.od-pay-item {
-  white-space: nowrap;
-}
-.od-pay-item strong {
-  font-variant-numeric: tabular-nums;
-}
-.od-gain-push {
-  display: flex;
-  font-weight: 700;
-}
-.od-push-name {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.od-gain-push > :last-child {
-  flex: none;
-}
-/* 「○○が大トリ」が1行に入らないとき：「大トリは○○」の並び（「が」は見た目だけ消す） */
-.od-push-name.cut {
-  order: 1;
-}
-.od-push-name.cut > .od-push-ga {
-  position: absolute;
-  clip-path: inset(50%);
-}
-.od-push-name.cut + span::after {
-  content: 'は';
-}
-/* ラストステージは「視聴率」の字を省く（「ラスト ＋8.0pt」） */
-.od-gain-head > .sg-fate + .od-gain-value .od-gain-unit:not(.more) {
-  display: none;
-}
-.od-deal.pay .od-pay {
-  background: #fdf3f3;
-}
-.od-cost,
-.od-mood,
-.od-left-after.neg,
-.od-cut {
-  color: var(--lose);
-}
-.od-mood {
-  font-weight: 700;
-}
-.od-cut {
-  font-size: var(--fs-min);
-  font-weight: 700;
-}
-.od-pay > .od-more {
-  font-size: var(--fs-min);
-}
-.od-warn {
-  display: none;
-}
-/* 話題の歌手を1回で入れ替えるボタン */
-.od-deal[data-deal="go"] .od-pay {
-  padding: 0;
-  background: none;
-}
-.od-gos {
-  display: flex;
-  gap: 4px;
-}
-.screen button.od-go {
-  flex: 1 1 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  min-width: 0;
-  height: var(--tap-min);
-  padding: 0 2px;
-  border: 1px solid #b5420a;
-  border-radius: 10px;
-  background: #fff6f0;
-  color: #b5420a;
-  line-height: 1.2;
-}
-.od-go-to {
-  font-size: var(--fs-label);
-  font-weight: 700;
-}
-.od-go-plus {
-  font-size: var(--fs-min);
-}
-.od-go-dot {
-  margin: 0 -3px;
-}
-/* 調整があるときの主ボタンの行 */
-.screen .od-actions .od-restore {
-  flex: none;
-  padding: 4px 10px;
-  font-size: var(--fs-label);
-}
-.screen .od-actions .od-decide {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  height: var(--tap-min);
-  padding: 0 6px;
-  line-height: 1.2;
-}
-.od-decide-cost {
-  font-size: var(--fs-min);
-  font-weight: 400;
-}
-/* T-712：打診で呼んだラストステージの歌手が大トリに立っている（はじめから調整がある） */
-.od-gain-head .sg-fate {
-  flex: none;
-}
-.od-because {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  letter-spacing: -0.04em;
-  margin-left: auto;
-  font-size: var(--fs-min);
-  font-weight: 700;
-  color: #6b4a07;
-}
-.od-restore-name,
-.od-go-name {
-  min-width: 0;
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.screen .od-actions .od-restore {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  max-width: 56%;
-  line-height: 1.2;
-}
-.od-restore-to {
-  display: flex;
-  max-width: 100%;
-  font-size: var(--fs-min);
-  font-weight: 700;
-  color: #1d6b43;
-}
-/* 払うものの右に、入れ替えのボタンを1つだけ出す形 */
-.od-pay.with-go {
-  flex-direction: row;
-  align-items: center;
-  justify-content: space-between;
-  gap: 4px;
-  padding-right: 4px;
-}
-.od-pay-lines {
-  display: flex;
-  flex-direction: column;
-  flex: 1 1 0;
-  min-width: 0;
-}
-.screen .with-go button.od-go {
-  flex: none;
-  max-width: 80px;
-  letter-spacing: -0.04em;
-  height: auto;
-  min-height: var(--tap-min);
-  line-height: 14px;
-}
-.show-order:not(.asking) .with-go .od-more {
-  display: none;
-}
-@media (max-width: 379px) {
-  .order:not(.rows-narrow) .od-deal[data-ask] {
-    grid-template-columns: minmax(0, 4fr) minmax(0, 7fr);
-  }
-  [data-ask] .od-gain-head .sg-fate {
-    padding: 0 2px;
-  }
-  [data-ask] .od-gain-head strong {
-    letter-spacing: -0.06em;
-  }
-  .od-because-more {
-    display: none;
-  }
-}
-.with-go .od-go-name,
-.with-go .od-go-to,
-.od-go-cost {
-  font-size: var(--fs-min);
-}
-/* 狭いので「→ケチ進行」は、確かめのあいだ（ボタンを引っこめる）に出す。残りの赤い字と主ボタンの調整費は出ている */
-.show-order:not(.asking) .with-go .od-cut,
-.show-order.asking .with-go .od-go {
-  display: none;
-}
-/* 1回目を押したあと（確かめのあいだ） */
-.show-order.asking .od-deal {
-  border-color: var(--lose);
-  box-shadow: inset 0 0 0 1px var(--lose);
-  background: #fdf3f3;
-}
-.screen.show-order.asking .od-decide {
-  border-color: var(--lose);
-  background: var(--lose);
-}
-
-.od-list {
-  list-style: none;
-  margin: 0;
-  padding: 0 2px 0 0;
-  position: relative;
-  border-top: 1px solid var(--line);
-  border-bottom: 1px solid var(--line);
-}
-.od-row {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  padding: 1px 0 1px 4px;
-  border-bottom: 1px dashed var(--line);
-  border-left: 4px solid transparent;
-}
-.od-row.team-shu {
-  border-left-color: #c45a48;
-}
-.od-row.team-gin {
-  border-left-color: #6b7f96;
-}
-.od-row.is-tori,
-.od-row.is-ootori {
-  background: #fdf6e6;
-}
-.od-row.moved {
-  background: #e8f0fa;
-}
-.od-row.hot {
-  background: #ffe9db;
-}
-.od-row .stag > .sg-fate {
-  padding: 0 4px;
-}
-.od-row.last {
-  background: #f6e9c6;
-}
-/* 約束の枠から動いた歌手（機嫌が下がる）。直前に動かした印より先に見せる */
-.od-row.away {
-  background: #fbe9e9;
-}
-/* 左の列は 位置の名前／組の1字と時刻 */
-.od-left {
-  flex: none;
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: 2px;
-  width: 58px;
-}
-.od-when {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 3px;
-}
-.chip.od-team {
-  flex: none;
-  padding: 0 3px;
-  font-size: var(--fs-min);
-  line-height: 17px;
-}
-.od-time {
-  font-size: var(--fs-label);
-  font-variant-numeric: tabular-nums;
-  color: var(--ink-weak);
-  white-space: nowrap;
-}
-.od-main {
-  flex: 1 1 auto;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  line-height: 1.2;
-}
-/* 名前と印の欄は1つのボタン（押すとくわしく見るシート）。見た目は欄のまま（枠なし）、名前の右の小さな「i」が目印 */
-.screen button.od-who {
-  align-self: stretch;
-  justify-content: center;
-  align-items: stretch;
-  gap: 2px;
-  min-height: var(--tap-min);
-  padding: 0;
-  border: none;
-  background: transparent;
-  text-align: left;
-  white-space: normal;
-}
-.od-name-line {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  min-width: 0;
-}
-.od-name {
-  min-width: 0;
-  font-size: var(--fs-body);
-  font-weight: 700;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.od-name-line .od-i {
-  flex: none;
-  width: 20px;
-  height: 20px;
-  margin-left: auto;
-  border-width: 2px;
-  font-size: 13px;
-}
-/* 出演交渉の当たり（T-718）：名前の右。名前を切らないように、入らなければ「たり」、それでも足りなければ「i」を省く */
-.od-name-line.short .hit-wide,
-.od-name-line.no-i .od-i,
-.od-name-line.bare .hit-num {
-  display: none;
-}
-.od-name-line.dense .od-name {
-  font-size: var(--fs-min);
-  letter-spacing: -0.12em;
-}
-.od-name-line.short .sg-hit {
-  padding: 0 3px;
-  letter-spacing: -0.03em;
-}
-.od-tag-line {
-  display: flex;
-  min-width: 0;
-}
-.od-tag-line .stag {
-  flex: 1 1 auto;
-  flex-wrap: wrap;
-  row-gap: 2px;
-}
-/* 今年の話題の上乗せの数：「話題」の札の中の白い所（札と数字が別の行に分かれない） */
-.sg-surged > .od-boost,
-.sg-fate > .od-boost {
-  display: inline-block;
-  height: 14px;
-  margin: 2px -2px 2px 4px;
-  padding: 0 2px;
-  border-radius: 2px;
-  background: #ffffff;
-  color: #b5420a;
-  line-height: 14px;
-  vertical-align: top;
-}
-.sg-fate > .od-boost {
-  margin-top: 1px;
-  color: #33291a;
-}
-/* 高い画面の印の付いた行も、印は1行だけ（行の高さをそろえる）。持ち味・★企画をうしろに並べ、入らなければ省く（くわしく見るシートにある）。
-   大事な札が2つ以上の行（.busy）と、1行に入りきらない幅320は、2行に折ってよい */
-.order .marked .stag > .sg-trait,
-.order .marked .stag > .sg-theme {
-  order: 1;
-}
-@media (min-width: 340px) {
-  .order .marked:not(.busy) .od-tag-line .stag {
-    height: 24px;
-    row-gap: 24px;
-    overflow: hidden;
-  }
-}
-.stag > .fit-chip {
-  background: #1d4f8a;
-  color: #ffffff;
-}
-/* 効き目が出ているイベント枠の歌手は「★企画」の代わりに「★流行り」 */
-.od-row.fits .sg-theme {
-  display: none;
-}
-/* 高い画面で8組が入らないとき（screen-show.js が付ける）：印は1行だけ。動いた印・話題・効き目を持ち味より先に並べる。
-   折れた2行目は行の高さ（24px）より下へ送る（顔のない低い1行目でも、2行目の札の端がのぞかない） */
-.order.tight .od-tag-line .stag {
-  height: 24px;
-  row-gap: 24px;
-  overflow: hidden;
-}
-.order.tight .stag > .sg-trait,
-.order.tight .stag > .sg-theme {
-  order: 1;
-}
-/* 約束の枠の札：動いた歌手だけに出る。前の「声」を「約束」に替え、赤にする（.od-row の中だけ） */
-.od-row .sg-booked,
-.sh-row .sg-booked {
-  border-color: var(--lose);
-  color: var(--lose);
-}
-.od-row .sg-booked::before {
-  content: '約束';
-  background: var(--lose);
-}
-.chip.od-team.team-shu,
 .sh-team.team-shu {
   color: #8a2b1b;
 }
-.chip.od-team.team-shu {
-  background: #f8e1dc;
-}
-.chip.od-team.team-gin,
 .sh-team.team-gin {
   color: #34465c;
-}
-.chip.od-team.team-gin {
-  background: #e3e8ef;
-}
-.screen button.od-move {
-  flex: none;
-  padding: 0;
-  width: var(--tap-min);
-  font-size: var(--fs-label);
-  color: var(--accent);
-}
-.od-move + .od-move {
-  margin-left: -1px;
-}
-.screen button.od-move:disabled {
-  color: var(--line);
-}
-/* T-605 の直し（回317-1）：高さの小さい画面（screen-show.js が .rows-narrow を付ける）では、行の印を狭い形にし、行の高さを
-   ▲▼のボタン（44px）まで詰める（名前の行 20px ＋ 印の行 24px）。8組を送らずに全部見せる。
-   T-711：箱は左の列に見込みと得、右の列に払うもの（または入れ替えのボタン）で、中身は 44px */
-.order.rows-narrow .od-row {
-  padding-top: 0;
-  padding-bottom: 0;
-}
-.order.rows-narrow button.od-who {
-  gap: 0;
-}
-.order.rows-narrow .od-name-line {
-  height: 20px;
-}
-/* 印の行は1行（24px）だけ。入らない札は次の行に折れて見えなくなるので、大事な札から並べる */
-.order.rows-narrow .od-tag-line .stag {
-  height: 24px;
-  row-gap: 24px;
-  overflow: hidden;
-}
-.order.rows-narrow .busy .stag > :not(.sface):not(.sg-booked):not(.sg-surged):not(.sg-fate):not(.fit-chip),
-.order.tight .busy .stag > :not(.sface):not(.sg-booked):not(.sg-surged):not(.sg-fate):not(.fit-chip) {
-  order: 1;
-}
-/* 大事な札が3つそろう行（約束の枠・ラスト・★流行りなど）は、ジャンルとランクの次に譲る前に、札どうしを詰めて1行に入れる（T-713） */
-.order.rows-narrow .full .stag,
-.order.tight .full .stag {
-  gap: 24px 2px;
-}
-.order.rows-narrow .full .stag > .sg-booked,
-.order.tight .full .stag > .sg-booked,
-.order.rows-narrow .full .stag > .sg-surged,
-.order.tight .full .stag > .sg-surged,
-.order.rows-narrow .full .stag > .sg-fate,
-.order.tight .full .stag > .sg-fate {
-  padding: 0 2px;
-}
-.order.rows-narrow .full .sg-booked::before,
-.order.tight .full .sg-booked::before {
-  display: none;
-}
-/* 大事な札が2つ以上で1行だけのときは、上乗せの数を省く（「話題」の札ごと落とさない） */
-.order.rows-narrow .busy .od-boost,
-.order.tight .busy .od-boost {
-  display: none;
-}
-/* 低い画面の箱（中身 44px）：左は3行（見込み／話題と上乗せの数／だれの話題か）、右は払うもの3行か入れ替えのボタン */
-.order.rows-narrow .od-deal {
-  grid-template-columns: auto minmax(0, 1fr);
-  grid-template-rows: 15px 29px;
-  gap: 0 8px;
-  height: 54px;
-  padding: 4px 8px;
-}
-.order.rows-narrow .od-now {
-  grid-column: 1;
-}
-.order.rows-narrow .od-outlook {
-  padding: 0 6px;
-  font-size: var(--fs-min);
-  line-height: 15px;
-}
-.order.rows-narrow .od-gain {
-  grid-column: 1;
-  justify-content: flex-end;
-  gap: 0;
-  padding: 0;
-  background: none;
-  line-height: 14px;
-}
-.order.rows-narrow .od-gain-head {
-  height: 15px;
-  line-height: 15px;
-}
-.order.rows-narrow .od-gain-head .sg-fate,
-.order.rows-narrow .od-gain-head .sg-surged {
-  height: 14px;
-  padding: 0 3px;
-  line-height: 14px;
-}
-.order.rows-narrow .od-gain-head strong {
-  font-size: var(--fs-label);
-  line-height: 15px;
-}
-.order.rows-narrow .od-pay {
-  padding: 1px 6px;
-  grid-column: 2;
-  grid-row: 1 / 3;
-  font-size: var(--fs-min);
-  line-height: 14px;
-  gap: 0;
-}
-.order.rows-narrow .od-more {
-  display: none;
-}
-/* 入れ替えを勧めるあいだは、ボタンの場所を先に取る（長い名前はうしろを省く） */
-.order.rows-narrow .od-deal[data-deal="go"] .od-now,
-.order.rows-narrow .od-deal[data-deal="go"] .od-gain {
-  max-width: 130px;
-}
-.order.rows-narrow .od-deal[data-deal="go"] .od-gain-who {
-  font-weight: 700;
-}
-/* 払うものの場所（「残り …→ケチ進行」が1行に入る幅）を先に取る（いちばん長い名前では、うしろの「の時間」から省く） */
-.order.rows-narrow .od-deal[data-deal="pay"] .od-gain {
-  max-width: 145px;
-}
-.order.rows-narrow .od-deal[data-push][data-ask] .od-gain {
-  max-width: 122px;
-}
-.order.rows-narrow.asking .od-now,
-.order.rows-narrow.asking .od-gain {
-  display: none;
-}
-.order.rows-narrow.asking .od-warn {
-  display: block;
-  grid-column: 1;
-  grid-row: 1 / 3;
-  align-self: center;
-  width: 122px;
-  font-size: var(--fs-min);
-  font-weight: 700;
-  line-height: 14px;
-  color: var(--lose);
 }
 @media (max-width: 379px) {
   .sh-next-time {
     display: none;
   }
-}
-/* 幅320：入れ替えのボタンの「さらに」と、箱の余白を省く */
-@media (max-width: 380px) {
-  .od-gain {
-    padding: 2px 4px;
-  }
-  /* 「上乗せ 増えない」「さらに ＋4.0pt」の前半を省く */
-  .order:not(.rows-narrow) .od-gain[data-diff] .od-gain-unit {
-    display: none;
-  }
-  .order:not(.rows-narrow) .od-go-plus {
-    letter-spacing: -0.05em;
-  }
-  /* 約束・話題・★流行りの3つがそろう行は、印を1行にすると入らない */
-  .order .full .fit-word {
-    display: none;
-  }
-  .od-gain .big strong {
-    font-size: 16px;
-  }
-}
-@media (max-width: 339px) {
-  .od-wide {
-    display: none;
-  }
-  .order.rows-narrow .od-deal {
-    gap: 0 6px;
-    padding: 4px 6px;
-  }
-  .order.rows-narrow .od-pay {
-    padding: 1px 3px;
-  }
-  /* 印を1行にする画面では、上乗せの数の場所がない（「話題」の札は残す） */
-  .order.rows-narrow .od-boost,
-  .order.tight .od-boost {
-    display: none;
-  }
-  .order:not(.rows-narrow) .od-deal {
-    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
-  }
-  .order:not(.rows-narrow) .od-gain-unit {
-    display: none;
-  }
-  /* ボタンに「＋4.0pt・調整費」が入るように、左の幅を詰める */
-  .order.rows-narrow .od-deal[data-deal="go"] .od-now,
-  .order.rows-narrow .od-deal[data-deal="go"] .od-gain {
-    max-width: 100px;
-  }
-  .order.rows-narrow .od-deal[data-deal="pay"] .od-gain {
-    max-width: 118px;
-  }
-  .order.rows-narrow .od-deal[data-push][data-ask] .od-now,
-  .order.rows-narrow .od-deal[data-push][data-ask] .od-gain {
-    max-width: 106px;
-  }
-  .order.rows-narrow .od-deal[data-push][data-ask] {
-    gap: 0 4px;
-    padding: 4px 5px;
-  }
-  .od-gain-push {
-    letter-spacing: -0.07em;
-  }
-  .order.rows-narrow .od-deal[data-push] .od-now {
-    gap: 3px;
-    letter-spacing: -0.05em;
-    white-space: nowrap;
-  }
-  .screen .with-go button.od-go {
-    max-width: 76px;
-  }
-  .order.rows-narrow .od-pay.with-go {
-    gap: 2px;
-    padding: 0 1px 0 3px;
-  }
-  .order.rows-narrow .od-deal[data-deal="go"] .od-now {
-    gap: 3px;
-    white-space: nowrap;
-  }
-  .order.rows-narrow .od-deal[data-deal="go"] .od-outlook {
-    padding: 0 4px;
-  }
-  .order.rows-narrow .od-gain-unit:not(.more) {
-    display: none;
-  }
-  .screen button.od-go {
-    padding: 0;
-  }
-  .od-gos {
-    gap: 2px;
-  }
-  .order.rows-narrow .od-deal[data-deal="go"] .od-pay {
-    padding: 0;
-  }
-  .sh-row .sg-surged,
-  .sh-row .sg-fate,
-  .sh-row .fit-chip {
-    padding: 0 2px;
-  }
   .show .sh-now-intro {
     gap: 3px;
   }
-  .show .sh-extras .hot {
-    padding: 1px 4px;
-    letter-spacing: -0.02em;
+  .show .chip.sh-now-team {
+    padding: 0 4px;
+  }
+  .show .sh-now-genre {
+    letter-spacing: -0.04em;
+  }
+}
+@media (max-width: 339px) {
+  .sh-wide {
+    display: none;
   }
   .sh-now-kicker {
     letter-spacing: -0.03em;
   }
-  .od-cut {
-    margin-left: -2px;
-    letter-spacing: -0.04em;
+  /* 珍しさの印のぶん広がっても、トリの札を同じ行に置く（長い大トリは次の行） */
+  .show .sh-next {
+    column-gap: 3px;
   }
-  /* 名前を切らない：「i」は印の行の右端へ（印のうしろに札のある行では省く。欄のどこを押してもシートは開く） */
-  .screen button.od-who {
-    position: relative;
-  }
-  .od-name-line .od-i {
-    position: absolute;
-    right: 0;
-    bottom: 3px;
-    width: 18px;
-    height: 18px;
-    font-size: 12px;
-  }
-  .od-row.marked .od-i {
-    display: none;
-  }
-  .od-row .sg-booked {
-    padding-right: 2px;
-  }
-  .od-row .sg-booked::before {
-    content: '約';
-    margin-right: 2px;
-    padding: 0 1px;
-  }
-  .order.rows-narrow .away .stag > .sg-rank,
-  .order.tight .away .stag > .sg-rank {
-    order: 1;
-  }
-  /* 大事な札が2つ以上の行：札を短くして1行に入れる（3つそろう行では「約」も省く。行と札の赤で分かる） */
-  .order .busy .stag {
+  .show .sh-next .stag {
     gap: 2px;
-  }
-  .order .busy .stag > .sg-surged {
-    padding: 0 2px;
-  }
-  .order .busy .sg-booked::before {
-    margin-right: 1px;
-    padding: 0;
-  }
-  .order .full .sg-booked::before {
-    display: none;
-  }
-  .order .full .stag > .sg-booked {
-    padding-left: 2px;
-  }
-  .order .busy .stag > .sg-fate {
-    padding: 0 1px;
-  }
-  .order .busy .fit-word {
-    display: none;
-  }
-  .order .stag > .fit-chip {
-    padding: 0 1px;
-    letter-spacing: -0.08em;
-  }
-  .order .last.busy .sg-booked::before,
-  .order .last.full .stag > .sface {
-    display: none;
   }
 }
 
@@ -989,58 +144,6 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.sh-now-fit {
-  margin-left: 2px;
-  color: #a9d3ff;
-  font-weight: 700;
-}
-/* T-712：ラストステージ。上からの明かりと金の縁（静止画でも分かる見た目。動きなし） */
-.sh-now.is-last:not(.grade-legend) {
-  background: linear-gradient(180deg, #4a3a12, #1f2a38 70%);
-  box-shadow: inset 0 0 0 1px #d9b24c;
-}
-.sh-last-light {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background: radial-gradient(ellipse 45% 90% at 32% 0%, rgba(255, 236, 170, 0.35), transparent 75%);
-}
-.sh-now.is-last .sh-now-body,
-.sh-now.is-last .sh-grade-box {
-  position: relative;
-}
-.sh-now-intro.both .sh-pt {
-  display: none;
-}
-/* 札の1行目：イベント枠の「★流行り」と並ぶときは「★ラスト」。幅の狭い画面では、位置の名前と並ぶときも短くし、「★流行り」と並べば
-   「組目」も省く。数の行は、狭い画面ではランクを省く（一覧の行にある） */
-.sh-now-kicker.both .sh-now-last .od-wide {
-  display: none;
-}
-@media (max-width: 379px) {
-  .sh-now-kicker.named .sh-now-last .od-wide,
-  .sh-now-kicker.hit .sh-now-unit,
-  .sh-now.is-last .sh-now-intro .sg-rank,
-  .sh-now-intro.both .sg-rank,
-  .sh-now-intro.three .sh-now-team {
-    display: none;
-  }
-}
-@media (max-width: 339px) {
-  .sh-now-intro.both > [data-effect] {
-    padding: 0 1px;
-    letter-spacing: -0.04em;
-  }
-  .sh-now-intro.both .sg-genre,
-  .sh-now-intro .hit-wide {
-    display: none;
-  }
-}
-.sh-now-last {
-  margin-left: 6px;
-  color: #ffe08a;
-  font-weight: 700;
-}
 .sh-next {
   display: flex;
   flex-wrap: wrap; /* T-605：印を足したぶん、狭い幅ではトリ・大トリの札を次の行に送る */
@@ -1062,6 +165,24 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* 運のある能力の当たり外れ（次の組の1行と同じ高さ） */
+.sh-now p.sh-luck {
+  color: #ffe08a;
+  font-size: var(--fs-min);
+  font-weight: 700;
+  height: 23px;
+  line-height: 23px;
+}
+.sh-now p.sh-luck.miss {
+  color: #ffb9b0;
+}
+.sh-luck strong {
+  margin-right: 5px;
+}
+.sh-luck-num {
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+}
 .chip.sh-next-tori {
   flex: none;
 }
@@ -1073,14 +194,12 @@
   }
 }
 /* 高い画面では名前を切らない（入らなければ、トリ・大トリの札が次の行へ） */
-@media (min-height: 700px) {
-  .sh-next {
-    column-gap: 4px;
-  }
-  .sh-next-name {
-    flex: 1 0 auto;
-    max-width: 100%;
-  }
+:where(.h-ge-700) .sh-next {
+  column-gap: 4px;
+}
+:where(.h-ge-700) .sh-next-name {
+  flex: 1 0 auto;
+  max-width: 100%;
 }
 .sh-grade-box {
   flex: none;
@@ -1372,8 +491,7 @@
 .sh-row:not(.sung) .sh-row-name {
   color: var(--ink-weak);
 }
-/* T-711：左の列は位置の名前（緑は約束の枠どおり）か時刻。名前のうしろに、動いた歌手の約束の枠（赤。幅320では名前を優先して出さない）・
-   今年の話題・イベント枠の効き目（★） */
+/* 左の列はトリ・大トリの札か時刻 */
 .sh-row-left {
   flex: none;
   display: flex;
@@ -1382,18 +500,7 @@
 .sh-row-pos {
   flex: 1 1 auto;
 }
-.sh-row .sg-booked {
-  padding: 0 4px;
-}
-.sh-row .sg-booked::before {
-  content: none; /* 名前の場所を減らさない */
-}
-@media (max-width: 339px) {
-  .sh-row .sg-booked {
-    display: none;
-  }
-}
-/* T-605：本番の狭い形の印（顔・ジャンルの印・ランク）。印は縮めず、名前のほうを「…」で省く */
+/* T-605：本番の狭い形の印（顔・ジャンルの印・珍しさ）。印は縮めず、名前のほうを「…」で省く */
 .sh-row .stag,
 .sh-next .stag,
 .sh-now-intro .stag {
@@ -1414,11 +521,7 @@
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
-/* 名前が切れる行（screen-show.js の fitRows）：.hs は「当+8」、.lean は詰める、.two は2段 */
-.sh-row .sg-hit {
-  padding: 0 4px;
-}
-/* 幅320 では、名前が切れる当たりの行のランク・★・話題を省く（上の札と番組の札に出る）。当たりの数は省かない */
+/* 名前が切れる行（screen-show.js の fitRows）：.lean は詰める、.two は2段 */
 @media (max-width: 339px) {
   .sh-row {
     gap: 3px;
@@ -1429,38 +532,15 @@
   .sh-row .sh-row-left > .sh-row-pos {
     padding: 0;
   }
-  .sh-row.lean.hs .sg-rank,
-  .sh-row.lean.hs .sh-row-hot,
-  .sh-row.lean.hs .fit-chip {
-    display: none;
-  }
-  .sh-row.lean .sg-hit {
-    padding: 0 2px;
-  }
   .sh-row.lean .sh-row-grade {
     letter-spacing: -0.04em;
   }
-}
-.sh-row.hs .hit-wide {
-  display: none;
-}
-.sh-row.hs .sg-hit {
-  word-spacing: -3px;
-  letter-spacing: -0.03em;
 }
 .sh-row.lean {
   gap: 3px;
 }
 .sh-row.lean .sh-row-grade {
   min-width: 0;
-}
-.sh-row.lean .sh-row-last,
-.sh-row.lean .sh-row-hot {
-  padding: 0 3px;
-}
-.sh-row.lean .sh-row-last ~ .sh-row-hot,
-.sh-row.lean .sh-row-last ~ .fit-chip {
-  display: none;
 }
 .sh-row.two {
   flex-wrap: wrap;
@@ -1486,7 +566,7 @@
   font-weight: 700;
 }
 
-/* T-711：札は「…」で切らずに折り返す。低い画面で1段目に入らない札は出さない（screen-show.js）。今年の話題の札はいつも先頭で、名前まで見える */
+/* 番組の札。低い画面で1段目に入らない札は出さない（screen-show.js） */
 .sh-extras {
   list-style: none;
   margin: 0;
@@ -1495,38 +575,6 @@
   flex-wrap: wrap;
   gap: 4px;
   flex: none;
-}
-/* 名前の途中では折らず、名前と名前のあいだで折る（screen-show.js の nameParts。WebKit は nowrap の中の wbr で折らないので、箱にする） */
-.sh-extras .sh-ex-name {
-  display: inline-block;
-  white-space: nowrap;
-}
-.show .sh-extras .hot {
-  white-space: normal;
-  border-radius: 11px;
-  background: #ffe9db;
-  color: #8a3208;
-  font-weight: 700;
-}
-.show .sh-extras .hit {
-  background: #ffe68a;
-  color: #5e1510;
-}
-.sh-extras.low .hot > .od-wide {
-  display: none;
-}
-.sh-now-intro.both .hit-wide,
-.sh-now-intro.three .sg-genre,
-.sh-now-intro.three .sg-rank {
-  display: none;
-}
-.sh-now-intro.three > .sg-hit,
-.sh-now-intro.three > [data-effect] {
-  padding: 0 2px;
-}
-.show .sh-extras .last {
-  background: #33291a;
-  color: #ffe08a;
 }
 .sh-extras li[hidden] {
   display: none;
@@ -1539,24 +587,34 @@
   text-overflow: ellipsis;
 }
 
+/* 入りきらない札の数「ほか○件」（番組の札・放送の前の札） */
+.chip.sh-more {
+  flex: none;
+  background: none;
+  box-shadow: inset 0 0 0 1px currentColor;
+  color: var(--ink);
+  font-size: var(--fs-min);
+  font-weight: 700;
+  white-space: nowrap;
+}
+.sh-now .chip.sh-more {
+  color: #ffffff;
+}
+
 /* 高さが小さい端末では、グラフを低くして組の一覧の箱を残す */
-@media (max-height: 600px) {
-  .sh-plot {
-    height: 96px;
-  }
+:where(.h-le-600) .sh-plot {
+  height: 96px;
 }
 
 /* 高さに余裕がある端末では、凡例を1列にして番組の名前を全部見せ、グラフを高くし、番組の顔ぶれを折り返す */
-@media (min-height: 700px) {
-  .sh-legend {
-    grid-template-columns: 1fr;
-  }
-  .sh-plot {
-    height: 160px;
-  }
+:where(.h-ge-700) .sh-legend {
+  grid-template-columns: 1fr;
+}
+:where(.h-ge-700) .sh-plot {
+  height: 160px;
 }
 
-/* ---- T-407 本番の演出（出来のリール・歌手の紹介・名演・目標の線・急な話の印・勝ち組の発表） ---- */
+/* ---- T-407 本番の演出（出来のリール・歌手の紹介・名演・目標の線・勝ち組の発表） ---- */
 .sh-now {
   position: relative;
   overflow: hidden;
@@ -1710,7 +768,7 @@
   animation: sh-reveal 0.6s ease-out 1;
 }
 
-/* グラフ：目標の線（view.target）と急な話の時刻の印（view.show.guestAt） */
+/* グラフ：目標の線（view.target） */
 .sh-goal {
   position: absolute;
   left: 0;
@@ -1731,27 +789,6 @@
   color: #a8730a;
   background: rgba(255, 255, 255, 0.85);
   border-radius: 3px;
-}
-.sh-guest {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  width: 0;
-  border-left: 2px dotted #a0569c;
-  pointer-events: none;
-}
-.sh-guest-label {
-  position: absolute;
-  top: 0;
-  left: 2px;
-  padding: 0 3px;
-  font-size: var(--fs-min);
-  line-height: 1.2;
-  font-weight: 700;
-  color: #ffffff;
-  background: #a0569c;
-  border-radius: 3px;
-  white-space: nowrap;
 }
 /* 線が伸びる飾り：いま伸びた範囲を覆い、左から右へ消える（止まった直後だけ。動きを減らす設定では付けない） */
 .sh-grow {

@@ -49,20 +49,5 @@
 
   util.sumOf = (list, of) => list.reduce((a, x) => a + of(x), 0);
 
-  // list のうち、rank（点の関数の並び）の先頭の点から比べていちばんよいもの。同じ点が並んだら、軽い点 light の高い順に n 個だけ、重い点 heavy を数えて比べる（heavy がなければ
-  // light のいちばん高いもの。同じなら前）。歌手選びのおすすめ（booking.js・casting.js）が使う
-  util.bestOf = function (list, rank, light, heavy, n) {
-    let rest = list;
-    for (const of of rank) {
-      if (rest.length === 1) return rest[0];
-      const points = rest.map(of);
-      const best = Math.max(...points);
-      rest = rest.filter((x, i) => points[i] === best);
-    }
-    const top = (items, of) => items.map((x) => ({ x, at: of(x) })).sort((a, b) => b.at - a.at).map((y) => y.x);
-    rest = top(rest, light);
-    return rest.length === 1 || !heavy ? rest[0] : top(rest.slice(0, n), heavy)[0];
-  };
-
   Dopa.util = util;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
