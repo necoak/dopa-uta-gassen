@@ -93,3 +93,14 @@ test('抽選の「次へ」は、そのまま次の抽選になる（抽選と�
   assert.ok(flow, '「1年の流れ」の段落がない');
   assert.ok(!/(そのあいだ|抽選のあいだ|抽選の合間)[^。]*(自動|年表)/.test(flow[1]), `遊び方は「抽選のあいだにも年表が自動で進む」と書いている（進むのは、抽選が全部終わったあとの10月〜大晦日だけ）：${flow[1]}`);
 });
+
+// D-126・D-127 (3)：券がふえる能力（effect.tickets）は、遊び方の「引き直し券」の段落にも名前を書く（遊び方の下のほうは、見本の画像に写らない）
+test('遊び方：「引き直し券」の段落は、スポンサー・目標に届いた年・券がふえる能力の名前を書いている（D-126・D-127）', () => {
+  const block = howtoBlock();
+  const m = block.match(/\['引き直し券',\s*'([^']*)'\]/);
+  assert.ok(m, 'HOWTO に「引き直し券」の段落がない（見出しを変えたら、この見張りも直す）');
+  const { config } = require('../helpers/engine.js').loadEngine();
+  const labels = config.gacha.abilities.filter((a) => a.effect.tickets).map((a) => a.label);
+  assert.ok(labels.length >= 1, '券がふえる能力が config にない（能力の置き場所を変えたら、この見張りも直す）');
+  for (const word of ['スポンサー', '目標に届いた年', ...labels]) assert.ok(m[1].includes(word), `「引き直し券」の段落に「${word}」がない：${m[1]}`);
+});
