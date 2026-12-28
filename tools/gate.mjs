@@ -24,15 +24,15 @@
 //   そのまま回し、そのあとに次の5段を足す（どれか1つでも不合格なら全体が不合格）。ふだんのゲート（--release なし）の段と時間は変わらない。
 //   rsave    docs/qa/save-check.tpl.js を --motion normal で（保存の【動き】。既定の動きは save の段が見ている。合わせて約230秒。shot の --eval の上限 300秒に
 //            収まるように、式の PART を '1'（m1〜m7）・'2'（m9〜m12・a1〜a3）に替えた2回に分ける。回545・H-079 (6)）
-//   rfx      docs/qa/fx-check.tpl.js の全節（boot・budget・preset・real・title・titlereal・offer・offerpreset・news・newsreal・newspreset・year・yearpreset・
-//            show・showfast・showctl・showguest・showreopen・showpreset・result・resultpreset）を既定（reduce）と --motion normal の両方で（newsreal は幅320も）。
+//   rfx      docs/qa/fx-check.tpl.js の全節（boot・real・title・titlereal・year・yearpreset・show・showfast・showctl・showreopen・showpreset・result・resultpreset）を
+//            既定（reduce）と --motion normal の両方で。
 //            1回ずつ shot を起動し、式（__MODE__）を替える。演出の【動き】の回帰
 //   rmin     docs/qa/min-play.tpl.js の通しプレイ：seed 4・13・27 の2社（勇退つき。回595 から動きありは1シードずつ。回562-1 で docs/qa/find-seeds.mjs で探し直した。16・34・46 は歌手選びを4回に分けた値で勇退に着かなくなった）と seed 1〜150 の0社（50ずつ3回）を既定と normal で、
 //            本物のタイマーで1年を通す __TIMER__ = 1 を1回、「止める」「代わりを探す」を押す形（止める形）を1回。1期＝最少のタップの確かめ
 //   rresume  docs/qa/resume-play.tpl.js：年の始めごとに保存から開き直して通す。seed 3・8・9 の2社を既定と normal で、seed 3・8 の0社を既定で（どれもケチ進行を通る。T-620・回405。回527 で毎年ちがう企画会議の値のあとの通り道で探し直した（docs/qa/find-seeds.mjs）。回562-1（T-739 の値合わせのあと）で 4・6・12・14 がケチ進行を通らなくなり、2社 4・6・9 → 3・8・9、0社 12・14 → 3・8。0社＝社を足さないこと。開いたときのおすすめの社はそのまま＝D-072 (k1)）
 //            2社は1シードずつ分けて回す（回512。3シードをまとめた normal の回が297秒で、shot の上限300秒の直前だった。通すシードと確かめは同じ）
 //            T-807（M8）：抽選の5つの画面は「引く」→「次へ」（引き直しなしの1年は 11 回）。rmin の勇退のシードは目標を下げる足場なしで 32・50・94 に探し直した（上の 4・13・27 は前の値）
-//            T-804（M8）：予算会議・打診・ケチ進行・好調の知らせはなくなった。2社・0社・止める形・代わりを探すの回は、当たる画面がないので同じ通り道を通る（回の構成は D の総合テストの作り直しで直す）。rfx は消えた画面の節が残っていて不合格になる（同じく D。docs/qa/m8-removed.md の T-804 の節）
+//            T-804（M8）：予算会議・打診・ケチ進行・好調の知らせはなくなった。2社・0社・止める形・代わりを探すの回は、当たる画面がないので同じ通り道を通る（回の構成は D の総合テストの作り直しで直す）。rfx の消えた画面の節は T-811 で外した（docs/qa/m8-removed.md の T-811 の節）
 //   rplay    UTA_PLAY_RUNS=10000 node --test tests/flow/uta-play.test.js tests/flow/uta-play-save.test.js（通しプレイ1万回。ランダムな操作と保存の往復。回448 で2ファイルに分けた）
 //   式は shot の --eval で回す。式が 'skip' を返した・結果の行がなかった・NG の行があった・shot が不合格だった、のどれでも、その回は不合格（式の引数の間違いで「何も確かめていないのに合格」にならない）。
 //   式のひな形の __名前__ を替え残したら、その回は不合格（ひな形に目印を足して、ここに足し忘れたとき）。
@@ -148,15 +148,13 @@ const resumeSubs = (o) => ({ __WANT__: WANT_SCREENS, __SEEDS__: JSON.stringify(o
 // fx-check の節（__MODE__）ごとの shot の対象。見本の節は、式が 'skip' を返さない見本だけを名前で挙げる（画面名だけだと、ほかの見本も開いて skip になる）
 const FX_MODES = [
   ['boot', [], true], // 全画面・全見本（起動の直後。EV10）
-  ['budget', ['budget'], false], ['preset', ['budget:spinning'], true], ['real', ['budget'], false],
+  ['real', ['plan'], false], // T-811：予算会議のリールから、企画のルーレットに付け替えた
   ['title', ['title'], false], ['titlereal', ['title'], false],
-  ['offer', ['offer'], false], ['offerpreset', ['offer:spinning'], true],
-  ['news', ['news'], false], ['newsreal', ['news'], false], ['newspreset', ['news:searching', 'news:searchfound'], true],
-  ['year', ['year'], false], ['yearpreset', ['year:flash', 'year:alarm', 'year:scandal', 'year:guest'], true],
-  ['show', ['show'], false], ['showfast', ['show'], false], ['showctl', ['show'], false], ['showguest', ['show'], false], ['showreopen', ['show'], false],
-  ['showpreset', ['show', 'show:mid', 'show:ootori', 'show:done', 'show:grade', 'show:legend', 'show:guest'], true],
+  ['year', ['year'], false], ['yearpreset', ['year:flash'], true],
+  ['show', ['show'], false], ['showfast', ['show'], false], ['showctl', ['show'], false], ['showreopen', ['show'], false],
+  ['showpreset', ['show', 'show:mid', 'show:ootori', 'show:done', 'show:grade', 'show:luck', 'show:legend'], true],
   ['result', ['show'], false],
-  ['resultpreset', ['result', 'result:warned', 'result:fired', 'result:retire', 'result:penalty', 'ending', 'ending:retired', 'ending:record'], true],
+  ['resultpreset', ['result', 'result:warned', 'result:fired', 'result:retire', 'result:ticket', 'ending', 'ending:retired', 'ending:record'], true],
 ];
 // 見本の節（presetsOn）は、対象を名前で挙げるので --no-presets を付けない。画面1つの節は --no-presets（その画面だけを1回開く）
 // min-play の勇退のシード（3つとも引き直さずに勇退に着き、合わせて全画面に出会う）。値や抽選の出し方が変わると勇退に着かなくなるので、そのたびに場面で探し直す（回448・回512）
@@ -171,7 +169,6 @@ const evalPlan = {
       const base = { tpl: 'docs/qa/fx-check.tpl.js', subs: { __MODE__: mode, __TIMER__: '0' }, targets, noPresets: !presetsOn, sizes };
       // boot は全画面・全見本を開く（presetsOn で対象なし）
       for (const motion of ['reduce', 'normal']) runs.push({ ...base, label: `fx-check ${mode}（${motion === 'reduce' ? '既定' : 'normal'}）`, motion });
-      if (mode === 'newsreal') for (const motion of ['reduce', 'normal']) runs.push({ ...base, label: `fx-check ${mode} 幅320（${motion === 'reduce' ? '既定' : 'normal'}）`, motion, sizes: ['320x568'] });
     }
     return runs;
   },

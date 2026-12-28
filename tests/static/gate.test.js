@@ -266,7 +266,8 @@ const motionOf = (c) => (c.args.includes('--motion') ? c.args[c.args.indexOf('--
 const sizesOf = (c) => c.args[c.args.indexOf('--sizes') + 1];
 const RELEASE_KEYS = ['rsave', 'rfx', 'rmin', 'rresume', 'rplay'];
 // 企画の決めた総合テストの式（T-506 の完了条件 1）。gate の中の表を読まず、ここに別に書く
-const FX_MODES_SPEC = ['boot', 'budget', 'preset', 'real', 'title', 'titlereal', 'offer', 'offerpreset', 'news', 'newsreal', 'newspreset', 'year', 'yearpreset', 'show', 'showfast', 'showctl', 'showguest', 'showreopen', 'showpreset', 'result', 'resultpreset'];
+// T-811：M8 で画面がなくなった節（budget・preset・offer・offerpreset・news・newsreal・newspreset・showguest）を外した（docs/qa/m8-removed.md）
+const FX_MODES_SPEC = ['boot', 'real', 'title', 'titlereal', 'year', 'yearpreset', 'show', 'showfast', 'showctl', 'showreopen', 'showpreset', 'result', 'resultpreset'];
 
 test('gate --release：--help に --release と総合テストの5段が書いてあり、終了コードは 0', () => {
   const r = spawnSync(process.execPath, [path.join(ROOT, 'tools', 'gate.mjs'), '--help'], { encoding: 'utf8' });
@@ -346,15 +347,13 @@ test('gate --only rsave,rfx,rmin,rresume：ビルドの段がなくても最初�
       assert.equal(sizesOf(c), '390x844');
     }
 
-    // rfx：決めた節ごとに、既定と normal を1回ずつ（newsreal だけ幅320も）
+    // rfx：決めた節ごとに、既定と normal を1回ずつ（どれも幅390）
     const fx = g.calls.filter((c) => c.head.includes('fx-check'));
     for (const mode of FX_MODES_SPEC) {
       const mine = fx.filter((c) => c.mode === mode && sizesOf(c) === '390x844');
       assert.deepEqual(mine.map(motionOf).sort(), ['normal', 'reduce'], `fx-check の ${mode} が既定と normal の1回ずつでない`);
     }
-    const n320 = fx.filter((c) => sizesOf(c) === '320x568');
-    assert.deepEqual(n320.map((c) => `${c.mode}:${motionOf(c)}`).sort(), ['newsreal:normal', 'newsreal:reduce']);
-    assert.equal(fx.length, FX_MODES_SPEC.length * 2 + 2, `fx-check の回数 ${fx.length}`);
+    assert.equal(fx.length, FX_MODES_SPEC.length * 2, `fx-check の回数 ${fx.length}`);
     // 本物のひな形が持つ節（MODE === '…'）が、ゲートに全部入っている（ひな形に節を足して、ゲートに足し忘れると落ちる）
     const tpl = fs.readFileSync(path.join(ROOT, 'docs', 'qa', 'fx-check.tpl.js'), 'utf8');
     const inTpl = [...new Set([...tpl.matchAll(/MODE (?:===|!==) '(\w+)'/g)].map((m) => m[1]))].sort();
@@ -362,6 +361,9 @@ test('gate --only rsave,rfx,rmin,rresume：ビルドの段がなくても最初�
     // 見本の節は対象を名前で挙げ、画面1つの節は --no-presets（式が skip を返さない対象だけを開く）
     const of = (m) => fx.find((c) => c.mode === m && motionOf(c) === 'reduce' && sizesOf(c) === '390x844');
     assert.ok(of('show').args.includes('--no-presets') && !of('show').args.includes('show:mid'));
+    // real は抽選の画面、yearpreset は大晦日の知らせの見本（T-811）
+    assert.ok(of('real').args[0] === 'plan' && of('real').args.includes('--no-presets'));
+    assert.ok(of('yearpreset').args[0] === 'year:flash' && !of('yearpreset').args.includes('--no-presets'));
     assert.ok(!of('showpreset').args.includes('--no-presets') && of('showpreset').args.includes('show:legend'));
     assert.ok(of('boot').args.indexOf('--eval') === 0 || !/^[a-z]/.test(of('boot').args[0]) || of('boot').args[0].startsWith('--'), 'boot は対象を指定しない（全画面・全見本）');
 
