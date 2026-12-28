@@ -66,6 +66,26 @@ test('gacha.chances：候補1つずつの確率は、珍しさの重さ × 同�
   assert.equal(Dopa.gacha.chances('singer', list, { not: list.map((x) => x.id) }).length, 0);
 });
 
+test('1組引き直しても、触っていないほかの行の評価は変わらない（D-142）：券をたっぷり持って、1年に40回引き直す', () => {
+  let moved = 0;
+  for (let seed = 1; seed <= 60; seed += 1) {
+    const s = to(Dopa, seed, 'cast');
+    s.tickets = 40;
+    for (let i = 0; i < 40; i += 1) {
+      const at = (i * 3 + seed) % 8;
+      const before = lineup(Dopa, s).rows.map((r) => r.grade.key);
+      if (!Dopa.engine.actions(s).some((a) => a.type === 'redraw' && a.at === at)) break;
+      Dopa.engine.applyInPlace(s, { type: 'redraw', at });
+      const after = lineup(Dopa, s).rows.map((r) => r.grade.key);
+      if (after[at] !== before[at]) moved += 1;
+      before[at] = after[at];
+      assert.deepEqual(plain(after), plain(before), `シード ${seed}・${i + 1}回目・場所 ${at}`);
+    }
+  }
+  assert.ok(moved > 500, `引き直した行の評価が変わった回数 ${moved}`);
+});
+
+// くじには今年もう出た人も数える（D-142）ので、本当の引き直しも、だれも出ていないことにして引く
 test('確率は本当の引き直しと同じ：いろいろな企画・夏フェス・約束の年に、確定のない場所を3000回ずつ引き直した割合と 0.04 も離れない', () => {
   const themes = new Set();
   let sure = 0;
@@ -85,10 +105,9 @@ test('確率は本当の引き直しと同じ：いろいろな企画・夏フ�
       const n = 3000;
       let better = 0;
       for (let i = 0; i < n; i += 1) {
-        const x = { ...s, rng: s.rng + i * 7919, gacha: { ...s.gacha, pity: 0, seen: s.gacha.seen.slice() }, cast: plain(s.cast) };
+        const x = { ...s, rng: s.rng + i * 7919, gacha: { ...s.gacha, pity: 0, seen: [] }, cast: plain(s.cast) };
         Dopa.engine.applyInPlace(x, { type: 'redraw', at });
         const got = x.singers.find((y) => y.id === x.cast[at].id);
-        assert.notEqual(got.id, rows[at].singerId);
         if (worthOf(boost(got, at, 8), got, at) > worthOf(rows[at].power, s.singers.find((y) => y.id === rows[at].singerId), at)) better += 1;
       }
       assert.ok(near(better / n, p[at], 0.04), `シード ${seed}（${s.choices.theme}）${rows[at].label}：引いた ${better / n}・計算 ${p[at]}`);
@@ -153,7 +172,7 @@ test('番組全体に足す能力（引く手あまた）も評価に入る（D-
       let up = 0;
       let powerUp = 0;
       for (let i = 0; i < n; i += 1) {
-        const x = { ...s, rng: s.rng + i * 7919, gacha: { ...s.gacha, pity: 0, seen: s.gacha.seen.slice() }, cast: plain(s.cast) };
+        const x = { ...s, rng: s.rng + i * 7919, gacha: { ...s.gacha, pity: 0, seen: [] }, cast: plain(s.cast) };
         Dopa.engine.applyInPlace(x, { type: 'redraw', at: row.at });
         const got = x.singers.find((y) => y.id === x.cast[row.at].id);
         const more = boost(got, row.at, 8) - row.power;
