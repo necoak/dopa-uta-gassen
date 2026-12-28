@@ -135,6 +135,9 @@ const PLAY_FUNCS = [
   { file: 'screen-draw.js', re: /function unhit\s*\(/ },
   { file: 'screen-draw.js', re: /function gainOf\s*\(/ },
   { file: 'screen-draw.js', re: /function costText\s*\(/ },
+  // D-132 (3)：1つずつ引き直す抽選の、帯の「使ったあとの枚数」と、その前の字
+  { file: 'screen-draw.js', re: /function bandUse\s*\(/ },
+  { file: 'screen-draw.js', re: /function bandNote\s*\(/ },
   { file: 'screen-draw.js', re: /function stay\s*\(/ },
   { file: 'screen-draw.js', re: /function hostBody\s*\(/ },
   { file: 'screen-draw.js', re: /function tilesBody\s*\(/ },

@@ -6,7 +6,8 @@
 //     view の luck は引く前から全部に付いている。出すのは、もう見せてよいもの（止まった行・開いた札・カットイン）だけ
 // - ui.draw.verdict(x)：止まったときの大きいひと言（珍しさの札とひと言）.dr-verdict。高さはどの珍しさでも同じ（回っている画面の形から結果が分からない）
 // - ui.draw.tickets(o)：下の帯の引き直し券 .dr-tickets[data-tickets]。5つの抽選で同じ場所（いちばん下のボタンのすぐ上）。
-//     o：{ count, from（動かして見せるときの、前の数。省けば動かさない）, gain（ふえたとき { count, lines: [だれ, なぜ] }）, why（引き直せない理由）, note（ひとことの行の並び） }
+//     o：{ count, from（動かして見せるときの、前の数。省けば動かさない）, gain（ふえたとき { count, lines: [だれ, なぜ] }）, why（引き直せない理由）, note（ひとことの行の並び）,
+//          use（使ったあとの枚数「1枚使う 12→11」。1つずつ引き直す抽選だけ。ふえた枚数・note の下の行に出る） }
 // - ui.draw.head(v, onOdds)：上の帯。何年目・目標・「出る確率」・音の切りかえと、現在地（view.steps）
 // - ui.draw.angles(options)：円の区切り [{ from, size, mid }]（度。真上から右回り。view の chance の割合）
 // - ui.draw.wheel(options, size, turn)：円の SVG（.dr-disc）。turn は円の向き（度。省けば 0）。size は直径（px）。
@@ -451,18 +452,20 @@
   function tickets(o) {
     var move = o.from !== undefined && o.from !== null && o.from !== o.count;
     var g = o.gain;
+    var use = o.use ? el('span', { class: 'fitn dr-use', 'data-use': '1' }, [el('span', { class: 'fitn-in', text: o.use })]) : null;
     return el('div', { class: 'dr-tickets' + (move ? ' move' : ''), 'data-tickets': String(o.count) }, [
       el('p', { class: 'dr-tickets-now', 'data-nowrap': true }, [
         '引き直し券 のこり ',
         el('strong', { 'data-from': move ? String(o.from) : null }, [el('span', { text: String(o.count) })]),
         '枚',
       ]),
-      g ? el('p', { class: 'dr-gain', 'data-gain': String(g.count) }, [
+      g ? el('p', { class: 'dr-gain' + (use ? ' with-use' : ''), 'data-gain': String(g.count) }, [
         el('b', { 'data-nowrap': true, text: '+' + g.count + '枚' }),
         el('span', { class: 'dr-gain-why' }, g.lines.map(function (t) { return el('span', { class: 'fitn' }, [el('span', { class: 'fitn-in', text: t })]); })),
+        use,
       ]) : null,
       o.why ? whyText(o.why) : null,
-      o.note ? el('p', { class: 'dr-first', 'data-first': '1' }, o.note.map(function (t) { return el('span', { text: t }); })) : null,
+      o.note ? el('p', { class: 'dr-first', 'data-first': '1' }, o.note.map(function (t) { return el('span', { text: t }); }).concat(use || [])) : null,
     ]);
   }
   // 引き直せない理由。「（1枚いる）」の前でだけ折る

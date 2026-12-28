@@ -26,7 +26,6 @@
   var WHEEL_WIDTH = 0.74; // 画面の幅のうち、円に使う割合
   var FIT_MARK = ['△', '○', '◎'];
   var FIT_WORD = ['苦手', 'ふつう', '最高'];
-  var LUCK_ROOM = 8; // 行の上に付くひと言が出る分（px。draw.css の .dr-row > .dr-luck）
   var STILL_MS = 1300; // 見本の「回っている途中」は、回り始めてからこの時刻の向き
   var FIRST_NOTE = '引き直し券は通算。使わなければ、来年も残る';
   var FIRST_LINES = ['使わなければ、', '来年も残る']; // 1年目のはじめの抽選だけ、券の枚数の横に
@@ -104,18 +103,23 @@
     return el('span', { class: 'dr-delta ' + way, 'data-delta': way, 'aria-label': '引き直す前より ' + points, text: (way === 'up' ? '▲' : way === 'down' ? '▼' : '') + points });
   }
 
-  // 券の横のひとこと：1年目のはじめの抽選と、歌手の8行（1行ずつのボタンに書く場所がないので、使ったあとの枚数をここに出す）
-  function bandNote(v, r) {
+  // 券の横のひとこと：1年目のはじめの抽選と、1つずつ引き直す抽選（歌手・演出。引き直すボタンに、使ったあとの枚数を書く場所がない）
+  function bandNote(v) {
     if (v.phase === 'plan' && v.year === 1 && v.draw.stage === 'ready') return FIRST_LINES;
-    if (v.phase === 'cast' && r.after !== null && !v.band.gain) return ['「もう1回引く」は', r.cost + '枚使う ' + v.tickets + '→' + r.after];
+    if (bandUse(v)) return ['「' + (v.phase === 'cast' ? 'もう1回引く' : '引き直す') + '」は'];
     return null;
+  }
+  // 券を使ったあとの枚数「1枚使う 12→11」。全体を引き直す抽選は、ボタンの中に出す（costText）
+  function bandUse(v) {
+    var r = v.draw.redraw;
+    return !DEFS[v.phase].whole && r.after !== null ? r.cost + '枚使う ' + v.tickets + '→' + r.after : null;
   }
   // いちばん下のボタン。whole：全体を引き直す抽選（企画・スポンサー・司会）は「引き直す」を横に並べる
   function foot(v, words, whole) {
     var r = v.draw.redraw;
     var band = v.band || {};
     // whole の理由は、押せないボタンの中に出す（帯には、ふえた券の理由が入る）
-    var tickets = D.tickets({ count: v.tickets, from: band.from, gain: band.gain, why: whole ? null : r.why, note: bandNote(v, r) });
+    var tickets = D.tickets({ count: v.tickets, from: band.from, gain: band.gain, why: whole ? null : r.why, note: band.gain ? null : bandNote(v), use: bandUse(v) });
     if (v.draw.stage === 'playing') {
       // 押すと、残りを飛ばして結果になる（画面のどこを押しても同じ。playScreen）。D-123
       return el('footer', { class: 'actions dr-foot' }, [
@@ -159,7 +163,7 @@
     if (e.why === 'ability' && v.lineup) {
       var row = v.lineup.rows.filter(function (r) { return r.singerId === e.singerIds[0]; })[0];
       var many = e.singerIds.length > 1;
-      if (row) lines = [findBy(v.singers, row.singerId).name + (many ? 'など' : 'の'), (many ? e.singerIds.length + '組の' : '') + row.ability.label];
+      if (row) lines = [findBy(v.singers, row.singerId).name + (many ? 'など' : 'で')]; // 2行目は、使ったあとの枚数（能力の名前と中身は、その歌手の行にある）
     }
     return lines && { count: e.after - e.before, from: e.before, lines: lines };
   }
@@ -254,10 +258,11 @@
     if (r.ball) return ballRow(v, r);
     var s = findBy(v.singers, r.singerId);
     var marks = r.marks.map(function (m) { return el('span', { class: 'dr-mark', text: m }); });
-    return el('li', { class: 'dr-row r-' + r.rarity + (fresh ? ' fresh' : ''), 'data-at': String(r.at), 'data-cast': r.singerId }, [
-      v.draw.stage === 'done' && v.again === r.at ? D.luck(r) : null, // 1行だけ引き直したら、その行にだけひと言（D-129）
+    var said = v.draw.stage === 'done' && v.again === r.at; // 1行だけ引き直したら、その行にだけ、顔の下にひと言（D-129）
+    var face = ui.singerFace(s, { size: 'm' });
+    return el('li', { class: 'dr-row r-' + r.rarity + (said ? ' said' : '') + (fresh ? ' fresh' : ''), 'data-at': String(r.at), 'data-cast': r.singerId }, [
       el('button', { type: 'button', class: 'dr-who', 'data-info': r.singerId, 'aria-label': s.name + 'をくわしく見る', onclick: tap(function () { ui.singerInfo.open(r.singerId); }) }, [
-        ui.singerFace(s, { size: 'm' }),
+        said ? el('span', { class: 'dr-said' }, [face, D.luck(r)]) : face,
         el('span', { class: 'dr-lines' }, [
           el('span', { class: 'dr-pos fitn' }, [el('span', { class: 'fitn-in' }, [el('b', { text: r.label }), el('span', { text: r.note })].concat(r.ability ? marks : []))]),
           el('span', { class: 'dr-name' }, [D.rarity(r.rarity), ui.fitName(s)]),
@@ -363,12 +368,12 @@
       },
     });
   }
-  // 1行だけの引き直し：一覧は押した所から動かさない。その行が端で切れていたときだけ、全部（上に付くひと言も）見える所まで送る
+  // 1行だけの引き直し：一覧は押した所から動かさない。その行が端で切れていたときだけ、全部見える所まで送る
   function stay(main, at) {
     if (held) main.scrollTop = held.top;
     var row = main.querySelector('.dr-row[data-at="' + at + '"]').getBoundingClientRect();
     var box = main.getBoundingClientRect();
-    main.scrollTop += Math.min(0, row.top - LUCK_ROOM - box.top) || Math.max(0, row.bottom + 1 - box.bottom);
+    main.scrollTop += Math.min(0, row.top - box.top) || Math.max(0, row.bottom + 1 - box.bottom);
   }
   // 1組のカットイン。大トリだけは「大トリは……」
   function castCut(v, r) {
@@ -509,7 +514,7 @@
   // 札の中身と、まだ開いていない札（ball は玉の始めの色。大きさと、引き直すボタンの場所は同じ）
   function tileKids(v, t) {
     return [
-      el('span', { class: 'dr-tile-head' }, [tileKind(t), t.none ? null : D.rarity(t.rarity)]),
+      el('span', { class: 'dr-tile-head' }, [tileKind(t), D.rarity(t.rarity)]),
       D.luck(t),
       D.nameBox(t.name, null, 'dr-tile-name', tileLines(t)),
       el('span', { class: 'dr-tile-text' }, ui.words(t.text)),
