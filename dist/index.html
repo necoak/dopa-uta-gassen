@@ -1077,12 +1077,14 @@ ticketsOver:10,
 
 
 
+
+
 drawSeconds:{
 wheel:3.65,
-host:[2.81,3.19,3.19,3.89],
-one:[0.45,0.83,2.03,2.73],
-set:{cast:2.86,stage:2.48},
-many:[0.38,0.8,1.7,2.7],
+host:[1.9,1.9,1.9,3.5],
+one:[0.45,0.45,0.45,2.35],
+set:{cast:1.2,stage:1.5},
+many:[0.42,0.42,0.42,2.32],
 },
 };
 
@@ -3908,12 +3910,17 @@ const average=stageMean===null?base:round(base+stageMean);
 return{average,base,stageMean,target,left:round(Math.max(0,target-average)),reach:average>=target};
 }
 
+
+
+draws.powers=(state,boost=Dopa.lineup.boost(state,true))=>Dopa.lineup.castOf(state).map((s,at)=>boost(s,at,castSize()));
+
 function lineupView(state){
 const c=cfg();
 const L=Dopa.lineup;
 const n=castSize();
 const singers=L.castOf(state);
 const boost=L.boost(state,true);
+const powers=draws.powers(state,boost);
 const gradeOf=singers.length?graderOf(state,boost):null;
 const sponsor=sponsorOf(state);
 const wanted=sponsor&&sponsor.promise?sponsor.promise.who:null;
@@ -3937,13 +3944,12 @@ const base={at,key:p.key,label:p.label,note:p.note,good:p.good,bad:p.bad};
 if(!s)return Object.assign(base,{singerId:null,rarity:null,fit:null,ability:null,power:null,marks:[],isNew:false,luck:null,grade:null,fitLabel:null,fitWhy:null});
 const rarity=Dopa.singers.rarityOf(s);
 const fit=L.fitOf(s,position);
-const power=boost(s,at,n);
 return Object.assign(base,{
 singerId:s.id,
 rarity,
 fit,
 ability:Dopa.singers.abilityView(s),
-power,
+power:powers[at],
 marks:marksOf(s),
 isNew:s.appearances===0,
 luck:luckOf(rarity),
@@ -4434,6 +4440,17 @@ notice:noticeOf(state),
 
 
 
+uta.simView=(state)=>({
+missStreak:state.missStreak,
+target:state.target,
+powers:()=>Dopa.draws.powers(state),
+base:()=>Dopa.show.forecastAvg(state),
+});
+
+
+
+
+
 uta.yearSeconds=function(state){
 const t=Dopa.config.timing;
 const c=state.counts;
@@ -4794,9 +4811,10 @@ sim.decide=function(state,play){
 const acts=U().actions(state);
 const redraws=state.phase==='cast'&&(play==='spend'||play==='save')?acts.filter((a)=>a.type==='redraw'):[];
 if(!redraws.length)return acts[0]||null;
-const{missStreak,lineup}=U().view(state);
-if(play==='save'&&!(missStreak>0&&lineup.forecast.base<lineup.forecast.target))return acts[0];
-const power=redraws.map((a)=>lineup.rows[a.at].power);
+const seen=U().simView(state);
+if(play==='save'&&!(seen.missStreak>0&&seen.base()<seen.target))return acts[0];
+const powers=seen.powers();
+const power=redraws.map((a)=>powers[a.at]);
 return redraws[power.indexOf(Math.min(...power))];
 };
 

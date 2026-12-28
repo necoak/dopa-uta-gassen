@@ -400,6 +400,17 @@
     }, Dopa.draws.view(state)); // steps・draw・wheel・tiles・lineup・oddsTable・pool（抽選の5つ。ほかの phase では null）
   };
 
+  // view のうち、遊び方の AI（sim.js の decide）が歌手ガチャで見る4つだけ。画面は使わない。値は view の同じ欄とまったく同じ（tests/engine/sim-view-t816.test.mjs）：
+  //   missStreak・target … そのまま　powers() … lineup.rows の power の並び　base() … lineup.forecast.base
+  // view を丸ごと作ると、AI の使わない評価・演出の平均などの計算が sim の時間の大半になるので、要るときに要る分だけ計算する。
+  // 画面に出ない値（運の当たり外れ・乱数の続きなど）を、ここに足さない
+  uta.simView = (state) => ({
+    missStreak: state.missStreak,
+    target: state.target,
+    powers: () => Dopa.draws.powers(state),
+    base: () => Dopa.show.forecastAvg(state),
+  });
+
   // ---------------------------------------------------------------------------
   // 1年の秒数（企画書 I5、docs/api.md 9.5節「秒数の数え方」）。state.counts から数える。乱数を引かない。
   // 本番に入った年（counts.show が 1）は、本番の始まり（showOpen）と結果（result）の秒数も足す。sim は result の phase で（nextYear の前に）呼ぶ

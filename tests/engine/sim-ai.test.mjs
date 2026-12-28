@@ -123,12 +123,13 @@ test('decide は純粋：state を書き換えず、何度呼んでも同じ操�
 });
 
 test('AI は view と actions に出ているものだけを見る（state の中を直に読むのは phase だけ）', () => {
-  // decide に渡す state を見張りつきの Proxy にする。view・actions には中身を渡し、それ以外で phase のほかを読んだら落とす
+  // decide に渡す state を見張りつきの Proxy にする。simView・view・actions には中身を渡し、それ以外で phase のほかを読んだら落とす。
+  // simView（T-816）の値が view の同じ欄とまったく同じことは、sim-view-t816.test.mjs が見る
   const E = loadEngine();
   const raw = new WeakMap();
   const orig = E.engine;
   const unwrap = (s) => (raw.has(s) ? raw.get(s) : s);
-  E.engine = Object.assign({}, orig, { view: (s) => orig.view(unwrap(s)), actions: (s) => orig.actions(unwrap(s)) });
+  E.engine = Object.assign({}, orig, { simView: (s) => orig.simView(unwrap(s)), view: (s) => orig.view(unwrap(s)), actions: (s) => orig.actions(unwrap(s)) });
   const watch = (state) => {
     const p = new Proxy(state, {
       get(target, key) {

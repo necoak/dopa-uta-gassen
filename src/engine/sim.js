@@ -24,14 +24,15 @@
   sim.plays = ['none', 'spend', 'save'];
 
   // actions の先頭（いちばん先へ進む操作）。結果では nextYear か toEnding が先頭なので、勇退はしない（続投できる割合を測るため。docs/api.md 9.5節）
-  // spend・save は、歌手ガチャで引き直すあいだだけ、先頭のかわりに redraw。決めるのに見るのは、画面に出る view だけ
+  // spend・save は、歌手ガチャで引き直すあいだだけ、先頭のかわりに redraw。決めるのに見るのは、画面に出る view と同じ値だけ（engine.simView。view を丸ごと作らないのは速さのため）
   sim.decide = function (state, play) {
     const acts = U().actions(state);
     const redraws = state.phase === 'cast' && (play === 'spend' || play === 'save') ? acts.filter((a) => a.type === 'redraw') : [];
     if (!redraws.length) return acts[0] || null;
-    const { missStreak, lineup } = U().view(state);
-    if (play === 'save' && !(missStreak > 0 && lineup.forecast.base < lineup.forecast.target)) return acts[0];
-    const power = redraws.map((a) => lineup.rows[a.at].power);
+    const seen = U().simView(state);
+    if (play === 'save' && !(seen.missStreak > 0 && seen.base() < seen.target)) return acts[0];
+    const powers = seen.powers();
+    const power = redraws.map((a) => powers[a.at]);
     return redraws[power.indexOf(Math.min(...power))];
   };
 

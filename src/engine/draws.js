@@ -377,12 +377,17 @@
     return { average, base, stageMean, target, left: round(Math.max(0, target - average)), reach: average >= target };
   }
 
+  // いまの8組の、1組ごとの上乗せ（歌う順の数の並び。引く前は空）。運は期待値。view の lineup.rows の power と、sim の AI が見る数（uta.js の simView）が同じこれを読む。
+  // boost は lineup.boost(state, true)（省けば、ここで作る）
+  draws.powers = (state, boost = Dopa.lineup.boost(state, true)) => Dopa.lineup.castOf(state).map((s, at) => boost(s, at, castSize()));
+
   function lineupView(state) {
     const c = cfg();
     const L = Dopa.lineup;
     const n = castSize();
     const singers = L.castOf(state);
     const boost = L.boost(state, true);
+    const powers = draws.powers(state, boost);
     const gradeOf = singers.length ? graderOf(state, boost) : null;
     const sponsor = sponsorOf(state);
     const wanted = sponsor && sponsor.promise ? sponsor.promise.who : null;
@@ -406,13 +411,12 @@
       if (!s) return Object.assign(base, { singerId: null, rarity: null, fit: null, ability: null, power: null, marks: [], isNew: false, luck: null, grade: null, fitLabel: null, fitWhy: null });
       const rarity = Dopa.singers.rarityOf(s);
       const fit = L.fitOf(s, position);
-      const power = boost(s, at, n);
       return Object.assign(base, {
         singerId: s.id,
         rarity,
         fit,
         ability: Dopa.singers.abilityView(s),
-        power,
+        power: powers[at],
         marks: marksOf(s),
         isNew: s.appearances === 0,
         luck: luckOf(rarity),
