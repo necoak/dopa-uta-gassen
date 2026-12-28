@@ -2,12 +2,17 @@
 // 数・文はどれも view と config のまま（%・券の枚数・効き目を画面で計算しない。円の区切りの角度だけは view の chance から作る）。
 //
 // - ui.draw.rarity(key)：珍しさの札 .dr-bd[data-rarity]（色だけでなく字でも分かる）
-// - ui.draw.head(v, onOdds)：上の帯。何年目・目標・引き直し券・「出る確率」・音の切りかえと、現在地（view.steps）
+// - ui.draw.luck(x)：珍しさごとのひと言 .dr-luck[data-luck]（x は rarity と luck を持つもの。字は view の luck のまま。T-818）
+//     view の luck は引く前から全部に付いている。出すのは、もう見せてよいもの（止まった行・開いた札・カットイン）だけ
+// - ui.draw.verdict(x)：止まったときの大きいひと言（珍しさの札とひと言）.dr-verdict。高さはどの珍しさでも同じ（回っている画面の形から結果が分からない）
+// - ui.draw.tickets(o)：下の帯の引き直し券 .dr-tickets[data-tickets]。5つの抽選で同じ場所（いちばん下のボタンのすぐ上）。
+//     o：{ count, from（動かして見せるときの、前の数。省けば動かさない）, gain（ふえたとき { count, lines: [だれ, なぜ] }）, why（引き直せない理由）, note（ひとことの行の並び） }
+// - ui.draw.head(v, onOdds)：上の帯。何年目・目標・「出る確率」・音の切りかえと、現在地（view.steps）
 // - ui.draw.angles(options)：円の区切り [{ from, size, mid }]（度。真上から右回り。view の chance の割合）
 // - ui.draw.wheel(options, size, turn)：円の SVG（.dr-disc）。turn は円の向き（度。省けば 0）。size は直径（px）。
 //     当たりが上の印の下に来る向きは ui.draw.turnOf(options, lean)（lean は区切りの真ん中からのずれ。-0.5〜0.5）
 //     字が12px で入らない小さな円（WHEEL_NAMES_MIN より小さい）は、名前のかわりに番号を出す（一覧の色の四角にも同じ番号）
-// - ui.draw.options(options)：候補の一覧 .dr-opts。当たった行に .hit、ほかは .off（消さない）
+// - ui.draw.options(options)：候補の一覧 .dr-opts。どの行にも珍しさの札と、珍しさの縁（.r-SSR など）。当たった行に .hit とひと言、ほかは .off（消さない）
 // - ui.draw.machine()：ガチャの機械の絵 .dr-mach　ui.draw.rates(group)：珍しさごとの出る確率の4つの箱
 // - ui.draw.oddsSheet(v)：「出る確率」のシート（ui.singerInfo.panel に 'odds' の名前で登録。開け閉めは歌手のシートと同じ）
 // - ui.draw.play：抽選の「演出中 → 終わり」の仕組み（T-808。下の「演出の仕組み」）　ui.draw.roll：ルーレットの回り方の式　ui.draw.land：止まった音と振動
@@ -21,7 +26,9 @@
   var ui = Dopa.ui;
   var el = ui.el;
 
-  var COLORS = ['#d92b42', '#2a68ad', '#c98500', '#23835a', '#7d45b3', '#cf5a22', '#1d7f92']; // 円の区切りと一覧の四角の色（並びの順）
+  // 円の区切りと一覧の四角の色（珍しさごと。玉・札と同じ色の仲間）。同じ珍しさは順に濃さを変え、隣り合っても境が消えない。SSR だけは虹
+  var COLORS = { N: ['#75695f', '#978a7e', '#5d534c'], R: ['#2a68ad', '#4a8fd8', '#1f4d85'], SR: ['#d69a10', '#b27600', '#e8b53a'] };
+  var RAINBOW = ['#ff7d88', '#ffb02e', '#e9d93a', '#4fd18b', '#6bb8ff', '#c493ff']; // draw.css の --rainbow と同じ並び
   var WHEEL_NAMES_MIN = 176; // これより小さい円は番号にする（px）
 
   // ---- 演出の仕組み（T-808。ルーレット・T-809 の8連・T-810 の司会と演出が使う） ----
@@ -232,11 +239,12 @@
   function ball(key) {
     return el('span', { class: 'dr-ball r-' + key, 'data-ball': key, 'aria-hidden': 'true' });
   }
-  // o：{ rarity, label（上のひと言）, name, sid（歌手の id。省ける）, face（顔の絵。省ける）, sub（下の行の並び。字か、ui.words で分けたもの）, lines（名前の分け方。省ける） }
+  // o：{ rarity, luck（珍しさごとのひと言）, label（上の字）, name, sid（歌手の id。省ける）, face（顔の絵。省ける）, sub（下の行の並び。字か、ui.words で分けたもの）, lines（名前の分け方。省ける） }
   function cutin(o) {
     return el('div', { class: 'dr-cut r-' + o.rarity, 'data-cut': o.rarity, 'aria-hidden': 'true' }, [
       el('span', { class: 'dr-cut-label', text: o.label }),
       rarity(o.rarity),
+      o.luck ? luck(o) : null,
       o.face || null,
       nameBox(o.name, o.sid, 'dr-cut-name', o.lines),
     ].concat((o.sub || []).filter(Boolean).map(function (t) { return el('span', { class: 'dr-cut-sub' }, typeof t === 'string' ? ui.phrases(t) : t); })));
@@ -307,6 +315,22 @@
     return el('span', { class: 'dr-bd r-' + key, 'data-rarity': key, 'data-nowrap': true, text: key });
   }
 
+  function luck(x) {
+    return el('span', { class: 'dr-luck r-' + x.rarity, 'data-luck': x.rarity, 'data-nowrap': true, text: x.luck });
+  }
+  function verdict(x) {
+    return el('p', { class: 'dr-verdict r-' + x.rarity }, [rarity(x.rarity), luck(x)]);
+  }
+
+  // 並びの順に、同じ珍しさの中で何番目か
+  function shades(options) {
+    var n = {};
+    return options.map(function (x) { return (n[x.rarity] = (n[x.rarity] || 0) + 1) - 1; });
+  }
+  function colorOf(x, shade) {
+    return COLORS[x.rarity] ? COLORS[x.rarity][shade % COLORS[x.rarity].length] : null; // null は虹
+  }
+
   function angles(options) {
     var sum = options.reduce(function (a, x) { return a + x.chance; }, 0) || 1;
     var at = 0;
@@ -332,27 +356,40 @@
     var parts = angles(options);
     var names = size >= WHEEL_NAMES_MIN;
     var fs = names ? Math.max(12, size * 0.05) : 16;
+    var nth = shades(options);
+    // 虹の区切り：中心から縁へ。同じ珍しさが隣り合っても見分けられるように、始めの色をずらす
+    var defs = options.map(function (x, i) {
+      if (colorOf(x, nth[i])) return '';
+      return '<radialGradient id="dr-rb' + i + '" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="' + r + '">' + RAINBOW.map(function (c, k) {
+        return '<stop offset="' + (0.2 + (0.8 * k) / (RAINBOW.length - 1)).toFixed(2) + '" stop-color="' + RAINBOW[(k + nth[i] * 2) % RAINBOW.length] + '"></stop>';
+      }).join('') + '</radialGradient>';
+    }).join('');
     var body = options.map(function (x, i) {
       var a = parts[i];
       // 1行で入る長さ（半径の6割あまりまで。印や縁にかからない）なら折らない
       var lines = !names ? [String(i + 1)] : x.name.length * fs <= r * 0.62 ? [x.name] : ui.nameLines(x.name);
-      return '<path data-slice="' + esc(x.id) + '" data-deg="' + a.size.toFixed(2) + '" d="M0 0L' + point(a.from, r) + 'A' + r + ' ' + r + ' 0 ' + (a.size > 180 ? 1 : 0) + ' 1 ' + point(a.from + a.size, r) + 'Z" fill="' + COLORS[i % COLORS.length] + '"></path>' +
+      return '<path data-slice="' + esc(x.id) + '" data-deg="' + a.size.toFixed(2) + '" d="M0 0L' + point(a.from, r) + 'A' + r + ' ' + r + ' 0 ' + (a.size > 180 ? 1 : 0) + ' 1 ' + point(a.from + a.size, r) + 'Z" fill="' + (colorOf(x, nth[i]) || 'url(#dr-rb' + i + ')') + '"></path>' +
         '<g transform="rotate(' + (a.mid - 90).toFixed(2) + ')">' + lines.map(function (t, j) {
           return '<text x="' + (r * 0.64).toFixed(1) + '" y="' + (fs * (0.36 + (j - (lines.length - 1) / 2) * 1.08)).toFixed(1) + '">' + esc(t) + '</text>';
         }).join('') + '</g>';
     }).join('');
     var box = el('span', { class: 'dr-disc', 'aria-hidden': 'true', 'data-names': names ? '1' : '0' });
     turn = turn || 0;
-    box.innerHTML = '<svg viewBox="' + [-r, -r, size, size].join(' ') + '" width="' + size + '" height="' + size + '" focusable="false" data-allow-overflow font-size="' + fs.toFixed(1) + '"><g class="dr-turn" data-turn="' + turn.toFixed(2) + '" transform="rotate(' + turn.toFixed(2) + ')">' + body + '</g></svg>';
+    box.innerHTML = '<svg viewBox="' + [-r, -r, size, size].join(' ') + '" width="' + size + '" height="' + size + '" focusable="false" data-allow-overflow font-size="' + fs.toFixed(1) + '"><defs>' + defs + '</defs><g class="dr-turn" data-turn="' + turn.toFixed(2) + '" transform="rotate(' + turn.toFixed(2) + ')">' + body + '</g></svg>';
     return box;
   }
 
+  // hit が付くのは、止まったあとの view だけ（回っているあいだは画面が hit を伏せて渡す）。ひと言はその行にだけ出す
   function optionList(options) {
     var done = options.some(function (x) { return x.hit; });
+    var nth = shades(options);
     return el('ol', { class: 'dr-opts', 'aria-label': '候補' }, options.map(function (x, i) {
-      return el('li', { class: 'dr-op' + (x.hit ? ' hit' : done ? ' off' : ''), 'data-option': x.id, 'aria-current': x.hit ? 'true' : null }, [
-        el('span', { class: 'dr-sw', style: 'background:' + COLORS[i % COLORS.length], 'aria-hidden': 'true', text: String(i + 1) }),
+      var color = colorOf(x, nth[i]);
+      return el('li', { class: 'dr-op r-' + x.rarity + (x.hit ? ' hit' : done ? ' off' : ''), 'data-option': x.id, 'aria-current': x.hit ? 'true' : null }, [
+        x.hit ? luck(x) : null,
+        el('span', { class: 'dr-sw' + (color ? '' : ' rainbow'), style: color ? 'background:' + color : null, 'aria-hidden': 'true', text: String(i + 1) }),
         el('span', { class: 'dr-op-name', 'data-nowrap': true }, [
+          rarity(x.rarity),
           el('strong', { text: x.name }),
           x.airFits ? el('span', { class: 'dr-air', text: '空気に合う ' + ui.signed(Dopa.config.plan.bonus.air) }) : null,
         ]),
@@ -390,7 +427,31 @@
     return button;
   }
 
-  // 上の帯。券の数は v.tickets（演出のあいだは、引く前の数を画面が渡す）
+  // 下の帯の引き直し券。数の字はいつも後の数で、動きは見た目だけ（CSS が前の数 data-from を送り出し、帯を光らせる）
+  function tickets(o) {
+    var move = o.from !== undefined && o.from !== null && o.from !== o.count;
+    var g = o.gain;
+    return el('div', { class: 'dr-tickets' + (move ? ' move' : ''), 'data-tickets': String(o.count) }, [
+      el('p', { class: 'dr-tickets-now', 'data-nowrap': true }, [
+        '引き直し券 のこり ',
+        el('strong', { 'data-from': move ? String(o.from) : null }, [el('span', { text: String(o.count) })]),
+        '枚',
+      ]),
+      g ? el('p', { class: 'dr-gain', 'data-gain': String(g.count) }, [
+        el('b', { 'data-nowrap': true, text: '+' + g.count + '枚' }),
+        el('span', { class: 'dr-gain-why' }, g.lines.map(function (t) { return el('span', { class: 'fitn' }, [el('span', { class: 'fitn-in', text: t })]); })),
+      ]) : null,
+      o.why ? whyText(o.why) : null,
+      o.note ? el('p', { class: 'dr-first', 'data-first': '1' }, o.note.map(function (t) { return el('span', { text: t }); })) : null,
+    ]);
+  }
+  // 引き直せない理由。「（1枚いる）」の前でだけ折る
+  function whyText(why) {
+    var i = why.indexOf('（');
+    return el('span', { class: 'dr-why', 'data-why': '1' }, (i > 0 ? [why.slice(0, i), why.slice(i)] : [why]).map(function (t) { return el('span', { 'data-nowrap': true, text: t }); }));
+  }
+
+  // 上の帯。引き直し券は下の帯に1つだけ（2か所にあると、どちらを見るか迷う。D-129）
   function head(v, onOdds) {
     return el('header', { class: 'dr-head' }, [
       el('div', { class: 'dr-top' }, [
@@ -398,7 +459,6 @@
           el('strong', { class: 'dr-year', 'data-nowrap': true, text: v.year + '年目' }),
           el('span', { class: 'dr-target', 'data-nowrap': true, text: '目標 ' + ui.fmt.rating(v.target) }),
         ]),
-        el('span', { class: 'dr-tickets', 'data-nowrap': true, 'data-tickets': String(v.tickets) }, ['引き直し券 ', el('strong', { text: String(v.tickets) }), '枚']),
         el('button', { type: 'button', class: 'dr-odds', 'data-odds': '1', 'aria-label': '出る確率', onclick: onOdds }, [el('span', { text: '出る' }), el('span', { text: '確率' })]),
         soundButton(),
       ]),
@@ -441,6 +501,10 @@
 
   ui.draw = {
     rarity: rarity,
+    luck: luck,
+    verdict: verdict,
+    tickets: tickets,
+    whyText: whyText,
     head: head,
     angles: angles,
     wheel: wheel,

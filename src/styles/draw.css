@@ -60,7 +60,44 @@
   color: #1b0a10;
 }
 
-/* 上の帯：何年目・目標・引き直し券・出る確率と、現在地 */
+/* 珍しさごとのひと言（大当たり！・当たり！・まずまず・はずれ…）。色は珍しさの札と同じ。大きいのは .dr-verdict とカットインの中 */
+.dr-luck {
+  display: inline-block;
+  flex: none;
+  padding: 0 8px;
+  border-radius: 8px;
+  background: #6f635e;
+  color: #ffffff;
+  font-size: var(--fs-min);
+  font-weight: 900;
+  line-height: 18px;
+  text-align: center;
+  white-space: nowrap;
+}
+.dr-luck.r-R { background: #255f9f; }
+.dr-luck.r-SR { background: #ffd23f; color: #4a2c00; }
+.dr-luck.r-SSR { background: #f6ea4a var(--rainbow); color: #1b0a10; }
+.dr .dr-verdict {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+.dr-verdict .dr-bd { height: 28px; padding: 0 9px; border-radius: 8px; font-size: 19px; line-height: 28px; }
+.dr-verdict .dr-luck {
+  padding: 0;
+  background: none;
+  color: #ffffff;
+  font-size: 30px;
+  line-height: 38px;
+  text-shadow: 0 2px 0 rgba(0, 0, 0, 0.45);
+}
+.dr-verdict .dr-luck.r-SR,
+.dr-verdict .dr-luck.r-SSR { color: #ffe04a; }
+.dr-verdict .dr-luck.r-SSR { font-size: 34px; text-shadow: 0 2px 0 rgba(0, 0, 0, 0.45), 0 0 16px rgba(255, 210, 63, 0.9); }
+.dr-verdict .dr-luck.r-N { color: #e6dccb; }
+
+/* 上の帯：何年目・目標・出る確率・音と、現在地 */
 .dr-head {
   flex: none;
   padding: 4px 8px 6px;
@@ -69,27 +106,13 @@
 .dr-top {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   height: 46px;
   white-space: nowrap;
 }
-.dr-when { line-height: 20px; }
-.dr-when > * { display: block; }
-.dr-year { font-size: 15px; }
-.dr-target { font-size: var(--fs-min); }
-.dr-tickets {
-  margin-left: auto;
-  padding: 4px 8px;
-  border-radius: 8px;
-  background: var(--yellow);
-  color: #4a1a00;
-  font-size: var(--fs-label);
-  font-weight: 700;
-}
-.dr-tickets strong {
-  font-size: 18px;
-  font-variant-numeric: tabular-nums;
-}
+.dr-when { display: flex; align-items: baseline; gap: 12px; margin: 0 auto 0 4px; }
+.dr-year { font-size: 19px; }
+.dr-target { font-size: 15px; }
 .dr .dr-odds {
   flex: none;
   width: var(--tap-min);
@@ -152,9 +175,11 @@
   line-height: 19px;
   text-align: center;
 }
+.dr-headline.won .dr-title { font-size: 17px; line-height: 23px; margin-bottom: 2px; }
 .dr-sub strong,
 .dr-first { color: var(--yellow); }
-.dr-first { display: block; }
+.dr-first { font-size: var(--fs-label); font-weight: 700; line-height: 16px; }
+.dr-first span { display: block; }
 
 /* ルーレット */
 .screen .dr-wheel {
@@ -188,11 +213,11 @@
   display: block;
   border-radius: 50%;
 }
-.dr-disc path { stroke: #fff6e2; stroke-width: 1.5; }
+.dr-disc path { stroke: #fff6e2; stroke-width: 2.5; }
 .dr-disc text {
   fill: #ffffff;
-  stroke: rgba(0, 0, 0, 0.5);
-  stroke-width: 2.4;
+  stroke: rgba(0, 0, 0, 0.7);
+  stroke-width: 2.8;
   paint-order: stroke;
   font-weight: 800;
   text-anchor: middle;
@@ -223,15 +248,30 @@
   grid-template-columns: 18px minmax(0, 1fr) auto;
   align-items: center;
   gap: 0 8px;
-  padding: 2px 8px;
+  padding: 0 6px;
+  border: 2px solid #8b7f7a;
   border-radius: 8px;
   background: var(--cream);
   color: var(--brown);
   line-height: 17px;
   white-space: nowrap;
 }
-.dr-op.off { background: #ead9c4; color: #4d3438; }
-.dr-op.hit { box-shadow: 0 0 0 3px var(--yellow), 0 0 14px 4px rgba(255, 210, 63, 0.75); }
+/* 珍しい行ほど目立つ縁と地。SSR は虹の縁に金の地 */
+.dr-op.r-R { border-color: #2f74c0; }
+.dr-op.r-SR { border-color: #ffc81f; }
+.dr-op.r-SSR { border-color: transparent; background: linear-gradient(90deg, #ffe681, #fff3c4) padding-box, var(--rainbow) border-box; }
+/* 止まったあとの、ほかの行（引き直せば出るもの）：薄くしすぎず、そのまま読める */
+.dr-op.off { position: relative; z-index: 1; background: #efe0c8; } /* 当たった行の光が、字にかからない */
+.dr-op.off.r-SSR { background: linear-gradient(#f5e4b4, #f5e4b4) padding-box, var(--rainbow) border-box; }
+/* 当たった行：ひと言の帯が付き、光る */
+.dr-op.hit {
+  padding-bottom: 1px;
+  background: #ffffff;
+  border-color: #ffffff;
+  box-shadow: 0 0 0 3px var(--yellow), 0 0 16px 6px rgba(255, 225, 110, 0.85);
+}
+.dr-op.hit > .dr-sw { grid-row: 2 / 4; }
+.dr-op > .dr-luck { grid-column: 1 / -1; margin: 0 -6px; border-radius: 5px 5px 0 0; font-size: var(--fs-label); line-height: 17px; }
 .dr-sw {
   grid-row: 1 / 3;
   width: 18px;
@@ -244,8 +284,11 @@
   text-align: center;
   text-shadow: 0 0 2px #000000, 0 0 2px #000000;
 }
+.dr-sw.rainbow { background: var(--rainbow); }
+.dr-op-name { display: flex; align-items: center; gap: 5px; }
+.dr-op-name .dr-bd { min-width: 34px; height: 16px; padding: 0 3px; line-height: 16px; text-align: center; }
 .dr-op-name strong { font-size: 14px; }
-.dr-air { margin-left: 6px; color: #a81f18; font-size: var(--fs-min); font-weight: 700; }
+.dr-air { color: #a81f18; font-size: var(--fs-min); font-weight: 700; }
 .dr-op-chance { font-size: var(--fs-label); font-weight: 700; font-variant-numeric: tabular-nums; }
 .dr-op-text { grid-column: 2 / 4; font-size: var(--fs-min); }
 
@@ -388,8 +431,12 @@
   border-radius: 16px;
   text-align: center;
 }
-.dr-card > .dr-bd { height: 28px; padding: 0 14px; border-radius: 8px; font-size: 19px; line-height: 28px; }
 .dr-card h3 { font-size: 24px; line-height: 1.25; }
+.dr-card .dr-verdict { gap: 10px; }
+.dr-card .dr-verdict .dr-luck { color: #5d534c; text-shadow: none; }
+.dr-card .dr-verdict .dr-luck.r-R { color: #255f9f; }
+.dr-card .dr-verdict .dr-luck.r-SR,
+.dr-card .dr-verdict .dr-luck.r-SSR { color: #a03c00; }
 .dr-job { font-size: var(--fs-label); }
 .dr-ability { color: #a04b00; font-weight: 800; }
 .dr-effect { font-size: 16px; font-weight: 700; }
@@ -404,7 +451,7 @@
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 6px;
-  margin: 6px 0;
+  margin: 14px 0 6px;
 }
 .dr-tile {
   display: flex;
@@ -506,7 +553,7 @@
   line-height: 18px;
 }
 .dr-news strong { color: var(--yellow); font-size: 14px; }
-.dr-main.list { padding: 6px 6px 8px; }
+.dr-main.list { padding: 8px 6px; }
 .dr-list { display: grid; gap: 3px; }
 .dr-row {
   display: grid;
@@ -515,6 +562,29 @@
   gap: 0 5px;
   padding: 0 3px 0 0;
   border-radius: 10px;
+}
+/* 1行だけ引き直したときの、その行のひと言。行の高さは変えず、右上の角に付ける */
+.dr-row { position: relative; }
+.dr-row > .dr-luck {
+  position: absolute;
+  z-index: 1;
+  top: -8px;
+  right: 57px; /* 「もう1回引く」のボタンにかからない所 */
+  line-height: 17px;
+  box-shadow: 0 0 0 2px #ffffff, 0 0 8px 3px rgba(255, 225, 110, 0.8);
+  pointer-events: none;
+}
+/* 演出・ゲストの札のひと言：札の高さは変えず、上の縁に付ける */
+.dr-tile { position: relative; }
+.dr-tile > .dr-luck {
+  position: absolute;
+  z-index: 1;
+  top: -15px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: var(--fs-label);
+  line-height: 20px;
+  box-shadow: 0 0 0 2px #ffffff;
 }
 .screen .dr-who {
   display: flex;
@@ -578,6 +648,13 @@
   .screen .dr-who { padding-top: 1px; padding-bottom: 1px; }
   .dr-lines > .dr-name { line-height: 19px; }
   .dr-list { gap: 2px; }
+  /* ルーレット：円と、ひと言の付いた一覧を1画面に収める */
+  .dr-headline { padding-top: 5px; }
+  .dr-headline .dr-verdict .dr-luck { line-height: 34px; }
+  .dr-headline ~ .dr-main { gap: 3px; padding-top: 4px; padding-bottom: 5px; }
+  .dr-headline ~ .dr-main .dr-wheel { margin: 16px auto 11px; }
+  .dr-headline ~ .dr-main .dr-opts { gap: 2px; }
+  .dr-headline ~ .dr-main .dr-op { line-height: 16px; }
   .dr-cast .dr-dome { height: 62px; padding-top: 6px; } /* 引く前に、ポジションの表まで見える */
   .dr-cast .dr-dome .dr-ball:nth-child(n + 6) { display: none; }
   .screen .dr-re { min-height: 44px; }
@@ -585,31 +662,90 @@
 
 /* 低い画面（390×560・320×568）：円も一覧も送らずに見えるように、行と間を詰める */
 @media (max-height: 600px) {
-  .dr-headline { padding-top: 4px; }
+  .dr-headline { padding-top: 3px; }
   .dr .dr-headline .dr-title { font-size: 19px; }
-  .dr-headline ~ .dr-main { gap: 2px; padding-top: 2px; padding-bottom: 6px; }
+  .dr-headline.rolling .dr-sub { display: none; } /* 止まったあとの見出しより高くしない（円が動かない） */
+  /* ひと言と名前を1行に並べる */
+  .dr-headline.won { display: flex; align-items: center; justify-content: center; gap: 8px; }
+  .dr .dr-headline.won .dr-title { font-size: 16px; white-space: nowrap; }
+  .dr-title-what { display: none; }
+  .dr-headline .dr-verdict { gap: 5px; }
+  .dr-headline .dr-verdict .dr-bd { height: 20px; padding: 0 5px; font-size: 14px; line-height: 20px; }
+  .dr-headline .dr-verdict .dr-luck { font-size: 22px; line-height: 28px; }
+  .dr-headline ~ .dr-main { gap: 2px; padding-top: 0; padding-bottom: 5px; }
+  .dr-headline ~ .dr-main .dr-wheel { margin: 16px auto 10px; }
   .dr-headline ~ .dr-main .dr-opts { gap: 2px; }
-  .dr-headline ~ .dr-main .dr-op { padding-top: 1px; padding-bottom: 1px; line-height: 16px; }
+  .dr-headline ~ .dr-main .dr-op { line-height: 15px; }
+  .dr-headline ~ .dr-main .dr-hub { min-width: 32px; min-height: 32px; font-size: 13px; }
+  .dr-head { padding-top: 2px; padding-bottom: 5px; }
+  .dr-top { height: 44px; }
+  .dr .dr-foot { padding-top: 4px; padding-bottom: 7px; gap: 5px; }
+  .screen .dr-go,
+  .screen .dr-again { border-radius: 12px; }
 }
 
 /* いちばん下のボタン */
 .dr .dr-foot {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 8px;
   margin: 0;
-  padding: 8px 10px 12px;
+  padding: 7px 10px 12px;
   background: var(--night);
 }
-.dr .dr-foot.two { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
-.dr .dr-foot.two.back { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
-.dr-why {
+/* 引き直し券：5つの抽選で同じ場所（ボタンのすぐ上）。右には、ふえた枚数と理由か、引き直せない理由 */
+.dr-tickets {
   grid-column: 1 / -1;
-  color: var(--yellow);
-  font-size: var(--fs-label);
-  font-weight: 700;
-  line-height: 18px;
-  text-align: center;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  height: 32px;
+  color: var(--cream);
+  white-space: nowrap;
 }
+.dr .dr-tickets-now {
+  flex: none;
+  display: flex;
+  align-items: center;
+  height: 32px;
+  padding: 0 9px;
+  border-radius: 7px;
+  background: linear-gradient(90deg, transparent 4px, var(--yellow) 4px calc(100% - 4px), transparent calc(100% - 4px)),
+    repeating-linear-gradient(var(--yellow) 0 4px, transparent 4px 8px);
+  color: #4a1a00;
+  font-size: 14px;
+  font-weight: 800;
+  line-height: 32px;
+  white-space: pre;
+}
+.dr-tickets strong {
+  position: relative;
+  display: inline-block;
+  overflow: hidden;
+  padding: 0 2px;
+  height: 30px;
+  font-size: 25px;
+  font-weight: 900;
+  line-height: 30px;
+  font-variant-numeric: tabular-nums;
+}
+.dr-tickets strong > span { display: block; }
+.dr .dr-gain {
+  flex: 0 1 auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.dr-gain b { flex: none; color: #ffe04a; font-size: 21px; font-weight: 900; }
+.dr-gain-why { min-width: 0; font-size: var(--fs-min); line-height: 15px; }
+.dr-gain-why .fitn { display: block; }
+.dr .dr-foot.two { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
+.dr .dr-foot.two.wide { grid-template-columns: minmax(0, 6fr) minmax(0, 5fr); }
+.dr-why { color: var(--yellow); font-size: var(--fs-min); font-weight: 700; line-height: 15px; text-align: center; }
+.dr-why > span { display: block; }
+.dr-again .dr-why { color: #7a1128; }
 .screen .dr-go,
 .screen .dr-again {
   min-height: 56px;
@@ -634,9 +770,11 @@
 }
 .screen .dr-again { background: var(--cream); color: #7a1128; box-shadow: 0 4px 0 #c5a98a; }
 .screen .dr-again:disabled { box-shadow: none; }
-.dr-again strong { display: block; font-size: 16px; }
-.screen .dr-again { white-space: normal; } /* 幅320 では「券1枚＋」と「もらった○枚を返す」の間で折る */
-.dr-again span { display: inline-block; font-size: var(--fs-min); line-height: 15px; }
+.dr-again strong { display: block; font-size: 16px; line-height: 19px; }
+.screen .dr-again { padding: 3px; font-size: var(--fs-min); line-height: 15px; white-space: normal; } /* スポンサーは「1枚使う＋もらった○枚を返す」のあとで折る */
+.dr-again > span { display: inline-block; vertical-align: top; font-size: var(--fs-min); line-height: 15px; }
+.dr-again > .dr-why { display: block; }
+.dr-again .dr-after { margin-left: 5px; font-size: 14px; font-weight: 900; font-variant-numeric: tabular-nums; }
 .dr button.primary[data-sheet-held] { opacity: 1; }
 
 /* 「出る確率」のシート（開け閉めと枠は歌手のシートと同じ .sg-sheet） */
@@ -660,6 +798,9 @@
 
 /* 狭い画面（幅320） */
 @media (max-width: 350px) {
+  .dr-op { gap: 0 6px; padding: 0 5px; }
+  .dr-op > .dr-luck { margin: 0 -5px; }
+  .dr-op-name { gap: 4px; }
   .dr-posbox { padding-left: 5px; }
   .dr-posbox li { grid-template-columns: 60px 122px minmax(0, 1fr) auto; gap: 0 3px; letter-spacing: -0.03em; }
   .dr-sum { gap: 4px; padding-left: 4px; padding-right: 4px; }
@@ -668,14 +809,26 @@
   .dr-delta { margin-left: 2px; padding: 0 2px; }
   .dr-top { gap: 5px; }
   .dr-head { padding-left: 5px; padding-right: 5px; }
-  .dr-tickets { font-size: var(--fs-min); }
-  .dr-tickets { padding: 4px 6px; }
+  .dr-target { font-size: 14px; }
+  .dr-when { gap: 8px; }
+  .dr-again .dr-after { margin-left: 3px; font-size: 13px; letter-spacing: -0.03em; }
+  .dr-tickets { gap: 4px; }
+  .dr .dr-tickets-now { padding: 0 8px; font-size: 13px; }
+  .dr-tickets strong { font-size: 22px; }
+  /* ふえた枚数は2行目に置き、長い歌手の名前に1行をまるごと使う */
+  .dr .dr-gain { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 5px; text-align: right; }
+  .dr-gain-why { display: contents; }
+  .dr-gain-why .fitn { grid-column: 1; line-height: 18px; }
+  .dr-gain-why .fitn:first-child { grid-column: 1 / -1; line-height: 14px; }
+  .dr-gain b { grid-row: 2; grid-column: 2; font-size: 17px; line-height: 18px; }
   .dr .dr-steps { gap: 2px; }
   .dr-row { grid-template-columns: minmax(0, 1fr) 42px 50px; gap: 0 3px; }
+  .dr-row > .dr-luck { right: 52px; }
   .screen .dr-who { padding-left: 2px; gap: 4px; }
   .dr-tile-name { font-size: 13px; }
   .screen button.primary.dr-go { font-size: 16px; }
   .screen button.primary.dr-go.pull { font-size: 20px; }
+  .dr-headline { padding-left: 2px; padding-right: 2px; }
   .dr .dr-headline .dr-title { font-size: 18px; } /* いちばん長い会社の名前でも1行 */
 }
 
@@ -753,6 +906,7 @@
   line-height: 58px;
   box-shadow: 0 0 0 3px #ffffff;
 }
+.dr-cut > .dr-luck { padding: 0; background: none; color: inherit; font-size: 36px; line-height: 1.2; }
 .dr-cut .sface { width: 168px; height: 168px; border: 7px solid #ffffff; border-radius: 22px; box-sizing: content-box; }
 .dr-cut-label,
 .dr-cut-sub { font-size: 18px; font-weight: 800; line-height: 1.35; }
@@ -771,6 +925,17 @@
   .dr.live .dr-row.ball:not(.up) .dr-ball {
     animation: dr-shake 0.2s linear infinite;
   }
+  /* 券：前の数が上へ抜けて後の数が入り、札が光る */
+  .dr-tickets.move strong > span { animation: dr-num-in 0.45s 0.15s ease-out both; }
+  .dr-tickets.move strong::before {
+    content: attr(data-from);
+    position: absolute;
+    inset: 0;
+    text-align: center;
+    animation: dr-num-out 0.45s 0.15s ease-out both;
+  }
+  .dr-tickets.move .dr-tickets-now { animation: dr-shine 1.2s ease-out 1; }
+  .dr-tickets.move .dr-gain b { animation: dr-pop 0.3s 0.2s ease-out 1; }
   .dr.live .up .dr-ball { animation: dr-up 0.38s ease-out 1; }
   .dr.live .dr-pod.open,
   .dr.live .dr-tile.open { animation: dr-pop 0.3s ease-out 1; }
@@ -787,6 +952,17 @@
   45% { transform: scale(1.35); box-shadow: 0 0 0 6px rgba(255, 255, 255, 0.85); }
   100% { transform: scale(1.1); }
 }
+@keyframes dr-num-in {
+  from { transform: translateY(100%); }
+}
+@keyframes dr-num-out {
+  to { transform: translateY(-100%); }
+}
+@keyframes dr-shine {
+  0% { box-shadow: 0 0 0 0 rgba(255, 255, 255, 0); }
+  25% { box-shadow: 0 0 0 3px #ffffff, 0 0 18px 8px rgba(255, 225, 110, 0.95); }
+  100% { box-shadow: 0 0 0 0 rgba(255, 255, 255, 0); }
+}
 @keyframes dr-cut {
   from { opacity: 0; }
 }
@@ -799,6 +975,7 @@
 /* 引いたばかりのもの（骨組みの動き。遊んでいるときだけ .fresh が付く） */
 @media (prefers-reduced-motion: no-preference) {
   .dr-main.fresh .dr-op.hit,
+  .dr-main.fresh .dr-verdict,
   .dr-main.fresh .dr-card,
   .dr-main.fresh .dr-tile,
   .dr-main.fresh .dr-row,
@@ -806,4 +983,10 @@
   .dr-tile.fresh {
     animation: dr-pop 0.3s ease-out 1;
   }
+}
+
+/* いちばん狭くて低い画面：ひと言と名前（かぎ括弧を入れて10字まで）を1行に入れる */
+@media (max-width: 350px) and (max-height: 600px) {
+  .dr .dr-headline.won { gap: 5px; }
+  .dr .dr-headline.won .dr-title { font-size: 14px; }
 }

@@ -64,14 +64,50 @@
     var at = (((-deg) % 360) + 360) % 360;
     return at > a.from && at < a.from + a.size ? null : '印の下が当たり（' + hit.name + '）でない（' + at.toFixed(1) + '度）';
   }
+  // ---- 引き直し券の帯とひと言（T-818） ----
+  function band(ctx) {
+    return ctx.root.querySelector('.dr-foot > .dr-tickets');
+  }
+  // 帯の数・字・場所（どの画面でも、いちばん下のボタンのすぐ上に1つだけ）
+  function bandProblem(ctx, count) {
+    var b = band(ctx);
+    if (!b || ctx.root.querySelectorAll('.dr [data-tickets]').length !== 1) return '引き直し券の帯が1つでない';
+    var n = b.querySelector('strong');
+    if (parseFloat(getComputedStyle(n).fontSize) < 20) return '券の数の字が小さい';
+    if (!T.inView(b)) return '券の帯が画面の中にない';
+    var big = foot(ctx).querySelector('[data-primary]').getBoundingClientRect();
+    if (big.height > 57) return 'ボタンが高くなり、券の帯の場所がほかの抽選とずれる（' + big.height + 'px）';
+    var gap = big.top - b.getBoundingClientRect().bottom;
+    if (gap < 0 || gap > 12) return '券の帯が、ボタンのすぐ上にない（' + gap + 'px）';
+    return same('券', n.textContent, String(count)) || same('券の印', b.getAttribute('data-tickets'), String(count)) ||
+      same('券の文', text(b, '.dr-tickets-now'), '引き直し券 のこり ' + count + '枚');
+  }
+  // 演出の途中：券は払ったあとの数のまま。ふえた分・使ったあとの枚数・理由・一覧のひと言が、まだどこにもない（字も属性も）
+  function secretProblem(ctx) {
+    if (ctx.root.querySelector('.dr-gain, [data-gain], [data-why], .dr-after, [data-redraw="all"]')) return '演出中に、ふえた券か、引き直しの数・理由が出ている';
+    if (ctx.root.querySelector('.dr-opts .dr-luck, .dr-verdict, .dr-row .dr-luck, .dr-tile.wait .dr-luck')) return '演出中に、ひと言が出ている';
+    var from = band(ctx) && band(ctx).querySelector('[data-from]');
+    if (from && from.getAttribute('data-from') !== String(drawnNow().tickets.before)) return '券の前の数が、引く前の数でない';
+    return bandProblem(ctx, drawnNow().tickets.after);
+  }
+  // 珍しさのひと言は config の1か所の字
+  function luckProblem(box, x) {
+    var n = box && box.querySelector('.dr-luck');
+    return n ? same('ひと言', n.textContent, Dopa.config.gacha.texts.luck[x.rarity]) || same('ひと言の色', n.getAttribute('data-luck'), x.rarity) : (x.name || '') + ' のひと言がない';
+  }
   // 回っている画面から、結果が分からないか（見出し・一覧・券・ボタン）
   function leakProblem(ctx) {
     if (T.view().tiles) return tileLeak(ctx);
     if (!T.view().wheel) return castLeak(ctx);
     var options = T.view().wheel.options.map(function (x) { return Object.assign({}, x, { hit: false }); });
     if (ctx.root.querySelector('.dr-op.hit, .dr-op.off, [aria-current="true"]')) return '回っているのに、一覧で当たりが分かる';
-    return same('見出し', text(ctx.root, '.dr-title'), 'どれに止まる？') || same('券', text(ctx.root, '.dr-tickets strong'), String(drawnNow().tickets.after)) ||
-      wheelProblem(ctx.root, options) || stopProblem(ctx, '止める');
+    return same('見出し', text(ctx.root, '.dr-title'), 'どれに止まる？') || secretProblem(ctx) ||
+      wordLeak(ctx) || wheelProblem(ctx.root, options) || stopProblem(ctx, '止める');
+  }
+  // 回っている画面のどこにも、ひと言の字がない
+  function wordLeak(ctx) {
+    var t = ctx.root.querySelector('.dr').innerHTML;
+    return first(Object.keys(Dopa.config.gacha.texts.luck), function (k) { var w = Dopa.config.gacha.texts.luck[k]; return t.indexOf(w) >= 0 ? '回っているのに「' + w + '」がある' : null; });
   }
   // 歌手の演出の途中の画面から、まだ開いていない組が分からないか（字も属性も）。forecast：引き直す前に出ていた見込み
   function castLeak(ctx, forecast) {
@@ -93,7 +129,7 @@
     if (bad) return bad;
     if (d.at === null && root.querySelector('[data-forecast], [data-pity], [data-promise]')) return '8組が決まる前に、見込み・約束・あと何回が出ている';
     if (forecast && text(root, '[data-forecast]') !== forecast) return '引き直しの途中の見込みが ' + text(root, '[data-forecast]') + '（前は ' + forecast + '）';
-    return same('券', text(root, '.dr-tickets strong'), String(d.tickets.after)) || (root.querySelector('.dr-delta') ? '途中で、上がった・下がったが出ている' : null) ||
+    return secretProblem(ctx) || (root.querySelector('.dr-delta') ? '途中で、上がった・下がったが出ている' : null) ||
       stopProblem(ctx, d.at === null ? '全部開く' : 'すぐ見る');
   }
   // 演出中のボタンは1つで、文は D-123 のとおり
@@ -125,7 +161,7 @@
     if (bad) return bad;
     if (forecast === undefined && (host || d.at === null) && copy.querySelector('[data-forecast]')) return '決まる前に見込みが出ている';
     if (forecast && text(copy, '[data-forecast]') !== forecast) return '引き直しの途中の見込みが ' + text(copy, '[data-forecast]') + '（前は ' + forecast + '）';
-    return same('券', text(copy, '.dr-tickets strong'), String(d.tickets.after)) || (copy.querySelector('.dr-delta') ? '途中で、上がった・下がったが出ている' : null) ||
+    return secretProblem(ctx) || (copy.querySelector('.dr-delta') ? '途中で、上がった・下がったが出ている' : null) ||
       stopProblem(ctx, host || d.at !== null ? 'すぐ見る' : '全部開く');
   }
   // 引いたばかりの行・札がはねる動き（dr-pop。0.3秒）を終わりまで進める。はねている途中の大きさを、位置として測らないため。
@@ -162,6 +198,11 @@
     }
   }
 
+  // 円の場所と大きさ・券の帯の場所（送っていない位置で）
+  function wheelPlace(ctx) {
+    var r = ctx.root.querySelector('.dr-wheel').getBoundingClientRect();
+    return [r.top + ctx.root.querySelector('.dr-main').scrollTop, r.width, band(ctx).getBoundingClientRect().top].map(Math.round).join('/');
+  }
   // 確率・効き目の一覧（ルーレット）が view と同じか
   function wheelProblem(root, options, sameChance) {
     var rows = T.all(root, '.dr-opts > li');
@@ -177,6 +218,9 @@
       return same(x.name + ' の名前', text(li, 'strong'), x.name) ||
         same(x.name + ' の %', text(li, '.dr-op-chance'), (sameChance ? sameChance[i] : x.chance) + '%') ||
         same(x.name + ' の効き目', text(li, '.dr-op-text'), x.text) ||
+        same(x.name + ' の珍しさ', text(li, '.dr-bd'), x.rarity) ||
+        same(x.name + ' の空気の印', !!li.querySelector('.dr-air'), !!x.airFits) ||
+        (x.hit ? luckProblem(li, x) : li.querySelector('.dr-luck') ? x.name + ' は当たっていないのに、ひと言がある' : null) ||
         same(x.name + ' の当たりの印', li.classList.contains('hit'), !!x.hit);
     });
   }
@@ -188,7 +232,7 @@
       var li = T.all(ctx.root, '.dr-steps > li');
       if (li.length !== v.steps.length) return '段が ' + li.length + '（view は ' + v.steps.length + '）';
       var bad = first(v.steps, function (s, i) { return same('段', li[i].textContent + ':' + li[i].getAttribute('data-state'), s.label + ':' + s.state); }) ||
-        same('券', text(ctx.root, '.dr-tickets strong'), String(playing(ctx) ? drawnNow().tickets.after : v.tickets)) ||
+        bandProblem(ctx, playing(ctx) ? drawnNow().tickets.after : v.tickets) ||
         same('目標', text(ctx.root, '.dr-target'), '目標 ' + ui.fmt.rating(v.target));
       if (bad) return bad;
       var parts = [ctx.root.querySelector('.dr-steps'), ctx.root.querySelector('[data-odds]'), foot(ctx).querySelector('[data-primary]')];
@@ -218,7 +262,7 @@
       var bad = same('引き直せない理由', text(f, '[data-why]'), v.draw.redraw.why);
       if (bad) return bad;
       var back = v.wheel ? v.wheel.options.filter(function (x) { return x.hit; })[0].tickets || 0 : 0;
-      var costText = back ? '券' + (v.draw.redraw.cost - back) + '枚＋もらった' + back + '枚を返す' : '券を' + v.draw.redraw.cost + '枚使う';
+      var costText = v.draw.redraw.why || (v.draw.redraw.cost - back) + '枚使う' + (back ? '＋もらった' + back + '枚を返す' : '') + v.tickets + '→' + v.draw.redraw.after;
       if (re[0].getAttribute('data-redraw') === 'all' && re[0].textContent !== '引き直す' + costText) return '引き直しの枚数が違う（' + re[0].textContent + '）';
       return { ok: true, detail: big[0].textContent + '・引き直し ' + (got || '不可（' + v.draw.redraw.why + '）') };
     }, { screen: screen });
@@ -319,6 +363,8 @@
       if (!hit) return turn === 0 ? { ok: true, detail: '引く前 ' + options.length + '個' } : '引く前に円が回っている';
       bad = underPin(options, turn);
       if (bad) return bad;
+      bad = luckProblem(ctx.root.querySelector('.dr-verdict'), hit) || same('大きいひと言の珍しさ', text(ctx.root, '.dr-verdict .dr-bd'), hit.rarity);
+      if (bad) return bad;
       return { ok: true, detail: '当たり ' + hit.name + '・残り ' + (options.length - 1) + '個も出ている' };
     }, { screen: screen });
 
@@ -365,8 +411,10 @@
             tapAfter(foot(ctx).querySelector('[data-stop]'), guard - 1);
             if (!P.on()) return '「回す」の二度押しで止まった';
             if (asked.indexOf('stop') >= 0) return '止まる前に、止まった音が鳴る';
+            var place = wheelPlace(ctx);
             tapAfter(i % 2 ? ctx.root.querySelector('.dr-op') : foot(ctx).querySelector('[data-stop]'), guard);
             if (P.on() || playing(ctx)) return '押しても止まらない';
+            if (wheelPlace(ctx) !== place) return '止まったら円が動いた（' + place + ' → ' + wheelPlace(ctx) + '）';
             if (asked.filter(function (x) { return x === 'stop'; }).length !== 1 || asked.join().split('振動:').length !== 2) return '止まった音と振動が1回でない（' + asked.join('・') + '）';
             asked.length = 0;
             var options = T.view().wheel.options;
@@ -430,6 +478,50 @@
     }, { screen: screen });
   });
 
+  // T-818：券が動いたら、前の数から後の数へ。ふえたら枚数と、だれの何でふえたか
+  SCREENS.forEach(function (screen) {
+    ui.registerSelfTest(screen + '：引き直し券は引く前もあともボタンのすぐ上。動いたら前の数から後の数へ動き、ふえた枚数と理由が出る（動きを減らす設定では動かない）', function (ctx) {
+      var gainProblem = function () {
+        var e = ui.app.events.filter(function (x) { return x.type === 'ticketsChanged'; })[0];
+        var g = band(ctx).querySelector('.dr-gain');
+        if (!e) return g ? 'ふえていないのに「' + g.textContent + '」' : null;
+        var v = T.view();
+        var who = e.why === 'sponsor' ? v.wheel.options.filter(function (x) { return x.hit; })[0].name : T.findBy(v.singers, 'id', e.singerIds[0]).name;
+        if (!g || text(g, 'b') !== '+' + (e.after - e.before) + '枚' || text(g, '.dr-gain-why').indexOf(who) !== 0) return 'ふえた枚数か理由が違う（' + (g && g.textContent) + '）';
+        return first(T.all(g, '.fitn-in'), function (n) { return n.getBoundingClientRect().width / n.offsetWidth < 0.7 ? '理由を詰めすぎ' : null; });
+      };
+      if (!playing(ctx) && gainProblem()) return gainProblem();
+      return onCopy(ctx, function () {
+        return withMotion(function () {
+          var said = [];
+          ui.show(screen);
+          for (var i = 0; i < 4; i++) {
+            var b = ctx.root.querySelector(T.view().draw.stage === 'ready' ? '[data-draw]' : '[data-redraw]:not(:disabled)');
+            if (!b) break;
+            tapAfter(b, ui.notice.tapGuardMs);
+            var d = drawnNow();
+            var bad = secretProblem(ctx);
+            if (bad) return bad;
+            if (d.tickets.before !== d.tickets.after && !band(ctx).querySelector('[data-from="' + d.tickets.before + '"]')) return '使った券の数が動かない';
+            ui.draw.play.stop();
+            bad = gainProblem() || bandProblem(ctx, T.view().tickets);
+            if (bad) return bad;
+            var from = band(ctx).querySelector('[data-from]');
+            var gained = T.view().tickets - d.tickets.after;
+            if (from ? from.getAttribute('data-from') !== String(d.tickets.after) : gained) return 'ふえた券の数が動かない';
+            if (gained) said.push('+' + gained);
+          }
+          ui.motion.reduced = function () { return true; };
+          var a = ui.findAction('redraw');
+          if (a) ui.run(a);
+          if (window.getComputedStyle(band(ctx).querySelector('.dr-tickets-now')).animationName !== 'none' && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return '動きを減らす設定で動く';
+          return { ok: true, detail: said.join('・') || 'ふえない' };
+        });
+      });
+    }, { screen: screen });
+  });
+
+
   ui.registerSelfTest('host：司会の名前・珍しさ・能力・効き目が view と同じ', function (ctx) {
     var v = T.view();
     if (v.draw.stage === 'ready') {
@@ -439,7 +531,7 @@
     if (playing(ctx)) return tileLeak(ctx) || { ok: true, detail: '演出の途中' };
     var h = v.tiles[0];
     var c = ctx.root.querySelector('.dr-card');
-    return same('名前', text(c, 'h3'), h.name) || same('珍しさ', text(c, '.dr-bd'), h.rarity) || same('肩書き', text(c, '.dr-job'), h.job) ||
+    return luckProblem(c, h) || same('名前', text(c, 'h3'), h.name) || same('珍しさ', text(c, '.dr-bd'), h.rarity) || same('肩書き', text(c, '.dr-job'), h.job) ||
       same('能力', text(c, '.dr-ability'), h.ability || null) || same('効き目', text(c, '.dr-effect'), h.text) || { ok: true, detail: h.rarity + ' ' + h.name };
   }, { screen: 'host' });
 
@@ -460,6 +552,12 @@
         (r.ability ? same('特殊能力', ab, r.ability.label + ' ' + r.ability.text) : r.marks.length || ab.indexOf('能力なし') >= 0 ? null : '能力なしの行に「能力なし」がない') ||
         first(r.marks, function (m) { return T.all(n, '.dr-mark').some(function (x) { return x.textContent === m; }) ? null : '印「' + m + '」がない'; });
     });
+    if (bad) return bad;
+    // ひと言は、いま1行だけ引き直したその行にだけ（D-129）
+    var d = drawnNow();
+    var said = T.all(ctx.root, '.dr-row .dr-luck').map(function (n) { return n.parentNode.getAttribute('data-at'); }).join();
+    if (said !== (d && d.at !== null ? String(d.at) : '')) return 'ひと言の付いた行が「' + said + '」';
+    if (said) bad = luckProblem(rows[d.at], L.rows[d.at]);
     if (bad) return bad;
     bad = same('見込み', text(ctx.root, '[data-forecast]'), ui.fmt.rating(L.forecast.average)) || same('あと何回', text(ctx.root, '[data-pity] strong'), L.pityLeft + '回');
     if (bad) return bad;
@@ -634,7 +732,7 @@
     if (playing(ctx)) return tileLeak(ctx) || { ok: true, detail: '演出の途中（開いた札 ' + T.all(ctx.root, '.dr-tile:not(.wait)').length + '）' };
     if (tiles.length !== v.tiles.length) return tiles.length + '枚（view は ' + v.tiles.length + '）';
     return first(v.tiles, function (t, i) {
-      return same('名前', text(tiles[i], '.dr-tile-name'), t.name) || same('効き目', text(tiles[i], '.dr-tile-text'), t.text) || same('珍しさ', text(tiles[i], '.dr-bd'), t.none ? null : t.rarity);
+      return luckProblem(tiles[i], t) || same('名前', text(tiles[i], '.dr-tile-name'), t.name) || same('効き目', text(tiles[i], '.dr-tile-text'), t.text) || same('珍しさ', text(tiles[i], '.dr-bd'), t.none ? null : t.rarity);
     }) || same('見込み', text(ctx.root, '[data-forecast]'), ui.fmt.rating(v.lineup.forecast.average)) || { ok: true, detail: v.tiles.map(function (t) { return t.name; }).join('・') };
   }, { screen: 'stage' });
 
@@ -691,6 +789,7 @@
             if (bad) return t + 'ms：' + bad;
             var c = ctx.root.querySelector('.dr-cut');
             if (c && c.textContent.indexOf(name) < 0) return 'カットインに名前がない';
+            if (c && luckProblem(c, T.view().tiles[0])) return 'カットイン：' + luckProblem(c, T.view().tiles[0]);
             if (c && cut === null) cut = t;
           }
           if (cut === null) return 'カットインが出ない';
@@ -781,7 +880,7 @@
       var min = 1;
       var list = cfg.stages.map(function (x) { return { kind: 'stage', x: x }; }).concat(cfg.guests.map(function (x) { return { kind: 'guest', x: x }; }));
       return first(list, function (o) {
-        var li = ui.drawTile(v, { at: 0, kind: o.kind, id: o.x.id, name: o.x.name, text: Dopa.plan.textOf(o.x, 'text'), rarity: o.x.rarity, none: !!o.x.none });
+        var li = ui.drawTile(v, { at: 0, kind: o.kind, id: o.x.id, name: o.x.name, text: Dopa.plan.textOf(o.x, 'text'), rarity: o.x.rarity, none: !!o.x.none, luck: cfg.texts.luck[o.x.rarity] });
         box.textContent = '';
         box.appendChild(li);
         ui.fitNames(box);

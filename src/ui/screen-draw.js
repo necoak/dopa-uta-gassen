@@ -1,14 +1,14 @@
 // 5つの抽選の画面 plan（企画）・sponsor（スポンサー）・host（司会）・cast（歌手8組）・stage（演出2つと特別ゲスト）。T-807（骨組み）。
 // 企画書17.7、docs/api.md 13節。形の見本は docs/mock/gacha-3.html。部品は src/ui/draw.js、見た目は src/styles/draw.css。
 //
-// どの画面も同じ形：上の帯（何年目・目標・引き直し券・出る確率・現在地）／真ん中／いちばん下のボタン（引く前は大きな赤い「〜を引く！」、
+// どの画面も同じ形：上の帯（何年目・目標・出る確率・現在地）／真ん中／下の帯（引き直し券の枚数）／いちばん下のボタン（引く前は大きな赤い「〜を引く！」、
 // 引いたあとは「引き直す」と「次は、〜」）。引いたあとも画面は変わらない（円も全部の候補も残る。次へ行くのは押したときだけ）。
 // - 押すとエンジンに draw・redraw・proceed を1回出して描き直すだけ。自動では次へ進まない
 // - 演出（T-808・T-809）：引いた描き直しで data-stage="playing" の画面（結果を伏せた view・演出を終わらせるボタン）を出し、ui.draw.play で動かす。
 //   終わったら（最後まで見た・押した・裏に回した）同じ画面を描き直すと、結果（data-stage="done"）になる。
 //   ルーレットは wheelPlay、歌手は castPlay（8連は 機械 → 玉が順に開く → リスト。1行の引き直しは、リストのままその行だけ）、
 //   司会は hostPlay（機械 → 大きな玉 → カットイン）、演出とゲストは stagePlay（3枚が順に開く。1枚の引き直しは、その札だけ）
-// - 演出のあいだは、まだ開いていないものを DOM にも書かない（名前・顔・見込み・約束・天井の残り・券のふえた分）。玉の色だけは見本どおり先に出る
+// - 演出のあいだは、まだ開いていないものを DOM にも書かない（名前・顔・ひと言・見込み・約束・天井の残り・券のふえた分）。玉の色だけは見本どおり先に出る
 // - 押せるのは actions() にあるものだけ。引き直せない理由は view.draw.redraw.why をそのまま出す
 // - 二度押しの守り（ui.draw.guard。D-122）：描いてすぐの指・マウスのタップは受けず、守りのあいだに押されたら数え直す。
 //   「引く」や「止める」の連打が「引き直す」「次へ」に当たらず、引き直しで券が2枚減らない
@@ -21,12 +21,13 @@
   var D = ui.draw;
 
   var WHEEL_MAX = 288; // 円の直径（px）。上限と、低い画面で縮める下限
-  var WHEEL_MIN = 96;
+  var WHEEL_MIN = 80;
   var WHEEL_WIDTH = 0.74; // 画面の幅のうち、円に使う割合
   var FIT_MARK = ['△', '○', '◎'];
   var FIT_WORD = ['苦手', 'ふつう', '最高'];
   var STILL_MS = 1300; // 見本の「回っている途中」は、回り始めてからこの時刻の向き
   var FIRST_NOTE = '引き直し券は通算。使わなければ、来年も残る';
+  var FIRST_LINES = ['使わなければ、', '来年も残る']; // 1年目のはじめの抽選だけ、券の枚数の横に
 
   var shownKey = null; // いまの画面と段（引き直しの描き直しで、同じ所かを見る）
   var shown = null; // もう見せた（見せ始めた）引いた結果。ui.app.events の drawn そのもの
@@ -104,30 +105,55 @@
   // いちばん下のボタン。whole：全体を引き直す抽選（企画・スポンサー・司会）は「引き直す」を横に並べる
   function foot(v, words, whole) {
     var r = v.draw.redraw;
+    var band = v.band || {};
+    // whole の理由は、押せないボタンの中に出す（帯には、ふえた券の理由が入る）
+    var tickets = D.tickets({ count: v.tickets, from: band.from, gain: band.gain, why: whole ? null : r.why, note: v.phase === 'plan' && v.year === 1 && v.draw.stage === 'ready' ? FIRST_LINES : null });
     if (v.draw.stage === 'playing') {
       // 押すと、残りを飛ばして結果になる（画面のどこを押しても同じ。playScreen）。D-123
       return el('footer', { class: 'actions dr-foot' }, [
+        tickets,
         el('button', { type: 'button', class: 'primary dr-go', 'data-primary': true, 'data-stop': '1', text: v.wheel ? '止める' : v.one ? 'すぐ見る' : '全部開く' }),
       ]);
     }
     if (v.draw.stage === 'ready') {
       return el('footer', { class: 'actions dr-foot' }, [
+        tickets,
         el('button', { type: 'button', class: 'primary dr-go pull', 'data-primary': true, 'data-draw': '1', text: words.pull, onclick: doing('draw') }),
       ]);
     }
     var hit = v.wheel && hitOf(v.wheel.options);
     var back = (hit && hit.tickets) || 0; // もらった券を返す分（r.cost に入っている。スポンサー）
-    return el('footer', { class: 'actions dr-foot' + (whole ? ' two' : '') + (back ? ' back' : '') }, [
-      r.why ? el('p', { class: 'dr-why', 'data-why': '1', 'data-nowrap': true, text: r.why }) : null,
+    return el('footer', { class: 'actions dr-foot' + (whole ? ' two' : '') + (back || r.why ? ' wide' : '') }, [
+      tickets,
       whole
         ? el('button', { type: 'button', class: 'dr-again', 'data-redraw': 'all', disabled: !act('redraw'), onclick: doing('redraw') }, [
           el('strong', { 'data-nowrap': true, text: '引き直す' }),
-        ].concat(back
-          ? [el('span', { 'data-nowrap': true, text: '券' + (r.cost - back) + '枚＋' }), el('span', { 'data-nowrap': true, text: 'もらった' + back + '枚を返す' })]
-          : [el('span', { 'data-nowrap': true, text: '券を' + r.cost + '枚使う' })]))
+        ].concat(r.why ? D.whyText(r.why) : costText(v, r.cost - back, back)))
         : null,
       el('button', { type: 'button', class: 'primary dr-go', 'data-primary': true, 'data-next': '1', text: words.next, onclick: doing('proceed') }),
     ]);
+  }
+  // 引き直しのボタンの2行目：「1枚使う 11→10」。スポンサーは「1枚使う＋もらった3枚を返す 14→10」
+  function costText(v, use, back) {
+    var part = function (cls, t) { return el('span', { class: cls, 'data-nowrap': true, text: t }); };
+    return [
+      part('dr-cost', use + '枚使う' + (back ? '＋' : '')),
+      back ? part('dr-cost', 'もらった' + back + '枚を返す') : null,
+      part('dr-after', v.tickets + '→' + v.draw.redraw.after),
+    ];
+  }
+  // ふえた券（引いたあとの ticketsChanged）：何枚と、だれの何でふえたか
+  function gainOf(v, events) {
+    var e = (events || []).filter(function (x) { return x.type === 'ticketsChanged'; })[0];
+    if (!e || v.draw.stage !== 'done') return null;
+    var lines = null;
+    if (e.why === 'sponsor' && v.wheel) lines = [hitOf(v.wheel.options).name, 'からもらった'];
+    if (e.why === 'ability' && v.lineup) {
+      var row = v.lineup.rows.filter(function (r) { return r.singerId === e.singerIds[0]; })[0];
+      var many = e.singerIds.length > 1;
+      if (row) lines = [findBy(v.singers, row.singerId).name + (many ? 'など' : 'の'), (many ? e.singerIds.length + '組の' : '') + row.ability.label];
+    }
+    return lines && { count: e.after - e.before, from: e.before, lines: lines };
   }
   function nextLabel(v) {
     var i = v.steps.map(function (s) { return s.state; }).indexOf('now');
@@ -164,7 +190,10 @@
       var size = fit ? fit.size : Math.round(Math.min(WHEEL_MAX, (globalThis.innerWidth || 390) * WHEEL_WIDTH));
       var turn = play ? v.turn : D.turnOf(options, leanOf(v));
       var box = wheelBox(v, size, turn, texts.pull);
-      var top = el('div', { class: 'dr-headline' }, title(play ? 'どれに止まる？' : hit ? texts.name + 'は「' + hit.name + '」！' : texts.title, hit ? [el('strong', null, ui.phrases(hit.text))] : texts.sub(v)));
+      // 止まったら、見出しの上に大きなひと言（効き目は、光っている行にある）
+      var top = el('div', { class: 'dr-headline' + (hit ? ' won' : play ? ' rolling' : '') }, [hit ? D.verdict(hit) : null].concat(hit
+        ? el('h2', { class: 'dr-title' }, [el('span', { class: 'dr-title-what', 'data-nowrap': true, text: texts.name + 'は' }), el('span', { 'data-nowrap': true, text: '「' + hit.name + '」' })])
+        : title(play ? 'どれに止まる？' : texts.title, texts.sub(v))));
       if (fit) top.style.minHeight = fit.top + 'px';
       return {
         top: top,
@@ -197,7 +226,7 @@
       return {
         center: true,
         main: title('今年の司会').concat(el('section', { class: 'dr-card r-' + h.rarity, 'data-host': h.id }, [
-          D.rarity(h.rarity),
+          D.verdict(h),
           hostFace(h.id, 'x'),
           el('p', { class: 'dr-job', text: h.job }),
           el('h3', { 'data-nowrap': true, text: h.name }),
@@ -225,6 +254,7 @@
     var s = findBy(v.singers, r.singerId);
     var marks = r.marks.map(function (m) { return el('span', { class: 'dr-mark', text: m }); });
     return el('li', { class: 'dr-row r-' + r.rarity + (fresh ? ' fresh' : ''), 'data-at': String(r.at), 'data-cast': r.singerId }, [
+      v.draw.stage === 'done' && v.again === r.at ? D.luck(r) : null, // 1行だけ引き直したら、その行にだけひと言（D-129）
       el('button', { type: 'button', class: 'dr-who', 'data-info': r.singerId, 'aria-label': s.name + 'をくわしく見る', onclick: tap(function () { ui.singerInfo.open(r.singerId); }) }, [
         ui.singerFace(s, { size: 'm' }),
         el('span', { class: 'dr-lines' }, [
@@ -319,7 +349,7 @@
     var prior = priors.get(drawn) || null;
     return Object.assign({}, v, {
       tickets: drawn.tickets.after,
-      draw: Object.assign({}, v.draw, { stage: 'playing' }),
+      draw: veilDraw(v),
       one: one,
       lineup: {
         rows: L.rows.map(function (r, i) {
@@ -337,6 +367,7 @@
     var s = findBy(v.singers, r.singerId);
     return D.cutin({
       rarity: r.rarity,
+      luck: r.luck,
       label: r.at === v.lineup.rows.length - 1 ? r.label + 'は……' : r.label + 'に',
       name: s.name,
       sid: s.id,
@@ -445,7 +476,7 @@
       line: function () { return title('今年の司会は……').concat(el('div', { class: 'dr-big' }, [D.ball(item.from)])); },
       box: function () { return made.main.querySelector('.dr-big'); },
       cutin: function () {
-        return D.cutin({ rarity: h.rarity, label: '今年の司会は……', name: h.name, face: hostFace(h.id, 'x'), sub: [h.job, h.ability ? '能力：' + h.ability : null] });
+        return D.cutin({ rarity: h.rarity, luck: h.luck, label: '今年の司会は……', name: h.name, face: hostFace(h.id, 'x'), sub: [h.job, h.ability ? '能力：' + h.ability : null] });
       },
     });
   }
@@ -468,6 +499,7 @@
     return [
       tileKind(t),
       t.none ? null : D.rarity(t.rarity),
+      D.luck(t),
       D.nameBox(t.name, null, 'dr-tile-name', tileLines(t)),
       el('span', { class: 'dr-tile-text' }, ui.words(t.text)),
       redoTile(v, t, t.name + 'を引き直す'),
@@ -520,7 +552,7 @@
       box: function (i) { return made.main.querySelector('.dr-tile[data-at="' + list[i].at + '"]'); },
       cutin: function (i) {
         var t = list[i];
-        return D.cutin({ rarity: t.rarity, label: t.kind === 'guest' ? '特別ゲストが来る！' : TILE_KIND.stage, name: t.name, lines: tileLines(t), sub: [ui.words(t.text)] });
+        return D.cutin({ rarity: t.rarity, luck: t.luck, label: t.kind === 'guest' ? '特別ゲストが来る！' : TILE_KIND.stage, name: t.name, lines: tileLines(t), sub: [ui.words(t.text)] });
       },
       open: function (i, box) { openTile(hidden, box, list[i]); },
     });
@@ -553,8 +585,7 @@
         pull: '企画のルーレットを回す',
         title: '今年の企画を決めよう',
         sub: function (v) {
-          var air = [el('span', { class: 'phrase' }, ['今年の空気：', el('strong', { text: v.air.label })])];
-          return v.year === 1 && v.draw.stage === 'ready' ? air.concat(el('span', { class: 'dr-first', 'data-first': '1', text: FIRST_NOTE })) : air;
+          return [el('span', { class: 'phrase' }, ['今年の空気：', el('strong', { text: v.air.label })])];
         },
       }),
     },
@@ -577,19 +608,29 @@
   function wheelKey(v) {
     return v.phase + ':' + v.year;
   }
-  // 結果を伏せた view：券はふえる前の数、当たりの印なし。回り始めの円の向き turn を足す
+  // 結果を伏せた draw：使ったあとの枚数と引き直せない理由は、ふえた券が分かるので入れない
+  function veilDraw(v) {
+    var r = v.draw.redraw;
+    return Object.assign({}, v.draw, { stage: 'playing', redraw: { can: r.can, cost: r.cost, after: null, why: null } });
+  }
+  // 結果を伏せた view：券はふえる前の数、当たりの印とひと言なし。回り始めの円の向き turn を足す
   function veil(v, drawn) {
     return Object.assign({}, v, {
       tickets: drawn.tickets.after,
-      draw: Object.assign({}, v.draw, { stage: 'playing' }),
-      wheel: { options: v.wheel.options.map(function (x) { return Object.assign({}, x, { hit: false }); }) },
+      draw: veilDraw(v),
+      wheel: { options: unhit(v.wheel.options) },
       turn: lastTurn && lastTurn.key === wheelKey(v) ? lastTurn.turn : 0,
     });
   }
 
-  // 司会と演出の、結果を伏せた view（引いたもの・見込みは入れない）。one：1つだけ引く
+  function unhit(list) {
+    return list.map(function (x) { return Object.assign({}, x, { hit: false, luck: null }); });
+  }
+
+  // 司会と演出の、結果を伏せた view（引いたもの・見込み・一覧の当たりの印は入れない）。one：1つだけ引く
   function veilGacha(v, drawn, one) {
-    return Object.assign({}, v, { tickets: drawn.tickets.after, draw: Object.assign({}, v.draw, { stage: 'playing' }), one: one, tiles: null, lineup: null });
+    return Object.assign({}, v, { tickets: drawn.tickets.after, draw: veilDraw(v), one: one, tiles: null, lineup: null,
+      pool: v.pool && v.pool.map(function (g) { return Object.assign({}, g, { items: unhit(g.items) }); }) });
   }
 
   // 画面を1つ組んで root に入れる。戻り { screen, main, fit }
@@ -663,10 +704,15 @@
     var still = drawn && frozen && drawn === frozen.drawn ? frozen : null;
     var one = !!drawn && drawn.at !== null;
     if (one && v.lineup && !priors.has(drawn) && lastLineup && lastLineup.key === wheelKey(v)) priors.set(drawn, lastLineup.lineup);
+    var moving = ui.motion.active(); // 券の数を動かして見せるか（見本は動かさない）
     if (drawn && (still || (first && D.play.can()))) {
+      v.band = { from: moving ? drawn.tickets.before : null };
       playScreen(root, v, drawn, still);
     } else {
-      var live = !!drawn && ui.motion.active();
+      var live = !!drawn && moving;
+      var gain = gainOf(v, ctx.events);
+      v.band = { from: gain && moving ? gain.from : null, gain: gain };
+      v.again = one ? drawn.at : null;
       var prior = one ? priors.get(drawn) : null;
       if (prior) v.prior = prior.forecast;
       remember(v);
@@ -722,16 +768,22 @@
     };
   }
 
+  // ルーレットが、その珍しさに止まった形
+  function stoppedOn(phase, rarity) {
+    return function (v, s) { return at(phase, 'done')(v, s) && hitOf(v.wheel.options).rarity === rarity; };
+  }
+
   ui.defineScreen('plan', {
     render: render,
     leave: leave,
     open: ui.openAt('plan', 1),
-    // first：1年目のはじめての抽選（券は通算、のひとことが出る）。spinning：回っている途中の静止画（「止める」で結果になる）
+    // ssr：SSR に止まった形。first：1年目のはじめての抽選（券は来年も残る、のひとことが枚数の横に出る）。spinning：回っている途中の静止画（「止める」で結果になる）
     presets: { ready: made(at('plan', 'ready')), done: made(at('plan', 'done')), first: made(at('plan', 'ready', 1)), spinning: made(at('plan', 'ready'), null, function () {
       ui.act(act('draw'));
       ui.drawFrozen({ drawn: drawnOf(ui.app.events) });
-    }) },
+    }), ssr: function (seed) { return ui.findSeed(seed, SEARCH, stoppedOn('plan', 'SSR')) !== null; } },
   });
+  // gain：SSR に止まって、券がいちばんふえた形。miss：N に止まった形
   // broke：引き直せない形（企画の引き直しで券を使い切り、スポンサーからもらった分しかない。引き直しには＋1枚いる）
   ui.defineScreen('sponsor', {
     render: render,
@@ -740,6 +792,12 @@
     presets: {
       ready: made(at('sponsor', 'ready')),
       done: made(at('sponsor', 'done')),
+      spinning: made(at('sponsor', 'ready'), null, function () {
+        ui.act(act('draw'));
+        ui.drawFrozen({ drawn: drawnOf(ui.app.events) });
+      }),
+      gain: function (seed) { return ui.findSeed(seed, SEARCH, stoppedOn('sponsor', 'SSR')) !== null; },
+      miss: function (seed) { return ui.findSeed(seed, SEARCH, stoppedOn('sponsor', 'N')) !== null; },
       broke: made(function (v, s) { return at('sponsor', 'done')(v, s) && !v.draw.redraw.can; }, function (s, acts) {
         return s.phase === 'plan' ? acts.filter(function (a) { return a.type === 'redraw'; })[0] || null : null;
       }),
@@ -809,6 +867,10 @@
           ui.params.name = name;
         }
       },
+      // 8組の中に、券がふえる能力の歌手がいた
+      gain: function (seed) {
+        return ui.findSeed(seed, SEARCH, function (v, s) { return at('cast', 'done')(v, s) && !!gainOf(v, ui.app.events); }) !== null;
+      },
       // 約束の組がまだ足りない
       promise: function (seed) {
         return ui.findSeed(seed, SEARCH, function (v, s) {
@@ -820,6 +882,11 @@
         remember(Dopa.engine.view(ui.app.state));
         ui.act(act('redraw', 2));
         ui.drawFrozen({ drawn: drawnOf(ui.app.events), mark: 'shake' });
+      }),
+      // 1行を引き直したあと（その行にだけ、ひと言）
+      redone: made(at('cast', 'done'), null, function () {
+        remember(Dopa.engine.view(ui.app.state));
+        ui.act(act('redraw', 2));
       }),
       // 引き直して、見込みが下がったあと
       down: function (seed) {
