@@ -121,7 +121,7 @@ fit:[0.5,1,1.5],
 grades:[
 {key:'best',label:'最高',under:0.075},
 {key:'good',label:'いい',under:0.3},
-{key:'normal',label:'ふつう',under:0.56},
+{key:'normal',label:'ふつう',under:0.54},
 {key:'weak',label:'弱い',under:null},
 ],
 pickup:{floor:'SR',weight:4,power:4},
@@ -2858,6 +2858,13 @@ return out;
 }
 
 
+show.shares=function(n){
+const times=show.times(n);
+const counts=times.map((t,i)=>minutesOf(t,i+1<n?times[i+1]:cfg().end).length);
+return counts.map((x)=>x / Dopa.util.sumOf(counts,(y)=>y));
+};
+
+
 function minutesOf(t0,t1){
 const c=cfg();
 const out=[];
@@ -3855,20 +3862,47 @@ return[group('stage',cfg().stages,stageOpts(state),state.choices.stage||[]),grou
 
 
 
+
 function graderOf(state,boost){
 const{pool,opts}=singerParts(state);
 const n=castSize();
-const memo={};
-const chancesFor=(floor)=>{
-const of=(not)=>Dopa.gacha.chances('singer',pool,{...opts,floor,not});
-if(!memo[floor])memo[floor]=[of(state.gacha.seen),of(state.cast.map((c)=>c.id))].find((x)=>x.length)||[];
-return memo[floor];
-};
+const of=(not)=>Dopa.gacha.chances('singer',pool,{...opts,not});
+const next=of(state.gacha.seen);
+const chances=next.length?next:of(state.cast.map((c)=>c.id));
 return(at,power)=>{
-const better=Dopa.util.sumOf(chancesFor(castFloor(state,at)),({item:s,p})=>(boost(s,at,n)>power?p:0));
+const better=Dopa.util.sumOf(chances,({item:s,p})=>(boost(s,at,n)>power?p:0));
 const{key,label}=cfg().grades.find((g)=>g.under===null||better<g.under);
 return{key,label};
 };
+}
+
+
+
+function stageMeanOf(state){
+const singers=Dopa.lineup.castOf(state);
+if(!singers.length||state.choices.stage)return null;
+const shares=Dopa.show.shares(singers.length);
+const{sumOf}=Dopa.util;
+const acts=singers.map((s,i)=>({s,key:Dopa.lineup.positionAt(i,singers.length).key,share:shares[i]}));
+const worth=(x)=>sumOf(x.rules,(r)=>(r.kind==='all'?r.value:r.kind==='act'?sumOf(acts,(a)=>Dopa.plan.actAdd(state,a.s,a.key,[r])*a.share):0));
+const opts=stageOpts(state);
+const meanFrom=(at,not)=>{
+const{kind,list}=stagePool(at);
+return sumOf(Dopa.gacha.chances(kind,list,{...opts,not}),({item:x,p})=>p*(worth(x)+(at+1<STAGE_SLOTS?meanFrom(at+1,not.concat(x.id)):0)));
+};
+return Dopa.util.round(meanFrom(0,[])+meanFrom(STAGE_SLOTS,[]),Dopa.config.rating.decimals);
+}
+
+
+
+function forecastView(state){
+const{target}=state;
+const round=(x)=>Dopa.util.round(x,Dopa.config.rating.decimals);
+const base=Dopa.show.forecastAvg(state);
+if(base===null)return{average:null,base,stageMean:null,target,left:null,reach:null};
+const stageMean=stageMeanOf(state);
+const average=stageMean===null?base:round(base+stageMean);
+return{average,base,stageMean,target,left:round(Math.max(0,target-average)),reach:average>=target};
 }
 
 function lineupView(state){
@@ -3915,13 +3949,10 @@ fitLabel:c.texts.fits[fit],
 fitWhy:L.whyBad(s,position),
 });
 });
-const average=Dopa.show.forecastAvg(state);
-const{target}=state;
 const promise=L.promiseOf(state);
 return{
 rows,
-
-forecast:{average,target,left:average===null?null:Dopa.util.round(Math.max(0,target-average),Dopa.config.rating.decimals),reach:average===null?null:average>=target},
+forecast:forecastView(state),
 rarities:c.rarities.map((rarity)=>({rarity,count:rows.filter((r)=>r.rarity===rarity).length})).reverse(),
 promise:promise?{label:promise.label,need:promise.need,now:promise.now}:null,
 pityLeft:Dopa.gacha.pityLeft(state.gacha.pity),
@@ -4761,7 +4792,7 @@ const acts=U().actions(state);
 const redraws=state.phase==='cast'&&(play==='spend'||play==='save')?acts.filter((a)=>a.type==='redraw'):[];
 if(!redraws.length)return acts[0]||null;
 const{missStreak,lineup}=U().view(state);
-if(play==='save'&&!(missStreak>0&&lineup.forecast.average<lineup.forecast.target))return acts[0];
+if(play==='save'&&!(missStreak>0&&lineup.forecast.base<lineup.forecast.target))return acts[0];
 const power=redraws.map((a)=>lineup.rows[a.at].power);
 return redraws[power.indexOf(Math.min(...power))];
 };

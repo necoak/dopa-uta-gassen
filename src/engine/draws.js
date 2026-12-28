@@ -329,22 +329,49 @@
   }
 
   // 歌手の行の総合の評価（企画書17.9 (6)）→ (at, power) => { key, label }：その行を引き直したとき、力が power（1組ごとの上乗せ）より上の人が出る確率で決める。
-  // くじは引き直しと同じもの（singerOpts・場所の確定・今年出た人は出ない）で、天井だけは入れない（同じ力の評価が、券の使い方で変わらないように）。
+  // くじは引き直しと同じもの（singerOpts・今年出た人は出ない）で、確定の2つだけは入れない（D-138）：天井（同じ力の評価が、券の使い方で変わらないように）と、
+  // 企画の場所の確定（どの場所もふつうの場所として比べる。確定で出た SSR・SR が「弱い」と出ないように）。
   // 出せる人が尽きていたら、いまの8組のほかの全員で比べる。同じ場所・同じ力なら同じ評価で、力が上なら下がらない
   function graderOf(state, boost) {
     const { pool, opts } = singerParts(state);
     const n = castSize();
-    const memo = {};
-    const chancesFor = (floor) => {
-      const of = (not) => Dopa.gacha.chances('singer', pool, { ...opts, floor, not });
-      if (!memo[floor]) memo[floor] = [of(state.gacha.seen), of(state.cast.map((c) => c.id))].find((x) => x.length) || [];
-      return memo[floor];
-    };
+    const of = (not) => Dopa.gacha.chances('singer', pool, { ...opts, not });
+    const next = of(state.gacha.seen);
+    const chances = next.length ? next : of(state.cast.map((c) => c.id));
     return (at, power) => {
-      const better = Dopa.util.sumOf(chancesFor(castFloor(state, at)), ({ item: s, p }) => (boost(s, at, n) > power ? p : 0));
+      const better = Dopa.util.sumOf(chances, ({ item: s, p }) => (boost(s, at, n) > power ? p : 0));
       const { key, label } = cfg().grades.find((g) => g.under === null || better < g.under);
       return { key, label };
     };
+  }
+
+  // まだ引いていない演出2つと特別ゲストが、いまの8組の平均視聴率に足す分の平均（企画書17.9 (7)。%ポイント）。8組が決まる前と、演出を引いたあとは null。
+  // 出方は draw と同じ（企画の確定 sureStage と、2つ目の演出に1つ目が出ないことも入る）。1つずつの効き（all はそのまま、act は当たる組の時間の割合だけ）を足し合わせる近似
+  function stageMeanOf(state) {
+    const singers = Dopa.lineup.castOf(state);
+    if (!singers.length || state.choices.stage) return null;
+    const shares = Dopa.show.shares(singers.length);
+    const { sumOf } = Dopa.util;
+    const acts = singers.map((s, i) => ({ s, key: Dopa.lineup.positionAt(i, singers.length).key, share: shares[i] }));
+    const worth = (x) => sumOf(x.rules, (r) => (r.kind === 'all' ? r.value : r.kind === 'act' ? sumOf(acts, (a) => Dopa.plan.actAdd(state, a.s, a.key, [r]) * a.share) : 0));
+    const opts = stageOpts(state);
+    const meanFrom = (at, not) => {
+      const { kind, list } = stagePool(at);
+      return sumOf(Dopa.gacha.chances(kind, list, { ...opts, not }), ({ item: x, p }) => p * (worth(x) + (at + 1 < STAGE_SLOTS ? meanFrom(at + 1, not.concat(x.id)) : 0)));
+    };
+    return Dopa.util.round(meanFrom(0, []) + meanFrom(STAGE_SLOTS, []), Dopa.config.rating.decimals);
+  }
+
+  // 結論（lineup.forecast）：base いまの8組と、もう決まったものだけの見込み、stageMean 演出の平均の分（足していなければ null）、average その2つを足した見込み。
+  // left は目標まであと何%（届く見込みなら 0）、reach は届く見込みか（result.js の met と同じ比べ方）で、どちらも average で決める。8組が決まる前は target のほか null
+  function forecastView(state) {
+    const { target } = state;
+    const round = (x) => Dopa.util.round(x, Dopa.config.rating.decimals);
+    const base = Dopa.show.forecastAvg(state);
+    if (base === null) return { average: null, base, stageMean: null, target, left: null, reach: null };
+    const stageMean = stageMeanOf(state);
+    const average = stageMean === null ? base : round(base + stageMean);
+    return { average, base, stageMean, target, left: round(Math.max(0, target - average)), reach: average >= target };
   }
 
   function lineupView(state) {
@@ -391,13 +418,10 @@
         fitWhy: L.whyBad(s, position),
       });
     });
-    const average = Dopa.show.forecastAvg(state);
-    const { target } = state;
     const promise = L.promiseOf(state);
     return {
       rows,
-      // left は目標まであと何%（届く見込みなら 0）、reach は届く見込みか（result.js の met と同じ比べ方）。8組が決まる前は null
-      forecast: { average, target, left: average === null ? null : Dopa.util.round(Math.max(0, target - average), Dopa.config.rating.decimals), reach: average === null ? null : average >= target },
+      forecast: forecastView(state),
       rarities: c.rarities.map((rarity) => ({ rarity, count: rows.filter((r) => r.rarity === rarity).length })).reverse(), // 珍しさごとの組の数（珍しいものから。引く前は全部 0）
       promise: promise ? { label: promise.label, need: promise.need, now: promise.now } : null,
       pityLeft: Dopa.gacha.pityLeft(state.gacha.pity),

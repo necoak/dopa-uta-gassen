@@ -35,7 +35,7 @@
   //   power … 珍しさごとの力（その組の時間に足す視聴率のもと。%ポイント）
   //   fit   … 向きの倍率（0 合わない・1 どちらでもない・2 合う の順）
   //   grades … 歌手の行の総合の評価（企画書17.9 (6)）。よい順。その行を引き直したとき、いまより力が上の人が出る確率が under に届かない、はじめの段（終わりの段は under なし＝残り全部）。
-  //     境目は、引き直しなしの8組が およそ 最高10・いい25・ふつう35・弱い30% に分かれるように測って決めた（T-821）
+  //     引き直しなしの8組は およそ 最高11・いい25・ふつう25・弱い39%（8組中およそ3組）に分かれる（T-821 の測り）。normal の 0.54 は、大トリの初出場の N が「ふつう」と出ないように決めた（D-138）
   //   tickets … 引き直し券（通算。state.tickets）：start 1年目の初めの枚数、win 目標に届いた年にふえる枚数。ほかにふえるのは、スポンサー（sponsors の tickets）と能力（effect の tickets）
   //   steps … 1年の6段の名前（view の steps）。show のほかの5つが抽選で、キーは phase・events と同じ
   //   wheelSize … 企画ルーレットに載る数。今年の空気に合う企画（plan.airs の themes）を先に入れ、残りはくじ
@@ -82,7 +82,7 @@
     grades: [
       { key: 'best', label: '最高', under: 0.075 },
       { key: 'good', label: 'いい', under: 0.3 },
-      { key: 'normal', label: 'ふつう', under: 0.56 },
+      { key: 'normal', label: 'ふつう', under: 0.54 },
       { key: 'weak', label: '弱い', under: null },
     ],
     pickup: { floor: 'SR', weight: 4, power: 4 },

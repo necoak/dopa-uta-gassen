@@ -289,6 +289,13 @@
     return out;
   }
 
+  // 本番（n 組）の点のうち、1組ごとの時間の割合（曲順の並び。合計1）。1組の時間に足す数に掛けると、平均視聴率に足す数になる
+  show.shares = function (n) {
+    const times = show.times(n);
+    const counts = times.map((t, i) => minutesOf(t, i + 1 < n ? times[i + 1] : cfg().end).length);
+    return counts.map((x) => x / Dopa.util.sumOf(counts, (y) => y));
+  };
+
   // 1つの組の時間の点（放送の始まりから curveStep 分ごとの格子のうち、[t0, t1) に入るもの）
   function minutesOf(t0, t1) {
     const c = cfg();

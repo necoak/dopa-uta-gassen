@@ -3,7 +3,7 @@
 //
 // decide(state, play)：その state で選ぶ次の操作（actions(state) の1つ。actions が返したオブジェクトそのもの）。乱数を引かない純粋な関数。
 //   play は引き直し券の使い方（sim.plays の3つ。企画書12節）：
-//     none 引き直さない／spend 歌手ガチャで、あるだけすぐ使う（すぐ使い切る人）／save 去年目標に届かなかった年だけ、歌手ガチャで、見込みが目標に届くまで使う（使い分ける人）。
+//     none 引き直さない／spend 歌手ガチャで、あるだけすぐ使う（すぐ使い切る人）／save 去年目標に届かなかった年だけ、歌手ガチャで、見込み（演出の平均を足す前の lineup.forecast.base）が目標に届くまで使う（使い分ける人）。
 //   引き直すのは、どちらも上乗せ（lineup の power）のいちばん小さい1組から。知らない名前は none と同じ
 // playRun({ seed, mode, policy })：1プレイを更迭（か打ち切り）まで遊び、RunSummary を返す（policy が上の play）。年ごとの行（yearRow）は result の phase で
 //   （nextYear・toEnding の前に）作る。測るための読み取りなので state を読んでよい
@@ -30,7 +30,7 @@
     const redraws = state.phase === 'cast' && (play === 'spend' || play === 'save') ? acts.filter((a) => a.type === 'redraw') : [];
     if (!redraws.length) return acts[0] || null;
     const { missStreak, lineup } = U().view(state);
-    if (play === 'save' && !(missStreak > 0 && lineup.forecast.average < lineup.forecast.target)) return acts[0];
+    if (play === 'save' && !(missStreak > 0 && lineup.forecast.base < lineup.forecast.target)) return acts[0];
     const power = redraws.map((a) => lineup.rows[a.at].power);
     return redraws[power.indexOf(Math.min(...power))];
   };

@@ -1,4 +1,4 @@
-// 歌手の行の総合の評価（view.lineup.rows[].grade）と、◎○△ をやめた言葉、8組の結論（T-821。企画書17.9 (4)(6)(7)・D-137）。
+// 歌手の行の総合の評価（view.lineup.rows[].grade）と、◎○△ をやめた言葉、8組の結論（T-821。企画書17.9 (4)(6)(7)・D-137・D-138）。
 // 評価は「その行を引き直したとき、いまより力が上の人が出る確率」。ここでは、本当の引き直しを何千回も引いた割合と、手で組んだくじの両方と比べる
 
 import test from 'node:test';
@@ -28,6 +28,8 @@ const STEPS = 10000;
 const fine = loadEngine();
 fine.config.gacha.grades = Array.from({ length: STEPS }, (_, i) => ({ key: i / STEPS, label: '', under: (i + 1) / STEPS })).concat({ key: 1, label: '', under: null });
 const chanceOf = (s) => lineup(fine, s).rows.map((r) => r.grade.key);
+// 企画で、場所 key の珍しさが確定している年か（「大トリ一本勝負」の大トリ、「歌い出し勝負」の歌い出し）
+const isSure = (s, key) => Dopa.plan.rules(s, 'sure').some((x) => x.at.includes(key));
 
 test('評価は4つ（最高・いい・ふつう・弱い）で、境目は小さい順、終わりの段だけ境目がない。境目ちょうどは下の段', () => {
   assert.deepEqual(G.grades.map((g) => [g.key, g.label]), [['best', '最高'], ['good', 'いい'], ['normal', 'ふつう'], ['weak', '弱い']]);
@@ -60,9 +62,10 @@ test('gacha.chances：候補1つずつの確率は、珍しさの重さ × 同�
   assert.equal(Dopa.gacha.chances('singer', list, { not: list.map((x) => x.id) }).length, 0);
 });
 
-test('確率は本当の引き直しと同じ：いろいろな企画・確定・夏フェス・約束の年に、8行とも3000回ずつ引き直した割合と 0.04 も離れない', () => {
+test('確率は本当の引き直しと同じ：いろいろな企画・夏フェス・約束の年に、確定のない場所を3000回ずつ引き直した割合と 0.04 も離れない', () => {
   const themes = new Set();
   let sure = 0;
+  let seen = 0;
   for (const seed of [1, 2, 4, 6, 7, 9, 12, 15, 21, 28, 33, 40]) {
     const s = to(Dopa, seed, 'cast');
     themes.add(s.choices.theme);
@@ -70,6 +73,11 @@ test('確率は本当の引き直しと同じ：いろいろな企画・確定�
     const rows = lineup(Dopa, s).rows;
     const boost = Dopa.lineup.boost(s, true);
     for (const at of [0, 3, 6, 7]) {
+      if (isSure(s, rows[at].key)) {
+        sure += 1; // 確定のある場所は、わざと本当の引き直しとちがう（下のテスト）
+        continue;
+      }
+      seen += 1;
       const n = 3000;
       let better = 0;
       for (let i = 0; i < n; i += 1) {
@@ -81,9 +89,23 @@ test('確率は本当の引き直しと同じ：いろいろな企画・確定�
       }
       assert.ok(near(better / n, p[at], 0.04), `シード ${seed}（${s.choices.theme}）${rows[at].label}：引いた ${better / n}・計算 ${p[at]}`);
     }
-    if (Dopa.plan.rules(s, 'sure').length) sure += 1;
   }
-  assert.ok(themes.size >= 5 && sure >= 1, `${[...themes]}・確定のある年 ${sure}`);
+  assert.ok(themes.size >= 5 && sure >= 1 && seen >= 40, `${[...themes]}・確定の場所 ${sure}・見た場所 ${seen}`);
+});
+
+test('場所の確定は評価に入らない（D-138）：確定の決まりだけを config から抜いたエンジンでも、同じ8組の評価は同じ。確定で出た大トリの SSR は「いい」以上', () => {
+  const D = loadEngine();
+  for (const x of D.config.plan.themes) x.rules = x.rules.filter((r) => r.kind !== 'sure');
+  const seen = { ootori: 0, opening1: 0 };
+  for (let seed = 1; seed <= 200; seed += 1) {
+    const s = to(Dopa, seed, 'cast');
+    if (!Dopa.plan.rules(s, 'sure').length) continue;
+    const { rows } = lineup(Dopa, s);
+    assert.deepEqual(plain(rows.map((r) => r.grade)), plain(lineup(D, s).rows.map((r) => r.grade)), `シード ${seed}（${s.choices.theme}）`);
+    for (const key of Object.keys(seen)) if (isSure(s, key)) seen[key] += 1;
+    if (isSure(s, 'ootori')) assert.ok(levelOf(rows[7]) >= 2, `シード ${seed} 大トリ ${rows[7].rarity} ${rows[7].power}`);
+  }
+  assert.ok(seen.ootori >= 5 && seen.opening1 >= 5, JSON.stringify(seen));
 });
 
 test('同じ場所で力が同じなら評価も同じ、力が上なら評価は下がらない（全員を全部の場所に置いて見る）', () => {
@@ -135,27 +157,34 @@ test('引ける人が尽きても評価は出る：いまの8組のほかの全�
   assert.ok(weak > 5, `弱い ${weak}`);
 });
 
-test('引き直しなしの8組の評価の割合は、およそ 最高10・いい25・ふつう35・弱い30%（400シードの1年目。±8）。ほとんどの SSR は「いい」以上、SR は「弱い」になりにくい', () => {
+test('引き直しなしの8組の評価の割合は、およそ 最高11・いい25・ふつう25・弱い39%（400シードの1年目。±4）で、「弱い」は8組中およそ3組。珍しさとの食い違いは少ない', () => {
   const count = { best: 0, good: 0, normal: 0, weak: 0 };
-  const by = { SSR: [], SR: [] };
-  for (let seed = 1; seed <= 400; seed += 1) {
+  const by = { SSR: [], SR: [], R: [], N: [] };
+  const last = []; // 大トリの、初出場の N
+  const years = 400;
+  for (let seed = 1; seed <= years; seed += 1) {
     for (const r of lineup(Dopa, to(Dopa, seed, 'cast')).rows) {
       count[r.grade.key] += 1;
-      if (by[r.rarity]) by[r.rarity].push(levelOf(r));
+      by[r.rarity].push(levelOf(r));
+      if (r.key === 'ootori' && r.rarity === 'N' && r.isNew) last.push(levelOf(r));
     }
   }
-  const pct = Object.fromEntries(Object.entries(count).map(([k, v]) => [k, (v / 3200) * 100]));
-  for (const [k, want] of Object.entries({ best: 10, good: 25, normal: 35, weak: 30 })) assert.ok(near(pct[k], want, 8), `${k} ${pct[k].toFixed(1)}%`);
+  const pct = Object.fromEntries(Object.entries(count).map(([k, v]) => [k, (v / years / 8) * 100]));
+  for (const [k, want] of Object.entries({ best: 11, good: 25, normal: 25, weak: 39 })) assert.ok(near(pct[k], want, 4), `${k} ${pct[k].toFixed(1)}%`);
+  assert.ok(near(count.weak / years, 3, 0.5), `「弱い」 ${count.weak / years}組`);
   const share = (list, of) => list.filter(of).length / list.length;
-  assert.ok(share(by.SSR, (x) => x >= 2) > 0.8, `SSR の「いい」以上 ${share(by.SSR, (x) => x >= 2)}`);
-  assert.ok(share(by.SR, (x) => x === 0) < 0.12, `SR の「弱い」 ${share(by.SR, (x) => x === 0)}`);
+  assert.ok(share(by.SSR, (x) => x >= 2) > 0.85, `SSR の「いい」以上 ${share(by.SSR, (x) => x >= 2)}`);
+  assert.ok(share(by.SSR, (x) => x === 0) < 0.03, `SSR の「弱い」 ${share(by.SSR, (x) => x === 0)}`);
+  assert.ok(share(by.SR, (x) => x === 0) < 0.08, `SR の「弱い」 ${share(by.SR, (x) => x === 0)}`);
+  assert.ok(share(by.N, (x) => x >= 2) < 0.03, `N の「いい」以上 ${share(by.N, (x) => x >= 2)}`);
+  assert.ok(last.length > 80 && share(last, (x) => x === 0) > 0.95, `大トリの初出場の N の「弱い」 ${share(last, (x) => x === 0)}（${last.length}組）`);
 });
 
 test('引く前：評価も向きも結論も null（珍しさの数は 0）で、パートの名前と「合う人」の文だけが出る。乱数の位置がちがっても view は同じ（当たりが漏れない）', () => {
   for (let seed = 1; seed <= 20; seed += 1) {
     const s = to(Dopa, seed, 'cast', 'ready');
     const v = plain(lineup(Dopa, s));
-    assert.deepEqual(v.forecast, { average: null, target: s.target, left: null, reach: null });
+    assert.deepEqual(v.forecast, { average: null, base: null, stageMean: null, target: s.target, left: null, reach: null });
     assert.deepEqual(v.rarities, [{ rarity: 'SSR', count: 0 }, { rarity: 'SR', count: 0 }, { rarity: 'R', count: 0 }, { rarity: 'N', count: 0 }]);
     for (const r of v.rows) {
       assert.deepEqual([r.grade, r.fit, r.fitLabel, r.fitWhy, r.singerId, r.power], [null, null, null, null, null, null]);
@@ -179,13 +208,75 @@ test('結論：left は目標まであと何%（届く見込みなら 0）、rea
       for (const x of rarities) assert.equal(x.count, rows.filter((r) => r.rarity === x.rarity).length);
       assert.equal(rarities.reduce((a, x) => a + x.count, 0), 8);
       // 見込みちょうどの目標は「届く見込み」、0.1 高い目標は「あと0.1」
-      assert.deepEqual(plain(lineup(Dopa, { ...s, target: f.average }).forecast), { average: f.average, target: f.average, left: 0, reach: true });
+      assert.deepEqual(plain(lineup(Dopa, { ...s, target: f.average }).forecast), { ...f, target: f.average, left: 0, reach: true });
       const { left, reach } = lineup(Dopa, { ...s, target: Math.round((f.average + 0.1) * 10) / 10 }).forecast;
       assert.deepEqual([left, reach], [0.1, false]);
       s = Dopa.engine.apply(s, { type: 'redraw', at: k }).state;
     }
   }
   assert.ok(seen.yes + seen.no === 120 && seen.no > 3, JSON.stringify(seen));
+});
+
+test('演出の平均（D-138）：average は base ＋ stageMean。base は8組だけの見込みで、足すのは演出を引くまで。引いたあとは本当の値だけで、stageMean は null', () => {
+  for (let seed = 1; seed <= 40; seed += 1) {
+    const s = to(Dopa, seed, 'cast');
+    const f = plain(lineup(Dopa, s).forecast);
+    assert.deepEqual(Object.keys(f), ['average', 'base', 'stageMean', 'target', 'left', 'reach']);
+    assert.equal(f.base, Dopa.show.forecastAvg(s));
+    assert.ok(f.stageMean > 0.5 && near(f.average, f.base + f.stageMean) && String(f.average).length <= 4, JSON.stringify(f));
+    const ready = Dopa.engine.apply(s, { type: 'proceed' }).state;
+    assert.deepEqual([ready.phase, ready.gacha.stage], ['stage', 'ready']);
+    assert.deepEqual(plain(lineup(Dopa, ready).forecast), f, '演出を引く前の画面でも同じ');
+    const done = Dopa.engine.apply(ready, { type: 'draw' }).state;
+    const g = plain(lineup(Dopa, done).forecast);
+    assert.deepEqual([g.average, g.base, g.stageMean], [Dopa.show.forecastAvg(done), g.average, null]);
+    assert.equal(g.reach, g.average >= g.target);
+  }
+});
+
+test('演出の平均は、本当に演出を引いたときの見込みの平均と同じ：200回ずつ引いて、1年ごとに 0.5、全部の平均で 0.1 も離れない（「豪華セット」の年は、確定の分だけ多い）', () => {
+  const off = [];
+  const mean = { set: [], other: [] };
+  for (const seed of Array.from({ length: 60 }, (_, i) => i + 1)) {
+    const s = to(Dopa, seed, 'cast');
+    const isSet = s.choices.theme === 'set';
+    const f = lineup(Dopa, s).forecast;
+    mean[isSet ? 'set' : 'other'].push(f.stageMean);
+    if (!isSet && seed > 15) continue;
+    const ready = Dopa.engine.apply(s, { type: 'proceed' }).state;
+    let sum = 0;
+    for (let i = 0; i < 200; i += 1) sum += Dopa.show.forecastAvg(Dopa.engine.apply({ ...ready, rng: ready.rng + i * 7919 }, { type: 'draw' }).state);
+    off.push(sum / 200 - f.average);
+    assert.ok(near(off.at(-1), 0, 0.5), `シード ${seed}（${s.choices.theme}）ずれ ${off.at(-1)}`);
+  }
+  const avg = (list) => list.reduce((a, b) => a + b, 0) / list.length;
+  assert.ok(near(avg(off), 0, 0.1), `ずれの平均 ${avg(off)}（${off.length}年）`);
+  assert.ok(mean.set.length >= 2 && avg(mean.set) > avg(mean.other) + 2, `豪華セット ${avg(mean.set)}・ほか ${avg(mean.other)}`);
+});
+
+test('演出の平均：演出が2つ、ゲストが1人しかいなければ、必ず出るので、引いたあとの見込みと同じ。演出とゲストの決まりは、数えている2種類（all・act）だけ', () => {
+  for (const x of G.stages.concat(G.guests)) for (const r of x.rules) assert.ok(['all', 'act'].includes(r.kind), `${x.name} ${r.kind}（draws.js の stageMeanOf に足す）`);
+  const D = loadEngine();
+  const all = (id, rules) => ({ id, name: id, rarity: 'N', text: '', rules });
+  D.config.gacha.stages = [all('a', [{ kind: 'all', value: 1 }]), all('b', [{ kind: 'act', add: 8, at: ['ootori'] }])];
+  D.config.gacha.guests = [all('g', [{ kind: 'act', add: 9, who: { genres: ['enka', 'kayo'], label: '演歌・歌謡曲' } }])];
+  for (let seed = 1; seed <= 20; seed += 1) {
+    const s = to(D, seed, 'cast');
+    const { average, stageMean } = lineup(D, s).forecast;
+    assert.ok(stageMean >= 1.9, `${stageMean}`);
+    const done = to(D, seed, 'stage');
+    assert.deepEqual(plain(done.cast), plain(s.cast));
+    assert.ok(near(lineup(D, done).forecast.average, average, 0.11), `シード ${seed}：${average} → ${lineup(D, done).forecast.average}`);
+  }
+});
+
+test('遊び方の AI は、演出の平均を足す前の見込み（base）で決める：base が目標に届かなければ、average が届いていても引き直す', () => {
+  for (let seed = 1; seed <= 10; seed += 1) {
+    const s = { ...to(Dopa, seed, 'cast'), missStreak: 1 };
+    const { base, average } = lineup(Dopa, s).forecast;
+    assert.equal(Dopa.sim.decide({ ...s, target: average }, 'save').type, 'redraw');
+    assert.equal(Dopa.sim.decide({ ...s, target: base }, 'save').type, 'proceed');
+  }
 });
 
 test('向きの言葉：fit 2 は「合う」、0 は「合わない」と理由（ジャンルの場所は歌手のジャンル、トリ・大トリは「初出場」）、1 はどちらも null', () => {
