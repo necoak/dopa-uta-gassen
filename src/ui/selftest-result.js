@@ -57,6 +57,17 @@
     return bad.length ? '食い違い: ' + bad.join('・') : { ok: true, detail: ui.fmt.rating(r.avgRating) + '・' + r.rank + '・' + r.verdictLabel };
   }, { screen: 'result' });
 
+  // T-810
+  ui.registerSelfTest('result：ふえた引き直し券と、残りの引き直し券が view と同じで、見える', function (ctx) {
+    var t = view().result.tickets;
+    var box = ctx.root.querySelector('.rs-tickets');
+    if (!box || !ui.T.inView(box)) return '券が見えない';
+    var want = '引き直し券' + (t.gained ? ' +' + t.gained : '') + '残り ' + t.now + '枚';
+    if (box.textContent !== want) return '「' + box.textContent + '」（' + want + '）';
+    if (ctx.params && ctx.params.preset === 'ticket' && !t.gained) return '見本 ticket で券がふえていない';
+    return { ok: true, detail: want };
+  }, { screen: 'result' });
+
   ui.registerSelfTest('result：他局の行の数が view と同じで、記録の欄は企画・組・他局だけ', function (ctx) {
     var r = view().result;
     var n = ctx.root.querySelectorAll('[data-block="rivals"] .rs-line').length;

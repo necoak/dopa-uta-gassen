@@ -65,3 +65,31 @@ test('遊び方：なくなった仕組み（予算・ギャラ・声がけ・�
   for (const old of ['予算', 'ギャラ', '声がけ', '打診', 'ケチ進行', '出演交渉', '曲順', '降板', '代役', '企画会議', 'スポンサー営業', '★', '本命・対抗', '作戦']) assert.ok(!block.includes(old), `遊び方に前の版の言い方「${old}」`);
   assert.match(block, /\['1年の流れ',\s*'[^']*年表[^']*本番[^']*結果/, '1年の流れ（年表→本番→結果）');
 });
+
+// T-810（回595）：抽選の画面の言い方（企画書17.7。ルーレット・ガチャ・引き直し券は通算・ポジション・約束）が遊び方にあること
+test('遊び方：抽選の流れ（ルーレット・ガチャ・引き直し券は通算・ポジション・スポンサーの約束）を書いている（T-810 完了条件4）', () => {
+  const block = howtoBlock();
+  for (const word of ['ルーレット', 'ガチャ', '引き直し券', '通算', 'ポジション', '約束', '出る確率']) assert.ok(block.includes(word), `遊び方に「${word}」がない`);
+  assert.match(DESIGN, /引き直し券は通算/, '企画書17.7の言い方が変わった');
+});
+
+// D-107 (a2)：年表は「抽選のあと、10月〜大晦日だけ」自動で流れる。抽選と抽選のあいだは、次へを押すとすぐ次の抽選になり、年表は出ない。
+// 遊び方が「抽選のあいだにも月日と年表が進む」と読める書き方になっていないこと（回595 で見つけた）
+test('抽選の「次へ」は、そのまま次の抽選になる（抽選と抽選のあいだに年の進行はない）。遊び方もそう読める（T-810 完了条件4）', () => {
+  const { loadEngine } = require('../helpers/engine.js');
+  const E = loadEngine().engine;
+  const order = ['plan', 'sponsor', 'host', 'cast', 'stage'];
+  for (let seed = 1; seed <= 20; seed++) {
+    let state = E.create({ seed });
+    state = E.apply(state, { type: 'advance' }).state;
+    for (let i = 0; i < order.length; i++) {
+      assert.equal(state.phase, order[i], `seed ${seed}`);
+      state = E.apply(state, { type: 'draw' }).state;
+      state = E.apply(state, { type: 'proceed' }).state;
+      assert.equal(state.phase, order[i + 1] || 'year', `seed ${seed}：${order[i]} の次`);
+    }
+  }
+  const flow = howtoBlock().match(/\['1年の流れ',\s*'([^']*)'\]/);
+  assert.ok(flow, '「1年の流れ」の段落がない');
+  assert.ok(!/(そのあいだ|抽選のあいだ|抽選の合間)[^。]*(自動|年表)/.test(flow[1]), `遊び方は「抽選のあいだにも年表が自動で進む」と書いている（進むのは、抽選が全部終わったあとの10月〜大晦日だけ）：${flow[1]}`);
+});

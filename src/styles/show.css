@@ -44,6 +44,13 @@
   .sh-now-kicker {
     letter-spacing: -0.03em;
   }
+  /* 珍しさの印のぶん広がっても、トリの札を同じ行に置く（長い大トリは次の行） */
+  .show .sh-next {
+    column-gap: 3px;
+  }
+  .show .sh-next .stag {
+    gap: 2px;
+  }
 }
 
 /* ---- show（本番） ---- */
@@ -157,6 +164,24 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+/* 運のある能力の当たり外れ（次の組の1行と同じ高さ） */
+.sh-now p.sh-luck {
+  color: #ffe08a;
+  font-size: var(--fs-min);
+  font-weight: 700;
+  height: 23px;
+  line-height: 23px;
+}
+.sh-now p.sh-luck.miss {
+  color: #ffb9b0;
+}
+.sh-luck strong {
+  margin-right: 5px;
+}
+.sh-luck-num {
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
 }
 .chip.sh-next-tori {
   flex: none;
@@ -477,7 +502,7 @@
 .sh-row-pos {
   flex: 1 1 auto;
 }
-/* T-605：本番の狭い形の印（顔・ジャンルの印・ランク）。印は縮めず、名前のほうを「…」で省く */
+/* T-605：本番の狭い形の印（顔・ジャンルの印・珍しさ）。印は縮めず、名前のほうを「…」で省く */
 .sh-row .stag,
 .sh-next .stag,
 .sh-now-intro .stag {

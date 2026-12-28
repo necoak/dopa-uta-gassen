@@ -365,13 +365,17 @@ test('gate --only rsave,rfx,rmin,rresume：ビルドの段がなくても最初�
     assert.ok(!of('showpreset').args.includes('--no-presets') && of('showpreset').args.includes('show:legend'));
     assert.ok(of('boot').args.indexOf('--eval') === 0 || !/^[a-z]/.test(of('boot').args[0]) || of('boot').args[0].startsWith('--'), 'boot は対象を指定しない（全画面・全見本）');
 
-    // rmin：2社・勇退（既定・normal）、0社 150 シードを 50 ずつ3回（既定・normal）、本物のタイマー1年（normal）、止める形（既定）
+    // rmin：2社・勇退（既定は3シードを1回、normal は1シードずつ3回。回595）、0社 150 シードを 50 ずつ3回（既定・normal）、本物のタイマー1年（normal）、止める形（既定）
     const min = g.calls.filter((c) => c.head.includes('min-play'));
     // 2社・勇退のシードは場面で選ぶ。回418 で 17・654・1091 → 6・43・75（声がけ会議で乱数の通り道が変わり、勇退を選べなくなった）。回448 で 6・43・75 → 125・172・225（T-707 で勇退を選べなくなった）。回512 で 125・172・225 → 45・74・110（T-708 の値で勇退に着かなくなった。不祥事で代わりを探す止める形でも勇退に着くシードを選んだ）。回527 で 45・74・110 → 16・34・46（毎年ちがう企画会議の値。docs/qa/find-seeds.mjs で探した）。回562-1 で 16・34・46 → 4・13・27（T-739 の値合わせで 16・34・46 が3年で終わり勇退に着かなくなった）。回586 で 4・13・27 → 32・50・94（T-807。抽選が本番につながり、目標を下げる足場をやめた）
-    assert.equal(min.length, 10, `min-play の回数 ${min.length}`);
-    const two = min.filter((c) => c.consts.SEEDS === '[32,50,94]' && c.consts.STOP === '0');
-    assert.deepEqual(two.map(motionOf).sort(), ['normal', 'reduce']);
-    assert.ok(two.every((c) => c.consts.SPON === '2' && c.consts.RETIRE === '1' && c.consts.LIVE === '1' && c.consts.TIMER === '0'));
+    assert.equal(min.length, 12, `min-play の回数 ${min.length}`);
+    const two = min.filter((c) => c.consts.SPON === '2' && c.consts.STOP === '0' && c.consts.TIMER === '0');
+    for (const motion of ['reduce', 'normal']) {
+      assert.deepEqual(two.filter((c) => motionOf(c) === motion).flatMap((c) => JSON.parse(c.consts.SEEDS)).sort((x, y) => x - y), [32, 50, 94], `${motion} の2社・勇退のシード`);
+    }
+    // 動きありは1シードずつ（抽選の演出が本物の秒数で回るので、まとめると shot の上限 300秒を超える。回595）
+    assert.ok(two.filter((c) => motionOf(c) === 'normal').every((c) => JSON.parse(c.consts.SEEDS).length === 1));
+    assert.ok(two.every((c) => c.consts.RETIRE === '1' && c.consts.LIVE === '1'));
     const zero = min.filter((c) => c.consts.SPON === '0');
     assert.equal(zero.length, 6);
     assert.ok(zero.every((c) => c.consts.LIVE === '0' && c.consts.STOP === '0' && c.consts.RETIRE === '0'), '0社の回はリールを動かさない（LIVE 0。50シードが300秒の上限に収まる）');

@@ -73,8 +73,10 @@
   height: 46px;
   white-space: nowrap;
 }
-.dr-year { font-size: 16px; }
-.dr-target { font-size: var(--fs-label); }
+.dr-when { line-height: 20px; }
+.dr-when > * { display: block; }
+.dr-year { font-size: 15px; }
+.dr-target { font-size: var(--fs-min); }
 .dr-tickets {
   margin-left: auto;
   padding: 4px 8px;
@@ -355,6 +357,7 @@
   padding: 0 4px 4px;
   font-size: var(--fs-min);
 }
+.dr-group-head .fitn { flex: 1 1 0; text-align: right; }
 .dr-group-head strong { flex: none; color: var(--yellow); font-size: 14px; }
 
 @media (max-height: 640px) {
@@ -408,15 +411,21 @@
   flex-direction: column;
   align-items: center;
   gap: 5px;
-  min-height: 214px;
+  min-height: 226px; /* いちばん長い文でも、開く前と同じ高さ */
   padding: 7px 4px 5px;
   border-width: 4px;
   border-radius: 12px;
   text-align: center;
 }
 .dr-tile-kind { font-size: var(--fs-min); font-weight: 700; }
-.dr-tile-name { font-size: 15px; line-height: 1.3; }
-.dr-tile-text { font-size: var(--fs-min); line-height: 1.35; }
+.dr-tile-name { display: grid; align-content: center; justify-items: center; width: 100%; min-height: 39px; font-size: 15px; line-height: 1.3; }
+.dr-tile-name .fitn { max-width: 100%; }
+.dr-tile.wait { border-color: #d9c4a6; background: #ead9c4; }
+.dr-tile.wait .dr-ball { width: 64px; height: 64px; margin: auto 0; }
+.dr-tile.wait .dr-re { visibility: hidden; margin-top: 0; }
+.dr-big { display: grid; justify-items: center; padding: 26px 0; }
+.dr-big .dr-ball { width: 150px; height: 150px; }
+.dr-tile-text { font-size: var(--fs-min); line-height: 1.35; line-break: strict; }
 .dr-tile .dr-re { width: 100%; margin-top: auto; }
 
 /* 歌手の8行 */
@@ -487,7 +496,6 @@
 .dr-how-list li { display: flex; align-items: flex-start; gap: 8px; padding: 5px 0; border-bottom: 1px solid var(--line); }
 .dr-how-list b { flex: none; width: 76px; }
 .dr-how-list span { min-width: 0; }
-.dr-how-list .keep { white-space: nowrap; }
 
 .dr .dr-news {
   display: flex;
@@ -660,20 +668,19 @@
   .dr-delta { margin-left: 2px; padding: 0 2px; }
   .dr-top { gap: 5px; }
   .dr-head { padding-left: 5px; padding-right: 5px; }
-  .dr-year { font-size: 14px; }
-  .dr-target,
   .dr-tickets { font-size: var(--fs-min); }
   .dr-tickets { padding: 4px 6px; }
   .dr .dr-steps { gap: 2px; }
   .dr-row { grid-template-columns: minmax(0, 1fr) 42px 50px; gap: 0 3px; }
   .screen .dr-who { padding-left: 2px; gap: 4px; }
+  .dr-tile { min-height: 242px; }
   .dr-tile-name { font-size: 13px; }
   .screen button.primary.dr-go { font-size: 16px; }
   .screen button.primary.dr-go.pull { font-size: 20px; }
   .dr .dr-headline .dr-title { font-size: 18px; } /* いちばん長い会社の名前でも1行 */
 }
 
-/* ---- 玉のめくり（T-809。ui.draw.flip。歌手の8連。T-810 の司会・演出も同じ部品） ---- */
+/* ---- 玉のめくり（ui.draw.flip。歌手の8連・司会・演出の3連） ---- */
 .dr .dr-pods {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -760,11 +767,14 @@
 @media (prefers-reduced-motion: no-preference) {
   .dr.live .dr-mach.shake,
   .dr.live .dr-pod.shake .dr-ball,
-  .dr.live .dr-row.ball .dr-ball {
+  .dr.live .dr-tile.shake .dr-ball,
+  .dr.live .dr-big.shake .dr-ball,
+  .dr.live .dr-row.ball:not(.up) .dr-ball {
     animation: dr-shake 0.2s linear infinite;
   }
   .dr.live .up .dr-ball { animation: dr-up 0.38s ease-out 1; }
-  .dr.live .dr-pod.open { animation: dr-pop 0.3s ease-out 1; }
+  .dr.live .dr-pod.open,
+  .dr.live .dr-tile.open { animation: dr-pop 0.3s ease-out 1; }
   .dr.live .dr-cut { animation: dr-cut 0.16s ease-out 1; }
   .dr.live .dr-cut > .dr-bd,
   .dr.live .dr-cut > .sface { animation: dr-pop 0.3s ease-out 1; }

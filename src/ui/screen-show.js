@@ -70,7 +70,7 @@
   var showRun = { timer: null, keep: false };
   // wait：いまの待ち（perform から次の perform まで。最初の1組の前は showOpen）。{ left（残りのミリ秒）, resumedAt（数え始めた時刻） }
   var wait = null;
-  // stage：直前の perform の見せ方。{ index, singerId, grade, before（perform の前の view）, mode（'spin'・'frozen'・'sung'）,
+  // stage：直前の perform の見せ方。{ index, singerId, grade, luck（運のある能力の当たり外れ { won, value }。なければ null）, before（perform の前の view）, mode（'spin'・'frozen'・'sung'）,
   //   started（リールを回し始めたか）, fresh（止まった直後の描き方）, announced（勝ち組を発表した直後の描き方） }
   var stage = null;
   var lastSong = { value: null }; // 最後に求めた曲 { genre, tune, id, seconds, drop, stage }（qa の式が「曲の秒数が間を超えない」を見る）
@@ -164,7 +164,7 @@
     var perf = eventOf(r.events, 'performed');
     var singer = null;
     if (perf && ui.motion.active()) {
-      stage = { index: perf.index, singerId: perf.singerId, grade: perf.grade, before: before, mode: 'spin', started: false, fresh: false, announced: false };
+      stage = { index: perf.index, singerId: perf.singerId, grade: perf.grade, luck: perf.luck || null, before: before, mode: 'spin', started: false, fresh: false, announced: false };
       singer = singerOf(before, perf.singerId);
     }
     if (!ui.app.state || ui.app.state.phase !== 'show') return ui.route();
@@ -282,7 +282,7 @@
     return key;
   }
 
-  // 歌手の紹介の行（組と印とジャンル）。T-605：本番は狭い形の印（顔・ジャンルの印・ランク。企画書15.2a）。本番ではシートを開かない
+  // 歌手の紹介の行（組と印とジャンル）。T-605：本番は狭い形の印（顔・ジャンルの印・珍しさ。D-119）。本番ではシートを開かない
   // （自動で進む画面なので、印だけにした）
   function introLine(v, slot, singer) {
     return el('p', { class: 'sh-now-intro' }, [
@@ -305,6 +305,17 @@
     ]);
   }
 
+  // 運のある能力の当たり外れ（T-810。イベント performed の luck）。その組の出来が出たあとだけ、次の組の1行の場所に出す
+  // （次の組は下の一覧にも出ている。行を足さないので、下のグラフが動かない）
+  function luckLine(v, index) {
+    var x = stage && stage.index === index && stage.mode === 'sung' ? stage.luck : null;
+    var s = x && singerOf(v, stage.singerId);
+    if (!s || !s.ability) return null;
+    return el('p', { class: 'sh-luck fitn ' + (x.won ? 'hit' : 'miss'), 'data-luck': x.won ? 'hit' : 'miss' }, [
+      el('span', { class: 'fitn-in', 'data-nowrap': true }, [s.ability.label + ' ', el('strong', { text: x.won ? '当たり！' : '外れ……' }), x.value ? el('strong', { class: 'sh-luck-num', text: ui.signed(x.value) }) : null]),
+    ]);
+  }
+
   // 全員のあと：勝ち組の発表（view.show.winner・winnerLabel。組の名前は view.teams）。sh は全員のあとの view.show
   // T-711（T-407 の完了条件2）：最後の組が伝説の名演なら、この札に金の光と「★伝説の名演★ 歌手」の札も出す（発表の時刻と待ちは変えない）
   function doneCard(v, sh) {
@@ -319,6 +330,7 @@
         gold ? el('p', { class: 'sh-legend-tag', 'data-name': 'clip', text: '★' + last.gradeLabel + '★ ' + (star ? star.name : '') }) : null,
         el('p', { class: 'sh-now-kicker', 'data-nowrap': true, text: '放送終了　全' + sh.total + '組が歌い終えた' }),
         el('p', { class: 'sh-now-name sh-winner', 'data-nowrap': true, text: w ? sh.winnerLabel : '結果発表へ' }),
+        luckLine(v, sh.slots.length - 1), // 大トリの当たり外れ
       ]),
       w
         ? el('div', { class: 'sh-grade-box sh-win-box' }, [
@@ -391,7 +403,7 @@
         el('p', { class: 'sh-now-kicker', 'data-nowrap': true, text: cur.timeLabel + '　' + (singing + 1) + '／' + sh.total + '組目' + (tori ? '　' + tori : '') }),
         el('p', { class: 'sh-now-name', 'data-name': 'clip', 'data-sname': s ? s.id : null, text: s ? s.name : cur.singerId }),
         introLine(v, cur, s),
-        gradeKey === 'legend' ? el('p', { class: 'sh-legend-tag', 'data-nowrap': true, text: '★ ' + cur.gradeLabel + ' ★' }) : nextLine(v, sh, singing + 1),
+        (reel ? null : luckLine(v, singing)) || (gradeKey === 'legend' ? el('p', { class: 'sh-legend-tag', 'data-nowrap': true, text: '★ ' + cur.gradeLabel + ' ★' }) : nextLine(v, sh, singing + 1)),
       ]),
       gradeBox,
     ]);
@@ -492,7 +504,7 @@
     else gradeCell = el('span', { class: 'sh-row-grade none', 'data-nowrap': true, text: cur && singing ? '歌唱中' : isNext ? '次' : '—' });
     return el('li', { class: 'sh-row team-' + slot.team + (slot.grade ? ' sung' : '') + (cur ? ' current' : '') + (isNext ? ' next' : ''), 'data-index': i, 'data-singer': slot.singerId }, [
       el('span', { class: 'sh-row-left', title: slot.timeLabel }, [t ? el('span', { class: 'pos-chip sh-row-pos sh-row-tori', 'data-nowrap': true, text: t }) : el('span', { class: 'sh-row-time', 'data-nowrap': true, text: slot.timeLabel })]),
-      s ? ui.singerTag(s, { narrow: true }) : null, // T-605：狭い形の印（顔・ジャンルの印・ランク）
+      s ? ui.singerTag(s, { narrow: true }) : null, // T-605：狭い形の印（顔・ジャンルの印・珍しさ）
       el('span', { class: 'sh-row-name', 'data-name': 'clip', 'data-sname': s ? s.id : null, text: s ? s.name : slot.singerId }),
       gradeCell,
     ]);
@@ -598,6 +610,7 @@
     var openFx = screen.querySelector('.sh-open-fx');
     if (openFx) keepRows(openFx, lowExtras ? 2 : OPEN_ROWS);
     fitRows(list);
+    ui.fitNames(screen.querySelector('.sh-now'));
     openCue(v, sh);
     // いま歌っている・歌った組（なければ次の組。全員のあとは大トリ）が一覧の箱の中に見えるように送る（決まった位置なので見本でも同じ絵）
     var focus = list.querySelector('.sh-row.current') || list.querySelector('.sh-row.next') || (sh.done ? list.lastElementChild : null);
@@ -688,8 +701,24 @@
         var r = ui.act(ui.findAction('perform'));
         var perf = eventOf(r && r.events, 'performed');
         if (!perf) return false;
-        stage = { index: perf.index, singerId: perf.singerId, grade: perf.grade, before: before, mode: 'frozen', started: true, fresh: false, announced: false };
+        stage = { index: perf.index, singerId: perf.singerId, grade: perf.grade, luck: perf.luck || null, before: before, mode: 'frozen', started: true, fresh: false, announced: false };
         return true;
+      },
+      // 運のある能力の歌手が歌い終えて、当たりが出た所（T-810。最後の組のほか）
+      luck: function (seed) {
+        ui.pace.reset(true);
+        for (var s = seed; s < seed + PRESET_TRIES; s++) {
+          ui.newGame(s);
+          if (!ui.drive(ui.at('show', 1))) continue;
+          for (var k = 0; k < STEP_CAP && !view().show.done; k++) {
+            var before = view();
+            var perf = eventOf(ui.act(ui.findAction('perform')).events, 'performed');
+            if (!perf || !perf.luck || !perf.luck.won || view().show.done) continue;
+            stage = { index: perf.index, singerId: perf.singerId, grade: perf.grade, luck: perf.luck, before: before, mode: 'sung', started: true, fresh: false, announced: false };
+            return true;
+          }
+        }
+        return false;
       },
       // 伝説の名演が出た直後（T-407）：1年目の本番を perform で進め、出来が伝説の名演（config.producer.legendGrade）の組が出た
       // 最初のシードの、その組が歌ったところ（金の光の静止画）。

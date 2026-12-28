@@ -7,7 +7,7 @@
 //     opts.size：'s'（24px。印の中）・'m'（40px。一覧の行）・'l'（56px。シート）・'x'（108px。司会の札）。歌手でない顔（司会）は id がないので data-sid が付かない。目印 svg.sface[data-face="髪-髪の色-目-口-飾り"]
 // - ui.singerTag(singer, opts)：ひと目の印 span.stag[data-stag]＝顔・ジャンルの印（genreShort）・ランク（rank）・珍しさ（rarity）・特殊能力の札（ability.label）・
 //     企画に合えば「★企画」。目印 data-sid（歌手の id）・data-genre・data-rank・data-rarity・data-ability・data-themefit。
-//     opts.narrow：狭い画面の形（顔・ジャンルの印・ランク まで。企画書15.2a。本番の一覧の行など）。
+//     opts.narrow：狭い形（顔・ジャンルの印・珍しさ まで。D-119。企画書15.2a。本番の一覧の行など）。
 //     opts.face === false：顔を印の中に入れない（行の左に大きな顔を別に置くとき。顔の数は名前の数と同じにする）。
 //     opts.fate：引退のうわさ（singer.farewellHint）があれば短い札（ui.fateChip）を足す
 // - ui.singerSheet(v, singerId)：くわしく見るシートの中身（パネル）を作って返す（開け閉めはしない）
@@ -186,8 +186,8 @@
     var kids = [];
     if (o.face !== false) kids.push(ui.singerFace(s, { size: 's' }));
     kids.push(el('span', { class: 'sg-genre g-' + s.genre, 'data-nowrap': true, text: s.genreShort }));
-    if (s.rank) kids.push(el('span', { class: 'sg-rank', 'data-nowrap': true, text: s.rank }));
-    if (!narrow) kids.push(el('span', { class: 'dr-bd r-' + s.rarity, 'data-nowrap': true, text: s.rarity }));
+    if (!narrow && s.rank) kids.push(el('span', { class: 'sg-rank', 'data-nowrap': true, text: s.rank }));
+    kids.push(el('span', { class: 'dr-bd r-' + s.rarity, 'data-nowrap': true, text: s.rarity }));
     if (ability) kids.push(el('span', { class: 'sg-ability', 'data-nowrap': true, text: ability.label }));
     if (theme) kids.push(el('span', { class: 'sg-theme', 'data-nowrap': true, text: '★企画' }));
     if (o.fate && s.farewellHint) kids.push(ui.fateChip(s, true));
@@ -196,8 +196,8 @@
       'data-stag': narrow ? 'narrow' : 'full',
       'data-sid': s.id,
       'data-genre': s.genre,
-      'data-rank': s.rank || '',
-      'data-rarity': narrow ? null : s.rarity,
+      'data-rank': narrow ? null : s.rank || '',
+      'data-rarity': s.rarity,
       'data-ability': ability ? ability.key : null,
       'data-themefit': theme ? '1' : null,
     }, kids);
@@ -205,7 +205,7 @@
 
   // ---- 一覧の行の印の形（T-605 の直し。回317-1） ----
   // 歌手の一覧の行は8組を送らずに全部見せる（完了条件5・6U3）。高さが LIST_FULL_MIN_H より小さい画面では、行の印を
-  // 狭い形（顔・ジャンルの印・ランク）にし、行を低くする（ほかの札は「i」のシートで見る）。高さのある画面は全部の印（full）。
+  // 狭い形（顔・ジャンルの印・珍しさ）にし、行を低くする（ほかの札は「i」のシートで見る）。高さのある画面は全部の印（full）。
   // 切り替えは描くときの高さで決める（描いたあとに高さが変わっても描き直さない）。画面の数（UC6）で、ゲームの数ではない
   var LIST_FULL_MIN_H = 740;
   ui.LIST_FULL_MIN_H = LIST_FULL_MIN_H;

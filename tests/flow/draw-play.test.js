@@ -301,3 +301,23 @@ test('途中で終えたときに鳴らす分は、まだ鳴らしていない�
   f.frame(f.ms);
   assert.equal(f.rest(), null);
 });
+
+// 司会と、演出とゲスト（T-810。回595）：どちらも玉のめくり（flip）を使う。いちばん長い形（昇格つきの SSR）でも、
+// docs/qa/min-play.tpl.js が待つ上限（司会 6秒・演出 13秒）に収まる。特別ゲストは3枚目で、長く揺れる
+test('司会と演出の演出は、いちばん長い形でも min-play の待つ上限に収まる。3枚は順に開き、ゲストは長く揺れる（T-810）', () => {
+  const { draw } = load();
+  const noop = () => {};
+  const on = { line: noop, shake: noop, up: noop, cut: noop, open: noop };
+  const host = draw.flip({ items: [{ rarity: 'SSR', from: 'SR', cut: draw.cutMs.one.SSR }], turn: true, one: true, on });
+  assert.ok(host.ms <= 6000, `司会 ${host.ms}ms`);
+
+  const events = [];
+  const item = (shake) => ({ rarity: 'SSR', from: 'SR', cut: draw.cutMs.many.SSR, shake });
+  const rec = { line: noop, shake: (i) => events.push(`shake${i}`), up: noop, cut: noop, open: (i) => events.push(`open${i}`) };
+  const long = draw.flip({ items: [item(), item(), item(1000)], turn: true, on: rec });
+  const short = draw.flip({ items: [item(), item(), item()], turn: true, on });
+  assert.ok(long.ms > short.ms, 'shake の長さが効かない');
+  assert.ok(long.ms <= 13000, `演出 ${long.ms}ms`);
+  long.frame(long.ms);
+  assert.deepEqual(events, ['shake0', 'open0', 'shake1', 'open1', 'shake2', 'open2']);
+});

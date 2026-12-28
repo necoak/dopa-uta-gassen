@@ -76,6 +76,11 @@
   background: #ffffff;
   color: #1b2430;
 }
+.stag.narrow > .dr-bd {
+  min-width: 18px;
+  padding: 0 3px;
+  text-align: center;
+}
 .stag .sg-ability {
   background: #fff1cc;
   color: #6b4a00;

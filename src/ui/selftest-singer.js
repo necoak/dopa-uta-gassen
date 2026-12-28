@@ -13,8 +13,8 @@
 
   var SCREENS = ['cast', 'show'];
   var CONTRAST_MIN = 4.5; // 印の字と地のコントラストの下限（T-604 の完了条件1）
-  // 宿題 H-063 (1)：画面ごと・場所ごとの印の形（full＝顔・ジャンルの印・ランク・珍しさ・特殊能力の札・★企画、narrow＝顔・ジャンルの印・ランク。
-  // 企画書15.2a）。印は、並びの先から見て最初に当てはまる場所（closest）の形でなければ不合格。どの場所にも当てはまらない印も不合格
+  // 宿題 H-063 (1)：画面ごと・場所ごとの印の形（full＝顔・ジャンルの印・ランク・珍しさ・特殊能力の札・★企画、narrow＝顔・ジャンルの印・珍しさ。
+  // D-119）。印は、並びの先から見て最初に当てはまる場所（closest）の形でなければ不合格。どの場所にも当てはまらない印も不合格
   // （場所を足すときはここにも足す）。シートの中（SHEET_PLACES）はどの画面でも同じ
   var SHEET_PLACES = [
     { sel: '.sg-rel', shape: 'narrow', what: 'シートの仲よし・不仲の相手' },
@@ -144,18 +144,20 @@
         shapes[place.what] = want;
         var narrow = t.getAttribute('data-stag') === 'narrow';
         if (t.getAttribute('data-genre') !== s.genre) return s.id + ' の data-genre ' + t.getAttribute('data-genre') + '（view は ' + s.genre + '）';
-        if (t.getAttribute('data-rank') !== (s.rank || '')) return s.id + ' の data-rank ' + t.getAttribute('data-rank') + '（view は ' + s.rank + '）';
+        // 人気のランクは full だけ、珍しさはどちらの形にも（T-810。D-119）
+        var rankWant = narrow ? null : s.rank || '';
+        if (t.getAttribute('data-rank') !== rankWant) return s.id + ' の data-rank ' + t.getAttribute('data-rank') + '（決めた形は ' + rankWant + '）';
         var g = t.querySelector('.sg-genre');
         if (!g || g.textContent !== s.genreShort) return s.id + ' のジャンルの印の字が ' + (g && g.textContent) + '（view は ' + s.genreShort + '）';
         var r = t.querySelector('.sg-rank');
-        if ((r ? r.textContent : null) !== (s.rank || null)) return s.id + ' のランクの字が ' + (r && r.textContent) + '（view は ' + s.rank + '）';
+        if ((r ? r.textContent : null) !== (rankWant || null)) return s.id + ' のランクの字が ' + (r && r.textContent) + '（view は ' + s.rank + '）';
         var tr = t.querySelector('.sg-ability');
         var th = t.querySelector('.sg-theme');
+        var bd = t.querySelector('.dr-bd');
+        if (t.getAttribute('data-rarity') !== s.rarity || !bd || bd.textContent !== s.rarity) return s.id + ' の珍しさの札が ' + (bd && bd.textContent) + '（view は ' + s.rarity + '）';
         if (narrow) {
-          if (tr || th || t.querySelector('.dr-bd') || t.hasAttribute('data-rarity') || t.hasAttribute('data-ability')) return s.id + ' の狭い形の印に珍しさ・特殊能力か★企画がある';
+          if (tr || th || t.hasAttribute('data-ability')) return s.id + ' の狭い形の印に特殊能力か★企画がある';
         } else {
-          var bd = t.querySelector('.dr-bd');
-          if (t.getAttribute('data-rarity') !== s.rarity || !bd || bd.textContent !== s.rarity) return s.id + ' の珍しさの札が ' + (bd && bd.textContent) + '（view は ' + s.rarity + '）';
           if (t.getAttribute('data-ability') !== (s.ability ? s.ability.key : null)) return s.id + ' の data-ability ' + t.getAttribute('data-ability') + '（view は ' + (s.ability && s.ability.key) + '）';
           if ((tr ? tr.textContent : null) !== (s.ability ? s.ability.label : null)) return s.id + ' の特殊能力の札の字が ' + (tr && tr.textContent) + '（view は ' + (s.ability && s.ability.label) + '）';
           if (!!th !== !!s.themeFit || t.hasAttribute('data-themefit') !== !!s.themeFit) return s.id + ' の★企画が themeFit（' + s.themeFit + '）と違う';
@@ -438,7 +440,7 @@
     var line = n.parentElement.textContent;
     return line !== text && view().feed.some(function (f) { return f.text.indexOf(line) >= 0; });
   }
-  ui.registerSelfTest('全画面：歌手の名前を出すところに印（顔・ジャンルの印・ランク）があり、名前と印・顔の数が同じ（6U2）', function (ctx) {
+  ui.registerSelfTest('全画面：歌手の名前を出すところに印（顔・ジャンルの印・珍しさ）があり、名前と印・顔の数が同じ（6U2）', function (ctx) {
     if (!ctx.root) return { ok: true, detail: '画面がない（見ない）' };
     var state = ui.app.state;
     if (!state) return { ok: true, detail: 'state がない（歌手の名前は出ない）' };

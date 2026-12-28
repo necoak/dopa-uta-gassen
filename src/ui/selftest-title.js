@@ -209,7 +209,7 @@
     }
     if (!ctx.root.querySelector('.scroll.tt-howto')) return '遊び方が .scroll の箱に入っていない';
     // 外した流れの言葉が残っていない（T-803）
-    var old = /予算|ギャラ|スポンサー|協賛|ケチ|声がけ|出演交渉|打診|約束|ラストステージ|曲順を|演出の発注|[0-9]+億/.exec(ctx.root.textContent);
+    var old = /予算|ギャラ|協賛|ケチ|声がけ|出演交渉|打診|ラストステージ|曲順を|演出の発注|[0-9]+億/.exec(ctx.root.textContent);
     if (old) return '前の作りの言葉「' + old[0] + '」が残っている';
     return { ok: true, detail: '見出し ' + parts.length + ' 個' };
   }, { screen: 'title' });

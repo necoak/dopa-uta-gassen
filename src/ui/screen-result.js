@@ -212,6 +212,15 @@
     });
   }
 
+  // 引き直し券（T-810）：この年の結果でふえた枚数と、いま持っている枚数。続投の行の右端（行を足さない）
+  function ticketBox(r) {
+    var t = r.tickets;
+    return el('span', { class: 'rs-tickets' + (t.gained ? ' got' : ''), 'data-gained': String(t.gained) }, [
+      el('span', { 'data-nowrap': true }, ['引き直し券', t.gained ? el('strong', { text: ' +' + t.gained }) : null]),
+      el('span', { class: 'rs-tickets-now', 'data-nowrap': true, text: '残り ' + t.now + '枚' }),
+    ]);
+  }
+
   function renderResult(root) {
     var v = view();
     var r = v.result;
@@ -244,6 +253,7 @@
       el('p', { class: 'rs-verdict-row' }, [
         el('strong', { class: 'rs-verdict-label', 'data-nowrap': true, text: r.verdictLabel }),
         r.verdictNote ? el('span', { class: 'chip rs-verdict-note', 'data-nowrap': true, text: r.verdictNote }) : null,
+        ticketBox(r),
       ]),
       r.verdict !== 'fired' ? el('p', { class: 'rs-next', 'data-nowrap': true, text: '次の目標 視聴率 ' + ui.fmt.rating(r.nextTarget) }) : null,
       retire ? el('p', { class: 'rs-retire-note' }, ui.phrases('勇退を選べる年。勇退すると、ここで任期を終える')) : null,
@@ -365,6 +375,8 @@
       warned: resultWhere(function (r) { return r.verdict === 'warned'; }),
       // 更迭
       fired: resultWhere(function (r) { return r.verdict === 'fired'; }),
+      // 引き直し券がふえた年
+      ticket: resultWhere(function (r) { return r.tickets.gained > 0; }),
       // 勇退を選べる（主ボタン「次の年へ」の上に「勇退する」）
       retire: resultWhere(function (r) { return r.canRetire; }),
     },

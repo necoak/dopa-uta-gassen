@@ -80,7 +80,8 @@
 
   // 回っている（リールを見せている）：主ボタンが「止める」か、出演交渉・打診の途中の目印がある
   const midRoll = (f) => !!qs(f, '.screen.booking[data-spin="run"], .screen.offer[data-mode="spin"]');
-  const rolling = (f) => midRoll(f) || (!!primary0(f) && primary0(f).textContent === '止める');
+  // 抽選の演出中の主ボタンは data-stop（字は「止める」「全部開く」「すぐ見る」＝D-123。T-810・回595）。本番のリールは字が「止める」
+  const rolling = (f) => midRoll(f) || (!!primary0(f) && (primary0(f).hasAttribute('data-stop') || primary0(f).textContent === '止める'));
   const SKIP_TEXT = { booking: '結果を全部見る', offer: '返事を全部見る' };
   // 1つの画面で本物のボタンを1つ押す。押したら true
   function clickStep(f, sc) {

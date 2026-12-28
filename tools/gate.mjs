@@ -27,7 +27,7 @@
 //   rfx      docs/qa/fx-check.tpl.js の全節（boot・budget・preset・real・title・titlereal・offer・offerpreset・news・newsreal・newspreset・year・yearpreset・
 //            show・showfast・showctl・showguest・showreopen・showpreset・result・resultpreset）を既定（reduce）と --motion normal の両方で（newsreal は幅320も）。
 //            1回ずつ shot を起動し、式（__MODE__）を替える。演出の【動き】の回帰
-//   rmin     docs/qa/min-play.tpl.js の通しプレイ：seed 4・13・27 の2社（勇退つき。回562-1 で docs/qa/find-seeds.mjs で探し直した。16・34・46 は歌手選びを4回に分けた値で勇退に着かなくなった）と seed 1〜150 の0社（50ずつ3回）を既定と normal で、
+//   rmin     docs/qa/min-play.tpl.js の通しプレイ：seed 4・13・27 の2社（勇退つき。回595 から動きありは1シードずつ。回562-1 で docs/qa/find-seeds.mjs で探し直した。16・34・46 は歌手選びを4回に分けた値で勇退に着かなくなった）と seed 1〜150 の0社（50ずつ3回）を既定と normal で、
 //            本物のタイマーで1年を通す __TIMER__ = 1 を1回、「止める」「代わりを探す」を押す形（止める形）を1回。1期＝最少のタップの確かめ
 //   rresume  docs/qa/resume-play.tpl.js：年の始めごとに保存から開き直して通す。seed 3・8・9 の2社を既定と normal で、seed 3・8 の0社を既定で（どれもケチ進行を通る。T-620・回405。回527 で毎年ちがう企画会議の値のあとの通り道で探し直した（docs/qa/find-seeds.mjs）。回562-1（T-739 の値合わせのあと）で 4・6・12・14 がケチ進行を通らなくなり、2社 4・6・9 → 3・8・9、0社 12・14 → 3・8。0社＝社を足さないこと。開いたときのおすすめの社はそのまま＝D-072 (k1)）
 //            2社は1シードずつ分けて回す（回512。3シードをまとめた normal の回が297秒で、shot の上限300秒の直前だった。通すシードと確かめは同じ）
@@ -179,7 +179,9 @@ const evalPlan = {
     const runs = [];
     for (const motion of ['reduce', 'normal']) {
       const m = motion === 'reduce' ? '既定' : 'normal';
-      runs.push({ label: `min-play seed 32・50・94 の2社・勇退（${m}）`, tpl: 'docs/qa/min-play.tpl.js', subs: minSubs({ seeds: MIN_RETIRE_SEEDS, spon: 2, retire: 1 }), targets: ['title'], noPresets: true, motion });
+      // 動きあり（normal）の2社・勇退は1シードずつ（回595・T-810）：司会と演出にも抽選の演出が付き、1シード（4年）で約105秒になった。
+      // 3シードをまとめると shot の --eval の上限 300秒を超える。通すシードと確かめは同じ
+      for (const seeds of motion === 'normal' ? MIN_RETIRE_SEEDS.map((s) => [s]) : [MIN_RETIRE_SEEDS]) runs.push({ label: `min-play seed ${seeds.join('・')} の2社・勇退（${m}）`, tpl: 'docs/qa/min-play.tpl.js', subs: minSubs({ seeds, spon: 2, retire: 1 }), targets: ['title'], noPresets: true, motion });
       for (const [a, b] of [[1, 50], [51, 100], [101, 150]]) runs.push({ label: `min-play seed ${a}〜${b} の0社（${m}）`, tpl: 'docs/qa/min-play.tpl.js', subs: minSubs({ seeds: range(a, b), spon: 0, live: 0 }), targets: ['title'], noPresets: true, motion });
     }
     runs.push({ label: 'min-play 本物のタイマーで1年（__TIMER__ = 1。seed 18・24・2社。normal）', tpl: 'docs/qa/min-play.tpl.js', subs: minSubs({ seeds: [18, 24], spon: 2, timer: 1 }), targets: ['title'], noPresets: true, motion: 'normal' });

@@ -154,6 +154,25 @@
   flex: 1 1 0;
 }
 
+/* 幅320：司会は企画の下の行に、勢いのある歌手は入らなければ次の行に（名前を細く詰めない） */
+@media (max-width: 350px) {
+  .year .pl-row {
+    flex-wrap: wrap;
+    row-gap: 1px;
+  }
+  .year .pl-row .pl-host {
+    flex: 1 1 100%;
+  }
+  .y-hot-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1px 10px;
+  }
+  .y-hot-list .fitn {
+    flex: 0 1 auto;
+  }
+}
+
 /* ---- 年表（T-610）：主な話だけ。1行は 日・顔か印・短い文・数の札。押すとまとめて全文（.detail） ---- */
 .feed {
   list-style: none;

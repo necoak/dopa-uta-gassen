@@ -269,6 +269,27 @@
   font-size: var(--fs-head);
   line-height: 1.25;
 }
+@media (max-width: 350px) {
+  .rs-verdict .rs-verdict-row { gap: 5px; }
+  .rs-verdict-row .rs-verdict-label { font-size: 19px; }
+  .rs-verdict-row .rs-verdict-note { padding: 0 5px; }
+}
+/* 引き直し券：続投の行の右端に2段 */
+.rs-tickets {
+  flex: none;
+  margin: -2px 0 -16px auto;
+  padding: 3px 8px;
+  border-radius: 8px;
+  background: #f1ece2;
+  color: #2a1014;
+  font-size: var(--fs-min);
+  font-weight: 700;
+  line-height: 17px;
+  text-align: center;
+}
+.rs-tickets > span { display: block; }
+.rs-tickets.got { background: #ffd23f; color: #4a1a00; }
+.rs-tickets strong { font-size: 15px; }
 .rs-verdict-note {
   font-size: var(--fs-label);
   font-weight: 700;

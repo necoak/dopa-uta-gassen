@@ -2,7 +2,7 @@
 // 数・文はどれも view と config のまま（%・券の枚数・効き目を画面で計算しない。円の区切りの角度だけは view の chance から作る）。
 //
 // - ui.draw.rarity(key)：珍しさの札 .dr-bd[data-rarity]（色だけでなく字でも分かる）
-// - ui.draw.head(v, onOdds)：上の帯。何年目・目標・引き直し券・「出る確率」と、現在地（view.steps）
+// - ui.draw.head(v, onOdds)：上の帯。何年目・目標・引き直し券・「出る確率」・音の切りかえと、現在地（view.steps）
 // - ui.draw.angles(options)：円の区切り [{ from, size, mid }]（度。真上から右回り。view の chance の割合）
 // - ui.draw.wheel(options, size, turn)：円の SVG（.dr-disc）。turn は円の向き（度。省けば 0）。size は直径（px）。
 //     当たりが上の印の下に来る向きは ui.draw.turnOf(options, lean)（lean は区切りの真ん中からのずれ。-0.5〜0.5）
@@ -167,7 +167,7 @@
     return i > 0 && x < chance ? Dopa.config.gacha.rarities[i - 1] : key;
   }
   // 時刻の表を作る。o：
-  //   items … 開く順の [{ rarity, from（玉の始めの色）, cut（カットインの長さ。0 なら出さない） }]
+  //   items … 開く順の [{ rarity, from（玉の始めの色）, cut（カットインの長さ。0 なら出さない）, shake（揺れる長さ。省けばふつうの長さ） }]
   //   turn … 機械を回す所から始めるか　one … 1つだけの引き直し（ONE の長さ。開いたらすぐ終わり、結果の画面がその1つを見せる）
   //   still … 見本の静止画（音と振動を求めない）
   //   on … { line() 玉を並べる, shake(i), up(i) 色を上げる, cut(i) カットイン, open(i) 開く（カットインも消す） }
@@ -197,7 +197,7 @@
     o.items.forEach(function (x, i) {
       at.shake[i] = t;
       add(t, function () { tick(); o.on.shake(i); });
-      t += o.one ? ONE.shake : SHAKE_MS;
+      t += x.shake || (o.one ? ONE.shake : SHAKE_MS);
       if (x.from !== x.rarity) {
         add(t, function () { if (!o.still) ui.sound.cue('event'); o.on.up(i); });
         t += o.one ? ONE.up : UP_MS;
@@ -232,18 +232,18 @@
   function ball(key) {
     return el('span', { class: 'dr-ball r-' + key, 'data-ball': key, 'aria-hidden': 'true' });
   }
-  // o：{ rarity, label（上のひと言）, name, sid（歌手の id。省ける）, face（顔の絵。省ける）, sub（下の行の並び） }
+  // o：{ rarity, label（上のひと言）, name, sid（歌手の id。省ける）, face（顔の絵。省ける）, sub（下の行の並び）, lines（名前の分け方。省ける） }
   function cutin(o) {
     return el('div', { class: 'dr-cut r-' + o.rarity, 'data-cut': o.rarity, 'aria-hidden': 'true' }, [
       el('span', { class: 'dr-cut-label', text: o.label }),
       rarity(o.rarity),
       o.face || null,
-      nameBox(o.name, o.sid, 'dr-cut-name'),
+      nameBox(o.name, o.sid, 'dr-cut-name', o.lines),
     ].concat((o.sub || []).filter(Boolean).map(function (t) { return el('span', { class: 'dr-cut-sub' }, ui.phrases(t)); })));
   }
   // 名前を切れのよい所で2行までに分け、それでも長い行は幅を詰める（入れたあとに ui.fitNames）
-  function nameBox(name, sid, cls) {
-    var lines = ui.nameLines(name);
+  function nameBox(name, sid, cls, given) {
+    var lines = given || ui.nameLines(name);
     var one = lines.length === 1;
     if (!one && lines[1].charAt(0) === '・') lines = [lines[0] + '・', lines[1].slice(1)]; // 「・」を行の頭に置かない
     return el('strong', { class: cls, 'data-sname': one ? null : sid }, lines.map(function (t) {
@@ -272,11 +272,14 @@
       })),
     ]);
   }
-  // 「2000年代が◎」の印だけが次の行に落ちないように、印と前の4字を離さない
+  // 「2000年代が◎、」を、数字の途中でも印の前でも折らない：句（ui.phraseParts）のうち、印で始まるものは前の句とつなぐ
   function markWords(text) {
-    return el('span', null, text.split(/(.{3}[がは][◎△])/).reduce(function (out, t) {
-      return out.concat(/[がは][◎△]$/.test(t) ? el('span', { class: 'keep', text: t }) : t ? ui.phrases(t) : []);
-    }, []));
+    var parts = ui.phraseParts(text).reduce(function (out, t) {
+      if (/^[◎○△]/.test(t) && out.length) out[out.length - 1] += t;
+      else out.push(t);
+      return out;
+    }, []);
+    return el('span', null, parts.map(function (t) { return el('span', { class: 'phrase', text: t }); }));
   }
   function howSheet(v) {
     if (!v.lineup) return null;
@@ -375,14 +378,29 @@
     }));
   }
 
+  // 音の切りかえ（演出の途中でも押せる。描き直さず、字だけ直す）
+  function soundButton() {
+    var paint = function (b, on) {
+      b.setAttribute('data-sound', on ? 'on' : 'off');
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+      b.lastChild.textContent = on ? 'オン' : 'オフ';
+    };
+    var button = el('button', { type: 'button', class: 'dr-odds dr-sound', onclick: function () { paint(button, ui.store.togglePref('sound')); } }, [el('span', { text: '音' }), el('span')]);
+    paint(button, ui.sound.on());
+    return button;
+  }
+
   // 上の帯。券の数は v.tickets（演出のあいだは、引く前の数を画面が渡す）
   function head(v, onOdds) {
     return el('header', { class: 'dr-head' }, [
       el('div', { class: 'dr-top' }, [
-        el('strong', { class: 'dr-year', 'data-nowrap': true, text: v.year + '年目' }),
-        el('span', { class: 'dr-target', 'data-nowrap': true, text: '目標 ' + ui.fmt.rating(v.target) }),
+        el('span', { class: 'dr-when' }, [
+          el('strong', { class: 'dr-year', 'data-nowrap': true, text: v.year + '年目' }),
+          el('span', { class: 'dr-target', 'data-nowrap': true, text: '目標 ' + ui.fmt.rating(v.target) }),
+        ]),
         el('span', { class: 'dr-tickets', 'data-nowrap': true, 'data-tickets': String(v.tickets) }, ['引き直し券 ', el('strong', { text: String(v.tickets) }), '枚']),
         el('button', { type: 'button', class: 'dr-odds', 'data-odds': '1', 'aria-label': '出る確率', onclick: onOdds }, [el('span', { text: '出る' }), el('span', { text: '確率' })]),
+        soundButton(),
       ]),
       el('ol', { class: 'dr-steps', 'aria-label': 'いまの場所' }, v.steps.map(function (s) {
         return el('li', { class: 's-' + s.state, 'data-step': s.key, 'data-state': s.state, 'aria-current': s.state === 'now' ? 'step' : null, 'data-nowrap': true, text: s.label });

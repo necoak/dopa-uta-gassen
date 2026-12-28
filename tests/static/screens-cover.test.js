@@ -122,6 +122,13 @@ const PLAY_FUNCS = [
   { file: 'screen-draw.js', re: /function openPod\s*\(/ },
   { file: 'screen-draw.js', re: /function castCut\s*\(/ },
   { file: 'screen-draw.js', re: /function wheelPlay\s*\(/ },
+  // T-810：司会の演出・演出とゲストの3連（共通のめくり flipPlay、札を開く openTile）と、音の切りかえ
+  { file: 'screen-draw.js', re: /function flipPlay\s*\(/ },
+  { file: 'screen-draw.js', re: /function hostPlay\s*\(/ },
+  { file: 'screen-draw.js', re: /function stagePlay\s*\(/ },
+  { file: 'screen-draw.js', re: /function openTile\s*\(/ },
+  { file: 'screen-draw.js', re: /function veilGacha\s*\(/ },
+  { file: 'draw.js', re: /function soundButton\s*\(/ },
   // タイトルと結果で人が押す所
   { file: 'screen-title.js', re: /function start\s*\(/ },
   { file: 'screen-title.js', re: /function restart\s*\(/ },

@@ -81,6 +81,46 @@
     return { ok: true, detail: ui.fmt.rating(sh.rating) + '、' + sh.scores.shu + '−' + sh.scores.gin };
   }, { screen: 'show' });
 
+  // T-810：運のある能力の当たり外れ。1組ずつ歌わせ、イベント performed の luck と同じものが、出来の出たあとだけ、その組の札に出る（大トリも）
+  ui.registerSelfTest('show：能力の当たり・外れが、その組の出来が出たあとだけ、イベントと同じ値で札に出る（回っている途中は出ない）', function (ctx) {
+    var keep = ui.T.keepPlay();
+    var saved = ui.showRun.saved();
+    var said = 0;
+    try {
+      if (ctx.params && ctx.params.preset === 'luck' && !ctx.root.querySelector('.sh-luck.hit')) return '見本 luck に当たりが出ていない';
+      while (!view().show.done) {
+        var before = view();
+        var r = Dopa.engine.apply(ui.app.state, ui.findAction('perform'));
+        ui.app.state = r.state;
+        var p = r.events.filter(function (e) { return e.type === 'performed'; })[0];
+        // この組に運のある能力がなければ、当たりと外れの両方を当てはめて、枠に入ることも見る
+        var singer = findBy(view().singers, 'id', p.singerId);
+        var lucks = p.luck ? [p.luck] : singer.ability ? [{ won: true, value: 12 }, { won: false, value: -8 }, { won: false, value: 0 }] : [null];
+        for (var i = 0; i < lucks.length; i++) {
+          var st = { index: p.index, singerId: p.singerId, grade: p.grade, luck: lucks[i], before: before, mode: 'frozen', started: true, fresh: false, announced: false };
+          ui.showRun.draw(st);
+          if (ctx.root.querySelector('.sh-luck')) return '回っている途中に、当たり外れが出ている';
+          var high = ctx.root.querySelector('.sh-now').offsetHeight;
+          st.mode = 'sung';
+          ui.showRun.draw(st);
+          var line = ctx.root.querySelector('.sh-luck');
+          if (!!line !== !!lucks[i]) return (p.index + 1) + '組目の当たり外れが' + (line ? 'ある' : 'ない');
+          if (!line) continue;
+          var want = singer.ability.label + ' ' + (lucks[i].won ? '当たり！' : '外れ……') + (lucks[i].value ? ui.signed(lucks[i].value) : '');
+          if (line.textContent !== want) return '「' + line.textContent + '」（' + want + '）';
+          var card = ctx.root.querySelector('.sh-now');
+          if (!view().show.done && card.offsetHeight > high) return '札が高くなる（' + high + ' → ' + card.offsetHeight + '）';
+          if (line.firstChild.getBoundingClientRect().right > line.getBoundingClientRect().right + 1) return '「' + want + '」が枠の外';
+          said++;
+        }
+      }
+      return { ok: true, detail: said + '通り' };
+    } finally {
+      keep();
+      ui.showRun.draw(saved);
+    }
+  }, { screen: 'show' });
+
   // 結果を先に見せない（H-079 (3)）：次の組のリールを回したことにして描き、数が前のまま変わらないことを見る
   ui.registerSelfTest('show：次の組のリールが回っているあいだ、いまの視聴率と平均は前の数のまま（止まると view のとおり）', function (ctx) {
     if (view().show.done) return { ok: true, detail: '全員のあと' };

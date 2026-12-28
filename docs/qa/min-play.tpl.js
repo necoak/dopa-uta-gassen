@@ -82,7 +82,13 @@
   const DRAWS = ['plan', 'sponsor', 'host', 'cast', 'stage']; // 抽選の画面（引く → 次へ）
   // T-809（回592）：歌手の8連は、ルーレット（約3.7秒）より長い（SR 以上のカットインが続くほど長い。中央 約8.5秒＝D-123）。待つ上限を cast だけ 25秒にする
   // （いちばん長い形＝8組とも昇格つきの SSR で約23秒。これを超えて止まらなければ不合格）
-  const CAST_MORE_MS = 20500;
+  // T-810（回595）：司会と演出のガチャも。司会の長い形は約3.9秒（機械＋大きな玉＋SSR のカットイン）、演出とゲストは約10.6秒（3枚とも昇格つきの SSR）。
+  // 上限は司会 6秒・演出 13秒（上限に収まることは tests/flow/draw-play.test.js が見る）
+  const MORE_MS = { cast: 20500, host: 1500, stage: 8500 };
+  // 演出中の主ボタンの字（D-123：ルーレットは「止める」、1つだけは「すぐ見る」、何枚もは「全部開く」）。本番のリールは「止める」
+  const PLAY_TEXT = { plan: '止める', sponsor: '止める', host: 'すぐ見る', cast: '全部開く', stage: '全部開く' };
+  // 本物の秒数で回した抽選の演出の回数（__LIVE__ = 1 で動きを減らさない回だけ数が出る）
+  const played = {};
   const YEAR_TAPS = 11; // 引き直しなしの1年の押す回数（企画書17.7）。勇退の年は結果が2回押しで 12
   const EXPECT = { plan: 2, sponsor: 2, host: 2, cast: 2, stage: 2, show: 0, result: 1, ending: 1 };
   const errs = [];
@@ -118,6 +124,8 @@
   const midRoll = () => !!$('.screen.booking[data-spin="run"], .screen.offer[data-mode="spin"]');
   const rolling = () => ui.reel.spinning() || !!$('.screen[data-fx]') || midRoll();
   const SKIP_TEXT = { booking: '結果を全部見る', offer: '返事を全部見る' }; // ほかの画面は「止める」
+  // 演出中の主ボタンか（抽選は data-stop。字は D-123。本番は字が「止める」）
+  const stopButton = (b) => b.hasAttribute('data-stop') || b.textContent === '止める';
   // 出演交渉を全部回し終わるまでの秒数（config.timing から。動きを減らす設定の倍率を掛けない上限）
   const bookingSec = (st) => { const t = Dopa.config.timing; return (E.view(st).booking.spins || []).reduce((a, x) => a + t.bookingSpin + (x.reels[0] === x.reels[1] ? t.bookingReach : 0) + Math.max(t.bookingGap, t.eventFlash), 0); };
   const click = (b, why) => { if (!b || b.disabled) throw new Error('押せない: ' + why + '（' + scr() + '）'); b.click(); taps++; };
@@ -158,16 +166,19 @@
         if (sc === 'year' && (!cur || cur.closed)) { cur = { taps: lead.taps, events: [], closed: false, y: st.year, notice: visit.notice || lead.notice, seq: lead.seq.slice() }; lead = { taps: 0, notice: 0, seq: [] }; } // T-804：年の始めは year の画面（予算会議の画面はなくなった。ここが budget のままだと、年の数え方と勇退の確かめが黙って空になる）
         const t0 = taps;
         const pbn = $('[data-primary]');
-        const spinningNow = LIVE && pbn && (midRoll() || (pbn.textContent === '止める' && rolling()));
+        const spinningNow = LIVE && pbn && (midRoll() || (stopButton(pbn) && rolling()));
+        // 抽選の演出中なのに、主ボタンが演出を終わらせるボタンでない形（演出中に「引く」「次へ」が押せる）は不合格
+        if (DRAWS.indexOf(sc) >= 0 && $('.screen[data-stage="playing"]') && !(pbn && pbn.hasAttribute('data-stop') && rolling())) { fail('seed ' + seed + ' ' + sc + ' 演出中の画面に、終わらせるボタンがない'); break; }
         if (spinningNow) {
           const fxn = document.querySelector('.screen').getAttribute('data-fx');
           if (!fxn && (!midRoll() || ui.reel.spinning())) fail('seed ' + seed + ' ' + sc + ' リールが回っているのに data-fx がない');
-          const skipText = SKIP_TEXT[sc] || '止める';
+          const skipText = SKIP_TEXT[sc] || PLAY_TEXT[sc] || '止める';
+          if (DRAWS.indexOf(sc) >= 0) played[sc] = (played[sc] || 0) + 1;
           if (pbn.textContent !== skipText) fail('seed ' + seed + ' ' + sc + ' 回っているあいだの主ボタンが「' + pbn.textContent + '」（「' + skipText + '」のはず）');
           const groups = sc === 'booking' ? (E.view(st).booking.spins || []).length : 1; // 回るリールの組の数
           if (STOP) { click(pbn, skipText); visit.stops++; stopsPressed++; if (cur) cur.stops = (cur.stops || 0) + 1; if (rolling()) fail('seed ' + seed + ' ' + sc + ' 「' + skipText + '」を押してもまだ回っている'); }
           else {
-            const w0 = performance.now(); const lim = w0 + 4500 + (sc === 'booking' ? bookingSec(st) * 1000 : 0) + (sc === 'cast' ? CAST_MORE_MS : 0);
+            const w0 = performance.now(); const lim = w0 + 4500 + (sc === 'booking' ? bookingSec(st) * 1000 : 0) + (MORE_MS[sc] || 0);
             while (rolling() && performance.now() < lim) await sleep(10);
             if (rolling()) { fail('seed ' + seed + ' ' + sc + ' リールが止まらない'); break; }
             waited += groups; waitMs.push(Math.round(performance.now() - w0));
@@ -315,7 +326,7 @@
   // 回246（T-506）：何も起きない年のタップ数の分布を、待つ形（その年に「止める」を押していない）と止める形（1回でも押した）に分けて出す（EV7。止めると M4 のたびにタップが増える）
   const plainDist = (list) => { const set = {}; const no = {}; const yes = {}; list.forEach((p) => { set[p.taps] = (set[p.taps] || 0) + 1; const t = p.notice ? yes : no; t[p.taps] = (t[p.taps] || 0) + 1; }); return list.length + ' 回 タップ数の分布 ' + JSON.stringify(set) + '（知らせなし ' + JSON.stringify(no) + '・知らせあり ' + JSON.stringify(yes) + '）'; };
   const plainWait = plain.filter((p) => !p.stops); const plainStop = plain.filter((p) => p.stops);
-  const sumLine = (LIVE ? 'リール（live）：回った ' + reelRuns + ' 回・待った ' + waited + '・「止める」を押した ' + stopsPressed + '・skipped ' + reelSkipped + '・待った実際の ms の最小〜最大 ' + (waitMs.length ? Math.min.apply(null, waitMs) + '〜' + Math.max.apply(null, waitMs) : '-') + '\n' : '') + (RETIRE ? '勇退：1回押しで止まった ' + retire1 + '・2回押しで ending ' + retired + '\n' : '') + '縛りを破る発表（2回押し） ' + breakConfirms + ' | 調整ありの曲順（2回押し） ' + adjustConfirms + '\n' + 'Dopa.sim.decide の呼び出し：遊んでいる間 ' + simPlay + '（対照の見本の作り方 ' + simPreset + '）\n全体 通った画面 ' + Object.keys(all).length + '／' + __WANT__.length + (missing.length ? '（出会わない ' + missing.join(',') + '）' : '') + ' | 何も起きない年 ' + plain.length + ' 回のうち 待つ形（最少）' + plainDist(plainWait) + '／止める形 ' + plainDist(plainStop) + ' | 年をまたぐ知らせのある年の始め（押さずに進めた。0タップ） ' + noticeYearsSeen + ' | 知らせだけの画面（押さずに戻した。0タップ） ' + JSON.stringify(holdSeen) + (holdRealMs.length ? '（本物の待ちで戻った ' + holdRealMs.join('・') + '）' : '') + ' | 2年目以降の4月1日 ' + laterStarts + ' 回のうち知らせあり ' + laterNotice + ' | 例 ' + JSON.stringify(plain.slice(0, 2));
+  const sumLine = (LIVE ? '抽選の演出を見た回数 ' + JSON.stringify(played) + '\n' : '') + (LIVE ? 'リール（live）：回った ' + reelRuns + ' 回・待った ' + waited + '・「止める」を押した ' + stopsPressed + '・skipped ' + reelSkipped + '・待った実際の ms の最小〜最大 ' + (waitMs.length ? Math.min.apply(null, waitMs) + '〜' + Math.max.apply(null, waitMs) : '-') + '\n' : '') + (RETIRE ? '勇退：1回押しで止まった ' + retire1 + '・2回押しで ending ' + retired + '\n' : '') + '縛りを破る発表（2回押し） ' + breakConfirms + ' | 調整ありの曲順（2回押し） ' + adjustConfirms + '\n' + 'Dopa.sim.decide の呼び出し：遊んでいる間 ' + simPlay + '（対照の見本の作り方 ' + simPreset + '）\n全体 通った画面 ' + Object.keys(all).length + '／' + __WANT__.length + (missing.length ? '（出会わない ' + missing.join(',') + '）' : '') + ' | 何も起きない年 ' + plain.length + ' 回のうち 待つ形（最少）' + plainDist(plainWait) + '／止める形 ' + plainDist(plainStop) + ' | 年をまたぐ知らせのある年の始め（押さずに進めた。0タップ） ' + noticeYearsSeen + ' | 知らせだけの画面（押さずに戻した。0タップ） ' + JSON.stringify(holdSeen) + (holdRealMs.length ? '（本物の待ちで戻った ' + holdRealMs.join('・') + '）' : '') + ' | 2年目以降の4月1日 ' + laterStarts + ' 回のうち知らせあり ' + laterNotice + ' | 例 ' + JSON.stringify(plain.slice(0, 2));
   if (errs.length) fail('例外・console.error ' + errs.length + ' 件 ' + errs[0]);
   try { if (localStorage.length) fail('保存しない URL なのに localStorage に書いた'); } catch (x) { /* 使えない */ }
   const histOf = (h) => Object.keys(h).sort().map((k) => k + '×' + h[k]).join(' ');

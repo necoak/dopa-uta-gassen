@@ -4,9 +4,10 @@
 // どの画面も同じ形：上の帯（何年目・目標・引き直し券・出る確率・現在地）／真ん中／いちばん下のボタン（引く前は大きな赤い「〜を引く！」、
 // 引いたあとは「引き直す」と「次は、〜」）。引いたあとも画面は変わらない（円も全部の候補も残る。次へ行くのは押したときだけ）。
 // - 押すとエンジンに draw・redraw・proceed を1回出して描き直すだけ。自動では次へ進まない
-// - 演出（T-808・T-809）：引いた描き直しで data-stage="playing" の画面（結果を伏せた view・「止める」）を出し、ui.draw.play で動かす。
-//   終わったら（最後まで見た・押した・裏に回した）同じ画面を描き直すと、結果（data-stage="done"）になる。司会・演出はまだすぐ結果を出す（T-810）
-//   ルーレットは wheelPlay、歌手は castPlay（8連は 機械 → 玉が順に開く → リスト。1行の引き直しは、リストのままその行だけ）
+// - 演出（T-808・T-809）：引いた描き直しで data-stage="playing" の画面（結果を伏せた view・演出を終わらせるボタン）を出し、ui.draw.play で動かす。
+//   終わったら（最後まで見た・押した・裏に回した）同じ画面を描き直すと、結果（data-stage="done"）になる。
+//   ルーレットは wheelPlay、歌手は castPlay（8連は 機械 → 玉が順に開く → リスト。1行の引き直しは、リストのままその行だけ）、
+//   司会は hostPlay（機械 → 大きな玉 → カットイン）、演出とゲストは stagePlay（3枚が順に開く。1枚の引き直しは、その札だけ）
 // - 演出のあいだは、まだ開いていないものを DOM にも書かない（名前・顔・見込み・約束・天井の残り・券のふえた分）。玉の色だけは見本どおり先に出る
 // - 押せるのは actions() にあるものだけ。引き直せない理由は view.draw.redraw.why をそのまま出す
 // - 二度押しの守り（ui.draw.guard。D-122）：描いてすぐの指・マウスのタップは受けず、守りのあいだに押されたら数え直す。
@@ -29,7 +30,7 @@
 
   var shownKey = null; // いまの画面と段（引き直しの描き直しで、同じ所かを見る）
   var shown = null; // もう見せた（見せ始めた）引いた結果。ui.app.events の drawn そのもの
-  var frozen = null; // 見本の「演出の途中」で止めておくもの { drawn, mark }（なければ null。mark は歌手だけ：open・cut・shake の所で止める）
+  var frozen = null; // 見本の「演出の途中」で止めておくもの { drawn, mark }（なければ null。mark はガチャだけ：open・cut・shake の所で止める）
   var lastLineup = null; // 最後に見せた8組 { key, lineup }
   var priors = new WeakMap(); // drawn → 引き直す前に見せていた8組（演出中の行と見込み、上がった・下がったの元）
   var lastTurn = null; // いま見せている円の向き { key, turn }（引き直しは、ここから回り始める）
@@ -72,6 +73,9 @@
   function machine(label) {
     return pullArt('dr-mach', label, [D.machine()]);
   }
+  function shaking() {
+    return el('div', { class: 'dr-mach shake' }, [D.machine()]);
+  }
   function facts(rows) {
     return el('dl', { class: 'dr-facts' }, rows.filter(Boolean).map(function (r) {
       return el('div', null, [el('dt', { 'data-nowrap': true, text: r[0] }), el('dd', null, ui.phrases(r[1]))]);
@@ -101,9 +105,9 @@
   function foot(v, words, whole) {
     var r = v.draw.redraw;
     if (v.draw.stage === 'playing') {
-      // 押すと止まる（画面のどこを押しても同じ。playScreen）
+      // 押すと、残りを飛ばして結果になる（画面のどこを押しても同じ。playScreen）。D-123
       return el('footer', { class: 'actions dr-foot' }, [
-        el('button', { type: 'button', class: 'primary dr-go', 'data-primary': true, 'data-stop': '1', text: '止める' }),
+        el('button', { type: 'button', class: 'primary dr-go', 'data-primary': true, 'data-stop': '1', text: v.wheel ? '止める' : v.one ? 'すぐ見る' : '全部開く' }),
       ]);
     }
     if (v.draw.stage === 'ready') {
@@ -206,7 +210,7 @@
     var top = Dopa.config.gacha.rarities.slice(-2);
     return {
       main: title('司会ガチャ', ['番組の顔を1人引く']).concat(
-        machine('司会ガチャを引く'),
+        v.draw.stage === 'playing' ? shaking() : machine('司会ガチャを引く'),
         D.rates(g),
         el('ul', { class: 'dr-stars', 'aria-label': '出るかもしれない司会' }, g.items.filter(function (x) { return top.indexOf(x.rarity) >= 0; }).map(function (x) {
           return el('li', null, [hostFace(x.id, 'm'), D.rarity(x.rarity), el('span', { class: 'fitn' }, [el('span', { class: 'fitn-in', text: x.name })])]);
@@ -287,7 +291,7 @@
     var texts = Dopa.config.gacha;
     return {
       main: title('歌手ガチャ', ['出場する' + L.rows.length + '組をまとめて引く。', el('strong', { text: texts.pity.floor + '以上が1組確定' })]).concat(
-        play ? el('div', { class: 'dr-mach shake' }, [D.machine()]) : machine('歌手ガチャを引く'),
+        play ? shaking() : machine('歌手ガチャを引く'),
         D.rates(v.oddsTable.groups[0]),
         D.positions(L.rows, openHow),
         pick
@@ -355,51 +359,69 @@
     var one = drawn.at !== null;
     var rows = one ? [v.lineup.rows[drawn.at]] : v.lineup.rows;
     var items = rows.map(function (r, i) {
-      return {
-        rarity: r.rarity,
-        from: D.firstColor(r.rarity, lot(v, r.at + 1), one ? D.upChance.one : D.upChance.many),
-        cut: one ? D.cutMs.one[r.rarity] || 0 : i === rows.length - 1 || r.rarity === 'SR' || r.rarity === 'SSR' ? D.cutMs.many[r.rarity] : 0,
-      };
+      return ballOf(v, r, one, one ? D.cutMs.one[r.rarity] || 0 : i === rows.length - 1 || r.rarity === 'SR' || r.rarity === 'SSR' ? D.cutMs.many[r.rarity] : 0);
     });
     var made = build(root, veilCast(v, drawn, items[0].from), null, null);
-    var screen = made.screen;
     if (held) made.main.scrollTop = held.top; // 押した所から動かさない
-    ui.fitNames(screen);
-    var box = function (i) { return made.main.querySelector((one ? '.dr-row' : '.dr-pod') + '[data-at="' + rows[i].at + '"]'); };
+    return flipPlay(made, {
+      items: items,
+      one: one,
+      still: still,
+      line: one ? null : function () {
+        return title(rows.length + '連ガチャ！').concat(el('ol', { class: 'dr-pods', 'aria-label': '開いた歌手' }, rows.map(function (r, i) { return pod(r, items[i].from); })));
+      },
+      box: function (i) { return made.main.querySelector((one ? '.dr-row' : '.dr-pod') + '[data-at="' + rows[i].at + '"]'); },
+      cutin: function (i) { return castCut(v, rows[i]); },
+      open: function (i, box) { openPod(v, box, rows[i]); },
+    });
+  }
+  // 玉1つ：最後の珍しさ・始めの色・カットインの長さ
+  function ballOf(v, x, one, cut) {
+    return { rarity: x.rarity, from: D.firstColor(x.rarity, lot(v, x.at + 1), one ? D.upChance.one : D.upChance.many), cut: cut };
+  }
+  // 玉のめくりを、画面 made（build の戻り）の上で動かす。歌手・司会・演出に共通。o：
+  //   items・one・still … ui.draw.flip と同じ　turn … 機械が揺れる所から始めるか（省けば、1つだけの引き直しでなければ始める）
+  //   line() … 玉を並べたあとの真ん中の中身（省けば並べ直さない）　box(i) … i 番目の玉の入れ物　cutin(i) … カットイン　open(i, box) … 開いた形にする
+  function flipPlay(made, o) {
+    var screen = made.screen;
+    var items = o.items;
     var cut = null;
+    ui.fitNames(screen);
     var f = D.flip({
       items: items,
-      turn: !one,
-      one: one,
-      still: !!still,
+      turn: !!o.line,
+      one: o.one,
+      still: !!o.still,
       on: {
-        line: one ? null : function () {
+        line: o.line && function () {
           made.main.textContent = '';
           made.main.classList.add('center');
           made.main.scrollTop = 0;
-          title(rows.length + '連ガチャ！').concat(el('ol', { class: 'dr-pods', 'aria-label': '開いた歌手' }, rows.map(function (r, i) { return pod(r, items[i].from); }))).filter(Boolean).forEach(function (n) { made.main.appendChild(n); });
+          o.line().filter(Boolean).forEach(function (n) { made.main.appendChild(n); });
+          ui.fitNames(made.main);
         },
-        shake: function (i) { box(i).classList.add('shake'); },
+        shake: function (i) { o.box(i).classList.add('shake'); },
         up: function (i) {
-          var b = box(i).querySelector('.dr-ball');
+          var b = o.box(i).querySelector('.dr-ball');
           b.parentNode.replaceChild(D.ball(items[i].rarity), b);
-          box(i).classList.add('up');
+          o.box(i).classList.remove('shake');
+          o.box(i).classList.add('up');
         },
         cut: function (i) {
-          cut = castCut(v, rows[i]);
+          cut = o.cutin(i);
           screen.appendChild(cut);
           ui.fitNames(cut);
         },
         open: function (i) {
           if (cut) cut.remove();
           cut = null;
-          openPod(v, box(i), rows[i]);
+          o.open(i, o.box(i));
         },
       },
     });
     // 見本で止める時刻：open は半分まで開いた所、cut は最初の SSR（なければ最初）のカットイン、shake は揺れ始め
     f.still = function (mark) {
-      var i = mark === 'cut' ? Math.max(0, items.findIndex(function (x) { return x.rarity === 'SSR'; })) : mark === 'open' ? rows.length / 2 - 1 : 0;
+      var i = mark === 'cut' ? Math.max(0, items.findIndex(function (x) { return x.rarity === 'SSR'; })) : mark === 'open' ? Math.ceil(items.length / 2) - 1 : 0;
       f.frame(f.at[mark][i] + 1);
     };
     f.screen = screen;
@@ -411,34 +433,108 @@
     return f;
   }
 
+  // ---- 司会の演出：機械が揺れる → 大きな玉が1つ → カットイン（どの珍しさでも必ず） → 結果の札 ----
+  function hostPlay(root, v, drawn, still) {
+    var h = v.tiles[0];
+    var item = ballOf(v, h, true, D.cutMs.one[h.rarity] || D.cutMs.many[h.rarity]);
+    var made = build(root, veilGacha(v, drawn, true), null, null);
+    return flipPlay(made, {
+      items: [item],
+      one: true,
+      still: still,
+      line: function () { return title('今年の司会は……').concat(el('div', { class: 'dr-big' }, [D.ball(item.from)])); },
+      box: function () { return made.main.querySelector('.dr-big'); },
+      cutin: function () {
+        return D.cutin({ rarity: h.rarity, label: '今年の司会は……', name: h.name, face: hostFace(h.id, 'x'), sub: [h.job, h.ability ? '能力：' + h.ability : null] });
+      },
+    });
+  }
+
   // ---- 演出2つと特別ゲスト ----
   var TILE_KIND = { stage: '演出', guest: '特別ゲスト' };
-  function stageBody(v, fresh) {
-    if (v.draw.stage === 'done') {
-      return {
-        center: true,
-        main: title('演出とゲストが決まった').concat(
-          forecast(v),
-          el('ol', { class: 'dr-tiles' }, v.tiles.map(function (t) {
-            return el('li', { class: 'dr-tile r-' + t.rarity + (t.none ? ' none' : '') + (fresh === t.at ? ' fresh' : ''), 'data-at': String(t.at), 'data-tile': t.id }, [
-              el('span', { class: 'dr-tile-kind', 'data-nowrap': true, text: TILE_KIND[t.kind] }),
-              t.none ? null : D.rarity(t.rarity),
-              el('strong', { class: 'dr-tile-name', text: t.name }),
-              el('span', { class: 'dr-tile-text', text: t.text }),
-              fill(reButton(t.at, t.name + 'を引き直す', !!act('redraw', t.at)), ['引き直す', '券を' + v.draw.redraw.cost + '枚使う']),
-            ]);
-          })),
-          el('p', { class: 'dr-sub', text: FIRST_NOTE }),
-        ),
-      };
+  var GUEST_SHAKE_MS = 1000; // 3連の最後。来るかどうかを、長めに待つ
+  // 札の名前の分け方。来なかった札と、切れのよい所がないカタカナだけの名前は、分けずに幅を詰める
+  function tileLines(t) {
+    return t.none || /^[ァ-ヶー]+$/.test(t.name) ? [t.name] : ui.nameLines(t.name);
+  }
+  function tileKind(t) {
+    return el('span', { class: 'dr-tile-kind', 'data-nowrap': true, text: TILE_KIND[t.kind] });
+  }
+  function redoTile(v, t, label) {
+    return fill(reButton(t.at, label, canRedo(v, t.at)), ['引き直す', '券を' + v.draw.redraw.cost + '枚使う']);
+  }
+  // 札の中身と、まだ開いていない札（ball は玉の始めの色。大きさと、引き直すボタンの場所は同じ）
+  function tileKids(v, t) {
+    return [
+      tileKind(t),
+      t.none ? null : D.rarity(t.rarity),
+      D.nameBox(t.name, null, 'dr-tile-name', tileLines(t)),
+      el('span', { class: 'dr-tile-text', text: t.text }),
+      redoTile(v, t, t.name + 'を引き直す'),
+    ].filter(Boolean);
+  }
+  function tileClass(t) {
+    return 'dr-tile r-' + t.rarity + (t.none ? ' none' : '');
+  }
+  function tileBox(v, t, fresh) {
+    if (t.ball) return el('li', { class: 'dr-tile wait', 'data-at': String(t.at) }, [tileKind(t), D.ball(t.ball), redoTile(v, t, TILE_KIND[t.kind] + 'を引いている')]);
+    return el('li', { class: tileClass(t) + (fresh === t.at ? ' fresh' : ''), 'data-at': String(t.at), 'data-tile': t.id }, tileKids(v, t));
+  }
+  function openTile(v, box, t) {
+    box.textContent = '';
+    box.className = tileClass(t) + ' open';
+    box.setAttribute('data-tile', t.id);
+    tileKids(v, t).forEach(function (n) { box.appendChild(n); });
+    ui.fitNames(box);
+  }
+  // 3枚の並び。3連の途中は見込みの所をあけておく（終わっても札が動かない）
+  function tilesMain(v, head, tiles, fresh) {
+    return title(head).concat(
+      v.lineup ? forecast(v, v.prior) : el('p', { class: 'dr-fore' }, [el('strong', { text: '\u00a0' })]),
+      el('ol', { class: 'dr-tiles', 'aria-label': '演出と特別ゲスト' }, tiles.map(function (t) { return tileBox(v, t, fresh); })),
+      el('p', { class: 'dr-sub', text: FIRST_NOTE }),
+    );
+  }
+  function stagePlay(root, v, drawn, still) {
+    var one = drawn.at !== null;
+    var list = one ? [v.tiles[drawn.at]] : v.tiles;
+    var items = list.map(function (t) {
+      var x = ballOf(v, t, one, (one ? D.cutMs.one : { SR: D.cutMs.many.SR, SSR: D.cutMs.many.SSR })[t.rarity] || 0);
+      if (!one && t.kind === 'guest') x.shake = GUEST_SHAKE_MS;
+      return x;
+    });
+    var hidden = veilGacha(v, drawn, one);
+    var closed = function (t, i) { return { at: t.at, kind: t.kind, ball: items[i].from }; };
+    var prior = priors.get(drawn);
+    if (one) {
+      hidden.tiles = v.tiles.map(function (t) { return t.at === drawn.at ? closed(t, 0) : t; });
+      hidden.lineup = { forecast: prior ? prior.forecast : { average: null, target: v.lineup.forecast.target } };
     }
+    var made = build(root, hidden, null, null);
+    if (held) made.main.scrollTop = held.top;
+    return flipPlay(made, {
+      items: items,
+      one: one,
+      still: still,
+      line: one ? null : function () { return tilesMain(hidden, list.length + '連ガチャ！', list.map(closed)); },
+      box: function (i) { return made.main.querySelector('.dr-tile[data-at="' + list[i].at + '"]'); },
+      cutin: function (i) {
+        var t = list[i];
+        return D.cutin({ rarity: t.rarity, label: t.kind === 'guest' ? '特別ゲストが来る！' : TILE_KIND.stage, name: t.name, lines: tileLines(t), sub: [t.text] });
+      },
+      open: function (i, box) { openTile(hidden, box, list[i]); },
+    });
+  }
+  function stageBody(v, fresh) {
+    var play = v.draw.stage === 'playing';
+    if (v.draw.stage === 'done' || (play && v.one)) return { center: true, main: tilesMain(v, '演出とゲストが決まった', v.tiles, fresh) };
     return {
       main: title('演出・ゲストガチャ', ['演出2つと、特別ゲストが来るかどうか']).concat(
-        machine('演出とゲストのガチャを引く'),
+        play ? shaking() : machine('演出とゲストのガチャを引く'),
         v.oddsTable.groups.map(function (g) {
           var best = g.items[g.items.length - 1];
           return el('section', { class: 'dr-group' }, [
-            el('p', { class: 'dr-group-head' }, [el('strong', { 'data-nowrap': true, text: g.label }), el('span', { text: '大当たりは「' + best.name + '」' })]),
+            el('p', { class: 'dr-group-head' }, [el('strong', { 'data-nowrap': true, text: g.label }), el('span', { class: 'fitn' }, [el('span', { class: 'fitn-in', text: '大当たりは「' + best.name + '」' })])]),
             D.rates(g),
           ]);
         }),
@@ -446,10 +542,10 @@
     };
   }
 
-  // ---- 5つの画面（plays：引いたときに演出を見せる） ----
+  // ---- 5つの画面（play：引いたときに見せる演出） ----
   var DEFS = {
     plan: {
-      plays: true,
+      play: wheelPlay,
       whole: true,
       pull: 'ルーレットを回す！',
       body: wheelBody({
@@ -463,7 +559,7 @@
       }),
     },
     sponsor: {
-      plays: true,
+      play: wheelPlay,
       whole: true,
       pull: 'ルーレットを回す！',
       body: wheelBody({
@@ -473,9 +569,9 @@
         sub: function () { return ['券がふえる。大きい会社ほど', el('strong', { text: '約束' }), 'がある']; },
       }),
     },
-    host: { whole: true, pull: '司会ガチャを引く！', body: hostBody },
-    cast: { plays: true, pull: '8連ガチャを引く！', next: function (v) { return 'この' + v.lineup.rows.length + '組で決まり'; }, body: castBody },
-    stage: { pull: '3連ガチャを引く！', next: function () { return 'これで決まり！ 本番へ'; }, body: stageBody },
+    host: { play: hostPlay, whole: true, pull: '司会ガチャを引く！', body: hostBody },
+    cast: { play: castPlay, pull: '8連ガチャを引く！', next: function (v) { return 'この' + v.lineup.rows.length + '組で決まり'; }, body: castBody },
+    stage: { play: stagePlay, pull: '3連ガチャを引く！', next: function () { return 'これで決まり！ 本番へ'; }, body: stageBody },
   };
 
   function wheelKey(v) {
@@ -489,6 +585,11 @@
       wheel: { options: v.wheel.options.map(function (x) { return Object.assign({}, x, { hit: false }); }) },
       turn: lastTurn && lastTurn.key === wheelKey(v) ? lastTurn.turn : 0,
     });
+  }
+
+  // 司会と演出の、結果を伏せた view（引いたもの・見込みは入れない）。one：1つだけ引く
+  function veilGacha(v, drawn, one) {
+    return Object.assign({}, v, { tickets: drawn.tickets.after, draw: Object.assign({}, v.draw, { stage: 'playing' }), one: one, tiles: null, lineup: null });
   }
 
   // 画面を1つ組んで root に入れる。戻り { screen, main, fit }
@@ -513,8 +614,9 @@
   }
   // 演出の画面。画面のどこを押しても終わる（出た直後の二度押しは受けない）。still：見本の静止画（動かさない）
   function playScreen(root, v, drawn, still) {
-    var show = (v.wheel ? wheelPlay : castPlay)(root, v, drawn, still);
+    var show = DEFS[v.phase].play(root, v, drawn, still);
     show.screen.addEventListener('click', function (e) {
+      if (e.target.closest('[data-sound]')) return; // 音の切りかえでは終わらない
       e.stopPropagation();
       if (D.guard.blocks(e)) return;
       if (still) reveal();
@@ -561,7 +663,7 @@
     var still = drawn && frozen && drawn === frozen.drawn ? frozen : null;
     var one = !!drawn && drawn.at !== null;
     if (one && v.lineup && !priors.has(drawn) && lastLineup && lastLineup.key === wheelKey(v)) priors.set(drawn, lastLineup.lineup);
-    if (DEFS[v.phase].plays && drawn && (still || (first && D.play.can()))) {
+    if (drawn && (still || (first && D.play.can()))) {
       playScreen(root, v, drawn, still);
     } else {
       var live = !!drawn && ui.motion.active();
@@ -598,6 +700,11 @@
   ui.drawFrozen = function (still) {
     if (still !== undefined) frozen = still;
     return frozen;
+  };
+
+  // 演出の札1枚（自己テストが、全部の名前の折れ方を確かめる）
+  ui.drawTile = function (v, t) {
+    return tileBox(v, t, null);
   };
 
   // ---- 見本 ----
@@ -638,7 +745,27 @@
       }),
     },
   });
-  ui.defineScreen('host', { render: render, leave: leave, open: ui.openAt('host', 1), presets: { ready: made(at('host', 'ready')), done: made(at('host', 'done')) } });
+  ui.defineScreen('host', { render: render, leave: leave, open: ui.openAt('host', 1), presets: {
+    ready: made(at('host', 'ready')),
+    done: made(at('host', 'done')),
+    // 大きな玉が揺れている静止画
+    spinning: made(at('host', 'ready'), null, function () {
+      ui.act(act('draw'));
+      ui.drawFrozen({ drawn: drawnOf(ui.app.events), mark: 'shake' });
+    }),
+    // SSR のカットインの静止画
+    ssr: function (seed) {
+      for (var i = 0; i < SEARCH; i++) {
+        if (!made(at('host', 'ready'))(seed + i)) continue;
+        ui.act(act('draw'));
+        var drawn = drawnOf(ui.app.events);
+        if (drawn.items[0].rarity !== 'SSR') continue;
+        ui.drawFrozen({ drawn: drawn, mark: 'cut' });
+        return true;
+      }
+      return false;
+    },
+  } });
   ui.defineScreen('cast', {
     render: render,
     leave: leave,
@@ -707,5 +834,25 @@
       },
     },
   });
-  ui.defineScreen('stage', { render: render, leave: leave, open: ui.openAt('stage', 1), presets: { ready: made(at('stage', 'ready')), done: made(at('stage', 'done')) } });
+  ui.defineScreen('stage', { render: render, leave: leave, open: ui.openAt('stage', 1), presets: {
+    ready: made(at('stage', 'ready')),
+    // 特別ゲストが来た年と、来ない年
+    done: function (seed) {
+      return ui.findSeed(seed, SEARCH, function (v, s) { return at('stage', 'done')(v, s) && !v.tiles.some(function (t) { return t.none; }); }) !== null;
+    },
+    none: function (seed) {
+      return ui.findSeed(seed, SEARCH, function (v, s) { return at('stage', 'done')(v, s) && v.tiles.some(function (t) { return t.none; }); }) !== null;
+    },
+    // 3連の途中：2枚目まで開いた静止画
+    spinning: made(at('stage', 'ready'), null, function () {
+      ui.act(act('draw'));
+      ui.drawFrozen({ drawn: drawnOf(ui.app.events), mark: 'open' });
+    }),
+    // 特別ゲストだけの引き直しの途中（ほかの2枚と見込みは前のまま）
+    again: made(at('stage', 'done'), null, function () {
+      remember(Dopa.engine.view(ui.app.state));
+      ui.act(act('redraw', 2));
+      ui.drawFrozen({ drawn: drawnOf(ui.app.events), mark: 'shake' });
+    }),
+  } });
 })();
