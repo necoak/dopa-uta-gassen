@@ -2,7 +2,7 @@
 // docs/backlog.md「M8 の計画」T-806 の完了条件1〜4・6〜8）。期待する表と数は、見本 docs/mock/gacha-3.html から手で写した
 // （企画とスポンサーの珍しさの印は、見本と4つちがう。T-817・D-130）。view に T-817 で足したもの（pool・luck など）は view-t817 のテスト。
 // 引く部品（重さ・確定・天井）は gacha-t801、1組の上乗せと能力は lineup-t805、本番の式は show-formula-t802、保存の形は save の各テスト。
-// 完了条件5（遊び方ごとに5年続く人の割合）は `node tools/sim.mjs --plays` で測る（ここでは、差の向きだけを少ない人数で見る）
+// 完了条件5（遊び方ごとに5年続く人の割合）は `node tools/sim.mjs` で測る（ここでは、差の向きだけを少ない人数で見る）
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -574,9 +574,9 @@ test('(7) forecast.average は、その8組で本番をしたときの平均視�
 // 8. 遊び方（13.9）
 // ---------------------------------------------------------------------------
 
-test('(8) 遊び方：none は引き直さず（balanced と同じ）、spend は歌手ガチャで券を使い切り、save は去年届かなかった年だけ使う。続く年数は none < spend < save', () => {
+test('(8) 遊び方：none は引き直さず、spend は歌手ガチャで券を使い切り、save は去年届かなかった年だけ使う。続く年数は none < spend < save', () => {
   const S = Dopa.sim;
-  assert.deepEqual(plain([S.policies, S.plays]), [['balanced', 'popular'], ['none', 'spend', 'save']]);
+  assert.deepEqual(plain(S.plays), ['none', 'spend', 'save']);
   const used = (policy, seed) => {
     const years = [];
     let s = start(Dopa, seed);
@@ -601,7 +601,6 @@ test('(8) 遊び方：none は引き直さず（balanced と同じ）、spend �
   }
   const run = (policy) => S.many({ n: 60, mode: 'normal', policy });
   const rows = run('none');
-  assert.equal(JSON.stringify(rows.map((r) => r.yearRows)), JSON.stringify(run('balanced').map((r) => r.yearRows)));
   for (const r of rows) assert.equal(r.tickets, r.yearRows.at(-1).tickets);
   const mean = [rows, run('spend'), run('save')].map((x) => S.stats(x).yearsMean);
   assert.ok(mean[0] < mean[1] && mean[1] < mean[2], mean.join());

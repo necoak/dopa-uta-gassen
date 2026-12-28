@@ -1063,6 +1063,18 @@ yearStepCap:5000,
 
 
 surviveYears:5,
+ticketsOver:10,
+
+
+
+
+drawSeconds:{
+wheel:3.65,
+host:[2.81,3.19,3.19,3.89],
+one:[0.45,0.83,2.03,2.73],
+set:{cast:2.86,stage:2.48},
+many:[0.38,0.8,1.7,2.7],
+},
 };
 
 Dopa.config={
@@ -3696,20 +3708,25 @@ return 1+(sponsor?sponsor.tickets:0);
 }
 
 
-function ratesOf(state,at){
+const singerParts=(state)=>({pool:singerPool(state),opts:singerOpts(state)});
+
+
+
+function ratesOf(state,at,parts){
 const done=state.gacha.stage==='done';
 const G=Dopa.gacha;
 if(state.phase==='host')return G.rates('host',Dopa.config.plan.hosts,{not:[state.choices.host]});
 if(state.phase==='stage')return G.rates(stagePool(at).kind,stagePool(at).list,{...stageOpts(state),not:done?stageNot(state,at):[]});
 const floor=at===null?null:castFloor(state,at);
-return G.rates('singer',singerPool(state),{...singerOpts(state),floor:done?G.pityFloor(state.gacha.pity,floor):floor,not:state.gacha.seen});
+const{pool,opts}=parts||singerParts(state);
+return G.rates('singer',pool,{...opts,floor:done?G.pityFloor(state.gacha.pity,floor):floor,not:state.gacha.seen});
 }
 
 
-function hasNext(state,at){
+function hasNext(state,at,parts){
 if(state.phase==='plan')return Dopa.gacha.wheelRates(wheelOf(state),[state.choices.theme]).some((w)=>w>0);
 if(state.phase==='sponsor')return Dopa.gacha.wheelRates(cfg().sponsors,[state.choices.sponsor]).some((w)=>w>0);
-return ratesOf(state,at).some((w)=>w>0);
+return ratesOf(state,at,parts).some((w)=>w>0);
 }
 
 
@@ -3717,7 +3734,8 @@ draws.redraws=function(state){
 if(state.gacha.stage!=='done'||state.tickets<costOf(state))return[];
 const ats=atsOf(state.phase);
 if(!ats.length)return hasNext(state)?[{type:'redraw'}]:[];
-return ats.filter((at)=>hasNext(state,at)).map((at)=>({type:'redraw',at}));
+const parts=state.phase==='cast'?singerParts(state):null;
+return ats.filter((at)=>hasNext(state,at,parts)).map((at)=>({type:'redraw',at}));
 };
 
 
@@ -4209,7 +4227,12 @@ if(!action||typeof action!=='object')return reject(input,'操作がない');
 
 const allowed=uta.actions(input).some((a)=>Object.keys(a).every((k)=>a[k]===action[k]));
 if(!allowed)return reject(input,'いまは出せない操作: '+action.type);
-const state=Dopa.util.clone(input);
+return uta.applyInPlace(Dopa.util.clone(input),action);
+};
+
+
+
+uta.applyInPlace=function(state,action){
 const events=[];
 DO[action.type](state,events,action);
 return{state,events};
@@ -4538,8 +4561,21 @@ wheel.every(Dopa.plan.theme)&&
 }
 
 
-function hasSingerIds(s){
-return s.singers.every((x)=>isRunShape(x)&&typeof x.id==='string')&&new Set(s.singers.map((x)=>x.id)).size===s.singers.length;
+function isSingerId(s,id){
+const{idOf}=Dopa.singers;
+const n=typeof id==='string'?Number(id.slice(idOf('').length)):NaN;
+return Number.isInteger(n)&&n>=1&&n<s.nextSingerId&&idOf(n)===id;
+}
+
+
+
+function isRoster(s){
+const{genres}=Dopa.config;
+return(
+s.singers.every((x)=>isRunShape(x)&&isSingerId(s,x.id)&&genres.some((g)=>g.key===x.genre))&&
+new Set(s.singers.map((x)=>x.id)).size===s.singers.length&&
+s.farewells.every((x)=>isRunShape(x)&&isSingerId(s,x.id)&&typeof x.name==='string'&&isNum(x.year))
+);
 }
 
 function isNestedShape(s){
@@ -4548,7 +4584,7 @@ const last=s.lastPlan;
 return(
 isNumMap(c.steps,COUNT_STEPS)&&
 [c.opened,c.show,c.performs].every(isNum)&&
-hasSingerIds(s)&&
+isRoster(s)&&
 isDrawStart(s)&&
 Dopa.plan.isAir(s.air)&&
 (last===null||isStrOrNull(last.theme))
@@ -4634,10 +4670,6 @@ Dopa.save=save;
 
 
 
-
-
-
-
 (function(global){
 const Dopa=(global.Dopa=global.Dopa||{});
 
@@ -4651,32 +4683,62 @@ function simCfg(){
 return Dopa.config.sim;
 }
 
-sim.policies=['balanced','popular'];
-
-
 sim.plays=['none','spend','save'];
 
 
-sim.styles=['mainButton'];
 
-
-
-sim.decide=function(state,policy){
+sim.decide=function(state,play){
 const acts=U().actions(state);
-const redraws=state.phase==='cast'&&(policy==='spend'||policy==='save')?acts.filter((a)=>a.type==='redraw'):[];
+const redraws=state.phase==='cast'&&(play==='spend'||play==='save')?acts.filter((a)=>a.type==='redraw'):[];
 if(!redraws.length)return acts[0]||null;
 const{missStreak,lineup}=U().view(state);
-if(policy==='save'&&!(missStreak>0&&lineup.forecast.average<lineup.forecast.target))return acts[0];
+if(play==='save'&&!(missStreak>0&&lineup.forecast.average<lineup.forecast.target))return acts[0];
 const power=redraws.map((a)=>lineup.rows[a.at].power);
 return redraws[power.indexOf(Math.min(...power))];
 };
 
 
 
-function yearRow(state){
+
+
+
+
+const newTally=()=>({taps:1,redraws:0,seconds:0,pulled:{}});
+
+
+const poolOf=(what,item)=>(what==='cast'?'singer':Dopa.config.gacha.guests.some((g)=>g.id===item.id)?'guest':what);
+
+
+function drawSeconds({what,again,items}){
+const t=simCfg().drawSeconds;
+if(what==='plan'||what==='sponsor')return t.wheel;
+const each=(list)=>Dopa.util.sumOf(items,(x)=>list[Dopa.config.gacha.rarities.indexOf(x.rarity)]);
+if(what==='host')return each(t.host);
+return again?each(t.one):t.set[what]+each(t.many);
+}
+
+
+function count(tally,action,events){
+tally.taps+=1;
+if(action.type==='redraw')tally.redraws+=1;
+for(const e of events){
+if(e.type!=='drawn')continue;
+tally.seconds+=drawSeconds(e);
+for(const item of e.items){
+const key=poolOf(e.what,item);
+const row=(tally.pulled[key]=tally.pulled[key]||Dopa.config.gacha.rarities.map(()=>0));
+row[Dopa.config.gacha.rarities.indexOf(item.rarity)]+=1;
+}
+}
+}
+
+
+
+function yearRow(state,tally){
 const j=state.judged;
 const parts=Dopa.plan.flatParts(state);
 const flat=(kind)=>parts.filter((x)=>x.kind===kind).reduce((a,x)=>a+x.value,0);
+const promise=Dopa.lineup.promiseOf(state);
 return{
 year:state.year,
 decidedAtLast:!!j.decidedAtLast,
@@ -4686,14 +4748,13 @@ met:!!j.met,
 rivalTop:j.rivalTop,
 rivalDiff:j.rivalDiff,
 rank:j.rank,
-seconds:U().yearSeconds(state),
+seconds:U().yearSeconds(state)+tally.seconds,
+taps:tally.taps,
+redraws:tally.redraws,
+pulled:tally.pulled,
+promise:promise?promise.now>=promise.need:null,
 tickets:state.tickets,
-
 canRetire:!!j.canRetire,
-
-rosterSize:state.singers.length,
-rosterGenres:Dopa.config.genres.map((g)=>state.singers.filter((s)=>s.genre===g.key).length),
-rosterStars:state.singers.filter((s)=>s.star).length,
 
 air:state.air.key,
 theme:state.choices.theme,
@@ -4711,18 +4772,20 @@ const E=U();
 const c=simCfg();
 const policy=options.policy;
 const mode=options.mode||'normal';
-let state=E.create({seed:options.seed,mode});
+const state=E.create({seed:options.seed,mode});
 const yearRows=[];
 let ended=null;
 let steps=0;
+let tally=newTally();
 while(!ended){
 if(state.phase==='ending'){
 ended=state.ending&&state.ending.reason==='retired'?'retired':'fired';
 break;
 }
 if(state.phase==='result'){
-yearRows.push(yearRow(state));
+yearRows.push(yearRow(state,tally));
 steps=0;
+tally=newTally();
 const fired=state.judged&&state.judged.verdict==='fired';
 if(!fired&&state.year>=c.yearCap){
 ended='cap';
@@ -4733,85 +4796,134 @@ if(steps>=c.yearStepCap){
 ended='cap';
 break;
 }
-const action=sim.decide(state,policy,options.style);
+const action=sim.decide(state,policy);
 if(!action){
 ended='cap';
 break;
 }
-const res=E.apply(state,action);
+const from=state.phase;
+const{events}=E.applyInPlace(state,action);
 steps+=1;
-if(res.events.some((ev)=>ev.type==='rejected'))ended='cap';
-state=res.state;
+if(Dopa.draws.isDraw(from))count(tally,action,events);
 }
 return{seed:options.seed,mode,policy,years:yearRows.length,ended,tickets:state.tickets,yearRows};
 };
 
-const utaMany=function(options){
+
+sim.many=function(options){
 const rows=[];
 const from=options.seedFrom||1;
-for(let i=0;i<options.n;i+=1)rows.push(sim.playRun({seed:from+i,mode:options.mode,policy:options.policy,style:options.style}));
+for(let i=0;i<options.n;i+=1)rows.push(sim.playRun({seed:from+i,mode:options.mode,policy:options.policy}));
 return rows;
 };
 
 
 
-const utaStats=function(rows){
+
+
+const per=(x,d)=>(d?x / d:0);
+const Z95=1.96;
+
+
+function ratio(rows,num,den){
+const value=per(Dopa.util.sumOf(rows,num),Dopa.util.sumOf(rows,den));
+const off=Dopa.util.sumOf(rows,(r)=>(num(r)-value*den(r))**2);
+return{value,margin:per(Z95*Math.sqrt(off),Dopa.util.sumOf(rows,den))};
+}
+
+
+
+sim.stats=function(rows){
 const c=simCfg();
+const{gacha,finalRanks,producer}=Dopa.config;
 const n=rows.length;
 const all=rows.flatMap((r)=>r.yearRows);
 const years=all.length;
-const per=(x,d)=>(d?x / d:0);
-const total=(list,of)=>list.reduce((a,y)=>a+(of(y)||0),0);
-const count=(of)=>all.filter(of).length;
-const rate=(of)=>per(count(of),years);
-const avg=(of)=>per(total(all,of),years);
-const least=(list)=>list.reduce((a,x)=>Math.min(a,x),Infinity);
-const most=(list)=>list.reduce((a,x)=>Math.max(a,x),-Infinity);
-const first=all.filter((y)=>y.year===1);
-const rival=all.map((y)=>y.rivalTop);
+const sum=Dopa.util.sumOf;
+const avg=(of)=>per(sum(all,of),years);
+const rate=(of)=>per(all.filter(of).length,years);
+const least=(of)=>(years?all.reduce((a,y)=>Math.min(a,of(y)),Infinity):0);
+const most=(of)=>(years?all.reduce((a,y)=>Math.max(a,of(y)),-Infinity):0);
+
+
+const margin={};
+const withMargin=(key,num,den)=>{
+const r=ratio(rows,num,den);
+margin[key]=r.margin;
+return r.value;
+};
+const run=(key,of)=>withMargin(key,(r)=>Number(of(r)),()=>1);
+const year=(key,of)=>withMargin(key,(r)=>sum(r.yearRows,(y)=>Number(of(y))),(r)=>r.yearRows.length);
+
 const rivalTopMean=avg((y)=>y.rivalTop);
-const sizes=all.map((y)=>y.rosterSize).filter(Number.isFinite);
+const first=all.filter((y)=>y.year===1);
+const promised=all.filter((y)=>y.promise!==null&&y.promise!==undefined);
+const out=(y)=>y.tickets===0;
+const over=(y)=>y.tickets>=c.ticketsOver;
+
 const rankDist={};
-for(const{key}of Dopa.config.finalRanks)rankDist[key]=rate((y)=>y.rank===key);
+for(const{key}of finalRanks)rankDist[key]=rate((y)=>y.rank===key);
+
+
+const yearsDist={};
+for(const r of rows)yearsDist[r.years]=(yearsDist[r.years]||0)+1 / n;
+
+
+const byYear=[];
+for(let k=1;k<=most((y)=>y.year);k+=1){
+const list=all.filter((y)=>y.year===k);
+byYear.push({year:k,years:list.length,metRate:per(list.filter((y)=>y.met).length,list.length),avgRatingMean:per(sum(list,(y)=>y.avgRating),list.length),targetMean:per(sum(list,(y)=>y.target),list.length)});
+}
+
+
+const pulledRates={};
+for(const key of Object.keys(gacha.texts.groups)){
+const counts=gacha.rarities.map((x,i)=>sum(all,(y)=>((y.pulled||{})[key]||[])[i]||0));
+pulledRates[key]=counts.map((x)=>per(x,sum(counts,(v)=>v)));
+}
+
 return{
 n,
 years,
-decidedAtLastRate:rate((y)=>y.decidedAtLast),
-avgRatingMean:avg((y)=>y.avgRating),
-survive5Rate:per(rows.filter((r)=>r.years>=c.surviveYears).length,n),
-yearSecondsMax:Math.max(0,most(all.map((y)=>y.seconds))),
-unfinished:rows.filter((r)=>r.ended==='cap').length,
 
-metRate:rate((y)=>y.met),
+survive5Rate:run('survive5Rate',(r)=>r.years>=c.surviveYears),
+decidedAtLastRate:year('decidedAtLastRate',(y)=>y.decidedAtLast),
+yearSecondsMax:most((y)=>y.seconds),
+firedFastRate:run('firedFastRate',(r)=>r.ended==='fired'&&r.years<=producer.missLimit),
+ticketsBadRate:year('ticketsBadRate',(y)=>out(y)||over(y)),
+
+ticketsOutRate:rate(out),
+ticketsOverRate:rate(over),
+ticketsMean:avg((y)=>y.tickets),
+redrawYearRate:year('redrawYearRate',(y)=>y.redraws>0),
+redrawsMean:avg((y)=>y.redraws),
+tapsMean:avg((y)=>y.taps),
+tapsMax:most((y)=>y.taps),
+promiseKeptRate:per(promised.filter((y)=>y.promise).length,promised.length),
+pulledRates,
+yearsMean:withMargin('yearsMean',(r)=>r.years,()=>1),
+yearsDist,
+byYear,
+metRate:year('metRate',(y)=>y.met),
+avgRatingMean:year('avgRatingMean',(y)=>y.avgRating),
+firstYearRatingMean:per(sum(first,(y)=>y.avgRating),first.length),
+yearSecondsMean:avg((y)=>y.seconds),
 rivalWinRate:rate((y)=>y.rivalDiff>0),
 rankDist,
-
-yearsMean:per(total(rows,(r)=>r.years),n),
-firstYearRatingMean:per(total(first,(y)=>y.avgRating),first.length),
-yearSecondsMean:avg((y)=>y.seconds),
 
 
 rivalTopMean,
 rivalTopSd:Math.sqrt(Math.max(0,avg((y)=>y.rivalTop*y.rivalTop)-rivalTopMean*rivalTopMean)),
-rivalTopMin:years?least(rival):0,
-rivalTopMax:years?most(rival):0,
+rivalTopMin:least((y)=>y.rivalTop),
+rivalTopMax:most((y)=>y.rivalTop),
 
 
 retireYearRate:rate((y)=>y.canRetire),
 retireRunRate:per(rows.filter((r)=>r.yearRows.some((y)=>y.canRetire)).length,n),
-
-rosterSizeMean:per(total(sizes,(x)=>x),years),
-rosterSizeMin:years?least(sizes):0,
-rosterSizeMax:years?most(sizes):0,
-rosterGenreMean:Dopa.config.genres.map((g,i)=>avg((y)=>y.rosterGenres&&y.rosterGenres[i])),
+unfinished:rows.filter((r)=>r.ended==='cap').length,
+margin,
 };
 };
-
-
-sim.many=utaMany;
-
-
-sim.stats=utaStats;
 
 Dopa.sim=sim;
 })(typeof globalThis!=='undefined'?globalThis:this);

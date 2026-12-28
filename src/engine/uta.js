@@ -300,7 +300,12 @@
     // actions() が出した操作と、type と引数がすべて同じものだけ受け付ける
     const allowed = uta.actions(input).some((a) => Object.keys(a).every((k) => a[k] === action[k]));
     if (!allowed) return reject(input, 'いまは出せない操作: ' + action.type);
-    const state = Dopa.util.clone(input);
+    return uta.applyInPlace(Dopa.util.clone(input), action);
+  };
+
+  // apply の中身。渡された state をそのまま書き換え、出せる操作かも確かめない。何千人も回す sim（sim.js）だけが、写しを作る時間を省くために直に呼ぶ
+  // （前の state を取っておかず、操作は actions から選ぶので、結果は apply と同じ）。画面は必ず apply を使う
+  uta.applyInPlace = function (state, action) {
     const events = [];
     DO[action.type](state, events, action);
     return { state, events };

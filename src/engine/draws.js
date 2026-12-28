@@ -216,21 +216,26 @@
     return 1 + (sponsor ? sponsor.tickets : 0);
   }
 
-  // いまの抽選（場所 at）の、珍しさごとのいまの重さ（gacha.rates）。引いたあとなら、次の引き直しの重さ（確定・天井・出さないものが入る）
-  function ratesOf(state, at) {
+  // 歌手ガチャの、どの場所でも同じ材料（場所ごとに作り直さない）
+  const singerParts = (state) => ({ pool: singerPool(state), opts: singerOpts(state) });
+
+  // いまの抽選（場所 at）の、珍しさごとのいまの重さ（gacha.rates）。引いたあとなら、次の引き直しの重さ（確定・天井・出さないものが入る）。
+  // parts は singerParts の戻り（省けば、ここで作る）
+  function ratesOf(state, at, parts) {
     const done = state.gacha.stage === 'done';
     const G = Dopa.gacha;
     if (state.phase === 'host') return G.rates('host', Dopa.config.plan.hosts, { not: [state.choices.host] });
     if (state.phase === 'stage') return G.rates(stagePool(at).kind, stagePool(at).list, { ...stageOpts(state), not: done ? stageNot(state, at) : [] });
     const floor = at === null ? null : castFloor(state, at); // at が null なら、場所ごとの確定を入れない（確率のシート）
-    return G.rates('singer', singerPool(state), { ...singerOpts(state), floor: done ? G.pityFloor(state.gacha.pity, floor) : floor, not: state.gacha.seen });
+    const { pool, opts } = parts || singerParts(state);
+    return G.rates('singer', pool, { ...opts, floor: done ? G.pityFloor(state.gacha.pity, floor) : floor, not: state.gacha.seen });
   }
 
   // 場所 at に、引き直しで出せるものが残っているか
-  function hasNext(state, at) {
+  function hasNext(state, at, parts) {
     if (state.phase === 'plan') return Dopa.gacha.wheelRates(wheelOf(state), [state.choices.theme]).some((w) => w > 0);
     if (state.phase === 'sponsor') return Dopa.gacha.wheelRates(cfg().sponsors, [state.choices.sponsor]).some((w) => w > 0);
-    return ratesOf(state, at).some((w) => w > 0);
+    return ratesOf(state, at, parts).some((w) => w > 0);
   }
 
   // 出せる引き直しの操作（docs/api.md 13.2）
@@ -238,7 +243,8 @@
     if (state.gacha.stage !== 'done' || state.tickets < costOf(state)) return [];
     const ats = atsOf(state.phase);
     if (!ats.length) return hasNext(state) ? [{ type: 'redraw' }] : [];
-    return ats.filter((at) => hasNext(state, at)).map((at) => ({ type: 'redraw', at }));
+    const parts = state.phase === 'cast' ? singerParts(state) : null;
+    return ats.filter((at) => hasNext(state, at, parts)).map((at) => ({ type: 'redraw', at }));
   };
 
   // 抽選を閉じるときの、年表の行の文

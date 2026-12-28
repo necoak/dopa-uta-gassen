@@ -19,7 +19,7 @@ const plain = (v) => JSON.parse(JSON.stringify(v));
 // 決まったシードを AI（Dopa.sim.decide）で終わり（ending）まで遊んだ state。歯止めの回数はテストの足場
 function endingState(seed) {
   let s = E.create({ seed });
-  for (let i = 0; i < 20000 && s.phase !== 'ending'; i += 1) s = E.apply(s, Dopa.sim.decide(s, 'popular')).state;
+  for (let i = 0; i < 20000 && s.phase !== 'ending'; i += 1) s = E.apply(s, Dopa.sim.decide(s, 'spend')).state;
   assert.equal(s.phase, 'ending', 'シード ' + seed + ' が終わりまで届かない（足場）');
   return s;
 }
@@ -131,8 +131,8 @@ function playAll(seed, policy) {
 const isStart = (s) => s.phase === 'year' && s.day === 0;
 
 // 往復とその後の遊びを見るシード：4年目の始めまで届く最初のシードを探す（足場）
-const RT_SEED = Array.from({ length: 40 }, (_, i) => i + 1).find((seed) => playAll(seed, 'balanced').filter(isStart).length >= 4);
-const RT_PLAY = playAll(RT_SEED, 'balanced');
+const RT_SEED = Array.from({ length: 40 }, (_, i) => i + 1).find((seed) => playAll(seed, 'none').filter(isStart).length >= 4);
+const RT_PLAY = playAll(RT_SEED, 'none');
 const RT_STARTS = RT_PLAY.filter(isStart);
 const YEAR1 = RT_STARTS[0];
 
@@ -245,8 +245,8 @@ test('T-303 往復：resume した state から1年分を同じ操作で進め�
     let steps = 0;
     // 次の年の始め（か終わり）まで。歯止めの回数はテストの足場
     for (; steps < 5000; steps += 1) {
-      const action = Dopa.sim.decide(a, 'balanced');
-      assert.equal(json(Dopa.sim.decide(b, 'balanced')), json(action), s.year + '年目 ' + steps + '歩目：AI の操作が違う');
+      const action = Dopa.sim.decide(a, 'none');
+      assert.equal(json(Dopa.sim.decide(b, 'none')), json(action), s.year + '年目 ' + steps + '歩目：AI の操作が違う');
       const ra = E.apply(a, action);
       const rb = E.apply(b, action);
       assert.equal(json(rb.events), json(ra.events), s.year + '年目 ' + steps + '歩目：イベントが違う');
@@ -281,7 +281,7 @@ test('T-303 resume：run とは別のオブジェクトを返し、run を書き
 
 test('T-303 seed 1〜5 を終わりまで遊ぶと、年の始めの state はどれも toRun → resume で同じ state に戻り、ほかの state はどれも toRun が null', () => {
   for (let seed = 1; seed <= 5; seed += 1) {
-    const all = playAll(seed, seed % 2 ? 'balanced' : 'popular');
+    const all = playAll(seed, seed % 2 ? 'none' : 'spend');
     let starts = 0;
     for (const s of all) {
       const run = S.toRun(s);
@@ -486,6 +486,26 @@ const NESTED_BAD = [
   ['cast の中が null', (r) => (r.cast = [null])],
   ['cast の中が文字列', (r) => (r.cast = [r.singers[0].id])],
   ['cast に歌手がいる（歌手ガチャで決まる。13.4）', (r) => (r.cast = [{ id: r.singers[0].id, team: 'shu' }])],
+  // 顔ぶれと引退した歌手（H-081。singers.js・growth.js の形）：id は配った番号、ジャンルは config.genres のどれか
+  ['singers[0].id が数', (r) => (r.singers[0].id = 1)],
+  ['singers[0].id がない', (r) => delete r.singers[0].id],
+  ['singers[0].id が空文字', (r) => (r.singers[0].id = '')],
+  ['singers[0].id がちがう書き方', (r) => (r.singers[0].id = 'x1')],
+  ['singers[0].id が番号でない', (r) => (r.singers[0].id = 'sgx')],
+  ['singers[0].id の番号の頭に0', (r) => (r.singers[0].id = 'sg01')],
+  ['singers[0].id が sg0', (r) => (r.singers[0].id = 'sg0')],
+  ['singers[0].id が __proto__', (r) => (r.singers[0].id = '__proto__')],
+  ['singers[0].id がまだ配っていない番号（次のデビューと重なる）', (r) => (r.singers[0].id = `sg${r.nextSingerId}`)],
+  ['singers の id が重なる', (r) => (r.singers[1].id = r.singers[0].id)],
+  ['singers[0].genre が知らない値', (r) => (r.singers[0].genre = 'x')],
+  ['singers[0].genre が null', (r) => (r.singers[0].genre = null)],
+  ['singers[0].genre がない', (r) => delete r.singers[0].genre],
+  ['singers の最後の人の genre が知らない値', (r) => (r.singers.at(-1).genre = 'toString')],
+  ['farewells の中が null', (r) => (r.farewells = [null])],
+  ['farewells の中が文字列', (r) => (r.farewells = [r.singers[0].id])],
+  ['farewells の id が壊れている', (r) => (r.farewells = [{ id: 'x', name: '名前', year: 1 }])],
+  ['farewells の name がない', (r) => (r.farewells = [{ id: 'sg1', year: 1 }])],
+  ['farewells の year が文字列', (r) => (r.farewells = [{ id: 'sg1', name: '名前', year: '1' }])],
   // choices（{ theme, sponsor, host, stage }。年の始めはどれも null）・air（{ key }）・lastPlan（{ theme } か null）：plan.js の頭の注
   ['choices が {}', (r) => (r.choices = {})],
   ['choices.theme が数', (r) => (r.choices.theme = 5)],
@@ -540,6 +560,7 @@ test('T-409 resume：入れ子が正しい形なら、空でなくても読め�
     ['gacha.pity', (r) => (r.gacha.pity = 4)],
     ['gacha.festId', (r) => (r.gacha.festId = null)],
     ['lastPlan', (r) => (r.lastPlan = { theme: config.plan.themes[0].id })],
+    ['farewells', (r) => (r.farewells = [{ id: 'sg1', name: r.singers[0].name, year: 1 }])],
     ['余分なキー', (r) => {
       r.gacha.extra = [1];
       r.counts.steps.extra = 3;
@@ -556,7 +577,7 @@ test('T-409 resume：入れ子が正しい形なら、空でなくても読め�
 test('T-409 resume：遊んで作られる年の始めの run は、どのシード・年・policy でも、入れ子の検査を通って同じ state に戻る（続きから遊んだ先の年も）', () => {
   let checked = 0;
   for (let seed = 6; seed <= 30; seed += 1) {
-    const policy = seed % 2 ? 'popular' : 'balanced';
+    const policy = seed % 2 ? 'spend' : 'none';
     // 1年目の始めから遊ぶ
     for (const s of playAll(seed, policy).filter(isStart)) {
       assert.equal(json(S.resume(JSON.parse(json(S.toRun(s))))), json(s), 'seed ' + seed + ' ' + s.year + '年目');
@@ -565,7 +586,7 @@ test('T-409 resume：遊んで作られる年の始めの run は、どのシー
   }
   // 続きから：2年目の始めの run を resume して遊び続け、そのあとの年の始めの run も通る
   for (const seed of [7, 11, 23]) {
-    const second = playAll(seed, 'balanced').filter(isStart)[1];
+    const second = playAll(seed, 'none').filter(isStart)[1];
     if (!second) continue;
     let s = S.resume(JSON.parse(json(S.toRun(second))));
     assert.ok(s);
@@ -574,7 +595,7 @@ test('T-409 resume：遊んで作られる年の始めの run は、どのシー
         assert.equal(json(S.resume(JSON.parse(json(S.toRun(s))))), json(s), '続きから seed ' + seed + ' ' + s.year + '年目');
         checked += 1;
       }
-      s = E.apply(s, Dopa.sim.decide(s, 'balanced')).state;
+      s = E.apply(s, Dopa.sim.decide(s, 'none')).state;
     }
   }
   assert.ok(checked >= 80, '確かめた年の始めが少ない（' + checked + '）');

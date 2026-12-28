@@ -1,7 +1,7 @@
-// 不変条件の目標の数が、企画書の表と数値まで同じか（宿題 H-003 の (3)。T-112 の完了条件 5。T-117 で I3 の境目と I6・I7）。
+// 不変条件の目標の数が、企画書の表と数値まで同じか（宿題 H-003 の (3)。T-815 で M8 の表に）。
 // 企画書12節「バランス設計」の表の「目標」の列を読み、数にして、tools/sim.mjs の GOALS と比べる。
 // あわせて、sim.mjs の判定（INVARIANTS[].ok）の境目が GOALS の数であること（端は合格、すぐ外は不合格）と、
-// I4 の「5年以上」の年数が config.sim.surviveYears（Dopa.sim.stats の survive5Rate が数える年数）と同じことを見る。
+// 条件の言葉に入っている数（5年以上・最短の2年・10枚以上）が、Dopa.sim.stats が数えるときに読む config の数と同じことを見る。
 // 目標の言い方が下の読み方に当たらない形に変わったら、このテストは落ちる（読み方を足してから、数を照らす）。
 
 import test from 'node:test';
@@ -34,7 +34,7 @@ function parseTarget(text) {
   if (m) return { max: fix(Number(m[1]) / 100) };
   m = text.match(/^(\d+(?:\.\d+)?)分以内$/);
   if (m) return { max: fix(Number(m[1]) * 60) };
-  // I3：前者が N ポイント以上高い（D-024。差＝balanced − popular の平均視聴率）
+  // I1・I3：前者が N ポイント以上高い（5年以上続く人の割合の差。% どうしの引き算）
   m = text.match(/^前者が(\d+(?:\.\d+)?)ポイント以上高い$/);
   if (m) return { min: fix(Number(m[1])) };
   return null;
@@ -52,7 +52,7 @@ test('企画書の不変条件の表の目標の数と、tools/sim.mjs の GOALS
   }
 });
 
-test('sim.mjs の判定（ok）の境目は GOALS の数：以上・以下は端を含み、「より大きい」は同じなら不合格', () => {
+test('sim.mjs の判定（ok）の境目は GOALS の数で、端を含む', () => {
   const eps = 1e-6;
   for (const inv of sim.INVARIANTS) {
     const g = sim.GOALS[inv.id];
@@ -65,20 +65,25 @@ test('sim.mjs の判定（ok）の境目は GOALS の数：以上・以下は端
       assert.equal(inv.ok(g.max), true, `${inv.id}：上の端 ${g.max} が合格でない`);
       assert.equal(inv.ok(g.max + eps), false, `${inv.id}：上の端のすぐ上が不合格でない`);
     }
-    if (g.above !== undefined) {
-      assert.equal(inv.ok(g.above), false, `${inv.id}：${g.above} と同じなら不合格`);
-      assert.equal(inv.ok(g.above + eps), true, `${inv.id}：${g.above} より大きければ合格`);
-    }
     // 数でないものは不合格
     assert.equal(inv.ok(NaN), false);
     assert.equal(inv.ok(undefined), false);
   }
 });
 
-test('I4 の「5年以上」の年数は config.sim.surviveYears（stats の survive5Rate が数える在任年数）と同じ', () => {
-  const config = loadConfig();
-  const i4 = designRows().find((r) => r.id === 'I4');
-  const m = i4.condition.match(/(\d+)年以上/);
-  assert.ok(m, `I4 の条件から年数が読めない：${i4.condition}`);
-  assert.equal(config.sim.surviveYears, Number(m[1]));
+test('条件の言葉の数は、stats が読む config の数と同じ：I1・I3・I4 の「5年以上」は sim.surviveYears、I6 の「最短の2年」は producer.missLimit、I7 の「10枚以上」は sim.ticketsOver', () => {
+  const { sim: c, producer } = loadConfig();
+  const rows = designRows();
+  for (const [id, re, want] of [
+    ['I1', /(\d+)年以上/, c.surviveYears],
+    ['I3', /(\d+)年以上/, c.surviveYears],
+    ['I4', /(\d+)年以上/, c.surviveYears],
+    ['I6', /最短の(\d+)年/, producer.missLimit],
+    ['I7', /(\d+)枚以上/, c.ticketsOver],
+  ]) {
+    const { condition } = rows.find((r) => r.id === id);
+    const m = condition.match(re);
+    assert.ok(m, `${id} の条件から数が読めない：${condition}`);
+    assert.equal(want, Number(m[1]), id);
+  }
 });

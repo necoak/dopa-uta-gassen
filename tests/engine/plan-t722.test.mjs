@@ -134,8 +134,9 @@ test('(1) 毒舌芸人の当たり外れは、本番に入るまで view とイ�
     // 司会の当たり外れだけがちがうシード（裏番組の見出しは同じ）を探して、同じ場面の見え方を比べる
     const rollAt = (x) => rollSum(BARE, Object.assign({}, eve, { seed: x }));
     const rival = JSON.stringify(E.view(eve).air);
-    let other = 1000 * seed;
-    while (rollAt(other) === rollAt(eve.seed) || JSON.stringify(E.view(Object.assign({}, eve, { seed: other })).air) !== rival) other += 1;
+    // 200個も探せば必ずある（当たり外れは半々、裏番組は4通り）。ないのは、くじが壊れて片方しか出ないとき（固まらずに落とす。H-081）
+    const other = Array.from({ length: 200 }, (_, i) => 1000 * seed + i).find((x) => rollAt(x) !== rollAt(eve.seed) && JSON.stringify(E.view(Object.assign({}, eve, { seed: x })).air) === rival);
+    assert.ok(other !== undefined, `seed ${seed}：当たり外れのちがうシードがない（司会のくじが片方しか出ない）`);
     assert.deepEqual(plain(E.view(Object.assign({}, eve, { seed: other }))), plain(E.view(eve)), `seed ${seed}`);
     pairs += 1;
     // 年の始めから本番の前の日まで、イベントと履歴に出ない（どちらのシードでも文は同じひな形）
@@ -342,7 +343,7 @@ test('(4) showStarted.extras：司会は { kind, id }、空気・去年と同じ
 });
 
 // ---------------------------------------------------------------------------
-// (5) sim の年の行（12.10「sim の2つの AI」。完了条件4）
+// (5) sim の年の行（12.10。完了条件4）
 // ---------------------------------------------------------------------------
 
 test('(5) 年の行：空気・企画・司会・上乗せ・裏番組は、その年に見えていたもの（1プレイを自分で歩いて比べる）', () => {
@@ -354,7 +355,7 @@ test('(5) 年の行：空気・企画・司会・上乗せ・裏番組は、そ�
   });
   const doku = ruleOf('doku', 'roll');
   for (let seed = 1; seed <= 25; seed += 1) {
-    const rows = plain(D.sim.playRun({ seed, policy: 'balanced' }).yearRows);
+    const rows = plain(D.sim.playRun({ seed, policy: 'none' }).yearRows);
     let s = D.engine.create({ seed });
     for (const y of rows) {
       s = run(D.engine, s, (x) => x.phase === 'show');

@@ -1044,8 +1044,8 @@ test('他局 (e)：rivalAt は、年の強さを渡せば時刻だけで決ま�
 test('stats の参考：他局トップの平均の年ごとのばらつき（rivalTopMean・rivalTopSd・rivalTopMin・rivalTopMax）', () => {
   const y = (year, rivalTop) => ({ year, dropout: false, decidedAtLast: false, avgRating: 30, target: 30, met: true, rivalTop, rivalDiff: 30 - rivalTop, rank: 'B', seconds: 100 });
   const rows = [
-    { seed: 1, mode: 'normal', policy: 'balanced', years: 2, ended: 'fired', yearRows: [y(1, 20), y(2, 24)] },
-    { seed: 2, mode: 'normal', policy: 'balanced', years: 2, ended: 'fired', yearRows: [y(1, 28), y(2, 24)] },
+    { seed: 1, mode: 'normal', policy: 'none', years: 2, ended: 'fired', yearRows: [y(1, 20), y(2, 24)] },
+    { seed: 2, mode: 'normal', policy: 'none', years: 2, ended: 'fired', yearRows: [y(1, 28), y(2, 24)] },
   ];
   const s = Dopa.sim.stats(rows);
   assert.equal(s.rivalTopMean, 24);
@@ -1053,6 +1053,6 @@ test('stats の参考：他局トップの平均の年ごとのばらつき（ri
   assert.equal(s.rivalTopMin, 20);
   assert.equal(s.rivalTopMax, 28);
   // 毎年同じなら 0
-  const flat = Dopa.sim.stats([{ seed: 1, mode: 'normal', policy: 'balanced', years: 2, ended: 'fired', yearRows: [y(1, 22), y(2, 22)] }]);
+  const flat = Dopa.sim.stats([{ seed: 1, mode: 'normal', policy: 'none', years: 2, ended: 'fired', yearRows: [y(1, 22), y(2, 22)] }]);
   assert.equal(flat.rivalTopSd, 0);
 });

@@ -73,7 +73,18 @@ test('T-802b ドパ歌：M8 でなくなった仕組みの節・値は config �
   assert.equal(config.singer.fee, undefined, 'singer.fee');
   assert.equal(config.growth.farewell.announce, undefined, 'growth.farewell.announce');
   for (const key of ['surged', 'lastStage']) assert.equal(config.show[key], undefined, `show.${key}`);
-  assert.deepEqual(Object.keys(config.sim), ['yearCap', 'yearStepCap', 'surviveYears']);
+  assert.deepEqual(Object.keys(config.sim), ['yearCap', 'yearStepCap', 'surviveYears', 'ticketsOver', 'drawSeconds']);
+});
+
+test('T-815 sim：抽選の演出の秒（drawSeconds）は、珍しさの並び（4つ）で、珍しいほど短くならない', () => {
+  const t = config.sim.drawSeconds;
+  assert.deepEqual(Object.keys(t), ['wheel', 'host', 'one', 'set', 'many']);
+  for (const key of ['host', 'one', 'many']) {
+    assert.equal(t[key].length, config.gacha.rarities.length, key);
+    t[key].forEach((x, i) => assert.ok(x > 0 && (i === 0 || x >= t[key][i - 1]), `${key} ${i}`));
+  }
+  assert.deepEqual(Object.keys(t.set), ['cast', 'stage']);
+  for (const x of [t.wheel, ...Object.values(t.set)]) assert.ok(x > 0);
 });
 
 test('ドパ歌：続投の判定の説明（verdictNotes）は判定のキーにだけ置き、目標に届かずに「あと1年」', () => {
