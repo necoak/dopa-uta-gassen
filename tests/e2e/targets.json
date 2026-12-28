@@ -13,6 +13,14 @@
  },
  {
   "screen": "title",
+  "preset": "series-link"
+ },
+ {
+  "screen": "title",
+  "preset": "moved"
+ },
+ {
+  "screen": "title",
   "preset": "sounds"
  },
  {
@@ -20,12 +28,176 @@
   "preset": "howto"
  },
  {
+  "screen": "plan",
+  "preset": null
+ },
+ {
+  "screen": "plan",
+  "preset": "ready"
+ },
+ {
+  "screen": "plan",
+  "preset": "done"
+ },
+ {
+  "screen": "plan",
+  "preset": "first"
+ },
+ {
+  "screen": "plan",
+  "preset": "spinning"
+ },
+ {
+  "screen": "plan",
+  "preset": "ssr"
+ },
+ {
+  "screen": "sponsor",
+  "preset": null
+ },
+ {
+  "screen": "sponsor",
+  "preset": "ready"
+ },
+ {
+  "screen": "sponsor",
+  "preset": "done"
+ },
+ {
+  "screen": "sponsor",
+  "preset": "spinning"
+ },
+ {
+  "screen": "sponsor",
+  "preset": "gain"
+ },
+ {
+  "screen": "sponsor",
+  "preset": "miss"
+ },
+ {
+  "screen": "sponsor",
+  "preset": "broke"
+ },
+ {
+  "screen": "host",
+  "preset": null
+ },
+ {
+  "screen": "host",
+  "preset": "ready"
+ },
+ {
+  "screen": "host",
+  "preset": "done"
+ },
+ {
+  "screen": "host",
+  "preset": "none"
+ },
+ {
+  "screen": "host",
+  "preset": "spinning"
+ },
+ {
+  "screen": "host",
+  "preset": "ssr"
+ },
+ {
+  "screen": "cast",
+  "preset": null
+ },
+ {
+  "screen": "cast",
+  "preset": "ready"
+ },
+ {
+  "screen": "cast",
+  "preset": "done"
+ },
+ {
+  "screen": "cast",
+  "preset": "broke"
+ },
+ {
+  "screen": "cast",
+  "preset": "sheet"
+ },
+ {
+  "screen": "cast",
+  "preset": "how"
+ },
+ {
+  "screen": "cast",
+  "preset": "spinning"
+ },
+ {
+  "screen": "cast",
+  "preset": "ssr"
+ },
+ {
+  "screen": "cast",
+  "preset": "long"
+ },
+ {
+  "screen": "cast",
+  "preset": "gain"
+ },
+ {
+  "screen": "cast",
+  "preset": "promise"
+ },
+ {
+  "screen": "cast",
+  "preset": "again"
+ },
+ {
+  "screen": "cast",
+  "preset": "redone"
+ },
+ {
+  "screen": "cast",
+  "preset": "reach"
+ },
+ {
+  "screen": "cast",
+  "preset": "down"
+ },
+ {
+  "screen": "stage",
+  "preset": null
+ },
+ {
+  "screen": "stage",
+  "preset": "ready"
+ },
+ {
+  "screen": "stage",
+  "preset": "done"
+ },
+ {
+  "screen": "stage",
+  "preset": "none"
+ },
+ {
+  "screen": "stage",
+  "preset": "broke"
+ },
+ {
+  "screen": "stage",
+  "preset": "spinning"
+ },
+ {
+  "screen": "stage",
+  "preset": "again"
+ },
+ {
   "screen": "year",
   "preset": null
  },
  {
   "screen": "year",
-  "preset": "july"
+  "preset": "october"
  },
  {
   "screen": "year",
@@ -49,339 +221,11 @@
  },
  {
   "screen": "year",
-  "preset": "alarm"
- },
- {
-  "screen": "year",
   "preset": "newyear"
  },
  {
   "screen": "year",
-  "preset": "scandal"
- },
- {
-  "screen": "year",
-  "preset": "guest"
- },
- {
-  "screen": "year",
-  "preset": "boom"
- },
- {
-  "screen": "year",
   "preset": "air"
- },
- {
-  "screen": "year",
-  "preset": "retire"
- },
- {
-  "screen": "year",
-  "preset": "broken"
- },
- {
-  "screen": "year",
-  "preset": "season"
- },
- {
-  "screen": "year",
-  "preset": "suspend"
- },
- {
-  "screen": "budget",
-  "preset": null
- },
- {
-  "screen": "budget",
-  "preset": "first"
- },
- {
-  "screen": "budget",
-  "preset": "spinning"
- },
- {
-  "screen": "budget",
-  "preset": "spun"
- },
- {
-  "screen": "plan",
-  "preset": null
- },
- {
-  "screen": "plan",
-  "preset": "picked"
- },
- {
-  "screen": "plan",
-  "preset": "repeat"
- },
- {
-  "screen": "plan",
-  "preset": "finale"
- },
- {
-  "screen": "plan",
-  "preset": "tight"
- },
- {
-  "screen": "sponsor",
-  "preset": null
- },
- {
-  "screen": "sponsor",
-  "preset": "one"
- },
- {
-  "screen": "sponsor",
-  "preset": "two"
- },
- {
-  "screen": "booking",
-  "preset": null
- },
- {
-  "screen": "booking",
-  "preset": "swap"
- },
- {
-  "screen": "booking",
-  "preset": "free"
- },
- {
-  "screen": "booking",
-  "preset": "finale"
- },
- {
-  "screen": "booking",
-  "preset": "finale-spin"
- },
- {
-  "screen": "booking",
-  "preset": "finale-hit"
- },
- {
-  "screen": "booking",
-  "preset": "spinning"
- },
- {
-  "screen": "booking",
-  "preset": "spun"
- },
- {
-  "screen": "booking",
-  "preset": "summer"
- },
- {
-  "screen": "booking",
-  "preset": "open"
- },
- {
-  "screen": "booking",
-  "preset": "trend"
- },
- {
-  "screen": "booking",
-  "preset": "all-hit"
- },
- {
-  "screen": "booking",
-  "preset": "promise"
- },
- {
-  "screen": "booking",
-  "preset": "breaks"
- },
- {
-  "screen": "booking",
-  "preset": "tight"
- },
- {
-  "screen": "booking",
-  "preset": "info"
- },
- {
-  "screen": "stage",
-  "preset": null
- },
- {
-  "screen": "stage",
-  "preset": "poor"
- },
- {
-  "screen": "stage",
-  "preset": "half"
- },
- {
-  "screen": "stage",
-  "preset": "banned"
- },
- {
-  "screen": "guest",
-  "preset": null
- },
- {
-  "screen": "offer",
-  "preset": null
- },
- {
-  "screen": "offer",
-  "preset": "gens"
- },
- {
-  "screen": "offer",
-  "preset": "reached"
- },
- {
-  "screen": "offer",
-  "preset": "afford"
- },
- {
-  "screen": "offer",
-  "preset": "picked"
- },
- {
-  "screen": "offer",
-  "preset": "sheet"
- },
- {
-  "screen": "offer",
-  "preset": "spinning"
- },
- {
-  "screen": "offer",
-  "preset": "over"
- },
- {
-  "screen": "offer",
-  "preset": "info"
- },
- {
-  "screen": "offer",
-  "preset": "release"
- },
- {
-  "screen": "offer",
-  "preset": "breaks"
- },
- {
-  "screen": "offer",
-  "preset": "retire"
- },
- {
-  "screen": "offer",
-  "preset": "farewell"
- },
- {
-  "screen": "offer",
-  "preset": "grudge"
- },
- {
-  "screen": "offer",
-  "preset": "declined"
- },
- {
-  "screen": "offer",
-  "preset": "held"
- },
- {
-  "screen": "offer",
-  "preset": "fresh"
- },
- {
-  "screen": "offer",
-  "preset": "missed"
- },
- {
-  "screen": "offer",
-  "preset": "demand"
- },
- {
-  "screen": "offer",
-  "preset": "many"
- },
- {
-  "screen": "offer",
-  "preset": "full"
- },
- {
-  "screen": "announce",
-  "preset": null
- },
- {
-  "screen": "announce",
-  "preset": "breaks"
- },
- {
-  "screen": "announce",
-  "preset": "info"
- },
- {
-  "screen": "news",
-  "preset": null
- },
- {
-  "screen": "news",
-  "preset": "scandal"
- },
- {
-  "screen": "news",
-  "preset": "searching"
- },
- {
-  "screen": "news",
-  "preset": "found"
- },
- {
-  "screen": "news",
-  "preset": "searchfound"
- },
- {
-  "screen": "cut",
-  "preset": null
- },
- {
-  "screen": "cut",
-  "preset": "done"
- },
- {
-  "screen": "trouble",
-  "preset": null
- },
- {
-  "screen": "trouble",
-  "preset": "nosub"
- },
- {
-  "screen": "trouble",
-  "preset": "suspend"
- },
- {
-  "screen": "trouble",
-  "preset": "fill"
- },
- {
-  "screen": "order",
-  "preset": null
- },
- {
-  "screen": "order",
-  "preset": "after-dropout"
- },
- {
-  "screen": "order",
-  "preset": "hot"
- },
- {
-  "screen": "order",
-  "preset": "adjust"
- },
- {
-  "screen": "order",
-  "preset": "last"
- },
- {
-  "screen": "order",
-  "preset": "confirm"
  },
  {
   "screen": "show",
@@ -405,23 +249,11 @@
  },
  {
   "screen": "show",
+  "preset": "luck"
+ },
+ {
+  "screen": "show",
   "preset": "legend"
- },
- {
-  "screen": "show",
-  "preset": "hot"
- },
- {
-  "screen": "show",
-  "preset": "last"
- },
- {
-  "screen": "show",
-  "preset": "hit"
- },
- {
-  "screen": "show",
-  "preset": "guest"
  },
  {
   "screen": "result",
@@ -437,19 +269,11 @@
  },
  {
   "screen": "result",
+  "preset": "ticket"
+ },
+ {
+  "screen": "result",
   "preset": "retire"
- },
- {
-  "screen": "result",
-  "preset": "spending"
- },
- {
-  "screen": "result",
-  "preset": "last"
- },
- {
-  "screen": "result",
-  "preset": "penalty"
  },
  {
   "screen": "ending",
