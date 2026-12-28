@@ -134,8 +134,8 @@
 /* ---- くわしく見るシート（下から出る。裏の画面は inert） ---- */
 .sg-sheet-wrap {
   position: fixed;
-  top: 0;
-  bottom: 0;
+  top: env(safe-area-inset-top, 0px);
+  bottom: env(safe-area-inset-bottom, 0px); /* 画面（#app の中身）と同じ所だけを覆う */
   left: 50%;
   z-index: 20;
   width: 100%;

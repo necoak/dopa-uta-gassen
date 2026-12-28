@@ -156,7 +156,7 @@
     var b = box.getBoundingClientRect();
     var r = p.getBoundingClientRect();
     if (b.height < 40) return '記録の箱が低すぎる（' + Math.round(b.height) + 'px）';
-    return (r.bottom <= window.innerHeight + 1 && r.top >= 0) || '主ボタンが表示領域の外';
+    return (r.bottom <= ui.viewBox().bottom + 1 && r.top >= ui.viewBox().top) || '主ボタンが表示領域の外';
   }, { screen: 'result' });
 
   // ---- ending ----

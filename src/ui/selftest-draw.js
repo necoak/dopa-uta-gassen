@@ -792,7 +792,7 @@
             (li[i].scrollWidth > li[i].clientWidth + 1 ? r.label + ' の行がはみ出す' : null);
         });
         if (bad) return bad;
-        if (window.innerHeight >= 640 && !li.every(T.inView)) return '送らないと見えない行がある';
+        if (ui.viewBox().height >= 640 && !li.every(T.inView)) return '送らないと見えない行がある';
       }
       tapAfter(ctx.root.querySelector('[data-how]'), ui.notice.tapGuardMs);
       if (ui.singerInfo.openId() !== 'how') return '「ポジションの見方」が開かない';
@@ -1131,9 +1131,9 @@
   });
 
   // T-819：390×664（実機のブラウザの帯がある高さ）でも、大トリまでの8行が送らずに全部見える（ユーザーの指定：リストで1画面）
-  ui.registerSelfTest('cast：幅380・高さ660以上では、8行が送らずに全部見える', function (ctx) {
+  ui.registerSelfTest('cast：幅375・高さ660以上では、8行が送らずに全部見える', function (ctx) {
     var box = ctx.root.querySelector('.dr-main');
-    if (!box.classList.contains('list') || window.innerHeight < 660 || window.innerWidth < 380) return { ok: true, detail: '見ない大きさ・引く前' };
+    if (!box.classList.contains('list') || ui.viewBox().height < 660 || window.innerWidth < 375) return { ok: true, detail: '見ない大きさ・引く前' };
     var over = box.scrollHeight - box.clientHeight;
     var rows = T.all(ctx.root, '.dr-row');
     var b = box.getBoundingClientRect();

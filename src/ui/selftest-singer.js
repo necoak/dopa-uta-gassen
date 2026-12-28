@@ -367,7 +367,7 @@
         if (r.width + 0.5 < min || r.height + 0.5 < min) return '「i」が ' + Math.round(r.width) + '×' + Math.round(r.height);
         if (b.hasAttribute('data-singer') || b.querySelector('[data-singer]')) return '「i」に data-singer がある（一覧の行と数え違える）';
         var c = center(b);
-        if (c.y < 0 || c.y > window.innerHeight) continue;
+        if (c.y < ui.viewBox().top || c.y > ui.viewBox().bottom) continue;
         var box = b.parentElement.closest('.scroll');
         if (box) {
           var bb = box.getBoundingClientRect();

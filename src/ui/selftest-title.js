@@ -20,7 +20,7 @@
         if (r.top >= b.bottom - 1 || r.bottom <= b.top + 1) continue;
         bottom = Math.min(r.bottom, b.bottom);
       }
-      if (bottom > window.innerHeight + 1) continue;
+      if (bottom > ui.viewBox().bottom + 1) continue;
       list.push({ node: nodes[i], bottom: bottom });
       if (low === null || bottom > low) low = bottom;
     }
@@ -183,10 +183,10 @@
     var tunes = ctx.root.querySelectorAll('.tt-tune');
     if (!box || !tunes.length) return '曲のボタンの箱がない';
     var b = box.getBoundingClientRect();
-    if (window.innerHeight < 844) {
+    if (ui.viewBox().height < 844) {
       var oy = getComputedStyle(box).overflowY;
       if (box.scrollHeight > box.clientHeight + 1 && oy !== 'auto' && oy !== 'scroll') return '箱があふれているのに送れない（overflow-y ' + oy + '）';
-      return { ok: true, detail: '高さ ' + window.innerHeight + ' は送る形（あふれ ' + Math.max(0, box.scrollHeight - box.clientHeight) + 'px）' };
+      return { ok: true, detail: '高さ ' + ui.viewBox().height + ' は送る形（あふれ ' + Math.max(0, box.scrollHeight - box.clientHeight) + 'px）' };
     }
     var out = [];
     for (var i = 0; i < tunes.length; i++) {

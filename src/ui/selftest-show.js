@@ -10,7 +10,7 @@
   function inViewport(node) {
     if (!node) return false;
     var r = node.getBoundingClientRect();
-    return r.height > 0 && r.top >= -1 && r.bottom <= window.innerHeight + 1;
+    return r.height > 0 && r.top >= ui.viewBox().top - 1 && r.bottom <= ui.viewBox().bottom + 1;
   }
 
   ui.registerSelfTest('show：主ボタンがいちばん下の行にある', function (ctx) {
@@ -197,7 +197,7 @@
   // 差し戻し（回433）：高い画面では、次の組の名前を切らない（いちばん長い名前に替えても。入らなければトリ・大トリの札が次の行へ）
   ui.registerSelfTest('show：高い画面（700以上）では、次の組の名前がいちばん長い名前でも切れない', function (ctx) {
     var n = ctx.root.querySelector('.sh-next-name');
-    if (!n || window.innerHeight < 700) return { ok: true, detail: n ? '低い画面（見ない）' : '次の組の行がない' };
+    if (!n || ui.viewBox().height < 700) return { ok: true, detail: n ? '低い画面（見ない）' : '次の組の行がない' };
     var cut = function () { return n.scrollWidth > n.clientWidth + 1; };
     if (cut()) return '「' + n.textContent + '」が切れている';
     var name = n.textContent;
@@ -473,7 +473,7 @@
     return seen.some(function (n) { return n.getBoundingClientRect().right > q.right + 1; }) ? '札が右へはみ出す' : null;
   }
   ui.showMoreProblem = function (root) {
-    var low = window.innerHeight < 700;
+    var low = ui.viewBox().height < 700;
     var a = moreProblem(root.querySelector('.sh-extras'), low ? 1 : 2);
     var b = moreProblem(root.querySelector('.sh-open-fx'), low ? 2 : 4);
     return a ? '番組の札：' + a : b ? '放送の前の札：' + b : null;

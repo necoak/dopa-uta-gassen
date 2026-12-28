@@ -547,7 +547,7 @@
     // 番組の顔ぶれの札の並び：番組全体への上乗せ（T-726。金か赤の短い札）→ ほか。種類は view の extraItems の kind
     var fx = ui.showEffects(sh.extraItems);
     var isFx = function (x) { return fx.some(function (y) { return y.text === x.text; }); };
-    var lowExtras = globalThis.innerHeight < EXTRAS_ALL_MIN_H; // 番組の札は1段だけ
+    var lowExtras = ui.viewBox().height < EXTRAS_ALL_MIN_H; // 番組の札は1段だけ
     var extras = sh.extraItems.length
       ? el('ul', { class: 'sh-extras', 'aria-label': '番組の顔ぶれ' }, [].concat(
         fx.map(function (x) { return ui.effectChip(x, 'li'); }),

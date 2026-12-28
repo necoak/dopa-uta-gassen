@@ -194,14 +194,12 @@
   }
 }
 /* 高い画面では名前を切らない（入らなければ、トリ・大トリの札が次の行へ） */
-@media (min-height: 700px) {
-  .sh-next {
-    column-gap: 4px;
-  }
-  .sh-next-name {
-    flex: 1 0 auto;
-    max-width: 100%;
-  }
+:where(.h-ge-700) .sh-next {
+  column-gap: 4px;
+}
+:where(.h-ge-700) .sh-next-name {
+  flex: 1 0 auto;
+  max-width: 100%;
 }
 .sh-grade-box {
   flex: none;
@@ -604,20 +602,16 @@
 }
 
 /* 高さが小さい端末では、グラフを低くして組の一覧の箱を残す */
-@media (max-height: 600px) {
-  .sh-plot {
-    height: 96px;
-  }
+:where(.h-le-600) .sh-plot {
+  height: 96px;
 }
 
 /* 高さに余裕がある端末では、凡例を1列にして番組の名前を全部見せ、グラフを高くし、番組の顔ぶれを折り返す */
-@media (min-height: 700px) {
-  .sh-legend {
-    grid-template-columns: 1fr;
-  }
-  .sh-plot {
-    height: 160px;
-  }
+:where(.h-ge-700) .sh-legend {
+  grid-template-columns: 1fr;
+}
+:where(.h-ge-700) .sh-plot {
+  height: 160px;
 }
 
 /* ---- T-407 本番の演出（出来のリール・歌手の紹介・名演・目標の線・勝ち組の発表） ---- */

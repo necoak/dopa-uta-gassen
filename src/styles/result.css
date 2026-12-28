@@ -180,9 +180,7 @@
   align-content: flex-start;
 }
 /* 低い画面で上乗せの札が多い年（最大9つ）は、札の箱の中を送る */
-@media (max-height: 600px) {
-  .rs-plan-fx.scroll { max-height: 74px; }
-}
+:where(.h-le-600) .rs-plan-fx.scroll { max-height: 74px; }
 .rs-plan-none {
   color: #dbe3ea;
   font-size: var(--fs-min);

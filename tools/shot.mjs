@@ -17,7 +17,11 @@
 //   --seed N            各画面の URL に &seed=N を付ける
 //   --name long         各画面の URL に &name=long を付ける（選手の名前を8文字の見本にする。名前の折れの確認）。
 //                       画像は <画面>[-<見本>]-namelong-<幅>x<高さ>.png に保存する（ふつうの画像を上書きしない）
-//   --sizes WxH,WxH     撮るサイズ（既定 390x844,360x640）
+//   --sizes WxH,WxH     撮るサイズ（既定 390x844,360x640,402x758,402x874+116+34）
+//                       上下の帯（ノッチ・アプリの帯）のある端末は、大きさの後ろに +上+下 を付ける（例 402x874+116+34）
+//   --insets 上,下      大きさに帯の付いていない組の全部に、この帯を付ける（例 --sizes 402x874 --insets 116,34）。
+//                       env(safe-area-inset-top / bottom) がこの値になる。画像の名前にも +上+下 が付く
+//                       （CDP の Emulation.setSafeAreaInsetsOverride。viewport-fit の指定にかかわらず値が入る）
 //   --scale N           画面の1px を何画素で撮るか（既定 1。2 なら、人に見せるための細かい画像。--out と一緒に使う）
 //   --motion normal     動きを減らす設定をやめる（既定は reduce。撮るたびに絵が変わらないようにする）
 //   --details           合格した項目も含め、自己テストの全項目の detail を表のあとに出す
@@ -49,7 +53,8 @@ const DEFAULT_OUT_DIR = join(ROOT, 'docs', 'qa', 'shots');
 // 撮る HTML と画像の保存先（--dist / --out で変わる。main の最初に決める）
 let DIST = DEFAULT_DIST;
 let OUT_DIR = DEFAULT_OUT_DIR;
-const DEFAULT_SIZES = '390x844,360x640';
+// 後ろの2つは実機に近い組（D-136）：iPhone のブラウザの中の高さと、上下の帯のある端末（アプリの中で開いたとき）
+const DEFAULT_SIZES = '390x844,360x640,402x758,402x874+116+34';
 // 画面ごとに既定へ足すサイズ（--sizes を指定したときと --no-extra のときは足さない）。
 // プレイ画面は高さ560以上でどの局面でも1画面に収める（POの暫定の決定）ので、下限の高さも撮る
 // 高さ560でも1画面に収める約束の画面（プレイ中の画面）。名前と大きさは tests/e2e/support.mjs の1か所に置く
@@ -80,7 +85,7 @@ const rel = (p) => {
 function usage() {
   console.log(
     [
-      '使い方: node tools/shot.mjs [画面名 | 画面名:見本名 ...] [--no-build] [--seed N] [--name long] [--sizes 390x844,360x640] [--scale N] [--motion normal|reduce] [--details] [--no-presets] [--no-extra] [--eval FILE] [--dist PATH] [--out DIR]',
+      '使い方: node tools/shot.mjs [画面名 | 画面名:見本名 ...] [--no-build] [--seed N] [--name long] [--sizes 390x844,360x640] [--insets 上,下] [--scale N] [--motion normal|reduce] [--details] [--no-presets] [--no-extra] [--eval FILE] [--dist PATH] [--out DIR]',
       '  画面名を省くと、UI に登録された全画面と全部の見本を撮ります。',
       '  出力: docs/qa/shots/<画面>-<幅>x<高さ>.png、見本は docs/qa/shots/<画面>-<見本>-<幅>x<高さ>.png',
       '  --dist PATH で別の HTML（一時コピーなど）を撮ります（ビルドはしません）。画像はその HTML と同じ場所の shots/ に保存します（--out で変更）。',
@@ -91,24 +96,28 @@ function usage() {
 }
 
 function parseSize(s) {
-  const m = /^\s*(\d+)x(\d+)\s*$/.exec(s);
-  if (!m) throw new Error(`--sizes は 幅x高さ をカンマでつなげてください: ${s}`);
-  return { width: Number(m[1]), height: Number(m[2]) };
+  const m = /^\s*(\d+)x(\d+)(?:\+(\d+)\+(\d+))?\s*$/.exec(s);
+  if (!m) throw new Error(`--sizes は 幅x高さ（帯があれば 幅x高さ+上+下）をカンマでつなげてください: ${s}`);
+  return { width: Number(m[1]), height: Number(m[2]), top: Number(m[3] || 0), bottom: Number(m[4] || 0) };
 }
+const sizeText = (s) => `${s.width}x${s.height}${s.top || s.bottom ? `+${s.top}+${s.bottom}` : ''}`;
+
+// --insets の帯を、帯の付いていない大きさに付ける
+const withInsets = (opts, s) => (opts.insets && !s.top && !s.bottom ? { ...s, ...opts.insets } : s);
 
 // その画面で撮るサイズ（既定のサイズ＋画面ごとの追加）
 function sizesFor(opts, screen) {
   if (opts.sizesGiven || !opts.extra || !EXTRA_SIZES[screen]) return opts.sizeList;
   const list = opts.sizeList.slice();
   for (const s of EXTRA_SIZES[screen]) {
-    const size = parseSize(s);
-    if (!list.some((x) => x.width === size.width && x.height === size.height)) list.push(size);
+    const size = withInsets(opts, parseSize(s));
+    if (!list.some((x) => sizeText(x) === sizeText(size))) list.push(size);
   }
   return list;
 }
 
 function parseArgs(argv) {
-  const opts = { screens: [], build: true, dist: null, out: null, seed: null, name: null, sizes: DEFAULT_SIZES, sizesGiven: false, extra: true, evalFile: null, scale: 1, motion: 'reduce', details: false, presets: true };
+  const opts = { screens: [], build: true, dist: null, out: null, seed: null, name: null, sizes: DEFAULT_SIZES, sizesGiven: false, insets: null, extra: true, evalFile: null, scale: 1, motion: 'reduce', details: false, presets: true };
   for (let i = 0; i < argv.length; i++) {
     let arg = argv[i];
     let value = null;
@@ -142,6 +151,12 @@ function parseArgs(argv) {
       opts.sizes = takeValue();
       opts.sizesGiven = true;
     }
+    else if (arg === '--insets') {
+      const v = takeValue();
+      const m = /^(\d+),(\d+)$/.exec(v);
+      if (!m) throw new Error(`--insets は 上,下（px）: ${v}`);
+      opts.insets = { top: Number(m[1]), bottom: Number(m[2]) };
+    }
     else if (arg === '--scale') {
       opts.scale = Number(takeValue());
       if (!(opts.scale >= 1 && opts.scale <= 3)) throw new Error('--scale は 1〜3');
@@ -154,7 +169,7 @@ function parseArgs(argv) {
     else if (!/^[A-Za-z0-9_-]+(:[A-Za-z0-9_-]+)?$/.test(arg)) throw new Error(`画面名に使えない文字があります: ${arg}`);
     else opts.screens.push(arg);
   }
-  opts.sizeList = opts.sizes.split(',').map(parseSize);
+  opts.sizeList = opts.sizes.split(',').map(parseSize).map((s) => withInsets(opts, s));
   return opts;
 }
 
@@ -348,6 +363,9 @@ async function setViewport(page, size, motion, scale) {
     screenWidth: size.width,
     screenHeight: size.height,
   });
+  // 端末の上下の帯。env(safe-area-inset-*) に入る（0 でも毎回入れて、前の大きさの帯を残さない）
+  const insets = { top: size.top || 0, bottom: size.bottom || 0, left: 0, right: 0 };
+  await page('Emulation.setSafeAreaInsetsOverride', { insets });
   await page('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
   await page('Emulation.setEmulatedMedia', {
     features: [{ name: 'prefers-reduced-motion', value: motion === 'reduce' ? 'reduce' : 'no-preference' }],
@@ -396,7 +414,14 @@ const MEASURE = `(() => {
     try { selftest = JSON.parse(pre.textContent); } catch (e) { selftest = { parseError: String(e) }; }
   }
   const box = document.getElementById('boot-errors');
+  const probe = document.createElement('div');
+  probe.style.cssText = 'position:fixed;visibility:hidden;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)';
+  h.appendChild(probe);
+  const pad = getComputedStyle(probe);
+  const insets = [parseFloat(pad.paddingTop), parseFloat(pad.paddingBottom)];
+  probe.remove();
   return {
+    insets: insets,
     innerWidth: innerWidth,
     innerHeight: innerHeight,
     scrollWidth: h.scrollWidth,
@@ -574,7 +599,7 @@ async function main() {
     mkdirSync(OUT_DIR, { recursive: true });
     for (const { screen, preset, name } of targets) {
       for (const size of sizesFor(opts, screen)) {
-        const label = `${name} ${size.width}x${size.height}`;
+        const label = `${name} ${sizeText(size)}`;
         events.consoleErrors.length = 0;
         events.exceptions.length = 0;
         events.external.length = 0;
@@ -584,7 +609,7 @@ async function main() {
         const loaded = await load(page, url, hasSelfTest);
         const m = await evaluate(page, MEASURE);
         const shot = await page('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false });
-        const file = join(OUT_DIR, `${name}${opts.name ? `-name${opts.name}` : ''}-${size.width}x${size.height}.png`);
+        const file = join(OUT_DIR, `${name}${opts.name ? `-name${opts.name}` : ''}-${sizeText(size)}.png`);
         writeFileSync(file, Buffer.from(shot.data, 'base64'));
 
         const issues = [];
@@ -594,6 +619,7 @@ async function main() {
         if (m.innerWidth !== size.width || m.innerHeight !== size.height) {
           issues.push(`表示領域が指定と違います: ${m.innerWidth}x${m.innerHeight}`);
         }
+        if (m.insets[0] !== size.top || m.insets[1] !== size.bottom) issues.push(`上下の帯が指定と違います: ${m.insets.join(',')}`);
         const hscroll = m.scrollWidth > m.innerWidth;
         if (hscroll) issues.push(`横スクロールあり: scrollWidth=${m.scrollWidth} > innerWidth=${m.innerWidth}`);
         if (!(m.bootErrors === 0)) issues.push(`起動エラー ${m.bootErrors}件: ${m.bootErrorText}`);
@@ -637,7 +663,7 @@ async function main() {
 
         rows.push([
           name,
-          `${size.width}x${size.height}`,
+          sizeText(size),
           hscroll ? `あり(${m.scrollWidth})` : 'なし',
           String(m.bootErrors),
           selftestCell,

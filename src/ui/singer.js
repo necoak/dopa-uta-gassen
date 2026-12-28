@@ -213,7 +213,7 @@
   var LIST_FULL_MIN_W = 340;
   ui.LIST_FULL_MIN_W = LIST_FULL_MIN_W;
   ui.listTagNarrow = function () {
-    return (Number(globalThis.innerHeight) || 0) < LIST_FULL_MIN_H || (Number(globalThis.innerWidth) || 0) < LIST_FULL_MIN_W;
+    return ui.viewBox().height < LIST_FULL_MIN_H || (Number(globalThis.innerWidth) || 0) < LIST_FULL_MIN_W;
   };
 
   // ---- くわしく見るシート ----

@@ -76,6 +76,26 @@
   }
   ui.el = el;
 
+  // ---- 見えている所（端末の上下の帯を引いた所。D-136） ----
+  // #app は帯（safe area）の分を余白に足す。画面の高さで形を変えるときは、innerHeight でなくこれを使う（CSS は var(--view-h) と html のクラス）
+  ui.viewBox = function () {
+    var h = Number(globalThis.innerHeight) || 0;
+    var root = doc && doc.getElementById('app');
+    var cs = root ? globalThis.getComputedStyle(root) : null;
+    var top = (cs && parseFloat(cs.paddingTop)) || 0;
+    var bottom = h - ((cs && parseFloat(cs.paddingBottom)) || 0);
+    return { top: top, bottom: bottom, height: bottom - top };
+  };
+  // 高さの境目（px）。html に、h-le-600（600以下）・h-ge-700（700以上）の形のクラスを付ける。CSS は :where(.h-le-600) で受ける
+  var LOW = [600, 640, 740, 780];
+  var TALL = [700];
+  ui.fitView = function () {
+    var h = ui.viewBox().height;
+    var list = doc.documentElement.classList;
+    LOW.forEach(function (n) { list.toggle('h-le-' + n, h <= n); });
+    TALL.forEach(function (n) { list.toggle('h-ge-' + n, h >= n); });
+  };
+
   // 数の見せ方（丸めの桁は config。docs/api.md 7節「丸めて見せる桁は config に置く」）
   ui.fmt = {
     rating: function (v) {
@@ -480,6 +500,10 @@
     var root = doc.getElementById('app');
     if (!root) return;
     var html = doc.documentElement;
+    ui.fitView();
+    if (globalThis.addEventListener) globalThis.addEventListener('resize', ui.fitView);
+    // 帯の大きさが起動のあとで決まる端末では resize が来ないことがあるので、#app の中身の大きさも見る
+    if (globalThis.ResizeObserver) new globalThis.ResizeObserver(ui.fitView).observe(root);
     var q = params();
     ui.params = { screen: q.get('screen'), preset: q.get('preset'), seed: q.get('seed'), name: q.get('name'), selftest: q.has('selftest') };
     // 確認用の URL では本物の保存を読み書きしない。見本と ?screen= では自動の進みを止めて開く（UC5）
