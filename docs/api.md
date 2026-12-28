@@ -41,7 +41,7 @@
 | `Dopa.result` | `result.js` | 結果の判定・次の目標・終わりの集計 |
 | `Dopa.growth` | `growth.js` | 年をまたぐ育ち（引退・デビュー・数値の動き・相性） |
 | `Dopa.draws` | `draws.js` | 5つの抽選（年の始めの材料・引く・引き直す・`view`） |
-| `Dopa.engine` | `uta.js` | **入口**：`create`・`apply`・`view`・`actions`、`yearSeconds`（9.5節）、sim だけが使う `applyInPlace`（3節） |
+| `Dopa.engine` | `uta.js` | **入口**：`create`・`apply`・`view`・`actions`、`yearSeconds`（9.5節）、sim だけが使う `applyInPlace`・`simView`（3節） |
 | `Dopa.save` | `save.js` | 保存の形（8節） |
 | `Dopa.sim` | `sim.js` | 多数回の自動プレイ（9.5節・13.9） |
 | `Dopa.ui` | `src/ui/` | 画面（9節） |
@@ -61,6 +61,7 @@ Dopa.engine.actions(state) -> [action] // いま出せる操作（UI はこれ�
 
 - `apply` は渡された `state` を**書き換えない**。新しい `state` を返す
 - `Dopa.engine.applyInPlace(state, action)` は `apply` の中身。**渡した `state` をそのまま書き換え、出せる操作かも確かめない**。写しを作らない分だけ速く、多数回の自動プレイ（`Dopa.sim`）だけが使う。画面は必ず `apply` を使う
+- `Dopa.engine.simView(state)` は、遊び方の AI（`Dopa.sim.decide`）が歌手ガチャで見る数だけを返す：`{ missStreak, target, powers(), base() }`。値は view の同じ欄（`missStreak`・`target`・`lineup.rows[].power` の並び・`lineup.forecast.base`）とまったく同じ。`view` を丸ごと作らない分だけ速い。画面は使わない。**view に出ていない値を足さない**（`tests/engine/sim-view-t816.test.mjs` が見張る）
 - 出せない操作を渡したら `{ state, events: [{ type: 'rejected', reason }] }` を返す（例外は投げない）。`actions()` が出した操作は、必ず断られない
 - 受け付けるのは、`actions(state)` のどれかと `type` と引数がすべて同じ操作だけ。余分なキーが付いていても断らない。UI は `actions()` が出したオブジェクトをそのまま渡す
 - **`actions()[0]` は、いつもいちばん先へ進む操作**。取り返せない選択（`retire`）と券を使う操作（`redraw`）は先頭にしない
@@ -376,7 +377,7 @@ iPhone の「ホーム画面に追加」では、ページが上下の帯の下�
 
 止まった・開いた音：N は `stop`、R は `stop`＋`win`、SR は `stop`＋`fanfare`、SSR は `stop`＋`jackpot`（カットインといっしょに鳴る）。**カットインは SSR だけ**。
 
-抽選の演出の長さは画面だけの数（`src/ui/draw.js`・`screen-draw.js`）。変えたら `config.sim.drawSeconds`（9.5節）も直すので、dev-ui は報告に新しい長さを書く。
+抽選の演出の長さは画面だけの数（`src/ui/draw.js`・`screen-draw.js`）。変えたら `config.sim.drawSeconds`（9.5節）も直すので、dev-ui は報告に新しい長さを書く。合っていないと `tests/engine/draw-seconds-t816.test.mjs`（長さの数）か `tests/flow/draw-seconds-places.test.js`（長さを足す所）が落ちる。ブラウザで本当の長さと照らす道具は `docs/qa/draw-seconds.tpl.js`（回し方は頭の注）。
 
 主ボタンを止めない飾り：結果の評価の印と数え上げ（届けば `fanfare`、ほかは `low`）、終わりのカード（勇退 `fanfare`、更迭 `low`、最高記録の更新 `jackpot`）、本番の始めの効き目の札（司会のくじが当たれば `jackpot`、外れは `miss`、くじがなければ `event`）、本番の全員のあとの `fanfare`。
 
@@ -464,7 +465,7 @@ yearRow = { year, decidedAtLast, avgRating, target, met, rivalTop, rivalDiff, ra
 
 - `yearSeconds` ＝ 年の進行の歩みの数 × `timing.month`・`week`・`day` ＋ 開いたイベントの数 × `eventFlash` ＋ `showOpen` ＋ 組の数 × `perform` ＋ `result` ＋ 知らせだけの画面 × `noticeHold`。材料は `state.counts`。**抽選の演出は入っていない**
 - 抽選の演出は `config.sim.drawSeconds` から足す（引き直しも1回ごとに数える）。`{ wheel 企画・スポンサーの1回, host 司会の1回, one 1つだけの引き直し, set{ cast, stage } まとめて引くときの共通の分, many まとめて引くときの1つごとの分 }`。`host`・`one`・`many` は珍しさの順（N・R・SR・SSR）の4つ
-- **測るためだけの数で、画面は読まない**（9節の長さを写したもの）。いまは T-822 の前の長さのままで、1年が実際より長く出る。T-816 で直す（`docs/backlog.md` の「T-816 の完了条件」）
+- **測るためだけの数で、画面は読まない**（9節の長さを写したもの）。いまの画面の長さと合っている（T-816 の回614-1）。1年は平均 約79〜83秒（遊び方による）、最長 約101秒（`node tools/sim.mjs` の4000人。回すのに約75秒）
 
 ### tools/sim.mjs の出力の約束（D-007）
 
@@ -684,7 +685,7 @@ cast:    [{ id, team }],                      // 並びが歌う順。決まる�
 - `spend` 歌手ガチャで、券のあるだけすぐ使う
 - `save` 去年届かなかった年だけ、歌手ガチャで、見込みが目標に届くまで使う
 
-`spend`・`save` が引き直すのは、上乗せ（`lineup.rows[].power`）のいちばん小さい1組から。歌手のほかの抽選では引き直さない。決めるときに見るのは view だけで、`save` の「見込みが目標に届く」は `lineup.forecast.base`（演出の平均を足す前）で見る。評価 `grade` は使わない。
+`spend`・`save` が引き直すのは、上乗せ（`lineup.rows[].power`）のいちばん小さい1組から。歌手のほかの抽選では引き直さない。決めるときに見るのは view に出ている数だけ（速さのため `Dopa.engine.simView` で読む。3節）で、`save` の「見込みが目標に届く」は `lineup.forecast.base`（演出の平均を足す前）で見る。評価 `grade` は使わない。
 
 不変条件（I1〜I7）は、この3つの遊び方で測る。`node tools/sim.mjs` が3つとも回し、参考の表に並べる（9.5節）。
 
