@@ -34,7 +34,7 @@
 
 | 段 | 結果 |
 | --- | --- |
-| build・test・check | 合格（`node tools/gate.mjs --only build,test,check,sim,rplay`） |
+| build・test・check | 合格。ただしテスト944件のうち9件は Chrome がないので飛ばされ、確かめていない（`selftest-power.test.js`）（`node tools/gate.mjs --only build,test,check,sim,rplay`） |
 | sim | 5/7。不合格は I4（70.4%）と I7（54.9%）だけ＝D-144 (2) のとおり |
 | rplay（通しプレイ1万回） | 合格 |
 | `tests/flow/series-link.test.js`（前のセッションの qa が書き、push されていなかった。記録から戻した） | 3/3 |
