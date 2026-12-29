@@ -8,7 +8,7 @@
 2. e2e でタイトルの5対象を確かめる：`npm run e2e -- --grep title`
 3. 別に起動した qa の合格を `docs/qa/log.md` に書き、T-823 を完了にする
 4. ユーザーに結果を見せて、公開の返事をもらう
-5. ドパ歌の `main` に入れる（`main` に直接 push できない設定のときは、PR を作ってマージする）
+5. ドパ歌の `main` に入れる（`main` は PR を通す設定。PR を作ってマージする）
 6. `necoak/dopa-games` の一覧（`data/games.json`・`docs/catalog.md`）に足し、`node tools/build.mjs` とテストのあと `main` に入れる。Cloudflare への公開はここで自動で動き、ドパ歌の `main` を取りに行く。だから必ず 5 のあと
 7. 公開の処理が成功したかを見て、ユーザーがスマホで開いて確かめる（`docs/qa/device-check.md`）
 
@@ -28,16 +28,25 @@
 > 大晦日の歌番組のプロデューサーになって、司会も歌手もガチャで決めるゲームです。引き直し券をどこで使うかが勝負。
 > スマホのブラウザで、すぐ遊べます。
 
-## 検査の途中経過（2026-12-29、PO が回した。qa の合格ではない）
+## 検査の結果（2026-12-29。正は `docs/qa/log.md` の末尾）
 
-対象は 521fa5b の `src` と `dist`（ビルドし直しても `dist` に差はない）。
+T-823 は別の qa が合格にした。`src` と `dist` は 521fa5b のまま。ブラウザの要る段は GitHub Actions で回した（D-145。実行 52423524771 と 52425699818）。
 
 | 段 | 結果 |
 | --- | --- |
-| build・test・check | 合格。ただしテスト944件のうち9件は Chrome がないので飛ばされ、確かめていない（`selftest-power.test.js`）（`node tools/gate.mjs --only build,test,check,sim,rplay`） |
+| build・test・check・screen・long・save・rsave・rfx・rmin・rresume・rplay | 合格（テスト 947/947、画面 324枚、長い名前 144枚、演出 26回、通しプレイ1万回） |
+| title の 320x568・360x560・402x874（帯 116,34） | 合格（21枚） |
 | sim | 5/7。不合格は I4（70.4%）と I7（54.9%）だけ＝D-144 (2) のとおり |
-| rplay（通しプレイ1万回） | 合格 |
-| `tests/flow/series-link.test.js`（前のセッションの qa が書き、push されていなかった。記録から戻した） | 3/3 |
-| screen・long・save・rsave・rfx・rmin・rresume・e2e | **回していない**（このコンテナに Chrome も e2e のパッケージもない。入れるにはユーザーの承認が要る） |
+| e2e title | **赤のまま**。画像の比較だけの不合格で、20件は文字の形の差（基準画像を撮った環境とのフォントの違いとみられる）、8件は基準画像なし（H-080）。自己テストは通っている |
 
-前のセッションの qa は、総合テストを rresume の 6/7 まで進めた所で利用上限になった。段ごとの合否は最後にしか出ないので、結果は分からない。合格と数えない。
+## 公開の日に直すもの
+
+- `docs/changelog.md` と企画書の版の欄の「2026-12-28 公開」を、実際の公開日にする
+- `.github/workflows/release-check.yml` を残すか消すか（ユーザーに聞く）
+
+## 公開のあとに直すもの
+
+- H-085：続きのあるタイトルが、高さ601〜622px で少し縦にあふれる
+- H-080：e2e の基準画像の作り直し
+- `tests/engine/config.test.js` の題「version は 0.5」（中身は 1.0 を見ている）
+- 実機の確認（`docs/qa/device-check.md`。公開先のリンクは 172・173）
