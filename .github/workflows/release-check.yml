@@ -1,0 +1,51 @@
+# ver 1.0 の公開の前に、ブラウザの要る検査を回す（T-823、D-145。持ち主：PO）
+# 作業ブランチへの push でだけ動く。読むだけで、公開も書き込みもしない。秘密の値は使わない。
+# main に入れる前に、残すか消すかをユーザーに聞く
+name: release-check
+on:
+  push:
+    branches: ['claude/uta-gassen-release-1-0-syp3ce']
+permissions:
+  contents: read
+concurrency:
+  group: release-check
+  cancel-in-progress: true
+jobs:
+  gate:
+    name: gate ${{ matrix.stage }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        # sim は I4・I7 が目標外（D-144）で必ず赤になるので、ここでは回さない（手元で回して見る）
+        stage: ['build,test,check', 'build,screen', 'build,long,save', rsave, rfx, rmin, rresume, rplay]
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      # 検査用の部品・ブラウザ・日本語のフォント（折れと収まりの判定に効く）
+      - run: sudo env "PATH=$PATH" bash tools/cloud-setup.sh
+      - run: google-chrome --version && fc-match sans-serif:lang=ja
+      - run: node tools/gate.mjs --shot --only ${{ matrix.stage }}
+  e2e-title:
+    name: e2e title ${{ matrix.target }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [chromium-390x844, chromium-360x640, chromium-320x568, webkit-390x844]
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - run: sudo env "PATH=$PATH" bash tools/cloud-setup.sh
+      - run: npm run e2e -- --check
+      - run: npm run e2e -- --target ${{ matrix.target }} --grep title
+      - run: git status --short && test -z "$(git status --porcelain)"
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with: { name: 'e2e-${{ matrix.target }}', path: .e2e, include-hidden-files: true }
