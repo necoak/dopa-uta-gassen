@@ -13,7 +13,7 @@ export const SHOT = { threshold: 0.1, maxDiffPixels: 0 };
 
 // 高さ560でも1画面に収める約束の画面（企画書「画面構成・UI」。プレイ中の画面）。
 // 360×640 の環境で、360×560 でも自己テストと比較を回す。画面を足すのは dev-ui と相談して、タスクの中で行う
-export const SHORT_SCREENS = ['year', 'budget', 'plan', 'sponsor', 'train', 'stage', 'guest', 'offer', 'announce', 'news', 'cut', 'trouble', 'order', 'show'];
+export const SHORT_SCREENS = ['year', 'budget', 'plan', 'sponsor', 'stage', 'booking', 'guest', 'offer', 'announce', 'news', 'cut', 'trouble', 'order', 'show'];
 export const SHORT_VIEWPORT = { width: 360, height: 560 };
 
 // listScreens() と listPresets() から、撮る対象の一覧を作る（画面ごとに、画面そのもの → 見本の順）
@@ -120,4 +120,10 @@ export async function settle(browser) {
     if (el && el !== document.body && typeof el.blur === 'function') el.blur();
     requestAnimationFrame(() => requestAnimationFrame(() => done(true)));
   }));
+}
+
+// 場面のシードを探すテストが、使ったシードを出力に残す（H-069 (4)）。エンジンの乱数の道が変わると別のシードに替わるので、
+// 落ちたときに同じ場面を開き直せるように（?seed=<used>）、また前提が起きにくくなってきたこと（tried が増える）に気づけるように出す
+export function logSeed(label, from, used) {
+  console.log(`[シード] ${label}：seed ${used}（${from} から ${used - from + 1} 個目）`);
 }

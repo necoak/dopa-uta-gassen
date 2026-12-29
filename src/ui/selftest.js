@@ -15,6 +15,7 @@
 //   data-confirm        : 2回押しのボタン（引退する・勇退する・返上する・削除など取り返せない選択）。いちばん下には置かない（企画書 V1）
 //   data-nowrap         : 1行で見せる文字（能力名など）。折れたら不合格
 //   data-name           : 選手の名前。"clip" は末尾を「…」で省いてよい小さな枠
+//   data-clip           : 中身を切る枠（overflow: hidden）。「はみ出しなし」が、中の物が縦に全部入っているかも見る
 //   data-allow-overflow : この要素とその子孫は「はみ出し」の検査から外す（意図した飾りなど）
 //   data-allow-scroll   : #app の中にこの属性があれば「縦に1画面に収まる」の検査を外す（名鑑など、縦に長い画面）
 //   .scroll             : 中だけが縦に動く箱。箱の中の要素は「縦に1画面に収まる」で比べない（箱そのものは比べる）
@@ -28,6 +29,86 @@
 
   // 登録された項目（src/ui/testapi.js の ui.registerSelfTest が溜める）
   var tests = (ui.selfTests = ui.selfTests || []);
+
+  // 画面ごとの自己テスト（selftest-*.js）が使う小さな道具
+  ui.T = {
+    view: function () {
+      return Dopa.engine.view(ui.app.state);
+    },
+    findBy: function (list, key, id) {
+      for (var i = 0; i < (list || []).length; i++) if (list[i][key] === id) return list[i];
+      return null;
+    },
+    all: function (root, sel) {
+      return Array.prototype.slice.call(root.querySelectorAll(sel));
+    },
+    shown: function (n) {
+      var r = n ? n.getBoundingClientRect() : null;
+      return !!r && r.width > 0 && r.height > 0;
+    },
+    // 表示領域と .scroll の箱の中に、少しでも見えているか
+    inView: function (node) {
+      var r = node.getBoundingClientRect();
+      if (r.width === 0 || r.height === 0) return false;
+      if (r.top < ui.viewBox().top - 1 || r.bottom > ui.viewBox().bottom + 1) return false;
+      var box = node.parentElement && node.parentElement.closest('.scroll');
+      if (box) {
+        var b = box.getBoundingClientRect();
+        if (r.bottom <= b.top + 1 || r.top >= b.bottom - 1) return false;
+      }
+      return true;
+    },
+    text: function (box, sel) {
+      var n = box.querySelector(sel);
+      return n ? n.textContent : null;
+    },
+    stateText: function () {
+      return JSON.stringify(ui.app.state);
+    },
+    // いまの遊び（state・イベント・シードなど）を残し、元に戻す関数を返す（描き直しは呼んだ側）
+    keepPlay: function () {
+      var app = ui.app;
+      var keep = { state: app.state, events: app.events, seed: app.seed, live: app.live, record: app.record };
+      return function () {
+        Object.keys(keep).forEach(function (k) { app[k] = keep[k]; });
+      };
+    },
+    preset: function (ctx) {
+      return ctx.params && ctx.params.preset;
+    },
+    tapAt: function (node, at, ms) {
+      var e = new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 });
+      Object.defineProperty(e, 'timeStamp', { value: at + ms });
+      node.dispatchEvent(e);
+    },
+    // 見えているボタンの下の端（見えていなければ null）。.scroll の箱の中のボタンは、箱の見えている範囲で切った下の端
+    shownBottom: function (node) {
+      var r = node.getBoundingClientRect();
+      if (r.width === 0 || r.height === 0) return null;
+      var box = node.parentElement && node.parentElement.closest('.scroll');
+      var bottom = r.bottom;
+      if (box) {
+        var b = box.getBoundingClientRect();
+        if (r.bottom <= b.top + 1 || r.top >= b.bottom - 1) return null;
+        bottom = Math.min(r.bottom, b.bottom);
+      }
+      if (r.top < ui.viewBox().top - 1 || bottom > ui.viewBox().bottom + 1) return null;
+      return bottom;
+    },
+    // いちばん下の行のボタン（押せないもの＝disabled も入れる）。live なら、シートの下（inert）のボタンは数えない
+    lowestRow: function (root, live) {
+      var list = [];
+      var low = null;
+      var nodes = root.querySelectorAll('button');
+      for (var i = 0; i < nodes.length; i++) {
+        var bottom = ui.T.shownBottom(nodes[i]);
+        if (bottom === null || (live && nodes[i].closest('[inert]'))) continue;
+        list.push({ node: nodes[i], bottom: bottom });
+        if (low === null || bottom > low) low = bottom;
+      }
+      return list.filter(function (x) { return x.bottom >= low - 1; }).map(function (x) { return x.node; });
+    },
+  };
 
   // 誤差の許し（サブピクセルの丸め）
   var EPSILON_PX = 1;
@@ -110,8 +191,8 @@
     if (!root) return bad;
     var box = root.getBoundingClientRect();
     var style = getComputedStyle(root);
-    var top = Math.max(0, box.top + (parseFloat(style.borderTopWidth) || 0)) - EPSILON_PX;
-    var bottom = Math.min(window.innerHeight, box.bottom - (parseFloat(style.borderBottomWidth) || 0)) + EPSILON_PX;
+    var top = Math.max(ui.viewBox().top, box.top + (parseFloat(style.borderTopWidth) || 0)) - EPSILON_PX;
+    var bottom = Math.min(ui.viewBox().bottom, box.bottom - (parseFloat(style.borderBottomWidth) || 0)) + EPSILON_PX;
     var nodes = root.querySelectorAll('*');
     for (var i = 0; i < nodes.length; i++) {
       var node = nodes[i];
@@ -125,13 +206,47 @@
     return bad;
   };
 
+  // T-820（D-136）：主ボタンと引き直し券の帯（とカットインの中の物）が、端末の上下の帯を引いた見える所に、送らずに全部入っているか。
+  // 縦に送ってよい画面でも見る。帯のある大きさ（tools/shot.mjs の 幅x高さ+上+下）で意味を持つ。シートの裏（inert）は見ない
+  function pinnedProblems(root) {
+    var v = ui.viewBox();
+    var bad = [];
+    var prim = 0;
+    Array.prototype.forEach.call(root.querySelectorAll('[data-primary], .dr-tickets, .dr-tickets-now, .dr-cut > *'), function (n) {
+      if (n.closest('[inert]')) return;
+      var r = n.getBoundingClientRect();
+      if (n.hasAttribute('data-primary')) prim++;
+      if (r.height <= 0 || r.top < v.top - EPSILON_PX || r.bottom > v.bottom + EPSILON_PX) {
+        bad.push('見える所（' + v.top + '〜' + v.bottom + '）に入らない：' + describe(n) + ' 縦位置 ' + Math.round(r.top) + '〜' + Math.round(r.bottom));
+      }
+    });
+    if (!prim) bad.push('主ボタンがない');
+    return bad;
+  }
+
   ui.registerSelfTest('縦に1画面に収まる', function (ctx) {
     var sh = document.documentElement.scrollHeight;
     var vh = window.innerHeight;
     var detail = 'scrollHeight=' + sh + ' innerHeight=' + vh;
+    var pinned = ctx.root ? pinnedProblems(ctx.root) : [];
+    if (pinned.length) return listResult(pinned, '');
     if (ctx.root && ctx.root.querySelector('[data-allow-scroll]')) return { ok: true, detail: detail + '（スクロール許可の画面）' };
     return listResult(ui.fitProblems(ctx.root), detail + '、要素はすべて #app の枠の中');
   });
+
+  // 中身を切る枠（[data-clip]。overflow: hidden）の内側に、中の物が縦に全部入っているか。悪ければその文（出演交渉のスロットの札）
+  function clipProblem(box) {
+    var cs = getComputedStyle(box);
+    var q = box.getBoundingClientRect();
+    var top = q.top + (parseFloat(cs.borderTopWidth) || 0) - 0.5;
+    var bottom = q.bottom - (parseFloat(cs.borderBottomWidth) || 0) + 0.5;
+    var nodes = box.hasAttribute('data-clip') ? box.querySelectorAll('*') : [];
+    for (var i = 0; i < nodes.length; i++) {
+      var r = nodes[i].getBoundingClientRect();
+      if (isVisible(nodes[i]) && (r.bottom > bottom || r.top < top)) return describe(nodes[i]) + ' が枠の' + (r.bottom > bottom ? '下で ' + (r.bottom - bottom).toFixed(1) : '上で ' + (top - r.top).toFixed(1)) + 'px 切れている';
+    }
+    return null;
+  }
 
   ui.registerSelfTest('はみ出しなし', function (ctx) {
     var root = ctx.root;
@@ -153,6 +268,10 @@
         bad.push(describe(node) + ' 中身の幅 ' + node.scrollWidth + ' > ' + node.clientWidth);
       }
     }
+    Array.prototype.forEach.call(root.querySelectorAll('[data-clip]'), function (n) {
+      var cut = clipProblem(n);
+      if (cut) bad.push(cut);
+    });
     return listResult(bad, '枠 ' + Math.round(box.left) + '〜' + Math.round(box.right));
   });
 
@@ -243,7 +362,7 @@
       if (!isVisible(node) || node.disabled || node.getAttribute('aria-disabled') === 'true') continue;
       var r = node.getBoundingClientRect();
       // 画面に出ていない（スクロールする箱の中で切れている）ボタンは、指が届く「いちばん下」ではない
-      if (r.bottom > window.innerHeight + EPSILON_PX || r.top < -EPSILON_PX) continue;
+      if (r.bottom > ui.viewBox().bottom + EPSILON_PX || r.top < ui.viewBox().top - EPSILON_PX) continue;
       list.push({ node: node, bottom: r.bottom });
       if (lowest === null || r.bottom > lowest) lowest = r.bottom;
     }
@@ -265,7 +384,7 @@
     for (var i = 0; i < nodes.length; i++) {
       if (!isVisible(nodes[i]) || nodes[i].disabled) continue;
       var r = nodes[i].getBoundingClientRect();
-      if (r.bottom > window.innerHeight + EPSILON_PX || r.top < -EPSILON_PX) continue;
+      if (r.bottom > ui.viewBox().bottom + EPSILON_PX || r.top < ui.viewBox().top - EPSILON_PX) continue;
       if (low === null || r.bottom > low.bottom) low = { bottom: r.bottom, node: nodes[i] };
     }
     return { ok: true, detail: low ? 'いちばん下は「' + (low.node.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 20) + '」' : 'ボタンなし' };
@@ -315,6 +434,69 @@
     return listResult(bad, count + '個、最小 ' + min + 'px');
   });
 
+  // ---- 字が切れていないか（回440-1。画面ごとの自己テストが使う） ----
+  // 名簿でいちばん長い名前（はじめの名簿と、デビューする歌手のグループ名のいちばん長い組み合わせ）
+  ui.longestNames = function () {
+    var by = function (a, b) { return b.length - a.length; };
+    var g = Dopa.config.names.group;
+    var first = Dopa.config.singer.stars.map(function (x) { return x.name; }).sort(by);
+    var pat = g.patterns.slice().sort(by)[0];
+    var made = pat.replace('{h}', g.head.slice().sort(by)[0]).replace('{t}', g.tail.slice().sort(by)[0]);
+    return { roster: first, made: made };
+  };
+  // 1行の字が「…」になっているか（scrollWidth は1px に丸められて、1px 未満の切れを見逃すので、字の幅を測る）
+  ui.textCut = function (node) {
+    var g = document.createRange();
+    g.selectNodeContents(node);
+    return g.getBoundingClientRect().width > node.getBoundingClientRect().width + 0.01;
+  };
+  // 終わりのある動き（入れかわりの回転・決定の拡大など）のうち、まだ動いているもの。終わらない動き（点滅など）は数えない
+  function moving(root) {
+    return root.getAnimations({ subtree: true }).filter(function (a) {
+      return a.playState === 'running' && isFinite(a.effect.getComputedTiming().endTime);
+    });
+  }
+  // 動きを終わりまで進めてから測る（回455-1）：項目の中で押して描き直した直後の、大きさと場所を測る前に呼ぶ。測る側だけの道具で、
+  // 画面の演出は変えない（終わったあとの形＝プレイヤーが読んで押す形を測る。演出が残したままにした形は、そのまま不合格になる）
+  ui.endMotion = function (root) {
+    moving(root).forEach(function (a) { a.finish(); });
+  };
+  // engine.view の戻りを change(v) で直した形で fn を走らせる（state は変えない。終わったら必ず元に戻す。描き直しは呼んだ側）
+  ui.withView = function (change, fn) {
+    var real = Dopa.engine.view;
+    Dopa.engine.view = function (state) {
+      var v = JSON.parse(JSON.stringify(real(state)));
+      change(v);
+      return v;
+    };
+    try {
+      return fn();
+    } finally {
+      Dopa.engine.view = real;
+    }
+  };
+
+  // 番組全体への上乗せがいちばん多い年の形（view.show.extraItems・result.extraItems。T-807）。名前はどれもいちばん長いもの、文は config のまま。
+  // 値が0の項目（去年と同じ企画の、いまの数）も入れておく：札にしない（「−0」と出さない）
+  ui.fullExtraItems = function () {
+    var C = Dopa.config;
+    var tx = C.show.texts.extras;
+    var long = function (list) { return list.slice().sort(function (a, b) { return b.name.length - a.name.length; })[0]; };
+    var item = function (kind, text, value, data) {
+      return { kind: kind, text: Dopa.calendar.fill(tx[text || kind], Object.assign({ value: Math.abs(value) }, data)), value: value };
+    };
+    var ab = C.gacha.abilities.filter(function (a) { return a.effect.all; })[0];
+    var ability = { name: ui.longestNames().made, label: ab.label };
+    return [
+      item('air', null, C.plan.bonus.air),
+      item('repeat', null, 0),
+      item('ability', null, ab.effect.all, ability), item('ability', null, ab.effect.all, ability), item('ability', null, ab.effect.all, ability),
+      item('theme', null, 3, { name: long(C.plan.themes).name }),
+      item('stage', null, 1.5, { name: long(C.gacha.stages).name }), item('stage', null, 3, { name: long(C.gacha.guests).name }),
+      item('promise', null, -1, { name: long(C.gacha.sponsors).name }),
+    ];
+  };
+
   // ---- 実行 ----
 
   // 画面が分けて計算している途中なら（ui.screenBusy に Promise を置く。バランス検証など）、終わるのを待ってから測る。
@@ -333,6 +515,15 @@
     var settle = ui.screenSettle;
     if (!settle || typeof settle.then !== 'function') return null;
     return Promise.race([settle, new Promise(function (resolve) { setTimeout(resolve, SETTLE_WAIT_MS); })]).then(nextFrame);
+  }
+
+  // 開いた直後の動きが終わるのを待つ（回455-1）。待つのは SETTLE_WAIT_MS まで
+  function waitMotion() {
+    var root = document.getElementById('app');
+    var list = root ? moving(root) : [];
+    if (!list.length) return null;
+    var ends = list.map(function (a) { return a.finished.catch(function () {}); }); // 描き直しで消えた動きも、終わったのと同じ
+    return Promise.race([Promise.all(ends), new Promise(function (resolve) { setTimeout(resolve, SETTLE_WAIT_MS); })]).then(nextFrame);
   }
 
   function nextFrame() {
@@ -391,6 +582,7 @@
       .then(nextFrame)
       .then(nextFrame)
       .then(waitBusy)
+      .then(waitMotion)
       .then(function () {
         var chain = Promise.resolve();
         tests.forEach(function (t) {

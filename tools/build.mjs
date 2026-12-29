@@ -17,7 +17,8 @@
 //   文字列・テンプレート文字列・正規表現の中は変えない。変換後に構文として読めるかを確かめ、読めなければビルドを止める
 //
 // 埋め込みの約束
-// - テンプレート: src/index.html。目印 <!-- @@DOPA_STYLES@@ --> と <!-- @@DOPA_SCRIPTS@@ --> を各1つ置く
+// - テンプレート: src/index.html。目印 <!-- @@DOPA_VERSION@@ -->・<!-- @@DOPA_STYLES@@ -->・<!-- @@DOPA_SCRIPTS@@ --> を各1つ置く
+// - 版の目印: src/engine/config.js の version から <meta name="dopa-version" content="…"> を作る（手で書かない。シリーズの G-09。ハブの公開の仕組みが読む）
 // - CSS: src/styles/order.json の順。order.json がなければ src/styles/ 直下の *.css を名前順
 // - スクリプト: src/engine/order.json → src/ui/order.json の順（各ディレクトリからの相対ファイル名の配列）
 //   order.json がないときは空の配列として扱う。モジュールではなく普通のスクリプトとして埋め込む
@@ -26,6 +27,7 @@ import { readFileSync, writeFileSync, mkdirSync, existsSync, readdirSync, statSy
 import { dirname, join, relative, resolve, sep, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
+import { runInNewContext } from 'node:vm';
 import { minifyCss, minifyJs, checkJs, MinifyError } from './minify.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -38,6 +40,7 @@ const OUT_TEST = join(OUT_DIR, 'index.test.html');
 // 本番の1枚から外す src/ui/ のファイル（order.json の並びの中の名前で見る）
 const SELFTEST_NAME = /^selftest/;
 
+const MARK_VERSION = '<!-- @@DOPA_VERSION@@ -->';
 const MARK_STYLES = '<!-- @@DOPA_STYLES@@ -->';
 const MARK_SCRIPTS = '<!-- @@DOPA_SCRIPTS@@ -->';
 
@@ -173,6 +176,21 @@ function scriptTags(files, minify) {
   });
 }
 
+// 版の目印。config.js を動かして Dopa.config.version を読む（文字の並びから拾わない）
+function versionTag() {
+  const path = join(SRC, 'engine', 'config.js');
+  if (!existsSync(path)) fail(`${rel(path)} がないため、版の目印を書けません`);
+  const box = {};
+  try {
+    runInNewContext(readText(path), box, { filename: rel(path) });
+  } catch (e) {
+    fail(`${rel(path)} から版を読めません（${e.message}）`);
+  }
+  const version = box.Dopa && box.Dopa.config && box.Dopa.config.version;
+  if (typeof version !== 'string' || !/^\d+(\.\d+)+$/.test(version)) fail(`${rel(path)} の version が版の形（例 1.0）ではありません: ${version}`);
+  return `<meta name="dopa-version" content="${version}">`;
+}
+
 // String.prototype.replace の置換パターン（$& など）を解釈させないため、split/join で差し込む
 function inject(template, mark, content) {
   const parts = template.split(mark);
@@ -199,8 +217,10 @@ function main() {
   const selftestFiles = files.filter(isSelfTest);
 
   const css = cssBlock(styles, minify);
+  const version = versionTag();
   const page = (scriptTagList) => {
     let html = template;
+    html = inject(html, MARK_VERSION, version);
     html = inject(html, MARK_STYLES, css);
     return inject(html, MARK_SCRIPTS, scriptTagList.join('\n'));
   };

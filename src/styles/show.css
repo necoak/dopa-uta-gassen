@@ -1,145 +1,56 @@
-/* 画面 order・show（曲順の発表・本番。T-209）。どちらも1画面（高さ560でも）に収め、組の一覧だけを .scroll の箱で縦に送る（UC4）。
-   組の色は cast.css・incident.css と同じ（朱組 #c45a48、銀組 #6b7f96）。 */
+/* 画面 show（本番。T-209）。1画面（高さ560でも）に収め、組の一覧だけを .scroll の箱で縦に送る（UC4）。
+   組の色：朱組 #c45a48、銀組 #6b7f96。 */
 
-/* ---- order（曲順の発表） ---- */
-.od-sum {
+/* トリ・大トリの札（一覧の行の左） */
+.pos-chip {
   flex: none;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 6px 10px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-}
-.od-sum p {
-  margin: 0;
-}
-.od-sum-row {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex-wrap: wrap;
-}
-.od-sum-label {
+  box-sizing: border-box;
+  height: 18px;
+  padding: 0 3px;
+  border: 1px solid #8a94a1;
+  border-radius: 4px;
+  background: #ffffff;
+  color: #4d5a68;
   font-size: var(--fs-min);
-  color: var(--ink-weak);
-}
-.od-count {
-  font-size: var(--fs-label);
-  font-variant-numeric: tabular-nums;
-}
-.chip.od-outlook {
-  font-size: var(--fs-label);
   font-weight: 700;
-}
-.chip.od-outlook.outlook-high {
-  background: #dff1e7;
-  color: var(--win);
-}
-.chip.od-outlook.outlook-low {
-  background: #f7e6e6;
-  color: var(--lose);
-}
-.od-hint {
-  font-size: var(--fs-min);
-  color: var(--ink-weak);
-  line-height: 1.4;
-}
-
-.od-list {
-  list-style: none;
-  margin: 0;
-  padding: 0 2px 0 0;
-  position: relative;
-  border-top: 1px solid var(--line);
-  border-bottom: 1px solid var(--line);
-}
-.od-row {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 3px 0 3px 6px;
-  border-bottom: 1px dashed var(--line);
-  border-left: 4px solid transparent;
-}
-.od-row.team-shu {
-  border-left-color: #c45a48;
-}
-.od-row.team-gin {
-  border-left-color: #6b7f96;
-}
-.od-row.is-tori,
-.od-row.is-ootori {
-  background: #fdf6e6;
-}
-.od-row.moved {
-  background: #e8f0fa;
-}
-.od-time {
-  flex: none;
-  width: 3em;
-  font-size: var(--fs-label);
-  font-variant-numeric: tabular-nums;
-  color: var(--ink-weak);
+  line-height: 16px;
+  text-align: center;
   white-space: nowrap;
 }
-.od-main {
-  flex: 1 1 auto;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  line-height: 1.3;
-}
-.od-name {
-  font-size: var(--fs-body);
-  font-weight: 700;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.od-sub {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  min-width: 0;
-}
-.od-sub .chip {
-  flex: none;
-}
-.od-genre {
-  min-width: 0;
-  font-size: var(--fs-min);
-  color: var(--ink-weak);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.chip.od-team.team-shu,
 .sh-team.team-shu {
   color: #8a2b1b;
 }
-.chip.od-team.team-shu {
-  background: #f8e1dc;
-}
-.chip.od-team.team-gin,
 .sh-team.team-gin {
   color: #34465c;
 }
-.chip.od-team.team-gin {
-  background: #e3e8ef;
+@media (max-width: 379px) {
+  .sh-next-time {
+    display: none;
+  }
+  .show .sh-now-intro {
+    gap: 3px;
+  }
+  .show .chip.sh-now-team {
+    padding: 0 4px;
+  }
+  .show .sh-now-genre {
+    letter-spacing: -0.04em;
+  }
 }
-.chip.od-tori {
-  font-weight: 700;
-}
-.screen button.od-move {
-  flex: none;
-  padding: 0;
-  width: var(--tap-min);
-  font-size: var(--fs-label);
-  color: var(--accent);
-}
-.screen button.od-move:disabled {
-  color: var(--line);
+@media (max-width: 339px) {
+  .sh-wide {
+    display: none;
+  }
+  .sh-now-kicker {
+    letter-spacing: -0.03em;
+  }
+  /* 珍しさの印のぶん広がっても、トリの札を同じ行に置く（長い大トリは次の行） */
+  .show .sh-next {
+    column-gap: 3px;
+  }
+  .show .sh-next .stag {
+    gap: 2px;
+  }
 }
 
 /* ---- show（本番） ---- */
@@ -159,23 +70,38 @@
   margin: 0;
 }
 .sh-rating {
-  display: flex;
-  align-items: baseline;
-  gap: 6px;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  text-align: right;
-}
-.sh-rating-label,
-.sh-target {
-  font-size: var(--fs-min);
+  display: grid;
+  justify-items: end;
   color: var(--ink-weak);
+  font-size: var(--fs-min);
+  line-height: 20px;
+}
+.sh-rating p {
+  height: 21px; /* 左の題と同じ高さ（グラフを狭くしない） */
+  margin: 0;
+  white-space: nowrap;
 }
 .sh-rating-num {
-  font-size: 24px;
-  line-height: 1.1;
   color: var(--accent);
+  font-size: 22px;
   font-variant-numeric: tabular-nums;
+}
+/* 平均と目標（T-736）：いまの視聴率の下に並べ、記号（＜・≧）と色で、届いているかを見せる */
+.sh-avg {
+  padding: 0 5px;
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--ink);
+}
+.sh-avg-num {
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+}
+.under > .sh-avg-num {
+  color: var(--lose);
+}
+.over > .sh-avg-num {
+  color: var(--win);
 }
 
 .sh-now {
@@ -218,14 +144,11 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.sh-now-sub {
-  font-size: var(--fs-min);
-  color: #d9d2c5;
-}
 .sh-next {
   display: flex;
+  flex-wrap: wrap; /* T-605：印を足したぶん、狭い幅ではトリ・大トリの札を次の行に送る */
   align-items: center;
-  gap: 6px;
+  gap: 2px 6px;
   min-width: 0;
   font-size: var(--fs-min);
   color: #d9d2c5;
@@ -236,13 +159,47 @@
   font-variant-numeric: tabular-nums;
 }
 .sh-next-name {
-  min-width: 0;
+  flex: 1 1 0; /* 名前だけで1行を取らない（折るのはトリ・大トリの札。名前は「…」で省く） */
+  min-width: 3em;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* 運のある能力の当たり外れ（次の組の1行と同じ高さ） */
+.sh-now p.sh-luck {
+  color: #ffe08a;
+  font-size: var(--fs-min);
+  font-weight: 700;
+  height: 23px;
+  line-height: 23px;
+}
+.sh-now p.sh-luck.miss {
+  color: #ffb9b0;
+}
+.sh-luck strong {
+  margin-right: 5px;
+}
+.sh-luck-num {
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+}
 .chip.sh-next-tori {
   flex: none;
+}
+/* 次の組の名前の場所を広げる（幅320では、札が次の行に折れて名前に1行ぶんの場所があるので、そのまま） */
+@media (min-width: 340px) {
+  .chip.sh-next-tori {
+    padding-right: 4px;
+    padding-left: 4px;
+  }
+}
+/* 高い画面では名前を切らない（入らなければ、トリ・大トリの札が次の行へ） */
+:where(.h-ge-700) .sh-next {
+  column-gap: 4px;
+}
+:where(.h-ge-700) .sh-next-name {
+  flex: 1 0 auto;
+  max-width: 100%;
 }
 .sh-grade-box {
   flex: none;
@@ -289,6 +246,44 @@
   }
 }
 
+/* 放送の前（T-726）：今年の企画と、番組全体への上乗せの札 */
+.sh-now.is-open {
+  border-left-color: #ffd23f;
+}
+.sh-open-plan {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.sh-now p.sh-open-fx {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px 4px;
+  margin: 2px 0;
+}
+.sh-now.roll-hit {
+  background: linear-gradient(100deg, #7a4a00, #1f2a38 85%);
+  box-shadow: inset 0 0 0 2px #ffd23f;
+}
+.sh-now.roll-miss {
+  background: linear-gradient(100deg, #6b1f1a, #1f2a38 85%);
+}
+.sh-open-roll {
+  color: #ffd23f;
+}
+.roll-miss .sh-open-roll {
+  color: #ffb9b0;
+}
+.sh-open-roll strong {
+  font-size: 22px;
+}
+.sh-now.is-open.enter .sh-now-name,
+.sh-now.is-open.enter .fx-chip {
+  animation: sh-reveal 0.5s ease-out 1 both;
+}
+.sh-now.is-open.enter .fx-chip {
+  animation-delay: 0.25s;
+}
 .sh-chart {
   flex: none;
   display: flex;
@@ -462,8 +457,8 @@
 .sh-row {
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 2px 0 2px 6px;
+  gap: 4px;
+  padding: 2px 0 2px 4px;
   border-bottom: 1px dashed var(--line);
   border-left: 4px solid transparent;
   font-size: var(--fs-label);
@@ -480,8 +475,8 @@
   font-weight: 700;
 }
 .sh-row-time {
-  flex: none;
-  width: 3em;
+  width: 100%;
+  text-align: center;
   color: var(--ink-weak);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -496,8 +491,28 @@
 .sh-row:not(.sung) .sh-row-name {
   color: var(--ink-weak);
 }
-.chip.sh-row-tori {
+/* 左の列はトリ・大トリの札か時刻 */
+.sh-row-left {
   flex: none;
+  display: flex;
+  width: 58px;
+}
+.sh-row-pos {
+  flex: 1 1 auto;
+}
+/* T-605：本番の狭い形の印（顔・ジャンルの印・珍しさ）。印は縮めず、名前のほうを「…」で省く */
+.sh-row .stag,
+.sh-next .stag,
+.sh-now-intro .stag {
+  flex: none;
+}
+.sh-row .stag {
+  font-weight: 400;
+}
+/* 顔（24px）のぶん行が高くなるので、行の上下の余白を詰める（見える行の数を減らしすぎない） */
+.sh-row {
+  padding-top: 1px;
+  padding-bottom: 1px;
 }
 .sh-row-grade {
   flex: none;
@@ -505,6 +520,36 @@
   text-align: right;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
+}
+/* 名前が切れる行（screen-show.js の fitRows）：.lean は詰める、.two は2段 */
+@media (max-width: 339px) {
+  .sh-row {
+    gap: 3px;
+  }
+  .sh-row-left {
+    width: 54px;
+  }
+  .sh-row .sh-row-left > .sh-row-pos {
+    padding: 0;
+  }
+  .sh-row.lean .sh-row-grade {
+    letter-spacing: -0.04em;
+  }
+}
+.sh-row.lean {
+  gap: 3px;
+}
+.sh-row.lean .sh-row-grade {
+  min-width: 0;
+}
+.sh-row.two {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  row-gap: 0;
+}
+.sh-row.two .sh-row-name {
+  flex: 1 0 auto;
+  max-width: 100%;
 }
 .sh-row-grade.none {
   color: var(--ink-weak);
@@ -521,48 +566,55 @@
   font-weight: 700;
 }
 
+/* 番組の札。低い画面で1段目に入らない札は出さない（screen-show.js） */
 .sh-extras {
   list-style: none;
   margin: 0;
   padding: 0;
   display: flex;
+  flex-wrap: wrap;
   gap: 4px;
-  overflow: hidden;
   flex: none;
 }
+.sh-extras li[hidden] {
+  display: none;
+}
 .sh-extras li {
-  flex: 0 1 auto;
-  min-width: 0;
+  flex: none;
+  box-sizing: border-box;
+  max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-.show .actions .sh-fast {
+/* 入りきらない札の数「ほか○件」（番組の札・放送の前の札） */
+.chip.sh-more {
   flex: none;
-  padding: 8px 12px;
+  background: none;
+  box-shadow: inset 0 0 0 1px currentColor;
+  color: var(--ink);
+  font-size: var(--fs-min);
+  font-weight: 700;
+  white-space: nowrap;
+}
+.sh-now .chip.sh-more {
+  color: #ffffff;
 }
 
 /* 高さが小さい端末では、グラフを低くして組の一覧の箱を残す */
-@media (max-height: 600px) {
-  .sh-plot {
-    height: 96px;
-  }
+:where(.h-le-600) .sh-plot {
+  height: 96px;
 }
 
 /* 高さに余裕がある端末では、凡例を1列にして番組の名前を全部見せ、グラフを高くし、番組の顔ぶれを折り返す */
-@media (min-height: 700px) {
-  .sh-legend {
-    grid-template-columns: 1fr;
-  }
-  .sh-plot {
-    height: 160px;
-  }
-  .sh-extras {
-    flex-wrap: wrap;
-  }
+:where(.h-ge-700) .sh-legend {
+  grid-template-columns: 1fr;
+}
+:where(.h-ge-700) .sh-plot {
+  height: 160px;
 }
 
-/* ---- T-407 本番の演出（出来のリール・歌手の紹介・名演・目標の線・急な話の印・勝ち組の発表） ---- */
+/* ---- T-407 本番の演出（出来のリール・歌手の紹介・名演・目標の線・勝ち組の発表） ---- */
 .sh-now {
   position: relative;
   overflow: hidden;
@@ -673,7 +725,7 @@
   }
 }
 
-/* 勝ち組の発表（全員のあと） */
+/* 勝ち組の発表（全員のあと）。最後の組が伝説の名演なら、金の地と光も（T-711） */
 .sh-now.is-done.win-shu {
   border-left-color: #e07a66;
   background: linear-gradient(120deg, #4a2620, #1f2a38 70%);
@@ -684,6 +736,14 @@
 }
 .sh-now.is-done.win-draw {
   border-left-color: #f6d68a;
+}
+.sh-now.is-done.grade-legend {
+  background: linear-gradient(120deg, #3a2a08, #1f2a38 55%, #4a360c);
+}
+.is-done .sh-legend-tag {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  letter-spacing: 0;
 }
 .sh-winner {
   font-size: 22px;
@@ -708,7 +768,7 @@
   animation: sh-reveal 0.6s ease-out 1;
 }
 
-/* グラフ：目標の線（view.target）と急な話の時刻の印（view.show.guestAt） */
+/* グラフ：目標の線（view.target） */
 .sh-goal {
   position: absolute;
   left: 0;
@@ -729,27 +789,6 @@
   color: #a8730a;
   background: rgba(255, 255, 255, 0.85);
   border-radius: 3px;
-}
-.sh-guest {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  width: 0;
-  border-left: 2px dotted #a0569c;
-  pointer-events: none;
-}
-.sh-guest-label {
-  position: absolute;
-  top: 0;
-  left: 2px;
-  padding: 0 3px;
-  font-size: var(--fs-min);
-  line-height: 1.2;
-  font-weight: 700;
-  color: #ffffff;
-  background: #a0569c;
-  border-radius: 3px;
-  white-space: nowrap;
 }
 /* 線が伸びる飾り：いま伸びた範囲を覆い、左から右へ消える（止まった直後だけ。動きを減らす設定では付けない） */
 .sh-grow {

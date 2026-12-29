@@ -36,7 +36,8 @@ function loadStore(storage) {
   return { Dopa, E: Dopa.engine, store: Dopa.ui.store, sandbox };
 }
 
-// エンジン + testapi.js + storage.js + app.js（DOM は最小の作り物）。画面は title の作り物だけ。
+// エンジン + testapi.js + storage.js + app.js + air.js（DOM は最小の作り物）。画面は title の作り物だけ。
+// air.js（T-726）：app.js の ui.act が本番に入るときに ui.yearEffects（air.js）を呼ぶので、一緒に読む。
 // 戻り：{ Dopa, E, ui, store, shown }（shown：ui が show した画面の名前の並び）
 function loadApp(storage) {
   const root = {
@@ -54,7 +55,7 @@ function loadApp(storage) {
   const extra = { document: documentStub, URLSearchParams };
   if (storage && storage.install) storage.install(extra);
   const { sandbox, context } = newContext(extra);
-  runFiles(context, [...engineFiles(), ...['testapi.js', 'storage.js', 'app.js'].map((f) => path.join(UI_DIR, f))]);
+  runFiles(context, [...engineFiles(), ...['testapi.js', 'storage.js', 'app.js', 'air.js'].map((f) => path.join(UI_DIR, f))]);
   const Dopa = sandbox.Dopa;
   const shown = [];
   Dopa.ui.defineScreen('title', { render() { shown.push('title'); } });

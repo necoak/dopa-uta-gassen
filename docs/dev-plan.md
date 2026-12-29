@@ -35,7 +35,7 @@ flowchart TD
 
 | 役 | 実体 | 主な仕事 | 書けるもの |
 | --- | --- | --- | --- |
-| PO | メインセッション | ユーザーとの対話、全エージェントの起動、受け入れ判定、未決事項の決定、コミット、push | `docs/game-design.md`、`docs/mock/`、`docs/dev-plan.md`、`docs/template.md`、`CLAUDE.md`、`README.md`、`.claude/`、`package.json`、`package-lock.json`、`.gitignore`、`template.json`、`tools/cloud-setup.sh`、`tools/init-game.mjs` |
+| PO | メインセッション | ユーザーとの対話、全エージェントの起動、受け入れ判定、未決事項の決定、コミット、push | `docs/game-design.md`、`docs/mock/`、`docs/dev-plan.md`、`docs/template.md`、`CLAUDE.md`、`README.md`、`docs/changelog.md`、`.claude/`、`package.json`、`package-lock.json`、`.gitignore`、`template.json`、`tools/cloud-setup.sh`、`tools/init-game.mjs`、`docs/release-1.0.md` |
 | PM | `.claude/agents/pm.md` | タスク分解、完了条件、割り当て表、エンジンとUIの約束、決定の記録、コミット | `docs/backlog.md`、`docs/decisions.md`、`docs/api.md` |
 | シニアPM | `.claude/agents/senior-pm.md` | PO（とPO経由のPM）が困ったときに、選択肢と推奨を返す | なし（読むだけ） |
 | PMO | `.claude/agents/pmo.md` | コマンドの出力とファイルから状況を集め、次のセッションが読める形にまとめる | `docs/status.md` |
@@ -212,7 +212,7 @@ e2e は、基準画像のない画面を見つけると、その回の画像を�
 4. 規則の形（式そのもの）を変えるときは、POの判断が要る
 5. M5 で最終の値を測り、`docs/game-design.md` の表を実測値に書き直す
 
-1プレイの長さ（スピン数）を決める条件を先に測ります。長さが決まらないと、ほかの数値が動くたびに揺れます。
+1年の長さ（秒とタップ数）を決める条件を先に測ります。長さが決まらないと、ほかの数値が動くたびに揺れます。
 
 ## 6. 相談、差し戻し、止めどころ
 
@@ -292,7 +292,7 @@ GitHub 以外の通信をしない決まりは、ネットワークの設定だ�
 | 1枚のHTMLを複数人で書くと衝突する | ソースはファイルを分け、持ち場を分けて、ビルドで1枚にまとめる |
 | 見た目を確かめられない | e2e の基準画像と自己テスト。更新した基準画像はテストエージェントと qa が見る。手ざわりはユーザーの実機確認に回す |
 | 見た目が知らないうちに変わる | 全画面・全見本を許容0画素で比べる。意図した画面以外の基準画像は更新しない |
-| 企画書の数値がすべて仮で、調整が終わらない | 不変条件で判定し、調整の回数に上限を設ける。1プレイの長さを先に合わせる |
+| 企画書の数値がすべて仮で、調整が終わらない | 不変条件で判定し、調整の回数に上限を設ける。1年の長さを先に合わせる |
 | 長時間の作業で文脈が失われる | 決定と進み具合を共有の記録ファイルに書く。PMO が `docs/status.md` を「次のセッションが最初に読むもの」として書く |
 | コンテナの作り直しでサブエージェントと未 push の変更が消える | 1回の起動を1タスクに切る。合格したらすぐコミットして push する。途中の退避のコミット（3節） |
 | PM が実行部隊を起動できない | PO がすべて起動する形を正にした（3節、S-02） |

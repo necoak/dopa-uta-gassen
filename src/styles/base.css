@@ -26,6 +26,16 @@
 
   /* 1画面の幅（企画書「画面構成・UI」：基準360〜430px、320pxでも崩さない） */
   --app-max: 430px;
+
+  /* 画面の高さ：見えている高さから、端末の上下の帯（safe area）を引いた分。#app が帯の分を余白に足すので、画面は必ずこれを使う
+     （100vh・100dvh をじかに使うと、帯の分だけ下のボタンが外へ出る。D-136）。
+     高さで形を変えるときは @media の高さでなく html のクラス（.h-le-600 など。src/ui/app.js の ui.fitView）で：@media は帯を引かない */
+  --view-h: calc(100vh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+}
+@supports (height: 100dvh) {
+  :root {
+    --view-h: calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+  }
 }
 
 * { box-sizing: border-box; }
@@ -50,8 +60,9 @@ body {
   max-width: var(--app-max);
   margin: 0 auto;
   min-height: 100vh;
+  min-height: 100dvh;
   background: var(--canvas);
-  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
 }
 
 .noscript {
@@ -59,11 +70,12 @@ body {
   font-size: var(--fs-body);
 }
 
-/* 動きを減らす設定では演出を短くする（品質ゲートの「画面」で見る） */
+/* 動きを減らす設定では演出を短くする（品質ゲートの「画面」で見る）。transition は長さを縮めるのではなく、なくす：長さがあると、
+   transition を書いていない要素でも（初期値が all なので）一瞬の transition が起き、WebKit では描いた直後に測った幅が1コマ古くなる（回440-2） */
 @media (prefers-reduced-motion: reduce) {
   * {
     animation-duration: 0.001ms !important;
     animation-iteration-count: 1 !important;
-    transition-duration: 0.001ms !important;
+    transition: none !important;
   }
 }

@@ -57,6 +57,22 @@ test('dist に viewport の指定がある（スマホの縦画面）', () => {
   assert.match(html, /<meta[^>]+name=["']viewport["'][^>]*width=device-width/i);
 });
 
+test('<head> に config.js の版の目印（dopa-version）がちょうど1つある（G-09）', () => {
+  build();
+  require('../../src/engine/config.js');
+  const { version } = globalThis.Dopa.config;
+  for (const file of [DIST, DIST_TEST]) {
+    const html = fs.readFileSync(file, 'utf8');
+    const head = html.slice(html.indexOf('<head>'), html.indexOf('</head>'));
+    const tags = head.match(/<meta name="dopa-version"[^>]*>/g) || [];
+    assert.deepStrictEqual(tags, [`<meta name="dopa-version" content="${version}">`], path.basename(file));
+    assert.ok(!html.includes('@@DOPA_VERSION@@'), `${path.basename(file)} に版の目印の置き場所が残っている`);
+  }
+  // 手で書かない：テンプレートには置き場所だけがある
+  const template = fs.readFileSync(path.join(ROOT, 'src', 'index.html'), 'utf8');
+  assert.ok(!template.includes('dopa-version'), 'src/index.html に版が手で書いてある');
+});
+
 test('engine と ui は order.json の順に埋め込まれる', () => {
   build();
   const order = [

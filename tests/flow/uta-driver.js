@@ -1,10 +1,11 @@
 'use strict';
 // ドパ歌の通しテストの道具（持ち主：qa。T-111）。テストではない（名前が `.test.js` で終わらないので、`tests/index.js` は読まない）。
-// uta-play.test.js と uta-spec.test.js と uta-words.test.js が使う。
+// tests/flow の通しテストが使う。
 //
-// - エンジンは Dopa.engine（M1 のあいだは仮の名前空間（uta）だった。T-201 で Dopa.engine に入れ替わり、T-202 で読み替えた）
+// - エンジンは Dopa.engine
 // - 乱数はテスト側のシード付き（mulberry32）。エンジンの乱数には触らない
-// - 操作は actions(state) から選ぶ（エンジンの中身は見ない）。画面の phase の名前と操作の type の名前は docs/api.md 4節・5節
+// - 操作は actions(state) から選ぶ（エンジンの中身は見ない）。**phase の名前は持たない**（T-804）：actions の先頭がいつも「先へ進む操作」
+//   （docs/api.md 5節・13.2）なので、先頭を選びやすくして歩く。抽選の phase が増えても（T-806）直さずに歩ける
 
 const { loadEngine } = require('../helpers/engine.js');
 
@@ -26,26 +27,24 @@ function mulberry32(seed) {
   };
 }
 
-// 先へ進める操作（選び直しを続けて終わらないのを避けるため、重みを大きくする）。
-// ほかの操作（選ぶ操作・打診・削り方・入れ替え）は重み 1。retire は取り返せない選択なので、先へ進む操作より小さい重み
-const FORWARD = ['advance', 'spinBudget', 'proceed', 'nextYear', 'toEnding', 'finish', 'perform'];
+// 重み：actions の先頭（いつも先へ進む操作。docs/api.md 13.2）は大きくする（選び直し・引き直しを続けて終わらないのを避ける）。
+// retire は取り返せない選択なので、先へ進む操作より小さい重み。ほかの操作は 1
 const DEFAULT_WEIGHTS = { forward: 10, retire: 3, other: 1 };
 
-function weightOf(action, weights) {
-  if (FORWARD.includes(action.type)) return weights.forward;
+function weightOf(action, weights, index) {
   if (action.type === 'retire') return weights.retire;
-  return weights.other;
+  return index === 0 ? weights.forward : weights.other;
 }
 
 // actions から重み付きで1つ選ぶ（rnd は 0以上1未満を返す関数）
 function pickAction(actions, rnd, weights) {
   const w = weights || DEFAULT_WEIGHTS;
   let total = 0;
-  for (const a of actions) total += weightOf(a, w);
+  for (let i = 0; i < actions.length; i += 1) total += weightOf(actions[i], w, i);
   let x = rnd() * total;
-  for (const a of actions) {
-    x -= weightOf(a, w);
-    if (x < 0) return a;
+  for (let i = 0; i < actions.length; i += 1) {
+    x -= weightOf(actions[i], w, i);
+    if (x < 0) return actions[i];
   }
   return actions[actions.length - 1];
 }
@@ -63,19 +62,26 @@ function viewDay(view) {
   return dayIndexOf(view.date.month, view.date.dayOfMonth);
 }
 
-// 予定のイベントの phase（企画書2節「1年の流れ」の順。docs/api.md 3節）。
-// 11個（D-041：T-153 で春・夏・秋の育成スピンが入った。3つとも phase は `train`＝eventOpened.key が `train`。
-// 企画書2節の表の並び：予算会議 4月上旬 → 企画会議 5月 → 春の育成スピン 5月下旬 → スポンサー営業 6月 → 夏の育成スピン 8月 → 歌手の打診 9月 → 秋の育成スピン 10月上旬 → 演出の発注 10月 → 出場歌手の発表 → 曲順の発表 → 本番）
-const SCHEDULED = ['budget', 'plan', 'train', 'sponsor', 'train', 'offer', 'train', 'stage', 'announce', 'order', 'show'];
-
 // 1回の遊びを、フックを呼びながら ending の終わり（finish のあと）まで進める。
-// 1回の遊びの歩数の上限（T-118・H-016 (1)）。詰まる種類の壊れ方（ケチ進行で proceed が出続ける、進める操作が出ない、など）で
+// 1回の遊びの歩数の上限（T-118・H-016 (1)）。詰まる種類の壊れ方（proceed が出続ける、進める操作が出ない、など）で
 // ゲートが数分止まらず、数秒で落ちるようにするための値。上限に当たったら例外を投げる。
-//   通常の1回：平均約 220 歩、実測の最長 555 歩（uta-spec の 220 回、uta-play の 1000 回）→ 3000（平均の約 14 倍、最長の約 5 倍）
-//   長く続ける回（目標を低くして 9〜12 年）：平均 1000〜1500 歩、実測の最長 2175 歩 → 8000（最長の約 3.7 倍）
+//   実測の最長（旧の流れ。いまの流れは1年の歩数がこれより少ない）：通常の1回 555 歩 → 3000、長く続ける回 2175 歩 → 8000
 // 通常の回で上限に近づいたら、詰まりではなくエンジンの回の長さが変わったということなので、値を見直す（緩める前に原因を見る）
 const STEP_CAP = 3000;
 const STEP_CAP_LONG = 8000;
+
+// actions の先頭を押し続けて、stop(state) が真になるまで進める（phase の名前を持たない歩き方）。cap 歩で着かなければ例外
+function press(E, state, stop, cap) {
+  const limit = cap || STEP_CAP;
+  let s = state;
+  for (let n = 0; !stop(s); n += 1) {
+    const a = E.actions(s)[0];
+    if (!a) throw new Error(`操作がなくなった（phase ${s.phase}）`);
+    if (n >= limit) throw new Error(`${limit} 歩で着かない（phase ${s.phase}）`);
+    s = E.apply(s, a).state;
+  }
+  return s;
+}
 
 // opts: { seed, rnd, weights, maxSteps, yearCap（これを超えたら retire の重みを大きくする）, onStep(ctx), onState(state, ctx) }
 // onStep は apply の前（before: state, view は読んだときだけ）と後（after: result）で呼ぶ
@@ -124,4 +130,4 @@ function collectStrings(value, out) {
 // vm の中で作られた値を、このテストの世界の素の値に写す（deepStrictEqual のため）
 const plain = (v) => JSON.parse(JSON.stringify(v));
 
-module.exports = { STEP_CAP, STEP_CAP_LONG, load, mulberry32, pickAction, DEFAULT_WEIGHTS, FORWARD, SCHEDULED, MONTH_DAYS, dayIndexOf, rankLetter, viewDay, playOne, collectStrings, plain };
+module.exports = { STEP_CAP, STEP_CAP_LONG, load, mulberry32, pickAction, DEFAULT_WEIGHTS, MONTH_DAYS, dayIndexOf, rankLetter, viewDay, press, playOne, collectStrings, plain };

@@ -1,12 +1,11 @@
 // エンジンの任意の残り（M5。T-502）のテスト。docs/api.md 7節「view の書き足し（M5。T-502）」の (o1)(o2)・
 // 8.1節「choices の形の検査（M5。T-502）」、docs/backlog.md「T-502 の完了条件」の 1〜3・5。
 // (o1) view.show.winner・winnerLabel：最後の組が歌い終えたあとは showEnded.winner・result.winner・result.winnerLabel と同じ。途中は両方 null。
-//      12組・11組の年 × 朱組の勝ち・銀組の勝ち・引き分け（シードはこのファイルの WINNER_SEEDS に固定。探し方は頭の注）
-// (o2) view.budgetMeeting.leftAfter：回したあとは、そのまま proceed したあとの budget.left と同じ（seed 1〜50 の全部の年。1年目と
-//      前の年の罰の行がある年を含む）。回す前は null
-// (o3) resume：choices の形が違う run は null（sponsors がない・数・数の配列、theme が数 など）。正しい形の choices（年の途中の本物の
+//      出場者がそろった年（perTeam × 2 組）・1組少ない年 × 朱組の勝ち・銀組の勝ち・引き分け（シードはこのファイルの WINNER_SEEDS に固定。探し方は頭の注）
+// (o2) view.budgetMeeting.leftAfter：予算会議の仕組みごと T-802b で消した
+// (o3) resume：choices の形が違う run は null（theme が数・配列、host がない など）。正しい形の choices（年の途中の本物の
 //      choices を入れたもの、遊んで作られる年の始めの run）は通る
-// (c6) C6：足した項目について、view を何度呼んでも state とそのあとの apply の結果が変わらない。state の形は変えない（v は 1）
+// (c6) C6：足した項目について、view を何度呼んでも state とそのあとの apply の結果が変わらない。state の形は変えない
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -14,6 +13,8 @@ import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 const { loadEngine } = require('../helpers/engine.js');
+const { drawn } = require('../helpers/choices.js');
+const { playYears } = require('../helpers/play-years.js');
 
 const Dopa = loadEngine();
 const U = Dopa.engine;
@@ -22,47 +23,28 @@ const config = Dopa.config;
 const plain = (v) => JSON.parse(JSON.stringify(v));
 const json = (v) => JSON.stringify(v);
 
-// 確率を書き換えた別のエンジン（このテストの中だけ。本物の config は変えない）
-function engineWith(patch) {
-  const D = loadEngine();
-  patch(D.config);
-  return D;
-}
-function noNews(c) {
-  c.news.boom.prob = 0;
-  c.news.scandal.prob = 0;
-}
-function noTrouble(c) {
-  c.trouble.light.prob = 0;
-  c.trouble.heavy.dayCap = 0;
-}
-// 重いトラブル（降板）が毎日必ず起きる（1年に1回まで）。軽いトラブルは止める
-function heavy1(c) {
-  c.trouble.light.prob = 0;
-  Object.assign(c.trouble.heavy, { base: 1, min: 1, max: 1, dayCap: 1, maxPerYear: 1 });
-}
-
 // ---------------------------------------------------------------------------
 // (o1) view.show.winner・winnerLabel
 // ---------------------------------------------------------------------------
 
-// 方針：降板は詰める（11組にする）、ほかは actions の先頭
-function policy(acts) {
-  return acts.find((a) => a.type === 'shrink') || acts[0];
-}
-
-// 足場のシード（T-502 で探して固定した。上の2つのエンジンで seed 1〜400 の1年目を policy で遊び、本番の勝ち組ごとに若いシードを選んだ。
-// 12組：朱組 203・銀組 177・引き分け 20 シード。11組：朱組 261・銀組 114・引き分け 25 シード）
+// 足場のシード（T-502 で探して固定した。軽いトラブルを止めたエンジンで seed 1〜400 の1年目を遊び、本番の勝ち組ごとにいちばん若いシードを選ぶ。
+// 乱数の順や数値が変わるたびに、同じ探し方で探し直してきた）。T-806（8組は歌手ガチャで決まる）で探し直した：
+// 8組：朱組 183・銀組 181・引き分け 36 シード。7組（降板の代わりに、出場者の先頭の1組を外した state）：朱組 93・銀組 281・引き分け 26 シード。
+// T-817（D-130 の珍しさの印の直し。ルーレットの幅が変わり、出る企画が少し変わる）で同じ探し方で探し直した：8組の引き分けだけ seed 2 → 6 に変わった（朱組 185・銀組 181・引き分け 34 シード。7組は変わらず）
+const FULL = config.cast.perTeam * 2;
 const WINNER_SEEDS = {
-  12: { shu: 3, gin: 1, draw: 2 },
-  11: { shu: 1, gin: 2, draw: 13 },
+  [FULL]: { shu: 4, gin: 1, draw: 6 },
+  [FULL - 1]: { shu: 9, gin: 1, draw: 10 },
 };
 
 // 1年目を本番の前まで進め、本番の1組ごとに view.show の winner・winnerLabel を見て、最後の組のあと showEnded と result と比べる
-function checkWinner(D, seed, label) {
+function checkWinner(D, seed, less, label) {
   const E = D.engine;
   let s = E.create({ seed });
-  for (let i = 0; i < 20000 && s.phase !== 'show' && s.year === 1; i += 1) s = E.apply(s, policy(E.actions(s))).state;
+  while (!drawn(s)) s = E.apply(s, E.actions(s)[0]).state;
+  s = plain(s);
+  s.cast = s.cast.slice(less);
+  for (let i = 0; i < 20000 && s.phase !== 'show' && s.year === 1; i += 1) s = E.apply(s, E.actions(s)[0]).state;
   assert.equal(s.phase, 'show', label);
   const n = s.order.length;
   let ended = null;
@@ -93,15 +75,13 @@ function checkWinner(D, seed, label) {
   return { n, winner: vs.winner };
 }
 
-test('(o1) show.winner・winnerLabel：12組・11組の年、朱組の勝ち・銀組の勝ち・引き分けのそれぞれで、歌い終えたあとは showEnded・result と同じ、途中は null', () => {
-  const engines = {
-    12: engineWith((c) => (noNews(c), noTrouble(c))),
-    11: engineWith((c) => (noNews(c), heavy1(c))),
-  };
-  for (const [count, D] of Object.entries(engines)) {
+test('(o1) show.winner・winnerLabel：出場者がそろった年（perTeam × 2 組。T-602 から8組、前は12組）・1組少ない年、朱組の勝ち・銀組の勝ち・引き分けのそれぞれで、歌い終えたあとは showEnded・result と同じ、途中は null', () => {
+  const D = loadEngine();
+  D.config.trouble.light.prob = 0;
+  for (const count of Object.keys(WINNER_SEEDS)) {
     for (const [winner, seed] of Object.entries(WINNER_SEEDS[count])) {
       const label = `${count}組・${winner}・seed ${seed}`;
-      const r = checkWinner(D, seed, label);
+      const r = checkWinner(D, seed, FULL - count, label);
       assert.equal(r.n, Number(count), `足場：${label} の組の数`);
       assert.equal(r.winner, winner, `足場：${label} の勝ち組`);
     }
@@ -132,107 +112,39 @@ test('(o1) 本物の config でも、本番の view.show.winner は歌い終え�
         ended += 1;
         last = null;
       }
-      s = U.apply(s, Dopa.sim.decide(s, seed % 2 ? 'balanced' : 'popular')).state;
+      s = U.apply(s, U.actions(s)[0]).state;
     }
   }
   assert.ok(ended >= 15, `足場：歌い終えた本番が少ない（${ended}）`);
 });
 
 // ---------------------------------------------------------------------------
-// (o2) view.budgetMeeting.leftAfter
-// ---------------------------------------------------------------------------
-
-test('(o2) budgetMeeting.leftAfter：回す前は null、回したあとはそのまま proceed したあとの budget.left と同じ（seed 1〜50 の全部の年。1年目と罰の行がある年を含む）', () => {
-  let spun = 0;
-  let before = 0;
-  let firstYear = 0;
-  let penalty = 0;
-  for (let seed = 1; seed <= 50; seed += 1) {
-    const pol = seed % 2 ? 'balanced' : 'popular';
-    let s = U.create({ seed });
-    for (let i = 0; i < 60000 && !s.finished; i += 1) {
-      if (s.phase === 'budget') {
-        const bm = U.view(s).budgetMeeting;
-        assert.equal(Object.keys(bm)[Object.keys(bm).length - 1], 'leftAfter', 'leftAfter は budgetMeeting の最後のキー');
-        if (!s.meeting.spun) {
-          assert.equal(bm.spun, false);
-          assert.equal(bm.leftAfter, null, `seed ${seed} ${s.year}年目 回す前`);
-          before += 1;
-        } else {
-          const after = U.apply(s, { type: 'proceed' });
-          const left = U.view(after.state).budget.left;
-          assert.equal(bm.leftAfter, left, `seed ${seed} ${s.year}年目`);
-          assert.equal(bm.leftAfter, Dopa.money.left(after.state.money), `seed ${seed} ${s.year}年目`);
-          assert.equal(bm.leftAfter, Dopa.money.round(bm.leftAfter), `seed ${seed} 丸め`);
-          spun += 1;
-          if (s.year === 1) firstYear += 1;
-          if (Dopa.money.round(s.budgetPenalty || 0) > 0) {
-            penalty += 1;
-            assert.ok(after.state.money.adjust.some((x) => x.key === 'penalty'), `足場：seed ${seed} ${s.year}年目 罰の行がない`);
-            assert.ok(bm.leftAfter < bm.amount, `seed ${seed} ${s.year}年目 罰の行が引かれていない`);
-          }
-        }
-      } else {
-        const bm = U.view(s).budgetMeeting;
-        assert.equal(bm, null, `seed ${seed} ${s.phase}`);
-      }
-      s = U.apply(s, Dopa.sim.decide(s, pol)).state;
-    }
-  }
-  assert.equal(firstYear, 50, '足場：1年目の予算会議');
-  assert.equal(before, spun, '足場：回す前と回したあとを同じ数だけ見る');
-  assert.ok(penalty >= 10, `足場：罰の行がある年が少ない（${penalty}）`);
-});
-
-test('(o2) budgetMeeting.leftAfter：罰の額を組み立てた state でも、proceed したあとの budget.left と同じ（額 − 罰。罰が額を超えると負）', () => {
-  let s = U.create({ seed: 4 });
-  for (let i = 0; i < 1000 && s.phase !== 'budget'; i += 1) s = U.apply(s, { type: 'advance' }).state;
-  assert.equal(s.phase, 'budget');
-  s = U.apply(s, { type: 'spinBudget' }).state;
-  const amount = s.meeting.amount;
-  for (const p of [0, 0.5, 1.23, amount, amount + 2]) {
-    const x = plain(s);
-    x.budgetPenalty = p;
-    const bm = U.view(x).budgetMeeting;
-    const after = U.apply(x, { type: 'proceed' }).state;
-    assert.equal(bm.leftAfter, U.view(after).budget.left, `罰 ${p}`);
-    assert.equal(bm.leftAfter, Dopa.money.round(amount - Dopa.money.round(p)), `罰 ${p}`);
-  }
-});
-
-// ---------------------------------------------------------------------------
 // (o3) resume の choices の形の検査
 // ---------------------------------------------------------------------------
 
-// 年の始めの run（seed 7 の balanced の1年目と2年目の始め）
-function yearStarts(seed, pol, count) {
+// 年の始めの run（seed 7 の1年目と2年目の始め）
+function yearStarts(seed, count) {
   const out = [];
   let s = U.create({ seed });
   out.push(s);
   for (let i = 0; i < 60000 && !s.finished && out.length < count; i += 1) {
-    s = U.apply(s, Dopa.sim.decide(s, pol)).state;
+    s = U.apply(s, U.actions(s)[0]).state;
     if (s.phase === 'year' && s.day === 0) out.push(s);
   }
   return out;
 }
-const STARTS = yearStarts(7, 'balanced', 2);
+const STARTS = yearStarts(7, 2);
 
 const CHOICES_BAD = [
-  ['choices.sponsors がない', (c) => delete c.sponsors],
-  ['choices.sponsors が数', (c) => (c.sponsors = 0)],
-  ['choices.sponsors が数の配列', (c) => (c.sponsors = [1, 2])],
-  ['choices.sponsors が null', (c) => (c.sponsors = null)],
-  ['choices.sponsors が文字列', (c) => (c.sponsors = 'sp1')],
-  ['choices.sponsors の中に null', (c) => (c.sponsors = [null])],
-  ['choices.stage がない', (c) => delete c.stage],
-  ['choices.stage が数の配列', (c) => (c.stage = [1])],
-  ['choices.stage がオブジェクト', (c) => (c.stage = {})],
   ['choices.theme が数', (c) => (c.theme = 1)],
   ['choices.theme がない', (c) => delete c.theme],
   ['choices.theme が配列', (c) => (c.theme = [])],
+  ['choices.theme が真偽', (c) => (c.theme = true)],
   ['choices.host が数', (c) => (c.host = 2)],
   ['choices.host が真偽', (c) => (c.host = false)],
+  ['choices.host がオブジェクト', (c) => (c.host = {})],
   ['choices.host がない', (c) => delete c.host],
+  ['choices の中がどちらも空の配列', (c) => Object.assign(c, { theme: [], host: [] })],
   ['choices が {}', (c) => Object.keys(c).forEach((k) => delete c[k])],
 ];
 
@@ -252,43 +164,33 @@ for (const [label, edit] of CHOICES_BAD) {
   });
 }
 
-test('(o3) resume：choices が正しい形なら、空でなくても読める（年の途中の本物の choices、余分なキー）', () => {
-  // 足場：本番の前（企画会議・スポンサー・演出が決まったあと）の本物の choices を、いくつかのシードから集める
-  const grafts = [];
-  for (let seed = 1; seed <= 12; seed += 1) {
-    let s = U.create({ seed });
-    for (let i = 0; i < 20000 && s.phase !== 'show' && s.year === 1; i += 1) s = U.apply(s, Dopa.sim.decide(s, seed % 2 ? 'balanced' : 'popular')).state;
-    assert.equal(s.phase, 'show', `足場：seed ${seed}`);
-    grafts.push(plain(s.choices));
-  }
-  assert.ok(grafts.every((c) => typeof c.theme === 'string' && typeof c.host === 'string'), '足場：テーマと司会が決まっていない');
-  assert.ok(grafts.some((c) => c.sponsors.length > 0), '足場：スポンサーのある年がない');
-  assert.ok(grafts.some((c) => c.stage.length > 0), '足場：演出のある年がない');
-  grafts.push(Object.assign(plain(grafts[0]), { extra: [1] })); // 余分なキーは読める（ほかの入れ子と同じ）
+test('(o3) resume：年の始めの choices は、どれもまだ決まっていない（null）形だけを読む。1つでも決まっていれば null。余分なキーは読める', () => {
+  const NONE = { theme: null, sponsor: null, host: null, stage: null };
+  const { plan: P, gacha: G } = config;
+  const picked = { theme: P.themes[0].id, sponsor: G.sponsors[0].id, host: P.hosts[0].id, stage: [G.stages[0].id, G.stages[1].id] };
   for (const s of STARTS) {
-    for (const c of grafts) {
-      const run = plain(S.toRun(s));
-      run.choices = plain(c);
+    const read = (choices) => {
+      const run = Object.assign(plain(S.toRun(s)), { choices });
       const state = S.resume(run);
-      assert.ok(state, json(c) + '：正しい形なのに null');
-      assert.equal(json(state), json(run));
-    }
+      if (state) assert.equal(json(state), json(run));
+      return !!state;
+    };
+    assert.ok(read(NONE));
+    assert.ok(read({ ...NONE, extra: [1] }));
+    for (const k of Object.keys(NONE)) assert.equal(read({ ...NONE, [k]: picked[k] }), false, k); // 抽選は年の中で決まる（T-806。docs/api.md 13.4）
   }
 });
 
-test('(o3) resume：遊んで作られる年の始めの run は、どのシード・年・policy でも choices の検査を通って同じ state に戻る（seed 31〜60）', () => {
+test('(o3) resume：遊んで作られる年の始めの run は、どのシード・年でも choices の検査を通って同じ state に戻る（seed 31〜60）', () => {
   let checked = 0;
   for (let seed = 31; seed <= 60; seed += 1) {
-    const pol = seed % 2 ? 'popular' : 'balanced';
-    let s = U.create({ seed });
-    for (let i = 0; i < 60000 && !s.finished; i += 1) {
-      if (s.phase === 'year' && s.day === 0) {
-        assert.deepEqual(plain(s.choices), { theme: null, host: null, sponsors: [], stage: [] }, `seed ${seed} ${s.year}年目`);
-        assert.equal(json(S.resume(JSON.parse(json(S.toRun(s))))), json(s), `seed ${seed} ${s.year}年目`);
-        checked += 1;
-      }
-      s = U.apply(s, Dopa.sim.decide(s, pol)).state;
-    }
+    const look = (s) => {
+      if (s.phase !== 'year' || s.day !== 0) return;
+      assert.deepEqual(plain(s.choices), { theme: null, sponsor: null, host: null, stage: null }, `seed ${seed} ${s.year}年目`);
+      assert.equal(json(S.resume(JSON.parse(json(S.toRun(s))))), json(s), `seed ${seed} ${s.year}年目`);
+      checked += 1;
+    };
+    playYears(U, seed, 4, { onStep: look }); // 更迭の年も続けて見る（play-years.js）
   }
   assert.ok(checked >= 90, `確かめた年の始めが少ない（${checked}）`);
 });
@@ -297,24 +199,20 @@ test('(o3) resume：遊んで作られる年の始めの run は、どのシー�
 // (c6) C6
 // ---------------------------------------------------------------------------
 
-test('(c6) C6：view（show.winner・winnerLabel・budgetMeeting.leftAfter）を何度呼んでも、state とそのあとの apply の結果が変わらない。state の形は変えない', () => {
+test('(c6) C6：view（show.winner・winnerLabel）を何度呼んでも、state とそのあとの apply の結果が変わらない。state の形は変えない', () => {
   for (const seed of [2, 5]) {
     let s = U.create({ seed });
-    const seen = { budget: 0, done: 0 };
+    let done = 0;
     for (let i = 0; i < 40000 && s.year <= 2 && !s.finished; i += 1) {
-      const a = Dopa.sim.decide(s, 'balanced');
+      const a = U.actions(s)[0];
       const plainNext = json(U.apply(s, a));
       const before = json(s);
       for (let k = 0; k < 3; k += 1) {
         const v = U.view(s);
-        if (v.budgetMeeting) {
-          void v.budgetMeeting.leftAfter;
-          if (v.budgetMeeting.spun) seen.budget += 1;
-        }
         if (v.show) {
           void v.show.winner;
           void v.show.winnerLabel;
-          if (v.show.done) seen.done += 1;
+          if (v.show.done) done += 1;
         }
       }
       assert.equal(json(s), before, `seed ${seed} ${s.phase}`);
@@ -322,26 +220,23 @@ test('(c6) C6：view（show.winner・winnerLabel・budgetMeeting.leftAfter）を
       assert.equal(json(r), plainNext, `seed ${seed} ${s.phase}`);
       s = r.state;
     }
-    assert.ok(seen.budget > 0 && seen.done > 0, `足場：seed ${seed} で回したあとの予算会議か歌い終えた本番を見ていない`);
+    assert.ok(done > 0, `足場：seed ${seed} で歌い終えた本番を見ていない`);
   }
-  // state の形：v は 1 のまま、create のキーは変わらない（RUN_SHAPE は save.test.mjs が見る）
+  // state の形：v は保存の版、create のキーは変わらない（RUN_SHAPE は save.test.mjs が見る）
   const s0 = U.create({ seed: 1 });
-  assert.equal(s0.v, 1);
-  assert.equal(config.storage.stateVersion, 1);
+  assert.equal(s0.v, config.storage.stateVersion);
   assert.equal(s0.show, null);
 });
 
 test('(c6) view の勝ち組は state.show.ended から出す：ended を書き換えた state の view はそれに従う（式を2か所に持たない）', () => {
-  const D = engineWith((c) => (noNews(c), noTrouble(c)));
-  const E = D.engine;
-  let s = E.create({ seed: 3 });
-  for (let i = 0; i < 20000 && !(s.phase === 'show' && s.show.ended); i += 1) s = E.apply(s, policy(E.actions(s))).state;
+  let s = U.create({ seed: 3 });
+  for (let i = 0; i < 20000 && !(s.phase === 'show' && s.show.ended); i += 1) s = U.apply(s, U.actions(s)[0]).state;
   assert.ok(s.show.ended);
   for (const w of ['shu', 'gin', 'draw']) {
     const x = plain(s);
     x.show.ended.winner = w;
-    const vs = E.view(x).show;
+    const vs = U.view(x).show;
     assert.equal(vs.winner, w);
-    assert.equal(vs.winnerLabel, D.config.feedTexts.winners[w]);
+    assert.equal(vs.winnerLabel, config.feedTexts.winners[w]);
   }
 });

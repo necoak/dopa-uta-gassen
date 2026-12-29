@@ -10,29 +10,27 @@
 //   farewells     = [{ id, name, year }]  引退した歌手（year は最後に顔ぶれにいた年）。名前をデビューの歌手に使い回さないために残す
 //
 // 決まり（数値は config.growth の頭の注。どれも仮）：
-//   (1) 出場回数：今年の本番で歌った歌手（state.show.results。降板した歌手は歌っていないので数えない）の出場回数を 1 足す。
+//   (1) 出場回数：今年の本番で歌った歌手（state.show.results）の出場回数を 1 足す。
 //       格は出場回数から決まる（singers.tierOf）ので、境目（config.tiers の minAppearances）を越えた歌手はここで格が変わる
-//   (2) 数値の動き：顔ぶれの並びの順に、人気・歌唱力・話題性を目安へ戻し（＋ぶれ）、安定度を目安へ戻し、
-//       ギャラの相場を、動いたあとの人気・話題性と (1) のあとの格と、生まれのときの個人差（feeJitter）から決め直す
-//       （singers.feeAt。毎年の乱数で引き直さない。T-152・D-043。docs/api.md 4節「ギャラの相場が毎年動く決まり」）。
-//       年の途中（勢い・人気の上下、週刊誌の報道）では相場を動かさないので、相場が動くのはここと生まれのときだけ
-//   (3) 引退：ほのめかしが立っていた歌手が引退する（followThrough。1 なら乱数を引かない）。その歌手の相性も消える
+//   (2) 数値の動き：顔ぶれの並びの順に、人気・歌唱力・話題性を目安へ戻し（＋ぶれ）、安定度を目安へ戻す
+//   (3) 引退：ほのめかしが立っていた歌手が引退する（followThrough。1 なら乱数を引かない）。その歌手の相性も消える。
 //   (4) 相性の入れかわり：残った相性を1つずつ fade の確率で消す
-//   (5) デビュー：人数を引き、顔ぶれの人数の幅に収める。1人ずつ ジャンル → 歌手の数値（singers.createSinger。出場回数 0）→ 名前
+//   (5) デビュー：人数を引き、顔ぶれの人数の幅に収める。1人ずつ ジャンル → 歌手の数値（singers.createSinger。出場回数 0）→ 名前。
+//       全員の名前のあとに特殊能力（T-805。使えるのは、出場して R になってから）。名前は顔ぶれ・引退した歌手・名物歌手（config.singer.stars）の名前と重ならない
 //   (6) 相性を足す：仲よし・不仲の数が config.singer.relations に足りない分を singers.makeRelations で足す
-//   (7) 次の年のほのめかし：(5) でデビューした歌手を除いて、顔ぶれの並びの順に確率で立てる（maxPerYear 人まで）
+//   (7) 次の年のほのめかし：(5) でデビューした歌手を除いて、顔ぶれの並びの順に確率で立てる（maxPerYear 人まで）。
+//       引退すると、その珍しさの残りが farewell.keep を割る歌手には立てない（T-805。珍しい歌手がいなくなって、ガチャが引けなくなるのを防ぐ）
 //
 // 乱数を引く順（変えると、2年目からの結果が全部変わる。docs/api.md 1節）：
 //   (2) 歌手ごとに between（人気のぶれ）→ between（歌唱力のぶれ）→ between（話題性のぶれ）→ next（使わない。下の注）
-//       T-152（D-043）から、ギャラの相場は乱数を引かずに決め直す。ただし T-151 まで引いていた float（ギャラの spread）の
-//       1つぶんは、引いて使わない（dev-engine の案（api.md 4節）：2年目からのほかの乱数を T-151 と同じにして、I1〜I7 の動きをギャラの決め方
-//       だけのせいと読めるようにする）。float(a, b) も next() を1回だけ呼ぶので、引く数と順は T-151 と同じ
+//       使わない1つは、もう無い仕組みが引いていた分。2年目からのほかの乱数（デビューの歌手など）がずれないように、引く数だけを残してある
 //   (3) ほのめかしの立っていた歌手ごとに chance(followThrough)（1 以上なら引かない）
 //   (4) 相性ごとに chance(fade)（0 以下なら引かない）
 //   (5) between（人数）→ 1人以上なら int(SEED_SPACE)（名前の流れの種）→ 1人ごとに weighted（ジャンル）→ createSinger の順（singers.js）。
-//       名前は別の流れ（種から作る）で引くので、名前の部品を足し引きしても数値は変わらない
+//       名前は別の流れ（種から作る）で引くので、名前の部品を足し引きしても数値は変わらない。
+//       名前の流れでは、1人ごとに名前（drawName）→ 全員の名前のあとに、デビューの順に特殊能力（drawAbility。1回）
 //   (6) singers.makeRelations の順
-//   (7) デビューした歌手を除く歌手ごとに chance（ほのめかし）。maxPerYear 人に届いたあとも、残りの歌手のぶん引く（引く回数を人数だけで決める）
+//   (7) デビューした歌手を除く歌手ごとに chance（ほのめかし）。maxPerYear 人に届いたあとも、keep で立てない歌手も、同じだけ引く（引く回数を人数だけで決める）
 
 (function (global) {
   const Dopa = (global.Dopa = global.Dopa || {});
@@ -87,11 +85,7 @@
     s.skill = clampStat(s.skill + d.skill.rate * (growth.anchorOf(s, 'skill') - s.skill) + sn, 'skill');
     s.buzz = clampStat(s.buzz + d.buzz.rate * (growth.anchorOf(s, 'buzz') - s.buzz) + bn, 'buzz');
     s.stability = clampStat(s.stability + d.stability.rate * (Dopa.singers.stabilityAnchor(s.buzz, tier) - s.stability), 'stability');
-    // T-151 までのギャラの spread の1つぶんを引いて使わない（上の「乱数を引く順」の (2)）
-    rng.next();
-    // 個人差のない歌手（T-152 より前の形の state）は個人差 0 として決める
-    const jitter = typeof s.feeJitter === 'number' ? s.feeJitter : 0;
-    s.fee = Dopa.singers.feeAt(s.popularity, s.buzz, tier, jitter);
+    rng.next(); // 使わない（上の「乱数を引く順」の (2)）
   }
 
   // (5) デビューの人数（引退のあとの人数 size から、顔ぶれの幅に収める）
@@ -149,6 +143,8 @@
       const taken = {};
       for (const s of state.singers) taken[s.name] = true;
       for (const f of state.farewells) taken[f.name] = true;
+      // T-617：名物歌手の名前（いまいない名物歌手も）とも重ならないようにする（名物歌手の名前は部品で作れない形なので、引き直しは起きない）
+      for (const st of Dopa.config.singer.stars || []) taken[st.name] = true;
       const count = {};
       for (const s of state.singers) count[s.genre] = (count[s.genre] || 0) + 1;
       for (let i = 0; i < n; i += 1) {
@@ -161,6 +157,8 @@
         state.singers.push(s);
         debuted.push(s.id);
       }
+      // 特殊能力は名前の流れで、全員の名前を引いたあとに、デビューの順に引く。顔は createSinger の faceOf（乱数なし）、star は null
+      for (const id of debuted) state.singers.find((x) => x.id === id).ability = S.drawAbility(nameRng);
     }
 
     // (6) 相性を足す（足りない分だけ）
@@ -174,9 +172,14 @@
 
     // (7) 次の年のほのめかし
     const hints = [];
+    const left = {}; // 珍しさごとの、ほのめかしの立っていない人数（＝来年も必ず残る人数）
+    for (const s of state.singers) left[S.rarityOf(s)] = (left[S.rarityOf(s)] || 0) + 1;
     for (const s of state.singers) {
       if (debuted.includes(s.id)) continue;
-      if (rng.chance(growth.hintChance(s)) && hints.length < g.farewell.maxPerYear) hints.push(s.id);
+      const rarity = S.rarityOf(s);
+      if (!rng.chance(growth.hintChance(s)) || hints.length >= g.farewell.maxPerYear || left[rarity] <= (g.farewell.keep[rarity] || 0)) continue;
+      left[rarity] -= 1;
+      hints.push(s.id);
     }
     state.farewellHints = hints;
 

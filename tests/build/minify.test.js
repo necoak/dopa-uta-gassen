@@ -78,6 +78,18 @@ same('改行を含むブロックコメントのあとの自動セミコロン�
 same('return の直後の改行コメント', 'function f() {\n  return /*\n  */ 5;\n}\nf()', null);
 same('字下げを消しても意味が同じ', 'var s = 0;\nfor (var i = 0; i < 3; i++) {\n    if (i) {\n        s += i;\n    }\n}\ns', 3);
 
+// ---- 行の中の要らない空白（T-726） ----
+
+same('+ と - の並びの空白は残す', 'var a = 1, b = 2;\n[a + +b, a - -b, a + ++b, a - --b, a++ + b]', [3, 3, 4, -1, 3]);
+same('語のとなりの空白', "var o = { 'k': 1 };\nfunction f(x) { switch (x) { case 'a': return 'k' in o; default: return typeof x; } }\n[f('a'), f(1), void 0 === undefined, new Date(0) instanceof Date]", [true, 'number', true, true]);
+same('数と . ・条件の ? と .', 'var t = true;\n[1 .toFixed(1), t ? .5 : 1, 2. + 1]', ['1.0', 0.5, 3]);
+same('< と !-- をくっつけない・--> は行の途中', 'var a = 0, n = 3, s = 0;\nvar r = a < !--n;\nvar k = 3;\nwhile (k-- > 0) s += k;\n[r, n, s]', [false, 2, 3]);
+same('割り算・正規表現・コメントのとなり', 'var a = 8;\n[a / 2 /* x */ / 2, "a b".split(/ /).length, a /2]', [2, 2, 4]);
+same('矢印の関数・分割代入・スプレッド', 'const f = ({ a, b = 2 }) => ({ s: a + b });\nconst g = async (x) => x;\n[f({ a: 1 }).s, Math.max(...[1, 5]), typeof g]', [3, 5, 'function']);
+test('JS: 記号のとなりの空白は消え、文字列の中の空白は残る', () => {
+  assert.equal(m.minifyJs("var a = { b: 'x  y', c: [1, 2] };\nif (a) { f(a, 'p : q'); }\n", 'x.js'), "var a={b:'x  y',c:[1,2]};\nif(a){f(a,'p : q');}\n");
+});
+
 test('JS: 閉じていないテンプレート文字列は MinifyError', () => {
   assert.throws(() => m.minifyJs('var t = `abc;\n', 'bad.js'), (e) => e instanceof m.MinifyError && /テンプレート/.test(e.message));
 });

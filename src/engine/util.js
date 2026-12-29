@@ -47,5 +47,7 @@
     return Math.round(value * p) / p;
   };
 
+  util.sumOf = (list, of) => list.reduce((a, x) => a + of(x), 0);
+
   Dopa.util = util;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

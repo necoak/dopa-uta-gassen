@@ -148,7 +148,7 @@ test('ui.motion.ms：effectKeys は動きを減らす設定で reducedMotion 倍
     }
     ui.pace.reset(true);
     ui.pace.toggleFast();
-    for (const k of ['budgetSpin', 'reelStagger', 'trainSpin', 'month', 'perform']) {
+    for (const k of ['eventFlash', 'reelStagger', 'gradeSpin', 'month', 'perform']) {
       const want = T[k] * 1000 * (reduced && T.effectKeys.includes(k) ? T.reducedMotion : 1) / T.fastForward;
       assert.ok(near(ui.motion.ms(k), want), `早送り ${k}（reduced ${reduced}）: ${ui.motion.ms(k)} ≠ ${want}`);
     }
@@ -182,11 +182,12 @@ test('ui.pace.fastForward は config.timing.fastForward（画面だけの定数�
 });
 
 // ---- ui.sound ----
-const TEN = ['tick', 'stop', 'win', 'jackpot', 'miss', 'event', 'alarm', 'cheer', 'fanfare', 'low'];
+// api.md 9節の案の10個と、出演交渉のリーチの音 reach（企画書16.8・T-718。回512 で足した。足りないのも余るのも不合格のまま）
+const NAMES = ['tick', 'stop', 'win', 'jackpot', 'miss', 'event', 'alarm', 'cheer', 'fanfare', 'low', 'reach'];
 
-test('ui.sound：10の効果音の名前は案のとおり。知らない名前は例外', () => {
+test('ui.sound：効果音の名前は案の10個と出演交渉の reach。知らない名前は例外', () => {
   const { ui } = loadFx({ active: true });
-  assert.deepEqual([...ui.sound.names].sort(), [...TEN].sort());
+  assert.deepEqual([...ui.sound.names].sort(), [...NAMES].sort());
   assert.throws(() => ui.sound.cue('nope'), /効果音/);
 });
 
@@ -251,10 +252,10 @@ test('ui.sound：見本（ui.still）と ?selftest では、タップがあっ�
   assert.equal(ui.sound.log[0].played, true);
 });
 
-test('ui.sound：10の効果音はどれも鳴らせて（played）、鳴らす長さは 1.5 秒以内（発振器の止める時刻。余白 0.06 を許す）。tick は長さを渡しても 1.5 秒で切る', () => {
+test('ui.sound：効果音はどれも鳴らせて（played）、鳴らす長さは 1.5 秒以内（発振器の止める時刻。余白 0.06 を許す）。tick は長さを渡しても 1.5 秒で切る', () => {
   const { ui, log, fire } = loadFx({ active: true });
   fire('pointerdown');
-  for (const n of TEN) {
+  for (const n of NAMES) {
     log.stops.length = 0;
     ui.sound.cue(n, n === 'tick' ? { seconds: 6 } : {});
     const e = ui.sound.log[0];
@@ -326,11 +327,11 @@ test('ui.reel：回すと data-reel が spinning、決めた字で止まり、1�
       if (fast) { f.ui.pace.reset(true); f.ui.pace.toggleFast(); }
       assert.deepEqual(f.boxes.map((b) => b.getAttribute('data-reel')), ['idle', 'idle']);
       let doneArg = null;
-      f.ui.reel.spin(f.boxes, ['8', '0'], 'budgetSpin', (r) => { doneArg = r; }, { fx: 'reel:budget', root: f.root });
-      const total = f.T.budgetSpin * 1000 * (reduced ? f.T.reducedMotion : 1) / (fast ? f.T.fastForward : 1);
+      f.ui.reel.spin(f.boxes, ['8', '0'], 'gradeSpin', (r) => { doneArg = r; }, { fx: 'reel:grade', root: f.root });
+      const total = f.T.gradeSpin * 1000 * (reduced ? f.T.reducedMotion : 1) / (fast ? f.T.fastForward : 1);
       const stagger = f.T.reelStagger * 1000 * (reduced ? f.T.reducedMotion : 1) / (fast ? f.T.fastForward : 1);
       assert.deepEqual(f.boxes.map((b) => b.getAttribute('data-reel')), ['spinning', 'spinning']);
-      assert.equal(f.root.getAttribute('data-fx'), 'reel:budget');
+      assert.equal(f.root.getAttribute('data-fx'), 'reel:grade');
       assert.equal(f.ui.reel.spinning(), true);
       assert.equal(f.ui.motion.log.length, 1);
       assert.ok(near(f.ui.motion.log[0].ms, total, 1e-6), `ms ${f.ui.motion.log[0].ms} ≠ ${total}`);
@@ -356,7 +357,7 @@ test('ui.reel：回すと data-reel が spinning、決めた字で止まり、1�
 test('ui.reel：回っている字は決まった順の数字（動きを減らす設定では字を回さない）。乱数を使わないので、同じ操作なら同じ字の並び', () => {
   const seqOf = (reduced) => {
     const f = spinSetup({ reduced, active: true });
-    f.ui.reel.spin(f.boxes, ['8', '0'], 'budgetSpin', null, { root: f.root });
+    f.ui.reel.spin(f.boxes, ['8', '0'], 'gradeSpin', null, { root: f.root });
     const seq = [];
     // 動きを減らす設定の長さは 250ms（1本目は 180ms で止まる）なので、止まる前の 2 回（120ms）だけ見る
     for (let i = 0; i < (reduced ? 2 : 6); i++) { f.clock.advance(60); seq.push(f.boxes.map((b) => b.textContent).join('')); }
@@ -373,7 +374,7 @@ test('ui.reel：「止める」（stop）は残りをその場で止め、skippe
   const f = spinSetup({ active: true });
   assert.equal(f.ui.reel.stop(), false, '回っていないのに stop が true');
   let n = 0; let arg = null;
-  f.ui.reel.spin(f.boxes, ['7', '5'], 'budgetSpin', (r) => { n++; arg = r; }, { fx: 'reel:budget', root: f.root });
+  f.ui.reel.spin(f.boxes, ['7', '5'], 'gradeSpin', (r) => { n++; arg = r; }, { fx: 'reel:grade', root: f.root });
   f.clock.advance(10);
   assert.equal(f.ui.reel.stop(), true);
   assert.deepEqual(f.boxes.map((b) => b.getAttribute('data-reel')), ['stopped', 'stopped']);
@@ -389,13 +390,13 @@ test('ui.reel：「止める」（stop）は残りをその場で止め、skippe
   // stop の音は残りをまとめて1回（tick の長さは回る長さ）
   const g = spinSetup({ active: true });
   g.fire('pointerdown');
-  g.ui.reel.spin(g.boxes, ['7', '5'], 'budgetSpin', null, { root: g.root });
+  g.ui.reel.spin(g.boxes, ['7', '5'], 'gradeSpin', null, { root: g.root });
   g.ui.reel.stop();
   assert.deepEqual(Array.from(g.ui.sound.log.slice(0, 2).map((e) => e.name)), ['stop', 'tick'], '音の求めの順（tick → stop が1回）');
   // cancel（画面を離れる）：done を呼ばず、タイマーが残らず、記録は skipped で閉じる
   const h = spinSetup({ active: true });
   let called = 0;
-  h.ui.reel.spin(h.boxes, ['7', '5'], 'budgetSpin', () => { called++; }, { fx: 'reel:budget', root: h.root });
+  h.ui.reel.spin(h.boxes, ['7', '5'], 'gradeSpin', () => { called++; }, { fx: 'reel:grade', root: h.root });
   h.ui.reel.cancel();
   assert.equal(h.ui.reel.spinning(), false);
   assert.equal(h.clock.q.length, 0, 'cancel のあとタイマーが残っている');
@@ -411,7 +412,7 @@ test('ui.reel：回る音 tick は回り始めに1回（長さは回る長さ）
   let rngCalls = 0;
   const orig = f.Dopa.rng.create;
   f.Dopa.rng.create = function () { rngCalls++; return orig.apply(this, arguments); };
-  f.ui.reel.spin(f.boxes, ['8', '0'], 'budgetSpin', null, { root: f.root });
+  f.ui.reel.spin(f.boxes, ['8', '0'], 'gradeSpin', null, { root: f.root });
   f.clock.advance(5000);
   assert.deepEqual(Array.from(f.ui.sound.log.map((e) => e.name)).reverse(), ['tick', 'stop', 'stop']);
   assert.equal(rngCalls, 0, 'リールがエンジンの乱数を作った');
@@ -454,7 +455,7 @@ test('src/ui に音のファイル・audio の要素・data の音・new Audio�
 
 // ---- T-506（回246。H-047 (3)）：M4 で増えた土台の使い方 ----
 // 作り物の DOM は最小のまま足りるか（見直し）：fx.js・sound.js が DOM に求めるのは、箱の setAttribute・getAttribute・textContent・classList（add・remove）だけで、
-// FakeNode はそれを持つ。M4 で増えた使い方は、(a) リール1本（打診・代わり探し・育成スピン・出来の4つ）、(b) 止めない演出（ui.motion.begin／end。年の知らせ flash:*）、
+// FakeNode はそれを持つ。M4 で増えた使い方は、(a) リール1本（打診・代わり探し・出来の3つ。育成スピンは企画書16.1でなくなった）、(b) 止めない演出（ui.motion.begin／end。年の知らせ flash:*）、
 // (c) 見本の静止画（ui.reel.freeze）、(d) data-fx を付ける画面の根が回るたびに替わる、の4つ。いまの実装が使うリールは1本か2本だけだが、spin は何本でも回せる約束
 // （2本目からは reelStagger ずつ遅れる）なので、3本も確かめる。下の4つのテストがそれ。
 function spinOf(n, opts) {
@@ -465,8 +466,8 @@ function spinOf(n, opts) {
 }
 const states = (f) => f.boxes.map((b) => b.getAttribute('data-reel'));
 
-test('ui.reel：1本のリール（打診の返事・代わり探し・育成スピン・出来）は reelStagger なしで、ms ちょうどに止まる。キーごとの長さ（動きを減らす設定・早送り）と、data-fx は演出のあいだだけ', () => {
-  for (const key of ['offerSpin', 'searchSpin', 'trainSpin', 'gradeSpin']) {
+test('ui.reel：1本のリール（本番の出来）は reelStagger なしで、ms ちょうどに止まる。キーごとの長さ（動きを減らす設定・早送り）と、data-fx は演出のあいだだけ', () => {
+  for (const key of ['gradeSpin', 'eventFlash']) {
     for (const reduced of [false, true]) {
       for (const fast of [false, true]) {
         const f = spinOf(1, { reduced, active: true });
@@ -496,9 +497,9 @@ test('ui.reel：3本のリールは、2本目からそれぞれ reelStagger ず�
   for (const reduced of [false, true]) {
     const f = spinOf(3, { reduced, active: true });
     f.fire('pointerdown');
-    const total = f.T.budgetSpin * 1000 * (reduced ? f.T.reducedMotion : 1);
+    const total = f.T.gradeSpin * 1000 * (reduced ? f.T.reducedMotion : 1);
     const gap = f.T.reelStagger * 1000 * (reduced ? f.T.reducedMotion : 1);
-    f.ui.reel.spin(f.boxes, ['1', '2', '3'], 'budgetSpin', null, { fx: 'reel:budget', root: f.root });
+    f.ui.reel.spin(f.boxes, ['1', '2', '3'], 'gradeSpin', null, { fx: 'reel:grade', root: f.root });
     assert.deepEqual(states(f), ['spinning', 'spinning', 'spinning']);
     const stops = [total - 2 * gap, total - gap, total];
     for (let i = 0; i < 3; i++) {
@@ -518,7 +519,7 @@ test('ui.reel：3本のリールは、2本目からそれぞれ reelStagger ず�
 test('ui.reel：opts.glyphs（役・返事のラベルなど）は、回っている途中の字をそこから出す。文字列でも配列でもよい。決まった順で乱数なし。動きを減らす設定では字を替えない', () => {
   for (const glyphs of ['ABC', ['あ', 'い', 'う']]) {
     const f = spinOf(2, { reduced: false, active: true });
-    f.ui.reel.spin(f.boxes, ['X', 'Y'], 'budgetSpin', null, { root: f.root, glyphs });
+    f.ui.reel.spin(f.boxes, ['X', 'Y'], 'gradeSpin', null, { root: f.root, glyphs });
     const allowed = Array.from(glyphs);
     const seen = new Set();
     for (let i = 0; i < 8; i++) { f.clock.advance(60); for (const b of f.boxes) if (b.getAttribute('data-reel') === 'spinning') seen.add(b.textContent); }
@@ -601,12 +602,12 @@ test('ui.reel.spin：回っている途中でもう一度 spin すると、前�
   const other = new FakeNode('div');
   const box2 = f.ui.reel.create();
   let first = 0;
-  f.ui.reel.spin(f.boxes, ['1'], 'trainSpin', () => { first++; }, { fx: 'reel:train', root: f.root });
+  f.ui.reel.spin(f.boxes, ['1'], 'gradeSpin', () => { first++; }, { fx: 'reel:grade', root: f.root });
   f.clock.advance(100);
-  f.ui.reel.spin([box2], ['2'], 'offerSpin', null, { fx: 'reel:offer', root: other });
+  f.ui.reel.spin([box2], ['2'], 'eventFlash', null, { fx: 'reel:event', root: other });
   assert.equal(first, 0, '前のリールの done が呼ばれた');
   assert.equal(f.root.getAttribute('data-fx'), null, '前の画面の data-fx が残った');
-  assert.equal(other.getAttribute('data-fx'), 'reel:offer');
+  assert.equal(other.getAttribute('data-fx'), 'reel:event');
   assert.equal(f.ui.motion.log.length, 2);
   assert.equal(f.ui.motion.log[1].skipped, true);
   f.clock.advance(5000);

@@ -11,6 +11,9 @@
 // 見本：（なし）＝最高記録なし、returning＝最高記録あり（決まったシードで ending まで進めた state の Dopa.save.toBest）、
 //       resume＝続きあり（3年目の4月1日）と最高記録あり、sounds・howto＝returning と同じ作り方で試聴・遊び方の面。
 //       見本は本物の保存を読まない。
+// T-823（D-144。シリーズの G-10）：もとの面の、試聴・遊び方のボタンの上に小さく1行。公開先（.pages.dev）で開いたらシリーズの入口へのリンク、
+// 古い公開先（.github.io）で開いたら引っ越しの案内の文、それ以外は何も出さない。文と見分けの文字は下の SERIES の1か所。
+// 見本 series-link・moved は、場所の見分けを上書きした resume（いちばん物が多い形で崩れないかを見る）。
 (function () {
   'use strict';
   var Dopa = globalThis.Dopa;
@@ -20,25 +23,50 @@
   var PRESET_TRIES = 200; // 見本 resume で3年目に着くシードを探す数（画面だけの数。ゲームの数ではない）
   var RESUME_YEAR = 3; // 見本 resume の続きの年（docs/backlog.md「T-304 の完了条件」5）
 
-  // 遊び方の文（企画書の言葉から。数値は書かない＝変わるので。docs/backlog.md の M4「PM が決めたこと」）
+  // 遊び方の文：[見出し, 文]（企画書の言葉から。確率・枚数などの数値は書かない＝変わるので）。いまの流れ（年表 → 抽選 → 本番 → 結果）を書く
   var HOWTO = [
-    ['ゴール', '大晦日の歌番組（架空）のプロデューサーとして、毎年、目標の視聴率に届かせ、他局のいちばん高い番組を上回ることを目指します。長く続けて、最高視聴率を更新しましょう。'],
-    ['1年の流れ', '春から大晦日まで、月日が自動で進み、できごとが履歴に流れます。予算会議・企画会議・育成スピン・スポンサー営業・歌手の打診・演出の発注・出場歌手の発表・曲順の発表の日に止まり、決めるとまた進みます。止める・早送りもできます。'],
-    ['スロット', '予算の額、打診の返事（承諾・保留・お断り）、代わりのスポンサー探し、育成スピン、本番の出来は、スロットで決まります。打診の前には、断られる確率の目安が出ます。'],
-    ['歌手を育てる', '育成スピンは、注目する歌手を選んで回します。当たると勢いや人気が上がり、ランクが上がることもあります。はずれでも下がりません。歌手は年をまたいで育ち、初出場から常連、大御所になります。'],
-    ['打診と出場者', 'ギャラを提示して打診します。勢いのある歌手ほど忙しく、断りやすくなります。安く頼むほど断られやすく、上乗せするほど受けてもらいやすくなります。不仲の相手がいると断られやすく、仲よしがいると受けてもらいやすくなります。'],
-    ['2つの組と接戦', '出場者を朱組と銀組に分け、曲順を決めます。後半ほど見ている人が多く、最後の2組がトリと大トリです。プロデューサーはどちらの組の味方でもありません。接戦ほど後半の視聴率が上がり、片方に大物を固めると勝ち負けが早く決まって視聴率が落ちます。届かない世代が多いと全体が下がるので、世代のバランスも大事です。'],
-    ['ケチ進行', '予算の残りがマイナスになると、ケチ進行になります。司会を局アナに替える、歌手を安い人に替える、演出をとりやめるなどで削り、予算を戻すまで先へ進めません。'],
-    ['勝手に起きること', 'スポンサーの好調や不祥事、急な話、歌手のトラブルは、予定なしに起きます。歌手が降板したら、枠を詰めるか代役を立てます。'],
-    ['本番と結果', '大晦日の本番は自動で進み、1組ずつスロットで出来が決まります。分ごとの視聴率を、他局と並べたグラフで見られます。年が明けると、目標に届いたかと、他局との差で評価されます。'],
-    ['終わり方', '目標を続けて下回ると更迭され、ゲームが終わります。長く務めて目標に届いた年は、勇退を選べます。続きは年の始めに残るので、途中で閉じても、その年の始めから遊べます。'],
-    ['ボタン', 'いちばん下の大きなボタンで先へ進みます。リールが回っているあいだは「止める」でその場で止められます（本番の最後の組のリールのあいだは「結果へ」で、押すと止めて結果へ進みます）。音と振動は、タイトルの上のボタンで切りかえられます。'],
+    ['ゴール', '大晦日の歌番組（架空）のプロデューサーになって、毎年、目標の視聴率をめざします。長く続けて、最高視聴率を更新しましょう。'],
+    ['1年の流れ', '4月に年が始まり、企画とスポンサーをルーレットで、司会・歌手・演出をガチャで、「次へ」で続けて決めます。演出まで決めると、大晦日まで月日と年表が自動で進みます。大晦日に本番が始まり、終わると結果が出て、次の年へ進みます。'],
+    ['引き直し券', '気に入らなければ、引き直し券を使って引き直せます。券は通算です。使わなければ来年も残るので、どこで使うかが勝負です。スポンサーからもらえるほか、目標に届いた年と、能力「段取り上手」の歌手が出た年にもふえます。'],
+    ['珍しさ', 'N・R・SR・SSRの順に、珍しくて強くなります。R以上の歌手は、特殊能力を持っています。くわしい数は、抽選の画面の「出る確率」で見られます。'],
+    ['ポジション', '歌手は、歌う順番ごとに合う人・合わない人がいます。合うと力が上がり、合わないと下がります。後半ほど見ている人が多く、最後の2組がトリと大トリです。'],
+    ['歌手の評価', '珍しさ・合うかどうか・能力などを全部入れて、「最高」「いい」「ふつう」「弱い」の1つで出ます。「弱い」は、引き直すと、もっといい人が出やすい印です。'],
+    ['スポンサーの約束', '大きいスポンサーには、「この歌手を何組出す」という約束があります。守れないと、番組の視聴率が下がります。'],
+    ['今年の空気と勢い', '「今年の空気」に合う企画なら、視聴率が上がります。歌手の勢いや人気は、1年のできごとで変わります。'],
+    ['本番と結果', '1組ずつ、スロットで出来が決まります。朱組と銀組の接戦になるほど、後半の視聴率が上がります。目標に届いたかと、他局との差で評価されます。'],
+    ['終わり方', '目標を続けて下回ると更迭され、ゲームが終わります。長く務めて目標に届いた年は、勇退を選べます。途中で閉じても、その年の始めから遊べます。'],
+    ['ボタン', 'いちばん下の大きなボタンで先へ進みます。抽選の演出は、画面のどこを押してもすぐ終わります。ルーレットや本番は「止める」で止められます（本番の最後の組のあいだは「結果へ」で、押すと結果へ進みます）。音は、タイトル・抽選・年表の画面の上のボタンで切れます。'],
   ];
 
-  // 見本が決めた最高記録と続き（undefined なら本物の保存を読む）
-  var shown = { best: undefined, run: undefined };
+  // シリーズの入口への1行：開いている場所（location.hostname の終わりの文字）ごとの出し方。parts は折ってよい所で分けた文
+  var SERIES = {
+    link: { host: '.pages.dev', href: '../', parts: ['ドパシリーズのほかのゲーム'] },
+    moved: { host: '.github.io', parts: ['新しい場所で遊べます：', 'dopa-games.pages.dev', '（ここで遊んだ名鑑は引き継がれません）'] },
+  };
+
+  // 見本が決めた最高記録・続き・開いている場所（undefined なら本物の保存と場所を読む）
+  var shown = { best: undefined, run: undefined, place: undefined };
   var armed = false; // 「はじめから」を1回押した（2回目で新しいゲーム）
   var face = 'main'; // タイトルの面：main・sounds（試聴）・howto（遊び方）
+
+  function forgetShown() {
+    shown.best = undefined;
+    shown.run = undefined;
+    shown.place = undefined;
+  }
+
+  // 開いている場所：'link'（いまの公開先）・'moved'（古い公開先）・null（ファイル・手元のサーバーなど）
+  ui.seriesPlace = function (hostname) {
+    var host = String(hostname || '');
+    return Object.keys(SERIES).filter(function (k) { return host.slice(-SERIES[k].host.length) === SERIES[k].host; })[0] || null;
+  };
+  function seriesLine() {
+    var place = shown.place !== undefined ? shown.place : ui.seriesPlace(location.hostname);
+    if (!place) return null;
+    var s = SERIES[place];
+    var parts = s.parts.map(function (t) { return el('span', { class: 'phrase', text: t }); });
+    return el('div', { class: 'tt-series', 'data-series': place }, [s.href ? el('a', { class: 'tt-series-link', href: s.href }, parts) : el('p', { class: 'tt-series-text' }, parts)]);
+  }
 
   function render(root) {
     var best = shown.best !== undefined ? shown.best : ui.store.loadBest();
@@ -69,8 +97,9 @@
           el('button', { type: 'button', 'data-primary': true, class: 'primary', 'data-resume': '1', text: '続きから', onclick: function () { resumeFrom(run); } }),
         ]
       : [el('button', { type: 'button', 'data-primary': true, class: 'primary', text: 'はじめる', onclick: start })];
+    var series = seriesLine();
     root.appendChild(
-      el('div', { class: 'screen title', 'data-face': 'main' }, [
+      el('div', { class: 'screen title' + (series ? ' with-series' : ''), 'data-face': 'main' }, [
         el('div', { class: 'tt-prefs' }, prefButtons()),
         el('div', { class: 'title-head' }, [
           el('h1', { 'data-nowrap': true, text: 'ドパ歌' }),
@@ -79,6 +108,7 @@
         ]),
         el('section', { class: 'best' }, [el('h2', { 'data-nowrap': true, text: '最高記録' }), record]),
         resume,
+        series,
         el('div', { class: 'tt-tools' }, [
           el('button', { type: 'button', class: 'tt-tool', 'data-face-open': 'sounds', text: '♪ サウンドの試聴', onclick: function () { openFace('sounds'); } }),
           el('button', { type: 'button', class: 'tt-tool', 'data-face-open': 'howto', text: '遊び方', onclick: function () { openFace('howto'); } }),
@@ -213,8 +243,7 @@
   }
 
   function start() {
-    shown.best = undefined;
-    shown.run = undefined;
+    forgetShown();
     armed = false;
     face = 'main';
     ui.startGame(ui.startSeed); // ?seed= があればそのシード、なければ毎回ちがうシード。続きを書く（ui.store.saveRun）
@@ -234,8 +263,7 @@
 
   // 「続きから」：resume した state で year を出し、自動で進める。入口で例外が出たら、続きを消してタイトルに戻す（D-052 (1)）
   function resumeFrom(run) {
-    shown.best = undefined;
-    shown.run = undefined;
+    forgetShown();
     armed = false;
     face = 'main';
     try {
@@ -250,8 +278,7 @@
   ui.defineScreen('title', {
     render: render,
     open: function () {
-      shown.best = undefined;
-      shown.run = undefined;
+      forgetShown();
       armed = false;
       face = 'main';
     },
@@ -283,6 +310,15 @@
           return true;
         }
         return false;
+      },
+      // 続きありと最高記録あり（resume と同じ）に、入口へのリンク・引っ越しの案内。this は presets（app.js が渡す）
+      'series-link': function (seed) {
+        shown.place = 'link';
+        return this.resume(seed);
+      },
+      moved: function (seed) {
+        shown.place = 'moved';
+        return this.resume(seed);
       },
       // 試聴の面（何も鳴っていない）と遊び方の面（いちばん上）。最高記録あり・続きなし（returning と同じ作り方）
       sounds: function (seed) {

@@ -24,8 +24,9 @@
   var DEFAULT_SEED = 1; // 見本と ?screen= で開くときのシード（ゲームの数値ではない）
   var DRIVE_CAP = 20000; // 見本を作るときに1回に出す操作の上限（止まらない作りの見張り。ゲームの数値ではない）
   // 見本を作るときに、year 以外の phase で出す操作の決め方（docs/api.md 9.5節。見本の作り方だけが使う。遊んでいる道では使わない）。
-  // T-203〜T-209 の「仮の進め方」（まだ画面のない phase をこれで進めた）は、T-210 で全部の phase に画面ができたのでなくした
-  var PRESET_POLICY = 'balanced';
+  // T-203〜T-209 の「仮の進め方」（まだ画面のない phase をこれで進めた）は、T-210 で全部の phase に画面ができたのでなくした。
+  // none＝引き直さずに進む（docs/api.md 13.9節）。目標に届く年・3年目・勇退の見本は、シードを順に試して探す
+  var PRESET_POLICY = 'none';
 
   var defs = {}; // 画面の定義（ui.defineScreen）
   var order = []; // 画面の名前（登録の順）
@@ -75,23 +76,32 @@
   }
   ui.el = el;
 
+  // ---- 見えている所（端末の上下の帯を引いた所。D-136） ----
+  // #app は帯（safe area）の分を余白に足す。画面の高さで形を変えるときは、innerHeight でなくこれを使う（CSS は var(--view-h) と html のクラス）
+  ui.viewBox = function () {
+    var h = Number(globalThis.innerHeight) || 0;
+    var root = doc && doc.getElementById('app');
+    var cs = root ? globalThis.getComputedStyle(root) : null;
+    var top = (cs && parseFloat(cs.paddingTop)) || 0;
+    var bottom = h - ((cs && parseFloat(cs.paddingBottom)) || 0);
+    return { top: top, bottom: bottom, height: bottom - top };
+  };
+  // 高さの境目（px）。html に、h-le-600（600以下）・h-ge-700（700以上）の形のクラスを付ける。CSS は :where(.h-le-600) で受ける
+  var LOW = [600, 700, 740, 820];
+  var TALL = [700];
+  ui.fitView = function () {
+    var h = ui.viewBox().height;
+    var list = doc.documentElement.classList;
+    LOW.forEach(function (n) { list.toggle('h-le-' + n, h <= n); });
+    TALL.forEach(function (n) { list.toggle('h-ge-' + n, h >= n); });
+  };
+
   // 数の見せ方（丸めの桁は config。docs/api.md 7節「丸めて見せる桁は config に置く」）
   ui.fmt = {
-    // 負の数のマイナスは「−」（U+2212。delta・points と同じ字。T-306）。正の数と0は前と同じ。
-    // 丸めると 0 になる負の数（-0.04 など）は符号を付けず「0.0億円」にする（T-402。宿題 H-045）
-    money: function (v) {
-      var s = Number(v).toFixed(Dopa.config.money.decimals);
-      if (/^-0(\.0*)?$/.test(s)) s = s.slice(1);
-      return s.replace(/^-/, '−') + '億円';
-    },
-    delta: function (v) {
-      var s = Math.abs(Number(v)).toFixed(Dopa.config.money.decimals) + '億円';
-      return (v > 0 ? '+' : v < 0 ? '−' : '±') + s;
-    },
     rating: function (v) {
       return Number(v).toFixed(Dopa.config.rating.decimals) + '%';
     },
-    // 視聴率の差（「+1.0pt」「−1.0pt」「±0.0pt」）。T-205 の screen-meeting.js の points を、T-210 でここに移した（budget・result が使う）
+    // 視聴率の差（「+1.0pt」「−1.0pt」「±0.0pt」）。マイナスは「−」（U+2212）。result が使う
     points: function (v) {
       var s = Math.abs(Number(v)).toFixed(Dopa.config.rating.decimals) + 'pt';
       return (v > 0 ? '+' : v < 0 ? '−' : '±') + s;
@@ -105,25 +115,6 @@
       return new globalThis.URLSearchParams('');
     }
   }
-
-  // イベントの画面に共通の見出し（T-205）：何年目と日付、画面の名前、予算の残り、ひとことの説明。
-  // 予算の残りは view.budget.left をそのまま出す（決まる前は「未定」）
-  ui.eventHead = function (v, title, desc) {
-    var b = v.budget;
-    return el('header', { class: 'ev-head' }, [
-      el('div', { class: 'ev-top' }, [
-        el('div', { class: 'ev-title' }, [
-          el('p', { class: 'ev-kicker', 'data-nowrap': true, text: v.year + '年目　' + v.date.label }),
-          el('h2', { 'data-nowrap': true, text: title }),
-        ]),
-        el('div', { class: 'ev-budget' }, [
-          el('span', { class: 'ev-label', 'data-nowrap': true, text: '予算 残り' }),
-          el('strong', { class: 'ev-left' + (b.decided && b.left < 0 ? ' neg' : ''), 'data-nowrap': true, text: b.decided ? ui.fmt.money(b.left) : '未定' }),
-        ]),
-      ]),
-      desc ? el('p', { class: 'ev-desc', text: desc }) : null,
-    ]);
-  };
 
   // 日本語の文を、行を折ってよい切れ目（句読点のあと・漢字やカタカナのあとの助詞1字のあと）で区切り、区切りごとに
   // 折れない箱（.phrase。screens.css）にして返す。狭い幅で「ヒッ／ト！」「ギャ／ラ」のように語の途中で折れないようにする
@@ -140,7 +131,8 @@
     var start = 0;
     for (var i = 0; i < s.length - 1; i++) {
       var ch = s.charAt(i);
-      var cut = PHRASE_END.indexOf(ch) >= 0 ||
+      // 区切りの字が続くとき（「（30%）。」）は、最後の字のうしろで切る（行の頭に「。」が来ないように）
+      var cut = (PHRASE_END.indexOf(ch) >= 0 && PHRASE_END.indexOf(s.charAt(i + 1)) < 0) ||
         (PHRASE_PARTICLE.indexOf(ch) >= 0 && i > 0 && !isKana(s.charAt(i - 1)) && !isKana(s.charAt(i + 1)) && PHRASE_END.indexOf(s.charAt(i + 1)) < 0);
       if (cut) {
         parts.push(s.slice(start, i + 1));
@@ -153,13 +145,31 @@
   ui.phrases = function (text) {
     return ui.phraseParts(text).map(function (p) { return el('span', { class: 'phrase', text: p }); });
   };
-
-  // 選ぶカードの額の欄（T-306）。short（払えない＝view の canPick が false）なら、額の下に「予算が足りない」を添える
-  // （docs/mock/screen-flow.html の演出の発注。plan の司会と stage の演出が使う。見た目は screens.css の .pick-price）
-  ui.pickCost = function (text, short) {
-    var cost = el('span', { class: 'pick-cost', 'data-nowrap': true, text: text });
-    if (!short) return cost;
-    return el('span', { class: 'pick-price' }, [cost, el('span', { class: 'pick-short', 'data-nowrap': true, text: '予算が足りない' })]);
+  // 幅がとても狭い所（演出とゲストの札）の文の区切り。ui.phrases より細かく、ひらがなの終わりごと（「イベントから｜後ろ｜全部に」）と、
+  // 「が」「を」のあと（「都合が｜つかなかった」）でも折ってよい。長いカタカナの語は、入らないときだけ「ー」のあとで2つに分ける
+  // （「メジャー｜リーガー。」）。空白の前後では折らない（「時間に +12」。数だけの行を作らない）。つなげると元の文と同じ
+  var LONG_KATAKANA = /^([ァ-ヶ]{3,}ー)([ァ-ヶー]{3,}[。、]?)$/;
+  ui.wordParts = function (text) {
+    var s = String(text);
+    var parts = [];
+    var start = 0;
+    for (var i = 0; i < s.length - 1; i++) {
+      var ch = s.charAt(i);
+      var next = s.charAt(i + 1);
+      if (next === ' ' || PHRASE_END.indexOf(next) >= 0) continue;
+      if (PHRASE_END.indexOf(ch) >= 0 || (isKana(ch) && !isKana(next)) || ((ch === 'が' || ch === 'を') && i > 0 && !isKana(s.charAt(i - 1)))) {
+        parts.push(s.slice(start, i + 1));
+        start = i + 1;
+      }
+    }
+    return parts.concat(s.slice(start));
+  };
+  ui.words = function (text) {
+    var box = function (t) { return el('span', { class: 'phrase', text: t }); };
+    return ui.wordParts(text).map(function (p) {
+      var halves = LONG_KATAKANA.exec(p);
+      return halves ? el('span', { class: 'phrase' }, [box(halves[1]), box(halves[2])]) : box(p);
+    });
   };
 
   // actions() の中から、型と中身が合う操作を探す（画面は actions() が出したオブジェクトだけを出す。UC2）
@@ -171,23 +181,8 @@
     return null;
   };
 
-  // actions() の中から、型が同じで fields のキーがすべて同じ値の最初の操作を探す（なければ null）。
-  // ui.findAction はキー1つまでなので、キーが2つの操作（offer { singerId, fee }・swapTeam { a, b }・swap { a, b }）に使う。
-  // 返すのは actions() が出したオブジェクトそのもの（UC2）。T-207 で足した（offer・announce が使う）
-  ui.findActionWith = function (type, fields) {
-    var list = engineCall(function () { return Dopa.engine.actions(app.state); }) || [];
-    var keys = Object.keys(fields || {});
-    for (var i = 0; i < list.length; i++) {
-      if (list[i].type !== type) continue;
-      var ok = true;
-      for (var k = 0; k < keys.length; k++) if (list[i][keys[k]] !== fields[keys[k]]) ok = false;
-      if (ok) return list[i];
-    }
-    return null;
-  };
-
   // 操作を出して、phase に合う画面へ切りかえる（year に戻る・次のイベントの画面へ）。
-  // action が null（押せない）なら何もしない。T-205 の screen-meeting.js の run を、T-206 でここに移した
+  // action が null（押せない）なら何もしない
   ui.run = function (action) {
     if (!action) return;
     ui.act(action);
@@ -195,14 +190,14 @@
   };
 
   // 主ボタンの行（.actions の中に button.primary[data-primary] を1つ）。action が null なら押せない形にする。
-  // extra は button に足す属性。T-205 の screen-meeting.js の primary を、T-206 でここに移した
+  // extra は button に足す属性
   ui.primaryRow = function (label, action, extra) {
     var attrs = { type: 'button', class: 'primary', 'data-primary': true, text: label, disabled: !action, onclick: function () { ui.run(action); } };
     Object.keys(extra || {}).forEach(function (k) { attrs[k] = extra[k]; });
     return el('div', { class: 'actions' }, [el('button', attrs)]);
   };
 
-  // 見本と ?screen= の作り方（T-205 の screen-meeting.js の at・openAt・presetAt を、T-206 でここに移した）。
+  // 見本と ?screen= の作り方。
   // ui.at(phase, year)：ui.drive に渡す「その phase の、その年に着いた」の条件
   ui.at = function (phase, year) {
     return function (v, s) {
@@ -256,12 +251,26 @@
     wait: function (seconds) {
       return (seconds * 1000) / (pace.fast ? FAST_FORWARD : 1);
     },
+    // 早送りのボタン（年の進行・本番に共通）。字はいつも「早送り ×3」（「ふつう」に替えると、いまの状態に見える）。早送りのあいだは
+    // aria-pressed="true" で塗り、字の下に小さく「オン」を足す（screens.css の .fast-btn。高さは同じで、字の幅の中に収まるので、隣の主ボタンは動かない）
+    fastButton: function (cls, onclick) {
+      var b = el('button', { type: 'button', class: 'ghost fast-btn ' + cls, onclick: onclick }, [el('span', { 'data-nowrap': true, text: '早送り ×' + FAST_FORWARD })]);
+      ui.pace.paintFast(b);
+      return b;
+    },
+    // ボタンの見た目を、いまの速さに合わせる（描き直さない）。「オン」は aria-pressed と同じことなので読み上げない
+    paintFast: function (b) {
+      b.setAttribute('aria-pressed', pace.fast ? 'true' : 'false');
+      var on = b.querySelector('.fast-on');
+      if (on) b.removeChild(on);
+      if (pace.fast) b.appendChild(el('span', { class: 'fast-on', 'aria-hidden': 'true', text: 'オン' }));
+    },
   };
 
   // ---- 状態（エンジンを呼ぶだけ） ----
 
   // 新しいゲームを作ったときに呼ぶ関数（画面の中だけの選択を捨てるため。宿題 H-036 の (1)）。
-  // 画面のファイルが ui.onNewGame(fn) で登録し、ui.newGame が state を作ったあとに登録の順に呼ぶ。T-208 で足した（offer・announce・train が使う）
+  // 画面のファイルが ui.onNewGame(fn) で登録し、ui.newGame が state を作ったあとに登録の順に呼ぶ。T-208 で足した
   var newGameHooks = [];
   ui.onNewGame = function (fn) {
     newGameHooks.push(fn);
@@ -277,15 +286,16 @@
     take: function (before, events) {
       if (!app.state) return null; // 壊れたプレイを捨てたあと（ui.abandon）
       var after = Dopa.engine.view(app.state);
-      function nameIn(v, id) {
-        for (var i = 0; i < v.singers.length; i++) if (v.singers[i].id === id) return v.singers[i].name;
-        return null;
+      // singer は顔を描くためのその歌手の view（引退した歌手は nextYear の前のもの）
+      function item(id, views) {
+        var s = views.map(function (v) { return v.singers.filter(function (x) { return x.id === id; })[0]; }).filter(Boolean)[0];
+        return { id: id, name: s ? s.name : id, singer: s || null };
       }
       var farewell = [];
       var debuted = [];
       (events || []).forEach(function (e) {
-        if (e.type === 'yearStarted') (e.farewell || []).forEach(function (id) { farewell.push({ id: id, name: nameIn(before, id) || nameIn(after, id) || id }); });
-        if (e.type === 'debuted') (e.singerIds || []).forEach(function (id) { debuted.push({ id: id, name: nameIn(after, id) || id }); });
+        if (e.type === 'yearStarted') (e.farewell || []).forEach(function (id) { farewell.push(item(id, [before, after])); });
+        if (e.type === 'debuted') (e.singerIds || []).forEach(function (id) { debuted.push(item(id, [after])); });
       });
       notice.value = farewell.length || debuted.length ? { year: after.year, farewell: farewell, debuted: debuted } : null;
       return notice.value;
@@ -433,11 +443,11 @@
     return false;
   };
 
-  // 決まった範囲のシード（from から count 個）を順に試し、ui.drive(until) で着いた最初のシードを返す（なければ null）
-  ui.findSeed = function (from, count, until) {
+  // 決まった範囲のシード（from から count 個）を順に試し、ui.drive(until, pick) で着いた最初のシードを返す（なければ null）
+  ui.findSeed = function (from, count, until, pick) {
     for (var s = from; s < from + count; s++) {
       ui.newGame(s);
-      if (ui.drive(until)) return s;
+      if (ui.drive(until, pick)) return s;
     }
     return null;
   };
@@ -490,6 +500,10 @@
     var root = doc.getElementById('app');
     if (!root) return;
     var html = doc.documentElement;
+    ui.fitView();
+    if (globalThis.addEventListener) globalThis.addEventListener('resize', ui.fitView);
+    // 帯の大きさが起動のあとで決まる端末では resize が来ないことがあるので、#app の中身の大きさも見る
+    if (globalThis.ResizeObserver) new globalThis.ResizeObserver(ui.fitView).observe(root);
     var q = params();
     ui.params = { screen: q.get('screen'), preset: q.get('preset'), seed: q.get('seed'), name: q.get('name'), selftest: q.has('selftest') };
     // 確認用の URL では本物の保存を読み書きしない。見本と ?screen= では自動の進みを止めて開く（UC5）
@@ -510,7 +524,7 @@
       var def = defs[screen];
       if (ui.params.preset) {
         var make = def.presets && def.presets[ui.params.preset];
-        if (!make || !make(seed)) throw new Error('知らない見本: ' + screen + ':' + ui.params.preset);
+        if (!make || !make.call(def.presets, seed)) throw new Error('知らない見本: ' + screen + ':' + ui.params.preset);
         html.setAttribute('data-preset', ui.params.preset);
       } else if (typeof def.open === 'function') {
         def.open(seed);

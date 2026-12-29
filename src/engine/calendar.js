@@ -6,7 +6,7 @@
 //
 // 何も起きなかった日の抽選（rollAmbient）で乱数を引く順（変えると、同じシードの年の進行が全部変わる。docs/api.md 1節）：
 //   (1) その日に何か流れるか（chance(ambient.prob)） (2) 流れるなら、どれか（weighted：momentumKinds の weight と ambient.worldWeight）
-//   (3) 勢い・人気の上下なら、歌手（pick）→ 動く幅（between） ／ 他局・世の中の動きなら、文（pick）
+//   (3) 勢い・人気の上下なら、歌手（weighted：opts.weightOf）→ 動く幅（between） ／ 他局・世の中の動きなら、文（pick）
 //   上限・下限で止まって数値が動かなかったときは、(3) まで引いたうえで何も流さない（宿題 H-008 (1)。T-110）
 
 (function (global) {
@@ -68,6 +68,12 @@
     return calendar.fill(cal().labels.week, { m: t.month, w: Math.ceil(t.dayOfMonth / cal().weekDays) });
   };
 
+  // 本番の時刻（0時からの分）→「21:30」の形
+  calendar.timeLabel = function (minutes) {
+    const h = Math.floor(minutes / 60);
+    return calendar.fill(cal().labels.time, { h, mm: String(minutes - h * 60).padStart(2, '0') });
+  };
+
   // 予定のイベントの日（config.events の並び＝日付の順）：[{ key, label, day }]
   calendar.eventDays = function () {
     return Dopa.config.events.map((e) => ({ key: e.key, label: e.label, day: calendar.dayIndex(cal().eventDates[e.key]) }));
@@ -75,8 +81,8 @@
 
   // その日の予定のイベントのキー（なければ null）
   calendar.eventOn = function (day) {
-    for (const e of calendar.eventDays()) if (e.day === day) return e.key;
-    return null;
+    const e = Dopa.config.events.find((x) => calendar.dayIndex(cal().eventDates[x.key]) === day);
+    return e ? e.key : null;
   };
 
   // その日の日ごとの予定の履歴の文（なければ null）
@@ -117,25 +123,34 @@
     return cal().months.map((m, i) => ({ month: m.month, label: m.label, state: i < now ? 'done' : i === now ? 'now' : 'later' }));
   };
 
-  // 履歴の1行（docs/api.md 6節 feedItem）
-  calendar.feedItem = function (day, kind, text, delta) {
-    return { day, dateLabel: calendar.dateLabel(day), kind, text, delta: delta === undefined || delta === null ? null : delta };
+  // 履歴の1行（docs/api.md 6節 feedItem、11.4）。大事さ（T-609。企画書15.4）は、行を作ったときに決めて変えない：
+  //   major（主な話か）：opts.major があればそれ、なければ種類の既定（config.feedKinds）
+  //   alert（目立たせるか）：opts.alert があればそれ、なければ種類の既定。major が false の行はいつも false
+  // delta はお金の動きの欄で、いまはいつも null（fed の形は変えない約束。docs/api.md 13節の頭）
+  calendar.feedItem = function (day, kind, text, opts) {
+    const base = Dopa.util.find(Dopa.config.feedKinds, kind);
+    const { major, alert } = Object.assign({ major: base.major, alert: base.alert }, opts);
+    return { day, dateLabel: calendar.dateLabel(day), kind, text, delta: null, major, alert: major && alert };
   };
 
   // 履歴（古い順に state に持つ）→ view の形（新しい順。各月の行のかたまりの上に月の見出し（kind 'month'）を入れる）。
-  // 月の見出しは state に持たず、ここで作る（行のない月には見出しも出さない）
+  // 月の見出しは state に持たず、ここで作る（行のない月には見出しも出さない）。見出しの minorCount は、その月の小さな動き（major が false の行）の数
+  // （企画書15.4「ほか○件」。T-609）
   calendar.feedView = function (feed) {
     const out = [];
     let lastMonth = null;
+    let head = null;
     for (let i = feed.length - 1; i >= 0; i -= 1) {
       const item = feed[i];
       const t = calendar.dateOf(item.day);
       if (t.monthIndex !== lastMonth) {
         const m = cal().months[t.monthIndex];
         const first = calendar.monthStarts()[t.monthIndex];
-        out.push({ day: first, dateLabel: m.label, kind: 'month', text: m.label, delta: null });
+        head = Object.assign(calendar.feedItem(first, 'month', m.label), { dateLabel: m.label, minorCount: 0 });
+        out.push(head);
         lastMonth = t.monthIndex;
       }
+      if (!item.major) head.minorCount += 1;
       out.push(Object.assign({}, item));
     }
     return out;
@@ -143,8 +158,10 @@
 
   // 何も起きなかった日の抽選（docs/api.md 4.2節の (4)）。勢い・人気の上下（歌手の数値を動かす。D-017）か、他局・世の中の動き（数値は動かさない）。
   // singers は state の歌手の配列（ここで数値を書き換えるので、呼んだ側は複製した state を渡す）。
+  // opts.isFollowed(id)（省いてよい）… その歌手の勢い・人気の上下が主な話か（T-609。大事さだけに使う）
+  // opts.weightOf(singer)（省いてよい）… その歌手が選ばれる重み（今年の出場者を選ばれやすくする。D-115 (1)）。省くとみな同じ
   // 戻り：{ item: feedItem | null, momentum: { singerId, kind, field, before, after } | null }
-  calendar.rollAmbient = function (rng, singers, day) {
+  calendar.rollAmbient = function (rng, singers, day, opts) {
     const config = Dopa.config;
     const amb = config.ambient;
     if (!rng.chance(amb.prob)) return { item: null, momentum: null };
@@ -154,7 +171,7 @@
       return { item: calendar.feedItem(day, 'world', rng.pick(amb.world)), momentum: null };
     }
     const k = picked.kind;
-    const s = rng.pick(singers);
+    const s = rng.weighted(singers, (opts && opts.weightOf) || (() => 1));
     const range = config.singer.statRange[k.field];
     const before = s[k.field];
     const after = Dopa.util.clamp(before + rng.between(k.delta[0], k.delta[1]), range[0], range[1]);
@@ -164,7 +181,7 @@
     s[k.field] = after;
     const text = calendar.fill(k.text, { name: s.name, field: amb.fieldLabels[k.field], before, after });
     return {
-      item: calendar.feedItem(day, 'singer', text),
+      item: calendar.feedItem(day, 'singer', text, { major: !!(opts && opts.isFollowed && opts.isFollowed(s.id)) }),
       momentum: { singerId: s.id, kind: k.key, field: k.field, before, after },
     };
   };

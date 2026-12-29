@@ -20,7 +20,7 @@
         if (r.top >= b.bottom - 1 || r.bottom <= b.top + 1) continue;
         bottom = Math.min(r.bottom, b.bottom);
       }
-      if (bottom > window.innerHeight + 1) continue;
+      if (bottom > ui.viewBox().bottom + 1) continue;
       list.push({ node: nodes[i], bottom: bottom });
       if (low === null || bottom > low) low = bottom;
     }
@@ -83,6 +83,39 @@
     if (ui.titleFace !== 'main') return { ok: true, detail: '面 ' + ui.titleFace + '（もとの面だけを見る）' };
     var ver = ctx.root.querySelector('.ver');
     return (!!ver && ver.textContent === 'ver ' + Dopa.config.version) || '版の文字が違う';
+  }, { screen: 'title' });
+
+  // ---- T-823：シリーズの入口への1行（G-10） ----
+  ui.registerSelfTest('タイトル：入口へのリンクと引っ越しの案内は、その場所のときだけ（リンクは ../、案内はリンクでない）', function (ctx) {
+    var lines = ctx.root.querySelectorAll('[data-series]');
+    var links = ctx.root.querySelectorAll('a');
+    var want = { 'series-link': 'link', moved: 'moved' }[ui.params.preset || ''] || null;
+    if (!want) return (!lines.length && !links.length) ? { ok: true, detail: 'どちらも出ていない' } : 'ふつうのタイトルにリンクか案内が出ている（' + lines.length + '・' + links.length + '）';
+    if (lines.length !== 1 || lines[0].getAttribute('data-series') !== want) return want + ' の1行がない（' + lines.length + '個）';
+    var text = lines[0].textContent;
+    if (want === 'link') {
+      if (links.length !== 1 || !lines[0].contains(links[0])) return 'リンクが ' + links.length + ' 個';
+      if (links[0].getAttribute('href') !== '../') return 'href が ' + links[0].getAttribute('href');
+      if (text !== 'ドパシリーズのほかのゲーム') return 'リンクの文が違う: ' + text;
+    } else {
+      if (links.length || lines[0].querySelector('button, [onclick], [role]')) return '案内がリンクかボタンになっている';
+      if (text !== '新しい場所で遊べます：dopa-games.pages.dev（ここで遊んだ名鑑は引き継がれません）') return '案内の文が違う: ' + text;
+    }
+    // ほかの部品に重ならず、主ボタンより上にある
+    var r = lines[0].getBoundingClientRect();
+    var prev = lines[0].previousElementSibling.getBoundingClientRect();
+    var next = lines[0].nextElementSibling.getBoundingClientRect();
+    if (r.top < prev.bottom - 1 || r.bottom > next.top + 1) return '上か下の部品に重なっている（' + [prev.bottom, r.top, r.bottom, next.top].map(Math.round).join(' ') + '）';
+    var problems = ui.fitProblems(ctx.root);
+    return problems.length ? '1画面に収まらない: ' + problems.join('、') : { ok: true, detail: text };
+  }, { screen: 'title' });
+
+  ui.registerSelfTest('タイトル：開いている場所の見分け（ホスト名の終わりで見る）', function () {
+    var bad = [
+      ['dopa-games.pages.dev', 'link'], ['abc123.dopa-games.pages.dev', 'link'], ['necoak.github.io', 'moved'],
+      ['', null], ['localhost', null], ['127.0.0.1', null], ['pages.dev.example', null], ['mypages.dev', null], ['github.io.example', null],
+    ].filter(function (x) { return ui.seriesPlace(x[0]) !== x[1]; });
+    return bad.length ? '見分けが違う: ' + bad.map(function (x) { return x[0] + '→' + ui.seriesPlace(x[0]); }).join('、') : true;
   }, { screen: 'title' });
 
   // ---- T-403：切りかえ・試聴・遊び方・曲（docs/backlog.md「T-403 の完了条件」8） ----
@@ -183,10 +216,10 @@
     var tunes = ctx.root.querySelectorAll('.tt-tune');
     if (!box || !tunes.length) return '曲のボタンの箱がない';
     var b = box.getBoundingClientRect();
-    if (window.innerHeight < 844) {
+    if (ui.viewBox().height < 844) {
       var oy = getComputedStyle(box).overflowY;
       if (box.scrollHeight > box.clientHeight + 1 && oy !== 'auto' && oy !== 'scroll') return '箱があふれているのに送れない（overflow-y ' + oy + '）';
-      return { ok: true, detail: '高さ ' + window.innerHeight + ' は送る形（あふれ ' + Math.max(0, box.scrollHeight - box.clientHeight) + 'px）' };
+      return { ok: true, detail: '高さ ' + ui.viewBox().height + ' は送る形（あふれ ' + Math.max(0, box.scrollHeight - box.clientHeight) + 'px）' };
     }
     var out = [];
     for (var i = 0; i < tunes.length; i++) {
@@ -207,7 +240,11 @@
       var p = parts[i].querySelector('p');
       if (!h || !p || !h.textContent || !p.textContent) return (i + 1) + '個目の見出しか文がない';
     }
+    if (/[◎○△]/.test(ctx.root.textContent)) return '遊び方に、記号の評価が残っている'; // T-822
     if (!ctx.root.querySelector('.scroll.tt-howto')) return '遊び方が .scroll の箱に入っていない';
+    // 外した流れの言葉が残っていない（T-803）
+    var old = /予算|ギャラ|協賛|ケチ|声がけ|出演交渉|打診|ラストステージ|曲順を|演出の発注|[0-9]+億/.exec(ctx.root.textContent);
+    if (old) return '前の作りの言葉「' + old[0] + '」が残っている';
     return { ok: true, detail: '見出し ' + parts.length + ' 個' };
   }, { screen: 'title' });
 
@@ -237,6 +274,29 @@
       }
     });
     return bad.length ? bad.slice(0, 5).join('、') : { ok: true, detail: Object.keys(seen).length + '曲、いちばん長い ' + longest.toFixed(1) + '秒' };
+  }, { screen: 'title' });
+
+  // T-615（企画書15.7）：曲の中身だけを見る（音は鳴らさない）。聞こえ方は実機（device-check）
+  ui.registerSelfTest('タイトル：どの曲も前半よりサビのほうが、音の数も太鼓も多く、メロディが高く、音量の合計が上限まで', function () {
+    var bad = [];
+    var least = Infinity;
+    Dopa.config.genres.forEach(function (g) {
+      for (var t = 1; t <= Dopa.config.sound.tunes; t++) {
+        var song = ui.music.compose(g.key, t);
+        var count = function (list, big) { return list.filter(function (x) { return x.t >= song.chorusAt === big; }).length; };
+        var mean = function (big) {
+          var list = song.notes.filter(function (x) { return x.t >= song.chorusAt === big; });
+          return list.reduce(function (a, x) { return a + x.m; }, 0) / list.length;
+        };
+        var name = g.key + ':' + t;
+        ['notes', 'backing', 'drums'].forEach(function (k) { if (count(song[k], true) <= count(song[k], false)) bad.push(name + ' のサビの ' + k + ' が前半より多くない'); });
+        if (!(mean(true) > mean(false))) bad.push(name + ' のサビのメロディが高くない');
+        if (ui.music.load(song).gain <= 0) bad.push(name + ' の音量');
+        var all = song.notes.concat(song.backing, song.drums);
+        least = Math.min(least, count(all, true) / count(all, false));
+      }
+    });
+    return bad.length ? bad.slice(0, 5).join('、') : { ok: true, detail: 'サビの音の数は前半の ' + least.toFixed(1) + ' 倍以上' };
   }, { screen: 'title' });
 
   ui.registerSelfTest('タイトル：見本と自己テストでは音も曲も求めず、振動させず、AudioContext を作らない（FX7）', function () {

@@ -12,7 +12,8 @@
 //   (6) ui の入口：ui.startGame・ui.act（yearStarted で run、gameOver で最高記録をまとめて書く）・ui.resumeGame で、毎年の往復と途中で閉じて開き直す続きが、
 //       開き直さなかった遊びと ending まで同じになる。年の途中では保存を書き替えない
 //   (7) localStorage が使えなくても、ui の入口から ending まで遊べる。遊んでいる最中に書けなくなっても止まらない
-//   (8) 深い壊れの run（D-052。resume を通るが遊ぶと落ちる）を ui の道具に通す：止まらずタイトルに戻り、run が消え、最高記録が残り、「はじめる」で遊べる
+//   (8) 深い壊れの run を ui の道具に通す：resume が読まないか、遊ぶと落ちてタイトルに戻る。run が消え、最高記録が残り、「はじめる」で遊べる（D-052）。
+//       読めるが遊ぶと落ちる形は H-081（T-815）の検査でなくなったので、落ちる側は、正しい run を読んだあと、エンジンの apply・view・actions を各 phase で例外にして確かめる（D-135 (1)）
 //   (9) ui.act の守り：遊んでいるプレイ（startGame・resumeGame）で、保存してよい起動のときだけ効く（それ以外は例外をそのまま出す）。rejected は D-053（T-306）で、続き（年の始めの run）も最高記録も残す
 
 const test = require('node:test');
@@ -29,7 +30,7 @@ const clone = (x) => JSON.parse(JSON.stringify(x));
 const j = (x) => JSON.stringify(x);
 
 // 画面（src/ui/screen-*.js）の名前。vm に読む作り物の画面は、この名前の phase の画面を持つ（ui.route・show が使う）
-const PHASE_SCREENS = ['year', 'budget', 'plan', 'sponsor', 'train', 'offer', 'stage', 'announce', 'order', 'show', 'news', 'cut', 'trouble', 'guest', 'result', 'ending'];
+const PHASE_SCREENS = ['year', 'plan', 'sponsor', 'host', 'cast', 'stage', 'show', 'result', 'ending']; // M8 の局面（抽選の5つは T-807）。局面が増えたら足す（下の足場が落ちて知らせる）
 
 // 作り物の画面を足す：描くとき、本物の画面と同じく view と actions を読む（そこで例外が出るのを show の守りが受ける）
 function addFakeScreens(A) {
@@ -255,7 +256,7 @@ function brokenSamples(Dopa, E) {
     { name: 'best が壊れている（run は読める）', text: o({ years: 'x' }, run), bestOk: false, runOk: true },
     { name: 'run の v が違う（best は読める）', parseBroken: false, text: o(BEST_A, Object.assign(clone(run), { v: 99 })), bestOk: true, runOk: false },
     { name: 'run のキーが足りない（best は読める）', parseBroken: false, text: o(BEST_A, (() => { const r = clone(run); delete r.singers; return r; })()), bestOk: true, runOk: false },
-    { name: 'run の phase が year でない（best は読める）', parseBroken: false, text: o(BEST_A, Object.assign(clone(run), { phase: 'budget' })), bestOk: true, runOk: false },
+    { name: 'run の phase が year でない（best は読める）', parseBroken: false, text: o(BEST_A, Object.assign(clone(run), { phase: 'show' })), bestOk: true, runOk: false },
   ];
 }
 
@@ -543,30 +544,85 @@ test('(7b) 遊んでいる最中に書けなくなる・読めなくなっても
 
 // ---- (8) 深い壊れの run を ui に通す ----
 
+// T-804：M8 の state の形に直した。どれも「続きから」で遊びきれてはいけない（resume が null か、落ちてタイトルに戻る）。
+// nulled（歌手の id・genre・farewells）は、前は resume を通って年によって落ちるか遊びきれた形（宿題 H-081）。T-815 の検査で resume が null にする（「続きから」が出ない）ことまで見る
 const DEEP = {
-  'money.adjust が文字列': { must: true, f: (r) => { r.money.adjust = 'x'; } },
-  'money.adjust が null': { must: true, f: (r) => { r.money.adjust = null; } },
-  'money.adjust の要素が null': { must: true, f: (r) => { r.money.adjust = [null]; } },
-  'money.spend が文字列': { must: true, f: (r) => { r.money.spend = 'x'; } },
-  'money が {}': { must: true, f: (r) => { r.money = {}; } },
-  'offers が {}': { must: true, f: (r) => { r.offers = {}; } },
-  'counts.spins がない': { must: true, f: (r) => { delete r.counts.spins; } },
   'history に null': { must: true, f: (r) => { r.history = [null]; } },
-  'offers.holds が文字列': { must: false, f: (r) => { r.offers.holds = 'x'; } },
-  'guest が {}': { must: true, f: (r) => { r.guest = {}; } },
-  'cast に数': { must: false, f: (r) => { r.cast = [5]; } },
-  'counts が {}': { must: false, f: (r) => { r.counts = {}; } },
+  'singers に null': { must: true, f: (r) => { r.singers.push(null); } },
+  'singers[0].reach がない': { must: true, f: (r) => { delete r.singers[0].reach; } },
+  'relations に null': { must: true, f: (r) => { r.relations = [null]; } },
+  'feed に null': { must: true, f: (r) => { r.feed = [null]; } },
+  'counts が {}': { must: true, f: (r) => { r.counts = {}; } },
+  'air が {}': { must: true, f: (r) => { r.air = {}; } },
+  'cast に数': { must: true, f: (r) => { r.cast = [5]; } },
+  'target が文字列': { must: true, f: (r) => { r.target = 'x'; } },
+  'singers[1].id がない': { must: true, nulled: true, f: (r) => { delete r.singers[1].id; } },
+  '歌手の genre がすべて知らないキー': { must: true, nulled: true, f: (r) => { for (const x of r.singers) x.genre = 'zzz'; } },
+  'farewells に null': { must: true, nulled: true, f: (r) => { r.farewells = [null]; } },
 };
 
-test('(8) 深い壊れの run（resume を通るが遊ぶと落ちる）：「続きから」の入口と遊びで止まらず、タイトルに戻り、run が消え、最高記録が残り、「はじめる」で ending まで遊べる', () => {
+// 読めるが遊ぶと落ちる形：resume を通ったあとの遊びの中で、エンジンの呼び出し call が phase の state で例外を投げる（D-135 (1)。save-check の a2 と同じ形）
+const FAULT_CALLS = ['apply', 'view', 'actions'];
+const FAULT_PHASES = ['year', 'plan', 'sponsor', 'host', 'cast', 'stage', 'show', 'result'];
+
+// 捨てたあとの画面と保存：タイトルに戻り、run が消え、最高記録は残る
+function assertDropped(A, st, c) {
+  assert.equal(typeof A.ui.app.abandoned, 'string', c('abandoned に例外の文が入っていない'));
+  assert.equal(A.ui.app.state, null, c('state が残っている'));
+  assert.equal(A.ui.app.live, false, c('live が残っている'));
+  assert.equal(A.shown[A.shown.length - 1], 'title', c('タイトルに戻っていない'));
+  const p = parsedOf(A, st);
+  assert.equal(p.run, null, c('捨てたのに保存の run が残っている（「続きから」が毎回止まる）'));
+  assert.equal(p.broken, false, c('捨てたあとの保存が壊れている'));
+  assert.deepStrictEqual(D.plain(p.best), BEST_A, c('最高記録が消えた'));
+  assert.equal(A.store.loadRun(), null, c('捨てたあとも「続きから」が出る'));
+}
+
+// 「はじめる」で遊べる（startGame → ending まで。捨てられない）。最高記録は合わさって残る
+function assertPlayable(A, st, c) {
+  A.ui.startGame(6001);
+  const p0 = parsedOf(A, st);
+  assert.equal(j(p0.run), j(A.ui.app.state), c('はじめるが run を書かない'));
+  const res = playViaUi(A, { chooser: randomChooser(6001) });
+  assert.equal(res.abandoned, false, c('はじめるで遊んだら捨てられた'));
+  assert.ok(res.ended, c('はじめるで ending に着かない'));
+  const p1 = parsedOf(A, st);
+  assert.equal(p1.run, null);
+  assert.ok(p1.best.years >= BEST_A.years && p1.best.bestRating >= BEST_A.bestRating, c('最高記録が下がった'));
+}
+
+// 「続きから」：入口（resumeGame・route）を try/catch で包んで、例外なら abandon（screen-title.js の resumeFrom と同じ形）。
+// そのあと、捨てられるか ending まで、actions の先頭を ui.act → ui.route で遊ぶ。acts は操作を選ぶための actions（例外を差し込んでいない元の関数）
+function resumeAndPlay(A, state, actionsOf) {
+  try {
+    A.ui.resumeGame(state);
+    A.ui.route();
+  } catch (e) {
+    A.ui.abandon(e);
+  }
+  for (let i = 0; i < 6000 && A.ui.app.state; i += 1) {
+    const acts = actionsOf(A.ui.app.state);
+    if (!acts.length) break;
+    if (A.ui.act(acts[0]) === null) break;
+    A.ui.route();
+  }
+  // route が捨てた（描く途中の例外）ときは state が null になるので、abandoned を見る
+  return !A.ui.app.state && A.ui.app.abandoned !== null ? 'gone' : 'played';
+}
+
+test('(8) 深い壊れの run：resume が null にするか、「続きから」の入口と遊びで止まらずタイトルに戻る。読める run の遊びの途中でエンジンが例外を投げても、タイトルに戻り、run が消え、最高記録が残り、「はじめる」で ending まで遊べる', () => {
   const probe = S.loadStore(S.makeStorage('normal'));
   const bases = [];
   for (const seed of [5001, 5002]) {
     const ys = S.yearStarts(probe.E, probe.Dopa, seed);
     bases.push(ys.starts[0], ys.starts[1]); // 1年目と2年目の始め
   }
+  assert.ok(bases.every(Boolean) && bases[1].year === 2 && bases[3].year === 2, '足場：1年目と2年目の始めがそろわない');
+
+  // 前半：壊れた run
   const tally = {};
   for (const base of bases) {
+    assert.ok(probe.Dopa.save.resume(clone(base)), '足場：壊す前の run が読めない');
     for (const [name, d] of Object.entries(DEEP)) {
       const run = clone(base);
       d.f(run);
@@ -578,61 +634,53 @@ test('(8) 深い壊れの run（resume を通るが遊ぶと落ちる）：「�
       let state;
       assert.doesNotThrow(() => { state = A.store.loadRun(); }, c('loadRun が例外'));
       assert.deepStrictEqual(D.plain(A.store.loadBest()), BEST_A, c('最高記録が読めない'));
-      let outcome;
-      if (!state) outcome = 'resume が null（続きから は出ない）';
-      else {
-        // 「続きから」：入口（resumeGame・route）を try/catch で包んで、例外なら abandon（screen-title.js の resumeFrom と同じ形）
-        try {
-          A.ui.resumeGame(state);
-          A.ui.route();
-        } catch (e) {
-          A.ui.abandon(e);
-        }
-        const res = A.ui.app.state ? playViaUi(A, { chooser: (s, acts) => acts[0], onAct() { A.ui.route(); } }) : { abandoned: true };
-        // route が捨てた（描く途中の例外）ときは state が null になるので、abandoned を見る
-        const gone = res.abandoned || !A.ui.app.state && A.ui.app.abandoned !== null;
-        outcome = gone ? '遊ぶと落ちて、タイトルに戻した' : '遊びきれた';
-        if (gone) {
-          assert.equal(typeof A.ui.app.abandoned, 'string', c('abandoned に例外の文が入っていない'));
-          assert.equal(A.ui.app.state, null, c('state が残っている'));
-          assert.equal(A.ui.app.live, false);
-          assert.equal(A.shown[A.shown.length - 1], 'title', c('タイトルに戻っていない'));
-        }
-      }
+      let outcome = 'resume が null（続きから は出ない）';
+      if (state) outcome = resumeAndPlay(A, state, (s) => A.E.actions(s)) === 'gone' ? '遊ぶと落ちて、タイトルに戻した' : '遊びきれた';
       tally[name] = tally[name] || {};
       tally[name][outcome] = (tally[name][outcome] || 0) + 1;
-      if (d.must) assert.notEqual(outcome, '遊びきれた', c('resume を通って遊びきれた（守りが要らなくなった？ must から外す前に resume の守りが入ったか見る）'));
-      if (outcome === '遊びきれた') {
-        // 通って遊びきれた形：最後は ending で run は null、最高記録は合わさる
-        const p = parsedOf(A, st);
-        assert.equal(p.run, null, c('遊びきったのに run が残った'));
-        assert.ok(p.best.years >= BEST_A.years);
-        continue;
-      }
-      // 捨てた／続きがない：保存の状態
-      if (state) {
-        const p = parsedOf(A, st);
-        assert.equal(p.run, null, c('捨てたのに保存の run が残っている（「続きから」が毎回止まる）'));
-        assert.equal(p.broken, false, c('捨てたあとの保存が壊れている'));
-        assert.deepStrictEqual(D.plain(p.best), BEST_A, c('最高記録が消えた'));
-        assert.equal(A.store.loadRun(), null, c('捨てたあとも「続きから」が出る'));
-      }
-      // 「はじめる」で遊べる（startGame → ending まで。捨てられない）。最高記録は合わさって残る
-      A.ui.startGame(6001);
-      const p0 = parsedOf(A, st);
-      assert.equal(j(p0.run), j(A.ui.app.state), c('はじめるが run を書かない'));
-      const res = playViaUi(A, { chooser: randomChooser(6001) });
-      assert.equal(res.abandoned, false, c('はじめるで遊んだら捨てられた'));
-      assert.ok(res.ended, c('はじめるで ending に着かない'));
-      const p1 = parsedOf(A, st);
-      assert.equal(p1.run, null);
-      assert.ok(p1.best.years >= BEST_A.years && p1.best.bestRating >= BEST_A.bestRating, c('最高記録が下がった'));
+      if (d.nulled) assert.equal(state, null, c('resume が読んだ（H-081 の検査が効いていない）'));
+      assert.notEqual(outcome, '遊びきれた', c('resume を通って遊びきれた（守りが要らなくなった？ must から外す前に resume の守りが入ったか見る）'));
+      if (state) assertDropped(A, st, c);
+      assertPlayable(A, st, c);
     }
   }
-  const guarded = Object.values(tally).filter((o) => o['遊ぶと落ちて、タイトルに戻した']).length;
-  const nulled = Object.values(tally).filter((o) => o['resume が null（続きから は出ない）']).length;
-  assert.ok(guarded + nulled >= 8, `止まらずに戻した形が ${guarded + nulled} 個`);
-  console.log('save-storage 深い壊れ（ui）：', JSON.stringify(tally));
+  assert.equal(Object.keys(tally).length, Object.keys(DEEP).length);
+
+  // 後半：読める run を「続きから」で遊ぶ途中で、エンジンが例外を投げる
+  let guarded = 0;
+  for (const base of bases) {
+    const text = probe.Dopa.save.serialize({ best: BEST_A, run: base });
+    for (const call of FAULT_CALLS) {
+      for (const phase of FAULT_PHASES) {
+        const c = (what) => `${call} が ${phase} で例外（${base.year}年目の始め・seed ${base.seed}）：${what}`;
+        const st = S.makeStorage('normal', { [KEY]: text });
+        const A = newApp(st);
+        const state = A.store.loadRun();
+        assert.ok(state, c('正しい run が読めない'));
+        const E = A.Dopa.engine;
+        const orig = { apply: E.apply, view: E.view, actions: E.actions };
+        let fired = 0;
+        E[call] = (s, ...rest) => {
+          if (s && s.phase === phase) {
+            fired += 1;
+            throw new Error('boom-8 ' + call + ' ' + phase);
+          }
+          return orig[call](s, ...rest);
+        };
+        let outcome;
+        assert.doesNotThrow(() => { outcome = resumeAndPlay(A, state, orig.actions); }, c('例外が外に出た'));
+        Object.assign(E, orig);
+        assert.ok(fired >= 1, c('その phase に着かず、例外が一度も起きていない（確かめが空）'));
+        assert.equal(outcome, 'gone', c('タイトルに戻していない'));
+        assert.ok(String(A.ui.app.abandoned).includes('boom-8 ' + call + ' ' + phase), c('abandoned の文が違う：' + A.ui.app.abandoned));
+        assertDropped(A, st, c);
+        assertPlayable(A, st, c);
+        guarded += 1;
+      }
+    }
+  }
+  assert.equal(guarded, bases.length * FAULT_CALLS.length * FAULT_PHASES.length);
+  console.log('save-storage 深い壊れ（ui）：', JSON.stringify(tally), `遊びの途中の例外でタイトルに戻した ${guarded} 通り`);
 });
 
 // ---- (9) ui.act の守り ----
@@ -644,10 +692,10 @@ test('(9) ui.act の守り：保存してよい起動の遊びでだけ効く。
     const A = newApp(st);
     A.ui.startGame(5001);
     assert.equal(parsedOf(A, st).run !== null, true);
-    A.ui.app.state.money = {};
+    A.ui.app.state.counts = null;
     let r;
     assert.doesNotThrow(() => { r = A.ui.act(A.E.actions(A.ui.app.state)[0]); });
-    // year の advance は money を読まないので、ここは通る。money を読む操作まで進める
+    // counts を読む操作まで進める（最初の操作で落ちてもよい）
     for (let i = 0; r && i < 20 && A.ui.app.state; i += 1) r = A.ui.act(A.E.actions(A.ui.app.state)[0]);
     assert.equal(r, null, '壊れた state で遊んでも ui.act が null を返さない');
     assert.equal(A.ui.app.state, null);
@@ -663,7 +711,7 @@ test('(9) ui.act の守り：保存してよい起動の遊びでだけ効く。
     const A = newApp(st);
     A.ui.newGame(5001);
     assert.equal(A.ui.app.live, false);
-    A.ui.app.state.money = {};
+    A.ui.app.state.counts = null;
     assert.throws(() => { for (let i = 0; i < 20; i += 1) A.ui.act(A.E.actions(A.ui.app.state)[0]); }, /./, '遊びでないときに例外が握りつぶされた');
     assert.equal(st.data.size, 0, '遊びでないのに保存に書いた');
     assert.equal(A.ui.app.abandoned, null);
@@ -674,7 +722,7 @@ test('(9) ui.act の守り：保存してよい起動の遊びでだけ効く。
     const A = newApp(st);
     A.ui.startGame(5001);
     A.store.disable();
-    A.ui.app.state.money = {};
+    A.ui.app.state.counts = null;
     assert.throws(() => { for (let i = 0; i < 20; i += 1) A.ui.act(A.E.actions(A.ui.app.state)[0]); }, /./, 'disable のあとに例外が握りつぶされた');
     assert.equal(A.ui.app.abandoned, null);
   }

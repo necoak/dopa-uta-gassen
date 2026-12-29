@@ -1,159 +1,69 @@
 'use strict';
-// ドパ歌のエンジンの入口（docs/api.md 3節〜7節。Dopa.engine）。T-103：入口4つ・暦（advance）・履歴・予算会議。
-// M1・M1.5 のあいだは仮の名前空間に置き、M2 の最初の差し替えの回（T-201。D-009）で Dopa.engine に入れ替えた
-// （テンプレートの見本のゲームのエンジン engine.js は消した。ファイルの名前は uta.js のまま）。
+// ドパ歌のエンジンの入口（docs/api.md 3節〜7節・13節。Dopa.engine）。create・actions・apply・view と、暦（advance）・履歴・1年の秒数。
 // 純粋な関数：DOM、localStorage、Date.now()、Math.random() に触らない。apply は渡された state を書き換えず、新しい state とイベントを返す。
 // view・actions は乱数を引かない。数値と文はすべて config。
 //
-// T-103 で作ったもの：create、year の advance（4.2節）、予算会議（budget：spinBudget → proceed）、履歴、勢い・人気の上下。
-// T-104 で足したもの：企画会議（plan：pickTheme・pickHost → proceed）、スポンサー営業（sponsor：toggleSponsor → proceed）、
-// 演出の発注（stage：toggleStage → proceed）、view の next.daysUntil。
-// T-105 で足したもの：歌手の打診（offer：offer・autoOffer → proceed。お断りの確率と組み分けの決まりは casting.js）、
-// 出場歌手の発表（announce：入るときに最初の組み分けと話題性の動き → swapTeam → proceed）、view の singers[].cast・team。
-// T-106 で足したもの：勝手に起きるもの（rollRandom）のうちスポンサーのニュース（news：proceed、不祥事は searchSponsor も）と
-// 急な話（guest：inviteGuest・passGuest。D-021）、ケチ進行（cut：cut・proceed。closeEvent で残りが0を割っていたら入る。削り方は money.js）。
-// T-107 で足したもの：勝手に起きるもの（rollRandom）のうち歌手のトラブル（軽いものは履歴だけ、重いものは画面 trouble：shrink・substitute。
-// 起きやすさ・代役の候補・手当ては trouble.js）。降板した歌手は出場者から外し、今年の降板（dropouts）と降板が起きた年（dropoutYears）に残す。
-// T-108 で足したもの：曲順の発表（order：入るときに最初の曲順 → swap → proceed）、本番（show：入るときに showStarted、
-// perform を出場者の数だけ → 最後に showEnded → proceed で result）。曲順・出来・視聴率・他局・審査の決まりは show.js。
-// T-109 で足したもの：結果（show の proceed で yearJudged → result：nextYear・retire・toEnding）と終わり（ending：finish）。
-// 評価・続投・勇退・スポンサーの条件・翌年の予算の減り・目標の上がり方・終わりの結果カードの決まりは result.js。
-// nextYear は次の年の目標・前の年の差し引き（budgetPenalty。条件を落とした分と前借り）・去年の結果（予算会議の当たりやすさ）を入れてから年を空にする。
-// T-110 で足したもの：nextYear の年をまたぐ育ち（出場回数と格・数値の動き・引退と引退のほのめかし・デビュー・相性の入れかわり。決まりは growth.js）。
-// yearStarted.farewell に引退した歌手、新人がいれば続けて debuted。view の singers[].farewellHint
-// T-153 で足したもの（D-041）：春・夏・秋の育成スピン（予定のイベント trainSpring・trainSummer・trainAutumn。どれも phase train を開く：
-// spinTrain → proceed。決まりは train.js）。予定のイベントのキーと phase の名前が違うので、state.event.scheduled に予定のイベントのキーを持ち、
-// done（今年閉じた予定のイベント）と view の next（開いているものを除く）はそのキーで数える（docs/api.md 3節の注）
-// T-204 で足したもの（D-048 (5)(6)。docs/api.md 7節「view の書き足し（T-204）」・3節「longNames の決まり」）：view の singers[].dropped、
-// train.rows（train.js）、offer の refusal.<fee>.leftAfter・over、news.leftAfter・toCut、trouble.candidates[].leftAfter・countAfterShrink、
-// cut.options[].leftAfter と、create の longNames（singers.js）。どれも乱数を引かず、本流の乱数の引く順は変えない
-// T-301 で足したもの（M3。docs/api.md 7節「view の書き足し（M3）」）：view の show.toriIndex・ootoriIndex（show.js の showView）、
-// plan.hosts[].leftAfter・plan.leftAfter。どれも乱数を引かず、state も乱数の引く順も変えない
-// T-502 で足したもの（M5。docs/api.md 7節「view の書き足し（M5）」）：view の show.winner・winnerLabel（show.js の showView）、
-// budgetMeeting.leftAfter。どれも乱数を引かず、state も乱数の引く順も変えない
-// T-303（M3。docs/api.md 8.1節）：create の v を config.storage.stateVersion から入れる（値は 1 のまま。save.js の toRun・resume と同じ定数）
+// M8（T-802b。docs/api.md 13節。D-106・D-107）で作り直した（前の流れの最後の形は 819ab34）。いまの1年：
+//   year（4月1日。保存はここ）→ advance で最初の抽選の日へ → 抽選5つ：plan → sponsor → host → cast → stage（どれも draw → 引き直すなら redraw → proceed。draws.js）
+//   → year（10月10日）→ advance で大晦日まで → show（perform ×8 → proceed）→ result（nextYear・retire・toEnding）→ year か ending（finish）
 //
 // state の形（JSON にできる素の値だけ）：
 //   { v, game: 'uta', seed, rng, mode,
 //     year, target, missStreak, phase, day,
 //     singers: [singer], relations: [relation], nextSingerId,    // singers.js の形
-//     done: [予定のイベントのキー],                              // 今年閉じた予定のイベント（育成スピンは trainSpring など。phase の名前 train ではない）
-//     event: { key, day, random, scheduled? } | null,            // いま開いているイベント（key は phase の名前。scheduled は予定のイベントのキーが
-//                                                                // phase の名前と違うときだけ持つ＝育成スピンの trainSpring など。T-153）
-//     meeting: { spun, amount, jackpot } | null,                 // 予算会議のスロット（phase budget のあいだ）
-//     train: { season, spun, singerId, outcome, changes: [{ field, before, after }] } | null,  // 育成スピン（phase train のあいだ。T-153、train.js）
-//     draft: { theme, host } | { sponsors: [id] } | { stage: [id] } | null,  // 企画会議・スポンサー営業・演出の発注で選んでいる途中のもの（そのイベントのあいだ）
-//     choices: { theme, host, sponsors: [id], stage: [id] },     // 今年決まったもの（proceed で決まる。ケチ進行で変わる。T-108 の本番・T-109 の判定が読む）
-//                                                                // sponsors は不祥事で撤退したスポンサーを外し、見つかった代わりのスポンサーを足す（T-106）
-//     cast: [{ id, fee, feeKey, team }],                          // 今年の出場者（承諾した順。fee は提示した額。team は発表の前は null。T-105、casting.js）
-//     offers: { declined: [id], holds: { id: 回数 }, last: { singerId, answer } | null },  // 今年の打診の記録（T-105）
-//     money: money.js の形, budgetPenalty, lastYear: { avgRating, rivalDiff, rank } | null,
-//     happened: { boom, scandal, guest, heavy },                  // 今年もう起きた勝手に起きるもの（boom・scandal・guest は1年に1回まで。T-106）。
-//                                                                // heavy は今年の重いトラブルの回数（config.trouble.heavy.maxPerYear まで。T-107）
-//     trouble: { singerId, team, kind } | null,                   // いま開いている降板（phase trouble のあいだ。team は発表の前は null。T-107、trouble.js）
-//     dropouts: [{ singerId, kind, day, choice, subId }],         // 今年の降板（手当てを決めた順。choice は shrink・substitute、subId は代役か null。T-107）
-//     dropoutYears: [year],                                       // 降板が起きた年（年をまたいで残す。企画書 I1。T-107）
-//     farewellHints: [singerId], farewells: [{ id, name, year }], // 引退のほのめかしと、引退した歌手（年をまたいで残す。T-110、growth.js の頭の注）
-//     news: { kind, sponsorId, delta, searched, found, replacementId } | null,  // スポンサーのニュース（phase news のあいだ。T-106）
-//     guestOffer: { id } | null,                                  // 急な話の出演者（phase guest のあいだ。T-106）
-//     guest: { id, at, length } | null,                           // 呼んだ急な話（本番の時刻 at（0時からの分）と長さ length（分）。T-108 が使う。ケチ進行でとりやめると null）
-//     reuseSet,                                                   // ケチ進行でセットを去年の使い回しにしたか（T-108 の視聴率が使う）
-//     order: [singerId] | null,                                   // 曲順（出る順の歌手の id。曲順の発表に入るときに作る。T-108、show.js の頭の注）
-//     show: show.js の形 | null,                                  // 本番の進み（本番に入るときに作る。T-108。結果の判定（T-109）が読む）
-//     borrow,                                                     // 今年の前借りの合計（億円。D-019。翌年の予算会議の額から引く。引くのは T-109）
-//     cutting: { done: [文], gain } | null,                       // ケチ進行（phase cut のあいだ）。done はこのケチ進行でやったこと
-//     cuts: [文],                                                 // 今年のケチ進行でやったことの全部（結果の画面の記録。T-109）
-//     cutTimes,                                                   // 今年ケチ進行の画面に入った回数（終わりの結果カードの「ケチ進行の回数」。T-109）
-//     judged: result.js の形 | null,                              // 今年の結果の判定（本番を閉じたときに作り、result のあいだ残す。T-109）
-//     history: [result.js の形],                                  // 年ごとの結果（年をまたいで残す。T-109）
-//     ending: { reason } | null, finished,                        // 終わり（retire・toEnding で ending、finish で finished が true。T-109）
+//     done: [予定のイベントのキー],                              // 今年閉じた予定のイベント（キーは phase の名前と同じ）
+//     event: { key, day, random } | null,                        // いま開いているイベント
+//     tickets, gacha: { stage, pity, wheel, festId, seen },      // 引き直し券（通算）と、抽選の進み（draws.js の頭の注）
+//     choices: { theme, sponsor, host, stage }, guest,           // 今年の抽選で決まったもの（同じ注。決まる前は null）
+//     cast: [{ id, team }],                                      // 今年の出場者（歌手ガチャまで空）。並びが歌う順で、朱組・銀組は交互（docs/api.md 13.4）
+//     order: [singerId] | null,                                  // 本番の曲順（本番に入るときに cast の並びから作る。show.js の頭の注）
+//     show: show.js の形 | null,                                 // 本番の進み（本番に入るときに作る。結果の判定が読む）
+//     farewellHints: [singerId], farewells: [{ id, name, year }], // 引退のほのめかしと、引退した歌手（年をまたいで残す。growth.js の頭の注）
+//     air: { key }, lastPlan: { theme } | null,  // 今年の空気と、去年の企画（plan.js の頭の注）
+//     judged: result.js の形 | null, history: [result.js の形],  // 今年の結果の判定と、年ごとの結果（history は年をまたいで残す）
+//     ending: { reason } | null, finished,                       // 終わり（retire・toEnding で ending、finish で finished が true）
 //     feed: [feedItem],                                          // 今年の履歴（古い順。月の見出しは持たず、view で入れる）
-//     counts }                                                   // 今年の秒数の材料（企画書 I5。下の yearSeconds）
-//   counts = { steps: { month, week, day }, opened, spins: { budget, offer, search, train }, show, performs }
-//     steps：advance の歩みの回数を、その歩みの進み方ごとに。opened：eventOpened を出した回数（予定・勝手に起きたもの・ケチ進行）。
-//     spins：スロットの回数（予算会議・打診の返事・代わりのスポンサー探し・育成スピン（T-153））。show：本番に入ったら 1。performs：perform の回数
+//     counts: { steps: { month, week, day }, opened, show, performs } }  // 今年の秒数の材料（下の yearSeconds）
+//       steps：advance の歩みの回数。opened：eventOpened の回数。show：本番に入ったら 1。performs：perform の回数
 //
 // 乱数を引く順（変えると、同じシードの結果が全部変わる。docs/api.md 1節）：
-//   create：singers.createRoster（singers.js の順）。Dopa.singers.fromSeed(seed) と同じ顔ぶれになる
-//   advance：1日ごとに (1) 日ごとの予定の履歴（乱数なし）→ (2) 予定のイベントの日なら開いて止まる（乱数なし）
-//            → (3) 勝手に起きるものの抽選（rollRandom。下の順）→ (4) 何も起きなければ calendar.rollAmbient の順
-//   rollRandom（1日ごと。docs/api.md 4.3節の表の順。起きうる期間のものだけ引く。1つ起きたら、その日はそこで終わる）：
-//     (a) 好調：スポンサー営業を閉じたあと、契約したスポンサーがいて、今年まだなら chance(news.boom.prob)。起きたら pick（どのスポンサーか）
-//     (b) 不祥事：スポンサー営業を閉じたあと、代わりでないスポンサーがいて、今年まだなら chance(news.scandal.prob)（撤退するのは協賛のいちばん大きいスポンサー。乱数なし）
-//     (c) 急な話：演出の発注を閉じたあと、曲順の発表の日より前で、今年まだなら chance(guest.prob)。起きたら pick（guest.options のどれか）。
-//         残りが出演料に足りなければ、履歴の行だけ（その日は (4) も引かない）
-//     (d) 軽いトラブル（T-107）：打診を閉じたあと、本番の前の日まで（出場者がいれば）chance(trouble.light.prob)。
-//         起きたら pick（出場者の誰か）→ weighted（中身）→ 週刊誌の報道なら between（話題性の動く幅）。履歴の行だけ（その日は (4) も引かない）
-//     (e) 重いトラブル（T-107）：(d) と同じ期間で、今年 trouble.heavy.maxPerYear 回より少なければ chance(trouble.dayChance)。
-//         起きたら weighted（誰に。trouble.risk の重み）→ weighted（中身）。画面 trouble
-//     スポンサー営業より前と、スポンサーなしの年の演出の発注より前は、T-105 までと同じ（乱数を引かない）。
-//     T-107 で、打診を閉じた翌日からは (d)（と (e)）の乱数を毎日引くようになった。打診を閉じるまでの乱数の順は T-106 と同じ。
-//     chance は rng.chance の決まりどおり、確率が 0 以下か 1 以上なら乱数を引かない。pick は候補が1つでも1つ引く
-//   育成スピンの日（T-153）：(2) で開いて止まるので、その日は (3)(4) の乱数を引かない。spinTrain：train.js の spin の順
-//   （weighted（役）→ 人気の幅 → 話題性の幅の3つ。どの役でも3つ）。train の proceed は引かない。
-//   T-153 で、1年目から乱数の順が T-152 と変わった（春・夏・秋の日の抽選がなくなり、spinTrain の3つが入る）。create と nextYear の順は変わらない
-//   searchSponsor：chance(news.search.prob) を1回
-//   inviteGuest・passGuest・cut・ケチ進行に入るとき・shrink・substitute：乱数を引かない
-//   spinBudget：money.spinBudget の順
-//   offer：next を1回（返事の抽選。casting.answerOf）。autoOffer：打診1回ごとに next を1回（そろうまで）
-//   announce に入るとき：乱数を引かない（組み分け・話題性の動きは決まった式）。swapTeam・proceed も引かない
-//   order に入るとき・swap・proceed、show に入るとき：乱数を引かない（T-108。曲順は決まった式）
-//   perform：weighted を1回（出来。show.js の gradeProbs）。審査の得点・視聴率・他局の数字は乱数を引かない（T-108）
-//   T-108 で足した乱数は perform の1回だけで、曲順の発表より前の乱数の順は T-107 と同じ
-//   show の proceed（結果の判定）・retire・toEnding・finish：乱数を引かない（T-109）。
-//   nextYear：growth.nextYear の順（T-110。growth.js の頭の注。T-109 までは乱数を引かなかった。1年目の結果までの乱数の順は変わらない）
-//   T-109 で変わったのは、2年目からの予算会議の当たりやすさ（去年の最終評価で決まる。spinBudget の引く回数は同じ1回）と、
-//   前の年の差し引きで予算会議のあとにケチ進行が開きうること。1年目の結果までの乱数の順は T-108 と同じ
+//   create：singers.createRoster（singers.js の順）。年の始めに決まる空気（plan.draw）と抽選の材料（draws.startYear）は別の乱数の流れで、本筋の乱数（state.rng）を進めない
+//   draw・redraw：draws.js の頭の注の順　抽選の proceed：引かない
+//   advance：4月1日からの1歩（最初の抽選の日へ飛ぶ）は引かない。ほかは1日ごとに (1) 日ごとの予定の履歴（乱数なし）→ (2) 予定のイベントの日なら開いて止まる（乱数なし）
+//            → (3) 軽いトラブル（trouble.rollLight。10月11日〜12月30日だけ。起きたら、その日は終わり）→ (4) 何も起きなければ calendar.rollAmbient の順
+//   perform：weighted を1回（出来。show.js の gradeProbs）　show の proceed・retire・toEnding・finish：引かない
+//   nextYear：growth.nextYear の順
 
 (function (global) {
   const Dopa = (global.Dopa = global.Dopa || {});
 
   const uta = {};
 
-  // 中身をまだ作っていない予定のイベント（proceed だけで閉じる仮の素通り。T-108 で order・show を外して空になった）
-  const PASS_THROUGH = [];
-
   function modeOf() {
-    // MVP は通常だけ（D-011、企画書8節）。config.modes は通常だけの表（T-201 で見本の表から置き換えた）
+    // MVP は通常だけ（D-011、企画書8節）
     return Dopa.util.find(Dopa.config.modes, 'normal') || Dopa.config.modes[0];
   }
 
   function emptyCounts() {
-    return { steps: { month: 0, week: 0, day: 0 }, opened: 0, spins: { budget: 0, offer: 0, search: 0, train: 0 }, show: 0, performs: 0 };
+    return { steps: { month: 0, week: 0, day: 0 }, opened: 0, show: 0, performs: 0 };
   }
 
-  // 年の始め（4月1日、day 0）の、年ごとに空にするもの
+  // 年の始め（4月1日、day 0）。年ごとのものを空にし、今年の空気と抽選の材料を決める（state の year・singers・lastPlan は、もう今年のもの）
   function startYear(state) {
     state.phase = 'year';
     state.day = 0;
     state.done = [];
     state.event = null;
-    state.meeting = null;
-    state.train = null;
-    state.draft = null;
-    state.choices = { theme: null, host: null, sponsors: [], stage: [] };
-    state.money = Dopa.money.empty();
-    state.cast = [];
-    state.offers = { declined: [], holds: {}, last: null };
-    state.happened = { boom: false, scandal: false, guest: false, heavy: 0 };
-    state.trouble = null;
-    state.dropouts = [];
-    state.news = null;
-    state.guestOffer = null;
-    state.guest = null;
-    state.reuseSet = false;
     state.order = null;
     state.show = null;
-    state.borrow = 0;
-    state.cutting = null;
-    state.cuts = [];
-    state.cutTimes = 0;
     state.judged = null;
     state.feed = [];
     state.counts = emptyCounts();
+    state.air = Dopa.plan.draw(state);
+    Dopa.draws.startYear(state);
   }
 
-  // options: { seed, mode, longNames }。longNames（T-204。docs/api.md 3節「longNames の決まり」）は1年目の顔ぶれの名前だけを長くする
+  // options: { seed, mode, longNames }。longNames（docs/api.md 3節「longNames の決まり」）は1年目の顔ぶれの名前だけを長くする
   // （名前は別の乱数の流れなので、本流の乱数と名前のほかの state は longNames なしと同じ。state に印は持たない）
   uta.create = function (options) {
     const opts = options || {};
@@ -162,7 +72,7 @@
     const rng = Dopa.rng.create(seed);
     const roster = Dopa.singers.createRoster(rng, { longNames: !!opts.longNames });
     const state = {
-      v: config.storage.stateVersion, // state の形の版（T-303。save.js の toRun・resume と同じ定数を読む）
+      v: config.storage.stateVersion, // state の形の版（save.js の toRun・resume と同じ定数を読む）
       game: 'uta',
       seed,
       rng: rng.save(),
@@ -170,170 +80,41 @@
       year: 1,
       target: config.producer.targetStart,
       missStreak: 0,
+      tickets: config.gacha.tickets.start,
       singers: roster.singers,
       relations: roster.relations,
       nextSingerId: roster.nextId,
-      budgetPenalty: 0,
-      lastYear: null,
-      dropoutYears: [],
       farewellHints: [],
       farewells: [],
       history: [],
       ending: null,
       finished: false,
+      lastPlan: null,
     };
     startYear(state);
     return state;
   };
 
-  // 企画会議の proceed が出せない理由（docs/api.md 5節：view の blockers に言葉で入れる）
-  function planBlockers(draft) {
-    const texts = Dopa.config.plan.blockers;
-    const out = [];
-    if (!draft.theme) out.push(texts.theme);
-    if (!draft.host) out.push(texts.host);
-    return out;
+  // ---------------------------------------------------------------------------
+  // 操作（docs/api.md 5節・13.2）。先頭（actions()[0]）は、いつもいちばん先へ進む操作
+  // ---------------------------------------------------------------------------
+
+  function showDone(state) {
+    return !!(state.show && state.show.index >= state.show.total);
   }
 
-  // 企画会議・スポンサー営業・演出の発注の操作。先頭は、いちばん先へ進む操作（決めて先へが出せればそれ、
-  // 出せなければまだ選んでいないほうの選ぶ操作）。どの並びでも、出した操作はすべて断られない
-  function planActions(state) {
-    const draft = state.draft;
-    const themes = Dopa.config.plan.themes.map((t) => ({ type: 'pickTheme', theme: t.id }));
-    const hosts = Dopa.money
-      .hostChoices(state.money)
-      .filter((x) => x.canPick)
-      .map((x) => ({ type: 'pickHost', host: x.host.id }));
-    if (!planBlockers(draft).length) return [{ type: 'proceed' }].concat(themes, hosts);
-    return draft.theme ? hosts.concat(themes) : themes.concat(hosts);
-  }
-
-  function sponsorActions(state) {
-    const toggles = Dopa.money
-      .sponsorChoices(state.draft.sponsors)
-      .filter((x) => x.canPick)
-      .map((x) => ({ type: 'toggleSponsor', sponsor: x.sponsor.id }));
-    return [{ type: 'proceed' }].concat(toggles);
-  }
-
-  function stageActions(state) {
-    const toggles = Dopa.money
-      .stageChoices(state.money, state.draft.stage)
-      .filter((x) => x.canPick)
-      .map((x) => ({ type: 'toggleStage', stage: x.option.id }));
-    return [{ type: 'proceed' }].concat(toggles);
-  }
-
-  // 歌手の打診の操作（docs/api.md 4節・5節）。先頭は、いちばん先へ進む操作：そろったら proceed（そろったあとは打診できない）、
-  // そろうまでは autoOffer。続けて、頼める歌手（view の singers の並び：人気の高い順）ごとに、提示の3つ
-  function offerActions(state) {
-    const K = Dopa.casting;
-    if (state.cast.length >= K.need()) return [{ type: 'proceed' }];
-    const out = [{ type: 'autoOffer' }];
-    const fees = Dopa.config.offer.fees;
-    for (const s of byPopularity(state)) {
-      if (K.isCast(state, s.id) || state.offers.declined.includes(s.id)) continue;
-      for (const f of fees) out.push({ type: 'offer', singerId: s.id, fee: f.key });
-    }
-    return out;
-  }
-
-  // 出場歌手の発表の操作。先頭は proceed、続けて朱組の a と銀組の b の入れ替え（どちらも人気の高い順）
-  function announceActions(state) {
-    const teams = Dopa.casting.teams(state);
-    const out = [{ type: 'proceed' }];
-    for (const a of teams.shu) for (const b of teams.gin) out.push({ type: 'swapTeam', a, b });
-    return out;
-  }
-
-  // スポンサーのニュースの操作。先頭は proceed（代わりを探さずに進む）。不祥事で、まだ探していなければ searchSponsor も
-  function newsActions(state) {
-    const out = [{ type: 'proceed' }];
-    if (canSearch(state)) out.push({ type: 'searchSponsor' });
-    return out;
-  }
-
-  // 代わりのスポンサー（config の spare のうち、まだ契約していないもの。なければ null）
-  function spareSponsor(state) {
-    return Dopa.config.sponsor.options.find((x) => x.spare && !state.choices.sponsors.includes(x.id)) || null;
-  }
-
-  function canSearch(state) {
-    const n = state.news;
-    return !!(n && n.kind === 'scandal' && !n.searched && spareSponsor(state));
-  }
-
-  // 急な話の操作。先頭は passGuest（お金を使わずに閉じる）。inviteGuest は残りで払えるときだけ（docs/api.md 4.4節）
-  function guestActions(state) {
-    const out = [{ type: 'passGuest' }];
-    if (canInvite(state)) out.push({ type: 'inviteGuest' });
-    return out;
-  }
-
-  function canInvite(state) {
-    const g = state.guestOffer ? Dopa.money.guestOption(state.guestOffer.id) : null;
-    return !!(g && g.cost <= Dopa.money.left(state.money));
-  }
-
-  // ケチ進行の操作。残りが0を割っているあいだは削り方（失うものの小さい順。先頭がいちばん失うものの小さい削り方）、0以上に戻ったら proceed だけ
-  function cutActions(state) {
-    if (Dopa.money.left(state.money) >= 0) return [{ type: 'proceed' }];
-    return Dopa.money.cutOptions(state).map((o) => ({ type: 'cut', id: o.id }));
-  }
-
-  // 降板の手当ての操作。先頭は shrink（代役のギャラを払わずに閉じる）、続けて代役の候補（trouble.candidates の枠の順。T-521）。候補がいなければ shrink だけ
-  function troubleActions(state) {
-    const out = [{ type: 'shrink' }];
-    for (const c of Dopa.trouble.candidates(state)) out.push({ type: 'substitute', singerId: c.singer.id });
-    return out;
-  }
-
-  // 曲順の発表の操作。先頭は proceed（エンジンの曲順のまま進む）、続けて a < b の位置の入れ替え
-  function orderActions(state) {
-    return [{ type: 'proceed' }].concat(Dopa.show.swapActions(state));
-  }
-
-  // 本番の操作。全員が歌うまでは perform だけ、全員のあとは proceed だけ
-  function showActions(state) {
-    const sh = state.show;
-    if (sh && sh.index < sh.total) return [{ type: 'perform' }];
-    return [{ type: 'proceed' }];
-  }
-
-  // 結果の操作（docs/api.md 4節・5節）。先頭は、いちばん先へ進む操作：更迭なら toEnding だけ、そうでなければ nextYear。
-  // 勇退を選べる年（canRetire）は続けて retire（取り返せない選択なので先頭にしない）
+  // 結果の操作：更迭なら toEnding だけ、そうでなければ nextYear。勇退を選べる年（canRetire）は続けて retire（取り返せない選択なので先頭にしない）
   function resultActions(state) {
     const j = state.judged;
-    if (j && j.verdict === 'fired') return [{ type: 'toEnding' }];
-    const out = [{ type: 'nextYear' }];
-    if (j && j.canRetire) out.push({ type: 'retire' });
-    return out;
-  }
-
-  // 育成スピン（T-153。D-041。docs/api.md 5節）：回す前は顔ぶれの全員の spinTrain（view の singers と同じ人気の高い順。
-  // 秋も出場が決まった歌手を含む全員）、回したあとは proceed だけ
-  function trainActions(state) {
-    if (state.train && state.train.spun) return [{ type: 'proceed' }];
-    return byPopularity(state).map((s) => ({ type: 'spinTrain', singerId: s.id }));
+    if (j.verdict === 'fired') return [{ type: 'toEnding' }];
+    return [{ type: 'nextYear' }].concat(j.canRetire ? [{ type: 'retire' }] : []);
   }
 
   uta.actions = function (state) {
     const p = state.phase;
+    if (Dopa.draws.isDraw(p)) return state.gacha.stage === 'done' ? [{ type: 'proceed' }].concat(Dopa.draws.redraws(state)) : [{ type: 'draw' }];
     if (p === 'year') return [{ type: 'advance' }];
-    if (p === 'budget') return state.meeting && state.meeting.spun ? [{ type: 'proceed' }] : [{ type: 'spinBudget' }];
-    if (p === 'plan') return planActions(state);
-    if (p === 'train') return trainActions(state);
-    if (p === 'sponsor') return sponsorActions(state);
-    if (p === 'stage') return stageActions(state);
-    if (p === 'offer') return offerActions(state);
-    if (p === 'announce') return announceActions(state);
-    if (p === 'news') return newsActions(state);
-    if (p === 'guest') return guestActions(state);
-    if (p === 'cut') return cutActions(state);
-    if (p === 'trouble') return troubleActions(state);
-    if (p === 'order') return orderActions(state);
-    if (p === 'show') return showActions(state);
-    if (PASS_THROUGH.includes(p)) return [{ type: 'proceed' }];
+    if (p === 'show') return [{ type: showDone(state) ? 'proceed' : 'perform' }];
     if (p === 'result') return resultActions(state);
     if (p === 'ending') return state.finished ? [] : [{ type: 'finish' }];
     return [];
@@ -343,492 +124,110 @@
     return { state, events: [{ type: 'rejected', reason }] };
   }
 
-  // イベントを開く（eventOpened。docs/api.md 6節）。key は phase の名前。scheduled は予定のイベントのキーで、
-  // phase の名前と違うとき（育成スピンの trainSpring など。T-153）だけ渡し、state.event.scheduled に残す（done と view の next が使う）
-  function openEvent(state, events, key, random, detail, scheduled) {
+  // 予定のイベントを開く（eventOpened。docs/api.md 6節）。key は phase の名前
+  function openEvent(state, events, key) {
     state.phase = key;
-    state.event = { key, day: state.day, random: !!random };
-    if (scheduled && scheduled !== key) state.event.scheduled = scheduled;
+    state.event = { key, day: state.day, random: false };
     state.counts.opened += 1;
-    if (key === 'budget') state.meeting = { spun: false, amount: null, jackpot: false };
-    if (key === 'train') state.train = Dopa.train.open(Dopa.train.seasonOfEvent(scheduled).key);
-    if (key === 'plan') state.draft = { theme: null, host: null };
-    if (key === 'sponsor') state.draft = { sponsors: [] };
-    if (key === 'stage') state.draft = { stage: [] };
-    if (key === 'cut') {
-      state.cutting = { done: [], gain: 0 };
-      state.cutTimes = (state.cutTimes || 0) + 1;
-    }
-    events.push({ type: 'eventOpened', key, day: state.day, random: !!random, detail: detail === undefined ? null : detail });
-    if (key === 'announce') {
-      // 最初の組み分け（人気の高い順に交互）と、発表で動く話題性（docs/api.md 5節・6節：eventOpened → slotsOpened）
-      Dopa.casting.splitTeams(state);
-      Dopa.casting.announceBuzz(state);
-      events.push({ type: 'slotsOpened', teams: Dopa.casting.teams(state) });
-    }
-    if (key === 'order') {
-      // 最初の曲順（人気の低い順で組が交互。docs/api.md 5節・6節：eventOpened → slotsOpened）
-      state.order = Dopa.show.initialOrder(state);
-      events.push({ type: 'slotsOpened', slots: Dopa.show.slots(state) });
-    }
+    events.push({ type: 'eventOpened', key, day: state.day, random: false, detail: null });
     if (key === 'show') {
       state.counts.show = 1;
-      // 本番の始まり（曲順の枠と、司会・演出・急な話・使い回しのキー。show.js）
-      const started = Dopa.show.start(state);
-      events.push({ type: 'showStarted', slots: started.slots, extras: started.extras });
+      // 本番の始まり（曲順の枠と、番組全体の効き目のキー。show.js）
+      events.push(Object.assign({ type: 'showStarted' }, Dopa.show.start(state)));
     }
   }
 
-  // イベントを閉じる（docs/api.md 6節の並び：その操作のイベント → eventClosed → fed → 残りが0を割っていれば eventOpened（cut））。
-  // 残りが0を割っていたら、year ではなく cut に入る（docs/api.md 4.4節。show を閉じたときは result で、cut には入らない）。
-  // cut は予定のイベントでも勝手に起きるものでもないので、done には入れない
-  // done に入れるのは予定のイベントのキー（育成スピンは trainSpring など。phase の名前 train ではない。T-153。docs/api.md 3.2節）
-  function closeEvent(state, events, opts) {
+  // イベントを閉じる（docs/api.md 6節の並び：その操作のイベント → eventClosed → fed）。next は次の phase、summary は履歴の行の文
+  function closeEvent(state, events, next, summary) {
     const key = state.event.key;
-    const doneKey = state.event.scheduled || key;
-    if (!state.event.random && key !== 'cut' && !state.done.includes(doneKey)) state.done.push(doneKey);
+    state.done.push(key);
     state.event = null;
-    state.draft = null;
-    const delta = opts.delta === undefined || opts.delta === null ? null : opts.delta;
-    const item = Dopa.calendar.feedItem(state.day, opts.kind || 'event', opts.summary, delta);
+    const item = Dopa.calendar.feedItem(state.day, 'event', summary);
     state.feed.push(item);
-    const left = Dopa.money.left(state.money);
-    const next = key === 'show' ? 'result' : left < 0 ? 'cut' : 'year';
     state.phase = next;
-    events.push({ type: 'eventClosed', key, next, summary: opts.summary, delta: delta === null ? 0 : delta });
-    events.push({ type: 'fed', items: [Object.assign({}, item)] });
-    if (next === 'cut') openEvent(state, events, 'cut', false, { need: Dopa.money.round(-left) });
+    events.push({ type: 'eventClosed', key, next, summary, delta: 0 });
+    events.push({ type: 'fed', items: [{ ...item }] });
   }
 
-  // 勝手に起きるものの抽選（docs/api.md 4.3節。乱数を引く順は頭の注の rollRandom）。
-  // 画面が切りかわるものが出たら { key, detail }、履歴の行だけのもの（急な話の見送り）なら { item }、何も起きなければ null を返す。
-  // 起きたものは state.happened に印を付ける（1年に1回まで）。T-107 でトラブルを後ろに足す
-  function rollRandom(state, rng, day) {
-    const config = Dopa.config;
-    const m = Dopa.money;
-    const h = state.happened;
-    const sponsors = state.choices.sponsors;
-    const afterSponsor = state.done.includes('sponsor') && sponsors.length > 0;
-    // (a) スポンサーの好調
-    if (afterSponsor && !h.boom && rng.chance(config.news.boom.prob)) {
-      h.boom = true;
-      const id = rng.pick(sponsors);
-      const delta = m.round(config.news.boom.add);
-      state.news = { kind: 'boom', sponsorId: id, delta, searched: false, found: null, replacementId: null };
-      return { key: 'news', detail: { kind: 'boom', sponsorId: id, delta } };
-    }
-    // (b) スポンサーの不祥事（代わりのスポンサーを除いて、協賛のいちばん大きいスポンサー。同じなら config の並び）
-    const regular = config.sponsor.options.filter((x) => !x.spare && sponsors.includes(x.id));
-    if (afterSponsor && regular.length && !h.scandal && rng.chance(config.news.scandal.prob)) {
-      h.scandal = true;
-      const sp = regular.reduce((best, x) => (x.add > best.add ? x : best), regular[0]);
-      const delta = -m.round(sp.add);
-      state.news = { kind: 'scandal', sponsorId: sp.id, delta, searched: false, found: null, replacementId: null };
-      return { key: 'news', detail: { kind: 'scandal', sponsorId: sp.id, delta } };
-    }
-    // (c) 急な話（演出の発注を閉じた翌日〜曲順の発表の前の日。D-021）
-    const orderDay = Dopa.calendar.dayIndex(config.calendar.eventDates.order);
-    if (!h.guest && state.done.includes('stage') && day < orderDay && rng.chance(config.guest.prob)) {
-      h.guest = true;
-      const g = rng.pick(config.guest.options);
-      if (m.left(state.money) >= g.cost) {
-        state.guestOffer = { id: g.id };
-        return { key: 'guest', detail: null };
-      }
-      const text = Dopa.calendar.fill(config.feedTexts.guestMissed, { what: g.what, name: g.name });
-      return { item: Dopa.calendar.feedItem(day, 'event', text) };
-    }
-    // (d) 軽いトラブル・(e) 重いトラブル（打診を閉じた翌日〜12月30日。T-107、trouble.js）
-    const T = Dopa.trouble;
-    if (T.inPeriod(state, day)) {
-      const light = T.rollLight(state, rng, day);
-      if (light) return light;
-      const heavy = T.rollHeavy(state, rng);
-      if (heavy) return heavy;
-    }
-    return null;
+  // 次の抽選を開く（その日へ飛ぶ。飛ばした日のできごとは引かない）
+  function openDraw(state, events, key) {
+    state.day = Dopa.calendar.dayIndex(Dopa.config.calendar.eventDates[key]);
+    state.gacha.stage = 'ready';
+    openEvent(state, events, key);
+  }
+
+  // 抽選の操作（draws.js）。本筋の乱数で引く
+  const drawing = (run) => (state, events, action) => {
+    const rng = Dopa.rng.create(state.rng);
+    run(state, rng, events, action);
+    state.rng = rng.save();
+  };
+
+  // 抽選を閉じて、次の抽選か、10月からの年の進行へ
+  function closeDraw(state, events) {
+    const next = Dopa.draws.after(state.phase);
+    closeEvent(state, events, next || 'year', Dopa.draws.summary(state));
+    if (next) openDraw(state, events, next);
+    else state.gacha.stage = 'ready';
+  }
+
+  // 4月1日からの1歩：今年の空気と裏番組を履歴に入れ（主な話）、最初の抽選の日へ飛ぶ
+  function doFirstStep(state, events) {
+    const item = Dopa.calendar.feedItem(0, 'event', Dopa.plan.yearText(state));
+    const key = Dopa.draws.after(null);
+    state.feed.push(item);
+    state.counts.steps.month += 1;
+    events.push({ type: 'advanced', from: 0, to: Dopa.calendar.dayIndex(Dopa.config.calendar.eventDates[key]), period: 'month' });
+    events.push({ type: 'fed', items: [{ ...item }] });
+    openDraw(state, events, key);
   }
 
   function doAdvance(state, events) {
+    if (state.day === 0) return doFirstStep(state, events);
     const cal = Dopa.calendar;
+    const texts = Dopa.config.feedTexts;
     const rng = Dopa.rng.create(state.rng);
     const from = state.day;
     const step = cal.stepTarget(from);
+    const announceDay = cal.dayIndex(Dopa.config.calendar.eventDates.announce);
+    const isCast = (id) => state.cast.some((c) => c.id === id);
+    const { singerWeight } = Dopa.config.ambient;
+    const weightOf = (s) => (isCast(s.id) ? singerWeight.cast : singerWeight.other); // だれの勢い・人気が動くか（D-115 (1)）
     const items = [];
     const momentum = [];
     let opened = null;
     while (state.day < step.target) {
       state.day += 1;
       const day = state.day;
-      // (1) 日ごとの予定の履歴
+      // (1) 日ごとの予定の履歴と、出場歌手の発表の行（D-107 (a2)）
       const note = cal.dailyNoteOn(day);
-      if (note) items.push(cal.feedItem(day, 'event', note));
-      // (2) 予定のイベントの日（育成スピンの3つは phase train を開く。T-153）
+      if (note) items.push(cal.feedItem(day, 'event', note, { major: false })); // 決めたことではないので小さな動き
+      if (day === announceDay) items.push(cal.feedItem(day, 'event', cal.fill(texts.announce, { count: state.cast.length })));
+      // (2) 予定のイベントの日（キーと同じ名前の phase を開く）
       const key = cal.eventOn(day);
       if (key && !state.done.includes(key)) {
-        opened = { key: Dopa.train.phaseOf(key), random: false, detail: null, scheduled: key };
+        opened = key;
         break;
       }
-      // (3) 勝手に起きるもの
-      const random = rollRandom(state, rng, day);
-      if (random && random.item) {
-        items.push(random.item);
+      // (3) 軽いトラブル（履歴の行だけ）
+      const light = Dopa.trouble.inPeriod(state, day) && Dopa.trouble.rollLight(state, rng, day);
+      if (light) {
+        items.push(light.item);
         continue;
       }
-      if (random) {
-        opened = { key: random.key, random: true, detail: random.detail };
-        break;
-      }
-      // (4) 勢い・人気の上下と、他局・世の中の動き
-      const amb = cal.rollAmbient(rng, state.singers, day);
+      // (4) 勢い・人気の上下（出場する歌手の分は主な話）と、他局・世の中の動き
+      const amb = cal.rollAmbient(rng, state.singers, day, { isFollowed: isCast, weightOf });
       if (amb.item) items.push(amb.item);
       if (amb.momentum) momentum.push(amb.momentum);
     }
     state.rng = rng.save();
     state.counts.steps[step.period] += 1;
-    for (const item of items) state.feed.push(item);
+    state.feed.push(...items);
     events.push({ type: 'advanced', from, to: state.day, period: step.period });
     for (const m of momentum) events.push(Object.assign({ type: 'momentum' }, m));
-    if (items.length) events.push({ type: 'fed', items: items.map((x) => Object.assign({}, x)) });
-    if (opened) openEvent(state, events, opened.key, opened.random, opened.detail, opened.scheduled);
-  }
-
-  function doSpinBudget(state, events) {
-    const rng = Dopa.rng.create(state.rng);
-    const res = Dopa.money.spinBudget(rng, state.lastYear);
-    state.rng = rng.save();
-    state.meeting = { spun: true, amount: res.amount, jackpot: res.jackpot };
-    state.counts.spins.budget += 1;
-    events.push({ type: 'budgetSpun', amount: res.amount, jackpot: res.jackpot });
-  }
-
-  // 予算会議を閉じた（proceed した）あとの money（新しいオブジェクト）。closeBudget と view の budgetMeeting.leftAfter（M5。T-502 の (o2)）が
-  // 同じ関数を使う（式を2か所に持たない）。乱数を引かない。state を書き換えない
-  function budgetDecided(state) {
-    const m = Dopa.money;
-    return m.decide(state.money, state.meeting.amount, m.round(state.budgetPenalty || 0));
-  }
-
-  function closeBudget(state, events) {
-    const m = Dopa.money;
-    const amount = state.meeting.amount;
-    const penalty = m.round(state.budgetPenalty || 0);
-    state.money = budgetDecided(state);
-    state.budgetPenalty = 0;
-    state.meeting = null;
-    const texts = Dopa.config.feedTexts;
-    const summary = Dopa.calendar.fill(penalty > 0 ? texts.budgetDecidedPenalty : texts.budgetDecided, { amount, penalty });
-    closeEvent(state, events, { kind: 'money', summary, delta: m.round(amount - penalty) });
-  }
-
-  // ---------------------------------------------------------------------------
-  // 育成スピン（docs/api.md 5節「育成スピンの決まり」・6節。T-153。D-041。決まりは train.js）。
-  // spinTrain は trainSpun だけ（fed・momentum は出さない）。proceed は eventClosed（delta 0）→ fed（種類 singer）。お金を動かさない
-  // ---------------------------------------------------------------------------
-
-  function doSpinTrain(state, events, action) {
-    const rng = Dopa.rng.create(state.rng);
-    const res = Dopa.train.spin(state, rng, action.singerId);
-    state.rng = rng.save();
-    state.counts.spins.train += 1;
-    events.push(Object.assign({ type: 'trainSpun' }, res));
-  }
-
-  function closeTrain(state, events) {
-    const summary = Dopa.train.summary(state);
-    state.train = null;
-    closeEvent(state, events, { kind: 'singer', summary });
-  }
-
-  // ---------------------------------------------------------------------------
-  // 企画会議・スポンサー営業・演出の発注（docs/api.md 4.4節・5節・6節。T-104）。乱数を引かない。
-  // 選ぶ操作は何度でも出せて、決まるのは proceed のとき（お金の行が増えるのも proceed のとき）
-  // ---------------------------------------------------------------------------
-
-  function names(list) {
-    return list.join(Dopa.config.feedTexts.listSeparator);
-  }
-
-  function doPick(state, events, action) {
-    const draft = state.draft;
-    let what;
-    let value;
-    if (action.type === 'pickTheme') {
-      what = 'theme';
-      value = action.theme;
-      draft.theme = value;
-    } else if (action.type === 'pickHost') {
-      what = 'host';
-      value = action.host;
-      draft.host = value;
-    } else if (action.type === 'toggleSponsor') {
-      what = 'sponsor';
-      value = action.sponsor;
-      draft.sponsors = draft.sponsors.includes(value) ? draft.sponsors.filter((x) => x !== value) : draft.sponsors.concat([value]);
-    } else {
-      what = 'stage';
-      value = action.stage;
-      draft.stage = draft.stage.includes(value) ? draft.stage.filter((x) => x !== value) : draft.stage.concat([value]);
-    }
-    events.push({ type: 'selected', what, value });
-  }
-
-  // 企画会議を閉じたときに足す、司会の使ったお金の行（closePlan と view の plan.hosts[].leftAfter（T-301）が同じ行を使う）
-  function hostLine(host) {
-    return { key: 'host', id: host.id, label: Dopa.calendar.fill(Dopa.config.money.lineLabels.host, { name: host.name }), value: host.cost };
-  }
-
-  // その司会で企画会議を閉じた（proceed した）あとの残り（view の plan.hosts[].leftAfter。docs/api.md 7節「view の書き足し（M3）」の (m2)。
-  // 宿題 H-034 の (2)。T-301）。closePlan と同じ行を足した money の Dopa.money.left（＝ proceed したあとの budget.left）。乱数を引かない
-  function planLeftAfter(state, host) {
-    const m = Dopa.money;
-    return m.left(m.withLines(state.money, [], [hostLine(host)]));
-  }
-
-  function closePlan(state, events) {
-    const m = Dopa.money;
-    const theme = m.theme(state.draft.theme);
-    const host = m.host(state.draft.host);
-    state.choices.theme = theme.id;
-    state.choices.host = host.id;
-    state.money = m.withLines(state.money, [], [hostLine(host)]);
-    const summary = Dopa.calendar.fill(Dopa.config.feedTexts.plan, { theme: theme.name, host: host.name });
-    closeEvent(state, events, { kind: 'money', summary, delta: -m.round(host.cost) });
-  }
-
-  function closeSponsor(state, events) {
-    const m = Dopa.money;
-    const texts = Dopa.config.feedTexts;
-    const labels = Dopa.config.money.lineLabels;
-    // 並びは config の並び（選んだ順によらない）
-    const picked = Dopa.config.sponsor.options.filter((x) => state.draft.sponsors.includes(x.id));
-    state.choices.sponsors = picked.map((x) => x.id);
-    if (!picked.length) {
-      closeEvent(state, events, { kind: 'event', summary: texts.sponsorNone });
-      return;
-    }
-    state.money = m.withLines(
-      state.money,
-      picked.map((x) => ({ key: 'sponsor', id: x.id, label: Dopa.calendar.fill(labels.sponsor, { name: x.name }), value: x.add })),
-      [],
-    );
-    const amount = m.sponsorAdd(state.choices.sponsors);
-    const summary = Dopa.calendar.fill(texts.sponsor, { names: names(picked.map((x) => x.name)), amount });
-    closeEvent(state, events, { kind: 'money', summary, delta: amount });
-  }
-
-  function closeStage(state, events) {
-    const m = Dopa.money;
-    const texts = Dopa.config.feedTexts;
-    const labels = Dopa.config.money.lineLabels;
-    const picked = Dopa.config.stage.options.filter((x) => state.draft.stage.includes(x.id));
-    state.choices.stage = picked.map((x) => x.id);
-    if (!picked.length) {
-      closeEvent(state, events, { kind: 'event', summary: texts.stageNone });
-      return;
-    }
-    state.money = m.withLines(
-      state.money,
-      [],
-      picked.map((x) => ({ key: 'stage', id: x.id, label: Dopa.calendar.fill(labels.stage, { name: x.name }), value: x.cost })),
-    );
-    const amount = m.stageCost(state.choices.stage);
-    const summary = Dopa.calendar.fill(texts.stage, { names: names(picked.map((x) => x.name)), amount });
-    closeEvent(state, events, { kind: 'money', summary, delta: -amount });
-  }
-
-  // ---------------------------------------------------------------------------
-  // 歌手の打診・出場歌手の発表（docs/api.md 4節・5節・6節、企画書3節「打診とお断り」。T-105）。
-  // お断りの確率・保留・おまかせの選び方・組み分けの決まりは casting.js
-  // ---------------------------------------------------------------------------
-
-  // 打診1回（返事のスロット）。承諾した歌手の提示した額は、その場で使ったお金に入る（予算を超えてもよい。docs/api.md 4.4節）
-  function offerOnce(state, events, rng, singer, feeKey) {
-    const K = Dopa.casting;
-    const ref = K.refusal(state, singer, feeKey);
-    const hold = K.holdChance(state, singer);
-    const answer = K.answerOf(rng.next(), ref.p, hold);
-    state.counts.spins.offer += 1;
-    if (answer === 'accept') {
-      state.cast.push({ id: singer.id, fee: ref.amount, feeKey, team: null });
-      const label = Dopa.calendar.fill(Dopa.config.money.lineLabels.singer, { name: singer.name });
-      state.money = Dopa.money.withLines(state.money, [], [{ key: 'singer', id: singer.id, label, value: ref.amount }]);
-      delete state.offers.holds[singer.id];
-    } else if (answer === 'decline') {
-      state.offers.declined.push(singer.id);
-      delete state.offers.holds[singer.id];
-    } else {
-      state.offers.holds[singer.id] = (state.offers.holds[singer.id] || 0) + 1;
-    }
-    state.offers.last = { singerId: singer.id, answer };
-    events.push({ type: 'offered', singerId: singer.id, fee: feeKey, amount: ref.amount, p: ref.p, answer });
-  }
-
-  function doOffer(state, events, action) {
-    const rng = Dopa.rng.create(state.rng);
-    const singer = state.singers.find((s) => s.id === action.singerId);
-    offerOnce(state, events, rng, singer, action.fee);
-    state.rng = rng.save();
-  }
-
-  // おまかせ：そろうまで打診を続ける（返事の抽選はある。docs/api.md 4.1節）。頼める歌手は残りの枠より少なくならず、
-  // 保留は1人に holdLimit 回までなので、必ずそろう（casting.js の頭の注）。
-  // T-120（D-034）：届いていない世代があるあいだ、承諾した「世代の分」の歌手が config.offer.auto.generationPicks 人になるまでは、
-  // 世代の分の決め方（casting.generationPick。選べなければふつうの決め方）で選ぶ。断られた・保留のときは数え直して、また世代の分の決め方で選ぶ。
-  // 選び方のために乱数を引かない（打診1回で1つ）
-  function doAutoOffer(state, events) {
-    const K = Dopa.casting;
-    const rng = Dopa.rng.create(state.rng);
-    const picks = Dopa.config.offer.auto.generationPicks;
-    let genAccepted = 0;
-    while (state.cast.length < K.need()) {
-      const gen = genAccepted < picks ? K.generationPick(state) : null;
-      const singer = gen || K.autoPick(state);
-      if (!singer) break;
-      offerOnce(state, events, rng, singer, 'standard');
-      if (gen && state.offers.last.answer === 'accept') genAccepted += 1;
-    }
-    state.rng = rng.save();
-  }
-
-  function closeOffer(state, events) {
-    const m = Dopa.money;
-    const amount = m.round(state.cast.reduce((a, c) => a + c.fee, 0));
-    const summary = Dopa.calendar.fill(Dopa.config.feedTexts.offer, { count: state.cast.length, amount });
-    closeEvent(state, events, { kind: 'money', summary, delta: -amount });
-  }
-
-  // 朱組の a と銀組の b を入れ替える（各組の数は変わらない）。出すイベントは teamsSwapped だけ（docs/api.md 6節）
-  function doSwapTeam(state, events, action) {
-    const a = state.cast.find((c) => c.id === action.a);
-    const b = state.cast.find((c) => c.id === action.b);
-    const t = a.team;
-    a.team = b.team;
-    b.team = t;
-    events.push({ type: 'teamsSwapped', a: action.a, b: action.b });
-  }
-
-  function closeAnnounce(state, events) {
-    const summary = Dopa.calendar.fill(Dopa.config.feedTexts.announce, { buzz: Dopa.casting.attention(state) });
-    closeEvent(state, events, { kind: 'event', summary });
-  }
-
-  // ---------------------------------------------------------------------------
-  // スポンサーのニュース・急な話・ケチ進行（docs/api.md 4.3節・4.4節・5節・6節、企画書2節「勝手に起きるもの」「ケチ進行」。T-106）。
-  // お金が動くのは閉じるとき（ニュースの proceed、inviteGuest）と、削り方を1つ実行したとき（cut）
-  // ---------------------------------------------------------------------------
-
-  // 代わりのスポンサー探し（1回だけ。スロット1回）。見つかったかは閉じるときにお金に入る
-  function doSearchSponsor(state, events) {
-    const rng = Dopa.rng.create(state.rng);
-    const found = rng.chance(Dopa.config.news.search.prob);
-    state.rng = rng.save();
-    const spare = spareSponsor(state);
-    state.counts.spins.search += 1;
-    state.news.searched = true;
-    state.news.found = found;
-    state.news.replacementId = found ? spare.id : null;
-    events.push({ type: 'sponsorSearched', found, sponsorId: found ? spare.id : null, delta: found ? Dopa.money.round(spare.add) : 0 });
-  }
-
-  // ニュースを閉じる。好調：追加の協賛を合計に足す。不祥事：撤退したスポンサーの協賛を合計から引き（行 scandal）、
-  // 今年のスポンサーから外す。代わりが見つかっていれば、その協賛を足して今年のスポンサーに入れる
-  function closeNews(state, events) {
-    const m = Dopa.money;
-    const config = Dopa.config;
-    const fill = Dopa.calendar.fill;
-    const labels = config.money.lineLabels;
-    const n = state.news;
-    const sp = m.sponsor(n.sponsorId);
-    let summary;
-    let delta = n.delta;
-    if (n.kind === 'boom') {
-      state.money = m.withLines(state.money, [{ key: 'boom', id: sp.id, label: fill(labels.boom, { name: sp.name }), value: n.delta }], []);
-      summary = fill(config.feedTexts.newsBoom, { name: sp.name });
-    } else {
-      const adjust = [{ key: 'scandal', id: sp.id, label: fill(labels.scandal, { name: sp.name }), value: n.delta }];
-      state.choices.sponsors = state.choices.sponsors.filter((x) => x !== sp.id);
-      const rep = n.found ? m.sponsor(n.replacementId) : null;
-      if (rep) {
-        adjust.push({ key: 'sponsor', id: rep.id, label: fill(labels.sponsor, { name: rep.name }), value: rep.add });
-        state.choices.sponsors = state.choices.sponsors.concat([rep.id]);
-        delta = m.round(delta + rep.add);
-        summary = fill(config.feedTexts.newsScandalFound, { name: sp.name, replacement: rep.name });
-      } else {
-        summary = fill(config.feedTexts.newsScandal, { name: sp.name });
-      }
-      state.money = m.withLines(state.money, adjust, []);
-    }
-    state.news = null;
-    closeEvent(state, events, { kind: 'money', summary, delta });
-  }
-
-  // 急な話を呼ぶ・見送る（どちらもイベントを閉じる）。呼んだら出演料が使ったお金に入り、時刻と長さを state.guest に残す（T-108）
-  function closeGuest(state, events, invited) {
-    const m = Dopa.money;
-    const config = Dopa.config;
-    const fill = Dopa.calendar.fill;
-    const g = m.guestOption(state.guestOffer.id);
-    state.guestOffer = null;
-    const cost = invited ? m.round(g.cost) : 0;
-    if (invited) {
-      state.guest = { id: g.id, at: g.at, length: g.length };
-      state.money = m.withLines(state.money, [], [{ key: 'guest', id: g.id, label: fill(config.money.lineLabels.guest, { name: g.name }), value: g.cost }]);
-    }
-    events.push({ type: 'guestDecided', invited, cost });
-    const summary = fill(invited ? config.feedTexts.guestInvited : config.feedTexts.guestPassed, { what: g.what, name: g.name });
-    closeEvent(state, events, invited ? { kind: 'money', summary, delta: -cost } : { kind: 'event', summary });
-  }
-
-  // 削り方を1つ実行する（cutDone）
-  function doCut(state, events, action) {
-    const m = Dopa.money;
-    const opt = m.cutOptions(state).find((o) => o.id === action.id);
-    m.applyCut(state, opt);
-    state.cutting.done.push(opt.label);
-    state.cutting.gain = m.round(state.cutting.gain + opt.gain);
-    state.cuts.push(opt.label);
-    events.push({ type: 'cutDone', id: opt.id, kind: opt.kind, gain: opt.gain, left: m.left(state.money) });
-  }
-
-  // ケチ進行を閉じる（残りが0以上のときだけ）。履歴の行は1つ（やったことを並べ、増減は戻ったお金の合計）
-  function closeCut(state, events) {
-    const config = Dopa.config;
-    const c = state.cutting;
-    state.cutting = null;
-    const summary = Dopa.calendar.fill(config.feedTexts.cut, { list: names(c.done) });
-    closeEvent(state, events, { kind: 'money', summary, delta: c.gain });
-  }
-
-  // 降板の手当て（shrink・substitute。どちらもイベントを閉じる）。troubleResolved → eventClosed → fed（→ 残りが0を割っていれば cut）
-  function closeTrouble(state, events, subId) {
-    const singerId = state.trouble.singerId;
-    const res = Dopa.trouble.resolve(state, subId);
-    events.push({ type: 'troubleResolved', singerId, choice: subId === null ? 'shrink' : 'substitute', subId });
-    closeEvent(state, events, { kind: 'trouble', summary: res.summary, delta: res.delta === 0 ? null : res.delta });
-  }
-
-  // ---------------------------------------------------------------------------
-  // 曲順の発表・本番（docs/api.md 4節・5節・6節、企画書2節・4節・5節。T-108）。決まりは show.js
-  // ---------------------------------------------------------------------------
-
-  // 曲順の a 番目と b 番目を入れ替える（その場で入れ替わる。selected { what: 'order', value: [a, b] }）
-  function doSwap(state, events, action) {
-    const o = state.order;
-    const t = o[action.a];
-    o[action.a] = o[action.b];
-    o[action.b] = t;
-    events.push({ type: 'selected', what: 'order', value: [action.a, action.b] });
-  }
-
-  function closeOrder(state, events) {
-    const n = state.order.length;
-    const nameAt = (i) => {
-      const s = i === null ? null : state.singers.find((x) => x.id === state.order[i]);
-      return s ? s.name : '';
-    };
-    const summary = Dopa.calendar.fill(Dopa.config.feedTexts.order, { tori: nameAt(Dopa.show.toriIndex(n)), ootori: nameAt(Dopa.show.ootoriIndex(n)) });
-    closeEvent(state, events, { kind: 'event', summary });
+    if (items.length) events.push({ type: 'fed', items: items.map((x) => ({ ...x })) });
+    if (opened) openEvent(state, events, opened);
+    return undefined;
   }
 
   // 次の1組が歌う（出来のスロット1回）。performed、最後の組なら続けて showEnded
@@ -841,35 +240,31 @@
     if (res.ended) events.push(Object.assign({ type: 'showEnded' }, res.ended));
   }
 
-  // 本番を閉じる：eventClosed（next result）→ fed → yearJudged（docs/api.md 6節の並び。T-109）。
+  // 本番を閉じる：eventClosed（next result）→ fed → yearJudged（docs/api.md 6節の並び）→ 目標に届いたら ticketsChanged（引き直し券）。
   // 判定（result.js）を state.judged に残し、続けて下回った年数を進め、年ごとの結果の記録に足す
   function closeShow(state, events) {
     const texts = Dopa.config.feedTexts;
-    const ended = state.show.ended;
-    const summary = Dopa.calendar.fill(texts.show, { avg: ended.avgRating, winner: texts.winners[ended.winner] });
-    closeEvent(state, events, { kind: 'event', summary });
+    const { avgRating, winner } = state.show.ended;
+    closeEvent(state, events, 'result', Dopa.calendar.fill(texts.show, { avg: avgRating, winner: texts.winners[winner] }));
     const R = Dopa.result;
     const judged = R.judge(state);
     state.judged = judged;
     state.missStreak = judged.missStreak;
-    state.history = (state.history || []).concat([R.historyRow(state.year, judged)]);
+    state.history = state.history.concat([R.historyRow(state, judged)]);
     events.push(Object.assign({ type: 'yearJudged' }, R.event(judged)));
+    Dopa.draws.gain(state, events, R.ticketsFor(judged), 'win');
   }
 
-  // 次の年へ（続投・目標に届かず）。去年の結果（予算会議の当たりやすさ）・次の年の目標・前の年の差し引き（スポンサーの条件を落とした分と
-  // 前借りの分。state.borrow は startYear で 0 に戻るので、その前に移す。宿題 H-011 (5)）を入れてから、年ごとのものを空にする
+  // 次の年へ（続投・目標に届かず）。次の年の目標を入れ、歌手を1年ぶん育て（growth.js。今年の本番の記録 state.show を読むので startYear の前）、年ごとのものを空にする
   function doNextYear(state, events) {
-    const j = state.judged;
     state.year += 1;
-    state.lastYear = { avgRating: j.avgRating, rivalDiff: j.rivalDiff, rank: j.rank };
-    state.target = j.nextTarget;
-    state.budgetPenalty = Dopa.money.round((state.budgetPenalty || 0) + j.nextBudgetPenalty);
-    // 年をまたぐ育ち（T-110。growth.js）：出場回数・数値の動き・引退・デビュー・相性・次の年のほのめかし。今年の本番の記録（state.show）を読むので startYear の前
+    state.target = state.judged.nextTarget;
     const rng = Dopa.rng.create(state.rng);
     const grown = Dopa.growth.nextYear(state, rng);
     state.rng = rng.save();
+    state.lastPlan = { theme: state.choices.theme };
     startYear(state);
-    events.push({ type: 'yearStarted', year: state.year, target: state.target, budgetPenalty: state.budgetPenalty, farewell: grown.farewell });
+    events.push({ type: 'yearStarted', year: state.year, target: state.target, farewell: grown.farewell, air: state.air.key });
     if (grown.debuted.length) events.push({ type: 'debuted', singerIds: grown.debuted });
   }
 
@@ -887,72 +282,37 @@
     events.push({ type: 'finished' });
   }
 
+  const DO = {
+    advance: doAdvance,
+    perform: doPerform,
+    draw: drawing(Dopa.draws.draw),
+    redraw: drawing(Dopa.draws.redraw),
+    proceed: (state, events) => (Dopa.draws.isDraw(state.phase) ? closeDraw : closeShow)(state, events),
+    nextYear: doNextYear,
+    retire: (state, events) => doGameOver(state, events, 'retired'),
+    toEnding: (state, events) => doGameOver(state, events, 'fired'),
+    finish: doFinish,
+  };
+
   uta.apply = function (input, action) {
     if (!input || typeof input !== 'object') return reject(input, 'state がない');
     if (!action || typeof action !== 'object') return reject(input, '操作がない');
-    const type = action.type;
-    // actions() が出した操作と、type と引数がすべて同じものだけ受け付ける（選べない司会・スポンサー・演出は断る）
+    // actions() が出した操作と、type と引数がすべて同じものだけ受け付ける
     const allowed = uta.actions(input).some((a) => Object.keys(a).every((k) => a[k] === action[k]));
-    if (!allowed) return reject(input, 'いまは出せない操作: ' + type);
+    if (!allowed) return reject(input, 'いまは出せない操作: ' + action.type);
+    return uta.applyInPlace(Dopa.util.clone(input), action);
+  };
 
-    const state = Dopa.util.clone(input);
+  // apply の中身。渡された state をそのまま書き換え、出せる操作かも確かめない。何千人も回す sim（sim.js）だけが、写しを作る時間を省くために直に呼ぶ
+  // （前の state を取っておかず、操作は actions から選ぶので、結果は apply と同じ）。画面は必ず apply を使う
+  uta.applyInPlace = function (state, action) {
     const events = [];
-
-    if (type === 'advance') {
-      doAdvance(state, events);
-    } else if (type === 'spinBudget') {
-      doSpinBudget(state, events);
-    } else if (type === 'spinTrain') {
-      doSpinTrain(state, events, action);
-    } else if (type === 'pickTheme' || type === 'pickHost' || type === 'toggleSponsor' || type === 'toggleStage') {
-      doPick(state, events, action);
-    } else if (type === 'offer') {
-      doOffer(state, events, action);
-    } else if (type === 'autoOffer') {
-      doAutoOffer(state, events);
-    } else if (type === 'swapTeam') {
-      doSwapTeam(state, events, action);
-    } else if (type === 'searchSponsor') {
-      doSearchSponsor(state, events);
-    } else if (type === 'inviteGuest' || type === 'passGuest') {
-      closeGuest(state, events, type === 'inviteGuest');
-    } else if (type === 'cut') {
-      doCut(state, events, action);
-    } else if (type === 'swap') {
-      doSwap(state, events, action);
-    } else if (type === 'perform') {
-      doPerform(state, events);
-    } else if (type === 'shrink' || type === 'substitute') {
-      closeTrouble(state, events, type === 'substitute' ? action.singerId : null);
-    } else if (type === 'proceed') {
-      if (state.phase === 'budget') closeBudget(state, events);
-      else if (state.phase === 'plan') closePlan(state, events);
-      else if (state.phase === 'train') closeTrain(state, events);
-      else if (state.phase === 'sponsor') closeSponsor(state, events);
-      else if (state.phase === 'stage') closeStage(state, events);
-      else if (state.phase === 'offer') closeOffer(state, events);
-      else if (state.phase === 'announce') closeAnnounce(state, events);
-      else if (state.phase === 'news') closeNews(state, events);
-      else if (state.phase === 'cut') closeCut(state, events);
-      else if (state.phase === 'order') closeOrder(state, events);
-      else if (state.phase === 'show') closeShow(state, events);
-      else closeEvent(state, events, { kind: 'event', summary: Dopa.config.feedTexts.closed[state.phase] });
-    } else if (type === 'nextYear') {
-      doNextYear(state, events);
-    } else if (type === 'retire') {
-      doGameOver(state, events, 'retired');
-    } else if (type === 'toEnding') {
-      doGameOver(state, events, 'fired');
-    } else if (type === 'finish') {
-      doFinish(state, events);
-    } else {
-      return reject(input, '知らない操作: ' + type);
-    }
+    DO[action.type](state, events, action);
     return { state, events };
   };
 
   // ---------------------------------------------------------------------------
-  // view（docs/api.md 7節）。乱数を引かない
+  // view（docs/api.md 7節・13.6）。乱数を引かない
   // ---------------------------------------------------------------------------
 
   function labelOf(list, key) {
@@ -960,12 +320,11 @@
     return item ? item.label : '';
   }
 
-  // 次の予定のイベント（勝手に起きるものは入れない）。いま開いているもの・閉じたものは除く
+  // 次の予定のイベント。いま開いているもの・閉じたものは除く
   function nextEvent(state) {
     if (state.phase === 'result' || state.phase === 'ending') return null;
     const cal = Dopa.calendar;
-    // いま開いているものは予定のイベントのキーで除く（育成スピンは event.scheduled。T-153）
-    const openKey = state.event ? state.event.scheduled || state.event.key : null;
+    const openKey = state.event ? state.event.key : null;
     for (const e of cal.eventDays()) {
       if (state.done.includes(e.key) || e.key === openKey || e.day < state.day) continue;
       return { key: e.key, label: e.label, day: e.day, dateLabel: cal.dateLabel(e.day), daysUntil: e.day - state.day };
@@ -973,225 +332,28 @@
     return null;
   }
 
-  function budgetMeetingView(state) {
-    if (state.phase !== 'budget' || !state.meeting) return null;
-    const odds = Dopa.money.oddsFor(state.lastYear);
+  // 今年の方針（view.policy。どの phase でも。docs/api.md 11.2 (q5)）。theme・host は今年決まったもの（決まる前は null）。
+  // line は config.plan.policyTexts の部品（企画｜司会｜目標）を sep でつないだ1行
+  function policyView(state) {
+    const P = Dopa.plan;
+    const tx = Dopa.config.plan.policyTexts;
+    const fill = Dopa.calendar.fill;
+    const theme = P.theme(state.choices.theme);
+    const host = P.host(state.choices.host);
+    const parts = [theme ? fill(tx.theme, { theme: theme.name, big: P.textOf(theme, 'big') }) : tx.none];
+    if (host) parts.push(fill(tx.host, { host: host.short || host.name }));
+    parts.push(fill(tx.target, { target: Number(state.target).toFixed(Dopa.config.rating.decimals) }));
     return {
-      spun: !!state.meeting.spun,
-      amount: state.meeting.amount,
-      jackpot: !!state.meeting.jackpot,
-      lastYear: state.lastYear ? Object.assign({}, state.lastYear) : null,
-      odds: { key: odds.key, label: odds.label },
-      // M5（T-502。7節「view の書き足し（M5）」の (o2)。宿題 H-034 (3)）：回したあとは、その額のまま proceed したあとの budget.left
-      // （closeBudget と同じ budgetDecided の Dopa.money.left）。回す前は null
-      leftAfter: state.meeting.spun ? Dopa.money.left(budgetDecided(state)) : null,
+      theme: theme ? Object.assign({ id: theme.id, name: theme.name, big: P.textOf(theme, 'big'), text: P.textOf(theme, 'text'), favors: theme.who ? theme.who.label : '' }, P.bonusFor(state, theme.id)) : null,
+      host: host ? { id: host.id, name: host.name } : null,
+      target: state.target,
+      line: parts.join(tx.sep),
     };
   }
 
-  function planView(state) {
-    if (state.phase !== 'plan' || !state.draft) return null;
-    const draft = state.draft;
-    const blockers = planBlockers(draft);
-    // leftAfter（T-301。(m2)）：その司会を選んで proceed したあとの残り（払えない司会にも入る）。plan.leftAfter は選んでいる司会の値（なければ null）
-    const hosts = Dopa.money.hostChoices(state.money).map((x) => ({
-      id: x.host.id,
-      name: x.host.name,
-      cost: x.host.cost,
-      memo: x.host.memo,
-      picked: draft.host === x.host.id,
-      canPick: x.canPick,
-      leftAfter: planLeftAfter(state, x.host),
-    }));
-    const picked = hosts.find((h) => h.picked);
-    return {
-      themes: Dopa.config.plan.themes.map((t) => ({ id: t.id, name: t.name, effects: t.effectTexts.slice(), picked: draft.theme === t.id })),
-      hosts,
-      leftAfter: picked ? picked.leftAfter : null,
-      canProceed: blockers.length === 0,
-      blockers,
-    };
-  }
-
-  function sponsorView(state) {
-    if (state.phase !== 'sponsor' || !state.draft) return null;
-    const picked = state.draft.sponsors;
-    return {
-      max: Dopa.config.sponsor.max,
-      options: Dopa.money.sponsorChoices(picked).map((x) => ({
-        id: x.sponsor.id,
-        name: x.sponsor.name,
-        industry: x.sponsor.industry,
-        add: x.sponsor.add,
-        condition: x.sponsor.condition.text,
-        picked: x.picked,
-        canPick: x.canPick,
-      })),
-      addTotal: Dopa.money.sponsorAdd(picked),
-    };
-  }
-
-  function stageView(state) {
-    if (state.phase !== 'stage' || !state.draft) return null;
-    const picked = state.draft.stage;
-    return {
-      options: Dopa.money.stageChoices(state.money, picked).map((x) => ({
-        id: x.option.id,
-        name: x.option.name,
-        cost: x.option.cost,
-        effect: x.option.effectText,
-        picked: x.picked,
-        canPick: x.canPick,
-      })),
-      restAfter: Dopa.money.restAfter(state.money, picked),
-    };
-  }
-
-  function offerView(state) {
-    if (state.phase !== 'offer') return null;
-    const K = Dopa.casting;
-    const config = Dopa.config;
-    const need = K.need();
-    const count = state.cast.length;
-    const last = state.offers.last;
-    const left = Dopa.money.left(state.money);
-    const blockers = count >= need ? [] : [Dopa.calendar.fill(config.offer.texts.need, { n: need - count })];
-    return {
-      need,
-      count,
-      fees: config.offer.fees.map((f) => ({ key: f.key, label: f.label, rate: f.rate })),
-      last: last ? { singerId: last.singerId, answer: last.answer, answerLabel: labelOf(config.offer.answers, last.answer) } : null,
-      rows: byPopularity(state).map((s) => {
-        const refusal = {};
-        for (const f of config.offer.fees) {
-          // T-204（(v3)）：その提示で承諾したときの残り（お金が動くのは承諾したときだけ）と、それが0を割るか
-          const ref = K.refusal(state, s, f.key);
-          ref.leftAfter = Dopa.money.round(left - ref.amount);
-          ref.over = ref.leftAfter < 0;
-          refusal[f.key] = ref;
-        }
-        return { singerId: s.id, state: K.statusOf(state, s.id), refusal };
-      }),
-      canProceed: blockers.length === 0,
-      blockers,
-    };
-  }
-
-  function announceView(state) {
-    if (state.phase !== 'announce') return null;
-    const K = Dopa.casting;
-    const buzz = K.attention(state);
-    return {
-      teams: K.teams(state),
-      buzz,
-      rookieCount: K.rookieCount(state),
-      rivalReaction: K.rivalReaction(buzz),
-      outlook: K.outlook(state),
-    };
-  }
-
-  function newsView(state) {
-    if (state.phase !== 'news' || !state.news) return null;
-    const config = Dopa.config;
-    const n = state.news;
-    const sp = Dopa.money.sponsor(n.sponsorId);
-    const rep = n.found ? Dopa.money.sponsor(n.replacementId) : null;
-    // T-204（(v4)）：proceed したあとの残り（closeNews と同じ増減：ニュースの増減 ＋ 見つかった代わりの協賛）と、proceed で cut に入るか
-    const leftAfter = Dopa.money.round(Dopa.money.left(state.money) + n.delta + (n.kind !== 'boom' && rep ? rep.add : 0));
-    return {
-      kind: n.kind,
-      kindLabel: labelOf(config.newsKinds, n.kind),
-      sponsorId: sp.id,
-      sponsorName: sp.name,
-      headline: Dopa.calendar.fill(config.news.headlines[n.kind], { name: sp.name }),
-      delta: n.delta,
-      canSearch: canSearch(state),
-      searched: n.searched,
-      found: n.found,
-      replacement: rep ? { id: rep.id, name: rep.name, add: rep.add } : null,
-      leftAfter,
-      toCut: leftAfter < 0,
-    };
-  }
-
-  function guestView(state) {
-    if (state.phase !== 'guest' || !state.guestOffer) return null;
-    const m = Dopa.money;
-    const g = m.guestOption(state.guestOffer.id);
-    return {
-      name: g.name,
-      what: g.what,
-      cost: g.cost,
-      at: g.at,
-      atLabel: m.timeLabel(g.at),
-      leftAfter: m.round(m.left(state.money) - g.cost),
-      canInvite: canInvite(state),
-    };
-  }
-
-  function cutView(state) {
-    if (state.phase !== 'cut' || !state.cutting) return null;
-    const m = Dopa.money;
-    const left = m.left(state.money);
-    return {
-      left,
-      need: left < 0 ? m.round(-left) : 0,
-      // leftAfter（T-204。(v6)）：その削り方をしたあとの残り（戻るお金 gain を足す）
-      options: m.cutOptions(state).map((o) => ({ id: o.id, kind: o.kind, label: o.label, gain: o.gain, loss: o.loss, leftAfter: m.round(left + o.gain) })),
-      done: state.cutting.done.slice(),
-      canProceed: left >= 0,
-    };
-  }
-
-  // 手当てをしたあとの残り（view の trouble.candidates[].leftAfter。docs/api.md 7節 (v5)。T-204）。
-  // trouble.resolve と同じ行の出し入れ（refundDropped なら降板した歌手の出演料の行を外し、代役なら代役の出演料の行を足す）をした money の残り。
-  // subId が null なら shrink。乱数を引かず、state を書き換えない
-  function troubleLeftAfter(state, subId) {
-    const c = Dopa.config.trouble;
-    const m = Dopa.money;
-    const entry = state.cast.find((x) => x.id === state.trouble.singerId);
-    let money = state.money;
-    if (c.refundDropped && entry) money = m.withoutLine(money, 'singer', entry.id);
-    if (subId !== null) {
-      const sub = state.singers.find((x) => x.id === subId);
-      money = m.withLines(money, [], [{ key: 'singer', id: sub.id, label: '', value: Dopa.casting.amountOf(sub, c.substitute.fee) }]);
-    }
-    return m.left(money);
-  }
-
-  // 代役の候補の枠の字（T-521。(o3)）
-  function candidateKindLabel(kind) {
-    const sub = Dopa.config.trouble.substitute;
-    return kind === 'spare' ? sub.spareLabel : labelOf(sub.kinds, kind);
-  }
-
-  function troubleView(state) {
-    if (state.phase !== 'trouble' || !state.trouble) return null;
-    const t = state.trouble;
-    return {
-      singerId: t.singerId,
-      team: t.team,
-      kind: t.kind,
-      kindLabel: labelOf(Dopa.config.trouble.kinds.heavy, t.kind),
-      // T-204（(v5)）：その候補で substitute したあとの残りと、shrink したあとの出場者の数。
-      // T-521（(o3)）：その候補の枠（kind）と字（kindLabel。config.trouble.substitute.kinds[].label、spare は spareLabel）
-      candidates: Dopa.trouble.candidates(state).map((c) => ({
-        singerId: c.singer.id,
-        fee: c.fee,
-        leftAfter: troubleLeftAfter(state, c.singer.id),
-        kind: c.kind,
-        kindLabel: candidateKindLabel(c.kind),
-      })),
-      countAfterShrink: state.cast.length - 1,
-    };
-  }
-
-  // 顔ぶれの人気の高い順（docs/api.md 7節。暫定）。同じなら顔ぶれの並び
-  function byPopularity(state) {
-    const index = {};
-    state.singers.forEach((s, i) => {
-      index[s.id] = i;
-    });
-    return state.singers.slice().sort((a, b) => b.popularity - a.popularity || index[a.id] - index[b.id]);
+  // 顔ぶれを field の高い順に（同じなら顔ぶれの並び）
+  function sortedBy(state, field) {
+    return state.singers.slice().sort((a, b) => b[field] - a[field]);
   }
 
   uta.view = function (state) {
@@ -1201,23 +363,11 @@
     const last = cal.lastDay();
     const t = cal.dateOf(state.day);
     const periodKey = cal.periodOf(Math.min(state.day + 1, last));
+    const teamOf = {};
+    for (const c of state.cast) teamOf[c.id] = c.team;
+    const theme = Dopa.plan.themeOf(state); // 合うかを見る今年の企画
 
-    // 顔ぶれは人気の高い順（docs/api.md 7節。暫定）。同じなら顔ぶれの並び
-    const index = {};
-    state.singers.forEach((s, i) => {
-      index[s.id] = i;
-    });
-    const castOf = {};
-    for (const c of state.cast) castOf[c.id] = c;
-    const hints = state.farewellHints || [];
-    const dropped = Dopa.trouble.droppedIds(state); // T-204（(v1)）：今年降板した歌手
-    const hot = state.singers
-      .slice()
-      .sort((a, b) => b.buzz - a.buzz || index[a.id] - index[b.id])
-      .slice(0, config.yearView.hotCount)
-      .map((s) => s.id);
-
-    return {
+    return Object.assign({
       phase: state.phase,
       version: config.version,
       mode: mode.key,
@@ -1225,61 +375,88 @@
       year: state.year,
       target: state.target,
       missStreak: state.missStreak,
+      tickets: state.tickets, // 引き直し券（通算）
       teams: config.teams.map((x) => ({ key: x.key, label: x.label })),
       generations: config.generations.map((x) => ({ key: x.key, label: x.label })),
-      singers: byPopularity(state).map((s) =>
-        Dopa.singers.view(s, state.relations, {
-          cast: !!castOf[s.id],
-          team: castOf[s.id] ? castOf[s.id].team : null,
-          farewellHint: hints.includes(s.id),
-          dropped: dropped.includes(s.id),
-        }),
+      singers: sortedBy(state, 'popularity').map((s) =>
+        Dopa.singers.view(s, state.relations, { cast: !!teamOf[s.id], team: teamOf[s.id] || null, farewellHint: state.farewellHints.includes(s.id), theme }),
       ),
+      policy: policyView(state),
+      air: Dopa.plan.airView(state), // 今年の空気と裏番組
+      planHistory: Dopa.plan.historyView(state), // 去年までの企画
 
       date: { day: state.day, month: t.month, dayOfMonth: t.dayOfMonth, label: cal.dateLabel(state.day), weekLabel: cal.weekLabel(state.day) },
       period: { key: periodKey, label: labelOf(config.periods, periodKey) },
       daysLeft: last - state.day,
       months: cal.monthsStrip(state.day),
       next: nextEvent(state),
-      hot,
+      hot: sortedBy(state, 'buzz').slice(0, config.yearView.hotCount).map((s) => s.id),
       feed: cal.feedView(state.feed),
-      budget: Dopa.money.view(state.money, state.feed),
 
-      budgetMeeting: budgetMeetingView(state),
-      plan: planView(state),
-      train: Dopa.train.view(state, byPopularity(state)), // 育成スピン（T-153。train.js）。rows の並びは singers と同じ（T-204）
-      sponsor: sponsorView(state),
-      news: newsView(state),
-      offer: offerView(state),
-      stage: stageView(state),
-      guest: guestView(state),
-      cut: cutView(state),
-      announce: announceView(state),
-      trouble: troubleView(state),
-      order: state.phase === 'order' && state.order ? Dopa.show.orderView(state) : null,
-      show: state.phase === 'show' && state.show ? Dopa.show.showView(state) : null,
-      // 結果と終わりの結果カード（T-109。result.js）
-      result: state.phase === 'result' && state.judged ? Dopa.result.view(state) : null,
-      ending: state.phase === 'ending' && state.ending ? Dopa.result.endingView(state) : null,
-    };
+      show: state.phase === 'show' ? Dopa.show.showView(state) : null,
+      result: state.phase === 'result' ? Dopa.result.view(state) : null,
+      ending: state.phase === 'ending' ? Dopa.result.endingView(state) : null,
+      notice: noticeOf(state), // 知らせだけの画面なら { only: true, holdSec }、ほかは null
+    }, Dopa.draws.view(state)); // steps・draw・wheel・tiles・lineup・oddsTable・pool（抽選の5つ。ほかの phase では null）
   };
+
+  // view のうち、遊び方の AI（sim.js の decide）が歌手ガチャで見る4つだけ。画面は使わない。値は view の同じ欄とまったく同じ（tests/engine/sim-view-t816.test.mjs）：
+  //   missStreak・target … そのまま　powers() … lineup.rows の power の並び　base() … lineup.forecast.base
+  // view を丸ごと作ると、AI の使わない評価・演出の平均などの計算が sim の時間の大半になるので、要るときに要る分だけ計算する。
+  // 画面に出ない値（運の当たり外れ・乱数の続きなど）を、ここに足さない
+  uta.simView = (state) => ({
+    missStreak: state.missStreak,
+    target: state.target,
+    powers: () => Dopa.draws.powers(state),
+    base: () => Dopa.show.forecastAvg(state),
+  });
 
   // ---------------------------------------------------------------------------
   // 1年の秒数（企画書 I5、docs/api.md 9.5節「秒数の数え方」）。state.counts から数える。乱数を引かない。
-  // 本番に入った年（counts.show が 1）は、本番の始まり（showOpen）と結果（result）の秒数も足す。
-  // sim は result の phase で（nextYear の前に）呼ぶ
+  // 本番に入った年（counts.show が 1）は、本番の始まり（showOpen）と結果（result）の秒数も足す。sim は result の phase で（nextYear の前に）呼ぶ
   // ---------------------------------------------------------------------------
   uta.yearSeconds = function (state) {
     const t = Dopa.config.timing;
     const c = state.counts;
     let sec = c.steps.month * t.month + c.steps.week * t.week + c.steps.day * t.day;
     sec += c.opened * t.eventFlash;
-    sec += c.spins.budget * t.budgetSpin + c.spins.offer * t.offerSpin + c.spins.search * t.searchSpin;
-    sec += (c.spins.train || 0) * t.trainSpin; // 育成スピン（T-153。D-041）
     if (c.show) sec += t.showOpen + t.result;
     sec += c.performs * t.perform;
+    sec += noticeTimes(state) * t.noticeHold; // 知らせだけの画面で、触らずに自分で進むまでの待ち
     return sec;
   };
+
+  // ---------------------------------------------------------------------------
+  // 知らせだけの画面（企画書15.3。docs/api.md 11.3 (r2)(r3)）。config.notice.phases の { phase, when } の when ごとに、
+  // test（いまの state がその時か）と count（今年その画面が何回あったか。yearSeconds の材料）を持つ。乱数を引かず、state を書き換えない
+  // ---------------------------------------------------------------------------
+  const NOTICE_WHEN = {
+    // 本番で全員が歌ったあと（view の show.done と同じ）。回数は今年の本番で全員が歌ったかの 0 か 1
+    done: {
+      test: (state) => state.phase === 'show' && showDone(state),
+      count: (state) => (showDone(state) ? 1 : 0),
+    },
+  };
+
+  // いまの state が知らせだけの画面なら { only: true, holdSec }、ほかは null。actions が [proceed] だけのときに限る（選択が要る画面は止める）
+  // 知らない when の行は、ないものとして扱う
+  const noticeRows = () => Dopa.config.notice.phases.filter((r) => NOTICE_WHEN[r.when]);
+  function noticeOf(state) {
+    if (!noticeRows().some((r) => r.phase === state.phase && NOTICE_WHEN[r.when].test(state))) return null;
+    const acts = uta.actions(state);
+    if (acts.length !== 1 || acts[0].type !== 'proceed') return null;
+    return { only: true, holdSec: Dopa.config.timing.noticeHold };
+  }
+
+  // 今年の知らせだけの画面の回数（yearSeconds の材料）
+  function noticeTimes(state) {
+    return Dopa.util.sumOf(noticeRows(), (r) => NOTICE_WHEN[r.when].count(state));
+  }
+
+  // 知らせだけの画面の when の名前（tests/engine が config.notice の when がどれも知っている名前か確かめる）
+  uta.noticeWhens = Object.keys(NOTICE_WHEN);
+  // その when の条件だけの答え（actions の守りを通さない。宿題 H-064 (2)：when を甘くしたら tests/engine が落ちるように）
+  uta.noticeWhen = (when, state) => NOTICE_WHEN[when].test(state);
 
   Dopa.engine = uta;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

@@ -1,12 +1,8 @@
 'use strict';
 // 保存の形（docs/api.md 8節）。Dopa.save。
 // localStorage には触らない（読み書きは UI 側で try/catch に包む。CLAUDE.md）。
-// 中身は { format: 2, best, run }（best は最高記録。run は遊んでいる途中のプレイ＝年の始めの state の写し。D-004。
-// M2 ではいつも null。T-303（M3）で toRun・resume を足した。docs/api.md 8.1節）。
-// テンプレートの見本の形（format 1、records）と toRecord は、M2 の差し替えの回（T-201）で消した。
-// M4（T-401）で newBest（最高記録の更新の知らせ。docs/api.md 8.2節）を足した。保存の形（format 2）と state は変えていない。
-// M4（T-409。宿題 H-043、D-052 (2)）で resume の入口に入れ子の形の検査（isNestedShape）を足した。保存の形・state・RUN_SHAPE は変えていない。
-// M5（T-502。宿題 H-054 (2)）で入れ子の形の検査に choices（isChoicesShape）を足した。保存の形・state・RUN_SHAPE は変えていない。
+// 中身は { format: 2, best, run }（best は最高記録。run は遊んでいる途中のプレイ＝年の始めの state の写し。D-004。T-303）。
+// M8（T-802b。docs/api.md 13.8）で state の形が変わり、版（config.storage.stateVersion）を 2 に上げた。版1の続き（run）は読まない。最高記録（best）はそのまま読む。
 
 (function (global) {
   const Dopa = (global.Dopa = global.Dopa || {});
@@ -127,14 +123,10 @@
   //   num：有限の数　str：文字列　bool：真偽　arr：配列　obj：オブジェクト（null・配列でない）　objOrNull・arrOrNull：それか null
   //   null：null（年の始めには開いていないもの。event・ending は isYearStart でも見る）
   const RUN_SHAPE = {
-    v: 'num', game: 'str', seed: 'num', rng: 'num', mode: 'str', year: 'num', target: 'num', missStreak: 'num',
-    singers: 'arr', relations: 'arr', nextSingerId: 'num', budgetPenalty: 'num', lastYear: 'objOrNull',
-    dropoutYears: 'arr', farewellHints: 'arr', farewells: 'arr', history: 'arr', ending: 'null', finished: 'bool',
-    phase: 'str', day: 'num', done: 'arr', event: 'null', meeting: 'objOrNull', train: 'objOrNull', draft: 'objOrNull',
-    choices: 'obj', money: 'obj', cast: 'arr', offers: 'obj', happened: 'obj', trouble: 'objOrNull', dropouts: 'arr',
-    news: 'objOrNull', guestOffer: 'objOrNull', guest: 'objOrNull', reuseSet: 'bool', order: 'arrOrNull',
-    show: 'objOrNull', borrow: 'num', cutting: 'objOrNull', cuts: 'arr', cutTimes: 'num', judged: 'objOrNull',
-    feed: 'arr', counts: 'obj',
+    v: 'num', game: 'str', seed: 'num', rng: 'num', mode: 'str', year: 'num', target: 'num', missStreak: 'num', tickets: 'num',
+    singers: 'arr', relations: 'arr', nextSingerId: 'num', farewellHints: 'arr', farewells: 'arr', history: 'arr', ending: 'null', finished: 'bool',
+    phase: 'str', day: 'num', done: 'arr', event: 'null', gacha: 'obj', choices: 'obj', guest: 'null', air: 'obj', lastPlan: 'objOrNull', cast: 'arr', order: 'arrOrNull',
+    show: 'objOrNull', judged: 'objOrNull', feed: 'arr', counts: 'obj',
   };
 
   function isKind(x, kind) {
@@ -152,50 +144,69 @@
   // 入れ子の形（T-409。宿題 H-043 (1)(4)、D-052 (2)）。RUN_SHAPE は一番上のキーの種類だけを見るので、
   // 中が壊れていても view と最初の advance を通り、あとの操作で例外になるもの（8.1節の「限界」）をここで落とす。
   // 形だけを見る（年の始めの値が空・0 かどうかは見ない。数の範囲も見ない＝D-052 (3)）。
-  //   money  ：{ decided: 真偽, meeting: 数, adjust: [行], spend: [行] }。行は { value: 有限の数, … } のオブジェクト（money.js の頭の注）
-  //   counts ：{ steps: COUNT_STEPS の数, opened: 数, spins: COUNT_SPINS の数, show: 数, performs: 数 }（uta.js の emptyCounts）。
-  //            steps・spins は決まったキーが全部あり、どの値も有限の数
-  //   offers ：{ declined: [文字列], holds: { 文字列: 数 }, last: オブジェクト | null }（casting.js の頭の注）
-  //   cast   ：[{ id: 文字列, fee: 数, … }]（uta.js の頭の注）
-  //   choices：{ theme: 文字列 | null, host: 文字列 | null, sponsors: [文字列], stage: [文字列] }（M5。T-502。宿題 H-054 (2)。isChoicesShape）
+  //   counts ：{ steps: COUNT_STEPS の数, opened: 数, show: 数, performs: 数 }（uta.js の emptyCounts）。steps は決まったキーが全部あり、どの値も有限の数
+  //   singers：[{ id, genre, … }]、farewells：[{ id, name, year }]（下の isRoster）
+  //   tickets：0以上の整数。gacha・choices・cast：年の始めの形（下の isDrawStart。draws.js の頭の注）
+  //   air：{ key }、lastPlan：{ theme: 文字列 | null } | null（plan.js の頭の注）
   // create がこれらの形を変えたら、ここも直す（tests/engine/save.test.mjs が create の形と同じかを見る）
   const COUNT_STEPS = ['month', 'week', 'day'];
-  const COUNT_SPINS = ['budget', 'offer', 'search', 'train'];
 
   function isNumMap(o, keys) {
     return isRunShape(o) && keys.every((k) => Object.prototype.hasOwnProperty.call(o, k)) && Object.keys(o).every((k) => isNum(o[k]));
   }
-
-  function isLines(a) {
-    return Array.isArray(a) && a.every((x) => isRunShape(x) && isNum(x.value));
-  }
-
-  function isNestedShape(s) {
-    const m = s.money;
-    if (typeof m.decided !== 'boolean' || !isNum(m.meeting) || !isLines(m.adjust) || !isLines(m.spend)) return false;
-    const c = s.counts;
-    if (!isNumMap(c.steps, COUNT_STEPS) || !isNumMap(c.spins, COUNT_SPINS)) return false;
-    if (!isNum(c.opened) || !isNum(c.show) || !isNum(c.performs)) return false;
-    const o = s.offers;
-    if (!Array.isArray(o.declined) || !o.declined.every((id) => typeof id === 'string')) return false;
-    if (!isNumMap(o.holds, [])) return false;
-    if (!(o.last === null || isRunShape(o.last))) return false;
-    if (!s.cast.every((x) => isRunShape(x) && typeof x.id === 'string' && isNum(x.fee))) return false;
-    if (!isChoicesShape(s.choices)) return false; // M5（T-502。宿題 H-054 (2)）
-    return true;
-  }
-
-  // choices の形（M5。T-502。docs/api.md 8.1節「choices の形の検査」。宿題 H-054 (2)）：
-  //   { theme: 文字列 | null, host: 文字列 | null, sponsors: [文字列], stage: [文字列] }（uta.js の頭の注）。
-  // 年の始めの値（theme・host が null、sponsors・stage が空）かどうかは見ない（形だけ）。余分なキーは読める
   function isStrOrNull(x) {
     return x === null || typeof x === 'string';
   }
-  function isStrList(a) {
-    return Array.isArray(a) && a.every((x) => typeof x === 'string');
+
+  const isCount = (x) => Number.isInteger(x) && x >= 0;
+
+  // 抽選の始まる前：企画ルーレットの並びは config にある別々の企画で決まった数、夏フェス1位は顔ぶれのだれかか null、
+  // 天井の数え（pity）は0以上の整数、ほかの決まったものはどれもまだない
+  function isDrawStart(s) {
+    const { stage, pity, wheel, festId, seen } = s.gacha;
+    return (
+      isCount(s.tickets) &&
+      stage === 'ready' &&
+      isCount(pity) &&
+      Array.isArray(wheel) &&
+      wheel.length === Dopa.config.gacha.wheelSize &&
+      new Set(wheel).size === wheel.length &&
+      wheel.every(Dopa.plan.theme) &&
+      (festId === null || s.singers.some((x) => x.id === festId)) &&
+      [seen, s.cast].every((x) => Array.isArray(x) && x.length === 0) &&
+      ['theme', 'sponsor', 'host', 'stage'].every((k) => s.choices[k] === null)
+    );
   }
-  function isChoicesShape(c) {
-    return isStrOrNull(c.theme) && isStrOrNull(c.host) && isStrList(c.sponsors) && isStrList(c.stage);
+
+  // 歌手の id か：もう配った番号（1 から nextSingerId の手前まで）の singers.idOf の形
+  function isSingerId(s, id) {
+    const { idOf } = Dopa.singers;
+    const n = typeof id === 'string' ? Number(id.slice(idOf('').length)) : NaN;
+    return Number.isInteger(n) && n >= 1 && n < s.nextSingerId && idOf(n) === id;
+  }
+
+  // 顔ぶれ：どの歌手にも id があって重ならず、ジャンルが config.genres にある。引退した歌手は { id, name, year }（growth.js）。
+  // ここの壊れは試しの1歩では見つからず、本番の曲や、年をまたぐ所で例外になる（T-805・H-081）
+  function isRoster(s) {
+    const { genres } = Dopa.config;
+    return (
+      s.singers.every((x) => isRunShape(x) && isSingerId(s, x.id) && genres.some((g) => g.key === x.genre)) &&
+      new Set(s.singers.map((x) => x.id)).size === s.singers.length &&
+      s.farewells.every((x) => isRunShape(x) && isSingerId(s, x.id) && typeof x.name === 'string' && isNum(x.year))
+    );
+  }
+
+  function isNestedShape(s) {
+    const c = s.counts;
+    const last = s.lastPlan;
+    return (
+      isNumMap(c.steps, COUNT_STEPS) &&
+      [c.opened, c.show, c.performs].every(isNum) &&
+      isRoster(s) &&
+      isDrawStart(s) &&
+      Dopa.plan.isAir(s.air) &&
+      (last === null || isStrOrNull(last.theme))
+    );
   }
 
   // 年の始め（8.1節）：ドパ歌の state（game が 'uta'）で、v がいまの形の版、phase year、day 0（4月1日。まだ1歩も進めていない）、
@@ -226,7 +237,7 @@
   //   (1) JSON で往復した写しを作る（循環・BigInt などで往復できなければ null。NaN・Infinity はここで null になり (3) で落ちる）
   //   (2) 年の始め（isYearStart。game・v・phase・day・done・event・finished・ending）
   //   (3) create の state のキーが全部あり、値の種類が RUN_SHAPE のとおり。singers が空でない配列。rng・seed が有限の数。year が1以上の整数。mode が config.modes の key。
-  //       money・counts・offers・cast の入れ子の形（isNestedShape。T-409、宿題 H-043）と choices の形（T-502、宿題 H-054 (2)）
+  //       counts・singers・farewells・tickets・gacha・cast・choices・air・lastPlan の入れ子の形（isNestedShape。T-409・T-502。宿題 H-043・H-054 (2)）
   //   (4) 別の写しで view と actions を呼んで例外が出ず、actions に advance がある。その写しに advance を1回 apply して例外が出ず、
   //       断られず（rejected がない）、進んだ state の view も例外が出ない。試しの写しは捨てる（返す state は (1) の写しで、rng は run のまま）
   //       T-409（宿題 H-043 (2)）で調べた：(2) を通った state は phase year なので actions はいつも [advance] で、apply も断らない

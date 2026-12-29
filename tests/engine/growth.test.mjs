@@ -1,7 +1,7 @@
 // 年をまたぐ育ちのテスト（T-110。企画書3節「歌手は年をまたいで育つ」、docs/api.md 6節の yearStarted.farewell・debuted、
 // 7節の singer.farewellHint・tier・appearances）。宿題 H-008 (2)（勢い・人気の平均が年ごとに上がり続けない）もここで見る。
 // 期待する決まり（出場した歌手の出場回数が増え格が境目で変わる、初出場は話題性が高く大御所は人気と歌唱力が安定、引退の前の年にほのめかし、
-// デビューの名前は顔ぶれの中で重ならない、顔ぶれの数が打診で12組そろう範囲）は企画書・docs/api.md・docs/backlog.md「T-110 の完了条件」から写す。
+// デビューの名前は顔ぶれの中で重ならない、顔ぶれの数が perTeam × 2 組（8組）より多い範囲）は企画書・docs/api.md・docs/backlog.md「T-110 の完了条件」から写す。
 // 確率・幅・人数は config の仮の値なので、値そのものではなく「config の幅の中か」「向きが合うか」を見る。
 // 共通の完了条件 C6（純粋）・C7（actions は断られない）も、nextYear についてここで見る。
 
@@ -11,6 +11,7 @@ import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 const { loadEngine } = require('../helpers/engine.js');
+const { playYears } = require('../helpers/play-years.js');
 
 const Dopa = loadEngine();
 const U = Dopa.engine;
@@ -20,7 +21,7 @@ const config = structuredClone(Dopa.config);
 const plain = (v) => JSON.parse(JSON.stringify(v));
 const c = config.singer;
 const g = config.growth;
-const NEED = config.cast.perTeam * 2; // 打診でそろえる組の数（docs/api.md 4節）
+const NEED = config.cast.perTeam * 2; // 本番で歌う組の数
 const FIELDS = ['popularity', 'skill', 'buzz', 'stability'];
 
 function engineWith(patch) {
@@ -32,36 +33,6 @@ function engineWith(patch) {
 // ---------------------------------------------------------------------------
 // 道具
 // ---------------------------------------------------------------------------
-
-// actions の先頭で年を進め、結果に着くたびに onResult(state)。更迭の年も続けて見るため、結果の判定を「目標に届かず」に書き換えて nextYear を出す
-// （更迭までで終わると何十年も見られないので。書き換えるのは judged.verdict と missStreak だけで、育ちの決まりには関わらない）。
-// onNextYear(before, result)：nextYear の前の state と apply の戻り。onStep(before, action, result)：それ以外の操作
-function playYears(E, seed, years, { onResult, onNextYear, onStep } = {}) {
-  let s = E.create({ seed });
-  for (let i = 0; i < 200000 && s.year <= years; i += 1) {
-    if (s.phase === 'result') {
-      if (onResult) onResult(s);
-      if (s.year === years) return s;
-      const x = plain(s);
-      if (x.judged.verdict === 'fired') {
-        x.judged.verdict = 'warned';
-        x.missStreak = 1;
-      }
-      const r = E.apply(x, { type: 'nextYear' });
-      assert.notEqual(r.events[0].type, 'rejected', JSON.stringify(r.events[0]));
-      if (onNextYear) onNextYear(x, r);
-      s = r.state;
-      continue;
-    }
-    const acts = E.actions(s);
-    assert.ok(acts.length, `${s.phase} で操作がない`);
-    const r = E.apply(s, acts[0]);
-    assert.notEqual(r.events[0] && r.events[0].type, 'rejected', `${s.phase} ${JSON.stringify(r.events[0])}`);
-    if (onStep) onStep(s, acts[0], r);
-    s = r.state;
-  }
-  return s;
-}
 
 // 年の進行を回さずに、育ちだけを何年も回す（growth.nextYear を直に呼ぶ。今年の本番で歌ったのは、顔ぶれから乱数で選んだ NEED 組）。
 // 1年のうちの勢い・人気の上下は入らないので、数値の平均ではなく、人数・名前・範囲・相性の決まりを見るのに使う
@@ -88,13 +59,11 @@ function checkRoster(state, label) {
   assert.equal(new Set(ids).size, ids.length, `${label}：id が重ならない`);
   assert.equal(new Set(names).size, names.length, `${label}：名前が重ならない`);
   assert.ok(state.singers.length >= g.roster.min && state.singers.length <= g.roster.max, `${label}：人数 ${state.singers.length}`);
-  assert.ok(g.roster.min > NEED, '下限は 12 組より多い');
+  assert.ok(g.roster.min > NEED, `下限は ${NEED} 組（perTeam × 2）より多い`);
   for (const s of state.singers) {
     for (const f of FIELDS) {
       assert.ok(Number.isInteger(s[f]) && s[f] >= c.statRange[f][0] && s[f] <= c.statRange[f][1], `${label}：${s.id} ${f}=${s[f]}`);
     }
-    assert.ok(s.fee >= c.fee.range[0] && s.fee <= c.fee.range[1], `${label}：${s.id} fee=${s.fee}`);
-    assert.ok(Math.abs(s.fee * 10 ** c.fee.decimals - Math.round(s.fee * 10 ** c.fee.decimals)) < 1e-9, `${label}：ギャラの刻み ${s.fee}`);
     assert.ok(Number.isInteger(s.appearances) && s.appearances >= 0);
     assert.equal(s.reach.length, config.generations.length);
     assert.ok(config.genres.some((x) => x.key === s.genre));
@@ -145,31 +114,6 @@ test('出場回数：今年の本番で歌った歌手だけ 1 増え、格（ti
     });
   }
   assert.ok(crossed > 0, '格の変わる歌手がいる');
-});
-
-test('出場回数：降板した歌手（歌っていない）は増えず、代役で歌った歌手は増える', () => {
-  // 重いトラブルを必ず起こす（1日の確率を上げる）エンジンで、降板のある年を作る
-  const E = engineWith((x) => {
-    x.trouble.heavy.dayCap = 1;
-    x.trouble.heavy.base = 1;
-  }).engine;
-  let seen = 0;
-  for (const seed of [1, 2, 3, 4, 5, 6]) {
-    playYears(E, seed, 2, {
-      onNextYear: (before, r) => {
-        const sang = new Set(before.show.results.map((x) => x.singerId));
-        const after = Object.fromEntries(r.state.singers.map((s) => [s.id, s]));
-        for (const d of before.dropouts) {
-          seen += 1;
-          assert.ok(!sang.has(d.singerId), '降板した歌手は歌っていない');
-          const b = before.singers.find((s) => s.id === d.singerId);
-          assert.equal(after[d.singerId].appearances, b.appearances, `${d.singerId} は増えない`);
-          if (d.subId) assert.equal(after[d.subId].appearances, before.singers.find((s) => s.id === d.subId).appearances + 1, '代役は増える');
-        }
-      },
-    });
-  }
-  assert.ok(seen > 0, '降板のある年を作れた');
 });
 
 test('初出場は話題性が高い：デビューした歌手は出場回数 0（格 rookie）で、話題性の平均がほかの歌手より高い（企画書3節）', () => {
@@ -384,11 +328,11 @@ test('何十年も（育ちだけを直に回す。200 シード × 60 年）：
   assert.ok(Math.min(...sizes) >= g.roster.min);
 });
 
-test('何年も（年の進行ごと回す。12 シード × 15 年）：毎年、打診で 12 組そろい、顔ぶれは幅の中、名前が重ならず、数値が範囲の中', () => {
+test('何年も（年の進行ごと回す。12 シード × 15 年）：毎年、perTeam × 2 組（8組）が本番で歌い、顔ぶれは幅の中、名前が重ならず、数値が範囲の中', () => {
   for (let seed = 1; seed <= 12; seed += 1) {
     playYears(U, seed, 15, {
       onStep: (before, a, r) => {
-        if (before.phase === 'offer' && r.state.phase !== 'offer') assert.equal(r.state.cast.length, NEED, `seed ${seed} ${before.year}年：打診でそろう`);
+        if (before.phase === 'show' && r.state.phase === 'result') assert.equal(r.state.show.results.length, NEED, `seed ${seed} ${before.year}年：本番で ${NEED} 組が歌う`);
       },
       onNextYear: (before, r) => checkRoster(r.state, `seed ${seed} ${r.state.year}年`),
       onResult: (s) => checkRoster(s, `seed ${seed} ${s.year}年の結果`),
@@ -448,26 +392,8 @@ test('相性：fade が 0 なら、残った2人の相性は消えない（引�
 // 宿題 H-008 (2)：勢い・人気の平均が年ごとに上がり続けない
 // ---------------------------------------------------------------------------
 
-test('H-008 (2)：年の進行ごと何年回しても、顔ぶれの人気・話題性の平均（結果のとき）は1年目から大きく離れない（30 シード × 10 年）', () => {
-  const sum = {};
-  for (let seed = 1; seed <= 30; seed += 1) {
-    playYears(U, seed, 10, {
-      onResult: (s) => {
-        const x = (sum[s.year] = sum[s.year] || { pop: 0, buzz: 0, n: 0 });
-        x.pop += s.singers.reduce((a, b) => a + b.popularity, 0) / s.singers.length;
-        x.buzz += s.singers.reduce((a, b) => a + b.buzz, 0) / s.singers.length;
-        x.n += 1;
-      },
-    });
-  }
-  const avg = (y, k) => sum[y][k] / sum[y].n;
-  // T-109 まで（平均へ戻りがなかった）は、10年目に人気 約 +9、話題性 約 +21 上がっていた
-  for (let y = 2; y <= 10; y += 1) {
-    assert.ok(Math.abs(avg(y, 'pop') - avg(1, 'pop')) < 3, `${y}年目の人気 ${avg(y, 'pop')}（1年目 ${avg(1, 'pop')}）`);
-    assert.ok(Math.abs(avg(y, 'buzz') - avg(1, 'buzz')) < 3, `${y}年目の話題性 ${avg(y, 'buzz')}（1年目 ${avg(1, 'buzz')}）`);
-  }
-});
-
+// 「年の進行ごと何年回しても、顔ぶれの平均が1年目から大きく離れない」（600 シード × 10 年。約1分半）は growth-mean.test.mjs（T-707 でファイルを分けた。
+// 中身は同じ。全体の平均でしか確かめられないので、シードの範囲では分けない）
 test('H-008 (2)：数値の目安は、生まれの幅の真ん中 ＋ 格の上乗せ ＋ shift（config.growth.drift）', () => {
   const s = { genre: 'now', appearances: 0 };
   const mid = (r) => (r[0] + r[1]) / 2;
@@ -507,7 +433,7 @@ test('C6・C7：nextYear は断られず、渡した state を書き換えず、
 });
 
 test('乱数の順：1年目の結果までは T-109 と同じ（nextYear より前に乱数を足していない）。2年目の始めの乱数は growth.nextYear の分だけ', () => {
-  // 1年目の結果までの state.rng の固定の値は result.test.mjs（RNG_AT_43A2F5F）と events.test.mjs（RNG_AT_98B0BA9）が見る。
+  // 1年目の結果までの state.rng の固定の値は show-formula-t802.test.mjs と result.test.mjs が見る。
   // ここでは、nextYear の乱数が growth.nextYear と同じ（ほかで引いていない）ことを見る
   for (const seed of [7, 8]) {
     playYears(U, seed, 2, {

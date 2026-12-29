@@ -20,11 +20,16 @@
   var REEL_FRAME_MS = 60; // 回っているリールの字を替える間（見本 docs/mock/screen-flow.html の spinReels の 60ms）
   var REEL_GLYPHS = '0123456789'; // 回っている途中に出す字（決まった順に回す。乱数を使わない）
   var REEL_PHASE = 3; // リールごとに回る字をずらす数（並んだリールが同じ字にならないように）
+  // 知らせが出た直後のタップを受けない長さ（ミリ秒。H-065 (1)。T-702）。二度押しの2回目は、知らせを読んで押したタップではないので、
+  // これだけのあいだは進まない。長さの理由：指の二度押しの間はふつう 0.1〜0.3秒（端末の二度押しの判定も 0.3〜0.5秒）で、
+  // 新しい画面を見てからねらって押すには 0.5秒くらいかかる。その境い目に置く。早送りの待ち（noticeHold 2.5秒 ÷ 3 ＝ 約0.83秒）より短い。
+  // 指の速さは変わらないので、早送りでも動きを減らす設定でも縮めない
+  var TAP_GUARD_MS = 450;
   // 振動のパターン（ミリ秒。振動・休み・振動…。1回 400ms まで。docs/api.md 9節の ui.vibe）
   var VIBE_PATTERNS = {
     jackpot: [60, 40, 60, 40, 120], // 大当たり（合計 320ms）
     legend: [90, 40, 90, 40, 140], // 伝説の名演（合計 400ms）
-    alarm: [180, 80, 120], // 降板・不祥事（合計 380ms）
+    alarm: [180, 80, 120], // 悪い知らせ（合計 380ms）
     rank: [40, 30, 40], // 評価・勝ち組の発表（合計 110ms）
   };
 
@@ -72,9 +77,10 @@
       return !ui.still || motion.live;
     },
     log: mlog,
-    // 演出を始める（記録に1行足し、画面の根に data-fx を付ける）。戻りの行を end に渡す
-    begin: function (name, key, root) {
-      var entry = { name: name, key: key, ms: ui.motion.ms(key), reduced: ui.motion.reduced(), fast: ui.pace.fast(), startedAt: now(), endedAt: null, skipped: false };
+    // 演出を始める（記録に1行足し、画面の根に data-fx を付ける）。戻りの行を end に渡す。
+    // ms：config.timing にない、画面だけの長さ（ミリ秒。抽選の演出 ui.draw.play）。渡すとき key は null
+    begin: function (name, key, root, ms) {
+      var entry = { name: name, key: key, ms: ms === undefined ? ui.motion.ms(key) : ms, reduced: ui.motion.reduced(), fast: ui.pace.fast(), startedAt: now(), endedAt: null, skipped: false };
       // 画面の根は記録の中身に出さない（JSON にしたときに DOM が混ざらないように）
       Object.defineProperty(entry, 'root', { value: root || null, enumerable: false, writable: true });
       pushLog(mlog, entry);
@@ -100,9 +106,12 @@
   function settle(i) {
     var c = current;
     var box = c.boxes[i];
-    box.textContent = c.finals[i];
+    c.paint(box, c.finals[i]);
     box.classList.remove('moving');
     setReel(box, 'stopped');
+  }
+  function paintText(box, glyph) {
+    box.textContent = glyph;
   }
 
   function finish(skipped) {
@@ -127,11 +136,12 @@
       if (elapsed >= c.stopAt[i]) {
         settle(i);
         ui.sound.cue('stop');
+        if (c.onStop) c.onStop(i);
         continue;
       }
       left++;
       next = Math.min(next, c.stopAt[i] - elapsed);
-      if (!c.reduced) c.boxes[i].textContent = c.glyphs[(c.frame + i * REEL_PHASE) % c.glyphs.length];
+      if (!c.reduced) c.paint(c.boxes[i], c.glyphs[(c.frame + i * REEL_PHASE) % c.glyphs.length]);
     }
     if (left === 0) return finish(false);
     c.timer = setTimeout(step, Math.max(0, Math.min(REEL_FRAME_MS, next)));
@@ -147,13 +157,15 @@
     // ui.motion.ms('reelStagger') ずつ遅れて止まる（config の注のとおり、reelStagger は key の秒数の中に収める）。
     // opts.fx：演出の名前（ui.motion.log の name・data-fx）、opts.root：data-fx を付ける画面の根、
     // opts.glyphs：回っている途中に決まった順で出す字の並び（文字列か配列。既定は数字。T-404 の役・返事のリールは config のラベル）。
+    // opts.stopAt：1本ずつの止まる時（ミリ秒。渡すと全体の長さはそのいちばん遅いもので、記録の ms もその長さ）、opts.onStop(i)：1本止まるごとに、
+    // opts.paint(box, glyph)：字の描き方（既定は字をそのまま入れる。目のキーを絵にするときなど）。
     // 止まったら done({ skipped })。回る音 tick を1回求め（長さは回る長さ）、1本止まるごとに stop を求める
     spin: function (boxes, finals, key, done, opts) {
       var o = opts || {};
       ui.reel.cancel();
       var total = ui.motion.ms(key);
       var stagger = boxes.length > 1 ? ui.motion.ms('reelStagger') : 0;
-      var stopAt = boxes.map(function (b, i) {
+      var stopAt = o.stopAt || boxes.map(function (b, i) {
         return Math.max(0, total - (boxes.length - 1 - i) * stagger);
       });
       var reduced = ui.motion.reduced();
@@ -162,8 +174,9 @@
         if (!reduced) b.classList.add('moving');
       });
       var glyphs = o.glyphs && o.glyphs.length ? o.glyphs : REEL_GLYPHS;
-      current = { boxes: boxes, finals: finals.map(String), glyphs: glyphs, stopAt: stopAt, start: now(), frame: 0, timer: null, reduced: reduced, done: done || null, entry: null, tick: null };
+      current = { boxes: boxes, finals: finals.map(String), glyphs: glyphs, stopAt: stopAt, start: now(), frame: 0, timer: null, reduced: reduced, done: done || null, onStop: o.onStop || null, paint: o.paint || paintText, entry: null, tick: null };
       current.entry = ui.motion.begin(o.fx || 'reel', key, o.root || null);
+      if (o.stopAt) current.entry.ms = Math.max.apply(null, stopAt);
       current.tick = ui.sound.cue('tick', { seconds: total / 1000 });
       step();
     },
@@ -202,10 +215,178 @@
     },
   };
 
+  // ---- ui.notice（知らせだけの画面を止めない。T-607。企画書15.3、docs/api.md 11.3 (r2)・11.6、PO の判断 (4)(12)） ----
+  // view の notice.only が true の画面（押せるのが先へ進む主ボタンだけ）を、触らずに notice.holdSec 秒（早送りなら ui.pace.wait で割る。
+  // 演出ではなく読む待ちなので、動きを減らす設定でも短くしない＝config の注のとおり effectKeys に入れない）待つか、画面のどこかを
+  // 押したら、画面が actions() の proceed を出して先へ進む。エンジンには proceed を1回出すだけ（主ボタンを押したのと同じ）。
+  // 効くのは PHASES の phase だけ（phase の名前で絞る）。いまは show（本番の全員のあと）だけで、結果の画面へ進む（proceed）。
+  // - 画面の根（.screen）に data-notice="hold"（目印。qa の道具・e2e が読む）と data-notice-ms（待つミリ秒）を付ける
+  // - タイマーは1つ（arm で入れ、cancel・fire で止める）。演出を動かさないとき（ui.motion.active() が false：見本・?screen=）は入れない（FX6）
+  // - くわしく見るシート（ui.singerInfo）が開いているあいだに時間が来たら、待ちをもう1回入れ直す（読んでいる途中で閉じない）
+  // - ui.notice.fire() はタイマーが呼ぶのと同じ関数（自己テストが時刻を使わずに確かめる。FX6）
+  // - 知らせが出た直後（TAP_GUARD_MS）のタップでは進まない（H-065 (1)）。画面の地も主ボタン（「結果へ」）も同じ：
+  //   「止める」と「結果へ」は同じ場所に出るので、主ボタンだけ通すと二度押しで結果を見ないまま進む。ねらって押したかどうかは
+  //   時刻で分ける（知らせが出たあとに見て押したタップは、これより遅い）。受けなかったタップは何もしない（待ちはそのまま続き、
+  //   もう1回押せばすぐ進む）。受けないのは指とマウスのタップだけで、そうでない押し方（click の detail が 0。
+  //   キーボードの Enter・Space、式の click()）はすぐ通す：描き直しでフォーカスが外れるので二度押しでは届かず、新しいボタンを
+  //   選び直して押した＝ねらって押したと分かる。「i」（くわしく見る）は進む操作ではないので止めない。年の進行と本番の「止める」「早送り」も
+  //   同じ ui.notice.tooSoon を使う
+  var NOTICE_PHASES = ['show'];
+  // 「まもなく〜・タップですぐ」の行の文（画面の言い方。proceed の行き先：本番の全員のあとは結果の画面、ほかは年の進行）
+  var NOTICE_TEXT = { show: 'まもなく結果へ進む・タップですぐ' };
+  var NOTICE_TEXT_DEFAULT = 'まもなく先へ進む・タップですぐ';
+  var hold = null; // { phase, ms, root, timer, entry, at }
+  var nlog = [];
+  function noticeOf(state) {
+    if (!state || NOTICE_PHASES.indexOf(state.phase) < 0) return null;
+    var n = Dopa.engine.view(state).notice;
+    return n && n.only ? n : null;
+  }
+  function holdStop() {
+    if (hold && hold.timer !== null) clearTimeout(hold.timer);
+    if (hold) hold.timer = null;
+  }
+  function holdStart() {
+    holdStop();
+    hold.timer = setTimeout(function () {
+      hold.timer = null;
+      ui.notice.fire();
+    }, hold.ms);
+  }
+  // 終える：止めて記録を閉じ、まだ同じ知らせだけの画面なら proceed を出して phase に合う画面へ（ui.run）
+  function holdEnd(skipped) {
+    var h = hold;
+    if (!h) return false;
+    holdStop();
+    hold = null;
+    if (h.entry && h.entry.endedAt === null) {
+      h.entry.endedAt = now();
+      h.entry.skipped = !!skipped;
+    }
+    var s = ui.app.state;
+    if (!s || s.phase !== h.phase || !noticeOf(s)) return false;
+    var a = ui.findAction('proceed');
+    if (!a) return false;
+    ui.run(a);
+    return true;
+  }
+  ui.notice = {
+    phases: NOTICE_PHASES,
+    now: now, // 押した時刻を覚えるときの時計（tooSoon に渡す at と同じ）
+    tapGuardMs: TAP_GUARD_MS,
+    // 知らせが出た時刻 at（performance.now）から見て、このタップ（click のイベント）は早すぎるか（進む操作として受けない）。
+    // 出る前の時刻のものは押し方によらず早すぎる。出たあとは、指とマウス（detail が 1 以上）だけ TAP_GUARD_MS まで
+    tooSoon: function (at, e) {
+      if (!e || typeof e.timeStamp !== 'number') return false;
+      return e.timeStamp < at || (e.detail > 0 && e.timeStamp - at < TAP_GUARD_MS);
+    },
+    // いまの state が、画面を止めない知らせだけの画面なら view の notice（{ only, holdSec }）、ほかは null
+    of: function (state) {
+      return noticeOf(state === undefined ? ui.app.state : state);
+    },
+    // 画面の根に目印を付け、押したらすぐ戻るようにし、演出を動かすときは待ちのタイマーを入れる。知らせだけの画面でなければ何もしない
+    arm: function (root) {
+      var n = noticeOf(ui.app.state);
+      if (!n || !root) return false;
+      if (hold && hold.root === root) return true;
+      ui.notice.cancel();
+      var ms = ui.pace.wait(n.holdSec);
+      hold = { phase: ui.app.state.phase, ms: ms, root: root, timer: null, entry: null, at: now() };
+      root.setAttribute('data-notice', 'hold');
+      root.setAttribute('data-notice-ms', String(ms));
+      // 押したらすぐ戻る。ただし知らせが出た直後のタップは数えない（ui.notice.tooSoon。待ちを始めた押し方そのものが根まで上がって
+      // きたものも、出る前の時刻なのでここで外れる）
+      root.addEventListener('click', function (e) {
+        if (!hold || hold.root !== root || ui.notice.tooSoon(hold.at, e)) return;
+        holdEnd(true);
+      });
+      // 主ボタンは自分の onclick で proceed を出すので、出た直後のタップはボタンに届く前（capture）に止める
+      root.addEventListener('click', function (e) {
+        if (!hold || hold.root !== root || !ui.notice.tooSoon(hold.at, e)) return;
+        if (e.target && e.target.closest && e.target.closest('[data-primary]')) e.stopPropagation();
+      }, true);
+      if (ui.motion.active()) {
+        hold.entry = { name: 'notice:' + hold.phase, holdSec: n.holdSec, ms: ms, fast: ui.pace.fast(), startedAt: now(), endedAt: null, skipped: false, waits: 1 };
+        pushLog(nlog, hold.entry);
+        holdStart();
+        var fill = root.querySelector('.nt-fill');
+        if (fill) fill.style.animationDuration = ms + 'ms';
+        root.classList.add('notice-live');
+      }
+      return true;
+    },
+    // タイマーが呼ぶ（時間が来た）。シートが開いていれば待ちを入れ直す
+    fire: function () {
+      if (!hold) return false;
+      if (ui.singerInfo && ui.singerInfo.openId() && ui.motion.active()) {
+        if (hold.entry) hold.entry.waits++;
+        holdStart();
+        return false;
+      }
+      return holdEnd(false);
+    },
+    // 画面を離れるとき（leave()）：タイマーを止める（proceed は出さない）
+    cancel: function () {
+      if (!hold) return;
+      holdStop();
+      if (hold.entry && hold.entry.endedAt === null) {
+        hold.entry.endedAt = now();
+        hold.entry.skipped = true;
+      }
+      hold = null;
+    },
+    // いまの待ち（なければ null）：{ phase, ms, ticking }
+    state: function () {
+      return hold ? { phase: hold.phase, ms: hold.ms, ticking: hold.timer !== null } : null;
+    },
+    // いまの知らせが出た時刻（performance.now。なければ null）。自己テストが、この時刻からの差でタップを作る（FX6）
+    shownAt: function () {
+      return hold ? hold.at : null;
+    },
+    log: nlog,
+    // 主ボタンの行（.actions）に、知らせだけの画面なら hint の1行を先頭に足して返す（主ボタンの文字と働きは前のまま。押せばすぐ戻る）
+    foot: function (row) {
+      if (noticeOf(ui.app.state)) row.insertBefore(ui.notice.hint(), row.firstChild);
+      return row;
+    },
+    // 主ボタンの上の1行（自分で戻ることの説明と、減っていく帯。帯は演出を動かすときだけ減る。動きを減らす設定では減らさない）。
+    // 文は phase（省けばいまの state の phase）で決める（本番の全員のあとは「結果へ進む」。T-620）
+    text: function (phase) {
+      var ph = phase === undefined ? ui.app.state && ui.app.state.phase : phase;
+      return NOTICE_TEXT[ph] || NOTICE_TEXT_DEFAULT;
+    },
+    hint: function (phase) {
+      return ui.el('p', { class: 'nt-hint', 'data-notice-hint': '1' }, [
+        ui.el('span', { class: 'nt-text', 'data-nowrap': true, text: ui.notice.text(phase) }),
+        ui.el('span', { class: 'nt-bar', 'aria-hidden': 'true' }, [ui.el('span', { class: 'nt-fill' })]),
+      ]);
+    },
+  };
+
   // ---- ui.vibe（振動） ----
   // 初めの値はオン（D-056 (2)。起動のときに ui.store.applyPrefs が保存の設定を入れる。T-403）
   var vibe = { on: true };
   var vlog = [];
+  var VIBE_TICK = 8; // ルーレットの区切りを1つ越えたときの、ごく短い振動（ミリ秒。1回だけの合図なので patterns には入れない）
+  function vibrate(name, pattern) {
+    var entry = { name: name, at: now(), done: false, why: null };
+    var nav = globalThis.navigator;
+    var ua = nav && nav.userActivation;
+    if (!vibe.on) entry.why = 'off';
+    else if (!nav || typeof nav.vibrate !== 'function') entry.why = 'unsupported';
+    else if (quiet()) entry.why = 'still';
+    else if (ua ? !ua.hasBeenActive : !ui.sound.tapped()) entry.why = 'locked';
+    else {
+      try {
+        entry.done = nav.vibrate(pattern) !== false;
+        if (!entry.done) entry.why = 'unsupported';
+      } catch (e) {
+        entry.why = 'unsupported';
+      }
+    }
+    pushLog(vlog, entry);
+    return entry.done;
+  }
   ui.vibe = {
     on: function () {
       return vibe.on;
@@ -226,23 +407,11 @@
     buzz: function (name) {
       var pattern = VIBE_PATTERNS[name];
       if (!pattern) throw new Error('ui.vibe.buzz: 知らない振動の名前です: ' + name);
-      var entry = { name: name, at: now(), done: false, why: null };
-      var nav = globalThis.navigator;
-      var ua = nav && nav.userActivation;
-      if (!vibe.on) entry.why = 'off';
-      else if (!nav || typeof nav.vibrate !== 'function') entry.why = 'unsupported';
-      else if (quiet()) entry.why = 'still';
-      else if (ua ? !ua.hasBeenActive : !ui.sound.tapped()) entry.why = 'locked';
-      else {
-        try {
-          entry.done = nav.vibrate(pattern) !== false;
-          if (!entry.done) entry.why = 'unsupported';
-        } catch (e) {
-          entry.why = 'unsupported';
-        }
-      }
-      pushLog(vlog, entry);
-      return entry.done;
+      return vibrate(name, pattern);
+    },
+    // 区切りを越えた合図（ui.draw.play のルーレット）
+    tick: function () {
+      return vibrate('tick', VIBE_TICK);
     },
   };
 })();

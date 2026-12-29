@@ -5,14 +5,14 @@
 .screen {
   display: flex;
   flex-direction: column;
-  min-height: 100vh;
+  min-height: var(--view-h);
   padding: 16px;
   gap: 12px;
 }
 
 /* プレイ中の画面：表示領域の高さに収め、縦に長い一覧は .scroll の箱だけを送る（UC4） */
 .screen.fit {
-  height: 100vh;
+  height: var(--view-h);
   min-height: 0;
   overflow: hidden;
   padding: 12px 12px 12px;
@@ -66,6 +66,26 @@
   background: var(--bg);
 }
 
+/* 早送りのボタン（年の進行・本番。app.js の ui.pace.fastButton）。早送りのあいだは塗って、字の下に「オン」。
+   字の太さは変えない（幅が変わって隣の主ボタンが動く）。2行でも 44px に収める。#33291a と #f3c04b は 8.5:1 */
+.screen button.fast-btn {
+  flex: none;
+  padding: 0 12px;
+  line-height: 1.2;
+}
+.fast-btn > span {
+  display: block;
+}
+.screen .fast-btn[aria-pressed="true"] {
+  border-color: #8a5a06;
+  background: #f3c04b;
+  color: #33291a;
+}
+.fast-btn > .fast-on {
+  font-size: var(--fs-min);
+  font-weight: 700;
+}
+
 .chip {
   display: inline-block;
   padding: 1px 8px;
@@ -98,7 +118,7 @@
 /* タイトル */
 .title-head {
   /* T-403：上に音・振動の切りかえの行が入ったぶん、上の空きを縮めた（幅320×568 の resume でも1画面に収める） */
-  margin-top: clamp(0px, 10vh - 40px, 48px);
+  margin-top: clamp(0px, var(--view-h) * 0.1 - 40px, 48px);
   text-align: center;
 }
 .title-head h1 {
@@ -205,6 +225,35 @@
   margin-top: auto;
   flex: none;
 }
+/* シリーズの入口への1行（T-823）：続きの欄と試聴・遊び方のボタンのあいだの空きに、小さく。押せる高さは --tap-min */
+.tt-series {
+  flex: 1 0 auto;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+.tt-series + .tt-tools {
+  margin-top: 0;
+}
+.tt-series-link,
+.tt-series-text {
+  margin: 0;
+  color: var(--ink-weak);
+  font-size: var(--fs-min);
+  text-align: center;
+}
+.tt-series-text {
+  padding-bottom: 6px; /* 詰めた形でも、すぐ下のボタンに付かないように */
+  line-height: 1.35;
+}
+.tt-series-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap-min);
+  padding: 0 12px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
 .title .tt-tools + .actions {
   margin-top: 0;
 }
@@ -304,87 +353,50 @@
 .tt-howto-part p {
   margin: 0;
   font-size: var(--fs-body);
+  line-break: strict; /* 「ー」や小さい字を行の頭に置かない */
 }
 
-/* 背の低い画面（幅320×568 など）：タイトルのもとの面を詰めて1画面に収める（T-403。いちばん物が多い resume でも） */
-@media (max-height: 600px) {
-  .screen.title[data-face="main"] {
-    gap: 8px;
-  }
-  .title-head {
-    margin-top: 0;
-  }
-  .title-head h1 {
-    font-size: 32px;
-    line-height: 1.3;
-  }
-  .title-head .sub,
-  .title-head .ver {
-    margin: 0;
-  }
-  .title .best,
-  .title .resume {
-    padding: 8px 12px;
-  }
-  .title .best {
-    margin-top: 4px;
-  }
-}
-
-/* イベントの画面に共通の見出し（ui.eventHead。T-205）：何年目と日付、画面の名前、予算の残り、ひとことの説明 */
-.ev-head {
-  flex: none;
-}
-.ev-top {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
+/* 背の低い画面（幅320×568 など）：タイトルのもとの面を詰めて1画面に収める（T-403。いちばん物が多い resume でも）。
+   入口への1行（T-823。.with-series）があるときは、高さ700まで同じ詰め方にする */
+:where(.h-le-600) .screen.title[data-face="main"],
+:where(.h-le-700) .screen.title.with-series {
   gap: 8px;
 }
-.ev-title {
-  min-width: 0;
+:where(.h-le-600) .title-head,
+:where(.h-le-700) .title.with-series .title-head {
+  margin-top: 0;
 }
-.ev-title p,
-.ev-title h2 {
+:where(.h-le-600) .title-head h1,
+:where(.h-le-700) .title.with-series .title-head h1 {
+  font-size: 32px;
+  line-height: 1.3;
+}
+:where(.h-le-600) .title-head .sub,
+:where(.h-le-700) .title.with-series .title-head .sub,
+:where(.h-le-600) .title-head .ver,
+:where(.h-le-700) .title.with-series .title-head .ver {
   margin: 0;
 }
+:where(.h-le-600) .title .best,
+:where(.h-le-700) .title.with-series .best,
+:where(.h-le-600) .title .resume,
+:where(.h-le-700) .title.with-series .resume {
+  padding: 8px 12px;
+}
+:where(.h-le-600) .title .best,
+:where(.h-le-700) .title.with-series .best {
+  margin-top: 4px;
+}
+:where(.h-le-700) .title .tt-series {
+  margin: -8px 0; /* 上下のすき間（gap 8px）も押せる高さに使う */
+}
+
+/* 画面の題の上の小さな字（何年目・日付。本番と結果） */
 .ev-kicker {
   font-size: var(--fs-min);
   color: var(--ink-weak);
   white-space: nowrap;
 }
-.ev-title h2 {
-  font-size: 24px;
-  line-height: 1.2;
-  white-space: nowrap;
-}
-.ev-budget {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  flex: none;
-}
-.ev-label {
-  font-size: var(--fs-min);
-  color: var(--ink-weak);
-  white-space: nowrap;
-}
-.ev-left {
-  font-size: var(--fs-head);
-  line-height: 1.2;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-.ev-left.neg {
-  color: var(--lose);
-}
-.ev-desc {
-  margin: 4px 0 0;
-  font-size: var(--fs-label);
-  color: var(--ink-weak);
-  line-height: 1.45;
-}
-
 .screen button:disabled {
   opacity: 0.45;
 }
@@ -395,106 +407,7 @@
   max-width: 100%;
 }
 
-/* 選ぶもののカード（企画会議・スポンサー営業・演出の発注・育成スピンの一覧）と押せない理由。
-   T-205 の meeting.css から T-206 で移した（中身は同じ） */
-.pick-list {
-  margin: 0 -4px;
-  padding: 0 4px;
-}
-.pick-head {
-  margin: 4px 0 4px;
-  font-size: var(--fs-label);
-  color: var(--ink-weak);
-}
-.pick-group {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-.screen button.pick {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  padding: 8px 10px;
-  text-align: left;
-  white-space: normal;
-  line-height: 1.35;
-  border-radius: 12px;
-}
-.screen button.pick.picked {
-  border: 2px solid var(--accent);
-  padding: 7px 9px;
-  background: #eaf1fa;
-}
-.pick-main {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  flex: 1 1 auto;
-  min-width: 0;
-}
-.pick-title {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 4px 6px;
-}
-.pick-name {
-  font-size: var(--fs-body);
-  overflow-wrap: anywhere;
-}
-.pick-tags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-}
-.pick-memo {
-  font-size: var(--fs-label);
-  color: var(--ink-weak);
-  overflow-wrap: anywhere;
-}
-.pick-cost {
-  flex: none;
-  font-weight: 800;
-  color: #6b4a07;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-.pick-cost.add {
-  color: var(--win);
-}
-/* 払えないカードの額の欄：額の下に「予算が足りない」（T-306。plan の司会と stage の演出） */
-.pick-price {
-  flex: none;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 1px;
-}
-.pick-short {
-  font-size: var(--fs-min);
-  font-weight: 700;
-  color: var(--lose);
-  white-space: nowrap;
-}
-.pick-mark {
-  flex: none;
-  width: 1em;
-  color: var(--accent);
-  font-weight: 800;
-  text-align: center;
-}
-
-.blockers {
-  flex: none;
-  margin: 0;
-  font-size: var(--fs-label);
-  color: var(--lose);
-  text-align: center;
-}
-
-/* リールの箱（T-402。src/ui/fx.js の ui.reel。予算会議・育成スピン・打診・スポンサー探し・本番の出来が使う）。
+/* リールの箱（T-402。src/ui/fx.js の ui.reel。本番の出来が使う）。
    data-reel：idle（回す前）・spinning（回っている。見本の静止画も同じ見た目）・stopped（止まった）。
    回っているあいだの揺れ（.moving）は ui.reel.spin が付ける。見本の静止画（ui.reel.freeze）と動きを減らす設定では付けない */
 .reel {
@@ -545,6 +458,52 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .reel.moving {
+    animation: none;
+  }
+}
+
+/* 知らせだけの画面（T-607。ui.notice。src/ui/fx.js）：主ボタンの上の「まもなく結果へ進む」の1行と、減っていく帯。
+   帯は遊んでいるとき（根に .notice-live）だけ、待つ秒数（data-notice-ms。JS が animation-duration に入れる）で減る。
+   見本・?screen=（静止画）と動きを減らす設定では減らさない（満ちたまま） */
+.nt-hint {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  margin: 0;
+}
+.nt-text {
+  font-size: var(--fs-min);
+  font-weight: 700;
+  color: var(--ink-weak);
+  white-space: nowrap;
+}
+.nt-bar {
+  display: block;
+  align-self: stretch;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--line);
+  overflow: hidden;
+}
+.nt-fill {
+  display: block;
+  height: 100%;
+  width: 100%;
+  background: var(--accent);
+  transform-origin: left center;
+}
+.notice-live .nt-fill {
+  animation-name: nt-drain; /* 長さは JS が待つ秒数を入れる（秒数を2か所に持たない） */
+  animation-timing-function: linear;
+  animation-fill-mode: forwards;
+}
+@keyframes nt-drain {
+  from { transform: scaleX(1); }
+  to { transform: scaleX(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .notice-live .nt-fill {
     animation: none;
   }
 }

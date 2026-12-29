@@ -1,6 +1,6 @@
 /* 画面 result・ending（結果・終わりの結果カード。T-210）。
-   result は1画面に収め、記録（組の勝ち負け・他局・お金・ケチ進行・スポンサー・翌年）だけを .scroll の箱で縦に送る（UC4）。
-   組の色は cast.css・show.css と同じ（朱組 #c45a48、銀組 #6b7f96）。 */
+   result は1画面に収め、記録（これまでの企画・組の勝ち負け・他局）だけを .scroll の箱で縦に送る（UC4）。
+   組の色は show.css と同じ（朱組 #c45a48、銀組 #6b7f96）。 */
 
 /* ---- 共通の見出し ---- */
 .rs-head {
@@ -132,6 +132,111 @@
   font-size: var(--fs-body);
 }
 
+/* 今年の企画と、効いた分（T-726） */
+.rs-plan {
+  position: relative;
+  flex: none;
+  overflow: hidden;
+  padding: 6px 10px 7px;
+  border-radius: 10px;
+  background: var(--air, #1b2430);
+  color: #ffffff;
+}
+.rs-plan p {
+  position: relative;
+  margin: 0;
+}
+.rs-plan-art {
+  position: absolute;
+  top: 4px;
+  right: 8px;
+  width: 44px;
+  height: 44px;
+  opacity: 0.32;
+}
+.rs-plan-name {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.rs-plan-k {
+  color: #dbe3ea;
+  font-size: var(--fs-min);
+}
+@media (max-width: 379px) {
+  .rs-plan .fx-chip {
+    padding: 1px 5px;
+    letter-spacing: -0.02em;
+  }
+}
+.rs-plan-fx {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  min-height: 22px;
+}
+.rs-plan-fx.scroll {
+  flex: none;
+  align-content: flex-start;
+}
+/* 低い画面で上乗せの札が多い年（最大9つ）は、札の箱の中を送る */
+:where(.h-le-600) .rs-plan-fx.scroll { max-height: 74px; }
+.rs-plan-none {
+  color: #dbe3ea;
+  font-size: var(--fs-min);
+}
+@media (max-width: 339px) {
+  .rs-plan-k {
+    display: none;
+  }
+}
+
+/* これまでの企画（T-726）：1年1行の棒 */
+.rs-hist {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--fs-min);
+}
+.rs-hist li {
+  display: grid;
+  grid-template-columns: 36px 8.2em minmax(0, 1fr) 42px;
+  align-items: center;
+  gap: 5px;
+  line-height: 17px;
+}
+.rs-hist-year {
+  color: var(--ink-weak);
+}
+.rs-hist .hist-now .rs-hist-year,
+.rs-hist .hist-now .rs-hist-name {
+  color: var(--ink);
+  font-weight: 700;
+}
+.rs-hist-bar > span {
+  display: block;
+  height: 15px;
+  padding-right: 5px;
+  border-radius: 3px;
+  background: #b9c9dc;
+  color: #4a2c00;
+  font-weight: 800;
+  line-height: 15px;
+  text-align: right;
+}
+.rs-hist .hist-now .rs-hist-bar > span {
+  background: #1f5fa8;
+}
+.rs-hist .hist-best .rs-hist-bar > span {
+  background: #ffd23f;
+}
+.rs-hist-avg {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
 .rs-verdict {
   flex: none;
   display: flex;
@@ -162,6 +267,27 @@
   font-size: var(--fs-head);
   line-height: 1.25;
 }
+@media (max-width: 350px) {
+  .rs-verdict .rs-verdict-row { gap: 5px; }
+  .rs-verdict-row .rs-verdict-label { font-size: 19px; }
+  .rs-verdict-row .rs-verdict-note { padding: 0 5px; }
+}
+/* ふえた引き直し券：続投の行の右端に2段 */
+.rs-tickets {
+  flex: none;
+  margin: -2px 0 -16px auto;
+  padding: 3px 8px;
+  border-radius: 8px;
+  background: #ffd23f;
+  color: #4a1a00;
+  font-size: var(--fs-min);
+  font-weight: 700;
+  line-height: 17px;
+  text-align: center;
+}
+.rs-tickets > span,
+.rs-tickets > strong { display: block; }
+.rs-tickets strong { font-size: 17px; line-height: 20px; }
 .rs-verdict-note {
   font-size: var(--fs-label);
   font-weight: 700;
@@ -210,8 +336,7 @@
   font-size: var(--fs-label);
   font-variant-numeric: tabular-nums;
 }
-.rs-lines,
-.rs-cuts {
+.rs-lines {
   list-style: none;
   margin: 0;
   padding: 0;
@@ -237,35 +362,12 @@
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
-.rs-line-value.ok {
-  color: var(--win);
-}
-.rs-line-value.ng,
-.rs-line-value.neg {
-  color: var(--lose);
-}
-.rs-line.is-us .rs-line-label,
-.rs-line.is-total .rs-line-label {
+.rs-line.is-us .rs-line-label {
   font-weight: 700;
 }
 .rs-line.is-top .rs-line-label {
   color: var(--lose);
 }
-.rs-line.is-total {
-  margin-top: 2px;
-  padding-top: 3px;
-  border-top: 1px solid var(--line);
-}
-.rs-cuts li {
-  font-size: var(--fs-label);
-  line-height: 1.45;
-  padding: 1px 0;
-  overflow-wrap: anywhere;
-}
-.rs-cuts li::before {
-  content: "・";
-}
-
 .result .actions .rs-retire {
   background: var(--canvas);
   border-color: var(--lose);
@@ -427,6 +529,9 @@
   padding: 6px 8px;
   border-radius: 10px;
   background: var(--bg);
+}
+.ed-stat:first-child {
+  grid-column: 1 / -1;
 }
 .ed-card.reason-retired .ed-stat {
   background: var(--canvas);

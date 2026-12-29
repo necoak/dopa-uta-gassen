@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ガチャで決まる1年の見本</title>
+<meta name="claude:search" content="スマホ縦画面のゲーム「ドパ歌」の、触って引ける見本。年末の歌番組の企画と司会、スポンサー、出場歌手8組をガチャで決め、気に入らないものだけ予算を使って引き直す。最後に視聴率が出て、次の年へ進む。赤い幕の舞台に、8bit風の顔の札が並ぶ。">
+<style>
+:root{color-scheme:light;--night:#4d0a1c;--red:#8d1230;--cream:#fff6e2;--ink:#2a1014;--gold:#ffd23f;--r0:#b9733f;--r1:#8e9bab;--r2:#e0a400;--rb:linear-gradient(120deg,#ff5d6c,#ffb02e 25%,#f6ea4a 42%,#4fd18b 60%,#46a6ff 78%,#b06bff)}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--night);color:var(--cream);font:15px/1.45 -apple-system,BlinkMacSystemFont,"Hiragino Sans","Noto Sans JP","Yu Gothic",sans-serif;-webkit-text-size-adjust:100%;overflow-x:clip}
+button{font:inherit;color:inherit;cursor:pointer;border:0;margin:0;padding:0;background:none;touch-action:manipulation}
+button:focus-visible{outline:3px solid #fff;outline-offset:2px}
+main{max-width:430px;min-height:100%;margin:0 auto;display:flex;flex-direction:column;background:repeating-linear-gradient(90deg,#8d1230 0 18px,#7b0e29 18px 30px,#97193a 30px 40px)}
+header{display:flex;align-items:center;gap:10px;padding:6px 10px;background:var(--night)}
+header b{font-size:17px;white-space:nowrap}header .sp{margin-left:auto}
+.money{font-weight:800;font-size:17px;color:var(--gold);white-space:nowrap;font-variant-numeric:tabular-nums}
+.ib{min-width:44px;height:44px;border-radius:10px;background:#ffffff1f;font-size:13px;font-weight:700}
+.got{display:flex;flex-wrap:wrap;gap:4px 6px;padding:6px 10px;background:#0000003d;min-height:35px;font-size:13px}
+.got span{background:var(--cream);color:var(--ink);border-radius:6px;padding:1px 7px;font-weight:700}
+.got .no{background:#ffffff26;color:var(--cream);font-weight:400}
+#stage{flex:1;display:flex;flex-direction:column;padding:10px 8px;position:relative}
+h1{margin:0;text-align:center;font-size:23px;line-height:1.25;text-shadow:0 2px 0 #0006}
+.sub{margin:3px 0 8px;text-align:center;font-size:14px}
+.pod{flex:1;display:grid;place-content:center;justify-items:center;gap:12px;text-align:center;min-height:260px}
+.ball{width:150px;height:150px;border-radius:50%;position:relative;background:linear-gradient(var(--c1,#e8314f) 47%,#4a1020 47% 53%,#fffdf6 53%);box-shadow:0 10px 0 #0004,inset -12px -10px 0 #0002}
+.ball::after{content:"";position:absolute;left:50%;top:50%;width:38px;height:38px;margin:-19px;border-radius:50%;background:#fffdf6;border:6px solid #4a1020}
+.ball.h0{--c1:var(--r0)}.ball.h1{--c1:#aeb9c7}.ball.h2{--c1:var(--gold)}.ball.h3{background:linear-gradient(#0000 47%,#4a1020 47% 53%,#fffdf6 53%),var(--rb)}
+.reel{background:#fffdf6;color:var(--ink);border:8px solid var(--gold);border-radius:18px;font-size:64px;font-weight:800;padding:14px 34px;line-height:1.1;font-variant-numeric:tabular-nums;min-width:230px}
+.reel small{font-size:24px}
+.pick{background:#0000004d;border-radius:12px;padding:8px 14px;font-size:14px;max-width:330px}
+.pick b{color:var(--gold)}
+.card{width:min(330px,84vw);background:var(--cream);color:var(--ink);border-radius:16px;border:6px solid var(--r1);padding:14px 14px 16px;display:grid;gap:4px;text-align:center}
+.card.k0{border-color:var(--r0)}.card.k2{border-color:var(--gold)}.card.k3{border-color:#0000;background:linear-gradient(var(--cream),var(--cream)) padding-box,var(--rb) border-box}
+.card .big{font-size:27px;font-weight:800;line-height:1.2}.card p{margin:0;font-size:16px}
+.card .also{border-top:2px dotted #c9a99a;margin-top:8px;padding-top:8px}
+.rare{justify-self:center;border-radius:99px;padding:1px 14px;font-weight:800;font-size:14px;color:#fff;background:#657384}
+.rare.k0{background:#8f5122}.rare.k2{background:var(--gold);color:#4a2c00}.rare.k3{background:var(--rb);color:#1b0a10}
+.team{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px 5px}
+.cell{background:var(--cream);color:var(--ink);border-radius:10px;border:4px solid var(--r1);display:flex;flex-direction:column;overflow:hidden;text-align:center}
+.cell.k0{border-color:var(--r0)}.cell.k2{border-color:var(--gold)}.cell.k3{border-color:#0000;background:linear-gradient(var(--cream),var(--cream)) padding-box,var(--rb) border-box}
+.cell .top{display:block;width:100%;padding:1px 1px 3px;flex:1}
+.cell .sl{display:block;font-size:12px;line-height:17px;white-space:nowrap;color:#6b4148}
+.cell svg{width:52px;height:52px;border-radius:7px;display:block;margin:0 auto}
+.cell .nm{display:grid;place-content:center;min-height:32px;font-size:12px;line-height:15px;font-weight:700;overflow-wrap:anywhere}
+.cell .pt{display:block;font-size:15px;line-height:18px;font-weight:800;color:#a01732;font-variant-numeric:tabular-nums}
+.cell .pt i{font-style:normal;font-size:12px;color:#7a4b00;background:#ffe48a;border-radius:4px;padding:0 3px;margin-left:2px}
+.cell .re{min-height:44px;background:#f0dcc0;font-size:12px;line-height:15px;font-weight:700;color:#5d1a26}
+.cell .re:disabled{color:#a48e80;background:#f3e8d6;cursor:default}
+.cell.back{border-color:#0000;min-height:174px;background:radial-gradient(circle at 50% 45%,#fff8 0 14px,#0000 15px),repeating-linear-gradient(45deg,#0002 0 6px,#0000 6px 12px),var(--b,#8e9bab);justify-content:start;color:#fff}
+.back.h0{--b:var(--r0)}.back.h1{--b:#8e9bab}.back.h2{--b:#e0a400}.back.h3{background:radial-gradient(circle at 50% 45%,#fff8 0 14px,#0000 15px),var(--rb)}
+.back .sl{color:#fff;font-weight:700;background:#0005;font-size:12px}
+.lead{display:flex;justify-content:center;align-items:baseline;gap:8px;font-size:14px;margin:8px 0 0}
+.lead b{font-size:25px;color:var(--gold);font-variant-numeric:tabular-nums}
+.say{margin:6px 0 0;text-align:center;font-size:14px;min-height:21px}.say b{color:var(--gold)}
+footer{position:sticky;bottom:0;z-index:3;background:var(--night);padding:8px 10px 10px;display:grid;gap:8px;grid-template-columns:1fr}
+footer.two{grid-template-columns:2fr 3fr}
+#go,#again{min-height:54px;border-radius:14px;font-weight:800;font-size:18px;line-height:1.2}
+#go{background:var(--gold);color:#4a1a00;box-shadow:0 4px 0 #b07800}#again{background:var(--cream);color:#7a1128;font-size:15px;box-shadow:0 4px 0 #c5a98a}
+#go:disabled,#again:disabled{opacity:.45;box-shadow:none;cursor:default}
+#cut{position:fixed;inset:0;z-index:9;display:none;place-content:center;justify-items:center;gap:10px;text-align:center;background:#24040d;color:#fff}
+#cut.on{display:grid}#cut.k3{background:var(--rb);color:#22060e}#cut.k2{background:#f5bd16;color:#3d1b00}
+#cut svg{width:170px;height:170px;border-radius:22px;border:7px solid #fff}
+#cut b{font-size:33px;line-height:1.2}#cut span{font-size:20px;font-weight:800}
+.bars{display:grid;grid-template-columns:repeat(8,1fr);gap:4px;height:190px;align-items:end;margin-top:8px}
+.bars div{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:3px;height:100%}.bars svg{flex:none}
+.bars svg{width:100%;max-width:38px;border-radius:5px}.bars i{display:block;width:100%;align-self:end;background:var(--gold);border-radius:5px 5px 0 0;height:0;transition:height .25s}
+.num{text-align:center;font-size:62px;font-weight:800;line-height:1.1;color:#fff;font-variant-numeric:tabular-nums}.num small{font-size:26px}
+.adds{margin:8px 4px 0;background:#0000004d;border-radius:12px;padding:8px 12px;font-size:14px;display:grid;gap:2px}
+.adds div{display:flex;justify-content:space-between;gap:10px}.adds b{font-variant-numeric:tabular-nums;white-space:nowrap}
+#tg{white-space:nowrap}.stamp{text-align:center;font-size:21px;line-height:1.35;font-weight:800;margin:8px 0 0;color:var(--gold)}.stamp.bad{color:#ffc3c9}
+dialog{border:0;border-radius:18px;background:var(--cream);color:var(--ink);width:min(360px,92vw);max-height:86vh;padding:16px;overflow:auto}
+dialog::backdrop{background:#000a}
+dialog h2{margin:0 0 6px;font-size:20px}dialog p{margin:4px 0;font-size:15px}dialog svg{width:84px;height:84px;border-radius:12px;float:left;margin:0 12px 6px 0}
+dialog table{width:100%;border-collapse:collapse;font-size:14px;margin:4px 0 10px}dialog td{border-top:1px solid #dcc6ad;padding:3px 0}dialog td+td{text-align:right;font-weight:700;white-space:nowrap}
+dialog .x{display:block;width:100%;min-height:48px;margin-top:12px;border-radius:12px;background:#7a1128;color:#fff;font-weight:800;clear:both}
+.note{margin:8px 4px 0;font-size:13px;line-height:1.45;text-align:center;color:#ffe3d3}
+@media(min-height:740px) and (min-width:351px){.cell svg{width:70px;height:70px}.cell .nm{min-height:38px;font-size:13px;line-height:17px}.cell .pt{font-size:18px;line-height:24px}.cell.back{min-height:206px}.team{gap:10px 5px}.ball{width:200px;height:200px}.bars{height:230px}}
+@media(max-height:640px){.bars{height:112px}.num{font-size:46px}#stage h1{font-size:19px}}
+@media(max-width:350px){header{gap:6px;padding:6px}header b,.money{font-size:14px}#tg{font-size:12px}.cell svg{width:44px;height:44px}.cell .sl,.cell .nm{font-size:12px;letter-spacing:-.04em}h1{font-size:20px}#go{font-size:16px}}
+@media(prefers-reduced-motion:no-preference){
+.shake{animation:sh .22s linear infinite}@keyframes sh{0%,100%{transform:rotate(-5deg)}50%{transform:rotate(5deg) translateY(-6px)}}
+.pop{animation:pop .3s cubic-bezier(.2,1.6,.4,1)}@keyframes pop{from{transform:scale(.4)}}
+.deal{animation:deal .25s ease-out backwards}@keyframes deal{from{transform:translateY(-60px);opacity:0}}
+.up{animation:up .3s}@keyframes up{40%{transform:scale(1.12);filter:brightness(1.7)}}
+}
+</style></head><body><main>
+<header><b id="yr"></b><span id="tg"></span><span class="money sp" id="mo"></span><button class="ib" id="odds" type="button">確率</button><button class="ib" id="snd" type="button" aria-pressed="true">音 入</button></header>
+<div class="got" id="got"></div>
+<section id="stage"></section>
+<footer id="ft"><button id="again" type="button" hidden></button><button id="go" type="button"></button></footer>
+</main><div id="cut" aria-live="polite"></div><dialog id="dlg"></dialog>
+<script>
+{
+// ===== 中身（名前と顔はゲーム本体のもの。数字は見本用の仮） =====
+// 歌手：[名前, ジャンル, 珍しさ, 出場回数, 持ち味, ひと言, 顔の番号]
+const SINGERS=[
+["黒潮 剛平",0,3,14,"大トリの貫禄","大トリで真価を見せる演歌歌手","10201"],
+["水琴 しぐれ",0,2,3,"本番で化ける","普段は控えめでも本番で化ける演歌の実力派","21110"],
+["錦川 鉄平",0,1,2,"お茶の間の顔","歌のうまい演歌の常連。勢いは低め","62122"],
+["夜汽車 隼人",0,1,1,"お茶の間の顔","手堅い演歌の常連。勢いは低め","62033"],
+["波止場 小夜子",0,0,0,"お騒がせ","期待の演歌の初出場","45530"],
+["白浜 清吾",0,0,0,"お騒がせ","手堅い演歌の初出場。勢いは低め","53100"],
+["夜汽車 源次",0,0,0,"堅実で安い","手堅い演歌の初出場。勢いは低め","01330"],
+["笑窪 まどか",1,3,10,"お茶の間の顔","どの世代にも愛される歌謡曲の歌姫","32022"],
+["堅田 みのる",1,2,4,"堅実で安い","手ごろなギャラで崩れない歌謡曲歌手","00330"],
+["空模様シスターズ",1,2,0,"ムラがある","出来の波が大きい歌謡曲デュオ","43413"],
+["ペパーミント図書館",1,1,2,"ムラがある","手堅い歌謡曲の常連。勢いは低め","50210"],
+["雪代ルミ子",1,1,3,"ムラがある","人気抜群の歌謡曲の常連","35012"],
+["磯辺 雪絵",1,0,0,"お茶の間の顔","歌のうまい歌謡曲の初出場","23435"],
+["ブリキノート",1,0,0,"引く手あまた","歌のうまい歌謡曲の初出場。人気は低め","21204"],
+["綿あめ・ガーデン",1,0,0,"本番で化ける","歌のうまい歌謡曲の初出場。人気は低め","42120"],
+["シルバーラグーン",2,3,7,"大トリの貫禄","トリを任せたい90年代のバンド","54244"],
+["騒木 タケル",2,2,2,"お騒がせ","騒ぎを起こすたび話題になる90年代の歌手","65525"],
+["普段着ドライブ",2,2,1,"堅実で安い","安くて手堅い90年代のバンド","71000"],
+["蜂蜜の天文台",2,1,1,"本番で化ける","おなじみの90年代の常連。歌は粗削り","71301"],
+["星灯レイ",2,1,1,"お騒がせ","人気抜群の90年代の常連。勢いは低め","15314"],
+["朝比奈ナギ",2,0,0,"若者に刺さる","歌のうまい90年代の初出場。降板が心配","33302"],
+["綿雲ルカナ",2,0,0,"大トリの貫禄","歌のうまい90年代の初出場。人気は低め","23242"],
+["南十字のガーデン",2,0,0,"若者に刺さる","手堅い90年代の初出場。人気は低め","01115"],
+["ポカポカ日曜日",3,3,6,"お茶の間の顔","家族みんなが口ずさむ2000年代の歌い手","22431"],
+["灯野 ルイ",3,2,0,"本番で化ける","本番で化ける2000年代のピアノバラード歌手","30140"],
+["三日月・楽団",3,1,4,"引く手あまた","人気抜群の2000年代の常連","52143"],
+["宵野トワ",3,1,5,"お騒がせ","歌のうまい2000年代の常連。勢いは低め","44022"],
+["空見ルカナ",3,0,0,"ムラがある","歌のうまい2000年代の初出場。勢いは低め","72302"],
+["水色・学園",3,0,0,"堅実で安い","期待の2000年代の初出場","60130"],
+["紅葉坂 陽向",3,0,0,"大トリの貫禄","勢いのある2000年代の初出場。歌は粗削り","23025"],
+["ミント彗星",4,3,2,"引く手あまた","引っぱりだこで予定が埋まる2010年代の歌手","44302"],
+["波線 ハルカ",4,2,0,"ムラがある","波が激しい2010年代シンガー","53533"],
+["朝比奈アオイ",4,1,3,"お茶の間の顔","歌のうまい2010年代の常連","63011"],
+["柊 悠",4,1,1,"お騒がせ","おなじみの2010年代の常連","53421"],
+["凪野ミオ",4,0,0,"若者に刺さる","人気抜群の2010年代の初出場","05025"],
+["透明・水平線",4,0,0,"ムラがある","勢いのある2010年代の初出場","00243"],
+["真夜中・観測所",4,0,0,"お騒がせ","勢いのある2010年代の初出場。歌は粗削り","24104"],
+["夜更かし同盟",5,3,1,"若者に刺さる","若者の夜に刺さる2020年代のユニット","61214"],
+["ゴシップキャンディ",5,2,0,"お騒がせ","うわさが絶えない2020年代のグループ","75045"],
+["渚みゆ",5,1,1,"引く手あまた","おなじみの2020年代の常連","35203"],
+["渚ミオ",5,1,1,"引く手あまた","人気抜群の2020年代の常連","54440"],
+["ソーダ・ノート",5,0,0,"お騒がせ","勢いのある2020年代の初出場","62134"],
+["宵野つむぎ",5,0,0,"お茶の間の顔","勢いのある2020年代の初出場。降板が心配","32102"],
+["花綴 陽向",5,0,0,"ムラがある","勢いのある2020年代の初出場","54310"],
+["旬野 ミライ",6,3,0,"引く手あまた","どこからも声がかかる最新J-POP歌手","14402"],
+["まいにちスニーカー",6,2,0,"若者に刺さる","10代に刺さる最新J-POPグループ","03121"],
+["夏凪 悠",6,1,0,"大トリの貫禄","勢いのある最新J-POPの初出場。降板が心配","40132"],
+["宵野みゆ",6,1,0,"大トリの貫禄","勢いのある最新J-POPの初出場。降板が心配","02404"],
+["紙ひこうき・通信",6,0,0,"大トリの貫禄","勢いのある最新J-POPの初出場","64231"],
+["紙ひこうき・天文台",6,0,0,"大トリの貫禄","勢いのある最新J-POPの初出場。降板が心配","64334"],
+["夏凪ひなた",6,0,0,"引く手あまた","歌のうまい最新J-POPの初出場","24501"]
+].map((a,i)=>({id:i,n:a[0],g:a[1],k:a[2],ap:a[3],tr:a[4],b:a[5],f:a[6]}));
+const GENRE=['演歌','歌謡曲','90年代','2000年代','2010年代','2020年代','今年の曲'];
+const RARE=['銅','銀','金','虹'];
+const SLOTS=[['歌い出し1',1],['歌い出し2',1],['前半の山',1],['つなぎ',1],['イベント',1],['終盤',1],['トリ',1.5],['大トリ',2]];
+const C={budget:[2,3,4,5],budgetW:[2,3,3,2],base:15.5,target:34.5,step:1,pts:[.5,1,2,3.5],odds:[48,34,14,4],
+ costBig:1,costOne:.5,left:.5,pity:5,air:1,fest:1,broken:-1.5,noise:1.2,
+ planW:[0,50,38,12],hostW:[45,30,18,7],spW:[30,38,22,10]};
+// 企画：ガチャの出方と点が変わる
+const PLANS=[
+ {id:'open',k:1,n:'歌い出し勝負',t:'歌い出しの2組は、金以上が確定',air:[1,2],floor:{0:2,1:2}},
+ {id:'all',k:1,n:'全員が主役',t:'銅が1組もいなければ、番組全体に +3',air:[2,4,5]},
+ {id:'rival',k:1,n:'朱銀ガチ対決',t:'上の段（朱組）と下の段（銀組）の力が近いほど、最大 +3',air:[0,7]},
+ {id:'tear',k:2,n:'涙と感動の名曲',t:'演歌・歌謡曲が3倍出やすく、点も2倍',air:[0,4],up:s=>s.g<2?3:1,mul:s=>s.g<2?2:1},
+ {id:'heisei',k:2,n:'平成リバイバル',t:'90〜2010年代が2倍出やすく、点も1.5倍',air:[1],up:s=>s.g>1&&s.g<5?2:1,mul:s=>s.g>1&&s.g<5?1.5:1},
+ {id:'next',k:2,n:'次世代ブレイク',t:'初出場の歌手は、点が2.5倍',air:[2,3],mul:s=>s.ap===0?2.5:1},
+ {id:'set',k:2,n:'豪華セット大作戦',t:'残した予算の演出が3倍光る',air:[6]},
+ {id:'finale',k:3,n:'大トリ一本勝負',t:'大トリは虹が確定',air:[6,7],floor:{7:3}},
+ {id:'long',k:3,n:'大穴まつり',t:'虹の出る確率が4倍',air:[3,5,7],rainbow:4}];
+const AIRS=['昭和レトロが大流行','平成ブームが止まらない','推し活の年','短い動画から大ヒットが続出','家族でテレビを見る年','どこも財布のひもが固い','景気がいい年','歌番組の当たり年'];
+const HOSTS=[{k:0,n:'局アナ（若手）',v:0},{k:1,n:'双子の漫才師',v:.5},{k:1,n:'人気アナ 湊川ことり',v:.7},{k:2,n:'元アイドル 月野',v:1},{k:2,n:'女優 白石のぞみ',v:1.3},{k:3,n:'大物司会者 天野まさる',v:2}];
+// スポンサー：お金をくれる。大きい会社ほど推しがある（その歌手が2倍出やすくなり、組数の約束がつく）
+const SPONS=[{k:0,n:'しおさい保険',add:1},
+ {k:1,n:'あさなぎ化粧品',add:2,l:'初出場',need:2,fit:s=>s.ap===0},{k:1,n:'こがね食品',add:3,l:'演歌・歌謡曲',need:2,fit:s=>s.g<2},
+ {k:2,n:'ひかり自動車',add:4,l:'90年代・2000年代',need:2,fit:s=>s.g===2||s.g===3},{k:3,n:'ミナト飲料',add:6,l:'2010年代からの曲',need:3,fit:s=>s.g>3}];
+
+// ===== 引く決まり =====
+const wpick=(l,w)=>{let r=Math.random()*w.reduce((a,b)=>a+b,0);for(let i=0;i<l.length;i++)if((r-=w[i])<0)return l[i];return l[l.length-1]};
+const r1=x=>Math.round(x*10)/10;
+const rareW=(plan,floor)=>C.odds.map((w,k)=>k<(floor||0)?0:w*(k===3&&plan&&plan.rainbow||1));
+function drawBy(list,W,not){const l=list.filter(x=>x!==not);const w=l.map(x=>W[x.k]/l.filter(y=>y.k===x.k).length);return wpick(l,w)}
+function drawSinger(S,floor){
+ let k=wpick([0,1,2,3],rareW(S.plan,floor));const used=S.cast.filter(Boolean).map(s=>s.id);
+ const free=()=>SINGERS.filter(s=>s.k===k&&!used.includes(s.id)&&s.id!==S.lastOut);
+ let l=free();while(!l.length&&k>0){k--;l=free()} // 虹が出つくしたら金に
+ return wpick(l,l.map(s=>(S.plan.up?S.plan.up(s):1)*(S.sp.fit&&S.sp.fit(s)?2:1)*(s.id===S.fest?4:1)));
+}
+const point=(S,s,i)=>r1((C.pts[s.k]*(S.plan.mul?S.plan.mul(s):1)+(s.id===S.fest?C.fest:0))*SLOTS[i][1]);
+const promise=S=>S.sp.need?S.cast.filter(s=>s&&S.sp.fit(s)).length:0;
+function extras(S){
+ const e=[],p=S.cast.map((s,i)=>point(S,s,i)),sum=a=>a.reduce((x,y)=>x+y,0);
+ if(S.host.v)e.push(['司会 '+S.host.n,S.host.v]);
+ if(S.plan.air.includes(S.air))e.push(['企画が今年の空気に合った',C.air]);
+ if(S.plan.id==='all'&&S.cast.every(s=>s.k>0))e.push(['全員が主役（銅なし）',3]);
+ if(S.plan.id==='rival'){const d=Math.abs(sum(p.slice(0,4))-sum(p.slice(4)));e.push(['朱組と銀組の接戦',Math.max(0,r1(3-d*.6))])}
+ const f=r1(S.money*C.left*(S.plan.id==='set'?3:1));if(f)e.push(['残した予算'+S.money+'億で演出',f]);
+ if(S.sp.need&&promise(S)<S.sp.need)e.push([S.sp.n+'との約束を守れず',C.broken]);
+ return e}
+function newYear(S){S.air=Math.floor(Math.random()*8);S.fest=wpick(SINGERS.filter(s=>s.k>1),SINGERS.filter(s=>s.k>1).map(()=>1)).id;S.plan=S.host=S.sp=null;S.cast=Array(8).fill(null);S.base=0;S.money=0;S.lastOut=-1;return S}
+const pullPlan=S=>{S.plan=drawBy(PLANS,C.planW,S.plan);S.host=drawBy(HOSTS,C.hostW,S.host)};
+const pullSp=S=>{S.sp=drawBy(SPONS,C.spW,S.sp);S.money=r1(S.base+S.sp.add-S.spent)};
+function pullCast(S){S.cast=Array(8).fill(null);for(let i=0;i<8;i++)S.cast[i]=drawSinger(S,(S.plan.floor||{})[i]);
+ if(!S.cast.some(s=>s.k>1)){S.cast[7]=null;S.cast[7]=drawSinger(S,2)}}
+function reSinger(S,i){S.money=r1(S.money-C.costOne);S.pity--;let f=(S.plan.floor||{})[i]||0;if(S.pity<=0)f=Math.max(f,2);
+ S.lastOut=S.cast[i].id;S.cast[i]=null;S.cast[i]=drawSinger(S,f);if(S.cast[i].k>1)S.pity=C.pity}
+globalThis.MOCK={C,SINGERS,PLANS,SPONS,HOSTS,newYear,pullPlan,pullSp,pullCast,reSinger,extras,point,promise,wpick,r1};
+
+// ===== 顔（ゲーム本体と同じ 12×12 のドット絵） =====
+const GC=[['#8e2440','#f3d6de'],['#a44a12','#f6dcc8'],['#6b3fa0','#e4d8f3'],['#0f6b80','#cfe8ee'],['#2b7a36','#d6ecd8'],['#2f55b5','#d8e1f6'],['#c0185c','#f8d4e2']];
+const HC=['#2b2420','#6b3e1e','#c9a227','#9aa2ae','#c2412d','#2f8f8a'],PX={s:'#f2c9a0',e:'#1b2430',m:'#a8323a',g:'#4d5a68',p:'#ee8a9a',y:'#d9a01a',k:'#33394a',w:'#c9ced8'};
+const BASE={3:'....ssss....',4:'...ssssss...',5:'...ssssss...',6:'...ssssss...',7:'...ssssss...',8:'....ssss....',9:'.....ss.....',10:'..cccccccc..',11:'.cccccccccc.'};
+const HAIR=[{2:'....hhhh....',3:'...hhhhhh...',4:'...h....h...'},{1:'....hhhhh...',2:'...hhhhhhh..',3:'...hhhhhh...',4:'...h........'},{2:'....hhhh....',3:'...hhhhhh...',4:'..hh....hh..',5:'..h......h..',6:'..h......h..',7:'..h......h..',8:'..hh....hh..',9:'..hh....hh..'},{2:'...hhhhhh...',3:'..hhhhhhhh..',4:'..hhh..hhh..',5:'..h......h..',6:'..h......h..',7:'..hh....hh..'},{2:'....hhhh....',3:'...hhhhhh...',4:'.hhh....hhh.',5:'.hh......hh.',6:'hh........hh',7:'h..........h'},{0:'....h..h....',1:'...hh.hhh...',2:'..hhhhhhhh..',3:'...hhhhhh...',4:'...h....h...'},{3:'...h....h...',4:'...h....h...',5:'...h....h...'},{2:'...hhhhhh...',3:'..hhhhhhhh..',4:'..hhhhh..h..',5:'..h......h..',6:'..h.........'}];
+const EYES=[{5:'....e..e....'},{5:'....e..e....',6:'....e..e....'},{5:'...ee..ee...'},{5:'...eeeeee...',6:'...ee..ee...'},{4:'...ee..ee...',5:'....e..e....'},{5:'...ee..e....',6:'.......e....'}];
+const MOUTH=[{8:'.....mm.....'},{7:'....m..m....',8:'.....mm.....'},{7:'.....mm.....',8:'.....mm.....'},{8:'....mmmm....'},{7:'....hhhh....',8:'.....mm.....'}];
+const EXTRA=[{},{5:'...g.gg.g...'},{7:'...p....p...'},{7:'..y......y..'},{1:'...kkkkkk...',2:'..k......k..',3:'..k......k..',4:'.kk......kk.',5:'.kk......kk.'},{7:'..........w.',8:'.........ww.',9:'.........k..',10:'........k...'}];
+const faces={};
+function face(s){if(faces[s.id])return faces[s.id];const g=Array.from({length:12},()=>Array(12).fill(''));
+ [BASE,HAIR[s.f[0]],EYES[s.f[2]],MOUTH[s.f[3]],EXTRA[s.f[4]]].forEach(L=>{for(const y in L)[...L[y]].forEach((c,x)=>{if(c!=='.')g[y][x]=c==='h'?HC[s.f[1]]:c==='c'?GC[s.g][0]:PX[c]})});
+ let o='<svg viewBox="0 0 12 12" shape-rendering="crispEdges" aria-hidden="true"><rect width="12" height="12" fill="'+GC[s.g][1]+'"/>';
+ g.forEach((r,y)=>r.forEach((c,x)=>{if(c)o+='<rect x="'+x+'" y="'+y+'" width="1" height="1" fill="'+c+'"/>'}));return faces[s.id]=o+'</svg>'}
+
+// ===== 音 =====
+let ac=null,sound=true;
+function beep(f,d=.09,t=0,type='square',v=.05){if(!sound||!ac)return;const o=ac.createOscillator(),g=ac.createGain(),a=ac.currentTime+t;o.type=type;o.frequency.value=f;g.gain.setValueAtTime(v,a);g.gain.exponentialRampToValueAtTime(.0001,a+d);o.connect(g).connect(ac.destination);o.start(a);o.stop(a+d)}
+const JING=[[330],[440,554],[523,659,784,1047],[523,659,784,1047,1319,1568,2093]];
+const jingle=k=>JING[k].forEach((f,i)=>beep(f,.16,i*.075,k>1?'square':'triangle',k>1?.06:.08));
+const buzz=p=>{try{navigator.vibrate&&navigator.vibrate(p)}catch(e){}};
+
+// ===== 画面 =====
+const $=i=>document.getElementById(i),calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
+let S,phase='budget',busy=false,skip=false,wake=null,freeAt=0;
+const wait=ms=>skip?Promise.resolve():new Promise(r=>{const t=setTimeout(done,calm?ms*.4:ms);function done(){clearTimeout(t);wake=null;r()}wake=done});
+document.addEventListener('pointerdown',e=>{if(!ac)try{ac=new AudioContext()}catch(x){}if(busy&&!e.target.closest('header')){skip=true;wake&&wake()}},true);
+const sgn=v=>(v<0?'−':'+')+Math.abs(v).toFixed(1);
+const card=(k,h)=>'<div class="card pop k'+k+'"><span class="rare k'+k+'">'+RARE[k]+'</span>'+h+'</div>';
+function head(){
+ $('yr').textContent=S.year+'年目';$('tg').textContent='目標 '+S.target.toFixed(1)+'%';$('mo').textContent=S.base?'予算 '+S.money+'億':'';
+ const g=[];if(S.plan&&phase!=='planning')g.push('<span>企画 '+S.plan.n+'</span>');
+ if(S.sp&&phase!=='sponsing'){g.push('<span>'+S.sp.n+'</span>');if(S.sp.need&&S.cast[0]&&!busy)g.push('<span>約束 '+S.sp.l+' '+Math.min(promise(S),S.sp.need)+'/'+S.sp.need+'</span>')}
+ $('got').innerHTML=g.join('')||'<span class="no">今年の番組は、まだ何も決まっていない</span>'}
+function foot(go,again,ok){$('go').textContent=go;$('go').disabled=busy;const a=$('again');a.hidden=!again;a.textContent=again||'';a.disabled=busy||!ok;$('ft').className=again?'two':''}
+const setStage=h=>{$('stage').innerHTML=h};
+async function run(f){if(busy||performance.now()<freeAt)return;busy=true;skip=false;$('go').disabled=$('again').disabled=true;try{await f()}finally{busy=false;if(skip)freeAt=performance.now()+350;skip=false;draw()}}
+async function ball(title,k){ // 玉が揺れて、色が上がるかも
+ let h=k&&Math.random()<.45?k-1:k;setStage('<h1>'+title+'</h1><div class="pod"><div class="ball shake" id="bl"></div></div>');
+ for(let i=0;i<5;i++){beep(200+i*50,.05);await wait(120)}
+ $('bl').className='ball shake h'+h;beep(520,.1);await wait(450);
+ if(h<k){$('bl').className='ball shake up h'+k;beep(880,.2);buzz(40);await wait(500)}
+ jingle(k);if(k>1)buzz([40,40,80])}
+async function cut(s,label){const c=$('cut');c.className='on k'+s.k;c.innerHTML='<span>'+label+'</span><div class="pop">'+face(s)+'</div><b>'+s.n+'</b><span>'+RARE[s.k]+'　'+GENRE[s.g]+'</span>';jingle(s.k);buzz(s.k>2?[60,40,60,40,160]:60);await wait(s.k>2?1700:1000);c.className=''}
+const cell=(i,anim)=>{const s=S.cast[i],p=point(S,s,i),m=(S.plan.mul?S.plan.mul(s):1)>1,can=S.money>=C.costOne;
+ return '<div class="cell k'+s.k+(anim?' pop':'')+'" data-i="'+i+'"><button class="top" type="button" data-info="'+i+'" aria-label="'+s.n+' くわしく"><span class="sl">'+SLOTS[i][0]+'</span>'+face(s)+'<span class="nm">'+s.n+'</span><span class="pt">'+sgn(p)+(s.id===S.fest?'<i>フェス</i>':m?'<i>企画</i>':'')+'</span></button><button class="re" type="button" data-re="'+i+'" aria-label="'+s.n+'を引き直す"'+(can&&!busy?'':' disabled')+'>引き直す<br>0.5億</button></div>'};
+const back=(i,h)=>'<div class="cell back deal h'+h+'" data-i="'+i+'" style="animation-delay:'+i*45+'ms"><span class="sl">'+SLOTS[i][0]+'</span></div>';
+function castStage(){
+ const now=C.base+S.cast.reduce((a,s,i)=>a+point(S,s,i),0)+extras(S).reduce((a,e)=>a+e[1],0),lack=S.sp.need?S.sp.need-promise(S):0;
+ setStage('<div class="team">'+S.cast.map((s,i)=>cell(i)).join('')+'</div><div class="lead">いまの見込み <b>'+now.toFixed(1)+'%</b> 目標 '+S.target.toFixed(1)+'%</div><p class="say">'+(lack>0?S.sp.n+'の約束：あと<b>'+lack+'組</b>　':'')+(S.money>=C.costOne?'あと<b>'+S.pity+'回</b>の引き直しで金以上が確定':'予算を使い切った')+'</p>')}
+function draw(){
+ head();const c1=S.money>=C.costBig;
+ if(phase==='budget'){setStage('<h1>'+S.year+'年目の予算会議</h1><p class="sub">今年の空気：'+AIRS[S.air]+'</p><div class="pod"><div class="reel">？<small>億円</small></div></div>'+(S.year===1?'<p class="note">「ドパ歌」のガチャの見本です。数字は仮。<br>大晦日の本番は、いまのゲームのままにします。</p>':''));foot('予算のスロットを回す')}
+ else if(phase==='budgeted')foot('企画ガチャを引く');
+ else if(phase==='planned'){foot('スポンサーガチャへ','引き直す 1億',c1)}
+ else if(phase==='sponsored'){foot('歌手ガチャ 8連！','引き直す 1億',c1)}
+ else if(phase==='casted'){castStage();foot('この8組で大晦日へ')}
+ else if(phase==='shown')foot(S.miss>=2?'もう一度、1年目から':'次の年へ')}
+async function doBudget(){const v=wpick(C.budget,C.budgetW);setStage('<h1>'+S.year+'年目の予算会議</h1><p class="sub">今年の空気：'+AIRS[S.air]+'</p><div class="pod"><div class="reel"><span id="rl">？</span><small>億円</small></div></div>');
+ for(let i=0;i<14&&!skip;i++){$('rl').textContent=C.budget[i%4];beep(300+i*12,.03);await wait(45+i*7)}
+ $('rl').textContent=v;$('rl').parentNode.classList.add('pop');S.base=S.money=v;S.spent=0;jingle(v>4?2:1);phase='budgeted'}
+async function doPlan(again){if(again){S.spent+=C.costBig;S.money=r1(S.money-C.costBig)}pullPlan(S);phase='planning';head();await ball('企画ガチャ',Math.max(S.plan.k,S.host.k));
+ const p=S.plan;setStage('<h1>今年の企画が決まった</h1><p class="sub">今年の空気：'+AIRS[S.air]+'</p><div class="pod">'+card(p.k,'<span class="big">'+p.n+'</span><p>'+p.t+'</p>'+(p.air.includes(S.air)?'<p><b>今年の空気に合う +1.0</b></p>':'')+'<div class="also"><span class="rare k'+S.host.k+'">司会</span><p><b>'+S.host.n+'</b>　'+(S.host.v?sgn(S.host.v):'上乗せなし')+'</p></div>')+'</div>');phase='planned'}
+async function doSp(again){if(again)S.spent+=C.costBig;pullSp(S);const m=S.money;S.money=r1(m-S.sp.add);phase='sponsing';head();await ball('スポンサーガチャ',S.sp.k);S.money=m;
+ const s=S.sp;setStage('<h1>スポンサーが決まった</h1><p class="sub">&nbsp;</p><div class="pod">'+card(s.k,'<span class="big">'+s.n+'</span><p>協賛 <b style="font-size:26px">+'+s.add+'億円</b></p><div class="also"><p>'+(s.need?'<b>推し：'+s.l+'</b><br>2倍出やすくなる。'+s.need+'組そろえる約束':'口出しなし')+'</p></div>')+'</div>');phase='sponsored'}
+async function doCast(){pullCast(S);phase='casting';head();const hint=S.cast.map(s=>s.k&&Math.random()<.35?s.k-1:s.k);
+ setStage('<h1>歌手ガチャ</h1><p class="sub">ピックアップ：夏フェス1位 '+SINGERS[S.fest].n+'</p><div class="team">'+hint.map((h,i)=>back(i,h)).join('')+'</div>');
+ for(let i=0;i<8;i++)beep(260+i*30,.04,i*.045);await wait(800);
+ for(let i=0;i<8;i++){const s=S.cast[i],el=$('stage').querySelector('[data-i="'+i+'"]');
+  if(hint[i]<s.k&&!skip){el.className='cell back up h'+s.k;beep(880,.15);await wait(350)}
+  if(!skip&&(s.k===3||i===7)){await wait(i===7?500:150);await cut(s,i===7?'大トリは……':'虹が出た！')}
+  else jingle(s.k);
+  el.outerHTML=cell(i,true);if(s.k===2)buzz(30);await wait(s.k===2?480:270)}
+ await wait(200);phase='casted'}
+async function doRe(i){reSinger(S,i);head();const s=S.cast[i],el=$('stage').querySelector('[data-i="'+i+'"]');$('stage').querySelectorAll('.re').forEach(b=>b.disabled=true);
+ const h=s.k&&Math.random()<.5?s.k-1:s.k;el.outerHTML=back(i,h).replace('deal','shake').replace(/style="[^"]*"/,'');beep(300,.06);await wait(380);
+ if(h<s.k){$('stage').querySelector('[data-i="'+i+'"]').className='cell back up h'+s.k;beep(880,.15);await wait(320)}
+ if(s.k===3&&!skip)await cut(s,'虹が出た！');else jingle(s.k)}
+async function doShow(){phase='show';const pt=S.cast.map((s,i)=>point(S,s,i)),ex=extras(S),nz=r1((Math.random()*2-1)*C.noise),mx=Math.max(4,...pt);let v=C.base;
+ setStage('<h1>大晦日　生放送！</h1><div class="num"><span id="nv">'+v.toFixed(1)+'</span><small>%</small></div><p class="sub">目標 '+S.target.toFixed(1)+'%</p><div class="bars">'+S.cast.map(s=>'<div><i></i>'+face(s)+'</div>').join('')+'</div><div class="adds" id="ad" hidden></div>');
+ const b=$('stage').querySelectorAll('.bars i');await wait(500);
+ for(let i=0;i<8;i++){v+=pt[i];b[i].style.height=pt[i]/mx*74+'%';$('nv').textContent=v.toFixed(1);jingle(S.cast[i].k);await wait(i>5?650:330)}
+ $('ad').hidden=false;for(const e of [...ex,['生放送の運',nz]]){v+=e[1];$('ad').insertAdjacentHTML('beforeend','<div><span>'+e[0]+'</span><b>'+sgn(e[1])+'</b></div>');$('nv').textContent=v.toFixed(1);beep(e[1]<0?180:620,.1);await wait(330)}
+ v=r1(v);const ok=v>=r1(S.target);S.miss=ok?0:S.miss+1;jingle(ok?3:0);buzz(ok?[60,40,120]:30);
+ $('stage').insertAdjacentHTML('beforeend','<p class="stamp pop'+(ok?'':' bad')+'">'+(ok?'目標達成！ 来年も続投':S.miss>1?S.year+'年で交代……':'あと'+r1(S.target-v).toFixed(1)+'%届かず<br>来年も届かないと交代')+'</p>');S.ok=ok;phase='shown';$('stage').lastElementChild.scrollIntoView({block:'center'})}
+function next(){if(S.miss>=2)S=start();else{S.year++;S.target+=S.ok?C.step:0;newYear(S)}phase='budget';draw();scrollTo(0,0)}
+const start=()=>newYear({year:1,target:C.target,miss:0,pity:C.pity,spent:0});
+$('go').onclick=()=>{if(busy||performance.now()<freeAt)return;scrollTo(0,0);
+ if(phase==='shown')return next();
+ run({budget:doBudget,budgeted:()=>doPlan(),planned:()=>doSp(),sponsored:doCast,casted:doShow}[phase])};
+$('again').onclick=()=>{if(S.money<C.costBig)return;run(()=>phase==='planned'?doPlan(true):doSp(true))};
+$('stage').onclick=e=>{if(busy||phase!=='casted'||performance.now()<freeAt)return;const r=e.target.closest('[data-re]'),n=e.target.closest('[data-info]');
+ if(r&&S.money>=C.costOne)run(()=>doRe(+r.dataset.re));
+ else if(n){const i=+n.dataset.info,s=S.cast[i];sheet(face(s)+'<h2>'+s.n+'</h2><p><b>'+RARE[s.k]+'・'+GENRE[s.g]+'</b>　'+(s.ap?'出場'+s.ap+'回':'初出場')+'</p><p>'+s.b+'</p><p>持ち味：'+s.tr+'</p><table style="clear:both"><tr><td>珍しさの点</td><td>'+sgn(C.pts[s.k])+'</td></tr>'+(S.plan.mul&&S.plan.mul(s)>1?'<tr><td>企画に合う</td><td>×'+S.plan.mul(s)+'</td></tr>':'')+(s.id===S.fest?'<tr><td>夏フェス1位</td><td>+1.0</td></tr>':'')+(SLOTS[i][1]>1?'<tr><td>'+SLOTS[i][0]+'の枠</td><td>×'+SLOTS[i][1]+'</td></tr>':'')+'<tr><td><b>視聴率</b></td><td>'+sgn(point(S,s,i))+'%</td></tr></table>')}};
+function sheet(h){$('dlg').innerHTML=h+'<button class="x" type="button">閉じる</button>';$('dlg').showModal()}
+$('dlg').onclick=e=>{if(e.target===$('dlg')||e.target.closest('.x'))$('dlg').close()};
+const tbl=(l,W)=>{const t=l.reduce((a,x)=>a+W[x.k]/l.filter(y=>y.k===x.k).length,0);return '<table>'+l.map(x=>'<tr><td>'+RARE[x.k]+'　'+x.n+'</td><td>'+(W[x.k]/l.filter(y=>y.k===x.k).length/t*100).toFixed(1)+'%</td></tr>').join('')+'</table>'};
+$('odds').onclick=()=>{if(busy)return;const w=rareW(S.plan),t=w.reduce((a,b)=>a+b,0);sheet('<h2>出る確率</h2><p><b>歌手</b>（'+(S.plan&&S.plan.rainbow?'大穴まつりの年':'1枠ごと')+'）</p><table>'+[3,2,1,0].map(k=>'<tr><td>'+RARE[k]+'　点 '+sgn(C.pts[k])+'</td><td>'+(w[k]/t*100).toFixed(1)+'%</td></tr>').join('')+'</table><p>8連は金以上が1組確定。引き直しは5回以内に金以上が出る。同じ年に同じ歌手は出ない。</p><p><b>企画</b></p>'+tbl(PLANS,C.planW)+'<p><b>司会</b></p>'+tbl(HOSTS,C.hostW)+'<p><b>スポンサー</b></p>'+tbl(SPONS,C.spW)+'<p>企画・司会・スポンサーの引き直しでは、直前と同じものは出ない。</p>')};
+$('snd').onclick=()=>{sound=!sound;$('snd').textContent=sound?'音 入':'音 切';$('snd').setAttribute('aria-pressed',sound)};
+S=start();draw();
+}
+</script></body></html>
