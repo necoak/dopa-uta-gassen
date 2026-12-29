@@ -54,3 +54,21 @@ jobs:
           find .e2e -name '*.png' | sort | while read -r f; do
             echo "PNG-BEGIN $f"; base64 -w 0 "$f"; echo; echo PNG-END
           done
+  title-sizes:
+    name: title の背の低い画面と帯のある画面
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - run: sudo env "PATH=$PATH" bash tools/cloud-setup.sh
+        timeout-minutes: 10
+      # T-823 の完了条件5。ふだんのゲートは title の 360x560 を撮らない
+      - run: node tools/shot.mjs title --sizes 320x568,360x560,402x874+116+34 --details
+      - if: always()
+        run: |
+          find docs/qa/shots -name 'title*.png' | sort | while read -r f; do
+            echo "PNG-BEGIN $f"; base64 -w 0 "$f"; echo; echo PNG-END
+          done
