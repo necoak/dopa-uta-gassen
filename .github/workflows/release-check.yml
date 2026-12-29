@@ -27,6 +27,7 @@ jobs:
         with: { node-version: '22' }
       # 検査用の部品・ブラウザ・日本語のフォント（折れと収まりの判定に効く）
       - run: sudo env "PATH=$PATH" bash tools/cloud-setup.sh
+        timeout-minutes: 10
       - run: google-chrome --version && fc-match sans-serif:lang=ja
       - run: node tools/gate.mjs --shot --only ${{ matrix.stage }}
   e2e-title:
@@ -43,9 +44,13 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: '22' }
       - run: sudo env "PATH=$PATH" bash tools/cloud-setup.sh
+        timeout-minutes: 10
       - run: npm run e2e -- --check
       - run: npm run e2e -- --target ${{ matrix.target }} --grep title
       - run: git status --short && test -z "$(git status --porcelain)"
+      # 差の画像を記録に出す（作業環境から成果物の置き場に届かないので、base64 で読む）
       - if: failure()
-        uses: actions/upload-artifact@v4
-        with: { name: 'e2e-${{ matrix.target }}', path: .e2e, include-hidden-files: true }
+        run: |
+          find .e2e -name '*.png' | sort | while read -r f; do
+            echo "PNG-BEGIN $f"; base64 -w 0 "$f"; echo; echo PNG-END
+          done
